@@ -7,6 +7,8 @@ description: Protocolo de recados e donos do time Macuxi FDV — como ler a caix
 
 **Regra de ouro**: altere só seus caminhos (`.coord/donos.json`); para o resto, deixe recado. Recados são imutáveis.
 
+**Graphify antes do código:** todo agente e subagente consulta o mapa antes de explorar código e abre só os arquivos apontados. No checkout do FDV, use `graphify query "<pergunta>" --graph ../grafo-macuxifdv/graphify-out/graph.json --budget 1500`. Na nuvem, o executável central está em `/workspace/shared/graphify/venv/bin/graphify`. Em checkout isolado, consulte um mapa da revisão em análise. Para preparar ou atualizar o mapa, siga o `AGENTS.md` e use extração apenas de código, sem LLM e com saída fora do repositório. Repasse o caminho do mapa e essa ordem de busca ao delegar.
+
 | Quero... | Comando |
 |---|---|
 | Ver minha caixa | `node scripts/coord.mjs caixa <eu>` |
