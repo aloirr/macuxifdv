@@ -95,6 +95,35 @@ describe.skipIf(semBanco())('Vendedor × Postgres: vendedor.pedidos_da_meta@1 (R
     await admin.query("update vendedor.pedido set status = 'invoiced' where id = $1", [id(2)]);
   });
 
+  it('T-0210: devolução ativa por emissão, reconsulta idempotente e cancelamento integral sem desconto duplo', async () => {
+    const vendedor = id(52);
+    await pedido(A.tenantId, 10, vendedor, vendedor, 'invoiced', '2026-10-10T15:00:00Z', 10000);
+    try {
+      await fatura(A.tenantId, 11, 10, '2026-10-12T12:00:00Z', 4000);
+      await fatura(A.tenantId, 12, 10, '2026-11-06T12:00:00Z', 6000);
+      await admin.query(
+        `insert into vendedor.pedido_devolucao (tenant_id, pedido_id, external_id, nota_numero, emitida_em, total_cents)
+         values ($1, $2, 't0210-ativa', 'A', '2026-11-10T12:00:00Z', 1500),
+                ($1, $2, 't0210-inativa', 'B', '2026-11-11T12:00:00Z', 900)`,
+        [A.tenantId, id(10)],
+      );
+      await admin.query("update vendedor.pedido_devolucao set deleted_at = '2026-11-12T12:00:00Z' where pedido_id = $1 and external_id = 't0210-inativa'", [id(10)]);
+      const fatos = async (periodo: string) => (await consultar(A.tenantId, 'gerente', GESTOR, [vendedor], periodo)).faturamentos;
+      const nov = await fatos('2026-11');
+      expect(await fatos('2026-10')).toHaveLength(1);
+      expect(nov.map(f => [f.valor_cents, f.devolvido_cents])).toEqual([[6000, null], [0, 1500]]);
+      expect(nov[1]).toMatchObject({ faturado_em: '2026-11-10T12:00:00.000000Z', devolucao_avulsa: true });
+      expect(await fatos('2026-11')).toEqual(nov);
+      await admin.query("update vendedor.pedido set status = 'cancelled' where id = $1", [id(10)]);
+      expect((await fatos('2026-10')).map(f => f.cancelado_cents)).toEqual([4000]);
+      expect((await fatos('2026-11')).map(f => f.cancelado_cents)).toEqual([6000]);
+    } finally {
+      await admin.query('delete from vendedor.pedido_devolucao where pedido_id = $1', [id(10)]);
+      await admin.query('delete from vendedor.pedido_faturamento where pedido_id = $1', [id(10)]);
+      await admin.query('delete from vendedor.pedido where id = $1', [id(10)]);
+    }
+  });
+
   it('RN-CORE-21: escopo do tenant (RLS) e do usuário: vendedor só vê a si mesmo; outro tenant não aparece', async () => {
     const outro = await consultar(A.tenantId, 'vendedor', 'ffffffff-ffff-4fff-8fff-ffffffffffff', [VEND]);
     expect(outro).toEqual({ pedidos: [], faturamentos: [] });
