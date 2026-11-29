@@ -85,6 +85,12 @@ describe('Meta do mês (RD-0002, RD-0004)', () => {
   const campo = (m: Partial<MetaDoDia>) => meta({ meta_mes: 18_000_000, realizado_ate_ontem: 55_300, realizado_hoje: 0, ...m });
   const domingo = campo({ situacao: 'dia_nao_util', meta_dia: null, atingimento_hoje_pct: null });
 
+  it('T-0210: devolução de R$ 15 hoje reduz o cartão do mês de R$ 60 para R$ 45', () => {
+    const m = campo({ meta_mes: 10_000, realizado_ate_ontem: 6000, realizado_hoje: -1500 });
+    expect(desenhoMetaDoMes(m, pr({ mes_pct: 4500, faltam_mes: 5500 }))).toMatchObject({
+      valor: 'R$ 45', de: 'de R$ 100', mes: '45%',
+    });
+  });
   it('dia não útil (domingo 08/11) com os números do Core: "R$ 553 de R$ 180.000", "0,3%" e "Faltam R$ 179.447 · R$ 9.445 por dia útil (19 dias)"', () => {
     const d = desenhoMetaDoMes(domingo, pr({ mes_pct: 31, faltam_mes: 17_944_700, por_dia_util: 944_458, dias_uteis_por_dia: 19 }));
     expect(d).toMatchObject({ valor: 'R$ 553', de: 'de R$ 180.000', mes: '0,3%', corBarra: colors.ink3, apoio: 'Faltam R$ 179.447 · R$ 9.445 por dia útil (19 dias)', verde: false });
