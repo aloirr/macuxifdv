@@ -215,3 +215,4 @@
 2026-11-30 — T-0209 — RD-3820 (registrarFalhaNosLimites) e RD-3822 (JSDoc de limiteLoginIp/limiteEsqueciIp) em autenticacao.ts
 2026-11-30 — T-0211 — RD-3825: avaliarUsoDaSessao (domain) e erroDeFimDeSessao (api/fim-de-sessao.ts) são o único lugar da regra RN-CORE-82 no BKO e no portal
 2026-11-30 — T-0211 — 🟡1 da revisão final: último uso pelo maior valor da família (repositorio.sessaoWebDaFamilia + refresh), testes da corrida (unitário e banco)
+2026-11-30 — T-0214 — etapa B (API): superior e acesso no cadastro, PUT usuarios/:id/acesso, superiores-possiveis, carteira/movimentos (+previa, histórico), empresa/cadastro, login sem_acesso, carga do ERP sem acesso e com hierarquia, sync usuario_hierarquia, fotografia da meta
