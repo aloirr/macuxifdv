@@ -91,6 +91,20 @@ describe('Meta do mês (RD-0002, RD-0004)', () => {
       valor: 'R$ 45', de: 'de R$ 100', mes: '45%',
     });
   });
+  it('T-0210: devolução maior que o realizado do mês: "R$ 0", "0%" e barra vazia, sem sinal negativo', () => {
+    const m = campo({ meta_mes: 10_000, realizado_ate_ontem: 1000, realizado_hoje: -3000, meta_dia: 500 });
+    const d = desenhoMetaDoMes(m, pr({ mes_pct: -2000, faltam_mes: 10_000 }));
+    expect(d).toMatchObject({ valor: 'R$ 0', de: 'de R$ 100', mes: '0%', pct: 0, apoio: 'Meta de hoje R$ 5', verde: false });
+    expect(`${d.valor} ${d.de} ${d.mes}`).not.toContain('-');
+    expect(desenhoDaLinha(m).valor).toBe('R$ 0 de R$ 100');
+  });
+  it('T-0210: devolução num dia não útil reduz o mês e mantém a linha "Faltam … por dia útil"', () => {
+    const d = desenhoMetaDoMes(
+      campo({ situacao: 'dia_nao_util', meta_dia: null, atingimento_hoje_pct: null, meta_mes: 10_000, realizado_ate_ontem: 6000, realizado_hoje: -1500 }),
+      pr({ mes_pct: 4500, faltam_mes: 5500, por_dia_util: 1100, dias_uteis_por_dia: 5 }),
+    );
+    expect(d).toMatchObject({ valor: 'R$ 45', de: 'de R$ 100', mes: '45%', pct: 45, corBarra: colors.ink3, apoio: 'Faltam R$ 55 · R$ 11 por dia útil (5 dias)' });
+  });
   it('dia não útil (domingo 08/11) com os números do Core: "R$ 553 de R$ 180.000", "0,3%" e "Faltam R$ 179.447 · R$ 9.445 por dia útil (19 dias)"', () => {
     const d = desenhoMetaDoMes(domingo, pr({ mes_pct: 31, faltam_mes: 17_944_700, por_dia_util: 944_458, dias_uteis_por_dia: 19 }));
     expect(d).toMatchObject({ valor: 'R$ 553', de: 'de R$ 180.000', mes: '0,3%', corBarra: colors.ink3, apoio: 'Faltam R$ 179.447 · R$ 9.445 por dia útil (19 dias)', verde: false });

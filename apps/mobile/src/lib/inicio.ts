@@ -79,8 +79,11 @@ export function xDeY(indicador: MetaDoDia['indicador'], feito: number, meta: num
   return { valor: String(feito), de: `de ${meta}` };
 }
 
-/** Realizado do mês = até ontem + hoje, as duas partes prontas do Core (só soma para exibir). */
-const realizadoDoMes = (m: MetaDoDia) => m.realizado_ate_ontem + m.realizado_hoje;
+/**
+ * Realizado do mês = até ontem + hoje, as duas partes prontas do Core (só soma para exibir). Hoje pode ser negativo
+ * (T-0210: devolução debita a competência da emissão, RN-CORE-20/21); o texto nunca mostra realizado abaixo de 0.
+ */
+const realizadoDoMes = (m: MetaDoDia) => Math.max(0, m.realizado_ate_ontem + m.realizado_hoje);
 
 /**
  * Indicador do cartão grande: o que o Core escolheu em `meta_hoje.indicador`; sem ele, vendas quando há meta de vendas,
@@ -129,12 +132,13 @@ export interface DesenhoMetaDoMes {
  */
 export function desenhoMetaDoMes(m: MetaDoDia, pronto?: MetaHojePronta | null): DesenhoMetaDoMes {
   const { valor, de } = xDeY(m.indicador, realizadoDoMes(m), m.meta_mes);
-  const mesPct = pronto?.mes_pct ?? null;
+  // % e barra nunca abaixo de 0, coerentes com o realizado do texto (T-0210).
+  const mesPct = pronto?.mes_pct != null ? Math.max(0, pronto.mes_pct) : null;
   const base = {
     valor,
     de,
     mes: mesPct != null ? percentualDoMes(mesPct) : null,
-    pct: mesPct != null ? Math.min(100, mesPct / 100) : 0,
+    pct: mesPct != null ? Math.max(0, Math.min(100, mesPct / 100)) : 0,
     corBarra: colors.grafico,
     trilho: colors.lineSoft,
     verde: false,
