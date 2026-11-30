@@ -1,7 +1,7 @@
 /**
  * Menu lateral do BKO (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M4; ADR 0060, spec
  * docs/design/menu-parametros/spec.md §2–§3): funções puras do shell.
- * - Todo grupo tem título; grupos pelo `compararGrupoMenu` do SDK (alfabético, Parâmetros e Sistema fixos no fim, D1) e
+ * - Todo grupo tem título; grupos pelo `compararGrupoMenu` do SDK (alfabético pt-BR, só Início fixo no topo, T-0223) e
  *   itens em ordem alfabética pt-BR (`compararRotuloMenu`).
  * - O grupo e o título vêm do SDK (`grupoMenu`/`rotuloGrupo`, ADR 0050); só o grupo "Mais" (slot `menu.itens` do Core)
  *   é do shell. Auditoria (página da plataforma) fica em Sistema; o grupo "Parâmetros" tem uma opção por seção da página

@@ -1,6 +1,6 @@
 /**
  * Menu do BKO (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M3; ADR 0060, spec docs/design/menu-parametros/spec.md
- * §2–§3): ordem (alfabética, Parâmetros e Sistema fixos no fim), todo grupo com seta (R-20261124-094002), Parâmetros com uma
+ * §2–§3): ordem (alfabética pt-BR; só Início fixo no topo, T-0223), todo grupo com seta (R-20261124-094002), Parâmetros com uma
  * opção por seção, vitrine sem licença (cadeado), Auditoria em
  * Sistema, grupo "Mais", grupo vazio, tela atual pela rota mais longa, a altura que decide entre "tudo aberto" e a sanfona e
  * os endereços antigos que viraram Parâmetros.
@@ -92,8 +92,8 @@ const de = (grupos: readonly GrupoMenuBko[], id: string) => grupos.find((g) => g
 describe('menu do BKO: entradas de 1º nível (spec §2, ADR 0060)', () => {
   const grupos = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES });
 
-  it('11 entradas: alfabéticas, com Parâmetros e Sistema fixos no fim (D1); sem Comercial nem Conteúdo de campo', () => {
-    expect(grupos.map((g) => g.titulo)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Operação', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento', 'Parâmetros', 'Sistema']);
+  it('11 entradas em ordem alfabética, inclusive Parâmetros e Sistema (T-0223); sem Comercial nem Conteúdo de campo', () => {
+    expect(grupos.map((g) => g.titulo)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Operação', 'Parâmetros', 'Pesquisa', 'Produtos', 'Sistema', 'Trade', 'Treinamento']);
     expect(grupos.flatMap((g) => g.itens)).toHaveLength(30);
   });
 
@@ -142,13 +142,13 @@ describe('menu do BKO: entradas de 1º nível (spec §2, ADR 0060)', () => {
     expect(montarGruposMenu({ navegacao: [], plataforma: false })).toEqual([]);
   });
 
-  it('itens do slot menu.itens entram no grupo "Mais", na posição alfabética dele (antes dos fixos do fim)', () => {
+  it('itens do slot menu.itens entram no grupo "Mais", na posição alfabética dele', () => {
     const extra = [
       { caminho: '/extra', rotulo: 'Extra', testID: 'nav-x-extra' },
       { caminho: 'outro', rotulo: 'Outro', testID: 'nav-x-outro' },
     ];
     const com = montarGruposMenu({ navegacao: ADMIN, mais: extra, plataforma: true, parametros: SECOES });
-    expect(com.map((g) => g.titulo).slice(-5)).toEqual(['Produtos', 'Trade', 'Treinamento', 'Parâmetros', 'Sistema']);
+    expect(com.map((g) => g.titulo).slice(-5)).toEqual(['Pesquisa', 'Produtos', 'Sistema', 'Trade', 'Treinamento']);
     expect(com.map((g) => g.titulo).indexOf('Mais')).toBe(4);
     expect(de(com, 'mais')?.itens).toEqual([
       { href: '/extra', label: 'Extra', testId: 'nav-x-extra' },
@@ -171,7 +171,7 @@ describe('menu do BKO: vitrine sem licença (ADR 0060, spec §3)', () => {
 
   it('grupo com todos os itens bloqueados fica na posição dele, bloqueado; os outros não', () => {
     expect(grupos.filter((g) => g.bloqueado).map((g) => g.id)).toEqual(['pesquisa', 'treinamento']);
-    expect(grupos.map((g) => g.id).indexOf('pesquisa')).toBe(5);
+    expect(grupos.map((g) => g.id).indexOf('pesquisa')).toBe(6);
   });
 
   it('a tela atual nunca acende entrada bloqueada', () => {
@@ -196,8 +196,8 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
   const { visao, secoes, grupos } = montarMenuAdmin();
   const testIds = (id: GrupoMenu) => de(grupos, id)?.itens.map((i) => i.testId) ?? [];
 
-  it('a árvore da spec §2: 11 entradas, Parâmetros e Sistema no fim, sem Administração, Comercial e Conteúdo de campo', () => {
-    expect(grupos.map((g) => g.titulo)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Operação', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento', 'Parâmetros', 'Sistema']);
+  it('a árvore da spec §2: 11 entradas em ordem alfabética, sem Administração, Comercial e Conteúdo de campo', () => {
+    expect(grupos.map((g) => g.titulo)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Operação', 'Parâmetros', 'Pesquisa', 'Produtos', 'Sistema', 'Trade', 'Treinamento']);
   });
 
   it('Alertas e Recados em Comunicação; Clientes, Formas de pagamento e Transportadoras em Cadastros; Trade com Cadastros e Indicadores', () => {
@@ -310,7 +310,7 @@ describe('menu do BKO: tela atual (§M3 item 4)', () => {
 describe('menu do BKO: altura e sanfona (§M3 itens 1–3)', () => {
   it('altura = 30 por entrada + 32 por item aberto (entrada bloqueada não abre) + 2 entre entradas', () => {
     const grupos = montarGruposMenu({ navegacao: ASSISTENTE, plataforma: true, parametros: SECOES });
-    expect(grupos.map((g) => g.titulo)).toEqual(['Análise', 'Cadastros', 'Operação', 'Produtos', 'Parâmetros', 'Sistema']);
+    expect(grupos.map((g) => g.titulo)).toEqual(['Análise', 'Cadastros', 'Operação', 'Parâmetros', 'Produtos', 'Sistema']);
     expect(alturaDoMenu(grupos, 'todos')).toBe(6 * 30 + (2 + 4 + 3 + 1 + 2 + 1) * 32 + 5 * 2);
     expect(alturaDoMenu(grupos, new Set(['operacao', 'parametros']))).toBe(6 * 30 + (3 + 2) * 32 + 5 * 2);
     expect(alturaDoMenu([], 'todos')).toBe(0);
