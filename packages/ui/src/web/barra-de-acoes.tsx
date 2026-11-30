@@ -72,7 +72,9 @@ export function BarraDeAcoes({
             data-papel={a.papel}
             onClick={a.aoAcionar}
             className={cx(
-              'min-w-0 flex-1 sm:min-w-[160px] sm:flex-none',
+              // MC-2100: abaixo de 640 px (celular) o botão tem 44 de altura, o alvo de toque do kit; a partir de 640 px, os 42 do
+              // botão (max-sm: variante vence a classe base no Tailwind 4, sem disputar com o h-[42px])
+              'min-w-0 flex-1 max-sm:h-11 sm:min-w-[160px] sm:flex-none',
               // a 1ª destrutiva vai para a ponta direita (a partir de 640 px)
               a.papel === 'perigo' && ordenadas[i - 1]?.papel !== 'perigo' && 'sm:ml-auto',
             )}

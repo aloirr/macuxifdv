@@ -107,8 +107,8 @@ empurrada para a direita a partir de 640 px; no celular, a última posição).
 - A barra fica **fora da rolagem**, presa ao pé da tela: fundo branco (`surface`), linha de cima de 1 px (`line`), respiro de
   12 em cima, 20 nas laterais e, embaixo, o maior entre 12 e a área segura do aparelho.
 - Até **2 botões por linha, com a mesma largura**, 12 entre eles; o 3º (se houver) desce para uma 2ª linha. Todos com **52 de
-  altura** na barra (alinhados lado a lado); o nível vem da cor: principal Azul noite cheio, secundário com borda grafite 1,5
-  (`outlineDark`), perigo no `dangerBg`. No web estreito, os botões têm 42 de altura e dividem a largura.
+  altura** na barra (alinhados lado a lado); o nível vem da cor e do peso: principal Azul noite cheio em 600, secundário com borda grafite 1,5 em 500 (manual §5.2, MC-2099)
+  (`outlineDark`), perigo no `dangerBg`. No web estreito, os botões têm 44 de altura (alvo de toque, MC-2100) e dividem a largura.
 - **Teclado aberto:** a barra sobe e fica **logo acima do teclado**; o conteúdo rola por trás dela. No app isso já vem do
   `AcimaDoTeclado` do shell (KeyboardAvoidingView com `padding`, `softwareKeyboardLayoutMode: 'resize'`), que envolve a
   `Screen` inteira: com a barra na prop `rodape` da `Screen`, ela sobe junto. O "ir" do teclado (`returnKeyType="go"`) continua

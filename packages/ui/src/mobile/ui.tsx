@@ -253,12 +253,15 @@ export function Button({
         style,
       ]}>
       {loading ? <ActivityIndicator color={v.fg} size="small" /> : desenharIcone ? desenharIcone(v.fg) : icon ? <Icon name={icon} size={tamIcone} color={v.fg} /> : null}
-      <Text style={[styles.buttonText, { color: v.fg, fontSize: grande ? 16 : 14 }, textStyle]} numberOfLines={1}>
+      <Text style={[styles.buttonText, PESO_SECUNDARIO.has(variant) && fonte.medium, { color: v.fg, fontSize: grande ? 16 : 14 }, textStyle]} numberOfLines={1}>
         {label}
       </Text>
     </Pressionavel>
   );
 }
+
+/** MC-2099 (manual §5.2): o texto do secundário (contorno) é 500, ênfase leve; as demais variantes seguem em 600. */
+const PESO_SECUNDARIO: ReadonlySet<ButtonVariant> = new Set<ButtonVariant>(['outline', 'outlineDark']);
 
 /** Variantes antigas → níveis do guia (T-0072). */
 const BUTTON: Record<ButtonVariant, { bg: string; fg: string; border: string; borderWidth: number }> = {

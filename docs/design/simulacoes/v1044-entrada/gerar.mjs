@@ -109,7 +109,7 @@ h1{margin:0;font-weight:700;color:var(--ink)}
 /* ---------- regra 12 (30/11): barra de ações presa ao pé, principal à esquerda */
 .barra{background:var(--surface);border-top:1px solid var(--line);padding:12px 20px 16px;display:flex;flex-wrap:wrap;gap:12px}
 .barra .btn,.barra .sec{flex:1 1 40%;height:52px;border-radius:14px;font-size:16px}
-.sec{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink);font-weight:600;display:flex;align-items:center;justify-content:center}
+.sec{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink);font-weight:500;display:flex;align-items:center;justify-content:center}
 .teclado{height:300px;background:#D5D8DD;display:flex;align-items:center;justify-content:center;color:#5B6673;font-size:13px}
 .app-corpo.rola{overflow:hidden;flex:1 1 0}
 .regras{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--ink2)}
@@ -118,7 +118,7 @@ h1{margin:0;font-weight:700;color:var(--ink)}
 .wbarra .miolo{max-width:400px;margin:0 auto;display:flex;gap:12px;flex-wrap:wrap}
 .wbarra .miolo.portal{max-width:440px}
 .wbarra .btn,.wbarra .sec{height:42px;border-radius:12px;font-size:15px;padding:0 18px;min-width:160px;flex:0 0 auto}
-.wbarra.estreito .btn,.wbarra.estreito .sec{flex:1 1 0;min-width:0}
+.wbarra.estreito .btn,.wbarra.estreito .sec{flex:1 1 0;min-width:0;height:44px}
 .wbarra .sec{border:1px solid var(--field)}
 .web.combarra{padding-bottom:72px}
 /* ---------- cadastro (fragmento do Novo usuário) */
@@ -126,7 +126,7 @@ h1{margin:0;font-weight:700;color:var(--ink)}
 .cad .linha{display:flex;gap:16px}
 .cad .linha>*{flex:1}
 .cad .acoes{display:flex;gap:12px;justify-content:flex-start}
-.cad .sec{height:42px;border-radius:12px;border:1px solid var(--field);background:#fff;padding:0 16px;display:flex;align-items:center;font-weight:600;font-size:15px}
+.cad .sec{height:42px;border-radius:12px;border:1px solid var(--field);background:#fff;padding:0 16px;display:flex;align-items:center;font-weight:500;font-size:15px}
 .cad .btn{padding:0 18px;height:42px;border-radius:12px;font-size:15px}
 .cad-moldura{flex:1;display:flex;flex-direction:column}
 .cad-topo{height:56px;background:var(--faixa);display:flex;align-items:center;padding:0 24px;gap:14px}

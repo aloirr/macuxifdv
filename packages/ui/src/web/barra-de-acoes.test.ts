@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BarraDeAcoes, RESERVA_DA_BARRA_WEB } from './barra-de-acoes';
 import { BARRA_DE_ACOES } from '../comum/barra-de-acoes';
+import { classesDoBotao } from './ui';
 
 type No = { type: unknown; props: Record<string, unknown> & { className?: string; children?: unknown } };
 const filhos = (n: No): No[] => {
@@ -37,6 +38,12 @@ describe('BarraDeAcoes (web)', () => {
   it('celular divide a largura; a partir de 640 px, largura do texto com mínimo de 160', () => {
     const [a] = filhos(barra) as [No];
     expect(classes(a)).toEqual(expect.arrayContaining(['flex-1', 'sm:flex-none', `sm:min-w-[${BARRA_DE_ACOES.larguraMinimaNoWeb}px]`]));
+  });
+
+  it('MC-2100: abaixo de 640 px o botão tem 44 de altura; a partir de 640 px, os 42 do botão', () => {
+    const [a] = filhos(barra) as [No];
+    expect(classes(a)).toContain('max-sm:h-11');
+    expect(classesDoBotao('primary')).toContain('h-[42px]');
   });
 
   it('destrutiva vai para a ponta direita', () => {

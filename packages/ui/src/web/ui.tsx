@@ -315,15 +315,16 @@ const DESABILITADO_CHEIO = 'disabled:border-transparent disabled:bg-neutral-soft
 
 /** Classes do botão do kit web, sem hooks (testável sem DOM). */
 export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md' = 'md'): string {
-  const base = 'inline-flex items-center justify-center gap-1.5 font-semibold transition-colors disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+  const base = 'inline-flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
   const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : 'h-[42px] rounded-xl px-4 text-[15px]';
   const variants: Record<Variant, string> = {
     // T-0172 (marca v1): o principal é Azul noite (accent), texto branco 12,77:1
-    primary: `bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
-    secondary: `border border-field bg-surface text-ink hover:bg-ground ${DESABILITADO_CHEIO}`,
-    danger: `bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
+    primary: `font-semibold bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
+    // MC-2099 (manual §5.2): o secundário é 500 (ênfase leve); o 600 fica com o principal, o perigo e o link
+    secondary: `font-medium border border-field bg-surface text-ink hover:bg-ground ${DESABILITADO_CHEIO}`,
+    danger: `font-semibold bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
     // Link em accent-ink (Azul noite, 11,82:1 no Pérola). Hover: sublinhado.
-    link: 'h-auto px-0 text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
+    link: 'h-auto px-0 font-semibold text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
   };
   return cx(base, variant === 'link' ? 'text-[15px]' : sizes, variants[variant]);
 }
