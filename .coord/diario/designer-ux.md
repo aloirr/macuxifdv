@@ -189,3 +189,4 @@
 2026-11-21 — T-0192 — ajuste §7.2: sem marca de preço carregando
 2026-11-24 — v1.0.34 — spec menu-parametros §2: página /parametros/<secao> sem lista de seções (painéis na largura toda, seção ativa só no menu); §3 e §4 alinhados
 2026-11-24 — revisão geral das telas — 46 achados de UX (8 altos: fuso em Recados e Visitas, % em inglês nos Alertas, Aprovações sem cliente, Valor escondido em Pedidos, lojas cortadas no Trade, id interno na Pesquisa, códigos RN na tela) em docs/design/revisao-geral-2026-11-24.md, com 26 prints
+2026-11-30 — T-0212 — CampoSegredoCopiavel (prefixo e máscara, só copia, senha de novo; useCopiarSegredo, BotaoCopiarSegredo, DialogoConfirmarSenha) e rodapeInicio no Drawer (regra 12) em packages/ui/src/web; spec docs/design/v1044-copiar-chave.md com 16 PNGs (1366 e 390); conferir nome e comportamento com o campo de segredo do ERP

@@ -269,7 +269,8 @@ function useAvisoObrigatorio(open: boolean, caixa: { current: HTMLElement | null
 
 /**
  * Gaveta da direita. `rodape` (revisão do BKO §P8): a barra de botões do formulário (Salvar à direita, Cancelar ao lado),
- * fixa embaixo, sempre à vista; o corpo rola sozinho.
+ * fixa embaixo, sempre à vista; o corpo rola sozinho. `rodapeInicio` (regra 12, T-0212): a ação principal à esquerda da mesma barra
+ * (ex.: "Copiar chave"), com os destrutivos no `rodape`, à direita.
  */
 export function Drawer({
   open,
@@ -278,6 +279,7 @@ export function Drawer({
   children,
   onClose,
   rodape,
+  rodapeInicio,
 }: {
   open: boolean;
   title: ReactNode;
@@ -285,6 +287,7 @@ export function Drawer({
   children: ReactNode;
   onClose: () => void;
   rodape?: ReactNode;
+  rodapeInicio?: ReactNode;
 }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
@@ -325,9 +328,14 @@ export function Drawer({
           </button>
         </div>
         <div data-corpo className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
-        {rodape && (
+        {(rodape || rodapeInicio) && (
           <div data-rodape className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {obrigatorio.visivel && <AvisoObrigatorio />}
+            {rodapeInicio && (
+              <div data-inicio-rodape className="mr-auto flex shrink-0 items-center gap-2">
+                {rodapeInicio}
+              </div>
+            )}
             {/* Cancelar e Salvar num grupo que não se separa, sempre à direita (tela estreita incluída). */}
             <div data-botoes-rodape className="ml-auto flex shrink-0 items-center justify-end gap-2">
               {rodape}

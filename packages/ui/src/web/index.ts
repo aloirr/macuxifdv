@@ -39,3 +39,5 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0212 (RN-INT-23, ADR 0080): chave de API copiável (prefixo e máscara, "Copiar chave" com a senha de novo)
+export * from './campo-segredo-copiavel';
