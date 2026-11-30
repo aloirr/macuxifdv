@@ -1,5 +1,5 @@
 /**
- * T-0217: comunicados do sino do BKO no portal `config.` (só super-admin, RN-CORE-95). Rotas, funções da 0119 e respostas:
+ * T-0217: comunicados do sino do BKO no portal `config.` (só super-admin, RN-CORE-95). Rotas, funções da 0115 e respostas:
  * docs/desenho/T-0217.md §6.2. O `:id` é o `publicacao_id` (o mesmo em todas as empresas). A auditoria da requisição é a do
  * portal (`onResponse`) e a das `sa_*`; o log não leva título, texto nem link.
  */
@@ -30,7 +30,7 @@ export interface PublicacaoComunicado {
   tenant_alvo_id: string | null;
 }
 
-/** Acesso às funções da 0119 (testes injetam a sua). Devolvem o jsonb cru; a rota confere pelo contrato do SDK. */
+/** Acesso às funções da 0115 (testes injetam a sua). Devolvem o jsonb cru; a rota confere pelo contrato do SDK. */
 export interface FonteComunicados {
   /** `{ itens: ComunicadoPortal[] }`. */
   listar(sid: string, banco: AcessoBanco): Promise<unknown>;
@@ -77,7 +77,7 @@ const RemovidoSchema = z.object({ id: z.string().uuid(), removido: z.literal(tru
 
 const semCache = (reply: FastifyReply): FastifyReply => reply.header('cache-control', 'private, no-store');
 
-/** SQLSTATE das `sa_*` da 0119 → HTTP (desenho §6.2); 28000, 42501 e 22023 caem nos comuns. */
+/** SQLSTATE das `sa_*` da 0115 → HTTP (desenho §6.2); 28000, 42501 e 22023 caem nos comuns. */
 const traduzir = (e: unknown): never =>
   traduzirErroSa(e, (c) => {
     if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', SO_A_MACUXI);

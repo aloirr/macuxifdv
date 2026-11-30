@@ -15,7 +15,7 @@ A central do app (`core.notificacao`) guarda uma linha por usuário e vai ao app
 O ERP (T-0153) tem o mesmo sino e decidiu guardar o comunicado por empresa. Os dois produtos devem ter o mesmo modelo e o mesmo item.
 
 ## Decisão
-1. **Comunicado = uma linha por empresa** em `core.comunicado` (migração 0119), com as colunas padrão, `tenant_id` e RLS `isolamento_tenant` como toda tabela do Core (regra 5 do CLAUDE.md):
+1. **Comunicado = uma linha por empresa** em `core.comunicado` (migração 0115), com as colunas padrão, `tenant_id` e RLS `isolamento_tenant` como toda tabela do Core (regra 5 do CLAUDE.md):
    - "Todas as empresas" grava uma linha em cada empresa ativa na hora da publicação, todas com o mesmo `publicacao_id`; o único `(tenant_id, publicacao_id)` torna a distribuição idempotente;
    - "Uma empresa" grava uma linha só nela;
    - a empresa criada depois não recebe os comunicados anteriores (premissa aceita);
@@ -45,8 +45,8 @@ O ERP (T-0153) tem o mesmo sino e decidiu guardar o comunicado por empresa. Os d
 - **Comunicado por empresa publicado pelo admin do cliente**: não foi pedido. Fica fora (RN-CORE-95).
 
 ## Consequências
-- A migração 0119 é aditiva: 2 tabelas do Core e 4 `sa_*` novas (`sa_listar_comunicados`, `sa_publicar_comunicado`, `sa_editar_comunicado`, `sa_remover_comunicado`), sem função do app. A lista de `sa_*` muda, então a migração sai junto com `db/testes/funcoes-sa.ts` (lição de 15/11, erro 3).
-- Volume: dezenas de publicações por ano, vezes o número de empresas ativas; por empresa, no máximo uma leitura por usuário e comunicado. Os índices da 0119 cobrem a página e a contagem.
+- A migração 0115 é aditiva: 2 tabelas do Core e 4 `sa_*` novas (`sa_listar_comunicados`, `sa_publicar_comunicado`, `sa_editar_comunicado`, `sa_remover_comunicado`), sem função do app. A lista de `sa_*` muda, então a migração sai junto com `db/testes/funcoes-sa.ts` (lição de 15/11, erro 3).
+- Volume: dezenas de publicações por ano, vezes o número de empresas ativas; por empresa, no máximo uma leitura por usuário e comunicado. Os índices da 0115 cobrem a página e a contagem.
 - A empresa criada ou reativada depois da publicação não recebe os comunicados anteriores. Se um dia for preciso, o portal publica de novo só para ela.
 - O ERP precisa da própria tabela, porque o banco é outro. Ele segue o mesmo modelo e copia o contrato do item e da página, não a migração.
-- O caminho de volta é `0119_*.down.sql`: as tabelas e as funções saem, e a auditoria fica. Antes, volte a API, senão ela responde 503 `NOTIFICACOES_INDISPONIVEIS` com 42P01.
+- O caminho de volta é `0115_*.down.sql`: as tabelas e as funções saem, e a auditoria fica. Antes, volte a API, senão ela responde 503 `NOTIFICACOES_INDISPONIVEIS` com 42P01.

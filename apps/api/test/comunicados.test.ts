@@ -1,7 +1,7 @@
 /**
  * T-0217 (desenho docs/desenho/T-0217.md §6.2): comunicados do portal sem banco real. Só super-admin (RN-CORE-95), contrato
  * do SDK na entrada e na saída, idempotência pelo `publicacao_id`, tradução dos SQLSTATE e auditoria da requisição. As
- * funções de verdade da 0119 são testadas pelo banco-dados. Textos fictícios.
+ * funções de verdade da 0115 são testadas pelo banco-dados. Textos fictícios.
  */
 import { ROTA_PORTAL_COMUNICADOS as URL, type AcessoPortalAutenticado, type ComunicadoPortal } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ const PUB = 'c0000000-0000-4000-8000-000000000001';
 const EMPRESA = '0a000000-0000-4000-8000-000000000002';
 const ATIVAS = 3;
 
-/** Imita as funções da 0119 sobre uma lista em memória (mesmo id com conteúdo diferente = 23505; sem achar = P0002). */
+/** Imita as funções da 0115 sobre uma lista em memória (mesmo id com conteúdo diferente = 23505; sem achar = P0002). */
 function montar(op: { erro?: string } = {}) {
   const pubs: ComunicadoPortal[] = [];
   const chamadas = { publicar: [] as PublicacaoComunicado[], editar: [] as unknown[][], remover: [] as string[] };
@@ -192,7 +192,7 @@ describe('Portal › Comunicados (só super-admin, RN-CORE-95)', () => {
     expect(chamadas.remover).toEqual([PUB, PUB]);
   });
 
-  it('SQLSTATE: 28000 = 401; 42501 = 403; 22023 e 23514 = 400; antes da 0119 (42883, 42P01) = 503', async () => {
+  it('SQLSTATE: 28000 = 401; 42501 = 403; 22023 e 23514 = 400; antes da 0115 (42883, 42P01) = 503', async () => {
     const status = async (erro: string) => (await montar({ erro }).app.inject({ method: 'GET', url: URL, headers: sa })).statusCode;
     expect(await status('28000')).toBe(401);
     expect(await status('42501')).toBe(403);

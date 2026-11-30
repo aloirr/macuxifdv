@@ -10,8 +10,8 @@
  *  - CS-03  troca obrigatória no 1º uso: 403 SENHA_A_TROCAR sem sessão; "Crie sua senha" exige a atual, recusa a temporária
  *           (RN-CORE-34) e a fraca (RN-CORE-32), devolve a sessão; portal recusa admin com senha a trocar;
  *  - CS-04  72 h com o relógio injetado: 71 h 59 vale, 72 h = 410 (inicial e "Esqueci");
- *  - CS-05  "Esqueci a senha": 202 idêntico (existe, inexistente, inativo, bloqueado, outra empresa, empresa inexistente), limites
- *           por IP e por chave, 15 min sem repetir, senha temporária PARALELA (P6), multi-tenant (mesmo e-mail em A e B);
+ *  - CS-05  "Esqueci a senha": 202 idêntico (existe, inexistente, inativo, bloqueado, empresa suspensa, código legado inexistente),
+ *           limites por IP e por e-mail, 15 min sem repetir, senha temporária PARALELA (P6), multi-tenant (T-0209: e-mail único);
  *  - CS-06  redefinição pelo BKO (P7): todos os perfis menos admin e o próprio; sem e-mail e sem senha = 503 sem mexer; auditoria;
  *  - CS-07  sessões: troca, redefinição e troca voluntária matam o token na hora e o refresh; a sessão do portal cai;
  *  - CS-08  o convite saiu: rotas do convite 404 (a Equipe por CSV saiu na v1.0.22; integração só por Conector ou API);
@@ -53,7 +53,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opcoesLogger } from '../../../apps/api/src/config';
 import { camposDeFilial } from '../apoio/filial-usuario';
-import { A, B, comToken, erroDe, novoIp, SEGREDO_JWT, SENHA, subirApi, type ApiDeTeste, type Tenant } from '../apoio/api';
+import { A, B, comToken, EMAIL_VENDEDOR_A, EMAIL_VENDEDOR_B, emailNoTenant, erroDe, novoIp, SEGREDO_JWT, SENHA, subirApi, type ApiDeTeste, type Tenant } from '../apoio/api';
 import {
   assuntoDoEml,
   cargaDaOutbox,
@@ -105,8 +105,11 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
 
   const post = (url: string, payload: object, ip = novoIp()) => api.app.inject({ method: 'POST', url, remoteAddress: ip, payload });
   const trocar = (e: string, senhaAtual: string, senhaNova: string, o: { tenant?: Tenant; app?: 'campo' | 'gestao' | 'web' } = {}) =>
-    post('/v1/auth/senha/trocar', { codigo_empresa: (o.tenant ?? A).codigo, email: e, senha_atual: senhaAtual, senha_nova: senhaNova, ...(o.app ? { app: o.app } : {}) });
-  const esqueci = (e: string, o: { codigo?: string; ip?: string } = {}) => post('/v1/auth/senha/esqueci', { codigo_empresa: o.codigo ?? A.codigo, email: e }, o.ip ?? novoIp());
+    post('/v1/auth/senha/trocar', { email: emailNoTenant(e, o.tenant), senha_atual: senhaAtual, senha_nova: senhaNova, ...(o.app ? { app: o.app } : {}) });
+  /** T-0209 (ADR 0078): só o e-mail; `codigo` manda o `codigo_empresa` legado (APK até a v1.0.43), que a API ignora. */
+  const esqueci = (e: string, o: { codigo?: string; ip?: string } = {}) =>
+    post('/v1/auth/senha/esqueci', { email: e, ...(o.codigo !== undefined ? { codigo_empresa: o.codigo } : {}) }, o.ip ?? novoIp());
+  const estadoDeB = (status: 'ativo' | 'suspenso') => api.admin.query('update plataforma.tenant set status = $2 where id = $1', [B.tenantId, status]);
   const sessaoDe = (r: LightMyRequestResponse): SessaoResposta => {
     expect(r.statusCode, r.body).toBe(200);
     const s = SessaoRespostaSchema.parse(r.json());
@@ -288,7 +291,7 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
   describe('CS-02 cadastro no BKO com senha inicial e e-mail na mesma transação (critério 2; RN-CORE-34)', () => {
     let novo = '';
 
-    it('admin cria o vendedor: 201 com email_acesso "enfileirado"; trocar_senha + 72 h; 1 "Seu acesso ao Macuxi" na outbox de A com login, código e senha', async () => {
+    it('admin cria o vendedor: 201 com email_acesso "enfileirado"; trocar_senha + 72 h; 1 "Seu acesso ao Macuxi" na outbox de A com login e senha, sem o código da empresa (ADR 0078)', async () => {
       const antes = Date.now();
       const u = await criarPeloBko(EM('nina'), 'vendedor');
       novo = u.id;
@@ -306,9 +309,10 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
         modelo: 'acesso_inicial',
         para: EM('nina'),
         tenant_id: A.tenantId,
-        dados: { login: EM('nina'), codigo_empresa: A.codigo, senha: SENHA_INICIAL, validade_horas: 72, apps: ['campo'] },
+        dados: { login: EM('nina'), senha: SENHA_INICIAL, validade_horas: 72, apps: ['campo'] },
       });
       expect(m!.dados.motivo).toBeUndefined();
+      expect(m!.dados).not.toHaveProperty('codigo_empresa');
     });
 
     it('auditoria `usuario.criar` com trocar_senha e o resultado do e-mail, sem senha, hash nem e-mail', async () => {
@@ -471,7 +475,7 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
 
   // ---------------------------------------------------------------------------------------------------------------- CS-05
   describe('CS-05 "Esqueci a senha": resposta sempre igual, limites, paralela (critério 4; P6, P8)', () => {
-    it('202 {} idêntico para e-mail existente, inexistente, inativo, bloqueado, de outra empresa e empresa inexistente; e-mail só para o existente ativo', async () => {
+    it('202 {} idêntico para e-mail existente, inexistente, inativo, bloqueado, de empresa suspensa e com código legado inexistente; e-mail só para o existente ativo', async () => {
       const inativo = await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: EM('inativo'), nome: 'Inativo Fictício', senha: SENHA_NOVA, perfil: 'vendedor' });
       await api.admin.query('update core.usuario set ativo = false where id = $1', [inativo]);
       const bloqueado = await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: EM('bloqueado'), nome: 'Bloqueado Fictício', senha: SENHA_NOVA, perfil: 'vendedor' });
@@ -479,28 +483,36 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
       const soEmB = await criarUsuarioNoTenant(api.admin, { tenantId: B.tenantId, email: EM('so.em.b'), nome: 'Só Em B Fictício', senha: SENHA_NOVA, perfil: 'vendedor' });
       const existente = await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: EM('rita'), nome: 'Rita Fictícia', senha: SENHA_NOVA, perfil: 'gerente' });
       emailsPessoais.push(EM('inativo'), EM('bloqueado'), EM('so.em.b'), EM('rita'));
-      const casos: [string, string, string][] = [
-        ['existente', EM('rita'), A.codigo],
-        ['inexistente', EM('ninguem'), A.codigo],
-        ['inativo', EM('inativo'), A.codigo],
-        ['bloqueado', EM('bloqueado'), A.codigo],
-        ['de outra empresa', EM('so.em.b'), A.codigo],
-        ['empresa inexistente', EM('rita'), 'empresa-que-nao-existe'],
+      // T-0209 (ADR 0078 D3): a empresa vem do e-mail; o código legado é ignorado e a empresa não ativa não recebe nada
+      const casos: [string, string, string | undefined][] = [
+        ['existente', EM('rita'), undefined],
+        ['inexistente', EM('ninguem'), undefined],
+        ['inativo', EM('inativo'), undefined],
+        ['bloqueado', EM('bloqueado'), undefined],
+        ['de empresa suspensa', EM('so.em.b'), undefined],
+        ['código legado inexistente', EM('ninguem'), 'empresa-que-nao-existe'],
       ];
       const respostas = new Set<string>();
       for (const [nome, e, codigo] of casos) {
-        const r = await esqueci(e, { codigo });
-        expect(r.statusCode, `${nome}: ${r.body}`).toBe(202);
-        respostas.add(`${r.statusCode} ${r.body} ${r.headers['content-type'] ?? ''}`);
+        const suspender = e === EM('so.em.b');
+        if (suspender) await estadoDeB('suspenso');
+        try {
+          const r = await esqueci(e, codigo === undefined ? {} : { codigo });
+          expect(r.statusCode, `${nome}: ${r.body}`).toBe(202);
+          respostas.add(`${r.statusCode} ${r.body} ${r.headers['content-type'] ?? ''}`);
+        } finally {
+          if (suspender) await estadoDeB('ativo');
+        }
       }
       expect(respostas.size, [...respostas].join(' | ')).toBe(1);
       expect([...respostas][0]).toMatch(/^202 \{\} /);
-      for (const [quem, id] of [['inativo', inativo], ['bloqueado', bloqueado], ['só em B', soEmB]] as const) {
+      for (const [quem, id] of [['inativo', inativo], ['bloqueado', bloqueado], ['empresa suspensa', soEmB]] as const) {
         expect((await usuarioNoBanco(id)).senha_temporaria_hash, quem).toBeNull();
         expect((await outboxDeEmail(api.admin)).filter((l) => l.usuario_id === id), quem).toEqual([]);
       }
       const m = await email.ultimoPara(api.admin, existente);
-      expect(m).toMatchObject({ modelo: 'nova_senha', tenant_id: A.tenantId, para: EM('rita'), dados: { motivo: 'esqueci', validade_horas: 72, codigo_empresa: A.codigo, apps: ['gestao', 'web'] } });
+      expect(m).toMatchObject({ modelo: 'nova_senha', tenant_id: A.tenantId, para: EM('rita'), dados: { motivo: 'esqueci', validade_horas: 72, apps: ['gestao', 'web'] } });
+      expect(m!.dados).not.toHaveProperty('codigo_empresa');
       segredos.push(m!.dados.senha);
       const aud = await api.admin.query<{ depois: Record<string, unknown> }>("select depois from plataforma.auditoria where acao = 'usuario.senha_esqueci' and entidade_id = $1", [existente]);
       expect(aud.rows.map((x) => x.depois)).toEqual([{ email: 'enfileirado' }]);
@@ -569,7 +581,7 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
       for (const m of (await email.entregues(api.admin)).filter((a) => a.usuario_id === id)) segredos.push(m.dados.senha);
     });
 
-    it('limite por chave (código + e-mail): 3 por hora, o 4º = 429 MUITAS_TENTATIVAS; a recusa é igual para e-mail que existe e que não existe', async () => {
+    it('limite por e-mail (ADR 0078: sem o código): 3 por hora, o 4º = 429 MUITAS_TENTATIVAS; a recusa é igual para e-mail que existe e que não existe', async () => {
       const recusas: string[] = [];
       for (const e of [EM('vitor'), EM('nao.existe.chave')]) {
         if (e === EM('vitor')) {
@@ -585,8 +597,8 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
         recusas.push(`${x.codigo}|${x.mensagem}`);
       }
       expect(recusas[0]).toBe(recusas[1]);
-      // a mesma pessoa em OUTRA empresa é outra chave
-      expect((await esqueci(EM('vitor'), { codigo: B.codigo })).statusCode).toBe(202);
+      // o código legado não muda a chave (a empresa vem do e-mail): com o código de B, o mesmo 429
+      expect((await esqueci(EM('vitor'), { codigo: B.codigo })).statusCode).toBe(429);
     });
 
     it('limite por IP: 5 em 15 min, o 6º do mesmo IP = 429 (e-mails diferentes); outro IP segue', async () => {
@@ -597,18 +609,20 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
       expect((await esqueci(EM('ip.5'))).statusCode).toBe(202);
     });
 
-    it('multi-tenant: mesmo e-mail em A e B — o "Esqueci" em A só toca o usuário de A; a temporária de A não entra em B; a sessão de B segue', async () => {
-      const e = 'vendedor@exemplo.com.br';
-      const emB = sessaoDe(await api.entrar(e, { tenant: B, app: 'campo' }));
+    it('multi-tenant: o "Esqueci" do vendedor de A só toca A; a temporária de A não entra no vendedor de B; a sessão de B segue', async () => {
+      const e = EMAIL_VENDEDOR_A;
+      const emB = sessaoDe(await api.entrar(EMAIL_VENDEDOR_B, { app: 'campo' }));
       const antesB = await usuarioNoBanco(B.usuarios.vendedor);
-      expect((await esqueci(e, { codigo: A.codigo })).statusCode).toBe(202);
+      // código legado de B: ignorado, a empresa vem do e-mail
+      expect((await esqueci(e, { codigo: B.codigo })).statusCode).toBe(202);
       const temp = await senhaDoEmail(A.usuarios.vendedor1);
       const m = await email.ultimoPara(api.admin, A.usuarios.vendedor1);
-      expect(m).toMatchObject({ tenant_id: A.tenantId, dados: { codigo_empresa: A.codigo } });
+      expect(m).toMatchObject({ tenant_id: A.tenantId });
+      expect(m!.dados).not.toHaveProperty('codigo_empresa');
       expect((await usuarioNoBanco(A.usuarios.vendedor1)).senha_temporaria_hash).toMatch(/^\$argon2id\$/);
       expect(await usuarioNoBanco(B.usuarios.vendedor)).toEqual(antesB);
       expect((await outboxDeEmail(api.admin)).filter((l) => l.tenant_id === B.tenantId && l.usuario_id === B.usuarios.vendedor && l.tem_carga)).toEqual([]);
-      expect((await api.entrar(e, { tenant: B, senha: temp })).statusCode).toBe(401);
+      expect((await api.entrar(EMAIL_VENDEDOR_B, { senha: temp })).statusCode).toBe(401);
       expect((await meusModulos(emB.access_token)).statusCode).toBe(200);
       // limpa: entrar com a senha de sempre em A descarta a temporária (o resto do arquivo usa o vendedor de A)
       sessaoDe(await api.entrar(e, { tenant: A }));
@@ -821,7 +835,8 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
         tem_carga: true,
       });
       const carga = await cargaDaOutbox(api.admin, emailId, real.cifra);
-      expect(carga).toMatchObject({ para: ADMIN3.email, dados: { login: ADMIN3.email, codigo_empresa: A.codigo, validade_horas: 72, motivo: 'redefinida', apps: ['web'] } });
+      expect(carga).toMatchObject({ para: ADMIN3.email, dados: { login: ADMIN3.email, validade_horas: 72, motivo: 'redefinida', apps: ['web'] } });
+      expect(carga.dados).not.toHaveProperty('codigo_empresa');
       const temp = carga.dados.senha;
       expect(temp).toMatch(/^(?=.*[A-Za-z])(?=.*[2-9])(?=.*_).{12}$/);
       segredos.push(temp);
@@ -948,27 +963,31 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
       sessaoDe(await api.entrar(E, { senha: SENHA_NOVA }));
     });
 
-    it('multi-tenant: redefinir em A não mexe na versão nem no token do mesmo e-mail em B', async () => {
-      const emB = sessaoDe(await api.entrar('vendedor@exemplo.com.br', { tenant: B }));
+    it('multi-tenant: redefinir em A não mexe na versão nem no token de quem é de B (1 usuário = 1 empresa, ADR 0078)', async () => {
+      const emB = sessaoDe(await api.entrar(EMAIL_VENDEDOR_B));
       const antesB = (await usuarioNoBanco(B.usuarios.vendedor)).sessao_versao;
-      const E = EM('dora');
-      const idA = await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: E, nome: 'Dora em A', senha: SENHA_NOVA, perfil: 'vendedor' });
-      const idB = await criarUsuarioNoTenant(api.admin, { tenantId: B.tenantId, email: E, nome: 'Dora em B', senha: SENHA_NOVA, perfil: 'vendedor' });
-      emailsPessoais.push(E);
-      const sB = sessaoDe(await api.entrar(E, { tenant: B, senha: SENHA_NOVA }));
+      const [EA, EB] = [EM('dora.a'), EM('dora.b')];
+      const idA = await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: EA, nome: 'Dora em A', senha: SENHA_NOVA, perfil: 'vendedor' });
+      const idB = await criarUsuarioNoTenant(api.admin, { tenantId: B.tenantId, email: EB, nome: 'Dora em B', senha: SENHA_NOVA, perfil: 'vendedor' });
+      emailsPessoais.push(EA, EB);
+      const sB = sessaoDe(await api.entrar(EB, { senha: SENHA_NOVA }));
       expect((await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${idA}/senha`, payload: {} })).statusCode).toBe(200);
       expect((await usuarioNoBanco(idB)).sessao_versao).toBe(0);
       expect((await meusModulos(sB.access_token)).statusCode).toBe(200);
-      sessaoDe(await api.entrar(E, { tenant: B, senha: SENHA_NOVA }));
-      expect((await api.entrar(E, { tenant: A, senha: SENHA_NOVA })).statusCode).toBe(401);
-      // o e-mail de A diz o código de A; nenhum e-mail para o de B
-      expect(await email.ultimoPara(api.admin, idA)).toMatchObject({ tenant_id: A.tenantId, dados: { codigo_empresa: A.codigo } });
+      sessaoDe(await api.entrar(EB, { senha: SENHA_NOVA }));
+      expect((await api.entrar(EA, { senha: SENHA_NOVA })).statusCode).toBe(401);
+      // o e-mail de A é da empresa A, sem o código da empresa; nenhum e-mail para o de B
+      const mA = await email.ultimoPara(api.admin, idA);
+      expect(mA).toMatchObject({ tenant_id: A.tenantId });
+      expect(mA!.dados).not.toHaveProperty('codigo_empresa');
       expect(await email.ultimoPara(api.admin, idB)).toBeUndefined();
       expect((await usuarioNoBanco(B.usuarios.vendedor)).sessao_versao).toBe(antesB);
       expect((await meusModulos(emB.access_token)).statusCode).toBe(200);
       // e o admin de B redefine o de B sem tocar o de A
       expect((await api.chamar(tokenAdminB, { method: 'PUT', url: `/v1/core/usuarios/${idB}/senha`, payload: {} })).statusCode).toBe(200);
-      expect(await email.ultimoPara(api.admin, idB)).toMatchObject({ tenant_id: B.tenantId, dados: { codigo_empresa: B.codigo } });
+      const mB = await email.ultimoPara(api.admin, idB);
+      expect(mB).toMatchObject({ tenant_id: B.tenantId });
+      expect(mB!.dados).not.toHaveProperty('codigo_empresa');
       expect((await usuarioNoBanco(idA)).sessao_versao).toBe(1);
     });
 
@@ -1042,7 +1061,7 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
         );
         expect(estado.rows).toHaveLength(pendentes.length);
         for (const l of estado.rows) expect(l, l.id).toMatchObject({ enviado: true, falhou: false, tem_carga: false, ultimo_erro: null });
-        // arquivos: um .eml por e-mail, com a senha, o código da empresa e o assunto do modelo
+        // arquivos: um .eml por e-mail, com a senha e o assunto do modelo; SEM o código da empresa (T-0209, ADR 0078, RN-CORE-32)
         const arquivos = await lerArquivosEmail(pasta);
         expect(arquivos.map((a) => a.id).sort()).toEqual(pendentes.map((l) => l.id).sort());
         const porId = new Map(arquivos.map((a) => [a.id, a]));
@@ -1052,7 +1071,9 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
           expect(a, `arquivo do e-mail ${m.modelo} de ${m.usuario_id}`).toBeDefined();
           // T-0185 (#500, spec docs/design/emails/redefinir-senha.md §3): na versão só texto, o rótulo numa linha e o valor na linha seguinte
           expect(textoEmLf(a!.texto)).toContain(rotuloEValor('Senha temporária', m.dados.senha));
-          expect(textoEmLf(a!.texto)).toContain(rotuloEValor('Código da empresa', m.dados.codigo_empresa));
+          expect(a!.texto, `${m.modelo}: texto sem o código da empresa`).not.toMatch(/c[óo]digo da empresa/i);
+          expect(a!.html, `${m.modelo}: html sem o código da empresa`).not.toMatch(/c[óo]digo da empresa/i);
+          expect(m.dados).not.toHaveProperty('codigo_empresa');
           // assunto pelo cabeçalho decodificado (texto puro ou RFC 2047), comparado de forma exata
           expect(assuntoDoEml(a!.bruto)).toBe(ASSUNTOS_EMAIL[m.modelo]);
           expect(a!.html).toContain(`<title>${ASSUNTOS_EMAIL[m.modelo]}</title>`);
