@@ -260,18 +260,34 @@ const menuUsuario = `<div class="menu-usuario" role="menu"><div class="emp">Empr
   .join('')}<div class="mi" role="menuitem">Ver todas as empresas</div><div class="div"></div><div class="mi" role="menuitem">Trocar senha</div><div class="mi" role="menuitem">Sair</div></div>`;
 telas['item6-portal-trocar-empresa'] = documento({ grupo: 'Plataforma', item: 'Empresas', corpo: empresasCorpo, rodape: novo, portal: true, sobre: menuUsuario, usuarioAberto: true });
 
-/* ---------- item 9: Operação › Pedidos ---------- */
+/* ---------- item 9: Operação › Pedidos (18 colunas; regra D9.2 do desenho: Vlr. tabela + Financ. − Desc. + Acrésc. = Total) ---------- */
 const PEDIDOS = [
-  // filial, nº, data, cód. cliente, cliente, cód. vendedor, vendedor, valor tabela, total, condição, [tom, situação], pendente
-  ['0001', '10482', '30/11/2026', '004512', 'Mercadinho Bom Preço', '0142', 'Carlos Lima', 184590, 175361, '28 dias', ['pending', 'Aguardando aprovação'], true],
-  ['0001', '10481', '30/11/2026', '004833', 'Supermercado Caimbé', '0188', 'Júlia Nunes', 412300, 404054, '28/42 dias', ['success', 'Enviado ao ERP']],
-  ['0002', '10480', '30/11/2026', '005120', 'Atacadão do Lavrado', '0215', 'Diego Alves', 968000, 919600, '28/42/56 dias', ['success', 'Integrado']],
-  ['0001', '10479', '29/11/2026', '004701', 'Comercial Pricumã', '0142', 'Carlos Lima', 73480, 73480, 'À vista', ['success', 'Faturado']],
-  ['0001', '10478', '29/11/2026', '004930', 'Padaria Monte Roraima', '0188', 'Júlia Nunes', 25670, 26440, '7 dias', ['success', 'Faturado']],
-  ['0002', '10477', '29/11/2026', '005214', 'Mercearia São Vicente', '0203', 'Otávio Reis', 51200, 46080, '28 dias', ['danger', 'Rejeitado']],
-  ['0001', '10476', '28/11/2026', '004588', 'Mercado Nova Cidade', '0142', 'Carlos Lima', 132900, 126255, '28 dias', ['pending', 'Aguardando aprovação'], true],
-  ['0001', '10475', '28/11/2026', '004610', 'Mercantil Paricarana', '0188', 'Júlia Nunes', 298740, 298740, '28/42 dias', ['success', 'Faturado']],
+  // filial, nº, data, cód. cliente, cliente, cód. vendedor, vendedor, vlr. tabela (cheia), % do prazo (bp), desc. R$, acrésc. R$, condição, [tom, situação], pendente
+  ['0001', '10482', '30/11/2026', '004512', 'Mercadinho Bom Preço', '0142', 'Carlos Lima', 184590, 200, 9414, 0, '28 dias', ['pending', 'Aguardando aprovação'], true],
+  ['0001', '10481', '30/11/2026', '004833', 'Supermercado Caimbé', '0188', 'Júlia Nunes', 412300, 300, 8493, 0, '28/42 dias', ['success', 'Enviado ao ERP']],
+  ['0002', '10480', '30/11/2026', '005120', 'Atacadão do Lavrado', '0215', 'Diego Alves', 968000, 450, 50578, 0, '28/42/56 dias', ['success', 'Integrado']],
+  ['0001', '10479', '29/11/2026', '004701', 'Comercial Pricumã', '0142', 'Carlos Lima', 73480, -150, 0, 0, 'À vista', ['success', 'Faturado']],
+  ['0001', '10478', '29/11/2026', '004930', 'Padaria Monte Roraima', '0188', 'Júlia Nunes', 25670, 0, 0, 770, '7 dias', ['success', 'Faturado']],
+  ['0002', '10477', '29/11/2026', '005214', 'Mercearia São Vicente', '0203', 'Otávio Reis', 51200, 200, 5222, 0, '28 dias', ['danger', 'Rejeitado']],
+  ['0001', '10476', '28/11/2026', '004588', 'Mercado Nova Cidade', '0142', 'Carlos Lima', 132900, 200, 6778, 1000, '28 dias', ['pending', 'Aguardando aprovação'], true],
+  ['0001', '10475', '28/11/2026', '004610', 'Mercantil Paricarana', '0188', 'Júlia Nunes', 298740, 300, 0, 0, '28/42 dias', ['success', 'Faturado']],
 ];
+/* Centavos inteiros e meia para cima (D9.2). Financ. R$ = tabela ajustada pelo % do prazo − tabela cheia; % de Desc. e Acrésc. sobre a tabela ajustada. */
+const meiaCima = (num, den) => Math.sign(num) * Math.floor((2 * Math.abs(num) + den) / (2 * den));
+const num2 = (c) => (Math.abs(c) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const comSinal = (c) => (c > 0 ? '+' : c < 0 ? '−' : '') + num2(c);
+const pctSobre = (valor, base) => (base === 0 ? 0 : meiaCima(valor * 10000, base));
+const composicao = (p) => {
+  const tabela = p[7];
+  const financ = meiaCima(tabela * p[8], 10000);
+  const ajustada = tabela + financ;
+  const total = tabela + financ - p[9] + p[10];
+  return { tabela, financ, financPct: p[8], desc: p[9], descPct: pctSobre(p[9], ajustada), acresc: p[10], acrescPct: pctSobre(p[10], ajustada), total };
+};
+for (const p of PEDIDOS) {
+  const k = composicao(p);
+  if (k.tabela + k.financ - k.desc + k.acresc !== k.total) throw new Error(`pedido ${p[1]} não fecha`);
+}
 const pedidosCorpo =
   cab('Pedidos') +
   `<div class="filtros"><div class="duas-datas">${data('De', '2026-11-28')}${data('Até', '2026-11-30')}</div>${sel('Filial', 'Todas')}${sel('Vendedor', 'Todos')}${sel('Situação', 'Todas')}${busca('Buscar')}</div>` +
@@ -286,16 +302,24 @@ const pedidosCorpo =
         { t: 'Cliente', q: 1 },
         { t: 'Cód. vendedor' },
         { t: 'Vendedor', q: 1 },
-        { t: 'Valor tabela', n: 1 },
-        { t: 'Ajuste', n: 1 },
+        { t: 'Vlr. tabela', n: 1 },
+        { t: 'Financ. %', n: 1 },
+        { t: 'Financ. R$', n: 1 },
+        { t: 'Desc. %', n: 1 },
+        { t: 'Desc. R$', n: 1 },
+        { t: 'Acrésc. %', n: 1 },
+        { t: 'Acrésc. R$', n: 1 },
         { t: 'Total', n: 1 },
         { t: 'Condição', q: 1 },
         { t: 'Situação', fd: 1 },
         { t: '<span style="position:absolute;left:-9999px">Ações</span>', fd: 1 },
       ],
-      PEDIDOS.map((p) => ({
-        c: [p[0], p[1], p[2], p[3], p[4], p[5], p[6], brl(p[7]), (p[8] > p[7] ? '+' : '') + brl(p[8] - p[7]), `<b>${brl(p[8])}</b>`, p[9], selo(p[10][0], p[10][1]), p[11] ? mais(`Ações do pedido ${p[1]}`) : ''],
-      })),
+      PEDIDOS.map((p) => {
+        const k = composicao(p);
+        return {
+          c: [p[0], p[1], p[2], p[3], p[4], p[5], p[6], brl(k.tabela), comSinal(k.financPct), comSinal(k.financ), num2(k.descPct), num2(k.desc), num2(k.acrescPct), num2(k.acresc), `<b>${brl(k.total)}</b>`, p[11], selo(p[12][0], p[12][1]), p[13] ? mais(`Ações do pedido ${p[1]}`) : ''],
+        };
+      }),
       { rotulo: 'Pedidos', densa: true },
     ),
   );
@@ -334,8 +358,8 @@ async function capturar(nome, largura, rolada = false) {
       document.querySelectorAll('.rolagem').forEach((r) => {
         const ths = [...r.querySelectorAll('thead th')];
         const presa = ths.filter((t) => t.classList.contains('fx') && t.style.left !== '').pop();
-        const alvo = ths.filter((t) => !t.classList.contains('fx'))[1];
-        r.scrollLeft = alvo.getBoundingClientRect().left - presa.getBoundingClientRect().right;
+        const alvo = ths.slice(ths.indexOf(presa) + 1).filter((t) => !t.classList.contains('fx'))[1];
+        for (let i = 0; i < 4; i++) r.scrollLeft += alvo.getBoundingClientRect().left - presa.getBoundingClientRect().right;
       }),
     );
   await p.screenshot({ path: join(AQUI, `${nome}${rolada ? '-rolada' : ''}-${largura}.png`), fullPage: true });

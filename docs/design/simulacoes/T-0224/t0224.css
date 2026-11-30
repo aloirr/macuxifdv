@@ -89,7 +89,7 @@ table.t .acao-p { padding-right: 0; }
 table.t .acao-x { padding-left: 4px; }
 table.t .acao-m { display: none; }
 table.t tr.esmaecida td { color: #4a5562; }
-/* tabela densa (Pedidos, 13 colunas): respiro de 8 px, título que quebra em 2 linhas, texto longo quebra por palavra */
+/* tabela densa (Pedidos, 18 colunas): respiro de 8 px, título que quebra em 2 linhas, texto longo quebra por palavra */
 table.t.densa th { white-space: normal; padding-left: 7px; padding-right: 7px; }
 table.t.densa td { padding-left: 7px; padding-right: 7px; height: 56px; }
 table.t.densa .q { min-width: 0; max-width: 124px; }
