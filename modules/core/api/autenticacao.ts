@@ -48,7 +48,7 @@ import {
   avaliarSenhaDoLogin,
   decidirAposSenhaCerta,
   decidirEntradaPorEmail,
-  normalizarEmailDeEntrada,
+  normalizarEmail,
   estadoDoLogin,
   minutosRestantesDoBloqueio,
   estadoDoRefresh,
@@ -189,7 +189,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
   ): Promise<{ resultado: ResultadoLogin; tenantId: string }> {
     segredo(); // sem segredo configurado: 503 antes de qualquer consulta
     const { banco, agora } = ctx;
-    const email = normalizarEmailDeEntrada(e.email);
+    const email = normalizarEmail(e.email);
     // T-0026: só FALHAS contam (entrada certa não consome); chave por IP real + e-mail (a empresa vem do e-mail, ADR 0078)
     const chave = chaveDeLogin(ctx.ip, email);
     const espera = limiteLogin.bloqueadoPor(chave, agora());
@@ -377,7 +377,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
    */
   async function esqueciSenha(ctx: ContextoPublico<EsqueciSenhaRequest>): Promise<Record<string, never>> {
     const agoraData = ctx.agora();
-    const email = normalizarEmailDeEntrada(ctx.corpo.email);
+    const email = normalizarEmail(ctx.corpo.email);
     const chave = email; // por e-mail (qualquer IP)
     // a recusa por limite é igual para e-mail que existe e que não existe (não vira oráculo)
     const espera = Math.max(limiteEsqueciIp.bloqueadoPor(ctx.ip, agoraData), limiteEsqueciChave.bloqueadoPor(chave, agoraData));

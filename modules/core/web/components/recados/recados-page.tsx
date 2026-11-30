@@ -67,7 +67,7 @@ export function RecadosPage() {
       return RecadoDoDiaDesmarcadoSchema.parse(await api(caminho, { method: 'DELETE' }));
     },
     onSuccess: (_r, v) => {
-      setAviso({ tom: 'success', texto: v.marcar ? 'Este recado aparece como recado do dia no Início do app hoje.' : 'Recado do dia retirado. O Início volta à frase padrão.' });
+      setAviso({ tom: 'success', texto: v.marcar ? 'Este é o recado do dia no Início do app.' : 'Recado do dia retirado.' });
       void enviados.refetch();
     },
     onError: (e) => setAviso({ tom: 'danger', texto: mensagemDoRecadoDoDia(e, errorMessage(e)) }),

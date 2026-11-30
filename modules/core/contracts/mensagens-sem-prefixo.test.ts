@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { temPrefixoDeAviso } from '@macuxi/ui/mobile/puro';
 import * as contratos from './index';
 import { MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, MENSAGEM_ESQUECI_SENHA, MENSAGEM_SESSAO } from './auth';
 import { MENSAGEM_EMAIL_EM_OUTRA_EMPRESA } from './usuarios';
 
-const PREFIXO_PROIBIDO = /^(Erro|Aviso|Atenção|Pronto|Sucesso)\./;
 
 describe('RN-CORE-32: textos do login (ADR 0078, D4 e D6)', () => {
   it('RN-CORE-32: os textos novos são exatamente os decididos pelo dono do produto', () => {
@@ -17,7 +17,7 @@ describe('RN-CORE-32: textos do login (ADR 0078, D4 e D6)', () => {
   it('RN-CORE-32 (D6): nenhuma MENSAGEM_* do Core começa por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."', () => {
     const mensagens = Object.entries(contratos).filter(([nome, v]) => nome.startsWith('MENSAGEM_') && typeof v === 'string') as Array<[string, string]>;
     expect(mensagens.length).toBeGreaterThan(5);
-    for (const [nome, texto] of mensagens) expect(texto, nome).not.toMatch(PREFIXO_PROIBIDO);
+    for (const [nome, texto] of mensagens) expect(temPrefixoDeAviso(texto), nome).toBe(false);
   });
 
   it('RN-CORE-32: nenhuma mensagem do login ou do cadastro pede o código da empresa', () => {

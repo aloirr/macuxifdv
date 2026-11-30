@@ -5,7 +5,7 @@
  */
 import { ehEmail } from '@macuxi/comum/email';
 import { ehSemConexao } from '@macuxi/platform-sdk';
-import { DetalhesSenhaATrocarSchema, textoEmMinutos, type DetalhesSenhaATrocar } from './auth';
+import { DetalhesSenhaATrocarSchema, MENSAGEM_ESQUECI_SENHA, textoEmMinutos, type DetalhesSenhaATrocar } from './auth';
 import { faltasNaSenha, mensagemDaSenha, MENSAGEM_SENHA_ESPACO_NAS_PONTAS, temEspacoNasPontas, type FaltaNaSenha } from './senha';
 
 /** Formato do e-mail: `ehEmail` de `@macuxi/comum` (RD-0020), já sem os espaços das pontas. */
@@ -54,8 +54,8 @@ export const TEXTOS_ESQUECI = Object.freeze({
   enviar: 'Enviar instruções',
   enviando: 'Enviando…',
   voltar: 'Voltar ao login',
-  confirmacao: 'Se o e-mail estiver cadastrado, enviamos as instruções.',
-  confirmacaoNoApp: 'Se o e-mail estiver cadastrado, enviamos as instruções.',
+  confirmacao: MENSAGEM_ESQUECI_SENHA,
+  confirmacaoNoApp: 'Enviamos as instruções para o seu e-mail.',
   naoChegou: 'Não chegou? Confira o spam ou fale com o administrador da sua empresa.',
   vazio: 'Informe o e-mail.',
   emailInvalido: 'Informe um e-mail válido, como nome@empresa.com.br.',
@@ -139,8 +139,6 @@ export const textoDeMuitosPedidos = (retryAfterS: unknown): string => `Muitos pe
 
 export interface CamposEsqueci {
   email: string;
-  /** Legado (ADR 0078): ignorado. */
-  codigo_empresa?: string;
 }
 export type ErrosEsqueci = Partial<Record<'email', string>>;
 
@@ -155,8 +153,6 @@ export function validarEsqueci(c: CamposEsqueci): ErrosEsqueci {
 export interface CamposLogin {
   email: string;
   senha: string;
-  /** Legado (ADR 0078): ignorado. */
-  codigo_empresa?: string;
 }
 export type ErrosLogin = Partial<Record<'email' | 'senha', string>>;
 
@@ -170,5 +166,3 @@ export function validarLogin(c: CamposLogin): ErrosLogin {
   return erros;
 }
 
-/** Mesmo que `validarLogin` (o código da empresa saiu, ADR 0078); nome mantido para o BKO até o engenheiro-apps migrar. */
-export const validarLoginNovo = validarLogin;

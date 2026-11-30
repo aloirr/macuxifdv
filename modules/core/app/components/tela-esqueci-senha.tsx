@@ -10,7 +10,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { TEXTOS_ESQUECI, TEXTOS_TROCAR_SENHA } from '../../contracts';
-import { erroDoEsqueci, TEXTO_ESQUECI_CONFIRMACAO, TEXTO_ESQUECI_NAO_CHEGOU, TEXTO_SEM_INTERNET_ESQUECI, validarEsqueci, type CamposEsqueci, type ErrosEsqueci } from '../lib/senha';
+import { erroDoEsqueci, TEXTO_ESQUECI_NAO_CHEGOU, TEXTO_SEM_INTERNET_ESQUECI, validarEsqueci, type CamposEsqueci, type ErrosEsqueci } from '../lib/senha';
 
 export interface PropsTelaEsqueciSenha {
   /** Valores que vieram do login. */
@@ -65,7 +65,7 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
         )}
         <View testID="esqueci.confirmacao" accessible accessibilityLiveRegion="polite" style={[styles.aviso, { backgroundColor: toneColors.accent.bg }]}>
           <Icon name="send" size={18} color={toneColors.accent.fg} />
-          <Text style={[styles.avisoTexto, { color: toneColors.accent.fg }]}>{dentroDoApp ? TEXTOS_ESQUECI.confirmacaoNoApp : TEXTO_ESQUECI_CONFIRMACAO}</Text>
+          <Text style={[styles.avisoTexto, { color: toneColors.accent.fg }]}>{dentroDoApp ? TEXTOS_ESQUECI.confirmacaoNoApp : TEXTOS_ESQUECI.confirmacao}</Text>
         </View>
         <Text style={t.small}>{TEXTO_ESQUECI_NAO_CHEGOU}</Text>
         {dentroDoApp || !onVoltar ? null : <Button testID="esqueci.voltar" label={TEXTOS_ESQUECI.voltar} variant="accent" height={52} onPress={() => onVoltar(campos)} />}

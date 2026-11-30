@@ -13,6 +13,7 @@
 import { definirModuloApi, definirTarefa, type ModuloApi } from '@macuxi/platform-sdk';
 import { EscolherEmpresaPortalSchema, EsqueciSenhaRequestSchema, LoginPortalSchema, LoginSenhaRequestSchema, LogoutRequestSchema, RefreshRequestSchema, TrocarSenhaPortalSchema, TrocarSenhaRequestSchema } from '../contracts';
 import { REFRESH_DIAS } from '../domain/auth';
+import { normalizarEmail } from '../domain/usuarios';
 import { manifest } from '../manifest';
 import { criarAutenticacao, type DepsAutenticacao } from './autenticacao';
 import { criarSuperAdmin, type DepsSuperAdmin } from './super-admin';
@@ -71,6 +72,8 @@ import { provedoresSyncCore } from './sync';
 import { usuariosVisiveisDoUsuario } from './usuarios-visiveis';
 
 const CINCO_MINUTOS = 5 * 60_000;
+/** Chave do limite por e-mail (login, trocar e esqueci): a mesma forma do índice único. */
+const chaveDoEmail = (e: { corpo: unknown }): string => normalizarEmail(String((e.corpo as { email?: unknown } | null)?.email ?? ''));
 
 /** Segredo do portal (ADR 0031: o único), lido do ambiente a cada uso; sem ele as rotas `plataforma/auth/*` respondem 503. */
 const depsPlataformaDoAmbiente: DepsSuperAdmin = {
@@ -99,7 +102,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
         // Teto geral contra abuso (conta tudo, inclusive acertos), folgado: atrás de túnel vários aparelhos dividem o IP.
         // O limite de FALHAS (10/5 min por IP + e-mail) está em `limite-login.ts` (T-0026).
-        limite: { max: 300, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { email?: string } | null)?.email?.trim().toLowerCase() ?? '' },
+        limite: { max: 300, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: LoginSenhaRequestSchema,
         executar: (ctx) => auth.login(ctx),
       },
@@ -129,7 +132,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         caminho: 'auth/senha/trocar',
         // T-0117 (ADR 0038): no modo cookie do BKO a plataforma troca o refresh_token do corpo por cookie httpOnly; o app segue com o corpo.
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
-        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { email?: string } | null)?.email?.trim().toLowerCase() ?? '' },
+        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: TrocarSenhaRequestSchema,
         executar: (ctx) => auth.trocarSenha(ctx),
       },
@@ -137,7 +140,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         metodo: 'POST',
         caminho: 'auth/senha/esqueci',
         status: 202,
-        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { email?: string } | null)?.email?.trim().toLowerCase() ?? '' },
+        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: EsqueciSenhaRequestSchema,
         executar: (ctx) => auth.esqueciSenha(ctx),
       },

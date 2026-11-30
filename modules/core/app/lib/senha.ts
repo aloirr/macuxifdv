@@ -12,7 +12,6 @@ import { tolerante } from './leitor-tolerante';
 export const TITULO_CRIE_SUA_SENHA = TEXTOS_CRIE_SENHA.titulo;
 export const TEXTO_SEM_INTERNET_TROCA = TEXTOS_CRIE_SENHA.semInternet;
 export const TEXTO_SEM_INTERNET_ESQUECI = TEXTOS_ESQUECI.semInternet;
-export const TEXTO_ESQUECI_CONFIRMACAO = TEXTOS_ESQUECI.confirmacao;
 export const TEXTO_ESQUECI_NAO_CHEGOU = TEXTOS_ESQUECI.naoChegou;
 export const AVISO_SENHA_CRIADA = TEXTOS_CRIE_SENHA.criada;
 
@@ -87,7 +86,7 @@ export function erroDoEsqueci(e: unknown): string {
   return TEXTOS_ESQUECI.outro;
 }
 
-/** Pede as instruções de acesso (senha temporária por e-mail). A resposta é sempre a mesma (202): a tela mostra `TEXTO_ESQUECI_CONFIRMACAO` em qualquer sucesso. */
+/** Pede as instruções de acesso (senha temporária por e-mail). A resposta é sempre a mesma (202): a tela mostra `TEXTOS_ESQUECI.confirmacao` em qualquer sucesso. */
 export async function pedirSenhaTemporaria(post: PostSemSessao, c: CamposEsqueci): Promise<void> {
   // Formato fora do contrato ou 400 da API: a resposta nunca revela cadastro, então a tela mostra a confirmação de sempre.
   const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email.trim() });

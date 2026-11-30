@@ -25,10 +25,6 @@ export const ROTA_ESQUECI_SENHA = '/v1/auth/senha/esqueci';
 /** Código da empresa = código da licença (migração 0068): sigla da UF + 4 dígitos, ex.: AM4821. Sem diferenciar maiúsculas (índice `lower(codigo)`). */
 export const CODIGO_EMPRESA_TAMANHO = 6;
 export const CODIGO_EMPRESA_REGEX = new RegExp(`^(${UFS_BRASIL.join('|')})[0-9]{4}$`, 'i');
-/** RF-CORE-01: forma única do código da empresa (sem espaço nas pontas, em maiúsculas, ex.: " aM2808 " vira "AM2808"). App e API usam esta. */
-export function normalizarCodigoEmpresa(codigo: string): string {
-  return codigo.trim().toUpperCase();
-}
 /** Legado (APK até a v1.0.43 e BKO em cache): aceito e IGNORADO, sem validar o formato. A empresa vem do e-mail (ADR 0078, D4). Remoção: tarefa própria, no mínimo na v1.0.46. */
 export const CodigoEmpresaLegadoSchema = z.string().max(40).optional();
 

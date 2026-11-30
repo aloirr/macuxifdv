@@ -1,6 +1,6 @@
 import { ErroSemConexao } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { TEXTOS_ESQUECI, textoDoErroDaSenha } from '../../contracts';
+import { MENSAGEM_ESQUECI_SENHA, TEXTOS_ESQUECI, textoDoErroDaSenha } from '../../contracts';
 import { mensagemDeErroDeLogin } from './login';
 import {
   detalhesDaTroca,
@@ -85,7 +85,8 @@ describe('RN-CORE-32: textos do Esqueci a senha sem a empresa (ADR 0078, D4)', (
   it('RN-CORE-32: botão "Enviar instruções", frase fixa, sem instrução de cima e sem validade, com o aviso do spam', () => {
     expect(TEXTOS_ESQUECI.enviar).toBe('Enviar instruções');
     expect(TEXTOS_ESQUECI.confirmacao).toBe('Se o e-mail estiver cadastrado, enviamos as instruções.');
-    expect(TEXTOS_ESQUECI.confirmacaoNoApp).toBe(TEXTOS_ESQUECI.confirmacao);
+    expect(TEXTOS_ESQUECI.confirmacao).toBe(MENSAGEM_ESQUECI_SENHA);
+    expect(TEXTOS_ESQUECI.confirmacaoNoApp).toBe('Enviamos as instruções para o seu e-mail.');
     expect(TEXTOS_ESQUECI.naoChegou).toBe('Não chegou? Confira o spam ou fale com o administrador da sua empresa.');
     expect(Object.keys(TEXTOS_ESQUECI)).not.toContain('instrucao');
     expect(Object.keys(TEXTOS_ESQUECI)).not.toContain('codigoEmpresa');

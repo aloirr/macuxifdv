@@ -245,6 +245,8 @@ export const VincularErpRespostaSchema = z
   .strict();
 export type VincularErpResposta = z.infer<typeof VincularErpRespostaSchema>;
 
+/** RN-CORE-58: sufixo do e-mail provisório que a carga do ERP gera para o vendedor sem e-mail. Fonte única (a Integração importa daqui). */
+export const SUFIXO_EMAIL_PROVISORIO = '@sem-email.invalid';
 export const MENSAGEM_EMAIL_EM_OUTRA_EMPRESA = 'Este e-mail já está em uso em outra empresa. Use outro e-mail.';
 
 export const CODIGOS_USUARIO = {

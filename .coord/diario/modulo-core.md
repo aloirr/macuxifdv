@@ -204,3 +204,4 @@
 2026-11-25 — T-0196 — manifesto consome vendedor.pedido.criado@2 (ADR 0076 E3a); pull filtrado usa VERSAO_APP_FRACAO 1.0.36
 2026-11-28 — v1.0.43 (R-20261127-144433 item 5 A) — app segue a leitura de pedidos do usuário (cargo e concessão): etapa core-leitura-de-pedidos guarda GET /v1/core/eu/leitura-de-pedidos no aparelho; pedidosVisiveisPelaLeitura decide (concessão do mesmo usuário = ve_pedidos; senão o legado de hoje).
 2026-11-30 — T-0209 (v1.0.44, ADR 0078) — login só com e-mail e senha: contratos (codigo_empresa legado ignorado, EMPRESA_SUSPENSA, USUARIO_EMAIL_EM_OUTRA_EMPRESA, textos novos), ordem do D3 no domain (entrada-por-email) e na API (tenant_por_email), cadastro 409 + email_em_outra_empresa, defesa 23505 no consumidor do ERP, telas Login/Esqueci/Crie sua senha sem a empresa (slot rodapeLegal), recados-page sem prefixo.
+2026-11-30 — T-0209 — correções do corretor (RD-3785, 3804, 3807 a 3816; RD-3770 mantido, justificado)

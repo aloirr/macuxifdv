@@ -3,9 +3,6 @@
  * (`plataforma.tenant_por_email`) e a ordem de checagem do login fica aqui, para a API só executar.
  */
 
-/** E-mail comparado sem diferenciar maiúsculas nem espaços nas pontas (a mesma forma do índice único global). */
-export const normalizarEmailDeEntrada = (email: string): string => email.trim().toLowerCase();
-
 export type PassoDaEntrada =
   /** Sem empresa, ou empresa encerrada: duas conferências contra hash nulo (mesmo tempo) e 401. */
   | 'credenciais_sem_usuario'

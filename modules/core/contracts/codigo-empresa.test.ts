@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CODIGO_EMPRESA_REGEX, CODIGO_EMPRESA_TAMANHO, normalizarCodigoEmpresa, CODIGOS_AUTH, EsqueciSenhaRequestSchema, LoginSenhaRequestSchema, TrocarSenhaRequestSchema } from './auth';
-import { validarEsqueci, validarLogin, validarLoginNovo } from './ciclo-senha';
+import { CODIGO_EMPRESA_REGEX, CODIGO_EMPRESA_TAMANHO, CODIGOS_AUTH, EsqueciSenhaRequestSchema, LoginSenhaRequestSchema, TrocarSenhaRequestSchema } from './auth';
+import { validarEsqueci, validarLogin } from './ciclo-senha';
 
 describe('RN-CORE-32: o login não pede a empresa (ADR 0078, D4)', () => {
   it('RN-CORE-32: o login, a troca e o "Esqueci a senha" valem só com o e-mail e a senha', () => {
@@ -26,21 +26,19 @@ describe('RN-CORE-32: o login não pede a empresa (ADR 0078, D4)', () => {
 
   it('RN-CORE-32: a validação do login e do "Esqueci a senha" olha só o e-mail e a senha', () => {
     expect(validarLogin({ email: 'a@b.com', senha: 'x' })).toEqual({});
-    expect(validarLogin({ codigo_empresa: 'qualquer', email: 'a@b.com', senha: 'x' })).toEqual({});
-    expect(validarLoginNovo({ email: '', senha: '' })).toEqual({ email: 'Informe o seu e-mail.', senha: 'Informe a sua senha.' });
+    expect(validarLogin({ email: '', senha: '' })).toEqual({ email: 'Informe o seu e-mail.', senha: 'Informe a sua senha.' });
     expect(validarEsqueci({ email: 'a@b.com' })).toEqual({});
     expect(validarEsqueci({ email: '' }).email).toBeDefined();
   });
 
   it('RN-CORE-32: senha com espaço nas pontas é recusada no login', () => {
     expect(validarLogin({ email: 'a@b.com', senha: ' x' }).senha).toBeDefined();
-    expect(validarLoginNovo({ email: 'a@b.com', senha: 'x ' }).senha).toBeDefined();
+    expect(validarLogin({ email: 'a@b.com', senha: 'x ' }).senha).toBeDefined();
   });
 
   it('RN-CORE-32: o formato do código da licença segue para o portal criar a empresa', () => {
     expect(CODIGO_EMPRESA_TAMANHO).toBe(6);
     expect(CODIGO_EMPRESA_REGEX.test('AM4821')).toBe(true);
-    expect(normalizarCodigoEmpresa('aM2808 ')).toBe('AM2808');
   });
 
   it('RN-CORE-32: EMPRESA_SUSPENSA é código próprio do login', () => {

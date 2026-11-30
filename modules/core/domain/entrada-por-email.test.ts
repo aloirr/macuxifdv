@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { decidirAposSenhaCerta, decidirEntradaPorEmail, normalizarEmailDeEntrada } from './entrada-por-email';
+import { normalizarEmail } from './usuarios';
+import { decidirAposSenhaCerta, decidirEntradaPorEmail } from './entrada-por-email';
 
 describe('RN-CORE-32: a empresa vem do e-mail (ADR 0078, D1/D3)', () => {
   it('RN-CORE-32: o e-mail é comparado sem maiúsculas e sem espaços nas pontas', () => {
-    expect(normalizarEmailDeEntrada('  Ana@Exemplo.COM.br ')).toBe('ana@exemplo.com.br');
+    expect(normalizarEmail('  Ana@Exemplo.COM.br ')).toBe('ana@exemplo.com.br');
   });
 
   it('RN-CORE-32: sem empresa para o e-mail ou empresa encerrada: confere contra hash nulo e responde 401', () => {
