@@ -32,7 +32,7 @@ import {
   type ProdutoConteudoSync,
 } from '@macuxi/catalogo/contracts';
 import { semBanco } from '@macuxi/db/teste/estado';
-import { LIMITES_ZIP_TETO, USUARIO_SISTEMA_ID, type ClienteBanco, type ContextoTrabalho, type LinhaSync, type ModuloId, type TipoImagem, type TransacaoTrabalho } from '@macuxi/platform-sdk';
+import { LIMITE_ARQUIVO_BYTES, LIMITES_ZIP_TETO, USUARIO_SISTEMA_ID, type ClienteBanco, type ContextoTrabalho, type LinhaSync, type ModuloId, type TipoImagem, type TransacaoTrabalho } from '@macuxi/platform-sdk';
 import { encode } from 'jpeg-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chaveDoArquivo, criarArmazenamentoEmMemoria } from '../../apps/api/src/arquivos';
@@ -68,7 +68,7 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
   const guarda = criarArmazenamentoEmMemoria();
   const tk = { analista: '', admin: '', promotor: '', vendedor: '', supervisor: '', gerente: '', adminB: '', vendedorB: '' };
   /** Produtos novos do teste (tenant A, copiados do p2 com SKU próprio): um por bloco, para os casos não se misturarem. */
-  const P = { galeria: '', teto: '', lote: '', concorrencia: '' };
+  const P = { galeria: '', teto: '', lote: '', concorrencia: '', limites: '' };
   const SKU_LOTE = 'GAL205LOTE';
   let produtoB = '';
   let promotor: AparelhoCampo;
@@ -141,6 +141,7 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     P.teto = await criarProduto('GAL205TETO');
     P.lote = await criarProduto(SKU_LOTE);
     P.concorrencia = await criarProduto('GAL205CONC');
+    P.limites = await criarProduto('GAL205LIM');
     produtoB = (await api.admin.query<{ id: string }>(`select id from core.produto where tenant_id = $1 and deleted_at is null order by sku limit 1`, [B.tenantId])).rows[0]!.id;
     promotor = await aparelhoCampo(api, 'promotor@exemplo.com.br', { entidadesExtras: [entidadeProdutoConteudo] });
     expect(await promotor.sincronizar(), promotor.motor.estado().erro ?? '').toBe(true);
@@ -172,7 +173,8 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     // cada foto do pull: miniatura e foto inteira pelas rotas da plataforma, tetos do contrato
     for (const f of linha.fotos!) {
       const arquivo = modelo.find((m) => m.id === f.midia_id)!.arquivo_id;
-      expect(f).toMatchObject({ url: `/v1/arquivos/${arquivo}`, bytes_max: BYTES_MAX_FOTO_PRODUTO });
+      // bytes_max da foto inteira = o teto da foto do lote por ZIP (RN-CAT-14, ADR 0058), não o limite de envio do BKO
+      expect(f).toMatchObject({ url: `/v1/arquivos/${arquivo}`, bytes_max: LIMITES_ZIP_TETO.bytesEntradaMax });
       expect(f.miniatura).toMatchObject({ arquivo_id: arquivo, url: `/v1/arquivos/${arquivo}/miniatura`, largura: LADO_MAX_MINIATURA_PX, altura: LADO_MAX_MINIATURA_PX, bytes_max: BYTES_MAX_MINIATURA, versao: f.versao });
     }
   });
@@ -235,25 +237,55 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     expect(novo.miniatura?.arquivo_id).toBe(modelo[0]!.arquivo_id);
   });
 
-  it('G-05 critério "linha inválida não derruba": `fotos` com ordem 0, url http, 100 itens ou lixo vira null e a linha segue com a miniatura e o texto', async () => {
+  it('G-05 critério "foto inválida sai sozinha": uma foto ruim no meio da lista (ordem 0, url http, bytes_max acima do teto, lixo) sai e as outras ficam na ordem; lista acima de 99 ou que não é lista vira null; a linha segue', async () => {
     const linha = (await linhaDoPull(tk.promotor, P.galeria))!;
-    const f0 = linha.fotos![0]!;
-    const ruins: unknown[] = [
-      [{ ...f0, ordem: 0 }],
-      [{ ...f0, url: 'http://inseguro/x.jpg' }],
-      [{ ...f0, bytes_max: BYTES_MAX_FOTO_PRODUTO + 1 }],
-      Array.from({ length: FOTOS_PRODUTO_MAX + 1 }, (_, i) => ({ ...f0, ordem: Math.min(i + 1, FOTOS_PRODUTO_MAX) })),
-      'nao-e-lista',
-      [{ midia_id: 'x' }],
-    ];
-    for (const fotos of ruins) {
-      const r = ProdutoConteudoSyncSchema.safeParse({ ...linha, fotos });
-      expect(r.success, JSON.stringify(fotos).slice(0, 80)).toBe(true);
-      expect(r.data!.fotos).toBeNull();
+    const [f0, f1, f2] = linha.fotos as FotoGaleriaSync[];
+    expect(f2, 'a galeria tem 3 fotos neste ponto').toBeDefined();
+    const meioRuim: unknown[] = [{ ...f1, ordem: 0 }, { ...f1, url: 'http://inseguro/x.jpg' }, { ...f1, bytes_max: LIMITES_ZIP_TETO.bytesEntradaMax + 1 }, { midia_id: 'x' }, 'lixo', null];
+    for (const ruim of meioRuim) {
+      const r = ProdutoConteudoSyncSchema.safeParse({ ...linha, fotos: [f0, ruim, f2] });
+      expect(r.success, JSON.stringify(ruim)?.slice(0, 80)).toBe(true);
+      expect(r.data!.fotos!.map((f) => f.midia_id), JSON.stringify(ruim)?.slice(0, 80)).toEqual([f0!.midia_id, f2!.midia_id]);
       expect(r.data!.miniatura?.arquivo_id).toBe(modelo[0]!.arquivo_id);
       expect(r.data!.produto_id).toBe(P.galeria);
     }
+    // todas ruins: lista vazia (a linha segue com a miniatura)
+    expect(ProdutoConteudoSyncSchema.parse({ ...linha, fotos: [{ ...f0, ordem: 0 }] }).fotos).toEqual([]);
+    for (const fotos of [Array.from({ length: FOTOS_PRODUTO_MAX + 1 }, (_, i) => ({ ...f0, ordem: Math.min(i + 1, FOTOS_PRODUTO_MAX) })), 'nao-e-lista', { 0: f0 }]) {
+      const r = ProdutoConteudoSyncSchema.safeParse({ ...linha, fotos });
+      expect(r.success).toBe(true);
+      expect(r.data!.fotos).toBeNull();
+      expect(r.data!.miniatura?.arquivo_id).toBe(modelo[0]!.arquivo_id);
+    }
+    // a lista boa passa inteira e na ordem
+    expect(ProdutoConteudoSyncSchema.parse(linha).fotos!.map((f) => f.midia_id)).toEqual(modelo.map((f) => f.id));
     expect(FotoGaleriaSyncSchema.safeParse(f0).success).toBe(true);
+  });
+
+  it('G-05b limites (decisão do gerente): o envio do BKO por PUT /v1/arquivos aceita até LIMITE_ARQUIVO_BYTES (2 MB) e recusa 1 byte a mais com 413; o bytes_max do pull é o teto da foto do lote (8 MiB) e a foto enviada cabe nele', async () => {
+    const f = novaFoto();
+    expect((await adicionar(tk.analista, P.limites, f)).statusCode).toBe(201);
+    const base = jpegReal(9);
+    const comTamanho = (n: number) => {
+      const b = new Uint8Array(n);
+      b.set(base); // JPEG válido no início; o resto é enchimento depois do EOI
+      return b;
+    };
+    const grande = await enviarBytes(tk.analista, f.arquivo_id, comTamanho(LIMITE_ARQUIVO_BYTES + 1));
+    expect(grande.statusCode, grande.body).toBe(413);
+    expect(erroDe(grande).codigo).toBe('ARQUIVO_GRANDE_DEMAIS');
+    const exato = await enviarBytes(tk.analista, f.arquivo_id, comTamanho(LIMITE_ARQUIVO_BYTES));
+    expect([200, 201], exato.body).toContain(exato.statusCode);
+    const linha = ProdutoConteudoSyncSchema.parse(await linhaDoPull(tk.promotor, P.limites));
+    const foto = linha.fotos![0]!;
+    expect(foto.bytes_max, 'bytes_max do pull = teto da foto do lote').toBe(LIMITES_ZIP_TETO.bytesEntradaMax);
+    expect(foto.bytes_max).toBeGreaterThanOrEqual(LIMITE_ARQUIVO_BYTES);
+    expect(BYTES_MAX_FOTO_PRODUTO, 'a constante do contrato sai da mesma fonte').toBe(LIMITES_ZIP_TETO.bytesEntradaMax);
+    // a foto de 2 MB baixa inteira dentro do bytes_max
+    const baixada = await api.chamar(tk.promotor, { method: 'GET', url: foto.url });
+    expect(baixada.statusCode).toBe(200);
+    expect(baixada.rawPayload.length).toBe(LIMITE_ARQUIVO_BYTES);
+    expect(baixada.rawPayload.length).toBeLessThanOrEqual(foto.bytes_max);
   });
 
   // ---------------------------------------------------------------- idempotência
@@ -272,13 +304,14 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     await conferirContraModelo(P.galeria, modelo);
   });
 
-  // DEFEITO D-1 (modulo-catalogo, modules/catalogo/api/galeria.ts, rota `adicionar`: `status: 201` fixo): o desenho §4 manda
-  // `200 { criado: false }` no reenvio; hoje volta 201 com criado:false (status e corpo se contradizem). Quando corrigir, vira `it`.
-  it.fails('G-06b desenho §4: o reenvio do POST responde 200 (não 201) com criado:false', async () => {
+  // D-1 encerrado por decisão do gerente (desenho §4 em 225ba6cb): o SDK só tem status estático; o reenvio é 201 com criado:false.
+  it('G-06b desenho §4 (decisão do gerente): o reenvio do POST responde 201 com criado:false e não cria outra foto', async () => {
     const f = modelo[1]!;
+    const antes = (await listar(tk.analista, P.galeria)).fotos.length;
     const r = await adicionar(tk.analista, P.galeria, f);
     expect(r.json()).toEqual({ id: f.id, criado: false });
-    expect(r.statusCode).toBe(200);
+    expect(r.statusCode).toBe(201);
+    expect((await listar(tk.analista, P.galeria)).fotos).toHaveLength(antes);
   });
 
   it('G-07 idempotência: o mesmo id de mídia com outro arquivo ou em outro produto → 409 FOTO_ID_EM_USO, nada muda', async () => {
@@ -332,7 +365,9 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
 
   it('G-11 RN-CAT-23: remover a do meio sobe as seguintes; remover a principal faz a 2ª virar a principal; remover de novo é idempotente (200)', async () => {
     const meio = modelo[2]!;
-    expect((await remover(tk.analista, P.galeria, meio.id)).statusCode).toBe(200);
+    const rMeio = await remover(tk.analista, P.galeria, meio.id);
+    expect(rMeio.statusCode).toBe(200);
+    expect(rMeio.json(), 'o DELETE devolve o id da MÍDIA removida (desenho §4)').toEqual({ id: meio.id, criado: false });
     modelo = modelo.filter((f) => f.id !== meio.id);
     await conferirContraModelo(P.galeria, modelo);
     const principal = modelo[0]!;
@@ -341,6 +376,7 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     await conferirContraModelo(P.galeria, modelo);
     const denovo = await remover(tk.analista, P.galeria, principal.id);
     expect(denovo.statusCode, denovo.body).toBe(200);
+    expect(denovo.json(), 'o DELETE repetido também devolve o id da mídia').toEqual({ id: principal.id, criado: false });
     // o reenvio do POST da removida não a ressuscita
     expect((await adicionar(tk.analista, P.galeria, principal)).json()).toEqual({ id: principal.id, criado: false });
     await conferirContraModelo(P.galeria, modelo);
@@ -355,7 +391,11 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     const umaFoto = modelo[0]!;
     expect((await remover(tk.analista, P.teto, umaFoto.id)).statusCode).toBe(404);
     expect(erroDe(await remover(tk.analista, P.teto, umaFoto.id)).codigo).toBe('FOTO_NAO_ENCONTRADA');
-    for (const f of [...modelo]) expect((await remover(tk.analista, P.galeria, f.id)).statusCode).toBe(200);
+    for (const f of [...modelo]) {
+      const r = await remover(tk.analista, P.galeria, f.id);
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toEqual({ id: f.id, criado: false });
+    }
     modelo = [];
     await conferirContraModelo(P.galeria, modelo);
     expect((await linhaDoPull(tk.promotor, P.galeria))!.fotos).toEqual([]);
@@ -437,15 +477,47 @@ describe.skipIf(semBanco())('T-0205 — galeria de fotos do produto pela API rea
     expect(dono.rows).toEqual([{ tenant_id: A.tenantId, entidade_id: P.teto }]);
   });
 
-  // DEFEITO D-2 (modulo-catalogo, modules/catalogo/api/galeria.ts, rota `adicionar`, conferência do reenvio): o `select ... where id = $1`
-  // roda sob RLS e não enxerga a mídia de outro tenant; o insert esbarra na chave primária e a API responde 500 ERRO_INTERNO.
-  // Esperado (desenho §4.1 passo 2): 409 FOTO_ID_EM_USO. Quando corrigir, vira `it`.
-  it.fails('G-16b RN-CORE-05 × idempotência: B reusando o id de MÍDIA de uma foto de A → 409 FOTO_ID_EM_USO (hoje 500)', async () => {
+  // D-2 corrigido em 8ae2cf50 (o 23505 de produto_midia_pkey vira 409): desenho §4.1 passo 2.
+  it('G-16b RN-CORE-05 × idempotência: B reusando o id de MÍDIA de uma foto de A → 409 FOTO_ID_EM_USO, nada gravado em B nem em A', async () => {
     const deA = (await listar(tk.analista, P.teto)).fotos[0]!;
-    const r = await adicionar(tk.adminB, produtoB, { id: deA.midia_id, arquivo_id: randomUUID() });
-    expect((await listar(tk.analista, P.teto)).fotos[0]).toEqual(deA);
+    const galeriaB = await listar(tk.adminB, produtoB);
+    const arquivoNovo = randomUUID();
+    const r = await adicionar(tk.adminB, produtoB, { id: deA.midia_id, arquivo_id: arquivoNovo });
     expect(r.statusCode, r.body).toBe(409);
     expect(erroDe(r).codigo).toBe('FOTO_ID_EM_USO');
+    expect((await listar(tk.analista, P.teto)).fotos[0]).toEqual(deA);
+    expect(await listar(tk.adminB, produtoB)).toEqual(galeriaB);
+    // a transação voltou: o arquivo registrado antes do insert não ficou
+    expect((await api.admin.query('select 1 from plataforma.arquivo where id = $1', [arquivoNovo])).rowCount).toBe(0);
+  });
+
+  it('G-16c a foto-principal (rota antiga, compatibilidade) pega a MESMA trava da galeria: espera quem segura a trava do produto e depois substitui a ordem 1', async () => {
+    const antes = (await listar(tk.analista, P.limites)).fotos;
+    expect(antes).toHaveLength(1);
+    const novoArquivo = randomUUID();
+    const cliente = await api.admin.connect();
+    let terminou = false;
+    try {
+      await cliente.query('begin');
+      await cliente.query(SQL_TRAVAR_FOTOS_DO_PRODUTO, [A.tenantId, P.limites]);
+      const put = api
+        .chamar(tk.analista, { method: 'PUT', url: `${BASE}/${P.limites}/foto-principal`, payload: { arquivo_id: novoArquivo } })
+        .then((r) => ((terminou = true), r));
+      await pausa(600);
+      expect(terminou, 'a foto-principal espera a trava').toBe(false);
+      const espera = await api.admin.query<{ n: number }>(`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`);
+      expect(espera.rows[0]!.n, 'a foto-principal está na fila da trava do produto').toBeGreaterThanOrEqual(1);
+      await cliente.query('commit');
+      const r = await put;
+      expect(r.statusCode, r.body).toBeLessThan(300);
+    } finally {
+      await cliente.query('rollback').catch(() => undefined);
+      cliente.release();
+    }
+    const depois = (await listar(tk.analista, P.limites)).fotos;
+    expect(depois.map((f) => [f.ordem, f.principal, f.arquivo_id])).toEqual([[1, true, novoArquivo]]);
+    const linha = ProdutoConteudoSyncSchema.parse(await linhaDoPull(tk.promotor, P.limites));
+    expect(linha.miniatura?.arquivo_id, 'a miniatura da grade é a da nova principal').toBe(novoArquivo);
   });
 
   it('G-17 RN-CORE-03: Catálogo desligado no tenant → 403 MODULO_INATIVO nas 4 rotas e no pull de produto_conteudo, nada gravado; religado, tudo volta', async () => {
