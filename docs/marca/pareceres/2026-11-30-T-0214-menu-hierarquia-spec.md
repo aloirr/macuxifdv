@@ -41,3 +41,32 @@ Não há cor, fonte, peso nem tamanho fora do manual. Os ajustes são de papel d
 - `designer-ux`: MC-2003 a MC-2007 na spec, antes de o `engenheiro-apps` e o `modulo-core` implementarem.
 - Reteste no print do BKO (1366 e 390) do build v1.0.46, junto com o roteiro do testes.
 - Os recados aos donos não foram gravados nesta sessão (HTTP 403 no repositório de recados); o gerente da T-0214 repassa este parecer.
+
+---
+
+## Rodada 2 — reteste @ `d2ec30776961ded78fc4deb76fec9180fbb949b7` (30/11/2026, Manaus)
+
+- Evidência: `git diff e260a88b d2ec3077 -- docs/design/T-0214` (`t0214.css`, `gerar.mjs`, README e HTML) e os prints `seletor-empresa-aberto-1366/390`, `plataforma-empresas-1366`, `empresa-dados-cadastrais-1366`, `menu-390-grupos-390` e os novos `transferir-carteira-para-aberto-1366/390`. O `parametros-carteira-transferir-aberto` saiu.
+
+### Resultado: **liberado com ajustes** (MC-2003 a MC-2007 fechados; 1 achado novo, baixo: MC-2008)
+
+| ID | Conferência em d2ec3077 | Situação |
+|---|---|---|
+| MC-2003 | CNPJ em `<dd class="num">` (fonte de texto, `tabular-nums` pelo `base.css:6`); README §4 registra "CNPJ na fonte de texto com `tabular-nums` (classe `num`), não em mono". Print de Dados cadastrais conferido | fechado |
+| MC-2004 | `<small class="mono">AM4821</small>` no botão do seletor; print 1366 mostra o código em mono, igual à lista e a Plataforma › Empresas | fechado |
+| MC-2005 | 1366: `.seletor-empresa { margin-top: 18px }`. 390: `.topo-movel .emp { margin-left: 16px; max-width: 180px }`. README §2 com 18 px, 16 px e 180 px | fechado |
+| MC-2006 | `background: transparent; border: 1px solid #c9ced5`, com `#2b3743` só em `:hover`, no 1366 e no 390; README igual | fechado |
+| MC-2007 | `.divisa-menu { background: #2b3743 }`; README §1 com `#2B3743`; na folha de 390 segue `#DFE2E6` | fechado |
+
+Varredura do que é novo: os hex acrescentados são todos da paleta (`#1E3350`, `#2B3743`, `#4A5562`, `#7A8593`, `#C9CED5`, `#DFE2E6`, `#ECEEF1`, branco); tamanhos 12, 15 e 20 e pesos 600 e 700, dentro da escala. O portal Plataforma (só Empresa e Plataforma, sem divisa) usa o mesmo shell, logo, seletor e papéis de cor do BKO: conforme. A retirada de "Equipe Macuxi" do portal é decisão de UX (Q7), sem efeito de marca.
+
+### Achado novo
+
+| ID | Onde | Tipo | Fere | Gravidade | Correção | Dono |
+|---|---|---|---|---|---|---|
+| MC-2008 | `docs/design/T-0214/gerar.mjs:287` (`transferir-carteira-para-aberto-1366/390.png`, botão "Transferir 212 clientes" desabilitado) | cor | §3 Névoa "botão desabilitado" e par `#5B6673` na Névoa (5,03) | baixa | `<button class="btn pri" disabled style="opacity:.45">` (Azul noite a 45% vira um azul acinzentado fora da paleta, com branco abaixo de 4,5:1) → botão desabilitado com fundo `#ECEEF1` e texto `#5B6673`, sem `opacity`; o README da janela registra o estado | designer-ux; engenheiro-apps aplica |
+
+### Pendências
+- `designer-ux`: MC-2008 na spec. Não segura a implementação do menu nem do seletor; o `engenheiro-apps` aplica o desabilitado já pelo par da Névoa.
+- Reteste no print do BKO (1366 e 390) do build v1.0.46, junto com o roteiro do testes.
+- Recados não gravados nesta sessão (HTTP 403 no repositório de recados); o gerente da T-0214 repassa.
