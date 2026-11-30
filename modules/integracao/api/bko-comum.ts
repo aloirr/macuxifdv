@@ -4,7 +4,7 @@
  */
 import type { ClienteBanco } from '@macuxi/platform-sdk';
 import type { ConectorResumo, Entidade, PoliticaVersaoConector } from '../contracts';
-import { atualizacaoDoSinal, avaliarSaudeConector, avaliarVersaoConector, politicaEfetiva } from '../domain';
+import { atualizacaoDoSinal, avaliarSaudeConector, avaliarVersaoConector, chaveCopiavel, politicaEfetiva } from '../domain';
 
 /** `atualizacao` só entra no resumo quando o Conector informou (aditivo: resposta de quem não informa não muda). */
 const atualizacaoNoResumo = (resumo: unknown): Pick<ConectorResumo, 'atualizacao'> => {
@@ -60,6 +60,8 @@ interface LinhaChave {
   created_at: Date;
   expira_em: Date | null;
   anterior_valida_ate: Date | null;
+  /** RN-INT-23: há cifra guardada (`chave_cifrada is not null`). */
+  copiavel: boolean;
 }
 
 /** Chaves não revogadas dos Conectores indicados (a atual e, na convivência, a anterior). */
@@ -67,7 +69,7 @@ export async function lerChaves(db: ClienteBanco, tenantId: string, conectores: 
   const mapa = new Map<string, { atual?: LinhaChave; anterior?: LinhaChave }>();
   if (conectores.length === 0) return mapa;
   const { rows } = await db.query<LinhaChave>(
-    `select conector_id, papel, prefixo, created_at, expira_em, anterior_valida_ate
+    `select conector_id, papel, prefixo, created_at, expira_em, anterior_valida_ate, (chave_cifrada is not null) as copiavel
        from integracao.credencial where tenant_id = $1 and conector_id = any($2::uuid[]) and revogada_em is null and deleted_at is null`,
     [tenantId, conectores],
   );
@@ -113,6 +115,7 @@ export function montarResumo(
           expira_em: iso(atual.expira_em),
         }
       : null,
+    chave_copiavel: chaveCopiavel(atual ? { papel: 'atual', revogada_em: null, tem_cifra: atual.copiavel === true } : null),
     criado_em: iso(c.created_at) as string,
   };
 }

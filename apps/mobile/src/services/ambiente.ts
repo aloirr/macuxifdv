@@ -9,8 +9,6 @@
  */
 import { criarClienteHttp, ErroHttp, ErroSemConexao, type AmbienteAparelho, type UsuarioAmbiente } from '@macuxi/platform-sdk';
 
-import type { PedidoAbrirFoto } from '@/lib/visor-foto';
-
 import { ApiClient, HttpError, NetworkError } from './api';
 import { posicaoAgora, uuid } from './device';
 
@@ -21,7 +19,7 @@ export interface FontesAmbiente {
   online: () => boolean;
   usuario: () => UsuarioAmbiente | null;
   /** Visor de foto comum do shell (RD-0088); `false` = fonte recusada e nada abriu. */
-  abrirFoto?: (p: PedidoAbrirFoto) => boolean;
+  abrirFoto?: AmbienteAparelho['abrirFoto'];
   /** T-0182: a logo da empresa como data URI (cópia guardada no aparelho), para o PDF; `null` = sem logo. */
   logoDaEmpresa?: () => Promise<string | null>;
   /** ADR 0076 D6: `fracao_liberada` da última `GET /v1/app/versao?contrato=3` guardada; ausente = `false` (padrão do SDK). */
@@ -46,8 +44,6 @@ export function criarAmbienteDoAparelho(f: FontesAmbiente): AmbienteAparelho {
     },
     { online: f.online },
   );
-  // `abrirFoto` ainda não está no tipo do SDK (pedido ao engenheiro-software): vai por espalhamento até entrar
-  const visor = f.abrirFoto ? { abrirFoto: f.abrirFoto } : {};
   return {
     http,
     online: f.online,
@@ -56,6 +52,6 @@ export function criarAmbienteDoAparelho(f: FontesAmbiente): AmbienteAparelho {
     usuario: f.usuario,
     ...(f.logoDaEmpresa ? { logoDaEmpresa: f.logoDaEmpresa } : {}),
     ...(f.fracaoLiberada ? { fracaoLiberada: f.fracaoLiberada } : {}),
-    ...visor,
+    ...(f.abrirFoto ? { abrirFoto: f.abrirFoto } : {}),
   };
 }

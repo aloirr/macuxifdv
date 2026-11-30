@@ -91,6 +91,9 @@ Volume: 1-2 por usuário.
 | expira_em | timestamptz not null | 30 dias |
 | usado_em | timestamptz | rotação: marca usado e cria o próximo da família |
 | revogado_em | timestamptz | logout, reuso (roubo) ou bloqueio remoto |
+| canal | text not null default `'app'` | (0113, ADR 0079) `'web'` = BKO (expira por inatividade, RN-CORE-82); `'app'` = Campo e Gestão. Check `sessao_canal_valido` |
+| iniciada_em | timestamptz | (0113) login da família; obrigatória no `'web'` (check `sessao_web_tempos`), nula no `'app'`; copiada na rotação |
+| ultimo_uso_em | timestamptz | (0113) última marca de uso; obrigatória no `'web'`; `>= iniciada_em` (check `sessao_uso_depois_do_inicio`); o refresh não marca |
 
 Índices: `sessao_token_uk (tenant_id, token_hash)` único; `sessao_familia_ix (tenant_id, familia_id)`;
 `sessao_usuario_ativa_ix (tenant_id, usuario_id) where revogado_em is null` (revogar tudo do usuário);
@@ -105,7 +108,7 @@ já é de OUTRO usuário (mesmo tenant) ou de outro tenant, o `where` descarta (
 - Sync pull por entidade: `where tenant_id = $t and (updated_at, id) > ($cursor_ts, $cursor_id) order by updated_at, id limit 1000` — índice de sync.
 - Carteira do vendedor: `carteira where tenant_id = $t and usuario_id = $u and deleted_at is null` — `carteira_usuario_ix`.
 - Volume alvo por tenant: 500 clientes por vendedor, 20 mil SKUs (doc 04).
-- Login/refresh (`modules/core/api/repositorio.ts`): `usuario where lower(email) = lower($1)` (`usuario_email_uk`); `sessao where token_hash = $1` (`sessao_token_uk`); revogar família (`sessao_familia_ix`); aparelho por `id` (PK).
+- Login/refresh (`modules/core/api/repositorio.ts`): `usuario where lower(email) = lower($1)` (`usuario_email_uk`; desde a 0111 o tenant sai antes de `plataforma.tenant_por_email`, pelo `usuario_email_global_uk`); `sessao where token_hash = $1` (`sessao_token_uk`); revogar família (`sessao_familia_ix`); aparelho por `id` (PK).
 
 ---
 
@@ -649,6 +652,7 @@ Pedido R-20261110-065020-engenheiro-software (origem R-20261110-062234/062242-al
 
 - **Uma viva** por (cliente, tipo) (`cliente_foto_vigente_uk`). Substituir (admin, analista, supervisor) = apagar a antiga
   logicamente e gravar a nova **na mesma transação**; o vendedor e o promotor só enviam o que falta (`podeEnviarFoto`).
+  **Desde a 0110 (RN-CORE-81): até 3 vivas por item e uma vigente** (seção "0110" abaixo).
 - Índices: `cliente_foto_cliente_ix (tenant_id, cliente_id)` (pull por carteira e ficha), `cliente_foto_tipo_ix
   (tenant_id, foto_tipo_id)` (tocar as fotos de um tipo), `cliente_foto_sync_ix`.
 - **Pull** (consulta de referência, conferida em `db/testes/foto-pdv.test.ts`): `arquivo_id` **nulo** quando o tipo é sensível —
@@ -671,6 +675,39 @@ RLS das 2 tabelas: enable + force, `isolamento_tenant` e `manutencao`; `macuxi_a
 Caminho de volta (`0057_core_foto_pdv.down.sql`): apaga as 2 tabelas, os gatilhos, as funções, `inativado_em` e
 `plataforma.arquivo.perfis_leitura` (os metadados e os bytes das fotos ficam; sem `perfis_leitura` a leitura volta à regra da
 carteira — volte antes a rota de arquivos). Testes: `db/testes/foto-pdv.test.ts`.
+
+## 0110 — até 3 fotos por item (`0110_core_cliente_foto_tres`; T-0200, RN-CORE-81, RN-CORE-38)
+Desenho `docs/desenho/fotos-cliente.md` §3 (engenheiro-software). Migração aditiva em cima da 0109. Cada item de foto do
+cliente (a fachada e cada tipo de documento) guarda até 3 fotos vivas; a mais recente é a **vigente**, a única que vai ao app.
+
+| Coluna nova | Tipo | Regra |
+|---|---|---|
+| `vigente` | boolean not null default false | a mais recente do item; backfill = `true` nas vivas (até a 0109 havia no máximo uma por item) |
+
+- **Uma vigente** por (cliente, tipo): `cliente_foto_vigente_uk (tenant_id, cliente_id, foto_tipo_id) where vigente and
+  deleted_at is null` (o índice antigo, sem `vigente`, sai). As vivas não vigentes ficam livres.
+- CHECK `cliente_foto_vigente_viva (not vigente or deleted_at is null)`: a apagada nunca é vigente.
+- Índice `cliente_foto_item_ix (tenant_id, cliente_id, foto_tipo_id) where deleted_at is null`: as vivas do item (push e BKO).
+- Gatilho `cliente_foto_desligar_vigente` (BEFORE UPDATE OF `deleted_at`, só de viva para apagada): apagar a vigente desliga a
+  vigente. Cobre o "zerar dados" da 0100 (`limpar_cadastros`, UPDATE genérico de `deleted_at`) e o push de antes da T-0200, que
+  sem ele cairiam no CHECK (23514).
+- Gatilho `cliente_foto_religar_vigente` (AFTER UPDATE, por comando, com tabelas de transição): no item que volta a ter viva
+  (apagada → viva, como no `restaurar_limpeza` da 0100) e ficou sem vigente, a mais recente vira a vigente, na ordem do domínio
+  (`coalesce(tirada_em, created_at) desc, created_at desc, id desc`). Comando sem foto restaurada sai na primeira consulta.
+- **O limite de 3 não é do banco**: é a função pura `limitarFotosDoItem` do domínio do Core, chamada pelo push com o item
+  travado (`pg_advisory_xact_lock` do item); a API revalida. Ordem do push na troca da vigente (respeita o índice único):
+  `vigente = false` na antiga → `deleted_at = now(), vigente = false` nas excluídas → `vigente = true` na nova vigente.
+- **Pull** (`TABELAS_SYNC.cliente_foto`, modulo-core): a não vigente vai como removida —
+  `case when f.vigente then f.deleted_at else coalesce(f.deleted_at, f.updated_at) end as deleted_at`.
+- Sem ressuscitar as fotos apagadas antes da 0110 (substituídas no BKO da T-0147 ou apagadas pelo "zerar empresa").
+- Espelho Drizzle (`modules/core/db/nuvem.ts`): `vigente: boolean('vigente').notNull().default(false)`.
+- RLS: a coluna herda o RLS da tabela; nada novo para o `macuxi_app` nem para o `macuxi_leitura`.
+- Volume: até 3 por tipo por cliente (~500 clientes × 3 tipos × 3 fotos por vendedor).
+- Os bytes da foto excluída: `plataforma.arquivo.descartado_em` (o descarte definitivo; o `deleted_at` sozinho do "zerar dados" não conta), `bytes_removidos_em` e as funções do worker ([plataforma.md](plataforma.md), "0110").
+- **Volta** (`0110_core_cliente_foto_tres.down.sql`): **aborta (23505)** se algum item tiver mais de uma viva (apague antes as
+  excedentes, deixando só a vigente); senão tira `vigente`, o CHECK, os 2 gatilhos e `cliente_foto_item_ix` e volta o índice
+  único antigo.
+  Volte antes o código do Core (push, GET e pull). Teste: `db/testes/foto-pdv.test.ts`.
 
 ## 0059 — dados fiscais da filial (`0059_core_filial_dados_fiscais`; T-0159, RN-CORE-39)
 Pedidos R-20261110-215816 e R-20261110-220007 do dono do produto: o cabeçalho do PDF de pedido e de orçamento mostra CNPJ,
@@ -1477,3 +1514,46 @@ colunas (senão 42P01/42703). Testes: `db/testes/cliente-pre-cadastro-revisao.db
 1. Ex.: "CX c/ 0,5" = 0,5 unidade base. Driver `pg`: chega como string (`'12.0000'`); o Drizzle (`produtoUnidade.fator`) usa
 `mode: 'number'`; SQL cru lê com `quantidadeDoBanco` (ADR 0076 D2). `core.produto.embalagem_quantidade` (2 a 9999) continua inteiro.
 Volta: o down da 0104 só sem fração gravada (`P0001`). Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
+
+## 0111 — e-mail único entre as empresas (`0111_core_usuario_email_global`; v1.0.44, T-0209, ADR 0078 D2, RN-CORE-32)
+Cada e-mail pertence a uma empresa só: login do Campo, do Gestão, do BKO e do `config.` só com e-mail e senha, e a empresa vem do
+usuário.
+
+- **Índice** `core.usuario_email_global_uk` = `unique (lower(btrim(email))) where deleted_at is null and lower(btrim(email)) not
+  like '%@sem-email.invalid'` (o `btrim` é defesa: o `usuario_email_formato` da 0002 já recusa espaço). Fora da unicidade: o usuário apagado, o e-mail provisório do ERP (RN-CORE-58, gerado só do código
+  do ERP, então o mesmo código em duas empresas dá o mesmo e-mail) e o super-admin (mora em `plataforma.super_admin`). O
+  `usuario_email_uk` da 0002 `(tenant_id, lower(email))` **fica** (há `ON CONFLICT` e conferências que o inferem). Quem grava
+  recebe 23505 com `constraint = 'usuario_email_global_uk'`: o Core o traduz em 409 `USUARIO_EMAIL_EM_OUTRA_EMPRESA` (cadastro)
+  ou registra só o `external_id` (carga do ERP, ADR 0078 D5).
+- **Conferência antes de tudo** (na própria 0111): e-mail vivo repetido entre empresas aborta a migração com
+  `0111: N e-mails repetidos entre empresas; nada foi alterado.` (só o número; sem e-mail nem empresa) e nada muda; a decisão
+  volta ao dono do produto. A contagem vê todos os tenants pela política `manutencao` (0031); migrador sem ela e sem superusuário = 42501
+  antes de contar. Para achar os repetidos (conexão de administração, sem dado pessoal no relatório):
+
+  ```sql
+  select count(*) from (select lower(btrim(email)) from core.usuario
+    where deleted_at is null and lower(btrim(email)) not like '%@sem-email.invalid'
+    group by 1 having count(distinct tenant_id) > 1) r;
+  ```
+- **Funções** (sem contexto e com contexto): `plataforma.tenant_por_email` e `plataforma.email_em_outra_empresa`, em
+  [plataforma.md](plataforma.md) ("0111").
+- **Consultas**: login e Esqueci a senha = `tenant_por_email` (pelo `usuario_email_global_uk`) e, dentro do tenant, o
+  `usuarioPorEmail` de sempre (`usuario_email_uk`); cadastro e carga = `email_em_outra_empresa` (mesmo índice).
+- Volta: `0111_core_usuario_email_global.down.sql` (apaga as 2 funções e o índice). Teste: `db/testes/usuario-email-global.db.test.ts`.
+
+## 0113 — início e último uso da sessão do BKO (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079, RN-CORE-82)
+`core.sessao` ganha `canal`, `iniciada_em` e `ultimo_uso_em` (tabela `sessao`, acima). A regra (60 min sem uso; teto de 12 h desde
+o login) é do domain do Core (`estadoDaSessaoWeb`); o banco só guarda os tempos.
+- **Quem grava**: o login e o "Crie sua senha" com `app: 'web'` gravam `canal = 'web'` e `iniciada_em = ultimo_uso_em = agora`; a
+  rotação do refresh copia as 3 colunas para a linha nova; a marca de uso (no máximo 1 por minuto, só com `x-macuxi-uso: 1`)
+  grava `ultimo_uso_em` em todas as linhas não revogadas da família. O INSERT sem as colunas (Campo, Gestão, APK antigo) grava
+  `'app'` com os tempos nulos (D6).
+- **Preenchimento, sem anistia (D7, D7a)**: linha viva (`revogado_em` e `usado_em` nulos, `expira_em > now()`) **sem
+  `dispositivo_id`** = BKO: `canal = 'web'`, `iniciada_em` = menor `created_at` da família no mesmo tenant (o login),
+  `ultimo_uso_em` = `created_at` da linha (a última rotação). As demais ficam `'app'`. No primeiro refresh depois da publicação, a
+  família com login há 12 h ou mais cai no teto, e a sem rotação na última hora cai por inatividade.
+- **Índice**: nenhum novo; a linha viva da família e a marca usam `sessao_familia_ix (tenant_id, familia_id)`.
+- **Grants**: `macuxi_app` herda os da tabela; `macuxi_leitura` ganha SELECT nas 3 colunas (SELECT por coluna desde a 0078, por
+  causa do `token_hash`).
+- **Volta**: o down apaga os 3 checks e as 3 colunas (o canal e os tempos se perdem; reaplicar a 0113 refaz o preenchimento).
+  Teste: `db/testes/sessao-inatividade.db.test.ts`. A parte do portal está em `plataforma.md`, "0113".

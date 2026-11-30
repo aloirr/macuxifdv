@@ -86,6 +86,7 @@ export interface ItemPreCadastroPendente {
  */
 export function sobreporPreCadastros(clientes: readonly ClienteSync[], itens: readonly ItemPreCadastroPendente[], agora: string): ClienteSync[] {
   const novos = new Map<string, ClienteSync>();
+  const fixos = obrigatoriosDoPreCadastro([]);
   for (const i of itens) {
     const p = PreCadastroClienteSchema.safeParse(i.payload);
     if (!p.success) continue;
@@ -93,6 +94,8 @@ export function sobreporPreCadastros(clientes: readonly ClienteSync[], itens: re
     const antigo = clientes.find((c) => c.id === d.id);
     // item parado na fila (falhou: 422, 409, CONFLITO; ou módulo inativo): não chegou ao ERP, então não é "Aguardando ERP" nem
     // "Recusado pelo ERP"; vira "Não enviado" (pendente com o motivo), com a ação "Corrigir e reenviar"
+    // RN-CORE-17: a mesma função do domínio; sem o sync, a ficha já mostra "Cadastro incompleto" (a lista do tenant chega no pull)
+    const faltantes = validarPreCadastro(d, fixos).campos_faltantes;
     const parou = i.situacao === 'falhou' || i.situacao === 'modulo_inativo';
     novos.set(d.id, {
       id: d.id,
@@ -121,6 +124,8 @@ export function sobreporPreCadastros(clientes: readonly ClienteSync[], itens: re
       erros_recusa: null,
       // o Código FDV é do servidor (só leitura): a correção na fila mantém o que o pull trouxe
       codigo_fdv: antigo?.codigo_fdv ?? null,
+      cadastro_incompleto: faltantes.length > 0,
+      cadastro_campos_faltantes: faltantes,
     });
   }
   if (novos.size === 0) return [...clientes];

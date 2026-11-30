@@ -126,9 +126,9 @@ export const TABELAS_SYNC = {
     colunaCliente: 'cliente_id',
   },
   foto_tipo: { tabela: 'core.foto_tipo', colunas: 'nome, obrigatorio, sensivel, fachada, ordem, ativo', colunaCliente: null },
-  // ADR 0041: o vendedor nunca recebe o id do arquivo de documento sensível (CNH, contrato): vem nulo e ele só sabe que existe
+  // RN-CORE-81: o app guarda só a vigente; as demais vivas saem como removidas. ADR 0041: o vendedor nunca recebe o id do arquivo de documento sensível (CNH, contrato): vem nulo e ele só sabe que existe
   cliente_foto: {
-    tabela: `(select f.id, f.updated_at, f.deleted_at, f.external_id, f.cliente_id, f.foto_tipo_id, case when t.fachada then f.arquivo_id else null end as arquivo_id, f.origem, to_char(f.tirada_em at time zone 'UTC', ${UTC}) as tirada_em from core.cliente_foto f join core.foto_tipo t on t.id = f.foto_tipo_id) as cliente_foto`,
+    tabela: `(select f.id, f.updated_at, case when f.vigente then f.deleted_at else coalesce(f.deleted_at, f.updated_at) end as deleted_at, f.external_id, f.cliente_id, f.foto_tipo_id, case when t.fachada then f.arquivo_id else null end as arquivo_id, f.origem, to_char(f.tirada_em at time zone 'UTC', ${UTC}) as tirada_em from core.cliente_foto f join core.foto_tipo t on t.id = f.foto_tipo_id) as cliente_foto`,
     colunas: 'cliente_id, foto_tipo_id, arquivo_id, origem, tirada_em',
     colunaCliente: 'cliente_id',
   },

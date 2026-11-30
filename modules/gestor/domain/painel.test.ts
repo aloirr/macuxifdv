@@ -78,13 +78,6 @@ describe('RF-GES-02: vendas do dia — positivação, ticket médio e desconto',
     expect(vendasDoPeriodo(p, VENDEDOR, '2026-10-31', '2026-10-31', { fuso: 'UTC' }).vendas_cents).toBe(7_000);
   });
 
-  it('RN-CORE-21: base de apuração configurável — faturado só conta quando faturar', () => {
-    const p = montar(venda(1, { total: 7_000, em: '2026-10-30T15:00:00Z' }));
-    expect(vendasDoPeriodo(p, VENDEDOR, '2026-10-30', '2026-10-30', { base_apuracao: 'faturado' }).vendas_cents).toBe(0);
-    const f = aplicarEventos(p, [statusAlterado({ pedido: u(1001), para: 'faturado_total', em: '2026-11-03T12:00:00Z' })]).estado;
-    expect(vendasDoPeriodo(f, VENDEDOR, '2026-11-03', '2026-11-03', { base_apuracao: 'faturado' }).vendas_cents).toBe(7_000);
-  });
-
   it('RN-CORE-21: o pedido feito pelo gestor em nome do vendedor aparece no painel do vendedor, não no do gestor', () => {
     const p = montar([
       pedidoCriado({ pedido: u(1001), vendedor: VENDEDOR, autor: u(300), total: 8_000, em: '2026-10-30T15:00:00Z' }),

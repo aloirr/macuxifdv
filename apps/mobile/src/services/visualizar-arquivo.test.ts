@@ -36,6 +36,14 @@ describe('abrirArquivo (porta do Core)', () => {
     ]);
   });
 
+  it('T-0200: o `trocar` da foto do cliente segue para o visor de foto; o PDF não o leva', () => {
+    const trocar = { cliente_id: '00000000-0000-4000-8000-000000000002', foto_tipo_id: '00000000-0000-4000-8000-000000000003', nome_cliente: 'Cliente Teste' };
+    abrirArquivo({ arquivo_id: ID, titulo: 'Cliente Teste', subtitulo: 'Fachada · 26/11/2026 14:32', trocar } as Parameters<typeof abrirArquivo>[0]);
+    abrirArquivo({ arquivo_id: ID, titulo: 'Contrato', formato: 'pdf', trocar } as Parameters<typeof abrirArquivo>[0]);
+    expect(sim.fotos).toEqual([{ arquivo_id: ID, titulo: 'Cliente Teste', subtitulo: 'Fachada · 26/11/2026 14:32', trocar }]);
+    expect(sim.rotas).toEqual([{ pathname: '/pdf', params: { arquivo: ID, titulo: 'Contrato' } }]);
+  });
+
   it('PDF (NF e documento): o visor de PDF; arquivo inválido não abre nem lança', () => {
     abrirArquivo({ arquivo_id: ID, titulo: 'NF 123', formato: 'pdf' });
     abrirArquivo({ arquivo_id: ID, titulo: 'Contrato', formato: 'application/pdf' });

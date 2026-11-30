@@ -34,7 +34,7 @@ export function dadosDoFormulario(v: ValoresPreCadastro) {
   return {
     razao_social: v.razao_social ?? '',
     nome_fantasia: ouNulo(v.nome_fantasia),
-    documento: somenteDigitos(v.documento),
+    documento: somenteDigitosOuNulo(v.documento),
     inscricao_estadual: ouNulo(v.inscricao_estadual),
     telefone: somenteDigitosOuNulo(v.telefone),
     email: ouNulo(v.email),
@@ -85,5 +85,7 @@ export function primeiraColunaMarcada(marcas: Partial<Record<ColunaFormulario, u
  * válido, como na `cadastroCompleto`). O rótulo leva "(opcional)" quando não é.
  */
 export function colunaExigida(valores: ValoresPreCadastro, exigidos: Parameters<typeof validarPreCadastro>[1], coluna: ColunaFormulario): boolean {
+  // RN-CORE-79: CPF/CNPJ pode ficar vazio (cadastro incompleto), mas o rótulo segue "CPF/CNPJ", sem "(opcional)"
+  if (coluna === 'documento') return true;
   return validarPreCadastro({ ...valores, [coluna]: '' }, exigidos).erros[coluna] === FALTA_OBRIGATORIO_PRE_CADASTRO;
 }

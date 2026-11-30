@@ -22,7 +22,6 @@ import {
 const dados: DadosMensagemEmail = {
   nome: 'Joaquina Teste',
   empresa_nome: 'Distribuidora Rio Branco',
-  codigo_empresa: 'RIOBRANCO',
   login: 'joaquina.teste@exemplo.com.br',
   senha: 'Prov1sor1a-Xq7',
   validade_horas: 72,
@@ -146,12 +145,28 @@ describe('RN-CORE-34 — destino conforme o perfil (spec §4)', () => {
   });
 });
 
+describe('RN-CORE-32 — o e-mail não pede o código da empresa (ADR 0078, T-0209)', () => {
+  it('nenhum modelo mostra o rótulo nem o valor do código da empresa', () => {
+    for (const r of [renderizarEmail('acesso_inicial', carga, comTudo), renderizarEmail('nova_senha', novaSenha), renderizarEmail('nova_senha', redefinida)]) {
+      expect(r.texto).not.toMatch(/c[óo]digo da empresa/i);
+      expect(r.html).not.toMatch(/c[óo]digo da empresa/i);
+    }
+  });
+
+  it('carga legada (já na fila antes da v1.0.44) com `codigo_empresa`: aceita e ignorada', () => {
+    const legada = { ...carga, dados: { ...dados, codigo_empresa: 'RIOBRANCO' } };
+    expect(() => validarCargaEmail('acesso_inicial', legada)).not.toThrow();
+    const r = renderizarEmail('acesso_inicial', legada, comTudo);
+    expect(r).toEqual(renderizarEmail('acesso_inicial', carga, comTudo));
+    expect(JSON.stringify(r)).not.toContain('RIOBRANCO');
+  });
+});
+
 describe('RN-CORE-34 — bloco de dados, validade e rodapé (spec §2 e §3)', () => {
   it('cada valor numa linha só dele, selecionável; a senha é a maior coisa do bloco, em ênfase 600', () => {
     const r = renderizarEmail('nova_senha', redefinida);
-    expect(r.texto).toContain('\nCódigo da empresa\nRIOBRANCO\n\nE-mail\njoaquina.teste@exemplo.com.br\n\nSenha temporária\nN0va-Senh4-Kz\nVale por 72 horas.\n');
+    expect(r.texto).toContain('\nE-mail\njoaquina.teste@exemplo.com.br\n\nSenha temporária\nN0va-Senh4-Kz\nVale por 72 horas.\n');
     expect(r.texto).not.toContain('Toque e segure');
-    expect(r.html).toContain('user-select:all;word-break:break-all">RIOBRANCO</td>');
     expect(r.html).toContain('user-select:all;word-break:break-all">joaquina.teste@exemplo.com.br</td>');
     expect(r.html).toMatch(/font-size:24px;line-height:30px;font-weight:600;[^"]*user-select:all;word-break:break-all">N0va-Senh4-Kz<\/td>/);
     expect(r.html).toContain('>Vale por 72 horas.</td>');
@@ -244,14 +259,13 @@ describe('fonte do sistema, pesos e tamanhos (manual da marca §5, R-20261115-11
   const { html } = renderizarEmail('nova_senha', { ...redefinida, dados: { ...redefinida.dados, apps: ['web'] } }, comTudo);
   const estiloDo = (valor: string) => html.match(new RegExp(`style="([^"]*)">${valor}</td>`))?.[1] ?? '';
 
-  it('texto e título na pilha do sistema do e-mail; mono com tabular-nums só no código da empresa e na senha', () => {
+  it('texto e título na pilha do sistema do e-mail; mono com tabular-nums só na senha', () => {
     expect(html).not.toMatch(/Archivo|IBM Plex/);
     expect(html).toContain(`>Crie a sua senha no backoffice</td>`);
     expect(estiloDo('Crie a sua senha no backoffice')).toContain(`font-family:${PILHA_SISTEMA_EMAIL};`);
     expect(estiloDo('joaquina.teste@exemplo.com.br')).toContain(`font-family:${PILHA_SISTEMA_EMAIL};`);
-    for (const codigo of ['RIOBRANCO', 'N0va-Senh4-Kz']) {
-      expect(estiloDo(codigo), codigo).toContain(`font-family:${PILHA_MONO_EMAIL};font-variant-numeric:tabular-nums;`);
-    }
+    expect(estiloDo('N0va-Senh4-Kz')).toContain(`font-family:${PILHA_MONO_EMAIL};font-variant-numeric:tabular-nums;`);
+    expect(estiloDo('joaquina.teste@exemplo.com.br')).not.toContain(PILHA_MONO_EMAIL);
   });
 
   it('só os quatro pesos; 700 só no título e no texto alternativo do logo; nada abaixo de 12 px', () => {
@@ -373,8 +387,8 @@ describe('RN-CORE-34 — versão de log sem dado pessoal', () => {
     for (const v of sensiveis) expect(log).not.toContain(v);
     expect(log).toContain(MARCADORES_EMAIL.senha);
     expect(log).toContain(MARCADORES_EMAIL.email);
-    // o que não é pessoal continua: código da empresa, validade e o logo
-    expect(log).toContain('RIOBRANCO');
+    // o que não é pessoal continua: a empresa, a validade e o logo
+    expect(log).toContain('Distribuidora Rio Branco');
     expect(log).toContain('72 horas');
     expect(r.html).toContain(LOGO);
   });

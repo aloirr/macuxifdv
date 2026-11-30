@@ -8,11 +8,13 @@
  * - "Integração via Conector": passos numerados (1 Baixar o Conector, 2 Gerar a credencial, 3 Instalar o Conector).
  * - "Integração via API": "Gerar a credencial" (botão neutro) pela mesma rota com `tipo: 'nuvem'`, escolhendo entre as bases livres e
  *   se envia os pedidos; o cartão "Guia" (botão do PDF pela rota pública `GUIA_PDF_HUB`; link do OpenAPI 3.1) e a tabela "Credenciais".
+ * - O identificador nas duas tabelas abre o painel da credencial (`PainelCredencial`, T-0212): a chave (prefixo e máscara) e a
+ *   barra fixa no pé, com "Copiar chave" à esquerda e "Gerar nova chave" (`POST ROTAS_PORTAL.chaveConector`, fora do de arquivo) e
+ *   "Desativar" (`PATCH { ativo: false }`) à direita; nova chave e desativar com confirmação, no texto do tipo (Conector ou credencial de API).
  * - "⋯" das duas tabelas (`acoesDoConector`), na linha ativa: "Bases" (`PATCH { entidades, recebe_pedidos }`, só as bases livres
- *   para ele) e "Gerar nova chave" (`POST ROTAS_PORTAL.chaveConector`) fora do de arquivo; "Desativar" (`PATCH { ativo: false }`); nova chave e desativar com confirmação, no
- *   texto do tipo (Conector ou credencial de API). Linha desativada: "Reativar" fora do de arquivo, no mesmo diálogo "Bases" (`PATCH
+ *   para ele), fora do de arquivo. Linha desativada: "Reativar" fora do de arquivo, no mesmo diálogo "Bases" (`PATCH
  *   { ativo: true, entidades, recebe_pedidos }` e a chave nova, porque desativar revogou as chaves, RN-INT-10).
- * A chave em claro vem só na resposta e aparece UMA vez, com "Copiar". Na v1 cada base vem de um único Conector por empresa
+ * A chave em claro vem na resposta da geração (uma vez) e, depois, só pelo "Copiar chave" do painel (RN-INT-23). Na v1 cada base vem de um único Conector por empresa
  * (RN-INT-13): a credencial nova leva só bases livres e a API revalida (409 `topologia_conflitante`). testIDs: integracao.*.
  */
 import { useMemo, useState, type ReactNode } from 'react';
@@ -30,6 +32,7 @@ import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
 import { BaixarPacote } from './baixar-conector';
 import { useSessaoPortal } from './base';
+import { PainelCredencial, podeCopiarChave } from './painel-credencial';
 import { Campo } from '@/components/campo-acesso';
 
 type Criado = ReturnType<typeof ConectorCriado.parse>;
@@ -145,8 +148,14 @@ export function DialogoConector({ alvo, acao, enviando, aoFechar, aoConfirmar }:
   );
 }
 
-/** A chave em claro, UMA vez, com "Copiar"; `testId` separa a do Conector (`integracao.`) da de API (`integracao.api-`). */
-export function Credencial({ c, aoFechar, testId = 'integracao.' }: { c: ChaveNova; aoFechar: () => void; testId?: string }) {
+/** Só a chave que o painel não copia depois (`chave_copiavel: false`, RN-INT-23) leva o aviso de copiar agora (RD-3827). */
+export const AVISO_SEM_COPIA = 'Copie a chave agora: ela não aparece de novo.';
+
+/**
+ * A chave em claro, na resposta da geração, com "Copiar"; `testId` separa a do Conector (`integracao.`) da de API (`integracao.api-`).
+ * `copiavel` vem do `chave_copiavel` da linha: copiável, sem aviso (o "Copiar chave" do painel traz de volta); sem cópia, `AVISO_SEM_COPIA`.
+ */
+export function Credencial({ c, copiavel, aoFechar, testId = 'integracao.' }: { c: ChaveNova; copiavel: boolean; aoFechar: () => void; testId?: string }) {
   const toast = useToast();
   const [copiou, setCopiou] = useState(false);
   const copiar = async () => {
@@ -161,7 +170,7 @@ export function Credencial({ c, aoFechar, testId = 'integracao.' }: { c: ChaveNo
     <div data-testid={`${testId}credencial`} className="flex flex-col items-start gap-2">
       <Notice tone="warning" className="w-full">
         <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <span>Copie a chave agora: ela não aparece de novo.</span>
+          {!copiavel && <span>{AVISO_SEM_COPIA}</span>}
           <code data-testid={`${testId}chave`} className="min-w-0 font-mono text-[13px] break-all text-ink select-all">
             {c.chave}
           </code>
@@ -293,7 +302,7 @@ function GerarCredencial({
     }
   };
 
-  if (criado) return <Credencial c={criado.chave} testId={testId} aoFechar={() => setCriado(null)} />;
+  if (criado) return <Credencial c={criado.chave} copiavel={criado.conector.chave_copiavel} testId={testId} aoFechar={() => setCriado(null)} />;
   return (
     <form
       className="flex flex-col gap-3"
@@ -418,25 +427,28 @@ export function DialogoBases({ alvo, modo = 'bases', todos, tenant, aoFechar, ao
 type Consulta = { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
 
 /**
- * "⋯" das tabelas "Conectores" e "Credenciais": na linha ativa, "Bases" e "Gerar nova chave" (fora do de arquivo) e "Desativar" (perigo); na desativada,
- * "Reativar" (fora do de arquivo). Sem ação, a lista vazia esconde o menu.
+ * "⋯" das tabelas "Conectores" e "Credenciais", fora do de arquivo: "Bases" na linha ativa e "Reativar" na desativada. "Gerar nova
+ * chave" e "Desativar" ficam só no painel da credencial (T-0212: uma ação, um lugar). Sem ação, a lista vazia esconde o menu.
  */
-export function acoesDoConector(c: Conector, agindo: boolean, aoAgir: (c: Conector, acao: AcaoConector) => void, aoBases: (c: Conector, modo: ModoBases) => void): AcaoDoMenu[] {
+export function acoesDoConector(c: Conector, agindo: boolean, aoBases: (c: Conector, modo: ModoBases) => void): AcaoDoMenu[] {
   const id = c.conector_id;
-  if (!c.ativo) return c.tipo === 'arquivo' ? [] : [{ id: 'reativar', rotulo: 'Reativar', desligada: agindo, aoEscolher: () => aoBases(c, 'reativar'), testId: `integracao.reativar-${id}` }];
-  const acoes: AcaoDoMenu[] = [];
-  if (c.tipo !== 'arquivo') {
-    acoes.push({ id: 'bases', rotulo: 'Bases', desligada: agindo, aoEscolher: () => aoBases(c, 'bases'), testId: `integracao.bases-${id}` });
-    acoes.push({ id: 'chave', rotulo: 'Gerar nova chave', desligada: agindo, aoEscolher: () => aoAgir(c, 'chave'), testId: `integracao.nova-chave-${id}` });
-  }
-  acoes.push({ id: 'desativar', rotulo: 'Desativar', perigo: true, desligada: agindo, aoEscolher: () => aoAgir(c, 'desativar'), testId: `integracao.desativar-${id}` });
-  return acoes;
+  if (c.tipo === 'arquivo') return [];
+  if (!c.ativo) return [{ id: 'reativar', rotulo: 'Reativar', desligada: agindo, aoEscolher: () => aoBases(c, 'reativar'), testId: `integracao.reativar-${id}` }];
+  return [{ id: 'bases', rotulo: 'Bases', desligada: agindo, aoEscolher: () => aoBases(c, 'bases'), testId: `integracao.bases-${id}` }];
 }
 
-type AcoesDaLinha = { novaChave: { id: string; chave: ChaveNova } | null; agindo: boolean; aoAgir: (c: Conector, acao: AcaoConector) => void; aoBases: (c: Conector, modo: ModoBases) => void; aoFecharChave: () => void };
+/**
+ * `chave_copiavel` da chave nova (nova chave ou reativar): vale a linha da lista só depois que ela voltou do servidor com o prefixo da
+ * chave nova; antes disso, nada a avisar (a linha ainda é da chave revogada).
+ */
+export function copiavelDaChaveNova(linha: Pick<Conector, 'chave' | 'chave_copiavel'>, nova: Pick<ChaveNova, 'prefixo'>): boolean {
+  return linha.chave?.prefixo !== nova.prefixo || linha.chave_copiavel;
+}
+
+type AcoesDaLinha = { novaChave: { id: string; chave: ChaveNova } | null; agindo: boolean; aoBases: (c: Conector, modo: ModoBases) => void; aoAbrir: (c: Conector) => void; aoFecharChave: () => void };
 
 /** Corpo das tabelas "Conectores" e "Credenciais": carregando, erro ou a `TabelaDados` com o "⋯"; a chave nova abaixo, uma vez. */
-function CorpoDaTabela({ q, itens, colunas, rotulo, vazio, testId, linhaTestId, novaChave, agindo, aoAgir, aoBases, aoFecharChave }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[]; colunas: ColunaDaTabela<Conector>[]; rotulo: string; vazio: string; testId: string; linhaTestId: string }) {
+function CorpoDaTabela({ q, itens, colunas, rotulo, vazio, testId, linhaTestId, novaChave, agindo, aoBases, aoAbrir, aoFecharChave }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[]; colunas: ColunaDaTabela<Conector>[]; rotulo: string; vazio: string; testId: string; linhaTestId: string }) {
   if (q.isPending) return <LoadingBlock label="Buscando…" />;
   if (q.isError) return <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />;
   const comChave = novaChave && itens.find((c) => c.id === novaChave.id);
@@ -447,13 +459,14 @@ function CorpoDaTabela({ q, itens, colunas, rotulo, vazio, testId, linhaTestId, 
         linhas={itens}
         chave={(c) => c.conector_id}
         rotulo={rotulo}
-        acoes={(c) => acoesDoConector(c, agindo, aoAgir, aoBases)}
+        acoes={(c) => acoesDoConector(c, agindo, aoBases)}
+        aoAbrir={aoAbrir}
         vazio={<span className="text-[13px] text-ink-2">{vazio}</span>}
         testId={testId}
         linhaTestId={(c) => `${linhaTestId}${c.conector_id}`}
         esmaecida={(c) => !c.ativo}
       />
-      {comChave && novaChave && <Credencial c={novaChave.chave} testId={`integracao.nova-chave-${comChave.conector_id}.`} aoFechar={aoFecharChave} />}
+      {comChave && novaChave && <Credencial c={novaChave.chave} copiavel={copiavelDaChaveNova(comChave, novaChave.chave)} testId={`integracao.nova-chave-${comChave.conector_id}.`} aoFechar={aoFecharChave} />}
     </div>
   );
 }
@@ -547,8 +560,11 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
   const [novaChave, setNovaChave] = useState<{ id: string; chave: ChaveNova } | null>(null);
   const [agindo, setAgindo] = useState(false);
   const [bases, setBases] = useState<{ conector: Conector; modo: ModoBases } | null>(null);
+  // o painel guarda só o id: a linha vem da lista, que volta do servidor depois de cada ação
+  const [aberto, setAberto] = useState<string | null>(null);
 
-  const timeMacuxi = ehTimeMacuxi(useSessaoPortal());
+  const sessao = useSessaoPortal();
+  const timeMacuxi = ehTimeMacuxi(sessao);
   const todos = q.data ?? [];
   const aoMudar = () => {
     void qc.invalidateQueries({ queryKey: chave });
@@ -563,6 +579,8 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
       if (alvo.acao === 'chave') setNovaChave({ id, chave: await gerarChaveNova(tenant, id) });
       else await patchConector(tenant, id, { ativo: false });
       setAlvo(null);
+      // fecha o painel: a chave nova aparece abaixo da tabela, uma vez
+      setAberto(null);
       aoMudar();
     } catch (x) {
       setAlvo(null);
@@ -575,8 +593,8 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
   const acoes: AcoesDaLinha = {
     novaChave,
     agindo,
-    aoAgir: (c, acao) => setAlvo({ conector: c, acao }),
     aoBases: (conector, modo) => setBases({ conector, modo }),
+    aoAbrir: (c) => setAberto(c.id),
     aoFecharChave: () => setNovaChave(null),
   };
 
@@ -634,6 +652,14 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
         <TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />
       </section>
 
+      <PainelCredencial
+        alvo={todos.find((c) => c.id === aberto) ?? null}
+        tenant={tenant}
+        podeCopiar={podeCopiarChave(sessao)}
+        agindo={agindo}
+        aoAgir={(c, acao) => setAlvo({ conector: c, acao })}
+        aoFechar={() => setAberto(null)}
+      />
       <DialogoConector alvo={alvo?.conector ?? null} acao={alvo?.acao ?? 'chave'} enviando={agindo} aoFechar={() => setAlvo(null)} aoConfirmar={() => void confirmarAcao()} />
       <DialogoBases
         alvo={bases?.conector ?? null}

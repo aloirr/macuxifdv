@@ -203,3 +203,15 @@
 2026-11-24 — v1.0.34 — Fachada: foto só adiciona (podeEnviarFoto, fotoMaisRecente, fotosComPendentes, fachadaDoPdv), linhaDaFotoDoPdv + olho/câmera na aba Documentação, aviso de erro junto da linha; perfis.test.ts sem (RN-CORE-04) (lote Parâmetros); índice cliente_foto_vigente_uk pendente (banco-dados)
 2026-11-25 — T-0196 — manifesto consome vendedor.pedido.criado@2 (ADR 0076 E3a); pull filtrado usa VERSAO_APP_FRACAO 1.0.36
 2026-11-28 — v1.0.43 (R-20261127-144433 item 5 A) — app segue a leitura de pedidos do usuário (cargo e concessão): etapa core-leitura-de-pedidos guarda GET /v1/core/eu/leitura-de-pedidos no aparelho; pedidosVisiveisPelaLeitura decide (concessão do mesmo usuário = ve_pedidos; senão o legado de hoje).
+2026-11-30 — T-0209 (v1.0.44, ADR 0078) — login só com e-mail e senha: contratos (codigo_empresa legado ignorado, EMPRESA_SUSPENSA, USUARIO_EMAIL_EM_OUTRA_EMPRESA, textos novos), ordem do D3 no domain (entrada-por-email) e na API (tenant_por_email), cadastro 409 + email_em_outra_empresa, defesa 23505 no consumidor do ERP, telas Login/Esqueci/Crie sua senha sem a empresa (slot rodapeLegal), recados-page sem prefixo.
+2026-11-30 — T-0209 — correções do corretor (RD-3785, 3804, 3807 a 3816; RD-3770 mantido, justificado)
+2026-11-30 — T-0209 — Esqueci vazio só com o e-mail: o texto já estava "Informe o e-mail." em ciclo-senha.ts:60 (conferido, sem mudança de código); grep final do código da empresa em modules/core
+2026-11-30 — T-0209 — RD-3818: tomDoErroDoLogin(codigo) em contracts/ciclo-senha.ts (warning para EMPRESA_SUSPENSA, danger no resto), TelaLogin usa; teste tom-erro-login.test.ts
+2026-11-30 — T-0209 — teste de banco: e-mail de outra empresa dá 409 USUARIO_EMAIL_EM_OUTRA_EMPRESA (RN-CORE-32)
+2026-11-30 — T-0211 — sessão do BKO e do portal expira por inatividade (ADR 0079, RN-CORE-82): domain/sessao-inatividade.ts (60 min, 12 h BKO, 8 h portal, marca 1x/min), login web grava canal web, JWT com fid e portal com sti, autenticar/refresh/autenticarPortal/renovar aplicam a regra só no canal web, rotas POST /v1/auth/continuar e POST /v1/plataforma/auth/continuar, SESSAO_INATIVA/SESSAO_TETO do SDK em CODIGOS_AUTH; testes de regra, API e banco (app com 2 h sem uso e 13 h segue valendo)
+2026-11-30 — T-0211 — campos de expiração (inatividade/teto) opcionais em SessaoRespostaSchema e RefreshRespostaSchema
+2026-11-30 — T-0209 — regra 12 (BarraDeAcoes no rodape) no Esqueci a senha e no Crie sua senha; testIDs mantidos
+2026-11-30 — T-0209 — limite de falhas só por IP no login/troca (100 em 5 min, 429 MUITAS_TENTATIVAS), 🟡1 da revisão final; testes unidade + db
+2026-11-30 — T-0209 — RD-3820 (registrarFalhaNosLimites) e RD-3822 (JSDoc de limiteLoginIp/limiteEsqueciIp) em autenticacao.ts
+2026-11-30 — T-0211 — RD-3825: avaliarUsoDaSessao (domain) e erroDeFimDeSessao (api/fim-de-sessao.ts) são o único lugar da regra RN-CORE-82 no BKO e no portal
+2026-11-30 — T-0211 — 🟡1 da revisão final: último uso pelo maior valor da família (repositorio.sessaoWebDaFamilia + refresh), testes da corrida (unitário e banco)
