@@ -673,7 +673,8 @@ cargo e lê a view. Testes: `db/testes/cargo-hierarquia.db.test.ts` (estático n
 
 ## Funções
 - `plataforma.tenant_atual()` (0001): contexto do tenant (falha fechada).
-- `plataforma.tenant_por_codigo(text)` (0001): login, SECURITY DEFINER revisada; `pg_temp` no fim do `search_path` (0012); só (id, status) desde a 0052.
+- `plataforma.tenant_por_codigo(text)` (0001): login, SECURITY DEFINER revisada; `pg_temp` no fim do `search_path` (0012); só (id, status) desde a 0052. Fica até a remoção do `codigo_empresa` legado (ADR 0078 D4).
+- `plataforma.tenant_por_email(text)` e `plataforma.email_em_outra_empresa(text)` (0111, ADR 0078): login sem código e conferência do cadastro e da carga; seção "0111".
 - `plataforma.tenant_da_sessao()` (0052): id, codigo, nome e fuso do tenant da sessão (INVOKER, pela RLS), depois da senha.
 - `plataforma.uuid_de_chave(text)` (0005): UUID determinístico (md5 de `macuxi:<chave>` com versão 5 e variante RFC 4122),
   gêmeo de `idDeChave` em `db/src/ids.ts`. Usado nas linhas padrão semeadas em todo tenant.
@@ -1730,6 +1731,26 @@ tenant recém-ligado os dois dão o mesmo (prova por usuário em `db/testes/perf
   ainda como na 0041 (a API nova não pode desativar os padrão nem mudar a base).
 - Conferências do conjunto no COMMIT para a escrita direta em `perfil_concessao` (portal com gestão, perfil sem acesso): no domain
   e na API do Core. O último admin já está no banco (0109).
+
+## 0111 — e-mail único entre as empresas (`0111_core_usuario_email_global`; v1.0.44, T-0209, ADR 0078 D2) — só funções. Fora do sync
+O índice `core.usuario_email_global_uk` e a conferência que aborta estão em [core.md](core.md) ("0111"). As duas funções são
+SECURITY DEFINER mínimas, no desenho da `tenant_por_codigo` (0052): `stable`, `search_path = pg_catalog, plataforma, pg_temp`,
+`revoke all from public`, **EXECUTE só ao `macuxi_app`** (nem worker, nem portal, nem leitura). Leem `core.usuario` de todos os
+tenants pela política `manutencao` do dono e devolvem só o necessário; o usuário continua sendo lido dentro do tenant, sob RLS.
+Alternativa recusada (ADR 0078): papel com BYPASSRLS ou leitura de `core.usuario` de todos os tenants pela API.
+
+| Função | Retorno e regra | Erros |
+|---|---|---|
+| `tenant_por_email(p_email text) returns table (tenant_id uuid, status text)` | **sem contexto** (login, troca e Esqueci a senha). 0 ou 1 linha: o id e o status da empresa do usuário vivo com `lower(btrim(email)) = lower(btrim(p_email))`, com a empresa viva (`deleted_at` nulo nos dois). Provisório `@sem-email.invalid`, vazio, nulo ou inexistente = 0 linhas. Nunca id, nome nem hash do usuário. A API trata 0 linhas e `encerrado` como e-mail inexistente (401 com o mesmo tempo) e `suspenso` só depois da senha certa (ADR 0078 D3) | — |
+| `email_em_outra_empresa(p_email text) returns boolean` | **com contexto** (cadastro e edição no BKO, carga do ERP). true se o e-mail normalizado está vivo em **outro** tenant que não `tenant_atual()`. Conta também o usuário de empresa apagada (o índice conta: o 409 vem antes do 23505). Vazio, nulo ou provisório = false | 42501 sem contexto (`app.tenant_id` nulo ou vazio) |
+
+```sql
+select tenant_id, status from plataforma.tenant_por_email($1);    -- 0 linhas = 401 CREDENCIAIS_INVALIDAS (mesmo tempo)
+select plataforma.email_em_outra_empresa($1) as r;                 -- true = 409 USUARIO_EMAIL_EM_OUTRA_EMPRESA (ou recusa no lote)
+```
+
+Volta: `0111_core_usuario_email_global.down.sql` apaga as 2 funções e o índice (volte antes o Core e a Integração que as
+chamam). Teste: `db/testes/usuario-email-global.db.test.ts`.
 
 ## 0113 — sessão do portal por inatividade (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079 D4, RN-CORE-82)
 O portal sai depois de 60 min sem uso; o teto de 8 h continua no `expira_em` (check `portal_sessao_teto`). A regra é da API

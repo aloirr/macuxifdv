@@ -108,7 +108,7 @@ já é de OUTRO usuário (mesmo tenant) ou de outro tenant, o `where` descarta (
 - Sync pull por entidade: `where tenant_id = $t and (updated_at, id) > ($cursor_ts, $cursor_id) order by updated_at, id limit 1000` — índice de sync.
 - Carteira do vendedor: `carteira where tenant_id = $t and usuario_id = $u and deleted_at is null` — `carteira_usuario_ix`.
 - Volume alvo por tenant: 500 clientes por vendedor, 20 mil SKUs (doc 04).
-- Login/refresh (`modules/core/api/repositorio.ts`): `usuario where lower(email) = lower($1)` (`usuario_email_uk`); `sessao where token_hash = $1` (`sessao_token_uk`); revogar família (`sessao_familia_ix`); aparelho por `id` (PK).
+- Login/refresh (`modules/core/api/repositorio.ts`): `usuario where lower(email) = lower($1)` (`usuario_email_uk`; desde a 0111 o tenant sai antes de `plataforma.tenant_por_email`, pelo `usuario_email_global_uk`); `sessao where token_hash = $1` (`sessao_token_uk`); revogar família (`sessao_familia_ix`); aparelho por `id` (PK).
 
 ---
 
@@ -1480,6 +1480,32 @@ colunas (senão 42P01/42703). Testes: `db/testes/cliente-pre-cadastro-revisao.db
 1. Ex.: "CX c/ 0,5" = 0,5 unidade base. Driver `pg`: chega como string (`'12.0000'`); o Drizzle (`produtoUnidade.fator`) usa
 `mode: 'number'`; SQL cru lê com `quantidadeDoBanco` (ADR 0076 D2). `core.produto.embalagem_quantidade` (2 a 9999) continua inteiro.
 Volta: o down da 0104 só sem fração gravada (`P0001`). Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
+
+## 0111 — e-mail único entre as empresas (`0111_core_usuario_email_global`; v1.0.44, T-0209, ADR 0078 D2, RN-CORE-32)
+Cada e-mail pertence a uma empresa só: login do Campo, do Gestão, do BKO e do `config.` só com e-mail e senha, e a empresa vem do
+usuário.
+
+- **Índice** `core.usuario_email_global_uk` = `unique (lower(btrim(email))) where deleted_at is null and lower(btrim(email)) not
+  like '%@sem-email.invalid'` (o `btrim` é defesa: o `usuario_email_formato` da 0002 já recusa espaço). Fora da unicidade: o usuário apagado, o e-mail provisório do ERP (RN-CORE-58, gerado só do código
+  do ERP, então o mesmo código em duas empresas dá o mesmo e-mail) e o super-admin (mora em `plataforma.super_admin`). O
+  `usuario_email_uk` da 0002 `(tenant_id, lower(email))` **fica** (há `ON CONFLICT` e conferências que o inferem). Quem grava
+  recebe 23505 com `constraint = 'usuario_email_global_uk'`: o Core o traduz em 409 `USUARIO_EMAIL_EM_OUTRA_EMPRESA` (cadastro)
+  ou registra só o `external_id` (carga do ERP, ADR 0078 D5).
+- **Conferência antes de tudo** (na própria 0111): e-mail vivo repetido entre empresas aborta a migração com
+  `0111: N e-mails repetidos entre empresas; nada foi alterado.` (só o número; sem e-mail nem empresa) e nada muda; a decisão
+  volta ao dono do produto. A contagem vê todos os tenants pela política `manutencao` (0031); migrador sem ela e sem superusuário = 42501
+  antes de contar. Para achar os repetidos (conexão de administração, sem dado pessoal no relatório):
+
+  ```sql
+  select count(*) from (select lower(btrim(email)) from core.usuario
+    where deleted_at is null and lower(btrim(email)) not like '%@sem-email.invalid'
+    group by 1 having count(distinct tenant_id) > 1) r;
+  ```
+- **Funções** (sem contexto e com contexto): `plataforma.tenant_por_email` e `plataforma.email_em_outra_empresa`, em
+  [plataforma.md](plataforma.md) ("0111").
+- **Consultas**: login e Esqueci a senha = `tenant_por_email` (pelo `usuario_email_global_uk`) e, dentro do tenant, o
+  `usuarioPorEmail` de sempre (`usuario_email_uk`); cadastro e carga = `email_em_outra_empresa` (mesmo índice).
+- Volta: `0111_core_usuario_email_global.down.sql` (apaga as 2 funções e o índice). Teste: `db/testes/usuario-email-global.db.test.ts`.
 
 ## 0113 — início e último uso da sessão do BKO (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079, RN-CORE-82)
 `core.sessao` ganha `canal`, `iniciada_em` e `ultimo_uso_em` (tabela `sessao`, acima). A regra (60 min sem uso; teto de 12 h desde
