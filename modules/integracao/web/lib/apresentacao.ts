@@ -3,9 +3,10 @@
  * fazer. Funções puras e testadas. As REGRAS vêm do domain (`autorizarAcaoIntegracao` — P-3; `statusDoLote` — RN-INT-15): aqui
  * só se compõe a resposta para a interface. A proteção real continua na API.
  */
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { PERFIS, type Perfil } from '@macuxi/platform-sdk';
 import { formatDateTime, formatDateTimeFull, type BadgeTone } from '@macuxi/ui/web';
-import type { EstadoLoteBko } from '../../contracts';
+import { TIPOS_MAPEAMENTO, type EstadoLoteBko } from '../../contracts';
 import { autorizarAcaoIntegracao, statusDoLote, type AcaoIntegracao, type StatusLote } from '../../domain';
 
 /** RN-INT-15: os 5 status que a pessoa vê; o estado técnico do lote vira um deles em `statusDoLote` (domain). */
@@ -38,6 +39,9 @@ export const ROTULO_TIPO_MAPEAMENTO: Record<'condicao_pagamento' | 'deposito' | 
   status: 'Status',
   canal: 'Canal do cliente',
 };
+
+/** Entidades do De/Para em ordem alfabética do rótulo (T-0223). */
+export const TIPOS_MAPEAMENTO_ORDENADOS = ordenarPorRotulo(TIPOS_MAPEAMENTO, (t) => ROTULO_TIPO_MAPEAMENTO[t]);
 
 /** Perfil do login do Core (`useSession`), só se for um perfil conhecido. */
 export function perfilDaSessao(p: string | null | undefined): Perfil | null {

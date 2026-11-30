@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 import { Badge, Button, Dialog, Drawer, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, PageHeader, Panel, SelectField, TabelaDados, TextField, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
-import { TIPOS_MAPEAMENTO, type Mapeamento, type MapeamentoItem, type TipoMapeamento } from '../../contracts';
-import { ROTULO_TIPO_MAPEAMENTO, mostrarFiltrosDePara, podeExecutar } from '../lib/apresentacao';
+import { type Mapeamento, type MapeamentoItem, type TipoMapeamento } from '../../contracts';
+import { ROTULO_TIPO_MAPEAMENTO, TIPOS_MAPEAMENTO_ORDENADOS, mostrarFiltrosDePara, podeExecutar } from '../lib/apresentacao';
 import { useApagarMapeamento, useCodigosMacuxi, useGravarMapeamento, useMapeamentos, useSessaoDoBko } from '../lib/queries';
 
 const VAZIO: Mapeamento = { tipo: 'condicao_pagamento', codigo_erp: '', codigo_macuxi: '', descricao: '', ativo: true };
@@ -136,7 +136,7 @@ export function DeParaPage() {
           <FilterBar>
             <SelectField label="Entidade" value={entidade} onChange={(e) => setEntidade(e.target.value)} data-testid="integracao.mapeamento.filtro-entidade">
               <option value="">Todas</option>
-              {TIPOS_MAPEAMENTO.map((t) => (
+              {TIPOS_MAPEAMENTO_ORDENADOS.map((t) => (
                 <option key={t} value={t}>
                   {ROTULO_TIPO_MAPEAMENTO[t]}
                 </option>
@@ -256,7 +256,7 @@ function FormularioDePara({ editando, inicial, retidos, existentes, salvando, on
       data-testid="integracao.mapeamento.form"
     >
       <SelectField label="Entidade" value={v.tipo} disabled={editando} onChange={(e) => setV({ ...v, tipo: e.target.value as TipoMapeamento, codigo_macuxi: '' })} className="h-11 w-full">
-        {TIPOS_MAPEAMENTO.map((t) => (
+        {TIPOS_MAPEAMENTO_ORDENADOS.map((t) => (
           <option key={t} value={t}>
             {ROTULO_TIPO_MAPEAMENTO[t]}
           </option>

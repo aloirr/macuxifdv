@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Badge, Button, Drawer, ErrorBlock, EstadoVazio, formatDateTime, IconDownload, LoadingBlock, SelectField, TabelaDados, useToast, type ColunaDaTabela } from '@macuxi/ui/web';
 import { CODIGOS_ERRO_LINHA, type ErrosLoteResposta, type LoteListagemItem } from '../../contracts';
@@ -99,7 +100,7 @@ function DetalheLote({ lote, tz }: { lote: LoteListagemItem; tz: string }) {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <SelectField label="Erro" value={codigo} onChange={(e) => setCodigo(e.target.value)} data-testid="integracao.erros.filtro-codigo">
               <option value="">Todos</option>
-              {CODIGOS_ERRO_LINHA.map((c) => (
+              {ordenarPorRotulo(CODIGOS_ERRO_LINHA, (c) => c).map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
