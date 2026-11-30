@@ -1624,7 +1624,7 @@ chave, só a chave e o valor). Drizzle: `perfilConcessao`, `modeloPermissao`, `c
 ### Tabelas
 | Tabela | Colunas (além das comuns) | Regras |
 |---|---|---|
-| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 438 (0108). App só lê as vivas, com contexto de tenant |
+| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 440 (0108 + `carteira.editar` de supervisor e gerente na 0115). App só lê as vivas, com contexto de tenant |
 | `perfil_concessao` | `perfil_id` (FK composta, `on delete cascade`), `chave`, `nivel`, `alvos` | Só o que está marcado; desmarcar = soft delete. Único vivo `(tenant_id, perfil_id, chave)`; índice `perfil_concessao_leitura_ix (tenant_id, perfil_id) include (chave, nivel, alvos)`. `dados.escopo` exige nível de escopo |
 | `catalogo_aplicado` | `versao`, `aplicado_em`, `leitura` (`legado` \| `concessao`) | Único vivo `(tenant_id, versao)`. É a chave da transição: `plataforma.leitura_de_perfis(tenant)` |
 | `perfil_migracao_conflito` | `perfil_id` (FK, `on delete set null (perfil_id)`), `perfil_codigo`, `usuario_id`, `tipo`, `efeito` (`para_tenant` \| `ajustado` \| `aviso`), `chave`, `antes`, `depois`, `resolvido_em` | Sem dado pessoal. Id determinístico `uuid_de_chave('<tenant>:plataforma.perfil_migracao_conflito:<tipo>:<perfil>:<chave ou ->')`. App só lê |
@@ -1801,7 +1801,14 @@ A coluna `core.usuario.acessa_sistema` e o resto da migração estão em [core.m
 - `usuario_admin_com_gestao`: só quem tem acesso (último admin, RN-CORE-35).
 - `usuario_conferir_acesso` (gatilho recriado com `acessa_sistema`): tirar o acesso do último admin = `23514 tenant_ultimo_admin`.
 - `usuario_entra_no_portal`: recusa quem está sem acesso.
-- Volta: o down volta as 4 funções aos textos da 0109 e da 0046. Teste: `db/testes/hierarquia-superior.db.test.ts`.
+- `carteira.editar` nos modelos supervisor e gerente (H5: supervisor e gerente transferem carteira só no próprio escopo,
+  RN-CORE-89/90 na API): `modelo_permissao` v2 ganha 2 linhas (440; supervisor 58, gerente 72), sem nível e sem alvos. Tenant
+  novo nasce com a chave (deriva da v2). Tenants que existem, derivados: em `'concessao'`, a concessão entra só nos perfis de
+  fábrica `supervisor` e `gerente` (o personalizado é do admin); em `'legado'`, em todo perfil vivo de cargo supervisor ou
+  gerente que a deriva (`concessoes_derivadas`, como na 0108). Id determinístico de `sincronizar_concessoes`.
+- Volta: o down volta as 4 funções aos textos da 0109 e da 0046, apaga as 2 linhas da v2 e tira com soft delete a
+  `carteira.editar` dos perfis de cargo supervisor e gerente (também a que o admin marcou). Teste:
+  `db/testes/hierarquia-superior.db.test.ts`.
 
 ## 0116 — Empresa no BKO (`0116_vendedor_pedido_fotografia_e_empresa_no_bko`; v1.0.46, T-0214, ADR 0081 D8) — só funções. Fora do sync
 - `plataforma.dados_da_empresa_atual()` e `plataforma.gravar_dados_da_empresa_atual(p jsonb)`: Empresa › Dados cadastrais no

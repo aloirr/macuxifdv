@@ -9,7 +9,7 @@ import pg from 'pg';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as nuvemVendedor from '../../modules/vendedor/db/nuvem';
-import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
+import { carregarDoisTenants, DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { idFilialPadrao } from '../src/ids';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
@@ -155,7 +155,9 @@ describe.skipIf(semBanco())('0115 e 0116 hierarquia por superior (banco, fixture
       const r = await q<{ id: string; superior_id: string | null }>('select id, superior_id from core.usuario where tenant_id = $1 order by id', [A.tenantId]);
       const sup = Object.fromEntries(r.map((x) => [x.id, x.superior_id]));
       expect([sup[u.admin], sup[u.gerente], sup[u.supervisor], sup[u.vendedor1], sup[u.vendedor2], sup[u.promotor]])
-        .toEqual([null, null, u.gerente, u.supervisor, null, u.supervisor]);
+        .toEqual([null, null, u.gerente, u.supervisor, u.gerente, u.supervisor]);
+      // equipe 2 sem responsável: o superior do vendedor-2 é o responsável da equipe-pai (o gerente_id que a 0069 dava)
+      expect(await hier(u.vendedor2)).toEqual([{ supervisor_id: null, gerente_id: u.gerente, superior_id: u.gerente, equipe_id: A.equipes.equipe2 }]);
       expect(await hier(u.vendedor1)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente, superior_id: u.supervisor, equipe_id: A.equipes.equipe1 }]);
       expect(await hier(u.supervisor)).toEqual([{ supervisor_id: null, gerente_id: u.gerente, superior_id: u.gerente, equipe_id: A.equipes.equipe1 }]);
       // B: equipe chefiada pelo admin (dado legado): o superior do vendedor é o admin
@@ -256,14 +258,14 @@ describe.skipIf(semBanco())('0115 e 0116 hierarquia por superior (banco, fixture
     });
   });
 
-  it('fotografia (RN-CORE-88): vendedor {S, G}; supervisor {S, G}; gerente {null, G}; promotor {S, G}; sem superior {null, null}', async () => {
+  it('fotografia (RN-CORE-88): vendedor {S, G}; supervisor {S, G}; gerente {null, G}; promotor {S, G}; direto do gerente {null, G}', async () => {
     await emTransacao(admin, null, async () => {
       const foto = async (id: string) => como('macuxi_app', A.tenantId, 'select supervisor_id, gerente_id from core.fotografia_da_hierarquia($1, $2)', [A.tenantId, id]);
       expect(await foto(u.vendedor1)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente }]);
       expect(await foto(u.supervisor)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente }]);
       expect(await foto(u.gerente)).toEqual([{ supervisor_id: null, gerente_id: u.gerente }]);
       expect(await foto(u.promotor)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente }]);
-      expect(await foto(u.vendedor2)).toEqual([{ supervisor_id: null, gerente_id: null }]);
+      expect(await foto(u.vendedor2)).toEqual([{ supervisor_id: null, gerente_id: u.gerente }]);
       // outro tenant não enxerga
       expect(await como('macuxi_app', B.tenantId, 'select supervisor_id, gerente_id from core.fotografia_da_hierarquia($1, $2)', [A.tenantId, u.vendedor1])).toEqual([]);
     });
@@ -393,6 +395,115 @@ describe.skipIf(semBanco())('0115 e 0116 up/down (banco efêmero)', () => {
       await migrarUp(c, { ate: '0116' });
       expect(await retratoDoCatalogo(c)).toEqual(depois);
       expect((await c.query('select count(*)::int as n from core.carteira_movimento where tenant_id = $1', [T])).rows).toEqual([{ n: 3 }]);
+    });
+  });
+});
+
+describe.skipIf(semBanco())('0115 sem perda do gerente na fixture dois-tenants (banco efêmero)', () => {
+  let b: BancoDeTeste;
+  beforeAll(async () => {
+    b = await criarBancoDeTeste({ migrar: false });
+  });
+  afterAll(async () => {
+    await b?.apagar();
+  });
+
+  it('o gerente de cada usuário na view da 0069 (antes da 0115) é o gerente herdado depois; equipe sem responsável sobe à equipe-pai', async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c, { ate: '0114' });
+      await carregarDoisTenants(c);
+      const gerentes = async () =>
+        (await c.query<{ usuario_id: string; cargo: string | null; gerente_id: string | null }>(
+          `select usuario_id, cargo, gerente_id from ${VIEW} order by tenant_id, usuario_id`)).rows;
+      const antes = await gerentes();
+      // a fixture tem o caso: vendedor-2 na equipe 2, sem responsável, com o gerente na equipe-pai (regional)
+      expect(antes.find((h) => h.usuario_id === A.usuarios.vendedor2)?.gerente_id).toBe(A.usuarios.gerente);
+      expect(antes.filter((h) => h.gerente_id !== null).length).toBeGreaterThan(0);
+
+      await migrarUp(c, { ate: '0116' });
+      const depois = new Map((await gerentes()).map((h) => [h.usuario_id, h]));
+      // nenhuma perda: todo gerente que a 0069 dava continua o mesmo; nos demais cargos, igual também quando era nulo
+      // (na linha do gerente o gerente_id mudou de sentido: 0069 nulo, 0115 o herdado acima dele)
+      const perdas = antes
+        .filter((h) => (h.gerente_id !== null || h.cargo !== 'gerente') && depois.get(h.usuario_id)?.gerente_id !== h.gerente_id)
+        .map((h) => ({ usuario_id: h.usuario_id, cargo: h.cargo, gerente_0069: h.gerente_id, gerente_0115: depois.get(h.usuario_id)?.gerente_id }));
+      expect(perdas).toEqual([]);
+      expect(depois.size).toBe(antes.length);
+      expect((await c.query('select superior_id from core.usuario where id = $1', [A.usuarios.vendedor2])).rows).toEqual([{ superior_id: A.usuarios.gerente }]);
+      // a consulta 1 do diagnóstico (diferenças com a 0069) lista só o legado de B (equipe chefiada pelo admin: o supervisor
+      // da 0069 era o admin; na 0115 supervisor é só quem tem cargo supervisor), com o gerente igual
+      const sql = readFileSync(new URL('../scripts/diagnostico-0115.sql', import.meta.url), 'utf8');
+      const r = (await c.query(sql)) as unknown as Array<{ rows: Array<Record<string, unknown>> }>;
+      expect(r[0]!.rows).toEqual([
+        { tenant_id: B.tenantId, usuario_id: B.usuarios.vendedor, cargo: 'vendedor', supervisor_0069: B.usuarios.admin, supervisor_0115: null, gerente_0069: null, gerente_0115: null },
+      ]);
+    });
+  });
+});
+
+describe.skipIf(semBanco())('0115 carteira.editar nos modelos supervisor e gerente (banco efêmero, fixture dois-tenants)', () => {
+  let b: BancoDeTeste;
+  const NOVO = 'cccccccc-0000-4000-8000-000000001150';
+  beforeAll(async () => {
+    b = await criarBancoDeTeste({ migrar: false });
+  });
+  afterAll(async () => {
+    await b?.apagar();
+  });
+
+  it("v2 com 440 linhas; em 'concessao' só os de fábrica, em 'legado' pela derivação; conferência vazia; tenant novo já nasce com ela; o down tira", async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c, { ate: '0114' });
+      await carregarDoisTenants(c);
+      // B volta a 'legado' (caminho da derivação); A fica em 'concessao' (a fixture nasce depois da 0109)
+      await c.query("update plataforma.catalogo_aplicado set leitura = 'legado' where tenant_id = $1 and deleted_at is null", [B.tenantId]);
+      type Viva = { tenant_id: string; perfil_id: string; chave: string };
+      const vivas = async () =>
+        (await c.query<Viva>('select tenant_id, perfil_id, chave from plataforma.perfil_concessao where deleted_at is null and tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]])).rows;
+      const comCarteiraEditar = async () =>
+        (await c.query<{ tenant_id: string; codigo: string; fabrica: boolean }>(
+          `select p.tenant_id, p.codigo, p.fabrica from plataforma.perfil_concessao x
+             join plataforma.perfil p on p.tenant_id = x.tenant_id and p.id = x.perfil_id
+            where x.chave = 'carteira.editar' and x.deleted_at is null and p.cargo in ('supervisor', 'gerente')
+            order by p.tenant_id, p.codigo`)).rows;
+      const v2 = async () => (await c.query('select modelo, count(*)::int as n from plataforma.modelo_permissao where versao = 2 and deleted_at is null group by modelo order by modelo')).rows;
+      const antes = await vivas();
+      const v2Antes = await v2();
+      expect(await comCarteiraEditar()).toEqual([]);
+
+      await migrarUp(c, { ate: '0115' });
+      const v2Depois = await v2();
+      expect(v2Depois).toEqual(v2Antes.map((x) => (['supervisor', 'gerente'].includes(x.modelo as string) ? { ...x, n: (x.n as number) + 1 } : x)));
+      expect(v2Depois.reduce((s, x) => s + (x.n as number), 0)).toBe(440);
+      const ganharam = await comCarteiraEditar();
+      expect(ganharam.filter((x) => x.tenant_id === A.tenantId)).toEqual([
+        { tenant_id: A.tenantId, codigo: 'gerente', fabrica: true },
+        { tenant_id: A.tenantId, codigo: 'supervisor', fabrica: true },
+      ]);
+      expect(ganharam.filter((x) => x.tenant_id === B.tenantId).map((x) => x.codigo)).toContain('supervisor');
+      // só carteira.editar entrou; nada saiu
+      const depois = await vivas();
+      const k = (x: Viva) => `${x.tenant_id}:${x.perfil_id}:${x.chave}`;
+      const novas = depois.filter((x) => !antes.some((y) => k(y) === k(x)));
+      expect(novas.map((x) => x.chave)).toEqual(ganharam.map(() => 'carteira.editar'));
+      expect(antes.filter((y) => !depois.some((x) => k(x) === k(y)))).toEqual([]);
+      // RN-CORE-35: o acesso por concessão = o de hoje (o legado com a v2) para cada usuário dos 2 tenants
+      for (const t of [A.tenantId, B.tenantId]) {
+        expect((await c.query("select * from plataforma.conferir_perfis_sem_base($1) where tipo = 'DIFERENCA'", [t])).rows, t).toEqual([]);
+      }
+      // tenant novo: os perfis de fábrica supervisor e gerente nascem com a chave (analista e admin já tinham)
+      await c.query("insert into plataforma.tenant (id, codigo, nome) values ($1, 't115-novo', 'Novo 115')", [NOVO]);
+      expect((await c.query<{ codigo: string }>(
+        `select p.codigo from plataforma.perfil_concessao x join plataforma.perfil p on p.tenant_id = x.tenant_id and p.id = x.perfil_id
+          where x.tenant_id = $1 and x.chave = 'carteira.editar' and x.deleted_at is null and p.fabrica order by p.codigo`, [NOVO])).rows.map((x) => x.codigo))
+        .toEqual(['admin', 'analista', 'gerente', 'supervisor']);
+
+      // down: a chave sai dos cargos supervisor e gerente e as 2 linhas da v2 também; up de novo = o mesmo resultado
+      await migrarDown(c, { passos: 1 });
+      expect(await comCarteiraEditar()).toEqual([]);
+      expect(await v2()).toEqual(v2Antes);
+      await migrarUp(c, { ate: '0115' });
+      expect((await comCarteiraEditar()).filter((x) => x.tenant_id !== NOVO)).toEqual(ganharam);
     });
   });
 });
