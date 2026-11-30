@@ -42,6 +42,8 @@ export interface FaturamentoApuravel {
   valor_cents: number;
   cancelado_cents?: number | null;
   devolvido_cents?: number | null;
+  /** RN-CORE-21 (T-0210): linha só de devolução (valor 0), na competência da emissão da devolução; não é fatura. */
+  devolucao_avulsa?: true;
 }
 
 export interface OpcoesApuracao {
@@ -81,9 +83,10 @@ export function realizadoPorTipo(
   o: OpcoesApuracao,
 ): number {
   if (tipo === 'pedido') return pedidosDoPeriodo(fonte.pedidos ?? [], o).reduce((s, p) => s + liquidoDoPedido(p), 0);
-  return (fonte.faturamentos ?? [])
-    .filter((f) => f.vendedor_id === o.usuario_id && yearMonthOf(dataCivil(f.faturado_em, o.fuso)) === o.periodo)
-    .reduce((s, f) => s + Math.max(0, f.valor_cents - (f.cancelado_cents ?? 0) - (f.devolvido_cents ?? 0)), 0);
+  const doPeriodo = (fonte.faturamentos ?? []).filter((f) => f.vendedor_id === o.usuario_id && yearMonthOf(dataCivil(f.faturado_em, o.fuso)) === o.periodo);
+  const faturado = doPeriodo.filter((f) => !f.devolucao_avulsa).reduce((s, f) => s + Math.max(0, f.valor_cents - (f.cancelado_cents ?? 0) - (f.devolvido_cents ?? 0)), 0);
+  const devolvidoAvulso = doPeriodo.filter((f) => f.devolucao_avulsa).reduce((s, f) => s + (f.devolvido_cents ?? 0), 0);
+  return Math.max(0, faturado - devolvidoAvulso);
 }
 
 /** RN-CORE-20: clientes distintos com pedido aprovado emitido no período (mesma regra da meta de pedido). */

@@ -71,6 +71,8 @@ export const CONSULTA_PEDIDOS_DA_META = definirConsulta({
         valor_cents: Cents,
         cancelado_cents: Cents.nullable(),
         devolvido_cents: Cents.nullable(),
+        /** T-0210 (aditivo): linha só de devolução, na competência da emissão da devolução. */
+        devolucao_avulsa: z.literal(true).optional(),
       }),
     ),
   }),

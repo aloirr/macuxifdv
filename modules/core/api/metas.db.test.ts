@@ -144,6 +144,15 @@ describe.skipIf(semBanco())('Core T-0020 × Postgres: metas e indicadores', () =
       expect(lista.itens.find((m: { indicador: string }) => m.indicador === 'venda_cents').tipo).toBe('faturamento');
       const linhas = await puxar('meta', gerente);
       expect(linhas.map((l) => MetaSyncSchema.parse(l)).find((m) => m.indicador === 'venda_cents' && m.usuario_id === U.vendedor1 && m.periodo === PERIODO)?.tipo).toBe('faturamento');
+      // devolução avulsa (T-0210): debita na competência da emissão, sem contar como fatura
+      respostaPedidosDaMeta = {
+        pedidos: [],
+        faturamentos: [
+          { vendedor_id: U.vendedor1, cliente_id: C.c1, faturado_em: em('05'), valor_cents: 20000, cancelado_cents: null, devolvido_cents: null },
+          { vendedor_id: U.vendedor1, cliente_id: C.c1, faturado_em: em('09'), valor_cents: 0, cancelado_cents: null, devolvido_cents: 5000, devolucao_avulsa: true },
+        ],
+      };
+      expect(await venda()).toBe(15000);
       // sem tipo no corpo, o tipo existente é mantido; outro indicador não aceita faturamento
       await chamar('PUT', 'metas/:usuarioId/:periodo', gerente, { params, corpo: { indicador: 'venda_cents', valor: 120000 } });
       expect(await venda()).toBe(15000);

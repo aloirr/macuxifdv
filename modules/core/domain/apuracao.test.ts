@@ -83,6 +83,25 @@ describe('RN-CORE-21: meta de faturamento conta o valor faturado na data do fatu
     expect(realizadoPorTipo('faturamento', { faturamentos: lista }, { usuario_id: V1, periodo: '2026-11', fuso: MANAUS })).toBe(7_000);
   });
 
+  it('RN-CORE-21: devolução avulsa debita a competência da emissão da devolução, sem desconto duplo e sem virar fatura', () => {
+    const o = { usuario_id: V1, periodo: '2026-11', fuso: MANAUS };
+    const fat = faturamento({ valor_cents: 7_000 });
+    const avulsa = faturamento({ valor_cents: 0, devolvido_cents: 2_000, devolucao_avulsa: true, faturado_em: '2026-11-20T15:00:00Z' });
+    expect(realizadoPorTipo('faturamento', { faturamentos: [fat, avulsa] }, o)).toBe(5_000);
+    // devolução emitida em dezembro não mexe em novembro; em dezembro abate e nunca fica negativo
+    const dez = faturamento({ valor_cents: 0, devolvido_cents: 2_000, devolucao_avulsa: true, faturado_em: '2026-12-05T15:00:00Z' });
+    expect(realizadoPorTipo('faturamento', { faturamentos: [fat, dez] }, o)).toBe(7_000);
+    expect(realizadoPorTipo('faturamento', { faturamentos: [fat, dez] }, { ...o, periodo: '2026-12' })).toBe(0);
+  });
+
+  it('RN-CORE-21: meta de pedido não recebe devolução; RN-CORE-20: positivado só por pedido aprovado emitido, não por faturamento', () => {
+    const o = { usuario_id: V1, periodo: '2026-11', fuso: MANAUS };
+    const avulsa = faturamento({ valor_cents: 0, devolvido_cents: 2_000, devolucao_avulsa: true });
+    const so = realizadoPorTipo('pedido', { pedidos: [pedido()] }, { ...o, periodo: '2026-10' });
+    expect(realizadoPorTipo('pedido', { pedidos: [pedido()], faturamentos: [avulsa] }, { ...o, periodo: '2026-10' })).toBe(so);
+    expect(positivadosDoPeriodo([], o)).toBe(0);
+  });
+
   it('RN-CORE-21: a meta de faturamento ignora os pedidos aprovados e a de pedido ignora os faturamentos', () => {
     expect(realizadoPorTipo('faturamento', { pedidos: [pedido()] }, { usuario_id: V1, periodo: '2026-10', fuso: MANAUS })).toBe(0);
     expect(realizadoPorTipo('pedido', { faturamentos: [faturamento()] }, { usuario_id: V1, periodo: '2026-11', fuso: MANAUS })).toBe(0);
