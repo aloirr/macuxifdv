@@ -122,8 +122,12 @@ a janela do Android e o recurso funcionando.
   registrada. Quem monta a tela é o `engenheiro-apps` (shell); o texto é este.
 
 ### 4.2 Texto do aviso em destaque (proposta)
+> **Ajuste de 30/11/2026 (RN-CORE-13 nova, "T2 sim"):** entram o "Agora não", que só adia, e o link "Política de privacidade".
+> O Voltar também adia. Conferido na implementação (`apps/mobile/src/lib/aviso-localizacao.ts`, branch
+> `nuvem/T-0221-engenheiro-apps-aviso-localizacao`) e nos prints `apps/mobile/docs/prints/T-0221-aviso-localizacao-*.png`.
+
 Tela cheia, antes da primeira janela de localização, no padrão da tela "Permissões" (faixa Azul noite com o título, cartão branco,
-um botão principal). Só aparece enquanto falta "Permitir o tempo todo".
+um botão principal). Só aparece enquanto falta "Permitir o tempo todo", no Campo e no Gestão do supervisor.
 
 | Item | Campo | Gestão (só o supervisor) |
 |---|---|---|
@@ -131,10 +135,14 @@ um botão principal). Só aparece enquanto falta "Permitir o tempo todo".
 | Texto | `O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.` [229] | `O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.` [192] |
 | Linha de apoio | `Quem vê: o seu supervisor e o escritório da empresa.` [52] | `Quem vê: o seu gerente e o escritório da empresa.` [49] |
 | Passo seguinte | `Na próxima tela, toque em "Durante o uso do app". Depois, marque "Permitir o tempo todo".` [89] | igual [89] |
-| Botão principal | `Continuar` [9] | `Continuar` [9] |
+| Link (fora do cartão, abre o navegador) | `Política de privacidade` [23] → `/privacidade` | igual [23] |
+| Botão principal (52 px) | `Continuar` [9] | `Continuar` [9] |
+| Botão neutro (44 px, embaixo) | `Agora não` [9] | `Agora não` [9] |
 
 - O "Continuar" abre a janela do Android ("durante o uso") e, em seguida, o passo 2 que o app já tem.
-- Sem "Agora não": a localização é obrigatória (RN-CORE-37); o Voltar fecha o app, como na tela "Permissões".
+- "Agora não" e o Voltar do Android só adiam: nenhuma janela de localização abre nesta rodada. A RN-CORE-37 continua exigindo a
+  permissão: a tela "Permissões" segue com a linha da localização, e o botão dela passa de novo por este aviso.
+- Não é termo nem aceite: o "Continuar" só evita repetir o aviso entre os dois passos da mesma abertura.
 - Premissa a confirmar: "Quem vê" segue o `core.trajeto.ver_equipe` (padrão supervisor e gerente, só da própria equipe;
   `docs/design/tracking/spec.md` §1). Se o escritório não vê, a linha fica "Quem vê: o seu supervisor."
 
@@ -172,9 +180,9 @@ Senha: {{SENHA_REVISAO}}
 Quem cria a empresa e os usuários: `modulo-core`/BKO, por pedido do gerente. Os dados nunca vêm de cliente real.
 
 ## 6. Pendências fora do designer-ux
-1. **engenheiro-apps:** tela do aviso em destaque (§4.2) antes da janela de localização, no Campo e no Gestão (supervisor).
-   Sem ela a revisão da Play recusa a declaração de localização em segundo plano.
-2. **Alexandre:** decidir a exceção à RN-CORE-13 ("sem termo nem aceite") e ao corte de "texto sobre o que o sistema faz" (§4.1).
+1. ~~**engenheiro-apps:** tela do aviso em destaque (§4.2)~~: feita no branch `nuvem/T-0221-engenheiro-apps-aviso-localizacao`;
+   revisão em [`revisao-ux-T-0221.md`](revisao-ux-T-0221.md).
+2. ~~**Alexandre:** decidir a exceção à RN-CORE-13~~: aprovada, "T2 sim" (30/11/2026, ~18h45); RN-CORE-13 nova no doc 03.
 3. **Alexandre:** e-mail de suporte, site e URL da política de privacidade (a Play exige a política publicada e citando
    localização, câmera, fotos e notificações).
 4. **gerente-projetos:** formulário de Segurança dos dados (Data safety) e classificação de conteúdo no Play Console.

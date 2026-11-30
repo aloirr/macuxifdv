@@ -127,10 +127,12 @@ direto (R-20261120-052422), então **precisa de uma tela nova** (engenheiro-apps
 > O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.
 > Quem vê: o seu supervisor e o escritório da empresa.
 > Na próxima tela, toque em "Durante o uso do app". Depois, marque "Permitir o tempo todo".
+> Política de privacidade
 > [ Continuar ]
+> [ Agora não ]
 
-O Gestão (só o supervisor) tem o mesmo aviso, sem o check-in. Esse texto contraria a RN-CORE-13 ("sem termo nem aceite") e a
-regra de não explicar o que o app faz por trás; sem ele, a Play recusa. **Decisão sua:** aprovar a exceção.
+O Gestão (só o supervisor) tem o mesmo aviso, sem o check-in. Exceção aprovada ("T2 sim", 30/11/2026, ~18h45): RN-CORE-13 nova.
+"Agora não" só adia o pedido.
 
 Roteiro do vídeo de 30 s (detalhe em [`ficha.md`](ficha.md) §4.4): abrir o app → aviso "Localização" → janela do Android
 "Durante o uso" → configurações "Permitir o tempo todo" → check-in no "Mercado Exemplo" → app em segundo plano com a
