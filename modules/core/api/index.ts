@@ -5,6 +5,7 @@
  * - Rotas: licenças por tenant → perfil → usuário (admin); usuários no BKO (`usuarios`, `equipes`; T-0067, escrita só admin). `GET /v1/me/modulos` é da plataforma (T-0004).
  * - Rotas da T-0017: `clientes`, `clientes/:id` (Cliente 360), `carteira`, `equipe/hierarquia`; aparelhos (RN-CORE-15).
  * - Rotas da T-0195 (ADR 0070): `app/apk` e `app/aviso-versao` (link do APK do próprio app e aviso de versão nova, RN-CORE-80).
+ * - Rotas da T-0217 (ADR 0084): `notificacoes/bko` (sino do BKO: comunicados do time Macuxi, lido por usuário; RN-CORE-93 a RN-CORE-96).
  * - Rotas da T-0018: `rotas` (leitura/edição/copiar/gerar), `visitas`, `motivos`, `coordenadas-sugeridas`, `clientes/:id/coordenada`.
  * - Sync: pull de `cliente`, `carteira`, `produto`, `cliente_contato`, `cliente_financeiro`, `titulo`, `historico_compra`, `motivo`,
  *   `rota`, `rota_parada`, `visita`; push de `visita` e `visita_checkout`.
@@ -54,6 +55,7 @@ import { rotasDeParametrosJornada } from './parametros-jornada';
 import { rotasDeParametrosCurvaAbc } from './parametros-curvas-abc';
 import { rotasDeAvatar } from './avatar';
 import { rotasDeFrases } from './frases';
+import { rotasDeNotificacoesBko } from './notificacoes-bko';
 import { rotasDeMetasProdutividade } from './metas-produtividade';
 import { rotasDePerformance } from './performance';
 import { provedoresSyncT0170 } from './sync-t0170';
@@ -83,7 +85,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
   return definirModuloApi({
     manifesto: manifest,
     guardaArquivo: guardaArquivoDocumento,
-    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeAppsDownload, ...rotasDeAppAtualizacao, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
+    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeAppsDownload, ...rotasDeAppAtualizacao, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeNotificacoesBko, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
     sync: [...provedoresSyncCore, ...provedoresDeNotificacao, ...provedoresSyncT0170, ...provedoresSyncTrajeto],
     consumidores: [consumidorPushNotificacao, ...consumidoresDePedido, consumidorBaixaPorResposta, consumidorMetaDefinida, ...consumidoresDoErp],
     // ADR 0022: varredura do alerta de pendência de etapa do checkout (RN-CORE-12); período múltiplo de 15 min (RN-CORE-23).

@@ -111,6 +111,10 @@ export interface PropsPainelNotificacoes {
   aoMarcarTodas: () => void;
   aoVerTodas: () => void;
   carregando?: boolean;
+  /** Falha da leitura (texto curto, ex.: "Não foi possível carregar as notificações."): ocupa o lugar da lista, sem rodapé. */
+  erro?: string | null;
+  /** "Tentar de novo" da falha (some sem esta prop); fica desabilitado enquanto `carregando`. */
+  aoTentarDeNovo?: () => void;
   /** Fuso do tenant (padrão America/Manaus). */
   fusoHorario?: string;
   /** `id` do painel (o mesmo do `idDoPainel` do sino). */
@@ -125,11 +129,14 @@ export function ConteudoPainelNotificacoes({
   aoMarcarTodas,
   aoVerTodas,
   carregando = false,
+  erro = null,
+  aoTentarDeNovo,
   fusoHorario = DEFAULT_TZ,
   idTitulo,
   agora,
 }: Omit<PropsPainelNotificacoes, 'aberto' | 'aoFechar' | 'id'> & { idTitulo: string; agora: Date }) {
-  const vazio = itens.length === 0;
+  const falhou = typeof erro === 'string' && erro !== '';
+  const vazio = falhou || itens.length === 0;
   const comMarcar = temNaoLidas(naoLidas) && !vazio;
   const botao = 'min-h-11 flex-1 sm:flex-none';
   return (
@@ -138,7 +145,18 @@ export function ConteudoPainelNotificacoes({
         Notificações
       </h2>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {carregando && vazio ? (
+        {falhou ? (
+          <div data-falha-notificacoes className="flex flex-col items-start gap-3 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <p role="alert" className="m-0 text-[15px] text-ink-2">
+              {erro}
+            </p>
+            {aoTentarDeNovo && (
+              <button type="button" onClick={aoTentarDeNovo} disabled={carregando} className={cx(classesDoBotao('secondary'), 'min-h-11')}>
+                Tentar de novo
+              </button>
+            )}
+          </div>
+        ) : carregando && vazio ? (
           <div className="px-4">
             <LoadingBlock />
           </div>
@@ -174,7 +192,8 @@ export const CLASSES_PAINEL_NOTIFICACOES =
 
 /**
  * Painel do sino (`role="dialog"`): o foco entra no primeiro botão e volta ao sino ao fechar; Esc e clique fora fecham.
- * Sem abas; rodapé com "Ver todas" e "Marcar todas como lidas" (esse só com não lidas).
+ * Sem abas; rodapé com "Ver todas" e "Marcar todas como lidas" (esse só com não lidas). Com `erro`, a falha curta e
+ * "Tentar de novo" (`aoTentarDeNovo`) no lugar da lista, sem rodapé.
  */
 export function PainelNotificacoes({ aberto, aoFechar, id, ...resto }: PropsPainelNotificacoes) {
   const idTitulo = useId();
