@@ -19,6 +19,7 @@ import { FolhaFotoPdv } from '@/components/folha-foto-pdv';
 import { TelaErroArmazenamento } from '@/components/preparo-aparelho';
 import { SincronizacaoDoShell } from '@/components/sincronizacao-do-shell';
 import { TelaAtualizacaoApp } from '@/components/tela-atualizacao';
+import { TelaAvisoLocalizacao } from '@/components/tela-aviso-localizacao';
 import { TelaDeErroDaRaiz } from '@/components/tela-de-erro';
 import { TelaEntrada } from '@/components/tela-entrada';
 import { TelaPermissoes } from '@/components/tela-permissoes';
@@ -82,6 +83,8 @@ function Gate() {
     permissoesLidas,
     pedindoPermissao,
     tocarBotaoPermissoes,
+    avisoLocalizacao,
+    responderAvisoLocalizacao,
     variante,
     versaoPublicada,
     telaBloqueio,
@@ -140,10 +143,12 @@ function Gate() {
     bloqueioApp
   );
   const esconderSplash = useCallback(() => void SplashScreen.hideAsync().catch(() => {}), []);
-  const visivel = show || sobre !== null || semPermissao !== null;
+  const visivel = show || sobre !== null || semPermissao !== null || avisoLocalizacao;
   useEffect(() => {
     if (visivel) esconderSplash();
   }, [visivel, esconderSplash]);
+  // T-0221 (RN-CORE-13): o aviso em destaque da localização fica por cima de tudo enquanto espera a resposta
+  if (avisoLocalizacao) return <TelaAvisoLocalizacao variante={variante} onResponder={responderAvisoLocalizacao} />;
   if (semPermissao && !bloqueioApp) {
     return (
       <TelaPermissoes
