@@ -69,7 +69,7 @@ Pedido do `testes` (R-20261030-235542-testes). **Contrato estável**: o nome só
 | `visitas.linha.<id>` · `visitas.justificativa.<id>` · `visitas.ver-foto.<id>` · `visitas.foto` · `visitas.fechar-foto` | linha, justificativa fora do raio, foto da fachada |
 | `coordenadas.tela` · `coordenadas.sugestao.<visita_id>` · `coordenadas.aprovar.<visita_id>` | página Coordenadas sugeridas |
 | `motivos.tela` · `motivos.novo` · `motivos.linha.<codigo>` · `motivos.editar.<codigo>` · `motivos.remover.<codigo>` · `motivos.descricao` · `motivos.ativo` · `motivos.salvar` | página Motivos |
-| `carteira.tela` · `carteira.exportar-csv` · `carteira.filtro-usuario` · `carteira.busca` · `carteira.vincular.<cliente_id>` · `carteira.linha.<cliente_id>` · `carteira.frequencia.<cliente_id>` · `carteira.dia.<cliente_id>` · `carteira.desvincular.<cliente_id>` | página Carteira |
+| `carteira.tela` · `carteira.exportar-csv` · `carteira.filtro-usuario` · `carteira.busca` · `carteira.vincular.<cliente_id>` · `carteira.linha.<cliente_id>` · `carteira.frequencia.<cliente_id>` · `carteira.dia.<cliente_id>` · `carteira.desvincular.<cliente_id>` | página Carteira (T-0213: ver a seção própria abaixo; `vincular` agora fica na janela "Vincular cliente") |
 | `produtos.unidades.<sku>` | coluna Unidades de venda (UN, CX c/ fator; padrão marcada) da página Produtos (T-0061) |
 | `cliente360.tela` · `cliente360.contato.<id>` · `cliente360.endereco.<id>` | página Cliente 360 (`/cliente?id=`) |
 | `checkin-justificar` · `checkin-justificativa` · `checkin-confirmar-justificativa` · `checkin-cancelar` | folha do check-in fora do raio (RN-CORE-10) |
@@ -103,17 +103,17 @@ Pedido do `testes` (R-20261030-235542-testes). **Contrato estável**: o nome só
 | `usuarios.busca` · `usuarios.filtro-perfil` · `usuarios.filtro-equipe` · `usuarios.filtro-situacao` | filtros (ficam na URL: `q`, `perfil`, `equipe`, `situacao`) |
 | `usuarios.linha.<id>` | linha do usuário |
 | `usuarios.editar.<id>` · `usuarios.alternar.<id>` · `usuarios.senha.<id>` | Editar, Desativar/Reativar e "Redefinir senha"/"Enviar acesso" (só admin; a senha não aparece para admin nem inativo) |
-| `usuarios.menu.<id>` · `usuarios.desbloquear.<id>` | menu "⋯" da linha (`MenuAcoes` do kit) e "Desbloquear" (primeiro item, só com selo de bloqueio e `usuario.desbloquear`) |
+| `usuarios.tabela.acoes.<id>` · `usuarios.desbloquear.<id>` | menu "⋯" da linha (`MenuAcoes` do kit; T-0213: era `usuarios.menu.<id>`) e "Desbloquear" (primeiro item, só com selo de bloqueio e `usuario.desbloquear`) |
 | `usuarios.selo.<id>` | selo único da linha: "Inativo", "Bloqueado" ou "Bloqueado até HHhMM" (docs/design/telas/usuario-bloqueio.md §2) |
-| `usuarios.gaveta-bloqueio` · `usuarios.gaveta-desbloquear` | faixa do bloqueio na gaveta "Editar usuário" e o botão "Desbloquear" (age na hora, fora do Salvar) |
+| `usuarios.gaveta-bloqueio` · `usuarios.gaveta-desbloquear` | faixa do bloqueio na aba Dados da janela "Editar usuário" e o botão "Desbloquear" (age na hora, fora do Salvar; o nome `gaveta-*` não mudou) |
 | `usuarios.anuncio` · `usuarios.erro-lista` | anúncio "Desbloqueado." só para leitor de tela; erro do Desbloquear fora da gaveta |
 | `usuarios.etiqueta-senha.<id>` | etiqueta "Troca de senha pendente · vence em …", "Senha temporária vencida" ou "Sem senha" |
 | `usuarios.gerar-senha` · `usuarios.mostrar-senha` · `usuarios.aviso-email` | formulário: "Gerar senha", olho e ajuda do e-mail |
 | `usuarios.aviso-sem-email` · `usuarios.copiar-senha` | aviso quando o e-mail não saiu (mostra a senha uma vez) e "Copiar senha" |
 | `usuarios.campo-nome` · `-email` · `-perfil` · `-equipe` · `-external-id` · `-senha` | campos do formulário (senha só na criação) |
 | `usuarios.superior` | texto do superior imediato resultante da equipe escolhida |
-| `usuarios.salvar` · `usuarios.cancelar` · `usuarios.erro` | formulário e erro da API (ex.: e-mail duplicado) |
-| `usuarios.ativo-confirmar` · `usuarios.ativo-cancelar` | diálogo de desativar/reativar |
+| `usuarios.erro` | erro da API na janela (ex.: e-mail duplicado); Salvar e Cancelar: `usuarios.janela.salvar` · `usuarios.janela.cancelar` (T-0213; eram `usuarios.salvar`/`usuarios.cancelar`) |
+| `usuarios.ativo.confirmar` · `usuarios.ativo.cancelar` | diálogo de inativar (`ConfirmarExclusao`; T-0213: eram `usuarios.ativo-confirmar`/`-cancelar`); Reativar age direto, sem diálogo |
 | `usuarios.senha-campo` · `usuarios.senha-gerar` · `usuarios.senha-mostrar` · `usuarios.senha-confirmar` · `usuarios.senha-cancelar` | diálogo de redefinir senha / enviar acesso |
 | `nav-core-usuarios` | item de menu do shell (gerente e admin; supervisor não usa o BKO, RN-CORE-33) |
 
@@ -148,7 +148,7 @@ Lista em `/core/perfis`; edição em `/core/perfis?perfil=<codigo>` (o shell nã
 | `perfil.contagem` · `perfil.descartar` · `perfil.salvar` · `perfil.restaurar` · `perfil.historico` · `perfil.outras` | moldura, rodapé fixo e ações |
 | `perfil.resumo` · `.erro` · `.salvar` · `.voltar` | diálogo "Confira antes de salvar" |
 | `usuarios.campo-perfis` · `usuarios.previa` · `usuarios.previa.onde-entra` | campo "Perfis" e prévia no formulário de Usuários |
-| `usuarios.campo-gerente` · `usuarios.campo-supervisor` · `usuarios.campo-equipe-nome` · `usuarios.campo-external-id` | gaveta Novo usuário: Gerente, Supervisor e Nome da equipe conforme o cargo do perfil (RN-CORE-55/56) e Código ERP (RN-CORE-57) |
+| `usuarios.campo-gerente` · `usuarios.campo-supervisor` · `usuarios.campo-equipe-nome` · `usuarios.campo-external-id` | janela Novo usuário (gerente, supervisor e equipe na aba Equipe e expediente; Código ERP na aba Dados): Gerente, Supervisor e Nome da equipe conforme o cargo do perfil (RN-CORE-55/56) e Código ERP (RN-CORE-57) |
 | `usuarios.codigo-erp.<id>` | Código ERP na linha da tabela de usuários |
 | `perfil.novo.nome` · `perfil.novo.cargo` · `perfil.novo.salvar` · `perfil.novo.cancelar` · `perfil.novo.grade` · `perfil.modulo.<id>` · `perfil.grupo.<subtítulo>` | Novo perfil: nome, cargo (RN-CORE-53), grade por módulo e subtítulos de Geral |
 
@@ -175,7 +175,57 @@ BKO, Parâmetros › Calendário (ações `rastreamento.configurar` e `ausencia.
 | `previa.salvar` · `previa.descartar` · `previa.sem-localizacao` | "Salvar rotas", "Descartar" e o vazio "Nenhum cliente da carteira foi localizado." |
 | `base.dialogo` · `base.opcao-casa` · `base.opcao-outro` · `base.salvar` | diálogo "Endereço base" |
 | `base.endereco.<campo>` · `usuarios.endereco-campos.<campo>` | campos do componente de endereço (`cep`, `logradouro`, `numero`, `bairro`, `cidade`, `uf`, `mapa`) no diálogo da base e na gaveta |
-| `usuarios.endereco` | seção "Endereço" da gaveta Editar usuário (vendedor e promotor) |
+| `usuarios.endereco` | seção "Endereço" da janela Editar usuário (aba Endereço; vendedor e promotor) |
 | `fora.lista` · `fora.cliente.<id>` · `fora.cliente.<id>.gerar` · `fora-limite.lista` | listas do "Ver clientes" e o botão "Gerar coordenada" de cada linha |
 | `coordenadas.gerar.<clienteId>` · `coordenadas.gerar.<clienteId>.gerar` | "Gerar coordenada" em Coordenadas sugeridas |
 | `route-feriado` · `previa.legenda` · `rota.salvar` | linha de feriado na lista de dias, legenda da prévia e o botão do editor do dia ("Salvar" ou "Aplicar") |
+
+## T-0213 — padrão de cadastro do BKO (Usuários, Filiais, Carteira, Clientes)
+
+Lista (`ListaCadastro`) + janela (`JanelaCadastro`) + diálogo de confirmação (`ConfirmarExclusao`) do kit. Nomes derivados do `testId` de cada tela: `<tela>.rodape` · `<tela>.rodape.acoes` · `<tela>.vazio` (estado vazio da lista); janela: `<janela>.abas` · `<janela>.abas.<aba>` (quando a tela não dá `testid` próprio) · `<janela>.salvar` · `<janela>.cancelar` · `<janela>.descartar` · `<janela>.continuar` ("Descartar as alterações?"); confirmação: `<id>.confirmar` · `<id>.cancelar`. A janela abre por `?novo=1` e `?editar=<id>`.
+
+### Usuários (`/usuarios`)
+| data-testid | Elemento |
+|---|---|
+| `usuarios.tabela` · `usuarios.tabela.acoes.<id>` | tabela e menu "⋯" da linha (era `usuarios.menu.<id>`); `usuarios.editar.<id>` segue como ação principal da linha |
+| `usuarios.janela` · `usuarios.janela.abas` | janela grande "Novo usuário"/"Editar usuário" (era `usuarios.gaveta`) e a faixa de abas |
+| `usuarios.aba-dados` · `usuarios.aba-equipe` · `usuarios.aba-endereco` · `usuarios.aba-modulos` | abas Dados, Equipe e expediente, Endereço (só vendedor e promotor) e Módulos (só com licenças legíveis) |
+| `usuarios.janela.salvar` · `usuarios.janela.cancelar` · `usuarios.janela.descartar` · `usuarios.janela.continuar` | rodapé da janela (eram `usuarios.salvar`/`usuarios.cancelar`) |
+| `usuarios.ativo.confirmar` · `usuarios.ativo.cancelar` | confirmação de Inativar (eram `usuarios.ativo-confirmar`/`-cancelar`) |
+| `usuarios.tela.rodape` · `usuarios.tela.rodape.acoes` · `usuarios.novo` | rodapé fixo e "+ Novo" (`usuarios.novo` mantido) |
+| `usuarios.modulos-campo` · `usuarios.modulo.<modulo>` | aba Módulos: grupo e caixa de cada módulo (desabilitada quando o módulo não está no perfil) |
+| `usuarios.filiais-venda` · `usuarios.filial-venda.<filial_id>` · `usuarios.jornada` · `usuarios.campo-almoco-padrao` · `-almoco-inicio` · `-almoco-fim` | aba Equipe e expediente |
+| `usuarios.campo-filial-cadastro` · `usuarios.codigo-fdv` · `usuarios.campo-codigo-fdv` · `usuarios.copiar-codigo-fdv` · `usuarios.vincular` | aba Dados |
+| `usuarios.endereco-campos.<campo>` | campos do endereço (aba Endereço; `testId` do componente de endereço) |
+
+### Filiais (`/filiais`)
+| data-testid | Elemento |
+|---|---|
+| `filiais.tela` · `filiais.busca` · `filiais.tabela` · `filiais.linha.<codigo>` | página, busca (código, nome, cidade ou CNPJ), tabela e linha |
+| `filiais.editar.<codigo>` | ação principal da linha |
+| `filiais.padrao.<codigo>` · `filiais.reativar.<codigo>` · `filiais.inativar.<codigo>` · `filiais.excluir.<codigo>` | menu da linha: "Tornar padrão", "Reativar", "Inativar" (filial com clientes ativos) e "Excluir" (sem clientes). `filiais.apagar.<codigo>` deixou de existir |
+| `filiais.nova` · `filiais.tela.rodape` | "+ Novo" do rodapé fixo |
+| `filiais.janela` · `filiais.janela.salvar` · `filiais.janela.cancelar` · `filiais.form` | janela de cadastro e o formulário (`filiais.salvar` virou `filiais.janela.salvar`) |
+| `filiais.codigo` · `.nome` · `.cnpj` · `.cidade` · `.uf` · `.logradouro` · `.numero` · `.complemento` · `.bairro` · `.cep` · `.telefone` | campos (nomes mantidos). `filiais.ativo` (caixa de seleção) saiu: Inativar e Reativar são ações do menu |
+| `filiais.confirmar.confirmar` · `filiais.confirmar.cancelar` | confirmação de Inativar/Excluir |
+
+### Carteira (`/carteira`)
+| data-testid | Elemento |
+|---|---|
+| `carteira.tela` · `carteira.busca` · `carteira.filtro-usuario` · `carteira.tabela` · `carteira.linha.<cliente_id>` | página, busca, filtro de vendedor/promotor, tabela e linha |
+| `carteira.frequencia.<cliente_id>` · `carteira.dia.<cliente_id>` | seletores editáveis na linha (nomes mantidos) |
+| `carteira.frequencia-resumo.<cliente_id>` · `carteira.dia-resumo.<cliente_id>` | os mesmos seletores na linha de resumo (telas estreitas); novos |
+| `carteira.desvincular.<cliente_id>` | item "Desvincular" do menu da linha (ação de risco; sem confirmação de diálogo) |
+| `carteira.codigo.<cliente_id>` · `carteira.situacao.<cliente_id>` | códigos do cliente e etiqueta ("Sem coordenada", cadastro incompleto) |
+| `carteira.novo` · `carteira.tela.rodape` · `carteira.exportar-csv` | "+ Novo" do rodapé (desligado sem vendedor escolhido) e "Exportar CSV" no menu do rodapé |
+| `carteira.janela` · `carteira.janela.salvar` · `carteira.janela.cancelar` · `carteira.form` | janela "Vincular cliente" (`?novo=1`) |
+| `carteira.busca-cliente` · `carteira.vincular.<cliente_id>` · `carteira.candidato.<cliente_id>.codigos` · `carteira.nova-frequencia` · `carteira.novo-dia` | dentro da janela: busca do cliente, escolha do candidato, códigos do candidato, frequência e dia da visita |
+
+### Clientes — pré-cadastro (`/clientes`, aba "Pré-cadastros recusados")
+| data-testid | Elemento |
+|---|---|
+| `clientes.tela` · `clientes.abas` · `core.pre_cadastros.aba` | página, abas e aba "Pré-cadastros recusados" |
+| `clientes.rodape` · `clientes.rodape.acoes` · `clientes.novo` · `clientes.atualizar` | rodapé fixo (Farol e Recusados): "+ Novo" pré-cadastro (`cliente.pre_cadastrar`) e "Atualizar" (só na aba Recusados) |
+| `core.pre_cadastros.linha.<cliente_id>` · `core.pre_cadastros.editar.<cliente_id>` · `core.pre_cadastros.historico.<cliente_id>` | linha, ação principal "Editar" (por linha; era `core.pre_cadastros.editar` único no histórico) e "Ver histórico" do menu |
+| `core.pre_cadastros.janela` · `.janela.salvar` · `.janela.cancelar` · `.aba.dados` · `.aba.endereco` | janela do pré-cadastro (`?novo=1`/`?editar=<id>`) com duas abas; `.reenviar` e `.cancelar` do diálogo antigo saíram |
+| `core.pre_cadastros.form.campo.<coluna>` · `.form.campo.vendedor` · `.form.aviso` | campos, erro do vendedor e aviso (nomes mantidos; agora dentro da janela) |

@@ -16,11 +16,11 @@ export interface EnderecoDaGaveta {
 }
 
 /**
- * Seção "Endereço" da gaveta Novo e Editar usuário, para vendedor e promotor (T-0191, RN-CORE-75): a casa, usada como base das rotas.
+ * Aba "Endereço" da janela Novo e Editar usuário, para vendedor e promotor (T-0191, RN-CORE-75): a casa, usada como base das rotas.
  * CEP com "Pesquisar CEP", rua, número, bairro, cidade e UF; o ponto no mapa não se edita aqui (o já gravado é preservado).
- * Grava junto com o Salvar da gaveta; apagar todos os campos remove a casa. `usuarioId` nulo = Novo usuário (começa vazio).
+ * Grava junto com o Salvar da janela; apagar todos os campos remove a casa. `usuarioId` nulo = Novo usuário (começa vazio).
  */
-export function SecaoEndereco({ usuarioId, registrar }: { usuarioId: string | null; registrar: (h: EnderecoDaGaveta | null) => void }) {
+export function SecaoEndereco({ usuarioId, registrar, aoMexer }: { usuarioId: string | null; registrar: (h: EnderecoDaGaveta | null) => void; aoMexer?: () => void }) {
   const qc = useQueryClient();
   const casa = useCasaDoUsuario(usuarioId);
   const [form, setForm] = useState<FormEndereco>(ENDERECO_VAZIO);
@@ -57,7 +57,7 @@ export function SecaoEndereco({ usuarioId, registrar }: { usuarioId: string | nu
 
   return (
     <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" data-testid="usuarios.endereco">
-      <legend className="mb-1 p-0 text-[13px] font-semibold text-ink">Endereço</legend>
+      <legend className="sr-only">Endereço</legend>
       {usuarioId && casa.isPending && <LoadingBlock />}
       {usuarioId && casa.isError && <Notice tone="danger">{errorMessage(casa.error)}</Notice>}
       {(!usuarioId || casa.isSuccess) && (
@@ -66,6 +66,7 @@ export function SecaoEndereco({ usuarioId, registrar }: { usuarioId: string | nu
           onChange={(v) => {
             setForm(v);
             setMexeu(true);
+            aoMexer?.();
           }}
           erros={erros}
           semMapa
