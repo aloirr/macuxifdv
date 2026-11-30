@@ -94,8 +94,6 @@ export const ROTAS_PORTAL = {
   copiaChaveConector: (id: string) => `/integracao/conectores/${encodeURIComponent(id)}/chave/copia`,
   /** T-0098: link temporário (presign) do pacote do Conector on-premise; auditado na API. Ausente = 'em breve'. */
   conectorDownload: '/integracao/conector/download',
-  /** T-0190: link temporário do APK do Campo ou do Gestão (`{ variante }`); auditado na API. Só admin e super-admin. */
-  appDownload: '/core/apps/download',
 } as const;
 
 /**

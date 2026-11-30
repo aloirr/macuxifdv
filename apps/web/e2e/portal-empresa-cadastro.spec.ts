@@ -5,8 +5,8 @@
  * - Dados cadastrais: Dados da empresa e Administradores à esquerda, Logo à direita; em branco no que falta; "Editar" → "Trazer
  *   dados da Receita Federal" preenche só os vazios (o telefone e o e-mail já gravados ficam); CEP inválido = erro no campo;
  *   "Salvar" grava e o cartão mostra; nome fantasia (uma informação, um lugar) só no cartão Dados da empresa, editável na gaveta;
- * - Licenças: o Plano e Apps; "Gerar link" do Macuxi Campo → Baixar, Copiar link, "O link vale até DD/MM às HH:MM" e o SHA-256
- *   recolhido.
+ * - Licenças: só o Plano (T-0218: o download dos apps saiu do portal; o link "Baixar os apps" para a página `/apps` do BKO é só do
+ *   admin do cliente, que o portal leva ao BKO).
  * Prints em 1366 px (escala 2), prefixo `04-`, em `E2E_PRINTS_DIR`, quando definido.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -49,7 +49,7 @@ test('Dados cadastrais: Dados da empresa e Administradores à esquerda, Logo à 
   expect(Math.abs(admins.x - cadastro.x)).toBeLessThan(40);
   expect(admins.y).toBeGreaterThan(cadastro.y + cadastro.height);
   expect(logo.x).toBeGreaterThan(cadastro.x + cadastro.width);
-  // Plano e Apps ficam em Licenças
+  // o Plano fica em Licenças
   await expect(page.getByTestId('empresa-plano.cartao')).toHaveCount(0);
   await expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);
   // em branco no que não está preenchido; o que já está gravado aparece com máscara
@@ -66,29 +66,16 @@ test('Dados cadastrais: Dados da empresa e Administradores à esquerda, Logo à 
   await ctx.close();
 });
 
-test('Licenças: Plano e Apps; link do app com data e hora', async ({ browser }) => {
+test('Licenças: só o Plano; o download dos apps saiu do portal (T-0218)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   await abrirEmpresa(page, 'licencas');
-  const plano = await caixa(page, 'empresa-plano.cartao');
-  const apps = await caixa(page, 'empresa-pagina.apps');
-  expect(apps.x).toBeGreaterThan(plano.x + plano.width);
+  await caixa(page, 'empresa-plano.cartao');
   await expect(page.getByTestId('empresa-cadastro')).toHaveCount(0);
-
-  await page.getByTestId('empresa-pagina.baixar-campo-gerar').click();
-  const link = page.getByTestId('empresa-pagina.baixar-campo-link');
-  await expect(link).toBeVisible({ timeout: 30000 });
-  await expect(link).toContainText('Baixar Campo-Oficial-v1.0.34.apk');
-  await expect(link).toContainText(/O link vale até \d{2}\/\d{2} às \d{2}:\d{2}\./);
-  await expect(link).not.toContainText('Depois disso');
-  await expect(page.getByTestId('empresa-pagina.baixar-campo-copiar')).toBeVisible();
-  // SHA-256 recolhido: o código só aparece ao abrir
-  const sha = page.getByTestId('empresa-pagina.baixar-campo-sha');
-  await expect(sha.locator('code')).toBeHidden();
-  await expect(page.getByTestId('empresa-pagina.baixar-campo-gerar')).toHaveText('Gerar novo link');
+  // o time Macuxi não tem sessão do BKO na empresa: sem o link "Baixar os apps" e sem o cartão Apps
+  await expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="empresa-pagina.baixar-"]')).toHaveCount(0);
   await print(page, 'empresa-licencas');
-  await sha.locator('summary').click();
-  await expect(sha.locator('code')).toBeVisible();
   await ctx.close();
 });
 

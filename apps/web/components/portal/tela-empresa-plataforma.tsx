@@ -86,7 +86,6 @@ export function TelaEmpresaLicencas() {
       {(e, time) => (
         <EmpresaLicencas
           tenant={e.id}
-          fuso={e.fuso}
           modulos={e.modulos}
           timeMacuxi={time}
           semPlano={(comEscolher) => (

@@ -402,7 +402,8 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(page.getByTestId('empresa.gravar')).toHaveText('Acrescentar módulos');
     for (const t of ['empresa.razao-social', 'empresa.admin', 'empresa.conferir', 'empresa.modulo-vendedor', 'empresa.modulo-core', 'empresa.modulo-integracao']) await expect(page.getByTestId(t)).toHaveCount(0);
     await expect(conteudo).not.toContainText('Administrador da empresa');
-    await expect(page.getByTestId('empresa-pagina.apps')).toBeVisible();
+    // T-0218: o time da Macuxi não tem o link Baixar os apps (o download dos apps fica na página do BKO)
+    await expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);
     await page.screenshot({ path: `${prints()}/06a-aba-empresa-sem-plano${nome}.png`, fullPage: true });
     await ctx.close();
   });
