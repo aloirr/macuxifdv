@@ -1,5 +1,5 @@
 /**
- * T-0038 — endereço fixo do build, login sem o campo Servidor fora do desenvolvimento, endereço salvo
+ * T-0038 — endereço fixo do build, entrada sem o campo Servidor (T-0209), endereço salvo
  * por versão antiga ignorado e "Servidor indisponível — tente mais tarde" quando o `/v1/saude` falha.
  */
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 import { completarApiUrl, defaultApiUrl } from './api-url';
 import {
   avisoDeServidorNoLogin,
-  cartaoServidorNoLogin,
   CODIGO_SERVIDOR_INDISPONIVEL,
   enderecoEmUso,
   enderecoSalvoValido,
@@ -37,13 +36,11 @@ describe('perfil do build (EXPO_PUBLIC_PERFIL_BUILD)', () => {
   });
 });
 
-describe('login: campo Servidor', () => {
-  it('producao: sem campo Servidor (nem em "Avançado")', () => {
-    expect(cartaoServidorNoLogin('producao')).toBe('oculto');
+describe('campo Servidor (Perfil; a entrada não tem, T-0209)', () => {
+  it('producao: endereço fixo, sem campo Servidor', () => {
     expect(servidorEditavel('producao')).toBe(false);
   });
-  it('desenvolvimento: o campo continua, em "Avançado", para a rede local', () => {
-    expect(cartaoServidorNoLogin('desenvolvimento')).toBe('avancado');
+  it('desenvolvimento: o endereço é editável no Perfil, para a rede local', () => {
     expect(servidorEditavel('desenvolvimento')).toBe(true);
   });
 });
