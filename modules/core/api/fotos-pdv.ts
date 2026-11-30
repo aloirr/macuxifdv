@@ -1,7 +1,7 @@
 /**
  * Fotos do PDV (RN-CORE-38; RF-CORE-15; T-0147; ADR 0041): tipos de foto (cadastro do admin) e resumo tem/falta por cliente.
  * Rotas `/v1/core/fotos-tipos` (GET: todos os perfis do Core; POST, PUT `:id` e DELETE: `foto_tipo.editar`, só o admin) e
- * `GET /v1/core/clientes/:id/fotos` (carteira; `arquivo_id` só nos tipos que o perfil pode abrir). Regras no domínio
+ * `GET /v1/core/clientes/:id/fotos` (carteira; `fotos[].arquivo_id` só nos tipos que o perfil pode abrir). Regras no domínio
  * (`domain/fotos-pdv.ts`). Escrita idempotente: o `id` nasce no cliente. O banco também protege (nome único, uma fachada).
  * RN-CORE-81: o resumo traz até 3 fotos por item (`fotos`, a mais recente primeiro). O envio pelo aparelho é o push `cliente_foto` (`foto-pdv-push.ts`).
  */
@@ -114,7 +114,7 @@ export const rotasDeFotosPdv: RotaModulo[] = [
       }),
   },
   {
-    // Resumo tem/falta do cliente. O `arquivo_id` só sai nos tipos que o perfil pode abrir (o sensível não vai ao vendedor).
+    // Resumo tem/falta do cliente. O `fotos[].arquivo_id` só sai nos tipos que o perfil pode abrir (o sensível não vai ao vendedor).
     metodo: 'GET',
     caminho: 'clientes/:id/fotos',
     acao: 'cliente_foto.ver',
