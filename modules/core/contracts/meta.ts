@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { INDICADORES_META, TIPOS_META } from './sync';
 
-type TipoMeta = (typeof TIPOS_META)[number];
+export type TipoMeta = (typeof TIPOS_META)[number];
 
 const AnoMes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
