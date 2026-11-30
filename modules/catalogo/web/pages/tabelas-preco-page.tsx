@@ -2,18 +2,20 @@
 
 /**
  * Tabelas de preço no BKO (T-0089): aba "Preço da UN" (só o preço da unidade base; não existe preço de caixa, RN-VEN-15) e aba
- * "Escalonada" (faixas por quantidade, RN-VEN-23). Filtros na URL, CSV, tabela sem rolagem lateral e formulário da faixa na gaveta (revisão do BKO). Só analista e admin
- * (`tabela_preco.gerenciar`); a proteção real é na API. Faixa que veio do ERP é só leitura.
+ * "Escalonada" (faixas por quantidade, RN-VEN-23). Filtros na URL, CSV, tabela sem rolagem lateral. Padrão de cadastro do BKO (T-0213):
+ * a lista com "Editar" e "Ações ▾" (Duplicar, Excluir) na linha, "+ Novo" e as ações da página no rodapé fixo, e a faixa numa
+ * janela média (`?editar=<id>`, `?novo=1`, `?novo=1&de=<id>`). Só analista e admin (`tabela_preco.gerenciar`); a proteção real é
+ * na API. Faixa que veio do ERP é só leitura (só Duplicar).
  */
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { formatBRL } from '@macuxi/comum';
-import { Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, Dialog, Drawer, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, MenuAcoes, nomeLegivel, Notice, PageHeader, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, useToast, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Button, CampoFormulario, CLASSE_CAMPO, ConfirmarExclusao, ErrorBlock, JanelaCadastro, ListaCadastro, LoadingBlock, nomeLegivel, Notice, PageHeader, RodapeCadastro, rotuloComContagem, SelectField, SeloSituacao, textoDeSalvo, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { ListaTabelasPreco, PaginaEscalonada, PaginaPrecosTabela, RespostaBusca, type FaixaCadastrada, type PrecoUnidadeLinha } from '../../contracts';
-import { textoRemoverFaixa } from '../lib/formularios';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
 import { buscaDosFiltrosTabelas, faixaDoForm, faixasParaCsv, filtrosTabelasLigados, FORM_FAIXA_VAZIO, formDaFaixa, lerFiltrosTabelas, precosParaCsv, seloDaFaixa, textoVigencia, type FiltrosTabelas, type FormFaixa } from '../lib/tabelas-preco';
+import { acoesDaFaixa, formAlterado, formDuplicado, janelaDaUrl, nomeDaFaixa, tituloDaJanela } from '../lib/tabelas-preco-cadastro';
 
 const BASE = '/catalogo';
 const POR_PAGINA = 200;
@@ -43,19 +45,16 @@ const ABAS = [
   ['escalonada', 'Escalonada'],
 ] as const;
 
-/** Título da página e as abas, na mesma linha de ações da aba aberta (revisão do BKO §P1); a contagem vai no rótulo da aba ativa (§P6). */
-function Cabecalho({ filtros, mudar, total, actions }: { filtros: FiltrosTabelas; mudar: Mudar; total?: number; actions?: ReactNode }) {
+/** As abas da página, com a contagem na ativa (revisão do BKO §P6); o título e as ações ficam na `ListaCadastro` e no rodapé fixo. */
+function AbasDaPagina({ filtros, mudar, total }: { filtros: FiltrosTabelas; mudar: Mudar; total?: number }) {
   return (
-    <>
-      <PageHeader title="Tabelas de preço" actions={actions} />
-      <nav className="flex gap-2" aria-label="Seções das tabelas de preço">
-        {ABAS.map(([id, rotulo]) => (
-          <Button key={id} size="sm" variant={id === filtros.aba ? 'primary' : 'secondary'} aria-current={id === filtros.aba ? 'page' : undefined} data-testid={`tabelas-preco.aba.${id}`} onClick={() => mudar({ aba: id })}>
-            {id === filtros.aba && total !== undefined ? rotuloComContagem(rotulo, total) : rotulo}
-          </Button>
-        ))}
-      </nav>
-    </>
+    <nav className="flex gap-2" aria-label="Seções das tabelas de preço">
+      {ABAS.map(([id, rotulo]) => (
+        <Button key={id} size="sm" variant={id === filtros.aba ? 'primary' : 'secondary'} aria-current={id === filtros.aba ? 'page' : undefined} data-testid={`tabelas-preco.aba.${id}`} onClick={() => mudar({ aba: id, editar: '', novo: false, de: '' })}>
+          {id === filtros.aba && total !== undefined ? rotuloComContagem(rotulo, total) : rotulo}
+        </Button>
+      ))}
+    </nav>
   );
 }
 
@@ -68,13 +67,23 @@ export function TabelasPrecoPage() {
   const tabelaId = filtros.tabela || tabelas.data?.items[0]?.id || '';
   return (
     <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="tabelas-preco.tela">
-      {!tabelas.data && <Cabecalho filtros={filtros} mudar={mudar} />}
+      {!tabelas.data && (
+        <>
+          <PageHeader title="Tabelas de preço" />
+          <AbasDaPagina filtros={filtros} mudar={mudar} />
+        </>
+      )}
       {tabelas.isError && <ErrorBlock message={errorMessage(tabelas.error)} onRetry={() => void tabelas.refetch()} />}
       {tabelas.isPending && <LoadingBlock label="Carregando as tabelas de preço…" />}
       {tabelas.data && filtros.aba === 'precos' && <PrecosUnidade filtros={filtros} mudar={mudar} tabelas={tabelas.data.items} filiais={tabelas.data.filiais} filialId={tabelas.data.filial_id} tabelaId={tabelaId} />}
       {tabelas.data && filtros.aba === 'escalonada' && <Escalonada filtros={filtros} mudar={mudar} tabelas={tabelas.data.items} />}
     </div>
   );
+}
+
+/** A busca com espera (300 ms) no formato do `ListaCadastro`. */
+function buscaDaLista(busca: ReturnType<typeof useBuscaComEspera>, testId: string) {
+  return { rotulo: 'Buscar produto ou código', valor: busca.value, aoMudar: (v: string) => busca.onChange({ target: { value: v } } as ChangeEvent<HTMLInputElement>), testId };
 }
 
 function BotaoCarregarMais({ tem, carregando, aoClicar }: { tem: boolean; carregando: boolean; aoClicar: () => void }) {
@@ -100,65 +109,60 @@ function PrecosUnidade({ filtros, mudar, tabelas, filiais, filialId, tabelaId }:
   const itens = useMemo(() => lista.data?.pages.flatMap((p) => p.items) ?? [], [lista.data]);
   const total = lista.data?.pages[0]?.total ?? 0;
   const ligados = filtrosTabelasLigados(filtros);
+  const semTabelas = tabelas.length === 0;
   const colunas: ColunaDaTabela<PrecoUnidadeLinha>[] = [
     { id: 'produto', titulo: 'Produto', celula: (p) => nomeLegivel(p.nome), texto: (p) => p.nome },
     { id: 'codigo', titulo: 'Código', prioridade: 2, largura: '120px', celula: (p) => p.sku, texto: (p) => p.sku },
     { id: 'preco', titulo: 'Preço da unidade', numero: true, largura: '140px', celula: (p) => formatBRL(p.preco_cents) },
     { id: 'vigencia', titulo: 'Vigência', prioridade: 3, largura: '200px', celula: (p) => textoVigencia(p.vigencia_inicio?.slice(0, 10) ?? null, p.vigencia_fim?.slice(0, 10) ?? null) },
   ];
+  // Aba só de consulta: o rodapé tem as ações da página e nenhum "+ Novo".
+  const acoesDaPagina: AcaoDoMenu[] = [
+    { id: 'csv', rotulo: 'Exportar CSV', desligada: itens.length === 0, aoEscolher: () => downloadBlob(new Blob([precosParaCsv(itens)], { type: 'text/csv;charset=utf-8' }), 'precos-da-unidade.csv'), testId: 'tabelas-preco.csv' },
+    { id: 'atualizar', rotulo: 'Atualizar', desligada: lista.isFetching || tabelaId === '', aoEscolher: () => void lista.refetch() },
+  ];
   return (
     <>
-      <Cabecalho
-        filtros={filtros}
-        mudar={mudar}
-        total={tabelas.length === 0 ? undefined : total}
-        actions={
-          <MenuAcoes
-            acoes={[
-              { id: 'csv', rotulo: 'Exportar CSV', desligada: itens.length === 0, aoEscolher: () => downloadBlob(new Blob([precosParaCsv(itens)], { type: 'text/csv;charset=utf-8' }), 'precos-da-unidade.csv'), testId: 'tabelas-preco.csv' },
-              { id: 'atualizar', rotulo: 'Atualizar', desligada: lista.isFetching || tabelaId === '', aoEscolher: () => void lista.refetch() },
-            ]}
-          />
+      <ListaCadastro
+        testId="tabelas-preco"
+        titulo="Tabelas de preço"
+        topo={
+          <>
+            <AbasDaPagina filtros={filtros} mudar={mudar} total={semTabelas ? undefined : total} />
+            {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
+          </>
         }
+        busca={semTabelas ? undefined : buscaDaLista(busca, 'tabelas-preco.q')}
+        filtros={
+          semTabelas ? undefined : (
+            <>
+              <SelectField label="Tabela" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
+                {tabelas.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nome}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField label="Filial" value={filialId} onChange={(e) => mudar({ filial: e.target.value })} data-testid="tabelas-preco.filial">
+                {filiais.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.nome}
+                    {f.padrao ? ' (padrão)' : ''}
+                  </option>
+                ))}
+              </SelectField>
+              <LimparFiltros ligado={ligados} onLimpar={() => mudar({ q: '' })} testId="tabelas-preco.limpar" />
+            </>
+          )
+        }
+        tabela={{ rotulo: 'Preço da unidade por tabela', testId: 'tabelas-preco.precos', linhas: semTabelas ? [] : itens, chave: (p) => p.produto_id, colunas }}
+        vazio={semTabelas ? 'Nenhuma tabela de preço cadastrada.' : 'Nenhum preço nesta tabela.'}
+        vazioComFiltro="Nenhum preço com esses filtros."
+        filtrado={ligados}
+        carregando={!semTabelas && lista.isPending && tabelaId !== ''}
       />
-      {tabelas.length === 0 ? (
-        <EstadoVazio testId="tabelas-preco.vazio" titulo="Nenhuma tabela de preço cadastrada." />
-      ) : (
-        <>
-          <FilterBar>
-            <CampoBusca rotulo="Buscar produto ou código" {...busca} data-testid="tabelas-preco.q" />
-            <SelectField label="Tabela" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
-              {tabelas.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nome}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField label="Filial" value={filialId} onChange={(e) => mudar({ filial: e.target.value })} data-testid="tabelas-preco.filial">
-              {filiais.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.nome}
-                  {f.padrao ? ' (padrão)' : ''}
-                </option>
-              ))}
-            </SelectField>
-            <LimparFiltros ligado={ligados} onLimpar={() => mudar({ q: '' })} testId="tabelas-preco.limpar" />
-          </FilterBar>
-          {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
-          {lista.isPending && tabelaId !== '' && <LoadingBlock label="Carregando os preços…" />}
-          {lista.data && (
-            <TabelaDados
-              rotulo="Preço da unidade por tabela"
-              testId="tabelas-preco.precos"
-              linhas={itens}
-              chave={(p) => p.produto_id}
-              colunas={colunas}
-              vazio={<EstadoVazio testId="tabelas-preco.precos.vazio" titulo={ligados ? 'Nenhum preço com esses filtros.' : 'Nenhum preço nesta tabela.'} />}
-            />
-          )}
-          <BotaoCarregarMais tem={!!lista.hasNextPage} carregando={lista.isFetchingNextPage} aoClicar={() => void lista.fetchNextPage()} />
-        </>
-      )}
+      <BotaoCarregarMais tem={!!lista.hasNextPage} carregando={lista.isFetchingNextPage} aoClicar={() => void lista.fetchNextPage()} />
+      <RodapeCadastro acoes={acoesDaPagina} testId="tabelas-preco.rodape" />
     </>
   );
 }
@@ -183,47 +187,66 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
   const total = lista.data?.pages[0]?.total ?? 0;
   const ligados = filtrosTabelasLigados(filtros);
 
-  const [aberta, setAberta] = useState(false);
-  const [editando, setEditando] = useState(false);
+  // A janela vem da URL (`?editar=<id>`, `?novo=1`, `?novo=1&de=<id>`); o formulário é preparado quando ela muda.
+  const janela = janelaDaUrl(filtros, itens, !lista.isPending);
+  const chaveDaJanela = janela.tipo === 'novo' ? 'novo' : janela.tipo === 'editar' || janela.tipo === 'duplicar' ? `${janela.tipo}:${janela.faixa.id}` : '';
+  const [preparada, setPreparada] = useState('');
   const [form, setForm] = useState<FormFaixa>(FORM_FAIXA_VAZIO);
+  const [inicial, setInicial] = useState<FormFaixa>(FORM_FAIXA_VAZIO);
   const [produtoRotulo, setProdutoRotulo] = useState('');
-  const [id, setId] = useState<string>(() => crypto.randomUUID());
+  const [id, setId] = useState<string>('');
   const [erro, setErro] = useState<string | null>(null);
   const [buscaProduto, setBuscaProduto] = useState('');
+  const aberta = chaveDaJanela !== '' && preparada === chaveDaJanela;
+  const fecharJanela = useCallback(() => mudar({ editar: '', novo: false, de: '' }), [mudar]);
+
+  useEffect(() => {
+    if (janela.tipo === 'aviso') {
+      toast('warning', janela.texto);
+      fecharJanela();
+      return;
+    }
+    if (chaveDaJanela === '') {
+      setPreparada('');
+      return;
+    }
+    const faixa = janela.tipo === 'editar' || janela.tipo === 'duplicar' ? janela.faixa : null;
+    const f = !faixa ? FORM_FAIXA_VAZIO : janela.tipo === 'duplicar' ? formDuplicado(faixa) : formDaFaixa(faixa);
+    setForm(f);
+    setInicial(f);
+    setProdutoRotulo(faixa ? `${faixa.sku} · ${faixa.nome}` : '');
+    setBuscaProduto('');
+    setId(janela.tipo === 'editar' ? janela.faixa.id : crypto.randomUUID());
+    setErro(null);
+    salvar.reset();
+    setPreparada(chaveDaJanela);
+    // Só a troca de janela prepara o formulário; a lista que recarrega por baixo não apaga o que foi digitado.
+  }, [chaveDaJanela, janela.tipo === 'aviso' ? janela.texto : '']);
+
   const achados = useQuery({
     queryKey: ['catalogo', 'escalonada-produto', buscaProduto],
     enabled: aberta && buscaProduto.trim().length >= 2,
     queryFn: async () => RespostaBusca.parse(await api<unknown>(`${BASE}/busca?q=${encodeURIComponent(buscaProduto.trim())}&mode=basica&limit=8`)).items,
   });
-  const abrir = (f: FaixaCadastrada | null) => {
-    salvar.reset();
-    setForm(f ? formDaFaixa(f) : FORM_FAIXA_VAZIO);
-    setProdutoRotulo(f ? `${f.sku} · ${f.nome}` : '');
-    setBuscaProduto('');
-    setId(f ? f.id : crypto.randomUUID());
-    setErro(null);
-    setEditando(f !== null);
-    setAberta(true);
-  };
   const invalidar = () => void qc.invalidateQueries({ queryKey: ['catalogo', 'escalonada'] });
   const salvar = useMutation({
     mutationFn: (corpo: unknown) => api(`${BASE}/escalonada/${id}`, { method: 'PUT', body: corpo }),
     onSuccess: () => {
       invalidar();
-      setAberta(false);
-      toast('success', 'Faixa salva.');
+      fecharJanela();
+      toast('success', textoDeSalvo('Tabela de preço', 'f'));
     },
   });
-  const [aRemover, setARemover] = useState<FaixaCadastrada | null>(null);
-  const remover = useMutation({
+  const [aExcluir, setAExcluir] = useState<FaixaCadastrada | null>(null);
+  const excluir = useMutation({
     mutationFn: (f: FaixaCadastrada) => api(`${BASE}/escalonada/${f.id}`, { method: 'DELETE' }),
     onSuccess: () => {
       invalidar();
-      setARemover(null);
-      toast('success', 'Faixa removida.');
+      setAExcluir(null);
+      toast('success', 'Faixa excluída.');
     },
     onError: (e) => {
-      setARemover(null);
+      setAExcluir(null);
       toast('danger', errorMessage(e));
     },
   });
@@ -231,12 +254,14 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
   const colunas: ColunaDaTabela<FaixaCadastrada>[] = [
     { id: 'produto', titulo: 'Produto', celula: (f) => nomeLegivel(f.nome), texto: (f) => f.nome },
     { id: 'codigo', titulo: 'Código', prioridade: 2, largura: '100px', celula: (f) => f.sku, texto: (f) => f.sku },
-    { id: 'qtd', titulo: 'Qtd. mínima', numero: true, largura: '100px', celula: (f) => `${f.quantidade_minima} ${f.medida ?? 'UN'}` },
-    { id: 'preco', titulo: 'Preço da unidade', numero: true, largura: '120px', celula: (f) => formatBRL(f.preco_unidade_cents) },
+    { id: 'qtd', titulo: 'Qtd. mínima', prioridade: 2, numero: true, largura: '100px', celula: (f) => `${f.quantidade_minima} ${f.medida ?? 'UN'}` },
+    { id: 'preco', titulo: 'Preço da unidade', prioridade: 2, numero: true, largura: '120px', celula: (f) => formatBRL(f.preco_unidade_cents) },
     { id: 'tabela', titulo: 'Tabela', prioridade: 3, largura: '120px', celula: (f) => f.tabela_preco_nome ?? 'Todas', texto: (f) => f.tabela_preco_nome ?? 'Todas' },
     { id: 'vigencia', titulo: 'Vigência', prioridade: 3, largura: '160px', celula: (f) => textoVigencia(f.vigencia_inicio, f.vigencia_fim) },
-    { id: 'situacao', titulo: 'Situação', largura: '150px', celula: (f) => <SeloSituacao selos={[seloDaFaixa(f)]} /> },
+    { id: 'situacao', titulo: 'Situação', prioridade: 2, largura: '150px', celula: (f) => <SeloSituacao selos={[seloDaFaixa(f)]} /> },
   ];
+  const abrirNovo = () => mudar({ novo: true, editar: '', de: '' });
+  const escolherAcao = (f: FaixaCadastrada, acao: 'duplicar' | 'excluir') => (acao === 'duplicar' ? mudar({ novo: true, de: f.id, editar: '' }) : setAExcluir(f));
   const produtoDaFaixa = form.produto_id !== '';
   const salvarFaixa = () => {
     const r = faixaDoForm(form);
@@ -244,90 +269,75 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
     if (r.ok) salvar.mutate(r.valor);
   };
   const erroTopo = erro ?? (salvar.isError ? errorMessage(salvar.error) : null);
+  const acoesDaPagina: AcaoDoMenu[] = [
+    { id: 'csv', rotulo: 'Exportar CSV', desligada: itens.length === 0, aoEscolher: () => downloadBlob(new Blob([faixasParaCsv(itens)], { type: 'text/csv;charset=utf-8' }), 'tabela-escalonada.csv'), testId: 'escalonada.csv' },
+    { id: 'atualizar', rotulo: 'Atualizar', desligada: lista.isFetching, aoEscolher: () => void lista.refetch() },
+  ];
 
   return (
     <>
-      <Cabecalho
-        filtros={filtros}
-        mudar={mudar}
-        total={total}
-        actions={
+      <ListaCadastro
+        testId="escalonada"
+        titulo="Tabelas de preço"
+        topo={
           <>
-            <Button variant="primary" onClick={() => abrir(null)} data-testid="escalonada.nova">
-              Nova faixa
-            </Button>
-            <MenuAcoes
-                acoes={[
-                { id: 'csv', rotulo: 'Exportar CSV', desligada: itens.length === 0, aoEscolher: () => downloadBlob(new Blob([faixasParaCsv(itens)], { type: 'text/csv;charset=utf-8' }), 'tabela-escalonada.csv'), testId: 'escalonada.csv' },
-                { id: 'atualizar', rotulo: 'Atualizar', desligada: lista.isFetching, aoEscolher: () => void lista.refetch() },
-              ]}
-            />
+            <AbasDaPagina filtros={filtros} mudar={mudar} total={total} />
+            {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
           </>
         }
-      />
-      <FilterBar>
-        <CampoBusca rotulo="Buscar produto ou código" {...busca} data-testid="escalonada.filtro-q" />
-        <SelectField label="Tabela" value={filtros.tabela} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="escalonada.filtro-tabela">
-          <option value="">Todas</option>
-          {tabelas.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.nome}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Vigência" value={filtros.vigente ? 'hoje' : ''} onChange={(e) => mudar({ vigente: e.target.value === 'hoje' })} data-testid="escalonada.filtro-vigente">
-          <option value="">Todas</option>
-          <option value="hoje">Vigentes hoje</option>
-        </SelectField>
-        <LimparFiltros ligado={ligados} onLimpar={() => mudar({ q: '', tabela: '', vigente: false })} testId="escalonada.limpar" />
-      </FilterBar>
-      {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
-      {lista.isPending && <LoadingBlock label="Carregando as faixas…" />}
-      {lista.data && (
-        <TabelaDados
-          rotulo="Faixas de preço por quantidade"
-          testId="escalonada.tabela-faixas"
-          linhas={itens}
-          chave={(f) => f.id}
-          colunas={colunas}
-          esmaecida={(f) => !f.ativo}
-          acoes={(f) =>
-            f.origem === 'manual'
-              ? [
-                  { id: 'editar', rotulo: 'Editar', aoEscolher: () => abrir(f), testId: `escalonada.editar.${f.id}` },
-                  { id: 'remover', rotulo: 'Remover', perigo: true, aoEscolher: () => setARemover(f), testId: `escalonada.remover.${f.id}` },
-                ]
-              : []
-          }
-          vazio={
-            <EstadoVazio
-              testId="escalonada.vazio"
-              titulo={ligados ? 'Nenhuma faixa com esses filtros.' : 'Nenhuma faixa cadastrada.'}
-              acao={
-                !ligados ? (
-                  <Button variant="primary" onClick={() => abrir(null)}>
-                    Nova faixa
-                  </Button>
-                ) : undefined
-              }
-            />
-          }
-        />
-      )}
-      <BotaoCarregarMais tem={!!lista.hasNextPage} carregando={lista.isFetchingNextPage} aoClicar={() => void lista.fetchNextPage()} />
-
-      <Drawer
-        open={aberta}
-        title={editando ? 'Editar faixa' : 'Nova faixa'}
-        onClose={() => setAberta(false)}
-        rodape={
+        busca={buscaDaLista(busca, 'escalonada.filtro-q')}
+        filtros={
           <>
-            <Button onClick={() => setAberta(false)}>Cancelar</Button>
-            <Button variant="primary" disabled={salvar.isPending} onClick={salvarFaixa} data-testid="escalonada.salvar">
-              {salvar.isPending ? 'Salvando…' : 'Salvar'}
-            </Button>
+            <SelectField label="Tabela" value={filtros.tabela} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="escalonada.filtro-tabela">
+              <option value="">Todas</option>
+              {tabelas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nome}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField label="Vigência" value={filtros.vigente ? 'hoje' : ''} onChange={(e) => mudar({ vigente: e.target.value === 'hoje' })} data-testid="escalonada.filtro-vigente">
+              <option value="">Todas</option>
+              <option value="hoje">Vigentes hoje</option>
+            </SelectField>
+            <LimparFiltros ligado={ligados} onLimpar={() => mudar({ q: '', tabela: '', vigente: false })} testId="escalonada.limpar" />
           </>
-        }>
+        }
+        tabela={{
+          rotulo: 'Faixas de preço por quantidade',
+          testId: 'escalonada.tabela-faixas',
+          linhas: itens,
+          chave: (f) => f.id,
+          colunas,
+          esmaecida: (f) => !f.ativo,
+          resumo: (f) => (
+            <span className="flex flex-wrap items-center gap-2">
+              {f.quantidade_minima} {f.medida ?? 'UN'} · {formatBRL(f.preco_unidade_cents)}
+              <SeloSituacao selos={[seloDaFaixa(f)]} />
+            </span>
+          ),
+          acaoPrincipal: (f) => (acoesDaFaixa(f).principal ? { id: 'editar', rotulo: 'Editar', aoEscolher: () => mudar({ editar: f.id, novo: false, de: '' }), testId: `escalonada.editar.${f.id}` } : null),
+          acoesExtras: (f) =>
+            acoesDaFaixa(f).extras.map((a) => ({ id: a.id, rotulo: a.rotulo, perigo: a.perigo, aoEscolher: () => escolherAcao(f, a.id), testId: `escalonada.${a.id}.${f.id}` })),
+        }}
+        vazio="Nenhuma faixa cadastrada."
+        vazioComFiltro="Nenhuma faixa com esses filtros."
+        filtrado={ligados}
+        carregando={lista.isPending}
+      />
+      <BotaoCarregarMais tem={!!lista.hasNextPage} carregando={lista.isFetchingNextPage} aoClicar={() => void lista.fetchNextPage()} />
+      <RodapeCadastro acoes={acoesDaPagina} novo={{ aoClicar: abrirNovo, testId: 'escalonada.nova' }} testId="escalonada.rodape" />
+
+      <JanelaCadastro
+        testId="escalonada"
+        open={aberta}
+        titulo={tituloDaJanela(janela.tipo === 'editar' || janela.tipo === 'duplicar' ? janela.tipo : 'novo')}
+        tamanho="media"
+        alterado={formAlterado(form, inicial)}
+        salvando={salvar.isPending}
+        aoSalvar={salvarFaixa}
+        onClose={fecharJanela}
+      >
         <div className="flex flex-col gap-4" data-testid="escalonada.form">
           {erroTopo && <Notice tone="danger">{erroTopo}</Notice>}
           <CampoFormulario rotulo="Produto">
@@ -395,24 +405,18 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
             <input type="checkbox" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} /> Ativa
           </label>
         </div>
-      </Drawer>
+      </JanelaCadastro>
 
-      <Dialog
-        open={aRemover !== null}
-        title={aRemover ? textoRemoverFaixa(aRemover.quantidade_minima, aRemover.nome).titulo : ''}
-        onClose={() => setARemover(null)}
-        footer={
-          <>
-            <Button onClick={() => setARemover(null)} data-testid="escalonada.remover.cancelar">
-              Cancelar
-            </Button>
-            <Button variant="danger" disabled={remover.isPending} onClick={() => aRemover && remover.mutate(aRemover)} data-testid="escalonada.remover.confirmar">
-              {remover.isPending ? 'Removendo…' : 'Remover'}
-            </Button>
-          </>
-        }>
-        {aRemover ? <p className="m-0">{textoRemoverFaixa(aRemover.quantidade_minima, aRemover.nome).corpo}</p> : null}
-      </Dialog>
+      <ConfirmarExclusao
+        testId="escalonada.excluir"
+        open={aExcluir !== null}
+        acao="Excluir"
+        objeto="a faixa"
+        nome={aExcluir ? nomeDaFaixa(aExcluir) : ''}
+        executando={excluir.isPending}
+        aoConfirmar={() => aExcluir && excluir.mutate(aExcluir)}
+        onClose={() => setAExcluir(null)}
+      />
     </>
   );
 }
