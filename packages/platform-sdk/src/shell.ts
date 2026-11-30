@@ -48,8 +48,8 @@ export function linkInternoNavegavel(link: string | null | undefined, telaExiste
 
 /**
  * Grupos do menu do BKO (ADR 0050, revista pela ADR 0060; spec docs/design/menu-parametros/spec.md §2). O menu mostra
- * os grupos e os itens em ordem alfabética pelo rótulo (pt-BR, sem diferenciar acento e caixa), com Parâmetros e
- * Sistema fixos no fim, nesta ordem (`GRUPOS_FIXOS_NO_FIM`, D1).
+ * os grupos e os itens em ordem alfabética pelo rótulo (pt-BR, sem diferenciar acento e caixa), com só o Início fixo
+ * no topo (`GRUPO_MENU_NO_TOPO`; T-0223, "Coloque em ordem alfabetica sempre", 30/11).
  */
 export const GRUPOS_MENU = [
   'acesso',
@@ -86,17 +86,17 @@ export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
   treinamento: 'Treinamento',
 };
 
-/** ADR 0060 (D1): grupos fora da ordem alfabética, no fim do menu, nesta ordem (Parâmetros logo acima de Sistema). */
-export const GRUPOS_FIXOS_NO_FIM: readonly string[] = ['parametros', 'sistema'];
+/** T-0223: único grupo fora da ordem alfabética, sempre no topo do menu (o Início do shell). */
+export const GRUPO_MENU_NO_TOPO = 'inicio';
 
 /**
- * Comparador dos grupos do menu do BKO (ADR 0060): alfabético pelo título (`compararRotuloMenu`), com os
- * `GRUPOS_FIXOS_NO_FIM` depois de todos. Aceita grupos do shell fora do SDK (ex.: "Mais").
+ * Comparador dos grupos do menu do BKO (T-0223): alfabético pelo título (`compararRotuloMenu`, pt-BR), com só o
+ * `GRUPO_MENU_NO_TOPO` antes de todos. Aceita grupos do shell fora do SDK (ex.: "Mais").
  */
 export function compararGrupoMenu(a: { id: string; titulo: string }, b: { id: string; titulo: string }): number {
-  const fa = GRUPOS_FIXOS_NO_FIM.indexOf(a.id);
-  const fb = GRUPOS_FIXOS_NO_FIM.indexOf(b.id);
-  if (fa !== fb) return fa === -1 ? -1 : fb === -1 ? 1 : fa - fb;
+  const ta = a.id === GRUPO_MENU_NO_TOPO;
+  const tb = b.id === GRUPO_MENU_NO_TOPO;
+  if (ta !== tb) return ta ? -1 : 1;
   return compararRotuloMenu(a.titulo, b.titulo) || a.id.localeCompare(b.id);
 }
 
@@ -621,8 +621,8 @@ export interface VisaoShell<C> {
   perfil: Perfil | null;
   modulosAtivos: readonly ModuloId[];
   /**
-   * Itens de menu/aba, em ordem. Web (ADRs 0050 e 0060): grupos pelo `compararGrupoMenu` (alfabético, Parâmetros e
-   * Sistema no fim) e itens pelo rótulo (pt-BR, sem acento e caixa), desempate por módulo e id; `ordem` não conta; inclui
+   * Itens de menu/aba, em ordem. Web (ADRs 0050 e 0060): grupos pelo `compararGrupoMenu` (alfabético, só o
+   * Início no topo) e itens pelo rótulo (pt-BR, sem acento e caixa), desempate por módulo e id; `ordem` não conta; inclui
    * os itens `bloqueado` dos módulos de vitrine não contratados. Página que virou painel de Parâmetros não entra. App:
    * grupo (posição em `GRUPOS_MENU`), `ordem`, ordem de dependência do módulo, id.
    */
