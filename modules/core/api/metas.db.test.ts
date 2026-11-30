@@ -208,10 +208,13 @@ describe.skipIf(semBanco())('Core T-0020 × Postgres: metas e indicadores', () =
       expect(fat.base_apuracao).toBe('faturado');
       expect(fat.itens[0].indicadores.realizado_cents).toBe(20000);
       expect(fat.itens[0].indicadores.positivados).toBe(1);
-      // lista com metas de pedido (sem meta = pedido) e de faturamento: rótulo "misto"
+      // D2: quem não tem meta de venda não entra na base da lista; só o vendedor 1 tem meta (faturamento) = "faturado"
       const todos = await chamar('GET', 'indicadores', gerente, { query: { periodo: PERIODO } });
       expect(todos.itens.length).toBeGreaterThan(1);
-      expect(todos.base_apuracao).toBe('misto');
+      expect(todos.base_apuracao).toBe('faturado');
+      // outra pessoa com meta de venda de pedido: rótulo "misto"
+      await chamar('PUT', 'metas/:usuarioId/:periodo', gerente, { params: { usuarioId: U.vendedor2, periodo: PERIODO }, corpo: { indicador: 'venda_cents', valor: 50000, tipo: 'pedido' } });
+      expect((await chamar('GET', 'indicadores', gerente, { query: { periodo: PERIODO } })).base_apuracao).toBe('misto');
       // meta de outro indicador publica tipo pedido
       await chamar('PUT', 'metas/:usuarioId/:periodo', gerente, { params, corpo: { indicador: 'visitas', valor: 7 } });
       expect(eventos.filter((e) => e.nome === 'core.meta.definida@1').at(-1)!.payload).toMatchObject({ indicador: 'visitas', tipo: 'pedido' });

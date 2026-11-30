@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { INDICADORES_META, TIPOS_META } from './sync';
 
+type TipoMeta = (typeof TIPOS_META)[number];
+
 const AnoMes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 export const PutMetaSchema = z.object({ indicador: z.enum(INDICADORES_META), valor: z.number().int().min(0), tipo: z.enum(TIPOS_META).optional() }).strict();
@@ -46,16 +48,48 @@ export const PainelMetasSchema = z.object({
 });
 export type PainelMetas = z.infer<typeof PainelMetasSchema>;
 /** RN-CORE-21: base das vendas do painel, pelo tipo das metas mostradas; `misto` = há metas de pedido e de faturamento. */
-const BaseApuracaoSchema = z.enum(['aprovado', 'faturado', 'misto']);
+export const BaseApuracaoSchema = z.enum(['aprovado', 'faturado', 'misto']);
+export type BaseApuracao = z.infer<typeof BaseApuracaoSchema>;
 /** RN-CORE-21: texto curto da base das vendas, mostrado uma vez por tela (BKO e gestão). */
-export const BASE_APURACAO_ROTULO: Readonly<Record<z.infer<typeof BaseApuracaoSchema>, string>> = {
+export const BASE_APURACAO_ROTULO: Readonly<Record<BaseApuracao, string>> = {
   aprovado: 'base: pedidos aprovados',
   faturado: 'base: notas faturadas',
   misto: 'base: pela meta de cada pessoa',
 };
+
+/** RN-CORE-21: base de uma meta de venda pelo tipo (pedido = aprovados; faturamento = notas). Fonte única do Core e do Gestor. */
+export function baseDoTipoDaMeta(tipo: TipoMeta): Exclude<BaseApuracao, 'misto'> {
+  return tipo === 'faturamento' ? 'faturado' : 'aprovado';
+}
+
+/**
+ * RN-CORE-21: base do painel/ranking pelos tipos das metas de venda (`venda_cents`) de QUEM TEM meta de venda;
+ * quem não tem meta fica fora da conta. Duas bases = `misto`; ninguém com meta = pedidos aprovados.
+ */
+export function baseDoPainel(tiposDeQuemTemMetaDeVenda: Iterable<TipoMeta>): BaseApuracao {
+  const bases = new Set([...tiposDeQuemTemMetaDeVenda].map(baseDoTipoDaMeta));
+  if (bases.size > 1) return 'misto';
+  return bases.has('faturado') ? 'faturado' : 'aprovado';
+}
+
+/** RN-CORE-21: linha de faturamento do ERP (uma nota/retorno, ou devolução avulsa com `valor_cents` 0 e `devolvido_cents`). */
+export interface LinhaFaturada {
+  valor_cents: number;
+  cancelado_cents?: number | null;
+  devolvido_cents?: number | null;
+}
+
+/**
+ * RN-CORE-21: faturado líquido = max(0, Σ(valor − cancelado − devolvido)). O corte em zero é só no TOTAL, nunca por nota,
+ * para a devolução avulsa de outra competência debitar. Quem chama filtra o período antes.
+ */
+export function liquidoFaturado(linhas: readonly LinhaFaturada[]): number {
+  return Math.max(0, linhas.reduce((s, f) => s + f.valor_cents - (f.cancelado_cents ?? 0) - (f.devolvido_cents ?? 0), 0));
+}
+
 export const IndicadoresListaSchema = z.object({
   periodo: AnoMes,
-  /** RN-CORE-21 (T-0210): base pelo tipo das metas de venda das pessoas listadas (sem meta = pedido), nunca por parâmetro do tenant. */
+  /** RN-CORE-21 (T-0210): base pelo tipo das metas de venda das pessoas listadas (só quem tem meta de venda; ninguém com meta = pedido), nunca por parâmetro do tenant. */
   base_apuracao: BaseApuracaoSchema,
   /** RN-CORE-21: `parcial` até o 2º dia útil do mês seguinte (`fechamento_em`), depois `fechado`. */
   situacao: z.enum(['parcial', 'fechado']).optional(),

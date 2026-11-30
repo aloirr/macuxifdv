@@ -26,6 +26,7 @@ import {
   PainelMetasBkoSchema,
   PutMetaSchema,
   INDICADORES_META,
+  baseDoPainel,
   type IndicadoresLista,
   type LinhaMetaBko,
   type MetaEquipeResposta,
@@ -33,7 +34,7 @@ import {
   type PutMeta,
   type MetasLista,
 } from '../contracts';
-import { baseDoPainel, calendarioDoTenant, copiarMetas, dataDoFechamento, dataLocal, expandirEquipe, painelDoUsuario, podeEditarMetaDe, situacaoDoPeriodo, tipoDaMetaDeVenda, type FaturamentoApuravel, type IndicadorMeta, type PedidoDaMeta, type TipoMeta } from '../domain';
+import { calendarioDoTenant, copiarMetas, dataDoFechamento, dataLocal, expandirEquipe, painelDoUsuario, podeEditarMetaDe, situacaoDoPeriodo, tipoDaMetaDeVenda, tiposDasMetasDeVenda, type FaturamentoApuravel, type IndicadorMeta, type PedidoDaMeta, type TipoMeta } from '../domain';
 import { auditar } from './auditoria';
 import { erroHttp } from './erros';
 import { EQUIPES_DO_RESPONSAVEL } from './carteira';
@@ -158,8 +159,8 @@ export async function calcularIndicadores(db: ClienteBanco, visiveis: ReadonlySe
     const p = painelDoUsuario({ periodo, usuario_id: u.id, hoje, calendario, paradas: paradas.rows, visitas: visitas.rows, diarios: diarios.rows, metas: metas.rows, apuracao: vendas ? { tipo: tipoDaMetaDeVenda(metas.rows, u.id), fuso, pedidos: vendas.pedidos, faturamentos: vendas.faturamentos } : undefined });
     return { usuario_id: u.id, usuario_nome: u.nome, indicadores: p.indicadores, metas: p.metas };
   });
-  // RN-CORE-21 (T-0210): o rótulo da base segue o tipo da meta de cada pessoa, o mesmo que define o realizado acima
-  const base_apuracao = baseDoPainel(usuarios.map((u) => tipoDaMetaDeVenda(metas.rows, u.id)));
+  // RN-CORE-21 (T-0210): o rótulo da base segue o tipo da meta de venda de quem tem meta (sem meta fica fora), o mesmo que define o realizado acima
+  const base_apuracao = baseDoPainel(tiposDasMetasDeVenda(metas.rows, usuarios.map((u) => u.id)));
   return IndicadoresListaSchema.parse({ periodo, base_apuracao, situacao, fechamento_em, itens });
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CALENDARIO_PADRAO, diasUteisRestantes } from './meta-do-dia';
-import { baseDoPainel, baseDoTipoDaMeta, indicadoresDoPeriodo, necessidadeDiaria, painelDeMetas, painelDoUsuario, realizadoDosDiarios, tipoDaMetaDeVenda } from './metas';
+import { baseDoPainel, baseDoTipoDaMeta } from '../contracts/meta';
+import { tiposDasMetasDeVenda, indicadoresDoPeriodo, necessidadeDiaria, painelDeMetas, painelDoUsuario, realizadoDosDiarios, tipoDaMetaDeVenda } from './metas';
 
 describe('base das vendas pelo tipo da meta (RN-CORE-21)', () => {
   it('RN-CORE-21: meta de pedido = pedidos aprovados; meta de faturamento = notas faturadas', () => {
@@ -19,11 +20,22 @@ describe('base das vendas pelo tipo da meta (RN-CORE-21)', () => {
     expect(tipoDaMetaDeVenda(metas, 'u3')).toBe('pedido');
     expect(tipoDaMetaDeVenda(metas, 'u4')).toBe('pedido');
   });
-  it('RN-CORE-21: a base do painel é a das metas mostradas; tipos diferentes = misto; sem pessoa = pedidos aprovados', () => {
+  it('RN-CORE-21: a base do painel é a das metas de venda de quem tem meta; tipos diferentes = misto; ninguém com meta = pedidos aprovados', () => {
     expect(baseDoPainel(['pedido', 'pedido'])).toBe('aprovado');
     expect(baseDoPainel(['faturamento'])).toBe('faturado');
     expect(baseDoPainel(['faturamento', 'pedido'])).toBe('misto');
     expect(baseDoPainel([])).toBe('aprovado');
+  });
+  it('RN-CORE-21 (D2): quem não tem meta de venda não entra na base do painel; só os de faturamento = faturado', () => {
+    const metas = [
+      { usuario_id: 'u1', indicador: 'venda_cents', tipo: 'faturamento' },
+      { usuario_id: 'u2', indicador: 'venda_cents', tipo: 'faturamento' },
+      { usuario_id: 'u3', indicador: 'visitas', tipo: 'pedido' },
+    ];
+    const tipos = tiposDasMetasDeVenda(metas, ['u1', 'u2', 'u3', 'u4']);
+    expect(tipos).toEqual(['faturamento', 'faturamento']);
+    expect(baseDoPainel(tipos)).toBe('faturado');
+    expect(baseDoPainel(tiposDasMetasDeVenda(metas, ['u3', 'u4']))).toBe('aprovado');
   });
   it('RN-CORE-21: o realizado segue o tipo da meta, com a virada do mês no fuso de Manaus (emissão para pedido, faturamento para faturamento)', () => {
     // 31/10 22h em Manaus (01/11 02h UTC): o pedido conta em outubro; faturado em 01/11 01h em Manaus (05h UTC) conta em novembro

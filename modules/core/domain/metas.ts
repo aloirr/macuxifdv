@@ -9,26 +9,15 @@ import { CALENDARIO_PADRAO, diasUteisRestantes, type CalendarioTenant } from './
 import { itensPorPedidoDoPeriodo, positivadosDoPeriodo, realizadoPorTipo, type FaturamentoApuravel, type PedidoDaMeta, type TipoMeta } from './apuracao';
 import type { INDICADORES_META } from '../contracts/sync';
 
-export type BaseApuracao = 'aprovado' | 'faturado';
-
-/** Base do painel (BKO Indicadores e Metas): a das metas mostradas; `misto` quando há metas de pedido e de faturamento. */
-export type BaseDoPainel = BaseApuracao | 'misto';
-
-/** RN-CORE-21: a base das vendas vem do tipo da meta, não de parâmetro do tenant (pedido = aprovados; faturamento = notas). */
-export function baseDoTipoDaMeta(tipo: TipoMeta): BaseApuracao {
-  return tipo === 'faturamento' ? 'faturado' : 'aprovado';
-}
 
 /** RN-CORE-21: tipo da meta de venda (`venda_cents`) do usuário; sem meta de venda vale 'pedido'. */
 export function tipoDaMetaDeVenda(metas: ReadonlyArray<{ usuario_id: string; indicador: string; tipo: string }>, usuarioId: string): TipoMeta {
   return metas.find((m) => m.usuario_id === usuarioId && m.indicador === 'venda_cents')?.tipo === 'faturamento' ? 'faturamento' : 'pedido';
 }
 
-/** RN-CORE-21: base do painel pelos tipos das metas de venda das pessoas mostradas; sem pessoa = pedidos aprovados. */
-export function baseDoPainel(tipos: Iterable<TipoMeta>): BaseDoPainel {
-  const bases = new Set([...tipos].map(baseDoTipoDaMeta));
-  if (bases.size > 1) return 'misto';
-  return bases.has('faturado') ? 'faturado' : 'aprovado';
+/** RN-CORE-21: tipos das metas de venda só de quem TEM meta de venda entre `usuarioIds` (quem não tem fica fora da base do painel). */
+export function tiposDasMetasDeVenda(metas: ReadonlyArray<{ usuario_id: string; indicador: string; tipo: string }>, usuarioIds: readonly string[]): TipoMeta[] {
+  return usuarioIds.filter((id) => metas.some((m) => m.usuario_id === id && m.indicador === 'venda_cents')).map((id) => tipoDaMetaDeVenda(metas, id));
 }
 
 import { necessidadeDiaria } from '../contracts/necessidade-diaria';

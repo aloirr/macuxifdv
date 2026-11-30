@@ -13,6 +13,7 @@ import {
   type FaturamentoApuravel,
   type PedidoDaMeta,
 } from './apuracao';
+import { liquidoFaturado } from '../contracts/meta';
 
 const MANAUS = 'America/Manaus';
 const V1 = '00000000-0000-4000-8000-000000000001';
@@ -81,7 +82,10 @@ describe('RN-CORE-21: meta de faturamento conta o valor faturado na data do fatu
 
   it('RN-CORE-21: faturamento parcial soma cada retorno; devolução e cancelamento abatem; nunca fica negativo', () => {
     const lista = [faturamento({ valor_cents: 4_000 }), faturamento({ valor_cents: 3_000, faturado_em: '2026-11-10T15:00:00Z' }), faturamento({ valor_cents: 500, devolvido_cents: 800 })];
-    expect(realizadoPorTipo('faturamento', { faturamentos: lista }, { usuario_id: V1, periodo: '2026-11', fuso: MANAUS })).toBe(7_000);
+    // corte em zero só no total (nunca por nota): a nota com devolução maior que o valor debita as outras (4000 + 3000 - 300)
+    expect(realizadoPorTipo('faturamento', { faturamentos: lista }, { usuario_id: V1, periodo: '2026-11', fuso: MANAUS })).toBe(6_700);
+    expect(liquidoFaturado([faturamento({ valor_cents: 500, cancelado_cents: 300, devolvido_cents: 800 }), faturamento({ valor_cents: 1_000 })])).toBe(400);
+    expect(liquidoFaturado([faturamento({ valor_cents: 500, devolvido_cents: 800 })])).toBe(0);
   });
 
   it('RN-CORE-21: devolução avulsa debita a competência da emissão da devolução, sem desconto duplo e sem virar fatura', () => {
