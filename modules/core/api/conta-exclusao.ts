@@ -142,7 +142,8 @@ export async function anonimizarUsuario(db: ClienteBanco, tx: Pick<TransacaoTena
   await db.query('update core.sessao set revogado_em = now() where usuario_id = $1 and revogado_em is null', [usuarioId]);
   // aparelhos: a linha fica (a sessão aponta para ela e o bloqueio do aparelho vale para o tenant), sem nome nem token de push
   await db.query('update core.dispositivo set deleted_at = now(), nome = null, push_token = null, push_plataforma = null where usuario_id = $1 and deleted_at is null', [usuarioId]);
-  // localização: trilha e resumo do km apagados de verdade
+  // localização: trilha e resumo do km apagados de verdade. A ORDEM importa (RN-CORE-97 e): a política so_anonimizado (0120) só deixa
+  // apagar se o usuário já está zerado acima (ativo=false, sem senha); antes disso o DELETE afeta 0 linhas, sem erro.
   await db.query('delete from core.ponto_trajeto where usuario_id = $1', [usuarioId]);
   await db.query('delete from core.deslocamento_dia where usuario_id = $1', [usuarioId]);
   // foto do perfil (linhas e arquivo) e último contato do aparelho
