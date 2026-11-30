@@ -36,6 +36,7 @@ export const FaturamentoDaMetaSchema = z.object({
   valor_cents: Cents,
   cancelado_cents: Cents.nullable(),
   devolvido_cents: Cents.nullable(),
+  devolucao_avulsa: z.literal(true).optional(),
 });
 
 export const PedidosDaMetaSaidaSchema = z.object({

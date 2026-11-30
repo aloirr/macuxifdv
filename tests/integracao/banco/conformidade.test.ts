@@ -274,6 +274,12 @@ const DEFINER_REVISADAS_WORKER: Record<string, string> = {
     'apaga as prévias vencidas, fecha falhou ZERAR_FALHOU a pegada 3 vezes sem fechar e reserva a próxima (skip locked; concessão de 2 min); devolve só (id, empresa_id)',
   'plataforma.executar_previa_zerar(p_previa uuid)':
     'conta a limpar_cadastros no modo simular numa subtransação desfeita (sem cópia e sem a trava do Hub) e fecha pronta; erro = falhou ZERAR_FALHOU; idempotente',
+  // 0110 (T-0200, RN-CORE-81; desenho fotos-cliente §3 e §4.3): expurgo dos bytes das fotos descartadas; NÃO entram em
+  // DEFINER_REVISADAS (o app não executa); olham descartado_em, nunca só deleted_at (o "zerar dados" não leva bytes)
+  'plataforma.arquivos_descartados(p_limite integer)':
+    'só (id, tenant_id, chave) de arquivo core/pdv/cliente_foto descartado com bytes ainda na guarda, mais antigos primeiro; p_limite 1..1000',
+  'plataforma.marcar_bytes_removidos(p_ids uuid[])':
+    'grava bytes_removidos_em só nos ids descartados (mesmo filtro) ainda sem marca; devolve quantos; até 1000 ids; idempotente',
 };
 
 /**
