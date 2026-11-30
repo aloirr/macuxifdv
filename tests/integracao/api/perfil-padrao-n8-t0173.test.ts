@@ -29,7 +29,7 @@ import { consultaCredencialConferir, consultaUsuariosComAcao } from '../../../mo
 import { appsDosPerfis } from '../../../modules/core/api/email';
 import { perfisDoUsuarioNoLogin, perfisEfetivosDoUsuario } from '../../../modules/core/api/perfis-do-usuario';
 import { perfisDeFabrica, podeUsarApp } from '../../../modules/core/domain';
-import { A, B, subirApi, type ApiDeTeste } from '../apoio/api';
+import { A, B, novoIp, subirApi, type ApiDeTeste } from '../apoio/api';
 import { criarUsuarioNoTenant } from '../apoio/portal';
 
 const RAIZ = join(__dirname, '..', '..', '..');
@@ -209,8 +209,10 @@ describe.skipIf(semBanco())('T-0173 N8-06 — sem linha de perfil com Postgres r
     expect(await status('semVendedor', 'campo')).toBe(200);
     expect(await status('semVendedor', 'web')).toBe(403);
     expect(await status('semAnalista', 'web')).toBe(200);
-    // outro tenant: a mesma pessoa não existe em B (401, sem revelar)
-    expect((await api.entrar(email('semAnalista'), { senha: SENHA_N8, tenant: B, app: 'web' })).statusCode).toBe(401);
+    // T-0209 (ADR 0078 D4): a empresa vem do e-mail; o código legado de B não leva a pessoa de A para B
+    const legado = await api.app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { codigo_empresa: B.codigo, email: email('semAnalista'), senha: SENHA_N8, app: 'web' } });
+    expect(legado.statusCode, legado.body).toBe(200);
+    expect((legado.json() as { tenant: { id: string } }).tenant.id).toBe(A.tenantId);
   });
 
   it('core.usuarios_com_acao@1 com a RLS real: usuario.filial_editar lista o analista sem linha e o com linha de A, nunca os de B', async () => {

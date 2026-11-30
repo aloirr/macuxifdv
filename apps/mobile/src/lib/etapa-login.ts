@@ -3,38 +3,41 @@
  * na mesma rota `/login`: nenhuma rota do app abre antes da troca. A senha usada no login fica só no estado da tela
  * (`senha_atual` da etapa `trocar`), nunca em SecureStore, AsyncStorage, URL ou log, e some ao voltar ou entrar.
  *
- * Ao voltar da troca, do pedido ou pelo voltar do Android, o login reabre com o código da empresa E o e-mail preenchidos
- * (§2 item 8 e §3 Confirmação item 4; 🟡 2 da revisão de UX da fatia W, R-20261108-054817). A senha nunca volta.
+ * Ao voltar da troca, do pedido ou pelo voltar do Android, o login reabre com o e-mail preenchido (§2 item 8 e §3
+ * Confirmação item 4). A senha nunca volta.
+ * T-0209 (ADR 0078, RN-CORE-32): a entrada é só e-mail e senha; a empresa vem do usuário e nenhuma etapa leva o código dela.
  */
 import type { DetalhesSenhaATrocar } from '@macuxi/core/contracts';
 
-export type EtapaLogin =
-  | { tipo: 'entrar'; aviso: string | null; codigo: string | null; email: string | null }
-  | { tipo: 'trocar'; codigo_empresa: string; email: string; senha_atual: string; motivo: DetalhesSenhaATrocar['motivo'] }
-  | { tipo: 'esqueci'; codigo_empresa: string; email: string };
+import type { Variante } from './variante-tipo';
 
-/** A etapa do formulário de login (código, e-mail e senha). */
+export type EtapaLogin =
+  | { tipo: 'entrar'; aviso: string | null; email: string | null }
+  | { tipo: 'trocar'; email: string; senha_atual: string; motivo: DetalhesSenhaATrocar['motivo'] }
+  | { tipo: 'esqueci'; email: string };
+
+/** A etapa do formulário de login (e-mail e senha). */
 export type EtapaEntrar = Extract<EtapaLogin, { tipo: 'entrar' }>;
 
-export const ETAPA_INICIAL: EtapaEntrar = { tipo: 'entrar', aviso: null, codigo: null, email: null };
+export const ETAPA_INICIAL: EtapaEntrar = { tipo: 'entrar', aviso: null, email: null };
 
-/** Volta ao login com o aviso (se houver), o código e o e-mail; vazio (ou só espaços) vira "sem valor". */
-export function etapaDeVolta(aviso: string | null | undefined, codigo: string | null | undefined, email: string | null | undefined): EtapaEntrar {
-  const limpo = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
-  return { tipo: 'entrar', aviso: aviso ?? null, codigo: limpo(codigo), email: limpo(email) };
+/** Volta ao login com o aviso (se houver) e o e-mail; vazio (ou só espaços) vira "sem valor". */
+export function etapaDeVolta(aviso: string | null | undefined, email: string | null | undefined): EtapaEntrar {
+  const limpo = email && email.trim() ? email.trim() : null;
+  return { tipo: 'entrar', aviso: aviso ?? null, email: limpo };
 }
 
 /**
  * Props da `TelaLogin` do Core na etapa `entrar`:
- * - `key` muda com o código e o e-mail, para a tela renascer preenchida ao voltar;
- * - `codigoSalvo`: o código que veio da troca ou do pedido; senão, o do último login neste aparelho;
- * - `emailInicial`: o e-mail que veio da troca ou do pedido. A prop é do Core (pedido R-20261108-054930 ao modulo-core);
- *   até ela existir na `TelaLogin`, o valor é ignorado pela tela e nada muda; quando existir, o login volta com o e-mail.
+ * - `key` muda com o e-mail, para a tela renascer preenchida ao voltar;
+ * - `emailInicial`: o e-mail que veio da troca ou do pedido.
  */
-export function propsDoLogin(
-  etapa: EtapaEntrar,
-  codigoSalvo: string | null | undefined,
-): { key: string; codigoSalvo: string | null; aviso: string | null; emailInicial?: string } {
-  const base = { key: `${etapa.codigo ?? 'salvo'}|${etapa.email ?? ''}`, codigoSalvo: etapa.codigo ?? codigoSalvo ?? null, aviso: etapa.aviso };
+export function propsDoLogin(etapa: EtapaEntrar): { key: string; aviso: string | null; emailInicial?: string } {
+  const base = { key: `entrar|${etapa.email ?? ''}`, aviso: etapa.aviso };
   return etapa.email ? { ...base, emailInicial: etapa.email } : base;
+}
+
+/** Nome da área na faixa do login (docs/design/v1044-entrada-sem-empresa.md §1): sem ele, as entradas do Campo e do Gestão ficam iguais. */
+export function areaDaFaixa(variante: Variante): string {
+  return variante === 'gestao' ? 'Gestão' : 'Campo';
 }
