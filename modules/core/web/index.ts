@@ -40,6 +40,9 @@ import { RastreamentoParametrosPanel } from './components/rastreamento/rastreame
 import { RoutesPage } from './components/routes/routes-page';
 import { AppsMacuxiPage } from './components/apps-macuxi/apps-macuxi-page';
 
+/** Caminho da página Apps Macuxi (T-0218), para o portal apontar para ela sem repetir o texto. */
+export { CAMINHO_APPS } from './lib/apps-macuxi';
+
 /** T-0189 (RN-CORE-64): o Início do BKO; o shell o monta em `/`. */
 export { InicioBkoPage };
 

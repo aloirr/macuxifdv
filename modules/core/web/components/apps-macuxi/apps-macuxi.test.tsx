@@ -10,12 +10,22 @@ vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }));
 vi.mock('@macuxi/platform-sdk/web', async (orig) => ({ ...(await orig<object>()), api: vi.fn() }));
 
 import { ApiRequestError } from '@macuxi/platform-sdk/web';
-import { copiarTexto, falhaDoLink, TEXTO_EM_BREVE, TEXTO_ESPERA, TEXTO_SEM_ACESSO } from '../../lib/apps-macuxi';
+import {
+  copiarTexto,
+  falhaDoLink,
+  TEXTO_EM_BREVE,
+  TEXTO_ESPERA,
+  TEXTO_SEM_PERMISSAO,
+} from '../../lib/apps-macuxi';
 import { AppsMacuxiView } from './apps-macuxi-page';
 import { ConteudoDoLink } from './janela-link';
 import { LinhaAppsView } from './linha-apps-inicio';
 
-const app = (variante: 'campo' | 'gestao', motivo: NovidadesAppsResposta['apps'][number]['motivo'], versao: string | null = '1.0.44') => ({
+const app = (
+  variante: 'campo' | 'gestao',
+  motivo: NovidadesAppsResposta['apps'][number]['motivo'],
+  versao: string | null = '1.0.44',
+) => ({
   variante,
   versao,
   publicada_em: versao ? '2026-11-30T12:00:00Z' : null,
@@ -43,7 +53,8 @@ const versoes: NovidadesAppsResposta['versoes'] = [
   },
 ];
 const dados = (apps: NovidadesAppsResposta['apps']): NovidadesAppsResposta => ({ apps, versoes });
-const html = (d: NovidadesAppsResposta, extra: object = {}) => renderToStaticMarkup(<AppsMacuxiView dados={d} fuso="America/Manaus" {...extra} />);
+const html = (d: NovidadesAppsResposta, extra: object = {}) =>
+  renderToStaticMarkup(<AppsMacuxiView dados={d} fuso="America/Manaus" {...extra} />);
 const link = {
   variante: 'campo' as const,
   url: 'https://s3.exemplo.com/campo-1.0.44.apk?assinatura=x',
@@ -87,7 +98,9 @@ describe('RN-CORE-67: página Apps Macuxi', () => {
   });
 
   it('RN-CORE-67: versão anterior aberta mostra o que mudou daquela versão', () => {
-    const h = html(dados([app('campo', null), app('gestao', null)]), { inicial: { tipo: 'versao', versao: '1.0.43' } });
+    const h = html(dados([app('campo', null), app('gestao', null)]), {
+      inicial: { tipo: 'versao', versao: '1.0.43' },
+    });
     expect(h).toContain('role="dialog"');
     expect(h).toContain('ST e IPI vindos do ERP.');
     expect(h).toContain('apps-macuxi.anterior.1.0.43');
@@ -95,7 +108,8 @@ describe('RN-CORE-67: página Apps Macuxi', () => {
 });
 
 describe('RN-CORE-67: janela do link', () => {
-  const ver = (estado: Parameters<typeof ConteudoDoLink>[0]['estado']) => renderToStaticMarkup(<ConteudoDoLink estado={estado} fuso="America/Manaus" onCopiar={() => {}} />);
+  const ver = (estado: Parameters<typeof ConteudoDoLink>[0]['estado']) =>
+    renderToStaticMarkup(<ConteudoDoLink estado={estado} fuso="America/Manaus" onCopiar={() => {}} />);
 
   it('RN-CORE-67: link pronto mostra Baixar, QR, Copiar link, tamanho, validade no fuso e SHA-256 recolhido', () => {
     const h = ver({ fase: 'pronto', link });
@@ -123,20 +137,31 @@ describe('RN-CORE-67: janela do link', () => {
     expect(falhaDoLink(e(503)).tipo).toBe('em-breve');
     expect(falhaDoLink(e(403, 'APP_SEM_LICENCA')).tipo).toBe('sem-licenca');
     expect(falhaDoLink(e(429))).toMatchObject({ tipo: 'aviso', texto: TEXTO_ESPERA });
-    expect(falhaDoLink(e(403, 'PERFIL_SEM_ACESSO'))).toMatchObject({ tipo: 'erro', texto: TEXTO_SEM_ACESSO });
+    expect(falhaDoLink(e(403, 'PERFIL_SEM_ACESSO'))).toMatchObject({
+      tipo: 'erro',
+      texto: TEXTO_SEM_PERMISSAO,
+    });
     expect(ver({ fase: 'falha', falha: falhaDoLink(e(429)) })).toContain(TEXTO_ESPERA);
   });
 });
 
 describe('RN-CORE-64: linha Apps Macuxi no Início', () => {
   it('RN-CORE-64: mostra os dois ícones, a versão e "Ver e baixar" para /apps', () => {
-    const h = renderToStaticMarkup(<LinhaAppsView apps={[app('campo', null), app('gestao', null, '1.0.43')]} />);
+    const h = renderToStaticMarkup(
+      <LinhaAppsView apps={[app('campo', null), app('gestao', null, '1.0.43')]} />,
+    );
     expect(h).toContain('versão 1.0.44 disponível');
     expect(h).toContain('Ver e baixar');
     expect(h).toContain('href="/apps"');
     expect(h).toContain('icone-gestao-128.png');
   });
   it('RN-CORE-64: sem versão vigente a linha não aparece', () => {
-    expect(renderToStaticMarkup(<LinhaAppsView apps={[app('campo', 'APP_SEM_PACOTE', null), app('gestao', 'APP_SEM_PACOTE', null)]} />)).toBe('');
+    expect(
+      renderToStaticMarkup(
+        <LinhaAppsView
+          apps={[app('campo', 'APP_SEM_PACOTE', null), app('gestao', 'APP_SEM_PACOTE', null)]}
+        />,
+      ),
+    ).toBe('');
   });
 });

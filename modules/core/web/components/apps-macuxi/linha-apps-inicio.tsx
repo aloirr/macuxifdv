@@ -15,7 +15,11 @@ export function LinhaAppsView({ apps }: { apps: NovidadesAppsResposta['apps'] })
   const versao = versaoParaInicio(apps);
   if (!versao) return null;
   return (
-    <section aria-label="Apps Macuxi" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4" data-testid="inicio-bko.apps">
+    <section
+      aria-label="Apps Macuxi"
+      className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4"
+      data-testid="inicio-bko.apps"
+    >
       <span className="flex shrink-0 gap-2" aria-hidden>
         <img src={ICONE_APP.campo} alt="" width={32} height={32} className="h-8 w-8 rounded-lg" />
         <img src={ICONE_APP.gestao} alt="" width={32} height={32} className="h-8 w-8 rounded-lg" />
@@ -23,7 +27,14 @@ export function LinhaAppsView({ apps }: { apps: NovidadesAppsResposta['apps'] })
       <span className="min-w-0 flex-1 text-[15px] text-ink">
         <strong>Apps Macuxi</strong> · versão {versao} disponível
       </span>
-      <Link href={CAMINHO_APPS} data-testid="inicio-bko.apps.ver" className={cx(classesDoBotao('secondary', 'sm'), 'min-h-11 no-underline')}>
+      <Link
+        href={CAMINHO_APPS}
+        data-testid="inicio-bko.apps.ver"
+        className={cx(
+          classesDoBotao('secondary', 'sm'),
+          'min-h-11 basis-full justify-center no-underline sm:basis-auto',
+        )}
+      >
         Ver e baixar
       </Link>
     </section>

@@ -11,7 +11,11 @@ import { useQuery } from '@tanstack/react-query';
 import type { VarianteApp } from '@macuxi/platform-sdk';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, Dialog, ErrorBlock, IconChevronRight, LoadingBlock, Panel } from '@macuxi/ui/web';
-import { NovidadesAppsRespostaSchema, type NovidadesAppsResposta, type VersaoComVigencia } from '../../../contracts';
+import {
+  NovidadesAppsRespostaSchema,
+  type NovidadesAppsResposta,
+  type VersaoComVigencia,
+} from '../../../contracts';
 import {
   API_NOVIDADES_APPS,
   DESCRICAO_APP,
@@ -30,7 +34,10 @@ import { JanelaDoLink, type EstadoDoLink } from './janela-link';
 const TITULO = 'm-0 text-[12px] font-semibold uppercase tracking-wide text-ink-2';
 
 export const useNovidadesApps = () =>
-  useQuery({ queryKey: ['core', 'apps-novidades'], queryFn: async () => NovidadesAppsRespostaSchema.parse(await api<unknown>(API_NOVIDADES_APPS)) });
+  useQuery({
+    queryKey: ['core', 'apps-novidades'],
+    queryFn: async () => NovidadesAppsRespostaSchema.parse(await api<unknown>(API_NOVIDADES_APPS)),
+  });
 
 function Icone({ variante, className }: { variante: VarianteApp; className: string }) {
   // decorativo: o nome do app já está ao lado
@@ -53,7 +60,8 @@ function Grupo({ titulo, itens }: { titulo: string; itens: readonly string[] }) 
 
 /** Novidades e correções de uma versão; sem nenhuma nota, a versão aparece sem lista. */
 export function NotasDaVersao({ v }: { v: VersaoComVigencia }) {
-  if (v.novidades.length === 0 && v.correcoes.length === 0) return <p className="m-0 text-[15px] text-ink-2">Sem notas desta versão.</p>;
+  if (v.novidades.length === 0 && v.correcoes.length === 0)
+    return <p className="m-0 text-[15px] text-ink-2">Sem notas desta versão.</p>;
   return (
     <div className="flex flex-col gap-3">
       <Grupo titulo="Novidades" itens={v.novidades} />
@@ -62,11 +70,20 @@ export function NotasDaVersao({ v }: { v: VersaoComVigencia }) {
   );
 }
 
-function CartaoDoApp({ app, onGerar }: { app: NovidadesAppsResposta['apps'][number]; onGerar: (v: VarianteApp) => void }) {
+function CartaoDoApp({
+  app,
+  onGerar,
+}: {
+  app: NovidadesAppsResposta['apps'][number];
+  onGerar: (v: VarianteApp) => void;
+}) {
   const motivo = textoDoMotivo(app.motivo);
   const nome = nomeDoApp(app.variante);
   return (
-    <li className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4" data-testid={`apps-macuxi.app.${app.variante}`}>
+    <li
+      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
+      data-testid={`apps-macuxi.app.${app.variante}`}
+    >
       <div className="flex items-center gap-3">
         <Icone variante={app.variante} className="h-12 w-12 shrink-0 rounded-xl" />
         <div className="flex min-w-0 flex-col">
@@ -79,15 +96,30 @@ function CartaoDoApp({ app, onGerar }: { app: NovidadesAppsResposta['apps'][numb
       </div>
       {motivo?.tipo === 'sem-permissao' ? null : motivo ? (
         <>
-          <Button disabled className="min-h-11 self-start" data-testid={`apps-macuxi.app.${app.variante}.gerar`} aria-describedby={`motivo-${app.variante}`}>
+          <Button
+            disabled
+            className="min-h-11 w-full sm:w-auto sm:self-start"
+            data-testid={`apps-macuxi.app.${app.variante}.gerar`}
+            aria-describedby={`motivo-${app.variante}`}
+          >
             Gerar link de download
           </Button>
-          <span id={`motivo-${app.variante}`} className="text-[13px] text-ink-2" data-testid={`apps-macuxi.app.${app.variante}.motivo`}>
+          <span
+            id={`motivo-${app.variante}`}
+            className="text-[13px] text-ink-2"
+            data-testid={`apps-macuxi.app.${app.variante}.motivo`}
+          >
             {motivo.texto}
           </span>
         </>
       ) : (
-        <Button variant="primary" className="min-h-11 self-start" data-testid={`apps-macuxi.app.${app.variante}.gerar`} aria-label={`Gerar link de download do ${nome}`} onClick={() => onGerar(app.variante)}>
+        <Button
+          variant="primary"
+          className="min-h-11 w-full sm:w-auto sm:self-start"
+          data-testid={`apps-macuxi.app.${app.variante}.gerar`}
+          aria-label={`Gerar link de download do ${nome}`}
+          onClick={() => onGerar(app.variante)}
+        >
           Gerar link de download
         </Button>
       )}
@@ -98,28 +130,47 @@ function CartaoDoApp({ app, onGerar }: { app: NovidadesAppsResposta['apps'][numb
 type Aberta = { tipo: 'link'; variante: VarianteApp } | { tipo: 'versao'; versao: string } | null;
 
 /** Visão pura da página. `inicial` abre a janela já no estado dado (teste). */
-export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { dados: NovidadesAppsResposta; fuso: string; inicial?: Aberta; estadoDoLink?: EstadoDoLink }) {
+export function AppsMacuxiView({
+  dados,
+  fuso,
+  inicial = null,
+  estadoDoLink,
+}: {
+  dados: NovidadesAppsResposta;
+  fuso: string;
+  inicial?: Aberta;
+  estadoDoLink?: EstadoDoLink;
+}) {
   const [aberta, setAberta] = useState<Aberta>(inicial);
   const nova = versaoMaisNova(dados.versoes);
   const anteriores = dados.versoes.slice(1);
-  const doDialog = aberta?.tipo === 'versao' ? dados.versoes.find((v) => v.versao === aberta.versao) : undefined;
+  const doDialog =
+    aberta?.tipo === 'versao' ? dados.versoes.find((v) => v.versao === aberta.versao) : undefined;
   const fechar = () => setAberta(null);
   return (
     <div className="flex flex-col gap-4" data-testid="apps-macuxi">
       <header className="flex flex-col gap-0.5">
         <h1 className="m-0 text-[24px] font-bold text-ink">Apps Macuxi</h1>
-        <span className="text-[15px] text-ink-2">Novidades, histórico e download oficial dos apps Android</span>
+        <span className="text-[15px] text-ink-2">
+          Novidades, histórico e download oficial dos apps Android
+        </span>
       </header>
 
-      <section aria-label="Versão vigente" className="flex items-center justify-between gap-4 rounded-2xl bg-accent p-5 text-on-accent" data-testid="apps-macuxi.destaque">
+      <section
+        aria-label="Versão vigente"
+        className="flex items-center justify-between gap-4 rounded-2xl bg-accent p-5 text-on-accent"
+        data-testid="apps-macuxi.destaque"
+      >
         <div className="flex min-w-0 flex-col items-start gap-2">
           {nova && (
             <span className="rounded-full bg-accent-light px-3 py-1 text-[13px] font-bold text-ink">
               Novo · {nova.versao} · {dataDaVersao(nova.data)}
             </span>
           )}
-          <p className="m-0 text-[20px] font-bold">{nova?.destaque?.titulo ?? 'Apps Macuxi'}</p>
-          <p className="m-0 text-[15px]">{nova?.destaque?.texto ?? 'Novidades e download oficial dos apps Android'}</p>
+          <p className="m-0 text-[20px] font-bold">
+            {nova?.destaque?.titulo ?? (nova ? `Versão ${nova.versao}` : 'Apps Macuxi')}
+          </p>
+          {nova?.destaque && <p className="m-0 text-[15px]">{nova.destaque.texto}</p>}
         </div>
         <div className="hidden shrink-0 gap-3 sm:flex" aria-hidden>
           <Icone variante="campo" className="h-14 w-14 rounded-xl" />
@@ -129,7 +180,11 @@ export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { 
 
       <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
         {dados.apps.map((a) => (
-          <CartaoDoApp key={a.variante} app={a} onGerar={(variante) => setAberta({ tipo: 'link', variante })} />
+          <CartaoDoApp
+            key={a.variante}
+            app={a}
+            onGerar={(variante) => setAberta({ tipo: 'link', variante })}
+          />
         ))}
       </ul>
       {semPermissaoNosDois(dados.apps) && (
@@ -140,7 +195,10 @@ export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { 
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
         {nova && (
-          <Panel label={`O que mudou na ${nova.versao}`} title={<span className={TITULO}>O que mudou na {nova.versao}</span>}>
+          <Panel
+            label={`O que mudou na ${nova.versao}`}
+            title={<span className={TITULO}>O que mudou na {nova.versao}</span>}
+          >
             <div data-testid="apps-macuxi.mudou">
               <NotasDaVersao v={nova} />
             </div>
@@ -148,6 +206,14 @@ export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { 
         )}
         {anteriores.length > 0 && (
           <Panel label="Versões anteriores" title={<span className={TITULO}>Versões anteriores</span>}>
+            <div
+              className="flex gap-3 border-b border-line pb-1 text-[12px] font-semibold uppercase tracking-wide text-ink-2"
+              aria-hidden
+            >
+              <span className="w-14 shrink-0">Versão</span>
+              <span className="w-12 shrink-0">Data</span>
+              <span className="min-w-0 flex-1">Destaque</span>
+            </div>
             <ul className="m-0 flex list-none flex-col p-0" data-testid="apps-macuxi.anteriores">
               {anteriores.map((v) => (
                 <li key={v.versao} className="border-t border-line first:border-t-0">
@@ -155,11 +221,11 @@ export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { 
                     type="button"
                     data-testid={`apps-macuxi.anterior.${v.versao}`}
                     onClick={() => setAberta({ tipo: 'versao', versao: v.versao })}
-                    className="flex min-h-11 w-full items-center gap-3 bg-transparent py-2 text-left text-[15px] text-ink"
+                    className="flex min-h-11 w-full items-start gap-3 bg-transparent py-2 text-left text-[15px] text-ink"
                   >
                     <span className="w-14 shrink-0 font-semibold tabular-nums">{v.versao}</span>
                     <span className="w-12 shrink-0 tabular-nums text-ink-2">{dataCurtaDaVersao(v.data)}</span>
-                    <span className="min-w-0 flex-1 truncate">{v.destaque?.titulo ?? ''}</span>
+                    <span className="min-w-0 flex-1 break-words">{v.destaque?.titulo ?? ''}</span>
                     <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
                       Ver <IconChevronRight size={14} />
                     </span>
@@ -171,7 +237,9 @@ export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { 
         )}
       </div>
 
-      {aberta?.tipo === 'link' && <JanelaDoLink variante={aberta.variante} fuso={fuso} onClose={fechar} inicial={estadoDoLink} />}
+      {aberta?.tipo === 'link' && (
+        <JanelaDoLink variante={aberta.variante} fuso={fuso} onClose={fechar} inicial={estadoDoLink} />
+      )}
       {doDialog && (
         <Dialog
           open
@@ -179,13 +247,20 @@ export function AppsMacuxiView({ dados, fuso, inicial = null, estadoDoLink }: { 
           subtitle={dataDaVersao(doDialog.data)}
           onClose={fechar}
           footer={
-            <Button variant="primary" className="min-h-11" data-testid="apps-macuxi.versao.fechar" onClick={fechar}>
+            <Button
+              variant="primary"
+              className="min-h-11"
+              data-testid="apps-macuxi.versao.fechar"
+              onClick={fechar}
+            >
               Fechar
             </Button>
           }
         >
           <div data-testid="apps-macuxi.versao">
-            {doDialog.destaque && <p className="mt-0 mb-3 text-[15px] font-semibold">{doDialog.destaque.titulo}</p>}
+            {doDialog.destaque && (
+              <p className="mt-0 mb-3 text-[15px] font-semibold">{doDialog.destaque.titulo}</p>
+            )}
             <NotasDaVersao v={doDialog} />
           </div>
         </Dialog>
