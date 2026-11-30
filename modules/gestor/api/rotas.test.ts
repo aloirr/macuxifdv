@@ -462,6 +462,16 @@ describe('T-0210: vendas do mês pelo tipo da meta (RN-CORE-20/21)', () => {
     expect(pos.linhas.find((l) => l.usuario_id === VENDEDOR)?.valor).toBe(1);
   });
 
+  it('RN-CORE-21: ranking só traz base_vendas a quem pede base_vendas=1 (Gestão anterior é estrito); misto omite base_apuracao', async () => {
+    const c = cenario();
+    await c.publicar([...diaDeVendas(c.relogio), meta(VENDEDOR, '2026-11', 1_000_000, iso(c.relogio, '08:00'), undefined, 'faturamento')]);
+    const sem = (await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'vendas_cents', periodo: 'mensal' } })) as Record<string, unknown>;
+    expect(sem).not.toHaveProperty('base_vendas');
+    expect(sem.base_apuracao).toBe('faturado');
+    const com = RankingEquipe.parse(await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'vendas_cents', periodo: 'mensal', base_vendas: '1' } }));
+    expect(com.base_vendas).toBe('faturado');
+  });
+
   it('RN-CORE-21: sem meta de faturamento as vendas seguem por pedido aprovado', async () => {
     const c = cenario();
     await c.publicar(diaDeVendas(c.relogio));

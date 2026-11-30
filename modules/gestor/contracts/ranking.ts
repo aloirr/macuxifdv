@@ -40,8 +40,10 @@ export const RankingEquipe = z
     /** `maior` = quanto maior, melhor; `menor` = quanto menor, melhor (ex.: ruptura). */
     sentido: z.enum(['maior', 'menor']),
     linhas: z.array(LinhaRanking),
-    /** RN-CORE-21: base das vendas pelo tipo da meta; só nos indicadores em dinheiro (Vendas e Ticket médio). */
-    base_apuracao: BaseApuracaoSchema.optional(),
+    /** Compatível com o app antigo (enum fechado): omitido quando a base é `misto`. Telas novas leem `base_vendas ?? base_apuracao`. */
+    base_apuracao: z.enum(['aprovado', 'faturado']).optional(),
+    /** RN-CORE-21: base das vendas pelo tipo da meta (inclui `misto`); só nos indicadores em dinheiro (Vendas e Ticket médio). */
+    base_vendas: BaseApuracaoSchema.optional(),
     calculado_em: InstanteUtc,
   })
   .strict();

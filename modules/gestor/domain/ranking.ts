@@ -142,5 +142,12 @@ export function rankingDaEquipe(e: EntradaRankingEquipe): RankingEquipe {
       pedidos: x.perfil === 'vendedor' && e.modulos.has('vendedor') ? v.pedidos : 0,
     };
   });
-  return { indicador: e.indicador, periodo: e.periodo, inicio, fim, sentido: def.sentido, linhas: ordenarRanking(entradas, def.sentido), ...(INDICADORES_EM_DINHEIRO.has(e.indicador) ? { base_apuracao: baseDaLista(e.estado, participantes.filter((x) => x.perfil === 'vendedor').map((x) => x.id), inicio.slice(0, 7)) } : {}), calculado_em: e.agora };
+  return { indicador: e.indicador, periodo: e.periodo, inicio, fim, sentido: def.sentido, linhas: ordenarRanking(entradas, def.sentido), ...baseDoRanking(e, participantes, inicio.slice(0, 7)), calculado_em: e.agora };
+}
+
+/** RN-CORE-21: `base_vendas` traz sempre o rótulo; `base_apuracao` (enum antigo do app instalado) some quando é `misto`. */
+function baseDoRanking(e: EntradaRankingEquipe, participantes: readonly MembroEquipe[], mes: string): Pick<RankingEquipe, 'base_apuracao' | 'base_vendas'> {
+  if (!INDICADORES_EM_DINHEIRO.has(e.indicador)) return {};
+  const base = baseDaLista(e.estado, participantes.filter((x) => x.perfil === 'vendedor').map((x) => x.id), mes);
+  return base === 'misto' ? { base_vendas: base } : { base_apuracao: base, base_vendas: base };
 }

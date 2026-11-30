@@ -38,7 +38,7 @@ export default function RankingScreen() {
           <Chip key={i} testID={`ranking-indicador-${i}`} label={INDICADOR_ROTULO[i]} active={i === indicador} onPress={() => setIndicador(i)} />
         ))}
       </ScrollView>
-      {r?.ranking?.base_apuracao ? <Text style={t.small}>{capitalize(BASE_APURACAO_ROTULO[r.ranking.base_apuracao])}</Text> : null}
+      {r?.ranking && (r.ranking.base_vendas ?? r.ranking.base_apuracao) ? <Text style={t.small}>{capitalize(BASE_APURACAO_ROTULO[(r.ranking.base_vendas ?? r.ranking.base_apuracao)!])}</Text> : null}
       {r?.erro ? <Banner tone="danger">{r.erro}</Banner> : null}
       {!r ? <Loading /> : null}
       {r && !r.ranking ? <EstadoVazio icone="target" titulo="Sem ranking guardado" texto="Conecte-se à internet e escolha esta combinação de novo." /> : null}

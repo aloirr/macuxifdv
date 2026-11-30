@@ -298,7 +298,10 @@ export function criarRotasGestor(repo: RepositorioGestor): RotaModulo[] {
       const data = dataDoUsuario(q.data);
       return comGestor(ctx, repo, async (g): Promise<RankingEquipe> => {
         const b = base(g, data);
-        return rankingDaEquipe({ estado: g.estado, membros: equipeDoEscopo(g), viewer: g.viewer, indicador: q.indicador, periodo: q.periodo, data_ref: b.data, modulos: g.modulos, params: g.params, agora: g.agora });
+        const r = rankingDaEquipe({ estado: g.estado, membros: equipeDoEscopo(g), viewer: g.viewer, indicador: q.indicador, periodo: q.periodo, data_ref: b.data, modulos: g.modulos, params: g.params, agora: g.agora });
+        if (q.base_vendas === '1') return r;
+        const { base_vendas: _novo, ...antigo } = r; // Gestão anterior: `RankingEquipe` estrito rejeita `base_vendas`
+        return antigo;
       });
     },
   };
