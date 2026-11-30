@@ -24,8 +24,8 @@ const COMPLETAR: Record<string, (p: Record<string, unknown>, ocorrido_em: string
 };
 
 /** Meta mensal de venda no formato OFICIAL de `core.meta.definida@1`. */
-export function meta(usuario: string, mes: string, cents: number, em: string, id?: string) {
-  return ev('core.meta.definida@1', em, { usuario_id: usuario, periodo: mes, indicador: 'venda_cents', valor: cents, valor_anterior: null, definido_por: u(9) }, id);
+export function meta(usuario: string, mes: string, cents: number, em: string, id?: string, tipo?: 'pedido' | 'faturamento') {
+  return ev('core.meta.definida@1', em, { usuario_id: usuario, periodo: mes, indicador: 'venda_cents', valor: cents, valor_anterior: null, definido_por: u(9), ...(tipo ? { tipo } : {}) }, id);
 }
 
 /** Evento recebido com id sequencial único (ou o `evento_id` informado, para testar reentrega). */

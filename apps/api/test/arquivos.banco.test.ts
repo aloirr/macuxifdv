@@ -6,7 +6,9 @@
  *  - GET: dono lê os bytes; fora da carteira → 403; módulo inativo → 403 MODULO_INATIVO; outro tenant → 404 (RLS);
  *  - upload de outro usuário não completa a linha (não revela que existe);
  *  - foto de produto do Catálogo (sem cliente) vale para o tenant (T-0097, RN-CAT-04): vendedor e promotor leem a do analista;
- *    outra finalidade sem cliente segue os usuários visíveis (404); outro tenant → 404 (RLS).
+ *    outra finalidade sem cliente segue os usuários visíveis (404); outro tenant → 404 (RLS);
+ *  - T-0200 (RN-CORE-81): `tx.descartarArquivos` só do módulo da rota, grava `deleted_at` e `descartado_em`; GET 404 depois do
+ *    descarte; PUT depois do descarte → 200 `{ descartado: true }` sem gravar bytes; apagada só pelo "zerar dados" → 409.
  * Pula sem Docker/Postgres (aviso no fim); com MACUXI_PG_EXIGIR=1 (CI) falha.
  */
 import { randomUUID } from 'node:crypto';
@@ -97,6 +99,15 @@ const vendedorApi = definirModuloApi({
       carteira: 'nao_se_aplica',
       corpo: z.object({ ids: z.array(z.string().uuid()) }),
       executar: (ctx) => ctx.comTenant(async (_db, tx) => tx.restringirArquivos!({ entidade: 'pedido', entidade_ids: ctx.corpo.ids, perfis_leitura: null })),
+    },
+    // T-0200 (RN-CORE-81): o módulo descarta os arquivos de uma entidade na mesma transação (ex.: a 4ª foto do item)
+    {
+      metodo: 'POST',
+      caminho: 'teste-descartar',
+      acao: 'pedido.criar',
+      carteira: 'nao_se_aplica',
+      corpo: z.object({ entidade: z.string(), ids: z.array(z.string().uuid()) }),
+      executar: (ctx) => ctx.comTenant(async (_db, tx) => tx.descartarArquivos!({ entidade: ctx.corpo.entidade, entidade_ids: ctx.corpo.ids })),
     },
   ],
 });
@@ -262,5 +273,61 @@ describe.skipIf(semBanco())('arquivos × Postgres (ADR 0010)', () => {
     const depois = await get('vendedor1', foto);
     expect(depois.statusCode).toBe(200);
     expect(depois.headers['cache-control']).toBe('private, max-age=86400');
+  });
+
+  it('T-0200 (RN-CORE-81): descartarArquivos só do módulo da rota, idempotente; GET → 404 depois do descarte', async () => {
+    const pedido = randomUUID();
+    const foto = randomUUID();
+    await comando('vendedor1', { id: pedido, cliente_id: A.clientes.c1, foto_id: foto });
+    expect((await put('vendedor1', foto, jpeg(9))).statusCode).toBe(201);
+    // foto do Catálogo (outro módulo) ligada a uma entidade com o mesmo nome e id do alvo: não é tocada
+    const doCatalogo = randomUUID();
+    const produto = randomUUID();
+    await app.inject({ method: 'POST', url: '/v1/catalogo/teste-fotos', headers: { 'x-teste-usuario': 'analista' }, payload: { foto_id: doCatalogo, produto_id: produto, finalidade: 'foto_produto' } });
+    const descartar = (entidade: string, ids: string[]) =>
+      app.inject({ method: 'POST', url: '/v1/vendedor/teste-descartar', headers: { 'x-teste-usuario': 'vendedor1' }, payload: { entidade, ids } });
+
+    expect((await descartar('produto', [produto])).json()).toEqual({ descartados: 0 });
+    expect(await linha(doCatalogo)).toMatchObject({ deleted_at: null });
+    expect((await descartar('pedido', [pedido])).json()).toEqual({ descartados: 1 });
+    expect((await descartar('pedido', [pedido])).json()).toEqual({ descartados: 0 }); // idempotente
+    expect((await descartar('pedido', [])).json()).toEqual({ descartados: 0 });
+    const descartada = await linha(foto);
+    expect(descartada?.deleted_at).not.toBeNull();
+    expect(descartada?.descartado_em).not.toBeNull(); // 0110: só o descarte do módulo vai para o expurgo
+    expect(await linha(doCatalogo)).toMatchObject({ descartado_em: null });
+    const r = await get('vendedor1', foto);
+    expect(r.statusCode).toBe(404);
+    expect(r.json()).toMatchObject({ codigo: 'ARQUIVO_NAO_ENCONTRADO' });
+    expect((await get('analista', foto)).statusCode).toBe(404);
+  });
+
+  it('T-0200 (RN-CORE-81): PUT depois do descarte → 200 { descartado: true } sem gravar bytes; de outro usuário segue 409', async () => {
+    const pedido = randomUUID();
+    const foto = randomUUID();
+    await comando('vendedor1', { id: pedido, cliente_id: A.clientes.c1, foto_id: foto });
+    await app.inject({ method: 'POST', url: '/v1/vendedor/teste-descartar', headers: { 'x-teste-usuario': 'vendedor1' }, payload: { entidade: 'pedido', ids: [pedido] } });
+
+    const r = await put('vendedor1', foto, jpeg(10));
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ id: foto, descartado: true });
+    expect(await linha(foto)).toMatchObject({ situacao: 'aguardando', sha256: null, chave_armazenamento: null });
+    expect(armazenamento.chaves().some((c) => c.includes(foto))).toBe(false);
+    expect((await put('vendedor1', foto, jpeg(10))).statusCode).toBe(200); // a fila pode repetir
+    // de outro usuário: como se não existisse (não revela o id)
+    expect((await put('vendedor2', foto, jpeg(10))).json()).toMatchObject({ codigo: 'ARQUIVO_SEM_REFERENCIA' });
+  });
+
+  it('T-0200 (RN-CORE-81): apagada só pelo "zerar dados" (deleted_at sem descartado_em) → PUT segue 409 ARQUIVO_SEM_REFERENCIA', async () => {
+    const pedido = randomUUID();
+    const foto = randomUUID();
+    await comando('vendedor1', { id: pedido, cliente_id: A.clientes.c1, foto_id: foto });
+    // como o "zerar dados" da 0100: só deleted_at
+    await criarBancoApp(pool).comTenant(A.tenantId, (db) => db.query('update plataforma.arquivo set deleted_at = now() where id = $1', [foto])); // hora-fixa-ok: o instante não é comparado
+
+    const r = await put('vendedor1', foto, jpeg(11));
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ codigo: 'ARQUIVO_SEM_REFERENCIA' });
+    expect(await linha(foto)).toMatchObject({ descartado_em: null, situacao: 'aguardando', chave_armazenamento: null });
   });
 });

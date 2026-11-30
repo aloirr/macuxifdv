@@ -9,7 +9,7 @@ import type { ClienteBanco } from '@macuxi/platform-sdk';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CondicaoAlerta } from '../contracts';
-import { checkin, CLIENTE_A, pedidoCriado, u } from '../domain/fixtures';
+import { checkin, CLIENTE_A, meta, pedidoCriado, u } from '../domain/fixtures';
 import { criarRepositorioPostgres } from './repositorio-postgres';
 
 const A = DOIS_TENANTS.A.tenantId;
@@ -42,6 +42,13 @@ describe.skipIf(semBanco())('Gestor × Postgres: RepositorioGestor SQL', () => {
     const estado = await como(poolApi, A, (a) => repo.estado(a));
     expect(estado.processados['ev-proc-1']).toBe(true);
     expect(Object.keys(estado.pedidos)).toContain(u(9001));
+  });
+
+  it('RN-CORE-21: o tipo da meta de venda (pedido ou faturamento) sobrevive à gravação e à leitura da projeção', async () => {
+    await como(poolWorker, A, (a) => repo.aplicar(a, [meta(u(9100), '2026-11', 100_000, '2026-11-01T10:00:00Z', 'ev-meta-fat', 'faturamento'), meta(u(9101), '2026-11', 100_000, '2026-11-01T10:00:00Z', 'ev-meta-ped')]));
+    const estado = await como(poolApi, A, (a) => repo.estado(a));
+    expect(estado.metas[`${u(9100)}|2026-11`]?.tipo).toBe('faturamento');
+    expect(estado.metas[`${u(9101)}|2026-11`]?.tipo).toBe('pedido');
   });
 
   it('reentrega do mesmo evento não duplica nem muda (idempotente por evento_id)', async () => {

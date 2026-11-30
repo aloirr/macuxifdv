@@ -55,7 +55,8 @@ vi.mock('react-native', async () => {
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock('@macuxi/ui/mobile', async () => {
   const { createElement: ce } = await import('react');
-  return { colors: new Proxy({}, { get: () => '#000' }), fonte: new Proxy({}, { get: () => ({}) }), Icon: () => ce('i') };
+  // T-0200 (⋮ Trocar foto no visor): o visor passou a usar também radius, shadow e TOUCH do kit
+  return { colors: new Proxy({}, { get: () => '#000' }), fonte: new Proxy({}, { get: () => ({}) }), radius: new Proxy({}, { get: () => 12 }), shadow: new Proxy({}, { get: () => ({}) }), TOUCH: 48, Icon: () => ce('i') };
 });
 vi.mock('expo-file-system', () => {
   const caminho = (partes: unknown[]) => partes.map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri)).join('/');

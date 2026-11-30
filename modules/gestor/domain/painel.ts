@@ -10,7 +10,7 @@ import { diasUteisDoPeriodo, localDate, type BusinessDays } from '@macuxi/comum'
 import { quantidadeEmEscala, somarQuantidades } from '@macuxi/comum/quantidade';
 import { ATENDIMENTO_POR_DESFECHO, type PainelDia, type PainelFaturamento, type PainelMes, type PainelPesquisa, type PainelTrade, type PainelTreinamento, type PainelVendas, type PainelVisitas, type StatusDia, type VisitaLojaConcluidaV1 } from '../contracts';
 import { situacaoDaRota } from './agora';
-import { statusAtual, vendasApuradas } from './apuracao';
+import { faturadoLiquido, statusAtual, tipoDaMetaDeVenda, vendasApuradas } from './apuracao';
 import { somarDiasCivis } from '@macuxi/comum/relogio';
 import { arredondar, dividirCents, instanteMs, percentual } from './numeros';
 import { resolverParametros, type ParametrosGestor } from './parametros';
@@ -171,21 +171,30 @@ export function visitasDoPeriodo(
 }
 
 // ---------- vendas (Vendedor) ----------
-/** Vendas apuradas do vendedor no período (RN-CORE-21: base do tenant, líquida de cancelamentos). */
-export function vendasDoPeriodo(estado: EstadoProjecao, vendedorId: string, inicio: string, fim: string, paramsParciais: Partial<ParametrosGestor> = {}): PainelVendas {
+/**
+ * Vendas do vendedor no período (RN-CORE-20/21). "Pedidos", positivados e desconto contam SEMPRE pedidos aprovados na emissão,
+ * qualquer que seja o tipo da meta. Só `vendas_cents` e o ticket médio seguem a base da meta de venda dele no mês (não de
+ * parâmetro do tenant): meta de faturamento = notas na data do faturamento, líquidas de cancelamento e devolução (parcial soma
+ * só o faturado), ticket = faturado líquido ÷ nº de notas. `soAprovados` força a base de pedidos (cartões do dia, que não mudam).
+ */
+export function vendasDoPeriodo(estado: EstadoProjecao, vendedorId: string, inicio: string, fim: string, paramsParciais: Partial<ParametrosGestor> = {}, soAprovados = false): PainelVendas {
   const params = resolverParametros(paramsParciais);
-  const vs = vendasApuradas(estado, params.base_apuracao).filter((v) => v.vendedor_id === vendedorId && dentro(diaLocal(v.apurada_em, params.fuso), inicio, fim));
+  const noPeriodo = (iso: string) => dentro(diaLocal(iso, params.fuso), inicio, fim);
+  const vs = vendasApuradas(estado, 'aprovado').filter((v) => v.vendedor_id === vendedorId && noPeriodo(v.apurada_em));
   const total = soma(vs.map((v) => v.total_cents));
   const comTabela = vs.filter((v) => v.total_tabela_cents !== null);
   const somaTabela = soma(comTabela.map((v) => v.total_tabela_cents!));
   const somaFinalComTabela = soma(comTabela.map((v) => v.total_cents));
-  return {
+  const painel: PainelVendas = {
     vendas_cents: total,
     pedidos: vs.length,
     clientes_positivados: new Set(vs.map((v) => v.cliente_id)).size,
     ticket_medio_cents: dividirCents(total, vs.length),
     desconto_medio_pct: somaTabela > 0 ? arredondar((1 - somaFinalComTabela / somaTabela) * 100) : null,
   };
+  if (soAprovados || tipoDaMetaDeVenda(estado, vendedorId, inicio.slice(0, 7)) !== 'faturamento') return painel;
+  const f = faturadoLiquido(estado.faturamentos_da_meta ?? [], vendedorId, noPeriodo);
+  return { ...painel, vendas_cents: f.valor_cents, ticket_medio_cents: dividirCents(f.valor_cents, f.notas) };
 }
 
 /** total × q ÷ pedida, em centavos meio para cima, com as quantidades em 1/10.000 (ADR 0076) e BigInt (sem estourar o inteiro seguro). */
@@ -403,7 +412,7 @@ export function montarPainelDia(estado: EstadoProjecao, usuario: UsuarioPainel, 
     status_dia: statusDoDia(estado, usuario.id, data, params),
     ...situacaoDaRota(estado, usuario.id, data, params.fuso),
     visitas: visitasDoPeriodo(estado, usuario, data, data, params, vendedorOn),
-    vendas: vendedorOn ? vendasDoPeriodo(estado, usuario.id, data, data, params) : null,
+    vendas: vendedorOn ? vendasDoPeriodo(estado, usuario.id, data, data, params, true) : null,
     faturamento: vendedorOn ? faturamentoDoPeriodo(estado, usuario.id, data, data, params) : null,
     mes: vendedorOn ? painelDoMes(estado, usuario.id, data, params) : null,
     trade: promotorOn ? tradeDoPeriodo(estado, usuario.id, data, data, params) : null,

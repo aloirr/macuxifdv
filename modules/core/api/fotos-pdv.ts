@@ -1,14 +1,14 @@
 /**
  * Fotos do PDV (RN-CORE-38; RF-CORE-15; T-0147; ADR 0041): tipos de foto (cadastro do admin) e resumo tem/falta por cliente.
  * Rotas `/v1/core/fotos-tipos` (GET: todos os perfis do Core; POST, PUT `:id` e DELETE: `foto_tipo.editar`, só o admin) e
- * `GET /v1/core/clientes/:id/fotos` (carteira; `arquivo_id` só nos tipos que o perfil pode abrir). Regras no domínio
+ * `GET /v1/core/clientes/:id/fotos` (carteira; `fotos[].arquivo_id` só nos tipos que o perfil pode abrir). Regras no domínio
  * (`domain/fotos-pdv.ts`). Escrita idempotente: o `id` nasce no cliente. O banco também protege (nome único, uma fachada).
- * O envio da foto pelo aparelho (push `cliente_foto`) depende do `perfis_leitura` do SDK (ADR 0041) e entra em seguida.
+ * RN-CORE-81: o resumo traz até 3 fotos por item (`fotos`, a mais recente primeiro). O envio pelo aparelho é o push `cliente_foto` (`foto-pdv-push.ts`).
  */
 import { ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type RotaModulo } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { ERROS_FOTO_PDV, FotoTipoCriarSchema, FotoTipoEditarSchema, FotoTipoIdParamSchema, FotoTiposListaSchema, ResumoFotosClienteSchema, type FotoTipo } from '../contracts';
-import { decidirApagarTipoFoto, podeAbrirFoto, resumoFotos, validarTipoFoto } from '../domain';
+import { compararFotosRecentes, decidirApagarTipoFoto, FOTOS_POR_ITEM_MAX, podeAbrirFoto, resumoFotos, validarTipoFoto } from '../domain';
 import { auditar } from './auditoria';
 
 const COLUNAS = 'id, nome, obrigatorio, sensivel, fachada, ordem, ativo';
@@ -114,7 +114,7 @@ export const rotasDeFotosPdv: RotaModulo[] = [
       }),
   },
   {
-    // Resumo tem/falta do cliente. O `arquivo_id` só sai nos tipos que o perfil pode abrir (o sensível não vai ao vendedor).
+    // Resumo tem/falta do cliente. O `fotos[].arquivo_id` só sai nos tipos que o perfil pode abrir (o sensível não vai ao vendedor).
     metodo: 'GET',
     caminho: 'clientes/:id/fotos',
     acao: 'cliente_foto.ver',
@@ -126,13 +126,31 @@ export const rotasDeFotosPdv: RotaModulo[] = [
       if (visiveis !== 'tenant' && !visiveis.has(id)) throw new ErroNaoEncontrado('CLIENTE_NAO_ENCONTRADO', 'Cliente não encontrado na sua carteira. Atualize a lista e tente de novo.');
       return ctx.comTenant(async (db) => {
         const tipos = await tiposDeFoto(db);
-        const fotos = (await db.query<{ foto_tipo_id: string; arquivo_id: string }>('select foto_tipo_id, arquivo_id from core.cliente_foto where cliente_id = $1 and deleted_at is null', [id])).rows;
-        const r = resumoFotos(tipos, fotos);
-        const arquivoDe = new Map(fotos.map((f) => [f.foto_tipo_id, f.arquivo_id]));
+        const vivas = (
+          await db.query<{ id: string; foto_tipo_id: string; arquivo_id: string; tirada_em: string; recebida_em: string; enviado_por_nome: string | null }>(
+            `select f.id, f.foto_tipo_id, f.arquivo_id, to_char(coalesce(f.tirada_em, f.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as tirada_em,
+                    to_char(f.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as recebida_em, u.nome as enviado_por_nome
+               from core.cliente_foto f left join core.usuario u on u.id = f.enviado_por
+              where f.cliente_id = $1 and f.deleted_at is null`,
+            [id],
+          )
+        ).rows;
+        // RN-CORE-81: por item, a mais recente primeiro e no máximo 3 (a API corta mesmo que o banco tenha sobra)
+        const porTipo = new Map<string, typeof vivas>();
+        for (const f of [...vivas].sort(compararFotosRecentes)) porTipo.set(f.foto_tipo_id, [...(porTipo.get(f.foto_tipo_id) ?? []), f].slice(0, FOTOS_POR_ITEM_MAX));
+        const r = resumoFotos(tipos, vivas);
         const fachada = new Map(tipos.map((t) => [t.id, t.fachada]));
         return ResumoFotosClienteSchema.parse({
           faltam_obrigatorias: r.faltam_obrigatorias,
-          itens: r.itens.map((i) => ({ ...i, arquivo_id: i.situacao === 'tem' && podeAbrirFoto(ctx.usuario.perfil, { fachada: fachada.get(i.tipo_id) ?? false }) ? (arquivoDe.get(i.tipo_id) ?? null) : null })),
+          itens: r.itens.map((i) => {
+            const pode_abrir = podeAbrirFoto(ctx.usuario.perfil, { fachada: fachada.get(i.tipo_id) ?? false });
+            const doItem = porTipo.get(i.tipo_id) ?? [];
+            return {
+              ...i,
+              pode_abrir,
+              fotos: pode_abrir ? doItem.map((f) => ({ id: f.id, arquivo_id: f.arquivo_id, tirada_em: f.tirada_em, enviado_por_nome: f.enviado_por_nome })) : [],
+            };
+          }),
         });
       });
     },
