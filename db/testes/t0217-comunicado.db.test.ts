@@ -1,6 +1,6 @@
 /**
- * 0119 — comunicados do sino do BKO (T-0217; desenho docs/desenho/T-0217.md §5, ADR 0084). Dicionário: docs/banco/core.md
- * ("Comunicados do BKO (0119)") e docs/banco/plataforma.md (as 4 sa_*). O que o BANCO garante:
+ * 0115 — comunicados do sino do BKO (T-0217; desenho docs/desenho/T-0217.md §5, ADR 0084). Dicionário: docs/banco/core.md
+ * ("Comunicados do BKO (0115)") e docs/banco/plataforma.md (as 4 sa_*). O que o BANCO garante:
  * - RN-CORE-93: uma linha por empresa ativa (ou só na escolhida) com o mesmo publicacao_id; a empresa criada depois não recebe
  *   (nem por reenvio); cada empresa vê só as suas (RLS isolamento_tenant); retirado sai de todas;
  * - RN-CORE-94: lido por usuário em core.comunicado_leitura, único (tenant, usuário, comunicado); ler de novo mantém a 1ª hora;
@@ -22,11 +22,11 @@ import { FUNCOES_SA_ATUAIS, FUNCOES_SA_COMUNICADO, INTERNA_COMUNICADO } from './
 import { emTransacao, erroDe, HASH_TESTE, retratoDoCatalogo } from './util';
 
 const migracoes = lerMigracoes();
-const m119 = migracoes.find((m) => m.versao === '0119')!;
-const anterior = migracoes[migracoes.indexOf(m119) - 1]!.versao;
+const m115 = migracoes.find((m) => m.versao === '0115')!;
+const anterior = migracoes[migracoes.indexOf(m115) - 1]!.versao;
 const semComentarios = (sql: string) => sql.replace(/--.*$/gm, '');
-const up = semComentarios(m119.up);
-const down = semComentarios(m119.down);
+const up = semComentarios(m115.up);
+const down = semComentarios(m115.down);
 const umaLinha = up.replace(/\s+/g, ' ');
 const nome = (f: string) => f.slice(0, f.indexOf('('));
 /** Bloco de uma função até o "$$;" que fecha o corpo. */
@@ -41,10 +41,10 @@ const colunasDoSql = (t: string) => [...corpo(t).matchAll(/^\s+([a-z_]+)\s+(?:uu
 const PADRAO = ['id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'external_id'];
 const TABELAS = ['core.comunicado', 'core.comunicado_leitura'] as const;
 
-describe('0119 comunicados do BKO (estático)', () => {
-  it('nome: 0119_core_comunicado, com up e down', () => {
-    expect(`${m119.versao}_${m119.nome}`).toBe('0119_core_comunicado');
-    expect(m119.down.length).toBeGreaterThan(0);
+describe('0115 comunicados do BKO (estático)', () => {
+  it('nome: 0115_core_comunicado, com up e down', () => {
+    expect(`${m115.versao}_${m115.nome}`).toBe('0115_core_comunicado');
+    expect(m115.down.length).toBeGreaterThan(0);
   });
 
   it('regra 5: colunas padrão nas 2 tabelas; espelho Drizzle igual; CHECKs e únicos do desenho §5', () => {
@@ -119,7 +119,7 @@ describe('0119 comunicados do BKO (estático)', () => {
   });
 });
 
-describe.skipIf(semBanco())('0119 comunicados do BKO (banco, fixture dois-tenants)', () => {
+describe.skipIf(semBanco())('0115 comunicados do BKO (banco, fixture dois-tenants)', () => {
   let admin: pg.Client;
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: banco().urlAdmin });
@@ -150,7 +150,7 @@ describe.skipIf(semBanco())('0119 comunicados do BKO (banco, fixture dois-tenant
   const portal = <T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, params: unknown[] = []) => como<T>('macuxi_portal', sql, params).then((r) => r.rows);
   const abrir = async (p: unknown) => (await portal<{ sessao_id: string }>('select * from plataforma.sa_abrir_sessao_portal($1::jsonb)', [JSON.stringify(p)]))[0]!.sessao_id;
   async function sessaoSuperAdmin() {
-    const sa = (await q<{ r: { super_admin_id: string } }>('select plataforma.criar_super_admin($1::jsonb) as r', [JSON.stringify({ acao: 'criar', email: 'operador.t217@macuxi.exemplo', nome: 'Operador 0119', senha_hash: HASH_TESTE })]))[0]!.r;
+    const sa = (await q<{ r: { super_admin_id: string } }>('select plataforma.criar_super_admin($1::jsonb) as r', [JSON.stringify({ acao: 'criar', email: 'operador.t217@macuxi.exemplo', nome: 'Operador 0115', senha_hash: HASH_TESTE })]))[0]!.r;
     return { sid: await abrir({ tipo: 'super_admin', super_admin_id: sa.super_admin_id }), sa: sa.super_admin_id };
   }
   type Portal = { id: string; tipo: string; titulo: string; texto: string; link: string | null; tenant_alvo_id: string | null; empresas: number; publicado_em: string };
@@ -181,7 +181,7 @@ describe.skipIf(semBanco())('0119 comunicados do BKO (banco, fixture dois-tenant
 
   it('RN-CORE-93: "todas" grava uma linha em A e uma em B (mesmo publicacao_id), nenhuma na suspensa; reenvio não duplica nem alcança a criada depois', async () => {
     await emTransacao(admin, null, async () => {
-      await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't217-susp', 'Suspensa 0119')", [C]);
+      await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't217-susp', 'Suspensa 0115')", [C]);
       await q("update plataforma.tenant set status = 'suspenso' where id = $1", [C]);
       const { sid, sa } = await sessaoSuperAdmin();
       const p = await publicar(sid, PUB1, { link: '/bko/notificacoes' });
@@ -193,7 +193,7 @@ describe.skipIf(semBanco())('0119 comunicados do BKO (banco, fixture dois-tenant
       expect(linhas.every((l) => l.para_todas && l.publicado_por === sa)).toBe(true);
       expect(await q<{ n: number }>('select count(distinct publicado_em)::int as n from core.comunicado where publicacao_id = $1', [PUB1])).toEqual([{ n: 1 }]);
       // a empresa criada depois não recebe, nem pelo reenvio do mesmo publicacao_id
-      await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't217-nova', 'Nova 0119')", [D]);
+      await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't217-nova', 'Nova 0115')", [D]);
       expect(await publicar(sid, PUB1, { link: '/bko/notificacoes' })).toEqual(p);
       expect(await q('select 1 from core.comunicado where publicacao_id = $1 and tenant_id = $2', [PUB1, D])).toEqual([]);
       expect((await q('select 1 from core.comunicado where publicacao_id = $1', [PUB1])).length).toBe(linhas.length);
@@ -208,7 +208,7 @@ describe.skipIf(semBanco())('0119 comunicados do BKO (banco, fixture dois-tenant
 
   it('RN-CORE-93: publicar só para B não aparece para A (RLS); empresa inexistente ou não ativa = 23503', async () => {
     await emTransacao(admin, null, async () => {
-      await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't217-susp', 'Suspensa 0119')", [C]);
+      await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't217-susp', 'Suspensa 0115')", [C]);
       await q("update plataforma.tenant set status = 'suspenso' where id = $1", [C]);
       const { sid } = await sessaoSuperAdmin();
       const p = await publicar(sid, PUB2, { tipo: 'aviso', titulo: 'Manutenção no domingo', texto: null, alvo: B.tenantId });
@@ -335,7 +335,7 @@ describe.skipIf(semBanco())('0119 comunicados do BKO (banco, fixture dois-tenant
   });
 });
 
-describe.skipIf(semBanco())('0119 up/down (banco efêmero)', () => {
+describe.skipIf(semBanco())('0115 up/down (banco efêmero)', () => {
   let b: BancoDeTeste;
   beforeAll(async () => {
     b = await criarBancoDeTeste({ migrar: false });
@@ -348,14 +348,14 @@ describe.skipIf(semBanco())('0119 up/down (banco efêmero)', () => {
     await comAdmin(b.nome, async (c) => {
       await migrarUp(c, { ate: anterior });
       const antes = await retratoDoCatalogo(c);
-      expect((await migrarUp(c, { ate: '0119' })).aplicadas).toEqual(['0119_core_comunicado']);
+      expect((await migrarUp(c, { ate: '0115' })).aplicadas).toEqual(['0115_core_comunicado']);
       const depois = await retratoDoCatalogo(c);
       for (const t of TABELAS) expect(depois).toContain(`rel ${t} r rls=true force=true`);
-      expect((await migrarDown(c, { passos: 1 })).aplicadas).toEqual(['0119_core_comunicado']);
+      expect((await migrarDown(c, { passos: 1 })).aplicadas).toEqual(['0115_core_comunicado']);
       expect(await retratoDoCatalogo(c)).toEqual(antes);
-      await c.query(m119.down);
+      await c.query(m115.down);
       expect(await retratoDoCatalogo(c)).toEqual(antes);
-      await migrarUp(c, { ate: '0119' });
+      await migrarUp(c, { ate: '0115' });
       expect(await retratoDoCatalogo(c)).toEqual(depois);
     });
   });

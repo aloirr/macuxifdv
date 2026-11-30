@@ -1512,9 +1512,9 @@ colunas (senão 42P01/42703). Testes: `db/testes/cliente-pre-cadastro-revisao.db
 `mode: 'number'`; SQL cru lê com `quantidadeDoBanco` (ADR 0076 D2). `core.produto.embalagem_quantidade` (2 a 9999) continua inteiro.
 Volta: o down da 0104 só sem fração gravada (`P0001`). Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
 
-## 0119 — comunicados do sino do BKO (`0119_core_comunicado`; T-0217, ADR 0084, RN-CORE-93 a RN-CORE-96)
+## 0115 — comunicados do sino do BKO (`0115_core_comunicado`; T-0217, ADR 0084, RN-CORE-93 a RN-CORE-96)
 Migração aditiva: 2 tabelas, 1 função interna e 4 `sa_*` do portal (em [plataforma.md](plataforma.md), "Comunicados do sino do
-BKO (0119)"). Volta: `.down.sql`, que **apaga** os comunicados e as leituras (a auditoria fica); volte antes a API que lê as
+BKO (0115)"). Volta: `.down.sql`, que **apaga** os comunicados e as leituras (a auditoria fica); volte antes a API que lê as
 tabelas e chama as funções. Teste: `db/testes/t0217-comunicado.db.test.ts`. As duas ficam fora do sync (`TABELAS_FORA_DO_SYNC`):
 o BKO lê online. RLS enable + force, `isolamento_tenant` (macuxi_app), `manutencao` e `leitura` (0078).
 

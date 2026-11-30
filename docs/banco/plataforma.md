@@ -1756,8 +1756,8 @@ tenant recém-ligado os dois dão o mesmo (prova por usuário em `db/testes/perf
 - Conferências do conjunto no COMMIT para a escrita direta em `perfil_concessao` (portal com gestão, perfil sem acesso): no domain
   e na API do Core. O último admin já está no banco (0109).
 
-## Comunicados do sino do BKO (0119, T-0217, ADR 0084) — 4 `sa_*` e 1 interna
-Migração `0119_core_comunicado`; as tabelas `core.comunicado` e `core.comunicado_leitura` estão em [core.md](core.md), "0119".
+## Comunicados do sino do BKO (0115, T-0217, ADR 0084) — 4 `sa_*` e 1 interna
+Migração `0115_core_comunicado`; as tabelas `core.comunicado` e `core.comunicado_leitura` estão em [core.md](core.md), "0115".
 Volta: `.down.sql`, que apaga as 5 funções e as 2 tabelas (a auditoria `sa.comunicado.*` fica). Teste:
 `db/testes/t0217-comunicado.db.test.ts`. Lista: `FUNCOES_SA_COMUNICADO` e `INTERNA_COMUNICADO` em `db/testes/funcoes-sa.ts`.
 

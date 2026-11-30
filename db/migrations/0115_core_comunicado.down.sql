@@ -1,5 +1,5 @@
--- 0119_core_comunicado (down) — desfaz a 0119 (T-0217) e volta ao catálogo e às ACLs anteriores.
--- APAGA core.comunicado_leitura (os lidos) e core.comunicado (os comunicados de todas as empresas; reaplicar a 0119 não os
+-- 0115_core_comunicado (down) — desfaz a 0115 (T-0217) e volta ao catálogo e às ACLs anteriores.
+-- APAGA core.comunicado_leitura (os lidos) e core.comunicado (os comunicados de todas as empresas; reaplicar a 0115 não os
 -- traz de volta). A auditoria (plataforma.auditoria_plataforma, sa.comunicado.*) FICA. Pré-condição: a API sem as rotas
 -- /v1/core/notificacoes/bko e /v1/plataforma/comunicados (senão 42P01/42883) e 0120+ desfeitas. Idempotente.
 

@@ -1,7 +1,7 @@
--- 0119_core_comunicado (up) — T-0217 (sino de notificações do BKO; RN-CORE-93 a RN-CORE-96). Desenho docs/desenho/T-0217.md
--- §5 e ADR 0084 (uma linha por empresa, mesmo publicacao_id). Dicionário: docs/banco/core.md ("Comunicados do BKO (0119)") e
+-- 0115_core_comunicado (up) — T-0217 (sino de notificações do BKO; RN-CORE-93 a RN-CORE-96). Desenho docs/desenho/T-0217.md
+-- §5 e ADR 0084 (uma linha por empresa, mesmo publicacao_id). Dicionário: docs/banco/core.md ("Comunicados do BKO (0115)") e
 -- docs/banco/plataforma.md (as 4 sa_*). Teste: db/testes/t0217-comunicado.db.test.ts.
--- Número 0119 reservado pelo desenho da T-0217 (0111 a 0114 da v1.0.44, 0116 e 0117 da T-0214): o merge espera as anteriores.
+-- Número 0115 definido pelo gerente (o lerMigracoes recusa buraco; 0111 a 0114 da v1.0.44, 0116 e 0117 da T-0214): o merge espera a v1.0.44.
 --
 -- Migração ADITIVA: 2 tabelas no Core, 1 função interna e 4 funções SECURITY DEFINER do portal. Nada existente muda.
 --
@@ -43,7 +43,7 @@
 --     ComunicadoPortal das 3 últimas, como a marca_da_empresa_json da 0083.
 -- Não há função do app: o macuxi_app lê core.comunicado direto, dentro do comTenant, pela RLS.
 --
--- Caminho de volta: 0119_core_comunicado.down.sql (APAGA os comunicados e as leituras; a auditoria em
+-- Caminho de volta: 0115_core_comunicado.down.sql (APAGA os comunicados e as leituras; a auditoria em
 -- plataforma.auditoria_plataforma fica). Volte antes a API que lê as tabelas e chama as funções (senão 42P01/42883).
 
 -- =============================================================================================
@@ -343,7 +343,7 @@ begin
           or exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                       where a.grantee = 0 and a.privilege_type = 'EXECUTE'));
   if v_f is not null then
-    raise exception '0119: função executável pelo macuxi_app, macuxi_worker ou PUBLIC: %', v_f using errcode = '42501';
+    raise exception '0115: função executável pelo macuxi_app, macuxi_worker ou PUBLIC: %', v_f using errcode = '42501';
   end if;
   select count(*) into v_n
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -351,20 +351,20 @@ begin
      and p.proname in ('sa_listar_comunicados', 'sa_publicar_comunicado', 'sa_editar_comunicado', 'sa_remover_comunicado')
      and has_function_privilege('macuxi_portal', p.oid, 'execute');
   if v_n <> 4 then
-    raise exception '0119: esperadas as 4 sa_* dos comunicados executáveis pelo macuxi_portal, há %', v_n using errcode = '42501';
+    raise exception '0115: esperadas as 4 sa_* dos comunicados executáveis pelo macuxi_portal, há %', v_n using errcode = '42501';
   end if;
   if has_table_privilege('macuxi_app', 'core.comunicado', 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      or not has_table_privilege('macuxi_app', 'core.comunicado', 'SELECT')
      or has_table_privilege('macuxi_app', 'core.comunicado_leitura', 'UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      or not has_table_privilege('macuxi_app', 'core.comunicado_leitura', 'SELECT')
      or not has_table_privilege('macuxi_app', 'core.comunicado_leitura', 'INSERT') then
-    raise exception '0119: privilégio do macuxi_app fora do desenho em core.comunicado ou core.comunicado_leitura' using errcode = '42501';
+    raise exception '0115: privilégio do macuxi_app fora do desenho em core.comunicado ou core.comunicado_leitura' using errcode = '42501';
   end if;
   if has_table_privilege('macuxi_worker', 'core.comunicado', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      or has_table_privilege('macuxi_worker', 'core.comunicado_leitura', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      or has_table_privilege('macuxi_portal', 'core.comunicado', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      or has_table_privilege('macuxi_portal', 'core.comunicado_leitura', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') then
-    raise exception '0119: privilégio de tabela do worker ou do portal em core.comunicado ou core.comunicado_leitura' using errcode = '42501';
+    raise exception '0115: privilégio de tabela do worker ou do portal em core.comunicado ou core.comunicado_leitura' using errcode = '42501';
   end if;
 end
 $$;
