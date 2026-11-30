@@ -4,8 +4,8 @@ Regra: `docs/marca/manual.md` §4.1 e §4.2, a janela (entram pelo branch `agent
 
 - Folha por tela: `folha-<tela>.png`, com o antes, o depois (a lista) e o depois com a janela aberta, em 1366 e 390 px. Capturas soltas: `<tela>-antes|depois|janela-1366|390.png`.
 - Janela: `<tela>-janela-*`. Aba laranja (decisão 7), dentro da janela: `catalogo-janela-aba-laranja-1366.png`.
-- Aviso ao salvar: `transportadoras-janela-obrigatorio-*` (faltou campo: a janela fica aberta, o aviso da §5.6 fica no rodapé dela, ao lado do Cancelar, e a 390 px numa linha acima dos botões) e `transportadoras-salva-*` (salvou: a janela fecha e "Transportadora salva" aparece acima do rodapé fixo, sem cobrir o "+ Novo").
-- Foco preso, X e Esc: `transportadoras-janela-foco-*`. A captura mostra o anel no X depois de um Tab no Cancelar, o último da janela: o foco volta ao primeiro (o X) e nunca passa para a lista atrás; Shift+Tab no X vai ao Cancelar. Ao abrir, o foco vai ao primeiro campo; Esc e X fecham como o Cancelar e devolvem o foco ao "Editar" ou ao "+ Novo" que abriu. Clicar no véu não fecha. Anel Azul noite de 2 px no fundo branco; a 390 px, Sol claro `#F59A52` no cabeçalho Azul noite (5,9:1).
+- Aviso ao salvar: `transportadoras-janela-obrigatorio-*` (faltou campo) e `transportadoras-salva-*` (salvou).
+- Foco preso, X e Esc: `transportadoras-janela-foco-*` (anel no X depois de um Tab no Cancelar).
 - Menu aberto: `tabelas-preco-menu-linha-aberto-*` (linha), `clientes-menu-pagina-aberto-*` (rodapé). Diálogo pequeno: `transportadoras-inativar-*`, agora com a ação à esquerda e o Cancelar ao lado, como o Salvar e o Cancelar da janela; a 390 px continua folha de baixo (não vira tela cheia). Rodapé no fim da lista a 390 px: `transportadoras-rodape-fim-390.png`.
 - Gerar de novo: `node docs/design/simulacoes/cadastro-bko/gerar.mjs`. O gerador falha se o rodapé cobrir a última linha, se uma linha passar de 2× a altura mediana, se uma palavra se partir, se um texto for cortado, se um botão sair da borda ou se a ação principal mudar de posição entre as linhas. Na janela, falha se a largura não for 640 ou 960 px, se a 390 px ela não ocupar a tela toda com o cabeçalho Azul noite, se o rodapé não for Salvar e depois Cancelar, se um dos dois ficar fora da tela sem rolar, se o contraste deles ficar abaixo de 4,5:1, se a borda de um campo não for `#7A8593` ou se houver sombra fora da janela.
 - Selo só na exceção, em todas as telas: "Agendada", "Encerrada", "Rascunho", "Inativo", "Inativa" etc. A linha vigente, publicada ou ativa fica sem selo; o filtro Situação continua.
@@ -59,17 +59,17 @@ Saiu da lista o `FormularioEmAbas` na `Drawer` (6,9 h): as abas agora ficam dent
 | `MenuAcoes` com rótulo | botão "Ações ▾" escrito; com 1 ação só, a ação aparece escrita (decisão 8) | 4,0 |
 | Coluna de ações no `TabelaDados` | largura pelo conteúdo; texto quebra por palavra; a 390 px ficam a coluna principal, com o resumo da linha embaixo do nome, e as ações | 5,8 |
 | `Abas` com indicador de 3 px | `packages/ui/src/web/abas.tsx:81` (`-mb-px ... border-b-2`) e `:117` (`overflow-x-auto`): o `overflow` corta o `-mb-px`, e a aba ativa aparece com 1 px a menos. O indicador passa a ser desenhado dentro da aba, com 3 px | 1,2 |
-| `JanelaCadastro` | janela média (640) ou grande (960); abaixo de 640 px, tela cheia com o cabeçalho Azul noite. Reaproveita de `overlay.tsx` o `useEscape` (Esc e foco preso, `alvoDoTab`), o `focoInicialDoDialog`, o `useCorpoRola` e o `useAvisoObrigatorio` (§5.6), e as `Abas`/`PainelAba` de `abas.tsx`; o véu e a sombra são os do `Dialog`. Rodapé com Salvar à esquerda e Cancelar, iguais em todas as abas: o Salvar leva `data-salvar`, porque o `Drawer` acha o Salvar pelo último botão do rodapé e aqui ele é o primeiro. Com alteração, X, Esc e Cancelar abrem o diálogo pequeno "Descartar as alterações?". Referência do ERP (LEIA-ME, só comparação): ≈ 13 h a peça e ≈ 7 h para o FDV inteiro | 9,2 |
+| `JanelaCadastro` | janela 640 ou 960 px; tela cheia abaixo de 640 px. Técnica: `componentes.md` §5.7. Referência do ERP: ≈ 13 h a peça e ≈ 7 h para o FDV inteiro | 6,9 |
+| `CabecalhoDoDialog` com o X opcional e larguras da janela | o X (40 px; 44 px a 390 px) entra como opção do `CabecalhoDoDialog` e o `Drawer` passa a usar o mesmo cabeçalho; 640 e 960 px entram como novas entradas de `LarguraDoDialog`/`classesDoDialog` | 1,5 |
 | Aviso ao salvar acima do `RodapeFixo` | o `ToastProvider` sobe o aviso a altura do rodapé fixo quando ele existe, para não cobrir o "+ Novo" | 0,6 |
 | `ListaCadastro` | monta `PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados` e `EstadoVazio` (só o título, ex.: "Nenhuma transportadora cadastrada"; o "+ Novo" fica só no rodapé) | 4,6 |
 | `ConfirmarExclusao` | diálogo de Excluir e de Inativar; substitui os `Dialog` de `marcas-page.tsx:211` e `usuarios-page.tsx:763`, `:812`, `:844` | 2,3 |
 | Testes e `componentes.md` | funções puras e documentação | 4,6 |
-| **Total** | | **39,2** |
+| **Total** | | **38,4** |
 
 ## Pontos de marca da janela (para a design-de-marca)
-- Sombra: uma só, `0 16px 40px` grafite a 28%, sem degradê nem brilho, só na janela e no diálogo pequeno; a 390 px, sem sombra. A lista, o rodapé fixo e o aviso de salvo não têm sombra (o aviso usa borda). O menu "Ações ▾" mantém a sombra que já tem no kit.
-- Véu: grafite `#16202A` a 45%, o mesmo do `Dialog`.
-- 390 px: tela cheia, cabeçalho Azul noite `#1E3350` com o título branco (12,8:1) e a linha de identificação em `#C9CED5` (8,1:1); abas e corpo no branco.
+- Sombra e véu: os do `Dialog`, iguais na janela e no diálogo pequeno; o valor está só na `componentes.md` §5.7.
+- 390 px: cabeçalho Azul noite `#1E3350` com o título branco (12,8:1), a linha de identificação em `#C9CED5` (8,1:1) e a borda do X em `#C9CED5`; abas e corpo no branco.
 - Salvar: branco no Azul noite, 12,8:1; Cancelar: `#16202A` no branco, 16,5:1, borda `#7A8593`. Borda dos campos em `#7A8593` (3,7:1 no branco). O gerador confere tudo isso.
 
 ## Para o `testes` conferir no código, depois do sim
@@ -85,7 +85,7 @@ Saiu da lista o `FormularioEmAbas` na `Drawer` (6,9 h): as abas agora ficam dent
 4. **Carteira:** entra sem "Editar", com frequência e dia editáveis na própria linha e "Desvincular" escrito. Aprova?
 5. **Cadastros dentro de Parâmetros:** Motivos de não venda, Fotos do PDV, Perfis de acesso, Ausências e Feriados são listas de cadastro como o De-para. Entram num segundo lote?
 6. **"Transferir carteira":** não existe no FDV. Fica fora? Para entrar, precisa da palavra "backlog".
-7. **Aba ativa** (as duas regras aprovadas se contradizem: o ERP usa sublinhado laranja; o manual §3 diz Azul noite): A) Azul noite com 3 px e peso 600 em todas as abas (recomendada pela design-de-marca; é a da simulação); B) laranja em todas as abas do FDV; C) laranja só no formulário de cadastro (`catalogo-form-aba-laranja-1366.png` mostra o laranja na gaveta e o Azul noite atrás, que é a C). Qual?
+7. **Aba ativa** (as duas regras aprovadas se contradizem: o ERP usa sublinhado laranja; o manual §3 diz Azul noite): A) Azul noite com 3 px e peso 600 em todas as abas (recomendada pela design-de-marca; é a da simulação); B) laranja em todas as abas do FDV; C) laranja só no formulário de cadastro (`catalogo-janela-aba-laranja-1366.png` mostra o laranja na janela e o Azul noite atrás, que é a C). Qual?
 8. **Menu com 1 ação:** com uma ação só, a ação aparece escrita no lugar do "Ações ▾" (link; perigo em vermelho, com diálogo), 1 toque. "Ações ▾" só com 2 ações ou mais. É o que a simulação mostra (Carteira, Catálogo, Sinônimos, Marcas, Transportadoras, Plano de RV e o rodapé de Carteira, Plano de RV e Transportadoras). A alternativa é o "Ações ▾" sempre, mesmo com uma ação: o lugar não muda, mas são 2 toques. Aprova a ação escrita?
 9. **Questionários sem janela** (documento com versão, como explicado acima) e **Trilhas na janela grande**. A alternativa é tratar as Trilhas também como documento e deixá-las na página. Aprova?
 10. **Ordem dos botões no diálogo pequeno** (Inativar, Excluir): a ação à esquerda e o Cancelar ao lado, como na janela. Vale só para o `ConfirmarExclusao` do cadastro ou para todo `Dialog` do BKO?

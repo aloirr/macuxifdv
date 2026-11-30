@@ -417,7 +417,7 @@ const T = {};
 {
   const cs = [
     ['Checklist padrão de loja', 'Todas as lojas', 'desde 01/11/2026', '8', '5'],
-    ['Checklist de Natal', 'Rede Caimbé', '01/12 a 31/12/2026', '6', '6'],
+    ['Checklist de Natal', 'Rede Caimbé', '01/12 a 31/12/2026', '6', '3'],
     ['Abertura de loja nova', 'Lojas novas', 'desde 15/10/2026', '10', '4'],
     ['Checklist de ruptura', 'Todas as lojas', 'desde 01/09/2026', '5', '5'],
   ];
