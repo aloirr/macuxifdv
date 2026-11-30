@@ -57,6 +57,7 @@ import {
 } from './sync';
 import { TIPOS_PARTICAO_PACOTE, type ParticaoPacote, type TipoParticaoPacote } from './pacotes-sync';
 import { problemasLiberadoSemFilial } from './sem-filial';
+import type { ExpiracoesSessao } from './sessao-inatividade';
 
 /** Usuário do token (o `tenant_id` vem SÓ do token; nunca do corpo ou da query). */
 export interface UsuarioAutenticado {
@@ -68,6 +69,11 @@ export interface UsuarioAutenticado {
    * (mesma leitura do usuário); a API responde 403 `USUARIO_SEM_FILIAL` fora das exceções (`acessoSemFilial`). Ausente = não informado (livre).
    */
   sem_filial?: boolean;
+  /**
+   * ADR 0079 (T-0211, RN-CORE-82): expirações da sessão do BKO (canal `web`), que a API devolve nos cabeçalhos
+   * `x-macuxi-expira-*` da resposta. Ausente no app (Campo e Gestão não expiram por inatividade).
+   */
+  sessao_web?: ExpiracoesSessao;
 }
 
 /** Usuário da requisição: o do token mais os módulos efetivos calculados AGORA (RN-CORE-01/03). */
