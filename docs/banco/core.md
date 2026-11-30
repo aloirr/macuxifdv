@@ -1572,7 +1572,8 @@ Desenho `docs/desenho/T-0214.md` §3.1. Teste: `db/testes/hierarquia-superior.db
 `macuxi_leitura`: SELECT nas duas colunas (SELECT por coluna desde a 0078).
 
 **Backfill.** `superior_id` = `core.superior_pela_equipe` (a derivação da view da 0069: quem chefia equipe viva e ativa, a de
-menor id, recebe o responsável da equipe-pai viva; os demais, o responsável da equipe viva de `equipe_id`; nunca o próprio).
+menor id, recebe o responsável da equipe-pai viva; os demais, o responsável da equipe viva de `equipe_id`; nunca o próprio;
+equipe sem responsável: sobe pela equipe-pai viva até a primeira com responsável, até 10 níveis).
 Ciclo vindo da árvore de equipes: o superior do membro de menor id do ciclo fica nulo. `acessa_sistema = false` só para quem
 nunca entrou e não entra sem ação do admin (sem senha, sem senha temporária, sem último login, sem convite vivo), exceto o admin
 com a gestão do acesso. Os dois backfills não andam `updated_at`.
