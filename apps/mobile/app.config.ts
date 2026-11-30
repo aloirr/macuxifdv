@@ -7,7 +7,8 @@
  * que lê os perfis do eas.json (`scripts/ci/android-build.mjs`).
  * Perfis de build em eas.json: só `campo-producao`/`gestao-producao` (T-0086; os perfis de desenvolvimento e preview
  * saíram com a demo) = APK de distribuição direta (nenhuma keystore no repositório) e API
- * `https://api.macuxifdv.com.br/v1`. O Google Play (AAB) fica para depois.
+ * `https://api.macuxifdv.com.br/v1`. O AAB da Play Store (T-0221) sai dos mesmos perfis com `EXPO_PUBLIC_CANAL=loja`
+ * (`canalDoBuild`); o targetSdk 36 vem do Expo SDK 57 (React Native 0.86), sem override aqui.
  * Nome e ícone são os mesmos em todos os builds ("Macuxi Campo"/"Macuxi Gestão"): o pacote é um só por variante.
  * Endereço da API (T-0038, doc 04 "Domínio e endereços"): `EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_PERFIL_BUILD`
  * (`producao` no eas.json), que decide se o login tem o campo Servidor (`src/lib/endereco-do-build.ts`). No `expo start`
@@ -101,6 +102,24 @@ export function arquivoGoogleServices(
   return existe(caminho) ? { googleServicesFile: caminho } : {};
 }
 
+/**
+ * T-0221: canal do build, de `EXPO_PUBLIC_CANAL` (o android-build passa `loja` no AAB da Play Store e `apk` no APK).
+ * Sem a variável (ou vazia) = `apk`; outro valor falha o build. Vai em `extra.canal` (src/lib/canal-loja.ts): na loja,
+ * o portão de atualização abre a página do app na Play Store em vez de pedir o APK.
+ */
+export function canalDoBuild(env: Readonly<Record<string, string | undefined>>): 'apk' | 'loja' {
+  const c = env.EXPO_PUBLIC_CANAL?.trim() || 'apk';
+  if (c !== 'apk' && c !== 'loja') throw new Error(`EXPO_PUBLIC_CANAL inválido: ${c} (use apk ou loja)`);
+  return c;
+}
+
+/**
+ * Permissões que nenhuma variante declara, nem por plugin: RECORD_AUDIO (a câmera só tira foto: fachada do cliente fechado,
+ * RN-CORE-14) e REQUEST_INSTALL_PACKAGES (T-0221: a política da Play Store não deixa app da loja instalar APK; no canal `apk`
+ * quem instala é o navegador, nunca o app).
+ */
+export const PERMISSOES_BLOQUEADAS = ['android.permission.RECORD_AUDIO', 'android.permission.REQUEST_INSTALL_PACKAGES'];
+
 function variante(): Variante {
   const v = process.env.APP_VARIANT ?? 'campo';
   if (v !== 'campo' && v !== 'gestao') throw new Error(`APP_VARIANT inválida: ${v} (use campo ou gestao)`);
@@ -111,6 +130,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const id = variante();
   const v = VARIANTES[id];
   const versao = versaoDoApp();
+  const canal = canalDoBuild(process.env);
   return {
     ...config,
     name: v.nome,
@@ -148,8 +168,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
         'android.permission.CAMERA',
         'android.permission.POST_NOTIFICATIONS',
       ],
-      // sem gravação de áudio (a câmera só tira foto: fachada do cliente fechado, RN-CORE-14)
-      blockedPermissions: ['android.permission.RECORD_AUDIO'],
+      blockedPermissions: PERMISSOES_BLOQUEADAS,
     },
     web: { output: 'single', favicon: './assets/images/favicon.png', name: v.nome },
     plugins: [
@@ -190,6 +209,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     extra: {
       router: {},
       variante: id,
+      canal,
     },
   };
 };
