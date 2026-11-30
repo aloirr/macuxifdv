@@ -41,6 +41,10 @@ export * from '../comum/codigos-cliente';
 export * from './tabela-permissoes';
 // T-0212 (RN-INT-23, ADR 0080): chave de API copiável (prefixo e máscara, "Copiar chave" com a senha de novo)
 export * from './campo-segredo-copiavel';
+// T-0211 (ADR 0079, RN-CORE-82): aviso "Sua sessão vai expirar" do BKO e do portal (AvisoDeSessao; parte pura
+// conteudoDoAvisoDeSessao, relogioDoRestante, leituraDoRestante, TEXTOS_AVISO_DE_SESSAO)
+export * from '../comum/aviso-de-sessao';
+export * from './aviso-de-sessao';
 // T-0204 (v1.0.44): rodapé legal da tela de Entrar (RodapeLegal; parte pura partesDoRodapeLegal, TEXTOS_RODAPE_LEGAL)
 export * from '../comum/rodape-legal';
 export * from './rodape-legal';
