@@ -12,8 +12,11 @@
   Continuam valendo: cargos fixos e um perfil por usuário (0049 §1–§3, RN-CORE-53/54), as travas pelo cargo da
   [0073](0073-perfis-sem-perfil-base-e-permissoes-em-tabela.md), RN-CORE-56 (promotor), RN-CORE-57 (código no ERP), RN-PLA-04 (trava
   de licença), as consultas entre módulos da [0012](0012-consultas-entre-modulos.md) e o portal da [0031](0031-portal-so-email-e-senha.md).
-- **Regras**: cria RN-CORE-83 a RN-CORE-88; revê RN-CORE-55; mantém RN-CORE-04, RN-CORE-35, RN-CORE-56, RN-INT-04, RN-PLA-02/04.
-- **Migrações**: 0116 e 0117 (reservadas no quadro).
+- **Regras**: cria RN-CORE-83 a RN-CORE-90; revê RN-CORE-55 e a fonte da RN-CORE-04; mantém RN-CORE-04, RN-CORE-35, RN-CORE-56, RN-INT-04, RN-PLA-02/04.
+- **Migrações**: 0115 e 0116 (reservadas no quadro; renumeradas de 0116 e 0117 em 30/11 ~18h30, porque a v1.0.44 ocupa 0110 a 0114
+  e o migrador recusa buraco).
+- **Revisão 2** (30/11 ~19h): Q1 (vendedor direto do gerente), H3 a H5 do dono do produto (~16h: "H3 copia do pedido / H4 só a
+  equipe dele / H5 sim, só na equipe dele"), renumeração, ciclo longo e acesso do Hub só na criação.
 
 ## Contexto
 
@@ -36,10 +39,13 @@
 
 ### D1 — `superior_id` no usuário é a fonte da hierarquia
 `core.usuario.superior_id` (FK composta no mesmo tenant, nunca o próprio, sem ciclo). Os cargos aceitos como superior são os da tabela
-do desenho §2.1 (RN-CORE-83): vendedor → supervisor; promotor → supervisor ou gerente; supervisor → gerente; gerente → gerente
+do desenho §2.1 (RN-CORE-83): vendedor → supervisor ou gerente; promotor → supervisor ou gerente; supervisor → gerente; gerente → gerente
 (opcional); administrativo → gerente ou administrativo (opcional). Vendedor, promotor e supervisor precisam de superior para ter
-acesso; sem acesso, pode ficar sem (pendência visível no BKO). O vendedor continua exigindo supervisor (a RN-CORE-55 de hoje; o
-vendedor direto do gerente é pergunta ao dono do produto).
+acesso; sem acesso, pode ficar sem (pendência visível no BKO). **Vendedor → supervisor ou gerente** (premissa Q1 do
+gerente-projetos, a confirmar pelo dono do produto): com o gerente como superior direto, o gerente herdado é o próprio superior e o
+supervisor da fotografia fica vazio; revê a RN-CORE-55. A hierarquia tem no máximo 10 níveis acima de qualquer pessoa: o domínio
+recusa com `SUPERIOR_CICLO` o superior cuja cadeia volta ao usuário ou atinge o teto sem chegar ao topo (ciclo longo nunca passa),
+e o banco (I4) é a última barreira.
 
 ### D2 — Gerente herdado é calculado, nunca gravado no usuário
 O primeiro usuário de cargo gerente subindo pelos superiores (RN-CORE-84). Trocar o gerente de um supervisor muda o gerente herdado de
@@ -60,7 +66,7 @@ Trocar os leitores de `core.equipe` pela árvore de superiores e apagar a proje�
 (app, BKO, refresh, `autenticar` de cada requisição e portal), fora de `plataforma.licencas_em_uso` e fora da conta do último admin.
 Tirar o acesso sobe `sessao_versao`. Ligar exige usuário ativo, e-mail real, superior quando o cargo exige e vaga de licença
 (RN-PLA-04). "Enviar acesso" a quem está sem acesso liga o acesso junto. A carga do ERP cria o vendedor novo sem acesso e nunca muda o
-acesso de quem já existe. `ativo` continua com o sentido de hoje (cadastro em uso); o inativo também não entra nem conta.
+acesso de quem já existe: o `acessa_sistema: false` vale só na criação, e o reenvio nunca desliga o acesso que o admin ligou. `ativo` continua com o sentido de hoje (cadastro em uso); o inativo também não entra nem conta.
 Backfill: todos com acesso, menos quem nunca entrou, não tem senha e não tem convite vivo (não entra hoje sem ação do admin).
 
 ### D5 — Carteira com histórico e operações
@@ -77,8 +83,18 @@ próxima carga, RN-INT-04); acrescentar é permitido.
 `vendedor.pedido` e `core.meta` ganham `supervisor_id` e `gerente_id` (RN-CORE-88). O pedido fotografa quando o servidor o recebe pela
 primeira vez e nunca muda; a meta fotografa a cada gravação. O Vendedor obtém a fotografia pela consulta nova
 `core.hierarquia_do_usuario@1` (ADR 0012), sem ler tabela do Core. No pedido as colunas são retrato sem FK (outro schema).
+A nota do ERP (`core.nota_erp`) ganha as mesmas colunas e **copia o trio do pedido** de origem (H3), pela consulta nova
+`vendedor.fotografia_do_pedido@1` (opcional para o Core); sem pedido, fotografa o `usuario_id` da nota ao recebê-la.
 **Os antigos** recebem, na migração, a hierarquia do dia da migração: é o mesmo agrupamento que os relatórios mostram hoje, então nada
 muda para o usuário no dia do deploy, e a partir dele o passado fica fixo.
+
+### D6a — Escopo pela hierarquia (H4 e H5)
+- **RN-CORE-89** (leitura): administrativo (analista, assistente, admin) vê o tenant; gerente e supervisor veem a si e a equipe
+  abaixo, direta e indireta, pela árvore de superiores (inativos incluídos); vendedor e promotor, a si. Vale para clientes, pedidos,
+  notas e metas. O escopo é pela hierarquia atual; os relatórios agrupam pela fotografia. Revê só a fonte da RN-CORE-04.
+- **RN-CORE-90** (carteira): além de `carteira.editar`, administrativo mexe em qualquer carteira; gerente, só entre usuários da
+  equipe dele; supervisor, só entre vendedores e promotores da equipe dele (nem a própria, nem a de outro supervisor); fora = 422
+  `CARTEIRA_FORA_DA_EQUIPE`, a operação inteira.
 
 ### D7 — Contratos
 - HTTP do Core: acréscimos opcionais (`superior_id`, `acessa_sistema`, `gerente_nome`, `subordinados`) e rotas novas
@@ -91,9 +107,12 @@ muda para o usuário no dia do deploy, e a partir dele o passado fica fixo.
   movimentos ficam fora do aparelho. O APK v1.0.45 continua funcionando; não há atualização obrigatória por causa disto.
 - Hub: `VendedorPayload` ganha `supervisor_external_id` e `gerente_external_id` opcionais, no mesmo
   `integracao.vendedor.atualizado@1` (acréscimo compatível, sem nova versão; ausente = não altera). Avisos de linha novos
-  `hierarquia_incompleta` e `gerente_divergente`.
+  `hierarquia_incompleta` e `gerente_divergente`. Gerente sozinho grava o gerente como superior do vendedor sem supervisor (Q1).
+- Consultas novas (ADR 0012): `core.hierarquia_do_usuario@1` (Vendedor, obrigatória) e `vendedor.fotografia_do_pedido@1` (Core,
+  opcional).
 
 ### D8 — Menu: Empresa, Parâmetros, Acesso; o `/config` só para o time Macuxi
+(Passou a uma sessão irmã pela decisão V4 de 30/11 ~16h15; fica aqui como referência, sem mudança.)
 O admin do cliente passa a fazer no BKO o que fazia no portal: Empresa › Dados cadastrais, Licenças e Integração [API | Conector].
 Parâmetros por assunto ganha Carteira; Acesso reúne Usuários, Aparelhos e Auditoria; a tela Carteira ("Equipe e carteira") sai.
 As páginas Empresa exigem `acesso.portal` (as mesmas pessoas que hoje abrem o portal), então permissões e licença não mudam. O
@@ -125,8 +144,8 @@ sessão de admin do cliente no `/config` é levada ao destino equivalente no BKO
 
 ## Consequências
 
-- Migração 0116: `superior_id` e `acessa_sistema` em `core.usuario`, projeção por gatilho, view compatível, `core.carteira_movimento`,
-  fotografia na meta, `licencas_em_uso` e último admin com `acessa_sistema`. 0117: fotografia no pedido e as funções da Empresa no BKO
+- Migração 0115: `superior_id` e `acessa_sistema` em `core.usuario`, projeção por gatilho, view compatível, `core.carteira_movimento`,
+  fotografia na meta, `licencas_em_uso` e último admin com `acessa_sistema`. 0116: fotografia no pedido e na nota e as funções da Empresa no BKO
   para o `macuxi_app`. A volta mantém `core.equipe` coerente, então o modelo da 0069 volta a funcionar; o histórico novo da carteira se
   perde na volta.
 - Clientes com vendedores criados pela carga do ERP passam a ver menos licenças em uso no dia do deploy (o que corrige a conta).
@@ -136,6 +155,6 @@ sessão de admin do cliente no `/config` é levada ao destino equivalente no BKO
 - O Vendedor depende da consulta `core.hierarquia_do_usuario@1` para gravar o pedido novo; sem a resposta (Core fora), o pedido grava
   sem fotografia, nunca falha.
 - O admin do cliente não usa mais o `/config`; quem tiver o endereço salvo é levado ao BKO.
-- Dado legado inconsistente (equipe com responsável administrativo, chefe de duas equipes) aparece no diagnóstico da 0116 e fica para o
+- Dado legado inconsistente (equipe com responsável administrativo, chefe de duas equipes) aparece no diagnóstico da 0115 e fica para o
   tenant, caso a caso; a migração não para por isso.
 - Perguntas abertas ao dono do produto: desenho §11 (Q1 a Q7).
