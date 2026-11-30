@@ -24,6 +24,26 @@ import { aplicarFilialDoErp } from './filiais-usuario';
 
 export const EventoIntegracaoVendedorAtualizado = eventoTolerante(EVENTO_ERP_VENDEDOR_ATUALIZADO);
 
+/**
+ * ADR 0078, D5 (defesa; o Hub já recusa antes): roda a gravação num SAVEPOINT. O 23505 do índice `core.usuario_email_global_uk`
+ * (e-mail vivo em outra empresa) desfaz só a gravação, registra o `external_id` (nunca o e-mail) e devolve `recusado`: quem chama
+ * grava de novo sem o e-mail, e o consumo não cai. Qualquer outro erro sobe.
+ */
+async function comEmailGlobal(ctx: ContextoConsumo, externalId: string, gravar: () => Promise<unknown>): Promise<'ok' | 'recusado'> {
+  await ctx.db.query('savepoint email_global');
+  try {
+    await gravar();
+    await ctx.db.query('release savepoint email_global');
+    return 'ok';
+  } catch (e) {
+    const x = e as { code?: string; constraint?: string } | null;
+    if (x?.code !== '23505' || x.constraint !== 'usuario_email_global_uk') throw e;
+    await ctx.db.query('rollback to savepoint email_global');
+    ctx.log.warn({ external_id: externalId }, 'vendedor do ERP: e-mail já em uso em outra empresa; e-mail não gravado');
+    return 'recusado';
+  }
+}
+
 /** RN-CORE-27 (T-0080): notas que chegaram antes do vendedor ganham o usuário (idempotente: só toca `usuario_id is null`). */
 async function completarNotasDoVendedor(ctx: ContextoConsumo, usuarioId: string, externalId: string): Promise<void> {
   await ctx.db.query('update core.nota_erp set usuario_id = $1 where vendedor_external_id = $2 and usuario_id is null and deleted_at is null', [usuarioId, externalId.trim()]);
@@ -114,7 +134,10 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
       // RN-CORE-58: o e-mail só sai do provisório para um real livre (índice único por tenant); o e-mail real do vínculo nunca é trocado
       const livre = provisorio ? false : (await ctx.db.query('select 1 from core.usuario where lower(email) = $1 and deleted_at is null and id <> $2', [email, atual.id])).rows.length === 0;
       const novoEmail = emailQueACargaPodeGravar({ emailAtual: atual.email, emailDoErp: email, erpProvisorio: provisorio, emailLivre: livre });
-      await ctx.db.query('update core.usuario set nome = $2, ativo = $3::boolean, erp_alterado_em = $4::timestamptz, email = coalesce($5::text, email) where id = $1', [atual.id, nome, reativacao.ativo, r.alterado_em, novoEmail]);
+      const atualizar = (emailNovo: string | null) =>
+        ctx.db.query('update core.usuario set nome = $2, ativo = $3::boolean, erp_alterado_em = $4::timestamptz, email = coalesce($5::text, email) where id = $1', [atual.id, nome, reativacao.ativo, r.alterado_em, emailNovo]);
+      // ADR 0078, D5: e-mail já vivo em outra empresa (índice global) não altera o e-mail e não derruba o consumo
+      if ((await comEmailGlobal(ctx, r.external_id, () => atualizar(novoEmail))) === 'recusado') await atualizar(null);
       await completarNotasDoVendedor(ctx, atual.id, r.external_id);
       await aplicarFilialDoErp(ctx, atual.id, r.external_id, filialDaCarga(r));
       return;
@@ -149,16 +172,23 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
     }
     if (decisao.acao === 'avisar') await avisarVinculoPorNomeRecusado(ctx, r.external_id, decisao.motivo, decisao.candidatos);
     const emailFinal = igual ? emailDoVendedorErp(null, r.external_id).email : email;
-    await ctx.db.query(
-      `insert into core.usuario (tenant_id, external_id, nome, email, perfil, ativo, erp_alterado_em) values (plataforma.tenant_atual(), $1, $2, $3, 'vendedor', true, $4::timestamptz)
+    const inserir = (emailDoInsert: string) =>
+      ctx.db.query(
+        `insert into core.usuario (tenant_id, external_id, nome, email, perfil, ativo, erp_alterado_em) values (plataforma.tenant_atual(), $1, $2, $3, 'vendedor', true, $4::timestamptz)
        on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null do update set nome = excluded.nome, ativo = (core.usuario.desligado_no_bko_em is null), erp_alterado_em = excluded.erp_alterado_em`,
-      [r.external_id, nome, emailFinal, r.alterado_em],
-    );
+        [r.external_id, nome, emailDoInsert, r.alterado_em],
+      );
+    // ADR 0078, D5: com o e-mail em uso em outra empresa o vendedor nasce com o e-mail provisório (RN-CORE-58), sem o e-mail recusado
+    let emailGravado = emailFinal;
+    if ((await comEmailGlobal(ctx, r.external_id, () => inserir(emailFinal))) === 'recusado') {
+      emailGravado = emailDoVendedorErp(null, r.external_id).email;
+      await inserir(emailGravado);
+    }
     const criado = (await ctx.db.query<{ id: string }>('select id from core.usuario where external_id = $1 and deleted_at is null', [r.external_id])).rows[0];
     if (criado) {
       await completarNotasDoVendedor(ctx, criado.id, r.external_id);
       await aplicarFilialDoErp(ctx, criado.id, r.external_id, filialDaCarga(r));
     }
-    if (AVISO_PROVISORIO_ATIVO && criado && ehUsuarioProvisorio(emailFinal)) await avisarProvisorioCriado(ctx, r.external_id);
+    if (AVISO_PROVISORIO_ATIVO && criado && ehUsuarioProvisorio(emailGravado)) await avisarProvisorioCriado(ctx, r.external_id);
   },
 });
