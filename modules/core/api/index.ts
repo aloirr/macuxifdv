@@ -1,7 +1,7 @@
 /**
  * API do módulo Core (`/v1/core/*`, `/v1/auth/*`) — ADR 0006. O `apps/api` monta `moduloApi` sem conhecer o Fastify.
  * - Serviços de plataforma (só o Core): `autenticar` (JWT + usuário ativo) e `carteira` (RN-CORE-04).
- * - Rotas públicas: `auth/login`, `auth/refresh`, `auth/logout`, `auth/senha/trocar` e `auth/senha/esqueci` (T-0094, ADR 0032), com limite por IP + código da empresa.
+ * - Rotas públicas: `auth/login`, `auth/refresh`, `auth/logout`, `auth/senha/trocar` e `auth/senha/esqueci` (T-0094, ADR 0032), com limite por IP + e-mail.
  * - Rotas: licenças por tenant → perfil → usuário (admin); usuários no BKO (`usuarios`, `equipes`; T-0067, escrita só admin). `GET /v1/me/modulos` é da plataforma (T-0004).
  * - Rotas da T-0017: `clientes`, `clientes/:id` (Cliente 360), `carteira`, `equipe/hierarquia`; aparelhos (RN-CORE-15).
  * - Rotas da T-0195 (ADR 0070): `app/apk` e `app/aviso-versao` (link do APK do próprio app e aviso de versão nova, RN-CORE-80).
@@ -13,6 +13,7 @@
 import { definirModuloApi, definirTarefa, type ModuloApi } from '@macuxi/platform-sdk';
 import { EscolherEmpresaPortalSchema, EsqueciSenhaRequestSchema, LoginPortalSchema, LoginSenhaRequestSchema, LogoutRequestSchema, RefreshRequestSchema, TrocarSenhaPortalSchema, TrocarSenhaRequestSchema } from '../contracts';
 import { REFRESH_DIAS } from '../domain/auth';
+import { normalizarEmail } from '../domain/usuarios';
 import { manifest } from '../manifest';
 import { criarAutenticacao, type DepsAutenticacao } from './autenticacao';
 import { criarSuperAdmin, type DepsSuperAdmin } from './super-admin';
@@ -71,6 +72,8 @@ import { provedoresSyncCore } from './sync';
 import { usuariosVisiveisDoUsuario } from './usuarios-visiveis';
 
 const CINCO_MINUTOS = 5 * 60_000;
+/** Chave do limite por e-mail (login, trocar e esqueci): a mesma forma do índice único. */
+const chaveDoEmail = (e: { corpo: unknown }): string => normalizarEmail(String((e.corpo as { email?: unknown } | null)?.email ?? ''));
 
 /** Segredo do portal (ADR 0031: o único), lido do ambiente a cada uso; sem ele as rotas `plataforma/auth/*` respondem 503. */
 const depsPlataformaDoAmbiente: DepsSuperAdmin = {
@@ -98,8 +101,8 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         // T-0117 (ADR 0038): no modo cookie do BKO a plataforma troca o refresh_token do corpo por cookie httpOnly; o app segue com o corpo.
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
         // Teto geral contra abuso (conta tudo, inclusive acertos), folgado: atrás de túnel vários aparelhos dividem o IP.
-        // O limite de FALHAS (10/5 min por IP + empresa + e-mail) está em `limite-login.ts` (T-0026).
-        limite: { max: 300, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { codigo_empresa?: string } | null)?.codigo_empresa ?? '' },
+        // O limite de FALHAS (10/5 min por IP + e-mail) está em `limite-login.ts` (T-0026).
+        limite: { max: 300, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: LoginSenhaRequestSchema,
         executar: (ctx) => auth.login(ctx),
       },
@@ -111,6 +114,13 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         limite: { max: 30, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { refresh_token?: string } | null)?.refresh_token?.slice(0, 36) ?? '' },
         corpo: RefreshRequestSchema,
         executar: (ctx) => auth.refresh(ctx),
+      },
+      // RN-CORE-82 (ADR 0079 D5): o "Continuar" do aviso "Sua sessão vai expirar" no BKO; lê o acesso no `Authorization`, conta como uso na hora
+      {
+        metodo: 'POST',
+        caminho: 'auth/continuar',
+        limite: { max: 30, janelaMs: CINCO_MINUTOS },
+        executar: (ctx) => auth.continuar(ctx),
       },
       {
         metodo: 'POST',
@@ -129,7 +139,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         caminho: 'auth/senha/trocar',
         // T-0117 (ADR 0038): no modo cookie do BKO a plataforma troca o refresh_token do corpo por cookie httpOnly; o app segue com o corpo.
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
-        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { codigo_empresa?: string } | null)?.codigo_empresa ?? '' },
+        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: TrocarSenhaRequestSchema,
         executar: (ctx) => auth.trocarSenha(ctx),
       },
@@ -137,7 +147,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         metodo: 'POST',
         caminho: 'auth/senha/esqueci',
         status: 202,
-        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { codigo_empresa?: string } | null)?.codigo_empresa ?? '' },
+        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: chaveDoEmail },
         corpo: EsqueciSenhaRequestSchema,
         executar: (ctx) => auth.esqueciSenha(ctx),
       },
@@ -145,6 +155,8 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
       { metodo: 'POST', caminho: 'plataforma/auth/login', conexao: 'portal', limite: { max: 10, janelaMs: CINCO_MINUTOS }, corpo: LoginPortalSchema, executar: (ctx) => sa.login(ctx) },
       { metodo: 'POST', caminho: 'plataforma/auth/empresa', conexao: 'portal', limite: { max: 30, janelaMs: CINCO_MINUTOS }, corpo: EscolherEmpresaPortalSchema, executar: (ctx) => sa.escolherEmpresa(ctx) },
       { metodo: 'POST', caminho: 'plataforma/auth/renovar', conexao: 'portal', limite: { max: 10, janelaMs: CINCO_MINUTOS }, executar: (ctx) => sa.renovar(ctx) },
+      // RN-CORE-82 (ADR 0079 D5): o "Continuar" do aviso "Sua sessão vai expirar" no portal; conta como uso e devolve o token novo
+      { metodo: 'POST', caminho: 'plataforma/auth/continuar', conexao: 'portal', limite: { max: 30, janelaMs: CINCO_MINUTOS }, executar: (ctx) => sa.continuar(ctx) },
       // ADR 0075: troca da própria senha pela sessão do portal
       { metodo: 'POST', caminho: 'plataforma/auth/senha', conexao: 'portal', status: 204, limite: { max: 10, janelaMs: CINCO_MINUTOS }, corpo: TrocarSenhaPortalSchema, executar: (ctx) => sa.trocarSenha(ctx) },
       { metodo: 'POST', caminho: 'plataforma/auth/sair', conexao: 'portal', status: 204, limite: { max: 10, janelaMs: CINCO_MINUTOS }, executar: (ctx) => sa.sair(ctx) },
