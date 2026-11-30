@@ -2961,6 +2961,9 @@
               "prazo_medio_divergente",
               "marca_concorrente_desconhecida",
               "vendedor_sem_filial",
+              "vendedor_superior_inexistente",
+              "vendedor_gerente_inexistente",
+              "vendedor_superior_proprio",
               "avisos_omitidos"
             ]
           },
@@ -7585,6 +7588,30 @@
             ]
           },
           "filial_external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supervisor_external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gerente_external_id": {
             "anyOf": [
               {
                 "type": "string",
