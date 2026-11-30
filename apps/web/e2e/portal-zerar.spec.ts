@@ -1,7 +1,7 @@
 /**
  * e2e do "Zerar dados" (ADR 0068; RN-PLA-12) no portal config., modo falso: o item no menu "⋯" ao lado do Excluir, o diálogo com a
  * prévia calculando (o worker conta) e depois por grupo, o código e a senha, o andamento e o concluído; e (desenho §6.4, R-20261124-090510)
- * a tabela "Conectores" no topo da aba Integração e a aba Dados, uma tabela por entidade com "Reprocessar" e "Zerar dados" no "⋯", o
+ * a tabela "Conectores" no topo de Empresa › Integração e, abaixo (T-0214), a tabela por entidade com "Reprocessar" e "Zerar dados" no "⋯", o
  * "Leva junto:" da cascata e o resultado com o lote e os comandos de reenvio. Prints em
  * docs/prints/zerar-dados, 1280 e 390 px (escala 2).
  * Roda contra o `next dev` com `NEXT_PUBLIC_PORTAL_FALSO=1`, no `config.localhost` e no `fdv.localhost/config` (projetos do
@@ -82,7 +82,9 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await page.getByTestId('entrar.senha').fill('certa-123');
     await page.getByTestId('entrar.entrar').click();
     await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
-    await page.goto(urlDoPortal(`/empresas/${UMA}`));
+    // T-0214: a ficha antiga leva a Empresa › Integração da empresa (com a tabela por entidade abaixo das conexões)
+    await page.goto(urlDoPortal(`/empresas/${UMA}#dados`));
+    await expect(page).toHaveURL(/\/empresa\/integracao$/, { timeout: 60000 });
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 
     // Integração: "Conectores" no topo, antes das seções Conector e API, uma tabela só (RD-3550); nada por entidade nesta aba
@@ -103,12 +105,8 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(integracao.getByTestId('dados.entidades')).toHaveCount(0);
     await topo.screenshot({ animations: 'disabled', path: `${prints()}/05-conectores${nome}.png` });
 
-    // Dados: uma tabela só, por entidade (o primeiro clique pode chegar antes da hidratação: repete até a aba abrir)
-    await expect(async () => {
-      await page.getByTestId('empresa-pagina.aba-dados').click();
-      await expect(page.getByTestId('dados.entidades')).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 30000 });
-    await expect(page).toHaveURL(/#dados$/);
+    // Dados por entidade: uma tabela só, abaixo das conexões, na mesma tela
+    await expect(page.getByTestId('dados.entidades')).toBeVisible({ timeout: 60000 });
     const dados = page.getByTestId('dados.aba');
     await expect(dados.getByTestId('dados.entidade.estoque')).toBeVisible({ timeout: 60000 });
     await expect(dados.locator('table')).toHaveCount(1);
@@ -149,15 +147,22 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(dados.getByTestId('dados.entidade.filial')).not.toContainText('—');
     await page.screenshot({ animations: 'disabled', fullPage: true, path: `${prints()}/05-dados${nome}.png` });
 
+    // a tabela fica abaixo das conexões: rola antes de abrir o "⋯" (rolar fecha o menu) e repete até ele abrir
+    const abrirAcoes = (entidade: string) =>
+      expect(async () => {
+        await dados.getByTestId(`dados.entidades.acoes.${entidade}`).scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        if (!(await page.getByTestId(`dados.entidade.zerar.${entidade}`).isVisible())) await dados.getByTestId(`dados.entidades.acoes.${entidade}`).click();
+        await expect(page.getByTestId(`dados.entidade.zerar.${entidade}`)).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 30000 });
+
     // Reprocessar (Produtos com falha): o menu tem Reprocessar e Zerar dados; depois, a linha fica "Em dia" e o menu só com Zerar
-    await dados.getByTestId('dados.entidades.acoes.produto').click();
-    await expect(page.getByTestId('dados.entidade.zerar.produto')).toBeVisible();
+    await abrirAcoes('produto');
     await page.getByTestId('dados.entidade.reprocessar.produto').click();
     await expect(page.getByText('Reprocessamento iniciado.')).toBeVisible({ timeout: 20000 });
     await expect(dados.getByTestId('dados.entidade.produto')).toContainText('Em dia', { timeout: 20000 });
     await expect(dados.getByTestId('dados.entidade.produto')).not.toContainText('Com falha');
-    await dados.getByTestId('dados.entidades.acoes.produto').click();
-    await expect(page.getByTestId('dados.entidade.zerar.produto')).toBeVisible();
+    await abrirAcoes('produto');
     await expect(page.getByTestId('dados.entidade.reprocessar.produto')).toHaveCount(0);
     await page.keyboard.press('Escape');
 

@@ -1,0 +1,226 @@
+/**
+ * Portal Plataforma (T-0214; desenho docs/desenho/T-0214.md §8.2 e §8.3, P5; spec docs/design/T-0214/README.md §1, §3 e §7):
+ * o `/config` fica só para o time Macuxi, com o menu lateral do BKO (grupos Empresa e Plataforma) e o seletor de empresa.
+ * - Admin do cliente em qualquer `/config/**`: o portal encerra a sessão do portal e leva ao BKO no destino equivalente
+ *   (`destinoDoClienteNoBko`); sem sessão do BKO, o BKO pede o login e volta (`/login?next=`).
+ * - Empresa escolhida no seletor: no `sessionStorage` (`CHAVE_EMPRESA_ATUAL`), e no endereço (`?empresa=<id>`) quando a tela
+ *   vem de um link ("Abrir" na lista de Empresas e a ficha antiga `/config/empresas/<id>`).
+ * Tudo puro (o armazenamento recebe o `Storage` por parâmetro), para teste.
+ */
+import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
+import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
+import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
+import { CAMINHO_EMPRESAS } from './portal-sessao';
+
+// ---------------------------------------------------------------------------------------------------------------- rotas
+
+/** Empresa › Dados cadastrais, Licenças e Integração no BKO do cliente (desenho §8.2). */
+export const BKO_EMPRESA_DADOS = '/empresa/dados';
+export const BKO_EMPRESA_LICENCAS = '/empresa/licencas';
+export const BKO_EMPRESA_INTEGRACAO = '/empresa/integracao';
+
+/** As mesmas três no portal Plataforma, da empresa do seletor. */
+export const CAMINHO_EMPRESA_DADOS = noPortal(BKO_EMPRESA_DADOS);
+export const CAMINHO_EMPRESA_LICENCAS = noPortal(BKO_EMPRESA_LICENCAS);
+export const CAMINHO_EMPRESA_INTEGRACAO = noPortal(BKO_EMPRESA_INTEGRACAO);
+
+/** Caminho sem o `/config` (o host `config.` antigo mostra `/x`; o `fdv.`, `/config/x`). */
+function semPrefixo(caminho: string): string {
+  const c = caminho || '/';
+  if (!ehCaminhoDoPortal(c)) return c;
+  return c.slice(ROTA_DO_PORTAL.length) || '/';
+}
+
+/**
+ * Destino no BKO do admin do cliente que abriu um endereço do `/config` (desenho §8.3; spec §3, tabela do portal), pelo caminho
+ * e pelo `#`: `#integracao` e `#dados` (a aba Dados era o monitor) → Empresa › Integração; Licenças e Integração do portal novo
+ * → as mesmas do BKO; o resto (raiz, entrada, escolha da empresa, `#empresa`, lista e caminho desconhecido) → Dados cadastrais.
+ * `retorno`: a página de onde a guarda mandou para a entrada (`caminhoDeRetornoSeguro`); vale quando o caminho é a entrada, a
+ * raiz ou o próprio retorno (a entrada já navegou para ele, e o `#` ainda não chegou ao endereço).
+ */
+export function destinoDoClienteNoBko(caminho: string, hash = '', retorno: string | null = null): string {
+  let c = semPrefixo(caminho);
+  let h = hash;
+  if (retorno) {
+    const i = retorno.indexOf('#');
+    const doRetorno = semPrefixo(i < 0 ? retorno : retorno.slice(0, i));
+    if (c === semPrefixo(ENTRADA_DO_PORTAL) || c === '/' || c === doRetorno) {
+      c = doRetorno;
+      h = i < 0 ? '' : retorno.slice(i);
+    }
+  }
+  const aba = h.replace(/^#/, '');
+  if (c === BKO_EMPRESA_INTEGRACAO || c.startsWith(`${BKO_EMPRESA_INTEGRACAO}/`))
+    return BKO_EMPRESA_INTEGRACAO;
+  if (c === BKO_EMPRESA_LICENCAS || c.startsWith(`${BKO_EMPRESA_LICENCAS}/`)) return BKO_EMPRESA_LICENCAS;
+  if (/^\/empresas\/[^/]+$/.test(c) && (aba === 'integracao' || aba === 'dados'))
+    return BKO_EMPRESA_INTEGRACAO;
+  return BKO_EMPRESA_DADOS;
+}
+
+/**
+ * Endereço do BKO para o navegador. No host `config.` antigo, `/x` é reescrito para o portal: o BKO fica no `fdv.` do mesmo
+ * domínio (mesmo protocolo e porta). Nos outros hosts, o caminho basta (o BKO e o portal são a mesma origem, ADR 0071).
+ */
+export function enderecoDoBko(
+  destino: string,
+  local: { protocol: string; hostname: string; port?: string },
+): string {
+  const host = local.hostname.toLowerCase();
+  if (tipoDoHost(host) !== 'portal') return destino;
+  const porta = local.port ? `:${local.port}` : '';
+  return `${local.protocol}//fdv.${host.slice('config.'.length)}${porta}${destino}`;
+}
+
+/**
+ * Ficha antiga `/config/empresas/<id>` (time Macuxi): a rota nova equivalente, já com a empresa no endereço. `#integracao` e
+ * `#dados` → Integração; `#empresa`, sem `#` e o resto → Dados cadastrais.
+ */
+export function destinoDaFichaAntiga(id: string, hash = ''): string {
+  const aba = hash.replace(/^#/, '');
+  const base = aba === 'integracao' || aba === 'dados' ? CAMINHO_EMPRESA_INTEGRACAO : CAMINHO_EMPRESA_DADOS;
+  return comEmpresa(base, id);
+}
+
+/** Caminho do portal com a empresa no endereço (`?empresa=<id>`). */
+export const comEmpresa = (caminho: string, id: string): string =>
+  `${caminho}?empresa=${encodeURIComponent(id)}`;
+
+// ---------------------------------------------------------------------------------------------------------------- menu
+
+export interface ItemMenuPlataforma {
+  href: string;
+  rotulo: string;
+  testId: string;
+}
+export interface GrupoMenuPlataforma {
+  id: 'empresa' | 'plataforma';
+  titulo: string;
+  itens: readonly ItemMenuPlataforma[];
+}
+
+/** Menu do portal (spec §1 e §8): dois grupos, sem divisa; Empresa vale para a empresa do seletor. */
+export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
+  {
+    id: 'empresa',
+    titulo: 'Empresa',
+    itens: [
+      { href: CAMINHO_EMPRESA_DADOS, rotulo: 'Dados cadastrais', testId: 'portal.menu.empresa-dados' },
+      { href: CAMINHO_EMPRESA_LICENCAS, rotulo: 'Licenças', testId: 'portal.menu.empresa-licencas' },
+      { href: CAMINHO_EMPRESA_INTEGRACAO, rotulo: 'Integração', testId: 'portal.menu.empresa-integracao' },
+    ],
+  },
+  {
+    id: 'plataforma',
+    titulo: 'Plataforma',
+    itens: [
+      { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
+      { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
+      { href: CAMINHO_FRASES_CARGA, rotulo: 'Frases da carga', testId: 'portal.menu.frases-carga' },
+    ],
+  },
+];
+
+/** Item ativo pelo caminho (`/config/x` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
+export function itemAtivoDaPlataforma(caminho: string | null): string | null {
+  const bruto = caminho || '/';
+  const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  for (const g of MENU_PLATAFORMA) {
+    const i = g.itens.find((x) => c === x.href || c.startsWith(`${x.href}/`));
+    if (i) return i.href;
+  }
+  return null;
+}
+
+/** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */
+export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id'] {
+  return MENU_PLATAFORMA.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? 'plataforma';
+}
+
+/** As telas de Empresa usam a empresa do seletor; as de Plataforma valem para todas. */
+export const ehTelaDaEmpresa = (ativo: string | null): boolean => grupoDaPlataforma(ativo) === 'empresa';
+
+// ---------------------------------------------------------------------------------------------------------------- empresa atual
+
+export const CHAVE_EMPRESA_ATUAL = 'macuxi.portal.empresa-atual';
+
+const ID_VALIDO = /^[A-Za-z0-9-]{1,64}$/;
+
+/** `?empresa=<id>` do endereço, ou `null`. */
+export function empresaDoEndereco(busca: string): string | null {
+  const id = new URLSearchParams(busca).get('empresa');
+  return id && ID_VALIDO.test(id) ? id : null;
+}
+
+/** Busca sem o `empresa` (o seletor manda daí em diante; o F5 não volta a uma escolha antiga). */
+export function buscaSemEmpresa(busca: string): string {
+  const p = new URLSearchParams(busca);
+  p.delete('empresa');
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+function armazenamento(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+const ouvintes = new Set<() => void>();
+let versao = 0;
+
+export function lerEmpresaAtual(st: Storage | null = armazenamento()): string | null {
+  try {
+    const bruto = st?.getItem(CHAVE_EMPRESA_ATUAL) ?? null;
+    const id: unknown = bruto ? JSON.parse(bruto) : null;
+    return typeof id === 'string' && ID_VALIDO.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardarEmpresaAtual(id: string, st: Storage | null = armazenamento()) {
+  if (!ID_VALIDO.test(id)) return;
+  try {
+    // em JSON, como as outras chaves do portal na aba
+    st?.setItem(CHAVE_EMPRESA_ATUAL, JSON.stringify(id));
+  } catch {
+    // sem storage: a escolha vale até o F5
+  }
+  versao++;
+  for (const o of ouvintes) o();
+}
+
+/** Para `useSyncExternalStore`: muda a cada escolha. */
+export function assinarEmpresaAtual(ouvinte: () => void): () => void {
+  ouvintes.add(ouvinte);
+  return () => {
+    ouvintes.delete(ouvinte);
+  };
+}
+export const versaoDaEmpresaAtual = (): number => versao;
+
+/** Empresa do seletor: a guardada, se ainda está na lista; senão a primeira da lista (ordem da API). */
+export function empresaDoSeletor<T extends { id: string }>(
+  lista: readonly T[],
+  guardada: string | null,
+): T | null {
+  return lista.find((e) => e.id === guardada) ?? lista[0] ?? null;
+}
+
+/** Busca do seletor ("Buscar empresa ou código"): nome ou código, sem diferença de maiúsculas e acentos. */
+export function filtrarEmpresas<T extends { razao_social: string; codigo: string }>(
+  lista: readonly T[],
+  busca: string,
+): T[] {
+  const norm = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase();
+  const b = norm(busca.trim());
+  if (!b) return [...lista];
+  return lista.filter((e) => norm(e.razao_social).includes(b) || norm(e.codigo).includes(b));
+}
