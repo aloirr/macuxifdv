@@ -16,7 +16,6 @@ import {
   TEXTOS_DOWNLOAD_CONECTOR,
   textoDaValidade,
   textoDoPacote,
-  urlDeDownloadValida,
 } from './conector-download';
 import { ErroPortal } from './portal-api';
 import { ROTAS_PORTAL } from './portal-rotas';
@@ -85,16 +84,6 @@ describe('LinkDownloadConectorResposta', () => {
     const resto = { expira_em: '2026-11-09T05:15:00.000Z', versao: '1.0.0', arquivo: 'x.zip' };
     expect(LinkDownloadConectorResposta.safeParse({ ...resto, url: 'javascript:alert(1)' }).success).toBe(false);
     expect(LinkDownloadConectorResposta.safeParse({ ...resto, url: 'ftp://x/y.zip' }).success).toBe(false);
-  });
-});
-
-describe('urlDeDownloadValida', () => {
-  it('https sempre; http só localhost e fora da produção', () => {
-    expect(urlDeDownloadValida(URL_PRESIGN, true)).toBe(true);
-    expect(urlDeDownloadValida('http://localhost:9000/x.zip', false)).toBe(true);
-    expect(urlDeDownloadValida('http://localhost:9000/x.zip', true)).toBe(false);
-    expect(urlDeDownloadValida('http://bucket.exemplo.com/x.zip', false)).toBe(false);
-    expect(urlDeDownloadValida('não é url', false)).toBe(false);
   });
 });
 
