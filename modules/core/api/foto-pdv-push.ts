@@ -3,14 +3,14 @@
  * os bytes (`PUT /v1/arquivos/:id`). O servidor sempre revalida, item a item, cada um na própria transação:
  *  - carteira (RN-CORE-04): cliente fora da carteira = `FORA_DA_CARTEIRA`;
  *  - tipo vivo e ativo, senão 422 `FOTO_TIPO_NAO_ENCONTRADO`;
- *  - `podeEnviarFoto`: todo perfil só adiciona; a mais recente vale e a anterior ainda vai para `deleted_at` (até a migração do índice `cliente_foto_vigente_uk`);
+ *  - `podeEnviarFoto`: todo perfil só adiciona; RN-CORE-81: até 3 vivas por item (lock do item), a mais recente fica `vigente` e a 4ª exclui a mais antiga (`deleted_at` + `tx.descartarArquivos`);
  *  - `tx.registrarArquivo` com `perfis_leitura` do tipo (`perfisDeLeitura`): sensível só admin, analista, gerente e supervisor.
  * Idempotente pelo `id` (UUID do aparelho). Sem dado pessoal em log e sem evento.
  */
 import { ErroHttpModulo, type ContextoBase, type ItemPush, type Perfil, type ResultadoItemPush } from '@macuxi/platform-sdk';
 import type { ClienteFotoPush } from '../contracts';
 import { ERROS_FOTO_PDV } from '../contracts';
-import { idDoPayloadConfere, perfisDeLeitura, podeEnviarFoto } from '../domain';
+import { idDoPayloadConfere, limitarFotosDoItem, perfisDeLeitura, podeEnviarFoto } from '../domain';
 import { aceito, rejeitado, idDivergente, MENSAGEM_CLIENTE_NAO_ENCONTRADO, MENSAGEM_FORA_DA_CARTEIRA } from './push-resposta';
 
 
@@ -48,15 +48,30 @@ export async function receberFotosPdv(ctx: ContextoBase, itens: readonly ItemPus
           if (!cli) return rejeitado(item.id, 'FORA_DA_CARTEIRA', MENSAGEM_CLIENTE_NAO_ENCONTRADO);
           const tipo = (await db.query<TipoLinha>('select id, sensivel, fachada, ativo from core.foto_tipo where id = $1 and deleted_at is null', [p.foto_tipo_id])).rows[0];
           if (!tipo || !tipo.ativo) return rejeitado(item.id, ERROS_FOTO_PDV.tipoNaoEncontrado, 'Este tipo de foto não está mais disponível. Atualize os dados e tente de novo.');
-          const vigente = (await db.query<{ id: string }>('select id from core.cliente_foto where cliente_id = $1 and foto_tipo_id = $2 and deleted_at is null', [p.cliente_id, p.foto_tipo_id])).rows[0];
-          const pode = podeEnviarFoto(perfil, Boolean(vigente));
+          // RN-CORE-81: lock do item, para dois aparelhos não passarem de 3 ao mesmo tempo
+          await db.query('select pg_advisory_xact_lock(hashtext($1))', [`cliente_foto_item:${p.cliente_id}:${p.foto_tipo_id}`]);
+          const vivas = (await db.query<{ id: string; tirada_em: string | null; recebida_em: string; vigente: boolean }>(
+            `select id, to_char(tirada_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as tirada_em, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as recebida_em, vigente
+               from core.cliente_foto where cliente_id = $1 and foto_tipo_id = $2 and deleted_at is null`,
+            [p.cliente_id, p.foto_tipo_id],
+          )).rows;
+          const pode = podeEnviarFoto(perfil, vivas.length > 0);
           if (!pode.ok) return rejeitado(item.id, pode.codigo, pode.mensagem);
-          if (vigente) await db.query('update core.cliente_foto set deleted_at = now() where id = $1', [vigente.id]);
-          await db.query(
-            `insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por, tirada_em)
-             values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7) on conflict (id) do nothing`,
-            [p.id, p.cliente_id, p.foto_tipo_id, p.arquivo_id, p.origem, eu, p.tirada_em],
-          );
+          const nova = (
+            await db.query<{ recebida_em: string }>(
+              `insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por, tirada_em, vigente)
+               values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, false) on conflict (id) do nothing
+               returning to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as recebida_em`,
+              [p.id, p.cliente_id, p.foto_tipo_id, p.arquivo_id, p.origem, eu, p.tirada_em],
+            )
+          ).rows[0];
+          if (!nova) return aceito(item.id);
+          const { vigente, excluir } = limitarFotosDoItem(vivas, { id: p.id, tirada_em: p.tirada_em ? new Date(p.tirada_em).toISOString() : null, recebida_em: nova.recebida_em });
+          // ordem do índice único (uma vigente por item): desliga a antiga, exclui, liga a nova vigente
+          const antiga = vivas.find((f) => f.vigente && f.id !== vigente);
+          if (antiga) await db.query('update core.cliente_foto set vigente = false where id = $1', [antiga.id]);
+          if (excluir.length > 0) await db.query('update core.cliente_foto set deleted_at = now(), vigente = false where id = any($1::uuid[])', [excluir]);
+          await db.query('update core.cliente_foto set vigente = true where id = $1 and not vigente', [vigente]);
           await tx.registrarArquivo({
             id: p.arquivo_id,
             finalidade: 'pdv',
@@ -66,6 +81,7 @@ export async function receberFotosPdv(ctx: ContextoBase, itens: readonly ItemPus
             tipo: 'image/jpeg',
             perfis_leitura: (perfisDeLeitura(tipo) as readonly Perfil[] | null),
           });
+          if (excluir.length > 0) await tx.descartarArquivos?.({ entidade: 'cliente_foto', entidade_ids: excluir });
           return aceito(item.id);
         }),
       );

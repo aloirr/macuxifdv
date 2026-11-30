@@ -60,7 +60,7 @@ export class AmbienteBanco {
     await this.admin.query(sql, valores);
   }
 
-  ctx(u: UsuarioAutenticado, extra: { dependencias?: Record<string, string[]> } = {}): ContextoBase {
+  ctx(u: UsuarioAutenticado, extra: { dependencias?: Record<string, string[]>; carteira?: ReadonlySet<string> } = {}): ContextoBase {
     const tx = {
       publicar: async (def: { nome: string }, payload: Record<string, unknown>) => {
         this.eventos.push({ nome: def.nome, payload });
@@ -90,11 +90,16 @@ export class AmbienteBanco {
               );
               return { criado: (r.rowCount ?? 0) > 0 };
             },
+            // como o `outbox.ts` da API: descarta (deleted_at) os arquivos do módulo ligados à entidade, na mesma transação
+            descartarArquivos: async (alvo: { entidade: string; entidade_ids: readonly string[] }) => {
+              const r = await c.query("update plataforma.arquivo set deleted_at = now() where modulo = 'core' and entidade = $1 and entidade_id = any($2::uuid[]) and deleted_at is null", [alvo.entidade, alvo.entidade_ids]);
+              return { descartados: r.rowCount ?? 0 };
+            },
           });
           return r;
         }),
       usuariosVisiveis: () => usuariosVisiveisDoUsuario(u, this.acesso),
-      carteira: async () => 'tenant' as const,
+      carteira: async () => extra.carteira ?? ('tenant' as const),
       parametros: () => ({}),
       log: { info: log, warn: log, error: log },
     } as unknown as ContextoBase;
