@@ -1,0 +1,67 @@
+/** RN-CORE-81 (T-0200): regras de tela das fotos do cliente no BKO (legenda, contador, setas, teclado, cartões). */
+import { describe, expect, it, vi } from 'vitest';
+import type { ResumoFotosCliente } from '../../contracts';
+import { acaoDaTecla, cartoesVisiveis, contadorDoAmpliar, dataHoraDaFoto, legendaDaFoto, ligarTecladoDoAmpliar, setasDoAmpliar } from './fotos-cliente';
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const item = (nome: string, pode_abrir: boolean): ResumoFotosCliente['itens'][number] => ({ tipo_id: ID, nome, obrigatorio: false, sensivel: !pode_abrir, fachada: false, situacao: 'falta', arquivo_id: null, pode_abrir, fotos: [] });
+
+describe('RN-CORE-81: fotos do cliente no BKO', () => {
+  it('RN-CORE-81: data e hora no fuso do tenant (UTC-4 em Manaus)', () => {
+    expect(dataHoraDaFoto('2026-11-26T18:32:00Z', 'America/Manaus')).toBe('26/11/2026 14:32');
+    expect(dataHoraDaFoto('2026-11-27T02:05:00Z', 'America/Manaus')).toBe('26/11/2026 22:05');
+  });
+  it('RN-CORE-81: legenda "data hora · Nome"; sem autor, só data e hora, sem traço', () => {
+    expect(legendaDaFoto({ tirada_em: '2026-11-26T18:32:00Z', enviado_por_nome: 'Fulano Teste' }, 'America/Manaus')).toBe('26/11/2026 14:32 · Fulano Teste');
+    expect(legendaDaFoto({ tirada_em: '2026-11-26T18:32:00Z', enviado_por_nome: null }, 'America/Manaus')).toBe('26/11/2026 14:32');
+  });
+  it('RN-CORE-81: "n de 3" só com 2 ou mais fotos', () => {
+    expect(contadorDoAmpliar(0, 1)).toBeNull();
+    expect(contadorDoAmpliar(1, 3)).toBe('2 de 3');
+  });
+  it('RN-CORE-81: setas somem nas pontas e com 1 foto', () => {
+    expect(setasDoAmpliar(0, 1)).toEqual({ anterior: false, proxima: false });
+    expect(setasDoAmpliar(0, 3)).toEqual({ anterior: false, proxima: true });
+    expect(setasDoAmpliar(1, 3)).toEqual({ anterior: true, proxima: true });
+    expect(setasDoAmpliar(2, 3)).toEqual({ anterior: true, proxima: false });
+  });
+  it('RN-CORE-81: ← → trocam, param nas pontas, Esc fecha', () => {
+    expect(acaoDaTecla('ArrowRight', 0, 3)).toEqual({ tipo: 'ir', indice: 1 });
+    expect(acaoDaTecla('ArrowLeft', 2, 3)).toEqual({ tipo: 'ir', indice: 1 });
+    expect(acaoDaTecla('ArrowLeft', 0, 3)).toBeNull();
+    expect(acaoDaTecla('ArrowRight', 2, 3)).toBeNull();
+    expect(acaoDaTecla('Escape', 1, 3)).toEqual({ tipo: 'fechar' });
+    expect(acaoDaTecla('a', 1, 3)).toBeNull();
+  });
+  it('RN-CORE-38: o cartão do tipo que o perfil não abre fica escondido', () => {
+    const r: ResumoFotosCliente = { itens: [item('Fachada', true), item('CNH', false)], faltam_obrigatorias: 0 };
+    expect(cartoesVisiveis(r).map((c) => c.nome)).toEqual(['Fachada']);
+  });
+  it('RN-CORE-81: o teclado liga na captura (Esc não fecha a gaveta de trás) e, ao fechar, o foco volta ao gatilho', () => {
+    const alvo = new EventTarget();
+    const adicionar = vi.spyOn(alvo, 'addEventListener');
+    const gatilho = { focus: vi.fn() };
+    const aoFechar = vi.fn();
+    const aoIr = vi.fn();
+    let indice = 1;
+    const ponte = { addEventListener: (t: 'keydown', f: (e: never) => void, o: { capture: boolean }) => alvo.addEventListener(t, f as EventListener, o), removeEventListener: (t: 'keydown', f: (e: never) => void, o: { capture: boolean }) => alvo.removeEventListener(t, f as EventListener, o) };
+    const desligar = ligarTecladoDoAmpliar(ponte as never, { ler: () => ({ indice, total: 3 }), aoFechar, aoIr, gatilho });
+    expect(adicionar.mock.calls[0]?.[2]).toEqual({ capture: true });
+    const tecla = (key: string) => {
+      const e = Object.assign(new Event('keydown', { cancelable: true }), { key });
+      alvo.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(tecla('ArrowRight')).toBe(true);
+    expect(aoIr).toHaveBeenLastCalledWith(2);
+    indice = 2;
+    expect(tecla('ArrowRight')).toBe(false);
+    expect(tecla('Escape')).toBe(true);
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+    expect(gatilho.focus).not.toHaveBeenCalled();
+    desligar();
+    expect(gatilho.focus).toHaveBeenCalledTimes(1);
+    tecla('Escape');
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+  });
+});
