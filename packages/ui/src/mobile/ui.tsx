@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { acusarPrefixoDeAviso } from '../comum/aviso';
 import { DentroDeCartao, useDentroDeCartao } from './base';
 import { leituraDosCodigos, partesDosCodigos, SEPARADOR_CODIGOS, type CodigosDoCliente } from '../comum/codigos-cliente';
 import { TrechosDosCodigos } from './codigos-cliente-rn';
@@ -107,6 +108,7 @@ export function Screen({
   onRefresh,
   contentStyle,
   cabecalho,
+  rodape,
   testID,
 }: {
   children: ReactNode;
@@ -117,6 +119,11 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
   /** Faixa Azul noite com o título da tela (marca v1). Sem ela, a tela fica como antes. */
   cabecalho?: PropsCabecalhoTela;
+  /**
+   * Regra 12 (30/11/2026): a `BarraDeAcoes` da tela, presa ao pé, fora da rolagem (docs/design/v1044-entrada-sem-empresa.md
+   * §6). Com o teclado aberto, sobe com a área da tela (o `AcimaDoTeclado` do shell). Sem ela, a tela fica como antes.
+   */
+  rodape?: ReactNode;
   testID?: string;
 }) {
   const insets = useSafeAreaInsets();
@@ -130,11 +137,12 @@ export function Screen({
       {children}
     </ScrollView>
   );
-  if (!cabecalho) return rolavel;
+  if (!cabecalho && !rodape) return rolavel;
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
-      <CabecalhoTela {...cabecalho} />
+      {cabecalho ? <CabecalhoTela {...cabecalho} /> : null}
       {rolavel}
+      {rodape}
     </View>
   );
 }
@@ -245,12 +253,15 @@ export function Button({
         style,
       ]}>
       {loading ? <ActivityIndicator color={v.fg} size="small" /> : desenharIcone ? desenharIcone(v.fg) : icon ? <Icon name={icon} size={tamIcone} color={v.fg} /> : null}
-      <Text style={[styles.buttonText, { color: v.fg, fontSize: grande ? 16 : 14 }, textStyle]} numberOfLines={1}>
+      <Text style={[styles.buttonText, PESO_SECUNDARIO.has(variant) && fonte.medium, { color: v.fg, fontSize: grande ? 16 : 14 }, textStyle]} numberOfLines={1}>
         {label}
       </Text>
     </Pressionavel>
   );
 }
+
+/** MC-2099 (manual §5.2): o texto do secundário (contorno) é 500, ênfase leve; as demais variantes seguem em 600. */
+const PESO_SECUNDARIO: ReadonlySet<ButtonVariant> = new Set<ButtonVariant>(['outline', 'outlineDark']);
 
 /** Variantes antigas → níveis do guia (T-0072). */
 const BUTTON: Record<ButtonVariant, { bg: string; fg: string; border: string; borderWidth: number }> = {
@@ -331,9 +342,13 @@ export function Chip({
 /**
  * Aviso em faixa. `anunciar` (T-0088): o leitor de tela lê o aviso quando ele aparece ou muda (região viva educada no
  * Android); use nos avisos que surgem sozinhos (sem sinal, índice sendo organizado, falha), não nos fixos da tela.
+ * T-0209 (ADR 0078 D6): o texto não começa por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."; em desenvolvimento
+ * o Banner acusa no console (`temPrefixoDeAviso`). Atenção em `warning` no `warningBg` (6,38:1; MC-2097), igual ao
+ * `toneColors.warning` e ao `Notice` da web.
  */
 export function Banner({ children, icon = 'wifiOff', tone = 'warning', testID, anunciar = false }: { children: ReactNode; icon?: IconName; tone?: 'warning' | 'success' | 'danger'; testID?: string; anunciar?: boolean }) {
-  const c = tone === 'warning' ? { bg: colors.warningBg, fg: colors.warningInk } : tone === 'success' ? { bg: colors.successBg, fg: colors.success } : { bg: colors.dangerBg, fg: colors.danger };
+  acusarPrefixoDeAviso(children, 'Banner');
+  const c = tone === 'warning' ? { bg: colors.warningBg, fg: colors.warning } : tone === 'success' ? { bg: colors.successBg, fg: colors.success } : { bg: colors.dangerBg, fg: colors.danger };
   return (
     <View testID={testID} style={[styles.banner, { backgroundColor: c.bg }]} {...(anunciar ? { accessible: true, accessibilityLiveRegion: 'polite' as const } : {})}>
       <View style={{ marginTop: 1 }}>

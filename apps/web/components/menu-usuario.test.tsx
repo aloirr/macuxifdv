@@ -54,9 +54,8 @@ describe('gavetas', () => {
     expect(html).not.toContain('trocar-senha.codigo');
   });
 
-  it('sessão antiga do BKO: pede o código da empresa (sem o e-mail)', () => {
-    const bko = renderToStaticMarkup(<GavetaTrocarSenha aberta troca={{ pedirCodigo: true, enviar: async () => true }} onFechar={nada} onTrocada={nada} />);
-    expect(bko).toContain('trocar-senha.codigo');
-    expect(bko).not.toContain('trocar-senha.email');
+  it('T-0209: a gaveta nunca pede o código da empresa (nem na sessão de antes da v1.0.34)', () => {
+    const bko = renderToStaticMarkup(<GavetaTrocarSenha aberta troca={{ enviar: async () => true }} onFechar={nada} onTrocada={nada} />);
+    expect(bko).not.toMatch(/trocar-senha\.codigo|[Cc]ódigo da empresa/);
   });
 });
