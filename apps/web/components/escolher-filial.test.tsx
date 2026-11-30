@@ -129,6 +129,13 @@ describe('Escolha a sua filial (spec §5)', () => {
     expect(tela({ escolhida: BV.id, salvando: true })).toContain('Salvando…');
   });
 
+  it('T-0223: filiais em ordem alfabética do pt-BR, mesmo fora de ordem na resposta (acento e maiúscula não contam)', () => {
+    const AGUA = { id: '7d1c2a4e-2f0b-4c55-9a1e-0b6d1f2e3a03', nome: 'Água Boa' };
+    const html = tela({ filiais: [MAO, BV, AGUA] });
+    const ordem = [...html.matchAll(/<option value="[^"]+">([^<]+)</g)].map((m) => m[1]);
+    expect(ordem).toEqual(['Água Boa', 'Boa Vista', 'Manaus']);
+  });
+
   it('16c empresa sem filial: o aviso e o "Tentar de novo", sem campo e sem Salvar', () => {
     const html = tela({ estado: 'sem_filiais', filiais: [] });
     expect(html).toContain('Envie as filiais pela carga do ERP.');

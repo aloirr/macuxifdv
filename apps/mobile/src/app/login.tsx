@@ -29,7 +29,7 @@ import {
   type CamposLogin,
 } from '@macuxi/core/app';
 import type { FakeUser } from '@macuxi/core/contracts';
-import { ehUsuarioSemFilial, entraEm, ErroHttp, MENSAGEM_USUARIO_SEM_FILIAL, PERFIS, type Perfil } from '@macuxi/platform-sdk';
+import { ehUsuarioSemFilial, entraEm, ErroHttp, MENSAGEM_USUARIO_SEM_FILIAL, type Perfil } from '@macuxi/platform-sdk';
 import { Banner, Card, colors, fonte, Icon, initials, RodapeLegal, rotuloDoPerfil, Screen, type as t } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,15 +39,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AcimaDoTeclado } from '@/components/acima-do-teclado';
 import { FaixaDoLogin } from '@/components/faixa-login';
 import { TelaEntrada } from '@/components/tela-entrada';
-import { ondeOPerfilEntra } from '@/lib/acesso';
+import { ondeOPerfilEntra, ordenarUsuariosDaDemo } from '@/lib/acesso';
 import { ESPERA_BARRA_SERVIDOR_MS, ROTULO_SERVIDOR, servidorNaAbertura, TEMPO_SERVIDOR_ABERTURA_MS } from '@/lib/entrada';
 import { areaDaFaixa, ETAPA_INICIAL, etapaDeVolta, propsDoLogin, type EtapaLogin } from '@/lib/etapa-login';
 import { guardarAvisoPosLogin } from '@/lib/aviso-pos-login';
 import { avisoDeServidorNoLogin, mensagemServidorFalhou } from '@/lib/endereco-do-build';
 import { ApiClient, errorMessage } from '@/services/api';
 import { usePlataforma, usuarioDaFaseM } from '@/state/plataforma';
-
-const ordem = (p: Perfil | null) => (p ? PERFIS.indexOf(p) : PERFIS.length);
 
 /** Teclado aberto? Com ele aberto a barra de navegação fica coberta e o espaço dela não é somado. */
 function useTecladoAberto() {
@@ -263,7 +261,7 @@ function LoginDemo() {
     }
   };
 
-  const todos = (users ?? []).map(usuarioDaFaseM).sort((a, b) => ordem(a.perfil) - ordem(b.perfil));
+  const todos = ordenarUsuariosDaDemo((users ?? []).map(usuarioDaFaseM));
   const sellers = todos.filter((u) => entraEm(variante, u.perfil));
   const others = todos.filter((u) => !entraEm(variante, u.perfil));
   const rotulo = (p: Perfil | null) => (p ? rotuloDoPerfil(p) : 'Perfil desconhecido');
