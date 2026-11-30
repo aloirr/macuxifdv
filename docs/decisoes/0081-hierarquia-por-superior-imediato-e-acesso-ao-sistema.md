@@ -15,6 +15,8 @@
 - **Regras**: cria RN-CORE-83 a RN-CORE-90; revê RN-CORE-55 e a fonte da RN-CORE-04; mantém RN-CORE-04, RN-CORE-35, RN-CORE-56, RN-INT-04, RN-PLA-02/04.
 - **Migrações**: 0115 e 0116 (reservadas no quadro; renumeradas de 0116 e 0117 em 30/11 ~18h30, porque a v1.0.44 ocupa 0110 a 0114
   e o migrador recusa buraco).
+- **Revisão 3** (30/11, revisão final do engenheiro, [T-0214-revisao](../desenho/T-0214-revisao.md)): sync pela entidade
+  `usuario_hierarquia`, eventos sem consumidor e o aviso aos aparelhos pelo sync de sempre (D7).
 - **Revisão 2** (30/11 ~19h): Q1 (vendedor direto do gerente), H3 a H5 do dono do produto (~16h: "H3 copia do pedido / H4 só a
   equipe dele / H5 sim, só na equipe dele"), renumeração, ciclo longo e acesso do Hub só na criação.
 
@@ -100,14 +102,22 @@ muda para o usuário no dia do deploy, e a partir dele o passado fica fixo.
 - HTTP do Core: acréscimos opcionais (`superior_id`, `acessa_sistema`, `gerente_nome`, `subordinados`) e rotas novas
   (`usuarios/:id/acesso`, `usuarios/superiores-possiveis`, `carteira/movimentos`, `carteira/movimentos/previa`, `empresa/cadastro`).
   `supervisor_id`/`gerente_id` no corpo de criar e editar usuário ficam aceitos só na v1.0.46 (aba aberta durante o deploy).
-- Eventos novos `core.carteira.transferida@1` e `core.usuario.hierarquia_alterada@1` (consumidor: o próprio Core, que avisa os
-  aparelhos afetados para sincronizar). `core.meta.definida@1` ganha `supervisor_id` e `gerente_id` opcionais (compatível). Sem evento
-  de "acesso alterado" (ninguém precisa reagir).
-- Sync: `usuario` ganha `superior_id` e `gerente_id` opcionais (como a filial na T-0176); `carteira` não muda; pedido, meta e
-  movimentos ficam fora do aparelho. O APK v1.0.45 continua funcionando; não há atualização obrigatória por causa disto.
+- Eventos novos `core.carteira.transferida@1` e `core.usuario.hierarquia_alterada@1`, **sem consumidor na v1.0.46** (fato de negócio
+  publicado na transação, como `core.tarefa.cancelada@1`). `core.meta.definida@1` ganha `supervisor_id` e `gerente_id` opcionais
+  (compatível). Sem evento de "acesso alterado" (ninguém precisa reagir).
+- **Aviso aos aparelhos** (revisão final, 30/11): não há push nem notificação novos. O aparelho fica sabendo pelo sync de sempre: a
+  carteira transferida chega como vínculo encerrado (`deleted_at`) e vínculo novo na entidade `carteira`, e a troca de superior ou de
+  gerente herdado anda o `updated_at` da `core.v_usuario_hierarquia`; os dois aparecem no próximo `GET /v1/sync/novidades`
+  (RN-CORE-23), como qualquer mudança de carteira feita hoje pelo BKO. Um aviso visível ("Sua carteira mudou") seria texto de tela
+  novo, fora do que o dono do produto decidiu; se ele pedir, o consumidor dos dois eventos é o lugar.
+- Sync: entidade nova de pull **`usuario_hierarquia`** (`{ id, updated_at, deleted_at, external_id, superior_id, gerente_id }`, escopo
+  `usuarios`, lida da view), e não colunas novas em `usuario`: o `UsuarioSyncSchema` é estrito e o APK v1.0.45 recusaria a linha.
+  O APK anterior não pede a entidade nova. `carteira` não muda; pedido, meta e movimentos ficam fora do aparelho. O APK v1.0.45
+  continua funcionando; não há atualização obrigatória por causa disto.
 - Hub: `VendedorPayload` ganha `supervisor_external_id` e `gerente_external_id` opcionais, no mesmo
-  `integracao.vendedor.atualizado@1` (acréscimo compatível, sem nova versão; ausente = não altera). Avisos de linha novos
-  `hierarquia_incompleta` e `gerente_divergente`. Gerente sozinho grava o gerente como superior do vendedor sem supervisor (Q1).
+  `integracao.vendedor.atualizado@1` (acréscimo compatível, sem nova versão; ausente = não altera). A regra é do Core (consumidor
+  do evento); o que ele não grava (`hierarquia_incompleta`, `gerente_divergente`, código desconhecido) vai ao log por linha, só com o
+  código do ERP. Gerente sozinho grava o gerente como superior do vendedor sem supervisor (Q1), sem aviso.
 - Consultas novas (ADR 0012): `core.hierarquia_do_usuario@1` (Vendedor, obrigatória) e `vendedor.fotografia_do_pedido@1` (Core,
   opcional).
 
