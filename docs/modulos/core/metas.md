@@ -1,7 +1,7 @@
 # Metas e indicadores (RF-CORE-08; RN-CORE-20 a 22) — T-0020 fase 1
 
 ## O que existe
-- **Domínio** (`modules/core/domain/metas.ts`): `indicadoresDoPeriodo`, `realizadoPorTipo` (domain/apuracao.ts), `realizadoDosDiarios`, `necessidadeDiaria`, `painelDeMetas` e `painelDoUsuario` (entrada única: linhas no formato do sync). A base e o líquido faturado ficam no contrato (`contracts/meta.ts`): `baseDoTipoDaMeta`, `baseDoPainel`, `liquidoFaturado`; o realizado de venda no Início é limitado a ≥ 0 (RN-CORE-21).
+- **Domínio** (`modules/core/domain/metas.ts`): `indicadoresDoPeriodo`, `realizadoPorTipo` (domain/apuracao.ts), `realizadoDosDiarios`, `necessidadeDiaria`, `painelDeMetas` e `painelDoUsuario` (entrada única: linhas no formato do sync). O realizado de venda no Início é limitado a ≥ 0 (RN-CORE-21).
 - **Sync (pull, escopo `usuarios`)**: `meta` (periodo ≥ mês anterior) e `indicador_diario` (data ≥ 1º dia do mês anterior). `rota_parada` e `visita` já existiam (T-0018).
 - **API**: `GET /v1/core/metas`, `PUT /v1/core/metas/:usuarioId/:periodo` (ação `meta.editar`: gerente, analista, admin; publica `core.meta.definida@1` só quando o valor ou o tipo muda, com `tipo` opcional `'pedido' | 'faturamento'` (T-0210, aditivo); audita), `GET /v1/core/indicadores`. Fora do escopo de equipe = 404.
 - **App** (offline): bloco "Indicadores do mês" na aba Metas (`app/components/painel-metas.tsx`), conta em `app/lib/metas-local.ts` sobre as linhas do aparelho mais check-ins ainda na fila.
