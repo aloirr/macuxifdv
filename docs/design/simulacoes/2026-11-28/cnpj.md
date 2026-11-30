@@ -21,10 +21,4 @@
 - O estado válido não ganha marca. Só o erro aparece.
 - No Campo há um botão só, Salvar, no rodapé. No BKO, Cancelar e Salvar ficam juntos embaixo.
 
-## Para o Alexandre confirmar
-1. **Texto da observação automática.** A simulação usa a linha que o sistema já escreve (RN-CORE-17): "Cadastro incompleto: falta
-   CNPJ/CPF.". O pedido citava "sem CNPJ ou CPF não fatura". Essa frase explica o sistema, e foi uma frase assim que saiu na
-   RD-0183. Ficamos com a linha de hoje?
-2. **Pré-cadastro do app sem CNPJ.** Hoje a RN-CORE-79 exige o CNPJ/CPF no pré-cadastro: o Salvar mostra "Obrigatório" e não
-   salva. A simulação 3 segue a T-0203: salva e entra como cadastro incompleto. Isso muda a RN-CORE-79 (modulo-core). Confirmar.
-3. **CNPJ inválido.** Ele não salva, porque o erro está na tela. Pela RN-INT-14, o inválido vindo do ERP conta como ausente.
+Confirmado pelo Alexandre em 30/11, às 08h07 (Manaus): os 3 pontos (RN-CORE-17 e RN-CORE-79 no doc 03).
