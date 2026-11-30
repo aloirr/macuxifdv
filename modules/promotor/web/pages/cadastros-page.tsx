@@ -9,6 +9,7 @@
  */
 import { usePode } from '@macuxi/platform-sdk/react';
 import { downloadBlob, errorMessage, useSession } from '@macuxi/platform-sdk/web';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import {
   Button,
   CampoFormulario,
@@ -399,7 +400,7 @@ function FormularioGaveta({ cadastro, estado, categorias, concorrentes, aoFechar
             <CampoFormulario rotulo="Concorrente" erro={erro('concorrente_id')}>
               <select className={CLASSE_CAMPO} aria-invalid={invalido('concorrente_id')} value={f.concorrente_id} data-testid="cadastros-trade.campo-concorrente" onChange={(e) => muda({ concorrente_id: e.target.value })}>
                 <option value="">Escolha…</option>
-                {concorrentesVivos.map((c) => <option key={c.id} value={c.id}>{String(c.nome)}</option>)}
+                {ordenarPorRotulo(concorrentesVivos, (c) => String(c.nome)).map((c) => <option key={c.id} value={c.id}>{String(c.nome)}</option>)}
               </select>
             </CampoFormulario>
             <CampoFormulario rotulo="Produto nosso comparado (identificador)" opcional erro={erro('produto_id')}>
@@ -416,7 +417,7 @@ function FormularioGaveta({ cadastro, estado, categorias, concorrentes, aoFechar
           <CampoFormulario rotulo="Categoria" opcional={cadastro !== 'meta_share'} erro={erro('categoria_gondola_id')}>
             <select className={CLASSE_CAMPO} aria-invalid={invalido('categoria_gondola_id')} value={f.categoria_gondola_id} data-testid="cadastros-trade.campo-categoria" onChange={(e) => muda({ categoria_gondola_id: e.target.value })}>
               <option value="">{cadastro === 'meta_share' ? 'Escolha…' : 'Nenhuma'}</option>
-              {categoriasVivas.map((c) => <option key={c.id} value={c.id}>{String(c.nome)}</option>)}
+              {ordenarPorRotulo(categoriasVivas, (c) => String(c.nome)).map((c) => <option key={c.id} value={c.id}>{String(c.nome)}</option>)}
             </select>
           </CampoFormulario>
         )}
