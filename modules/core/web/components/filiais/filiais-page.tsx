@@ -191,7 +191,6 @@ function FiliaisConteudo() {
         titulo={lista.data ? rotuloComContagem('Filiais', itens.length) : 'Filiais'}
         topo={
           <>
-            {!pode && <Notice tone="info">Só analista e administrador editam filiais. Você pode consultar.</Notice>}
             {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
           </>
         }

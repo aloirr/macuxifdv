@@ -220,7 +220,6 @@ function CarteiraConteudo() {
         titulo={usuario && lista.data ? rotuloComContagem('Carteira', itens.length) : 'Carteira'}
         topo={
           <>
-            {!pode && <Notice tone="info">Só analista e administrador alteram a carteira. Você pode consultar.</Notice>}
             {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
           </>
         }

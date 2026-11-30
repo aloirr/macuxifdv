@@ -65,16 +65,15 @@ function ClientesConteudo() {
 
   // a correção lê o pré-cadastro (`cliente.pre_cadastro_recusados`) e reenvia (`cliente.pre_cadastro_corrigir`); a API revalida
   const janela = janelaDaUrl(params, { podeNovo, podeEditar: podeCorrigir && podeRecusados });
-  const acoesDaPagina: AcaoDoMenu[] =
-    aba === ABA_PRE_CADASTROS ? [{ id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => void qc.invalidateQueries({ queryKey: CHAVE_RECUSADOS }), testId: 'clientes.atualizar' }] : [];
-  const rodape = <RodapeCadastro acoes={acoesDaPagina} novo={podeNovo ? { aoClicar: () => mudar({ novo: '1', editar: null }), testId: 'clientes.novo' } : undefined} testId="clientes.rodape" />;
+  const acoesDosRecusados: AcaoDoMenu[] = [{ id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => void qc.invalidateQueries({ queryKey: CHAVE_RECUSADOS }), testId: 'clientes.atualizar' }];
+  // aba Farol: as ações (Parâmetros do farol, Atualizar, Exportar CSV) vêm do próprio Farol, que guarda a lista e a consulta
+  const rodapeCom = (acoesDaPagina: AcaoDoMenu[]) => <RodapeCadastro acoes={acoesDaPagina} novo={podeNovo ? { aoClicar: () => mudar({ novo: '1', editar: null }), testId: 'clientes.novo' } : undefined} testId="clientes.rodape" />;
   const janelaAberta = janela && <JanelaPreCadastro key={janela.tipo === 'editar' ? janela.id : 'novo'} modo={janela} api={api} fuso={fuso} aoFechar={() => mudar(LIMPAR_JANELA)} />;
 
   if (aba === 'farol') {
     return (
       <>
-        <FarolConteudo abas={abas} />
-        {rodape}
+        <FarolConteudo abas={abas} rodape={rodapeCom} />
         {janelaAberta}
       </>
     );
@@ -88,7 +87,7 @@ function ClientesConteudo() {
           <PreCadastrosRecusados filtros={filtrosRecusadosDaUrl(params)} mudar={mudar} aoEditar={(id) => mudar({ editar: id, novo: null })} api={api} />
         </PainelAba>
       </div>
-      {rodape}
+      {rodapeCom(acoesDosRecusados)}
       {janelaAberta}
     </>
   );
