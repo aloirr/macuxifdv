@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { acaoAoFechar, focoInicialDaJanela, larguraDaJanela, SELETORES_DO_FOCO_DA_JANELA, textoDeSalvo, TEXTOS_JANELA } from './janela-cadastro';
-import { CabecalhoDoDialog, classesDoDialog, type CaixaDoFoco } from './overlay';
+import { acaoAoFechar, focoInicialDaJanela, larguraDaJanela, SELETORES_DO_FOCO_DA_JANELA, textoDeSalvo } from './janela-cadastro';
+import { CabecalhoDoDialog, classesDoDialog, ConfirmarPerigo, type CaixaDoFoco } from './overlay';
 
 const lista = (c: string) => c.split(/\s+/);
 
@@ -23,13 +23,7 @@ describe('JanelaCadastro: tamanho', () => {
   });
 });
 
-describe('JanelaCadastro: textos e fechar', () => {
-  it('Salvar e Cancelar; "Descartar as alterações?"', () => {
-    expect(TEXTOS_JANELA.salvar).toBe('Salvar');
-    expect(TEXTOS_JANELA.cancelar).toBe('Cancelar');
-    expect(TEXTOS_JANELA.descartarTitulo).toBe('Descartar as alterações?');
-    expect(TEXTOS_JANELA.descartar).toBe('Descartar');
-  });
+describe('JanelaCadastro: fechar', () => {
   it('sem alteração, X, Esc e Cancelar fecham; com alteração, perguntam', () => {
     expect(acaoAoFechar(false)).toBe('fechar');
     expect(acaoAoFechar(true)).toBe('confirmar');
@@ -96,5 +90,15 @@ describe('CabecalhoDoDialog com o X', () => {
     expect(lista(String(no.props.className))).toEqual(expect.arrayContaining(['border-b', 'border-line', 'bg-surface']));
     const [, botao] = filhos(no) as No[];
     expect(botao?.props['aria-label']).toBe('Fechar painel');
+  });
+});
+
+describe('ConfirmarPerigo (Descartar e ConfirmarExclusao)', () => {
+  it('a ação (perigo) e o Cancelar, os dois com 44 px abaixo de 640 px', () => {
+    const no = ConfirmarPerigo({ open: true, titulo: 'T', rotulo: 'Descartar', aoConfirmar: () => undefined, onClose: () => undefined, testIds: { confirmar: 'c', cancelar: 'x' } }) as unknown as No;
+    const [acao, cancelar] = filhos(no.props.footer as No) as No[];
+    expect(acao?.props.variant).toBe('danger');
+    expect(cancelar?.props.variant).toBeUndefined();
+    for (const b of [acao, cancelar]) expect(lista(String(b?.props.className))).toContain('max-sm:h-11');
   });
 });

@@ -8,9 +8,9 @@
  *   a de perigo em vermelho (o diálogo fica com a tela). "Ações ▾" só com 2 ações ou mais.
  */
 
-import { classesDoBotao } from './ui';
+import { classesDoBotao, CONTORNO_SECUNDARIO, FOCO_VISIVEL, TAMANHO_BOTAO_MD } from './ui';
 
-export type VarianteDoMenu ='icone' | 'linha' | 'rodape';
+export type VarianteDoMenu = 'icone' | 'linha' | 'rodape';
 
 /** Texto escrito no botão do menu (a seta vem do ícone). */
 export const ROTULO_ACOES = 'Ações';
@@ -24,16 +24,14 @@ export function formaDoMenu(quantidade: number, variante: VarianteDoMenu = 'icon
   return 'escrita';
 }
 
-const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
-
 /** Botão "Ações ▾": secundário, peso 500; a altura acompanha o lugar (linha 36 px, rodapé 42 px; 44 px abaixo de 768 px). */
 export function classesDoBotaoAcoes(variante: Exclude<VarianteDoMenu, 'icone'>, aberto = false): string {
-  const tamanho = variante === 'rodape' ? 'h-[42px] rounded-xl pr-3 pl-4' : 'h-9 rounded-[10px] pr-2.5 pl-3';
+  const tamanho = variante === 'rodape' ? `${TAMANHO_BOTAO_MD} pr-3 pl-4` : 'h-9 rounded-[10px] pr-2.5 pl-3';
   return [
-    'inline-flex shrink-0 items-center justify-center gap-1 border border-field text-[15px] font-medium whitespace-nowrap text-ink transition-colors max-md:h-11 hover:bg-neutral-soft',
+    `inline-flex shrink-0 items-center justify-center gap-1 ${CONTORNO_SECUNDARIO} text-[15px] font-medium whitespace-nowrap transition-colors max-md:h-11 hover:bg-neutral-soft`,
     tamanho,
     aberto ? 'bg-neutral-soft' : 'bg-surface',
-    FOCO,
+    FOCO_VISIVEL,
   ].join(' ');
 }
 
@@ -44,7 +42,7 @@ export function classesDoBotaoAcoes(variante: Exclude<VarianteDoMenu, 'icone'>, 
 export function classesDaAcaoEscrita(variante: Exclude<VarianteDoMenu, 'icone'>, perigo = false): string {
   const cor = perigo ? 'text-danger' : variante === 'linha' ? 'text-accent-ink' : 'text-ink';
   if (variante === 'linha')
-    return `inline-flex min-h-9 items-center rounded-md px-2 text-[15px] font-semibold whitespace-nowrap ${cor} underline-offset-2 hover:underline max-md:min-h-11 disabled:cursor-not-allowed disabled:text-texto-apoio disabled:no-underline ${FOCO}`;
+    return `inline-flex min-h-9 items-center rounded-md px-2 text-[15px] font-semibold whitespace-nowrap ${cor} underline-offset-2 hover:underline max-md:min-h-11 disabled:cursor-not-allowed disabled:text-texto-apoio disabled:no-underline ${FOCO_VISIVEL}`;
   // O secundário do kit (`classesDoBotao`), com 44 px abaixo de 768 px; o de perigo troca só a cor do texto.
   const botao = classesDoBotao('secondary').replace(/(^|\s)text-ink(?=\s|$)/, `$1${cor}`);
   return `${botao} shrink-0 whitespace-nowrap max-md:h-11`;

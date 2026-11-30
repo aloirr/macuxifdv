@@ -312,14 +312,23 @@ type Variant = 'primary' | 'secondary' | 'link' | 'danger';
  */
 const DESABILITADO_CHEIO = 'disabled:border-transparent disabled:bg-neutral-soft disabled:text-texto-apoio';
 
+/** Anel de foco do teclado: 2 px Azul noite, afastado 2 px (botões, links e o X dos popups). */
+export const FOCO_VISIVEL = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+
+/** Borda e texto do botão secundário; o fundo e o hover ficam com quem usa (o "Ações ▾" aberto fica em Névoa). */
+export const CONTORNO_SECUNDARIO = 'border border-field text-ink';
+
+/** Altura e canto do botão `md` (42 px). */
+export const TAMANHO_BOTAO_MD = 'h-[42px] rounded-xl';
+
 /** Classes do botão do kit web, sem hooks (testável sem DOM). */
 export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md' = 'md'): string {
-  const base = 'inline-flex items-center justify-center gap-1.5 font-semibold transition-colors disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
-  const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : 'h-[42px] rounded-xl px-4 text-[15px]';
+  const base = `inline-flex items-center justify-center gap-1.5 font-semibold transition-colors disabled:cursor-not-allowed ${FOCO_VISIVEL}`;
+  const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : `${TAMANHO_BOTAO_MD} px-4 text-[15px]`;
   const variants: Record<Variant, string> = {
     // T-0172 (marca v1): o principal é Azul noite (accent), texto branco 12,77:1
     primary: `bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
-    secondary: `border border-field bg-surface text-ink hover:bg-ground ${DESABILITADO_CHEIO}`,
+    secondary: `${CONTORNO_SECUNDARIO} bg-surface hover:bg-ground ${DESABILITADO_CHEIO}`,
     danger: `bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
     // Link em accent-ink (Azul noite, 11,82:1 no Pérola). Hover: sublinhado.
     link: 'h-auto px-0 text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
@@ -351,7 +360,13 @@ export function Notice({ tone, children, onClose, className }: { tone: NoticeTon
       <Icon size={15} className="mt-[2px] shrink-0" />
       <span className="min-w-0 flex-1">{children}</span>
       {onClose && (
-        <button type="button" onClick={onClose} className="shrink-0 rounded px-1 text-[12px] font-semibold underline-offset-2 hover:underline" aria-label="Fechar aviso">
+        // Abaixo de 640 px, alvo de 44 px; a margem negativa não muda a altura do aviso.
+        <button
+          type="button"
+          onClick={onClose}
+          className="shrink-0 rounded px-1 text-[12px] font-semibold underline-offset-2 hover:underline max-sm:-my-2.5 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center max-sm:px-2"
+          aria-label="Fechar aviso"
+        >
           Fechar
         </button>
       )}

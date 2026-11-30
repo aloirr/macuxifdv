@@ -3,10 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { Abas, type ItemAba } from './abas';
 import { IconAlert, IconX } from './icons';
-import { acaoAoFechar, focoInicialDaJanela, larguraDaJanela, TEXTOS_JANELA, type TamanhoDaJanela } from './janela-cadastro';
+import { acaoAoFechar, CAMPO_HABILITADO, focoInicialDaJanela, larguraDaJanela, TEXTOS_JANELA, type TamanhoDaJanela } from './janela-cadastro';
 import { campoVazio, ESPERA_VALIDACAO_MS, lerCamposDaGaveta, mostraAvisoObrigatorio, TEXTO_AVISO_OBRIGATORIO, validacaoMudou } from './obrigatorios';
 import { bordaDoAviso, classesDaPilhaDeAvisos } from './rodape-fixo';
-import { Button, cx, Notice, type NoticeTone } from './ui';
+import { Button, cx, FOCO_VISIVEL, Notice, type NoticeTone } from './ui';
 
 const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -24,7 +24,7 @@ export function alvoDoTab(total: number, atual: number, shift: boolean): number 
 }
 
 /** Campos e botões habilitados, na ordem do documento: o primeiro recebe o foco quando o popup abre. */
-const CAMPOS_DO_FOCO_INICIAL = 'textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), button:not([disabled])';
+const CAMPOS_DO_FOCO_INICIAL = `${CAMPO_HABILITADO}, button:not([disabled])`;
 
 /** O mínimo do elemento que o foco inicial usa (testável sem DOM). */
 export interface CaixaDoFoco {
@@ -199,7 +199,7 @@ export function CabecalhoDoDialog({
         onClick={fechar.aoFechar}
         aria-label={fechar.rotulo ?? 'Fechar'}
         className={cx(
-          'flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-field bg-surface text-ink hover:bg-ground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:h-11 max-sm:w-11',
+          `flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-field bg-surface text-ink hover:bg-ground ${FOCO_VISIVEL} max-sm:h-11 max-sm:w-11`,
           janela && 'max-sm:border-faixa-texto max-sm:bg-transparent max-sm:text-white max-sm:hover:bg-white/10 max-sm:focus-visible:outline-accent-light',
         )}
       >
@@ -229,7 +229,7 @@ export function Dialog({
   title: string;
   subtitle?: ReactNode;
   largura?: LarguraDoDialog;
-  children: ReactNode;
+  children?: ReactNode;
   footer: ReactNode;
   onClose: () => void;
 }) {
@@ -336,7 +336,53 @@ function useAvisoObrigatorio(open: boolean, caixa: { current: HTMLElement | null
     parar();
     setVisivel(false);
   }, [parar]);
-  return { visivel, aoClicar, aoEnviar: conferir, aoInvalido, aoAlterar };
+  /** As ligações da caixa (gaveta e janela): `{...obrigatorio.props}`. */
+  const props = { onClickCapture: aoClicar, onSubmitCapture: conferir, onInvalidCapture: aoInvalido, onInputCapture: aoAlterar, onChangeCapture: aoAlterar };
+  return { visivel, props };
+}
+
+/**
+ * Diálogo pequeno de perigo (`Dialog` padrão): título, a ação (perigo) e o Cancelar, na ordem do F12; 44 px abaixo de
+ * 640 px. Usado pelo `ConfirmarExclusao` e pelo "Descartar as alterações?" da janela.
+ */
+export function ConfirmarPerigo({
+  open,
+  titulo,
+  rotulo,
+  aoConfirmar,
+  onClose,
+  executando = false,
+  testIds,
+  children,
+}: {
+  open: boolean;
+  titulo: string;
+  rotulo: string;
+  aoConfirmar: () => void;
+  onClose: () => void;
+  executando?: boolean;
+  testIds: { confirmar: string; cancelar: string };
+  children?: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={titulo}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="danger" onClick={aoConfirmar} disabled={executando} data-testid={testIds.confirmar} className="max-sm:h-11">
+            {rotulo}
+          </Button>
+          <Button onClick={onClose} data-testid={testIds.cancelar} className="max-sm:h-11">
+            {TEXTOS_JANELA.cancelar}
+          </Button>
+        </>
+      }
+    >
+      {children}
+    </Dialog>
+  );
 }
 
 /**
@@ -363,11 +409,8 @@ export function Drawer({
   useEscape(open, onClose, ref);
   const obrigatorio = useAvisoObrigatorio(open, ref);
   useEffect(() => {
-    // Primeiro campo do painel; sem campo, o botão Fechar (fica no cabeçalho, sempre à vista).
     const caixa = ref.current;
-    if (!open || !caixa) return;
-    const campo = caixa.querySelector<HTMLElement>('[data-corpo] :is(textarea, input, select)') ?? caixa.querySelector<HTMLElement>('button');
-    campo?.focus({ preventScroll: true });
+    if (open && caixa) focoInicialDaJanela<HTMLElement>(caixa).focus({ preventScroll: true });
   }, [open]);
   if (!open) return null;
   return (
@@ -379,11 +422,7 @@ export function Drawer({
         aria-labelledby={id}
         tabIndex={-1}
         className="flex h-full w-full max-w-[560px] flex-col overflow-hidden bg-ground shadow-2xl outline-none"
-        onClickCapture={obrigatorio.aoClicar}
-        onSubmitCapture={obrigatorio.aoEnviar}
-        onInvalidCapture={obrigatorio.aoInvalido}
-        onInputCapture={obrigatorio.aoAlterar}
-        onChangeCapture={obrigatorio.aoAlterar}
+        {...obrigatorio.props}
       >
         <CabecalhoDoDialog id={id} title={title} subtitle={subtitle} rola={false} variante="gaveta" fechar={{ aoFechar: onClose, rotulo: 'Fechar painel' }} />
         <div data-corpo className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
@@ -487,11 +526,7 @@ export function JanelaCadastro<T extends string = string>({
         tabIndex={-1}
         data-testid={testId}
         className={classesDoDialog(larguraDaJanela(tamanho))}
-        onClickCapture={obrigatorio.aoClicar}
-        onSubmitCapture={obrigatorio.aoEnviar}
-        onInvalidCapture={obrigatorio.aoInvalido}
-        onInputCapture={obrigatorio.aoAlterar}
-        onChangeCapture={obrigatorio.aoAlterar}
+        {...obrigatorio.props}
       >
         <CabecalhoDoDialog id={id} title={titulo} subtitle={subtitulo} rola={false} variante="janela" fechar={{ aoFechar: pedirFechar, rotulo: TEXTOS_JANELA.fechar }} />
         {abas && (
@@ -502,7 +537,7 @@ export function JanelaCadastro<T extends string = string>({
             rotulo={abas.rotulo}
             idBase={abas.idBase}
             testid={`${testId}.abas`}
-            className="shrink-0 px-5 max-sm:px-2"
+            className="shrink-0 px-6 max-sm:px-2"
           />
         )}
         <div data-corpo className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 text-[15px] text-ink max-sm:p-4', !abas && 'border-t border-line')}>
@@ -526,30 +561,17 @@ export function JanelaCadastro<T extends string = string>({
           {obrigatorio.visivel && <AvisoObrigatorio className="max-sm:order-first" />}
         </div>
       </div>
-      <Dialog
+      <ConfirmarPerigo
         open={confirmando}
-        title={TEXTOS_JANELA.descartarTitulo}
+        titulo={TEXTOS_JANELA.descartarTitulo}
+        rotulo={TEXTOS_JANELA.descartar}
+        aoConfirmar={() => {
+          setConfirmando(false);
+          onClose();
+        }}
         onClose={() => setConfirmando(false)}
-        footer={
-          <>
-            <Button
-              variant="danger"
-              data-testid={`${testId}.descartar`}
-              onClick={() => {
-                setConfirmando(false);
-                onClose();
-              }}
-            >
-              {TEXTOS_JANELA.descartar}
-            </Button>
-            <Button onClick={() => setConfirmando(false)} data-testid={`${testId}.continuar`}>
-              {TEXTOS_JANELA.cancelar}
-            </Button>
-          </>
-        }
-      >
-        {null}
-      </Dialog>
+        testIds={{ confirmar: `${testId}.descartar`, cancelar: `${testId}.continuar` }}
+      />
     </div>
   );
 }

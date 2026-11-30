@@ -25,11 +25,13 @@ export function acaoAoFechar(alterado: boolean): 'fechar' | 'confirmar' {
   return alterado ? 'confirmar' : 'fechar';
 }
 
-/** Ordem de procura do foco ao abrir: campo da aba ativa, campo do corpo, X. */
-const CAMPO = ':is(textarea, input:not([type="hidden"]), select):not([disabled])';
+/** Campo habilitado que recebe o foco inicial (a janela, a gaveta e o `Dialog`, que soma os botões). */
+export const CAMPO_HABILITADO = ':is(textarea, input:not([type="hidden"]), select):not([disabled])';
+
+/** Ordem de procura do foco ao abrir (janela e gaveta): campo da aba ativa, campo do corpo, X. */
 export const SELETORES_DO_FOCO_DA_JANELA = [
-  `[data-corpo] [role="tabpanel"]:not([hidden]) ${CAMPO}`,
-  `[data-corpo] ${CAMPO}`,
+  `[data-corpo] [role="tabpanel"]:not([hidden]) ${CAMPO_HABILITADO}`,
+  `[data-corpo] ${CAMPO_HABILITADO}`,
   '[data-fechar]',
 ] as const;
 
