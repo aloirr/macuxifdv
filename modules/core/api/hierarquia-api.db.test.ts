@@ -75,6 +75,19 @@ describe.skipIf(semBanco())('Core T-0214 × Postgres: carteira com histórico, a
       expect(movimentos.every((m: { autor_id: string }) => m.autor_id === A.usuarios.admin)).toBe(true);
       const historico = await chamar('GET', 'carteira/movimentos', adminA, { query: { usuario_id: A.usuarios.vendedor2 }, cliente: c });
       expect(historico.itens.length).toBeGreaterThanOrEqual(r1.afetados);
+      // RN-CORE-87: cada linha da transferência traz a outra ponta (quem saiu na linha "entrou" e vice-versa)
+      const doOp = historico.itens.filter((i: { operacao_id: string }) => i.operacao_id === OPERACAO) as Array<{ efeito: string; usuario_id: string; outro_usuario_id: string | null; outro_usuario_nome: string | null }>;
+      expect(doOp.length).toBeGreaterThan(0);
+      for (const i of doOp) {
+        expect(i.outro_usuario_id).toBe(i.efeito === 'entrou' ? A.usuarios.vendedor1 : A.usuarios.vendedor2);
+        expect(i.outro_usuario_nome).toEqual(expect.any(String));
+      }
+      // paginação por cursor: página de 1, depois a seguinte sem repetir
+      const p1 = await chamar('GET', 'carteira/movimentos', adminA, { query: { limite: '1' }, cliente: c });
+      expect(p1.itens).toHaveLength(1);
+      expect(p1.proximo_cursor).toEqual(expect.any(String));
+      const p2 = await chamar('GET', 'carteira/movimentos', adminA, { query: { limite: '1', cursor: p1.proximo_cursor }, cliente: c });
+      expect(p2.itens[0].id).not.toBe(p1.itens[0].id);
     } finally {
       await c.query('rollback').catch(() => undefined);
       c.release();

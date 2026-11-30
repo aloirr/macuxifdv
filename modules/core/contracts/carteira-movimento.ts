@@ -78,6 +78,9 @@ export const HistoricoCarteiraItemSchema = z
     autor_id: Uuid.nullable(),
     autor_nome: z.string().nullable(),
     motivo: z.string().nullable(),
+    /** T-0214 (RN-CORE-87): a outra ponta da mesma operação para o mesmo cliente (quem saiu, numa linha "entrou", e vice-versa); nulo sem contraparte. */
+    outro_usuario_id: Uuid.nullish(),
+    outro_usuario_nome: z.string().nullish(),
   })
   .strict();
 export type HistoricoCarteiraItem = z.infer<typeof HistoricoCarteiraItemSchema>;

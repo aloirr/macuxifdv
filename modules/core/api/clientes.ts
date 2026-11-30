@@ -42,6 +42,7 @@ const escaparLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 async function listarClientesOnline(ctx: ContextoBase, q: z.output<typeof ClienteListaQuerySchema>): Promise<ClienteListaResposta> {
   const visiveis = await ctx.carteira();
+  const usuarios = await ctx.usuariosVisiveis();
   const limite = q.limite ?? LIMITE_PADRAO;
   const deslocamento = Math.max(0, Number.parseInt(q.cursor ?? '0', 10) || 0);
   return ctx.comTenant(async (db) => {
@@ -62,16 +63,29 @@ async function listarClientesOnline(ctx: ContextoBase, q: z.output<typeof Client
     if (q.bloqueado) onde.push(q.bloqueado === 'true' ? 'coalesce(f.bloqueado, false)' : 'not coalesce(f.bloqueado, false)');
     const vencidos = `(select count(*)::int from core.titulo t where t.cliente_id = c.id and t.deleted_at is null and t.situacao = 'aberto' and t.vencimento < $1::date)`;
     if (q.com_vencidos) onde.push(q.com_vencidos === 'true' ? `${vencidos} > 0` : `${vencidos} = 0`);
+    // T-0214: vendedor vigente (vínculo sem fim ou com fim de hoje em diante); o mais recente se houver mais de um
+    if (q.sem_vendedor) onde.push('v.usuario_id is null');
     const r = await db.query<Record<string, unknown>>(
       `select c.id, c.documento, c.razao_social, c.nome_fantasia, c.segmento, c.cidade, c.uf, c.ativo,
-              coalesce(f.bloqueado, false) as bloqueado, ${vencidos} as vencidos_qtd, c.codigo_fdv, c.external_id
+              coalesce(f.bloqueado, false) as bloqueado, ${vencidos} as vencidos_qtd, c.codigo_fdv, c.external_id,
+              v.usuario_id as vendedor_id, v.nome as vendedor_nome
          from core.cliente c left join core.cliente_financeiro f on f.cliente_id = c.id and f.deleted_at is null
+         left join lateral (
+           select k.usuario_id, u.nome from core.carteira k join core.usuario u on u.id = k.usuario_id and u.deleted_at is null
+            where k.cliente_id = c.id and k.papel = 'vendedor' and k.deleted_at is null and (k.fim is null or k.fim >= $1::date)
+            order by k.inicio desc, k.id limit 1
+         ) v on true
         where ${onde.join(' and ')}
         order by lower(coalesce(nullif(c.nome_fantasia, ''), c.razao_social)), c.id
         limit ${param(limite + 1)} offset ${param(deslocamento)}`,
       valores,
     );
-    const itens = r.rows.slice(0, limite) as unknown as ClienteListaResposta['itens'];
+    // RN-CORE-89: o vendedor só aparece para quem enxerga esse usuário; o filtro `sem_vendedor` já olhou o vínculo inteiro
+    const itens = r.rows.slice(0, limite).map((l) => {
+      const dono = l.vendedor_id as string | null;
+      const visivel = dono !== null && (usuarios === 'tenant' || usuarios.has(dono));
+      return { ...l, vendedor_id: visivel ? dono : null, vendedor_nome: visivel ? (l.vendedor_nome as string) : null };
+    }) as unknown as ClienteListaResposta['itens'];
     return { itens, proximo_cursor: r.rows.length > limite ? String(deslocamento + limite) : null };
   });
 }
