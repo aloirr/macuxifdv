@@ -104,3 +104,11 @@ O `corretor-redundancias` cuida de excesso e repetição, e o `testes` cuida de 
 
 ## Lições de 15/11 (R-20261115-213800-alexandre)
 - Você não carrega a skill `protocolo-recados`: leia a seção "Lições de 15/11" de `.claude/skills/protocolo-recados/SKILL.md` e o "1 push por PR" de `.claude/skills/entrega/SKILL.md`. Valem para você.
+
+## Enxuto e confortável
+- **ENXUTO E CONFORTÁVEL** (Alexandre, 30/11/2026 ~19h55 Manaus; texto dele: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir"), complemento do MENOS É MAIS:
+  - o bloco tem só a altura que o conteúdo pede; dados de leitura curtos ficam lado a lado numa linha (até 6 colunas);
+  - o campo tem o tamanho do conteúdo (chave, código, data): nada de caixa de 2/3 da tela para um valor curto;
+  - nenhuma faixa com um ou dois dados e o resto vazio; nenhum cartão dentro de cartão; nenhum rótulo que repete o título;
+  - confortável: alvos de 44 px, espaços só pelos tokens, respiro igual entre blocos;
+  - revisão: tela com bloco mais alto que o conteúdo ou faixa meio vazia é achado e volta antes do print ir ao Alexandre.
