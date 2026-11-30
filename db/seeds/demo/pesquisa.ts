@@ -32,10 +32,10 @@ const comuns = { deleted_at: null, external_id: null } as const;
 
 /** E-mails dos logins do demo.ts (USUARIOS_DEMO); o id do usuário é `demo:usuario:<email>`. */
 const EMAIL = {
-  vendedor: 'vendedor@exemplo.com.br',
-  vendedor2: 'vendedor2@exemplo.com.br',
-  promotor: 'promotor@exemplo.com.br',
-  analista: 'analista@exemplo.com.br',
+  vendedor: 'vendedor@demo.exemplo.com.br',
+  vendedor2: 'vendedor2@demo.exemplo.com.br',
+  promotor: 'promotor@demo.exemplo.com.br',
+  analista: 'analista@demo.exemplo.com.br',
 } as const;
 const usuario = (k: keyof typeof EMAIL) => id(`usuario:${EMAIL[k]}`);
 /** Mesmo id de idClienteDemo(n) (índice 0-based da lista de clientes do demo.ts). */
