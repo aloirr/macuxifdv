@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dataDoFechamento,
   itensPorPedidoDoPeriodo,
+  limitarRealizadoPartido,
   periodoFechado,
   positivadosDoDia,
   positivadosPorDia,
@@ -247,5 +248,34 @@ describe('T-0170 (A-4): itens por pedido do período', () => {
   });
   it('T-0170: pedido sem itens_distintos (Vendedor antigo) deixa o indicador sem dado, nunca zero', () => {
     expect(itensPorPedidoDoPeriodo([nov(4), nov(undefined)], o)).toBeNull();
+  });
+});
+
+describe('RN-CORE-21: competência exata no fuso do tenant e realizado nunca negativo', () => {
+  const fat = (extra: object) => faturamento({ valor_cents: 0, devolvido_cents: 2_000, devolucao_avulsa: true, ...extra });
+  const mes = (periodo: string, fontes: ReturnType<typeof faturamento>[]) => realizadoPorTipo('faturamento', { faturamentos: fontes }, { usuario_id: V1, periodo, fuso: MANAUS });
+  it('RN-CORE-21: borda do fim do mês: faturamento e devolução em 01/10 00:00Z (30/09 20h em Manaus) entram em setembro; 01/10 04:00Z (00h local) entra em outubro', () => {
+    const base = faturamento({ valor_cents: 10_000, faturado_em: '2026-09-10T15:00:00Z' });
+    const dentro = fat({ faturado_em: '2026-10-01T00:00:00Z' });
+    const fora = fat({ faturado_em: '2026-10-01T04:00:00Z' });
+    expect(mes('2026-09', [base, dentro])).toBe(8_000);
+    expect(mes('2026-09', [base, fora])).toBe(10_000);
+    expect(mes('2026-10', [dentro])).toBe(0);
+    expect(mes('2026-10', [faturamento({ valor_cents: 5_000, faturado_em: '2026-10-01T04:00:00Z' })])).toBe(5_000);
+    expect(mes('2026-09', [faturamento({ valor_cents: 5_000, faturado_em: '2026-10-01T03:59:59Z' })])).toBe(5_000);
+  });
+  it('RN-CORE-21: borda do início do mês: 01/09 03:59:59Z (31/08 23h59 em Manaus) fica em agosto; 01/09 04:00Z entra em setembro', () => {
+    const ago = faturamento({ valor_cents: 3_000, faturado_em: '2026-09-01T03:59:59Z' });
+    const set = faturamento({ valor_cents: 4_000, faturado_em: '2026-09-01T04:00:00Z' });
+    expect(mes('2026-08', [ago, set])).toBe(3_000);
+    expect(mes('2026-09', [ago, set])).toBe(4_000);
+  });
+  it('RN-CORE-21: limite do Início: devolução maior que as vendas de hoje ou do mês todo nunca deixa realizado negativo e a soma se mantém', () => {
+    const o = { usuario_id: V1, periodo: '2026-11', fuso: MANAUS, hoje: '2026-11-10' };
+    expect(limitarRealizadoPartido({ ate_ontem: 50_000, hoje: -20_000 })).toEqual({ ate_ontem: 30_000, hoje: 0 });
+    expect(limitarRealizadoPartido({ ate_ontem: 50_000, hoje: -90_000 })).toEqual({ ate_ontem: 0, hoje: 0 });
+    expect(limitarRealizadoPartido({ ate_ontem: 10, hoje: 5 })).toEqual({ ate_ontem: 10, hoje: 5 });
+    const f = [faturamento({ faturado_em: '2026-11-09T14:00:00Z', valor_cents: 50_000 }), fat({ faturado_em: '2026-11-10T14:00:00Z', devolvido_cents: 90_000 })];
+    expect(realizadoPartido('faturamento', { faturamentos: f }, o).venda_cents).toEqual({ ate_ontem: 0, hoje: 0 });
   });
 });

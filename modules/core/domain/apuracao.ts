@@ -168,6 +168,16 @@ export interface RealizadoPartidoDoDia {
 }
 
 /**
+ * RN-CORE-21: o realizado do mês nunca fica negativo (devolução maior que as vendas). Limite do Início:
+ * total do mês = max(0, até ontem + hoje); hoje = max(0, hoje) e no máximo o total; até ontem = total − hoje.
+ */
+export function limitarRealizadoPartido(r: { ate_ontem: number; hoje: number }): { ate_ontem: number; hoje: number } {
+  const total = Math.max(0, r.ate_ontem + r.hoje);
+  const hoje = Math.min(total, Math.max(0, r.hoje));
+  return { ate_ontem: total - hoje, hoje };
+}
+
+/**
  * RN-CORE-26: realizado do mês partido em "até ontem" e "hoje" (data civil no fuso do tenant; depois de hoje não conta),
  * reaproveitando as regras do tipo da meta (RN-CORE-21): emissão para pedido, `faturado_em` para faturamento.
  */
@@ -188,7 +198,7 @@ export function realizadoPartido(
   const vendaOntem = venda(ateOntem);
   const posOntem = positivadosDoPeriodo(ateOntem.pedidos, o);
   return {
-    venda_cents: { ate_ontem: vendaOntem, hoje: venda(ateHoje) - vendaOntem },
+    venda_cents: limitarRealizadoPartido({ ate_ontem: vendaOntem, hoje: venda(ateHoje) - vendaOntem }),
     positivacao: { ate_ontem: posOntem, hoje: positivadosDoPeriodo(ateHoje.pedidos, o) - posOntem },
   };
 }
