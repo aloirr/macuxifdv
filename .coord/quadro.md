@@ -8,10 +8,10 @@
 > - O 1º liberar (46140134876) caiu num teste de fonte desatualizado pelo #878 e foi corrigido no #881.
 > - [T-0201](tarefas/T-0201.md) CANCELADA (R-20261128-060854-alexandre). [T-0206](tarefas/T-0206.md) e [T-0207](tarefas/T-0207.md) concluídas.
 > - **v1.0.44:**
->   - [T-0210](tarefas/T-0210.md): Vendas do mês segue a RN-CORE-20 e a RN-CORE-21 e o faturado parcial (1 A);
+>   - [T-0210](tarefas/T-0210.md): Vendas do mês segue a RN-CORE-20 e a RN-CORE-21 e o faturado parcial (1 A); **concluída no main em 30/11** (#891 e #902 a #908);
 >   - critério 9 da RN-CAT-22: no aparelho, reprova acima de 900 ms, e acima de 300 ms é só alerta (2 A); acertar o texto do #880 e o modo `MACUXI_DESEMPENHO=1`;
 >   - T-0208 (ST e IPI, ADR 0077, `v_icms_st_cents` e `v_ipi_cents`, R-20261128-100133);
->   - T-0203, T-0204 e T-0209 (login sem a empresa);
+>   - T-0203 (**concluída no main em 30/11**: #893 a #896), T-0204 e T-0209 (login sem a empresa);
 >   - [T-0200](tarefas/T-0200.md) (🟡 permissoes-perfil.ts:375);
 >   - 17 RD abertos no catálogo.
 > - Fotos do cliente: simulação aprovada; a migração 0110 continua livre.
@@ -478,7 +478,7 @@ Ordem (ondas do desenho, docs/desenho/T-0016.md §9): onda 1 banco lote A + core
 | [T-0200](tarefas/T-0200.md) | Fotos do cliente: no app só a última; no BKO até 3 por item, e a 4ª exclui a mais antiga (simulação d5fa1e56 aprovada) | gerente-projetos | — | aberta (v1.0.44) |
 | [T-0201](tarefas/T-0201.md) | Jornada do usuário em PDF com as telas atuais | designer-ux | — | aberta (v1.0.43; jornadas a confirmar pelo PO) |
 | [T-0202](tarefas/T-0202.md) | BKO e Config no padrão de 27/11 (MENOS É MAIS, botões, tabelas, Config v4 do ERP, admin só com as Integrações em leitura): a simulação, b governança, c e d telas | designer-ux, engenheiro-apps, design-de-marca, corretor-redundancias | — | aberta (a: simulação ao Alexandre pelo PO; b: PR de governança; c e d: v1.0.44) |
-| [T-0203](tarefas/T-0203.md) | CNPJ no cadastro de cliente | modulo-core | — | aberta (v1.0.44; ~4h36) |
+| [T-0203](tarefas/T-0203.md) | CNPJ no cadastro de cliente | modulo-core | — | concluída no main em 30/11 (#893 a #896; v1.0.44) |
 | [T-0204](tarefas/T-0204.md) | Rodapé legal na tela de entrar (Campo, Gestão, BKO e config.) | designer-ux, engenheiro-apps, design-de-marca | — | aberta (v1.0.44; ~2h20; no mesmo lote da T-0209) |
 | [T-0205](tarefas/T-0205.md) | Galeria de fotos do produto | modulo-catalogo, banco-dados | — | aberta (v1.0.45; ~11h30) |
 | [T-0206](tarefas/T-0206.md) | Filial do vendedor na carga | modulo-integracao, modulo-core | — | aberta (v1.0.43) |
