@@ -4,7 +4,9 @@
  */
 import { semBanco } from '@macuxi/db/teste/estado';
 import { localDate } from '@macuxi/comum';
+import { InstanteUtc, IsoDate, IndicadorRanking, PerfilContrato, PeriodoRanking, RankingEquipe, Uuid } from '@macuxi/gestor/contracts';
 import pg from 'pg';
+import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarBancoApp } from '../../../apps/api/src/banco';
 import { criarDespachante } from '../../../apps/api/src/despachante';
@@ -20,6 +22,21 @@ type Vend = 'vendedor' | 'vendedor2';
 interface Numeros { vendas_cents: number; pedidos: number | null; positivados: number | null; atingimento_pct: number | null }
 interface Linha { cenario: Cenario; tela: string; quem: string; tipo: TipoMeta; base_param: string; hoje: Numeros; rn: Numeros }
 interface Rotulos { core: unknown; vendas: unknown; ticket: unknown; positivados: unknown; pedidos: unknown }
+type Indicador = 'vendas' | 'positivados' | 'ticket' | 'pedidos';
+
+/** `RankingEquipe` do main 40f57523e (app Gestão instalado): `.strict()` e `base_apuracao` só `aprovado|faturado`. Cópia literal para o V15. */
+const RankingEquipeAntigo = z
+  .object({
+    indicador: IndicadorRanking,
+    periodo: PeriodoRanking,
+    inicio: IsoDate,
+    fim: IsoDate,
+    sentido: z.enum(['maior', 'menor']),
+    linhas: z.array(z.object({ posicao: z.number().int().positive().nullable(), usuario_id: Uuid, nome: z.string().min(1).max(200), perfil: PerfilContrato, valor: z.number().nullable(), vendas_cents: z.number().int().nonnegative(), pedidos: z.number().int().nonnegative() }).strict()),
+    base_apuracao: z.enum(['aprovado', 'faturado']).optional(),
+    calculado_em: InstanteUtc,
+  })
+  .strict();
 
 describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base demo)', () => {
   let api: ApiDemo;
@@ -29,6 +46,9 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
   const NOME = { vendedor: 'Lucas', vendedor2: 'Camila' } as const;
   const tabela: Linha[] = [];
   const rotulos = {} as Record<Cenario, Rotulos>;
+  /** Ranking por cenário: `antigo` = sem `base_vendas=1` (app instalado); `novo` = com `base_vendas=1`. */
+  const respostasRk = {} as Record<Cenario, Record<'antigo' | 'novo', Record<Indicador, Record<string, unknown>>>>;
+  const rotulosAntigos = {} as Record<Cenario, Record<Indicador, unknown>>;
   /** E1: Pedidos (ficha e Ranking), Vendas do dia (ficha) e Ticket médio (ficha e Ranking), tela × oráculo. */
   const numerosV14: Array<Record<string, unknown>> = [];
   const diasV13: Array<Record<string, unknown>> = [];
@@ -143,13 +163,16 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     expect(core.status).toBe(200);
     const equipe = await api.get(token.supervisor, `/v1/gestor/equipe?data=${api.hoje}`);
     expect(equipe.status).toBe(200);
-    const rk = async (indicador: string) => {
-      const r = await api.get(token.supervisor, `/v1/gestor/ranking?indicador=${indicador}&periodo=mensal&data=${api.hoje}`);
+    const rk = async (indicador: string, novo = false) => {
+      const r = await api.get(token.supervisor, `/v1/gestor/ranking?indicador=${indicador}&periodo=mensal&data=${api.hoje}${novo ? '&base_vendas=1' : ''}`);
       expect(r.status, indicador).toBe(200);
-      return r.corpo;
+      return r.corpo as Record<string, unknown>;
     };
     const [rkV, rkP, rkT, rkPed] = [await rk('vendas_cents'), await rk('positivados'), await rk('ticket_medio_cents'), await rk('pedidos')];
-    rotulos[c] = { core: core.corpo.base_apuracao, vendas: rkV.base_apuracao, ticket: rkT.base_apuracao, positivados: rkP.base_apuracao, pedidos: rkPed.base_apuracao };
+    const [nV, nP, nT, nPed] = [await rk('vendas_cents', true), await rk('positivados', true), await rk('ticket_medio_cents', true), await rk('pedidos', true)];
+    respostasRk[c] = { antigo: { vendas: rkV, positivados: rkP, ticket: rkT, pedidos: rkPed }, novo: { vendas: nV, positivados: nP, ticket: nT, pedidos: nPed } };
+    rotulos[c] = { core: core.corpo.base_apuracao, vendas: nV.base_vendas, ticket: nT.base_vendas, positivados: nP.base_vendas, pedidos: nPed.base_vendas };
+    rotulosAntigos[c] = { vendas: rkV.base_apuracao, ticket: rkT.base_apuracao, positivados: rkP.base_apuracao, pedidos: rkPed.base_apuracao };
     const somaRn: Numeros = { vendas_cents: 0, pedidos: 0, positivados: 0, atingimento_pct: null };
     let metaEquipe = 0;
     for (const k of ['vendedor', 'vendedor2'] as const) {
@@ -208,7 +231,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     }
     await aplicar('S0');
     const fmt = (n: Numeros) => `R$ ${(n.vendas_cents / 100).toFixed(2)} | ped ${n.pedidos ?? '-'} | pos ${n.positivados ?? '-'} | at ${n.atingimento_pct ?? '-'}`;
-    console.log(`[T-0210] hoje=${api.hoje}\n` + tabela.map((l) => `${l.cenario} | base=${l.base_param} tipo=${l.tipo} | ${l.tela} | ${l.quem} || TELA ${fmt(l.hoje)} || RN ${fmt(l.rn)}`).join('\n') + `\n[T-0210] rótulos ${JSON.stringify(rotulos)}\n[T-0210] E1 ${JSON.stringify(e1)}`);
+    console.log(`[T-0210] hoje=${api.hoje}\n` + tabela.map((l) => `${l.cenario} | base=${l.base_param} tipo=${l.tipo} | ${l.tela} | ${l.quem} || TELA ${fmt(l.hoje)} || RN ${fmt(l.rn)}`).join('\n') + `\n[T-0210] rótulos ${JSON.stringify(rotulos)}\n[T-0210] rótulos sem base_vendas=1 ${JSON.stringify(rotulosAntigos)}\n[T-0210] E1 ${JSON.stringify(e1)}`);
   }, 300_000);
   afterAll(async () => {
     await encerrarPool(worker);
@@ -306,7 +329,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     }
   });
 
-  it('V10. RN-CORE-20/21 rótulo × valor: Ranking Positivados e Pedidos sem rótulo de base; Vendas e Ticket com a base do tipo da meta; "misto" quando a lista mistura tipos', () => {
+  it('V10. RN-CORE-20/21 rótulo × valor (base_vendas=1): Ranking Positivados e Pedidos sem rótulo de base; Vendas e Ticket com a base do tipo da meta; "misto" quando a lista mistura tipos', () => {
     for (const c of Object.keys(CENARIOS) as Cenario[]) {
       expect.soft(rotulos[c].positivados, `${c} Ranking Positivados`).toBeUndefined();
       expect.soft(rotulos[c].pedidos, `${c} Ranking Pedidos`).toBeUndefined();
@@ -428,9 +451,29 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     }
   });
 
-  it.fails('V14b. Decisão E1: Ticket médio da meta de faturamento = faturado líquido ÷ nº de notas válidas: a nota do pedido cancelado não conta no divisor (D3)', () => {
+  it('V14b. Decisão E1: Ticket médio da meta de faturamento = faturado líquido ÷ nº de notas válidas: a nota do pedido cancelado não conta no divisor (D3)', () => {
     expect(numerosV14.length, 'o V14 rodou os 2 casos').toBe(2);
     for (const n of numerosV14) expect.soft(n.ficha_ticket, `${String(n.caso)}: ficha Ticket médio`).toBe(n.ticket);
+  });
+
+  it('V15. Compatibilidade do app Gestão instalado: sem base_vendas=1 o Ranking valida no RankingEquipe .strict() do main (equipe mista inclusive, sem base_apuracao); com base_vendas=1 traz "misto" na equipe mista', () => {
+    expect(CENARIOS.S6.tipo.vendedor, 'S6 é a equipe mista').not.toBe(CENARIOS.S6.tipo.vendedor2);
+    for (const c of Object.keys(CENARIOS) as Cenario[]) {
+      const t = CENARIOS[c].tipo;
+      const base = t.vendedor !== t.vendedor2 ? undefined : t.vendedor === 'faturamento' ? 'faturado' : 'aprovado';
+      for (const [ind, corpo] of Object.entries(respostasRk[c].antigo) as Array<[Indicador, Record<string, unknown>]>) {
+        const r = RankingEquipeAntigo.safeParse(corpo);
+        expect.soft(r.success, `${c} ${ind} sem base_vendas=1 no schema antigo: ${r.success ? '' : r.error.message.slice(0, 300)}`).toBe(true);
+        expect.soft('base_vendas' in corpo, `${c} ${ind} sem base_vendas=1 não traz base_vendas`).toBe(false);
+        expect.soft(corpo.base_apuracao, `${c} ${ind} base_apuracao (antigo)`).toBe(ind === 'vendas' || ind === 'ticket' ? base : undefined);
+      }
+      for (const [ind, corpo] of Object.entries(respostasRk[c].novo) as Array<[Indicador, Record<string, unknown>]>) {
+        expect.soft(RankingEquipe.safeParse(corpo).success, `${c} ${ind} com base_vendas=1 no schema novo`).toBe(true);
+        expect.soft(corpo.base_apuracao, `${c} ${ind} base_apuracao (novo, omitido no misto)`).toBe(ind === 'vendas' || ind === 'ticket' ? base : undefined);
+      }
+    }
+    expect(respostasRk.S6.novo.vendas.base_vendas, 'S6 Vendas com base_vendas=1').toBe('misto');
+    expect(respostasRk.S6.novo.ticket.base_vendas, 'S6 Ticket médio com base_vendas=1').toBe('misto');
   });
 
   it('V11. Multi-tenant: o tenant A não vê nem soma pessoa da demo, e a demo não vê pessoa do A', async () => {
