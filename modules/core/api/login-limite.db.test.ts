@@ -1,9 +1,9 @@
 /**
  * T-0026 × Postgres: limite de FALHAS de login por IP real (atrás do túnel todos chegam pelo mesmo proxy).
- * Entradas certas não consomem o limite; falhas do mesmo IP + empresa + e-mail bloqueiam (429); IPs diferentes
+ * Entradas certas não consomem o limite; falhas do mesmo IP + e-mail bloqueiam (429); IPs diferentes
  * não se bloqueiam. Falhas usam e-mail inexistente (não mexe em tentativas de usuário real dos outros testes).
  */
-import { comTenant, DOIS_TENANTS } from '@macuxi/db/teste';
+import { comTenant } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
 import { ErroHttpModulo, type AcessoBanco, type ClienteBanco } from '@macuxi/platform-sdk';
 import pg from 'pg';
@@ -12,7 +12,6 @@ import { LoginSenhaRequestSchema, SessaoRespostaSchema } from '../contracts';
 import { contextoPublico, SEGREDO } from './apoio-teste';
 import { criarAutenticacao } from './autenticacao';
 
-const A = DOIS_TENANTS.A;
 const SENHA = process.env.MACUXI_SENHA_TESTE ?? 'Teste@1234';
 
 describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por IP real', () => {
@@ -44,7 +43,7 @@ describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por I
   });
 
   const entrar = (auth: ReturnType<typeof criarAutenticacao>, ip: string, email: string, senha = SENHA) =>
-    auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ codigo_empresa: A.codigo, email, senha }), acesso, () => new Date(), ip));
+    auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ email, senha }), acesso, () => new Date(), ip));
   const status = async (p: Promise<unknown>) => {
     try {
       await p;
@@ -73,5 +72,15 @@ describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por I
     expect(await status(entrar(auth, '203.0.113.21', 'gerente@exemplo.com.br'))).toBe(200);
     // o IP bloqueado entra normalmente com OUTRO e-mail (a chave inclui o e-mail)
     expect(await status(entrar(auth, '203.0.113.20', 'gerente@exemplo.com.br'))).toBe(200);
+  });
+  it('RF-CORE-01 (T-0209): 100 falhas com e-mails diferentes do mesmo IP dão 429; outro IP segue; sucesso não conta', async () => {
+    const auth = criarAutenticacao({ segredo: () => SEGREDO });
+    for (let i = 0; i < 100; i++) {
+      expect(await status(entrar(auth, '203.0.113.30', `spray${i}-t0209@exemplo.com.br`))).toBe(401);
+      if (i % 20 === 0) expect(await status(entrar(auth, '203.0.113.31', 'gerente@exemplo.com.br'))).toBe(200);
+    }
+    expect(await status(entrar(auth, '203.0.113.30', 'spray-novo-t0209@exemplo.com.br'))).toBe(429);
+    expect(await status(entrar(auth, '203.0.113.30', 'gerente@exemplo.com.br'))).toBe(429);
+    expect(await status(entrar(auth, '203.0.113.32', 'spray0-t0209@exemplo.com.br'))).toBe(401);
   });
 });
