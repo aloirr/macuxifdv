@@ -15,13 +15,15 @@ export function montarUpdatePedido(id: string, colunas: readonly ColunaPedido[],
 
 /** Primeiro envio: id, tenant, cliente, vendedor, autor e número antes das colunas comuns; o id repetido não grava nada. */
 export function montarInsertPedido(
-  chaves: { id: string; cliente_id: string; vendedor_id: string; autor_id: string; numero: string },
+  chaves: { id: string; cliente_id: string; vendedor_id: string; autor_id: string; numero: string; fotografia?: { supervisor_id: string | null; gerente_id: string | null } },
   colunas: readonly ColunaPedido[],
 ): { sql: string; valores: unknown[] } {
-  const nomes = ['id', 'tenant_id', 'cliente_id', 'vendedor_id', 'autor_id', 'numero', ...colunas.map((c) => c[0])];
-  const marcas = ['$1', 'plataforma.tenant_atual()', '$2', '$3', '$4', '$5', ...colunas.map(([, , cast], i) => ref(i + 6, cast))];
+  // RN-CORE-88: a fotografia entra só no insert (depende da migração 0117); o reenvio (update) nunca a reescreve
+  const todas: readonly ColunaPedido[] = [...colunas, ...(chaves.fotografia ? ([['supervisor_id', chaves.fotografia.supervisor_id], ['gerente_id', chaves.fotografia.gerente_id]] as const) : [])];
+  const nomes = ['id', 'tenant_id', 'cliente_id', 'vendedor_id', 'autor_id', 'numero', ...todas.map((c) => c[0])];
+  const marcas = ['$1', 'plataforma.tenant_atual()', '$2', '$3', '$4', '$5', ...todas.map(([, , cast], i) => ref(i + 6, cast))];
   return {
     sql: `insert into vendedor.pedido (${nomes.join(', ')}) values (${marcas.join(', ')}) on conflict (id) do nothing returning id`,
-    valores: [chaves.id, chaves.cliente_id, chaves.vendedor_id, chaves.autor_id, chaves.numero, ...colunas.map((c) => c[1])],
+    valores: [chaves.id, chaves.cliente_id, chaves.vendedor_id, chaves.autor_id, chaves.numero, ...todas.map((c) => c[1])],
   };
 }
