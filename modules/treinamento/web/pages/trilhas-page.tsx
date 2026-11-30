@@ -127,7 +127,7 @@ export function TrilhasPage() {
               {aba === 'trilhas' ? (
                 <>
                   <BuscaComEspera key={chaveBusca} valor={f.busca} aoMudar={(busca) => mudar({ busca })} />
-                  <SelectField label="Situação" value={f.status} onChange={(e) => mudar({ status: e.target.value })} data-testid="treinamento.filtro-status">
+                  <SelectField label="Situação" ordem="recebida" value={f.status} onChange={(e) => mudar({ status: e.target.value })} data-testid="treinamento.filtro-status">
                     <option value="">Todas</option>
                     <option value="rascunho">Rascunho</option>
                     <option value="publicada">Publicada</option>
