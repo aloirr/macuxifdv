@@ -70,7 +70,7 @@ export function TelaCliente() {
   const verFotoPdv = abrirArquivo && ficha
     ? (tipoId: string) => {
         const item = ficha.fotos_pdv?.itens.find((x) => x.tipo_id === tipoId);
-        const pedido = item ? pedidoDeAbrirFotoPdv(nomeParaFoto, item, tz) : null;
+        const pedido = item ? pedidoDeAbrirFotoPdv(nomeParaFoto, item, tz, capturaFotoPdvRegistrada() ? { clienteId: id } : null) : null;
         if (pedido) abrirArquivo(pedido);
       }
     : undefined;

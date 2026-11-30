@@ -25,6 +25,14 @@ export function dataBrNoFuso(instante: string | null | undefined, tz: string): s
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
+/** dd/mm/aaaa hh:mm de um instante UTC no fuso do tenant; `null` sem instante ou inválido (RN-CORE-81: subtítulo do visor). */
+export function dataHoraBrNoFuso(instante: string | null | undefined, tz: string): string | null {
+  const data = dataBrNoFuso(instante, tz);
+  if (!data || !instante) return null;
+  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(instante));
+  return `${data} ${hora}`;
+}
+
 /** RN-CORE-38: o cadeado só existe onde há foto que o perfil não abre: tipo que não é fachada e que TEM foto (sensível ou não). Sem foto: "Falta" + "Adicionar", sem cadeado. */
 export function fotoPdvTrancada(item: { fachada: boolean; situacao: 'tem' | 'falta' }): boolean {
   return !item.fachada && item.situacao === 'tem';
@@ -91,11 +99,19 @@ export function linhaDaFotoDoPdv(item: ItemLinhaFotoPdv, o: { tz: string; podeAb
 }
 
 /**
- * RN-CORE-38 (v1.0.34): pedido do visualizador para o olho de UMA linha: a foto mais recente do próprio tipo, "<Nome do tipo> · dd/mm/aaaa" no
- * fuso do tenant. `null` = sem arquivo. Quem decide se a linha abre (foto, cadeado, perfil) é `linhaDaFotoDoPdv`.
+ * RN-CORE-38 (v1.0.34) e RN-CORE-81 (T-0200): pedido do visualizador para o olho de UMA linha: só a foto mais recente do próprio tipo,
+ * subtítulo "<Nome do tipo> · dd/mm/aaaa hh:mm" no fuso do tenant. `trocar` (o ⋮ "Trocar foto" do visor) só vai quando o perfil envia
+ * foto (`clienteId` informado). `null` = sem arquivo. Quem decide se a linha abre (foto, cadeado, perfil) é `linhaDaFotoDoPdv`.
  */
-export function pedidoDeAbrirFotoPdv(nomeCliente: string, item: Pick<ItemLinhaFotoPdv, 'nome' | 'tirada_em' | 'arquivo_id'>, tz: string): PedidoAbrirArquivo | null {
+export function pedidoDeAbrirFotoPdv(
+  nomeCliente: string,
+  item: Pick<ItemLinhaFotoPdv, 'nome' | 'tirada_em' | 'arquivo_id' | 'tipo_id'>,
+  tz: string,
+  trocar?: { clienteId: string } | null,
+): PedidoAbrirArquivo | null {
   if (!item.arquivo_id) return null;
-  const data = dataBrNoFuso(item.tirada_em, tz);
-  return { arquivo_id: item.arquivo_id, titulo: nomeCliente, subtitulo: data ? `${item.nome} · ${data}` : item.nome };
+  const quando = dataHoraBrNoFuso(item.tirada_em, tz);
+  const pedido: PedidoAbrirArquivo = { arquivo_id: item.arquivo_id, titulo: nomeCliente, subtitulo: quando ? `${item.nome} · ${quando}` : item.nome };
+  if (trocar) pedido.trocar = { cliente_id: trocar.clienteId, foto_tipo_id: item.tipo_id, nome_cliente: nomeCliente };
+  return pedido;
 }

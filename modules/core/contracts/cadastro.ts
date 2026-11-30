@@ -38,7 +38,7 @@ export const CAMPOS_CADASTRO_PADRAO: readonly CampoCadastroCliente[] = [
   'cep',
 ];
 
-/** Sempre obrigatórios (RN-CORE-16 e RN-CORE-79): o tenant não pode tirá-los, nem do cadastro nem do pré-cadastro. */
+/** Sempre exigidos (RN-CORE-16 e RN-CORE-79): o tenant não pode tirá-los. No pré-cadastro: Razão social é obrigatória; o CPF/CNPJ pode ficar vazio (cadastro incompleto, RN-CORE-17) e, preenchido, precisa ser válido. */
 export const CAMPOS_CADASTRO_FIXOS = ['razao_social', 'documento'] as const;
 
 /**

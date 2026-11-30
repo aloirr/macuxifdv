@@ -116,6 +116,29 @@ export const IconChevronRight = (p: IconProps) => (
     <path d="m9 6 6 6-6 6" />
   </Svg>
 );
+/** Seta para a esquerda (T-0200): "Foto anterior" do ampliar e voltar. Par do `IconChevronRight`. */
+export const IconChevronLeft = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m15 6-6 6 6 6" />
+  </Svg>
+);
+/** Ampliar (T-0200, docs/design/fotos-cliente-v1039.md §1): duas setas para os cantos, no botão da foto em destaque. */
+export const IconAmpliar = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14 4h6v6" />
+    <path d="M10 20H4v-6" />
+    <path d="m20 4-7 7" />
+    <path d="m4 20 7-7" />
+  </Svg>
+);
+/** Foto (T-0200): moldura com sol e montanha, no estado "Sem foto". */
+export const IconFoto = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m4 18 5-5 4 4 3-3 4 4" />
+  </Svg>
+);
 /** Seta dos selects (MC-0047). */
 export const IconChevronDown = (p: IconProps) => (
   <Svg {...p}>

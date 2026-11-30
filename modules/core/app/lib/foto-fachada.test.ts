@@ -17,9 +17,14 @@ describe('RN-CORE-38: o olho de cada linha abre a foto do próprio tipo', () => 
   const base = { tipo_id: 'T-ALV', nome: 'Alvará', obrigatorio: false, sensivel: true, fachada: false, situacao: 'tem' as const, na_fila: false, tirada_em: '2026-11-09T02:30:00Z', arquivo_id: ALV };
   const o = { tz: 'America/Manaus', podeAbrir: true, podeEnviar: true };
   it('RN-CORE-38: o pedido leva o arquivo da própria linha, "<Nome> · data" no fuso do tenant; sem data, só o nome', () => {
-    expect(pedidoDeAbrirFotoPdv('Atacadinho', { ...base, nome: 'Fachada', arquivo_id: ARQ }, 'America/Manaus')).toEqual({ arquivo_id: ARQ, titulo: 'Atacadinho', subtitulo: 'Fachada · 08/11/2026' });
+    expect(pedidoDeAbrirFotoPdv('Atacadinho', { ...base, nome: 'Fachada', arquivo_id: ARQ }, 'America/Manaus')).toEqual({ arquivo_id: ARQ, titulo: 'Atacadinho', subtitulo: 'Fachada · 08/11/2026 22:30' });
     expect(pedidoDeAbrirFotoPdv('X', { ...base, tirada_em: null }, 'America/Manaus')?.subtitulo).toBe('Alvará');
     expect(pedidoDeAbrirFotoPdv('X', { ...base, arquivo_id: null }, 'America/Manaus')).toBeNull();
+  });
+  it('RN-CORE-81: o visor abre só a última, com data e hora; o ⋮ "Trocar foto" leva cliente, tipo e nome só quando o perfil envia', () => {
+    const sem = pedidoDeAbrirFotoPdv('Atacadinho', base, 'America/Manaus');
+    expect(sem).not.toHaveProperty('trocar');
+    expect(pedidoDeAbrirFotoPdv('Atacadinho', base, 'America/Manaus', { clienteId: ARQ })?.trocar).toEqual({ cliente_id: ARQ, foto_tipo_id: 'T-ALV', nome_cliente: 'Atacadinho' });
   });
   it('RN-CORE-38: só a linha decide: tipo trancado, sem foto, sem arquivo ou sem visualizador não liga o olho', () => {
     expect(linhaDaFotoDoPdv(base, o)).toMatchObject({ trancada: true, ver: { ligado: false } });

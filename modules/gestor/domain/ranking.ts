@@ -14,6 +14,7 @@ import { escopoDoUsuario, podeVer } from './equipe';
 import { exigirDataCivil } from '@macuxi/comum';
 import { somarDiasCivis } from '@macuxi/comum/relogio';
 import { compararTexto, percentual } from './numeros';
+import { baseDaLista } from './apuracao';
 import { tradeDoPeriodo, vendasDoPeriodo, visitasDoPeriodo } from './painel';
 import { resolverParametros, type ParametrosGestor } from './parametros';
 import type { EstadoProjecao } from './projecao';
@@ -94,7 +95,8 @@ export interface EntradaRankingEquipe {
   agora: string;
 }
 
-const INDICADORES_DE_VENDA: ReadonlySet<IndicadorRanking> = new Set<IndicadorRanking>(['vendas_cents', 'pedidos', 'positivados', 'ticket_medio_cents', 'atingimento_meta_pct']);
+/** RN-CORE-20/21: o rótulo da base só vale para o que é dinheiro (Vendas e Ticket médio); positivados contam sempre por pedido aprovado. */
+const INDICADORES_EM_DINHEIRO: ReadonlySet<IndicadorRanking> = new Set<IndicadorRanking>(['vendas_cents', 'ticket_medio_cents']);
 
 function valorDoIndicador(e: EntradaRankingEquipe, membro: MembroEquipe, inicio: string, fim: string, params: ParametrosGestor): number | null {
   const { estado } = e;
@@ -140,5 +142,12 @@ export function rankingDaEquipe(e: EntradaRankingEquipe): RankingEquipe {
       pedidos: x.perfil === 'vendedor' && e.modulos.has('vendedor') ? v.pedidos : 0,
     };
   });
-  return { indicador: e.indicador, periodo: e.periodo, inicio, fim, sentido: def.sentido, linhas: ordenarRanking(entradas, def.sentido), ...(INDICADORES_DE_VENDA.has(e.indicador) ? { base_apuracao: params.base_apuracao } : {}), calculado_em: e.agora };
+  return { indicador: e.indicador, periodo: e.periodo, inicio, fim, sentido: def.sentido, linhas: ordenarRanking(entradas, def.sentido), ...baseDoRanking(e, participantes, inicio.slice(0, 7)), calculado_em: e.agora };
+}
+
+/** RN-CORE-21: `base_vendas` traz sempre o rótulo; `base_apuracao` (enum antigo do app instalado) some quando é `misto`. */
+function baseDoRanking(e: EntradaRankingEquipe, participantes: readonly MembroEquipe[], mes: string): Pick<RankingEquipe, 'base_apuracao' | 'base_vendas'> {
+  if (!INDICADORES_EM_DINHEIRO.has(e.indicador)) return {};
+  const base = baseDaLista(e.estado, participantes.filter((x) => x.perfil === 'vendedor').map((x) => x.id), mes);
+  return base === 'misto' ? { base_vendas: base } : { base_apuracao: base, base_vendas: base };
 }

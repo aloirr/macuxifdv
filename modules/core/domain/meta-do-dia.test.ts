@@ -201,3 +201,14 @@ describe('RN-CORE-26: resumo da meta de hoje no Início (T-0076)', () => {
     expect(diasUteisRestantes('2026-11', '2026-11-10', cal)).toBe(diasUteisRestantes('2026-11', '2026-11-10', CALENDARIO_PADRAO) - 1);
   });
 });
+
+describe('RN-CORE-21: venda com devolução maior que o realizado', () => {
+  it('RN-CORE-21: realizado negativo entra limitado: percentuais e realizados ≥ 0 e a meta do dia não explode', () => {
+    const m = metaDoDia({ ...base, hoje: '2026-11-10', realizado_ate_ontem: 50_000, realizado_hoje: -90_000 });
+    expect(m.realizado_ate_ontem).toBe(0);
+    expect(m.realizado_hoje).toBe(0);
+    expect(m.atingimento_hoje_pct === null || m.atingimento_hoje_pct >= 0).toBe(true);
+    const parcial = metaDoDia({ ...base, hoje: '2026-11-10', realizado_ate_ontem: 50_000, realizado_hoje: -20_000 });
+    expect([parcial.realizado_ate_ontem, parcial.realizado_hoje]).toEqual([30_000, 0]);
+  });
+});

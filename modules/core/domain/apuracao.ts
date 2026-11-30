@@ -10,7 +10,9 @@
  */
 import { isBusinessDay, localDate, yearMonthOf } from '@macuxi/comum';
 
-export type TipoMeta = 'pedido' | 'faturamento';
+import { liquidoFaturado, type TipoMeta } from '../contracts/meta';
+
+export type { TipoMeta };
 
 /** Estados do pedido que contam como aprovados (RN-CORE-21). */
 export const STATUS_APROVADOS = ['aprovado', 'integrado', 'faturado'] as const;
@@ -42,6 +44,8 @@ export interface FaturamentoApuravel {
   valor_cents: number;
   cancelado_cents?: number | null;
   devolvido_cents?: number | null;
+  /** RN-CORE-21 (T-0210): linha só de devolução (valor 0), na competência da emissão da devolução; não é fatura. */
+  devolucao_avulsa?: true;
 }
 
 export interface OpcoesApuracao {
@@ -81,9 +85,8 @@ export function realizadoPorTipo(
   o: OpcoesApuracao,
 ): number {
   if (tipo === 'pedido') return pedidosDoPeriodo(fonte.pedidos ?? [], o).reduce((s, p) => s + liquidoDoPedido(p), 0);
-  return (fonte.faturamentos ?? [])
-    .filter((f) => f.vendedor_id === o.usuario_id && yearMonthOf(dataCivil(f.faturado_em, o.fuso)) === o.periodo)
-    .reduce((s, f) => s + Math.max(0, f.valor_cents - (f.cancelado_cents ?? 0) - (f.devolvido_cents ?? 0)), 0);
+  const doPeriodo = (fonte.faturamentos ?? []).filter((f) => f.vendedor_id === o.usuario_id && yearMonthOf(dataCivil(f.faturado_em, o.fuso)) === o.periodo);
+  return liquidoFaturado(doPeriodo);
 }
 
 /** RN-CORE-20: clientes distintos com pedido aprovado emitido no período (mesma regra da meta de pedido). */
@@ -165,6 +168,16 @@ export interface RealizadoPartidoDoDia {
 }
 
 /**
+ * RN-CORE-21: o realizado do mês nunca fica negativo (devolução maior que as vendas). Limite do Início:
+ * total do mês = max(0, até ontem + hoje); hoje = max(0, hoje) e no máximo o total; até ontem = total − hoje.
+ */
+export function limitarRealizadoPartido(r: { ate_ontem: number; hoje: number }): { ate_ontem: number; hoje: number } {
+  const total = Math.max(0, r.ate_ontem + r.hoje);
+  const hoje = Math.min(total, Math.max(0, r.hoje));
+  return { ate_ontem: total - hoje, hoje };
+}
+
+/**
  * RN-CORE-26: realizado do mês partido em "até ontem" e "hoje" (data civil no fuso do tenant; depois de hoje não conta),
  * reaproveitando as regras do tipo da meta (RN-CORE-21): emissão para pedido, `faturado_em` para faturamento.
  */
@@ -185,7 +198,7 @@ export function realizadoPartido(
   const vendaOntem = venda(ateOntem);
   const posOntem = positivadosDoPeriodo(ateOntem.pedidos, o);
   return {
-    venda_cents: { ate_ontem: vendaOntem, hoje: venda(ateHoje) - vendaOntem },
+    venda_cents: limitarRealizadoPartido({ ate_ontem: vendaOntem, hoje: venda(ateHoje) - vendaOntem }),
     positivacao: { ate_ontem: posOntem, hoje: positivadosDoPeriodo(ateHoje.pedidos, o) - posOntem },
   };
 }
