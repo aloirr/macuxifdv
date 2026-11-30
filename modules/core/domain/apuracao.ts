@@ -10,9 +10,9 @@
  */
 import { isBusinessDay, localDate, yearMonthOf } from '@macuxi/comum';
 
-import { liquidoFaturado } from '../contracts/meta';
+import { liquidoFaturado, type TipoMeta } from '../contracts/meta';
 
-export type TipoMeta = 'pedido' | 'faturamento';
+export type { TipoMeta };
 
 /** Estados do pedido que contam como aprovados (RN-CORE-21). */
 export const STATUS_APROVADOS = ['aprovado', 'integrado', 'faturado'] as const;
