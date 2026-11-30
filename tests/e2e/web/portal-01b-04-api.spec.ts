@@ -11,7 +11,7 @@
  *   para você."; sem empresa escolhida (2+), a "Escolha a empresa" não tem o menu nem chama a troca;
  * - 04, valor × regra no cartão do plano: valor por ciclo pela RN-PLA-06 (anual = (12 − meses grátis) × mensal), "N de M" de cada
  *   item e o selo: igual = "no limite", acima = "acima do contratado", abaixo e sem limite = nenhum;
- * - 04, Apps (T-0218): o download dos apps saiu do portal; a aba Empresa mostra o link "Apps Macuxi" (`empresa-pagina.apps`,
+ * - 04, Apps (T-0218): o download dos apps saiu do portal; a aba Empresa mostra o link "Baixar os apps" (`empresa-pagina.apps`,
  *   href `/apps`) só para o admin do cliente, nos dois hosts, sem chamar `POST /core/apps/download`. A validade do link no fuso
  *   da empresa passou para o e2e da página `/apps` (tests/e2e/bko/apps-macuxi-t0218.spec.ts);
  * - 04, Dados da empresa: 422 da API por campo (`corpo.<campo>`), Receita fora (503) avisada sem mexer nos campos, razão social
@@ -489,7 +489,7 @@ for (const host of HOSTS) {
 
 for (const host of HOSTS) {
   for (const quem of ['admin', 'time'] as const) {
-    test(`04 Apps (T-0218, ${host.nome}, ${quem}): ${quem === 'admin' ? 'link "Apps Macuxi" para /apps' : 'sem o link'}, sem gerar link no portal`, async ({
+    test(`04 Apps (T-0218, ${host.nome}, ${quem}): ${quem === 'admin' ? 'link "Baixar os apps" para /apps' : 'sem o link'}, sem gerar link no portal`, async ({
       browser,
     }) => {
       const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
@@ -501,7 +501,7 @@ for (const host of HOSTS) {
       if (quem === 'admin') {
         await expect(link).toBeVisible();
         await expect(link).toHaveAttribute('href', '/apps');
-        await expect(link).toHaveText('Apps Macuxi');
+        await expect(link).toHaveText('Baixar os apps');
       } else {
         await expect(link).toHaveCount(0);
       }

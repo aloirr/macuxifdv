@@ -4,13 +4,13 @@
  *  - AP-01 critério 1: sem sessão, `/apps` vai ao login;
  *  - AP-02 critério 2: admin licenciado gera o link do Campo e do Gestão; a janela mostra "Baixar <arquivo>" (href = URL), o QR code,
  *          "Copiar link" e "O link vale até DD/MM às HH:MM" no fuso do TENANT (navegador em UTC; Manaus e São Paulo, com virada de
- *          dia e de mês em UTC); Esc e "Fechar" devolvem o foco ao botão; cada clique gera outro link (nada guardado);
+ *          dia e de mês em UTC); Esc e "Fechar" devolvem o foco ao botão; cada clique gera outro link (nada guardado), com exatamente 1 POST;
  *  - AP-03 critério 3: sem licença, o botão do app fica desativado com o motivo visível, sem chamar o POST;
  *  - AP-04 critério 4: quem não administra vê destaque, "O que mudou" e "Versões anteriores", e "Peça o link a quem administra a
  *          empresa" uma vez; nenhum botão de gerar link;
  *  - AP-05 critério 5: "O que mudou na <versão>" e "Versões anteriores" vêm da resposta (do arquivo); versão sem notas não quebra;
  *  - AP-06 critério 9: 1366 e 390 px sem rolagem horizontal; botão com 44 px no celular; prints em `E2E_PRINT_DIR`;
- *  - AP-07 critério 8: Início do BKO com "Apps Macuxi · versão X disponível" e "Ver e baixar" (→ `/apps`).
+ *  - AP-07 critério 8: Início do BKO com "Apps Macuxi · versão X disponível" e "Ver e baixar" (→ `/apps`); 390 px sem rolagem horizontal.
  * Seletores pelos testIDs da página (`apps-macuxi.*`, `modules/core/web/components/apps-macuxi/`) e do Início (desenho §5).
  *
  * Pré-requisito: o BKO no ar (`pnpm --filter web dev`, porta 3000). Rodar:
@@ -144,7 +144,7 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await expect(page).toHaveURL(/\/login(\?next=%2Fapps)?/, { timeout: 60_000 });
   });
 
-  test('AP-02 critério 2: admin gera o link do Campo e do Gestão; janela com link, QR, Copiar e validade no fuso; Esc e Fechar devolvem o foco', async ({ page }) => {
+  test('AP-02 critério 2: admin gera o link do Campo e do Gestão; janela com link, QR, Copiar e validade no fuso; Esc e Fechar devolvem o foco; 1 POST por clique', async ({ page }) => {
     // 23:30 UTC de 01/12 = 19:30 de 01/12 em Manaus (UTC−4)
     const reg = await abrir(page, { expira: '2026-12-01T23:30:00.000Z' });
     await expect(botoesGerar(page)).toHaveCount(2, { timeout: 60_000 });
@@ -168,13 +168,14 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
       await expect(j).toBeHidden();
       await expect(botao).toBeFocused();
     }
-    // `next dev` roda o React em modo estrito (o efeito que gera o link monta duas vezes): conta as variantes, não as chamadas
-    expect([...new Set(reg.posts.map((x) => x.variante))]).toEqual(['campo', 'gestao']);
-    // cada clique gera outro link (o link nunca é guardado)
-    const antes = reg.posts.length;
+    // um clique = 1 POST (a geração fica no handler do clique, não num efeito: vale também no modo estrito do `next dev`)
+    expect(reg.posts).toEqual([{ variante: 'campo' }, { variante: 'gestao' }]);
+    // cada clique gera outro link (o link nunca é guardado), de novo com 1 POST
     await gerar(page, 'campo').click();
     await expect(janela(page, 'Campo-Oficial-v1.0.44.apk')).toBeVisible({ timeout: 30_000 });
-    expect(reg.posts.length).toBeGreaterThan(antes);
+    await expect.poll(() => reg.posts.length).toBe(3);
+    await page.waitForTimeout(500);
+    expect(reg.posts).toEqual([{ variante: 'campo' }, { variante: 'gestao' }, { variante: 'campo' }]);
   });
 
   for (const caso of [
@@ -247,17 +248,20 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
   });
 
   // Valor × rótulo (desenho §3.2: destaque e "O que mudou" são da MAIOR VIGENTE). Vigente 1.0.45 sem entrada no arquivo e a 1.0.44
-  // no arquivo (como a API real devolve: entradas ≤ vigente, a 1.0.44 com `vigente_em: []`): a página não pode chamar a 1.0.44 de
-  // "Novo" nem de "O que mudou", e a 1.0.44 tem de aparecer em "Versões anteriores".
-  // DEFEITO D1 (modulo-core, `versaoMaisNova` em modules/core/web/lib/apps-macuxi.ts e `anteriores = versoes.slice(1)` na página):
-  // a página usa a 1ª entrada do histórico como vigente. `test.fail` até a correção; corrigido, fica vermelho e vira `test`.
-  test.fail('AP-05 valor × rótulo: vigente 1.0.45 sem entrada no arquivo não vira "Novo · 1.0.44"; a 1.0.44 fica em Versões anteriores', async ({ page }) => {
+  // no arquivo (como a API real devolve: entradas ≤ vigente, a 1.0.44 com `vigente_em: []`): o destaque diz "Novo · 1.0.45" sem data,
+  // não há "O que mudou" e a 1.0.44 e a 1.0.43 ficam em "Versões anteriores" (D1, corrigido pelo modulo-core em b3ae9fa0).
+  test('AP-05 valor × rótulo (D1): vigente 1.0.45 sem entrada no arquivo vira "Novo · 1.0.45"; a 1.0.44 e a 1.0.43 ficam em Versões anteriores', async ({ page }) => {
     await abrir(page, { versaoVigente: '1.0.45', versoes: [{ ...V44, vigente_em: [] }, V43] });
     await expect(page.getByTestId('apps-macuxi.app.campo')).toContainText('versão 1.0.45', { timeout: 60_000 });
-    await expect(page.getByTestId('apps-macuxi.destaque')).not.toContainText('Novo · 1.0.44');
-    await expect(page.getByText('O que mudou na 1.0.44', { exact: true })).toHaveCount(0);
+    const destaque = page.getByTestId('apps-macuxi.destaque');
+    await expect(destaque).toContainText('Novo · 1.0.45');
+    await expect(destaque).not.toContainText('1.0.44');
+    await expect(destaque).not.toContainText('Entrar só com e-mail');
+    await expect(page.getByTestId('apps-macuxi.mudou')).toHaveCount(0);
+    await expect(page.getByText(/O que mudou na/)).toHaveCount(0);
     await expect(page.getByTestId('apps-macuxi.anterior.1.0.44')).toBeVisible();
     await expect(page.getByTestId('apps-macuxi.anterior.1.0.43')).toBeVisible();
+    await print(page, 'd1-vigente-sem-entrada-1366');
   });
 
   test('AP-06 critério 9: 1366 e 390 px sem rolagem horizontal; botão com 44 px no celular', async ({ page }) => {
@@ -290,6 +294,10 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     const caixa = await linha.boundingBox();
     expect(precisa && caixa && caixa.y > precisa.y).toBe(true);
     await print(page, 'inicio-1366');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(linha).toBeVisible();
+    await semRolagemHorizontal(page);
+    await print(page, 'inicio-390');
     await page.getByTestId('inicio-bko.apps.ver').click();
     await expect(page).toHaveURL(/\/apps$/);
   });
