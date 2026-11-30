@@ -102,8 +102,8 @@ export function baseDaLista(estado: Pick<EstadoProjecao, 'metas'>, usuarioIds: r
   return baseDoPainel(usuarioIds.map((id) => tipoDaMetaDeVenda(estado, id, mes)).filter((t): t is TipoMeta => t !== null));
 }
 
-/** RN-CORE-21: realizado de faturamento (`liquidoFaturado` do Core) das notas do vendedor faturadas no período; `notas` = nº de notas com valor. */
+/** RN-CORE-21: realizado de faturamento (`liquidoFaturado` do Core) das notas do vendedor faturadas no período; `notas` = nº de notas válidas (valor − cancelado > 0: pedido cancelado e devolução avulsa não entram no divisor). */
 export function faturadoLiquido(fatos: readonly FatoFaturamento[], vendedorId: string, naJanela: (faturado_em: string) => boolean): { valor_cents: number; notas: number } {
   const meus = fatos.filter((f) => f.vendedor_id === vendedorId && naJanela(f.faturado_em));
-  return { valor_cents: liquidoFaturado(meus), notas: meus.filter((f) => f.valor_cents > 0).length };
+  return { valor_cents: liquidoFaturado(meus), notas: meus.filter((f) => f.valor_cents - (f.cancelado_cents ?? 0) > 0).length };
 }

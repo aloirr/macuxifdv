@@ -35,6 +35,11 @@ describe('RN-CORE-21: a base das vendas vem do tipo da meta de venda da pessoa',
     expect(faturadoLiquido([nota(0, '2026-11-11T15:00:00Z', null, { devolvido_cents: 1_000 })], VENDEDOR, () => true).valor_cents).toBe(0);
   });
 
+  it('RN-CORE-21: o divisor do Ticket médio não conta a nota de pedido cancelado (valor − cancelado = 0) nem a devolução avulsa', () => {
+    const fatos = [nota(30_000, '2026-11-10T15:00:00Z'), nota(10_000, '2026-11-11T15:00:00Z', null, { cancelado_cents: 10_000 }), nota(0, '2026-11-12T15:00:00Z', null, { devolvido_cents: 1_000 })];
+    expect(faturadoLiquido(fatos, VENDEDOR, () => true).notas).toBe(1);
+  });
+
   it('RN-CORE-21: meta de faturamento sem nota (consulta indisponível) apura 0, sem cair em pedido aprovado', () => {
     const s = montar([...PEDIDOS, metaFat]);
     expect(vendasDoPeriodo(s, VENDEDOR, '2026-11-01', '2026-11-30').vendas_cents).toBe(0);
