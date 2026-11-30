@@ -3,7 +3,7 @@
 -- Migração em cima da 0109. Dicionário: docs/banco/core.md e docs/banco/plataforma.md ("0110 — até 3 fotos por item").
 -- Teste: db/testes/foto-pdv.test.ts (estático sempre; banco e up/down com o Postgres local).
 --
--- Migração ADITIVA: 1 coluna, 1 CHECK, 2 índices (um troca o antigo) e 2 gatilhos em core.cliente_foto; 1 coluna e 1 índice
+-- Migração ADITIVA: 1 coluna, 1 CHECK, 2 índices (um troca o antigo) e 2 gatilhos em core.cliente_foto; 2 colunas e 1 índice
 -- parcial em plataforma.arquivo; 2 funções SECURITY DEFINER do worker. Nenhuma tabela, política ou grant de tabela muda.
 -- Nenhum contrato muda de versão. Não mexe nas sa_* nem no kit do Conector.
 --
@@ -25,16 +25,20 @@
 --   Volume: até 3 por tipo por cliente (500 clientes × 3 tipos × 3 fotos por vendedor).
 --
 -- plataforma.arquivo (dono: plataforma):
+--   descartado_em timestamptz — nulo = não descartado. A plataforma (descartarArquivos) grava deleted_at E descartado_em
+--     quando a 4ª foto exclui a mais antiga: só esse descarte é definitivo. O deleted_at sozinho NÃO é descarte: o "zerar
+--     dados" da 0100 (limpar_cadastros) também apaga arquivo e o restaurar_limpeza o devolve por 7 dias; os bytes desses
+--     ficam na guarda.
 --   bytes_removidos_em timestamptz — nulo = bytes ainda na guarda; preenchida pelo worker depois de remover o original e a
---     miniatura do arquivo descartado (deleted_at).
---   arquivo_descartado_ix (deleted_at, id) WHERE deleted_at IS NOT NULL AND bytes_removidos_em IS NULL AND
+--     miniatura do arquivo descartado (descartado_em).
+--   arquivo_descartado_ix (descartado_em, id) WHERE descartado_em IS NOT NULL AND bytes_removidos_em IS NULL AND
 --     chave_armazenamento IS NOT NULL: a fila do expurgo dos bytes, entre todos os tenants, mais antigos primeiro.
 --
 -- Funções do worker (SECURITY DEFINER, dono = migrador, que enxerga os tenants pela política manutencao da 0031; search_path
 -- fixo com pg_temp por último; EXECUTE só ao macuxi_worker, padrão da 0089). Só modulo 'core', finalidade 'pdv' e entidade
 -- 'cliente_foto' nesta versão (não muda o que acontece com os outros arquivos, desenho §9):
 --   plataforma.arquivos_descartados(p_limite integer) returns table (id uuid, tenant_id uuid, chave text): arquivos
---     descartados com bytes ainda na guarda, mais antigos (deleted_at, id) primeiro; p_limite 1..1000 (fora = 22023).
+--     descartados (descartado_em) com bytes ainda na guarda, mais antigos (descartado_em, id) primeiro; p_limite 1..1000 (fora = 22023).
 --   plataforma.marcar_bytes_removidos(p_ids uuid[]) returns integer: grava bytes_removidos_em = now() nos ids que ainda
 --     estão na fila (mesmo filtro); devolve quantos marcou. Idempotente (marcar de novo = 0). Nulo ou mais de 1000 ids = 22023.
 --
@@ -110,11 +114,12 @@ create trigger cliente_foto_religar_vigente after update on core.cliente_foto
   for each statement execute function core.cliente_foto_religar_vigente();
 
 -- =============================================================================================
--- plataforma.arquivo — bytes removidos da guarda (desenho §4)
+-- plataforma.arquivo — descarte definitivo e bytes removidos da guarda (desenho §4)
 -- =============================================================================================
+alter table plataforma.arquivo add column descartado_em timestamptz;
 alter table plataforma.arquivo add column bytes_removidos_em timestamptz;
-create index arquivo_descartado_ix on plataforma.arquivo (deleted_at, id)
-  where deleted_at is not null and bytes_removidos_em is null and chave_armazenamento is not null;
+create index arquivo_descartado_ix on plataforma.arquivo (descartado_em, id)
+  where descartado_em is not null and bytes_removidos_em is null and chave_armazenamento is not null;
 
 create function plataforma.arquivos_descartados(p_limite integer)
   returns table (id uuid, tenant_id uuid, chave text)
@@ -128,11 +133,11 @@ begin
   return query
   select a.id, a.tenant_id, a.chave_armazenamento
     from plataforma.arquivo a
-   where a.deleted_at is not null
+   where a.descartado_em is not null
      and a.bytes_removidos_em is null
      and a.chave_armazenamento is not null
      and a.modulo = 'core' and a.finalidade = 'pdv' and a.entidade = 'cliente_foto'
-   order by a.deleted_at, a.id
+   order by a.descartado_em, a.id
    limit p_limite;
 end
 $$;
@@ -153,7 +158,7 @@ begin
   update plataforma.arquivo a
      set bytes_removidos_em = now()
    where a.id = any(p_ids)
-     and a.deleted_at is not null
+     and a.descartado_em is not null
      and a.bytes_removidos_em is null
      and a.chave_armazenamento is not null
      and a.modulo = 'core' and a.finalidade = 'pdv' and a.entidade = 'cliente_foto';

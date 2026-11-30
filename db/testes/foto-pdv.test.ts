@@ -11,7 +11,8 @@
  *
  * 0110 — até 3 fotos por item (T-0200, RN-CORE-81; desenho docs/desenho/fotos-cliente.md §3 e §10 linha 2):
  * - core.cliente_foto.vigente: backfill = a viva; uma vigente por item (23505), vivas não vigentes livres; vigente apagada = 23514;
- * - plataforma.arquivo.bytes_removidos_em e as funções arquivos_descartados/marcar_bytes_removidos, só do macuxi_worker e só das
+ * - plataforma.arquivo.descartado_em (descarte definitivo; deleted_at sozinho, como o do "zerar dados" da 0100, não é
+ *   descarte), bytes_removidos_em e as funções arquivos_descartados/marcar_bytes_removidos, só do macuxi_worker e só das
  *   fotos do cliente (core/pdv/cliente_foto);
  * - RLS entre tenants nas colunas novas; down aborta com 2 vivas no item e, sem elas, volta ao catálogo da 0109.
  */
@@ -307,9 +308,13 @@ describe('0110 até 3 fotos por item (estático)', () => {
     expect(up110).toMatch(/before update of deleted_at on core\.cliente_foto\s+for each row when \(old\.deleted_at is null and new\.deleted_at is not null and new\.vigente\)/);
   });
 
-  it('arquivo: bytes_removidos_em, índice parcial e as 2 funções SECURITY DEFINER só do worker, só das fotos do cliente', () => {
+  it('arquivo: descartado_em, bytes_removidos_em, índice parcial e as 2 funções SECURITY DEFINER só do worker, só das fotos do cliente', () => {
+    expect(up110).toContain('alter table plataforma.arquivo add column descartado_em timestamptz;');
     expect(up110).toContain('alter table plataforma.arquivo add column bytes_removidos_em timestamptz;');
-    expect(up110).toMatch(/create index arquivo_descartado_ix on plataforma\.arquivo \(deleted_at, id\)\s+where deleted_at is not null and bytes_removidos_em is null and chave_armazenamento is not null;/);
+    expect(up110).toMatch(/create index arquivo_descartado_ix on plataforma\.arquivo \(descartado_em, id\)\s+where descartado_em is not null and bytes_removidos_em is null and chave_armazenamento is not null;/);
+    // a fila é o descarte definitivo (descartado_em), nunca o deleted_at (o "zerar dados" da 0100 é restaurável)
+    expect([...up110.matchAll(/and a\.descartado_em is not null|where a\.descartado_em is not null/g)]).toHaveLength(2);
+    expect(up110).not.toMatch(/a\.deleted_at/);
     for (const f of FUNCOES_0110) {
       expect(up110).toContain(`revoke all on function ${f} from public;`);
       expect(up110).toContain(`grant execute on function ${f} to macuxi_worker;`);
@@ -328,6 +333,7 @@ describe('0110 até 3 fotos por item (estático)', () => {
       'drop function if exists plataforma.arquivos_descartados(integer);',
       'drop index if exists plataforma.arquivo_descartado_ix;',
       'alter table plataforma.arquivo drop column if exists bytes_removidos_em;',
+      'alter table plataforma.arquivo drop column if exists descartado_em;',
       'drop trigger if exists cliente_foto_religar_vigente on core.cliente_foto;',
       'drop function if exists core.cliente_foto_religar_vigente();',
       'drop trigger if exists cliente_foto_desligar_vigente on core.cliente_foto;',
@@ -434,6 +440,7 @@ describe.skipIf(semBanco())('0110 up/down com dados e funções do worker (banco
       const depois = await retratoDoCatalogo(c);
       expect(depois).toContain('col core.cliente_foto.vigente boolean nn=true');
       expect(depois).toContain('col plataforma.arquivo.bytes_removidos_em timestamp with time zone nn=false');
+      expect(depois).toContain('col plataforma.arquivo.descartado_em timestamp with time zone nn=false');
       const vig = await c.query<{ id: string; vigente: boolean; apagada: boolean }>(
         'select id, vigente, deleted_at is not null as apagada from core.cliente_foto where tenant_id in ($1, $2) order by id',
         [T1, T2],
@@ -512,10 +519,11 @@ describe.skipIf(semBanco())('0110 up/down com dados e funções do worker (banco
       await c.query('begin');
       try {
         if ((await c.query('select 1 from plataforma.tenant where id = $1', [T1])).rowCount === 0) await base(c);
-        const arquivo = (n: number, t: string, u: string, o: { modulo?: string; finalidade?: string; entidade?: string; chave?: boolean; apagado?: string | null }) =>
+        // apagado = descarte definitivo (deleted_at e descartado_em, como o descartarArquivos); soDeleted = só deleted_at
+        const arquivo = (n: number, t: string, u: string, o: { modulo?: string; finalidade?: string; entidade?: string; chave?: boolean; apagado?: string | null; soDeleted?: boolean }) =>
           c.query(
-            'insert into plataforma.arquivo (id, tenant_id, modulo, finalidade, entidade, entidade_id, enviado_por, chave_armazenamento, deleted_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz)',
-            [ARQ(100 + n), t, o.modulo ?? 'core', o.finalidade ?? 'pdv', o.entidade ?? 'cliente_foto', F(100 + n), u, o.chave === false ? null : `${t}/core/2026-11/${ARQ(100 + n)}.jpg`, o.apagado ?? null],
+            'insert into plataforma.arquivo (id, tenant_id, modulo, finalidade, entidade, entidade_id, enviado_por, chave_armazenamento, deleted_at, descartado_em) values ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz)',
+            [ARQ(100 + n), t, o.modulo ?? 'core', o.finalidade ?? 'pdv', o.entidade ?? 'cliente_foto', F(100 + n), u, o.chave === false ? null : `${t}/core/2026-11/${ARQ(100 + n)}.jpg`, o.apagado ?? null, o.soDeleted ? null : (o.apagado ?? null)],
           );
         // hora-fixa-ok: só ordenam os descartes entre si; nunca comparados ao now() do banco
         const dia = (d: number) => `2026-11-${d}T10:00:00Z`;
@@ -526,6 +534,7 @@ describe.skipIf(semBanco())('0110 up/down com dados e funções do worker (banco
         await arquivo(5, T1, U1, { apagado: dia(18), finalidade: 'print_diagnostico', modulo: 'plataforma', entidade: 'diagnostico' }); // outro uso: fica
         await arquivo(6, T1, U1, { apagado: dia(18), entidade: 'visita' }); // outra entidade: fica
         await arquivo(7, T1, U1, { apagado: dia(18), modulo: 'promotor' }); // outro módulo: fica
+        await arquivo(8, T1, U1, { apagado: dia(17), soDeleted: true }); // só deleted_at (zerar dados da 0100, restaurável): fica
 
         const descartados = async (limite: number) =>
           (await comoPapel<{ id: string; tenant_id: string; chave: string }>(c, 'macuxi_worker', 'select * from plataforma.arquivos_descartados($1)', [limite])).rows.filter((r) =>
@@ -537,7 +546,7 @@ describe.skipIf(semBanco())('0110 up/down com dados e funções do worker (banco
         ]);
         const marcar = (ids: string[]) => comoPapel<{ n: number }>(c, 'macuxi_worker', 'select plataforma.marcar_bytes_removidos($1::uuid[]) as n', [ids]);
         // só os da fila contam (o vivo, o sem bytes e os de outro uso não são marcados)
-        expect((await marcar([ARQ(101), ARQ(103), ARQ(104), ARQ(105), ARQ(106), ARQ(107)])).rows[0]!.n).toBe(1);
+        expect((await marcar([ARQ(101), ARQ(103), ARQ(104), ARQ(105), ARQ(106), ARQ(107), ARQ(108)])).rows[0]!.n).toBe(1);
         expect((await marcar([ARQ(101)])).rows[0]!.n).toBe(0);
         expect((await marcar([])).rows[0]!.n).toBe(0);
         expect(await descartados(1000)).toEqual([{ id: ARQ(102), tenant_id: T2, chave: `${T2}/core/2026-11/${ARQ(102)}.jpg` }]);
@@ -561,10 +570,44 @@ describe.skipIf(semBanco())('0110 up/down com dados e funções do worker (banco
         expect(await erroDe(comoPapel(c, 'macuxi_worker', 'select 1 from plataforma.arquivo limit 1')), 'worker arquivo').toMatchObject({ code: '42501' });
         // a fila usa o índice parcial
         await c.query('set local enable_seqscan = off');
-        const plano = (await c.query("explain select id from plataforma.arquivo where deleted_at is not null and bytes_removidos_em is null and chave_armazenamento is not null order by deleted_at, id limit 200")).rows
+        const plano = (await c.query("explain select id from plataforma.arquivo where descartado_em is not null and bytes_removidos_em is null and chave_armazenamento is not null order by descartado_em, id limit 200")).rows
           .map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN'])
           .join('\n');
         expect(plano).toContain('arquivo_descartado_ix');
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
+  it('worker: arquivo apagado pelo limpar_cadastros da 0100 (só deleted_at, restaurável) não entra em arquivos_descartados; com descartado_em entra', async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c);
+      await c.query('begin');
+      try {
+        if ((await c.query('select 1 from plataforma.tenant where id = $1', [T1])).rowCount === 0) await base(c);
+        await c.query('update core.cliente_foto set deleted_at = now() where tenant_id = $1 and deleted_at is null', [T1]);
+        // o zerar só leva o que veio do ERP (external_id); a foto e o arquivo dela vão em cascata
+        await c.query("update core.cliente set external_id = 'ERP-0110' where id = $1", [C1]);
+        await foto(c, 300, T1, C1, idFotoTipoFachada(T1), U1, false);
+        await c.query(
+          "insert into plataforma.arquivo (id, tenant_id, modulo, finalidade, entidade, entidade_id, enviado_por, chave_armazenamento) values ($1, $2, 'core', 'pdv', 'cliente_foto', $3, $4, $5)",
+          [ARQ(300), T1, F(300), U1, `${T1}/core/2026-11/${ARQ(300)}.jpg`],
+        );
+        const naFila = async () =>
+          (await comoPapel<{ id: string }>(c, 'macuxi_worker', 'select * from plataforma.arquivos_descartados(1000)')).rows.some((r) => r.id === ARQ(300));
+        // zerar dados da empresa inteira (o mesmo UPDATE de deleted_at do worker do zerar)
+        await c.query("select * from plataforma.limpar_cadastros($1, '20261130T120000Z-0110aaaa', null, false, false)", [T1]);
+        const apagado = await c.query<{ apagado: boolean; descartado: boolean }>(
+          'select deleted_at is not null as apagado, descartado_em is not null as descartado from plataforma.arquivo where id = $1',
+          [ARQ(300)],
+        );
+        expect(apagado.rows).toEqual([{ apagado: true, descartado: false }]);
+        expect(await naFila()).toBe(false);
+        expect((await comoPapel<{ n: number }>(c, 'macuxi_worker', 'select plataforma.marcar_bytes_removidos($1::uuid[]) as n', [[ARQ(300)]])).rows[0]!.n).toBe(0);
+        // descarte definitivo (descartarArquivos grava descartado_em): entra na fila
+        await c.query('update plataforma.arquivo set descartado_em = now() where id = $1', [ARQ(300)]);
+        expect(await naFila()).toBe(true);
       } finally {
         await c.query('rollback');
       }

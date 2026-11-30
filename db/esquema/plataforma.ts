@@ -301,8 +301,14 @@ export const arquivo = plataforma.table('arquivo', {
    */
   perfis_leitura: text('perfis_leitura', { enum: PERFIS }).array(),
   /**
+   * 0110 (T-0200, RN-CORE-81): descarte definitivo (a 4ª foto do item exclui a mais antiga). NULO = não descartado. A
+   * plataforma (descartarArquivos) grava junto com deleted_at; deleted_at sozinho (zerar dados da 0100, restaurável) não é
+   * descarte e os bytes ficam na guarda.
+   */
+  descartado_em: timestamp('descartado_em', { withTimezone: true }),
+  /**
    * 0110 (T-0200, RN-CORE-81): instante em que o worker removeu os bytes (original e miniatura) do arquivo descartado
-   * (deleted_at). NULO = bytes ainda na guarda. Só o worker grava, por plataforma.marcar_bytes_removidos.
+   * (descartado_em). NULO = bytes ainda na guarda. Só o worker grava, por plataforma.marcar_bytes_removidos.
    */
   bytes_removidos_em: timestamp('bytes_removidos_em', { withTimezone: true }),
 });

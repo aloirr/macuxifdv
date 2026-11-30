@@ -700,7 +700,7 @@ cliente (a fachada e cada tipo de documento) guarda até 3 fotos vivas; a mais r
 - Espelho Drizzle (`modules/core/db/nuvem.ts`): `vigente: boolean('vigente').notNull().default(false)`.
 - RLS: a coluna herda o RLS da tabela; nada novo para o `macuxi_app` nem para o `macuxi_leitura`.
 - Volume: até 3 por tipo por cliente (~500 clientes × 3 tipos × 3 fotos por vendedor).
-- Os bytes da foto excluída: `plataforma.arquivo.bytes_removidos_em` e as funções do worker ([plataforma.md](plataforma.md), "0110").
+- Os bytes da foto excluída: `plataforma.arquivo.descartado_em` (o descarte definitivo; o `deleted_at` sozinho do "zerar dados" não conta), `bytes_removidos_em` e as funções do worker ([plataforma.md](plataforma.md), "0110").
 - **Volta** (`0110_core_cliente_foto_tres.down.sql`): **aborta (23505)** se algum item tiver mais de uma viva (apague antes as
   excedentes, deixando só a vigente); senão tira `vigente`, o CHECK, os 2 gatilhos e `cliente_foto_item_ix` e volta o índice
   único antigo.

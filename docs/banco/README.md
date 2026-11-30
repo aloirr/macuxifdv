@@ -312,7 +312,7 @@ Dono: `banco-dados`. Pacote `@macuxi/db` em `db/`. Postgres 16 + pgvector via Do
 > `0110_core_cliente_foto_tres` (em cima da 0109; aditiva): `core.cliente_foto.vigente` (backfill = a viva; uma vigente por item
 > no `cliente_foto_vigente_uk`, que passa a filtrar `vigente`; CHECK `cliente_foto_vigente_viva`; índice `cliente_foto_item_ix`;
 > gatilhos que desligam a vigente ao apagar e a religam ao restaurar, para o "zerar dados" da 0100),
-> `plataforma.arquivo.bytes_removidos_em` com o índice `arquivo_descartado_ix` e as funções `arquivos_descartados` e
+> `plataforma.arquivo.descartado_em` (o descarte definitivo; `deleted_at` sozinho não conta) e `bytes_removidos_em` com o índice `arquivo_descartado_ix` e as funções `arquivos_descartados` e
 > `marcar_bytes_removidos` (só o `macuxi_worker`, só fotos do cliente). O down aborta com mais de uma viva no item. Detalhes no
 > [core.md](core.md) e no [plataforma.md](plataforma.md); teste `db/testes/foto-pdv.test.ts`.
 
