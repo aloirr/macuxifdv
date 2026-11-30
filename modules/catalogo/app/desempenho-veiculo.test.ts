@@ -24,7 +24,7 @@ const TETO_LISTA_MS = 900;
 const TETO_NIVEL_MS = 300;
 // razões medidas (log desta suíte: índice 2,0x a lista de produtos, maior pausa ~0,15x a montagem), com folga de ~3x para o runner lento
 const RAZAO_INDICE = 6;
-// teto próprio da suíte e do CI em razão à referência intercalada (decisão 129 A). Medido: lista 4 a 5,3 e troca de nível 0,2 a 0,26
+// teto próprio da suíte e do CI, em razão à referência intercalada (decisão 129 A); com a referência em ~25 ms, 12 = 300 ms e 4 = 100 ms. Medido: lista 4 a 5,3 e troca de nível 0,2 a 0,26
 const RAZAO_LISTA_REF = 12;
 const RAZAO_NIVEL_REF = 4;
 const RAZAO_PAUSA = 0.5;
