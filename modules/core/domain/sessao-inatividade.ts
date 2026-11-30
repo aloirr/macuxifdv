@@ -31,6 +31,20 @@ export function deveMarcarUso(ultimoUsoEm: Date, agora: Date): boolean {
   return agora.getTime() - ultimoUsoEm.getTime() >= SESSAO_WEB.marcarUsoS * 1000;
 }
 
+export type QuandoMarcarUso = 'nunca' | 'se_passou_1_min' | 'sempre';
+export type DecisaoDeUso = { acao: 'seguir' } | { acao: 'marcar' } | { acao: 'encerrar'; fim: Exclude<EstadoDaSessaoWeb, 'viva'> };
+
+/**
+ * RN-CORE-82: a decisão única sobre o uso de uma sessão web (BKO e portal). `encerrar` (inativa ou no teto: a API revoga e responde
+ * 401); `marcar` (viva e `sempre`, ou `se_passou_1_min` com 1 min ou mais desde a última marca); `seguir` (viva, sem escrita).
+ */
+export function avaliarUsoDaSessao(e: { iniciadaEm: Date; ultimoUsoEm: Date; agora: Date; tetoHoras: number; marcar: QuandoMarcarUso }): DecisaoDeUso {
+  const estado = estadoDaSessaoWeb(e);
+  if (estado !== 'viva') return { acao: 'encerrar', fim: estado };
+  if (e.marcar === 'sempre' || (e.marcar === 'se_passou_1_min' && deveMarcarUso(e.ultimoUsoEm, e.agora))) return { acao: 'marcar' };
+  return { acao: 'seguir' };
+}
+
 /** Quando a sessão acaba sem uso (último uso + 60 min) e o teto (início + teto), em ISO UTC. */
 export function expiracoesDaSessao(e: { iniciadaEm: Date; ultimoUsoEm: Date; tetoHoras: number }): ExpiracoesSessao {
   return {

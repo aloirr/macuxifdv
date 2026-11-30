@@ -213,3 +213,4 @@
 2026-11-30 — T-0209 — regra 12 (BarraDeAcoes no rodape) no Esqueci a senha e no Crie sua senha; testIDs mantidos
 2026-11-30 — T-0209 — limite de falhas só por IP no login/troca (100 em 5 min, 429 MUITAS_TENTATIVAS), 🟡1 da revisão final; testes unidade + db
 2026-11-30 — T-0209 — RD-3820 (registrarFalhaNosLimites) e RD-3822 (JSDoc de limiteLoginIp/limiteEsqueciIp) em autenticacao.ts
+2026-11-30 — T-0211 — RD-3825: avaliarUsoDaSessao (domain) e erroDeFimDeSessao (api/fim-de-sessao.ts) são o único lugar da regra RN-CORE-82 no BKO e no portal

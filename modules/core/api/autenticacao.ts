@@ -12,14 +12,12 @@
  * - toda troca de senha sobe a `sessao_versao` (o token de acesso cai na próxima requisição) e revoga os refresh;
  * - refresh rotativo: reuso de refresh já trocado revoga a família inteira;
  * - RN-CORE-82 (ADR 0079; T-0211): só a sessão do BKO (login com `app: 'web'`, canal `web`) expira por inatividade (60 min) e por
- *   teto (12 h). O acesso do BKO leva `fid` (a família); `autenticar` e `refresh` aplicam `estadoDaSessaoWeb`, o uso é marcado só
+ *   teto (12 h). O acesso do BKO leva `fid` (a família); `autenticar` e `refresh` aplicam `avaliarUsoDaSessao`, o uso é marcado só
  *   com `x-macuxi-uso: 1` (no máximo 1x/min) e o refresh nunca conta como uso. Campo e Gestão (canal `app`) não mudam.
  * - nada de e-mail, senha ou token em log, auditoria ou evento.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  MENSAGEM_SESSAO_INATIVA,
-  MENSAGEM_SESSAO_TETO,
   mensagemPerfilForaDoApp,
   pediuUso,
   type AcessoBanco,
@@ -70,12 +68,11 @@ import {
   type MotivoDaTroca,
   type RecusaSenhaNova,
   podeUsarApp,
-  deveMarcarUso,
-  estadoDaSessaoWeb,
+  avaliarUsoDaSessao,
   expiracoesDaSessao,
   tetoDaSessaoWebHoras,
-  type EstadoDaSessaoWeb,
 } from '../domain';
+import { erroDeFimDeSessao, type FimDaSessao } from './fim-de-sessao';
 import { auditar } from './auditoria';
 import { appsDosPerfis, emailDisponivel, empresaDoTenant, enviarEmail } from './email';
 import { erroHttp } from './erros';
@@ -123,12 +120,6 @@ interface UsoWeb {
   iniciadaEm: Date;
   ultimoUsoEm: Date;
 }
-const FIM_DA_SESSAO = {
-  inativa: { codigo: CODIGOS_AUTH.sessaoInativa, mensagem: MENSAGEM_SESSAO_INATIVA },
-  teto: { codigo: CODIGOS_AUTH.sessaoTeto, mensagem: MENSAGEM_SESSAO_TETO },
-} as const;
-type FimDaSessao = Exclude<EstadoDaSessaoWeb, 'viva'>;
-const fimDaSessao = (estado: FimDaSessao) => FIM_DA_SESSAO[estado];
 type SenhaLiberada = { tipo: 'ok' } | { tipo: 'trocar'; usada: 'atual' | 'temporaria'; motivo: MotivoDaTroca; expiraEm: Date | null };
 
 /** Motivos internos da falha de login (só na auditoria e no log; a resposta ao app não muda). */
@@ -496,10 +487,10 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       if (s.canal === 'web') {
         if (!s.iniciada_em || !s.ultimo_uso_em) return { tipo: 'invalido' };
         web = { iniciadaEm: s.iniciada_em, ultimoUsoEm: s.ultimo_uso_em };
-        const estadoWeb = estadoDaSessaoWeb({ ...web, agora: agoraData, tetoHoras: tetoDaSessaoWebHoras('bko') });
-        if (estadoWeb !== 'viva') {
+        const uso = avaliarUsoDaSessao({ ...web, agora: agoraData, tetoHoras: tetoDaSessaoWebHoras('bko'), marcar: 'nunca' });
+        if (uso.acao === 'encerrar') {
           await r.revogarFamilia(s.familia_id, agoraData);
-          return { tipo: 'fim', estado: estadoWeb };
+          return { tipo: 'fim', estado: uso.fim };
         }
       }
       const dispositivo = ctx.corpo.dispositivo_id ?? s.dispositivo_id;
@@ -514,8 +505,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     });
     if (resultado.tipo === 'aparelho') throw erroHttp(423, CODIGO_DISPOSITIVO_BLOQUEADO, MENSAGEM_APARELHO_BLOQUEADO);
     if (resultado.tipo === 'fim') {
-      const fim = fimDaSessao(resultado.estado);
-      throw erroHttp(401, fim.codigo, fim.mensagem);
+      throw erroDeFimDeSessao(resultado.estado);
     }
     if (resultado.tipo !== 'ok') throw erroHttp(401, CODIGOS_AUTH.sessao, MENSAGEM_SESSAO);
     return resultado.resposta;
@@ -561,8 +551,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     // T-0094: troca/redefinição/desativação sobe a sessao_versao — o token com versão antiga cai na próxima requisição (token antigo, sem `sv`, vale 0)
     if ((claims.sv ?? 0) !== u.sessao_versao) return null;
     if (web?.tipo === 'fim') {
-      const fim = fimDaSessao(web.estado);
-      throw erroHttp(401, fim.codigo, fim.mensagem);
+      throw erroDeFimDeSessao(web.estado);
     }
     // família do BKO sem linha viva (saiu ou já encerrada): o acesso de 15 min não sobrevive ao logout
     if (claims.fid && web?.tipo !== 'viva') return null;
@@ -573,7 +562,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
   type FamiliaWeb = { tipo: 'viva'; expiracoes: ExpiracoesSessao } | { tipo: 'fim'; estado: FimDaSessao } | { tipo: 'sem_linha' };
 
   /**
-   * RN-CORE-82: lê a linha viva da família (dentro da transação do tenant), aplica `estadoDaSessaoWeb` e, quando `viva`, marca o uso
+   * RN-CORE-82: lê a linha viva da família (dentro da transação do tenant), aplica `avaliarUsoDaSessao` e, quando `viva`, marca o uso
    * (`se_passou_1_min`: no máximo uma escrita por minuto; `sempre`: o "Continuar"; `nunca`: só confere). Inativa ou no teto: revoga a
    * família (o 401 sai DEPOIS do commit, pelo chamador).
    */
@@ -581,13 +570,13 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     const linha: SessaoWebDaFamilia | null = await r.sessaoWebDaFamilia(familiaId);
     if (!linha) return { tipo: 'sem_linha' };
     const tetoHoras = tetoDaSessaoWebHoras('bko');
-    const estado = estadoDaSessaoWeb({ iniciadaEm: linha.iniciada_em, ultimoUsoEm: linha.ultimo_uso_em, agora, tetoHoras });
-    if (estado !== 'viva') {
+    const uso = avaliarUsoDaSessao({ iniciadaEm: linha.iniciada_em, ultimoUsoEm: linha.ultimo_uso_em, agora, tetoHoras, marcar });
+    if (uso.acao === 'encerrar') {
       await r.revogarFamilia(familiaId, agora);
-      return { tipo: 'fim', estado };
+      return { tipo: 'fim', estado: uso.fim };
     }
     let ultimoUsoEm = linha.ultimo_uso_em;
-    if (marcar === 'sempre' || (marcar === 'se_passou_1_min' && deveMarcarUso(linha.ultimo_uso_em, agora))) {
+    if (uso.acao === 'marcar') {
       await r.marcarUsoDaFamilia(familiaId, agora);
       if (agora.getTime() > ultimoUsoEm.getTime()) ultimoUsoEm = agora;
     }
@@ -613,8 +602,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       return conferirFamiliaWeb(r, familiaId, agora, 'sempre');
     });
     if (resultado.tipo === 'fim') {
-      const fim = fimDaSessao(resultado.estado);
-      throw erroHttp(401, fim.codigo, fim.mensagem);
+      throw erroDeFimDeSessao(resultado.estado);
     }
     if (resultado.tipo !== 'viva') throw erroHttp(401, CODIGOS_AUTH.sessao, MENSAGEM_SESSAO);
     return resultado.expiracoes;

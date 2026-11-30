@@ -13,14 +13,14 @@
  *   marcado por `sa_marcar_uso_portal` só com `x-macuxi-uso: 1` (no máximo 1x/min) e no "Continuar"; `renovar` não conta. Inativa:
  *   `sa_revogar` e 401 `SESSAO_INATIVA`; teto (a claim `sti` distingue o token de 15 min vencido): 401 `SESSAO_TETO`.
  */
-import { MENSAGEM_SESSAO_INATIVA, MENSAGEM_SESSAO_TETO, pediuUso, type AcessoBanco, type AcessoPortalAutenticado, type ContextoPublico, type ExpiracoesSessao, type UsuarioDoPortal } from '@macuxi/platform-sdk';
+import { pediuUso, type AcessoBanco, type AcessoPortalAutenticado, type ContextoPublico, type ExpiracoesSessao, type UsuarioDoPortal } from '@macuxi/platform-sdk';
 import { decidirAcessoDoLogin, expiracaoDoTokenPlataforma } from '../domain/super-admin';
-import { deveMarcarUso, estadoDaSessaoWeb, expiracoesDaSessao, tetoDaSessaoWebHoras } from '../domain/sessao-inatividade';
-import { CODIGOS_AUTH } from '../contracts/auth';
+import { avaliarUsoDaSessao, expiracoesDaSessao, type QuandoMarcarUso, tetoDaSessaoWebHoras } from '../domain/sessao-inatividade';
 import { CODIGOS_PORTAL, MENSAGEM_PORTAL_SENHA_A_TROCAR, type EscolherEmpresaPortal, type LoginPortal, type SessaoPortal, type TrocarSenhaPortal } from '../contracts/plataforma';
 import { validarSenhaNova } from '../domain/acesso-senha';
 import { barrarSeBloqueado, contarFalhaDeSenha } from './bloqueio-portal';
 import { erroHttp } from './erros';
+import { erroDeFimDeSessao } from './fim-de-sessao';
 import { fabricaSuperAdminSql, type EmpresaDaSessao, type FabricaSuperAdmin, type LinhaAuditoriaAuth, type RepositorioSuperAdmin, type SessaoViva } from './super-admin-repositorio';
 import { gastarTempoDeSenha, hashSenha, tokenDoCabecalho, verificarSenha } from './seguranca';
 import { ConfiguracaoPlataformaInvalida, assinarTokenPlataforma, chaveDeTentativa, exigirSegredoPlataforma, verificarTokenPlataformaVencivel, type ClaimsPlataforma } from './seguranca-plataforma';
@@ -92,8 +92,6 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
   };
 
   const TETO_HORAS = tetoDaSessaoWebHoras('portal');
-  const erroFimDaSessao = (estado: 'inativa' | 'teto') =>
-    estado === 'teto' ? erroHttp(401, CODIGOS_AUTH.sessaoTeto, MENSAGEM_SESSAO_TETO) : erroHttp(401, CODIGOS_AUTH.sessaoInativa, MENSAGEM_SESSAO_INATIVA);
   /** O `sti` do token (início da sessão) já passou do teto de 8 h? Token sem `sti` (anterior à v1.0.44) nunca diz que é o teto. */
   const tetoPeloToken = (c: ClaimsPlataforma, agora: Date): boolean => c.sti !== undefined && agora.getTime() >= (c.sti + TETO_HORAS * 3600) * 1000;
 
@@ -106,22 +104,22 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     const lido = token ? verificarTokenPlataformaVencivel(token, agora, segredo) : null;
     if (!lido) return null;
     if (!lido.vencido) return lido.claims;
-    if (tetoPeloToken(lido.claims, agora)) throw erroFimDaSessao('teto');
+    if (tetoPeloToken(lido.claims, agora)) throw erroDeFimDeSessao('teto');
     return null;
   }
 
   /**
    * RN-CORE-82: aplica a regra à sessão lida do banco. Inativa ou no teto: revoga (`sa_revogar`) e responde 401. Viva: marca o uso
-   * (`se_pediu`: com `x-macuxi-uso: 1`, no máximo 1x/min; `sempre`: o "Continuar"; `nunca`: só confere) e devolve as expirações.
+   * (`se_passou_1_min`: com `x-macuxi-uso: 1`, no máximo 1x/min; `sempre`: o "Continuar"; `nunca`: só confere) e devolve as expirações.
    */
-  async function conferirUso(repo: RepositorioSuperAdmin, sid: string, viva: SessaoViva, agora: Date, marcar: 'nunca' | 'se_pediu' | 'sempre'): Promise<{ viva: SessaoViva; expiracoes: ExpiracoesSessao }> {
-    const estado = estadoDaSessaoWeb({ iniciadaEm: viva.criada_em, ultimoUsoEm: viva.ultimo_uso_em, agora, tetoHoras: TETO_HORAS });
-    if (estado !== 'viva') {
+  async function conferirUso(repo: RepositorioSuperAdmin, sid: string, viva: SessaoViva, agora: Date, marcar: QuandoMarcarUso): Promise<{ viva: SessaoViva; expiracoes: ExpiracoesSessao }> {
+    const uso = avaliarUsoDaSessao({ iniciadaEm: viva.criada_em, ultimoUsoEm: viva.ultimo_uso_em, agora, tetoHoras: TETO_HORAS, marcar });
+    if (uso.acao === 'encerrar') {
       await repo.revogarSessao(sid);
-      throw erroFimDaSessao(estado);
+      throw erroDeFimDeSessao(uso.fim);
     }
     let atual = viva;
-    if (marcar === 'sempre' || (marcar === 'se_pediu' && deveMarcarUso(viva.ultimo_uso_em, agora))) {
+    if (uso.acao === 'marcar') {
       const uso = await repo.marcarUso(sid).catch((e: unknown) => {
         if ((e as { code?: string } | null)?.code === '28000') throw erroHttp(401, CODIGOS_PORTAL.sessao, MENSAGEM_SESSAO);
         throw e;
@@ -220,7 +218,7 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     const agora = ctx.agora();
     const claims = lerToken(ctx.cabecalhos, agora, segredo);
     const viva = claims ? await fabrica(ctx.banco).sessaoValida(claims.sid) : null;
-    if (claims && !viva && tetoPeloToken(claims, agora)) throw erroFimDaSessao('teto');
+    if (claims && !viva && tetoPeloToken(claims, agora)) throw erroDeFimDeSessao('teto');
     if (!claims || !viva || !claimsBatemComSessao(claims, viva)) throw erroHttp(401, CODIGOS_PORTAL.sessao, MENSAGEM_SESSAO);
     if (conferir === 'nunca') return { claims, viva };
     const { viva: atual } = await conferirUso(fabrica(ctx.banco), claims.sid, viva, agora, conferir === 'sempre' ? 'sempre' : 'nunca');
@@ -365,10 +363,10 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     if (!claims) return null;
     const repo = fabrica(banco);
     const lida = await repo.sessaoValida(claims.sid);
-    if (!lida && tetoPeloToken(claims, agora)) throw erroFimDaSessao('teto');
+    if (!lida && tetoPeloToken(claims, agora)) throw erroDeFimDeSessao('teto');
     if (!lida || !claimsBatemComSessao(claims, lida)) return null;
     // inativa ou no teto: revoga e 401; viva: marca o uso só com `x-macuxi-uso: 1` (no máximo 1x/min)
-    const { viva, expiracoes } = await conferirUso(repo, claims.sid, lida, agora, pediuUso(cabecalhos) ? 'se_pediu' : 'nunca');
+    const { viva, expiracoes } = await conferirUso(repo, claims.sid, lida, agora, pediuUso(cabecalhos) ? 'se_passou_1_min' : 'nunca');
     if (viva.tipo === 'super_admin') return { tipo: 'super_admin', id: claims.sub, sessao_id: claims.sid, sessao_web: expiracoes };
     if (viva.tenant_id === null || !viva.usuario_id) return { tipo: 'admin_cliente', sessao_id: claims.sid, sessao_web: expiracoes, empresa: null };
     return { tipo: 'admin_cliente', sessao_id: claims.sid, sessao_web: expiracoes, empresa: { tenant_id: viva.tenant_id, usuario_id: viva.usuario_id, ...(viva.sem_filial === true ? { sem_filial: true } : {}) } };
