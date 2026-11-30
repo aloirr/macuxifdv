@@ -9,6 +9,8 @@
  * - `admin@duas.com.br`: admin do cliente com 2 empresas (escolhe; "Trocar de empresa");
  * - `troca@uma.com.br`: admin do cliente com a senha ainda por trocar (403 `SENHA_A_TROCAR`, T-0094).
  * Outro e-mail = 401 (mesma resposta da senha errada).
+ * "Copiar chave" (T-0212, RN-INT-23), como a API: identificador que começa com `antiga` = chave sem cifra (`chave_copiavel: false`, 409);
+ * senha `errada` = 422 (5 seguidas = 429), `bloqueada` = 429, `indisponivel` = 503; "Gerar nova chave" deixa a chave copiável.
  * Admins da empresa (T-0094 fatia S, só o time da Macuxi): na Distribuidora Uma, um admin normal, um bloqueado, um em
  * `@sem-email.` (o redefinir dele responde 503 `EMAIL_INDISPONIVEL`, como a API sem e-mail configurado) e um admin + vendedor
  * (`entra_no_portal = false`, migração 0047, RN-CORE-35); nas outras, o admin
@@ -21,6 +23,9 @@
  * recusa a troca para o Light (422 `PLANO_ABAIXO_DO_USO`); a Mercado Caracaraí não tem plano (404 `SEM_ASSINATURA`).
  * CNPJ pela Receita (ADR 0048): todo CNPJ válido é encontrado e ativo, menos os gatilhos de `CNPJS_GATILHO_FALSO`
  * (não encontrado = 404, Receita fora = 503, baixado = encontrado, mas o criar responde 422 `CNPJ_INATIVO`).
+ * Sessão por inatividade (T-0211, ADR 0079): como a API, 60 min sem uso (`x-macuxi-uso: 1`, ou o `continuar`) = 401
+ * `SESSAO_INATIVA`; o teto de 8 h = 401 `SESSAO_TETO`; o `renovar` não conta como uso; as respostas autenticadas levam os
+ * cabeçalhos `x-macuxi-expira-*` e o `Date`.
  */
 import {
   CODIGOS_ACOES_EMPRESA,
@@ -74,6 +79,12 @@ import {
   SessaoPortalSchema,
   TrocarSenhaPortalSchema,
   linhasDosParametrosIniciais,
+  cabecalhosDeExpiracao,
+  CODIGO_SESSAO_INATIVA,
+  CODIGO_SESSAO_TETO,
+  mensagemDoFimDeSessao,
+  pediuUso,
+  SESSAO_WEB,
   type AdminDaEmpresa,
   type EmpresaLogo,
   type MarcaEmpresa,
@@ -82,8 +93,9 @@ import {
 } from '@macuxi/platform-sdk';
 import { ConectorAtualizar, ConectorCriar, type ConectorResumo, type Entidade } from '@macuxi/integracao/contracts';
 import { localIsoDate } from '@macuxi/comum/fuso';
+import { TEXTOS_SEGREDO } from '@macuxi/ui/web';
 
-import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
+import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_CREDENCIAIS, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
 
 import { CADASTRO_FALSO_M, responderCadastroFalso, zerarCadastroFalso } from './portal-falso-cadastro';
 import { MONITOR_FALSO_M, responderMonitorFalso } from './portal-falso-monitor';
@@ -147,6 +159,8 @@ interface SessaoFalsa {
   teto: string;
   /** ADR 0075: o nome de quem entrou (`sa_quem_sou`); sem ele, a sessão vem sem `usuario` (como a API anterior à 0102). */
   nome?: string;
+  /** T-0211: último uso (ISO); ausente (estado gravado antes) = agora. */
+  uso?: string;
 }
 interface Estado {
   sessoes: Record<string, SessaoFalsa>;
@@ -719,6 +733,16 @@ const erro = (status: number, codigo: string, mensagem: string, detalhes?: Recor
 const agoraIso = (deslocMin = 0) => new Date(Date.now() + deslocMin * 60_000).toISOString();
 const nomeDaEmpresa = (e: EmpresaFalsa) => ({ id: e.id, codigo: e.codigo, nome: e.razao_social });
 
+const INATIVIDADE_MS = SESSAO_WEB.inatividadeMin * 60_000;
+/** Fim da sessão falsa por inatividade (60 min depois do último uso). */
+const expiraInatividadeEm = (s: SessaoFalsa) => new Date(Date.parse(s.uso ?? agoraIso()) + INATIVIDADE_MS).toISOString();
+
+/** ADR 0079 D1: o teto antes da inatividade. */
+function fimDaSessaoFalsa(s: SessaoFalsa, agora: number): typeof CODIGO_SESSAO_INATIVA | typeof CODIGO_SESSAO_TETO | null {
+  if (agora >= Date.parse(s.teto)) return CODIGO_SESSAO_TETO;
+  return agora - Date.parse(s.uso ?? new Date(agora).toISOString()) > INATIVIDADE_MS ? CODIGO_SESSAO_INATIVA : null;
+}
+
 /** Abre (ou reabre, no escolher e no renovar) a sessão: token novo; o anterior deixa de valer. */
 function emitirSessao(e: Estado, s: SessaoFalsa, tokenAnterior?: string): { estado: Estado; corpo: unknown } {
   const token = `token-falso-${crypto.randomUUID()}`;
@@ -730,6 +754,7 @@ function emitirSessao(e: Estado, s: SessaoFalsa, tokenAnterior?: string): { esta
     token,
     expira_em: agoraIso(15),
     sessao_expira_em: s.teto,
+    expira_inatividade_em: expiraInatividadeEm(s),
     tipo: s.tipo,
     empresa: escolhida ? nomeDaEmpresa(escolhida) : null,
     empresas: s.tipo === 'super_admin' ? [] : lista.map(nomeDaEmpresa),
@@ -761,6 +786,7 @@ function conectorResumo(c: { conector_id: string; nome: string; tipo: ConectorRe
     ultimo_sinal_em: null,
     saude: 'nunca_conectou',
     chave: { prefixo: 'mx_falso', criada_em: agoraIso(), anterior_prefixo: null, anterior_valida_ate: null, expira_em: null },
+    chave_copiavel: !c.conector_id.startsWith('antiga'),
     criado_em: agoraIso(),
   };
 }
@@ -790,7 +816,60 @@ function trocarSenhaFalsa(e: Estado, sessao: SessaoFalsa, corpo: unknown): Respo
   return json(204, null);
 }
 
+/**
+ * `POST /integracao/conectores/:id/chave/copia` falso (T-0212, RN-INT-23), na ordem da API: 404 → 409 sem cifra → 429 → 422 → a chave
+ * (fictícia, derivada do id: nada guardado). A senha só é conferida; nunca é guardada. Os textos de 409, 422, 429 e 503 são os da API
+ * (`MSG_CHAVE_NAO_COPIAVEL`, `MSG_SENHA_INCORRETA`, `MSG_MUITAS_TENTATIVAS`, `MSG_COPIA_INDISPONIVEL`), iguais aos `TEXTOS_SEGREDO` do kit
+ * (RD-3830): o domain do módulo não é exportado para o `apps/web`.
+ */
+function copiarChaveFalsa(lista: readonly ConectorResumo[], id: string, sessao: SessaoFalsa, corpo: unknown): Response {
+  const c = lista.find((x) => x.id === id);
+  if (!c) return erro(404, 'CONECTOR_NAO_ENCONTRADO', 'Conector não encontrado. Atualize a lista em Integração ERP > Conectores.');
+  if (!c.ativo || !c.chave || !c.chave_copiavel) return erro(409, 'chave_nao_copiavel', TEXTOS_SEGREDO.naoCopiavel);
+  const senha = (corpo as { senha?: unknown } | null)?.senha;
+  if (typeof senha !== 'string' || !senha) return erro(400, 'VALIDACAO', 'Digite a sua senha para copiar a chave.');
+  if (senha === 'indisponivel') return erro(503, 'servico_indisponivel', TEXTOS_SEGREDO.indisponivel);
+  const chave = `copiar:${sessao.nome ?? sessao.tipo}`;
+  if (senha === 'bloqueada' || (falhas.get(chave) ?? 0) >= 5) return erro(429, 'muitas_tentativas', TEXTOS_SEGREDO.bloqueado);
+  if (senha === 'errada') {
+    falhas.set(chave, (falhas.get(chave) ?? 0) + 1);
+    return erro(422, 'senha_incorreta', TEXTOS_SEGREDO.senhaIncorreta);
+  }
+  falhas.delete(chave);
+  return json(200, { chave: `${c.chave.prefixo}_${c.id.replace(/-/g, '')}`, prefixo: c.chave.prefixo }, { 'cache-control': 'no-store' });
+}
+
+/**
+ * T-0211 (ADR 0079): a sessão por inatividade em volta das rotas. Antes: sessão no teto ou sem uso há 60 min = 401 (a sessão
+ * acaba); `x-macuxi-uso: 1` (fora do `renovar`) ou o `continuar` marcam o uso. Depois: os cabeçalhos `x-macuxi-expira-*` e o
+ * `Date` nas respostas autenticadas.
+ */
 export async function responderFalso(metodo: string, caminhoComQuery: string, corpo: unknown, cabecalhos: Record<string, string>): Promise<Response> {
+  const [caminho = ''] = caminhoComQuery.split('?');
+  const token = (cabecalhos.Authorization ?? '').replace(/^Bearer /, '');
+  const e = ler();
+  const sessao = e.sessoes[token];
+  if (!sessao) return responderRota(metodo, caminhoComQuery, corpo, cabecalhos);
+  const fim = fimDaSessaoFalsa(sessao, Date.now());
+  if (fim) {
+    const sessoes = { ...e.sessoes };
+    delete sessoes[token];
+    gravar({ ...e, sessoes });
+    await new Promise((r) => setTimeout(r, 250));
+    return erro(401, fim, mensagemDoFimDeSessao(fim));
+  }
+  const continuar = caminho === ROTAS_PORTAL.continuar;
+  if (continuar || (caminho !== ROTAS_PORTAL.renovar && pediuUso(cabecalhos))) gravar({ ...e, sessoes: { ...e.sessoes, [token]: { ...sessao, uso: agoraIso() } } });
+  const res = await responderRota(metodo, caminhoComQuery, corpo, cabecalhos);
+  const viva = ler().sessoes[token];
+  if (viva) {
+    for (const [nome, valor] of Object.entries(cabecalhosDeExpiracao({ expira_inatividade_em: expiraInatividadeEm(viva), expira_teto_em: viva.teto }))) res.headers.set(nome, valor);
+    res.headers.set('date', new Date().toUTCString());
+  }
+  return res;
+}
+
+async function responderRota(metodo: string, caminhoComQuery: string, corpo: unknown, cabecalhos: Record<string, string>): Promise<Response> {
   await new Promise((r) => setTimeout(r, 250));
   const [caminho = ''] = caminhoComQuery.split('?');
   const e = ler();
@@ -799,6 +878,8 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
   const rota = `${metodo} ${caminho}`;
 
   // ---------- autenticação (T-0093: só e-mail e senha)
+  // T-0209: "Esqueci a senha" do Entrar; a resposta é sempre 204, exista ou não o cadastro
+  if (rota === `POST ${ROTAS_PORTAL.esqueciSenha}`) return json(204, null);
   if (rota === `POST ${ROTAS_PORTAL.login}`) {
     const c = lerCorpo(LoginPortalSchema, corpo);
     if (c instanceof Response) return c;
@@ -808,14 +889,14 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     const conta = CONTAS_FALSAS[c.email];
     if (conta === undefined || c.senha === 'errada') {
       falhas.set(c.email, (falhas.get(c.email) ?? 0) + 1);
-      return erro(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos. Confira e tente de novo.');
+      return erro(401, 'CREDENCIAIS_INVALIDAS', MENSAGEM_CREDENCIAIS);
     }
     falhas.delete(c.email);
     const base: Estado = { ...e, empresas: [...e.empresas, ...empresasIniciais().filter((x) => !e.empresas.some((y) => y.id === x.id))] };
     const s: SessaoFalsa =
       conta === null
-        ? { tipo: 'super_admin', empresas: [], empresa: null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email] }
-        : { tipo: 'admin_cliente', empresas: [...conta], empresa: conta.length === 1 ? (conta[0] ?? null) : null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email] };
+        ? { tipo: 'super_admin', empresas: [], empresa: null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email], uso: agoraIso() }
+        : { tipo: 'admin_cliente', empresas: [...conta], empresa: conta.length === 1 ? (conta[0] ?? null) : null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email], uso: agoraIso() };
     const r = emitirSessao(base, s);
     gravar(r.estado);
     return json(200, r.corpo);
@@ -832,7 +913,7 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     gravar(r.estado);
     return json(200, r.corpo);
   }
-  if (rota === `POST ${ROTAS_PORTAL.renovar}`) {
+  if (rota === `POST ${ROTAS_PORTAL.renovar}` || rota === `POST ${ROTAS_PORTAL.continuar}`) {
     const r = emitirSessao(e, sessao, token);
     gravar(r.estado);
     return json(200, r.corpo);
@@ -923,8 +1004,12 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     const c = (e.conectores[tenant] ?? []).find((x) => x.id === chaveM[1]);
     if (!c) return erro(404, 'CONECTOR_NAO_ENCONTRADO', 'Conector não encontrado.');
     if (!c.ativo) return erro(409, 'conector_inativo', `O Conector "${c.conector_id}" está desativado.`);
+    // RN-INT-23: a chave gerada já sai copiável
+    gravar({ ...e, conectores: { ...e.conectores, [tenant]: (e.conectores[tenant] ?? []).map((x) => (x.id === c.id ? { ...x, chave_copiavel: true } : x)) } });
     return json(201, { conector_id: c.conector_id, escopo: 'integracao.v1', chave: `mx_falso_${crypto.randomUUID().replace(/-/g, '')}`, prefixo: 'mx_falso', criada_em: agoraIso(), anterior_valida_ate: agoraIso(24 * 60) });
   }
+  const copiaM = /^\/integracao\/conectores\/([^/]+)\/chave\/copia$/.exec(caminho);
+  if (metodo === 'POST' && copiaM) return copiarChaveFalsa(e.conectores[tenant] ?? [], copiaM[1] ?? '', sessao, corpo);
   const conectorM = /^\/integracao\/conectores\/([^/]+)$/.exec(caminho);
   if (metodo === 'PATCH' && conectorM) {
     const lista = e.conectores[tenant] ?? [];

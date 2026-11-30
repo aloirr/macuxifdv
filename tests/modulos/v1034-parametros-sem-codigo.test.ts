@@ -122,10 +122,19 @@ function entradasDeParametros(): string[] {
 
 const CHAVES_TECNICAS = new Set(['regra', 'codigo', 'code', 'testID', 'testId', 'data-testid', 'acao', 'id', 'key', 'chave', 'grupo', 'secao', 'caminho']);
 
-/** O literal é texto que pode chegar à tela? (não é comparação, chave técnica nem import) */
+/** Argumento de `console.*` (o aviso de desenvolvimento do kit, ADR 0078 D6): vai ao console, nunca à tela. */
+function noConsole(n: ts.Node): boolean {
+  for (let x: ts.Node | undefined = n; x && !ts.isStatement(x); x = x.parent) {
+    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.expression.getText() === 'console') return true;
+  }
+  return false;
+}
+
+/** O literal é texto que pode chegar à tela? (não é comparação, chave técnica, import nem console) */
 function ehTextoVisivel(n: ts.Node): boolean {
   const p = n.parent;
   if (!p) return true;
+  if (noConsole(n)) return false;
   if (ts.isBinaryExpression(p) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(p.operatorToken.kind)) return false;
   if (ts.isCaseClause(p)) return false;
   if (ts.isPropertyAssignment(p) && p.initializer === n && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && CHAVES_TECNICAS.has(p.name.text)) return false;

@@ -26,6 +26,7 @@ import { faltasNaSenha, mensagemDaSenha } from './senha';
 export const ERRO_SEM_PERFIL = 'Escolha pelo menos um perfil.';
 export const podeVerUsuarios = (perfil: Perfil): boolean => podeVer(perfil, 'usuario.ver');
 
+/** E-mail comparado sem diferenciar maiúsculas nem espaços nas pontas (a mesma forma do índice único global). */
 export const normalizarEmail = (email: string): string => email.trim().toLowerCase();
 
 /** Mesmo formato da constraint `usuario_email_formato`. */

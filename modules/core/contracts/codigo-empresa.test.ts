@@ -1,57 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { normalizarCodigoEmpresa, CODIGO_EMPRESA_REGEX, CODIGO_EMPRESA_TAMANHO, CodigoEmpresaFormatoSchema, CodigoEmpresaSchema, EsqueciSenhaRequestSchema, LoginSenhaRequestSchema, TrocarSenhaRequestSchema } from './auth';
-import { validarCodigoEmpresaNovo, validarLogin, validarLoginNovo } from './ciclo-senha';
+import { CODIGO_EMPRESA_REGEX, CODIGO_EMPRESA_TAMANHO, CODIGOS_AUTH, EsqueciSenhaRequestSchema, LoginSenhaRequestSchema, TrocarSenhaRequestSchema } from './auth';
+import { validarEsqueci, validarLogin } from './ciclo-senha';
 
-const ANTIGOS = ['demo', 'alfa', 'beta', 'portal-t0087', 'cliente-t0093'];
-
-describe('RF-CORE-01: código da empresa (campo só UF + 4 dígitos; servidor aceita também o antigo até o lote de migração)', () => {
-  it('RF-CORE-01: aceita UF + 4 dígitos, sem diferenciar maiúscula e aparando as pontas', () => {
-    for (const c of ['AM4821', 'am4821', ' Sp1234 ']) {
-      expect(CodigoEmpresaSchema.safeParse(c).success, c).toBe(true);
-      expect(LoginSenhaRequestSchema.safeParse({ codigo_empresa: c, email: 'a@b.com', senha: 'x' }).success, c).toBe(true);
-      expect(EsqueciSenhaRequestSchema.safeParse({ codigo_empresa: c, email: 'a@b.com' }).success, c).toBe(true);
-      expect(validarCodigoEmpresaNovo(c), c).toBeNull();
-    }
+describe('RN-CORE-32: o login não pede a empresa (ADR 0078, D4)', () => {
+  it('RN-CORE-32: o login, a troca e o "Esqueci a senha" valem só com o e-mail e a senha', () => {
+    expect(LoginSenhaRequestSchema.safeParse({ email: 'a@b.com', senha: 'x' }).success).toBe(true);
+    expect(TrocarSenhaRequestSchema.safeParse({ email: 'a@b.com', senha_atual: 'x', senha_nova: 'Nova-senha-123' }).success).toBe(true);
+    expect(EsqueciSenhaRequestSchema.safeParse({ email: 'a@b.com' }).success).toBe(true);
   });
 
-  it('RF-CORE-01: o servidor aceita o código antigo e o novo no login, na troca e no "Esqueci a senha" (R-20261114-222000)', () => {
-    for (const c of [...ANTIGOS, 'AM4821']) {
-      expect(CodigoEmpresaSchema.safeParse(c).success, c).toBe(true);
+  it('RN-CORE-32: o campo legado codigo_empresa é aceito e ignorado, sem validar o formato (APK até a v1.0.43)', () => {
+    for (const c of ['AM4821', 'alfa', 'a b', '', 'x']) {
       expect(LoginSenhaRequestSchema.safeParse({ codigo_empresa: c, email: 'a@b.com', senha: 'x' }).success, c).toBe(true);
       expect(EsqueciSenhaRequestSchema.safeParse({ codigo_empresa: c, email: 'a@b.com' }).success, c).toBe(true);
       expect(TrocarSenhaRequestSchema.safeParse({ codigo_empresa: c, email: 'a@b.com', senha_atual: 'x', senha_nova: 'Nova-senha-123' }).success, c).toBe(true);
     }
-    for (const c of ['a b', '', 'x']) expect(CodigoEmpresaSchema.safeParse(c).success, c).toBe(false);
+    expect(LoginSenhaRequestSchema.safeParse({ codigo_empresa: 'x'.repeat(41), email: 'a@b.com', senha: 'x' }).success).toBe(false);
   });
 
-  it('RF-CORE-01: o campo recusa o antigo e o fora do formato, com a ação seguinte', () => {
-    for (const c of [...ANTIGOS, 'XX4821', 'AM482', 'AM48211', 'AM48A1', 'A4821', 'a b', '']) {
-      expect(CodigoEmpresaFormatoSchema.safeParse(c).success, c).toBe(false);
-      expect(validarCodigoEmpresaNovo(c), c).not.toBeNull();
-    }
+  it('RN-CORE-32: o e-mail chega normalizado (minúsculas, sem espaços nas pontas) e o .strict() recusa campo desconhecido', () => {
+    expect(LoginSenhaRequestSchema.parse({ email: '  Ana@Exemplo.COM.br ', senha: 'x' }).email).toBe('ana@exemplo.com.br');
+    expect(EsqueciSenhaRequestSchema.parse({ email: ' ANA@b.com ' }).email).toBe('ana@b.com');
+    expect(LoginSenhaRequestSchema.safeParse({ email: 'a@b.com', senha: 'x', outro: 1 }).success).toBe(false);
   });
-});
 
-describe('RF-CORE-01: duas regras convivem até o BKO migrar', () => {
-  it('RF-CORE-01: validarLogin (BKO) segue aceitando o código antigo; validarLoginNovo (app) exige UF + 4 dígitos', () => {
-    const c = { codigo_empresa: 'alfa', email: 'a@b.com', senha: 'x' };
-    expect(validarLogin(c)).toEqual({});
-    expect(validarLoginNovo(c).codigo_empresa).toBeDefined();
-    expect(validarLoginNovo({ ...c, codigo_empresa: 'AM4821' })).toEqual({});
+  it('RN-CORE-32: a validação do login e do "Esqueci a senha" olha só o e-mail e a senha', () => {
+    expect(validarLogin({ email: 'a@b.com', senha: 'x' })).toEqual({});
+    expect(validarLogin({ email: '', senha: '' })).toEqual({ email: 'Informe o seu e-mail.', senha: 'Informe a sua senha.' });
+    expect(validarEsqueci({ email: 'a@b.com' })).toEqual({});
+    expect(validarEsqueci({ email: '' }).email).toBeDefined();
+  });
+
+  it('RN-CORE-32: senha com espaço nas pontas é recusada no login', () => {
+    expect(validarLogin({ email: 'a@b.com', senha: ' x' }).senha).toBeDefined();
+    expect(validarLogin({ email: 'a@b.com', senha: 'x ' }).senha).toBeDefined();
+  });
+
+  it('RN-CORE-32: o formato do código da licença segue para o portal criar a empresa', () => {
     expect(CODIGO_EMPRESA_TAMANHO).toBe(6);
     expect(CODIGO_EMPRESA_REGEX.test('AM4821')).toBe(true);
   });
-  it('RN-CORE-32: senha com espaço nas pontas é recusada no login nas duas regras', () => {
-    expect(validarLogin({ codigo_empresa: 'AM4821', email: 'a@b.com', senha: ' x' }).senha).toBeDefined();
-    expect(validarLoginNovo({ codigo_empresa: 'AM4821', email: 'a@b.com', senha: 'x ' }).senha).toBeDefined();
-  });
-});
 
-describe('RF-CORE-01: código da empresa normalizado (API e app)', () => {
-  it('RF-CORE-01: "aM2808 " vira "AM2808"; a API aceita minúsculas e entrega maiúsculas', () => {
-    expect(normalizarCodigoEmpresa('aM2808 ')).toBe('AM2808');
-    expect(LoginSenhaRequestSchema.parse({ codigo_empresa: ' am2808 ', email: 'a@b.com', senha: 'x' }).codigo_empresa).toBe('AM2808');
-    expect(EsqueciSenhaRequestSchema.parse({ codigo_empresa: 'am2808', email: 'a@b.com' }).codigo_empresa).toBe('AM2808');
-    expect(validarCodigoEmpresaNovo('aM2808 ')).toBeNull();
+  it('RN-CORE-32: EMPRESA_SUSPENSA é código próprio do login', () => {
+    expect(CODIGOS_AUTH.empresaSuspensa).toBe('EMPRESA_SUSPENSA');
   });
 });

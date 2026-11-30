@@ -2,47 +2,53 @@
 
 /**
  * Login do BKO (T-0003 F2; T-0094).
- * - API real (padrão): código da empresa + e-mail + senha (`POST /v1/auth/login` do Core com `app: 'web'`, contrato
+ * - API real (padrão): e-mail + senha (`POST /v1/auth/login` do Core com `app: 'web'`, contrato
  *   `LoginSenhaRequestSchema`/`SessaoWebRespostaSchema`; T-0117: modo cookie, o refresh fica no cookie httpOnly). RN-CORE-33: a API recusa o perfil que não usa o backoffice (403
  *   `PERFIL_FORA_DO_APP`, sem sessão) e a tela mostra a frase dela; a conferência do SDK (`mensagemPerfilForaDoApp`) fica como reserva
- *   para a API antiga. O código da empresa fica salvo no navegador. Mensagens: `lib/login.ts` e `lib/ciclo-senha.ts`.
+ *   para a API antiga. Mensagens: `lib/login.ts` e `lib/ciclo-senha.ts`.
+ * - T-0209 (ADR 0078, RN-CORE-32): a empresa vem do usuário; nenhuma etapa pede o código dela e a chave antiga do navegador
+ *   é apagada sem derrubar a sessão. A empresa suspensa (só com a senha certa) aparece em atenção; o resto, em perigo.
+ * - T-0204: rodapé legal (`RodapeLegal` do kit) no pé do Entrar, só nessa etapa (Termos e Privacidade ainda sem endereço).
  * - T-0094 (spec docs/design/ciclo-de-senha.md §1 a §3): 403 `SENHA_A_TROCAR` abre "Crie sua senha" sem texto (nada abre antes:
  *   a sessão só nasce na resposta da troca); a senha digitada fica só no estado desta tela (nunca em storage, URL ou log) e some
  *   ao voltar ou entrar. Link "Esqueci a senha" abaixo do Entrar. 410 `SENHA_TEMPORARIA_VENCIDA` com o texto do §1. Aviso de volta
  *   (ex.: 403 `PERFIL_SEM_BKO` durante o uso) em `info`, uma vez.
+ * - T-0211 (ADR 0079; spec docs/design/v1044-sessao-inatividade.md §3): sessão encerrada por inatividade ou no teto volta aqui
+ *   com o texto do SDK em atenção (`Notice tone="warning"`), uma vez (não volta no F5); o e-mail de quem estava na sessão fica
+ *   preenchido e o foco vai para a Senha.
  * - Demonstração (`NEXT_PUBLIC_API_MODO=demo`, mock-api da Fase M): escolher um usuário fictício sem senha; o papel
  *   em inglês vira o perfil do doc 03 (`perfilDaFaseM`) e só aparecem os perfis que entram no BKO pelo motor de permissões do
  *   SDK (`entraEm`; RN-CORE-33: supervisor fora).
- * testIDs do login real: login.tela, login.codigo-empresa, login.email, login.senha, login.senha.olho, login.entrar, login.erro, login.aviso, login.esqueci.
+ * testIDs do login real: login.tela, login.email, login.senha, login.senha.olho, login.entrar, login.erro, login.aviso, login.esqueci.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CODIGO_EMPRESA_TAMANHO,
+  codigoDoErro,
   detalhesDaTroca,
-  EsqueciSenhaRequestSchema,
   LoginSenhaRequestSchema,
   TEXTOS_CRIE_SENHA,
   TEXTOS_LOGIN_SENHA,
+  tomDoErroDoLogin,
   TrocarSenhaRequestSchema,
-  validarLoginNovo,
+  validarLogin,
   type CamposLogin,
   type DetalhesSenhaATrocar,
   type FakeUser,
   type LoginResponse,
   type SessaoWebResposta,
 } from '@macuxi/core/contracts';
-import { entraEm, mensagemPerfilForaDoApp, perfisDeFabricaQueEntram, type Perfil } from '@macuxi/platform-sdk';
-import { api, apiFetch, errorMessage, MODO_API } from '@macuxi/platform-sdk/web';
-import { Button, CampoSenha, ErrorBlock, IconChevronRight, LoadingBlock, Notice, rotuloDoPerfil, useToast } from '@macuxi/ui/web';
+import { entraEm, mensagemDoFimDeSessao, mensagemPerfilForaDoApp, perfisDeFabricaQueEntram, type Perfil } from '@macuxi/platform-sdk';
+import { api, apiFetch, descartarFimDaSessao, errorMessage, fimDaSessao, MODO_API } from '@macuxi/platform-sdk/web';
+import { Button, CampoSenha, cx, ErrorBlock, IconChevronRight, LoadingBlock, Notice, RodapeLegal, rotuloDoPerfil, useToast } from '@macuxi/ui/web';
 import { Campo } from '@/components/campo-acesso';
 import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 import { MarcaNaFaixa } from '@/components/marca-faixa';
-import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin } from '@/lib/ciclo-senha';
-import { CHAVE_CODIGO_EMPRESA, mensagemDoLogin } from '@/lib/login';
+import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
+import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
 import { INICIO_DO_BKO } from '@/lib/portal';
-import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
+import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
   gerente: 'Aprova pedidos fora da alçada, acompanha a equipe e fecha o mês.',
@@ -80,27 +86,38 @@ const ID_SENHA = 'login-senha';
 
 /** A troca pendente: só na memória desta tela (estado do React). A senha usada no login nunca vai a storage. */
 interface TrocaPendente {
-  codigo_empresa: string;
   email: string;
   senha: string;
   motivo: DetalhesSenhaATrocar['motivo'];
 }
 
-/** Login real: código da empresa + e-mail + senha; "Crie sua senha" e "Esqueci a senha" na mesma moldura. */
+/** Erro mostrado no topo do Entrar: perigo (credenciais) ou atenção (empresa suspensa). */
+interface ErroDoEntrar {
+  texto: string;
+  tom: 'danger' | 'warning';
+}
+
+/** Aviso de volta ao Entrar: destaque (ex.: perfil sem backoffice) ou atenção (fim da sessão por inatividade ou teto, T-0211). */
+interface AvisoDoEntrar {
+  texto: string;
+  tom: 'destaque' | 'warning';
+}
+
+/** Login real: e-mail + senha (a empresa vem do usuário); "Crie sua senha" e "Esqueci a senha" na mesma moldura. */
 function LoginReal() {
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();
-  const [campos, setCampos] = useState<CamposLogin>({ codigo_empresa: '', email: '', senha: '' });
+  const [campos, setCampos] = useState<CamposLogin>({ email: '', senha: '' });
   const [erros, setErros] = useState<Partial<Record<keyof CamposLogin, string>>>({});
-  const [erro, setErro] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [erro, setErro] = useState<ErroDoEntrar | null>(null);
+  const [aviso, setAviso] = useState<AvisoDoEntrar | null>(null);
   const [entrando, setEntrando] = useState(false);
   const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>('entrar');
   const [troca, setTroca] = useState<TrocaPendente | null>(null);
   const [senhaVisivel, setSenhaVisivel] = useState(false);
-  const refs = useRef<Partial<Record<'codigo_empresa' | 'email', HTMLInputElement | null>>>({});
+  const emailRef = useRef<HTMLInputElement | null>(null);
   // Defeito 7 (revisão geral 24/11): antes da hidratação, o que se digitava sumia ao hidratar e o "Entrar" fazia o envio nativo
   // do formulário (GET na própria página), e a tela voltava vazia e sem a mensagem de erro. Campos e botão só valem com o React no
   // ar (o Enter também, sem botão ativo).
@@ -108,26 +125,29 @@ function LoginReal() {
 
   useEffect(() => {
     setPronto(true);
-    try {
-      const salvo = window.localStorage.getItem(CHAVE_CODIGO_EMPRESA);
-      if (salvo) setCampos((c) => (c.codigo_empresa ? c : { ...c, codigo_empresa: salvo }));
-    } catch {
-      // navegador sem storage
+    // T-0209 (ADR 0078 D4): a chave antiga do código da empresa sai; nada da sessão muda
+    esquecerCodigoDaEmpresa();
+    // T-0211: a sessão acabou por inatividade ou no teto; o motivo vale uma vez (não volta no F5)
+    const fim = fimDaSessao();
+    if (fim) {
+      descartarFimDaSessao();
+      setAviso({ texto: mensagemDoFimDeSessao(fim.codigo), tom: 'warning' });
+      const email = retirarEmailDaSessao();
+      if (email) {
+        setCampos((c) => ({ ...c, email }));
+        document.getElementById(ID_SENHA)?.focus();
+      }
+      return;
     }
     // motivo de ter voltado ao Entrar (ex.: 403 PERFIL_SEM_BKO durante o uso), uma vez
     const a = consumirAvisoDoLogin();
-    if (a) setAviso(a);
+    if (a) setAviso({ texto: a, tom: 'destaque' });
   }, []);
 
   const mudar = (campo: keyof CamposLogin) => (e: { target: { value: string } }) => setCampos((c) => ({ ...c, [campo]: e.target.value }));
 
-  /** Sessão aberta (login ou troca): o código da empresa vai ao navegador; o acesso, pela sessão do SDK; a renovação, no cookie httpOnly. */
+  /** Sessão aberta (login ou troca): o acesso, pela sessão do SDK; a renovação, no cookie httpOnly. */
   const abrirSessao = (sessao: SessaoWebResposta) => {
-    try {
-      window.localStorage.setItem(CHAVE_CODIGO_EMPRESA, sessao.tenant.codigo);
-    } catch {
-      // navegador sem storage
-    }
     qc.clear();
     salvarSessaoReal(sessao);
     router.replace(safeNext(params.get('next')));
@@ -136,27 +156,26 @@ function LoginReal() {
   const entrar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (entrando) return;
-    const e = validarLoginNovo(campos);
+    const e = validarLogin(campos);
     setErros(e);
     setErro(null);
     setAviso(null);
     if (Object.keys(e).length > 0) {
       // foco no primeiro campo com erro (Y10)
-      const primeiro = (['codigo_empresa', 'email', 'senha'] as const).find((n) => e[n]);
-      if (primeiro === 'senha') document.getElementById(ID_SENHA)?.focus();
-      else if (primeiro) refs.current[primeiro]?.focus();
+      if (e.email) emailRef.current?.focus();
+      else if (e.senha) document.getElementById(ID_SENHA)?.focus();
       return;
     }
     setEntrando(true);
     const senha = campos.senha;
     try {
-      const corpo = LoginSenhaRequestSchema.parse({ codigo_empresa: campos.codigo_empresa.trim(), email: campos.email.trim(), senha, app: 'web' });
+      const corpo = LoginSenhaRequestSchema.parse({ email: campos.email.trim(), senha, app: 'web' });
       const sessao = await pedirLogin(corpo);
       if (!entraEm('bko', sessao.usuario.perfil)) {
         const fora = mensagemPerfilForaDoApp(sessao.usuario.perfil, 'web') ?? TEXTOS_LOGIN_SENHA.semBko;
         // reserva para a API sem a conferência do `app`: encerra a sessão que acabou de nascer (revoga e apaga o cookie)
         await encerrarSessao();
-        setErro(fora);
+        setErro({ texto: fora, tom: 'danger' });
         setCampos((c) => ({ ...c, senha: '' }));
         return;
       }
@@ -166,8 +185,8 @@ function LoginReal() {
       setCampos((c) => ({ ...c, senha: '' }));
       const d = detalhesDaTroca(x);
       // senha certa e temporária: vai direto à "Crie sua senha", sem texto
-      if (d) setTroca({ codigo_empresa: campos.codigo_empresa.trim(), email: campos.email.trim(), senha, motivo: d.motivo });
-      else setErro(mensagemDoLogin(x));
+      if (d) setTroca({ email: campos.email.trim(), senha, motivo: d.motivo });
+      else setErro({ texto: mensagemDoLogin(x), tom: tomDoErroDoLogin(codigoDoErro(x)) });
     } finally {
       setEntrando(false);
     }
@@ -175,7 +194,7 @@ function LoginReal() {
 
   const salvarSenhaNova = async (senhaNova: string) => {
     if (!troca) return;
-    const corpo = TrocarSenhaRequestSchema.parse({ codigo_empresa: troca.codigo_empresa, email: troca.email, senha_atual: troca.senha, senha_nova: senhaNova, app: 'web' });
+    const corpo = TrocarSenhaRequestSchema.parse({ email: troca.email, senha_atual: troca.senha, senha_nova: senhaNova, app: 'web' });
     const sessao = await pedirTrocaDeSenha(corpo);
     setTroca(null);
     toast('success', TEXTOS_CRIE_SENHA.criada);
@@ -183,38 +202,20 @@ function LoginReal() {
   };
 
   const voltarDaTroca = (mensagem?: string) => {
-    // a senha usada some da memória; o código da empresa e o e-mail continuam no login
+    // a senha usada some da memória; o e-mail continua no login
     setTroca(null);
-    setErro(mensagem ?? null);
+    setErro(mensagem ? { texto: mensagem, tom: 'danger' } : null);
   };
 
-  const pedirSenhaTemporaria = async (c: { codigo_empresa: string; email: string }) => {
-    const corpo = EsqueciSenhaRequestSchema.safeParse(c);
-    // formato fora do contrato: nada vai à API e a tela mostra a mesma confirmação (a resposta nunca revela cadastro)
-    if (!corpo.success) return;
-    await apiFetch(CAMINHO_ESQUECI_SENHA, { method: 'POST', body: corpo.data });
-  };
-
-  const campo = (nome: 'codigo_empresa' | 'email', rotulo: string, props: { type: string; autoComplete: string; maxLength?: number }) => (
-    <Campo
-      rotulo={rotulo}
-      testId={`login.${nome === 'codigo_empresa' ? 'codigo-empresa' : nome}`}
-      name={nome}
-      ref={(el) => {
-        refs.current[nome] = el;
-      }}
-      value={campos[nome]}
-      onChange={mudar(nome)}
-      erro={erros[nome]}
-      readOnly={!pronto}
-      {...props}
-    />
-  );
+  const pedirSenhaTemporaria = (c: { email: string }) =>
+    pedirEsqueci(c, async (corpo) => {
+      await apiFetch(CAMINHO_ESQUECI_SENHA, { method: 'POST', body: corpo });
+    });
 
   if (troca) {
     return (
       <Moldura>
-        <CrieSuaSenha codigoEmpresa={troca.codigo_empresa} email={troca.email} motivo={troca.motivo} onSalvar={salvarSenhaNova} onVoltarAoLogin={voltarDaTroca} />
+        <CrieSuaSenha email={troca.email} motivo={troca.motivo} onSalvar={salvarSenhaNova} onVoltarAoLogin={voltarDaTroca} />
       </Moldura>
     );
   }
@@ -223,11 +224,10 @@ function LoginReal() {
     return (
       <Moldura>
         <EsqueciSenha
-          codigoEmpresa={campos.codigo_empresa}
           email={campos.email}
           onPedir={pedirSenhaTemporaria}
           onVoltarAoLogin={(c) => {
-            setCampos((x) => ({ ...x, ...c, senha: '' }));
+            setCampos((x) => ({ ...x, email: c.email, senha: '' }));
             setErro(null);
             setEtapa('entrar');
           }}
@@ -237,24 +237,31 @@ function LoginReal() {
   }
 
   return (
-    <Moldura>
+    <Moldura rodapeLegal>
       <form data-testid="login.tela" onSubmit={(e) => void entrar(e)} noValidate className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-[24px] font-bold">Entrar</h1>
-          <span className="text-[13px] text-ink-2">Use o código da sua empresa, o seu e-mail e a sua senha.</span>
-        </div>
+        <h1 className="m-0 text-[24px] font-bold">Entrar</h1>
         {aviso && !erro && (
           <div data-testid="login.aviso">
-            <Notice tone="info">{aviso}</Notice>
+            <Notice tone={aviso.tom}>{aviso.texto}</Notice>
           </div>
         )}
         {erro && (
           <div data-testid="login.erro">
-            <Notice tone="danger">{erro}</Notice>
+            <Notice tone={erro.tom}>{erro.texto}</Notice>
           </div>
         )}
-        {campo('codigo_empresa', 'Código da empresa', { type: 'text', autoComplete: 'organization', maxLength: CODIGO_EMPRESA_TAMANHO })}
-        {campo('email', 'E-mail', { type: 'email', autoComplete: 'username' })}
+        <Campo
+          rotulo="E-mail"
+          testId="login.email"
+          name="email"
+          ref={emailRef}
+          type="email"
+          autoComplete="username"
+          value={campos.email}
+          onChange={mudar('email')}
+          erro={erros.email}
+          readOnly={!pronto}
+        />
         <CampoSenha
           id={ID_SENHA}
           rotulo="Senha"
@@ -291,14 +298,18 @@ function LoginReal() {
   );
 }
 
-/** Moldura do login (marca + coluna estreita), igual nas três etapas e na "Escolha a sua filial" (T-0176, spec §5). */
-export function Moldura({ children }: { children: ReactNode }) {
+/**
+ * Moldura do login (marca + coluna estreita), igual nas três etapas e na "Escolha a sua filial" (T-0176, spec §5).
+ * T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé fica no pé (`mt-auto`).
+ */
+export function Moldura({ children, rodapeLegal = false }: { children: ReactNode; rodapeLegal?: boolean }) {
   return (
-    <div className="flex min-h-screen flex-col items-center bg-ground px-4 py-10 sm:py-16">
+    <div className={cx('flex min-h-screen flex-col items-center bg-ground px-4 pt-10 sm:pt-16', rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16')}>
       <div className="flex w-full max-w-[400px] flex-col gap-5">
         <Marca />
         {children}
       </div>
+      {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" />}
     </div>
   );
 }
