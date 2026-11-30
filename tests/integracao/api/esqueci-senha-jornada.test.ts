@@ -2,7 +2,7 @@
  * "Esqueci a senha" de ponta a ponta (R-20261114-204500-alexandre; T-0094, ADR 0032 com o adendo de 19/11/2026, RN-CORE-32/34).
  * Matriz: docs/testes/esqueci-senha-r20261114.md. API real + Postgres + porta REAL de e-mail (carga cifrada na outbox) e, no
  * EJ-01, o despachante REAL com a configuração lida de `MACUXI_EMAIL_URL_ATIVOS` e `MACUXI_EMAIL_URL_BKO` (o `.eml` que sai).
- *  - EJ-01 jornada por app (Campo, Gestão, BKO): pedido → e-mail "Crie a sua senha …" com código, e-mail, senha, validade, logo e
+ *  - EJ-01 jornada por app (Campo, Gestão, BKO): pedido só com o e-mail → e-mail "Crie a sua senha …" com e-mail, senha, validade (sem o código da empresa, ADR 0078), logo e
  *          (só no BKO) "Abrir o backoffice" → login com a temporária = 403 SENHA_A_TROCAR → troca → login normal;
  *  - EJ-02 dados inválidos: 400 VALIDACAO igual para e-mail que existe e que não existe; nada gravado nem enviado;
  *  - EJ-03 temporária vencida: 410 no login e na troca; outro pedido recupera o acesso;
@@ -57,11 +57,10 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
 
   const post = (url: string, payload: object, ip = novoIp()) =>
     api.app.inject({ method: 'POST', url, remoteAddress: ip, payload });
-  const esqueci = (codigo: string, e: string, ip = novoIp()) =>
-    post('/v1/auth/senha/esqueci', { codigo_empresa: codigo, email: e }, ip);
+  /** T-0209 (ADR 0078): só o e-mail; a empresa vem dele. */
+  const esqueci = (e: string, ip = novoIp()) => post('/v1/auth/senha/esqueci', { email: e }, ip);
   const trocar = (e: string, atual: string, nova: string, app?: App) =>
     post('/v1/auth/senha/trocar', {
-      codigo_empresa: A.codigo,
       email: e,
       senha_atual: atual,
       senha_nova: nova,
@@ -118,7 +117,7 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
   /** Pede pelo "Esqueci", confere o 202 neutro e devolve a senha temporária que a OUTBOX leva (a que chega à pessoa). */
   const pedirTemporaria = async (id: string, e: string): Promise<string> => {
     const antes = (await emailsDaOutbox(id)).length;
-    const r = await esqueci(A.codigo, e);
+    const r = await esqueci(e);
     expect(`${r.statusCode} ${r.body}`).toBe('202 {}');
     const cargas = await emailsDaOutbox(id);
     expect(cargas, 'um e-mail novo na outbox').toHaveLength(antes + 1);
@@ -146,8 +145,8 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
       const E = EM(chave);
       const id = await novaPessoa(chave, perfil);
 
-      // 1) pedido com o código e o e-mail como a pessoa digita (maiúsculas, espaços): 202 {} e um e-mail na outbox
-      const r = await esqueci(` ${A.codigo.toUpperCase()} `, `  ${E.toUpperCase()}  `);
+      // 1) pedido com o e-mail como a pessoa digita (maiúsculas, espaços): 202 {} e um e-mail na outbox
+      const r = await esqueci(`  ${E.toUpperCase()}  `);
       expect(`${r.statusCode} ${r.body}`).toBe('202 {}');
       const cargas = await emailsDaOutbox(id);
       expect(cargas).toHaveLength(1);
@@ -157,12 +156,12 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
       expect(carga).toMatchObject({ modelo: 'nova_senha', tenant_id: A.tenantId, para: E });
       expect(carga.dados).toMatchObject({
         motivo: 'esqueci',
-        codigo_empresa: A.codigo,
         login: E,
         validade_horas: 72,
         apps: [app],
         senha: anotado!.dados.senha,
       });
+      expect(carga.dados).not.toHaveProperty('codigo_empresa');
       const temp = carga.dados.senha;
       expect(temp).toMatch(/^[A-Za-z2-9_]{12}$/);
 
@@ -188,6 +187,8 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
       const { texto, html } = eml[0]!;
       expect(texto).toContain(`Crie a sua senha ${onde}\n`);
       expect(texto).toContain(`\nSenha temporária\n${temp}\n`);
+      expect(texto).not.toMatch(/c[óo]digo da empresa/i);
+      expect(html).not.toMatch(/c[óo]digo da empresa/i);
       expect(html).toContain(`src="${URL_ATIVOS}macuxi-logo-positivo-email.png"`);
       if (app === 'web') expect(html).toContain(`href="${URL_BKO}"`);
       else expect(html).not.toContain('Abrir o backoffice');
@@ -243,10 +244,10 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
   it('EJ-02 dados inválidos: 400 VALIDACAO igual para e-mail que existe e que não existe; nada gravado nem enviado', async () => {
     const id = await novaPessoa('invalido', 'vendedor');
     const invalidos: [string, (e: string) => object][] = [
-      ['código com caractere proibido', (e) => ({ codigo_empresa: 'alfa!', email: e })],
-      ['código vazio', (e) => ({ codigo_empresa: '', email: e })],
-      ['sem e-mail', () => ({ codigo_empresa: A.codigo })],
-      ['campo a mais', (e) => ({ codigo_empresa: A.codigo, email: e, senha: SENHA_ATUAL })],
+      // T-0209 (ADR 0078 D4): o `codigo_empresa` legado não é mais validado (aceito e ignorado); o resto continua 400
+      ['sem e-mail', () => ({})],
+      ['e-mail vazio', () => ({ email: '' })],
+      ['campo a mais', (e) => ({ email: e, senha: SENHA_ATUAL })],
     ];
     for (const [nome, corpo] of invalidos) {
       const existe = await post('/v1/auth/senha/esqueci', corpo(EM('invalido')));
@@ -350,7 +351,7 @@ describe.skipIf(semBanco())('"Esqueci a senha" de ponta a ponta (R-20261114-2045
   it('EJ-06 toque duplo (3 pedidos simultâneos do mesmo usuário): um e-mail só, e a senha que ele leva entra', async () => {
     const E = EM('toque.duplo');
     const id = await novaPessoa('toque.duplo', 'vendedor');
-    const rs = await Promise.all([0, 1, 2].map(() => esqueci(A.codigo, E)));
+    const rs = await Promise.all([0, 1, 2].map(() => esqueci(E)));
     for (const r of rs) expect(`${r.statusCode} ${r.body}`).toBe('202 {}');
     const cargas = await emailsDaOutbox(id);
     expect(cargas, 'pedidos dentro de 15 min: um e-mail só').toHaveLength(1);

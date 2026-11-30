@@ -34,7 +34,7 @@ export const IconCopiar = (p: IconProps) => (
     <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
   </Svg>
 );
-export const IconAlert =(p: IconProps) => (
+export const IconAlert = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 9v4" />
     <path d="M12 17h.01" />

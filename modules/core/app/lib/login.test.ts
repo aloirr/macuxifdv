@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camposIniciaisDoLogin, entrarComSenha, propsDoCampoCodigoEmpresa, validarLogin } from './login';
+import { camposIniciaisDoLogin, entrarComSenha, validarLogin } from './login';
 import { MENSAGEM_SENHA_ESPACO_NAS_PONTAS } from '../../contracts';
 
 const U = '0b000000-0000-4000-8000-000000000001';
@@ -13,29 +13,19 @@ const resposta = {
 };
 
 describe('RF-CORE-01: login do app', () => {
-  it('RF-CORE-01: valida os três campos com mensagem em português e a ação seguinte', () => {
-    expect(validarLogin({ codigo_empresa: '', email: '', senha: '' })).toMatchObject({
-      codigo_empresa: expect.stringContaining('código da empresa'),
-      email: expect.any(String),
-      senha: expect.any(String),
-    });
-    expect(validarLogin({ codigo_empresa: 'AM4821', email: 'sem-arroba', senha: 'x' }).email).toContain('e-mail');
-    expect(validarLogin({ codigo_empresa: 'AM 821', email: 'v@x.com', senha: 'x' }).codigo_empresa).toContain('duas letras da UF e quatro números');
-    expect(validarLogin({ codigo_empresa: 'AM48211', email: 'v@x.com', senha: 'x' }).codigo_empresa).toContain('duas letras da UF e quatro números');
-    expect(validarLogin({ codigo_empresa: 'AM48', email: 'v@x.com', senha: 'x' }).codigo_empresa).toContain('duas letras da UF e quatro números');
-    expect(validarLogin({ codigo_empresa: 'XX4821', email: 'v@x.com', senha: 'x' }).codigo_empresa).toContain('duas letras da UF e quatro números');
-    expect(validarLogin({ codigo_empresa: 'alfa12', email: 'v@x.com', senha: 'x' }).codigo_empresa).toContain('duas letras da UF e quatro números');
-    expect(validarLogin({ codigo_empresa: 'alfa', email: 'v@x.com', senha: 'x' }).codigo_empresa).toContain('duas letras da UF e quatro números');
-    expect(validarLogin({ codigo_empresa: 'AM4821', email: 'v@x.com', senha: 'x' })).toEqual({});
-    expect(validarLogin({ codigo_empresa: ' Am4821 ', email: ' v@x.com ', senha: 'x' })).toEqual({});
+  it('RF-CORE-01: valida e-mail e senha com mensagem em português e a ação seguinte', () => {
+    expect(validarLogin({ email: '', senha: '' })).toEqual({ email: 'Informe o seu e-mail.', senha: 'Informe a sua senha.' });
+    expect(validarLogin({ email: 'sem-arroba', senha: 'x' }).email).toContain('e-mail');
+    expect(validarLogin({ email: 'v@x.com', senha: 'x' })).toEqual({});
+    expect(validarLogin({ email: ' v@x.com ', senha: 'x' })).toEqual({});
   });
   it('RN-CORE-32: senha com espaço no começo ou no fim é avisada no login', () => {
-    expect(validarLogin({ codigo_empresa: 'AM4821', email: 'v@x.com', senha: ' Ab1#cDef' }).senha).toBe(MENSAGEM_SENHA_ESPACO_NAS_PONTAS);
-    expect(validarLogin({ codigo_empresa: 'AM4821', email: 'v@x.com', senha: 'Ab1#cDef ' }).senha).toBe(MENSAGEM_SENHA_ESPACO_NAS_PONTAS);
-    expect(validarLogin({ codigo_empresa: 'AM4821', email: 'v@x.com', senha: 'Ab1# cDef' }).senha).toBeUndefined();
+    expect(validarLogin({ email: 'v@x.com', senha: ' Ab1#cDef' }).senha).toBe(MENSAGEM_SENHA_ESPACO_NAS_PONTAS);
+    expect(validarLogin({ email: 'v@x.com', senha: 'Ab1#cDef ' }).senha).toBe(MENSAGEM_SENHA_ESPACO_NAS_PONTAS);
+    expect(validarLogin({ email: 'v@x.com', senha: 'Ab1# cDef' }).senha).toBeUndefined();
   });
 
-  it('RF-CORE-01: entrarComSenha envia o contrato (código sem espaços, aparelho) e valida a resposta', async () => {
+  it('RF-CORE-01: entrarComSenha envia o contrato (só e-mail e senha, sem a empresa; aparelho) e valida a resposta', async () => {
     let enviado: unknown;
     const r = await entrarComSenha(
       async (c, corpo) => {
@@ -43,27 +33,21 @@ describe('RF-CORE-01: login do app', () => {
         enviado = corpo;
         return resposta;
       },
-      { codigo_empresa: ' am4821 ', email: 'v@x.com', senha: 'segredo' },
+      { email: ' v@x.com ', senha: 'segredo' },
       { id: U, nome: 'Moto G' },
     );
-    expect(enviado).toEqual({ codigo_empresa: 'AM4821', email: 'v@x.com', senha: 'segredo', dispositivo_id: U, dispositivo_nome: 'Moto G' });
+    expect(enviado).toEqual({ email: 'v@x.com', senha: 'segredo', dispositivo_id: U, dispositivo_nome: 'Moto G' });
     expect(r.tenant.fuso).toBe('America/Manaus');
-    await expect(entrarComSenha(async () => ({ ...resposta, token_type: 'Basic' }), { codigo_empresa: 'AM4821', email: 'v@x.com', senha: 'x' })).rejects.toThrow();
+    await expect(entrarComSenha(async () => ({ ...resposta, token_type: 'Basic' }), { email: 'v@x.com', senha: 'x' })).rejects.toThrow();
   });
 
 });
 
 describe('RF-CORE-01: TelaLogin reabre com o e-mail (T-0094)', () => {
-  it('RF-CORE-01: o e-mail devolvido pelo shell vem preenchido, junto do código; a senha começa vazia', () => {
-    expect(camposIniciaisDoLogin('AM4821', 'v@x.com')).toEqual({ codigo_empresa: 'AM4821', email: 'v@x.com', senha: '' });
+  it('RF-CORE-01: o e-mail devolvido pelo shell vem preenchido; a senha começa vazia', () => {
+    expect(camposIniciaisDoLogin('v@x.com')).toEqual({ email: 'v@x.com', senha: '' });
   });
-  it('RF-CORE-01: sem emailInicial nem código salvo, os campos abrem vazios', () => {
-    expect(camposIniciaisDoLogin(null, undefined)).toEqual({ codigo_empresa: '', email: '', senha: '' });
-  });
-});
-
-describe('RF-CORE-01: campo Código da empresa do login', () => {
-  it('RF-CORE-01: o campo aceita no máximo 6 caracteres (UF + 4 dígitos), igual ao contrato', () => {
-    expect(propsDoCampoCodigoEmpresa).toMatchObject({ maxLength: 6, autoCapitalize: 'characters', autoCorrect: false, spellCheck: false });
+  it('RF-CORE-01: sem emailInicial, os campos abrem vazios', () => {
+    expect(camposIniciaisDoLogin(undefined)).toEqual({ email: '', senha: '' });
   });
 });
