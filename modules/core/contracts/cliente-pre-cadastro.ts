@@ -216,11 +216,12 @@ export const PreCadastroClienteSchema = z
     origem: z.enum(['campo', 'bko']),
     razao_social: z.string().trim().min(1).max(200),
     nome_fantasia: TextoOpc,
-    /** Sempre obrigatório (RN-CORE-79). */
+    /** RN-CORE-79: opcional. Vazio vira nulo (cadastro incompleto, RN-CORE-17); preenchido, só dígitos (o dígito verificador é do domain). */
     documento: z
-      .string({ required_error: 'Informe o CPF ou CNPJ.' })
-      .transform((v) => v.replace(/\D/g, ''))
-      .pipe(z.string().regex(/^(\d{11}|\d{14})$/, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).')),
+      .string()
+      .nullish()
+      .transform((v) => (v ?? '').replace(/\D/g, '') || null)
+      .pipe(z.string().regex(/^(\d{11}|\d{14})$/, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).').nullable()),
     inscricao_estadual: TextoOpc,
     telefone: TextoOpc,
     email: TextoOpc,

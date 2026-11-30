@@ -59,6 +59,13 @@ describe('pré-cadastro no aparelho (RN-CORE-78, RN-CORE-79)', () => {
     expect(m.enfileirar).not.toHaveBeenCalled();
   });
 
+  it('RN-CORE-79: sem CPF/CNPJ o cadastro é salvo e enfileirado como incompleto (documento nulo)', async () => {
+    const m = motorFalso();
+    const r = await salvarPreCadastro(m as never, { id: ID, valores: { ...valores, documento: '' }, obrigatorios: ['razao_social', 'documento'], online: true });
+    expect(r).toEqual({ ok: true, id: ID });
+    expect((m.enfileirar.mock.calls[0]![0] as { payload: { documento: unknown } }).payload.documento).toBeNull();
+  });
+
   it('RN-CORE-78: reenviar a correção usa o mesmo id e não duplica o item na fila', async () => {
     const m = motorFalso();
     const o = { id: ID, obrigatorios: ['razao_social', 'documento'] as const, online: false };

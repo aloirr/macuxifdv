@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   motivoSoDeCamposFaltantes,
   camposObrigatoriosPreCadastro,
+  faltantesDoPreCadastro,
   ehSempreObrigatorio,
   obrigatoriosDoPreCadastro,
   projecaoLegadaObrigatorios,
@@ -81,7 +82,16 @@ describe('pré-cadastro: lista única de obrigatórios (RN-CORE-16, RN-CORE-79; 
   });
   it('RN-CORE-79: razão social e CPF/CNPJ são exigidos mesmo fora da lista; geolocalização e complemento nunca', () => {
     const r = validarPreCadastro({ razao_social: ' ' }, ['geolocalizacao', 'complemento']);
-    expect(r.erros).toEqual({ razao_social: 'Obrigatório', documento: 'Obrigatório' });
+    expect(r.erros).toEqual({ razao_social: 'Obrigatório' });
+  });
+  it('RN-CORE-79: CPF/CNPJ vazio é permitido e o cadastro entra como incompleto (RN-CORE-17); preenchido e inválido é recusado', () => {
+    const exigidos = obrigatoriosDoPreCadastro([]);
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '' }, exigidos)).toEqual({ ok: true, erros: {} });
+    expect(validarPreCadastro({ razao_social: 'Mercado' }, exigidos).ok).toBe(true);
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '1122' }, exigidos).erros).toEqual({ documento: 'CPF inválido' });
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '11.222.333/0001-80' }, exigidos).erros).toEqual({ documento: 'CNPJ inválido' });
+    expect(faltantesDoPreCadastro({ razao_social: 'Mercado', documento: '' }, [])).toEqual(['documento']);
+    expect(faltantesDoPreCadastro({ razao_social: 'Mercado', documento: '52998224725' }, [])).toEqual([]);
   });
   it('RN-CORE-79: projeção legada para o APK v1.0.28 é igual ou mais exigente (endereço entra com qualquer campo de endereço)', () => {
     expect(projecaoLegadaObrigatorios(['razao_social', 'documento', 'cep'])).toEqual(['endereco']);
