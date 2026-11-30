@@ -110,6 +110,8 @@ import { observarFalhasDeSync, type FalhaSync } from '@/lib/diagnostico-sync';
 import { efetivosSemServidor } from '@/lib/efetivos-locais';
 import { shellDaVariante, type ComponenteTela } from '@/lib/modulos';
 import { varianteAtual } from '@/lib/variante';
+import { canalAtual, pacoteAtual } from '@/lib/canal';
+import { downloadDoCanal } from '@/lib/canal-loja';
 import { caminhoDaRota } from '@/lib/verificar-atualizacao';
 import { normalizeApiUrl } from '@/lib/api-url';
 import { enderecoSalvoValido, erroDaVerificacao, servidorEditavel } from '@/lib/endereco-do-build';
@@ -1205,18 +1207,21 @@ function usePlataformaValor() {
         await m.enviar({ incluirFalhos: false });
         return 'ok';
       },
-      async pedirLink() {
-        if (offlineRef.current) return { tipo: 'sem_sinal' };
-        try {
-          const r = await api().request<{ url?: unknown }>('POST', semPrefixoV1(ROTA_CORE_APP_APK), { body: {}, timeoutMs: 12_000 });
-          const url = r.data?.url;
-          return typeof url === 'string' && /^https?:\/\//.test(url) ? { tipo: 'ok', url } : { tipo: 'erro' };
-        } catch (e) {
-          return e instanceof NetworkError ? { tipo: 'sem_sinal' } : { tipo: 'erro' };
-        }
-      },
-      // o link vale minutos e vai direto ao navegador: nunca é guardado no aparelho
-      abrirNoNavegador: (url) => Linking.openURL(url).then(() => undefined),
+      // T-0221: no canal `loja` (AAB da Play Store) o botão abre a página do app na loja, sem o POST do APK
+      ...downloadDoCanal(canalAtual(), pacoteAtual(), {
+        async pedirLinkApk() {
+          if (offlineRef.current) return { tipo: 'sem_sinal' };
+          try {
+            const r = await api().request<{ url?: unknown }>('POST', semPrefixoV1(ROTA_CORE_APP_APK), { body: {}, timeoutMs: 12_000 });
+            const url = r.data?.url;
+            return typeof url === 'string' && /^https?:\/\//.test(url) ? { tipo: 'ok', url } : { tipo: 'erro' };
+          } catch (e) {
+            return e instanceof NetworkError ? { tipo: 'sem_sinal' } : { tipo: 'erro' };
+          }
+        },
+        // o link vale minutos e vai direto ao navegador: nunca é guardado no aparelho
+        abrirUrl: (url) => Linking.openURL(url).then(() => undefined),
+      }),
     });
   }, [api, modo]);
 
