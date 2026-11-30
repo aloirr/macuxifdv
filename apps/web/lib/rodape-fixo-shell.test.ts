@@ -9,7 +9,7 @@
  *   Salvar e o Cancelar ficarem à vista.
  * Varredura estática, como `contraste-shell.test.ts`.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -50,12 +50,14 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
   });
 });
 
-describe('abas da página da empresa no portal (MC-2105)', () => {
-  it('usam o `Abas` e o `PainelAba` do kit, sem barra feita à mão', () => {
-    const tela = de('components/portal/tela-empresa.tsx');
-    expect(tela).toMatch(/<Abas\b/);
-    expect(tela).toMatch(/<PainelAba\b/);
-    expect(tela).not.toMatch(/role="tablist"/);
-    expect(tela).not.toMatch(/role="tabpanel"/);
+describe('abas do portal (MC-2105)', () => {
+  // T-0214: as abas da página da empresa viraram as telas do grupo Empresa do portal Plataforma; nenhuma barra feita à mão volta
+  it('nenhuma tela do portal monta barra de abas à mão (o kit tem `Abas` e `PainelAba`)', () => {
+    const telas = readdirSync(`${RAIZ}components/portal`).filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'));
+    for (const f of telas) {
+      const tela = de(`components/portal/${f}`);
+      expect(tela, f).not.toMatch(/role="tablist"/);
+      expect(tela, f).not.toMatch(/role="tabpanel"/);
+    }
   });
 });

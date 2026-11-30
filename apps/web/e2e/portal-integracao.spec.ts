@@ -1,9 +1,9 @@
 /**
  * e2e do portal config. no modo falso (spec portal-config-enxuto §10.2 e §11): aba Integração com "Conectores" no topo (ações no
  * "⋯") e dois lados (Conector | API), o caso do ERP (Bases do Conector e credencial de API), "Envia os pedidos" no diálogo "Bases",
- * "Reativar" com a chave nova, o guia da API em PDF, a aba Empresa com plano, o "Trocar de plano" no Dialog do kit (RD-2616), a empresa sem plano só com o "Acrescentar módulos" no
+ * "Reativar" com a chave nova, o guia da API em PDF, Licenças com plano, o "Trocar de plano" no Dialog do kit (RD-2616), a empresa sem plano só com o "Acrescentar módulos" no
  * cartão "Módulos licenciados" (RD-2613), o Catálogo opcional (RD-2617), a Nova empresa preenchida e a marca com área de proteção
- * em Entrar e Escolha a empresa (MC-0022); refaz os prints 01, 03b, 05b, 05c, 05d, 05e, 06a, 06b, 06d e 09 em
+ * em Entrar (MC-0022); T-0214: só o time Macuxi, nas telas do grupo Empresa; refaz os prints 01, 03b, 05b, 05c, 05d, 05e, 06a, 06b e 06d em
  * 1280 e 390 px (escala 2). Roda contra o `next dev` com `NEXT_PUBLIC_PORTAL_FALSO=1`, no `config.localhost` e no `fdv.localhost/config` (projetos do
  * `playwright.config.mjs`; ADR 0071).
  */
@@ -64,10 +64,9 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
   test(`ERP: Bases do Conector e credencial de API (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
-    await page.goto(urlDoPortal('/entrar'));
-    await page.getByTestId('entrar.email').fill('admin@uma.com.br');
-    await page.getByTestId('entrar.senha').fill('certa-123');
-    await page.getByTestId('entrar.entrar').click();
+    // T-0214: o portal é só do time Macuxi; a Integração é a do grupo Empresa, na empresa do seletor
+    await entrarComoTime(page);
+    await page.goto(urlDoPortal('/empresa/integracao?empresa=0b6f1a52-5c1e-4c4e-9a43-000000000001'));
     await expect(page.getByTestId('integracao.aba')).toBeVisible({ timeout: 60000 });
     await semIndicador(page);
     await expect(page.getByText('Nenhum Conector.')).toBeVisible();
@@ -339,16 +338,15 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
 }
 
 for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
-  test(`aba Empresa com plano, time da Macuxi (${largura} px)`, async ({ browser }) => {
+  test(`Licenças com plano, time da Macuxi (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     await entrarComoTime(page);
-    await page.goto(urlDoPortal('/empresas/0b6f1a52-5c1e-4c4e-9a43-000000000001#empresa'));
+    await page.goto(urlDoPortal('/empresa/licencas?empresa=0b6f1a52-5c1e-4c4e-9a43-000000000001'));
     await semIndicador(page);
-    const conteudo = page.getByTestId('empresa-pagina.conteudo-empresa');
+    const conteudo = page.getByTestId('empresa-pagina.licencas');
     await expect(conteudo).toBeVisible({ timeout: 60000 });
     await expect(conteudo).not.toHaveAttribute('data-sem-plano', 'sim');
-    await expect(page.getByTestId('empresa-pagina.aba-empresa')).toHaveAttribute('aria-selected', 'true');
     await expect(conteudo).toContainText('Promotor Avulso');
     await page.screenshot({ path: `${prints()}/06b-aba-empresa${nome}.png`, fullPage: true });
     await ctx.close();
@@ -360,7 +358,7 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     await entrarComoTime(page);
-    await page.goto(urlDoPortal('/empresas/0b6f1a52-5c1e-4c4e-9a43-000000000001#empresa'));
+    await page.goto(urlDoPortal('/empresa/licencas?empresa=0b6f1a52-5c1e-4c4e-9a43-000000000001'));
     await semIndicador(page);
     await page.getByTestId('empresa-plano.trocar').click();
     const dialogo = page.getByRole('dialog');
@@ -393,9 +391,9 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     await entrarComoTime(page);
-    await page.goto(urlDoPortal('/empresas/0b6f1a52-5c1e-4c4e-9a43-000000000011#empresa'));
+    await page.goto(urlDoPortal('/empresa/licencas?empresa=0b6f1a52-5c1e-4c4e-9a43-000000000011'));
     await semIndicador(page);
-    const conteudo = page.getByTestId('empresa-pagina.conteudo-empresa');
+    const conteudo = page.getByTestId('empresa-pagina.licencas');
     await expect(conteudo).toHaveAttribute('data-sem-plano', 'sim', { timeout: 60000 });
     await expect(page.getByTestId('empresa-pagina.modulos')).toHaveText('Vendedor · 10 licenças');
     // o Catálogo é opcional: entra na lista, desmarcado; Core e Integração não aparecem (RD-2617)
@@ -438,7 +436,7 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
 }
 
 for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
-  test(`Entrar e Escolha a empresa: logo a 104 px com 14 px de folga (MC-0022) (${largura} px)`, async ({ browser }) => {
+  test(`Entrar: logo a 104 px com 14 px de folga (MC-0022) (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 800 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     await page.goto(urlDoPortal('/entrar'));
@@ -447,13 +445,6 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(logo).toBeVisible({ timeout: 60000 });
     expect((await logo.boundingBox())?.width).toBe(104);
     await page.screenshot({ path: `${prints()}/01-entrar${nome}.png` });
-    await page.getByTestId('entrar.email').fill('admin@duas.com.br');
-    await page.getByTestId('entrar.senha').fill('certa-123');
-    await page.getByTestId('entrar.entrar').click();
-    await expect(page.getByTestId('escolher.lista')).toBeVisible({ timeout: 60000 });
-    await semIndicador(page);
-    expect((await page.getByAltText('Macuxi Força de Vendas').boundingBox())?.width).toBe(104);
-    await page.screenshot({ path: `${prints()}/09-escolher-empresa${nome}.png` });
     await ctx.close();
   });
 }
