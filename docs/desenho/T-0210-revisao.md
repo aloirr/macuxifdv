@@ -247,3 +247,32 @@ Junção local (nunca enviada) = Gestor abe84fe49 (já contém o Core 4880b2ed3)
 | `nuvem/v1044-modulo-gestor-vendas-mes` | abe84fe49 | sem 🔴 · sem 🟡 |
 | `agente/t0210-modulo-vendedor-devolucao` (#891) | a5423dcd3 | sem 🔴 · sem 🟡 |
 | #892 (engenheiro-apps) | — | fora do lote |
+
+## Parte 5 — PRs de doc e teste
+
+Regra de 30/11 (economia): PR só de documento ou teste passa só pela revisão do engenheiro. Diffs contra `origin/main` 40f57523e.
+
+| Branch | SHA | Arquivos | Situação |
+|---|---|---|---|
+| `nuvem/v1044-testes-vendas-mes` | f704c9a49 | `tests/integracao/demo/vendas-mes-rn-t0210.test.ts`, `docs/testes/T-0210.md` | sem 🔴 · sem 🟡 |
+| `nuvem/v1044-designer-ux-vendas-mes` | 8e68c196d | `docs/design/vendas-mes-v1044.md`, `gerar.mjs` e 12 PNGs | sem 🔴 · sem 🟡 |
+| `nuvem/v1044-design-de-marca-vendas-mes` | df4964129 | `docs/marca/pareceres/2026-11-30-v1044-vendas-mes.md` | sem 🔴 · sem 🟡 |
+| `nuvem/v1044-corretor-redundancias-vendas-mes` | 3661c7405 | relatório, `catalogo.md` e diário | sem 🔴 · 🟡 1 (conflito e números repetidos com a entrada) |
+
+- **Testes:** os imports existem no `main` (`@macuxi/gestor/contracts`, `apps/api/src/banco` e `despachante`, apoio `tests/integracao/apoio`), então o `typecheck:tests` do CI do PR não depende do lote. A execução sim: o teste chama a API com `base_vendas=1` e usa o `tipo` da meta (Core 4880b2ed3, Gestor abe84fe49 e Vendedor a5423dcd3). Hoje o CI do PR não roda a suíte, mas o `producao-liberar` roda. Por isso o PR entra **por último**, depois dos 3. O SQL direto em `vendedor.*` e `core.*` vem do oráculo do teste de integração, fora de `modules/`, e não fere a regra de fronteiras.
+- **Designer-ux:** `gerar.mjs` usa `playwright` pelo `createRequire`, como as simulações anteriores em `docs/design/`, e não entra no grafo do turbo. O merge `e3d26c260` não tem o trailer, mas o squash resolve. 🟢
+- **Design-de-marca:** o parecer cita designer-ux 98617904 e gestor d337f87dc. Depois deles, o 8e68c196d só apaga 1 linha de doc, e o gestor abe84fe49 só troca a leitura do rótulo por `baseDoRanking`, sem mudar cor nem layout. O parecer continua valendo. 🟢
+- 🟡 **Corretor:** `nuvem/v1044-corretor-redundancias-vendas-mes` e `nuvem/v1044-corretor-redundancias-entrada` (21cc24aa4) entram em conflito em `docs/qualidade/redundancias/catalogo.md` e `.coord/diario/corretor-redundancias.md`, porque os dois acrescentam linhas no mesmo ponto. Os dois também usam **RD-3804 a RD-3815 para achados diferentes**. Pela regra da numeração do catálogo ("o número dado a dois achados diferentes ganha sufixo; `a` = o primeiro a entrar no `main`"), a entrada entra primeiro. Depois o corretor faz o merge do `main` no branch da vendas-mes, junta as duas listas e marca os RD-3804 a RD-3815 da vendas-mes com o sufixo `b` no catálogo e no relatório. Sem renumerar: o `docs/testes/T-0210.md` e os commits já citam o RD-3813. (corretor-redundancias)
+- 🟡 **Lote (processo, não é da revisão técnica):** a rodada 3 do corretor deixou **não liberados** o core b3f744008, o gestor a6f973afc e o testes 0ad309769. Os heads finais (core 4880b2ed3, gestor abe84fe49, testes f704c9a49) dizem que corrigem o RD-3809 a RD-3811 e o RD-3813, mas ainda não têm parecer do corretor. Pela definição de pronto, o merge espera a rodada 4 do corretor. (gerente-projetos)
+
+### Ordem de merge recomendada (lote T-0210)
+
+1. `agente/t0210-modulo-vendedor-devolucao` (#891) @ a5423dcd3: contrato aditivo de `vendedor.pedidos_da_meta@1` (`devolucao_avulsa`).
+2. `nuvem/v1044-modulo-core-vendas-mes` @ 4880b2ed3: `tipo` em `core.meta.definida@1` e funções de `core/contracts/meta.ts`.
+3. `nuvem/v1044-modulo-gestor-vendas-mes` @ abe84fe49: já contém o Core. Se o `main` andou, faz o merge do `main` antes, sem rebase.
+4. `nuvem/v1044-designer-ux-vendas-mes` @ 8e68c196d e `nuvem/v1044-design-de-marca-vendas-mes` @ df4964129: só doc, independentes entre si.
+5. `nuvem/v1044-corretor-redundancias-entrada` @ 21cc24aa4 (lote da entrada), depois `nuvem/v1044-corretor-redundancias-vendas-mes`, com o conflito resolvido e o sufixo `b` (novo SHA).
+6. `nuvem/v1044-engenheiro-software-vendas-mes` (este parecer).
+7. `nuvem/v1044-testes-vendas-mes` @ f704c9a49: **por último**. Rodar de novo o `vendas-mes-rn-t0210.test.ts` no `main` com 1 a 3 (20/20) antes de pedir o merge.
+
+O #892 (engenheiro-apps) fica fora do lote.
