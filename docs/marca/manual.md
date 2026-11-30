@@ -139,6 +139,26 @@ Decisão do Alexandre de 30/11/2026 (hora de Manaus, T-0213), texto literal:
 
 - **Vale para:** as telas de cadastro do Macuxi ERP e do Macuxi FDV (BKO). No FDV, resolve o D7 (diagnóstico FDV×ERP) **só nas telas de cadastro**: nelas o "+ Novo" e as ações da página vão para o rodapé fixo. As demais telas do BKO mantêm as ações no topo.
 - **Fonte do desenho:** o ERP (`aloirr/macuxierp`, PR #1099): `docs/design/padrao-cadastro.md` e `docs/marca/botao-acoes.md`. Cores, tamanhos e espaçamentos do rodapé fixo, do "+ Novo" e do "Ações ▾": **detalhe a conferir com a fonte do ERP**. Até lá, valem a paleta (§3) e a tipografia (§5) deste manual.
+- **Atualizado pelo §4.2 (30/11/2026, ~12h15):** o formulário da A3 a passa a abrir numa **janela sobre a lista**, com as abas e o Salvar/Cancelar dentro da janela, Salvar à esquerda. O texto aprovado acima fica como registro.
+
+### 4.2 Padrão da janela e do menu do BKO (ERP e FDV)
+Decisão do Alexandre de 30/11/2026, ~12h15 (hora de Manaus, T-0214, meta v1.0.46), texto literal: "SIM-MENU aprovado / SIM-JANELA aprovado / N1 a / N2 sim / N3 sim / N4 sim / N5 a / N6 a / N7 a / N8 a — adorei. parabéns. Coloque como padrão de design do erp e já de o recado para o fdv fazer a mesma coisa."
+
+**Janela de cadastro (SIM-JANELA).** "Editar" e "+ Novo" abrem uma janela sobre a lista:
+- tamanho médio **640 px** ou grande **960 px**; no celular de **390 px**, tela cheia;
+- abas dentro da janela; no rodapé da janela, **Salvar à esquerda** e Cancelar;
+- fecha pelo X e pelo Esc; o foco fica preso na janela enquanto ela está aberta; aviso ao salvar;
+- vale para todo cadastro do BKO; ficam de fora os documentos e as telas de configuração.
+
+**Menu do BKO (SIM-MENU).** O `/config` do cliente entra no menu do BKO:
+- **Empresa** > Dados cadastrais, Licenças, Integração [API | Conector];
+- **Parâmetros** > as seções atuais + Carteira;
+- **Acesso** > Usuários, Auditoria;
+- **Plataforma** (empresas, diagnósticos, frases, equipe Macuxi): só para o time Macuxi, com seletor de empresa.
+
+**Contexto (decisão de produto, não de marca):** vendedor, promotor, supervisor e gerente são usuários com perfil, superior e gerente herdado, e "Acessa o sistema: sim/não"; a carteira fica no cliente, com a aba Carteira no usuário e Parâmetros > Carteira (transferir, acrescentar, retirar, histórico).
+
+- **Fonte do desenho:** o ERP (`aloirr/macuxierp`, branch `nuvem/simulacao-menu-empresa-acesso`, `docs/design/simulacoes/menu-empresa-acesso/`). O que cada item N1 a N8 escolheu, a sombra e o véu da janela, as cores e os espaçamentos: **detalhe a conferir com a fonte do ERP**. Até lá, valem a paleta (§3), a tipografia (§5) e o menu lateral do §3 (grafite, título de grupo em Sol claro `#F59A52`, tela atual em `#2B3743`).
 
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
