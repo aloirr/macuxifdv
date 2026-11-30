@@ -92,8 +92,9 @@ const B = DOIS_TENANTS.B.tenantId;
 const ADMIN_A = DOIS_TENANTS.A.usuarios.admin;
 const VENDEDOR_A = DOIS_TENANTS.A.usuarios.vendedor1;
 const VENDEDOR_B = DOIS_TENANTS.B.usuarios.vendedor;
-/** vendedor1 de A e vendedor de B: a mesma pessoa (o mesmo e-mail) em duas empresas. */
-const EMAIL_VENDEDOR = DOIS_TENANTS.emailRepetido;
+/** vendedor1 de A e vendedor de B: e-mails diferentes desde a 0111 (e-mail único entre as empresas, ADR 0078). */
+const EMAIL_VENDEDOR = DOIS_TENANTS.emailVendedor;
+const EMAIL_VENDEDOR_B = DOIS_TENANTS.emailVendedorB;
 const CARGA = Buffer.from('texto-cifrado-de-mentira-0047');
 const MATRIZ = matrizDeFabrica([]);
 /** O BKO alcança o alvo? O admin de fábrica (senha.redefinir com todos os alvos) sobre os perfis do alvo, pelo SDK. */
@@ -359,7 +360,7 @@ describe.skipIf(semBanco())('0047 suporte pelos perfis de base admin (banco, fix
     });
   });
 
-  it('multi-tenant: a mesma pessoa com admin extra só em B aparece e é redefinida só em B; em A segue P0002 e nada muda', async () => {
+  it('multi-tenant: o vendedor de B com admin extra só em B aparece e é redefinido só em B; em A segue P0002 e nada muda', async () => {
     await emTransacao(admin, null, async () => {
       const sid = await sessaoSuperAdmin();
       await vincular(B, VENDEDOR_B, idPerfilFabrica(B, 'admin'));
@@ -373,9 +374,9 @@ describe.skipIf(semBanco())('0047 suporte pelos perfis de base admin (banco, fix
       expect((await listar(sid, A)).map((x) => x.usuario_id)).toEqual([ADMIN_A]);
       const estadoA = await estado(VENDEDOR_A);
       expect((await erroDe(redefinir(sid, A, VENDEDOR_A, EMAIL_VENDEDOR)))?.code).toBe('P0002');
-      expect((await erroDe(redefinir(sid, A, VENDEDOR_B, EMAIL_VENDEDOR)))?.code).toBe('P0002');
+      expect((await erroDe(redefinir(sid, A, VENDEDOR_B, EMAIL_VENDEDOR_B)))?.code).toBe('P0002');
       const antesB = (await estado(VENDEDOR_B))[0]!;
-      expect((await redefinir(sid, B, VENDEDOR_B, EMAIL_VENDEDOR))[0]).toEqual({ sessao_versao: (antesB.sessao_versao as number) + 1, repetida: false });
+      expect((await redefinir(sid, B, VENDEDOR_B, EMAIL_VENDEDOR_B))[0]).toEqual({ sessao_versao: (antesB.sessao_versao as number) + 1, repetida: false });
       expect(await estado(VENDEDOR_A)).toEqual(estadoA);
       expect(await q('select tenant_id from plataforma.email_saida where usuario_id = any($1::uuid[]) and carga is not null', [[VENDEDOR_A, VENDEDOR_B]])).toEqual([{ tenant_id: B }]);
     });

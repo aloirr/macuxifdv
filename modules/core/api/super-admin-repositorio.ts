@@ -34,6 +34,9 @@ export interface SessaoViva {
   usuario_id: string | null;
   /** Teto da sessão (8 h). */
   expira_em: Date;
+  /** ADR 0079 D4 (0113): início da sessão e último uso; a inatividade (60 min) e o teto (8 h) contam daqui. */
+  criada_em: Date;
+  ultimo_uso_em: Date;
   /** RN-CORE-39 (ADR 0056): `filial_cadastro_id is null` do admin da empresa atual; lido pelo banco na própria `sa_sessao_valida`. Ausente = não informado. */
   sem_filial?: boolean;
 }
@@ -78,6 +81,8 @@ export interface RepositorioSuperAdmin {
   escolherEmpresa(sid: string, tenantId: string): Promise<{ tenant_id: string; usuario_id: string; codigo: string; nome: string } | null>;
   /** `null`: inexistente, revogada, vencida, ou (admin do cliente) deixou de ser admin ativo / a empresa saiu de ativo. */
   sessaoValida(sid: string): Promise<SessaoViva | null>;
+  /** ADR 0079 D4 (0113): `sa_marcar_uso_portal(sid)` grava o último uso agora e devolve o valor gravado; erro SQL 28000 = sessão inválida. */
+  marcarUso(sid: string): Promise<Date>;
   /** Super-admin: todas as empresas; admin do cliente: só as da sessão. */
   listarEmpresas(sid: string): Promise<EmpresaDaSessao[]>;
   revogarSessao(sid: string): Promise<void>;
@@ -157,9 +162,15 @@ export const fabricaSuperAdminSql: FabricaSuperAdmin = (banco) => {
             tenant_id: r.tenant_id ? String(r.tenant_id) : null,
             usuario_id: r.usuario_id ? String(r.usuario_id) : null,
             expira_em: new Date(r.expira_em as string),
+            criada_em: new Date(r.criada_em as string),
+            ultimo_uso_em: new Date(r.ultimo_uso_em as string),
             sem_filial: r.sem_filial === true,
           }
         : null;
+    },
+    async marcarUso(sid) {
+      const r = await um<string | Date>('plataforma.sa_marcar_uso_portal($1)', [sid]);
+      return new Date(r as string);
     },
     async listarEmpresas(sid) {
       const r = await um<{ itens?: { id: string; codigo: string; razao_social: string }[] }>('plataforma.sa_listar_tenants($1)', [sid]);
