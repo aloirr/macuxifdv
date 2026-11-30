@@ -1,0 +1,53 @@
+/* Simulação T-0214: acréscimos à base da T-0213 (base.css, cópia de docs/design/simulacoes/cadastro-bko/base.css até o merge dela). */
+.lateral { overflow-y: auto; }
+.divisa-menu { height: 1px; background: #4a5562; margin: 8px 6px; flex-shrink: 0; }
+.seletor-empresa { margin-top: 14px; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid #7a8593; border-radius: 10px; background: #2b3743; color: #fff; font-size: 13px; font-weight: 600; text-align: left; }
+.seletor-empresa small { display: block; font-size: 12px; font-weight: 400; color: #c9ced5; }
+.lista-empresas { position: fixed; z-index: 55; left: 12px; top: 100px; width: 320px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.lista-empresas .busca { width: 100%; }
+.lista-empresas .mi { min-height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; border-radius: 8px; font-size: 15px; color: #16202a; }
+.lista-empresas .mi small { font-size: 12px; color: #4a5562; }
+.lista-empresas .mi.atual { background: #eceef1; font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid #7a8593; border-radius: 10px; overflow: hidden; height: 42px; width: fit-content; }
+.seg span { min-width: 72px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #16202a; background: #fff; }
+.seg span + span { border-left: 1px solid #7a8593; }
+.seg span.on { background: #1e3350; color: #fff; font-weight: 600; }
+.seg.invalido { border: 2px solid #a8261b; }
+dl.ficha { display: grid; grid-template-columns: 180px 1fr; gap: 10px 16px; margin: 0; font-size: 15px; }
+dl.ficha dt { color: #4a5562; font-size: 13px; font-weight: 600; padding-top: 2px; }
+dl.ficha dd { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-m { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 8px; background: #eceef1; color: #16202a; font-size: 13px; font-weight: 600; }
+.cx { width: 22px; height: 22px; flex-shrink: 0; border: 1.5px solid #7a8593; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; background: #fff; }
+.cx.on { background: #1e3350; border-color: #1e3350; }
+.cx.on::after { content: ''; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.enviar { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.nota { font-size: 13px; color: #4a5562; }
+.duas-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.contagem { font-size: 13px; color: #4a5562; }
+.linha-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.radio { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+.radio i { width: 20px; height: 20px; flex-shrink: 0; border-radius: 99px; border: 1.5px solid #7a8593; display: inline-block; }
+.radio i.on { border: 6px solid #1e3350; }
+.escolha { border: 1px solid #dfe2e6; border-radius: 10px; }
+.escolha .op-c { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-top: 1px solid #eceef1; font-size: 15px; }
+.escolha .op-c:first-child { border-top: 0; }
+.escolha .op-c small { margin-left: auto; color: #4a5562; font-size: 13px; text-align: right; }
+.grupos-movel { position: fixed; inset: 0; z-index: 56; background: rgba(22, 32, 42, 0.45); display: flex; align-items: flex-end; }
+.grupos-movel .folha { width: 100%; max-height: 90vh; overflow: auto; background: #fff; border-radius: 16px 16px 0 0; padding: 8px 0 16px; }
+.grupos-movel .folha .g { min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 15px; font-weight: 600; color: #16202a; }
+.grupos-movel .folha .g.atual { background: #eceef1; box-shadow: inset 3px 0 0 #c2540a; }
+.grupos-movel .folha .div { height: 1px; background: #dfe2e6; margin: 6px 20px; }
+.grupos-movel .folha h2 { margin: 8px 20px; font-size: 17px; }
+@media (max-width: 767px) {
+  .topo-movel .l2 { overflow-x: auto; }
+  .topo-movel .emp { height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #7a8593; border-radius: 10px; background: #2b3743; color: #fff; font-size: 13px; font-weight: 600; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topo-movel .gsel, .topo-movel .chip { height: 44px; }
+  .btn:not(.link) { height: 44px; }
+  dl.ficha { grid-template-columns: 1fr; gap: 2px; }
+  dl.ficha dd { margin-bottom: 10px; }
+  .duas-col { grid-template-columns: 1fr; }
+  .lista-empresas { left: 8px; right: 8px; width: auto; top: 76px; }
+  .seg { width: 100%; }
+  .seg span { flex: 1 1 0; min-width: 0; padding: 0 8px; height: 44px; }
+}
