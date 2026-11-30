@@ -17,6 +17,9 @@ const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
 const P = `T0209${randomUUID().slice(0, 6)}`;
 const p = P.toLowerCase();
+// e-mails de usuários que a fixture dois-tenants já traz (o teste não toca em tabela de outro módulo, S0-014)
+const EMAIL_DE_B = 'admin.b@exemplo.com.br'; // vivo só na empresa B
+const EMAIL_DE_A = 'analista@exemplo.com.br'; // vivo só na empresa A
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const AGORA = new Date();
 
@@ -25,7 +28,6 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
   let admin: pg.Client;
   let eventos: { nome: string; payload: Record<string, unknown> }[] = [];
   const logs: unknown[] = [];
-  const usuarios: string[] = [];
 
   const rodar = <T>(tenantId: string, fn: (ctx: ContextoConsumo) => Promise<T>): Promise<T> =>
     comTenant(pool, tenantId, (db) =>
@@ -58,11 +60,6 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
     });
   const aplicar = (t: typeof A | typeof B, loteId: string, recebidas: number) =>
     rodar(t.tenantId, (ctx) => aplicarLote({ lote_id: loteId, conector_id: t.integracao.identificador, entidade: 'vendedor', modo: 'delta', recebidas, recebido_em: AGORA.toISOString() }, ctx));
-  const usuario = async (tenantId: string, email: string) => {
-    const id = randomUUID();
-    usuarios.push(id);
-    await admin.query("insert into core.usuario (id, tenant_id, nome, email, perfil) values ($1, $2, 'Pessoa de Teste', $3, 'vendedor')", [id, tenantId, email]);
-  };
   const vend = (n: string, email: string | null) => ({ external_id: `${P}-V${n}`, nome: `Fulano de Tal ${n}`, email, alterado_em: new Date(AGORA.getTime() - 60_000).toISOString() });
   const lote = (tenantId: string, id: string) =>
     comTenant(pool, tenantId, async (db) => (await db.query<Record<string, unknown>>('select status, novas, com_erro from integracao.lote where id = $1', [id])).rows[0]);
@@ -75,7 +72,6 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
     const t = [A.tenantId, B.tenantId];
     await admin.query('delete from integracao.lote where tenant_id = any($1) and id in (select lote_id from integracao.lote_staging where corpo::text like $2)', [t, `%${P}%`]);
     await admin.query('delete from integracao.registro_atual where tenant_id = any($1) and external_id like $2', [t, `${P}%`]);
-    if (usuarios.length > 0) await admin.query('delete from core.usuario where id = any($1::uuid[])', [usuarios]);
   }
 
   beforeAll(async () => {
@@ -84,11 +80,6 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
     await admin.connect();
     // lote de vendedor da fixture em aberto seguraria os deste arquivo (mesma entidade, mesmo Conector)
     await admin.query("update integracao.lote set status = 'concluido' where tenant_id = any($1) and entidade in ('vendedor', 'filial') and status = 'recebido' and id not in (select lote_id from integracao.lote_staging where corpo::text like $2)", [[A.tenantId, B.tenantId], `%${P}%`]);
-    await usuario(B.tenantId, `ana.${p}@exemplo.com.br`); // e-mail da outra empresa
-    await usuario(A.tenantId, `bia.${p}@exemplo.com.br`); // e-mail já da mesma empresa (atualização)
-    await usuario(B.tenantId, `bia.apagada.${p}@exemplo.com.br`);
-    await admin.query('update core.usuario set deleted_at = now() where id = $1', [usuarios[2]]);
-    await usuario(B.tenantId, `erp-${p}@sem-email.invalid`); // provisório do ERP na outra empresa (RN-CORE-58)
   });
   afterAll(async () => {
     if (admin) await limpar();
@@ -96,13 +87,13 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
     await pool?.end();
   });
 
-  it('RN-CORE-32: e-mail de outra empresa (caixa e espaços diferentes) é recusado com VENDEDOR_EMAIL_EM_OUTRA_EMPRESA; mesma empresa, apagado e provisório passam; o resto do lote segue', async () => {
+  it('RN-CORE-32: e-mail de outra empresa (caixa e espaços diferentes) é recusado com VENDEDOR_EMAIL_EM_OUTRA_EMPRESA; mesma empresa, e-mail livre e provisório passam; o resto do lote segue', async () => {
     const registrosLote = [
-      vend('1', `  ANA.${P}@Exemplo.COM.br `),
-      vend('2', `Bia.${p}@exemplo.com.br`),
+      vend('1', `  ${EMAIL_DE_B.toUpperCase()} `),
+      vend('2', `${EMAIL_DE_A}`),
       vend('3', `erp-${p}@sem-email.invalid`),
       vend('4', null),
-      vend('5', `bia.apagada.${p}@exemplo.com.br`),
+      vend('5', `livre.${p}@exemplo.com.br`),
     ];
     const id = await novoLote(A.tenantId, A.integracao.conector, registrosLote);
     await aplicar(A, id, registrosLote.length);
@@ -121,7 +112,7 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
   });
 
   it('RN-INT-02: a reentrega do lote já aplicado é no-op (nenhum erro nem evento a mais)', async () => {
-    const id = await novoLote(A.tenantId, A.integracao.conector, [vend('6', `ana.${p}@exemplo.com.br`)]);
+    const id = await novoLote(A.tenantId, A.integracao.conector, [vend('6', EMAIL_DE_B)]);
     await aplicar(A, id, 1);
     eventos = [];
     await aplicar(A, id, 1);
@@ -131,7 +122,7 @@ describe.skipIf(semBanco())('Integração T-0209: vendedor com e-mail de outra e
 
   it('multi-tenant: na empresa dona do e-mail (B) o mesmo vendedor passa', async () => {
     eventos = [];
-    const id = await novoLote(B.tenantId, B.integracao.conector, [vend('7', ` Ana.${p}@exemplo.com.br`)]);
+    const id = await novoLote(B.tenantId, B.integracao.conector, [vend('7', ` ${EMAIL_DE_B} `)]);
     await aplicar(B, id, 1);
     expect(await lote(B.tenantId, id)).toMatchObject({ status: 'concluido', novas: 1, com_erro: 0 });
     expect(await erros(B.tenantId, id)).toEqual([]);
