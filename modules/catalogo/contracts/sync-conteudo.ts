@@ -5,6 +5,8 @@
  * Colunas do banco em snake_case, instantes ISO UTC com microssegundos, `deleted_at` preenchido quando removida.
  */
 import { z } from 'zod';
+import { LIMITE_ARQUIVO_BYTES } from '@macuxi/platform-sdk';
+import { FOTO_LOTE_ORDEM_MAX } from './fotos-lote';
 
 const Base = {
   id: z.string().uuid(),
@@ -49,9 +51,9 @@ export const MiniaturaProdutoSchema = z.object({
 export type MiniaturaProduto = z.infer<typeof MiniaturaProdutoSchema>;
 
 /** RN-CAT-23: fotos por produto (o mesmo teto da ordem do lote, RN-CAT-14). */
-export const FOTOS_PRODUTO_MAX = 99;
-/** Maior foto inteira que o aparelho baixa (o teto da foto do lote, ADR 0058). Acima disso, não baixa. */
-export const BYTES_MAX_FOTO_PRODUTO = 8 * 1024 * 1024;
+export const FOTOS_PRODUTO_MAX = FOTO_LOTE_ORDEM_MAX;
+/** Maior foto inteira que o aparelho baixa: o limite de upload da plataforma (`PUT /v1/arquivos/:id`), uma fonte só. Acima disso, não baixa. */
+export const BYTES_MAX_FOTO_PRODUTO = LIMITE_ARQUIVO_BYTES;
 
 /**
  * Uma foto da galeria no pull (T-0205, RN-CAT-23): só a referência; o aparelho baixa sob demanda.
@@ -83,8 +85,13 @@ export const ProdutoConteudoSyncSchema = z.object({
   etiquetas: z.array(z.string().max(20)).max(4).optional(),
   /** Miniatura da foto principal (T-0097). Aditivo: ausente em APK/linha antiga; fora do teto vira null e não derruba a linha. */
   miniatura: MiniaturaProdutoSchema.nullish().catch(null),
-  /** RN-CAT-23 (T-0205): galeria na ordem. Aditivo: ausente em servidor antigo; inválida vira null e não derruba a linha. */
-  fotos: z.array(FotoGaleriaSyncSchema).max(FOTOS_PRODUTO_MAX).nullish().catch(null),
+  /** RN-CAT-23 (T-0205): galeria na ordem. Aditivo: ausente em servidor antigo. Foto inválida é descartada (a linha e as outras seguem); lista acima do teto vira null. */
+  fotos: z
+    .array(FotoGaleriaSyncSchema.nullable().catch(null))
+    .max(FOTOS_PRODUTO_MAX)
+    .transform((l) => l.filter((f): f is FotoGaleriaSync => f !== null))
+    .nullish()
+    .catch(null),
 });
 export type ProdutoConteudoSync = z.infer<typeof ProdutoConteudoSyncSchema>;
 

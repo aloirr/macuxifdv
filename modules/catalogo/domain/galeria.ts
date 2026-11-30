@@ -9,10 +9,8 @@ export interface FotoNaGaleria {
   midia_id: string;
   ordem: number;
 }
-export interface OrdemFinal {
-  midia_id: string;
-  ordem: number;
-}
+/** A ordem final de uma foto tem o mesmo formato da foto na galeria. */
+export type OrdemFinal = FotoNaGaleria;
 
 const naOrdem = (vivas: readonly FotoNaGaleria[]) => [...vivas].sort((a, b) => a.ordem - b.ordem || (a.midia_id < b.midia_id ? -1 : 1));
 

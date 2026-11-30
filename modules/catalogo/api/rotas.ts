@@ -31,11 +31,9 @@ import {
   ErroNaoEncontrado,
   ErroRegraNegocio,
   verificarCarteira,
-  type ClienteBanco,
   type ContextoBase,
   type ContextoRota,
   type RotaModulo,
-  type TransacaoTenant,
 } from '@macuxi/platform-sdk';
 import {
   ConsultaBuscaQuery,
@@ -104,7 +102,9 @@ import { podeVerPrecoEstoque } from '../domain/visibilidade';
 import { candidatosDaBusca, cortarCandidatos, TETO_CANDIDATOS } from '../domain/indice-busca';
 import { buscarProdutos, itemDaVitrine, listarVitrine, vocabularioDe, type ContextoVitrine, type ProdutoCatalogo } from '../domain/vitrine';
 import { criarRotasFotosLote } from './fotos-lote';
+import { criarComTenantGravando, produtoOu404 } from './escrita';
 import { criarRotasGaleria } from './galeria';
+import { travarFotosDoProduto } from './miniatura';
 import { interpretarComMedicao } from './ia/buscar';
 import type { FabricaRepositorio, RepositorioCatalogo } from './repositorio';
 
@@ -250,14 +250,7 @@ async function interpretar(ctx: ContextoBase, dep: DependenciasRotas, q: Consult
 }
 
 export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
-  /** Gravação que muda o cadastro do retrato (T-0119): descarta o retrato do tenant também DEPOIS do commit. */
-  const comTenantGravando = async <T>(ctx: ContextoBase, fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<T>): Promise<T> => {
-    try {
-      return await ctx.comTenant(fn);
-    } finally {
-      dep.aposGravar?.(ctx.usuario.tenant_id);
-    }
-  };
+  const comTenantGravando = criarComTenantGravando(dep.aposGravar);
   /** Produtos ativos do nível `no` e dos abaixo dele (RF-CAT-09); nível que não existe mais = todos. */
   const produtosDoNivel = async (repo: RepositorioCatalogo, produtos: ProdutoCatalogo[], no: string) => {
     const { nos, vinculos } = await repo.dadosExportacao();
@@ -462,8 +455,9 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarFotoPrincipal, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
+        // a mesma trava da galeria: trocar a principal não corre junto com adicionar/reordenar/remover
+        await travarFotosDoProduto(db, ctx.usuario.tenant_id, produto.id);
         const { arquivo_id: arquivoId, titulo } = ctx.corpo;
         // a foto é do produto (vale para o tenant inteiro), não de um cliente: cliente_id nulo
         await tx.registrarArquivo({ id: arquivoId, finalidade: 'foto_produto', entidade: 'produto', entidade_id: produto.id, cliente_id: null });

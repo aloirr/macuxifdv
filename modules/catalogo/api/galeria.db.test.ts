@@ -153,18 +153,15 @@ describe.skipIf(semBanco())('Catálogo T-0205 × Postgres: galeria de fotos do p
     expect(await adicionar(id(999), 50)).toMatchObject({ status: 404, codigo: 'PRODUTO_NAO_ENCONTRADO' });
   });
 
-  it('RN-CAT-23: reordenar muda a ordem, a principal acompanha a 1ª, há uma só principal viva e nenhuma ordem negativa', async () => {
+  it('RN-CAT-23: reordenar e tornar principal mudam a ordem, a principal acompanha a 1ª, há uma só principal viva e nenhuma ordem negativa', async () => {
     const r = await ordenar(P1, [mid(3), mid(1), mid(2)]);
     expect(r.status).toBe(200);
     expect(r.corpo!.fotos.map((f) => [f.midia_id, f.ordem, f.principal])).toEqual([[mid(3), 1, true], [mid(1), 2, false], [mid(2), 3, false]]);
     expect(await sql(A.tenantId, `select count(*)::int as n from catalogo.produto_midia where produto_id = $1 and principal and deleted_at is null`, [P1])).toEqual([{ n: 1 }]);
     expect(await sql(A.tenantId, `select count(*)::int as n from catalogo.produto_midia where produto_id = $1 and ordem < 0`, [P1])).toEqual([{ n: 0 }]);
     expect(auditorias.at(-1)).toMatchObject({ antes: { ordem: [mid(1), mid(2), mid(3)] }, depois: { ordem: [mid(3), mid(1), mid(2)] } });
-  });
-
-  it('RN-CAT-23: tornar principal = a escolhida em 1º e as demais na ordem em que estavam', async () => {
-    const r = await ordenar(P1, [mid(2), mid(3), mid(1)]);
-    expect(r.corpo!.fotos.map((f) => [f.midia_id, f.principal])).toEqual([[mid(2), true], [mid(3), false], [mid(1), false]]);
+    // tornar principal = a escolhida em 1º; a trava de ordem fica como os testes seguintes esperam
+    expect((await ordenar(P1, [mid(2), mid(3), mid(1)])).corpo!.fotos.map((f) => [f.midia_id, f.principal])).toEqual([[mid(2), true], [mid(3), false], [mid(1), false]]);
   });
 
   it('RN-CAT-23: lista que não é a das fotos vivas dá 409 FOTOS_DESATUALIZADAS e não grava', async () => {
@@ -200,7 +197,7 @@ describe.skipIf(semBanco())('Catálogo T-0205 × Postgres: galeria de fotos do p
 
   it('RN-CAT-23: remover a principal faz a 2ª virar a 1ª e principal; as ordens ficam 1..n; publica catalogo.foto.removida@1 e toca o conteúdo', async () => {
     const antes = (await puxar(A.tenantId, P1))!.updated_at;
-    expect(await remover(P1, 1)).toMatchObject({ status: 200, corpo: { id: P1, criado: false } });
+    expect(await remover(P1, 1)).toMatchObject({ status: 200, corpo: { id: mid(1), criado: false } });
     expect(await ordemDe(P1)).toEqual([[mid(2), 1, true], [mid(3), 2, false]]);
     expect(eventos.at(-1)).toMatchObject({ nome: expect.stringContaining('catalogo.foto.removida'), payload: { midia_id: mid(1), ordem: 1, motivo: 'removida' } });
     const depois = (await puxar(A.tenantId, P1))!;
@@ -266,6 +263,8 @@ describe.skipIf(semBanco())('Catálogo T-0205 × Postgres: galeria de fotos do p
     b.id = B.usuarios.admin;
     expect(await adicionar(P_B, 90, b)).toMatchObject({ status: 201 });
     expect((await listar(P_B, b)).map((f) => f.midia_id)).toEqual([mid(90)]);
+    // id de mídia que já existe em A: 409 igual ao do mesmo tenant, sem 500 e sem revelar nada
+    expect(await adicionar(P_B, 61, b)).toMatchObject({ status: 409, codigo: 'FOTO_ID_EM_USO' });
     // B chamando o produto de A: o id da foto de A não existe para ele
     expect(await listar(P1, b)).toEqual([]);
     expect(await remover(P2, 61, b)).toMatchObject({ status: 404, codigo: 'FOTO_NAO_ENCONTRADA' });

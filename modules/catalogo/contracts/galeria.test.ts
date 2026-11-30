@@ -7,9 +7,9 @@ const foto = (n: number) => ({ midia_id: u(n), ordem: n, miniatura: minia, url: 
 const linha = { id: u(50), updated_at: '2026-11-30T12:00:00.000000Z', deleted_at: null, external_id: null, produto_id: u(51), descricao: null };
 
 describe('RN-CAT-23: contrato da galeria no pull de produto_conteudo', () => {
-  it('RN-CAT-23: o teto é 99 fotos e a foto inteira vai até 8 MB', () => {
+  it('RN-CAT-23: o teto é 99 fotos e a foto inteira vai até o limite de upload da plataforma (2 MB)', () => {
     expect(FOTOS_PRODUTO_MAX).toBe(99);
-    expect(BYTES_MAX_FOTO_PRODUTO).toBe(8 * 1024 * 1024);
+    expect(BYTES_MAX_FOTO_PRODUTO).toBe(2 * 1024 * 1024);
   });
   it('RN-CAT-23: linha sem `fotos` (servidor antigo) continua válida', () => {
     expect(ProdutoConteudoSyncSchema.parse(linha).fotos).toBeUndefined();
@@ -17,10 +17,11 @@ describe('RN-CAT-23: contrato da galeria no pull de produto_conteudo', () => {
   it('RN-CAT-23: `fotos` válidas passam na ordem', () => {
     expect(ProdutoConteudoSyncSchema.parse({ ...linha, fotos: [foto(1), foto(2)] }).fotos?.map((f) => f.ordem)).toEqual([1, 2]);
   });
-  it('RN-CAT-23: `fotos` inválida vira null e não derruba a linha nem a miniatura', () => {
-    const r = ProdutoConteudoSyncSchema.parse({ ...linha, miniatura: minia, fotos: [{ ...foto(1), bytes_max: BYTES_MAX_FOTO_PRODUTO + 1 }] });
-    expect(r.fotos).toBeNull();
+  it('RN-CAT-23: foto inválida é descartada sozinha: as outras fotos, a linha e a miniatura seguem', () => {
+    const r = ProdutoConteudoSyncSchema.parse({ ...linha, miniatura: minia, fotos: [foto(1), { ...foto(2), bytes_max: BYTES_MAX_FOTO_PRODUTO + 1 }, foto(3)] });
+    expect(r.fotos?.map((f) => f.ordem)).toEqual([1, 3]);
     expect(r.miniatura).toEqual(minia);
+    expect(ProdutoConteudoSyncSchema.parse({ ...linha, fotos: [{ ...foto(1), bytes_max: BYTES_MAX_FOTO_PRODUTO + 1 }] }).fotos).toEqual([]);
   });
   it('RN-CAT-23: mais de 99 fotos no pull vira null', () => {
     const cem = Array.from({ length: FOTOS_PRODUTO_MAX + 1 }, (_, i) => ({ ...foto(1), ordem: Math.min(i + 1, FOTOS_PRODUTO_MAX) }));

@@ -10,7 +10,7 @@
  * Toda escrita pega a trava por produto (a mesma do lote por ZIP) e passa pelo ponto único `miniatura.ts`. As regras (teto,
  * ordem, renumeração) são do `domain/galeria.ts`; aqui entram I/O, auditoria e erros. Os bytes vão por `PUT /v1/arquivos/:id`.
  */
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoBase, type ContextoRota, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo } from '@macuxi/platform-sdk';
 import {
   AdicionarFotoProduto,
   ERROS_GALERIA,
@@ -24,8 +24,8 @@ import {
   type RespostaEscrita,
 } from '../contracts';
 import { ordemDaNovaFoto, ordenarGaleria, renumerarAposRemocao } from '../domain/galeria';
-import { definirFotosProduto, PREFIXO_URL_ARQUIVO, removerFotoDaGaleria, reordenarFotosProduto, SUFIXO_URL_MINIATURA, travarFotosDoProduto } from './miniatura';
-import type { RepositorioCatalogo } from './repositorio';
+import { criarComTenantGravando, produtoOu404 } from './escrita';
+import { definirFotosProduto, montarUrlMiniatura, PREFIXO_URL_ARQUIVO, removerFotoDaGaleria, reordenarFotosProduto, travarFotosDoProduto } from './miniatura';
 import type { DependenciasRotas } from './rotas';
 
 type Ctx<C = unknown, Q = unknown, P = unknown> = ContextoRota<C, Q, P>;
@@ -63,10 +63,15 @@ function paraBko(l: LinhaFoto): FotoProdutoBko {
     principal: l.ordem === 1,
     arquivo_id: l.arquivo_id,
     url: l.url ?? interna,
-    url_miniatura: l.url ?? `${interna}${SUFIXO_URL_MINIATURA}`,
+    url_miniatura: montarUrlMiniatura(l.arquivo_id, l.url) ?? '',
     titulo: l.titulo,
     criada_em: new Date(l.criada_em).toISOString(),
   };
+}
+
+/** A mídia pelo id (de qualquer produto do tenant; a RLS esconde as de outro tenant). */
+async function midiaPorId(db: ClienteBanco, id: string): Promise<{ produto_id: string; arquivo_id: string | null } | undefined> {
+  return (await db.query<{ produto_id: string; arquivo_id: string | null }>(`select produto_id, arquivo_id from catalogo.produto_midia where id = $1::uuid`, [id])).rows[0];
 }
 
 const lista = (linhas: readonly LinhaFoto[]): ListaFotosProduto => ({ fotos: linhas.map(paraBko), max: FOTOS_PRODUTO_MAX });
@@ -74,18 +79,7 @@ const lista = (linhas: readonly LinhaFoto[]): ListaFotosProduto => ({ fotos: lin
 const naGaleria = (linhas: readonly LinhaFoto[]) => linhas.map((l) => ({ midia_id: l.id, ordem: l.ordem }));
 
 export function criarRotasGaleria(dep: Pick<DependenciasRotas, 'repositorio' | 'aposGravar'>): RotaModulo[] {
-  const comTenantGravando = async <T>(ctx: ContextoBase, fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<T>): Promise<T> => {
-    try {
-      return await ctx.comTenant(fn);
-    } finally {
-      dep.aposGravar?.(ctx.usuario.tenant_id);
-    }
-  };
-  const produtoOu404 = async (repo: RepositorioCatalogo, id: string) => {
-    const produto = await repo.produto(id);
-    if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
-    return produto;
-  };
+  const comTenantGravando = criarComTenantGravando(dep.aposGravar);
 
   const listar: RotaModulo = {
     metodo: 'GET',
@@ -116,7 +110,7 @@ export function criarRotasGaleria(dep: Pick<DependenciasRotas, 'repositorio' | '
         const produto = await produtoOu404(dep.repositorio(ctx, db, tx), ctx.params.id);
         await travarFotosDoProduto(db, tenantId, produto.id);
         // reenvio: a mesma mídia, do mesmo produto e do mesmo arquivo, não faz nada (nem ressuscita a removida)
-        const existente = (await db.query<{ produto_id: string; arquivo_id: string | null }>(`select produto_id, arquivo_id from catalogo.produto_midia where id = $1::uuid`, [id])).rows[0];
+        const existente = await midiaPorId(db, id);
         if (existente) {
           if (existente.produto_id !== produto.id || existente.arquivo_id !== arquivoId) throw new ErroHttpModulo(409, ERROS_GALERIA.idEmUso, TEXTO_ID_EM_USO);
           return { id, criado: false };
@@ -126,7 +120,14 @@ export function criarRotasGaleria(dep: Pick<DependenciasRotas, 'repositorio' | '
         if (ordem === null) throw new ErroRegraNegocio(ERROS_GALERIA.limite, TEXTO_LIMITE, { max: FOTOS_PRODUTO_MAX });
         // a foto é do produto (vale para o tenant inteiro), não de um cliente: cliente_id nulo (como a foto principal)
         await tx.registrarArquivo({ id: arquivoId, finalidade: 'foto_produto', entidade: 'produto', entidade_id: produto.id, cliente_id: null });
-        await definirFotosProduto({ db, publicar: tx.publicar }, tenantId, produto.id, [{ id, ordem, arquivoId, titulo: titulo ?? null }], { tipo: 'ficha' }, ctx.agora());
+        try {
+          await definirFotosProduto({ db, publicar: tx.publicar }, tenantId, produto.id, [{ id, ordem, arquivoId, titulo: titulo ?? null }], { tipo: 'ficha' }, ctx.agora());
+        } catch (e) {
+          // id de mídia que já existe em outro tenant (a RLS escondeu na conferência): 409 igual ao do mesmo tenant, sem revelar nada
+          const erro = e as { code?: string; constraint?: string };
+          if (erro.code === '23505' && erro.constraint === 'produto_midia_pkey') throw new ErroHttpModulo(409, ERROS_GALERIA.idEmUso, TEXTO_ID_EM_USO);
+          throw e;
+        }
         await tx.auditar({ acao: 'produto.enriquecer', entidade: 'produto', entidade_id: produto.id, antes: null, depois: { foto_adicionada: id, ordem } });
         return { id, criado: true };
       });
@@ -148,14 +149,14 @@ export function criarRotasGaleria(dep: Pick<DependenciasRotas, 'repositorio' | '
         const vivas = await fotosVivas(db, tenantId, produto.id);
         if (!vivas.some((v) => v.id === midiaId)) {
           // removida antes = idempotente; id de outro produto (ou que nunca existiu) = 404
-          const outra = (await db.query<{ produto_id: string }>(`select produto_id from catalogo.produto_midia where id = $1::uuid`, [midiaId])).rows[0];
-          if (outra && outra.produto_id === produto.id) return { id: produto.id, criado: false };
+          const outra = await midiaPorId(db, midiaId);
+          if (outra && outra.produto_id === produto.id) return { id: midiaId, criado: false };
           throw new ErroNaoEncontrado(ERROS_GALERIA.naoEncontrada, TEXTO_NAO_ENCONTRADA);
         }
         const r = renumerarAposRemocao(naGaleria(vivas), midiaId);
         await removerFotoDaGaleria({ db, publicar: tx.publicar }, tenantId, produto.id, midiaId, r.ordens, ctx.agora());
         await tx.auditar({ acao: 'produto.enriquecer', entidade: 'produto', entidade_id: produto.id, antes: null, depois: { foto_removida: midiaId } });
-        return { id: produto.id, criado: false };
+        return { id: midiaId, criado: false };
       });
     },
   };

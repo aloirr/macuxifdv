@@ -25,18 +25,21 @@ export function montarUrlMiniatura(arquivoId: string | null | undefined, url: st
   return arquivoId ? `${PREFIXO_URL_ARQUIVO}${arquivoId}${SUFIXO_URL_MINIATURA}` : null;
 }
 
-/**
- * Subconsulta escalar (JSON) usada na coluna `miniatura` do pull de `produto_conteudo`: foto principal viva do mesmo
- * tenant e produto; `null` quando não há. Referencia a tabela externa `catalogo.produto_conteudo` sem alias.
- */
-export const SQL_MINIATURA_DO_CONTEUDO = `(
-      select jsonb_build_object(
+/** JSON da miniatura de uma `produto_midia` (alias `m`): o mesmo formato da principal e de cada foto da galeria. */
+const sqlJsonMiniatura = (versao: string) => `jsonb_build_object(
                'arquivo_id', m.arquivo_id,
                'url', coalesce(m.url, '${PREFIXO_URL_ARQUIVO}' || m.arquivo_id::text || '${SUFIXO_URL_MINIATURA}'),
                'largura', ${LADO_MAX_MINIATURA_PX},
                'altura', ${LADO_MAX_MINIATURA_PX},
                'bytes_max', ${BYTES_MAX_MINIATURA},
-               'versao', to_char(m.updated_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS') || '-' || substr(m.id::text, 1, 8))
+               'versao', ${versao})`;
+
+/**
+ * Subconsulta escalar (JSON) usada na coluna `miniatura` do pull de `produto_conteudo`: foto principal viva do mesmo
+ * tenant e produto; `null` quando não há. Referencia a tabela externa `catalogo.produto_conteudo` sem alias.
+ */
+export const SQL_MINIATURA_DO_CONTEUDO = `(
+      select ${sqlJsonMiniatura(`to_char(m.updated_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS') || '-' || substr(m.id::text, 1, 8)`)}
         from catalogo.produto_midia m
        where m.tenant_id = catalogo.produto_conteudo.tenant_id
          and m.produto_id = catalogo.produto_conteudo.produto_id
@@ -55,13 +58,7 @@ export const SQL_FOTOS_DO_CONTEUDO = `(
       select coalesce(jsonb_agg(jsonb_build_object(
                'midia_id', m.id,
                'ordem', m.ordem,
-               'miniatura', jsonb_build_object(
-                 'arquivo_id', m.arquivo_id,
-                 'url', coalesce(m.url, '${PREFIXO_URL_ARQUIVO}' || m.arquivo_id::text || '${SUFIXO_URL_MINIATURA}'),
-                 'largura', ${LADO_MAX_MINIATURA_PX},
-                 'altura', ${LADO_MAX_MINIATURA_PX},
-                 'bytes_max', ${BYTES_MAX_MINIATURA},
-                 'versao', ${SQL_VERSAO_FOTO}),
+               'miniatura', ${sqlJsonMiniatura(SQL_VERSAO_FOTO)},
                'url', coalesce(m.url, '${PREFIXO_URL_ARQUIVO}' || m.arquivo_id::text),
                'bytes_max', ${BYTES_MAX_FOTO_PRODUTO},
                'versao', ${SQL_VERSAO_FOTO}) order by m.ordem, m.id), '[]'::jsonb)
@@ -129,6 +126,11 @@ export const SQL_APOSENTAR_FOTOS_DAS_ORDENS = `update catalogo.produto_midia set
   where tenant_id = $1::uuid and produto_id = $2::uuid and tipo = 'foto' and ordem = any($3::int[]) and deleted_at is null
   returning id, ordem`;
 
+type MotivoFotoRemovida = 'substituida' | 'removida';
+
+/** Payload único de `catalogo.foto.removida@1` (substituída por outra na mesma ordem ou removida). */
+const fotoRemovida = (midiaId: string, produtoId: string, ordem: number, motivo: MotivoFotoRemovida, ocorridoEm: string) => ({ midia_id: midiaId, produto_id: produtoId, ordem, motivo, ocorrido_em: ocorridoEm });
+
 interface ErroPg {
   code?: string;
   constraint?: string;
@@ -175,7 +177,7 @@ export async function definirFotosProduto(
       const substituida = aposentada.rows?.[0]?.id ?? null;
       await t.db.query(SQL_INSERIR_FOTO, [f.id, tenantId, produtoId, f.arquivoId ?? null, f.url ?? null, f.titulo ?? null, f.ordem, f.ordem === 1, hash]);
       await t.db.query('release savepoint foto_produto');
-      if (substituida) await t.publicar(EVENTO_FOTO_REMOVIDA, { midia_id: substituida, produto_id: produtoId, ordem: f.ordem, motivo: 'substituida', ocorrido_em: ocorridoEm }, produtoId);
+      if (substituida) await t.publicar(EVENTO_FOTO_REMOVIDA, fotoRemovida(substituida, produtoId, f.ordem, 'substituida', ocorridoEm), produtoId);
       await t.publicar(
         EVENTO_FOTO_DEFINIDA,
         {
@@ -212,7 +214,7 @@ export async function definirFotosProduto(
 export async function removerFotosProduto(t: TransacaoFotos, tenantId: string, produtoId: string, ordens: readonly number[], agora: Date = new Date()): Promise<void> {
   const r = (await t.db.query(SQL_APOSENTAR_FOTOS_DAS_ORDENS, [tenantId, produtoId, [...ordens]])) as { rows?: { id: string; ordem: number }[] };
   for (const linha of r.rows ?? []) {
-    await t.publicar(EVENTO_FOTO_REMOVIDA, { midia_id: linha.id, produto_id: produtoId, ordem: linha.ordem, motivo: 'removida', ocorrido_em: agora.toISOString() }, produtoId);
+    await t.publicar(EVENTO_FOTO_REMOVIDA, fotoRemovida(linha.id, produtoId, linha.ordem, 'removida', agora.toISOString()), produtoId);
   }
   await tocarConteudoPelaMidia(t.db, tenantId, produtoId);
 }
@@ -291,7 +293,7 @@ export async function removerFotoDaGaleria(
   const r = (await t.db.query(SQL_APOSENTAR_FOTO_POR_ID, [tenantId, produtoId, midiaId])) as { rows?: { ordem: number }[] };
   const linha = r.rows?.[0];
   if (!linha) return false;
-  await t.publicar(EVENTO_FOTO_REMOVIDA, { midia_id: midiaId, produto_id: produtoId, ordem: linha.ordem, motivo: 'removida', ocorrido_em: agora.toISOString() }, produtoId);
+  await t.publicar(EVENTO_FOTO_REMOVIDA, fotoRemovida(midiaId, produtoId, linha.ordem, 'removida', agora.toISOString()), produtoId);
   await reordenarFotosProduto(t, tenantId, produtoId, restantes);
   return true;
 }
