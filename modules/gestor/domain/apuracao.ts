@@ -2,9 +2,9 @@
  * Apuração de vendas a partir do histórico de status do pedido (RN-CORE-21, RN-VEN-30/31/32/35).
  * Derivada do CONJUNTO de transições, então independe da ordem de chegada dos eventos.
  */
-import type { BaseApuracao, StatusPedido } from '../contracts';
+import type { BaseApuracao, BaseDasVendas, StatusPedido } from '../contracts';
 import { instanteMs } from './numeros';
-import type { EntradaHistoricoPedido, EstadoProjecao, PedidoFato } from './projecao';
+import type { EntradaHistoricoPedido, EstadoProjecao, FatoFaturamento, PedidoFato } from './projecao';
 
 /** Status que contam como venda em cada base de apuração (RN-CORE-21; `faturado` = parcial ou total). */
 export const STATUS_QUE_CONTAM: Record<BaseApuracao, ReadonlySet<StatusPedido>> = {
@@ -86,4 +86,34 @@ export function vendasApuradas(estado: EstadoProjecao, base: BaseApuracao): Vend
     });
   }
   return out.sort((a, b) => (a.pedido_id < b.pedido_id ? -1 : 1));
+}
+
+// ---------- base pelo tipo da meta (RN-CORE-21, T-0210) ----------
+export type TipoMetaDeVenda = 'pedido' | 'faturamento';
+
+/** RN-CORE-21: tipo da meta de venda da pessoa no mês (`AAAA-MM`); sem meta (ou meta antiga sem tipo) vale `pedido`. */
+export function tipoDaMetaDeVenda(estado: Pick<EstadoProjecao, 'metas'>, usuarioId: string, mes: string): TipoMetaDeVenda {
+  return estado.metas[`${usuarioId}|${mes}`]?.tipo === 'faturamento' ? 'faturamento' : 'pedido';
+}
+
+/** RN-CORE-21: meta de pedido = pedidos aprovados na emissão; meta de faturamento = notas na data do faturamento. */
+export function baseDoTipoDaMeta(tipo: TipoMetaDeVenda): BaseApuracao {
+  return tipo === 'faturamento' ? 'faturado' : 'aprovado';
+}
+
+/** RN-CORE-21: base mostrada numa lista, pelas pessoas listadas; sem ninguém = aprovado; mistura = `misto`. */
+export function baseDaLista(estado: Pick<EstadoProjecao, 'metas'>, usuarioIds: readonly string[], mes: string): BaseDasVendas {
+  const bases = new Set(usuarioIds.map((id) => baseDoTipoDaMeta(tipoDaMetaDeVenda(estado, id, mes))));
+  if (bases.size > 1) return 'misto';
+  return bases.has('faturado') ? 'faturado' : 'aprovado';
+}
+
+/**
+ * RN-CORE-21: realizado de faturamento = Σ (valor da nota − cancelado − devolvido) das notas faturadas no período
+ * (data do faturamento no fuso do tenant). O faturamento parcial soma só a nota recebida; nunca abaixo de zero.
+ */
+export function faturadoLiquido(fatos: readonly FatoFaturamento[], vendedorId: string, naJanela: (faturado_em: string) => boolean): { valor_cents: number; notas: number } {
+  const meus = fatos.filter((f) => f.vendedor_id === vendedorId && naJanela(f.faturado_em));
+  const valor = meus.reduce((s, f) => s + f.valor_cents - (f.cancelado_cents ?? 0) - (f.devolvido_cents ?? 0), 0);
+  return { valor_cents: Math.max(0, valor), notas: meus.filter((f) => f.valor_cents > 0).length };
 }

@@ -23,7 +23,7 @@ import {
 } from '@macuxi/platform-sdk';
 import manifest from '../manifest';
 import { ACAO_VER_TRAJETO, FichaMembro, FilaAprovacao, ListaAlertas, RankingEquipe, RegraAlerta, TrajetoEquipe, VisaoEquipe } from '../contracts';
-import { CLIENTE_A, checkin, GERENTE, pedidoCriado, PROMOTOR, statusAlterado, SUPERVISOR, u, VENDEDOR, VENDEDOR_2 } from '../domain/fixtures';
+import { CLIENTE_A, checkin, GERENTE, meta, pedidoCriado, PROMOTOR, statusAlterado, SUPERVISOR, u, VENDEDOR, VENDEDOR_2 } from '../domain/fixtures';
 import type { EventoRecebido } from '../domain';
 import { dataDoUsuario } from './rotas';
 import apiGestor, { criarApiGestor, criarRepositorioEmMemoria, PERFIS_LEITURA } from './index';
@@ -63,6 +63,8 @@ function cenario() {
   /** Trajeto do dia como o Core devolve (`core.trajeto_do_dia@1`); o Core confere o escopo, aqui só devolve o que foi pedido. */
   const trajetos: Record<string, { metros: number; pontos: { capturado_em: string; latitude: number; longitude: number; precisao_m: number }[] }> = {};
   const chamadasTrajeto: { usuario_ids: string[]; data: string }[] = [];
+  /** Notas faturadas como `vendedor.pedidos_da_meta@1` do Vendedor devolve (T-0210, RN-CORE-21). */
+  const notas: { vendedor_id: string; cliente_id: string | null; faturado_em: string; valor_cents: number; cancelado_cents: number | null; devolvido_cents: number | null }[] = [];
   const relogio = criarRelogio({ agora: '2026-11-03T15:00:00Z' }); // terça, 11:00 em Manaus
   const repo = criarRepositorioEmMemoria();
   const api = criarApiGestor(repo);
@@ -84,6 +86,7 @@ function cenario() {
         throw new Error('sem arquivo');
       },
       consultar: async (def: { nome: string }, entrada: { usuario_ids: string[]; cliente_ids?: string[] }) => {
+        if (def.nome === 'vendedor.pedidos_da_meta@1') return { pedidos: [], faturamentos: notas.filter((n) => entrada.usuario_ids.includes(n.vendedor_id)) };
         if (def.nome === 'core.calendario_metas@1') return { dias_uteis_semana: DIAS_UTEIS_DO_CORE, feriados: [] };
         if (def.nome === 'core.trajeto_do_dia@1') {
           const e = entrada as unknown as { usuario_ids: string[]; data: string };
@@ -128,7 +131,7 @@ function cenario() {
       await c.executar(c.evento.schema.parse(e.payload), ctx);
     }
   };
-  return { relogio, repo, api, auditoria, chamar, publicar, contatos, trajetos, chamadasTrajeto };
+  return { relogio, repo, api, auditoria, chamar, publicar, contatos, trajetos, chamadasTrajeto, notas };
 }
 
 const iso = (r: ReturnType<typeof criarRelogio>, hora: string, dias = 0) => r.instante({ dias, hora }).toISOString();
@@ -439,6 +442,32 @@ describe('API do Gestor: fluxo de ponta a ponta com eventos (RF-GES-01..07)', ()
     await c.publicar(dia);
     await c.publicar(dia);
     expect(VisaoEquipe.parse(await c.chamar('GET', 'equipe', SUPERVISOR)).resumo.vendas_cents).toBe(50_000);
+  });
+});
+
+describe('T-0210: vendas do mês pelo tipo da meta (RN-CORE-20/21)', () => {
+  it('RN-CORE-21: meta de faturamento apura as notas pela consulta do Vendedor nos 3 pontos (ficha, atingimento da equipe, ranking); positivados seguem por aprovado (RN-CORE-20)', async () => {
+    const c = cenario();
+    await c.publicar([...diaDeVendas(c.relogio), meta(VENDEDOR, '2026-11', 1_000_000, iso(c.relogio, '08:00'), undefined, 'faturamento')]);
+    c.notas.push({ vendedor_id: VENDEDOR, cliente_id: CLIENTE_A, faturado_em: iso(c.relogio, '12:00'), valor_cents: 30_000, cancelado_cents: null, devolvido_cents: 5_000 });
+    const ficha = FichaMembro.parse(await c.chamar('GET', 'equipe/:usuario_id', SUPERVISOR, { params: { usuario_id: VENDEDOR } }));
+    expect(ficha.painel?.mes?.vendas_cents).toBe(25_000);
+    expect(ficha.painel?.mes?.clientes_positivados).toBe(1);
+    expect(VisaoEquipe.parse(await c.chamar('GET', 'equipe', SUPERVISOR)).resumo.atingimento_pct).toBe(2.5);
+    const vendas = RankingEquipe.parse(await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'vendas_cents', periodo: 'mensal' } }));
+    expect(vendas.linhas.find((l) => l.usuario_id === VENDEDOR)?.valor).toBe(25_000);
+    expect(vendas.base_apuracao).toBe('misto');
+    const pos = RankingEquipe.parse(await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'positivados', periodo: 'mensal' } }));
+    expect(pos.base_apuracao).toBeUndefined();
+    expect(pos.linhas.find((l) => l.usuario_id === VENDEDOR)?.valor).toBe(1);
+  });
+
+  it('RN-CORE-21: sem meta de faturamento a consulta do Vendedor nem é chamada e as vendas seguem por pedido aprovado, mesmo com o parâmetro "faturado"', async () => {
+    const c = cenario();
+    await c.publicar(diaDeVendas(c.relogio));
+    const r = await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'vendas_cents', periodo: 'mensal' } });
+    expect(RankingEquipe.parse(r).linhas.find((l) => l.usuario_id === VENDEDOR)?.valor).toBe(50_000);
+    expect(RankingEquipe.parse(r).base_apuracao).toBe('aprovado');
   });
 });
 

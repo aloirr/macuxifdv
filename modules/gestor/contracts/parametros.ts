@@ -53,7 +53,7 @@ export const HORARIO_COMERCIAL_PADRAO: Readonly<HorarioComercial> = { dias_seman
 export const ParametrosGestorSchema = z
   .object({
     fuso: Fuso.default('America/Manaus'),
-    /** RN-CORE-21: base de apuração das vendas e da meta. */
+    /** Chave mantida (seed e BKO), sem efeito na apuração desde a T-0210: a base vem do tipo da meta de venda (RN-CORE-21). */
     base_apuracao: BaseApuracao.default('aprovado'),
     /** Feriados (datas civis) fora dos dias úteis (RN-CORE-22) e do horário comercial (RN-GES-03). */
     feriados: z.array(IsoDate).default([]),

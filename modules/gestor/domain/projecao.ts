@@ -66,6 +66,16 @@ export interface FaturamentoPedido {
   itens: PedidoFaturadoV1['itens'];
 }
 
+/** Uma nota faturada (ou devolução avulsa, `valor_cents` 0) como o Vendedor informa em `vendedor.pedidos_da_meta@1`. */
+export interface FatoFaturamento {
+  vendedor_id: string;
+  cliente_id: string | null;
+  faturado_em: string;
+  valor_cents: number;
+  cancelado_cents: number | null;
+  devolvido_cents: number | null;
+}
+
 export interface PedidoFato {
   criado?: Versionado<PedidoCriadoV2>;
   /** Conjunto por `evento_id` (ordem de chegada irrelevante). */
@@ -145,6 +155,11 @@ export interface EstadoProjecao {
   planejadas: Tabela<RotaDiaPlanejadoV1>;
   /** Chave `<usuario_id>|<AAAA-MM>`. */
   metas: Tabela<MetaDoMes>;
+  /**
+   * RN-CORE-21: faturamentos (notas) das pessoas com meta de faturamento, da consulta pública `vendedor.pedidos_da_meta@1`.
+   * NÃO vem de evento: a API preenche a cada requisição (não é gravado); sem ele, a meta de faturamento apura 0.
+   */
+  faturamentos_da_meta?: FatoFaturamento[];
   pedidos: Record<string, PedidoFato>;
   aprovacoes: Record<string, AprovacaoDoPedido>;
   visitas: Record<string, VisitaFato>;
@@ -313,7 +328,9 @@ export function aplicarEvento(estado: EstadoProjecao, evento: EventoRecebido): R
       const d = p as MetaDefinidaV1;
       // T-0024: formato oficial do Core; o Gestor só usa a meta de venda (centavos). Outro indicador não entra no painel.
       if (d.indicador !== 'venda_cents') return ok(base);
-      const meta: MetaDoMes = { usuario_id: d.usuario_id, mes: d.periodo, meta_cents: d.valor };
+      // RN-CORE-21: o tipo vem no evento do Core (campo aditivo; lido do payload bruto, pois o schema oficial pode ainda não declará-lo); ausente = pedido
+      const tipo = (evento.payload as { tipo?: unknown }).tipo === 'faturamento' ? 'faturamento' : 'pedido';
+      const meta: MetaDoMes = { usuario_id: d.usuario_id, mes: d.periodo, meta_cents: d.valor, tipo };
       return ok({ ...base, metas: gravar(base.metas, `${d.usuario_id}|${d.periodo}`, { ...meta, v }) });
     }
     case 'vendedor.pedido.criado@2': {

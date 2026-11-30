@@ -6,8 +6,9 @@
  * leitura (RN-GES-07). Nenhuma rota de pedido aqui (RN-PRO-01): aprovar/rejeitar e o pedido em nome são do Vendedor.
  */
 import { CONSULTA_CADASTRO_RESUMO, CONSULTA_CALENDARIO_METAS, CONSULTA_PRODUTIVIDADE_EQUIPE, CONSULTA_TRAJETO_DO_DIA, type HorarioAlmoco, type ParametrosAlertasProdutividade } from '@macuxi/core/contracts';
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, exigirPermissao, uuidPadrao, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
-import { exigirDataCivil } from '@macuxi/comum';
+import { CONSULTA_PEDIDOS_DA_META } from '../../vendedor/contracts';
+import { ConsultaIndisponivel, ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, exigirPermissao, uuidPadrao, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
+import { exigirDataCivil, localDate } from '@macuxi/comum';
 import type { z } from 'zod';
 import manifest from '../manifest';
 import {
@@ -50,8 +51,10 @@ import {
   resumirFila,
   usuariosDaProjecao,
   visaoDaEquipe,
+  tipoDaMetaDeVenda,
   type EscopoGestor,
   type EstadoProjecao,
+  type FatoFaturamento,
   type ParametrosGestor,
 } from '../domain';
 import { rotasDeParametrosAlertas } from './parametros-alertas';
@@ -106,14 +109,47 @@ async function nomesDosClientes(tx: TransacaoTenant, ids: readonly string[]): Pr
   return nomes;
 }
 
+const LOTE_PEDIDOS_DA_META = 500;
+const MESES_DE_FATURAMENTO = 3;
+
+/**
+ * RN-CORE-21 (T-0210): notas faturadas das pessoas com meta de FATURAMENTO, pela consulta pública `vendedor.pedidos_da_meta@1`
+ * (líquidas de cancelamento e devolução). Olha o mês corrente e os 2 anteriores; a janela da consulta tem 1 dia de folga por lado,
+ * então cada mês fica só com o que cai nele no fuso do tenant (sem contar duas vezes). Vendedor inativo ou sem consulta = sem notas.
+ */
+export async function faturamentosDasMetas(tx: TransacaoTenant, estado: EstadoProjecao, membros: readonly MembroEquipe[], agoraIso: string, fuso: string): Promise<FatoFaturamento[]> {
+  const hoje = localDate(new Date(agoraIso), fuso);
+  const meses: string[] = [];
+  for (let i = 0; i < MESES_DE_FATURAMENTO; i++) {
+    const [a, m] = hoje.split('-').map(Number) as [number, number];
+    const d = new Date(Date.UTC(a, m - 1 - i, 1));
+    meses.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  const fatos: FatoFaturamento[] = [];
+  for (const mes of meses) {
+    const ids = membros.filter((m) => m.perfil === 'vendedor' && tipoDaMetaDeVenda(estado, m.id, mes) === 'faturamento').map((m) => m.id);
+    for (let i = 0; i < ids.length; i += LOTE_PEDIDOS_DA_META) {
+      try {
+        const r = await tx.consultar(CONSULTA_PEDIDOS_DA_META, { usuario_ids: ids.slice(i, i + LOTE_PEDIDOS_DA_META), periodo: mes }, { licenca: 'tenant' });
+        for (const f of r.faturamentos) if (localDate(new Date(f.faturado_em), fuso).slice(0, 7) === mes) fatos.push(f);
+      } catch (e) {
+        if (e instanceof ConsultaIndisponivel) break;
+        throw e;
+      }
+    }
+  }
+  return fatos;
+}
+
 export async function carregarContexto(ctx: ContextoBase, repo: RepositorioGestor, db: ClienteBanco, tx: TransacaoTenant): Promise<ContextoGestor> {
   const viewer = { id: ctx.usuario.id, perfil: ctx.usuario.perfil };
   const visiveis = await ctx.usuariosVisiveis();
   const escopo = escopoDosVisiveis(viewer, visiveis);
   const acesso: AcessoTenant = { db, tenant_id: ctx.usuario.tenant_id };
-  const estado = await repo.estado(acesso);
-  const membros = escopo.tipo === 'nenhum' ? [] : await carregarMembros(ctx, tx, escopo, estado, visiveis);
+  const estadoBase = await repo.estado(acesso);
+  const membros = escopo.tipo === 'nenhum' ? [] : await carregarMembros(ctx, tx, escopo, estadoBase, visiveis);
   const { params, erro } = parametrosDoTenant(ctx.parametros(), ctx.fuso());
+  const estado = { ...estadoBase, faturamentos_da_meta: await faturamentosDasMetas(tx, estadoBase, membros, ctx.agora().toISOString(), params.fuso) };
   if (erro) ctx.log.warn({ erro }, 'parâmetro do Gestor inválido no tenant: usando o padrão');
   // RN-CORE-22/26: semana útil e feriados das metas vêm do Core (consulta de configuração do tenant), a mesma fonte do Início e das Metas
   const calendario = await tx.consultar(CONSULTA_CALENDARIO_METAS, {}, { licenca: 'tenant' });
