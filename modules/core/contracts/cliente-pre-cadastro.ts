@@ -2,7 +2,7 @@
  * Pré-cadastro de cliente (v1.0.28; RF-CORE-10; RN-CORE-78, RN-CORE-79 e RN-INT-22). O FDV só faz o pré-cadastro; quem aprova é o ERP.
  *  - Evento `core.cliente.pre_cadastrado@1`: só ids e o carimbo do recebimento; o Hub busca os dados pela consulta abaixo (sem dado pessoal na outbox/log).
  *  - Consulta `core.clientes_pre_cadastro_sem_erp@1`: pendentes sem `external_id`, com os campos canônicos do cadastro (RN-CORE-16).
- *  - Parâmetro `cliente.pre_cadastro.obrigatorios`: quais campos configuráveis a empresa exige (RN-CORE-79). Razão social e documento são sempre obrigatórios.
+ *  - Parâmetro `cliente.pre_cadastro.obrigatorios`: quais campos configuráveis a empresa exige (RN-CORE-79). Razão social é obrigatória; o CPF/CNPJ pode ficar vazio (cadastro incompleto, RN-CORE-17) e, preenchido, precisa ser válido.
  *  - O código do ERP volta pelo evento de retorno do Hub (`integracao.cliente.retorno_erp@1`), não por consulta (ADR 0012 §5).
  *  - v1.0.30 (ADR 0069): o recusado é corrigido no mesmo cliente como revisão nova (`revisao_base`), com histórico de tentativas, lista
  *    de recusados do BKO e o evento `core.cliente.pre_cadastro_revisado@1`. Os obrigatórios passam a vir da lista única de Parâmetros ›
@@ -216,11 +216,12 @@ export const PreCadastroClienteSchema = z
     origem: z.enum(['campo', 'bko']),
     razao_social: z.string().trim().min(1).max(200),
     nome_fantasia: TextoOpc,
-    /** Sempre obrigatório (RN-CORE-79). */
+    /** RN-CORE-79: opcional. Vazio vira nulo (cadastro incompleto, RN-CORE-17); preenchido, só dígitos (o dígito verificador é do domain). */
     documento: z
-      .string({ required_error: 'Informe o CPF ou CNPJ.' })
-      .transform((v) => v.replace(/\D/g, ''))
-      .pipe(z.string().regex(/^(\d{11}|\d{14})$/, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).')),
+      .string()
+      .nullish()
+      .transform((v) => (v ?? '').replace(/\D/g, '') || null)
+      .pipe(z.string().regex(/^(\d{11}|\d{14})$/, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).').nullable()),
     inscricao_estadual: TextoOpc,
     telefone: TextoOpc,
     email: TextoOpc,

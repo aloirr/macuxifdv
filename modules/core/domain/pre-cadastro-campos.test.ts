@@ -79,9 +79,18 @@ describe('pré-cadastro: lista única de obrigatórios (RN-CORE-16, RN-CORE-79; 
     expect(validarPreCadastro({ razao_social: 'Mercado', documento: '11.222.333/0001-81' }, exigidos).erros).toEqual({ inscricao_estadual: 'Obrigatório' });
     expect(validarPreCadastro({ razao_social: 'Mercado', documento: '11.222.333/0001-81', inscricao_estadual: 'isento' }, exigidos).ok).toBe(true);
   });
-  it('RN-CORE-79: razão social e CPF/CNPJ são exigidos mesmo fora da lista; geolocalização e complemento nunca', () => {
+  it('RN-CORE-79: só a razão social é exigida mesmo fora da lista (o CPF/CNPJ vazio é permitido, RN-CORE-17); geolocalização e complemento nunca', () => {
     const r = validarPreCadastro({ razao_social: ' ' }, ['geolocalizacao', 'complemento']);
-    expect(r.erros).toEqual({ razao_social: 'Obrigatório', documento: 'Obrigatório' });
+    expect(r.erros).toEqual({ razao_social: 'Obrigatório' });
+  });
+  it('RN-CORE-79: CPF/CNPJ vazio é permitido e o cadastro entra como incompleto (RN-CORE-17); preenchido e inválido é recusado', () => {
+    const exigidos = obrigatoriosDoPreCadastro([]);
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '' }, exigidos)).toEqual({ ok: true, erros: {}, campos_faltantes: ['documento'] });
+    expect(validarPreCadastro({ razao_social: 'Mercado' }, exigidos).ok).toBe(true);
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '1122' }, exigidos).erros).toEqual({ documento: 'CPF inválido' });
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '11.222.333/0001-80' }, exigidos).erros).toEqual({ documento: 'CNPJ inválido' });
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '' }, []).campos_faltantes).toEqual(['documento']);
+    expect(validarPreCadastro({ razao_social: 'Mercado', documento: '52998224725' }, []).campos_faltantes).toEqual([]);
   });
   it('RN-CORE-79: projeção legada para o APK v1.0.28 é igual ou mais exigente (endereço entra com qualquer campo de endereço)', () => {
     expect(projecaoLegadaObrigatorios(['razao_social', 'documento', 'cep'])).toEqual(['endereco']);
