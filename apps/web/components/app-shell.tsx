@@ -545,11 +545,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   ) : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-ground md:flex-row">
+    // T-0213: `--menu-lateral-largura` (app/globals.css) é a largura do menu e o início do rodapé fixo das páginas de cadastro
+    <div className="flex min-h-screen flex-col bg-ground md:flex-row md:[--menu-lateral-largura:240px]">
       {/* T-0211 (ADR 0079): aviso "Sua sessão vai expirar" e os ouvintes de uso da área logada */}
       <VigiaDeSessao porta={PORTA_DA_SESSAO_BKO} />
       {/* menu lateral (desktop): a lista ocupa o espaço entre a marca e o rodapé; o menu em si não rola */}
-      <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
+      <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-0 hidden h-screen w-(--menu-lateral-largura) shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
         <div className="shrink-0 px-2 pb-3">
           <Brand company={company} logoCliente={logoCliente} />
         </div>
@@ -565,7 +566,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <MenuEstreito grupos={grupos} ativo={ativo} />
       </nav>
 
-      <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 md:px-8 md:pt-4">
+      {/* T-0213: com o rodapé fixo da página (`RodapeFixo` do kit), a reserva dele no fim do conteúdo é o respiro de baixo */}
+      <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer.fixed]:pb-0 md:px-8 md:pt-4">
         {/* barra do topo (tela larga): o menu do usuário no canto superior direito, em todas as páginas do BKO */}
         {telaLarga && <div className="-mb-2 flex justify-end">{menuUsuario}</div>}
         {conteudo === 'erro_me' ? (
