@@ -23,7 +23,7 @@
  * - v1.0.35, item 3 (0103): mais 3 sa_* do portal (reautenticar, falha e gravação da senha do admin do cliente), 49 no total.
  * - v1.0.44, T-0211 (0113, ADR 0079, RN-CORE-82): mais 1 sa_* do portal (sa_marcar_uso_portal, a marca de uso que saiu da
  *   sa_sessao_valida, agora só leitura e com criada_em e ultimo_uso_em), 50 no total.
- * - T-0217 (0115, ADR 0084, RN-CORE-93 a 96): mais 4 sa_* do portal (listar, publicar, editar e retirar os comunicados do sino do
+ * - T-0217 (0117, ADR 0084, RN-CORE-93 a 96): mais 4 sa_* do portal (listar, publicar, editar e retirar os comunicados do sino do
  *   BKO), 54 no total; a interna comunicado_portal_json é SECURITY INVOKER, fora desta lista.
  * - T-0093 (0039, ADR 0031): as 12 sa_* do portal só com e-mail e senha substituem as 20 da 0035 (as 14 do convite/TOTP/
  *   desafio não existem mais); criar_super_admin e provisionar_tenant (deploy) são SECURITY INVOKER sem EXECUTE para app,
@@ -150,9 +150,9 @@ const SA_PORTAL_0113: Record<string, string> = {
     'não confere inatividade nem teto (a API confere antes); nenhuma outra sessão muda',
 };
 
-/** T-0217, 0115_core_comunicado (ADR 0084, RN-CORE-93 a 96): os comunicados do sino do BKO, só super-admin; uma linha por empresa
+/** T-0217, 0117_core_comunicado (ADR 0084, RN-CORE-93 a 96): os comunicados do sino do BKO, só super-admin; uma linha por empresa
  * ativa com o mesmo publicacao_id (tests/integracao/api/comunicados-portal-t0217.test.ts e notificacoes-bko-t0217.test.ts). */
-const SA_PORTAL_0115: Record<string, string> = {
+const SA_PORTAL_0117: Record<string, string> = {
   'plataforma.sa_listar_comunicados(p_sid uuid)': `${SA}; só super-admin (42501); uma entrada por publicacao_id vivo, mais novas primeiro; audita a contagem`,
   'plataforma.sa_publicar_comunicado(p_sid uuid, p_publicacao_id uuid, p_tipo text, p_titulo text, p_texto text, p_link text, p_tenant_alvo_id uuid)':
     `${SA}; só super-admin; uma linha por empresa ativa (ou só na escolhida, ativa, senão 23503) com o mesmo publicacao_id e now(); ` +
@@ -167,7 +167,7 @@ const SA_PORTAL_0115: Record<string, string> = {
  * (T-0093, ADR 0031: portal só com e-mail e senha; contrato R-20261107-150432-banco-dados), as 2 da 0042 (T-0094: o super-admin
  * redefine a senha do admin do cliente; R-20261108-001804-banco-dados), as 2 da 0058 (T-0158), a 1 da 0070 (ADR 0047), as 8 da 0072
  * (ADR 0052), as 2 da 0073 (rodapé legal), as 3 da 0081 (T-0181, SA_PORTAL_CARGA) e as 4 da 0083 (T-0182, SA_PORTAL_LOGO), as 3 da 0086
- * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados) e as 4 da 0102 (ADR 0075, SA_PORTAL_0102) e as 3 da 0103 (v1.0.35, SA_PORTAL_0103) e a 1 da 0113 (T-0211, SA_PORTAL_0113) e as 4 da 0115 (T-0217, SA_PORTAL_0115) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
+ * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados) e as 4 da 0102 (ADR 0075, SA_PORTAL_0102) e as 3 da 0103 (v1.0.35, SA_PORTAL_0103) e a 1 da 0113 (T-0211, SA_PORTAL_0113) e as 4 da 0117 (T-0217, SA_PORTAL_0117) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
  * o caso do papel deles reprova; se sair ou entrar uma sa_* sem revisão, este reprova.
  */
 const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
@@ -228,7 +228,7 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
   ...SA_PORTAL_0102,
   ...SA_PORTAL_0103,
   ...SA_PORTAL_0113,
-  ...SA_PORTAL_0115,
+  ...SA_PORTAL_0117,
   // ADR 0047 (0086_plataforma_planos_troca_licencas; planos e licenças, telas 2 a 6 do portal; R-20261115-123000, item 1).
   // A licencas_do_tenant() é SECURITY INVOKER (só o macuxi_app, sob RLS): não entra aqui; se virar DEFINER, o caso do papel
   // da aplicação reprova.

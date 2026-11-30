@@ -1,7 +1,7 @@
 /**
  * T-0217 — sino de notificações do BKO (desenho docs/desenho/T-0217.md §5 e §6.1; ADR 0084; RN-CORE-93 a RN-CORE-96). Integração
  * de ponta a ponta: API real (`createApp` + Core, pool do `macuxi_app` com RLS e o 2º pool do `macuxi_portal`) sobre o banco
- * efêmero do arquivo com a 0115. Os comunicados entram SÓ pelo caminho de produção: o super-admin publica em
+ * efêmero do arquivo com a 0117. Os comunicados entram SÓ pelo caminho de produção: o super-admin publica em
  * `/v1/plataforma/comunicados` (as `sa_*` distribuem uma linha por empresa ativa) e o BKO lê em `/v1/core/notificacoes/bko`.
  *
  * NB-01 (crit. 3, RN-CORE-93) "todas as empresas" grava uma linha em cada empresa ATIVA na hora (A e B), com o mesmo

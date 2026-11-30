@@ -1,6 +1,6 @@
 /**
  * T-0217 — comunicados do sino do BKO no portal `config.` (desenho docs/desenho/T-0217.md §5.3 e §6.2; ADR 0084; RN-CORE-95).
- * Integração de ponta a ponta: API real (`createApp`, 2º pool do `macuxi_portal`) sobre o banco efêmero do arquivo com a 0115; as
+ * Integração de ponta a ponta: API real (`createApp`, 2º pool do `macuxi_portal`) sobre o banco efêmero do arquivo com a 0117; as
  * `sa_*_comunicado` de verdade. O teste sem banco do engenheiro-software (`apps/api/test/comunicados.test.ts`) imita as funções;
  * aqui o que vale é o banco.
  *
