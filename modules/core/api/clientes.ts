@@ -18,7 +18,10 @@ import {
   type HierarquiaEquipe,
 } from '../contracts';
 import { dataLocal, perfilVeRecusa, digitosDeBuscaDoDocumento, enderecoPadrao, listarEnderecosDoCliente, montarHierarquia, palavrasDaBusca, papelCompativel, recortarHierarquia, resumoCompras, resumoFinanceiro, sqlBuscaNormalizada } from '../domain';
+import { randomUUID } from 'node:crypto';
 import { auditar } from './auditoria';
+import { registrarMovimentos } from './carteira-movimentos';
+import { carteiraDoEvento } from './rotas';
 import { lerHierarquiaDoTenant } from './hierarquia-leitura';
 import { usuarioVePedidos } from './promotor-pedidos';
 import { BASE, TABELAS_SYNC, comHoje } from './sync';
@@ -238,6 +241,8 @@ export const rotasDeClientes: readonly RotaModulo[] = [
           [c.cliente_id, c.usuario_id, c.papel, c.inicio ?? null, c.fim ?? null, c.frequencia_semanas ?? null, c.dia_semana ?? null],
         );
         const id = r.rows[0]!.id;
+        // RN-CORE-87: vínculo novo = 1 movimento `entrou`; o que já existia (só frequência ou dia novos) não gera movimento
+        if (!antes) await registrarMovimentos(db, [{ operacao_id: randomUUID(), operacao: 'vincular', origem: 'bko', autor_id: ctx.usuario.id, motivo: null, papel: c.papel, ocorrido_em: ctx.agora().toISOString(), cliente_id: c.cliente_id, usuario_id: c.usuario_id, efeito: 'entrou' }]);
         await auditar(db, ctx, { acao: 'carteira.vincular', entidade: 'carteira', entidadeId: id, antes, depois: c });
         return { id };
       }),
@@ -250,9 +255,13 @@ export const rotasDeClientes: readonly RotaModulo[] = [
     status: 204,
     params: IdParam,
     executar: (ctx) =>
-      ctx.comTenant(async (db) => {
-        const r = await db.query('update core.carteira set deleted_at = now() where id = $1 and deleted_at is null returning cliente_id, usuario_id, papel', [ctx.params.id]);
+      ctx.comTenant(async (db, tx) => {
+        const r = await db.query<{ cliente_id: string; usuario_id: string; papel: 'vendedor' | 'promotor' }>('update core.carteira set deleted_at = now() where id = $1 and deleted_at is null returning cliente_id, usuario_id, papel', [ctx.params.id]);
         if (r.rowCount === 0) throw new ErroNaoEncontrado('CARTEIRA_NAO_ENCONTRADA', 'Vínculo da carteira não encontrado. Atualize a lista e tente de novo.');
+        // RN-CORE-87: a saída entra no histórico e o cliente avisa os consumidores (Gestor, Catálogo)
+        const v = r.rows[0]!;
+        await registrarMovimentos(db, [{ operacao_id: randomUUID(), operacao: 'desvincular', origem: 'bko', autor_id: ctx.usuario.id, motivo: null, papel: v.papel, ocorrido_em: ctx.agora().toISOString(), cliente_id: v.cliente_id, usuario_id: v.usuario_id, efeito: 'saiu' }]);
+        await tx.publicar(EVENTO_CLIENTE_ATUALIZADO, { cliente_id: v.cliente_id, campos: ['carteira'], origem: 'bko', ...(await carteiraDoEvento(db, v.cliente_id)) }, v.cliente_id);
         await auditar(db, ctx, { acao: 'carteira.desvincular', entidade: 'carteira', entidadeId: ctx.params.id, antes: r.rows[0], depois: null });
         return null;
       }),
