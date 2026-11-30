@@ -7,7 +7,7 @@
  * - Mostra só o prefixo e a máscara (`mxc_1234••••••••`), nunca o valor; não há "mostrar".
  * - "Copiar chave" abre a confirmação da senha (`DialogoConfirmarSenha`); com a senha certa, `aoCopiar` devolve a chave, o campo
  *   grava na área de transferência e descarta o valor (variável local, sem estado). Aviso "Chave copiada." (toast, some sozinho).
- * - Chave sem cifra (anterior à v1.0.44, revogada ou gerada sem o segredo): "Gere uma vez para poder copiar depois."
+ * - Chave sem cifra (anterior à v1.0.44, revogada ou gerada sem o segredo): "Esta chave não pode ser copiada. Gere uma vez…"
  * - Sem `podeCopiar` (quem não é administrador): só o prefixo e a máscara.
  * - Na barra fixa do rodapé (regra 12: principal à esquerda, destrutivos à direita): `useCopiarSegredo` + `VistaCampoSegredo`
  *   com `botaoNoCampo={false}` + `BotaoCopiarSegredo` no `rodapeInicio` do `Drawer`; "Gerar nova chave" e "Desativar" no `rodape`.
@@ -22,11 +22,16 @@ import { CampoSenha } from './campo-senha';
 import { Dialog, useToast } from './overlay';
 import { Button, cx, Notice } from './ui';
 
-/** Textos da tela (português, sem o prefixo nem o valor da chave). */
+/**
+ * Textos da tela (português, sem o prefixo nem o valor da chave). As recusas (`senhaIncorreta`, `bloqueado`, `indisponivel`,
+ * `naoCopiavel`) são cópias literais das mensagens da API em modules/integracao/domain (MSG_SENHA_INCORRETA,
+ * MSG_MUITAS_TENTATIVAS, MSG_COPIA_INDISPONIVEL, MSG_CHAVE_NAO_COPIAVEL): o kit não importa modules/*. `naoCopiavel` é o
+ * mesmo texto no estado do campo e na recusa 409 (uma redação para a mesma situação).
+ */
 export const TEXTOS_SEGREDO = {
   rotulo: 'Chave',
   copiar: 'Copiar chave',
-  naoCopiavel: 'Gere uma vez para poder copiar depois.',
+  naoCopiavel: 'Esta chave não pode ser copiada. Gere uma vez para poder copiar depois.',
   semChave: 'Sem chave',
   carregando: 'Carregando…',
   tituloSenha: 'Confirme sua senha',
@@ -36,8 +41,8 @@ export const TEXTOS_SEGREDO = {
   cancelar: 'Cancelar',
   copiada: 'Chave copiada.',
   senhaIncorreta: 'Senha incorreta.',
-  bloqueado: 'Muitas tentativas. Espere alguns minutos e tente de novo.',
-  indisponivel: 'Não foi possível copiar agora. Tente de novo.',
+  bloqueado: 'Muitas tentativas. Tente de novo em alguns minutos.',
+  indisponivel: 'Não deu para copiar a chave agora. Tente de novo em instantes ou avise o suporte do Macuxi.',
   areaDeTransferencia: 'Não deu para copiar. Tente de novo.',
 } as const;
 
@@ -66,15 +71,15 @@ export function textoDaMascara(prefixo: string): string {
 }
 
 /**
- * Onde a recusa aparece: senha errada no campo (e a senha é limpa); bloqueio e indisponível num aviso dentro do diálogo
- * (bloqueio trava o campo e o "Copiar"); sem cifra fecha o diálogo e avisa no toast.
+ * Onde a recusa aparece: senha errada no campo; bloqueio e indisponível num aviso dentro do diálogo (bloqueio trava o campo
+ * e o "Copiar"); sem cifra fecha o diálogo e avisa no toast. `limpaSenha`: a senha digitada sai (senha errada e bloqueio).
  */
-export function destinoDaRecusa(r: RecusaDaCopia): { campo?: string; aviso?: string; trava?: boolean; fecha?: string } {
+export function destinoDaRecusa(r: RecusaDaCopia): { campo?: string; aviso?: string; trava?: boolean; fecha?: string; limpaSenha?: boolean } {
   switch (r) {
     case 'senha_incorreta':
-      return { campo: TEXTOS_SEGREDO.senhaIncorreta };
+      return { campo: TEXTOS_SEGREDO.senhaIncorreta, limpaSenha: true };
     case 'bloqueado':
-      return { aviso: TEXTOS_SEGREDO.bloqueado, trava: true };
+      return { aviso: TEXTOS_SEGREDO.bloqueado, trava: true, limpaSenha: true };
     case 'nao_copiavel':
       return { fecha: TEXTOS_SEGREDO.naoCopiavel };
     case 'indisponivel':
@@ -273,10 +278,8 @@ export function useCopiarSegredo({ aoCopiar, testId, gravar = gravarNaAreaDeTran
         toast('warning', d.fecha);
         return;
       }
-      if (d.campo) {
-        setSenha('');
-        setErro(d.campo);
-      }
+      if (d.limpaSenha) setSenha('');
+      if (d.campo) setErro(d.campo);
       if (d.aviso) setAviso(d.aviso);
       if (d.trava) setTravado(true);
       return;

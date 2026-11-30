@@ -27,10 +27,10 @@ Uma ação, um lugar: com o painel, "Gerar nova chave" e "Desativar" saem do "�
 |---|---|---|---|
 | 1 | Copiável (API) | `mxc_7f3a••••••••` na caixa de leitura; "Copiar chave" na barra | `01-api-copiavel-*` |
 | 2 | Copiável (Conector) | igual, no painel do Conector | `02-conector-copiavel-*` |
-| 3 | Não copiável (chave antiga, revogada ou sem o segredo no servidor) | prefixo e máscara; embaixo, "Gere uma vez para poder copiar depois."; sem "Copiar chave" | `03-nao-copiavel-*` |
+| 3 | Não copiável (chave antiga, revogada ou sem o segredo no servidor) | prefixo e máscara; embaixo, "Esta chave não pode ser copiada. Gere uma vez para poder copiar depois."; sem "Copiar chave" | `03-nao-copiavel-*` |
 | 4 | Confirmar a senha | diálogo "Confirme sua senha", campo "Senha" (com o olho), rodapé [Copiar (principal) · Cancelar], principal à esquerda; "Copiar" desligado com a senha vazia; Enter envia | `04-confirmar-senha-*` |
 | 5 | Senha errada (422) | erro no campo: "Senha incorreta."; a senha é limpa; o diálogo fica aberto | `05-senha-incorreta-*` |
-| 6 | Bloqueado (429) | aviso no diálogo: "Muitas tentativas. Espere alguns minutos e tente de novo."; campo e "Copiar" travados; só "Cancelar" | `06-bloqueado-*` |
+| 6 | Bloqueado (429) | aviso no diálogo: "Muitas tentativas. Tente de novo em alguns minutos."; a senha é limpa; campo e "Copiar" travados; só "Cancelar" | `06-bloqueado-*` |
 | 7 | Copiada | o diálogo fecha; toast de sucesso "Chave copiada." (sem prefixo), que some sozinho em 6 s (`ToastProvider`), acima da barra fixa do Drawer (MC-2005) | `07-copiada-*` |
 | 8 | Gerar nova chave | o diálogo que já existe (`DialogoConector`), com o destrutivo à direita; a chave nova já sai copiável | `08-gerar-nova-chave-*` |
 
@@ -38,9 +38,11 @@ Outros estados, sem PNG:
 - **Carregando**: "Carregando…" na caixa e "Copiar chave" desligado.
 - **Sem chave**: "Sem chave" e nenhum botão de cópia.
 - **Não é administrador** (sem `conector.gerenciar`): só o prefixo e a máscara, sem botão e sem a frase de gerar. Também sem a barra.
-- **Sem cifra descoberta na cópia** (409, corrida com outra aba): o diálogo fecha com o toast "Gere uma vez para poder copiar depois."
-- **Indisponível** (503 ou rede): aviso no diálogo "Não foi possível copiar agora. Tente de novo."
+- **Sem cifra descoberta na cópia** (409, corrida com outra aba): o diálogo fecha com o toast "Esta chave não pode ser copiada. Gere uma vez para poder copiar depois." (o mesmo texto do estado 3)
+- **Indisponível** (503 ou rede): aviso no diálogo "Não deu para copiar a chave agora. Tente de novo em instantes ou avise o suporte do Macuxi."
 - **Área de transferência recusada**: toast "Não deu para copiar. Tente de novo."
+
+As recusas (422, 429, 503, 409) usam o texto literal da API (`modules/integracao/domain`, RD-3829); o teste do kit confere a letra.
 
 ## 3. Regras de tela
 - A chave nunca aparece: nem "Mostrar", nem texto selecionável, nem `title`. A máscara tem 8 pontos fixos (não revela o tamanho).

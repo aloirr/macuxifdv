@@ -64,10 +64,10 @@ describe('CampoSegredoCopiavel (T-0212, RN-INT-23, ADR 0080; docs/design/v1044-c
     expect(abriu).toBe(1);
   });
 
-  it('não copiável: sem botão e "Gere uma vez para poder copiar depois."', () => {
+  it('não copiável: sem botão e o texto da recusa 409 da API', () => {
     const a = vista({ estado: 'nao-copiavel' });
     expect(porTestId(a, 'integracao.api-chave.copiar')).toBeUndefined();
-    expect(porTestId(a, 'integracao.api-chave.nao-copiavel')?.props.children).toBe('Gere uma vez para poder copiar depois.');
+    expect(porTestId(a, 'integracao.api-chave.nao-copiavel')?.props.children).toBe(TEXTOS_SEGREDO.naoCopiavel);
   });
 
   it('só leitura e sem chave: sem botão e sem a frase de gerar', () => {
@@ -119,10 +119,10 @@ describe('CampoSegredoCopiavel (T-0212, RN-INT-23, ADR 0080; docs/design/v1044-c
   });
 
   it('senha errada: erro no campo; bloqueio: aviso no diálogo e campo travado', () => {
-    expect(destinoDaRecusa('senha_incorreta')).toEqual({ campo: 'Senha incorreta.' });
-    expect(destinoDaRecusa('bloqueado')).toEqual({ aviso: TEXTOS_SEGREDO.bloqueado, trava: true });
-    expect(destinoDaRecusa('nao_copiavel')).toEqual({ fecha: 'Gere uma vez para poder copiar depois.' });
-    expect(destinoDaRecusa('indisponivel')).toEqual({ aviso: 'Não foi possível copiar agora. Tente de novo.' });
+    expect(destinoDaRecusa('senha_incorreta')).toEqual({ campo: 'Senha incorreta.', limpaSenha: true });
+    expect(destinoDaRecusa('bloqueado')).toEqual({ aviso: TEXTOS_SEGREDO.bloqueado, trava: true, limpaSenha: true });
+    expect(destinoDaRecusa('nao_copiavel')).toEqual({ fecha: TEXTOS_SEGREDO.naoCopiavel });
+    expect(destinoDaRecusa('indisponivel')).toEqual({ aviso: TEXTOS_SEGREDO.indisponivel });
     const a = nos(dialogo({ aviso: TEXTOS_SEGREDO.bloqueado, travado: true, erro: 'Senha incorreta.' }));
     const campo = a.find((n) => n.type === CampoSenha)!;
     expect(campo.props.erro).toBe('Senha incorreta.');
@@ -145,5 +145,13 @@ describe('CampoSegredoCopiavel (T-0212, RN-INT-23, ADR 0080; docs/design/v1044-c
   it('nenhum texto leva prefixo, valor ou explicação do que o sistema faz', () => {
     for (const t of Object.values(TEXTOS_SEGREDO)) expect(t).not.toMatch(/mxc_|auditoria|criptograf|guardad/i);
     expect(TEXTOS_SEGREDO.copiada).toBe('Chave copiada.');
+  });
+
+  it('RD-3829: recusas iguais, letra a letra, às mensagens da API (modules/integracao/domain; o engenheiro-apps confere com as constantes)', () => {
+    // 422 MSG_SENHA_INCORRETA, 429 MSG_MUITAS_TENTATIVAS, 503 MSG_COPIA_INDISPONIVEL, 409 MSG_CHAVE_NAO_COPIAVEL
+    expect(TEXTOS_SEGREDO.senhaIncorreta).toBe('Senha incorreta.');
+    expect(TEXTOS_SEGREDO.bloqueado).toBe('Muitas tentativas. Tente de novo em alguns minutos.');
+    expect(TEXTOS_SEGREDO.indisponivel).toBe('Não deu para copiar a chave agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
+    expect(TEXTOS_SEGREDO.naoCopiavel).toBe('Esta chave não pode ser copiada. Gere uma vez para poder copiar depois.');
   });
 });

@@ -1,6 +1,6 @@
 // Gera os PNGs da spec docs/design/v1044-copiar-chave.md com os componentes REAIS do kit (@macuxi/ui/web), renderizados em HTML
 // estático (react-dom/server) e com o CSS do shell (apps/web/app/globals.css, Tailwind 4). Sem rede e sem servidor.
-// Uso: node_modules/.bin/tsx docs/design/v1044-copiar-chave/gerar-png.tsx   (PW_CHROMIUM=<chrome> se o do pacote não existir)
+// Uso: node_modules/.bin/tsx --tsconfig packages/ui/tsconfig.web.json docs/design/v1044-copiar-chave/gerar-png.tsx   (PW_CHROMIUM=<chrome> se o do pacote não existir)
 import React, { type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
