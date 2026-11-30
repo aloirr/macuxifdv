@@ -23,6 +23,9 @@
  * recusa a troca para o Light (422 `PLANO_ABAIXO_DO_USO`); a Mercado Caracaraí não tem plano (404 `SEM_ASSINATURA`).
  * CNPJ pela Receita (ADR 0048): todo CNPJ válido é encontrado e ativo, menos os gatilhos de `CNPJS_GATILHO_FALSO`
  * (não encontrado = 404, Receita fora = 503, baixado = encontrado, mas o criar responde 422 `CNPJ_INATIVO`).
+ * Sessão por inatividade (T-0211, ADR 0079): como a API, 60 min sem uso (`x-macuxi-uso: 1`, ou o `continuar`) = 401
+ * `SESSAO_INATIVA`; o teto de 8 h = 401 `SESSAO_TETO`; o `renovar` não conta como uso; as respostas autenticadas levam os
+ * cabeçalhos `x-macuxi-expira-*` e o `Date`.
  */
 import {
   CODIGOS_ACOES_EMPRESA,
@@ -76,6 +79,12 @@ import {
   SessaoPortalSchema,
   TrocarSenhaPortalSchema,
   linhasDosParametrosIniciais,
+  cabecalhosDeExpiracao,
+  CODIGO_SESSAO_INATIVA,
+  CODIGO_SESSAO_TETO,
+  mensagemDoFimDeSessao,
+  pediuUso,
+  SESSAO_WEB,
   type AdminDaEmpresa,
   type EmpresaLogo,
   type MarcaEmpresa,
@@ -85,7 +94,7 @@ import {
 import { ConectorAtualizar, ConectorCriar, type ConectorResumo, type Entidade } from '@macuxi/integracao/contracts';
 import { localIsoDate } from '@macuxi/comum/fuso';
 
-import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
+import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_CREDENCIAIS, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
 
 import { CADASTRO_FALSO_M, responderCadastroFalso, zerarCadastroFalso } from './portal-falso-cadastro';
 import { MONITOR_FALSO_M, responderMonitorFalso } from './portal-falso-monitor';
@@ -149,6 +158,8 @@ interface SessaoFalsa {
   teto: string;
   /** ADR 0075: o nome de quem entrou (`sa_quem_sou`); sem ele, a sessão vem sem `usuario` (como a API anterior à 0102). */
   nome?: string;
+  /** T-0211: último uso (ISO); ausente (estado gravado antes) = agora. */
+  uso?: string;
 }
 interface Estado {
   sessoes: Record<string, SessaoFalsa>;
@@ -721,6 +732,16 @@ const erro = (status: number, codigo: string, mensagem: string, detalhes?: Recor
 const agoraIso = (deslocMin = 0) => new Date(Date.now() + deslocMin * 60_000).toISOString();
 const nomeDaEmpresa = (e: EmpresaFalsa) => ({ id: e.id, codigo: e.codigo, nome: e.razao_social });
 
+const INATIVIDADE_MS = SESSAO_WEB.inatividadeMin * 60_000;
+/** Fim da sessão falsa por inatividade (60 min depois do último uso). */
+const expiraInatividadeEm = (s: SessaoFalsa) => new Date(Date.parse(s.uso ?? agoraIso()) + INATIVIDADE_MS).toISOString();
+
+/** ADR 0079 D1: o teto antes da inatividade. */
+function fimDaSessaoFalsa(s: SessaoFalsa, agora: number): typeof CODIGO_SESSAO_INATIVA | typeof CODIGO_SESSAO_TETO | null {
+  if (agora >= Date.parse(s.teto)) return CODIGO_SESSAO_TETO;
+  return agora - Date.parse(s.uso ?? new Date(agora).toISOString()) > INATIVIDADE_MS ? CODIGO_SESSAO_INATIVA : null;
+}
+
 /** Abre (ou reabre, no escolher e no renovar) a sessão: token novo; o anterior deixa de valer. */
 function emitirSessao(e: Estado, s: SessaoFalsa, tokenAnterior?: string): { estado: Estado; corpo: unknown } {
   const token = `token-falso-${crypto.randomUUID()}`;
@@ -732,6 +753,7 @@ function emitirSessao(e: Estado, s: SessaoFalsa, tokenAnterior?: string): { esta
     token,
     expira_em: agoraIso(15),
     sessao_expira_em: s.teto,
+    expira_inatividade_em: expiraInatividadeEm(s),
     tipo: s.tipo,
     empresa: escolhida ? nomeDaEmpresa(escolhida) : null,
     empresas: s.tipo === 'super_admin' ? [] : lista.map(nomeDaEmpresa),
@@ -814,7 +836,37 @@ function copiarChaveFalsa(lista: readonly ConectorResumo[], id: string, sessao: 
   return json(200, { chave: `${c.chave.prefixo}_${c.id.replace(/-/g, '')}`, prefixo: c.chave.prefixo }, { 'cache-control': 'no-store' });
 }
 
+/**
+ * T-0211 (ADR 0079): a sessão por inatividade em volta das rotas. Antes: sessão no teto ou sem uso há 60 min = 401 (a sessão
+ * acaba); `x-macuxi-uso: 1` (fora do `renovar`) ou o `continuar` marcam o uso. Depois: os cabeçalhos `x-macuxi-expira-*` e o
+ * `Date` nas respostas autenticadas.
+ */
 export async function responderFalso(metodo: string, caminhoComQuery: string, corpo: unknown, cabecalhos: Record<string, string>): Promise<Response> {
+  const [caminho = ''] = caminhoComQuery.split('?');
+  const token = (cabecalhos.Authorization ?? '').replace(/^Bearer /, '');
+  const e = ler();
+  const sessao = e.sessoes[token];
+  if (!sessao) return responderRota(metodo, caminhoComQuery, corpo, cabecalhos);
+  const fim = fimDaSessaoFalsa(sessao, Date.now());
+  if (fim) {
+    const sessoes = { ...e.sessoes };
+    delete sessoes[token];
+    gravar({ ...e, sessoes });
+    await new Promise((r) => setTimeout(r, 250));
+    return erro(401, fim, mensagemDoFimDeSessao(fim));
+  }
+  const continuar = caminho === ROTAS_PORTAL.continuar;
+  if (continuar || (caminho !== ROTAS_PORTAL.renovar && pediuUso(cabecalhos))) gravar({ ...e, sessoes: { ...e.sessoes, [token]: { ...sessao, uso: agoraIso() } } });
+  const res = await responderRota(metodo, caminhoComQuery, corpo, cabecalhos);
+  const viva = ler().sessoes[token];
+  if (viva) {
+    for (const [nome, valor] of Object.entries(cabecalhosDeExpiracao({ expira_inatividade_em: expiraInatividadeEm(viva), expira_teto_em: viva.teto }))) res.headers.set(nome, valor);
+    res.headers.set('date', new Date().toUTCString());
+  }
+  return res;
+}
+
+async function responderRota(metodo: string, caminhoComQuery: string, corpo: unknown, cabecalhos: Record<string, string>): Promise<Response> {
   await new Promise((r) => setTimeout(r, 250));
   const [caminho = ''] = caminhoComQuery.split('?');
   const e = ler();
@@ -823,6 +875,8 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
   const rota = `${metodo} ${caminho}`;
 
   // ---------- autenticação (T-0093: só e-mail e senha)
+  // T-0209: "Esqueci a senha" do Entrar; a resposta é sempre 204, exista ou não o cadastro
+  if (rota === `POST ${ROTAS_PORTAL.esqueciSenha}`) return json(204, null);
   if (rota === `POST ${ROTAS_PORTAL.login}`) {
     const c = lerCorpo(LoginPortalSchema, corpo);
     if (c instanceof Response) return c;
@@ -832,14 +886,14 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     const conta = CONTAS_FALSAS[c.email];
     if (conta === undefined || c.senha === 'errada') {
       falhas.set(c.email, (falhas.get(c.email) ?? 0) + 1);
-      return erro(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos. Confira e tente de novo.');
+      return erro(401, 'CREDENCIAIS_INVALIDAS', MENSAGEM_CREDENCIAIS);
     }
     falhas.delete(c.email);
     const base: Estado = { ...e, empresas: [...e.empresas, ...empresasIniciais().filter((x) => !e.empresas.some((y) => y.id === x.id))] };
     const s: SessaoFalsa =
       conta === null
-        ? { tipo: 'super_admin', empresas: [], empresa: null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email] }
-        : { tipo: 'admin_cliente', empresas: [...conta], empresa: conta.length === 1 ? (conta[0] ?? null) : null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email] };
+        ? { tipo: 'super_admin', empresas: [], empresa: null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email], uso: agoraIso() }
+        : { tipo: 'admin_cliente', empresas: [...conta], empresa: conta.length === 1 ? (conta[0] ?? null) : null, teto: agoraIso(480), nome: NOMES_FALSOS[c.email], uso: agoraIso() };
     const r = emitirSessao(base, s);
     gravar(r.estado);
     return json(200, r.corpo);
@@ -856,7 +910,7 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     gravar(r.estado);
     return json(200, r.corpo);
   }
-  if (rota === `POST ${ROTAS_PORTAL.renovar}`) {
+  if (rota === `POST ${ROTAS_PORTAL.renovar}` || rota === `POST ${ROTAS_PORTAL.continuar}`) {
     const r = emitirSessao(e, sessao, token);
     gravar(r.estado);
     return json(200, r.corpo);
