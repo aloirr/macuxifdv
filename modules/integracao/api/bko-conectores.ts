@@ -7,13 +7,39 @@
  * A chave de API (RN-INT-10) nasce no cadastro, aparece UMA vez na resposta e fica só como HMAC com o pepper do `.env`.
  */
 import { randomUUID } from 'node:crypto';
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { ConectorAtualizar, ConectorCriar, ConectoresQuery, RotacionarChaveEntrada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
-import { rotacionarChaves, verificarTopologiaConectores, type ChaveRef, type ConectorTopologia } from '../domain';
+import { ConectorAtualizar, ConectorCriar, ConectoresQuery, CopiarChaveEntrada, RotacionarChaveEntrada, type ChaveCopiada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
+import { avaliarCopiaChave, limiteTentativasAutorizacao, rotacionarChaves, verificarTopologiaConectores, type ChaveRef, type ConectorTopologia } from '../domain';
 import { COLUNAS_CONECTOR, lerChaves, lerPolitica, montarResumo, type LinhaConector } from './bko-comum';
 import { lerParametrosHub } from './parametros';
 import { entradaDeIpValida, gerarChave, hashDaChave, pepperValido } from './chave';
+import { cifrarChave, decifrarChave, lerSegredosCifra } from './chave-cifra';
+import { criarLimiteTentativas, type LimiteTentativas } from './bko-lotes-acoes';
+
+/** Resultado da reautenticação de quem copia a chave (RN-INT-23, ADR 0080). `bloqueado` = bloqueio do próprio mecanismo (super-admin: 5 falhas = 15 min). */
+export type ResultadoReautenticacao = 'ok' | 'incorreta' | 'bloqueado' | 'indisponivel';
+
+/**
+ * Porta da reautenticação: confere a senha de quem pede a cópia. O `apps/api` liga dois caminhos: admin do cliente
+ * (`core.credencial_conferir@1`, ação `integracao.conector.gerenciar`) e super-admin (`sa_reautenticar(sessao)`, ADR 0052).
+ * `super_admin` vem preenchido só no portal do super-admin. Sem a porta a rota responde 503 e nunca copia sem conferir.
+ */
+export type ReautenticarAdmin = (
+  entrada: { tenant_id: string; usuario_id: string; senha: string; super_admin: { id: string; sessao_id: string } | null; acao: { modulo: string; acao: string } },
+  tx: TransacaoTenant,
+) => Promise<ResultadoReautenticacao>;
+
+const ACAO_GERENCIAR = { modulo: 'integracao', acao: 'conector.gerenciar' } as const;
+const MSG_SENHA_INCORRETA = 'Senha incorreta. Digite a sua senha de acesso e tente de novo.';
+
+interface OpcoesConectores {
+  pepper: () => string | undefined;
+  /** `MACUXI_HUB_CHAVE_CIFRA` (RN-INT-23). Ausente: gerar continua e a chave sai sem cifra (não copiável). */
+  cifra?: () => string | undefined;
+  reautenticar?: ReautenticarAdmin;
+  limite?: LimiteTentativas;
+}
 
 const Params = z.object({ id: z.string().uuid('UUID inválido') });
 
@@ -50,7 +76,34 @@ function exigirPepper(o: { pepper: () => string | undefined }, ctx: Pick<Context
   return pepper;
 }
 
-export function criarRotasConectores(o: { pepper: () => string | undefined }): RotaModulo[] {
+/**
+ * Colunas da cifra da credencial nova (RN-INT-23). Sem o segredo do servidor, a chave é gravada sem cifra (não copiável) e o alerta
+ * sai sem dado nenhum; a geração não para.
+ */
+function colunasCifra(o: OpcoesConectores, ctx: Pick<ContextoRota<unknown>, 'log'>, tenantId: string, credencialId: string, chave: string): { cifrada: Buffer; nonce: Buffer; versao: number } | null {
+  const segredos = lerSegredosCifra(o.cifra?.());
+  if (!segredos) {
+    ctx.log.warn({ motivo: 'sem_segredo_cifra' }, 'MACUXI_HUB_CHAVE_CIFRA ausente ou inválida: a chave foi gerada sem cifra e não poderá ser copiada');
+    return null;
+  }
+  return cifrarChave(segredos, tenantId, credencialId, chave);
+}
+
+/** Insere a credencial `atual` com o hash e, quando há segredo, a cifra na mesma linha. */
+async function inserirCredencial(db: ClienteBanco, o: OpcoesConectores, ctx: Pick<ContextoRota<unknown>, 'log'>, c: { id: string; tenantId: string; conectorId: string; chave: { chave: string; prefixo: string }; hash: string }): Promise<void> {
+  const cifra = colunasCifra(o, ctx, c.tenantId, c.id, c.chave.chave);
+  if (!cifra) {
+    await db.query(`insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel) values ($1, $2, $3, $4, $5, 'atual')`, [c.id, c.tenantId, c.conectorId, c.chave.prefixo, c.hash]);
+    return;
+  }
+  await db.query(
+    `insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel, chave_cifrada, chave_nonce, versao_cifra) values ($1, $2, $3, $4, $5, 'atual', $6, $7, $8)`,
+    [c.id, c.tenantId, c.conectorId, c.chave.prefixo, c.hash, cifra.cifrada, cifra.nonce, cifra.versao],
+  );
+}
+
+export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
+  const limite = o.limite ?? criarLimiteTentativas();
   const listar: RotaModulo = {
     metodo: 'GET',
     caminho: 'conectores',
@@ -81,6 +134,7 @@ export function criarRotasConectores(o: { pepper: () => string | undefined }): R
     carteira: 'nao_se_aplica',
     corpo: ConectorCriar,
     status: 201,
+    semCache: true,
     executar: async (ctx: ContextoRota<ConectorCriar>): Promise<ConectorCriado> => {
       const pepper = exigirPepper(o, ctx);
       const c = ctx.corpo;
@@ -103,7 +157,7 @@ export function criarRotasConectores(o: { pepper: () => string | undefined }): R
           [id, tenantId, c.conector_id, c.nome, c.tipo, c.recebe_pedidos, c.entidades, c.ips_permitidos, c.aceita_cancelamento],
         );
         const k = gerarChave();
-        await db.query(`insert into integracao.credencial (tenant_id, conector_id, prefixo, hash_chave, papel) values ($1, $2, $3, $4, 'atual')`, [tenantId, id, k.prefixo, hashDaChave(pepper, k.chave)]);
+        await inserirCredencial(db, o, ctx, { id: randomUUID(), tenantId, conectorId: id, chave: k, hash: hashDaChave(pepper, k.chave) });
         await tx.auditar({ acao: 'conector.criar', entidade: 'conector', entidade_id: id, depois: { identificador: c.conector_id, entidades: c.entidades, recebe_pedidos: c.recebe_pedidos, aceita_cancelamento: c.aceita_cancelamento } });
         const linha = rows[0] as LinhaConector;
         const chaves = await lerChaves(db, tenantId, [id]);
@@ -183,6 +237,7 @@ export function criarRotasConectores(o: { pepper: () => string | undefined }): R
     params: Params,
     corpo: RotacionarChaveEntrada.optional(),
     status: 201,
+    semCache: true,
     executar: async (ctx: ContextoRota<RotacionarChaveEntrada | undefined, unknown, z.infer<typeof Params>>): Promise<ChaveNovaConector> => {
       const pepper = exigirPepper(o, ctx);
       const tenantId = ctx.usuario.tenant_id;
@@ -222,7 +277,7 @@ export function criarRotasConectores(o: { pepper: () => string | undefined }): R
         if (atualAntiga) {
           await db.query(`update integracao.credencial set papel = 'anterior', anterior_valida_ate = $3 where tenant_id = $1 and id = $2`, [tenantId, atualAntiga.id, r.chaves.anterior?.anterior_valida_ate ?? agora]);
         }
-        await db.query(`insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel) values ($1, $2, $3, $4, $5, 'atual')`, [idNova, tenantId, conector.id, k.prefixo, hashDaChave(pepper, k.chave)]);
+        await inserirCredencial(db, o, ctx, { id: idNova, tenantId, conectorId: conector.id, chave: k, hash: hashDaChave(pepper, k.chave) });
         // a auditoria leva só conector, prefixo e prazo; nunca a chave
         await tx.auditar({
           acao: 'conector.chave_gerar',
@@ -235,5 +290,72 @@ export function criarRotasConectores(o: { pepper: () => string | undefined }): R
     },
   };
 
-  return [listar, criar, atualizar, gerarChaveNova];
+  /**
+   * RN-INT-23 (ADR 0080): copia a chave `atual` com a senha de novo. A senha e a chave só trafegam no corpo; nada vai a log. Ordem:
+   * Conector (404) → credencial copiável (409) → segredo e porta (503) → limite (429) → senha (422) → decifra → auditoria sem o valor.
+   */
+  const copiarChave: RotaModulo = {
+    metodo: 'POST',
+    caminho: 'conectores/:id/chave/copia',
+    acao: 'conector.gerenciar',
+    superAdmin: 'aceita',
+    carteira: 'nao_se_aplica',
+    params: Params,
+    corpo: CopiarChaveEntrada,
+    semCache: true,
+    executar: async (ctx: ContextoRota<CopiarChaveEntrada, unknown, z.infer<typeof Params>>): Promise<ChaveCopiada> => {
+      const tenantId = ctx.usuario.tenant_id;
+      return ctx.comTenant(async (db, tx) => {
+        const { rows: achados } = await db.query<{ id: string; identificador: string }>(
+          'select id, identificador from integracao.conector where tenant_id = $1 and id = $2 and deleted_at is null',
+          [tenantId, ctx.params.id],
+        );
+        const conector = achados[0];
+        if (!conector) throw new ErroNaoEncontrado('CONECTOR_NAO_ENCONTRADO', 'Conector não encontrado. Atualize a lista em Integração ERP > Conectores.');
+        const { rows } = await db.query<{ id: string; prefixo: string; papel: 'atual' | 'anterior'; chave_cifrada: Buffer | null; chave_nonce: Buffer | null; versao_cifra: number | null }>(
+          `select id, prefixo, papel, chave_cifrada, chave_nonce, versao_cifra from integracao.credencial
+            where tenant_id = $1 and conector_id = $2 and papel = 'atual' and revogada_em is null and deleted_at is null`,
+          [tenantId, conector.id],
+        );
+        const cred = rows[0] ?? null;
+        const decisao = avaliarCopiaChave(cred ? { papel: cred.papel, revogada_em: null, tem_cifra: cred.chave_cifrada !== null && cred.chave_nonce !== null && cred.versao_cifra !== null } : null);
+        if (!decisao.ok) throw new ErroHttpModulo(409, decisao.codigo, decisao.mensagem);
+        const guardada = cred as NonNullable<typeof cred>;
+
+        const segredos = lerSegredosCifra(o.cifra?.());
+        if (!segredos) {
+          ctx.log.error({ motivo: 'sem_segredo_cifra' }, 'MACUXI_HUB_CHAVE_CIFRA ausente ou inválida: não é possível copiar chave');
+          throw new ErroHttpModulo(503, 'servico_indisponivel', 'A cópia da chave não está disponível agora (falta o segredo do servidor). Avise o suporte do Macuxi.');
+        }
+        if (!o.reautenticar) {
+          throw new ErroHttpModulo(503, 'servico_indisponivel', 'Não deu para conferir a sua senha agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
+        }
+
+        const quem = ctx.superAdmin?.id ?? ctx.usuario.id;
+        const chaveLimite = `copiar:${tenantId}:${quem}`;
+        const agora = ctx.agora().getTime();
+        const bloqueio = limiteTentativasAutorizacao(limite.falhas(chaveLimite, agora));
+        if (bloqueio.bloqueado) throw new ErroHttpModulo(429, 'muitas_tentativas', bloqueio.mensagem);
+        const r = await o.reautenticar({ tenant_id: tenantId, usuario_id: ctx.usuario.id, senha: ctx.corpo.senha, super_admin: ctx.superAdmin ?? null, acao: ACAO_GERENCIAR }, tx);
+        if (r === 'indisponivel') throw new ErroHttpModulo(503, 'servico_indisponivel', 'Não deu para conferir a sua senha agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
+        if (r === 'bloqueado') throw new ErroHttpModulo(429, 'muitas_tentativas', 'Muitas tentativas. Tente de novo em alguns minutos.');
+        if (r === 'incorreta') {
+          limite.registrarFalha(chaveLimite, agora);
+          throw new ErroHttpModulo(422, 'senha_incorreta', MSG_SENHA_INCORRETA);
+        }
+        limite.limpar(chaveLimite);
+
+        const chave = decifrarChave(segredos, tenantId, guardada.id, { cifrada: guardada.chave_cifrada as Buffer, nonce: guardada.chave_nonce as Buffer, versao: guardada.versao_cifra as number });
+        if (chave === null) {
+          ctx.log.error({ motivo: 'cifra_nao_abre', credencial_id: guardada.id }, 'A cifra da credencial não abriu com o segredo atual (versão ausente ou dado alterado)');
+          throw new ErroHttpModulo(503, 'servico_indisponivel', 'A cópia da chave não está disponível agora. Gere uma chave nova ou avise o suporte do Macuxi.');
+        }
+        // a auditoria leva quem (da sessão), quando, o Conector e o prefixo; nunca a chave nem a senha
+        await tx.auditar({ acao: 'conector.chave_copiar', entidade: 'conector', entidade_id: conector.id, depois: { identificador: conector.identificador, prefixo: guardada.prefixo, credencial_id: guardada.id } });
+        return { chave, prefixo: guardada.prefixo };
+      });
+    },
+  };
+
+  return [listar, criar, atualizar, gerarChaveNova, copiarChave];
 }
