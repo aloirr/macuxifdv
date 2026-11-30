@@ -98,10 +98,12 @@ function rankingApp(fase, cen, indicador) {
     indicador === 'Vendas'
       ? [['Vendedor A', brl0(x.a), muda && x.a !== ant.a], ['Vendedor B', brl0(x.b), muda && x.b !== ant.b]]
       : [['Vendedor A', String(x.posA), muda && x.posA !== ant.posA], ['Vendedor B', String(x.posB), muda && x.posB !== ant.posB]];
+  // Depois: o rótulo da base fica só em Vendas e Ticket médio (decisão C2 de 30/11).
+  const baseVisivel = !muda || indicador === 'Vendas' || indicador === 'Ticket médio';
   linhas.sort((p, q) => parseFloat(q[1].replace(/\D/g, '')) - parseFloat(p[1].replace(/\D/g, '')));
   const corpo = `<div class="chips">${PERIODOS.map((p) => `<span class="chip${p === 'Mês' ? ' on' : ''}">${p}</span>`).join('')}</div>
 <div class="chips">${INDICADORES.map((i) => `<span class="chip${i === indicador ? ' on' : ''}">${i}</span>`).join('')}</div>
-<p class="small">${v(cap(BASE[x.base]), muda && x.base !== ant.base).replace('<b', '<span').replace('</b>', '</span>')}</p>
+${baseVisivel ? `<p class="small">${v(cap(BASE[x.base]), muda && x.base !== ant.base).replace('<b', '<span').replace('</b>', '</span>')}</p>` : ''}
 <section class="cartao rk">${linhas.map(([n, val, m], i) => `<div class="l"><span class="pos">${i + 1}</span><span class="nome">${n}</span>${v(val, m)}</div>`).join('')}</section>`;
   return app(fase, C[cen].titulo, { titulo: 'Ranking' }, corpo);
 }
@@ -160,7 +162,9 @@ for (const fase of ['antes', 'depois']) {
 }
 
 const browser = await require('playwright').chromium.launch();
+const SO = process.argv.slice(2);
 for (const [nome, [html, w]] of Object.entries(telas)) {
+  if (SO.length && !SO.includes(nome)) continue;
   const arq = join(AQUI, `${nome}.html`);
   writeFileSync(arq, html);
   const page = await browser.newPage({ viewport: { width: w, height: 400 }, deviceScaleFactor: 2 });

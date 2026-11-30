@@ -24,10 +24,10 @@ Na demo nada muda. Em produção, muda para quem tem meta de faturamento ou o pa
 | BKO, Ranking da equipe | `s2-bko-ranking-vendas-antes-1366.png` | `s2-bko-ranking-vendas-depois-1366.png` | A e B passam ao faturado; base "pedidos aprovados" → "notas faturadas" |
 
 ## Não muda na tela
-O atingimento da equipe ("Meta do mês: 1% atingido" no Gestão e "Atingimento do mês" no BKO) continua 1% nos três cenários, porque a tela arredonda: 1,31% → 0,74% em S2, 0,78% → 1,31% em S4 e 0,78% → 0,74% em S5.
+O atingimento da equipe ("Meta do mês: 1% atingido" no Gestão e "Atingimento do mês" no BKO) continua 1% nos dois cenários, porque a tela arredonda: 1,31% → 0,74% em S2 e 0,78% → 0,74% em S5.
 
-## Ponto de atenção (modulo-gestor)
-No Ranking com "Positivados", a linha "Base: notas faturadas" fica junto de um número que passa a ser sempre por pedido aprovado. O rótulo da base só deveria aparecer nos indicadores em dinheiro (Vendas e Ticket médio).
+## Decisão
+O rótulo da base aparece só em Vendas e Ticket médio (decisão de 30/11).
 
 ## Premissas
 - Meta do Vendedor A: R$ 180.000 (demo).
