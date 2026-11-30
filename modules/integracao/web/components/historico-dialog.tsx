@@ -17,8 +17,17 @@ import { ROTULO_ENTIDADE, rotuloDoLote, tomDoLote } from '../lib/apresentacao';
 import { falhouEm, horaDaFalha, textoComErro, textoLinhas, type LinhaEntidade } from '../lib/entidades';
 import { useCancelarLote } from '../lib/queries';
 
-/** Cabe `dd/mm hh:mm` (15 px, tabular-nums) mais o respiro da célula; a Situação fica com o que sobra. */
-const LARGURA_DATA = '120px';
+/**
+ * Larguras fixas das colunas (T-0215; medidas no navegador: 15 px, tabular-nums, célula com 10 px de respiro de cada lado). O diálogo é
+ * `extra-larga` (880 px, quadro de 840 px) e a Situação fica com o que sobra (~268 px, cabe "Concluído com avisos"):
+ * - data (`dd/mm hh:mm`, 91 px de texto) 116; vale para Recebido e Falhou, que vira `dd/mm hh:mm` se falhou em outro dia;
+ * - Linhas ("12.500 de 12.500", 131 px) 156; Com erro (cabeçalho "Com erro", 54 px, e "12.500", 53 px) 92;
+ * - ações ("Ver erros" e "Cancelar", 72 px cada) 92.
+ */
+const LARGURA_DATA = '116px';
+const LARGURA_LINHAS = '156px';
+const LARGURA_COM_ERRO = '92px';
+const LARGURA_ACOES = '92px';
 
 /**
  * Log da entidade, "Visualizar log" (RF-INT-04, T-0215): o histórico dos lotes recentes dela, "Ver erros" abre os erros do lote e "Reprocessar os n lotes" refaz os que
@@ -50,7 +59,7 @@ export function HistoricoDialog({
     {
       id: 'recebido',
       titulo: 'Recebido',
-      // largura fixa: "30/11 14:48" em 15 px com algarismos de mesma largura cabe inteira, no diálogo de 720 px e na folha de 390 px
+      // largura fixa: "30/11 14:48" em 15 px com algarismos de mesma largura cabe inteira, no diálogo de 880 px e na folha de 390 px
       largura: LARGURA_DATA,
       celula: (l) => <span className="tabular-nums whitespace-nowrap">{formatDataHoraCurta(l.recebido_em, tz)}</span>,
     },
@@ -74,7 +83,7 @@ export function HistoricoDialog({
       titulo: 'Linhas',
       numero: true,
       prioridade: 2,
-      largura: '104px',
+      largura: LARGURA_LINHAS,
       celula: (l) => textoLinhas(l.status, l.recebidas, l.com_erro),
     },
     {
@@ -82,13 +91,13 @@ export function HistoricoDialog({
       titulo: 'Com erro',
       numero: true,
       prioridade: 2,
-      largura: '72px',
+      largura: LARGURA_COM_ERRO,
       celula: (l) => textoComErro(l.status, l.com_erro),
     },
     {
       id: 'acoes',
       titulo: '',
-      largura: '92px',
+      largura: LARGURA_ACOES,
       celula: (l) => (
         <span className="flex justify-end gap-3">
           {podeCancelarLote(l.status) && (
@@ -121,7 +130,7 @@ export function HistoricoDialog({
       <Dialog
         open={linha !== null && cancelando === null && !oculto}
         title={linha ? `Log — ${ROTULO_ENTIDADE[linha.entidade]}` : ''}
-        largura="larga"
+        largura="extra-larga"
         subtitle={linha?.lotes[0]?.conector_id}
         onClose={onClose}
         footer={
