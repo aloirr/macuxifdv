@@ -1,0 +1,205 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ATRIBUTO_SINO, dataDaNotificacao, ligarPainel, rotuloDoSino, temNaoLidas, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
+import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, ConteudoPainelNotificacoes } from './sino';
+
+// T-0217: sino de notificações do BKO (docs/design/componentes.md §5.7). Sem react-dom: os componentes sem hooks são chamados
+// como função e a árvore é percorrida; o foco, o Esc e o clique fora são testados no `ligarPainel` com objetos falsos.
+type No = { type: unknown; props: Record<string, unknown> & { children?: unknown; className?: string } };
+
+/** Expande componentes-função (sem hooks) e devolve todos os nós de elemento. */
+function nos(arvore: unknown, saida: No[] = []): No[] {
+  if (Array.isArray(arvore)) {
+    for (const f of arvore) nos(f, saida);
+    return saida;
+  }
+  if (!arvore || typeof arvore !== 'object' || !('props' in arvore)) return saida;
+  const n = arvore as No;
+  if (typeof n.type === 'function') return nos((n.type as (p: unknown) => unknown)(n.props), saida);
+  saida.push(n);
+  nos(n.props.children, saida);
+  return saida;
+}
+
+function textos(arvore: unknown): string {
+  const partes: string[] = [];
+  const andar = (x: unknown) => {
+    if (typeof x === 'string' || typeof x === 'number') partes.push(String(x));
+    else if (Array.isArray(x)) x.forEach(andar);
+    else if (x && typeof x === 'object' && 'props' in x) {
+      const n = x as No;
+      if (typeof n.type === 'function') andar((n.type as (p: unknown) => unknown)(n.props));
+      else andar(n.props.children);
+    }
+  };
+  andar(arvore);
+  return partes.join(' ');
+}
+
+const agora = new Date('2026-11-30T19:40:00Z'); // 15:40 em Manaus
+const itens: ItemNotificacao[] = [
+  { id: 'a', tipo: 'lancamento', titulo: 'Macuxi Campo 1.0.44 disponível', resumo: 'Login só com e-mail.', link: '/apps', publicado_em: '2026-11-30T19:20:00Z', lida: false },
+  { id: 'b', tipo: 'versao', titulo: 'Macuxi ERP 0.3.37 no ar', resumo: null, link: null, publicado_em: '2026-11-30T18:05:00Z', lida: false },
+  { id: 'c', tipo: 'aviso', titulo: 'Manutenção programada', resumo: 'Terça, 02/12, das 22h às 23h.', link: null, publicado_em: '2026-11-29T21:40:00Z', lida: true },
+];
+const noop = () => {};
+const conteudo = (extra: Partial<Parameters<typeof ConteudoPainelNotificacoes>[0]> = {}) =>
+  ConteudoPainelNotificacoes({ itens, naoLidas: 2, aoAbrirItem: noop, aoMarcarTodas: noop, aoVerTodas: noop, idTitulo: 't', agora, ...extra });
+
+describe('rótulo e ponto do sino', () => {
+  it('aria-label traz a contagem', () => {
+    expect(rotuloDoSino(2)).toBe('Notificações, 2 não lidas');
+    expect(rotuloDoSino(1)).toBe('Notificações, 1 não lida');
+    expect(rotuloDoSino(0)).toBe('Notificações');
+    expect(rotuloDoSino(Number.NaN)).toBe('Notificações');
+  });
+  it('ponto só com não lidas', () => {
+    expect(temNaoLidas(3)).toBe(true);
+    expect(temNaoLidas(0)).toBe(false);
+  });
+});
+
+describe('BotaoSino', () => {
+  const botao = (naoLidas: number, aberto = false) => BotaoSino({ naoLidas, aberto, aoClicar: noop, idDoPainel: 'p' }) as unknown as No;
+  it('48 × 48, raio 12, abre diálogo e diz se está aberto', () => {
+    const b = botao(2, true);
+    expect(b.type).toBe('button');
+    expect(b.props['aria-label']).toBe('Notificações, 2 não lidas');
+    expect(b.props['aria-haspopup']).toBe('dialog');
+    expect(b.props['aria-expanded']).toBe(true);
+    expect(b.props['aria-controls']).toBe('p');
+    expect(ATRIBUTO_SINO in b.props).toBe(true);
+    expect(String(b.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['h-12', 'w-12', 'rounded-xl']));
+    expect(botao(2, false).props['aria-expanded']).toBe(false);
+  });
+  it('ponto (sem número) só com não lidas', () => {
+    const ponto = (n: number) => nos(botao(n)).filter((x) => 'data-ponto-sino' in x.props);
+    expect(ponto(2)).toHaveLength(1);
+    expect(ponto(2)[0]?.props.children).toBeUndefined();
+    expect(String(ponto(2)[0]?.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['h-3', 'w-3', 'border-2']));
+    expect(ponto(0)).toHaveLength(0);
+    expect(botao(0).props['aria-label']).toBe('Notificações');
+  });
+});
+
+describe('ConteudoPainelNotificacoes', () => {
+  it('não lida = ponto + título em negrito; lida sem ponto e sem negrito', () => {
+    const todos = nos(conteudo());
+    expect(todos.filter((x) => 'data-ponto-item' in x.props)).toHaveLength(2);
+    const titulos = todos.filter((x) => String(x.props.className).includes('text-[15px] leading-snug'));
+    expect(titulos.map((t) => String(t.props.className).includes('font-bold'))).toEqual([true, true, false]);
+  });
+  it('rodapé com "Ver todas" e "Marcar todas como lidas" juntos; sem abas', () => {
+    const todos = nos(conteudo());
+    const botoes = todos.filter((x) => x.type === 'button' && !('data-notificacao' in x.props)).map((b) => textos(b.props.children));
+    expect(botoes).toEqual(['Ver todas', 'Marcar todas como lidas']);
+    expect(todos.some((x) => x.props.role === 'tab' || x.props.role === 'tablist')).toBe(false);
+  });
+  it('sem não lidas: só "Ver todas"', () => {
+    const botoes = nos(conteudo({ naoLidas: 0 })).filter((x) => x.type === 'button' && !('data-notificacao' in x.props));
+    expect(botoes.map((b) => textos(b.props.children))).toEqual(['Ver todas']);
+  });
+  it('vazio: texto curto e sem rodapé', () => {
+    const arvore = conteudo({ itens: [], naoLidas: 0 });
+    expect(textos(arvore)).toContain('Nenhuma notificação.');
+    expect(nos(arvore).filter((x) => x.type === 'button')).toHaveLength(0);
+  });
+  it('chip do tipo, data curta e nenhum emoji', () => {
+    const t = textos(conteudo());
+    for (const s of ['Lançamento', 'Nova versão', 'Aviso', 'hoje, 15:20', 'hoje, 14:05', 'ontem, 17:40']) expect(t).toContain(s);
+    expect(t).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+  it('tocar no item chama aoAbrirItem com o item', () => {
+    const aoAbrirItem = vi.fn();
+    const linha = nos(conteudo({ aoAbrirItem })).find((x) => x.props['data-notificacao'] === 'b');
+    (linha?.props.onClick as () => void)();
+    expect(aoAbrirItem).toHaveBeenCalledWith(itens[1]);
+  });
+  it('folha de baixo até 80 vh no celular; painel de 400 px a partir de 640 px', () => {
+    const c = CLASSES_PAINEL_NOTIFICACOES.split(/\s+/);
+    expect(c).toEqual(expect.arrayContaining(['fixed', 'bottom-0', 'max-h-[80vh]', 'rounded-t-2xl', 'sm:absolute', 'sm:w-[400px]']));
+  });
+});
+
+describe('dataDaNotificacao (fuso do tenant)', () => {
+  it('hoje, ontem, dia do ano e outro ano', () => {
+    expect(dataDaNotificacao('2026-11-30T19:20:00Z', agora)).toBe('hoje, 15:20');
+    expect(dataDaNotificacao('2026-11-29T21:40:00Z', agora)).toBe('ontem, 17:40');
+    expect(dataDaNotificacao('2026-11-28T13:10:00Z', agora)).toBe('28/11, 09:10');
+    expect(dataDaNotificacao('2025-11-28T13:10:00Z', agora)).toBe('28/11/2025');
+  });
+  it('o dia é o do fuso, não o UTC', () => {
+    // 01/12 02:00 UTC = 30/11 22:00 em Manaus
+    expect(dataDaNotificacao('2026-12-01T02:00:00Z', new Date('2026-12-01T03:00:00Z'), 'America/Manaus')).toBe('hoje, 22:00');
+    expect(dataDaNotificacao('2026-12-01T02:00:00Z', new Date('2026-12-01T03:00:00Z'), 'UTC')).toBe('hoje, 02:00');
+  });
+});
+
+describe('ligarPainel: foco, Esc e clique fora', () => {
+  function cenario() {
+    const ouvintes: Record<string, (e: unknown) => void> = {};
+    const el = (nome: string, dentro: unknown[] = []) => {
+      const e: ElementoDoPainel & { nome: string } = {
+        nome,
+        focus: vi.fn(() => {
+          doc.activeElement = e;
+        }),
+        contains: (o: unknown) => o === e || dentro.includes(o),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+      };
+      return e;
+    };
+    const sino = Object.assign(el('sino'), { closest: (s: string) => (s === `[${ATRIBUTO_SINO}]` ? sino : null) });
+    const item = el('item');
+    const fora = { nome: 'fora', closest: () => null };
+    const painel = el('painel', [item]);
+    painel.querySelector = () => item;
+    painel.querySelectorAll = () => [item];
+    const doc: DocumentoDoPainel = {
+      activeElement: null as unknown,
+      querySelector: () => sino,
+      addEventListener: (t: string, f: (e: Event) => void) => {
+        ouvintes[t] = f as (e: unknown) => void;
+      },
+      removeEventListener: (t: string) => {
+        delete ouvintes[t];
+      },
+    };
+    doc.activeElement = sino;
+    return { doc, painel, item, sino, fora, ouvintes };
+  }
+
+  it('o foco entra no primeiro botão do painel e volta ao sino ao fechar', () => {
+    const c = cenario();
+    const desligar = ligarPainel(c.doc, c.painel, noop);
+    expect(c.item.focus).toHaveBeenCalled();
+    desligar();
+    expect(c.sino.focus).toHaveBeenCalled();
+    expect(Object.keys(c.ouvintes)).toHaveLength(0);
+  });
+  it('Esc fecha', () => {
+    const c = cenario();
+    const aoFechar = vi.fn();
+    ligarPainel(c.doc, c.painel, aoFechar);
+    c.ouvintes.keydown?.({ key: 'Escape', shiftKey: false, preventDefault: noop });
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+  });
+  it('clique fora fecha; clique no painel ou no sino não', () => {
+    const c = cenario();
+    const aoFechar = vi.fn();
+    ligarPainel(c.doc, c.painel, aoFechar);
+    c.ouvintes.mousedown?.({ target: c.item });
+    c.ouvintes.mousedown?.({ target: c.sino });
+    expect(aoFechar).not.toHaveBeenCalled();
+    c.ouvintes.mousedown?.({ target: c.fora });
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+  });
+  it('o Tab não sai do painel', () => {
+    const c = cenario();
+    ligarPainel(c.doc, c.painel, noop);
+    c.doc.activeElement = c.item;
+    const preventDefault = vi.fn();
+    c.ouvintes.keydown?.({ key: 'Tab', shiftKey: false, preventDefault });
+    expect(preventDefault).toHaveBeenCalled();
+  });
+});
