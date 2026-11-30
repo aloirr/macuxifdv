@@ -425,13 +425,19 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 - **Limites:** campo obrigatório sem `input`/`select`/`textarea` (ex.: lista de escolha feita de botões) não liga o aviso; trocar de registro com a gaveta aberta não zera o aviso (a gaveta não sabe do registro).
 
 ### 5.7 Tela de cadastro do BKO (T-0213; decisão do dono do produto de 30/11/2026)
-A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário em abas, Excluir × Inativar, onde vale) está no manual da marca, §4.1. Aqui ficam só as peças, as medidas e os tokens. Simulação e decisões pendentes: `docs/design/simulacoes/cadastro-bko/`.
+A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário em abas, Excluir × Inativar, onde vale) está no manual da marca, §4.1; a janela, no §4.2. Aqui ficam só as peças, as medidas e os tokens. Simulação e decisões pendentes: `docs/design/simulacoes/cadastro-bko/`.
 - **`MenuAcoes` com rótulo:** botão secundário "Ações ▾" (branco, texto `#16202A`, borda `#7A8593`, 500), nunca "⋯". Menu branco, borda `#DFE2E6`, item em `#16202A`, hover e foco Névoa `#ECEEF1` com anel Azul noite de 2 px; perigo por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`. Item de 44 px a 390 px. Com 1 ação só, a ação aparece escrita no lugar do menu (decisão 8 da simulação, pendente).
 - **Coluna de ações do `TabelaDados`:** link de linha Azul noite 600 (perigo em `#A8261B`), largura pelo conteúdo. Texto das outras colunas quebra por palavra, nunca no meio; documento e telefone não quebram. A 390 px ficam a coluna principal, com o resumo da linha embaixo do nome (13 px, `#4A5562`), e as ações.
 - **`RodapeFixo` / `RodapeCadastro`:** fundo branco, divisória `#DFE2E6` em cima, botões à direita com a mesma altura (42 px; 44 px a 390 px), reserva da altura no fim do conteúdo.
 - **`Abas`:** indicador da aba ativa de 3 px desenhado dentro da aba; ativa em 600, inativa `#4A5562` em 500. A cor depende da decisão 7 da simulação.
-- **`ConfirmarExclusao`:** título com a ação e o nome ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões Cancelar e a ação (perigo), sem corpo. O motivo só aparece quando a pessoa pediu Excluir e o sistema troca por Inativar.
-- **`FormularioEmAbas`** e **`ListaCadastro`:** montam as peças que já existem (`Abas`, `PainelAba`, `Drawer`; `PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados`, `EstadoVazio` só com o título), sem copiá-las.
+- **`ConfirmarExclusao`:** diálogo pequeno (`Dialog` padrão, 460 px; folha de baixo a 390 px). Título com a ação e o nome ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões, a ação (perigo) à esquerda e o Cancelar ao lado, como na janela; sem corpo. O motivo só aparece quando a pessoa pediu Excluir e o sistema troca por Inativar.
+- **`JanelaCadastro`:** a regra (quando abre, tamanhos, abas, Salvar à esquerda e Cancelar, tela cheia no celular, onde vale) está no manual da marca, §4.2. Técnica:
+  - monta o que já existe em `overlay.tsx` e `abas.tsx` (`useEscape`, `focoInicialDoDialog`, `useCorpoRola`, `useAvisoObrigatorio`, `Abas`, `PainelAba`), sem copiar; largura máxima 640 ou 960 px; abaixo de 640 px, tela cheia, cabeçalho Azul noite e rodapé sempre à vista, só o corpo rola;
+  - foco: ao abrir, no primeiro campo da aba ativa; Tab e Shift+Tab presos na janela; ao fechar, volta ao "Editar" ou ao "+ Novo" que abriu. Anel de 2 px: Azul noite no branco, Sol claro `#F59A52` no cabeçalho Azul noite;
+  - Esc e X fecham como o Cancelar; com alteração, abrem o diálogo pequeno "Descartar as alterações?". Clicar no véu não fecha;
+  - aviso ao salvar: faltando campo, o aviso da §5.6 no rodapé da janela, ao lado dos botões (a 390 px, numa linha acima deles), e a janela fica aberta; salvo, a janela fecha e o `ToastProvider` mostra "<Registro> salvo(a)" acima do `RodapeFixo`. O Salvar leva `data-salvar` (aqui ele é o primeiro botão do rodapé, não o último);
+  - sombra só na janela (uma, sem degradê); véu grafite a 45%, o do `Dialog`.
+- **`ListaCadastro`:** monta as peças que já existem (`PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados`, `EstadoVazio` só com o título), sem copiá-las.
 - **Situação:** as peças entram no kit depois do sim do dono do produto.
 
 ## 6. Movimento (sempre com "reduzir movimento")
