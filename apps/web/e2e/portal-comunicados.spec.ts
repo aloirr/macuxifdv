@@ -45,7 +45,7 @@ test('Comunicados: publicar, editar e retirar (1366 px) e a tela em 390 px', asy
   await page.getByTestId('comunicados.campo-link').fill('http://x.com');
   await page.getByTestId('comunicados.enviar').click();
   await expect(page.getByRole('dialog')).toContainText('Escreva o título.');
-  await expect(page.getByRole('dialog')).toContainText('Use uma rota do sistema (/...) ou um endereço https://.');
+  await expect(page.getByRole('dialog')).toContainText('Use uma rota interna (/...) ou um endereço https://.');
   await page.getByTestId('comunicados.cancelar').click();
 
   await publicar(page, { tipo: 'Aviso', titulo: 'Manutenção programada', texto: 'Terça, 02/12, das 22h às 23h.' });
@@ -74,8 +74,15 @@ test('Comunicados: publicar, editar e retirar (1366 px) e a tela em 390 px', asy
   await page.getByTestId('comunicados.confirmar-retirar').click();
   await expect(lista.locator('tbody tr')).toHaveCount(2);
 
-  // 390 px: a mesma tela (a tabela rola no quadro) e o diálogo de publicar como folha
+  // 390 px: um cartão por comunicado (título inteiro, destino e ações à vista), a aba ativa visível e o diálogo como folha
   await page.setViewportSize({ width: 390, height: 844 });
+  const cartoes = page.getByTestId('comunicados.cartoes');
+  await expect(cartoes.locator('li')).toHaveCount(2);
+  await expect(cartoes.locator('li').first()).toContainText('Macuxi Campo 1.0.44 disponível');
+  await expect(cartoes.locator('li').first().getByTestId('comunicados.retirar')).toBeInViewport({ ratio: 1 });
+  const alvo = await cartoes.locator('li').first().getByTestId('comunicados.editar').boundingBox();
+  expect(alvo && alvo.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByTestId('portal.menu.comunicados')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ animations: 'disabled', path: `${prints()}/portal-comunicados-390.png` });
   await page.getByTestId('comunicados.publicar').click();
   await expect(page.getByRole('dialog')).toBeVisible();

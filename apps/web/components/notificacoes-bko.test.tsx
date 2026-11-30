@@ -31,19 +31,8 @@ function comCache(preencher: (qc: QueryClient) => void, filho: ReactNode): strin
 const sino = (p: PaginaNotificacoes | undefined) => comCache((qc) => p && qc.setQueryData(['core', 'notificacoes-bko', 'sino'], p), <SinoBko fuso="America/Manaus" />);
 
 describe('sino do cabeçalho', () => {
-  it('com não lidas: ponto aceso e aria-label com a contagem, painel fechado', () => {
-    const html = sino({ itens: [item(1), item(2)], nao_lidas: 2, proximo_cursor: null });
-    expect(html).toContain('aria-label="Notificações, 2 não lidas"');
-    expect(html).toContain('data-ponto-sino');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('role="dialog"');
-  });
-
-  it('sem não lidas ou sem resposta ainda: sem ponto', () => {
-    expect(sino({ itens: [item(1, true)], nao_lidas: 0, proximo_cursor: null })).not.toContain('data-ponto-sino');
-    const vazio = sino(undefined);
-    expect(vazio).toContain('aria-label="Notificações"');
-    expect(vazio).not.toContain('data-ponto-sino');
+  it('o `nao_lidas` do cache chega ao sino (ponto e rótulo são do kit: sino.test.ts)', () => {
+    expect(sino({ itens: [item(1), item(2)], nao_lidas: 2, proximo_cursor: null })).toContain('aria-label="Notificações, 2 não lidas"');
   });
 });
 

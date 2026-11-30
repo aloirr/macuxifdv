@@ -1,12 +1,12 @@
 /**
  * T-0217 (desenho docs/desenho/T-0217.md §7; RN-CORE-93 e RN-CORE-95): Portal › Comunicados, só o time Macuxi (super-admin).
  * Puro, para teste: textos, destino da linha, contadores, conferência do formulário antes de enviar e o corpo do `POST` e do
- * `PATCH`. A régua dos campos é a do SDK (`ComunicadoEntradaSchema`, `linkComunicadoValido`); a API e o banco revalidam.
+ * `PATCH`. A régua dos campos e a mensagem do link são as do SDK (`ComunicadoEntradaSchema`); a API e o banco revalidam.
  */
 import {
   COMUNICADO_TEXTO_MAX,
   COMUNICADO_TITULO_MAX,
-  linkComunicadoValido,
+  ComunicadoEntradaSchema,
   TIPOS_COMUNICADO,
   type ComunicadoAlteracao,
   type ComunicadoEntrada,
@@ -31,6 +31,7 @@ export const TEXTOS_PORTAL_COMUNICADOS = {
   campoTitulo: 'Título',
   campoTexto: 'Texto',
   campoLink: 'Link',
+  dicaLink: '/... ou https://',
   empresa: 'Empresa',
   todas: 'Todas',
   cancelar: 'Cancelar',
@@ -72,12 +73,16 @@ export const FORMULARIO_VAZIO: FormularioComunicado = { tipo: 'aviso', titulo: '
 
 export type ErrosDoComunicado = Partial<Record<'titulo' | 'link', string>>;
 
-/** Conferência antes de enviar (o texto já para em 280 no campo); `{}` = pode enviar. */
+/** Mensagem do Zod do SDK como frase da tela (inicial maiúscula e ponto final). */
+const frase = (m: string): string => `${m.charAt(0).toUpperCase()}${m.slice(1)}${m.endsWith('.') ? '' : '.'}`;
+
+/** Conferência antes de enviar, com a régua do SDK (o texto já para em 280 no campo); `{}` = pode enviar. */
 export function errosDoFormulario(f: Pick<FormularioComunicado, 'titulo' | 'link'>): ErrosDoComunicado {
   const erros: ErrosDoComunicado = {};
-  if (f.titulo.trim() === '') erros.titulo = 'Escreva o título.';
+  if (!ComunicadoEntradaSchema.shape.titulo.safeParse(f.titulo).success) erros.titulo = 'Escreva o título.';
   const link = f.link.trim();
-  if (link !== '' && !linkComunicadoValido(link)) erros.link = 'Use uma rota do sistema (/...) ou um endereço https://.';
+  const r = link === '' ? null : ComunicadoEntradaSchema.shape.link.safeParse(link);
+  if (r && !r.success) erros.link = frase(r.error.issues[0]?.message ?? '');
   return erros;
 }
 

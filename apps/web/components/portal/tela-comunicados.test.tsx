@@ -83,7 +83,7 @@ describe('regras da tela', () => {
 
   it('erros antes de enviar: título vazio e link fora da régua (RN-CORE-95)', () => {
     expect(errosDoFormulario({ titulo: '  ', link: '' })).toEqual({ titulo: 'Escreva o título.' });
-    expect(errosDoFormulario({ titulo: 'Ok', link: 'http://x.com' }).link).toBe('Use uma rota do sistema (/...) ou um endereço https://.');
+    expect(errosDoFormulario({ titulo: 'Ok', link: 'http://x.com' }).link).toBe('Use uma rota interna (/...) ou um endereço https://.');
     expect(errosDoFormulario({ titulo: 'Ok', link: '/bko/apps' })).toEqual({});
     expect(errosDoFormulario({ titulo: 'Ok', link: 'https://macuxi.com.br/novidades' })).toEqual({});
   });
@@ -129,6 +129,13 @@ describe('tela', () => {
     expect(t).toContain('Publicado Tipo Comunicado Destino');
     expect(t).toContain('30/11 14:05 Nova versão Macuxi ERP 0.3.37 no ar Cabeçalho com data e trilha. Todas · 3 empresas Editar Retirar');
     expect(t).toContain('Aviso Manutenção programada Todas · 3 empresas');
+  });
+
+  it('abaixo de 640 px, um cartão por comunicado (título, tipo, hora · destino, ações); o link não aparece na lista', () => {
+    const html = renderizar([comunicado(37, { link: 'https://macuxi.com.br/novidades' })]);
+    const cartoes = html.slice(html.indexOf('data-testid="comunicados.cartoes"'), html.indexOf('data-testid="comunicados.lista"'));
+    expect(texto(`<${cartoes}`)).toContain('Macuxi ERP 0.3.37 no ar Nova versão Cabeçalho com data e trilha. 30/11 14:05 · Todas · 3 empresas Editar Retirar');
+    expect(html).not.toContain('macuxi.com.br/novidades');
   });
 
   it('lista vazia: "Nenhum comunicado publicado."', () => {

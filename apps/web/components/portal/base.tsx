@@ -251,6 +251,22 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
   const sessao = useSessaoPortal();
   const router = useRouter();
   const ativo = itemAtivoDoMenu(usePathname());
+  // < 768 px as abas rolam na faixa: a aba ativa entra na área visível (T-0217, RD-3900: "Comunicados" é a 4ª)
+  const abas = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const mostrarAtiva = () => {
+      const nav = abas.current;
+      const atual = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!nav || !atual) return;
+      const folga = 16; // o px-4 da faixa
+      const fim = atual.offsetLeft + atual.offsetWidth + folga;
+      if (fim > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = fim - nav.clientWidth;
+      else if (atual.offsetLeft - folga < nav.scrollLeft) nav.scrollLeft = Math.max(0, atual.offsetLeft - folga);
+    };
+    mostrarAtiva();
+    window.addEventListener('resize', mostrarAtiva);
+    return () => window.removeEventListener('resize', mostrarAtiva);
+  }, [ativo, sessao]);
   const sair = () => {
     void sairDoPortal().then(() => router.replace(ENTRADA_DO_PORTAL));
   };
@@ -275,7 +291,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
             </div>
             <div aria-hidden className="order-3 h-0 basis-full md:hidden" />
             {ehTimeMacuxi(sessao) && (
-              <nav aria-label="Portal" className="order-4 flex items-stretch gap-1 self-stretch md:order-2 md:ml-3">
+              <nav ref={abas} aria-label="Portal" className="relative order-4 -mx-4 flex basis-[calc(100%+2rem)] items-stretch gap-1 self-stretch overflow-x-auto px-4 [scrollbar-width:none] md:order-2 md:mx-0 md:basis-auto md:overflow-visible md:px-0 md:ml-3">
                 {MENU_TIME_MACUXI.map((i) => (
                   <Link
                     key={i.href}

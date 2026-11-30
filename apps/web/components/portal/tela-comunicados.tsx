@@ -5,7 +5,8 @@
  * O admin do cliente não vê o item no cabeçalho e, no endereço direto, recebe "Esta área é só do time Macuxi." (a API também
  * responde 403). Mesmo padrão das Frases da carga:
  * - `PageHeader` "Comunicados" com a ação única "Publicar comunicado".
- * - `Panel` com a tabela Publicado · Tipo · Comunicado (título e texto) · Destino · "Editar" e "Retirar".
+ * - `Panel` com a tabela Publicado · Tipo · Comunicado (título e texto) · Destino · "Editar" e "Retirar"; abaixo de 640 px, um
+ *   cartão por comunicado com as mesmas informações. O link fica só no formulário (abrir é no sino).
  * - Publicar: tipo, título (80), texto (280), link opcional e empresa ("Todas" = as ativas agora, ou uma).
  * - Editar: só título, texto e link (tipo, destino e hora ficam). Retirar: com confirmação.
  * Regras e textos em `lib/portal-comunicados.ts`. testIDs: comunicados.*.
@@ -122,53 +123,80 @@ function ListaComunicados({ dialogo, setDialogo }: { dialogo: Dialogo | null; se
         </Panel>
       ) : (
         <Panel>
-          <TableScroll minWidth={820}>
-            <table data-testid="comunicados.lista" className="w-full border-collapse text-[15px]">
-              <thead>
-                <tr>
-                  <th className={cx(th, 'w-28')}>Publicado</th>
-                  <th className={cx(th, 'w-32')}>{T.tipo}</th>
-                  <th className={th}>Comunicado</th>
-                  <th className={cx(th, 'w-48')}>Destino</th>
-                  <th className={cx(th, 'w-36')}>
-                    <span className="sr-only">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((c) => (
-                  <tr key={c.id} data-testid={`comunicados.linha-${c.id}`}>
-                    <td className={cx(td, 'whitespace-nowrap tabular-nums text-ink-2')}>{formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)}</td>
-                    <td className={td}>
-                      <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
-                    </td>
-                    <td className={td}>
-                      <span className="block font-semibold">{c.titulo}</span>
-                      {c.texto !== '' && <span className="block text-[13px] text-ink-2">{c.texto}</span>}
-                      {c.link && <span className="block truncate text-[13px] text-ink-2">{c.link}</span>}
-                    </td>
-                    <td className={td}>{destinoDoComunicado(c, nomes)}</td>
-                    <td className={cx(td, 'whitespace-nowrap text-right')}>
-                      <span className="inline-flex gap-3">
-                        <Button variant="link" data-testid="comunicados.editar" aria-label={`${T.editar} "${c.titulo}"`} className="font-semibold" onClick={() => setDialogo({ tipo: 'editar', c })}>
-                          {T.editar}
-                        </Button>
-                        <Button variant="link" data-testid="comunicados.retirar" aria-label={`${T.retirar} "${c.titulo}"`} className="font-semibold" onClick={() => setDialogo({ tipo: 'retirar', c })}>
-                          {T.retirar}
-                        </Button>
-                      </span>
-                    </td>
+          {/* < 640 px: um cartão por comunicado (título inteiro, tipo, hora e destino, ações); a partir de 640 px, a tabela */}
+          <ul data-testid="comunicados.cartoes" className="m-0 list-none p-0 sm:hidden">
+            {lista.map((c) => (
+              <li key={c.id} data-testid={`comunicados.cartao-${c.id}`} className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
+                <span className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-[15px] font-semibold">{c.titulo}</span>
+                  <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
+                </span>
+                {c.texto !== '' && <span className="break-words text-[13px] text-ink-2">{c.texto}</span>}
+                <span className="flex flex-wrap items-center justify-between gap-x-3">
+                  <span className="text-[13px] text-ink-2 tabular-nums">
+                    {formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)} · {destinoDoComunicado(c, nomes)}
+                  </span>
+                  <AcoesDoComunicado c={c} setDialogo={setDialogo} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden sm:block">
+            <TableScroll minWidth={820}>
+              <table data-testid="comunicados.lista" className="w-full border-collapse text-[15px]">
+                <thead>
+                  <tr>
+                    <th className={cx(th, 'w-28')}>Publicado</th>
+                    <th className={cx(th, 'w-32')}>{T.tipo}</th>
+                    <th className={th}>Comunicado</th>
+                    <th className={cx(th, 'w-48')}>Destino</th>
+                    <th className={cx(th, 'w-40')}>
+                      <span className="sr-only">Ações</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
+                </thead>
+                <tbody>
+                  {lista.map((c) => (
+                    <tr key={c.id} data-testid={`comunicados.linha-${c.id}`}>
+                      <td className={cx(td, 'whitespace-nowrap tabular-nums text-ink-2')}>{formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)}</td>
+                      <td className={td}>
+                        <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
+                      </td>
+                      <td className={td}>
+                        <span className="block font-semibold">{c.titulo}</span>
+                        {c.texto !== '' && <span className="block text-[13px] text-ink-2">{c.texto}</span>}
+                      </td>
+                      <td className={td}>{destinoDoComunicado(c, nomes)}</td>
+                      <td className={cx(td, 'whitespace-nowrap text-right')}>
+                        <AcoesDoComunicado c={c} setDialogo={setDialogo} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          </div>
         </Panel>
       )}
       {dialogo?.tipo === 'publicar' && <DialogoComunicado empresas={ativas} fechar={() => setDialogo(null)} salvou={salvou} />}
       {dialogo?.tipo === 'editar' && <DialogoComunicado original={dialogo.c} empresas={ativas} fechar={() => setDialogo(null)} salvou={salvou} />}
       {dialogo?.tipo === 'retirar' && <DialogoRetirar c={dialogo.c} fechar={() => setDialogo(null)} retirou={retirou} />}
     </div>
+  );
+}
+
+/** "Editar" e "Retirar" da linha (e do cartão), com alvo de 44 px. */
+function AcoesDoComunicado({ c, setDialogo }: { c: ComunicadoPortal; setDialogo: (d: Dialogo) => void }) {
+  const acao = 'min-h-11 min-w-11';
+  return (
+    <span className="inline-flex gap-3">
+      <Button variant="link" data-testid="comunicados.editar" aria-label={`${T.editar} "${c.titulo}"`} className={acao} onClick={() => setDialogo({ tipo: 'editar', c })}>
+        {T.editar}
+      </Button>
+      <Button variant="link" data-testid="comunicados.retirar" aria-label={`${T.retirar} "${c.titulo}"`} className={acao} onClick={() => setDialogo({ tipo: 'retirar', c })}>
+        {T.retirar}
+      </Button>
+    </span>
   );
 }
 
@@ -288,6 +316,7 @@ function DialogoComunicado({
             aria-invalid={erros.link ? true : undefined}
             onChange={(e) => mudar('link', e.target.value)}
           />
+          {!erros.link && <span className="text-[12px] font-normal text-ink-2">{T.dicaLink}</span>}
         </CampoFormulario>
         {erroGeral && (
           <div data-testid="comunicados.erro-geral">

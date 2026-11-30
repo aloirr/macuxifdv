@@ -50,6 +50,19 @@ async function apiFalsa(ctx: BrowserContext, opcoes: { falhar?: boolean } = {}) 
       return json(route, 200, { modulos: [{ id: 'core', versao: '1.0.0', parametros: {} }], versao_licencas: 'v1', calculado_em: new Date().toISOString(), modulos_contratados: ['core'] });
     }
     if (caminho === '/auth/refresh') return json(route, 200, { access_token: 'acesso-e2e', token_type: 'Bearer', expires_in: 900 });
+    // Início do Core atrás do painel (só o Core licenciado: os assuntos da Integração e do Gestor nem são pedidos)
+    if (caminho === '/core/inicio-bko') {
+      return json(route, 200, {
+        agora: new Date().toISOString(),
+        fuso: 'America/Manaus',
+        saudacao: 'Boa tarde, Ana',
+        data_extenso: 'Segunda, 30 de novembro de 2026',
+        usuarios_senha_vencida: 0,
+        cadastro_incompleto: { quantidade: 0, campo: null },
+        carga: null,
+        hoje: { vendas: null, pedidos: null, positivacao: null, visitas: { feitas: 0, planejadas: 0, na_rota: 0 } },
+      });
+    }
     if (caminho.startsWith('/core/notificacoes/bko') && opcoes.falhar) return json(route, 503, { codigo: 'NOTIFICACOES_INDISPONIVEIS', mensagem: 'Fora do ar.' });
     if (caminho === '/core/notificacoes/bko') {
       pedidos.paginas += 1;
@@ -207,7 +220,7 @@ test.describe('sino do BKO', () => {
     await expect(sino(page)).toHaveAttribute('aria-label', 'Notificações');
     await expect(sino(page).locator('[data-ponto-sino]')).toHaveCount(0);
     await abrirSino(page);
-    await expect(page.getByTestId('sino.falha')).toContainText('Não foi possível carregar as notificações.');
+    await expect(painel(page).locator('[data-falha-notificacoes]')).toContainText('Não foi possível carregar as notificações.');
     await page.keyboard.press('Escape');
     await expect(painel(page)).toHaveCount(0);
     await expect(sino(page)).toBeFocused();

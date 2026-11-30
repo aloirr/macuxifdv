@@ -31,7 +31,6 @@ export const CHAVE_NOTIFICACOES = ['core', 'notificacoes-bko'] as const;
 export const TEXTOS_NOTIFICACOES = {
   titulo: 'Notificações',
   falha: 'Não foi possível carregar as notificações.',
-  tentar: 'Tentar de novo',
   vazio: 'Nenhuma notificação.',
   carregarMais: 'Carregar mais',
   carregando: 'Carregando…',

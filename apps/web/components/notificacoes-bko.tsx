@@ -10,14 +10,13 @@
  * Regras puras em `lib/notificacoes-bko.ts`.
  */
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { NotificacaoBkoLidaSchema, NotificacoesBkoTodasLidasSchema, PaginaNotificacoesSchema, type ItemNotificacao, type PaginaNotificacoes } from '@macuxi/platform-sdk';
 import { api } from '@macuxi/platform-sdk/web';
 import {
   BotaoSino,
   Button,
-  CLASSES_PAINEL_NOTIFICACOES,
   DEFAULT_TZ,
   ErrorBlock,
   EstadoVazio,
@@ -25,7 +24,6 @@ import {
   LoadingBlock,
   PageHeader,
   PainelNotificacoes,
-  ligarPainel,
 } from '@macuxi/ui/web';
 
 import {
@@ -102,38 +100,6 @@ function useAbrirNotificacao() {
   return { abrir, marcarTodas };
 }
 
-/** Painel aberto com a falha da leitura: título, a falha curta e "Tentar de novo" (o foco, o Esc e o clique fora são os do kit). */
-function PainelComFalha({ id, aoFechar, tentar, tentando }: { id: string; aoFechar: () => void; tentar: () => void; tentando: boolean }) {
-  const idTitulo = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const aoFecharRef = useRef(aoFechar);
-  useEffect(() => {
-    aoFecharRef.current = aoFechar;
-  });
-  useEffect(() => {
-    const painel = ref.current;
-    return painel ? ligarPainel(document, painel, () => aoFecharRef.current()) : undefined;
-  }, []);
-  return (
-    <>
-      <div aria-hidden="true" className="fixed inset-0 z-40 bg-ink/45 sm:hidden" />
-      <div ref={ref} id={id} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} data-testid="sino.falha" className={CLASSES_PAINEL_NOTIFICACOES}>
-        <h2 id={idTitulo} className="m-0 shrink-0 border-b border-line-2 px-4 py-3.5 text-[17px] font-bold text-ink">
-          {T.titulo}
-        </h2>
-        <div className="flex flex-col items-start gap-3 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <p role="alert" className="m-0 text-[15px] text-ink-2">
-            {T.falha}
-          </p>
-          <Button onClick={tentar} disabled={tentando}>
-            {T.tentar}
-          </Button>
-        </div>
-      </div>
-    </>
-  );
-}
-
 /** Sino do cabeçalho do BKO (vai na prop `sino` do `CabecalhoBko`). */
 export function SinoBko({ fuso }: { fuso?: string | null }) {
   const router = useRouter();
@@ -154,28 +120,27 @@ export function SinoBko({ fuso }: { fuso?: string | null }) {
   return (
     <div className="relative">
       <BotaoSino naoLidas={naoLidas} aberto={aberto} aoClicar={alternar} idDoPainel={idPainel} />
-      {aberto &&
-        (falhou ? (
-          <PainelComFalha id={idPainel} aoFechar={fechar} tentar={() => void q.refetch()} tentando={q.isFetching} />
-        ) : (
-          <PainelNotificacoes
-            id={idPainel}
-            aberto
-            aoFechar={fechar}
-            itens={q.data?.itens ?? []}
-            naoLidas={naoLidas}
-            carregando={q.isPending}
-            fusoHorario={fuso || DEFAULT_TZ}
-            aoAbrirItem={(item) => {
-              if (abrir(item)) setAberto(false);
-            }}
-            aoMarcarTodas={marcarTodas}
-            aoVerTodas={() => {
-              setAberto(false);
-              router.push(PAGINA_NOTIFICACOES);
-            }}
-          />
-        ))}
+      {aberto && (
+        <PainelNotificacoes
+          id={idPainel}
+          aberto
+          aoFechar={fechar}
+          itens={q.data?.itens ?? []}
+          naoLidas={naoLidas}
+          carregando={falhou ? q.isFetching : q.isPending}
+          erro={falhou ? T.falha : null}
+          aoTentarDeNovo={() => void q.refetch()}
+          fusoHorario={fuso || DEFAULT_TZ}
+          aoAbrirItem={(item) => {
+            if (abrir(item)) setAberto(false);
+          }}
+          aoMarcarTodas={marcarTodas}
+          aoVerTodas={() => {
+            setAberto(false);
+            router.push(PAGINA_NOTIFICACOES);
+          }}
+        />
+      )}
     </div>
   );
 }
