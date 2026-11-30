@@ -27,6 +27,13 @@ export const IconCheck = (p: IconProps) => (
     <path d="m5 12.5 4.5 4.5L19 7.5" />
   </Svg>
 );
+/** T-0218: "Copiar link" na janela do link de download. */
+export const IconCopiar = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="9" y="9" width="12" height="12" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </Svg>
+);
 export const IconAlert = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 9v4" />

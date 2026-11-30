@@ -42,6 +42,8 @@ export * from './tabela-permissoes';
 // T-0217: sino de notificações do BKO (BotaoSino, PainelNotificacoes, ItemNotificacao; o ERP da T-0153 usa o mesmo)
 export * from './notificacoes';
 export * from './sino';
+// T-0218: QR code da URL na janela do link de download (QrCodigo, matrizDoQr, caminhoDoQr, MARGEM_DO_QR)
+export * from './qr-codigo';
 // T-0212 (RN-INT-23, ADR 0080): chave de API copiável (prefixo e máscara, "Copiar chave" com a senha de novo)
 export * from './campo-segredo-copiavel';
 // T-0211 (ADR 0079, RN-CORE-82): aviso "Sua sessão vai expirar" do BKO e do portal (AvisoDeSessao; parte pura
