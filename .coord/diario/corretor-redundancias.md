@@ -185,3 +185,5 @@
 - 2026-11-30 — T-0214, reavaliação da spec (noite de Manaus): NÃO LIBERADO d2ec3077 (designer-ux). RD-3840 a RD-3849 corrigidos; novos RD-3850 a RD-3852, baixa. Recados não gravados (403). Relatório docs/qualidade/redundancias/2026-11-30-t0214-spec-menu-hierarquia-reavaliacao.md.
 - 2026-11-30 — T-0214, segunda reavaliação da spec (noite de Manaus): LIBERADO 2478b869 (designer-ux). RD-3850 a RD-3852 corrigidos; sem achado novo; dados de licença coerentes. Recados não gravados (403). Relatório docs/qualidade/redundancias/2026-11-30-t0214-spec-menu-hierarquia-reavaliacao-2.md.
 - 2026-11-30 (fim da tarde de Manaus) — T-0217, sino do BKO, rodada única: 6 heads LIBERADOS sem 🔴; RD-3890 a RD-3900 (4 médias e 7 baixas) para o lote do fim do dia; "Rota não encontrada" na Início dos prints encaminhado ao testes pelo relatório (recados com HTTP 403). Relatório `docs/qualidade/redundancias/2026-11-30-t0217-sino-bko.md`.
+
+2026-11-30 — T-0218 — parecer da página "Apps Macuxi" (rodada única): 4 heads liberados, modulo-core 908c5d3d não liberado (RD-3950 🔴); RD-3951 a RD-3961 para o lote do fim do dia. Relatório docs/qualidade/redundancias/2026-11-30-t0218-apps-macuxi.md.
