@@ -7,25 +7,19 @@
  * portal (T-0218): o download deles fica só na página "Apps Macuxi" do BKO (`modules/core/web`).
  */
 import { CODIGO_CONECTOR_SEM_PACOTE, LinkDownloadConectorSchema, type LinkDownloadConector } from '@macuxi/integracao/contracts';
+import { urlDePacoteValida } from '@macuxi/platform-sdk';
 
 import { ehRotaAusente, ErroPortal, mensagemDoErro } from './portal-api';
 import { ROTAS_PORTAL } from './portal-rotas';
 
 export type { LinkDownloadConector };
 
-/** Só https (presign do bucket); `http://localhost` vale só fora da produção (desenvolvimento). */
-export function urlDeDownloadValida(url: string, producao = process.env.NODE_ENV === 'production'): boolean {
-  try {
-    const u = new URL(url);
-    if (u.protocol === 'https:') return true;
-    return !producao && u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
-  } catch {
-    return false;
-  }
-}
-
-/** Validação da resposta: o schema do contrato e, por cima, só link https (o `chamarPortal` aceita qualquer `safeParse`). */
-export const LinkDownloadConectorResposta = LinkDownloadConectorSchema.refine((l) => urlDeDownloadValida(l.url));
+/**
+ * Validação da resposta: o schema do contrato e, por cima, só link https (`urlDePacoteValida` do SDK; `http://localhost` só fora da
+ * produção). O `chamarPortal` aceita qualquer `safeParse`.
+ */
+const linkValido = (l: { url: string }) => urlDePacoteValida(l.url, process.env.NODE_ENV === 'production');
+export const LinkDownloadConectorResposta = LinkDownloadConectorSchema.refine(linkValido);
 
 /** "12,3 MB" / "850 KB". */
 export function tamanhoLegivel(bytes: number): string {
