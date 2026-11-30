@@ -40,6 +40,11 @@ describe('T-0073 / RN-CORE-26: Equipe agora na aba Equipe do Gestão', () => {
     expect(contarParados(r)).toBe(2);
   });
 
+
+  it('T-0223: dentro do mesmo status a ordem é alfabética em português (Álvaro antes de Ana, sem o acento mandar a ordem)', () => {
+    const membros = [membro(1, 'Bia', { status_dia: 'sem_checkin' }), membro(2, 'Álvaro', { status_dia: 'sem_checkin' }), membro(3, 'Ana', { status_dia: 'sem_checkin' })];
+    expect(linhasAgora({ membros }, AGORA).map((x) => x.m.membro.nome)).toEqual(['Álvaro', 'Ana', 'Bia']);
+  });
   it('RN-CORE-26: sem check-in hoje não é "parado" (sem expediente nem GPS) e a tag é só "Sem check-in" (RD-0208)', () => {
     const [l] = linhasAgora({ membros: [membro(1, 'Bia', { status_dia: 'sem_checkin' })] }, '2026-11-04T23:00:00.000Z');
     expect(l).toMatchObject({ status: 'sem_checkin', label: 'Sem check-in' });

@@ -68,7 +68,7 @@ function Conteudo() {
                 linhas={v.equipes.map((e, i) => ({ e, nome: v.gestores[i]?.nome ?? 'Equipe' }))}
                 chave={({ e }) => e.gestor_id}
                 colunas={[
-                  { id: 'equipe', titulo: 'Equipe', celula: ({ nome }) => nome, texto: ({ nome }) => nome },
+                  { id: 'equipe', titulo: 'Equipe', celula: ({ nome }) => nome, texto: ({ nome }) => nome, ordenar: ({ nome }) => nome },
                   { id: 'pessoas', titulo: 'Pessoas', numero: true, prioridade: 2, largura: '100px', celula: ({ e }) => e.membros },
                   { id: 'em_visita', titulo: 'Em visita', numero: true, largura: '110px', celula: ({ e }) => e.em_visita },
                   { id: 'vendas', titulo: 'Vendas', numero: true, largura: '130px', celula: ({ e }) => brl(e.vendas_cents) },
@@ -87,7 +87,7 @@ function Conteudo() {
                 linhas={v.membros}
                 chave={({ membro }) => membro.id}
                 colunas={[
-                  { id: 'nome', titulo: 'Nome', celula: ({ membro }) => membro.nome, texto: ({ membro }) => membro.nome },
+                  { id: 'nome', titulo: 'Nome', celula: ({ membro }) => membro.nome, texto: ({ membro }) => membro.nome, ordenar: ({ membro }) => membro.nome },
                   { id: 'perfil', titulo: 'Perfil', prioridade: 3, largura: '100px', celula: ({ membro }) => (membro.perfil === 'promotor' ? 'Promotor' : 'Vendedor') },
                   { id: 'situacao', titulo: 'Situação', largura: '130px', celula: ({ painel: p }) => <SeloSituacao selos={[{ tom: TOM[p.status_dia], texto: STATUS_DIA_ROTULO[p.status_dia].label }]} /> },
                   { id: 'visitas', titulo: 'Visitas', numero: true, largura: '80px', celula: ({ painel: p }) => `${p.visitas.realizadas}/${p.visitas.planejadas}` },

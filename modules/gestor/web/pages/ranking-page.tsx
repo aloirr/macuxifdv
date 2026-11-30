@@ -47,7 +47,7 @@ function Conteudo() {
             </option>
           ))}
         </SelectField>
-        <SelectField label="Período" value={f.periodo} onChange={(e) => mudar({ periodo: e.target.value as FiltrosRanking['periodo'] })}>
+        <SelectField label="Período" ordem="recebida" value={f.periodo} onChange={(e) => mudar({ periodo: e.target.value as FiltrosRanking['periodo'] })}>
           {PERIODOS_RANKING.map((p) => (
             <option key={p} value={p}>
               {PERIODO_ROTULO[p]}
