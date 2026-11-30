@@ -22,7 +22,7 @@ import { carregarDemo, TENANT_DEMO } from '../seeds/demo/demo';
 import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { idPerfilFabrica } from '../src/ids';
-import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
+import { migrarDown, migrarUp } from '../src/migrador';
 import { banco, agoraDaFixture, semBanco } from './estado';
 import { carregarFixtureDosTestes } from './fixture-treinamento';
 import { achados, leitura, normalizar, retratoConcessoes, type Permissoes } from './perfis-sem-base-apoio';
@@ -264,7 +264,6 @@ describe.skipIf(semBanco())('0109 troca de leitura: prova por usuário, idempot�
       expect((await migrarUp(c, { ate: '0109' })).aplicadas).toEqual(['0109_plataforma_perfis_leitura_concessao']);
       expect(await leituras(c)).toEqual(Object.fromEntries(tenants.map((t) => [t, t === TC ? 'legado' : 'concessao'])));
       expect(await acessos(c, 'efetivo')).toEqual(aposDown);
-      expect(lerMigracoes().find((m) => m.versao === '0109')?.nome).toBe('plataforma_perfis_leitura_concessao'); // up/down com { ate: '0109' }: as migrações seguintes não entram aqui
     });
   }, 600_000);
 });

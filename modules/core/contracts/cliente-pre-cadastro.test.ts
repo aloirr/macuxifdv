@@ -47,10 +47,11 @@ describe('core.cliente.pre_cadastrado@1', () => {
 });
 
 describe('pré-cadastro', () => {
-  it('RN-CORE-79: documento é sempre obrigatório e é normalizado', () => {
+  it('RN-CORE-79: documento é opcional (vazio vira nulo), só dígitos e 11 ou 14', () => {
     const ok = PreCadastroClienteSchema.parse({ id, origem: 'campo', razao_social: ' Mercado X ', documento: '12.345.678/0001-95', uf: 'am' });
     expect(ok).toMatchObject({ razao_social: 'Mercado X', documento: '12345678000195', uf: 'AM' });
-    expect(PreCadastroClienteSchema.safeParse({ id, origem: 'campo', razao_social: 'X' }).success).toBe(false);
+    expect(PreCadastroClienteSchema.parse({ id, origem: 'campo', razao_social: 'X' }).documento).toBeNull();
+    expect(PreCadastroClienteSchema.parse({ id, origem: 'campo', razao_social: 'X', documento: ' ' }).documento).toBeNull();
     expect(PreCadastroClienteSchema.safeParse({ id, origem: 'campo', razao_social: 'X', documento: '123' }).success).toBe(false);
     expect(PreCadastroClienteSchema.safeParse({ id, origem: 'erp', razao_social: 'X', documento: '12345678901' }).success).toBe(false);
   });

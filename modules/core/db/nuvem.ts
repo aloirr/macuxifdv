@@ -339,7 +339,7 @@ export const fotoTipo = core.table('foto_tipo', {
 });
 
 /**
- * Foto vigente de um tipo de um cliente (0057, T-0147, RN-CORE-38). id = UUID do aparelho. Única viva por (cliente, tipo).
+ * Foto de um tipo de um cliente (0057, T-0147, RN-CORE-38). id = UUID do aparelho. Desde a 0110: até 3 vivas por (cliente, tipo), uma vigente.
  * arquivo_id = plataforma.arquivo.id (SEM FK, ADR 0010), único no tenant. Pull escopo carteira com arquivo_id NULO quando o
  * tipo é sensível (consulta em docs/banco/core.md, "0057").
  */
@@ -351,6 +351,8 @@ export const clienteFoto = core.table('cliente_foto', {
   origem: text('origem', { enum: ORIGENS_FOTO_PDV }).notNull().default('camera'),
   enviado_por: uuid('enviado_por').notNull(),
   tirada_em: timestamp('tirada_em', { withTimezone: true }),
+  /** 0110 (T-0200, RN-CORE-81): a mais recente viva do item; uma vigente por (cliente, tipo), até 3 vivas; apagada nunca é vigente. */
+  vigente: boolean('vigente').notNull().default(false),
 });
 
 /**

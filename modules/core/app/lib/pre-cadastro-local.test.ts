@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClienteSync } from '../../contracts';
-import { situacaoDoPreCadastro } from '../../domain';
+import { observacaoComCadastro, situacaoDoPreCadastro } from '../../domain';
 import { ROTULO_PRE_CADASTRO_NAO_ENVIADO, seloDoPreCadastro } from '@macuxi/ui/mobile/puro';
 import { clienteComDocumento, correcaoDoCliente, ENTIDADE_PRE_CADASTRO, entidadePreCadastro, montarPreCadastro, obrigatoriosDasLinhas, salvarPreCadastro, sobreporPreCadastros } from './pre-cadastro-local';
 
@@ -59,6 +59,13 @@ describe('pré-cadastro no aparelho (RN-CORE-78, RN-CORE-79)', () => {
     expect(m.enfileirar).not.toHaveBeenCalled();
   });
 
+  it('RN-CORE-79: sem CPF/CNPJ o cadastro é salvo e enfileirado como incompleto (documento nulo)', async () => {
+    const m = motorFalso();
+    const r = await salvarPreCadastro(m as never, { id: ID, valores: { ...valores, documento: '' }, obrigatorios: ['razao_social', 'documento'], online: true });
+    expect(r).toEqual({ ok: true, id: ID });
+    expect((m.enfileirar.mock.calls[0]![0] as { payload: { documento: unknown } }).payload.documento).toBeNull();
+  });
+
   it('RN-CORE-78: reenviar a correção usa o mesmo id e não duplica o item na fila', async () => {
     const m = motorFalso();
     const o = { id: ID, obrigatorios: ['razao_social', 'documento'] as const, online: false };
@@ -75,6 +82,15 @@ describe('pré-cadastro no aparelho (RN-CORE-78, RN-CORE-79)', () => {
     await salvarPreCadastro(m as never, { id: ID, valores: { ...valores, razao_social: 'Corrigido' }, obrigatorios: ['razao_social', 'documento'], online: true });
     expect((m.fila.get(ID) as { razao_social: string }).razao_social).toBe('Corrigido');
     expect(m.enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it('RN-CORE-17: offline, antes do sync, a ficha sem CPF/CNPJ mostra "Cadastro incompleto: falta CNPJ/CPF."; com documento válido não', () => {
+    const base = { id: ID, origem: 'campo', razao_social: 'Mercado' };
+    const [sem] = sobreporPreCadastros([], [{ payload: { ...base, documento: null }, situacao: 'pendente' }], '2026-11-30T12:00:00Z');
+    expect(sem).toMatchObject({ cadastro_incompleto: true, cadastro_campos_faltantes: ['documento'] });
+    expect(observacaoComCadastro(sem?.observacao, sem?.cadastro_campos_faltantes ?? [])).toBe('Cadastro incompleto: falta CNPJ/CPF.');
+    const [com] = sobreporPreCadastros([], [{ payload: { ...base, documento: '11222333000181' }, situacao: 'pendente' }], '2026-11-30T12:00:00Z');
+    expect(com).toMatchObject({ cadastro_incompleto: false, cadastro_campos_faltantes: [] });
   });
 
   it('RN-CORE-78: item da fila que falhou (422, 409, CONFLITO) é "Não enviado" com o motivo do servidor, nunca "Recusado pelo ERP" nem "Aguardando ERP"', () => {
