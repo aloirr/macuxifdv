@@ -19,6 +19,8 @@ export interface EstadoMemoria {
   dispositivos: Map<string, { usuario_id: string; bloqueado: boolean }>;
   /** Consultas ao tenant sem contexto (semTenant) — para provar que o nome só é lido depois da senha. */
   leituraDeExibicao: string[];
+  /** Famílias web com o uso gravado (uma entrada por linha atualizada): prova "no máximo 1 escrita por minuto" (ADR 0079 D2). */
+  marcasDeUso: string[];
   /** Códigos de empresa cujo `tenant_da_sessao()` volta vazio (prova que a troca de senha não grava antes). */
   exibicaoVazia?: Set<string> | undefined;
 }
@@ -56,7 +58,7 @@ export function senhasDeTeste(): ServicoDeSenhas & { contagem: { verificar: numb
 }
 
 export async function estadoInicial(): Promise<EstadoMemoria> {
-  const e: EstadoMemoria = { tenants: new Map(), usuarios: new Map(), sessoes: [], dispositivos: new Map(), leituraDeExibicao: [] };
+  const e: EstadoMemoria = { tenants: new Map(), usuarios: new Map(), sessoes: [], dispositivos: new Map(), leituraDeExibicao: [], marcasDeUso: [] };
   e.tenants.set('alfa', { id: TENANT_A, codigo: 'alfa', nome: 'Distribuidora Alfa', fuso: 'America/Manaus', status: 'ativo' });
   e.tenants.set('beta', { id: TENANT_B, codigo: 'beta', nome: 'Comercial Beta', fuso: 'America/Sao_Paulo', status: 'ativo' });
   const hash = await hashBarato('Teste@1234');
@@ -127,7 +129,22 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         criarSessao: async (s) => {
           e.sessoes.push({ ...s, tenant_id: tenantId, usado_em: null, revogado_em: null });
         },
-        sessaoPorHash: async (hash): Promise<SessaoRefresh | null> => sessoes().find((s) => s.token_hash === hash) ?? null,
+        sessaoPorHash: async (hash): Promise<SessaoRefresh | null> => {
+          const s = sessoes().find((x) => x.token_hash === hash);
+          return s ? { ...s, canal: s.canal ?? 'app', iniciada_em: s.iniciada_em ?? null, ultimo_uso_em: s.ultimo_uso_em ?? null } : null;
+        },
+        // ADR 0079 D3: a linha viva (não usada, não revogada) do canal web; o app (`canal` ausente) nunca entra
+        sessaoWebDaFamilia: async (familia) => {
+          const s = [...sessoes()].reverse().find((x) => x.familia_id === familia && x.canal === 'web' && !x.usado_em && !x.revogado_em);
+          return s ? { canal: 'web', iniciada_em: s.iniciada_em!, ultimo_uso_em: s.ultimo_uso_em! } : null;
+        },
+        marcarUsoDaFamilia: async (familia, agora) => {
+          for (const s of sessoes())
+            if (s.familia_id === familia && s.canal === 'web' && !s.revogado_em) {
+              e.marcasDeUso.push(familia);
+              s.ultimo_uso_em = new Date(Math.max(agora.getTime(), s.iniciada_em!.getTime(), s.ultimo_uso_em!.getTime()));
+            }
+        },
         marcarSessaoUsada: async (id, agora) => {
           sessoes().find((s) => s.id === id)!.usado_em = agora;
         },

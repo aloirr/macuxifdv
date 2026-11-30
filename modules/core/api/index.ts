@@ -115,6 +115,13 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         corpo: RefreshRequestSchema,
         executar: (ctx) => auth.refresh(ctx),
       },
+      // RN-CORE-82 (ADR 0079 D5): o "Continuar" do aviso "Sua sessão vai expirar" no BKO; lê o acesso no `Authorization`, conta como uso na hora
+      {
+        metodo: 'POST',
+        caminho: 'auth/continuar',
+        limite: { max: 30, janelaMs: CINCO_MINUTOS },
+        executar: (ctx) => auth.continuar(ctx),
+      },
       {
         metodo: 'POST',
         caminho: 'auth/logout',
@@ -148,6 +155,8 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
       { metodo: 'POST', caminho: 'plataforma/auth/login', conexao: 'portal', limite: { max: 10, janelaMs: CINCO_MINUTOS }, corpo: LoginPortalSchema, executar: (ctx) => sa.login(ctx) },
       { metodo: 'POST', caminho: 'plataforma/auth/empresa', conexao: 'portal', limite: { max: 30, janelaMs: CINCO_MINUTOS }, corpo: EscolherEmpresaPortalSchema, executar: (ctx) => sa.escolherEmpresa(ctx) },
       { metodo: 'POST', caminho: 'plataforma/auth/renovar', conexao: 'portal', limite: { max: 10, janelaMs: CINCO_MINUTOS }, executar: (ctx) => sa.renovar(ctx) },
+      // RN-CORE-82 (ADR 0079 D5): o "Continuar" do aviso "Sua sessão vai expirar" no portal; conta como uso e devolve o token novo
+      { metodo: 'POST', caminho: 'plataforma/auth/continuar', conexao: 'portal', limite: { max: 30, janelaMs: CINCO_MINUTOS }, executar: (ctx) => sa.continuar(ctx) },
       // ADR 0075: troca da própria senha pela sessão do portal
       { metodo: 'POST', caminho: 'plataforma/auth/senha', conexao: 'portal', status: 204, limite: { max: 10, janelaMs: CINCO_MINUTOS }, corpo: TrocarSenhaPortalSchema, executar: (ctx) => sa.trocarSenha(ctx) },
       { metodo: 'POST', caminho: 'plataforma/auth/sair', conexao: 'portal', status: 204, limite: { max: 10, janelaMs: CINCO_MINUTOS }, executar: (ctx) => sa.sair(ctx) },

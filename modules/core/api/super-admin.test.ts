@@ -23,10 +23,12 @@ function repositorioEmMemoria() {
   const contas: (ContaParaLogin & { email: string })[] = [];
   const tentativas = new Map<string, { falhas: number; bloqueadoAte: Date | null }>();
   const usuarios = new Map<string, { falhas: number; bloqueadoAte: Date | null }>();
-  const sessoes = new Map<string, { tipo: 'super_admin' | 'admin_cliente'; sa: string | null; empresas: { tenant_id: string; usuario_id: string }[]; atual: string | null; teto: Date; revogada: boolean; ativo: boolean }>();
+  const sessoes = new Map<string, { tipo: 'super_admin' | 'admin_cliente'; sa: string | null; empresas: { tenant_id: string; usuario_id: string }[]; atual: string | null; teto: Date; revogada: boolean; ativo: boolean; criada: Date; uso: Date }>();
   const auditoria: LinhaAuditoriaAuth[] = [];
   const semFilial = new Set<string>();
   const consultas: string[] = [];
+  /** `sa_marcar_uso_portal` chamadas (ADR 0079 D4). */
+  const marcasDeUso: string[] = [];
   const empresasDe = (sid: string): EmpresaDaSessao[] => {
     const s = sessoes.get(sid);
     if (!s) return [];
@@ -56,8 +58,8 @@ function repositorioEmMemoria() {
     async abrirSessao(entrada: EntradaAbrirSessao) {
       const sid = randomUUID();
       const teto = new Date(relogio().getTime() + 8 * 3600_000);
-      if (entrada.tipo === 'super_admin') sessoes.set(sid, { tipo: 'super_admin', sa: entrada.super_admin_id, empresas: [], atual: null, teto, revogada: false, ativo: true });
-      else sessoes.set(sid, { tipo: 'admin_cliente', sa: null, empresas: entrada.empresas, atual: entrada.empresas.length === 1 ? entrada.empresas[0]!.tenant_id : null, teto, revogada: false, ativo: true });
+      if (entrada.tipo === 'super_admin') sessoes.set(sid, { tipo: 'super_admin', sa: entrada.super_admin_id, empresas: [], atual: null, teto, revogada: false, ativo: true, criada: relogio(), uso: relogio() });
+      else sessoes.set(sid, { tipo: 'admin_cliente', sa: null, empresas: entrada.empresas, atual: entrada.empresas.length === 1 ? entrada.empresas[0]!.tenant_id : null, teto, revogada: false, ativo: true, criada: relogio(), uso: relogio() });
       return { sessao_id: sid, expira_em: teto };
     },
     async escolherEmpresa(sid, tenantId) {
@@ -72,7 +74,14 @@ function repositorioEmMemoria() {
       const s = sessoes.get(sid);
       if (!s || s.revogada || !s.ativo || s.teto.getTime() <= relogio().getTime()) return null;
       const usuario = s.atual ? (s.empresas.find((e) => e.tenant_id === s.atual)?.usuario_id ?? null) : null;
-      return { tipo: s.tipo, super_admin_id: s.sa, tenant_id: s.atual, usuario_id: usuario, expira_em: s.teto, sem_filial: usuario !== null && semFilial.has(usuario) };
+      return { tipo: s.tipo, super_admin_id: s.sa, tenant_id: s.atual, usuario_id: usuario, expira_em: s.teto, criada_em: s.criada, ultimo_uso_em: s.uso, sem_filial: usuario !== null && semFilial.has(usuario) };
+    },
+    async marcarUso(sid) {
+      const s = sessoes.get(sid);
+      if (!s || s.revogada || s.teto.getTime() <= relogio().getTime()) throw Object.assign(new Error('sessão inválida'), { code: '28000' });
+      marcasDeUso.push(sid);
+      s.uso = relogio();
+      return s.uso;
     },
     async listarEmpresas(sid) {
       return empresasDe(sid);
@@ -127,7 +136,7 @@ function repositorioEmMemoria() {
       auditoria.push(l);
     },
   };
-  return { repo, contas, tentativas, usuarios, sessoes, auditoria, consultas, semFilial };
+  return { repo, contas, tentativas, usuarios, sessoes, auditoria, consultas, semFilial, marcasDeUso };
 }
 
 let mem: ReturnType<typeof repositorioEmMemoria>;
@@ -208,12 +217,12 @@ describe('ADR 0031: login do portal só com e-mail e senha', () => {
     expect(claims.tid).toBeUndefined();
     expect(claims.sub).toBe(claims.sid);
     // sem empresa: autenticarPortal devolve empresa nula
-    expect(await sa().autenticarPortal(bearer(r.token), banco, t0)).toEqual({ tipo: 'admin_cliente', sessao_id: claims.sid, empresa: null });
+    expect(await sa().autenticarPortal(bearer(r.token), banco, t0)).toMatchObject({ tipo: 'admin_cliente', sessao_id: claims.sid, empresa: null });
 
     const e = await sa().escolherEmpresa(ctx({ tenant_id: TENANT_B }, bearer(r.token)));
     expect(e.empresa).toMatchObject({ id: TENANT_B, nome: 'Beta' });
     expect(verificarTokenPlataforma(e.token, t0, SEGREDO)).toMatchObject({ typ: 'cli', tid: TENANT_B, sub: USU_B });
-    expect(await sa().autenticarPortal(bearer(e.token), banco, t0)).toEqual({ tipo: 'admin_cliente', sessao_id: claims.sid, empresa: { tenant_id: TENANT_B, usuario_id: USU_B } });
+    expect(await sa().autenticarPortal(bearer(e.token), banco, t0)).toMatchObject({ tipo: 'admin_cliente', sessao_id: claims.sid, empresa: { tenant_id: TENANT_B, usuario_id: USU_B } });
   });
 
   it('ADR 0031: admin com senhas diferentes em duas empresas só recebe a que conferiu', async () => {
@@ -550,5 +559,168 @@ describe('ADR 0075: usuário da sessão e troca da própria senha no portal', ()
     const r = await sa().login(ctx({ email: EMAIL, senha: SENHA }));
     const e = await falha(sa().trocarSenha(ctx({ senha_atual: SENHA, senha_nova: NOVA }, bearer(r.token))));
     expect([e.status, e.codigo]).toEqual([403, CODIGOS_PORTAL.empresaNaoPermitida]);
+  });
+});
+
+describe('RN-CORE-82: a sessão do portal expira por inatividade (60 min) e por teto (8 h) (ADR 0079 D4)', () => {
+  const MIN = 60_000;
+  const USO = { 'x-macuxi-uso': '1' };
+  type Claims = { sub: string; sid: string; tid?: string; sti?: number };
+  let inicio: Date;
+
+  /** Entra com 1 empresa e devolve a sessão; o relógio da fábrica em memória é o `t0`, que cada teste move com `irPara`. */
+  async function entrar(conta = contaAdmin(TENANT_A, USU_A, 'Alfa')) {
+    mem.contas.push(conta);
+    inicio = t0;
+    const r = await sa().login(ctx({ email: EMAIL, senha: SENHA }));
+    const claims = verificarTokenPlataforma(r.token, t0, SEGREDO)!;
+    return { r, claims, sid: claims.sid };
+  }
+  const irPara = (min: number) => {
+    t0 = new Date(inicio.getTime() + min * MIN);
+  };
+  /** Token de 15 min assinado no minuto `min` (o de verdade só dura 15 min). */
+  const tokenEm = (c: Claims, min: number, comSti = true) =>
+    assinarTokenPlataforma(
+      { sub: c.sub, sid: c.sid, typ: 'cli', tid: c.tid ?? null, ...(comSti ? { sti: c.sti ?? null } : {}) },
+      new Date(inicio.getTime() + min * MIN),
+      new Date(inicio.getTime() + (min + 15) * MIN),
+      SEGREDO,
+    );
+  async function autenticarEm(c: Claims, min: number, comUso = false) {
+    irPara(min);
+    return sa().autenticarPortal({ ...bearer(tokenEm(c, min)), ...(comUso ? USO : {}) }, banco, t0);
+  }
+
+  it('RN-CORE-82: o login devolve expira_inatividade_em (último uso + 60 min) e o token leva o início da sessão (sti)', async () => {
+    const { r, claims } = await entrar();
+    expect(r.expira_inatividade_em).toBe(new Date(inicio.getTime() + 60 * MIN).toISOString());
+    expect(claims.sti).toBe(Math.floor(inicio.getTime() / 1000));
+    expect(SessaoPortalSchema.safeParse(r).success).toBe(true);
+  });
+
+  it('RN-CORE-82: 59 min sem uso passa; 61 min sem uso é 401 SESSAO_INATIVA, a sessão é revogada (sa_revogar) e depois nada passa', async () => {
+    const { claims, sid } = await entrar();
+    expect(await autenticarEm(claims, 59)).toMatchObject({ tipo: 'admin_cliente', sessao_id: sid });
+    const x = await falha(autenticarEm(claims, 61));
+    expect([x.status, x.codigo, x.message]).toEqual([401, 'SESSAO_INATIVA', 'Sua sessão expirou por inatividade.']);
+    expect(mem.sessoes.get(sid)!.revogada).toBe(true);
+    expect(await autenticarEm(claims, 62)).toBeNull();
+  });
+
+  it('RN-CORE-82: o uso (x-macuxi-uso: 1) marca com sa_marcar_uso_portal e adia a inatividade; sem o cabeçalho não marca', async () => {
+    const { claims } = await entrar();
+    await autenticarEm(claims, 30, false);
+    await autenticarEm(claims, 40, false);
+    expect(mem.marcasDeUso).toEqual([]);
+    await autenticarEm(claims, 50, true);
+    expect(mem.marcasDeUso).toHaveLength(1);
+    expect(await autenticarEm(claims, 100)).not.toBeNull(); // 50 min depois da marca
+    expect((await falha(autenticarEm(claims, 111))).codigo).toBe('SESSAO_INATIVA'); // 61 min depois da marca
+  });
+
+  it('RN-CORE-82: o uso grava no máximo uma vez por minuto', async () => {
+    const { claims } = await entrar();
+    const usarEmSegundos = async (s: number) => {
+      t0 = new Date(inicio.getTime() + s * 1000);
+      await sa().autenticarPortal({ ...bearer(tokenEm(claims, 0)), ...USO }, banco, t0);
+    };
+    for (const s of [10, 59]) await usarEmSegundos(s);
+    expect(mem.marcasDeUso).toHaveLength(0);
+    for (const s of [60, 90, 119, 120]) await usarEmSegundos(s);
+    expect(mem.marcasDeUso).toHaveLength(2); // aos 60 s e aos 120 s
+  });
+
+  it('RN-CORE-82: a resposta do autenticarPortal traz as duas expirações (a API as põe nos cabeçalhos x-macuxi-expira-*)', async () => {
+    const { claims } = await entrar();
+    const quem = await autenticarEm(claims, 10, true);
+    expect(quem?.tipo === 'admin_cliente' ? quem.sessao_web : null).toEqual({
+      expira_inatividade_em: new Date(inicio.getTime() + 70 * MIN).toISOString(),
+      expira_teto_em: new Date(inicio.getTime() + 8 * 60 * MIN).toISOString(),
+    });
+  });
+
+  it('RN-CORE-82: 8 h desde o login é o teto mesmo com uso há pouco: 401 SESSAO_TETO, com a sessão fora do banco e com o token vencido (sti)', async () => {
+    const { claims } = await entrar();
+    for (let m = 50; m < 8 * 60; m += 50) await autenticarEm(claims, m, true);
+    expect(await autenticarEm(claims, 8 * 60 - 1, true)).not.toBeNull();
+    const x = await falha(autenticarEm(claims, 8 * 60, true));
+    expect([x.status, x.codigo, x.message]).toEqual([401, 'SESSAO_TETO', 'Sua sessão chegou ao limite de tempo. Entre novamente.']);
+    // token que já venceu pelo teto (o exp da sessão é o teto): o sti diz que foi o teto
+    irPara(8 * 60 + 5);
+    const velho = tokenEm(claims, 8 * 60 - 14);
+    expect((await falha(sa().autenticarPortal({ ...bearer(velho), ...USO }, banco, t0))).codigo).toBe('SESSAO_TETO');
+  });
+
+  it('RN-CORE-82: token de 15 min vencido antes do teto segue null (o navegador renova); token sem sti nunca diz teto', async () => {
+    const { claims } = await entrar();
+    irPara(30);
+    expect(await sa().autenticarPortal(bearer(tokenEm(claims, 5)), banco, t0)).toBeNull();
+    irPara(8 * 60 + 5);
+    const semSti = tokenEm(claims, 8 * 60 - 14, false);
+    expect(await sa().autenticarPortal(bearer(semSti), banco, t0)).toBeNull();
+    expect((await falha(sa().renovar(ctx({}, bearer(semSti))))).codigo).toBe(CODIGOS_PORTAL.sessao);
+  });
+
+  it('RN-CORE-82: renovar não conta como uso (nem marca) e confere a inatividade: 61 min sem uso é SESSAO_INATIVA', async () => {
+    const { claims, sid } = await entrar();
+    irPara(30);
+    const n = await sa().renovar(ctx({}, bearer(tokenEm(claims, 30))));
+    expect(mem.marcasDeUso).toEqual([]);
+    expect(n.expira_inatividade_em).toBe(new Date(inicio.getTime() + 60 * MIN).toISOString()); // continua o do login
+    expect(verificarTokenPlataforma(n.token, t0, SEGREDO)?.sti).toBe(claims.sti);
+    irPara(61);
+    const x = await falha(sa().renovar(ctx({}, bearer(tokenEm(claims, 61)))));
+    expect([x.status, x.codigo]).toEqual([401, 'SESSAO_INATIVA']);
+    expect(mem.sessoes.get(sid)!.revogada).toBe(true);
+  });
+
+  it('RN-CORE-82: renovar no teto de 8 h responde SESSAO_TETO (token vencido pelo teto)', async () => {
+    const { r } = await entrar();
+    irPara(8 * 60);
+    const x = await falha(sa().renovar(ctx({}, bearer(r.token))));
+    expect([x.status, x.codigo]).toEqual([401, 'SESSAO_TETO']);
+  });
+
+  it('RN-CORE-82: o "Continuar" conta como uso na hora, devolve a sessão com o token novo e as expirações novas', async () => {
+    const { claims } = await entrar();
+    irPara(58);
+    const n = await sa().continuar(ctx({}, bearer(tokenEm(claims, 58))));
+    expect(mem.marcasDeUso).toHaveLength(1);
+    expect(SessaoPortalSchema.safeParse(n).success).toBe(true);
+    expect(n.expira_inatividade_em).toBe(new Date(inicio.getTime() + 118 * MIN).toISOString());
+    expect(verificarTokenPlataforma(n.token, t0, SEGREDO)).toMatchObject({ sid: claims.sid, sti: claims.sti });
+    expect(await autenticarEm(claims, 100)).not.toBeNull(); // 42 min depois do "Continuar"
+  });
+
+  it('RN-CORE-82: o "Continuar" depois de 61 min é SESSAO_INATIVA e, no teto, SESSAO_TETO (sem "Continuar")', async () => {
+    const { claims } = await entrar();
+    irPara(61);
+    expect((await falha(sa().continuar(ctx({}, bearer(tokenEm(claims, 61)))))).codigo).toBe('SESSAO_INATIVA');
+    t0 = new Date('2026-11-08T12:00:00Z');
+    const outra = await entrar(contaAdmin(TENANT_B, USU_B, 'Beta'));
+    irPara(8 * 60);
+    expect((await falha(sa().continuar(ctx({}, bearer(outra.r.token))))).codigo).toBe('SESSAO_TETO');
+  });
+
+  it('RN-CORE-82: sair funciona mesmo com a sessão inativa (a pessoa só quer sair)', async () => {
+    const { claims, sid } = await entrar();
+    irPara(90);
+    await sa().sair(ctx({}, bearer(tokenEm(claims, 90))));
+    expect(mem.sessoes.get(sid)!.revogada).toBe(true);
+  });
+
+  it('RN-CORE-82: multi-tenant — a sessão inativa de uma empresa não revoga nem marca a de outra', async () => {
+    const a = await entrar();
+    const inicioA = inicio;
+    mem.contas.push({ ...contaAdmin(TENANT_B, USU_B, 'Beta'), email: 'beto@cliente.com.br' });
+    const b = await sa().login(ctx({ email: 'beto@cliente.com.br', senha: SENHA }));
+    const cb = verificarTokenPlataforma(b.token, t0, SEGREDO)!;
+    inicio = inicioA;
+    await autenticarEm(cb, 30, true);
+    expect((await falha(autenticarEm(a.claims, 61))).codigo).toBe('SESSAO_INATIVA');
+    expect(mem.sessoes.get(a.sid)!.revogada).toBe(true);
+    expect(mem.sessoes.get(cb.sid)!.revogada).toBe(false);
+    expect(await autenticarEm(cb, 70)).not.toBeNull(); // 40 min depois da marca de 30 min
   });
 });

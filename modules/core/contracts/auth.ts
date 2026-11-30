@@ -10,7 +10,16 @@
  * - Refresh: opaco, rotativo (cada um vale uma vez), 30 dias; formato `<tenant_id>.<segredo>`.
  */
 import { UFS_BRASIL } from '@macuxi/comum/endereco';
-import { APPS_COM_LOGIN, CODIGO_PERFIL_FORA_DO_APP, PERFIS } from '@macuxi/platform-sdk';
+import {
+  APPS_COM_LOGIN,
+  CODIGO_PERFIL_FORA_DO_APP,
+  CODIGO_SESSAO_INATIVA,
+  CODIGO_SESSAO_TETO,
+  ExpiracoesSessaoSchema,
+  MENSAGEM_SESSAO_INATIVA,
+  MENSAGEM_SESSAO_TETO,
+  PERFIS,
+} from '@macuxi/platform-sdk';
 import { z } from 'zod';
 
 export const PerfilSchema = z.enum(PERFIS);
@@ -69,7 +78,11 @@ export const SessaoRespostaSchema = z
 export type SessaoResposta = z.infer<typeof SessaoRespostaSchema>;
 
 /** BKO (T-0117, ADR 0038): em modo cookie o token de renovação viaja em cookie httpOnly, nunca no corpo. */
-export const SessaoWebRespostaSchema = SessaoRespostaSchema.omit({ refresh_token: true });
+export const SessaoWebRespostaSchema = SessaoRespostaSchema.omit({ refresh_token: true }).extend({
+  /** ADR 0079 D5 (aditivo, só no canal `web`; ausente no app): quando a sessão acaba sem uso e o teto de 12 h (ISO UTC). */
+  expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
+  expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
+});
 export type SessaoWebResposta = z.infer<typeof SessaoWebRespostaSchema>;
 
 export const RefreshRequestSchema = z.object({ refresh_token: z.string().min(10).max(200), dispositivo_id: z.string().uuid().optional() }).strict();
@@ -80,7 +93,11 @@ export const RefreshRespostaSchema = z
   .object({ access_token: z.string().min(1), token_type: z.literal('Bearer'), expires_in: z.number().int().positive(), refresh_token: z.string().min(1) })
   .strict();
 export type RefreshResposta = z.infer<typeof RefreshRespostaSchema>;
-export const RefreshWebRespostaSchema = RefreshRespostaSchema.omit({ refresh_token: true });
+export const RefreshWebRespostaSchema = RefreshRespostaSchema.omit({ refresh_token: true }).extend({
+  /** ADR 0079 D5 (aditivo, só no canal `web`; ausente no app). O `refresh` não conta como uso: as datas são as da sessão como estava. */
+  expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
+  expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
+});
 export type RefreshWebResposta = z.infer<typeof RefreshWebRespostaSchema>;
 
 export const LogoutRequestSchema = z.object({ refresh_token: z.string().min(10).max(200) }).strict();
@@ -102,7 +119,19 @@ export const CODIGOS_AUTH = {
   perfilForaDoApp: CODIGO_PERFIL_FORA_DO_APP,
   /** 403 — só depois de senha certa (ADR 0078, D3): a empresa está suspensa; sem sessão e sem `ultimo_login_em`. */
   empresaSuspensa: 'EMPRESA_SUSPENSA',
+  /** 401 (RN-CORE-82, ADR 0079): BKO sem uso por mais de 60 min; a família da sessão foi encerrada. Sem renovar: voltar ao Entrar. */
+  sessaoInativa: CODIGO_SESSAO_INATIVA,
+  /** 401 (RN-CORE-82, ADR 0079): BKO no teto de 12 h desde o login (no portal, 8 h; o mesmo código). Sem "Continuar". */
+  sessaoTeto: CODIGO_SESSAO_TETO,
 } as const;
+
+export { MENSAGEM_SESSAO_INATIVA, MENSAGEM_SESSAO_TETO };
+
+/** Rota "Continuar" do aviso "Sua sessão vai expirar" (BKO): conta como uso na hora e devolve as duas expirações. Pública no sentido do roteador: lê o Bearer do acesso. */
+export const ROTA_CONTINUAR_SESSAO = '/v1/auth/continuar';
+/** Resposta de `POST /v1/auth/continuar` (ADR 0079 D5). */
+export const SessaoAtividadeSchema = ExpiracoesSessaoSchema.strict();
+export type SessaoAtividade = z.infer<typeof SessaoAtividadeSchema>;
 
 export const MENSAGEM_EMPRESA_SUSPENSA = 'Sua empresa está suspensa. Fale com o administrador da Macuxi.';
 

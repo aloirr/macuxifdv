@@ -60,6 +60,19 @@ export interface SessaoRefresh {
   expira_em: Date;
   usado_em: Date | null;
   revogado_em: Date | null;
+  /** ADR 0079 (0113): `web` = BKO (expira por inatividade); `app` = Campo e Gestão (não expira). */
+  canal: CanalDaSessao;
+  iniciada_em: Date | null;
+  ultimo_uso_em: Date | null;
+}
+
+export type CanalDaSessao = 'app' | 'web';
+
+/** Início e último uso da família web (ADR 0079 D3); a linha viva é a última da família. */
+export interface SessaoWebDaFamilia {
+  canal: CanalDaSessao;
+  iniciada_em: Date;
+  ultimo_uso_em: Date;
 }
 
 export interface NovaSessao {
@@ -69,6 +82,10 @@ export interface NovaSessao {
   token_hash: string;
   dispositivo_id: string | null;
   expira_em: Date;
+  /** Canal `web`: `iniciada_em` e `ultimo_uso_em` obrigatórios (check 0113). Ausente = `app`. */
+  canal?: CanalDaSessao;
+  iniciada_em?: Date | null;
+  ultimo_uso_em?: Date | null;
 }
 
 export interface TenantLogin {
@@ -98,6 +115,10 @@ export interface RepositorioTenant {
   sessaoPorHash(hash: string): Promise<SessaoRefresh | null>;
   marcarSessaoUsada(id: string, agora: Date): Promise<void>;
   revogarFamilia(familiaId: string, agora: Date): Promise<void>;
+  /** ADR 0079 D3: a linha viva (não usada, não revogada) da família web; `null` = sem linha viva ou canal `app`. */
+  sessaoWebDaFamilia(familiaId: string): Promise<SessaoWebDaFamilia | null>;
+  /** ADR 0079 D3: grava o último uso em todas as linhas web não revogadas da família (nunca antes do início). */
+  marcarUsoDaFamilia(familiaId: string, agora: Date): Promise<void>;
   /** Nome e fuso do tenant DA SESSÃO (RLS), pela transação corrente — sem pedir 2ª conexão ao pool (troca de senha, RN-CORE-34). */
   tenantDaSessao(): Promise<TenantExibicao | null>;
   /** T-0094: senha definitiva nova — limpa a temporária e o prazo, zera tentativas, sobe a `sessao_versao` e revoga TODOS os refresh do usuário. Devolve a versão nova. */
@@ -183,14 +204,14 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     },
     async criarSessao(s) {
       await comAparelho(db.query(
-        `insert into core.sessao (id, tenant_id, usuario_id, familia_id, token_hash, dispositivo_id, expira_em)
-         values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6)`,
-        [s.id, s.usuario_id, s.familia_id, s.token_hash, s.dispositivo_id, s.expira_em],
+        `insert into core.sessao (id, tenant_id, usuario_id, familia_id, token_hash, dispositivo_id, expira_em, canal, iniciada_em, ultimo_uso_em)
+         values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [s.id, s.usuario_id, s.familia_id, s.token_hash, s.dispositivo_id, s.expira_em, s.canal ?? 'app', s.iniciada_em ?? null, s.ultimo_uso_em ?? null],
       ));
     },
     async sessaoPorHash(hash) {
       const r = await db.query<Record<string, unknown>>(
-        'select id, usuario_id, familia_id, dispositivo_id, expira_em, usado_em, revogado_em from core.sessao where token_hash = $1 and deleted_at is null',
+        'select id, usuario_id, familia_id, dispositivo_id, expira_em, usado_em, revogado_em, canal, iniciada_em, ultimo_uso_em from core.sessao where token_hash = $1 and deleted_at is null',
         [hash],
       );
       const l = r.rows[0];
@@ -203,7 +224,27 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
         expira_em: data(l.expira_em) as Date,
         usado_em: data(l.usado_em),
         revogado_em: data(l.revogado_em),
+        canal: l.canal === 'web' ? 'web' : 'app',
+        iniciada_em: data(l.iniciada_em),
+        ultimo_uso_em: data(l.ultimo_uso_em),
       };
+    },
+    async sessaoWebDaFamilia(familiaId) {
+      const r = await db.query<Record<string, unknown>>(
+        `select canal, iniciada_em, ultimo_uso_em from core.sessao
+          where familia_id = $1 and canal = 'web' and usado_em is null and revogado_em is null and deleted_at is null
+          order by created_at desc limit 1`,
+        [familiaId],
+      );
+      const l = r.rows[0];
+      return l ? { canal: 'web', iniciada_em: data(l.iniciada_em) as Date, ultimo_uso_em: data(l.ultimo_uso_em) as Date } : null;
+    },
+    async marcarUsoDaFamilia(familiaId, agora) {
+      await db.query(
+        `update core.sessao set ultimo_uso_em = greatest($2::timestamptz, iniciada_em, ultimo_uso_em)
+          where familia_id = $1 and canal = 'web' and revogado_em is null and deleted_at is null`,
+        [familiaId, agora],
+      );
     },
     async marcarSessaoUsada(id, agora) {
       await db.query('update core.sessao set usado_em = $2 where id = $1', [id, agora]);
