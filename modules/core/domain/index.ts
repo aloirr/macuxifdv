@@ -83,3 +83,4 @@ export * from './geocodificacao-cliente';
 export * from './cliente-vinculo-erp';
 export * from './cliente-pre-cadastro';
 export * from './pre-cadastro-campos';
+export * from './link-fixo-app';

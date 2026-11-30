@@ -182,3 +182,5 @@ export { bloqueioPorTentativas } from '../domain/auth';
 /** 423 único do portal por tentativas (RN-CORE-31); lança `ErroHttpModulo` do platform-sdk. */
 export { exigirChaveLivre } from './bloqueio-portal';
 export { gerarSenhaTemporaria } from '../domain/acesso-senha';
+/** T-0219 (RN-CORE-67, PS3): a subida da API e a CLI conferem o destino do link fixo do app (a fronteira não deixa o `apps/api` importar o domain). */
+export { destinoDoLinkFixo } from '../domain/link-fixo-app';
