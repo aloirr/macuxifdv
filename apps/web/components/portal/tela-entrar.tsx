@@ -3,7 +3,8 @@
 /**
  * Entrada do portal (T-0093; ADR 0031; spec docs/design/portal-entrar.md §1 e §4): só e-mail e senha → `POST
  * /v1/plataforma/auth/login` → `SessaoPortal`. Time da Macuxi → Empresas (ou a página de onde a guarda mandou); admin do cliente
- * com 1 empresa → direto nela; com 2+ → "Escolha a empresa". Sem primeiro acesso, convite, código de 6 dígitos nem recuperação.
+ * → direto na empresa dele (T-0209, ADR 0078: o e-mail pertence a uma empresa só; a escolha da empresa fica para o time da
+ * Macuxi, que administra todas). Sem primeiro acesso, convite, código de 6 dígitos nem recuperação. T-0204: rodapé legal no pé.
  * T-0094: admin com a senha ainda temporária recebe 403 `SENHA_A_TROCAR` e a frase manda criar a senha no backoffice.
  * A senha nunca vai ao `sessionStorage` nem a log; é limpa depois de cada tentativa. testIDs: entrar.*.
  */
@@ -35,7 +36,7 @@ export const TEXTOS_ENTRAR = Object.freeze({
   titulo: 'Entrar',
   esqueceu: 'Esqueceu a senha? Use "Esqueci a senha" no backoffice.',
   vazio: 'Informe o e-mail e a senha.',
-  credenciais: 'E-mail ou senha incorretos.',
+  credenciais: 'E-mail ou senha inválidos.',
   /** T-0094 (RN-CORE-34; spec ciclo-de-senha §7): a senha conferiu, mas ainda é a temporária; a troca é no backoffice. */
   senhaATrocar: 'Crie a sua senha no backoffice antes de entrar aqui.',
 });
@@ -109,7 +110,7 @@ export function TelaEntrar() {
   };
 
   return (
-    <MolduraEstreita testId="entrar.tela">
+    <MolduraEstreita testId="entrar.tela" rodapeLegal>
       <form onSubmit={(e) => void entrar(e)} noValidate className="flex flex-col gap-4">
         {/* sem subtítulo: a Marca, logo acima do cartão, já diz "Portal de implantação · Macuxi FDV" (R-20261107-174216 🟡 1) */}
         <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ENTRAR.titulo}</h1>

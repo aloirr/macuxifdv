@@ -49,6 +49,7 @@ import {
   type GrupoMenuBko,
   type ItemMenuBko,
 } from '@/lib/menu-bko';
+import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
 import { SHELL_WEB } from '@/lib/modulos';
 import { ehRotaParametros, secoesParametros } from '@/lib/parametros';
@@ -434,6 +435,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (estadoSessao === 'ir_ao_login') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [estadoSessao, router, pathname]);
+  // T-0209 (ADR 0078 D4): quem já estava dentro continua; só a chave antiga do código da empresa sai do navegador
+  useEffect(() => esquecerCodigoDaEmpresa(), []);
 
   // menu: só o Core enquanto `/v1/me/modulos` carrega; o miolo (páginas, que decidem 404) espera os efetivos (D-B30)
   // ADR 0060: menu novo (Parâmetros, grupos de módulo, vitrine) ligado com a rota `/parametros`; `modulosContratados` só
@@ -573,15 +576,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Trocar a senha" do BKO (só na API real; a demonstração não tem a rota): o código da empresa vem da sessão (login da v1.0.34
- * em diante; antes disso a gaveta pede) e a sessão nova substitui a atual (a troca revoga as antigas).
+ * "Trocar a senha" do BKO (só na API real; a demonstração não tem a rota): vai o e-mail da sessão (T-0209: a empresa vem do
+ * usuário) e a sessão nova substitui a atual (a troca revoga as antigas).
  */
 function trocaDeSenhaDoBko(u: UsuarioSessao): TrocaDeSenhaNoMenu | undefined {
   if (MODO_API !== 'v1') return undefined;
   return {
-    pedirCodigo: !u.codigoEmpresa,
     enviar: async (p: PedidoDeTroca) => {
-      const corpo = TrocarSenhaRequestSchema.parse({ codigo_empresa: p.codigo_empresa ?? u.codigoEmpresa, email: u.email, senha_atual: p.senha_atual, senha_nova: p.senha_nova, app: 'web' });
+      const corpo = TrocarSenhaRequestSchema.parse({ email: u.email, senha_atual: p.senha_atual, senha_nova: p.senha_nova, app: 'web' });
       salvarSessaoReal(await pedirTrocaDeSenha(corpo, { semToken: true }));
       return true;
     },

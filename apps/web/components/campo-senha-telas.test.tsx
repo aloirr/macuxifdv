@@ -27,7 +27,7 @@ vi.mock('@macuxi/ui/web', async (original) => ({
   useToast: () => () => undefined,
 }));
 
-import { CrieSuaSenha } from './ciclo-senha';
+import { CrieSuaSenha, EsqueciSenha } from './ciclo-senha';
 import { LoginScreen, safeNext } from './login-screen';
 import { TelaEntrar } from './portal/tela-entrar';
 
@@ -38,7 +38,7 @@ describe('campo de senha com olho (CampoSenha do kit)', () => {
     const html = renderToStaticMarkup(<LoginScreen />);
     expect(html).toMatch(/<button[^>]*data-testid="login\.entrar"[^>]*disabled=""|<button[^>]*disabled=""[^>]*data-testid="login\.entrar"/);
     // o que se digitasse antes de hidratar sumiria: os campos só aceitam texto com o React no ar
-    for (const t of ['login.codigo-empresa', 'login.email', 'login.senha']) expect(html).toMatch(new RegExp(`<input[^>]*(data-testid="${t}"[^>]*readOnly=""|readOnly=""[^>]*data-testid="${t}")`));
+    for (const t of ['login.email', 'login.senha']) expect(html).toMatch(new RegExp(`<input[^>]*(data-testid="${t}"[^>]*readOnly=""|readOnly=""[^>]*data-testid="${t}")`));
   });
   it('login do BKO: senha oculta, olho "Mostrar senha" e current-password', () => {
     const html = renderToStaticMarkup(<LoginScreen />);
@@ -50,7 +50,7 @@ describe('campo de senha com olho (CampoSenha do kit)', () => {
   });
 
   it('"Crie sua senha": um olho só, no "Senha nova", e os dois campos new-password', () => {
-    const html = renderToStaticMarkup(<CrieSuaSenha codigoEmpresa="ACME01" email="ana@empresa.com.br" motivo="primeiro_acesso" onSalvar={async () => undefined} onVoltarAoLogin={() => undefined} />);
+    const html = renderToStaticMarkup(<CrieSuaSenha email="ana@empresa.com.br" motivo="primeiro_acesso" onSalvar={async () => undefined} onVoltarAoLogin={() => undefined} />);
     expect(html).toContain('data-testid="crie-senha.nova.olho"');
     expect(html).not.toContain('crie-senha.repita.olho');
     expect(contar(html, 'aria-label="Mostrar senha"')).toBe(1);
@@ -76,6 +76,40 @@ describe('campo de senha com olho (CampoSenha do kit)', () => {
       expect(input).toContain('autoCorrect="off"');
       expect(input).toContain('spellCheck="false"');
     }
+  });
+});
+
+describe('T-0209 e T-0204: entrada só com e-mail e senha, com o rodapé legal no Entrar', () => {
+  const semEmpresa = (html: string) => {
+    expect(html).not.toMatch(/[Cc]ódigo da empresa|codigo-empresa|código da sua empresa/);
+  };
+  it('BKO, Entrar: sem o campo e sem o subtítulo do código; rodapé legal depois do formulário', () => {
+    const html = renderToStaticMarkup(<LoginScreen />);
+    semEmpresa(html);
+    expect(html).toContain('data-testid="login.email"');
+    expect(html).toContain('data-testid="rodape-legal"');
+    expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="login.tela"'));
+    // Termos e Privacidade ainda sem endereço: só "© <ano> Macuxi"
+    expect(html).toMatch(/© \d{4} Macuxi/);
+    expect(html).not.toMatch(/Termos de uso|Política de privacidade/);
+  });
+  it('BKO, Crie sua senha: só o e-mail de quem entra, sem rodapé legal', () => {
+    const html = renderToStaticMarkup(<CrieSuaSenha email="ana@empresa.com.br" motivo="primeiro_acesso" onSalvar={async () => undefined} onVoltarAoLogin={() => undefined} />);
+    semEmpresa(html);
+    expect(html).toMatch(/data-testid="crie-senha.quem"[^>]*>ana@empresa.com.br</);
+    expect(html).not.toContain('rodape-legal');
+  });
+  it('BKO, Esqueci a senha: só o e-mail, sem a instrução de cima e sem rodapé legal', () => {
+    const html = renderToStaticMarkup(<EsqueciSenha email="ana@empresa.com.br" onPedir={async () => undefined} onVoltarAoLogin={() => undefined} />);
+    semEmpresa(html);
+    expect(html).toContain('data-testid="esqueci.email"');
+    expect(html).not.toContain('rodape-legal');
+  });
+  it('portal, Entrar: rodapé legal no pé da moldura', () => {
+    const html = renderToStaticMarkup(<TelaEntrar />);
+    semEmpresa(html);
+    expect(html).toContain('data-testid="rodape-legal"');
+    expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="entrar.entrar"'));
   });
 });
 

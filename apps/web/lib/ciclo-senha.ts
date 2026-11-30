@@ -77,7 +77,7 @@ export function resultadoDoErroDaTroca(e: unknown, senhaNova: string): Resultado
 
 /**
  * Erro do `POST /auth/senha/esqueci` → texto embaixo do botão, ou `null` = mostrar a confirmação de sempre. Erro de formato do
- * pedido (400, código da empresa fora do padrão) também vira a confirmação: a resposta nunca revela se o cadastro existe.
+ * pedido (400, e-mail fora do padrão) também vira a confirmação: a resposta nunca revela se o cadastro existe.
  */
 export function mensagemDoEsqueci(e: unknown): string | null {
   const x = comoErro(e);

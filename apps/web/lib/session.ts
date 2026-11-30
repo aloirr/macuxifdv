@@ -31,8 +31,6 @@ export interface UsuarioSessao extends Partial<Omit<FakeUser, 'id' | 'name' | 'e
   /** Nome e fuso do tenant (login real; na demo vêm de `GET /me`). */
   empresa?: string;
   fuso?: string;
-  /** Código da empresa do login (v1.0.34: o "Trocar a senha" do menu do usuário manda; sessões antigas não têm e a gaveta pede). */
-  codigoEmpresa?: string;
 }
 
 export function usuarioDaFaseM(u: FakeUser): UsuarioSessao & FakeUser {
@@ -63,7 +61,7 @@ export async function pedirTrocaDeSenha(corpo: TrocarSenhaRequest, opcoes: { sem
 
 /** Login real do Core: o acesso (na aba) e o usuário com a empresa. O token de renovação já está no cookie httpOnly. */
 export function salvarSessaoReal(s: SessaoWebResposta) {
-  const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, empresa: s.tenant.nome, fuso: s.tenant.fuso, codigoEmpresa: s.tenant.codigo };
+  const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, empresa: s.tenant.nome, fuso: s.tenant.fuso };
   saveSession(s.access_token, usuario);
 }
 

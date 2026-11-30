@@ -92,11 +92,13 @@ describe('"Esqueci a senha" (§3)', () => {
     expect(TEXTOS_ESQUECI.confirmacao).toBe(MENSAGEM_ESQUECI_SENHA);
     expect(TEXTOS_ESQUECI.confirmacao).not.toMatch(/@|Enviamos para/);
   });
-  it('validação antes de enviar (validarEsqueci do Core, por campo; a tela mostra a do primeiro campo)', () => {
-    expect(validarEsqueci({ codigo_empresa: '', email: 'a@b.com' })).toEqual({ codigo_empresa: 'Informe o código da empresa e o e-mail.' });
-    expect(validarEsqueci({ codigo_empresa: 'AM4821', email: ' ' })).toEqual({ email: 'Informe o código da empresa e o e-mail.' });
-    expect(validarEsqueci({ codigo_empresa: 'AM4821', email: 'ab.com' })).toEqual({ email: 'Informe um e-mail válido, como nome@empresa.com.br.' });
-    expect(validarEsqueci({ codigo_empresa: 'AM4821', email: 'a@b.com' })).toEqual({});
+  it('T-0209: a resposta é a frase aprovada, sem prefixo', () => {
+    expect(TEXTOS_ESQUECI.confirmacao).toBe('Se o e-mail estiver cadastrado, enviamos as instruções.');
+  });
+  it('validação antes de enviar (validarEsqueci do Core): só o e-mail, nada da empresa', () => {
+    expect(validarEsqueci({ email: ' ' })).toEqual({ email: expect.not.stringMatching(/código|empresa/i) });
+    expect(validarEsqueci({ email: 'ab.com' })).toEqual({ email: 'Informe um e-mail válido, como nome@empresa.com.br.' });
+    expect(validarEsqueci({ email: 'a@b.com' })).toEqual({});
   });
   it('erros: 429 em minutos (mínimo 1), sem rede, 5xx; 400 = a mesma confirmação (não revela nada)', () => {
     expect(mensagemDoEsqueci(erro(429, 'MUITAS_TENTATIVAS', { retry_after_s: 61 }))).toBe('Muitos pedidos seguidos. Tente de novo em 2 minutos.');
@@ -136,12 +138,11 @@ describe('RN-CORE-33: 403 PERFIL_SEM_BKO durante o uso encerra a sessão', () =>
 describe('a senha nunca vai a storage, URL ou log (conferência do código das telas)', () => {
   const fonte = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
   const telas = { login: fonte('../components/login-screen.tsx'), ciclo: fonte('../components/ciclo-senha.tsx'), lib: fonte('./ciclo-senha.ts') };
-  it('só o código da empresa vai ao localStorage; nada vai ao sessionStorage; nada de console', () => {
+  it('nada vai ao localStorage nem ao sessionStorage (T-0209: nem o código da empresa); nada de console', () => {
     for (const [nome, t] of Object.entries(telas)) {
       expect({ nome, sessionStorage: /sessionStorage\s*\./.test(t) }).toEqual({ nome, sessionStorage: false });
       expect({ nome, console: /\bconsole\s*\./.test(t) }).toEqual({ nome, console: false });
-      const gravacoes = [...t.matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => m[1]?.trim());
-      expect(gravacoes.every((k) => k === 'CHAVE_CODIGO_EMPRESA')).toBe(true);
+      expect({ nome, localStorage: /localStorage\.setItem\(/.test(t) }).toEqual({ nome, localStorage: false });
     }
   });
   it('a troca leva a senha atual só no corpo do POST (nunca em query nem no endereço)', () => {

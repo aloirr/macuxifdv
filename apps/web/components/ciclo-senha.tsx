@@ -2,7 +2,7 @@
 
 /**
  * Telas do ciclo de senha do BKO, na moldura do login (T-0094; RN-CORE-32/34; spec docs/design/ciclo-de-senha.md §2 e §3).
- * - `CrieSuaSenha`: troca obrigatória depois do 403 `SENHA_A_TROCAR`. Recebe do login o código da empresa, o e-mail e o motivo;
+ * - `CrieSuaSenha`: troca obrigatória depois do 403 `SENHA_A_TROCAR`. Recebe do login o e-mail e o motivo (T-0209: sem a empresa);
  *   a senha usada no login NÃO entra aqui: quem chama a API é o login (`onSalvar(senhaNova)`), que a guarda só na memória.
  *   Nada abre antes: a sessão só existe depois da resposta do `POST /auth/senha/trocar`.
  * - `EsqueciSenha`: pede a senha temporária; a confirmação é sempre a mesma (`info`), exista ou não o cadastro.
@@ -11,7 +11,6 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  CODIGO_EMPRESA_TAMANHO,
   faltasNaSenha,
   mensagemDaSenha,
   repeticaoDaSenha,
@@ -49,7 +48,6 @@ function useSemInternet(): boolean {
 }
 
 export interface PropsCrieSuaSenha {
-  codigoEmpresa: string;
   email: string;
   motivo: DetalhesSenhaATrocar['motivo'];
   /** Chama `POST /auth/senha/trocar` com a senha guardada pelo login; lança o erro da API (a tela decide pela tabela do §2). */
@@ -58,7 +56,7 @@ export interface PropsCrieSuaSenha {
   onVoltarAoLogin: (mensagem?: string) => void;
 }
 
-export function CrieSuaSenha({ codigoEmpresa, email, motivo, onSalvar, onVoltarAoLogin }: PropsCrieSuaSenha) {
+export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin }: PropsCrieSuaSenha) {
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
   const [mostrar, setMostrar] = useState(false);
@@ -106,7 +104,7 @@ export function CrieSuaSenha({ codigoEmpresa, email, motivo, onSalvar, onVoltarA
         <h1 className="m-0 text-[24px] font-bold">{TEXTOS_CRIE_SENHA.titulo}</h1>
         <span className="text-[13px] text-ink-2">{subtituloDaTroca(motivo)}</span>
         <span data-testid="crie-senha.quem" className="text-[13px] text-ink-2">
-          {email} · {codigoEmpresa}
+          {email}
         </span>
       </div>
       {erro && (
@@ -157,42 +155,37 @@ export function CrieSuaSenha({ codigoEmpresa, email, motivo, onSalvar, onVoltarA
 }
 
 export interface PropsEsqueciSenha {
-  codigoEmpresa: string;
   email: string;
   /** Chama `POST /auth/senha/esqueci`; lança o erro da API ou de rede. */
-  onPedir: (c: { codigo_empresa: string; email: string }) => Promise<void>;
-  /** Volta ao login com o código e o e-mail preenchidos. */
-  onVoltarAoLogin: (c: { codigo_empresa: string; email: string }) => void;
+  onPedir: (c: { email: string }) => Promise<void>;
+  /** Volta ao login com o e-mail preenchido. */
+  onVoltarAoLogin: (c: { email: string }) => void;
 }
 
-export function EsqueciSenha({ codigoEmpresa, email: emailInicial, onPedir, onVoltarAoLogin }: PropsEsqueciSenha) {
-  const [codigo, setCodigo] = useState(codigoEmpresa);
+/** "Esqueci a senha" (T-0209, docs/design/v1044-entrada-sem-empresa.md §3): só o e-mail; a resposta é sempre a mesma. */
+export function EsqueciSenha({ email: emailInicial, onPedir, onVoltarAoLogin }: PropsEsqueciSenha) {
   const [email, setEmail] = useState(emailInicial);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [pedido, setPedido] = useState(false);
-  const codigoRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
-  // foco no primeiro campo vazio
   useEffect(() => {
-    if (!codigoEmpresa.trim()) codigoRef.current?.focus();
-    else emailRef.current?.focus();
-  }, [codigoEmpresa]);
+    emailRef.current?.focus();
+  }, []);
 
-  const voltar = () => onVoltarAoLogin({ codigo_empresa: codigo.trim(), email: email.trim() });
+  const voltar = () => onVoltarAoLogin({ email: email.trim() });
 
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (enviando) return;
-    // uma frase só, embaixo do botão: a do primeiro campo com problema (validarEsqueci do Core, por campo)
-    const erros = validarEsqueci({ codigo_empresa: codigo, email });
-    const invalido = erros.codigo_empresa ?? erros.email ?? null;
+    // uma frase só, embaixo do botão (validarEsqueci do Core)
+    const invalido = validarEsqueci({ email }).email ?? null;
     setErro(invalido);
     if (invalido) return;
     setEnviando(true);
     try {
-      await onPedir({ codigo_empresa: codigo.trim(), email: email.trim() });
+      await onPedir({ email: email.trim() });
       setPedido(true);
     } catch (x) {
       const m = mensagemDoEsqueci(x);
@@ -221,11 +214,7 @@ export function EsqueciSenha({ codigoEmpresa, email: emailInicial, onPedir, onVo
 
   return (
     <form data-testid="esqueci.tela" onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
-        <span className="text-[13px] text-ink-2">{TEXTOS_ESQUECI.instrucao}</span>
-      </div>
-      <Campo rotulo="Código da empresa" ref={codigoRef} testId="esqueci.codigo-empresa" type="text" autoComplete="organization" maxLength={CODIGO_EMPRESA_TAMANHO} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+      <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
       <Campo rotulo="E-mail" ref={emailRef} testId="esqueci.email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Button data-testid="esqueci.enviar" type="submit" variant="primary" disabled={enviando}>
         {enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar}

@@ -808,7 +808,7 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     const conta = CONTAS_FALSAS[c.email];
     if (conta === undefined || c.senha === 'errada') {
       falhas.set(c.email, (falhas.get(c.email) ?? 0) + 1);
-      return erro(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos. Confira e tente de novo.');
+      return erro(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha inválidos.');
     }
     falhas.delete(c.email);
     const base: Estado = { ...e, empresas: [...e.empresas, ...empresasIniciais().filter((x) => !e.empresas.some((y) => y.id === x.id))] };
