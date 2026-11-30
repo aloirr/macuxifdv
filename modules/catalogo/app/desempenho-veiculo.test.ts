@@ -1,5 +1,5 @@
 /**
- * RN-CAT-22 (decisão 2 A, v1.0.44): 20 mil produtos com aplicação em texto, SQLite real; tetos e alertas no critério 9 de `docs/desenho/filtro-veiculo.md`.
+ * RN-CAT-22 (decisão 129 A, v1.0.44): 20 mil produtos com aplicação em texto, SQLite real; tetos e alertas no critério 9 de `docs/desenho/filtro-veiculo.md`.
  */
 import { criarArmazenamentoSqlite, type LinhaSync } from '@macuxi/platform-sdk';
 import { criarDriverNode } from '@macuxi/platform-sdk/sqlite-node';
@@ -15,7 +15,7 @@ const base = { updated_at: '2026-11-01T00:00:00.000000Z', deleted_at: null, exte
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const N_PRODUTOS = 20_000;
 const FATOR_LIDO = Number(process.env.MACUXI_FATOR_DESEMPENHO ?? 1);
-// qualquer número finito > 0 multiplica os tetos (abaixo de 1 aperta); inválido, 0 ou negativo vale 1
+// qualquer número finito > 0 multiplica os tetos (abaixo de 1 aperta)
 const FATOR = Number.isFinite(FATOR_LIDO) && FATOR_LIDO > 0 ? FATOR_LIDO : 1;
 const ESTRITO = process.env.MACUXI_DESEMPENHO === '1';
 const ALERTA_LISTA_MS = 300;
@@ -58,7 +58,7 @@ function gerar() {
 
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * 0.95) - 1]!;
 
-describe('RN-CAT-22: lista filtrada por veículo com 20 mil produtos (desenho §7, critério 9)', { timeout: 300_000 }, () => {
+describe('RN-CAT-22: lista filtrada por veículo com 20 mil produtos', { timeout: 300_000 }, () => {
   it('RN-CAT-22: lista com veículo e troca de nível dentro do teto (p95)', async () => {
     const t0 = performance.now();
     const dados = gerar();
@@ -150,7 +150,6 @@ describe('RN-CAT-22: lista filtrada por veículo com 20 mil produtos (desenho §
     const rLista = p95(razoesLista);
     const rNivel = p95(razoesNivel);
     console.log(`[desempenho RN-CAT-22] carga ${(msCarga / 1000).toFixed(1)} s; lista de produtos ${msProdutos.toFixed(0)} ms; índice de veículos ${msIndice.toFixed(0)} ms (razão à lista de produtos ${(msIndice / msProdutos).toFixed(2)}), maior pausa do laço ${maiorPausa.toFixed(0)} ms; lista com veículo p95 ${pLista.toFixed(0)} ms (razão à referência p95 ${rLista.toFixed(2)}); troca de nível p95 ${pNivel.toFixed(0)} ms (razão à referência p95 ${rNivel.toFixed(3)}); referência ${refAntes.toFixed(0)} ms`);
-    // relógio de parede só em ESTRITO; na suíte vale a razão à referência
     if (ESTRITO) {
       if (pLista > ALERTA_LISTA_MS * FATOR) console.warn(`[alerta RN-CAT-22] lista com veículo p95 ${pLista.toFixed(0)} ms acima de ${ALERTA_LISTA_MS * FATOR} ms`);
       if (pNivel > ALERTA_NIVEL_MS * FATOR) console.warn(`[alerta RN-CAT-22] troca de nível p95 ${pNivel.toFixed(0)} ms acima de ${ALERTA_NIVEL_MS * FATOR} ms`);
