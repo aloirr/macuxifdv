@@ -34,7 +34,10 @@ export const equipe = core.table('equipe', {
   ativo: boolean('ativo').notNull().default(true),
 });
 
-/** E-mail único por tenant (comparado em minúsculas); senha_hash só argon2id (PHC). */
+/**
+ * E-mail único por tenant (comparado em minúsculas) e, desde a 0111 (ADR 0078, RN-CORE-32), entre as empresas (lower(btrim)), fora o
+ * apagado e o provisório @sem-email.invalid; senha_hash só argon2id (PHC).
+ */
 export const usuario = core.table('usuario', {
   ...comuns(),
   nome: text('nome').notNull(),

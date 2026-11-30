@@ -205,15 +205,15 @@ describe.skipIf(semBanco())('0004 sessão, aparelho e tentativas de login', () =
     it('login: usuário por e-mail, tentativas, login ok, aparelho e sessão rotativa', async () => {
       await emTransacao(app, A.tenantId, async () => {
         const r = repositorioTenantSql(cliente(app));
-        const u = await r.usuarioPorEmail(DOIS_TENANTS.emailRepetido.toUpperCase());
+        const u = await r.usuarioPorEmail(DOIS_TENANTS.emailVendedor.toUpperCase());
         expect(u).toMatchObject({ id: A.usuarios.vendedor1, perfil: 'vendedor', tentativas_falhas: 0, bloqueio_ate: null, bloqueado_em: null });
         expect(u?.senha_hash?.startsWith('$argon2id$')).toBe(true);
 
         const ate = new Date(Date.now() + 15 * 60_000); // relógio real: bloqueio_ate e expira_em comparáveis ao now() do banco (T-0042)
         await r.gravarTentativas(A.usuarios.vendedor1, 5, ate);
-        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailRepetido)).toMatchObject({ tentativas_falhas: 5, bloqueio_ate: ate });
+        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailVendedor)).toMatchObject({ tentativas_falhas: 5, bloqueio_ate: ate });
         await r.registrarLoginOk(A.usuarios.vendedor1, new Date(Date.now() + 20 * 60_000));
-        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailRepetido)).toMatchObject({ tentativas_falhas: 0, bloqueio_ate: null });
+        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailVendedor)).toMatchObject({ tentativas_falhas: 0, bloqueio_ate: null });
         expect(await r.usuarioAtual(A.usuarios.vendedor1)).toMatchObject({ id: A.usuarios.vendedor1, perfil: 'vendedor', ativo: true });
         expect(await r.usuarioAtual(B.usuarios.vendedor)).toBeNull();
 

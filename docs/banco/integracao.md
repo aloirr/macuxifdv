@@ -157,6 +157,9 @@ inativados (RN-INT-06, 🔴 da T-0027). Único `(tenant_id, sessao_id, external_
 `resolvido_no_lote_id` (sem FK), **`external_id` = chave do ERP da linha** (nulo = ilegível; ≤ 200). Único `(tenant_id,
 lote_id, origem, indice)`; índices `(tenant_id, codigo, resolvido_em)` e expurgo `(tenant_id, created_at) where payload is not
 null`. Até 5.500 por lote.
+`codigo` ganhou `VENDEDOR_EMAIL_EM_OUTRA_EMPRESA` na 0111 (T-0209, ADR 0078 D5): vendedor com e-mail vivo em outra empresa
+(`plataforma.email_em_outra_empresa`), recusado sem o e-mail na linha (só o `external_id`). O down da 0111 passa essas linhas a
+`regra_invalida`.
 
 ## registro_atual
 | Coluna | Tipo | Regra |
