@@ -438,6 +438,8 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
   Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
   o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
 - **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px. Vazio: "Nenhuma notificação." sem rodapé.
+- **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
+  da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
 
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |

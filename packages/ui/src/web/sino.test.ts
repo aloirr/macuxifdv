@@ -103,6 +103,24 @@ describe('ConteudoPainelNotificacoes', () => {
     expect(textos(arvore)).toContain('Nenhuma notificação.');
     expect(nos(arvore).filter((x) => x.type === 'button')).toHaveLength(0);
   });
+  it('erro: falha curta no lugar da lista, "Tentar de novo" e sem rodapé', () => {
+    const tentar = vi.fn();
+    const arvore = conteudo({ erro: 'Não foi possível carregar as notificações.', aoTentarDeNovo: tentar });
+    const todos = nos(arvore);
+    expect(textos(arvore)).toContain('Não foi possível carregar as notificações.');
+    expect(todos.some((x) => x.props.role === 'alert')).toBe(true);
+    expect(todos.some((x) => 'data-notificacao' in x.props)).toBe(false);
+    const botoes = todos.filter((x) => x.type === 'button');
+    expect(botoes.map((b) => textos(b.props.children))).toEqual(['Tentar de novo']);
+    expect(String(botoes[0]?.props.className).split(/\s+/)).toContain('min-h-11');
+    (botoes[0]?.props.onClick as () => void)();
+    expect(tentar).toHaveBeenCalledOnce();
+    expect(nos(conteudo({ erro: 'Falhou.', aoTentarDeNovo: tentar, carregando: true })).find((x) => x.type === 'button')?.props.disabled).toBe(true);
+  });
+  it('erro sem aoTentarDeNovo: só o texto; erro null ou vazio mostra a lista', () => {
+    expect(nos(conteudo({ erro: 'Falhou.' })).filter((x) => x.type === 'button')).toHaveLength(0);
+    for (const erro of [null, '']) expect(nos(conteudo({ erro })).some((x) => 'data-notificacao' in x.props)).toBe(true);
+  });
   it('chip do tipo, data curta e nenhum emoji', () => {
     const t = textos(conteudo());
     for (const s of ['Lançamento', 'Nova versão', 'Aviso', 'hoje, 15:20', 'hoje, 14:05', 'ontem, 17:40']) expect(t).toContain(s);
