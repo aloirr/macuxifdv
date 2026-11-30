@@ -677,7 +677,8 @@ describe('super-admin redefine a senha do admin do cliente pelo portal (T-0094 f
     expect(e).toMatchObject({ tenantId: TENANT, usuarioId: ADMIN_ALVO, email: EMAIL_ALVO, emailId: EMAIL_ID, senhaHash: expect.stringMatching(/^\$argon2id\$/) });
     expect(e.carga.toString('latin1')).not.toContain('Tmp#Senha2026x');
     const carga = cifra.decifrar(e.carga, { id: EMAIL_ID, tenant_id: TENANT, modelo: 'nova_senha' });
-    expect(carga).toMatchObject({ para: EMAIL_ALVO, dados: { senha: 'Tmp#Senha2026x', motivo: 'redefinida', redefinida_por: 'macuxi', validade_horas: 72, apps: ['web'], codigo_empresa: 'cliente-x' } });
+    expect(carga).toMatchObject({ para: EMAIL_ALVO, dados: { senha: 'Tmp#Senha2026x', motivo: 'redefinida', redefinida_por: 'macuxi', validade_horas: 72, apps: ['web'] } });
+    expect((carga as { dados: Record<string, unknown> }).dados).not.toHaveProperty('codigo_empresa'); // ADR 0078
     expect(auditoria.at(-1)).toMatchObject({ ator_tipo: 'super_admin', tenant_id: TENANT, rota: '/v1/plataforma/empresas/:tenant_id/admins/:usuario_id/redefinir-senha', status: 200 });
     expect(JSON.stringify(auditoria)).not.toContain(EMAIL_ALVO);
   });

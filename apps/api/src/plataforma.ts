@@ -493,7 +493,6 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
       dados: {
         nome: alvo.nome,
         empresa_nome: empresa.razao_social,
-        codigo_empresa: empresa.codigo,
         login: alvo.email,
         senha: temporaria,
         validade_horas: VALIDADE_SENHA_PROVISORIA_HORAS,
