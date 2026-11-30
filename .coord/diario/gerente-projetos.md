@@ -447,3 +447,4 @@
 2026-11-30 — T-0209/T-0204 — frente refeita na nuvem: RN-CORE-32 e P8 no doc 03 (ADR 0078), quadro e travas; agentes despachados por dono.
 2026-11-30 — T-0209/T-0204 — prontas para PR (10 branches; status em docs/status/2026-11-30-v1044-entrada-prs.md); T-0211 em andamento; T-0212 aberta.
 2026-11-30 — T-0211/T-0212 — prontas para PR (empilhadas sobre a T-0209); status atualizado com SHAs, ordem e pendências.
+2026-11-30 — T-0224 — tarefa e levantamento da paridade com o ERP (9 itens: 3 não se aplicam, 6 se aplicam; simulação antes do código)
