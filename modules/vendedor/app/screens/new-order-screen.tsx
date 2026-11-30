@@ -35,6 +35,7 @@ import { tituloVencidoDias } from '../../domain/pagamento';
 import { itensLeveMais, linhasNaFaixa } from '../lib/leve-mais';
 import { rascunhoComPagamentoPadrao, rascunhoMantendoPrecoFinal, situacaoDoPagamento } from '../lib/pagamento-pedido';
 import { enderecoDoRascunho } from '../lib/endereco-pedido';
+import { condicaoPadraoDoPedido } from '../lib/pull';
 import { calcularPedido, enderecosDoCliente, lerChaveDaLinha, situacaoDoFrete, politicaParaAutor, textoDoEndereco, type Ajuste, type CalculoPedido } from '../lib/novo-pedido';
 import { abaAnteriorDoPedido, abaInicialDoRascunho, AVISO_ORCAMENTO_SALVO, AVISO_PEDIDO_SALVO, abasDoPedido, avisoSalvoNoAparelho, avisoSugestaoAdicionada, confirmacaoDoEnvio, nomeDaSugestao, proximaAbaDoPedido, type AbaNovoPedido } from '../lib/textos-pedido';
 import { unidadesDoProduto } from '../lib/novo-pedido';
@@ -291,7 +292,7 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
     // sem formas no aparelho: a condição padrão, como antes
     if (editId || condicoes.length === 0) return;
     if (draft.condicao_pagamento_id && condicoes.some((c) => c.id === draft.condicao_pagamento_id)) return;
-    const padrao = condicoes[0]!;
+    const padrao = condicaoPadraoDoPedido(condicoes)!;
     updateDraft(customerId, (d) => ({ ...d, payment_terms: padrao.descricao, condicao_pagamento_id: padrao.id }));
   }, [v1, formas, prazos, limites.formas_pagamento, condicoes, draft.forma_pagamento_id, draft.prazo_pagamento_id, draft.condicao_pagamento_id, sent, editId]);
 
