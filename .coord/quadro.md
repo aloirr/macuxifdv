@@ -48,7 +48,7 @@
 > - **Depois:**
 >   - [T-0202](tarefas/T-0202.md) a: simulação, que vai ao Alexandre pelo PO;
 >   - v1.0.44: [T-0200](tarefas/T-0200.md), T-0202 c e d, [T-0203](tarefas/T-0203.md), [T-0204](tarefas/T-0204.md), [T-0207](tarefas/T-0207.md), [T-0208](tarefas/T-0208.md) (ST e IPI do ERP, ADR 0077) e [T-0209](tarefas/T-0209.md) (login sem a empresa, ADR 0078; a T-0204 vai no mesmo lote da entrada);
->   - v1.0.45: [T-0205](tarefas/T-0205.md), [T-0161](tarefas/T-0161.md) e [T-0163](tarefas/T-0163.md).
+>   - v1.0.45: [T-0205](tarefas/T-0205.md), [T-0161](tarefas/T-0161.md), [T-0163](tarefas/T-0163.md) e [T-0215](tarefas/T-0215.md) (Visualizar log no portal e no BKO).
 > - **G (recados no fuso de Manaus, R-20261127-113852):** governança, no ambiente MacuxiFDV-Governanca com MACUXI_AGENTE=alexandre. Entra depois dos APKs 1.0.42.
 > - **Com o Alexandre:** os passos manuais foram para o backlog (ver a atualização de 02h05 abaixo). Actions no token já liberado às 00h05.
 > - **ERP:** reprocessar os 2 parados da AM2808 depois que o ERP corrigir o envio (v0.3.26). O lembrete de 30/11 às 9h13 descarta a cópia da limpeza.
@@ -485,6 +485,7 @@ Ordem (ondas do desenho, docs/desenho/T-0016.md §9): onda 1 banco lote A + core
 | [T-0207](tarefas/T-0207.md) | Defeito 1 de Vendas do mês: apuração pelo ciclo de status e base das vendas (RN-CORE-21) | modulo-gestor, modulo-core | `nuvem/v1036-modulo-gestor-apuracao` @ ddfeaaef e `nuvem/v1036-modulo-core-base-vendas` @ 1d6e617a | aberta (v1.0.44; correção pronta, falta trazer para o main, testar e abrir os 2 PRs; o do core depois do core da v1.0.43) |
 | [T-0208](tarefas/T-0208.md) | ST e IPI vindos do ERP no pedido e no PDF, sem cálculo no FDV (ADR 0077) | engenheiro-software, modulo-vendedor, modulo-integracao, banco-dados | — | aberta (v1.0.44; ERP manda na v0.3.31, T-0132 do ERP; simulação antes do PR) |
 | [T-0209](tarefas/T-0209.md) | Login só com e-mail e senha (1 usuário = 1 empresa), nenhuma tela pede a empresa, avisos sem prefixo (ADR 0078) | engenheiro-software, banco-dados, modulo-core, modulo-integracao, engenheiro-apps, designer-ux | — | aberta (v1.0.44; simulação ao Alexandre ~06h23 de 28/11) |
+| [T-0215](tarefas/T-0215.md) | Visualizar log no menu Ações (portal config. e monitor do BKO): uma tabela só, histórico de lotes e Ver erros dentro | modulo-integracao, engenheiro-apps, designer-ux, design-de-marca, corretor-redundancias, testes | `nuvem/T-0215-*` | aberta (v1.0.45; ~4h; SIM-LOG e LOG-F1 aprovadas) |
 | [T-0194](tarefas/T-0194.md) | Portal config. enxuto: Integração via Conector \| via API, aba Empresa, fim do CSV e da Equipe, guia da API em PDF | engenheiro-apps, modulo-integracao, engenheiro-software, designer-ux, testes, corretor-redundancias, design-de-marca | nuvem (v1.0.22) | em_andamento |
 | [T-0070](tarefas/T-0070.md) | Pendências locais antes da demo das 15h (seed, espelhos, Hub, revisão do Treinamento, testes) | gerente-projetos | local | concluida (demo das 15h no ar em ca61571 · APKs do ac4ca3b · demo-no-ar 41 OK) |
 | [T-0066](tarefas/T-0066.md) | Consumidores dos eventos da Integração nos módulos donos (ciclo ERP → Macuxi) — Sprint 2 | modulo-core | local | concluida (consumidor de nota 96a567f; 🟡 da guarda de ordem no backlog, antes do 1º tenant real) |
