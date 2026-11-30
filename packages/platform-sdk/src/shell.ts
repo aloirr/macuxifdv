@@ -9,6 +9,7 @@
  * Genérico no tipo do componente (`C`): React (web) e React Native (app) usam o mesmo registro;
  * aqui não há React — os testes rodam em Node.
  */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import { ordenarPorDependencia, problemasDasConsultas, type Manifesto } from './manifesto';
 import type { AppId, ModuloId, Perfil } from './nomes';
 import { criarPermissoes, type Permissoes } from './permissoes';
@@ -649,8 +650,8 @@ export interface VisaoShell<C> {
   pendenciasParaAtualizar(ctx: Omit<ContextoPendenciasParaAtualizar, 'app'>): Promise<PendenciaParaAtualizarVisivel[]>;
 }
 
-/** Comparador dos rótulos do menu do BKO (pt-BR, sem diferenciar maiúsculas nem acentos; ADR 0050). */
-export const compararRotuloMenu = (a: string, b: string): number => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
+/** Comparador dos rótulos do menu do BKO (ADR 0050): delega à comparação única do pt-BR (`compararPtBr`, T-0223). */
+export const compararRotuloMenu = (a: string, b: string): number => compararPtBr(a, b);
 
 function montarVisao<C>(
   app: AppShell,
