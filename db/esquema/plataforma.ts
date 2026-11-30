@@ -443,7 +443,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 export const emailSaida = plataforma.table('email_saida', {
   ...comuns(),
   usuario_id: uuid('usuario_id').notNull(),
-  modelo: text('modelo', { enum: ['acesso_inicial', 'nova_senha'] }).notNull(),
+  modelo: text('modelo', { enum: ['acesso_inicial', 'nova_senha', 'conta_exclusao_recebida', 'conta_exclusao_recusada', 'conta_exclusao_executada'] }).notNull(),
   chave_idempotencia: text('chave_idempotencia').notNull(),
   carga: bytea('carga'),
   tentativas: integer('tentativas').notNull().default(0),

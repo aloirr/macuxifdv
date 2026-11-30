@@ -37,8 +37,8 @@ const fn = (nome: string): Fn | null => (typeof API[nome] === 'function' ? (API[
 /** Versão do catálogo do SDK (E1); 1 enquanto a constante não existe. */
 export const VERSAO_DO_SDK: number = typeof API.CATALOGO_PERMISSOES_VERSAO === 'number' ? (API.CATALOGO_PERMISSOES_VERSAO as number) : 1;
 
-/** Versão mais nova de plataforma.modelo_permissao (0108: catálogo v2). */
-export const VERSAO_DO_BANCO = 2;
+/** Versão mais nova de plataforma.modelo_permissao (0108: catálogo v2; 0121: catálogo v3). */
+export const VERSAO_DO_BANCO = 3;
 
 /**
  * Chaves que a v2 (0108) trouxe, com os modelos que as têm: os perfis de `RotaModulo.perfis` das rotas de hoje
@@ -57,9 +57,24 @@ export function chavesV2DaBase(base: string): Permissoes {
   return Object.fromEntries(Object.entries(CHAVES_V2).filter(([, b]) => b.includes(base as Perfil)).map(([k]) => [k, {}]));
 }
 
-/** Tira as chaves da v2 (comparação com um SDK ainda na v1). */
-export function semChavesV2(p: Permissoes): Permissoes {
-  return Object.fromEntries(Object.entries(p).filter(([k]) => !(k in CHAVES_V2)));
+/**
+ * Chaves que a v3 (0121, T-0221, RN-CORE-97) trouxe, com os modelos que as têm (as ações do manifesto do Core; conferido em
+ * catalogo-v3.db.test.ts).
+ */
+export const CHAVES_V3: Readonly<Record<string, readonly Perfil[]>> = {
+  'conta_exclusao.pedir': PERFIS,
+  'conta_exclusao.decidir': ['admin'],
+};
+
+/** As chaves da v3 que a base dá (vazio = nenhuma). */
+export function chavesV3DaBase(base: string): Permissoes {
+  return Object.fromEntries(Object.entries(CHAVES_V3).filter(([, b]) => b.includes(base as Perfil)).map(([k]) => [k, {}]));
+}
+
+/** Tira as chaves que o banco tem e o SDK desta versão ainda não (comparação com um SDK atrás do banco). */
+export function semChavesAlemDoSdk(p: Permissoes, versaoSdk: number = VERSAO_DO_SDK): Permissoes {
+  const fora = new Set([...(versaoSdk < 2 ? Object.keys(CHAVES_V2) : []), ...(versaoSdk < 3 ? Object.keys(CHAVES_V3) : [])]);
+  return Object.fromEntries(Object.entries(p).filter(([k]) => !fora.has(k)));
 }
 
 /** Linhas dos 7 modelos pelo SDK, na ordem de PERFIS e da chave (o formato de plataforma.modelo_permissao). */

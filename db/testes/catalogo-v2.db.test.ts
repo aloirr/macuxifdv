@@ -70,7 +70,7 @@ describe('0108 catálogo v2 (estático)', () => {
       const m = MANIFESTOS.find((x) => x.id === modulo)!;
       expect(esperadas.filter((k) => !(k in m.acoes)), modulo).toEqual([]);
     }
-    expect(sdk.CATALOGO_PERMISSOES_VERSAO).toBe(2);
+    expect(sdk.CATALOGO_PERMISSOES_VERSAO).toBeGreaterThanOrEqual(2);
     const linhas = sdk.linhasDosModelos(sdk.modelosDePerfil(MANIFESTOS), 2).filter((l) => chaves.includes(l.chave));
     expect(linhas.filter((l) => l.nivel !== null || l.alvos !== null)).toEqual([]);
     const doSdk = Object.fromEntries(chaves.map((k) => [k, linhas.filter((l) => l.chave === k).map((l) => l.modelo).sort()]));
@@ -89,12 +89,12 @@ describe.skipIf(semBanco())('0108 na fixture dois-tenants (ROLLBACK)', () => {
   });
   const q = async <T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await admin.query<T>(sql, params)).rows;
 
-  it('A e B na v2 em legado (motor desligado): conferir = zero linhas; cada perfil vivo = acesso de hoje; padrão com as chaves da v2 da base', async () => {
+  it('A e B (v3 desde a 0121) em legado (motor desligado): conferir = zero linhas; cada perfil vivo = acesso de hoje; padrão com as chaves da v2 da base', async () => {
     await emTransacao(admin, null, async () => {
       expect(await q("select count(*)::int as n from plataforma.catalogo_aplicado where leitura = 'concessao'")).toEqual([{ n: 0 }]);
       for (const t of [A.tenantId, B.tenantId]) {
         expect(await q('select id, versao, leitura from plataforma.catalogo_aplicado where tenant_id = $1 and deleted_at is null', [t]))
-          .toEqual([{ id: idCatalogoAplicado(t, 1), versao: 2, leitura: 'legado' }]);
+          .toEqual([{ id: idCatalogoAplicado(t, 1), versao: 3, leitura: 'legado' }]);
         expect(await q('select * from plataforma.conferir_perfis_sem_base($1)', [t])).toEqual([]);
         for (const base of sdk.PERFIS) {
           const c = await concessoesDoPerfil(admin, idPerfilFabrica(t, base));
@@ -107,7 +107,7 @@ describe.skipIf(semBanco())('0108 na fixture dois-tenants (ROLLBACK)', () => {
   });
 
   /**
-   * Tenant novo na transição (nasce derivado, na v2; desde a 0109 em 'concessao', aqui posto em 'legado' como na 0108), para não
+   * Tenant novo na transição (nasce derivado, na v3 desde a 0121; desde a 0109 em 'concessao', aqui posto em 'legado' como na 0108), para não
    * disputar as linhas de A e B com os outros arquivos.
    */
   const NOVO = 'cccccccc-0108-4000-8000-0000000000a1';
@@ -121,7 +121,7 @@ describe.skipIf(semBanco())('0108 na fixture dois-tenants (ROLLBACK)', () => {
     const anaX = 'cccccccc-0108-4000-8000-000000000002';
     await emTransacao(admin, null, async () => {
       await novoTenant();
-      expect(await q('select versao, leitura from plataforma.catalogo_aplicado where tenant_id = $1', [NOVO])).toEqual([{ versao: 2, leitura: 'legado' }]);
+      expect(await q('select versao, leitura from plataforma.catalogo_aplicado where tenant_id = $1', [NOVO])).toEqual([{ versao: 3, leitura: 'legado' }]);
       await q("insert into plataforma.perfil (id, tenant_id, codigo, nome, base, cargo) values ($1, $2, 'assistente_x', 'Assistente X', 'assistente', 'administrativo')", [assX, NOVO]);
       await q("insert into plataforma.perfil (id, tenant_id, codigo, nome, base, cargo) values ($1, $2, 'analista_x', 'Analista X', 'analista', 'administrativo')", [anaX, NOVO]);
       // o estado de antes da 0108: sem as chaves novas e o tenant na v1
