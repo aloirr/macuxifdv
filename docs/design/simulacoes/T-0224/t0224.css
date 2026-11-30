@@ -1,0 +1,152 @@
+/* Simulação T-0224: shell do BKO da v1.0.45 (cabeçalho Azul noite da T-0216, menu da T-0214) e listas com cada campo na sua coluna.
+   Tokens de apps/web/app/globals.css (cores) e packages/ui/src/web (botões, selos, campos). */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #f8f6f1; color: #16202a; font: 15px/1.4 system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+.mono { font-family: ui-monospace, 'Cascadia Mono', 'Roboto Mono', monospace; }
+td, th, .num { font-variant-numeric: tabular-nums; }
+
+/* cabeçalho do BKO (T-0216): faixa Azul noite de 64 px, fixa */
+.cabecalho { position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: 64px; background: #1e3350; color: #fff; display: flex; align-items: center; gap: 28px; padding: 0 12px 0 8px; }
+.cabecalho img { height: 28px; display: block; flex-shrink: 0; }
+.cabecalho .quando { min-width: 0; flex: 1; }
+.cabecalho .data { font-size: 17px; font-weight: 600; line-height: 22px; }
+.cabecalho .data .curta { display: none; }
+.cabecalho .trilha { font-size: 13px; line-height: 20px; color: #c9ced5; white-space: nowrap; }
+.cabecalho .trilha b { color: #fff; font-weight: 600; }
+.cabecalho .sino { width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cabecalho .usuario { display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 12px 0 6px; border: 1px solid #4a5f7d; border-radius: 12px; flex-shrink: 0; }
+.cabecalho .usuario.aberto { background: #2b4363; }
+.cabecalho .avatar { width: 36px; height: 36px; border-radius: 99px; background: #fff; color: #16202a; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+.cabecalho .quem { display: flex; flex-direction: column; font-size: 12px; line-height: 15px; color: #c9ced5; }
+.cabecalho .quem b { font-size: 15px; line-height: 19px; color: #fff; font-weight: 600; }
+
+/* menu lateral (T-0214): grafite, grupos em maiúsculas na cor Sol claro */
+.shell { display: flex; min-height: 100vh; padding-top: 64px; }
+.lateral { position: sticky; top: 64px; height: calc(100vh - 64px); overflow-y: auto; width: 240px; flex-shrink: 0; background: #16202a; padding: 14px 12px; display: flex; flex-direction: column; gap: 2px; }
+.grupo { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: #f59a52; }
+.grupo svg { flex-shrink: 0; }
+.item { display: flex; align-items: center; min-height: 32px; padding: 6px 10px 6px 20px; border-radius: 8px; color: #c9ced5; font-size: 15px; line-height: 20px; position: relative; }
+.item.atual { background: #2b3743; color: #fff; font-weight: 600; }
+.item.atual::before { content: ''; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: #f59a52; }
+.divisa { height: 1px; background: #2b3743; margin: 8px 6px; flex-shrink: 0; }
+.topo-movel { display: none; }
+main { flex: 1; min-width: 0; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 20px; }
+.com-rodape main { padding-bottom: 96px; }
+
+/* página */
+.cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 42px; }
+.cab h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
+.painel { background: #fff; border: 1px solid #dfe2e6; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.painel h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.abas { display: flex; gap: 4px; border-bottom: 1px solid #dfe2e6; overflow-x: auto; }
+.aba { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; font-size: 15px; font-weight: 500; color: #4a5562; white-space: nowrap; }
+.aba.ativa { color: #1e3350; font-weight: 600; box-shadow: inset 0 -3px 0 #1e3350; }
+.aba .cont { font-size: 12px; font-weight: 600; background: #eceef1; color: #34404d; border-radius: 99px; padding: 1px 7px; }
+
+/* filtros (rótulo único em cada seletor) e campo de data do item 3 */
+.filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.rot { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4a5562; min-width: 0; }
+.campo { height: 42px; min-width: 150px; border: 1px solid #7a8593; border-radius: 12px; background: #fff; padding: 0 12px; font-size: 15px; font-weight: 400; color: #16202a; display: flex; align-items: center; gap: 14px; }
+.campo.sel::after { content: ''; flex-shrink: 0; margin: 0 4px 0 auto; border: solid #4a5562; border-width: 0 1.5px 1.5px 0; width: 6px; height: 6px; transform: rotate(45deg) translate(-2px, -2px); }
+.campo.busca { width: 280px; color: #5b6673; gap: 8px; }
+input.campo[type='date'], input.campo[type='month'], input.campo[type='time'] { width: 100%; max-width: 100%; min-width: 0; appearance: none; -webkit-appearance: none; }
+.rot.data { width: 168px; }
+.duas-datas { display: flex; gap: 12px; }
+
+/* botões e selos (kit) */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 12px; font-size: 15px; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+.btn.pri { background: #1e3350; color: #fff; }
+.btn.sec { background: #fff; color: #16202a; border-color: #7a8593; }
+.btn.peq { height: 36px; padding: 0 12px; border-radius: 10px; }
+.link-linha { display: inline-flex; align-items: center; min-height: 36px; padding: 0 8px; font-weight: 600; color: #1e3350; background: none; border: 0; white-space: nowrap; }
+.btn-acoes { height: 36px; padding: 0 10px 0 12px; border-radius: 10px; font-weight: 500; gap: 4px; }
+.mais { width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #34404d; display: inline-flex; align-items: center; justify-content: center; }
+.selo { display: inline-block; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.s-success { color: #1d6b4f; background: #e2f1ea; }
+.s-neutral { color: #34404d; background: #eceef1; }
+.s-warning { color: #7a4f00; background: #fff1d6; }
+.s-danger { color: #a8261b; background: #fde8e6; }
+.s-pending { color: #1e3350; background: #dfe2e6; }
+.traco { color: #4a5562; }
+
+/* tabela com colunas fixas (proposta do kit, item 4): cada campo na sua célula; Código e a 1ª coluna presas à esquerda,
+   o resto rola de lado quando não cabe. Sombra só na borda da última fixa. */
+.rolagem { overflow-x: auto; margin: 0 -16px; }
+table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+table.t th { position: relative; background: #fff; border-bottom: 1px solid #dfe2e6; padding: 8px 10px; text-align: left; vertical-align: bottom; font-size: 12px; line-height: 16px; font-weight: 600; color: #4a5562; white-space: nowrap; }
+table.t td { background: #fff; border-bottom: 1px solid #eceef1; padding: 8px 10px; height: 52px; vertical-align: middle; white-space: nowrap; }
+table.t th:first-child, table.t td:first-child { padding-left: 16px; }
+table.t th:last-child, table.t td:last-child { padding-right: 16px; }
+table.t .n { text-align: right; }
+table.t .q { white-space: normal; min-width: 150px; }
+table.t .nome { font-weight: 600; }
+table.t .fx { position: sticky; z-index: 2; }
+.rola table.t .fx-borda { box-shadow: 8px 0 8px -8px rgba(22, 32, 42, 0.25); }
+.rola table.t .fx-dir { box-shadow: -8px 0 8px -8px rgba(22, 32, 42, 0.25); }
+table.t .acoes { width: 1%; padding-top: 4px; padding-bottom: 4px; }
+table.t .acao-p { padding-right: 0; }
+table.t .acao-x { padding-left: 4px; }
+table.t .acao-m { display: none; }
+table.t tr.esmaecida td { color: #4a5562; }
+/* tabela densa (Pedidos, 13 colunas): respiro de 8 px, título que quebra em 2 linhas, texto longo quebra por palavra */
+table.t.densa th { white-space: normal; padding-left: 7px; padding-right: 7px; }
+table.t.densa td { padding-left: 7px; padding-right: 7px; height: 56px; }
+table.t.densa .q { min-width: 0; max-width: 124px; }
+table.t.densa td.q { width: 1%; }
+table.t.densa th, table.t.densa td { padding-left: 6px; padding-right: 6px; }
+table.t.densa .selo { white-space: normal; max-width: 92px; }
+table.t.densa td:last-child, table.t.densa th:last-child { padding-left: 2px; padding-right: 4px; }
+.rodape-fixo { position: fixed; left: 240px; right: 0; bottom: 0; z-index: 30; background: #fff; border-top: 1px solid #dfe2e6; padding: 12px 32px; display: flex; justify-content: flex-end; gap: 8px; }
+
+/* menu do usuário aberto (item 6) */
+.menu-usuario { position: fixed; z-index: 45; top: 62px; right: 12px; width: 280px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 6px 0; }
+.menu-usuario .emp { padding: 8px 16px 10px; border-bottom: 1px solid #dfe2e6; margin-bottom: 4px; font-size: 13px; color: #4a5562; }
+.menu-usuario .emp b { display: block; font-size: 15px; color: #16202a; }
+.menu-usuario .mi { min-height: 44px; display: flex; align-items: center; padding: 0 16px; font-size: 15px; font-weight: 500; }
+.menu-usuario .mi.lista { flex-direction: column; align-items: flex-start; justify-content: center; }
+.menu-usuario .mi.atual { background: #eceef1; font-weight: 600; }
+.menu-usuario .mi small { font-size: 12px; color: #4a5562; font-weight: 400; }
+.menu-usuario .titulo { padding: 6px 16px 2px; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: #4a5562; }
+.menu-usuario .div { height: 1px; background: #dfe2e6; margin: 4px 0; }
+
+/* 390 px: topo do BKO (logo 24 px, data curta, só o avatar) e o grupo com os itens em chips que rolam de lado */
+@media (max-width: 767px) {
+  .cabecalho { gap: 10px; padding: 0 8px; }
+  .cabecalho img { height: 24px; }
+  .cabecalho .data { font-size: 13px; line-height: 17px; }
+  .cabecalho .sino { border: 1px solid #4a5f7d; }
+  .cabecalho .data .longa { display: none; }
+  .cabecalho .data .curta { display: inline; }
+  .cabecalho .trilha { overflow: hidden; text-overflow: ellipsis; }
+  .cabecalho .usuario { height: 48px; padding: 0 5px; }
+  .cabecalho .quem, .cabecalho .usuario > svg { display: none; }
+  .shell { flex-direction: column; }
+  .lateral { display: none; }
+  .topo-movel { display: flex; gap: 8px; align-items: center; background: #16202a; padding: 12px 16px; overflow: hidden; }
+  .topo-movel .gsel { height: 44px; border: 1px solid #2b3743; border-radius: 10px; padding: 0 12px; display: inline-flex; align-items: center; gap: 10px; color: #f59a52; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; flex-shrink: 0; }
+  .topo-movel .chip { height: 44px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 10px; font-size: 13px; color: #c9ced5; white-space: nowrap; }
+  .topo-movel .chip.atual { background: #2b3743; color: #fff; font-weight: 600; }
+  main { padding: 20px 16px 40px; }
+  .com-rodape main { padding-bottom: 92px; }
+  .filtros > .rot, .filtros > .rot.data { flex: 1 1 100%; width: 100%; }
+  .filtros .campo { width: 100%; min-width: 0; height: 44px; }
+  .link-linha, .btn.peq { min-height: 44px; height: 44px; }
+  .filtros .duas-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1 1 100%; min-width: 0; }
+  .filtros .duas-datas .rot { width: auto; }
+  .painel { padding: 12px; }
+  .rolagem { margin: 0 -12px; }
+  table.t th:first-child, table.t td:first-child { padding-left: 12px; }
+  table.t th:last-child, table.t td:last-child { padding-right: 8px; }
+  table.t th, table.t td { padding-left: 8px; padding-right: 8px; }
+  table.t th { white-space: normal; }
+  table.t .q { min-width: 112px; max-width: 150px; }
+  table.t .acao-p, table.t .acao-x { display: none; }
+  table.t .acao-m { display: table-cell; width: 1%; padding: 0 4px; }
+  .rodape-fixo { left: 0; padding: 12px 16px; }
+  .rodape-fixo .btn { flex: 1 1 0; }
+  .menu-usuario { left: 8px; right: 8px; width: auto; }
+}
+.seletor-empresa { width: 100%; min-height: 44px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border: 1px solid #c9ced5; border-radius: 10px; background: transparent; color: #fff; font-size: 13px; font-weight: 600; text-align: left; flex-shrink: 0; }
+@media (max-width: 767px) { .topo-movel .seletor-empresa { width: auto; max-width: 150px; margin: 0; white-space: nowrap; overflow: hidden; } }
+.seletor-empresa .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
