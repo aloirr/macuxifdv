@@ -54,6 +54,9 @@ vi.mock('@/lib/session', () => ({
     },
   }),
   encerrarSessao: estado.encerrar,
+  // T-0211: o vigia da sessão (sem expirações, sem aviso)
+  lembrarEmailDaSessao: () => undefined,
+  PORTA_DA_SESSAO_BKO: { expiracoes: () => null, assinar: () => () => undefined, conferir: vi.fn(), continuar: vi.fn(), encerrar: vi.fn() },
 }));
 
 // o shell renderiza o componente de verdade; o espião só guarda as props para chamar onSalvo/onSair fora da renderização
