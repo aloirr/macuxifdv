@@ -81,10 +81,11 @@ describe('0057 fotos do PDV (estático)', () => {
     expect(getTableConfig(nuvemCore.fotoTipo).columns.map((c) => c.name).sort()).toEqual(
       ['id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'external_id', 'nome', 'obrigatorio', 'sensivel', 'fachada', 'ordem', 'ativo'].sort(),
     );
-    // 0110: vigente entra no espelho pelo modulo-core (COLUNAS_SEM_ESPELHO_DRIZZLE até lá)
-    expect(getTableConfig(nuvemCore.clienteFoto).columns.map((c) => c.name).filter((c) => c !== 'vigente').sort()).toEqual(
-      ['id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'external_id', 'cliente_id', 'foto_tipo_id', 'arquivo_id', 'origem', 'enviado_por', 'tirada_em'].sort(),
+    expect(getTableConfig(nuvemCore.clienteFoto).columns.map((c) => c.name).sort()).toEqual(
+      ['id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'external_id', 'cliente_id', 'foto_tipo_id', 'arquivo_id', 'origem', 'enviado_por', 'tirada_em', 'vigente'].sort(),
     );
+    const vg = getTableConfig(nuvemCore.clienteFoto).columns.find((c) => c.name === 'vigente');
+    expect([vg?.getSQLType(), vg?.notNull, vg?.default]).toEqual(['boolean', true, false]);
     const ina = getTableConfig(nuvemCore.cliente).columns.find((c) => c.name === 'inativado_em');
     expect([ina?.getSQLType(), ina?.notNull]).toEqual(['timestamp with time zone', false]);
     const pl = getTableConfig(esquemaPlataforma.arquivo).columns.find((c) => c.name === 'perfis_leitura');

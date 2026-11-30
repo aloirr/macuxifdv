@@ -697,8 +697,7 @@ cliente (a fachada e cada tipo de documento) guarda até 3 fotos vivas; a mais r
 - **Pull** (`TABELAS_SYNC.cliente_foto`, modulo-core): a não vigente vai como removida —
   `case when f.vigente then f.deleted_at else coalesce(f.deleted_at, f.updated_at) end as deleted_at`.
 - Sem ressuscitar as fotos apagadas antes da 0110 (substituídas no BKO da T-0147 ou apagadas pelo "zerar empresa").
-- Espelho Drizzle (`modules/core/db/nuvem.ts`, modulo-core): `vigente` pendente em `COLUNAS_SEM_ESPELHO_DRIZZLE`
-  (`db/src/excecoes.ts`) até o espelho entrar.
+- Espelho Drizzle (`modules/core/db/nuvem.ts`): `vigente: boolean('vigente').notNull().default(false)`.
 - RLS: a coluna herda o RLS da tabela; nada novo para o `macuxi_app` nem para o `macuxi_leitura`.
 - Volume: até 3 por tipo por cliente (~500 clientes × 3 tipos × 3 fotos por vendedor).
 - Os bytes da foto excluída: `plataforma.arquivo.bytes_removidos_em` e as funções do worker ([plataforma.md](plataforma.md), "0110").

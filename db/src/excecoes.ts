@@ -185,10 +185,7 @@ export const TABELAS_FORA_DO_SYNC = [
 /**
  * Colunas que já existem no banco mas ainda NÃO estão no espelho Drizzle do módulo, por trava de outra sessão.
  * Os testes Drizzle x SQL/banco aceitam a coluna com ou sem espelho. Tirar daqui quando o espelho entrar.
- * Ficou vazia da T-0070 à 0110: vendedor.pedido_item (0018: medida, quantidade_embalagem, quantidade_unidades) ganhou espelho em
- * modules/vendedor/db/nuvem.ts, como colunas comuns documentadas "somente leitura — nunca grave" (gatilho pedido_item_medida).
+ * Vazia desde a T-0070 (vendedor.pedido_item, 0018, ganhou espelho em modules/vendedor/db/nuvem.ts); core.cliente_foto.vigente
+ * (0110, T-0200) entrou no espelho no mesmo lote da migração.
  */
-export const COLUNAS_SEM_ESPELHO_DRIZZLE: Readonly<Record<string, readonly string[]>> = {
-  /** 0110 (T-0200, RN-CORE-81): o espelho em modules/core/db/nuvem.ts é do modulo-core (desenho fotos-cliente §3). */
-  'core.cliente_foto': ['vigente'],
-};
+export const COLUNAS_SEM_ESPELHO_DRIZZLE: Readonly<Record<string, readonly string[]>> = {};
