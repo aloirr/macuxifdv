@@ -99,6 +99,24 @@
   }
 }
 
+/* ---------- rodapé fixo da página (T-0213; docs/design/componentes.md §5.7, `RodapeFixo` do kit) ----------
+   Altura: divisória 1 + respiro 12 + botão 44 (42 a partir de 768 px) + respiro de baixo, que soma a área segura do
+   aparelho como o kit (`max(12px, env(safe-area-inset-bottom))`). Reserva: a altura mais 16 px, no fim do conteúdo.
+   O menu lateral só existe no shell do BKO: fora dele (portal, login) a largura é 0; o shell põe 240 px a partir de
+   768 px no próprio contêiner, e o rodapé fixo começa onde o menu acaba. */
+/* rodapé fixo */
+:root {
+  --menu-lateral-largura: 0px;
+  --rodape-fixo-altura: calc(57px + max(12px, env(safe-area-inset-bottom)));
+  --rodape-fixo-reserva: calc(var(--rodape-fixo-altura) + 16px);
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --rodape-fixo-altura: calc(55px + max(12px, env(safe-area-inset-bottom)));
+  }
+}
+
 /* ---------- mapa de rotas (Leaflet) ---------- */
 .fv-map.leaflet-container {
   /* fundo neutro: o mapa continua útil se os tiles não carregarem */

@@ -15,7 +15,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Badge, cx, ErrorBlock, LoadingBlock, Notice, PageHeader } from '@macuxi/ui/web';
+import { Abas, Badge, ErrorBlock, LoadingBlock, Notice, PageHeader, PainelAba } from '@macuxi/ui/web';
 
 import { mensagemDoErro } from '@/lib/portal-api';
 import { rotuloDoStatus, tomDoStatus } from '@/lib/portal-empresa-acoes';
@@ -110,38 +110,26 @@ function PaginaDaEmpresa({ id, timeMacuxi }: { id: string; timeMacuxi: boolean }
       {empresa && (
         <>
           <AvisoEmpresaCriada tenant={empresa.id} />
-          <div role="tablist" aria-label="Seções da empresa" className="flex gap-1 border-b border-line">
-            {abasDaSessao(timeMacuxi).map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                role="tab"
-                id={`empresa-aba-${a.id}`}
-                aria-controls={`empresa-painel-${a.id}`}
-                aria-selected={aba === a.id}
-                data-testid={`empresa-pagina.aba-${a.id}`}
-                onClick={() => mudar(a.id)}
-                className={cx(
-                  '-mb-px border-b-2 px-3 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent',
-                  aba === a.id ? 'border-accent text-ink' : 'border-transparent text-ink-2 hover:text-ink',
-                )}
-              >
-                {a.rotulo}
-              </button>
-            ))}
-          </div>
+          <Abas
+            idBase="empresa"
+            rotulo="Seções da empresa"
+            abas={abasDaSessao(timeMacuxi).map((a) => ({ ...a, testid: `empresa-pagina.aba-${a.id}` }))}
+            valor={aba}
+            onChange={mudar}
+            testid="empresa-pagina.abas"
+          />
           {abertas.has('integracao') && (
-            <div role="tabpanel" id="empresa-painel-integracao" aria-labelledby="empresa-aba-integracao" hidden={aba !== 'integracao'}>
+            <PainelAba idBase="empresa" id="integracao" ativo={aba === 'integracao'}>
               <AbaIntegracao tenant={empresa.id} fuso={empresa.fuso} />
-            </div>
+            </PainelAba>
           )}
           {timeMacuxi && abertas.has('dados') && (
-            <div role="tabpanel" id="empresa-painel-dados" aria-labelledby="empresa-aba-dados" hidden={aba !== 'dados'}>
+            <PainelAba idBase="empresa" id="dados" ativo={aba === 'dados'}>
               <AbaDados empresa={empresa} />
-            </div>
+            </PainelAba>
           )}
           {abertas.has('empresa') && (
-            <div role="tabpanel" id="empresa-painel-empresa" aria-labelledby="empresa-aba-empresa" hidden={aba !== 'empresa'}>
+            <PainelAba idBase="empresa" id="empresa" ativo={aba === 'empresa'}>
               <AbaEmpresa
                 tenant={empresa.id}
                 fuso={empresa.fuso}
@@ -158,7 +146,7 @@ function PaginaDaEmpresa({ id, timeMacuxi }: { id: string; timeMacuxi: boolean }
                   )
                 }
               />
-            </div>
+            </PainelAba>
           )}
         </>
       )}
