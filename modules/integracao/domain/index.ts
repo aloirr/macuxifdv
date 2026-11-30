@@ -16,6 +16,7 @@ export * from './estados';
 export * from './versao';
 export * from './lote-idempotencia';
 export * from './credencial';
+export * from './chave-copia';
 export * from './conector-versao';
 export * from './limites';
 export * from './linhas-invalidas';
