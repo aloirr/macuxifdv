@@ -5,7 +5,9 @@ Regra: `docs/marca/manual.md` §4.1 (entra pelo branch `agente/design-de-marca-t
 - Folha por tela: `folha-<tela>.png` (antes e depois, 1366 e 390 px). Capturas soltas: `<tela>-antes|depois-1366|390.png`.
 - Formulário em abas: `clientes-form-depois-*`, `catalogo-form-depois-*`. Aba laranja (decisão 7): `catalogo-form-aba-laranja-1366.png`.
 - Menu aberto: `tabelas-preco-menu-linha-aberto-*` (linha), `clientes-menu-pagina-aberto-*` (rodapé). Diálogo: `transportadoras-inativar-*`. Rodapé no fim da lista a 390 px: `transportadoras-rodape-fim-390.png`.
-- Gerar de novo: `node docs/design/simulacoes/cadastro-bko/gerar.mjs`. O gerador falha se o rodapé cobrir a última linha, se uma linha passar de 2× a altura mediana, se uma palavra se partir, se um texto for cortado ou se um botão sair da borda.
+- Gerar de novo: `node docs/design/simulacoes/cadastro-bko/gerar.mjs`. O gerador falha se o rodapé cobrir a última linha, se uma linha passar de 2× a altura mediana, se uma palavra se partir, se um texto for cortado, se um botão sair da borda ou se a ação principal mudar de posição entre as linhas.
+- Selo só na exceção, em todas as telas: "Agendada", "Encerrada", "Rascunho", "Inativo", "Inativa" etc. A linha vigente, publicada ou ativa fica sem selo; o filtro Situação continua.
+- Coluna de ações em duas partes de largura fixa: a principal ("Editar" ou "Ver") numa coluna própria, sempre na mesma posição, e a extra (ação escrita ou "Ações ▾") na coluna à direita, alinhada à esquerda. No Catálogo, "Destacar" e "Tirar destaque" ficam escritos nessa coluna, e não no menu: com 1 ação só, ela fica escrita (decisão 8), e o "Editar" não se move.
 
 ## Telas que entram
 

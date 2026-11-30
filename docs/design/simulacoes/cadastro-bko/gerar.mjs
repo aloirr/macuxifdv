@@ -21,6 +21,8 @@ const mais = (rot = 'Mais ações') => `<button class="btn-mais" aria-label="${r
 const acoes = (id = '', aberto = false) => `<button class="btn sec btn-acoes${aberto ? ' aberto' : ''}" data-menu="${id}" aria-haspopup="menu" aria-expanded="${aberto}">Ações ${svgDesce}</button>`;
 const novo = () => `<button class="btn pri novo">+ Novo</button>`;
 const badge = (tom, t) => `<span class="badge b-${tom}">${t}</span>`;
+/** Selo só na exceção (RD-3766, RD-3779): o estado normal ("success:...") fica sem selo. */
+const seloExc = (v) => (v.startsWith('success:') ? '' : badge(...v.split(':')));
 const busca = (rot, valor = '') => `<div class="busca${valor ? ' digitada' : ''}" role="search" aria-label="${rot}">${svgBusca}${valor || rot}</div>`;
 const sel = (rot, valor, w = '') => `<label class="rot">${rot}<span class="campo sel" style="${w ? `width:${w}` : ''}">${valor}</span></label>`;
 const inp = (rot, valor, w = '') => `<label class="rot">${rot}<span class="campo" style="${w ? `width:${w}` : ''}">${valor}</span></label>`;
@@ -43,9 +45,11 @@ function tabela(cols, linhas, { acoesW = null, antiga = false, minW = 0, nova = 
   const pc = (c) => (c.p === 2 ? 'p2' : c.p === 3 ? 'p3' : '') + (cols.indexOf(c) === principal ? ' principal' : '');
   const th = cols.map((c) => `<th class="${pc(c)}${c.n ? ' n' : ''}" style="${c.w ? `width:${c.w};` : ''}">${c.t}</th>`).join('');
   const comAcoes = nova || acoesW;
-  const tha = comAcoes ? `<th class="col-acoes" style="${acoesW ? `width:${acoesW}` : ''}"><span style="position:absolute;left:-9999px">Ações</span></th>` : '';
+  const tha = comAcoes ? `<th class="col-acoes"${nova ? ' colspan="2"' : ''} style="${acoesW ? `width:${acoesW}` : ''}"><span style="position:absolute;left:-9999px">Ações</span></th>` : '';
+  // padrão (nova): a ação principal e a extra ficam em duas células, para o "Editar" ficar na mesma posição em todas as linhas
+  const tda = (a) => (nova ? `<td class="acoes acao-p">${a?.p ?? ''}</td><td class="acoes acao-x">${a?.x ?? a ?? ''}</td>` : `<td class="acoes">${a ?? ''}</td>`);
   const tb = linhas
-    .map((l) => `<tr class="${l.cls ?? ''}">${l.c.map((v, i) => `<td class="${pc(cols[i])}${cols[i].n ? ' n' : ''}${cols[i].nq ? ' nq' : ''}">${v}${i === principal && l.s ? `<div class="sub-movel">${l.s}</div>` : ''}</td>`).join('')}${comAcoes ? `<td class="acoes">${l.a ?? ''}</td>` : ''}</tr>`)
+    .map((l) => `<tr class="${l.cls ?? ''}">${l.c.map((v, i) => `<td class="${pc(cols[i])}${cols[i].n ? ' n' : ''}${cols[i].nq ? ' nq' : ''}">${v}${i === principal && l.s ? `<div class="sub-movel">${l.s}</div>` : ''}</td>`).join('')}${comAcoes ? tda(l.a) : ''}</tr>`)
     .join('');
   const t = `<table class="${antiga ? 'antiga' : ''}${nova ? 'nova' : ''}" style="${minW ? `min-width:${minW}px` : ''}"><thead><tr>${th}${tha}</tr></thead><tbody>${tb}</tbody></table>`;
   return antiga ? `<div class="rolagem">${t}</div>` : t;
@@ -54,11 +58,12 @@ function tabela(cols, linhas, { acoesW = null, antiga = false, minW = 0, nova = 
 const MENUS = {};
 /** Ação escrita no lugar do menu (decisão 8: com 1 ação, ela fica à vista; perigo em vermelho, com diálogo). */
 const direta = (t) => `<button class="link-linha${t.startsWith('!') ? ' perigo' : ''}">${t.replace(/^!/, '')}</button>`;
-/** Fim da linha: "Editar" (ou outro principal) à vista; 1 ação = escrita; 2 ou mais = "Ações ▾". */
+/** Fim da linha: "Editar" (ou outro principal) à vista; 1 ação = escrita; 2 ou mais = "Ações ▾".
+ *  Devolve as duas células: `p` (principal, coluna própria) e `x` (ação extra, coluna à direita, alinhada à esquerda). */
 function linhaDepois(principal, itens = [], id = '') {
   if (itens.length > 1) MENUS[id] = itens;
   const resto = itens.length === 1 ? direta(itens[0]) : itens.length > 1 ? acoes(id) : '';
-  return `<div class="acoes-linha">${principal ? `<button class="link-linha">${principal}</button>` : ''}${resto}</div>`;
+  return { p: principal ? `<div class="acoes-linha"><button class="link-linha">${principal}</button></div>` : '', x: resto ? `<div class="acoes-linha">${resto}</div>` : '' };
 }
 
 /* ---------- shell ---------- */
@@ -297,7 +302,7 @@ const T = {};
     cab('Tabelas de preço'),
     abas(['Preço da UN', 'Escalonada (5)'], 1),
     `<div class="filtros">${busca('Buscar produto ou código')}</div>`,
-    tabela(colsD, fs.map((f, i) => ({ c: cel(f), a: linhaDepois('Editar', ['Duplicar', '!Excluir'], `e${i}`), s: `<span>${f[2]} · ${f[3]}</span>${badge(...f[6].split(':'))}` })), { nova: true }),
+    tabela(colsD, fs.map((f, i) => ({ c: [...cel(f).slice(0, 6), seloExc(f[6])], a: linhaDepois('Editar', ['Duplicar', '!Excluir'], `e${i}`), s: `<span>${f[2]} · ${f[3]}</span>${seloExc(f[6])}` })), { nova: true }),
   ].join('');
   T['tabelas-preco'] = { nome: 'Tabelas de preço (Escalonada)', grupo: 'Produtos', item: 'Tabelas de preço', antes, depois, rodape: rodapePadrao('tabelas-preco', { pagina: ['Exportar CSV', 'Atualizar'] }) };
 }
@@ -372,7 +377,7 @@ const T = {};
   const depois = [
     cab('Pesquisas (5)'),
     `<div class="filtros">${busca('Buscar título')}${sel('Situação', 'Todas')}</div>`,
-    tabela(cols.map(({ w, ...c }, i) => (i === 1 ? { ...c, p: 2 } : c)), qs.map((q, i) => ({ c: cel([q[0], situacaoD(q), ...q.slice(2)]), a: linhaDepois(i === 4 ? null : 'Editar', acoesQ(i), `q${i}`), s: `${badge(...situacaoD(q).split(':'))}<span>${q[4]} respostas</span>`, cls: i === 4 ? 'inativa' : '' })), { nova: true }),
+    tabela(cols.map(({ w, ...c }, i) => (i === 1 ? { ...c, p: 2 } : c)), qs.map((q, i) => ({ c: [...cel(q).slice(0, 1), seloExc(situacaoD(q)), ...cel(q).slice(2)], a: linhaDepois(i === 4 ? null : 'Editar', acoesQ(i), `q${i}`), s: `${seloExc(situacaoD(q))}<span>${q[4]} respostas</span>`, cls: i === 4 ? 'inativa' : '' })), { nova: true }),
   ].join('');
   T.questionarios = { nome: 'Questionários', grupo: 'Pesquisa', item: 'Pesquisas', antes, depois, rodape: rodapePadrao('questionarios') };
 }
@@ -401,7 +406,7 @@ const T = {};
     cab('Treinamento'),
     ab(true),
     `<div class="filtros">${busca('Buscar trilha')}</div>`,
-    tabela(cols.map(({ w, ...c }, i) => (i === 1 ? { ...c, p: 2 } : c)), ts.map((t, i) => ({ c: cel([t[0], situacaoD(t), ...t.slice(2)]), a: linhaDepois(i === 2 ? 'Editar' : null, acoesR(i), `r${i}`), s: `${badge(...situacaoD(t).split(':'))}<span>${t[2]} pessoas</span>`, cls: i === 4 ? 'inativa' : '' })), { nova: true }),
+    tabela(cols.map(({ w, ...c }, i) => (i === 1 ? { ...c, p: 2 } : c)), ts.map((t, i) => ({ c: [...cel(t).slice(0, 1), seloExc(situacaoD(t)), ...cel(t).slice(2)], a: linhaDepois(i === 2 ? 'Editar' : null, acoesR(i), `r${i}`), s: `${seloExc(situacaoD(t))}<span>${t[2]} pessoas</span>`, cls: i === 4 ? 'inativa' : '' })), { nova: true }),
   ].join('');
   T.trilhas = { nome: 'Trilhas', grupo: 'Treinamento', item: 'Treinamento', antes, depois, rodape: rodapePadrao('trilhas', { pagina: ['Exportar CSV', 'Atualizar'] }) };
 }
@@ -552,6 +557,8 @@ async function foto(nome, largura, { cheia = false, altura, fim = false, saida }
           }
         }
       }
+      const xs = new Set([...t.querySelectorAll('td.acao-p .link-linha')].map((b) => Math.round(b.getBoundingClientRect().left)));
+      if (xs.size > 1) out.push(`tabela ${ti + 1}: a ação principal muda de posição entre as linhas`);
       for (const b of t.querySelectorAll('.acoes-linha > *')) if (b.getBoundingClientRect().right > larguraTela - 8) out.push(`botão "${b.textContent.trim()}" sai da borda`);
     }
     return out;

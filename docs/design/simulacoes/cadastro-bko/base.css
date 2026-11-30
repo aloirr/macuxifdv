@@ -193,12 +193,17 @@ table.nova th { width: auto; }
 table.nova td { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
 table.nova td.nq { white-space: nowrap; }
 table.nova th.col-acoes, table.nova td.acoes { width: 1%; white-space: nowrap; }
+/* principal e extra em células próprias: o "Editar" fica na mesma posição em todas as linhas; a extra, à direita, alinha à esquerda */
+table.nova td.acao-p { padding-right: 0; }
+table.nova td.acao-x { padding-left: 4px; }
+table.nova td.acao-p .acoes-linha, table.nova td.acao-x .acoes-linha { justify-content: flex-start; }
 .sub-movel { display: none; }
 @media (max-width: 767px) {
   table.nova th:not(.principal):not(.col-acoes), table.nova td:not(.principal):not(.acoes) { display: none; }
   table.nova td { padding-top: 6px; padding-bottom: 6px; }
   table.nova td.principal { line-height: 1.3; }
   table.nova td.acoes { padding-left: 0; }
+  table.nova td.acao-x { padding-left: 2px; }
   .sub-movel { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; font-size: 13px; font-weight: 400; color: #4a5562; }
   .sub-movel > span { white-space: nowrap; }
   .sub-movel .sub-selects { display: flex; gap: 6px; width: 100%; margin-top: 4px; }
