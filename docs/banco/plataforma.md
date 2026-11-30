@@ -1684,7 +1684,7 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
 
 ### Catálogo de permissões v2 (0108)
 - `modelo_permissao` versão 2 = `linhasDosModelos(modelosDePerfil(manifestos), 2)` do SDK: as 406 da v1 + 32 linhas de 7 chaves
-  de leitura sem nível e sem alvos (438). `carteira.ver`, `equipe.ver`, `rota.ver` e `visita.ver` (core) nos modelos supervisor,
+  de leitura sem nível e sem alvos (438; 440 desde a 0118). `carteira.ver`, `equipe.ver`, `rota.ver` e `visita.ver` (core) nos modelos supervisor,
   gerente, analista, assistente e admin; `questionario.ver` (pesquisa), `cadastro_trade.ver` e `relatorio_trade.ver` (promotor)
   nos mesmos, menos o assistente. São os perfis das rotas de hoje (`ACOES_DA_TRANSICAO` do SDK): ninguém ganha nem perde acesso.
 - `permissoes_legado_do_perfil` passa a ler a v2 (a chave nova vale pela base, como a rota de hoje); derivação, espelho,
@@ -1831,3 +1831,17 @@ nem link. `ComunicadoPortal` = `{ id (= publicacao_id), tipo, titulo, texto, lin
 
 `plataforma.comunicado_portal_json(uuid)`: interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono) que monta o
 `ComunicadoPortal` dentro das três últimas, como a `marca_da_empresa_json` da 0083.
+
+## 0118 — `carteira.editar` no Supervisor e no Gerente de fábrica (`0118_core_carteira_editar_supervisor_gerente`; v1.0.45, T-0214 H5, RN-CORE-90) — só dados. Fora do sync
+Premissa do gerente-projetos, a confirmar pelo dono do produto (`.coord/tarefas/T-0214.md`). A API já limita a edição da carteira
+ao escopo do Supervisor e do Gerente (RN-CORE-90). A chave já existia: o catálogo segue na versão 2 (o SDK só sobe a versão com
+chave nova, renomeada ou retirada).
+- `modelo_permissao` v2 + 2 linhas (`supervisor` e `gerente`, `carteira.editar` sem nível e sem alvos): 438 → 440 (supervisor 58,
+  gerente 72). A gêmea `permissoes_legado_do_perfil` e a semeadura de tenant novo passam a dar a chave pela base.
+- Tenant em `concessao`: o perfil vivo de **fábrica** (`fabrica = true`, cargo = código) `supervisor` e `gerente` ganha a concessão
+  (id `<tenant>:plataforma.perfil_concessao:<perfil>:carteira.editar`, `external_id = 'migracao:0118'`), só se nunca teve linha
+  dessa chave (viva ou apagada = o cliente já decidiu). Perfil personalizado não muda.
+- Tenant em `legado`: o personalizado vivo de base `supervisor` ou `gerente` sem sobreposição da chave recebe a sobreposição
+  `concedida = false` (`external_id = 'migracao:0118'`; fica como estava) e os de fábrica são reespelhados (`espelhar_perfil`).
+- **Volta** (`.down.sql`): apaga as 2 linhas do modelo e as concessões e sobreposições `migracao:0118`; reespelha os de fábrica do
+  `legado`. Concessão dada pelo cliente depois (outro id) fica. Teste: `db/testes/t0214-carteira-editar.db.test.ts`.
