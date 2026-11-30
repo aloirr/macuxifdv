@@ -163,11 +163,11 @@ describe('textos do aviso (ficha.md §4.2) e link da Política de privacidade', 
     const { campo: c, gestao: g } = TEXTOS_AVISO_LOCALIZACAO;
     expect(c.titulo).toBe('Localização');
     expect(c.texto).toBe(
-      'O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.',
+      'O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.',
     );
     expect(c.quemVe).toBe('Quem vê: o seu supervisor e o escritório da empresa.');
     expect(g.texto).toBe(
-      'O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.',
+      'O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.',
     );
     expect(g.quemVe).toBe('Quem vê: o seu gerente e o escritório da empresa.');
     for (const t of [c, g]) {

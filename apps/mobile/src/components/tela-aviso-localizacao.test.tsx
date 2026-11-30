@@ -7,7 +7,7 @@ import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { URL_POLITICA_PRIVACIDADE } from '@/lib/aviso-localizacao';
+import { TEXTOS_AVISO_LOCALIZACAO, URL_POLITICA_PRIVACIDADE } from '@/lib/aviso-localizacao';
 
 type Props = { children?: ReactNode; testID?: string };
 const host = (tag: string) =>
@@ -62,11 +62,16 @@ describe('TelaAvisoLocalizacao (RN-CORE-13, ficha §4.2)', () => {
     const html = await render('campo');
     expect(html).toContain('<header data-testid="cabecalho-tela"><h1>Localização</h1></header>');
     expect(html).toContain('data-barra="light"');
-    expect(html).toContain('O Macuxi Campo coleta a localização do celular');
-    expect(html).toContain('também com o app fechado ou fora de uso');
-    expect(html).toContain('Quem vê: o seu supervisor e o escritório da empresa.');
-    expect(html).toContain('Na próxima tela, toque em');
-    expect(html).toContain('<a data-testid="aviso-localizacao-privacidade">Política de privacidade</a>');
+    // os literais ficam no teste da lib (RD-4015); aqui, que a tela mostra os textos da variante, na ordem do cartão
+    const t = TEXTOS_AVISO_LOCALIZACAO.campo;
+    expect(html).toContain(t.texto);
+    expect(html).toContain(t.quemVe);
+    expect(html).toContain(t.passoSeguinte.replace(/"/g, '&quot;'));
+    expect(html).toContain(`<a data-testid="aviso-localizacao-privacidade">${t.link}</a>`);
+    // o link fica dentro do cartão, logo depois do "Quem vê" (revisão de UX L1)
+    const cartao = html.slice(html.indexOf('<section'), html.indexOf('</section>'));
+    expect(cartao.indexOf(t.quemVe)).toBeLessThan(cartao.indexOf('aviso-localizacao-privacidade'));
+    expect(cartao.indexOf('aviso-localizacao-privacidade')).toBeLessThan(cartao.indexOf('aviso-localizacao-passo'));
     expect(html).toContain('<button data-testid="aviso-localizacao-continuar" data-variante="accent">Continuar</button>');
     expect(html).toContain('<button data-testid="aviso-localizacao-agora-nao" data-variante="ghost">Agora não</button>');
     // "Continuar" vem antes de "Agora não" (o principal primeiro)
@@ -75,9 +80,9 @@ describe('TelaAvisoLocalizacao (RN-CORE-13, ficha §4.2)', () => {
 
   it('Gestão (supervisor): texto do trajeto, sem check-in, e "Quem vê: o seu gerente"', async () => {
     const html = await render('gestao');
-    expect(html).toContain('O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia');
+    expect(html).toContain(TEXTOS_AVISO_LOCALIZACAO.gestao.texto);
     expect(html).not.toContain('check-in');
-    expect(html).toContain('Quem vê: o seu gerente e o escritório da empresa.');
+    expect(html).toContain(TEXTOS_AVISO_LOCALIZACAO.gestao.quemVe);
   });
 
   it('"Continuar" responde true, "Agora não" responde false e o link abre a Política de privacidade', async () => {

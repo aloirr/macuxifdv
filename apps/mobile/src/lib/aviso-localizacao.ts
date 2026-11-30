@@ -41,13 +41,13 @@ export const TEXTOS_AVISO_LOCALIZACAO: Readonly<Record<Variante, TextosAvisoLoca
   campo: {
     ...COMUNS,
     texto:
-      'O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.',
+      'O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.',
     quemVe: 'Quem vê: o seu supervisor e o escritório da empresa.',
   },
   gestao: {
     ...COMUNS,
     texto:
-      'O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.',
+      'O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.',
     quemVe: 'Quem vê: o seu gerente e o escritório da empresa.',
   },
 };
