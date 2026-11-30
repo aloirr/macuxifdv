@@ -3,9 +3,9 @@
 /**
  * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.7; referência aprovada em
  * docs/design/simulacoes/sino-rodape-download-cabecalho/). Componentes puros: props e callbacks, sem fetch, para o BKO do FDV e
- * o ERP (T-0153). Uso: `<div className="relative"><BotaoSino …/><PainelNotificacoes …/></div>` (o painel ancora no sino).
+ * o ERP (T-0153). Uso: `<div className="relative"><BotaoSino …/><PainelNotificacoes …/></div>` (o painel é um balão ancorado no sino, T-0222).
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CLASSES_DESTAQUE, FAIXA } from './cores';
 import { IconChave, IconFoguete, IconInfo, IconSino } from './icons';
 import {
@@ -15,6 +15,7 @@ import {
   TEXTOS_SINO,
   dataDaNotificacao,
   ligarPainel,
+  posicaoDoBalao,
   rotuloDoSino,
   temNaoLidas,
   type ItemNotificacao,
@@ -139,7 +140,7 @@ export function ConteudoPainelNotificacoes({
   const falhou = typeof erro === 'string' && erro !== '';
   const vazio = falhou || itens.length === 0;
   const comMarcar = temNaoLidas(naoLidas) && !vazio;
-  // Abaixo de 640 px (folha) os botões empilham na largura toda: "Marcar todas como lidas" não quebra em duas linhas.
+  // Abaixo de 640 px (balão de 92vw) os botões empilham na largura toda: "Marcar todas como lidas" não quebra em duas linhas.
   const botao = 'min-h-11 w-full whitespace-nowrap sm:w-auto';
   return (
     <>
@@ -148,7 +149,7 @@ export function ConteudoPainelNotificacoes({
       </h2>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {falhou ? (
-          <div data-falha-notificacoes className="flex flex-col items-start gap-3 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div data-falha-notificacoes className="flex flex-col items-start gap-3 p-4">
             <p role="alert" className="m-0 text-[15px] text-ink-2">
               {erro}
             </p>
@@ -173,7 +174,7 @@ export function ConteudoPainelNotificacoes({
         )}
       </div>
       {!vazio && (
-        <div className="flex shrink-0 flex-col gap-2 border-t border-line-2 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:flex-row">
+        <div className="flex shrink-0 flex-col gap-2 border-t border-line-2 px-4 py-2.5 sm:flex-row">
           <button type="button" onClick={aoVerTodas} className={cx(classesDoBotao('primary'), botao)}>
             {TEXTOS_SINO.verTodas}
           </button>
@@ -188,23 +189,54 @@ export function ConteudoPainelNotificacoes({
   );
 }
 
-/** Classes da caixa: folha de baixo para cima abaixo de 640 px (máx. 80 vh); a partir de 640 px, painel de 400 px ancorado no sino. */
+/**
+ * Classes da caixa (T-0222): balão ancorado logo abaixo do sino em toda largura, nunca folha no rodapé. Abaixo de 640 px,
+ * `fixed` com 4vw de margem de cada lado (92vw), topo em `--sino-topo` (8 px abaixo do sino, `posicaoDoBalao`), altura
+ * máxima de 70dvh (e nunca além do fim da tela) com rolagem interna; a partir de 640 px, 400 px ancorado à direita do sino.
+ */
 export const CLASSES_PAINEL_NOTIFICACOES =
-  'fixed inset-x-0 bottom-0 z-50 flex max-h-[80vh] flex-col overflow-hidden rounded-t-2xl bg-surface text-ink shadow-xl outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[min(560px,calc(100vh-96px))] sm:w-[400px] sm:rounded-[14px] sm:border sm:border-line';
+  'fixed inset-x-[4vw] top-[var(--sino-topo,72px)] z-50 flex max-h-[min(70dvh,calc(100dvh-var(--sino-topo,72px)-12px))] flex-col rounded-[14px] border border-line bg-surface text-ink shadow-xl outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[min(560px,calc(100vh-96px))] sm:w-[400px]';
+
+/** Seta do balão (quadrado de 12 px girado), com o centro sob o meio do sino: `--sino-seta` abaixo de 640 px, 24 px (meio do sino de 48) acima. */
+export const CLASSES_SETA_BALAO =
+  'pointer-events-none absolute -top-[7px] right-[calc(var(--sino-seta,24px)-6px)] h-3 w-3 rotate-45 border-t border-l border-line bg-surface sm:right-[18px]';
+
+/** Véu abaixo de 640 px: o toque fora só fecha o balão (não aciona o que está atrás). Leve, para o balão ler como popup do sino. */
+export const CLASSES_VEU_BALAO = 'fixed inset-0 z-40 bg-ink/20 sm:hidden';
+
+/** Mede o sino ligado ao painel (o do mesmo `relative`, ou o primeiro da página). */
+function retanguloDoSino(painel: HTMLElement): DOMRect | null {
+  const seletor = `[${ATRIBUTO_SINO}]`;
+  const sino = painel.parentElement?.querySelector(seletor) ?? painel.ownerDocument.querySelector(seletor);
+  return sino ? sino.getBoundingClientRect() : null;
+}
 
 /**
- * Painel do sino (`role="dialog"`): o foco entra no primeiro botão e volta ao sino ao fechar; Esc e clique fora fecham.
- * Sem abas; rodapé com "Ver todas" e "Marcar todas como lidas" (esse só com não lidas). Com `erro`, a falha curta e
- * "Tentar de novo" (`aoTentarDeNovo`) no lugar da lista, sem rodapé.
+ * Painel do sino (`role="dialog"`), um balão sobre o sino: o foco entra no primeiro botão e volta ao sino ao fechar; Esc e
+ * clique ou toque fora fecham. Sem abas; rodapé com "Ver todas" e "Marcar todas como lidas" (esse só com não lidas). Com
+ * `erro`, a falha curta e "Tentar de novo" (`aoTentarDeNovo`) no lugar da lista, sem rodapé.
  */
 export function PainelNotificacoes({ aberto, aoFechar, id, ...resto }: PropsPainelNotificacoes) {
   const idTitulo = useId();
   const ref = useRef<HTMLDivElement>(null);
   const aoFecharRef = useRef(aoFechar);
   const [agora, setAgora] = useState(() => new Date());
+  const [posicao, setPosicao] = useState<{ topo: number; seta: number } | null>(null);
   useEffect(() => {
     aoFecharRef.current = aoFechar;
   });
+  useLayoutEffect(() => {
+    const painel = ref.current;
+    if (!aberto || !painel) return;
+    const janela = painel.ownerDocument.defaultView;
+    const medir = () => {
+      const r = retanguloDoSino(painel);
+      if (r && janela) setPosicao(posicaoDoBalao(r, janela.innerWidth));
+    };
+    medir();
+    janela?.addEventListener('resize', medir);
+    return () => janela?.removeEventListener('resize', medir);
+  }, [aberto]);
   useEffect(() => {
     const painel = ref.current;
     if (!aberto || !painel) return;
@@ -212,10 +244,12 @@ export function PainelNotificacoes({ aberto, aoFechar, id, ...resto }: PropsPain
     return ligarPainel(document, painel, () => aoFecharRef.current());
   }, [aberto]);
   if (!aberto) return null;
+  const variaveis = posicao ? ({ '--sino-topo': `${posicao.topo}px`, '--sino-seta': `${posicao.seta}px` } as CSSProperties) : undefined;
   return (
     <>
-      <div aria-hidden="true" className="fixed inset-0 z-40 bg-ink/45 sm:hidden" />
-      <div ref={ref} id={id} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} className={CLASSES_PAINEL_NOTIFICACOES}>
+      <div aria-hidden="true" className={CLASSES_VEU_BALAO} />
+      <div ref={ref} id={id} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} data-balao-sino style={variaveis} className={CLASSES_PAINEL_NOTIFICACOES}>
+        <span aria-hidden="true" data-seta-balao className={CLASSES_SETA_BALAO} />
         <ConteudoPainelNotificacoes {...resto} idTitulo={idTitulo} agora={agora} />
       </div>
     </>
