@@ -8,7 +8,7 @@
  * transação, sem senha, hash, nome nem e-mail em claro. A senha é hasheada em argon2id (`hashSenha`) e nunca vai a log.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, matrizDeFabrica, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, matrizDeFabrica, pode as podeAcao, type Cargo, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { COLUNA_CODIGO_FDV_PRONTA, sqlCodigoFdv } from './codigo-fdv';
 import {
@@ -24,6 +24,7 @@ import {
   UsuarioItemSchema,
   UsuarioListaQuerySchema,
   MENSAGEM_DESCONTO_PEDIDO_OBRIGATORIO,
+  MENSAGENS_SUPERIOR,
   limiteDescontoCompleto,
   type CriarUsuarioResposta,
   type DesbloquearUsuarioResposta,
@@ -37,15 +38,16 @@ import {
   avaliarAlteracaoDeUsuario,
   type UsuarioDoEstado,
   diffAuditavelDeUsuario,
-  montarHierarquia,
   normalizarEmail,
   recortarUsuarios,
   superiorImediato,
+  errosDoSuperior,
+  superiorDoPedidoAntigo,
+  type PessoaHierarquia,
   validarAlmocoDoUsuario,
   validarDadosDeUsuario,
   faltasNaSenha,
   gerarSenhaTemporaria,
-  hierarquiaDoCargo,
   podeRedefinirSenha,
   estadoDoLogin,
   validadeDaSenhaTemporaria,
@@ -59,13 +61,14 @@ import {
 } from '../domain';
 import { lerParametrosJornada } from './parametros-jornada';
 import { auditar } from './auditoria';
-import { equipesAtivas } from './hierarquia-leitura';
+import { lerPessoas, publicarHierarquiaAlterada } from './hierarquia-superior';
+import { mudarAcesso } from './usuario-acesso';
 import { codigosDoUsuario, conferirPerfisDoUsuario, gravarPerfisDoUsuario, perfisEscolhidos, principalDe, refsDoUsuario } from './usuario-perfis';
 import { carregar } from './perfis';
 import { perfisDoUsuarioNoLogin } from './perfis-do-usuario';
 import { appsDosPerfis, emailDisponivel, empresaDoTenant, enviarEmail } from './email';
 import { hashSenha } from './seguranca';
-import { cargoDoPerfil, conferirHierarquia, erroDaHierarquiaNoBanco, hierarquiaAtual, posicionarNaEquipe } from './hierarquia-cadastro';
+import { cargoDoPerfil, erroDaHierarquiaNoBanco } from './hierarquia-cadastro';
 import { conferirFiliaisDoUsuario, exigirQuemEditaFilial, filiaisDoUsuario, filiaisDosUsuarios, gravarFiliaisDoUsuario } from './filiais-usuario';
 
 type Visiveis = ReadonlySet<string> | 'tenant';
@@ -73,12 +76,22 @@ const IdParam = z.object({ id: z.string().uuid() });
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 const LIMITE = 1000;
 
+/** RN-CORE-83: 422 com `codigo` = a RN e `detalhes.erro` = o código do erro do superior. */
+const erroDoSuperior = (erro: keyof typeof MENSAGENS_SUPERIOR) => new ErroRegraNegocio('RN-CORE-83', MENSAGENS_SUPERIOR[erro], { erro, regra: 'RN-CORE-83', campo: 'superior_id' });
 const naoEncontrado = () => new ErroNaoEncontrado('USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado. Atualize a lista e tente de novo.');
 const descontoPedidoObrigatorio = () => new ErroRegraNegocio(CODIGOS_USUARIO.dadosInvalidos, MENSAGEM_DESCONTO_PEDIDO_OBRIGATORIO, { campo: 'desconto_maximo_pedido_permil' });
 const recusarCodigoFdv = (corpo: Record<string, unknown>): void => {
   const e = recusarCodigoFdvNoCorpo(corpo);
   if (e) throw new ErroRegraNegocio(e.codigo, e.mensagem, { campos: [{ campo: e.campo, mensagem: e.mensagem }] });
 };
+/** RN-CORE-83: o superior do corpo (novo `superior_id`, ou o par antigo `supervisor_id`/`gerente_id` traduzido); ausente = o atual. */
+function superiorDoCorpo(cargo: Cargo | null, c: { superior_id?: string | null; supervisor_id?: string | null; gerente_id?: string | null }, pessoas: readonly PessoaHierarquia[], atual: string | null): string | null {
+  if (c.superior_id !== undefined) return c.superior_id;
+  if (c.supervisor_id === undefined && c.gerente_id === undefined) return atual;
+  const t = superiorDoPedidoAntigo(cargo ?? 'vendedor', { supervisor_id: c.supervisor_id ?? null, gerente_id: c.gerente_id ?? null }, pessoas);
+  if (t.erro) throw erroDoSuperior(t.erro);
+  return t.superior_id;
+}
 const dadosInvalidos = (erros: ErroDeCampo[]) => new ErroRegraNegocio(CODIGOS_USUARIO.dadosInvalidos, erros[0]!.mensagem, { campos: erros });
 const emailDuplicado = () => new ErroHttpModulo(409, CODIGOS_USUARIO.emailDuplicado, 'Já existe um usuário com este e-mail nesta empresa. Use outro e-mail ou edite o usuário existente.');
 /** ADR 0078, D1/D4 (RN-CORE-32): o e-mail é único entre as empresas. */
@@ -97,6 +110,8 @@ function traduzirErroDeBanco(e: unknown): never {
   const hierarquia = erroDaHierarquiaNoBanco(e);
   if (hierarquia) throw hierarquia;
   const x = e as { code?: string; constraint?: string };
+  // RN-CORE-83: o banco é a última barreira contra o ciclo de superiores (o domain recusa antes, com 422)
+  if (x?.code === '23514' && x.constraint === 'usuario_superior_ciclo') throw erroDoSuperior('SUPERIOR_CICLO');
   if (x?.code === '23505') {
     if (x.constraint === 'usuario_email_uk') throw emailDuplicado();
     if (x.constraint === 'usuario_email_global_uk') throw emailEmOutraEmpresa();
@@ -129,6 +144,9 @@ interface LinhaUsuario {
   cargo?: string | null;
   supervisor_id?: string | null;
   gerente_id?: string | null;
+  /** T-0214: superior gravado (`core.usuario.superior_id`) e "Acessa o sistema"; viram `superior_id` e `acessa_sistema` em `montarItens`. */
+  superior_gravado?: string | null;
+  acessa_sistema?: boolean;
   /** Colunas do bloqueio do login; viram `bloqueio`/`bloqueio_ate` em `montarItens` e não vão à resposta. */
   bloqueado_admin?: boolean;
   bloqueio_ate_login?: string | null;
@@ -137,7 +155,7 @@ interface LinhaUsuario {
 const SELECT_USUARIO = `select u.id, u.nome, u.nome_curto, u.email, u.perfil, u.equipe_id, e.nome as equipe_nome, u.ativo, u.external_id, ${sqlCodigoFdv()} as codigo_fdv, (lower(u.email) like '%${SUFIXO_EMAIL_PROVISORIO}') as provisorio,
          to_char(u.ultimo_login_em at time zone 'UTC', ${ISO}) as ultimo_login_em,
          u.trocar_senha, to_char(u.senha_expira_em at time zone 'UTC', ${ISO}) as senha_expira_em, (u.senha_hash is null) as sem_senha,
-         u.desconto_limita_item, u.desconto_limita_pedido, u.desconto_maximo_pedido_permil, u.almoco_inicio_min, u.almoco_fim_min, h.cargo, h.supervisor_id, h.gerente_id,
+         u.desconto_limita_item, u.desconto_limita_pedido, u.desconto_maximo_pedido_permil, u.almoco_inicio_min, u.almoco_fim_min, h.cargo, h.supervisor_id, h.gerente_id, u.superior_id as superior_gravado, u.acessa_sistema,
          (u.bloqueado_em is not null) as bloqueado_admin, to_char(u.bloqueio_ate at time zone 'UTC', ${ISO}) as bloqueio_ate_login
     from core.usuario u left join core.equipe e on e.id = u.equipe_id and e.deleted_at is null
     left join core.v_usuario_hierarquia h on h.usuario_id = u.id`;
@@ -183,12 +201,15 @@ export function bloqueioDaLinha(l: { bloqueado_admin?: boolean; bloqueio_ate_log
 }
 
 async function montarItens(db: ClienteBanco, linhas: readonly LinhaUsuario[], visiveis: Visiveis, agora: Date = new Date()): Promise<UsuarioItem[]> {
-  const hierarquia = montarHierarquia(
-    await equipesAtivas(db),
-    linhas.map((l) => ({ id: l.id, nome: l.nome, perfil: l.perfil, equipe_id: l.equipe_id, ativo: l.ativo })),
-  );
-  const superiorDe = new Map(hierarquia.map((m) => [m.id, superiorVisivel(m.superior_id, visiveis)]));
-  const nomes = await nomesDe(db, [...superiorDe.values()].filter((x): x is string => x !== null));
+  // T-0214 (RN-CORE-83/84): o superior é o gravado; o gerente é o herdado (só leitura), os dois só dentro do escopo de quem lê
+  const superiorDe = new Map(linhas.map((l) => [l.id, superiorVisivel(l.superior_gravado ?? null, visiveis)]));
+  const gerenteDe = new Map(linhas.map((l) => [l.id, superiorVisivel(l.gerente_id ?? null, visiveis)]));
+  const nomes = await nomesDe(db, [...superiorDe.values(), ...gerenteDe.values()].filter((x): x is string => x !== null));
+  const subordinadosDe = new Map<string, number>();
+  if (linhas.length > 0) {
+    const sub = await db.query<{ superior_id: string; n: string }>('select superior_id, count(*) as n from core.usuario where superior_id = any($1::uuid[]) and deleted_at is null group by superior_id', [linhas.map((l) => l.id)]);
+    for (const l of sub.rows) subordinadosDe.set(l.superior_id, Number(l.n));
+  }
   const perfisDe = await perfisDosUsuarios(db, linhas.map((l) => l.id));
   const filiaisDe = await filiaisDosUsuarios(db, linhas.map((l) => l.id)); // T-0176 / RN-CORE-39
   const idsProvisorios = linhas.filter((l) => l.provisorio === true).map((l) => l.id);
@@ -197,10 +218,12 @@ async function montarItens(db: ClienteBanco, linhas: readonly LinhaUsuario[], vi
     const c = await db.query<{ usuario_id: string; n: string }>('select usuario_id, count(distinct cliente_id) as n from core.carteira where usuario_id = any($1::uuid[]) and deleted_at is null group by usuario_id', [idsProvisorios]);
     for (const l of c.rows) carteiraDe.set(l.usuario_id, Number(l.n));
   }
-  return linhas.map(({ bloqueado_admin, bloqueio_ate_login, ...l }) => {
+  return linhas.map(({ bloqueado_admin, bloqueio_ate_login, superior_gravado, ...l }) => {
+    void superior_gravado;
     const sup = superiorDe.get(l.id) ?? null;
+    const ger = gerenteDe.get(l.id) ?? null;
     const filiais = filiaisDe.get(l.id);
-    return UsuarioItemSchema.parse({ ...l, ...(l.provisorio === true ? { clientes_carteira: carteiraDe.get(l.id) ?? 0 } : {}), filial_cadastro_id: filiais?.filial_cadastro_id ?? null, filial_venda_ids: filiais?.filial_venda_ids ?? [], sem_filial: filiais?.sem_filial ?? true, ...bloqueioDaLinha({ bloqueado_admin, bloqueio_ate_login }, agora), perfis: perfisDe.get(l.id) ?? [], superior_id: sup, superior_nome: sup ? (nomes.get(sup) ?? null) : null });
+    return UsuarioItemSchema.parse({ ...l, ...(l.provisorio === true ? { clientes_carteira: carteiraDe.get(l.id) ?? 0 } : {}), filial_cadastro_id: filiais?.filial_cadastro_id ?? null, filial_venda_ids: filiais?.filial_venda_ids ?? [], sem_filial: filiais?.sem_filial ?? true, ...bloqueioDaLinha({ bloqueado_admin, bloqueio_ate_login }, agora), perfis: perfisDe.get(l.id) ?? [], superior_id: sup, superior_nome: sup ? (nomes.get(sup) ?? null) : null, gerente_nome: ger ? (nomes.get(ger) ?? null) : null, subordinados: subordinadosDe.get(l.id) ?? 0 });
   });
 }
 
@@ -212,8 +235,10 @@ async function itemPorId(db: ClienteBanco, id: string): Promise<UsuarioItem> {
 
 interface UsuarioBruto extends UsuarioAuditavel {
   id: string;
+  superior_id: string | null;
+  acessa_sistema: boolean;
 }
-const COLUNAS_BRUTAS = 'id, nome, nome_curto, email, perfil, equipe_id, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min';
+const COLUNAS_BRUTAS = 'id, nome, nome_curto, email, perfil, equipe_id, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min, superior_id, acessa_sistema';
 
 async function buscarParaAlterar(db: ClienteBanco, id: string): Promise<UsuarioBruto> {
   const r = await db.query<UsuarioBruto>(`select ${COLUNAS_BRUTAS} from core.usuario where id = $1 and deleted_at is null for update`, [id]);
@@ -280,7 +305,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
     query: UsuarioListaQuerySchema,
     executar: async (ctx) => {
       const visiveis = await ctx.usuariosVisiveis();
-      const { q, perfil, equipe_id, ativo, provisorio } = ctx.query;
+      const { q, perfil, equipe_id, ativo, provisorio, acessa_sistema, sem_superior } = ctx.query;
       const valores: unknown[] = [];
       const onde = ['u.deleted_at is null'];
       const param = (v: unknown) => {
@@ -295,6 +320,8 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       if (perfil) onde.push(`exists (select 1 from plataforma.usuario_perfil up join plataforma.perfil pf on pf.id = up.perfil_id where up.usuario_id = u.id and up.deleted_at is null and pf.codigo = ${param(perfil)})`);
       if (equipe_id) onde.push(`u.equipe_id = ${param(equipe_id)}`);
       if (ativo) onde.push(`u.ativo = ${param(ativo === 'true')}`);
+      if (acessa_sistema) onde.push(`u.acessa_sistema = ${param(acessa_sistema === 'true')}`);
+      if (sem_superior) onde.push('u.superior_id is null');
       if (provisorio) onde.push(`lower(u.email) like '%${SUFIXO_EMAIL_PROVISORIO}'`);
       return ctx.comTenant(async (db) => {
         const r = await db.query<LinhaUsuario>(`${SELECT_USUARIO} where ${onde.join(' and ')} order by u.nome, u.id limit ${LIMITE}`, valores);
@@ -359,7 +386,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       const externalId = c.external_id?.trim() ?? null;
       const codigosPedidos = c.perfis ?? (c.perfil ? [c.perfil] : []);
       // o BKO manda `perfis` (um só) e a hierarquia do cargo; o campo legado `perfil` (scripts, testes antigos) só confere o que vier
-      const comHierarquia = c.perfis !== undefined || c.supervisor_id !== null || c.gerente_id !== null || c.equipe_nome !== null;
+      const comHierarquia = c.perfis !== undefined || c.superior_id !== undefined || c.supervisor_id !== null || c.gerente_id !== null || c.equipe_nome !== null;
       if (codigosPedidos.length === 0) throw dadosInvalidos([{ campo: 'perfil', mensagem: ERRO_SEM_PERFIL }]);
       const erros = validarDadosDeUsuario({ nome, email, perfil: c.perfil ?? 'vendedor', external_id: externalId });
       if (erros.length > 0) throw dadosInvalidos(erros);
@@ -371,36 +398,44 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       if (fraca) throw new ErroRegraNegocio(CODIGOS_USUARIO.senhaFraca, fraca, { faltas: faltasNaSenha(c.senha) });
       const senhaHash = await hashSenha(c.senha);
       try {
-        return await ctx.comTenant(async (db) => {
+        return await ctx.comTenant(async (db, tx) => {
           await exigirEquipe(db, c.equipe_id);
           await exigirUnicos(db, email, externalId, null);
           const escolhidos = await perfisEscolhidos(db, codigosPedidos);
           const principal = principalDe(escolhidos);
           await conferirPerfisDoUsuario(ctx, db, randomUUID(), escolhidos.map((x) => x.codigo), c.ativo);
           const cargo = await cargoDoPerfil(db, escolhidos[0]!.codigo);
-          const hierarquia = comHierarquia ? await conferirHierarquia(db, cargo, c, externalId) : null;
+          // T-0214 (RN-CORE-83/85): superior imediato (o antigo par supervisor/gerente é traduzido); sem acesso pode ficar sem superior
+          const acessa = c.acessa_sistema ?? true;
+          const pessoas = comHierarquia ? await lerPessoas(db) : [];
+          const superior = comHierarquia ? superiorDoCorpo(cargo, c, pessoas, null) : null;
+          if (comHierarquia && cargo) {
+            const erroSuperior = errosDoSuperior({ id: randomUUID(), cargo, acessa_sistema: acessa }, superior, pessoas, [])[0];
+            if (erroSuperior) throw erroDoSuperior(erroSuperior);
+          }
           // T-0176 / RN-CORE-39: cadastro obrigatória em qualquer perfil (422); só admin e analista informam (403); a de cadastro entra na de venda
           exigirQuemEditaFilial(ctx.usuario.perfis);
           const filiais = await conferirFiliaisDoUsuario(db, { cadastro: c.filial_cadastro_id, venda: c.filial_venda_ids ?? [] });
           const r = await db.query<{ id: string }>(
-            `insert into core.usuario (tenant_id, nome, nome_curto, email, perfil, equipe_id, senha_hash, trocar_senha, senha_expira_em, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min)
-             values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
-            [nome, c.nome_curto?.trim() || null, email, principal, c.equipe_id, senhaHash, validadeDaSenhaTemporaria(ctx.agora()), c.ativo, externalId, c.desconto_limita_item, c.desconto_limita_pedido, c.desconto_maximo_pedido_permil, almocoInicio, almocoFim],
+            `insert into core.usuario (tenant_id, nome, nome_curto, email, perfil, equipe_id, senha_hash, trocar_senha, senha_expira_em, ativo, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, almoco_inicio_min, almoco_fim_min, superior_id, acessa_sistema)
+             values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) returning id`,
+            [nome, c.nome_curto?.trim() || null, email, principal, c.equipe_id, senhaHash, validadeDaSenhaTemporaria(ctx.agora()), c.ativo, externalId, c.desconto_limita_item, c.desconto_limita_pedido, c.desconto_maximo_pedido_permil, almocoInicio, almocoFim, superior, acessa],
           );
           const id = r.rows[0]!.id;
           await gravarPerfisDoUsuario(db, id, escolhidos.map((x) => x.codigo));
           await gravarFiliaisDoUsuario(db, id, filiais.cadastro, filiais.venda);
-          const equipeFinal = hierarquia ? await posicionarNaEquipe(db, id, cargo, hierarquia, c.equipe_id) : c.equipe_id;
+          if (comHierarquia) await publicarHierarquiaAlterada(tx, pessoas, await lerPessoas(db), 'bko', ctx.agora());
           const empresa = await empresaDoTenant(db);
           // a senha só sai na carga cifrada do e-mail (mesma transação: criou <=> enfileirou)
-          const envio = await enviarEmail(ctx, db, {
+          // sem acesso não há o que enviar (RN-CORE-85); "Enviar acesso" liga o acesso depois
+          const envio = !acessa ? ('indisponivel' as const) : await enviarEmail(ctx, db, {
             modelo: 'acesso_inicial',
             usuario_id: id,
             para: email,
             dados: { nome, empresa_nome: empresa.nome, login: email, senha: c.senha, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, id, principal)) },
             chave_idempotencia: `${id}:acesso`,
           });
-          await auditar(db, ctx, { acao: 'usuario.criar', entidade: 'usuario', entidadeId: id, antes: null, depois: { perfil: principal, perfis: escolhidos.map((x) => x.codigo), cargo, equipe_id: equipeFinal, supervisor_id: hierarquia?.supervisor_id ?? null, gerente_id: hierarquia?.gerente_id ?? null, filial_cadastro_id: filiais.cadastro, filial_venda_ids: filiais.venda, ativo: c.ativo, external_id: externalId, desconto_limita_item: c.desconto_limita_item, desconto_limita_pedido: c.desconto_limita_pedido, desconto_maximo_pedido_permil: c.desconto_maximo_pedido_permil, senha_definida: true, trocar_senha: true, email: envio } });
+          await auditar(db, ctx, { acao: 'usuario.criar', entidade: 'usuario', entidadeId: id, antes: null, depois: { perfil: principal, perfis: escolhidos.map((x) => x.codigo), cargo, equipe_id: c.equipe_id, superior_id: superior, acessa_sistema: acessa, filial_cadastro_id: filiais.cadastro, filial_venda_ids: filiais.venda, ativo: c.ativo, external_id: externalId, desconto_limita_item: c.desconto_limita_item, desconto_limita_pedido: c.desconto_limita_pedido, desconto_maximo_pedido_permil: c.desconto_maximo_pedido_permil, senha_definida: true, trocar_senha: true, email: envio } });
           return CriarUsuarioRespostaSchema.parse({ ...(await itemPorId(db, id)), email_acesso: envio });
         });
       } catch (e) {
@@ -420,7 +455,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       const c = ctx.corpo;
       recusarCodigoFdv(c);
       try {
-        return await ctx.comTenant(async (db) => {
+        return await ctx.comTenant(async (db, tx) => {
           const antes = await buscarParaAlterar(db, ctx.params.id);
           const codigosAntes = await codigosDoUsuario(db, antes.id);
           // campo legado `perfil` sem `perfis` que muda a base vale como perfis: [perfil]: valida e grava o MESMO estado (o trigger da 0041 soma vínculos antigos)
@@ -447,19 +482,20 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
           if (!limiteDescontoCompleto({ desconto_limita_item: depois.desconto_limita_item ?? true, desconto_limita_pedido: depois.desconto_limita_pedido ?? false, desconto_maximo_pedido_permil: depois.desconto_maximo_pedido_permil ?? null })) throw descontoPedidoObrigatorio();
           await conferirAlteracao(ctx, db, antes, { perfil: depois.perfil as Perfil, ativo: depois.ativo, ...(escolhidos ? { perfis: escolhidos.map((x) => x.codigo) } : {}) });
           if (escolhidos && perfisMudaram) await conferirPerfisDoUsuario(ctx, db, antes.id, escolhidos.map((x) => x.codigo), depois.ativo);
-          // RN-CORE-55/57 (0069): o BKO manda o perfil e a hierarquia do cargo; o que não vier fica como está
-          const mexeNaHierarquia = c.perfis !== undefined || c.supervisor_id !== undefined || c.gerente_id !== undefined || c.equipe_nome !== undefined;
-          const atual = mexeNaHierarquia ? await hierarquiaAtual(db, antes.id) : null;
-          const cargo = atual ? (escolhidos ? await cargoDoPerfil(db, escolhidos[0]!.codigo) : atual.cargo) : null;
-          const hierarquia = atual
-            ? await conferirHierarquia(db, cargo, {
-                supervisor_id: c.supervisor_id === undefined ? atual.supervisor_id : c.supervisor_id,
-                gerente_id: c.gerente_id === undefined ? atual.gerente_id : c.gerente_id,
-                equipe_nome: c.equipe_nome === undefined ? atual.equipe_nome : c.equipe_nome,
-              }, depois.external_id)
-            : null;
-          const hierarquiaAntes = atual ? hierarquiaDoCargo(cargo, atual) : null;
-          const hierarquiaMudou = !!hierarquia && JSON.stringify(hierarquia) !== JSON.stringify(hierarquiaAntes);
+          // T-0214 (RN-CORE-83/85): superior imediato gravado (o par antigo é traduzido); trocar o cargo ou ligar o acesso revalida
+          const mexeNoSuperior = c.superior_id !== undefined || c.supervisor_id !== undefined || c.gerente_id !== undefined;
+          const acessoPedido = c.acessa_sistema !== undefined && c.acessa_sistema !== antes.acessa_sistema ? c.acessa_sistema : null;
+          const precisaConferir = mexeNoSuperior || perfisMudaram || acessoPedido !== null;
+          const pessoasAntes = precisaConferir ? await lerPessoas(db) : [];
+          const cargoFinal = escolhidos && perfisMudaram ? await cargoDoPerfil(db, escolhidos[0]!.codigo) : (pessoasAntes.find((p) => p.id === antes.id)?.cargo ?? null);
+          const superiorFinal = precisaConferir ? superiorDoCorpo(cargoFinal, c, pessoasAntes, antes.superior_id) : antes.superior_id;
+          const superiorMudou = superiorFinal !== antes.superior_id;
+          if (precisaConferir && cargoFinal) {
+            const subordinados = pessoasAntes.filter((p) => p.superior_id === antes.id);
+            // superior inativo que já era o atual não bloqueia a edição (desativar pode; a lista mostra "superior inativo")
+            const erroSuperior = errosDoSuperior({ id: antes.id, cargo: cargoFinal, acessa_sistema: acessoPedido ?? antes.acessa_sistema }, superiorFinal, pessoasAntes, subordinados).filter((e) => !(e === 'SUPERIOR_INVALIDO' && !superiorMudou))[0];
+            if (erroSuperior) throw erroDoSuperior(erroSuperior);
+          }
           // T-0176 / RN-CORE-39: troca de filiais (só admin e analista) ou de perfil revalida a regra do cargo final
           const filiaisAntes = await filiaisDoUsuario(db, antes.id);
           let filiaisDepois: { cadastro: string; venda: string[] } | null = null;
@@ -469,10 +505,10 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
           }
           const filiaisMudaram = !!filiaisDepois && (filiaisDepois.cadastro !== filiaisAntes.filial_cadastro_id || [...filiaisDepois.venda].sort().join(',') !== [...filiaisAntes.filial_venda_ids].sort().join(','));
           const diff = diffAuditavelDeUsuario(antes, depois);
-          if (diff.campos_alterados.length === 0 && !perfisMudaram && !hierarquiaMudou && !filiaisMudaram) return itemPorId(db, antes.id);
+          if (diff.campos_alterados.length === 0 && !perfisMudaram && !superiorMudou && acessoPedido === null && !filiaisMudaram) return itemPorId(db, antes.id);
           if (depois.equipe_id !== antes.equipe_id) await exigirEquipe(db, depois.equipe_id);
           await exigirUnicos(db, depois.email.toLowerCase(), depois.external_id, antes.id);
-          await db.query('update core.usuario set nome = $2, nome_curto = $3, email = $4, perfil = $5, equipe_id = $6, external_id = $7, desconto_limita_item = $8, desconto_limita_pedido = $9, desconto_maximo_pedido_permil = $10, almoco_inicio_min = $11, almoco_fim_min = $12 where id = $1', [
+          await db.query('update core.usuario set nome = $2, nome_curto = $3, email = $4, perfil = $5, equipe_id = $6, external_id = $7, desconto_limita_item = $8, desconto_limita_pedido = $9, desconto_maximo_pedido_permil = $10, almoco_inicio_min = $11, almoco_fim_min = $12, superior_id = $13 where id = $1', [
             antes.id,
             depois.nome,
             depois.nome_curto,
@@ -485,6 +521,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
             depois.desconto_maximo_pedido_permil,
             depois.almoco_inicio_min ?? null,
             depois.almoco_fim_min ?? null,
+            superiorFinal,
           ]);
           if (escolhidos && perfisMudaram) {
             await gravarPerfisDoUsuario(db, antes.id, escolhidos.map((x) => x.codigo));
@@ -498,12 +535,13 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
             diff.antes.filiais = { filial_cadastro_id: filiaisAntes.filial_cadastro_id, filial_venda_ids: filiaisAntes.filial_venda_ids };
             diff.depois.filiais = { filial_cadastro_id: filiaisDepois.cadastro, filial_venda_ids: filiaisDepois.venda };
           }
-          if (hierarquia && (hierarquiaMudou || perfisMudaram)) {
-            await posicionarNaEquipe(db, antes.id, cargo, hierarquia, depois.equipe_id);
+          if (superiorMudou) {
             diff.campos_alterados.push('hierarquia');
-            diff.antes.hierarquia = { supervisor_id: hierarquiaAntes?.supervisor_id ?? null, gerente_id: hierarquiaAntes?.gerente_id ?? null };
-            diff.depois.hierarquia = { supervisor_id: hierarquia.supervisor_id, gerente_id: hierarquia.gerente_id };
+            diff.antes.hierarquia = { superior_id: antes.superior_id };
+            diff.depois.hierarquia = { superior_id: superiorFinal };
           }
+          if (precisaConferir && (superiorMudou || perfisMudaram)) await publicarHierarquiaAlterada(tx, pessoasAntes, await lerPessoas(db), 'bko', ctx.agora());
+          if (acessoPedido !== null) await mudarAcesso(ctx, db, antes.id, acessoPedido);
           await auditar(db, ctx, { acao: 'usuario.editar', entidade: 'usuario', entidadeId: antes.id, antes: { ...diff.antes, campos_alterados: diff.campos_alterados }, depois: diff.depois });
           return itemPorId(db, antes.id);
         });
@@ -597,6 +635,11 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
         if (!pode.ok) throw new ErroRegraNegocio(pode.codigo, pode.mensagem, { regra: 'RN-CORE-35' });
         // RN-CORE-58: o provisório do ERP não tem e-mail real; a tela esconde a ação e a API recusa (regra 2)
         if (ehUsuarioProvisorio(alvo.email)) throw new ErroRegraNegocio(CODIGOS_USUARIO.semEmail, 'Informe o e-mail do usuário antes de enviar o acesso.', { regra: 'RN-CORE-58' });
+        // T-0214 (RN-CORE-85): "Enviar acesso" a quem está sem acesso liga o acesso na mesma transação, com as mesmas condições
+        if (alvo.acessa_sistema === false) {
+          if (!podeAcao(ctx.usuario.perfis, 'usuario.editar')) throw new ErroHttpModulo(403, 'SEM_PERMISSAO', 'Seu perfil não libera o acesso desta pessoa. Peça a quem administra os usuários.');
+          await mudarAcesso(ctx, db, alvo.id, true);
+        }
         const informada = ctx.corpo.senha;
         // sem senha informada o servidor gera: ninguém a conhece além do e-mail — sem e-mail configurado, recusa antes de mexer
         if (informada === undefined && !emailDisponivel(ctx)) {

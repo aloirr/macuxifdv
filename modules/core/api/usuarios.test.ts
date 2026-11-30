@@ -234,72 +234,77 @@ describe('RF-CORE-02: criar usuário', () => {
 
   it('RF-CORE-02: o contrato recusa campo desconhecido e perfil fora do enum', () => {
     const r = rota('POST', 'usuarios');
-    expect(() => r.corpo!.parse({ ...corpo, superior_id: ALVO })).toThrow();
+    expect(() => r.corpo!.parse({ ...corpo, campo_inexistente: ALVO })).toThrow();
+    expect(r.corpo!.parse({ ...corpo, superior_id: ALVO, acessa_sistema: false })).toBeTruthy(); // T-0214
     expect(() => r.corpo!.parse({ ...corpo, perfil: 'dono' })).toThrow();
     expect(r.corpo!.parse({ ...corpo, perfil: 'assistente' })).toBeTruthy();
   });
 });
 
-describe('RN-CORE-54/55/56/57: um perfil, hierarquia pelo cargo e código no ERP no cadastro (0069; R-20261114-153500/153800/154000)', () => {
+describe('RN-CORE-83/85 (T-0214): superior imediato e "Acessa o sistema" no cadastro (substitui a equipe da 0069)', () => {
   const GER = '0b000000-0000-4000-8000-0000000000e1';
-  const GER2 = '0b000000-0000-4000-8000-0000000000e2';
   const SUP = '0b000000-0000-4000-8000-0000000000e3';
-  const EQ_SUP = '0c000000-0000-4000-8000-0000000000e3';
-  const EQ_GER = '0c000000-0000-4000-8000-0000000000e1';
+  const PROM = '0b000000-0000-4000-8000-0000000000e4';
   const corpo = { nome: 'Nova Pessoa', email: 'nova@exemplo.com.br', external_id: 'V-100', senha: SENHA, filial_cadastro_id: FIL };
   const pessoas = [
-    { id: GER, cargo: 'gerente', gerente_id: null, ativo: true },
-    { id: GER2, cargo: 'gerente', gerente_id: null, ativo: true },
-    { id: SUP, cargo: 'supervisor', gerente_id: GER, ativo: true },
+    { id: GER, cargo: 'gerente', superior_id: null, ativo: true, acessa_sistema: true },
+    { id: SUP, cargo: 'supervisor', superior_id: GER, ativo: true, acessa_sistema: true },
+    { id: PROM, cargo: 'promotor', superior_id: GER, ativo: true, acessa_sistema: true },
   ];
-  const chefiadas: Record<string, string> = { [SUP]: EQ_SUP, [GER]: EQ_GER };
   const banco = (perfil: string, cargo: string): Resposta[] => [
     [/select codigo, nome, base from plataforma.perfil where deleted_at is null and ativo/, [{ codigo: perfil, nome: perfil, base: perfil }]],
     [/select cargo from plataforma.perfil/, [{ cargo }]],
-    [/from core.v_usuario_hierarquia h join core.usuario u/, (v) => pessoas.filter((p) => (v[0] as string[]).includes(p.id))],
-    [/from core.equipe where responsavel_id = \$1/, (v) => (chefiadas[v[0] as string] ? [{ id: chefiadas[v[0] as string], responsavel_id: v[0] }] : [])],
-    [/insert into core.equipe/, [{ id: '0c000000-0000-4000-8000-0000000000ff' }]],
+    [/select u.id, h.cargo, u.superior_id, u.ativo, u.acessa_sistema/, pessoas],
     ...respostasDoTenant(),
     [/insert into core.usuario/, [{ id: ALVO }]],
     [/from core.usuario u left join/, [linhaItem()]],
   ];
-  const criar = (b: Resposta[], extra: Record<string, unknown>) => {
-    const f = fakeDb(b);
-    return { ...f, r: executar(rota('POST', 'usuarios'), contexto(f.db), { corpo: { ...corpo, ...extra } }) };
+  const criar = (b: Resposta[], extra: Record<string, unknown>, falha?: { code: string; constraint: string }, email?: ServicoEmail) => {
+    const f = fakeDb(b, falha);
+    return { ...f, r: executar(rota('POST', 'usuarios'), contexto(f.db, { email }), { corpo: { ...corpo, ...extra } }) };
   };
+  const insercao = (c: Array<{ sql: string; valores: readonly unknown[] }>) => c.find((x) => /insert into core.usuario/.test(x.sql))!;
 
-  it('vendedor sem supervisor é 422 HIERARQUIA_SUPERVISOR_OBRIGATORIO e não grava; com gerente no lugar do supervisor, 422 SUPERVISOR_INVALIDO', async () => {
+  it('RN-CORE-83: vendedor com acesso e sem superior é 422 SUPERIOR_OBRIGATORIO e não grava; superior de cargo que não serve é SUPERIOR_CARGO', async () => {
     const a = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'] });
-    await expect(a.r).rejects.toMatchObject({ status: 422, codigo: 'HIERARQUIA_SUPERVISOR_OBRIGATORIO' });
+    await expect(a.r).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-83', detalhes: { erro: 'SUPERIOR_OBRIGATORIO' } });
     expect(a.chamadas.some((c) => /insert into core.usuario/.test(c.sql))).toBe(false);
-    await expect(criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], supervisor_id: GER }).r).rejects.toMatchObject({ codigo: 'HIERARQUIA_SUPERVISOR_INVALIDO' });
+    await expect(criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], superior_id: PROM }).r).rejects.toMatchObject({ detalhes: { erro: 'SUPERIOR_CARGO' } });
+    await expect(criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], superior_id: ALVO }).r).rejects.toMatchObject({ detalhes: { erro: 'SUPERIOR_INVALIDO' } });
   });
 
-  it('vendedor com supervisor entra na equipe do supervisor, na mesma transação, e a auditoria leva o supervisor', async () => {
-    const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], supervisor_id: SUP });
+  it('RN-CORE-83: vendedor com supervisor grava o superior e o acesso (padrão sim); a equipe é do banco (nenhuma gravação de equipe aqui) e a auditoria leva o superior', async () => {
+    const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], superior_id: SUP });
     await r;
-    expect(chamadas.find((c) => /update core.usuario set equipe_id/.test(c.sql))?.valores).toEqual([ALVO, EQ_SUP]);
+    expect(insercao(chamadas).valores.slice(-2)).toEqual([SUP, true]);
+    expect(chamadas.some((c) => /insert into core.equipe|update core.usuario set equipe_id/.test(c.sql))).toBe(false);
     expect(jsonDaAuditoria(chamadas)).toContain(SUP);
   });
 
-  it('promotor: gerente obrigatório; com supervisor, o gerente tem de ser o dele (R-20261114-154000); sem supervisor entra na equipe do gerente', async () => {
-    await expect(criar(banco('promotor', 'promotor'), { perfis: ['promotor'] }).r).rejects.toMatchObject({ codigo: 'HIERARQUIA_GERENTE_OBRIGATORIO' });
-    await expect(criar(banco('promotor', 'promotor'), { perfis: ['promotor'], supervisor_id: SUP, gerente_id: GER2 }).r).rejects.toMatchObject({ codigo: 'HIERARQUIA_GERENTE_DO_SUPERVISOR' });
-    const ok = criar(banco('promotor', 'promotor'), { perfis: ['promotor'], gerente_id: GER });
-    await ok.r;
-    expect(ok.chamadas.find((c) => /update core.usuario set equipe_id/.test(c.sql))?.valores).toEqual([ALVO, EQ_GER]);
+  it('RN-CORE-83: o par antigo supervisor_id/gerente_id (aba aberta no deploy) é traduzido: vendedor com supervisor_id vira superior; promotor com gerente diferente do herdado é SUPERIOR_CARGO', async () => {
+    const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], supervisor_id: SUP });
+    await r;
+    expect(insercao(chamadas).valores.slice(-2)).toEqual([SUP, true]);
+    const GER2 = '0b000000-0000-4000-8000-0000000000e2';
+    pessoas.push({ id: GER2, cargo: 'gerente', superior_id: null, ativo: true, acessa_sistema: true });
+    await expect(criar(banco('promotor', 'promotor'), { perfis: ['promotor'], supervisor_id: SUP, gerente_id: GER2 }).r).rejects.toMatchObject({ detalhes: { erro: 'SUPERIOR_CARGO' } });
+    pessoas.pop();
   });
 
-  it('supervisor: gerente e nome da equipe obrigatórios; cria a equipe dele abaixo da do gerente', async () => {
-    await expect(criar(banco('supervisor', 'supervisor'), { perfis: ['supervisor'], gerente_id: GER }).r).rejects.toMatchObject({ codigo: 'HIERARQUIA_EQUIPE_OBRIGATORIA' });
-    const ok = criar(banco('supervisor', 'supervisor'), { perfis: ['supervisor'], gerente_id: GER, equipe_nome: 'Equipe Norte' });
-    await ok.r;
-    expect(ok.chamadas.find((c) => /insert into core.equipe/.test(c.sql))?.valores).toEqual(['Equipe Norte', EQ_GER, ALVO]);
+  it('RN-CORE-85: sem acesso pode ficar sem superior, não envia o e-mail de acesso e grava acessa_sistema = false', async () => {
+    const mail = emailFalso();
+    const { r, chamadas } = criar(banco('vendedor', 'vendedor'), { perfis: ['vendedor'], acessa_sistema: false }, undefined, mail.servico);
+    const resp = (await r) as { email_acesso: string };
+    expect(insercao(chamadas).valores.slice(-2)).toEqual([null, false]);
+    expect(mail.enviados).toHaveLength(0);
+    expect(resp.email_acesso).toBe('indisponivel');
   });
 
-  it('o erro do banco no COMMIT (23514 promotor_sem_gerente) vira 422 com a frase da tela', async () => {
+  it('RN-CORE-83: o erro do banco no COMMIT (23514 promotor_sem_gerente) segue 422 com a frase da tela e o ciclo (usuario_superior_ciclo) vira SUPERIOR_CICLO', async () => {
     const { db } = fakeDb(banco('promotor', 'promotor'), { code: '23514', constraint: 'promotor_sem_gerente' });
     await expect(executar(rota('POST', 'usuarios'), contexto(db), { corpo: { ...corpo, perfil: 'promotor' } })).rejects.toMatchObject({ status: 422, codigo: 'HIERARQUIA_GERENTE_OBRIGATORIO', message: 'Escolha o gerente.' });
+    const ciclo = fakeDb(banco('vendedor', 'vendedor'), { code: '23514', constraint: 'usuario_superior_ciclo' });
+    await expect(executar(rota('POST', 'usuarios'), contexto(ciclo.db), { corpo: { ...corpo, perfis: ['vendedor'], superior_id: SUP } })).rejects.toMatchObject({ status: 422, detalhes: { erro: 'SUPERIOR_CICLO' } });
   });
 });
 
@@ -354,7 +359,7 @@ describe('RN-VEN-11a: limite de desconto do usuário (T-0168)', () => {
     const r = await executar(rota('PUT', 'usuarios/:id'), contexto(db), { params: { id: ALVO }, corpo: { desconto_limita_pedido: true, desconto_maximo_pedido_permil: 80 } });
     expect(r).toMatchObject({ desconto_limita_pedido: true, desconto_maximo_pedido_permil: 80 });
     const up = chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!;
-    expect(up.valores.slice(-5, -2)).toEqual([true, true, 80]);
+    expect(up.valores.slice(-6, -3)).toEqual([true, true, 80]);
     const a = jsonDaAuditoria(chamadas);
     expect(a).toContain('desconto_limita_pedido');
     expect(a).toContain('desconto_maximo_pedido_permil');
@@ -364,7 +369,7 @@ describe('RN-VEN-11a: limite de desconto do usuário (T-0168)', () => {
     const r = await executar(rota('PUT', 'usuarios/:id'), contexto(db), { params: { id: ALVO }, corpo: { almoco_inicio_min: 690, almoco_fim_min: 750 } });
     expect(r).toMatchObject({ almoco_inicio_min: 690, almoco_fim_min: 750 });
     const up = chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!;
-    expect(up.valores.slice(-2)).toEqual([690, 750]);
+    expect(up.valores.slice(-3, -1)).toEqual([690, 750]);
     const a = jsonDaAuditoria(chamadas);
     expect(a).toContain('almoco_inicio_min');
     expect(a).toContain('almoco_fim_min');
@@ -379,7 +384,7 @@ describe('RN-VEN-11a: limite de desconto do usuário (T-0168)', () => {
   it('RN-CORE-44 (D5): voltar ao padrão da empresa grava os dois como nulos', async () => {
     const { db, chamadas } = fakeDb([estado, ...cargaPadrao, [/for update/, [bruto({ almoco_inicio_min: 690, almoco_fim_min: 750 })]], [/from core.usuario u left join/, [linhaItem()]]]);
     await executar(rota('PUT', 'usuarios/:id'), contexto(db), { params: { id: ALVO }, corpo: { almoco_inicio_min: null, almoco_fim_min: null } });
-    expect(chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!.valores.slice(-2)).toEqual([null, null]);
+    expect(chamadas.find((c) => /update core.usuario set nome/.test(c.sql))!.valores.slice(-3, -1)).toEqual([null, null]);
   });
   it('RN-VEN-11a: criar com "por pedido" sem o número é recusado; sem os campos nasce no padrão', async () => {
     const corpo = { nome: 'Nova Pessoa', email: 'Nova@Exemplo.com.br', perfil: 'vendedor', equipe_id: EQUIPE, external_id: 'V-100', senha: SENHA, filial_cadastro_id: FIL };
@@ -565,10 +570,9 @@ describe('RN-CORE-04: lista recortada pelo escopo', () => {
     expect(r.itens[0]!.superior_id).toBeNull();
   });
 
-  it('RN-CORE-04: admin vê o tenant (sem filtro de ids) e o superior derivado da equipe', async () => {
+  it('RN-CORE-04: admin vê o tenant (sem filtro de ids) e o superior gravado (RN-CORE-83)', async () => {
     const { db, chamadas } = fakeDb([
-      [/from core.usuario u left join/, [linhaItem({ equipe_id: EQUIPE, equipe_nome: 'Equipe 1' })]],
-      [/from core.equipe where deleted_at is null and ativo/, [{ id: EQUIPE, equipe_pai_id: null, responsavel_id: GER }]],
+      [/from core.usuario u left join/, [linhaItem({ equipe_id: EQUIPE, equipe_nome: 'Equipe 1', superior_gravado: GER })]],
       [/select id, nome from core.usuario where id = any/, [{ id: GER, nome: 'Gabi Gerente' }]],
     ]);
     const r = (await executar(rota('GET', 'usuarios'), contexto(db), { query: { q: 'ver_a', perfil: 'vendedor', ativo: 'true' } })) as { itens: Array<{ superior_id: string; superior_nome: string }> };
