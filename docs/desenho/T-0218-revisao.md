@@ -2,7 +2,7 @@
 
 > 2026-11-30 · engenheiro-software · contra o desenho `docs/desenho/T-0218.md` (branch `nuvem/T-0218-engenheiro-software-sdk`),
 > RN-CORE-67, o CLAUDE.md (regras 1 a 8) e `origin/main` 9146fe7a. Rodada única: só 🔴 segura o merge; 🟡 e 🟢 vão ao lote do fim do dia.
-> Legenda: 🔴 bloqueia · 🟡 corrigir · 🟢 ok/sugestão. A parte 2 (Core, `nuvem/T-0218-modulo-core-novidades`) vem depois.
+> Legenda: 🔴 bloqueia · 🟡 corrigir · 🟢 ok/sugestão. A parte 2 (Core, `nuvem/T-0218-modulo-core-novidades`) está no fim deste arquivo.
 > Registro em `docs/desenho/` (caminho do engenheiro-software; `docs/revisoes/` é do gerente-projetos).
 
 ## Veredito por SHA
@@ -89,3 +89,106 @@ portal × url em `apps/web/lib/conector-download.ts`. Os demais pares (portal ×
    - A ordem proposta (portal antes do Core) também serve, desde que os dois saiam na mesma versão: o `producao-liberar`
      é por versão.
 5. **Testes** (`nuvem/T-0218-testes-apps`), com o 🔴 1 corrigido e o `test.fail` do D1 trocado por `test` (🟡 4).
+
+---
+
+# Parte 2 — Core (`nuvem/T-0218-modulo-core-novidades`, head b3ae9fa0)
+
+> 2026-11-30 · engenheiro-software · só os commits do modulo-core: 6d33a013, 908c5d3d, 3c54c570 e b3ae9fa0. O merge 577e77a2
+> traz o SDK e o QR, já revistos na parte 1. Conferido contra o desenho `docs/desenho/T-0218.md` §1 a §5 e contra a parte 1.
+> Base nova: o `origin/main` andou para b9e3e60c (#918, v1.0.44 conjunto).
+
+## Veredito
+
+| Branch | SHA | Dono | Resultado |
+|---|---|---|---|
+| `nuvem/T-0218-modulo-core-novidades` | b3ae9fa0 | modulo-core | **aprovado** · sem 🔴 · 2 🟡 · condição de merge na "Ordem" (abaixo) |
+
+## Conferências
+
+- **Fronteiras**: o Core importa só `@macuxi/platform-sdk` (`VARIANTES_APP`, `versaoAppValida`, `urlDePacoteValida`,
+  `NOME_APP_VARIANTE`, `pode`), `@macuxi/ui/web`, `next/link`, React e React Query, além dos próprios `contracts`, `domain` e `lib`.
+  Nenhum import de outro módulo, nenhuma tabela nova, nenhum SQL novo.
+- **Contrato e JSON**: `NovidadesAppsArquivoSchema` (`modules/core/contracts/novidades-apps.ts`) é `.strict()`, com versão
+  `X.Y.Z`, data `AAAA-MM-DD`, limites 60/140/160/12 e `superRefine` de ordem decrescente sem repetição, como no desenho §1.
+  `modules/core/api/novidades-apps.ts:12` faz o `parse` na carga do módulo (falha fechada). O JSON de b3ae9fa0 (1.0.44 e 1.0.43)
+  passa pelo esquema. `resolveJsonModule` está na base e a API roda em `tsx` (Dockerfile `node --import tsx`, `COPY . .`).
+- **Rota `GET /v1/core/apps/novidades`**: `superficie: 'bko'`, `carteira: 'nao_se_aplica'`, `semCache`, sem `acao` e sem
+  `superAdmin` (super-admin 401, vendedor/promotor/supervisor 403 `PERFIL_SEM_BKO` pela plataforma). Sem rota pública nova.
+  O `POST apps/download` não mudou. A rota não assina URL nem audita.
+- **Licença e permissão (RN-CORE-67)**: a precedência permissão → licença → pacote está em `motivoDoApp` (domain). Quem não
+  tem `app.baixar` não dispara a consulta de licença. A licença é a do tenant da sessão, e o teste multi-tenant cobre isso.
+- **`urlDePacoteValida` antes do `href` e do QR**: `janela-link.tsx:41-44`. A resposta passa por `LinkDownloadAppSchema.safeParse`
+  e pela checagem do SDK (HTTPS obrigatório em produção). Se falhar, vira o estado `falha` e a URL não chega ao `<a>` nem ao `QrCodigo`.
+- **URL assinada nunca guardada nem em log**: a URL fica só no estado React enquanto a janela está aberta. Fechar descarta
+  (`pedido.current++` e `setAberta(null)`). Não há `localStorage`, cache do React Query (a geração não é `useQuery`), `console` nem log.
+- **1 POST por clique**: a geração está no handler `gerar` (`apps-macuxi-page.tsx`), não num `useEffect`. O contador `pedido`
+  descarta a resposta de uma janela já fechada. O teste "cada geração faz exatamente 1 POST" cobre isso.
+- **`maiorVigente` / `divisaoDasVersoes` no domain**: estão em `modules/core/domain/novidades-apps.ts`, com testes do D1
+  (vigente 1.0.45 sem entrada: sem "O que mudou", e a 1.0.44 em "Versões anteriores"). `versoesVisiveis` reaproveita `maiorVigente`,
+  e `ORDEM` deu lugar a `VARIANTES_APP` do SDK.
+- **`lancamentosDeApps` para a T-0217**: está no domain e é exportado pelo `domain/index.ts`. Tem `id` estável
+  `apps.lancamento.<versao>`, só versões visíveis, a mais nova primeiro, e teste.
+- **Código morto**: nada. Todas as exportações de `web/lib/apps-macuxi.ts` e de `janela-link.tsx` têm uso. `CAMINHO_APPS` sai
+  pelo `web/index.ts` para o portal.
+- **`inicio-bko-page.tsx`**: 3 linhas (um import, `<LinhaAppsInicio />` logo depois de "Precisa de você" e uma linha em branco).
+  Diff mínimo, fora da área de alertas (desenho §5).
+- **Conflitos**: o Core não conflita sozinho com o `origin/main` b9e3e60c: `modules/core/api/index.ts` e `domain/index.ts` se juntam
+  sem conflito. Os dois conflitos de `git merge-tree` vêm do SDK e do QR (ver "Ordem").
+- **Não rodei** lint, typecheck nem testes: a sessão está sem `node_modules`. Fica como premissa o que o modulo-core declarou na
+  entrega. Com a base nova (#918 mexeu em 51 arquivos, entre eles `modules/core`), o typecheck precisa rodar de novo depois de juntar o `main`.
+
+## Achados
+
+### 🔴
+
+Nenhum.
+
+### 🟡 (lote do fim do dia, modulo-core)
+
+1. **`modules/core/web/components/apps-macuxi/apps-macuxi.test.tsx` ("gerar link").** Falta o caso da URL insegura. Acrescente:
+   `api` resolve um link com `url: 'javascript:alert(1)'` (e outro com `http://` e `NODE_ENV=production`), e `gerarLinkDoApp`
+   devolve `{ fase: 'falha', falha: { texto: TEXTO_LINK_INVALIDO } }`. É a garantia de segurança da página e hoje não tem teste.
+2. **`modules/core/api/novidades-apps.test.ts`.** O desenho §6 (item 4) pede 401 sem token, 401 do super-admin e 403
+   `PERFIL_SEM_BKO`. O teste confere só a configuração da rota (sem `acao` e sem `superAdmin`), e o bloqueio fica com a plataforma.
+   Se a suíte `tests/` do testes (AP-*) já cobre esses três casos contra a API real, cite o caso no comentário do teste. Se não cobre,
+   peça ao testes por recado.
+
+### 🟢
+
+- `lancamentosDeApps` repete o literal `'/apps'`, que já existe em `CAMINHO_APPS` (o domain não importa `web`). Se a T-0217
+  precisar, mova a constante para `contracts`.
+- `web/lib/apps-macuxi.ts` importa `../../domain/novidades-apps`, enquanto a página importa `../../../domain` (o índice).
+  Padronize pelo índice.
+- A prop `inicial` de `AppsMacuxiView` existe só para teste. Não pesa, mas pode virar um parâmetro do teste.
+- O destaque sem `destaque` na entrada mostra "Versão X" (parecer UX), não a frase do desenho §3. O desenho fica com a decisão da UX;
+  o engenheiro-software atualiza o §3 no próximo lote do desenho.
+
+## Ordem de merge (substitui a da parte 1)
+
+O `main` andou para b9e3e60c. **O SDK e o QR passaram a conflitar com ele**:
+- o SDK em `docs/decisoes/README.md`, porque a #918 acrescentou as ADRs 0078 a 0080 no fim da tabela. É conflito trivial: fica a
+  linha da 0085 depois da 0080. A 0085 continua livre;
+- o QR em `packages/ui/src/web/index.ts`, onde a #918 acrescentou 15 linhas.
+
+Cada dono junta o `main` no próprio branch **por merge, sem rebase**.
+
+**Condição nova: o SDK entra por merge SEM squash.** O branch do Core contém os commits do SDK (b186f546 e 06bc910e) pelo merge
+577e77a2. Se o SDK sair por squash, esses SHAs não chegam ao `main`, continuam em `origin/main..HEAD` do Core e o PR do Core cai em
+"agente ambíguo", como o url na parte 1. O QR já ia sem squash. O SDK tem um dono só e os dois commits trazem
+`Agente: engenheiro-software`, então o `verificar --por-commit` passa.
+
+1. **SDK** (`nuvem/T-0218-engenheiro-software-sdk`): junta o `main` e entra por merge sem squash.
+2. **QR** (branch conjunto `T-0218-qr`): junta o `main` e entra por merge sem squash (dois donos, um commit por dono).
+3. **Core** (`nuvem/T-0218-modulo-core-novidades`):
+   - junta o `main` (já com o SDK e o QR);
+   - confere `git log origin/main..HEAD` só com commits `modulo-core` e de merge, e `verificar --por-commit` com 0;
+   - roda o typecheck e os testes na sessão;
+   - entra por squash (um dono).
+
+   Vem **antes** do portal, para o link "Baixar os apps" nunca apontar para um `/apps` que não existe.
+4. **Portal + url juntos** (engenheiro-apps), como na parte 1, item 3, sobre o `main` com o Core.
+5. **Testes** (`nuvem/T-0218-testes-apps`), com o 🔴 1 da parte 1 corrigido e o `test.fail` AP-05 (D1) trocado por `test`,
+   conferido contra o Core b3ae9fa0, que já corrige o D1.
+
+Os 🟡 da parte 2 vão no lote do fim do dia e não seguram o merge.
