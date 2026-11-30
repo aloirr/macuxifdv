@@ -322,15 +322,16 @@ export function registrarArquivos(
         const r = await ctx.comTenant(async (db) => {
           // `for update` também na linha descartada: serializa o upload com o `tx.descartarArquivos` (RN-CORE-81)
           const linha = (
-            await db.query<LinhaArquivo & { descartada: boolean }>(
+            await db.query<LinhaArquivo & { descartada: boolean; apagada: boolean }>(
               `select modulo, finalidade, enviado_por, situacao, sha256, tamanho_bytes, cliente_id, chave_armazenamento,
-                      deleted_at is not null as descartada
+                      descartado_em is not null as descartada, deleted_at is not null as apagada
                  from plataforma.arquivo where id = $1 for update`,
               [id],
             )
           ).rows[0];
-          // de outro usuário = como se não existisse (não revela o id de outra pessoa)
-          if (!linha || linha.enviado_por !== u.id)
+          // de outro usuário = como se não existisse (não revela o id de outra pessoa); apagada só pelo "zerar dados" (só
+          // `deleted_at`, sem `descartado_em`) = como antes da T-0200
+          if (!linha || linha.enviado_por !== u.id || (linha.apagada && !linha.descartada))
             throw new ErroHttp(409, CODIGOS_ARQUIVO.semReferencia, 'O registro desta foto ainda não chegou ao servidor. Ela fica na fila e vai depois.');
           // T-0200 (RN-CORE-81): o módulo descartou a foto antes do upload (ex.: a 4ª foto do item excluiu esta). 200 sem gravar
           // bytes, para a fila do aparelho dar o arquivo por enviado em vez de tentar 7 dias

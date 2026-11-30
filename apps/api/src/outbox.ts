@@ -308,9 +308,10 @@ export function transacaoTenant(db: ClienteBanco, o: OrigemTransacao): Transacao
       if (alvo.entidade_ids.some((x) => !UUID_RE.test(x))) throw new Error('descartarArquivos: entidade_ids precisam ser UUID');
       if (alvo.entidade_ids.length === 0) return { descartados: 0 };
       // RN-CORE-81 (T-0200): só os arquivos do próprio módulo (o RLS já limita ao tenant); os bytes saem depois, pelo worker
-      // (expurgo-arquivos.ts), só de linhas já confirmadas
+      // (expurgo-arquivos.ts), só de linhas já confirmadas. `descartado_em` (0110) separa o descarte do módulo do `deleted_at`
+      // do "zerar dados" (0100): só o descartado é expurgado e só ele responde 200 `{ descartado: true }` no PUT
       const r = await db.query(
-        `update plataforma.arquivo set deleted_at = now()
+        `update plataforma.arquivo set deleted_at = now(), descartado_em = now()
           where modulo = $1 and entidade = $2 and entidade_id = any($3::uuid[]) and deleted_at is null`,
         [o.modulo, alvo.entidade, alvo.entidade_ids.map((x) => x.toLowerCase())],
       );

@@ -140,7 +140,7 @@ export interface TransacaoTenant {
   restringirArquivos?(alvo: { entidade: string; entidade_ids: readonly string[]; perfis_leitura: readonly Perfil[] | null }): Promise<{ alterados: number }>;
   /**
    * RN-CORE-81 (T-0200): descarta, NA MESMA transação, os arquivos DO MÓDULO DA ROTA ligados a `entidade`/`entidade_ids`
-   * (`deleted_at = now()`). O `GET /v1/arquivos/:id` dá 404 logo depois do commit; os bytes saem depois, pelo worker
+   * (`deleted_at = descartado_em = now()`). O `GET /v1/arquivos/:id` dá 404 logo depois do commit; os bytes saem depois, pelo worker
    * (`expurgo-arquivos`). Idempotente: o que já estava descartado não conta. A API sempre implementa; opcional só para os
    * `TransacaoTenant` falsos dos testes dos módulos.
    */

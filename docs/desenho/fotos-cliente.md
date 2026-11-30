@@ -78,16 +78,21 @@ Arquivos: `db/migrations/0110_core_cliente_foto_tres.up.sql` e `.down.sql` (nome
 
 **plataforma.arquivo** (aditiva):
 1. `bytes_removidos_em timestamptz` (nulo = bytes ainda na guarda).
-2. Índice parcial `arquivo_descartado_ix on (deleted_at, id) where deleted_at is not null and bytes_removidos_em is null and
-   chave_armazenamento is not null`.
-3. Funções para o worker (SECURITY DEFINER, `search_path` fixo, EXECUTE só ao `macuxi_worker`, padrão da 0089):
+2. `descartado_em timestamptz` (nulo = não descartado pelo módulo). Gravado só pelo `tx.descartarArquivos` (§4.1). Motivo: o
+   "zerar dados" da 0100 (`plataforma.limpar_cadastros`) também grava `deleted_at` em `plataforma.arquivo`, e esse apagamento
+   é reversível pelo suporte; se o expurgo olhasse só `deleted_at`, apagaria para sempre os bytes de fotos zeradas. As funções
+   do worker e o PUT "descartado" (§4.2) olham `descartado_em is not null`; o arquivo só com `deleted_at` fica como antes.
+3. Índice parcial `arquivo_descartado_ix on (descartado_em, id) where descartado_em is not null and bytes_removidos_em is null
+   and chave_armazenamento is not null`.
+4. Funções para o worker (SECURITY DEFINER, `search_path` fixo, EXECUTE só ao `macuxi_worker`, padrão da 0089):
    - `plataforma.arquivos_descartados(p_limite int) returns table (id uuid, tenant_id uuid, chave text)`: só `finalidade = 'pdv'`
      e `entidade = 'cliente_foto'` nesta versão (não muda o que acontece com os outros arquivos), mais antigos primeiro;
    - `plataforma.marcar_bytes_removidos(p_ids uuid[]) returns integer`.
-4. Não mexe nas funções `sa_*` nem no kit do Conector (não precisa de PR conjunto `alexandre/*`).
+   As duas filtram `descartado_em is not null` (nunca só `deleted_at`).
+5. Não mexe nas funções `sa_*` nem no kit do Conector (não precisa de PR conjunto `alexandre/*`).
 
 **Down**: volta o índice antigo só se não houver item com mais de uma viva (senão aborta com mensagem: "apague as excedentes antes");
-tira `vigente`, `bytes_removidos_em`, o índice e as duas funções.
+tira `vigente`, `bytes_removidos_em`, `descartado_em`, o índice e as duas funções.
 
 RLS: as colunas novas herdam o RLS das tabelas (enable + force + isolamento_tenant, 0057/0005). Nada novo para o `macuxi_app`.
 
@@ -96,21 +101,24 @@ RLS: as colunas novas herdam o RLS das tabelas (enable + force + isolamento_tena
    `restringirArquivos`:
    ```ts
    /** RN-CORE-81: descarta, NA MESMA transação, os arquivos DO MÓDULO DA ROTA ligados a `entidade`/`entidade_ids`
-    *  (deleted_at = now()). O GET passa a dar 404 na hora; os bytes saem depois, pelo worker. Idempotente. */
+    *  (deleted_at = descartado_em = now()). O GET passa a dar 404 na hora; os bytes saem depois, pelo worker. Idempotente. */
    descartarArquivos?(alvo: { entidade: string; entidade_ids: readonly string[] }): Promise<{ descartados: number }>;
    ```
-   Implementação em `apps/api/src/outbox.ts` (`update plataforma.arquivo set deleted_at = now() where modulo = $1 and entidade = $2
-   and entidade_id = any($3) and deleted_at is null`).
+   Implementação em `apps/api/src/outbox.ts` (`update plataforma.arquivo set deleted_at = now(), descartado_em = now() where
+   modulo = $1 and entidade = $2 and entidade_id = any($3) and deleted_at is null`). O `descartado_em` separa o descarte do
+   módulo do "zerar dados" (§3, plataforma.arquivo, item 2).
 2. **Upload depois do descarte** (`apps/api/src/arquivos.ts`, `PUT /v1/arquivos/:id`): a linha descartada do mesmo usuário responde
    **200 `{ descartado: true }`** sem gravar bytes, para a fila do aparelho dar o arquivo por enviado (hoje cairia em 409
    `ARQUIVO_SEM_REFERENCIA`, retentável, e ficaria tentando 7 dias). `for update` na linha serializa o PUT com o descarte.
+   "Descartada" = `descartado_em is not null`; a linha apagada só pelo "zerar dados" (só `deleted_at`) segue no 409 de antes.
    Código novo em `CODIGOS_ARQUIVO` só se o motor precisar distinguir (não precisa: 200 = enviado).
 3. **Worker** (`apps/api/src/worker.ts` + `apps/api/src/expurgo-arquivos.ts`, novo): laço a cada 10 min (`MACUXI_EXPURGO_ARQUIVOS_MS`),
    liga só se `plataforma.arquivos_descartados` existir (padrão `SQL_EXISTE_*`). Lote de 200: remove `chave` e a miniatura
    (`chaveDaMiniatura`, `.m320.jpg`); objeto inexistente conta como removido; falha numa chave não para o lote (tenta no próximo
    laço). Depois chama `marcar_bytes_removidos`. Log só com contagens (`{ tipo: 'expurgo_arquivos', removidos, falhas }`), sem id,
    chave nem `tenant_id` por linha.
-4. Bytes antes do commit nunca são apagados: a remoção só olha linhas já descartadas e confirmadas.
+4. Bytes antes do commit nunca são apagados: a remoção só olha linhas já descartadas (`descartado_em`) e confirmadas; o
+   "zerar dados" (só `deleted_at`) nunca leva bytes.
 5. O `cache-control: private, max-age=86400` do GET segue: o navegador de quem já abriu a foto pode tê-la em cache por até 1 dia;
    a lista do BKO já não a referencia. Aceito (não há URL pública).
 

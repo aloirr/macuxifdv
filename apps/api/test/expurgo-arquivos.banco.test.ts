@@ -1,7 +1,8 @@
 /**
  * Expurgo dos bytes dos arquivos descartados × Postgres real (T-0200, RN-CORE-81; desenho fotos-cliente §4.3; migração 0110).
  * Papel `macuxi_worker` (as funções da 0110 são só dele): remove o original e a miniatura dos descartados da foto do cliente,
- * marca `bytes_removidos_em` e não toca no arquivo vivo nem no de outro módulo. Sem a 0110 no banco o teste pula (o worker
+ * marca `bytes_removidos_em` e não toca no arquivo vivo, no de outro módulo nem no apagado só pelo "zerar dados" (`deleted_at`
+ * sem `descartado_em`). Sem a 0110 no banco o teste pula (o worker
  * também não liga o laço).
  */
 import { randomUUID } from 'node:crypto';
@@ -33,14 +34,20 @@ describe.skipIf(semBanco())('expurgo de arquivos × Postgres (T-0200, RN-CORE-81
     await poolWorker?.end();
   });
 
-  async function arquivo(o: { modulo: string; finalidade: string; entidade: string; descartado: boolean }): Promise<{ id: string; chave: string }> {
+  async function arquivo(o: {
+    modulo: string;
+    finalidade: string;
+    entidade: string;
+    descartado: boolean;
+    soApagado?: boolean;
+  }): Promise<{ id: string; chave: string }> {
     const id = randomUUID();
     const chave = `${A.tenantId}/${o.modulo}/2026-11/${id}.jpg`;
     await admin.query(
       `insert into plataforma.arquivo (id, tenant_id, modulo, finalidade, entidade, entidade_id, enviado_por, situacao, sha256,
-                                       tamanho_bytes, recebido_em, chave_armazenamento, deleted_at)
-       values ($1, $2, $3, $4, $5, $6, $7, 'recebido', $8, 10, now(), $9, case when $10 then now() end)`,
-      [id, A.tenantId, o.modulo, o.finalidade, o.entidade, randomUUID(), A.usuarios.vendedor1, SHA, chave, o.descartado],
+                                       tamanho_bytes, recebido_em, chave_armazenamento, deleted_at, descartado_em)
+       values ($1, $2, $3, $4, $5, $6, $7, 'recebido', $8, 10, now(), $9, case when $10 or $11 then now() end, case when $10 then now() end)`,
+      [id, A.tenantId, o.modulo, o.finalidade, o.entidade, randomUUID(), A.usuarios.vendedor1, SHA, chave, o.descartado, o.soApagado ?? false],
     );
     return { id, chave };
   }
@@ -56,8 +63,10 @@ describe.skipIf(semBanco())('expurgo de arquivos × Postgres (T-0200, RN-CORE-81
     const vivo = await arquivo({ modulo: 'core', finalidade: 'pdv', entidade: 'cliente_foto', descartado: false });
     const outroModulo = await arquivo({ modulo: 'vendedor', finalidade: 'comprovante', entidade: 'pedido', descartado: true });
     const semMiniatura = await arquivo({ modulo: 'core', finalidade: 'pdv', entidade: 'cliente_foto', descartado: true });
-    for (const a of [descartado, vivo, outroModulo, semMiniatura]) await arm.gravar(a.chave, new Uint8Array([1]));
-    for (const a of [descartado, vivo, outroModulo]) await arm.gravar(miniatura(a.chave), new Uint8Array([2]));
+    // apagado só pelo "zerar dados" (0100): deleted_at sem descartado_em; os bytes ficam
+    const zerado = await arquivo({ modulo: 'core', finalidade: 'pdv', entidade: 'cliente_foto', descartado: false, soApagado: true });
+    for (const a of [descartado, vivo, outroModulo, semMiniatura, zerado]) await arm.gravar(a.chave, new Uint8Array([1]));
+    for (const a of [descartado, vivo, outroModulo, zerado]) await arm.gravar(miniatura(a.chave), new Uint8Array([2]));
 
     // outros testes podem ter deixado descartados no mesmo banco: esvazia a fila (cada rodada tira um lote)
     for (let i = 0; i < 20; i++) if ((await expurgarArquivos(poolWorker, arm)).removidos === 0) break;
@@ -66,11 +75,14 @@ describe.skipIf(semBanco())('expurgo de arquivos × Postgres (T-0200, RN-CORE-81
     expect(chaves).not.toContain(descartado.chave);
     expect(chaves).not.toContain(miniatura(descartado.chave));
     expect(chaves).not.toContain(semMiniatura.chave); // miniatura inexistente conta como removida
-    expect(chaves).toEqual(expect.arrayContaining([vivo.chave, miniatura(vivo.chave), outroModulo.chave, miniatura(outroModulo.chave)]));
+    expect(chaves).toEqual(
+      expect.arrayContaining([vivo.chave, miniatura(vivo.chave), outroModulo.chave, miniatura(outroModulo.chave), zerado.chave, miniatura(zerado.chave)]),
+    );
     expect(await removidosEm(descartado.id)).not.toBeNull();
     expect(await removidosEm(semMiniatura.id)).not.toBeNull();
     expect(await removidosEm(vivo.id)).toBeNull();
     expect(await removidosEm(outroModulo.id)).toBeNull();
+    expect(await removidosEm(zerado.id)).toBeNull();
 
     // a próxima rodada não pega de novo o que já saiu
     expect(await expurgarArquivos(poolWorker, arm)).toEqual({ removidos: 0, falhas: 0 });
