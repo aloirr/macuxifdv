@@ -54,7 +54,8 @@ describe('base de demo (estático)', () => {
   it('logins: vendedor, supervisor, gerente, promotor, analista e admin, só e-mails fictícios', () => {
     const perfis = new Set(d['core.usuario'].map((u) => u.perfil));
     for (const p of ['vendedor', 'supervisor', 'gerente', 'promotor', 'analista', 'admin']) expect(perfis.has(p)).toBe(true);
-    expect(d['core.usuario'].every((u) => String(u.email).endsWith('@exemplo.com.br'))).toBe(true);
+    // 0111 (ADR 0078): @demo.exemplo.com.br, fora dos e-mails da fixture dois-tenants (a demo sobe por cima dela nos testes)
+    expect(d['core.usuario'].every((u) => String(u.email).endsWith('@demo.exemplo.com.br'))).toBe(true);
     // RN-PRO-01: o perfil promotor não ganha o módulo Vendedor
     expect(d['plataforma.perfil_modulo'].some((p) => p.perfil === 'promotor' && p.modulo === 'vendedor')).toBe(false);
   });
@@ -475,7 +476,7 @@ describe('base de demo (estático)', () => {
       const eq = new Map(d['core.equipe'].map((e) => [e.nome, e]));
       expect(eq.get('Regional Norte')).toMatchObject({ equipe_pai_id: null, responsavel_id: idUsuarioDemo('gerente') });
       expect(eq.get('Equipe Manaus')).toMatchObject({ equipe_pai_id: eq.get('Regional Norte')!.id, responsavel_id: idUsuarioDemo('supervisor') });
-      expect(d['core.usuario'].find((u) => u.id === idUsuarioDemo('gerente'))).toMatchObject({ email: 'gerente@exemplo.com.br', perfil: 'gerente', equipe_id: eq.get('Regional Norte')!.id });
+      expect(d['core.usuario'].find((u) => u.id === idUsuarioDemo('gerente'))).toMatchObject({ email: 'gerente@demo.exemplo.com.br', perfil: 'gerente', equipe_id: eq.get('Regional Norte')!.id });
     });
 
     it('preço: Varejo com todos os produtos, Atacado ~7% menor sem 3 produtos; cada cliente com uma tabela, vigente desde o 1º dia do mês anterior', () => {
