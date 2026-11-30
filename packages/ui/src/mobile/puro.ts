@@ -55,3 +55,6 @@ export * from '../comum/campo-mascara';
 export * from './pre-cadastro';
 // v1.0.30: códigos do cliente (partes, texto e leitura do TalkBack)
 export * from '../comum/codigos-cliente';
+// T-0204 / T-0209: partes do rodapé legal e a regra do aviso sem prefixo
+export * from '../comum/rodape-legal';
+export * from '../comum/aviso';

@@ -43,3 +43,12 @@ export * from './tabela-permissoes';
 // conteudoDoAvisoDeSessao, relogioDoRestante, leituraDoRestante, TEXTOS_AVISO_DE_SESSAO)
 export * from '../comum/aviso-de-sessao';
 export * from './aviso-de-sessao';
+// T-0204 (v1.0.44): rodapé legal da tela de Entrar (RodapeLegal; parte pura partesDoRodapeLegal, TEXTOS_RODAPE_LEGAL)
+export * from '../comum/rodape-legal';
+export * from './rodape-legal';
+// T-0209 (ADR 0078 D6): aviso sem prefixo (temPrefixoDeAviso; o Notice acusa em desenvolvimento)
+export * from '../comum/aviso';
+// Regra 12 (30/11/2026): barra de ações fixa no rodapé da página (BarraDeAcoes, RESERVA_DA_BARRA_WEB; parte pura
+// ordenarAcoesDaBarra, conferirBarraDeAcoes, BARRA_DE_ACOES)
+export * from '../comum/barra-de-acoes';
+export * from './barra-de-acoes';
