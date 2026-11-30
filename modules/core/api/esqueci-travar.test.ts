@@ -48,7 +48,7 @@ describe('RN-CORE-34: Esqueci a senha trava a linha do usuário (D-01)', () => {
     };
     const t0 = new Date('2026-11-07T12:00:00Z');
     const auth = criarAutenticacao({ segredo: () => SEGREDO, repos, senhas: senhasDeTeste(), limiteLogin: criarLimiteDeFalhas(), limiteEsqueciIp: criarLimiteDeFalhas(5, 900_000), limiteEsqueciChave: criarLimiteDeFalhas(3, 3_600_000) });
-    const corpo = EsqueciSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'vendedor@exemplo.com.br' });
+    const corpo = EsqueciSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br' });
     const ctx = { ...contextoPublico(corpo, bancoContado, () => t0), email: { disponivel: () => true, enfileirar: async () => 'enfileirado' } };
     await auth.esqueciSenha(ctx as never);
     expect(pedidos).toEqual([{ travar: true }]);

@@ -3,32 +3,40 @@
  * token do tenant no `localStorage`: aqui o token é o de plataforma, no `sessionStorage` (`lib/portal-sessao.ts`).
  * - Chamada pelo proxy same-origin (`/api-proxy`), com `Authorization: Bearer` e, nas rotas de módulo, `x-macuxi-tenant`.
  * - Antes de cada chamada autenticada: token perto do fim → renova (uma renovação por vez); vencido → limpa e manda entrar.
- * - 401 numa rota autenticada → limpa a sessão (a guarda leva a `/entrar`).
+ * - 401 numa rota autenticada → limpa a sessão (a guarda leva a `/entrar`); com `SESSAO_INATIVA`/`SESSAO_TETO` (T-0211, ADR
+ *   0079), guarda o motivo para o Entrar.
+ * - Uso da sessão (ADR 0079 D2): `x-macuxi-uso: 1` nos métodos diferentes de `GET` e no primeiro `GET` depois de um clique ou
+ *   tecla (`rastreadorDoPortal`); nunca no `renovar` nem nas consultas automáticas (`uso: false`). As expirações dos
+ *   cabeçalhos `x-macuxi-expira-*` vão para `guardarExpiracoesDoPortal` (aviso "Sua sessão vai expirar").
  * - Admin do cliente: 403 `EMPRESA_NAO_PERMITIDA` e 409 `EMPRESA_NAO_ESCOLHIDA` → a guarda leva à "Escolha a empresa" (ou à
  *   entrada, com 1 empresa só): `desvioDoErro` em `lib/portal-sessao.ts`.
  * - Nada vai ao `console`: nem e-mail, nem senha, nem token, nem o corpo do erro.
  * - Modo falso (`NEXT_PUBLIC_PORTAL_FALSO=1`, só fora de produção): as mesmas chamadas respondidas no navegador por
  *   `lib/portal-falso.ts`, contra os mesmos schemas, para navegar o fluxo antes de as rotas reais chegarem.
  */
-import { CABECALHO_TENANT_PLATAFORMA, PROXY_BASE, SessaoPortalSchema } from '@macuxi/platform-sdk';
-import { downloadBlob, filenameFromDisposition } from '@macuxi/platform-sdk/web';
-
+import { CABECALHO_TENANT_PLATAFORMA, CABECALHO_USO, ehFimDeSessao, lerExpiracoesDaResposta, PROXY_BASE, SessaoPortalSchema, VALOR_USO } from '@macuxi/platform-sdk';
+import { criarRastreadorDeUso, downloadBlob, filenameFromDisposition } from '@macuxi/platform-sdk/web';
 
 import { ROTAS_PORTAL, ROTAS_PUBLICAS_PORTAL } from './portal-rotas';
 import {
+  assinarExpiracoesDoPortal,
   desvioDoErro,
+  encerrarSessaoPortal,
   estadoDaSessao,
+  expiracoesDoPortal,
+  fimPeloRelogioDoPortal,
   guardarAvisoPortal,
   guardarEmpresaIndisponivel,
+  guardarExpiracoesDoPortal,
   lerSessaoPortal,
   limparSessaoPortal,
   marcarSaidaPedida,
   pedirDesvioPortal,
   salvarSessaoPortal,
   sessaoSemEmpresa,
-  USO_RECENTE_MS,
   type SessaoPortal,
 } from './portal-sessao';
+import type { PortaDaSessao, ResultadoDaSessao } from './vigia-sessao';
 
 export const MODO_PORTAL_FALSO = process.env.NEXT_PUBLIC_PORTAL_FALSO === '1' && process.env.NODE_ENV !== 'production';
 
@@ -73,14 +81,8 @@ export function lerErroDaApi(status: number, corpo: unknown): ErroPortal {
 
 // ---------------------------------------------------------------------------------------------------------------- uso
 
-let ultimoUso = 0;
-/** Interação do usuário (clique, tecla): a renovação automática só acontece com uso recente. */
-export function registrarUso(agora = Date.now()) {
-  ultimoUso = agora;
-}
-export function houveUsoRecente(agora = Date.now()): boolean {
-  return agora - ultimoUso <= USO_RECENTE_MS;
-}
+/** Rastreador de uso do portal (ADR 0079 D2): alimentado pelos ouvintes do `VigiaDeSessao` na área logada. */
+export const rastreadorDoPortal = criarRastreadorDeUso();
 
 // ---------------------------------------------------------------------------------------------------------------- transporte
 
@@ -110,37 +112,85 @@ function comQuery(caminho: string, query?: Record<string, string | number | bool
 
 // ---------------------------------------------------------------------------------------------------------------- sessão
 
-let renovando: Promise<SessaoPortal | null> | null = null;
+async function lerCorpoJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null; // corpo não é JSON
+  }
+}
 
-/** `POST /plataforma/auth/renovar` (uma por vez). Recusada = sessão encerrada. */
-export function renovarSessaoPortal(): Promise<SessaoPortal | null> {
-  renovando ??= (async () => {
-    const atual = lerSessaoPortal();
-    if (!atual) return null;
-    try {
-      const res = await transportar('POST', ROTAS_PORTAL.renovar, undefined, { Authorization: `Bearer ${atual.token}` });
-      if (!res.ok) {
-        limparSessaoPortal();
-        return null;
-      }
-      const nova = SessaoPortalSchema.safeParse(await res.json());
-      if (!nova.success) return null;
-      salvarSessaoPortal(nova.data);
-      return nova.data;
-    } catch {
-      return null;
-    } finally {
-      renovando = null;
-    }
-  })();
+/** Código do fim da sessão (`SESSAO_INATIVA`/`SESSAO_TETO`) num 401, ou `null`. */
+function fimDoErro(e: ErroPortal) {
+  return e.status === 401 && ehFimDeSessao(e.codigo) ? e.codigo : null;
+}
+
+type Troca = { sessao: SessaoPortal | null; resultado: ResultadoDaSessao };
+
+/**
+ * `POST` de sessão do portal com o token no `Authorization` (`renovar`, que não conta como uso, e `continuar`, que conta;
+ * ADR 0079 D5): a sessão nova substitui a atual. Recusada (401/403) = a sessão acaba, com o motivo no fim por inatividade ou
+ * teto; outro erro ou sem rede = a sessão fica.
+ */
+async function trocarSessao(rota: string, uso: boolean): Promise<Troca> {
+  const atual = lerSessaoPortal();
+  if (!atual) return { sessao: null, resultado: { tipo: 'fim', fim: null } };
+  const cabecalhos: Record<string, string> = { Authorization: `Bearer ${atual.token}` };
+  if (uso) cabecalhos[CABECALHO_USO] = VALOR_USO;
+  let res: Response;
+  try {
+    res = await transportar('POST', rota, undefined, cabecalhos);
+  } catch {
+    return { sessao: null, resultado: { tipo: 'sem_conexao' } };
+  }
+  if (!res.ok) {
+    const erro = lerErroDaApi(res.status, await lerCorpoJson(res));
+    if (res.status !== 401 && res.status !== 403) return { sessao: null, resultado: { tipo: 'sem_conexao' } };
+    const fim = fimDoErro(erro);
+    encerrarSessaoPortal(fim);
+    return { sessao: null, resultado: { tipo: 'fim', fim: fim ? { codigo: fim, mensagem: erro.message } : null } };
+  }
+  const nova = SessaoPortalSchema.safeParse(await lerCorpoJson(res));
+  if (!nova.success) return { sessao: null, resultado: { tipo: 'sem_conexao' } };
+  salvarSessaoPortal(nova.data, undefined, res.headers.get('date'));
+  return { sessao: nova.data, resultado: { tipo: 'viva' } };
+}
+
+let renovando: Promise<Troca> | null = null;
+
+function renovar(): Promise<Troca> {
+  renovando ??= trocarSessao(ROTAS_PORTAL.renovar, false).finally(() => {
+    renovando = null;
+  });
   return renovando;
 }
+
+/** `POST /plataforma/auth/renovar` (uma por vez; não conta como uso). Recusada = sessão encerrada. */
+export async function renovarSessaoPortal(): Promise<SessaoPortal | null> {
+  return (await renovar()).sessao;
+}
+
+/** "Continuar" do aviso (ADR 0079 D5): `POST /plataforma/auth/continuar`, que conta como uso e devolve a sessão com o token novo. */
+export async function continuarSessaoPortal(): Promise<ResultadoDaSessao> {
+  // uma renovação em curso troca o token: o "Continuar" espera e usa o novo
+  if (renovando) await renovando;
+  return (await trocarSessao(ROTAS_PORTAL.continuar, true)).resultado;
+}
+
+/** Porta do vigia no portal: confere pelo `renovar` (sem uso) e continua pelo `continuar`; o fim leva ao Entrar com o motivo. */
+export const PORTA_DA_SESSAO_PORTAL: PortaDaSessao = {
+  expiracoes: expiracoesDoPortal,
+  assinar: assinarExpiracoesDoPortal,
+  conferir: async () => (await renovar()).resultado,
+  continuar: continuarSessaoPortal,
+  encerrar: (fim) => encerrarSessaoPortal(fim?.codigo ?? null),
+};
 
 async function tokenDaSessao(): Promise<string> {
   const s = lerSessaoPortal();
   const estado = estadoDaSessao(s, Date.now());
   if (estado === 'ausente' || estado === 'expirada' || !s) {
-    if (s) limparSessaoPortal();
+    if (s) encerrarSessaoPortal(fimPeloRelogioDoPortal(s, Date.now()));
     throw new ErroPortal(401, 'SESSAO_EXPIRADA', MENSAGEM_SESSAO_TERMINOU);
   }
   if (estado === 'renovar') {
@@ -175,29 +225,30 @@ export interface OpcoesChamada<T> {
   query?: Record<string, string | number | boolean | undefined | null>;
   /** Schema da resposta (Zod do contrato): formato diferente = `ErroPortal` com mensagem amigável. */
   schema?: { safeParse(x: unknown): { success: true; data: T } | { success: false } };
+  /** ADR 0079 D2: `false` nas consultas automáticas (não contam como uso); ausente = a regra do `rastreadorDoPortal`. */
+  uso?: boolean;
 }
 
-async function enviar(caminho: string, o: { metodo: Metodo; corpo?: unknown; tenant?: string; query?: OpcoesChamada<unknown>['query'] }): Promise<Response> {
+type OpcoesEnvio = { metodo: Metodo; corpo?: unknown; tenant?: string; query?: OpcoesChamada<unknown>['query']; uso?: boolean };
+
+async function enviar(caminho: string, o: OpcoesEnvio): Promise<Response> {
   const publica = ROTAS_PUBLICAS_PORTAL.includes(caminho);
   const cabecalhos: Record<string, string> = {};
   if (o.corpo !== undefined) cabecalhos['Content-Type'] = o.corpo instanceof Blob ? o.corpo.type || 'application/octet-stream' : 'application/json';
-  if (!publica) cabecalhos.Authorization = `Bearer ${await tokenDaSessao()}`;
+  if (!publica) {
+    cabecalhos.Authorization = `Bearer ${await tokenDaSessao()}`;
+    Object.assign(cabecalhos, rastreadorDoPortal.cabecalhos(o.metodo, o.uso));
+  }
   if (o.tenant) cabecalhos[CABECALHO_TENANT_PLATAFORMA] = o.tenant;
-  registrarUso();
   let res: Response;
   try {
     res = await transportar(o.metodo, comQuery(caminho, o.query), o.corpo, cabecalhos);
   } catch {
     throw new ErroPortal(0, 'sem_conexao', MENSAGEM_SEM_CONEXAO);
   }
+  if (!publica) guardarExpiracoesDoPortal(lerExpiracoesDaResposta(res.headers, Date.now()));
   if (!res.ok) {
-    let corpo: unknown = null;
-    try {
-      corpo = await res.json();
-    } catch {
-      // corpo não é JSON
-    }
-    const erro = lerErroDaApi(res.status, corpo);
+    const erro = lerErroDaApi(res.status, await lerCorpoJson(res));
     // a própria escolha (POST auth/empresa) trata o 403 na tela: só o 401 muda a sessão; na troca de senha (ADR
     // 0075), o 401 de senha atual errada é da gaveta e a sessão segue
     const senhaAtualErrada = caminho === ROTAS_PORTAL.trocarSenha && erro.codigo === CODIGO_SENHA_ATUAL_ERRADA;
@@ -215,7 +266,8 @@ async function enviar(caminho: string, o: { metodo: Metodo; corpo?: unknown; ten
  */
 function desviarPeloErro(e: ErroPortal, soSessao: boolean, tenant: string | undefined) {
   if (e.status === 401) {
-    limparSessaoPortal();
+    // T-0211: o fim por inatividade ou teto leva o motivo ao Entrar
+    encerrarSessaoPortal(fimDoErro(e));
     return;
   }
   if (soSessao) return;
@@ -238,7 +290,7 @@ function desviarPeloErro(e: ErroPortal, soSessao: boolean, tenant: string | unde
 
 /** Chamada JSON do portal. 204 = `undefined`. Corpo `Blob` (a logo, T-0182) vai em bytes crus, com o tipo do arquivo. */
 export async function chamarPortal<T = unknown>(caminho: string, o: OpcoesChamada<T> = {}): Promise<T> {
-  const res = await enviar(caminho, { metodo: o.metodo ?? 'GET', corpo: o.corpo, tenant: o.tenant, query: o.query });
+  const res = await enviar(caminho, { metodo: o.metodo ?? 'GET', corpo: o.corpo, tenant: o.tenant, query: o.query, uso: o.uso });
   if (res.status === 204) return undefined as T;
   return lerResposta(res, o.schema);
 }

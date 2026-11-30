@@ -39,7 +39,7 @@ import { dadosFaseM, TENANT_FASE_M } from '../seeds/fase-m/fase-m';
 import { dadosDoisTenants, DOIS_TENANTS, ORDEM_TABELAS, PEPPER_HUB_FIXTURE } from '../seeds/fixtures/dois-tenants';
 import { carregarFixtureDosTestes, dadosTreinamento, ORDEM_TREINAMENTO } from './fixture-treinamento';
 import { COLUNAS_SEM_ESPELHO_DRIZZLE, TABELAS_FORA_DO_SYNC, TABELAS_SEM_TENANT_ID, TABELAS_SO_POR_FUNCAO } from '../src/excecoes';
-import { DADOS_LEGAIS_PUBLICOS, FUNCOES_SA, FUNCOES_SA_0035, FUNCOES_SA_0042, FUNCOES_SA_0058, FUNCOES_SA_0070, FUNCOES_SA_0072, FUNCOES_SA_0073, FUNCOES_SA_CARGA, FUNCOES_SA_LOGO, FUNCOES_SA_OCULTAR_MARCA, FUNCOES_SA_PLANOS, FUNCOES_SA_ZERAR, FUNCOES_SA_0102, FUNCOES_SA_0103, FUNCOES_WORKER_0072, FUNCOES_WORKER_ZERAR } from './funcoes-sa';
+import { DADOS_LEGAIS_PUBLICOS, FUNCOES_SA, FUNCOES_SA_0035, FUNCOES_SA_0042, FUNCOES_SA_0058, FUNCOES_SA_0070, FUNCOES_SA_0072, FUNCOES_SA_0073, FUNCOES_SA_CARGA, FUNCOES_SA_LOGO, FUNCOES_SA_OCULTAR_MARCA, FUNCOES_SA_PLANOS, FUNCOES_SA_ZERAR, FUNCOES_SA_0102, FUNCOES_SA_0103, FUNCOES_SA_0113, FUNCOES_WORKER_0072, FUNCOES_WORKER_ZERAR } from './funcoes-sa';
 import { idAprovacaoDoBackfill, idCatalogoAplicado, idDeChave, idDeterministico, idFixo, idMedida, idPerfilConcessao, idUsuarioPerfil } from '../src/ids';
 import { lerMigracoes } from '../src/migrador';
 import { PASTA_DB } from '../src/config';
@@ -150,6 +150,8 @@ const TABELAS_0098 = ['core.cliente_pre_cadastro_tentativa', 'core.cliente_codig
 const TABELAS_0100 = ['plataforma.zerar_empresa', 'plataforma.limpeza_copia', 'plataforma.zerar_previa'] as const;
 /** Tabelas novas da 0105 (ADR 0073: perfis sem perfil base; o modelo sem tenant_id; perfis-sem-base-migracao.db.test.ts). */
 const TABELAS_0103 = ['plataforma.modelo_permissao', 'plataforma.perfil_concessao', 'plataforma.catalogo_aplicado', 'plataforma.perfil_migracao_conflito'] as const;
+/** Tabela nova da 0115 (T-0214, ADR 0081, RN-CORE-87: histórico da carteira, só acréscimo; hierarquia-superior.db.test.ts). */
+const TABELAS_0115 = ['core.carteira_movimento'] as const;
 /** Funções SECURITY DEFINER dos gatilhos de espelho da 0107 (ADR 0073, janela de transição). */
 const ESPELHO_0105 = ['plataforma.perfil_permissao_espelho', 'plataforma.perfil_espelho', 'plataforma.parametro_espelho', 'plataforma.tenant_semear_concessoes'];
 const migracoes = lerMigracoes();
@@ -264,6 +266,11 @@ describe('migrações (estático)', () => {
     expect(nomes[102]).toBe('0103_plataforma_senha_admin_portal'); // v1.0.35 item 3: sa_reautenticar_admin, sa_falha_senha_admin e sa_gravar_senha_admin (troca da senha do admin do cliente pela sessão do portal; senha-admin-portal.db.test.ts)
     expect(nomes[103]).toBe('0104_quantidade_fracionaria'); // v1.0.36 (ADR 0076): fator numeric(9,4) e quantidades numeric(14,4) em core.produto_unidade, vendedor.pedido_item e integracao.pedido_retorno_erro, round(quantidade x fator, 4) nos gatilhos e CHECKs, down só sem fração (quantidade-fracionaria.db.test.ts)
     expect(nomes[109]).toBe('0110_core_cliente_foto_tres'); // T-0200 (RN-CORE-81): core.cliente_foto.vigente (uma vigente por item, até 3 vivas), cliente_foto_vigente_viva e cliente_foto_item_ix; plataforma.arquivo.bytes_removidos_em, arquivo_descartado_ix e arquivos_descartados/marcar_bytes_removidos só do worker; down aborta com 2 vivas (foto-pdv.test.ts)
+    expect(nomes[110]).toBe('0111_core_usuario_email_global'); // T-0209 (ADR 0078 D2): conferência dos e-mails repetidos entre empresas (aborta só com o número), core.usuario_email_global_uk, plataforma.tenant_por_email e email_em_outra_empresa (SECURITY DEFINER, só ao macuxi_app), código VENDEDOR_EMAIL_EM_OUTRA_EMPRESA no erro de linha do lote (usuario-email-global.db.test.ts)
+    expect(nomes[111]).toBe('0112_vendedor_pedido_st_ipi'); // T-0208 (ADR 0077 D5): v_icms_st_cents e v_ipi_cents bigint nulos, sem default, CHECK >= 0 em vendedor.pedido e vendedor.pedido_item (pedido-st-ipi.db.test.ts)
+    expect(nomes[112]).toBe('0113_core_sessao_inatividade'); // v1.0.44 (T-0211, ADR 0079, RN-CORE-82): canal, iniciada_em e ultimo_uso_em em core.sessao (legado vivo sem aparelho = web, sem anistia), sa_sessao_valida só leitura e sa_marcar_uso_portal (sessao-inatividade.db.test.ts)
+    expect(nomes[114]).toBe('0115_core_hierarquia_superior_acesso_carteira'); // T-0214 (ADR 0081, RN-CORE-83/85/87/88): core.usuario.superior_id e acessa_sistema, projeção de core.equipe por gatilho adiado, v_usuario_hierarquia 9+2, core.carteira_movimento só de inserção, fotografia na meta (hierarquia-superior.db.test.ts)
+    expect(nomes[115]).toBe('0116_vendedor_pedido_fotografia_e_empresa_no_bko'); // T-0214 (ADR 0081, RN-CORE-88, H3): supervisor_id e gerente_id em vendedor.pedido (sem FK) e core.nota_erp (cópia do pedido); dados da Empresa no BKO (hierarquia-superior.db.test.ts)
     expect(nomes[61]).toBe('0062_core_catalogo_erp_ordem'); // T-0095 (RN-INT-02/04): erp_alterado_em em mais 9 tabelas do Core e do Catálogo, desligado_no_bko_em em filial e tabela_preco, gatilhos <tabela>_versao_erp e <tabela>_desligado_no_bko e 5 índices da maior versão (erp-ordem.test.ts)
     expect(nomes[60]).toBe('0061_vendedor_reserva_filial'); // T-0149 (RN-VEN-20): vendedor.pedido_item.filial_id derivada do pedido por gatilho e índice da reserva por (tenant, produto, filial) (reserva-filial.test.ts)
     expect(nomes[59]).toBe('0060_vendedor_pedido_item_marca'); // T-0159: vendedor.pedido_item.marca, retrato nulo 1..100 da marca do produto (pedido-item-marca.test.ts)
@@ -334,6 +341,7 @@ describe('migrações (estático)', () => {
         ...TABELAS_0098,
         ...TABELAS_0100,
         ...TABELAS_0103,
+        ...TABELAS_0115,
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,
         ...TABELAS_TREINAMENTO,
@@ -768,7 +776,8 @@ describe('T-0032: 0010 schema integracao e 0011 retenção da outbox (estático,
     expect(valoresDoCheck('integracao.lote', 'modo')).toEqual([...ModoCarga.options]);
     // corpo da 0010 = os 5 do contrato; a 0087 recria o CHECK com 'cancelado' (= ESTADOS_LOTE_BANCO; lote-cancelado.db.test.ts)
     expect(valoresDoCheck('integracao.lote', 'status')).toEqual([...ESTADOS_LOTE]);
-    expect(valoresDoCheck('integracao.lote_linha_erro', 'codigo')).toEqual([...CODIGOS_ERRO_LINHA]);
+    // corpo da 0010 = o contrato sem o código da 0111 (VENDEDOR_EMAIL_EM_OUTRA_EMPRESA; usuario-email-global.db.test.ts)
+    expect(valoresDoCheck('integracao.lote_linha_erro', 'codigo')).toEqual((CODIGOS_ERRO_LINHA as readonly string[]).filter((c) => c !== 'VENDEDOR_EMAIL_EM_OUTRA_EMPRESA'));
     expect(valoresDoCheck('integracao.pendencia_inativacao', 'estado')).toEqual([...ESTADOS_PENDENCIA_INATIVACAO]);
     expect(valoresDoCheck('integracao.pendencia_inativacao', 'decidida_por_perfil')).toEqual(['admin', 'analista']);
     // corpo da 0010 = os 3 originais; a 0054 recria o CHECK com 'canal' (= TIPOS_MAPEAMENTO; mapeamento-canal.test.ts)
@@ -923,8 +932,13 @@ describe('T-0032: 0010 schema integracao e 0011 retenção da outbox (estático,
     // 0103 (v1.0.35 item 3): as 3 sa_* da troca da senha do admin do cliente pelo portal (senha-admin-portal.db.test.ts)
     // 0109 (ADR 0073, E6): a função do gatilho do último admin nas concessões, conferida no COMMIT (perfis-leitura-concessao.db.test.ts)
     // 0110 (T-0200, RN-CORE-81): as 2 funções do expurgo dos bytes das fotos do cliente, só ao worker (foto-pdv.test.ts)
+    // 0111 (T-0209, ADR 0078 D2): login sem o código da empresa e conferência do cadastro e da carga, só ao macuxi_app (usuario-email-global.db.test.ts)
+    // 0113 (ADR 0079, T-0211): a sa_sessao_valida recriada só leitura (drop + create, o retorno ganha criada_em e ultimo_uso_em) e a
+    // sa_marcar_uso_portal (portal) (sessao-inatividade.db.test.ts)
+    // 0115 (T-0214, ADR 0081): as 3 funções dos gatilhos da hierarquia (projeção de core.equipe, conferida no COMMIT do portal, e
+    // tradução da gravação antiga), sem EXECUTE para ninguém; 0116: dados da Empresa no BKO, só ao macuxi_app (hierarquia-superior.db.test.ts)
     expect(novas.map((x) => x[1]).sort()).toEqual(
-      ['plataforma.resumo_outbox', 'plataforma.tenants_ativos', ...FUNCOES_SA_0035.map(nome), ...FUNCOES_SA.map(nome).filter((f) => !reescritas039.includes(f)), ...recriadas040, ...FUNCOES_SA_0042.map(nome), 'plataforma.sa_admins_da_empresa', 'plataforma.tenant_por_codigo', ...FUNCOES_SA_0058.map(nome), 'plataforma.expurgar_diagnosticos', 'core.promotor_conferir', ...FUNCOES_SA_0070.map(nome), ...FUNCOES_SA_0072.map(nome), ...FUNCOES_WORKER_0072.map(nome), nome(DADOS_LEGAIS_PUBLICOS), ...FUNCOES_SA_0073.map(nome), 'core.filial_cadastro_conferir', 'plataforma.sa_sessao_valida', 'plataforma.trabalho_reservar', 'plataforma.trabalho_devolver', 'plataforma.trabalho_renovar', 'core.usuario_codigo_fdv', ...FUNCOES_SA_CARGA.map(nome), 'plataforma.frases_carga_ativas', ...FUNCOES_SA_LOGO.map(nome), ...FUNCOES_SA_PLANOS.map(nome), 'core.expurgar_rastreamento', ...FUNCOES_SA_OCULTAR_MARCA.map(nome), 'core.cliente_codigo_fdv', ...FUNCOES_SA_ZERAR.map(nome), ...FUNCOES_WORKER_ZERAR.map(nome), 'plataforma.limpar_cadastros', ...FUNCOES_SA_0102.map(nome), ...FUNCOES_SA_0103.map(nome), ...ESPELHO_0105, 'plataforma.perfil_concessao_conferir', 'plataforma.arquivos_descartados', 'plataforma.marcar_bytes_removidos'].sort(),
+      ['plataforma.resumo_outbox', 'plataforma.tenants_ativos', ...FUNCOES_SA_0035.map(nome), ...FUNCOES_SA.map(nome).filter((f) => !reescritas039.includes(f)), ...recriadas040, ...FUNCOES_SA_0042.map(nome), 'plataforma.sa_admins_da_empresa', 'plataforma.tenant_por_codigo', ...FUNCOES_SA_0058.map(nome), 'plataforma.expurgar_diagnosticos', 'core.promotor_conferir', ...FUNCOES_SA_0070.map(nome), ...FUNCOES_SA_0072.map(nome), ...FUNCOES_WORKER_0072.map(nome), nome(DADOS_LEGAIS_PUBLICOS), ...FUNCOES_SA_0073.map(nome), 'core.filial_cadastro_conferir', 'plataforma.sa_sessao_valida', 'plataforma.trabalho_reservar', 'plataforma.trabalho_devolver', 'plataforma.trabalho_renovar', 'core.usuario_codigo_fdv', ...FUNCOES_SA_CARGA.map(nome), 'plataforma.frases_carga_ativas', ...FUNCOES_SA_LOGO.map(nome), ...FUNCOES_SA_PLANOS.map(nome), 'core.expurgar_rastreamento', ...FUNCOES_SA_OCULTAR_MARCA.map(nome), 'core.cliente_codigo_fdv', ...FUNCOES_SA_ZERAR.map(nome), ...FUNCOES_WORKER_ZERAR.map(nome), 'plataforma.limpar_cadastros', ...FUNCOES_SA_0102.map(nome), ...FUNCOES_SA_0103.map(nome), ...ESPELHO_0105, 'plataforma.perfil_concessao_conferir', 'plataforma.arquivos_descartados', 'plataforma.marcar_bytes_removidos', 'plataforma.tenant_por_email', 'plataforma.email_em_outra_empresa', 'plataforma.sa_sessao_valida', ...FUNCOES_SA_0113.map(nome), 'core.hierarquia_projetar', 'core.usuario_hierarquia_legado', 'core.equipe_hierarquia_legado', 'plataforma.dados_da_empresa_atual', 'plataforma.gravar_dados_da_empresa_atual'].sort(),
     );
     for (const x of novas) expect(x[2], `${x[1]}: pg_temp por último`).toMatch(/, pg_temp$/);
     expect(depois.flatMap((m) => [...m.up.matchAll(/create function ([a-z_]+\.[a-z_]+)\([^)]*\)[^;]*?security definer/g)]).length).toBe(novas.length);
@@ -1190,7 +1204,10 @@ describe('fixture dois-tenants (estático)', () => {
     );
     expect(us.filter((u) => u.tenant_id === B).map((u) => u.perfil).sort()).toEqual(['admin', 'vendedor']);
     expect(us.every((u) => String(u.email).endsWith('@exemplo.com.br'))).toBe(true);
-    expect(us.filter((u) => u.email === DOIS_TENANTS.emailRepetido).map((u) => u.tenant_id).sort()).toEqual([A, B].sort());
+    // 0111 (ADR 0078, RN-CORE-32): e-mail único entre as empresas
+    expect(new Set(us.map((u) => String(u.email).toLowerCase())).size).toBe(us.length);
+    expect(us.filter((u) => u.email === DOIS_TENANTS.emailVendedor).map((u) => u.tenant_id)).toEqual([A]);
+    expect(us.filter((u) => u.email === DOIS_TENANTS.emailVendedorB).map((u) => u.tenant_id)).toEqual([B]);
     const mods = (t: string) => dados['plataforma.tenant_modulo'].filter((m) => m.tenant_id === t).map((m) => m.modulo);
     expect(mods(A)).toEqual(['core', 'vendedor', 'promotor', 'teste', 'teste-dependente', 'catalogo']);
     expect(mods(B)).toEqual(['core', 'vendedor', 'catalogo']);

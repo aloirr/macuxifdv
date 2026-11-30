@@ -19,6 +19,8 @@ export interface EstadoMemoria {
   dispositivos: Map<string, { usuario_id: string; bloqueado: boolean }>;
   /** Consultas ao tenant sem contexto (semTenant) — para provar que o nome só é lido depois da senha. */
   leituraDeExibicao: string[];
+  /** Famílias web com o uso gravado (uma entrada por linha atualizada): prova "no máximo 1 escrita por minuto" (ADR 0079 D2). */
+  marcasDeUso: string[];
   /** Códigos de empresa cujo `tenant_da_sessao()` volta vazio (prova que a troca de senha não grava antes). */
   exibicaoVazia?: Set<string> | undefined;
 }
@@ -56,7 +58,7 @@ export function senhasDeTeste(): ServicoDeSenhas & { contagem: { verificar: numb
 }
 
 export async function estadoInicial(): Promise<EstadoMemoria> {
-  const e: EstadoMemoria = { tenants: new Map(), usuarios: new Map(), sessoes: [], dispositivos: new Map(), leituraDeExibicao: [] };
+  const e: EstadoMemoria = { tenants: new Map(), usuarios: new Map(), sessoes: [], dispositivos: new Map(), leituraDeExibicao: [], marcasDeUso: [] };
   e.tenants.set('alfa', { id: TENANT_A, codigo: 'alfa', nome: 'Distribuidora Alfa', fuso: 'America/Manaus', status: 'ativo' });
   e.tenants.set('beta', { id: TENANT_B, codigo: 'beta', nome: 'Comercial Beta', fuso: 'America/Sao_Paulo', status: 'ativo' });
   const hash = await hashBarato('Teste@1234');
@@ -77,7 +79,7 @@ export async function estadoInicial(): Promise<EstadoMemoria> {
   };
   e.usuarios.set('u-vend', { ...base, id: '0b000000-0000-4000-8000-000000000001', tenant_id: TENANT_A, nome: 'Vera Vendedora', email: 'vendedor@exemplo.com.br', perfil: 'vendedor' });
   e.usuarios.set('u-prom', { ...base, id: '0b000000-0000-4000-8000-000000000002', tenant_id: TENANT_A, nome: 'Paulo Promotor', email: 'promotor@exemplo.com.br', perfil: 'promotor' });
-  e.usuarios.set('u-beta', { ...base, id: '0b000000-0000-4000-8000-000000000003', tenant_id: TENANT_B, nome: 'Beto Beta', email: 'vendedor@exemplo.com.br', perfil: 'vendedor' });
+  e.usuarios.set('u-beta', { ...base, id: '0b000000-0000-4000-8000-000000000003', tenant_id: TENANT_B, nome: 'Beto Beta', email: 'vendedor.beta@exemplo.com.br', perfil: 'vendedor' });
   return e;
 }
 
@@ -114,10 +116,10 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         descartarSenhaTemporaria: async (id) => {
           Object.assign(meus().find((x) => x.id === id)!, { senha_temporaria_hash: null, senha_temporaria_criada_em: null, senha_temporaria_expira_em: null });
         },
-        tenantDaSessao: async (codigo) => {
-          e.leituraDeExibicao.push(codigo);
-          if (e.exibicaoVazia?.has(codigo.toLowerCase())) return null;
-          const t = e.tenants.get(codigo.toLowerCase());
+        tenantDaSessao: async () => {
+          const t = [...e.tenants.values()].find((x) => x.id === tenantId);
+          if (t) e.leituraDeExibicao.push(t.codigo);
+          if (t && e.exibicaoVazia?.has(t.codigo.toLowerCase())) return null;
           return t ? { id: t.id, codigo: t.codigo, nome: t.nome, fuso: t.fuso } : null;
         },
         dispositivoBloqueado: async (d) => e.dispositivos.get(d)?.bloqueado ?? false,
@@ -127,7 +129,23 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         criarSessao: async (s) => {
           e.sessoes.push({ ...s, tenant_id: tenantId, usado_em: null, revogado_em: null });
         },
-        sessaoPorHash: async (hash): Promise<SessaoRefresh | null> => sessoes().find((s) => s.token_hash === hash) ?? null,
+        sessaoPorHash: async (hash): Promise<SessaoRefresh | null> => {
+          const s = sessoes().find((x) => x.token_hash === hash);
+          return s ? { ...s, canal: s.canal ?? 'app', iniciada_em: s.iniciada_em ?? null, ultimo_uso_em: s.ultimo_uso_em ?? null } : null;
+        },
+        // ADR 0079 D3: a linha viva (não usada, não revogada) do canal web; o app (`canal` ausente) nunca entra
+        sessaoWebDaFamilia: async (familia) => {
+          const s = [...sessoes()].reverse().find((x) => x.familia_id === familia && x.canal === 'web' && !x.usado_em && !x.revogado_em);
+          const maior = Math.max(...sessoes().filter((x) => x.familia_id === familia && x.canal === 'web' && !x.revogado_em).map((x) => x.ultimo_uso_em!.getTime()));
+          return s ? { canal: 'web', iniciada_em: s.iniciada_em!, ultimo_uso_em: new Date(maior) } : null;
+        },
+        marcarUsoDaFamilia: async (familia, agora) => {
+          for (const s of sessoes())
+            if (s.familia_id === familia && s.canal === 'web' && !s.revogado_em) {
+              e.marcasDeUso.push(familia);
+              s.ultimo_uso_em = new Date(Math.max(agora.getTime(), s.iniciada_em!.getTime(), s.ultimo_uso_em!.getTime()));
+            }
+        },
         marcarSessaoUsada: async (id, agora) => {
           sessoes().find((s) => s.id === id)!.usado_em = agora;
         },
@@ -138,13 +156,14 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
     },
     publico(): RepositorioPublico {
       return {
-        tenantPorCodigo: async (codigo) => {
-          const t = e.tenants.get(codigo.toLowerCase());
+        tenantPorEmail: async (email) => {
+          const u = [...e.usuarios.values()].find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+          const t = u ? [...e.tenants.values()].find((x) => x.id === u.tenant_id) : undefined;
           return t ? { id: t.id, status: t.status } : null;
         },
-        tenantParaExibicao: async (codigo, _tenantId) => {
-          e.leituraDeExibicao.push(codigo);
-          const t = e.tenants.get(codigo.toLowerCase());
+        tenantParaExibicao: async (tenantId) => {
+          const t = [...e.tenants.values()].find((x) => x.id === tenantId);
+          if (t) e.leituraDeExibicao.push(t.codigo);
           return t ? { id: t.id, codigo: t.codigo, nome: t.nome, fuso: t.fuso } : null;
         },
       };

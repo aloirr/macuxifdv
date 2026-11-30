@@ -91,6 +91,9 @@ Volume: 1-2 por usuário.
 | expira_em | timestamptz not null | 30 dias |
 | usado_em | timestamptz | rotação: marca usado e cria o próximo da família |
 | revogado_em | timestamptz | logout, reuso (roubo) ou bloqueio remoto |
+| canal | text not null default `'app'` | (0113, ADR 0079) `'web'` = BKO (expira por inatividade, RN-CORE-82); `'app'` = Campo e Gestão. Check `sessao_canal_valido` |
+| iniciada_em | timestamptz | (0113) login da família; obrigatória no `'web'` (check `sessao_web_tempos`), nula no `'app'`; copiada na rotação |
+| ultimo_uso_em | timestamptz | (0113) última marca de uso; obrigatória no `'web'`; `>= iniciada_em` (check `sessao_uso_depois_do_inicio`); o refresh não marca |
 
 Índices: `sessao_token_uk (tenant_id, token_hash)` único; `sessao_familia_ix (tenant_id, familia_id)`;
 `sessao_usuario_ativa_ix (tenant_id, usuario_id) where revogado_em is null` (revogar tudo do usuário);
@@ -105,7 +108,7 @@ já é de OUTRO usuário (mesmo tenant) ou de outro tenant, o `where` descarta (
 - Sync pull por entidade: `where tenant_id = $t and (updated_at, id) > ($cursor_ts, $cursor_id) order by updated_at, id limit 1000` — índice de sync.
 - Carteira do vendedor: `carteira where tenant_id = $t and usuario_id = $u and deleted_at is null` — `carteira_usuario_ix`.
 - Volume alvo por tenant: 500 clientes por vendedor, 20 mil SKUs (doc 04).
-- Login/refresh (`modules/core/api/repositorio.ts`): `usuario where lower(email) = lower($1)` (`usuario_email_uk`); `sessao where token_hash = $1` (`sessao_token_uk`); revogar família (`sessao_familia_ix`); aparelho por `id` (PK).
+- Login/refresh (`modules/core/api/repositorio.ts`): `usuario where lower(email) = lower($1)` (`usuario_email_uk`; desde a 0111 o tenant sai antes de `plataforma.tenant_por_email`, pelo `usuario_email_global_uk`); `sessao where token_hash = $1` (`sessao_token_uk`); revogar família (`sessao_familia_ix`); aparelho por `id` (PK).
 
 ---
 
@@ -1511,3 +1514,158 @@ colunas (senão 42P01/42703). Testes: `db/testes/cliente-pre-cadastro-revisao.db
 1. Ex.: "CX c/ 0,5" = 0,5 unidade base. Driver `pg`: chega como string (`'12.0000'`); o Drizzle (`produtoUnidade.fator`) usa
 `mode: 'number'`; SQL cru lê com `quantidadeDoBanco` (ADR 0076 D2). `core.produto.embalagem_quantidade` (2 a 9999) continua inteiro.
 Volta: o down da 0104 só sem fração gravada (`P0001`). Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
+
+## 0111 — e-mail único entre as empresas (`0111_core_usuario_email_global`; v1.0.44, T-0209, ADR 0078 D2, RN-CORE-32)
+Cada e-mail pertence a uma empresa só: login do Campo, do Gestão, do BKO e do `config.` só com e-mail e senha, e a empresa vem do
+usuário.
+
+- **Índice** `core.usuario_email_global_uk` = `unique (lower(btrim(email))) where deleted_at is null and lower(btrim(email)) not
+  like '%@sem-email.invalid'` (o `btrim` é defesa: o `usuario_email_formato` da 0002 já recusa espaço). Fora da unicidade: o usuário apagado, o e-mail provisório do ERP (RN-CORE-58, gerado só do código
+  do ERP, então o mesmo código em duas empresas dá o mesmo e-mail) e o super-admin (mora em `plataforma.super_admin`). O
+  `usuario_email_uk` da 0002 `(tenant_id, lower(email))` **fica** (há `ON CONFLICT` e conferências que o inferem). Quem grava
+  recebe 23505 com `constraint = 'usuario_email_global_uk'`: o Core o traduz em 409 `USUARIO_EMAIL_EM_OUTRA_EMPRESA` (cadastro)
+  ou registra só o `external_id` (carga do ERP, ADR 0078 D5).
+- **Conferência antes de tudo** (na própria 0111): e-mail vivo repetido entre empresas aborta a migração com
+  `0111: N e-mails repetidos entre empresas; nada foi alterado.` (só o número; sem e-mail nem empresa) e nada muda; a decisão
+  volta ao dono do produto. A contagem vê todos os tenants pela política `manutencao` (0031); migrador sem ela e sem superusuário = 42501
+  antes de contar. Para achar os repetidos (conexão de administração, sem dado pessoal no relatório):
+
+  ```sql
+  select count(*) from (select lower(btrim(email)) from core.usuario
+    where deleted_at is null and lower(btrim(email)) not like '%@sem-email.invalid'
+    group by 1 having count(distinct tenant_id) > 1) r;
+  ```
+- **Funções** (sem contexto e com contexto): `plataforma.tenant_por_email` e `plataforma.email_em_outra_empresa`, em
+  [plataforma.md](plataforma.md) ("0111").
+- **Consultas**: login e Esqueci a senha = `tenant_por_email` (pelo `usuario_email_global_uk`) e, dentro do tenant, o
+  `usuarioPorEmail` de sempre (`usuario_email_uk`); cadastro e carga = `email_em_outra_empresa` (mesmo índice).
+- Volta: `0111_core_usuario_email_global.down.sql` (apaga as 2 funções e o índice). Teste: `db/testes/usuario-email-global.db.test.ts`.
+
+## 0113 — início e último uso da sessão do BKO (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079, RN-CORE-82)
+`core.sessao` ganha `canal`, `iniciada_em` e `ultimo_uso_em` (tabela `sessao`, acima). A regra (60 min sem uso; teto de 12 h desde
+o login) é do domain do Core (`estadoDaSessaoWeb`); o banco só guarda os tempos.
+- **Quem grava**: o login e o "Crie sua senha" com `app: 'web'` gravam `canal = 'web'` e `iniciada_em = ultimo_uso_em = agora`; a
+  rotação do refresh copia as 3 colunas para a linha nova; a marca de uso (no máximo 1 por minuto, só com `x-macuxi-uso: 1`)
+  grava `ultimo_uso_em` em todas as linhas não revogadas da família. O INSERT sem as colunas (Campo, Gestão, APK antigo) grava
+  `'app'` com os tempos nulos (D6).
+- **Preenchimento, sem anistia (D7, D7a)**: linha viva (`revogado_em` e `usado_em` nulos, `expira_em > now()`) **sem
+  `dispositivo_id`** = BKO: `canal = 'web'`, `iniciada_em` = menor `created_at` da família no mesmo tenant (o login),
+  `ultimo_uso_em` = `created_at` da linha (a última rotação). As demais ficam `'app'`. No primeiro refresh depois da publicação, a
+  família com login há 12 h ou mais cai no teto, e a sem rotação na última hora cai por inatividade.
+- **Índice**: nenhum novo; a linha viva da família e a marca usam `sessao_familia_ix (tenant_id, familia_id)`.
+- **Grants**: `macuxi_app` herda os da tabela; `macuxi_leitura` ganha SELECT nas 3 colunas (SELECT por coluna desde a 0078, por
+  causa do `token_hash`).
+- **Volta**: o down apaga os 3 checks e as 3 colunas (o canal e os tempos se perdem; reaplicar a 0113 refaz o preenchimento).
+  Teste: `db/testes/sessao-inatividade.db.test.ts`. A parte do portal está em `plataforma.md`, "0113".
+
+## 0115 — hierarquia por superior imediato, acesso ao sistema e histórico da carteira (`0115_core_hierarquia_superior_acesso_carteira`; v1.0.46, T-0214, ADR 0081, RN-CORE-83 a RN-CORE-88)
+Desenho `docs/desenho/T-0214.md` §3.1. Teste: `db/testes/hierarquia-superior.db.test.ts`. Diagnóstico (só leitura, como admin):
+`db/scripts/diagnostico-0115.sql`. Espelho Drizzle: `usuario.superior_id`/`acessa_sistema`, `carteiraMovimento`,
+`meta.supervisor_id`/`gerente_id`. A parte da plataforma está em [plataforma.md](plataforma.md) ("0115").
+
+#### `core.usuario` (colunas novas)
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `superior_id` | uuid nulo | Superior imediato; **fonte** da hierarquia. FK composta `usuario_superior_fk` (mesmo tenant); CHECK `usuario_superior_nao_proprio`; índice `usuario_superior_ix (tenant_id, superior_id)` dos vivos. Cargo aceito no superior: regra do domain/API (RN-CORE-83); o banco confere só tenant, o próprio e o ciclo. |
+| `acessa_sistema` | boolean not null default true | Sem acesso: não entra, não conta licença (`licencas_em_uso`), não conta como admin (`usuario_admin_com_gestao`), não entra no portal (`usuario_entra_no_portal`). RN-CORE-85. |
+
+`macuxi_leitura`: SELECT nas duas colunas (SELECT por coluna desde a 0078).
+
+**Backfill.** `superior_id` = `core.superior_pela_equipe` (a derivação da view da 0069: quem chefia equipe viva e ativa, a de
+menor id, recebe o responsável da equipe-pai viva; os demais, o responsável da equipe viva de `equipe_id`; nunca o próprio).
+Ciclo vindo da árvore de equipes: o superior do membro de menor id do ciclo fica nulo. `acessa_sistema = false` só para quem
+nunca entrou e não entra sem ação do admin (sem senha, sem senha temporária, sem último login, sem convite vivo), exceto o admin
+com a gestão do acesso. Os dois backfills não andam `updated_at`.
+
+#### Projeção `core.equipe` ← `superior_id`
+Gatilhos de restrição adiados (COMMIT), função `core.hierarquia_projetar()` (SECURITY DEFINER, sem EXECUTE para ninguém):
+`usuario_projetar_hierarquia` (insert; update de `superior_id`, `perfil`, `ativo`, `deleted_at`),
+`usuario_perfil_projetar_hierarquia` (insert; update de `perfil_id`, `deleted_at`) e `perfil_projetar_hierarquia` (update de
+`cargo`). Para o usuário gravado e os subordinados diretos dele:
+
+| Invariante | O banco mantém |
+|---|---|
+| I1 vendedor, promotor | `equipe_id` = a equipe chefiada pelo superior (nula sem superior). |
+| I2 supervisor, gerente | chefia uma equipe viva e ativa (sem nenhuma, cria `uuid_de_chave(tenant:core.equipe:usuario)`, nome "Equipe de <nome curto ou nome>"); `equipe_pai_id` = a equipe chefiada pelo superior; `equipe_id` = a dele. |
+| I3 administrativo | `equipe_id` nulo. |
+| I4 | subir por `superior_id` termina em até 10 passos sem repetir; senão `23514 usuario_superior_ciclo`, hint `RN-CORE-83`. |
+
+Linha já coerente (a equipe dá o mesmo superior e o supervisor/gerente chefia uma equipe) não muda.
+
+**Tradução do jeito antigo** (até a etapa B, para o código do Core, a fixture e os seeds que ainda gravam pela equipe): gatilhos
+imediatos `usuario_hierarquia_legado` (BEFORE insert/update de `equipe_id`: grava `superior_id` pela equipe quando a mesma gravação
+não trouxe `superior_id`) e `equipe_hierarquia_legado` (AFTER insert/update de `responsavel_id`, `equipe_pai_id`, `deleted_at`,
+`ativo`: refaz o superior do responsável antigo e novo, dos membros e dos responsáveis das filhas). As gravações da projeção levam a
+marca `app.hierarquia_projecao = '1'` e não voltam pela tradução. Sai numa migração futura, quando nenhum gravador usar a equipe.
+
+`usuario_conferir_promotor` (0069) passa a disparar também no update de `superior_id`; `core.conferir_promotores` sai logo
+no tenant sem promotor vivo, ativo e com equipe (medido: 200 vendedores + 25 chefes numa transação, 6,6 s antes da 0115 e
+~5 s depois, com a projeção).
+
+#### View `core.v_usuario_hierarquia`
+Mesmas 9 colunas da 0069, na mesma ordem e com o mesmo sentido, + 2 no fim:
+`tenant_id, usuario_id, perfil_id, cargo, equipe_id, equipe_nome, supervisor_id, gerente_id, updated_at, superior_id, acessa_sistema`.
+- `supervisor_id`: o superior do vendedor ou do promotor quando o cargo dele é supervisor.
+- `gerente_id`: gerente herdado (RN-CORE-84), o 1º de cargo gerente vivo subindo a partir do superior (até 10 níveis).
+- `updated_at`: o maior entre usuário, vínculo, perfil, equipe e a cadeia de superiores.
+- `security_invoker`; select do `macuxi_app`.
+
+#### Funções
+| Função | Para quê | EXECUTE |
+|---|---|---|
+| `core.cargo_do_usuario(tenant, usuario)` | cargo do perfil vivo | `macuxi_app` |
+| `core.equipe_chefiada_por(tenant, usuario)` | equipe viva e ativa chefiada (menor id) | `macuxi_app` |
+| `core.superior_pela_equipe(tenant, usuario, equipe)` | superior que a árvore de equipes dá | `macuxi_app` |
+| `core.cadeia_de_superiores(tenant, usuario)` | superiores (nivel, usuario_id, cargo, vivo, updated_at) | `macuxi_app` |
+| `core.fotografia_da_hierarquia(tenant, usuario)` | `(supervisor_id, gerente_id)` pela RN-CORE-88 | `macuxi_app` |
+| `core.situacao_da_cadeia(tenant, usuario)` | `null` \| `ciclo` \| `ciclo_acima` \| `fundo` | ninguém |
+| `core.projetar_hierarquia(tenant, usuarios[])` | projeção I1 a I4 | ninguém |
+
+Todas invoker (sob a RLS de quem chama), menos a função de gatilho `core.hierarquia_projetar()`.
+
+**Fotografia (RN-CORE-88):** `supervisor_id` = o próprio, se supervisor; senão o superior, se supervisor; senão nulo.
+`gerente_id` = o próprio, se gerente; senão o gerente herdado.
+
+#### `core.carteira_movimento` (nova; histórico, só acréscimo, RN-CORE-87)
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `operacao_id` | uuid | id da operação (BKO; evento na carga do ERP; determinístico na migração) |
+| `operacao` | text | `transferir`, `acrescentar`, `retirar`, `vincular`, `desvincular`, `erp`, `migracao` |
+| `origem` | text | `bko`, `erp`, `csv`, `sistema` |
+| `cliente_id`, `usuario_id` | uuid | FKs compostas |
+| `papel` | text | `vendedor` \| `promotor` |
+| `efeito` | text | `entrou` \| `saiu` |
+| `ocorrido_em` | timestamptz | UTC |
+| `autor_id` | uuid nulo | FK composta; nulo na carga do ERP e na migração |
+| `motivo` | text nulo | 1 a 200 caracteres; sem dado pessoal |
+
+Único `carteira_movimento_uk (tenant_id, operacao_id, cliente_id, usuario_id, papel, efeito)` (reenvio não duplica). Índices
+por cliente e por usuário (`ocorrido_em desc`) e por operação. RLS forçado (`isolamento_tenant`, `manutencao`, `leitura`);
+`macuxi_app` só SELECT e INSERT. Fora do sync. Backfill: cada `core.carteira` = `entrou` em `coalesce(inicio, created_at)` e, se
+apagada, `saiu` em `deleted_at`; `operacao = migracao`, `origem = sistema`.
+
+#### `core.meta` (colunas novas)
+`supervisor_id`, `gerente_id` (uuid nulos, FKs compostas `meta_supervisor_fk`, `meta_gerente_fk`; índices `meta_supervisor_ix`,
+`meta_gerente_ix (tenant_id, x, periodo)` dos vivos). A API grava a fotografia a cada gravação da meta. Backfill das vivas pela
+hierarquia do dia, sem andar `updated_at`. Fora do pull.
+
+#### `public.hierarquia_conferencia_0115` (conferência)
+`supervisor_id` e `gerente_id` da view da 0069 no dia da migração, por usuário. Tabela de controle da migração, como
+`public.macuxi_migracao`: fora dos schemas de domínio (sem RLS, sync, espelho Drizzle ou fixture), sem acesso de nenhum papel da
+aplicação; só o admin lê, pelo diagnóstico. A empresa fica em `empresa_id` (e não `tenant_id`) para o backup e a exclusão do
+tenant (0072) não a tratarem como dado do tenant. Sai numa migração futura.
+
+- **Volta** (`.down.sql`): apaga gatilhos, funções, `core.carteira_movimento` (perde o histórico gravado pela API), a conferência e
+  as colunas, e volta a view e as funções da plataforma aos textos da 0069, 0109 e 0046. `core.equipe` e `equipe_id` ficam
+  (coerentes), então o modelo da 0069 volta sem perda. Volte antes o código que lê as colunas novas.
+
+## 0116 — fotografia na nota do ERP (`0116_vendedor_pedido_fotografia_e_empresa_no_bko`; v1.0.46, T-0214, ADR 0081, RN-CORE-88)
+A do pedido está em [vendedor.md](vendedor.md) ("0116"); as funções da Empresa no BKO, em [plataforma.md](plataforma.md) ("0116").
+Espelho Drizzle: `notaErp.supervisor_id`/`gerente_id`.
+- `core.nota_erp.supervisor_id`, `gerente_id` (uuid nulos, FKs compostas `nota_erp_supervisor_fk`, `nota_erp_gerente_fk`;
+  índices parciais `nota_erp_supervisor_mes_ix`, `nota_erp_gerente_mes_ix (tenant_id, x, ano_mes)`): **H3, a nota copia o trio do
+  pedido** (decisão do dono do produto, 30/11/2026). Backfill: com pedido = o supervisor e o gerente do pedido; sem pedido = a
+  fotografia do `usuario_id` da nota no dia. `usuario_id` (vem do ERP) não é reescrito; a divergência com o vendedor do pedido
+  sai na consulta 4 do diagnóstico. O consumidor do Core copia do pedido nas notas novas (etapa B).
+- **Volta** (`.down.sql`): apaga as colunas do pedido e da nota (perde a fotografia) e as 2 funções da Empresa. Teste:
+  `db/testes/hierarquia-superior.db.test.ts`.
