@@ -18,7 +18,7 @@ export function montarInsertPedido(
   chaves: { id: string; cliente_id: string; vendedor_id: string; autor_id: string; numero: string; fotografia?: { supervisor_id: string | null; gerente_id: string | null } },
   colunas: readonly ColunaPedido[],
 ): { sql: string; valores: unknown[] } {
-  // RN-CORE-88: a fotografia entra só no insert (depende da migração 0117); o reenvio (update) nunca a reescreve
+  // RN-CORE-88: a fotografia entra só no insert (depende da migração 0116); o reenvio (update) nunca a reescreve
   const todas: readonly ColunaPedido[] = [...colunas, ...(chaves.fotografia ? ([['supervisor_id', chaves.fotografia.supervisor_id], ['gerente_id', chaves.fotografia.gerente_id]] as const) : [])];
   const nomes = ['id', 'tenant_id', 'cliente_id', 'vendedor_id', 'autor_id', 'numero', ...todas.map((c) => c[0])];
   const marcas = ['$1', 'plataforma.tenant_atual()', '$2', '$3', '$4', '$5', ...todas.map(([, , cast], i) => ref(i + 6, cast))];

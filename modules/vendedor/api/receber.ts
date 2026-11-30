@@ -439,7 +439,7 @@ async function receberUm(ctx: ContextoBase, db: ClienteBanco, tx: TransacaoTenan
   } else {
     // RN-CORE-88: fotografia do momento em que o servidor recebe o pedido pela primeira vez; reenvio não passa por aqui
     const fotografia = await fotografarHierarquia(tx, donoId);
-    const novo = montarInsertPedido({ id: p.id, cliente_id: p.customer_id, vendedor_id: donoId, autor_id: eu, numero, fotografia: fotografia.supervisor_id || fotografia.gerente_id ? fotografia : undefined }, colunas); // sem trio, o insert não toca nas colunas da 0117
+    const novo = montarInsertPedido({ id: p.id, cliente_id: p.customer_id, vendedor_id: donoId, autor_id: eu, numero, fotografia: fotografia.supervisor_id || fotografia.gerente_id ? fotografia : undefined }, colunas); // sem trio, o insert não toca nas colunas da 0116
     const ins = await db.query(novo.sql, novo.valores);
     // outro tenant com o mesmo id (chave primária global): não revela, só recusa
     if (ins.rows.length === 0) return rejeitado(item.id, 'ID_EM_USO', 'Este identificador de pedido já pertence a outro registro.');
