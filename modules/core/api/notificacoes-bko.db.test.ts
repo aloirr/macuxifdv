@@ -37,7 +37,7 @@ describe.skipIf(semBanco())('Core T-0217 × Postgres: sino do BKO', () => {
     await amb.abrir();
     await limpar();
     const r = await amb.admin.query<{ id: string }>(
-      `insert into plataforma.super_admin (email, nome, senha_hash) values ($1, 'Teste T0217', 'x') on conflict (email) do update set nome = excluded.nome returning id`,
+      `insert into plataforma.super_admin (email, nome, senha_hash) values ($1, 'Teste T0217', '$argon2id$v=19$m=1,t=1,p=1$c2FsdW0$aGFzaHVt') on conflict (lower(email)) where deleted_at is null do update set nome = excluded.nome returning id`,
       [EMAIL],
     );
     superId = r.rows[0]!.id;
@@ -111,7 +111,7 @@ describe.skipIf(semBanco())('Core T-0217 × Postgres: sino do BKO', () => {
   it('RN-CORE-96: a recusa do ERP em core.notificacao não aparece no sino nem conta como não lida', async () => {
     await amb.limpar(
       `insert into core.notificacao (id, tenant_id, usuario_id, tipo, titulo, corpo, origem_modulo, prioridade)
-       values ($1, $2, $3, 'alerta', $4, 'Pedido recusado pelo ERP', 'integracao', 'alta')`,
+       values ($1, $2, $3, 'pedido', $4, 'Pedido recusado pelo ERP', 'integracao', 'alta')`,
       [id(80), A.tenantId, U.analista, `${TITULO} recusa do ERP`],
     );
     const p = await chamar('GET', 'notificacoes/bko', analista, { query: { limite: 50 } });

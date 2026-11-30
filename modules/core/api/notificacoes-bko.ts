@@ -5,6 +5,7 @@
  * de negócio. Comunicado de outra empresa, retirado ou inexistente responde 404, igual nos três casos (a RLS esconde o de outra empresa).
  */
 import {
+  CAMINHO_NOTIFICACOES_BKO,
   decodificarCursorNotificacoes,
   ErroHttpModulo,
   ErroNaoEncontrado,
@@ -19,7 +20,7 @@ import {
   type RotaModulo,
 } from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { limiteDaPagina, paginaDeNotificacoes } from '../domain/comunicados';
+import { paginaDeNotificacoes } from '../domain/comunicados';
 
 const IdParam = z.object({ id: z.string().uuid() });
 const CorpoVazio = z.object({}).strict();
@@ -49,12 +50,12 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
   {
     // RN-CORE-93: do mais novo para o mais antigo, por cursor; `nao_lidas` conta todas, não só as da página
     metodo: 'GET',
-    caminho: 'notificacoes/bko',
+    caminho: CAMINHO_NOTIFICACOES_BKO,
     ...COMUM,
     query: NotificacoesBkoQuerySchema,
     executar: async (ctx: ContextoRota): Promise<PaginaNotificacoes> => {
       const q = ctx.query as NotificacoesBkoQuery;
-      const limite = limiteDaPagina(q.limite);
+      const limite = q.limite;
       const cursor = q.cursor ? decodificarCursorNotificacoes(q.cursor) : null;
       return comTabela(() =>
         ctx.comTenant(async (db) => {
@@ -80,7 +81,7 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
   {
     // RN-CORE-94: "marcar todas" grava, para o usuário da sessão, as visíveis ainda sem leitura (as anteriores à conta já contam como lidas)
     metodo: 'POST',
-    caminho: 'notificacoes/bko/lidas',
+    caminho: `${CAMINHO_NOTIFICACOES_BKO}/lidas`,
     ...COMUM,
     status: 200,
     corpo: CorpoVazio,
@@ -101,7 +102,7 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
   {
     // RN-CORE-94: idempotente; ler de novo mantém a primeira hora (`on conflict do nothing`)
     metodo: 'POST',
-    caminho: 'notificacoes/bko/:id/lida',
+    caminho: `${CAMINHO_NOTIFICACOES_BKO}/:id/lida`,
     ...COMUM,
     status: 200,
     params: IdParam,
