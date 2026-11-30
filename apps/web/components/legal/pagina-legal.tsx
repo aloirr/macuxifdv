@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { IndiceLateral } from '@/components/legal/indice-lateral';
+import { IndiceLateral, ListaIndice } from '@/components/legal/indice-lateral';
 import { RodapeLegalDasPaginas } from '@/components/legal/rodape-legal-paginas';
 import { PAGINAS_LEGAIS, type Bloco, type DocumentoLegal, type PaginaLegal as Pagina, type Trecho } from '@/lib/legal';
 import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_POSITIVO_HORIZONTAL } from '@/lib/logo-marca';
@@ -122,7 +122,7 @@ export function PaginaLegal({ pagina, documento }: { pagina: Pagina; documento: 
                 key={p}
                 href={PAGINAS_LEGAIS[p].rota}
                 aria-current={p === pagina ? 'page' : undefined}
-                className={`ml-5 inline-block py-3 text-[14px] font-semibold leading-[1.4] text-accent-ink max-[900px]:ml-3.5 max-[900px]:text-[13px] ${
+                className={`ml-5 inline-flex min-h-[44px] items-center text-[14px] font-semibold leading-[1.4] text-accent-ink max-[900px]:ml-3.5 max-[900px]:text-[13px] ${
                   p === pagina ? 'underline decoration-accent-light decoration-2 underline-offset-[6px]' : 'no-underline'
                 }`}
               >
@@ -143,15 +143,7 @@ export function PaginaLegal({ pagina, documento }: { pagina: Pagina; documento: 
           )}
           <details data-testid="legal-indice-recolhido" className="mb-6 hidden rounded-lg border border-line bg-surface text-[15px] max-[900px]:block">
             <summary className="min-h-[44px] cursor-pointer px-4 py-3 font-semibold text-accent-ink">Nesta página</summary>
-            <ol className="m-0 list-none px-4 pb-3">
-              {documento.indice.map((s) => (
-                <li key={s.id}>
-                  <a href={`#${s.id}`} className="block py-2 leading-[1.4] text-ink-3 no-underline">
-                    {s.texto}
-                  </a>
-                </li>
-              ))}
-            </ol>
+            <ListaIndice itens={documento.indice} />
           </details>
           {documento.blocos.map((b, i) => (
             <BlocoLegal key={i} bloco={b} />

@@ -7,8 +7,12 @@ import { join } from 'node:path';
 
 import { lerMarkdownLegal, PAGINAS_LEGAIS, type DocumentoLegal, type PaginaLegal } from './legal';
 
-/** Pasta dos textos legais a partir de `apps/web` (declarada nos inputs do turbo.json para o web). */
-export const PASTA_LEGAL = join(process.cwd(), '..', '..', 'docs', 'legal');
+/**
+ * Pasta dos textos legais a partir de `apps/web` (declarada nos inputs do turbo.json para o web; um literal só, pela regra R4 do
+ * grafo-turbo). As páginas são `force-static` e o texto fica no HTML do build: tirar o `force-static` quebra a imagem standalone,
+ * que não leva `docs/`.
+ */
+export const PASTA_LEGAL = join(process.cwd(), '..', '..', 'docs/legal');
 
 export function documentoLegal(pagina: PaginaLegal): DocumentoLegal {
   return lerMarkdownLegal(readFileSync(join(PASTA_LEGAL, PAGINAS_LEGAIS[pagina].arquivo), 'utf8'));
