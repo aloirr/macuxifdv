@@ -13,8 +13,7 @@ import { useReprocessoDeLotes } from './use-reprocesso';
 /**
  * Integração ERP (RF-INT-04): uma linha por entidade, agregando os lotes recentes. "Reprocessar" só aparece com falha reprocessável
  * (RN-INT-15) e, sem `lote.reprocessar`, pede a senha de quem autoriza (RN-INT-16); "Visualizar log" abre o histórico de lotes da entidade. As duas
- * ações ficam no menu "⋯" da linha; no quadro estreito ficam Entidade, Situação e "⋯" (R2-3). `titulo` dá nome ao quadro (o portal
- * passa "Cargas recentes"; no BKO o título da página basta). A API revalida licença, perfil e tenant.
+ * ações ficam no menu "⋯" da linha; no quadro estreito ficam Entidade, Situação e "⋯" (R2-3). A API revalida licença, perfil e tenant.
  */
 /**
  * Selo da Situação: a margem negativa à direita deixa o selo usar o respiro direito da célula (10 px), e a coluna fica em 89 px.
@@ -28,14 +27,12 @@ export function EntidadesPanel({
   mudar,
   tz,
   perfil,
-  titulo,
 }: {
   lotes: readonly LoteListagemItem[];
   filtros: FiltrosMonitor;
   mudar: (patch: Partial<FiltrosMonitor>) => void;
   tz: string;
   perfil: Perfil | null;
-  titulo?: string;
 }) {
   const reprocesso = useReprocessoDeLotes(lotes, tz, perfil);
   const linhas = agruparPorEntidade(lotes);
@@ -50,7 +47,7 @@ export function EntidadesPanel({
 
   return (
     <>
-      <Panel label={titulo ?? 'Entidades'} title={titulo}>
+      <Panel label="Entidades">
         <TabelaDados
           colunas={colunas}
           linhas={linhas}

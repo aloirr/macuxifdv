@@ -7,7 +7,7 @@ import { formatDateTime, useToast } from '@macuxi/ui/web';
 import type { LoteListagemItem } from '../../contracts';
 import { podeExecutar } from '../lib/apresentacao';
 import { paraAFila, precisaAutorizador, useReprocessarLote } from '../lib/queries';
-import { reprocessarLotes, textoResultadoReprocesso } from '../lib/reprocessar-lotes';
+import { avisoDoReprocesso, reprocessarLotes } from '../lib/reprocessar-lotes';
 import type { AutorizarReprocessamento } from './autorizar-reprocessamento';
 
 /**
@@ -31,8 +31,8 @@ export function useReprocessoDeLotes(lotes: readonly LoteListagemItem[], tz: str
     if (!direto) return setAutorizando(ids);
     const r = await reprocessarLotes(ids, (loteId) => reprocessar.mutateAsync({ loteId }), paraAFila);
     if (r.interrompido && precisaAutorizador(r.interrompido)) return setAutorizando(r.restantes);
-    const falhas = r.interrompido ? [...r.falhas, { loteId: r.restantes[0]!, erro: r.interrompido }] : r.falhas;
-    toast(falhas.length === 0 ? 'success' : 'danger', textoResultadoReprocesso({ ...r, falhas }, ids.length, rotuloDoLote, errorMessage));
+    const aviso = avisoDoReprocesso(r, ids.length, rotuloDoLote, errorMessage);
+    toast(aviso.tom, aviso.texto);
     aoTerminar?.();
   };
 

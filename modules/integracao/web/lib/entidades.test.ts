@@ -165,7 +165,7 @@ describe('falhouEm', () => {
 describe('menuDaEntidade (menu "⋯" da linha, R2-3)', () => {
   const sem = { reprocessando: false, aoReprocessar: () => {}, aoAbrirHistorico: () => {} };
 
-  it('RN-INT-15 / T-0215: sem falha, o menu só tem "Visualizar log" (sem o n: o n está no subtítulo do log)', () => {
+  it('RN-INT-15 / T-0215: sem falha, o menu só tem "Visualizar log" (sem o n: as linhas do log são os lotes)', () => {
     const [linha] = agruparPorEntidade([lote({ entidade: 'estoque' }), lote({ entidade: 'estoque' })]);
     const menu = menuDaEntidade(linha!, sem);
     expect(menu.map((a) => a.rotulo)).toEqual(['Visualizar log']);

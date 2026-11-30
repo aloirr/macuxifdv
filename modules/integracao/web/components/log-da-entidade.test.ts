@@ -9,10 +9,11 @@ describe('LogDaEntidade e o log do monitor (T-0215, RF-INT-04)', () => {
   const dialogo = fonte('./historico-dialog.tsx');
   const painel = fonte('./entidades-panel.tsx');
 
-  it('T-0215: o diálogo se chama "Log — <Entidade>", com o conector e o n de lotes no subtítulo', () => {
+  it('T-0215: o diálogo se chama "Log — <Entidade>", só com o conector no subtítulo (o n de lotes são as linhas da tabela)', () => {
     expect(dialogo).toMatch(/`Log — \$\{ROTULO_ENTIDADE\[linha\.entidade\]\}`/);
     expect(dialogo).not.toMatch(/Histórico —/);
-    expect(dialogo).toMatch(/\$\{linha\.lotes\[0\]\?\.conector_id\} · \$\{linha\.lotes\.length\}/);
+    expect(dialogo).toMatch(/subtitle=\{linha\?\.lotes\[0\]\?\.conector_id\}/);
+    expect(dialogo).not.toMatch(/linha\.lotes\.length\} \$\{/);
   });
 
   it('T-0215: o log lista quando, situação, linhas aceitas de total e com erro, e "Ver erros" por lote com erro', () => {

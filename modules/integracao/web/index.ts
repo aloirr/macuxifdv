@@ -24,16 +24,14 @@ export { rotuloDoLote, tomDoLote } from './lib/apresentacao';
 export { podeCancelarLote as loteEmAndamento } from '../domain/status-lote';
 
 /**
- * Desenho empresa-zerar §6.4: o monitor no portal `config.` (aba Integração da empresa), com o cliente HTTP do super-admin e os botões
- * do portal em cada entidade; o detalhe por entidade e Conector; a chave do cache para atualizar depois de reprocessar ou zerar.
- */
-export { MonitorPainel, type MonitorPainelProps } from './components/monitor-painel';
-/**
  * T-0215: "Visualizar log" de um cadastro no portal, com as mesmas peças do monitor do BKO (histórico de lotes, "Ver erros", reprocessar),
  * em estado local (nada na URL, que no portal guarda a aba).
  */
 export { LogDaEntidade, type LogDaEntidadeProps } from './components/log-da-entidade';
 export { reprocessarLote, type CorpoReprocessarLote } from './lib/reprocessar-lote';
+/** RD-3872: o "Reprocessar" do "⋯" do portal, com o mesmo aviso do log (um texto por resultado). */
+export { reprocessarEntidadeNoPortal } from './lib/reprocessar-entidade';
 export { type ClienteIntegracao, type OpcoesChamadaIntegracao } from './lib/cliente';
 export { type LinhaEntidade } from './lib/entidades';
+/** Desenho empresa-zerar §6.4: o detalhe por entidade e Conector do portal `config.` (aba Dados) e a chave do cache para atualizar depois de reprocessar ou zerar. */
 export { chaveDoCacheIntegracao, useMonitorDetalhes } from './lib/queries';

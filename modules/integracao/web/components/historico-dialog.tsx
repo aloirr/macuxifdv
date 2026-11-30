@@ -21,7 +21,7 @@ import { useCancelarLote } from '../lib/queries';
 const LARGURA_DATA = '120px';
 
 /**
- * Log da entidade, "Visualizar log" (RF-INT-04, T-0215): o histórico dos lotes recentes dela, "Ver erros" abre o log do lote e "Reprocessar os n lotes" refaz os que
+ * Log da entidade, "Visualizar log" (RF-INT-04, T-0215): o histórico dos lotes recentes dela, "Ver erros" abre os erros do lote e "Reprocessar os n lotes" refaz os que
  * podem ser refeitos (RN-INT-15). Lote em andamento leva "Cancelar", com confirmação.
  */
 export function HistoricoDialog({
@@ -122,11 +122,7 @@ export function HistoricoDialog({
         open={linha !== null && cancelando === null && !oculto}
         title={linha ? `Log — ${ROTULO_ENTIDADE[linha.entidade]}` : ''}
         largura="larga"
-        subtitle={
-          linha
-            ? `${linha.lotes[0]?.conector_id} · ${linha.lotes.length} ${linha.lotes.length === 1 ? 'lote' : 'lotes'}`
-            : undefined
-        }
+        subtitle={linha?.lotes[0]?.conector_id}
         onClose={onClose}
         footer={
           <>
