@@ -109,19 +109,22 @@ describe('aba Empresa (planos-assinatura 03 e 04)', () => {
     return pos.every((p, i) => p > (i === 0 ? -1 : (pos[i - 1] ?? Infinity)));
   };
 
-  it('time da Macuxi: Plano e Apps à esquerda; Dados da empresa, Administradores e a marca à direita', () => {
+  it('time da Macuxi: Plano à esquerda (sem o link Apps Macuxi, T-0218); Dados da empresa, Administradores e a marca à direita', () => {
     const html = renderizar(
       <AbaEmpresa tenant={TENANT} fuso="America/Manaus" timeMacuxi modulos={MODULOS} marca={<p data-testid="extra">extra</p>} semPlano={() => <p data-testid="so-sem-plano" />} />,
     );
     expect(html).toContain('md:grid-cols-[1.25fr_1fr]');
-    expect(naOrdem(html, 'empresa-pagina.coluna-esquerda', 'empresa-plano.cartao', 'empresa-pagina.apps', 'empresa-pagina.coluna-direita', 'empresa-cadastro', 'empresa-admins', 'extra')).toBe(true);
+    expect(naOrdem(html, 'empresa-pagina.coluna-esquerda', 'empresa-plano.cartao', 'empresa-pagina.coluna-direita', 'empresa-cadastro', 'empresa-admins', 'extra')).toBe(true);
+    expect(html).not.toContain('empresa-pagina.apps');
     expect(html).toContain('data-testid="empresa-plano.trocar"');
     expect(html).not.toContain('empresa-pagina.modulos');
     expect(html).not.toContain('so-sem-plano');
   });
-  it('admin do cliente: o mesmo arranjo, sem Administradores', () => {
+  it('admin do cliente: o mesmo arranjo, com o link Apps Macuxi para a página do BKO (T-0218) e sem Administradores', () => {
     const html = renderizar(<AbaEmpresa tenant={TENANT} fuso="America/Manaus" timeMacuxi={false} modulos={MODULOS} />);
     expect(naOrdem(html, 'empresa-plano.cartao', 'empresa-pagina.apps', 'empresa-pagina.coluna-direita', 'empresa-cadastro')).toBe(true);
+    expect(html).toMatch(/<a data-testid="empresa-pagina.apps" href="\/apps"[^>]*>.*Apps Macuxi<\/a>/);
+    expect(html).not.toContain('empresa-pagina.baixar-');
     expect(html).toContain('data-testid="empresa-cadastro.editar"');
     expect(html).not.toContain('empresa-admins');
     expect(html).not.toContain('empresa-plano.trocar');

@@ -4,13 +4,13 @@
  * Página de uma empresa no portal (T-0087; spec portal-config-enxuto §5, §8, §10.1 e §11.4): cabeçalho "Código AM4821 ·
  * Manaus (UTC−4)", abas "Integração" (abre por padrão; Conectores no topo, Conector ou API, `AbaIntegracao`), "Dados" (só o time da
  * Macuxi: uma linha por entidade com Reprocessar e Zerar dados, `AbaDados`; R-20261124-090510) e "Empresa" (`AbaEmpresa`: Plano ·
- * Apps à esquerda; Dados da empresa, Administradores e Logo à direita). Sem CSV no portal: a aba Bases saiu
+ * Apps Macuxi à esquerda; Dados da empresa, Administradores e Logo à direita). Sem CSV no portal: a aba Bases saiu
  * (R-20261114-132000). A aba fica no `#` do endereço (o F5 volta nela; o `#bases` antigo cai na Integração). testIDs: empresa-pagina.*.
  * T-0093: o admin do cliente só abre a empresa escolhida na sessão (o `x-macuxi-tenant` é sempre ela; outra = escolher de novo) e,
  * na aba Empresa, só vê: criar e alterar empresa é do time da Macuxi (RN-CORE-33).
  * Empresa sem plano (ficha 404): o time da Macuxi acrescenta módulos pelo passo antigo (`semPlano`), dentro do cartão "Módulos
  * licenciados" (RD-2613).
- * Logo (T-0182, `CartaoMarca`) e nome fantasia (no cartão Dados da empresa): só o time da Macuxi grava. Apps (T-0190): link temporário dos APKs (`CartaoApps`).
+ * Logo (T-0182, `CartaoMarca`) e nome fantasia (no cartão Dados da empresa): só o time da Macuxi grava. Apps: só o link "Apps Macuxi" para a página do BKO (T-0218).
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';

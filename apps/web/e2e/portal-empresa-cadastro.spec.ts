@@ -1,8 +1,8 @@
 /**
  * e2e da aba Empresa do portal (R-20261124-090942 item 04; ADR 0075 e ADR 0074), modo falso, nos dois hosts (`config.localhost` e
  * `fdv.localhost/config`, ADR 0071), para o time Macuxi e para o admin do cliente:
- * - colunas: à esquerda o Plano e, logo abaixo, Apps; à direita Dados da empresa (e, para o time, Administradores) e a marca;
- * - Apps: "Gerar link" do Macuxi Campo → Baixar, Copiar link, "O link vale até DD/MM às HH:MM" e o SHA-256 recolhido;
+ * - colunas: à esquerda o Plano e, logo abaixo, só para o admin do cliente, o link "Apps Macuxi" para a página `/apps` do BKO
+ *   (T-0218: o download dos apps saiu do portal); à direita Dados da empresa (e, para o time, Administradores) e a marca;
  * - Dados da empresa: em branco no que falta; "Editar" → "Trazer dados da Receita Federal" preenche só os vazios (o telefone e o
  *   e-mail já gravados ficam); CEP inválido = erro no campo; "Salvar" grava e o cartão mostra;
  * - Nome fantasia (uma informação, um lugar): só no cartão Dados da empresa; na gaveta, editável pelo time Macuxi (grava pela rota
@@ -42,26 +42,27 @@ async function caixa(page: Page, testId: string) {
   return b;
 }
 
-async function conferirColunas(page: Page) {
+async function conferirColunas(page: Page, comApps: boolean) {
   const plano = await caixa(page, 'empresa-plano.cartao');
-  const apps = await caixa(page, 'empresa-pagina.apps');
   const cadastro = await caixa(page, 'empresa-cadastro');
-  // Apps logo abaixo do Plano, na mesma coluna; Dados da empresa na coluna da direita, no topo
+  // Dados da empresa na coluna da direita, no topo; o link Apps Macuxi (só o admin do cliente) logo abaixo do Plano, na mesma coluna
+  expect(cadastro.x).toBeGreaterThan(plano.x + plano.width);
+  expect(cadastro.y).toBeLessThanOrEqual(plano.y + 1);
+  if (!comApps) return expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);
+  const apps = await caixa(page, 'empresa-pagina.apps');
   expect(Math.abs(apps.x - plano.x)).toBeLessThan(40);
   expect(apps.y).toBeGreaterThan(plano.y + plano.height);
-  expect(cadastro.x).toBeGreaterThan(plano.x + plano.width);
-  expect(cadastro.y).toBeLessThan(apps.y);
 }
 
 for (const [quem, email] of [
   ['time-macuxi', 'time@macuxi.com.br'],
   ['admin', 'admin@uma.com.br'],
 ] as const) {
-  test(`${quem}: Plano e Apps à esquerda, Dados da empresa à direita; link do app com data e hora`, async ({ browser }) => {
+  test(`${quem}: Plano à esquerda (e o link Apps Macuxi só para o admin), Dados da empresa à direita`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     await abrirAbaEmpresa(page, email);
-    await conferirColunas(page);
+    await conferirColunas(page, quem === 'admin');
     await expect(page.getByTestId('empresa-admins')).toHaveCount(quem === 'admin' ? 0 : 1);
     // em branco no que não está preenchido; o que já está gravado aparece com máscara
     await expect(page.getByTestId('empresa-cadastro.cnpj')).toHaveText('11.222.333/0001-81');
@@ -77,20 +78,10 @@ for (const [quem, email] of [
     await expect(page.locator('[data-testid^="empresa-nome-fantasia"]')).toHaveCount(0);
     await expect(page.getByTestId('empresa-pagina.conteudo-empresa').getByText('Nome fantasia', { exact: true })).toHaveCount(1);
 
-    await page.getByTestId('empresa-pagina.baixar-campo-gerar').click();
-    const link = page.getByTestId('empresa-pagina.baixar-campo-link');
-    await expect(link).toBeVisible({ timeout: 30000 });
-    await expect(link).toContainText('Baixar Campo-Oficial-v1.0.34.apk');
-    await expect(link).toContainText(/O link vale até \d{2}\/\d{2} às \d{2}:\d{2}\./);
-    await expect(link).not.toContainText('Depois disso');
-    await expect(page.getByTestId('empresa-pagina.baixar-campo-copiar')).toBeVisible();
-    // SHA-256 recolhido: o código só aparece ao abrir
-    const sha = page.getByTestId('empresa-pagina.baixar-campo-sha');
-    await expect(sha.locator('code')).toBeHidden();
-    await expect(page.getByTestId('empresa-pagina.baixar-campo-gerar')).toHaveText('Gerar novo link');
+    // T-0218: o download dos apps saiu do portal; o admin do cliente tem só o link para a página Apps Macuxi do BKO
+    await expect(page.locator('[data-testid^="empresa-pagina.baixar-"]')).toHaveCount(0);
+    if (quem === 'admin') await expect(page.getByTestId('empresa-pagina.apps')).toHaveAttribute('href', '/apps');
     await print(page, `aba-empresa-${quem}`);
-    await sha.locator('summary').click();
-    await expect(sha.locator('code')).toBeVisible();
     await ctx.close();
   });
 }
