@@ -39,3 +39,11 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0213: tela de cadastro do BKO (componentes.md §5.7). JanelaCadastro e CabecalhoDoDialog com o X ficam em overlay;
+// RodapeFixo, RodapeCadastro, ListaCadastro e ConfirmarExclusao em cadastro; MenuAcoes ganha a variante "Ações ▾".
+export * from './acoes-cadastro';
+export * from './rodape-fixo';
+export * from './janela-cadastro';
+export * from './confirmar-exclusao';
+export * from './lista-cadastro';
+export * from './cadastro';

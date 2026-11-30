@@ -5,10 +5,16 @@
  * nas listas: sem rolagem lateral (largura do quadro, texto longo com reticências e o texto inteiro no `title`), colunas por
  * prioridade (as de prioridade 2 e 3 somem no quadro estreito), um selo por linha na Situação e as ações num menu "⋯".
  * Clique na linha (ou Enter no nome) abre o item, quando a tela passa `aoAbrir`. Lista vazia mostra `vazio`.
+ *
+ * Cadastro (T-0213; componentes.md §5.7): com `acaoPrincipal` e/ou `acoesExtras`, a tabela passa a ter a largura pelo
+ * conteúdo, o texto quebra por palavra (nunca no meio; `naoQuebra` para documento e telefone) e as ações ficam em duas
+ * colunas: a principal ("Editar" ou "Ver"), sempre na mesma posição, e a extra (a ação escrita, com 1 só, ou "Ações ▾").
+ * No quadro estreito (390 px) ficam a primeira coluna, com o `resumo` da linha embaixo do nome, e as ações.
  */
 import type { ReactNode } from 'react';
 import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
-import { classeDaPrioridade, LARGURA_COLUNA_ACOES, type PrioridadeDaColuna } from './tabela-dados';
+import { classeDaColunaCadastro, classeDaPrioridade, CLASSE_RESUMO_DA_LINHA, LARGURA_COLUNA_ACOES, type PrioridadeDaColuna } from './tabela-dados';
+import { classesDaAcaoEscrita } from './acoes-cadastro';
 import { cx, th, thNum, td, tdNum } from './ui';
 
 export interface ColunaDaTabela<T> {
@@ -23,6 +29,8 @@ export interface ColunaDaTabela<T> {
   numero?: boolean;
   /** Largura da coluna (`'28%'`, `'120px'`). Sem largura, divide o que sobra. */
   largura?: string;
+  /** Cadastro: documento, telefone e código não quebram linha. */
+  naoQuebra?: boolean;
 }
 
 export interface PropsTabelaDados<T> {
@@ -31,7 +39,14 @@ export interface PropsTabelaDados<T> {
   chave: (linha: T) => string;
   /** Nome da tabela para leitor de tela (legenda escondida), ex.: "Usuários". */
   rotulo: string;
+  /** Menu "⋯" de antes (telas fora do padrão de cadastro). Ignorado quando há `acaoPrincipal` ou `acoesExtras`. */
   acoes?: (linha: T) => readonly AcaoDoMenu[];
+  /** Cadastro: a ação principal da linha ("Editar" ou "Ver"); `null` deixa a célula vazia e a extra no mesmo lugar. */
+  acaoPrincipal?: (linha: T) => AcaoDoMenu | null;
+  /** Cadastro: as outras ações; 1 aparece escrita, 2 ou mais no "Ações ▾" (perigo por último). */
+  acoesExtras?: (linha: T) => readonly AcaoDoMenu[];
+  /** Cadastro: o que aparece embaixo do nome no quadro estreito (ex.: "10 FD · R$ 27,90" e o selo da exceção). */
+  resumo?: (linha: T) => ReactNode;
   aoAbrir?: (linha: T) => void;
   /** O que mostrar quando não há linha (use `EstadoVazio`). */
   vazio?: ReactNode;
@@ -41,17 +56,21 @@ export interface PropsTabelaDados<T> {
   esmaecida?: (linha: T) => boolean;
 }
 
-export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir, vazio, testId, linhaTestId, esmaecida }: PropsTabelaDados<T>) {
+export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrincipal, acoesExtras, resumo, aoAbrir, vazio, testId, linhaTestId, esmaecida }: PropsTabelaDados<T>) {
   if (linhas.length === 0 && vazio) return <>{vazio}</>;
-  const temAcoes = !!acoes;
+  const cadastro = !!acaoPrincipal || !!acoesExtras;
+  const temAcoes = !cadastro && !!acoes;
+  const colunasDeAcao = cadastro ? (acaoPrincipal ? 1 : 0) + (acoesExtras ? 1 : 0) : 0;
+  const classeDaColuna = (c: ColunaDaTabela<T>, i: number, base: string) =>
+    cadastro ? cx(base, classeDaColunaCadastro(i, c.prioridade, c.naoQuebra)) : cx(base, 'truncate', classeDaPrioridade(c.prioridade));
   return (
     <div className="@container/tabela w-full min-w-0">
-      <table className="w-full table-fixed border-collapse text-[15px]" data-testid={testId}>
+      <table className={cx('w-full border-collapse text-[15px]', cadastro ? 'table-auto' : 'table-fixed')} data-testid={testId}>
         <caption className="sr-only">{rotulo}</caption>
         <thead>
           <tr>
-            {colunas.map((c) => (
-              <th key={c.id} scope="col" className={cx(c.numero ? thNum : th, 'truncate', classeDaPrioridade(c.prioridade))} style={c.largura ? { width: c.largura } : undefined}>
+            {colunas.map((c, i) => (
+              <th key={c.id} scope="col" className={classeDaColuna(c, i, c.numero ? thNum : th)} style={c.largura ? { width: c.largura } : undefined}>
                 {c.titulo}
               </th>
             ))}
@@ -60,11 +79,19 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir,
                 <span className="sr-only">Ações</span>
               </th>
             )}
+            {colunasDeAcao > 0 && (
+              <th scope="col" colSpan={colunasDeAcao} className={cx(th, 'w-[1%]')}>
+                <span className="sr-only">Ações</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {linhas.map((l) => {
             const k = chave(l);
+            const nomeDaLinha = rotuloDaLinha(colunas, l);
+            const principal = acaoPrincipal?.(l) ?? null;
+            const sub = cadastro ? resumo?.(l) : null;
             return (
               <tr
                 key={k}
@@ -73,7 +100,7 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir,
                 className={cx('transition-colors hover:bg-ground', aoAbrir && 'cursor-pointer', esmaecida?.(l) && 'text-ink-2')}
               >
                 {colunas.map((c, i) => (
-                  <td key={c.id} className={cx(c.numero ? tdNum : td, 'truncate', classeDaPrioridade(c.prioridade))} title={c.texto?.(l)}>
+                  <td key={c.id} className={classeDaColuna(c, i, c.numero ? tdNum : td)} title={cadastro ? undefined : c.texto?.(l)}>
                     {i === 0 && aoAbrir ? (
                       <button
                         type="button"
@@ -81,18 +108,40 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir,
                           e.stopPropagation();
                           aoAbrir(l);
                         }}
-                        className="block max-w-full truncate text-left font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        className={cx('block max-w-full text-left font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', !cadastro && 'truncate')}
                       >
                         {c.celula(l)}
                       </button>
                     ) : (
                       c.celula(l)
                     )}
+                    {i === 0 && sub ? <div className={CLASSE_RESUMO_DA_LINHA}>{sub}</div> : null}
                   </td>
                 ))}
                 {temAcoes && (
                   <td className={cx(td, 'py-1 text-right')} onClick={(e) => e.stopPropagation()}>
-                    <MenuAcoes acoes={acoes(l)} rotulo={`Ações de ${rotuloDaLinha(colunas, l)}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                    <MenuAcoes acoes={acoes(l)} rotulo={`Ações de ${nomeDaLinha}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                  </td>
+                )}
+                {acaoPrincipal && (
+                  <td className={cx(td, 'w-[1%] py-1 pr-0 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                    {principal && (
+                      <button
+                        type="button"
+                        disabled={principal.desligada}
+                        data-testid={principal.testId ?? `${testId ?? 'tabela'}.${principal.id}.${k}`}
+                        aria-label={`${principal.rotulo} ${nomeDaLinha}`}
+                        onClick={principal.aoEscolher}
+                        className={classesDaAcaoEscrita('linha', principal.perigo)}
+                      >
+                        {principal.rotulo}
+                      </button>
+                    )}
+                  </td>
+                )}
+                {acoesExtras && (
+                  <td className={cx(td, 'w-[1%] py-1 pl-1 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                    <MenuAcoes acoes={acoesExtras(l)} variante="linha" rotulo={`Ações de ${nomeDaLinha}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
                   </td>
                 )}
               </tr>

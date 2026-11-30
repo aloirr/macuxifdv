@@ -1,13 +1,17 @@
 'use client';
 
 /**
- * Menu "⋯" de ações (revisão do BKO, docs/design/telas/bko-revisao.md §P3): as ações de uma linha da tabela (ou as
+ * Menu de ações (revisão do BKO, docs/design/telas/bko-revisao.md §P3): as ações de uma linha da tabela (ou as
  * secundárias da página) ficam atrás de um botão só, com o rótulo inteiro, nunca cortado ("Desativa", "Redefini senha").
  * Abre em posição `fixed` (nenhum quadro corta), fecha com Esc, clique fora, rolagem ou ao escolher; setas, Home e End
- * andam entre os itens. Ação de perigo (Desativar, Excluir) vai por último, em vermelho, depois de um traço.
+ * andam entre os itens. Ação de perigo (Inativar, Excluir) vai por último, em vermelho, depois de um traço.
+ *
+ * `variante` (T-0213; componentes.md §5.7, F10): `icone` (padrão) é o "⋯" de antes; `linha` e `rodape` são o botão
+ * escrito "Ações ▾" do cadastro, e com 1 ação só a ação aparece escrita no lugar do menu (`formaDoMenu`).
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { IconMais } from './icons';
+import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, ROTULO_ACOES, type VarianteDoMenu } from './acoes-cadastro';
+import { IconChevronDown, IconMais } from './icons';
 import { indiceNoMenu, posicaoDoMenu } from './tabela-dados';
 import { cx } from './ui';
 
@@ -26,9 +30,20 @@ export function ordenarAcoes(acoes: readonly AcaoDoMenu[]): AcaoDoMenu[] {
   return [...acoes.filter((a) => !a.perigo), ...acoes.filter((a) => a.perigo)];
 }
 
-const ALTURA_ITEM = 40;
+const ALTURA_ITEM = 44;
 
-export function MenuAcoes({ acoes, rotulo = 'Mais ações', testId }: { acoes: readonly AcaoDoMenu[]; rotulo?: string; testId?: string }) {
+export function MenuAcoes({
+  acoes,
+  rotulo = 'Mais ações',
+  testId,
+  variante = 'icone',
+}: {
+  acoes: readonly AcaoDoMenu[];
+  /** Nome do botão e do menu para o leitor de tela (ex.: "Ações de Rodoviária Norte"). No `icone`, também o `title`. */
+  rotulo?: string;
+  testId?: string;
+  variante?: VarianteDoMenu;
+}) {
   const [aberto, setAberto] = useState(false);
   const [estilo, setEstilo] = useState<CSSProperties>({});
   const botao = useRef<HTMLButtonElement>(null);
@@ -66,7 +81,25 @@ export function MenuAcoes({ acoes, rotulo = 'Mais ações', testId }: { acoes: r
     };
   }, [aberto, fechar]);
 
-  if (itens.length === 0) return null;
+  const forma = formaDoMenu(itens.length, variante);
+  if (forma === 'nada') return null;
+  const unica = itens[0];
+  if (forma === 'escrita' && unica && variante !== 'icone') {
+    return (
+      <button
+        type="button"
+        disabled={unica.desligada}
+        data-testid={unica.testId ?? testId}
+        onClick={(e) => {
+          e.stopPropagation();
+          unica.aoEscolher();
+        }}
+        className={classesDaAcaoEscrita(variante, unica.perigo)}
+      >
+        {unica.rotulo}
+      </button>
+    );
+  }
 
   const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' || e.key === 'Tab') {
@@ -89,7 +122,7 @@ export function MenuAcoes({ acoes, rotulo = 'Mais ações', testId }: { acoes: r
         ref={botao}
         type="button"
         aria-label={rotulo}
-        title={rotulo}
+        title={variante === 'icone' ? rotulo : undefined}
         aria-haspopup="menu"
         aria-expanded={aberto}
         aria-controls={aberto ? id : undefined}
@@ -98,12 +131,23 @@ export function MenuAcoes({ acoes, rotulo = 'Mais ações', testId }: { acoes: r
           e.stopPropagation();
           setAberto((v) => !v);
         }}
-        className={cx(
-          'inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-          aberto && 'bg-ground text-ink',
-        )}
+        className={
+          variante === 'icone'
+            ? cx(
+                'inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                aberto && 'bg-ground text-ink',
+              )
+            : classesDoBotaoAcoes(variante, aberto)
+        }
       >
-        <IconMais />
+        {variante === 'icone' ? (
+          <IconMais />
+        ) : (
+          <>
+            <span aria-hidden="true">{ROTULO_ACOES}</span>
+            <IconChevronDown size={14} />
+          </>
+        )}
       </button>
       {aberto && (
         <div
@@ -128,11 +172,7 @@ export function MenuAcoes({ acoes, rotulo = 'Mais ações', testId }: { acoes: r
                 fechar(true);
                 a.aoEscolher();
               }}
-              className={cx(
-                'flex h-10 items-center px-3.5 text-left text-[15px] font-medium whitespace-nowrap hover:bg-ground focus-visible:bg-accent-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-disabled disabled:hover:bg-transparent',
-                a.perigo ? 'text-danger' : 'text-ink',
-                a.perigo && i > 0 && !itens[i - 1]?.perigo && 'mt-1 border-t border-line-2',
-              )}
+              className={classesDoItemDoMenu(!!a.perigo, !!a.perigo && i > 0 && !itens[i - 1]?.perigo)}
             >
               {a.rotulo}
             </button>
