@@ -135,7 +135,7 @@ export function useGestor(opcoes: { pendencias?: boolean } = {}) {
       const guardado = (await cache?.ler('rankings'))?.[k] ?? null;
       if (!cache || !ambiente.online()) return { ranking: guardado, erro: null };
       try {
-        const r = RankingEquipe.parse(await ambiente.http.get<unknown>(ROTAS_GESTOR.ranking, { indicador, periodo }));
+        const r = RankingEquipe.parse(await ambiente.http.get<unknown>(ROTAS_GESTOR.ranking, { indicador, periodo, base_vendas: '1' }));
         await cache.gravar('rankings', { ...(await cache.ler('rankings')), [k]: r });
         return { ranking: r, erro: null };
       } catch (e) {

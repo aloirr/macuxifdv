@@ -14,6 +14,7 @@ import { COLUNA_CODIGO_FDV_PRONTA, sqlCodigoFdv } from './codigo-fdv';
 import {
   AtivarUsuarioRequestSchema,
   CODIGOS_USUARIO,
+  MENSAGEM_EMAIL_EM_OUTRA_EMPRESA,
   CriarUsuarioRequestSchema,
   CriarUsuarioRespostaSchema,
   CODIGOS_EQUIPE_CSV,
@@ -80,6 +81,8 @@ const recusarCodigoFdv = (corpo: Record<string, unknown>): void => {
 };
 const dadosInvalidos = (erros: ErroDeCampo[]) => new ErroRegraNegocio(CODIGOS_USUARIO.dadosInvalidos, erros[0]!.mensagem, { campos: erros });
 const emailDuplicado = () => new ErroHttpModulo(409, CODIGOS_USUARIO.emailDuplicado, 'Já existe um usuário com este e-mail nesta empresa. Use outro e-mail ou edite o usuário existente.');
+/** ADR 0078, D1/D4 (RN-CORE-32): o e-mail é único entre as empresas. */
+const emailEmOutraEmpresa = () => new ErroHttpModulo(409, CODIGOS_USUARIO.emailEmOutraEmpresa, MENSAGEM_EMAIL_EM_OUTRA_EMPRESA);
 const externalDuplicado = (provisorio = false) =>
   new ErroHttpModulo(
     409,
@@ -96,6 +99,7 @@ function traduzirErroDeBanco(e: unknown): never {
   const x = e as { code?: string; constraint?: string };
   if (x?.code === '23505') {
     if (x.constraint === 'usuario_email_uk') throw emailDuplicado();
+    if (x.constraint === 'usuario_email_global_uk') throw emailEmOutraEmpresa();
     if (x.constraint === 'usuario_external_uk') throw externalDuplicado();
   }
   throw e;
@@ -226,6 +230,11 @@ async function exigirEquipe(db: ClienteBanco, equipeId: string | null): Promise<
 async function exigirUnicos(db: ClienteBanco, email: string, externalId: string | null, exceto: string | null): Promise<void> {
   const e = await db.query('select 1 from core.usuario where lower(email) = $1 and deleted_at is null and ($2::uuid is null or id <> $2)', [email, exceto]);
   if (e.rows.length > 0) throw emailDuplicado();
+  // depois da conferência na mesma empresa: o e-mail vivo em OUTRA empresa (função SECURITY DEFINER; o provisório do ERP fica fora)
+  if (!ehUsuarioProvisorio(email)) {
+    const o = await db.query<{ em_uso: boolean }>('select plataforma.email_em_outra_empresa($1) as em_uso', [email]);
+    if (o.rows[0]?.em_uso === true) throw emailEmOutraEmpresa();
+  }
   if (externalId !== null) {
     const x = await db.query<{ email: string }>('select email from core.usuario where external_id = $1 and deleted_at is null and ($2::uuid is null or id <> $2)', [externalId, exceto]);
     if (x.rows.length > 0) throw externalDuplicado(ehUsuarioProvisorio(x.rows[0]!.email));
@@ -388,7 +397,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
             modelo: 'acesso_inicial',
             usuario_id: id,
             para: email,
-            dados: { nome, empresa_nome: empresa.nome, codigo_empresa: empresa.codigo, login: email, senha: c.senha, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, id, principal)) },
+            dados: { nome, empresa_nome: empresa.nome, login: email, senha: c.senha, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, id, principal)) },
             chave_idempotencia: `${id}:acesso`,
           });
           await auditar(db, ctx, { acao: 'usuario.criar', entidade: 'usuario', entidadeId: id, antes: null, depois: { perfil: principal, perfis: escolhidos.map((x) => x.codigo), cargo, equipe_id: equipeFinal, supervisor_id: hierarquia?.supervisor_id ?? null, gerente_id: hierarquia?.gerente_id ?? null, filial_cadastro_id: filiais.cadastro, filial_venda_ids: filiais.venda, ativo: c.ativo, external_id: externalId, desconto_limita_item: c.desconto_limita_item, desconto_limita_pedido: c.desconto_limita_pedido, desconto_maximo_pedido_permil: c.desconto_maximo_pedido_permil, senha_definida: true, trocar_senha: true, email: envio } });
@@ -617,7 +626,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
           modelo: semSenha ? 'acesso_inicial' : 'nova_senha',
           usuario_id: alvo.id,
           para: alvo.email,
-          dados: { nome: alvo.nome, empresa_nome: empresa.nome, codigo_empresa: empresa.codigo, login: alvo.email, senha, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, alvo.id, alvo.perfil as Perfil)), ...(semSenha ? {} : { motivo: 'redefinida' as const }) },
+          dados: { nome: alvo.nome, empresa_nome: empresa.nome, login: alvo.email, senha, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, alvo.id, alvo.perfil as Perfil)), ...(semSenha ? {} : { motivo: 'redefinida' as const }) },
           chave_idempotencia: `${alvo.id}:redefinida:${versao}`,
         });
         // RN-AUD-01: o fato, nunca a senha nem o hash

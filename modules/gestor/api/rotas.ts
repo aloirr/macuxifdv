@@ -6,8 +6,9 @@
  * leitura (RN-GES-07). Nenhuma rota de pedido aqui (RN-PRO-01): aprovar/rejeitar e o pedido em nome são do Vendedor.
  */
 import { CONSULTA_CADASTRO_RESUMO, CONSULTA_CALENDARIO_METAS, CONSULTA_PRODUTIVIDADE_EQUIPE, CONSULTA_TRAJETO_DO_DIA, type HorarioAlmoco, type ParametrosAlertasProdutividade } from '@macuxi/core/contracts';
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, exigirPermissao, uuidPadrao, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
-import { exigirDataCivil } from '@macuxi/comum';
+import { CONSULTA_PEDIDOS_DA_META } from '../../vendedor/contracts';
+import { ConsultaIndisponivel, ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, exigirPermissao, uuidPadrao, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
+import { exigirDataCivil, localDate } from '@macuxi/comum';
 import type { z } from 'zod';
 import manifest from '../manifest';
 import {
@@ -50,8 +51,10 @@ import {
   resumirFila,
   usuariosDaProjecao,
   visaoDaEquipe,
+  tipoDaMetaDeVenda,
   type EscopoGestor,
   type EstadoProjecao,
+  type FatoFaturamento,
   type ParametrosGestor,
 } from '../domain';
 import { rotasDeParametrosAlertas } from './parametros-alertas';
@@ -106,14 +109,48 @@ async function nomesDosClientes(tx: TransacaoTenant, ids: readonly string[]): Pr
   return nomes;
 }
 
-export async function carregarContexto(ctx: ContextoBase, repo: RepositorioGestor, db: ClienteBanco, tx: TransacaoTenant): Promise<ContextoGestor> {
+const LOTE_PEDIDOS_DA_META = 500;
+const MESES_DE_FATURAMENTO = 3;
+
+/**
+ * RN-CORE-21 (T-0210): notas faturadas das pessoas com meta de FATURAMENTO, pela consulta pública `vendedor.pedidos_da_meta@1`
+ * (líquidas de cancelamento e devolução). Olha o mês corrente e os 2 anteriores; a janela da consulta tem 1 dia de folga por lado,
+ * então cada mês fica só com o que cai nele no fuso do tenant (sem contar duas vezes). Vendedor inativo ou sem consulta = sem notas.
+ */
+export async function faturamentosDasMetas(tx: TransacaoTenant, estado: EstadoProjecao, membros: readonly MembroEquipe[], agoraIso: string, fuso: string): Promise<FatoFaturamento[]> {
+  const hoje = localDate(new Date(agoraIso), fuso);
+  const meses: string[] = [];
+  for (let i = 0; i < MESES_DE_FATURAMENTO; i++) {
+    const [a, m] = hoje.split('-').map(Number) as [number, number];
+    const d = new Date(Date.UTC(a, m - 1 - i, 1));
+    meses.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  const fatos: FatoFaturamento[] = [];
+  for (const mes of meses) {
+    const ids = membros.filter((m) => m.perfil === 'vendedor' && tipoDaMetaDeVenda(estado, m.id, mes) === 'faturamento').map((m) => m.id);
+    for (let i = 0; i < ids.length; i += LOTE_PEDIDOS_DA_META) {
+      try {
+        const r = await tx.consultar(CONSULTA_PEDIDOS_DA_META, { usuario_ids: ids.slice(i, i + LOTE_PEDIDOS_DA_META), periodo: mes }, { licenca: 'tenant' });
+        for (const f of r.faturamentos) if (localDate(new Date(f.faturado_em), fuso).slice(0, 7) === mes) fatos.push(f);
+      } catch (e) {
+        if (e instanceof ConsultaIndisponivel) break;
+        throw e;
+      }
+    }
+  }
+  return fatos;
+}
+
+export async function carregarContexto(ctx: ContextoBase, repo: RepositorioGestor, db: ClienteBanco, tx: TransacaoTenant, comNotas = false): Promise<ContextoGestor> {
   const viewer = { id: ctx.usuario.id, perfil: ctx.usuario.perfil };
   const visiveis = await ctx.usuariosVisiveis();
   const escopo = escopoDosVisiveis(viewer, visiveis);
   const acesso: AcessoTenant = { db, tenant_id: ctx.usuario.tenant_id };
-  const estado = await repo.estado(acesso);
-  const membros = escopo.tipo === 'nenhum' ? [] : await carregarMembros(ctx, tx, escopo, estado, visiveis);
+  const estadoBase = await repo.estado(acesso);
+  const membros = escopo.tipo === 'nenhum' ? [] : await carregarMembros(ctx, tx, escopo, estadoBase, visiveis);
   const { params, erro } = parametrosDoTenant(ctx.parametros(), ctx.fuso());
+  // Notas só nas rotas GET que mostram vendas (equipe, ficha, ranking): em escrita a API só aceita consulta de configuração do tenant
+  const estado = comNotas ? { ...estadoBase, faturamentos_da_meta: await faturamentosDasMetas(tx, estadoBase, membros, ctx.agora().toISOString(), params.fuso) } : estadoBase;
   if (erro) ctx.log.warn({ erro }, 'parâmetro do Gestor inválido no tenant: usando o padrão');
   // RN-CORE-22/26: semana útil e feriados das metas vêm do Core (consulta de configuração do tenant), a mesma fonte do Início e das Metas
   const calendario = await tx.consultar(CONSULTA_CALENDARIO_METAS, {}, { licenca: 'tenant' });
@@ -122,8 +159,8 @@ export async function carregarContexto(ctx: ContextoBase, repo: RepositorioGesto
 }
 
 type Executar<T> = (g: ContextoGestor, ctx: ContextoBase) => Promise<T>;
-const comGestor = <T>(ctx: ContextoBase, repo: RepositorioGestor, fn: Executar<T>): Promise<T> =>
-  ctx.comTenant(async (db, tx) => fn(await carregarContexto(ctx, repo, db, tx), ctx));
+const comGestor = <T>(ctx: ContextoBase, repo: RepositorioGestor, fn: Executar<T>, comNotas = false): Promise<T> =>
+  ctx.comTenant(async (db, tx) => fn(await carregarContexto(ctx, repo, db, tx, comNotas), ctx));
 
 /** Data do usuário (`?data=`): o contrato só confere o formato; "2026-02-30" não existe e vira 422 em português, não 500. */
 export function dataDoUsuario(data: string | undefined): string | undefined {
@@ -202,7 +239,7 @@ export function criarRotasGestor(repo: RepositorioGestor): RotaModulo[] {
     query: DataQuery,
     executar: (ctx) => {
       const data = dataDoUsuario((ctx.query as DataQuery).data);
-      return comGestor(ctx, repo, async (g): Promise<VisaoEquipe> => visaoDaEquipe(base(g, data)));
+      return comGestor(ctx, repo, async (g): Promise<VisaoEquipe> => visaoDaEquipe(base(g, data)), true);
     },
   };
 
@@ -220,7 +257,7 @@ export function criarRotasGestor(repo: RepositorioGestor): RotaModulo[] {
         const f = fichaDoMembro({ ...base(g, data), usuario_id: (ctx.params as z.infer<typeof ParamsUsuario>).usuario_id });
         if (!f) throw new ErroNaoEncontrado('MEMBRO_NAO_ENCONTRADO', 'Pessoa não encontrada na sua equipe.');
         return f;
-      });
+      }, true);
     },
   };
 
@@ -262,8 +299,11 @@ export function criarRotasGestor(repo: RepositorioGestor): RotaModulo[] {
       const data = dataDoUsuario(q.data);
       return comGestor(ctx, repo, async (g): Promise<RankingEquipe> => {
         const b = base(g, data);
-        return rankingDaEquipe({ estado: g.estado, membros: equipeDoEscopo(g), viewer: g.viewer, indicador: q.indicador, periodo: q.periodo, data_ref: b.data, modulos: g.modulos, params: g.params, agora: g.agora });
-      });
+        const r = rankingDaEquipe({ estado: g.estado, membros: equipeDoEscopo(g), viewer: g.viewer, indicador: q.indicador, periodo: q.periodo, data_ref: b.data, modulos: g.modulos, params: g.params, agora: g.agora });
+        if (q.base_vendas === '1') return r;
+        const { base_vendas: _novo, ...antigo } = r; // Gestão anterior: `RankingEquipe` estrito rejeita `base_vendas`
+        return antigo;
+      }, true);
     },
   };
 
@@ -297,7 +337,7 @@ export function criarRotasGestor(repo: RepositorioGestor): RotaModulo[] {
         const q = ctx.query as AlertasQuery;
         const todos = (await alertasAtualizados(g, repo)).filter((a) => q.produtividade === '1' || !ehTipoProdutividade(a.tipo));
         return { itens: alertasDoEscopo(todos, g.escopo, { status: q.status, ativos: !q.status, modulos: g.modulos }), calculado_em: g.agora };
-      }),
+      }, true),
   };
 
   /** POST /v1/gestor/alertas/:id/dispensar — RF-GES-07 (supervisor/gerente); auditado (RN-AUD-01); idempotente. */
