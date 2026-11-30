@@ -173,7 +173,7 @@ Decisão do Alexandre de 30/11/2026, ~13h15 (hora de Manaus), texto literal: "F2
 | Cabeçalho da janela (F13) | **branco** no computador, com a divisa em cima do corpo; **Azul noite** só na tela cheia a 390 px, com o título branco (12,77:1), a linha de identificação e a borda do X em `#C9CED5` (8,07:1); abas e corpo no branco |
 | Menu "Ações ▾" (F10) | só com **2 ações ou mais**; com 1, a ação aparece escrita no lugar (link; a de perigo em vermelho de erro, com diálogo) |
 
-- **Cores da janela, conferidas na simulação:** Salvar branco no Azul noite (12,77:1); Cancelar `#16202A` no branco (16,5:1), com a borda Campo `#7A8593`; borda dos campos em Campo `#7A8593` (3,75:1 no branco); sombra e véu os do `Dialog`, sem sombra fora da janela.
+- **Cores da janela, conferidas na simulação:** Salvar branco no Azul noite (12,77:1); Cancelar `#16202A` no branco (16,5:1), com a borda Campo `#7A8593`; borda dos campos em Campo `#7A8593` (3,75:1 no branco); sombra e véu os do `Dialog`. **Têm sombra** a janela, o diálogo pequeno e o menu flutuante "Ações ▾" (a sombra do kit, como a simulação aprovada em F2 mostra); **não têm sombra** a lista, o rodapé fixo e o aviso de salvo. Correção de redação de 30/11/2026, T-0213 (antes: "sem sombra fora da janela"); ver `decisoes.md`.
 - **Selo só na exceção:** "Inativo", "Agendada", "Rascunho" etc.; a linha ativa, vigente ou publicada fica sem selo.
 
 ## 5. Tipografia
