@@ -14,7 +14,7 @@ import {
   type PublicarResponse,
   type QuestionarioDetalhe,
 } from '../contracts';
-import { criarPrimeiraVersao, editarRascunho, filtrarResumos, iniciarEdicao, publicarVersao, resumirQuestionario, validarVersao, type ParametrosPesquisa } from '../domain';
+import { criarPrimeiraVersao, editarRascunho, filtrarResumos, iniciarEdicao, podeExcluirQuestionario, publicarVersao, resumirQuestionario, validarVersao, type ParametrosPesquisa } from '../domain';
 import { comRepositorio, conflito, naoEncontrado, novoUuid, parametrosDaRota, recusar } from './comum';
 import type { FabricaRepositorio, QuestionarioCarregado, RepositorioPesquisa } from './repositorio';
 
@@ -179,5 +179,51 @@ export function rotasDoConstrutor(fabrica: FabricaRepositorio): RotaModulo[] {
     },
   };
 
-  return [listar, ver, criar, salvarRascunho, publicar, arquivar];
+  /** T-0213 (F4): reativa o questionário inativo (volta a ser oferecido). Idempotente; auditado. */
+  const reativar: RotaModulo = {
+    metodo: 'POST',
+    caminho: 'questionarios/:id/reativar',
+    acao: 'questionario.arquivar',
+    carteira: 'nao_se_aplica',
+    params: ParamsQuestionario,
+    async executar(ctx: Ctx): Promise<QuestionarioDetalhe> {
+      const { id } = ctx.params as { id: string };
+      const agora = ctx.agora().toISOString();
+      const parametros = parametrosDaRota(ctx);
+      return comRepositorio(ctx, fabrica, async (repo, tx) => {
+        const c = await repo.carregar(id);
+        if (!c) return naoEncontrado();
+        if (c.questionario.arquivado_em !== null) {
+          await repo.reativar(id, agora);
+          await tx.auditar({ acao: 'questionario.reativar', entidade: 'questionario', entidade_id: id, antes: { arquivado: true }, depois: { arquivado: false } });
+        }
+        return detalhe(repo, (await repo.carregar(id))!, parametros);
+      });
+    },
+  };
+
+  /** T-0213 (F4), RN-PES-01: exclui só o rascunho nunca publicado e sem respostas (o domain decide); auditado. */
+  const excluir: RotaModulo = {
+    metodo: 'DELETE',
+    caminho: 'questionarios/:id',
+    acao: 'questionario.editar',
+    carteira: 'nao_se_aplica',
+    status: 204,
+    params: ParamsQuestionario,
+    async executar(ctx: Ctx): Promise<null> {
+      const { id } = ctx.params as { id: string };
+      const agora = ctx.agora().toISOString();
+      return comRepositorio(ctx, fabrica, async (repo, tx) => {
+        const c = await repo.carregar(id);
+        if (!c) return naoEncontrado();
+        const d = podeExcluirQuestionario(c.questionario, c.versoes, await repo.contarRespostas(id));
+        if (!d.ok) return recusar(d.codigo, d.mensagem);
+        await repo.excluir(id, agora);
+        await tx.auditar({ acao: 'questionario.excluir', entidade: 'questionario', entidade_id: id, antes: { titulo: c.versoes[c.versoes.length - 1]?.titulo ?? null }, depois: null });
+        return null;
+      });
+    },
+  };
+
+  return [listar, ver, criar, salvarRascunho, publicar, arquivar, reativar, excluir];
 }
