@@ -48,7 +48,7 @@
 > - **Depois:**
 >   - [T-0202](tarefas/T-0202.md) a: simulação, que vai ao Alexandre pelo PO;
 >   - v1.0.44: [T-0200](tarefas/T-0200.md), T-0202 c e d, [T-0203](tarefas/T-0203.md), [T-0204](tarefas/T-0204.md), [T-0207](tarefas/T-0207.md), [T-0208](tarefas/T-0208.md) (ST e IPI do ERP, ADR 0077) e [T-0209](tarefas/T-0209.md) (login sem a empresa, ADR 0078; a T-0204 vai no mesmo lote da entrada);
->   - v1.0.45: [T-0205](tarefas/T-0205.md), [T-0161](tarefas/T-0161.md) e [T-0163](tarefas/T-0163.md).
+>   - v1.0.45: [T-0205](tarefas/T-0205.md), [T-0161](tarefas/T-0161.md), [T-0163](tarefas/T-0163.md) e [T-0215](tarefas/T-0215.md) (Visualizar log no portal e no BKO).
 > - **G (recados no fuso de Manaus, R-20261127-113852):** governança, no ambiente MacuxiFDV-Governanca com MACUXI_AGENTE=alexandre. Entra depois dos APKs 1.0.42.
 > - **Com o Alexandre:** os passos manuais foram para o backlog (ver a atualização de 02h05 abaixo). Actions no token já liberado às 00h05.
 > - **ERP:** reprocessar os 2 parados da AM2808 depois que o ERP corrigir o envio (v0.3.26). O lembrete de 30/11 às 9h13 descarta a cópia da limpeza.
@@ -491,6 +491,7 @@ Ordem (ondas do desenho, docs/desenho/T-0016.md §9): onda 1 banco lote A + core
 | [T-0212](tarefas/T-0212.md) | "Copiar chave" nas chaves de API do portal config., chave guardada criptografada, senha de novo e auditoria | engenheiro-software, banco-dados, modulo-integracao, engenheiro-apps | — | em_revisao (v1.0.44; pronta para PR, ver docs/status/2026-11-30-v1044-entrada-prs.md) |
 | [T-0213](tarefas/T-0213.md) | Padrão de tela de cadastro (ERP e FDV): lista, Editar + Ações ▾, + Novo no rodapé fixo, formulário em abas (A1 a, A2 a, A3 a de 30/11) | designer-ux, design-de-marca, corretor-redundancias, engenheiro-apps, modulo-* | — | aberta (v1.0.45; simulação F2 aprovada pelo Alexandre em 30/11 ~13h15, com a janela; PRs de documentação, depois kit e módulos) |
 | [T-0214](tarefas/T-0214.md) | Menu Empresa/Acesso/Parâmetros e hierarquia de usuários (SIM-MENU e SIM-JANELA aprovados no ERP em 30/11 ~12h15) | designer-ux, design-de-marca, corretor-redundancias, engenheiro-apps, engenheiro-software, banco-dados, modulo-core, modulo-integracao, testes | — | aberta (v1.0.46; simulação do FDV antes de codar) |
+| [T-0215](tarefas/T-0215.md) | Visualizar log no menu Ações (portal config. e monitor do BKO): uma tabela só, histórico de lotes e Ver erros dentro | modulo-integracao, engenheiro-apps, designer-ux, design-de-marca, corretor-redundancias, testes | `nuvem/T-0215-*` | aberta (v1.0.45; ~4h; SIM-LOG e LOG-F1 aprovadas) |
 | [T-0194](tarefas/T-0194.md) | Portal config. enxuto: Integração via Conector \| via API, aba Empresa, fim do CSV e da Equipe, guia da API em PDF | engenheiro-apps, modulo-integracao, engenheiro-software, designer-ux, testes, corretor-redundancias, design-de-marca | nuvem (v1.0.22) | em_andamento |
 | [T-0070](tarefas/T-0070.md) | Pendências locais antes da demo das 15h (seed, espelhos, Hub, revisão do Treinamento, testes) | gerente-projetos | local | concluida (demo das 15h no ar em ca61571 · APKs do ac4ca3b · demo-no-ar 41 OK) |
 | [T-0066](tarefas/T-0066.md) | Consumidores dos eventos da Integração nos módulos donos (ciclo ERP → Macuxi) — Sprint 2 | modulo-core | local | concluida (consumidor de nota 96a567f; 🟡 da guarda de ordem no backlog, antes do 1º tenant real) |
