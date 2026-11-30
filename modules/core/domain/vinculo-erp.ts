@@ -9,7 +9,9 @@
  * (casa pelo `external_id`, que agora é do real). Função pura, sem banco.
  */
 
-export const SUFIXO_EMAIL_PROVISORIO = '@sem-email.invalid';
+import { SUFIXO_EMAIL_PROVISORIO } from '../contracts/usuarios';
+
+export { SUFIXO_EMAIL_PROVISORIO };
 
 /** Provisório = e-mail gerado pela carga do ERP (`emailDoVendedorErp`) quando o vendedor veio sem e-mail. */
 export const ehUsuarioProvisorio = (email: string): boolean => email.trim().toLowerCase().endsWith(SUFIXO_EMAIL_PROVISORIO);

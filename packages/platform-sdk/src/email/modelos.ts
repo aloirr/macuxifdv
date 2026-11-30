@@ -4,7 +4,7 @@
  * (sem `node:*`): a API valida, cifra e monta a mensagem; o BKO pode pré-visualizar.
  *
  * Um só layout para os modelos (spec §5): título "Crie a sua senha {destino}", uma linha de contexto, o bloco de dados
- * (código da empresa, e-mail, senha temporária e validade), o botão do backoffice (opcional) e a assinatura.
+ * (e-mail, senha temporária e validade; sem o código da empresa, ADR 0078), o botão do backoffice (opcional) e a assinatura.
  * - `acesso_inicial` — "Seu acesso ao Macuxi" (RN-CORE-34; `validade_horas = null` = não vence, P5).
  * - `nova_senha` — "Sua senha temporária do Macuxi": "Esqueci a senha" (`esqueci`) ou redefinição pelo BKO/portal
  *   (`redefinida`; `redefinida_por = 'macuxi'` quando foi o suporte da Macuxi, pelo portal).
@@ -49,7 +49,11 @@ export const DadosMensagemEmailSchema = z
     /** Só no `To:` (o corpo não leva o nome, spec §1); vazio = sem nome. */
     nome: texto(0, 120),
     empresa_nome: texto(1, 120),
-    codigo_empresa: texto(1, 40),
+    /**
+     * Legado (ADR 0078, T-0209): aceito e IGNORADO, só para as mensagens já na fila quando a v1.0.44 subiu. O e-mail não
+     * mostra mais o código da empresa (a entrada é só e-mail e senha). Sai no mínimo na v1.0.46, junto com o do login.
+     */
+    codigo_empresa: z.string().max(40).optional(),
     login: EmailDestinoSchema,
     /** Segredo: só na carga cifrada e no corpo do e-mail. 8 a 128, sem espaço nas pontas nem caractere de controle. */
     senha: z
@@ -141,7 +145,7 @@ interface CorpoEmail {
   titulo: string;
   contexto: string;
   /**
-   * Rótulo + valor, cada valor numa linha só dele. `codigo` = mono (manual §5.1: código da empresa e senha temporária; o e-mail
+   * Rótulo + valor, cada valor numa linha só dele. `codigo` = mono (manual §5.1: a senha temporária; o e-mail
    * fica na fonte de texto); `destaque` = a senha, a maior coisa do bloco, em ênfase 600 (manual §5.2), num campo branco
    * fácil de selecionar com um toque, com a `dica` logo abaixo (opção B, R-20261124-181507-alexandre).
    */
@@ -308,7 +312,6 @@ function renderizarValidado(modelo: ModeloEmail, c: CargaEmail, op: OpcoesAprese
       titulo: `Crie a sua senha ${ondeEntrar(d.apps)}`,
       contexto: contextoDe(modelo, d),
       dados: [
-        { rotulo: 'Código da empresa', valor: d.codigo_empresa, codigo: true },
         { rotulo: 'E-mail', valor: d.login },
         { rotulo: 'Senha temporária', valor: d.senha, codigo: true, destaque: true, dica: DICA_COPIAR_SENHA },
       ],
