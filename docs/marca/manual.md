@@ -125,6 +125,20 @@ O texto do logo está em contorno: os arquivos não dependem de fonte instalada.
 - **Início:** não leva logo. A marca aparece na faixa, na aba ativa e nos gráficos.
 - **Entrada no app (aprovada em 12/11/2026, meta v1.0.5):** a splash e a sincronização são a mesma tela, com o fundo Azul noite e o logo empilhado negativo parado no centro. A área de sincronização fica embaixo: a barra com o preenchimento no sol claro `#F59A52` e o trilho `#3A4D68`; "Etapa n de N · nome" e o percentual em branco; a lista de etapas com ✓ `#7FD1A8` e o ponto da etapa atual em sol claro; o erro em `#F7A59C`. Referência: `propostas/2026-11-12-entrada-sync/entrada-sync.png`.
 
+### 4.1 Enxuto e confortável (aprovada em 30/11/2026)
+Regra do Alexandre, chat de 30/11/2026 (noite), literal: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir".
+
+Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config.`, PDFs e e-mails. Na validação de tela, de PDF e de e-mail, o design-de-marca confere:
+- **Bloco só com a altura do conteúdo:** nada de cartão, painel ou tela esticados para ocupar espaço.
+- **Campos curtos lado a lado:** até 6 colunas de dados de leitura numa linha, quando a largura deixa.
+- **Campo do tamanho do conteúdo:** CEP, UF, data e código não ocupam a linha inteira.
+- **Sem faixa meio vazia:** linha com um dado só e o resto em branco junta com a vizinha.
+- **Uma barra de botões por bloco.**
+- **Espaçamento só pelos tokens** de `packages/ui`, sem margem ou altura solta.
+- **Sem rótulo redundante nem cartão dentro de cartão.**
+
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.1".
+
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
 
