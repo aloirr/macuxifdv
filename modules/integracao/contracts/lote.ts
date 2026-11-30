@@ -131,7 +131,7 @@ export type ErroEnvelope = z.infer<typeof ErroEnvelope>;
 export const RecusaEnvelope = z.object({ erros: z.array(ErroEnvelope).min(1) });
 export type RecusaEnvelope = z.infer<typeof RecusaEnvelope>;
 
-/** Códigos de erro por linha (RN-INT-03). Os dois últimos são reprocessáveis sem reenvio corrigido. */
+/** Códigos de erro por linha (RN-INT-03). `referencia_ausente` e `falha_processamento` são reprocessáveis sem reenvio corrigido. */
 export const CODIGOS_ERRO_LINHA = [
   'registro_invalido',
   'external_id_invalido',
@@ -144,6 +144,8 @@ export const CODIGOS_ERRO_LINHA = [
   'regra_invalida',
   'referencia_ausente',
   'falha_processamento',
+  /** RN-CORE-32 (ADR 0078): vendedor com e-mail já usado em outra empresa; o erro não leva o e-mail. */
+  'VENDEDOR_EMAIL_EM_OUTRA_EMPRESA',
 ] as const;
 export const CodigoErroLinha = z.enum(CODIGOS_ERRO_LINHA);
 export type CodigoErroLinha = z.infer<typeof CodigoErroLinha>;
@@ -164,7 +166,7 @@ export const LinhaErro = z.object({
 export type LinhaErro = z.infer<typeof LinhaErro>;
 
 /** `cadastro_incompleto` (RN-INT-14) e `referencia_fraca_ausente` (produto sem nó do catálogo): aviso, nunca erro; a linha é aplicada normalmente. */
-export const CODIGOS_AVISO_LINHA = ['duplicado_no_lote', 'cadastro_incompleto', 'referencia_fraca_ausente', 'aplicacao_cortada', 'referencias_cortadas', 'referencia_descartada', 'oferece_junto_cortado', 'prazo_medio_divergente', 'marca_concorrente_desconhecida', 'vendedor_sem_filial', 'vendedor_superior_inexistente', 'vendedor_gerente_inexistente', 'vendedor_superior_proprio', 'avisos_omitidos'] as const;
+export const CODIGOS_AVISO_LINHA = ['duplicado_no_lote', 'cadastro_incompleto', 'referencia_fraca_ausente', 'aplicacao_cortada', 'referencias_cortadas', 'referencia_descartada', 'oferece_junto_cortado', 'prazo_medio_divergente', 'marca_concorrente_desconhecida', 'vendedor_sem_filial', 'hierarquia_incompleta', 'gerente_divergente', 'avisos_omitidos'] as const;
 export const AvisoLinha = z.object({
   indice: z.number().int().nonnegative(),
   external_id: z.string(),

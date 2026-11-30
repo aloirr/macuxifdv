@@ -2961,9 +2961,8 @@
               "prazo_medio_divergente",
               "marca_concorrente_desconhecida",
               "vendedor_sem_filial",
-              "vendedor_superior_inexistente",
-              "vendedor_gerente_inexistente",
-              "vendedor_superior_proprio",
+              "hierarquia_incompleta",
+              "gerente_divergente",
               "avisos_omitidos"
             ]
           },
@@ -3718,7 +3717,8 @@
           "campo_desconhecido",
           "regra_invalida",
           "referencia_ausente",
-          "falha_processamento"
+          "falha_processamento",
+          "VENDEDOR_EMAIL_EM_OUTRA_EMPRESA"
         ]
       },
       "CodigoRecusaRetorno": {

@@ -183,3 +183,16 @@ describe('redação do pino (ADR 0066, RN-INT-18 proposta: credencial do ERP na 
     expect(new Set(CAMINHOS_REDIGIDOS_LOG).size).toBe(CAMINHOS_REDIGIDOS_LOG.length);
   });
 });
+
+describe('redação do pino (RN-INT-23, ADR 0080: cópia da chave de API)', () => {
+  it('a senha da reautenticação e a chave copiada nunca saem no log, soltas, no corpo ou na resposta; o prefixo fica', () => {
+    const { log, texto } = logEmTexto();
+    const CHAVE = 'mxc_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCd';
+    log.info({ senha: 'Copia#2026a', chave: CHAVE }, 'solto');
+    log.info({ corpo: { senha: 'Copia#2026b' } }, 'corpo');
+    log.info({ resposta: { chave: CHAVE, prefixo: 'mxc_AbCd' } }, 'resposta');
+    log.info({ pedido: { corpo: { senha: 'Copia#2026c' } }, retorno: { corpo: { chave: CHAVE } } }, '3º nível');
+    expect(texto()).not.toMatch(/Copia#2026|mxc_AbCdEfGh/);
+    expect(texto()).toContain('"prefixo":"mxc_AbCd"');
+  });
+});
