@@ -113,6 +113,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       logger: { ...opcoesLogger('trace'), stream: { write: (s: string) => void linhasLog.push(s) } },
       plataforma: { segredo: () => SEGREDO_PLATAFORMA },
       pacotes: PACOTES_DE_TESTE,
+      // T-0209: o portal com o mesmo e-mail em várias empresas (as sa_* não mudaram com a 0111; o Core aqui só usa e-mail único)
+      semEmailGlobal: true,
     });
     const ad = api.admin;
     const usuario = (tenantId: string, email: string, senha: string, perfil = 'admin', nome = 'Pessoa Fictícia T0093') => criarUsuarioNoTenant(ad, { tenantId, email, senha, perfil, nome });
@@ -241,7 +243,7 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
 
   describe('PE-03 escolha de empresa: 0, 1 e 2+ (critérios 3 e 5; RN-CORE-33)', () => {
     let resposta401 = '';
-    it('0 empresas: e-mail inexistente, senha errada, vendedor (mesmo e-mail em A e B), supervisor, gerente, analista e promotor = 401 com o mesmo corpo', async () => {
+    it('0 empresas: e-mail inexistente, senha errada, vendedor, supervisor, gerente, analista e promotor = 401 com o mesmo corpo', async () => {
       const casos: [string, string][] = [
         [FANTASMA, MULTI.senha],
         [MULTI.email, SENHA_ERRADA],

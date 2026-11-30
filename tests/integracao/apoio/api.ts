@@ -31,9 +31,26 @@ export const A = DOIS_TENANTS.A;
 export const B = DOIS_TENANTS.B;
 export const SENHA = process.env.MACUXI_SENHA_TESTE ?? 'Teste@1234';
 /** Segredo só de teste (o real fica no .env). */
+type DepsCore = Parameters<typeof criarModuloApiCore>[0];
+
 export const SEGREDO_JWT = 'segredo-do-agente-testes-com-mais-de-32-caracteres';
 
 export type Tenant = typeof A | typeof B;
+
+/**
+ * T-0209 (0111, ADR 0078 D1): o e-mail é único entre as empresas e a empresa vem do e-mail. O vendedor Beta (B) deixou de repetir
+ * o e-mail do vendedor-1 de A (caso S0-072 antigo) e usa este; `DOIS_TENANTS.emailVendedorB` na fixture do banco-dados.
+ */
+export const EMAIL_VENDEDOR_A = 'vendedor@exemplo.com.br';
+export const EMAIL_VENDEDOR_B = 'vendedor.beta@exemplo.com.br';
+
+/**
+ * O e-mail de quem entra em `tenant`: os testes antigos pedem o vendedor Beta pelo e-mail do vendedor-1 com o tenant B; desde a
+ * 0111 ele é o `EMAIL_VENDEDOR_B`. Qualquer outro e-mail passa igual (a empresa vem dele, ADR 0078).
+ */
+export function emailNoTenant(email: string, tenant: Tenant | undefined): string {
+  return tenant?.tenantId === B.tenantId && email.trim().toLowerCase() === EMAIL_VENDEDOR_A ? EMAIL_VENDEDOR_B : email;
+}
 /** T-0191: a opção `geocodificador` do `createApp` (porta `Geocodificador` ou fábrica com o log do app). */
 export type GeocodificadorDaApi = NonNullable<OpcoesApp['geocodificador']>;
 
@@ -122,10 +139,13 @@ export interface ApiDeTeste {
   modulos: readonly ModuloApi[];
   /** ADR 0048 (PR #243): a Receita falsa que a API usa no passo Empresa (sem efeito no `main`, que não consulta CNPJ). */
   receita: ReceitaFalsa;
-  /** POST /v1/auth/login (cada chamada vem de um IP próprio, para não esbarrar no limite de 5/5 min). */
-  /** `app` (T-0094, RN-CORE-33): o app que pede o login; ausente = não confere (APK antigo). */
+  /**
+   * POST /v1/auth/login só com e-mail e senha (T-0209, ADR 0078: sem `codigo_empresa`; a empresa vem do e-mail). Cada chamada vem
+   * de um IP próprio, para não esbarrar no limite de falhas. `tenant` só escolhe o e-mail do vendedor Beta (`emailNoTenant`).
+   * `app` (T-0094, RN-CORE-33): o app que pede o login; ausente = não confere (APK antigo).
+   */
   entrar(email: string, opcoes?: { senha?: string; tenant?: Tenant; ip?: string; dispositivo_id?: string; app?: 'campo' | 'gestao' | 'web' }): Promise<LightMyRequestResponse>;
-  /** Login que precisa dar certo: devolve a sessão validada pelo contrato do Core. */
+  /** Login que precisa dar certo: devolve a sessão validada pelo contrato do Core, conferindo que a empresa é a pedida. */
   sessao(email: string, tenant?: Tenant): Promise<SessaoResposta>;
   chamar(token: string | null, op: InjectOptions): Promise<LightMyRequestResponse>;
   meusModulos(token: string): Promise<MeusModulosResposta>;
@@ -133,7 +153,7 @@ export interface ApiDeTeste {
 }
 
 let ipSeq = 0;
-/** IP único por login (o limite é por IP + código da empresa). */
+/** IP único por login (o limite de falhas é por IP + e-mail, ADR 0078 D3). */
 export const novoIp = () => {
   ipSeq += 1;
   return `10.${(ipSeq >> 16) & 255}.${(ipSeq >> 8) & 255}.${ipSeq & 255}`;
@@ -239,6 +259,14 @@ export async function subirApi(
     empresaAcoesPortal?: boolean;
     /** ADR 0047: planos e licenças no portal (`assinatura` da empresa). Padrão desligado. */
     planosPortal?: boolean;
+    /** T-0209 (ADR 0078 D3): a conferência e o hash de senha do Core (para CONTAR as conferências argon2). Sem ela, as reais. */
+    senhas?: DepsCore['senhas'];
+    /**
+     * T-0209: banco do arquivo SEM o `core.usuario_email_global_uk` da 0111 (a base de antes do "1 usuário = 1 empresa"). Só para
+     * os testes do portal `config.` que montam o mesmo e-mail de admin em várias empresas: as `sa_*` não mudaram (ADR 0078 D1) e
+     * seguem cobertas. O login do Core nesses arquivos usa só e-mails únicos. Mesmo recurso de db/testes/sem-email-global.ts.
+     */
+    semEmailGlobal?: boolean;
   } = {},
 ): Promise<ApiDeTeste> {
   // T-0176 (RN-CORE-39): todo usuário da fixture destravado (filial padrão como cadastro e venda); os testes da T-0176 travam quem precisarem
@@ -246,6 +274,7 @@ export async function subirApi(
     preparar: async (c) => {
       await carregarDoisTenants(c, { senha: SENHA });
       await garantirFilialDosUsuarios(c);
+      if (opcoes.semEmailGlobal) await c.query('drop index core.usuario_email_global_uk');
     },
   });
   const app_ = poolComEncerramento(new pg.Pool({ connectionString: banco.urlApp, max: opcoes.poolMax ?? 6 }));
@@ -260,7 +289,8 @@ export async function subirApi(
     espiarPool(pool, sqlApp);
     if (portal_) espiarPool(portal_.pool, sqlPortal);
   }
-  const coreApi = opcoes.plataforma ? criarModuloApiCore({ segredo: () => SEGREDO_JWT }, opcoes.plataforma) : criarModuloApiCore({ segredo: () => SEGREDO_JWT });
+  const depsCore: DepsCore = { segredo: () => SEGREDO_JWT, ...(opcoes.senhas ? { senhas: opcoes.senhas } : {}) };
+  const coreApi = opcoes.plataforma ? criarModuloApiCore(depsCore, opcoes.plataforma) : criarModuloApiCore(depsCore);
   const coreComEmail = opcoes.email ? comEmail(coreApi, opcoes.email) : coreApi;
   const modulos = MODULOS_API.map((m) => (m.manifesto.id === 'core' ? coreComEmail : m));
   const receita = criarReceitaFalsa(typeof opcoes.receita === 'string' ? opcoes.receita : 'ativa');
@@ -289,7 +319,7 @@ export async function subirApi(
       method: 'POST',
       url: '/v1/auth/login',
       remoteAddress: o.ip ?? novoIp(),
-      payload: { codigo_empresa: (o.tenant ?? A).codigo, email, senha: o.senha ?? SENHA, ...(o.dispositivo_id ? { dispositivo_id: o.dispositivo_id } : {}), ...(o.app ? { app: o.app } : {}) },
+      payload: { email: emailNoTenant(email, o.tenant), senha: o.senha ?? SENHA, ...(o.dispositivo_id ? { dispositivo_id: o.dispositivo_id } : {}), ...(o.app ? { app: o.app } : {}) },
     });
 
   const api: ApiDeTeste = {
@@ -306,7 +336,10 @@ export async function subirApi(
     async sessao(email, tenant = A) {
       const r = await entrar(email, { tenant });
       if (r.statusCode !== 200) throw new Error(`login de ${email} em ${tenant.codigo} falhou: ${r.statusCode} ${r.body}`);
-      return SessaoRespostaSchema.parse(r.json());
+      const s = SessaoRespostaSchema.parse(r.json());
+      // T-0209: a empresa vem do e-mail; um e-mail de outra empresa daria a sessão errada sem erro
+      if (s.tenant.id !== tenant.tenantId) throw new Error(`login de ${email} caiu em ${s.tenant.codigo}, não em ${tenant.codigo}`);
+      return s;
     },
     chamar: (token, op) => app.inject({ ...op, headers: { ...comToken(token), ...(op.headers ?? {}) } }),
     async meusModulos(token) {

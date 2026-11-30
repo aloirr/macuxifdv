@@ -50,6 +50,11 @@ const SA = 'portal config. (ADR 0029/0031): confere a sessão; tabelas só por f
  */
 const DEFINER_REVISADAS: Record<string, string> = {
   'plataforma.tenant_por_codigo(p_codigo text)': 'login: resolve o tenant pelo código antes do contexto; devolve só id, nome, fuso, status',
+  // T-0209 (0111, ADR 0078 D2): login só com e-mail e senha; a empresa vem do e-mail, antes do contexto
+  'plataforma.tenant_por_email(p_email text)':
+    'login: resolve a empresa pelo e-mail normalizado antes do contexto; 0 ou 1 linha, só o id e o status da EMPRESA viva (nunca id, nome ou hash do usuário)',
+  'plataforma.email_em_outra_empresa(p_email text)':
+    'cadastro e carga do ERP: só o booleano "vivo em OUTRO tenant"; sem contexto de tenant = 42501; provisório @sem-email.invalid e vazio = false',
   'integracao.autenticar_chave(p_hash text)':
     'Hub: única leitura sem tenant (ADR 0013); resolve a credencial pelo HMAC da chave; no máximo 1 linha, sem o hash; apagados = 0 linhas',
   // T-0078 (0024; R-20261105-001055-banco-dados): /v1/saude
@@ -292,6 +297,11 @@ const INDICES_UNICOS_GLOBAIS: Record<string, string> = {
   // plataforma.diagnostico_protocolo_seq; o macuxi_app não tem INSERT na coluna. CONDIÇÃO: cai se o protocolo vier do aparelho/tenant.
   'plataforma.diagnostico_protocolo_uk':
     'protocolo só da plataforma.diagnostico_protocolo_seq (sem INSERT do app na coluna); nenhum tenant escolhe o valor, colisão impossível, nada a descobrir de outro tenant',
+  // T-0209 (0111, ADR 0078 D1/D2): 1 usuário = 1 empresa, decisão do dono do produto (R-20261128-002948). A colisão revela só
+  // "o e-mail existe em outra empresa" ao admin que cadastra (409 USUARIO_EMAIL_EM_OUTRA_EMPRESA, auditado); o login não vira
+  // oráculo (mesma resposta e mesmo tempo). Parcial: fora o apagado e o provisório @sem-email.invalid (RN-CORE-58).
+  'core.usuario_email_global_uk':
+    'e-mail normalizado único entre as empresas (ADR 0078, decisão do dono); a colisão só aparece ao admin no cadastro (409 auditado), nunca no login',
 };
 
 type Definer = { assinatura: string; config: string[] | null; publico: boolean };
