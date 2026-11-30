@@ -37,9 +37,9 @@ function textos(arvore: unknown): string {
 
 const agora = new Date('2026-11-30T19:40:00Z'); // 15:40 em Manaus
 const itens: ItemNotificacao[] = [
-  { id: 'a', tipo: 'lancamento', titulo: 'Macuxi Campo 1.0.44 disponível', resumo: 'Login só com e-mail.', link: '/apps', publicado_em: '2026-11-30T19:20:00Z', lida: false },
-  { id: 'b', tipo: 'versao', titulo: 'Macuxi ERP 0.3.37 no ar', resumo: null, link: null, publicado_em: '2026-11-30T18:05:00Z', lida: false },
-  { id: 'c', tipo: 'aviso', titulo: 'Manutenção programada', resumo: 'Terça, 02/12, das 22h às 23h.', link: null, publicado_em: '2026-11-29T21:40:00Z', lida: true },
+  { id: 'a', tipo: 'lancamento', titulo: 'Macuxi Campo 1.0.44 disponível', texto: 'Login só com e-mail.', link: '/apps', publicado_em: '2026-11-30T19:20:00Z', lida: false },
+  { id: 'b', tipo: 'versao', titulo: 'Macuxi ERP 0.3.37 no ar', texto: '', link: null, publicado_em: '2026-11-30T18:05:00Z', lida: false },
+  { id: 'c', tipo: 'aviso', titulo: 'Manutenção programada', texto: 'Terça, 02/12, das 22h às 23h.', link: null, publicado_em: '2026-11-29T21:40:00Z', lida: true },
 ];
 const noop = () => {};
 const conteudo = (extra: Partial<Parameters<typeof ConteudoPainelNotificacoes>[0]> = {}) =>
@@ -107,6 +107,11 @@ describe('ConteudoPainelNotificacoes', () => {
     const t = textos(conteudo());
     for (const s of ['Lançamento', 'Nova versão', 'Aviso', 'hoje, 15:20', 'hoje, 14:05', 'ontem, 17:40']) expect(t).toContain(s);
     expect(t).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+  it('texto vazio não mostra a linha; texto cortado em 2 linhas com reticências', () => {
+    const linhas = nos(conteudo()).filter((x) => 'data-texto-notificacao' in x.props);
+    expect(linhas.map((x) => textos(x.props.children))).toEqual(['Login só com e-mail.', 'Terça, 02/12, das 22h às 23h.']);
+    for (const l of linhas) expect(String(l.props.className).split(/\s+/)).toContain('line-clamp-2');
   });
   it('tocar no item chama aoAbrirItem com o item', () => {
     const aoAbrirItem = vi.fn();

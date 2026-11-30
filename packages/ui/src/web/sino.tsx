@@ -73,7 +73,7 @@ const ICONE_DO_TIPO: Record<TipoNotificacao, (p: { size?: number }) => ReactNode
   aviso: IconChave,
 };
 
-/** Uma linha do painel: ícone do tipo, título (negrito se não lida), chip do tipo, resumo, data e o ponto. Sem hooks. */
+/** Uma linha do painel: ícone do tipo, título (negrito se não lida), chip do tipo, texto (até 2 linhas, com reticências), data e o ponto. Sem hooks. */
 export function LinhaNotificacao({ item, agora, fuso, aoAbrir }: { item: ItemNotificacao; agora: Date; fuso: string; aoAbrir: (item: ItemNotificacao) => void }) {
   const Icone = ICONE_DO_TIPO[item.tipo];
   return (
@@ -93,7 +93,7 @@ export function LinhaNotificacao({ item, agora, fuso, aoAbrir }: { item: ItemNot
             {item.titulo}
             <span className="ml-1.5 inline-block rounded-full bg-neutral-soft px-2 py-px align-[1px] text-[12px] font-bold text-accent-ink">{ROTULO_DO_TIPO[item.tipo]}</span>
           </span>
-          {item.resumo && <span className="mt-0.5 text-[13px] text-ink-2">{item.resumo}</span>}
+          {item.texto !== '' && <span data-texto-notificacao className="mt-0.5 line-clamp-2 text-[13px] text-ink-2">{item.texto}</span>}
           <span className="mt-1 text-[12px] text-ink-2">{dataDaNotificacao(item.publicado_em, agora, fuso)}</span>
         </span>
         {!item.lida && <span data-ponto-item aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-grafico" />}

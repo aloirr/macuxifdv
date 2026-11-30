@@ -433,8 +433,10 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 - **Painel:** `role="dialog"` com o título "Notificações"; foco no primeiro item e de volta ao sino; Esc e clique fora fecham;
   o Tab não sai (`ligarPainel`). A partir de 640 px, 400 px ancorado no sino; abaixo, folha de baixo para cima (máx. 80 vh) com véu.
 - **Item (`ItemNotificacao`, a forma do `ItemNotificacaoSchema` do core):** ícone de linha por tipo (`IconFoguete` lançamento,
-  `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), resumo e data curta no fuso
+  `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), texto e data curta no fuso
   do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
+  Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
+  o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
 - **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px. Vazio: "Nenhuma notificação." sem rodapé.
 
 ## 6. Movimento (sempre com "reduzir movimento")

@@ -14,7 +14,8 @@ export interface ItemNotificacao {
   id: string;
   tipo: TipoNotificacao;
   titulo: string;
-  resumo: string | null;
+  /** 0..280 caracteres, nunca null; vazio = o painel não mostra a linha do texto. */
+  texto: string;
   link: string | null;
   /** ISO em UTC */
   publicado_em: string;
