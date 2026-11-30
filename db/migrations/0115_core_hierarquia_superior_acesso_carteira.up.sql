@@ -72,6 +72,15 @@
 --    conta quem está sem acesso; usuario_conferir_acesso (0109) confere o último admin também quando o acesso sai (gatilho
 --    recriado com acessa_sistema; tirar o acesso do último admin = 23514 tenant_ultimo_admin); usuario_entra_no_portal (0046)
 --    recusa quem está sem acesso. Recriadas com o mesmo security e search_path de antes; conferência no fim.
+-- 8. carteira.editar nos modelos supervisor e gerente (decisão do gerente-projetos, H5 do dono do produto: "supervisor transfere
+--    carteira só na equipe dele; gerente também"; o escopo é da API, RN-CORE-89/90). O manifesto do Core dá a ação aos 2
+--    cargos, então plataforma.modelo_permissao versão 2 (a do SDK, CATALOGO_PERMISSOES_VERSAO = 2) ganha 2 linhas (supervisor
+--    e gerente, sem nível e sem alvos; id uuid_de_chave('plataforma.modelo_permissao:2:<modelo>:carteira.editar')): 440 linhas
+--    (supervisor 58, gerente 72). Tenant novo: tenant_semear_concessoes (0108) deriva da v2 e já nasce com a chave.
+--    Tenants que existem, derivados (perfis_derivados, 0106): a concessão carteira.editar (id determinístico de
+--    sincronizar_concessoes; a apagada volta) entra, em 'legado', em todo perfil vivo de cargo supervisor ou gerente que a
+--    deriva (concessoes_derivadas: o acesso de hoje pela base, com as sobreposições), como na 0108; em 'concessao', só nos
+--    perfis de fábrica supervisor e gerente (o personalizado é do admin). Raise notice com a contagem (sem dado pessoal).
 --
 -- RLS: core.carteira_movimento com isolamento_tenant, manutencao e leitura; nenhum grant ao macuxi_worker nem ao macuxi_portal.
 -- macuxi_leitura: SELECT nas 2 colunas novas de core.usuario (SELECT por coluna desde a 0078) e em core.carteira_movimento.
@@ -81,8 +90,9 @@
 -- tradução, volta usuario_conferir_promotor (0069), a view (0069), licencas_em_uso, usuario_admin_com_gestao e
 -- usuario_conferir_acesso (0109) e usuario_entra_no_portal (0046) aos textos de antes; apaga core.carteira_movimento (o
 -- HISTÓRICO NOVO SE PERDE: o que veio da migração é refeito no próximo up; o gravado pela API não volta), a tabela de
--- conferência (public.hierarquia_conferencia_0115), as colunas da meta e as 2 colunas de core.usuario. core.equipe e equipe_id ficam como estão: a projeção os
--- manteve coerentes, então o modelo da 0069 volta a funcionar sem perda. Volte antes o código do Core que lê as colunas novas.
+-- conferência (public.hierarquia_conferencia_0115), as colunas da meta e as 2 colunas de core.usuario; as 2 linhas de
+-- carteira.editar da v2 saem e a concessão carteira.editar dos perfis de cargo supervisor e gerente sai com soft delete. core.equipe
+-- e equipe_id ficam como estão: a projeção os manteve coerentes, então o modelo da 0069 volta a funcionar sem perda. Volte antes o código do Core que lê as colunas novas.
 
 -- 0. Conferências adiadas pendentes rodam agora (ALTER TABLE recusa tabela com evento de gatilho pendente, 55006) ---------------
 set constraints all immediate;
@@ -755,6 +765,33 @@ create or replace function plataforma.usuario_entra_no_portal(p_tenant uuid, p_u
                     where pp.tenant_id = p_tenant and pp.perfil_id = f.id and pp.chave = 'acesso.portal' and pp.deleted_at is null),
                   f.base = 'admin'))
   $$;
+
+-- 8b. carteira.editar nos modelos supervisor e gerente e nos tenants que existem ----------------------------------------------
+insert into plataforma.modelo_permissao (id, versao, modelo, cargo, chave, nivel, alvos)
+values (plataforma.uuid_de_chave('plataforma.modelo_permissao:2:supervisor:carteira.editar'), 2, 'supervisor', 'supervisor',
+        'carteira.editar', null, null),
+       (plataforma.uuid_de_chave('plataforma.modelo_permissao:2:gerente:carteira.editar'), 2, 'gerente', 'gerente',
+        'carteira.editar', null, null);
+
+do $$
+declare
+  v_n integer;
+begin
+  insert into plataforma.perfil_concessao (id, tenant_id, perfil_id, chave, nivel, alvos)
+  select plataforma.uuid_de_chave(p.tenant_id::text || ':plataforma.perfil_concessao:' || p.id::text || ':carteira.editar'),
+         p.tenant_id, p.id, 'carteira.editar', null, null
+    from plataforma.tenant t
+    join plataforma.perfil p on p.tenant_id = t.id and p.deleted_at is null and p.cargo in ('supervisor', 'gerente')
+   where plataforma.perfis_derivados(t.id)
+     and not exists (select 1 from plataforma.perfil_concessao c
+                      where c.tenant_id = p.tenant_id and c.perfil_id = p.id and c.chave = 'carteira.editar' and c.deleted_at is null)
+     and case when plataforma.leitura_de_perfis(t.id) = 'concessao' then p.fabrica and p.codigo in ('supervisor', 'gerente')
+              else coalesce(plataforma.concessoes_derivadas(p.id, p.cargo) ? 'carteira.editar', false) end
+  on conflict (id) do update set deleted_at = null, nivel = null, alvos = null;
+  get diagnostics v_n = row_count;
+  raise notice '0115: carteira.editar concedida em % perfil(is) de cargo supervisor ou gerente', v_n;
+end
+$$;
 
 -- 9. Conferência: DEFINER, search_path fixo e EXECUTE só do dono onde devia ----------------------------------------------------------
 do $$

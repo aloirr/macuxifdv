@@ -440,3 +440,70 @@ describe.skipIf(semBanco())('0115 sem perda do gerente na fixture dois-tenants (
     });
   });
 });
+
+describe.skipIf(semBanco())('0115 carteira.editar nos modelos supervisor e gerente (banco efêmero, fixture dois-tenants)', () => {
+  let b: BancoDeTeste;
+  const NOVO = 'cccccccc-0000-4000-8000-000000001150';
+  beforeAll(async () => {
+    b = await criarBancoDeTeste({ migrar: false });
+  });
+  afterAll(async () => {
+    await b?.apagar();
+  });
+
+  it("v2 com 440 linhas; em 'concessao' só os de fábrica, em 'legado' pela derivação; conferência vazia; tenant novo já nasce com ela; o down tira", async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c, { ate: '0114' });
+      await carregarDoisTenants(c);
+      // B volta a 'legado' (caminho da derivação); A fica em 'concessao' (a fixture nasce depois da 0109)
+      await c.query("update plataforma.catalogo_aplicado set leitura = 'legado' where tenant_id = $1 and deleted_at is null", [B.tenantId]);
+      type Viva = { tenant_id: string; perfil_id: string; chave: string };
+      const vivas = async () =>
+        (await c.query<Viva>('select tenant_id, perfil_id, chave from plataforma.perfil_concessao where deleted_at is null and tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]])).rows;
+      const comCarteiraEditar = async () =>
+        (await c.query<{ tenant_id: string; codigo: string; fabrica: boolean }>(
+          `select p.tenant_id, p.codigo, p.fabrica from plataforma.perfil_concessao x
+             join plataforma.perfil p on p.tenant_id = x.tenant_id and p.id = x.perfil_id
+            where x.chave = 'carteira.editar' and x.deleted_at is null and p.cargo in ('supervisor', 'gerente')
+            order by p.tenant_id, p.codigo`)).rows;
+      const v2 = async () => (await c.query('select modelo, count(*)::int as n from plataforma.modelo_permissao where versao = 2 and deleted_at is null group by modelo order by modelo')).rows;
+      const antes = await vivas();
+      const v2Antes = await v2();
+      expect(await comCarteiraEditar()).toEqual([]);
+
+      await migrarUp(c, { ate: '0115' });
+      const v2Depois = await v2();
+      expect(v2Depois).toEqual(v2Antes.map((x) => (['supervisor', 'gerente'].includes(x.modelo as string) ? { ...x, n: (x.n as number) + 1 } : x)));
+      expect(v2Depois.reduce((s, x) => s + (x.n as number), 0)).toBe(440);
+      const ganharam = await comCarteiraEditar();
+      expect(ganharam.filter((x) => x.tenant_id === A.tenantId)).toEqual([
+        { tenant_id: A.tenantId, codigo: 'gerente', fabrica: true },
+        { tenant_id: A.tenantId, codigo: 'supervisor', fabrica: true },
+      ]);
+      expect(ganharam.filter((x) => x.tenant_id === B.tenantId).map((x) => x.codigo)).toContain('supervisor');
+      // só carteira.editar entrou; nada saiu
+      const depois = await vivas();
+      const k = (x: Viva) => `${x.tenant_id}:${x.perfil_id}:${x.chave}`;
+      const novas = depois.filter((x) => !antes.some((y) => k(y) === k(x)));
+      expect(novas.map((x) => x.chave)).toEqual(ganharam.map(() => 'carteira.editar'));
+      expect(antes.filter((y) => !depois.some((x) => k(x) === k(y)))).toEqual([]);
+      // RN-CORE-35: o acesso por concessão = o de hoje (o legado com a v2) para cada usuário dos 2 tenants
+      for (const t of [A.tenantId, B.tenantId]) {
+        expect((await c.query("select * from plataforma.conferir_perfis_sem_base($1) where tipo = 'DIFERENCA'", [t])).rows, t).toEqual([]);
+      }
+      // tenant novo: os perfis de fábrica supervisor e gerente nascem com a chave (analista e admin já tinham)
+      await c.query("insert into plataforma.tenant (id, codigo, nome) values ($1, 't115-novo', 'Novo 115')", [NOVO]);
+      expect((await c.query<{ codigo: string }>(
+        `select p.codigo from plataforma.perfil_concessao x join plataforma.perfil p on p.tenant_id = x.tenant_id and p.id = x.perfil_id
+          where x.tenant_id = $1 and x.chave = 'carteira.editar' and x.deleted_at is null and p.fabrica order by p.codigo`, [NOVO])).rows.map((x) => x.codigo))
+        .toEqual(['admin', 'analista', 'gerente', 'supervisor']);
+
+      // down: a chave sai dos cargos supervisor e gerente e as 2 linhas da v2 também; up de novo = o mesmo resultado
+      await migrarDown(c, { passos: 1 });
+      expect(await comCarteiraEditar()).toEqual([]);
+      expect(await v2()).toEqual(v2Antes);
+      await migrarUp(c, { ate: '0115' });
+      expect((await comCarteiraEditar()).filter((x) => x.tenant_id !== NOVO)).toEqual(ganharam);
+    });
+  });
+});
