@@ -307,6 +307,14 @@ Dono: `banco-dados`. Pacote `@macuxi/db` em `db/`. Postgres 16 + pgvector via Do
 > contagem em lista) e a prévia `plataforma.zerar_previa` (contada pelo worker, fora do pool do portal); 4 `sa_*` do portal (42 no
 > total) e 6 funções do worker, com teto de 3 vezes. A `excluir_tenant` fica como na 0032. Detalhes no
 > [plataforma.md](plataforma.md) e no [rls.md](rls.md); teste `db/testes/empresa-zerar.db.test.ts`.
+>
+> **2026-11-30 (v1.0.44, T-0200, RN-CORE-81; fotos do cliente: até 3 por item no BKO, só a última no app):**
+> `0110_core_cliente_foto_tres` (em cima da 0109; aditiva): `core.cliente_foto.vigente` (backfill = a viva; uma vigente por item
+> no `cliente_foto_vigente_uk`, que passa a filtrar `vigente`; CHECK `cliente_foto_vigente_viva`; índice `cliente_foto_item_ix`;
+> gatilhos que desligam a vigente ao apagar e a religam ao restaurar, para o "zerar dados" da 0100),
+> `plataforma.arquivo.descartado_em` (o descarte definitivo; `deleted_at` sozinho não conta) e `bytes_removidos_em` com o índice `arquivo_descartado_ix` e as funções `arquivos_descartados` e
+> `marcar_bytes_removidos` (só o `macuxi_worker`, só fotos do cliente). O down aborta com mais de uma viva no item. Detalhes no
+> [core.md](core.md) e no [plataforma.md](plataforma.md); teste `db/testes/foto-pdv.test.ts`.
 
 ## Windows: subir, derrubar e recriar o banco de teste (5 passos)
 1. **Abra o Docker Desktop** e espere "Engine running". No Git Bash, se `docker` não for encontrado:
@@ -382,13 +390,13 @@ Pré-requisito: banco migrado até a `0050` (`banco subir` ou `banco migrar up`)
 
 | Perfil | E-mail | Nome (fictício) | O que vê |
 |---|---|---|---|
-| vendedor | `vendedor@exemplo.com.br` | Lucas Andrade | 18 clientes; **rota de hoje com 6 paradas** (a 1ª é cliente do Atacado); 8 pedidos (1 aguardando a supervisora, 1 rejeitado, 1 cancelado, 2 faturados: o p01 e o p02, este com devolução parcial); recado do supervisor |
-| vendedor | `vendedor2@exemplo.com.br` | Camila Freitas | 12 clientes; rota de hoje com 4 paradas; 3 pedidos (1 faturado parcial: o p08) |
-| supervisor | `supervisor@exemplo.com.br` | Renata Barros | responsável pela "Equipe Manaus": carteira dos dois vendedores e do promotor (30 clientes), metas e indicadores, 2 pedidos para aprovar no nível dela (11 pedidos da equipe, 3 aguardando aprovação) |
-| gerente | `gerente@exemplo.com.br` | Marcelo Tavares | responsável pela "Regional Norte", pai da "Equipe Manaus" (vê a equipe da supervisora, RN-CORE-04); 1 pedido para aprovar no nível dele (12%); app Gestão |
-| promotor | `promotor@exemplo.com.br` | Joana Prado | 7 supermercados/lojas na carteira de promotor; rota de hoje com 4 paradas; sem módulo Vendedor (RN-PRO-01) |
-| analista | `analista@exemplo.com.br` | Paulo Ribeiro | tenant inteiro (BKO) |
-| admin | `admin@exemplo.com.br` | Sérgio Moura | tenant inteiro (BKO) |
+| vendedor | `vendedor@demo.exemplo.com.br` | Lucas Andrade | 18 clientes; **rota de hoje com 6 paradas** (a 1ª é cliente do Atacado); 8 pedidos (1 aguardando a supervisora, 1 rejeitado, 1 cancelado, 2 faturados: o p01 e o p02, este com devolução parcial); recado do supervisor |
+| vendedor | `vendedor2@demo.exemplo.com.br` | Camila Freitas | 12 clientes; rota de hoje com 4 paradas; 3 pedidos (1 faturado parcial: o p08) |
+| supervisor | `supervisor@demo.exemplo.com.br` | Renata Barros | responsável pela "Equipe Manaus": carteira dos dois vendedores e do promotor (30 clientes), metas e indicadores, 2 pedidos para aprovar no nível dela (11 pedidos da equipe, 3 aguardando aprovação) |
+| gerente | `gerente@demo.exemplo.com.br` | Marcelo Tavares | responsável pela "Regional Norte", pai da "Equipe Manaus" (vê a equipe da supervisora, RN-CORE-04); 1 pedido para aprovar no nível dele (12%); app Gestão |
+| promotor | `promotor@demo.exemplo.com.br` | Joana Prado | 7 supermercados/lojas na carteira de promotor; rota de hoje com 4 paradas; sem módulo Vendedor (RN-PRO-01) |
+| analista | `analista@demo.exemplo.com.br` | Paulo Ribeiro | tenant inteiro (BKO) |
+| admin | `admin@demo.exemplo.com.br` | Sérgio Moura | tenant inteiro (BKO) |
 
 Conteúdo (tenant `dd000000-0000-4000-8000-000000000001`, "Distribuidora Exemplo", fuso America/Manaus, plano `demonstracao`):
 - **Módulos licenciados:** core, catalogo, vendedor, promotor (`plataforma.tenant_modulo`) e módulos por perfil em

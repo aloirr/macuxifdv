@@ -21,7 +21,8 @@ import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { idPerfilFabrica } from '../src/ids';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
-import { banco, semBanco } from './estado';
+import { semBanco } from './estado';
+import { bancoSemEmailGlobal } from './sem-email-global';
 import { FUNCOES_SA, FUNCOES_SA_ATE_0057 } from './funcoes-sa';
 import { emTransacao, erroDe, retratoDoCatalogo } from './util';
 
@@ -118,12 +119,16 @@ describe('0046 portal pelos perfis do usuário (estático)', () => {
 
 describe.skipIf(semBanco())('0046 portal pelos perfis do usuário (banco, fixture dois-tenants)', () => {
   let admin: pg.Client;
+  let b0111: BancoDeTeste;
   beforeAll(async () => {
-    admin = new pg.Client({ connectionString: banco().urlAdmin });
+    // banco próprio sem o índice global da 0111: os casos montam o mesmo e-mail de admin em várias empresas (sem-email-global.ts)
+    b0111 = await bancoSemEmailGlobal();
+    admin = new pg.Client({ connectionString: b0111.urlAdmin });
     await admin.connect();
   });
   afterAll(async () => {
     await admin?.end();
+    await b0111?.apagar();
   });
 
   /** Roda como o papel dado (sem contexto de tenant) dentro da transação aberta; um erro não aborta o caso. */

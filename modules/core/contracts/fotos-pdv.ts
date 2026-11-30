@@ -2,11 +2,25 @@
  * Fotos do PDV (RN-CORE-38; RF-CORE-15; T-0147; ADR 0041). Tipos de foto do tenant (cadastro do admin no BKO: Fachada, CNH do sócio,
  * Contrato social...) e a foto vigente de cada tipo de cada cliente. Os bytes seguem a ADR 0010 (fila de arquivos, JPEG, bucket
  * privado); este contrato só leva os metadados. Tipo sensível: o `arquivo_id` NUNCA chega ao aparelho do vendedor (vem nulo no pull).
+ * RN-CORE-81: cada item (fachada e cada documento) guarda até 3 fotos; a 4ª exclui a mais antiga, sem aviso. O BKO mostra as 3 (a mais
+ * recente primeiro); o app só a mais recente (o pull deixa de mandar as excluídas e as não vigentes).
  * Rotas BKO: `/v1/core/fotos-tipos` e `GET /v1/core/clientes/:id/fotos`. Sync: `foto_tipo` e `cliente_foto` (sync.ts).
  */
 import { z } from 'zod';
 
 const Id = z.string().uuid();
+
+/** RN-CORE-81: fotos guardadas por item do cliente (fachada e cada documento). */
+export const FOTOS_POR_ITEM_MAX = 3;
+
+/** Uma foto do item no BKO (a mais recente primeiro). `tirada_em` em UTC ISO; sem autor = nulo. */
+export const FotoDoItemSchema = z.object({
+  id: Id,
+  arquivo_id: Id,
+  tirada_em: z.string().datetime(),
+  enviado_por_nome: z.string().nullable(),
+});
+export type FotoDoItem = z.infer<typeof FotoDoItemSchema>;
 
 /** Códigos de erro 422 dos tipos de foto (a API devolve `ErroRegraNegocio`). */
 export const ERROS_FOTO_PDV = {
@@ -99,7 +113,7 @@ export const ClienteFotoPushSchema = z
   .strict();
 export type ClienteFotoPush = z.infer<typeof ClienteFotoPushSchema>;
 
-/** `GET /v1/core/clientes/:id/fotos`: resumo tem/falta por tipo ativo; `arquivo_id` só nos tipos que o perfil pode abrir. */
+/** `GET /v1/core/clientes/:id/fotos`: resumo tem/falta por tipo ativo; `fotos[].arquivo_id` só nos tipos que o perfil pode abrir. */
 export const ResumoFotosClienteSchema = z.object({
   itens: z.array(
     z.object({
@@ -109,7 +123,10 @@ export const ResumoFotosClienteSchema = z.object({
       sensivel: z.boolean(),
       fachada: z.boolean(),
       situacao: z.enum(['tem', 'falta']),
-      arquivo_id: Id.nullable(),
+      /** RN-CORE-38: o perfil pode abrir as fotos deste item (o sensível só para admin, analista, gerente e supervisor). */
+      pode_abrir: z.boolean(),
+      /** RN-CORE-81: até 3 fotos do item, a mais recente primeiro; vazio quando o perfil não abre ou não há foto. */
+      fotos: z.array(FotoDoItemSchema).max(FOTOS_POR_ITEM_MAX),
     }),
   ),
   faltam_obrigatorias: z.number().int().nonnegative(),

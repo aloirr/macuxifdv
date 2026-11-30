@@ -11,7 +11,6 @@ Convenções: dinheiro em centavos inteiros, divisão meio para cima (RN-VEN-02)
 | Parâmetro | Padrão | Onde entra | Origem |
 |---|---|---|---|
 | `fuso` | `America/Manaus` | todo "dia" | doc 03 (tabela de parâmetros) |
-| `base_apuracao` | `aprovado` (ou `faturado`) | `vendasDoPeriodo`, `painelDoMes` | RN-CORE-21; doc 03 |
 | `feriados` | `[]` (datas civis) | dias úteis da meta e do ritmo (RN-CORE-22); **somados aos feriados nacionais** nos dias úteis do prazo da aprovação (RN-GES-03) | RN-CORE-22; RN-GES-03; `@macuxi/comum` |
 | `permanencia_min_min` | 10 | visitas do promotor, trade, alerta `visita_curta` | RN-PRO-07 (mesmo parâmetro do Promotor) |
 | `peso_parcial_conformidade` | 0 (0 a 1) | conformidade de gôndola do trade | RN-PRO-11 (mesmo parâmetro do Promotor) |
@@ -47,7 +46,12 @@ O read-model é alimentado só por eventos (nunca por tabela de outro módulo). 
 - Payload inválido → `invalido` com o motivo em português, estado intacto; evento de outro nome/versão → `ignorado`.
 - O dia e a base de apuração não são fixados na gravação (só UTC): mudar fuso/base não exige replay.
 
-**Apuração do pedido (RN-CORE-21, RN-VEN-30/31/32/35)**
+**Base das vendas pelo tipo da meta (T-0210, RN-CORE-20/21)**
+- A base de cada pessoa vem do **tipo da meta de venda dela no mês** (`core.meta.definida@1`, campo `tipo`; sem meta ou sem tipo = `pedido`): meta `pedido` = pedidos aprovados pela data de emissão; meta `faturamento` = Σ das notas pela data do faturamento, líquido de cancelamento e devolução (o parcial soma só a nota recebida), lidas da consulta `vendedor.pedidos_da_meta@1` (mês corrente e 2 anteriores; com `?data=` mais antigo, a meta de faturamento mostra 0; Vendedor inativo = sem notas).
+- As vendas do mês (e o atingimento), o Ticket médio (faturamento: faturado líquido ÷ nº de notas do período) e o ranking diário e semanal de Vendas seguem a base da meta de cada pessoa; **Positivados**, **Pedidos** (Ranking e ficha) e **Vendas do dia** contam sempre pedidos aprovados emitidos no período, qualquer que seja o tipo da meta.
+- O rótulo da base entra só com quem tem meta de venda (`baseDoPainel` do Core). O Ranking mostra o rótulo só em Vendas e Ticket médio; lista que mistura tipos mostra "base: pela meta de cada pessoa" (`misto`).
+
+**Apuração do pedido (RN-CORE-21, RN-VEN-30/31/32/35)** (a base `aprovado`/`faturado` abaixo é a do tipo da meta)
 - Conta na base `aprovado` se o status atual ∈ {aprovado, integrado_erp, faturado_parcial, faturado_total}; na base `faturado`, se ∈ {faturado_parcial, faturado_total}. A data de apuração é o instante em que entrou no **trecho contínuo final** desses status (editar um aprovado o devolve à revalidação e a data passa a ser a da nova aprovação).
 - **Líquido de cancelamentos**: pedido cancelado (ou rejeitado) deixa de contar, mesmo depois de aprovado. Orçamento (RN-VEN-32) nunca conta. Pedido sem o evento `criado` (status chegou antes) não conta até o `criado` chegar.
 - **Pedido em nome** conta para o `vendedor_id` (RN-CORE-21, RN-VEN-35), nunca para o `autor_id` (gestor).

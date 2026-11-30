@@ -44,7 +44,7 @@ export function useTrajeto(usuarioId: string | null, data: string | null) {
 }
 
 export function useRanking(f: FiltrosRanking) {
-  return useQuery({ queryKey: qk.ranking(f), enabled: useLogado(), queryFn: async ({ signal }) => RankingEquipe.parse(await api<unknown>(ROTAS_GESTOR.ranking, { query: paraQuery(f), signal })) });
+  return useQuery({ queryKey: qk.ranking(f), enabled: useLogado(), queryFn: async ({ signal }) => RankingEquipe.parse(await api<unknown>(ROTAS_GESTOR.ranking, { query: { ...paraQuery(f), base_vendas: '1' }, signal })) });
 }
 
 export function useFila() {

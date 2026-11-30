@@ -42,6 +42,30 @@ describe('RN-CORE-26: permissões da rota GET /v1/core/inicio', () => {
 
 describe('RN-CORE-26: calcularInicio do vendedor', () => {
   const entrada = { usuarioId: VEND, perfil: 'vendedor', visiveis: new Set([VEND]), agora: AGORA, fuso: 'America/Manaus' };
+  it('RN-CORE-21: devolução de hoje maior que as vendas do mês zera o realizado e o Início responde sem cair (200, nunca negativo)', async () => {
+    const { db } = fakeDb([[/from core.usuario/, [usuarioV]], [/from core.meta/, [meta(VEND, 'venda_cents', 3_000_000, 'faturamento')]]]);
+    const fat = (faturado_em: string, valor_cents: number, avulsa = false) => ({ vendedor_id: VEND, cliente_id: CLI, faturado_em, valor_cents, ...(avulsa ? { devolvido_cents: 90_000, devolucao_avulsa: true as const } : {}) });
+    // até ontem 50.000; hoje só devolução avulsa de 90.000 (maior que o mês todo)
+    const r = await calcularInicio(db, {}, { usuarioId: VEND, perfil: 'vendedor', visiveis: new Set([VEND]), agora: AGORA, fuso: 'America/Manaus' }, async () => ({ pedidos: [], faturamentos: [fat('2026-11-09T14:00:00Z', 50_000), fat('2026-11-10T14:00:00Z', 0, true)] }));
+    expect(InicioSchema.safeParse(r).success).toBe(true);
+    expect(r.usuarios[0]!.venda_cents).toEqual({ ate_ontem: 0, hoje: 0 });
+    const m = r.metas_do_dia.find((x) => x.indicador === 'venda_cents')!;
+    expect(m.realizado_hoje).toBe(0);
+    expect(m.realizado_ate_ontem).toBe(0);
+  });
+  it('RN-CORE-21: devolução de hoje maior que as vendas de hoje, mas menor que o mês, abate só o total e hoje fica em zero', async () => {
+    const { db } = fakeDb([[/from core.usuario/, [usuarioV]], [/from core.meta/, [meta(VEND, 'venda_cents', 3_000_000, 'faturamento')]]]);
+    const r = await calcularInicio(db, {}, { usuarioId: VEND, perfil: 'vendedor', visiveis: new Set([VEND]), agora: AGORA, fuso: 'America/Manaus' }, async () => ({
+      pedidos: [],
+      faturamentos: [
+        { vendedor_id: VEND, cliente_id: CLI, faturado_em: '2026-11-09T14:00:00Z', valor_cents: 100_000 },
+        { vendedor_id: VEND, cliente_id: CLI, faturado_em: '2026-11-10T14:00:00Z', valor_cents: 10_000 },
+        { vendedor_id: VEND, cliente_id: CLI, faturado_em: '2026-11-10T15:00:00Z', valor_cents: 0, devolvido_cents: 40_000, devolucao_avulsa: true as const },
+      ],
+    }));
+    expect(InicioSchema.safeParse(r).success).toBe(true);
+    expect(r.usuarios[0]!.venda_cents).toEqual({ ate_ontem: 70_000, hoje: 0 });
+  });
   const respostas: Resposta[] = [
     [/from core.usuario/, [usuarioV]],
     [/from core.meta/, [meta(VEND, 'venda_cents', 3_000_000), meta(VEND, 'positivacao', 40)]],

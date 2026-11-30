@@ -10,6 +10,7 @@ import { Badge, ErrorBlock, KpiCard, KpiGrid, LoadingBlock, Notice, ObservacoesC
 import { Cliente360Schema, FormasPagamentoDisponiveisSchema } from '../../../contracts';
 import { dataLocal, listarEnderecosDoCliente, linksDeContato, mesNaJanela12, observacaoComCadastro, resumoSemCompras, situacaoTitulo } from '../../../domain';
 import { CodigosDoCliente } from '../codigos-cliente';
+import { FotosCliente } from './fotos-cliente';
 import { FilialCliente } from './filial-cliente';
 import { PagamentoCliente } from './pagamento-cliente';
 import { useMe } from '../../lib/queries';
@@ -64,6 +65,8 @@ function Cliente360Conteudo() {
           </Link>
         }
       />
+      {/* RN-CORE-81: até 3 fotos por item, logo abaixo do cabeçalho; o tipo que o perfil não abre não aparece */}
+      <FotosCliente clienteId={cliente.id} nomeCliente={nome} fuso={fuso} />
       {/* RN-CORE-40: sem compra na janela de 12 meses, uma linha no lugar dos indicadores, sem zeros */}
       {resumoSemCompras(compras) ? (
         <p className="text-[13px] text-ink-2" data-testid="cliente360.sem-compras">

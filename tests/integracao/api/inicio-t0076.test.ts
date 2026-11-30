@@ -24,7 +24,7 @@ import { A, B, erroDe, licenca, subirApi, type ApiDeTeste, type Tenant } from '.
 import { aparelhoCampo, esperarHorizonte } from '../apoio/campo';
 
 const U = A.usuarios;
-const VENDEDOR = 'vendedor@exemplo.com.br'; // e-mail repetido nos dois tenants (vendedor-1 em A, vendedor Beta em B)
+const VENDEDOR = 'vendedor@exemplo.com.br'; // vendedor-1 de A; com o tenant B, o apoio entra com o vendedor Beta (emailNoTenant, T-0209)
 
 describe.skipIf(semBanco())('T-0076 — GET /v1/core/inicio: equipe e números só do escopo de quem pede (createApp real × Postgres)', () => {
   let api: ApiDeTeste;

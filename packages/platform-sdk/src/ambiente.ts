@@ -94,6 +94,26 @@ export interface UsuarioAmbiente {
 /** Consulta entre módulos no aparelho (ADR 0012): mesmo contrato e mesmo resultado que `tx.consultar` na API. */
 export type FuncaoConsultar = <E extends z.ZodTypeAny, S extends z.ZodTypeAny>(def: DefinicaoConsulta<E, S>, entrada: z.input<E>) => Promise<z.output<S>>;
 
+/**
+ * Pedido ao visor de foto comum do shell (RD-0088; `ambiente.abrirFoto`). Exatamente uma fonte: `arquivo_id` (arquivo da
+ * plataforma, ADR 0010) ou `uri` (endereço já resolvido pelo módulo: `file://`, `content://` ou `http(s)://`). Título e
+ * subtítulo chegam formatados pelo módulo (datas no fuso do tenant).
+ */
+export type PedidoAbrirFoto = (
+  | { arquivo_id: string; uri?: undefined }
+  | { uri: string; arquivo_id?: undefined }
+) & {
+  /** Ex.: nome do cliente ou descrição do produto. */
+  titulo?: string;
+  /** Ex.: "Fachada · 08/11/2026 14:32". */
+  subtitulo?: string;
+  /**
+   * T-0200 (RN-CORE-81): o visor mostra o ⋮ "Trocar foto" do item do cliente; trocar = enviar uma foto nova do mesmo tipo
+   * (a anterior segue no BKO). Ausente = visor sem ⋮.
+   */
+  trocar?: { cliente_id: string; foto_tipo_id: string; nome_cliente: string };
+};
+
 /** O que o SHELL monta (HTTP, sinal, UUID, GPS, usuário). `consultar` e `parametros` quem completa é o motor (`completarAmbiente`, em `consultas.ts`). */
 export interface AmbienteAparelho {
   http: ClienteHttp;
@@ -119,6 +139,11 @@ export interface AmbienteAparelho {
    * Ausente = `false` (`completarAmbiente`).
    */
   fracaoLiberada?: () => boolean;
+  /**
+   * RD-0088 (T-0200): visor de foto comum do shell, em tela cheia com zoom. `false` = fonte recusada e nada abriu.
+   * Ausente = shell sem visor (o BKO; o módulo não mostra a ação de abrir).
+   */
+  abrirFoto?: (p: PedidoAbrirFoto) => boolean;
 }
 
 /**

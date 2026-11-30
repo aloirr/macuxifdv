@@ -15,17 +15,45 @@ import {
   estadoDoEndereco,
   limitarDeslocamento,
   limitarEscala,
+  MAX_TAMANHO_NOME,
   MAX_TAMANHO_URI,
   pedidoDoVisor,
   ROTA_VISOR_FOTO,
   rotaDoVisor,
   TOQUE_DUPLO_MS,
+  trocaValida,
   uriAceita,
 } from './visor-foto';
 
 const ID = '0b9f6c3e-6a7d-4c1e-9f0a-2b3c4d5e6f70';
 
+const CLIENTE = '00000000-0000-4000-8000-000000000002';
+const TIPO = '00000000-0000-4000-8000-000000000003';
+
 describe('rota do visor', () => {
+  it('T-0200: `trocar` (foto do cliente) vai e volta pela rota; ids em minúsculas', () => {
+    const trocar = { cliente_id: CLIENTE.toUpperCase(), foto_tipo_id: TIPO, nome_cliente: 'Cliente Teste' };
+    const rota = rotaDoVisor({ arquivo_id: ID, titulo: 'Cliente Teste', subtitulo: 'Fachada · 26/11/2026 14:32', trocar });
+    expect(rota.params).toMatchObject({ trocar_cliente: CLIENTE, trocar_tipo: TIPO, trocar_nome: 'Cliente Teste' });
+    expect(pedidoDoVisor(rota.params)).toEqual({
+      arquivo_id: ID,
+      titulo: 'Cliente Teste',
+      subtitulo: 'Fachada · 26/11/2026 14:32',
+      trocar: { cliente_id: CLIENTE, foto_tipo_id: TIPO, nome_cliente: 'Cliente Teste' },
+    });
+    const porEndereco = rotaDoVisor({ uri: 'file:///a.jpg', trocar });
+    expect(pedidoDoVisor(porEndereco.params)?.trocar).toEqual({ cliente_id: CLIENTE, foto_tipo_id: TIPO, nome_cliente: 'Cliente Teste' });
+  });
+
+  it('T-0200: sem `trocar` ou com `trocar` inválido, o visor abre sem a troca', () => {
+    expect(pedidoDoVisor(rotaDoVisor({ arquivo_id: ID }).params)).toEqual({ arquivo_id: ID });
+    expect(rotaDoVisor({ arquivo_id: ID, trocar: { cliente_id: '../x', foto_tipo_id: TIPO, nome_cliente: 'Cliente Teste' } }).params).toEqual({ arquivo: ID });
+    expect(trocaValida({ cliente_id: CLIENTE, foto_tipo_id: 'tipo', nome_cliente: 'Cliente Teste' })).toBeNull();
+    expect(trocaValida({ cliente_id: CLIENTE, foto_tipo_id: TIPO, nome_cliente: '  ' })).toBeNull();
+    expect(trocaValida({ cliente_id: CLIENTE, foto_tipo_id: TIPO, nome_cliente: 'x'.repeat(MAX_TAMANHO_NOME + 1) })).toBeNull();
+    expect(pedidoDoVisor({ arquivo: ID, trocar_cliente: CLIENTE, trocar_tipo: TIPO })).toEqual({ arquivo_id: ID });
+  });
+
   it('foto do PDV (arquivo): ida e volta com título e subtítulo; o id vai em minúsculas', () => {
     const rota = rotaDoVisor({ arquivo_id: ID.toUpperCase(), titulo: 'Atacadinho Cachoeirinha', subtitulo: 'Fachada · 08/11/2026' });
     expect(rota.pathname).toBe(ROTA_VISOR_FOTO);

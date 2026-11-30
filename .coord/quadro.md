@@ -8,10 +8,10 @@
 > - O 1º liberar (46140134876) caiu num teste de fonte desatualizado pelo #878 e foi corrigido no #881.
 > - [T-0201](tarefas/T-0201.md) CANCELADA (R-20261128-060854-alexandre). [T-0206](tarefas/T-0206.md) e [T-0207](tarefas/T-0207.md) concluídas.
 > - **v1.0.44:**
->   - [T-0210](tarefas/T-0210.md): Vendas do mês segue a RN-CORE-20 e a RN-CORE-21 e o faturado parcial (1 A);
+>   - [T-0210](tarefas/T-0210.md): Vendas do mês segue a RN-CORE-20 e a RN-CORE-21 e o faturado parcial (1 A); **concluída no main em 30/11** (#891 e #902 a #908);
 >   - critério 9 da RN-CAT-22: no aparelho, reprova acima de 900 ms, e acima de 300 ms é só alerta (2 A); acertar o texto do #880 e o modo `MACUXI_DESEMPENHO=1`;
 >   - T-0208 (ST e IPI, ADR 0077, `v_icms_st_cents` e `v_ipi_cents`, R-20261128-100133);
->   - T-0203, T-0204 e T-0209 (login sem a empresa);
+>   - T-0203 (**concluída no main em 30/11**: #893 a #896), T-0204 e T-0209 (login sem a empresa);
 >   - [T-0200](tarefas/T-0200.md) (🟡 permissoes-perfil.ts:375);
 >   - 17 RD abertos no catálogo.
 > - Fotos do cliente: simulação aprovada; a migração 0110 continua livre.
@@ -314,6 +314,7 @@
 ## Travado pela nuvem
 | Caminho | Tarefa | Branch | Desde |
 |---|---|---|---|
+| `db/migrations/0111_*`, `packages/platform-sdk/src/email/`, `apps/api/src/plataforma.ts`, `packages/ui/src/{web,mobile}/` (aviso e rodapé), `modules/core/{contracts,api,domain,app}` (login, senha, usuários), `modules/integracao/{api,domain,contracts}` (lote do vendedor), `apps/mobile/src/` e `apps/web/components/` (entrada, portal e sessão), `docs/produto/03-regras-de-negocio.md` | T-0209 e T-0204 (session_019xHEXpzDRho7pxXPbLYjAA) | `nuvem/v1044-<dono>-entrada` | 2026-11-30 |
 | `docs/desenho/tracking.md`, ADR nova do tracking (próximo número livre) e `docs/legal/**` (novos) | T-0156 (N20) tracking contínuo e base LGPD, retomada pela conta nova (session_019xHEXs8jSESDD7n7NnhckY) | `nuvem/T-0156-tracking-lgpd-engenheiro-software` | 2026-11-15 17h56 |
 | `modules/integracao/kit-thathyany/scripts/` (conversor novo) e o zip em `recados/anexos/` do repositório de recados | L7 CSVs da thathyany no modelo novo do kit (R-20261115-174800-alexandre), session_019xHEXqYGjX3qympAQnRTsY | `nuvem/v1013-csv-thathyany-modulo-integracao` | 2026-11-15 17h50 |
 
@@ -478,13 +479,15 @@ Ordem (ondas do desenho, docs/desenho/T-0016.md §9): onda 1 banco lote A + core
 | [T-0200](tarefas/T-0200.md) | Fotos do cliente: no app só a última; no BKO até 3 por item, e a 4ª exclui a mais antiga (simulação d5fa1e56 aprovada) | gerente-projetos | — | aberta (v1.0.44) |
 | [T-0201](tarefas/T-0201.md) | Jornada do usuário em PDF com as telas atuais | designer-ux | — | aberta (v1.0.43; jornadas a confirmar pelo PO) |
 | [T-0202](tarefas/T-0202.md) | BKO e Config no padrão de 27/11 (MENOS É MAIS, botões, tabelas, Config v4 do ERP, admin só com as Integrações em leitura): a simulação, b governança, c e d telas | designer-ux, engenheiro-apps, design-de-marca, corretor-redundancias | — | aberta (a: simulação ao Alexandre pelo PO; b: PR de governança; c e d: v1.0.44) |
-| [T-0203](tarefas/T-0203.md) | CNPJ no cadastro de cliente | modulo-core | — | aberta (v1.0.44; ~4h36) |
-| [T-0204](tarefas/T-0204.md) | Rodapé legal na tela de entrar (Campo, Gestão, BKO e config.) | designer-ux, engenheiro-apps, design-de-marca | — | aberta (v1.0.44; ~2h20; no mesmo lote da T-0209) |
+| [T-0203](tarefas/T-0203.md) | CNPJ no cadastro de cliente | modulo-core | — | concluída no main em 30/11 (#893 a #896; v1.0.44) |
+| [T-0204](tarefas/T-0204.md) | Rodapé legal na tela de entrar (Campo, Gestão, BKO e config.) | designer-ux, engenheiro-apps, design-de-marca | — | em_revisao (v1.0.44; pronta para PR, ver docs/status/2026-11-30-v1044-entrada-prs.md) |
 | [T-0205](tarefas/T-0205.md) | Galeria de fotos do produto | modulo-catalogo, banco-dados | — | aberta (v1.0.45; ~11h30) |
 | [T-0206](tarefas/T-0206.md) | Filial do vendedor na carga | modulo-integracao, modulo-core | — | aberta (v1.0.43) |
 | [T-0207](tarefas/T-0207.md) | Defeito 1 de Vendas do mês: apuração pelo ciclo de status e base das vendas (RN-CORE-21) | modulo-gestor, modulo-core | `nuvem/v1036-modulo-gestor-apuracao` @ ddfeaaef e `nuvem/v1036-modulo-core-base-vendas` @ 1d6e617a | aberta (v1.0.44; correção pronta, falta trazer para o main, testar e abrir os 2 PRs; o do core depois do core da v1.0.43) |
 | [T-0208](tarefas/T-0208.md) | ST e IPI vindos do ERP no pedido e no PDF, sem cálculo no FDV (ADR 0077) | engenheiro-software, modulo-vendedor, modulo-integracao, banco-dados | — | aberta (v1.0.44; ERP manda na v0.3.31, T-0132 do ERP; simulação antes do PR) |
-| [T-0209](tarefas/T-0209.md) | Login só com e-mail e senha (1 usuário = 1 empresa), nenhuma tela pede a empresa, avisos sem prefixo (ADR 0078) | engenheiro-software, banco-dados, modulo-core, modulo-integracao, engenheiro-apps, designer-ux | — | aberta (v1.0.44; simulação ao Alexandre ~06h23 de 28/11) |
+| [T-0209](tarefas/T-0209.md) | Login só com e-mail e senha (1 usuário = 1 empresa), nenhuma tela pede a empresa, avisos sem prefixo (ADR 0078) | engenheiro-software, banco-dados, modulo-core, modulo-integracao, engenheiro-apps, designer-ux | — | em_revisao (v1.0.44; pronta para PR, ver docs/status/2026-11-30-v1044-entrada-prs.md; simulação 9d74d1bb aprovada em 30/11 às 08h07) |
+| [T-0211](tarefas/T-0211.md) | BKO e portal config. saem após 1 h sem uso (máx. 12 h no BKO e 8 h no portal); apps não mudam | engenheiro-software, modulo-core, engenheiro-apps, testes | — | em_revisao (v1.0.44; pronta para PR, ver docs/status/2026-11-30-v1044-entrada-prs.md) |
+| [T-0212](tarefas/T-0212.md) | "Copiar chave" nas chaves de API do portal config., chave guardada criptografada, senha de novo e auditoria | engenheiro-software, banco-dados, modulo-integracao, engenheiro-apps | — | em_revisao (v1.0.44; pronta para PR, ver docs/status/2026-11-30-v1044-entrada-prs.md) |
 | [T-0213](tarefas/T-0213.md) | Padrão de tela de cadastro (ERP e FDV): lista, Editar + Ações ▾, + Novo no rodapé fixo, formulário em abas (A1 a, A2 a, A3 a de 30/11) | designer-ux, design-de-marca, corretor-redundancias, engenheiro-apps, modulo-* | — | aberta (v1.0.45; simulação F2 aprovada pelo Alexandre em 30/11 ~13h15, com a janela; PRs de documentação, depois kit e módulos) |
 | [T-0214](tarefas/T-0214.md) | Menu Empresa/Acesso/Parâmetros e hierarquia de usuários (SIM-MENU e SIM-JANELA aprovados no ERP em 30/11 ~12h15) | designer-ux, design-de-marca, corretor-redundancias, engenheiro-apps, engenheiro-software, banco-dados, modulo-core, modulo-integracao, testes | — | aberta (v1.0.46; simulação do FDV antes de codar) |
 | [T-0194](tarefas/T-0194.md) | Portal config. enxuto: Integração via Conector \| via API, aba Empresa, fim do CSV e da Equipe, guia da API em PDF | engenheiro-apps, modulo-integracao, engenheiro-software, designer-ux, testes, corretor-redundancias, design-de-marca | nuvem (v1.0.22) | em_andamento |

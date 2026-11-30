@@ -7,10 +7,10 @@
  * crie-senha.voltar, crie-senha.sem-internet.
  */
 import { estilosDeAcesso } from './estilos-de-acesso';
-import { Banner, Button, CampoSenha, Screen, type as t } from '@macuxi/ui/mobile';
+import { Banner, BarraDeAcoes, CampoSenha, Screen, type as t } from '@macuxi/ui/mobile';
 import { RegrasDaSenha, CAMPO_REPITA_A_SENHA, CAMPO_SENHA_NOVA } from '@macuxi/ui/mobile';
 import { useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 
 import { SENHA_MIN_CARACTERES, mensagemDaSenha, type DetalhesSenhaATrocar } from '../../contracts';
 import { erroDaTroca, subtituloDaTroca, TEXTO_SEM_INTERNET_TROCA, TITULO_CRIE_SUA_SENHA, repeticaoDaSenha, validarTroca } from '../lib/senha';
@@ -18,7 +18,6 @@ import { erroDaTroca, subtituloDaTroca, TEXTO_SEM_INTERNET_TROCA, TITULO_CRIE_SU
 export interface PropsTelaCrieSuaSenha {
   motivo: DetalhesSenhaATrocar['motivo'];
   email: string;
-  codigoEmpresa: string;
   /** O app sabe que está sem rede: aviso no topo (o botão continua ativo, para não prender a pessoa se a detecção errar). */
   semInternet?: boolean;
   /** Troca a senha; lança em caso de erro (a tela mostra a mensagem). Sucesso: o shell abre o app. */
@@ -27,7 +26,7 @@ export interface PropsTelaCrieSuaSenha {
   onVoltar: (aviso?: string) => void;
 }
 
-export function TelaCrieSuaSenha({ motivo, email, codigoEmpresa, semInternet = false, onSalvar, onVoltar }: PropsTelaCrieSuaSenha) {
+export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar, onVoltar }: PropsTelaCrieSuaSenha) {
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
   const [visivel, setVisivel] = useState(false);
@@ -67,7 +66,19 @@ export function TelaCrieSuaSenha({ motivo, email, codigoEmpresa, semInternet = f
   };
 
   return (
-    <Screen gap={16} top={36} testID="crie-senha.tela">
+    <Screen
+      gap={16}
+      top={36}
+      testID="crie-senha.tela"
+      rodape={
+        <BarraDeAcoes
+          acoes={[
+            { id: 'salvar', rotulo: salvando ? 'Salvando…' : 'Salvar e entrar', papel: 'principal', aoAcionar: () => void salvar(), carregando: salvando, testID: 'crie-senha.salvar' },
+            { id: 'voltar', rotulo: 'Voltar ao login', papel: 'secundaria', aoAcionar: () => onVoltar(), testID: 'crie-senha.voltar' },
+          ]}
+        />
+      }
+    >
       {semInternet ? (
         <Banner tone="warning" icon="wifiOff" testID="crie-senha.sem-internet" anunciar>
           {TEXTO_SEM_INTERNET_TROCA}
@@ -78,7 +89,7 @@ export function TelaCrieSuaSenha({ motivo, email, codigoEmpresa, semInternet = f
           {TITULO_CRIE_SUA_SENHA}
         </Text>
         <Text style={t.sub}>{subtituloDaTroca(motivo)}</Text>
-        <Text style={t.small} testID="crie-senha.quem">{`${email} · ${codigoEmpresa}`}</Text>
+        <Text style={t.small} testID="crie-senha.quem">{email}</Text>
       </View>
 
       {erro ? (
@@ -117,11 +128,6 @@ export function TelaCrieSuaSenha({ motivo, email, codigoEmpresa, semInternet = f
       />
 
       <RegrasDaSenha faltas={v.faltas} minimo={SENHA_MIN_CARACTERES} resumo={mensagemDaSenha(v.faltas) ?? undefined} repeticao={repeticaoDaSenha(nova, repetida)} destacar={destacar} testID="crie-senha.regras" />
-
-      <Button testID="crie-senha.salvar" label={salvando ? 'Salvando…' : 'Salvar e entrar'} variant="accent" height={52} loading={salvando} onPress={() => void salvar()} />
-      <Pressable testID="crie-senha.voltar" accessibilityRole="button" accessibilityLabel="Voltar ao login" onPress={() => onVoltar()} style={styles.link}>
-        <Text style={styles.linkTexto}>Voltar ao login</Text>
-      </Pressable>
     </Screen>
   );
 }
