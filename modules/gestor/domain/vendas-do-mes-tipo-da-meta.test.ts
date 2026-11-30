@@ -15,7 +15,7 @@ const NOTAS = [nota(4_000, '2026-11-10T15:00:00Z'), nota(3_000, '2026-11-12T15:0
 const metaFat = meta(VENDEDOR, '2026-11', 100_000, '2026-11-01T10:00:00Z', undefined, 'faturamento');
 
 describe('RN-CORE-21: a base das vendas vem do tipo da meta de venda da pessoa', () => {
-  it('RN-CORE-21: sem meta, ou com meta de pedido, vale pedido aprovado na emissão; vale pedido aprovado', () => {
+  it('RN-CORE-21: sem meta, ou com meta de pedido, vale pedido aprovado na emissão', () => {
     const s = montar(PEDIDOS, NOTAS);
     expect(tipoDaMetaDeVenda(s, VENDEDOR, '2026-11')).toBeNull();
     expect(vendasDoPeriodo(s, VENDEDOR, '2026-11-01', '2026-11-30').vendas_cents).toBe(15_000);

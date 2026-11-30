@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { PARAMETROS_PADRAO, parametrosDoTenant, resolverParametros } from './parametros';
 
 describe('parâmetros do tenant do Gestor (doc 03, tabela de parâmetros)', () => {
-  it('padrões: fuso Manaus, base aprovado (RN-CORE-21), permanência 10 min (RN-PRO-07), peso do parcial 0 (RN-PRO-11)', () => {
+  it('padrões: fuso Manaus, permanência 10 min (RN-PRO-07), peso do parcial 0 (RN-PRO-11)', () => {
     expect(PARAMETROS_PADRAO).toMatchObject({
       fuso: 'America/Manaus',
-      base_apuracao: 'aprovado',
       permanencia_min_min: 10,
       peso_parcial_conformidade: 0,
       prazo_aprovacao_dias_uteis: 1,
@@ -59,8 +58,7 @@ describe('parâmetros do tenant do Gestor (doc 03, tabela de parâmetros)', () =
   });
 
   it('mistura o parcial do tenant com o padrão', () => {
-    const p = resolverParametros({ base_apuracao: 'faturado', feriados: ['2026-11-02'] });
-    expect(p.base_apuracao).toBe('faturado');
+    const p = resolverParametros({ feriados: ['2026-11-02'] });
     expect(p.fuso).toBe('America/Manaus');
     expect(p.feriados).toEqual(['2026-11-02']);
   });
@@ -86,10 +84,6 @@ describe('parâmetros vindos da plataforma (T-0055)', () => {
     const r = parametrosDoTenant({ prazo_aprovacao_dias_uteis: 0 }, 'America/Manaus');
     expect(r.params.prazo_aprovacao_dias_uteis).toBe(1);
     expect(r.erro).toMatch(/prazo_aprovacao_dias_uteis/);
-  });
-
-  it('RN-CORE-21: `metas.base_apuracao` do Core não altera o parâmetro `base_apuracao` do Gestor', () => {
-    expect(parametrosDoTenant({ 'metas.base_apuracao': 'faturado' }, 'America/Manaus').params.base_apuracao).toBe('aprovado');
   });
 
   it('RN-CORE-26: inicio.parado_min do tenant vira parado_min (padrão 60); valor inválido volta ao padrão com aviso', () => {

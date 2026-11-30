@@ -25,10 +25,9 @@ const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}
 const T0 = '2026-10-31T13:00:00Z';
 
 describe('contratos do Gestor: parâmetros do tenant (doc 03)', () => {
-  it('padrões: Manaus, base aprovado, permanência 10 min, peso do parcial 0, prazo de aprovação 1 dia útil', () => {
+  it('padrões: Manaus, permanência 10 min, peso do parcial 0, prazo de aprovação 1 dia útil', () => {
     expect(ParametrosGestorSchema.parse({})).toEqual({
       fuso: 'America/Manaus',
-      base_apuracao: 'aprovado',
       feriados: [],
       calendario_metas: { dias_uteis_semana: [1, 2, 3, 4, 5, 6], feriados: [] },
       permanencia_min_min: 10,
@@ -50,9 +49,8 @@ describe('contratos do Gestor: parâmetros do tenant (doc 03)', () => {
     expect(ParametrosGestorSchema.safeParse({ aprovacao_prazo_horas: 24 }).success).toBe(false);
   });
 
-  it('chave desconhecida e base de apuração inválida são recusadas', () => {
+  it('chave desconhecida é recusada', () => {
     expect(ParametrosGestorSchema.safeParse({ outro: 1 }).success).toBe(false);
-    expect(ParametrosGestorSchema.safeParse({ base_apuracao: 'criado' }).success).toBe(false);
   });
 });
 

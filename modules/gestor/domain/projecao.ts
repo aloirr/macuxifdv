@@ -38,6 +38,8 @@ import {
   type VisitaCheckoutV1,
   type VisitaLojaConcluidaV1,
 } from '../contracts';
+import type { z } from 'zod';
+import type { FaturamentoDaMetaSchema } from '../../vendedor/contracts';
 import { instanteMs } from './numeros';
 
 /** Evento como chega do barramento (subconjunto do `EnvelopeEvento` do platform-sdk). */
@@ -67,14 +69,7 @@ export interface FaturamentoPedido {
 }
 
 /** Uma nota faturada (ou devolução avulsa, `valor_cents` 0) como o Vendedor informa em `vendedor.pedidos_da_meta@1`. */
-export interface FatoFaturamento {
-  vendedor_id: string;
-  cliente_id: string | null;
-  faturado_em: string;
-  valor_cents: number;
-  cancelado_cents: number | null;
-  devolvido_cents: number | null;
-}
+export type FatoFaturamento = z.infer<typeof FaturamentoDaMetaSchema>;
 
 export interface PedidoFato {
   criado?: Versionado<PedidoCriadoV2>;
