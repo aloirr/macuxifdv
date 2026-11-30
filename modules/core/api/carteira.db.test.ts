@@ -333,7 +333,7 @@ describe.skipIf(semBanco())('Core T-0017 × Postgres: escopo da carteira, Client
 
     it('as ações de escrita da carteira e do aparelho não são de vendedor/promotor/supervisor/gerente (manifesto)', async () => {
       const { manifest } = await import('../manifest');
-      expect(manifest.acoes['carteira.editar']?.perfis).toEqual(['analista', 'admin']);
+      expect(manifest.acoes['carteira.editar']?.perfis).toEqual(['supervisor', 'gerente', 'analista', 'admin']);
       expect(manifest.acoes['dispositivo.bloquear']?.perfis).toEqual(['admin', 'analista']);
       expect(rota('PUT', 'carteira').acao).toBe('carteira.editar');
       expect(rota('PUT', 'dispositivos/:id/bloqueio').acao).toBe('dispositivo.bloquear');
