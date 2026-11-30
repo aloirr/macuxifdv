@@ -60,8 +60,8 @@ export const HistoricoCarteiraQuerySchema = z
   .strict();
 export type HistoricoCarteiraQuery = z.infer<typeof HistoricoCarteiraQuerySchema>;
 
-export const OPERACOES_MOVIMENTO = ['transferir', 'acrescentar', 'retirar', 'vincular', 'desvincular', 'erp', 'csv'] as const;
-export const ORIGENS_MOVIMENTO = ['bko', 'erp', 'csv'] as const;
+export const OPERACOES_MOVIMENTO = ['transferir', 'acrescentar', 'retirar', 'vincular', 'desvincular', 'erp', 'csv', 'migracao'] as const;
+export const ORIGENS_MOVIMENTO = ['bko', 'erp', 'csv', 'sistema'] as const;
 export const HistoricoCarteiraItemSchema = z
   .object({
     id: Uuid,
