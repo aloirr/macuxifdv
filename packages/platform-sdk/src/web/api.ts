@@ -1,6 +1,7 @@
 import { CABECALHO_CSRF, VALOR_CSRF } from '../cookie-sessao';
 import { PROXY_BASE } from '../proxy-base';
-import { clearSession, getToken, registrarRenovador, updateTokens, type ResultadoRenovacao } from './session';
+import { CABECALHO_USO, ehFimDeSessao, expiracoesNoRelogioLocal, lerExpiracoesDaResposta, VALOR_USO } from '../sessao-inatividade';
+import { clearSession, getToken, guardarExpiracoesDaSessao, registrarRenovador, updateTokens, type FimDaSessao, type ResultadoRenovacao } from './session';
 
 /**
  * Servidor do BKO (T-0003 F2). Padrão: a API real (`apps/api`, porta 8100), com login do Core e TODAS as chamadas pelo
@@ -66,6 +67,74 @@ export interface RequestOptions {
    * Combina com `sessaoWeb` (cookie/CSRF).
    */
   semToken?: boolean;
+  /**
+   * ADR 0079 D2 (`x-macuxi-uso: 1`): esta chamada conta como uso da sessão? Ausente = a regra padrão (métodos diferentes de
+   * `GET` sempre; `GET` só o primeiro depois de um clique ou tecla). `false` = nunca (consulta automática, `refetchInterval`);
+   * `true` = sempre (ex.: o "Continuar").
+   */
+  uso?: boolean;
+}
+
+// ---------- uso da sessão (ADR 0079 D2) ----------
+
+/**
+ * Quem decide se a requisição leva `x-macuxi-uso: 1`. Um clique ou tecla (`marcarInteracao`) libera o próximo `GET`; os
+ * métodos diferentes de `GET` sempre levam. Um rastreador por cliente (o BKO usa o `rastreadorDeUso`; o portal pode criar o
+ * seu ou usar o mesmo).
+ */
+export interface RastreadorDeUso {
+  /** O usuário agiu (`pointerdown`/`keydown`): o próximo `GET` conta como uso. */
+  marcarInteracao(): void;
+  /** Consome a marca: `true` quando esta chamada conta como uso. */
+  contaComoUso(metodo: string, uso?: boolean): boolean;
+  /** Os cabeçalhos de uso desta chamada (`{}` ou `{ 'x-macuxi-uso': '1' }`). */
+  cabecalhos(metodo: string, uso?: boolean): Record<string, string>;
+}
+
+export function criarRastreadorDeUso(): RastreadorDeUso {
+  let interagiu = false;
+  const contaComoUso = (metodo: string, uso?: boolean): boolean => {
+    if (uso === false) return false;
+    if (uso === true || metodo.toUpperCase() !== 'GET') {
+      interagiu = false;
+      return true;
+    }
+    if (!interagiu) return false;
+    interagiu = false;
+    return true;
+  };
+  return {
+    marcarInteracao: () => {
+      interagiu = true;
+    },
+    contaComoUso,
+    cabecalhos: (metodo, uso): Record<string, string> => (contaComoUso(metodo, uso) ? { [CABECALHO_USO]: VALOR_USO } : {}),
+  };
+}
+
+/** Rastreador do cliente da API do BKO (`apiFetch`). */
+export const rastreadorDeUso: RastreadorDeUso = criarRastreadorDeUso();
+
+/** Eventos do usuário que contam como interação (ADR 0079 D2). */
+export const EVENTOS_DE_USO = ['pointerdown', 'keydown'] as const;
+
+interface AlvoDeEventos {
+  addEventListener(tipo: string, fn: () => void, opcoes?: { capture?: boolean; passive?: boolean }): void;
+  removeEventListener(tipo: string, fn: () => void, opcoes?: { capture?: boolean }): void;
+}
+
+/**
+ * Liga os ouvintes de `pointerdown` e `keydown` (fase de captura, passivos) que alimentam o rastreador. Devolve quem desliga.
+ * Sem `window` (servidor), não faz nada. O shell chama uma vez, no layout da área logada.
+ */
+export function instalarOuvintesDeUso(rastreador: RastreadorDeUso = rastreadorDeUso, alvo?: AlvoDeEventos): () => void {
+  const a = alvo ?? (typeof window === 'undefined' ? null : (window as unknown as AlvoDeEventos));
+  if (!a) return () => undefined;
+  const marcar = () => rastreador.marcarInteracao();
+  for (const t of EVENTOS_DE_USO) a.addEventListener(t, marcar, { capture: true, passive: true });
+  return () => {
+    for (const t of EVENTOS_DE_USO) a.removeEventListener(t, marcar, { capture: true });
+  };
 }
 
 /** Cabeçalhos do modo cookie (T-0117): pedem o cookie de sessão e provam que a chamada saiu do próprio BKO. */
@@ -127,6 +196,22 @@ function chamarSessaoWeb(rota: 'refresh' | 'logout', signal?: AbortSignal): Prom
   });
 }
 
+const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+async function lerJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null; // corpo não é JSON
+  }
+}
+
+/** ADR 0079: o 401 é o fim da sessão (inatividade ou teto)? Devolve o código e o texto do servidor. */
+export function fimDoCorpo(corpo: unknown): FimDaSessao | null {
+  const e = lerCorpoDeErro(401, corpo);
+  return ehFimDeSessao(e.code) ? { codigo: e.code, mensagem: e.message } : null;
+}
+
 /** Uma troca do cookie (já dentro da trava), com o teto de tempo. */
 async function trocarCookie(): Promise<ResultadoRenovacao> {
   const semConexao: ResultadoRenovacao = { tipo: 'sem_conexao', mensagem: mensagemSemConexao(MODO_API) };
@@ -134,11 +219,23 @@ async function trocarCookie(): Promise<ResultadoRenovacao> {
   const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_RENOVACAO_MS);
   try {
     const res = await chamarSessaoWeb('refresh', controle.signal);
-    if (STATUS_RECUSA_RENOVACAO.includes(res.status)) return { tipo: 'recusada' };
+    if (STATUS_RECUSA_RENOVACAO.includes(res.status)) {
+      // ADR 0079: o refresh de canal web recusa com SESSAO_INATIVA / SESSAO_TETO; o motivo vai ao Entrar
+      const fim = res.status === 401 ? fimDoCorpo(await lerJson(res)) : null;
+      return fim ? { tipo: 'recusada', fim } : { tipo: 'recusada' };
+    }
     if (!res.ok) return { tipo: 'sem_conexao', mensagem: MENSAGEM_SERVIDOR_FORA };
-    const r = (await res.json()) as { access_token?: unknown };
+    const r = (await res.json()) as { access_token?: unknown; expira_inatividade_em?: unknown; expira_teto_em?: unknown };
     if (typeof r.access_token !== 'string' || r.access_token === '') return { tipo: 'sem_conexao', mensagem: MENSAGEM_SERVIDOR_FORA };
     updateTokens(r.access_token);
+    // ADR 0079 D5: o refresh web devolve as expirações no corpo (rota pública, sem os cabeçalhos)
+    guardarExpiracoesDaSessao(
+      expiracoesNoRelogioLocal(
+        { expira_inatividade_em: textoOuNulo(r.expira_inatividade_em), expira_teto_em: textoOuNulo(r.expira_teto_em) },
+        res.headers.get('date'),
+        Date.now(),
+      ),
+    );
     return { tipo: 'renovada', token: r.access_token };
   } catch {
     // falha do fetch (sem rede) ou tempo esgotado (abort): o cookie pode ainda valer
@@ -207,9 +304,13 @@ export async function apiFetch(path: string, opts: RequestOptions = {}, repetida
   if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.sessaoWeb && MODO_API === 'v1') Object.assign(headers, CABECALHOS_SESSAO_WEB);
+  const method = opts.method ?? 'GET';
+  // ADR 0079 D2: só chamada com sessão na API real conta como uso (o refresh e o logout vão por `chamarSessaoWeb`, sem o
+  // cabeçalho; na demo, cabeçalho próprio pediria pré-voo de CORS ao mock-api)
+  const uso = token !== null && MODO_API === 'v1' && rastreadorDeUso.contaComoUso(method, opts.uso);
+  if (uso) headers[CABECALHO_USO] = VALOR_USO;
   let res: Response;
   try {
-    const method = opts.method ?? 'GET';
     res = await fetch(buildUrl(path, opts.query, baseDaChamada(method)), {
       method,
       headers,
@@ -221,21 +322,30 @@ export async function apiFetch(path: string, opts: RequestOptions = {}, repetida
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
     throw new ApiRequestError(0, 'network', mensagemSemConexao(MODO_API));
   }
+  if (token) guardarExpiracoesDaSessao(lerExpiracoesDaResposta(res.headers, Date.now()));
   if (!res.ok) {
-    // 401 com sessão: tenta o refresh uma vez e repete a chamada; sem conexão na troca, a sessão fica (só 401/423 encerram)
-    if (res.status === 401 && token && !repetida && !path.startsWith('/auth/')) {
-      const r = await renovarSessaoWeb();
-      if (r.tipo === 'renovada') return apiFetch(path, opts, true);
-      if (r.tipo === 'sem_conexao' && MODO_API === 'v1') throw new ApiRequestError(0, 'network', r.mensagem);
-    }
-    let corpo: unknown = null;
-    try {
-      corpo = await res.json();
-    } catch {
-      // corpo não é JSON
-    }
+    const corpo = await lerJson(res);
     const e = lerCorpoDeErro(res.status, corpo);
-    if (res.status === 401 && token) clearSession();
+    if (res.status === 401 && token) {
+      // ADR 0079: sessão encerrada por inatividade ou teto não tenta renovar; o Entrar mostra a mensagem
+      const fim = fimDoCorpo(corpo);
+      if (fim) {
+        clearSession(fim);
+        throw new ApiRequestError(401, fim.codigo, fim.mensagem);
+      }
+      // 401 com sessão: tenta o refresh uma vez e repete a chamada; sem conexão na troca, a sessão fica (só 401/423 encerram)
+      if (!repetida && !path.startsWith('/auth/')) {
+        const r = await renovarSessaoWeb();
+        // a repetição leva o mesmo uso (o 1º envio foi recusado antes de o servidor marcar)
+        if (r.tipo === 'renovada') return apiFetch(path, { ...opts, uso }, true);
+        if (r.tipo === 'sem_conexao' && MODO_API === 'v1') throw new ApiRequestError(0, 'network', r.mensagem);
+        if (r.tipo === 'recusada' && r.fim) {
+          clearSession(r.fim);
+          throw new ApiRequestError(401, r.fim.codigo, r.fim.mensagem);
+        }
+      }
+      clearSession();
+    }
     throw new ApiRequestError(res.status, e.code, e.message, e.details);
   }
   return res;

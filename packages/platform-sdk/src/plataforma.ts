@@ -14,6 +14,7 @@ import { cepValido, ehUf, UFS_BRASIL, type Uf } from '@macuxi/comum/endereco';
 import { z } from 'zod';
 import { AcoesDaEmpresaSchema } from './empresa-acoes';
 import { MODULOS } from './nomes';
+import type { ExpiracoesSessao } from './sessao-inatividade';
 
 /** Cabeçalho com o tenant em que o super-admin age (UUID). Sem ele, a rota de módulo com `superAdmin` responde 400. */
 export const CABECALHO_TENANT_PLATAFORMA = 'x-macuxi-tenant';
@@ -58,10 +59,12 @@ export type TipoAcessoPortal = (typeof TIPOS_ACESSO_PORTAL)[number];
  *   empresa ele é outro usuário); `null` = ainda não escolheu (o token só serve para escolher, renovar, sair e listar).
  */
 export type AcessoPortalAutenticado =
-  | { tipo: 'super_admin'; id: string; sessao_id: string }
+  | { tipo: 'super_admin'; id: string; sessao_id: string; sessao_web?: ExpiracoesSessao }
   | {
       tipo: 'admin_cliente';
       sessao_id: string;
+      /** ADR 0079 (T-0211): expirações da sessão do portal, que a API devolve nos cabeçalhos `x-macuxi-expira-*`. Ausente = não informado. */
+      sessao_web?: ExpiracoesSessao;
       /** `sem_filial` (T-0176, RN-CORE-39; ADR 0056): o admin real da empresa está sem filial de cadastro. Ausente = não informado. */
       empresa: { tenant_id: string; usuario_id: string; sem_filial?: boolean } | null;
     };
@@ -100,6 +103,8 @@ export const SessaoPortalSchema = z
     token: z.string().min(20),
     expira_em: Instante,
     sessao_expira_em: Instante,
+    /** ADR 0079 D5 (aditivo): fim da sessão por inatividade (60 min sem uso). Ausente = API anterior à v1.0.44. O teto é o `sessao_expira_em`. */
+    expira_inatividade_em: Instante.optional(),
     tipo: z.enum(TIPOS_ACESSO_PORTAL),
     empresa: EmpresaDoAcessoSchema.nullable(),
     empresas: z.array(EmpresaDoAcessoSchema).max(MAX_EMPRESAS_LOGIN_PORTAL),
