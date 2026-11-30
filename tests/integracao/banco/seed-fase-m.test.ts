@@ -147,6 +147,7 @@ describe.skipIf(semBanco())('S0-031..034 seed da Fase M (lido como macuxi_app, j
       expect(us.filter((u) => u.tenant_id !== tenant), tenant).toEqual([]);
     }
     expect(porTenant[DOIS_TENANTS.A.tenantId]!.map((u) => u.email)).not.toContain('fernando@exemplo.com.br');
-    expect(porTenant[TENANT_FASE_M]!.map((u) => u.email)).not.toContain(DOIS_TENANTS.emailRepetido);
+    // o e-mail do vendedor-1 de A (T-0209, 0111: e-mail único entre as empresas; o `emailRepetido` da fixture ficou obsoleto)
+    expect(porTenant[TENANT_FASE_M]!.map((u) => u.email)).not.toContain('vendedor@exemplo.com.br');
   });
 });
