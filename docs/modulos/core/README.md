@@ -27,3 +27,11 @@
 - Pendente: push `cliente_foto` e captura (dependem de `perfis_leitura` no SDK e da galeria no shell).
 - [Performance e Pesquisa na ficha do cliente](performance-cliente.md) (RN-CORE-50 e 51)
 - [Cliente 360 v2: Resumo, Histórico e Documentação](cliente360-v2.md) (T-0186, RN-CORE-40)
+
+## T-0221 — exclusão da conta pedida pelo próprio usuário (RN-CORE-97, ADR 0088)
+- Contrato `contracts/conta-exclusao.ts`; domain `domain/conta-exclusao.ts` (`decidirPedidoDeExclusao`, `decidirDecisaoDaExclusao`, `planoDeAnonimizacao`, `ehContaAnonimizada`, `podeAtivarUsuario`); API `api/conta-exclusao.ts`.
+- Pedir: `POST /v1/core/conta/exclusao` (BKO logado, ação `conta_exclusao.pedir`, todo perfil) e push `conta_exclusao` do app (offline, UUID do aparelho). O usuário é sempre o da sessão. A rota pública do `apps/api` chama `registrarPedidoDeExclusao(db, tx, { id, usuario_id, origem: 'web', agora })` (exportada em `@macuxi/core/api`) dentro de `comTenant`.
+- Decidir (só `admin`, ação `conta_exclusao.decidir`): `GET /v1/core/conta/exclusao/pedidos?situacao=`, `POST .../pedidos/:id/executar` e `.../recusar` (motivo de 10 a 500 letras). Decisão única: de novo, 422 `RN-CORE-97`. O admin não decide o próprio pedido. A recusa chega ao usuário pelo sino.
+- Executar, numa transação: login desativado, `sessao_versao + 1`, sessões revogadas, aparelhos sem nome nem token (linha fica por causa da FK da sessão e do bloqueio do aparelho), `ponto_trajeto` e `deslocamento_dia` apagados, foto e contato apagados, nome e e-mail anonimizados (`excluido+<id>@excluido.invalid`), telefone, casa e base nulos. Fica o `external_id`. Eventos `core.usuario.exclusao_pedida@1` (consumido pelo próprio Core: aviso a cada admin) e `core.usuario.anonimizado@1`.
+- RN-CORE-97 (g): a carga do ERP (`consumidores-erp-vendedor.ts`) e a reativação no BKO (`PUT usuarios/:id/ativo`, 422) não reativam a conta anonimizada.
+- App: item "Excluir minha conta" no menu do Perfil (slot `menu.itens`) e tela `/m/excluir-conta`. BKO: Acesso › Pedidos de exclusão. testIDs em `test-ids.md`.
