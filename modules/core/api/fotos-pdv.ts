@@ -132,7 +132,11 @@ export const rotasDeFotosPdv: RotaModulo[] = [
         const fachada = new Map(tipos.map((t) => [t.id, t.fachada]));
         return ResumoFotosClienteSchema.parse({
           faltam_obrigatorias: r.faltam_obrigatorias,
-          itens: r.itens.map((i) => ({ ...i, arquivo_id: i.situacao === 'tem' && podeAbrirFoto(ctx.usuario.perfil, { fachada: fachada.get(i.tipo_id) ?? false }) ? (arquivoDe.get(i.tipo_id) ?? null) : null })),
+          itens: r.itens.map((i) => {
+            const pode_abrir = podeAbrirFoto(ctx.usuario.perfil, { fachada: fachada.get(i.tipo_id) ?? false });
+            // `fotos` vem vazio até a consulta das 3 (RN-CORE-81, etapa 2).
+            return { ...i, arquivo_id: i.situacao === 'tem' && pode_abrir ? (arquivoDe.get(i.tipo_id) ?? null) : null, pode_abrir, fotos: [] };
+          }),
         });
       });
     },

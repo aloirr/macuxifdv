@@ -71,10 +71,43 @@ export function podeEnviarFoto(_perfil: string, _jaExiste: boolean): { ok: true 
   return { ok: true };
 }
 
-/** RN-CORE-38: a foto mais recente (por `tirada_em`; empate = a última da lista); sem data, vale a ordem da lista. */
+/** RN-CORE-81: fotos guardadas por item do cliente (espelho de `FOTOS_POR_ITEM_MAX` dos contracts; um teste confere). */
+export const FOTOS_POR_ITEM_MAX = 3;
+
+/** Instantes em UTC ISO; `tirada_em` nulo = foto antiga ou do ERP (vale a `recebida_em`). */
+export interface FotoDoItem {
+  id: string;
+  tirada_em: string | null;
+  recebida_em: string;
+}
+
+type FotoOrdenavel = { id?: string; tirada_em?: string | null; recebida_em?: string | null };
+
+/**
+ * RN-CORE-81: comparador único, mais recente primeiro: `tirada_em ?? recebida_em` decrescente; empate por `recebida_em` e depois por `id`,
+ * decrescentes. Usado por `limitarFotosDoItem` e `fotoMaisRecente`.
+ */
+export function compararFotosRecentes(a: FotoOrdenavel, b: FotoOrdenavel): number {
+  const cmp = (x: string, y: string) => (x < y ? 1 : x > y ? -1 : 0);
+  return cmp(a.tirada_em ?? a.recebida_em ?? '', b.tirada_em ?? b.recebida_em ?? '') || cmp(a.recebida_em ?? '', b.recebida_em ?? '') || cmp(a.id ?? '', b.id ?? '');
+}
+
+/**
+ * RN-CORE-81: com a foto nova somada às vivas do item, quais ficam (`manter`, a mais recente primeiro), qual é a vigente e quais saem.
+ * A nova pode ser a excluída (foto tirada offline há dias): é aceita e sai na hora. `nova.id` repetido em `vivas` é erro de programação.
+ */
+export function limitarFotosDoItem(vivas: readonly FotoDoItem[], nova: FotoDoItem, max: number = FOTOS_POR_ITEM_MAX): { manter: string[]; vigente: string; excluir: string[] } {
+  if (!Number.isInteger(max) || max < 1) throw new Error('RN-CORE-81: o limite de fotos por item deve ser um inteiro a partir de 1.');
+  if (vivas.some((f) => f.id === nova.id)) throw new Error('RN-CORE-81: a foto nova já está entre as vivas do item.');
+  const ids = [...vivas, nova].sort(compararFotosRecentes).map((f) => f.id);
+  const manter = ids.slice(0, max);
+  return { manter, vigente: manter[0]!, excluir: ids.slice(max) };
+}
+
+/** RN-CORE-38 / RN-CORE-81: a foto mais recente pelo comparador único; empate total = a última da lista; sem data, vale a ordem da lista. */
 export function fotoMaisRecente<F extends { tirada_em?: string | null }>(fotos: readonly F[]): F | null {
   let melhor: F | null = null;
-  for (const f of fotos) if (!melhor || (f.tirada_em ?? '') >= (melhor.tirada_em ?? '')) melhor = f;
+  for (const f of fotos) if (!melhor || compararFotosRecentes(f, melhor) <= 0) melhor = f;
   return melhor;
 }
 

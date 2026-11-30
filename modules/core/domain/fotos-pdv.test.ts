@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { apagarArquivoLocalAoEnviar, decidirApagarTipoFoto, fotosComPendentes, montarFotoPdvPush, perfisDeLeitura, PERFIS_DOC_SENSIVEL, podeAbrirFoto, podeEnviarFoto, fotoMaisRecente, resumoFotos, validarTipoFoto, type TipoFotoLike } from './fotos-pdv';
+import { FOTOS_POR_ITEM_MAX, compararFotosRecentes, limitarFotosDoItem, apagarArquivoLocalAoEnviar, decidirApagarTipoFoto, fotosComPendentes, montarFotoPdvPush, perfisDeLeitura, PERFIS_DOC_SENSIVEL, podeAbrirFoto, podeEnviarFoto, fotoMaisRecente, resumoFotos, validarTipoFoto, type TipoFotoLike } from './fotos-pdv';
+import { FOTOS_POR_ITEM_MAX as FOTOS_POR_ITEM_MAX_CONTRATO } from '../contracts/fotos-pdv';
 
 const T = (id: string, nome: string, extra: Partial<TipoFotoLike> = {}): TipoFotoLike => ({ id, nome, obrigatorio: false, sensivel: false, fachada: false, ordem: 0, ativo: true, ...extra });
 const FACHADA = T('f', 'Fachada', { fachada: true, obrigatorio: true });
@@ -99,5 +100,70 @@ describe('RN-CORE-38: envio da foto do PDV pelo aparelho (push cliente_foto)', (
     expect(r.map((f) => f.id)).toEqual([U(9), U(1)]);
     expect(fotoMaisRecente(r.filter((f) => f.foto_tipo_id === 'f'))?.arquivo_id).toBe(U(4));
     expect(fotosComPendentes(pull, [{ ...pend[0]!, id: U(9) }], [FACHADA]).map((f) => f.id)).toEqual([U(9)]);
+  });
+});
+
+describe('RN-CORE-81: até 3 fotos por item do cliente', () => {
+  const F = (id: string, tirada: string | null, recebida: string) => ({ id, tirada_em: tirada, recebida_em: recebida });
+  const a = F('a', '2026-11-01T10:00:00Z', '2026-11-01T10:05:00Z');
+  const b = F('b', '2026-11-02T10:00:00Z', '2026-11-02T10:05:00Z');
+  const c = F('c', '2026-11-03T10:00:00Z', '2026-11-03T10:05:00Z');
+  const d = F('d', '2026-11-04T10:00:00Z', '2026-11-04T10:05:00Z');
+
+  it('RN-CORE-81: o limite do domínio é 3', () => {
+    expect(FOTOS_POR_ITEM_MAX).toBe(3);
+  });
+  it('RN-CORE-81: 0 vivas + nova: mantém a nova, é a vigente, nada sai', () => {
+    expect(limitarFotosDoItem([], a)).toEqual({ manter: ['a'], vigente: 'a', excluir: [] });
+  });
+  it('RN-CORE-81: 1 e 2 vivas + nova: mantém todas, a mais recente é a vigente', () => {
+    expect(limitarFotosDoItem([a], b)).toEqual({ manter: ['b', 'a'], vigente: 'b', excluir: [] });
+    expect(limitarFotosDoItem([a, c], b)).toEqual({ manter: ['c', 'b', 'a'], vigente: 'c', excluir: [] });
+  });
+  it('RN-CORE-81: 3 vivas + nova: a 4ª exclui a mais antiga', () => {
+    expect(limitarFotosDoItem([a, b, c], d)).toEqual({ manter: ['d', 'c', 'b'], vigente: 'd', excluir: ['a'] });
+  });
+  it('RN-CORE-81: a nova mais antiga que as 3 vivas é aceita e é a excluída', () => {
+    const velha = F('v', '2026-10-01T10:00:00Z', '2026-11-10T10:00:00Z');
+    expect(limitarFotosDoItem([b, c, d], velha)).toEqual({ manter: ['d', 'c', 'b'], vigente: 'd', excluir: ['v'] });
+  });
+  it('RN-CORE-81: empate de tirada_em desempata por recebida_em e depois por id, ambos decrescentes', () => {
+    const x = F('x', '2026-11-01T10:00:00Z', '2026-11-01T11:00:00Z');
+    const y = F('y', '2026-11-01T10:00:00Z', '2026-11-01T12:00:00Z');
+    expect(limitarFotosDoItem([x], y).manter).toEqual(['y', 'x']);
+    const m = F('m', '2026-11-01T10:00:00Z', '2026-11-01T11:00:00Z');
+    const n = F('n', '2026-11-01T10:00:00Z', '2026-11-01T11:00:00Z');
+    expect(limitarFotosDoItem([m], n).manter).toEqual(['n', 'm']);
+  });
+  it('RN-CORE-81: tirada_em nulo (foto antiga ou do ERP) vale pela recebida_em', () => {
+    const sem = F('s', null, '2026-11-02T20:00:00Z');
+    expect(limitarFotosDoItem([a, c], sem).manter).toEqual(['c', 's', 'a']);
+    expect(limitarFotosDoItem([a, b, c], sem)).toMatchObject({ manter: ['c', 's', 'b'], excluir: ['a'] });
+  });
+  it('RN-CORE-81: 5 vivas (sobra no banco) + nova exclui 3', () => {
+    const e = F('e', '2026-11-05T10:00:00Z', '2026-11-05T10:05:00Z');
+    const g = F('g', '2026-11-06T10:00:00Z', '2026-11-06T10:05:00Z');
+    expect(limitarFotosDoItem([a, b, c, d, e], g)).toEqual({ manter: ['g', 'e', 'd'], vigente: 'g', excluir: ['c', 'b', 'a'] });
+  });
+  it('RN-CORE-81: a ordem da entrada não muda o resultado', () => {
+    const esperado = limitarFotosDoItem([a, b, c], d);
+    expect(limitarFotosDoItem([c, a, b], d)).toEqual(esperado);
+    expect(limitarFotosDoItem([b, c, a], d)).toEqual(esperado);
+  });
+  it('RN-CORE-81: id da nova já entre as vivas é erro de programação', () => {
+    expect(() => limitarFotosDoItem([a, b], { ...b })).toThrow();
+  });
+  it('RN-CORE-81: max menor que 1 é erro', () => {
+    expect(() => limitarFotosDoItem([a], b, 0)).toThrow();
+  });
+  it('RN-CORE-81: o comparador único põe a mais recente primeiro e fotoMaisRecente o usa', () => {
+    expect([a, c, b].sort(compararFotosRecentes).map((f) => f.id)).toEqual(['c', 'b', 'a']);
+    expect(fotoMaisRecente([{ tirada_em: null, arquivo_id: 'x' }, { tirada_em: '2026-11-01T00:00:00Z', arquivo_id: 'y' }])?.arquivo_id).toBe('y');
+  });
+});
+
+describe('RN-CORE-81: domínio e contrato usam o mesmo limite', () => {
+  it('RN-CORE-81: FOTOS_POR_ITEM_MAX do domínio é o do contrato', () => {
+    expect(FOTOS_POR_ITEM_MAX).toBe(FOTOS_POR_ITEM_MAX_CONTRATO);
   });
 });
