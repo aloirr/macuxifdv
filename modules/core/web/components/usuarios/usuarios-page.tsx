@@ -300,6 +300,7 @@ export function UsuariosConteudo() {
       const salvo = textoDeSalvo('Usuário', 'm');
       if (editando || !r) return concluir(salvo);
       // e-mail que não saiu: o aviso com a senha fica na lista; com o e-mail enviado, basta o "salvo"
+      if (corpo.senha === '') return concluir(salvo);
       const res = resultadoDeCriar(r.criado.email_acesso, corpo.email.trim().toLowerCase(), corpo.senha);
       if (res.tipo === 'enviado') await concluir(salvo);
       else await mostrar(res);
@@ -407,7 +408,7 @@ export function UsuariosConteudo() {
     abrirForm(achado);
   }, [chaveDoAlvo, dadosProntos]);
 
-  const comSenha = (f: FormularioUsuario): FormularioUsuario => (editando ? f : { ...f, senha: f.senha || gerarSenhaNoNavegador() });
+  const comSenha = (f: FormularioUsuario): FormularioUsuario => (editando || (!f.acessa_sistema && f.email.trim() === '') ? f : { ...f, senha: f.senha || gerarSenhaNoNavegador() });
   const erros = modal?.tipo === 'form' ? errosDoFormulario(comSenha(form), editando ? 'editar' : 'criar', { cargo, pessoas: pessoasDaLista(ativos) }) : [];
   const erroDe = (campo: string) => (erroCampo?.campo === campo ? erroCampo.mensagem : tentou ? erros.find((e) => e.campo === campo)?.mensagem : undefined);
   const ocupado = salvar.isPending || alternar.isPending || redefinir.isPending || vincular.isPending;

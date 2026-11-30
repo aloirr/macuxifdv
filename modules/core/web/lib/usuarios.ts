@@ -138,8 +138,8 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
     const i = erros.findIndex((e) => e.campo === 'email');
     if (i >= 0) erros.splice(i, 1);
   }
-  // RN-CORE-85: sem acesso ao sistema, o e-mail é opcional na edição (a criação ainda pede, enquanto a API exigir)
-  if (modo === 'editar' && !f.acessa_sistema && f.email.trim() === '') {
+  // RN-CORE-85: sem acesso ao sistema, o e-mail é opcional (na criação e na edição; a API grava o e-mail técnico)
+  if (!f.acessa_sistema && f.email.trim() === '') {
     const i = erros.findIndex((e) => e.campo === 'email');
     if (i >= 0) erros.splice(i, 1);
   }
@@ -158,7 +158,8 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
       if (h.erros.fim) erros.push({ campo: 'almoco_fim', mensagem: h.erros.fim });
     }
   }
-  if (modo === 'criar') {
+  // sem acesso e sem e-mail não há senha inicial a conferir
+  if (modo === 'criar' && (f.acessa_sistema || f.email.trim() !== '')) {
     const fraca = validarSenhaInicial(f.senha, f.email);
     if (fraca) erros.push({ campo: 'senha', mensagem: fraca });
   }
@@ -181,12 +182,13 @@ export function corpoDeCriacao(f: FormularioUsuario, cargo?: Cargo | null, comFi
     ...almocoDoForm(f),
     nome: f.nome.trim(),
     nome_curto: ouNulo(f.nome_curto),
-    email: f.email.trim(),
+    // RN-CORE-85: sem acesso ao sistema, e-mail e senha são opcionais e saem do corpo quando vazios
+    ...(f.email.trim() === '' && !f.acessa_sistema ? {} : { email: f.email.trim() }),
     perfis: f.perfis,
     equipe_id: ouNulo(f.equipe_id),
     external_id: ouNulo(f.external_id),
     ativo: true,
-    senha: f.senha,
+    ...(f.senha === '' ? {} : { senha: f.senha }),
     // o corpo antigo (aba aberta durante o deploy) ainda os exige no tipo; com `superior_id` presente a API ignora
     supervisor_id: null,
     gerente_id: null,

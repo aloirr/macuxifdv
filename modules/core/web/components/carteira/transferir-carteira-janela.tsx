@@ -22,6 +22,8 @@ interface ClienteMarcavel {
   id: string;
   nome: string;
   cidade: string | null;
+  /** Vendedor atual (só no Acrescentar); nulo = cliente sem vendedor. */
+  vendedor?: string | null;
 }
 
 /**
@@ -38,6 +40,7 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
   const [modo, setModo] = useState<'todos' | 'escolher'>('todos');
   const [marcados, setMarcados] = useState<ReadonlyMap<string, ClienteMarcavel>>(new Map());
   const [busca, setBusca] = useState('');
+  const [semVendedor, setSemVendedor] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const equipe = useSellersDeCampo();
   const papeis = usePapeisDeCampo();
@@ -51,9 +54,10 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
   const termo = busca.trim();
   // Acrescentar: o cliente vem da busca geral (a API recorta o que quem está logado pode mexer, RN-CORE-90)
   const achados = useQuery({
-    queryKey: ['core', 'clientes-busca', termo],
-    queryFn: async () => ClienteListaRespostaSchema.parse(await api<unknown>('/core/clientes', { query: { q: termo, limite: 20 } })).itens,
-    enabled: op === 'acrescentar' && termo.length >= MINIMO_BUSCA_CLIENTE_BKO,
+    queryKey: ['core', 'clientes-busca', termo, semVendedor],
+    queryFn: async () =>
+      ClienteListaRespostaSchema.parse(await api<unknown>('/core/clientes', { query: { q: termo || undefined, limite: 20, sem_vendedor: semVendedor ? 'true' : undefined } })).itens,
+    enabled: op === 'acrescentar' && (semVendedor || termo.length >= MINIMO_BUSCA_CLIENTE_BKO),
   });
   const opcoesPara = useMemo(() => opcoesDoPara(equipe.data ?? [], papeis.data ?? {}, origem.id, papel), [equipe.data, papeis.data, origem.id, papel]);
   const paraNome = opcoesPara.find((p) => p.id === paraId)?.name ?? '';
@@ -100,12 +104,13 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
     setOp(nova);
     setMarcados(new Map());
     setBusca('');
+    setSemVendedor(false);
     setErro(null);
   };
 
   const lista: ClienteMarcavel[] =
     op === 'acrescentar'
-      ? [...marcados.values(), ...(achados.data ?? []).filter((c) => !marcados.has(c.id)).map((c) => ({ id: c.id, nome: c.nome_fantasia || c.razao_social, cidade: c.cidade }))]
+      ? [...marcados.values(), ...(achados.data ?? []).filter((c) => !marcados.has(c.id)).map((c) => ({ id: c.id, nome: c.nome_fantasia || c.razao_social, cidade: c.cidade, vendedor: c.vendedor_nome ?? null }))]
       : daCarteira.filter((c) => !termo || c.nome.toLowerCase().includes(termo.toLowerCase()));
 
   return (
@@ -172,6 +177,12 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
         {escolhendo && (
           <div className="flex flex-col gap-2">
             <CampoBusca rotulo="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="transferir.busca" />
+            {op === 'acrescentar' && (
+              <label className="flex min-h-[48px] items-center gap-3 text-[15px] text-ink">
+                <input type="checkbox" className="h-5 w-5 accent-accent" checked={semVendedor} onChange={(e) => setSemVendedor(e.target.checked)} data-testid="transferir.sem-vendedor" />
+                Sem vendedor
+              </label>
+            )}
             {carteira.isPending && op !== 'acrescentar' ? (
               <LoadingBlock label="Buscando a carteira…" />
             ) : (
@@ -181,7 +192,13 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
                     <label className="flex min-h-[48px] items-center gap-3 rounded-xl border border-line bg-surface px-3 text-[15px] text-ink">
                       <input type="checkbox" className="h-5 w-5 accent-accent" checked={marcados.has(c.id)} onChange={() => alternar(c)} data-testid={`transferir.cliente.${c.id}`} />
                       <span className="min-w-0 flex-1 truncate font-semibold">{c.nome}</span>
-                      {c.cidade && <span className="shrink-0 text-[13px] text-ink-2">{c.cidade}</span>}
+                      {op === 'acrescentar' ? (
+                        <span className="shrink-0 text-[13px] text-ink-2" data-testid={`transferir.vendedor.${c.id}`}>
+                          {c.vendedor ?? (semVendedor ? '' : 'Sem vendedor')}
+                        </span>
+                      ) : (
+                        c.cidade && <span className="shrink-0 text-[13px] text-ink-2">{c.cidade}</span>
+                      )}
                     </label>
                   </li>
                 ))}

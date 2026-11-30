@@ -28,8 +28,15 @@ const USUARIOS = [
 ].map((x) => ({ ...x, perfis: [{ codigo: x.perfil, nome: x.perfil === 'admin' ? 'Administrador' : x.perfil[0].toUpperCase() + x.perfil.slice(1), base: x.perfil }] }));
 const MEMBROS = USUARIOS.map((x) => ({ id: x.id, nome: x.nome, perfil: x.perfil, superior_id: x.superior_id, ativo: true }));
 const CLIENTES = Array.from({ length: 212 }, (_, i) => ({ id: uuid(1000 + i), nome: i === 0 ? 'Mercadinho Bom Preço' : `Cliente ${i + 1}`, razao_social: `Razão ${i + 1}`, external_id: `C${i + 1}`, codigo_fdv: null, documento: null, cidade: ['Manaus', 'Parintins', 'Itacoatiara'][i % 3], bairro: null, lat: -3.1, lng: -60, ultima_compra_em: null, carteira_id: uuid(5000 + i), papel: 'vendedor', frequencia_semanas: i % 2 ? 2 : 1, dia_semana: (i % 5) + 1 }));
-const mov = (n, operacao, efeito, usuario, nome, dia, cli) => ({ id: uuid(9000 + n), operacao_id: uuid(8000 + Math.floor(n / 2)), operacao, origem: 'bko', ocorrido_em: `2026-11-${String(dia).padStart(2, "0")}T14:00:00.000Z`, cliente_id: uuid(1000 + cli), cliente_nome: cli === 0 ? 'Mercadinho Bom Preço' : `Cliente ${cli + 1}`, papel: 'vendedor', usuario_id: usuario, usuario_nome: nome, efeito, autor_id: ANA, autor_nome: 'Ana Souza', motivo: null });
-const HISTORICO = [mov(1, 'transferir', 'saiu', JULIA, 'Júlia Nunes', 30, 0), mov(0, 'transferir', 'entrou', CARLOS, 'Carlos Lima', 30, 0), mov(3, 'retirar', 'saiu', CARLOS, 'Carlos Lima', 21, 4), mov(5, 'acrescentar', 'entrou', CARLOS, 'Carlos Lima', 12, 7), mov(4, 'transferir', 'saiu', CARLOS, 'Carlos Lima', 9, 9), mov(2, 'transferir', 'entrou', OTAVIO, 'Otávio Reis', 9, 9)];
+const mov = (n, operacao, efeito, usuario, nome, dia, cli, outro) => ({ outro_usuario_id: outro?.[0] ?? null, outro_usuario_nome: outro?.[1] ?? null, id: uuid(9000 + n), operacao_id: uuid(8000 + Math.floor(n / 2)), operacao, origem: 'bko', ocorrido_em: `2026-11-${String(dia).padStart(2, "0")}T14:00:00.000Z`, cliente_id: uuid(1000 + cli), cliente_nome: cli === 0 ? 'Mercadinho Bom Preço' : `Cliente ${cli + 1}`, papel: 'vendedor', usuario_id: usuario, usuario_nome: nome, efeito, autor_id: ANA, autor_nome: 'Ana Souza', motivo: null });
+const HISTORICO = [mov(1, 'transferir', 'saiu', JULIA, 'Júlia Nunes', 30, 0, [CARLOS, 'Carlos Lima']), mov(0, 'transferir', 'entrou', CARLOS, 'Carlos Lima', 30, 0, [JULIA, 'Júlia Nunes']), mov(3, 'retirar', 'saiu', CARLOS, 'Carlos Lima', 21, 4), mov(5, 'acrescentar', 'entrou', CARLOS, 'Carlos Lima', 12, 7), mov(4, 'transferir', 'saiu', CARLOS, 'Carlos Lima', 9, 9, [OTAVIO, 'Otávio Reis']), mov(2, 'transferir', 'entrou', OTAVIO, 'Otávio Reis', 9, 9, [CARLOS, 'Carlos Lima'])];
+
+const ACHADOS = [
+  { cli: 'Mercearia Rio Negro', cidade: 'Manaus', vendedor: 'Júlia Nunes' },
+  { cli: 'Padaria Boa Vista', cidade: 'Parintins', vendedor: null },
+  { cli: 'Supermercado Amazonas', cidade: 'Manaus', vendedor: 'Diego Alves' },
+  { cli: 'Armazém do Porto', cidade: 'Itacoatiara', vendedor: null },
+].map((x, i) => ({ id: uuid(2000 + i), documento: null, razao_social: x.cli, nome_fantasia: x.cli, segmento: null, cidade: x.cidade, uf: 'AM', ativo: true, bloqueado: false, vencidos_qtd: 0, codigo_fdv: null, external_id: null, vendedor_id: x.vendedor ? JULIA : null, vendedor_nome: x.vendedor }));
 
 const SUPERIORES = [
   { id: RAFAEL, nome: 'Rafael Prado', cargo: 'supervisor', ativo: true, acessa_sistema: true },
@@ -53,6 +60,7 @@ async function api(ctx, opcoes) {
     if (p === '/core/perfis/opcoes') return json(route, 200, { itens: ['administrativo', 'gerente', 'supervisor', 'vendedor', 'promotor'].map((c) => ({ codigo: c === 'administrativo' ? 'admin' : c, nome: c === 'administrativo' ? 'Administrador' : c[0].toUpperCase() + c.slice(1), cargo: c, onde_entra: [] })) });
     if (p === '/core/equipe/hierarquia') return json(route, 200, { membros: MEMBROS.filter((x) => opcoes.membros(x)) });
     if (/^\/core\/usuarios\/[^/]+\/clientes$/.test(p)) return json(route, 200, { itens: CLIENTES });
+    if (p === '/core/clientes' && m === 'GET') return json(route, 200, { itens: url.searchParams.get('sem_vendedor') === 'true' ? ACHADOS.filter((x) => !x.vendedor_nome) : ACHADOS, proximo_cursor: null });
     if (p === '/core/carteira/movimentos' && m === 'GET') return json(route, 200, { itens: HISTORICO, proximo_cursor: null });
     if (p === '/core/carteira/movimentos/previa') return json(route, 200, { id: uuid(1), afetados: 212, ignorados: [] });
     if (p === '/core/carteira/movimentos') return json(route, 200, { id: uuid(1), afetados: 212, ignorados: [] });
@@ -78,7 +86,9 @@ const TELAS = [
   { nome: 'usuario-janela-carteira', caminho: `/usuarios?editar=${CARLOS}`, pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.aba-carteira').click(); await page.getByTestId('usuarios.carteira-total').waitFor(); } },
   { nome: 'transferir-carteira', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.janela').waitFor(); } },
   { nome: 'transferir-carteira-para-aberto', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', membros: (x) => x.id !== DIEGO, antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.janela').waitFor(); await page.getByTestId('transferir.para').selectOption({ index: 1 }); } },
-  { nome: 'transferir-carteira-acrescentar', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.operacao.acrescentar').click(); } },
+  { nome: 'transferir-carteira-acrescentar', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.operacao.acrescentar').click(); await page.getByTestId('transferir.busca').fill('mer'); await page.getByTestId('transferir.lista').waitFor(); } },
+  { nome: 'transferir-carteira-acrescentar-sem-vendedor', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.operacao.acrescentar').click(); await page.getByTestId('transferir.busca').fill('a'); await page.getByTestId('transferir.sem-vendedor').check(); await page.getByTestId('transferir.lista').waitFor(); } },
+  { nome: 'usuario-janela-novo-sem-acesso', caminho: '/usuarios?novo=1', pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.campo-nome').fill('Marcos Tavares'); await page.getByTestId('usuarios.campo-perfis').selectOption('vendedor'); await page.getByTestId('usuarios.campo-acessa.nao').click(); } },
   { nome: 'transferir-carteira-retirar', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.operacao.retirar').click(); } },
   { nome: 'parametros-carteira', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela' },
   { nome: 'parametros-carteira-historico', caminho: '/carteira?aba=historico&usuario=' + CARLOS, pronto: 'carteira.historico-tabela' },
@@ -89,6 +99,7 @@ mkdirSync(PASTA, { recursive: true });
 const falhas = [];
 for (const [sufixo, viewport] of [['1366', { width: 1366, height: 900 }], ['390', { width: 390, height: 844 }]]) {
   for (const tela of TELAS) {
+    if (process.env.PRINTS_SO && !tela.nome.includes(process.env.PRINTS_SO)) continue;
     const ctx = await navegador.newContext({ viewport, deviceScaleFactor: 1 });
     await api(ctx, { membros: tela.membros ?? (() => true) });
     await comSessao(ctx);

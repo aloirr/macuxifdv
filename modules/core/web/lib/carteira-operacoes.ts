@@ -122,7 +122,7 @@ export interface LinhaDoHistorico {
 
 /**
  * Cada movimento do banco é uma ponta (`efeito` entrou ou saiu). Une as pontas da mesma operação e cliente. Com `usuarioId` (vendedor
- * no filtro), a linha é a ponta dele e "Outro vendedor" mostra só a outra ponta, com a direção. Sem a outra ponta, "—".
+ * no filtro), a linha é a ponta dele e "Outro vendedor" vem da API (`outro_usuario_nome`), com a direção. Sem a outra ponta, "—".
  */
 export function linhasDoHistorico(itens: readonly HistoricoCarteiraItem[], usuarioId: string, formatarData: (iso: string) => string): LinhaDoHistorico[] {
   const pontas = new Map<string, { entrou?: HistoricoCarteiraItem; saiu?: HistoricoCarteiraItem }>();
@@ -137,8 +137,7 @@ export function linhasDoHistorico(itens: readonly HistoricoCarteiraItem[], usuar
     return itens
       .filter((i) => i.usuario_id === usuarioId)
       .map((i) => {
-        const outra = pontas.get(`${i.operacao_id}:${i.cliente_id}`)?.[i.efeito === 'entrou' ? 'saiu' : 'entrou'];
-        const outro = outra?.usuario_nome ? `${i.efeito === 'entrou' ? 'de' : 'para'} ${outra.usuario_nome}` : '—';
+        const outro = i.outro_usuario_nome ? `${i.efeito === 'entrou' ? 'de' : 'para'} ${i.outro_usuario_nome}` : '—';
         return { chave: i.id, ...base(i), outroVendedor: outro, de: '', para: '', por: porDoHistorico(i) };
       });
   }

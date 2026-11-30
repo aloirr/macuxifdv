@@ -258,24 +258,15 @@ function HistoricoDaCarteira({ usuario, topo, filtro, periodo, aoMudarPeriodo }:
   const pagina = useInfiniteQuery({
     queryKey: ['core', 'carteira-historico', usuario, de],
     initialPageParam: '',
-    queryFn: async ({ pageParam }) => HistoricoCarteiraRespostaSchema.parse(await api<unknown>('/core/carteira/movimentos', { query: { usuario_id: usuario || undefined, de, limite: 200, cursor: pageParam || undefined } })),
+    queryFn: async ({ pageParam }) => HistoricoCarteiraRespostaSchema.parse(await api<unknown>('/core/carteira/movimentos', { query: { usuario_id: usuario || undefined, de, limite: 100, cursor: pageParam || undefined } })),
     getNextPageParam: (ultima) => ultima.proximo_cursor ?? undefined,
   });
-  // "Outro vendedor" precisa da outra ponta da mesma operação, que a API só devolve sem o filtro de vendedor
-  const pontas = useQuery({
-    queryKey: ['core', 'carteira-historico', 'pontas', de],
-    queryFn: async () => HistoricoCarteiraRespostaSchema.parse(await api<unknown>('/core/carteira/movimentos', { query: { de, limite: 200 } })).itens,
-    enabled: Boolean(usuario),
-  });
-
   const formatarData = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: fuso });
   const linhas = useMemo(() => {
-    const doFiltro = (pagina.data?.pages ?? []).flatMap((p) => p.itens);
-    const conhecidos = new Set(doFiltro.map((i) => i.id));
-    const todos = [...doFiltro, ...(pontas.data ?? []).filter((i) => !conhecidos.has(i.id))];
+    const todos = (pagina.data?.pages ?? []).flatMap((p) => p.itens);
     const termo = busca.trim().toLowerCase();
     return linhasDoHistorico(todos, usuario, formatarData).filter((l) => !termo || l.cliente.toLowerCase().includes(termo));
-  }, [pagina.data, pontas.data, usuario, busca, fuso]);
+  }, [pagina.data, usuario, busca, fuso]);
 
   const comVendedor = Boolean(usuario);
   const colunas: ColunaDaTabela<LinhaDoHistorico>[] = [
@@ -301,6 +292,7 @@ function HistoricoDaCarteira({ usuario, topo, filtro, periodo, aoMudarPeriodo }:
   ];
 
   return (
+    <>
     <ListaCadastro<LinhaDoHistorico>
       testId="carteira.historico"
       titulo="Carteira"
@@ -340,6 +332,14 @@ function HistoricoDaCarteira({ usuario, topo, filtro, periodo, aoMudarPeriodo }:
       filtrado={busca.trim() !== ''}
       rodape={{ acoes }}
     />
+    {pagina.hasNextPage && (
+      <div className="mb-24 mt-3">
+        <Button onClick={() => void pagina.fetchNextPage()} disabled={pagina.isFetchingNextPage} data-testid="carteira.historico-mais">
+          {pagina.isFetchingNextPage ? 'Carregando…' : 'Carregar mais'}
+        </Button>
+      </div>
+    )}
+    </>
   );
 }
 

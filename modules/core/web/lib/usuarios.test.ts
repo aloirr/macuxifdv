@@ -144,6 +144,15 @@ describe('RN-CORE-55/56/57 (0069): hierarquia e código no ERP na gaveta Novo us
     expect(errosDoFormulario(ok, 'criar', { cargo: 'administrativo', pessoas })).toEqual([]);
   });
 
+  it('RN-CORE-85: ao criar sem acesso, e-mail e senha são opcionais e saem do corpo; com acesso, continuam obrigatórios', () => {
+    const novo = { ...ok, email: '', senha: '', superior_id: S2 };
+    expect(errosDoFormulario({ ...novo, acessa_sistema: false }, 'criar', { cargo: 'vendedor', pessoas: [] })).toEqual([]);
+    expect(errosDoFormulario({ ...novo, acessa_sistema: true }, 'criar', { cargo: 'vendedor', pessoas: [] }).map((e) => e.campo)).toEqual(['email', 'senha']);
+    const corpo = corpoDeCriacao({ ...novo, acessa_sistema: false }, 'vendedor');
+    expect(corpo).not.toHaveProperty('email');
+    expect(corpo).not.toHaveProperty('senha');
+  });
+
   it('RN-CORE-85: sem acesso, o e-mail é opcional ao editar; com acesso, continua obrigatório', () => {
     const editar = { ...ok, email: '', superior_id: S2 };
     expect(errosDoFormulario(editar, 'editar', { cargo: 'vendedor', pessoas: [] }).map((e) => e.campo)).toEqual(['email']);

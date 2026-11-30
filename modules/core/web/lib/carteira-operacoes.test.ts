@@ -82,8 +82,8 @@ describe('RN-CORE-87: histórico da carteira', () => {
     ...p,
   });
   const data = (iso: string) => iso.slice(0, 10);
-  const saiu = mov(1, { efeito: 'saiu', usuario_id: ID(2), usuario_nome: 'Júlia Nunes' });
-  const entrou = mov(2, { efeito: 'entrou', usuario_id: ID(1), usuario_nome: 'Carlos Lima' });
+  const saiu = mov(1, { efeito: 'saiu', usuario_id: ID(2), usuario_nome: 'Júlia Nunes', outro_usuario_id: ID(1), outro_usuario_nome: 'Carlos Lima' });
+  const entrou = mov(2, { efeito: 'entrou', usuario_id: ID(1), usuario_nome: 'Carlos Lima', outro_usuario_id: ID(2), outro_usuario_nome: 'Júlia Nunes' });
 
   it('com vendedor no filtro, "Outro vendedor" mostra só a outra ponta, com a direção', () => {
     const doCarlos = linhasDoHistorico([saiu, entrou], ID(1), data);
@@ -93,7 +93,7 @@ describe('RN-CORE-87: histórico da carteira', () => {
   });
 
   it('sem a outra ponta, "—"; sem filtro, uma linha por operação e cliente com De e Para', () => {
-    expect(linhasDoHistorico([entrou], ID(1), data)[0]!.outroVendedor).toBe('—');
+    expect(linhasDoHistorico([{ ...entrou, outro_usuario_id: null, outro_usuario_nome: null }], ID(1), data)[0]!.outroVendedor).toBe('—');
     const todos = linhasDoHistorico([saiu, entrou], '', data);
     expect(todos).toHaveLength(1);
     expect(todos[0]).toMatchObject({ de: 'Júlia Nunes', para: 'Carlos Lima' });
