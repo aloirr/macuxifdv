@@ -22,6 +22,7 @@ import * as apiTreinamento from '@macuxi/treinamento/api';
 import { manifest as treinamento } from '@macuxi/treinamento/manifest';
 import * as apiVendedor from '@macuxi/vendedor/api';
 import { manifest as vendedor } from '@macuxi/vendedor/manifest';
+import { criarReautenticarAdmin, type DepsReautenticarAdmin } from './reautenticar-admin';
 import { verificarSenhaAutorizador } from './senha-autorizador';
 
 /** `moduloApi` (ou o `default`) exportado pelo módulo ou, sem ele, só o manifesto. */
@@ -32,6 +33,34 @@ export function registroApi(manifesto: Manifesto, exportado: unknown): ModuloApi
   return m ?? definirModuloApi({ manifesto });
 }
 
+/**
+ * Integração com as portas do `apps/api` (T-0173 e T-0212): a senha do autorizador do reprocessamento (RN-INT-16) e a
+ * reautenticação de quem copia a chave de API (RN-INT-23, ADR 0080), que no super-admin usa o banco do portal. O segredo da
+ * cópia (`MACUXI_HUB_CHAVE_CIFRA`) é lido a cada chamada; sem ele, gerar chave continua e a chave sai não copiável.
+ */
+function moduloIntegracao(dep: DepsReautenticarAdmin): ModuloApi {
+  return registroApi(integracao, {
+    moduloApi: criarModuloApiIntegracao({
+      pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER,
+      cifra: () => process.env.MACUXI_HUB_CHAVE_CIFRA,
+      reautenticar: criarReautenticarAdmin(dep),
+      verificarSenha: verificarSenhaAutorizador,
+    }),
+  });
+}
+
+const segredoPlataforma = () => process.env.MACUXI_JWT_SEGREDO_PLATAFORMA;
+
+/**
+ * Os módulos com o banco do portal ligado à reautenticação do super-admin (a `createApp` chama com o seu). Só a integração muda;
+ * os outros são os mesmos objetos de `MODULOS_API`.
+ */
+export function criarModulosApi(dep: Omit<DepsReautenticarAdmin, 'segredoPlataforma'>): readonly ModuloApi[] {
+  const integracaoComPortal = moduloIntegracao({ segredoPlataforma, ...dep });
+  return MODULOS_API.map((m) => (m.manifesto.id === integracao.id ? integracaoComPortal : m));
+}
+
+/** Sem o banco do portal (worker, CLIs): a cópia pelo super-admin responde 503; o admin do cliente confere pelo Core. */
 export const MODULOS_API: readonly ModuloApi[] = [
   registroApi(core, apiCore),
   registroApi(catalogo, apiCatalogo),
@@ -40,8 +69,5 @@ export const MODULOS_API: readonly ModuloApi[] = [
   registroApi(gestor, apiGestor),
   registroApi(pesquisa, apiPesquisa),
   registroApi(treinamento, apiTreinamento),
-  // T-0173: a autorização por senha do reprocessamento (RN-INT-16) confere a senha no Core (core.credencial_conferir@1)
-  registroApi(integracao, {
-    moduloApi: criarModuloApiIntegracao({ pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER, verificarSenha: verificarSenhaAutorizador }),
-  }),
+  moduloIntegracao({ portal: null, segredoPlataforma }),
 ];

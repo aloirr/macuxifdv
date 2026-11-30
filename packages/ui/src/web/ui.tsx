@@ -1,6 +1,7 @@
 'use client';
 
 import { cloneElement, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { acusarPrefixoDeAviso } from '../comum/aviso';
 import { CLASSES_DESTAQUE } from './cores';
 import { ehMensagemTecnica, MENSAGEM_ERRO_PADRAO, mensagemParaTela } from './erros';
 import { IconAlert, IconBusca, IconCheck, IconInfo } from './icons';
@@ -323,15 +324,16 @@ export const TAMANHO_BOTAO_MD = 'h-[42px] rounded-xl';
 
 /** Classes do botão do kit web, sem hooks (testável sem DOM). */
 export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md' = 'md'): string {
-  const base = `inline-flex items-center justify-center gap-1.5 font-semibold transition-colors disabled:cursor-not-allowed ${FOCO_VISIVEL}`;
+  const base = `inline-flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed ${FOCO_VISIVEL}`;
   const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : `${TAMANHO_BOTAO_MD} px-4 text-[15px]`;
   const variants: Record<Variant, string> = {
     // T-0172 (marca v1): o principal é Azul noite (accent), texto branco 12,77:1
-    primary: `bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
-    secondary: `${CONTORNO_SECUNDARIO} bg-surface hover:bg-ground ${DESABILITADO_CHEIO}`,
-    danger: `bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
+    primary: `font-semibold bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
+    // MC-2099 (manual §5.2): o secundário é 500 (ênfase leve); o 600 fica com o principal, o perigo e o link
+    secondary: `font-medium ${CONTORNO_SECUNDARIO} bg-surface hover:bg-ground ${DESABILITADO_CHEIO}`,
+    danger: `font-semibold bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
     // Link em accent-ink (Azul noite, 11,82:1 no Pérola). Hover: sublinhado.
-    link: 'h-auto px-0 text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
+    link: 'h-auto px-0 font-semibold text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
   };
   return cx(base, variant === 'link' ? 'text-[15px]' : sizes, variants[variant]);
 }
@@ -344,17 +346,25 @@ export function Button({ variant = 'secondary', className, size = 'md', ...rest 
 
 /* ---------- avisos ---------- */
 
-export type NoticeTone = 'success' | 'warning' | 'danger' | 'info';
+/**
+ * `destaque` (MC-2098): Azul noite no Azul suave (#1E3350 no #DFE2E6, 9,83:1), o par do destaque da marca. Para a
+ * confirmação neutra que não é sucesso ("enviamos as instruções", "Senha criada." na volta ao login); nunca verde.
+ * Ícone de informação e `role="status"`. Igual ao `toneColors.accent` do app.
+ */
+export type NoticeTone = 'success' | 'warning' | 'danger' | 'info' | 'destaque';
 
 const NOTICE: Record<NoticeTone, string> = {
   success: 'text-success bg-success-soft',
   warning: 'text-warning bg-warning-soft',
   danger: 'text-danger bg-danger-soft',
   info: 'text-ink-3 bg-neutral-soft',
+  destaque: 'text-accent-ink bg-accent-soft',
 };
 
+/** T-0209 (ADR 0078 D6): o texto não começa por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."; em desenvolvimento o Notice acusa no console. */
 export function Notice({ tone, children, onClose, className }: { tone: NoticeTone; children: ReactNode; onClose?: () => void; className?: string }) {
-  const Icon = tone === 'success' ? IconCheck : tone === 'info' ? IconInfo : IconAlert;
+  acusarPrefixoDeAviso(children, 'Notice');
+  const Icon = tone === 'success' ? IconCheck : tone === 'info' || tone === 'destaque' ? IconInfo : IconAlert;
   return (
     <div role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} className={cx('flex items-start gap-2 rounded-[10px] px-3 py-2.5 text-[15px]', NOTICE[tone], className)}>
       <Icon size={15} className="mt-[2px] shrink-0" />

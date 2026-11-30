@@ -45,6 +45,9 @@ describe('aviso de salvo acima do rodapé fixo', () => {
     expect(lista(bordaDoAviso('danger'))).toContain('border-danger');
     expect(bordaDoAviso('info')).not.toMatch(/shadow/);
   });
+  it('destaque (MC-2098): borda Azul noite, o par do Azul suave', () => {
+    expect(lista(bordaDoAviso('destaque'))).toContain('border-accent');
+  });
   it('info: borda `field` (3,75:1; MC-2104), não `line`', () => {
     expect(lista(bordaDoAviso('info'))).toContain('border-field');
     expect(lista(bordaDoAviso('info'))).not.toContain('border-line');

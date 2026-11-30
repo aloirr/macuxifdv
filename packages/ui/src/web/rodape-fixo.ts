@@ -38,6 +38,6 @@ export function classesDaPilhaDeAvisos(temRodapeFixo: boolean): string {
 
 /** O aviso flutuante usa borda da cor do tom, sem sombra (componentes.md §5.7). */
 export function bordaDoAviso(tom: NoticeTone): string {
-  const cor: Record<NoticeTone, string> = { success: 'border-success', warning: 'border-warning', danger: 'border-danger', info: 'border-field' };
+  const cor: Record<NoticeTone, string> = { success: 'border-success', warning: 'border-warning', danger: 'border-danger', info: 'border-field', destaque: 'border-accent' };
   return `rounded-[10px] border ${cor[tom]}`;
 }
