@@ -30,9 +30,8 @@ export function versoesVisiveis(
   versoes: readonly EntradaNovidadeApp[],
   vigentes: VigentesDosApps,
 ): VersaoComVigencia[] {
-  const publicadas = VARIANTES_APP.map((v) => vigentes[v] ?? null).filter((v): v is string => v !== null);
-  if (publicadas.length === 0) return [];
-  const maior = publicadas.reduce((a, b) => (comparaVersaoApp(a, b) >= 0 ? a : b));
+  const maior = maiorVigente(vigentes);
+  if (maior === null) return [];
   return versoes
     .filter((v) => comparaVersaoApp(v.versao, maior) <= 0)
     .sort((a, b) => comparaVersaoApp(b.versao, a.versao))
@@ -63,4 +62,30 @@ export function lancamentosDeApps(
     texto: v.destaque?.texto ?? null,
     caminho: '/apps',
   }));
+}
+
+/** A maior versão vigente entre os apps (a publicada); `null` se nenhum app tem pacote. */
+export function maiorVigente(vigentes: VigentesDosApps): string | null {
+  const publicadas = VARIANTES_APP.map((v) => vigentes[v] ?? null).filter((v): v is string => v !== null);
+  return publicadas.length === 0
+    ? null
+    : publicadas.reduce((a, b) => (comparaVersaoApp(a, b) >= 0 ? a : b));
+}
+
+/**
+ * Destaque e "Versões anteriores" a partir da maior vigente: `atual` é a entrada do arquivo com essa versão (ou `null` se a publicada ainda
+ * não tem entrada, e então o destaque mostra só a versão); `anteriores` são todas as entradas abaixo da vigente, mais nova primeiro.
+ */
+export function divisaoDasVersoes<T extends { versao: string }>(
+  versoes: readonly T[],
+  vigente: string | null,
+): { vigente: string | null; atual: T | null; anteriores: T[] } {
+  if (vigente === null) return { vigente, atual: null, anteriores: [] };
+  return {
+    vigente,
+    atual: versoes.find((v) => comparaVersaoApp(v.versao, vigente) === 0) ?? null,
+    anteriores: versoes
+      .filter((v) => comparaVersaoApp(v.versao, vigente) < 0)
+      .sort((a, b) => comparaVersaoApp(b.versao, a.versao)),
+  };
 }

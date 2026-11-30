@@ -6,7 +6,7 @@
  * `GET /v1/core/apps/novidades`; o link sai da `JanelaDoLink`. Página em `/apps`, sem item de menu.
  * testIDs: `apps-macuxi` · `.destaque` · `.app.<variante>` · `.app.<variante>.gerar` · `.app.<variante>.motivo` · `.sem-permissao` · `.mudou` · `.anteriores` · `.anterior.<versao>`.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { VarianteApp } from '@macuxi/platform-sdk';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
@@ -26,10 +26,11 @@ import {
   semPermissaoNosDois,
   textoDoMotivo,
   TEXTO_SEM_PERMISSAO,
-  versaoMaisNova,
+  versaoParaInicio,
 } from '../../lib/apps-macuxi';
 import { useMe } from '../../lib/queries';
-import { JanelaDoLink, type EstadoDoLink } from './janela-link';
+import { divisaoDasVersoes } from '../../../domain';
+import { gerarLinkDoApp, JanelaDoLink, type EstadoDoLink } from './janela-link';
 
 const TITULO = 'm-0 text-[12px] font-semibold uppercase tracking-wide text-ink-2';
 
@@ -127,26 +128,37 @@ function CartaoDoApp({
   );
 }
 
-type Aberta = { tipo: 'link'; variante: VarianteApp } | { tipo: 'versao'; versao: string } | null;
+type Aberta =
+  | { tipo: 'link'; variante: VarianteApp; estado: EstadoDoLink }
+  | { tipo: 'versao'; versao: string } | null;
 
 /** Visão pura da página. `inicial` abre a janela já no estado dado (teste). */
 export function AppsMacuxiView({
   dados,
   fuso,
   inicial = null,
-  estadoDoLink,
 }: {
   dados: NovidadesAppsResposta;
   fuso: string;
   inicial?: Aberta;
-  estadoDoLink?: EstadoDoLink;
 }) {
   const [aberta, setAberta] = useState<Aberta>(inicial);
-  const nova = versaoMaisNova(dados.versoes);
-  const anteriores = dados.versoes.slice(1);
+  const { vigente, atual: nova, anteriores } = divisaoDasVersoes(dados.versoes, versaoParaInicio(dados.apps));
+  const pedido = useRef(0);
+  // um clique = um POST: a geração fica aqui, não num efeito (StrictMode roda efeitos duas vezes)
+  const gerar = (variante: VarianteApp) => {
+    const meu = ++pedido.current;
+    setAberta({ tipo: 'link', variante, estado: { fase: 'gerando' } });
+    void gerarLinkDoApp(variante).then((estado) => {
+      if (meu === pedido.current) setAberta((a) => (a?.tipo === 'link' ? { ...a, estado } : a));
+    });
+  };
   const doDialog =
     aberta?.tipo === 'versao' ? dados.versoes.find((v) => v.versao === aberta.versao) : undefined;
-  const fechar = () => setAberta(null);
+  const fechar = () => {
+    pedido.current++;
+    setAberta(null);
+  };
   return (
     <div className="flex flex-col gap-4" data-testid="apps-macuxi">
       <header className="flex flex-col gap-0.5">
@@ -162,9 +174,10 @@ export function AppsMacuxiView({
         data-testid="apps-macuxi.destaque"
       >
         <div className="flex min-w-0 flex-col items-start gap-2">
-          {nova && (
+          {vigente && (
             <span className="rounded-full bg-accent-light px-3 py-1 text-[13px] font-bold text-ink">
-              Novo · {nova.versao} · {dataDaVersao(nova.data)}
+              Novo · {vigente}
+              {nova ? ` · ${dataDaVersao(nova.data)}` : ''}
             </span>
           )}
           <p className="m-0 text-[20px] font-bold">
@@ -183,7 +196,7 @@ export function AppsMacuxiView({
           <CartaoDoApp
             key={a.variante}
             app={a}
-            onGerar={(variante) => setAberta({ tipo: 'link', variante })}
+            onGerar={gerar}
           />
         ))}
       </ul>
@@ -238,7 +251,12 @@ export function AppsMacuxiView({
       </div>
 
       {aberta?.tipo === 'link' && (
-        <JanelaDoLink variante={aberta.variante} fuso={fuso} onClose={fechar} inicial={estadoDoLink} />
+        <JanelaDoLink
+          variante={aberta.variante}
+          fuso={fuso}
+          onClose={fechar}
+          estado={aberta.estado}
+        />
       )}
       {doDialog && (
         <Dialog

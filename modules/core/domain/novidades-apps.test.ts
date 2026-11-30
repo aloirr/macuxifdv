@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EntradaNovidadeApp } from '../contracts';
-import { lancamentosDeApps, motivoDoApp, versoesVisiveis } from './novidades-apps';
+import { divisaoDasVersoes, lancamentosDeApps, maiorVigente, motivoDoApp, versoesVisiveis } from './novidades-apps';
 
 const e = (versao: string, extra: Partial<EntradaNovidadeApp> = {}): EntradaNovidadeApp => ({ versao, data: '2026-11-30', apps: ['campo', 'gestao'], novidades: [], correcoes: [], ...extra });
 const ARQ = [e('1.0.46'), e('1.0.44', { destaque: { titulo: 'Entrar só com e-mail', texto: 'Sem o código da empresa.' } }), e('1.0.43')];
@@ -53,5 +53,23 @@ describe('RN-CORE-67: lançamentos para o sino (T-0217)', () => {
   });
   it('RN-CORE-67: sem versão publicada não há lançamento', () => {
     expect(lancamentosDeApps(ARQ, {})).toEqual([]);
+  });
+});
+
+describe('RN-CORE-67: destaque da maior vigente e versões anteriores', () => {
+  const arq = [e('1.0.44'), e('1.0.43')];
+  it('RN-CORE-67: maior vigente entre os apps; sem pacote, null', () => {
+    expect(maiorVigente({ campo: '1.0.9', gestao: '1.0.45' })).toBe('1.0.45');
+    expect(maiorVigente({ campo: null })).toBeNull();
+  });
+  it('RN-CORE-67: vigente 1.0.45 sem entrada no arquivo: sem destaque de notas e a 1.0.44 fica em anteriores', () => {
+    const d = divisaoDasVersoes(arq, '1.0.45');
+    expect(d.atual).toBeNull();
+    expect(d.anteriores.map((v) => v.versao)).toEqual(['1.0.44', '1.0.43']);
+  });
+  it('RN-CORE-67: vigente com entrada: ela é o destaque e só as menores são anteriores', () => {
+    const d = divisaoDasVersoes(arq, '1.0.44');
+    expect(d.atual?.versao).toBe('1.0.44');
+    expect(d.anteriores.map((v) => v.versao)).toEqual(['1.0.43']);
   });
 });

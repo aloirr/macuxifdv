@@ -2,10 +2,9 @@
 
 /**
  * Janela do link de download (T-0218; RN-CORE-67): "Baixar <arquivo>", QR code, "Copiar link", tamanho, validade no fuso da empresa e SHA-256
- * recolhido. Chama `POST /v1/core/apps/download` ao abrir e valida a URL (`urlDePacoteValida`) antes de virar `href` ou QR. O link nunca é
+ * recolhido. O clique em "Gerar link" chama `POST /v1/core/apps/download` (`gerarLinkDoApp`, uma vez por clique) e valida a URL (`urlDePacoteValida`) antes de virar `href` ou QR. O link nunca é
  * guardado: fechar descarta, abrir de novo gera outro. testIDs: `apps-macuxi.janela` · `.baixar` · `.qr` · `.copiar` · `.validade` · `.sha` · `.falha`.
  */
-import { useEffect, useState } from 'react';
 import { urlDePacoteValida, type VarianteApp } from '@macuxi/platform-sdk';
 import { api } from '@macuxi/platform-sdk/web';
 import {
@@ -36,25 +35,17 @@ import {
 export type EstadoDoLink =
   { fase: 'gerando' } | { fase: 'pronto'; link: LinkDownloadApp } | { fase: 'falha'; falha: FalhaDoLink };
 
-/** Gera o link ao montar. Resposta fora do contrato ou com URL insegura vira falha (a URL nunca chega ao `href`). */
-export function useLinkDoApp(variante: VarianteApp): EstadoDoLink {
-  const [estado, setEstado] = useState<EstadoDoLink>({ fase: 'gerando' });
-  useEffect(() => {
-    let vivo = true;
-    api<unknown>(API_DOWNLOAD_APP, { method: 'POST', body: { variante } })
-      .then((corpo) => {
-        const r = LinkDownloadAppSchema.safeParse(corpo);
-        if (!vivo) return;
-        if (r.success && urlDePacoteValida(r.data.url, process.env.NODE_ENV === 'production'))
-          setEstado({ fase: 'pronto', link: r.data });
-        else setEstado({ fase: 'falha', falha: { tipo: 'erro', texto: TEXTO_LINK_INVALIDO } });
-      })
-      .catch((e: unknown) => vivo && setEstado({ fase: 'falha', falha: falhaDoLink(e) }));
-    return () => {
-      vivo = false;
-    };
-  }, [variante]);
-  return estado;
+/** Gera o link (chamado só pelo clique em "Gerar link"). Resposta fora do contrato ou com URL insegura vira falha (a URL nunca chega ao `href`). */
+export async function gerarLinkDoApp(variante: VarianteApp): Promise<EstadoDoLink> {
+  try {
+    const corpo = await api<unknown>(API_DOWNLOAD_APP, { method: 'POST', body: { variante } });
+    const r = LinkDownloadAppSchema.safeParse(corpo);
+    if (r.success && urlDePacoteValida(r.data.url, process.env.NODE_ENV === 'production'))
+      return { fase: 'pronto', link: r.data };
+    return { fase: 'falha', falha: { tipo: 'erro', texto: TEXTO_LINK_INVALIDO } };
+  } catch (e) {
+    return { fase: 'falha', falha: falhaDoLink(e) };
+  }
 }
 
 /** Corpo da janela, sem efeitos (testável sem DOM). */
@@ -128,15 +119,13 @@ export function JanelaDoLink({
   variante,
   fuso,
   onClose,
-  inicial,
+  estado,
 }: {
   variante: VarianteApp;
   fuso: string;
   onClose: () => void;
-  inicial?: EstadoDoLink;
+  estado: EstadoDoLink;
 }) {
-  const gerado = useLinkDoApp(variante);
-  const estado = inicial ?? gerado;
   const toast = useToast();
   const copiar = (texto: string, sha: boolean) => {
     void copiarTexto(texto).then((ok) =>

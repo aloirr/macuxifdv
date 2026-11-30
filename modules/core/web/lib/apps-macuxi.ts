@@ -8,8 +8,8 @@ import {
   CODIGO_APP_SEM_LICENCA,
   type MotivoAppNaoBaixavel,
   type NovidadeDoApp,
-  type VersaoComVigencia,
 } from '../../contracts';
+import { maiorVigente } from '../../domain/novidades-apps';
 
 export const CAMINHO_APPS = '/apps';
 export const API_NOVIDADES_APPS = '/core/apps/novidades';
@@ -52,16 +52,9 @@ export function dataDaVersao(data: string): string {
 /** `2026-11-30` -> `30/11`. */
 export const dataCurtaDaVersao = (data: string): string => dataDaVersao(data).slice(0, 5);
 
-/** A maior versão vigente (a primeira da lista, que já vem decrescente e sem o que ainda não foi publicado). */
-export const versaoMaisNova = (versoes: readonly VersaoComVigencia[]): VersaoComVigencia | null =>
-  versoes[0] ?? null;
-
 /** Versão disponível para o Início: a maior vigente entre os apps (sem nenhuma, a linha não aparece). */
 export function versaoParaInicio(apps: readonly NovidadeDoApp[]): string | null {
-  const v = apps.map((a) => a.versao).filter((x): x is string => x !== null);
-  return v.length === 0
-    ? null
-    : v.reduce((a, b) => (a.localeCompare(b, undefined, { numeric: true }) >= 0 ? a : b));
+  return maiorVigente({ campo: apps.find((a) => a.variante === 'campo')?.versao, gestao: apps.find((a) => a.variante === 'gestao')?.versao });
 }
 
 /** "12,3 MB" / "850 KB". */

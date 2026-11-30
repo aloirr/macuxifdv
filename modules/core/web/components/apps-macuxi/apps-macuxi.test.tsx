@@ -9,7 +9,7 @@ import type { NovidadesAppsResposta } from '../../../contracts';
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }));
 vi.mock('@macuxi/platform-sdk/web', async (orig) => ({ ...(await orig<object>()), api: vi.fn() }));
 
-import { ApiRequestError } from '@macuxi/platform-sdk/web';
+import { api, ApiRequestError } from '@macuxi/platform-sdk/web';
 import {
   copiarTexto,
   falhaDoLink,
@@ -18,7 +18,7 @@ import {
   TEXTO_SEM_PERMISSAO,
 } from '../../lib/apps-macuxi';
 import { AppsMacuxiView } from './apps-macuxi-page';
-import { ConteudoDoLink } from './janela-link';
+import { ConteudoDoLink, gerarLinkDoApp } from './janela-link';
 import { LinhaAppsView } from './linha-apps-inicio';
 
 const app = (
@@ -104,6 +104,33 @@ describe('RN-CORE-67: página Apps Macuxi', () => {
     expect(h).toContain('role="dialog"');
     expect(h).toContain('ST e IPI vindos do ERP.');
     expect(h).toContain('apps-macuxi.anterior.1.0.43');
+  });
+});
+
+describe('RN-CORE-67: vigente publicada sem entrada no arquivo (D1)', () => {
+  const d = dados([app('campo', null, '1.0.45'), app('gestao', null, '1.0.45')]);
+  it('RN-CORE-67: destaque mostra a 1.0.45 sem notas, sem "O que mudou" e a 1.0.44 segue em anteriores', () => {
+    const h = html({ ...d, versoes: versoes.map((v) => ({ ...v, vigente_em: [] })) });
+    expect(h).toContain('Novo · 1.0.45');
+    expect(h).not.toContain('Novo · 1.0.44');
+    expect(h).not.toContain('O que mudou na');
+    expect(h).not.toContain('Entrar só com e-mail</p>');
+    expect(h).toContain('apps-macuxi.anterior.1.0.44');
+    expect(h).toContain('apps-macuxi.anterior.1.0.43');
+  });
+});
+
+describe('RN-CORE-67: gerar link', () => {
+  it('RN-CORE-67: cada geração (um clique) faz exatamente 1 POST e devolve o link pronto', async () => {
+    vi.mocked(api).mockReset().mockResolvedValue(link);
+    const e = await gerarLinkDoApp('campo');
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api).mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: { variante: 'campo' } });
+    expect(e.fase).toBe('pronto');
+  });
+  it('RN-CORE-67: falha da API vira estado de falha, sem lançar', async () => {
+    vi.mocked(api).mockReset().mockRejectedValue(new ApiRequestError(429, 'x', 'espere'));
+    expect((await gerarLinkDoApp('campo')).fase).toBe('falha');
   });
 });
 
