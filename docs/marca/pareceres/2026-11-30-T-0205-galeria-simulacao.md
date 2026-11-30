@@ -45,3 +45,33 @@ Cor, layout dos componentes, tipografia e tom estão no manual. Os dois ajustes 
 
 ## Pendências
 Os dois achados voltam ao designer-ux. Reteste nos PNGs gerados de novo, antes de a simulação ir ao Alexandre. Depois do "aprovo", a validação do código (modulo-catalogo) passa de novo pela marca, no print do aparelho e do BKO.
+
+## Reteste — 30/11/2026 (Manaus), head `a9d086bd` do `nuvem/T-0205-designer-ux-simulacao`
+
+Os 9 PNGs gerados de novo abertos um a um (`01`, `02`, `03` e `-390`, `04-bko-ampliar` e `-390`, `05`, `06` e `-390`), com o diff do `gerar.mjs` e do `galeria-produto-v1045.md` contra `da491540`.
+
+### Resultado: **liberado com ajustes** (MC-2100 e MC-2101 fechados; 1 achado novo, média)
+
+| Item | Conferência | Situação |
+|---|---|---|
+| MC-2100 (logo no menu do BKO) | `03`, `04` e `06` (1366) mostram `macuxi-logo-negativo-grafite.svg` com 28 px no topo do menu e "Distribuidora Exemplo" embaixo, em `#C9CED5` 12/16, a 18 px do logo (fora da área de proteção). O bloco `.brand` é o mesmo de `docs/design/prazo-ajuste/bko.css` (linhas 5 a 7), e a referência está certa pelo manual §2 ("Logo do menu lateral do BKO", MC-0056): logo negativo grafite ~28 px, nome da distribuidora abaixo em `#C9CED5`, fora da área de proteção. O arquivo existe em `docs/marca/ativos/2026-11-12-v1/` | **fechado** |
+| MC-2101 (código no ampliar) | por pedido do corretor, os dois ampliares deixaram de mostrar nome e código: o app (`02`) tem só ✕ e "2 de 5", e o BKO (`04` e `-390`) tem só "2 de 5" e Fechar. Mesmo papel, mesmo jeito nas duas superfícies, e a pergunta do mono deixa de existir. Na gaveta, "980" segue em mono | **fechado** |
+| Fundo do ampliar (`04`) | `.amp{background:rgba(22,32,42,.94)}`: Grafite `#16202A` (`ink`) a 94%, o mesmo do ampliar aprovado na T-0200; no print, o fundo da gaveta só aparece de leve, como esperado. O texto branco sobre ele passa de 15:1 | conforme |
+| App ampliar (`02`) | fundo `ink` sólido (o `VisorDeFoto` do shell), ✕ com alvo de 44 e "2 de 5" 14/600 em branco | conforme |
+| Demais itens do parecer anterior (cor, tipografia, aplicações, voz, sem foto) | sem mudança fora do que está acima; a foto erguida do `06` com contorno Azul noite e o `aria-label` "Foto 4 de 5, arrastando" | conforme |
+| Cabeçalho da ficha (`01` e `05`) | regrediu ao trocar `COD` para "980" em todo o `gerar.mjs` (a correção do MC-2101 falava só dos ampliares) | **MC-2102** |
+
+### MC-2102 — cabeçalho da ficha diferente do aprovado (média)
+| Campo | Conteúdo |
+|---|---|
+| Onde | `01-app-ficha-galeria.png` e `05-app-foto-nao-baixada.png` (faixa Azul noite); `gerar.mjs:68` |
+| Tipo | tipografia · aplicação |
+| Fere | checklist C e E (a moldura tem de ser a ficha aprovada): `docs/design/catalogo-campo-v2/spec.md` §3 e faixa da ficha, aprovada em R-20261115-082500-alexandre: linha `980 · Travex · PAF.1434 [copiar]` (código da marca · marca em `ink2`, e o código do produto em 600 com o copiar) e, embaixo, `PC · EAN 7891234500980` |
+| Achado | a linha virou `**980** · Travex`: o "980" aparece em destaque branco 16/600, no lugar do código do produto, e o `PAF.1434` sumiu. O Alexandre veria um cabeçalho de ficha que não é o aprovado e aprovaria a galeria sobre ele |
+| Correção | separar as constantes: `COD = '980'` segue nas fotos, na gaveta e no BKO; criar `COD_PROD = 'PAF.1434'` e voltar a linha 68 para `<span class="s">980 · Travex · <b>${COD_PROD}</b></span>` (como estava em `da491540`, que já estava conforme). Gerar `01` e `05` de novo. O "TRAVEX 980" dentro das fotos fictícias pode ficar (conteúdo do cliente) |
+| Dono | designer-ux |
+
+A culpa da regressão é em parte da redação do MC-2101 ("trocar `PAF.1434` por `980`"), que valia só para o subtítulo do visor e não para a faixa da ficha.
+
+### Pendências
+- MC-2102 volta ao designer-ux. O reteste olha só o `01` e o `05` gerados de novo. Fechado ele, a simulação fica **validada** pela marca para ir ao Alexandre.
