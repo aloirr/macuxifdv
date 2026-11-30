@@ -1,7 +1,7 @@
 /**
  * Apoio dos testes de API do agente `testes` (T-0006; validação final de T-0003/T-0004).
  *
- * Sobe o `createApp` REAL (apps/api) com os 8 módulos de `MODULOS_API`, o Core com o JWT de verdade e o banco
+ * Sobe o `createApp` REAL (apps/api) com os 8 módulos de `criarModulosApi` (os de `MODULOS_API`, com o banco do portal na integração), o Core com o JWT de verdade e o banco
  * pelo papel `macuxi_app` (RLS), num banco efêmero PRÓPRIO do arquivo (dois-tenants), para que ligar e desligar
  * licenças não interfira nos testes de vazamento que leem o banco compartilhado do globalSetup.
  * Nada aqui é simulado: login (argon2id), licenças lidas a cada requisição, outbox e auditoria no Postgres.
@@ -23,7 +23,7 @@ import type { VersoesApp } from '../../../apps/api/src/app-versao';
 import type { ArmazenamentoArquivos } from '../../../apps/api/src/arquivos';
 import { criarBancoApp, criarBancoPortal } from '../../../apps/api/src/banco';
 import type { ServicoEmailDaApi } from '../../../apps/api/src/email';
-import { MODULOS_API } from '../../../apps/api/src/modulos';
+import { criarModulosApi } from '../../../apps/api/src/modulos';
 import { comEmail, type criarEspiaoEmail } from './email';
 import { garantirFilialDosUsuarios } from './filial-usuario';
 
@@ -292,13 +292,16 @@ export async function subirApi(
   const depsCore: DepsCore = { segredo: () => SEGREDO_JWT, ...(opcoes.senhas ? { senhas: opcoes.senhas } : {}) };
   const coreApi = opcoes.plataforma ? criarModuloApiCore(depsCore, opcoes.plataforma) : criarModuloApiCore(depsCore);
   const coreComEmail = opcoes.email ? comEmail(coreApi, opcoes.email) : coreApi;
-  const modulos = MODULOS_API.map((m) => (m.manifesto.id === 'core' ? coreComEmail : m));
+  // T-0212 (ADR 0080): os módulos como o `createApp` de produção monta, com o banco do portal na reautenticação do super-admin
+  // (cópia da chave de API); o Core segue o desta API de teste
+  const bancoPortal = portal_ ? criarBancoPortal(portal_.pool) : null;
+  const modulos = criarModulosApi({ portal: bancoPortal, ...(opcoes.relogio ? { relogio: opcoes.relogio } : {}) }).map((m) => (m.manifesto.id === 'core' ? coreComEmail : m));
   const receita = criarReceitaFalsa(typeof opcoes.receita === 'string' ? opcoes.receita : 'ativa');
   // por variável e spread: no `main` o `OpcoesApp` ainda não tem `consultaCnpj` (o PR #243 acrescenta)
   const comReceita: { consultaCnpj: ConsultaCnpjDeTeste } = { consultaCnpj: typeof opcoes.receita === 'object' ? opcoes.receita : receita.consulta };
   const app = createApp({
     banco: criarBancoApp(pool),
-    bancoPortal: portal_ ? criarBancoPortal(portal_.pool) : null,
+    bancoPortal,
     modulos,
     logger: opcoes.logger ?? false,
     arquivos: opcoes.arquivos ?? null,
