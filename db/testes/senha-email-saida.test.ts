@@ -22,7 +22,8 @@ import { DOIS_TENANTS, EMAILS_FIXTURE } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { TABELAS_FORA_DO_SYNC, TABELAS_SEM_TENANT_ID, TABELAS_SO_POR_FUNCAO } from '../src/excecoes';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
-import { banco, semBanco } from './estado';
+import { semBanco } from './estado';
+import { bancoSemEmailGlobal } from './sem-email-global';
 import { FUNCOES_SA } from './funcoes-sa';
 import { emTransacao, erroDe, HASH_TESTE, retratoDoCatalogo, travarCriarSuperAdmin } from './util';
 
@@ -183,12 +184,16 @@ describe('0040 estado da senha e outbox de e-mail (estático)', () => {
 
 describe.skipIf(semBanco())('0040 estado da senha e outbox de e-mail (banco, fixture dois-tenants)', () => {
   let admin: pg.Client;
+  let b0111: BancoDeTeste;
   beforeAll(async () => {
-    admin = new pg.Client({ connectionString: banco().urlAdmin });
+    // banco próprio sem o índice global da 0111: os casos montam o mesmo e-mail de admin em várias empresas (sem-email-global.ts)
+    b0111 = await bancoSemEmailGlobal();
+    admin = new pg.Client({ connectionString: b0111.urlAdmin });
     await admin.connect();
   });
   afterAll(async () => {
     await admin?.end();
+    await b0111?.apagar();
   });
 
   /** Roda como o papel dado (e no contexto do tenant, se vier) dentro da transação aberta; um erro não aborta o caso. */

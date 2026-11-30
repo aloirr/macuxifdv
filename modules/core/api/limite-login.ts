@@ -1,5 +1,5 @@
 /**
- * Limite de FALHAS de login (RF-CORE-01, T-0026): 10 falhas em 5 min por IP real + código da empresa + e-mail.
+ * Limite de FALHAS de login (RF-CORE-01, T-0026): 10 falhas em 5 min por IP real + e-mail (ADR 0078); T-0209: mais 100 falhas em 5 min só por IP.
  * Entradas certas não consomem o limite (e zeram a chave). IP = `ctx.ip` (request.ip: com `trustProxy` no servidor
  * vem de X-Forwarded-For/CF-Connecting-IP; atrás do túnel, cada aparelho tem a sua chave).
  * Janela fixa em memória do processo (uma instância, como o limitador da plataforma).
@@ -39,4 +39,4 @@ export function criarLimiteDeFalhas(max = 10, janelaMs = 5 * 60_000): LimiteDeFa
   };
 }
 
-export const chaveDeLogin = (ip: string, codigo: string, email: string): string => `${ip}|${codigo.toLowerCase()}|${email.toLowerCase()}`;
+export const chaveDeLogin = (ip: string, email: string): string => `${ip}|${email.trim().toLowerCase()}`;

@@ -21,6 +21,8 @@
  * - v1.0.34 (0102, ADR 0075; R-20261124-191902): mais 4 sa_* do portal (ler e gravar o cadastro da empresa, quem sou e a
  *   troca de senha do super-admin), 46 no total.
  * - v1.0.35, item 3 (0103): mais 3 sa_* do portal (reautenticar, falha e gravação da senha do admin do cliente), 49 no total.
+ * - v1.0.44, T-0211 (0113, ADR 0079, RN-CORE-82): mais 1 sa_* do portal (sa_marcar_uso_portal, a marca de uso que saiu da
+ *   sa_sessao_valida, agora só leitura e com criada_em e ultimo_uso_em), 50 no total.
  * - T-0093 (0039, ADR 0031): as 12 sa_* do portal só com e-mail e senha substituem as 20 da 0035 (as 14 do convite/TOTP/
  *   desafio não existem mais); criar_super_admin e provisionar_tenant (deploy) são SECURITY INVOKER sem EXECUTE para app,
  *   worker ou portal; as 3 tabelas novas do portal entram na varredura "nenhum privilégio efetivo em tabela" do portal.
@@ -50,6 +52,11 @@ const SA = 'portal config. (ADR 0029/0031): confere a sessão; tabelas só por f
  */
 const DEFINER_REVISADAS: Record<string, string> = {
   'plataforma.tenant_por_codigo(p_codigo text)': 'login: resolve o tenant pelo código antes do contexto; devolve só id, nome, fuso, status',
+  // T-0209 (0111, ADR 0078 D2): login só com e-mail e senha; a empresa vem do e-mail, antes do contexto
+  'plataforma.tenant_por_email(p_email text)':
+    'login: resolve a empresa pelo e-mail normalizado antes do contexto; 0 ou 1 linha, só o id e o status da EMPRESA viva (nunca id, nome ou hash do usuário)',
+  'plataforma.email_em_outra_empresa(p_email text)':
+    'cadastro e carga do ERP: só o booleano "vivo em OUTRO tenant"; sem contexto de tenant = 42501; provisório @sem-email.invalid e vazio = false',
   'integracao.autenticar_chave(p_hash text)':
     'Hub: única leitura sem tenant (ADR 0013); resolve a credencial pelo HMAC da chave; no máximo 1 linha, sem o hash; apagados = 0 linhas',
   // T-0078 (0024; R-20261105-001055-banco-dados): /v1/saude
@@ -127,12 +134,20 @@ const SA_PORTAL_0103: Record<string, string> = {
     'zera falhas, bloqueio, senha a trocar e temporária; sessao_versao + 1; revoga as sessões do app e do portal da conta; audita sem o hash',
 };
 
+/** v1.0.44, T-0211, 0113_core_sessao_inatividade (ADR 0079 D4, RN-CORE-82): a marca de uso do portal sai da sa_sessao_valida
+ * (agora só leitura) e vira função própria, chamada pela API só com `x-macuxi-uso: 1` (no máximo 1x/min) e no "Continuar". */
+const SA_PORTAL_0113: Record<string, string> = {
+  'plataforma.sa_marcar_uso_portal(p_sid uuid)':
+    `${SA}; grava ultimo_uso_em = now() só na sessão viva pedida (a régua da sa_sessao_valida) e devolve o valor; inválida 28000; ` +
+    'não confere inatividade nem teto (a API confere antes); nenhuma outra sessão muda',
+};
+
 /**
- * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 49 plataforma.sa_* — as 12 da 0039
+ * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 50 plataforma.sa_* — as 12 da 0039
  * (T-0093, ADR 0031: portal só com e-mail e senha; contrato R-20261107-150432-banco-dados), as 2 da 0042 (T-0094: o super-admin
  * redefine a senha do admin do cliente; R-20261108-001804-banco-dados), as 2 da 0058 (T-0158), a 1 da 0070 (ADR 0047), as 8 da 0072
  * (ADR 0052), as 2 da 0073 (rodapé legal), as 3 da 0081 (T-0181, SA_PORTAL_CARGA) e as 4 da 0083 (T-0182, SA_PORTAL_LOGO), as 3 da 0086
- * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados) e as 4 da 0102 (ADR 0075, SA_PORTAL_0102) e as 3 da 0103 (v1.0.35, SA_PORTAL_0103) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
+ * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados) e as 4 da 0102 (ADR 0075, SA_PORTAL_0102) e as 3 da 0103 (v1.0.35, SA_PORTAL_0103) e a 1 da 0113 (T-0211, SA_PORTAL_0113) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
  * o caso do papel deles reprova; se sair ou entrar uma sa_* sem revisão, este reprova.
  */
 const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
@@ -143,7 +158,8 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
     `${SA}; até 20 contas (super-admin e admins ativos de empresa ativa) com o hash; grava sa.login.consulta só com a contagem`,
   'plataforma.sa_abrir_sessao_portal(p jsonb)': `${SA}; reconfere cada conta antes de abrir; 1 empresa = já escolhida; teto 8 h`,
   'plataforma.sa_escolher_empresa(p_sid uuid, p_tenant uuid)': `${SA}; só admin_cliente, só tenant da lista, reconferindo admin e empresa`,
-  'plataforma.sa_sessao_valida(p_sid uuid)': `${SA}; (tipo, super_admin_id, tenant_id, usuario_id, expira_em); cliente rebaixado cai na hora`,
+  'plataforma.sa_sessao_valida(p_sid uuid)':
+    `${SA}; só leitura desde a 0113 (não grava ultimo_uso_em); (tipo, super_admin_id, tenant_id, usuario_id, expira_em, sem_filial, criada_em, ultimo_uso_em); cliente rebaixado cai na hora`,
   'plataforma.sa_revogar(p_sid uuid)': `${SA}; revoga a sessão`,
   'plataforma.sa_auditar(p jsonb)': `${SA}; 1 linha append-only na auditoria_plataforma, com ator_tipo e usuario_id`,
   'plataforma.sa_listar_tenants(p_sid uuid)': `${SA}; super-admin todas; cliente só as da sessão`,
@@ -191,6 +207,7 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
   ...SA_PORTAL_OCULTAR_MARCA,
   ...SA_PORTAL_0102,
   ...SA_PORTAL_0103,
+  ...SA_PORTAL_0113,
   // ADR 0047 (0086_plataforma_planos_troca_licencas; planos e licenças, telas 2 a 6 do portal; R-20261115-123000, item 1).
   // A licencas_do_tenant() é SECURITY INVOKER (só o macuxi_app, sob RLS): não entra aqui; se virar DEFINER, o caso do papel
   // da aplicação reprova.
@@ -298,6 +315,11 @@ const INDICES_UNICOS_GLOBAIS: Record<string, string> = {
   // plataforma.diagnostico_protocolo_seq; o macuxi_app não tem INSERT na coluna. CONDIÇÃO: cai se o protocolo vier do aparelho/tenant.
   'plataforma.diagnostico_protocolo_uk':
     'protocolo só da plataforma.diagnostico_protocolo_seq (sem INSERT do app na coluna); nenhum tenant escolhe o valor, colisão impossível, nada a descobrir de outro tenant',
+  // T-0209 (0111, ADR 0078 D1/D2): 1 usuário = 1 empresa, decisão do dono do produto (R-20261128-002948). A colisão revela só
+  // "o e-mail existe em outra empresa" ao admin que cadastra (409 USUARIO_EMAIL_EM_OUTRA_EMPRESA, auditado); o login não vira
+  // oráculo (mesma resposta e mesmo tempo). Parcial: fora o apagado e o provisório @sem-email.invalid (RN-CORE-58).
+  'core.usuario_email_global_uk':
+    'e-mail normalizado único entre as empresas (ADR 0078, decisão do dono); a colisão só aparece ao admin no cadastro (409 auditado), nunca no login',
 };
 
 type Definer = { assinatura: string; config: string[] | null; publico: boolean };
