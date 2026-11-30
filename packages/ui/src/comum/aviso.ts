@@ -7,11 +7,15 @@
 
 export const PREFIXOS_DE_AVISO = ['Erro', 'Aviso', 'Atenção', 'Pronto', 'Sucesso'] as const;
 
-const PREFIXO = /^\s*(erro|aviso|aten[cç][aã]o|pronto|sucesso)\s*[.:!]/i;
+/** Sem acento e em minúsculas: "Atenção" e "Atencao" contam igual. */
+const semAcento = (texto: string): string => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Montada da lista acima (RD-3815: uma fonte só). */
+const PREFIXO = new RegExp(`^\\s*(${PREFIXOS_DE_AVISO.map(semAcento).join('|')})\\s*[.:!]`);
 
 /** O texto começa por um prefixo de aviso ("Erro.", "Atenção:", "Sucesso!" …)? */
 export function temPrefixoDeAviso(texto: string): boolean {
-  return PREFIXO.test(texto);
+  return PREFIXO.test(semAcento(texto));
 }
 
 /** O texto do começo do aviso (string, número ou lista deles; para no primeiro elemento React). */

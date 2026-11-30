@@ -333,11 +333,12 @@ export function Chip({
  * Aviso em faixa. `anunciar` (T-0088): o leitor de tela lê o aviso quando ele aparece ou muda (região viva educada no
  * Android); use nos avisos que surgem sozinhos (sem sinal, índice sendo organizado, falha), não nos fixos da tela.
  * T-0209 (ADR 0078 D6): o texto não começa por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."; em desenvolvimento
- * o Banner acusa no console (`temPrefixoDeAviso`).
+ * o Banner acusa no console (`temPrefixoDeAviso`). Atenção em `warning` no `warningBg` (6,38:1; MC-2097), igual ao
+ * `toneColors.warning` e ao `Notice` da web.
  */
 export function Banner({ children, icon = 'wifiOff', tone = 'warning', testID, anunciar = false }: { children: ReactNode; icon?: IconName; tone?: 'warning' | 'success' | 'danger'; testID?: string; anunciar?: boolean }) {
   acusarPrefixoDeAviso(children, 'Banner');
-  const c = tone === 'warning' ? { bg: colors.warningBg, fg: colors.warningInk } : tone === 'success' ? { bg: colors.successBg, fg: colors.success } : { bg: colors.dangerBg, fg: colors.danger };
+  const c = tone === 'warning' ? { bg: colors.warningBg, fg: colors.warning } : tone === 'success' ? { bg: colors.successBg, fg: colors.success } : { bg: colors.dangerBg, fg: colors.danger };
   return (
     <View testID={testID} style={[styles.banner, { backgroundColor: c.bg }]} {...(anunciar ? { accessible: true, accessibilityLiveRegion: 'polite' as const } : {})}>
       <View style={{ marginTop: 1 }}>

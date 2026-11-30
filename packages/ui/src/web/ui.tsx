@@ -336,19 +336,25 @@ export function Button({ variant = 'secondary', className, size = 'md', ...rest 
 
 /* ---------- avisos ---------- */
 
-export type NoticeTone = 'success' | 'warning' | 'danger' | 'info';
+/**
+ * `destaque` (MC-2098): Azul noite no Azul suave (#1E3350 no #DFE2E6, 9,83:1), o par do destaque da marca. Para a
+ * confirmação neutra que não é sucesso ("enviamos as instruções", "Senha criada." na volta ao login); nunca verde.
+ * Ícone de informação e `role="status"`. Igual ao `toneColors.accent` do app.
+ */
+export type NoticeTone = 'success' | 'warning' | 'danger' | 'info' | 'destaque';
 
 const NOTICE: Record<NoticeTone, string> = {
   success: 'text-success bg-success-soft',
   warning: 'text-warning bg-warning-soft',
   danger: 'text-danger bg-danger-soft',
   info: 'text-ink-3 bg-neutral-soft',
+  destaque: 'text-accent-ink bg-accent-soft',
 };
 
 /** T-0209 (ADR 0078 D6): o texto não começa por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."; em desenvolvimento o Notice acusa no console. */
 export function Notice({ tone, children, onClose, className }: { tone: NoticeTone; children: ReactNode; onClose?: () => void; className?: string }) {
   acusarPrefixoDeAviso(children, 'Notice');
-  const Icon = tone === 'success' ? IconCheck : tone === 'info' ? IconInfo : IconAlert;
+  const Icon = tone === 'success' ? IconCheck : tone === 'info' || tone === 'destaque' ? IconInfo : IconAlert;
   return (
     <div role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} className={cx('flex items-start gap-2 rounded-[10px] px-3 py-2.5 text-[15px]', NOTICE[tone], className)}>
       <Icon size={15} className="mt-[2px] shrink-0" />

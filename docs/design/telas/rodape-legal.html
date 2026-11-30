@@ -48,7 +48,6 @@
   .mfaixa .div { width: 1px; height: 24px; background: rgba(201, 206, 213, .4); }
   .mfaixa .area { font-weight: 700; font-size: 14px; color: var(--faixaSub); }
   .web h1 { margin: 0; font-weight: 700; font-size: 28px; line-height: 34px; }
-  .web .sub { font-size: 13px; color: var(--ink2); }
   .web form { display: flex; flex-direction: column; gap: 20px; }
   .web.portal form { gap: 16px; }
   .web .cp { display: flex; flex-direction: column; gap: 4px; }
@@ -118,7 +117,7 @@
       <div class="col"><div class="coluna">
         <div class="mfaixa"><img src="${LOGO}" alt="Macuxi Força de Vendas"><span class="div"></span><span class="area">Backoffice</span></div>
         <form>
-          <div style="display:flex;flex-direction:column;gap:4px"><h1>Entrar</h1><span class="sub">Use o seu e-mail e a sua senha.</span></div>
+          <h1>Entrar</h1>
           ${campoWeb('E-mail', 'marina@distribuidora.com.br')}
           ${campoWeb('Senha', '')}
           <div style="display:flex;flex-direction:column;gap:4px"><div class="btn">Entrar</div><div class="lk">Esqueci a senha</div></div>

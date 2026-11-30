@@ -1,6 +1,8 @@
 /**
  * T-0209 (ADR 0078 D6): aviso sem prefixo no Banner (mobile) e no Notice (web).
  */
+import { readFileSync } from 'node:fs';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MENSAGEM_ERRO_PADRAO } from '../web/erros';
@@ -63,5 +65,20 @@ describe('mensagens do próprio kit', () => {
   it('nenhuma mensagem do kit começa por prefixo', () => {
     const textos = [MENSAGEM_ERRO_PADRAO, ...Object.values(TEXTOS_RODAPE_LEGAL)];
     expect(textos.filter(temPrefixoDeAviso)).toEqual([]);
+  });
+});
+
+describe('cores dos avisos (MC-2097 e MC-2098)', () => {
+  const ler = (arq: string) => readFileSync(new URL(arq, import.meta.url), 'utf8');
+
+  it('Banner de atenção do app em warning (#7A4F00), não em warningInk', () => {
+    expect(ler('../mobile/ui.tsx')).toContain("tone === 'warning' ? { bg: colors.warningBg, fg: colors.warning }");
+  });
+
+  it("Notice da web tem o tom 'destaque' (Azul noite no Azul suave, ícone de informação, role status)", () => {
+    const src = ler('../web/ui.tsx');
+    expect(src).toContain("export type NoticeTone = 'success' | 'warning' | 'danger' | 'info' | 'destaque';");
+    expect(src).toContain("destaque: 'text-accent-ink bg-accent-soft',");
+    expect(src).toContain("tone === 'info' || tone === 'destaque' ? IconInfo");
   });
 });
