@@ -112,9 +112,10 @@ import { excedeElementos, MAX_PROBLEMAS_RESPOSTA } from './corpo';
 import { corpoBinarioDoDocumento, corpoDoDocumento, criarMemoEtag, ifNoneMatchAtende, TIPO_DOCUMENTO_PUBLICO } from './cache-publico';
 import { criarLimitador, recusarPorLimite } from './limitador';
 import { prepararSessaoWeb, SESSAO_WEB_PADRAO, type OpcoesSessaoWeb } from './sessao-web';
+import { registrarExpiracoesDaSessao } from './sessao-expiracao';
 import { registrarConector, ehRotaConector } from './conector';
 import { licencasDoBanco, licencasDoTenantNoBanco, motorDoTenant, type FonteLicencas, type FonteLicencasTenant, type LicencasUsuario } from './licencas';
-import { MODULOS_API } from './modulos';
+import { criarModulosApi } from './modulos';
 import { motorPermissoesDe, registroDeConsultas, transacaoTenant } from './outbox';
 import { registrarArquivos, type ArmazenamentoArquivos } from './arquivos';
 import { registrarAuditoria } from './auditoria';
@@ -310,7 +311,14 @@ function validar<S extends ZodTypeAny>(schema: S | undefined, valor: unknown, on
 }
 
 export function createApp(op: OpcoesApp = {}): FastifyInstance {
-  const modulos = op.modulos ?? MODULOS_API;
+  // T-0212 (ADR 0080): a reautenticação do super-admin na cópia da chave de API usa o banco do portal desta API
+  const modulos =
+    op.modulos ??
+    criarModulosApi({
+      portal: op.bancoPortal ?? null,
+      ...(op.fonteAcoesEmpresa ? { fonte: op.fonteAcoesEmpresa } : {}),
+      ...(op.relogio ? { relogio: op.relogio } : {}),
+    });
   const manifestos = modulos.map((m) => m.manifesto);
   // ADR 0012: na API real, toda consulta oferecida tem implementação (fixtures de teste podem trocar um módulo sem as dele)
   const problemas = [
@@ -383,6 +391,8 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   app.addHook('onRequest', async (req, reply) => {
     reply.header('x-request-id', req.id);
   });
+  // ADR 0079 D5: as expirações da sessão do BKO e do portal (`sessao_web` do Core) vão nos cabeçalhos `x-macuxi-expira-*`
+  const expiracoes = registrarExpiracoesDaSessao(app);
   // T-0094: a fábrica recebe o log do app (o `servidor.ts` monta a porta da configuração com ele)
   const logDoApp: LogRota = { info: (o, m) => app.log.info(o, m), warn: (o, m) => app.log.warn(o, m), error: (o, m) => app.log.error(o, m) };
   const email: ServicoEmail = typeof op.email === 'function' ? op.email(logDoApp) : (op.email ?? SERVICO_EMAIL_DESLIGADO);
@@ -464,6 +474,9 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
 
   const cabecalhos = (req: FastifyRequest): Record<string, string | undefined> =>
     Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
+  // quem entrou (BKO/app e portal), com as expirações da sessão web guardadas para os cabeçalhos da resposta (ADR 0079)
+  const autenticarDoTenant = async (req: FastifyRequest) => expiracoes.guardar(req, await autenticar(cabecalhos(req), acesso));
+  const autenticarNoPortal = async (req: FastifyRequest) => expiracoes.guardar(req, await autenticarPortal(cabecalhos(req), acessoPortal));
 
   /**
    * ADR 0029 §5: só nas rotas com `superAdmin`, o token do portal vale.
@@ -475,11 +488,11 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   type DoPortal = { quem: AcessoPortalAutenticado; usuario: UsuarioAutenticado; superAdmin: { id: string; sessao_id: string } | null };
   const portalDaRequisicao = async (req: FastifyRequest, modo: ModoSuperAdmin | undefined): Promise<DoPortal | null> => {
     if (!modo) return null;
-    const quem = await autenticarPortal(cabecalhos(req), acessoPortal);
+    const quem = await autenticarNoPortal(req);
     if (!quem) {
       if (modo === 'exige') {
         // usuário do tenant numa rota só do super-admin: 401 se nem login tiver, 403 se tiver
-        if (await autenticar(cabecalhos(req), acesso)) throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu perfil não tem acesso a esta ação.');
+        if (await autenticarDoTenant(req)) throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu perfil não tem acesso a esta ação.');
         throw new ErroHttp(401, 'NAO_AUTENTICADO', 'Faça login para continuar.');
       }
       return null;
@@ -511,11 +524,11 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     const doPortal = await portalDaRequisicao(req, modoSuperAdmin);
     // super-admin: autorização pela opção da rota, licença do tenant, carteira 'tenant'; admin do cliente: como um usuário do BKO
     const doSA = doPortal?.superAdmin ? { sa: doPortal.superAdmin, tenantId: doPortal.usuario.tenant_id } : null;
-    const token: UsuarioAutenticado | null = doPortal ? doPortal.usuario : await autenticar(cabecalhos(req), acesso);
+    const token: UsuarioAutenticado | null = doPortal ? doPortal.usuario : await autenticarDoTenant(req);
     if (!token) {
       // ADR 0029 §6: token do portal válido numa rota SEM a opção também é requisição do portal (recusada) e vai à auditoria
       if (!modoSuperAdmin) {
-        const quem = await autenticarPortal(cabecalhos(req), acessoPortal);
+        const quem = await autenticarNoPortal(req);
         if (quem) marcarPortal(req, { quem, tenantId: quem.tipo === 'admin_cliente' ? (quem.empresa?.tenant_id ?? null) : null });
       }
       throw new ErroHttp(401, 'NAO_AUTENTICADO', 'Faça login para continuar.');
@@ -729,7 +742,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   // T-0091: tudo do portal na conexão do macuxi_portal; sem ela, 503 antes de olhar o token
   // ADR 0048: uma consulta de CNPJ só (mesmo cache) para a rota de consulta e para a criação da empresa
   const consultaCnpj = op.consultaCnpj ?? consultaCnpjPadrao();
-  const autenticarDoPortal = async (req: FastifyRequest) => (bancoPortal ? autenticarPortal(cabecalhos(req), acessoPortal) : semPortal());
+  const autenticarDoPortal = async (req: FastifyRequest) => (bancoPortal ? autenticarNoPortal(req) : semPortal());
   registrarRotasPlataforma(app, {
     manifestos,
     agora: relogio,

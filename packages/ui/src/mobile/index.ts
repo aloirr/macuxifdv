@@ -92,3 +92,12 @@ export * from './cascata-rn';
 // FolhaVeiculo: a folha Veículo única do Catálogo e do Novo pedido (fiação sobre a FolhaCascata; parte pura no -estado)
 export * from './folha-veiculo-estado';
 export * from './folha-veiculo';
+// T-0204 (v1.0.44): rodapé legal da tela de Entrar (RodapeLegal; parte pura partesDoRodapeLegal, TEXTOS_RODAPE_LEGAL)
+export * from '../comum/rodape-legal';
+export * from './rodape-legal-rn';
+// T-0209 (ADR 0078 D6): aviso sem prefixo (temPrefixoDeAviso; o Banner acusa em desenvolvimento)
+export * from '../comum/aviso';
+// Regra 12 (30/11/2026): barra de ações presa ao pé da tela (BarraDeAcoes, na prop `rodape` da Screen; parte pura
+// ordenarAcoesDaBarra, conferirBarraDeAcoes, BARRA_DE_ACOES)
+export * from '../comum/barra-de-acoes';
+export * from './barra-de-acoes-rn';

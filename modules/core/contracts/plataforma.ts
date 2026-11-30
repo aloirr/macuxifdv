@@ -38,4 +38,4 @@ export const CODIGOS_PORTAL = {
   trocaSoSuperAdmin: 'TROCA_SO_SUPER_ADMIN',
 } as const;
 
-export const MENSAGEM_PORTAL_SENHA_A_TROCAR = 'Antes de entrar no portal, crie a sua senha no backoffice com o código da empresa.';
+export const MENSAGEM_PORTAL_SENHA_A_TROCAR = 'Antes de entrar no portal, crie a sua senha no backoffice.';

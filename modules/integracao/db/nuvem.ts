@@ -102,6 +102,9 @@ export const conector = integracao.table('conector', {
   aceita_cancelamento: boolean('aceita_cancelamento').notNull().default(false),
 });
 
+/** bytea do Postgres (Buffer no node-postgres). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
 /**
  * Chave de API (RN-INT-10): só o HMAC-SHA256(pepper, chave) em hex (64), único GLOBAL. Rotação = linha nova; no máximo 1
  * `atual` e 1 `anterior` não revogadas por Conector. Autenticação SEM tenant: `select * from integracao.autenticar_chave($1)`.
@@ -121,6 +124,10 @@ export const credencial = integracao.table('credencial', {
   revogada_por: uuid('revogada_por'),
   motivo_revogacao: text('motivo_revogacao'),
   ultimo_uso_em: quando('ultimo_uso_em'),
+  /** Cópia da chave (0114, ADR 0080, RN-INT-23): AES-256-GCM com a tag no fim; as três nulas ou as três preenchidas; revogada = nulas. */
+  chave_cifrada: bytea('chave_cifrada'),
+  chave_nonce: bytea('chave_nonce'),
+  versao_cifra: smallint('versao_cifra'),
 });
 
 /** Linha devolvida por `integracao.autenticar_chave(hash)` (no máximo 1; nunca traz o hash). */
@@ -496,9 +503,6 @@ export const ESTADOS_COLETA = ['solicitada', 'executando', 'concluida', 'falhou'
 export const CLASSES_FALHA_COLETA = ['credencial_recusada', 'transitoria', 'formato_mudou'] as const;
 /** Marcos do painel dos 30 dias: a coluna é `marco_<nome>_em` em `integracao.implantacao`. */
 export const MARCOS_IMPLANTACAO = ['primeira_completa', 'primeiro_pedido', 'primeiro_faturamento', 'reconciliacao', 'sem_alerta'] as const;
-
-/** bytea do Postgres (Buffer no node-postgres). */
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
 /** Configuração NÃO secreta da busca na API do ERP; uma viva por Conector. */
 export const conectorApi = integracao.table('conector_api', {

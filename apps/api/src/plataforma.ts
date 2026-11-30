@@ -17,7 +17,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import * as apiDoCore from '@macuxi/core/api';
-import { faltasNaSenha } from '@macuxi/core/contracts';
+import { CODIGOS_USUARIO, faltasNaSenha, MENSAGEM_EMAIL_EM_OUTRA_EMPRESA } from '@macuxi/core/contracts';
 import { hashSenha } from '@macuxi/db';
 import {
   APPS_COM_LOGIN,
@@ -284,6 +284,15 @@ const ehSemAdminNaEmpresaNova = (e: unknown): boolean => {
   return x?.code === '22023' && x.hint === 'RN-CORE-34';
 };
 
+/**
+ * Admin inicial com o e-mail de um usuário ativo de outra empresa (ADR 0078, D2 e D4; RN-CORE-32): o `insert into core.usuario`
+ * da `sa_provisionar_tenant` bate no índice global `core.usuario_email_global_uk` (23505). A transação volta inteira.
+ */
+const ehEmailEmOutraEmpresa = (e: unknown): boolean => {
+  const x = e as { code?: unknown; constraint?: unknown } | null;
+  return x?.code === '23505' && x.constraint === 'usuario_email_global_uk';
+};
+
 export interface DepsRotasPlataforma {
   manifestos: readonly Manifesto[];
   acesso: AcessoBanco;
@@ -392,6 +401,8 @@ export async function criarEmpresaNoPortal(
     bruto = await dep.fonte.provisionar(quem, entrada, e.simular, dep.acesso);
   } catch (erro) {
     if (ehSemAdminNaEmpresaNova(erro)) throw new ErroHttp(422, 'RN-CORE-34', 'Informe o administrador da empresa.', { campo: 'admin' });
+    // 409 da ADR 0078 (D4), com a frase do Core; o erro do banco (o `detail` leva o e-mail) não segue adiante nem vai ao log
+    if (ehEmailEmOutraEmpresa(erro)) throw new ErroHttp(409, CODIGOS_USUARIO.emailEmOutraEmpresa, MENSAGEM_EMAIL_EM_OUTRA_EMPRESA, { campo: 'admin.email' });
     throw erro;
   }
   const r = RespostaProvisionarPlataformaSchema.safeParse(bruto);
@@ -493,7 +504,6 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
       dados: {
         nome: alvo.nome,
         empresa_nome: empresa.razao_social,
-        codigo_empresa: empresa.codigo,
         login: alvo.email,
         senha: temporaria,
         validade_horas: VALIDADE_SENHA_PROVISORIA_HORAS,
