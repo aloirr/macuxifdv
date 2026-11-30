@@ -8,8 +8,8 @@
  * `aoTrocar`, o ⋮ "Mais opções" no topo à direita abre o menu com "Trocar foto"; sem ele, nada de ⋮.
  */
 import { colors, fonte, Icon, radius, shadow, TOUCH } from '@macuxi/ui/mobile';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, BackHandler, Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ROTULO_FECHAR_FOTO } from '@/lib/foto-pdv';
@@ -48,9 +48,10 @@ export interface PropsVisorDeFoto {
 export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImagem, conteudo, aoTrocar, aviso }: PropsVisorDeFoto) {
   const insets = useSafeAreaInsets();
   const [menuAberto, setMenuAberto] = useState(false);
+  const [alturaTopo, setAlturaTopo] = useState(0);
   return (
     <View style={[s.tela, { paddingBottom: insets.bottom }]} testID="visor-foto">
-      <View style={s.topo}>
+      <View style={s.topo} onLayout={(e: LayoutChangeEvent) => setAlturaTopo(e.nativeEvent.layout.height)} testID="visor-foto-topo">
         <Pressable onPress={aoFechar} hitSlop={12} style={({ pressed }) => (pressed ? s.fecharPressionado : null)} accessibilityRole="button" accessibilityLabel={ROTULO_FECHAR_FOTO} testID="visor-foto-fechar">
           <Icon name="close" size={22} color={colors.surface} />
         </Pressable>
@@ -72,7 +73,7 @@ export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImage
           <Text style={s.erro} testID="visor-foto-erro" accessibilityLiveRegion="polite">{estado.mensagem}</Text>
         )}
       </View>
-      {aoTrocar && menuAberto ? <MenuDoVisor aoFechar={() => setMenuAberto(false)} aoTrocar={aoTrocar} /> : null}
+      {aoTrocar && menuAberto ? <MenuDoVisor topo={topoDoMenu(alturaTopo)} aoFechar={() => setMenuAberto(false)} aoTrocar={aoTrocar} /> : null}
     </View>
   );
 }
@@ -86,12 +87,27 @@ export function BotaoMaisOpcoes({ aberto, aoAlternar }: { aberto: boolean; aoAlt
   );
 }
 
-/** Menu do ⋮, ancorado embaixo dele: só "Trocar foto". O toque fora fecha. */
-export function MenuDoVisor({ aoFechar, aoTrocar }: { aoFechar: () => void; aoTrocar: () => void }) {
+/** Onde o menu abre: logo abaixo do topo medido (fonte grande cresce o topo); antes da medida, a altura padrão. */
+export function topoDoMenu(alturaMedida: number): number {
+  return alturaMedida > 0 ? alturaMedida : ALTURA_TOPO_PADRAO;
+}
+
+/** Voltar do Android com o menu aberto: fecha só o menu (o visor continua). Devolve o que desliga a escuta. */
+export function escutarVoltarDoMenu(aoFechar: () => void): () => void {
+  const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+    aoFechar();
+    return true;
+  });
+  return () => sub.remove();
+}
+
+/** Menu do ⋮, ancorado embaixo do topo: só "Trocar foto". O toque fora e o voltar do Android fecham. */
+export function MenuDoVisor({ topo, aoFechar, aoTrocar }: { topo: number; aoFechar: () => void; aoTrocar: () => void }) {
+  useEffect(() => escutarVoltarDoMenu(aoFechar), [aoFechar]);
   return (
     <>
-      <Pressable style={s.foraDoMenu} onPress={aoFechar} accessibilityLabel="Fechar menu" testID="visor-foto-menu-fora" />
-      <View style={s.menu} testID="visor-foto-menu">
+      <Pressable style={s.foraDoMenu} onPress={aoFechar} accessibilityRole="button" accessibilityLabel="Fechar menu" testID="visor-foto-menu-fora" />
+      <View style={[s.menu, { top: topo }]} testID="visor-foto-menu">
         <Pressable
           onPress={() => {
             aoFechar();
@@ -193,8 +209,8 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
   );
 }
 
-/** Topo do visor (respiro de 14 + título e subtítulo): o menu do ⋮ abre logo abaixo. */
-const ALTURA_TOPO = 64;
+/** Topo do visor antes da medida (respiro de 14 + título e subtítulo, fonte padrão). */
+const ALTURA_TOPO_PADRAO = 64;
 
 const s = StyleSheet.create({
   tela: { flex: 1, backgroundColor: colors.ink },
@@ -204,7 +220,7 @@ const s = StyleSheet.create({
   mais: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   aviso: { ...fonte.body, fontSize: 14, color: colors.surface, paddingHorizontal: 20, paddingBottom: 8 },
   foraDoMenu: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  menu: { position: 'absolute', top: ALTURA_TOPO, right: 12, minWidth: 200, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 4, ...shadow.aviso },
+  menu: { position: 'absolute', right: 12, minWidth: 200, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 4, ...shadow.aviso },
   opcao: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TOUCH, paddingHorizontal: 16 },
   opcaoPressionada: { backgroundColor: colors.line },
   opcaoTexto: { ...fonte.semibold, fontSize: 16, color: colors.ink },
