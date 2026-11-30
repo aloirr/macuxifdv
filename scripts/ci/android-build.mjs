@@ -5,7 +5,7 @@
  * Node), para o nome do APK seguir a mesma regra dos builds anteriores.
  *
  * Reproduz o perfil do eas.json (`<variante>-<perfil>`): o `env` do perfil (APP_VARIANT, EXPO_PUBLIC_*), o Node do
- * perfil e o tipo do build (só APK). Versão do input (X.Y.Z) e versionCode:
+ * perfil e o tipo do build (perfil de APK; o AAB da Play sai do mesmo perfil). Versão do input (X.Y.Z) e versionCode:
  *   - informado: inteiro de 1 a 2100000000 (limite do Google Play);
  *   - vazio: derivado da versão, MAIOR*1000000 + MENOR*1000 + CORRECAO (1.0.8 → 1000008). Cresce com a versão, não
  *     depende do run e fica muito acima do versionCode dos APKs antigos feitos no EAS (conta da Expo desligada), então
@@ -16,6 +16,12 @@
  *
  * Conferência da assinatura:  apksigner verify --print-certs APK | ESPERADO=<sha> node scripts/ci/android-build.mjs certificado
  * Mostra no log o DN de cada assinante e uma linha com o SHA-256 e o resultado (públicos) e escreve em $GITHUB_OUTPUT (sha, conferido).
+ *
+ * AAB da Play (T-0221, ADR 0088; entrada `formato` do workflow):
+ *   keytool -printcert -jarfile AAB | node scripts/ci/android-build.mjs certificado-aab
+ *     SHA-256 do certificado da chave de UPLOAD (público) no log e em $GITHUB_OUTPUT (sha); vermelho se debug ou sem assinatura.
+ *   node scripts/ci/android-build.mjs target-sdk <AndroidManifest.xml...>
+ *     targetSdkVersion dos manifestos mesclados do build (o que vai ao AAB) ≥ TARGET_SDK_MINIMO; escreve em $GITHUB_OUTPUT (target_sdk).
  * Saída: 0 = ok; 2 = entrada inválida ou assinatura recusada (::error:: com o motivo).
  */
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -28,6 +34,8 @@ export const VARIANTES = ['campo', 'gestao'];
 /** Perfis do eas.json que o workflow aceita (o sufixo de `<variante>-<perfil>`), com o canal do nome do build. */
 export const PERFIS = { producao: 'producao' };
 export const VERSION_CODE_MAX = 2_100_000_000;
+/** targetSdkVersion mínimo da Play para app novo e atualização (31/08/2026); sobe aqui quando a Play subir. */
+export const TARGET_SDK_MINIMO = 36;
 const NOME_VAR = /^[A-Z_][A-Z0-9_]*$/;
 
 /** versionCode do input ou derivado da versão (função pura). Lança Error com o motivo. */
@@ -64,7 +72,11 @@ export function perfilDoEas(easJson, variante, perfil) {
     const b = builds[n];
     return { ...acc, ...b, env: { ...acc.env, ...b.env }, android: { ...acc.android, ...b.android } };
   }, { env: {}, android: {} });
-  if (p.android.buildType !== 'apk') throw new Error(`perfil ${nome}: android.buildType "${p.android.buildType ?? '(vazio)'}"; o workflow só gera APK`);
+  if (p.android.buildType !== 'apk') {
+    throw new Error(`perfil ${nome}: android.buildType "${p.android.buildType ?? '(vazio)'}"; o perfil tem de ser de APK (o AAB sai do mesmo perfil pela entrada formato)`);
+  }
+  // o canal (apk | loja) é do formato do workflow, nunca do perfil (ADR 0088)
+  if (Object.hasOwn(p.env, 'EXPO_PUBLIC_CANAL')) throw new Error(`perfil ${nome}: env EXPO_PUBLIC_CANAL não pode vir do eas.json (o canal sai do formato do workflow)`);
   if (p.env.APP_VARIANT !== variante) throw new Error(`perfil ${nome}: env.APP_VARIANT "${p.env.APP_VARIANT ?? '(vazio)'}" não é ${variante}`);
   for (const [k, v] of Object.entries(p.env)) {
     if (!NOME_VAR.test(k) || typeof v !== 'string' || /[\r\n]/.test(v)) throw new Error(`perfil ${nome}: env ${k} inválida (nome em MAIÚSCULAS e valor de uma linha)`);
@@ -103,7 +115,64 @@ export function certificadoDoApk(saida, esperado) {
   return { sha, conferido: normal ? 'igual ao esperado' : 'sem valor esperado: confira com o do expo.dev', dns };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'certificado') {
+/**
+ * SHA-256 do certificado que assinou o AAB, na saída de `keytool -printcert -jarfile` (função pura). O AAB vai à Play
+ * assinado com a chave de UPLOAD (ADR 0088); a Play assina o app com a chave de assinatura. Lança Error com o motivo.
+ */
+export function certificadoDoAab(saida) {
+  const texto = String(saida ?? '');
+  if (/CN=Android Debug/.test(texto)) throw new Error('o AAB saiu com o certificado de debug');
+  // um bloco por assinante ("Signer #n:"); o certificado do assinante é o primeiro da cadeia do bloco
+  const blocos = /^Signer #\d+:/m.test(texto) ? texto.split(/^Signer #\d+:/m).slice(1) : [texto];
+  const primeiro = (b) => /^\s*SHA256:\s*((?:[0-9A-F]{2}:){31}[0-9A-F]{2})\s*$/im.exec(b)?.[1].replace(/:/g, '').toLowerCase();
+  const shas = [...new Set(blocos.map(primeiro).filter(Boolean))];
+  if (shas.length === 0) throw new Error('keytool não mostrou o SHA-256 do certificado (AAB sem assinatura?)');
+  if (shas.length > 1) throw new Error(`assinantes com certificados diferentes: ${shas.join(', ')}`);
+  const donos = texto.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^(Owner|Proprietário|Dono):/i.test(l));
+  return { sha: shas[0], donos };
+}
+
+/**
+ * targetSdkVersion dos manifestos mesclados (função pura): os que trazem o atributo têm de ser todos ≥ `minimo` e ao menos um
+ * tem de trazer. Devolve o menor valor encontrado. Lança Error com o motivo.
+ */
+export function targetSdkDosManifestos(textos, minimo = TARGET_SDK_MINIMO) {
+  const valores = textos.flatMap((t) => [...String(t ?? '').matchAll(/android:targetSdkVersion\s*=\s*"(\d+)"/g)].map((m) => Number(m[1])));
+  if (valores.length === 0) throw new Error('nenhum manifesto mesclado do release traz android:targetSdkVersion');
+  const menor = Math.min(...valores);
+  if (menor < minimo) throw new Error(`targetSdkVersion ${menor} abaixo do mínimo da Play (${minimo}): suba o SDK do Expo ou o android.targetSdkVersion`);
+  return menor;
+}
+
+const principal = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const falhar = (titulo, err) => {
+  console.log(`::error title=${titulo}::${err instanceof Error ? err.message : String(err)}`);
+  process.exit(2);
+};
+
+if (principal && process.argv[2] === 'certificado-aab') {
+  const saida = readFileSync(0, 'utf8');
+  try {
+    const c = certificadoDoAab(saida);
+    for (const l of c.donos) console.log(l);
+    console.log(`SHA-256 do certificado de upload: ${c.sha}`);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${c.sha}\n`);
+  } catch (err) {
+    // a saída do keytool -printcert só tem certificados públicos: vai inteira ao log
+    console.log(saida.trim() || '(keytool sem saída)');
+    falhar('assinatura do AAB', err);
+  }
+} else if (principal && process.argv[2] === 'target-sdk') {
+  try {
+    const arquivos = process.argv.slice(3);
+    if (arquivos.length === 0) throw new Error('nenhum AndroidManifest.xml mesclado do release encontrado no build');
+    const menor = targetSdkDosManifestos(arquivos.map((a) => readFileSync(a, 'utf8')));
+    console.log(`targetSdkVersion ${menor} (mínimo da Play ${TARGET_SDK_MINIMO}) em ${arquivos.length} manifesto(s)`);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `target_sdk=${menor}\n`);
+  } catch (err) {
+    falhar('targetSdkVersion', err);
+  }
+} else if (principal && process.argv[2] === 'certificado') {
   const saida = readFileSync(0, 'utf8');
   try {
     const c = certificadoDoApk(saida, process.env.ESPERADO);
@@ -113,10 +182,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } catch (err) {
     // a saída do apksigner só tem certificados e erros de verificação (nada secreto): vai inteira ao log
     console.log(saida.trim() || '(apksigner sem saída)');
-    console.log(`::error title=assinatura::${err instanceof Error ? err.message : String(err)}`);
-    process.exit(2);
+    falhar('assinatura', err);
   }
-} else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+} else if (principal) {
   const raiz = fileURLToPath(new URL('../../', import.meta.url));
   try {
     const easJson = JSON.parse(readFileSync(resolve(raiz, 'apps/mobile/eas.json'), 'utf8'));
@@ -128,7 +196,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`[android-build] ${plano.nome}: perfil ${plano.perfilEas}, versionCode ${plano.versionCode}, Node ${plano.node || '(do .nvmrc)'}`);
     console.log(`[android-build] env do perfil: ${Object.keys(plano.env).join(', ')}`);
   } catch (err) {
-    console.log(`::error title=android build::${err instanceof Error ? err.message : String(err)}`);
-    process.exit(2);
+    falhar('android build', err);
   }
 }

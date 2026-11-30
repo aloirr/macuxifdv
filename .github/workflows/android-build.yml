@@ -16,6 +16,14 @@ name: android build
 #                               ubuntu-latest-4-cores só com larger runner, que exige organização Team/Enterprise)
 #   ANDROID_CERT_SHA256_CAMPO / ANDROID_CERT_SHA256_GESTAO   SHA-256 esperado do certificado da keystore; se
 #                               existir e não bater, o build fica vermelho.
+# Formato (T-0221, ADR 0088): apk (padrão, o de sempre), aab (Play Store) ou ambos.
+#   apk: assembleRelease com EXPO_PUBLIC_CANAL=apk, assinado com a keystore do EAS (secrets acima); artefato <nome>.
+#   aab: bundleRelease com EXPO_PUBLIC_CANAL=loja, assinado com a chave de UPLOAD da Play (a keystore do EAS é a chave de
+#        assinatura do app no Play App Signing, enviada pelo dono do produto via PEPK); artefato <nome>-aab com <nome>.aab;
+#        targetSdkVersion conferido (≥ TARGET_SDK_MINIMO do android-build.mjs). Secrets por variante (_CAMPO/_GESTAO):
+#   ANDROID_UPLOAD_KEYSTORE_BASE64_*  ANDROID_UPLOAD_KEYSTORE_PASSWORD_*  ANDROID_UPLOAD_KEY_ALIAS_*  ANDROID_UPLOAD_KEY_PASSWORD_*
+#   O envio do .aab ao Play Console é manual. O canal entra no bundle JS: o bundle é refeito em cada formato
+#   (createBundleReleaseJsAndAssets --rerun) e o cache do Metro é separado por canal.
 
 on:
   workflow_dispatch:
@@ -39,13 +47,18 @@ on:
         type: string
         required: false
         default: ''
+      formato:
+        description: 'apk (link do BKO), aab (Play Store) ou ambos'
+        type: choice
+        options: [apk, aab, ambos]
+        default: apk
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: ${{ matrix.variante }} v${{ inputs.versao }} (${{ inputs.perfil }})
+    name: ${{ matrix.variante }} v${{ inputs.versao }} (${{ inputs.perfil }}, ${{ inputs.formato }})
     runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 90
     concurrency:
@@ -60,6 +73,7 @@ jobs:
       VERSAO: ${{ inputs.versao }}
       PERFIL: ${{ inputs.perfil }}
       VERSION_CODE_INFORMADO: ${{ inputs.version_code }}
+      FORMATO: ${{ inputs.formato }}
       # sufixo dos secrets e variáveis da variante (CAMPO ou GESTAO); nunca cai no conjunto da outra variante
       SUFIXO: ${{ matrix.variante == 'campo' && 'CAMPO' || 'GESTAO' }}
     steps:
@@ -70,13 +84,25 @@ jobs:
           KS_PASSWORD: ${{ secrets[format('ANDROID_KEYSTORE_PASSWORD_{0}', env.SUFIXO)] }}
           KEY_ALIAS: ${{ secrets[format('ANDROID_KEY_ALIAS_{0}', env.SUFIXO)] }}
           KEY_PASSWORD: ${{ secrets[format('ANDROID_KEY_PASSWORD_{0}', env.SUFIXO)] }}
+          UP_BASE64: ${{ secrets[format('ANDROID_UPLOAD_KEYSTORE_BASE64_{0}', env.SUFIXO)] }}
+          UP_PASSWORD: ${{ secrets[format('ANDROID_UPLOAD_KEYSTORE_PASSWORD_{0}', env.SUFIXO)] }}
+          UP_ALIAS: ${{ secrets[format('ANDROID_UPLOAD_KEY_ALIAS_{0}', env.SUFIXO)] }}
+          UP_KEY_PASSWORD: ${{ secrets[format('ANDROID_UPLOAD_KEY_PASSWORD_{0}', env.SUFIXO)] }}
           GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           FALTAM=()
-          [ -n "$KS_BASE64" ] || FALTAM+=("ANDROID_KEYSTORE_BASE64_$SUFIXO")
-          [ -n "$KS_PASSWORD" ] || FALTAM+=("ANDROID_KEYSTORE_PASSWORD_$SUFIXO")
-          [ -n "$KEY_ALIAS" ] || FALTAM+=("ANDROID_KEY_ALIAS_$SUFIXO")
-          [ -n "$KEY_PASSWORD" ] || FALTAM+=("ANDROID_KEY_PASSWORD_$SUFIXO")
+          if [ "$FORMATO" != aab ]; then
+            [ -n "$KS_BASE64" ] || FALTAM+=("ANDROID_KEYSTORE_BASE64_$SUFIXO")
+            [ -n "$KS_PASSWORD" ] || FALTAM+=("ANDROID_KEYSTORE_PASSWORD_$SUFIXO")
+            [ -n "$KEY_ALIAS" ] || FALTAM+=("ANDROID_KEY_ALIAS_$SUFIXO")
+            [ -n "$KEY_PASSWORD" ] || FALTAM+=("ANDROID_KEY_PASSWORD_$SUFIXO")
+          fi
+          if [ "$FORMATO" != apk ]; then
+            [ -n "$UP_BASE64" ] || FALTAM+=("ANDROID_UPLOAD_KEYSTORE_BASE64_$SUFIXO")
+            [ -n "$UP_PASSWORD" ] || FALTAM+=("ANDROID_UPLOAD_KEYSTORE_PASSWORD_$SUFIXO")
+            [ -n "$UP_ALIAS" ] || FALTAM+=("ANDROID_UPLOAD_KEY_ALIAS_$SUFIXO")
+            [ -n "$UP_KEY_PASSWORD" ] || FALTAM+=("ANDROID_UPLOAD_KEY_PASSWORD_$SUFIXO")
+          fi
           [ -n "$GOOGLE_SERVICES" ] || FALTAM+=("GOOGLE_SERVICES_JSON_BASE64")
           if [ "${#FALTAM[@]}" -gt 0 ]; then
             echo "::error title=secrets ausentes::Crie em Settings → Secrets and variables → Actions: ${FALTAM[*]}"
@@ -135,15 +161,18 @@ jobs:
           echo "NDK preservado: $(ls "$NDK_DIR" 2>/dev/null | tr '\n' ' ')"
           df -h /
 
-      # Metro: os.tmpdir()/metro-cache. Chave por variante (o bundle muda com APP_VARIANT) + lockfile + commit.
+      # Metro: os.tmpdir()/metro-cache, com TMPDIR por canal no gradlew (o EXPO_PUBLIC_CANAL entra no bundle JS; um canal
+      # nunca reaproveita a transformação do outro). Chave por variante (o bundle muda com APP_VARIANT) + lockfile + commit.
       - name: cache do Metro
         uses: actions/cache@v4
         with:
-          path: /tmp/metro-cache
-          key: metro-v1-${{ matrix.variante }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/canal-apk/metro-cache
+            ${{ runner.temp }}/canal-loja/metro-cache
+          key: metro-v2-${{ matrix.variante }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            metro-v1-${{ matrix.variante }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            metro-v1-${{ matrix.variante }}-
+            metro-v2-${{ matrix.variante }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            metro-v2-${{ matrix.variante }}-
 
       # A versão do input entra no app.config.ts pelo versao.json (só no runner) e o google-services.json pelo caminho
       # da variável GOOGLE_SERVICES_JSON.
@@ -191,32 +220,63 @@ jobs:
       - name: keystore
         env:
           KS_BASE64: ${{ secrets[format('ANDROID_KEYSTORE_BASE64_{0}', env.SUFIXO)] }}
+          UP_BASE64: ${{ secrets[format('ANDROID_UPLOAD_KEYSTORE_BASE64_{0}', env.SUFIXO)] }}
         run: |
           umask 077
-          printf '%s' "$KS_BASE64" | base64 --decode > "$RUNNER_TEMP/keystore.jks"
-          [ -s "$RUNNER_TEMP/keystore.jks" ] || { echo '::error title=keystore::o base64 da keystore decodificou vazio'; exit 1; }
+          if [ "$FORMATO" != aab ]; then
+            printf '%s' "$KS_BASE64" | base64 --decode > "$RUNNER_TEMP/keystore.jks"
+            [ -s "$RUNNER_TEMP/keystore.jks" ] || { echo '::error title=keystore::o base64 da keystore decodificou vazio'; exit 1; }
+          fi
+          if [ "$FORMATO" != apk ]; then
+            printf '%s' "$UP_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+            [ -s "$RUNNER_TEMP/upload.jks" ] || { echo '::error title=keystore::o base64 da chave de upload decodificou vazio'; exit 1; }
+          fi
 
+      # O bundle JS é refeito (--rerun) porque o EXPO_PUBLIC_CANAL não é entrada do gradle: sem isso, o build cache ou o
+      # build anterior do job entregariam o bundle do outro canal.
       - name: gradlew assembleRelease
+        if: ${{ inputs.formato != 'aab' }}
         working-directory: apps/mobile/android
         env:
+          EXPO_PUBLIC_CANAL: apk
+          TMPDIR: ${{ runner.temp }}/canal-apk
           KS_PASSWORD: ${{ secrets[format('ANDROID_KEYSTORE_PASSWORD_{0}', env.SUFIXO)] }}
           KEY_ALIAS: ${{ secrets[format('ANDROID_KEY_ALIAS_{0}', env.SUFIXO)] }}
           KEY_PASSWORD: ${{ secrets[format('ANDROID_KEY_PASSWORD_{0}', env.SUFIXO)] }}
         run: |
-          ./gradlew assembleRelease --build-cache --no-daemon \
+          mkdir -p "$TMPDIR"
+          ./gradlew assembleRelease --build-cache --no-daemon createBundleReleaseJsAndAssets --rerun \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/keystore.jks" \
             -Pandroid.injected.signing.store.password="$KS_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
+      - name: gradlew bundleRelease
+        if: ${{ inputs.formato != 'apk' }}
+        working-directory: apps/mobile/android
+        env:
+          EXPO_PUBLIC_CANAL: loja
+          TMPDIR: ${{ runner.temp }}/canal-loja
+          UP_PASSWORD: ${{ secrets[format('ANDROID_UPLOAD_KEYSTORE_PASSWORD_{0}', env.SUFIXO)] }}
+          UP_ALIAS: ${{ secrets[format('ANDROID_UPLOAD_KEY_ALIAS_{0}', env.SUFIXO)] }}
+          UP_KEY_PASSWORD: ${{ secrets[format('ANDROID_UPLOAD_KEY_PASSWORD_{0}', env.SUFIXO)] }}
+        run: |
+          mkdir -p "$TMPDIR"
+          ./gradlew bundleRelease --build-cache --no-daemon createBundleReleaseJsAndAssets --rerun \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+            -Pandroid.injected.signing.store.password="$UP_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$UP_ALIAS" \
+            -Pandroid.injected.signing.key.password="$UP_KEY_PASSWORD"
+
       - name: apagar keystore
         if: ${{ always() }}
-        run: rm -f "$RUNNER_TEMP/keystore.jks" "$RUNNER_TEMP/google-services.json"
+        run: rm -f "$RUNNER_TEMP/keystore.jks" "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/google-services.json"
 
       # Só o DN e o SHA-256 (públicos) vão ao log, e o SHA-256 vai ao resumo. A conferência (formatos do apksigner e
       # motivos de vermelho) é do scripts/ci/android-build.mjs certificado.
       - name: conferir assinatura
         id: apk
+        if: ${{ inputs.formato != 'aab' }}
         env:
           ESPERADO: ${{ vars[format('ANDROID_CERT_SHA256_{0}', env.SUFIXO)] }}
         run: |
@@ -233,6 +293,7 @@ jobs:
           echo "caminho=$APK" >> "$GITHUB_OUTPUT"
 
       - name: resumo do APK
+        if: ${{ inputs.formato != 'aab' }}
         env:
           APK: ${{ steps.apk.outputs.caminho }}
           SHA: ${{ steps.apk.outputs.sha }}
@@ -247,8 +308,47 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.formato != 'aab' }}
         with:
           name: ${{ steps.plano.outputs.nome }}
           path: ${{ steps.apk.outputs.caminho }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # AAB (ADR 0088): assinado com a chave de UPLOAD (o SHA-256 dela vai ao resumo; o Play Console mostra o mesmo em
+      # "Certificado da chave de upload") e targetSdkVersion dos manifestos mesclados do release (o que vai ao bundle).
+      - name: conferir AAB (assinatura e targetSdkVersion)
+        id: aab
+        if: ${{ inputs.formato != 'apk' }}
+        run: |
+          ORIGEM=apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          [ -f "$ORIGEM" ] || { echo "::error title=aab::não achei $ORIGEM"; exit 1; }
+          AAB="$RUNNER_TEMP/$NOME_BUILD.aab"
+          mv "$ORIGEM" "$AAB"
+          keytool -printcert -jarfile "$AAB" | node scripts/ci/android-build.mjs certificado-aab
+          mapfile -t MANIFESTOS < <(find apps/mobile/android/app/build/intermediates -name AndroidManifest.xml -path '*release*' \( -path '*merged_manifest*' -o -path '*bundle_manifest*' \))
+          node scripts/ci/android-build.mjs target-sdk "${MANIFESTOS[@]}"
+          echo "caminho=$AAB" >> "$GITHUB_OUTPUT"
+
+      - name: resumo do AAB
+        if: ${{ inputs.formato != 'apk' }}
+        env:
+          AAB: ${{ steps.aab.outputs.caminho }}
+          SHA: ${{ steps.aab.outputs.sha }}
+          TARGET_SDK: ${{ steps.aab.outputs.target_sdk }}
+        run: |
+          {
+            echo "### $NOME_BUILD.aab"
+            echo
+            echo "- versionName $VERSAO, versionCode $VERSION_CODE, perfil $VARIANTE-$PERFIL, canal loja"
+            echo "- tamanho: $(du -h "$AAB" | cut -f1), targetSdkVersion $TARGET_SDK"
+            echo "- SHA-256 do certificado de upload: \`$SHA\` (confira com o do Play Console)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.formato != 'apk' }}
+        with:
+          name: ${{ steps.plano.outputs.nome }}-aab
+          path: ${{ steps.aab.outputs.caminho }}
           if-no-files-found: error
           retention-days: 30

@@ -2,7 +2,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { certificadoDoApk, perfilDoEas, planoDoBuild, VERSION_CODE_MAX, versionCodeDe } from './android-build.mjs';
+import {
+  certificadoDoAab,
+  certificadoDoApk,
+  perfilDoEas,
+  planoDoBuild,
+  TARGET_SDK_MINIMO,
+  targetSdkDosManifestos,
+  VERSION_CODE_MAX,
+  versionCodeDe,
+} from './android-build.mjs';
 
 const ler = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const EAS = JSON.parse(ler('apps/mobile/eas.json'));
@@ -25,7 +34,7 @@ test('versionCode: derivado da versão (cresce com ela) ou o informado, sempre d
   assert.equal(versionCodeDe('1.1000.0', '42'), 42, 'fora da faixa, o informado resolve');
 });
 
-test('perfil: o env do eas.json de cada variante, com o Node herdado do base e só APK', () => {
+test('perfil: o env do eas.json de cada variante, com o Node herdado do base, perfil de APK e sem canal', () => {
   for (const variante of ['campo', 'gestao']) {
     const p = perfilDoEas(EAS, variante, 'producao');
     assert.equal(p.nome, `${variante}-producao`);
@@ -37,11 +46,15 @@ test('perfil: o env do eas.json de cada variante, com o Node herdado do base e s
   assert.throws(() => perfilDoEas(EAS, 'promotor', 'producao'), /variante inválida/);
   assert.throws(() => perfilDoEas(EAS, 'campo', 'preview'), /perfil inválido/);
   const aab = { build: { 'campo-producao': { env: { APP_VARIANT: 'campo' }, android: { buildType: 'app-bundle' } } } };
-  assert.throws(() => perfilDoEas(aab, 'campo', 'producao'), /só gera APK/);
+  assert.throws(() => perfilDoEas(aab, 'campo', 'producao'), /perfil tem de ser de APK/);
   const trocada = { build: { 'campo-producao': { env: { APP_VARIANT: 'gestao' }, android: { buildType: 'apk' } } } };
   assert.throws(() => perfilDoEas(trocada, 'campo', 'producao'), /não é campo/);
   const injecao = { build: { 'campo-producao': { env: { APP_VARIANT: 'campo', X: 'a\nGITHUB_TOKEN=1' }, android: { buildType: 'apk' } } } };
   assert.throws(() => perfilDoEas(injecao, 'campo', 'producao'), /env X inválida/);
+  // o canal (apk | loja) sai do formato do workflow, nunca do eas.json (ADR 0088)
+  for (const variante of ['campo', 'gestao']) assert.ok(!Object.hasOwn(EAS.build[`${variante}-producao`].env ?? {}, 'EXPO_PUBLIC_CANAL'));
+  const comCanal = { build: { 'campo-producao': { env: { APP_VARIANT: 'campo', EXPO_PUBLIC_CANAL: 'loja' }, android: { buildType: 'apk' } } } };
+  assert.throws(() => perfilDoEas(comCanal, 'campo', 'producao'), /EXPO_PUBLIC_CANAL não pode vir do eas\.json/);
   const circular = { build: { 'campo-producao': { extends: 'a' }, a: { extends: 'campo-producao' } } };
   assert.throws(() => perfilDoEas(circular, 'campo', 'producao'), /circular/);
   assert.throws(() => perfilDoEas({ build: {} }, 'campo', 'producao'), /não existe/);
@@ -140,4 +153,82 @@ test('workflow: a assinatura é conferida pelo android-build.mjs, com a saída d
   assert.doesNotMatch(wf, /\^Signer #1/);
   assert.match(wf, /SHA: \$\{\{ steps\.apk\.outputs\.sha \}\}/);
   assert.match(wf, /CONFERIDO: \$\{\{ steps\.apk\.outputs\.conferido \}\}/);
+});
+
+// Saída real de `keytool -printcert -jarfile` (JDK 17+, certificado descartável; o hash é inventado).
+const HEX = (b) => Array(32).fill(b).join(':');
+const signer = (n, sha = HEX('AB'), dono = 'CN=Macuxi Upload, O=Macuxi FDV', cadeia = '') =>
+  [
+    `Signer #${n}:`, '', 'Certificate #1:', `Owner: ${dono}`, `Issuer: ${dono}`, 'Serial number: 1b9c594f1c0d7abf',
+    'Valid from: Mon Nov 30 18:10:08 AMT 2026 until: Wed Mar 10 18:10:08 AMT 2051', 'Certificate fingerprints:',
+    `\t SHA1: ${Array(20).fill('CD').join(':')}`, `\t SHA256: ${sha}`, 'Signature algorithm name: SHA384withRSA', 'Version: 3', '', cadeia,
+  ].join('\n');
+
+test('certificado do AAB: SHA-256 da chave de upload no keytool -printcert, cadeia ignorada', () => {
+  const c = certificadoDoAab(signer(1));
+  assert.equal(c.sha, 'ab'.repeat(32));
+  assert.deepEqual(c.donos, ['Owner: CN=Macuxi Upload, O=Macuxi FDV']);
+  // certificado da cadeia (emissor) não conta como outro assinante
+  const comCadeia = signer(1, HEX('AB'), undefined, `Certificate #2:\nOwner: CN=AC\nCertificate fingerprints:\n\t SHA256: ${HEX('EF')}\n`);
+  assert.equal(certificadoDoAab(comCadeia).sha, 'ab'.repeat(32));
+  assert.equal(certificadoDoAab(signer(1).replace(/\n/g, '\r\n')).sha, 'ab'.repeat(32));
+});
+
+test('certificado do AAB: vermelho sem assinatura, com debug ou com assinantes diferentes', () => {
+  assert.throws(() => certificadoDoAab('Not a signed jar file\n'), /AAB sem assinatura/);
+  assert.throws(() => certificadoDoAab(''), /AAB sem assinatura/);
+  assert.throws(() => certificadoDoAab(signer(1, HEX('AB'), 'CN=Android Debug, O=Android, C=US')), /debug/);
+  assert.throws(() => certificadoDoAab(`${signer(1)}\n${signer(2, HEX('CD'))}`), /certificados diferentes/);
+});
+
+test('targetSdkVersion: todos os manifestos mesclados com o atributo ≥ mínimo da Play', () => {
+  assert.equal(TARGET_SDK_MINIMO, 36);
+  const m = (v) => `<manifest><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="${v}" /></manifest>`;
+  assert.equal(targetSdkDosManifestos([m(36)]), 36);
+  assert.equal(targetSdkDosManifestos([m(37), '<manifest/>', m(36)]), 36, 'manifesto sem o atributo não conta');
+  assert.throws(() => targetSdkDosManifestos([m(35)]), /35 abaixo do mínimo da Play \(36\)/);
+  assert.throws(() => targetSdkDosManifestos([m(36), m(34)]), /34 abaixo/);
+  assert.throws(() => targetSdkDosManifestos(['<manifest/>']), /nenhum manifesto/);
+  assert.throws(() => targetSdkDosManifestos([]), /nenhum manifesto/);
+});
+
+test('workflow: formato apk (padrão) | aab | ambos, canal por formato e chave de upload só no AAB', () => {
+  const wf = ler('.github/workflows/android-build.yml');
+  assert.match(wf, / {6}formato:\n {8}description: '[^']+'\n {8}type: choice\n {8}options: \[apk, aab, ambos\]\n {8}default: apk\n/);
+  const topo = wf.split('\non:\n')[0];
+  for (const s of ['ANDROID_UPLOAD_KEYSTORE_BASE64', 'ANDROID_UPLOAD_KEYSTORE_PASSWORD', 'ANDROID_UPLOAD_KEY_ALIAS', 'ANDROID_UPLOAD_KEY_PASSWORD']) {
+    assert.match(wf, new RegExp(`secrets\\[format\\('${s}_\\{0\\}', env\\.SUFIXO\\)\\]`), s);
+    assert.ok(wf.includes(`FALTAM+=("${s}_$SUFIXO")`), `falta de ${s} avisada`);
+    assert.ok(topo.includes(`${s}_*`), `${s} comentado no topo`);
+  }
+  const passo = (nome) => {
+    const i = wf.indexOf(`- name: ${nome}\n`);
+    assert.ok(i > 0, nome);
+    const fim = wf.indexOf('\n      - ', i + 1);
+    return wf.slice(i, fim < 0 ? undefined : fim);
+  };
+  const apk = passo('gradlew assembleRelease');
+  assert.match(apk, /if: \$\{\{ inputs\.formato != 'aab' \}\}/);
+  assert.match(apk, /EXPO_PUBLIC_CANAL: apk\n/);
+  assert.match(apk, /createBundleReleaseJsAndAssets --rerun/);
+  assert.match(apk, /store\.file="\$RUNNER_TEMP\/keystore\.jks"/);
+  const aab = passo('gradlew bundleRelease');
+  assert.match(aab, /if: \$\{\{ inputs\.formato != 'apk' \}\}/);
+  assert.match(aab, /EXPO_PUBLIC_CANAL: loja\n/);
+  assert.match(aab, /\.\/gradlew bundleRelease --build-cache --no-daemon createBundleReleaseJsAndAssets --rerun/);
+  assert.match(aab, /store\.file="\$RUNNER_TEMP\/upload\.jks"/);
+  assert.doesNotMatch(aab, /ANDROID_KEYSTORE_|ANDROID_KEY_/, 'o AAB nunca usa a keystore do EAS');
+  // o cache do Metro de um canal nunca serve ao outro
+  assert.match(apk, /TMPDIR: \$\{\{ runner\.temp \}\}\/canal-apk\n/);
+  assert.match(aab, /TMPDIR: \$\{\{ runner\.temp \}\}\/canal-loja\n/);
+  assert.match(wf, /\$\{\{ runner\.temp \}\}\/canal-apk\/metro-cache\n\s+\$\{\{ runner\.temp \}\}\/canal-loja\/metro-cache\n/);
+  assert.match(wf, /rm -f "\$RUNNER_TEMP\/keystore\.jks" "\$RUNNER_TEMP\/upload\.jks"/);
+  // conferência do AAB: assinatura e targetSdkVersion pelo android-build.mjs; artefato separado do APK
+  const conf = passo('conferir AAB (assinatura e targetSdkVersion)');
+  assert.match(conf, /keytool -printcert -jarfile "\$AAB" \| node scripts\/ci\/android-build\.mjs certificado-aab\n/);
+  assert.match(conf, /node scripts\/ci\/android-build\.mjs target-sdk "\$\{MANIFESTOS\[@\]\}"/);
+  assert.match(conf, /AAB="\$RUNNER_TEMP\/\$NOME_BUILD\.aab"/);
+  assert.match(wf, /name: \$\{\{ steps\.plano\.outputs\.nome \}\}-aab\n/);
+  // o APK segue com o mesmo nome de artefato (o apk-publicar.yml baixa por ele) e só sai fora do formato aab
+  for (const nome of ['conferir assinatura', 'resumo do APK']) assert.match(passo(nome), /if: \$\{\{ inputs\.formato != 'aab' \}\}/, nome);
 });
