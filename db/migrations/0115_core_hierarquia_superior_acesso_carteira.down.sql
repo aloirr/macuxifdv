@@ -234,6 +234,7 @@ drop function if exists core.fotografia_da_hierarquia(uuid, uuid);
 drop function if exists core.cadeia_de_superiores(uuid, uuid);
 drop function if exists core.situacao_da_cadeia(uuid, uuid);
 drop function if exists core.superior_pela_equipe(uuid, uuid, uuid);
+drop function if exists core.responsavel_acima(uuid, uuid, uuid);
 drop function if exists core.equipe_chefiada_por(uuid, uuid);
 drop function if exists core.cargo_do_usuario(uuid, uuid);
 

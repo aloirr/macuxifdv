@@ -11,7 +11,9 @@
 --    gerente; administrativo -> gerente ou administrativo) são regra do domain/API do Core (RN-CORE-83, 422); o banco garante
 --    só o mesmo tenant, nunca o próprio e a ausência de ciclo (I4).
 --    Backfill sem perda: a derivação da view da 0069 (core.superior_pela_equipe): quem chefia equipe viva e ativa (a de menor
---    id) -> o responsável da equipe-pai viva dela; os demais -> o responsável da equipe viva de equipe_id; nunca o próprio.
+--    id) -> o responsável da equipe-pai viva dela; os demais -> o responsável da equipe viva de equipe_id; equipe sem
+--    responsável -> o da equipe-pai viva, subindo até achar um (core.responsavel_acima, teto de 10 níveis; assim o gerente
+--    herdado é o gerente_id que a 0069 dava pela equipe-pai); nunca o próprio.
 --    Ciclo herdado de equipes (dado corrompido): o superior do membro de menor id do ciclo fica nulo (raise notice com a
 --    contagem; a consulta 2 do diagnóstico lista). A view antiga fica guardada em public.hierarquia_conferencia_0115 (conferência;
 --    sai numa migração futura) e as diferenças com a nova saem na consulta 1 do diagnóstico. A migração NÃO para por diferença.
@@ -41,7 +43,8 @@
 --      usuario_hierarquia_legado (BEFORE insert/update de equipe_id em core.usuario): equipe_id gravado sem superior_id na mesma
 --        gravação -> superior_id = core.superior_pela_equipe (insert: só se superior_id veio nulo);
 --      equipe_hierarquia_legado (AFTER insert/update de responsavel_id, equipe_pai_id, deleted_at, ativo em core.equipe): refaz
---        o superior_id do responsável antigo e do novo, dos membros e dos responsáveis das equipes-filhas.
+--        o superior_id do responsável antigo e do novo, dos membros e dos responsáveis das equipes-filhas (e, nas filhas sem
+--        responsável, descendo, dos membros e dos responsáveis das filhas delas).
 --    As gravações da própria projeção passam a marca app.hierarquia_projecao = '1' (set_config local) e não voltam pela
 --    tradução. Quando o Core gravar só superior_id (etapa B), a tradução deixa de ser usada; sai numa migração futura.
 --    O nome e o ativo de core.equipe continuam editáveis pelo BKO.
@@ -55,7 +58,7 @@
 --    core.cadeia_de_superiores(tenant, usuario) e core.fotografia_da_hierarquia(tenant, usuario) -> (supervisor_id, gerente_id)
 --    (RN-CORE-88: supervisor = o próprio se supervisor, senão o superior se supervisor; gerente = o próprio se gerente, senão o
 --    herdado); cargo_do_usuario (lida pela fotografia). Internas sem EXECUTE para ninguém: equipe_chefiada_por,
---    superior_pela_equipe, situacao_da_cadeia,
+--    responsavel_acima, superior_pela_equipe, situacao_da_cadeia,
 --    projetar_hierarquia e as funções dos gatilhos.
 -- 5. core.carteira_movimento (nova): histórico da carteira, só acréscimo (RN-CORE-87). Único carteira_movimento_uk (tenant,
 --    operacao_id, cliente, usuario, papel, efeito) = idempotência; índices por cliente, por usuário (ocorrido_em desc) e por
@@ -122,23 +125,44 @@ create function core.equipe_chefiada_por(p_tenant uuid, p_usuario uuid) returns 
   $$;
 revoke all on function core.equipe_chefiada_por(uuid, uuid) from public;
 
--- o superior que a árvore de equipes dá (a derivação da view da 0069): chefe -> responsável da equipe-pai viva; os demais ->
--- responsável da equipe viva de p_equipe; nunca o próprio
+-- o 1º responsável subindo a árvore de equipes a partir de p_equipe (viva): a própria equipe; sem responsável, a equipe-pai viva,
+-- e assim por diante (teto de 10 níveis, para na repetição); nunca o próprio usuário (achar ele = nulo)
+create function core.responsavel_acima(p_tenant uuid, p_equipe uuid, p_usuario uuid) returns uuid
+  language sql stable
+  set search_path = pg_catalog, core, plataforma, pg_temp
+  as $$
+    with recursive s (responsavel_id, equipe_pai_id, n, caminho) as (
+      select e.responsavel_id, e.equipe_pai_id, 1, array[e.id]
+        from core.equipe e
+       where e.tenant_id = p_tenant and e.id = p_equipe and e.deleted_at is null
+      union all
+      select p.responsavel_id, p.equipe_pai_id, s.n + 1, s.caminho || p.id
+        from s
+        join core.equipe p on p.tenant_id = p_tenant and p.id = s.equipe_pai_id and p.deleted_at is null
+       where s.responsavel_id is null and s.n < 10 and not (p.id = any(s.caminho))
+    )
+    select nullif(s.responsavel_id, p_usuario)
+      from s
+     where s.responsavel_id is not null
+     order by s.n
+     limit 1
+  $$;
+revoke all on function core.responsavel_acima(uuid, uuid, uuid) from public;
+
+-- o superior que a árvore de equipes dá (a derivação da view da 0069, sem perder o gerente): chefe -> o 1º responsável a partir
+-- da equipe-pai da equipe que chefia; os demais -> o 1º responsável a partir da equipe de p_equipe (equipe sem responsável: o da
+-- equipe-pai, como o gerente_id da 0069); nunca o próprio
 create function core.superior_pela_equipe(p_tenant uuid, p_usuario uuid, p_equipe uuid) returns uuid
   language sql stable
   set search_path = pg_catalog, core, plataforma, pg_temp
   as $$
     select case
-             when core.equipe_chefiada_por(p_tenant, p_usuario) is not null then (
-               select ep.responsavel_id
-                 from core.equipe e
-                 join core.equipe ep on ep.tenant_id = e.tenant_id and ep.id = e.equipe_pai_id and ep.deleted_at is null
-                where e.tenant_id = p_tenant and e.id = core.equipe_chefiada_por(p_tenant, p_usuario)
-                  and ep.responsavel_id <> p_usuario)
-             else (
-               select e.responsavel_id
-                 from core.equipe e
-                where e.tenant_id = p_tenant and e.id = p_equipe and e.deleted_at is null and e.responsavel_id <> p_usuario)
+             when core.equipe_chefiada_por(p_tenant, p_usuario) is not null then
+               core.responsavel_acima(p_tenant,
+                 (select e.equipe_pai_id from core.equipe e
+                   where e.tenant_id = p_tenant and e.id = core.equipe_chefiada_por(p_tenant, p_usuario)),
+                 p_usuario)
+             else core.responsavel_acima(p_tenant, p_equipe, p_usuario)
            end
   $$;
 revoke all on function core.superior_pela_equipe(uuid, uuid, uuid) from public;
@@ -446,11 +470,20 @@ begin
   if tg_op = 'UPDATE' then
     v_antigo := old.responsavel_id;
   end if;
+  -- a equipe e as descendentes sem responsável (os membros delas sobem até achar um responsável)
+  with recursive d (id, n) as (
+    select new.id, 1
+    union all
+    select f.id, d.n + 1
+      from d
+      join core.equipe f on f.tenant_id = new.tenant_id and f.equipe_pai_id = d.id and f.responsavel_id is null and f.id <> new.id
+     where d.n < 10
+  )
   update core.usuario u
      set superior_id = core.superior_pela_equipe(u.tenant_id, u.id, u.equipe_id)
    where u.tenant_id = new.tenant_id and u.deleted_at is null
-     and (u.id = new.responsavel_id or u.id = v_antigo or u.equipe_id = new.id
-          or u.id in (select f.responsavel_id from core.equipe f where f.tenant_id = new.tenant_id and f.equipe_pai_id = new.id))
+     and (u.id = new.responsavel_id or u.id = v_antigo or u.equipe_id in (select d.id from d)
+          or u.id in (select f.responsavel_id from core.equipe f where f.tenant_id = new.tenant_id and f.equipe_pai_id in (select d.id from d)))
      and u.superior_id is distinct from core.superior_pela_equipe(u.tenant_id, u.id, u.equipe_id);
   return null;
 end

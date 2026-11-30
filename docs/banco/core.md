@@ -1572,7 +1572,9 @@ Desenho `docs/desenho/T-0214.md` §3.1. Teste: `db/testes/hierarquia-superior.db
 `macuxi_leitura`: SELECT nas duas colunas (SELECT por coluna desde a 0078).
 
 **Backfill.** `superior_id` = `core.superior_pela_equipe` (a derivação da view da 0069: quem chefia equipe viva e ativa, a de
-menor id, recebe o responsável da equipe-pai viva; os demais, o responsável da equipe viva de `equipe_id`; nunca o próprio).
+menor id, recebe o responsável da equipe-pai viva; os demais, o responsável da equipe viva de `equipe_id`; equipe sem
+responsável dá o responsável da equipe-pai viva, subindo até achar um, `core.responsavel_acima`, teto de 10 níveis, e assim o
+gerente herdado é o `gerente_id` que a 0069 dava; nunca o próprio).
 Ciclo vindo da árvore de equipes: o superior do membro de menor id do ciclo fica nulo. `acessa_sistema = false` só para quem
 nunca entrou e não entra sem ação do admin (sem senha, sem senha temporária, sem último login, sem convite vivo), exceto o admin
 com a gestão do acesso. Os dois backfills não andam `updated_at`.
@@ -1595,7 +1597,8 @@ Linha já coerente (a equipe dá o mesmo superior e o supervisor/gerente chefia 
 **Tradução do jeito antigo** (até a etapa B, para o código do Core, a fixture e os seeds que ainda gravam pela equipe): gatilhos
 imediatos `usuario_hierarquia_legado` (BEFORE insert/update de `equipe_id`: grava `superior_id` pela equipe quando a mesma gravação
 não trouxe `superior_id`) e `equipe_hierarquia_legado` (AFTER insert/update de `responsavel_id`, `equipe_pai_id`, `deleted_at`,
-`ativo`: refaz o superior do responsável antigo e novo, dos membros e dos responsáveis das filhas). As gravações da projeção levam a
+`ativo`: refaz o superior do responsável antigo e novo, dos membros e dos responsáveis das filhas, descendo pelas filhas sem
+responsável). As gravações da projeção levam a
 marca `app.hierarquia_projecao = '1'` e não voltam pela tradução. Sai numa migração futura, quando nenhum gravador usar a equipe.
 
 `usuario_conferir_promotor` (0069) passa a disparar também no update de `superior_id`; `core.conferir_promotores` sai logo
@@ -1614,8 +1617,9 @@ Mesmas 9 colunas da 0069, na mesma ordem e com o mesmo sentido, + 2 no fim:
 | Função | Para quê | EXECUTE |
 |---|---|---|
 | `core.cargo_do_usuario(tenant, usuario)` | cargo do perfil vivo | `macuxi_app` |
-| `core.equipe_chefiada_por(tenant, usuario)` | equipe viva e ativa chefiada (menor id) | `macuxi_app` |
-| `core.superior_pela_equipe(tenant, usuario, equipe)` | superior que a árvore de equipes dá | `macuxi_app` |
+| `core.equipe_chefiada_por(tenant, usuario)` | equipe viva e ativa chefiada (menor id) | ninguém |
+| `core.responsavel_acima(tenant, equipe, usuario)` | 1º responsável a partir da equipe, subindo pelas equipes-pai vivas | ninguém |
+| `core.superior_pela_equipe(tenant, usuario, equipe)` | superior que a árvore de equipes dá | ninguém |
 | `core.cadeia_de_superiores(tenant, usuario)` | superiores (nivel, usuario_id, cargo, vivo, updated_at) | `macuxi_app` |
 | `core.fotografia_da_hierarquia(tenant, usuario)` | `(supervisor_id, gerente_id)` pela RN-CORE-88 | `macuxi_app` |
 | `core.situacao_da_cadeia(tenant, usuario)` | `null` \| `ciclo` \| `ciclo_acima` \| `fundo` | ninguém |
