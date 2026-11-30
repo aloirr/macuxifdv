@@ -9,7 +9,7 @@
  *   'catalogo' vai NO FIM das listas para não deslocar os UUIDs sequenciais já gravados (upsert por id + únicos).
  * - UUIDs fixos: prefixo aaaaaaaa- (A) e bbbbbbbb- (B); formato <prefixo>-<grupo>-4000-8000-<seq>.
  * - Pelo menos 1 linha em TODA tabela com tenant_id, nos dois tenants (o teste de vazamento confere).
- * - Caso de borda S0-072: vendedor-1 (A) e vendedor-B (B) têm o MESMO e-mail (único por tenant, Q3).
+ * - E-mail único entre as empresas (0111, ADR 0078): o vendedor-B não repete o e-mail do vendedor-1 de A (o S0-072 repetia).
  * - Senha de todos: MACUXI_SENHA_TESTE (padrão "Teste@1234", só para teste), hash argon2id.
  * - Login (T-0003 F2, 0004): código da empresa 'alfa'/'beta'; todos com tentativas_falhas = 0 e sem bloqueio_ate
  *   (recarregar a fixture ZERA o bloqueio por tentativas). Aparelhos: vendedor-1 (A, liberado), promotor (A,
@@ -668,7 +668,14 @@ export const DOIS_TENANTS = {
       retornos: { p1: b('pedido_retorno', 1) },
     },
   },
-  /** E-mail repetido de propósito em A (vendedor-1) e B (vendedor-B). */
+  /** E-mail do vendedor-1 de A. Desde a 0111 (ADR 0078, RN-CORE-32) o e-mail é único entre as empresas: o vendedor-B usa o emailVendedorB. */
+  emailVendedor: 'vendedor@exemplo.com.br',
+  /** E-mail do vendedor-B (0111: não repete o do vendedor-1 de A). */
+  emailVendedorB: 'vendedor.beta@exemplo.com.br',
+  /**
+   * @deprecated Antes da 0111 era o e-mail repetido de propósito em A e B; hoje é só o do vendedor-1 de A (= emailVendedor).
+   * Fica até os testes fora de db/ trocarem para emailVendedor (T-0209).
+   */
   emailRepetido: 'vendedor@exemplo.com.br',
 } as const;
 
@@ -1302,11 +1309,11 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
       usuario(A.usuarios.assistente, tA, 'Assistente Alfa', 'assistente@exemplo.com.br', 'assistente', null, senhaHash, FILIAIS_FIXTURE.A.padrao),
       usuario(A.usuarios.gerente, tA, 'Gerente Alfa', 'gerente@exemplo.com.br', 'gerente', A.equipes.regional, senhaHash, FILIAIS_FIXTURE.A.padrao),
       usuario(A.usuarios.supervisor, tA, 'Supervisor Alfa', 'supervisor@exemplo.com.br', 'supervisor', A.equipes.equipe1, senhaHash, FILIAIS_FIXTURE.A.padrao),
-      usuario(A.usuarios.vendedor1, tA, 'Vendedor Um', DOIS_TENANTS.emailRepetido, 'vendedor', A.equipes.equipe1, senhaHash, FILIAIS_FIXTURE.A.padrao),
+      usuario(A.usuarios.vendedor1, tA, 'Vendedor Um', DOIS_TENANTS.emailVendedor, 'vendedor', A.equipes.equipe1, senhaHash, FILIAIS_FIXTURE.A.padrao),
       usuario(A.usuarios.vendedor2, tA, 'Vendedor Dois', 'vendedor2@exemplo.com.br', 'vendedor', A.equipes.equipe2, senhaHash, FILIAIS_FIXTURE.A.padrao),
       usuario(A.usuarios.promotor, tA, 'Promotor Alfa', 'promotor@exemplo.com.br', 'promotor', A.equipes.equipe1, senhaHash, FILIAIS_FIXTURE.A.padrao),
       usuario(B.usuarios.admin, tB, 'Admin Beta', 'admin.b@exemplo.com.br', 'admin', null, senhaHash, FILIAIS_FIXTURE.B.padrao),
-      usuario(B.usuarios.vendedor, tB, 'Vendedor Beta', DOIS_TENANTS.emailRepetido, 'vendedor', B.equipes.equipe, senhaHash, FILIAIS_FIXTURE.B.padrao),
+      usuario(B.usuarios.vendedor, tB, 'Vendedor Beta', DOIS_TENANTS.emailVendedorB, 'vendedor', B.equipes.equipe, senhaHash, FILIAIS_FIXTURE.B.padrao),
     ],
     // 0080 (T-0175): mesmo id e mesmo número que o gatilho grava (CODIGOS_FDV_FIXTURE: A até 00008, B até 00002)
     'core.usuario_codigo_fdv_contador': [
