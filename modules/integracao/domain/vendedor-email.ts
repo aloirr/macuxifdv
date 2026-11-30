@@ -4,10 +4,10 @@
  * e-mail técnico do provisório do ERP (`@sem-email.invalid`, RN-CORE-58) fica fora. Quem diz se o e-mail está em outra empresa é o
  * banco (`plataforma.email_em_outra_empresa`); aqui fica só a regra. O erro nunca leva o e-mail.
  */
+import { MENSAGEM_EMAIL_EM_OUTRA_EMPRESA, SUFIXO_EMAIL_PROVISORIO } from '@macuxi/core/contracts';
 import type { Entidade, LinhaErro } from '../contracts';
 
-const SUFIXO_EMAIL_PROVISORIO = '@sem-email.invalid';
-export const MENSAGEM_VENDEDOR_EMAIL_EM_OUTRA_EMPRESA = 'Este e-mail já está em uso em outra empresa. Use outro e-mail.';
+export const MENSAGEM_VENDEDOR_EMAIL_EM_OUTRA_EMPRESA = MENSAGEM_EMAIL_EM_OUTRA_EMPRESA;
 
 export function normalizarEmailVendedor(email: string | null | undefined): string | null {
   const e = (email ?? '').trim().toLowerCase();
