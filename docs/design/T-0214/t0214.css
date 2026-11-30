@@ -1,7 +1,8 @@
 /* Simulação T-0214: acréscimos à base da T-0213 (base.css, cópia de docs/design/simulacoes/cadastro-bko/base.css até o merge dela). */
 .lateral { overflow-y: auto; }
-.divisa-menu { height: 1px; background: #4a5562; margin: 8px 6px; flex-shrink: 0; }
-.seletor-empresa { margin-top: 14px; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid #7a8593; border-radius: 10px; background: #2b3743; color: #fff; font-size: 13px; font-weight: 600; text-align: left; }
+.divisa-menu { height: 1px; background: #2b3743; margin: 8px 6px; flex-shrink: 0; }
+.seletor-empresa { margin-top: 18px; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid #c9ced5; border-radius: 10px; background: transparent; color: #fff; font-size: 13px; font-weight: 600; text-align: left; }
+.seletor-empresa:hover { background: #2b3743; }
 .seletor-empresa small { display: block; font-size: 12px; font-weight: 400; color: #c9ced5; }
 .lista-empresas { position: fixed; z-index: 55; left: 12px; top: 100px; width: 320px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
 .lista-empresas .busca { width: 100%; }
@@ -41,7 +42,8 @@ dl.ficha dd { margin: 0; }
 .grupos-movel .folha h2 { margin: 8px 20px; font-size: 17px; }
 @media (max-width: 767px) {
   .topo-movel .l2 { overflow-x: auto; }
-  .topo-movel .emp { height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #7a8593; border-radius: 10px; background: #2b3743; color: #fff; font-size: 13px; font-weight: 600; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topo-movel .emp { margin-left: 16px; height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #c9ced5; border-radius: 10px; background: transparent; color: #fff; font-size: 13px; font-weight: 600; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topo-movel .emp:hover { background: #2b3743; }
   .topo-movel .gsel, .topo-movel .chip { height: 44px; }
   .btn:not(.link) { height: 44px; }
   dl.ficha { grid-template-columns: 1fr; gap: 2px; }

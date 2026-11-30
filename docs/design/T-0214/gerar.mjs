@@ -1,4 +1,4 @@
-// Simulação T-0214: menu Empresa / Parâmetros / Acesso / Plataforma e hierarquia de usuários no BKO (spec: README.md desta pasta).
+// Simulação T-0214: menu Empresa / Parâmetros / Acesso, portal Plataforma e hierarquia de usuários no BKO (spec: README.md desta pasta).
 // Uso: node docs/design/T-0214/gerar.mjs → grava os HTML e os PNG (1366 e 390 px, escala 1) nesta pasta.
 // Falha se, a 390 px, algo passar da borda direita (rolagem lateral) ou se um botão visível tiver menos de 44 px de altura.
 import { writeFileSync } from 'node:fs';
@@ -62,31 +62,36 @@ const OPERACAO = {
 };
 const ADMIN = {
   Empresa: ['Dados cadastrais', 'Licenças', 'Integração'],
-  Parâmetros: ['Alertas', 'Calendário', 'Carteira', 'Clientes', 'Início', 'Integração', 'Metas e RV', 'Pedidos', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento', 'Visitas'],
-  Acesso: ['Usuários', 'Perfis de acesso', 'Aparelhos', 'Auditoria'],
-  Plataforma: ['Empresas', 'Diagnósticos', 'Frases da carga', 'Equipe Macuxi'],
+  Parâmetros: ['Alertas', 'Calendário', 'Carteira', 'Clientes', 'De-para', 'Início', 'Metas e RV', 'Pedidos', 'Perfis de acesso', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento', 'Visitas'],
+  Acesso: ['Usuários', 'Aparelhos', 'Auditoria'],
+};
+/* Portal /config (só o time Macuxi, desenho do engenheiro §8): Empresa da empresa escolhida no seletor + Plataforma. */
+const PORTAL = {
+  Empresa: ['Dados cadastrais', 'Licenças', 'Integração'],
+  Plataforma: ['Empresas', 'Diagnósticos', 'Frases da carga'],
 };
 const EMPRESA_ATUAL = 'Distribuidora Exemplo';
 
-function documento({ grupo, item, corpo, rodape = '', sobre = '', macuxi = false, script = '' }) {
-  const admin = Object.fromEntries(Object.entries(ADMIN).filter(([g]) => macuxi || g !== 'Plataforma'));
+function documento({ grupo, item, corpo, rodape = '', sobre = '', macuxi = false, script = '', quem = ['AS', 'Ana Souza'], soAdmin = null }) {
+  const admin = macuxi ? PORTAL : soAdmin ?? ADMIN;
+  if (macuxi) quem = ['LM', 'Lucas Moura'];
   const blocoGrupo = (g, itens) => {
     const aberto = g === grupo;
     const lista = aberto ? itens.map((i) => `<div class="item${i === item ? ' atual' : ''}">${i}</div>`).join('') : '';
     return `<div class="grupo"><span>${g}</span><span class="seta">${aberto ? '▾' : '▸'}</span></div>${lista}`;
   };
-  const lateral = Object.entries(OPERACAO).map(([g, i]) => blocoGrupo(g, i)).join('') + '<div class="divisa-menu" role="separator"></div>' + Object.entries(admin).map(([g, i]) => blocoGrupo(g, i)).join('');
+  const lateral = (macuxi ? '' : Object.entries(OPERACAO).map(([g, i]) => blocoGrupo(g, i)).join('') + '<div class="divisa-menu" role="separator"></div>') + Object.entries(admin).map(([g, i]) => blocoGrupo(g, i)).join('');
   const empresa = macuxi
-    ? `<button class="seletor-empresa" data-menu="empresa" aria-haspopup="listbox"><span>${EMPRESA_ATUAL}<small>AM4821</small></span>${svgDesce}</button>`
+    ? `<button class="seletor-empresa" data-menu="empresa" aria-haspopup="listbox"><span>${EMPRESA_ATUAL}<small class="mono">AM4821</small></span>${svgDesce}</button>`
     : `<div class="empresa">${EMPRESA_ATUAL}</div>`;
-  const itensDoGrupo = OPERACAO[grupo] ?? admin[grupo] ?? [];
+  const itensDoGrupo = (macuxi ? admin[grupo] : OPERACAO[grupo] ?? admin[grupo]) ?? [];
   const chips = itensDoGrupo.map((i) => `<span class="chip${i === item ? ' atual' : ''}">${i}</span>`).join('');
   const empMovel = macuxi ? `<span class="emp">${EMPRESA_ATUAL} ${svgDesce}</span>` : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${item}</title><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="t0214.css"></head>
 <body class="${rodape ? 'com-rodape' : ''}"><div class="shell">
 <nav class="lateral" aria-label="Menu do backoffice"><div class="logo"><img src="${LOGO}" alt="Macuxi Força de Vendas">${empresa}</div>${lateral}</nav>
-<nav class="topo-movel" aria-label="Menu do backoffice"><div class="l1"><img src="${LOGO}" alt="Macuxi Força de Vendas">${empMovel}<span class="avatar" style="width:32px;height:32px;border-radius:99px;background:#2B3743;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600">${macuxi ? 'LM' : 'AS'}</span></div><div class="l2"><span class="gsel">${grupo} ▾</span>${chips}</div></nav>
-<main><div class="usuario"><span class="avatar">${macuxi ? 'LM' : 'AS'}</span>${macuxi ? 'Lucas Moura' : 'Ana Souza'}</div><div class="pagina">${corpo}</div></main>
+<nav class="topo-movel" aria-label="Menu do backoffice"><div class="l1"><img src="${LOGO}" alt="Macuxi Força de Vendas">${empMovel}<span class="avatar" style="width:32px;height:32px;border-radius:99px;background:#2B3743;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600">${quem[0]}</span></div><div class="l2"><span class="gsel">${grupo} ▾</span>${chips}</div></nav>
+<main><div class="usuario"><span class="avatar">${quem[0]}</span>${quem[1]}</div><div class="pagina">${corpo}</div></main>
 </div>${rodape ? `<footer class="rodape-fixo" aria-label="Ações da página"><div class="dentro">${rodape}</div></footer>` : ''}${sobre}
 <script>${script}</script></body></html>`;
 }
@@ -112,6 +117,7 @@ const USUARIOS = [
   ['Júlia Nunes', 'Vendedor', 'Rafael Prado', true, '0188'],
   ['Otávio Reis', 'Vendedor', 'Rafael Prado', false, '0203'],
   ['Marta Ribeiro', 'Promotor', 'Rafael Prado', true, '—'],
+  ['Diego Alves', 'Vendedor', 'Helena Castro', true, '0215'],
   ['Paula Dias', 'Administrativo', 'Helena Castro', true, '—'],
 ];
 const temCarteira = (perfil) => perfil === 'Vendedor' || perfil === 'Promotor';
@@ -140,20 +146,20 @@ telas['empresa-dados-cadastrais'] = documento({
   item: 'Dados cadastrais',
   corpo:
     cab('Dados cadastrais') +
-    `<div class="duas-col">${painel('', `<dl class="ficha"><dt>Razão social</dt><dd>Distribuidora Exemplo Ltda.</dd><dt>Nome fantasia</dt><dd>Distribuidora Exemplo</dd><dt>CNPJ</dt><dd class="mono">12.345.678/0001-90</dd><dt>Endereço</dt><dd>Av. Ville Roy, 1200, Centro, Boa Vista, RR</dd><dt>Telefone</dt><dd>(95) 3623-0000</dd><dt>Fuso horário</dt><dd>Boa Vista (UTC−4)</dd><dt>Código</dt><dd class="mono">AM4821</dd></dl>`)}${painel('Logo', `<div style="height:96px;border:1px dashed #7A8593;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#1E3350">DISTRIBUIDORA EXEMPLO</div>`)}</div>`,
+    `<div class="duas-col">${painel('', `<dl class="ficha"><dt>Razão social</dt><dd>Distribuidora Exemplo Ltda.</dd><dt>Nome fantasia</dt><dd>Distribuidora Exemplo</dd><dt>CNPJ</dt><dd class="num">12.345.678/0001-90</dd><dt>Endereço</dt><dd>Av. Ville Roy, 1200, Centro, Boa Vista, RR</dd><dt>Telefone</dt><dd>(95) 3623-0000</dd><dt>Fuso horário</dt><dd>Boa Vista (UTC−4)</dd><dt>Código</dt><dd class="mono">AM4821</dd></dl>`)}${painel('Logo', `<div style="height:96px;border:1px dashed #7A8593;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#1E3350">DISTRIBUIDORA EXEMPLO</div>`)}</div>`,
   rodape: pri('Editar'),
 });
 
 /* Empresa › Licenças */
 const licencasCorpo =
   cab('Licenças') +
-  `<div class="duas-col">${painel('Plano', `<dl class="ficha"><dt>Plano</dt><dd>Profissional</dd><dt>Licenças em uso</dt><dd><b>23 de 25</b></dd><dt>Módulos</dt><dd><div class="chips">${['Vendedor', 'Catálogo', 'Gestor', 'Promotor', 'Integração'].map((m) => `<span class="chip-m">${m}</span>`).join('')}</div></dd></dl>`)}${painel('Apps', `<div class="nav-botoes">${sec('Baixar o Macuxi Campo')}${sec('Baixar o Macuxi Gestão')}</div>`)}</div>` +
+  `<div class="duas-col">${painel('Plano Profissional', `<dl class="ficha"><dt>Licenças em uso</dt><dd><b>23 de 25</b></dd><dt>Módulos</dt><dd><div class="chips">${['Vendedor', 'Catálogo', 'Gestor', 'Promotor', 'Integração'].map((m) => `<span class="chip-m">${m}</span>`).join('')}</div></dd></dl>`)}${painel('Apps', `<div class="nav-botoes">${sec('Baixar o Macuxi Campo')}${sec('Baixar o Macuxi Gestão')}</div>`)}</div>` +
   painel(
     'Módulos por usuário',
     tabela(
       [{ t: 'Usuário' }, { t: 'Vendedor', p: 2 }, { t: 'Catálogo', p: 2 }, { t: 'Gestor', p: 2 }, { t: 'Promotor', p: 2 }],
-      USUARIOS.filter((u) => u[3]).slice(0, 6).map((u) => {
-        const m = [u[1] !== 'Promotor', true, ['Gerente', 'Supervisor', 'Administrador'].includes(u[1]), u[1] === 'Promotor' || u[1] === 'Administrador'];
+      USUARIOS.filter((u) => u[3]).map((u) => {
+        const m = [['Vendedor', 'Supervisor', 'Gerente', 'Administrador'].includes(u[1]), true, ['Gerente', 'Supervisor', 'Administrador'].includes(u[1]), u[1] === 'Promotor' || u[1] === 'Administrador'];
         return { c: [nomeAv(u[0]), ...m.map(cx)], s: `<span>${['Vendedor', 'Catálogo', 'Gestor', 'Promotor'].filter((_, k) => m[k]).join(', ')}</span>`, p: '', x: '' };
       }),
       { acoesCol: false },
@@ -186,6 +192,7 @@ function integracao(aba) {
       BASES.filter((b) => (aba === 'conector' ? true : b[1] === 'api')).map((b, i) => {
         MENUS[`b${i}`] = ['Ver erros', 'Reprocessar', 'Histórico'];
         const meio = aba === 'conector' ? enviar(b[1]) : '<span class="mono">loja-web</span>';
+        if (aba === 'conector' && b[1] === 'api') return { c: [b[0], meio, '', ''], s: '<span>Pela API</span>', p: '', x: '' };
         return { c: [b[0], meio, b[2], b[3] ? badge('danger', b[3]) : ''], s: aba === 'conector' ? (b[1] === 'api' ? '<span>Pela API</span>' : `<span class="enviar">${cx(b[1])}Enviar</span>`) + (b[3] ? badge('danger', b[3]) : '') : '', p: '', x: b[1] === false ? '' : b[3] ? acoes(`b${i}`) : link('Histórico') };
       }),
     ),
@@ -204,7 +211,7 @@ const usuariosCorpo =
   cab('Usuários') +
   `<div class="filtros">${busca('Buscar nome ou e-mail')}${sel('Perfil', 'Todos')}${sel('Acesso', 'Todos')}${sel('Situação', 'Ativos')}</div>` +
   tabela(
-    [{ t: 'Nome' }, { t: 'Perfil' }, { t: 'Superior imediato', p: 2 }, { t: 'Código ERP', p: 3 }],
+    [{ t: 'Nome' }, { t: 'Perfil' }, { t: 'Superior imediato', p: 2 }, { t: 'Código no ERP', p: 3 }],
     USUARIOS.map((u, i) => ({ c: [nomeAv(u[0], u[3]), u[1], u[2], u[4]], s: `<span>${u[1]}${u[2] !== '—' ? ` · ${u[2]}` : ''}</span>`, ...acoesUsuario(u, i) })),
   );
 const rodapeUsuarios = `<button class="btn pri novo">+ Novo</button>`;
@@ -222,13 +229,13 @@ const dadosUsuario = ({ acessa = 0, erro = '' } = {}) =>
     cf('Filial de cadastro', 'Boa Vista', { sel: 1 }),
     cf('Código no ERP', '0142', { op: 1 }),
   );
-telas['usuario-janela-dados'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', sub: '<span class="mono">CL07</span>', tam: 'grande', abas: ABAS_USUARIO, corpo: dadosUsuario() }) });
+telas['usuario-janela-dados'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', tam: 'grande', abas: ABAS_USUARIO, corpo: dadosUsuario() }) });
 telas['usuario-janela-sem-licenca'] = documento({
   grupo: 'Acesso',
   item: 'Usuários',
   corpo: usuariosCorpo,
   rodape: rodapeUsuarios,
-  sobre: janela({ titulo: 'Editar usuário', sub: '<span class="mono">OR09</span>', tam: 'grande', abas: ABAS_USUARIO, corpo: dadosUsuario({ acessa: 0, erro: 'Nenhuma licença livre (25 de 25 em uso). Tire o acesso de outro usuário ou contrate mais licenças.' }).replace('Carlos Lima', 'Otávio Reis').replace('carlos.lima', 'otavio.reis').replace('0142', '0203'), aviso: 'Corrija o campo marcado e salve novamente' }),
+  sobre: janela({ titulo: 'Editar usuário', tam: 'grande', abas: ABAS_USUARIO, corpo: dadosUsuario({ acessa: 0, erro: 'Nenhuma licença livre. Tire o acesso de outro usuário ou contrate mais licenças.' }).replace('Carlos Lima', 'Otávio Reis').replace('carlos.lima', 'otavio.reis').replace('0142', '0203'), aviso: 'Corrija o campo marcado e salve novamente' }),
 });
 const equipe = grade(
   cf('Superior imediato', 'Rafael Prado · Supervisor', { sel: 1 }),
@@ -236,22 +243,15 @@ const equipe = grade(
 ) +
   `<div class="bloco"><h3>Filiais de venda</h3><div class="grade"><span class="marcar">${cx(true)}Boa Vista</span><span class="marcar">${cx(false)}Rorainópolis</span></div></div>` +
   `<div class="bloco"><h3>Horário de almoço</h3><span class="marcar">${cx(true)}Padrão da empresa (12h às 13h)</span></div>`;
-telas['usuario-janela-equipe'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', sub: '<span class="mono">CL07</span>', tam: 'grande', abas: ABAS_USUARIO, ativa: 1, corpo: equipe }) });
-const carteiraAba =
-  `<div class="linha-topo"><span class="contagem">212 clientes</span></div>` +
-  busca('Buscar cliente') +
-  tabela(
-    [{ t: 'Cliente' }, { t: 'Cidade', p: 2 }, { t: 'Frequência', p: 2 }, { t: 'Dia', p: 2 }],
-    CLIENTES.map((c) => ({ c, s: `<span>${c[2]}, ${c[3].toLowerCase()}</span>` })),
-    { acoesCol: false },
-  );
-telas['usuario-janela-carteira'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', sub: '<span class="mono">CL07</span>', tam: 'grande', abas: ABAS_USUARIO, ativa: 4, corpo: carteiraAba }) });
+telas['usuario-janela-equipe'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', tam: 'grande', abas: ABAS_USUARIO, ativa: 1, corpo: equipe }) });
+const carteiraAba = `<div class="linha-topo"><span style="font-size:15px">212 clientes</span>${sec('Abrir a carteira')}</div>`;
+telas['usuario-janela-carteira'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', tam: 'grande', abas: ABAS_USUARIO, ativa: 4, corpo: carteiraAba }) });
 
 /* Transferir carteira (janela média) */
 const radio = (t, on, nota = '') => `<span class="radio"><i class="${on ? 'on' : ''}"></i>${t}${nota ? ` <span class="nota">${nota}</span>` : ''}</span>`;
 const transferir = janela({
   titulo: 'Transferir carteira',
-  sub: 'Carlos Lima · 212 clientes',
+  sub: 'Carlos Lima',
   corpo:
     cf('O que fazer', '', { html: seg(['Transferir', 'Acrescentar', 'Retirar'], 0) }) +
     `<div class="cf">Clientes${radio('Todos (212)', true)}${radio('Escolher', false)}</div>` +
@@ -261,7 +261,7 @@ const transferir = janela({
 telas['transferir-carteira'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: transferir });
 const acrescentar = janela({
   titulo: 'Transferir carteira',
-  sub: 'Carlos Lima · 212 clientes',
+  sub: 'Carlos Lima',
   corpo:
     cf('O que fazer', '', { html: seg(['Transferir', 'Acrescentar', 'Retirar'], 1) }) +
     busca('Buscar cliente', 'merc') +
@@ -274,6 +274,17 @@ const acrescentar = janela({
       .map(([n, on, v]) => `<span class="op-c">${cx(on)}${n}<small>${v}</small></span>`)
       .join('')}</div>`,
   pe: pri('Acrescentar 3 clientes') + sec('Cancelar'),
+});
+/* Seletor "Para" aberto, com o supervisor logado (H5): só os vendedores da equipe dele, menos a origem. */
+const transferirPara = janela({
+  titulo: 'Transferir carteira',
+  sub: 'Carlos Lima',
+  corpo:
+    cf('O que fazer', '', { html: seg(['Transferir', 'Acrescentar', 'Retirar'], 0) }) +
+    `<div class="cf">Clientes${radio('Todos (212)', true)}${radio('Escolher', false)}</div>` +
+    `<label class="cf">Para<span class="in campo sel" style="width:100%;height:42px">Escolha</span></label>` +
+    `<div class="escolha" role="listbox" aria-label="Para">${['Júlia Nunes · Vendedor', 'Otávio Reis · Vendedor'].map((n) => `<span class="op-c" role="option">${n}</span>`).join('')}</div>`,
+  pe: `<button class="btn pri" disabled style="opacity:.45">Transferir 212 clientes</button>` + sec('Cancelar'),
 });
 telas['transferir-carteira-acrescentar'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: acrescentar });
 
@@ -294,30 +305,31 @@ const carteiraParam = (aba) => {
           x: link('Retirar', 'perigo'),
         })),
       );
-    MENUS['pg-carteira'] = ['Transferir carteira', 'Exportar CSV'];
-    return documento({ grupo: 'Parâmetros', item: 'Carteira', corpo, rodape: acoes('pg-carteira') + '<button class="btn pri novo">+ Acrescentar clientes</button>' });
+    return (o = {}) => documento({ grupo: 'Parâmetros', item: 'Carteira', corpo, rodape: sec('Exportar CSV') + pri('Transferir carteira'), ...o });
   }
   const H = [
-    ['30/11/2026 14:10', 'Mercantil Paricarana', 'Acrescentado', 'Júlia Nunes', 'Carlos Lima', 'Ana Souza'],
-    ['28/11/2026 09:32', 'Comercial Pricumã', 'Transferido', 'Otávio Reis', 'Carlos Lima', 'Ana Souza'],
-    ['28/11/2026 09:32', 'Atacadão do Lavrado', 'Transferido', 'Otávio Reis', 'Carlos Lima', 'Ana Souza'],
-    ['21/11/2026 16:05', 'Mercearia Sol Nascente', 'Retirado', 'Carlos Lima', '—', 'Paula Dias'],
-    ['03/11/2026 08:00', 'Supermercado Caimbé', 'Acrescentado', '—', 'Carlos Lima', 'Integração'],
+    // quando, cliente, operação, outro vendedor ("de"/"para"; vazio = nenhum), por
+    ['30/11/2026 14:10', 'Mercantil Paricarana', 'Acrescentado', 'de Júlia Nunes', 'Ana Souza'],
+    ['28/11/2026 09:32', 'Comercial Pricumã', 'Transferido', 'de Otávio Reis', 'Ana Souza'],
+    ['28/11/2026 09:32', 'Atacadão do Lavrado', 'Transferido', 'de Otávio Reis', 'Ana Souza'],
+    ['21/11/2026 16:05', 'Mercearia Sol Nascente', 'Retirado', '', 'Paula Dias'],
+    ['03/11/2026 08:00', 'Supermercado Caimbé', 'Acrescentado', '', 'Integração'],
   ];
   const corpo =
     cab('Carteira') +
     abas(['Clientes', 'Histórico'], 1) +
     `<div class="filtros">${sel('Vendedor ou promotor', 'Carlos Lima', '220px')}${sel('Período', 'Últimos 30 dias')}${busca('Buscar cliente')}</div>` +
     tabela(
-      [{ t: 'Cliente' }, { t: 'Quando', nq: 1, p: 2 }, { t: 'Operação', p: 2 }, { t: 'De', p: 2 }, { t: 'Para', p: 2 }, { t: 'Por', p: 3 }],
-      H.map((h) => ({ c: [h[1], h[0], h[2], h[3], h[4], h[5]], s: `<span>${h[0].slice(0, 10)}</span><span>${h[2]}: ${h[3]} → ${h[4]}</span>` })),
+      [{ t: 'Cliente' }, { t: 'Quando', nq: 1, p: 2 }, { t: 'Operação', p: 2 }, { t: 'Outro vendedor', p: 2 }, { t: 'Por', p: 3 }],
+      H.map((h) => ({ c: [h[1], h[0], h[2], h[3] || '—', h[4]], s: `<span>${[h[0].slice(0, 10), h[2], h[3]].filter(Boolean).join(' · ')}</span>` })),
       { acoesCol: false },
     );
   return documento({ grupo: 'Parâmetros', item: 'Carteira', corpo, rodape: sec('Exportar CSV') });
 };
-telas['parametros-carteira'] = carteiraParam(0);
+const carteiraClientes = carteiraParam(0);
+telas['parametros-carteira'] = carteiraClientes();
 telas['parametros-carteira-historico'] = carteiraParam(1);
-telas['parametros-carteira-transferir-aberto'] = telas['parametros-carteira'].replace('<script></script>', `<script>${SCRIPT_MENU}</script>`).replace('</footer>', `</footer>${menuAberto(MENUS['pg-carteira'], 'pg-carteira')}`);
+telas['transferir-carteira-para-aberto'] = carteiraClientes({ sobre: transferirPara, quem: ['RP', 'Rafael Prado'], soAdmin: { Parâmetros: ['Carteira'] } });
 
 /* Plataforma (só o time Macuxi), com o seletor de empresa */
 const EMPRESAS = [
