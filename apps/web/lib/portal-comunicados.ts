@@ -4,9 +4,10 @@
  * `PATCH`. A régua dos campos e a mensagem do link são as do SDK (`ComunicadoEntradaSchema`); a API e o banco revalidam.
  */
 import {
-  COMUNICADO_TEXTO_MAX,
-  COMUNICADO_TITULO_MAX,
   ComunicadoEntradaSchema,
+  LIMITES_COMUNICADO,
+  MENSAGEM_LINK_COMUNICADO,
+  tamanhoComunicado,
   TIPOS_COMUNICADO,
   type ComunicadoAlteracao,
   type ComunicadoEntrada,
@@ -45,14 +46,13 @@ export const TEXTOS_PORTAL_COMUNICADOS = {
 /** Opções do tipo, na ordem do contrato, com o rótulo do chip do sino. */
 export const OPCOES_TIPO: readonly { valor: TipoComunicado; rotulo: string }[] = TIPOS_COMUNICADO.map((t) => ({ valor: t, rotulo: ROTULO_DO_TIPO[t] }));
 
-/** Caracteres como o SDK e o Postgres contam (ponto de código). */
-const tamanho = (t: string): number => Array.from(t).length;
-const cortar = (t: string, max: number): string => (tamanho(t) > max ? Array.from(t).slice(0, max).join('') : t);
+/** Corte e contador com a contagem do SDK (`tamanhoComunicado`, ponto de código, a mesma do Postgres). */
+const cortar = (t: string, max: number): string => (tamanhoComunicado(t) > max ? Array.from(t).slice(0, max).join('') : t);
 
-export const cortarTitulo = (t: string): string => cortar(t, COMUNICADO_TITULO_MAX);
-export const cortarTexto = (t: string): string => cortar(t, COMUNICADO_TEXTO_MAX);
-export const contadorDoTitulo = (t: string): string => `${tamanho(t)} de ${COMUNICADO_TITULO_MAX}`;
-export const contadorDoTexto = (t: string): string => `${tamanho(t)} de ${COMUNICADO_TEXTO_MAX}`;
+export const cortarTitulo = (t: string): string => cortar(t, LIMITES_COMUNICADO.titulo);
+export const cortarTexto = (t: string): string => cortar(t, LIMITES_COMUNICADO.texto);
+export const contadorDoTitulo = (t: string): string => `${tamanhoComunicado(t)} de ${LIMITES_COMUNICADO.titulo}`;
+export const contadorDoTexto = (t: string): string => `${tamanhoComunicado(t)} de ${LIMITES_COMUNICADO.texto}`;
 
 /** Destino da linha: "Todas · 3 empresas" (as que receberam) ou o nome da empresa escolhida. */
 export function destinoDoComunicado(c: Pick<ComunicadoPortal, 'tenant_alvo_id' | 'empresas'>, nomes: ReadonlyMap<string, string>): string {
@@ -73,16 +73,15 @@ export const FORMULARIO_VAZIO: FormularioComunicado = { tipo: 'aviso', titulo: '
 
 export type ErrosDoComunicado = Partial<Record<'titulo' | 'link', string>>;
 
-/** Mensagem do Zod do SDK como frase da tela (inicial maiúscula e ponto final). */
-const frase = (m: string): string => `${m.charAt(0).toUpperCase()}${m.slice(1)}${m.endsWith('.') ? '' : '.'}`;
+/** Mensagem do link do SDK como frase da tela (inicial maiúscula e ponto final). */
+const ERRO_DO_LINK = `${MENSAGEM_LINK_COMUNICADO.charAt(0).toUpperCase()}${MENSAGEM_LINK_COMUNICADO.slice(1)}.`;
 
 /** Conferência antes de enviar, com a régua do SDK (o texto já para em 280 no campo); `{}` = pode enviar. */
 export function errosDoFormulario(f: Pick<FormularioComunicado, 'titulo' | 'link'>): ErrosDoComunicado {
   const erros: ErrosDoComunicado = {};
   if (!ComunicadoEntradaSchema.shape.titulo.safeParse(f.titulo).success) erros.titulo = 'Escreva o título.';
   const link = f.link.trim();
-  const r = link === '' ? null : ComunicadoEntradaSchema.shape.link.safeParse(link);
-  if (r && !r.success) erros.link = frase(r.error.issues[0]?.message ?? '');
+  if (link !== '' && !ComunicadoEntradaSchema.shape.link.safeParse(link).success) erros.link = ERRO_DO_LINK;
   return erros;
 }
 

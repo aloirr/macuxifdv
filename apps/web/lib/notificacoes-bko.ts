@@ -9,6 +9,7 @@ import {
   type ItemNotificacao,
   type PaginaNotificacoes,
 } from '@macuxi/platform-sdk';
+import { TEXTOS_SINO } from '@macuxi/ui/web';
 
 import { INICIO_DO_BKO } from './portal';
 
@@ -28,10 +29,11 @@ export const LIMITE_DO_SINO = 5;
 /** Chave do cache: o sino e a página ficam sob o mesmo prefixo (marcar numa atualiza a outra). */
 export const CHAVE_NOTIFICACOES = ['core', 'notificacoes-bko'] as const;
 
+/** Título e vazio são os do sino (`TEXTOS_SINO` do kit): a página "Ver todas" fala igual ao painel. */
 export const TEXTOS_NOTIFICACOES = {
-  titulo: 'Notificações',
+  titulo: TEXTOS_SINO.titulo,
   falha: 'Não foi possível carregar as notificações.',
-  vazio: 'Nenhuma notificação.',
+  vazio: TEXTOS_SINO.vazio,
   carregarMais: 'Carregar mais',
   carregando: 'Carregando…',
 } as const;

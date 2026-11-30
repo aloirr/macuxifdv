@@ -5,7 +5,7 @@
 import { DEFAULT_TZ } from '@macuxi/ui/web';
 
 import type { GrupoMenuBko } from './menu-bko';
-import { PAGINA_NOTIFICACOES } from './notificacoes-bko';
+import { PAGINA_NOTIFICACOES, TEXTOS_NOTIFICACOES } from './notificacoes-bko';
 import { INICIO_DO_BKO } from './portal';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'] as const;
@@ -64,7 +64,7 @@ export function trilhaDoMenu(grupos: readonly GrupoMenuBko[], ativo: string | nu
   if (!grupo || !item) {
     if (pathname === INICIO_DO_BKO) return [{ rotulo: 'Início' }];
     // T-0217: "Ver todas" do sino (fora do menu)
-    return pathname === PAGINA_NOTIFICACOES ? [{ rotulo: 'Notificações' }] : [];
+    return pathname === PAGINA_NOTIFICACOES ? [{ rotulo: TEXTOS_NOTIFICACOES.titulo }] : [];
   }
   if (grupo.titulo.localeCompare(item.label, 'pt-BR', { sensitivity: 'base' }) === 0) return [{ rotulo: item.label }];
   const primeira = grupo.itens[0];
