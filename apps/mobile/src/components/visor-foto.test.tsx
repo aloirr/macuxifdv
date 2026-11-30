@@ -4,7 +4,7 @@
  * - fechar (X) com o rótulo "Fechar" chama `aoFechar`;
  * - zoom pelos gestos reais do `PanResponder`: pinça (2 dedos), arraste limitado à área e toque duplo (aproxima / volta);
  * - T-0200 (simulação 03): uma foto só, sem contador nem setas; o ⋮ "Mais opções" só com `aoTrocar`; "Trocar foto" fecha o
- *   menu e chama `aoTrocar` (que abre a folha de foto do PDV, services/trocar-foto.test.ts);
+ *   menu e chama `aoTrocar` (o `trocarFotoPdv` do Core, testado no Core);
  * - revisão do designer-ux (T-0200): o menu abre sob o topo medido (fonte grande), o "Fechar menu" é botão e o voltar do
  *   Android fecha só o menu.
  */

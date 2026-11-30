@@ -6,7 +6,6 @@
  * cliente segue para o visor de foto (⋮ "Trocar foto"); o PDF não o usa.
  */
 import { normalizarFormato, type PedidoAbrirArquivo } from '@macuxi/core/app';
-import type { PedidoAbrirFoto } from '@macuxi/platform-sdk';
 import { router } from 'expo-router';
 
 import { rotaDoVisorPdf } from '@/lib/visor-pdf';
@@ -17,9 +16,7 @@ import { abrirFoto } from './visor-foto';
 export function abrirArquivo(p: PedidoAbrirArquivo): void {
   const pedido = { arquivo_id: p.arquivo_id, titulo: p.titulo, ...(p.subtitulo ? { subtitulo: p.subtitulo } : {}) };
   if (normalizarFormato(p.formato) !== 'pdf') {
-    // `trocar` é do `PedidoAbrirFoto` do SDK; o `PedidoAbrirArquivo` do Core passa a trazê-lo na T-0200
-    const { trocar } = p as PedidoAbrirArquivo & Pick<PedidoAbrirFoto, 'trocar'>;
-    abrirFoto({ ...pedido, ...(trocar ? { trocar } : {}) });
+    abrirFoto({ ...pedido, ...(p.trocar ? { trocar: p.trocar } : {}) });
     return;
   }
   try {
