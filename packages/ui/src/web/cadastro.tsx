@@ -2,15 +2,16 @@
 
 /**
  * Peças da tela de cadastro do BKO (T-0213; regra no manual da marca §4.1 a §4.3; medidas em docs/design/componentes.md §5.7):
- * `RodapeFixo`, `RodapeCadastro`, `ListaCadastro` e `ConfirmarExclusao`. A `JanelaCadastro` fica em `overlay.tsx`.
+ * `RodapeFixo`, `RodapeCadastro`, `ListaCadastro` e `ConfirmarExclusao`.
  * Montam o que já existe no kit (`PageHeader`, `CampoBusca`, `FilterBar`, `TabelaDados`, `EstadoVazio`, `MenuAcoes`,
- * `Dialog`), sem copiar.
+ * `ConfirmarPerigo`), sem copiar.
  */
 import type { ReactNode } from 'react';
 import { rotuloDaConfirmacao, tituloDaConfirmacao, type AcaoDeExclusao } from './confirmar-exclusao';
 import { tituloDoVazio } from './lista-cadastro';
+import { ROTULO_ACOES } from './acoes-cadastro';
 import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
-import { Dialog, useAvisoAcimaDoRodape } from './overlay';
+import { ConfirmarPerigo, useAvisoAcimaDoRodape } from './overlay';
 import { CLASSE_RESERVA_DO_RODAPE, classesDoRodapeFixo, ROTULO_NOVO, ROTULO_RODAPE, type PosicaoDoRodape } from './rodape-fixo';
 import { TabelaDados, type PropsTabelaDados } from './tabela-dados-componente';
 import { Button, CampoBusca, EstadoVazio, FilterBar, LoadingBlock, PageHeader } from './ui';
@@ -60,7 +61,7 @@ export function RodapeCadastro({ acoes = [], novo, testId = 'cadastro.rodape' }:
   if (acoes.length === 0 && !novo) return null;
   return (
     <RodapeFixo testId={testId}>
-      <MenuAcoes acoes={acoes} variante="rodape" rotulo="Ações da página" testId={`${testId}.acoes`} />
+      <MenuAcoes acoes={acoes} variante="rodape" rotulo={ROTULO_ACOES} testId={`${testId}.acoes`} />
       {novo && (
         <Button variant="primary" onClick={novo.aoClicar} disabled={novo.desligado} data-testid={novo.testId ?? `${testId}.novo`} className="max-md:h-11">
           {novo.rotulo ?? ROTULO_NOVO}
@@ -133,28 +134,19 @@ export interface PropsConfirmarExclusao {
   testId?: string;
 }
 
-/**
- * Diálogo pequeno de Excluir e de Inativar (`Dialog` padrão, 460 px; folha de baixo abaixo de 640 px): só o título
- * ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões, a ação (perigo) à esquerda e o Cancelar ao lado.
- */
+/** Excluir e Inativar: o `ConfirmarPerigo` com o título "Inativar a transportadora Rodoviária Norte Cargas?". */
 export function ConfirmarExclusao({ open, acao, objeto, nome, motivo, aoConfirmar, onClose, executando = false, testId = 'confirmar-exclusao' }: PropsConfirmarExclusao) {
   return (
-    <Dialog
+    <ConfirmarPerigo
       open={open}
-      title={tituloDaConfirmacao(acao, objeto, nome)}
+      titulo={tituloDaConfirmacao(acao, objeto, nome)}
+      rotulo={rotuloDaConfirmacao(acao, executando)}
+      aoConfirmar={aoConfirmar}
       onClose={onClose}
-      footer={
-        <>
-          <Button variant="danger" onClick={aoConfirmar} disabled={executando} data-testid={`${testId}.confirmar`}>
-            {rotuloDaConfirmacao(acao, executando)}
-          </Button>
-          <Button onClick={onClose} data-testid={`${testId}.cancelar`}>
-            Cancelar
-          </Button>
-        </>
-      }
+      executando={executando}
+      testIds={{ confirmar: `${testId}.confirmar`, cancelar: `${testId}.cancelar` }}
     >
       {motivo ? <p className="m-0 pb-1">{motivo}</p> : null}
-    </Dialog>
+    </ConfirmarPerigo>
   );
 }

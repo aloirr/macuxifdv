@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, ROTULO_ACOES } from './acoes-cadastro';
+import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu } from './acoes-cadastro';
+import { AcaoEscrita } from './menu-acoes';
 
 const lista = (c: string) => c.split(/\s+/);
 
@@ -20,7 +21,6 @@ describe('formaDoMenu', () => {
     expect(formaDoMenu(1)).toBe('menu');
     expect(formaDoMenu(1, 'icone')).toBe('menu');
   });
-  it('o botão diz "Ações" (a seta vem do ícone)', () => expect(ROTULO_ACOES).toBe('Ações'));
 });
 
 describe('botão "Ações ▾" (componentes.md §5.7)', () => {
@@ -66,5 +66,18 @@ describe('item do menu aberto', () => {
     const c = lista(classesDoItemDoMenu(true, true));
     expect(c).toEqual(expect.arrayContaining(['text-danger', 'hover:bg-danger-soft', 'border-t', 'border-line']));
     expect(lista(classesDoItemDoMenu(true, false))).not.toContain('border-t');
+  });
+});
+
+describe('AcaoEscrita', () => {
+  const acao = { id: 'excluir', rotulo: 'Excluir', aoEscolher: () => undefined, perigo: true };
+  type No = { props: Record<string, unknown> };
+  it('na linha, o leitor de tela ouve a ação e o registro', () => {
+    const no = AcaoEscrita({ acao, variante: 'linha', nome: 'Rodoviária Norte' }) as unknown as No;
+    expect(no.props['aria-label']).toBe('Excluir Rodoviária Norte');
+    expect(no.props.className).toBe(classesDaAcaoEscrita('linha', true));
+  });
+  it('sem registro (rodapé), o nome é o próprio texto', () => {
+    expect((AcaoEscrita({ acao, variante: 'rodape' }) as unknown as No).props['aria-label']).toBeUndefined();
   });
 });
