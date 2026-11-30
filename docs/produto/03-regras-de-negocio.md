@@ -14,7 +14,7 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
 > - **RN-CORE-01 — exceções só restringem (definitivo, 07/11/2026).** A exceção do usuário só **remove** módulos e nunca acrescenta. Para quem acumula funções, o caminho é o multiperfil (RN-CORE-01). A licença é checada **a cada requisição**, não fica congelada no JWT.
 > - **RN-PRO-01 vale pelo perfil, não pelo módulo.** Mesmo que um promotor ganhe o Vendedor, as ações de pedido continuam negadas (UI e API).
 > - **RN-CORE-02 — fila offline de módulo desativado.** Antes de apagar os dados locais, o app tenta enviar a fila (outbox) do módulo. A API rejeita os itens com 403 `MODULO_INATIVO`, e eles aparecem na tela de sync como "não enviado — módulo desativado". Os dados locais do módulo só são apagados depois que o usuário confirma que viu (nada some em silêncio).
-> - **Login e e-mail (premissa).** O e-mail é único **por tenant** (`unique(tenant_id, email)`). A tela de login pede **código da empresa + e-mail + senha**; o código da empresa fica salvo no aparelho depois do primeiro login.
+> - **Login e e-mail.** O e-mail é único **entre todas as empresas** (normalizado; fora o super-admin e o e-mail provisório do ERP). A tela de login pede só **e-mail + senha**; a empresa vem do usuário (RN-CORE-32, ADR 0078, T-0209).
 > - **Promotor, vendedor e supervisor nunca acessam o BKO nem o portal `config.`** (decisão do dono do produto, 07/11/2026, RN-CORE-33); usam só os apps (Campo; Gestão para supervisor e gerente). O BKO é para admin, analista, assistente e gerente.
 
 ## 2. Matriz de permissões (perfil × ação)
