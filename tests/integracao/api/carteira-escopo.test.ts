@@ -210,13 +210,25 @@ describe.skipIf(semBanco())('T-0017 critérios 1 e 3 — escopo de carteira, ten
   });
 
   describe('S1-007..S1-009 — escrita da carteira: perfil, idempotência, auditoria e tenant', () => {
-    it('S1-007 PUT carteira: só analista/admin (carteira.editar); vendedor, promotor, supervisor, gerente e assistente → 403 PERFIL_SEM_ACESSO', async () => {
+    it('S1-007 PUT carteira: vendedor, promotor e assistente → 403 PERFIL_SEM_ACESSO; supervisor e gerente (carteira.editar de fábrica, T-0214) fora da equipe → 422 RN-CORE-90', async () => {
       const corpo = { cliente_id: C.c2, usuario_id: U.vendedor1, papel: 'vendedor' };
-      for (const email of ['vendedor@exemplo.com.br', 'promotor@exemplo.com.br', 'supervisor@exemplo.com.br', 'gerente@exemplo.com.br', 'assistente@exemplo.com.br']) {
+      for (const email of ['vendedor@exemplo.com.br', 'promotor@exemplo.com.br', 'assistente@exemplo.com.br']) {
         const r = await api.chamar(token(email), { method: 'PUT', url: '/v1/core/carteira', payload: corpo });
         expect([r.statusCode, erroDe(r).codigo], email).toEqual([403, 'PERFIL_SEM_ACESSO']);
         const d = await api.chamar(token(email), { method: 'DELETE', url: `/v1/core/carteira/0c000000-0000-4000-8000-00000000dead` });
         expect([d.statusCode, erroDe(d).codigo], `DELETE ${email}`).toEqual([403, 'PERFIL_SEM_ACESSO']);
+      }
+      // RN-CORE-90: o c2 é do vendedor-2, que fica fora da equipe do supervisor; para o gerente, o vendedor-2 sai da equipe só neste caso
+      const superiorV2 = (await api.admin.query<{ s: string | null }>('select superior_id::text as s from core.usuario where id = $1', [U.vendedor2])).rows[0]!.s;
+      await api.admin.query('update core.usuario set superior_id = null where id = $1', [U.vendedor2]);
+      try {
+        for (const email of ['supervisor@exemplo.com.br', 'gerente@exemplo.com.br']) {
+          const r = await api.chamar(token(email), { method: 'PUT', url: '/v1/core/carteira', payload: corpo });
+          expect([r.statusCode, erroDe(r).codigo], email).toEqual([422, 'RN-CORE-90']);
+          expect(erroDe(r).detalhes, email).toMatchObject({ erro: 'CARTEIRA_FORA_DA_EQUIPE' });
+        }
+      } finally {
+        await api.admin.query('update core.usuario set superior_id = $2 where id = $1', [U.vendedor2, superiorV2]);
       }
       const n = await api.admin.query('select count(*)::int as n from core.carteira where cliente_id = $1 and usuario_id = $2', [C.c2, U.vendedor1]);
       expect(n.rows[0].n).toBe(0);

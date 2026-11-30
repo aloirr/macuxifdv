@@ -18,17 +18,15 @@
  * ORÁCULO pelo texto das RN, sem chamar o domain do Core: `trioPelaRegra` sobe `core.usuario.superior_id` lido pelo admin. Supervisor
  * = o próprio (cargo supervisor) ou o superior imediato quando o cargo dele é supervisor; gerente = o próprio (cargo gerente) ou o
  * primeiro gerente subindo a partir do superior (RN-CORE-84). Hierarquia da fixture (0115, traduzida de core.equipe):
- * gerente ← supervisor ← {vendedor-1, promotor}; vendedor-2 sem superior (equipe 2 sem responsável).
+ * gerente ← supervisor ← {vendedor-1, promotor}; gerente ← vendedor-2 (equipe 2 sem responsável sobe pelas equipes-pai).
  * Os casos rodam em ordem: os primeiros leem a hierarquia da fixture; os do fim a trocam. Convenção: `it` = critério (vermelho =
  * defeito em recado ao dono). Os casos de valor × regra e H3 trocam o superior pelo banco (a projeção da 0115 acerta core.equipe),
  * para não depender do `PUT usuarios/:id`, que tem caso próprio.
- * Permissões de fábrica (iguais às de hoje): o supervisor nunca entra no BKO (RN-CORE-33) e o gerente não tem `carteira.editar`;
- * o caso do gerente liga `carteira.editar` por sobreposição no perfil dele (plataforma.perfil_permissao), como um tenant faria.
+ * Permissões de fábrica: supervisor e gerente têm `carteira.editar` (0115); a carteira também anda pelo app Gestão (sem superfície BKO).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { completarCnpj } from '@macuxi/comum/documento';
 import { UsuarioSyncSchema } from '@macuxi/core/contracts';
-import { idPerfilFabrica } from '@macuxi/db';
 import { PAGAMENTO_FIXTURE, PEPPER_HUB_FIXTURE } from '@macuxi/db/teste';
 import { semBanco } from '@macuxi/db/teste/estado';
 import { LoteAceito, LoteResultado, VERSAO_CONTRATO } from '@macuxi/integracao/contracts';
@@ -279,7 +277,8 @@ describe.skipIf(semBanco())(
       await q(
         "update integracao.lote set status = 'concluido', concluido_em = now() where status in ('recebido', 'processando')",
       );
-      // premissa da fixture traduzida pela 0115 (o oráculo dos casos abaixo depende dela)
+      // premissa da fixture traduzida pela 0115 (o oráculo dos casos abaixo depende dela): a equipe sem responsável do
+      // vendedor-2 sobe pelas equipes-pai até o gerente (0115 sem perda)
       const sup = Object.fromEntries(
         (
           await q<{ id: string; superior_id: string | null }>(
@@ -294,7 +293,7 @@ describe.skipIf(semBanco())(
         sup[U.promotor],
         sup[U.vendedor2],
         sup[U.gerente],
-      ]).toEqual([U.gerente, U.supervisor, U.supervisor, null, null]);
+      ]).toEqual([U.gerente, U.supervisor, U.supervisor, U.gerente, null]);
     }, 300_000);
 
     afterAll(async () => {
@@ -331,18 +330,24 @@ describe.skipIf(semBanco())(
     });
 
     // ------------------------------------------------------------------ H4 (RN-CORE-89)
-    it('H4 (RN-CORE-89): o gerente lista ele e a equipe abaixo (supervisor, vendedor-1, promotor), nunca o administrativo', async () => {
+    it('H4 (RN-CORE-89): o gerente lista ele e a equipe abaixo (supervisor, vendedor-1, promotor e o vendedor-2 direto), nunca o administrativo', async () => {
       const lista = await idsDaLista(tk.gerente);
-      expect(lista).toEqual(expect.arrayContaining([U.gerente, U.supervisor, U.vendedor1, U.promotor]));
+      expect(lista).toEqual(
+        expect.arrayContaining([U.gerente, U.supervisor, U.vendedor1, U.promotor, U.vendedor2]),
+      );
       for (const fora of [U.admin, U.analista, U.assistente]) expect(lista).not.toContain(fora);
     });
 
-    // 🟡 (lote do fim): a leitura ainda sai da árvore de core.equipe (usuariosVisiveisNaTransacao), não do superior_id. Só diverge no
-    // dado legado que a 0115 deixa sem superior (equipe sem responsável, como o vendedor-2): o gerente ainda o lista, mas a hierarquia
-    // e a fotografia dizem "sem gerente". Ver o relatório da T-0214.
-    it.todo(
-      'H4 (RN-CORE-89) 🟡: vendedor sem superior (equipe legada sem responsável) fica fora da lista do gerente',
-    );
+    it('H4 (RN-CORE-89): vendedor sem superior fica fora da lista do gerente e volta quando o superior volta', async () => {
+      await trocarSuperior(U.vendedor2, null);
+      try {
+        expect(await trioPelaRegra(U.vendedor2)).toMatchObject({ gerente_id: null });
+        expect(await idsDaLista(tk.gerente)).not.toContain(U.vendedor2);
+      } finally {
+        await trocarSuperior(U.vendedor2, U.gerente);
+      }
+      expect(await idsDaLista(tk.gerente)).toContain(U.vendedor2);
+    });
 
     it('H4 (RN-CORE-89): o admin lista todos os usuários do tenant; o analista (administrativo) vê todos os clientes do tenant; nada do B', async () => {
       const todosA = (
@@ -379,8 +384,8 @@ describe.skipIf(semBanco())(
         )[0]!.n,
       );
 
-    // 🔴 aberto: a rota é `superficie: 'bko'` e o cargo supervisor nunca entra no BKO (RN-CORE-33; o banco recusa a sobreposição
-    // acesso.bko no perfil de base supervisor). A recusa de H5 para o supervisor nunca chega ao 422: hoje é sempre 403 PERFIL_SEM_BKO.
+    const APP_GESTAO = { 'x-macuxi-app': 'gestao/1.0.45' };
+
     it('H5 (RN-CORE-90): supervisor transferindo do vendedor dele para o vendedor-2 (fora da equipe) = 422 CARTEIRA_FORA_DA_EQUIPE, na prévia e na gravação, sem gravar nada', async () => {
       const op = randomUUID();
       for (const url of ['/v1/core/carteira/movimentos/previa', '/v1/core/carteira/movimentos']) {
@@ -403,30 +408,56 @@ describe.skipIf(semBanco())(
       ).toEqual([]);
     });
 
-    it('H5 (RN-CORE-90): sem carteira.editar o gerente recebe 403 (permissão de fábrica igual à de hoje); com ela, levar a carteira para o vendedor-2 (fora da equipe) = 422 CARTEIRA_FORA_DA_EQUIPE', async () => {
+    it('H5 (RN-CORE-90): supervisor pelo app Gestão; dentro da equipe aceito (prévia e gravação), fora da equipe 422 CARTEIRA_FORA_DA_EQUIPE', async () => {
+      const chamar = (url: string, corpo: object) =>
+        api.chamar(tk.supervisor, { method: 'POST', url, headers: APP_GESTAO, payload: corpo });
+      // dentro: retirar o c3 do vendedor-1 (da equipe dele); o admin devolve no fim (o c3 sai do escopo do supervisor ao ser retirado)
+      const tirar = { id: randomUUID(), tipo: 'retirar', papel: 'vendedor', de_usuario_id: U.vendedor1, clientes: { ids: [A.clientes.c3] } };
+      const previa = await chamar('/v1/core/carteira/movimentos/previa', tirar);
+      expect(previa.statusCode, previa.body).toBe(200);
+      expect(await movimentosDa(tirar.id)).toBe(0);
+      const gravou = await chamar('/v1/core/carteira/movimentos', tirar);
+      expect(gravou.statusCode, gravou.body).toBe(200);
+      expect(gravou.json()).toEqual(previa.json());
+      expect(gravou.json()).toEqual({ id: tirar.id, afetados: 1, ignorados: [] });
+      expect(await movimentosDa(tirar.id)).toBe(1);
+      const devolver = { id: randomUUID(), tipo: 'acrescentar', papel: 'vendedor', para_usuario_id: U.vendedor1, clientes: { ids: [A.clientes.c3] } };
+      const devolveu = await api.chamar(tk.admin, { method: 'POST', url: '/v1/core/carteira/movimentos', payload: devolver });
+      expect(devolveu.statusCode, devolveu.body).toBe(200);
+      expect(
+        await q<{ usuario_id: string }>(
+          "select usuario_id::text from core.carteira where cliente_id = $1 and papel = 'vendedor' and deleted_at is null",
+          [A.clientes.c3],
+        ),
+      ).toEqual([{ usuario_id: U.vendedor1 }]);
+      // fora: o vendedor-2 responde ao gerente, não ao supervisor
       const op = randomUUID();
-      const semPermissao = await api.chamar(tk.gerente, {
-        method: 'POST',
-        url: '/v1/core/carteira/movimentos',
-        payload: transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]),
-      });
-      expect(semPermissao.statusCode, semPermissao.body).toBe(403);
-      await q(
-        'insert into plataforma.perfil_permissao (tenant_id, perfil_id, chave, concedida) values ($1, $2, $3, true)',
-        [A.tenantId, idPerfilFabrica(A.tenantId, 'gerente'), 'carteira.editar'],
-      );
-      tk.gerente = (await api.sessao('gerente@exemplo.com.br')).access_token;
-      const r = await api.chamar(tk.gerente, {
-        method: 'POST',
-        url: '/v1/core/carteira/movimentos',
-        payload: transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]),
-      });
-      expect(r.statusCode, r.body).toBe(422);
-      expect(erroDe(r).detalhes).toMatchObject({ erro: 'CARTEIRA_FORA_DA_EQUIPE' });
+      for (const url of ['/v1/core/carteira/movimentos/previa', '/v1/core/carteira/movimentos']) {
+        const r = await chamar(url, transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]));
+        expect(r.statusCode, `${url}: ${r.body}`).toBe(422);
+        expect(erroDe(r).detalhes).toMatchObject({ erro: 'CARTEIRA_FORA_DA_EQUIPE' });
+      }
       expect(await movimentosDa(op)).toBe(0);
     });
 
-    // 🔴 aberto (modulo-core): o evento core.cliente.atualizado@1 sai com agregado `${op}:${cliente}` (coluna uuid) -> 500
+    it('H5 (RN-CORE-90): o gerente tem carteira.editar de fábrica; levar a carteira para um vendedor fora da equipe dele = 422 CARTEIRA_FORA_DA_EQUIPE', async () => {
+      const op = randomUUID();
+      // o vendedor-2 sai da equipe do gerente (sem superior) só neste caso
+      await trocarSuperior(U.vendedor2, null);
+      try {
+        const r = await api.chamar(tk.gerente, {
+          method: 'POST',
+          url: '/v1/core/carteira/movimentos',
+          payload: transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]),
+        });
+        expect(r.statusCode, r.body).toBe(422);
+        expect(erroDe(r).detalhes).toMatchObject({ erro: 'CARTEIRA_FORA_DA_EQUIPE' });
+        expect(await movimentosDa(op)).toBe(0);
+      } finally {
+        await trocarSuperior(U.vendedor2, U.gerente);
+      }
+    });
+
     it('RN-CORE-86/87 e H5: o admin transfere (1 afetado, saiu e entrou no histórico); o reenvio com o mesmo id devolve o mesmo resultado sem gravar de novo', async () => {
       const op = randomUUID();
       const corpo = transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]);
@@ -565,8 +596,7 @@ describe.skipIf(semBanco())(
         );
     });
 
-    // 🔴 aberto (modulo-core): publicarHierarquiaAlterada passa `${id}:${instante}` como agregado do evento (coluna uuid) -> 500
-    it('RN-CORE-83: o admin troca o superior pelo BKO (PUT usuarios/:id) e o gerente herdado acompanha; superior em ciclo = 422 SUPERIOR_CICLO', async () => {
+    it('RN-CORE-83: o admin troca o superior pelo BKO (PUT usuarios/:id) e o gerente herdado acompanha; supervisor como superior do gerente = 422 SUPERIOR_CARGO', async () => {
       const r = await api.chamar(tk.admin, {
         method: 'PUT',
         url: `/v1/core/usuarios/${U.vendedor2}`,
@@ -583,18 +613,48 @@ describe.skipIf(semBanco())(
         [U.vendedor2],
       );
       expect(h).toEqual([{ superior_id: U.supervisor, gerente_id: U.gerente }]);
-      // (o caso acima falha antes daqui enquanto o 🔴 estiver aberto)
-      const ciclo = await api.chamar(tk.admin, {
+      const cargo = await api.chamar(tk.admin, {
         method: 'PUT',
         url: `/v1/core/usuarios/${U.gerente}`,
         payload: { superior_id: U.supervisor },
       });
-      expect(ciclo.statusCode, ciclo.body).toBe(422);
-      expect(erroDe(ciclo).detalhes).toMatchObject({ erro: 'SUPERIOR_CICLO' });
-      await trocarSuperior(U.vendedor2, null);
+      expect(cargo.statusCode, cargo.body).toBe(422);
+      expect(erroDe(cargo).detalhes).toMatchObject({ erro: 'SUPERIOR_CARGO' });
+      await trocarSuperior(U.vendedor2, U.gerente);
+    });
+
+    it('RN-CORE-83: gerente → gerente → gerente; fechar o ciclo = 422 SUPERIOR_CICLO, sem gravar', async () => {
+      // dois gerentes a mais, sem acesso (fora da licença): g3 → g2 → gerente da fixture
+      const g2 = randomUUID();
+      const g3 = randomUUID();
+      for (const [id, nome, superior] of [
+        [g2, 'Gerente Dois', U.gerente],
+        [g3, 'Gerente Tres', g2],
+      ] as const)
+        await q(
+          "insert into core.usuario (id, tenant_id, nome, email, perfil, superior_id, acessa_sistema) values ($1, $2, $3, $4, 'gerente', $5, false)",
+          [id, A.tenantId, `${nome} ${P}`, `${id}@exemplo.com.br`, superior],
+        );
+      try {
+        const ciclo = await api.chamar(tk.admin, {
+          method: 'PUT',
+          url: `/v1/core/usuarios/${U.gerente}`,
+          payload: { superior_id: g3 },
+        });
+        expect(ciclo.statusCode, ciclo.body).toBe(422);
+        expect(erroDe(ciclo).detalhes).toMatchObject({ erro: 'SUPERIOR_CICLO' });
+        expect(
+          (await q<{ superior_id: string | null }>('select superior_id::text from core.usuario where id = $1', [U.gerente]))[0]!
+            .superior_id,
+        ).toBeNull();
+      } finally {
+        // hora-fixa-ok: deleted_at das linhas do caso, nunca comparado
+        await q('update core.usuario set deleted_at = now() where id = any($1::uuid[])', [[g3, g2]]);
+      }
     });
 
     it('4 (RN-CORE-85 × RN-CORE-83): ligar o acesso do vendedor sem superior é recusado (422); idempotente quando já está no estado pedido', async () => {
+      await trocarSuperior(U.vendedor2, null);
       const off = await api.chamar(tk.admin, {
         method: 'PUT',
         url: `/v1/core/usuarios/${U.vendedor2}/acesso`,
@@ -621,8 +681,9 @@ describe.skipIf(semBanco())(
           ])
         )[0]!.acessa_sistema,
       ).toBe(false);
-      // devolve como a fixture tinha (com acesso), pelo banco: o caso de cima já provou a recusa
+      // devolve como a fixture tinha (com acesso e o gerente de superior), pelo banco: o caso de cima já provou a recusa
       await q('update core.usuario set acessa_sistema = true where id = $1', [U.vendedor2]);
+      await trocarSuperior(U.vendedor2, U.gerente);
     });
 
     it('4 (RN-CORE-85): o vendedor que chega pelo ERP nasce sem acesso e fora da licença; o reenvio do ERP não liga nem desliga o acesso', async () => {
