@@ -12,10 +12,10 @@
  * No quadro estreito (390 px) ficam a primeira coluna, com o `resumo` da linha embaixo do nome, e as ações.
  */
 import type { ReactNode } from 'react';
-import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
+import { ROTULO_ACOES } from './acoes-cadastro';
+import { AcaoEscrita, MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import { classeDaColunaCadastro, classeDaPrioridade, CLASSE_RESUMO_DA_LINHA, LARGURA_COLUNA_ACOES, type PrioridadeDaColuna } from './tabela-dados';
-import { classesDaAcaoEscrita } from './acoes-cadastro';
-import { cx, th, thNum, td, tdNum } from './ui';
+import { cx, FOCO_VISIVEL, th, thNum, td, tdNum } from './ui';
 
 export interface ColunaDaTabela<T> {
   id: string;
@@ -74,14 +74,14 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrin
                 {c.titulo}
               </th>
             ))}
-            {temAcoes && (
-              <th scope="col" className={th} style={{ width: LARGURA_COLUNA_ACOES }}>
-                <span className="sr-only">Ações</span>
-              </th>
-            )}
-            {colunasDeAcao > 0 && (
-              <th scope="col" colSpan={colunasDeAcao} className={cx(th, 'w-[1%]')}>
-                <span className="sr-only">Ações</span>
+            {(temAcoes || colunasDeAcao > 0) && (
+              <th
+                scope="col"
+                colSpan={colunasDeAcao > 1 ? colunasDeAcao : undefined}
+                className={cx(th, cadastro && 'w-[1%]')}
+                style={temAcoes ? { width: LARGURA_COLUNA_ACOES } : undefined}
+              >
+                <span className="sr-only">{ROTULO_ACOES}</span>
               </th>
             )}
           </tr>
@@ -108,7 +108,7 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrin
                           e.stopPropagation();
                           aoAbrir(l);
                         }}
-                        className={cx('block max-w-full text-left font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', !cadastro && 'truncate')}
+                        className={cx('block max-w-full text-left font-semibold text-ink hover:underline', FOCO_VISIVEL, !cadastro && 'truncate')}
                       >
                         {c.celula(l)}
                       </button>
@@ -125,23 +125,12 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrin
                 )}
                 {acaoPrincipal && (
                   <td className={cx(td, 'w-[1%] py-1 pr-0 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                    {principal && (
-                      <button
-                        type="button"
-                        disabled={principal.desligada}
-                        data-testid={principal.testId ?? `${testId ?? 'tabela'}.${principal.id}.${k}`}
-                        aria-label={`${principal.rotulo} ${nomeDaLinha}`}
-                        onClick={principal.aoEscolher}
-                        className={classesDaAcaoEscrita('linha', principal.perigo)}
-                      >
-                        {principal.rotulo}
-                      </button>
-                    )}
+                    {principal && <AcaoEscrita acao={principal} variante="linha" nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.${principal.id}.${k}`} />}
                   </td>
                 )}
                 {acoesExtras && (
                   <td className={cx(td, 'w-[1%] py-1 pl-1 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                    <MenuAcoes acoes={acoesExtras(l)} variante="linha" rotulo={`Ações de ${nomeDaLinha}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                    <MenuAcoes acoes={acoesExtras(l)} variante="linha" rotulo={`Ações de ${nomeDaLinha}`} nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
                   </td>
                 )}
               </tr>
