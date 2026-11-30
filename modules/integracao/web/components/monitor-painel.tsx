@@ -21,7 +21,7 @@ export interface MonitorPainelProps {
 }
 
 /**
- * Corpo do monitor da Integração (RF-INT-04): uma linha por entidade com "Reprocessar" (RN-INT-15) e o Histórico no menu "⋯", e a gaveta de erros
+ * Corpo do monitor da Integração (RF-INT-04): uma linha por entidade com "Reprocessar" (RN-INT-15) e "Visualizar log" no menu "⋯", e a gaveta de erros
  * do lote. O mesmo componente no BKO (`MonitorPage`) e na aba Integração da empresa no portal; a API revalida tudo.
  */
 export function MonitorPainel({ cliente, ...resto }: MonitorPainelProps) {

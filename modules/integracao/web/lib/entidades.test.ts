@@ -6,6 +6,7 @@ import {
   falhouEm,
   horaDaFalha,
   menuDaEntidade,
+  textoComErro,
   textoLinhas,
   textoUltimaCarga,
 } from './entidades';
@@ -77,6 +78,15 @@ describe('Monitor da Integração ERP: uma linha por entidade (RF-INT-04, RN-INT
     expect(textoLinhas('processando', 40, 0)).toBe('');
     expect(textoLinhas('recebido', 40, 0)).toBe('');
     expect(textoLinhas('cancelado', 3695, 0)).toBe('');
+  });
+
+  it('T-0215: a coluna "Com erro" do log mostra as linhas com erro; em andamento e cancelado fica vazia, como "Linhas"', () => {
+    expect(textoComErro('concluido_com_erros', 5)).toBe('5');
+    expect(textoComErro('concluido', 0)).toBe('0');
+    expect(textoComErro('falhou', 1240)).toBe('1.240');
+    expect(textoComErro('processando', 0)).toBe('');
+    expect(textoComErro('recebido', 0)).toBe('');
+    expect(textoComErro('cancelado', 0)).toBe('');
   });
 
   it('RF-INT-04: hora da falha só com hora; se o dia no fuso do tenant é outro, leva a data', () => {
@@ -155,14 +165,14 @@ describe('falhouEm', () => {
 describe('menuDaEntidade (menu "⋯" da linha, R2-3)', () => {
   const sem = { reprocessando: false, aoReprocessar: () => {}, aoAbrirHistorico: () => {} };
 
-  it('RN-INT-15: sem falha, o menu só tem "Histórico (n)"', () => {
+  it('RN-INT-15 / T-0215: sem falha, o menu só tem "Visualizar log" (sem o n: o n está no subtítulo do log)', () => {
     const [linha] = agruparPorEntidade([lote({ entidade: 'estoque' }), lote({ entidade: 'estoque' })]);
     const menu = menuDaEntidade(linha!, sem);
-    expect(menu.map((a) => a.rotulo)).toEqual(['Histórico (2)']);
+    expect(menu.map((a) => a.rotulo)).toEqual(['Visualizar log']);
     expect(menu[0]!.testId).toBe('integracao.entidade.historico.estoque');
   });
 
-  it('RN-INT-15: com falha, "Reprocessar" vem antes do Histórico e manda os lotes reprocessáveis', () => {
+  it('RN-INT-15: com falha, "Reprocessar" vem antes do "Visualizar log" e manda os lotes reprocessáveis', () => {
     const [linha] = agruparPorEntidade([lote({ entidade: 'preco', status: 'falhou', com_erro: 3 })]);
     const pedidos: (readonly string[])[] = [];
     const menu = menuDaEntidade(linha!, { ...sem, aoReprocessar: (ids) => pedidos.push(ids) });
@@ -178,7 +188,7 @@ describe('menuDaEntidade (menu "⋯" da linha, R2-3)', () => {
     expect(menuDaEntidade(linha!, { ...sem, reprocessando: true })[0]!.desligada).toBe(true);
   });
 
-  it('"Histórico (n)" abre o histórico da entidade', () => {
+  it('T-0215: "Visualizar log" abre o log da entidade', () => {
     const [linha] = agruparPorEntidade([lote({ entidade: 'rota' })]);
     let aberto = false;
     menuDaEntidade(linha!, { ...sem, aoAbrirHistorico: () => (aberto = true) })[0]!.aoEscolher();

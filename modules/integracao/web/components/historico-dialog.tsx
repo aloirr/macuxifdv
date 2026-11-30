@@ -14,11 +14,11 @@ import {
 import type { LoteListagemItem } from '../../contracts';
 import { podeCancelarLote } from '../../domain';
 import { ROTULO_ENTIDADE, rotuloDoLote, tomDoLote } from '../lib/apresentacao';
-import { falhouEm, horaDaFalha, textoLinhas, type LinhaEntidade } from '../lib/entidades';
+import { falhouEm, horaDaFalha, textoComErro, textoLinhas, type LinhaEntidade } from '../lib/entidades';
 import { useCancelarLote } from '../lib/queries';
 
 /**
- * Histórico da entidade (RF-INT-04): os lotes recentes dela, "Ver erros" abre o log do lote e "Reprocessar os n lotes" refaz os que
+ * Log da entidade, "Visualizar log" (RF-INT-04, T-0215): o histórico dos lotes recentes dela, "Ver erros" abre o log do lote e "Reprocessar os n lotes" refaz os que
  * podem ser refeitos (RN-INT-15). Lote em andamento leva "Cancelar", com confirmação.
  */
 export function HistoricoDialog({
@@ -31,7 +31,7 @@ export function HistoricoDialog({
   onClose,
 }: {
   linha: LinhaEntidade | null;
-  /** Gaveta de erros aberta por cima: o Histórico some e volta ao fechá-la. */
+  /** Gaveta de erros aberta por cima: o log some e volta ao fechá-la. */
   oculto: boolean;
   tz: string;
   reprocessando: boolean;
@@ -47,13 +47,13 @@ export function HistoricoDialog({
     {
       id: 'recebido',
       titulo: 'Recebido',
-      largura: '17%',
+      largura: '16%',
       celula: (l) => formatDataHoraCurta(l.recebido_em, tz),
     },
     {
       id: 'falhou',
       titulo: 'Falhou',
-      largura: '17%',
+      largura: '14%',
       celula: (l) => {
         const f = falhouEm(l);
         return f ? horaDaFalha(f, l.recebido_em, tz) : '';
@@ -62,15 +62,22 @@ export function HistoricoDialog({
     {
       id: 'situacao',
       titulo: 'Situação',
-      largura: '26%',
+      largura: '24%',
       celula: (l) => <Badge tone={tomDoLote(l.status)}>{rotuloDoLote(l.status)}</Badge>,
     },
     {
       id: 'linhas',
       titulo: 'Linhas',
       numero: true,
-      largura: '20%',
+      largura: '16%',
       celula: (l) => textoLinhas(l.status, l.recebidas, l.com_erro),
+    },
+    {
+      id: 'comerro',
+      titulo: 'Com erro',
+      numero: true,
+      largura: '12%',
+      celula: (l) => textoComErro(l.status, l.com_erro),
     },
     {
       id: 'acoes',
@@ -106,7 +113,7 @@ export function HistoricoDialog({
     <>
       <Dialog
         open={linha !== null && cancelando === null && !oculto}
-        title={linha ? `Histórico — ${ROTULO_ENTIDADE[linha.entidade]}` : ''}
+        title={linha ? `Log — ${ROTULO_ENTIDADE[linha.entidade]}` : ''}
         largura="larga"
         subtitle={
           linha

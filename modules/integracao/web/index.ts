@@ -28,6 +28,11 @@ export { podeCancelarLote as loteEmAndamento } from '../domain/status-lote';
  * do portal em cada entidade; o detalhe por entidade e Conector; a chave do cache para atualizar depois de reprocessar ou zerar.
  */
 export { MonitorPainel, type MonitorPainelProps } from './components/monitor-painel';
+/**
+ * T-0215: "Visualizar log" de um cadastro no portal, com as mesmas peças do monitor do BKO (histórico de lotes, "Ver erros", reprocessar),
+ * em estado local (nada na URL, que no portal guarda a aba).
+ */
+export { LogDaEntidade, type LogDaEntidadeProps } from './components/log-da-entidade';
 export { reprocessarLote, type CorpoReprocessarLote } from './lib/reprocessar-lote';
 export { type ClienteIntegracao, type OpcoesChamadaIntegracao } from './lib/cliente';
 export { type LinhaEntidade } from './lib/entidades';

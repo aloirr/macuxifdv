@@ -13,7 +13,7 @@ describe('entidades-panel e monitor-painel: colunas, menu "⋯" e título', () =
     expect(painel).not.toMatch(/380px/);
   });
 
-  it('R2-3: Reprocessar e Histórico vão para o menu "⋯" (sem coluna de botões)', () => {
+  it('R2-3: Reprocessar e Visualizar log vão para o menu "⋯" (sem coluna de botões)', () => {
     expect(coluna('acoes')).toBe('');
     expect(painel).not.toMatch(/<Button/);
     expect(painel).toMatch(/acoes=\{\(l\) =>\s*menuDaEntidade\(/);
