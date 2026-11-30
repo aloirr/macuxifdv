@@ -3,12 +3,19 @@
  * de fachada do PDV e os documentos do cliente: só ver, nada é baixado nem guardado. A porta abre imagem (JPEG e PNG); o PDF só abre
  * quando o shell o informar em `formatos`, a partir da v1.0.16. Sem o registro, "Foto do PDV" e a seta do documento ficam desligados.
  */
+import type { PedidoAbrirFoto } from '@macuxi/platform-sdk';
+
+/** Dados da troca de foto: o tipo vem do shell (SDK), uma fonte só. */
+type TrocaDeFoto = NonNullable<PedidoAbrirFoto['trocar']>;
+
 export interface PedidoAbrirArquivo {
   arquivo_id: string;
   titulo: string;
   subtitulo?: string;
   /** "pdf", "jpg"...; ausente = o visualizador decide pelo arquivo. */
   formato?: string | null;
+  /** RN-CORE-81 (T-0200): o visor mostra o ⋮ "Trocar foto" do item do cliente (o envio segue pelo `enviarFotoPdv`). Ausente = sem ⋮. */
+  trocar?: TrocaDeFoto;
 }
 export type AbrirArquivo = (p: PedidoAbrirArquivo) => void;
 

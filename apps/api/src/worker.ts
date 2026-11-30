@@ -27,6 +27,8 @@
  * Catálogo) roda aqui também, com o mesmo armazenamento de arquivos da API. Liga só com trabalho instalado e a função
  * `plataforma.trabalho_reservar` no banco (migração 0079). Variáveis: `MACUXI_TRABALHOS_INTERVALO_MS` (padrão 2000) e
  * `MACUXI_TRABALHOS_TMP` (pasta dos temporários do ZIP; padrão o temporário do sistema; precisa de ~600 MB livres por lote).
+ * T-0200 (`expurgo-arquivos.ts`): remove da guarda os bytes dos arquivos descartados (a 4ª foto do item, RN-CORE-81), a cada
+ * `MACUXI_EXPURGO_ARQUIVOS_MS` (padrão 600000; 0 desliga). Liga só com `plataforma.arquivos_descartados` (0110) no banco.
  */
 import { lerConfigApp, urlApp, urlWorker } from '@macuxi/db';
 import pg from 'pg';
@@ -47,6 +49,7 @@ import { armazenamentoPacotesSyncDoAmbiente } from './sync-pacotes';
 import { criarGeradorPacotes, criarRepositorioPacotesSql } from './sync-pacotes-gerador';
 import { criarLacoTrabalhos } from './trabalhos';
 import { expurgarRastreamento, INTERVALO_EXPURGO_MS, SQL_EXISTE_EXPURGO } from './expurgo-rastreamento';
+import { expurgarArquivos, INTERVALO_EXPURGO_ARQUIVOS_MS, SQL_EXISTE_EXPURGO_ARQUIVOS } from './expurgo-arquivos';
 import { iniciarZerarEmpresa } from './empresa-zerar-worker';
 
 const cfg = lerConfigApp(); // carrega o .env (raiz e db/); fora do local não exige a senha do admin
@@ -95,9 +98,11 @@ async function principal(): Promise<void> {
   const pacotesSync = await iniciarPacotesSync();
   const trabalhos = await iniciarTrabalhos();
   const expurgo = await iniciarExpurgoRastreamento();
+  const expurgoArquivos = await iniciarExpurgoArquivos();
   const zerar = iniciarZerarEmpresa(urlWorker(cfg), log); // ADR 0068
   const encerrar = async () => {
     expurgo?.parar();
+    expurgoArquivos?.parar();
     await zerar.parar();
     if (timerMetricas) clearInterval(timerMetricas);
     await trabalhos?.parar();
@@ -272,6 +277,44 @@ async function iniciarExpurgoRastreamento(): Promise<{ parar(): void } | undefin
   };
   void rodar();
   const timer = setInterval(() => void rodar(), INTERVALO_EXPURGO_MS);
+  timer.unref();
+  return { parar: () => clearInterval(timer) };
+}
+
+/**
+ * T-0200 (RN-CORE-81): a cada `MACUXI_EXPURGO_ARQUIVOS_MS` (padrão 10 min; 0 desliga) remove da guarda os bytes dos arquivos
+ * descartados. Só liga com `plataforma.arquivos_descartados` (0110) no banco e com armazenamento. Log só com contagens.
+ */
+async function iniciarExpurgoArquivos(): Promise<{ parar(): void } | undefined> {
+  const intervalo = Number(process.env.MACUXI_EXPURGO_ARQUIVOS_MS ?? INTERVALO_EXPURGO_ARQUIVOS_MS);
+  if (!(intervalo > 0)) return undefined;
+  const existe = await poolWorker.query<{ ok: boolean }>(SQL_EXISTE_EXPURGO_ARQUIVOS);
+  if (!existe.rows[0]?.ok) {
+    log.info({}, 'expurgo de arquivos desligado: falta plataforma.arquivos_descartados no banco');
+    return undefined;
+  }
+  let armazenamento: ArmazenamentoArquivos;
+  try {
+    armazenamento = lerArmazenamentoDoAmbiente(process.env).armazenamento;
+  } catch (e) {
+    log.warn({ tipo: 'expurgo_arquivos', erro: mensagemSegura(e) }, 'expurgo de arquivos desligado: sem armazenamento de arquivos');
+    return undefined;
+  }
+  let rodando = false;
+  const rodar = async () => {
+    if (rodando) return;
+    rodando = true;
+    try {
+      const r = await expurgarArquivos(poolWorker, armazenamento);
+      if (r.removidos > 0 || r.falhas > 0) log.info({ tipo: 'expurgo_arquivos', ...r }, 'expurgo de arquivos');
+    } catch (e) {
+      log.warn({ tipo: 'expurgo_arquivos', erro: mensagemSegura(e) }, 'expurgo de arquivos falhou; tenta no próximo laço');
+    } finally {
+      rodando = false;
+    }
+  };
+  void rodar();
+  const timer = setInterval(() => void rodar(), intervalo);
   timer.unref();
   return { parar: () => clearInterval(timer) };
 }

@@ -8,6 +8,7 @@ import { diasUteisDoPeriodo, ehDiaUtilDoTenant } from '@macuxi/comum';
 import { necessidadeDiaria } from '../contracts/necessidade-diaria';
 import type { MetaDoDia } from '../contracts/inicio';
 import type { IndicadorMeta } from './metas';
+import { limitarRealizadoPartido } from './apuracao';
 
 export type DiaSemana = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** `feriados` fica vazio até existir o cadastro de feriados. */
@@ -56,7 +57,9 @@ export interface EntradaMetaDoDia {
 const atingimento = (realizado: number, metaDia: number | null): number | null => (metaDia !== null && metaDia > 0 ? Math.round((realizado / metaDia) * 10_000) : null);
 
 /** RN-CORE-26: meta do dia de uma pessoa em um indicador (regra na ordem do desenho §2). */
-export function metaDoDia(e: EntradaMetaDoDia): MetaDoDia {
+export function metaDoDia(entrada: EntradaMetaDoDia): MetaDoDia {
+  // RN-CORE-21: devolução maior que as vendas não deixa o realizado negativo (o contrato core.inicio@1 só aceita inteiros ≥ 0)
+  const e = { ...entrada, ...(entrada.indicador === 'venda_cents' ? (({ ate_ontem, hoje }) => ({ realizado_ate_ontem: ate_ontem, realizado_hoje: hoje }))(limitarRealizadoPartido({ ate_ontem: entrada.realizado_ate_ontem, hoje: entrada.realizado_hoje })) : {}) };
   const dias = diasUteisRestantes(e.periodo, e.hoje, e.calendario);
   const comum = { indicador: e.indicador, meta_mes: e.meta_mes, realizado_ate_ontem: e.realizado_ate_ontem, realizado_hoje: e.realizado_hoje, dias_uteis_restantes: dias, membros: 1 };
   if (e.indicador === 'cobertura_pct') return { ...comum, situacao: 'do_mes', meta_dia: null, atingimento_hoje_pct: null, membros_mes_batido: e.realizado_ate_ontem >= e.meta_mes ? 1 : 0 };

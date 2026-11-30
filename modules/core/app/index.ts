@@ -23,6 +23,7 @@ import { PaginaRecadosETarefas, PaginaTarefa } from './telas/paginas-recados-e-t
 import { TelaPerformance } from './telas/performance';
 import { TelaRota } from './telas/rota';
 
+export { trocarFotoPdv } from './lib/trocar-foto-pdv';
 export { definirCapturaFoto, definirCapturaFotoPdv, type CapturaFoto, type CapturaFotoPdv, type FotoPdvCapturada } from './lib/foto-fachada';
 export { definirAbrirArquivo, normalizarFormato, podeAbrirFormato, type AbrirArquivo, type FormatoAbrivel, type OpcoesAbrirArquivo, type PedidoAbrirArquivo } from './lib/abrir-arquivo';
 export { BalaoRecadosETarefas, ENTIDADE_TAREFA } from './telas/recados-e-tarefas';
