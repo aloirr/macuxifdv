@@ -34,7 +34,10 @@ export const equipe = core.table('equipe', {
   ativo: boolean('ativo').notNull().default(true),
 });
 
-/** E-mail único por tenant (comparado em minúsculas); senha_hash só argon2id (PHC). */
+/**
+ * E-mail único por tenant (comparado em minúsculas) e, desde a 0111 (ADR 0078, RN-CORE-32), entre as empresas (lower(btrim)), fora o
+ * apagado e o provisório @sem-email.invalid; senha_hash só argon2id (PHC).
+ */
 export const usuario = core.table('usuario', {
   ...comuns(),
   nome: text('nome').notNull(),
@@ -420,6 +423,9 @@ export const dispositivo = core.table('dispositivo', {
   push_atualizado_em: timestamp('push_atualizado_em', { withTimezone: true }),
 });
 
+/** Canal da sessão (0113, ADR 0079 D3/D6). Espelha o CHECK sessao_canal_valido. */
+export const CANAIS_SESSAO = ['app', 'web'] as const;
+
 /**
  * Refresh token rotativo (0004; doc 04). token_hash = sha256 hex do segredo, único por tenant.
  * familia_id agrupa os refresh de um login (reuso de refresh usado revoga a família). Fora do sync.
@@ -433,6 +439,12 @@ export const sessao = core.table('sessao', {
   expira_em: timestamp('expira_em', { withTimezone: true }).notNull(),
   usado_em: timestamp('usado_em', { withTimezone: true }),
   revogado_em: timestamp('revogado_em', { withTimezone: true }),
+  /** Canal da família (0113, ADR 0079): 'web' = BKO (expira por inatividade, RN-CORE-82); 'app' = Campo e Gestão. Espelha o CHECK sessao_canal_valido. */
+  canal: text('canal', { enum: CANAIS_SESSAO }).notNull().default('app'),
+  /** Login da família (0113): obrigatório no canal 'web' (CHECK sessao_web_tempos), nulo no 'app'. Copiado na rotação. */
+  iniciada_em: timestamp('iniciada_em', { withTimezone: true }),
+  /** Última marca de uso (0113): obrigatória no 'web', >= iniciada_em (CHECK sessao_uso_depois_do_inicio). O refresh não marca. */
+  ultimo_uso_em: timestamp('ultimo_uso_em', { withTimezone: true }),
 });
 
 /** Quem gerou o convite (0036): core.usuario do tenant ou super-admin de plataforma (0035). Espelha o CHECK usuario_convite_criado_por_tipo_valido. */
