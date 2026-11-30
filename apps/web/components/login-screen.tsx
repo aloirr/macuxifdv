@@ -114,7 +114,8 @@ function LoginReal() {
   const [erro, setErro] = useState<ErroDoEntrar | null>(null);
   const [aviso, setAviso] = useState<AvisoDoEntrar | null>(null);
   const [entrando, setEntrando] = useState(false);
-  const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>('entrar');
+  // T-0221: `/login?etapa=esqueci` (link da página pública de exclusão de conta) abre direto no "Esqueci a senha"
+  const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>(() => (params.get('etapa') === 'esqueci' ? 'esqueci' : 'entrar'));
   const [troca, setTroca] = useState<TrocaPendente | null>(null);
   const [senhaVisivel, setSenhaVisivel] = useState(false);
   const emailRef = useRef<HTMLInputElement | null>(null);
