@@ -100,11 +100,11 @@ export interface VistaCampoSegredoProps {
   className?: string;
 }
 
-/** "Copiar chave" (44 px): habilitado só no estado `copiavel`; some sem chave, sem cifra ou sem permissão. Sem hooks. */
+/** "Copiar chave" (44 px abaixo de 640 px, 42 px acima, como a barra do kit): habilitado só no estado `copiavel`; some sem chave, sem cifra ou sem permissão. Sem hooks. */
 export function BotaoCopiarSegredo({ estado, aoAbrir, testId, variante = 'secondary' }: { estado: EstadoDoSegredo; aoAbrir: () => void; testId: string; variante?: 'primary' | 'secondary' }) {
   if (estado !== 'copiavel' && estado !== 'carregando') return null;
   return (
-    <Button variant={variante} data-testid={`${testId}.copiar`} className="h-11" disabled={estado === 'carregando'} onClick={aoAbrir}>
+    <Button variant={variante} data-testid={`${testId}.copiar`} className="max-sm:h-11" disabled={estado === 'carregando'} onClick={aoAbrir}>
       {TEXTOS_SEGREDO.copiar}
     </Button>
   );

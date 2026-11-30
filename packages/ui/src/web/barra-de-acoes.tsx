@@ -53,6 +53,7 @@ export function BarraDeAcoes({
       role="group"
       aria-label={rotulo}
       data-testid={testId}
+      data-barra-fixa={fixa ? '' : undefined}
       className={cx(
         fixa && 'fixed inset-x-0 bottom-0 z-20',
         'border-t border-line bg-surface px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',

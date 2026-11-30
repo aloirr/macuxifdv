@@ -31,7 +31,7 @@ Uma ação, um lugar: com o painel, "Gerar nova chave" e "Desativar" saem do "�
 | 4 | Confirmar a senha | diálogo "Confirme sua senha", campo "Senha" (com o olho), rodapé [Copiar (principal) · Cancelar], principal à esquerda; "Copiar" desligado com a senha vazia; Enter envia | `04-confirmar-senha-*` |
 | 5 | Senha errada (422) | erro no campo: "Senha incorreta."; a senha é limpa; o diálogo fica aberto | `05-senha-incorreta-*` |
 | 6 | Bloqueado (429) | aviso no diálogo: "Muitas tentativas. Espere alguns minutos e tente de novo."; campo e "Copiar" travados; só "Cancelar" | `06-bloqueado-*` |
-| 7 | Copiada | o diálogo fecha; toast de sucesso "Chave copiada." (sem prefixo), que some sozinho em 6 s (`ToastProvider`) | `07-copiada-*` |
+| 7 | Copiada | o diálogo fecha; toast de sucesso "Chave copiada." (sem prefixo), que some sozinho em 6 s (`ToastProvider`), acima da barra fixa do Drawer (MC-2005) | `07-copiada-*` |
 | 8 | Gerar nova chave | o diálogo que já existe (`DialogoConector`), com o destrutivo à direita; a chave nova já sai copiável | `08-gerar-nova-chave-*` |
 
 Outros estados, sem PNG:
@@ -47,7 +47,10 @@ Outros estados, sem PNG:
 - O leitor de tela lê "mxc_7f3a, oculta".
 - A chave sai do `aoCopiar` direto para a área de transferência, numa variável local; nunca vai para estado, cache ou log.
 - Textos sem o prefixo e sem explicação do que o sistema faz (auditoria, criptografia): o corretor confere no print.
-- Alvos de 44 px: caixa da chave, "Copiar chave", campo "Senha" e o olho.
+- Alvos de 44 px: caixa da chave, "Copiar chave", campo "Senha" e o olho. "Copiar chave" segue a barra do kit (MC-2100):
+  44 px abaixo de 640 px e 42 px acima; o texto do secundário em 500 (MC-2099).
+- Toast com barra fixa à vista (`data-barra-fixa`: rodapé do Drawer e `BarraDeAcoes`): sobe acima dela, 96 px do pé a partir
+  de 640 px e 144 px abaixo (a barra do Drawer pode quebrar em duas linhas), e não cobre os botões (MC-2005).
 
 ## 4. API do componente (`@macuxi/ui/web`)
 - `CampoSegredoCopiavel({ rotulo?, prefixo, copiavel, podeCopiar, aoCopiar, carregando?, acoes?, testId, className?, gravar? })`.

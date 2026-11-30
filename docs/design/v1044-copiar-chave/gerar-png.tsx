@@ -18,6 +18,7 @@ import {
   estadoDoSegredo,
   Notice,
   Panel,
+  POSICAO_DOS_TOASTS,
   TabelaDados,
   TEXTOS_SEGREDO,
   VistaCampoSegredo,
@@ -111,7 +112,7 @@ function Senha(c: Conf) {
 
 function Toast({ texto }: { texto: string }) {
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 left-4 z-[60] flex flex-col items-end gap-2 sm:left-auto sm:w-[420px]">
+    <div className={`pointer-events-none flex flex-col items-end gap-2 ${POSICAO_DOS_TOASTS}`}>
       <div className="w-full shadow-lg">
         <Notice tone="success" onClose={nada}>
           {texto}
@@ -180,7 +181,7 @@ async function css(html: string): Promise<string> {
   const fonte = readFileSync(path.join(base, 'globals.css'), 'utf8');
   const c = await compile(fonte, { base, onDependency: () => {} });
   const candidatos = new Set<string>();
-  for (const m of html.matchAll(/class="([^"]*)"/g)) for (const k of m[1]!.split(/\s+/)) if (k) candidatos.add(k);
+  for (const m of html.matchAll(/class="([^"]*)"/g)) for (const k of m[1]!.replaceAll('&amp;', '&').split(/\s+/)) if (k) candidatos.add(k);
   return c.build([...candidatos]);
 }
 

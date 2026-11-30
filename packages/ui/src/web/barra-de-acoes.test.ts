@@ -24,6 +24,8 @@ describe('BarraDeAcoes (web)', () => {
     expect(barra.props.role).toBe('group');
     expect(barra.props['aria-label']).toBe('Ações');
     expect(classes(barra)).toEqual(expect.arrayContaining(['fixed', 'bottom-0', 'inset-x-0', 'border-t', 'bg-surface']));
+    // MC-2005: marca a barra fixa para o toast subir acima dela
+    expect(barra.props['data-barra-fixa']).toBe('');
   });
 
   it('principal à esquerda (1º na ordem do DOM, submit), secundária depois', () => {

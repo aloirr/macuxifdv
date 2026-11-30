@@ -54,12 +54,12 @@ describe('CampoSegredoCopiavel (T-0212, RN-INT-23, ADR 0080; docs/design/v1044-c
     expect(textos(a).some((t) => /mostrar/i.test(t))).toBe(false);
   });
 
-  it('copiável: botão "Copiar chave" (44 px) que abre a confirmação', () => {
+  it('copiável: botão "Copiar chave" (44 px abaixo de 640 px, 42 acima, como o kit) que abre a confirmação', () => {
     let abriu = 0;
     const b = porTestId(vista({ aoAbrir: () => (abriu += 1) }), 'integracao.api-chave.copiar')!;
     expect(b.type).toBe(Button);
     expect(b.props.children).toBe('Copiar chave');
-    expect(String(b.props.className)).toContain('h-11');
+    expect(String(b.props.className).split(/\s+/)).toEqual(['max-sm:h-11']);
     (b.props.onClick as () => void)();
     expect(abriu).toBe(1);
   });
