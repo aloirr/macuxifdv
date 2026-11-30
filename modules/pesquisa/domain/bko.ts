@@ -56,3 +56,18 @@ export function filtrarResumos(lista: readonly QuestionarioResumo[], f: ListaQue
     .filter((r) => (q ? semAcento(r.titulo).includes(q) : true))
     .sort((a, b) => (a.atualizado_em < b.atualizado_em ? 1 : a.atualizado_em > b.atualizado_em ? -1 : a.id < b.id ? -1 : 1));
 }
+
+/**
+ * T-0213 (F4), RN-PES-01: Excluir só vale para o rascunho que nunca foi publicado e ainda não tem respostas; o resto só
+ * inativa (a versão publicada e as respostas ficam). A API revalida com esta função.
+ */
+export function podeExcluirQuestionario(
+  q: Questionario,
+  versoes: readonly QuestionarioVersao[],
+  respostas: number,
+): { ok: true } | { ok: false; codigo: 'QUESTIONARIO_ARQUIVADO' | 'QUESTIONARIO_PUBLICADO' | 'QUESTIONARIO_COM_RESPOSTAS'; mensagem: string } {
+  if (q.arquivado_em !== null) return { ok: false, codigo: 'QUESTIONARIO_ARQUIVADO', mensagem: 'Este questionário está inativo. Reative-o para excluir ou mantenha-o inativo.' };
+  if (versoes.some((v) => v.status === 'publicada')) return { ok: false, codigo: 'QUESTIONARIO_PUBLICADO', mensagem: 'Este questionário já foi publicado e não pode ser excluído. Use Inativar.' };
+  if (respostas > 0) return { ok: false, codigo: 'QUESTIONARIO_COM_RESPOSTAS', mensagem: 'Este questionário tem respostas e não pode ser excluído. Use Inativar.' };
+  return { ok: true };
+}

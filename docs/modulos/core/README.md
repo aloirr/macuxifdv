@@ -27,3 +27,9 @@
 - Pendente: push `cliente_foto` e captura (dependem de `perfis_leitura` no SDK e da galeria no shell).
 - [Performance e Pesquisa na ficha do cliente](performance-cliente.md) (RN-CORE-50 e 51)
 - [Cliente 360 v2: Resumo, Histórico e Documentação](cliente360-v2.md) (T-0186, RN-CORE-40)
+
+## T-0217 — sino de notificações do BKO (RN-CORE-93 a RN-CORE-96, ADR 0084)
+- Rotas `api/notificacoes-bko.ts` (superfície `bko`, ação `notificacao.ler`, licença do Core, tenant pela sessão): `GET /v1/core/notificacoes/bko?cursor&limite` → `{ itens, nao_lidas, proximo_cursor }` (`notificacao@v1` do SDK; limite 20, máximo 50; cursor `<publicado_em>~<id>`), `POST .../bko/:id/lida` e `POST .../bko/lidas`. Contrato em `packages/platform-sdk/src/comunicado.ts`.
+- Lê só `core.comunicado` (uma linha por empresa, escrita pelas `sa_*` do portal) e grava o lido por usuário em `core.comunicado_leitura`. Publicado antes da criação do usuário conta como lido. Comunicado de outra empresa, retirado ou inexistente: 404 `NOTIFICACAO_NAO_ENCONTRADA`. Sem a migração 0117: 503 `NOTIFICACOES_INDISPONIVEIS`.
+- RN-CORE-96: a recusa do ERP e demais pendências ficam em `core.notificacao` e nunca aparecem no sino.
+- Domain `domain/comunicados/`: `comunicadoLido`, `ordenarComunicados`, `limiteDaPagina`, `paginaDeNotificacoes`.

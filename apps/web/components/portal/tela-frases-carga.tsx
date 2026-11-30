@@ -27,7 +27,8 @@ import {
   tituloDoDialogoFrase,
 } from '@/lib/portal-frases-carga';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
-import { MolduraPortal, SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { MolduraPlataforma } from './moldura-plataforma';
 
 const CHAVE = ['portal', 'frases-carga'] as const;
 
@@ -36,7 +37,7 @@ export function TelaFrasesCarga() {
   // o diálogo: `null` fechado; `{ frase: null }` incluir; `{ frase }` editar
   const [dialogo, setDialogo] = useState<{ frase: FraseCarga | null } | null>(null);
   return (
-    <MolduraPortal
+    <MolduraPlataforma
       titulo={
         pode ? (
           <PageHeader
@@ -57,7 +58,7 @@ export function TelaFrasesCarga() {
       ) : (
         <SemAcessoTimeMacuxi testId="frases.sem-acesso" />
       )}
-    </MolduraPortal>
+    </MolduraPlataforma>
   );
 }
 
