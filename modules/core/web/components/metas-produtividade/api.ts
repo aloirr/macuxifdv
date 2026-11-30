@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { EquipeListaRespostaSchema, UsuarioListaRespostaSchema, type EquipeOpcao } from '../../../contracts';
 // `contracts/index.ts` ainda não reexporta `performance.ts` (a costura no PC faz isso); importa direto do arquivo do contrato.
 import { MetaProdutividadeSchema, MetasProdutividadePutSchema, type MetaProdutividade, type MetasProdutividadePut } from '../../../contracts/performance';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export const CHAVE_METAS_PRODUTIVIDADE = ['core', 'metas-produtividade'] as const;
 export const CHAVE_EQUIPES = ['core', 'equipes'] as const;
@@ -35,7 +36,7 @@ export function criarApiMetasProdutividade(chamar: typeof api = api) {
       UsuarioListaRespostaSchema.parse(await chamar<unknown>('/core/usuarios', { query: { ativo: 'true' } }))
         .itens.filter((u) => u.perfil === 'vendedor' || u.perfil === 'promotor')
         .map((u) => ({ id: u.id, nome: u.nome, equipe_id: u.equipe_id }))
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+        .sort((a, b) => compararPtBr(a.nome, b.nome)),
   };
 }
 export type ApiMetasProdutividade = ReturnType<typeof criarApiMetasProdutividade>;

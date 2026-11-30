@@ -9,6 +9,7 @@ import { novoId } from '../../lib/visitas';
 import { CHAVE_QUESTIONARIOS, CHAVE_TAREFAS, type ApiTarefas, type ConsultorOpcao, type QuestionarioParaTarefa } from './api';
 import { corpoDaTarefa, errosDaApi, formTarefaVazio, ROTULO_TIPO, type AlvoTarefa, type CampoTarefa, type ErrosTarefa, type FormTarefa } from './tarefas';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 
 /** Folha "Nova tarefa" (§7.1). O `id` nasce ao abrir a folha: reenviar depois de uma falha não duplica a tarefa. */
 export function NovaTarefa({
@@ -174,7 +175,7 @@ export function FormNovaTarefa({
           Questionário
           <select value={form.questionario_id} onChange={(e) => onChange({ questionario_id: e.target.value })} className={CLASSE_CAMPO_BKO} data-testid="nova-tarefa.questionario" {...descrito('questionario_id', erros)}>
             <option value="">Escolha</option>
-            {questionarios.map((q) => (
+            {ordenarPorRotulo(questionarios, (q) => q.titulo).map((q) => (
               <option key={q.questionario_id} value={q.questionario_id}>
                 {q.titulo}
               </option>
@@ -214,7 +215,7 @@ export function FormNovaTarefa({
         {form.alvo === 'equipe' && equipes && (
           <select value={form.equipe_id} aria-label="Equipe" onChange={(e) => onChange({ equipe_id: e.target.value })} className={CLASSE_CAMPO_BKO} data-testid="nova-tarefa.equipe">
             <option value="">Escolha a equipe</option>
-            {equipes.map((q) => (
+            {ordenarPorRotulo(equipes, (q) => q.nome).map((q) => (
               <option key={q.id} value={q.id}>
                 {q.nome}
               </option>

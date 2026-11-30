@@ -7,6 +7,7 @@
 import { somarDiasCivis as somarDias } from '@macuxi/comum/relogio';
 import type { ClienteContatoSync, ClienteEnderecoSync, ClienteFinanceiroSync, ClienteFotoSync, ClienteSync, FilialSync, FotoTipoSync, HistoricoCompraSync, ResumoCompras, ResumoFinanceiro, StatusCadastro, TituloSync } from '../../contracts';
 import { clienteCasaBusca, fotoMaisRecente, resumoFotos, filialEfetiva, rotuloDaFilial, enderecoPadrao, linksDeContato, listarClientes, mesNaJanela12, listarEnderecosDoCliente, ultimaVisitaEntre, resumoCompras, resumoFinanceiro, situacaoTitulo, type ClienteLista, type EnderecoDoCliente, type FiltroClientes, type SituacaoTitulo } from '../../domain';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface LinhasCliente {
   cliente: ClienteSync;
@@ -97,7 +98,7 @@ export function montarCliente360Local(l: LinhasCliente, hoje: string, opcoes: { 
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.id.localeCompare(b.id));
   const historico = (verPedidos ? l.historico : []).filter((h) => mesNaJanela12(h.ano_mes, hoje)).sort((a, b) => b.ano_mes.localeCompare(a.ano_mes));
   const contatos: ContatoLocal[] = [...l.contatos]
-    .sort((a, b) => Number(b.principal) - Number(a.principal) || a.nome.localeCompare(b.nome, 'pt-BR'))
+    .sort((a, b) => Number(b.principal) - Number(a.principal) || compararPtBr(a.nome, b.nome))
     .map((c) => {
       const links = linksDeContato(c);
       return { ...c, tel: links.tel, whatsapp_url: links.whatsapp };

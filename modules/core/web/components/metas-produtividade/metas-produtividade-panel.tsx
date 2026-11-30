@@ -25,6 +25,7 @@ import {
   type TextosMetas,
 } from './formato';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 const ESCOPOS = [
   ['tenant', 'Empresa'],
   ['equipe', 'Equipe'],
@@ -135,7 +136,7 @@ export function MetasProdutividadePanel({ cliente, hoje }: { cliente?: ApiMetasP
               {alvo.escopo === 'equipe' && equipes.data && (
                 <select value={alvo.equipe_id ?? ''} aria-label="Equipe" onChange={(e) => trocarAlvo({ ...alvo, equipe_id: e.target.value || null })} className={CLASSE_CAMPO_BKO} data-testid="metas-prod.equipe">
                   <option value="">Escolha a equipe</option>
-                  {equipes.data.map((q) => (
+                  {ordenarPorRotulo(equipes.data, (q) => q.nome).map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.nome}
                     </option>
@@ -145,7 +146,7 @@ export function MetasProdutividadePanel({ cliente, hoje }: { cliente?: ApiMetasP
               {alvo.escopo === 'usuario' && consultores.data && (
                 <select value={alvo.usuario_id ?? ''} aria-label="Usuário" onChange={(e) => trocarAlvo({ ...alvo, usuario_id: e.target.value || null })} className={CLASSE_CAMPO_BKO} data-testid="metas-prod.usuario">
                   <option value="">Escolha o usuário</option>
-                  {consultores.data.map((c) => (
+                  {ordenarPorRotulo(consultores.data, (c) => c.nome).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nome}
                     </option>
