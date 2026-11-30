@@ -448,3 +448,4 @@
 2026-11-30 — T-0209/T-0204 — prontas para PR (10 branches; status em docs/status/2026-11-30-v1044-entrada-prs.md); T-0211 em andamento; T-0212 aberta.
 2026-11-30 — T-0211/T-0212 — prontas para PR (empilhadas sobre a T-0209); status atualizado com SHAs, ordem e pendências.
 2026-11-30 — T-0219 — criada (AP1 link fixo e permanente; AP2 sem gerar link no portal); ADR 0086 reservada; RN-CORE-67 reescrita no doc 03; desenho despachado ao engenheiro-software.
+2026-11-30 — T-0219 — desenho e ADR 0086 recebidos (3dd395ad); PS1–PS3 registrados (destino do link configurável: APK ou loja), critério 10 e RN-CORE-67 atualizados; emenda pedida ao engenheiro.

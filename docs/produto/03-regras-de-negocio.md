@@ -192,6 +192,7 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
   - Cada app (Macuxi Campo e Macuxi Gestão) tem **um link fixo, o mesmo para todos os clientes**, que nunca vence e sempre entrega a versão vigente publicada.
   - O bucket continua privado: o link redireciona para um endereço assinado de poucos minutos, gerado na hora, sem login e com limite de tentativas.
   - O link aparece só na página Apps do BKO, para quem administra a empresa, com "Copiar link" e QR. Nenhuma tela gera link, nem a do super-admin no portal.
+  - Quando o app estiver aprovado na Play Store (decisão PS1 a PS3 de 30/11/2026), o mesmo link passa a levar à página da loja. O destino de cada app (APK ou loja) é configurável, e o endereço que o cliente compartilha não muda.
   - A licença do módulo é exigida no app (login), não no download. Nenhum log guarda o endereço assinado nem dado pessoal.
 - **RN-CORE-75 Endereço base do vendedor** (R-20261120-183536 e R-20261120-191213, D5, D7, D8 e opção b; T-0191, v1.0.19):
   - A base é a **Casa** (o endereço do cadastro em Usuários, perfis vendedor e promotor) ou **Outro endereço**, trocado pelo lápis da tela Rotas. O ponto é **marcado no mapa do BKO**, sem geocodificação.
