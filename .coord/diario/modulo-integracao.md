@@ -85,3 +85,4 @@
 2026-11-19 — T-0186 — gerador do kit sem COLUNAS_EXTRAS_VIEW e exemploDoKit (RD-2386); artefatos idênticos
 2026-11-21 — v1.0.18 item 3a — popup do lote: lote que falhou mostra "falhou em dd/mm/aaaa hh:mm" no fuso do tenant (textoDoFimDoLote, teste com virada do dia e do ano)
 2026-11-21 — v1.0.21 S1 — ROTULO_ENTIDADE com fonte única em contracts/entidades.ts; web/lib/apresentacao.ts só reexporta
+2026-11-30 — T-0213 — De-para no padrão de cadastro do BKO: ListaCadastro (Editar + Ações ▾ com Duplicar, Inativar/Reativar, Excluir; + Novo no rodapé fixo), janela média e rotas ?editar=, ?novo=1, ?novo=1&de= (lib/de-para-rota.ts, 13 testes, RN-INT-08).
