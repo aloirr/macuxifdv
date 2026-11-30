@@ -13,9 +13,10 @@ import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB, RodapeLegal 
 
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
+import { VigiaDeSessao } from '@/components/vigia-sessao';
 import { identidadeDoPortal } from '@/lib/menu-usuario';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
-import { houveUsoRecente, MODO_PORTAL_FALSO, registrarUso, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
+import { MODO_PORTAL_FALSO, PORTA_DA_SESSAO_PORTAL, rastreadorDoPortal, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
 import { CAMINHO_DIAGNOSTICOS } from '@/lib/portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from '@/lib/portal-frases-carga';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal } from '@/lib/portal';
@@ -25,11 +26,12 @@ import {
   CAMINHO_ESCOLHER_EMPRESA,
   destinoDaSessao,
   ehTimeMacuxi,
+  encerrarSessaoPortal,
   estadoDaSessao,
+  fimPeloRelogioDoPortal,
   guardarRetornoPortal,
   lerDesvioPortal,
   lerSessaoPortal,
-  limparSessaoPortal,
   podeTrocarDeEmpresa,
   retirarDesvioPortal,
   retirarSaidaPedida,
@@ -159,8 +161,9 @@ export function useTimeMacuxi(): boolean | null {
 const CHECAR_MS = 30_000;
 
 /**
- * Guarda das páginas internas: sem sessão (ou vencida) → `/config/entrar`. Com uso recente, renova o token antes do fim; sem uso, deixa
- * vencer (o próximo clique leva ao login). Conta o uso por clique e tecla.
+ * Guarda das páginas internas: sem sessão (ou vencida) → `/config/entrar`. Renova o token de 15 min antes do fim, em segundo
+ * plano (o `renovar` não conta como uso; ADR 0079 D5): quem encerra a sessão sem uso é o servidor (60 min sem uso ou o teto).
+ * T-0211: o `VigiaDeSessao` conta o uso por clique e tecla e mostra o aviso "Sua sessão vai expirar".
  */
 export function GuardaPortal({ children }: { children: ReactNode }) {
   const sessao = useSessaoPortal();
@@ -177,7 +180,7 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
     if (!sessao || estadoDaSessao(sessao, Date.now()) === 'expirada') {
       // "Sair" não guarda volta nem aviso; o resto volta para esta página (com o #aba) depois do login (R-20261106-023316 🟡 10)
       if (!retirarSaidaPedida()) guardarRetornoPortal({ caminho: `${window.location.pathname}${window.location.hash}`, sessaoTerminou: teveSessao.current || sessao !== null });
-      if (sessao) limparSessaoPortal();
+      if (sessao) encerrarSessaoPortal(fimPeloRelogioDoPortal(sessao, Date.now()));
       router.replace(ENTRADA_DO_PORTAL);
     }
   }, [sessao, router]);
@@ -191,21 +194,14 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
   }, [desvio, router]);
 
   useEffect(() => {
-    const uso = () => registrarUso();
-    window.addEventListener('pointerdown', uso);
-    window.addEventListener('keydown', uso);
-    // timer-permitido: relógio local da sessão do portal (lê o sessionStorage); rede só para renovar o token perto do fim e com uso
+    // timer-permitido: relógio local da sessão do portal (lê o sessionStorage); rede só para renovar o token perto do fim
     const t = window.setInterval(() => {
       const s = lerSessaoPortal();
       const estado = estadoDaSessao(s, Date.now());
-      if (estado === 'expirada') limparSessaoPortal();
-      else if (estado === 'renovar' && houveUsoRecente()) void renovarSessaoPortal();
+      if (estado === 'expirada') encerrarSessaoPortal(fimPeloRelogioDoPortal(s, Date.now()));
+      else if (estado === 'renovar') void renovarSessaoPortal();
     }, CHECAR_MS);
-    return () => {
-      window.removeEventListener('pointerdown', uso);
-      window.removeEventListener('keydown', uso);
-      window.clearInterval(t);
-    };
+    return () => window.clearInterval(t);
   }, []);
 
   if (sessao === undefined || vencida) {
@@ -216,7 +212,12 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <VigiaDeSessao porta={PORTA_DA_SESSAO_PORTAL} rastreador={rastreadorDoPortal} />
+      {children}
+    </>
+  );
 }
 
 /**

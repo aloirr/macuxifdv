@@ -7,6 +7,9 @@
  * Macuxi, que administra todas). Sem primeiro acesso, convite nem código de 6 dígitos. T-0204: rodapé legal no pé (só no Entrar).
  * T-0209: link "Esqueci a senha" → o mesmo `EsqueciSenha` do BKO (só o e-mail, resposta sempre igual), na mesma moldura.
  * T-0094: admin com a senha ainda temporária recebe 403 `SENHA_A_TROCAR` e a frase manda criar a senha no backoffice.
+ * T-0211 (ADR 0079; spec docs/design/v1044-sessao-inatividade.md §3): sessão encerrada por inatividade ou no teto volta aqui com
+ * o texto do SDK em atenção (`Notice tone="warning"`), uma vez (não volta no F5); o e-mail da última entrada desta aba (só na
+ * memória, nunca em storage) fica preenchido e o foco vai para a Senha.
  * A senha nunca vai ao `sessionStorage` nem a log; é limpa depois de cada tentativa. testIDs: entrar.*.
  */
 import { useRouter } from 'next/navigation';
@@ -23,9 +26,11 @@ import {
   apagarRetornoPortal,
   CAMINHO_ESCOLHER_EMPRESA,
   consumirAvisoPortal,
+  consumirFimDoPortal,
   destinoDaSessao,
   destinoDepoisDoLogin,
   estadoDaSessao,
+  guardarRetornoPortal,
   lerRetornoPortal,
   lerSessaoPortal,
   salvarSessaoPortal,
@@ -71,6 +76,18 @@ const pedirSenhaTemporaria = (c: { email: string }): Promise<void> =>
     }
   });
 
+/** Id do campo de senha (o foco vai para ele quando o e-mail já vem preenchido). */
+const ID_SENHA = 'entrar-senha';
+
+/** E-mail da última entrada nesta aba, só na memória (some no F5): preenche o Entrar depois do fim da sessão (T-0211). */
+let emailDaUltimaEntrada: string | null = null;
+
+/** Aviso do topo: destaque (empresa indisponível, sessão terminou) ou atenção (fim por inatividade ou teto, T-0211). */
+interface AvisoDoEntrar {
+  texto: string;
+  tom: 'destaque' | 'warning';
+}
+
 export function TelaEntrar() {
   const router = useRouter();
   const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>('entrar');
@@ -78,7 +95,7 @@ export function TelaEntrar() {
   const [senha, setSenha] = useState('');
   const [senhaVisivel, setSenhaVisivel] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<AvisoDoEntrar | null>(null);
   const [enviando, setEnviando] = useState(false);
   // página de onde a guarda mandou para cá (volta para ela depois do login, com o #aba; R-20261106-023316 🟡 10)
   const [retorno, setRetorno] = useState<string | null>(null);
@@ -91,14 +108,24 @@ export function TelaEntrar() {
       router.replace(destinoDaSessao(s));
       return;
     }
+    const r = lerRetornoPortal();
+    if (r?.caminho) setRetorno(r.caminho);
+    // T-0211: fim por inatividade ou teto, uma vez; no F5 a tela abre sem aviso (a volta à página de origem continua)
+    const fim = consumirFimDoPortal();
+    if (fim) {
+      if (r) guardarRetornoPortal({ caminho: r.caminho, sessaoTerminou: false });
+      setAviso({ texto: fim.mensagem, tom: 'warning' });
+      if (emailDaUltimaEntrada) {
+        setEmail(emailDaUltimaEntrada);
+        document.getElementById(ID_SENHA)?.focus();
+      }
+      return;
+    }
     // aviso de empresa indisponível (403 com 1 empresa só: a sessão acabou)
     const a = consumirAvisoPortal();
-    if (a) setAviso(a);
+    if (a) setAviso({ texto: a, tom: 'destaque' });
     // lê sem apagar: um F5 aqui mantém a página de origem e o aviso; apaga só depois do login (R-20261107-093612 🟢 4)
-    const r = lerRetornoPortal();
-    if (!r) return;
-    if (r.caminho) setRetorno(r.caminho);
-    if (r.sessaoTerminou && !a) setAviso(MENSAGEM_SESSAO_TERMINOU);
+    else if (r?.sessaoTerminou) setAviso({ texto: MENSAGEM_SESSAO_TERMINOU, tom: 'destaque' });
   }, [router]);
 
   const entrar = async (ev: FormEvent) => {
@@ -110,6 +137,7 @@ export function TelaEntrar() {
     try {
       const s = await chamarPortal(ROTAS_PORTAL.login, { metodo: 'POST', corpo: { email: email.trim(), senha }, schema: SessaoPortalSchema });
       salvarSessaoPortal(s);
+      emailDaUltimaEntrada = email.trim();
       const destino = destinoDepoisDoLogin(s, retorno);
       // com 2+ empresas a página de origem fica guardada para depois da escolha
       if (destino !== CAMINHO_ESCOLHER_EMPRESA) apagarRetornoPortal();
@@ -148,7 +176,7 @@ export function TelaEntrar() {
         <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ENTRAR.titulo}</h1>
         {aviso && (
           <div data-testid="entrar.aviso">
-            <Notice tone="destaque">{aviso}</Notice>
+            <Notice tone={aviso.tom}>{aviso.texto}</Notice>
           </div>
         )}
         {erro && (
@@ -157,7 +185,7 @@ export function TelaEntrar() {
           </div>
         )}
         <Campo rotulo="E-mail" testId="entrar.email" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-        <CampoSenha id="entrar-senha" rotulo="Senha" testId="entrar.senha" visivel={senhaVisivel} onAlternar={() => setSenhaVisivel((v) => !v)} value={senha} onChange={(e) => setSenha(e.target.value)} />
+        <CampoSenha id={ID_SENHA} rotulo="Senha" testId="entrar.senha" visivel={senhaVisivel} onAlternar={() => setSenhaVisivel((v) => !v)} value={senha} onChange={(e) => setSenha(e.target.value)} />
         <div className="flex flex-col gap-1">
           <Button data-testid="entrar.entrar" type="submit" variant="primary" disabled={enviando}>
             {enviando ? 'Entrando…' : 'Entrar'}

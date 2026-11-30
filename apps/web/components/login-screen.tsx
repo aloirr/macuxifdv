@@ -13,6 +13,9 @@
  *   a sessão só nasce na resposta da troca); a senha digitada fica só no estado desta tela (nunca em storage, URL ou log) e some
  *   ao voltar ou entrar. Link "Esqueci a senha" abaixo do Entrar. 410 `SENHA_TEMPORARIA_VENCIDA` com o texto do §1. Aviso de volta
  *   (ex.: 403 `PERFIL_SEM_BKO` durante o uso) em `info`, uma vez.
+ * - T-0211 (ADR 0079; spec docs/design/v1044-sessao-inatividade.md §3): sessão encerrada por inatividade ou no teto volta aqui
+ *   com o texto do SDK em atenção (`Notice tone="warning"`), uma vez (não volta no F5); o e-mail de quem estava na sessão fica
+ *   preenchido e o foco vai para a Senha.
  * - Demonstração (`NEXT_PUBLIC_API_MODO=demo`, mock-api da Fase M): escolher um usuário fictício sem senha; o papel
  *   em inglês vira o perfil do doc 03 (`perfilDaFaseM`) e só aparecem os perfis que entram no BKO pelo motor de permissões do
  *   SDK (`entraEm`; RN-CORE-33: supervisor fora).
@@ -36,8 +39,8 @@ import {
   type LoginResponse,
   type SessaoWebResposta,
 } from '@macuxi/core/contracts';
-import { entraEm, mensagemPerfilForaDoApp, perfisDeFabricaQueEntram, type Perfil } from '@macuxi/platform-sdk';
-import { api, apiFetch, errorMessage, MODO_API } from '@macuxi/platform-sdk/web';
+import { entraEm, mensagemDoFimDeSessao, mensagemPerfilForaDoApp, perfisDeFabricaQueEntram, type Perfil } from '@macuxi/platform-sdk';
+import { api, apiFetch, descartarFimDaSessao, errorMessage, fimDaSessao, MODO_API } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, cx, ErrorBlock, IconChevronRight, LoadingBlock, Notice, RodapeLegal, rotuloDoPerfil, useToast } from '@macuxi/ui/web';
 import { Campo } from '@/components/campo-acesso';
 import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
@@ -45,7 +48,7 @@ import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
 import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
 import { INICIO_DO_BKO } from '@/lib/portal';
-import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
+import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
   gerente: 'Aprova pedidos fora da alçada, acompanha a equipe e fecha o mês.',
@@ -94,6 +97,12 @@ interface ErroDoEntrar {
   tom: 'danger' | 'warning';
 }
 
+/** Aviso de volta ao Entrar: destaque (ex.: perfil sem backoffice) ou atenção (fim da sessão por inatividade ou teto, T-0211). */
+interface AvisoDoEntrar {
+  texto: string;
+  tom: 'destaque' | 'warning';
+}
+
 /** Login real: e-mail + senha (a empresa vem do usuário); "Crie sua senha" e "Esqueci a senha" na mesma moldura. */
 function LoginReal() {
   const router = useRouter();
@@ -103,7 +112,7 @@ function LoginReal() {
   const [campos, setCampos] = useState<CamposLogin>({ email: '', senha: '' });
   const [erros, setErros] = useState<Partial<Record<keyof CamposLogin, string>>>({});
   const [erro, setErro] = useState<ErroDoEntrar | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<AvisoDoEntrar | null>(null);
   const [entrando, setEntrando] = useState(false);
   const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>('entrar');
   const [troca, setTroca] = useState<TrocaPendente | null>(null);
@@ -118,9 +127,21 @@ function LoginReal() {
     setPronto(true);
     // T-0209 (ADR 0078 D4): a chave antiga do código da empresa sai; nada da sessão muda
     esquecerCodigoDaEmpresa();
+    // T-0211: a sessão acabou por inatividade ou no teto; o motivo vale uma vez (não volta no F5)
+    const fim = fimDaSessao();
+    if (fim) {
+      descartarFimDaSessao();
+      setAviso({ texto: mensagemDoFimDeSessao(fim.codigo), tom: 'warning' });
+      const email = retirarEmailDaSessao();
+      if (email) {
+        setCampos((c) => ({ ...c, email }));
+        document.getElementById(ID_SENHA)?.focus();
+      }
+      return;
+    }
     // motivo de ter voltado ao Entrar (ex.: 403 PERFIL_SEM_BKO durante o uso), uma vez
     const a = consumirAvisoDoLogin();
-    if (a) setAviso(a);
+    if (a) setAviso({ texto: a, tom: 'destaque' });
   }, []);
 
   const mudar = (campo: keyof CamposLogin) => (e: { target: { value: string } }) => setCampos((c) => ({ ...c, [campo]: e.target.value }));
@@ -221,7 +242,7 @@ function LoginReal() {
         <h1 className="m-0 text-[24px] font-bold">Entrar</h1>
         {aviso && !erro && (
           <div data-testid="login.aviso">
-            <Notice tone="destaque">{aviso}</Notice>
+            <Notice tone={aviso.tom}>{aviso.texto}</Notice>
           </div>
         )}
         {erro && (

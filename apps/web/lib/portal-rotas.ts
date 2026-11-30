@@ -30,6 +30,8 @@ export const ROTAS_PORTAL = {
   /** Admin do cliente: escolhe ou troca de empresa (`EscolherEmpresaPortalSchema`); devolve uma sessão nova (token novo). */
   escolherEmpresa: '/plataforma/auth/empresa',
   renovar: '/plataforma/auth/renovar',
+  /** T-0211 (ADR 0079 D5): o "Continuar" do aviso "Sua sessão vai expirar"; conta como uso e devolve a sessão com o token novo. */
+  continuar: '/plataforma/auth/continuar',
   sair: '/plataforma/auth/sair',
   /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
   esqueciSenha: CAMINHO_ESQUECI_SENHA,
