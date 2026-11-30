@@ -217,3 +217,33 @@ republicar `core.meta.definida@1`; decisão do Alexandre antes do deploy.
 |---|---|---|
 | `nuvem/v1044-modulo-core-vendas-mes` | b3f744008 | sem 🔴 · sem 🟡 |
 | `nuvem/v1044-modulo-gestor-vendas-mes` | a6f973afc | 🔴 1 (`GET /alertas` sem notas: falso `ritmo_abaixo_meta`) · 🟡 1 (função pura do rótulo da base) |
+
+## Parte 4 — confirmação final: Gestor @ abe84fe49, Core @ 4880b2ed3, Vendedor @ a5423dcd3
+
+Junção local (nunca enviada) = Gestor abe84fe49 (já contém o Core 4880b2ed3) + Vendedor a5423dcd3. `pnpm fronteiras`: 0 erros e
+20 avisos de ciclo, que já estavam no `main` (os imports dos arquivos dos ciclos não mudaram). Typecheck do gestor limpo;
+`contracts/index.test.ts` e `api/rotas.test.ts`: 57 de 57 verdes.
+
+- **🔴 da parte 3 resolvido** (commit 0b3085e4e): o `GET /alertas` chama `comGestor(..., true)` (`modules/gestor/api/rotas.ts:340`).
+  O teste de rota "GET /alertas apura as notas" confirma que um membro com meta de faturamento e notas suficientes não abre
+  `ritmo_abaixo_meta`.
+- **Pergunta do gerente (`licenca: 'tenant'` em GET que grava alertas): confirmo, está correto.** `apps/api/src/app.ts:583` define
+  `escrita` pelo método HTTP (diferente de GET e HEAD), e o `transacaoTenant` (`app.ts:608`) só limita a `configuracaoDoTenant` em
+  escrita. A consulta `vendedor.pedidos_da_meta@1` só lê, e o contrato de consulta (`packages/platform-sdk/src/api.ts:307`) proíbe
+  escrita e evento nela. O que o `GET /alertas` grava são os alertas do próprio Gestor (`rotas.ts:209`, `alertasAtualizados`), e
+  isso já acontecia antes da T-0210. Com isso, a ADR 0025 é respeitada e o código não muda.
+- **🟡 da parte 3 resolvido:** `baseDoRanking(r)` em `modules/gestor/contracts/ranking.ts:53`, usada em
+  `app/screens/ranking-screen.tsx:41` e `web/pages/ranking-page.tsx:28`. O teste em `contracts/index.test.ts` cobre `base_vendas`,
+  só `base_apuracao` e nenhum dos dois.
+- **Core @ 4880b2ed3:** só muda `metas.md`, para tirar a repetição (RD-3811). Sem achado.
+- **Pendência que não segura o PR (igual à da parte 3):** as metas de faturamento gravadas antes do deploy chegam sem `tipo` até
+  o Core republicar `core.meta.definida@1`. O Alexandre decide antes do deploy.
+
+### Parecer final
+
+| Branch | SHA | Situação |
+|---|---|---|
+| `nuvem/v1044-modulo-core-vendas-mes` | 4880b2ed3 | sem 🔴 · sem 🟡 |
+| `nuvem/v1044-modulo-gestor-vendas-mes` | abe84fe49 | sem 🔴 · sem 🟡 |
+| `agente/t0210-modulo-vendedor-devolucao` (#891) | a5423dcd3 | sem 🔴 · sem 🟡 |
+| #892 (engenheiro-apps) | — | fora do lote |
