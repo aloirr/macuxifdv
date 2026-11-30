@@ -106,6 +106,7 @@ import {
   type EstadosPermissoes,
   type TelaDePermissoes,
 } from '@/lib/permissoes';
+import { portaoDoAvisoDeLocalizacao } from '@/lib/aviso-localizacao';
 import { observarFalhasDeSync, type FalhaSync } from '@/lib/diagnostico-sync';
 import { efetivosSemServidor } from '@/lib/efetivos-locais';
 import { shellDaVariante, type ComponenteTela } from '@/lib/modulos';
@@ -370,6 +371,35 @@ function usePlataformaValor() {
   const pedidoAutomaticoRef = useRef(false);
   /** Lista de exigidas já pedida pelas janelas (cada lista uma vez por abertura: a do supervisor entra depois do login). */
   const exigidasJaPedidasRef = useRef<string | null>(null);
+  /**
+   * T-0221 (RN-CORE-13): aviso em destaque da localização antes da janela do Android. `avisoLocalizacao` mostra a tela; a
+   * resposta resolve a promessa guardada no ref. "Continuar" vale para a abertura inteira (os 2 passos e o botão da tela
+   * "Permissões"); "Agora não" só adia.
+   */
+  const [avisoLocalizacao, setAvisoLocalizacao] = useState(false);
+  const respostaDoAvisoRef = useRef<((continuar: boolean) => void) | null>(null);
+  const avisoAceitoRef = useRef(false);
+  const antesDoPedido = useMemo(
+    () =>
+      portaoDoAvisoDeLocalizacao({
+        aceito: () => avisoAceitoRef.current,
+        marcarAceito: () => {
+          avisoAceitoRef.current = true;
+        },
+        mostrar: () =>
+          new Promise<boolean>((resolver) => {
+            respostaDoAvisoRef.current = resolver;
+            setAvisoLocalizacao(true);
+          }),
+      }),
+    [],
+  );
+  const responderAvisoLocalizacao = useCallback((continuar: boolean) => {
+    const resolver = respostaDoAvisoRef.current;
+    respostaDoAvisoRef.current = null;
+    setAvisoLocalizacao(false);
+    resolver?.(continuar);
+  }, []);
   /** Lê o aparelho e diz se as exigidas (as do ref, sem recalcular) estão todas concedidas; com `pedir`, antes pede as que faltam. */
   const conferirPermissoes = useCallback(async (pedir = false) => {
     if (pedir) {
@@ -378,7 +408,7 @@ function usePlataformaValor() {
       pedidoAutomaticoRef.current = true;
       setPedidoAutomatico(true);
       try {
-        await pedirPermissoesQueFaltam(ids);
+        await pedirPermissoesQueFaltam(ids, antesDoPedido);
       } finally {
         pedidoAutomaticoRef.current = false;
         setPedidoAutomatico(false);
@@ -387,7 +417,7 @@ function usePlataformaValor() {
     await lerEGuardarPermissoes();
     const e = estadosPermissoesRef.current;
     return e !== null && permissoesLiberadas(variante, e, permissoesDoUsuarioRef.current);
-  }, [lerEGuardarPermissoes, variante]);
+  }, [lerEGuardarPermissoes, variante, antesDoPedido]);
 
   /**
    * T-0195 (ADR 0070, RN-CORE-80): última versão publicada conhecida (guardada, vale sem sinal), a situação `bloqueada` (pela
@@ -1528,6 +1558,9 @@ function usePlataformaValor() {
     if (!botao || pedindoPermissao) return;
     setPedindoPermissao(true);
     try {
+      // T-0221: a janela de localização passa antes pelo aviso em destaque; "Agora não" deixa a tela como estava
+      const e = estadosPermissoesRef.current;
+      if (e && !(await antesDoPedido(botao, e))) return;
       await executarAcaoDePermissao(botao);
       const mudou = await lerEGuardarPermissoes().catch(() => true);
       // o diálogo não apareceu (nada mudou): conta o toque; o "Abrir configurações" já é a saída e não conta
@@ -1535,7 +1568,7 @@ function usePlataformaValor() {
     } finally {
       setPedindoPermissao(false);
     }
-  }, [telaPermissoes, pedindoPermissao, lerEGuardarPermissoes]);
+  }, [telaPermissoes, pedindoPermissao, lerEGuardarPermissoes, antesDoPedido]);
 
   const perfil = sessao?.user.perfil ?? null;
   const visao: VisaoShell<ComponenteTela> = useMemo(
@@ -1592,6 +1625,8 @@ function usePlataformaValor() {
     permissoesLidas,
     pedindoPermissao,
     tocarBotaoPermissoes,
+    avisoLocalizacao,
+    responderAvisoLocalizacao,
     versaoPublicada,
     receberVersaoPublicada,
     telaBloqueio,
