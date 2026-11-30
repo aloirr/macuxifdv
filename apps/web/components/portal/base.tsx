@@ -269,7 +269,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
               <Marca naBarra />
             </Link>
             <div className="order-2 ml-auto py-2 md:order-5 md:ml-0">
-              {sessao && <MenuUsuario identidade={identidadeDoPortal(sessao)} onSair={sair} trocarSenha={trocaDeSenhaDoPortal(sessao, () => router.replace(ENTRADA_DO_PORTAL))} tom="escuro" />}
+              {sessao && <MenuUsuario identidade={identidadeDoPortal(sessao)} onSair={sair} trocarSenha={trocaDeSenhaDoPortal(sessao, () => router.replace(ENTRADA_DO_PORTAL))} />}
             </div>
             <div aria-hidden className="order-3 h-0 basis-full md:hidden" />
             {ehTimeMacuxi(sessao) && (

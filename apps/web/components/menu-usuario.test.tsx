@@ -15,23 +15,33 @@ const nada = () => undefined;
 
 describe('MenuUsuario', () => {
   it('botão fechado: aria-haspopup="menu", aria-expanded=false, nome e "perfil · cargo"; sem a lista', () => {
-    const html = renderToStaticMarkup(<MenuUsuario identidade={bko} onSair={nada} tom="claro" />);
+    const html = renderToStaticMarkup(<MenuUsuario identidade={bko} onSair={nada} />);
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="Menu do usuário: Ana Souza, Admin · Administrativo"');
     expect(html).toContain('>Ana Souza<');
     expect(html).toContain('>Admin · Administrativo<');
     expect(html).not.toContain('menu-usuario.lista');
-    // a empresa não vai no botão (o BKO já a mostra na marca do menu)
+    // sem `mostraEmpresa` (portal), a empresa não vai no botão
     expect(html).not.toContain('Distribuidora Uma');
   });
 
+  it('BKO no cabeçalho (T-0216, `mostraEmpresa`): 3 linhas, nome, empresa e perfil, sem e-mail nem cargo; a empresa no rótulo', () => {
+    const html = renderToStaticMarkup(<MenuUsuario identidade={bko} onSair={nada} mostraEmpresa />);
+    expect(html).toContain('aria-label="Menu do usuário: Ana Souza, Distribuidora Uma, Admin"');
+    expect(html).toMatch(/data-testid="menu-usuario.titulo"[^>]*>Ana Souza</);
+    expect(html).toMatch(/data-testid="menu-usuario.empresa"[^>]*>Distribuidora Uma</);
+    expect(html).toMatch(/data-testid="menu-usuario.detalhe"[^>]*>Admin</);
+    expect(html).not.toContain('Administrativo');
+    expect(html).not.toContain('ana@uma.com.br');
+  });
+
   it('portal, time Macuxi: o nome e, embaixo, "Time Macuxi" (ADR 0075); sem o nome (API anterior), só "Time Macuxi"', () => {
-    const html = renderToStaticMarkup(<MenuUsuario identidade={identidadeDoPortal({ tipo: 'super_admin', empresa: null, usuario: { nome: 'Carla Menezes', perfil: null, cargo: null } })} onSair={nada} tom="escuro" />);
+    const html = renderToStaticMarkup(<MenuUsuario identidade={identidadeDoPortal({ tipo: 'super_admin', empresa: null, usuario: { nome: 'Carla Menezes', perfil: null, cargo: null } })} onSair={nada} />);
     expect(html).toContain('>Carla Menezes<');
     expect(html).toContain('>Time Macuxi<');
     expect(html).toContain('aria-label="Menu do usuário: Carla Menezes, Time Macuxi"');
-    const antigo = renderToStaticMarkup(<MenuUsuario identidade={identidadeDoPortal({ tipo: 'super_admin', empresa: null })} onSair={nada} tom="escuro" />);
+    const antigo = renderToStaticMarkup(<MenuUsuario identidade={identidadeDoPortal({ tipo: 'super_admin', empresa: null })} onSair={nada} />);
     expect(antigo).toContain('>Time Macuxi<');
     expect(antigo).not.toContain('menu-usuario.detalhe');
   });
