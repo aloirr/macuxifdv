@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CabecalhoDoDialog, alvoDoTab, classesDoDialog, focoInicialDoDialog, type CaixaDoFoco } from './overlay';
+import { CabecalhoDoDialog, POSICAO_DOS_TOASTS, alvoDoTab, classesDoDialog, focoInicialDoDialog, type CaixaDoFoco } from './overlay';
 
 // R-20261114-141500: o Tab não sai do popup (Dialog e Drawer do BKO).
 describe('alvoDoTab', () => {
@@ -104,5 +104,15 @@ describe('Dialog: foco inicial', () => {
   });
   it('sem nada focável, fica na própria caixa', () => {
     expect(focoInicialDoDialog(caixa({ campo: null, focavel: null })).nome).toBe('caixa');
+  });
+});
+
+// MC-2005 (T-0212): o toast não cobre a barra fixa do rodapé (Drawer e BarraDeAcoes).
+describe('Toasts: acima da barra fixa', () => {
+  const c = POSICAO_DOS_TOASTS.split(/\s+/);
+  it('sem barra, no canto de baixo', () => expect(c).toEqual(expect.arrayContaining(['fixed', 'bottom-4', 'right-4'])));
+  it('com barra fixa, sobe 144 px no celular e 96 px a partir de 640 px', () => {
+    expect(c).toContain('[body:has([data-barra-fixa])_&]:bottom-36');
+    expect(c).toContain('sm:[body:has([data-barra-fixa])_&]:bottom-24');
   });
 });

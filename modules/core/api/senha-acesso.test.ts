@@ -38,12 +38,12 @@ const novoMail = () => {
   return m;
 };
 
-const dados = (o: Record<string, unknown> = {}) => ({ codigo_empresa: 'alfa', email: 'vendedor@exemplo.com.br', senha: SENHA, ...o });
+const dados = (o: Record<string, unknown> = {}) => ({ email: 'vendedor@exemplo.com.br', senha: SENHA, ...o });
 const login = (o: Record<string, unknown> = {}, ip = '127.0.0.1') => auth.login(contextoPublico(LoginSenhaRequestSchema.parse(dados(o)), banco, relogio, ip));
 const trocar = (o: Record<string, unknown> = {}) =>
-  auth.trocarSenha(contextoPublico(TrocarSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'vendedor@exemplo.com.br', senha_atual: SENHA, senha_nova: NOVA, ...o }), banco, relogio));
+  auth.trocarSenha(contextoPublico(TrocarSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br', senha_atual: SENHA, senha_nova: NOVA, ...o }), banco, relogio));
 const esqueci = (o: Record<string, unknown> = {}, ip = '127.0.0.1') => {
-  const ctx = { ...contextoPublico(EsqueciSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'vendedor@exemplo.com.br', ...o }), banco, relogio, ip), email: mail.servico };
+  const ctx = { ...contextoPublico(EsqueciSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br', ...o }), banco, relogio, ip), email: mail.servico };
   return auth.esqueciSenha(ctx as never);
 };
 
@@ -119,7 +119,7 @@ describe('RN-CORE-34: login com senha temporária (SENHA_A_TROCAR e SENHA_TEMPOR
     expect(vend().tentativas_falhas).toBe(0);
   });
 
-  it('RN-CORE-34: o login faz SEMPRE duas conferências de senha (usuário com e sem temporária, inexistente, empresa inexistente)', async () => {
+  it('RN-CORE-34: o login faz SEMPRE duas conferências de senha (usuário com e sem temporária, inexistente, empresa encerrada)', async () => {
     const conferencias = () => senhas.contagem.verificar + senhas.contagem.gastar;
     const medir = async (p: Promise<unknown>) => {
       const antes = conferencias();
@@ -133,7 +133,8 @@ describe('RN-CORE-34: login com senha temporária (SENHA_A_TROCAR e SENHA_TEMPOR
     expect(await medir(login())).toBe(2); // com temporária
     expect(await medir(login({ senha: 'errada' }))).toBe(2);
     expect(await medir(login({ email: 'ninguem@exemplo.com.br' }))).toBe(2);
-    expect(await medir(login({ codigo_empresa: 'naoexiste' }))).toBe(2);
+    e.tenants.get('beta')!.status = 'encerrado';
+    expect(await medir(login({ email: 'vendedor.beta@exemplo.com.br' }))).toBe(2);
   });
 });
 
@@ -270,8 +271,8 @@ describe('RN-CORE-34: Crie sua senha (senha/trocar)', () => {
   });
 
   it('RN-CORE-34: o contrato exige senha_atual e senha_nova e recusa campo desconhecido', () => {
-    expect(() => TrocarSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'a@b.com', senha_nova: NOVA })).toThrow();
-    expect(() => TrocarSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'a@b.com', senha_atual: 'x', senha_nova: NOVA, extra: 1 })).toThrow();
+    expect(() => TrocarSenhaRequestSchema.parse({ email: 'a@b.com', senha_nova: NOVA })).toThrow();
+    expect(() => TrocarSenhaRequestSchema.parse({ email: 'a@b.com', senha_atual: 'x', senha_nova: NOVA, extra: 1 })).toThrow();
   });
 });
 
@@ -296,17 +297,16 @@ describe('RN-CORE-34: Esqueci a senha (senha/esqueci)', () => {
     }
   });
 
-  it('RN-CORE-34: a resposta é idêntica para e-mail que existe, não existe, inativo, bloqueado, empresa errada e outra empresa', async () => {
+  it('RN-CORE-34: a resposta é idêntica para e-mail que existe, não existe, inativo, bloqueado e código legado ignorado', async () => {
     e.usuarios.get('u-prom')!.ativo = false;
     const casos: Array<Record<string, unknown>> = [
       {},
       { email: 'ninguem@exemplo.com.br' },
       { email: 'promotor@exemplo.com.br' }, // inativo
-      { codigo_empresa: 'naoexiste' },
-      { codigo_empresa: 'beta', email: 'promotor@exemplo.com.br' }, // existe só na outra empresa
+      { codigo_empresa: 'naoexiste' }, // legado: ignorado, o e-mail do vendedor é elegível (segundo e-mail, mas dentro dos 15 min)
     ];
     e.usuarios.get('u-beta')!.bloqueado_em = t0;
-    casos.push({ codigo_empresa: 'beta', email: 'vendedor@exemplo.com.br' }); // bloqueado
+    casos.push({ email: 'vendedor.beta@exemplo.com.br' }); // bloqueado
     for (const [i, c] of casos.entries()) expect(await esqueci(c, `10.0.0.${i}`), JSON.stringify(c)).toEqual({});
     expect(mail.enviados).toHaveLength(1); // só o primeiro caso era elegível
     expect(e.usuarios.get('u-beta')!.senha_temporaria_hash).toBeNull(); // esqueci em A não toca B
@@ -317,7 +317,8 @@ describe('RN-CORE-34: Esqueci a senha (senha/esqueci)', () => {
     await esqueci();
     const comUsuario = senhas.contagem.hash;
     await esqueci({ email: 'ninguem@exemplo.com.br' }, '10.0.0.9');
-    await esqueci({ codigo_empresa: 'naoexiste' }, '10.0.0.10');
+    e.tenants.get('beta')!.status = 'encerrado';
+    await esqueci({ email: 'vendedor.beta@exemplo.com.br' }, '10.0.0.10');
     expect(senhas.contagem.hash).toBe(comUsuario * 3);
   });
 
@@ -334,7 +335,7 @@ describe('RN-CORE-34: Esqueci a senha (senha/esqueci)', () => {
     expect(vend().senha_temporaria_hash).not.toBe(primeira);
   });
 
-  it('RN-CORE-34: limites — 5 pedidos por IP em 15 min e 3 por empresa+e-mail em 1 h (429 igual para e-mail que não existe)', async () => {
+  it('RN-CORE-34: limites — 5 pedidos por IP em 15 min e 3 por e-mail em 1 h (429 igual para e-mail que não existe)', async () => {
     for (let i = 0; i < 5; i++) await esqueci({ email: `n${i}@exemplo.com.br` });
     const porIp = await falha(esqueci({ email: 'n9@exemplo.com.br' }));
     expect(porIp.status).toBe(429);
@@ -387,7 +388,7 @@ describe('RN-CORE-34: Esqueci a senha (senha/esqueci)', () => {
     expect(mail.enviados).toHaveLength(0);
   });
 
-  it('RN-CORE-34: o contrato é estrito (só codigo_empresa e email)', () => {
+  it('RN-CORE-34: o contrato é estrito (só e-mail e o codigo_empresa legado)', () => {
     expect(() => EsqueciSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'a@b.com', senha: 'x' })).toThrow();
   });
 });
@@ -447,11 +448,12 @@ describe('RN-CORE-34: a troca só vale se o login der certo, e a falha de login 
     for (const proibido of ['Errada#9999', SENHA, 'vendedor@exemplo.com.br', '127.0.0.1']) expect(aud).not.toContain(proibido);
   });
 
-  it('RN-CORE-34: e-mail desconhecido audita email_nao_encontrado (sem usuário e sem o e-mail digitado)', async () => {
+  it('RN-CORE-34: e-mail que nenhuma empresa tem não tem tenant para a auditoria: fica só o motivo no log, sem o e-mail digitado', async () => {
     await falha(login({ email: 'ninguem@exemplo.com.br' }));
-    const aud = auditoria();
-    expect(aud).toContain('email_nao_encontrado');
-    expect(aud).not.toContain('ninguem@exemplo.com.br');
+    expect(auditoria()).toBe('');
+    const log = logSilencioso.linhas.join('\n');
+    expect(log).toContain('empresa_nao_encontrada');
+    expect(log).not.toContain('ninguem@exemplo.com.br');
   });
 
   it('RN-CORE-01: bloqueio do administrador audita bloqueio_admin, com senha certa ou errada', async () => {
@@ -471,9 +473,9 @@ describe('RN-CORE-34: a troca só vale se o login der certo, e a falha de login 
   });
 
   it('RN-CORE-34: empresa não encontrada ou inativa fica só no log (sem tenant não há auditoria), sem e-mail nem senha', async () => {
-    await falha(login({ codigo_empresa: 'AM9999' }));
+    await falha(login({ email: 'ninguem@exemplo.com.br' }));
     let log = logSilencioso.linhas.join('\n'); // cada contexto zera o log: lê entre as chamadas
-    e.tenants.get('alfa')!.status = 'suspenso';
+    e.tenants.get('alfa')!.status = 'encerrado';
     await falha(login());
     log += logSilencioso.linhas.join('\n');
     expect(log).toContain('empresa_nao_encontrada');

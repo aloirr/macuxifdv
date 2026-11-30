@@ -41,13 +41,15 @@ export interface ClaimsPlataforma {
   typ: TipoTokenPortal;
   /** Empresa escolhida (só admin do cliente com empresa). */
   tid?: string;
+  /** ADR 0079 D4: início da sessão do portal (`criada_em`, segundos UTC); o `autenticarPortal` distingue o teto de 8 h do token de 15 min vencido. Ausente em token anterior à v1.0.44. */
+  sti?: number;
   aud: string;
   amr: string[];
   iat: number;
   exp: number;
 }
 
-export function assinarTokenPlataforma(c: { sub: string; sid: string; typ: TipoTokenPortal; tid?: string | null }, agora: Date, expiraEm: Date, segredo: string): string {
+export function assinarTokenPlataforma(c: { sub: string; sid: string; typ: TipoTokenPortal; tid?: string | null; sti?: number | null }, agora: Date, expiraEm: Date, segredo: string): string {
   const cab = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const corpo = b64url(
     JSON.stringify({
@@ -55,6 +57,7 @@ export function assinarTokenPlataforma(c: { sub: string; sid: string; typ: TipoT
       sid: c.sid,
       typ: c.typ,
       ...(c.tid ? { tid: c.tid } : {}),
+      ...(c.sti ? { sti: c.sti } : {}),
       aud: AUDIENCIA_TOKEN_PLATAFORMA,
       amr: ['pwd'],
       iat: Math.floor(agora.getTime() / 1000),
@@ -66,6 +69,15 @@ export function assinarTokenPlataforma(c: { sub: string; sid: string; typ: TipoT
 
 /** `null` para assinatura, algoritmo, `aud`, `amr`, `typ`, campos ou prazo inválidos. Nunca lança. */
 export function verificarTokenPlataforma(token: string, agora: Date, segredo: string): ClaimsPlataforma | null {
+  const lido = verificarTokenPlataformaVencivel(token, agora, segredo);
+  return lido && !lido.vencido ? lido.claims : null;
+}
+
+/**
+ * ADR 0079 D4: igual à `verificarTokenPlataforma`, mas devolve também o token de assinatura boa que já passou do `exp`
+ * (`vencido`), para o servidor dizer ao navegador se foi o teto de 8 h (`sti`) ou só o token de 15 min. Nunca lança.
+ */
+export function verificarTokenPlataformaVencivel(token: string, agora: Date, segredo: string): { claims: ClaimsPlataforma; vencido: boolean } | null {
   try {
     const partes = token.split('.');
     if (partes.length !== 3) return null;
@@ -80,9 +92,10 @@ export function verificarTokenPlataforma(token: string, agora: Date, segredo: st
     if (c.typ !== 'sa' && c.typ !== 'cli') return null;
     if (typeof c.sub !== 'string' || !UUID_RE.test(c.sub) || typeof c.sid !== 'string' || !UUID_RE.test(c.sid)) return null;
     if (c.tid !== undefined && (c.typ !== 'cli' || typeof c.tid !== 'string' || !UUID_RE.test(c.tid))) return null;
+    if (c.sti !== undefined && (typeof c.sti !== 'number' || !Number.isInteger(c.sti) || c.sti <= 0)) return null;
     if (!Array.isArray(c.amr) || !c.amr.includes('pwd')) return null;
-    if (typeof c.exp !== 'number' || typeof c.iat !== 'number' || c.exp * 1000 <= agora.getTime()) return null;
-    return c as ClaimsPlataforma;
+    if (typeof c.exp !== 'number' || typeof c.iat !== 'number') return null;
+    return { claims: c as ClaimsPlataforma, vencido: c.exp * 1000 <= agora.getTime() };
   } catch {
     return null;
   }

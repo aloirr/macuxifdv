@@ -65,6 +65,9 @@ export const MSG_SENHA_INCORRETA = 'Senha incorreta.';
 export const MAX_TENTATIVAS_AUTORIZACAO = 5;
 export const JANELA_TENTATIVAS_AUTORIZACAO_MS = 15 * 60_000;
 
+/** RN-INT-16 e RN-INT-23: frase do 429 do bloqueio por tentativas de senha. */
+export const MSG_MUITAS_TENTATIVAS = 'Muitas tentativas. Tente de novo em alguns minutos.';
+
 export function limiteTentativasAutorizacao(falhasNaJanela: number): { bloqueado: false } | { bloqueado: true; mensagem: string } {
-  return falhasNaJanela >= MAX_TENTATIVAS_AUTORIZACAO ? { bloqueado: true, mensagem: 'Muitas tentativas. Tente de novo em alguns minutos.' } : { bloqueado: false };
+  return falhasNaJanela >= MAX_TENTATIVAS_AUTORIZACAO ? { bloqueado: true, mensagem: MSG_MUITAS_TENTATIVAS } : { bloqueado: false };
 }
