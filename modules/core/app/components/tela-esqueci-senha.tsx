@@ -5,9 +5,9 @@
  * esqueci.erro, esqueci.confirmacao, esqueci.voltar.
  */
 import { estilosDeAcesso } from './estilos-de-acesso';
-import { Banner, Button, CampoTexto, fonte, radius, RotuloCampo, Screen, toneColors, type as t, Icon } from '@macuxi/ui/mobile';
+import { Banner, BarraDeAcoes, CampoTexto, fonte, radius, RotuloCampo, Screen, toneColors, type as t, Icon } from '@macuxi/ui/mobile';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { TEXTOS_ESQUECI, TEXTOS_TROCAR_SENHA } from '../../contracts';
 import { erroDoEsqueci, TEXTO_ESQUECI_NAO_CHEGOU, TEXTO_SEM_INTERNET_ESQUECI, validarEsqueci, type CamposEsqueci, type ErrosEsqueci } from '../lib/senha';
@@ -57,7 +57,16 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
 
   if (enviado) {
     return (
-      <Screen gap={16} {...faixa} testID="esqueci.tela">
+      <Screen
+        gap={16}
+        {...faixa}
+        testID="esqueci.tela"
+        rodape={
+          dentroDoApp || !onVoltar ? undefined : (
+            <BarraDeAcoes acoes={[{ id: 'voltar', rotulo: TEXTOS_ESQUECI.voltar, papel: 'principal', aoAcionar: () => onVoltar(campos), testID: 'esqueci.voltar' }]} />
+          )
+        }
+      >
         {dentroDoApp ? null : (
           <Text style={styles.titulo} accessibilityRole="header">
             {TEXTOS_ESQUECI.titulo}
@@ -68,13 +77,26 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
           <Text style={[styles.avisoTexto, { color: toneColors.accent.fg }]}>{dentroDoApp ? TEXTOS_ESQUECI.confirmacaoNoApp : TEXTOS_ESQUECI.confirmacao}</Text>
         </View>
         <Text style={t.small}>{TEXTO_ESQUECI_NAO_CHEGOU}</Text>
-        {dentroDoApp || !onVoltar ? null : <Button testID="esqueci.voltar" label={TEXTOS_ESQUECI.voltar} variant="accent" height={52} onPress={() => onVoltar(campos)} />}
       </Screen>
     );
   }
 
   return (
-    <Screen gap={16} {...faixa} testID="esqueci.tela">
+    <Screen
+      gap={16}
+      {...faixa}
+      testID="esqueci.tela"
+      rodape={
+        <BarraDeAcoes
+          acoes={[
+            { id: 'enviar', rotulo: enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar, papel: 'principal', aoAcionar: () => void pedir(), carregando: enviando, testID: 'esqueci.enviar' },
+            ...(dentroDoApp || !onVoltar
+              ? []
+              : [{ id: 'voltar-login', rotulo: TEXTOS_ESQUECI.voltar, papel: 'secundaria' as const, aoAcionar: () => onVoltar(campos), testID: 'esqueci.voltar-login' }]),
+          ]}
+        />
+      }
+    >
       {semInternet ? (
         <Banner tone="warning" icon="wifiOff" testID="esqueci.sem-internet" anunciar>
           {TEXTO_SEM_INTERNET_ESQUECI}
@@ -116,12 +138,6 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
           />
       )}
 
-      <Button testID="esqueci.enviar" label={enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar} variant="accent" height={52} loading={enviando} onPress={() => void pedir()} />
-      {dentroDoApp || !onVoltar ? null : (
-        <Pressable testID="esqueci.voltar-login" accessibilityRole="button" accessibilityLabel={TEXTOS_ESQUECI.voltar} onPress={() => onVoltar(campos)} style={styles.link}>
-          <Text style={styles.linkTexto}>{TEXTOS_ESQUECI.voltar}</Text>
-        </Pressable>
-      )}
     </Screen>
   );
 }
