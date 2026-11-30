@@ -7,8 +7,10 @@ import { defineConfig } from 'vitest/config';
  * MACUXI_PG_EXIGIR=1 (CI) falham.
  */
 export default defineConfig({
+  // *.test.tsx: telas do BKO renderizadas com react-dom/server (T-0200); o tsconfig usa `jsx: preserve` para o Next
+  esbuild: { jsx: 'automatic' },
   test: {
-    include: ['**/*.test.ts'],
+    include: ['**/*.test.ts', 'web/**/*.test.tsx'],
     exclude: ['**/node_modules/**'],
     environment: 'node',
     globalSetup: ['@macuxi/db/teste/global-setup'],
