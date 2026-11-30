@@ -8,7 +8,8 @@ import { gerarPranchas } from '../../_comum/navegador.mjs';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRONTO = `<script>document.fonts.ready.then(()=>{document.body.dataset.info='{"conflitos":[]}';document.body.dataset.pronto='1'})</script>`;
 const NOME = 'Pastilha de freio dianteira Gol G5';
-const COD = 'PAF.1434';
+const COD = '980';
+const LOGO = '../../../marca/ativos/2026-11-12-v1/macuxi-logo-negativo-grafite.svg';
 
 // ---------- fotos fictícias do produto (SVG, fundo claro de estúdio) ----------
 const svg = (corpo, fundo = '#FFFFFF') => `<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="400" fill="${fundo}"/>${corpo}</svg>`;
@@ -64,7 +65,7 @@ body{font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;background
 function ficha(titulo, galeria) {
   const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · App · ${titulo}</title><style>${CSS_APP}</style><body>
 <div class="st"><span>09:40</span><span>4G 80%</span></div>
-<div class="fx"><span class="v">${I.voltar} Catálogo</span><h1>${NOME}</h1><span class="s">980 · Travex · <b>${COD}</b></span><span class="s">PC · EAN 7891234500980</span></div>
+<div class="fx"><span class="v">${I.voltar} Catálogo</span><h1>${NOME}</h1><span class="s"><b>${COD}</b> · Travex</span><span class="s">PC · EAN 7891234500980</span></div>
 <div class="corpo">
 ${galeria}
 <div class="cx"><div><div class="rot">Preço</div><div class="preco">R$ 86,40</div></div><div class="est"><span class="ce">Estoque: 17</span><span class="sec">Por filial</span></div></div>
@@ -79,13 +80,12 @@ function visorApp() {
   const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · App · ampliar</title><style>*{box-sizing:border-box;margin:0}
 body{font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;background:#16202A;color:#fff;width:390px;height:844px;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
 .st{height:28px;color:#fff;font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center;padding:0 16px}
-.topo{display:flex;align-items:center;gap:16px;padding:14px 20px}
-.tt{flex:1;min-width:0}.tt b{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tt span{font-size:12px;color:#C9CED5}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px}
 .n{font-size:14px;font-weight:600;color:#fff;flex:none}
 .meio{flex:1;display:flex;align-items:center}.meio svg{display:block;width:390px;height:390px}
 </style><body>
 <div class="st"><span>09:41</span><span>4G 80%</span></div>
-<div class="topo">${I.fechar()}<div class="tt"><b>${NOME}</b><span>${COD}</span></div><span class="n">2 de 5</span></div>
+<div class="topo"><span aria-label="Fechar" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-11px">${I.fechar()}</span><span class="n">2 de 5</span></div>
 <div class="meio">${FOTOS[1]}</div>
 ${PRONTO}</body></html>`;
   return [html, 390, 844];
@@ -95,7 +95,7 @@ ${PRONTO}</body></html>`;
 const CSS_BKO = `*{box-sizing:border-box;margin:0}
 body{font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;background:#F8F6F1;color:#16202A;display:flex;position:relative;overflow:hidden;font-variant-numeric:tabular-nums}
 .menu{width:240px;background:#16202A;color:#C9CED5;padding:20px 12px;display:flex;flex-direction:column;gap:4px;font-size:15px;flex-shrink:0}
-.menu b{color:#fff;font-size:17px;padding:0 10px 18px}
+.brand{display:flex;flex-direction:column;align-items:flex-start;padding:0 8px 16px}.brand img{display:block;height:28px;width:auto}.brand span{font-size:12px;line-height:16px;color:#C9CED5;margin-top:18px;padding:0;border-radius:0}
 .menu .g{color:#F59A52;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;padding:10px 10px 4px}
 .menu span{padding:6px 10px 6px 20px;border-radius:8px}.menu span.on{background:#2B3743;color:#fff;font-weight:600}
 main{flex:1;padding:28px 32px;display:flex;flex-direction:column;gap:16px}
@@ -127,8 +127,7 @@ h3{font-size:15px;font-weight:600}
 .btn.p{background:#1E3350;color:#fff;border-color:#1E3350}
 .btn.d{color:#A8261B}
 .amp{position:absolute;inset:0;background:rgba(22,32,42,.94);z-index:5;display:flex;flex-direction:column;color:#fff}
-.acab{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px}
-.acab b{font-size:17px;display:block}.acab span{font-size:14px;color:#C9CED5}
+.acab{display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:16px 24px}
 .adir{display:flex;align-items:center;gap:16px;font-size:15px;font-weight:600;color:#fff;flex:none}
 .adir span{color:#fff}
 .afechar{width:44px;height:44px;border-radius:10px;border:1px solid #C9CED5;display:flex;align-items:center;justify-content:center}
@@ -148,7 +147,7 @@ function menuELista() {
     ['1318', 'Cilindro mestre de freio Palio', 'Travex', 'R$ 312,00'],
     ['1402', 'Flexível de freio dianteiro Fox', 'Freiomax', 'R$ 44,70'],
   ];
-  return `<nav class="menu"><b>Distribuidora Exemplo</b><span class="g">Vendas</span><span>Pedidos</span><span>Clientes</span><span class="g">Produtos</span><span class="on">Catálogo</span><span>Marcas</span><span>Tabelas de preço</span><span>Fotos em lote</span></nav>
+  return `<nav class="menu"><div class="brand"><img src="${LOGO}" height="28" alt="Macuxi Força de Vendas"><span>Distribuidora Exemplo</span></div><span class="g">Vendas</span><span>Pedidos</span><span>Clientes</span><span class="g">Produtos</span><span class="on">Catálogo</span><span>Marcas</span><span>Tabelas de preço</span><span>Fotos em lote</span></nav>
 <main><h1>Catálogo</h1><div class="abas"><span class="aba on">Produtos</span><span class="aba">Sinônimos</span><span class="aba">Buscas sem resultado</span></div>
 <div class="tab"><div><span>Código</span><span>Produto</span><span>Marca</span><span>Preço</span></div>
 ${linhas.map((r) => `<div><span>${r[0]}</span><span>${r[1]}</span><span>${r[2]}</span><span>${r[3]}</span></div>`).join('')}</div></main>`;
@@ -161,7 +160,7 @@ function gaveta({ estreita = false, ordenando = false } = {}) {
     .map((i, k) => (i === 'vaga' ? `<div class="ft vaga" aria-hidden="true"></div>` : `<div class="ft" role="button" aria-label="Foto ${k + 1} de 5">${FOTOS[i]}${k === 0 ? '<span class="selo">Principal</span>' : ''}</div>`))
     .join('');
   const lado = estreita ? 104 : 150;
-  const erguida = ordenando ? `<div class="ft erguida" style="width:${lado}px;height:${lado}px;left:${estreita ? 150 : 210}px;top:${estreita ? 60 : 90}px">${FOTOS[3]}</div>` : '';
+  const erguida = ordenando ? `<div class="ft erguida" role="button" aria-label="Foto 4 de 5, arrastando" style="width:${lado}px;height:${lado}px;left:${estreita ? 150 : 210}px;top:${estreita ? 60 : 90}px">${FOTOS[3]}</div>` : '';
   return `<div class="veu"><div class="gav">
 <div class="gcab"><h2>Editar produto</h2><span class="x" aria-label="Fechar">${I.fechar('#16202A')}</span></div>
 <div class="gcorpo">
@@ -175,7 +174,7 @@ function gaveta({ estreita = false, ordenando = false } = {}) {
 
 function bkoGaleria(w, h, opc = {}) {
   const estreita = w < 600;
-  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · BKO · fotos do produto</title><style>${CSS_BKO}body{width:${w}px;height:${h}px}${estreita ? '.gcorpo{padding:16px}.grade{gap:8px}.grod{padding:12px 16px}.gcab{padding:12px 16px}' : ''}</style><body>
+  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · BKO · ${opc.ordenando ? 'ordenar' : 'fotos do produto'}</title><style>${CSS_BKO}body{width:${w}px;height:${h}px}${estreita ? '.gcorpo{padding:16px}.grade{gap:8px}.grod{padding:12px 16px}.gcab{padding:12px 16px}' : ''}</style><body>
 ${estreita ? '' : menuELista()}${gaveta({ estreita, ...opc })}
 ${PRONTO}</body></html>`;
   return [html, w, h];
@@ -187,9 +186,9 @@ function bkoAmpliar(w, h) {
   const meio = estreita
     ? `<div style="display:flex;flex-direction:column;align-items:center;gap:16px"><div class="palco" style="width:${lado}px;height:${lado}px">${FOTOS[1]}</div><div style="display:flex;gap:16px"><span class="lado" aria-label="Foto anterior">${I.esq()}</span><span class="lado" aria-label="Próxima foto">${I.dir()}</span></div></div>`
     : `<span class="lado" aria-label="Foto anterior">${I.esq()}</span><div class="palco" style="width:${lado}px;height:${lado}px">${FOTOS[1]}</div><span class="lado" aria-label="Próxima foto">${I.dir()}</span>`;
-  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · BKO · ampliar</title><style>${CSS_BKO}body{width:${w}px;height:${h}px}${estreita ? '.acab{padding:12px 16px}.acab b{font-size:16px}.arod{padding:16px}.arod .btn{flex:1;justify-content:center}' : ''}</style><body>
+  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · BKO · ampliar</title><style>${CSS_BKO}body{width:${w}px;height:${h}px}${estreita ? '.acab{padding:12px 16px}.arod{padding:16px}.arod .btn{flex:1;justify-content:center}' : ''}</style><body>
 ${estreita ? '' : menuELista()}${gaveta({ estreita })}
-<div class="amp" role="dialog" aria-label="Foto 2 de 5"><div class="acab"><div style="min-width:0"><b>${NOME}</b><span>980</span></div><div class="adir"><span>2 de 5</span><span class="afechar" aria-label="Fechar">${I.fechar()}</span></div></div>
+<div class="amp" role="dialog" aria-label="Foto 2 de 5"><div class="acab"><div class="adir"><span>2 de 5</span><span class="afechar" aria-label="Fechar">${I.fechar()}</span></div></div>
 <div class="ameio">${meio}</div>
 <div class="arod"><span class="btn d">${I.lixo()}Remover</span><span class="btn">Tornar principal</span></div></div>
 ${PRONTO}</body></html>`;
@@ -201,8 +200,8 @@ await gerarPranchas(AQUI, {
   '02-app-ampliar': visorApp(),
   '03-bko-fotos-produto': bkoGaleria(1366, 820),
   '03-bko-fotos-produto-390': bkoGaleria(390, 844),
-  '04-bko-ampliar-ou-ordenar': bkoAmpliar(1366, 820),
-  '04-bko-ampliar-ou-ordenar-390': bkoAmpliar(390, 844),
+  '04-bko-ampliar': bkoAmpliar(1366, 820),
+  '04-bko-ampliar-390': bkoAmpliar(390, 844),
   '05-app-foto-nao-baixada': ficha('foto não baixada', `<div class="gal vazia" role="img" aria-label="Foto 2 de 5">${I.foto('#5B6673', 40)}<span class="pos">2 de 5</span></div>`),
   '06-bko-ordenar': bkoGaleria(1366, 820, { ordenando: true }),
   '06-bko-ordenar-390': bkoGaleria(390, 844, { ordenando: true }),
