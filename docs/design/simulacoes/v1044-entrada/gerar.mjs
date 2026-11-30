@@ -1,7 +1,7 @@
 // Simulação da entrada sem a empresa (T-0209) com o rodapé legal (T-0204). designer-ux, 28/11/2026.
 // Spec: docs/design/v1044-entrada-sem-empresa.md. Tokens iguais a docs/design/telas/telas.css (packages/ui, marca v1).
 // Uso: node docs/design/simulacoes/v1044-entrada/gerar.mjs. Fonte do sistema (manual da marca §5); para o print representar o
-// Android, rode com a Roboto instalada. Saída: os PNGs nesta pasta (escala 2). Só dados fictícios.
+// Android, rode com a Roboto instalada. Saída: os PNGs nesta pasta (escala 2). Só dados fictícios. CHROMIUM=<caminho> troca o navegador.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,6 +26,13 @@ export const T = {
   enviado: 'Se o e-mail estiver cadastrado, enviamos as instruções.',
   naoChegou: 'Não chegou? Confira o spam ou fale com o administrador da sua empresa.',
   emUso: 'Este e-mail já está em uso em outra empresa. Use outro e-mail.',
+  criar: 'Crie sua senha',
+  criarSub: 'É o seu primeiro acesso. Crie uma senha só sua para continuar.',
+  senhaNova: 'Senha nova',
+  repita: 'Repita a senha',
+  regrasTitulo: 'A senha precisa ter',
+  regras: ['8 caracteres ou mais', 'Uma letra', 'Um número', 'Um caractere especial (! @ # $)'],
+  salvar: 'Salvar e entrar',
   bkoOrienta: 'Vendedores e promotores usam o app Macuxi Campo; supervisores, o Macuxi Gestão.',
   rodape: { copia: `© ${ANO} Macuxi`, termos: 'Termos de uso', privacidade: 'Política de privacidade' },
 };
@@ -99,11 +106,26 @@ h1{margin:0;font-weight:700;color:var(--ink)}
 .web .link{min-height:44px;justify-content:flex-start;font-size:15px;font-weight:600}
 .web .grupo{display:flex;flex-direction:column;gap:4px}
 .web-rodape{padding:24px 16px 12px}
+/* ---------- regra 12 (30/11): barra de ações presa ao pé, principal à esquerda */
+.barra{background:var(--surface);border-top:1px solid var(--line);padding:12px 20px 16px;display:flex;flex-wrap:wrap;gap:12px}
+.barra .btn,.barra .sec{flex:1 1 40%;height:52px;border-radius:14px;font-size:16px}
+.sec{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink);font-weight:600;display:flex;align-items:center;justify-content:center}
+.teclado{height:300px;background:#D5D8DD;display:flex;align-items:center;justify-content:center;color:#5B6673;font-size:13px}
+.app-corpo.rola{overflow:hidden;flex:1 1 0}
+.regras{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--ink2)}
+.regras b{font-weight:600;color:var(--ink)}
+.wbarra{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:12px 20px}
+.wbarra .miolo{max-width:400px;margin:0 auto;display:flex;gap:12px;flex-wrap:wrap}
+.wbarra .miolo.portal{max-width:440px}
+.wbarra .btn,.wbarra .sec{height:42px;border-radius:12px;font-size:15px;padding:0 18px;min-width:160px;flex:0 0 auto}
+.wbarra.estreito .btn,.wbarra.estreito .sec{flex:1 1 0;min-width:0}
+.wbarra .sec{border:1px solid var(--field)}
+.web.combarra{padding-bottom:72px}
 /* ---------- cadastro (fragmento do Novo usuário) */
 .cad h2{margin:0;font-size:20px;font-weight:700}
 .cad .linha{display:flex;gap:16px}
 .cad .linha>*{flex:1}
-.cad .acoes{display:flex;gap:12px;justify-content:flex-end}
+.cad .acoes{display:flex;gap:12px;justify-content:flex-start}
 .cad .sec{height:42px;border-radius:12px;border:1px solid var(--field);background:#fff;padding:0 16px;display:flex;align-items:center;font-weight:600;font-size:15px}
 .cad .btn{padding:0 18px;height:42px;border-radius:12px;font-size:15px}
 .cad-moldura{flex:1;display:flex;flex-direction:column}
@@ -126,14 +148,19 @@ const rodapeLegal = () =>
   `<div class="rodape-legal"><span>${T.rodape.copia}</span><span class="p">·</span><a>${T.rodape.termos}</a><span class="p">·</span><a>${T.rodape.privacidade}</a></div>`;
 
 // app: Campo e Gestão
-function app(area, corpo, { comRodape = false } = {}) {
-  return `<div class="pagina">
+function app(area, corpo, { comRodape = false, barra = null, teclado = false } = {}) {
+  const pagina = teclado ? 'pagina" style="height:100vh;min-height:0' : 'pagina';
+  return `<div class="${pagina}">
     <div class="app-status"><span>9:41</span><span>4G ▮▮▮ 82%</span></div>
     <div class="app-faixa">${logo}<span class="sep"></span><span class="area">${area}</span></div>
-    <div class="app-corpo">${corpo}</div>
+    <div class="app-corpo${teclado ? ' rola' : ''}">${corpo}</div>
     ${comRodape ? `<div class="app-rodape">${rodapeLegal()}</div>` : ''}
+    ${barra ? `<div class="barra">${barra}</div>` : ''}
+    ${teclado ? '<div class="teclado">teclado</div>' : ''}
   </div>`;
 }
+// regra 12: botões na barra, principal à esquerda
+const botoes = (principal, secundario) => `${principal ? `<div class="btn">${principal}</div>` : ''}${secundario ? `<div class="sec">${secundario}</div>` : ''}`;
 const appEntrar = (area, { email = '', senha = '', aviso = null } = {}) =>
   app(
     area,
@@ -145,23 +172,30 @@ const appEntrar = (area, { email = '', senha = '', aviso = null } = {}) =>
      <div class="link">${T.esqueci}</div>`,
     { comRodape: true },
   );
-const appEsqueci = (area, enviado) =>
+const appEsqueci = (area, enviado, teclado = false) =>
   app(
     area,
     enviado
-      ? `<h1 class="menor">${T.esqueci}</h1>${banner('info', T.enviado)}<span class="pequeno">${T.naoChegou}</span><div class="btn">${T.voltar}</div>`
-      : `<h1 class="menor">${T.esqueci}</h1>${campo(T.email, EMAIL)}<div class="btn">${T.enviar}</div><div class="link">${T.voltar}</div>`,
+      ? `<h1 class="menor">${T.esqueci}</h1>${banner('info', T.enviado)}<span class="pequeno">${T.naoChegou}</span>`
+      : `<h1 class="menor">${T.esqueci}</h1>${campo(T.email, EMAIL)}`,
+    { barra: enviado ? botoes(T.voltar) : botoes(T.enviar, T.voltar), teclado },
   );
+const regras = () => `<div class="regras"><b>${T.regrasTitulo}</b>${T.regras.map((r) => `<span>○ ${r}</span>`).join('')}</div>`;
+const corpoCrie = () =>
+  `<div style="display:flex;flex-direction:column;gap:4px"><h1 class="menor">${T.criar}</h1><span class="pequeno" style="font-size:14px">${T.criarSub}</span><span class="pequeno">${EMAIL}</span></div>
+   ${campo(T.senhaNova, '', { senha: true })}${campo(T.repita, '', { senha: true })}${regras()}`;
+const appCrie = (area, teclado = false) => app(area, corpoCrie(), { barra: botoes(T.salvar, T.voltar), teclado });
 
 // web: BKO (sem cartão) e config. (com cartão)
-function web(area, corpo, { portal = false, comRodape = true, estreito = false } = {}) {
+function web(area, corpo, { portal = false, comRodape = true, estreito = false, barra = null } = {}) {
   const miolo = portal ? `<div class="cartao">${corpo}</div>` : corpo;
   return `<div class="pagina">
-    <div class="web${estreito ? ' estreito' : ''}"><div class="col${portal ? ' portal' : ''}">
+    <div class="web${estreito ? ' estreito' : ''}${barra ? ' combarra' : ''}"><div class="col${portal ? ' portal' : ''}">
       <div class="marca">${logo}<span class="sep"></span><span class="area">${area}</span></div>
       ${miolo}
     </div></div>
     ${comRodape ? `<div class="web-rodape">${rodapeLegal()}</div>` : ''}
+    ${barra ? `<div class="wbarra${estreito ? ' estreito' : ''}"><div class="miolo${portal ? ' portal' : ''}">${barra}</div></div>` : ''}
   </div>`;
 }
 const webEntrar = (area, { portal = false, email = '', senha = '', aviso = null, estreito = false } = {}) =>
@@ -177,21 +211,23 @@ const webEntrar = (area, { portal = false, email = '', senha = '', aviso = null,
     </div>`,
     { portal, estreito },
   );
-const webEsqueci = (enviado, estreito) =>
+const webEsqueci = (enviado, estreito, { portal = false } = {}) =>
   web(
-    'Backoffice',
+    portal ? 'Portal de implantação' : 'Backoffice',
     enviado
-      ? `<div class="form"><h1>${T.esqueci}</h1>${banner('info', T.enviado)}<span class="pequeno">${T.naoChegou}</span><div class="btn">${T.voltar}</div></div>`
-      : `<div class="form"><h1>${T.esqueci}</h1>${campo(T.email, EMAIL)}<div class="grupo"><div class="btn">${T.enviar}</div><div class="link">${T.voltar}</div></div></div>`,
-    { comRodape: false, estreito },
+      ? `<div class="form"><h1>${T.esqueci}</h1>${banner('info', T.enviado)}<span class="pequeno">${T.naoChegou}</span></div>`
+      : `<div class="form"><h1>${T.esqueci}</h1>${campo(T.email, EMAIL)}</div>`,
+    { comRodape: false, estreito, portal, barra: enviado ? botoes(T.voltar) : botoes(T.enviar, T.voltar) },
   );
+const webCrie = (estreito) =>
+  web('Backoffice', `<div class="form">${corpoCrie().replace(/ class="menor"/, '')}</div>`, { comRodape: false, estreito, barra: botoes(T.salvar, T.voltar) });
 const cadastro = (estreito) => `<div class="pagina cad-moldura cad">
   <div class="cad-topo">${logo}</div>
   <div class="cad-corpo" style="${estreito ? 'padding:20px 16px' : ''}"><div class="cartao">
     <h2>Novo usuário</h2>
     <div class="linha" style="${estreito ? 'flex-direction:column' : ''}">${campo('Nome', 'Ana Souza')}${campo('Perfil', 'Vendedor')}</div>
     ${campo(T.email, EMAIL, { erro: T.emUso })}
-    <div class="acoes"><div class="sec">Cancelar</div><div class="btn">Salvar</div></div>
+    <div class="acoes"><div class="btn">Salvar</div><div class="sec">Cancelar</div></div>
   </div></div></div>`;
 
 // ------------------------------------------------------------------------------------------------------------- telas
@@ -212,6 +248,14 @@ export const TELAS = [
   ['campo-esqueci-enviado-390', M, appEsqueci('Campo', true)],
   ['bko-esqueci-1366', D, webEsqueci(false)],
   ['bko-esqueci-enviado-1366', D, webEsqueci(true)],
+  // regra 12 (30/11): barra de ações
+  ['campo-esqueci-teclado-390', M, appEsqueci('Campo', false, true)],
+  ['bko-esqueci-390', M, webEsqueci(false, true)],
+  ['config-esqueci-1366', D, webEsqueci(false, false, { portal: true })],
+  ['campo-crie-senha-390', M, appCrie('Campo')],
+  ['campo-crie-senha-teclado-390', M, appCrie('Campo', true)],
+  ['bko-crie-senha-1366', D, webCrie(false)],
+  ['bko-crie-senha-390', M, webCrie(true)],
   ['campo-erro-credenciais-390', M, appEntrar('Campo', { email: EMAIL, aviso: err })],
   ['campo-empresa-suspensa-390', M, appEntrar('Campo', { email: EMAIL, aviso: susp })],
   ['bko-erro-credenciais-1366', D, webEntrar('Backoffice', { email: EMAIL, aviso: err })],
@@ -223,7 +267,7 @@ export const TELAS = [
 const pagina = (corpo) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${corpo}</body></html>`;
 
 if (process.argv[2] !== '--so-html') {
-  const navegador = await chromium.launch();
+  const navegador = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   for (const [nome, tam, corpo] of TELAS) {
     const ctx = await navegador.newContext({ viewport: { width: tam.w, height: tam.h }, deviceScaleFactor: 2 });
     const p = await ctx.newPage();

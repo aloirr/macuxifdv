@@ -108,6 +108,7 @@ export function Screen({
   onRefresh,
   contentStyle,
   cabecalho,
+  rodape,
   testID,
 }: {
   children: ReactNode;
@@ -118,6 +119,11 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
   /** Faixa Azul noite com o título da tela (marca v1). Sem ela, a tela fica como antes. */
   cabecalho?: PropsCabecalhoTela;
+  /**
+   * Regra 12 (30/11/2026): a `BarraDeAcoes` da tela, presa ao pé, fora da rolagem (docs/design/v1044-entrada-sem-empresa.md
+   * §6). Com o teclado aberto, sobe com a área da tela (o `AcimaDoTeclado` do shell). Sem ela, a tela fica como antes.
+   */
+  rodape?: ReactNode;
   testID?: string;
 }) {
   const insets = useSafeAreaInsets();
@@ -131,11 +137,12 @@ export function Screen({
       {children}
     </ScrollView>
   );
-  if (!cabecalho) return rolavel;
+  if (!cabecalho && !rodape) return rolavel;
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
-      <CabecalhoTela {...cabecalho} />
+      {cabecalho ? <CabecalhoTela {...cabecalho} /> : null}
       {rolavel}
+      {rodape}
     </View>
   );
 }

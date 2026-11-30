@@ -97,3 +97,7 @@ export * from '../comum/rodape-legal';
 export * from './rodape-legal-rn';
 // T-0209 (ADR 0078 D6): aviso sem prefixo (temPrefixoDeAviso; o Banner acusa em desenvolvimento)
 export * from '../comum/aviso';
+// Regra 12 (30/11/2026): barra de ações presa ao pé da tela (BarraDeAcoes, na prop `rodape` da Screen; parte pura
+// ordenarAcoesDaBarra, conferirBarraDeAcoes, BARRA_DE_ACOES)
+export * from '../comum/barra-de-acoes';
+export * from './barra-de-acoes-rn';

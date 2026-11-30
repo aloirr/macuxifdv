@@ -49,9 +49,11 @@ PNGs em `docs/design/simulacoes/v1044-entrada/` (largura × 2 de escala).
 | `gestao-entrar-390.png`, `gestao-entrar-1366.png` | Entrar do Gestão | igual ao Campo, faixa "Gestão" |
 | `bko-entrar-390.png`, `bko-entrar-1366.png` | Entrar do BKO | faixa: logo · "Backoffice"; "Entrar"; "E-mail"; "Senha"; "Entrar"; "Esqueci a senha"; "Vendedores e promotores usam o app Macuxi Campo; supervisores, o Macuxi Gestão."; rodapé legal |
 | `config-entrar-390.png`, `config-entrar-1366.png` | Entrar do portal config. | faixa: logo · "Portal de implantação"; cartão com "Entrar", "E-mail", "Senha", "Entrar", "Esqueci a senha"; rodapé legal |
-| `campo-esqueci-390.png` | Esqueci a senha (app) | "Esqueci a senha"; "E-mail" (vem preenchido do Entrar); botão "Enviar instruções"; link "Voltar ao login" |
-| `campo-esqueci-enviado-390.png` | Esqueci a senha, enviado (app) | "Esqueci a senha"; aviso (tom destaque, ícone de envio) **"Se o e-mail estiver cadastrado, enviamos as instruções."**; "Não chegou? Confira o spam ou fale com o administrador da sua empresa."; botão "Voltar ao login" |
-| `bko-esqueci-1366.png`, `bko-esqueci-enviado-1366.png` | Esqueci a senha (BKO; o config. usa o mesmo) | iguais às do app |
+| `campo-esqueci-390.png` | Esqueci a senha (app) | "Esqueci a senha"; "E-mail" (vem preenchido do Entrar); barra (§6): "Enviar instruções" · "Voltar ao login" |
+| `campo-esqueci-enviado-390.png` | Esqueci a senha, enviado (app) | "Esqueci a senha"; aviso (tom destaque, ícone de envio) **"Se o e-mail estiver cadastrado, enviamos as instruções."**; "Não chegou? Confira o spam ou fale com o administrador da sua empresa."; barra (§6): "Voltar ao login" |
+| `bko-esqueci-1366.png`, `bko-esqueci-enviado-1366.png`, `bko-esqueci-390.png`, `config-esqueci-1366.png` | Esqueci a senha (BKO e config.) | iguais às do app |
+| `campo-crie-senha-390.png`, `bko-crie-senha-1366.png`, `bko-crie-senha-390.png` | Crie sua senha | "Crie sua senha"; subtítulo do motivo; e-mail; "Senha nova"; "Repita a senha"; regras; barra (§6): "Salvar e entrar" · "Voltar ao login" |
+| `campo-esqueci-teclado-390.png`, `campo-crie-senha-teclado-390.png` | Esqueci e Crie com o teclado aberto (app) | a barra fica logo acima do teclado; o conteúdo rola por trás |
 | `campo-erro-credenciais-390.png`, `bko-erro-credenciais-1366.png` | Entrar com erro | aviso perigo **"E-mail ou senha inválidos."**; o e-mail fica, a senha é limpa |
 | `campo-empresa-suspensa-390.png`, `bko-empresa-suspensa-1366.png` | Entrar, empresa suspensa (só com a senha certa) | aviso atenção **"Sua empresa está suspensa. Fale com o administrador da Macuxi."** |
 | `cadastro-email-em-uso-390.png`, `cadastro-email-em-uso-1366.png` | Novo usuário (BKO e config.; fragmento) | erro no próprio campo E-mail **"Este e-mail já está em uso em outra empresa. Use outro e-mail."** (sem aviso repetido no topo) |
@@ -82,3 +84,64 @@ testes de cada módulo com o `temPrefixoDeAviso`.
 6. A faixa do app com "Campo"/"Gestão" e o rodapé novo dependem da validação do design-de-marca; os tons dos avisos (perigo para
    as credenciais, atenção para a suspensa, destaque para o enviado — nunca verde) seguem o `ciclo-de-senha.md`.
 7. Fonte do sistema (manual da marca §5).
+
+## 6. Regra 12: botões embaixo, juntos, numa barra fixa (30/11/2026)
+Decisão do dono do produto, 30/11 ~09h45 ("P2 sim"): **os botões ficam embaixo e juntos, a ação principal à esquerda, as
+destrutivas à direita, numa barra fixa no rodapé da página**; vale para tela nova ou mexida, inclusive as entradas. Esta seção
+é a spec da regra no repositório (não havia outra). Kit: `BarraDeAcoes` (web e mobile), §6.3.
+
+### 6.1 O que muda em cada tela da entrada
+| Tela | Muda? | Barra (da esquerda para a direita) |
+|---|---|---|
+| **Entrar** (Campo, Gestão, BKO, portal) | **Não.** Uma ação só: o "Entrar" fica logo abaixo da Senha, com o link "Esqueci a senha" embaixo dele e o rodapé legal no pé da página. A barra separaria o único botão dos dois campos e disputaria o pé com o rodapé legal. | — |
+| **Esqueci a senha** (app, BKO, portal) | **Sim.** O link "Voltar ao login" vira botão secundário e vai para a barra, ao lado do principal. | **Enviar instruções** (principal) · **Voltar ao login** (secundário) |
+| **Esqueci a senha, enviado** | **Sim.** O "Voltar ao login" sai do fim do texto e fica na barra, no mesmo lugar do passo anterior (o dedo não procura o botão). Aqui ele é o principal (a única ação). | **Voltar ao login** (principal) |
+| **Crie sua senha** (app, BKO) | **Sim.** O link "Voltar ao login" vira secundário e vai para a barra. O "Salvar e entrar" sai de baixo das regras da senha. | **Salvar e entrar** (principal) · **Voltar ao login** (secundário) |
+| Crie sua senha, Esqueci e Entrar: **avisos** | Não mudam de lugar: no app, entre o último campo e o fim do conteúdo; no web, **abaixo do título** (§3). No `EsqueciSenha` do web, o erro hoje vem **depois** do botão: com a barra, ele passa para logo abaixo do título. | — |
+
+Nenhuma tela da entrada tem ação destrutiva; quando houver (fora daqui), ela é a última da barra, na ponta direita (no web,
+empurrada para a direita a partir de 640 px; no celular, a última posição).
+
+### 6.2 Layout
+**Celular (app; e web abaixo de 640 px):**
+- A barra fica **fora da rolagem**, presa ao pé da tela: fundo branco (`surface`), linha de cima de 1 px (`line`), respiro de
+  12 em cima, 20 nas laterais e, embaixo, o maior entre 12 e a área segura do aparelho.
+- Até **2 botões por linha, com a mesma largura**, 12 entre eles; o 3º (se houver) desce para uma 2ª linha. Todos com **52 de
+  altura** na barra (alinhados lado a lado); o nível vem da cor: principal Azul noite cheio, secundário com borda grafite 1,5
+  (`outlineDark`), perigo no `dangerBg`. No web estreito, os botões têm 42 de altura e dividem a largura.
+- **Teclado aberto:** a barra sobe e fica **logo acima do teclado**; o conteúdo rola por trás dela. No app isso já vem do
+  `AcimaDoTeclado` do shell (KeyboardAvoidingView com `padding`, `softwareKeyboardLayoutMode: 'resize'`), que envolve a
+  `Screen` inteira: com a barra na prop `rodape` da `Screen`, ela sobe junto. O "ir" do teclado (`returnKeyType="go"`) continua
+  acionando o principal. Ver `campo-esqueci-teclado-390.png` e `campo-crie-senha-teclado-390.png`.
+- Conteúdo: a `Screen` reserva o espaço da barra (ela fica fora do `ScrollView`), o último campo nunca fica por baixo.
+
+**Web (BKO e portal, a partir de 640 px):**
+- Barra **fixa no pé da janela** (`position: fixed`, largura toda), fundo branco, linha de cima, respiro 12 × 20 e a área
+  segura embaixo. O miolo tem a **largura da coluna do conteúdo** (BKO `max-w-[400px]`, portal `max-w-[440px]`), centralizado:
+  os botões começam na mesma linha vertical dos campos.
+- Botões com **42 de altura**, largura do texto com **mínimo de 160 px**, **alinhados à esquerda**, 12 entre eles. Principal
+  primeiro (também na ordem do DOM e do Tab).
+- A página reserva **72 px** no fim do conteúdo (`RESERVA_DA_BARRA_WEB`) para a barra não cobrir o último campo.
+- O principal de formulário é `type="submit"` e a barra fica **dentro do `<form>`** (o Enter continua enviando).
+- O Esqueci enviado mantém o foco no "Voltar ao login" (`autoFocus`) e o `aria-describedby` da confirmação.
+
+### 6.3 Kit (`packages/ui`)
+- Pura (`src/comum/barra-de-acoes.ts`, nos dois kits): `PapelNaBarra = 'principal' | 'secundaria' | 'perigo'`;
+  `ordenarAcoesDaBarra(acoes)` (principal, secundárias, destrutivas; estável); `conferirBarraDeAcoes(acoes)` (uma só principal,
+  no máximo 3, nenhuma vazia, rótulo preenchido) e `acusarBarraDeAcoes` (console em desenvolvimento); `BARRA_DE_ACOES`
+  (medidas).
+- Web: `<BarraDeAcoes acoes={[{ id, rotulo, papel, tipo?: 'button' | 'submit', aoAcionar?, desabilitada?, autoFocus?,
+  descritaPor?, testId? }]} larguraConteudo="max-w-[400px]" />` (`role="group"`, `aria-label="Ações"`,
+  `data-testid="barra-de-acoes"`); `RESERVA_DA_BARRA_WEB` no contêiner do conteúdo.
+- App: `<Screen rodape={<BarraDeAcoes acoes={[{ id, rotulo, papel, aoAcionar, desabilitada?, carregando?, testID? }]} />}>`.
+- Os testIDs das telas continuam (`esqueci.enviar`, `esqueci.voltar`, `esqueci.voltar-login`, `crie-senha.salvar`,
+  `crie-senha.voltar`): passe-os no `testId`/`testID` da ação.
+
+### 6.4 Quem implementa
+- **modulo-core** (`modules/core/app/components/tela-esqueci-senha.tsx` e `tela-crie-sua-senha.tsx`): botões e link saem do
+  corpo e vão para `rodape` da `Screen` com a `BarraDeAcoes` (ordem da tabela 6.1). Os estilos `link`/`linkTexto` deixam de
+  ser usados nessas duas telas.
+- **engenheiro-apps** (`apps/web/components/ciclo-senha.tsx`, `EsqueciSenha` e `CrieSuaSenha`, usados no BKO e no portal):
+  `BarraDeAcoes` dentro do `<form>`, `larguraConteudo` da coluna da moldura (BKO 400, portal 440), `RESERVA_DA_BARRA_WEB` no
+  conteúdo; o erro do Esqueci sobe para baixo do título.
+- O **Entrar** não muda. Validação do design-de-marca: layout novo (barra) nas entradas.
