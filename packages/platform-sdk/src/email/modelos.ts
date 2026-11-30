@@ -9,6 +9,14 @@
  * - `nova_senha` — "Sua senha temporária do Macuxi": "Esqueci a senha" (`esqueci`) ou redefinição pelo BKO/portal
  *   (`redefinida`; `redefinida_por = 'macuxi'` quando foi o suporte da Macuxi, pelo portal).
  *
+ * Exclusão da conta (T-0221, RN-CORE-97; textos docs/design/emails/conta-exclusao.md): três modelos no mesmo layout-base, com
+ * carga própria, sem senha (`DadosContaExclusaoEmailSchema`), sempre para o usuário que pediu:
+ * - `conta_exclusao_recebida` — "Pedido de exclusão da sua conta" (o servidor gravou o pedido);
+ * - `conta_exclusao_recusada` — "Pedido de exclusão da sua conta recusado", com o motivo do administrador (`motivo_recusa`);
+ * - `conta_exclusao_executada` — "Sua conta no Macuxi foi excluída", com a frase da guarda legal (`FRASE_GUARDA_LEGAL_CONTA`).
+ * `ModeloEmail`, `CargaEmail` e `DadosMensagemEmail` continuam sendo os dos e-mails de senha; `ModeloEmailSaida` e
+ * `CargaEmailSaida` cobrem todos os modelos da `plataforma.email_saida`.
+ *
  * Nada aqui loga. `renderizarEmailParaLog` devolve a mesma mensagem com nome, e-mail e senha trocados por marcadores
  * (RN-CORE-34: nenhum e-mail, nome ou senha em log ou evento); `renderizarEmailSemSenha` troca só a senha.
  */
@@ -19,9 +27,30 @@ import { APPS_COM_LOGIN } from '../perfis';
 /** Validade da senha temporária (RN-CORE-34, P4): depois disso o login recusa e o admin gera outra. */
 export const VALIDADE_SENHA_PROVISORIA_HORAS = 72;
 
+/** Modelos dos e-mails de senha (carga com login e senha temporária). */
 export const MODELOS_EMAIL = ['acesso_inicial', 'nova_senha'] as const;
 export const ModeloEmailSchema = z.enum(MODELOS_EMAIL);
 export type ModeloEmail = z.infer<typeof ModeloEmailSchema>;
+
+/** Modelos da exclusão da conta (T-0221, RN-CORE-97): carga própria, sem senha. */
+export const MODELOS_EMAIL_CONTA_EXCLUSAO = ['conta_exclusao_recebida', 'conta_exclusao_recusada', 'conta_exclusao_executada'] as const;
+export const ModeloEmailContaExclusaoSchema = z.enum(MODELOS_EMAIL_CONTA_EXCLUSAO);
+export type ModeloEmailContaExclusao = z.infer<typeof ModeloEmailContaExclusaoSchema>;
+
+/** Todos os modelos da `plataforma.email_saida` (o check `email_saida.modelo` do banco tem a mesma lista). */
+export const MODELOS_EMAIL_SAIDA = [...MODELOS_EMAIL, ...MODELOS_EMAIL_CONTA_EXCLUSAO] as const;
+export const ModeloEmailSaidaSchema = z.enum(MODELOS_EMAIL_SAIDA);
+export type ModeloEmailSaida = z.infer<typeof ModeloEmailSaidaSchema>;
+
+export const ehModeloContaExclusao = (m: ModeloEmailSaida): m is ModeloEmailContaExclusao =>
+  (MODELOS_EMAIL_CONTA_EXCLUSAO as readonly string[]).includes(m);
+
+/**
+ * A frase da guarda legal (RN-CORE-97 f; docs/design/emails/conta-exclusao.md §1.3): a mesma no e-mail da execução e nas telas
+ * (app, BKO e página pública). Uma frase, um lugar: quem mostra importa daqui.
+ */
+export const FRASE_GUARDA_LEGAL_CONTA =
+  'Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.';
 
 /** Motivo do "Sua senha temporária": pedido em "Esqueci a senha" ou redefinida pelo BKO (ou pelo portal). */
 export const MOTIVOS_NOVA_SENHA = ['esqueci', 'redefinida'] as const;
@@ -78,6 +107,43 @@ export type DadosMensagemEmail = z.input<typeof DadosMensagemEmailSchema>;
 export const CargaEmailSchema = z.object({ para: EmailDestinoSchema, dados: DadosMensagemEmailSchema }).strict();
 export type CargaEmail = z.output<typeof CargaEmailSchema>;
 
+/** Só o LF (as quebras de linha do motivo ficam); o resto da faixa de controle é recusado. */
+// eslint-disable-next-line no-control-regex -- é justamente a faixa de controle que se recusa
+const SEM_CONTROLE_EXCETO_LF = /^[^\u0000-\u0009\u000b-\u001f\u007f]*$/;
+
+/** Motivo da recusa (RN-CORE-97 c): 10 a 500 caracteres, como o administrador escreveu, com as quebras de linha (CRLF vira LF). */
+export const MotivoRecusaContaSchema = z
+  .string()
+  .transform((s) => s.replace(/\r\n?/g, '\n').trim())
+  .pipe(z.string().min(10).max(500).regex(SEM_CONTROLE_EXCETO_LF, 'caractere de controle'));
+
+/** Dados dos e-mails da exclusão da conta (docs/design/emails/conta-exclusao.md §3). Sem senha, login nem apps. */
+export const DadosContaExclusaoEmailSchema = z
+  .object({
+    /** Só no `To:`; vazio = sem nome (obrigatório vazio no `conta_exclusao_executada`: a conta já foi anonimizada). */
+    nome: texto(0, 120),
+    empresa_nome: texto(1, 120),
+    /** Só no `conta_exclusao_recusada` (obrigatório nele). Nunca vai para o assunto nem para log. */
+    motivo_recusa: MotivoRecusaContaSchema.optional(),
+  })
+  .strict();
+export type DadosContaExclusaoEmail = z.input<typeof DadosContaExclusaoEmailSchema>;
+
+export const CargaEmailContaExclusaoSchema = z.object({ para: EmailDestinoSchema, dados: DadosContaExclusaoEmailSchema }).strict();
+export type CargaEmailContaExclusao = z.output<typeof CargaEmailContaExclusaoSchema>;
+
+/** Carga de qualquer modelo da `email_saida`; `CargaDoModelo<M>` é a do modelo `M`. */
+export type CargaEmailSaida = CargaEmail | CargaEmailContaExclusao;
+export type CargaDoModelo<M extends ModeloEmailSaida> = M extends ModeloEmailContaExclusao ? CargaEmailContaExclusao : CargaEmail;
+
+/** Coerência modelo × dados da exclusão: `motivo_recusa` só (e sempre) na recusa; sem nome na execução. */
+export function problemaContaExclusao(modelo: ModeloEmailContaExclusao, dados: { nome?: unknown; motivo_recusa?: unknown }): string | null {
+  if (modelo === 'conta_exclusao_recusada' && dados.motivo_recusa === undefined) return 'motivo_recusa obrigatório no modelo conta_exclusao_recusada';
+  if (modelo !== 'conta_exclusao_recusada' && dados.motivo_recusa !== undefined) return 'motivo_recusa só no modelo conta_exclusao_recusada';
+  if (modelo === 'conta_exclusao_executada' && dados.nome !== '') return 'sem nome no modelo conta_exclusao_executada';
+  return null;
+}
+
 /**
  * Confere a coerência modelo × dados: `motivo` obrigatório no `nova_senha` e proibido no `acesso_inicial`; `redefinida_por`
  * só com `motivo = 'redefinida'`.
@@ -96,9 +162,12 @@ export interface EmailRenderizado {
   html: string;
 }
 
-export const ASSUNTOS_EMAIL: Readonly<Record<ModeloEmail, string>> = {
+export const ASSUNTOS_EMAIL: Readonly<Record<ModeloEmailSaida, string>> = {
   acesso_inicial: 'Seu acesso ao Macuxi',
   nova_senha: 'Sua senha temporária do Macuxi',
+  conta_exclusao_recebida: 'Pedido de exclusão da sua conta',
+  conta_exclusao_recusada: 'Pedido de exclusão da sua conta recusado',
+  conta_exclusao_executada: 'Sua conta no Macuxi foi excluída',
 };
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -151,6 +220,11 @@ interface CorpoEmail {
    */
   dados: readonly { rotulo: string; valor: string; codigo?: boolean; destaque?: boolean; dica?: string }[];
   validade?: string;
+  /**
+   * Bloco de texto (e-mails da exclusão da conta, spec conta-exclusao.md §1): `motivo` = rótulo + texto livre 15/22 grafite, com
+   * as quebras de linha; `aviso` = uma frase 14/20 `#4A5562`, sem rótulo.
+   */
+  bloco?: { tipo: 'motivo'; rotulo: string; texto: string } | { tipo: 'aviso'; texto: string };
   botao?: { rotulo: string; url: string };
 }
 
@@ -194,7 +268,19 @@ function campoSenhaHtml(d: CorpoEmail['dados'][number], familia: string, comVali
   return campo + dica;
 }
 
+function blocoHtml(b: NonNullable<CorpoEmail['bloco']>): string {
+  if (b.tipo === 'aviso') {
+    return `<tr><td class="mx-texto" style="padding:0 20px 16px;${F_TEXTO}font-size:14px;line-height:20px;color:#4A5562">${escaparHtml(b.texto)}</td></tr>`;
+  }
+  const texto = b.texto.split('\n').map(escaparHtml).join('<br>');
+  return (
+    `<tr><td class="mx-rotulo" style="padding:0 20px 2px;${ESTILO_ROTULO}">${escaparHtml(b.rotulo)}</td></tr>\n` +
+    `<tr><td class="mx-valor" style="padding:0 20px 16px;${F_TEXTO}font-size:15px;line-height:22px;color:#16202A">${texto}</td></tr>`
+  );
+}
+
 function dadosHtml(c: CorpoEmail): string {
+  if (c.dados.length === 0 && !c.validade && !c.bloco) return '';
   const linhas = c.dados.map((d) => {
     const rotulo = `<tr><td class="mx-rotulo" style="padding:${d.destaque ? '12px' : '0'} 20px 2px;${ESTILO_ROTULO}">${escaparHtml(d.rotulo)}</td></tr>`;
     const familia = d.codigo ? F_MONO : F_TEXTO;
@@ -210,6 +296,7 @@ function dadosHtml(c: CorpoEmail): string {
     '<tr><td style="height:16px;line-height:16px;font-size:0">&nbsp;</td></tr>\n' +
     linhas.join('\n') +
     validade +
+    (c.bloco ? `${linhas.length > 0 ? '\n' : ''}${blocoHtml(c.bloco)}` : '') +
     '\n</table>\n</td></tr>\n'
   );
 }
@@ -261,14 +348,19 @@ function cabecaHtml(assunto: string, op: OpcoesApresentacaoEmail): string {
  * só texto (spec §3: mesmo conteúdo e ordem, cada valor numa linha só dele; sem a dica da senha, que depende do campo do HTML).
  */
 function montar(assunto: string, c: CorpoEmail, op: OpcoesApresentacaoEmail): EmailRenderizado {
+  const bloco = c.bloco ? (c.bloco.tipo === 'motivo' ? [c.bloco.rotulo, c.bloco.texto] : [c.bloco.texto]) : [];
+  const meio = [
+    ...c.dados.flatMap((d, i) => [...(i > 0 ? [''] : []), d.rotulo, d.valor]),
+    ...(c.validade ? [c.validade] : []),
+    ...(bloco.length > 0 && c.dados.length > 0 ? [''] : []),
+    ...bloco,
+  ];
   const texto =
     [
       c.titulo,
       '',
       c.contexto,
-      '',
-      ...c.dados.flatMap((d, i) => [...(i > 0 ? [''] : []), d.rotulo, d.valor]),
-      ...(c.validade ? [c.validade] : []),
+      ...(meio.length > 0 ? ['', ...meio] : []),
       ...(c.botao ? ['', `${c.botao.rotulo}: ${c.botao.url}`] : []),
       '',
       '--',
@@ -304,7 +396,32 @@ function contextoDe(modelo: ModeloEmail, d: CargaEmail['dados']): string {
   return `O administrador da ${d.empresa_nome} redefiniu a sua senha.`;
 }
 
-function renderizarValidado(modelo: ModeloEmail, c: CargaEmail, op: OpcoesApresentacaoEmail): EmailRenderizado {
+/** Título, contexto e bloco dos e-mails da exclusão da conta (spec conta-exclusao.md §1); nenhum tem botão. */
+function corpoContaExclusao(modelo: ModeloEmailContaExclusao, d: CargaEmailContaExclusao['dados']): CorpoEmail {
+  if (modelo === 'conta_exclusao_recebida') {
+    return { titulo: `Seu pedido foi para o administrador da ${d.empresa_nome}`, contexto: 'Se não foi você que pediu, fale com ele.', dados: [] };
+  }
+  if (modelo === 'conta_exclusao_recusada') {
+    return {
+      titulo: 'Sua conta continua ativa',
+      contexto: `O administrador da ${d.empresa_nome} recusou a exclusão. Dúvidas sobre o motivo: fale com ele.`,
+      dados: [],
+      bloco: { tipo: 'motivo', rotulo: 'Motivo', texto: d.motivo_recusa ?? '' },
+    };
+  }
+  return {
+    titulo: 'Seus dados pessoais foram apagados',
+    contexto: `A ${d.empresa_nome} excluiu a sua conta no Macuxi.`,
+    dados: [],
+    bloco: { tipo: 'aviso', texto: FRASE_GUARDA_LEGAL_CONTA },
+  };
+}
+
+function renderizarValidado(modelo: ModeloEmailSaida, carga: CargaEmailSaida, op: OpcoesApresentacaoEmail): EmailRenderizado {
+  if (ehModeloContaExclusao(modelo)) {
+    return montar(ASSUNTOS_EMAIL[modelo], corpoContaExclusao(modelo, (carga as CargaEmailContaExclusao).dados), op);
+  }
+  const c = carga as CargaEmail;
   const d = c.dados;
   return montar(
     ASSUNTOS_EMAIL[modelo],
@@ -323,39 +440,56 @@ function renderizarValidado(modelo: ModeloEmail, c: CargaEmail, op: OpcoesAprese
 }
 
 /** Valida a carga (Zod) e a coerência com o modelo. Lança `ZodError`/`Error` (sem valores: a mensagem é fixa). */
-export function validarCargaEmail(modelo: ModeloEmail, carga: unknown): CargaEmail {
-  const m = ModeloEmailSchema.parse(modelo);
+export function validarCargaEmail<M extends ModeloEmailSaida>(modelo: M, carga: unknown): CargaDoModelo<M> {
+  const m = ModeloEmailSaidaSchema.parse(modelo);
+  if (ehModeloContaExclusao(m)) {
+    const c = CargaEmailContaExclusaoSchema.parse(carga);
+    const problema = problemaContaExclusao(m, c.dados);
+    if (problema) throw new Error(`carga de e-mail incoerente: ${problema}`);
+    return c as CargaDoModelo<M>;
+  }
   const c = CargaEmailSchema.parse(carga);
   const problema = problemaModeloDados(m, c.dados);
   if (problema) throw new Error(`carga de e-mail incoerente: ${problema}`);
-  return c;
+  return c as CargaDoModelo<M>;
 }
 
 /** Renderiza o e-mail (valida antes). */
-export function renderizarEmail(modelo: ModeloEmail, carga: unknown, opcoes: OpcoesApresentacaoEmail = {}): EmailRenderizado {
+export function renderizarEmail(modelo: ModeloEmailSaida, carga: unknown, opcoes: OpcoesApresentacaoEmail = {}): EmailRenderizado {
   return renderizarValidado(modelo, validarCargaEmail(modelo, carga), opcoes);
 }
 
 /** Marcadores que substituem os dados pessoais na versão de log. */
-export const MARCADORES_EMAIL = { nome: '[nome]', email: '[e-mail]', senha: '********' } as const;
+export const MARCADORES_EMAIL = { nome: '[nome]', email: '[e-mail]', senha: '********', motivo: '[motivo]' } as const;
 
 /**
- * A mesma mensagem com nome, e-mail/login e senha trocados por marcadores (RN-CORE-34): é o que pode ir para console/log.
- * Recebe a carga já validada.
+ * A mesma mensagem com nome, e-mail/login, senha e motivo da recusa trocados por marcadores (RN-CORE-34, RN-CORE-97): é o que
+ * pode ir para console/log. Recebe a carga já validada.
  */
-export function renderizarEmailParaLog(modelo: ModeloEmail, c: CargaEmail, opcoes: OpcoesApresentacaoEmail = {}): EmailRenderizado {
+export function renderizarEmailParaLog(modelo: ModeloEmailSaida, carga: CargaEmailSaida, opcoes: OpcoesApresentacaoEmail = {}): EmailRenderizado {
+  if (ehModeloContaExclusao(modelo)) {
+    const d = (carga as CargaEmailContaExclusao).dados;
+    return renderizarValidado(modelo, {
+      para: MARCADORES_EMAIL.email,
+      dados: { ...d, nome: d.nome ? MARCADORES_EMAIL.nome : '', ...(d.motivo_recusa === undefined ? {} : { motivo_recusa: MARCADORES_EMAIL.motivo }) },
+    }, opcoes);
+  }
+  const c = carga as CargaEmail;
   return renderizarValidado(modelo, {
     para: MARCADORES_EMAIL.email,
     dados: { ...c.dados, nome: c.dados.nome ? MARCADORES_EMAIL.nome : '', login: MARCADORES_EMAIL.email, senha: MARCADORES_EMAIL.senha },
   }, opcoes);
 }
 
-/** A mensagem com só a senha mascarada (nome e login reais): opção do adaptador de arquivo. */
-export function renderizarEmailSemSenha(modelo: ModeloEmail, c: CargaEmail, opcoes: OpcoesApresentacaoEmail = {}): EmailRenderizado {
+/** A mensagem com só a senha mascarada (nome e login reais): opção do adaptador de arquivo. Sem senha no modelo = a mensagem. */
+export function renderizarEmailSemSenha(modelo: ModeloEmailSaida, carga: CargaEmailSaida, opcoes: OpcoesApresentacaoEmail = {}): EmailRenderizado {
+  if (ehModeloContaExclusao(modelo)) return renderizarValidado(modelo, carga, opcoes);
+  const c = carga as CargaEmail;
   return renderizarValidado(modelo, { ...c, dados: { ...c.dados, senha: MARCADORES_EMAIL.senha } }, opcoes);
 }
 
-/** Os valores sensíveis da carga (para conferir em teste que nada vazou num log): e-mail, nome, login e senha. */
-export function valoresSensiveisEmail(c: CargaEmail): string[] {
-  return [...new Set([c.para, c.dados.nome, c.dados.login, c.dados.senha].filter((v) => v.length > 0))];
+/** Os valores sensíveis da carga (para conferir em teste que nada vazou num log): e-mail, nome, login, senha e motivo. */
+export function valoresSensiveisEmail(c: CargaEmailSaida): string[] {
+  const d = c.dados as Partial<CargaEmail['dados']> & Partial<CargaEmailContaExclusao['dados']>;
+  return [...new Set([c.para, d.nome, d.login, d.senha, d.motivo_recusa].filter((v): v is string => typeof v === 'string' && v.length > 0))];
 }

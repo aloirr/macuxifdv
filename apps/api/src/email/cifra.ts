@@ -8,7 +8,7 @@
  * Chave: `derivarChaveEmail(MACUXI_JWT_SEGREDO)` (`config.ts`).
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { CODIGOS_EMAIL, validarCargaEmail, type CargaEmail, type ModeloEmail } from '@macuxi/platform-sdk';
+import { CODIGOS_EMAIL, validarCargaEmail, type CargaDoModelo, type CargaEmailSaida, type ModeloEmailSaida } from '@macuxi/platform-sdk';
 import { ErroEmail } from './erros';
 
 const VERSAO = 0x01;
@@ -17,16 +17,16 @@ const TAM_IV = 12;
 const TAM_TAG = 16;
 
 /** O que amarra a carga à linha da outbox. */
-export interface AadEmail {
+export interface AadEmail<M extends ModeloEmailSaida = ModeloEmailSaida> {
   id: string;
   tenant_id: string;
-  modelo: ModeloEmail;
+  modelo: M;
 }
 
 export interface CifraEmail {
-  cifrar(carga: CargaEmail, aad: AadEmail): Buffer;
-  /** Lança `ErroEmail` `EMAIL_CIFRA_INVALIDA` (não retentável) se a carga não decifra ou não valida. */
-  decifrar(carga: Uint8Array, aad: AadEmail): CargaEmail;
+  cifrar(carga: CargaEmailSaida, aad: AadEmail): Buffer;
+  /** Lança `ErroEmail` `EMAIL_CIFRA_INVALIDA` (não retentável) se a carga não decifra ou não valida. Devolve a carga do modelo. */
+  decifrar<M extends ModeloEmailSaida>(carga: Uint8Array, aad: AadEmail<M>): CargaDoModelo<M>;
 }
 
 const aadDe = (a: AadEmail) => Buffer.from(`${a.id.toLowerCase()}|${a.tenant_id.toLowerCase()}|${a.modelo}`, 'utf8');

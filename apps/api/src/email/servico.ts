@@ -12,10 +12,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   CODIGOS_EMAIL,
+  MensagemEmailContaExclusaoSchema,
   MensagemEmailSchema,
-  type CargaEmail,
+  type CargaEmailSaida,
   type ClienteBanco,
   type LogRota,
+  type ModeloEmailSaida,
   type ResultadoEnfileirarEmail,
   type ServicoEmail,
   type TransporteEmail,
@@ -44,9 +46,30 @@ export interface OpcoesServicoEmail {
  * A porta das rotas (`ctx.email`) e, só na API, `cifrar`: a rota do portal que redefine a senha do admin (T-0094) manda a carga
  * já cifrada à `sa_redefinir_senha_admin`, que grava a outbox na mesma transação (o `macuxi_portal` não escreve na tabela).
  */
-export type ServicoEmailDaApi = ServicoEmail & { cifrar(carga: CargaEmail, aad: AadEmail): Buffer };
+export type ServicoEmailDaApi = ServicoEmail & { cifrar(carga: CargaEmailSaida, aad: AadEmail): Buffer };
 
-export function criarServicoEmail(op: OpcoesServicoEmail): ServicoEmailDaApi {
+/** Prazo da linha na fila quando o modelo não tem validade própria (admin inicial, P5; e-mails da exclusão da conta). */
+const PRAZO_FILA_PADRAO_HORAS = 72;
+
+/** O que a gravação precisa, já validado. */
+interface PedidoEmailValidado {
+  modelo: ModeloEmailSaida;
+  usuario_id: string;
+  para: string;
+  dados: CargaEmailSaida['dados'];
+  chave_idempotencia: string;
+  horas: number;
+}
+
+/** Só caminho e código do Zod (a mensagem pode trazer o valor recebido). */
+function recusar(log: LogRota, issues: readonly { path: (string | number)[]; code: string }[]): never {
+  const problemas = issues.slice(0, 10).map((i) => `${i.path.join('.')}:${i.code}`);
+  log.warn({ tipo: 'email', evento: 'recusado', codigo: CODIGOS_EMAIL.DADOS_INVALIDOS, problemas }, 'pedido de e-mail inválido');
+  throw new ErroEmail(CODIGOS_EMAIL.DADOS_INVALIDOS, `pedido de e-mail inválido (${problemas.join(', ')})`, { retentavel: false, etapa: 'validacao' });
+}
+
+/** A porta da API sempre tem os e-mails da exclusão da conta (`enfileirarContaExclusao`, T-0221). */
+export function criarServicoEmail(op: OpcoesServicoEmail): ServicoEmailDaApi & Required<ServicoEmail> {
   const novoId = op.novoId ?? randomUUID;
   return {
     disponivel: () => op.cifra !== null,
@@ -55,28 +78,30 @@ export function criarServicoEmail(op: OpcoesServicoEmail): ServicoEmailDaApi {
       return op.cifra.cifrar(carga, aad);
     },
     async enfileirar(db: ClienteBanco, m): Promise<ResultadoEnfileirarEmail> {
-      const cifra = op.cifra;
-      if (!cifra) return 'indisponivel';
+      if (!op.cifra) return 'indisponivel';
       const v = MensagemEmailSchema.safeParse(m);
-      if (!v.success) {
-        // só caminho e código do Zod (a mensagem pode trazer o valor recebido)
-        const problemas = v.error.issues.slice(0, 10).map((i) => `${i.path.join('.')}:${i.code}`);
-        op.log.warn({ tipo: 'email', evento: 'recusado', codigo: CODIGOS_EMAIL.DADOS_INVALIDOS, problemas }, 'pedido de e-mail inválido');
-        throw new ErroEmail(CODIGOS_EMAIL.DADOS_INVALIDOS, `pedido de e-mail inválido (${problemas.join(', ')})`, { retentavel: false, etapa: 'validacao' });
-      }
-      const msg = v.data;
-      const tenantId = (await db.query<{ tenant_id: string | null }>(SQL_TENANT)).rows[0]?.tenant_id;
-      if (!tenantId) throw new ErroEmail(CODIGOS_EMAIL.DADOS_INVALIDOS, 'enfileirar fora da transação do tenant (comTenant)', { retentavel: false, etapa: 'validacao' });
-      const id = novoId();
-      const carga = cifra.cifrar({ para: msg.para, dados: msg.dados }, { id, tenant_id: tenantId, modelo: msg.modelo });
-      // a linha vive até a senha temporária vencer; sem validade (admin inicial, P5), o padrão de 72 h para sair
-      const horas = msg.dados.validade_horas ?? 72;
-      const r = await db.query<{ id: string }>(SQL_INSERIR, [id, tenantId, msg.usuario_id, msg.modelo, msg.chave_idempotencia, carga, horas]);
-      const novo = r.rows.length > 0;
-      op.log.info({ tipo: 'email', evento: novo ? 'enfileirado' : 'duplicado', email_id: novo ? id : undefined, tenant_id: tenantId, modelo: msg.modelo }, novo ? 'e-mail na outbox' : 'e-mail já estava na outbox (mesma chave)');
-      return 'enfileirado';
+      if (!v.success) recusar(op.log, v.error.issues);
+      // a linha vive até a senha temporária vencer; sem validade (admin inicial, P5), o prazo padrão para sair
+      return gravar(op.cifra, db, { ...v.data, horas: v.data.dados.validade_horas ?? PRAZO_FILA_PADRAO_HORAS });
+    },
+    async enfileirarContaExclusao(db: ClienteBanco, m): Promise<ResultadoEnfileirarEmail> {
+      if (!op.cifra) return 'indisponivel';
+      const v = MensagemEmailContaExclusaoSchema.safeParse(m);
+      if (!v.success) recusar(op.log, v.error.issues);
+      return gravar(op.cifra, db, { ...v.data, horas: PRAZO_FILA_PADRAO_HORAS });
     },
   };
+
+  async function gravar(cifra: CifraEmail, db: ClienteBanco, msg: PedidoEmailValidado): Promise<ResultadoEnfileirarEmail> {
+    const tenantId = (await db.query<{ tenant_id: string | null }>(SQL_TENANT)).rows[0]?.tenant_id;
+    if (!tenantId) throw new ErroEmail(CODIGOS_EMAIL.DADOS_INVALIDOS, 'enfileirar fora da transação do tenant (comTenant)', { retentavel: false, etapa: 'validacao' });
+    const id = novoId();
+    const carga = cifra.cifrar({ para: msg.para, dados: msg.dados } as CargaEmailSaida, { id, tenant_id: tenantId, modelo: msg.modelo });
+    const r = await db.query<{ id: string }>(SQL_INSERIR, [id, tenantId, msg.usuario_id, msg.modelo, msg.chave_idempotencia, carga, msg.horas]);
+    const novo = r.rows.length > 0;
+    op.log.info({ tipo: 'email', evento: novo ? 'enfileirado' : 'duplicado', email_id: novo ? id : undefined, tenant_id: tenantId, modelo: msg.modelo }, novo ? 'e-mail na outbox' : 'e-mail já estava na outbox (mesma chave)');
+    return 'enfileirado';
+  }
 }
 
 /** Adaptador a partir da configuração (`null` se desligado). */
@@ -89,7 +114,7 @@ export function criarTransporteDaConfig(cfg: ConfigEmail, op: { log: LogRota; ag
 }
 
 /** O `ctx.email` da API a partir da configuração (registra a configuração sem segredo). */
-export function criarServicoEmailDaConfig(cfg: ConfigEmail, log: LogRota): ServicoEmailDaApi {
+export function criarServicoEmailDaConfig(cfg: ConfigEmail, log: LogRota): ServicoEmailDaApi & Required<ServicoEmail> {
   log.info({ tipo: 'email', evento: 'configuracao', ...descreverConfigEmail(cfg), avisos: cfg.avisos }, 'e-mail transacional');
   return criarServicoEmail({ cifra: cfg.transporte === 'desligado' ? null : criarCifraEmail(cfg.chave), log });
 }
