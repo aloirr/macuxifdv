@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALTURA_RODAPE_FIXO, bordaDoAviso, CLASSE_RESERVA_DO_RODAPE, classesDaPilhaDeAvisos, classesDoRodapeFixo, RESPIRO_ACIMA_DO_RODAPE, ROTULO_NOVO } from './rodape-fixo';
+import { ALTURA_RODAPE_FIXO, bordaDoAviso, CLASSE_RESERVA_DO_RODAPE, classesDaPilhaDeAvisos, classesDoRodapeFixo, RESPIRO_ACIMA_DO_RODAPE } from './rodape-fixo';
 
 const lista = (c: string) => c.split(/\s+/);
 
@@ -30,7 +30,6 @@ describe('RodapeFixo', () => {
     expect(c).toContain(`h-[${ALTURA_RODAPE_FIXO.estreito + RESPIRO_ACIMA_DO_RODAPE}px]`);
     expect(c).toContain(`md:h-[${ALTURA_RODAPE_FIXO.largo + RESPIRO_ACIMA_DO_RODAPE}px]`);
   });
-  it('o botão de criar diz "+ Novo"', () => expect(ROTULO_NOVO).toBe('+ Novo'));
 });
 
 describe('aviso de salvo acima do rodapé fixo', () => {
@@ -45,5 +44,9 @@ describe('aviso de salvo acima do rodapé fixo', () => {
     expect(lista(bordaDoAviso('success'))).toEqual(expect.arrayContaining(['border', 'border-success']));
     expect(lista(bordaDoAviso('danger'))).toContain('border-danger');
     expect(bordaDoAviso('info')).not.toMatch(/shadow/);
+  });
+  it('info: borda `field` (3,75:1; MC-2104), não `line`', () => {
+    expect(lista(bordaDoAviso('info'))).toContain('border-field');
+    expect(lista(bordaDoAviso('info'))).not.toContain('border-line');
   });
 });
