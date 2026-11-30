@@ -1,5 +1,8 @@
 # Ciclo de senha — Crie sua senha, Esqueci a senha, Usuários do BKO, mensagens e e-mails (T-0094)
 
+> **Sem o código da empresa (T-0209, ADR 0078, 30/11/2026):** nenhuma tela nem e-mail pede ou mostra o código da empresa; a
+> empresa vem do usuário. O §3 (pedido do Esqueci: instrução, botão e confirmação) foi substituído por ela; aqui ficam só os ajustes do código. Fonte: [`v1044-entrada-sem-empresa.md`](v1044-entrada-sem-empresa.md).
+
 > 2026-11-07 · designer-ux · fatia U do desenho [`docs/desenho/T-0094.md`](../desenho/T-0094.md) (§3 a §10) · ADR 0032 ·
 > regras: RN-CORE-32, RN-CORE-33, RN-CORE-34. Para: **engenheiro-apps** (fatia W: telas do BKO, navegação do app, portal) e
 > **modulo-core** (fatia C: `TelaCrieSuaSenha` e `TelaEsqueciSenha` em `modules/core/app`, tela Usuários do BKO, mensagens da API).
@@ -31,7 +34,7 @@ Por que trocar o texto proposto do `SENHA_A_TROCAR` ("Crie uma senha nova para c
 app."): o APK antigo mostra a frase **na tela de login**, onde "esta tela" não existe; a pessoa precisa só saber que deve atualizar.
 
 **Link "Esqueci a senha"** no login do app e do BKO: botão link (texto `accent`, 14/600) logo abaixo do botão "Entrar", alvo
-≥ 44 px, `testID`/`data-testid` `login.esqueci`. Leva o código da empresa e o e-mail já digitados para a tela do §3. Os outros
+≥ 44 px, `testID`/`data-testid` `login.esqueci`. Leva o e-mail já digitado para a tela do §3. Os outros
 erros do login não mudam (`modules/core/app/lib/login.ts`, `apps/web/lib/login.ts`).
 
 ## 2. "Crie sua senha" (troca obrigatória no 1º uso) — app Campo, app Gestão e BKO
@@ -43,7 +46,7 @@ De cima para baixo:
 2. Subtítulo (14, `ink-2`) pelo `detalhes.motivo`:
    - `primeiro_acesso`: **"É o seu primeiro acesso. Crie uma senha só sua para continuar."**
    - `senha_temporaria`: **"Você entrou com uma senha temporária. Crie uma senha nova para continuar."**
-3. Linha de quem está entrando (13, `ink-2`): **"<e-mail> · <código da empresa>"**. Sem campo de e-mail nem de senha atual: a
+3. Linha de quem está entrando (13, `ink-2`): **"<e-mail>"**. Sem campo de e-mail nem de senha atual: a
    senha usada no login fica só na memória da tela (nunca em storage, URL ou log) e some ao sair dela.
 4. Campo **"Senha nova"** (`CAMPO_SENHA_NOVA`; `autoComplete="new-password"`, foco inicial) com o olho **"Mostrar senha"** /
    **"Ocultar senha"** à direita, dentro do campo, alvo ≥ 44 px. **O olho mostra os dois campos** (um só toque).
@@ -51,7 +54,7 @@ De cima para baixo:
 6. `RegrasDaSenha` logo abaixo dos dois campos, ao vivo, com `repeticao` (§4). No BKO: `id="senha-regras"`; o campo "Senha
    nova" com `aria-describedby="senha-regras"` e o "Repita a senha" com `aria-describedby="senha-regras-repeticao"`.
 7. Botão principal **"Salvar e entrar"** (enviando: **"Salvando…"**, desabilitado). Um só principal.
-8. Botão link **"Voltar ao login"** (descarta a senha da memória; o código da empresa e o e-mail continuam no login).
+8. Botão link **"Voltar ao login"** (descarta a senha da memória; o e-mail continua no login).
 
 **Antes de enviar (na tela, sem chamar a API):** com falta na regra ou senhas diferentes, liga `destacar` (as faltas e a linha de
 conferência ficam vermelhas) e não envia. Nada de texto extra no topo: a lista já diz o que falta.
@@ -77,9 +80,9 @@ No app é a `TelaEsqueciSenha` (`modules/core/app`); no BKO, a página do engenh
 
 **Pedido** (de cima para baixo):
 1. Título **"Esqueci a senha"**.
-2. Instrução (14, `ink-2`): **"Informe o código da empresa e o seu e-mail. Vamos mandar uma senha temporária para o seu e-mail."**
-3. Campo **"Código da empresa"** e campo **"E-mail"** (`type="email"`, `autoComplete="username"`), já preenchidos com o que veio
-   do login. Foco no primeiro vazio.
+2. Campo **"E-mail"** (`type="email"`, `autoComplete="username"`), já preenchido com o que veio do login. Sem instrução e sem
+   campo de empresa (substituído: `v1044-entrada-sem-empresa.md` §5 premissa 2).
+3. (sai)
 4. Botão principal **"Enviar senha temporária"** (enviando: **"Enviando…"**).
 5. Botão link **"Voltar ao login"**.
 
@@ -89,13 +92,13 @@ No app é a `TelaEsqueciSenha` (`modules/core/app`); no BKO, a página do engenh
    **"Se o e-mail estiver cadastrado nesta empresa, você vai receber uma senha temporária em alguns minutos. Ela vale por 72
    horas."**
 3. Linha (13, `ink-2`): **"Não chegou? Confira o spam ou fale com o administrador da sua empresa."**
-4. Botão principal **"Voltar ao login"** (único botão; o login volta com o código e o e-mail preenchidos).
+4. Botão principal **"Voltar ao login"** (único botão; o login volta com o e-mail preenchido).
 Nunca "Enviamos para <e-mail>", nunca verde de sucesso: o texto e o tom são os mesmos em todos os casos.
 
 **Erros** (embaixo do botão, como no login):
 | Quando | Texto |
 |---|---|
-| campo vazio | **"Informe o código da empresa e o e-mail."** |
+| campo vazio | **"Informe o e-mail."** |
 | e-mail sem formato | **"Informe um e-mail válido, como nome@empresa.com.br."** |
 | 429 `MUITAS_TENTATIVAS` | **"Muitos pedidos seguidos. Tente de novo em <n> minutos."** (`n = ceil(retry_after_s / 60)`, mínimo 1; com 1: **"em 1 minuto"**) |
 | sem internet | **"Conecte-se à internet para pedir uma senha temporária."** |

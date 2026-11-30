@@ -69,7 +69,8 @@ describe('C3.3 no BKO (shell web real)', () => {
     expect(mensagemPerfilForaDoApp('promotor', 'web')).toMatch(/Macuxi Campo/);
     // T-0117: o login encerra a sessão pelo encerrarSessao() de lib/session, que chama o encerrarSessaoWeb() do SDK, que faz o
     // POST /auth/logout (revoga a família do refresh e apaga o cookie). A cadeia é conferida elo a elo no fonte.
-    expect(ler('apps/web/components/login-screen.tsx')).toMatch(/mensagemPerfilForaDoApp\(sessao\.usuario\.perfil, 'web'\)[\s\S]{0,400}await encerrarSessao\(\);[\s\S]{0,40}setErro\(fora\)/);
+    // T-0209 (tom do aviso no core): o erro leva o texto e o tom; o perfil fora do app vai em perigo
+    expect(ler('apps/web/components/login-screen.tsx')).toMatch(/mensagemPerfilForaDoApp\(sessao\.usuario\.perfil, 'web'\)[\s\S]{0,400}await encerrarSessao\(\);[\s\S]{0,40}setErro\(\{ texto: fora, tom: 'danger' \}\)/);
     expect(ler('apps/web/lib/session.ts')).toMatch(/export function encerrarSessao\(\)[^{]*\{\s*return encerrarSessaoWeb\(\);/);
     const sdkWeb = ler('packages/platform-sdk/src/web/api.ts');
     expect(sdkWeb).toMatch(/export async function encerrarSessaoWeb\(\)[\s\S]{0,200}clearSession\(\);[\s\S]{0,200}chamarSessaoWeb\('logout'\)/);
