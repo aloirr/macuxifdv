@@ -181,7 +181,8 @@ export function useAcoesDasEmpresas(chave: readonly unknown[]) {
 function AcompanharBackup({ tenant, id, aoTerminar }: { tenant: string; id: string; aoTerminar: (id: string, situacao: string) => void }) {
   const q = useQuery({
     queryKey: ['portal', 'empresa-backup', id],
-    queryFn: () => chamarPortal(rotaDaAcao('backup', tenant, id), { schema: BackupEmpresaSchema }),
+    // acompanhamento automático: não conta como uso (ADR 0079 D2)
+    queryFn: () => chamarPortal(rotaDaAcao('backup', tenant, id), { schema: BackupEmpresaSchema, uso: false }),
     // timer-permitido: ver ACOMPANHAR_ACAO_MS
     refetchInterval: ACOMPANHAR_ACAO_MS,
     retry: false,
@@ -198,7 +199,8 @@ function AcompanharBackup({ tenant, id, aoTerminar }: { tenant: string; id: stri
 function AcompanharExclusao({ tenant, aoTerminar }: { tenant: string; aoTerminar: (tenant: string, situacao: string) => void }) {
   const q = useQuery({
     queryKey: ['portal', 'empresa-exclusao', tenant],
-    queryFn: () => chamarPortal(rotaDaAcao('exclusao', tenant), { schema: ExclusaoEmpresaSchema }),
+    // acompanhamento automático: não conta como uso (ADR 0079 D2)
+    queryFn: () => chamarPortal(rotaDaAcao('exclusao', tenant), { schema: ExclusaoEmpresaSchema, uso: false }),
     // timer-permitido: ver ACOMPANHAR_ACAO_MS
     refetchInterval: ACOMPANHAR_ACAO_MS,
     retry: false,

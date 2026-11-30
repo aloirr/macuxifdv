@@ -1,6 +1,6 @@
 /** Ranking da equipe por indicador e período (RF-GES-03). Desempate total e documentado em docs/modulos/gestor/regras.md. */
 import { z } from 'zod';
-import { BaseApuracao } from './parametros';
+import { BaseApuracaoSchema, type BaseApuracao } from '@macuxi/core/contracts';
 import { InstanteUtc, IsoDate, PerfilContrato, PeriodoRanking, Uuid } from './base';
 
 export const INDICADORES_RANKING = [
@@ -40,9 +40,16 @@ export const RankingEquipe = z
     /** `maior` = quanto maior, melhor; `menor` = quanto menor, melhor (ex.: ruptura). */
     sentido: z.enum(['maior', 'menor']),
     linhas: z.array(LinhaRanking),
-    /** RN-CORE-21: base das vendas; só nos indicadores que derivam de venda. */
-    base_apuracao: BaseApuracao.optional(),
+    /** Compatível com o app antigo (enum fechado): omitido quando a base é `misto`. Telas novas leem `base_vendas ?? base_apuracao`. */
+    base_apuracao: BaseApuracaoSchema.exclude(['misto']).optional(),
+    /** RN-CORE-21: base das vendas pelo tipo da meta (inclui `misto`); só nos indicadores em dinheiro (Vendas e Ticket médio). */
+    base_vendas: BaseApuracaoSchema.optional(),
     calculado_em: InstanteUtc,
   })
   .strict();
 export type RankingEquipe = z.infer<typeof RankingEquipe>;
+
+/** Base de apuração que o ranking mostra: `base_vendas` (Gestão novo) ou, na resposta antiga, `base_apuracao`; `undefined` quando não há base (indicador sem vendas). */
+export function baseDoRanking(r: { base_vendas?: BaseApuracao | undefined; base_apuracao?: BaseApuracao | undefined }): BaseApuracao | undefined {
+  return r.base_vendas ?? r.base_apuracao;
+}

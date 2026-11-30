@@ -14,11 +14,11 @@ Pedido do `testes` (R-20261030-235542-testes). **Contrato estável**: o nome só
 | `sync.item-nao-enviado.<id>` | Item da fila rejeitado por módulo desativado (rótulo "Não enviado — módulo desativado", RN-CORE-02) |
 | `sync.confirmar-modulo-desativado.<modulo>` | Botão "Entendi" que libera apagar os dados locais do módulo |
 
-## App — login real (código da empresa + e-mail + senha)
+## App — login real (e-mail + senha; a empresa vem do e-mail, ADR 0078)
 | testID | Elemento |
 |---|---|
 | `login.tela` | Tela inteira |
-| `login.codigo-empresa` · `login.email` · `login.senha` | Campos |
+| `login.email` · `login.senha` | Campos |
 | `login.senha-olho` | Botão de olho: mostra/oculta a senha (rótulo "Mostrar senha"/"Ocultar senha") |
 | `login.entrar` | Botão Entrar |
 | `login.erro` | Mensagem de erro em português (credencial, bloqueio, limite, sem conexão/servidor não respondeu, servidor que não é Macuxi) |
@@ -122,7 +122,7 @@ Pedido do `testes` (R-20261030-235542-testes). **Contrato estável**: o nome só
 |---|---|
 | `login.esqueci` | link "Esqueci a senha" do login |
 | `crie-senha.tela` · `.nova` · `.repita` · `.olho` · `.regras` · `.salvar` · `.erro` · `.voltar` · `.sem-internet` · `.quem` | "Crie sua senha" (`TelaCrieSuaSenha`) |
-| `esqueci.tela` · `.codigo-empresa` · `.email` · `.enviar` · `.erro` · `.confirmacao` · `.voltar` · `.voltar-login` · `.sem-internet` | "Esqueci a senha" (`TelaEsqueciSenha`) |
+| `esqueci.tela` · `.email` · `.enviar` · `.erro` · `.confirmacao` · `.voltar` · `.voltar-login` · `.sem-internet` | "Esqueci a senha" (`TelaEsqueciSenha`) |
 
 ## Metas e RV (BKO, T-0068)
 

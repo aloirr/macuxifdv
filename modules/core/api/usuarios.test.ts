@@ -190,6 +190,24 @@ describe('RF-CORE-02: criar usuário', () => {
     expect(chamadas.some((c) => /insert into/.test(c.sql))).toBe(false);
   });
 
+  it('RN-CORE-32: e-mail vivo em outra empresa responde 409 USUARIO_EMAIL_EM_OUTRA_EMPRESA, depois da conferência da mesma empresa, e não grava', async () => {
+    const { db, chamadas } = fakeDb([[/email_em_outra_empresa/, [{ em_uso: true }]], ...respostas]);
+    await expect(executar(rota('POST', 'usuarios'), contexto(db), { corpo })).rejects.toMatchObject({
+      status: 409,
+      codigo: 'USUARIO_EMAIL_EM_OUTRA_EMPRESA',
+      message: 'Este e-mail já está em uso em outra empresa. Use outro e-mail.',
+    });
+    expect(chamadas.some((c) => /insert into core.usuario/.test(c.sql))).toBe(false);
+    // a mesma empresa vem primeiro: com os dois casos, vale o 409 de hoje
+    const dois = fakeDb([[/lower\(email\) = \$1/, [{ '?column?': 1 }]], [/email_em_outra_empresa/, [{ em_uso: true }]], ...respostas]);
+    await expect(executar(rota('POST', 'usuarios'), contexto(dois.db), { corpo })).rejects.toMatchObject({ status: 409, codigo: 'USUARIO_EMAIL_DUPLICADO' });
+  });
+
+  it('RN-CORE-32: a corrida no índice global core.usuario_email_global_uk também vira o 409 de outra empresa', async () => {
+    const a = fakeDb(respostas, { code: '23505', constraint: 'usuario_email_global_uk' });
+    await expect(executar(rota('POST', 'usuarios'), contexto(a.db), { corpo })).rejects.toMatchObject({ status: 409, codigo: 'USUARIO_EMAIL_EM_OUTRA_EMPRESA' });
+  });
+
   it('RF-CORE-02: external_id já usado responde 409 USUARIO_EXTERNAL_ID_DUPLICADO', async () => {
     const { db } = fakeDb([[/external_id = \$1/, [{ email: 'outra@exemplo.com.br' }]], ...respostas]);
     await expect(executar(rota('POST', 'usuarios'), contexto(db), { corpo })).rejects.toMatchObject({ status: 409, codigo: 'USUARIO_EXTERNAL_ID_DUPLICADO' });

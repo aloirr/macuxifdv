@@ -39,8 +39,9 @@ export const ROTAS_GESTOR = {
 export const DataQuery = z.object({ data: IsoDate.optional() }).strict();
 export type DataQuery = z.infer<typeof DataQuery>;
 
+/** `base_vendas=1` pede o campo `base_vendas` (T-0210): sem ele a resposta não o traz, porque o Gestão anterior rejeita campo desconhecido (RankingEquipe estrito). */
 export const RankingQuery = z
-  .object({ indicador: IndicadorRanking.default('vendas_cents'), periodo: PeriodoRanking.default('mensal'), data: IsoDate.optional() })
+  .object({ indicador: IndicadorRanking.default('vendas_cents'), periodo: PeriodoRanking.default('mensal'), data: IsoDate.optional(), base_vendas: z.literal('1').optional() })
   .strict();
 export type RankingQuery = z.infer<typeof RankingQuery>;
 

@@ -113,6 +113,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       logger: { ...opcoesLogger('trace'), stream: { write: (s: string) => void linhasLog.push(s) } },
       plataforma: { segredo: () => SEGREDO_PLATAFORMA },
       pacotes: PACOTES_DE_TESTE,
+      // T-0209: o portal com o mesmo e-mail em várias empresas (as sa_* não mudaram com a 0111; o Core aqui só usa e-mail único)
+      semEmailGlobal: true,
     });
     const ad = api.admin;
     const usuario = (tenantId: string, email: string, senha: string, perfil = 'admin', nome = 'Pessoa Fictícia T0093') => criarUsuarioNoTenant(ad, { tenantId, email, senha, perfil, nome });
@@ -167,8 +169,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       const ok = await entrarNoPortal(api, MULTI.email, MULTI.senha);
       expect(ok.statusCode, ok.body).toBe(200);
       const corpo = ok.json() as Record<string, unknown>;
-      // ADR 0075 (v1.0.34): `usuario` entra na sessão
-      expect(Object.keys(corpo).sort()).toEqual(['empresa', 'empresas', 'expira_em', 'sessao_expira_em', 'tipo', 'token', 'usuario']);
+      // ADR 0075 (v1.0.34): `usuario` entra na sessão; ADR 0079 D5 (T-0211): `expira_inatividade_em` (aditivo)
+      expect(Object.keys(corpo).sort()).toEqual(['empresa', 'empresas', 'expira_em', 'expira_inatividade_em', 'sessao_expira_em', 'tipo', 'token', 'usuario']);
       segredos.push(String(corpo.token));
     });
   });
@@ -241,7 +243,7 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
 
   describe('PE-03 escolha de empresa: 0, 1 e 2+ (critérios 3 e 5; RN-CORE-33)', () => {
     let resposta401 = '';
-    it('0 empresas: e-mail inexistente, senha errada, vendedor (mesmo e-mail em A e B), supervisor, gerente, analista e promotor = 401 com o mesmo corpo', async () => {
+    it('0 empresas: e-mail inexistente, senha errada, vendedor, supervisor, gerente, analista e promotor = 401 com o mesmo corpo', async () => {
       const casos: [string, string][] = [
         [FANTASMA, MULTI.senha],
         [MULTI.email, SENHA_ERRADA],
