@@ -310,10 +310,19 @@ export function expiracoesDaSessao(): ExpiracoesLocais | null {
   return expiracoes;
 }
 
-/** Guarda as expirações novas (o cliente da API chama a cada resposta autenticada). Mesmo valor = nada muda. */
+/**
+ * Guarda as expirações novas (o cliente da API chama a cada resposta autenticada). Só avançam: cada uma fica com o maior
+ * valor visto, porque no servidor o último uso só cresce e o teto da família é fixo (uma família nova tem teto maior). Assim
+ * a resposta lenta de um refresh lido antes do "Continuar" não traz o aviso de volta. O fim real chega pelo 401; o
+ * `clearSession` zera. Nada avançou = nada muda.
+ */
 export function guardarExpiracoesDaSessao(e: ExpiracoesLocais | null) {
-  if (!e || (expiracoes && expiracoes.inatividadeEm === e.inatividadeEm && expiracoes.tetoEm === e.tetoEm)) return;
-  expiracoes = e;
+  if (!e) return;
+  const novas = expiracoes
+    ? { inatividadeEm: Math.max(expiracoes.inatividadeEm, e.inatividadeEm), tetoEm: Math.max(expiracoes.tetoEm, e.tetoEm) }
+    : e;
+  if (expiracoes && expiracoes.inatividadeEm === novas.inatividadeEm && expiracoes.tetoEm === novas.tetoEm) return;
+  expiracoes = novas;
   emitirExpiracoes();
 }
 

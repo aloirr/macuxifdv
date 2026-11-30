@@ -134,6 +134,24 @@ describe('ADR 0079 D5: expirações e fim da sessão', () => {
     expect(aviso).toHaveBeenCalledTimes(1);
   });
 
+  it('as expirações só avançam: a resposta lenta, com inatividade menor, não traz o aviso de volta', async () => {
+    const s = await carregar();
+    s.saveSession('acesso-1', USUARIO);
+    const aviso = vi.fn();
+    s.assinarExpiracoesDaSessao(aviso);
+    const depois = { ...H, 'x-macuxi-expira-inatividade': '2026-11-30T15:10:00.000Z' };
+    respostas.push(json(200, {}, depois), json(200, {}, H));
+    await s.api('/clientes');
+    await s.api('/clientes');
+    expect(s.expiracoesDaSessao()).toEqual({ inatividadeEm: Date.parse(depois['x-macuxi-expira-inatividade']), tetoEm: Date.parse(H['x-macuxi-expira-teto']) });
+    expect(aviso).toHaveBeenCalledTimes(1);
+    s.clearSession();
+    respostas.push(json(200, {}, H));
+    s.saveSession('acesso-2', USUARIO);
+    await s.api('/clientes');
+    expect(s.expiracoesDaSessao()?.inatividadeEm).toBe(Date.parse(H['x-macuxi-expira-inatividade']));
+  });
+
   it('o refresh guarda as expirações do corpo', async () => {
     const s = await carregar();
     s.saveSession('acesso-1', USUARIO);

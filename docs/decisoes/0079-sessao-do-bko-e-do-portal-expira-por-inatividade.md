@@ -66,6 +66,9 @@ avisoAntesS: 120 }`. O `SESSAO_PLATAFORMA.maximaHoras` (8) continua sendo o teto
 - **`refresh`** de canal `web` aplica a mesma conferência **sem marcar uso**. Se a sessão estiver inativa ou no teto, revoga a
   família e responde 401 com o código da D5, e não `SESSAO_INVALIDA`.
 - **Logout**, o bloqueio de aparelho (RN-CORE-15) e a `sessao_versao` ficam como estão.
+- **Acesso de 15 min** (revisão final, 🟡3, aceito): com `fid`, família sem linha viva = 401 `SESSAO_INVALIDA`. O logout e a
+  revogação (reuso de refresh, troca de senha, corte por inatividade ou teto) derrubam também o acesso de 15 min do BKO, na
+  hora. Vale só no canal `web` e usa a mesma leitura da linha viva.
 
 ### D4 — Portal (`plataforma.portal_sessao`, `modules/core/api/super-admin.ts`)
 
