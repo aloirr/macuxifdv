@@ -1,13 +1,13 @@
 import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { describe, expect, it } from 'vitest';
-import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, validarLogin as validarCampos } from '@macuxi/core/contracts';
-import { CHAVE_LEGADA_CODIGO_EMPRESA, esquecerCodigoDaEmpresa, mensagemDoLogin, tomDoErroDoLogin } from './login';
+import { codigoDoErro, CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, tomDoErroDoLogin, validarLogin as validarCampos } from '@macuxi/core/contracts';
+import { CHAVE_LEGADA_CODIGO_EMPRESA, esquecerCodigoDaEmpresa, mensagemDoLogin } from './login';
 
 describe('T-0209 (ADR 0078 D3): empresa suspensa, só com a senha certa', () => {
   it('a frase aprovada, em atenção (não em perigo)', () => {
     const e = new ApiRequestError(403, CODIGOS_AUTH.empresaSuspensa, MENSAGEM_EMPRESA_SUSPENSA);
     expect(mensagemDoLogin(e)).toBe(MENSAGEM_EMPRESA_SUSPENSA);
-    expect(tomDoErroDoLogin(e)).toBe('warning');
+    expect(tomDoErroDoLogin(codigoDoErro(e))).toBe('warning');
     // a API sem frase (ou com JSON) não deixa a tela sem texto
     expect(mensagemDoLogin(new ApiRequestError(403, CODIGOS_AUTH.empresaSuspensa, '{"x":1}'))).toBe(MENSAGEM_EMPRESA_SUSPENSA);
   });
@@ -44,7 +44,7 @@ describe('login do BKO (T-0003 F2)', () => {
   it('mensagens por código da API e sem rede; nunca revela qual dado está errado', () => {
     expect(mensagemDoLogin(new ApiRequestError(401, 'CREDENCIAIS_INVALIDAS', 'x'))).toBe(MENSAGEM_CREDENCIAIS);
     expect(MENSAGEM_CREDENCIAIS).toBe('E-mail ou senha inválidos.');
-    expect(tomDoErroDoLogin(new ApiRequestError(401, 'CREDENCIAIS_INVALIDAS', 'x'))).toBe('danger');
+    expect(tomDoErroDoLogin(codigoDoErro(new ApiRequestError(401, 'CREDENCIAIS_INVALIDAS', 'x')))).toBe('danger');
     expect(mensagemDoLogin(new ApiRequestError(503, 'AUTENTICACAO_INDISPONIVEL', 'x'))).toMatch(/indisponível/);
     expect(mensagemDoLogin(new ApiRequestError(0, 'network', 'x'))).toMatch(/Sem conexão/);
     expect(mensagemDoLogin(new Error('qualquer'))).toMatch(/Não foi possível entrar/);

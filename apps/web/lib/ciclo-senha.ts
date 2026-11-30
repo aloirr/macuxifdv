@@ -16,6 +16,8 @@ import {
   acaoDoErroDaTroca,
   codigoDoErro,
   CODIGOS_AUTH,
+  EsqueciSenhaRequestSchema,
+  type EsqueciSenhaRequest,
   TEXTOS_CRIE_SENHA,
   TEXTOS_ESQUECI,
   TEXTOS_LOGIN_SENHA,
@@ -85,6 +87,15 @@ export function mensagemDoEsqueci(e: unknown): string | null {
   if (x.status === 429) return textoDeMuitosPedidos((x.details as { retry_after_s?: unknown } | undefined)?.retry_after_s);
   if (x.status === 400) return null;
   return TEXTOS_ESQUECI.outro;
+}
+
+/**
+ * Pedido do "Esqueci a senha" (BKO e portal): formato fora do contrato não vai à API e a tela mostra a confirmação de sempre (a
+ * resposta nunca revela cadastro). Cada tela passa só o envio.
+ */
+export async function pedirEsqueci(c: { email: string }, enviar: (corpo: EsqueciSenhaRequest) => Promise<void>): Promise<void> {
+  const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email });
+  if (corpo.success) await enviar(corpo.data);
 }
 
 /** 403 `PERFIL_SEM_BKO` (RN-CORE-33) numa chamada do BKO em uso. */

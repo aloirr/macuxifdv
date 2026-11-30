@@ -22,11 +22,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  codigoDoErro,
   detalhesDaTroca,
-  EsqueciSenhaRequestSchema,
   LoginSenhaRequestSchema,
   TEXTOS_CRIE_SENHA,
   TEXTOS_LOGIN_SENHA,
+  tomDoErroDoLogin,
   TrocarSenhaRequestSchema,
   validarLogin,
   type CamposLogin,
@@ -41,8 +42,8 @@ import { Button, CampoSenha, cx, ErrorBlock, IconChevronRight, LoadingBlock, Not
 import { Campo } from '@/components/campo-acesso';
 import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 import { MarcaNaFaixa } from '@/components/marca-faixa';
-import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin } from '@/lib/ciclo-senha';
-import { esquecerCodigoDaEmpresa, mensagemDoLogin, tomDoErroDoLogin } from '@/lib/login';
+import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
+import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
 import { INICIO_DO_BKO } from '@/lib/portal';
 import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
 
@@ -164,7 +165,7 @@ function LoginReal() {
       const d = detalhesDaTroca(x);
       // senha certa e temporária: vai direto à "Crie sua senha", sem texto
       if (d) setTroca({ email: campos.email.trim(), senha, motivo: d.motivo });
-      else setErro({ texto: mensagemDoLogin(x), tom: tomDoErroDoLogin(x) });
+      else setErro({ texto: mensagemDoLogin(x), tom: tomDoErroDoLogin(codigoDoErro(x)) });
     } finally {
       setEntrando(false);
     }
@@ -185,12 +186,10 @@ function LoginReal() {
     setErro(mensagem ? { texto: mensagem, tom: 'danger' } : null);
   };
 
-  const pedirSenhaTemporaria = async (c: { email: string }) => {
-    const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email });
-    // formato fora do contrato: nada vai à API e a tela mostra a mesma confirmação (a resposta nunca revela cadastro)
-    if (!corpo.success) return;
-    await apiFetch(CAMINHO_ESQUECI_SENHA, { method: 'POST', body: corpo.data });
-  };
+  const pedirSenhaTemporaria = (c: { email: string }) =>
+    pedirEsqueci(c, async (corpo) => {
+      await apiFetch(CAMINHO_ESQUECI_SENHA, { method: 'POST', body: corpo });
+    });
 
   if (troca) {
     return (

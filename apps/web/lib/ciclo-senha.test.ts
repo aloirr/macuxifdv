@@ -28,6 +28,7 @@ import {
   guardarAvisoDoLogin,
   mensagemDoEsqueci,
   mensagemSemBko,
+  pedirEsqueci,
   resultadoDoErroDaTroca,
   TEXTOS_LINK_ANTIGO,
 } from './ciclo-senha';
@@ -161,5 +162,24 @@ describe('RD-0019/RD-0020: sem cópia das peças do Core no BKO', () => {
       expect(t).toContain("from '@macuxi/core/contracts'");
     }
     expect(fonte('../components/login-screen.tsx')).toMatch(/validarLogin\(campos\)/);
+  });
+});
+
+describe('RD-3819: pedirEsqueci (BKO e portal; cada tela passa só o envio)', () => {
+  it('e-mail no contrato: envia o corpo validado', async () => {
+    const enviar = vi.fn(async () => {});
+    await pedirEsqueci({ email: 'ana@empresa.com' }, enviar);
+    expect(enviar).toHaveBeenCalledWith({ email: 'ana@empresa.com' });
+  });
+
+  it('e-mail fora do contrato: nada vai à API e não lança (a tela mostra a confirmação de sempre)', async () => {
+    const enviar = vi.fn(async () => {});
+    await expect(pedirEsqueci({ email: 'ab' }, enviar)).resolves.toBeUndefined();
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it('o erro do envio chega à tela (para o mensagemDoEsqueci)', async () => {
+    const erro = new ApiRequestError(429, 'MUITAS_TENTATIVAS', 'x');
+    await expect(pedirEsqueci({ email: 'ana@empresa.com' }, async () => Promise.reject(erro))).rejects.toBe(erro);
   });
 });

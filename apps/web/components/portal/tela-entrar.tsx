@@ -11,11 +11,12 @@
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { CODIGOS_PORTAL, EsqueciSenhaRequestSchema, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
+import { CODIGOS_PORTAL, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
 import { SessaoPortalSchema } from '@macuxi/platform-sdk';
 import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, Notice } from '@macuxi/ui/web';
 
+import { pedirEsqueci } from '@/lib/ciclo-senha';
 import { chamarPortal, ErroPortal, MENSAGEM_PORTAL_SEM_SEGREDOS, MENSAGEM_SEM_CONEXAO, MENSAGEM_SESSAO_TERMINOU, mensagemDoErro } from '@/lib/portal-api';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import {
@@ -60,19 +61,15 @@ export function mensagemDoLoginPortal(x: unknown): string {
   return mensagemDoErro(x);
 }
 
-/**
- * `POST /auth/senha/esqueci` pelo portal. Formato fora do contrato não vai à API (a tela mostra a confirmação de sempre); o erro do
- * portal vira o `ApiRequestError` que o `mensagemDoEsqueci` do BKO lê.
- */
-async function pedirSenhaTemporaria(c: { email: string }): Promise<void> {
-  const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email });
-  if (!corpo.success) return;
-  try {
-    await chamarPortal(ROTAS_PORTAL.esqueciSenha, { metodo: 'POST', corpo: corpo.data });
-  } catch (x) {
-    throw x instanceof ErroPortal ? new ApiRequestError(x.status, x.codigo, x.message, x.detalhes) : x;
-  }
-}
+/** `POST /auth/senha/esqueci` pelo portal; o erro do portal vira o `ApiRequestError` que o `mensagemDoEsqueci` do BKO lê. */
+const pedirSenhaTemporaria = (c: { email: string }): Promise<void> =>
+  pedirEsqueci(c, async (corpo) => {
+    try {
+      await chamarPortal(ROTAS_PORTAL.esqueciSenha, { metodo: 'POST', corpo });
+    } catch (x) {
+      throw x instanceof ErroPortal ? new ApiRequestError(x.status, x.codigo, x.message, x.detalhes) : x;
+    }
+  });
 
 export function TelaEntrar() {
   const router = useRouter();

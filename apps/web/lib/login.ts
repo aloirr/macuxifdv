@@ -20,14 +20,6 @@ export function esquecerCodigoDaEmpresa(armazenamento: Pick<Storage, 'removeItem
   }
 }
 
-/**
- * Tom do aviso do erro do login (docs/design/v1044-entrada-sem-empresa.md §1): a empresa suspensa (ADR 0078 D3, só com a senha
- * certa) é atenção; o resto, perigo.
- */
-export function tomDoErroDoLogin(e: unknown): 'danger' | 'warning' {
-  return (e as { code?: unknown } | null)?.code === CODIGOS_AUTH.empresaSuspensa ? 'warning' : 'danger';
-}
-
 /** Frase da API que serve para a tela (nem JSON nem pilha). */
 function fraseDaApi(m: unknown): string | null {
   const t = typeof m === 'string' ? m.trim() : '';
