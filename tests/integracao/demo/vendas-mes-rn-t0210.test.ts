@@ -522,4 +522,37 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     expect(ini.corpo.escopo).toBe('proprio');
     expect((ini.corpo.usuarios as Array<{ usuario_id: string }>).map((u) => u.usuario_id)).toEqual([uid.vendedor]);
   });
+
+  it('V16. RN-CORE-21/RF-GES-07: GET /v1/gestor/alertas com membro de meta de faturamento e notas suficientes responde 200 e não abre ritmo_abaixo_meta; POST /alertas/:id/dispensar responde 200', async () => {
+    const original = await metaDe(uid.vendedor);
+    const definir = async (valor: number) => {
+      const r = await api.chamar(token.gerente, { method: 'PUT', url: `/v1/core/metas/${uid.vendedor}/${periodo}`, payload: { indicador: 'venda_cents', valor, tipo: 'faturamento' } });
+      expect(r.statusCode, r.body).toBe(200);
+      await despachar();
+    };
+    const ritmoDoLucas = async () => {
+      const r = await api.get(token.supervisor, '/v1/gestor/alertas');
+      expect(r.status, JSON.stringify(r.corpo).slice(0, 300)).toBe(200);
+      return (r.corpo.itens as Array<{ id: string; tipo: string; alvo_id: string; status: string }>).filter((a) => a.tipo === 'ritmo_abaixo_meta' && a.alvo_id === uid.vendedor);
+    };
+    try {
+      const { faturado, devolvido } = await notasEDevolucoes(uid.vendedor);
+      const liquido = Math.max(0, faturado - devolvido);
+      expect(liquido, 'Lucas tem notas no mês (sem notas o realizado da meta de faturamento seria 0)').toBeGreaterThan(0);
+      // Notas suficientes: meta = metade do faturado líquido; se o GET não apurasse as notas, o realizado seria 0 e o alerta abriria.
+      await definir(Math.floor(liquido / 2));
+      expect(await ritmoDoLucas(), 'meta de faturamento coberta pelas notas: sem ritmo_abaixo_meta').toEqual([]);
+      // Controle: meta 100× o líquido abre o alerta (a regra está ativa na demo) e o dispensar responde 200.
+      await definir(liquido * 100);
+      const abertos = (await ritmoDoLucas()).filter((a) => a.status === 'aberto');
+      expect(abertos.length, 'controle: meta inalcançável abre ritmo_abaixo_meta').toBe(1);
+      const d = await api.chamar(token.supervisor, { method: 'POST', url: `/v1/gestor/alertas/${abertos[0]!.id}/dispensar` });
+      expect(d.statusCode, d.body).toBe(200);
+      expect(d.json()).toMatchObject({ id: abertos[0]!.id, status: 'dispensado' });
+    } finally {
+      const r = await api.chamar(token.gerente, { method: 'PUT', url: `/v1/core/metas/${uid.vendedor}/${periodo}`, payload: { indicador: 'venda_cents', valor: original.valor, tipo: original.tipo } });
+      expect(r.statusCode, r.body).toBe(200);
+      await despachar();
+    }
+  });
 });
