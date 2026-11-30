@@ -19,7 +19,6 @@ export const destinatario = { email: 'joaquina.teste@exemplo.com.br', nome: 'Joa
 export const dadosAcesso: DadosMensagemEmail = {
   nome: destinatario.nome,
   empresa_nome: 'Distribuidora Rio Branco',
-  codigo_empresa: 'RIOBRANCO',
   login: destinatario.email,
   senha: 'Prov1sor1a-Xq7',
   validade_horas: 72,

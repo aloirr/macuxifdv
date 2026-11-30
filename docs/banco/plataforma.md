@@ -212,6 +212,31 @@ tenant é mantido). As chaves antigas `raio_checkin_m` / `base_apuracao_metas` d
 situacao = 'aguardando'` (monitor de fotos que não chegaram); `(tenant_id, cliente_id)`; único `(tenant_id, id)` (alvo de FK).
 Os bytes NUNCA ficam no banco (porta `ArmazenamentoArquivos`); o down da 0005 deixa os bytes órfãos.
 
+### 0110 — bytes removidos da foto do cliente descartada (`0110_core_cliente_foto_tres`; T-0200, RN-CORE-81)
+Desenho `docs/desenho/fotos-cliente.md` §3 e §4. Quando a 4ª foto de um item do cliente entra, a mais antiga é excluída e o
+arquivo dela é **descartado** (`deleted_at` e `descartado_em`, pela API na mesma transação); o worker remove os bytes
+depois do commit. O `deleted_at` sozinho **não** é descarte: o "zerar dados" da 0100 (`limpar_cadastros`) também apaga
+arquivos e o `restaurar_limpeza` os devolve por 7 dias, então os bytes deles ficam na guarda.
+
+| Coluna nova | Tipo | Regra |
+|---|---|---|
+| descartado_em | timestamptz | nulo = não descartado; a plataforma (`descartarArquivos`) grava junto com `deleted_at` no descarte definitivo |
+| bytes_removidos_em | timestamptz | nulo = bytes ainda na guarda; o worker grava depois de remover o original e a miniatura |
+
+- Índice parcial `arquivo_descartado_ix (descartado_em, id) where descartado_em is not null and bytes_removidos_em is null and
+  chave_armazenamento is not null`: a fila do expurgo, entre todos os tenants, mais antigos primeiro.
+- Funções do worker (SECURITY DEFINER, `search_path = pg_catalog, plataforma, pg_temp`, EXECUTE só ao `macuxi_worker`; o
+  `macuxi_worker` continua sem grant na tabela). Nesta versão **só** `modulo = 'core'`, `finalidade = 'pdv'` e
+  `entidade = 'cliente_foto'` (os outros arquivos não mudam; outro uso pede ADR, desenho §9):
+  - `plataforma.arquivos_descartados(p_limite integer) returns table (id uuid, tenant_id uuid, chave text)`: descartados com
+    bytes na guarda, por `(descartado_em, id)`; `p_limite` 1..1000 (fora = 22023).
+  - `plataforma.marcar_bytes_removidos(p_ids uuid[]) returns integer`: grava `bytes_removidos_em = now()` nos ids ainda na
+    fila (mesmo filtro); devolve quantos marcou; idempotente (de novo = 0). Nulo ou mais de 1000 ids = 22023.
+- A conferência no fim do up aborta (42501) se o `macuxi_app`, o `macuxi_portal` ou o `macuxi_leitura` puderem executar.
+- **Volta**: saem as 2 funções, o índice, `descartado_em` e `bytes_removidos_em` (as datas do descarte e da remoção se
+  perdem; os descartados seguem com `deleted_at`). O down da 0110 aborta antes se algum item de foto do cliente tiver mais de uma viva ([core.md](core.md), "0110").
+  Teste: `db/testes/foto-pdv.test.ts`.
+
 ## Super-admin de plataforma (0035, T-0087, ADR 0029) — fora dos tenants, só por função
 Migração `0035_plataforma_super_admin` (volta: `.down.sql`, APAGA as 4 tabelas com a auditoria e devolve a `provisionar_tenant`
 da 0029). Drizzle: `superAdmin`, `superAdminDesafio`, `superAdminSessao`, `auditoriaPlataforma` em `db/esquema/plataforma.ts`
@@ -673,7 +698,8 @@ cargo e lê a view. Testes: `db/testes/cargo-hierarquia.db.test.ts` (estático n
 
 ## Funções
 - `plataforma.tenant_atual()` (0001): contexto do tenant (falha fechada).
-- `plataforma.tenant_por_codigo(text)` (0001): login, SECURITY DEFINER revisada; `pg_temp` no fim do `search_path` (0012); só (id, status) desde a 0052.
+- `plataforma.tenant_por_codigo(text)` (0001): login, SECURITY DEFINER revisada; `pg_temp` no fim do `search_path` (0012); só (id, status) desde a 0052. Fica até a remoção do `codigo_empresa` legado (ADR 0078 D4).
+- `plataforma.tenant_por_email(text)` e `plataforma.email_em_outra_empresa(text)` (0111, ADR 0078): login sem código e conferência do cadastro e da carga; seção "0111".
 - `plataforma.tenant_da_sessao()` (0052): id, codigo, nome e fuso do tenant da sessão (INVOKER, pela RLS), depois da senha.
 - `plataforma.uuid_de_chave(text)` (0005): UUID determinístico (md5 de `macuxi:<chave>` com versão 5 e variante RFC 4122),
   gêmeo de `idDeChave` em `db/src/ids.ts`. Usado nas linhas padrão semeadas em todo tenant.
@@ -1730,3 +1756,41 @@ tenant recém-ligado os dois dão o mesmo (prova por usuário em `db/testes/perf
   ainda como na 0041 (a API nova não pode desativar os padrão nem mudar a base).
 - Conferências do conjunto no COMMIT para a escrita direta em `perfil_concessao` (portal com gestão, perfil sem acesso): no domain
   e na API do Core. O último admin já está no banco (0109).
+
+## 0111 — e-mail único entre as empresas (`0111_core_usuario_email_global`; v1.0.44, T-0209, ADR 0078 D2) — só funções. Fora do sync
+O índice `core.usuario_email_global_uk` e a conferência que aborta estão em [core.md](core.md) ("0111"). As duas funções são
+SECURITY DEFINER mínimas, no desenho da `tenant_por_codigo` (0052): `stable`, `search_path = pg_catalog, plataforma, pg_temp`,
+`revoke all from public`, **EXECUTE só ao `macuxi_app`** (nem worker, nem portal, nem leitura). Leem `core.usuario` de todos os
+tenants pela política `manutencao` do dono e devolvem só o necessário; o usuário continua sendo lido dentro do tenant, sob RLS.
+Alternativa recusada (ADR 0078): papel com BYPASSRLS ou leitura de `core.usuario` de todos os tenants pela API.
+
+| Função | Retorno e regra | Erros |
+|---|---|---|
+| `tenant_por_email(p_email text) returns table (tenant_id uuid, status text)` | **sem contexto** (login, troca e Esqueci a senha). 0 ou 1 linha: o id e o status da empresa do usuário vivo com `lower(btrim(email)) = lower(btrim(p_email))`, com a empresa viva (`deleted_at` nulo nos dois). Provisório `@sem-email.invalid`, vazio, nulo ou inexistente = 0 linhas. Nunca id, nome nem hash do usuário. A API trata 0 linhas e `encerrado` como e-mail inexistente (401 com o mesmo tempo) e `suspenso` só depois da senha certa (ADR 0078 D3) | — |
+| `email_em_outra_empresa(p_email text) returns boolean` | **com contexto** (cadastro e edição no BKO, carga do ERP). true se o e-mail normalizado está vivo em **outro** tenant que não `tenant_atual()`. Conta também o usuário de empresa apagada (o índice conta: o 409 vem antes do 23505). Vazio, nulo ou provisório = false | 42501 sem contexto (`app.tenant_id` nulo ou vazio) |
+
+```sql
+select tenant_id, status from plataforma.tenant_por_email($1);    -- 0 linhas = 401 CREDENCIAIS_INVALIDAS (mesmo tempo)
+select plataforma.email_em_outra_empresa($1) as r;                 -- true = 409 USUARIO_EMAIL_EM_OUTRA_EMPRESA (ou recusa no lote)
+```
+
+Volta: `0111_core_usuario_email_global.down.sql` apaga as 2 funções e o índice (volte antes o Core e a Integração que as
+chamam). Teste: `db/testes/usuario-email-global.db.test.ts`.
+
+## 0113 — sessão do portal por inatividade (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079 D4, RN-CORE-82)
+O portal sai depois de 60 min sem uso; o teto de 8 h continua no `expira_em` (check `portal_sessao_teto`). A regra é da API
+(`autenticarPortal`, domain do Core); o banco guarda `criada_em` e `ultimo_uso_em` (`plataforma.portal_sessao`, sem coluna nova).
+
+| Função | Retorno | Regra |
+|---|---|---|
+| `sa_sessao_valida(p_sid uuid)` | `table (tipo text, super_admin_id uuid, tenant_id uuid, usuario_id uuid, expira_em timestamptz, sem_filial boolean, criada_em timestamptz, ultimo_uso_em timestamptz)` | mesma assinatura e mesmas regras de sessão viva da 0077; agora **só leitura** (não grava `ultimo_uso_em`; segue `volatile`) e com `criada_em` e `ultimo_uso_em` no fim do retorno. 0 linhas = inválida |
+| `sa_marcar_uso_portal(p_sid uuid)` | `timestamptz` | **nova**: grava `ultimo_uso_em = now()` na sessão viva (a régua da `sa_sessao_valida`) e devolve o valor gravado; inválida = 28000. Não confere inatividade: a API chama só com a sessão `viva`, com `x-macuxi-uso: 1` e 1 min desde a última marca |
+
+- As duas: SECURITY DEFINER, `search_path = pg_catalog, plataforma, pg_temp`, EXECUTE só ao `macuxi_portal` (nem `public`,
+  `macuxi_app`, `macuxi_worker` ou `macuxi_leitura`).
+- As `sa_*` que chamam a `sa_sessao_valida` deixam de marcar uso por tabela; a `sa_escolher_empresa` continua marcando (ação do
+  usuário). O `renovar` e as consultas automáticas não marcam mais.
+- Lista das `sa_*`: `FUNCOES_SA_0113` em `db/testes/funcoes-sa.ts` (50 no total); sai no PR conjunto
+  `alexandre/migracao-sessao-inatividade` com `tests/integracao/banco/conformidade.test.ts` (R-20261115-171000).
+- Volta: o down apaga a `sa_marcar_uso_portal` e volta a `sa_sessao_valida` ao texto da 0077 (que marca uso a cada chamada).
+  Teste: `db/testes/sessao-inatividade.db.test.ts`.

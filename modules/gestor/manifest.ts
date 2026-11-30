@@ -74,7 +74,7 @@ export const manifest = defineModule({
   },
   // T-0055: nomes e perfis da equipe pelo cadastro do Core (ADR 0012), na mesma transação da rota.
   // T-0156 (tracking §5.2/§7): `core.trajeto_do_dia@1` para o trajeto do dia da equipe; o Core confere o escopo e `core.trajeto.ver_equipe`.
-  usaConsultas: ['core.cadastro_resumo@1', 'core.calendario_metas@1', 'core.produtividade_equipe@1', 'core.trajeto_do_dia@1'],
+  usaConsultas: ['core.cadastro_resumo@1', 'core.calendario_metas@1', 'core.produtividade_equipe@1', 'core.trajeto_do_dia@1', 'vendedor.pedidos_da_meta@1'],
   // Pedido em nome: extensão opcional do Vendedor; some sem erro se o Vendedor estiver inativo.
   usaExtensoes: ['pedido.criar_em_nome', 'cliente.abas', 'cliente.avisos', 'inicio.cards', 'rota.parada_complemento', 'pedido.equipe_em_nome'],
 });

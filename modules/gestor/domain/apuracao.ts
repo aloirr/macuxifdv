@@ -2,9 +2,10 @@
  * Apuração de vendas a partir do histórico de status do pedido (RN-CORE-21, RN-VEN-30/31/32/35).
  * Derivada do CONJUNTO de transições, então independe da ordem de chegada dos eventos.
  */
-import type { BaseApuracao, StatusPedido } from '../contracts';
+import { baseDoPainel, liquidoFaturado, type BaseApuracao as BaseApuracaoDoCore } from '@macuxi/core/contracts';
+import type { BaseApuracao, MetaDoMes, StatusPedido } from '../contracts';
 import { instanteMs } from './numeros';
-import type { EntradaHistoricoPedido, EstadoProjecao, PedidoFato } from './projecao';
+import type { EntradaHistoricoPedido, EstadoProjecao, FatoFaturamento, PedidoFato } from './projecao';
 
 /** Status que contam como venda em cada base de apuração (RN-CORE-21; `faturado` = parcial ou total). */
 export const STATUS_QUE_CONTAM: Record<BaseApuracao, ReadonlySet<StatusPedido>> = {
@@ -86,4 +87,23 @@ export function vendasApuradas(estado: EstadoProjecao, base: BaseApuracao): Vend
     });
   }
   return out.sort((a, b) => (a.pedido_id < b.pedido_id ? -1 : 1));
+}
+
+// ---------- base pelo tipo da meta (RN-CORE-21, T-0210) ----------
+type TipoMeta = NonNullable<MetaDoMes['tipo']>;
+
+/** RN-CORE-21: tipo da meta de venda da pessoa no mês (`AAAA-MM`), ou `null` sem meta de venda (a pessoa fica fora do rótulo da base e vale pedido). */
+export function tipoDaMetaDeVenda(estado: Pick<EstadoProjecao, 'metas'>, usuarioId: string, mes: string): TipoMeta | null {
+  return estado.metas[`${usuarioId}|${mes}`]?.tipo ?? null;
+}
+
+/** RN-CORE-21: base mostrada numa lista (regra do Core, só de quem tem meta de venda); sem ninguém = aprovado; mistura = `misto`. */
+export function baseDaLista(estado: Pick<EstadoProjecao, 'metas'>, usuarioIds: readonly string[], mes: string): BaseApuracaoDoCore {
+  return baseDoPainel(usuarioIds.map((id) => tipoDaMetaDeVenda(estado, id, mes)).filter((t): t is TipoMeta => t !== null));
+}
+
+/** RN-CORE-21: realizado de faturamento (`liquidoFaturado` do Core) das notas do vendedor faturadas no período; `notas` = nº de notas válidas (valor − cancelado > 0: pedido cancelado e devolução avulsa não entram no divisor). */
+export function faturadoLiquido(fatos: readonly FatoFaturamento[], vendedorId: string, naJanela: (faturado_em: string) => boolean): { valor_cents: number; notas: number } {
+  const meus = fatos.filter((f) => f.vendedor_id === vendedorId && naJanela(f.faturado_em));
+  return { valor_cents: liquidoFaturado(meus), notas: meus.filter((f) => f.valor_cents - (f.cancelado_cents ?? 0) > 0).length };
 }

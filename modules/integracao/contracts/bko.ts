@@ -136,9 +136,19 @@ export const ConectorResumo = z.object({
   atualizacao: AtualizacaoConector.nullish(),
   /** `null` = nunca teve chave ou todas revogadas. */
   chave: ChaveResumo.nullable(),
+  /** RN-INT-23 (ADR 0080, aditivo): a chave atual tem cifra guardada e pode ser copiada no portal (`POST .../chave/copia`). */
+  chave_copiavel: z.boolean().default(false),
   criado_em: DataHoraUtc,
 });
 export type ConectorResumo = z.infer<typeof ConectorResumo>;
+
+/** `POST /v1/integracao/conectores/{id}/chave/copia` (RN-INT-23): a senha de quem copia, só no corpo. */
+export const CopiarChaveEntrada = z.object({ senha: z.string().min(1, 'Digite a sua senha para copiar a chave.').max(200) }).strict();
+export type CopiarChaveEntrada = z.infer<typeof CopiarChaveEntrada>;
+
+/** Resposta da cópia (`no-store`): a chave em claro, só no corpo. */
+export const ChaveCopiada = z.object({ chave: z.string().min(32), prefixo: z.string().min(4).max(12) });
+export type ChaveCopiada = z.infer<typeof ChaveCopiada>;
 
 /** Chave em claro (a mesma `ChaveConectorCriada`, sem `tenant_id`), devolvida uma única vez ao criar o Conector ou gerar chave nova (`POST /v1/integracao/conectores/{id}/chave`). */
 export const ChaveNovaConector = ChaveConectorCriada.omit({ tenant_id: true }).extend({ conector_id: ConectorIdentificador });

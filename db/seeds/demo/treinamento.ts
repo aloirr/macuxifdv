@@ -35,13 +35,13 @@ export const TENANT_DEMO_TREINAMENTO = 'dd000000-0000-4000-8000-000000000001';
 export const FUSO_DEMO_TREINAMENTO = 'America/Manaus';
 /** E-mails dos usuários da demo (USUARIOS_DEMO do demo.ts). */
 const EMAILS_DEMO = {
-  vendedor: 'vendedor@exemplo.com.br',
-  vendedor2: 'vendedor2@exemplo.com.br',
-  supervisor: 'supervisor@exemplo.com.br',
-  gerente: 'gerente@exemplo.com.br',
-  promotor: 'promotor@exemplo.com.br',
-  analista: 'analista@exemplo.com.br',
-  admin: 'admin@exemplo.com.br',
+  vendedor: 'vendedor@demo.exemplo.com.br',
+  vendedor2: 'vendedor2@demo.exemplo.com.br',
+  supervisor: 'supervisor@demo.exemplo.com.br',
+  gerente: 'gerente@demo.exemplo.com.br',
+  promotor: 'promotor@demo.exemplo.com.br',
+  analista: 'analista@demo.exemplo.com.br',
+  admin: 'admin@demo.exemplo.com.br',
 } as const;
 /** Mesmo id do demo.ts (`idUsuarioDemo`). */
 export const idUsuarioDemoTreinamento = (chave: keyof typeof EMAILS_DEMO) => idDeterministico(`demo:usuario:${EMAILS_DEMO[chave]}`);
