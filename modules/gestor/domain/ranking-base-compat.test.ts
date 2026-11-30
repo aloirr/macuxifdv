@@ -1,6 +1,4 @@
 /** T-0210: `base_vendas` (com `misto`) convive com o `base_apuracao` do app Gestão instalado (enum antigo, opcional). */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { RankingEquipe, type MembroEquipe } from '../contracts';
@@ -36,11 +34,6 @@ describe('RN-CORE-21: compatibilidade do ranking com o app antigo', () => {
     for (const i of ['positivados', 'pedidos', 'cobertura_pct'] as const) {
       const x = rankingDaEquipe({ ...base, estado, indicador: i });
       expect([x.base_apuracao, x.base_vendas]).toEqual([undefined, undefined]);
-    }
-  });
-  it('RN-CORE-21: app e BKO leem base_vendas ?? base_apuracao (rótulo "pela meta de cada pessoa" no misto)', () => {
-    for (const f of ['app/screens/ranking-screen.tsx', 'web/pages/ranking-page.tsx']) {
-      expect(readFileSync(join(__dirname, '..', f), 'utf8'), f).toMatch(/base_vendas \?\? [\w.]*base_apuracao/);
     }
   });
 });

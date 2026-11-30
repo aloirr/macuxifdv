@@ -86,6 +86,8 @@ function cenario() {
         throw new Error('sem arquivo');
       },
       consultar: async (def: { nome: string }, entrada: { usuario_ids: string[]; cliente_ids?: string[] }) => {
+        // como o SDK: em escrita (POST) só vale consulta de configuração do tenant (apps/api/src/outbox.ts)
+        if (def.nome === 'vendedor.pedidos_da_meta@1' && r.metodo !== 'GET') throw new Error('consulta de dados do Vendedor não é aceita em escrita');
         if (def.nome === 'vendedor.pedidos_da_meta@1') return { pedidos: [], faturamentos: notas.filter((n) => entrada.usuario_ids.includes(n.vendedor_id)) };
         if (def.nome === 'core.calendario_metas@1') return { dias_uteis_semana: DIAS_UTEIS_DO_CORE, feriados: [] };
         if (def.nome === 'core.trajeto_do_dia@1') {
@@ -352,6 +354,14 @@ describe('API do Gestor: fluxo de ponta a ponta com eventos (RF-GES-01..07)', ()
     const semVendedor: ModuloId[] = ['core', 'gestor'];
     expect(FilaAprovacao.parse(await c.chamar('GET', 'aprovacoes', SUPERVISOR, { modulos: semVendedor })).itens).toEqual([]);
     expect(VisaoEquipe.parse(await c.chamar('GET', 'equipe', SUPERVISOR, { modulos: semVendedor })).resumo.vendas_cents).toBeNull();
+  });
+
+  it('RF-GES-07/RN-CORE-21: dispensar alerta com membro de meta de faturamento responde 200, sem consultar notas', async () => {
+    const c = cenario();
+    await c.publicar([...diaDeVendas(c.relogio), meta(VENDEDOR, '2026-11', 1_000_000, iso(c.relogio, '08:00'), undefined, 'faturamento'), aprovacaoSolicitada(c.relogio, { pedido: u(902), vendedor: VENDEDOR_2, nivel: 'supervisor' })]);
+    c.relogio.avancar({ dias: 2 });
+    const alerta = ListaAlertas.parse(await c.chamar('GET', 'alertas', SUPERVISOR)).itens.find((a) => a.tipo === 'pedido_aguardando_aprovacao')!;
+    expect(await c.chamar('POST', 'alertas/:id/dispensar', SUPERVISOR, { params: { id: alerta.id } })).toMatchObject({ id: alerta.id, status: 'dispensado' });
   });
 
   it('RF-GES-07: aprovação vencida vira alerta da equipe; dispensar é auditado e idempotente; outro supervisor recebe 404', async () => {
