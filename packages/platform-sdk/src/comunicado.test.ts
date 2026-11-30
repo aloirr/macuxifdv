@@ -3,6 +3,7 @@ import {
   codificarCursorNotificacoes,
   ComunicadoAlteracaoSchema,
   ComunicadoEntradaSchema,
+  ComunicadoPortalSchema,
   decodificarCursorNotificacoes,
   ItemNotificacaoSchema,
   linkComunicadoValido,
@@ -11,7 +12,7 @@ import {
 } from './comunicado';
 
 const ID = '0b5f3c1e-2a4d-4e8f-9a1b-3c5d7e9f1a2b';
-const item = { id: ID, tipo: 'versao', titulo: 'ERP 2.4 disponível', resumo: null, link: '/bko/apps', publicado_em: '2026-11-30T19:00:00.000Z', lida: false };
+const item = { id: ID, tipo: 'versao', titulo: 'ERP 2.4 disponível', texto: '', link: '/bko/apps', publicado_em: '2026-11-30T19:00:00.000Z', lida: false };
 
 describe('T-0217 contrato do sino do BKO', () => {
   it('aceita o item do painel e recusa campo a mais, tipo fora da lista e título acima de 80', () => {
@@ -19,7 +20,13 @@ describe('T-0217 contrato do sino do BKO', () => {
     expect(() => ItemNotificacaoSchema.parse({ ...item, corpo: 'x' })).toThrow();
     expect(() => ItemNotificacaoSchema.parse({ ...item, tipo: 'recado' })).toThrow();
     expect(() => ItemNotificacaoSchema.parse({ ...item, titulo: 'a'.repeat(81) })).toThrow();
-    expect(() => ItemNotificacaoSchema.parse({ ...item, resumo: 'a'.repeat(161) })).toThrow();
+    expect(() => ItemNotificacaoSchema.parse({ ...item, titulo: '   ' })).toThrow();
+    expect(ItemNotificacaoSchema.parse({ ...item, texto: 'a'.repeat(280) }).texto).toHaveLength(280);
+    expect(() => ItemNotificacaoSchema.parse({ ...item, texto: 'a'.repeat(281) })).toThrow();
+    expect(() => ItemNotificacaoSchema.parse({ ...item, texto: null })).toThrow();
+    const { texto: _t, ...semTexto } = item;
+    expect(() => ItemNotificacaoSchema.parse(semTexto)).toThrow();
+    expect(() => ItemNotificacaoSchema.parse({ ...item, resumo: 'x' })).toThrow();
     expect(() => ItemNotificacaoSchema.parse({ ...item, publicado_em: '2026-11-30T15:00:00-04:00' })).toThrow();
   });
 
@@ -47,10 +54,18 @@ describe('T-0217 contrato do sino do BKO', () => {
     expect(() => PaginaNotificacoesSchema.parse({ itens: [], nao_lidas: -1, proximo_cursor: null })).toThrow();
   });
 
-  it('portal: entrada estrita com destino opcional; alteração pede pelo menos um campo', () => {
-    expect(ComunicadoEntradaSchema.parse({ tipo: 'aviso', titulo: '  Manutenção às 22h  ' }).titulo).toBe('Manutenção às 22h');
+  it('portal: entrada estrita com destino opcional e texto vazio por padrão; alteração pede pelo menos um campo', () => {
+    const entrada = ComunicadoEntradaSchema.parse({ tipo: 'aviso', titulo: '  Manutenção às 22h  ' });
+    expect(entrada.titulo).toBe('Manutenção às 22h');
+    expect(entrada.texto).toBe('');
+    expect(() => ComunicadoEntradaSchema.parse({ tipo: 'aviso', titulo: 'x', texto: null })).toThrow();
     expect(() => ComunicadoEntradaSchema.parse({ tipo: 'aviso', titulo: 'x', publicado_em: item.publicado_em })).toThrow();
     expect(() => ComunicadoAlteracaoSchema.parse({})).toThrow();
     expect(ComunicadoAlteracaoSchema.parse({ link: null })).toEqual({ link: null });
+    expect(ComunicadoAlteracaoSchema.parse({ texto: '' })).toEqual({ texto: '' });
+    expect(() => ComunicadoAlteracaoSchema.parse({ texto: null })).toThrow();
+    const publicacao = { id: ID, tipo: 'lancamento', titulo: 'Macuxi Gestão', texto: '', link: null, tenant_alvo_id: null, empresas: 12, publicado_em: item.publicado_em };
+    expect(ComunicadoPortalSchema.parse(publicacao)).toEqual(publicacao);
+    expect(() => ComunicadoPortalSchema.parse({ ...publicacao, empresas: -1 })).toThrow();
   });
 });
