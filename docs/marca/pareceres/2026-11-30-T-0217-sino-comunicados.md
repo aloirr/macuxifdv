@@ -29,3 +29,19 @@
 
 ## Pendências
 Nenhuma da marca. Reteste no print do BKO e do portal do build, junto com o roteiro do testes.
+
+## Adendo: cabeçalho do portal `config.` em 1280 px (30/11/2026)
+
+- Escopo: `nuvem/T-0217-engenheiro-apps-sino` @ `24deaa0a`, `apps/web/components/portal/base.tsx` (`MolduraPortal`). A linha única do cabeçalho passa de 768 px para 1280 px (`md:` → `xl:`); abaixo disso ficam 2 linhas, com as abas roláveis e a ativa trazida à vista.
+- Evidência: `apps/web/docs/prints/sino-bko/portal-comunicados-1366.png` e `portal-comunicados-390.png` desse branch.
+
+### Resultado: **liberado** (sem achados de marca)
+
+| Item | Conferência | Situação |
+|---|---|---|
+| B. Logo | `Marca naBarra` (logo negativo na faixa Azul noite, manual §2.1 e §6) sem mudança de arquivo nem de tamanho; `xl:shrink-0` impede que o logo encolha na linha única. A área de proteção (§2.3) segue livre até o separador e "Portal de implantação" em 1366 e em 390 | conforme |
+| A. Cor | só tokens: `bg-faixa` (Azul noite `#1E3350`), `text-faixa-texto` (`#C9CED5`, 8,07:1) e aba ativa com texto e traço brancos, como antes. Nenhum hex solto no diff | conforme |
+| C. Tipografia | abas 15/600 e "Sessão até" 13, iguais ao que já estava; só o recuo lateral da aba cai de 12 para 8 px a partir de 1280 px, sem mexer em peso nem tamanho | conforme |
+| E. Hierarquia | 1366: logo, título do portal, abas, sessão e menu do usuário, na ordem de leitura e sem quebra. 390: logo e menu do usuário na 1ª linha, abas roláveis com a ativa ("Comunicados") visível e sublinhada, "Sessão até" embaixo. A aba cortada à esquerda é o sinal de rolagem, não defeito de marca | conforme |
+
+Pendências da marca: nenhuma. Reteste no print do build, junto com o roteiro do testes.
