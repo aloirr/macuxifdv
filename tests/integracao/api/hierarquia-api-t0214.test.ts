@@ -18,17 +18,15 @@
  * ORÁCULO pelo texto das RN, sem chamar o domain do Core: `trioPelaRegra` sobe `core.usuario.superior_id` lido pelo admin. Supervisor
  * = o próprio (cargo supervisor) ou o superior imediato quando o cargo dele é supervisor; gerente = o próprio (cargo gerente) ou o
  * primeiro gerente subindo a partir do superior (RN-CORE-84). Hierarquia da fixture (0115, traduzida de core.equipe):
- * gerente ← supervisor ← {vendedor-1, promotor}; vendedor-2 sem superior (equipe 2 sem responsável).
+ * gerente ← supervisor ← {vendedor-1, promotor}; gerente ← vendedor-2 (equipe 2 sem responsável sobe ao responsável da equipe-pai).
  * Os casos rodam em ordem: os primeiros leem a hierarquia da fixture; os do fim a trocam. Convenção: `it` = critério (vermelho =
  * defeito em recado ao dono). Os casos de valor × regra e H3 trocam o superior pelo banco (a projeção da 0115 acerta core.equipe),
  * para não depender do `PUT usuarios/:id`, que tem caso próprio.
- * Permissões de fábrica (iguais às de hoje): o supervisor nunca entra no BKO (RN-CORE-33) e o gerente não tem `carteira.editar`;
- * o caso do gerente liga `carteira.editar` por sobreposição no perfil dele (plataforma.perfil_permissao), como um tenant faria.
+ * Permissões de fábrica (0118, RN-CORE-90): supervisor e gerente têm `carteira.editar` e as rotas de movimento aceitam o app Gestão.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { completarCnpj } from '@macuxi/comum/documento';
 import { UsuarioSyncSchema } from '@macuxi/core/contracts';
-import { idPerfilFabrica } from '@macuxi/db';
 import { PAGAMENTO_FIXTURE, PEPPER_HUB_FIXTURE } from '@macuxi/db/teste';
 import { semBanco } from '@macuxi/db/teste/estado';
 import { LoteAceito, LoteResultado, VERSAO_CONTRATO } from '@macuxi/integracao/contracts';
@@ -279,7 +277,8 @@ describe.skipIf(semBanco())(
       await q(
         "update integracao.lote set status = 'concluido', concluido_em = now() where status in ('recebido', 'processando')",
       );
-      // premissa da fixture traduzida pela 0115 (o oráculo dos casos abaixo depende dela)
+      // premissa da fixture traduzida pela 0115 (o oráculo dos casos abaixo depende dela):
+      // o vendedor2 está em equipe sem responsável e sobe ao responsável da equipe-pai (o gerente)
       const sup = Object.fromEntries(
         (
           await q<{ id: string; superior_id: string | null }>(
@@ -294,7 +293,7 @@ describe.skipIf(semBanco())(
         sup[U.promotor],
         sup[U.vendedor2],
         sup[U.gerente],
-      ]).toEqual([U.gerente, U.supervisor, U.supervisor, null, null]);
+      ]).toEqual([U.gerente, U.supervisor, U.supervisor, U.gerente, null]);
     }, 300_000);
 
     afterAll(async () => {
@@ -379,8 +378,6 @@ describe.skipIf(semBanco())(
         )[0]!.n,
       );
 
-    // 🔴 aberto: a rota é `superficie: 'bko'` e o cargo supervisor nunca entra no BKO (RN-CORE-33; o banco recusa a sobreposição
-    // acesso.bko no perfil de base supervisor). A recusa de H5 para o supervisor nunca chega ao 422: hoje é sempre 403 PERFIL_SEM_BKO.
     it('H5 (RN-CORE-90): supervisor transferindo do vendedor dele para o vendedor-2 (fora da equipe) = 422 CARTEIRA_FORA_DA_EQUIPE, na prévia e na gravação, sem gravar nada', async () => {
       const op = randomUUID();
       for (const url of ['/v1/core/carteira/movimentos/previa', '/v1/core/carteira/movimentos']) {
@@ -403,30 +400,30 @@ describe.skipIf(semBanco())(
       ).toEqual([]);
     });
 
-    it('H5 (RN-CORE-90): sem carteira.editar o gerente recebe 403 (permissão de fábrica igual à de hoje); com ela, levar a carteira para o vendedor-2 (fora da equipe) = 422 CARTEIRA_FORA_DA_EQUIPE', async () => {
+    it('H5 (RN-CORE-90, 0118): o gerente tem carteira.editar de fábrica; o vendedor-2 está abaixo dele (0115, equipe-pai) e a prévia passa; fora da equipe = 422 CARTEIRA_FORA_DA_EQUIPE', async () => {
       const op = randomUUID();
-      const semPermissao = await api.chamar(tk.gerente, {
+      const previa = await api.chamar(tk.gerente, {
         method: 'POST',
-        url: '/v1/core/carteira/movimentos',
+        url: '/v1/core/carteira/movimentos/previa',
         payload: transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]),
       });
-      expect(semPermissao.statusCode, semPermissao.body).toBe(403);
-      await q(
-        'insert into plataforma.perfil_permissao (tenant_id, perfil_id, chave, concedida) values ($1, $2, $3, true)',
-        [A.tenantId, idPerfilFabrica(A.tenantId, 'gerente'), 'carteira.editar'],
-      );
-      tk.gerente = (await api.sessao('gerente@exemplo.com.br')).access_token;
-      const r = await api.chamar(tk.gerente, {
-        method: 'POST',
-        url: '/v1/core/carteira/movimentos',
-        payload: transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]),
-      });
-      expect(r.statusCode, r.body).toBe(422);
-      expect(erroDe(r).detalhes).toMatchObject({ erro: 'CARTEIRA_FORA_DA_EQUIPE' });
+      expect(previa.statusCode, previa.body).toBe(200);
       expect(await movimentosDa(op)).toBe(0);
+      await trocarSuperior(U.vendedor2, null);
+      try {
+        const r = await api.chamar(tk.gerente, {
+          method: 'POST',
+          url: '/v1/core/carteira/movimentos',
+          payload: transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]),
+        });
+        expect(r.statusCode, r.body).toBe(422);
+        expect(erroDe(r).detalhes).toMatchObject({ erro: 'CARTEIRA_FORA_DA_EQUIPE' });
+        expect(await movimentosDa(op)).toBe(0);
+      } finally {
+        await trocarSuperior(U.vendedor2, U.gerente);
+      }
     });
 
-    // 🔴 aberto (modulo-core): o evento core.cliente.atualizado@1 sai com agregado `${op}:${cliente}` (coluna uuid) -> 500
     it('RN-CORE-86/87 e H5: o admin transfere (1 afetado, saiu e entrou no histórico); o reenvio com o mesmo id devolve o mesmo resultado sem gravar de novo', async () => {
       const op = randomUUID();
       const corpo = transferir(op, U.vendedor1, U.vendedor2, [A.clientes.c3]);
@@ -565,8 +562,7 @@ describe.skipIf(semBanco())(
         );
     });
 
-    // 🔴 aberto (modulo-core): publicarHierarquiaAlterada passa `${id}:${instante}` como agregado do evento (coluna uuid) -> 500
-    it('RN-CORE-83: o admin troca o superior pelo BKO (PUT usuarios/:id) e o gerente herdado acompanha; superior em ciclo = 422 SUPERIOR_CICLO', async () => {
+    it('RN-CORE-83: o admin troca o superior pelo BKO (PUT usuarios/:id) e o gerente herdado acompanha; gerente abaixo de supervisor = 422 SUPERIOR_CARGO (o ciclo fica nos testes do domínio)', async () => {
       const r = await api.chamar(tk.admin, {
         method: 'PUT',
         url: `/v1/core/usuarios/${U.vendedor2}`,
@@ -583,18 +579,18 @@ describe.skipIf(semBanco())(
         [U.vendedor2],
       );
       expect(h).toEqual([{ superior_id: U.supervisor, gerente_id: U.gerente }]);
-      // (o caso acima falha antes daqui enquanto o 🔴 estiver aberto)
       const ciclo = await api.chamar(tk.admin, {
         method: 'PUT',
         url: `/v1/core/usuarios/${U.gerente}`,
         payload: { superior_id: U.supervisor },
       });
       expect(ciclo.statusCode, ciclo.body).toBe(422);
-      expect(erroDe(ciclo).detalhes).toMatchObject({ erro: 'SUPERIOR_CICLO' });
-      await trocarSuperior(U.vendedor2, null);
+      expect(erroDe(ciclo).detalhes).toMatchObject({ erro: 'SUPERIOR_CARGO' });
+      await trocarSuperior(U.vendedor2, U.gerente);
     });
 
     it('4 (RN-CORE-85 × RN-CORE-83): ligar o acesso do vendedor sem superior é recusado (422); idempotente quando já está no estado pedido', async () => {
+      await trocarSuperior(U.vendedor2, null);
       const off = await api.chamar(tk.admin, {
         method: 'PUT',
         url: `/v1/core/usuarios/${U.vendedor2}/acesso`,
@@ -623,6 +619,7 @@ describe.skipIf(semBanco())(
       ).toBe(false);
       // devolve como a fixture tinha (com acesso), pelo banco: o caso de cima já provou a recusa
       await q('update core.usuario set acessa_sistema = true where id = $1', [U.vendedor2]);
+      await trocarSuperior(U.vendedor2, U.gerente);
     });
 
     it('4 (RN-CORE-85): o vendedor que chega pelo ERP nasce sem acesso e fora da licença; o reenvio do ERP não liga nem desliga o acesso', async () => {
