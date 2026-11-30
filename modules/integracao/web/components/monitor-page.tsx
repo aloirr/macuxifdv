@@ -9,7 +9,7 @@ import { MonitorPainel } from './monitor-painel';
 
 /**
  * Integração ERP no BKO (RF-INT-04): cabeçalho com o conector, a versão e a última carga, "Atualizar" e o `MonitorPainel` (uma linha
- * por entidade; o Histórico abre os lotes e "Ver erros" abre o log do lote). Os cards de pedidos foram para BKO > Pedidos (Vendedor)
+ * por entidade; "Visualizar log" abre o histórico de lotes e "Ver erros" abre os erros do lote). Os cards de pedidos foram para BKO > Pedidos (Vendedor)
  * e o de-para para Parâmetros > Integração (`de-para-page.tsx`). Atualiza pelo sync_auto_min do tenant (RN-CORE-23). O shell só monta
  * a página com o módulo efetivo (licença) e a ação `monitor.ver`; a API revalida licença, perfil e tenant.
  */
