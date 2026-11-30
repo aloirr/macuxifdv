@@ -1,10 +1,12 @@
 /**
  * e2e do menu do usuário no BKO (v1.0.34; R-20261124-083005, 083110 e 083356), no `fdv.localhost/bko`: a sessão do login real
  * posta no navegador (usuário no `localStorage`, acesso no `sessionStorage`, como o SDK grava) e a API respondida pelo `page.route`.
- * Cobre o botão no canto superior direito (nome, perfil e cargo), sem o "Trocar perfil" solto, abrir e fechar, "Dados cadastrais",
- * "Trocar a senha" (senha atual errada e a troca, que grava a sessão nova) e o "Sair". Na tela estreita, o menu fica no topo grafite.
- * Print em 1366 px (escala 2) com o menu aberto em `E2E_PRINTS_DIR`, quando definido.
+ * Cobre o botão no canto superior direito do cabeçalho (T-0216: nome, empresa e perfil), sem o "Trocar perfil" solto, abrir e fechar,
+ * "Dados cadastrais", "Trocar a senha" (senha atual errada e a troca, que grava a sessão nova) e o "Sair"; na tela estreita, só o
+ * avatar. O cabeçalho (faixa de 64 px, logo de 28 px, data e hora, trilha) e os prints dele em `docs/prints/cabecalho-bko` (com
+ * `E2E_PRINTS=1`) estão no fim. Print em 1366 px (escala 2) com o menu aberto em `E2E_PRINTS_DIR`, quando definido.
  */
+import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { comSessao, json, TENANT, USUARIO } from './bko-falso';
 
@@ -61,14 +63,16 @@ test('1366 px: menu no canto superior direito, Dados cadastrais, Trocar a senha 
   const page = await abrirBko(ctx);
 
   await expect(page.getByTestId('menu-usuario.titulo')).toHaveText('Ana Souza');
-  await expect(page.getByTestId('menu-usuario.detalhe')).toHaveText('Admin · Administrativo');
+  await expect(page.getByTestId('menu-usuario.empresa')).toHaveText('Distribuidora Uma');
+  await expect(page.getByTestId('menu-usuario.detalhe')).toHaveText('Admin');
   await expect(page.getByTestId('trocar-perfil')).toHaveCount(0);
   await expect(page.getByText('Trocar perfil')).toHaveCount(0);
   // canto superior direito
   const caixa = await page.getByTestId('menu-usuario.botao').boundingBox();
   expect(caixa && caixa.x + caixa.width > 1366 - 60 && caixa.y < 40).toBeTruthy();
-  // uma informação, um lugar: o nome só no menu
+  // uma informação, um lugar: o nome e a empresa só no menu (a empresa saiu do menu lateral)
   await expect(page.getByText('Ana Souza', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Distribuidora Uma', { exact: true })).toHaveCount(1);
 
   await abrirMenu(page);
   await expect(page.getByRole('menuitem')).toHaveText(['Dados cadastrais', 'Trocar a senha', 'Sair']);
@@ -117,15 +121,71 @@ test('1366 px: menu no canto superior direito, Dados cadastrais, Trocar a senha 
   await ctx.close();
 });
 
-test('390 px: o menu fica no topo grafite, ao lado da marca, sem o nome repetido embaixo', async ({ browser }) => {
+test('390 px: o menu fica no cabeçalho, só o avatar, sem o nome repetido embaixo', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await apiFalsa(ctx);
   await comSessao(ctx);
   const page = await abrirBko(ctx);
-  await expect(page.getByTestId('menu-usuario.botao')).toHaveCount(1);
-  await expect(page.getByText('Ana Souza', { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId('cabecalho-bko').getByTestId('menu-usuario.botao')).toHaveCount(1);
+  await expect(page.getByTestId('menu-usuario.titulo')).toBeHidden();
   await abrirMenu(page);
   const lista = await page.getByTestId('menu-usuario.lista').boundingBox();
   expect(lista && lista.x >= 0 && lista.x + lista.width <= 390).toBeTruthy();
   await ctx.close();
 });
+
+/** Abre a tela com o relógio parado em 30/11/2026 15:45 (Manaus), o mesmo instante da simulação aprovada. */
+async function abrirNaHoraDaSimulacao(ctx: BrowserContext, caminho: string): Promise<Page> {
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(new Date('2026-11-30T19:45:00Z'));
+  await page.goto(caminho);
+  await expect(page.getByTestId('menu-usuario.botao')).toBeVisible({ timeout: 90000 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  return page;
+}
+
+const PRINTS = fileURLToPath(new URL('../docs/prints/cabecalho-bko', import.meta.url));
+
+for (const v of [
+  { largura: 1366, altura: 768, data: 'Segunda, 30 de novembro de 2026 - 15:45', logo: 28 },
+  { largura: 390, altura: 844, data: 'Seg., 30 nov. 2026 - 15:45', logo: 24 },
+]) {
+  test(`${v.largura} px: cabeçalho de 64 px com logo de ${v.logo} px, data e hora, trilha e o menu do usuário`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: v.largura, height: v.altura }, deviceScaleFactor: 2 });
+    await apiFalsa(ctx);
+    await comSessao(ctx);
+
+    const inicio = await abrirNaHoraDaSimulacao(ctx, '/bko');
+    const cab = inicio.getByTestId('cabecalho-bko');
+    expect(await cab.evaluate((e) => e.tagName)).toBe('HEADER');
+    const caixa = await cab.boundingBox();
+    expect(caixa).toMatchObject({ x: 0, y: 0, width: v.largura, height: 64 });
+    const logo = await cab.getByRole('img', { name: 'Macuxi Força de Vendas' }).boundingBox();
+    expect(logo?.height).toBe(v.logo);
+    expect(logo && logo.x <= 12).toBeTruthy();
+    await expect(inicio.getByTestId('cabecalho-bko.data').locator('span:visible')).toHaveText(v.data);
+    await expect(cab.getByRole('navigation', { name: 'Trilha da tela' })).toHaveText('Início');
+    await expect(cab.locator('[aria-current="page"]')).toHaveText('Início');
+    // o logo e o nome da empresa saíram do menu lateral (e do menu de topo do celular)
+    await expect(inicio.getByRole('navigation', { name: 'Menu do backoffice' }).getByRole('img')).toHaveCount(0);
+    // nada cortado: o menu do usuário inteiro dentro da tela, sem rolagem horizontal
+    const botao = await cab.getByTestId('menu-usuario.botao').boundingBox();
+    expect(botao && botao.x + botao.width <= v.largura && botao.height >= 44).toBeTruthy();
+    expect(await inicio.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(v.largura);
+    if (process.env.E2E_PRINTS === '1') await inicio.screenshot({ animations: 'disabled', path: `${PRINTS}/inicio-${v.largura}.png` });
+
+    // tela com trilha de 2 níveis: Cadastros › Clientes; o grupo leva à 1ª tela dele
+    const clientes = await abrirNaHoraDaSimulacao(ctx, '/clientes');
+    const trilha = clientes.getByTestId('cabecalho-bko').getByRole('navigation', { name: 'Trilha da tela' });
+    await expect(trilha).toHaveText('Cadastros›Clientes');
+    await expect(trilha.getByRole('link', { name: 'Cadastros' })).toHaveAttribute('href', '/carteira');
+    await expect(trilha.locator('[aria-current="page"]')).toHaveText('Clientes');
+    // o menu de topo do celular continua usável abaixo do cabeçalho
+    if (v.largura < 768) {
+      const menu = await clientes.getByRole('combobox', { name: 'Grupo do menu' }).boundingBox();
+      expect(menu && menu.y >= 64).toBeTruthy();
+    }
+    if (process.env.E2E_PRINTS === '1') await clientes.screenshot({ animations: 'disabled', path: `${PRINTS}/${v.largura}.png` });
+    await ctx.close();
+  });
+}

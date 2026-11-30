@@ -12,10 +12,10 @@
  */
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cx } from '@macuxi/ui/web';
 
-import { MenuUsuario, useTelaLarga, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
+import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
 import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_GRAFITE } from '@/lib/logo-marca';
 import { identidadeDoPortal } from '@/lib/menu-usuario';
 import { ENTRADA_DO_PORTAL } from '@/lib/portal';
@@ -36,6 +36,21 @@ import { SeletorEmpresa } from './seletor-empresa';
 const ALTURA_LOGO = 28;
 const LARGURA_LOGO = Math.round(ALTURA_LOGO * PROPORCAO_LOGO_HORIZONTAL);
 const FOCO = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
+/** Tela larga (≥ 768 px, o `md` do Tailwind): menu lateral; abaixo disso, o topo grafite. Um menu só no DOM; o servidor e o
+ * 1º quadro supõem a tela larga (o `useTelaLarga` saiu do menu do usuário com o cabeçalho do BKO, T-0216). */
+const CONSULTA_TELA_LARGA = '(min-width: 768px)';
+function assinarLargura(ouvinte: () => void): () => void {
+  const m = window.matchMedia(CONSULTA_TELA_LARGA);
+  m.addEventListener('change', ouvinte);
+  return () => m.removeEventListener('change', ouvinte);
+}
+function useTelaLarga(): boolean {
+  return useSyncExternalStore(
+    assinarLargura,
+    () => window.matchMedia(CONSULTA_TELA_LARGA).matches,
+    () => true,
+  );
+}
 const TITULO_GRUPO = 'text-[12px] font-semibold tracking-[0.07em] uppercase text-nav-grupo';
 
 function Logo({ href }: { href: string }) {
@@ -150,7 +165,7 @@ function MenuEstreito({ ativo, menu }: { ativo: string | null; menu: readonly Gr
   );
 }
 
-function useMenuDoUsuario(tom: 'claro' | 'escuro') {
+function useMenuDoUsuario() {
   const sessao = useSessaoPortal();
   const router = useRouter();
   if (!sessao) return null;
@@ -174,7 +189,6 @@ function useMenuDoUsuario(tom: 'claro' | 'escuro') {
       identidade={identidadeDoPortal(sessao)}
       onSair={sair}
       trocarSenha={trocarSenha}
-      tom={tom}
       className="shrink-0"
     />
   );
@@ -210,7 +224,7 @@ function Shell({
 }) {
   const ativo = itemAtivoDaPlataforma(usePathname());
   const telaLarga = useTelaLarga();
-  const menuUsuario = useMenuDoUsuario(telaLarga ? 'claro' : 'escuro');
+  const menuUsuario = useMenuDoUsuario();
   const sessao = useSessaoPortal();
   const time = ehTimeMacuxi(sessao);
   const menu = menuDaSessao(time);
@@ -250,7 +264,12 @@ function Shell({
         )}
 
         <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 md:px-8 md:pt-4">
-          {telaLarga && <div className="-mb-2 flex justify-end">{menuUsuario}</div>}
+          {/* o menu do usuário é sempre grafite (T-0216): na tela larga, sobre um fundo grafite no canto superior direito */}
+          {telaLarga && menuUsuario && (
+            <div className="-mb-2 flex justify-end">
+              <div className="rounded-xl bg-ink">{menuUsuario}</div>
+            </div>
+          )}
           {voltar && (
             <Link
               href={voltar.href}

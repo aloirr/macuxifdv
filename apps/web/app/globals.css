@@ -162,3 +162,8 @@
 .fv-map .leaflet-popup-content {
   margin: 10px 12px;
 }
+
+/* T-0216: o cabeçalho fixo do BKO (64 px) não cobre o alvo de uma âncora (ex.: `/parametros/<secao>#<ancora>`) */
+html:has([data-testid='cabecalho-bko']) {
+  scroll-padding-top: 4rem;
+}
