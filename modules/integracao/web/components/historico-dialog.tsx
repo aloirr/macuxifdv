@@ -17,6 +17,9 @@ import { ROTULO_ENTIDADE, rotuloDoLote, tomDoLote } from '../lib/apresentacao';
 import { falhouEm, horaDaFalha, textoComErro, textoLinhas, type LinhaEntidade } from '../lib/entidades';
 import { useCancelarLote } from '../lib/queries';
 
+/** Cabe `dd/mm hh:mm` (15 px, tabular-nums) mais o respiro da célula; a Situação fica com o que sobra. */
+const LARGURA_DATA = '120px';
+
 /**
  * Log da entidade, "Visualizar log" (RF-INT-04, T-0215): o histórico dos lotes recentes dela, "Ver erros" abre o log do lote e "Reprocessar os n lotes" refaz os que
  * podem ser refeitos (RN-INT-15). Lote em andamento leva "Cancelar", com confirmação.
@@ -47,41 +50,45 @@ export function HistoricoDialog({
     {
       id: 'recebido',
       titulo: 'Recebido',
-      largura: '16%',
-      celula: (l) => formatDataHoraCurta(l.recebido_em, tz),
+      // largura fixa: "30/11 14:48" em 15 px com algarismos de mesma largura cabe inteira, no diálogo de 720 px e na folha de 390 px
+      largura: LARGURA_DATA,
+      celula: (l) => <span className="tabular-nums whitespace-nowrap">{formatDataHoraCurta(l.recebido_em, tz)}</span>,
     },
     {
       id: 'falhou',
       titulo: 'Falhou',
-      largura: '14%',
+      prioridade: 2,
+      largura: LARGURA_DATA,
       celula: (l) => {
         const f = falhouEm(l);
-        return f ? horaDaFalha(f, l.recebido_em, tz) : '';
+        return f ? <span className="tabular-nums whitespace-nowrap">{horaDaFalha(f, l.recebido_em, tz)}</span> : '';
       },
     },
     {
       id: 'situacao',
       titulo: 'Situação',
-      largura: '24%',
       celula: (l) => <Badge tone={tomDoLote(l.status)}>{rotuloDoLote(l.status)}</Badge>,
     },
     {
       id: 'linhas',
       titulo: 'Linhas',
       numero: true,
-      largura: '16%',
+      prioridade: 2,
+      largura: '104px',
       celula: (l) => textoLinhas(l.status, l.recebidas, l.com_erro),
     },
     {
       id: 'comerro',
       titulo: 'Com erro',
       numero: true,
-      largura: '12%',
+      prioridade: 2,
+      largura: '72px',
       celula: (l) => textoComErro(l.status, l.com_erro),
     },
     {
       id: 'acoes',
       titulo: '',
+      largura: '92px',
       celula: (l) => (
         <span className="flex justify-end gap-3">
           {podeCancelarLote(l.status) && (
