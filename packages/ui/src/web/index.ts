@@ -54,3 +54,10 @@ export * from '../comum/aviso';
 // ordenarAcoesDaBarra, conferirBarraDeAcoes, BARRA_DE_ACOES)
 export * from '../comum/barra-de-acoes';
 export * from './barra-de-acoes';
+// T-0213: tela de cadastro do BKO (componentes.md §5.7).
+export * from './acoes-cadastro';
+export * from './rodape-fixo';
+export * from './janela-cadastro';
+export * from './confirmar-exclusao';
+export * from './lista-cadastro';
+export * from './cadastro';
