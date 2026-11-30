@@ -482,6 +482,15 @@ describe('T-0210: vendas do mês pelo tipo da meta (RN-CORE-20/21)', () => {
     expect(com.base_vendas).toBe('faturado');
   });
 
+  it('RN-CORE-21/RF-GES-07: GET /alertas apura as notas: membro de meta de faturamento com notas suficientes não gera ritmo_abaixo_meta', async () => {
+    const c = cenario();
+    await c.publicar([...diaDeVendas(c.relogio), meta(VENDEDOR, '2026-11', 1_000_000, iso(c.relogio, '08:00'), undefined, 'faturamento')]);
+    c.notas.push({ vendedor_id: VENDEDOR, cliente_id: CLIENTE_A, faturado_em: iso(c.relogio, '12:00'), valor_cents: 900_000, cancelado_cents: null, devolvido_cents: null });
+    c.relogio.avancar({ dias: 2 }); // quinta: 3º dia útil, amostra mínima atingida
+    const lista = ListaAlertas.parse(await c.chamar('GET', 'alertas', SUPERVISOR)).itens;
+    expect(lista.filter((a) => a.tipo === 'ritmo_abaixo_meta' && a.alvo_id === VENDEDOR)).toEqual([]);
+  });
+
   it('RN-CORE-21: sem meta de faturamento as vendas seguem por pedido aprovado', async () => {
     const c = cenario();
     await c.publicar(diaDeVendas(c.relogio));

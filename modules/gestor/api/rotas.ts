@@ -337,7 +337,7 @@ export function criarRotasGestor(repo: RepositorioGestor): RotaModulo[] {
         const q = ctx.query as AlertasQuery;
         const todos = (await alertasAtualizados(g, repo)).filter((a) => q.produtividade === '1' || !ehTipoProdutividade(a.tipo));
         return { itens: alertasDoEscopo(todos, g.escopo, { status: q.status, ativos: !q.status, modulos: g.modulos }), calculado_em: g.agora };
-      }),
+      }, true),
   };
 
   /** POST /v1/gestor/alertas/:id/dispensar — RF-GES-07 (supervisor/gerente); auditado (RN-AUD-01); idempotente. */

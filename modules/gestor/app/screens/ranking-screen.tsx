@@ -8,7 +8,7 @@ import { Banner, Cartao, Chip, colors, EstadoVazio, Loading, Screen, type as t }
 import { capitalize } from '@macuxi/comum/fuso';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { INDICADORES_RANKING, PERIODOS_RANKING, type IndicadorRanking, type PeriodoRanking, type RankingEquipe } from '../../contracts';
+import { baseDoRanking, INDICADORES_RANKING, PERIODOS_RANKING, type IndicadorRanking, type PeriodoRanking, type RankingEquipe } from '../../contracts';
 import { INDICADOR_ROTULO, PERIODO_ROTULO, valorDoIndicador } from '../lib/apresentacao';
 import { SeloFaixa } from '../components/selo-faixa';
 import { CAMINHO_EQUIPE } from '../rotas';
@@ -38,7 +38,7 @@ export default function RankingScreen() {
           <Chip key={i} testID={`ranking-indicador-${i}`} label={INDICADOR_ROTULO[i]} active={i === indicador} onPress={() => setIndicador(i)} />
         ))}
       </ScrollView>
-      {r?.ranking && (r.ranking.base_vendas ?? r.ranking.base_apuracao) ? <Text style={t.small}>{capitalize(BASE_APURACAO_ROTULO[(r.ranking.base_vendas ?? r.ranking.base_apuracao)!])}</Text> : null}
+      {r?.ranking && baseDoRanking(r.ranking) ? <Text style={t.small}>{capitalize(BASE_APURACAO_ROTULO[baseDoRanking(r.ranking)!])}</Text> : null}
       {r?.erro ? <Banner tone="danger">{r.erro}</Banner> : null}
       {!r ? <Loading /> : null}
       {r && !r.ranking ? <EstadoVazio icone="target" titulo="Sem ranking guardado" texto="Conecte-se à internet e escolha esta combinação de novo." /> : null}

@@ -6,6 +6,7 @@ import { EVENTOS_PROMOTOR } from '../../promotor/contracts';
 import { DEF_RESPOSTA_REGISTRADA } from '../../pesquisa/contracts';
 import { DEFINICAO_LICAO_CONCLUIDA, DEFINICAO_MEDALHA_CONQUISTADA } from '../../treinamento/contracts';
 import {
+  baseDoRanking,
   Alerta,
   ContextoPedidoEmNome,
   ESTADOS_APROVACAO_MOTIVO,
@@ -231,5 +232,13 @@ describe('ranking, alerta, aprovação e pedido em nome', () => {
   it('membro da equipe: perfil do SDK e superior opcional', () => {
     expect(MembroEquipe.safeParse({ id: u(1), nome: 'Ana', perfil: 'vendedor', superior_id: null, ativo: true }).success).toBe(true);
     expect(MembroEquipe.safeParse({ id: u(1), nome: 'Ana', perfil: 'diretor', superior_id: null, ativo: true }).success).toBe(false);
+  });
+});
+
+describe('baseDoRanking (RN-CORE-21)', () => {
+  it('RN-CORE-21: resposta nova usa base_vendas; antiga cai em base_apuracao; sem base devolve undefined', () => {
+    expect(baseDoRanking({ base_vendas: 'faturado', base_apuracao: 'aprovado' })).toBe('faturado');
+    expect(baseDoRanking({ base_apuracao: 'misto' })).toBe('misto');
+    expect(baseDoRanking({})).toBeUndefined();
   });
 });

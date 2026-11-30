@@ -1,6 +1,6 @@
 /** Ranking da equipe por indicador e período (RF-GES-03). Desempate total e documentado em docs/modulos/gestor/regras.md. */
 import { z } from 'zod';
-import { BaseApuracaoSchema } from '@macuxi/core/contracts';
+import { BaseApuracaoSchema, type BaseApuracao } from '@macuxi/core/contracts';
 import { InstanteUtc, IsoDate, PerfilContrato, PeriodoRanking, Uuid } from './base';
 
 export const INDICADORES_RANKING = [
@@ -48,3 +48,8 @@ export const RankingEquipe = z
   })
   .strict();
 export type RankingEquipe = z.infer<typeof RankingEquipe>;
+
+/** Base de apuração que o ranking mostra: `base_vendas` (Gestão novo) ou, na resposta antiga, `base_apuracao`; `undefined` quando não há base (indicador sem vendas). */
+export function baseDoRanking(r: { base_vendas?: BaseApuracao | undefined; base_apuracao?: BaseApuracao | undefined }): BaseApuracao | undefined {
+  return r.base_vendas ?? r.base_apuracao;
+}
