@@ -7,11 +7,13 @@ disable-model-invocation: true
 
 Conduza a funcionalidade: **$ARGUMENTS**
 
-1. Crie a tarefa `.coord/tarefas/T-nnnn.md` (modelo em `.coord/modelos/tarefa.md`) com critérios de aceite verificáveis e atualize `.coord/quadro.md`. Mostre-me o resumo (objetivo, critérios, módulos e agentes) e **aguarde meu OK**.
+1. O orquestrador encaminha ao gerente do projeto o objetivo, os limites e as decisões do Alexandre. O gerente registra a tarefa em `.coord/tarefas/T-nnnn.md` e atualiza `.coord/quadro.md`. Apresente objetivo, critérios, módulos e agentes. Quando o escopo ainda exigir aprovação, aguarde a decisão antes de implementar.
 2. `engenheiro-software`: desenho técnico e contratos (`docs/desenho/T-nnnn.md`, `.coord/contratos/`).
 3. `banco-dados`: schema e migração dos módulos afetados.
-4. Agentes dos módulos afetados (em paralelo só se independentes, máx. 3).
+4. O gerente delega as frentes aos donos de cada módulo. Paralelize caminhos independentes e reserve os dependentes para a ordem técnica. Respeite as vagas disponíveis e o limite aplicável ao lote. Inclua no briefing o mapa do Graphify e a exigência de consultar o mapa antes de explorar o código, inclusive para subagentes.
 5. `testes`: matriz de cenários e relatório critério → teste → resultado.
-6. `engenheiro-software`: revisão final. Havendo 🔴, devolva ao dono via recado e repita 4–6.
+6. Registre pareceres de Engenharia, Testes, Corretor de Redundâncias, UX e Marca na revisão da etapa. Para etapas sem superfície visual, UX e Marca registram a avaliação de aplicabilidade. Havendo 🔴, devolva ao dono via recado e revalide a revisão atualizada.
 7. `node scripts/coord.mjs pendencias` e `node scripts/coord.mjs verificar` sem pendências/violações.
-8. Feche a tarefa, atualize o quadro e me entregue: o que foi feito, como testar em 5 passos, premissas, pendências e a mensagem de commit sugerida (Conventional Commits em português). Não faça commit sem eu pedir.
+8. Aplique a skill `entrega` para PR e merge comuns automáticos após as verificações. Quando a tarefa exigir simulação, colha a aprovação da prévia antes do PR. Feche o quadro com o que entrou, o roteiro de teste, as premissas e as pendências.
+
+Agrupe as decisões que dependem do Alexandre em um único bloco curto, com a recomendação pronta para copiar e colar. Publique o recado e registre os IDs e as revisões no quadro e no diário para a troca de conta entre Codex e Claude. Indique o próximo marco e sua previsão em Manaus. Quando a previsão estiver indefinida, indique a dependência que precisa ser resolvida.
