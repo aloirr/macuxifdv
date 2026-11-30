@@ -82,7 +82,12 @@ table.t .n { text-align: right; }
 table.t .q { white-space: normal; min-width: 150px; }
 table.t .nome { font-weight: 600; }
 table.t .fx { position: sticky; z-index: 2; }
-.rola table.t .fx-borda { box-shadow: 8px 0 8px -8px rgba(22, 32, 42, 0.25); }
+.rola:not(.sombras) table.t .fx-borda, .sombras.rolada table.t .fx-borda { box-shadow: 8px 0 8px -8px rgba(22, 32, 42, 0.25); }
+/* Pedidos (S2 com rolagem): sombra na borda da área presa só com a tabela rolada, e na borda direita da tabela enquanto há colunas à direita */
+.moldura-rolagem { position: relative; margin: 0 -16px; }
+.moldura-rolagem > .rolagem { margin: 0; }
+.moldura-rolagem::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 14px; z-index: 3; pointer-events: none; background: linear-gradient(to left, rgba(22, 32, 42, 0.22), rgba(22, 32, 42, 0)); opacity: 0; }
+.moldura-rolagem.mais-dir::after { opacity: 1; }
 .rola table.t .fx-dir { box-shadow: -8px 0 8px -8px rgba(22, 32, 42, 0.25); }
 table.t .acoes { width: 1%; padding-top: 4px; padding-bottom: 4px; }
 table.t .acao-p { padding-right: 0; }
@@ -135,7 +140,7 @@ table.t.densa td:last-child, table.t.densa th:last-child { padding-left: 2px; pa
   .filtros .duas-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1 1 100%; min-width: 0; }
   .filtros .duas-datas .rot { width: auto; }
   .painel { padding: 12px; }
-  .rolagem { margin: 0 -12px; }
+  .rolagem, .moldura-rolagem { margin: 0 -12px; }
   table.t th:first-child, table.t td:first-child { padding-left: 12px; }
   table.t th:last-child, table.t td:last-child { padding-right: 8px; }
   table.t th, table.t td { padding-left: 8px; padding-right: 8px; }

@@ -40,7 +40,7 @@ const mono = (t) => `<span class="mono">${t}</span>`;
  * linhas: [{ c: [células], p (ação principal), x (extra), m (menu "⋯" a 390 px), esm (esmaecida) }]. Com `cadastro`, as ações
  * do padrão T-0213 (Editar + Ações ▾) a partir de 768 px e o "⋯" preso à direita a 390 px.
  */
-function tabela(cols, linhas, { cadastro = false, rotulo = '', densa = false } = {}) {
+function tabela(cols, linhas, { cadastro = false, rotulo = '', densa = false, sombras = false } = {}) {
   const cls = (c) => [c.n ? 'n' : '', c.q ? 'q' : '', c.fe ? 'fe' : '', c.soLargo ? 'so-largo' : '', c.fd ? 'fd' : '', c.nome ? 'nome' : ''].filter(Boolean).join(' ');
   const th = cols.map((c) => `<th class="${cls(c)}" scope="col">${c.t}</th>`).join('');
   const tha = cadastro ? '<th class="acoes acao-p"><span style="position:absolute;left:-9999px">Ações</span></th><th class="acoes acao-x"></th><th class="acoes acao-m fdm"></th>' : '';
@@ -51,11 +51,14 @@ function tabela(cols, linhas, { cadastro = false, rotulo = '', densa = false } =
       return `<tr${l.esm ? ' class="esmaecida"' : ''}>${tds}${ac}</tr>`;
     })
     .join('');
-  return `<div class="rolagem"><table class="t${densa ? ' densa' : ''}"><caption style="position:absolute;left:-9999px">${rotulo}</caption><thead><tr>${th}${tha}</tr></thead><tbody>${tb}</tbody></table></div>`;
+  const t = `<div class="rolagem${sombras ? ' sombras' : ''}"><table class="t${densa ? ' densa' : ''}"><caption style="position:absolute;left:-9999px">${rotulo}</caption><thead><tr>${th}${tha}</tr></thead><tbody>${tb}</tbody></table></div>`;
+  return sombras ? `<div class="moldura-rolagem">${t}</div>` : t;
 }
 
 /* Prende as colunas: `fe` sempre à esquerda; `fd` à direita a partir de 768 px; `fdm` à direita só abaixo de 768 px. */
-const SCRIPT_FIXAS = `(()=>{const movel=innerWidth<768;for(const t of document.querySelectorAll('table.t')){const r=t.parentElement;r.classList.toggle('rola',r.scrollWidth>r.clientWidth);for(const tr of t.rows){const cs=[...tr.cells];let x=0,ult=null;for(const c of cs){if(!c.classList.contains('fe'))break;if(movel&&c.classList.contains('so-largo')){c.classList.remove('fx');c.style.left='';continue;}c.classList.add('fx');c.style.left=x+'px';x+=c.offsetWidth;ult=c;}if(ult)ult.classList.add('fx-borda');let y=0,pri=null;for(const c of cs.reverse()){const d=movel?c.classList.contains('fdm'):c.classList.contains('fd');if(!d){if(c.offsetWidth===0)continue;break;}c.classList.add('fx');c.style.right=y+'px';y+=c.offsetWidth;pri=c;}if(pri)pri.classList.add('fx-dir');}}})();`;
+/* Com `sombras` (Pedidos, S2 aprovado com rolagem): as `fe` ficam presas mesmo sem ser vizinhas (Cliente encosta em Número ao rolar),
+   a sombra fica na borda direita da área presa quando a tabela foi rolada e na borda direita da tabela enquanto há colunas à direita. */
+const SCRIPT_FIXAS = `(()=>{const movel=innerWidth<768;for(const t of document.querySelectorAll('table.t')){const r=t.parentElement;const so=r.classList.contains('sombras');r.classList.toggle('rola',r.scrollWidth>r.clientWidth);for(const tr of t.rows){const cs=[...tr.cells];let x=0,ult=null;for(const c of cs){if(!c.classList.contains('fe')){if(so)continue;break;}if(movel&&c.classList.contains('so-largo')){c.classList.remove('fx');c.style.left='';continue;}c.classList.add('fx');c.style.left=x+'px';x+=c.offsetWidth;ult=c;}if(ult&&!so)ult.classList.add('fx-borda');let y=0,pri=null;for(const c of cs.reverse()){const d=movel?c.classList.contains('fdm'):c.classList.contains('fd');if(!d){if(c.offsetWidth===0)continue;break;}c.classList.add('fx');c.style.right=y+'px';y+=c.offsetWidth;pri=c;}if(pri)pri.classList.add('fx-dir');}if(so){const sombra=()=>{const L=r.getBoundingClientRect().left;r.classList.toggle('rolada',r.scrollLeft>0);r.parentElement.classList.toggle('mais-dir',r.scrollLeft+r.clientWidth<r.scrollWidth-1);for(const tr of t.rows){let b=null;for(const c of tr.cells){if(!c.classList.contains('fx'))continue;c.classList.remove('fx-borda');if(Math.abs(c.getBoundingClientRect().left-L-parseFloat(c.style.left))<1)b=c;}if(b)b.classList.add('fx-borda');}};r.addEventListener('scroll',sombra);r.__sombra=sombra;sombra();}}})();`;
 
 /* ---------- menu do BKO (T-0214) ---------- */
 const OPERACAO = {
@@ -295,11 +298,11 @@ const pedidosCorpo =
     '',
     tabela(
       [
-        { t: 'Filial', fe: 1, soLargo: 1 },
+        { t: 'Filial', fe: 1 },
         { t: 'Número', fe: 1 },
         { t: 'Data' },
         { t: 'Cód. cliente' },
-        { t: 'Cliente', q: 1 },
+        { t: 'Cliente', q: 1, fe: 1 },
         { t: 'Cód. vendedor' },
         { t: 'Vendedor', q: 1 },
         { t: 'Vlr. tabela', n: 1 },
@@ -311,8 +314,8 @@ const pedidosCorpo =
         { t: 'Acrésc. R$', n: 1 },
         { t: 'Total', n: 1 },
         { t: 'Condição', q: 1 },
-        { t: 'Situação', fd: 1 },
-        { t: '<span style="position:absolute;left:-9999px">Ações</span>', fd: 1 },
+        { t: 'Situação' },
+        { t: '<span style="position:absolute;left:-9999px">Ações</span>' },
       ],
       PEDIDOS.map((p) => {
         const k = composicao(p);
@@ -320,14 +323,14 @@ const pedidosCorpo =
           c: [p[0], p[1], p[2], p[3], p[4], p[5], p[6], brl(k.tabela), comSinal(k.financPct), comSinal(k.financ), num2(k.descPct), num2(k.desc), num2(k.acrescPct), num2(k.acresc), `<b>${brl(k.total)}</b>`, p[11], selo(p[12][0], p[12][1]), p[13] ? mais(`Ações do pedido ${p[1]}`) : ''],
         };
       }),
-      { rotulo: 'Pedidos', densa: true },
+      { rotulo: 'Pedidos', densa: true, sombras: true },
     ),
   );
 telas['item9-pedidos'] = documento({ grupo: 'Operação', item: 'Pedidos', corpo: pedidosCorpo, rodape: '<button class="btn sec">Exportar CSV</button>' });
 
 /* ---------- gravação e capturas ---------- */
 for (const [nome, html] of Object.entries(telas)) writeFileSync(join(AQUI, `${nome}.html`), html);
-/* A 390 px, também a lista rolada de lado: Código e Nome ficam presos, o resto passa por baixo. */
+/* A 390 px, também a lista rolada de lado: as colunas presas ficam, o resto passa por baixo (Pedidos também a 1366). */
 const ROLADAS = new Set(['item4-usuarios', 'item9-pedidos']);
 const navegador = await abrirNavegador();
 const problemas = [];
@@ -360,6 +363,7 @@ async function capturar(nome, largura, rolada = false) {
         const presa = ths.filter((t) => t.classList.contains('fx') && t.style.left !== '').pop();
         const alvo = ths.slice(ths.indexOf(presa) + 1).filter((t) => !t.classList.contains('fx'))[1];
         for (let i = 0; i < 4; i++) r.scrollLeft += alvo.getBoundingClientRect().left - presa.getBoundingClientRect().right;
+        r.__sombra?.();
       }),
     );
   await p.screenshot({ path: join(AQUI, `${nome}${rolada ? '-rolada' : ''}-${largura}.png`), fullPage: true });
@@ -369,6 +373,7 @@ const SCRIPT_FIXAS_RECALC = SCRIPT_FIXAS;
 for (const nome of Object.keys(telas)) {
   for (const largura of [1366, 390]) await capturar(nome, largura);
   if (ROLADAS.has(nome)) await capturar(nome, 390, true);
+  if (nome === 'item9-pedidos') await capturar(nome, 1366, true);
 }
 await navegador.close();
 if (problemas.length) {
