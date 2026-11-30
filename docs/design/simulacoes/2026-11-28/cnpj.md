@@ -10,10 +10,10 @@
 |---|---|
 | `cnpj-campo-1-valido-390.png` | Campo, Novo cliente: CNPJ válido com máscara `00.000.000/0000-00`. Sem selo nem texto de "válido" |
 | `cnpj-campo-2-invalido-390.png` | Campo: dígito verificador errado, borda vermelha e "CNPJ inválido" ao sair do campo |
-| `cnpj-campo-3-vazio-incompleto-390.png` | Campo, ficha depois de salvar sem CNPJ: etiqueta "Cadastro incompleto" e a linha automática em Observações |
+| `cnpj-campo-3-vazio-incompleto-390.png` | Campo, ficha depois de salvar sem CNPJ: a ficha mostra só a linha automática no topo de Observações, sem etiqueta |
 | `cnpj-bko-1-valido-1366.png` | BKO, Clientes › Novo cliente: o CNPJ é o 1º campo, e Cancelar e Salvar ficam juntos embaixo, à direita |
 | `cnpj-bko-2-invalido-1366.png` | BKO: CNPJ inválido |
-| `cnpj-bko-3-vazio-incompleto-1366.png` | BKO, cliente salvo sem CNPJ: etiqueta no título e a linha automática no topo de Observações, acima do texto digitado |
+| `cnpj-bko-3-vazio-incompleto-1366.png` | BKO, cliente salvo sem CNPJ: a ficha mostra só a linha automática no topo de Observações, acima do texto digitado, sem etiqueta no título |
 
 ## Regras de tela de 27/11
 - Um campo só, "CPF/CNPJ", o mesmo rótulo de hoje. A máscara segue o número de dígitos: até 11 é CPF, de 12 a 14 é CNPJ.

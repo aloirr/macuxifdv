@@ -63,7 +63,6 @@ function fichaCampo() {
 <div class="st"><span>09:42</span><span>4G</span></div>
 <div class="fx"><span class="v">‹ Clientes</span><h1>Mercado Bom Preço</h1><span class="s">Mercado Bom Preço Ltda · Manaus/AM</span></div>
 <div class="corpo">
-<span class="tag">Cadastro incompleto</span>
 <div class="cx"><div class="tl"><span>CPF/CNPJ</span><span>—</span></div><div class="tl"><span>Endereço</span><span>Rua Exemplo, 100 · Manaus/AM</span></div></div>
 <span class="tit">Observações</span>
 <div class="cx obs"><b>${AUTO}</b></div>
@@ -103,7 +102,7 @@ function bko(nome, doc, estado) {
   const incompleto = estado === 'vazio';
   const cls = estado === 'erro' ? 'in erro' : estado === 'foco' ? 'in foco' : 'in';
   const valorDoc = doc || '<span class="ph">00.000.000/0000-00</span>';
-  const titulo = incompleto ? '<div><h1>Mercado Bom Preço</h1><small>Cliente · cód. FDV 000231</small></div><span class="tag">Cadastro incompleto</span>' : '<h1>Novo cliente</h1>';
+  const titulo = incompleto ? '<div><h1>Mercado Bom Preço</h1><small>Cliente · cód. FDV 000231</small></div>' : '<h1>Novo cliente</h1>';
   const obs = incompleto ? `<b>${AUTO}</b>Receber só pela manhã.` : '<span class="ph">Opcional</span>';
   const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0203 · BKO · ${nome}</title><style>${CSS_BKO}</style><body>
 <nav class="menu"><b>Distribuidora Exemplo</b><span class="g">Vendas</span><span>Pedidos</span><span class="on">Clientes</span><span>Catálogo</span><span class="g">Equipe</span><span>Vendedores</span></nav>
