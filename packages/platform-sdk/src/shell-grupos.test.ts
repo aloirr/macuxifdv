@@ -10,6 +10,7 @@ import {
   criarShell,
   definirModuloShell,
   grupoDoMenu,
+  GRUPO_MENU_NO_TOPO,
   GRUPOS_MENU,
   ROTULO_GRUPO_MENU,
   ROTULO_SECAO_PARAMETROS,
@@ -50,9 +51,14 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
     ]);
   });
 
-  it('D1: alfabético com Parâmetros e Sistema fixos no fim, nesta ordem (aceita o grupo "Mais" do shell)', () => {
-    const grupos = [...GRUPOS_MENU.map((id) => ({ id: id as string, titulo: ROTULO_GRUPO_MENU[id] })), { id: 'mais', titulo: 'Mais' }];
+  it('T-0223: totalmente alfabético, só o Início no topo (aceita o grupo "Mais" do shell)', () => {
+    const grupos = [
+      ...GRUPOS_MENU.map((id) => ({ id: id as string, titulo: ROTULO_GRUPO_MENU[id] })),
+      { id: 'mais', titulo: 'Mais' },
+      { id: GRUPO_MENU_NO_TOPO, titulo: 'Início' },
+    ];
     expect(grupos.sort(compararGrupoMenu).map((g) => g.titulo)).toEqual([
+      'Início',
       'Acesso',
       'Análise',
       'Cadastros',
@@ -61,12 +67,12 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
       'Conteúdo de campo',
       'Mais',
       'Operação',
+      'Parâmetros',
       'Pesquisa',
       'Produtos',
+      'Sistema',
       'Trade',
       'Treinamento',
-      'Parâmetros',
-      'Sistema',
     ]);
   });
 
