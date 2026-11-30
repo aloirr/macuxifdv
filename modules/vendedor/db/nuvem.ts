@@ -90,7 +90,7 @@ export const pedido = vendedor.table('pedido', {
   vendedor_id: uuid('vendedor_id').notNull(),
   autor_id: uuid('autor_id').notNull(),
   status: text('status', { enum: ORDER_STATUSES }).notNull().default('draft'),
-  // --- 0117 (T-0214, ADR 0081, RN-CORE-88): fotografia da hierarquia do vendedor, gravada na 1ª recepção e nunca mais mudada ---
+  // --- 0116 (T-0214, ADR 0081, RN-CORE-88): fotografia da hierarquia do vendedor, gravada na 1ª recepção e nunca mais mudada ---
   /** Supervisor do vendedor no momento (retrato sem FK: core.usuario é de outro schema). Fora do pull e do push do app. */
   supervisor_id: uuid('supervisor_id'),
   /** Gerente herdado do vendedor no momento (retrato sem FK). Fora do pull e do push do app. */

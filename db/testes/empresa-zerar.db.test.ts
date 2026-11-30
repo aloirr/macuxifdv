@@ -2,7 +2,7 @@
  * 0100 — "Zerar dados" da empresa (v1.0.31; ADR 0068; desenho docs/desenho/empresa-zerar.md §4, §5 e §11; RN-PLA-12).
  * Dicionário: docs/banco/plataforma.md ("Zerar dados da empresa (0100)"). O que o BANCO garante:
  * - a empresa inteira (entidades nulo) = o resultado do #675 nos dados de scripts/producao/teste/limpar-cadastros-dados.sql: o
- *   retrato fixo RETRATO_675 (ordem, tabela, modo e linhas, tirado da rotina do #675 em f2556d68) e a cópia de cada linha;
+ *   retrato fixo RETRATO_675 (ordem, tabela, modo e linhas, tirado da rotina do #675 em f2556d68; + core.carteira_movimento da 0115) e a cópia de cada linha;
  * - por entidade: as raízes do mapa, a cascata (o pedido que perde item sai inteiro), o Hub (lote, registro_atual e cursor) de
  *   toda entidade afetada, pedida ou caída pela cascata; as entidades não afetadas intactas;
  * - ficam usuários administradores, perfis, credenciais, conectores, plano, licenças e parâmetros; o outro tenant fica intacto;
@@ -99,7 +99,7 @@ const RETRATO_675 = `
 100 catalogo.produto_midia soft 1 | 100 catalogo.produto_no soft 1 | 100 catalogo.produto_referencia soft 2
 100 catalogo.produto_relacao soft 3 | 100 catalogo.tabela_escalonada soft 3 | 100 catalogo.tabela_preco soft 2
 100 catalogo.tabela_preco_item soft 7 | 100 catalogo.uso_ia soft 1 | 100 core.ausencia_usuario soft 1
-100 core.carteira soft 10 | 100 core.cliente soft 6 | 100 core.cliente_endereco soft 6 | 100 core.deslocamento_dia soft 1
+100 core.carteira soft 10 | 100 core.carteira_movimento soft 1 | 100 core.cliente soft 6 | 100 core.cliente_endereco soft 6 | 100 core.deslocamento_dia soft 1
 100 core.dispositivo soft 2 | 100 core.indicador_diario soft 1 | 100 core.meta soft 6 | 100 core.nota_erp soft 3
 100 core.notificacao soft 8 | 100 core.ponto_trajeto soft 1 | 100 core.produto soft 7 | 100 core.produto_unidade soft 8
 100 core.rota soft 3 | 100 core.rota_parada soft 4 | 100 core.sessao soft 2 | 100 core.tarefa_destinatario soft 1

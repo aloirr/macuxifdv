@@ -1,9 +1,9 @@
--- 0116_core_hierarquia_superior_acesso_carteira (up) — v1.0.46, T-0214. Decisão: ADR 0081
+-- 0115_core_hierarquia_superior_acesso_carteira (up) — v1.0.46, T-0214. Decisão: ADR 0081
 -- (docs/decisoes/0081-hierarquia-por-superior-imediato-e-acesso-ao-sistema.md); desenho docs/desenho/T-0214.md §3.1.
 -- RN-CORE-83 (superior imediato), RN-CORE-84 (gerente herdado), RN-CORE-85 (acessa o sistema), RN-CORE-87 (histórico da
 -- carteira), RN-CORE-88 (fotografia na meta); mantém RN-CORE-04, RN-CORE-35, RN-CORE-56 e RN-PLA-02/04.
--- Dicionário: docs/banco/hierarquia-superior.md. Teste: db/testes/hierarquia-superior.db.test.ts. Diagnóstico:
--- db/scripts/diagnostico-0116.sql.
+-- Dicionário: docs/banco/core.md e docs/banco/plataforma.md ("0115"). Teste: db/testes/hierarquia-superior.db.test.ts. Diagnóstico:
+-- db/scripts/diagnostico-0115.sql.
 --
 -- 1. core.usuario.superior_id (uuid nulo): FONTE da hierarquia. FK composta usuario_superior_fk (mesmo tenant), CHECK
 --    usuario_superior_nao_proprio, índice usuario_superior_ix (tenant_id, superior_id) dos vivos. Os cargos aceitos como
@@ -13,13 +13,13 @@
 --    Backfill sem perda: a derivação da view da 0069 (core.superior_pela_equipe): quem chefia equipe viva e ativa (a de menor
 --    id) -> o responsável da equipe-pai viva dela; os demais -> o responsável da equipe viva de equipe_id; nunca o próprio.
 --    Ciclo herdado de equipes (dado corrompido): o superior do membro de menor id do ciclo fica nulo (raise notice com a
---    contagem; a consulta 2 do diagnóstico lista). A view antiga fica guardada em public.hierarquia_conferencia_0116 (conferência;
+--    contagem; a consulta 2 do diagnóstico lista). A view antiga fica guardada em public.hierarquia_conferencia_0115 (conferência;
 --    sai numa migração futura) e as diferenças com a nova saem na consulta 1 do diagnóstico. A migração NÃO para por diferença.
 -- 2. core.usuario.acessa_sistema (boolean not null default true): sem acesso não entra (app, BKO, portal), não conta licença
 --    nem como admin. Backfill: false só para quem nunca entrou e não tem como entrar sem ação do admin (sem senha, sem senha
 --    temporária, sem último login e sem convite vivo), exceto quem hoje conta como admin com a gestão do acesso (último admin).
 --    Os 2 backfills não mexem em updated_at (gatilho usuario_updated_at desligado só nos UPDATEs): o aparelho não puxa todos os
---    usuários de novo por causa da 0116; o Core anda o updated_at quando passar a mandar superior_id no sync (etapa B).
+--    usuários de novo por causa da 0115; o Core anda o updated_at quando passar a mandar superior_id no sync (etapa B).
 -- 3. Projeção core.equipe <- superior_id (I1 a I4 do desenho), conferida no COMMIT por gatilhos de restrição ADIADOS
 --    (SECURITY DEFINER, como os da 0069: o COMMIT de uma sa_* do macuxi_portal não tem acesso a core):
 --      usuario_projetar_hierarquia        core.usuario: insert; update de superior_id, perfil, ativo, deleted_at (equipe_id
@@ -61,7 +61,7 @@
 --    operacao_id, cliente, usuario, papel, efeito) = idempotência; índices por cliente, por usuário (ocorrido_em desc) e por
 --    operação. RLS forçado (isolamento_tenant, manutencao, leitura); macuxi_app só SELECT e INSERT (imutável). Fora do sync.
 --    Backfill: cada core.carteira vira 'entrou' em coalesce(inicio, created_at) e a apagada também 'saiu' em deleted_at;
---    operacao 'migracao', origem 'sistema', operacao_id = uuid_de_chave(tenant:migracao-0116:carteira.id).
+--    operacao 'migracao', origem 'sistema', operacao_id = uuid_de_chave(tenant:migracao-0115:carteira.id).
 -- 6. core.meta.supervisor_id e gerente_id (uuid nulos, FKs compostas para core.usuario; índices meta_supervisor_ix e
 --    meta_gerente_ix dos vivos): fotografia (RN-CORE-88). Backfill das metas vivas pela hierarquia do dia (fotografia_da_
 --    hierarquia), sem mexer em updated_at (meta_updated_at desligado só no UPDATE). Fora do pull do app.
@@ -74,11 +74,11 @@
 -- macuxi_leitura: SELECT nas 2 colunas novas de core.usuario (SELECT por coluna desde a 0078) e em core.carteira_movimento.
 -- Volume: usuários por tenant em centenas (cadeia de até 10); movimentos = 1 a 2 por vínculo da carteira + as operações.
 --
--- Caminho de volta: 0116_core_hierarquia_superior_acesso_carteira.down.sql — apaga os gatilhos e as funções da projeção e da
+-- Caminho de volta: 0115_core_hierarquia_superior_acesso_carteira.down.sql — apaga os gatilhos e as funções da projeção e da
 -- tradução, volta usuario_conferir_promotor (0069), a view (0069), licencas_em_uso, usuario_admin_com_gestao e
 -- usuario_conferir_acesso (0109) e usuario_entra_no_portal (0046) aos textos de antes; apaga core.carteira_movimento (o
 -- HISTÓRICO NOVO SE PERDE: o que veio da migração é refeito no próximo up; o gravado pela API não volta), a tabela de
--- conferência (public.hierarquia_conferencia_0116), as colunas da meta e as 2 colunas de core.usuario. core.equipe e equipe_id ficam como estão: a projeção os
+-- conferência (public.hierarquia_conferencia_0115), as colunas da meta e as 2 colunas de core.usuario. core.equipe e equipe_id ficam como estão: a projeção os
 -- manteve coerentes, então o modelo da 0069 volta a funcionar sem perda. Volte antes o código do Core que lê as colunas novas.
 
 -- 0. Conferências adiadas pendentes rodam agora (ALTER TABLE recusa tabela com evento de gatilho pendente, 55006) ---------------
@@ -173,7 +173,7 @@ revoke all on function core.situacao_da_cadeia(uuid, uuid) from public;
 -- Drizzle, fora da fixture), sem acesso de nenhum papel da aplicação; só o admin lê (diagnóstico). A coluna da empresa é
 -- empresa_id, e não tenant_id, de propósito: o backup e a exclusão do tenant (0072) e os testes de vazamento descobrem as
 -- tabelas pela coluna tenant_id, e esta não é dado do tenant
-create table public.hierarquia_conferencia_0116 (
+create table public.hierarquia_conferencia_0115 (
   empresa_id     uuid not null,
   usuario_id     uuid not null,
   supervisor_id  uuid,
@@ -181,11 +181,11 @@ create table public.hierarquia_conferencia_0116 (
   guardada_em    timestamptz not null default now(),
   primary key (empresa_id, usuario_id)
 );
-revoke all on public.hierarquia_conferencia_0116 from public;
-comment on table public.hierarquia_conferencia_0116 is
-  'Conferência da 0116 (T-0214, ADR 0081): supervisor_id e gerente_id da core.v_usuario_hierarquia da 0069 no dia da migração. Lida só pelo db/scripts/diagnostico-0116.sql; sai numa migração futura.';
+revoke all on public.hierarquia_conferencia_0115 from public;
+comment on table public.hierarquia_conferencia_0115 is
+  'Conferência da 0115 (T-0214, ADR 0081): supervisor_id e gerente_id da core.v_usuario_hierarquia da 0069 no dia da migração. Lida só pelo db/scripts/diagnostico-0115.sql; sai numa migração futura.';
 
-insert into public.hierarquia_conferencia_0116 (empresa_id, usuario_id, supervisor_id, gerente_id)
+insert into public.hierarquia_conferencia_0115 (empresa_id, usuario_id, supervisor_id, gerente_id)
 select h.tenant_id, h.usuario_id, h.supervisor_id, h.gerente_id
   from core.v_usuario_hierarquia h;
 
@@ -213,7 +213,7 @@ begin
     v_n := v_n + 1;
   end loop;
   if v_n > 0 then
-    raise notice '0116: % superior(es) nulo(s) para desfazer ciclo da árvore de equipes (diagnostico-0116.sql, consulta 2)', v_n;
+    raise notice '0115: % superior(es) nulo(s) para desfazer ciclo da árvore de equipes (diagnostico-0115.sql, consulta 2)', v_n;
   end if;
 end
 $$;
@@ -283,7 +283,7 @@ select u.tenant_id,
   ) h on true
  where u.deleted_at is null;
 comment on view core.v_usuario_hierarquia is
-  'Cargo e hierarquia do usuário (0069; desde a 0116, ADR 0081, pela coluna core.usuario.superior_id): cargo do perfil único; equipe e nome da equipe (projeção); supervisor_id (vendedor e promotor: o superior imediato quando o cargo dele é supervisor); gerente_id (o gerente herdado, RN-CORE-84: o 1º de cargo gerente, vivo, subindo pelos superiores); updated_at (usuário, perfil, equipe e cadeia de superiores); superior_id e acessa_sistema. security_invoker: RLS das tabelas.';
+  'Cargo e hierarquia do usuário (0069; desde a 0115, ADR 0081, pela coluna core.usuario.superior_id): cargo do perfil único; equipe e nome da equipe (projeção); supervisor_id (vendedor e promotor: o superior imediato quando o cargo dele é supervisor); gerente_id (o gerente herdado, RN-CORE-84: o 1º de cargo gerente, vivo, subindo pelos superiores); updated_at (usuário, perfil, equipe e cadeia de superiores); superior_id e acessa_sistema. security_invoker: RLS das tabelas.';
 grant select on core.v_usuario_hierarquia to macuxi_app;
 
 -- fotografia da hierarquia do usuário (RN-CORE-88): a mesma regra para pedido, meta e nota (e para os backfills)
@@ -473,7 +473,7 @@ begin
   if not exists (select 1 from plataforma.tenant t where t.id = p_tenant) then
     return;
   end if;
-  -- 0116: tenant sem promotor vivo e ativo = nada a conferir (a conferência lê a view, que sobe a cadeia de superiores)
+  -- 0115: tenant sem promotor vivo e ativo = nada a conferir (a conferência lê a view, que sobe a cadeia de superiores)
   if not exists (select 1 from core.usuario u
                    join plataforma.usuario_perfil up on up.tenant_id = u.tenant_id and up.usuario_id = u.id and up.deleted_at is null
                    join plataforma.perfil p on p.tenant_id = up.tenant_id and p.id = up.perfil_id and p.cargo = 'promotor'
@@ -567,7 +567,7 @@ grant select on core.carteira_movimento to macuxi_leitura;
 create policy leitura on core.carteira_movimento for select to macuxi_leitura using (tenant_id = plataforma.tenant_atual());
 
 insert into core.carteira_movimento (tenant_id, operacao_id, operacao, origem, cliente_id, usuario_id, papel, efeito, ocorrido_em)
-select c.tenant_id, plataforma.uuid_de_chave(c.tenant_id::text || ':migracao-0116:' || c.id::text), 'migracao', 'sistema',
+select c.tenant_id, plataforma.uuid_de_chave(c.tenant_id::text || ':migracao-0115:' || c.id::text), 'migracao', 'sistema',
        c.cliente_id, c.usuario_id, c.papel, x.efeito, x.ocorrido_em
   from core.carteira c
  cross join lateral (
@@ -737,13 +737,13 @@ begin
      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                       where a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner);
   if v_n <> 4 then
-    raise exception '0116: % de 4 funções de conferência DEFINER com search_path fixo e EXECUTE só do dono', v_n using errcode = '42501';
+    raise exception '0115: % de 4 funções de conferência DEFINER com search_path fixo e EXECUTE só do dono', v_n using errcode = '42501';
   end if;
   if (select count(*) from pg_proc p
        where p.oid in ('core.hierarquia_projetar()'::regprocedure, 'core.usuario_hierarquia_legado()'::regprocedure,
                        'core.equipe_hierarquia_legado()'::regprocedure)
          and p.prosecdef and p.proconfig @> array['search_path=pg_catalog, core, plataforma, pg_temp']) <> 3 then
-    raise exception '0116: funções de gatilho da hierarquia sem SECURITY DEFINER ou sem search_path fixo' using errcode = '42501';
+    raise exception '0115: funções de gatilho da hierarquia sem SECURITY DEFINER ou sem search_path fixo' using errcode = '42501';
   end if;
   if exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
               where p.oid in ('core.hierarquia_projetar()'::regprocedure, 'core.projetar_hierarquia(uuid, uuid[])'::regprocedure,
@@ -751,7 +751,7 @@ begin
                               'core.situacao_da_cadeia(uuid, uuid)'::regprocedure, 'core.superior_pela_equipe(uuid, uuid, uuid)'::regprocedure,
                               'core.equipe_chefiada_por(uuid, uuid)'::regprocedure)
                 and a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner) then
-    raise exception '0116: função interna da hierarquia com EXECUTE além do dono' using errcode = '42501';
+    raise exception '0115: função interna da hierarquia com EXECUTE além do dono' using errcode = '42501';
   end if;
 end
 $$;

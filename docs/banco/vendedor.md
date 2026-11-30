@@ -494,7 +494,7 @@ O FDV não calcula imposto (decisão 63 A): guarda o ICMS-ST e o IPI que o ERP m
 - **Volta** (`.down.sql`): tira os 4 checks e as 4 colunas (os valores voltam no próximo retorno do ERP). Volte antes o código
   do Vendedor e da Integração que lê ou grava as colunas. Teste: `db/testes/pedido-st-ipi.db.test.ts`.
 
-## 0117 — fotografia da hierarquia no pedido (`0117_vendedor_pedido_fotografia_e_empresa_no_bko`; T-0214, ADR 0081, RN-CORE-88)
+## 0116 — fotografia da hierarquia no pedido (`0116_vendedor_pedido_fotografia_e_empresa_no_bko`; T-0214, ADR 0081, RN-CORE-88)
 O pedido guarda o supervisor e o gerente do vendedor **do momento** em que o servidor o recebe pela primeira vez; reenvio,
 aprovação, faturamento e troca de hierarquia não mexem (a nota do ERP copia o trio do pedido, H3).
 
@@ -507,5 +507,5 @@ aprovação, faturamento e troca de hierarquia não mexem (a nota do ERP copia o
   pedido grava sem fotografia e nunca falha. Fora do pull e do push do app; Drizzle `pedido.supervisor_id`/`gerente_id`.
 - Backfill: todos os pedidos pela `core.fotografia_da_hierarquia` do `vendedor_id` (hierarquia do dia da migração), sem andar
   `updated_at` (nenhum pedido volta ao aparelho). Única leitura entre schemas, e é da migração.
-- **Volta** (`.down.sql`): apaga as 2 colunas e os índices (perde a fotografia). Dicionário completo da 0116/0117:
-  `docs/banco/hierarquia-superior.md`. Teste: `db/testes/hierarquia-superior.db.test.ts`.
+- **Volta** (`.down.sql`): apaga as 2 colunas e os índices (perde a fotografia). O resto da 0115/0116 está em
+  [core.md](core.md) e [plataforma.md](plataforma.md). Teste: `db/testes/hierarquia-superior.db.test.ts`.

@@ -180,7 +180,7 @@ export const TABELAS_FORA_DO_SYNC = [
   'integracao.coleta_execucao',
   /** 0096 (v1.0.27, RF-CORE-10): fila do pré-cadastro recebido para o ERP; só a API. */
   'integracao.cliente_fila_erp',
-  /** 0116 (T-0214, ADR 0081, RN-CORE-87): histórico da carteira, só acréscimo; o aparelho recebe a carteira por core.carteira. */
+  /** 0115 (T-0214, ADR 0081, RN-CORE-87): histórico da carteira, só acréscimo; o aparelho recebe a carteira por core.carteira. */
   'core.carteira_movimento',
 ] as const;
 
@@ -190,18 +190,4 @@ export const TABELAS_FORA_DO_SYNC = [
  * Vazia desde a T-0070 (vendedor.pedido_item, 0018, ganhou espelho em modules/vendedor/db/nuvem.ts); core.cliente_foto.vigente
  * (0110, T-0200) entrou no espelho no mesmo lote da migração.
  */
-export const COLUNAS_SEM_ESPELHO_DRIZZLE: Readonly<Record<string, readonly string[]>> = {
-  /**
-   * 0116 e 0117 (T-0214, ADR 0081): modules/core/db/nuvem.ts está travado pela v1.0.44 (branch v1044-conjunto) até o merge
-   * dela; o espelho entra na etapa B da T-0214 (banco-dados) e as 3 linhas saem daqui.
-   */
-  'core.usuario': ['superior_id', 'acessa_sistema'],
-  'core.meta': ['supervisor_id', 'gerente_id'],
-  'core.nota_erp': ['supervisor_id', 'gerente_id'],
-};
-
-/**
- * Tabelas que já existem no banco mas ainda NÃO têm espelho Drizzle, pela mesma trava de COLUNAS_SEM_ESPELHO_DRIZZLE. O teste
- * Drizzle x banco não as compara. Tirar daqui quando o espelho entrar (etapa B da T-0214).
- */
-export const TABELAS_SEM_ESPELHO_DRIZZLE: readonly string[] = ['core.carteira_movimento'];
+export const COLUNAS_SEM_ESPELHO_DRIZZLE: Readonly<Record<string, readonly string[]>> = {};

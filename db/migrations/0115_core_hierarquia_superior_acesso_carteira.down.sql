@@ -1,8 +1,8 @@
--- 0116_core_hierarquia_superior_acesso_carteira (down) — volta ao modelo da 0069/0109 (T-0214, ADR 0081).
+-- 0115_core_hierarquia_superior_acesso_carteira (down) — volta ao modelo da 0069/0109 (T-0214, ADR 0081).
 -- Apaga os gatilhos e as funções da projeção e da tradução; volta usuario_conferir_promotor e conferir_promotores (0069) e usuario_conferir_acesso
 -- (0041 com a função da 0109); licencas_em_uso, usuario_admin_com_gestao e usuario_conferir_acesso aos textos da 0109 e
 -- usuario_entra_no_portal ao da 0046; a view core.v_usuario_hierarquia ao texto da 0069 (drop + create: a 0069 não tem as 2
--- colunas do fim). PERDA DOCUMENTADA: core.carteira_movimento sai com o histórico (o que a API gravou depois da 0116 não volta;
+-- colunas do fim). PERDA DOCUMENTADA: core.carteira_movimento sai com o histórico (o que a API gravou depois da 0115 não volta;
 -- anote antes com "select * from core.carteira_movimento where operacao <> 'migracao'"), a tabela de conferência sai, as
 -- colunas de fotografia da meta e as 2 colunas de core.usuario saem (o superior gravado e o "acessa o sistema": quem estava
 -- sem acesso volta a contar licença e a entrar, se tiver senha). core.equipe e equipe_id ficam como estão (a projeção os
@@ -239,7 +239,7 @@ drop function if exists core.cargo_do_usuario(uuid, uuid);
 
 -- 6. Tabelas novas e colunas
 drop table if exists core.carteira_movimento;
-drop table if exists public.hierarquia_conferencia_0116;
+drop table if exists public.hierarquia_conferencia_0115;
 drop index if exists core.meta_supervisor_ix;
 drop index if exists core.meta_gerente_ix;
 alter table core.meta drop column if exists supervisor_id;

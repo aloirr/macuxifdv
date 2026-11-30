@@ -13,7 +13,7 @@ import * as nuvemTreinamento from '../../modules/treinamento/db/nuvem';
 import * as nuvemPromotor from '../../modules/promotor/db/nuvem';
 import * as nuvemPesquisa from '../../modules/pesquisa/db/nuvem';
 import * as esquemaPlataforma from '../esquema/plataforma';
-import { COLUNAS_SEM_ESPELHO_DRIZZLE, TABELAS_SEM_ESPELHO_DRIZZLE } from '../src/excecoes';
+import { COLUNAS_SEM_ESPELHO_DRIZZLE } from '../src/excecoes';
 import { banco, semBanco } from './estado';
 import { comCliente, tabelasDeDominio } from './util';
 
@@ -24,7 +24,7 @@ const tabelas = valores.filter((v): v is PgTable => v instanceof PgTable).map((t
 describe.skipIf(semBanco())('Drizzle x banco migrado', () => {
   it('mesmo conjunto de tabelas em plataforma, core, catalogo, vendedor, integracao, gestor, treinamento, promotor e pesquisa', async () => {
     const doBanco = await comCliente(banco().urlAdmin, (c) => tabelasDeDominio(c));
-    expect(doBanco.filter((t) => SCHEMAS.includes(t.schema) && !TABELAS_SEM_ESPELHO_DRIZZLE.includes(t.nome)).map((t) => t.nome).sort()).toEqual(tabelas.map((t) => `${t.schema}.${t.name}`).sort());
+    expect(doBanco.filter((t) => SCHEMAS.includes(t.schema)).map((t) => t.nome).sort()).toEqual(tabelas.map((t) => `${t.schema}.${t.name}`).sort());
   });
 
   it('colunas e NOT NULL iguais', async () => {

@@ -1,21 +1,21 @@
--- 0117_vendedor_pedido_fotografia_e_empresa_no_bko (up) — v1.0.46, T-0214. Decisão: ADR 0081 (D6 e D8); desenho
+-- 0116_vendedor_pedido_fotografia_e_empresa_no_bko (up) — v1.0.46, T-0214. Decisão: ADR 0081 (D6 e D8); desenho
 -- docs/desenho/T-0214.md §3.2; H3 do dono do produto (30/11/2026, ~16h de Manaus, "H3 copia do pedido"). RN-CORE-88.
--- Dicionário: docs/banco/hierarquia-superior.md e docs/banco/vendedor.md. Teste: db/testes/hierarquia-superior.db.test.ts.
+-- Dicionário: docs/banco/vendedor.md, core.md e plataforma.md ("0116"). Teste: db/testes/hierarquia-superior.db.test.ts.
 --
 -- 1. vendedor.pedido.supervisor_id e gerente_id (uuid nulos): fotografia da hierarquia do vendedor quando o servidor recebe o
 --    pedido pela primeira vez; nunca mais muda (RN-CORE-88). RETRATO SEM FK (o usuário é do schema core; como
 --    core.nota_erp.pedido_uuid, ADR 0005/0012). Índices pedido_supervisor_ix e pedido_gerente_ix (tenant, x, created_at desc).
---    Backfill de todos os pedidos pela core.fotografia_da_hierarquia (0116) do vendedor_id: a hierarquia do dia da migração (o
+--    Backfill de todos os pedidos pela core.fotografia_da_hierarquia (0115) do vendedor_id: a hierarquia do dia da migração (o
 --    mesmo agrupamento que os relatórios mostram hoje). É a única leitura entre schemas, e é da migração (DDL do banco-dados),
 --    não do módulo; o Vendedor grava a fotografia dos pedidos novos pela consulta core.hierarquia_do_usuario@1 (etapa do
 --    modulo-vendedor). Fora do pull e do push do app. O backfill não mexe em updated_at (pedido_updated_at desligado só no
---    UPDATE): nenhum pedido é puxado de novo pelo aparelho por causa da 0117.
+--    UPDATE): nenhum pedido é puxado de novo pelo aparelho por causa da 0116.
 -- 2. core.nota_erp.supervisor_id e gerente_id (uuid nulos, FKs compostas nota_erp_supervisor_fk e nota_erp_gerente_fk para
 --    core.usuario; índices parciais dos vivos com valor): H3 — a nota copia o trio vendedor/supervisor/gerente do pedido;
 --    mudar a hierarquia depois não muda pedido nem nota gravados. Backfill: nota com pedido_uuid de um pedido do mesmo tenant
 --    = supervisor e gerente do pedido; sem pedido = fotografia do usuario_id da nota (o vendedor do ERP) no dia da migração;
 --    sem os dois = nulos. usuario_id da nota NÃO é reescrito (vem do ERP, base da positivação, RN-CORE-27); nota cujo
---    usuario_id difere do vendedor_id do pedido sai na consulta 4 do db/scripts/diagnostico-0116.sql. Sem mexer em updated_at.
+--    usuario_id difere do vendedor_id do pedido sai na consulta 4 do db/scripts/diagnostico-0115.sql. Sem mexer em updated_at.
 -- 3. Empresa no BKO (o admin do cliente sai do portal, D8): funções SECURITY DEFINER do tenant do contexto
 --    (plataforma.tenant_atual(); sem contexto = 42501), EXECUTE só do macuxi_app, search_path fixo com pg_temp por último:
 --    - plataforma.dados_da_empresa_atual() -> jsonb com as mesmas chaves da sa_dados_da_empresa (0102);
@@ -25,7 +25,7 @@
 --      fantasia continuam só no portal do time Macuxi. Nada mudou = não grava. Ninguém além do macuxi_app executa.
 --    Não muda a lista de funções sa_* nem o kit do Conector.
 --
--- Caminho de volta: 0117_vendedor_pedido_fotografia_e_empresa_no_bko.down.sql — apaga as 2 funções e as colunas (com índices e
+-- Caminho de volta: 0116_vendedor_pedido_fotografia_e_empresa_no_bko.down.sql — apaga as 2 funções e as colunas (com índices e
 -- FKs). PERDE a fotografia dos pedidos e notas (os relatórios voltam à hierarquia atual). Volte antes o código que lê as
 -- colunas e chama as funções.
 
