@@ -86,3 +86,4 @@
 2026-11-21 — v1.0.18 item 3a — popup do lote: lote que falhou mostra "falhou em dd/mm/aaaa hh:mm" no fuso do tenant (textoDoFimDoLote, teste com virada do dia e do ano)
 2026-11-21 — v1.0.21 S1 — ROTULO_ENTIDADE com fonte única em contracts/entidades.ts; web/lib/apresentacao.ts só reexporta
 2026-11-30 — T-0212 — cópia da chave de API (RN-INT-23, ADR 0080): cifra AES-256-GCM (api/chave-cifra.ts), domain/chave-copia.ts, rota POST conectores/:id/chave/copia (no-store, porta ReautenticarAdmin, auditoria sem valor), chave_copiavel no ConectorResumo; sem MACUXI_HUB_CHAVE_CIFRA gerar segue sem cifra
+2026-11-30 — T-0212 — RD-3828: textos da cópia da chave num lugar só (MSG_COPIA_INDISPONIVEL, MSG_MUITAS_TENTATIVAS, MSG_SENHA_INCORRETA do domain)

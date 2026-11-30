@@ -12,6 +12,9 @@ export interface CredencialParaCopia {
 
 export const MSG_CHAVE_NAO_COPIAVEL = 'Esta chave não pode ser copiada. Gere uma vez para poder copiar depois.';
 
+/** RN-INT-23: 503 da cópia (sem segredo do servidor, senha não conferida ou cifra que não abre); a API e o modo falso do app usam esta frase. */
+export const MSG_COPIA_INDISPONIVEL = 'Não deu para copiar a chave agora. Tente de novo em instantes ou avise o suporte do Macuxi.';
+
 export type DecisaoCopiaChave = { ok: true } | { ok: false; codigo: 'chave_nao_copiavel'; mensagem: string };
 
 /** RN-INT-23: ausente (`null`), anterior, revogada ou sem cifra = `chave_nao_copiavel`. */

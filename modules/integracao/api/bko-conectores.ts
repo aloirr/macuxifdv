@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { ConectorAtualizar, ConectorCriar, ConectoresQuery, CopiarChaveEntrada, RotacionarChaveEntrada, type ChaveCopiada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
-import { avaliarCopiaChave, limiteTentativasAutorizacao, rotacionarChaves, verificarTopologiaConectores, type ChaveRef, type ConectorTopologia } from '../domain';
+import { avaliarCopiaChave, limiteTentativasAutorizacao, MSG_COPIA_INDISPONIVEL, MSG_MUITAS_TENTATIVAS, MSG_SENHA_INCORRETA, rotacionarChaves, verificarTopologiaConectores, type ChaveRef, type ConectorTopologia } from '../domain';
 import { COLUNAS_CONECTOR, lerChaves, lerPolitica, montarResumo, type LinhaConector } from './bko-comum';
 import { lerParametrosHub } from './parametros';
 import { entradaDeIpValida, gerarChave, hashDaChave, pepperValido } from './chave';
@@ -31,7 +31,6 @@ export type ReautenticarAdmin = (
 ) => Promise<ResultadoReautenticacao>;
 
 const ACAO_GERENCIAR = { modulo: 'integracao', acao: 'conector.gerenciar' } as const;
-const MSG_SENHA_INCORRETA = 'Senha incorreta. Digite a sua senha de acesso e tente de novo.';
 
 interface OpcoesConectores {
   pepper: () => string | undefined;
@@ -325,10 +324,10 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         const segredos = lerSegredosCifra(o.cifra?.());
         if (!segredos) {
           ctx.log.error({ motivo: 'sem_segredo_cifra' }, 'MACUXI_HUB_CHAVE_CIFRA ausente ou inválida: não é possível copiar chave');
-          throw new ErroHttpModulo(503, 'servico_indisponivel', 'A cópia da chave não está disponível agora (falta o segredo do servidor). Avise o suporte do Macuxi.');
+          throw new ErroHttpModulo(503, 'servico_indisponivel', MSG_COPIA_INDISPONIVEL);
         }
         if (!o.reautenticar) {
-          throw new ErroHttpModulo(503, 'servico_indisponivel', 'Não deu para conferir a sua senha agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
+          throw new ErroHttpModulo(503, 'servico_indisponivel', MSG_COPIA_INDISPONIVEL);
         }
 
         const quem = ctx.superAdmin?.id ?? ctx.usuario.id;
@@ -337,8 +336,8 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         const bloqueio = limiteTentativasAutorizacao(limite.falhas(chaveLimite, agora));
         if (bloqueio.bloqueado) throw new ErroHttpModulo(429, 'muitas_tentativas', bloqueio.mensagem);
         const r = await o.reautenticar({ tenant_id: tenantId, usuario_id: ctx.usuario.id, senha: ctx.corpo.senha, super_admin: ctx.superAdmin ?? null, acao: ACAO_GERENCIAR }, tx);
-        if (r === 'indisponivel') throw new ErroHttpModulo(503, 'servico_indisponivel', 'Não deu para conferir a sua senha agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
-        if (r === 'bloqueado') throw new ErroHttpModulo(429, 'muitas_tentativas', 'Muitas tentativas. Tente de novo em alguns minutos.');
+        if (r === 'indisponivel') throw new ErroHttpModulo(503, 'servico_indisponivel', MSG_COPIA_INDISPONIVEL);
+        if (r === 'bloqueado') throw new ErroHttpModulo(429, 'muitas_tentativas', MSG_MUITAS_TENTATIVAS);
         if (r === 'incorreta') {
           limite.registrarFalha(chaveLimite, agora);
           throw new ErroHttpModulo(422, 'senha_incorreta', MSG_SENHA_INCORRETA);
@@ -348,7 +347,7 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         const chave = decifrarChave(segredos, tenantId, guardada.id, { cifrada: guardada.chave_cifrada as Buffer, nonce: guardada.chave_nonce as Buffer, versao: guardada.versao_cifra as number });
         if (chave === null) {
           ctx.log.error({ motivo: 'cifra_nao_abre', credencial_id: guardada.id }, 'A cifra da credencial não abriu com o segredo atual (versão ausente ou dado alterado)');
-          throw new ErroHttpModulo(503, 'servico_indisponivel', 'A cópia da chave não está disponível agora. Gere uma chave nova ou avise o suporte do Macuxi.');
+          throw new ErroHttpModulo(503, 'servico_indisponivel', MSG_COPIA_INDISPONIVEL);
         }
         // a auditoria leva quem (da sessão), quando, o Conector e o prefixo; nunca a chave nem a senha
         await tx.auditar({ acao: 'conector.chave_copiar', entidade: 'conector', entidade_id: conector.id, depois: { identificador: conector.identificador, prefixo: guardada.prefixo, credencial_id: guardada.id } });
