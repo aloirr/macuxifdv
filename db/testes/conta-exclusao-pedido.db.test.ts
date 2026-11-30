@@ -5,14 +5,16 @@
  * - RN-CORE-97 (b): no máximo um pedido aberto ('pedida', vivo) por usuário — índice único parcial conta_exclusao_pedido_aberto_uk;
  *   o decidido ou o apagado não conta, e o pedido de outro usuário ou de outro tenant também não;
  * - RN-CORE-97 (c): recusa só com motivo (10..500) e decisão (quem e quando) só fora de 'pedida' (23514);
- * - isolamento entre os dois tenants pela RLS (macuxi_app não lê, não grava e não muda linha do outro tenant) e sem DELETE físico.
+ * - isolamento entre os dois tenants pela RLS (macuxi_app não lê, não grava e não muda linha do outro tenant) e sem DELETE físico;
+ * - RN-CORE-97 (e): DELETE da localização (core.ponto_trajeto e core.deslocamento_dia) pelo macuxi_app só no próprio tenant e só
+ *   de usuário inativo e sem senha (política restritiva so_anonimizado); o tenant A não apaga linha de B.
  * O número é provisório e o teste acha a migração pelo nome. Estático na sessão; banco (fixture, ROLLBACK) e up/down num banco efêmero.
  */
 import pg from 'pg';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as nuvemCore from '../../modules/core/db/nuvem';
-import { DOIS_TENANTS, EXCLUSOES_CONTA_FIXTURE, ORDEM_TABELAS } from '../seeds/fixtures/dois-tenants';
+import { DOIS_TENANTS, EXCLUSOES_CONTA_FIXTURE, ORDEM_TABELAS, RASTREAMENTO_FIXTURE, T0170_FIXTURE } from '../seeds/fixtures/dois-tenants';
 import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-teste';
 import { TABELAS_FORA_DO_SYNC, TABELAS_SEM_LEITURA, TABELAS_SO_POR_FUNCAO } from '../src/excecoes';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
@@ -28,6 +30,7 @@ const up = semComentarios(m.up);
 const down = semComentarios(m.down);
 const umaLinha = up.replace(/\s+/g, ' ');
 const TABELA = 'core.conta_exclusao_pedido';
+const LOCALIZACAO = ['core.ponto_trajeto', 'core.deslocamento_dia'] as const;
 const corpo = new RegExp(`create table ${TABELA.replace('.', '\\.')} \\(([\\s\\S]*?)\\n\\);`).exec(up)?.[1] ?? '';
 const colunasDoSql = [...corpo.matchAll(/^\s+([a-z_]+)\s+(?:uuid|text|timestamptz)\b/gm)].map((x) => x[1]!);
 
@@ -76,8 +79,22 @@ describe('0120 pedido de exclusão da conta (estático)', () => {
     expect(ORDEM_TABELAS as readonly string[]).toContain(TABELA);
   });
 
-  it('down idempotente apaga só a tabela, sem criar nada', () => {
-    expect(down.trim()).toBe(`drop table if exists ${TABELA};`);
+  it('RN-CORE-97 (e): DELETE da localização só ao macuxi_app, com a política restritiva so_anonimizado nas 2 tabelas', () => {
+    for (const t of LOCALIZACAO) {
+      const rel = t.slice(5);
+      expect(umaLinha).toContain(`create policy so_anonimizado on ${t} as restrictive for delete to macuxi_app using (exists (select 1 from core.usuario u where u.tenant_id = ${rel}.tenant_id and u.id = ${rel}.usuario_id and not u.ativo and u.senha_hash is null and u.senha_temporaria_hash is null));`);
+      expect([...up.matchAll(new RegExp(`grant ([a-z, ]+) on ${t.replace('.', '\\.')} to ([a-z_]+);`, 'g'))].map((x) => `${x[1]} ${x[2]}`)).toEqual(['delete macuxi_app']);
+    }
+  });
+
+  it('down idempotente tira o DELETE e a política da localização e apaga a tabela, sem criar nada', () => {
+    expect(down.trim().split(/\n/)).toEqual([
+      'revoke delete on core.deslocamento_dia from macuxi_app;',
+      'drop policy if exists so_anonimizado on core.deslocamento_dia;',
+      'revoke delete on core.ponto_trajeto from macuxi_app;',
+      'drop policy if exists so_anonimizado on core.ponto_trajeto;',
+      `drop table if exists ${TABELA};`,
+    ]);
   });
 });
 
@@ -153,6 +170,53 @@ describe.skipIf(semBanco())('0120 pedido de exclusão da conta (banco, fixture d
       await admin.query('set local enable_seqscan = off');
       const plano = (await admin.query(`explain select id from ${TABELA} where tenant_id = $1 and usuario_id = $2 and situacao = 'pedida' and deleted_at is null`, [A.tenantId, A.usuarios.assistente])).rows.map((x: { 'QUERY PLAN': string }) => x['QUERY PLAN']).join('\n');
       expect(plano).toContain('conta_exclusao_pedido_aberto_uk');
+    });
+  });
+
+  it('RN-CORE-97 (e): o macuxi_app apaga a localização do usuário anonimizado do próprio tenant; de B, de usuário ativo ou sem contexto, nada', async () => {
+    await emTransacao(admin, null, async () => {
+      const R = RASTREAMENTO_FIXTURE;
+      const D = T0170_FIXTURE;
+      const existe = async (t: string, id: string) => (await admin.query(`select 1 from ${t} where id = $1`, [id])).rowCount;
+      const anonimizar = (tenant: string, uid: string) =>
+        admin.query('update core.usuario set ativo = false, senha_hash = null, senha_temporaria_hash = null where tenant_id = $1 and id = $2', [tenant, uid]);
+      const apagar = (tenant: string, t: string, id: string) => app(tenant, `delete from ${t} where id = $1`, [id]).then((r) => r.rowCount);
+      // fixture: ponto do vendedor-2 (A) e do vendedor-B; km do promotor (A) e do vendedor-B
+      const linhas = [
+        { t: 'core.ponto_trajeto', a: R.A.ponto, b: R.B.ponto, uA: A.usuarios.vendedor2 },
+        { t: 'core.deslocamento_dia', a: D.A.deslocamento, b: D.B.deslocamento, uA: A.usuarios.promotor },
+      ];
+      // usuário ainda ativo (com senha): a política restritiva barra, sem erro e sem apagar
+      await admin.query("update core.usuario set senha_hash = '$argon2id$v=19$m=1,t=1,p=1$c2FsdA$aGFzaA' where id = any($1)", [[A.usuarios.vendedor2, A.usuarios.promotor]]);
+      for (const l of linhas) {
+        expect(await apagar(A.tenantId, l.t, l.a), l.t).toBe(0);
+        expect(await existe(l.t, l.a), l.t).toBe(1);
+      }
+      // inativo, mas ainda com senha: também barra
+      await admin.query('update core.usuario set ativo = false where id = any($1)', [[A.usuarios.vendedor2, A.usuarios.promotor]]);
+      for (const l of linhas) expect(await apagar(A.tenantId, l.t, l.a), l.t).toBe(0);
+      // vendedor-B anonimizado em B: o tenant A não alcança a linha de B (nem pelo id nem pelo usuário); sem contexto, nada
+      await anonimizar(B.tenantId, B.usuarios.vendedor);
+      for (const l of linhas) {
+        expect(await apagar(A.tenantId, l.t, l.b), l.t).toBe(0);
+        expect((await app(A.tenantId, `delete from ${l.t} where usuario_id = $1`, [B.usuarios.vendedor])).rowCount, l.t).toBe(0);
+        expect(await apagar('', l.t, l.b), l.t).toBe(0);
+        expect(await existe(l.t, l.b), l.t).toBe(1);
+      }
+      // anonimizados em A: o DELETE do próprio tenant apaga a linha (e só a dele); B segue intacto
+      await anonimizar(A.tenantId, A.usuarios.vendedor2);
+      await anonimizar(A.tenantId, A.usuarios.promotor);
+      for (const l of linhas) {
+        expect((await app(A.tenantId, `delete from ${l.t} where usuario_id = $1`, [l.uA])).rowCount, l.t).toBe(1);
+        expect(await existe(l.t, l.a), l.t).toBe(0);
+        expect(await existe(l.t, l.b), l.t).toBe(1);
+      }
+      // B apaga a do vendedor-B anonimizado no próprio contexto
+      for (const l of linhas) expect(await apagar(B.tenantId, l.t, l.b), l.t).toBe(1);
+      // os outros papéis continuam sem DELETE
+      for (const papel of ['macuxi_leitura', 'macuxi_worker', 'macuxi_portal']) {
+        expect((await erroDe(comoPapel(admin, papel, 'delete from core.ponto_trajeto', [], A.tenantId)))?.code, papel).toBe('42501');
+      }
     });
   });
 
