@@ -29,6 +29,7 @@ vi.mock('@macuxi/ui/web', async (original) => ({
 
 import { CrieSuaSenha, EsqueciSenha } from './ciclo-senha';
 import { LoginScreen, safeNext } from './login-screen';
+import { MolduraEstreita } from './portal/base';
 import { TelaEntrar } from './portal/tela-entrar';
 
 const contar = (html: string, trecho: string) => html.split(trecho).length - 1;
@@ -110,6 +111,50 @@ describe('T-0209 e T-0204: entrada só com e-mail e senha, com o rodapé legal n
     semEmpresa(html);
     expect(html).toContain('data-testid="rodape-legal"');
     expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="entrar.entrar"'));
+  });
+});
+
+describe('Regra 12: botões na barra fixa do pé, principal à esquerda (docs/design/v1044-entrada-sem-empresa.md §6)', () => {
+  /** testIds dos botões da barra, na ordem do DOM. */
+  const barra = (html: string) => {
+    const i = html.indexOf('data-testid="barra-de-acoes"');
+    expect(i).toBeGreaterThan(-1);
+    return [...html.slice(i).matchAll(/<button[^>]*data-testid="([^"]+)"/g)].map((m) => m[1]);
+  };
+  it('Esqueci (BKO): [Enviar instruções | Voltar ao login] dentro do form, submit no principal, coluna de 400 px', () => {
+    const html = renderToStaticMarkup(<EsqueciSenha email="ana@empresa.com.br" onPedir={async () => undefined} onVoltarAoLogin={() => undefined} />);
+    expect(barra(html)).toEqual(['esqueci.enviar', 'esqueci.voltar']);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*data-testid="esqueci.enviar"/);
+    expect(html.indexOf('data-testid="barra-de-acoes"')).toBeLessThan(html.indexOf('</form>'));
+    expect(html).toContain('max-w-[400px]');
+    expect(html).toContain('pb-[72px]');
+  });
+  it('Esqueci no portal: a barra segue a coluna de 440 px e a reserva fica na página, fora do cartão', () => {
+    const html = renderToStaticMarkup(
+      <EsqueciSenha
+        larguraConteudo="max-w-[440px]"
+        reservaNoConteudo={false}
+        email="ana@empresa.com.br"
+        onPedir={async () => undefined}
+        onVoltarAoLogin={() => undefined}
+      />,
+    );
+    expect(html).toContain('max-w-[440px]');
+    expect(html).not.toContain('max-w-[400px]');
+    expect(html).not.toContain('pb-[72px]');
+    const pagina = renderToStaticMarkup(
+      <MolduraEstreita testId="t" comBarraDeAcoes>
+        <span />
+      </MolduraEstreita>,
+    );
+    expect(pagina).toMatch(/data-testid="t"[^>]*pb-\[72px\]/);
+  });
+  it('Crie sua senha: [Salvar e entrar | Voltar ao login] dentro do form, depois das regras', () => {
+    const html = renderToStaticMarkup(<CrieSuaSenha email="ana@empresa.com.br" motivo="primeiro_acesso" onSalvar={async () => undefined} onVoltarAoLogin={() => undefined} />);
+    expect(barra(html)).toEqual(['crie-senha.salvar', 'crie-senha.voltar']);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*data-testid="crie-senha.salvar"/);
+    expect(html.indexOf('data-testid="barra-de-acoes"')).toBeGreaterThan(html.indexOf('data-testid="crie-senha.regras"'));
+    expect(html.indexOf('data-testid="barra-de-acoes"')).toBeLessThan(html.indexOf('</form>'));
   });
 });
 

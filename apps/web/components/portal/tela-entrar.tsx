@@ -125,8 +125,10 @@ export function TelaEntrar() {
 
   if (etapa === 'esqueci') {
     return (
-      <MolduraEstreita testId="entrar.tela">
+      <MolduraEstreita testId="entrar.tela" comBarraDeAcoes>
         <EsqueciSenha
+          larguraConteudo="max-w-[440px]"
+          reservaNoConteudo={false}
           email={email}
           onPedir={pedirSenhaTemporaria}
           onVoltarAoLogin={(c) => {

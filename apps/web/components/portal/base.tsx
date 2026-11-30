@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { cx, formatTime, LoadingBlock, Panel, RodapeLegal } from '@macuxi/ui/web';
+import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB, RodapeLegal } from '@macuxi/ui/web';
 
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
@@ -106,13 +106,25 @@ export function AvisoModoFalso() {
 
 /**
  * Tela estreita (entrar, escolha a empresa). T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé
- * fica no pé (`mt-auto`).
+ * fica no pé (`mt-auto`). Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
+ * (`RESERVA_DA_BARRA_WEB`), fora do cartão.
  */
-export function MolduraEstreita({ children, testId, rodapeLegal = false }: { children: ReactNode; testId: string; rodapeLegal?: boolean }) {
+export function MolduraEstreita({
+  children,
+  testId,
+  rodapeLegal = false,
+  comBarraDeAcoes = false,
+}: {
+  children: ReactNode;
+  testId: string;
+  rodapeLegal?: boolean;
+  comBarraDeAcoes?: boolean;
+}) {
+  const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16';
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
-      <div data-testid={testId} className={cx('flex flex-col items-center px-4 pt-10 sm:pt-16', rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16', rodapeLegal && 'flex-1')}>
+      <div data-testid={testId} className={cx('flex flex-col items-center px-4 pt-10 sm:pt-16', fim, rodapeLegal && 'flex-1')}>
         <div className="flex w-full max-w-[440px] flex-col gap-5">
           <Marca />
           {/* cartão branco: hierarquia e contraste dos links (accent sobre o fundo dá 4,2:1; sobre branco, 4,6:1; R-20261106-023316 🟡 9) */}

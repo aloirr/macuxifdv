@@ -7,7 +7,10 @@
  *   Nada abre antes: a sessão só existe depois da resposta do `POST /auth/senha/trocar`.
  * - `EsqueciSenha`: pede a senha temporária; a confirmação é sempre a mesma (`info`), exista ou não o cadastro.
  * Textos e regras puras da fonte única do Core (`@macuxi/core/contracts`, RD-0019); o mapa de erro do BKO em `lib/ciclo-senha.ts`.
- * testIDs: crie-senha.*, esqueci.*.
+ * Regra 12 (30/11/2026, docs/design/v1044-entrada-sem-empresa.md §6): os botões ficam na `BarraDeAcoes` fixa no pé da janela,
+ * dentro do `<form>` (o Enter envia), principal à esquerda; o miolo da barra segue a coluna da moldura (BKO 400, portal 440)
+ * e o conteúdo reserva o espaço dela (`RESERVA_DA_BARRA_WEB`).
+ * testIDs: crie-senha.*, esqueci.*, barra-de-acoes.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -22,14 +25,26 @@ import {
   validarEsqueci,
   type DetalhesSenhaATrocar,
 } from '@macuxi/core/contracts';
-import { Button, CAMPO_REPITA_A_SENHA, CAMPO_SENHA_NOVA, CampoSenha, Notice, RegrasDaSenha } from '@macuxi/ui/web';
+import {
+  BarraDeAcoes,
+  CAMPO_REPITA_A_SENHA,
+  CAMPO_SENHA_NOVA,
+  CampoSenha,
+  cx,
+  Notice,
+  RegrasDaSenha,
+  RESERVA_DA_BARRA_WEB,
+} from '@macuxi/ui/web';
 
 import { Campo } from '@/components/campo-acesso';
 import { mensagemDoEsqueci, resultadoDoErroDaTroca } from '@/lib/ciclo-senha';
 
 /** Id do campo "Senha nova" (foco depois de limpar). */
 const ID_SENHA_NOVA = 'crie-senha-nova';
-const linkCss = 'min-h-[44px] self-start text-[15px]';
+
+/** Largura da coluna da moldura onde a tela entra: BKO 400 px, portal 440 px (o miolo da barra alinha com os campos). */
+export type LarguraDaColuna = 'max-w-[400px]' | 'max-w-[440px]';
+const COLUNA_DO_BKO: LarguraDaColuna = 'max-w-[400px]';
 
 /** O navegador acha que está sem internet? (o aviso não trava o botão: se a detecção errar, a pessoa não fica presa). */
 function useSemInternet(): boolean {
@@ -54,9 +69,11 @@ export interface PropsCrieSuaSenha {
   onSalvar: (senhaNova: string) => Promise<void>;
   /** Volta ao login, com o texto a mostrar lá (ou nenhum). A senha usada some da memória. */
   onVoltarAoLogin: (mensagem?: string) => void;
+  /** Coluna da moldura (padrão: a do BKO). */
+  larguraConteudo?: LarguraDaColuna;
 }
 
-export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin }: PropsCrieSuaSenha) {
+export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin, larguraConteudo = COLUNA_DO_BKO }: PropsCrieSuaSenha) {
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
   const [mostrar, setMostrar] = useState(false);
@@ -94,7 +111,7 @@ export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin }: Props
   };
 
   return (
-    <form data-testid="crie-senha.tela" onSubmit={(e) => void salvar(e)} noValidate className="flex flex-col gap-4">
+    <form data-testid="crie-senha.tela" onSubmit={(e) => void salvar(e)} noValidate className={cx('flex flex-col gap-4', RESERVA_DA_BARRA_WEB)}>
       {semInternet && (
         <div data-testid="crie-senha.sem-internet">
           <Notice tone="warning">{TEXTOS_CRIE_SENHA.semInternet}</Notice>
@@ -144,12 +161,20 @@ export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin }: Props
         destacar={destacar}
         testId="crie-senha.regras"
       />
-      <Button data-testid="crie-senha.salvar" type="submit" variant="primary" disabled={salvando}>
-        {salvando ? TEXTOS_CRIE_SENHA.salvando : TEXTOS_CRIE_SENHA.salvar}
-      </Button>
-      <Button data-testid="crie-senha.voltar" variant="link" className={linkCss} onClick={() => onVoltarAoLogin()}>
-        {TEXTOS_CRIE_SENHA.voltar}
-      </Button>
+      <BarraDeAcoes
+        larguraConteudo={larguraConteudo}
+        acoes={[
+          {
+            id: 'salvar',
+            rotulo: salvando ? TEXTOS_CRIE_SENHA.salvando : TEXTOS_CRIE_SENHA.salvar,
+            papel: 'principal',
+            tipo: 'submit',
+            desabilitada: salvando,
+            testId: 'crie-senha.salvar',
+          },
+          { id: 'voltar', rotulo: TEXTOS_CRIE_SENHA.voltar, papel: 'secundaria', aoAcionar: () => onVoltarAoLogin(), testId: 'crie-senha.voltar' },
+        ]}
+      />
     </form>
   );
 }
@@ -160,10 +185,24 @@ export interface PropsEsqueciSenha {
   onPedir: (c: { email: string }) => Promise<void>;
   /** Volta ao login com o e-mail preenchido. */
   onVoltarAoLogin: (c: { email: string }) => void;
+  /** Coluna da moldura (padrão: a do BKO; o portal passa a dele). */
+  larguraConteudo?: LarguraDaColuna;
+  /**
+   * A tela reserva o espaço da barra no próprio conteúdo (padrão, BKO sem cartão). O portal passa `false`: a tela fica num cartão
+   * branco e quem reserva é a página (`MolduraEstreita` com `comBarraDeAcoes`), para o cartão não ganhar um vão vazio.
+   */
+  reservaNoConteudo?: boolean;
 }
 
 /** "Esqueci a senha" (T-0209, docs/design/v1044-entrada-sem-empresa.md §3): só o e-mail; a resposta é sempre a mesma. */
-export function EsqueciSenha({ email: emailInicial, onPedir, onVoltarAoLogin }: PropsEsqueciSenha) {
+export function EsqueciSenha({
+  email: emailInicial,
+  onPedir,
+  onVoltarAoLogin,
+  larguraConteudo = COLUNA_DO_BKO,
+  reservaNoConteudo = true,
+}: PropsEsqueciSenha) {
+  const reserva = reservaNoConteudo && RESERVA_DA_BARRA_WEB;
   const [email, setEmail] = useState(emailInicial);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -179,7 +218,7 @@ export function EsqueciSenha({ email: emailInicial, onPedir, onVoltarAoLogin }: 
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (enviando) return;
-    // uma frase só, embaixo do botão (validarEsqueci do Core)
+    // uma frase só, logo abaixo do título (validarEsqueci do Core)
     const invalido = validarEsqueci({ email }).email ?? null;
     setErro(invalido);
     if (invalido) return;
@@ -198,35 +237,54 @@ export function EsqueciSenha({ email: emailInicial, onPedir, onVoltarAoLogin }: 
 
   if (pedido) {
     return (
-      <div data-testid="esqueci.tela" className="flex flex-col gap-4">
+      <div data-testid="esqueci.tela" className={cx('flex flex-col gap-4', reserva)}>
         <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
         <div id="esqueci-confirmacao" data-testid="esqueci.confirmacao" aria-live="polite">
           <Notice tone="destaque">{TEXTOS_ESQUECI.confirmacao}</Notice>
         </div>
         <span className="text-[13px] text-ink-2">{TEXTOS_ESQUECI.naoChegou}</span>
-        {/* único botão; o foco vai para ele (a confirmação é lida pela região viva) */}
-        <Button autoFocus aria-describedby="esqueci-confirmacao" data-testid="esqueci.voltar" variant="primary" onClick={voltar}>
-          {TEXTOS_ESQUECI.voltar}
-        </Button>
+        {/* único botão, no mesmo lugar do passo anterior; o foco vai para ele (a confirmação é lida pela região viva) */}
+        <BarraDeAcoes
+          larguraConteudo={larguraConteudo}
+          acoes={[
+            {
+              id: 'voltar',
+              rotulo: TEXTOS_ESQUECI.voltar,
+              papel: 'principal',
+              aoAcionar: voltar,
+              autoFocus: true,
+              descritaPor: 'esqueci-confirmacao',
+              testId: 'esqueci.voltar',
+            },
+          ]}
+        />
       </div>
     );
   }
 
   return (
-    <form data-testid="esqueci.tela" onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-4">
+    <form data-testid="esqueci.tela" onSubmit={(e) => void enviar(e)} noValidate className={cx('flex flex-col gap-4', reserva)}>
       <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
-      <Campo rotulo="E-mail" ref={emailRef} testId="esqueci.email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <Button data-testid="esqueci.enviar" type="submit" variant="primary" disabled={enviando}>
-        {enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar}
-      </Button>
       {erro && (
         <div data-testid="esqueci.erro">
           <Notice tone="danger">{erro}</Notice>
         </div>
       )}
-      <Button data-testid="esqueci.voltar" variant="link" className={linkCss} onClick={voltar}>
-        {TEXTOS_ESQUECI.voltar}
-      </Button>
+      <Campo rotulo="E-mail" ref={emailRef} testId="esqueci.email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <BarraDeAcoes
+        larguraConteudo={larguraConteudo}
+        acoes={[
+          {
+            id: 'enviar',
+            rotulo: enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar,
+            papel: 'principal',
+            tipo: 'submit',
+            desabilitada: enviando,
+            testId: 'esqueci.enviar',
+          },
+          { id: 'voltar', rotulo: TEXTOS_ESQUECI.voltar, papel: 'secundaria', aoAcionar: voltar, testId: 'esqueci.voltar' },
+        ]}
+      />
     </form>
   );
 }
