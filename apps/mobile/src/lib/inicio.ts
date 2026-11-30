@@ -138,7 +138,7 @@ export function desenhoMetaDoMes(m: MetaDoDia, pronto?: MetaHojePronta | null): 
     valor,
     de,
     mes: mesPct != null ? percentualDoMes(mesPct) : null,
-    pct: mesPct != null ? Math.max(0, Math.min(100, mesPct / 100)) : 0,
+    pct: mesPct != null ? Math.min(100, mesPct / 100) : 0,
     corBarra: colors.grafico,
     trilho: colors.lineSoft,
     verde: false,
