@@ -63,11 +63,11 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0091/T-0093 API em dois pools: o 
     sql.filter((t) => /app\.tenant_id|\b(from|into|update)\s+(core|vendedor|catalogo|integracao|promotor|gestor|pesquisa|treinamento|plataforma)\.(?!sa_)/i.test(t));
 
   beforeAll(async () => {
-    api = await subirApi({ plataforma: PLATAFORMA, espiarSql: true });
+    api = await subirApi({ plataforma: PLATAFORMA, espiarSql: true, semEmailGlobal: true });
     expect(api.poolPortal, 'o apoio subiu sem o pool do portal').not.toBeNull();
     // super-admin como o deploy cria (P3): pela conexão de administração, nunca pelo portal nem pelo app
     await criarSuperAdmin(api.admin, SA);
-    // admin do cliente com o mesmo e-mail em A e B (a fixture só repete o e-mail do vendedor)
+    // admin do cliente com o mesmo e-mail em A e B (banco sem o índice global da 0111, `semEmailGlobal`; as sa_* não mudaram)
     await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: CLIENTE.email, nome: 'Cliente Alfa T0091', senha: CLIENTE.senha });
     await criarUsuarioNoTenant(api.admin, { tenantId: B.tenantId, email: CLIENTE.email, nome: 'Cliente Beta T0091', senha: CLIENTE.senha });
   }, 120_000);
@@ -196,7 +196,7 @@ describe.skipIf(semBanco())('T-0091/T-0093 sem o pool do portal (sem MACUXI_PG_P
   let api: ApiDeTeste;
 
   beforeAll(async () => {
-    api = await subirApi({ plataforma: PLATAFORMA, semPortal: true });
+    api = await subirApi({ plataforma: PLATAFORMA, semPortal: true, semEmailGlobal: true });
     expect(api.poolPortal).toBeNull();
   }, 120_000);
   afterAll(async () => {

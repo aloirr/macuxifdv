@@ -186,6 +186,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('v1.0.34 troca de senha pelo portal 
     api = await subirApi({
       logger: { ...opcoesLogger('trace'), stream: { write: (s: string) => void linhasLog.push(s) } },
       plataforma: { segredo: () => SEGREDO_PLATAFORMA },
+      // T-0209: o MULTI tem o mesmo e-mail em A e B (portal; as sa_* não mudaram com a 0111)
+      semEmailGlobal: true,
     });
     await criarSuperAdmin(api.admin, SA);
     await criarSuperAdmin(api.admin, SA_BLOQ);
@@ -273,9 +275,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('v1.0.34 troca de senha pelo portal 
       expect(depoisA.h).not.toBe(antesA.h);
       expect(depoisA.v).toBe(antesA.v + 1);
       expect(await usuario(multiB)).toEqual(antesB);
-      expect((await api.entrar(MULTI.email, { senha: MULTI.senha, tenant: A })).statusCode).toBe(401);
-      expect((await api.entrar(MULTI.email, { senha: MULTI.nova, tenant: A })).statusCode).toBe(200);
-      expect((await api.entrar(MULTI.email, { senha: MULTI.senha, tenant: B })).statusCode).toBe(200);
+      // T-0209 (0111, ADR 0078): o login do Core não escolhe mais a empresa, e o mesmo e-mail em duas empresas não existe fora
+      // deste banco; a prova da troca só em A fica no hash e na versão acima (A mudou, B ficou igual)
     });
   });
 
