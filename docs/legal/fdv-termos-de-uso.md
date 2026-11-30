@@ -34,11 +34,9 @@ Ao contratar, o Cliente aceita estes Termos. O Usuário os aceita ao entrar na p
 
 5.1. A Macuxi busca manter o serviço disponível 24 horas por dia, salvo manutenções programadas (avisadas com antecedência quando possível), falhas de terceiros (internet, energia, provedores) e caso fortuito ou força maior. Metas de disponibilidade, se houver, ficam no contrato.
 
-5.2. Os apps funcionam sem internet para o trabalho de campo; os dados seguem para o servidor quando a conexão volta.
+5.2. Suporte: **[PREENCHER: canal, horário e prazo de resposta]**.
 
-5.3. Suporte: **[PREENCHER: canal, horário e prazo de resposta]**.
-
-5.4. A Macuxi pode evoluir a plataforma, incluindo e alterando funções, sem reduzir de forma relevante o que foi contratado.
+5.3. A Macuxi pode evoluir a plataforma, incluindo e alterando funções, sem reduzir de forma relevante o que foi contratado.
 
 ## 6. Preço e pagamento
 

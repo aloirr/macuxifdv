@@ -35,7 +35,7 @@ Não pedimos dados sensíveis (art. 5º, II, da LGPD). Se a empresa cliente os i
 - **Localização (precisa e, quando ligado o rastreamento, em segundo plano):** registrar o ponto do check-in e do checkout, conferir se a visita foi feita no cliente e, se a empresa cliente ligar, registrar o trajeto durante o expediente. Antes de pedir a localização em segundo plano, o app mostra um aviso destacado que explica o que é coletado e para quê; a coleta só começa se a pessoa permitir no Android. Com o rastreamento ligado, o Android mostra uma notificação fixa enquanto ele está ativo. A localização não é usada para publicidade.
 - **Câmera e fotos:** tirar e anexar fotos ligadas à visita. As fotos vão para a empresa cliente; não acessamos a galeria inteira.
 - **Notificações:** avisar sobre aprovações, recados e pendências.
-- **Armazenamento no aparelho:** o app guarda uma cópia dos dados de trabalho para funcionar sem internet; ela é apagada ao sair da conta.
+- **Armazenamento no aparelho:** o app guarda uma cópia dos dados de trabalho para funcionar sem internet (prazo de guarda na seção 7).
 
 ## 4. Para que usamos os dados e com que base legal
 
