@@ -3,16 +3,18 @@
 import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Abas, Badge, Button, Dialog, ErrorBlock, EtiquetaCadastroIncompleto, ListaCadastro, LoadingBlock, PainelAba, SelectField, useToast, type AcaoDoMenu, type ColunaDaTabela, type ItemAba } from '@macuxi/ui/web';
-import { CarteiraDoUsuarioRespostaSchema, HistoricoCarteiraRespostaSchema, ResultadoOperacaoCarteiraSchema } from '../../../contracts';
-import { avisoDoResultado, csvDoHistorico, inicioDoPeriodo, linhasDoHistorico, PERIODO_PADRAO_DO_HISTORICO, PERIODOS_DO_HISTORICO, rotuloDeClientes, type LinhaDoHistorico } from '../../lib/carteira-operacoes';
+import { HistoricoCarteiraRespostaSchema, ResultadoOperacaoCarteiraSchema } from '../../../contracts';
+import { normalizarBusca } from '../../../domain';
+import { avisoDoResultado, corpoDaOperacao, csvDoHistorico, inicioDoPeriodo, linhasDoHistorico, PERIODO_PADRAO_DO_HISTORICO, PERIODOS_DO_HISTORICO, rotuloDeClientes, type LinhaDoHistorico } from '../../lib/carteira-operacoes';
 import { csvDaCarteira, DIAS_DA_SEMANA, rotuloFrequencia } from '../../lib/carteira';
-import { acoesDaCarteira, corpoDoVinculo, filtrarCarteira, TEXTO_VINCULO_SALVO } from '../../lib/carteira-cadastro';
-import { useHojeDoTenant, useMe, usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
+import { acoesDaCarteira, corpoDoVinculo, filtrarCarteira, FILTRO_SEM_VENDEDOR, TEXTO_VINCULO_SALVO } from '../../lib/carteira-cadastro';
+import { useCarteiraDoUsuario, useHojeDoTenant, useMe, usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
 import type { ClienteDaCarteira } from '../../lib/rotas-api';
+import { SemVendedorDaCarteira } from './sem-vendedor';
 import { TransferirCarteiraJanela } from './transferir-carteira-janela';
 
 type Frequencia = 1 | 2 | 4 | null;
@@ -35,8 +37,11 @@ function CarteiraConteudo() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const usuario = params.get('usuario') ?? '';
   const aba: AbaDaCarteira = params.get('aba') === 'historico' ? 'historico' : 'clientes';
+  const filtroDaUrl = params.get('usuario') ?? '';
+  // "Sem vendedor" só existe em Clientes; no Histórico o filtro volta para "Todos"
+  const semVendedor = aba === 'clientes' && filtroDaUrl === FILTRO_SEM_VENDEDOR;
+  const usuario = filtroDaUrl === FILTRO_SEM_VENDEDOR ? '' : filtroDaUrl;
   const equipe = useSellersDeCampo();
   const nome = equipe.data?.find((s) => s.id === usuario)?.name ?? '';
 
@@ -54,8 +59,9 @@ function CarteiraConteudo() {
     <Abas abas={ABAS} valor={aba} onChange={(id) => set({ aba: id === 'historico' ? 'historico' : null })} rotulo="Partes da carteira" idBase={ID_DAS_ABAS} testid="carteira.abas" />
   );
   const filtroDoUsuario = (
-    <SelectField label="Vendedor ou promotor" value={usuario} onChange={(e) => set({ usuario: e.target.value })} data-testid="carteira.filtro-usuario">
+    <SelectField label="Vendedor ou promotor" value={semVendedor ? FILTRO_SEM_VENDEDOR : usuario} onChange={(e) => set({ usuario: e.target.value })} data-testid="carteira.filtro-usuario">
       <option value="">{aba === 'historico' ? 'Todos' : 'Escolha um usuário'}</option>
+      {aba === 'clientes' && <option value={FILTRO_SEM_VENDEDOR}>Sem vendedor</option>}
       {(equipe.data ?? []).map((s) => (
         <option key={s.id} value={s.id}>
           {s.name}
@@ -67,7 +73,8 @@ function CarteiraConteudo() {
   return (
     <div className="w-full max-w-[1180px]">
       <PainelAba idBase={ID_DAS_ABAS} id="clientes" ativo={aba === 'clientes'}>
-        {aba === 'clientes' && <ClientesDaCarteira usuario={usuario} nome={nome} topo={abasNoTopo} filtro={filtroDoUsuario} />}
+        {aba === 'clientes' && !semVendedor && <ClientesDaCarteira usuario={usuario} nome={nome} topo={abasNoTopo} filtro={filtroDoUsuario} />}
+        {aba === 'clientes' && semVendedor && <SemVendedorDaCarteira topo={abasNoTopo} filtro={filtroDoUsuario} />}
       </PainelAba>
       <PainelAba idBase={ID_DAS_ABAS} id="historico" ativo={aba === 'historico'}>
         {aba === 'historico' && <HistoricoDaCarteira usuario={usuario} topo={abasNoTopo} filtro={filtroDoUsuario} periodo={Number(params.get('periodo')) || PERIODO_PADRAO_DO_HISTORICO} aoMudarPeriodo={(p) => set({ periodo: p === PERIODO_PADRAO_DO_HISTORICO ? null : String(p) })} />}
@@ -92,11 +99,7 @@ function ClientesDaCarteira({ usuario, nome, topo, filtro }: PropsDaAba & { nome
   const [retirando, setRetirando] = useState<ClienteDaCarteira | null>(null);
   const papel: 'vendedor' | 'promotor' = papeis.data?.[usuario] ?? 'vendedor';
 
-  const lista = useQuery({
-    queryKey: ['core', 'carteira-do-usuario', usuario],
-    queryFn: async () => CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuario}/clientes`)).itens,
-    enabled: Boolean(usuario),
-  });
+  const lista = useCarteiraDoUsuario(usuario);
   const itens = useMemo(() => lista.data ?? [], [lista.data]);
   const visiveis = useMemo(() => filtrarCarteira(itens, busca), [itens, busca]);
 
@@ -111,7 +114,8 @@ function ClientesDaCarteira({ usuario, nome, topo, filtro }: PropsDaAba & { nome
   });
   // "Retirar" é a operação do histórico (RN-CORE-86): o cliente fica sem vendedor e a linha vira "Retirado"
   const retirar = useMutation({
-    mutationFn: async (c: ClienteDaCarteira) => ResultadoOperacaoCarteiraSchema.parse(await api<unknown>('/core/carteira/movimentos', { method: 'POST', body: { id: crypto.randomUUID(), tipo: 'retirar', papel, de_usuario_id: usuario, clientes: { ids: [c.id] } } })),
+    mutationFn: async (c: ClienteDaCarteira) =>
+      ResultadoOperacaoCarteiraSchema.parse(await api<unknown>('/core/carteira/movimentos', { method: 'POST', body: corpoDaOperacao({ id: crypto.randomUUID(), op: 'retirar', papel, origemId: usuario, paraId: '', clienteIds: [c.id] }) })),
     onSuccess: async (r) => {
       setRetirando(null);
       await atualizar(avisoDoResultado('retirar', r.afetados));
@@ -210,7 +214,7 @@ function ClientesDaCarteira({ usuario, nome, topo, filtro }: PropsDaAba & { nome
           chave: (c) => c.id,
           testId: 'carteira.tabela',
           linhaTestId: (c) => `carteira.linha.${c.id}`,
-          acaoPrincipal: (c) => (acoesDaCarteira(c, pode).desvincular ? { id: 'retirar', rotulo: 'Retirar', perigo: true, aoEscolher: () => setRetirando(c), testId: `carteira.retirar.${c.id}` } : null),
+          acaoPrincipal: (c) => (acoesDaCarteira(c, pode).retirar ? { id: 'retirar', rotulo: 'Retirar', perigo: true, aoEscolher: () => setRetirando(c), testId: `carteira.retirar.${c.id}` } : null),
           // 390 px: o cliente e, embaixo do nome, a frequência e o dia (ainda editáveis); a partir de 512 px viram colunas.
           resumo: (c) => (
             <>
@@ -219,7 +223,7 @@ function ClientesDaCarteira({ usuario, nome, topo, filtro }: PropsDaAba & { nome
             </>
           ),
         }}
-        vazio={usuario ? 'Nenhum cliente na carteira' : 'Escolha um vendedor ou promotor para ver os clientes dele'}
+        vazio={usuario ? 'Nenhum cliente na carteira' : 'Escolha um vendedor ou promotor'}
         vazioComFiltro="Nenhum cliente com essa busca."
         filtrado={busca.trim() !== ''}
         rodape={{
@@ -264,8 +268,8 @@ function HistoricoDaCarteira({ usuario, topo, filtro, periodo, aoMudarPeriodo }:
   const formatarData = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: fuso });
   const linhas = useMemo(() => {
     const todos = (pagina.data?.pages ?? []).flatMap((p) => p.itens);
-    const termo = busca.trim().toLowerCase();
-    return linhasDoHistorico(todos, usuario, formatarData).filter((l) => !termo || l.cliente.toLowerCase().includes(termo));
+    const termo = normalizarBusca(busca);
+    return linhasDoHistorico(todos, usuario, formatarData).filter((l) => !termo || normalizarBusca(l.cliente).includes(termo));
   }, [pagina.data, usuario, busca, fuso]);
 
   const comVendedor = Boolean(usuario);

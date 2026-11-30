@@ -4,21 +4,20 @@
  * pode ser movido é a API (RN-CORE-90); a tela só lista o que ela devolve. Textos: docs/design/T-0214/README.md §5, §6 e §8.
  */
 import { BOM_CSV, celulaCsv } from '@macuxi/comum/csv';
-import { MENSAGENS_IGNORADO, type HistoricoCarteiraItem, type OperacaoCarteira, type PapelCarteira, type ResultadoOperacaoCarteira } from '../../contracts';
+import { type HistoricoCarteiraItem, type OperacaoCarteira, type PapelCarteira, type ResultadoOperacaoCarteira } from '../../contracts';
 
-export type TipoDeOperacao = 'transferir' | 'acrescentar' | 'retirar';
+/** As três operações vêm do contrato (`OperacaoCarteira['tipo']`): a tela não redeclara a lista. */
+export type TipoDeOperacao = OperacaoCarteira['tipo'];
 
-export const OPERACOES: ReadonlyArray<{ id: TipoDeOperacao; rotulo: string }> = [
-  { id: 'transferir', rotulo: 'Transferir' },
-  { id: 'acrescentar', rotulo: 'Acrescentar' },
-  { id: 'retirar', rotulo: 'Retirar' },
-];
+const ROTULO_DA_OPERACAO: Readonly<Record<TipoDeOperacao, string>> = { transferir: 'Transferir', acrescentar: 'Acrescentar', retirar: 'Retirar' };
+/** Em ordem de tela: Transferir, Acrescentar, Retirar. */
+export const OPERACOES: ReadonlyArray<{ id: TipoDeOperacao; rotulo: string }> = (['transferir', 'acrescentar', 'retirar'] as const).map((id) => ({ id, rotulo: ROTULO_DA_OPERACAO[id] }));
 
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
 /** "Transferir 212 clientes", "Acrescentar 3 clientes", "Retirar 1 cliente"; sem clientes, sem número. */
 export function rotuloDoBotao(op: TipoDeOperacao, n: number): string {
-  const verbo = OPERACOES.find((o) => o.id === op)!.rotulo;
+  const verbo = ROTULO_DA_OPERACAO[op];
   return n > 0 ? `${verbo} ${n} ${plural(n, 'cliente', 'clientes')}` : `${verbo} clientes`;
 }
 
@@ -83,13 +82,11 @@ export function avisoDoResultado(op: TipoDeOperacao, afetados: number, paraNome 
   return `${afetados} ${plural(afetados, 'cliente retirado', 'clientes retirados')}`;
 }
 
-/** Prévia: só o que não vai mudar, com o motivo, uma linha por motivo ("O cliente já está na carteira de destino. (3)"). Sem ignorados, nada. */
-export function linhasDaPrevia(r: Pick<ResultadoOperacaoCarteira, 'ignorados'> | null | undefined): string[] {
-  if (!r || r.ignorados.length === 0) return [];
-  const contagem = new Map<string, number>();
-  for (const i of r.ignorados) contagem.set(i.motivo, (contagem.get(i.motivo) ?? 0) + 1);
-  return [...contagem].map(([motivo, n]) => `${MENSAGENS_IGNORADO[motivo as keyof typeof MENSAGENS_IGNORADO]} (${n})`);
-}
+/**
+ * RN-CORE-86: quantos clientes de fato mudam. Com a prévia da API, é o `afetados` dela (quem já está no destino ou fora do escopo não
+ * conta); sem a prévia ainda, o que foi selecionado. O botão e o aviso ao gravar dizem o mesmo número.
+ */
+export const clientesQueMudam = (selecionados: number, previa: Pick<ResultadoOperacaoCarteira, 'afetados'> | null | undefined): number => (previa ? previa.afetados : selecionados);
 
 // ---------- histórico ----------
 
@@ -132,7 +129,7 @@ export function linhasDoHistorico(itens: readonly HistoricoCarteiraItem[], usuar
     p[i.efeito] = i;
     pontas.set(k, p);
   }
-  const base = (i: HistoricoCarteiraItem) => ({ cliente: i.cliente_nome ?? '—', quando: formatarData(i.ocorrido_em), operacao: ROTULO_OPERACAO_HISTORICO[i.operacao], por: porDoHistorico(i) });
+  const base = (i: HistoricoCarteiraItem) => ({ cliente: i.cliente_nome ?? '—', quando: formatarData(i.ocorrido_em), operacao: ROTULO_OPERACAO_HISTORICO[i.operacao] });
   if (usuarioId) {
     return itens
       .filter((i) => i.usuario_id === usuarioId)

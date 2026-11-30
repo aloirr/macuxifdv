@@ -59,7 +59,7 @@ import { regrasDoCargo } from '../../../domain/cargos';
 import { modulosExibiveis, mudancasDeExcecoes, removidosDoFormulario } from '../../lib/acesso';
 import { lerPerfilOpcoesV2, useMe } from '../../lib/queries';
 import { perfilTemEndereco } from '../../../domain/base-vendedor';
-import { erroDoServidorNoCampo, gerenteHerdadoNaTela, opcoesComOAtual, opcoesDeSuperior, semAcesso, temCarteira, type ErroNoCampo } from '../../lib/hierarquia-usuario';
+import { avisoDoRodape, erroDoServidorNoCampo, gerenteHerdadoNaTela, opcoesComOAtual, opcoesDeSuperior, resumoDoUsuario, semAcesso, temCarteira, type ErroNoCampo } from '../../lib/hierarquia-usuario';
 import { TransferirCarteiraJanela } from '../carteira/transferir-carteira-janela';
 import { AbaCarteira } from './aba-carteira';
 import { AbaDados } from './aba-dados';
@@ -74,10 +74,11 @@ const ID_DAS_ABAS = 'usuarios-janela';
 type Modal = { tipo: 'form'; usuario: UsuarioItem | null } | { tipo: 'ativo'; usuario: UsuarioItem } | { tipo: 'senha'; usuario: UsuarioItem } | null;
 
 /**
- * Tela "Usuários" do BKO (RF-CORE-02; T-0067; T-0094; T-0213, padrão de cadastro): lista com busca e filtros, "Editar" e "Ações ▾" no fim da linha
- * (Desbloquear, Redefinir senha · Inativar; Reativar escrito no inativo) e "+ Novo" no rodapé fixo. Um selo por linha: Inativo, Bloqueado ou
- * Bloqueado até HHhMM (docs/design/telas/usuario-bloqueio.md); "Desbloquear" age na hora, sem confirmação: o selo some. Editar e "+ Novo" abrem a
- * janela grande, em abas (Dados · Equipe e expediente · Endereço · Módulos), pelas rotas `?editar=<id>` e `?novo=1`; sem Duplicar, o usuário é
+ * Tela "Usuários" do BKO (RF-CORE-02; T-0067; T-0094; T-0213, padrão de cadastro; T-0214): lista com busca e filtros, "Editar" e "Ações ▾" no fim da
+ * linha (Transferir carteira, Desbloquear, Redefinir senha · Inativar; Reativar escrito no inativo) e "+ Novo" no rodapé fixo. Na linha, o selo de
+ * situação (Inativo, Bloqueado ou Bloqueado até HHhMM, docs/design/telas/usuario-bloqueio.md) e, só na exceção, "Provisório" ou "Sem acesso" (um dos
+ * dois: o provisório já nasce sem acesso); "Desbloquear" age na hora, sem confirmação: o selo some. Editar e "+ Novo" abrem a
+ * janela grande, em abas (Dados · Equipe e expediente · Endereço · Módulos · Carteira), pelas rotas `?editar=<id>` e `?novo=1`; sem Duplicar, o usuário é
  * único. A senha inicial é gerada e vai por e-mail (RN-CORE-34). Os módulos vêm da licença (RN-CORE-01: a exceção do usuário só remove, e só dentro
  * do que o perfil tem); Core, Catálogo e Integração não aparecem. Escrita só para quem tem as chaves do motor
  * (`usuario.criar|editar|desativar`, `senha.redefinir`); a API revalida. testIDs: docs/modulos/core/test-ids.md.
@@ -307,7 +308,7 @@ export function UsuariosConteudo() {
       if (r.enderecoFalhou) setErroDaLista('Usuário criado sem o endereço. Abra Editar para informar.');
     },
     onError: (e) => {
-      const noCampo = erroDoServidorNoCampo(e instanceof ApiRequestError ? e : null, { superiorEscolhido: superiores.find((s) => s.id === form.superior_id)?.texto.split(' · ')[0] ?? '', usuario: form.nome.trim() });
+      const noCampo = erroDoServidorNoCampo(e instanceof ApiRequestError ? e : null, { superiorEscolhido: superiores.find((s) => s.id === form.superior_id)?.nome ?? '', usuario: form.nome.trim() });
       if (noCampo) {
         setErroCampo(noCampo);
         setAba(noCampo.campo === 'superior_id' ? 'equipe' : 'dados');
@@ -411,6 +412,7 @@ export function UsuariosConteudo() {
   const comSenha = (f: FormularioUsuario): FormularioUsuario => (editando || (!f.acessa_sistema && f.email.trim() === '') ? f : { ...f, senha: f.senha || gerarSenhaNoNavegador() });
   const erros = modal?.tipo === 'form' ? errosDoFormulario(comSenha(form), editando ? 'editar' : 'criar', { cargo, pessoas: pessoasDaLista(ativos) }) : [];
   const erroDe = (campo: string) => (erroCampo?.campo === campo ? erroCampo.mensagem : tentou ? erros.find((e) => e.campo === campo)?.mensagem : undefined);
+  const avisoNoRodape = modal?.tipo === 'form' ? avisoDoRodape({ erroDoServidor: erroCampo, tentou, errosDoFormulario: erros.length }) : null;
   const ocupado = salvar.isPending || alternar.isPending || redefinir.isPending || vincular.isPending;
   const upd = (patch: Partial<FormularioUsuario>) => {
     setErroCampo(null);
@@ -627,7 +629,7 @@ export function UsuariosConteudo() {
           testId: 'usuarios.tabela',
           linhaTestId: (u) => `usuarios.linha.${u.id}`,
           esmaecida: (u) => !u.ativo,
-          resumo: (u) => rotuloDoPerfilDe(u),
+          resumo: (u) => resumoDoUsuario(rotuloDoPerfilDe(u), u.superior_nome),
           acaoPrincipal: (u) => (podeEditar ? { id: 'editar', rotulo: 'Editar', aoEscolher: () => irParaJanela({ editar: u.id, novo: null }), testId: `usuarios.editar.${u.id}` } : null),
           acoesExtras: acoesExtrasDe,
         }}
@@ -703,6 +705,12 @@ export function UsuariosConteudo() {
           <PainelAba idBase={ID_DAS_ABAS} id="carteira" ativo={abaAtiva === 'carteira'}>
             <AbaCarteira usuarioId={editando.id} />
           </PainelAba>
+        )}
+        {avisoNoRodape && (
+          // o kit só avisa campo obrigatório vazio; o erro de campo (licença, ciclo) pede o aviso do padrão T-0213, colado ao rodapé
+          <div className="sticky bottom-0 mt-4" data-testid="usuarios.aviso-rodape">
+            <Notice tone="danger">{avisoNoRodape}</Notice>
+          </div>
         )}
       </JanelaCadastro>
 

@@ -39,7 +39,7 @@ export function AbaEquipe({ form, upd, erroDe, regras, superiores, gerente, pode
           </select>
         </CampoFormulario>
         <CampoFormulario rotulo="Gerente" opcional={false}>
-          <input value={gerente} readOnly tabIndex={-1} className={`${CLASSE_CAMPO} !bg-neutral-soft`} aria-readonly="true" data-testid="usuarios.campo-gerente" />
+          <input value={gerente} readOnly tabIndex={-1} className={`${CLASSE_CAMPO} !bg-ground`} aria-readonly="true" data-testid="usuarios.campo-gerente" />
         </CampoFormulario>
         {regras.nomeEquipe !== 'nao' && (
           <CampoFormulario rotulo="Nome da equipe" opcional={regras.nomeEquipe !== 'obrigatorio'} erro={erroDe('equipe_nome')}>

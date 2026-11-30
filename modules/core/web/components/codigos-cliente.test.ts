@@ -24,8 +24,9 @@ describe('códigos do cliente no BKO (ADR 0069 item 10, v1.0.30)', () => {
   });
 
   it('Carteira: a lista vem validada pelo contrato da carteira (dois códigos)', () => {
-    const p = ler('carteira/carteira-page.tsx');
-    expect(p).toContain('CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuario}/clientes`)).itens');
+    // uma consulta só (RD-3873): a página, a janela e a aba leem pelo hook, que valida pelo contrato
+    expect(ler('carteira/carteira-page.tsx')).toContain('useCarteiraDoUsuario(usuario)');
+    expect(ler('../lib/queries.ts')).toContain('CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuarioId}/clientes`)).itens');
     expect(ler('../lib/rotas-api.ts')).toContain('export type ClienteDaCarteira = CarteiraDoUsuarioItem;');
     expect(ler('../lib/queries.ts')).toContain('CarteiraDoUsuarioRespostaSchema.parse(r).itens');
   });
@@ -33,7 +34,7 @@ describe('códigos do cliente no BKO (ADR 0069 item 10, v1.0.30)', () => {
   it('Cliente 360: os códigos no início do subtítulo do cabeçalho', () => {
     const p = ler('cliente360/cliente360-page.tsx');
     expect(p).toContain('<CodigosDoCliente cliente={cliente} forma="linha" depois={identificacao} testId="cliente360.codigos" />');
-    // MC-2003: o CNPJ da identificação na fonte de texto com algarismos tabulares, não em mono
+    // MC-2102: o CNPJ da identificação na fonte de texto com algarismos tabulares, não em mono
     expect(p).toMatch(/<span className="tabular-nums">\s*<CodigosDoCliente/);
   });
 

@@ -4,16 +4,22 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, Dialog, LoadingBlock, Notice, useToast } from '@macuxi/ui/web';
-import { CarteiraDoUsuarioRespostaSchema, ClienteListaRespostaSchema, ResultadoOperacaoCarteiraSchema, type PapelCarteira } from '../../../contracts';
+import { ClienteListaRespostaSchema, ResultadoOperacaoCarteiraSchema, type PapelCarteira } from '../../../contracts';
 import { MINIMO_BUSCA_CLIENTE_BKO } from '../../../domain';
-import { avisoDoResultado, botaoDesligado, corpoDaOperacao, linhasDaPrevia, OPERACOES, opcoesDoPara, rotuloDeTodos, rotuloDoBotao, type TipoDeOperacao } from '../../lib/carteira-operacoes';
-import { usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
+import { filtrarCarteira } from '../../lib/carteira-cadastro';
+import { avisoDoResultado, botaoDesligado, clientesQueMudam, corpoDaOperacao, OPERACOES, opcoesDoPara, rotuloDeTodos, rotuloDoBotao, type TipoDeOperacao } from '../../lib/carteira-operacoes';
+import { useCarteiraDoUsuario, usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
 import { BotoesDeEscolha } from '../botoes-de-escolha';
 
 export interface PropsTransferirCarteira {
-  /** Dono da carteira (a linha de identificação mostra só o nome). */
-  origem: { id: string; nome: string };
-  /** Operação aberta primeiro (padrão: Transferir). */
+  /**
+   * Dono da carteira (a linha de identificação mostra só o nome). Nulo = "Escolher vendedor" de um cliente sem vendedor (spec §6): só
+   * Acrescentar, com o vendedor de destino escolhido na própria janela.
+   */
+  origem: { id: string; nome: string } | null;
+  /** Clientes já marcados ao abrir (o "Escolher vendedor" da linha). */
+  clientesIniciais?: ReadonlyArray<{ id: string; nome: string; cidade: string | null }>;
+  /** Operação aberta primeiro (padrão: Transferir; sem `origem`, Acrescentar). */
   operacaoInicial?: TipoDeOperacao;
   onClose: () => void;
 }
@@ -32,26 +38,26 @@ interface ClienteMarcavel {
  * texto #5B6673 pelo kit). O "Para" lista só o nome, só do mesmo papel e só quem a API deixa quem está logado mover (a tela não conta nem
  * avisa o que ficou de fora). A prévia só aparece quando algum cliente não vai mudar.
  */
-export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir', onClose }: PropsTransferirCarteira) {
+export function TransferirCarteiraJanela({ origem, clientesIniciais, operacaoInicial = 'transferir', onClose }: PropsTransferirCarteira) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [op, setOp] = useState<TipoDeOperacao>(operacaoInicial);
+  const [op, setOp] = useState<TipoDeOperacao>(origem ? operacaoInicial : 'acrescentar');
   const [paraId, setParaId] = useState('');
   const [modo, setModo] = useState<'todos' | 'escolher'>('todos');
-  const [marcados, setMarcados] = useState<ReadonlyMap<string, ClienteMarcavel>>(new Map());
+  const [marcados, setMarcados] = useState<ReadonlyMap<string, ClienteMarcavel>>(() => new Map((clientesIniciais ?? []).map((c) => [c.id, { ...c, vendedor: null }])));
   const [busca, setBusca] = useState('');
   const [semVendedor, setSemVendedor] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const equipe = useSellersDeCampo();
   const papeis = usePapeisDeCampo();
-  const papel: PapelCarteira = papeis.data?.[origem.id] ?? 'vendedor';
+  // Sem `origem` o dono é o vendedor escolhido na janela (só Acrescentar)
+  const dono = origem?.id ?? paraId;
+  const papel: PapelCarteira = papeis.data?.[dono] ?? 'vendedor';
 
-  const carteira = useQuery({
-    queryKey: ['core', 'carteira-do-usuario', origem.id],
-    queryFn: async () => CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${origem.id}/clientes`)).itens,
-  });
-  const daCarteira: ClienteMarcavel[] = useMemo(() => (carteira.data ?? []).map((c) => ({ id: c.id, nome: c.nome, cidade: c.cidade })), [carteira.data]);
+  const carteira = useCarteiraDoUsuario(origem?.id ?? '');
   const termo = busca.trim();
+  const daCarteira: ClienteMarcavel[] = useMemo(() => filtrarCarteira(carteira.data ?? [], termo).map((c) => ({ id: c.id, nome: c.nome, cidade: c.cidade })), [carteira.data, termo]);
+  const totalDaCarteira = carteira.data?.length ?? 0;
   // Acrescentar: o cliente vem da busca geral (a API recorta o que quem está logado pode mexer, RN-CORE-90)
   const achados = useQuery({
     queryKey: ['core', 'clientes-busca', termo, semVendedor],
@@ -59,14 +65,18 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
       ClienteListaRespostaSchema.parse(await api<unknown>('/core/clientes', { query: { q: termo || undefined, limite: 20, sem_vendedor: semVendedor ? 'true' : undefined } })).itens,
     enabled: op === 'acrescentar' && (semVendedor || termo.length >= MINIMO_BUSCA_CLIENTE_BKO),
   });
-  const opcoesPara = useMemo(() => opcoesDoPara(equipe.data ?? [], papeis.data ?? {}, origem.id, papel), [equipe.data, papeis.data, origem.id, papel]);
+  const opcoesPara = useMemo(
+    () => (origem ? opcoesDoPara(equipe.data ?? [], papeis.data ?? {}, origem.id, papel) : [...(equipe.data ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))),
+    [equipe.data, papeis.data, origem, papel],
+  );
   const paraNome = opcoesPara.find((p) => p.id === paraId)?.name ?? '';
 
   // Acrescentar e "Escolher" levam a lista marcada; Transferir e Retirar com "Todos" levam a carteira inteira
   const escolhendo = op === 'acrescentar' || modo === 'escolher';
-  const clientes = escolhendo ? marcados.size : daCarteira.length;
-  const desligado = botaoDesligado({ op, clientes, paraId, gravando: false });
-  const corpoSemId = () => ({ op, papel, origemId: origem.id, paraId, clienteIds: escolhendo ? [...marcados.keys()] : null });
+  const selecionados = escolhendo ? marcados.size : totalDaCarteira;
+  const semDestino = op === 'acrescentar' && dono === '';
+  const desligadoPorEscolha = semDestino || botaoDesligado({ op, clientes: selecionados, paraId, gravando: false });
+  const corpoSemId = () => ({ op, papel, origemId: dono, paraId, clienteIds: escolhendo ? [...marcados.keys()] : null });
   // O mesmo corpo reenviado usa o mesmo `id` (idempotente); corpo novo, `id` novo
   const memoria = useRef<{ chave: string; id: string } | null>(null);
   const corpo = () => {
@@ -79,10 +89,11 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
   const previa = useQuery({
     queryKey: ['core', 'carteira-previa', JSON.stringify(corpoSemId())],
     queryFn: async () => ResultadoOperacaoCarteiraSchema.parse(await api<unknown>('/core/carteira/movimentos/previa', { method: 'POST', body: corpo() })),
-    enabled: !desligado && !(op === 'transferir' && !paraId),
+    enabled: !desligadoPorEscolha,
   });
-  const linhasPrevia = linhasDaPrevia(previa.data);
-
+  // RN-CORE-86: o número do botão é o que a prévia diz que muda (quem já está no destino ou fora do escopo não conta)
+  const clientes = clientesQueMudam(selecionados, previa.data);
+  const desligado = desligadoPorEscolha || clientes === 0;
   const gravar = useMutation({
     mutationFn: async () => ResultadoOperacaoCarteiraSchema.parse(await api<unknown>('/core/carteira/movimentos', { method: 'POST', body: corpo() })),
     onSuccess: async (r) => {
@@ -111,13 +122,13 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
   const lista: ClienteMarcavel[] =
     op === 'acrescentar'
       ? [...marcados.values(), ...(achados.data ?? []).filter((c) => !marcados.has(c.id)).map((c) => ({ id: c.id, nome: c.nome_fantasia || c.razao_social, cidade: c.cidade, vendedor: c.vendedor_nome ?? null }))]
-      : daCarteira.filter((c) => !termo || c.nome.toLowerCase().includes(termo.toLowerCase()));
+      : daCarteira;
 
   return (
     <Dialog
       open
       title="Transferir carteira"
-      subtitle={origem.nome}
+      subtitle={origem?.nome}
       largura="janela-media"
       onClose={onClose}
       footer={
@@ -137,13 +148,15 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
             <span data-testid="transferir.erro">{erro}</span>
           </Notice>
         )}
-        <div className="flex flex-col gap-1">
-          <span className="text-[13px] font-semibold text-ink">O que fazer</span>
-          <BotoesDeEscolha rotulo="O que fazer" opcoes={OPERACOES} valor={op} onChange={trocarOperacao} testId="transferir.operacao" />
-        </div>
+        {origem && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[13px] font-semibold text-ink">O que fazer</span>
+            <BotoesDeEscolha rotulo="O que fazer" opcoes={OPERACOES} valor={op} onChange={trocarOperacao} testId="transferir.operacao" />
+          </div>
+        )}
 
-        {op === 'transferir' && (
-          <CampoFormulario rotulo="Para">
+        {(op === 'transferir' || !origem) && (
+          <CampoFormulario rotulo={origem ? 'Para' : 'Vendedor ou promotor'}>
             <select value={paraId} onChange={(e) => setParaId(e.target.value)} className={CLASSE_CAMPO} data-testid="transferir.para">
               <option value="">Escolha…</option>
               {opcoesPara.map((p) => (
@@ -161,7 +174,7 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
             <BotoesDeEscolha
               rotulo="Clientes"
               opcoes={[
-                { id: 'todos', rotulo: rotuloDeTodos(daCarteira.length) },
+                { id: 'todos', rotulo: rotuloDeTodos(totalDaCarteira) },
                 { id: 'escolher', rotulo: 'Escolher' },
               ]}
               valor={modo}
@@ -205,16 +218,6 @@ export function TransferirCarteiraJanela({ origem, operacaoInicial = 'transferir
               </ul>
             )}
           </div>
-        )}
-
-        {linhasPrevia.length > 0 && (
-          <Notice tone="warning">
-            <span className="flex flex-col gap-1" data-testid="transferir.previa">
-              {linhasPrevia.map((l) => (
-                <span key={l}>{l}</span>
-              ))}
-            </span>
-          </Notice>
         )}
       </div>
     </Dialog>

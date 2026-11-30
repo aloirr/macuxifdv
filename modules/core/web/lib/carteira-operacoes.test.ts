@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoricoCarteiraItem } from '../../contracts';
-import { avisoDoResultado, botaoDesligado, csvDoHistorico, inicioDoPeriodo, corpoDaOperacao, linhasDaPrevia, linhasDoHistorico, opcoesDoPara, porDoHistorico, rotaDaCarteira, rotuloDeClientes, rotuloDeTodos, rotuloDoBotao } from './carteira-operacoes';
+import { avisoDoResultado, botaoDesligado, csvDoHistorico, inicioDoPeriodo, clientesQueMudam, corpoDaOperacao, linhasDoHistorico, opcoesDoPara, porDoHistorico, rotaDaCarteira, rotuloDeClientes, rotuloDeTodos, rotuloDoBotao } from './carteira-operacoes';
 
 const ID = (n: number) => `5d000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -55,11 +55,14 @@ describe('RN-CORE-86: Transferir carteira, botão e escolhas', () => {
     expect(avisoDoResultado('retirar', 12)).toBe('12 clientes retirados');
   });
 
-  it('a prévia só fala do que não muda, uma linha por motivo; sem ignorados, nada', () => {
-    expect(linhasDaPrevia({ ignorados: [] })).toEqual([]);
-    expect(linhasDaPrevia(null)).toEqual([]);
-    const r = linhasDaPrevia({ ignorados: [{ cliente_id: ID(1), motivo: 'ja_na_carteira' }, { cliente_id: ID(2), motivo: 'ja_na_carteira' }, { cliente_id: ID(3), motivo: 'carteira_do_erp' }] });
-    expect(r).toEqual(['O cliente já está na carteira de destino. (2)', 'O vendedor deste cliente vem do ERP. Troque no ERP. (1)']);
+  it('RN-CORE-86: o número do botão é o que a prévia diz que muda, não o que foi selecionado', () => {
+    expect(clientesQueMudam(212, null)).toBe(212);
+    expect(clientesQueMudam(212, undefined)).toBe(212);
+    expect(clientesQueMudam(212, { afetados: 209 })).toBe(209);
+    expect(clientesQueMudam(3, { afetados: 0 })).toBe(0);
+    // a janela liga o botão com este número: se nenhum cliente muda, o botão fica desligado
+    expect(botaoDesligado({ op: 'transferir', clientes: clientesQueMudam(3, { afetados: 0 }), paraId: ID(2), gravando: false })).toBe(true);
+    expect(rotuloDoBotao('transferir', clientesQueMudam(212, { afetados: 209 }))).toBe('Transferir 209 clientes');
   });
 });
 

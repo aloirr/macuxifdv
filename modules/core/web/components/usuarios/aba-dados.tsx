@@ -4,7 +4,7 @@ import type { RefObject } from 'react';
 import { Badge, Button, CampoFormulario, CLASSE_CAMPO, IconAlert, IconUser, rotuloDoPerfil } from '@macuxi/ui/web';
 import { BotoesDeEscolha } from '../botoes-de-escolha';
 import type { UsuarioItem } from '../../../contracts';
-import { ERRO_SEM_PERFIL, PLACEHOLDER_SEM_EMAIL, codigoFdvParaLista, type FormularioUsuario, type SeloDoUsuario } from '../../lib/usuarios';
+import { ERRO_SEM_PERFIL, PLACEHOLDER_SEM_EMAIL, type FormularioUsuario, type SeloDoUsuario } from '../../lib/usuarios';
 import { erroDaFilialCadastro, escolherCadastro, type FilialOpcao } from '../../lib/filial-usuario';
 
 export interface PropsAbaDados {
@@ -31,7 +31,7 @@ export interface PropsAbaDados {
 
 /**
  * Aba "Dados" da janela de usuário: Nome, E-mail, Perfil, Acessa o sistema (Sim | Não, RN-CORE-85), Filial de cadastro, Código no ERP e, na edição,
- * o Código FDV. Sem acesso, o e-mail é opcional; o erro de licença aparece só aqui, no campo (T-0214, §5).
+ * o Código FDV (só quando já existe). Sem acesso, o e-mail é opcional; o erro de licença aparece só aqui, no campo (T-0214, §5).
  */
 export function AbaDados({ form, upd, erroDe, tentou, opcoesDePerfil, editando, podeFilial, filiais, campoNome, bloqueio, desbloqueando, aoDesbloquear, aoVincular, aoCopiarCodigoFdv }: PropsAbaDados) {
   return (
@@ -97,21 +97,19 @@ export function AbaDados({ form, upd, erroDe, tentou, opcoesDePerfil, editando, 
         <CampoFormulario rotulo="Código no ERP" erro={erroDe('external_id')}>
           <input value={form.external_id} maxLength={100} onChange={(e) => upd({ external_id: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('external_id') || undefined} data-testid="usuarios.campo-external-id" />
         </CampoFormulario>
-        {editando && (
+        {editando?.codigo_fdv && (
           <div className="flex min-w-0 flex-col gap-1 text-[13px] font-semibold text-ink">
             <span>Código FDV</span>
             <span className="flex h-[42px] items-center gap-2 rounded-xl border border-line bg-ground pr-1 pl-3" data-testid="usuarios.codigo-fdv">
-              <span className="flex-1 font-mono text-[15px] font-medium text-ink" data-testid="usuarios.campo-codigo-fdv">
-                {codigoFdvParaLista(editando)}
+              <span className="flex-1 font-mono text-[15px] font-normal text-ink" data-testid="usuarios.campo-codigo-fdv">
+                {editando.codigo_fdv}
               </span>
-              {editando.codigo_fdv && (
-                <button type="button" aria-label="Copiar código FDV" onClick={() => aoCopiarCodigoFdv(editando.codigo_fdv!)} className="flex h-[36px] w-[36px] items-center justify-center rounded-lg border border-line bg-surface text-ink" data-testid="usuarios.copiar-codigo-fdv">
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
-                    <path d="M10.5 3.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5" />
-                  </svg>
-                </button>
-              )}
+              <button type="button" aria-label="Copiar código FDV" onClick={() => aoCopiarCodigoFdv(editando.codigo_fdv!)} className="flex h-[36px] w-[36px] items-center justify-center rounded-lg border border-line bg-surface text-ink" data-testid="usuarios.copiar-codigo-fdv">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+                  <path d="M10.5 3.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5" />
+                </svg>
+              </button>
             </span>
           </div>
         )}

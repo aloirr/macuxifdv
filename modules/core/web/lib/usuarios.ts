@@ -9,7 +9,7 @@ import { filiaisDoUsuario, corpoDaFilial } from './filial-usuario';
 import { ehUsuarioProvisorio } from '../../domain/vinculo-erp';
 import { erroDoCodigoErp, errosDaHierarquia, hierarquiaDoCargo, type PessoaDaHierarquia } from '../../domain/cargos';
 import type { Cargo } from '@macuxi/platform-sdk';
-import { ERRO_SEM_PERFIL, lerHorarioAlmocoTexto, faltasNaSenha, gerarSenhaTemporaria, validarDadosDeUsuario, validarSenhaInicial, type ErroDeCampo, type FaltaNaSenha } from '../../domain';
+import { ERRO_SEM_PERFIL, errosDoSuperior, lerHorarioAlmocoTexto, faltasNaSenha, gerarSenhaTemporaria, validarDadosDeUsuario, validarSenhaInicial, type ErroDeCampo, type FaltaNaSenha } from '../../domain';
 
 export interface FormularioUsuario {
   nome: string;
@@ -121,8 +121,8 @@ export const codigoErpParaLista = (u: { external_id?: string | null }): string =
 /** Código FDV na lista e na gaveta: sem o código (ainda não gerado) aparece "—". */
 export const codigoFdvParaLista = (u: Pick<UsuarioItem, 'codigo_fdv'>): string => u.codigo_fdv ?? '—';
 
-/** Cargos que precisam de superior para ter acesso (RN-CORE-83; o mesmo conjunto de `errosDoSuperior`, que a API aplica). */
-const CARGOS_COM_SUPERIOR_EXIGIDO: readonly string[] = ['vendedor', 'promotor', 'supervisor'];
+/** RN-CORE-83: o cargo exige superior para ter acesso? A resposta é a do domain (`errosDoSuperior`), a mesma que a API aplica. */
+const superiorObrigatorio = (cargo: Cargo | null): boolean => cargo !== null && errosDoSuperior({ id: '', cargo, acessa_sistema: true }, null, [], []).includes('SUPERIOR_OBRIGATORIO');
 
 /** Só o nome da equipe depende do cargo; o superior vale para todos (RN-CORE-83) e o gerente é herdado (RN-CORE-84). */
 const nomeDaEquipeDoForm = (f: FormularioUsuario, cargo: Cargo | null): string | null => hierarquiaDoCargo(cargo, { equipe_nome: ouNulo(f.equipe_nome) }).equipe_nome;
@@ -166,7 +166,7 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
   if (hierarquia) {
     for (const e of errosDaHierarquia(hierarquia.cargo, { equipe_nome: ouNulo(f.equipe_nome) }, hierarquia.pessoas)) if (e.campo === 'equipe_nome') erros.push({ campo: e.campo, mensagem: e.mensagem });
     // RN-CORE-83: quem acessa o sistema e é vendedor, promotor ou supervisor precisa de superior (a API confere o resto: cargo e ciclo)
-    if (f.acessa_sistema && !f.superior_id && CARGOS_COM_SUPERIOR_EXIGIDO.includes(hierarquia.cargo ?? '')) erros.push({ campo: 'superior_id', mensagem: MENSAGENS_SUPERIOR.SUPERIOR_OBRIGATORIO });
+    if (f.acessa_sistema && !f.superior_id && superiorObrigatorio(hierarquia.cargo)) erros.push({ campo: 'superior_id', mensagem: MENSAGENS_SUPERIOR.SUPERIOR_OBRIGATORIO });
     const erp = erroDoCodigoErp(f.external_id);
     if (erp) erros.push({ campo: erp.campo, mensagem: erp.mensagem });
   }

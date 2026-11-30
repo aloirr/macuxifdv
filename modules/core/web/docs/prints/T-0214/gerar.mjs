@@ -26,6 +26,15 @@ const USUARIOS = [
   u(OTAVIO, 'Otávio Reis', 'vendedor', 'vendedor', { external_id: 'V-12', acessa_sistema: false, superior_id: RAFAEL, superior_nome: 'Rafael Prado', gerente_id: GIL, gerente_nome: 'Gil Moreira' }),
   u(DIEGO, 'Diego Alves', 'vendedor', 'vendedor', { external_id: 'V-13', superior_id: GIL, superior_nome: 'Gil Moreira', gerente_id: GIL, gerente_nome: 'Gil Moreira' }),
 ].map((x) => ({ ...x, perfis: [{ codigo: x.perfil, nome: x.perfil === 'admin' ? 'Administrador' : x.perfil[0].toUpperCase() + x.perfil.slice(1), base: x.perfil }] }));
+// Licenças (só o admin lê, `modulo.gerir_licencas`): sem esta rota a aba Módulos não aparece (E7 da rodada 3)
+const MODULOS = ['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'pesquisa'];
+const LICENCAS = {
+  modulos: MODULOS,
+  dependencias: {},
+  tenant: Object.fromEntries(MODULOS.map((m) => [m, true])),
+  perfis: Object.fromEntries(['admin', 'gerente', 'supervisor', 'vendedor', 'promotor'].map((c) => [c, MODULOS])),
+  usuarios: USUARIOS.map((x) => ({ id: x.id, nome: x.nome, email: x.email, perfil: x.perfil, perfil_codigo: x.perfil, removidos: [] })),
+};
 const MEMBROS = USUARIOS.map((x) => ({ id: x.id, nome: x.nome, perfil: x.perfil, superior_id: x.superior_id, ativo: true }));
 const CLIENTES = Array.from({ length: 212 }, (_, i) => ({ id: uuid(1000 + i), nome: i === 0 ? 'Mercadinho Bom Preço' : `Cliente ${i + 1}`, razao_social: `Razão ${i + 1}`, external_id: `C${i + 1}`, codigo_fdv: null, documento: null, cidade: ['Manaus', 'Parintins', 'Itacoatiara'][i % 3], bairro: null, lat: -3.1, lng: -60, ultima_compra_em: null, carteira_id: uuid(5000 + i), papel: 'vendedor', frequencia_semanas: i % 2 ? 2 : 1, dia_semana: (i % 5) + 1 }));
 const mov = (n, operacao, efeito, usuario, nome, dia, cli, outro) => ({ outro_usuario_id: outro?.[0] ?? null, outro_usuario_nome: outro?.[1] ?? null, id: uuid(9000 + n), operacao_id: uuid(8000 + Math.floor(n / 2)), operacao, origem: 'bko', ocorrido_em: `2026-11-${String(dia).padStart(2, "0")}T14:00:00.000Z`, cliente_id: uuid(1000 + cli), cliente_nome: cli === 0 ? 'Mercadinho Bom Preço' : `Cliente ${cli + 1}`, papel: 'vendedor', usuario_id: usuario, usuario_nome: nome, efeito, autor_id: ANA, autor_nome: 'Ana Souza', motivo: null });
@@ -60,7 +69,15 @@ async function api(ctx, opcoes) {
     if (p === '/core/perfis/opcoes') return json(route, 200, { itens: ['administrativo', 'gerente', 'supervisor', 'vendedor', 'promotor'].map((c) => ({ codigo: c === 'administrativo' ? 'admin' : c, nome: c === 'administrativo' ? 'Administrador' : c[0].toUpperCase() + c.slice(1), cargo: c, onde_entra: [] })) });
     if (p === '/core/equipe/hierarquia') return json(route, 200, { membros: MEMBROS.filter((x) => opcoes.membros(x)) });
     if (/^\/core\/usuarios\/[^/]+\/clientes$/.test(p)) return json(route, 200, { itens: CLIENTES });
-    if (p === '/core/clientes' && m === 'GET') return json(route, 200, { itens: url.searchParams.get('sem_vendedor') === 'true' ? ACHADOS.filter((x) => !x.vendedor_nome) : ACHADOS, proximo_cursor: null });
+    if (p === '/core/licencas') return json(route, 200, LICENCAS);
+    // 25 de 25 licenças em uso: gravar "Acessa o sistema: Sim" no Otávio Reis volta o erro de licença (spec §5)
+    if (p === `/core/usuarios/${OTAVIO}` && m === 'PUT') return json(route, 422, { code: 'RN-CORE-85', message: 'Sem licença livre.', details: { erro: 'LICENCAS_ESGOTADAS' } });
+    if (p === '/core/clientes' && m === 'GET') {
+      // como a API: `q` filtra pelo nome (sem acento nem caixa) e `sem_vendedor` só devolve quem não tem vendedor (E8 da rodada 3)
+      const q = (url.searchParams.get('q') ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+      const achados = ACHADOS.filter((x) => (url.searchParams.get('sem_vendedor') !== 'true' || !x.vendedor_nome) && (!q || x.nome_fantasia.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().includes(q)));
+      return json(route, 200, { itens: achados, proximo_cursor: null });
+    }
     if (p === '/core/carteira/movimentos' && m === 'GET') return json(route, 200, { itens: HISTORICO, proximo_cursor: null });
     if (p === '/core/carteira/movimentos/previa') return json(route, 200, { id: uuid(1), afetados: 212, ignorados: [] });
     if (p === '/core/carteira/movimentos') return json(route, 200, { id: uuid(1), afetados: 212, ignorados: [] });
@@ -82,6 +99,8 @@ const TELAS = [
   { nome: 'usuarios-acoes-aberto', caminho: '/usuarios', pronto: 'usuarios.tabela', antes: async (page) => { await page.getByTestId(`usuarios.linha.${CARLOS}`).getByRole('button', { name: /Ações/ }).first().click().catch(async () => page.getByRole('button', { name: /Ações/ }).nth(3).click()); } },
   { nome: 'usuario-janela-dados', caminho: `/usuarios?editar=${CARLOS}`, pronto: 'usuarios.campo-nome' },
   { nome: 'usuario-janela-equipe', caminho: `/usuarios?editar=${CARLOS}`, pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.aba-equipe').click(); await page.getByTestId('usuarios.campo-superior').waitFor(); } },
+  { nome: 'usuario-janela-modulos', caminho: `/usuarios?editar=${CARLOS}`, pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.aba-modulos').click(); } },
+  { nome: 'usuario-janela-sem-licenca', caminho: `/usuarios?editar=${OTAVIO}`, pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.campo-acessa.sim').click(); await page.getByTestId('usuarios.janela.salvar').click(); await page.getByTestId('usuarios.erro-acesso').waitFor(); } },
   { nome: 'usuario-janela-sem-acesso', caminho: `/usuarios?editar=${OTAVIO}`, pronto: 'usuarios.campo-nome' },
   { nome: 'usuario-janela-carteira', caminho: `/usuarios?editar=${CARLOS}`, pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.aba-carteira').click(); await page.getByTestId('usuarios.carteira-total').waitFor(); } },
   { nome: 'transferir-carteira', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.janela').waitFor(); } },
@@ -90,6 +109,8 @@ const TELAS = [
   { nome: 'transferir-carteira-acrescentar-sem-vendedor', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.operacao.acrescentar').click(); await page.getByTestId('transferir.busca').fill('a'); await page.getByTestId('transferir.sem-vendedor').check(); await page.getByTestId('transferir.lista').waitFor(); } },
   { nome: 'usuario-janela-novo-sem-acesso', caminho: '/usuarios?novo=1', pronto: 'usuarios.campo-nome', antes: async (page) => { await page.getByTestId('usuarios.campo-nome').fill('Marcos Tavares'); await page.getByTestId('usuarios.campo-perfis').selectOption('vendedor'); await page.getByTestId('usuarios.campo-acessa.nao').click(); } },
   { nome: 'transferir-carteira-retirar', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela', antes: async (page) => { await page.getByTestId('carteira.transferir').click(); await page.getByTestId('transferir.operacao.retirar').click(); } },
+  { nome: 'parametros-carteira-sem-vendedor', caminho: '/carteira?usuario=sem-vendedor', pronto: 'carteira.tabela' },
+  { nome: 'transferir-carteira-escolher-vendedor', caminho: '/carteira?usuario=sem-vendedor', pronto: 'carteira.tabela', antes: async (page) => { await page.getByRole('button', { name: 'Escolher vendedor' }).first().click(); await page.getByTestId('transferir.janela').waitFor(); } },
   { nome: 'parametros-carteira', caminho: '/carteira?usuario=' + CARLOS, pronto: 'carteira.tabela' },
   { nome: 'parametros-carteira-historico', caminho: '/carteira?aba=historico&usuario=' + CARLOS, pronto: 'carteira.historico-tabela' },
 ];

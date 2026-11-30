@@ -3,8 +3,7 @@ import {
   acoesDaCarteira,
   corpoDoVinculo,
   filtrarCarteira,
-  janelaDaCarteiraNaUrl,
-  podeSalvarVinculo,
+  linhaSemVendedor,
   TEXTO_VINCULO_SALVO,
 } from './carteira-cadastro';
 
@@ -31,14 +30,14 @@ const item = (p: Record<string, unknown> = {}) => ({
 });
 
 describe('RF-CORE-02 (F6, T-0213): ações da linha da Carteira', () => {
-  it('F6: a linha não tem Editar; a única ação escrita é Desvincular, para quem tem carteira.editar', () => {
-    expect(acoesDaCarteira(item(), true)).toEqual({ desvincular: true, editarNaLinha: true });
+  it('F6: a linha não tem Editar; a única ação escrita é Retirar, para quem tem carteira.editar', () => {
+    expect(acoesDaCarteira(item(), true)).toEqual({ retirar: true, editarNaLinha: true });
   });
-  it('RN-CORE-04: sem carteira.editar não há Desvincular e frequência e dia ficam só leitura (a API revalida)', () => {
-    expect(acoesDaCarteira(item(), false)).toEqual({ desvincular: false, editarNaLinha: false });
+  it('RN-CORE-04: sem carteira.editar não há Retirar e frequência e dia ficam só leitura (a API revalida)', () => {
+    expect(acoesDaCarteira(item(), false)).toEqual({ retirar: false, editarNaLinha: false });
   });
-  it('RF-CORE-02: sem vínculo (carteira_id ausente) não há o que desvincular', () => {
-    expect(acoesDaCarteira(item({ carteira_id: undefined }), true).desvincular).toBe(false);
+  it('RF-CORE-02: sem vínculo (carteira_id ausente) não há o que retirar', () => {
+    expect(acoesDaCarteira(item({ carteira_id: undefined }), true).retirar).toBe(false);
   });
 });
 
@@ -46,11 +45,6 @@ describe('RN-CORE-04 (RF-CORE-02): corpo do vínculo', () => {
   it('RF-CORE-02: sem frequência o dia fica vazio; com frequência e sem dia, segunda', () => {
     expect(corpoDoVinculo({ cliente_id: C, usuario_id: U, papel: 'vendedor', frequencia: null, dia: 3 })).toEqual({ cliente_id: C, usuario_id: U, papel: 'vendedor', frequencia_semanas: null, dia_semana: null });
     expect(corpoDoVinculo({ cliente_id: C, usuario_id: U, papel: 'promotor', frequencia: 2, dia: null })).toEqual({ cliente_id: C, usuario_id: U, papel: 'promotor', frequencia_semanas: 2, dia_semana: 1 });
-  });
-  it('F7: só salva o vínculo com cliente escolhido e vendedor ou promotor da carteira', () => {
-    expect(podeSalvarVinculo({ cliente_id: null, usuario_id: U })).toBe(false);
-    expect(podeSalvarVinculo({ cliente_id: C, usuario_id: '' })).toBe(false);
-    expect(podeSalvarVinculo({ cliente_id: C, usuario_id: U })).toBe(true);
   });
   it('F7: aviso depois de salvar é "Vínculo salvo"', () => {
     expect(TEXTO_VINCULO_SALVO).toBe('Vínculo salvo');
@@ -72,17 +66,11 @@ describe('F2 (T-0213): busca na carteira', () => {
   });
 });
 
-describe('F11 (T-0213): ?novo=1 da URL da Carteira', () => {
-  it('?novo=1 com vendedor escolhido e permissão abre o vínculo', () => {
-    expect(janelaDaCarteiraNaUrl({ novo: '1', usuario: U }, true)).toEqual({ tipo: 'novo' });
-  });
-  it('sem vendedor ou promotor escolhido: sem janela e aviso curto com a ação seguinte', () => {
-    expect(janelaDaCarteiraNaUrl({ novo: '1', usuario: '' }, true)).toEqual({ tipo: 'aviso', texto: 'Escolha um vendedor ou promotor para vincular.' });
-  });
-  it('sem carteira.editar: sem janela e aviso curto', () => {
-    expect(janelaDaCarteiraNaUrl({ novo: '1', usuario: U }, false)).toEqual({ tipo: 'aviso', texto: 'Você não tem permissão para alterar a carteira.' });
-  });
-  it('sem ?novo: nada a abrir', () => {
-    expect(janelaDaCarteiraNaUrl({ novo: null, usuario: U }, true)).toEqual({ tipo: 'nenhuma' });
+describe('RN-CORE-89 (T-0214, §6): filtro "Sem vendedor" da Carteira', () => {
+  it('a linha usa o nome fantasia, ou a razão social quando não há', () => {
+    const base = { id: C, documento: null, razao_social: 'Silva & Filhos Ltda', nome_fantasia: 'Padaria Boa Vista', segmento: null, cidade: 'Parintins', uf: 'AM', ativo: true, bloqueado: false, vencidos_qtd: 0 };
+    expect(linhaSemVendedor(base).nome).toBe('Padaria Boa Vista');
+    expect(linhaSemVendedor({ ...base, nome_fantasia: null }).nome).toBe('Silva & Filhos Ltda');
+    expect(linhaSemVendedor(base).external_id).toBeNull();
   });
 });

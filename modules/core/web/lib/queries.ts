@@ -121,3 +121,15 @@ export function useSellerCustomers(sellerId: string | null) {
     staleTime: 5 * 60_000,
   });
 }
+
+/**
+ * Carteira do usuário (a lista inteira) de `GET /v1/core/usuarios/:id/clientes`: a tela Carteira, a janela "Transferir carteira" e a aba
+ * Carteira do usuário leem a mesma chave e o mesmo formato (lista); quem precisa só da contagem usa `.length`.
+ */
+export function useCarteiraDoUsuario(usuarioId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['core', 'carteira-do-usuario', usuarioId],
+    queryFn: async () => CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuarioId}/clientes`)).itens,
+    enabled: enabled && usuarioId !== '',
+  });
+}
