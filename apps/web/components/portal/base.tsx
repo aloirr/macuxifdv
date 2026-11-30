@@ -268,7 +268,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
   const sessao = useSessaoPortal();
   const router = useRouter();
   const ativo = itemAtivoDoMenu(usePathname());
-  // < 768 px as abas rolam na faixa: a aba ativa entra na área visível (T-0217, RD-3900: "Comunicados" é a 4ª)
+  // as abas rolam na faixa quando não cabem: a aba ativa entra na área visível (T-0217, RD-3900: "Comunicados" é a 4ª)
   const abas = useRef<HTMLElement>(null);
   useEffect(() => {
     const mostrarAtiva = () => {
@@ -298,17 +298,18 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
       <div className="min-h-screen bg-ground">
         <AvisoModoFalso />
         <header className="bg-faixa">
-          {/* < 768 px (spec §10.2): logo e o menu do usuário (no lugar do "Sair") na 1ª linha; abas e "Sessão até" na de baixo. A partir de 768 px, tudo numa linha. */}
-          <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-3 px-4">
-            <Link href={inicio} className="order-1 py-3 no-underline md:py-0" data-testid="portal.marca">
+          {/* < 1280 px (spec §10.2): logo e o menu do usuário (no lugar do "Sair") na 1ª linha; abas e "Sessão até" embaixo. A partir de 1280 px, tudo numa linha
+              sem quebra (T-0217: com as 4 abas do time Macuxi a linha não cabe antes disso; se faltar espaço, as abas rolam e o menu fica no canto). */}
+          <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-3 px-4 xl:flex-nowrap">
+            <Link href={inicio} className="order-1 py-3 no-underline xl:shrink-0 xl:py-0" data-testid="portal.marca">
               <Marca naBarra />
             </Link>
-            <div className="order-2 ml-auto py-2 md:order-5 md:ml-0">
+            <div className="order-2 ml-auto py-2 xl:order-5 xl:ml-0 xl:shrink-0">
               {sessao && <MenuUsuario identidade={identidadeDoPortal(sessao)} onSair={sair} trocarSenha={trocaDeSenhaDoPortal(sessao, () => router.replace(ENTRADA_DO_PORTAL))} tom="escuro" />}
             </div>
-            <div aria-hidden className="order-3 h-0 basis-full md:hidden" />
+            <div aria-hidden className="order-3 h-0 basis-full xl:hidden" />
             {ehTimeMacuxi(sessao) && (
-              <nav ref={abas} aria-label="Portal" className="relative order-4 -mx-4 flex basis-[calc(100%+2rem)] items-stretch gap-1 self-stretch overflow-x-auto px-4 [scrollbar-width:none] md:order-2 md:mx-0 md:basis-auto md:overflow-visible md:px-0 md:ml-3">
+              <nav ref={abas} aria-label="Portal" className="relative order-4 -mx-4 flex basis-[calc(100%+2rem)] items-stretch gap-1 self-stretch overflow-x-auto px-4 [scrollbar-width:none] xl:order-2 xl:mx-0 xl:min-w-0 xl:flex-1 xl:basis-0 xl:px-0">
                 {MENU_TIME_MACUXI.map((i) => (
                   <Link
                     key={i.href}
@@ -316,7 +317,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
                     data-testid={i.testId}
                     aria-current={ativo === i.href ? 'page' : undefined}
                     className={cx(
-                      'flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 text-[15px] font-semibold no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+                      'flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 text-[15px] font-semibold no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white xl:px-2',
                       ativo === i.href ? 'border-white text-white' : 'border-transparent text-faixa-texto hover:text-white',
                     )}
                   >
@@ -325,9 +326,9 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
                 ))}
               </nav>
             )}
-            <div className="order-5 flex min-w-0 flex-wrap items-center gap-3 py-3 text-[13px] text-faixa-texto md:order-3 md:ml-auto">
+            <div className="order-5 flex min-w-0 flex-wrap items-center gap-3 py-3 text-[13px] text-faixa-texto xl:order-3 xl:ml-auto xl:shrink-0">
               {sessao && (
-                <span data-testid="portal.sessao-ate">Sessão até {formatTime(sessao.sessao_expira_em)}</span>
+                <span data-testid="portal.sessao-ate" className="whitespace-nowrap">Sessão até {formatTime(sessao.sessao_expira_em)}</span>
               )}
               {podeTrocarDeEmpresa(sessao) && (
                 <BotaoDaFaixa testId="portal.trocar-empresa" onClick={trocar}>
