@@ -67,7 +67,8 @@ export const VendedorPayload = RegistroBase.extend({
   filial_external_id: ExternalId.nullish(),
   /**
    * T-0214 (ADR 0081, aditivos e opcionais no v1): código do ERP do superior imediato e do gerente, pela chave `external_id` de outro
-   * vendedor. Ausente = não altera; `null` = limpa. Código inexistente ou o próprio vendedor = aviso por linha, sem recusar o vendedor.
+   * vendedor. Supervisor: ausente = não altera; `null` = sem supervisor. Gerente: ausente ou `null` = não altera. Código inexistente ou de outro cargo =
+   * aviso `referencia_fraca_ausente` do Core; o resto o Core decide depois do lote e registra só no log do FDV (sem aviso na linha).
    * Quem chega pela integração nasce com "Acessa o sistema = não" (decisão N3).
    */
   supervisor_external_id: ExternalId.nullish(),

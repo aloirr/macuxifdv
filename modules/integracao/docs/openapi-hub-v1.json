@@ -2961,8 +2961,6 @@
               "prazo_medio_divergente",
               "marca_concorrente_desconhecida",
               "vendedor_sem_filial",
-              "hierarquia_incompleta",
-              "gerente_divergente",
               "avisos_omitidos"
             ]
           },
