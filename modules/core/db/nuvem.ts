@@ -1,7 +1,7 @@
 /**
  * Schema `core` na nuvem em Drizzle (dono: banco-dados) — espelho TIPADO das tabelas criadas por
  * db/migrations/0002_core.up.sql (0004: sessao, dispositivo, tentativas de login; 0006: lote A da Sprint 1; 0013: cadastro mínimo do cliente, custo
- * e preço do produto, produto_unidade e cliente_endereco; 0018: medida e embalagem do produto; 0019: nota_erp e meta.tipo; 0021: recado do dia em notificacao; 0025: vendedor da nota_erp; 0028: plano_rv; 0030: notificacao.subtipo; 0036: usuario_convite e usuario.telefone; 0037: prazo médio máximo e formas de pagamento do cliente; 0039 (seção T-0095): erp_alterado_em em cliente, usuario e produto e usuario.desligado_no_bko_em; 0040: estado da senha e sessao_versao do usuário; 0053: canal do cliente; 0056: filial e cliente.filial_id; 0057: foto_tipo, cliente_foto e cliente.inativado_em; 0059: dados fiscais da filial; 0062: erp_alterado_em em cliente_endereco, produto_unidade, titulo, nota_erp, rota e filial e filial.desligado_no_bko_em; 0063: limite de desconto do usuário; 0064: tarefa, tarefa_destinatario e notificacao.tarefa_id; 0065: frase_dia e usuario_avatar; 0066: meta_produtividade, deslocamento_dia e itens_por_pedido no CHECK de meta.indicador; 0076: marca_codigo do produto; 0077: usuario.filial_cadastro_id e usuario_filial; 0080: usuario.codigo_fdv e usuario_codigo_fdv_contador; 0084: almoço do usuário e usuario_contato; 0089: ponto_trajeto e ausencia_usuario; 0090: forma de pagamento e NF em nota_erp e titulo, documento_tipo, documento_cliente, documento_permissao e documento_excecao; 0098: cliente.revisao_cadastro, erros_recusa e codigo_fdv, cliente_pre_cadastro_tentativa e cliente_codigo_fdv_contador), para uso
+ * e preço do produto, produto_unidade e cliente_endereco; 0018: medida e embalagem do produto; 0019: nota_erp e meta.tipo; 0021: recado do dia em notificacao; 0025: vendedor da nota_erp; 0028: plano_rv; 0030: notificacao.subtipo; 0036: usuario_convite e usuario.telefone; 0037: prazo médio máximo e formas de pagamento do cliente; 0039 (seção T-0095): erp_alterado_em em cliente, usuario e produto e usuario.desligado_no_bko_em; 0040: estado da senha e sessao_versao do usuário; 0053: canal do cliente; 0056: filial e cliente.filial_id; 0057: foto_tipo, cliente_foto e cliente.inativado_em; 0059: dados fiscais da filial; 0062: erp_alterado_em em cliente_endereco, produto_unidade, titulo, nota_erp, rota e filial e filial.desligado_no_bko_em; 0063: limite de desconto do usuário; 0064: tarefa, tarefa_destinatario e notificacao.tarefa_id; 0065: frase_dia e usuario_avatar; 0066: meta_produtividade, deslocamento_dia e itens_por_pedido no CHECK de meta.indicador; 0076: marca_codigo do produto; 0077: usuario.filial_cadastro_id e usuario_filial; 0080: usuario.codigo_fdv e usuario_codigo_fdv_contador; 0084: almoço do usuário e usuario_contato; 0089: ponto_trajeto e ausencia_usuario; 0090: forma de pagamento e NF em nota_erp e titulo, documento_tipo, documento_cliente, documento_permissao e documento_excecao; 0098: cliente.revisao_cadastro, erros_recusa e codigo_fdv, cliente_pre_cadastro_tentativa e cliente_codigo_fdv_contador; 0119: comunicado e comunicado_leitura), para uso
  * INTERNO do módulo Core (modules/core/api).
  * Nenhum outro módulo importa este arquivo (fronteira: só contracts).
  *
@@ -1001,4 +1001,36 @@ export const documentoExcecao = core.table('documento_excecao', {
   ...comuns(),
   documento_id: uuid('documento_id').notNull(),
   perfil_id: uuid('perfil_id').notNull(),
+});
+
+/** 0119 (T-0217): tipos do comunicado do sino do BKO (CHECK comunicado_tipo_valido; espelha TIPOS_COMUNICADO do SDK). */
+export const TIPOS_COMUNICADO_BANCO = ['lancamento', 'versao', 'aviso'] as const;
+
+/**
+ * Comunicado do time Macuxi no sino do BKO (0119, T-0217, ADR 0084; RN-CORE-93 a 96): uma linha por empresa que o recebeu, todas
+ * com o mesmo publicacao_id (único por tenant) e o mesmo publicado_em. titulo 1..80 depois do btrim; texto 0..280 (vazio, nunca
+ * nulo); link nulo, rota interna ou https:// (<= 300). publicado_por = plataforma.super_admin.id SEM FK. Gravado só pelas
+ * plataforma.sa_*_comunicado(s) do portal: o macuxi_app só lê (RN-CORE-96). Fora do sync.
+ */
+export const comunicado = core.table('comunicado', {
+  ...comuns(),
+  publicacao_id: uuid('publicacao_id').notNull(),
+  para_todas: boolean('para_todas').notNull(),
+  tipo: text('tipo', { enum: TIPOS_COMUNICADO_BANCO }).notNull(),
+  titulo: text('titulo').notNull(),
+  texto: text('texto').notNull().default(''),
+  link: text('link'),
+  publicado_em: timestamp('publicado_em', { withTimezone: true }).notNull().defaultNow(),
+  publicado_por: uuid('publicado_por').notNull(),
+});
+
+/**
+ * O lido do comunicado por usuário (0119, T-0217, RN-CORE-94): único (tenant, usuário, comunicado); gravar de novo não muda a
+ * primeira hora (insert ... on conflict do nothing). macuxi_app: select e insert. Fora do sync.
+ */
+export const comunicadoLeitura = core.table('comunicado_leitura', {
+  ...comuns(),
+  usuario_id: uuid('usuario_id').notNull(),
+  comunicado_id: uuid('comunicado_id').notNull(),
+  lida_em: timestamp('lida_em', { withTimezone: true }).notNull().defaultNow(),
 });

@@ -1511,3 +1511,39 @@ colunas (senão 42P01/42703). Testes: `db/testes/cliente-pre-cadastro-revisao.db
 1. Ex.: "CX c/ 0,5" = 0,5 unidade base. Driver `pg`: chega como string (`'12.0000'`); o Drizzle (`produtoUnidade.fator`) usa
 `mode: 'number'`; SQL cru lê com `quantidadeDoBanco` (ADR 0076 D2). `core.produto.embalagem_quantidade` (2 a 9999) continua inteiro.
 Volta: o down da 0104 só sem fração gravada (`P0001`). Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
+
+## 0119 — comunicados do sino do BKO (`0119_core_comunicado`; T-0217, ADR 0084, RN-CORE-93 a RN-CORE-96)
+Migração aditiva: 2 tabelas, 1 função interna e 4 `sa_*` do portal (em [plataforma.md](plataforma.md), "Comunicados do sino do
+BKO (0119)"). Volta: `.down.sql`, que **apaga** os comunicados e as leituras (a auditoria fica); volte antes a API que lê as
+tabelas e chama as funções. Teste: `db/testes/t0217-comunicado.db.test.ts`. As duas ficam fora do sync (`TABELAS_FORA_DO_SYNC`):
+o BKO lê online. RLS enable + force, `isolamento_tenant` (macuxi_app), `manutencao` e `leitura` (0078).
+
+### `core.comunicado` — uma linha por empresa e publicação (RN-CORE-93)
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `publicacao_id` | uuid not null | o mesmo em todas as empresas da publicação (vem da API); único `comunicado_publicacao_uk (tenant_id, publicacao_id)` |
+| `para_todas` | boolean not null | publicada para todas as empresas ativas; falso = só a empresa escolhida |
+| `tipo` | text not null | `lancamento`, `versao` ou `aviso` (`comunicado_tipo_valido`) |
+| `titulo` | text not null | 1..80 depois do `btrim` (`comunicado_titulo_tamanho`); gravado sem espaços nas pontas |
+| `texto` | text not null default `''` | 0..280 (`comunicado_texto_tamanho`); vazio permitido, nunca nulo |
+| `link` | text | nulo, rota interna (`/...`, sem `//` no início, sem espaço nem `\`) ou `https://` sem usuário; ≤ 300 (`comunicado_link_valido`; a régua é o `linkComunicadoValido` do SDK) |
+| `publicado_em` | timestamptz not null default now() | hora do servidor, a mesma em todas as empresas |
+| `publicado_por` | uuid not null | `plataforma.super_admin.id` **sem FK** (tabela fora dos tenants; o backup da empresa é restaurado sem ela), como `plataforma.assinatura_historico.super_admin_id` |
+
+Mais as colunas padrão; o `id` de cada empresa é gerado pela `sa_publicar_comunicado`. Índices: `comunicado_tenant_id_uk
+(tenant_id, id)` (alvo da FK da leitura), `comunicado_pagina_ix (tenant_id, publicado_em desc, id desc) where deleted_at is null`
+(página do sino e não lidas) e `comunicado_publicacao_ix (publicacao_id)` (as `sa_*`). Grants: `macuxi_app` só SELECT (RN-CORE-96);
+`macuxi_worker` e `macuxi_portal` sem acesso de tabela (o portal grava pelas `sa_*`). Retirar = `deleted_at` em todas as linhas da
+publicação.
+
+### `core.comunicado_leitura` — lido por usuário (RN-CORE-94)
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `usuario_id` | uuid not null | FK composta `(tenant_id, usuario_id)` → `core.usuario` |
+| `comunicado_id` | uuid not null | FK composta `(tenant_id, comunicado_id)` → `core.comunicado (tenant_id, id)` `on delete cascade` |
+| `lida_em` | timestamptz not null default now() | a primeira hora vale (ADR 0009) |
+
+Mais as colunas padrão. Único `comunicado_leitura_uk (tenant_id, usuario_id, comunicado_id)`, que atende também a contagem e o
+`left join`. Grants: `macuxi_app` SELECT e INSERT (sem update nem delete); gravar de novo = `insert ... on conflict do nothing`.
+Consultas do painel (desenho T-0217 §6.1, dentro do `comTenant`): página por `(publicado_em, id) < cursor` em
+`comunicado_pagina_ix` e `left join` da leitura do usuário pelo único. Volume: dezenas de publicações por ano por empresa.
