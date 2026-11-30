@@ -123,7 +123,7 @@ describe.skipIf(semBanco())('T-0028 — matriz da demo (base demo × createApp r
         admin: { perfil: 'admin', campo: false, gestao: false, web: true },
       };
       for (const [k, e] of Object.entries(esperado) as [ChaveDemo, (typeof esperado)[ChaveDemo]][]) {
-        const s = await entrarComSenha(post, { codigo_empresa: 'demo', email: DEMO[k], senha: 'demo-macuxi' });
+        const s = await entrarComSenha(post, { email: DEMO[k], senha: 'demo-macuxi' });
         expect(s.usuario.perfil, k).toBe(e.perfil);
         expect(s.tenant.fuso, k).toBe('America/Manaus');
         expect(mensagemPerfilForaDoApp(s.usuario.perfil, 'campo') === null, `${k} no Campo`).toBe(e.campo);
@@ -131,7 +131,7 @@ describe.skipIf(semBanco())('T-0028 — matriz da demo (base demo × createApp r
         expect(mensagemPerfilForaDoApp(s.usuario.perfil, 'web') === null, `${k} no BKO`).toBe(e.web);
         // T-0094 (RN-CORE-33): a API recusa no próprio login o app que não é do perfil (403 PERFIL_FORA_DO_APP, sem sessão)
         for (const app of ['campo', 'gestao', 'web'] as const) {
-          const r = await api.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { codigo_empresa: 'demo', email: DEMO[k], senha: 'demo-macuxi', app }, remoteAddress: `10.28.1.${Math.floor(Math.random() * 250) + 1}` });
+          const r = await api.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: DEMO[k], senha: 'demo-macuxi', app }, remoteAddress: `10.28.1.${Math.floor(Math.random() * 250) + 1}` });
           expect(r.statusCode === 200 ? 'entra' : `${r.statusCode} ${(r.json() as { codigo?: string }).codigo}`, `${k} com app ${app}`).toBe(e[app] ? 'entra' : '403 PERFIL_FORA_DO_APP');
         }
       }

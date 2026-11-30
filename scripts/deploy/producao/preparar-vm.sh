@@ -16,7 +16,7 @@
 #      DBaaS de teste era 172.18.3.212): a rede do compose "engoliria" a rota até o banco. Troca por MACUXI_DOCKER_BIP e
 #      MACUXI_DOCKER_POOL se a VPC usar 192.168.x;
 #   6. /opt/macuxi (dono: usuário de deploy), /opt/macuxi/certs e /opt/macuxi/.env (modo 600) com os segredos GERADOS
-#      AQUI (openssl rand): senhas de macuxi_app e macuxi_worker, MACUXI_JWT_SEGREDO e MACUXI_HUB_CHAVE_PEPPER. Nunca
+#      AQUI (openssl rand): senhas de macuxi_app e macuxi_worker, MACUXI_JWT_SEGREDO, MACUXI_HUB_CHAVE_PEPPER e _CIFRA. Nunca
 #      saem da VM, nunca são impressos e nunca são regenerados. A senha do ADMIN do DBaaS não fica aqui: vem do secret
 #      PROD_PG_ADMIN_SENHA para o admin.env, gravado pelo workflow. A senha do macuxi_portal (T-0091) fica à parte, em
 #      /opt/macuxi/portal.env (600), que só a api e o passo de papéis leem (o worker nunca);
@@ -173,6 +173,9 @@ acrescentar MACUXI_PG_APP_SENHA "$(openssl rand -hex 32)"
 acrescentar MACUXI_PG_WORKER_SENHA "$(openssl rand -hex 32)"
 acrescentar MACUXI_JWT_SEGREDO "$(openssl rand -hex 48)"
 acrescentar MACUXI_HUB_CHAVE_PEPPER "$(openssl rand -hex 32)"
+# T-0212/ADR 0080 (RN-INT-23): segredo da cópia da chave de API (`versao:base64`, 32 bytes). Nunca regenerar: trocar = as chaves
+# guardadas deixam de abrir. Rotação: acrescentar `2:<nova>,` na frente e manter a 1 até nenhuma credencial usar a versão 1.
+acrescentar MACUXI_HUB_CHAVE_CIFRA "1:$(openssl rand -base64 32)"
 # T-0087/ADR 0029 (super-admin do portal): token de plataforma com segredo próprio e a chave que cifra o segredo TOTP.
 # A chave do TOTP NUNCA pode ser regenerada (o acrescentar não regenera): trocar = o 2º fator cadastrado deixa de abrir.
 # T-0093/ADR 0031: o portal entra só com e-mail e senha; a chave do TOTP continua gerada, sem uso (reserva para o TOTP opcional

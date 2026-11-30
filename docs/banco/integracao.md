@@ -97,6 +97,7 @@ que toda SECURITY DEFINER das migrações está na lista da 0012 ou numa migraç
 | escopo | text not null | padrão `integracao.v1` (`^[a-z][a-z0-9_]*\.v[1-9][0-9]*$`) |
 | papel | text not null | `atual`\|`anterior`; **no máximo 1 de cada não revogada por Conector** (`credencial_papel_uk`) |
 | expira_em, anterior_valida_ate, revogada_em, revogada_por (uuid), motivo_revogacao (≤ 200), ultimo_uso_em | | rotação nunca sobrescreve; `revogada_por` só com `revogada_em` |
+| chave_cifrada, chave_nonce (bytea), versao_cifra (smallint) | nulas | **0114** (ADR 0080, RN-INT-23): cópia da chave no portal. AES-256-GCM feito pela API; as três juntas ou nenhuma; revogada ou apagada = nulas (gatilho). Detalhe na seção 0114 |
 
 **Exceção nominal à regra "todo índice único começa por `tenant_id`"** (S0-023 regra 5; a ÚNICA do banco):
 `integracao.credencial_hash_uk` = `unique (hash_chave)`, global de propósito. `autenticar_chave` procura a chave **antes** de
@@ -157,6 +158,9 @@ inativados (RN-INT-06, 🔴 da T-0027). Único `(tenant_id, sessao_id, external_
 `resolvido_no_lote_id` (sem FK), **`external_id` = chave do ERP da linha** (nulo = ilegível; ≤ 200). Único `(tenant_id,
 lote_id, origem, indice)`; índices `(tenant_id, codigo, resolvido_em)` e expurgo `(tenant_id, created_at) where payload is not
 null`. Até 5.500 por lote.
+`codigo` ganhou `VENDEDOR_EMAIL_EM_OUTRA_EMPRESA` na 0111 (T-0209, ADR 0078 D5): vendedor com e-mail vivo em outra empresa
+(`plataforma.email_em_outra_empresa`), recusado sem o e-mail na linha (só o `external_id`). O down da 0111 passa essas linhas a
+`regra_invalida`.
 
 ## registro_atual
 | Coluna | Tipo | Regra |
@@ -554,3 +558,31 @@ Sem migração no Postgres. `db/conector/views-modelo.sql`: regra 9 (quantidade 
 continua válido) em `dbo.sp_macuxi_pedido_item_inserir`. Volta: no ERP que já tem a tabela, `ALTER TABLE ... ALTER COLUMN
 quantidade DECIMAL(14,3)` só sem fração de 4ª casa gravada, e `DROP COLUMN` das 3 novas. Testes:
 `db/testes/entrada-pedido-modelo.test.ts` e `db/testes/views-modelo-conector.test.ts`.
+
+## 0114 — chave de API guardada criptografada (`0114_integracao_credencial_chave_cifrada`; T-0212, ADR 0080, RN-INT-23)
+Aditiva em `integracao.credencial`: 3 colunas nulas, sem default nem backfill. A cifra é feita **só na API** (AES-256-GCM,
+`node:crypto`; AAD `integracao.credencial|<tenant_id>|<credencial_id>`; segredo `MACUXI_HUB_CHAVE_CIFRA`, nunca no banco, no
+SQL nem no backup). O `hash_chave` segue o único caminho da autenticação; `autenticar_chave` não devolve a cifra.
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| chave_cifrada | bytea | texto cifrado com a tag de 16 bytes no fim; 17 a 1024 bytes |
+| chave_nonce | bytea | nonce de 12 bytes, um por registro |
+| versao_cifra | smallint | versão do segredo que cifrou (≥ 1); rotação: a versão antiga sai do servidor quando nenhuma linha a usa |
+
+- **`credencial_cifra_tudo_ou_nada`**: as três nulas ou as três preenchidas. Nulas = linha anterior à v1.0.44 ou gerada sem
+  o segredo no servidor (decisão do gerente na T-0212): a chave não é copiável ("Gere uma vez para poder copiar depois").
+- **`credencial_cifra_formato`**: `octet_length(chave_nonce) = 12`, `versao_cifra >= 1`, `octet_length(chave_cifrada)` entre 17 e 1024.
+- **Gatilho `credencial_apagar_cifra`** (`before insert or update`, função `integracao.credencial_apagar_cifra()`, sem
+  `security definer`, `revoke all from public`): com `revogada_em` ou `deleted_at` preenchido, as três voltam a nulo, e uma
+  credencial revogada não ganha cifra de novo. A troca para `anterior` (rotação) não apaga.
+- **Grants e RLS**: os do `macuxi_app` na tabela cobrem as colunas; `isolamento_tenant` (0010) vale (B não lê nem grava a cifra de
+  A). `macuxi_leitura` (0078, regra 8): `chave_cifrada` e `chave_nonce` fora do SELECT por coluna; recebe só `versao_cifra`.
+  `macuxi_worker` e `macuxi_portal` sem SELECT.
+- **Auditoria**: cada cópia grava `conector.chave_copiar` em `plataforma.auditoria` pela API (`tx.auditar`), nunca o valor;
+  sem tabela nova.
+- **Volume**: 1 a 2 linhas vivas por Conector; a consulta da cópia vai pela `credencial_papel_uk` (tenant, conector, papel).
+- **Volta**: `0114_..._down.sql` tira gatilho, função, CHECKs e colunas (as cifras se perdem; nenhuma chave fica copiável; a
+  autenticação não muda). Antes, volte o código da API que lê ou grava as colunas (senão 42703).
+
+Teste: `db/testes/credencial-chave-cifrada.db.test.ts` (CHECKs, gatilho, RLS de dois tenants, papéis, up/down).

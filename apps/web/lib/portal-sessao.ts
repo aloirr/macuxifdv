@@ -4,14 +4,26 @@
  *   em que a senha conferiu; com 2+ escolhe uma). O formato é o `SessaoPortalSchema` do SDK: token, prazos, tipo e empresas.
  * - Token só no `sessionStorage` da origem `config.` (nunca `localStorage`, nunca cookie): fechar a aba encerra; o BKO, em outra
  *   origem, nunca o lê. Nada de senha nem de e-mail aqui: a sessão guardada é só a resposta da API.
- * - Token de 15 min renovado (`POST /v1/plataforma/auth/renovar`) quando faltam menos de `RENOVAR_ANTES_MS` e há uso; depois do
- *   teto (`sessao_expira_em`, 8 h) só com login de novo.
+ * - Token de 15 min renovado (`POST /v1/plataforma/auth/renovar`) em segundo plano quando faltam menos de `RENOVAR_ANTES_MS`
+ *   (o `renovar` não conta como uso; ADR 0079 D5); depois do teto (`sessao_expira_em`, 8 h) só com login de novo.
+ * - T-0211 (ADR 0079, RN-CORE-82): 60 min sem uso ou o teto encerram a sessão no servidor. As expirações (`expiracoesDoPortal`)
+ *   alimentam o aviso "Sua sessão vai expirar"; o motivo do fim (`guardarFimDoPortal`) vai ao Entrar, uma vez.
  * - Nada daqui vai ao `console` (token, e-mail ou senha).
  * As regras de tempo e de destino são puras (`estadoDaSessao`, `destinoDaSessao`...), para teste; o armazenamento recebe o
  * `Storage` por parâmetro.
  */
 import { CODIGOS_PORTAL } from '@macuxi/core/contracts';
-import { CODIGO_USUARIO_SEM_FILIAL, SessaoPortalSchema } from '@macuxi/platform-sdk';
+import {
+  CODIGO_SESSAO_TETO,
+  CODIGO_USUARIO_SEM_FILIAL,
+  ehFimDeSessao,
+  expiracoesNoRelogioLocal,
+  mensagemDoFimDeSessao,
+  SessaoPortalSchema,
+  type CodigoFimDeSessao,
+  type ExpiracoesLocais,
+} from '@macuxi/platform-sdk';
+import type { FimDaSessao } from '@macuxi/platform-sdk/web';
 
 import { noPortal } from './portal';
 
@@ -25,8 +37,6 @@ export const CHAVE_SESSAO_PORTAL = 'macuxi.portal.sessao';
 export const SEM_ACESSO_TIME_MACUXI = 'Esta área é só do time Macuxi.';
 /** Renova quando faltam menos de 3 min para o fim do token (15 min). */
 export const RENOVAR_ANTES_MS = 3 * 60_000;
-/** "Há uso": houve interação nos últimos 10 min (sem uso, o token vence e o portal pede login). */
-export const USO_RECENTE_MS = 10 * 60_000;
 
 export type EstadoSessao = 'ausente' | 'valida' | 'renovar' | 'expirada';
 
@@ -76,7 +86,11 @@ function avisar() {
   for (const o of ouvintes) o();
 }
 
-export function salvarSessaoPortal(s: SessaoPortal, st: Storage | null = armazenamento()) {
+/**
+ * Grava a sessão (login, escolha, renovar, continuar). As expirações passam a ser as da sessão; `dataDoServidor` (cabeçalho
+ * `Date` da resposta) acerta o relógio local, quando houver.
+ */
+export function salvarSessaoPortal(s: SessaoPortal, st: Storage | null = armazenamento(), dataDoServidor: string | null = null) {
   // sessão nova: um "Sair" antigo que a guarda não consumiu (ex.: clicado com a sessão já nula, no Dialog de links por baixar)
   // não pode esconder o aviso nem a volta da próxima expiração real (R-20261107-093612 🟢 5; R-20261107-094706 🟢 4)
   saidaPedida = false;
@@ -85,7 +99,11 @@ export function salvarSessaoPortal(s: SessaoPortal, st: Storage | null = armazen
   } catch {
     // navegador sem storage: a sessão some no F5
   }
+  // só avançam (a resposta lenta de um `renovar` não volta o prazo); sessão sem a de inatividade (API anterior) = sem aviso
+  const e = expiracoesDaSessaoPortal(s, Date.now(), dataDoServidor);
+  expiracoes = e ? avancarExpiracoes(expiracoes, e) : null;
   avisar();
+  avisarExpiracoes();
 }
 
 export function limparSessaoPortal(st: Storage | null = armazenamento()) {
@@ -94,7 +112,100 @@ export function limparSessaoPortal(st: Storage | null = armazenamento()) {
   } catch {
     // sem storage
   }
+  expiracoes = null;
   avisar();
+  avisarExpiracoes();
+}
+
+// ---------------------------------------------------------------------------------------------------------------- inatividade
+
+/**
+ * As expirações da sessão do portal no relógio local (ADR 0079 D5): a de inatividade (`expira_inatividade_em`) e o teto
+ * (`sessao_expira_em`). `null` sem a de inatividade (API anterior à v1.0.44): sem aviso.
+ */
+export function expiracoesDaSessaoPortal(s: SessaoPortal, agora: number, dataDoServidor: string | null = null): ExpiracoesLocais | null {
+  return expiracoesNoRelogioLocal({ expira_inatividade_em: s.expira_inatividade_em ?? null, expira_teto_em: s.sessao_expira_em }, dataDoServidor, agora);
+}
+
+let expiracoes: ExpiracoesLocais | null = null;
+let expiracoesLidas = false;
+const ouvintesExpiracoes = new Set<() => void>();
+
+function avisarExpiracoes() {
+  for (const o of ouvintesExpiracoes) o();
+}
+
+/** Avisa quando as expirações mudam (o vigia do aviso "Sua sessão vai expirar"). */
+export function assinarExpiracoesDoPortal(ouvinte: () => void): () => void {
+  ouvintesExpiracoes.add(ouvinte);
+  return () => {
+    ouvintesExpiracoes.delete(ouvinte);
+  };
+}
+
+/** Últimas expirações (da sessão gravada ou dos cabeçalhos `x-macuxi-expira-*` das respostas); `null` = sem aviso. */
+export function expiracoesDoPortal(): ExpiracoesLocais | null {
+  if (!expiracoes && !expiracoesLidas) {
+    // F5: até a primeira resposta, valem as da sessão gravada
+    expiracoesLidas = true;
+    const s = lerSessaoPortal();
+    expiracoes = s ? expiracoesDaSessaoPortal(s, Date.now()) : null;
+  }
+  return expiracoes;
+}
+
+/**
+ * As expirações só avançam (revisão T-0211 🟡4, como o `guardarExpiracoesDaSessao` do SDK no BKO): cada uma fica com o maior
+ * valor visto, porque no servidor o último uso só cresce e o teto não muda numa sessão (uma sessão nova tem os dois maiores).
+ * Assim a resposta lenta de um `renovar` lido antes do "Continuar" não traz o aviso de volta. O fim real chega pelo 401; o
+ * `limparSessaoPortal` zera.
+ */
+export function avancarExpiracoes(atual: ExpiracoesLocais | null, nova: ExpiracoesLocais): ExpiracoesLocais {
+  if (!atual) return nova;
+  return { inatividadeEm: Math.max(atual.inatividadeEm, nova.inatividadeEm), tetoEm: Math.max(atual.tetoEm, nova.tetoEm) };
+}
+
+/** Guarda as expirações lidas de uma resposta autenticada (só avançam). Nada avançou = nada muda. */
+export function guardarExpiracoesDoPortal(e: ExpiracoesLocais | null) {
+  if (!e) return;
+  const novas = avancarExpiracoes(expiracoes, e);
+  if (expiracoes && expiracoes.inatividadeEm === novas.inatividadeEm && expiracoes.tetoEm === novas.tetoEm) return;
+  expiracoes = novas;
+  avisarExpiracoes();
+}
+
+/** Motivo do fim da sessão (inatividade ou teto) para o Entrar: só o código, no `sessionStorage` da aba (sem dado pessoal). */
+export const CHAVE_FIM_PORTAL = 'macuxi.portal.fim';
+
+export function guardarFimDoPortal(codigo: CodigoFimDeSessao, st: Storage | null = armazenamento()) {
+  try {
+    st?.setItem(CHAVE_FIM_PORTAL, codigo);
+  } catch {
+    // sem storage: o Entrar mostra o aviso genérico de sessão terminada
+  }
+}
+
+/** Lê e apaga (vale uma vez): o motivo com o texto do SDK, ou `null`. */
+export function consumirFimDoPortal(st: Storage | null = armazenamento()): FimDaSessao | null {
+  try {
+    const c = st?.getItem(CHAVE_FIM_PORTAL) ?? null;
+    st?.removeItem(CHAVE_FIM_PORTAL);
+    return ehFimDeSessao(c) ? { codigo: c, mensagem: mensagemDoFimDeSessao(c) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sessão vencida pelo relógio: no teto (`sessao_expira_em`), o motivo é o `SESSAO_TETO`; o token de 15 min vencido não tem motivo. */
+export function fimPeloRelogioDoPortal(s: SessaoPortal | null, agora: number): CodigoFimDeSessao | null {
+  const teto = s ? Date.parse(s.sessao_expira_em) : NaN;
+  return Number.isFinite(teto) && agora >= teto ? CODIGO_SESSAO_TETO : null;
+}
+
+/** Encerra a sessão desta aba guardando o motivo (inatividade ou teto) para o Entrar; `null` = só limpa. */
+export function encerrarSessaoPortal(fim: CodigoFimDeSessao | null, st: Storage | null = armazenamento()) {
+  if (fim) guardarFimDoPortal(fim, st);
+  limparSessaoPortal(st);
 }
 
 /** Para `useSyncExternalStore`: muda a cada salvar/limpar. */

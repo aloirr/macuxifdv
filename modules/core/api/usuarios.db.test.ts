@@ -114,9 +114,15 @@ describe.skipIf(semBanco())('Core T-0067 × Postgres: usuários no BKO', () => {
     expect(h).toMatch(/^\$argon2id\$/);
   });
 
-  it('RN-CORE-05: o tenant B pode ter o mesmo e-mail (único por tenant)', async () => {
-    const r = await chamar('POST', 'usuarios', adminB, { corpo: novo('a1', {}, B.tenantId) });
-    expect(r.email).toBe('teste.a1@exemplo.com.br');
+  it('RN-CORE-32: o tenant B não cadastra e-mail vivo de outra empresa (409 USUARIO_EMAIL_EM_OUTRA_EMPRESA) e nada é gravado', async () => {
+    await chamar('POST', 'usuarios', admin, { corpo: novo('ee1') });
+    await expect(chamar('POST', 'usuarios', adminB, { corpo: novo('ee1', {}, B.tenantId) })).rejects.toMatchObject({
+      status: 409,
+      codigo: 'USUARIO_EMAIL_EM_OUTRA_EMPRESA',
+      message: 'Este e-mail já está em uso em outra empresa. Use outro e-mail.',
+    });
+    const n = await comTenant(pool, B.tenantId, async (c) => (await c.query<{ n: string }>("select count(*)::text as n from core.usuario where email = 'teste.ee1@exemplo.com.br'")).rows[0]!.n);
+    expect(n).toBe('0');
   });
 
   it('RF-CORE-01: desativar corta a PRÓXIMA requisição do mesmo token, revoga a sessão e audita; reativar devolve o acesso', async () => {

@@ -17,6 +17,7 @@ const USUARIO = {
   perfil: 'admin',
   empresa: 'Distribuidora Uma',
   fuso: 'America/Manaus',
+  // sessão gravada antes da v1.0.44 (T-0209): o campo antigo continua no navegador e não derruba a sessão
   codigoEmpresa: 'AM2808',
 };
 
@@ -34,7 +35,7 @@ async function apiFalsa(ctx: BrowserContext) {
     if (caminho === '/auth/senha/trocar') {
       const corpo = route.request().postDataJSON() as { senha_atual: string; email: string };
       pedidos.troca.push({ corpo, autorizacao: route.request().headers()['authorization'] });
-      if (corpo.senha_atual === 'errada') return json(route, 401, { codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'Código da empresa, e-mail ou senha incorretos.' });
+      if (corpo.senha_atual === 'errada') return json(route, 401, { codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'E-mail ou senha inválidos.' });
       return json(route, 200, {
         access_token: 'acesso-novo',
         token_type: 'Bearer',
@@ -134,7 +135,8 @@ test('1366 px: menu no canto superior direito, Dados cadastrais, Trocar a senha 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Senha trocada.')).toBeVisible();
   expect(pedidos.troca.map((p) => p.autorizacao)).toEqual([undefined, undefined]);
-  expect(pedidos.troca[1]?.corpo).toEqual({ codigo_empresa: 'AM2808', email: 'ana@uma.com.br', senha_atual: 'Senha-atual-1', senha_nova: 'Nova-senha-123', app: 'web' });
+  // T-0209: a troca vai sem o código da empresa, mesmo com a sessão antiga que ainda o guarda
+  expect(pedidos.troca[1]?.corpo).toEqual({ email: 'ana@uma.com.br', senha_atual: 'Senha-atual-1', senha_nova: 'Nova-senha-123', app: 'web' });
   expect(await page.evaluate(() => sessionStorage.getItem('macuxi.web.token'))).toBe('acesso-novo');
 
   await abrirMenu(page);

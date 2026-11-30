@@ -240,12 +240,19 @@ export const FUNCOES_SA_0103 = [
 ] as const;
 
 /**
+ * A sa_* da 0113 (v1.0.44, T-0211, ADR 0079 D4; RN-CORE-82): marca o uso da sessão viva do portal (ultimo_uso_em = now(),
+ * devolve o valor gravado; sessão inválida 28000). A sa_sessao_valida passa a ser só leitura, com a mesma assinatura. EXECUTE só
+ * ao macuxi_portal.
+ */
+export const FUNCOES_SA_0113 = ['plataforma.sa_marcar_uso_portal(uuid)'] as const;
+
+/**
  * As sa_* públicas do banco migrado até a ÚLTIMA: as até a 0080 (FUNCOES_SA_ATE_0080) + uma constante por lote da v1.0.14
  * (FUNCOES_SA_CARGA, FUNCOES_SA_LOGO, FUNCOES_SA_PLANOS), a da v1.0.17 (FUNCOES_SA_OCULTAR_MARCA), as do zerar da v1.0.31 (FUNCOES_SA_ZERAR),
- * as da 0102 (FUNCOES_SA_0102) e as da 0103 (FUNCOES_SA_0103): 49. Use esta lista nas conferências pelo catálogo do banco migrado até o
+ * as da 0102 (FUNCOES_SA_0102), as da 0103 (FUNCOES_SA_0103) e a da 0113 (FUNCOES_SA_0113): 50. Use esta lista nas conferências pelo catálogo do banco migrado até o
  * fim; a FUNCOES_SA continua sendo a do banco parado na 0039, 0040 ou 0041.
  */
-export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103] as const;
+export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113] as const;
 
 /** Interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono), chamada de dentro das sa_*: assinatura da 0039. */
 export const SA_INTERNA = 'plataforma.sa_registrar_auditoria(text, uuid, uuid, uuid, uuid, text, jsonb)';
