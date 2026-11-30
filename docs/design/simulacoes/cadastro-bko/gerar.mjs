@@ -31,21 +31,35 @@ const painel = (titulo, corpo) => `<section class="painel">${titulo ? `<h2>${tit
 const cor = (c) => ({ verde: '<span class="cor"><i style="background:#1D6B4F"></i>Verde</span>', amarelo: '<span class="cor"><i style="background:#7A4F00"></i>Amarelo</span>', vermelho: '<span class="cor"><i style="background:#A8261B"></i>Vermelho</span>' })[c];
 
 /**
- * Tabela. cols: [{t, p, n, w}] (p = prioridade 1/2/3; n = número); linhas: [{c: [...células], a: html das ações, cls}].
- * acoesW: largura da coluna de ações (null = sem coluna). antiga = <table> à mão (13 px, largura mínima, rola de lado).
+ * Tabela. cols: [{t, p, n, w, pr}] (p = prioridade 1/2/3; n = número; pr = coluna principal, senão a 1ª de prioridade 1);
+ * linhas: [{c: [...células], a: html das ações, s: resumo da linha a 390 px, cls}].
+ * acoesW: largura da coluna de ações nas tabelas de "antes" (null = sem coluna). antiga = <table> à mão (13 px, rola de lado).
+ * nova = tabela do padrão: largura pelo conteúdo, texto quebra por palavra, coluna de ações do tamanho dos botões;
+ * a 390 px fica só a coluna principal (com o resumo `s` embaixo do nome) e as ações.
  */
-function tabela(cols, linhas, { acoesW = null, antiga = false, minW = 0, tituloAcoes = '' } = {}) {
-  const principal = cols.findIndex((c) => !c.p || c.p === 1);
+function tabela(cols, linhas, { acoesW = null, antiga = false, minW = 0, nova = false } = {}) {
+  const ip = cols.findIndex((c) => c.pr);
+  const principal = ip >= 0 ? ip : cols.findIndex((c) => !c.p || c.p === 1);
   const pc = (c) => (c.p === 2 ? 'p2' : c.p === 3 ? 'p3' : '') + (cols.indexOf(c) === principal ? ' principal' : '');
-  const th = cols.map((c) => `<th class="${pc(c)}${c.n ? ' n' : ''}${c.mw ? ' mw' : ''}" style="${c.w ? `width:${c.w};` : ''}${c.mw ? `--mw:${c.mw}` : ''}">${c.t}</th>`).join('');
-  const tha = acoesW ? `<th class="col-acoes" style="width:${acoesW}">${tituloAcoes || '<span style="position:absolute;left:-9999px">Ações</span>'}</th>` : '';
+  const th = cols.map((c) => `<th class="${pc(c)}${c.n ? ' n' : ''}" style="${c.w ? `width:${c.w};` : ''}">${c.t}</th>`).join('');
+  const comAcoes = nova || acoesW;
+  const tha = comAcoes ? `<th class="col-acoes" style="${acoesW ? `width:${acoesW}` : ''}"><span style="position:absolute;left:-9999px">Ações</span></th>` : '';
   const tb = linhas
-    .map((l) => `<tr class="${l.cls ?? ''}">${l.c.map((v, i) => `<td class="${pc(cols[i])}${cols[i].n ? ' n' : ''}">${v}</td>`).join('')}${acoesW ? `<td class="acoes">${l.a ?? ''}</td>` : ''}</tr>`)
+    .map((l) => `<tr class="${l.cls ?? ''}">${l.c.map((v, i) => `<td class="${pc(cols[i])}${cols[i].n ? ' n' : ''}${cols[i].nq ? ' nq' : ''}">${v}${i === principal && l.s ? `<div class="sub-movel">${l.s}</div>` : ''}</td>`).join('')}${comAcoes ? `<td class="acoes">${l.a ?? ''}</td>` : ''}</tr>`)
     .join('');
-  const t = `<table class="${antiga ? 'antiga' : ''}" style="${minW ? `min-width:${minW}px` : ''}"><thead><tr>${th}${tha}</tr></thead><tbody>${tb}</tbody></table>`;
+  const t = `<table class="${antiga ? 'antiga' : ''}${nova ? 'nova' : ''}" style="${minW ? `min-width:${minW}px` : ''}"><thead><tr>${th}${tha}</tr></thead><tbody>${tb}</tbody></table>`;
   return antiga ? `<div class="rolagem">${t}</div>` : t;
 }
-const linhaDepois = (principal, id) => `<div class="acoes-linha">${principal ? `<button class="link-linha">${principal}</button>` : ''}${id === null ? '' : acoes(id)}</div>`;
+/** Menus da simulação: id do botão → itens ("!" = perigo). Preenchido por `linhaDepois` e `rodapePadrao`. */
+const MENUS = {};
+/** Ação escrita no lugar do menu (decisão 8: com 1 ação, ela fica à vista; perigo em vermelho, com diálogo). */
+const direta = (t) => `<button class="link-linha${t.startsWith('!') ? ' perigo' : ''}">${t.replace(/^!/, '')}</button>`;
+/** Fim da linha: "Editar" (ou outro principal) à vista; 1 ação = escrita; 2 ou mais = "Ações ▾". */
+function linhaDepois(principal, itens = [], id = '') {
+  if (itens.length > 1) MENUS[id] = itens;
+  const resto = itens.length === 1 ? direta(itens[0]) : itens.length > 1 ? acoes(id) : '';
+  return `<div class="acoes-linha">${principal ? `<button class="link-linha">${principal}</button>` : ''}${resto}</div>`;
+}
 
 /* ---------- shell ---------- */
 const MENU = {
@@ -75,7 +89,12 @@ function documento({ grupo, item, corpo, rodape = '', sobre = '', script = '' })
 </div>${rodape ? `<footer class="rodape-fixo" aria-label="Ações da página"><div class="dentro">${rodape}</div></footer>` : ''}${sobre}
 <script>${script}</script></body></html>`;
 }
-const rodapePadrao = ({ novo: comNovo = true, acoesPagina = false } = {}) => `${acoesPagina ? acoes('pagina') : ''}${comNovo ? novo() : ''}`;
+/** Rodapé fixo: ações da página (1 = botão escrito; 2 ou mais = "Ações ▾") e "+ Novo". */
+function rodapePadrao(id, { novo: comNovo = true, pagina = [] } = {}) {
+  if (pagina.length > 1) MENUS[`pg-${id}`] = pagina;
+  const acoesPagina = pagina.length === 1 ? sec(pagina[0]) : pagina.length > 1 ? acoes(`pg-${id}`) : '';
+  return `${acoesPagina}${comNovo ? novo() : ''}`;
+}
 
 /* ---------- telas ---------- */
 const T = {};
@@ -100,33 +119,35 @@ const T = {};
     kpis,
     painel('Clientes (8+)', tabela([{ t: 'Cliente' }, { t: 'Documento' }, { t: 'Vendedor' }, { t: 'Última compra' }, { t: 'Dias sem compra', n: 1 }, { t: 'Positivado no mês' }, { t: 'Farol' }], linhas.map((l) => ({ c: [`<a class="nome">${l[0]}</a>`, l[1], l[2], l[3], l[4], l[5], cor(l[6])] })), { antiga: true, minW: 860 })),
   ].join('');
+  const dias = (d) => (d === '—' ? 'sem compra' : `${d} dias sem compra`);
   const linhasD = [
-    ...linhas.slice(0, 6).map((l) => ({ c: [`<a class="nome">${l[0]}</a>`, l[1], l[2], l[4], cor(l[6])], a: '' })),
-    { c: ['<a class="nome">Distribuidora Tepequém</a> ' + badge('pending', 'Pré-cadastro'), '78.901.234/0001-56', 'Rafael Prado', '—', '—'], a: linhaDepois('Editar', 'cli') },
+    ...linhas.slice(0, 6).map((l) => ({ c: [`<a class="nome">${l[0]}</a>`, l[1], l[2], l[4], cor(l[6])], s: `${cor(l[6])}<span>${dias(l[4])}</span>` })),
+    { c: ['<a class="nome">Distribuidora Tepequém</a> ' + badge('pending', 'Pré-cadastro'), '78.901.234/0001-56', 'Rafael Prado', '—', '—'], a: linhaDepois('Editar', ['Ver histórico']), s: `<span>${dias('—')}</span>` },
   ];
   const depois = [
     cab('Clientes'),
-    ab,
+    abas(['Farol', 'Pré-cadastros recusados (2)'], 0),
     `<div class="filtros">${busca('Buscar cliente ou CNPJ')}${inp('Mês', 'novembro de 2026', '170px')}${sel('Vendedor', 'Todos os vendedores')}${sel('Farol', 'Todas as cores')}</div>`,
     kpis,
-    painel('Clientes (8+)', tabela([{ t: 'Cliente', w: '34%' }, { t: 'Documento', p: 2 }, { t: 'Vendedor', p: 3 }, { t: 'Dias sem compra', n: 1, p: 2, w: '130px' }, { t: 'Farol', w: '110px' }], linhasD, { acoesW: '176px' })),
+    tabela([{ t: 'Cliente', w: '34%' }, { t: 'Documento', p: 2, nq: 1 }, { t: 'Vendedor', p: 3 }, { t: 'Dias sem compra', n: 1, p: 2 }, { t: 'Farol' }], linhasD, { nova: true }),
   ].join('');
   const form = gaveta({
     titulo: 'Novo cliente',
     abas: ['Dados', 'Endereço'],
     corpo: [cf('Razão social', 'Comercial Boa Vista Ltda'), cf('Nome fantasia', 'Boa Vista Atacarejo', { op: 1 }), `<div class="duas">${cf('CPF ou CNPJ', '89.012.345/0001-67')}${cf('Inscrição estadual', '', { op: 1 })}</div>`, `<div class="duas">${cf('Telefone', '(95) 3224-0000', { op: 1 })}${cf('E-mail', '', { op: 1 })}</div>`, cf('Filial', 'Boa Vista (padrão)', { sel: 1 })].join(''),
   });
-  T.clientes = { nome: 'Clientes', grupo: 'Cadastros', item: 'Clientes', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), form, menus: { pagina: ['Parâmetros do farol', 'Atualizar', 'Exportar CSV (8+)'], cli: ['Ver histórico'] } };
+  T.clientes = { nome: 'Clientes', grupo: 'Cadastros', item: 'Clientes', antes, depois, rodape: rodapePadrao('clientes', { pagina: ['Parâmetros do farol', 'Atualizar', 'Exportar CSV'] }), form };
 }
 
 /* Filiais (core) */
 {
   const sub = 'Unidades de onde saem as entregas. O cliente tem uma filial; sem informação, fica na padrão. Estoque e preço do pedido saem da filial do cliente.';
+  // [código, nome, cidade, CNPJ, clientes, selos do antes, selo do depois (só a exceção), ações do depois]
   const fs = [
-    ['BV01', 'Boa Vista', 'Boa Vista/RR', '01.234.567/0001-89', '1.204', ['success:Padrão', 'neutral:Ativa'], true],
-    ['RO02', 'Rorainópolis', 'Rorainópolis/RR', '01.234.567/0002-60', '212', ['neutral:Ativa'], true],
-    ['CA03', 'Caracaraí', 'Caracaraí/RR', '01.234.567/0003-40', '0', ['warning:Incompleta', 'neutral:Ativa'], false],
-    ['PA04', 'Pacaraima', 'Pacaraima/RR', '—', '0', ['warning:Inativa'], false],
+    ['BV01', 'Boa Vista', 'Boa Vista/RR', '01.234.567/0001-89', '1.204', ['success:Padrão', 'neutral:Ativa'], 'success:Padrão', []],
+    ['RO02', 'Rorainópolis', 'Rorainópolis/RR', '01.234.567/0002-60', '212', ['neutral:Ativa'], '', ['Tornar padrão', '!Inativar']],
+    ['CA03', 'Caracaraí', 'Caracaraí/RR', '01.234.567/0003-40', '0', ['warning:Incompleta', 'neutral:Ativa'], 'warning:Incompleta', ['Tornar padrão', '!Excluir']],
+    ['PA04', 'Pacaraima', 'Pacaraima/RR', '—', '0', ['warning:Inativa'], 'neutral:Inativa', ['Reativar']],
   ];
   const selos = (s) => `<div class="selos">${s.map((x) => badge(...x.split(':'))).join('')}</div>`;
   const antes = [
@@ -134,11 +155,11 @@ const T = {};
     painel('4 filiais', tabela([{ t: 'Código' }, { t: 'Nome' }, { t: 'Cidade/UF' }, { t: 'CNPJ' }, { t: 'Clientes', n: 1 }, { t: 'Situação' }, { t: 'Ações' }], fs.map((f, i) => ({ c: [`<span class="mono">${f[0]}</span>`, f[1] + (i === 0 ? '<span class="de-erp">do ERP</span>' : ''), f[2], f[3], f[4], selos(f[5]), `<div style="display:flex;gap:8px;flex-wrap:wrap">${sec('Editar')}${i > 0 && i < 3 ? sec('Tornar padrão') : ''}${i > 0 ? sec('Apagar') : ''}</div>`] })), { antiga: true, minW: 860 })),
   ].join('');
   const depois = [
-    cab('Filiais', { sub }),
+    cab('Filiais (4)'),
     `<div class="filtros">${busca('Buscar filial, código ou CNPJ')}</div>`,
-    painel('4 filiais', tabela([{ t: 'Código', p: 2, w: '90px' }, { t: 'Nome' }, { t: 'Cidade/UF', p: 3 }, { t: 'CNPJ', p: 3 }, { t: 'Clientes', n: 1, p: 2, w: '100px' }, { t: 'Situação', w: '170px' }], fs.map((f, i) => ({ c: [`<span class="mono">${f[0]}</span>`, `<span class="nome-linha">${f[1]}</span>`, f[2], f[3], f[4], selos(f[5])], a: linhaDepois('Editar', `f${i}`), cls: i === 3 ? 'inativa' : '' })), { acoesW: '176px' })),
+    tabela([{ t: 'Código', p: 2 }, { t: 'Nome' }, { t: 'Cidade/UF', p: 3 }, { t: 'CNPJ', p: 3, nq: 1 }, { t: 'Clientes', n: 1, p: 2 }], fs.map((f, i) => ({ c: [`<span class="mono">${f[0]}</span>`, `<span class="nome-linha">${f[1]}</span>${f[6] ? ' ' + badge(...f[6].split(':')) : ''}`, f[2], f[3], f[4]], a: linhaDepois('Editar', f[7], `f${i}`), s: `<span class="mono">${f[0]}</span><span>${f[4]} clientes</span>`, cls: i === 3 ? 'inativa' : '' })), { nova: true }),
   ].join('');
-  T.filiais = { nome: 'Filiais', grupo: 'Cadastros', item: 'Filiais', antes, depois, rodape: rodapePadrao(), menus: { f1: ['Tornar padrão', '!Inativar'], f2: ['Tornar padrão', '!Excluir'] } };
+  T.filiais = { nome: 'Filiais', grupo: 'Cadastros', item: 'Filiais', antes, depois, rodape: rodapePadrao('filiais') };
 }
 
 /* Usuários (core) */
@@ -162,9 +183,9 @@ const T = {};
   const depois = [
     cab('Usuários'),
     filtros(busca('Buscar nome ou e-mail')),
-    painel('', tabela([{ t: 'Nome', w: '24%' }, { t: 'E-mail', p: 2 }, { t: 'Perfil' }, { t: 'Filial', p: 3 }, { t: 'Código ERP', p: 3, w: '100px' }, { t: 'Código FDV', p: 3, w: '100px' }, { t: 'Módulos', p: 3, w: '100px' }], us.map((u, i) => ({ c: [nomeAv(u[0]), u[1], u[2], u[3], u[4], `<span class="mono">${u[5]}</span>`, mods], a: linhaDepois('Editar', `u${i}`) })), { acoesW: '176px' })),
+    tabela([{ t: 'Nome' }, { t: 'E-mail', p: 2 }, { t: 'Perfil' }, { t: 'Filial', p: 3 }, { t: 'Código ERP', p: 3 }, { t: 'Código FDV', p: 3 }, { t: 'Módulos', p: 3 }], us.map((u, i) => ({ c: [nomeAv(u[0]), u[1], u[2], u[3], u[4], `<span class="mono">${u[5]}</span>`, mods], a: linhaDepois('Editar', ['Redefinir senha', '!Inativar'], `u${i}`), s: `<span>${u[2]}</span>` })), { nova: true }),
   ].join('');
-  T.usuarios = { nome: 'Usuários', grupo: 'Acesso', item: 'Usuários', antes, depois, rodape: rodapePadrao(), menus: { u1: ['Redefinir senha', '!Inativar'] } };
+  T.usuarios = { nome: 'Usuários', grupo: 'Acesso', item: 'Usuários', antes, depois, rodape: rodapePadrao('usuarios') };
 }
 
 /* Carteira (core) */
@@ -185,11 +206,11 @@ const T = {};
     painel('5 clientes vigentes', tabela([{ t: 'Cliente' }, { t: 'Código' }, { t: 'Cidade' }, { t: 'Frequência' }, { t: 'Dia da visita' }, { t: 'Situação' }, { t: 'Ações' }], cs.map((c, i) => ({ c: [`<a class="nome">${c[0]}</a>`, `<span class="mono">${c[1]}</span>`, c[2], s(c[3]), s(c[4]), i === 4 ? badge('warning', 'Sem coordenada') : '', sec('Desvincular')] })), { antiga: true, minW: 860 })),
   ].join('');
   const depois = [
-    cab('Carteira', { sub }),
+    cab('Carteira (5)'),
     `<div class="filtros">${busca('Buscar cliente na carteira')}${sel('Vendedor ou promotor', 'Carlos Lima', '240px')}</div>`,
-    painel('5 clientes vigentes', tabela([{ t: 'Cliente' }, { t: 'Código', p: 3, w: '90px' }, { t: 'Cidade', p: 3 }, { t: 'Frequência', w: '190px', mw: '132px' }, { t: 'Dia da visita', p: 2, w: '150px' }, { t: 'Situação', p: 2, w: '150px' }], cs.map((c, i) => ({ c: [`<a class="nome">${c[0]}</a>`, `<span class="mono">${c[1]}</span>`, c[2], s(c[3]), s(c[4]), i === 4 ? badge('warning', 'Sem coordenada') : ''], a: linhaDepois(null, `c${i}`) })), { acoesW: '110px' })),
+    tabela([{ t: 'Cliente' }, { t: 'Código', p: 3 }, { t: 'Cidade', p: 3 }, { t: 'Frequência', p: 2 }, { t: 'Dia da visita', p: 2 }], cs.map((c, i) => ({ c: [`<a class="nome">${c[0]}</a>${i === 4 ? ' ' + badge('warning', 'Sem coordenada') : ''}`, `<span class="mono">${c[1]}</span>`, c[2], s(c[3]), s(c[4])], a: linhaDepois(null, ['!Desvincular']), s: `<div class="sub-selects" aria-label="Frequência e dia da visita">${s(c[3])}${s(c[4])}</div>` })), { nova: true }),
   ].join('');
-  T.carteira = { nome: 'Carteira', grupo: 'Cadastros', item: 'Carteira', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), menus: { pagina: ['Exportar CSV'], c0: ['!Desvincular'] } };
+  T.carteira = { nome: 'Carteira', grupo: 'Cadastros', item: 'Carteira', antes, depois, rodape: rodapePadrao('carteira', { pagina: ['Exportar CSV'] }) };
 }
 
 /* Plano de RV (core) */
@@ -209,62 +230,63 @@ const T = {};
   const depois = [
     cab('Plano de RV'),
     `<div class="filtros">${busca('Buscar plano')}</div>`,
-    painel('', tabela([{ t: 'Vigência a partir de', w: '210px' }, { t: 'Plano' }, { t: 'Vale para', p: 3 }, { t: 'Valor com 100%', n: 1, p: 2, w: '140px' }, { t: 'Indicadores', p: 3 }, { t: 'Última edição', p: 3, w: '120px' }], ps.map((p, i) => ({ c: [vig(p), `<span class="nome-linha">${p[1]}</span>`, p[2], p[3], p[4], p[5]], a: linhaDepois(p[6] ? 'Editar' : 'Ver', `p${i}`) })), { acoesW: '176px' })),
-    rvPessoa,
+    tabela([{ t: 'Plano', pr: 1 }, { t: 'Vigência a partir de', p: 2 }, { t: 'Vale para', p: 3 }, { t: 'Valor com 100%', n: 1, p: 2 }, { t: 'Indicadores', p: 3 }, { t: 'Última edição', p: 3 }], ps.map((p, i) => ({ c: [`<span class="nome-linha">${p[1]}</span>${p[7] ? ' ' + badge('success', p[7]) : ''}`, p[0], p[2], p[3], p[4], p[5]], a: linhaDepois(p[6] ? 'Editar' : 'Ver', p[6] ? ['Duplicar', '!Excluir'] : ['Duplicar'], `p${i}`), s: `<span>desde ${p[0]}</span><span>${p[3]}</span>` })), { nova: true }),
   ].join('');
-  T['plano-rv'] = { nome: 'Plano de RV', grupo: 'Comercial', item: 'Plano de RV', antes, depois, rodape: rodapePadrao(), menus: { p0: ['Duplicar', '!Excluir'], p1: ['Duplicar'] } };
+  T['plano-rv'] = { nome: 'Plano de RV', grupo: 'Comercial', item: 'Plano de RV', antes, depois, rodape: rodapePadrao('plano-rv', { pagina: ['Exportar RV por pessoa'] }) };
 }
 
 /* Catálogo › Produtos (catalogo) */
 {
   const ps = [
-    ['Arroz Tipo 1 Camil 5 kg', '100231', 'Camil', 'Mercearia', true],
-    ['Feijão Carioca Kicaldo 1 kg', '100245', 'Kicaldo', 'Mercearia', false],
-    ['Óleo de Soja Soya 900 ml', '100310', 'Soya', 'Mercearia', false],
-    ['Café Torrado Pilão 500 g', '100377', 'Pilão', 'Matinais', true],
-    ['Leite em Pó Ninho 400 g', '100402', 'Nestlé', 'Matinais', false],
-    ['Açúcar Cristal União 1 kg', '100415', 'União', 'Mercearia', false],
-    ['Biscoito Cream Cracker Vitarella 400 g', '100488', 'Vitarella', 'Biscoitos', false],
+    ['Arroz Tipo 1 Serra Verde 5 kg', '100231', 'Serra Verde', 'Mercearia', true],
+    ['Feijão Carioca Buritizal 1 kg', '100245', 'Buritizal', 'Mercearia', false],
+    ['Óleo de Soja Campo Claro 900 ml', '100310', 'Campo Claro', 'Mercearia', false],
+    ['Café Torrado Lavrado 500 g', '100377', 'Lavrado', 'Matinais', true],
+    ['Leite em Pó Malacacheta 400 g', '100402', 'Malacacheta', 'Matinais', false],
+    ['Açúcar Cristal Cauamé 1 kg', '100415', 'Cauamé', 'Mercearia', false],
+    ['Biscoito Cream Cracker Tacutu 400 g', '100488', 'Tacutu', 'Biscoitos', false],
   ];
-  const nome = (p) => `<span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis">${p[0]}</span>${p[4] ? badge('pending', 'Destaque') : ''}</span>`;
+  const nomeAntes = (p) => `<span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis">${p[0]}</span>${p[4] ? badge('pending', 'Destaque') : ''}</span>`;
+  const unid = (t) => t.replace(/ (kg|g|ml)\b/g, '&nbsp;$1');
+  const nome = (p) => `${unid(p[0])}${p[4] ? ' ' + badge('pending', 'Destaque') : ''}`;
   const cols = [{ t: 'Produto' }, { t: 'Código', p: 2, w: '120px' }, { t: 'Marca', p: 2 }, { t: 'Categoria', p: 3 }];
-  const trilha = '<div class="trilha">Catálogo › Alimentos › Mercearia e matinais</div>';
   const antes = [
     cab('Catálogo', { topo: mais() }),
     navBotoes(['Produtos (1.248)', 'Sinônimos', 'Buscas sem resultado'], 0),
     `<div class="filtros">${busca('Buscar produto, código ou EAN')}</div>`,
-    trilha,
-    tabela(cols, ps.map((p) => ({ c: [nome(p), `<span class="mono">${p[1]}</span>`, p[2], p[3]], a: `<div class="acoes-linha">${mais(`Ações de ${p[0]}`)}</div>` })), { acoesW: '52px' }),
+    '<div class="trilha">Catálogo › Alimentos › Mercearia e matinais</div>',
+    tabela(cols, ps.map((p) => ({ c: [nomeAntes(p), `<span class="mono">${p[1]}</span>`, p[2], p[3]], a: `<div class="acoes-linha">${mais(`Ações de ${p[0]}`)}</div>` })), { acoesW: '52px' }),
   ].join('');
   const depois = [
     cab('Catálogo'),
     abas(['Produtos (1.248)', 'Sinônimos', 'Buscas sem resultado'], 0),
     `<div class="filtros">${busca('Buscar produto, código ou EAN')}</div>`,
-    trilha,
-    tabela(cols, ps.map((p, i) => ({ c: [nome(p), `<span class="mono">${p[1]}</span>`, p[2], p[3]], a: linhaDepois('Editar', `k${i}`) })), { acoesW: '176px' }),
+    '<div class="trilha">Alimentos › Mercearia e matinais</div>',
+    tabela(cols.map(({ w, ...c }) => c), ps.map((p) => ({ c: [nome(p), `<span class="mono">${p[1]}</span>`, p[2], p[3]], a: linhaDepois('Editar', [p[4] ? 'Tirar destaque' : 'Destacar']), s: `<span class="mono">${p[1]}</span>` })), { nova: true }),
   ].join('');
   const form = (laranja = false) =>
     gaveta({
       titulo: 'Editar produto',
-      sub: '<span class="mono">100231</span> · Arroz Tipo 1 Camil 5 kg',
+      sub: '<span class="mono">100231</span> · Arroz Tipo 1 Serra Verde 5 kg',
       abas: ['Ficha', 'Relacionados'],
       laranja,
-      corpo: [cf('Descrição', 'Arroz agulhinha tipo 1, grãos longos e soltos.', { area: 1, op: 1 }), cf('Argumentos de venda', 'Marca mais pedida da região; giro alto.', { area: 1, op: 1 }), cf('Perguntas frequentes', '', { area: 1, op: 1 }), cf('Ficha técnica', 'Peso 5 kg · Validade 12 meses', { area: 1, op: 1 }), cf('Aplicação', 'Uso diário', { op: 1 }), cf('Etiquetas (até 10, separadas por vírgula)', 'cesta básica, mais vendido', { op: 1 })].join(''),
+      corpo: [cf('Descrição', 'Arroz agulhinha tipo 1, grãos longos e soltos.', { area: 1, op: 1 }), cf('Argumentos de venda', 'Marca mais pedida da região; giro alto.', { area: 1, op: 1 }), cf('Perguntas frequentes', '', { area: 1, op: 1 }), cf('Ficha técnica', 'Peso 5 kg · Validade 12 meses', { area: 1, op: 1 }), cf('Aplicação', 'Uso diário', { op: 1 }), cf('Etiquetas', 'cesta básica, mais vendido', { op: 1, ajuda: 'Até 10, separadas por vírgula.' })].join(''),
     });
-  T.catalogo = { nome: 'Catálogo (produto)', grupo: 'Produtos', item: 'Catálogo', antes, depois, rodape: rodapePadrao({ novo: false, acoesPagina: true }), form: form(), formLaranja: form(true), menus: { pagina: ['Exportar CSV', 'Exportar catálogo em PDF', 'Atualizar'], k1: ['Marcar como destaque'] } };
+  T.catalogo = { nome: 'Catálogo (produto)', grupo: 'Produtos', item: 'Catálogo', antes, depois, rodape: rodapePadrao('catalogo', { novo: false, pagina: ['Exportar CSV', 'Exportar catálogo em PDF', 'Atualizar'] }), form: form(), formLaranja: form(true) };
 }
 
 /* Tabelas de preço › Escalonada (catalogo) */
 {
   const fs = [
-    ['Arroz Tipo 1 Camil 5 kg', '100231', '10 FD', 'R$ 27,90', 'Varejo', 'até 31/12/2026', 'success:Vigente'],
-    ['Arroz Tipo 1 Camil 5 kg', '100231', '30 FD', 'R$ 26,50', 'Varejo', 'até 31/12/2026', 'success:Vigente'],
-    ['Óleo de Soja Soya 900 ml', '100310', '24 UN', 'R$ 7,19', 'Todas', 'de 01/12 a 31/12/2026', 'pending:Agendada'],
-    ['Café Torrado Pilão 500 g', '100377', '12 UN', 'R$ 16,80', 'Atacado', 'até 30/11/2026', 'success:Vigente'],
-    ['Açúcar Cristal União 1 kg', '100415', '50 UN', 'R$ 4,35', 'Todas', 'até 31/10/2026', 'neutral:Encerrada'],
+    ['Arroz Tipo 1 Serra Verde 5 kg', '100231', '10 FD', 'R$ 27,90', 'Varejo', 'até 31/12/2026', 'success:Vigente'],
+    ['Arroz Tipo 1 Serra Verde 5 kg', '100231', '30 FD', 'R$ 26,50', 'Varejo', 'até 31/12/2026', 'success:Vigente'],
+    ['Óleo de Soja Campo Claro 900 ml', '100310', '24 UN', 'R$ 7,19', 'Todas', 'de 01/12 a 31/12/2026', 'pending:Agendada'],
+    ['Café Torrado Lavrado 500 g', '100377', '12 UN', 'R$ 16,80', 'Atacado', 'até 30/11/2026', 'success:Vigente'],
+    ['Açúcar Cristal Cauamé 1 kg', '100415', '50 UN', 'R$ 4,35', 'Todas', 'até 31/10/2026', 'neutral:Encerrada'],
   ];
   const cols = [{ t: 'Produto' }, { t: 'Código', p: 2, w: '100px' }, { t: 'Qtd. mínima', n: 1, w: '110px' }, { t: 'Preço da unidade', n: 1, w: '140px' }, { t: 'Tabela', p: 3, w: '110px' }, { t: 'Vigência', p: 3, w: '180px' }, { t: 'Situação', w: '120px' }];
-  const cel = (f) => [f[0], f[1], f[2], f[3], f[4], f[5], badge(...f[6].split(':'))];
+  const colsD = [{ t: 'Produto' }, { t: 'Código', p: 2 }, { t: 'Qtd. mínima', n: 1, p: 2 }, { t: 'Preço da unidade', n: 1, p: 2 }, { t: 'Tabela', p: 3 }, { t: 'Vigência', p: 3 }, { t: 'Situação', p: 2 }];
+  const cel = (f) => [f[0].replace(/ (kg|g|ml)\b/g, '&nbsp;$1'), f[1], f[2], f[3], f[4], f[5], badge(...f[6].split(':'))];
   const antes = [
     cab('Tabelas de preço', { topo: pri('Nova faixa') + mais() }),
     navBotoes(['Preço da UN', 'Escalonada (5)'], 1),
@@ -275,14 +297,14 @@ const T = {};
     cab('Tabelas de preço'),
     abas(['Preço da UN', 'Escalonada (5)'], 1),
     `<div class="filtros">${busca('Buscar produto ou código')}</div>`,
-    tabela(cols, fs.map((f, i) => ({ c: cel(f), a: linhaDepois('Editar', `e${i}`) })), { acoesW: '176px' }),
+    tabela(colsD, fs.map((f, i) => ({ c: cel(f), a: linhaDepois('Editar', ['Duplicar', '!Excluir'], `e${i}`), s: `<span>${f[2]} · ${f[3]}</span>${badge(...f[6].split(':'))}` })), { nova: true }),
   ].join('');
-  T['tabelas-preco'] = { nome: 'Tabelas de preço (Escalonada)', grupo: 'Produtos', item: 'Tabelas de preço', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), menus: { pagina: ['Exportar CSV', 'Atualizar'], e0: ['Duplicar', '!Excluir'] } };
+  T['tabelas-preco'] = { nome: 'Tabelas de preço (Escalonada)', grupo: 'Produtos', item: 'Tabelas de preço', antes, depois, rodape: rodapePadrao('tabelas-preco', { pagina: ['Exportar CSV', 'Atualizar'] }) };
 }
 
 /* Marcas concorrentes (catalogo) */
 {
-  const ms = [['Tio João', '14', 'TJ-01'], ['Kicaldo Premium', '6', '—'], ['Liza', '9', 'LZ-03'], ['Melitta', '4', 'ML-08'], ['Piraquê', '0', '—', true]];
+  const ms = [['Anauá', '14', 'AN-01'], ['Buritizal Premium', '6', '—'], ['Surumu', '9', 'SU-03'], ['Ajarani', '4', 'AJ-08'], ['Tacutu Mais', '0', '—', true]];
   const cols = [{ t: 'Marca' }, { t: 'Referências', n: 1, w: '130px' }, { t: 'Código no ERP', p: 2, w: '180px' }];
   const nome = (m) => `<span class="nome-linha">${m[0]}</span>${m[3] ? ' ' + badge('neutral', 'Inativa') : ''}`;
   const antes = [
@@ -293,9 +315,9 @@ const T = {};
   const depois = [
     cab('Marcas concorrentes (5)'),
     `<div class="filtros">${busca('Buscar marca')}${sel('Situação', 'Todas')}</div>`,
-    tabela(cols, ms.map((m, i) => ({ c: [nome(m), m[1], m[2]], a: linhaDepois('Editar', `m${i}`), cls: m[3] ? 'inativa' : '' })), { acoesW: '176px' }),
+    tabela(cols.map(({ w, ...c }) => c), ms.map((m) => ({ c: [nome(m), m[1], m[2]], a: linhaDepois('Editar', [m[3] ? 'Reativar' : '!Inativar']), s: `<span>${m[1]} referências</span>`, cls: m[3] ? 'inativa' : '' })), { nova: true }),
   ].join('');
-  T.marcas = { nome: 'Marcas concorrentes', grupo: 'Produtos', item: 'Marcas concorrentes', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), menus: { pagina: ['Exportar CSV', 'Atualizar'], m0: ['!Inativar'], m4: ['Reativar'] } };
+  T.marcas = { nome: 'Marcas concorrentes', grupo: 'Produtos', item: 'Marcas concorrentes', antes, depois, rodape: rodapePadrao('marcas', { pagina: ['Exportar CSV', 'Atualizar'] }) };
 }
 
 /* Transportadoras (vendedor) */
@@ -318,13 +340,15 @@ const T = {};
     tabela(cols, ts.map((t) => ({ c: cel(t), a: `<div class="acoes-linha">${mais(`Ações de ${t[0]}`)}</div>`, cls: t[3] ? '' : 'inativa' })), { acoesW: '52px' }),
     painel('Digitadas pelos vendedores (2)', tabela(colsD, dig.map((d) => ({ c: [d[0], d[1], d[2], d[3]], a: `<div class="acoes-linha">${mais()}</div>` })), { acoesW: '52px' })),
   ].join('');
+  const colsN = [{ t: 'Nome' }, { t: 'CNPJ', p: 2, nq: 1 }, { t: 'Telefone', p: 3, nq: 1 }, { t: 'Origem', p: 3 }];
+  const celN = (t) => [`<span class="nome-linha">${t[0]}</span>${t[3] ? '' : ' ' + badge('neutral', 'Inativa')}`, t[1], t[2], t[4]];
   const depois = [
     cab('Transportadoras e frete (6)'),
     `<div class="filtros">${busca('Buscar nome ou CNPJ')}</div>`,
-    tabela(cols, ts.map((t, i) => ({ c: cel(t), a: linhaDepois('Editar', `t${i}`), cls: t[3] ? '' : 'inativa' })), { acoesW: '176px' }),
-    painel('Digitadas pelos vendedores (2)', tabela(colsD, dig.map((d) => ({ c: [d[0], d[1], d[2], d[3]], a: linhaDepois('Cadastrar', null) })), { acoesW: '176px' })),
+    tabela(colsN, ts.map((t) => ({ c: celN(t), a: linhaDepois('Editar', [t[3] ? '!Inativar' : 'Reativar']), s: `<span>${t[1]}</span>`, cls: t[3] ? '' : 'inativa' })), { nova: true }),
+    painel('Digitadas pelos vendedores (2)', tabela(colsD.map(({ w, ...c }) => c), dig.map((d) => ({ c: [`<span class="nome-linha">${d[0]}</span>`, d[1], d[2], d[3]], a: linhaDepois('Cadastrar'), s: `<span>${d[1]}</span>` })), { nova: true })),
   ].join('');
-  T.transportadoras = { nome: 'Transportadoras', grupo: 'Comercial', item: 'Transportadoras', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), menus: { pagina: ['Exportar CSV'], t0: ['!Inativar'], t3: ['Reativar'] } };
+  T.transportadoras = { nome: 'Transportadoras', grupo: 'Comercial', item: 'Transportadoras', antes, depois, rodape: rodapePadrao('transportadoras', { pagina: ['Exportar CSV'] }) };
 }
 
 /* Questionários (pesquisa) */
@@ -338,17 +362,19 @@ const T = {};
   ];
   const cols = [{ t: 'Título' }, { t: 'Situação', w: '130px' }, { t: 'Modo', p: 2, w: '200px' }, { t: 'Versão', p: 3, n: 1, w: '84px' }, { t: 'Respostas', p: 2, n: 1, w: '104px' }, { t: 'Atualizado', p: 3, n: 1, w: '150px' }];
   const cel = (q) => [`<span class="nome-linha">${q[0]}</span>`, badge(...q[1].split(':')), q[2], q[3], q[4], q[5]];
+  const situacaoD = (q) => (q[1] === 'neutral:Arquivado' ? 'neutral:Inativo' : q[1]);
   const antes = [
     cab('Pesquisas (5)', { topo: pri('Novo questionário') }),
     `<div class="filtros">${busca('Buscar título')}${sel('Situação', 'Todas')}</div>`,
     tabela(cols, qs.map((q, i) => ({ c: cel(q), a: i === 2 ? '' : `<div class="acoes-linha">${mais()}</div>`, cls: i === 4 ? 'inativa' : '' })), { acoesW: '52px' }),
   ].join('');
+  const acoesQ = (i) => (i === 4 ? ['Ver resultados', 'Duplicar', 'Reativar'] : i === 2 ? ['Duplicar', '!Excluir'] : ['Ver resultados', 'Duplicar', '!Inativar']);
   const depois = [
     cab('Pesquisas (5)'),
     `<div class="filtros">${busca('Buscar título')}${sel('Situação', 'Todas')}</div>`,
-    tabela(cols, qs.map((q, i) => ({ c: cel(q), a: linhaDepois(i === 4 ? null : 'Editar', `q${i}`), cls: i === 4 ? 'inativa' : '' })), { acoesW: '176px' }),
+    tabela(cols.map(({ w, ...c }, i) => (i === 1 ? { ...c, p: 2 } : c)), qs.map((q, i) => ({ c: cel([q[0], situacaoD(q), ...q.slice(2)]), a: linhaDepois(i === 4 ? null : 'Editar', acoesQ(i), `q${i}`), s: `${badge(...situacaoD(q).split(':'))}<span>${q[4]} respostas</span>`, cls: i === 4 ? 'inativa' : '' })), { nova: true }),
   ].join('');
-  T.questionarios = { nome: 'Questionários', grupo: 'Pesquisa', item: 'Pesquisas', antes, depois, rodape: rodapePadrao(), menus: { q0: ['Ver resultados', 'Duplicar', '!Inativar'], q2: ['Duplicar', '!Excluir'] } };
+  T.questionarios = { nome: 'Questionários', grupo: 'Pesquisa', item: 'Pesquisas', antes, depois, rodape: rodapePadrao('questionarios') };
 }
 
 /* Trilhas (treinamento) */
@@ -369,13 +395,15 @@ const T = {};
     `<div class="filtros">${busca('Buscar trilha')}</div>`,
     tabela(cols, ts.map((t, i) => ({ c: cel(t), a: i === 4 ? '' : `<div class="acoes-linha">${mais()}</div>`, cls: i === 4 ? 'inativa' : '' })), { acoesW: '52px' }),
   ].join('');
+  const situacaoD = (t) => (t[1] === 'neutral:Arquivada' ? 'neutral:Inativa' : t[1]);
+  const acoesR = (i) => (i === 2 ? ['Publicar', 'Duplicar', '!Excluir'] : i === 4 ? ['Duplicar', 'Reativar'] : ['Duplicar', '!Inativar']);
   const depois = [
     cab('Treinamento'),
     ab(true),
     `<div class="filtros">${busca('Buscar trilha')}</div>`,
-    tabela(cols, ts.map((t, i) => ({ c: cel(t), a: linhaDepois(i === 2 ? 'Editar' : null, `r${i}`), cls: i === 4 ? 'inativa' : '' })), { acoesW: '176px' }),
+    tabela(cols.map(({ w, ...c }, i) => (i === 1 ? { ...c, p: 2 } : c)), ts.map((t, i) => ({ c: cel([t[0], situacaoD(t), ...t.slice(2)]), a: linhaDepois(i === 2 ? 'Editar' : null, acoesR(i), `r${i}`), s: `${badge(...situacaoD(t).split(':'))}<span>${t[2]} pessoas</span>`, cls: i === 4 ? 'inativa' : '' })), { nova: true }),
   ].join('');
-  T.trilhas = { nome: 'Trilhas', grupo: 'Treinamento', item: 'Treinamento', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), menus: { pagina: ['Exportar CSV', 'Atualizar'], r2: ['Publicar', 'Duplicar', '!Excluir'], r0: ['Duplicar', '!Inativar'] } };
+  T.trilhas = { nome: 'Trilhas', grupo: 'Treinamento', item: 'Treinamento', antes, depois, rodape: rodapePadrao('trilhas', { pagina: ['Exportar CSV', 'Atualizar'] }) };
 }
 
 /* Cadastros do trade (promotor) */
@@ -391,16 +419,18 @@ const T = {};
   const lista = ['Checklists (4)', 'Categorias', 'Metas de share', 'Mix obrigatório', 'Produtos concorrentes'];
   const antes = [
     cab('Cadastros de trade', { topo: pri('Novo checklist') + mais() }),
-    `<div class="abas" role="tablist">${lista.map((a, i) => `<span class="aba" style="border-bottom-width:2px;font-weight:600;${i === 0 ? 'border-bottom-color:#1E3350;color:#16202A' : ''}">${a}</span>`).join('')}</div>`,
+    `<div class="abas kit-atual" role="tablist">${lista.map((a, i) => `<span class="aba${i === 0 ? ' ativa' : ''}" style="${i === 0 ? 'color:#16202A' : ''}">${a}</span>`).join('')}</div>`,
     tabela(cols, cs.map((c) => ({ c: cel(c), a: `<div class="acoes-linha">${mais()}</div>` })), { acoesW: '52px' }),
   ].join('');
+  // depois: todos ativos (os inativos só aparecem com "Mostrar inativos"), então a coluna Situação sai
+  const colsD = [{ t: 'Nome' }, { t: 'Vale para', p: 2 }, { t: 'Vigência', p: 2 }, { t: 'Etapas', n: 1, p: 2 }, { t: 'Obrigatórias', n: 1, p: 3 }];
   const depois = [
     cab('Cadastros de trade'),
     abas(lista, 0),
     `<div class="filtros">${busca('Buscar checklist')}</div>`,
-    tabela(cols, cs.map((c, i) => ({ c: cel(c), a: linhaDepois('Editar', `d${i}`) })), { acoesW: '176px' }),
+    tabela(colsD, cs.map((c, i) => ({ c: cel(c).slice(0, 5), a: linhaDepois('Editar', ['Duplicar', '!Inativar'], `d${i}`), s: `<span>${c[1]} · ${c[3]} etapas</span>` })), { nova: true }),
   ].join('');
-  T.trade = { nome: 'Cadastros do trade', grupo: 'Trade', item: 'Cadastros', antes, depois, rodape: rodapePadrao({ acoesPagina: true }), menus: { pagina: ['Exportar CSV', 'Mostrar inativos', 'Atualizar'], d0: ['Duplicar', '!Inativar'] } };
+  T.trade = { nome: 'Cadastros do trade', grupo: 'Trade', item: 'Cadastros', antes, depois, rodape: rodapePadrao('trade', { pagina: ['Exportar CSV', 'Mostrar inativos', 'Atualizar'] }) };
 }
 
 /* De-para (integracao) */
@@ -424,14 +454,14 @@ const T = {};
     cab('De-para de códigos'),
     alertas,
     `<div class="filtros">${busca('Buscar código')}${sel('Entidade', 'Todas')}</div>`,
-    tabela(cols, ds.map((d, i) => ({ c: cel(d), a: linhaDepois('Editar', `x${i}`), cls: d[3] ? '' : 'inativa' })), { acoesW: '176px' }),
+    tabela([{ t: 'Entidade', p: 2 }, { t: 'No Macuxi', pr: 1 }, { t: 'No ERP', p: 2 }], ds.map((d, i) => ({ c: [d[0], `<span class="nome-linha">${d[1]}</span>${d[3] ? '' : ' ' + badge('neutral', 'Inativo')}`, `<span class="mono">${d[2]}</span>`], a: linhaDepois('Editar', [d[3] ? 'Inativar' : 'Reativar', '!Excluir'], `x${i}`), s: `<span>${d[0]}</span><span>ERP <span class="mono">${d[2]}</span></span>`, cls: d[3] ? '' : 'inativa' })), { nova: true }),
   ].join('');
-  T['de-para'] = { nome: 'De-para', grupo: 'Parâmetros', item: 'Integração', antes, depois, rodape: rodapePadrao(), menus: { x0: ['Inativar', '!Excluir'] } };
+  T['de-para'] = { nome: 'De-para', grupo: 'Parâmetros', item: 'Integração', antes, depois, rodape: rodapePadrao('de-para') };
 }
 
 /* ---------- formulário em gaveta com abas ---------- */
-function cf(rot, valor, { op = 0, area = 0, sel: s = 0, leitura = 0 } = {}) {
-  return `<label class="cf"><span>${rot}${op ? '<span class="op"> (opcional)</span>' : ''}</span><span class="in${area ? ' area' : ''}${leitura ? ' leitura' : ''}${s ? ' campo sel' : ''}" style="${s ? 'width:100%;height:42px' : ''}">${valor}</span></label>`;
+function cf(rot, valor, { op = 0, area = 0, sel: s = 0, leitura = 0, ajuda = '' } = {}) {
+  return `<label class="cf"><span>${rot}${op ? '<span class="op"> (opcional)</span>' : ''}</span><span class="in${area ? ' area' : ''}${leitura ? ' leitura' : ''}${s ? ' campo sel' : ''}" style="${s ? 'width:100%;height:42px' : ''}">${valor}</span>${ajuda ? `<span class="ajuda">${ajuda}</span>` : ''}</label>`;
 }
 function gaveta({ titulo, sub = '', abas: itens, corpo, laranja = false }) {
   return `<div class="veu gaveta"><aside class="gav" role="dialog" aria-label="${titulo}"><div class="topo"><div class="linha1"><div><h2>${titulo}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><button class="fechar" aria-label="Fechar painel">${svgX}</button></div>${abas(itens, 0, laranja ? 'laranja' : '')}</div><div class="corpo">${corpo}</div><div class="pe">${sec('Cancelar')}${pri('Salvar')}</div></aside></div>`;
@@ -443,7 +473,7 @@ function menuAberto(itens, alvo, foco = 0) {
   return `<div class="menu" role="menu" id="menu-aberto" data-alvo="${alvo}">${html}</div>`;
 }
 const SCRIPT_MENU = `const m=document.getElementById('menu-aberto');if(m){const b=document.querySelector('[data-menu="'+m.dataset.alvo+'"]');b.classList.add('aberto');b.setAttribute('aria-expanded','true');const r=b.getBoundingClientRect();const h=m.offsetHeight;const w=Math.max(m.offsetWidth,r.width);let top=r.bottom+4;if(top+h>innerHeight-8)top=r.top-h-4;m.style.top=top+'px';m.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';}`;
-const dialogoInativar = `<div class="veu"><div class="dialogo" role="alertdialog" aria-labelledby="dlg-t"><h2 id="dlg-t">Inativar a transportadora Rodoviária Norte Cargas?</h2><p>Ela tem pedidos, por isso será inativada, não apagada.</p><div class="pe">${sec('Cancelar')}${perigo('Inativar')}</div></div></div>`;
+const dialogoInativar = `<div class="veu"><div class="dialogo" role="alertdialog" aria-labelledby="dlg-t"><h2 id="dlg-t">Inativar a transportadora Rodoviária Norte Cargas?</h2><div class="pe">${sec('Cancelar')}${perigo('Inativar')}</div></div></div>`;
 
 /* ---------- gravação ---------- */
 const arquivos = [];
@@ -457,17 +487,19 @@ for (const [id, t] of Object.entries(T)) {
   if (t.form) grava(`${id}-form-depois`, documento({ grupo: t.grupo, item: t.item, corpo: t.depois, rodape: t.rodape, sobre: t.form }));
   if (t.formLaranja) grava(`${id}-form-aba-laranja`, documento({ grupo: t.grupo, item: t.item, corpo: t.depois, rodape: t.rodape, sobre: t.formLaranja }));
 }
-// menu "Ações ▾" aberto (linha e página) e diálogo de Inativar, em Transportadoras
+// diálogo de Inativar (Transportadoras)
 const tr = T.transportadoras;
-grava('transportadoras-menu-linha-aberto', documento({ grupo: tr.grupo, item: tr.item, corpo: tr.depois, rodape: tr.rodape, sobre: menuAberto(tr.menus.t0, 't0'), script: SCRIPT_MENU }));
-grava('transportadoras-menu-pagina-aberto', documento({ grupo: tr.grupo, item: tr.item, corpo: tr.depois, rodape: tr.rodape, sobre: menuAberto(tr.menus.pagina, 'pagina'), script: SCRIPT_MENU }));
 grava('transportadoras-inativar', documento({ grupo: tr.grupo, item: tr.item, corpo: tr.depois, rodape: tr.rodape, sobre: dialogoInativar }));
-// menu com Duplicar e Excluir (Tabelas de preço › Escalonada)
+// menu da linha com Duplicar e Excluir (Tabelas de preço › Escalonada)
 const tp = T['tabelas-preco'];
-grava('tabelas-preco-menu-linha-aberto', documento({ grupo: tp.grupo, item: tp.item, corpo: tp.depois, rodape: tp.rodape, sobre: menuAberto(tp.menus.e0, 'e0'), script: SCRIPT_MENU }));
+grava('tabelas-preco-menu-linha-aberto', documento({ grupo: tp.grupo, item: tp.item, corpo: tp.depois, rodape: tp.rodape, sobre: menuAberto(MENUS.e0, 'e0'), script: SCRIPT_MENU }));
+// menu da página no rodapé (Clientes: 3 ações)
+const cl = T.clientes;
+grava('clientes-menu-pagina-aberto', documento({ grupo: cl.grupo, item: cl.item, corpo: cl.depois, rodape: cl.rodape, sobre: menuAberto(MENUS['pg-clientes'], 'pg-clientes'), script: SCRIPT_MENU }));
 
 /* ---------- capturas ---------- */
 const navegador = await abrirNavegador();
+const problemas = [];
 async function foto(nome, largura, { cheia = false, altura, fim = false, saida } = {}) {
   const pagina = await navegador.newPage({ viewport: { width: largura, height: altura ?? (largura < 700 ? 844 : 768) }, deviceScaleFactor: 1 });
   await pagina.goto(pathToFileURL(join(AQUI, `${nome}.html`)).href);
@@ -494,6 +526,37 @@ async function foto(nome, largura, { cheia = false, altura, fim = false, saida }
     const ultima = linhas.at(-1)?.getBoundingClientRect();
     return { cobre: ultima ? ultima.bottom > r.getBoundingClientRect().top : false };
   });
+  // conferência das tabelas do padrão (table.nova): linha alta, palavra partida, texto cortado e botão fora da tela
+  const erros = await pagina.evaluate(() => {
+    const out = [];
+    const larguraTela = document.documentElement.clientWidth;
+    for (const [ti, t] of [...document.querySelectorAll('main table.nova')].entries()) {
+      const pai = t.parentElement.getBoundingClientRect();
+      if (t.getBoundingClientRect().right > pai.right + 1) out.push(`tabela ${ti + 1} mais larga que a área`);
+      const alturas = [...t.querySelectorAll('tbody tr')].map((tr) => tr.getBoundingClientRect().height).sort((a, b) => a - b);
+      const mediana = alturas[Math.floor(alturas.length / 2)];
+      if (alturas.at(-1) > 2 * mediana) out.push(`tabela ${ti + 1}: linha de ${Math.round(alturas.at(-1))} px passa de 2× a mediana (${Math.round(mediana)} px)`);
+      for (const td of t.querySelectorAll('tbody td')) {
+        if (getComputedStyle(td).display === 'none') continue;
+        if (td.scrollWidth > td.clientWidth + 1) out.push(`texto cortado: "${td.textContent.trim().slice(0, 30)}"`);
+        const andar = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        for (let n = andar.nextNode(); n; n = andar.nextNode()) {
+          if (n.parentElement.closest('[style*="display:none"]') || !n.parentElement.getClientRects().length) continue;
+          const re = /\S+/g;
+          for (let m = re.exec(n.data); m; m = re.exec(n.data)) {
+            const r = document.createRange();
+            r.setStart(n, m.index);
+            r.setEnd(n, m.index + m[0].length);
+            const tops = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
+            if (tops.size > 1) out.push(`palavra partida: "${m[0]}"`);
+          }
+        }
+      }
+      for (const b of t.querySelectorAll('.acoes-linha > *')) if (b.getBoundingClientRect().right > larguraTela - 8) out.push(`botão "${b.textContent.trim()}" sai da borda`);
+    }
+    return out;
+  });
+  if (erros.length) problemas.push(`${nome}-${largura}: ${[...new Set(erros)].join('; ')}`);
   if (!fim) await pagina.evaluate(() => window.scrollTo(0, 0));
   // página inteira: a janela cresce até a altura do documento, para o rodapé fixo ficar no fim, como na rolagem até o fim
   if (cheia) {
@@ -503,7 +566,7 @@ async function foto(nome, largura, { cheia = false, altura, fim = false, saida }
   const arq = `${saida ?? nome}-${largura}.png`;
   await pagina.screenshot({ path: join(AQUI, arq) });
   await pagina.close();
-  if (conf?.cobre) throw new Error(`${arq}: o rodapé cobre a última linha`);
+  if (conf?.cobre) problemas.push(`${arq}: o rodapé cobre a última linha`);
   return arq;
 }
 
@@ -519,13 +582,12 @@ for (const id of ids) {
   }
   if (T[id].formLaranja) await foto(`${id}-form-aba-laranja`, 1366);
 }
-await foto('transportadoras-menu-linha-aberto', 1366);
-await foto('transportadoras-menu-linha-aberto', 390);
-await foto('transportadoras-menu-pagina-aberto', 1366);
-await foto('transportadoras-menu-pagina-aberto', 390, { fim: true });
+await foto('clientes-menu-pagina-aberto', 1366);
+await foto('clientes-menu-pagina-aberto', 390, { fim: true });
 await foto('transportadoras-inativar', 1366);
 await foto('transportadoras-inativar', 390);
 await foto('tabelas-preco-menu-linha-aberto', 1366);
+await foto('tabelas-preco-menu-linha-aberto', 390);
 await foto('transportadoras-depois', 390, { fim: true, saida: 'transportadoras-rodape-fim' });
 
 /* ---------- folha "antes e depois" por tela ---------- */
@@ -546,4 +608,8 @@ ${extra ? `<div style="margin-top:16px">${extra}</div>` : ''}</body></html>`;
   await p.close();
 }
 await navegador.close();
+if (problemas.length) {
+  console.error(problemas.join('\n'));
+  process.exit(1);
+}
 console.log(`ok: ${ids.length} telas, ${arquivos.length} HTML`);

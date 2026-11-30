@@ -425,14 +425,14 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 - **Limites:** campo obrigatório sem `input`/`select`/`textarea` (ex.: lista de escolha feita de botões) não liga o aviso; trocar de registro com a gaveta aberta não zera o aviso (a gaveta não sabe do registro).
 
 ### 5.7 Tela de cadastro do BKO (T-0213; decisão do dono do produto de 30/11/2026)
-- **Regra:** a do manual da marca, §4.1, com o texto literal e as escolhas A1 a, A2 a e A3 a. Aqui ficam só as peças do kit.
-- **Lista:** a tela abre na lista. A busca (`CampoBusca`) e os filtros ficam acima da tabela. Fora do rodapé ficam só a busca e os links de linha.
-- **Linha:** no fim, "Editar" à vista (link Azul noite, 600) e o botão "Ações ▾", escrito, nunca "⋯". O botão é secundário: branco, texto `#16202A`, borda `#7A8593`. O menu é branco com borda `#DFE2E6` e hover Névoa `#ECEEF1`. O perigo vai por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`, e sempre pede confirmação em diálogo. O laranja não entra no menu. Alvo de 44 px a 390 px.
-- **Excluir e Inativar:** registro com movimento não se exclui. A ação vira "Inativar", e o diálogo diz o motivo ("tem pedidos; será inativada, não apagada").
-- **Duplicar:** só onde faz sentido. Os campos únicos ficam em branco. Usuários e carteira não têm Duplicar.
-- **Rodapé fixo da página:** "+ Novo" (principal, Azul noite) e o "Ações ▾" da página ficam à direita. O fundo é branco, com divisória `#DFE2E6`. O fim do conteúdo reserva a altura do rodapé, para não cobrir a última linha. Vale só nas telas de cadastro: as outras telas do BKO mantêm as ações no `PageHeader`.
-- **Formulário:** fica em abas (`Abas` na gaveta) quando há mais de 2 grupos de campos. Uma aba com menos de 6 campos junta-se à vizinha. Cancelar e Salvar ficam no rodapé, iguais em todas as abas.
-- **Situação:** a simulação está em `docs/design/simulacoes/cadastro-bko/` e espera aprovação. As peças a criar (`RodapeCadastro`, `MenuAcoes` com rótulo, coluna de ações do `TabelaDados`, `FormularioEmAbas`, `ListaCadastro` e `ConfirmarExclusao`) entram no kit depois do sim.
+A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário em abas, Excluir × Inativar, onde vale) está no manual da marca, §4.1. Aqui ficam só as peças, as medidas e os tokens. Simulação e decisões pendentes: `docs/design/simulacoes/cadastro-bko/`.
+- **`MenuAcoes` com rótulo:** botão secundário "Ações ▾" (branco, texto `#16202A`, borda `#7A8593`, 500), nunca "⋯". Menu branco, borda `#DFE2E6`, item em `#16202A`, hover e foco Névoa `#ECEEF1` com anel Azul noite de 2 px; perigo por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`. Item de 44 px a 390 px. Com 1 ação só, a ação aparece escrita no lugar do menu (decisão 8 da simulação, pendente).
+- **Coluna de ações do `TabelaDados`:** link de linha Azul noite 600 (perigo em `#A8261B`), largura pelo conteúdo. Texto das outras colunas quebra por palavra, nunca no meio; documento e telefone não quebram. A 390 px ficam a coluna principal, com o resumo da linha embaixo do nome (13 px, `#4A5562`), e as ações.
+- **`RodapeFixo` / `RodapeCadastro`:** fundo branco, divisória `#DFE2E6` em cima, botões à direita com a mesma altura (42 px; 44 px a 390 px), reserva da altura no fim do conteúdo.
+- **`Abas`:** indicador da aba ativa de 3 px desenhado dentro da aba; ativa em 600, inativa `#4A5562` em 500. A cor depende da decisão 7 da simulação.
+- **`ConfirmarExclusao`:** título com a ação e o nome ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões Cancelar e a ação (perigo), sem corpo. O motivo só aparece quando a pessoa pediu Excluir e o sistema troca por Inativar.
+- **`FormularioEmAbas`** e **`ListaCadastro`:** montam as peças que já existem (`Abas`, `PainelAba`, `Drawer`; `PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados`, `EstadoVazio` só com o título), sem copiá-las.
+- **Situação:** as peças entram no kit depois do sim do dono do produto.
 
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |

@@ -1,31 +1,32 @@
 # T-0213 — Tela de cadastro do BKO: simulação antes e depois
 
-Padrão aprovado em 30/11/2026: `docs/marca/manual.md` §4.1. Esta pasta é só simulação: nenhuma tela nem `packages/ui` mudou.
+Regra: `docs/marca/manual.md` §4.1 (entra pelo branch `agente/design-de-marca-t0213-padrao-cadastro`). Peças, medidas e tokens: `docs/design/componentes.md` §5.7. Esta pasta é só simulação: nenhuma tela nem `packages/ui` mudou.
 
 - Folha por tela: `folha-<tela>.png` (antes e depois, 1366 e 390 px). Capturas soltas: `<tela>-antes|depois-1366|390.png`.
-- Formulário em abas: `clientes-form-depois-*`, `catalogo-form-depois-*`; aba ativa em laranja, para a marca comparar: `catalogo-form-aba-laranja-1366.png`.
-- Menu "Ações ▾" aberto: `tabelas-preco-menu-linha-aberto-1366.png` (Duplicar, traço, Excluir), `transportadoras-menu-linha-aberto-*`, `transportadoras-menu-pagina-aberto-*`.
-- Diálogo de Inativar: `transportadoras-inativar-1366|390.png`. Rodapé fixo em 390 px no fim da lista: `transportadoras-rodape-fim-390.png`.
-- Gerar de novo: `node docs/design/simulacoes/cadastro-bko/gerar.mjs`. O gerador falha se o rodapé cobrir a última linha.
+- Formulário em abas: `clientes-form-depois-*`, `catalogo-form-depois-*`. Aba laranja (decisão 7): `catalogo-form-aba-laranja-1366.png`.
+- Menu aberto: `tabelas-preco-menu-linha-aberto-*` (linha), `clientes-menu-pagina-aberto-*` (rodapé). Diálogo: `transportadoras-inativar-*`. Rodapé no fim da lista a 390 px: `transportadoras-rodape-fim-390.png`.
+- Gerar de novo: `node docs/design/simulacoes/cadastro-bko/gerar.mjs`. O gerador falha se o rodapé cobrir a última linha, se uma linha passar de 2× a altura mediana, se uma palavra se partir, se um texto for cortado ou se um botão sair da borda.
 
 ## Telas que entram
 
-| Tela | Dono | Antes | Depois | Abas do formulário | Ações da linha (Editar + Ações ▾) | Duplicar | Vira Inativar |
-|---|---|---|---|---|---|---|---|
-| Clientes | modulo-core | 3 botões no topo; sem ação na linha | "+ Novo" e Ações ▾ (Parâmetros do farol, Atualizar, Exportar CSV) no rodapé; busca à frente dos filtros | Dados (7) · Endereço (7) | Editar só no pré-cadastro; Ações ▾: Ver histórico. Cliente do ERP: só o link do nome | não (documento único) | — (o cliente se inativa no ERP) |
-| Filiais | modulo-core | "Nova filial" no topo; 3 botões na linha | "+ Novo" no rodapé; busca nova | sem abas (2 grupos; "Dados" teria 5 campos) | Ações ▾: Tornar padrão · Excluir | não | Excluir vira Inativar quando a filial tem clientes |
-| Usuários | modulo-core | "Novo usuário" no topo; menu "⋯" | "+ Novo" no rodapé; busca com ícone | Dados (6) · Equipe e expediente (7) · Endereço (8) · Módulos | Ações ▾: Desbloquear, Redefinir senha · Inativar | não | Desativar passa a se chamar Inativar |
-| Carteira | modulo-core | Exportar no topo; painel "Vincular cliente" no meio; "Desvincular" na linha | "+ Novo" abre "Vincular cliente"; Ações ▾ (Exportar CSV) no rodapé; busca na carteira | — (vínculo) | sem Editar: frequência e dia seguem editáveis na linha; Ações ▾: Desvincular | não | — |
-| Plano de RV | modulo-core | "Novo plano" no topo; 3 botões na linha | "+ Novo" no rodapé; busca nova | sem abas (dados com 4 campos juntam-se aos indicadores) | Editar (ou Ver, se já pagou mês fechado); Ações ▾: Duplicar · Excluir | sim (troca "Nova versão"; vigência em branco) | — (plano usado não tem Excluir; o seguinte o substitui) |
-| Catálogo (produto) | modulo-catalogo | "⋯" no topo; seções em botões; "⋯" na linha | Ações ▾ da página (Exportar CSV, PDF, Atualizar) no rodapé; seções em abas | Ficha (6) · Relacionados | Ações ▾: Marcar como destaque | não | — (produto nasce no ERP; sem "+ Novo") |
-| Catálogo › Sinônimos | modulo-catalogo | "Novo grupo" no topo; "⋯" | "+ Novo" no rodapé | sem abas | Ações ▾: Excluir (era Remover) | não | — |
-| Tabelas de preço (Escalonada) | modulo-catalogo | "Nova faixa" e "⋯" no topo | "+ Novo" e Ações ▾ no rodapé; a aba "Preço da UN" é consulta e só ganha o Ações ▾ | sem abas (6 campos) | Ações ▾: Duplicar · Excluir (era Remover) | sim (quantidade mínima em branco) | — |
-| Marcas concorrentes | modulo-catalogo | "Nova marca" e "⋯" no topo | "+ Novo" e Ações ▾ no rodapé | sem abas | Ações ▾: Inativar ou Reativar | não | já é Inativar |
-| Transportadoras | modulo-vendedor | "Nova transportadora" e "⋯" no topo | "+ Novo" e Ações ▾ no rodapé; "Cadastrar" à vista nas digitadas | sem abas (4 campos) | Ações ▾: Inativar ou Reativar, agora com diálogo | não (CNPJ único) | já é Inativar |
-| Questionários | modulo-pesquisa | "Novo questionário" no topo; "⋯" só com Ver resultados | "+ Novo" no rodapé | construtor próprio (sem mudança) | Editar; Ações ▾: Ver resultados, Duplicar · Inativar (com respostas) ou Excluir (rascunho) | sim (novo) | Arquivar passa a se chamar Inativar |
-| Trilhas | modulo-treinamento | "+ Nova trilha" e "⋯" no topo | "+ Novo" e Ações ▾ no rodapé | Dados e público (7) · Conteúdo | Editar no rascunho; Ações ▾: Publicar, Duplicar · Inativar | sim (novo; nasce rascunho) | Arquivar passa a se chamar Inativar |
-| Cadastros do trade | modulo-promotor | "Novo …" e "Mais ações" no topo | "+ Novo" e Ações ▾ no rodapé; busca nova | sem abas (2 grupos) | Ações ▾: Duplicar (Checklists e Metas de share) · Inativar | sim, só nessas duas | Desativar passa a se chamar Inativar |
-| De-para | modulo-integracao | "Novo de-para" no topo | "+ Novo" no rodapé; busca e filtro de entidade novos; "Alertas" fica onde está | sem abas | Ações ▾: Inativar ou Ativar · Excluir (era Apagar) | não (código 1:1) | — (de-para não tem movimento) |
+| Tela | Dono | Abas do formulário | Ações da linha | Ações da página (rodapé) |
+|---|---|---|---|---|
+| Clientes | modulo-core | Dados (7) · Endereço (7) | cliente do ERP: só o link do nome; pré-cadastro: Editar · Ver histórico | Ações ▾ (Parâmetros do farol, Atualizar, Exportar CSV) · + Novo |
+| Filiais | modulo-core | sem abas (Dados tem 5) | Editar · Ações ▾ (Tornar padrão · Inativar ou Excluir); a padrão: Editar; a inativa: Editar · Reativar | + Novo |
+| Usuários | modulo-core | Dados (6) · Equipe e expediente (7) · Endereço (8) · Módulos | Editar · Ações ▾ (Desbloquear, Redefinir senha · Inativar) | + Novo |
+| Carteira | modulo-core | sem formulário (vínculo) | Desvincular; frequência e dia editáveis na linha | Exportar CSV · + Novo (vincular cliente) |
+| Plano de RV | modulo-core | sem abas (dados com 4 juntam-se aos indicadores) | Editar ou Ver · Duplicar; plano sem uso: Editar · Ações ▾ (Duplicar · Excluir) | Exportar RV por pessoa · + Novo |
+| Catálogo (produto) | modulo-catalogo | Ficha (6) · Relacionados | Editar · Destacar ou Tirar destaque | Ações ▾ (Exportar CSV, Exportar catálogo em PDF, Atualizar); sem + Novo (produto nasce no ERP) |
+| Catálogo › Sinônimos | modulo-catalogo | sem abas | Editar · Excluir | + Novo |
+| Tabelas de preço (Escalonada) | modulo-catalogo | sem abas (6 campos, um grupo) | Editar · Ações ▾ (Duplicar · Excluir) | Ações ▾ (Exportar CSV, Atualizar) · + Novo; a aba "Preço da UN" só tem o Ações ▾ |
+| Marcas concorrentes | modulo-catalogo | sem abas | Editar · Inativar ou Reativar | Ações ▾ (Exportar CSV, Atualizar) · + Novo |
+| Transportadoras | modulo-vendedor | sem abas (4 campos) | Editar · Inativar ou Reativar; digitadas pelos vendedores: Cadastrar | Exportar CSV · + Novo |
+| Questionários | modulo-pesquisa | construtor próprio (sem mudança) | Editar · Ações ▾ (Ver resultados, Duplicar · Inativar); rascunho: Duplicar · Excluir; inativo: sem Editar, com Reativar | + Novo |
+| Trilhas | modulo-treinamento | Dados e público (7) · Conteúdo | rascunho: Editar · Ações ▾ (Publicar, Duplicar · Excluir); publicada: Ações ▾ (Duplicar · Inativar); inativa: Ações ▾ (Duplicar, Reativar) | Ações ▾ (Exportar CSV, Atualizar) · + Novo |
+| Cadastros do trade | modulo-promotor | sem abas (grupos com menos de 6) | Editar · Ações ▾ (Duplicar · Inativar); Duplicar só em Checklists e Metas de share | Ações ▾ (Exportar CSV, Mostrar inativos, Atualizar) · + Novo |
+| De-para | modulo-integracao | sem abas | Editar · Ações ▾ (Inativar ou Reativar · Excluir) | + Novo; "Alertas" fica no corpo |
+
+Critério das abas, igual nas 14 telas: abas quando há 2 grupos ou mais e cada um tem 6 campos ou mais; grupo menor junta-se ao vizinho.
 
 ## Telas que ficam fora
 
@@ -44,22 +45,27 @@ Padrão aprovado em 30/11/2026: `docs/marca/manual.md` §4.1. Esta pasta é só 
 
 | Peça | O que faz | Horas |
 |---|---|---|
-| `RodapeCadastro` | rodapé fixo da página: branco, divisória `#DFE2E6`, "Ações ▾" da página e "+ Novo" (Azul noite) à direita; reserva o espaço no fim do conteúdo; 44 px a 390 px | 6 |
-| `MenuAcoes` com rótulo | botão "Ações ▾" escrito (hoje "⋯" e "Mais ações"); borda `#7A8593`; hover Névoa `#ECEEF1`; perigo `#A8261B` com hover `#FDE8E6`; itens de 44 px a 390 px | 3,5 |
-| Coluna de ações no `TabelaDados` | "Editar" à vista (link) + "Ações ▾", ou só um deles; largura menor a 390 px; coluna principal quebra linha em vez de cortar | 4,6 |
-| `FormularioEmAbas` na `Drawer` | `Abas` no topo da gaveta; Cancelar e Salvar iguais em todas as abas; pendência marcada na aba (§4.5) | 6,9 |
-| `ListaCadastro` | título, busca (`CampoBusca`) e filtros acima, tabela, estado vazio com "+ Novo" | 5,8 |
-| `ConfirmarExclusao` | diálogo de Excluir e de Inativar ("tem pedidos; será inativada, não apagada") | 2,3 |
+| `RodapeFixo` e `RodapeCadastro` | `RodapeFixo` generaliza as barras fixas já feitas à mão em `modules/core/web/components/perfis/perfis-page.tsx:430`, `modules/pesquisa/web/pages/construtor-page.tsx:296` e `modules/treinamento/web/pages/trilha-editar-page.tsx:243` (reserva de altura, alinhamento ao menu lateral). `RodapeCadastro` é o uso dele com as ações da página e o "+ Novo". Sem peça paralela; as três telas migram depois do sim, cada uma pelo seu dono | 6,9 |
+| `MenuAcoes` com rótulo | botão "Ações ▾" escrito; com 1 ação só, a ação aparece escrita (decisão 8) | 4,0 |
+| Coluna de ações no `TabelaDados` | largura pelo conteúdo; texto quebra por palavra; a 390 px ficam a coluna principal, com o resumo da linha embaixo do nome, e as ações | 5,8 |
+| `Abas` com indicador de 3 px | `packages/ui/src/web/abas.tsx:81` (`-mb-px ... border-b-2`) e `:117` (`overflow-x-auto`): o `overflow` corta o `-mb-px`, e a aba ativa aparece com 1 px a menos. O indicador passa a ser desenhado dentro da aba, com 3 px | 1,2 |
+| `FormularioEmAbas` na `Drawer` | monta `Abas`, `PainelAba` e `Drawer` com rodapé, sem copiá-las | 6,9 |
+| `ListaCadastro` | monta `PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados` e `EstadoVazio` (só o título, ex.: "Nenhuma transportadora cadastrada"; o "+ Novo" fica só no rodapé) | 4,6 |
+| `ConfirmarExclusao` | diálogo de Excluir e de Inativar; substitui os `Dialog` de `marcas-page.tsx:211` e `usuarios-page.tsx:763`, `:812`, `:844` | 2,3 |
 | Testes e `componentes.md` | funções puras e documentação | 4,6 |
-| **Total** | | **33,7** |
+| **Total** | | **36,3** |
 
-O `apps/web` (engenheiro-apps) precisa só alinhar o rodapé à borda do menu lateral, se o kit não resolver sozinho.
+## Para o `testes` conferir no código, depois do sim
+- A 390 px, nenhum botão da linha sai da borda direita (Tabelas de preço, Trade, De-para).
+- A 390 px, toda linha mostra o nome do registro (produto, checklist, código no Macuxi).
+- Carteira a 390 px: frequência e dia da visita continuam editáveis na linha.
 
 ## Decisões do Alexandre
 1. **Clientes:** o "+ Novo" abre o pré-cadastro pelo BKO, que vai ao ERP (a API já aceita a origem `bko`; a tela é nova). O "Editar" só aparece no pré-cadastro. Aprova?
-2. **Nomes das ações:** Apagar e Remover passam a se chamar Excluir. Desativar e Arquivar passam a se chamar Inativar. Aprova?
-3. **Duplicar novo:** em Questionários, Trilhas, Checklists e Metas de share do trade e na Escalonada. No Plano de RV, "Nova versão" passa a se chamar Duplicar. Aprova?
-4. **Carteira:** entra sem "Editar", com frequência e dia editáveis na própria linha. Aprova?
+2. **Nomes das ações:** Apagar e Remover passam a se chamar Excluir. Desativar (Usuários, Trade) e Arquivar (Questionários, Trilhas) passam a se chamar Inativar, e o selo passa a "Inativo" ou "Inativa". A volta é sempre "Reativar". "Marcar como destaque" passa a "Destacar" e "Tirar destaque". Aprova?
+3. **Duplicar novo:** em Questionários, Trilhas, Checklists e Metas de share do trade e na Escalonada (quantidade mínima em branco). No Plano de RV, "Nova versão" passa a se chamar Duplicar (vigência em branco). Sem Duplicar onde o registro é único: Clientes, Filiais, Usuários, Carteira, Transportadoras (CNPJ) e De-para (código 1:1). Aprova?
+4. **Carteira:** entra sem "Editar", com frequência e dia editáveis na própria linha e "Desvincular" escrito. Aprova?
 5. **Cadastros dentro de Parâmetros:** Motivos de não venda, Fotos do PDV, Perfis de acesso, Ausências e Feriados são listas de cadastro como o De-para. Entram num segundo lote?
 6. **"Transferir carteira":** não existe no FDV. Fica fora? Para entrar, precisa da palavra "backlog".
-7. **Aba ativa:** o padrão do ERP usa um sublinhado laranja de 3 px. O manual da marca (§3) diz que a aba ativa é Azul noite e que o Sol laranja fica só nos gráficos. O kit atual usa sublinhado Azul noite de 2 px. A simulação mostra o Azul noite com 3 px e peso 600 (`catalogo-form-aba-laranja-1366.png` mostra o laranja). A escolha passa pela design-de-marca.
+7. **Aba ativa** (as duas regras aprovadas se contradizem: o ERP usa sublinhado laranja; o manual §3 diz Azul noite): A) Azul noite com 3 px e peso 600 em todas as abas (recomendada pela design-de-marca; é a da simulação); B) laranja em todas as abas do FDV; C) laranja só no formulário de cadastro (`catalogo-form-aba-laranja-1366.png` mostra o laranja na gaveta e o Azul noite atrás, que é a C). Qual?
+8. **Menu com 1 ação:** com uma ação só, a ação aparece escrita no lugar do "Ações ▾" (link; perigo em vermelho, com diálogo), 1 toque. "Ações ▾" só com 2 ações ou mais. É o que a simulação mostra (Carteira, Catálogo, Sinônimos, Marcas, Transportadoras, Plano de RV e o rodapé de Carteira, Plano de RV e Transportadoras). A alternativa é o "Ações ▾" sempre, mesmo com uma ação: o lugar não muda, mas são 2 toques. Aprova a ação escrita?
