@@ -52,6 +52,8 @@
  *   B aprovada no p1 (desconto, supervisor, decidida pelo admin).
  * - T-0186 (0090): Documentação do cliente (grupos 0x7a–0x7d; DOCUMENTOS_FIXTURE) — por tenant um tipo, um documento do c1, a
  *   permissão do perfil de fábrica "vendedor" no tipo e uma exceção que tira o documento dele (A: Alvará, válido; B: Contrato social).
+ * - T-0217 (0117): comunicados do sino do BKO (grupos 0x9a–0x9b; COMUNICADOS_FIXTURE) — uma publicação "todas" com uma linha em A
+ *   e uma em B (mesmo publicacao_id, publicado_por = super-admin fictício, sem FK) e o lido do admin de cada tenant.
  * - T-0087 (0036): convites de 1º acesso (core.usuario_convite, grupo 0x08; CONVITES_FIXTURE): A pendente + revogado do
  *   vendedor-2 e usado do promotor; B pendente do vendedor-B, gerado por um super-admin (id sem FK).
  * - T-0094 (0040): usuários com senha definitiva (trocar_senha falso, sem temporária); outbox de e-mail
@@ -254,6 +256,9 @@ const G = {
   cliente_pre_cadastro_tentativa: 0x98,
   // 0115 (T-0214, RN-CORE-87): histórico da carteira
   carteira_movimento: 0x99,
+  // 0117 (T-0217, ADR 0084): comunicados do sino do BKO e o lido por usuário
+  comunicado: 0x9a,
+  comunicado_leitura: 0x9b,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -863,6 +868,9 @@ export const ORDEM_TABELAS = [
   'core.documento_excecao',
   // 0098 (v1.0.30, ADR 0069): revisões do pré-cadastro (FKs -> core.cliente e core.usuario)
   'core.cliente_pre_cadastro_tentativa',
+  // 0117 (T-0217): comunicados do BKO e o lido (FKs -> core.comunicado e core.usuario)
+  'core.comunicado',
+  'core.comunicado_leitura',
   // T-0055 (0014, schema gestor): seeds/fixtures/gestor.ts
   ...ORDEM_GESTOR,
   // 0015 (T-0056): schema promotor — linhas de A e B em ./promotor.ts
@@ -1088,6 +1096,32 @@ function dadosDocumentos(): Pick<DadosFixture, 'core.documento_tipo' | 'core.doc
       { id: DOCUMENTOS_FIXTURE.A.excecao, tenant_id: A.tenantId, documento_id: DOCUMENTOS_FIXTURE.A.documento, perfil_id: perfilA, ...comuns },
       { id: DOCUMENTOS_FIXTURE.B.excecao, tenant_id: B.tenantId, documento_id: DOCUMENTOS_FIXTURE.B.documento, perfil_id: perfilB, ...comuns },
     ],
+  };
+}
+
+/**
+ * 0117 (T-0217, ADR 0084): uma publicação "todas" (mesmo publicacao_id em A e em B; publicado_por = super-admin fictício, a
+ * coluna não tem FK) e o lido do admin de cada tenant (RN-CORE-94). Ids diferentes em A e B por linha.
+ */
+export const COMUNICADOS_FIXTURE = {
+  publicacao: idFixo('5a5a5a5a', 0x9a, 1),
+  superAdmin: idFixo('5a5a5a5a', 0x9a, 2),
+  A: { comunicado: a('comunicado', 1), leitura: a('comunicado_leitura', 1) },
+  B: { comunicado: b('comunicado', 1), leitura: b('comunicado_leitura', 1) },
+} as const;
+function dadosComunicados(): Pick<DadosFixture, 'core.comunicado' | 'core.comunicado_leitura'> {
+  const F = COMUNICADOS_FIXTURE;
+  const comum = { deleted_at: null, external_id: null };
+  const lados = [
+    { f: F.A, t: DOIS_TENANTS.A.tenantId, u: DOIS_TENANTS.A.usuarios.admin },
+    { f: F.B, t: DOIS_TENANTS.B.tenantId, u: DOIS_TENANTS.B.usuarios.admin },
+  ];
+  return {
+    'core.comunicado': lados.map((l) => ({
+      id: l.f.comunicado, tenant_id: l.t, publicacao_id: F.publicacao, para_todas: true, tipo: 'versao', titulo: 'Versão nova do FDV',
+      texto: 'Veja o que mudou.', link: null, publicado_em: DATA_FIXA_ACESSO, publicado_por: F.superAdmin, ...comum,
+    })),
+    'core.comunicado_leitura': lados.map((l) => ({ id: l.f.leitura, tenant_id: l.t, usuario_id: l.u, comunicado_id: l.f.comunicado, lida_em: DATA_FIXA_ACESSO, ...comum })),
   };
 }
 
@@ -1412,6 +1446,7 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
     'core.usuario_filial': dadosUsuarioFilial(),
     ...dadosFotoLote(),
     ...dadosDocumentos(),
+    ...dadosComunicados(),
     'core.cliente_pre_cadastro_tentativa': dadosTentativasPreCadastro(),
     'core.usuario_contato': [
       { id: USUARIO_CONTATO_FIXTURE.A.vendedor2, tenant_id: tA, usuario_id: A.usuarios.vendedor2, contato_em: DATA_FIXA_ACESSO, deleted_at: null, external_id: null },
@@ -2257,6 +2292,12 @@ async function temColuna(admin: ClientBase, tabela: string, coluna: string): Pro
   return (r.rowCount ?? 0) > 0;
 }
 
+/** Tabela existe (fixture carregada num banco parado antes da migração que a cria). */
+async function temTabela(admin: ClientBase, tabela: string): Promise<boolean> {
+  const r = await admin.query('select 1 where to_regclass($1) is not null', [tabela]);
+  return (r.rowCount ?? 0) > 0;
+}
+
 /** 0098: Código FDV de um cliente da fixture (CODIGOS_FDV_CLIENTES_FIXTURE, pelo id de DOIS_TENANTS). */
 function codigoFdvDoCliente(id: string): string {
   for (const t of ['A', 'B'] as const) {
@@ -2285,6 +2326,8 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
     // 0070 (ADR 0047): o catálogo de planos (fora dos tenants) antes da assinatura
     await gravarLinhas(admin, 'plataforma.plano', planosDaFixture());
     for (const tabela of ORDEM_TABELAS) {
+      // 0117 (T-0217): os comunicados só entram no banco que já tem as tabelas (testes que param numa migração anterior)
+      if ((tabela === 'core.comunicado' || tabela === 'core.comunicado_leitura') && !(await temTabela(admin, tabela))) continue;
       let linhas: Linha[] = tabela === 'core.equipe' ? dados[tabela].map((e) => ({ ...e, responsavel_id: null })) : dados[tabela];
       // 0080: o Código FDV vai informado (CODIGOS_FDV_FIXTURE). Sem ele, o gatilho usuario_codigo_fdv_emitir (BEFORE INSERT)
       // emitiria um número a cada recarga, mesmo com a linha caindo no on conflict, e o contador andaria; o código que já está

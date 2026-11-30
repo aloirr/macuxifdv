@@ -53,4 +53,12 @@ describe('RN-CORE-78: chamadas do BKO dos pré-cadastros recusados (ADR 0069 §7
     expect(log[0]!.opcoes).toMatchObject({ method: 'PUT', body: { documento: '11222333000181', revisao_base: 2 } });
     await expect(api.reenviar(ID, { razao_social: 'Mercado', documento: '1122', revisao_base: 2 })).rejects.toBeDefined();
   });
+  it('RN-CORE-78: cria no BKO com POST em clientes/pre-cadastro, origem bko e documento só com dígitos', async () => {
+    const { chamar, log } = chamadas({ 'POST /core/clientes/pre-cadastro': { id: ID, status_cadastro: 'pendente', revisao: 1, ja_existia: false } });
+    const api = criarApiRecusados(chamar);
+    const r = await api.criar({ id: ID, origem: 'bko', razao_social: 'Mercado', documento: '11.222.333/0001-81' });
+    expect(r.status_cadastro).toBe('pendente');
+    expect(log[0]).toMatchObject({ caminho: '/core/clientes/pre-cadastro', opcoes: { method: 'POST', body: { id: ID, origem: 'bko', documento: '11222333000181' } } });
+    await expect(api.criar({ id: ID, origem: 'bko', razao_social: '', documento: null })).rejects.toBeDefined();
+  });
 });

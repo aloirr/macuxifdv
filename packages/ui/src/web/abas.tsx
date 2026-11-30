@@ -5,8 +5,8 @@
  * e um `<PainelAba idBase="pedidos" id="pendentes" ativo={aba === 'pendentes'}>` por aba.
  * Acessibilidade (padrão WAI-ARIA de abas): lista `tablist` com nome, cada aba `tab` ligada ao seu `tabpanel`, foco
  * itinerante (só a aba com foco entra no Tab; setas, Home e End movem o foco e já trocam a aba, pulando as desligadas,
- * com volta nas pontas). Aba ativa marcada por borda laranja + texto `text-accent-ink` (laranja puro em texto não passa AA).
- * Alvo de 44 px. Sem hooks: o estado é da tela (componente controlado).
+ * com volta nas pontas). Aba ativa: indicador Azul noite de 3 px por dentro e texto `text-accent-ink` em 600; inativa
+ * `ink-2` em 500 (T-0213, F9 A, manual da marca §4.3). Alvo de 44 px. Sem hooks: o estado é da tela (componente controlado).
  */
 
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -77,10 +77,12 @@ export function indiceDaTecla(tecla: string, atual: number, desligadas: Readonly
   }
 }
 
+// T-0213, F9 A: o indicador é desenhado dentro da aba (sombra interna de 3 px). A borda com -mb-px era cortada pelo
+// overflow-x da lista e a ativa aparecia com 1 px a menos.
 const ABA_BASE =
-  'relative -mb-px inline-flex min-h-[44px] shrink-0 items-center justify-center border-b-2 bg-transparent px-4 text-[15px] font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:border-transparent disabled:text-disabled';
-const ABA_ATIVA = 'border-accent text-accent-ink';
-const ABA_INATIVA = 'border-transparent text-ink-2 hover:border-field hover:text-ink';
+  'relative inline-flex min-h-[44px] shrink-0 items-center justify-center bg-transparent px-4 text-[15px] whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:shadow-none disabled:text-disabled';
+const ABA_ATIVA = 'shadow-[inset_0_-3px_0_var(--color-accent)] font-semibold text-accent-ink';
+const ABA_INATIVA = 'font-medium text-ink-2 hover:shadow-[inset_0_-3px_0_var(--color-line)] hover:text-ink';
 
 /** Classes de uma aba (exportada para teste e para quem precisar da mesma cara num link). */
 export function classeDaAba(ativa: boolean): string {

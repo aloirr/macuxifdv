@@ -11,9 +11,8 @@
 --    gerente; administrativo -> gerente ou administrativo) são regra do domain/API do Core (RN-CORE-83, 422); o banco garante
 --    só o mesmo tenant, nunca o próprio e a ausência de ciclo (I4).
 --    Backfill sem perda: a derivação da view da 0069 (core.superior_pela_equipe): quem chefia equipe viva e ativa (a de menor
---    id) -> o responsável da equipe-pai viva dela; os demais -> o responsável da equipe viva de equipe_id; equipe sem
---    responsável -> o da equipe-pai viva, subindo até achar um (core.responsavel_acima, teto de 10 níveis; assim o gerente
---    herdado é o gerente_id que a 0069 dava pela equipe-pai); nunca o próprio.
+--    id) -> o responsável da equipe-pai viva dela; os demais -> o responsável da equipe viva de equipe_id; nunca o próprio.
+--    Equipe sem responsável: sobe pela equipe-pai viva até a 1ª com responsável (teto de 10 níveis).
 --    Ciclo herdado de equipes (dado corrompido): o superior do membro de menor id do ciclo fica nulo (raise notice com a
 --    contagem; a consulta 2 do diagnóstico lista). A view antiga fica guardada em public.hierarquia_conferencia_0115 (conferência;
 --    sai numa migração futura) e as diferenças com a nova saem na consulta 1 do diagnóstico. A migração NÃO para por diferença.
@@ -43,8 +42,7 @@
 --      usuario_hierarquia_legado (BEFORE insert/update de equipe_id em core.usuario): equipe_id gravado sem superior_id na mesma
 --        gravação -> superior_id = core.superior_pela_equipe (insert: só se superior_id veio nulo);
 --      equipe_hierarquia_legado (AFTER insert/update de responsavel_id, equipe_pai_id, deleted_at, ativo em core.equipe): refaz
---        o superior_id do responsável antigo e do novo, dos membros e dos responsáveis das equipes-filhas (e, nas filhas sem
---        responsável, descendo, dos membros e dos responsáveis das filhas delas).
+--        o superior_id do responsável antigo e do novo, dos membros e dos responsáveis das equipes-filhas.
 --    As gravações da própria projeção passam a marca app.hierarquia_projecao = '1' (set_config local) e não voltam pela
 --    tradução. Quando o Core gravar só superior_id (etapa B), a tradução deixa de ser usada; sai numa migração futura.
 --    O nome e o ativo de core.equipe continuam editáveis pelo BKO.
@@ -58,7 +56,7 @@
 --    core.cadeia_de_superiores(tenant, usuario) e core.fotografia_da_hierarquia(tenant, usuario) -> (supervisor_id, gerente_id)
 --    (RN-CORE-88: supervisor = o próprio se supervisor, senão o superior se supervisor; gerente = o próprio se gerente, senão o
 --    herdado); cargo_do_usuario (lida pela fotografia). Internas sem EXECUTE para ninguém: equipe_chefiada_por,
---    responsavel_acima, superior_pela_equipe, situacao_da_cadeia,
+--    superior_pela_equipe, situacao_da_cadeia,
 --    projetar_hierarquia e as funções dos gatilhos.
 -- 5. core.carteira_movimento (nova): histórico da carteira, só acréscimo (RN-CORE-87). Único carteira_movimento_uk (tenant,
 --    operacao_id, cliente, usuario, papel, efeito) = idempotência; índices por cliente, por usuário (ocorrido_em desc) e por
@@ -72,15 +70,6 @@
 --    conta quem está sem acesso; usuario_conferir_acesso (0109) confere o último admin também quando o acesso sai (gatilho
 --    recriado com acessa_sistema; tirar o acesso do último admin = 23514 tenant_ultimo_admin); usuario_entra_no_portal (0046)
 --    recusa quem está sem acesso. Recriadas com o mesmo security e search_path de antes; conferência no fim.
--- 8. carteira.editar nos modelos supervisor e gerente (decisão do gerente-projetos, H5 do dono do produto: "supervisor transfere
---    carteira só na equipe dele; gerente também"; o escopo é da API, RN-CORE-89/90). O manifesto do Core dá a ação aos 2
---    cargos, então plataforma.modelo_permissao versão 2 (a do SDK, CATALOGO_PERMISSOES_VERSAO = 2) ganha 2 linhas (supervisor
---    e gerente, sem nível e sem alvos; id uuid_de_chave('plataforma.modelo_permissao:2:<modelo>:carteira.editar')): 440 linhas
---    (supervisor 58, gerente 72). Tenant novo: tenant_semear_concessoes (0108) deriva da v2 e já nasce com a chave.
---    Tenants que existem, derivados (perfis_derivados, 0106): a concessão carteira.editar (id determinístico de
---    sincronizar_concessoes; a apagada volta) entra, em 'legado', em todo perfil vivo de cargo supervisor ou gerente que a
---    deriva (concessoes_derivadas: o acesso de hoje pela base, com as sobreposições), como na 0108; em 'concessao', só nos
---    perfis de fábrica supervisor e gerente (o personalizado é do admin). Raise notice com a contagem (sem dado pessoal).
 --
 -- RLS: core.carteira_movimento com isolamento_tenant, manutencao e leitura; nenhum grant ao macuxi_worker nem ao macuxi_portal.
 -- macuxi_leitura: SELECT nas 2 colunas novas de core.usuario (SELECT por coluna desde a 0078) e em core.carteira_movimento.
@@ -90,9 +79,8 @@
 -- tradução, volta usuario_conferir_promotor (0069), a view (0069), licencas_em_uso, usuario_admin_com_gestao e
 -- usuario_conferir_acesso (0109) e usuario_entra_no_portal (0046) aos textos de antes; apaga core.carteira_movimento (o
 -- HISTÓRICO NOVO SE PERDE: o que veio da migração é refeito no próximo up; o gravado pela API não volta), a tabela de
--- conferência (public.hierarquia_conferencia_0115), as colunas da meta e as 2 colunas de core.usuario; as 2 linhas de
--- carteira.editar da v2 saem e a concessão carteira.editar dos perfis de cargo supervisor e gerente sai com soft delete. core.equipe
--- e equipe_id ficam como estão: a projeção os manteve coerentes, então o modelo da 0069 volta a funcionar sem perda. Volte antes o código do Core que lê as colunas novas.
+-- conferência (public.hierarquia_conferencia_0115), as colunas da meta e as 2 colunas de core.usuario. core.equipe e equipe_id ficam como estão: a projeção os
+-- manteve coerentes, então o modelo da 0069 volta a funcionar sem perda. Volte antes o código do Core que lê as colunas novas.
 
 -- 0. Conferências adiadas pendentes rodam agora (ALTER TABLE recusa tabela com evento de gatilho pendente, 55006) ---------------
 set constraints all immediate;
@@ -135,45 +123,37 @@ create function core.equipe_chefiada_por(p_tenant uuid, p_usuario uuid) returns 
   $$;
 revoke all on function core.equipe_chefiada_por(uuid, uuid) from public;
 
--- o 1º responsável subindo a árvore de equipes a partir de p_equipe (viva): a própria equipe; sem responsável, a equipe-pai viva,
--- e assim por diante (teto de 10 níveis, para na repetição); nunca o próprio usuário (achar ele = nulo)
-create function core.responsavel_acima(p_tenant uuid, p_equipe uuid, p_usuario uuid) returns uuid
-  language sql stable
-  set search_path = pg_catalog, core, plataforma, pg_temp
-  as $$
-    with recursive s (responsavel_id, equipe_pai_id, n, caminho) as (
-      select e.responsavel_id, e.equipe_pai_id, 1, array[e.id]
-        from core.equipe e
-       where e.tenant_id = p_tenant and e.id = p_equipe and e.deleted_at is null
-      union all
-      select p.responsavel_id, p.equipe_pai_id, s.n + 1, s.caminho || p.id
-        from s
-        join core.equipe p on p.tenant_id = p_tenant and p.id = s.equipe_pai_id and p.deleted_at is null
-       where s.responsavel_id is null and s.n < 10 and not (p.id = any(s.caminho))
-    )
-    select nullif(s.responsavel_id, p_usuario)
-      from s
-     where s.responsavel_id is not null
-     order by s.n
-     limit 1
-  $$;
-revoke all on function core.responsavel_acima(uuid, uuid, uuid) from public;
-
--- o superior que a árvore de equipes dá (a derivação da view da 0069, sem perder o gerente): chefe -> o 1º responsável a partir
--- da equipe-pai da equipe que chefia; os demais -> o 1º responsável a partir da equipe de p_equipe (equipe sem responsável: o da
--- equipe-pai, como o gerente_id da 0069); nunca o próprio
+-- o superior que a árvore de equipes dá (a derivação da view da 0069): chefe -> responsável da equipe-pai viva; os demais ->
+-- responsável da equipe viva de p_equipe; nunca o próprio. Equipe viva sem responsável: sobe pela equipe-pai viva até a 1ª com
+-- responsável (a view da 0069 dava o gerente pela equipe-pai; sem isso o backfill deixaria o membro sem superior, T-0214
+-- critério 2). Teto de 10 níveis, sem laço em árvore corrompida
 create function core.superior_pela_equipe(p_tenant uuid, p_usuario uuid, p_equipe uuid) returns uuid
   language sql stable
   set search_path = pg_catalog, core, plataforma, pg_temp
   as $$
-    select case
-             when core.equipe_chefiada_por(p_tenant, p_usuario) is not null then
-               core.responsavel_acima(p_tenant,
-                 (select e.equipe_pai_id from core.equipe e
-                   where e.tenant_id = p_tenant and e.id = core.equipe_chefiada_por(p_tenant, p_usuario)),
-                 p_usuario)
-             else core.responsavel_acima(p_tenant, p_equipe, p_usuario)
-           end
+    with recursive inicio (equipe) as (
+      select case
+               when core.equipe_chefiada_por(p_tenant, p_usuario) is not null then (
+                 select e.equipe_pai_id from core.equipe e
+                  where e.tenant_id = p_tenant and e.id = core.equipe_chefiada_por(p_tenant, p_usuario))
+               else p_equipe
+             end
+    ),
+    sobe (id, responsavel_id, equipe_pai_id, n, caminho) as (
+      select e.id, e.responsavel_id, e.equipe_pai_id, 1, array[e.id]
+        from inicio i
+        join core.equipe e on e.tenant_id = p_tenant and e.id = i.equipe and e.deleted_at is null
+      union all
+      select e.id, e.responsavel_id, e.equipe_pai_id, s.n + 1, s.caminho || e.id
+        from sobe s
+        join core.equipe e on e.tenant_id = p_tenant and e.id = s.equipe_pai_id and e.deleted_at is null
+       where s.responsavel_id is null and s.n < 10 and not (e.id = any(s.caminho))
+    )
+    select s.responsavel_id
+      from sobe s
+     where s.responsavel_id is not null and s.responsavel_id <> p_usuario
+     order by s.n
+     limit 1
   $$;
 revoke all on function core.superior_pela_equipe(uuid, uuid, uuid) from public;
 
@@ -480,20 +460,11 @@ begin
   if tg_op = 'UPDATE' then
     v_antigo := old.responsavel_id;
   end if;
-  -- a equipe e as descendentes sem responsável (os membros delas sobem até achar um responsável)
-  with recursive d (id, n) as (
-    select new.id, 1
-    union all
-    select f.id, d.n + 1
-      from d
-      join core.equipe f on f.tenant_id = new.tenant_id and f.equipe_pai_id = d.id and f.responsavel_id is null and f.id <> new.id
-     where d.n < 10
-  )
   update core.usuario u
      set superior_id = core.superior_pela_equipe(u.tenant_id, u.id, u.equipe_id)
    where u.tenant_id = new.tenant_id and u.deleted_at is null
-     and (u.id = new.responsavel_id or u.id = v_antigo or u.equipe_id in (select d.id from d)
-          or u.id in (select f.responsavel_id from core.equipe f where f.tenant_id = new.tenant_id and f.equipe_pai_id in (select d.id from d)))
+     and (u.id = new.responsavel_id or u.id = v_antigo or u.equipe_id = new.id
+          or u.id in (select f.responsavel_id from core.equipe f where f.tenant_id = new.tenant_id and f.equipe_pai_id = new.id))
      and u.superior_id is distinct from core.superior_pela_equipe(u.tenant_id, u.id, u.equipe_id);
   return null;
 end
@@ -765,33 +736,6 @@ create or replace function plataforma.usuario_entra_no_portal(p_tenant uuid, p_u
                     where pp.tenant_id = p_tenant and pp.perfil_id = f.id and pp.chave = 'acesso.portal' and pp.deleted_at is null),
                   f.base = 'admin'))
   $$;
-
--- 8b. carteira.editar nos modelos supervisor e gerente e nos tenants que existem ----------------------------------------------
-insert into plataforma.modelo_permissao (id, versao, modelo, cargo, chave, nivel, alvos)
-values (plataforma.uuid_de_chave('plataforma.modelo_permissao:2:supervisor:carteira.editar'), 2, 'supervisor', 'supervisor',
-        'carteira.editar', null, null),
-       (plataforma.uuid_de_chave('plataforma.modelo_permissao:2:gerente:carteira.editar'), 2, 'gerente', 'gerente',
-        'carteira.editar', null, null);
-
-do $$
-declare
-  v_n integer;
-begin
-  insert into plataforma.perfil_concessao (id, tenant_id, perfil_id, chave, nivel, alvos)
-  select plataforma.uuid_de_chave(p.tenant_id::text || ':plataforma.perfil_concessao:' || p.id::text || ':carteira.editar'),
-         p.tenant_id, p.id, 'carteira.editar', null, null
-    from plataforma.tenant t
-    join plataforma.perfil p on p.tenant_id = t.id and p.deleted_at is null and p.cargo in ('supervisor', 'gerente')
-   where plataforma.perfis_derivados(t.id)
-     and not exists (select 1 from plataforma.perfil_concessao c
-                      where c.tenant_id = p.tenant_id and c.perfil_id = p.id and c.chave = 'carteira.editar' and c.deleted_at is null)
-     and case when plataforma.leitura_de_perfis(t.id) = 'concessao' then p.fabrica and p.codigo in ('supervisor', 'gerente')
-              else coalesce(plataforma.concessoes_derivadas(p.id, p.cargo) ? 'carteira.editar', false) end
-  on conflict (id) do update set deleted_at = null, nivel = null, alvos = null;
-  get diagnostics v_n = row_count;
-  raise notice '0115: carteira.editar concedida em % perfil(is) de cargo supervisor ou gerente', v_n;
-end
-$$;
 
 -- 9. Conferência: DEFINER, search_path fixo e EXECUTE só do dono onde devia ----------------------------------------------------------
 do $$

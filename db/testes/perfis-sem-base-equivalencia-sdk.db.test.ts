@@ -40,7 +40,7 @@ describe.skipIf(semBanco())('0105/0106 × SDK (fixture dois-tenants, ROLLBACK)',
     await admin?.end();
   });
 
-  it('modelo_permissao na versão do SDK = os modelos do SDK (mesma ordem, cargo, nível e alvos); v1 com 406 linhas, v2 com 440 (0108 + 0115)', async () => {
+  it('modelo_permissao na versão do SDK = os modelos do SDK (mesma ordem, cargo, nível e alvos); v1 com 406 linhas, v2 com 440 (0118)', async () => {
     expect(VERSAO_DO_SDK).toBeLessThanOrEqual(VERSAO_DO_BANCO);
     const r = await admin.query('select versao, modelo, cargo, chave, nivel, alvos from plataforma.modelo_permissao where versao = $1 and deleted_at is null', [VERSAO_DO_SDK]);
     const ordem = (x: { modelo: string; chave: string }) => `${PERFIS.indexOf(x.modelo as (typeof PERFIS)[number])}`.padStart(2, '0') + x.chave;

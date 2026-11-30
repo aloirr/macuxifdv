@@ -6,20 +6,9 @@
 -- anote antes com "select * from core.carteira_movimento where operacao <> 'migracao'"), a tabela de conferência sai, as
 -- colunas de fotografia da meta e as 2 colunas de core.usuario saem (o superior gravado e o "acessa o sistema": quem estava
 -- sem acesso volta a contar licença e a entrar, se tiver senha). core.equipe e equipe_id ficam como estão (a projeção os
--- manteve coerentes). carteira.editar (item 8 do up): a concessão dos perfis de cargo supervisor e gerente sai com soft delete
--- (PERDA DOCUMENTADA: a marcada pelo admin num perfil desses cargos também sai) e as 2 linhas da v2 do modelo são apagadas.
--- Idempotente. Volte antes o código do Core que lê ou grava as colunas novas.
+-- manteve coerentes). Idempotente. Volte antes o código do Core que lê ou grava as colunas novas.
 
 set constraints all immediate;
-
--- 0. carteira.editar nos cargos supervisor e gerente (item 8 do up)
-update plataforma.perfil_concessao c set deleted_at = now()
-  from plataforma.perfil p
- where p.tenant_id = c.tenant_id and p.id = c.perfil_id and p.cargo in ('supervisor', 'gerente')
-   and c.chave = 'carteira.editar' and c.deleted_at is null;
-delete from plataforma.modelo_permissao
- where id in (plataforma.uuid_de_chave('plataforma.modelo_permissao:2:supervisor:carteira.editar'),
-              plataforma.uuid_de_chave('plataforma.modelo_permissao:2:gerente:carteira.editar'));
 
 -- 1. Gatilhos da projeção e da tradução
 drop trigger if exists usuario_projetar_hierarquia on core.usuario;
@@ -245,7 +234,6 @@ drop function if exists core.fotografia_da_hierarquia(uuid, uuid);
 drop function if exists core.cadeia_de_superiores(uuid, uuid);
 drop function if exists core.situacao_da_cadeia(uuid, uuid);
 drop function if exists core.superior_pela_equipe(uuid, uuid, uuid);
-drop function if exists core.responsavel_acima(uuid, uuid, uuid);
 drop function if exists core.equipe_chefiada_por(uuid, uuid);
 drop function if exists core.cargo_do_usuario(uuid, uuid);
 

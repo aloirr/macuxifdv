@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { abaVisivel, FILTROS_VAZIOS, lerFiltros, mesDoFiltro, paraBusca, queryDasTrilhas, queryDoPainel } from './filtros-url';
-import { apiTreinamento, hrefEditarTrilha, hrefTrilhas } from './rotas';
+import { alvoDaUrl, apiTreinamento, hrefEditarTrilha, hrefTrilhaNaJanela, hrefTrilhas } from './rotas';
 
 const EQUIPE = '0f290000-0000-4000-8000-000000000006';
 
@@ -52,5 +52,20 @@ describe('caminhos (ADR 0003)', () => {
     expect(mesDoFiltro(FILTROS_VAZIOS, 'America/Manaus', agora)).toBe('2026-11');
     expect(mesDoFiltro(FILTROS_VAZIOS, 'UTC', agora)).toBe('2026-12');
     expect(mesDoFiltro({ ...FILTROS_VAZIOS, mes: '2026-05' }, 'America/Manaus', agora)).toBe('2026-05');
+  });
+});
+
+describe('T-0213: a edição virou janela sobre a lista (o link antigo continua válido)', () => {
+  it('T-0213: /trilha-editar?id=<uuid> redireciona para a lista com a janela aberta no registro', () => {
+    expect(hrefTrilhaNaJanela(EQUIPE)).toBe(`/trilhas?aba=trilhas&editar=${EQUIPE}`);
+    expect(alvoDaUrl(`?aba=trilhas&editar=${EQUIPE}`)).toEqual({ tipo: 'editar', id: EQUIPE });
+  });
+
+  it('T-0213: sem id (ou id inválido) abre "Nova trilha"; sem pedido nenhum, a janela fica fechada', () => {
+    expect(hrefTrilhaNaJanela()).toBe('/trilhas?aba=trilhas&novo=1');
+    expect(hrefTrilhaNaJanela("1' or '1")).toBe('/trilhas?aba=trilhas&novo=1');
+    expect(alvoDaUrl('?aba=trilhas&novo=1')).toEqual({ tipo: 'novo' });
+    expect(alvoDaUrl('?aba=trilhas&editar=xpto')).toBeNull();
+    expect(alvoDaUrl('')).toBeNull();
   });
 });

@@ -1624,7 +1624,7 @@ chave, só a chave e o valor). Drizzle: `perfilConcessao`, `modeloPermissao`, `c
 ### Tabelas
 | Tabela | Colunas (além das comuns) | Regras |
 |---|---|---|
-| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 440 (0108 + `carteira.editar` de supervisor e gerente na 0115). App só lê as vivas, com contexto de tenant |
+| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 438 (0108). App só lê as vivas, com contexto de tenant |
 | `perfil_concessao` | `perfil_id` (FK composta, `on delete cascade`), `chave`, `nivel`, `alvos` | Só o que está marcado; desmarcar = soft delete. Único vivo `(tenant_id, perfil_id, chave)`; índice `perfil_concessao_leitura_ix (tenant_id, perfil_id) include (chave, nivel, alvos)`. `dados.escopo` exige nível de escopo |
 | `catalogo_aplicado` | `versao`, `aplicado_em`, `leitura` (`legado` \| `concessao`) | Único vivo `(tenant_id, versao)`. É a chave da transição: `plataforma.leitura_de_perfis(tenant)` |
 | `perfil_migracao_conflito` | `perfil_id` (FK, `on delete set null (perfil_id)`), `perfil_codigo`, `usuario_id`, `tipo`, `efeito` (`para_tenant` \| `ajustado` \| `aviso`), `chave`, `antes`, `depois`, `resolvido_em` | Sem dado pessoal. Id determinístico `uuid_de_chave('<tenant>:plataforma.perfil_migracao_conflito:<tipo>:<perfil>:<chave ou ->')`. App só lê |
@@ -1684,7 +1684,7 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
 
 ### Catálogo de permissões v2 (0108)
 - `modelo_permissao` versão 2 = `linhasDosModelos(modelosDePerfil(manifestos), 2)` do SDK: as 406 da v1 + 32 linhas de 7 chaves
-  de leitura sem nível e sem alvos (438). `carteira.ver`, `equipe.ver`, `rota.ver` e `visita.ver` (core) nos modelos supervisor,
+  de leitura sem nível e sem alvos (438; 440 desde a 0118). `carteira.ver`, `equipe.ver`, `rota.ver` e `visita.ver` (core) nos modelos supervisor,
   gerente, analista, assistente e admin; `questionario.ver` (pesquisa), `cadastro_trade.ver` e `relatorio_trade.ver` (promotor)
   nos mesmos, menos o assistente. São os perfis das rotas de hoje (`ACOES_DA_TRANSICAO` do SDK): ninguém ganha nem perde acesso.
 - `permissoes_legado_do_perfil` passa a ler a v2 (a chave nova vale pela base, como a rota de hoje); derivação, espelho,
@@ -1801,14 +1801,7 @@ A coluna `core.usuario.acessa_sistema` e o resto da migração estão em [core.m
 - `usuario_admin_com_gestao`: só quem tem acesso (último admin, RN-CORE-35).
 - `usuario_conferir_acesso` (gatilho recriado com `acessa_sistema`): tirar o acesso do último admin = `23514 tenant_ultimo_admin`.
 - `usuario_entra_no_portal`: recusa quem está sem acesso.
-- `carteira.editar` nos modelos supervisor e gerente (H5: supervisor e gerente transferem carteira só no próprio escopo,
-  RN-CORE-89/90 na API): `modelo_permissao` v2 ganha 2 linhas (440; supervisor 58, gerente 72), sem nível e sem alvos. Tenant
-  novo nasce com a chave (deriva da v2). Tenants que existem, derivados: em `'concessao'`, a concessão entra só nos perfis de
-  fábrica `supervisor` e `gerente` (o personalizado é do admin); em `'legado'`, em todo perfil vivo de cargo supervisor ou
-  gerente que a deriva (`concessoes_derivadas`, como na 0108). Id determinístico de `sincronizar_concessoes`.
-- Volta: o down volta as 4 funções aos textos da 0109 e da 0046, apaga as 2 linhas da v2 e tira com soft delete a
-  `carteira.editar` dos perfis de cargo supervisor e gerente (também a que o admin marcou). Teste:
-  `db/testes/hierarquia-superior.db.test.ts`.
+- Volta: o down volta as 4 funções aos textos da 0109 e da 0046. Teste: `db/testes/hierarquia-superior.db.test.ts`.
 
 ## 0116 — Empresa no BKO (`0116_vendedor_pedido_fotografia_e_empresa_no_bko`; v1.0.46, T-0214, ADR 0081 D8) — só funções. Fora do sync
 - `plataforma.dados_da_empresa_atual()` e `plataforma.gravar_dados_da_empresa_atual(p jsonb)`: Empresa › Dados cadastrais no
@@ -1817,3 +1810,38 @@ A coluna `core.usuario.acessa_sistema` e o resto da migração estão em [core.m
   nomes) para a auditoria da API. CNPJ, logo e nome fantasia ficam fora.
 - Não muda a lista de funções `sa_*` nem o kit do Conector. Volta: o down apaga as 2 funções. Teste:
   `db/testes/hierarquia-superior.db.test.ts`.
+
+## Comunicados do sino do BKO (0117, T-0217, ADR 0084) — 4 `sa_*` e 1 interna
+Migração `0117_core_comunicado`; as tabelas `core.comunicado` e `core.comunicado_leitura` estão em [core.md](core.md), "0117".
+Volta: `.down.sql`, que apaga as 5 funções e as 2 tabelas (a auditoria `sa.comunicado.*` fica). Teste:
+`db/testes/t0217-comunicado.db.test.ts`. Lista: `FUNCOES_SA_COMUNICADO` e `INTERNA_COMUNICADO` em `db/testes/funcoes-sa.ts`.
+
+### Funções do portal (SECURITY DEFINER; EXECUTE só ao `macuxi_portal`; mais 4 `sa_*`, 54 no total)
+Todas: `search_path = pg_catalog, plataforma, core, pg_temp`; sessão inválida = 28000; quem não é super-admin = 42501
+(RN-CORE-95). Título, texto, tipo e link fora da regra: o CHECK da tabela recusa (23514). A auditoria nunca leva título, texto
+nem link. `ComunicadoPortal` = `{ id (= publicacao_id), tipo, titulo, texto, link, tenant_alvo_id (nulo = todas), empresas
+(linhas vivas), publicado_em (ISO UTC) }`.
+
+| Função | Retorno e regra | Erros |
+|---|---|---|
+| `sa_listar_comunicados(p_sid uuid) returns jsonb` | `{ itens: ComunicadoPortal[] }`, uma entrada por `publicacao_id` com linha viva, mais nova primeiro. Audita `sa.comunicado.listar` `{ itens }` | 28000, 42501 |
+| `sa_publicar_comunicado(p_sid uuid, p_publicacao_id uuid, p_tipo text, p_titulo text, p_texto text, p_link text, p_tenant_alvo_id uuid) returns jsonb` | `p_tenant_alvo_id` nulo: uma linha em cada empresa ativa (`status = 'ativo'` e não apagada, o critério da `tenants_ativos()`, 0027), `para_todas = true`; preenchido: só nela. Mesmo `publicacao_id` e `publicado_em = now()` em todas; `publicado_por` = o super-admin. Título e texto com `btrim` (texto nulo = `''`). Idempotente: se já há linha do `publicacao_id`, não insere nada (nem na empresa criada depois) e devolve o gravado quando conteúdo e destino são os mesmos. Audita `sa.comunicado.publicar` `{ publicacao_id, tipo, tenant_alvo_id, empresas }` | 28000, 42501, 23505 (mesmo id, outro conteúdo ou destino), 23503 (empresa inexistente ou não ativa), 23514 |
+| `sa_editar_comunicado(p_sid uuid, p_publicacao_id uuid, p_mudancas jsonb) returns jsonb` | em todas as linhas vivas da publicação, só as chaves presentes entre `titulo`, `texto` (`''` esvazia) e `link` (`null` apaga); tipo, destino e hora ficam. Audita `sa.comunicado.editar` `{ publicacao_id, campos }` | 28000, 42501, 22023 (chave fora das 3, objeto vazio, `titulo`/`texto` nulos ou de outro tipo), P0002 (sem linha viva), 23514 |
+| `sa_remover_comunicado(p_sid uuid, p_publicacao_id uuid) returns jsonb` | `deleted_at = now()` nas linhas vivas da publicação (sai do sino de todas as empresas); idempotente. Devolve `{ id, removido: true }`. Audita `sa.comunicado.remover` `{ publicacao_id, linhas }` | 28000, 42501, P0002 (publicação inexistente) |
+
+`plataforma.comunicado_portal_json(uuid)`: interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono) que monta o
+`ComunicadoPortal` dentro das três últimas, como a `marca_da_empresa_json` da 0083.
+
+## 0118 — `carteira.editar` no Supervisor e no Gerente de fábrica (`0118_core_carteira_editar_supervisor_gerente`; v1.0.45, T-0214 H5, RN-CORE-90) — só dados. Fora do sync
+Premissa do gerente-projetos, a confirmar pelo dono do produto (`.coord/tarefas/T-0214.md`). A API já limita a edição da carteira
+ao escopo do Supervisor e do Gerente (RN-CORE-90). A chave já existia: o catálogo segue na versão 2 (o SDK só sobe a versão com
+chave nova, renomeada ou retirada).
+- `modelo_permissao` v2 + 2 linhas (`supervisor` e `gerente`, `carteira.editar` sem nível e sem alvos): 438 → 440 (supervisor 58,
+  gerente 72). A gêmea `permissoes_legado_do_perfil` e a semeadura de tenant novo passam a dar a chave pela base.
+- Tenant em `concessao`: o perfil vivo de **fábrica** (`fabrica = true`, cargo = código) `supervisor` e `gerente` ganha a concessão
+  (id `<tenant>:plataforma.perfil_concessao:<perfil>:carteira.editar`, `external_id = 'migracao:0118'`), só se nunca teve linha
+  dessa chave (viva ou apagada = o cliente já decidiu). Perfil personalizado não muda.
+- Tenant em `legado`: o personalizado vivo de base `supervisor` ou `gerente` sem sobreposição da chave recebe a sobreposição
+  `concedida = false` (`external_id = 'migracao:0118'`; fica como estava) e os de fábrica são reespelhados (`espelhar_perfil`).
+- **Volta** (`.down.sql`): apaga as 2 linhas do modelo e as concessões e sobreposições `migracao:0118`; reespelha os de fábrica do
+  `legado`. Concessão dada pelo cliente depois (outro id) fica. Teste: `db/testes/t0214-carteira-editar.db.test.ts`.

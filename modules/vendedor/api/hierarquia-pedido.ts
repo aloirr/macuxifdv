@@ -5,7 +5,7 @@
  * Depende da etapa B do Core (registro da consulta e export em `@macuxi/core/contracts`); até lá o import é pelo arquivo do contrato.
  */
 import type { TransacaoTenant } from '@macuxi/platform-sdk';
-import { CONSULTA_HIERARQUIA_DO_USUARIO } from '../../core/contracts/hierarquia-superior';
+import { CONSULTA_HIERARQUIA_DO_USUARIO } from '@macuxi/core/contracts';
 import { fotografiaDoPedido, type FotografiaDoPedido } from '../domain/fotografia-pedido';
 
 export async function fotografarHierarquia(tx: TransacaoTenant, vendedorId: string): Promise<FotografiaDoPedido> {

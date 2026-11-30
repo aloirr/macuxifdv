@@ -4,11 +4,9 @@
 -- Sem dado pessoal na saída (só ids e códigos).
 
 -- 1. Diferenças entre a hierarquia da 0069 (guardada em public.hierarquia_conferencia_0115 no dia da migração) e a de hoje pela
---    coluna superior_id. Esperado em árvore coerente: zero linhas. Equipe sem responsável não aparece pelo gerente: o superior
---    do membro é o 1º responsável subindo pelas equipes-pai (o gerente_id que a 0069 dava); aparece pelo supervisor só se o
---    responsável achado acima for supervisor (a 0069 dava supervisor nulo). Causas comuns: equipe com responsável
---    administrativo, chefe de duas equipes, membro de outra equipe que não a que chefia. Na linha do gerente o gerente_id muda
---    de sentido (0069: nulo; 0115: o gerente herdado acima dele) e fica de fora.
+--    coluna superior_id. Esperado em árvore coerente: zero linhas. Causas comuns: equipe sem responsável (o membro fica sem
+--    superior e sem gerente), equipe com responsável administrativo, chefe de duas equipes, membro de outra equipe que não a
+--    que chefia. Na linha do gerente o gerente_id muda de sentido (0069: nulo; 0115: o gerente herdado acima dele) e fica de fora.
 select m.empresa_id as tenant_id, m.usuario_id, h.cargo,
        m.supervisor_id as supervisor_0069, h.supervisor_id as supervisor_0115,
        m.gerente_id as gerente_0069, h.gerente_id as gerente_0115
