@@ -471,3 +471,19 @@ O item passa a aceitar fração (2,5 KG; "CX c/ 0,5"). Troca de tipo, sem coluna
   (jsonb) já aceita fração.
 - **Volta** (`.down.sql`): só sem fração gravada (`P0001` com tabela, coluna e quantas linhas; nada é arredondado); volta os
   tipos, os gatilhos e os CHECKs ao texto da 0013/0018. Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
+
+## 0117 — fotografia da hierarquia no pedido (`0117_vendedor_pedido_fotografia_e_empresa_no_bko`; T-0214, ADR 0081, RN-CORE-88)
+O pedido guarda o supervisor e o gerente do vendedor **do momento** em que o servidor o recebe pela primeira vez; reenvio,
+aprovação, faturamento e troca de hierarquia não mexem (a nota do ERP copia o trio do pedido, H3).
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| pedido.supervisor_id | uuid nulo | retrato **sem FK** (o usuário é do schema core, como `core.nota_erp.pedido_uuid`); índice parcial `pedido_supervisor_ix (tenant_id, supervisor_id, created_at desc)` |
+| pedido.gerente_id | uuid nulo | retrato sem FK; índice parcial `pedido_gerente_ix (tenant_id, gerente_id, created_at desc)` |
+
+- Quem grava: o Vendedor, na transação do pedido novo, pela consulta `core.hierarquia_do_usuario@1` (ADR 0012); sem resposta, o
+  pedido grava sem fotografia e nunca falha. Fora do pull e do push do app; Drizzle `pedido.supervisor_id`/`gerente_id`.
+- Backfill: todos os pedidos pela `core.fotografia_da_hierarquia` do `vendedor_id` (hierarquia do dia da migração), sem andar
+  `updated_at` (nenhum pedido volta ao aparelho). Única leitura entre schemas, e é da migração.
+- **Volta** (`.down.sql`): apaga as 2 colunas e os índices (perde a fotografia). Dicionário completo da 0116/0117:
+  `docs/banco/hierarquia-superior.md`. Teste: `db/testes/hierarquia-superior.db.test.ts`.
