@@ -26,7 +26,7 @@ function assinarMinuto(ouvinte: () => void): () => void {
   let intervalo: ReturnType<typeof setInterval> | undefined;
   const espera = setTimeout(() => {
     ouvinte();
-    intervalo = setInterval(ouvinte, 60_000);
+    intervalo = setInterval(ouvinte, 60_000); // timer-permitido: relógio do cabeçalho (T-0216), só troca a hora na tela, sem rede nem sync
   }, msAteOProximoMinuto(new Date()));
   return () => {
     clearTimeout(espera);
