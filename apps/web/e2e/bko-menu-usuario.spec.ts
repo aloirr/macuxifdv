@@ -5,20 +5,8 @@
  * "Trocar a senha" (senha atual errada e a troca, que grava a sessão nova) e o "Sair". Na tela estreita, o menu fica no topo grafite.
  * Print em 1366 px (escala 2) com o menu aberto em `E2E_PRINTS_DIR`, quando definido.
  */
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
-
-const TENANT = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
-const USUARIO = {
-  id: '0b6f1a52-5c1e-4c4e-9a43-0000000000a1',
-  name: 'Ana Souza',
-  email: 'ana@uma.com.br',
-  perfil: 'admin',
-  empresa: 'Distribuidora Uma',
-  fuso: 'America/Manaus',
-  codigoEmpresa: 'AM2808',
-};
-
-const json = (route: Route, status: number, corpo: unknown) => route.fulfill({ status, contentType: 'application/json', body: status === 204 ? '' : JSON.stringify(corpo) });
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { comSessao, json, TENANT, USUARIO } from './bko-falso';
 
 /** A API do BKO (só o que o shell e o Início pedem; o resto, 404 de rota). Guarda os pedidos de troca e de saída. */
 async function apiFalsa(ctx: BrowserContext) {
@@ -49,18 +37,6 @@ async function apiFalsa(ctx: BrowserContext) {
     return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' });
   });
   return pedidos;
-}
-
-/** Sessão como o `salvarSessaoReal` grava: usuário no `localStorage` e o acesso, com a cópia do usuário, no `sessionStorage`. */
-async function comSessao(ctx: BrowserContext) {
-  await ctx.addInitScript((u) => {
-    if (sessionStorage.getItem('e2e.sessao-posta')) return;
-    sessionStorage.setItem('e2e.sessao-posta', '1');
-    const texto = JSON.stringify(u);
-    localStorage.setItem('macuxi.web.user', texto);
-    sessionStorage.setItem('macuxi.web.token', 'acesso-e2e');
-    sessionStorage.setItem('macuxi.web.token.usuario', texto);
-  }, USUARIO);
 }
 
 async function abrirBko(ctx: BrowserContext): Promise<Page> {
