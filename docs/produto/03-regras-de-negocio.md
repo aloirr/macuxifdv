@@ -228,6 +228,14 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
 - **RN-CORE-88 Fotografia da hierarquia**: o pedido grava o vendedor, o supervisor e o gerente do momento em que o servidor o recebe pela primeira vez e nunca mais muda; a meta fotografa a cada gravação; a nota do ERP copia o trio do pedido de origem (H3) e, sem pedido, fotografa o vendedor da nota ao recebê-la. Pedidos e metas antigos recebem a hierarquia do dia da migração.
 - **RN-CORE-89 Escopo de leitura pela hierarquia** (H4): em clientes, pedidos, notas e metas, o administrativo (analista, assistente e admin) vê o tenant inteiro; o gerente vê ele e toda a equipe abaixo, direta e indireta; o supervisor vê ele e a equipe dele; o vendedor e o promotor veem o que é deles.
 - **RN-CORE-90 Quem transfere carteira** (H5): além da permissão de editar carteira, o administrativo opera qualquer carteira do tenant; o gerente, só entre usuários da equipe dele; o supervisor, só entre vendedores e promotores da equipe dele (nem a carteira dele, nem a de outro supervisor). Fora disso, 422 `CARTEIRA_FORA_DA_EQUIPE`.
+- **RN-CORE-97 Exclusão da conta pedida pelo próprio usuário** (T-0221, ADR 0088, PS1 de 30/11/2026; LGPD art. 18, VI; política da Play Store):
+  - (a) Só o próprio usuário pede: no app (Campo ou Gestão, também sem sinal, pela fila), no BKO logado ou na página pública com e-mail e senha. A página pública responde sempre do mesmo jeito e não revela se o e-mail existe.
+  - (b) No máximo um pedido aberto por usuário; repetir devolve o que já está aberto.
+  - (c) Só o administrador da empresa do usuário decide, uma única vez: executa ou recusa. A recusa exige motivo, que vai ao usuário por e-mail.
+  - (d) O único administrador ativo da empresa não pode pedir a própria exclusão (422, "Antes de excluir sua conta, defina outro administrador.").
+  - (e) A execução desativa o login e encerra as sessões, apaga a localização e os aparelhos e anonimiza nome, e-mail, telefone, documento, endereços e foto.
+  - (f) Pedidos, visitas, documentos fiscais e auditoria ficam 5 anos (obrigação legal), ligados a um usuário que já não identifica a pessoa; as telas de pedido e de execução dizem isso.
+  - (g) Usuário anonimizado não volta a ficar ativo, nem por carga do ERP.
 
 **Produto — custo, preço e medidas** (decisões do Alexandre, 2026-11-02, R-20261102-094644 e R-20261102-111619)
 - **RN-CORE-18** Cadastro do produto: custo e preço de venda são obrigatórios. Margem (%) = (preço − custo) ÷ preço; markup (%) = (preço − custo) ÷ custo; lucro (R$) = preço − custo; calculados, nunca digitados. Produto sem preço de venda não é vendável. Produto sem custo é vendável, mas aparece como "custo não informado" no BKO e no monitor de integração. **Custo, margem, markup e lucro são dados internos:** só o BKO (admin, analista, gerente) os vê; não vão para o app de campo nem para o PDF do cliente.
