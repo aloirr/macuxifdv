@@ -148,7 +148,7 @@ Embaixo: **"Credenciais"** — a mesma tabela e os mesmos botões da linha ativa
 
 **Sai:** o diálogo "Passar as bases ao Conector do ERP?" inteiro (título, 3 frases, botões "Gerar só para as bases livres" e "Desativar o de arquivo e passar todas"), o tipo "Carga por arquivo" (`ROTULO_TIPO.arquivo`), "Nenhum Conector ainda. A primeira importação de CSV cria o Conector de arquivo do portal.", "O guia da API (…) chega em breve neste servidor.", "Gera a chave que o Conector…" e "Vai no arquivo de configuração do Conector."
 
-No celular (abaixo de 768 px), o **"Sair"** fica na linha do logo, à direita; abas e "Sessão até" vão para a linha de baixo.
+Abaixo de 1280 px, o menu do usuário (no lugar do **"Sair"**) fica na linha do logo, à direita; abas e "Sessão até" vão para a linha de baixo, com as abas roláveis e a aba ativa sempre visível. A partir de 1280 px, tudo numa linha só: logo, "Sessão até" e menu não encolhem e as abas ocupam o resto (T-0217: com a 4ª aba "Comunicados" do time Macuxi, a linha única não cabe antes de 1280 px; o ponto de quebra era 768 px).
 
 | Antes | Depois, 1280 px (com o link gerado e a chave recém-gerada) | Depois, celular 390 px |
 |---|---|---|
