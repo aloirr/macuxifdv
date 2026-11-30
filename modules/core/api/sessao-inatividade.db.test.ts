@@ -132,6 +132,19 @@ describe.skipIf(semBanco())('RN-CORE-82 × Postgres: sessão do BKO por inativid
     expect([x.status, x.codigo]).toEqual([401, CODIGOS_AUTH.sessaoInativa]);
   });
 
+  it('RN-CORE-82: corrida Continuar + refresh no banco: a marca que ficou só na linha rotacionada vale (maior da família) e a sessão não cai', async () => {
+    const t = new Date();
+    const r = await entrar(ADMIN_A, 'web', t);
+    const c = verificarJwtAcesso(r.access_token, t, SEGREDO)!;
+    const n = await auth.refresh(contextoPublico({ refresh_token: r.refresh_token }, acesso, () => new Date(t.getTime() + 30 * MIN)));
+    const marca = new Date(t.getTime() + 50 * MIN);
+    await comTenant(pool, c.tid, (cl) => cl.query('update core.sessao set ultimo_uso_em = $2 where familia_id = $1 and usado_em is not null', [c.fid, marca]));
+    const m = await auth.refresh(contextoPublico({ refresh_token: n.refresh_token! }, acesso, () => new Date(t.getTime() + 100 * MIN)));
+    expect(m.refresh_token).toBeTruthy();
+    const ls = await linhas(c.tid, c.fid!);
+    expect(ls[ls.length - 1]!.ultimo_uso_em!.getTime()).toBe(marca.getTime());
+  });
+
   it('RN-CORE-82: o "Continuar" grava o uso na hora; a sessão de outra empresa não é tocada (RLS)', async () => {
     const t = new Date();
     const a = await entrar(ADMIN_A, 'web', t);

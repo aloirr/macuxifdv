@@ -136,7 +136,8 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         // ADR 0079 D3: a linha viva (não usada, não revogada) do canal web; o app (`canal` ausente) nunca entra
         sessaoWebDaFamilia: async (familia) => {
           const s = [...sessoes()].reverse().find((x) => x.familia_id === familia && x.canal === 'web' && !x.usado_em && !x.revogado_em);
-          return s ? { canal: 'web', iniciada_em: s.iniciada_em!, ultimo_uso_em: s.ultimo_uso_em! } : null;
+          const maior = Math.max(...sessoes().filter((x) => x.familia_id === familia && x.canal === 'web' && !x.revogado_em).map((x) => x.ultimo_uso_em!.getTime()));
+          return s ? { canal: 'web', iniciada_em: s.iniciada_em!, ultimo_uso_em: new Date(maior) } : null;
         },
         marcarUsoDaFamilia: async (familia, agora) => {
           for (const s of sessoes())

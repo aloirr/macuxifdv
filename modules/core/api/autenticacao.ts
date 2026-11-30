@@ -486,7 +486,10 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       let web: UsoWeb | undefined;
       if (s.canal === 'web') {
         if (!s.iniciada_em || !s.ultimo_uso_em) return { tipo: 'invalido' };
-        web = { iniciadaEm: s.iniciada_em, ultimoUsoEm: s.ultimo_uso_em };
+        // 🟡1: uma marca de uso gravada por "Continuar" concorrente pode estar só na linha que esta rotação consome; vale o maior da família
+        const familia = await r.sessaoWebDaFamilia(s.familia_id);
+        const ultimo = familia && familia.ultimo_uso_em.getTime() > s.ultimo_uso_em.getTime() ? familia.ultimo_uso_em : s.ultimo_uso_em;
+        web = { iniciadaEm: s.iniciada_em, ultimoUsoEm: ultimo };
         const uso = avaliarUsoDaSessao({ ...web, agora: agoraData, tetoHoras: tetoDaSessaoWebHoras('bko'), marcar: 'nunca' });
         if (uso.acao === 'encerrar') {
           await r.revogarFamilia(s.familia_id, agoraData);

@@ -229,9 +229,13 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
         ultimo_uso_em: data(l.ultimo_uso_em),
       };
     },
+    // T-0211 (🟡1): o último uso é o MAIOR da família (a marca do "Continuar" fica também na linha já rotacionada por uma corrida)
     async sessaoWebDaFamilia(familiaId) {
       const r = await db.query<Record<string, unknown>>(
-        `select canal, iniciada_em, ultimo_uso_em from core.sessao
+        `select canal, iniciada_em,
+                (select max(m.ultimo_uso_em) from core.sessao m
+                  where m.familia_id = $1 and m.canal = 'web' and m.revogado_em is null and m.deleted_at is null) as ultimo_uso_em
+           from core.sessao
           where familia_id = $1 and canal = 'web' and usado_em is null and revogado_em is null and deleted_at is null
           order by created_at desc limit 1`,
         [familiaId],

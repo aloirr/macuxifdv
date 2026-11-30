@@ -170,6 +170,18 @@ describe('RN-CORE-82: o refresh do BKO confere e não conta como uso', () => {
     expect((await falha(autenticarEm(r, 61, true))).codigo).toBe(CODIGOS_AUTH.sessaoInativa);
   });
 
+  it('RN-CORE-82: corrida Continuar + refresh: o uso marcado só na linha já rotacionada não se perde (maior da família)', async () => {
+    const r = await login();
+    irPara(30);
+    const n = await refresh(r.refresh_token); // a rotação cria a linha viva com o último uso antigo (t0)
+    const marca = new Date(t0.getTime() + 50 * 60_000);
+    e.sessoes[0]!.ultimo_uso_em = marca; // o "Continuar" gravou na linha que a rotação já consumiu
+    irPara(100); // 50 min depois da marca, 100 min depois do último uso da linha viva
+    const m = await refresh(n.refresh_token!);
+    expect(m.refresh_token).toBeTruthy();
+    expect(e.sessoes[2]!.ultimo_uso_em!.getTime()).toBe(marca.getTime());
+  });
+
   it('RN-CORE-82: refresh depois de 61 min sem uso responde 401 SESSAO_INATIVA (não SESSAO_INVALIDA) e encerra a família', async () => {
     const r = await login();
     irPara(61);
