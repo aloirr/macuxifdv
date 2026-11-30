@@ -61,7 +61,7 @@ cima: o usuário teria de desinstalar e perderia a fila offline.
 5. **O APK continua.** O link permanente do APK (ADR 0086) segue para quem já usa e para as empresas que não querem a loja, até a
    loja aprovar os dois apps e o dono do produto decidir outra coisa. A versão mínima do servidor (426) só sobe depois que a versão
    estiver **publicada** na Play (runbook abaixo).
-6. **Exclusão de conta pelo usuário** (exigência da Play e direito da LGPD). Está no desenho §3 e na RN-CORE-97 proposta. É
+6. **Exclusão de conta pelo usuário** (exigência da Play e direito da LGPD). Está no desenho §3 e na RN-CORE-97 (doc 03). É
    pré-requisito para enviar a primeira versão à revisão.
 
 ## Alternativas
