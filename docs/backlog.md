@@ -15,5 +15,6 @@ Só fica neste arquivo o que o dono do produto autorizou por escrito, com a pala
 
 ## Retirado
 - T-0183 (Padronização do BKO, 15/11): coberta pela T-0213 (aprovada em 30/11, F2 a F14). O texto original está no histórico.
+- Sininho do item "Sininho de notificações, rodapé legal e página oficial de download" (30/11): o sino do FDV virou a T-0217 ("SIM-SINO aprovado", 30/11 ~15h55); o do ERP é a T-0153 do ERP.
 
 Histórico das sprints antigas: [backlog-historico.md](backlog-historico.md).
