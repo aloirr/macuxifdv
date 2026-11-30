@@ -70,3 +70,25 @@ Varredura do que é novo: os hex acrescentados são todos da paleta (`#1E3350`, 
 - `designer-ux`: MC-2008 na spec. Não segura a implementação do menu nem do seletor; o `engenheiro-apps` aplica o desabilitado já pelo par da Névoa.
 - Reteste no print do BKO (1366 e 390) do build v1.0.46, junto com o roteiro do testes.
 - Recados não gravados nesta sessão (HTTP 403 no repositório de recados); o gerente da T-0214 repassa.
+
+---
+
+## Rodada 3 — reteste @ `2478b8690d7b23355acaac421a6513762c80cafb` (30/11/2026, Manaus)
+
+- Evidência: `git diff d2ec3077 2478b869 -- docs/design/T-0214` (`base.css`, `gerar.mjs`, README e HTML) e os prints regerados `transferir-carteira-para-aberto-1366/390` e `empresa-integracao-conector-1366`.
+
+### Resultado: **liberado** (MC-2008 fechado; nenhum achado novo)
+
+| ID | Conferência em 2478b869 | Situação |
+|---|---|---|
+| MC-2008 | `base.css:35` `.btn.pri:disabled { background: #eceef1; color: #5b6673; cursor: default; }`; o `style="opacity:.45"` saiu do `gerar.mjs` e do HTML (nenhum `opacity` na spec). Prints 1366 e 390: "Transferir 212 clientes" na Névoa com texto de apoio (5,03:1, §3). README §5 registra o estado sem transparência | fechado |
+
+Varredura do que mudou:
+- Integração › Conector: "Pela API" vira só texto (`.nota`, `#4A5562` no branco); sai a caixa cinza desenhada com `#ECEEF1`/`#C9CED5` em `style` solto. Menos sinal e sem hex inline: conforme.
+- "Para" da transferência só com o nome; "Zerar dados" da empresa passa a "Zerar a empresa"; dados de licença 25 de 25 só no print sem licença. São decisões de UX e de texto, sem efeito de marca.
+- Hex de toda a spec continuam na paleta (§3); nada novo de fonte, peso ou tamanho.
+- Nota (não é achado): o `base.css` da T-0214 deixa de ser cópia idêntica do da T-0213 por uma linha (`.btn.pri:disabled`). Quando a T-0213 entrar no `main`, a regra vai junto para a base de lá, para o desabilitado ficar igual nas duas.
+
+### Pendências
+- Reteste no print do BKO (1366 e 390) do build v1.0.46, junto com o roteiro do testes, inclusive o botão desabilitado no `packages/ui`.
+- Recados não gravados nesta sessão (HTTP 403 no repositório de recados); o gerente da T-0214 repassa.
