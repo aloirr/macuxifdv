@@ -232,9 +232,9 @@ describe('T-0147 critério 4/5 — quem abre o quê (RN-CORE-38)', () => {
     expect(sync).toContain('case when t.fachada then f.arquivo_id else null end as arquivo_id');
     expect(ClienteFotoSyncSchema.safeParse({ id: id(91), updated_at: QUANDO, deleted_at: null, external_id: null, cliente_id: C_MAO, foto_tipo_id: CNH.id, arquivo_id: null, origem: 'galeria', tirada_em: QUANDO }).success).toBe(true);
     const api = ler('modules/core/api/fotos-pdv.ts');
-    // T-0200 (RN-CORE-81): o perfil vira `pode_abrir` e vale para o `arquivo_id` e para as `fotos` do item
+    // T-0200 (RN-CORE-81): o perfil vira `pode_abrir` e vale para as `fotos` do item (o arquivo_id mora só em fotos[])
     expect(api).toMatch(/const pode_abrir = podeAbrirFoto\(ctx\.usuario\.perfil, \{ fachada: fachada\.get\(i\.tipo_id\) \?\? false \}\)/);
-    expect(api).toMatch(/arquivo_id: i\.situacao === 'tem' && pode_abrir \?/);
+    expect(api).not.toMatch(/arquivo_id: i\.situacao === 'tem'/);
     expect(api).toMatch(/fotos: pode_abrir \? /);
     // o GET do arquivo confere a lista do arquivo (ADR 0041) e responde 404, sem revelar que existe
     const get = ler('apps/api/src/arquivos.ts');

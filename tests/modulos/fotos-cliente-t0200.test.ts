@@ -135,7 +135,9 @@ describe.skipIf(semBanco())('T-0200 — fotos do cliente de ponta a ponta: até 
     const bko = (await resumoBko(tk.gerente, A.clientes.c3)).itens.find((i) => i.tipo_id === fachada.id)!;
     expect(bko.fotos.map((f) => f.arquivo_id)).toEqual(esperadoPelaRegra(enviadas));
     expect(bko.fotos.map((f) => f.arquivo_id)).not.toContain(primeira);
-    expect(bko).toMatchObject({ situacao: 'tem', pode_abrir: true, arquivo_id: quarta }); // a vigente = a mais recente (destaque)
+    expect(bko).toMatchObject({ situacao: 'tem', pode_abrir: true });
+    expect(bko.fotos[0]!.arquivo_id).toBe(quarta); // a vigente = a mais recente (destaque): fotos[0]
+    expect(bko).not.toHaveProperty('arquivo_id'); // o item não repete o arquivo_id de fotos[0]
     for (const f of bko.fotos) expect(f.tirada_em).toBe(new Date(enviadas.find((e) => e.arquivo_id === f.arquivo_id)!.tirada_em).toISOString());
     expect(bko.fotos.every((f) => f.enviado_por_nome === 'Vendedor Um')).toBe(true);
 
@@ -214,7 +216,7 @@ describe.skipIf(semBanco())('T-0200 — fotos do cliente de ponta a ponta: até 
 
   it('critério 5 (carteira e perfil): o vendedor não abre documento (pode_abrir falso, fotos []), não vê cliente fora da carteira e não envia para ele', async () => {
     const r = await resumoBko(tk.vendedor, A.clientes.c1);
-    expect(r.itens.find((i) => i.tipo_id === documento.id)).toMatchObject({ situacao: 'tem', pode_abrir: false, arquivo_id: null, fotos: [] });
+    expect(r.itens.find((i) => i.tipo_id === documento.id)).toMatchObject({ situacao: 'tem', pode_abrir: false, fotos: [] });
     expect(r.itens.find((i) => i.tipo_id === fachada.id)!.pode_abrir).toBe(true);
     const g = await resumoBko(tk.gerente, A.clientes.c1);
     expect(g.itens.find((i) => i.tipo_id === documento.id)!.fotos.length).toBeGreaterThan(0);
@@ -236,7 +238,7 @@ describe.skipIf(semBanco())('T-0200 — fotos do cliente de ponta a ponta: até 
     const r = await api.chamar(tk.adminB, { method: 'GET', url: `/v1/core/clientes/${A.clientes.c3}/fotos` });
     if (r.statusCode === 200) {
       const resumo = ResumoFotosClienteSchema.parse(r.json());
-      expect(resumo.itens.every((i) => i.situacao === 'falta' && i.arquivo_id === null && i.fotos.length === 0)).toBe(true);
+      expect(resumo.itens.every((i) => i.situacao === 'falta' && i.fotos.length === 0)).toBe(true);
       expect(resumo.itens.some((i) => tipos.some((t) => t.id === i.tipo_id && !t.fachada))).toBe(false); // nenhum tipo próprio de A
       for (const a of arquivosVendedor) expect(r.body).not.toContain(a);
     } else expect(r.statusCode, r.body).toBe(404);
