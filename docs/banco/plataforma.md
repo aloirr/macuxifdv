@@ -1730,3 +1730,21 @@ tenant recém-ligado os dois dão o mesmo (prova por usuário em `db/testes/perf
   ainda como na 0041 (a API nova não pode desativar os padrão nem mudar a base).
 - Conferências do conjunto no COMMIT para a escrita direta em `perfil_concessao` (portal com gestão, perfil sem acesso): no domain
   e na API do Core. O último admin já está no banco (0109).
+
+## 0113 — sessão do portal por inatividade (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079 D4, RN-CORE-82)
+O portal sai depois de 60 min sem uso; o teto de 8 h continua no `expira_em` (check `portal_sessao_teto`). A regra é da API
+(`autenticarPortal`, domain do Core); o banco guarda `criada_em` e `ultimo_uso_em` (`plataforma.portal_sessao`, sem coluna nova).
+
+| Função | Retorno | Regra |
+|---|---|---|
+| `sa_sessao_valida(p_sid uuid)` | `table (tipo text, super_admin_id uuid, tenant_id uuid, usuario_id uuid, expira_em timestamptz, sem_filial boolean, criada_em timestamptz, ultimo_uso_em timestamptz)` | mesma assinatura e mesmas regras de sessão viva da 0077; agora **só leitura** (não grava `ultimo_uso_em`; segue `volatile`) e com `criada_em` e `ultimo_uso_em` no fim do retorno. 0 linhas = inválida |
+| `sa_marcar_uso_portal(p_sid uuid)` | `timestamptz` | **nova**: grava `ultimo_uso_em = now()` na sessão viva (a régua da `sa_sessao_valida`) e devolve o valor gravado; inválida = 28000. Não confere inatividade: a API chama só com a sessão `viva`, com `x-macuxi-uso: 1` e 1 min desde a última marca |
+
+- As duas: SECURITY DEFINER, `search_path = pg_catalog, plataforma, pg_temp`, EXECUTE só ao `macuxi_portal` (nem `public`,
+  `macuxi_app`, `macuxi_worker` ou `macuxi_leitura`).
+- As `sa_*` que chamam a `sa_sessao_valida` deixam de marcar uso por tabela; a `sa_escolher_empresa` continua marcando (ação do
+  usuário). O `renovar` e as consultas automáticas não marcam mais.
+- Lista das `sa_*`: `FUNCOES_SA_0113` em `db/testes/funcoes-sa.ts` (50 no total); sai no PR conjunto
+  `alexandre/migracao-sessao-inatividade` com `tests/integracao/banco/conformidade.test.ts` (R-20261115-171000).
+- Volta: o down apaga a `sa_marcar_uso_portal` e volta a `sa_sessao_valida` ao texto da 0077 (que marca uso a cada chamada).
+  Teste: `db/testes/sessao-inatividade.db.test.ts`.

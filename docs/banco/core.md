@@ -91,6 +91,9 @@ Volume: 1-2 por usuário.
 | expira_em | timestamptz not null | 30 dias |
 | usado_em | timestamptz | rotação: marca usado e cria o próximo da família |
 | revogado_em | timestamptz | logout, reuso (roubo) ou bloqueio remoto |
+| canal | text not null default `'app'` | (0113, ADR 0079) `'web'` = BKO (expira por inatividade, RN-CORE-82); `'app'` = Campo e Gestão. Check `sessao_canal_valido` |
+| iniciada_em | timestamptz | (0113) login da família; obrigatória no `'web'` (check `sessao_web_tempos`), nula no `'app'`; copiada na rotação |
+| ultimo_uso_em | timestamptz | (0113) última marca de uso; obrigatória no `'web'`; `>= iniciada_em` (check `sessao_uso_depois_do_inicio`); o refresh não marca |
 
 Índices: `sessao_token_uk (tenant_id, token_hash)` único; `sessao_familia_ix (tenant_id, familia_id)`;
 `sessao_usuario_ativa_ix (tenant_id, usuario_id) where revogado_em is null` (revogar tudo do usuário);
@@ -1477,3 +1480,20 @@ colunas (senão 42P01/42703). Testes: `db/testes/cliente-pre-cadastro-revisao.db
 1. Ex.: "CX c/ 0,5" = 0,5 unidade base. Driver `pg`: chega como string (`'12.0000'`); o Drizzle (`produtoUnidade.fator`) usa
 `mode: 'number'`; SQL cru lê com `quantidadeDoBanco` (ADR 0076 D2). `core.produto.embalagem_quantidade` (2 a 9999) continua inteiro.
 Volta: o down da 0104 só sem fração gravada (`P0001`). Teste: `db/testes/quantidade-fracionaria.db.test.ts`.
+
+## 0113 — início e último uso da sessão do BKO (`0113_core_sessao_inatividade`; v1.0.44, T-0211, ADR 0079, RN-CORE-82)
+`core.sessao` ganha `canal`, `iniciada_em` e `ultimo_uso_em` (tabela `sessao`, acima). A regra (60 min sem uso; teto de 12 h desde
+o login) é do domain do Core (`estadoDaSessaoWeb`); o banco só guarda os tempos.
+- **Quem grava**: o login e o "Crie sua senha" com `app: 'web'` gravam `canal = 'web'` e `iniciada_em = ultimo_uso_em = agora`; a
+  rotação do refresh copia as 3 colunas para a linha nova; a marca de uso (no máximo 1 por minuto, só com `x-macuxi-uso: 1`)
+  grava `ultimo_uso_em` em todas as linhas não revogadas da família. O INSERT sem as colunas (Campo, Gestão, APK antigo) grava
+  `'app'` com os tempos nulos (D6).
+- **Preenchimento, sem anistia (D7, D7a)**: linha viva (`revogado_em` e `usado_em` nulos, `expira_em > now()`) **sem
+  `dispositivo_id`** = BKO: `canal = 'web'`, `iniciada_em` = menor `created_at` da família no mesmo tenant (o login),
+  `ultimo_uso_em` = `created_at` da linha (a última rotação). As demais ficam `'app'`. No primeiro refresh depois da publicação, a
+  família com login há 12 h ou mais cai no teto, e a sem rotação na última hora cai por inatividade.
+- **Índice**: nenhum novo; a linha viva da família e a marca usam `sessao_familia_ix (tenant_id, familia_id)`.
+- **Grants**: `macuxi_app` herda os da tabela; `macuxi_leitura` ganha SELECT nas 3 colunas (SELECT por coluna desde a 0078, por
+  causa do `token_hash`).
+- **Volta**: o down apaga os 3 checks e as 3 colunas (o canal e os tempos se perdem; reaplicar a 0113 refaz o preenchimento).
+  Teste: `db/testes/sessao-inatividade.db.test.ts`. A parte do portal está em `plataforma.md`, "0113".

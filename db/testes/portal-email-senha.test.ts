@@ -189,7 +189,7 @@ describe.skipIf(semBanco())('0039 portal só com e-mail e senha (banco, fixture 
     portal<{ tipo: string; conta_id: string; tenant_id: string | null; tenant_codigo: string | null; tenant_nome: string | null; senha_hash: string }>(
       'select * from plataforma.sa_contas_para_login($1)', [email]);
   const abrir = async (p: unknown) => (await portal<{ sessao_id: string; expira_em: Date }>('select * from plataforma.sa_abrir_sessao_portal($1::jsonb)', [JSON.stringify(p)]))[0];
-  const valida = async (sid: string) => portal<{ tipo: string; super_admin_id: string | null; tenant_id: string | null; usuario_id: string | null; expira_em: Date; sem_filial: boolean }>(
+  const valida = async (sid: string) => portal<{ tipo: string; super_admin_id: string | null; tenant_id: string | null; usuario_id: string | null; expira_em: Date; sem_filial: boolean; criada_em: Date; ultimo_uso_em: Date }>(
     'select * from plataforma.sa_sessao_valida($1)', [sid]);
   const escolher = async (sid: string, tenant: string) => portal<{ tenant_id: string; usuario_id: string; codigo: string; nome: string }>(
     'select * from plataforma.sa_escolher_empresa($1, $2)', [sid, tenant]);
@@ -347,7 +347,7 @@ describe.skipIf(semBanco())('0039 portal só com e-mail e senha (banco, fixture 
       const sa = await criarSuperAdmin();
       const s = (await abrir({ tipo: 'super_admin', super_admin_id: sa.super_admin_id }))!;
       expect(s.expira_em.getTime() - (await agora()).getTime()).toBe(8 * 3600 * 1000);
-      expect(await valida(s.sessao_id)).toEqual([{ tipo: 'super_admin', super_admin_id: sa.super_admin_id, tenant_id: null, usuario_id: null, expira_em: s.expira_em, sem_filial: false }]);
+      expect(await valida(s.sessao_id)).toEqual([{ tipo: 'super_admin', super_admin_id: sa.super_admin_id, tenant_id: null, usuario_id: null, expira_em: s.expira_em, sem_filial: false, criada_em: expect.any(Date), ultimo_uso_em: expect.any(Date) }]); // 0113: + criada_em e ultimo_uso_em
       const lista = ListaEmpresasSchema.parse(await um('plataforma.sa_listar_tenants($1)', [s.sessao_id]));
       expect(lista.itens.map((t) => t.id)).toEqual(expect.arrayContaining([A, B]));
       expect(await um<boolean>('plataforma.sa_tenant_ativo($1, $2)', [s.sessao_id, A])).toBe(true);
@@ -367,7 +367,7 @@ describe.skipIf(semBanco())('0039 portal só com e-mail e senha (banco, fixture 
       const uB = await usuario(B, EMAIL_CLI, 'admin');
       const s = (await abrir({ tipo: 'admin_cliente', empresas: [{ tenant_id: A, usuario_id: uA }, { tenant_id: B, usuario_id: uB }] }))!;
       // 0077 (RN-CORE-39): sem empresa escolhida, sem_filial = false
-      expect(await valida(s.sessao_id)).toEqual([{ tipo: 'admin_cliente', super_admin_id: null, tenant_id: null, usuario_id: null, expira_em: s.expira_em, sem_filial: false }]);
+      expect(await valida(s.sessao_id)).toEqual([{ tipo: 'admin_cliente', super_admin_id: null, tenant_id: null, usuario_id: null, expira_em: s.expira_em, sem_filial: false, criada_em: expect.any(Date), ultimo_uso_em: expect.any(Date) }]); // 0113: + criada_em e ultimo_uso_em
       // sem empresa: lista as duas; nenhuma ativa para requisição de tenant
       const lista = ListaEmpresasSchema.parse(await um('plataforma.sa_listar_tenants($1)', [s.sessao_id]));
       expect(lista.itens.map((t) => t.id).sort()).toEqual([A, B].sort());
