@@ -52,6 +52,8 @@
  *   B aprovada no p1 (desconto, supervisor, decidida pelo admin).
  * - T-0186 (0090): Documentação do cliente (grupos 0x7a–0x7d; DOCUMENTOS_FIXTURE) — por tenant um tipo, um documento do c1, a
  *   permissão do perfil de fábrica "vendedor" no tipo e uma exceção que tira o documento dele (A: Alvará, válido; B: Contrato social).
+ * - T-0221 (0120): pedido de exclusão da conta (grupo 0x9e; EXCLUSOES_CONTA_FIXTURE) — A aberto ('pedida', app) da assistente;
+ *   B recusado ('web') do vendedor-B, decidido pelo admin-B com motivo.
  * - T-0087 (0036): convites de 1º acesso (core.usuario_convite, grupo 0x08; CONVITES_FIXTURE): A pendente + revogado do
  *   vendedor-2 e usado do promotor; B pendente do vendedor-B, gerado por um super-admin (id sem FK).
  * - T-0094 (0040): usuários com senha definitiva (trocar_senha falso, sem temporária); outbox de e-mail
@@ -252,6 +254,8 @@ const G = {
   cliente_fila_erp: 0x83,
   // 0098 (v1.0.30, ADR 0069): histórico das revisões do pré-cadastro (0x84–0x97 são do Promotor)
   cliente_pre_cadastro_tentativa: 0x98,
+  // 0120 (T-0221, RN-CORE-97): pedido de exclusão da conta (0x99–0x9a ficam para os branches da T-0214 e da T-0217)
+  conta_exclusao_pedido: 0x9e,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -859,6 +863,8 @@ export const ORDEM_TABELAS = [
   'core.documento_excecao',
   // 0098 (v1.0.30, ADR 0069): revisões do pré-cadastro (FKs -> core.cliente e core.usuario)
   'core.cliente_pre_cadastro_tentativa',
+  // 0120 (T-0221): pedido de exclusão da conta (FKs -> core.usuario)
+  'core.conta_exclusao_pedido',
   // T-0055 (0014, schema gestor): seeds/fixtures/gestor.ts
   ...ORDEM_GESTOR,
   // 0015 (T-0056): schema promotor — linhas de A e B em ./promotor.ts
@@ -1404,6 +1410,7 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
     ...dadosFotoLote(),
     ...dadosDocumentos(),
     'core.cliente_pre_cadastro_tentativa': dadosTentativasPreCadastro(),
+    'core.conta_exclusao_pedido': dadosExclusoesConta(),
     'core.usuario_contato': [
       { id: USUARIO_CONTATO_FIXTURE.A.vendedor2, tenant_id: tA, usuario_id: A.usuarios.vendedor2, contato_em: DATA_FIXA_ACESSO, deleted_at: null, external_id: null },
       { id: USUARIO_CONTATO_FIXTURE.B.admin, tenant_id: tB, usuario_id: B.usuarios.admin, contato_em: DATA_FIXA_ACESSO, deleted_at: null, external_id: null },
@@ -2054,6 +2061,28 @@ function dadosTentativasPreCadastro(): Linha[] {
 }
 
 /**
+ * 0120 (T-0221, RN-CORE-97; grupo 0x9e): A com o pedido aberto da assistente (origem app); B com o pedido recusado do vendedor-B
+ * (origem web), decidido pelo admin-B.
+ */
+export const EXCLUSOES_CONTA_FIXTURE = { A: a('conta_exclusao_pedido', 1), B: b('conta_exclusao_pedido', 1) } as const;
+function dadosExclusoesConta(): Linha[] {
+  const A = DOIS_TENANTS.A;
+  const B = DOIS_TENANTS.B;
+  const comuns = { deleted_at: null, external_id: null };
+  return [
+    {
+      id: EXCLUSOES_CONTA_FIXTURE.A, tenant_id: A.tenantId, usuario_id: A.usuarios.assistente, origem: 'app', situacao: 'pedida',
+      motivo_recusa: null, pedida_em: DATA_FIXA_ACESSO, decidida_por: null, decidida_em: null, ...comuns,
+    },
+    {
+      id: EXCLUSOES_CONTA_FIXTURE.B, tenant_id: B.tenantId, usuario_id: B.usuarios.vendedor, origem: 'web', situacao: 'recusada',
+      motivo_recusa: 'Há pedidos em aberto deste vendedor.', pedida_em: DATA_FIXA_ACESSO, decidida_por: B.usuarios.admin,
+      decidida_em: DATA_FIXA_ACESSO, ...comuns,
+    },
+  ];
+}
+
+/**
  * 0013: uma linha (ou mais) em cada tabela nova nos DOIS tenants. A: produto 1 em UN (padrão) e CX c/ 10; c1 com
  * endereço principal e um de entrega; transportadora em A e B; cota de IA do vendedor-1 hoje
  * (3 consultas); árvore Freios > Pastilhas; p3 (faturado) com 1 faturamento. B: o mínimo (UN, endereço principal, CIF,
@@ -2248,6 +2277,12 @@ async function temColuna(admin: ClientBase, tabela: string, coluna: string): Pro
   return (r.rowCount ?? 0) > 0;
 }
 
+/** Tabela `core.<tabela>` existe (fixture carregada num banco parado antes da migração que a cria). */
+async function temTabelaCore(admin: ClientBase, tabela: string): Promise<boolean> {
+  const r = await admin.query("select 1 from information_schema.tables where table_schema = 'core' and table_name = $1", [tabela]);
+  return (r.rowCount ?? 0) > 0;
+}
+
 /** 0098: Código FDV de um cliente da fixture (CODIGOS_FDV_CLIENTES_FIXTURE, pelo id de DOIS_TENANTS). */
 function codigoFdvDoCliente(id: string): string {
   for (const t of ['A', 'B'] as const) {
@@ -2276,6 +2311,8 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
     // 0070 (ADR 0047): o catálogo de planos (fora dos tenants) antes da assinatura
     await gravarLinhas(admin, 'plataforma.plano', planosDaFixture());
     for (const tabela of ORDEM_TABELAS) {
+      // 0120 (T-0221): o pedido de exclusão só entra no banco que já tem a tabela (testes que param numa migração anterior)
+      if (tabela === 'core.conta_exclusao_pedido' && !(await temTabelaCore(admin, 'conta_exclusao_pedido'))) continue;
       let linhas: Linha[] = tabela === 'core.equipe' ? dados[tabela].map((e) => ({ ...e, responsavel_id: null })) : dados[tabela];
       // 0080: o Código FDV vai informado (CODIGOS_FDV_FIXTURE). Sem ele, o gatilho usuario_codigo_fdv_emitir (BEFORE INSERT)
       // emitiria um número a cada recarga, mesmo com a linha caindo no on conflict, e o contador andaria; o código que já está

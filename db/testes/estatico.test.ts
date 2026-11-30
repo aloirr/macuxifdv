@@ -150,6 +150,8 @@ const TABELAS_0098 = ['core.cliente_pre_cadastro_tentativa', 'core.cliente_codig
 const TABELAS_0100 = ['plataforma.zerar_empresa', 'plataforma.limpeza_copia', 'plataforma.zerar_previa'] as const;
 /** Tabelas novas da 0105 (ADR 0073: perfis sem perfil base; o modelo sem tenant_id; perfis-sem-base-migracao.db.test.ts). */
 const TABELAS_0103 = ['plataforma.modelo_permissao', 'plataforma.perfil_concessao', 'plataforma.catalogo_aplicado', 'plataforma.perfil_migracao_conflito'] as const;
+/** Tabela nova da 0120 (T-0221, RN-CORE-97: pedido de exclusão da conta; fora do sync; conta-exclusao-pedido.db.test.ts). */
+const TABELAS_0120 = ['core.conta_exclusao_pedido'] as const;
 /** Funções SECURITY DEFINER dos gatilhos de espelho da 0107 (ADR 0073, janela de transição). */
 const ESPELHO_0105 = ['plataforma.perfil_permissao_espelho', 'plataforma.perfil_espelho', 'plataforma.parametro_espelho', 'plataforma.tenant_semear_concessoes'];
 const migracoes = lerMigracoes();
@@ -337,6 +339,7 @@ describe('migrações (estático)', () => {
         ...TABELAS_0098,
         ...TABELAS_0100,
         ...TABELAS_0103,
+        ...TABELAS_0120,
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,
         ...TABELAS_TREINAMENTO,

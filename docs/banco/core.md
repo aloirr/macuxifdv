@@ -1557,3 +1557,35 @@ o login) é do domain do Core (`estadoDaSessaoWeb`); o banco só guarda os tempo
   causa do `token_hash`).
 - **Volta**: o down apaga os 3 checks e as 3 colunas (o canal e os tempos se perdem; reaplicar a 0113 refaz o preenchimento).
   Teste: `db/testes/sessao-inatividade.db.test.ts`. A parte do portal está em `plataforma.md`, "0113".
+
+## 0120 — pedido de exclusão da conta pelo próprio usuário (`0120_core_conta_exclusao_pedido`; T-0221, ADR 0088, RN-CORE-97)
+Número **provisório** (o main está na 0114; os branches da T-0214 e da T-0217 usam 0115 a 0119): segue a ordem de merge e o
+gerente confirma. Desenho: `docs/desenho/T-0221.md` §3.5 e §3.8. Migração aditiva: uma tabela nova, nenhuma função `SECURITY
+DEFINER` (a lista das `sa_*` e o kit do Conector não mudam).
+
+### `core.conta_exclusao_pedido` (nova; fora do sync)
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `id` | uuid | UUID do aparelho (outbox, entidade `conta_exclusao`) ou da página web; idempotência pelo `id` |
+| `usuario_id` | uuid not null | quem pediu (sempre o do token ou o da senha conferida); FK composta `(tenant_id, usuario_id) → core.usuario` |
+| `origem` | text not null | `app` (Campo, Gestão e BKO logado) ou `web` (página pública) (`conta_exclusao_pedido_origem_valida`) |
+| `situacao` | text not null default `'pedida'` | `pedida`, `executada` ou `recusada` (`conta_exclusao_pedido_situacao_valida`) |
+| `motivo_recusa` | text null | 10 a 500 caracteres depois do `btrim`; preenchido se e só se `recusada` (`conta_exclusao_pedido_motivo_recusa`) |
+| `pedida_em` | timestamptz not null | quando o pedido chegou |
+| `decidida_por` | uuid null | o admin que executou ou recusou; FK composta → `core.usuario` |
+| `decidida_em` | timestamptz null | quando decidiu (a data da execução, quando `executada`); com `decidida_por`, os dois preenchidos se e só se `situacao <> 'pedida'` (`conta_exclusao_pedido_decisao_coerente`) |
+
+Mais as colunas comuns (`tenant_id`, `created_at`, `updated_at`, `deleted_at`, `external_id`), `unique (tenant_id, id)`,
+`conta_exclusao_pedido_external_uk` parcial e o gatilho `updated_at`.
+- **Um pedido aberto por usuário (RN-CORE-97 b):** índice único parcial `conta_exclusao_pedido_aberto_uk (tenant_id, usuario_id)
+  where situacao = 'pedida' and deleted_at is null`. O segundo INSERT `pedida` do mesmo usuário cai em 23505; o serviço do Core
+  devolve o aberto. O decidido ou o apagado sai do índice. O mesmo índice serve a lista do admin (prefixo `tenant_id`, só as
+  abertas). Volume: poucos pedidos por tenant; nenhum outro índice.
+- **RLS e grants:** RLS ligado e forçado, `isolamento_tenant` (`macuxi_app`), `manutencao` e `leitura` (`macuxi_leitura`, 0078).
+  `macuxi_app`: select, insert e update; **sem DELETE físico**. Worker e portal sem acesso.
+- **Fora do sync:** o app só envia pela outbox; o BKO lê online.
+- **Zerar a empresa (0100):** a tabela entra sozinha, em soft delete, como as outras do tenant.
+- **Volta:** o down apaga a tabela com os dados (pedidos e decisões); a anonimização já feita em `core.usuario` fica.
+- **Drizzle:** `contaExclusaoPedido`, `ORIGENS_CONTA_EXCLUSAO_BANCO` e `SITUACOES_CONTA_EXCLUSAO_BANCO` em
+  `modules/core/db/nuvem.ts`. Fixture dois-tenants: grupo 0x9e (`EXCLUSOES_CONTA_FIXTURE`). Teste:
+  `db/testes/conta-exclusao-pedido.db.test.ts`.
