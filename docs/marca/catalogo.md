@@ -120,3 +120,7 @@ Em 13/11/2026 o catálogo foi alinhado ao parecer final da v1.0.5 (o primeiro ti
 | MC-2003 | `pareceres/2026-11-30-T-0212-copiar-chave.md` | T-0212: botão secundário em 600 ("Gerar nova chave", "Cancelar"); §5.2 manda 500 (`packages/ui/src/web/ui.tsx:317`) | média | designer-ux | aberto |
 | MC-2004 | `pareceres/2026-11-30-T-0212-copiar-chave.md` | T-0212: botões da barra e do diálogo com 42 px; o `h-11` do "Copiar chave" não vence o `h-[42px]` do kit (`ui.tsx:318`, `campo-segredo-copiavel.tsx:107`) → `h-11` no `md` | média | designer-ux | aberto |
 | MC-2005 | `pareceres/2026-11-30-T-0212-copiar-chave.md` | T-0212: toast "Chave copiada." cobre a barra fixa do `Drawer` por 6 s (`overlay.tsx:375`, PNG 07-1366) | baixa | designer-ux | aberto |
+| MC-2401 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224 Pedidos: Cód. cliente, Cód. vendedor e Filial sem mono (§5.1; `gerar.mjs:323`, `tabela-pedidos.ts`) | média | designer-ux / modulo-vendedor | aberto |
+| MC-2402 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224 Pedidos: Total da linha em 700 (`<b>`); valor em destaque é 600 (§5.2) | média | designer-ux / modulo-vendedor | aberto |
+| MC-2403 | `pareceres/2026-11-30-T-0224-simulacao.md` | Cabeçalho Azul noite com `macuxi-logo-negativo-grafite.svg`; vai o `negativo-azul-noite` (§2.1; `cabecalho-bko.tsx:16`, desde a T-0216) | média | engenheiro-apps | aberto |
+| MC-2404 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224 sombra da rolagem com rgba solto e dois valores (0,25 e 0,22) → um token do grafite no kit | baixa | designer-ux | aberto |
