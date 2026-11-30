@@ -154,7 +154,7 @@ function LoginReal() {
         setServidorFora(fora);
         return;
       }
-      // RN-CORE-15: o aparelho já foi limpo; o aviso fica no banner abaixo (sem repetir no formulário)
+      // RN-CORE-15: o aparelho já foi limpo; o aviso (`avisoLogin`) vai no lugar do erro da TelaLogin
       if (ehAparelhoBloqueado(e)) return;
       throw e;
     }
@@ -195,32 +195,28 @@ function LoginReal() {
   const { key: chaveDoLogin, ...doLogin } = propsDoLogin(etapa);
   // T-0176 (tela 13): o aviso de sem filial ocupa o lugar do erro; quem saiu pelo 403 volta com o e-mail preenchido
   const emailInicial = doLogin.emailInicial ?? semFilial?.email ?? undefined;
+  // um aviso por vez, no lugar do `login.erro` da TelaLogin (spec v1044-entrada-sem-empresa §3; R-20261110-093124): aparelho
+  // bloqueado (RN-CORE-15), perfil fora do app (RN-CORE-33, atenção), servidor fora, sem filial (T-0176) ou o da volta
+  const avisoDoShell = avisoLogin
+    ? { tom: 'danger' as const, texto: avisoLogin }
+    : aviso
+      ? { tom: 'warning' as const, texto: aviso }
+      : servidorFora
+        ? { tom: 'danger' as const, texto: servidorFora }
+        : semFilial
+          ? MENSAGEM_USUARIO_SEM_FILIAL
+          : doLogin.aviso;
   return (
     <AcimaDoTeclado>
       <FaixaDoLogin area={area} />
       <TelaLogin
         key={chaveDoLogin}
-        aviso={semFilial ? MENSAGEM_USUARIO_SEM_FILIAL : doLogin.aviso}
+        aviso={avisoDoShell}
         {...(emailInicial ? { emailInicial } : {})}
         onEntrar={entrar}
         onEsqueci={(c) => setEtapa({ tipo: 'esqueci', email: c.email.trim() })}
       />
       <View style={[styles.rodape, { paddingBottom: 12 + (teclado ? 0 : insets.bottom) }]} testID="login.rodape">
-        {avisoLogin ? (
-          <Banner icon="alert" tone="danger" testID="login.aparelho-bloqueado">
-            {avisoLogin}
-          </Banner>
-        ) : null}
-        {aviso ? (
-          <Banner icon="alert" tone="warning" testID="login.perfil-fora-do-app">
-            {aviso}
-          </Banner>
-        ) : null}
-        {servidorFora ? (
-          <Banner icon="alert" tone="danger" testID="login.servidor-indisponivel">
-            {servidorFora}
-          </Banner>
-        ) : null}
         {/* T-0204: rodapé legal só no Entrar e com o teclado fechado; Termos e Privacidade ainda sem endereço */}
         {teclado ? null : <RodapeLegal />}
       </View>

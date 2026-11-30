@@ -28,7 +28,7 @@ import {
   TEXTOS_CRIE_SENHA,
   TEXTOS_LOGIN_SENHA,
   TrocarSenhaRequestSchema,
-  validarLoginNovo,
+  validarLogin,
   type CamposLogin,
   type DetalhesSenhaATrocar,
   type FakeUser,
@@ -134,7 +134,7 @@ function LoginReal() {
   const entrar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (entrando) return;
-    const e = validarLoginNovo(campos);
+    const e = validarLogin(campos);
     setErros(e);
     setErro(null);
     setAviso(null);
@@ -222,7 +222,7 @@ function LoginReal() {
         <h1 className="m-0 text-[24px] font-bold">Entrar</h1>
         {aviso && !erro && (
           <div data-testid="login.aviso">
-            <Notice tone="info">{aviso}</Notice>
+            <Notice tone="destaque">{aviso}</Notice>
           </div>
         )}
         {erro && (

@@ -4,14 +4,16 @@
  * Entrada do portal (T-0093; ADR 0031; spec docs/design/portal-entrar.md §1 e §4): só e-mail e senha → `POST
  * /v1/plataforma/auth/login` → `SessaoPortal`. Time da Macuxi → Empresas (ou a página de onde a guarda mandou); admin do cliente
  * → direto na empresa dele (T-0209, ADR 0078: o e-mail pertence a uma empresa só; a escolha da empresa fica para o time da
- * Macuxi, que administra todas). Sem primeiro acesso, convite, código de 6 dígitos nem recuperação. T-0204: rodapé legal no pé.
+ * Macuxi, que administra todas). Sem primeiro acesso, convite nem código de 6 dígitos. T-0204: rodapé legal no pé (só no Entrar).
+ * T-0209: link "Esqueci a senha" → o mesmo `EsqueciSenha` do BKO (só o e-mail, resposta sempre igual), na mesma moldura.
  * T-0094: admin com a senha ainda temporária recebe 403 `SENHA_A_TROCAR` e a frase manda criar a senha no backoffice.
  * A senha nunca vai ao `sessionStorage` nem a log; é limpa depois de cada tentativa. testIDs: entrar.*.
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { CODIGOS_PORTAL, mensagemBloqueioPorTentativas, mensagemMuitasTentativas } from '@macuxi/core/contracts';
+import { CODIGOS_PORTAL, EsqueciSenhaRequestSchema, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
 import { SessaoPortalSchema } from '@macuxi/platform-sdk';
+import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, Notice } from '@macuxi/ui/web';
 
 import { chamarPortal, ErroPortal, MENSAGEM_PORTAL_SEM_SEGREDOS, MENSAGEM_SEM_CONEXAO, MENSAGEM_SESSAO_TERMINOU, mensagemDoErro } from '@/lib/portal-api';
@@ -28,15 +30,15 @@ import {
   salvarSessaoPortal,
 } from '@/lib/portal-sessao';
 import { Campo } from '@/components/campo-acesso';
+import { EsqueciSenha } from '@/components/ciclo-senha';
 
 import { MolduraEstreita } from './base';
 
 /** Textos da entrada (spec portal-entrar §1 e §4; portal-config-enxuto §1): sem variação. */
 export const TEXTOS_ENTRAR = Object.freeze({
   titulo: 'Entrar',
-  esqueceu: 'Esqueceu a senha? Use "Esqueci a senha" no backoffice.',
   vazio: 'Informe o e-mail e a senha.',
-  credenciais: 'E-mail ou senha inválidos.',
+  credenciais: MENSAGEM_CREDENCIAIS,
   /** T-0094 (RN-CORE-34; spec ciclo-de-senha §7): a senha conferiu, mas ainda é a temporária; a troca é no backoffice. */
   senhaATrocar: 'Crie a sua senha no backoffice antes de entrar aqui.',
 });
@@ -58,8 +60,23 @@ export function mensagemDoLoginPortal(x: unknown): string {
   return mensagemDoErro(x);
 }
 
+/**
+ * `POST /auth/senha/esqueci` pelo portal. Formato fora do contrato não vai à API (a tela mostra a confirmação de sempre); o erro do
+ * portal vira o `ApiRequestError` que o `mensagemDoEsqueci` do BKO lê.
+ */
+async function pedirSenhaTemporaria(c: { email: string }): Promise<void> {
+  const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email });
+  if (!corpo.success) return;
+  try {
+    await chamarPortal(ROTAS_PORTAL.esqueciSenha, { metodo: 'POST', corpo: corpo.data });
+  } catch (x) {
+    throw x instanceof ErroPortal ? new ApiRequestError(x.status, x.codigo, x.message, x.detalhes) : x;
+  }
+}
+
 export function TelaEntrar() {
   const router = useRouter();
+  const [etapa, setEtapa] = useState<'entrar' | 'esqueci'>('entrar');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [senhaVisivel, setSenhaVisivel] = useState(false);
@@ -109,6 +126,22 @@ export function TelaEntrar() {
     }
   };
 
+  if (etapa === 'esqueci') {
+    return (
+      <MolduraEstreita testId="entrar.tela">
+        <EsqueciSenha
+          email={email}
+          onPedir={pedirSenhaTemporaria}
+          onVoltarAoLogin={(c) => {
+            setEmail(c.email);
+            setErro(null);
+            setEtapa('entrar');
+          }}
+        />
+      </MolduraEstreita>
+    );
+  }
+
   return (
     <MolduraEstreita testId="entrar.tela" rodapeLegal>
       <form onSubmit={(e) => void entrar(e)} noValidate className="flex flex-col gap-4">
@@ -116,7 +149,7 @@ export function TelaEntrar() {
         <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ENTRAR.titulo}</h1>
         {aviso && (
           <div data-testid="entrar.aviso">
-            <Notice tone="info">{aviso}</Notice>
+            <Notice tone="destaque">{aviso}</Notice>
           </div>
         )}
         {erro && (
@@ -126,12 +159,24 @@ export function TelaEntrar() {
         )}
         <Campo rotulo="E-mail" testId="entrar.email" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         <CampoSenha id="entrar-senha" rotulo="Senha" testId="entrar.senha" visivel={senhaVisivel} onAlternar={() => setSenhaVisivel((v) => !v)} value={senha} onChange={(e) => setSenha(e.target.value)} />
-        <Button data-testid="entrar.entrar" type="submit" variant="primary" disabled={enviando}>
-          {enviando ? 'Entrando…' : 'Entrar'}
-        </Button>
-        <span data-testid="entrar.esqueceu" className="text-[12px] text-ink-2">
-          {TEXTOS_ENTRAR.esqueceu}
-        </span>
+        <div className="flex flex-col gap-1">
+          <Button data-testid="entrar.entrar" type="submit" variant="primary" disabled={enviando}>
+            {enviando ? 'Entrando…' : 'Entrar'}
+          </Button>
+          <Button
+            data-testid="entrar.esqueci"
+            variant="link"
+            className="min-h-[44px] self-start text-[15px]"
+            onClick={() => {
+              setErro(null);
+              setAviso(null);
+              setSenha('');
+              setEtapa('esqueci');
+            }}
+          >
+            {TEXTOS_LOGIN_SENHA.esqueci}
+          </Button>
+        </div>
       </form>
     </MolduraEstreita>
   );

@@ -83,7 +83,7 @@ import {
 import { ConectorAtualizar, ConectorCriar, type ConectorResumo, type Entidade } from '@macuxi/integracao/contracts';
 import { localIsoDate } from '@macuxi/comum/fuso';
 
-import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
+import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_CREDENCIAIS, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
 
 import { CADASTRO_FALSO_M, responderCadastroFalso, zerarCadastroFalso } from './portal-falso-cadastro';
 import { MONITOR_FALSO_M, responderMonitorFalso } from './portal-falso-monitor';
@@ -799,6 +799,8 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
   const rota = `${metodo} ${caminho}`;
 
   // ---------- autenticação (T-0093: só e-mail e senha)
+  // T-0209: "Esqueci a senha" do Entrar; a resposta é sempre 204, exista ou não o cadastro
+  if (rota === `POST ${ROTAS_PORTAL.esqueciSenha}`) return json(204, null);
   if (rota === `POST ${ROTAS_PORTAL.login}`) {
     const c = lerCorpo(LoginPortalSchema, corpo);
     if (c instanceof Response) return c;
@@ -808,7 +810,7 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     const conta = CONTAS_FALSAS[c.email];
     if (conta === undefined || c.senha === 'errada') {
       falhas.set(c.email, (falhas.get(c.email) ?? 0) + 1);
-      return erro(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha inválidos.');
+      return erro(401, 'CREDENCIAIS_INVALIDAS', MENSAGEM_CREDENCIAIS);
     }
     falhas.delete(c.email);
     const base: Estado = { ...e, empresas: [...e.empresas, ...empresasIniciais().filter((x) => !e.empresas.some((y) => y.id === x.id))] };

@@ -69,6 +69,7 @@ const sim = vi.hoisted(() => ({
   etapa: null as Record<string, unknown> | null,
   telaEntrada: [] as Record<string, unknown>[],
   semFilial: null as { email: string | null } | null,
+  avisoLogin: null as string | null,
   login: (async () => undefined) as (c: unknown) => Promise<void>,
 }));
 vi.mock('@macuxi/core/app', () => ({
@@ -121,7 +122,7 @@ vi.mock('@/state/plataforma', () => ({
     modo: sim.modo,
     variante: sim.variante,
     perfilBuild: sim.perfilBuild,
-    avisoLogin: null,
+    avisoLogin: sim.avisoLogin,
     semFilial: sim.semFilial,
     offline: false,
     apiUrl: 'http://api/v1',
@@ -155,6 +156,7 @@ beforeEach(() => {
   sim.etapa = null;
   sim.telaEntrada = [];
   sim.semFilial = null;
+  sim.avisoLogin = null;
   sim.login = async () => undefined;
 });
 
@@ -237,6 +239,18 @@ describe('T-0209: login real só com e-mail e senha (ADR 0078, RN-CORE-32)', () 
         expect(m).not.toMatch(/[Cc]ódigo da empresa/);
       }
     }
+  });
+});
+
+describe('RD-3814: um aviso por vez, no lugar do erro da TelaLogin (spec v1044-entrada-sem-empresa §3)', () => {
+  it('aparelho bloqueado vai na prop `aviso` em perigo; o pé da tela fica só com o rodapé legal', () => {
+    sim.avisoLogin = 'Este aparelho foi bloqueado.';
+    sim.semFilial = { email: 'a@b.c' };
+    const m = html();
+    expect(sim.telaLogin.at(-1)!.aviso).toEqual({ tom: 'danger', texto: 'Este aparelho foi bloqueado.' });
+    const pe = m.slice(m.indexOf('data-testid="login.rodape"'));
+    expect(pe).not.toMatch(/<p|aparelho-bloqueado|perfil-fora-do-app|servidor-indisponivel/);
+    expect(pe).toContain('login.rodape-legal');
   });
 });
 

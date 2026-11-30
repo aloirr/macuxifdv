@@ -1,17 +1,15 @@
 import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { describe, expect, it } from 'vitest';
-import { MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, validarLoginNovo as validarCampos } from '@macuxi/core/contracts';
+import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, validarLogin as validarCampos } from '@macuxi/core/contracts';
 import { CHAVE_LEGADA_CODIGO_EMPRESA, esquecerCodigoDaEmpresa, mensagemDoLogin, tomDoErroDoLogin } from './login';
-
-const SUSPENSA = 'Sua empresa está suspensa. Fale com o administrador da Macuxi.';
 
 describe('T-0209 (ADR 0078 D3): empresa suspensa, só com a senha certa', () => {
   it('a frase aprovada, em atenção (não em perigo)', () => {
-    const e = new ApiRequestError(403, 'EMPRESA_SUSPENSA', SUSPENSA);
-    expect(mensagemDoLogin(e)).toBe(SUSPENSA);
+    const e = new ApiRequestError(403, CODIGOS_AUTH.empresaSuspensa, MENSAGEM_EMPRESA_SUSPENSA);
+    expect(mensagemDoLogin(e)).toBe(MENSAGEM_EMPRESA_SUSPENSA);
     expect(tomDoErroDoLogin(e)).toBe('warning');
     // a API sem frase (ou com JSON) não deixa a tela sem texto
-    expect(mensagemDoLogin(new ApiRequestError(403, 'EMPRESA_SUSPENSA', '{"x":1}'))).toBe(SUSPENSA);
+    expect(mensagemDoLogin(new ApiRequestError(403, CODIGOS_AUTH.empresaSuspensa, '{"x":1}'))).toBe(MENSAGEM_EMPRESA_SUSPENSA);
   });
 });
 

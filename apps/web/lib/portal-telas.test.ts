@@ -1,6 +1,6 @@
 /** T-0087/T-0093: partes puras das telas do portal (passo Empresa com o administrador inicial, entrada, aba Integração). */
 import { describe, expect, it } from 'vitest';
-import { mensagemBloqueioPorTentativas, mensagemMuitasTentativas } from '@macuxi/core/contracts';
+import { MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas } from '@macuxi/core/contracts';
 import { CriarEmpresaSchema } from '@macuxi/platform-sdk';
 
 import { corpoDaEmpresa, erroDoCodigoNovo, errosDaEmpresa, mascararCodigoEmpresa, TEXTOS_CODIGO_EMPRESA, textoDaConferencia } from '@/components/portal/passo-empresa-legado';
@@ -86,7 +86,7 @@ describe('passo Empresa: administrador inicial (RN-CORE-34, RN-CORE-32; spec por
 
 describe('entrada só com e-mail e senha (T-0093; spec portal-entrar §1 e §4)', () => {
   it('401: a mesma frase para e-mail inexistente, senha errada e conta sem empresa (nunca a da API)', () => {
-    expect(mensagemDoLoginPortal(new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos. Confira e tente de novo.'))).toBe('E-mail ou senha inválidos.');
+    expect(mensagemDoLoginPortal(new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos. Confira e tente de novo.'))).toBe(MENSAGEM_CREDENCIAIS);
     expect(mensagemDoLoginPortal(new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'qualquer'))).toBe(TEXTOS_ENTRAR.credenciais);
   });
   it('423 (também para e-mail inexistente), 429, 503 e sem rede', () => {
@@ -100,7 +100,7 @@ describe('entrada só com e-mail e senha (T-0093; spec portal-entrar §1 e §4)'
     expect(mensagemDoLoginPortal(new ErroPortal(0, 'sem_conexao', MENSAGEM_SEM_CONEXAO))).toBe(MENSAGEM_SEM_CONEXAO);
   });
   it('textos da tela, sem convite, código de verificação, TOTP nem super-admin', () => {
-    expect(TEXTOS_ENTRAR.esqueceu).toBe('Esqueceu a senha? Use "Esqueci a senha" no backoffice.');
+    expect(TEXTOS_ENTRAR.credenciais).toBe(MENSAGEM_CREDENCIAIS);
     expect(TEXTOS_ENTRAR.vazio).toBe('Informe o e-mail e a senha.');
     for (const t of Object.values(TEXTOS_ENTRAR)) expect(t).not.toMatch(/convite|código de|6 dígitos|TOTP|autenticador|super-admin|2º fator/i);
   });

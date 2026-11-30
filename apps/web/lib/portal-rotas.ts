@@ -16,6 +16,8 @@ import {
   ROTA_PORTAL_TROCAR_SENHA,
 } from '@macuxi/platform-sdk';
 
+import { CAMINHO_ESQUECI_SENHA } from './ciclo-senha';
+
 /** Caminho do SDK (`/v1/...`) relativo ao `/v1`, como o portal e o `api()` do BKO chamam. */
 export const semV1 = (caminho: string) => caminho.replace(/^\/v1(?=\/)/, '');
 
@@ -29,6 +31,8 @@ export const ROTAS_PORTAL = {
   escolherEmpresa: '/plataforma/auth/empresa',
   renovar: '/plataforma/auth/renovar',
   sair: '/plataforma/auth/sair',
+  /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
+  esqueciSenha: CAMINHO_ESQUECI_SENHA,
   /**
    * ADR 0075 (v1.0.35): "Trocar a senha" do time Macuxi e do admin do cliente com a empresa escolhida, com o token do portal
    * (`TrocarSenhaPortalSchema`); 204 derruba todas as sessões da pessoa, inclusive esta.
@@ -93,5 +97,5 @@ export const OPENAPI_HUB = Object.freeze({ rotaNaApi: '/integracao/v1/openapi.js
  */
 export const GUIA_PDF_HUB = Object.freeze({ rotaNaApi: '/integracao/v1/guia.pdf', viaProxy: '/api-proxy/_publico/integracao/v1/guia.pdf' });
 
-/** Rotas públicas (sem token): a entrada com e-mail e senha (T-0093: sem primeiro acesso, convite nem 2º passo). */
-export const ROTAS_PUBLICAS_PORTAL: readonly string[] = [ROTAS_PORTAL.login];
+/** Rotas públicas (sem token): a entrada com e-mail e senha (T-0093: sem primeiro acesso, convite nem 2º passo) e o Esqueci (T-0209). */
+export const ROTAS_PUBLICAS_PORTAL: readonly string[] = [ROTAS_PORTAL.login, ROTAS_PORTAL.esqueciSenha];

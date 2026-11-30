@@ -201,7 +201,7 @@ export function EsqueciSenha({ email: emailInicial, onPedir, onVoltarAoLogin }: 
       <div data-testid="esqueci.tela" className="flex flex-col gap-4">
         <h1 className="m-0 text-[24px] font-bold">{TEXTOS_ESQUECI.titulo}</h1>
         <div id="esqueci-confirmacao" data-testid="esqueci.confirmacao" aria-live="polite">
-          <Notice tone="info">{TEXTOS_ESQUECI.confirmacao}</Notice>
+          <Notice tone="destaque">{TEXTOS_ESQUECI.confirmacao}</Notice>
         </div>
         <span className="text-[13px] text-ink-2">{TEXTOS_ESQUECI.naoChegou}</span>
         {/* único botão; o foco vai para ele (a confirmação é lida pela região viva) */}

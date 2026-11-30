@@ -160,6 +160,6 @@ describe('RD-0019/RD-0020: sem cópia das peças do Core no BKO', () => {
       expect(t).not.toMatch(/EMAIL_RE|CODIGO_RE|export const TEXTOS_(CRIE_SENHA|ESQUECI|LOGIN_SENHA)|export function (detalhesDaTroca|validarEsqueci|validarCampos|textoDeMuitosPedidos)/);
       expect(t).toContain("from '@macuxi/core/contracts'");
     }
-    expect(fonte('../components/login-screen.tsx')).toMatch(/validarLoginNovo\(campos\)/);
+    expect(fonte('../components/login-screen.tsx')).toMatch(/validarLogin\(campos\)/);
   });
 });

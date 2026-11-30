@@ -1,8 +1,8 @@
 /**
  * Regras puras do login do BKO (T-0003 F2): mensagem a partir do erro da API, em português e com a ação seguinte. A
- * validação campo a campo é a `validarLoginNovo` da fonte única do Core (`@macuxi/core/contracts`, RD-0020), a mesma do app.
+ * validação campo a campo é a `validarLogin` da fonte única do Core (`@macuxi/core/contracts`, RD-0020), a mesma do app.
  */
-import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
+import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
 import { CODIGO_PERFIL_FORA_DO_APP } from '@macuxi/platform-sdk';
 
 /**
@@ -20,12 +20,12 @@ export function esquecerCodigoDaEmpresa(armazenamento: Pick<Storage, 'removeItem
   }
 }
 
-/** Código da API para a empresa suspensa (ADR 0078 D3): só chega com a senha certa. */
-export const CODIGO_EMPRESA_SUSPENSA = 'EMPRESA_SUSPENSA';
-
-/** Tom do aviso do erro do login (docs/design/v1044-entrada-sem-empresa.md §1): a empresa suspensa é atenção; o resto, perigo. */
+/**
+ * Tom do aviso do erro do login (docs/design/v1044-entrada-sem-empresa.md §1): a empresa suspensa (ADR 0078 D3, só com a senha
+ * certa) é atenção; o resto, perigo.
+ */
 export function tomDoErroDoLogin(e: unknown): 'danger' | 'warning' {
-  return (e as { code?: unknown } | null)?.code === CODIGO_EMPRESA_SUSPENSA ? 'warning' : 'danger';
+  return (e as { code?: unknown } | null)?.code === CODIGOS_AUTH.empresaSuspensa ? 'warning' : 'danger';
 }
 
 /** Frase da API que serve para a tela (nem JSON nem pilha). */
@@ -45,8 +45,8 @@ export function mensagemDoLogin(e: unknown): string {
     case CODIGOS_AUTH.credenciais:
       return MENSAGEM_CREDENCIAIS;
     // ADR 0078 D3: senha certa e empresa suspensa; a frase vem da API (fonte única no Core)
-    case CODIGO_EMPRESA_SUSPENSA:
-      return fraseDaApi(x.message) ?? 'Sua empresa está suspensa. Fale com o administrador da Macuxi.';
+    case CODIGOS_AUTH.empresaSuspensa:
+      return fraseDaApi(x.message) ?? MENSAGEM_EMPRESA_SUSPENSA;
     case CODIGOS_AUTH.bloqueado:
       return x.details?.minutos_restantes !== undefined ? mensagemBloqueioPorTentativas(x.details.minutos_restantes) : MENSAGEM_BLOQUEADO_ADMIN;
     case CODIGOS_AUTH.muitasTentativas:
