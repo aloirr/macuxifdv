@@ -7,6 +7,8 @@
  * - Integração (`/config/empresa/integracao`): a `AbaIntegracao` como está (conteúdo da T-0215) e, abaixo, a tabela "Dados por
  *   entidade" da antiga aba Dados (Reprocessar e Zerar dados), até o "Zerar dados" ir para o "Ações ▾" da base na T-0215.
  * O conteúdo é montado de novo quando a empresa do seletor muda (`key`): nada da empresa anterior fica na tela.
+ * O admin do cliente (enquanto a página dele não existe no BKO, `ClienteVaiAoBko`) vê a empresa da sessão e só vê: sem as ações
+ * do time Macuxi e sem a tabela "Dados por entidade" (RN-CORE-33; a API recusa os detalhes do monitor a ele).
  */
 import { useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -31,7 +33,7 @@ function TelaDaEmpresa({
 }: {
   titulo: string;
   testId: string;
-  children: (e: EmpresaResumo) => ReactNode;
+  children: (e: EmpresaResumo, timeMacuxi: boolean) => ReactNode;
 }) {
   return (
     <MolduraPlataforma titulo={<PageHeader title={titulo} />}>
@@ -45,16 +47,16 @@ function ConteudoDaEmpresa({
   children,
 }: {
   testId: string;
-  children: (e: EmpresaResumo) => ReactNode;
+  children: (e: EmpresaResumo, timeMacuxi: boolean) => ReactNode;
 }) {
-  const { empresas, empresa } = useEmpresaDoPortal();
+  const { empresas, empresa, timeMacuxi } = useEmpresaDoPortal();
   if (empresas.isPending) return <LoadingBlock label="Buscando a empresa…" />;
   if (empresas.isError)
     return <ErrorBlock message={mensagemDoErro(empresas.error)} onRetry={() => void empresas.refetch()} />;
   if (!empresa) return <Notice tone="info">Nenhuma empresa ainda.</Notice>;
   return (
     <div key={empresa.id} data-testid={testId} data-empresa={empresa.codigo} className="flex flex-col gap-4">
-      {children(empresa)}
+      {children(empresa, timeMacuxi)}
     </div>
   );
 }
@@ -62,10 +64,15 @@ function ConteudoDaEmpresa({
 export function TelaEmpresaDados() {
   return (
     <TelaDaEmpresa titulo="Dados cadastrais" testId="plataforma.empresa-dados">
-      {(e) => (
+      {(e, time) => (
         <>
           <AvisoEmpresaCriada tenant={e.id} />
-          <EmpresaDados tenant={e.id} fuso={e.fuso} marca={<CartaoMarca tenant={e.id} podeGravar />} />
+          <EmpresaDados
+            tenant={e.id}
+            fuso={e.fuso}
+            timeMacuxi={time}
+            marca={<CartaoMarca tenant={e.id} podeGravar={time} />}
+          />
         </>
       )}
     </TelaDaEmpresa>
@@ -76,11 +83,12 @@ export function TelaEmpresaLicencas() {
   const qc = useQueryClient();
   return (
     <TelaDaEmpresa titulo="Licenças" testId="plataforma.empresa-licencas">
-      {(e) => (
+      {(e, time) => (
         <EmpresaLicencas
           tenant={e.id}
           fuso={e.fuso}
           modulos={e.modulos}
+          timeMacuxi={time}
           semPlano={(comEscolher) => (
             <PassoEmpresa
               existente={{
@@ -104,10 +112,10 @@ export function TelaEmpresaLicencas() {
 export function TelaEmpresaIntegracao() {
   return (
     <TelaDaEmpresa titulo="Integração" testId="plataforma.empresa-integracao">
-      {(e) => (
+      {(e, time) => (
         <>
           <AbaIntegracao tenant={e.id} fuso={e.fuso} />
-          <AbaDados empresa={e} />
+          {time && <AbaDados empresa={e} />}
         </>
       )}
     </TelaDaEmpresa>

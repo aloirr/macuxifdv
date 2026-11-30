@@ -1,8 +1,9 @@
 /**
  * e2e do portal Plataforma (T-0214; desenho docs/desenho/T-0214.md §8.3; spec docs/design/T-0214/README.md §1, §3 e §7), modo
  * falso, nos dois hosts (`config.localhost` e `fdv.localhost/config`, ADR 0071):
- * - admin do cliente: entrar no `/config` (ou abrir a ficha antiga) encerra a sessão do portal e leva ao BKO no destino
- *   equivalente (Dados cadastrais; Integração pelo `#integracao`); no host `config.` antigo, ao `fdv.` do mesmo domínio;
+ * - admin do cliente: só vai ao BKO quando a página de destino existe no registro de páginas do BKO (teste puro em
+ *   lib/portal-plataforma.test.ts); enquanto as de Empresa não existem, fica no grupo Empresa do portal, só na empresa dele, sem o
+ *   seletor e sem o grupo Plataforma (a ficha antiga `#integracao` leva a Empresa › Integração);
  * - time Macuxi: menu lateral com os grupos Empresa e Plataforma e o seletor abaixo da logo; escolher outra empresa recarrega a
  *   tela de Empresa nela; a ficha antiga `/config/empresas/<id>#integracao` leva a Empresa › Integração dessa empresa; a 390 px,
  *   o topo com o seletor e os chips do grupo.
@@ -26,21 +27,31 @@ async function entrar(page: Page, email: string) {
   await page.getByTestId('entrar.entrar').click();
 }
 
-/** O BKO no destino (sem sessão do BKO, o `/login?next=` do destino); no host `config.`, no `fdv.` do mesmo domínio. */
-const noBko = (destino: string) => new RegExp(`//fdv\\.localhost:\\d+/(${destino.slice(1).replace('/', '\\/')}|login\\?next=${encodeURIComponent(destino)})$`);
-
-test('admin do cliente: entrar no portal leva ao BKO, em Empresa › Dados cadastrais, sem sessão do portal', async ({ browser }) => {
+test('admin do cliente: sem as páginas de Empresa no BKO, fica no portal, só no grupo Empresa da empresa dele', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
   const page = await ctx.newPage();
   await entrar(page, 'admin@uma.com.br');
-  await expect(page).toHaveURL(noBko('/empresa/dados'), { timeout: 60000 });
-  // a sessão do portal foi encerrada: voltar ao portal pede a entrada
-  await page.goto(urlDoPortal('/escolher-empresa'));
-  await expect(page.getByTestId('entrar.email')).toBeVisible({ timeout: 60000 });
+  // a guarda só o leva ao BKO quando a página existe no registro (as de Empresa ainda não estão lá): Dados cadastrais do portal
+  await expect(page).toHaveURL(/\/empresa\/dados$/, { timeout: 60000 });
+  await expect(page.getByTestId('plataforma.empresa-dados')).toHaveAttribute('data-empresa', 'distribuidora-uma', { timeout: 60000 });
+  const menu = page.getByTestId('portal.menu');
+  await expect(menu.locator('[data-testid^="portal.menu."]')).toHaveText(['Dados cadastrais', 'Licenças', 'Integração']);
+  await expect(page.getByTestId('portal.grupo-plataforma')).toHaveCount(0);
+  await expect(page.getByTestId('seletor-empresa.botao')).toHaveCount(0);
+  await expect(page.getByTestId('empresa-cadastro')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByTestId('empresa-admins')).toHaveCount(0);
+  // Licenças sem "Trocar de plano"
+  await page.getByTestId('portal.menu.empresa-licencas').click();
+  await expect(page).toHaveURL(/\/empresa\/licencas$/, { timeout: 60000 });
+  await expect(page.getByTestId('plataforma.empresa-licencas')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByTestId('empresa-plano.trocar')).toHaveCount(0);
+  // as rotas de Plataforma recusam o cliente e o levam à empresa dele
+  await page.goto(urlDoPortal('/empresas'));
+  await expect(page).toHaveURL(/\/empresa\/dados$/, { timeout: 60000 });
   await ctx.close();
 });
 
-test('admin do cliente: a ficha antiga #integracao leva, depois da entrada, a Empresa › Integração do BKO', async ({ browser }) => {
+test('admin do cliente: a ficha antiga #integracao leva, depois da entrada, a Empresa › Integração do portal', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
   const page = await ctx.newPage();
   await page.goto(urlDoPortal(`/empresas/${UMA}#integracao`));
@@ -48,7 +59,11 @@ test('admin do cliente: a ficha antiga #integracao leva, depois da entrada, a Em
   await page.getByTestId('entrar.email').fill('admin@uma.com.br');
   await page.getByTestId('entrar.senha').fill(SENHA);
   await page.getByTestId('entrar.entrar').click();
-  await expect(page).toHaveURL(noBko('/empresa/integracao'), { timeout: 60000 });
+  await expect(page).toHaveURL(/\/empresa\/integracao$/, { timeout: 60000 });
+  await expect(page.getByTestId('integracao.aba')).toBeVisible({ timeout: 60000 });
+  // a tabela "Dados por entidade" é só do time Macuxi
+  await expect(page.getByTestId('portal.menu.empresa-integracao')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('dados.aba')).toHaveCount(0);
   await ctx.close();
 });
 

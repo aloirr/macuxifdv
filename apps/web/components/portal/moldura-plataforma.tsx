@@ -7,6 +7,8 @@
  * do seletor) e Plataforma (Empresas · Diagnósticos · Frases da carga). O menu do usuário fica no canto superior direito.
  * Abaixo de 768 px, o topo do BKO: logo, seletor (até 180 px) e o menu do usuário; embaixo, o "Grupo" e os itens dele em chips
  * que rolam de lado. A guarda de sessão é a de sempre (`GuardaPortal`).
+ * O admin do cliente só fica aqui enquanto a página dele não existe no BKO (`ClienteVaiAoBko`): vê só o grupo Empresa, da empresa
+ * da sessão, sem o seletor (`menuDaSessao`).
  */
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -21,11 +23,12 @@ import { sairDoPortal } from '@/lib/portal-api';
 import {
   grupoDaPlataforma,
   itemAtivoDaPlataforma,
-  MENU_PLATAFORMA,
+  menuDaSessao,
+  type GrupoMenuPlataforma,
   type ItemMenuPlataforma,
 } from '@/lib/portal-plataforma';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
-import { CAMINHO_EMPRESAS } from '@/lib/portal-sessao';
+import { CAMINHO_EMPRESAS, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
 
 import { AvisoModoFalso, GuardaPortal, useSessaoPortal } from './base';
 import { SeletorEmpresa } from './seletor-empresa';
@@ -35,10 +38,10 @@ const LARGURA_LOGO = Math.round(ALTURA_LOGO * PROPORCAO_LOGO_HORIZONTAL);
 const FOCO = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
 const TITULO_GRUPO = 'text-[12px] font-semibold tracking-[0.07em] uppercase text-nav-grupo';
 
-function Logo() {
+function Logo({ href }: { href: string }) {
   return (
     <Link
-      href={CAMINHO_EMPRESAS}
+      href={href}
       data-testid="portal.marca"
       className={cx('inline-flex shrink-0 rounded-md', FOCO)}
     >
@@ -87,10 +90,10 @@ function ItemDoMenu({
   );
 }
 
-function MenuLateral({ ativo }: { ativo: string | null }) {
+function MenuLateral({ ativo, menu }: { ativo: string | null; menu: readonly GrupoMenuPlataforma[] }) {
   return (
     <div className="flex flex-col gap-0.5">
-      {MENU_PLATAFORMA.map((g) => (
+      {menu.map((g) => (
         <div key={g.id} className="flex flex-col" role="group" aria-labelledby={`portal-grupo-${g.id}`}>
           <span
             id={`portal-grupo-${g.id}`}
@@ -109,7 +112,7 @@ function MenuLateral({ ativo }: { ativo: string | null }) {
 }
 
 /** Tela estreita: o grupo (o da tela atual, de saída) e os itens dele em chips. */
-function MenuEstreito({ ativo }: { ativo: string | null }) {
+function MenuEstreito({ ativo, menu }: { ativo: string | null; menu: readonly GrupoMenuPlataforma[] }) {
   const atual = grupoDaPlataforma(ativo);
   const [escolhido, setEscolhido] = useState(atual);
   const [visto, setVisto] = useState(atual);
@@ -117,7 +120,7 @@ function MenuEstreito({ ativo }: { ativo: string | null }) {
     setVisto(atual);
     setEscolhido(atual);
   }
-  const grupo = MENU_PLATAFORMA.find((g) => g.id === escolhido) ?? MENU_PLATAFORMA[0];
+  const grupo = menu.find((g) => g.id === escolhido) ?? menu[0];
   if (!grupo) return null;
   return (
     <div className="flex items-center gap-2">
@@ -132,7 +135,7 @@ function MenuEstreito({ ativo }: { ativo: string | null }) {
           FOCO,
         )}
       >
-        {MENU_PLATAFORMA.map((g) => (
+        {menu.map((g) => (
           <option key={g.id} value={g.id}>
             {g.titulo}
           </option>
@@ -208,6 +211,10 @@ function Shell({
   const ativo = itemAtivoDaPlataforma(usePathname());
   const telaLarga = useTelaLarga();
   const menuUsuario = useMenuDoUsuario(telaLarga ? 'claro' : 'escuro');
+  const sessao = useSessaoPortal();
+  const time = ehTimeMacuxi(sessao);
+  const menu = menuDaSessao(time);
+  const inicio = sessao && !time ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS;
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
@@ -220,11 +227,11 @@ function Shell({
             className="sticky top-0 flex h-screen w-[240px] shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white"
           >
             <div className="flex shrink-0 flex-col items-start gap-[18px] px-2 pb-3">
-              <Logo />
-              <SeletorEmpresa />
+              <Logo href={inicio} />
+              {time && <SeletorEmpresa />}
             </div>
             <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-              <MenuLateral ativo={ativo} />
+              <MenuLateral ativo={ativo} menu={menu} />
             </div>
           </nav>
         ) : (
@@ -234,11 +241,11 @@ function Shell({
             className="flex flex-col gap-3 bg-ink px-4 pt-4 pb-3 text-white"
           >
             <div className="flex items-center gap-4">
-              <Logo />
-              <SeletorEmpresa estreito />
+              <Logo href={inicio} />
+              {time && <SeletorEmpresa estreito />}
               <div className="ml-auto">{menuUsuario}</div>
             </div>
-            <MenuEstreito ativo={ativo} />
+            <MenuEstreito ativo={ativo} menu={menu} />
           </nav>
         )}
 

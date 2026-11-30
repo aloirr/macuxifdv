@@ -3,7 +3,7 @@
  * (`config.localhost` na raiz e `fdv.localhost/config`, ADR 0071): o botão no canto superior direito com o NOME de quem entrou e,
  * embaixo, "Time Macuxi", abrir e fechar (clique, Esc, setas), "Trocar a senha" (v1.0.35: a rota do portal, só a sessão): senha
  * atual errada e a troca que encerra a sessão do portal, com "Senha trocada. Entre de novo."; e o "Sair". T-0214: o portal é só
- * do time Macuxi (o admin do cliente vai ao BKO: `portal-plataforma.spec.ts`). Prints em 1366 px (escala 2), prefixo `01b-`, em
+ * do time Macuxi (o admin do cliente: `portal-plataforma.spec.ts`). Prints em 1366 px (escala 2), prefixo `01b-`, em
  * `E2E_PRINTS_DIR`, quando definido.
  */
 import { expect, test, type Page } from '@playwright/test';

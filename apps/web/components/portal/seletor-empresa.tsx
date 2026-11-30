@@ -18,14 +18,17 @@ import {
   buscaSemEmpresa,
   CAMINHO_EMPRESA_DADOS,
   ehTelaDaEmpresa,
+  empresaDaTela,
   empresaDoEndereco,
-  empresaDoSeletor,
   filtrarEmpresas,
   guardarEmpresaAtual,
   itemAtivoDaPlataforma,
   lerEmpresaAtual,
 } from '@/lib/portal-plataforma';
 
+import { ehTimeMacuxi } from '@/lib/portal-sessao';
+
+import { useSessaoPortal } from './base';
 import { useEmpresas } from './tela-empresas';
 
 const FOCO = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
@@ -37,10 +40,11 @@ function lerEscolha(): string | null {
 
 /**
  * Empresa do seletor: a do endereço (`?empresa=`), senão a guardada na aba, senão a primeira da lista. O `?empresa=` é guardado e
- * sai do endereço (daí em diante, o seletor manda).
+ * sai do endereço (daí em diante, o seletor manda). O admin do cliente, sem seletor: sempre a empresa da sessão (`empresaDaTela`).
  */
 export function useEmpresaDoPortal() {
   const empresas = useEmpresas();
+  const sessao = useSessaoPortal();
   const escolhida = useSyncExternalStore(assinarEmpresaAtual, lerEscolha, () => null);
   useEffect(() => {
     const doEndereco = empresaDoEndereco(window.location.search);
@@ -53,8 +57,11 @@ export function useEmpresaDoPortal() {
       `${l.pathname}${buscaSemEmpresa(l.search)}${l.hash}`,
     );
   }, []);
-  const empresa: EmpresaResumo | null = empresas.data ? empresaDoSeletor(empresas.data, escolhida) : null;
-  return { empresas, empresa };
+  const timeMacuxi = ehTimeMacuxi(sessao);
+  const empresa: EmpresaResumo | null = empresas.data
+    ? empresaDaTela(empresas.data, escolhida, { timeMacuxi, empresa: sessao?.empresa?.id ?? null })
+    : null;
+  return { empresas, empresa, timeMacuxi };
 }
 
 export function SeletorEmpresa({ estreito = false }: { estreito?: boolean }) {

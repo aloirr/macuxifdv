@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buscaSemEmpresa,
   CHAVE_EMPRESA_ATUAL,
+  clienteVaiAoBko,
   comEmpresa,
   destinoDaFichaAntiga,
   destinoDoClienteNoBko,
   ehTelaDaEmpresa,
+  empresaDaTela,
   empresaDoEndereco,
   empresaDoSeletor,
   enderecoDoBko,
@@ -17,7 +19,10 @@ import {
   itemAtivoDaPlataforma,
   lerEmpresaAtual,
   MENU_PLATAFORMA,
+  menuDaSessao,
+  paginaNoRegistro,
 } from './portal-plataforma';
+import { paginaDoBkoExiste } from './portal-paginas-bko';
 
 const UMA = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
 
@@ -94,6 +99,63 @@ describe('admin do cliente no /config vai ao BKO (desenho §8.3)', () => {
     expect(
       enderecoDoBko('/empresa/dados', { protocol: 'http:', hostname: 'config.localhost', port: '3311' }),
     ).toBe('http://fdv.localhost:3311/empresa/dados');
+  });
+});
+
+describe('admin do cliente só vai ao BKO quando a página existe no registro (🔴 do lote B)', () => {
+  const pagina = (caminho: string, apps?: readonly string[]) => ({ caminho, ...(apps ? { apps } : {}) });
+  it('registro: só as páginas declaradas que valem para o web', () => {
+    const existe = paginaNoRegistro([
+      { paginas: [pagina('empresa/dados'), pagina('empresa/licencas', ['campo'])] },
+      {},
+      { paginas: [pagina('empresa/integracao', ['web', 'gestao'])] },
+    ]);
+    expect(existe('empresa/dados')).toBe(true);
+    expect(existe('empresa/licencas')).toBe(false);
+    expect(existe('empresa/integracao')).toBe(true);
+    expect(existe('/empresa/dados')).toBe(false);
+  });
+  it('sem as páginas no registro: fica no portal (null), em qualquer caminho', () => {
+    const nenhuma = paginaNoRegistro([{ paginas: [pagina('clientes')] }]);
+    for (const [c, h] of [
+      ['/config/entrar', ''],
+      ['/config/empresa/dados', ''],
+      ['/config/empresa/licencas', ''],
+      ['/config/empresa/integracao', ''],
+      [`/config/empresas/${UMA}`, '#integracao'],
+    ] as const) {
+      expect(clienteVaiAoBko(c, h, null, nenhuma)).toBeNull();
+    }
+  });
+  it('com as três páginas no registro: vai ao destino equivalente do BKO', () => {
+    const todas = paginaNoRegistro([
+      { paginas: [pagina('empresa/dados'), pagina('empresa/licencas')] },
+      { paginas: [pagina('empresa/integracao')] },
+    ]);
+    expect(clienteVaiAoBko('/config/entrar', '', null, todas)).toBe('/empresa/dados');
+    expect(clienteVaiAoBko('/config/empresa/licencas', '', null, todas)).toBe('/empresa/licencas');
+    expect(clienteVaiAoBko(`/config/empresas/${UMA}`, '#integracao', null, todas)).toBe('/empresa/integracao');
+    expect(clienteVaiAoBko('/config/entrar', '', `/config/empresas/${UMA}#dados`, todas)).toBe('/empresa/integracao');
+  });
+  it('só uma página no registro: vai só para ela; nas outras, fica', () => {
+    const soDados = paginaNoRegistro([{ paginas: [pagina('empresa/dados')] }]);
+    expect(clienteVaiAoBko('/config/empresa/dados', '', null, soDados)).toBe('/empresa/dados');
+    expect(clienteVaiAoBko('/config/empresa/integracao', '', null, soDados)).toBeNull();
+  });
+  it('o registro real do BKO é o dos módulos instalados (as páginas deles entram sem mudar o portal)', () => {
+    expect(paginaDoBkoExiste('clientes')).toBe(true);
+    expect(paginaDoBkoExiste('integracao')).toBe(true);
+    expect(paginaDoBkoExiste('nao-existe')).toBe(false);
+  });
+  it('no portal, o admin do cliente vê só o grupo Empresa e só a empresa da sessão', () => {
+    expect(menuDaSessao(true)).toBe(MENU_PLATAFORMA);
+    expect(menuDaSessao(false).map((g) => g.id)).toEqual(['empresa']);
+    const lista = [{ id: 'a' }, { id: UMA }];
+    expect(empresaDaTela(lista, 'a', { timeMacuxi: false, empresa: UMA })?.id).toBe(UMA);
+    expect(empresaDaTela(lista, 'a', { timeMacuxi: false, empresa: 'outra' })).toBeNull();
+    expect(empresaDaTela(lista, 'a', { timeMacuxi: false, empresa: null })).toBeNull();
+    expect(empresaDaTela(lista, UMA, { timeMacuxi: true, empresa: null })?.id).toBe(UMA);
+    expect(empresaDaTela(lista, null, { timeMacuxi: true, empresa: null })?.id).toBe('a');
   });
 });
 

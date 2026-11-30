@@ -125,6 +125,18 @@ describe('Empresa › Licenças e Dados cadastrais do portal (T-0214)', () => {
     expect(html).not.toContain('empresa-plano.cartao');
     expect(html).not.toContain('empresa-pagina.apps');
   });
+  it('admin do cliente (sem a página no BKO, fica no portal): Licenças e Dados cadastrais só para ver', () => {
+    const lic = renderizar(<EmpresaLicencas tenant={TENANT} fuso="America/Manaus" modulos={MODULOS} timeMacuxi={false} semPlano={() => <p data-testid="so-sem-plano" />} />);
+    expect(naOrdem(lic, 'empresa-pagina.licencas', 'empresa-plano.cartao', 'empresa-pagina.apps')).toBe(true);
+    expect(lic).not.toContain('empresa-plano.trocar');
+    const sem = renderizar(<EmpresaLicencas tenant={TENANT} fuso="America/Manaus" modulos={MODULOS} timeMacuxi={false} semPlano={() => <p data-testid="so-sem-plano" />} />, { erroFicha: SEM_ASSINATURA });
+    expect(sem).toContain('Módulos licenciados');
+    expect(sem).not.toContain('empresa-plano.escolher');
+    expect(sem).not.toContain('so-sem-plano');
+    const dados = renderizar(<EmpresaDados tenant={TENANT} fuso="America/Manaus" timeMacuxi={false} />);
+    expect(dados).toContain('data-testid="empresa-cadastro"');
+    expect(dados).not.toContain('empresa-admins');
+  });
   it('empresa sem plano (GET assinatura 404 SEM_ASSINATURA): "Módulos licenciados", sem "Trocar de plano"', () => {
     const html = renderizar(<EmpresaLicencas tenant={TENANT} fuso="America/Manaus" modulos={MODULOS} semPlano={() => <p data-testid="so-sem-plano" />} />, {
       erroFicha: SEM_ASSINATURA,

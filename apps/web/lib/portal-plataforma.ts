@@ -2,7 +2,9 @@
  * Portal Plataforma (T-0214; desenho docs/desenho/T-0214.md §8.2 e §8.3, P5; spec docs/design/T-0214/README.md §1, §3 e §7):
  * o `/config` fica só para o time Macuxi, com o menu lateral do BKO (grupos Empresa e Plataforma) e o seletor de empresa.
  * - Admin do cliente em qualquer `/config/**`: o portal encerra a sessão do portal e leva ao BKO no destino equivalente
- *   (`destinoDoClienteNoBko`); sem sessão do BKO, o BKO pede o login e volta (`/login?next=`).
+ *   (`destinoDoClienteNoBko`), mas só quando a página de destino existe no registro de páginas do BKO (`clienteVaiAoBko`); sem
+ *   sessão do BKO, o BKO pede o login e volta (`/login?next=`). Enquanto a página não existe (as do modulo-core e do
+ *   modulo-integracao), ele fica no grupo Empresa do portal, só na empresa da sessão (`menuDaSessao`, `empresaDaTela`).
  * - Empresa escolhida no seletor: no `sessionStorage` (`CHAVE_EMPRESA_ATUAL`), e no endereço (`?empresa=<id>`) quando a tela
  *   vem de um link ("Abrir" na lista de Empresas e a ficha antiga `/config/empresas/<id>`).
  * Tudo puro (o armazenamento recebe o `Storage` por parâmetro), para teste.
@@ -56,6 +58,34 @@ export function destinoDoClienteNoBko(caminho: string, hash = '', retorno: strin
   if (/^\/empresas\/[^/]+$/.test(c) && (aba === 'integracao' || aba === 'dados'))
     return BKO_EMPRESA_INTEGRACAO;
   return BKO_EMPRESA_DADOS;
+}
+
+/**
+ * Destino no BKO do admin do cliente (`destinoDoClienteNoBko`) só se a página existe no registro de páginas do BKO (`existe`
+ * recebe o caminho sem a barra, como `empresa/dados`); senão `null`, e ele fica no portal. Quando as páginas entrarem no
+ * registro, o admin do cliente passa a ir ao BKO sozinho.
+ */
+export function clienteVaiAoBko(
+  caminho: string,
+  hash: string,
+  retorno: string | null,
+  existe: (pagina: string) => boolean,
+): string | null {
+  const destino = destinoDoClienteNoBko(caminho, hash, retorno);
+  return existe(destino.slice(1)) ? destino : null;
+}
+
+/**
+ * A página existe no registro de páginas do BKO? Sem sessão: olha as páginas declaradas pelos módulos (`modules/<m>/web`,
+ * `moduloWeb.paginas`) que valem para o web; licença e perfil o BKO confere quando o admin do cliente chega lá.
+ */
+export function paginaNoRegistro(
+  modulos: readonly { paginas?: readonly { caminho: string; apps?: readonly string[] }[] }[],
+): (pagina: string) => boolean {
+  const caminhos = new Set(
+    modulos.flatMap((m) => (m.paginas ?? []).filter((p) => !p.apps || p.apps.includes('web')).map((p) => p.caminho)),
+  );
+  return (pagina) => caminhos.has(pagina);
 }
 
 /**
@@ -120,6 +150,10 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
     ],
   },
 ];
+
+/** Menu da sessão: o time Macuxi vê os dois grupos; o admin do cliente, só Empresa (Plataforma é do time Macuxi). */
+export const menuDaSessao = (timeMacuxi: boolean): readonly GrupoMenuPlataforma[] =>
+  timeMacuxi ? MENU_PLATAFORMA : MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
 
 /** Item ativo pelo caminho (`/config/x` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
 export function itemAtivoDaPlataforma(caminho: string | null): string | null {
@@ -208,6 +242,19 @@ export function empresaDoSeletor<T extends { id: string }>(
   guardada: string | null,
 ): T | null {
   return lista.find((e) => e.id === guardada) ?? lista[0] ?? null;
+}
+
+/**
+ * Empresa das telas de Empresa: a do seletor para o time Macuxi; para o admin do cliente, só a empresa da sessão (`daSessao`),
+ * nunca a guardada nem a do endereço; sem ela na lista, nenhuma.
+ */
+export function empresaDaTela<T extends { id: string }>(
+  lista: readonly T[],
+  guardada: string | null,
+  daSessao: { timeMacuxi: boolean; empresa: string | null },
+): T | null {
+  if (daSessao.timeMacuxi) return empresaDoSeletor(lista, guardada);
+  return lista.find((e) => e.id === daSessao.empresa) ?? null;
 }
 
 /** Busca do seletor ("Buscar empresa ou código"): nome ou código, sem diferença de maiúsculas e acentos. */
