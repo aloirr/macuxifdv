@@ -42,6 +42,8 @@ CREATE TABLE dbo.tha_vendedor (
     email NVARCHAR(160) NULL,
     telefone NVARCHAR(30) NULL,
     filial_external_id NVARCHAR(200) NULL,
+    supervisor_external_id NVARCHAR(200) NULL,
+    gerente_external_id NVARCHAR(200) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_vendedor PRIMARY KEY (external_id));
 GO

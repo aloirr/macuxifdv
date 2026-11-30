@@ -111,7 +111,7 @@ async function executar(ctx: ContextoOperacao, db: ClienteBanco, tx: TransacaoTe
   );
   const resultado = resultadoDe(op.id, plano);
   const clientes = afetadosDe(plano);
-  for (const cliente_id of clientes) await tx.publicar(EVENTO_CLIENTE_ATUALIZADO, { cliente_id, campos: ['carteira'], origem: 'bko', ...(await carteiraDoEvento(db, cliente_id)) }, `${op.id}:${cliente_id}`);
+  for (const cliente_id of clientes) await tx.publicar(EVENTO_CLIENTE_ATUALIZADO, { cliente_id, campos: ['carteira'], origem: 'bko', ...(await carteiraDoEvento(db, cliente_id)) }, cliente_id);
   if (clientes.length > 0)
     await tx.publicar(
       EVENTO_CARTEIRA_TRANSFERIDA,
@@ -139,7 +139,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'POST',
     caminho: 'carteira/movimentos/previa',
-    superficie: 'bko',
+    // T-0214 (R-H5): sem `superficie` = BKO e app Gestão (supervisor/gerente); perfil + escopo (RN-CORE-89/90) + licença seguem na API
     acao: 'carteira.editar',
     carteira: 'nao_se_aplica',
     status: 200,
@@ -149,7 +149,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'POST',
     caminho: 'carteira/movimentos',
-    superficie: 'bko',
+    // T-0214 (R-H5): sem `superficie` = BKO e app Gestão (supervisor/gerente); perfil + escopo (RN-CORE-89/90) + licença seguem na API
     acao: 'carteira.editar',
     carteira: 'nao_se_aplica',
     status: 200,
@@ -159,7 +159,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'GET',
     caminho: 'carteira/movimentos',
-    superficie: 'bko',
+    // T-0214 (R-H5): sem `superficie` = BKO e app Gestão (supervisor/gerente); perfil + escopo (RN-CORE-89/90) + licença seguem na API
     acao: 'carteira.ver',
     carteira: 'nao_se_aplica',
     query: HistoricoCarteiraQuerySchema,
@@ -185,8 +185,14 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
         const r = await db.query<HistoricoCarteiraItem>(
           `select m.id, m.operacao_id, m.operacao, m.origem, to_char(m.ocorrido_em at time zone 'UTC', ${ISO}) as ocorrido_em, m.cliente_id,
                   coalesce(c.nome_fantasia, c.razao_social) as cliente_nome, m.papel, m.usuario_id, u.nome as usuario_nome, m.efeito,
-                  m.autor_id, a.nome as autor_nome, m.motivo
+                  m.autor_id, a.nome as autor_nome, m.motivo, o.usuario_id as outro_usuario_id, ou.nome as outro_usuario_nome
              from core.carteira_movimento m
+             left join lateral (
+               select x.usuario_id from core.carteira_movimento x
+                where x.operacao_id = m.operacao_id and x.cliente_id = m.cliente_id and x.papel = m.papel and x.efeito <> m.efeito and x.deleted_at is null
+                order by x.ocorrido_em desc, x.id limit 1
+             ) o on true
+             left join core.usuario ou on ou.id = o.usuario_id
              left join core.cliente c on c.id = m.cliente_id
              left join core.usuario u on u.id = m.usuario_id
              left join core.usuario a on a.id = m.autor_id

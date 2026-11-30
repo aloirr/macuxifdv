@@ -45,6 +45,7 @@ import {
   superiorDoPedidoAntigo,
   type PessoaHierarquia,
   validarAlmocoDoUsuario,
+  emailDoCadastro,
   validarDadosDeUsuario,
   faltasNaSenha,
   gerarSenhaTemporaria,
@@ -381,7 +382,13 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
     executar: async (ctx): Promise<CriarUsuarioResposta> => {
       const c = ctx.corpo;
       recusarCodigoFdv(c);
-      const email = normalizarEmail(c.email);
+      const novoId = randomUUID();
+      const acessaPedido = c.acessa_sistema ?? true;
+      // RN-CORE-85: sem acesso ao sistema, e-mail e senha são opcionais na criação (e-mail técnico e senha sorteada que ninguém conhece)
+      const emailDoNovo = emailDoCadastro({ email: c.email, acessa_sistema: acessaPedido, id: novoId });
+      if (emailDoNovo.erro) throw dadosInvalidos([{ campo: 'email', mensagem: emailDoNovo.erro }]);
+      if (c.senha === undefined && acessaPedido) throw dadosInvalidos([{ campo: 'senha', mensagem: 'Informe a senha inicial do usuário.' }]);
+      const email = emailDoNovo.email;
       const nome = c.nome.trim();
       const externalId = c.external_id?.trim() ?? null;
       const codigosPedidos = c.perfis ?? (c.perfil ? [c.perfil] : []);
@@ -394,9 +401,10 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       const almocoInicio = c.almoco_inicio_min ?? null;
       const almocoFim = c.almoco_fim_min ?? null;
       recusarAlmocoInvalido(almocoInicio, almocoFim);
-      const fraca = validarSenhaInicial(c.senha, email);
-      if (fraca) throw new ErroRegraNegocio(CODIGOS_USUARIO.senhaFraca, fraca, { faltas: faltasNaSenha(c.senha) });
-      const senhaHash = await hashSenha(c.senha);
+      const senhaInicial = c.senha ?? randomBytes(24).toString('base64url');
+      const fraca = c.senha === undefined ? null : validarSenhaInicial(senhaInicial, email);
+      if (fraca) throw new ErroRegraNegocio(CODIGOS_USUARIO.senhaFraca, fraca, { faltas: faltasNaSenha(senhaInicial) });
+      const senhaHash = await hashSenha(senhaInicial);
       try {
         return await ctx.comTenant(async (db, tx) => {
           await exigirEquipe(db, c.equipe_id);
@@ -432,7 +440,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
             modelo: 'acesso_inicial',
             usuario_id: id,
             para: email,
-            dados: { nome, empresa_nome: empresa.nome, login: email, senha: c.senha, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, id, principal)) },
+            dados: { nome, empresa_nome: empresa.nome, login: email, senha: senhaInicial, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, id, principal)) },
             chave_idempotencia: `${id}:acesso`,
           });
           await auditar(db, ctx, { acao: 'usuario.criar', entidade: 'usuario', entidadeId: id, antes: null, depois: { perfil: principal, perfis: escolhidos.map((x) => x.codigo), cargo, equipe_id: c.equipe_id, superior_id: superior, acessa_sistema: acessa, filial_cadastro_id: filiais.cadastro, filial_venda_ids: filiais.venda, ativo: c.ativo, external_id: externalId, desconto_limita_item: c.desconto_limita_item, desconto_limita_pedido: c.desconto_limita_pedido, desconto_maximo_pedido_permil: c.desconto_maximo_pedido_permil, senha_definida: true, trocar_senha: true, email: envio } });
