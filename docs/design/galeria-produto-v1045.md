@@ -17,6 +17,7 @@
 | `06-bko-ordenar.png` (1366) e `-390` | Arrastar uma foto: a vaga tracejada mostra onde ela vai entrar; a foto arrastada é anunciada como "Foto 4 de 5, arrastando" |
 
 ## App (Campo e Gestão), ficha do produto
+- O cabeçalho da ficha segue o atual ("980 · Travex · **PAF.1434**"); a T-0205 não muda o cabeçalho.
 - A galeria fica no topo do corpo da ficha (largura toda, 4:3, raio 16, borda `line`, fundo `surface`). A foto aparece inteira, sem recorte. Na ordem 1 fica a principal.
 - Deslizar para o lado troca a foto. O indicador fica no canto de baixo à direita, como uma pílula `ink` a 78% com o texto em branco 14/600: "n de N". Ele só aparece quando há 2 fotos ou mais.
 - Tocar na foto abre o visor (`app/foto.tsx`), com o topo só com ✕ e "n de N" à direita (sem passar `titulo` e `subtitulo`: a ficha já mostra nome e código) e o deslizar entre as fotos. Não há setas no visor, e o zoom por pinça continua como hoje. Fechar volta para a ficha na mesma foto.

@@ -9,6 +9,7 @@ const AQUI = dirname(fileURLToPath(import.meta.url));
 const PRONTO = `<script>document.fonts.ready.then(()=>{document.body.dataset.info='{"conflitos":[]}';document.body.dataset.pronto='1'})</script>`;
 const NOME = 'Pastilha de freio dianteira Gol G5';
 const COD = '980';
+const COD_PROD = 'PAF.1434';
 const LOGO = '../../../marca/ativos/2026-11-12-v1/macuxi-logo-negativo-grafite.svg';
 
 // ---------- fotos fictícias do produto (SVG, fundo claro de estúdio) ----------
@@ -65,7 +66,7 @@ body{font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;background
 function ficha(titulo, galeria) {
   const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>T-0205 · App · ${titulo}</title><style>${CSS_APP}</style><body>
 <div class="st"><span>09:40</span><span>4G 80%</span></div>
-<div class="fx"><span class="v">${I.voltar} Catálogo</span><h1>${NOME}</h1><span class="s"><b>${COD}</b> · Travex</span><span class="s">PC · EAN 7891234500980</span></div>
+<div class="fx"><span class="v">${I.voltar} Catálogo</span><h1>${NOME}</h1><span class="s">980 · Travex · <b>${COD_PROD}</b></span><span class="s">PC · EAN 7891234500980</span></div>
 <div class="corpo">
 ${galeria}
 <div class="cx"><div><div class="rot">Preço</div><div class="preco">R$ 86,40</div></div><div class="est"><span class="ce">Estoque: 17</span><span class="sec">Por filial</span></div></div>
