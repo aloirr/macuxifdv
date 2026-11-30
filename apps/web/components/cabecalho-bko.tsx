@@ -114,7 +114,7 @@ export function CabecalhoBko({
         </p>
         {trilha.length > 0 && <Trilha niveis={trilha} />}
       </div>
-      {/* encaixe do sino (T-0217): vazio por enquanto, sem ocupar largura */}
+      {/* sino (T-0217): sem sessão fica vazio e não ocupa largura */}
       <div data-testid="cabecalho-bko.sino" className="shrink-0 empty:hidden">
         {sino}
       </div>

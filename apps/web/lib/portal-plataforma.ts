@@ -9,6 +9,7 @@
  *   vem de um link ("Abrir" na lista de Empresas e a ficha antiga `/config/empresas/<id>`).
  * Tudo puro (o armazenamento recebe o `Storage` por parâmetro), para teste.
  */
+import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
@@ -147,6 +148,7 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
       { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
       { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
       { href: CAMINHO_FRASES_CARGA, rotulo: 'Frases da carga', testId: 'portal.menu.frases-carga' },
+      { href: CAMINHO_COMUNICADOS, rotulo: 'Comunicados', testId: 'portal.menu.comunicados' },
     ],
   },
 ];

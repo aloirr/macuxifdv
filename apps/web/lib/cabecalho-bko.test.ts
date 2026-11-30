@@ -66,8 +66,9 @@ describe('trilhaDoMenu', () => {
     expect(trilhaDoMenu(GRUPOS, '/clientes', '/clientes/123')).toEqual([{ rotulo: 'Cadastros' }, { rotulo: 'Clientes' }]);
   });
 
-  it('Início do BKO (fora do menu) = 1 nível', () => {
+  it('Início do BKO e Notificações (fora do menu) = 1 nível', () => {
     expect(trilhaDoMenu(GRUPOS, null, '/bko')).toEqual([{ rotulo: 'Início' }]);
+    expect(trilhaDoMenu(GRUPOS, null, '/bko/notificacoes')).toEqual([{ rotulo: 'Notificações' }]);
   });
 
   it('grupo de 1 item com o mesmo nome = 1 nível', () => {
