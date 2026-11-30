@@ -203,8 +203,9 @@ function montar(parametro: unknown = SO_FIXOS) {
       const falta = exigirObrigatorios();
       if (falta) return falta;
       // RN-CORE-78 (`decidirDocumentoDuplicado`): recusado do mesmo CPF/CNPJ sai com deleted_at e o novo herda a revisão; pendente/aprovado = 409
+      // T-0203: documento nulo (cadastro incompleto) não colide; a unicidade só vale com documento (índice parcial do banco)
       const iguais = vivos()
-        .filter((g) => g.p.documento === p.documento)
+        .filter((g) => p.documento !== null && g.p.documento === p.documento)
         .map((g) => ({
           id: g.p.id,
           status_cadastro: servidor.decisao.get(g.p.id)?.status ?? ('pendente' as const),
@@ -236,7 +237,7 @@ function montar(parametro: unknown = SO_FIXOS) {
     }
     const falta = exigirObrigatorios();
     if (falta) return falta;
-    if (vivos().some((g) => g.p.id !== p.id && g.p.documento === p.documento))
+    if (vivos().some((g) => g.p.id !== p.id && p.documento !== null && g.p.documento === p.documento))
       return rejeitar(i.id, 'DOCUMENTO_JA_CADASTRADO');
     atual!.p = p;
     atual!.revisao = d.revisao;
@@ -667,6 +668,68 @@ describe('v1.0.30 pré-cadastro no Campo: offline → fila → ERP (motor real)'
     expect(await t.lista()).toEqual([
       { id: ID, nome: 'Mercado Boa Vista', situacao: 'em_dia', selo: null, motivo: null, status: 'aprovado' },
     ]);
+  });
+});
+
+describe('T-0203 pré-cadastro sem CNPJ/CPF no Campo (RN-CORE-17 e RN-CORE-79; regras de 30/11)', () => {
+  it('(1) offline: dois clientes sem CPF/CNPJ são salvos com documento nulo, sobem na reconexão sem colidir e aparecem como "Aguardando ERP"', async () => {
+    const t = montar();
+    await t.sincronizar();
+    const SEM_DOC = { razao_social: 'Mercado Sem Documento', telefone: '(92) 99999-0000' };
+    expect(await t.salvar(SEM_DOC, ID)).toEqual({ ok: true, id: ID });
+    expect(
+      await t.salvar({ ...SEM_DOC, razao_social: 'Feira Sem Documento', documento: '' }, ID_NOVO),
+    ).toEqual({
+      ok: true,
+      id: ID_NOVO,
+    });
+    expect(t.motor.estado().fila.map((i) => [i.id, (i.payload as { documento: unknown }).documento])).toEqual(
+      [
+        [ID, null],
+        [ID_NOVO, null],
+      ],
+    );
+    expect(await t.sincronizar(), t.motor.estado().erro ?? '').toBe(true);
+    expect(t.motor.estado().fila).toEqual([]);
+    expect(t.vivos().map((g) => [g.p.id, g.p.documento, g.revisao])).toEqual([
+      [ID, null, 1],
+      [ID_NOVO, null, 1],
+    ]);
+    expect((await t.lista()).map((l) => [l.id, l.situacao, l.selo]).sort()).toEqual(
+      [
+        [ID, 'pre_cadastro', ROTULO_AGUARDANDO_ERP],
+        [ID_NOVO, 'pre_cadastro', ROTULO_AGUARDANDO_ERP],
+      ].sort(),
+    );
+    // "Já é cliente" (novo-cliente.tsx) não acusa o documento vazio contra os clientes sem documento da carteira
+    expect(
+      clienteComDocumento(await t.motor.linhas<ClienteSync & LinhaSync>('cliente'), '', U(3)),
+    ).toBeNull();
+  });
+
+  it('(2) offline, sem a linha do parâmetro (padrão da RN-CORE-16): sem CPF/CNPJ os demais campos seguem obrigatórios; o documento não', async () => {
+    const t = montar(null);
+    await t.sincronizar();
+    const r = await t.salvar({ razao_social: 'Mercado Sem Documento' });
+    expect(r.ok).toBe(false);
+    const erros = (r as { erros: Record<string, string> }).erros;
+    expect(Object.keys(erros).sort()).toEqual(['bairro', 'cep', 'cidade', 'logradouro', 'numero', 'uf']);
+    expect(t.motor.estado().fila).toEqual([]);
+  });
+
+  it('(3) offline: CPF/CNPJ preenchido com dígito inválido não entra na fila, mesmo com a lista só com os fixos', async () => {
+    const t = montar();
+    await t.sincronizar();
+    for (const [documento, mensagem] of [
+      ['11.222.333/0001-80', 'CNPJ inválido'],
+      ['529.982.247-24', 'CPF inválido'],
+    ] as const) {
+      expect(await t.salvar({ razao_social: 'Mercado', documento })).toEqual({
+        ok: false,
+        erros: { documento: mensagem },
+      });
+    }
+    expect(t.motor.estado().fila).toEqual([]);
   });
 });
 
