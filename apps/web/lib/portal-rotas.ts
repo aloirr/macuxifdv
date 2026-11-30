@@ -10,6 +10,7 @@ import {
   rotaOcultarMarcaMacuxi,
   rotaPortalAssinatura,
   ROTA_PORTAL_CNPJ,
+  ROTA_PORTAL_COMUNICADOS,
   ROTA_PORTAL_EMPRESA_COM_PLANO,
   ROTA_PORTAL_FRASES_CARGA,
   ROTA_PORTAL_PLANOS,
@@ -21,6 +22,8 @@ export const semV1 = (caminho: string) => caminho.replace(/^\/v1(?=\/)/, '');
 
 /** T-0181: a rota das frases vem do SDK (com o `/v1`). */
 const FRASES_CARGA = semV1(ROTA_PORTAL_FRASES_CARGA);
+/** T-0217: comunicados do sino do BKO (rota do SDK, com o `/v1`). */
+const COMUNICADOS = semV1(ROTA_PORTAL_COMUNICADOS);
 
 export const ROTAS_PORTAL = {
   // Core: acesso ao portal só com e-mail e senha (T-0093; ADR 0031). `login` é pública; `empresa`, `renovar` e `sair` levam o token.
@@ -49,6 +52,12 @@ export const ROTAS_PORTAL = {
   /** T-0181: frases da tela de carga do app, só o time da Macuxi (o admin do cliente recebe 403). Sem DELETE. */
   frasesCarga: FRASES_CARGA,
   fraseCarga: (id: string) => `${FRASES_CARGA}/${encodeURIComponent(id)}`,
+  /**
+   * T-0217 (RN-CORE-95): comunicados do sino do BKO, só o time da Macuxi (o admin do cliente recebe 403). `GET` lista e `POST`
+   * publica; no `:id` (o `publicacao_id`), `PATCH` corrige título, texto e link e `DELETE` retira (204).
+   */
+  comunicados: COMUNICADOS,
+  comunicado: (id: string) => `${COMUNICADOS}/${encodeURIComponent(id)}`,
   /**
    * T-0182: nome fantasia e resumo da logo (`MarcaEmpresaSchema`; `PUT` com `GravarNomeFantasiaSchema`). Logo: `GET` (bytes),
    * `PUT` (bytes crus PNG/JPEG) e `DELETE`. Ler: time da Macuxi e admin do cliente (a própria); gravar: só o time da Macuxi.

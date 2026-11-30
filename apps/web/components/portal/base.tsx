@@ -17,6 +17,7 @@ import { identidadeDoPortal } from '@/lib/menu-usuario';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
 import { houveUsoRecente, MODO_PORTAL_FALSO, registrarUso, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
 import { CAMINHO_DIAGNOSTICOS } from '@/lib/portal-diagnosticos';
+import { CAMINHO_COMUNICADOS } from '@/lib/portal-comunicados';
 import { CAMINHO_FRASES_CARGA } from '@/lib/portal-frases-carga';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal } from '@/lib/portal';
 import {
@@ -204,13 +205,14 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
 }
 
 /**
- * Itens do cabeçalho do time da Macuxi (T-0158: "Diagnósticos" ao lado de "Empresas"; T-0181: "Frases da carga" depois);
+ * Itens do cabeçalho do time da Macuxi (T-0158: "Diagnósticos" ao lado de "Empresas"; T-0181: "Frases da carga" depois; T-0217: "Comunicados");
  * o admin do cliente não vê nenhum.
  */
 export const MENU_TIME_MACUXI = [
   { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
   { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
   { href: CAMINHO_FRASES_CARGA, rotulo: 'Frases da carga', testId: 'portal.menu.frases-carga' },
+  { href: CAMINHO_COMUNICADOS, rotulo: 'Comunicados', testId: 'portal.menu.comunicados' },
 ] as const;
 
 /**

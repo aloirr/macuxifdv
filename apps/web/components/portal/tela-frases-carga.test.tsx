@@ -49,7 +49,7 @@ const frase = (numero: number, ativa = true, texto = `Frase ${numero}.`): FraseC
 
 describe('regras da tela', () => {
   it('menu: "Frases da carga" depois de "Diagnósticos"; item ativo pelo caminho', () => {
-    expect(MENU_TIME_MACUXI.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga']);
+    expect(MENU_TIME_MACUXI.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga', 'Comunicados']);
     expect(itemAtivoDoMenu('/frases-carga')).toBe('/config/frases-carga');
     expect(itemAtivoDoMenu('/config/frases-carga')).toBe('/config/frases-carga');
   });

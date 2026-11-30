@@ -59,6 +59,7 @@ import { encerrarSessao, pedirTrocaDeSenha, salvarSessaoReal, useSessao, type Us
 import { useUrlDoBlob } from '@/lib/url-do-blob';
 import { CabecalhoBko } from './cabecalho-bko';
 import { CHAVE_MINHA_FILIAL, EscolherFilial } from './escolher-filial';
+import { SinoBko } from './notificacoes-bko';
 import { MenuUsuario, type PedidoDeTroca, type TrocaDeSenhaNoMenu } from './menu-usuario';
 import { SessaoSemConexao } from './sessao-sem-conexao';
 
@@ -511,7 +512,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col bg-ground md:flex-row">
       {/* menu lateral (desktop): a lista ocupa o espaço entre a marca e o rodapé; o menu em si não rola */}
       {/* T-0216: cabeçalho fixo (64 px) com a marca, a data, a trilha, o sino e o menu do usuário; o menu e o miolo descem 64 px */}
-      <CabecalhoBko empresa={company} logoCliente={logoCliente} fuso={fuso} trilha={trilhaDoMenu(grupos, ativo, pathname)} menuUsuario={menuUsuario} />
+      <CabecalhoBko empresa={company} logoCliente={logoCliente} fuso={fuso} trilha={trilhaDoMenu(grupos, ativo, pathname)} menuUsuario={menuUsuario} sino={entraEm('bko', perfil) ? <SinoBko fuso={fuso} /> : null} />
       <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 mt-16 hidden h-[calc(100vh-4rem)] w-[240px] shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
         <MenuLateral grupos={grupos} ativo={ativo} />
       </nav>

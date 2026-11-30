@@ -5,6 +5,7 @@
 import { DEFAULT_TZ } from '@macuxi/ui/web';
 
 import type { GrupoMenuBko } from './menu-bko';
+import { PAGINA_NOTIFICACOES } from './notificacoes-bko';
 import { INICIO_DO_BKO } from './portal';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'] as const;
@@ -55,12 +56,16 @@ export interface NivelDaTrilha {
 
 /**
  * Trilha da tela a partir do menu: "Grupo › Tela", com o grupo levando à 1ª tela dele (sem link quando ela é a atual). Grupo com o
- * mesmo nome da tela (ex.: "Trade › Trade") fica com 1 nível. Início do BKO (fora do menu) = "Início"; outra tela fora do menu, sem trilha.
+ * mesmo nome da tela (ex.: "Trade › Trade") fica com 1 nível. Início do BKO (fora do menu) = "Início"; "Ver todas" do sino = "Notificações"; outra tela fora do menu, sem trilha.
  */
 export function trilhaDoMenu(grupos: readonly GrupoMenuBko[], ativo: string | null, pathname: string): NivelDaTrilha[] {
   const grupo = ativo === null ? undefined : grupos.find((g) => !g.bloqueado && g.itens.some((i) => i.href === ativo));
   const item = grupo?.itens.find((i) => i.href === ativo);
-  if (!grupo || !item) return pathname === INICIO_DO_BKO ? [{ rotulo: 'Início' }] : [];
+  if (!grupo || !item) {
+    if (pathname === INICIO_DO_BKO) return [{ rotulo: 'Início' }];
+    // T-0217: "Ver todas" do sino (fora do menu)
+    return pathname === PAGINA_NOTIFICACOES ? [{ rotulo: 'Notificações' }] : [];
+  }
   if (grupo.titulo.localeCompare(item.label, 'pt-BR', { sensitivity: 'base' }) === 0) return [{ rotulo: item.label }];
   const primeira = grupo.itens[0];
   const nivelDoGrupo: NivelDaTrilha = primeira && primeira.href !== item.href ? { rotulo: grupo.titulo, href: primeira.href } : { rotulo: grupo.titulo };

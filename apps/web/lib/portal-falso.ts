@@ -86,6 +86,7 @@ import { localIsoDate } from '@macuxi/comum/fuso';
 import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
 
 import { CADASTRO_FALSO_M, responderCadastroFalso, zerarCadastroFalso } from './portal-falso-cadastro';
+import { COMUNICADO_FALSO_M, responderComunicadosFalsos, zerarComunicadosFalsos } from './portal-falso-comunicados';
 import { MONITOR_FALSO_M, responderMonitorFalso } from './portal-falso-monitor';
 import { responderZerarFalso, ZERAR_FALSO_M } from './portal-falso-zerar';
 import { fichaExemplo, PLANOS_EXEMPLO } from './portal-planos.fixture';
@@ -851,6 +852,13 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
   const mFrase = FRASE_M.exec(caminho);
   if (mFrase) return responderFrases(metodo, decodeURIComponent(mFrase[1] ?? ''), sessao, corpo);
 
+  // ---------- comunicados do sino do BKO (T-0217)
+  const mComunicado = COMUNICADO_FALSO_M.exec(caminho);
+  if (mComunicado) {
+    const ativas = e.empresas.filter((x) => !excluida(x) && x.status === 'ativo').map((x) => x.id);
+    return responderComunicadosFalsos(metodo, mComunicado[1] ? decodeURIComponent(mComunicado[1]) : undefined, { superAdmin: sessao.tipo === 'super_admin', ativas }, corpo);
+  }
+
   // ---------- empresas
   if (rota === `GET ${ROTAS_PORTAL.empresas}`) {
     const vivas = e.empresas.filter((x) => !excluida(x)).map(resumoDaEmpresa);
@@ -1006,6 +1014,7 @@ export function zerarModoFalso() {
   adminsSemeados = false;
   redefinicoesFalsas.clear();
   frasesFalsas.clear();
+  zerarComunicadosFalsos();
   zerarCadastroFalso();
   gravar(vazio());
 }
