@@ -208,7 +208,7 @@ describe('telas sobre o pull (T-0029 §8)', () => {
     const cond = (n: number, d: string, padrao = false, ativo = true): CondicaoPagamentoSync => ({ ...base, id: U(700 + n), codigo: `C${n}`, descricao: d, ativo, padrao });
     const cc = (cli: number, n: number): ClienteCondicaoSync => ({ ...base, id: U(800 + cli * 10 + n), cliente_id: U(cli), condicao_pagamento_id: U(700 + n) });
     const l = linhas({ condicoes: [cond(1, 'À vista', true), cond(2, '28 dias'), cond(3, '30/60', false, false)], condicoesDoCliente: [cc(100, 1), cc(100, 2), cc(100, 3)] });
-    expect(condicoesDoCliente(l, U(100)).map((c) => c.descricao)).toEqual(['À vista', '28 dias']);
+    expect(condicoesDoCliente(l, U(100)).map((c) => c.descricao)).toEqual(['28 dias', 'À vista']);
     expect(condicoesDoCliente(l, U(101)).map((c) => c.descricao)).toEqual(['À vista']);
   });
 

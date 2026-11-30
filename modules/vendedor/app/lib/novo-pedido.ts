@@ -5,6 +5,7 @@
  */
 import type { Product } from '@macuxi/catalogo/contracts';
 import { cnpjValido } from '@macuxi/comum';
+import { compararRotuloMenu } from '@macuxi/platform-sdk';
 import type { DiscountPolicy as AlcadaApi, PedidoPush } from '../../contracts';
 import type { NivelAprovacao } from '../../domain/aprovacao';
 import { checkDiscount, clampPct, type DiscountPolicy } from '../../domain/order';
@@ -399,7 +400,7 @@ export interface TransportadoraDaTela {
 }
 
 export function transportadorasAtivas(l: readonly TransportadoraDaTela[]): TransportadoraDaTela[] {
-  return l.filter((t) => t.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return l.filter((t) => t.ativo).sort((a, b) => compararRotuloMenu(a.nome, b.nome));
 }
 
 /** T-0165 (RN-VEN-16): a folha "Transportadora" procura no nome, sem acento e sem caixa; busca vazia traz todas (já em ordem alfabética). */

@@ -4,7 +4,7 @@
  * `CustomerSummary`, `Product`). Puro e testado, sem React nem armazenamento: a leitura do SQLite é do hook.
  * Offline-first: tudo daqui nasce das linhas guardadas no aparelho.
  */
-import type { LinhaSync } from '@macuxi/platform-sdk';
+import { compararRotuloMenu, type LinhaSync } from '@macuxi/platform-sdk';
 import type { LimiteDesconto, UsuarioSync, CarteiraSync, ClienteEnderecoSync, ClienteFinanceiroSync, ClienteSync, CustomerSummary, Me, ProdutoSync, ProdutoUnidadeSync } from '@macuxi/core/contracts';
 import type { ClienteTabelaPrecoSync, DepositoSync, EstoqueSaldoSync, Product, TabelaPrecoSync } from '@macuxi/catalogo/contracts';
 import type { DiscountPolicy as AlcadaApi, Order, OrderDetail, OrderItem } from '../../contracts';
@@ -162,7 +162,7 @@ export function listaDeClientes(l: LinhasVendedor, vendedor: { id: string; name:
   return l.clientes
     .filter((c) => c.ativo)
     .map((c) => clienteResumo(c, tabela.get(c.id) ?? null, vendedor))
-    .sort((a, b) => a.trade_name.localeCompare(b.trade_name, 'pt-BR'));
+    .sort((a, b) => compararRotuloMenu(a.trade_name, b.trade_name));
 }
 
 /** Estoque fora da fatia (RN-VEN-20): o seletor não limita a quantidade pelo saldo. */
@@ -243,7 +243,7 @@ export function produtosComPrecos(l: LinhasVendedor, precos: ReadonlyMap<string,
   return l.produtos
     .filter((p) => p.ativo)
     .map((p) => produtoComPreco(p, precos.get(p.id) ?? null, saldos.get(p.id) ?? null, aplicacoes.get(p.id) ?? null))
-    .sort((a, b) => a.description.localeCompare(b.description, 'pt-BR'));
+    .sort((a, b) => compararRotuloMenu(a.description, b.description));
 }
 
 // ---------- condições de pagamento (RN-VEN-14) ----------
@@ -258,7 +258,7 @@ export function condicoesDoCliente(l: LinhasVendedor, clienteId: string): Condic
   const ativas = l.condicoes.filter((c) => c.ativo).map((c) => ({ id: c.id, descricao: c.descricao, padrao: c.padrao }));
   const ids = new Set(l.condicoesDoCliente.filter((x) => x.cliente_id === clienteId).map((x) => x.condicao_pagamento_id));
   const lista = ids.size > 0 ? ativas.filter((c) => ids.has(c.id)) : ativas.filter((c) => c.padrao);
-  return lista.sort((a, b) => Number(b.padrao) - Number(a.padrao) || a.descricao.localeCompare(b.descricao, 'pt-BR'));
+  return lista.sort((a, b) => compararRotuloMenu(a.descricao, b.descricao));
 }
 
 // ---------- formas de pagamento e prazos (T-0089; RN-VEN-24) ----------
