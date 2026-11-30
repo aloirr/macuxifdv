@@ -5,16 +5,14 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ROTULO_PERFIL, type ModuloId } from '@macuxi/platform-sdk';
 import { usePode } from '@macuxi/platform-sdk/react';
-import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, CampoSenha, ConfirmarExclusao, Dialog, ErrorBlock, IconeModulo, JanelaCadastro, ListaCadastro, LoadingBlock, Notice, PainelAba, RegrasDaSenha, SelectField, textoDeSalvo, useToast, rotuloDoPerfil, type AcaoDoMenu, type ColunaDaTabela, type IdDoModulo } from '@macuxi/ui/web';
-import { FiliaisListaSchema, CriarUsuarioRespostaSchema, DesbloquearUsuarioRespostaSchema, LicencasEstadoSchema, RedefinirSenhaRespostaSchema, UsuarioListaRespostaSchema, VincularErpRespostaSchema, SENHA_MIN_CARACTERES, mensagemDaSenha, type HorarioAlmoco, type LicencasEstado, type UsuarioItem } from '../../../contracts';
+import { api, errorMessage, ApiRequestError } from '@macuxi/platform-sdk/web';
+import { Badge, Button, CampoSenha, ConfirmarExclusao, Dialog, ErrorBlock, JanelaCadastro, ListaCadastro, LoadingBlock, Notice, PainelAba, RegrasDaSenha, SelectField, textoDeSalvo, useToast, rotuloDoPerfil, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { FiliaisListaSchema, CriarUsuarioRespostaSchema, DesbloquearUsuarioRespostaSchema, LicencasEstadoSchema, RedefinirSenhaRespostaSchema, SuperioresPossiveisRespostaSchema, UsuarioListaRespostaSchema, VincularErpRespostaSchema, SENHA_MIN_CARACTERES, mensagemDaSenha, type HorarioAlmoco, type LicencasEstado, type UsuarioItem } from '../../../contracts';
 import { efetivosPelasDependencias } from '../../../domain/licencas';
 import {
   acaoDeSenha,
   codigoErpParaLista,
-  codigoFdvParaLista,
   corpoDeVinculoErp,
-  emailParaLista,
   podeVincularErp,
   provisoriosParaVincular,
   textoDaOpcaoDoProvisorio,
@@ -38,7 +36,6 @@ import {
   formularioDoUsuario,
   formularioNovo,
   type FormularioUsuario,
-  opcoesDeChefia,
   pessoasDaLista,
   seloDoUsuario,
   type SeloDoUsuario,
@@ -60,9 +57,11 @@ import {
 import { avisoSemFilial, erroDaFilialCadastro, estaSemFilial, filiaisEmOrdem, filtrarPorFilial, FILTRO_FILIAL_SEM, mostraColunaFilial, nomeDaFilialDe, SELO_SEM_FILIAL } from '../../lib/filial-usuario';
 import { regrasDoCargo } from '../../../domain/cargos';
 import { modulosExibiveis, mudancasDeExcecoes, removidosDoFormulario } from '../../lib/acesso';
-import { efetivosDoUsuario } from '../../lib/licencas';
 import { lerPerfilOpcoesV2, useMe } from '../../lib/queries';
 import { perfilTemEndereco } from '../../../domain/base-vendedor';
+import { erroDoServidorNoCampo, gerenteHerdadoNaTela, opcoesComOAtual, opcoesDeSuperior, semAcesso, temCarteira, type ErroNoCampo } from '../../lib/hierarquia-usuario';
+import { TransferirCarteiraJanela } from '../carteira/transferir-carteira-janela';
+import { AbaCarteira } from './aba-carteira';
 import { AbaDados } from './aba-dados';
 import { AbaEquipe } from './aba-equipe';
 import { AbaModulos } from './aba-modulos';
@@ -73,15 +72,6 @@ const ID_DAS_ABAS = 'usuarios-janela';
 
 /** `form` é a janela de cadastro; `ativo` e `senha` são os diálogos pequenos (Inativar, Redefinir senha ou Enviar acesso). */
 type Modal = { tipo: 'form'; usuario: UsuarioItem | null } | { tipo: 'ativo'; usuario: UsuarioItem } | { tipo: 'senha'; usuario: UsuarioItem } | null;
-
-/** Ícone do módulo na coluna "Módulos", com o nome para leitor de tela e dica (nome e ícone de `modulos.tsx`, §P10). */
-function IconeComNome({ id, nome }: { id: IdDoModulo; nome: string }) {
-  return (
-    <span role="img" aria-label={nome} title={nome} className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-ground text-ink">
-      <IconeModulo id={id} size={18} />
-    </span>
-  );
-}
 
 /**
  * Tela "Usuários" do BKO (RF-CORE-02; T-0067; T-0094; T-0213, padrão de cadastro): lista com busca e filtros, "Editar" e "Ações ▾" no fim da linha
@@ -103,6 +93,7 @@ export function UsuariosConteudo() {
   const podeSenha = usePode('senha.redefinir');
   const podeDesbloquear = usePode('usuario.desbloquear');
   const podeFilial = usePode('usuario.filial_editar');
+  const podeCarteira = usePode('carteira.editar');
   const fuso = useMe().data.tenant.timezone;
   const [agora, setAgora] = useState(() => new Date());
   const [anuncio, setAnuncio] = useState('');
@@ -120,6 +111,10 @@ export function UsuariosConteudo() {
   const [desmarcados, setDesmarcados] = useState<ReadonlySet<string>>(new Set());
   const [tentou, setTentou] = useState(false);
   const [erroApi, setErroApi] = useState<string | null>(null);
+  // T-0214: erro do servidor que pertence a um campo (superior, acesso ou e-mail), mostrado nele
+  const [erroCampo, setErroCampo] = useState<ErroNoCampo | null>(null);
+  // T-0214: "Transferir carteira" aberto do "Ações ▾" da linha
+  const [transferir, setTransferir] = useState<UsuarioItem | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
   const [senhaVisivel, setSenhaVisivel] = useState(false);
   // e-mail que não saiu: a senha aparece UMA vez, da memória da tela, e some ao fechar o aviso ou sair da página
@@ -146,17 +141,19 @@ export function UsuariosConteudo() {
   const q = params.get('q') ?? '';
   const perfil = params.get('perfil') ?? '';
   const situacao = params.get('situacao') ?? '';
+  const acesso = params.get('acesso') ?? '';
   const filialFiltro = params.get('filial') ?? '';
   const provisorios = params.get('provisorios') === '1';
   const [busca, setBusca] = useState(q);
 
   const lista = useQuery({
-    queryKey: ['core', 'usuarios', q, perfil, situacao, provisorios],
+    queryKey: ['core', 'usuarios', q, perfil, situacao, acesso, provisorios],
     queryFn: async () => {
       const qs = new URLSearchParams();
       if (q) qs.set('q', q);
       if (perfil) qs.set('perfil', perfil);
       if (situacao) qs.set('ativo', situacao === 'ativo' ? 'true' : 'false');
+      if (acesso) qs.set('acessa_sistema', acesso === 'com' ? 'true' : 'false');
       if (provisorios) qs.set('provisorio', 'true');
       const resposta = UsuarioListaRespostaSchema.parse(await api(`/core/usuarios${qs.size ? `?${qs.toString()}` : ''}`));
       if (resposta.almoco_padrao) setPadraoDaLista(resposta.almoco_padrao);
@@ -218,6 +215,7 @@ export function UsuariosConteudo() {
   const fechar = () => {
     setModal(null);
     setErroApi(null);
+    setErroCampo(null);
     setTentou(false);
     setNovaSenha('');
     setSenhaVisivel(false);
@@ -244,10 +242,18 @@ export function UsuariosConteudo() {
     return concluir(null);
   };
 
+  const editando = modal?.tipo === 'form' ? modal.usuario : null;
   /** Módulos do perfil escolhido (perfil_modulo, RN-CORE-01) e os efetivos do formulário. */
   const perfilEscolhido = opcoesDePerfil.find((p) => p.codigo === form.perfis[0]);
   const cargo = perfilEscolhido?.cargo ?? null;
   const regras = regrasDoCargo(cargo);
+  // RN-CORE-83: candidatos pelo cargo, sem o próprio e sem os subordinados dele (a API tira, para não haver ciclo)
+  const superioresQ = useQuery({
+    queryKey: ['core', 'usuarios', 'superiores-possiveis', cargo, editando?.id ?? ''],
+    queryFn: async () => SuperioresPossiveisRespostaSchema.parse(await api('/core/usuarios/superiores-possiveis', { query: { cargo: cargo ?? '', usuario_id: editando?.id } })).itens,
+    enabled: modal?.tipo === 'form' && cargo !== null,
+  });
+  const superiores = opcoesComOAtual(opcoesDeSuperior(superioresQ.data ?? []), editando?.superior_id ? { id: editando.superior_id, nome: editando.superior_nome } : null);
   const doPerfil: ModuloId[] = licencas && perfilEscolhido ? (licencas.perfis[perfilEscolhido.codigo] ?? []) : [];
   const efetivosDoForm = licencas
     ? efetivosPelasDependencias({
@@ -299,7 +305,15 @@ export function UsuariosConteudo() {
       else await mostrar(res);
       if (r.enderecoFalhou) setErroDaLista('Usuário criado sem o endereço. Abra Editar para informar.');
     },
-    onError: (e) => setErroApi(errorMessage(e)),
+    onError: (e) => {
+      const noCampo = erroDoServidorNoCampo(e instanceof ApiRequestError ? e : null, { superiorEscolhido: superiores.find((s) => s.id === form.superior_id)?.texto.split(' · ')[0] ?? '', usuario: form.nome.trim() });
+      if (noCampo) {
+        setErroCampo(noCampo);
+        setAba(noCampo.campo === 'superior_id' ? 'equipe' : 'dados');
+        return;
+      }
+      setErroApi(errorMessage(e));
+    },
   });
   const alternar = useMutation({
     mutationFn: async (u: UsuarioItem) => api(`/core/usuarios/${u.id}/ativo`, { method: 'PUT', body: { ativo: !u.ativo } }),
@@ -356,6 +370,7 @@ export function UsuariosConteudo() {
   const abrirForm = (u: UsuarioItem | null) => {
     setSemEmail(null);
     setErroApi(null);
+    setErroCampo(null);
     setTentou(false);
     const aberto = u ? formularioDoUsuario(u, padraoAlmoco) : formularioNovo(padraoAlmoco);
     const semExcecao = new Set<string>(u ? (licencas?.usuarios.find((x) => x.id === u.id)?.removidos ?? []) : []);
@@ -392,14 +407,16 @@ export function UsuariosConteudo() {
     abrirForm(achado);
   }, [chaveDoAlvo, dadosProntos]);
 
-  const editando = modal?.tipo === 'form' ? modal.usuario : null;
   const comSenha = (f: FormularioUsuario): FormularioUsuario => (editando ? f : { ...f, senha: f.senha || gerarSenhaNoNavegador() });
   const erros = modal?.tipo === 'form' ? errosDoFormulario(comSenha(form), editando ? 'editar' : 'criar', { cargo, pessoas: pessoasDaLista(ativos) }) : [];
-  const erroDe = (campo: string) => (tentou ? erros.find((e) => e.campo === campo)?.mensagem : undefined);
+  const erroDe = (campo: string) => (erroCampo?.campo === campo ? erroCampo.mensagem : tentou ? erros.find((e) => e.campo === campo)?.mensagem : undefined);
   const ocupado = salvar.isPending || alternar.isPending || redefinir.isPending || vincular.isPending;
-  const upd = (patch: Partial<FormularioUsuario>) => setForm((f) => ({ ...f, ...patch }));
+  const upd = (patch: Partial<FormularioUsuario>) => {
+    setErroCampo(null);
+    setForm((f) => ({ ...f, ...patch }));
+  };
   const comEndereco = editando ? podeEditar && perfilTemEndereco(editando.perfil) : perfilTemEndereco(cargo ?? '');
-  const abas = abasDoUsuario({ endereco: comEndereco, modulos: !!licencas });
+  const abas = abasDoUsuario({ endereco: comEndereco, modulos: !!licencas && form.acessa_sistema, carteira: !!editando && podeCarteira && temCarteira(editando) });
   const abaAtiva = abaValida(aba, abas);
   const alterado = modal?.tipo === 'form' && !!inicial && formularioAlterado(inicial, { form, desmarcados, enderecoMexeu });
 
@@ -419,16 +436,16 @@ export function UsuariosConteudo() {
 
   const itens = filtrarPorFilial(lista.data ?? [], filialFiltro);
   const comColunaFilial = mostraColunaFilial(filialFiltro);
-  const filtrado = !!(q || perfil || situacao || provisorios || filialFiltro);
+  const filtrado = !!(q || perfil || situacao || acesso || provisorios || filialFiltro);
   // um perfil por usuário (0069, R-20261114-153500)
   const rotuloDoPerfilDe = (u: UsuarioItem) => (u.perfis[0] ? rotuloDoPerfil(u.perfis[0].codigo, { nome: u.perfis[0].nome }) : ROTULO_PERFIL[u.perfil]);
-  const supervisores = opcoesDeChefia(ativos, 'supervisor', cargo === 'promotor' ? form.gerente_id : '').filter((u) => u.id !== editando?.id);
-  const gerentes = opcoesDeChefia(ativos, 'gerente').filter((u) => u.id !== editando?.id);
+  const gerenteHerdado = gerenteHerdadoNaTela(form.superior_id, todos ?? []);
 
   /** Ações do "Ações ▾" da linha, na ordem de `acoesDaLinha` (o MenuAcoes põe o perigo por último). */
   const acoesExtrasDe = (u: UsuarioItem): AcaoDoMenu[] => {
-    const { extras } = acoesDaLinha(u, seloDe(u), { editar: podeEditar, desbloquear: podeDesbloquear, senha: podeSenha, desativar: podeDesativar });
+    const { extras } = acoesDaLinha(u, seloDe(u), { editar: podeEditar, desbloquear: podeDesbloquear, senha: podeSenha, desativar: podeDesativar, carteira: podeCarteira });
     return extras.map((id): AcaoDoMenu => {
+      if (id === 'transferir') return { id, rotulo: 'Transferir carteira', aoEscolher: () => setTransferir(u), testId: `usuarios.transferir.${u.id}` };
       if (id === 'desbloquear') return { id, rotulo: desbloqueando(u) ? 'Desbloqueando…' : 'Desbloquear', desligada: desbloqueando(u), aoEscolher: () => desbloquear.mutate({ u, naGaveta: false }), testId: `usuarios.desbloquear.${u.id}` };
       if (id === 'senha')
         return {
@@ -471,6 +488,11 @@ export function UsuariosConteudo() {
                 <Badge tone="neutral">Provisório</Badge>
               </span>
             )}
+            {semAcesso(u) && (
+              <span data-testid={`usuarios.sem-acesso.${u.id}`}>
+                <Badge tone="neutral">Sem acesso</Badge>
+              </span>
+            )}
             {selo && (
               <span data-testid={`usuarios.selo.${u.id}`}>
                 <Badge tone={selo.tom}>{selo.texto}</Badge>
@@ -480,8 +502,8 @@ export function UsuariosConteudo() {
         );
       },
     },
-    { id: 'email', titulo: 'E-mail', prioridade: 2, texto: (u) => emailParaLista(u), celula: (u) => emailParaLista(u) },
     { id: 'perfil', titulo: 'Perfil', prioridade: 2, texto: rotuloDoPerfilDe, celula: rotuloDoPerfilDe },
+    { id: 'superior', titulo: 'Superior imediato', prioridade: 2, texto: (u) => u.superior_nome ?? '—', celula: (u) => <span data-testid={`usuarios.superior.${u.id}`}>{u.superior_nome ?? '—'}</span> },
     ...(comColunaFilial
       ? [
           {
@@ -497,7 +519,7 @@ export function UsuariosConteudo() {
       : []),
     {
       id: 'codigo-erp',
-      titulo: 'Código ERP',
+      titulo: 'Código no ERP',
       prioridade: 3,
       naoQuebra: true,
       texto: (u) => codigoErpParaLista(u),
@@ -506,32 +528,6 @@ export function UsuariosConteudo() {
           {codigoErpParaLista(u)}
         </span>
       ),
-    },
-    {
-      id: 'codigo-fdv',
-      titulo: 'Código FDV',
-      prioridade: 3,
-      naoQuebra: true,
-      texto: (u) => codigoFdvParaLista(u),
-      celula: (u) => (
-        <span className="font-mono" data-testid={`usuarios.codigo-fdv.${u.id}`}>
-          {codigoFdvParaLista(u)}
-        </span>
-      ),
-    },
-    {
-      id: 'modulos',
-      titulo: 'Módulos',
-      prioridade: 3,
-      celula: (u) => {
-        const modulos = licencas ? modulosExibiveis(efetivosDoUsuario(licencas, u.id)) : null;
-        if (modulos === null) return '—';
-        return (
-          <span className="flex flex-wrap gap-1" data-testid={`usuarios.modulos.${u.id}`}>
-            {modulos.length === 0 ? '—' : modulos.map((m) => <IconeComNome key={m.id} id={m.id} nome={m.nome} />)}
-          </span>
-        );
-      },
     },
   ];
 
@@ -593,6 +589,11 @@ export function UsuariosConteudo() {
                   {rotuloDoPerfil(p.codigo, { nome: p.nome })}
                 </option>
               ))}
+            </SelectField>
+            <SelectField label="Acesso" value={acesso} onChange={(e) => set({ acesso: e.target.value })} data-testid="usuarios.filtro-acesso">
+              <option value="">Todos</option>
+              <option value="com">Com acesso</option>
+              <option value="sem">Sem acesso</option>
             </SelectField>
             <SelectField label="Situação" value={situacao} onChange={(e) => set({ situacao: e.target.value })} data-testid="usuarios.filtro-situacao">
               <option value="">Todos</option>
@@ -673,14 +674,14 @@ export function UsuariosConteudo() {
           />
         </PainelAba>
         <PainelAba idBase={ID_DAS_ABAS} id="equipe" ativo={abaAtiva === 'equipe'}>
-          <AbaEquipe form={form} upd={upd} erroDe={erroDe} cargo={cargo} regras={regras} gerentes={gerentes} supervisores={supervisores} ativos={ativos} podeFilial={podeFilial} filiais={filiais} padraoAlmoco={padraoAlmoco} />
+          <AbaEquipe form={form} upd={upd} erroDe={erroDe} regras={regras} superiores={superiores} gerente={gerenteHerdado} podeFilial={podeFilial} filiais={filiais} padraoAlmoco={padraoAlmoco} />
         </PainelAba>
         {comEndereco && (
           <PainelAba idBase={ID_DAS_ABAS} id="endereco" ativo={abaAtiva === 'endereco'}>
             <SecaoEndereco key={editando?.id ?? 'novo'} usuarioId={editando?.id ?? null} registrar={registrarEndereco} aoMexer={aoMexerNoEndereco} />
           </PainelAba>
         )}
-        {licencas && (
+        {licencas && form.acessa_sistema && (
           <PainelAba idBase={ID_DAS_ABAS} id="modulos" ativo={abaAtiva === 'modulos'}>
             <AbaModulos
               modulos={modulosDoForm}
@@ -697,7 +698,14 @@ export function UsuariosConteudo() {
             />
           </PainelAba>
         )}
+        {editando && abas.some((a) => a.id === 'carteira') && (
+          <PainelAba idBase={ID_DAS_ABAS} id="carteira" ativo={abaAtiva === 'carteira'}>
+            <AbaCarteira usuarioId={editando.id} />
+          </PainelAba>
+        )}
       </JanelaCadastro>
+
+      {transferir && <TransferirCarteiraJanela origem={{ id: transferir.id, nome: transferir.nome }} onClose={() => setTransferir(null)} />}
 
       {vinculoAberto && (
         <Dialog

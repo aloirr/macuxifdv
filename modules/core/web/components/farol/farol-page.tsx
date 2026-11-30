@@ -424,7 +424,7 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
                             {c.nome}
                           </Link>
                         </td>
-                        <td className={td}>{c.documento_mascarado ?? '—'}</td>
+                        <td className={`${td} tabular-nums`}>{c.documento_mascarado ?? '—'}</td>
                         <td className={td}>{nomeDe(c.usuario_id)}</td>
                         <td className={td}>{textoDeData(c.ultima_compra_em)}</td>
                         <td className={tdNum}>{textoDeDias(c.dias_sem_compra)}</td>

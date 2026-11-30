@@ -1,79 +1,44 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import {
-  Badge,
-  CampoFormulario,
-  CLASSE_CAMPO,
-  ErrorBlock,
-  EtiquetaCadastroIncompleto,
-  JanelaCadastro,
-  ListaCadastro,
-  LoadingBlock,
-  Notice,
-  rotuloComContagem,
-  SelectField,
-  useToast,
-  type AcaoDoMenu,
-  type ColunaDaTabela,
-} from '@macuxi/ui/web';
-import { CarteiraDoUsuarioRespostaSchema, ClienteListaRespostaSchema, type ClienteListaItem } from '../../../contracts';
-import { MINIMO_BUSCA_CLIENTE_BKO, ROTULO_BUSCA_CLIENTE_BKO } from '../../../domain';
+import { Abas, Badge, Button, Dialog, ErrorBlock, EtiquetaCadastroIncompleto, ListaCadastro, LoadingBlock, PainelAba, SelectField, useToast, type AcaoDoMenu, type ColunaDaTabela, type ItemAba } from '@macuxi/ui/web';
+import { CarteiraDoUsuarioRespostaSchema, HistoricoCarteiraRespostaSchema, ResultadoOperacaoCarteiraSchema } from '../../../contracts';
+import { avisoDoResultado, csvDoHistorico, inicioDoPeriodo, linhasDoHistorico, PERIODO_PADRAO_DO_HISTORICO, PERIODOS_DO_HISTORICO, rotuloDeClientes, type LinhaDoHistorico } from '../../lib/carteira-operacoes';
 import { csvDaCarteira, DIAS_DA_SEMANA, rotuloFrequencia } from '../../lib/carteira';
-import { acoesDaCarteira, corpoDoVinculo, filtrarCarteira, janelaDaCarteiraNaUrl, podeSalvarVinculo, TEXTO_CLIENTE_DESVINCULADO, TEXTO_VINCULO_SALVO } from '../../lib/carteira-cadastro';
-import { usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
+import { acoesDaCarteira, corpoDoVinculo, filtrarCarteira, TEXTO_VINCULO_SALVO } from '../../lib/carteira-cadastro';
+import { useHojeDoTenant, useMe, usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
 import type { ClienteDaCarteira } from '../../lib/rotas-api';
-import { CodigosDoCliente } from '../codigos-cliente';
+import { TransferirCarteiraJanela } from './transferir-carteira-janela';
 
 type Frequencia = 1 | 2 | 4 | null;
-
-interface Vinculo {
-  busca: string;
-  cliente: ClienteListaItem | null;
-  frequencia: Frequencia;
-  dia: number | null;
-}
-const VINCULO_VAZIO: Vinculo = { busca: '', cliente: null, frequencia: null, dia: null };
+type AbaDaCarteira = 'clientes' | 'historico';
 
 const CLASSE_SELECT_LINHA = 'h-[44px] rounded-xl border border-field bg-surface px-2 text-[15px] disabled:text-ink-2';
+const ID_DAS_ABAS = 'carteira-abas';
+const ABAS: ItemAba<AbaDaCarteira>[] = [
+  { id: 'clientes', rotulo: 'Clientes', testid: 'carteira.aba-clientes' },
+  { id: 'historico', rotulo: 'Histórico', testid: 'carteira.aba-historico' },
+];
 
 /**
- * Carteira (RF-CORE-02; RN-CORE-04; padrão de cadastro T-0213, F6): vínculos cliente × usuário × papel, com a frequência e o dia
- * da visita que alimentam "gerar rotas pela frequência". Escolha o vendedor ou promotor; a linha não tem "Editar" (frequência e dia
- * se editam nela; "Desvincular" é a ação escrita) e o "+ Novo" do rodapé abre a janela "Vincular cliente" (`?novo=1`).
- * Só analista e admin editam (`carteira.editar`); a API revalida e audita. Filtros na URL.
+ * Parâmetros › Carteira (RF-CORE-02; RN-CORE-04, 86, 87; T-0213 F6 e T-0214 §6): duas abas, Clientes e Histórico. Clientes mostra a carteira do
+ * vendedor ou promotor escolhido (só os que quem está logado pode ver, RN-CORE-90), com frequência e dia da visita mudando na própria linha e
+ * a ação escrita "Retirar"; o rodapé leva "Exportar CSV" e "Transferir carteira" (a janela única das três operações). O histórico mora só aqui;
+ * com um vendedor no filtro mostra "Outro vendedor". Filtros na URL (`?usuario=`, `?aba=historico`, `?periodo=`).
  */
 function CarteiraConteudo() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const pode = usePode('carteira.editar');
-  const [busca, setBusca] = useState('');
-  const [vinculo, setVinculo] = useState<Vinculo | null>(null);
-  const [erroDaJanela, setErroDaJanela] = useState<string | null>(null);
-  const equipe = useSellersDeCampo();
-  const papeis = usePapeisDeCampo();
   const usuario = params.get('usuario') ?? '';
-  const papel: 'vendedor' | 'promotor' = papeis.data?.[usuario] ?? 'vendedor';
-
-  const lista = useQuery({
-    queryKey: ['core', 'carteira-do-usuario', usuario],
-    queryFn: async () => CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuario}/clientes`)).itens,
-    enabled: Boolean(usuario),
-  });
-  const termo = vinculo?.busca.trim() ?? '';
-  const candidatos = useQuery({
-    queryKey: ['core', 'clientes-busca', termo],
-    queryFn: async () => ClienteListaRespostaSchema.parse(await api<unknown>('/core/clientes', { query: { q: termo, limite: 8 } })).itens,
-    enabled: !!vinculo && !vinculo.cliente && termo.length >= MINIMO_BUSCA_CLIENTE_BKO,
-  });
+  const aba: AbaDaCarteira = params.get('aba') === 'historico' ? 'historico' : 'clientes';
+  const equipe = useSellersDeCampo();
+  const nome = equipe.data?.find((s) => s.id === usuario)?.name ?? '';
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
@@ -85,60 +50,76 @@ function CarteiraConteudo() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
+  const abasNoTopo = (
+    <Abas abas={ABAS} valor={aba} onChange={(id) => set({ aba: id === 'historico' ? 'historico' : null })} rotulo="Partes da carteira" idBase={ID_DAS_ABAS} testid="carteira.abas" />
+  );
+  const filtroDoUsuario = (
+    <SelectField label="Vendedor ou promotor" value={usuario} onChange={(e) => set({ usuario: e.target.value })} data-testid="carteira.filtro-usuario">
+      <option value="">{aba === 'historico' ? 'Todos' : 'Escolha um usuário'}</option>
+      {(equipe.data ?? []).map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.name}
+        </option>
+      ))}
+    </SelectField>
+  );
+
+  return (
+    <div className="w-full max-w-[1180px]">
+      <PainelAba idBase={ID_DAS_ABAS} id="clientes" ativo={aba === 'clientes'}>
+        {aba === 'clientes' && <ClientesDaCarteira usuario={usuario} nome={nome} topo={abasNoTopo} filtro={filtroDoUsuario} />}
+      </PainelAba>
+      <PainelAba idBase={ID_DAS_ABAS} id="historico" ativo={aba === 'historico'}>
+        {aba === 'historico' && <HistoricoDaCarteira usuario={usuario} topo={abasNoTopo} filtro={filtroDoUsuario} periodo={Number(params.get('periodo')) || PERIODO_PADRAO_DO_HISTORICO} aoMudarPeriodo={(p) => set({ periodo: p === PERIODO_PADRAO_DO_HISTORICO ? null : String(p) })} />}
+      </PainelAba>
+    </div>
+  );
+}
+
+interface PropsDaAba {
+  usuario: string;
+  topo: React.ReactNode;
+  filtro: React.ReactNode;
+}
+
+function ClientesDaCarteira({ usuario, nome, topo, filtro }: PropsDaAba & { nome: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const pode = usePode('carteira.editar');
+  const papeis = usePapeisDeCampo();
+  const [busca, setBusca] = useState('');
+  const [transferindo, setTransferindo] = useState(false);
+  const [retirando, setRetirando] = useState<ClienteDaCarteira | null>(null);
+  const papel: 'vendedor' | 'promotor' = papeis.data?.[usuario] ?? 'vendedor';
+
+  const lista = useQuery({
+    queryKey: ['core', 'carteira-do-usuario', usuario],
+    queryFn: async () => CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuario}/clientes`)).itens,
+    enabled: Boolean(usuario),
+  });
   const itens = useMemo(() => lista.data ?? [], [lista.data]);
   const visiveis = useMemo(() => filtrarCarteira(itens, busca), [itens, busca]);
-  const nome = equipe.data?.find((s) => s.id === usuario)?.name ?? '';
-
-  // F11: `?novo=1` abre o "Vincular cliente"; sem permissão ou sem vendedor escolhido, só um aviso curto.
-  const novoNaUrl = params.get('novo');
-  const fechou = useRef(false);
-  const avisado = useRef(false);
-  useEffect(() => {
-    const j = janelaDaCarteiraNaUrl({ novo: novoNaUrl, usuario }, pode);
-    if (j.tipo === 'nenhuma') {
-      fechou.current = false;
-      avisado.current = false;
-      return;
-    }
-    if (j.tipo === 'aviso') {
-      if (!avisado.current) {
-        avisado.current = true;
-        toast('warning', j.texto);
-      }
-      set({ novo: null });
-      return;
-    }
-    if (!fechou.current) setVinculo((atual) => atual ?? VINCULO_VAZIO);
-  }, [novoNaUrl, usuario, pode]);
-
-  const fechar = () => {
-    fechou.current = true;
-    setVinculo(null);
-    setErroDaJanela(null);
-    set({ novo: null });
-  };
 
   const atualizar = (msg: string) => {
     toast('success', msg);
-    return qc.invalidateQueries({ queryKey: ['core', 'carteira-do-usuario', usuario] });
+    return Promise.all([qc.invalidateQueries({ queryKey: ['core', 'carteira-do-usuario', usuario] }), qc.invalidateQueries({ queryKey: ['core', 'carteira-historico'] })]);
   };
   const salvar = useMutation({
     mutationFn: (c: ReturnType<typeof corpoDoVinculo>) => api('/core/carteira', { method: 'PUT', body: c }),
     onSuccess: () => atualizar(TEXTO_VINCULO_SALVO),
     onError: (e) => toast('danger', errorMessage(e)),
   });
-  const vincular = useMutation({
-    mutationFn: (c: ReturnType<typeof corpoDoVinculo>) => api('/core/carteira', { method: 'PUT', body: c }),
-    onSuccess: async () => {
-      fechar();
-      await atualizar(TEXTO_VINCULO_SALVO);
+  // "Retirar" é a operação do histórico (RN-CORE-86): o cliente fica sem vendedor e a linha vira "Retirado"
+  const retirar = useMutation({
+    mutationFn: async (c: ClienteDaCarteira) => ResultadoOperacaoCarteiraSchema.parse(await api<unknown>('/core/carteira/movimentos', { method: 'POST', body: { id: crypto.randomUUID(), tipo: 'retirar', papel, de_usuario_id: usuario, clientes: { ids: [c.id] } } })),
+    onSuccess: async (r) => {
+      setRetirando(null);
+      await atualizar(avisoDoResultado('retirar', r.afetados));
     },
-    onError: (e) => setErroDaJanela(errorMessage(e)),
-  });
-  const desvincular = useMutation({
-    mutationFn: (carteiraId: string) => api(`/core/carteira/${carteiraId}`, { method: 'DELETE' }),
-    onSuccess: () => atualizar(TEXTO_CLIENTE_DESVINCULADO),
-    onError: (e) => toast('danger', errorMessage(e)),
+    onError: (e) => {
+      setRetirando(null);
+      toast('danger', errorMessage(e));
+    },
   });
 
   const editarLinha = (c: ClienteDaCarteira, frequencia: Frequencia, dia: number | null) => salvar.mutate(corpoDoVinculo({ cliente_id: c.id, usuario_id: usuario, papel: c.papel ?? papel, frequencia, dia }));
@@ -187,17 +168,14 @@ function CarteiraConteudo() {
           <Link href={`/cliente?id=${c.id}`} className="font-semibold text-accent-ink no-underline hover:underline">
             {c.nome}
           </Link>{' '}
-          <span data-testid={`carteira.situacao.${c.id}`}>
-            {c.cadastro_incompleto ? <EtiquetaCadastroIncompleto /> : c.lat === null ? <Badge tone="warning">Sem coordenada</Badge> : null}
-          </span>
+          <span data-testid={`carteira.situacao.${c.id}`}>{c.cadastro_incompleto ? <EtiquetaCadastroIncompleto /> : c.lat === null ? <Badge tone="warning">Sem coordenada</Badge> : null}</span>
         </>
       ),
       texto: (c) => c.nome,
     },
-    { id: 'codigo', titulo: 'Código', celula: (c) => <CodigosDoCliente cliente={c} forma="empilhado" testId={`carteira.codigo.${c.id}`} />, prioridade: 2, naoQuebra: true },
     { id: 'cidade', titulo: 'Cidade', celula: (c) => c.cidade ?? '', texto: (c) => c.cidade ?? '', prioridade: 2 },
     { id: 'frequencia', titulo: 'Frequência', celula: (c) => frequencia(c) },
-    { id: 'dia', titulo: 'Dia da visita', celula: (c) => dia(c) },
+    { id: 'dia', titulo: 'Dia', celula: (c) => dia(c) },
   ];
 
   const acoesDaPagina: AcaoDoMenu[] = [
@@ -210,30 +188,20 @@ function CarteiraConteudo() {
     },
   ];
 
-  const vazio = !usuario ? 'Escolha um vendedor ou promotor para ver os clientes dele' : 'Nenhum cliente na carteira';
-  const naCarteira = (id: string) => itens.some((i) => i.id === id);
-
   return (
-    <div className="w-full max-w-[1180px]">
+    <>
       <ListaCadastro<ClienteDaCarteira>
         testId="carteira.tela"
-        titulo={usuario && lista.data ? rotuloComContagem('Carteira', itens.length) : 'Carteira'}
+        titulo="Carteira"
+        subtitulo={usuario && lista.data ? <span data-testid="carteira.total">{rotuloDeClientes(itens.length)}</span> : undefined}
         topo={
           <>
+            {topo}
             {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
           </>
         }
-        busca={{ rotulo: 'Buscar cliente na carteira', valor: busca, aoMudar: setBusca, testId: 'carteira.busca' }}
-        filtros={
-          <SelectField label="Vendedor ou promotor" value={usuario} onChange={(e) => set({ usuario: e.target.value, novo: null })} data-testid="carteira.filtro-usuario">
-            <option value="">Escolha um usuário</option>
-            {(equipe.data ?? []).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </SelectField>
-        }
+        busca={{ rotulo: 'Buscar cliente', valor: busca, aoMudar: setBusca, testId: 'carteira.busca' }}
+        filtros={filtro}
         carregando={Boolean(usuario) && lista.isPending}
         tabela={{
           rotulo: 'Carteira',
@@ -242,10 +210,7 @@ function CarteiraConteudo() {
           chave: (c) => c.id,
           testId: 'carteira.tabela',
           linhaTestId: (c) => `carteira.linha.${c.id}`,
-          acoesExtras: (c) =>
-            acoesDaCarteira(c, pode).desvincular
-              ? [{ id: 'desvincular', rotulo: 'Desvincular', perigo: true, desligada: desvincular.isPending, aoEscolher: () => c.carteira_id && desvincular.mutate(c.carteira_id), testId: `carteira.desvincular.${c.id}` }]
-              : [],
+          acaoPrincipal: (c) => (acoesDaCarteira(c, pode).desvincular ? { id: 'retirar', rotulo: 'Retirar', perigo: true, aoEscolher: () => setRetirando(c), testId: `carteira.retirar.${c.id}` } : null),
           // 390 px: o cliente e, embaixo do nome, a frequência e o dia (ainda editáveis); a partir de 512 px viram colunas.
           resumo: (c) => (
             <>
@@ -254,102 +219,127 @@ function CarteiraConteudo() {
             </>
           ),
         }}
-        vazio={vazio}
+        vazio={usuario ? 'Nenhum cliente na carteira' : 'Escolha um vendedor ou promotor para ver os clientes dele'}
         vazioComFiltro="Nenhum cliente com essa busca."
         filtrado={busca.trim() !== ''}
         rodape={{
           acoes: acoesDaPagina,
-          novo: pode ? { aoClicar: () => set({ novo: '1' }), desligado: !usuario, testId: 'carteira.novo' } : undefined,
+          novo: pode ? { aoClicar: () => setTransferindo(true), rotulo: 'Transferir carteira', desligado: !usuario, testId: 'carteira.transferir' } : undefined,
         }}
       />
 
-      {vinculo && pode && usuario && (
-        <JanelaCadastro
-          open
-          titulo="Vincular cliente"
-          subtitulo={nome ? `Carteira de ${nome}` : undefined}
-          tamanho="media"
-          alterado={vinculo.busca !== '' || vinculo.cliente !== null || vinculo.frequencia !== null}
-          salvando={vincular.isPending}
-          aoSalvar={() => {
-            setErroDaJanela(null);
-            if (!podeSalvarVinculo({ cliente_id: vinculo.cliente?.id ?? null, usuario_id: usuario })) {
-              setErroDaJanela('Busque e escolha o cliente para vincular.');
-              return;
-            }
-            vincular.mutate(corpoDoVinculo({ cliente_id: vinculo.cliente!.id, usuario_id: usuario, papel, frequencia: vinculo.frequencia, dia: vinculo.dia }));
-          }}
-          onClose={fechar}
-          testId="carteira.janela"
-        >
-          <div className="flex flex-col gap-4" data-testid="carteira.form">
-            {erroDaJanela && <Notice tone="danger">{erroDaJanela}</Notice>}
-            <CampoFormulario rotulo={ROTULO_BUSCA_CLIENTE_BKO}>
-              <input
-                value={vinculo.busca}
-                onChange={(e) => setVinculo({ ...vinculo, busca: e.target.value, cliente: null })}
-                data-testid="carteira.busca-cliente"
-                className={CLASSE_CAMPO}
-              />
-            </CampoFormulario>
-            {!vinculo.cliente && candidatos.data && candidatos.data.length === 0 && <p className="m-0 text-[13px] text-ink-2">Nenhum cliente encontrado.</p>}
-            {!vinculo.cliente && (candidatos.data?.length ?? 0) > 0 && (
-              <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Clientes encontrados">
-                {(candidatos.data ?? []).map((c) => (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      disabled={naCarteira(c.id)}
-                      onClick={() => setVinculo({ ...vinculo, cliente: c, busca: c.nome_fantasia || c.razao_social })}
-                      data-testid={`carteira.vincular.${c.id}`}
-                      className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-xl border border-field bg-surface px-3 py-2 text-left text-[13px] hover:bg-neutral-soft disabled:cursor-not-allowed disabled:text-ink-2"
-                    >
-                      <span className="font-semibold">{c.nome_fantasia || c.razao_social}</span>
-                      <CodigosDoCliente cliente={c} forma="linha" testId={`carteira.candidato.${c.id}.codigos`} />
-                      <span className="text-ink-2">{c.cidade ?? ''}</span>
-                      {naCarteira(c.id) ? <span className="text-ink-2">Já na carteira</span> : null}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-              <CampoFormulario rotulo="Frequência" opcional>
-                <select
-                  value={vinculo.frequencia ?? ''}
-                  onChange={(e) => setVinculo({ ...vinculo, frequencia: e.target.value ? (Number(e.target.value) as Frequencia) : null })}
-                  data-testid="carteira.nova-frequencia"
-                  className={CLASSE_CAMPO}
-                >
-                  <option value="">Sem frequência</option>
-                  {([1, 2, 4] as const).map((f) => (
-                    <option key={f} value={f}>
-                      {rotuloFrequencia(f)}
-                    </option>
-                  ))}
-                </select>
-              </CampoFormulario>
-              <CampoFormulario rotulo="Dia da visita" opcional>
-                <select
-                  value={vinculo.dia ?? ''}
-                  disabled={!vinculo.frequencia}
-                  onChange={(e) => setVinculo({ ...vinculo, dia: e.target.value ? Number(e.target.value) : null })}
-                  data-testid="carteira.novo-dia"
-                  className={CLASSE_CAMPO}
-                >
-                  <option value="">—</option>
-                  {DIAS_DA_SEMANA.map((d) => (
-                    <option key={d.valor} value={d.valor}>
-                      {d.rotulo}
-                    </option>
-                  ))}
-                </select>
-              </CampoFormulario>
-            </div>
-          </div>
-        </JanelaCadastro>
-      )}
-    </div>
+      {transferindo && usuario && <TransferirCarteiraJanela origem={{ id: usuario, nome }} onClose={() => setTransferindo(false)} />}
+
+      <Dialog
+        open={retirando !== null}
+        title={retirando ? `Retirar ${retirando.nome} da carteira de ${nome}?` : 'Retirar'}
+        onClose={() => setRetirando(null)}
+        footer={
+          <>
+            <Button variant="danger" disabled={retirar.isPending} onClick={() => retirando && retirar.mutate(retirando)} data-testid="carteira.retirar-confirmar">
+              {retirar.isPending ? 'Retirando…' : 'Retirar'}
+            </Button>
+            <Button onClick={() => setRetirando(null)} data-testid="carteira.retirar-cancelar">
+              Cancelar
+            </Button>
+          </>
+        }
+      />
+    </>
+  );
+}
+
+function HistoricoDaCarteira({ usuario, topo, filtro, periodo, aoMudarPeriodo }: PropsDaAba & { periodo: number; aoMudarPeriodo: (dias: number) => void }) {
+  const hoje = useHojeDoTenant()();
+  const fuso = useMe().data.tenant.timezone;
+  const [busca, setBusca] = useState('');
+  const de = inicioDoPeriodo(hoje, periodo);
+
+  const pagina = useInfiniteQuery({
+    queryKey: ['core', 'carteira-historico', usuario, de],
+    initialPageParam: '',
+    queryFn: async ({ pageParam }) => HistoricoCarteiraRespostaSchema.parse(await api<unknown>('/core/carteira/movimentos', { query: { usuario_id: usuario || undefined, de, limite: 200, cursor: pageParam || undefined } })),
+    getNextPageParam: (ultima) => ultima.proximo_cursor ?? undefined,
+  });
+  // "Outro vendedor" precisa da outra ponta da mesma operação, que a API só devolve sem o filtro de vendedor
+  const pontas = useQuery({
+    queryKey: ['core', 'carteira-historico', 'pontas', de],
+    queryFn: async () => HistoricoCarteiraRespostaSchema.parse(await api<unknown>('/core/carteira/movimentos', { query: { de, limite: 200 } })).itens,
+    enabled: Boolean(usuario),
+  });
+
+  const formatarData = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: fuso });
+  const linhas = useMemo(() => {
+    const doFiltro = (pagina.data?.pages ?? []).flatMap((p) => p.itens);
+    const conhecidos = new Set(doFiltro.map((i) => i.id));
+    const todos = [...doFiltro, ...(pontas.data ?? []).filter((i) => !conhecidos.has(i.id))];
+    const termo = busca.trim().toLowerCase();
+    return linhasDoHistorico(todos, usuario, formatarData).filter((l) => !termo || l.cliente.toLowerCase().includes(termo));
+  }, [pagina.data, pontas.data, usuario, busca, fuso]);
+
+  const comVendedor = Boolean(usuario);
+  const colunas: ColunaDaTabela<LinhaDoHistorico>[] = [
+    { id: 'cliente', titulo: 'Cliente', celula: (l) => l.cliente, texto: (l) => l.cliente },
+    { id: 'quando', titulo: 'Quando', celula: (l) => l.quando, texto: (l) => l.quando, prioridade: 2, naoQuebra: true },
+    { id: 'operacao', titulo: 'Operação', celula: (l) => l.operacao, texto: (l) => l.operacao, prioridade: 2 },
+    ...(comVendedor
+      ? [{ id: 'outro', titulo: 'Outro vendedor', celula: (l: LinhaDoHistorico) => l.outroVendedor, texto: (l: LinhaDoHistorico) => l.outroVendedor, prioridade: 2 as const }]
+      : [
+          { id: 'de', titulo: 'De', celula: (l: LinhaDoHistorico) => l.de, texto: (l: LinhaDoHistorico) => l.de, prioridade: 2 as const },
+          { id: 'para', titulo: 'Para', celula: (l: LinhaDoHistorico) => l.para, texto: (l: LinhaDoHistorico) => l.para, prioridade: 2 as const },
+        ]),
+    { id: 'por', titulo: 'Por', celula: (l) => l.por, texto: (l) => l.por, prioridade: 3 },
+  ];
+  const acoes: AcaoDoMenu[] = [
+    {
+      id: 'csv',
+      rotulo: 'Exportar CSV',
+      desligada: linhas.length === 0,
+      aoEscolher: () => downloadBlob(new Blob([csvDoHistorico(linhas, comVendedor)], { type: 'text/csv;charset=utf-8' }), 'carteira_historico.csv'),
+      testId: 'carteira.historico-exportar-csv',
+    },
+  ];
+
+  return (
+    <ListaCadastro<LinhaDoHistorico>
+      testId="carteira.historico"
+      titulo="Carteira"
+      topo={
+        <>
+          {topo}
+          {pagina.isError && <ErrorBlock message={errorMessage(pagina.error)} onRetry={() => void pagina.refetch()} />}
+        </>
+      }
+      busca={{ rotulo: 'Buscar cliente', valor: busca, aoMudar: setBusca, testId: 'carteira.historico-busca' }}
+      filtros={
+        <>
+          {filtro}
+          <SelectField label="Período" value={String(periodo)} onChange={(e) => aoMudarPeriodo(Number(e.target.value))} data-testid="carteira.filtro-periodo">
+            {PERIODOS_DO_HISTORICO.map((p) => (
+              <option key={p.dias} value={p.dias}>
+                {p.rotulo}
+              </option>
+            ))}
+          </SelectField>
+        </>
+      }
+      carregando={pagina.isPending}
+      tabela={{
+        rotulo: 'Histórico da carteira',
+        colunas,
+        linhas,
+        chave: (l) => l.chave,
+        testId: 'carteira.historico-tabela',
+        linhaTestId: (l) => `carteira.historico-linha.${l.chave}`,
+        acoesExtras: () => [], // liga o modo cadastro da tabela: a 390 px o resumo vai embaixo do cliente
+        // 390 px: "30/11/2026 · Acrescentado · de Júlia Nunes" (sem a outra ponta, só "21/11/2026 · Retirado")
+        resumo: (l) => <span>{[l.quando, l.operacao, comVendedor && l.outroVendedor !== '—' ? l.outroVendedor : ''].filter(Boolean).join(' · ')}</span>,
+      }}
+      vazio="Nenhuma mudança no período"
+      vazioComFiltro="Nenhuma mudança com essa busca."
+      filtrado={busca.trim() !== ''}
+      rodape={{ acoes }}
+    />
   );
 }
 

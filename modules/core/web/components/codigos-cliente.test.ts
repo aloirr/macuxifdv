@@ -17,22 +17,24 @@ describe('códigos do cliente no BKO (ADR 0069 item 10, v1.0.30)', () => {
     expect(c).toContain('<span className="sr-only">Código </span>');
   });
 
-  it('Carteira (T-0213): coluna Código depois do cliente, um código por linha (empilhado), no padrão de cadastro', () => {
+  it('Carteira (T-0214 §6): colunas Cliente, Cidade, Frequência e Dia; os códigos ficam no Cliente 360 e na lista de Clientes', () => {
     const p = ler('carteira/carteira-page.tsx');
-    expect(p).toMatch(/id: 'cliente',[\s\S]*id: 'codigo', titulo: 'Código', celula: \(c\) => <CodigosDoCliente cliente=\{c\} forma="empilhado" testId=\{`carteira\.codigo\.\$\{c\.id\}`\} \/>[\s\S]*id: 'cidade'/);
+    expect(p).toMatch(/id: 'cliente',[\s\S]*id: 'cidade'[\s\S]*id: 'frequencia'[\s\S]*id: 'dia', titulo: 'Dia'/);
+    expect(p).not.toContain("id: 'codigo'");
   });
 
-  it('Carteira: a lista vem validada pelo contrato da carteira (dois códigos) e os candidatos de "Vincular cliente" mostram os códigos em linha entre o nome e a cidade', () => {
+  it('Carteira: a lista vem validada pelo contrato da carteira (dois códigos)', () => {
     const p = ler('carteira/carteira-page.tsx');
     expect(p).toContain('CarteiraDoUsuarioRespostaSchema.parse(await api<unknown>(`/core/usuarios/${usuario}/clientes`)).itens');
-    expect(p).toMatch(/\{c\.nome_fantasia \|\| c\.razao_social\}<\/span>\s*<CodigosDoCliente cliente=\{c\} forma="linha" testId=\{`carteira\.candidato\.\$\{c\.id\}\.codigos`\} \/>\s*<span className="text-ink-2">\{c\.cidade \?\? ''\}<\/span>/);
     expect(ler('../lib/rotas-api.ts')).toContain('export type ClienteDaCarteira = CarteiraDoUsuarioItem;');
     expect(ler('../lib/queries.ts')).toContain('CarteiraDoUsuarioRespostaSchema.parse(r).itens');
   });
 
   it('Cliente 360: os códigos no início do subtítulo do cabeçalho', () => {
     const p = ler('cliente360/cliente360-page.tsx');
-    expect(p).toContain('subtitle={<CodigosDoCliente cliente={cliente} forma="linha" depois={identificacao} testId="cliente360.codigos" />}');
+    expect(p).toContain('<CodigosDoCliente cliente={cliente} forma="linha" depois={identificacao} testId="cliente360.codigos" />');
+    // MC-2003: o CNPJ da identificação na fonte de texto com algarismos tabulares, não em mono
+    expect(p).toMatch(/<span className="tabular-nums">\s*<CodigosDoCliente/);
   });
 
   it('Pré-cadastros recusados: coluna Código na 1ª posição, FDV no subtítulo da gaveta e do editar, busca com o rótulo do que a API casa', () => {

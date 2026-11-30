@@ -4,7 +4,7 @@
  */
 import { formatDateTime, formatTime } from '@macuxi/ui/web';
 import { temPerfilDeBase } from '@macuxi/platform-sdk';
-import { ALMOCO_PADRAO_EMPRESA, DESCONTO_PEDIDO_PERMIL_MAX, textoDoMinuto, type CriarUsuarioRequest, type EditarUsuarioRequest, type EmailAcesso, type EquipeOpcao, type HorarioAlmoco, type UsuarioItem, type VincularErpRequest } from '../../contracts';
+import { ALMOCO_PADRAO_EMPRESA, DESCONTO_PEDIDO_PERMIL_MAX, textoDoMinuto, type CriarUsuarioRequest, type EditarUsuarioRequest, type EmailAcesso, type EquipeOpcao, type HorarioAlmoco, MENSAGENS_SUPERIOR, type UsuarioItem, type VincularErpRequest } from '../../contracts';
 import { filiaisDoUsuario, corpoDaFilial } from './filial-usuario';
 import { ehUsuarioProvisorio } from '../../domain/vinculo-erp';
 import { erroDoCodigoErp, errosDaHierarquia, hierarquiaDoCargo, type PessoaDaHierarquia } from '../../domain/cargos';
@@ -26,9 +26,10 @@ export interface FormularioUsuario {
   limita_item: boolean;
   limita_pedido: boolean;
   desconto_maximo_pedido: string;
-  /** RN-CORE-55 (0069): hierarquia pelo cargo do perfil (`regrasDoCargo`); vazio = sem escolha. */
-  supervisor_id: string;
-  gerente_id: string;
+  /** RN-CORE-83 (T-0214): superior imediato (vazio = "Sem superior"); o gerente é herdado dele (RN-CORE-84) e não se grava. */
+  superior_id: string;
+  /** RN-CORE-85 (T-0214): "Acessa o sistema" Sim | Não. Só o Sim ocupa licença. */
+  acessa_sistema: boolean;
   equipe_nome: string;
   /** T-0176 / RN-CORE-39: filial de cadastro (vazio = não escolhida) e filiais de venda (a de cadastro sempre dentro). */
   filial_cadastro_id: string;
@@ -39,7 +40,7 @@ export interface FormularioUsuario {
   almoco_fim: string;
 }
 
-export const FORMULARIO_VAZIO: FormularioUsuario = { nome: '', nome_curto: '', email: '', perfis: [], equipe_id: '', external_id: '', senha: '', limita_item: true, limita_pedido: false, desconto_maximo_pedido: '', supervisor_id: '', gerente_id: '', equipe_nome: '', filial_cadastro_id: '', filial_venda_ids: [], almoco_padrao: true, almoco_inicio: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.inicio_min), almoco_fim: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.fim_min) };
+export const FORMULARIO_VAZIO: FormularioUsuario = { nome: '', nome_curto: '', email: '', perfis: [], equipe_id: '', external_id: '', senha: '', limita_item: true, limita_pedido: false, desconto_maximo_pedido: '', superior_id: '', acessa_sistema: true, equipe_nome: '', filial_cadastro_id: '', filial_venda_ids: [], almoco_padrao: true, almoco_inicio: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.inicio_min), almoco_fim: textoDoMinuto(ALMOCO_PADRAO_EMPRESA.fim_min) };
 
 /** Indicação no campo E-mail vazio do provisório do ERP (RN-CORE-58). */
 export const PLACEHOLDER_SEM_EMAIL = 'Informe o e-mail';
@@ -73,7 +74,7 @@ export const almocoPadraoDoTenant = (p: { almoco_padrao: HorarioAlmoco } | undef
 export const formularioNovo = (padrao: HorarioAlmoco = ALMOCO_PADRAO_EMPRESA): FormularioUsuario => ({ ...FORMULARIO_VAZIO, ...jornadaDoForm(null, padrao) });
 
 export function formularioDoUsuario(u: UsuarioItem, padrao: HorarioAlmoco = ALMOCO_PADRAO_EMPRESA): FormularioUsuario {
-  return { ...jornadaDoForm(u, padrao), nome: u.nome, nome_curto: u.nome_curto ?? '', ...(ehUsuarioProvisorio(u.email) ? { email: '', email_tecnico: true } : { email: u.email }), perfis: u.perfis.length > 0 ? u.perfis.map((p) => p.codigo) : [u.perfil], equipe_id: u.equipe_id ?? '', external_id: u.external_id ?? '', senha: '', limita_item: u.desconto_limita_item, limita_pedido: u.desconto_limita_pedido, desconto_maximo_pedido: textoDoPermil(u.desconto_maximo_pedido_permil), supervisor_id: u.supervisor_id ?? '', gerente_id: u.gerente_id ?? '', equipe_nome: u.cargo === 'supervisor' ? (u.equipe_nome ?? '') : '', ...filiaisDoUsuario(u) };
+  return { ...jornadaDoForm(u, padrao), nome: u.nome, nome_curto: u.nome_curto ?? '', ...(ehUsuarioProvisorio(u.email) ? { email: '', email_tecnico: true } : { email: u.email }), perfis: u.perfis.length > 0 ? u.perfis.map((p) => p.codigo) : [u.perfil], equipe_id: u.equipe_id ?? '', external_id: u.external_id ?? '', senha: '', limita_item: u.desconto_limita_item, limita_pedido: u.desconto_limita_pedido, desconto_maximo_pedido: textoDoPermil(u.desconto_maximo_pedido_permil), superior_id: u.superior_id ?? '', acessa_sistema: u.acessa_sistema ?? true, equipe_nome: u.cargo === 'supervisor' ? (u.equipe_nome ?? '') : '', ...filiaisDoUsuario(u) };
 }
 
 const ouNulo = (v: string): string | null => (v.trim() === '' ? null : v.trim());
@@ -120,12 +121,11 @@ export const codigoErpParaLista = (u: { external_id?: string | null }): string =
 /** Código FDV na lista e na gaveta: sem o código (ainda não gerado) aparece "—". */
 export const codigoFdvParaLista = (u: Pick<UsuarioItem, 'codigo_fdv'>): string => u.codigo_fdv ?? '—';
 
-/** Opções do select de Supervisor ou Gerente: ativos do cargo, por nome; o supervisor do promotor só entre os do gerente escolhido. */
-export function opcoesDeChefia(itens: readonly UsuarioItem[], cargo: 'supervisor' | 'gerente', doGerente = ''): UsuarioItem[] {
-  return itens.filter((u) => u.ativo && u.cargo === cargo && (!doGerente || u.gerente_id === doGerente)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-}
+/** Cargos que precisam de superior para ter acesso (RN-CORE-83; o mesmo conjunto de `errosDoSuperior`, que a API aplica). */
+const CARGOS_COM_SUPERIOR_EXIGIDO: readonly string[] = ['vendedor', 'promotor', 'supervisor'];
 
-const hierarquiaDoForm = (f: FormularioUsuario, cargo: Cargo | null) => hierarquiaDoCargo(cargo, { supervisor_id: ouNulo(f.supervisor_id), gerente_id: ouNulo(f.gerente_id), equipe_nome: ouNulo(f.equipe_nome) });
+/** Só o nome da equipe depende do cargo; o superior vale para todos (RN-CORE-83) e o gerente é herdado (RN-CORE-84). */
+const nomeDaEquipeDoForm = (f: FormularioUsuario, cargo: Cargo | null): string | null => hierarquiaDoCargo(cargo, { equipe_nome: ouNulo(f.equipe_nome) }).equipe_nome;
 
 /**
  * Erros por campo, em português; vazio = pode enviar. Na criação a senha inicial é obrigatória. Com `hierarquia` (cargo do perfil
@@ -135,6 +135,11 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
   const erros = validarDadosDeUsuario({ nome: f.nome, email: f.email, perfil: f.perfis[0] ?? '', external_id: f.external_id.trim() === '' ? null : f.external_id }).filter((e) => e.campo !== 'perfil'); // o código do perfil (também os personalizados) vem da lista; a ausência vira ERRO_SEM_PERFIL abaixo
   // RN-CORE-58: e-mail técnico oculto e vazio na edição não é erro; a API mantém o e-mail atual
   if (modo === 'editar' && f.email_tecnico === true && f.email.trim() === '') {
+    const i = erros.findIndex((e) => e.campo === 'email');
+    if (i >= 0) erros.splice(i, 1);
+  }
+  // RN-CORE-85: sem acesso ao sistema, o e-mail é opcional na edição (a criação ainda pede, enquanto a API exigir)
+  if (modo === 'editar' && !f.acessa_sistema && f.email.trim() === '') {
     const i = erros.findIndex((e) => e.campo === 'email');
     if (i >= 0) erros.splice(i, 1);
   }
@@ -158,7 +163,9 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
     if (fraca) erros.push({ campo: 'senha', mensagem: fraca });
   }
   if (hierarquia) {
-    for (const e of errosDaHierarquia(hierarquia.cargo, hierarquiaDoForm(f, hierarquia.cargo), hierarquia.pessoas)) erros.push({ campo: e.campo, mensagem: e.mensagem });
+    for (const e of errosDaHierarquia(hierarquia.cargo, { equipe_nome: ouNulo(f.equipe_nome) }, hierarquia.pessoas)) if (e.campo === 'equipe_nome') erros.push({ campo: e.campo, mensagem: e.mensagem });
+    // RN-CORE-83: quem acessa o sistema e é vendedor, promotor ou supervisor precisa de superior (a API confere o resto: cargo e ciclo)
+    if (f.acessa_sistema && !f.superior_id && CARGOS_COM_SUPERIOR_EXIGIDO.includes(hierarquia.cargo ?? '')) erros.push({ campo: 'superior_id', mensagem: MENSAGENS_SUPERIOR.SUPERIOR_OBRIGATORIO });
     const erp = erroDoCodigoErp(f.external_id);
     if (erp) erros.push({ campo: erp.campo, mensagem: erp.mensagem });
   }
@@ -166,7 +173,8 @@ export function errosDoFormulario(f: FormularioUsuario, modo: 'criar' | 'editar'
 }
 
 /** Corpo com a hierarquia só do que o cargo usa (`cargo` ausente = sem hierarquia, como antes da 0069). */
-const corpoDaHierarquia = (f: FormularioUsuario, cargo: Cargo | null | undefined) => (cargo === undefined ? {} : hierarquiaDoForm(f, cargo));
+const corpoDaHierarquia = (f: FormularioUsuario, cargo: Cargo | null | undefined) =>
+  cargo === undefined ? {} : { superior_id: ouNulo(f.superior_id), acessa_sistema: f.acessa_sistema, equipe_nome: nomeDaEquipeDoForm(f, cargo) };
 
 export function corpoDeCriacao(f: FormularioUsuario, cargo?: Cargo | null, comFilial = false): CriarUsuarioRequest {
   return {
@@ -179,6 +187,7 @@ export function corpoDeCriacao(f: FormularioUsuario, cargo?: Cargo | null, comFi
     external_id: ouNulo(f.external_id),
     ativo: true,
     senha: f.senha,
+    // o corpo antigo (aba aberta durante o deploy) ainda os exige no tipo; com `superior_id` presente a API ignora
     supervisor_id: null,
     gerente_id: null,
     equipe_nome: null,

@@ -53,7 +53,11 @@ function Cliente360Conteudo() {
     <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="cliente360.tela">
       <PageHeader
         title={nome}
-        subtitle={<CodigosDoCliente cliente={cliente} forma="linha" depois={identificacao} testId="cliente360.codigos" />}
+        subtitle={
+          <span className="tabular-nums">
+            <CodigosDoCliente cliente={cliente} forma="linha" depois={identificacao} testId="cliente360.codigos" />
+          </span>
+        }
         badge={
           fin?.bloqueado ? (
             <Badge tone="danger">Bloqueado</Badge>

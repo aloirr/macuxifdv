@@ -18,19 +18,23 @@ export interface PermissoesDaLinha {
   senha: boolean;
   /** `usuario.desativar` (a chave do motor não mudou; a ação se chama Inativar) */
   desativar: boolean;
+  /** `carteira.editar`: abre o "Transferir carteira" (RN-CORE-86; quem pode mover cada carteira é da API, RN-CORE-90). */
+  carteira?: boolean;
 }
 
-export type AcaoExtraDaLinha = 'desbloquear' | 'senha' | 'inativar' | 'reativar';
+export type AcaoExtraDaLinha = 'transferir' | 'desbloquear' | 'senha' | 'inativar' | 'reativar';
 
 /**
  * O que a linha oferece (F4, F10): "Editar" sempre à parte; as outras, em ordem, no "Ações ▾" (ou escrita, se for uma só):
- * Desbloquear (só com bloqueio), Redefinir senha ou Enviar acesso (RN-CORE-34: nunca para admin nem provisório do ERP, nem para inativo),
+ * Transferir carteira (T-0214), Redefinir senha ou Enviar acesso (RN-CORE-34: nunca para admin nem provisório do ERP, nem para inativo, nem sem acesso), Desbloquear (só com bloqueio),
  * e por último Inativar (perigo) ou Reativar. Cada ação some sem a permissão.
  */
-export function acoesDaLinha(u: Pick<UsuarioItem, 'perfil' | 'ativo' | 'sem_senha' | 'perfis' | 'email'>, selo: Pick<SeloDoUsuario, 'bloqueado'> | null, pode: PermissoesDaLinha): { editar: boolean; extras: AcaoExtraDaLinha[] } {
+export function acoesDaLinha(u: Pick<UsuarioItem, 'perfil' | 'ativo' | 'sem_senha' | 'perfis' | 'email'> & { cargo?: UsuarioItem['cargo']; acessa_sistema?: boolean }, selo: Pick<SeloDoUsuario, 'bloqueado'> | null, pode: PermissoesDaLinha): { editar: boolean; extras: AcaoExtraDaLinha[] } {
   const extras: AcaoExtraDaLinha[] = [];
+  // spec T-0214 §5: Transferir carteira primeiro (só Vendedor e Promotor); Redefinir senha só com acesso
+  if (pode.carteira && u.ativo && (u.cargo === 'vendedor' || u.cargo === 'promotor')) extras.push('transferir');
+  if (pode.senha && u.acessa_sistema !== false && acaoDeSenha(u)) extras.push('senha');
   if (pode.desbloquear && selo?.bloqueado) extras.push('desbloquear');
-  if (pode.senha && acaoDeSenha(u)) extras.push('senha');
   if (pode.desativar) extras.push(u.ativo ? 'inativar' : 'reativar');
   return { editar: pode.editar, extras };
 }
@@ -61,25 +65,26 @@ export function queryDaJanela(atual: string, patch: { editar?: string | null; no
 
 // ---------- abas ----------
 
-export type AbaDoUsuario = 'dados' | 'equipe' | 'endereco' | 'modulos';
+export type AbaDoUsuario = 'dados' | 'equipe' | 'endereco' | 'modulos' | 'carteira';
 
 /**
- * Dados (6 campos) · Equipe e expediente (7) · Endereço (8, só para perfil com casa, RN-CORE-75) · Módulos (só para quem lê as licenças).
- * A aba Carteira entra aqui depois (T-0214).
+ * Dados · Equipe e expediente · Endereço (só para perfil com casa, RN-CORE-75) · Módulos (só com "Acessa o sistema: Sim" e para quem lê
+ * as licenças, RN-CORE-85) · Carteira (só Vendedor e Promotor já salvos, T-0214).
  */
-export function abasDoUsuario(tem: { endereco: boolean; modulos: boolean }): ItemAba<AbaDoUsuario>[] {
+export function abasDoUsuario(tem: { endereco: boolean; modulos: boolean; carteira?: boolean }): ItemAba<AbaDoUsuario>[] {
   return [
     { id: 'dados', rotulo: 'Dados', testid: 'usuarios.aba-dados' },
     { id: 'equipe', rotulo: 'Equipe e expediente', testid: 'usuarios.aba-equipe' },
     ...(tem.endereco ? [{ id: 'endereco' as const, rotulo: 'Endereço', testid: 'usuarios.aba-endereco' }] : []),
     ...(tem.modulos ? [{ id: 'modulos' as const, rotulo: 'Módulos', testid: 'usuarios.aba-modulos' }] : []),
+    ...(tem.carteira ? [{ id: 'carteira' as const, rotulo: 'Carteira', testid: 'usuarios.aba-carteira' }] : []),
   ];
 }
 
 /** A aba ativa só vale se ainda existe (trocar o perfil pode tirar o Endereço); senão, Dados. */
 export const abaValida = (aba: AbaDoUsuario, abas: ReadonlyArray<ItemAba<AbaDoUsuario>>): AbaDoUsuario => (abas.some((a) => a.id === aba) ? aba : 'dados');
 
-const CAMPOS_DA_EQUIPE = new Set(['gerente_id', 'supervisor_id', 'equipe_nome', 'almoco_inicio', 'almoco_fim', 'filiais_venda']);
+const CAMPOS_DA_EQUIPE = new Set(['superior_id', 'equipe_nome', 'almoco_inicio', 'almoco_fim', 'filiais_venda']);
 
 /** Em que aba está o campo do erro (para a janela abrir nela quando o Salvar falha). */
 export const abaDoCampo = (campo: string): AbaDoUsuario => (CAMPOS_DA_EQUIPE.has(campo) ? 'equipe' : 'dados');

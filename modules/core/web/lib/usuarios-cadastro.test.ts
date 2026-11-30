@@ -13,7 +13,7 @@ const bloqueado: SeloDoUsuario = { tom: 'danger', texto: 'Bloqueado', bloqueado:
 describe('RF-CORE-02: ações da linha de Usuários (F4, F10)', () => {
   it('RN-CORE-34: ativo com tudo liberado = Editar + Ações (Redefinir senha e Inativar); Desbloquear só quando há bloqueio', () => {
     expect(acoesDaLinha(usuario(), null, TUDO)).toEqual({ editar: true, extras: ['senha', 'inativar'] });
-    expect(acoesDaLinha(usuario(), bloqueado, TUDO).extras).toEqual(['desbloquear', 'senha', 'inativar']);
+    expect(acoesDaLinha(usuario(), bloqueado, TUDO).extras).toEqual(['senha', 'desbloquear', 'inativar']);
   });
 
   it('F4: o nome é Inativar para o ativo e Reativar para o inativo (Desativar saiu); o inativo não tem senha nem Desbloquear', () => {
@@ -29,7 +29,7 @@ describe('RF-CORE-02: ações da linha de Usuários (F4, F10)', () => {
 
   it('Regra 6: cada ação some sem a permissão da chave (usuario.editar|desativar|desbloquear, senha.redefinir)', () => {
     expect(acoesDaLinha(usuario(), bloqueado, { editar: false, desbloquear: false, senha: false, desativar: false })).toEqual({ editar: false, extras: [] });
-    expect(acoesDaLinha(usuario(), bloqueado, { ...TUDO, desativar: false }).extras).toEqual(['desbloquear', 'senha']);
+    expect(acoesDaLinha(usuario(), bloqueado, { ...TUDO, desativar: false }).extras).toEqual(['senha', 'desbloquear']);
     expect(acoesDaLinha(usuario(), null, { ...TUDO, senha: false }).extras).toEqual(['inativar']);
   });
 
@@ -82,6 +82,20 @@ describe('RF-CORE-02: abas da janela de Usuários (abas só com 2+ grupos de 6+ 
     expect(abasDoUsuario({ endereco: false, modulos: false }).map((a) => a.id)).toEqual(['dados', 'equipe']);
   });
 
+  it('RN-CORE-85: Módulos só com acesso; Carteira só para Vendedor e Promotor salvos, por último', () => {
+    expect(abasDoUsuario({ endereco: true, modulos: true, carteira: true }).map((a) => a.id)).toEqual(['dados', 'equipe', 'endereco', 'modulos', 'carteira']);
+    expect(abasDoUsuario({ endereco: false, modulos: false }).map((a) => a.id)).toEqual(['dados', 'equipe']);
+  });
+
+  it('RN-CORE-86: Transferir carteira abre o Ações ▾ (só Vendedor e Promotor ativos, com carteira.editar); sem acesso não há Redefinir senha', () => {
+    const v = usuario({ cargo: 'vendedor' });
+    expect(acoesDaLinha(v, null, { ...TUDO, carteira: true }).extras).toEqual(['transferir', 'senha', 'inativar']);
+    expect(acoesDaLinha(v, null, TUDO).extras).toEqual(['senha', 'inativar']);
+    expect(acoesDaLinha(usuario({ cargo: 'gerente' }), null, { ...TUDO, carteira: true }).extras).toEqual(['senha', 'inativar']);
+    expect(acoesDaLinha(usuario({ cargo: 'promotor', ativo: false }), null, { ...TUDO, carteira: true }).extras).toEqual(['reativar']);
+    expect(acoesDaLinha({ ...v, acessa_sistema: false }, bloqueado, { ...TUDO, carteira: true }).extras).toEqual(['transferir', 'desbloquear', 'inativar']);
+  });
+
   it('a aba ativa que sumiu (trocou o perfil) volta para Dados', () => {
     const abas = abasDoUsuario({ endereco: false, modulos: true });
     expect(abaValida('endereco', abas)).toBe('dados');
@@ -92,8 +106,7 @@ describe('RF-CORE-02: abas da janela de Usuários (abas só com 2+ grupos de 6+ 
     expect(abaDoCampo('nome')).toBe('dados');
     expect(abaDoCampo('external_id')).toBe('dados');
     expect(abaDoCampo('filial_cadastro')).toBe('dados');
-    expect(abaDoCampo('gerente_id')).toBe('equipe');
-    expect(abaDoCampo('supervisor_id')).toBe('equipe');
+    expect(abaDoCampo('superior_id')).toBe('equipe');
     expect(abaDoCampo('equipe_nome')).toBe('equipe');
     expect(abaDoCampo('almoco_inicio')).toBe('equipe');
     expect(abaDoCampo('almoco_fim')).toBe('equipe');

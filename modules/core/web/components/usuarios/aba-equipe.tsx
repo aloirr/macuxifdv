@@ -1,63 +1,46 @@
 'use client';
 
-import type { HorarioAlmoco, UsuarioItem } from '../../../contracts';
+import type { HorarioAlmoco } from '../../../contracts';
 import { CampoFormulario, CLASSE_CAMPO } from '@macuxi/ui/web';
-import type { Cargo } from '@macuxi/platform-sdk';
 import type { RegrasDoCargo } from '../../../domain/cargos';
 import { rotuloDoAlmoco } from '../../../domain/jornada';
 import { alternarVenda, descricaoParaLeitor, ROTULO_FILIAL_DE_CADASTRO, vendaTravada, type FilialOpcao } from '../../lib/filial-usuario';
+import { ROTULO_SEM_SUPERIOR, type OpcaoDeSuperior } from '../../lib/hierarquia-usuario';
 import type { FormularioUsuario } from '../../lib/usuarios';
 
 export interface PropsAbaEquipe {
   form: FormularioUsuario;
   upd: (patch: Partial<FormularioUsuario>) => void;
   erroDe: (campo: string) => string | undefined;
-  /** Cargo do perfil escolhido (RN-CORE-55): decide quais campos de hierarquia existem. */
-  cargo: Cargo | null;
+  /** Cargo do perfil escolhido (RN-CORE-55): só o nome da equipe (Supervisor) depende dele. */
   regras: RegrasDoCargo;
-  gerentes: readonly UsuarioItem[];
-  supervisores: readonly UsuarioItem[];
-  /** Usuários ativos: o promotor troca de gerente e o supervisor escolhido some se não for dele. */
-  ativos: readonly UsuarioItem[];
+  /** RN-CORE-83: candidatos a superior ("Nome · Perfil"), já sem o próprio e sem quem está abaixo (sem ciclo). */
+  superiores: readonly OpcaoDeSuperior[];
+  /** RN-CORE-84: o gerente herdado do superior escolhido (só leitura). */
+  gerente: string;
   podeFilial: boolean;
   filiais: readonly FilialOpcao[];
   padraoAlmoco: HorarioAlmoco;
 }
 
-/** Aba "Equipe e expediente": Gerente, Supervisor, Nome da equipe (conforme o cargo), Filiais de venda e Horário de almoço (RN-CORE-44, 55, 56; T-0176). */
-export function AbaEquipe({ form, upd, erroDe, cargo, regras, gerentes, supervisores, ativos, podeFilial, filiais, padraoAlmoco }: PropsAbaEquipe) {
+/** Aba "Equipe e expediente": Superior imediato, Gerente (herdado, só leitura), Nome da equipe (Supervisor), Filiais de venda e Horário de almoço (RN-CORE-44, 83, 84; T-0176, T-0214). */
+export function AbaEquipe({ form, upd, erroDe, regras, superiores, gerente, podeFilial, filiais, padraoAlmoco }: PropsAbaEquipe) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-        {(regras.gerente === 'obrigatorio' || regras.gerente === 'opcional') && (
-          <CampoFormulario rotulo="Gerente" opcional={regras.gerente === 'opcional'} erro={erroDe('gerente_id')}>
-            <select
-              value={form.gerente_id}
-              onChange={(e) => upd({ gerente_id: e.target.value, ...(cargo === 'promotor' && ativos.find((x) => x.id === form.supervisor_id)?.gerente_id !== e.target.value ? { supervisor_id: '' } : {}) })}
-              className={CLASSE_CAMPO}
-              data-testid="usuarios.campo-gerente"
-            >
-              <option value="">Escolha…</option>
-              {gerentes.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.nome}
-                </option>
-              ))}
-            </select>
-          </CampoFormulario>
-        )}
-        {regras.supervisor !== 'nao' && (
-          <CampoFormulario rotulo="Supervisor" opcional={regras.supervisor === 'opcional'} erro={erroDe('supervisor_id')}>
-            <select value={form.supervisor_id} onChange={(e) => upd({ supervisor_id: e.target.value })} className={CLASSE_CAMPO} data-testid="usuarios.campo-supervisor">
-              <option value="">{regras.supervisor === 'opcional' ? 'Sem supervisor' : 'Escolha…'}</option>
-              {supervisores.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.nome}
-                </option>
-              ))}
-            </select>
-          </CampoFormulario>
-        )}
+        <CampoFormulario rotulo="Superior imediato" erro={erroDe('superior_id')}>
+          <select value={form.superior_id} onChange={(ev) => upd({ superior_id: ev.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('superior_id') || undefined} data-testid="usuarios.campo-superior">
+            <option value="">{ROTULO_SEM_SUPERIOR}</option>
+            {superiores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.texto}
+              </option>
+            ))}
+          </select>
+        </CampoFormulario>
+        <CampoFormulario rotulo="Gerente" opcional={false}>
+          <input value={gerente} readOnly tabIndex={-1} className={`${CLASSE_CAMPO} !bg-neutral-soft`} aria-readonly="true" data-testid="usuarios.campo-gerente" />
+        </CampoFormulario>
         {regras.nomeEquipe !== 'nao' && (
           <CampoFormulario rotulo="Nome da equipe" opcional={regras.nomeEquipe !== 'obrigatorio'} erro={erroDe('equipe_nome')}>
             <input value={form.equipe_nome} maxLength={80} onChange={(e) => upd({ equipe_nome: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('equipe_nome') || undefined} data-testid="usuarios.campo-equipe-nome" />
