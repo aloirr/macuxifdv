@@ -17,6 +17,7 @@ import { linhasEstoquePorFilial } from '../lib/estoque-filial';
 import { caminhoDoProduto, escopoDoNivel } from '../exportacao/layout';
 import { chaveDeTermo } from '../../domain/texto';
 import { LIMITES_CADASTRO_CATALOGO } from '../../domain/cadastro-catalogo';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { parametrosDoTenant } from '../../domain/parametros';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
 import { abrirEditores, acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, sugestoesOfereceJunto, abrirParaLeitura, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, EDITORES_FECHADOS, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type EditoresAbertos, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
@@ -545,7 +546,7 @@ function EditorCadastroCatalogo({ item, produtos, somenteLeitura = false, ref }:
                 <CampoFormulario rotulo={`Marca ${i + 1}`}>
                   <select className={CLASSE_CAMPO} disabled={somenteLeitura} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
                     <option value="">Sem marca</option>
-                    {marcas.data?.map((m) => (
+                    {ordenarPorRotulo(marcas.data ?? [], (m) => m.nome).map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.nome}
                       </option>

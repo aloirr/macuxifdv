@@ -7,6 +7,7 @@
  */
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { formatBRL } from '@macuxi/comum';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, Dialog, Drawer, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, MenuAcoes, nomeLegivel, Notice, PageHeader, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, useToast, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -128,14 +129,14 @@ function PrecosUnidade({ filtros, mudar, tabelas, filiais, filialId, tabelaId }:
           <FilterBar>
             <CampoBusca rotulo="Buscar produto ou código" {...busca} data-testid="tabelas-preco.q" />
             <SelectField label="Tabela" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
-              {tabelas.map((t) => (
+              {ordenarPorRotulo(tabelas, (t) => t.nome).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.nome}
                 </option>
               ))}
             </SelectField>
             <SelectField label="Filial" value={filialId} onChange={(e) => mudar({ filial: e.target.value })} data-testid="tabelas-preco.filial">
-              {filiais.map((f) => (
+              {ordenarPorRotulo(filiais, (f) => f.nome).map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.nome}
                   {f.padrao ? ' (padrão)' : ''}
@@ -269,7 +270,7 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
         <CampoBusca rotulo="Buscar produto ou código" {...busca} data-testid="escalonada.filtro-q" />
         <SelectField label="Tabela" value={filtros.tabela} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="escalonada.filtro-tabela">
           <option value="">Todas</option>
-          {tabelas.map((t) => (
+          {ordenarPorRotulo(tabelas, (t) => t.nome).map((t) => (
             <option key={t.id} value={t.id}>
               {t.nome}
             </option>
@@ -384,7 +385,7 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
           <CampoFormulario rotulo="Tabela">
             <select className={CLASSE_CAMPO} value={form.tabela_preco_id} onChange={(e) => setForm({ ...form, tabela_preco_id: e.target.value })} data-testid="escalonada.tabela">
               <option value="">Todas as tabelas</option>
-              {tabelas.map((t) => (
+              {ordenarPorRotulo(tabelas, (t) => t.nome).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.nome}
                 </option>

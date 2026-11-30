@@ -44,6 +44,11 @@ describe('RF-CAT-09: layout do catálogo', () => {
     expect(i.oferece_junto).toHaveLength(5);
     expect(i.equivale_a).toHaveLength(3);
   });
+  it('T-0223: sistemas em ordem alfabética pt-BR (acento e maiúscula não mudam a ordem) com "Sem sistema" no fim', () => {
+    const nomes = ['Suspensão', 'água', 'Arrefecimento', 'Zênite', null];
+    const dados: Dados = { ...DADOS_EXEMPLO, produtos: nomes.map((sistema) => ({ ...base, hierarquia: { ...base.hierarquia, sistema } })) };
+    expect(sistemasDisponiveis(dados)).toEqual(['água', 'Arrefecimento', 'Suspensão', 'Zênite', 'Sem sistema']);
+  });
   it('RF-CAT-09: filtra por sistema e lista os sistemas disponíveis', () => {
     expect(sistemasDisponiveis(DADOS_EXEMPLO)).toEqual(['Elétrico', 'Freios', 'Sem sistema']);
     expect(montarCatalogo(DADOS_EXEMPLO, { sistema: 'Freios' })).toHaveLength(1);

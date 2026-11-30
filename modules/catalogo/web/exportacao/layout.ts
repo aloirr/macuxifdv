@@ -1,4 +1,5 @@
 /** Layout do catálogo exportado (RF-CAT-09): funções puras, sem DOM. */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import { NO_SEM_LINHA } from '../../domain/hierarquia';
 import { MAX_APLICACAO, MAX_OFERECE_JUNTO, MAX_REFERENCIAS, type DadosExportacao } from './formato';
 
@@ -21,7 +22,7 @@ export interface SecaoCatalogo {
 }
 export type Catalogo = SecaoCatalogo[];
 
-const cmp = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base', numeric: true });
+const cmp = compararPtBr;
 /** Nome vazio vai para o fim. */
 const cmpNulos = (a: string, b: string, vazio: string) => (a === vazio ? (b === vazio ? 0 : 1) : b === vazio ? -1 : cmp(a, b));
 const nome = (v: string | null, vazio: string) => v?.trim() || vazio;
