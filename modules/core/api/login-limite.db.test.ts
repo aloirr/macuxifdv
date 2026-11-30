@@ -73,4 +73,14 @@ describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por I
     // o IP bloqueado entra normalmente com OUTRO e-mail (a chave inclui o e-mail)
     expect(await status(entrar(auth, '203.0.113.20', 'gerente@exemplo.com.br'))).toBe(200);
   });
+  it('RF-CORE-01 (T-0209): 100 falhas com e-mails diferentes do mesmo IP dão 429; outro IP segue; sucesso não conta', async () => {
+    const auth = criarAutenticacao({ segredo: () => SEGREDO });
+    for (let i = 0; i < 100; i++) {
+      expect(await status(entrar(auth, '203.0.113.30', `spray${i}-t0209@exemplo.com.br`))).toBe(401);
+      if (i % 20 === 0) expect(await status(entrar(auth, '203.0.113.31', 'gerente@exemplo.com.br'))).toBe(200);
+    }
+    expect(await status(entrar(auth, '203.0.113.30', 'spray-novo-t0209@exemplo.com.br'))).toBe(429);
+    expect(await status(entrar(auth, '203.0.113.30', 'gerente@exemplo.com.br'))).toBe(429);
+    expect(await status(entrar(auth, '203.0.113.32', 'spray0-t0209@exemplo.com.br'))).toBe(401);
+  });
 });

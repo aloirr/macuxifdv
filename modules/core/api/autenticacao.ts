@@ -101,6 +101,8 @@ export interface DepsAutenticacao {
   repos?: FabricaRepositorios;
   /** Limite de falhas de login (T-0026); padrão: 10 falhas / 5 min por IP + e-mail. Testes injetam o seu. */
   limiteLogin?: LimiteDeFalhas;
+  /** T-0209: teto de FALHAS só por IP (100 / 5 min), contra password spraying com e-mails diferentes. */
+  limiteLoginIp?: LimiteDeFalhas;
   /** "Esqueci a senha" (T-0094): pedidos por IP (padrão 5 / 15 min) e por e-mail (padrão 3 / 1 h). Cada pedido conta. */
   limiteEsqueciIp?: LimiteDeFalhas;
   limiteEsqueciChave?: LimiteDeFalhas;
@@ -151,6 +153,7 @@ type ResultadoLogin =
 export function criarAutenticacao(deps: DepsAutenticacao) {
   const repos = deps.repos ?? fabricaSql;
   const limiteLogin = deps.limiteLogin ?? criarLimiteDeFalhas();
+  const limiteLoginIp = deps.limiteLoginIp ?? criarLimiteDeFalhas(100, 5 * 60_000);
   const limiteEsqueciIp = deps.limiteEsqueciIp ?? criarLimiteDeFalhas(5, 15 * 60_000);
   const limiteEsqueciChave = deps.limiteEsqueciChave ?? criarLimiteDeFalhas(3, 60 * 60_000);
   const senhas = deps.senhas ?? senhasReais;
@@ -235,7 +238,11 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     const email = normalizarEmail(e.email);
     // T-0026: só FALHAS contam (entrada certa não consome); chave por IP real + e-mail (a empresa vem do e-mail, ADR 0078)
     const chave = chaveDeLogin(ctx.ip, email);
-    const espera = limiteLogin.bloqueadoPor(chave, agora());
+    const registrarFalhaNosLimites = (t: Date): void => {
+      limiteLogin.registrarFalha(chave, t);
+      limiteLoginIp.registrarFalha(ctx.ip, t);
+    };
+    const espera = Math.max(limiteLogin.bloqueadoPor(chave, agora()), limiteLoginIp.bloqueadoPor(ctx.ip, agora()));
     if (espera > 0) {
       ctx.log.warn({ motivo: 'bloqueio_por_ip' }, 'login recusado');
       throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, mensagemMuitasTentativas(espera), { retry_after_s: espera });
@@ -247,7 +254,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       ctx.log.warn({ motivo: tenant ? 'empresa_inativa' : 'empresa_nao_encontrada' }, 'login recusado');
       await conferir(e.senha, null);
       await conferir(e.senha, null);
-      limiteLogin.registrarFalha(chave, agora());
+      registrarFalhaNosLimites(agora());
       throw erroHttp(401, CODIGOS_AUTH.credenciais, MENSAGEM_CREDENCIAIS);
     }
     const agoraData = agora();
@@ -312,8 +319,9 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       return aoLiberar(r, u, senha, db, tenant.id, agoraData);
     });
 
-    if (resultado.tipo === 'credenciais') limiteLogin.registrarFalha(chave, agoraData);
-    else limiteLogin.zerar(chave);
+    if (resultado.tipo === 'credenciais') {
+      registrarFalhaNosLimites(agoraData); // sucesso não conta nem zera o teto por IP
+    } else limiteLogin.zerar(chave);
     return { resultado, tenantId: tenant.id };
   }
 
