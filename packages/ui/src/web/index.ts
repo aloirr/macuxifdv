@@ -39,3 +39,7 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0211 (ADR 0079, RN-CORE-82): aviso "Sua sessão vai expirar" do BKO e do portal (AvisoDeSessao; parte pura
+// conteudoDoAvisoDeSessao, relogioDoRestante, leituraDoRestante, TEXTOS_AVISO_DE_SESSAO)
+export * from '../comum/aviso-de-sessao';
+export * from './aviso-de-sessao';
