@@ -915,7 +915,7 @@ export function definirTrabalho<S extends z.ZodTypeAny>(t: TrabalhoSobDemanda<S>
 export interface AcessoBanco {
   /** Transação com o tenant informado (RLS). Use só depois de resolver o tenant por um meio confiável. */
   comTenant<T>(tenantId: string, fn: (db: ClienteBanco) => Promise<T>): Promise<T>;
-  /** Transação SEM tenant: RLS devolve 0 linhas; serve só para funções SECURITY DEFINER (ex.: tenant_por_codigo). */
+  /** Transação SEM tenant: RLS devolve 0 linhas; serve só para funções SECURITY DEFINER (ex.: tenant_por_email, ADR 0078). */
   semTenant<T>(fn: (db: ClienteBanco) => Promise<T>): Promise<T>;
 }
 
@@ -1000,7 +1000,7 @@ export type TipoDocumentoPublicoBinario = (typeof TIPOS_DOCUMENTO_PUBLICO_BINARI
  *   antes de validar a senha.
  * - Outro módulo (T-0092): só documento público com `cache` (`GET`, sem corpo), montado em `/<modulo>/v1/<caminho>` (o
  *   espaço do Hub/Conector do módulo, ex.: `GET /integracao/v1/openapi.json`). Sem licença nem token: nada de dado de tenant.
- * Em todas: limite de tentativas por IP + chave (ex.: código da empresa) obrigatório; 429 `MUITAS_TENTATIVAS`.
+ * Em todas: limite de tentativas por IP + chave (ex.: o e-mail no login, ADR 0078) obrigatório; 429 `MUITAS_TENTATIVAS`.
  */
 export interface RotaPublica<
   C extends z.ZodTypeAny = z.ZodTypeAny,
