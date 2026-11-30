@@ -169,30 +169,61 @@ export async function acoesDasEmpresas(
 /** Parte da fonte que confere a senha do super-admin (a mesma do login do portal). */
 export type FonteReautenticar = Pick<FonteAcoesEmpresa, 'reautenticar' | 'tentativaEstado' | 'tentativaFalha' | 'tentativaSucesso'>;
 
+/** Resultado da conferência da senha do super-admin; `bloqueado` traz o fim do bloqueio e a hora da conferência. */
+export type SenhaDoSuperAdmin =
+  | { resultado: 'ok' | 'sem_conta' | 'incorreta' }
+  | { resultado: 'bloqueado'; bloqueado_ate: Date; agora: Date };
+
 /**
- * Confirmação forte (ADR 0052 §3.2; também o Zerar, ADR 0068): a senha do super-admin DA SESSÃO, no mesmo limite de falhas do
- * login do portal (5 seguidas = 423 `BLOQUEADO` com a mesma mensagem e `detalhes.minutos_restantes` do login, RN-CORE-31).
- * Senha errada = 403 `REAUTENTICACAO_FALHOU`.
+ * Confere a senha do super-admin DA SESSÃO (`sa_reautenticar`, argon2id) no mesmo limite de falhas do login do portal
+ * (`sa_tentativa_*`, RN-CORE-31: a 5ª falha seguida bloqueia 15 min). `sem_conta` = sessão encerrada, conta inativa ou de outro
+ * super-admin (`super_admin_id`, quando informado). Quem chama decide a resposta (HTTP na exclusão e no Zerar, porta do
+ * módulo de integração na cópia da chave) e a falta do segredo. A senha nunca chega a log.
+ */
+export async function conferirSenhaDoSuperAdmin(
+  e: { sessao_id: string; senha: string; super_admin_id?: string },
+  dep: {
+    acesso: AcessoBanco;
+    segredo: string;
+    fonte: FonteReautenticar;
+    conferirSenha?: (senha: string, phc: string) => boolean | Promise<boolean>;
+    relogio?: () => Date;
+  },
+): Promise<SenhaDoSuperAdmin> {
+  const { acesso, fonte } = dep;
+  const relogio = dep.relogio ?? (() => new Date());
+  const bloqueio = (ate: Date | null): SenhaDoSuperAdmin | null => {
+    const agora = relogio();
+    return ate !== null && ate.getTime() > agora.getTime() ? { resultado: 'bloqueado', bloqueado_ate: ate, agora } : null;
+  };
+  const conta = await chamar(() => fonte.reautenticar(e.sessao_id, acesso));
+  if (!conta || (e.super_admin_id !== undefined && conta.super_admin_id !== e.super_admin_id)) return { resultado: 'sem_conta' };
+  const chave = chaveDeTentativaDoPortal(dep.segredo, conta.email);
+  const antes = bloqueio((await fonte.tentativaEstado(chave, acesso)).bloqueado_ate);
+  if (antes) return antes;
+  if (!(await (dep.conferirSenha ?? verificarSenha)(e.senha, conta.senha_hash))) {
+    return bloqueio((await fonte.tentativaFalha(chave, acesso)).bloqueado_ate) ?? { resultado: 'incorreta' };
+  }
+  await fonte.tentativaSucesso(chave, acesso);
+  return { resultado: 'ok' };
+}
+
+/**
+ * Confirmação forte (ADR 0052 §3.2; também o Zerar, ADR 0068): `conferirSenhaDoSuperAdmin` em HTTP. 5 falhas seguidas = 423
+ * `BLOQUEADO` com a mesma mensagem e `detalhes.minutos_restantes` do login (RN-CORE-31); senha errada ou sessão sem conta = 403
+ * `REAUTENTICACAO_FALHOU`.
  */
 export function criarReautenticar(
   dep: Pick<DepsAcoesEmpresa, 'acesso' | 'segredoPlataforma' | 'conferirSenha' | 'relogio'>,
   fonte: FonteReautenticar,
 ): (quem: AcessoPortalAutenticado, senha: string) => Promise<void> {
-  const conferirSenha = dep.conferirSenha ?? verificarSenha;
-  const relogio = dep.relogio ?? (() => new Date());
   return async (quem, senha) => {
     const segredo = dep.segredoPlataforma();
     if (!segredo || segredo.length < 32)
       throw new ErroHttp(503, CODIGOS_PORTAL.indisponivel, 'O acesso ao portal está indisponível no momento. Avise o suporte da Macuxi.');
-    const conta = await chamar(() => fonte.reautenticar(quem.sessao_id, dep.acesso));
-    if (!conta) throw erroDaAcao(403, C.reautenticacaoFalhou);
-    const chave = chaveDeTentativaDoPortal(segredo, conta.email);
-    exigirChaveLivre((await fonte.tentativaEstado(chave, dep.acesso)).bloqueado_ate, relogio());
-    if (!(await conferirSenha(senha, conta.senha_hash))) {
-      exigirChaveLivre((await fonte.tentativaFalha(chave, dep.acesso)).bloqueado_ate, relogio());
-      throw erroDaAcao(403, C.reautenticacaoFalhou);
-    }
-    await fonte.tentativaSucesso(chave, dep.acesso);
+    const r = await conferirSenhaDoSuperAdmin({ sessao_id: quem.sessao_id, senha }, { ...dep, segredo, fonte });
+    if (r.resultado === 'bloqueado') exigirChaveLivre(r.bloqueado_ate, r.agora);
+    if (r.resultado !== 'ok') throw erroDaAcao(403, C.reautenticacaoFalhou);
   };
 }
 

@@ -85,3 +85,8 @@
 2026-11-19 — T-0186 — gerador do kit sem COLUNAS_EXTRAS_VIEW e exemploDoKit (RD-2386); artefatos idênticos
 2026-11-21 — v1.0.18 item 3a — popup do lote: lote que falhou mostra "falhou em dd/mm/aaaa hh:mm" no fuso do tenant (textoDoFimDoLote, teste com virada do dia e do ano)
 2026-11-21 — v1.0.21 S1 — ROTULO_ENTIDADE com fonte única em contracts/entidades.ts; web/lib/apresentacao.ts só reexporta
+2026-11-30 — T-0209 — RD-3812: sufixo do e-mail provisório e frase do e-mail em outra empresa importados do Core em vendedor-email.ts
+2026-11-30 — T-0209 — RD-3812 reaberto: apagado o alias MENSAGEM_VENDEDOR_EMAIL_EM_OUTRA_EMPRESA; vendedor-email.ts usa MENSAGEM_EMAIL_EM_OUTRA_EMPRESA do Core
+2026-11-30 — T-0209 — vendedor-email.db.test.ts sem tocar core.usuario (usa e-mails da fixture dois-tenants; S0-014)
+2026-11-30 — T-0212 — cópia da chave de API (RN-INT-23, ADR 0080): cifra AES-256-GCM (api/chave-cifra.ts), domain/chave-copia.ts, rota POST conectores/:id/chave/copia (no-store, porta ReautenticarAdmin, auditoria sem valor), chave_copiavel no ConectorResumo; sem MACUXI_HUB_CHAVE_CIFRA gerar segue sem cifra
+2026-11-30 — T-0212 — RD-3828: textos da cópia da chave num lugar só (MSG_COPIA_INDISPONIVEL, MSG_MUITAS_TENTATIVAS, MSG_SENHA_INCORRETA do domain)

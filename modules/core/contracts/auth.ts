@@ -1,16 +1,25 @@
 /**
- * Login real do Core (RF-CORE-01; T-0003 Fase 2): código da empresa + e-mail + senha. Substitui o login fake
+ * Login real do Core (RF-CORE-01; T-0003 Fase 2; ADR 0078): só e-mail + senha (a empresa vem do usuário). Substitui o login fake
  * da Fase M (`LoginRequest { user_id }`, que segue no index só para o mock-api).
  *
  * - Rotas públicas (sem token): `POST /v1/auth/login`, `POST /v1/auth/refresh`, `POST /v1/auth/logout`.
- * - Nenhum dado do tenant (nome, fuso) sai antes da senha validada; código, e-mail ou senha errados dão a MESMA
+ * - Nenhum dado do tenant (nome, fuso) sai antes da senha validada; e-mail inexistente, senha errada ou empresa encerrada dão a MESMA
  *   resposta (401 `CREDENCIAIS_INVALIDAS`), para não revelar quais empresas e e-mails existem.
  * - O JWT de acesso (15 min) leva só `sub`, `tid`, `perfil`, `iat`, `exp`; licenças e módulos NUNCA vão no token
  *   (RN-CORE-01: calculados a cada requisição — use `GET /v1/me/modulos`).
  * - Refresh: opaco, rotativo (cada um vale uma vez), 30 dias; formato `<tenant_id>.<segredo>`.
  */
 import { UFS_BRASIL } from '@macuxi/comum/endereco';
-import { APPS_COM_LOGIN, CODIGO_PERFIL_FORA_DO_APP, PERFIS } from '@macuxi/platform-sdk';
+import {
+  APPS_COM_LOGIN,
+  CODIGO_PERFIL_FORA_DO_APP,
+  CODIGO_SESSAO_INATIVA,
+  CODIGO_SESSAO_TETO,
+  ExpiracoesSessaoSchema,
+  MENSAGEM_SESSAO_INATIVA,
+  MENSAGEM_SESSAO_TETO,
+  PERFIS,
+} from '@macuxi/platform-sdk';
 import { z } from 'zod';
 
 export const PerfilSchema = z.enum(PERFIS);
@@ -25,37 +34,19 @@ export const ROTA_ESQUECI_SENHA = '/v1/auth/senha/esqueci';
 /** Código da empresa = código da licença (migração 0068): sigla da UF + 4 dígitos, ex.: AM4821. Sem diferenciar maiúsculas (índice `lower(codigo)`). */
 export const CODIGO_EMPRESA_TAMANHO = 6;
 export const CODIGO_EMPRESA_REGEX = new RegExp(`^(${UFS_BRASIL.join('|')})[0-9]{4}$`, 'i');
-/** Única frase do código da empresa inválido (tamanho, UF ou caractere): o erro e a ação são os mesmos. */
-export const MENSAGEM_CODIGO_EMPRESA = 'O código da empresa tem duas letras da UF e quatro números, como AM4821. Confira no e-mail e digite de novo.';
-/** RF-CORE-01: forma única do código da empresa (sem espaço nas pontas, em maiúsculas, ex.: " aM2808 " vira "AM2808"). App e API usam esta. */
-export function normalizarCodigoEmpresa(codigo: string): string {
-  return codigo.trim().toUpperCase();
-}
-/** Campo do app e do BKO: só UF + 4 dígitos (R-20261114-222000). Regra única do formato novo. */
-export const CodigoEmpresaFormatoSchema = z.string().trim().regex(CODIGO_EMPRESA_REGEX, MENSAGEM_CODIGO_EMPRESA);
-
-/**
- * Servidor (login, "Crie sua senha", "Esqueci a senha"): aceita o legado (2 a 40 letras, dígitos e hífen, que já inclui UF + 4 dígitos)
- * até o lote de migração dos seeds (R-20261114-222000); o campo impõe só o formato novo.
- */
-export const CodigoEmpresaSchema = z
-  .string()
-  .trim()
-  .min(2)
-  .max(40)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/, 'Use só letras, números e hífen.')
-  .transform(normalizarCodigoEmpresa);
+/** Legado (APK até a v1.0.43 e BKO em cache): aceito e IGNORADO, sem validar o formato. A empresa vem do e-mail (ADR 0078, D4). Remoção: tarefa própria, no mínimo na v1.0.46. */
+export const CodigoEmpresaLegadoSchema = z.string().max(40).optional();
 
 export const LoginSenhaRequestSchema = z
   .object({
-    codigo_empresa: CodigoEmpresaSchema,
-    email: z.string().trim().min(3).max(254),
+    email: z.string().trim().toLowerCase().min(3).max(254),
     senha: z.string().min(1).max(200),
     /** UUID gerado no aparelho (bloqueio remoto de aparelho, RF-CORE-01). Opcional no BKO. */
     dispositivo_id: z.string().uuid().optional(),
     dispositivo_nome: z.string().trim().max(80).optional(),
     /** RN-CORE-33: app que está pedindo o login. A API recusa (403 ) o perfil que não usa este app. Ausente = não confere (APK antigo). */
     app: z.enum(APPS_COM_LOGIN).optional(),
+    codigo_empresa: CodigoEmpresaLegadoSchema,
   })
   .strict();
 export type LoginSenhaRequest = z.infer<typeof LoginSenhaRequestSchema>;
@@ -82,6 +73,9 @@ export const SessaoRespostaSchema = z
     refresh_token: z.string().min(1),
     usuario: UsuarioSessaoSchema,
     tenant: TenantSessaoSchema,
+    /** ADR 0079 D5 (aditivo; só no canal `web`, ausente no app): quando a sessão acaba sem uso e o teto de 12 h (ISO UTC). */
+    expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
+    expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
   })
   .strict();
 export type SessaoResposta = z.infer<typeof SessaoRespostaSchema>;
@@ -95,7 +89,15 @@ export type RefreshRequest = z.infer<typeof RefreshRequestSchema>;
 
 /** Refresh devolve novo par de tokens (o antigo deixa de valer). Sem dados do tenant: o app já os guardou no login. */
 export const RefreshRespostaSchema = z
-  .object({ access_token: z.string().min(1), token_type: z.literal('Bearer'), expires_in: z.number().int().positive(), refresh_token: z.string().min(1) })
+  .object({
+    access_token: z.string().min(1),
+    token_type: z.literal('Bearer'),
+    expires_in: z.number().int().positive(),
+    refresh_token: z.string().min(1),
+    /** ADR 0079 D5 (aditivo, só no canal `web`; ausente no app). O `refresh` não conta como uso: as datas são as da sessão como estava. */
+    expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
+    expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
+  })
   .strict();
 export type RefreshResposta = z.infer<typeof RefreshRespostaSchema>;
 export const RefreshWebRespostaSchema = RefreshRespostaSchema.omit({ refresh_token: true });
@@ -104,13 +106,13 @@ export type RefreshWebResposta = z.infer<typeof RefreshWebRespostaSchema>;
 export const LogoutRequestSchema = z.object({ refresh_token: z.string().min(10).max(200) }).strict();
 
 export const CODIGOS_AUTH = {
-  /** 401 — código da empresa, e-mail ou senha errados (mesma resposta para os três). */
+  /** 401 — e-mail inexistente, senha errada ou empresa encerrada (mesma resposta e mesmo tempo). */
   credenciais: 'CREDENCIAIS_INVALIDAS',
   /** 423 — só depois de senha certa: usuário inativo, bloqueado pelo administrador ou bloqueio TEMPORÁRIO por tentativas (RN-CORE-01; este traz `detalhes.minutos_restantes` e não manda falar com o administrador). O aparelho bloqueado tem código próprio. */
   bloqueado: 'USUARIO_BLOQUEADO',
   /** 401 — refresh inválido, expirado, já usado (reuso derruba a família) ou revogado: entrar de novo. */
   sessao: 'SESSAO_INVALIDA',
-  /** 429 — limite de falhas por IP + empresa + e-mail (`detalhes.retry_after_s`; também o limite do "Esqueci a senha"). */
+  /** 429 — limite de falhas por IP + e-mail (`detalhes.retry_after_s`; também o limite do "Esqueci a senha"). */
   muitasTentativas: 'MUITAS_TENTATIVAS',
   /** 403 — só depois de senha certa (T-0094): a senha é temporária; sem sessão. Siga para "Crie sua senha" (POST /v1/auth/senha/trocar). */
   senhaATrocar: 'SENHA_A_TROCAR',
@@ -118,7 +120,23 @@ export const CODIGOS_AUTH = {
   senhaVencida: 'SENHA_TEMPORARIA_VENCIDA',
   /** 403 — só depois de senha certa (RN-CORE-33): o perfil não usa o app que pediu o login. A mensagem da API diz onde entrar. */
   perfilForaDoApp: CODIGO_PERFIL_FORA_DO_APP,
+  /** 403 — só depois de senha certa (ADR 0078, D3): a empresa está suspensa; sem sessão e sem `ultimo_login_em`. */
+  empresaSuspensa: 'EMPRESA_SUSPENSA',
+  /** 401 (RN-CORE-82, ADR 0079): BKO sem uso por mais de 60 min; a família da sessão foi encerrada. Sem renovar: voltar ao Entrar. */
+  sessaoInativa: CODIGO_SESSAO_INATIVA,
+  /** 401 (RN-CORE-82, ADR 0079): BKO no teto de 12 h desde o login (no portal, 8 h; o mesmo código). Sem "Continuar". */
+  sessaoTeto: CODIGO_SESSAO_TETO,
 } as const;
+
+export { MENSAGEM_SESSAO_INATIVA, MENSAGEM_SESSAO_TETO };
+
+/** Rota "Continuar" do aviso "Sua sessão vai expirar" (BKO): conta como uso na hora e devolve as duas expirações. Pública no sentido do roteador: lê o Bearer do acesso. */
+export const ROTA_CONTINUAR_SESSAO = '/v1/auth/continuar';
+/** Resposta de `POST /v1/auth/continuar` (ADR 0079 D5). */
+export const SessaoAtividadeSchema = ExpiracoesSessaoSchema.strict();
+export type SessaoAtividade = z.infer<typeof SessaoAtividadeSchema>;
+
+export const MENSAGEM_EMPRESA_SUSPENSA = 'Sua empresa está suspensa. Fale com o administrador da Macuxi.';
 
 /** RN-CORE-01: bloqueio pelo administrador (ou usuário inativo): a ação é falar com o administrador. */
 export const MENSAGEM_BLOQUEADO_ADMIN = 'Seu acesso está bloqueado. Fale com o administrador da sua empresa.';
@@ -131,9 +149,9 @@ export function textoEmMinutos(v: unknown, padrao: number, divisor: number): str
 export const mensagemBloqueioPorTentativas = (minutos?: unknown): string => `Muitas tentativas. Tente de novo ${textoEmMinutos(minutos, 15, 1)}.`;
 /** Limite de falhas por IP (429): o tempo vem de `detalhes.retry_after_s` (segundos; sem ele, 5 min). */
 export const mensagemMuitasTentativas = (retryAfterS?: unknown): string => `Muitas tentativas. Tente de novo ${textoEmMinutos(retryAfterS, 5, 60)}.`;
-export const MENSAGEM_SESSAO = 'Sua sessão expirou. Entre de novo com o código da empresa, o e-mail e a senha.';
+export const MENSAGEM_SESSAO = 'Sua sessão expirou. Entre de novo com o e-mail e a senha.';
 
-export const MENSAGEM_CREDENCIAIS = 'Código da empresa, e-mail ou senha incorretos. Confira os dados e tente de novo.';
+export const MENSAGEM_CREDENCIAIS = 'E-mail ou senha inválidos.';
 
 export const MENSAGEM_SENHA_VENCIDA = 'Esta senha temporária venceu. Peça outra em "Esqueci a senha" ou fale com o administrador da sua empresa.';
 /** Só o APK antigo mostra esta frase (o app novo navega para "Crie sua senha" pelo código). */
@@ -150,19 +168,19 @@ export type DetalhesSenhaATrocar = z.infer<typeof DetalhesSenhaATrocarSchema>;
  */
 export const TrocarSenhaRequestSchema = z
   .object({
-    codigo_empresa: CodigoEmpresaSchema,
-    email: z.string().trim().min(3).max(254),
+    email: z.string().trim().toLowerCase().min(3).max(254),
     senha_atual: z.string().min(1).max(200),
     senha_nova: z.string().min(1).max(200),
     app: z.enum(APPS_COM_LOGIN).optional(),
     dispositivo_id: z.string().uuid().optional(),
     dispositivo_nome: z.string().trim().max(80).optional(),
+    codigo_empresa: CodigoEmpresaLegadoSchema,
   })
   .strict();
 export type TrocarSenhaRequest = z.infer<typeof TrocarSenhaRequestSchema>;
 
-/** "Esqueci a senha" (T-0094; P8): o código da empresa como no login. A resposta é sempre 202 {}, exista ou não o cadastro. */
-export const EsqueciSenhaRequestSchema = z.object({ codigo_empresa: CodigoEmpresaSchema, email: z.string().trim().min(3).max(254) }).strict();
+/** "Esqueci a senha" (T-0094; P8; ADR 0078): só o e-mail. A resposta é sempre 202 {}, exista ou não o cadastro. */
+export const EsqueciSenhaRequestSchema = z.object({ email: z.string().trim().toLowerCase().min(3).max(254), codigo_empresa: CodigoEmpresaLegadoSchema }).strict();
 export type EsqueciSenhaRequest = z.infer<typeof EsqueciSenhaRequestSchema>;
 
-export const MENSAGEM_ESQUECI_SENHA = 'Se o e-mail estiver cadastrado nesta empresa, você vai receber uma senha temporária em alguns minutos. Ela vale por 72 horas.';
+export const MENSAGEM_ESQUECI_SENHA = 'Se o e-mail estiver cadastrado, enviamos as instruções.';

@@ -4,7 +4,7 @@
  *  - `criarSuperAdmin`: como o deploy faz (P3): `plataforma.criar_super_admin` pela conexão de ADMINISTRAÇÃO, hash argon2id
  *    PHC do `@macuxi/db` (o mesmo do `tenant:criar` e da CLI `super-admin`); nunca pelo pool do portal nem do app;
  *  - `criarAdminCliente`: um `admin` (ou outro perfil) direto no `core.usuario` de um tenant, pela administração, para montar o
- *    mesmo e-mail em várias empresas (a fixture dois-tenants só repete o e-mail do vendedor);
+ *    mesmo e-mail em várias empresas (só no banco `semEmailGlobal` do `subirApi`: desde a 0111 o e-mail é único entre as empresas);
  *  - `entrarNoPortal`: `POST /v1/plataforma/auth/login` de um IP próprio (o limite é 10/5 min por IP);
  *  - `tokenForjado`: JWT HS256 no formato do token do portal, para provar que assinatura, `typ`, `aud` e sessão são conferidos.
  * Senhas de teste aqui seguem a RN-CORE-32 (8+ com letra, número e caractere especial).
