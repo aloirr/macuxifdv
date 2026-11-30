@@ -41,8 +41,7 @@ describe('abrirFoto', () => {
 describe('ambiente do aparelho', () => {
   it('entrega o visor aos módulos (`ambiente.abrirFoto`) quando o shell o fornece', () => {
     const fontes = { api: () => ({}) as ApiClient, online: () => true, usuario: () => null };
-    const comVisor = criarAmbienteDoAparelho({ ...fontes, abrirFoto }) as { abrirFoto?: typeof abrirFoto };
-    expect(comVisor.abrirFoto).toBe(abrirFoto);
+    expect(criarAmbienteDoAparelho({ ...fontes, abrirFoto }).abrirFoto).toBe(abrirFoto);
     expect('abrirFoto' in criarAmbienteDoAparelho(fontes)).toBe(false);
   });
 });

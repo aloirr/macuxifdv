@@ -1,5 +1,6 @@
 'use client';
 
+import { FotosCliente } from '../cliente360/fotos-cliente';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
@@ -253,7 +254,10 @@ function GavetaDoPreCadastro({ item, api, fuso, aoFechar }: { item: RecusadoItem
             }}
           />
         ) : (
-          <Historico consulta={historico} fuso={fuso} />
+          <div className="flex flex-col gap-4">
+            <FotosCliente clienteId={item.cliente_id} nomeCliente={item.razao_social} fuso={fuso} colunas={1} />
+            <Historico consulta={historico} fuso={fuso} />
+          </div>
         )}
       </Drawer>
       <Dialog

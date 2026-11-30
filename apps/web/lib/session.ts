@@ -12,16 +12,32 @@
  * o usuário vai ao `localStorage` (SDK). Sair = `encerrarSessaoWeb()` (revoga a família e apaga o cookie).
  */
 import {
+  ROTA_CONTINUAR_SESSAO,
+  SessaoAtividadeSchema,
   SessaoWebRespostaSchema,
   type FakeUser,
   type LoginSenhaRequest,
   type SessaoWebResposta,
   type TrocarSenhaRequest,
 } from '@macuxi/core/contracts';
-import { perfilDaFaseM, type Perfil } from '@macuxi/platform-sdk';
-import { api, encerrarSessaoWeb, saveSession, useSession } from '@macuxi/platform-sdk/web';
+import { ehFimDeSessao, expiracoesNoRelogioLocal, perfilDaFaseM, type Perfil } from '@macuxi/platform-sdk';
+import {
+  api,
+  apiFetch,
+  ApiRequestError,
+  assinarExpiracoesDaSessao,
+  clearSession,
+  encerrarSessaoWeb,
+  expiracoesDaSessao,
+  guardarExpiracoesDaSessao,
+  renovarSessaoWeb,
+  saveSession,
+  useSession,
+} from '@macuxi/platform-sdk/web';
 
 import { CAMINHO_TROCAR_SENHA } from './ciclo-senha';
+import { semV1 } from './portal-rotas';
+import type { PortaDaSessao, ResultadoDaSessao } from './vigia-sessao';
 
 export interface UsuarioSessao extends Partial<Omit<FakeUser, 'id' | 'name' | 'email'>> {
   id: string;
@@ -31,8 +47,6 @@ export interface UsuarioSessao extends Partial<Omit<FakeUser, 'id' | 'name' | 'e
   /** Nome e fuso do tenant (login real; na demo vêm de `GET /me`). */
   empresa?: string;
   fuso?: string;
-  /** Código da empresa do login (v1.0.34: o "Trocar a senha" do menu do usuário manda; sessões antigas não têm e a gaveta pede). */
-  codigoEmpresa?: string;
 }
 
 export function usuarioDaFaseM(u: FakeUser): UsuarioSessao & FakeUser {
@@ -63,11 +77,71 @@ export async function pedirTrocaDeSenha(corpo: TrocarSenhaRequest, opcoes: { sem
 
 /** Login real do Core: o acesso (na aba) e o usuário com a empresa. O token de renovação já está no cookie httpOnly. */
 export function salvarSessaoReal(s: SessaoWebResposta) {
-  const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, empresa: s.tenant.nome, fuso: s.tenant.fuso, codigoEmpresa: s.tenant.codigo };
+  const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, empresa: s.tenant.nome, fuso: s.tenant.fuso };
   saveSession(s.access_token, usuario);
 }
 
 /** Sai: limpa o navegador (todas as abas) e, na API real, revoga a família do refresh e apaga o cookie (melhor esforço). */
 export function encerrarSessao(): Promise<void> {
   return encerrarSessaoWeb();
+}
+
+// ---------------------------------------------------------------------------------------------------------------- inatividade
+
+/**
+ * T-0211 (ADR 0079 D5): confere a sessão no servidor sem contar como uso (o refresh do cookie, que no canal web recusa com
+ * `SESSAO_INATIVA`/`SESSAO_TETO` e devolve as expirações).
+ */
+export async function conferirSessaoBko(): Promise<ResultadoDaSessao> {
+  const r = await renovarSessaoWeb();
+  if (r.tipo === 'renovada') return { tipo: 'viva' };
+  if (r.tipo === 'sem_conexao') return { tipo: 'sem_conexao' };
+  return { tipo: 'fim', fim: r.fim ?? null };
+}
+
+/**
+ * "Continuar" do aviso (ADR 0079 D5): `POST /v1/auth/continuar` com o acesso no `Authorization`; conta como uso e devolve as
+ * duas expirações. O acesso de 15 min pode ter vencido sem uso: antes, a renovação pelo cookie (que não conta como uso).
+ */
+export async function continuarSessaoBko(): Promise<ResultadoDaSessao> {
+  const conferida = await conferirSessaoBko();
+  if (conferida.tipo !== 'viva') return conferida;
+  try {
+    const res = await apiFetch(semV1(ROTA_CONTINUAR_SESSAO), { method: 'POST', uso: true });
+    const corpo = SessaoAtividadeSchema.parse(await res.json());
+    guardarExpiracoesDaSessao(expiracoesNoRelogioLocal(corpo, res.headers.get('date'), Date.now()));
+    return { tipo: 'viva' };
+  } catch (e) {
+    // o 401 já limpou a sessão no SDK; aqui só o motivo para o Entrar
+    if (e instanceof ApiRequestError && e.status === 401) return { tipo: 'fim', fim: ehFimDeSessao(e.code) ? { codigo: e.code, mensagem: e.message } : null };
+    return { tipo: 'sem_conexao' };
+  }
+}
+
+/** Porta do vigia no BKO: as expirações do SDK; o fim limpa a sessão com o motivo e o shell leva ao Entrar. */
+export const PORTA_DA_SESSAO_BKO: PortaDaSessao = {
+  expiracoes: expiracoesDaSessao,
+  assinar: assinarExpiracoesDaSessao,
+  conferir: conferirSessaoBko,
+  continuar: continuarSessaoBko,
+  encerrar: (fim) => clearSession(fim ?? undefined),
+};
+
+/**
+ * E-mail de quem estava na sessão, só na memória da aba (nunca em storage nem em log): o Entrar o deixa preenchido quando a
+ * sessão acaba por inatividade ou no teto (spec v1044-sessao-inatividade §3). Some ao recarregar a página.
+ */
+let emailDaSessao: string | null = null;
+
+/** Lembra o e-mail de quem está na sessão; sem e-mail (a sessão acabou), o último lembrado fica para o Entrar. */
+export function lembrarEmailDaSessao(email: string | null | undefined) {
+  const e = email?.trim();
+  if (e) emailDaSessao = e;
+}
+
+/** O e-mail lembrado (vale uma vez). */
+export function retirarEmailDaSessao(): string | null {
+  const e = emailDaSessao;
+  emailDaSessao = null;
+  return e;
 }

@@ -82,6 +82,25 @@ describe.skipIf(semBanco())('Core × Postgres: cliente novo para o ERP (RN-CORE-
     });
   });
 
+  it('RN-CORE-79 e RN-CORE-17: CPF/CNPJ vazio entra como cadastro incompleto (documento nulo) e o inválido é recusado com 422, sem gravar', async () => {
+    await emTransacao(pool, async (t) => {
+      for (const documento of ['11222333000180', '12345678900']) {
+        await expect(post(t, VENDEDOR, pre(ID1, { documento }))).rejects.toMatchObject({ status: 422, codigo: 'CAMPOS_OBRIGATORIOS', message: expect.stringMatching(/^(CNPJ|CPF) inválido\.$/) });
+      }
+      expect(await t.q('select 1 from core.cliente where id = $1', [ID1])).toHaveLength(0);
+      expect(await post(t, VENDEDOR, pre(ID1, { documento: '' }))).toMatchObject({ status_cadastro: 'pendente', ja_existia: false });
+      expect(await post(t, VENDEDOR, pre(ID2, { documento: null }))).toMatchObject({ status_cadastro: 'pendente', ja_existia: false });
+      const l = await t.q<{ documento: string | null; cadastro_incompleto: boolean; cadastro_campos_faltantes: string[] }>('select documento, cadastro_incompleto, cadastro_campos_faltantes from core.cliente where id = any($1::uuid[])', [[ID1, ID2]]);
+      expect(l).toEqual([
+        { documento: null, cadastro_incompleto: true, cadastro_campos_faltantes: ['documento'] },
+        { documento: null, cadastro_incompleto: true, cadastro_campos_faltantes: ['documento'] },
+      ]);
+      // com documento válido o cadastro entra completo
+      await post(t, VENDEDOR, pre(ID3));
+      expect((await t.q('select cadastro_incompleto, cadastro_campos_faltantes from core.cliente where id = $1', [ID3]))[0]).toEqual({ cadastro_incompleto: false, cadastro_campos_faltantes: [] });
+    });
+  });
+
   it('RN-CORE-79: a API revalida pela lista única; faltando, 422 CAMPOS_OBRIGATORIOS com os textos do contrato e só as chaves', async () => {
     await emTransacao(pool, async (t) => {
       // sem linha = padrão da RN-CORE-16 (endereço e IE para CNPJ)

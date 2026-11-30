@@ -4,10 +4,12 @@
  * foto aproximada e toque duplo (aproxima / volta). Sem biblioteca de gestos: `PanResponder` + `Animated` do React Native.
  * Só desenha: a fonte e o estado vêm da rota (`app/foto.tsx`); regras puras em `@/lib/visor-foto`. O visor de PDF
  * (`app/pdf.tsx`) usa o mesmo topo e os mesmos estados, trocando a foto pelas páginas (`conteudo`).
+ * T-0200 (simulação 03, docs/design/fotos-cliente-v1039/03-app-so-a-ultima.png): uma foto só, sem contador nem setas. Com
+ * `aoTrocar`, o ⋮ "Mais opções" no topo à direita abre o menu com "Trocar foto"; sem ele, nada de ⋮.
  */
-import { colors, fonte, Icon } from '@macuxi/ui/mobile';
-import { useMemo, useRef, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { colors, fonte, Icon, radius, shadow, TOUCH } from '@macuxi/ui/mobile';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, BackHandler, Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ROTULO_FECHAR_FOTO } from '@/lib/foto-pdv';
@@ -20,6 +22,8 @@ import {
   ESCALA_MIN,
   limitarDeslocamento,
   ROTULO_IMAGEM_FOTO,
+  ROTULO_MAIS_OPCOES,
+  ROTULO_TROCAR_FOTO,
   type Area,
   type EstadoVisor,
   type Ponto,
@@ -35,13 +39,19 @@ export interface PropsVisorDeFoto {
   aoFalharImagem?: () => void;
   /** No lugar da foto com zoom (visor de PDF: as páginas do arquivo). */
   conteudo?: (uri: string) => ReactNode;
+  /** T-0200: o ⋮ "Trocar foto" (foto do cliente); ausente = sem ⋮. */
+  aoTrocar?: () => void;
+  /** Falha da troca (mensagem do Core), logo abaixo do topo. */
+  aviso?: string | null;
 }
 
-export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImagem, conteudo }: PropsVisorDeFoto) {
+export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImagem, conteudo, aoTrocar, aviso }: PropsVisorDeFoto) {
   const insets = useSafeAreaInsets();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [alturaTopo, setAlturaTopo] = useState(0);
   return (
     <View style={[s.tela, { paddingBottom: insets.bottom }]} testID="visor-foto">
-      <View style={s.topo}>
+      <View style={s.topo} onLayout={(e: LayoutChangeEvent) => setAlturaTopo(e.nativeEvent.layout.height)} testID="visor-foto-topo">
         <Pressable onPress={aoFechar} hitSlop={12} style={({ pressed }) => (pressed ? s.fecharPressionado : null)} accessibilityRole="button" accessibilityLabel={ROTULO_FECHAR_FOTO} testID="visor-foto-fechar">
           <Icon name="close" size={22} color={colors.surface} />
         </Pressable>
@@ -49,7 +59,9 @@ export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImage
           {titulo ? <Text style={s.titulo} numberOfLines={1}>{titulo}</Text> : null}
           {subtitulo ? <Text style={s.subtitulo} numberOfLines={1}>{subtitulo}</Text> : null}
         </View>
+        {aoTrocar ? <BotaoMaisOpcoes aberto={menuAberto} aoAlternar={() => setMenuAberto((a) => !a)} /> : null}
       </View>
+      {aviso ? <Text style={s.aviso} testID="visor-foto-aviso" accessibilityLiveRegion="polite">{aviso}</Text> : null}
       <View style={s.corpo}>
         {estado.tipo === 'carregando' ? (
           <ActivityIndicator color={colors.surface} testID="visor-foto-carregando" />
@@ -61,7 +73,54 @@ export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImage
           <Text style={s.erro} testID="visor-foto-erro" accessibilityLiveRegion="polite">{estado.mensagem}</Text>
         )}
       </View>
+      {aoTrocar && menuAberto ? <MenuDoVisor topo={topoDoMenu(alturaTopo)} aoFechar={() => setMenuAberto(false)} aoTrocar={aoTrocar} /> : null}
     </View>
+  );
+}
+
+/** O ⋮ do topo (claro sobre o fundo escuro; 32 + folga de 8 de cada lado = alvo de 48 dp, sem crescer o topo). */
+export function BotaoMaisOpcoes({ aberto, aoAlternar }: { aberto: boolean; aoAlternar: () => void }) {
+  return (
+    <Pressable onPress={aoAlternar} hitSlop={8} style={({ pressed }) => [s.mais, pressed ? s.fecharPressionado : null]} accessibilityRole="button" accessibilityLabel={ROTULO_MAIS_OPCOES} accessibilityState={{ expanded: aberto }} testID="visor-foto-mais">
+      <Icon name="mais" size={22} color={colors.surface} strokeWidth={2.4} />
+    </Pressable>
+  );
+}
+
+/** Onde o menu abre: logo abaixo do topo medido (fonte grande cresce o topo); antes da medida, a altura padrão. */
+export function topoDoMenu(alturaMedida: number): number {
+  return alturaMedida > 0 ? alturaMedida : ALTURA_TOPO_PADRAO;
+}
+
+/** Voltar do Android com o menu aberto: fecha só o menu (o visor continua). Devolve o que desliga a escuta. */
+export function escutarVoltarDoMenu(aoFechar: () => void): () => void {
+  const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+    aoFechar();
+    return true;
+  });
+  return () => sub.remove();
+}
+
+/** Menu do ⋮, ancorado embaixo do topo: só "Trocar foto". O toque fora e o voltar do Android fecham. */
+export function MenuDoVisor({ topo, aoFechar, aoTrocar }: { topo: number; aoFechar: () => void; aoTrocar: () => void }) {
+  useEffect(() => escutarVoltarDoMenu(aoFechar), [aoFechar]);
+  return (
+    <>
+      <Pressable style={s.foraDoMenu} onPress={aoFechar} accessibilityRole="button" accessibilityLabel="Fechar menu" testID="visor-foto-menu-fora" />
+      <View style={[s.menu, { top: topo }]} testID="visor-foto-menu">
+        <Pressable
+          onPress={() => {
+            aoFechar();
+            aoTrocar();
+          }}
+          style={({ pressed }) => [s.opcao, pressed ? s.opcaoPressionada : null]}
+          accessibilityRole="button"
+          testID="visor-foto-trocar">
+          <Icon name="camera" size={20} color={colors.ink} />
+          <Text style={s.opcaoTexto}>{ROTULO_TROCAR_FOTO}</Text>
+        </Pressable>
+      </View>
+    </>
   );
 }
 
@@ -150,11 +209,21 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
   );
 }
 
+/** Topo do visor antes da medida (respiro de 14 + título e subtítulo, fonte padrão). */
+const ALTURA_TOPO_PADRAO = 64;
+
 const s = StyleSheet.create({
   tela: { flex: 1, backgroundColor: colors.ink },
   fecharPressionado: { opacity: 0.5 },
   topo: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 14 },
   titulos: { flex: 1, minWidth: 0 },
+  mais: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  aviso: { ...fonte.body, fontSize: 14, color: colors.surface, paddingHorizontal: 20, paddingBottom: 8 },
+  foraDoMenu: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  menu: { position: 'absolute', right: 12, minWidth: 200, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 4, ...shadow.aviso },
+  opcao: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TOUCH, paddingHorizontal: 16 },
+  opcaoPressionada: { backgroundColor: colors.line },
+  opcaoTexto: { ...fonte.semibold, fontSize: 16, color: colors.ink },
   titulo: { ...fonte.semibold, fontSize: 16, color: colors.surface },
   subtitulo: { ...fonte.body, fontSize: 12, color: colors.darkMuted, marginTop: 2 },
   corpo: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, overflow: 'hidden' },

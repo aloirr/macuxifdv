@@ -1,5 +1,8 @@
 # Trocar senha — Perfil do Campo e do Gestão
 
+> **Sem o código da empresa (T-0209, ADR 0078, 30/11/2026):** nenhuma tela nem e-mail pede ou mostra o código da empresa; a
+> empresa vem do usuário. Os trechos do §6 e do §10 sobre o código foram ajustados. Fonte: [`v1044-entrada-sem-empresa.md`](../v1044-entrada-sem-empresa.md).
+
 > **Tipografia substituída** pela fonte do sistema (R-20261115-110600, 15/11/2026): ver o [manual da marca §5](../../marca/manual.md#5-tipografia).
 
 > 2026-11-15 · designer-ux · pedido aprovado pelo dono do produto (R-20261115-104500). Implementada na T-0178 (#357 e #370).
@@ -80,8 +83,8 @@ Nada novo: a mesma tela, a mesma rota e as mesmas regras do "Esqueci a senha" do
 - **No login de hoje**: etapa `esqueci` em `apps/mobile/src/app/login.tsx` / `apps/mobile/src/lib/etapa-login.ts`.
 
 Aqui ela abre empilhada sobre a "Trocar senha" (avanço lateral 240 ms), na faixa do app: voltar **"Trocar senha"**, título
-**"Esqueci a senha"**. Dentro do app a tela é enxuta (§10 item 8, ajuste b): sem a instrução, sem o campo "Código da empresa"
-(vem da sessão) e com o e-mail da sessão como texto fixo (rótulo "E-mail" e o endereço, sem caixa de edição); um toque em
+**"Esqueci a senha"**. Dentro do app a tela é enxuta (§10 item 8, ajuste b): sem a instrução, sem campo de empresa
+e com o e-mail da sessão como texto fixo (rótulo "E-mail" e o endereço, sem caixa de edição); um toque em
 **"Enviar senha temporária"** pede. A confirmação (PNG 09), em qualquer caso: **"Você vai receber uma senha temporária em alguns
 minutos. Ela vale por 72 horas."** e, abaixo, o "Não chegou? Confira o spam ou fale com o administrador da sua empresa." do login.
 O voltar da faixa leva de novo à "Trocar senha" (campos vazios). Erros, sem internet
@@ -114,7 +117,7 @@ senha precisa ter", as quatro regras, "Esqueci a senha" (link do login e a tela 
    `modules/core/contracts/senha-regra.ts` e `modules/core/domain/acesso-senha.ts`.
 2. **Texto da RN-CORE-34, um só**: **"A senha nova precisa ser diferente da atual."**. Vale também quando a "Senha atual"
    digitada é a temporária, porque nesse caso a atual é a temporária.
-3. **API**: a troca usa o `POST /v1/auth/senha/trocar` (código da empresa e e-mail da sessão, senha atual e nova;
+3. **API**: a troca usa o `POST /v1/auth/senha/trocar` (e-mail da sessão, senha atual e nova;
    já audita `motivo: 'voluntaria'`) e devolve a sessão nova, que o app passa a usar. Por isso a pessoa continua no app depois
    de trocar.
 4. **Senha atual errada conta como tentativa de login** (a rota é a do login): depois de várias, vale o bloqueio do login (423/429),
@@ -126,6 +129,6 @@ senha precisa ter", as quatro regras, "Esqueci a senha" (link do login e a tela 
 8. **"Esqueci a senha" dentro do app**: ajustes de apresentação na `TelaEsqueciSenha` (modulo-core), sem mudar a regra nem a
    rota: (a) o título vai para a faixa e a volta "Voltar ao login" (`TEXTOS_ESQUECI.voltar`) não aparece no pedido nem na
    confirmação, porque a faixa já tem o voltar; (b) dentro do app, sem
-   `instrucao`, sem o campo "Código da empresa" (o código vem da sessão e vai no pedido) e com o e-mail da sessão como texto
+   `instrucao`, sem campo de empresa e com o e-mail da sessão como texto
    fixo, sem edição; a confirmação usa o texto do app (§6 e §8) e mantém o `naoChegou`.
 9. **Só online**: sem fila offline; a senha nunca vai para storage, fila, URL ou log.

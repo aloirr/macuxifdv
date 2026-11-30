@@ -1,12 +1,24 @@
 /**
  * Regras puras do login do BKO (T-0003 F2): mensagem a partir do erro da API, em português e com a ação seguinte. A
- * validação campo a campo é a `validarLoginNovo` da fonte única do Core (`@macuxi/core/contracts`, RD-0020), a mesma do app.
+ * validação campo a campo é a `validarLogin` da fonte única do Core (`@macuxi/core/contracts`, RD-0020), a mesma do app.
  */
-import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
+import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, TEXTOS_LOGIN_SENHA } from '@macuxi/core/contracts';
 import { CODIGO_PERFIL_FORA_DO_APP } from '@macuxi/platform-sdk';
 
-/** Código da empresa lembrado no navegador depois do primeiro login (doc 03, esclarecimentos). */
-export const CHAVE_CODIGO_EMPRESA = 'macuxi.web.codigo_empresa';
+/**
+ * T-0209 (ADR 0078 D4): até a v1.0.43 o BKO lembrava o código da empresa nesta chave do navegador. A entrada é só e-mail e
+ * senha (a empresa vem do usuário); a chave é apagada e a sessão aberta (acesso na aba, renovação no cookie) continua valendo.
+ */
+export const CHAVE_LEGADA_CODIGO_EMPRESA = 'macuxi.web.codigo_empresa';
+
+/** Apaga a chave legada do código da empresa; nunca lança e não mexe na sessão. */
+export function esquecerCodigoDaEmpresa(armazenamento: Pick<Storage, 'removeItem'> | null = typeof window === 'undefined' ? null : window.localStorage): void {
+  try {
+    armazenamento?.removeItem(CHAVE_LEGADA_CODIGO_EMPRESA);
+  } catch {
+    // navegador sem storage
+  }
+}
 
 /** Frase da API que serve para a tela (nem JSON nem pilha). */
 function fraseDaApi(m: unknown): string | null {
@@ -24,6 +36,9 @@ export function mensagemDoLogin(e: unknown): string {
   switch (x.code) {
     case CODIGOS_AUTH.credenciais:
       return MENSAGEM_CREDENCIAIS;
+    // ADR 0078 D3: senha certa e empresa suspensa; a frase vem da API (fonte única no Core)
+    case CODIGOS_AUTH.empresaSuspensa:
+      return fraseDaApi(x.message) ?? MENSAGEM_EMPRESA_SUSPENSA;
     case CODIGOS_AUTH.bloqueado:
       return x.details?.minutos_restantes !== undefined ? mensagemBloqueioPorTentativas(x.details.minutos_restantes) : MENSAGEM_BLOQUEADO_ADMIN;
     case CODIGOS_AUTH.muitasTentativas:

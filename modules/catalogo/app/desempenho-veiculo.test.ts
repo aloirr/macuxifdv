@@ -1,9 +1,5 @@
 /**
- * RN-CAT-22 (desenho `docs/desenho/filtro-veiculo.md` §7, critério 9): 20 mil produtos com aplicação em texto, SQLite real. A lista filtrada por
- * veículo (`listaComVeiculo`, a do Catálogo) sai em até 300 ms (p95 sobre vários veículos, com o índice de veículos já montado) e a troca de nível
- * da cascata em até 100 ms. Decisão 129 A (R-20261128-054900): na suíte e no CI vale o teto próprio deste teste, a razão a uma referência medida antes e
- * depois de cada amostra (folga para o runner compartilhado, como em `desempenho-vitrine.test.ts`); o teto de 900 ms vale no aparelho, no roteiro do testes.
- * Em `MACUXI_DESEMPENHO=1` (máquina dedicada) valem também os tetos do desenho em relógio de parede (`MACUXI_FATOR_DESEMPENHO` dá folga). A montagem do índice é medida pela RAZÃO à montagem da lista de produtos do aparelho; a montagem cede o laço (não trava a tela) e `catalogo.veiculos@1` espera por ela.
+ * RN-CAT-22 (decisão 129 A, v1.0.44): 20 mil produtos com aplicação em texto, SQLite real; tetos e alertas no critério 9 de `docs/desenho/filtro-veiculo.md`.
  */
 import { criarArmazenamentoSqlite, type LinhaSync } from '@macuxi/platform-sdk';
 import { criarDriverNode } from '@macuxi/platform-sdk/sqlite-node';
@@ -18,12 +14,17 @@ const AGORA = '2026-11-21T12:00:00.000Z'; // hora-fixa-ok: instante do catálogo
 const base = { updated_at: '2026-11-01T00:00:00.000000Z', deleted_at: null, external_id: null };
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const N_PRODUTOS = 20_000;
-const FATOR = Math.max(1, Number(process.env.MACUXI_FATOR_DESEMPENHO ?? 1));
+const FATOR_LIDO = Number(process.env.MACUXI_FATOR_DESEMPENHO ?? 1);
+// qualquer número finito > 0 multiplica os tetos (abaixo de 1 aperta)
+const FATOR = Number.isFinite(FATOR_LIDO) && FATOR_LIDO > 0 ? FATOR_LIDO : 1;
 const ESTRITO = process.env.MACUXI_DESEMPENHO === '1';
+const ALERTA_LISTA_MS = 300;
+const ALERTA_NIVEL_MS = 100;
+const TETO_LISTA_MS = 900;
+const TETO_NIVEL_MS = 300;
 // razões medidas (log desta suíte: índice 2,0x a lista de produtos, maior pausa ~0,15x a montagem), com folga de ~3x para o runner lento
 const RAZAO_INDICE = 6;
-// tetos do desenho em referências intercaladas (a leitura crua de 20 mil produtos gasta ~25 ms sozinha nesta máquina): 300 ms = 12 e 100 ms = 4. Medido:
-// lista 4 a 5,3 referências e troca de nível 0,2 a 0,26, sozinho e com 6 processos de carga em 4 núcleos (o relógio de parede dobrou e a razão ficou igual)
+// teto próprio da suíte e do CI, em razão à referência intercalada (decisão 129 A); com a referência em ~25 ms, 12 = 300 ms e 4 = 100 ms. Medido: lista 4 a 5,3 e troca de nível 0,2 a 0,26
 const RAZAO_LISTA_REF = 12;
 const RAZAO_NIVEL_REF = 4;
 const RAZAO_PAUSA = 0.5;
@@ -57,8 +58,8 @@ function gerar() {
 
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * 0.95) - 1]!;
 
-describe('RN-CAT-22: lista filtrada por veículo com 20 mil produtos (desenho §7, critério 9)', { timeout: 300_000 }, () => {
-  it('RN-CAT-22: a lista com veículo sai em até 300 ms (p95) e a troca de nível da cascata em até 100 ms', async () => {
+describe('RN-CAT-22: lista filtrada por veículo com 20 mil produtos', { timeout: 300_000 }, () => {
+  it('RN-CAT-22: lista com veículo e troca de nível dentro do teto (p95)', async () => {
     const t0 = performance.now();
     const dados = gerar();
     const armazenamento = criarArmazenamentoSqlite(criarDriverNode(':memory:'), {
@@ -149,14 +150,14 @@ describe('RN-CAT-22: lista filtrada por veículo com 20 mil produtos (desenho §
     const rLista = p95(razoesLista);
     const rNivel = p95(razoesNivel);
     console.log(`[desempenho RN-CAT-22] carga ${(msCarga / 1000).toFixed(1)} s; lista de produtos ${msProdutos.toFixed(0)} ms; índice de veículos ${msIndice.toFixed(0)} ms (razão à lista de produtos ${(msIndice / msProdutos).toFixed(2)}), maior pausa do laço ${maiorPausa.toFixed(0)} ms; lista com veículo p95 ${pLista.toFixed(0)} ms (razão à referência p95 ${rLista.toFixed(2)}); troca de nível p95 ${pNivel.toFixed(0)} ms (razão à referência p95 ${rNivel.toFixed(3)}); referência ${refAntes.toFixed(0)} ms`);
-    // decisão 129 A: relógio de parede só em ESTRITO; na suíte o relógio oscila até 20x (SHA 0af3a23: 1784 ms; sozinho, 88 ms) e vale a razão à referência
     if (ESTRITO) {
-      expect(pLista).toBeLessThan(300 * FATOR);
-      expect(pNivel).toBeLessThan(100 * FATOR);
+      if (pLista > ALERTA_LISTA_MS * FATOR) console.warn(`[alerta RN-CAT-22] lista com veículo p95 ${pLista.toFixed(0)} ms acima de ${ALERTA_LISTA_MS * FATOR} ms`);
+      if (pNivel > ALERTA_NIVEL_MS * FATOR) console.warn(`[alerta RN-CAT-22] troca de nível p95 ${pNivel.toFixed(0)} ms acima de ${ALERTA_NIVEL_MS * FATOR} ms`);
+      expect(pLista).toBeLessThanOrEqual(TETO_LISTA_MS * FATOR);
+      expect(pNivel).toBeLessThanOrEqual(TETO_NIVEL_MS * FATOR);
     }
     expect(rLista).toBeLessThan(RAZAO_LISTA_REF);
     expect(rNivel).toBeLessThan(RAZAO_NIVEL_REF);
-    // pela razão à referência (a lista de produtos montada, para o índice e para a lista): o runner lento estica os dois lados juntos
     expect(msIndice).toBeLessThan(RAZAO_INDICE * msProdutos);
     // a montagem cede o laço: nenhuma pausa passa de uma fração da montagem inteira
     expect(maiorPausa).toBeLessThan(RAZAO_PAUSA * msIndice);

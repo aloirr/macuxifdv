@@ -22,22 +22,24 @@ interface Cenario {
 function montar(c: Cenario = {}) {
   const sqls: string[] = [];
   const registrarArquivo = vi.fn(async () => ({ criado: true }));
+  const descartarArquivos = vi.fn(async () => ({ descartados: 0 }));
   const db = {
     query: vi.fn(async (sql: string) => {
       sqls.push(sql);
       if (sql.includes('from core.cliente_foto where id')) return { rows: c.ja ? [c.ja] : [] };
       if (sql.includes('from core.cliente where')) return { rows: [{ '?column?': 1 }] };
       if (sql.includes('from core.foto_tipo')) return { rows: c.tipo === null ? [] : [{ id: TIPO, ...(c.tipo ?? { sensivel: false, fachada: true, ativo: true }) }] };
-      if (sql.includes('from core.cliente_foto where cliente_id')) return { rows: c.vigente ? [{ id: U(50) }] : [] };
+      if (sql.includes('from core.cliente_foto where cliente_id')) return { rows: c.vigente ? [{ id: U(50), tirada_em: '2026-11-01T10:00:00.000Z', recebida_em: '2026-11-01T10:00:00.000Z', vigente: true }] : [] };
+      if (sql.includes('insert into core.cliente_foto')) return { rows: [{ recebida_em: '2026-11-10T15:00:01.000Z' }] };
       return { rows: [] };
     }),
   };
   const ctx = {
     usuario: { id: EU, perfil: c.perfil ?? 'vendedor' },
     carteira: async () => c.carteira ?? new Set([CLIENTE]),
-    comTenant: async (fn: (d: unknown, t: unknown) => Promise<unknown>) => fn(db, { registrarArquivo }),
+    comTenant: async (fn: (d: unknown, t: unknown) => Promise<unknown>) => fn(db, { registrarArquivo, descartarArquivos }),
   } as unknown as ContextoBase;
-  return { ctx, sqls, registrarArquivo };
+  return { ctx, sqls, registrarArquivo, descartarArquivos };
 }
 const item = (extra: Record<string, unknown> = {}): ItemPush => ({
   id: U(1),
@@ -67,12 +69,15 @@ describe('RN-CORE-38: receber o push cliente_foto', () => {
     const n = montar({ tipo: { sensivel: false, fachada: true, ativo: false } });
     expect(await receberFotosPdv(n.ctx, [item()])).toMatchObject([{ status: 'rejeitado', codigo: 'FOTO_TIPO_NAO_ENCONTRADO' }]);
   });
-  it('RN-CORE-38: vendedor e supervisor ADICIONAM foto do tipo que já tem (nunca 422); enquanto o índice único da vigente existir, a antiga sai logicamente', async () => {
+  it('RN-CORE-38: vendedor e supervisor ADICIONAM foto do tipo que já tem (nunca 422); RN-CORE-81: a anterior continua viva, mas deixa de ser a vigente', async () => {
     const v = montar({ vigente: true });
     expect(await receberFotosPdv(v.ctx, [item()])).toEqual([{ id: U(1), status: 'aceito' }]);
     const s = montar({ vigente: true, perfil: 'supervisor' });
     expect(await receberFotosPdv(s.ctx, [item()])).toEqual([{ id: U(1), status: 'aceito' }]);
-    expect(s.sqls.some((q) => q.includes('update core.cliente_foto set deleted_at'))).toBe(true);
+    // RN-CORE-81: com 1 viva a anterior fica (só deixa de ser a vigente); nada é excluído nem descartado
+    expect(s.sqls.some((q) => q.includes('set vigente = false where id'))).toBe(true);
+    expect(s.sqls.some((q) => q.includes('set deleted_at'))).toBe(false);
+    expect(s.descartarArquivos).not.toHaveBeenCalled();
   });
   it('RN-CORE-38: reenviar o mesmo comando é aceito sem gravar de novo; id de outro dono é recusado', async () => {
     const m = montar({ ja: { cliente_id: CLIENTE, foto_tipo_id: TIPO, enviado_por: EU } });

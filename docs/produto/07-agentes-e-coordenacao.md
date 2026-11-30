@@ -250,6 +250,38 @@ Com tudo conferido, executa `gh pr merge N -R aloirr/macuxifdv --squash --match-
 - **Onde sai o build** (sem conta da Expo desde 15/11/2026, R-20261115-091000-alexandre): pelo workflow `android-build.yml`, disparado a partir do `main` depois do merge do lote. Passo a passo: `apps/mobile/docs/build-android.md`.
 - **Deploy**: só pelos workflows de produção (`producao-publicar.yml` "producao — publicar" e, quando preciso, `producao-tenant.yml`, `producao-super-admin.yml` e `producao-ensaio-restauracao.yml`), com a tag `v*` e o recado "aprovo deploy vX.Y.Z" do Alexandre citado na mensagem da tag. A demo foi desligada em 14/11/2026 (ADR 0051).
 
+## Particularidades do CI, do merge e do deploy (vale para Claude e Codex)
+Lições de 30/11/2026, a pedido do Alexandre: "Anote todas essas particularidades nos projeto para o codex pegar tambem". O FDV e o ERP usam o mesmo `coord.mjs verificar` e o mesmo `producao-conferir.mjs`, então valem para os dois (o doc 07 do ERP traz os casos do ERP).
+
+**Branch e trailer**
+- `agente/T-nnnn-<x>` exige que `<x>` seja o nome exato do agente dono. Para assunto livre, use `nuvem/T-nnnn-<assunto>`: o agente vem do trailer dos commits.
+- O trailer `Agente:` leva **um nome só**. Uma lista ("Agente: a, b") vira "sem agente identificável" e deixa vermelho o CI de push ao `main`, o que bloqueia o liberar nesse SHA.
+- **PR com commits de donos diferentes** cai em "agente ambíguo". Ou separe um PR por dono (branch novo sobre o `main` atual, com cherry-pick ou checkout só dos arquivos do dono; feche o antigo), ou peça a exceção abaixo.
+
+**Mudança entre donos que depende uma da outra**
+- Se nenhuma ordem de PRs separados fica verde, faça tudo no **mesmo branch, um commit por dono**, cada um com o próprio trailer. Junte o `main` por merge, sem rebase.
+- Confira com `node scripts/coord.mjs verificar --por-commit origin/main..HEAD` (0 violações) e rode lint, typecheck, `typecheck:tests` e os testes de banco na sessão.
+- O merge só sai com a frase do Alexandre: "autorizo o merge do PR #N no commit <sha> com o verificar vermelho", com o SHA completo e exato. Confira o SHA, caractere por caractere, antes de pedir e antes de fazer o merge.
+- No squash, o trailer leva só o dono principal; os outros donos e a frase vão no corpo.
+- **Melhor ainda: exceção de vários donos entra por merge SEM squash** (`merge_method=merge`), mantendo um commit por dono. O `verificar --por-commit` do push ao `main` ignora o commit de merge e confere cada commit contra o próprio trailer. O squash junta os donos num commit só, que reprova em todo push seguinte, porque a base do CI é o último push verde. Foi o que travou o `main` do ERP em 30/11 (#1123), resolvido pela lista `donos_por_commit` do `.github/governanca-retroativa.json` (#1127, governança, só com a frase do Alexandre).
+- **O trailer `Agente:` vai no ÚLTIMO bloco da mensagem do squash** (junto com Co-Authored-By/Claude-Session, sem linha em branco no meio). Na governança, "Agente: alexandre" fora do último bloco deixa o CI de push vermelho.
+
+**Armadilhas de CI conhecidas**
+- PR em rascunho não roda CI: abra pronto (`[PRONTO PARA MERGE]`).
+- O `ci-ok` pode ter execuções `skipped`. Ao acompanhar, filtre: `[.check_runs[]|select(.conclusion!="skipped")]|sort_by(.id)|last`.
+- Branch de vários dias atrás do `main`: junte o `main` (merge commit, sem rebase) para o CI rodar de novo com o código atual. Foi o caso dos branches da T-0200 e da T-0210.
+- Dois PRs que passam sozinhos podem quebrar juntos, principalmente quando mudam contratos. Depois do merge de um, junte o `main` no outro e espere o CI antes do merge.
+- Teste que só roda na suíte completa (`tests/`, e2e) não aparece no CI do PR: rode na sessão antes do push, ou o PR fica verde e o liberar fica vermelho.
+
+**Liberar e deploy**
+- O `producao-liberar` só aceita SHA do `main` com **CI de push verde nesse SHA**. Se um commit do `main` ficou vermelho só por governança, libere num commit seguinte com CI verde (um PR pequeno de docs resolve).
+- Falha de infraestrutura na suíte (ex.: timeout de RPC do worker do vitest): cabe o rerun único (`.../actions/runs/<id>/rerun-failed-jobs`).
+- O liberar verde abre a issue "Aprovar deploy vX.Y.Z". Com o "aprovo deploy vX.Y.Z" do Alexandre, a ponte comenta exatamente `aprovado vX.Y.Z` com a conta do Alexandre (ADR 0046). Isso dispara o aprovar e o publicar. Uma publicação por vez na VM, também entre FDV e ERP.
+
+**Sessões da nuvem**
+- Sessão aberta no ambiente "Default" pode não ter `send_message` para responder ao gerente. Nesse caso, leia o branch, o `.coord/tarefas/T-nnnn.md` e os eventos da sessão, e abra o PR pela gerência.
+- O classificador de permissões pode negar `amend` + `push` no mesmo comando (rode separado). Push de exclusão de branch remota é negado ao agente: peça à gerência ou ao Alexandre, e não contorne.
+
 ## Contratos entre módulos
 `.coord/contratos/` (dono: engenheiro-software) registra eventos, extensões e dependências. O módulo publicador é dono do schema do evento em `modules/<m>/contracts`; mudança incompatível = nova versão + recado a todos os consumidores.
 

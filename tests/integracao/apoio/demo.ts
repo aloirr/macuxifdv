@@ -14,22 +14,25 @@ import pg from 'pg';
 import { createApp } from '../../../apps/api/src/app';
 import { criarBancoApp } from '../../../apps/api/src/banco';
 import { MODULOS_API } from '../../../apps/api/src/modulos';
-import { comToken, criarReceitaFalsa, novoIp, SENHA, SEGREDO_JWT, type ApiDeTeste, type ConsultaCnpjDeTeste, type Tenant } from './api';
+import { comToken, criarReceitaFalsa, emailNoTenant, novoIp, SENHA, SEGREDO_JWT, type ApiDeTeste, type ConsultaCnpjDeTeste, type Tenant } from './api';
 import { garantirFilialDosUsuarios } from './filial-usuario';
 
 /** Senha da base de demo nos testes (fixa: não depende de `MACUXI_SENHA_DEMO` do .env). */
 export const SENHA_DEMO = 'demo-macuxi';
 export { CODIGO_DEMO, TENANT_DEMO };
 
-/** Os 7 logins da demo (docs/banco/README.md, "Base de demo"; o gerente entrou na T-0029). */
+/**
+ * Os 7 logins da demo (docs/banco/README.md, "Base de demo"; o gerente entrou na T-0029). T-0209 (0111, ADR 0078): o e-mail é
+ * único entre as empresas, então a demo usa @demo.exemplo.com.br, fora dos e-mails da fixture dois-tenants.
+ */
 export const DEMO = {
-  vendedor: 'vendedor@exemplo.com.br',
-  vendedor2: 'vendedor2@exemplo.com.br',
-  promotor: 'promotor@exemplo.com.br',
-  supervisor: 'supervisor@exemplo.com.br',
-  gerente: 'gerente@exemplo.com.br',
-  analista: 'analista@exemplo.com.br',
-  admin: 'admin@exemplo.com.br',
+  vendedor: 'vendedor@demo.exemplo.com.br',
+  vendedor2: 'vendedor2@demo.exemplo.com.br',
+  promotor: 'promotor@demo.exemplo.com.br',
+  supervisor: 'supervisor@demo.exemplo.com.br',
+  gerente: 'gerente@demo.exemplo.com.br',
+  analista: 'analista@demo.exemplo.com.br',
+  admin: 'admin@demo.exemplo.com.br',
 } as const;
 export type ChaveDemo = keyof typeof DEMO;
 
@@ -91,7 +94,7 @@ export async function subirApiDemo(op: OpcoesApiDemo = {}): Promise<ApiDemo> {
       method: 'POST',
       url: '/v1/auth/login',
       remoteAddress: o.ip ?? novoIp(),
-      payload: { codigo_empresa: CODIGO_DEMO, email, senha: o.senha ?? SENHA_DEMO, ...(o.dispositivo_id ? { dispositivo_id: o.dispositivo_id } : {}), ...(o.app ? { app: o.app } : {}) },
+      payload: { email, senha: o.senha ?? SENHA_DEMO, ...(o.dispositivo_id ? { dispositivo_id: o.dispositivo_id } : {}), ...(o.app ? { app: o.app } : {}) },
     });
 
   return {
@@ -119,9 +122,12 @@ export async function subirApiDemo(op: OpcoesApiDemo = {}): Promise<ApiDemo> {
       return MeusModulosRespostaSchema.parse(r.json());
     },
     async sessaoNoTenant(tenant, email) {
-      const r = await app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { codigo_empresa: tenant.codigo, email, senha: SENHA } });
+      // T-0209 (ADR 0078): só e-mail e senha; a empresa vem do e-mail e o teste confere que é a pedida
+      const r = await app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { email: emailNoTenant(email, tenant), senha: SENHA } });
       if (r.statusCode !== 200) throw new Error(`login de ${email} em ${tenant.codigo}: ${r.statusCode} ${r.body}`);
-      return SessaoRespostaSchema.parse(r.json());
+      const s = SessaoRespostaSchema.parse(r.json());
+      if (s.tenant.id !== tenant.tenantId) throw new Error(`login de ${email} caiu em ${s.tenant.codigo}, não em ${tenant.codigo}`);
+      return s;
     },
     async get(token, url) {
       const r = await app.inject({ method: 'GET', url, headers: comToken(token) });
