@@ -6,6 +6,7 @@
  * - a chave nunca aparece na tela nem na URL; a senha vai só no corpo do POST.
  */
 import { ENTIDADES, type ConectorResumo } from '@macuxi/integracao/contracts';
+import { destinoDaRecusa, TEXTOS_SEGREDO } from '@macuxi/ui/web';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -180,6 +181,30 @@ describe('copiar a chave (respostas da API → kit)', () => {
     const outro = await criarCredencial(TENANT, { conector_id: 'erp-api', nome: 'ERP', tipo: 'nuvem', recebe_pedidos: false, entidades: ['preco'] }, g.chamar);
     expect(await copiarChave(TENANT, outro.conector.id, 'bloqueada', g.chamar)).toEqual({ recusa: 'bloqueado' });
     expect(await copiarChave(TENANT, outro.conector.id, 'indisponivel', g.chamar)).toEqual({ recusa: 'indisponivel' });
+  });
+
+  it('modo falso com os textos da API (RD-3830): 409, 422, 429 e 503 trazem os mesmos `TEXTOS_SEGREDO` do kit', async () => {
+    const f = await portalFalso();
+    const copiavel = await criarCredencial(TENANT, { conector_id: 'erp-api', nome: 'ERP', tipo: 'nuvem', recebe_pedidos: false, entidades: ['preco'] }, f.chamar);
+    const antiga = await criarCredencial(TENANT, { conector_id: 'antiga-api', nome: 'ERP', tipo: 'nuvem', recebe_pedidos: false, entidades: ['estoque'] }, f.chamar);
+    const mensagem = async (id: string, senha: string) => {
+      const r = await responderFalso('POST', ROTAS_PORTAL.copiaChaveConector(id), { senha }, f.cab);
+      return [r.status, ((await r.json()) as { mensagem?: string }).mensagem];
+    };
+    expect(await mensagem(antiga.conector.id, 'certa-123')).toEqual([409, TEXTOS_SEGREDO.naoCopiavel]);
+    expect(await mensagem(copiavel.conector.id, 'errada')).toEqual([422, TEXTOS_SEGREDO.senhaIncorreta]);
+    expect(await mensagem(copiavel.conector.id, 'bloqueada')).toEqual([429, TEXTOS_SEGREDO.bloqueado]);
+    expect(await mensagem(copiavel.conector.id, 'indisponivel')).toEqual([503, TEXTOS_SEGREDO.indisponivel]);
+  });
+
+  it('bloqueio (429) fica só no diálogo, travado e sem toast; "Chave copiada." só quando a chave sai', async () => {
+    const f = await portalFalso();
+    const { conector } = await criarCredencial(TENANT, { conector_id: 'erp-api', nome: 'ERP', tipo: 'nuvem', recebe_pedidos: false, entidades: ['preco'] }, f.chamar);
+    const r = await copiarChave(TENANT, conector.id, 'bloqueada', f.chamar);
+    expect(r).toEqual({ recusa: 'bloqueado' });
+    const d = 'recusa' in r ? destinoDaRecusa(r.recusa) : null;
+    expect(d).toEqual({ aviso: TEXTOS_SEGREDO.bloqueado, trava: true, limpaSenha: true });
+    expect(d && 'fecha' in d).toBe(false);
   });
 
   it('chave antiga não copia (409); "Gerar nova chave" deixa copiável', async () => {

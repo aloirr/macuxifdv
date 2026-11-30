@@ -93,6 +93,7 @@ import {
 } from '@macuxi/platform-sdk';
 import { ConectorAtualizar, ConectorCriar, type ConectorResumo, type Entidade } from '@macuxi/integracao/contracts';
 import { localIsoDate } from '@macuxi/comum/fuso';
+import { TEXTOS_SEGREDO } from '@macuxi/ui/web';
 
 import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_CREDENCIAIS, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
 
@@ -817,20 +818,22 @@ function trocarSenhaFalsa(e: Estado, sessao: SessaoFalsa, corpo: unknown): Respo
 
 /**
  * `POST /integracao/conectores/:id/chave/copia` falso (T-0212, RN-INT-23), na ordem da API: 404 → 409 sem cifra → 429 → 422 → a chave
- * (fictícia, derivada do id: nada guardado). A senha só é conferida; nunca é guardada.
+ * (fictícia, derivada do id: nada guardado). A senha só é conferida; nunca é guardada. Os textos de 409, 422, 429 e 503 são os da API
+ * (`MSG_CHAVE_NAO_COPIAVEL`, `MSG_SENHA_INCORRETA`, `MSG_MUITAS_TENTATIVAS`, `MSG_COPIA_INDISPONIVEL`), iguais aos `TEXTOS_SEGREDO` do kit
+ * (RD-3830): o domain do módulo não é exportado para o `apps/web`.
  */
 function copiarChaveFalsa(lista: readonly ConectorResumo[], id: string, sessao: SessaoFalsa, corpo: unknown): Response {
   const c = lista.find((x) => x.id === id);
   if (!c) return erro(404, 'CONECTOR_NAO_ENCONTRADO', 'Conector não encontrado. Atualize a lista em Integração ERP > Conectores.');
-  if (!c.ativo || !c.chave || !c.chave_copiavel) return erro(409, 'chave_nao_copiavel', 'Esta chave foi gerada antes da cópia existir. Gere uma vez para poder copiar depois.');
+  if (!c.ativo || !c.chave || !c.chave_copiavel) return erro(409, 'chave_nao_copiavel', TEXTOS_SEGREDO.naoCopiavel);
   const senha = (corpo as { senha?: unknown } | null)?.senha;
   if (typeof senha !== 'string' || !senha) return erro(400, 'VALIDACAO', 'Digite a sua senha para copiar a chave.');
-  if (senha === 'indisponivel') return erro(503, 'servico_indisponivel', 'Não deu para conferir a sua senha agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
+  if (senha === 'indisponivel') return erro(503, 'servico_indisponivel', TEXTOS_SEGREDO.indisponivel);
   const chave = `copiar:${sessao.nome ?? sessao.tipo}`;
-  if (senha === 'bloqueada' || (falhas.get(chave) ?? 0) >= 5) return erro(429, 'muitas_tentativas', 'Muitas tentativas. Tente de novo em alguns minutos.');
+  if (senha === 'bloqueada' || (falhas.get(chave) ?? 0) >= 5) return erro(429, 'muitas_tentativas', TEXTOS_SEGREDO.bloqueado);
   if (senha === 'errada') {
     falhas.set(chave, (falhas.get(chave) ?? 0) + 1);
-    return erro(422, 'senha_incorreta', 'Senha incorreta. Digite a sua senha de acesso e tente de novo.');
+    return erro(422, 'senha_incorreta', TEXTOS_SEGREDO.senhaIncorreta);
   }
   falhas.delete(chave);
   return json(200, { chave: `${c.chave.prefixo}_${c.id.replace(/-/g, '')}`, prefixo: c.chave.prefixo }, { 'cache-control': 'no-store' });

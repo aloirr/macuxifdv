@@ -211,7 +211,7 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
 }
 
 /** Credencial de API só com a base `fica` (as outras livres desmarcadas). */
-async function credencialApi(page: Page, id: string, fica: string) {
+async function credencialApi(page: Page, id: string, fica: string, antesDeEsconder?: () => Promise<void>) {
   await page.getByTestId('integracao.api-identificador').fill(id);
   await page.getByTestId('integracao.api-nome').fill(id);
   await expect(page.getByTestId(`integracao.api-bases.${fica}`)).toBeChecked();
@@ -219,6 +219,8 @@ async function credencialApi(page: Page, id: string, fica: string) {
   for (const t of ids) if (t !== `integracao.api-bases.${fica}`) await page.getByTestId(t).uncheck();
   await expect(page.locator('[data-testid^="integracao.api-bases."]:checked')).toHaveCount(1);
   await page.getByTestId('integracao.api-gerar').click();
+  await expect(page.getByTestId('integracao.api-chave')).toHaveText(/^mx_falso_/);
+  await antesDeEsconder?.();
   await page.getByTestId('integracao.api-ja-copiei').click();
   // a lista volta do servidor: a base fica ocupada
   await expect(page.getByTestId(`integracao.api-bases.${fica}`)).toHaveCount(0);
@@ -243,8 +245,17 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
     const shot = (n: string) => page.screenshot({ path: `${prints()}/${n}${nome}.png` });
 
     // antiga-api: chave sem cifra (modo falso); erp-api: copiável; erp: o Conector com o resto das bases
-    await credencialApi(page, 'antiga-api', 'estoque');
-    await credencialApi(page, 'erp-api', 'preco');
+    // 09: ao gerar, o aviso de copiar agora só na chave sem cópia (RD-3827)
+    const aviso = page.getByTestId('integracao.api-credencial').getByText('Copie a chave agora: ela não aparece de novo.');
+    await credencialApi(page, 'antiga-api', 'estoque', async () => {
+      await expect(aviso).toBeVisible();
+      await shot('09-gerar-sem-copia');
+    });
+    await credencialApi(page, 'erp-api', 'preco', async () => {
+      await expect(page.getByTestId('integracao.api-credencial')).toBeVisible();
+      await expect(aviso).toHaveCount(0);
+      await shot('09-gerar-copiavel');
+    });
     await page.getByTestId('integracao.gerar').click();
     await page.getByTestId('integracao.ja-copiei').click();
 
@@ -274,7 +285,18 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
     await expect(senha).toHaveValue('');
     await shot('05-senha-incorreta');
 
+    // 06: bloqueado trava o campo e o "Copiar", sem toast (antes da cópia certa: o toast "Chave copiada." dura 6 s e sujava o print)
+    await senha.fill('bloqueada');
+    await confirmar.click();
+    await expect(page.getByRole('dialog', { name: 'Confirme sua senha' })).toContainText('Muitas tentativas. Tente de novo em alguns minutos.');
+    await expect(senha).toBeDisabled();
+    await expect(confirmar).toBeDisabled();
+    await expect(page.getByText('Chave copiada.')).toHaveCount(0);
+    await shot('06-bloqueado');
+    await page.getByTestId('integracao.api-chave-copiavel.dialogo.cancelar').click();
+
     // 07: a chave vai para a área de transferência, sem aparecer na tela
+    await copiar.click();
     await senha.fill('certa-123');
     await senha.press('Enter');
     await expect(page.getByText('Chave copiada.')).toBeVisible();
@@ -282,16 +304,9 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
     expect(copiada).toMatch(/^mx_falso_[0-9a-f]{32}$/);
     await expect(page.locator('body')).not.toContainText(copiada);
     await shot('07-copiada');
-
-    // 06: bloqueado trava o campo e o "Copiar"
-    await copiar.click();
-    await senha.fill('bloqueada');
-    await confirmar.click();
-    await expect(page.getByRole('dialog', { name: 'Confirme sua senha' })).toContainText('Muitas tentativas. Espere alguns minutos e tente de novo.');
-    await expect(senha).toBeDisabled();
-    await expect(confirmar).toBeDisabled();
-    await shot('06-bloqueado');
-    await page.getByTestId('integracao.api-chave-copiavel.dialogo.cancelar').click();
+    // fecha o toast (dura 6 s): os prints seguintes (08, 02, 03) não podem mostrar "Chave copiada." de sobra
+    await page.locator('[aria-live="polite"] > div', { hasText: 'Chave copiada.' }).getByRole('button', { name: 'Fechar' }).click();
+    await expect(page.getByText('Chave copiada.')).toHaveCount(0);
 
     // 08: gerar nova chave pela barra
     await page.getByTestId('integracao.nova-chave-erp-api').click();
@@ -312,6 +327,7 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
     await abrirPainel(page, 'antiga-api', true);
     await expect(painel).toContainText('Gere uma vez para poder copiar depois.');
     await expect(page.getByTestId('integracao.api-chave-copiavel.copiar')).toHaveCount(0);
+    await expect(page.getByText('Chave copiada.')).toHaveCount(0);
     await shot('03-nao-copiavel');
     await page.getByTestId('integracao.nova-chave-antiga-api').click();
     await page.getByTestId('integracao.acao-confirmar-chave').click();

@@ -148,8 +148,14 @@ export function DialogoConector({ alvo, acao, enviando, aoFechar, aoConfirmar }:
   );
 }
 
-/** A chave em claro, UMA vez, com "Copiar"; `testId` separa a do Conector (`integracao.`) da de API (`integracao.api-`). */
-export function Credencial({ c, aoFechar, testId = 'integracao.' }: { c: ChaveNova; aoFechar: () => void; testId?: string }) {
+/** Só a chave que o painel não copia depois (`chave_copiavel: false`, RN-INT-23) leva o aviso de copiar agora (RD-3827). */
+export const AVISO_SEM_COPIA = 'Copie a chave agora: ela não aparece de novo.';
+
+/**
+ * A chave em claro, na resposta da geração, com "Copiar"; `testId` separa a do Conector (`integracao.`) da de API (`integracao.api-`).
+ * `copiavel` vem do `chave_copiavel` da linha: copiável, sem aviso (o "Copiar chave" do painel traz de volta); sem cópia, `AVISO_SEM_COPIA`.
+ */
+export function Credencial({ c, copiavel, aoFechar, testId = 'integracao.' }: { c: ChaveNova; copiavel: boolean; aoFechar: () => void; testId?: string }) {
   const toast = useToast();
   const [copiou, setCopiou] = useState(false);
   const copiar = async () => {
@@ -164,7 +170,7 @@ export function Credencial({ c, aoFechar, testId = 'integracao.' }: { c: ChaveNo
     <div data-testid={`${testId}credencial`} className="flex flex-col items-start gap-2">
       <Notice tone="warning" className="w-full">
         <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <span>Copie a chave agora: ela não aparece de novo.</span>
+          {!copiavel && <span>{AVISO_SEM_COPIA}</span>}
           <code data-testid={`${testId}chave`} className="min-w-0 font-mono text-[13px] break-all text-ink select-all">
             {c.chave}
           </code>
@@ -296,7 +302,7 @@ function GerarCredencial({
     }
   };
 
-  if (criado) return <Credencial c={criado.chave} testId={testId} aoFechar={() => setCriado(null)} />;
+  if (criado) return <Credencial c={criado.chave} copiavel={criado.conector.chave_copiavel} testId={testId} aoFechar={() => setCriado(null)} />;
   return (
     <form
       className="flex flex-col gap-3"
@@ -431,6 +437,14 @@ export function acoesDoConector(c: Conector, agindo: boolean, aoBases: (c: Conec
   return [{ id: 'bases', rotulo: 'Bases', desligada: agindo, aoEscolher: () => aoBases(c, 'bases'), testId: `integracao.bases-${id}` }];
 }
 
+/**
+ * `chave_copiavel` da chave nova (nova chave ou reativar): vale a linha da lista só depois que ela voltou do servidor com o prefixo da
+ * chave nova; antes disso, nada a avisar (a linha ainda é da chave revogada).
+ */
+export function copiavelDaChaveNova(linha: Pick<Conector, 'chave' | 'chave_copiavel'>, nova: Pick<ChaveNova, 'prefixo'>): boolean {
+  return linha.chave?.prefixo !== nova.prefixo || linha.chave_copiavel;
+}
+
 type AcoesDaLinha = { novaChave: { id: string; chave: ChaveNova } | null; agindo: boolean; aoBases: (c: Conector, modo: ModoBases) => void; aoAbrir: (c: Conector) => void; aoFecharChave: () => void };
 
 /** Corpo das tabelas "Conectores" e "Credenciais": carregando, erro ou a `TabelaDados` com o "⋯"; a chave nova abaixo, uma vez. */
@@ -452,7 +466,7 @@ function CorpoDaTabela({ q, itens, colunas, rotulo, vazio, testId, linhaTestId, 
         linhaTestId={(c) => `${linhaTestId}${c.conector_id}`}
         esmaecida={(c) => !c.ativo}
       />
-      {comChave && novaChave && <Credencial c={novaChave.chave} testId={`integracao.nova-chave-${comChave.conector_id}.`} aoFechar={aoFecharChave} />}
+      {comChave && novaChave && <Credencial c={novaChave.chave} copiavel={copiavelDaChaveNova(comChave, novaChave.chave)} testId={`integracao.nova-chave-${comChave.conector_id}.`} aoFechar={aoFecharChave} />}
     </div>
   );
 }
