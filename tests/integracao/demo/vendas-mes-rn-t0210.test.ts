@@ -1,18 +1,6 @@
 /**
- * T-0210 (decisão "1 A") — "Vendas do mês" pelas RN, na base demo (`carregarDemo`) × `createApp` real × despachante real × Postgres.
- * Compara o que a tela recebe com um ORÁCULO escrito aqui a partir do texto da RN (nunca a função testada):
- *  - app Gestão e BKO (módulo gestor): ficha `GET /v1/gestor/equipe/:id` (painel.mes), resumo da equipe `GET /v1/gestor/equipe`
- *    e Ranking mensal `GET /v1/gestor/ranking` (valor e rótulo da base);
- *  - BKO Indicadores e Metas (módulo core): `GET /v1/core/indicadores` (realizado, positivados e rótulo da base);
- *  - Início do Campo (módulo core): `GET /v1/core/inicio` (realizado do mês até ontem + hoje).
- * Regras:
- *  - RN-CORE-21: o realizado depende do TIPO DA META (core.meta.tipo), não de parâmetro do tenant. Meta de pedido = Σ pedidos
- *    aprovados (aprovado, integrado, faturado) na data de EMISSÃO (fuso do tenant). Meta de faturamento = Σ do VALOR FATURADO
- *    (notas), na data do faturamento, líquido de cancelamentos e devoluções (faturado parcial = só o que foi faturado).
- *  - RN-CORE-20: positivado = cliente com ≥ 1 pedido APROVADO emitido no período, qualquer que seja o tipo da meta.
- * O tipo da meta muda pela API do Core (`PUT /v1/core/metas/:usuarioId/:periodo` com `tipo`) e chega ao Gestor pelo evento
- * `core.meta.definida@1` no despachante, como no BKO; os parâmetros do tenant mudam por SQL (admin), como o BKO faria.
- * Matriz e números: docs/testes/T-0210.md. Depende dos PRs do Core, Gestor, Vendedor e Apps da T-0210 (v1.0.44).
+ * T-0210 (decisão "1 A") — "Vendas do mês" pelas RN-CORE-20/21 na base demo × `createApp` real × despachante real × Postgres,
+ * contra um ORÁCULO escrito aqui a partir do texto da RN. Cenários, regras e números: docs/testes/T-0210.md.
  */
 import { semBanco } from '@macuxi/db/teste/estado';
 import { localDate } from '@macuxi/comum';
@@ -41,6 +29,10 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
   const NOME = { vendedor: 'Lucas', vendedor2: 'Camila' } as const;
   const tabela: Linha[] = [];
   const rotulos = {} as Record<Cenario, Rotulos>;
+  /** E1: Pedidos (ficha e Ranking), Vendas do dia (ficha) e Ticket médio (ficha e Ranking), tela × oráculo. */
+  const numerosV14: Array<Record<string, unknown>> = [];
+  const diasV13: Array<Record<string, unknown>> = [];
+  const e1: Array<{ cenario: Cenario; quem: string; tipo: TipoMeta; tela: Record<string, number | null>; rn: Record<string, number | null> }> = [];
   let periodo = '';
 
   const sql = async <T extends Record<string, unknown>>(q: string, p: unknown[] = []) => (await api.admin.query<T>(q, p)).rows;
@@ -71,11 +63,19 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     const faturado = fat.filter((f) => !f.cancelado && noMes(f.faturado_em)).reduce((s, f) => s + Number(f.valor), 0);
     const devolvido = dev.filter((d) => noMes(d.emitida_em)).reduce((s, d) => s + Number(d.total_cents), 0);
     const faturadoHoje = fat.filter((f) => !f.cancelado && diaDe(f.faturado_em) === api.hoje).reduce((s, f) => s + Number(f.valor), 0);
-    return { faturado, devolvido, faturadoHoje };
+    const notas = fat.filter((f) => !f.cancelado && noMes(f.faturado_em) && Number(f.valor) > 0).length;
+    return { faturado, devolvido, faturadoHoje, notas };
   }
 
   /** Oráculo pelo texto da RN (fatos lidos do banco, sem passar pelo domínio de nenhum módulo). */
   async function oraculo(vendedorId: string, tipo: TipoMeta, meta: number | null): Promise<Numeros> {
+    return (await oraculoCompleto(vendedorId, tipo, meta)).mes;
+  }
+  /**
+   * Decisão E1 do gerente (T-0210, sobre RN-CORE-20/21): "Pedidos" e "Vendas do dia" contam SEMPRE pedidos aprovados (na emissão);
+   * Vendas do mês, atingimento e Ticket médio seguem a base da meta; na meta de faturamento, Ticket = faturado líquido ÷ nº de notas.
+   */
+  async function oraculoCompleto(vendedorId: string, tipo: TipoMeta, meta: number | null): Promise<{ mes: Numeros; ticket: number | null; dia: { vendas_cents: number; pedidos: number } }> {
     const ped = await sql<{ cliente_id: string; status: string; total_cents: number; emitido_em: string }>(
       `select cliente_id, status, total_cents::float8 as total_cents,
               to_char(coalesce(criado_no_aparelho_em, created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as emitido_em
@@ -85,16 +85,19 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     const aprovados = ped.filter((p) => APROVADOS.includes(p.status) && noMes(p.emitido_em));
     // RN-CORE-20: positivado sempre por pedido aprovado emitido no período
     const positivados = new Set(aprovados.map((p) => p.cliente_id)).size;
-    let vendas = 0;
-    let pedidos: number | null = aprovados.length;
-    if (tipo === 'pedido') vendas = aprovados.reduce((s, p) => s + Number(p.total_cents), 0);
-    else {
-      // RN-CORE-21 faturamento: Σ valor das notas (parcial = só a nota), na data do faturamento, − cancelado − devolvido; nunca < 0
-      const { faturado, devolvido } = await notasEDevolucoes(vendedorId);
+    const pedidos = aprovados.length; // E1: sempre pedidos aprovados
+    const doDia = ped.filter((p) => APROVADOS.includes(p.status) && diaDe(p.emitido_em) === api.hoje);
+    const dia = { vendas_cents: doDia.reduce((s, p) => s + Number(p.total_cents), 0), pedidos: doDia.length };
+    let vendas = aprovados.reduce((s, p) => s + Number(p.total_cents), 0);
+    let divisor = pedidos;
+    if (tipo === 'faturamento') {
+      // RN-CORE-21 faturamento: Σ valor das notas (parcial = só a nota), na data do faturamento, − cancelado − devolvido; corte em 0 só no total
+      const { faturado, devolvido, notas } = await notasEDevolucoes(vendedorId);
       vendas = Math.max(0, faturado - devolvido);
-      pedidos = null; // a meta de faturamento não define "pedidos"; fica fora da comparação
+      divisor = notas;
     }
-    return { vendas_cents: vendas, pedidos, positivados, atingimento_pct: meta ? Math.round((vendas / meta) * 10_000) / 100 : null };
+    const ticket = divisor > 0 ? Math.round(vendas / divisor) : null;
+    return { mes: { vendas_cents: vendas, pedidos, positivados, atingimento_pct: meta ? Math.round((vendas / meta) * 10_000) / 100 : null }, ticket, dia };
   }
 
   async function metaDe(vendedorId: string): Promise<{ valor: number; tipo: TipoMeta }> {
@@ -152,12 +155,20 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     for (const k of ['vendedor', 'vendedor2'] as const) {
       const meta = await metaDe(uid[k]);
       expect(meta.tipo, `${c} ${k}: tipo da meta no banco`).toBe(CENARIOS[c].tipo[k]);
-      const rn = await oraculo(uid[k], meta.tipo, meta.valor);
+      const oc = await oraculoCompleto(uid[k], meta.tipo, meta.valor);
+      const rn = oc.mes;
       somaRn.vendas_cents += rn.vendas_cents;
       metaEquipe += meta.valor;
       const ficha = await api.get(token.supervisor, `/v1/gestor/equipe/${uid[k]}?data=${api.hoje}`);
       expect(ficha.status).toBe(200);
-      const mes = (ficha.corpo.painel as { mes: { vendas_cents: number; pedidos: number; clientes_positivados: number; atingimento_pct: number | null } }).mes;
+      const painel = ficha.corpo.painel as { vendas: { vendas_cents: number; pedidos: number }; mes: { vendas_cents: number; pedidos: number; clientes_positivados: number; atingimento_pct: number | null; ticket_medio_cents: number | null } };
+      const mes = painel.mes;
+      const doRk = (corpo: Record<string, unknown>) => (corpo.linhas as Array<{ usuario_id: string; valor: number | null }>).find((l) => l.usuario_id === uid[k])?.valor ?? null;
+      e1.push({
+        cenario: c, quem: NOME[k], tipo: meta.tipo,
+        tela: { 'ficha Pedidos do mês': mes.pedidos, 'ficha Ticket médio do mês': mes.ticket_medio_cents, 'ficha Vendas do dia (R$)': painel.vendas.vendas_cents, 'ficha Vendas do dia (pedidos)': painel.vendas.pedidos, 'Ranking Pedidos': doRk(rkPed), 'Ranking Ticket médio': doRk(rkT) },
+        rn: { 'ficha Pedidos do mês': rn.pedidos, 'ficha Ticket médio do mês': oc.ticket, 'ficha Vendas do dia (R$)': oc.dia.vendas_cents, 'ficha Vendas do dia (pedidos)': oc.dia.pedidos, 'Ranking Pedidos': rn.pedidos, 'Ranking Ticket médio': oc.ticket },
+      });
       tabela.push({ cenario: c, tela: 'Gestão/BKO ficha: Vendas do mês', quem: NOME[k], tipo: meta.tipo, base_param, hoje: { vendas_cents: mes.vendas_cents, pedidos: mes.pedidos, positivados: mes.clientes_positivados, atingimento_pct: mes.atingimento_pct }, rn });
       const linhaV = (rkV.linhas as Array<{ usuario_id: string; valor: number | null }>).find((l) => l.usuario_id === uid[k]);
       const linhaP = (rkP.linhas as Array<{ usuario_id: string; valor: number | null }>).find((l) => l.usuario_id === uid[k]);
@@ -197,7 +208,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     }
     await aplicar('S0');
     const fmt = (n: Numeros) => `R$ ${(n.vendas_cents / 100).toFixed(2)} | ped ${n.pedidos ?? '-'} | pos ${n.positivados ?? '-'} | at ${n.atingimento_pct ?? '-'}`;
-    console.log(`[T-0210] hoje=${api.hoje}\n` + tabela.map((l) => `${l.cenario} | base=${l.base_param} tipo=${l.tipo} | ${l.tela} | ${l.quem} || TELA ${fmt(l.hoje)} || RN ${fmt(l.rn)}`).join('\n') + `\n[T-0210] rótulos ${JSON.stringify(rotulos)}`);
+    console.log(`[T-0210] hoje=${api.hoje}\n` + tabela.map((l) => `${l.cenario} | base=${l.base_param} tipo=${l.tipo} | ${l.tela} | ${l.quem} || TELA ${fmt(l.hoje)} || RN ${fmt(l.rn)}`).join('\n') + `\n[T-0210] rótulos ${JSON.stringify(rotulos)}\n[T-0210] E1 ${JSON.stringify(e1)}`);
   }, 300_000);
   afterAll(async () => {
     await encerrarPool(worker);
@@ -265,7 +276,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     }
   });
 
-  it.fails('V9. RN-CORE-21/26: Início do Campo com meta de faturamento responde 200 e realizado do mês ≥ 0 quando a devolução de hoje passa das vendas de hoje', async () => {
+  it('V9. RN-CORE-21/26: Início do Campo com meta de faturamento responde 200 e realizado do mês ≥ 0 quando a devolução de hoje passa das vendas de hoje', async () => {
     await tipoPelaApi('vendedor', 'faturamento');
     const pedido = (await sql<{ id: string }>("select id from vendedor.pedido where tenant_id = $1 and vendedor_id = $2 and status = 'invoiced' and deleted_at is null order by id limit 1", [TENANT_DEMO, uid.vendedor]))[0]!.id;
     const inserido: string[] = [];
@@ -306,9 +317,120 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     }
   });
 
-  it.fails('V10b. RN-CORE-21 rótulo × valor no BKO Indicadores: com as metas de venda dos 2 vendedores de faturamento, o rótulo diz "notas faturadas" (pessoa sem meta de venda não vira "misto")', () => {
+  it('V10b. RN-CORE-21 rótulo × valor no BKO Indicadores: com as metas de venda dos 2 vendedores de faturamento, o rótulo diz "notas faturadas" (pessoa sem meta de venda não vira "misto")', () => {
     for (const c of ['S2', 'S3', 'S5'] as const) expect.soft(rotulos[c].core, `${c} BKO Indicadores`).toBe('faturado');
     expect.soft(rotulos.S6.core, 'S6 BKO Indicadores').toBe('misto');
+  });
+
+  it('V13. Decisão E1 (RN-CORE-20/21 rótulo × valor): Pedidos e Vendas do dia contam pedidos aprovados em todo tipo de meta; Ticket médio = vendas do mês ÷ pedidos (meta de pedido) ou faturado líquido ÷ notas (meta de faturamento)', () => {
+    expect(e1.length).toBe(Object.keys(CENARIOS).length * 2);
+    for (const l of e1) for (const campo of Object.keys(l.rn)) expect.soft(l.tela[campo], `${l.cenario} ${l.quem} (${l.tipo}) ${campo}`).toBe(l.rn[campo]);
+    // na meta de faturamento os pedidos do Lucas (aprovados) não são o nº de notas: prova que a conta não voltou para notas
+    const s2 = e1.find((l) => l.cenario === 'S2' && l.quem === 'Lucas')!;
+    expect(s2.tela['Ranking Pedidos'], 'S2 Lucas: Pedidos = aprovados (5), não notas').toBe(5);
+  });
+
+  it('V13b. Decisão E1: com meta de faturamento, a ficha "Vendas do dia" de cada dia do mês com pedido aprovado ou nota conta os pedidos aprovados emitidos no dia (não as notas do dia)', async () => {
+    await tipoPelaApi('vendedor', 'faturamento');
+    try {
+      const ped = await sql<{ status: string; total_cents: number; emitido_em: string }>(
+        `select status, total_cents::float8 as total_cents, to_char(coalesce(criado_no_aparelho_em, created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as emitido_em
+           from vendedor.pedido where tenant_id = $1 and deleted_at is null and tipo = 'pedido' and vendedor_id = $2`,
+        [TENANT_DEMO, uid.vendedor],
+      );
+      const fat = await sql<{ faturado_em: string }>(
+        `select to_char(f.faturado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as faturado_em
+           from vendedor.pedido_faturamento f join vendedor.pedido p on p.tenant_id = f.tenant_id and p.id = f.pedido_id
+          where f.tenant_id = $1 and f.deleted_at is null and p.vendedor_id = $2`,
+        [TENANT_DEMO, uid.vendedor],
+      );
+      const aprov = ped.filter((p) => APROVADOS.includes(p.status) && noMes(p.emitido_em));
+      const diasNota = new Set(fat.filter((f) => noMes(f.faturado_em)).map((f) => diaDe(f.faturado_em)));
+      const dias = [...new Set([...aprov.map((p) => diaDe(p.emitido_em)), ...diasNota])].sort();
+      expect([...diasNota].some((d) => !aprov.some((p) => diaDe(p.emitido_em) === d)), 'há dia com nota e sem pedido aprovado (separa pedido de nota)').toBe(true);
+      for (const d of dias) {
+        const doDia = aprov.filter((p) => diaDe(p.emitido_em) === d);
+        const rn = { vendas_cents: doDia.reduce((s0, p) => s0 + Number(p.total_cents), 0), pedidos: doDia.length };
+        const ficha = await api.get(token.supervisor, `/v1/gestor/equipe/${uid.vendedor}?data=${d}`);
+        expect(ficha.status, d).toBe(200);
+        const v = (ficha.corpo.painel as { vendas: { vendas_cents: number; pedidos: number } }).vendas;
+        diasV13.push({ dia: d, nota_no_dia: diasNota.has(d), tela: { vendas_cents: v.vendas_cents, pedidos: v.pedidos }, rn });
+        expect.soft({ vendas_cents: v.vendas_cents, pedidos: v.pedidos }, `Lucas (faturamento) Vendas do dia ${d}`).toEqual(rn);
+      }
+    } finally {
+      await tipoPelaApi('vendedor', 'pedido');
+      console.log(`[T-0210] V13b ${JSON.stringify(diasV13)}`);
+    }
+  });
+
+  it('V14. E2 (RN-CORE-21 "líquido de cancelamentos e devoluções", corte em 0 só no total): devolução maior que a nota e pedido faturado cancelado, junto com outras notas: Core, Gestor e Início dão o número da RN', async () => {
+    await tipoPelaApi('vendedor', 'faturamento');
+    const notas = await sql<{ pedido_id: string; valor: number }>(
+      `select f.pedido_id, sum(coalesce(f.nota_total_cents, (select coalesce(sum((i->>'total_cents')::bigint), 0) from jsonb_array_elements(f.itens) i)))::float8 as valor
+         from vendedor.pedido_faturamento f join vendedor.pedido p on p.tenant_id = f.tenant_id and p.id = f.pedido_id
+        where f.tenant_id = $1 and f.deleted_at is null and p.vendedor_id = $2 and p.status <> 'cancelled'
+          and (f.faturado_em at time zone $3)::date between date_trunc('month', $4::date) and $4::date
+        group by f.pedido_id order by 2, f.pedido_id`,
+      [TENANT_DEMO, uid.vendedor, FUSO, api.hoje],
+    );
+    expect(notas.length, 'o Lucas tem 2+ pedidos com nota no mês').toBeGreaterThanOrEqual(2);
+    const [x, y] = [notas[0]!, notas[1]!];
+    const inserido: string[] = [];
+    // 3ª nota (R$ 800,00, hoje) num pedido aprovado do Lucas ainda sem nota, para o caso 2 ficar acima de 0
+    const z = (await sql<{ id: string }>(
+      `select p.id from vendedor.pedido p where p.tenant_id = $1 and p.vendedor_id = $2 and p.deleted_at is null and p.tipo = 'pedido' and p.status = 'approved'
+          and not exists (select 1 from vendedor.pedido_faturamento f where f.tenant_id = p.tenant_id and f.pedido_id = p.id) order by p.id limit 1`,
+      [TENANT_DEMO, uid.vendedor],
+    ))[0];
+    expect(z, 'o Lucas tem pedido aprovado sem nota').toBeDefined();
+    const notaZ = (await sql<{ id: string }>("insert into vendedor.pedido_faturamento (id, tenant_id, pedido_id, evento_id, parcial, nota_total_cents, faturado_em) values (gen_random_uuid(), $1, $2, gen_random_uuid(), false, 80000, now()) returning id", [TENANT_DEMO, z!.id]))[0]!.id;
+    let statusY = '';
+    const medir = async (caso: string) => {
+      const { faturado, devolvido, notas: n } = await notasEDevolucoes(uid.vendedor);
+      const esperado = Math.max(0, faturado - devolvido);
+      const ticket = n > 0 ? Math.round(esperado / n) : null;
+      const core = await api.get(token.supervisor, `/v1/core/indicadores?periodo=${periodo}`);
+      expect(core.status, caso).toBe(200);
+      const item = (core.corpo.itens as Array<{ usuario_id: string; indicadores: { realizado_cents: number | null } }>).find((i) => i.usuario_id === uid.vendedor)!;
+      const ficha = await api.get(token.supervisor, `/v1/gestor/equipe/${uid.vendedor}?data=${api.hoje}`);
+      expect(ficha.status, caso).toBe(200);
+      const mes = (ficha.corpo.painel as { mes: { vendas_cents: number; ticket_medio_cents: number | null } }).mes;
+      const rk = await api.get(token.supervisor, `/v1/gestor/ranking?indicador=vendas_cents&periodo=mensal&data=${api.hoje}`);
+      const linha = (rk.corpo.linhas as Array<{ usuario_id: string; valor: number | null }>).find((l) => l.usuario_id === uid.vendedor);
+      const ini = await api.get(token.vendedor, '/v1/core/inicio');
+      expect(ini.status, caso).toBe(200);
+      const eu = (ini.corpo.usuarios as Array<{ usuario_id: string; venda_cents: { ate_ontem: number; hoje: number } | null }>).find((u) => u.usuario_id === uid.vendedor)!;
+      numerosV14.push({ caso, esperado, ticket, core: item.indicadores.realizado_cents, ficha: mes.vendas_cents, ranking: linha?.valor ?? null, inicio: eu.venda_cents!.ate_ontem + eu.venda_cents!.hoje, ficha_ticket: mes.ticket_medio_cents });
+      expect.soft(item.indicadores.realizado_cents, `${caso}: BKO Indicadores`).toBe(esperado);
+      expect.soft(mes.vendas_cents, `${caso}: ficha Vendas do mês`).toBe(esperado);
+      expect.soft(linha?.valor, `${caso}: Ranking Vendas`).toBe(esperado);
+      expect.soft(eu.venda_cents!.ate_ontem + eu.venda_cents!.hoje, `${caso}: Início do Campo`).toBe(esperado);
+      return esperado;
+    };
+    try {
+      // caso 1: devolução hoje maior que a nota do pedido X (devolvido > valor dessa nota), com as outras notas do mês
+      const dev = Number(x.valor) + 10_000;
+      const r = await sql<{ id: string }>("insert into vendedor.pedido_devolucao (tenant_id, pedido_id, nota_numero, emitida_em, total_cents, external_id) values ($1, $2, 'T0210-V14', now(), $3, 'T0210-V14') returning id", [TENANT_DEMO, x.pedido_id, dev]);
+      inserido.push(r[0]!.id);
+      const total1 = await medir('caso 1 (devolução > nota)');
+      const porNota = 80_000 + notas.reduce((s0, n) => s0 + Math.max(0, Number(n.valor) - (n.pedido_id === x.pedido_id ? dev : 0)), 0);
+      expect(total1, 'o corte no total é menor que o corte por nota (o caso separa as duas regras)').toBeLessThan(porNota);
+      // caso 2: o pedido Y (faturado) é cancelado depois: a nota dele sai (cancelado = valor) e a devolução do X continua debitando
+      statusY = (await sql<{ status: string }>('select status from vendedor.pedido where tenant_id = $1 and id = $2', [TENANT_DEMO, y.pedido_id]))[0]!.status;
+      await api.admin.query("update vendedor.pedido set status = 'cancelled' where tenant_id = $1 and id = $2", [TENANT_DEMO, y.pedido_id]);
+      expect(await medir('caso 2 (+ pedido faturado cancelado)'), 'caso 2 continua > 0 (a nota maior sobra)').toBeGreaterThan(0);
+    } finally {
+      if (statusY) await api.admin.query('update vendedor.pedido set status = $3 where tenant_id = $1 and id = $2', [TENANT_DEMO, y.pedido_id, statusY]);
+      if (inserido.length) await api.admin.query('delete from vendedor.pedido_devolucao where id = any($1::uuid[])', [inserido]);
+      await api.admin.query('delete from vendedor.pedido_faturamento where id = $1', [notaZ]);
+      await tipoPelaApi('vendedor', 'pedido');
+      console.log(`[T-0210] V14 ${JSON.stringify(numerosV14)}`);
+    }
+  });
+
+  it.fails('V14b. Decisão E1: Ticket médio da meta de faturamento = faturado líquido ÷ nº de notas válidas: a nota do pedido cancelado não conta no divisor (D3)', () => {
+    expect(numerosV14.length, 'o V14 rodou os 2 casos').toBe(2);
+    for (const n of numerosV14) expect.soft(n.ficha_ticket, `${String(n.caso)}: ficha Ticket médio`).toBe(n.ticket);
   });
 
   it('V11. Multi-tenant: o tenant A não vê nem soma pessoa da demo, e a demo não vê pessoa do A', async () => {
