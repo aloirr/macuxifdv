@@ -231,3 +231,72 @@ describe('T-0211: consultas automáticas não contam como uso (ADR 0079 D2)', ()
     expect(usoDaConsulta(ctx(null))).toBeUndefined();
   });
 });
+
+/** Promessa que o teste resolve na hora que quiser (resposta lenta do servidor). */
+function adiada<T>() {
+  let resolver!: (v: T) => void;
+  const promessa = new Promise<T>((r) => (resolver = r));
+  return { promessa, resolver };
+}
+
+describe('T-0211: "Continuar" no fim do prazo, com o refresh respondendo por último (revisão 🟡2)', () => {
+  it('"Continuar" a 1 s do fim: o vigia não confere enquanto ele está em curso e não encerra a aba', async () => {
+    const r = relogio();
+    const f = portaFalsa(exp(60 * MIN));
+    const v = criarVigiaDeSessao(f.porta, r.agora);
+    v.ligar();
+    r.ir(58 * MIN);
+    v.avaliar();
+    await esperar();
+    expect(f.porta.conferir).toHaveBeenCalledTimes(1);
+
+    const cont = adiada<ResultadoDaSessao>();
+    vi.mocked(f.porta.continuar).mockImplementationOnce(() => cont.promessa);
+    r.ir(60 * MIN - 1000);
+    const clique = v.continuar();
+    await esperar();
+    expect(f.porta.continuar).toHaveBeenCalledTimes(1);
+
+    r.ir(60 * MIN + 1000);
+    v.avaliar();
+    await esperar();
+    expect(f.porta.conferir).toHaveBeenCalledTimes(1);
+    expect(f.fins).toEqual([]);
+
+    f.mudar(exp(121 * MIN));
+    cont.resolver({ tipo: 'viva' });
+    await clique;
+    await esperar();
+    expect(f.fins).toEqual([]);
+    expect(v.estado()).toEqual({ aviso: null, continuando: false });
+  });
+
+  it('com a conferência em curso, o "Continuar" espera a resposta dela e só depois vai ao servidor', async () => {
+    const r = relogio();
+    const f = portaFalsa(exp(60 * MIN));
+    const conf = adiada<ResultadoDaSessao>();
+    vi.mocked(f.porta.conferir).mockImplementationOnce(() => conf.promessa);
+    const v = criarVigiaDeSessao(f.porta, r.agora);
+    v.ligar();
+    r.ir(58 * MIN);
+    v.avaliar();
+    expect(f.porta.conferir).toHaveBeenCalledTimes(1);
+
+    r.ir(60 * MIN - 1000);
+    f.respostaContinuar.novas = exp(121 * MIN);
+    const clique = v.continuar();
+    await esperar();
+    expect(f.porta.continuar).not.toHaveBeenCalled();
+    expect(v.estado().continuando).toBe(true);
+
+    // a conferência responde por último, com o prazo antigo e o fim já passado
+    r.ir(60 * MIN + 1000);
+    conf.resolver({ tipo: 'viva' });
+    await clique;
+    await esperar();
+    expect(f.porta.continuar).toHaveBeenCalledTimes(1);
+    expect(f.porta.conferir).toHaveBeenCalledTimes(1);
+    expect(f.fins).toEqual([]);
+    expect(v.estado()).toEqual({ aviso: null, continuando: false });
+  });
+});

@@ -5,7 +5,9 @@
  *   do "Continuar" (`porta.expiracoes`);
  * - 2 min antes da menor das duas (`avisoDeExpiracao` do SDK), mostra "Sua sessão vai expirar". Ao abrir o aviso, confere uma
  *   vez no servidor sem contar como uso (`porta.conferir`): o uso em outra aba traz expirações novas e o aviso some;
- * - "Continuar" (só na inatividade) chama a rota de continuar, que conta como uso; "Entendi" (teto) fecha o aviso até o fim;
+ * - "Continuar" (só na inatividade) chama a rota de continuar, que conta como uso; "Entendi" (teto) fecha o aviso até o fim.
+ *   Enquanto o "Continuar" está em curso, o vigia não confere; e o "Continuar" espera a conferência em curso terminar. Assim
+ *   uma resposta de conferência que chega depois do "Continuar", com o prazo antigo, não encerra a aba (revisão T-0211 🟡2);
  * - no zero, confere no servidor sem contar como uso: fim confirmado (ou sem rede, ou o mesmo prazo) = encerra a sessão
  *   desta aba com o motivo, e o shell volta ao Entrar com a mensagem do SDK.
  * Puro (sem React, sem `window`): o relógio e a porta entram por parâmetro, para o teste com relógio falso.
@@ -71,7 +73,10 @@ export function criarVigiaDeSessao(porta: PortaDaSessao, agora: () => number = D
   let tetoDispensado: number | null = null;
   /** Prazo para o qual o aviso já conferiu no servidor (uma vez por prazo). */
   let conferidoPara: number | null = null;
-  let conferindo = false;
+  /** A conferência em curso (uma por vez), para o "Continuar" esperar. */
+  let conferencia: Promise<void> | null = null;
+  /** O "Continuar" em curso (inclui a espera da conferência): o vigia não confere enquanto isso. */
+  let continuando = false;
   let encerrado = false;
 
   const publicar = (novo: EstadoDoVigia) => {
@@ -87,20 +92,22 @@ export function criarVigiaDeSessao(porta: PortaDaSessao, agora: () => number = D
     porta.encerrar(fim);
   };
 
-  const conferir = async (noFim: AvisoDeExpiracao | null) => {
-    conferindo = true;
-    try {
-      const r = await porta.conferir();
-      if (r.tipo === 'fim') return encerrar(r.fim);
-      if (noFim) {
-        // o servidor não deu prazo novo (sem rede ou o mesmo): vale o relógio
-        const exp = porta.expiracoes();
-        if (!exp || avisoDeExpiracao(exp, agora()).restanteMs <= 0) encerrar(fimPeloMotivo(noFim.motivo));
-      }
-    } finally {
-      conferindo = false;
-      avaliar();
+  const conferirNoServidor = async (noFim: AvisoDeExpiracao | null) => {
+    const r = await porta.conferir();
+    if (r.tipo === 'fim') return encerrar(r.fim);
+    if (noFim) {
+      // o servidor não deu prazo novo (sem rede ou o mesmo): vale o relógio
+      const exp = porta.expiracoes();
+      if (!exp || avisoDeExpiracao(exp, agora()).restanteMs <= 0) encerrar(fimPeloMotivo(noFim.motivo));
     }
+  };
+
+  const conferir = (noFim: AvisoDeExpiracao | null) => {
+    const p: Promise<void> = conferirNoServidor(noFim).finally(() => {
+      if (conferencia === p) conferencia = null;
+      avaliar();
+    });
+    conferencia = p;
   };
 
   function avaliar() {
@@ -109,10 +116,11 @@ export function criarVigiaDeSessao(porta: PortaDaSessao, agora: () => number = D
     if (!exp) return publicar({ aviso: null, continuando: estado.continuando });
     const a = avisoDeExpiracao(exp, agora());
     if (!a.mostrar) return publicar({ aviso: null, continuando: estado.continuando });
-    if (!conferindo && a.restanteMs <= 0) void conferir(a);
-    else if (!conferindo && conferidoPara !== a.expiraEm) {
+    const livre = !conferencia && !continuando;
+    if (livre && a.restanteMs <= 0) conferir(a);
+    else if (livre && conferidoPara !== a.expiraEm) {
       conferidoPara = a.expiraEm;
-      void conferir(null);
+      conferir(null);
     }
     const dispensado = a.motivo === 'teto' && tetoDispensado === exp.tetoEm;
     publicar({ aviso: dispensado ? null : a, continuando: estado.continuando });
@@ -126,13 +134,18 @@ export function criarVigiaDeSessao(porta: PortaDaSessao, agora: () => number = D
     },
     avaliar,
     continuar: async () => {
-      if (estado.continuando || encerrado) return;
+      if (continuando || encerrado) return;
+      continuando = true;
       publicar({ ...estado, continuando: true });
       try {
+        // a conferência em curso pode trocar o token (refresh): o "Continuar" espera e vai com o novo
+        if (conferencia) await conferencia;
+        if (encerrado) return;
         const r = await porta.continuar();
         if (r.tipo === 'fim') encerrar(r.fim);
         // sem conexão: o aviso fica aberto e a contagem segue (spec §2)
       } finally {
+        continuando = false;
         publicar({ ...estado, continuando: false });
         avaliar();
       }
