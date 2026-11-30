@@ -12,7 +12,7 @@ import { Banner, Button, CampoSenha, CampoTexto, colors, Screen, type as t } fro
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { CODIGOS_AUTH, codigoDoErro } from '../../contracts';
+import { codigoDoErro, tomDoErroDoLogin } from '../../contracts';
 import { camposIniciaisDoLogin, mensagemDeErroDeLogin, validarLogin, type CamposLogin, type ErrosLogin } from '../lib/login';
 
 export interface AvisoDoLogin {
@@ -52,7 +52,7 @@ export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTel
     try {
       await onEntrar(campos);
     } catch (x) {
-      setErro({ tom: codigoDoErro(x) === CODIGOS_AUTH.empresaSuspensa ? 'warning' : 'danger', texto: mensagemDeErroDeLogin(x) });
+      setErro({ tom: tomDoErroDoLogin(codigoDoErro(x)), texto: mensagemDeErroDeLogin(x) });
       setCampos((c) => ({ ...c, senha: '' }));
     } finally {
       setEntrando(false);

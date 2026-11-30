@@ -206,3 +206,4 @@
 2026-11-30 — T-0209 (v1.0.44, ADR 0078) — login só com e-mail e senha: contratos (codigo_empresa legado ignorado, EMPRESA_SUSPENSA, USUARIO_EMAIL_EM_OUTRA_EMPRESA, textos novos), ordem do D3 no domain (entrada-por-email) e na API (tenant_por_email), cadastro 409 + email_em_outra_empresa, defesa 23505 no consumidor do ERP, telas Login/Esqueci/Crie sua senha sem a empresa (slot rodapeLegal), recados-page sem prefixo.
 2026-11-30 — T-0209 — correções do corretor (RD-3785, 3804, 3807 a 3816; RD-3770 mantido, justificado)
 2026-11-30 — T-0209 — Esqueci vazio só com o e-mail: o texto já estava "Informe o e-mail." em ciclo-senha.ts:60 (conferido, sem mudança de código); grep final do código da empresa em modules/core
+2026-11-30 — T-0209 — RD-3818: tomDoErroDoLogin(codigo) em contracts/ciclo-senha.ts (warning para EMPRESA_SUSPENSA, danger no resto), TelaLogin usa; teste tom-erro-login.test.ts

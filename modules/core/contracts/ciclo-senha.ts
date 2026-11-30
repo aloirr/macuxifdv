@@ -5,7 +5,7 @@
  */
 import { ehEmail } from '@macuxi/comum/email';
 import { ehSemConexao } from '@macuxi/platform-sdk';
-import { DetalhesSenhaATrocarSchema, MENSAGEM_ESQUECI_SENHA, textoEmMinutos, type DetalhesSenhaATrocar } from './auth';
+import { CODIGOS_AUTH, DetalhesSenhaATrocarSchema, MENSAGEM_ESQUECI_SENHA, textoEmMinutos, type DetalhesSenhaATrocar } from './auth';
 import { faltasNaSenha, mensagemDaSenha, MENSAGEM_SENHA_ESPACO_NAS_PONTAS, temEspacoNasPontas, type FaltaNaSenha } from './senha';
 
 /** Formato do e-mail: `ehEmail` de `@macuxi/comum` (RD-0020), já sem os espaços das pontas. */
@@ -77,6 +77,9 @@ const comoErro = (e: unknown): ErroSolto => (e && typeof e === 'object' ? (e as 
 export const codigoDoErro = (e: unknown): unknown => comoErro(e).codigo ?? comoErro(e).code;
 /** Detalhes do erro da API, venham do SDK mobile (`detalhes`) ou web (`details`). */
 export const detalhesDoErro = (e: unknown): unknown => comoErro(e).detalhes ?? comoErro(e).details;
+
+/** Tom do aviso de erro do login: empresa suspensa é atenção; o resto é erro. Fonte única do app e do BKO (RD-3818). */
+export const tomDoErroDoLogin = (codigo: unknown): 'warning' | 'danger' => (codigo === CODIGOS_AUTH.empresaSuspensa ? 'warning' : 'danger');
 
 /** 403 `SENHA_A_TROCAR` do login → os detalhes (motivo e validade); `null` para qualquer outro erro. Detalhe estranho = senha temporária. */
 export function detalhesDaTroca(e: unknown): DetalhesSenhaATrocar | null {
