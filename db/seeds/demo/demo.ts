@@ -5,7 +5,8 @@
  *
  * - Tenant "Distribuidora Exemplo", código da empresa `demo`, fuso America/Manaus; módulos core, catálogo, vendedor e
  *   promotor (licença do tenant + módulos por perfil).
- * - Usuários (e-mails @exemplo.com.br): vendedor, vendedor2, supervisor, gerente, promotor, analista e admin. Senha de
+ * - Usuários (e-mails @demo.exemplo.com.br, fora dos da fixture dois-tenants: e-mail único entre as empresas desde a 0111):
+ *   vendedor, vendedor2, supervisor, gerente, promotor, analista e admin. Senha de
  *   todos = MACUXI_SENHA_DEMO (padrão "demo-macuxi"), gravada só como hash argon2id; nunca é impressa. O seed grava o HASH
  *   direto (não passa pela RN-CORE-32, que vale na criação e na troca pela API): "demo-macuxi" continua valendo (decisão
  *   R-20261107-174523); a carga deixa a senha definitiva (0040: trocar_senha falso, sem temporária).
@@ -137,13 +138,13 @@ interface UsuarioDemo {
 
 /** Logins da demonstração (nomes fictícios). */
 export const USUARIOS_DEMO: Record<ChaveUsuario, UsuarioDemo> = {
-  vendedor: { nome: 'Lucas Andrade', curto: 'Lucas A.', email: 'vendedor@exemplo.com.br', perfil: 'vendedor', equipe: 'manaus', externo: '201' },
-  vendedor2: { nome: 'Camila Freitas', curto: 'Camila F.', email: 'vendedor2@exemplo.com.br', perfil: 'vendedor', equipe: 'manaus', externo: '202' },
-  supervisor: { nome: 'Renata Barros', curto: 'Renata B.', email: 'supervisor@exemplo.com.br', perfil: 'supervisor', equipe: 'manaus', externo: null },
-  gerente: { nome: 'Marcelo Tavares', curto: 'Marcelo T.', email: 'gerente@exemplo.com.br', perfil: 'gerente', equipe: 'regional', externo: null },
-  promotor: { nome: 'Joana Prado', curto: 'Joana P.', email: 'promotor@exemplo.com.br', perfil: 'promotor', equipe: 'manaus', externo: '301' },
-  analista: { nome: 'Paulo Ribeiro', curto: 'Paulo R.', email: 'analista@exemplo.com.br', perfil: 'analista', equipe: null, externo: null },
-  admin: { nome: 'Sérgio Moura', curto: 'Sérgio M.', email: 'admin@exemplo.com.br', perfil: 'admin', equipe: null, externo: null },
+  vendedor: { nome: 'Lucas Andrade', curto: 'Lucas A.', email: 'vendedor@demo.exemplo.com.br', perfil: 'vendedor', equipe: 'manaus', externo: '201' },
+  vendedor2: { nome: 'Camila Freitas', curto: 'Camila F.', email: 'vendedor2@demo.exemplo.com.br', perfil: 'vendedor', equipe: 'manaus', externo: '202' },
+  supervisor: { nome: 'Renata Barros', curto: 'Renata B.', email: 'supervisor@demo.exemplo.com.br', perfil: 'supervisor', equipe: 'manaus', externo: null },
+  gerente: { nome: 'Marcelo Tavares', curto: 'Marcelo T.', email: 'gerente@demo.exemplo.com.br', perfil: 'gerente', equipe: 'regional', externo: null },
+  promotor: { nome: 'Joana Prado', curto: 'Joana P.', email: 'promotor@demo.exemplo.com.br', perfil: 'promotor', equipe: 'manaus', externo: '301' },
+  analista: { nome: 'Paulo Ribeiro', curto: 'Paulo R.', email: 'analista@demo.exemplo.com.br', perfil: 'analista', equipe: null, externo: null },
+  admin: { nome: 'Sérgio Moura', curto: 'Sérgio M.', email: 'admin@demo.exemplo.com.br', perfil: 'admin', equipe: null, externo: null },
 };
 export const idUsuarioDemo = (chave: ChaveUsuario) => id(`usuario:${USUARIOS_DEMO[chave].email}`);
 

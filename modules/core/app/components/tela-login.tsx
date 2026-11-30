@@ -1,37 +1,40 @@
 /**
- * Formulário do login real (RF-CORE-01): código da empresa + e-mail + senha. Componente de apresentação:
+ * Formulário do login real (RF-CORE-01; ADR 0078): só e-mail + senha (a empresa vem do usuário). Componente de apresentação:
  * o shell (apps/mobile) passa `onEntrar` (que chama `entrarComSenha` com o transporte HTTP, guarda os tokens e abre
- * o app) e o `codigoSalvo` do aparelho. Alvos de toque >= 48 dp; erros em português com a ação seguinte.
- * testIDs: login.tela, login.codigo-empresa, login.email, login.senha, login.entrar, login.erro, login.senha-olho, login.esqueci.
- * T-0094: `onEsqueci` (link "Esqueci a senha", alvo >= 48 dp) leva o código e o e-mail já digitados para a `TelaEsqueciSenha`;
+ * o app). Alvos de toque >= 48 dp; erros em português com a ação seguinte.
+ * testIDs: login.tela, login.email, login.senha, login.entrar, login.erro, login.senha-olho, login.esqueci.
+ * T-0094: `onEsqueci` (link "Esqueci a senha", alvo >= 48 dp) leva o e-mail já digitado para a `TelaEsqueciSenha`;
  * `aviso` mostra, no lugar do erro, o texto de uma volta (ex.: "Esta senha não vale mais. Entre de novo.").
+ * Um aviso só, entre a Senha e o "Entrar" (R-20261110-093124): o erro do login ou o `aviso` do shell (string = perigo; `{ tom, texto }` = tom escolhido).
  */
 import { estilosDeAcesso } from './estilos-de-acesso';
 import { Banner, Button, CampoSenha, CampoTexto, colors, Screen, type as t } from '@macuxi/ui/mobile';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { camposIniciaisDoLogin, mensagemDeErroDeLogin, propsDoCampoCodigoEmpresa, validarLogin, type CamposLogin, type ErrosLogin } from '../lib/login';
+import { codigoDoErro, tomDoErroDoLogin } from '../../contracts';
+import { camposIniciaisDoLogin, mensagemDeErroDeLogin, validarLogin, type CamposLogin, type ErrosLogin } from '../lib/login';
+
+export interface AvisoDoLogin {
+  tom: 'danger' | 'warning';
+  texto: string;
+}
 
 export interface PropsTelaLogin {
-  /** Código da empresa lembrado do último login neste aparelho. */
-  codigoSalvo?: string | null;
   /** E-mail para reabrir o login preenchido (volta de Crie sua senha / Esqueci a senha). */
   emailInicial?: string;
   /** Faz o login; lança em caso de erro (a tela mostra a mensagem). */
   onEntrar: (campos: CamposLogin) => Promise<void>;
-  /** Texto abaixo do formulário (ex.: versão do app). */
-  rodape?: string;
   /** "Esqueci a senha": o shell abre a tela de pedido com o que já foi digitado. */
-  onEsqueci?: (campos: Pick<CamposLogin, 'codigo_empresa' | 'email'>) => void;
-  /** Aviso vindo de outra tela (ex.: voltou de "Crie sua senha"). */
-  aviso?: string | null;
+  onEsqueci?: (campos: Pick<CamposLogin, 'email'>) => void;
+  /** Aviso do shell (volta de "Crie sua senha", aparelho bloqueado, perfil fora do app, servidor fora), no lugar do `login.erro`. */
+  aviso?: string | AvisoDoLogin | null;
 }
 
-export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsqueci, aviso }: PropsTelaLogin) {
-  const [campos, setCampos] = useState<CamposLogin>(camposIniciaisDoLogin(codigoSalvo, emailInicial));
+export function TelaLogin({ emailInicial, onEntrar, onEsqueci, aviso }: PropsTelaLogin) {
+  const [campos, setCampos] = useState<CamposLogin>(camposIniciaisDoLogin(emailInicial));
   const [erros, setErros] = useState<ErrosLogin>({});
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<AvisoDoLogin | null>(null);
   const [entrando, setEntrando] = useState(false);
   const email = useRef<TextInput>(null);
   const senha = useRef<TextInput>(null);
@@ -49,27 +52,20 @@ export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsque
     try {
       await onEntrar(campos);
     } catch (x) {
-      setErro(mensagemDeErroDeLogin(x));
+      setErro({ tom: tomDoErroDoLogin(codigoDoErro(x)), texto: mensagemDeErroDeLogin(x) });
       setCampos((c) => ({ ...c, senha: '' }));
     } finally {
       setEntrando(false);
     }
   };
 
+  const doShell: AvisoDoLogin | null = typeof aviso === 'string' ? { tom: 'danger', texto: aviso } : (aviso ?? null);
+  const avisoVisivel = erro ?? doShell;
+
   return (
     <Screen gap={16} top={36} testID="login.tela">
       <Text style={t.h1}>Entrar</Text>
 
-      <CampoTexto
-        rotulo="Código da empresa"
-        valor={campos.codigo_empresa}
-        erro={erros.codigo_empresa}
-        testID="login.codigo-empresa"
-        aoMudar={(v) => mudar('codigo_empresa')(v.toUpperCase())}
-        {...propsDoCampoCodigoEmpresa}
-        returnKeyType="next"
-        onSubmitEditing={() => email.current?.focus()}
-      />
       <CampoTexto
         rotulo="E-mail"
         valor={campos.email}
@@ -100,9 +96,9 @@ export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsque
         {erros.senha ? <Text style={[t.small, { color: colors.danger }]}>{erros.senha}</Text> : null}
       </View>
 
-      {erro ?? aviso ? (
-        <Banner tone="danger" icon="alert" testID="login.erro">
-          {erro ?? aviso}
+      {avisoVisivel ? (
+        <Banner tone={avisoVisivel.tom} icon="alert" testID="login.erro">
+          {avisoVisivel.texto}
         </Banner>
       ) : null}
 
@@ -112,13 +108,12 @@ export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsque
           testID="login.esqueci"
           accessibilityRole="button"
           accessibilityLabel="Esqueci a senha"
-          onPress={() => onEsqueci({ codigo_empresa: campos.codigo_empresa, email: campos.email })}
+          onPress={() => onEsqueci({ email: campos.email })}
           style={styles.esqueci}
         >
           <Text style={styles.esqueciTexto}>Esqueci a senha</Text>
         </Pressable>
       ) : null}
-      {rodape ? <Text style={t.small}>{rodape}</Text> : null}
     </Screen>
   );
 }
