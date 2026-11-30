@@ -104,6 +104,9 @@ No doc 03, o item P8 ("o Esqueci a senha pede o código da empresa e o e-mail") 
 ### D3 — Ordem de checagem do login (API, `modules/core/api/autenticacao.ts`)
 
 1. Limite por IP + e-mail (429 `MUITAS_TENTATIVAS`). A chave perde a empresa: era IP + empresa + e-mail.
+   - **Limite só por IP** (revisão final da T-0209, 🟡1): sem a empresa na chave, um IP tentaria contra quantos e-mails
+     quisesse (*password spraying*). Um segundo limite, só por IP, aceita até 100 falhas em 5 min e responde o mesmo 429
+     `MUITAS_TENTATIVAS`. Só as falhas contam: o acerto não consome nem zera, e quem divide o IP e entra certo não é afetado.
 2. `tenant_por_email(lower(trim(email)))`.
    - **Nenhuma linha, ou empresa `encerrado`:** faz as duas conferências argon2id contra o hash nulo, o mesmo custo de hoje
      (`gastarTempoDeSenha`), e responde 401 `CREDENCIAIS_INVALIDAS`. O tempo de resposta é o mesmo do e-mail existente com
