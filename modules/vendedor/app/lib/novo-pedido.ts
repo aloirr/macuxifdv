@@ -5,7 +5,7 @@
  */
 import type { Product } from '@macuxi/catalogo/contracts';
 import { cnpjValido } from '@macuxi/comum';
-import { compararRotuloMenu } from '@macuxi/platform-sdk';
+import { compararPtBr } from '@macuxi/comum/ordem';
 import type { DiscountPolicy as AlcadaApi, PedidoPush } from '../../contracts';
 import type { NivelAprovacao } from '../../domain/aprovacao';
 import { checkDiscount, clampPct, type DiscountPolicy } from '../../domain/order';
@@ -400,7 +400,7 @@ export interface TransportadoraDaTela {
 }
 
 export function transportadorasAtivas(l: readonly TransportadoraDaTela[]): TransportadoraDaTela[] {
-  return l.filter((t) => t.ativo).sort((a, b) => compararRotuloMenu(a.nome, b.nome));
+  return l.filter((t) => t.ativo).sort((a, b) => compararPtBr(a.nome, b.nome));
 }
 
 /** T-0165 (RN-VEN-16): a folha "Transportadora" procura no nome, sem acento e sem caixa; busca vazia traz todas (já em ordem alfabética). */
@@ -478,7 +478,7 @@ export interface EnderecoDaTela {
 export function enderecosDoCliente(todos: readonly EnderecoDaTela[], clienteId: string): EnderecoDaTela[] {
   return todos
     .filter((e) => e.cliente_id === clienteId && e.ativo && (e.principal || e.tipo === 'principal' || e.tipo === 'entrega'))
-    .sort((a, b) => Number(b.principal || b.tipo === 'principal') - Number(a.principal || a.tipo === 'principal') || a.logradouro.localeCompare(b.logradouro, 'pt-BR'));
+    .sort((a, b) => Number(b.principal || b.tipo === 'principal') - Number(a.principal || a.tipo === 'principal') || compararPtBr(a.logradouro, b.logradouro));
 }
 
 export function textoDoEndereco(e: { logradouro: string; numero?: string | null; complemento?: string | null; bairro?: string | null; cidade: string; uf: string }): string {

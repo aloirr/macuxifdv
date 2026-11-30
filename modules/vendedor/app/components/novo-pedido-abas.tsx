@@ -113,6 +113,7 @@ export function CardPagamento({
           />
           <ListaSuspensa
             testID="prazo"
+            ordem="recebida"
             style={{ flex: 1 }}
             rotulo="Prazo"
             opcoes={opcoesPrazo.map((o) => ({ id: o.id, rotulo: o.rotulo, desabilitada: o.desabilitada, motivo: o.motivo }))}
@@ -563,6 +564,7 @@ export function CampoEmNomeDe({ opcoes, valor, falta, onChange }: { opcoes: Read
     <View style={{ gap: 4 }}>
       <ListaSuspensa
         testID="em-nome-de"
+        ordem="recebida"
         rotulo="Em nome de"
         placeholder="Escolher"
         rotuloFechar="Fechar a lista"

@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { localIsoDate } from '@macuxi/comum/fuso';
-import { compararRotuloMenu } from '@macuxi/platform-sdk';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, MenuAcoes, type NoticeTone, PageHeader, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
 import { ORDER_STATUS_LABEL, ORDER_STATUSES, type Order } from '../../../contracts';
@@ -45,14 +44,14 @@ export function OrdersPage() {
     const m = new Map<string, string>();
     for (const o of pedidos) m.set(o.seller_id, o.seller_name);
     if (filtros.seller_id && !m.has(filtros.seller_id)) m.set(filtros.seller_id, 'Vendedor selecionado');
-    return [...m.entries()].sort((a, b) => compararRotuloMenu(a[1], b[1]));
+    return [...m.entries()];
   }, [pedidos, filtros.seller_id]);
   // filiais para o filtro: as dos pedidos carregados (T-0149; o nome vem do retrato do pedido)
   const filiais = useMemo(() => {
     const m = new Map<string, string>();
     for (const o of pedidos) if (o.branch_id) m.set(o.branch_id, o.branch_name ?? 'Filial');
     if (filtros.branch_id && !m.has(filtros.branch_id)) m.set(filtros.branch_id, 'Filial selecionada');
-    return [...m.entries()].sort((a, b) => compararRotuloMenu(a[1], b[1]));
+    return [...m.entries()];
   }, [pedidos, filtros.branch_id]);
   const set = <K extends keyof FiltrosPedidos>(k: K, v: FiltrosPedidos[K]) => mudar({ [k]: v } as Partial<FiltrosPedidos>);
 
