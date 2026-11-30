@@ -74,7 +74,10 @@ async function midiaPorId(db: ClienteBanco, id: string): Promise<{ produto_id: s
   return (await db.query<{ produto_id: string; arquivo_id: string | null }>(`select produto_id, arquivo_id from catalogo.produto_midia where id = $1::uuid`, [id])).rows[0];
 }
 
-const lista = (linhas: readonly LinhaFoto[]): ListaFotosProduto => ({ fotos: linhas.map(paraBko), max: FOTOS_PRODUTO_MAX });
+/** Mídia sem arquivo nem url não tem o que mostrar: fica fora da lista (o contrato exige url e miniatura). */
+export const comImagem = (linhas: readonly LinhaFoto[]): LinhaFoto[] => linhas.filter((l) => l.arquivo_id !== null || (l.url ?? '') !== '');
+
+const lista = (linhas: readonly LinhaFoto[]): ListaFotosProduto => ({ fotos: comImagem(linhas).map(paraBko), max: FOTOS_PRODUTO_MAX });
 
 const naGaleria = (linhas: readonly LinhaFoto[]) => linhas.map((l) => ({ midia_id: l.id, ordem: l.ordem }));
 

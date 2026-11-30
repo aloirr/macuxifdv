@@ -436,8 +436,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarDestaque, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
         await repo.marcarDestaque(produto.id, ctx.corpo.is_campaign);
         await tx.auditar({ acao: 'destaque.gerenciar', entidade: 'produto', entidade_id: produto.id, antes: { is_campaign: produto.campanha }, depois: { is_campaign: ctx.corpo.is_campaign } });
         return { id: produto.id, criado: false };
@@ -478,8 +477,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarConteudo, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
         const maxAplicacao = parametrosDoTenant(ctx.parametros()).aplicacao_max_cadastro;
         if (ctx.corpo.aplicacao && ctx.corpo.aplicacao.length > maxAplicacao) {
           throw new ErroRegraNegocio('RN-CAT-11', `A aplicação passa de ${maxAplicacao} caracteres. Encurte o texto e salve de novo.`, { campo: 'aplicacao' });
@@ -502,8 +500,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarCadastroCatalogo, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
         const corpo: SalvarCadastroCatalogo = { ...ctx.corpo, aplicacao: ctx.corpo.aplicacao?.trim() ? ctx.corpo.aplicacao.trim() : null };
         const erros = validarCadastroCatalogo(produto.id, corpo, { aplicacaoMax: parametrosDoTenant(ctx.parametros()).aplicacao_max_cadastro });
         if (erros.length > 0) {
