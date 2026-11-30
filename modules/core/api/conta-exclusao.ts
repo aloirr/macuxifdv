@@ -47,6 +47,10 @@ interface LinhaPedido {
 }
 const COLUNAS_PEDIDO = `id, usuario_id, situacao, to_char(pedida_em at time zone 'UTC', ${ISO}) as pedida_em`;
 
+/** O pedido aberto (situação `pedida`) do usuário: usado na decisão e na corrida do índice parcial. */
+const pedidoAberto = async (db: ClienteBanco, usuarioId: string): Promise<LinhaPedido | null> =>
+  (await db.query<LinhaPedido>(`select ${COLUNAS_PEDIDO} from core.conta_exclusao_pedido where usuario_id = $1 and situacao = 'pedida' and deleted_at is null`, [usuarioId])).rows[0] ?? null;
+
 const resposta = (p: LinhaPedido): PedidoExclusaoConta => PedidoExclusaoContaSchema.parse({ id: p.id, situacao: p.situacao, pedida_em: p.pedida_em });
 
 export interface EntradaDoPedido {
@@ -69,7 +73,7 @@ export async function registrarPedidoDeExclusao(db: ClienteBanco, tx: Pick<Trans
   const u = (await db.query<{ eh_admin: boolean; ativo: boolean; email: string }>("select perfil = 'admin' as eh_admin, ativo, email from core.usuario where id = $1 and deleted_at is null", [e.usuario_id])).rows[0];
   if (!u) throw new ErroNaoEncontrado('USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado. Entre de novo e tente de novo.');
   const doId = (await db.query<LinhaPedido>(`select ${COLUNAS_PEDIDO} from core.conta_exclusao_pedido where id = $1 and deleted_at is null`, [e.id])).rows[0] ?? null;
-  const aberto = (await db.query<LinhaPedido>(`select ${COLUNAS_PEDIDO} from core.conta_exclusao_pedido where usuario_id = $1 and situacao = 'pedida' and deleted_at is null`, [e.usuario_id])).rows[0] ?? null;
+  const aberto = await pedidoAberto(db, e.usuario_id);
   const outros = Number((await db.query<{ n: string }>("select count(*) as n from core.usuario where perfil = 'admin' and ativo and deleted_at is null and id <> $1", [e.usuario_id])).rows[0]?.n ?? 0);
   const d = decidirPedidoDeExclusao({ idDoPedido: e.id, usuarioId: e.usuario_id, ehAdmin: u.eh_admin, ativo: u.ativo, email: u.email, outrosAdminsAtivos: outros, pedidoDoId: doId, pedidoAberto: aberto });
   if (d.acao === 'recusar') throw new ErroHttpModulo(d.codigo === 'ID_EM_USO' ? 409 : 422, d.codigo, d.mensagem);
@@ -85,7 +89,7 @@ export async function registrarPedidoDeExclusao(db: ClienteBanco, tx: Pick<Trans
   const novo = inserido.rows[0];
   if (!novo) {
     // 23505 no índice parcial (corrida): devolve o pedido aberto
-    const igual = (await db.query<LinhaPedido>(`select ${COLUNAS_PEDIDO} from core.conta_exclusao_pedido where usuario_id = $1 and situacao = 'pedida' and deleted_at is null`, [e.usuario_id])).rows[0];
+    const igual = await pedidoAberto(db, e.usuario_id);
     if (!igual) throw new ErroHttpModulo(409, 'ID_EM_USO', 'Este identificador de pedido já pertence a outro registro. Gere um novo e tente de novo.');
     return { pedido: resposta(igual), criado: false };
   }
@@ -252,7 +256,7 @@ export const consumidorExclusaoPedida: ConsumidorEvento = definirConsumidor({
   async executar(p, ctx) {
     const admins = await ctx.db.query<{ id: string }>("select id from core.usuario where perfil = 'admin' and ativo and deleted_at is null and id <> $1", [p.usuario_id]);
     for (const a of admins.rows) {
-      await notificarSistema(ctx, a.id, { titulo: 'Pedido de exclusão de conta', corpo: 'Um usuário pediu para excluir a conta. Decida em Usuários, Pedidos de exclusão.', link: null, prioridade: 'alta' }, `exclusao|${p.pedido_id}`);
+      await notificarSistema(ctx, a.id, { titulo: 'Pedido de exclusão de conta', corpo: 'Um usuário pediu para excluir a conta.', link: null, prioridade: 'alta' }, `exclusao|${p.pedido_id}`);
     }
   },
 });

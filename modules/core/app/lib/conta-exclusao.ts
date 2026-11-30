@@ -3,7 +3,7 @@
  * pedido que a tela mostra. O pedido sai pela fila, também sem sinal; a sessão só cai quando o administrador executa.
  */
 import type { NovoItemOutbox } from '@macuxi/platform-sdk';
-import { ENTIDADE_CONTA_EXCLUSAO, type PedirExclusaoConta } from '../../contracts';
+import { ENTIDADE_CONTA_EXCLUSAO, TEXTOS_EXCLUSAO_CONTA, type PedirExclusaoConta } from '../../contracts';
 
 /** Chave do armazenamento do módulo: o pedido que este aparelho já mandou e o servidor aceitou. */
 export const CHAVE_PEDIDO_EXCLUSAO = 'conta_exclusao.pedido';
@@ -42,3 +42,12 @@ export function estadoDoPedido(fila: readonly ItemDaFila[], guardado: PedidoGuar
 
 /** O botão de pedir só vale sem pedido na fila (o servidor também devolve o pedido aberto, RN-CORE-97 b). O recusado tenta de novo o mesmo item. */
 export const podePedirExclusao = (e: EstadoDoPedido): boolean => e.tipo === 'nenhum';
+
+/** Texto do estado: na fila ainda não chegou ao servidor (não diz "enviado"); `null` quando não há o que dizer. */
+export function textoDoPedido(e: EstadoDoPedido): string | null {
+  if (e.tipo === 'na_fila') return TEXTOS_EXCLUSAO_CONTA.naFila;
+  return e.tipo === 'enviado' ? TEXTOS_EXCLUSAO_CONTA.enviado : null;
+}
+
+/** Repetir não resolve a recusa do único administrador (RN-CORE-97 d): só o aviso; as outras falhas se resolvem repetindo. */
+export const podeTentarDeNovo = (e: Extract<EstadoDoPedido, { tipo: 'recusado' }>): boolean => e.mensagem !== TEXTOS_EXCLUSAO_CONTA.unicoAdmin;
