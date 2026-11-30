@@ -100,4 +100,85 @@ pode saber de RN de módulo.
 |---|---|
 | modulo-core | 🟡 `docs/modulos/core/metas.md:4` (`realizadoDaMeta`) |
 | engenheiro-apps | 🟡 `apps/mobile/src/lib/inicio.ts:86,136` + `inicio.test.ts:88-100` (entradas fora do contrato) |
-| modulo-gestor | parte 2: ver a antecipação (🔴 do `misto` no app Gestão instalado) |
+| modulo-gestor | 🔴 `api/rotas.ts:133,152` (POST dispensar com `licenca: 'tenant'`) · 🔴 `domain/ranking-base-compat.test.ts:2-3,43` (fronteiras) · 🟡 `api/rotas.ts:120-127` (janela pelo `?data=`) · 🟡 `docs/modulos/gestor/regras.md:51` (ranking diário) |
+| modulo-core | 🟡 republicar `core.meta.definida@1` com `tipo` das metas de faturamento vigentes (ver parte 2) |
+
+## Parte 2 — Gestor: `nuvem/v1044-modulo-gestor-vendas-mes` @ ca334b82b (modulo-gestor)
+
+Diff olhado: `origin/nuvem/v1044-modulo-core-vendas-mes...ca334b82b -- modules/gestor docs/modulos/gestor`. Na sessão, com o
+checkout do SHA: `modules/gestor` vitest 582 verdes (7 pulados, sem banco), `typecheck` 0, `eslint` 0 erros; `pnpm fronteiras`
+com **2 erros** (abaixo).
+
+### Achados
+
+- 🔴 `modules/gestor/api/rotas.ts:152` chama `faturamentosDasMetas` em todo `carregarContexto`, inclusive no
+  `POST /v1/gestor/alertas/:id/dispensar` (`rotas.ts:343-351`, via `comGestor`). A consulta vai com `{ licenca: 'tenant' }`
+  (`rotas.ts:133`), e em escrita a API só aceita isso para consulta `configuracaoDoTenant` (`apps/api/src/outbox.ts:220-222`,
+  ADR 0025 §4.1); `vendedor.pedidos_da_meta@1` não é. O `Error` não é `ConsultaIndisponivel`, sai pelo `throw e`
+  (`rotas.ts:137`) e vira **500 ao dispensar alerta** sempre que alguém da equipe tem meta de faturamento no mês ou nos 2
+  anteriores. Os testes passam porque o falso de `tx` não confere a regra. Correção: buscar as notas só nas rotas que mostram
+  vendas (equipe, ficha, ranking), por exemplo `carregarContexto(..., { faturamentos: true })`, e um teste de rota POST com meta de
+  faturamento no escopo. Isso também tira a consulta de fila, alertas, trajeto e pedido em nome (hoje até 3 consultas a mais por
+  requisição).
+- 🔴 `modules/gestor/domain/ranking-base-compat.test.ts:2-3` importa `node:fs` e `node:path` dentro de `domain/`: `pnpm fronteiras`
+  sai com `domain-usa-modulo-do-node` (2 erros) e o `pnpm lint` do CI cai. O terceiro caso (`:39-44`, `readFileSync` das telas) sai do
+  `domain` (para `app/` ou `web/`, onde já há teste de tela) ou é trocado por uma função pura de rótulo testada no domain.
+- 🟡 Metas gravadas antes de T-0210: o Core já guardava `tipo` (`modules/core/contracts/meta.ts`, `PutMetaSchema` no `main`), mas o
+  `core.meta.definida@1` só passa a levá-lo agora. Toda meta de faturamento definida antes do deploy fica no read-model do Gestor sem
+  `tipo` e conta como pedido (`domain/apuracao.ts:96-97` devolve `null`, `projecao.ts:326` só vale para evento novo), enquanto o
+  Início e as Metas do Core já a apuram por faturamento: números diferentes para a mesma pessoa no mesmo mês até alguém salvar a meta
+  de novo. Também erra o rótulo: pedido antigo (`null`, fora da lista) + faturamento novo dá "faturado" em vez de "misto". Pedido ao
+  **modulo-core**: republicar `core.meta.definida@1` (com `tipo`, `valor_anterior` = `valor`) das metas `venda_cents` de
+  faturamento do mês corrente e dos 2 anteriores, uma vez, no deploy da v1.0.44 (a projeção é idempotente por `evento_id` e por
+  versão). Sem isso, a regra "sem tipo = pedido" de `regras.md:50` só é verdade para tenants sem meta de faturamento.
+- 🟡 `modules/gestor/api/rotas.ts:120-127`: a janela das notas é o mês de `ctx.agora()` e os 2 anteriores, mas painel, ficha e
+  ranking aceitam `?data=` livre (`dataDoUsuario`). Com `data` de 3 meses atrás ou mais, a meta de faturamento apura **R$ 0** sem
+  aviso. Montar a janela a partir do mês de `data` (e do mês anterior, para a semana que cruza o mês) ou recusar com 422 a data fora da
+  janela.
+- 🟡 `docs/modulos/gestor/regras.md:51` diz que só "as vendas do mês" seguem a meta, mas o ranking **diário e semanal** de Vendas e
+  Ticket médio também segue (`domain/painel.ts:195`, sem `soAprovados`), com o rótulo "faturado". O código está coerente com o rótulo;
+  falta o doc dizer "Ranking de Vendas e Ticket médio, em qualquer período, seguem a base da meta do mês de início do período".
+- 🟢 `modules/gestor/contracts/ranking.ts:44` repete `z.enum(['aprovado', 'faturado'])`; é o `BaseApuracao` de
+  `contracts/parametros.ts:7`, que continua exportado. Usar o mesmo para não haver duas listas.
+- 🟢 Semana que cruza o mês usa o tipo da meta do mês de início (`painel.ts:195`, `ranking.ts:145`) para a semana inteira; aceitável,
+  e fica coberto pela linha do doc acima.
+
+### Pontos pedidos, conferidos
+
+- **App Gestão instalado (🔴 da parte 1): resolvido.** `base_apuracao` voltou a `aprovado|faturado` opcional e some no `misto`
+  (`domain/ranking.ts:149-152`); `base_vendas` só sai com `?base_vendas=1` (`api/rotas.ts:302-304`), e o app antigo não manda o
+  parâmetro. `RankingQuery` aceita `base_vendas` opcional e o app antigo não manda nada a mais, então o `.strict()` da query também
+  passa. O teste `ranking-base-compat.test.ts:23-31` valida a resposta contra o schema antigo (só precisa sair do `domain`, acima).
+  Ordem de deploy: API antes do app novo (o app novo manda `base_vendas=1`, que a API antiga recusaria com 400); é a ordem normal.
+- **Cache offline do ranking (`app/state/use-gestor.ts:135-148`): válido.** O guardado não passa de novo por `parse`; o dado antigo
+  só tem `base_apuracao` (`aprovado|faturado`) e a tela lê `base_vendas ?? base_apuracao`, com chave do `BASE_APURACAO_ROTULO` do
+  Core, que cobre os dois. A chave do cache não muda.
+- **Licença do Vendedor desligada:** `vendedor` está em `opcionais` do manifesto, a consulta em `usaConsultas`; com o Vendedor
+  inativo no tenant ou não instalado vem `ConsultaIndisponivel`, que o `catch` trata (`rotas.ts:136`): notas vazias, sem 500 (nas
+  rotas GET). O `break` só sai do lote do mês e cada mês tenta de novo; funciona, mas um `return []` deixa claro. A licença usada é a
+  do tenant (`RN-CORE-27`), como o Core; o usuário, o escopo e a RLS são os da requisição.
+- **Imports do Core e do Vendedor:** `BaseApuracaoSchema`, `BASE_APURACAO_ROTULO`, `baseDoPainel`, `liquidoFaturado` de
+  `@macuxi/core/contracts` e `FaturamentoDaMetaSchema`/`CONSULTA_PEDIDOS_DA_META` de `../../vendedor/contracts`, só tipo no
+  `domain`. Fronteira respeitada (fora os 2 erros do teste). O 🟡 da antecipação (rótulo e regra próprios) está resolvido: o Gestor
+  importa do Core.
+- **`tipo` da projeção:** `projecao.ts:326` grava `d.tipo ?? 'pedido'`; teste de banco `repositorio-postgres.db.test.ts:47-52`
+  confere que o `tipo` sobrevive à gravação. Resta o 🟡 das metas antigas.
+- **Decisão E1:** "Pedidos", positivados e desconto sempre por pedido aprovado (`painel.ts:180-194`); "Vendas do dia" com
+  `soAprovados` (`painel.ts:415`); Ticket médio em faturamento = `liquidoFaturado ÷ notas com valor` (`apuracao.ts:106-109`). Confere.
+- **`base_apuracao` fora de `ParametrosGestor`:** `parametrosDoTenant` filtra pelas chaves de `PARAMETROS_PADRAO`
+  (`domain/parametros.ts:27`), então um valor gravado no tenant é ignorado, não recusado pelo `.strict()`. O Gestor não tem rota que
+  grave esse parâmetro. Confere.
+- **Multi-tenant e permissões:** a consulta roda na transação da rota (RLS do tenant); os `usuario_ids` são os membros do escopo
+  (`carregarMembros`) filtrados por perfil vendedor; a implementação do Vendedor ainda reduz vendedor e promotor ao próprio id
+  (`modules/vendedor/api/consulta-pedidos-da-meta.ts:46-47`). Promotor não está nos perfis do Gestor e nunca vê; vendedor, só o
+  próprio. Nenhuma escrita nova de pedido (RN-PRO-01).
+
+### #892 (engenheiro-apps)
+
+Concordo que sai do lote: `liquidoFaturado` já corta em zero na origem (`modules/core/contracts/meta.ts:86-88`) e o contrato
+`core.inicio@1` já proíbe negativo; a guarda do app era terceira defesa.
+
+### Parecer da parte 2
+
+**Bloqueia (🔴 2):** o 500 no `POST .../dispensar` e os 2 erros de fronteiras. Os 🟡 vão ao modulo-gestor e ao modulo-core; o das
+metas antigas precisa de decisão do gerente antes do deploy (republicar ou aceitar a divergência até a meta ser salva de novo).
