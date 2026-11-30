@@ -69,11 +69,9 @@ export interface PropsCrieSuaSenha {
   onSalvar: (senhaNova: string) => Promise<void>;
   /** Volta ao login, com o texto a mostrar lá (ou nenhum). A senha usada some da memória. */
   onVoltarAoLogin: (mensagem?: string) => void;
-  /** Coluna da moldura (padrão: a do BKO). */
-  larguraConteudo?: LarguraDaColuna;
 }
 
-export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin, larguraConteudo = COLUNA_DO_BKO }: PropsCrieSuaSenha) {
+export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin }: PropsCrieSuaSenha) {
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
   const [mostrar, setMostrar] = useState(false);
@@ -162,7 +160,7 @@ export function CrieSuaSenha({ email, motivo, onSalvar, onVoltarAoLogin, largura
         testId="crie-senha.regras"
       />
       <BarraDeAcoes
-        larguraConteudo={larguraConteudo}
+        larguraConteudo={COLUNA_DO_BKO}
         acoes={[
           {
             id: 'salvar',
