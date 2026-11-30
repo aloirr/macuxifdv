@@ -2,6 +2,29 @@
 
 O **gerente-projetos** abre as tarefas no quadro, distribui aos agentes e fecha cada sprint com `/entrega`. As "2 semanas por sprint" foram substituídas pelas datas-alvo abaixo.
 
+## Plano até o fim (revisto em 30/11/2026)
+> Revisão RM1 (Alexandre, 30/11/2026, ~15h10: "RM1 sim"). Todas as previsões abaixo são **[estimativa do gerente, 30/11]** e mudam só por motivo novo, escrito aqui com a data.
+
+**Em produção:** v1.0.43 (28/11).
+
+| Versão ou marco | Conteúdo | Previsão | Dependência |
+|---|---|---|---|
+| v1.0.44 | Login só com e-mail (T-0209); rodapé legal (T-0204); sessão que expira (T-0211); copiar chave (T-0212); CNPJ (T-0203); fotos do cliente (T-0200); Vendas do mês (T-0210); ST/IPI (T-0208) | 30/11, 16h30 a 17h **[estimativa do gerente, 30/11]** | CI verde e "aprovo deploy v1.0.44" |
+| v1.0.45 | T-0213 padrão de cadastro do BKO; Receita completando endereço pelo CEP; T-0205 galeria de fotos do produto | 02 a 03/12 **[estimativa do gerente, 30/11]** | v1.0.44; "aprovo deploy v1.0.45" |
+| v1.0.46 | T-0214 menu e hierarquia, igual ao ERP | 04 a 05/12 **[estimativa do gerente, 30/11]** | v1.0.45; ERP v0.3.38 (mesmo menu e hierarquia); "aprovo deploy v1.0.46" |
+| Antes do piloto real | T-0107 carga de 20 mil SKUs; T-0118 pool de conexões; T-0119 busca do catálogo (meta 300 ms) | sem data | ERP com catálogo e ST/IPI em produção |
+
+**Fim do projeto:** piloto real com o ERP.
+
+**Pré-requisitos do piloto real:**
+- catálogo e ST/IPI do ERP em produção (o FDV só consome);
+- "aprovo deploy" do Alexandre para cada versão;
+- T-0107, T-0118 e T-0119 concluídas.
+
+**Fora do plano (backlog):** [docs/backlog.md](../backlog.md), sem data até o Alexandre escrever "backlog".
+
+## Histórico: cronogramas anteriores (até 28/11/2026)
+
 ## Cronograma até a v1.0.5 oficial e a produção (decisão do Alexandre, R-20261109-125750; ajustado pelo gerente em 09/11 à noite)
 Regras: um build por dia, todos com o CI verde; correção do reteste do Alexandre tem vaga fixa; o que não couber no dia vira recado ao Alexandre com proposta de corte no mesmo dia; **recado diário às 18h** com o percentual de cada dia e o risco para sexta e sábado. Telegram (aviso, resumo e resposta) está no **backlog sem data** (autorizado no mesmo recado). A busca de 20 mil (T-0119) não bloqueia, desde que o app não trave.
 
