@@ -47,10 +47,8 @@ O read-model é alimentado só por eventos (nunca por tabela de outro módulo). 
 - O dia e a base de apuração não são fixados na gravação (só UTC): mudar fuso/base não exige replay.
 
 **Base das vendas pelo tipo da meta (T-0210, RN-CORE-20/21)**
-- A base de cada pessoa vem do **tipo da meta de venda dela no mês** (`core.meta.definida@1`, campo `tipo`; sem meta ou sem tipo = `pedido`): meta `pedido` = pedidos aprovados pela data de emissão; meta `faturamento` = Σ das notas pela data do faturamento, líquido de cancelamento e devolução (o parcial soma só a nota recebida), lidas da consulta `vendedor.pedidos_da_meta@1` (mês corrente e 2 anteriores; Vendedor inativo = sem notas).
-- **Positivados**, **Pedidos** (Ranking e ficha) e **Vendas do dia** contam sempre pedidos aprovados emitidos no período, qualquer que seja o tipo da meta; só as vendas do mês (e o atingimento) e o Ticket médio seguem a base da meta (faturamento: Ticket médio = faturado líquido ÷ nº de notas do período).
-- O ranking diário e o semanal de Vendas também seguem a base da meta de cada pessoa.
-- Limite: as notas vêm só do mês corrente e dos 2 anteriores; com `?data=` mais antigo, a meta de faturamento mostra 0.
+- A base de cada pessoa vem do **tipo da meta de venda dela no mês** (`core.meta.definida@1`, campo `tipo`; sem meta ou sem tipo = `pedido`): meta `pedido` = pedidos aprovados pela data de emissão; meta `faturamento` = Σ das notas pela data do faturamento, líquido de cancelamento e devolução (o parcial soma só a nota recebida), lidas da consulta `vendedor.pedidos_da_meta@1` (mês corrente e 2 anteriores; com `?data=` mais antigo, a meta de faturamento mostra 0; Vendedor inativo = sem notas).
+- As vendas do mês (e o atingimento), o Ticket médio (faturamento: faturado líquido ÷ nº de notas do período) e o ranking diário e semanal de Vendas seguem a base da meta de cada pessoa; **Positivados**, **Pedidos** (Ranking e ficha) e **Vendas do dia** contam sempre pedidos aprovados emitidos no período, qualquer que seja o tipo da meta.
 - O rótulo da base entra só com quem tem meta de venda (`baseDoPainel` do Core). O Ranking mostra o rótulo só em Vendas e Ticket médio; lista que mistura tipos mostra "base: pela meta de cada pessoa" (`misto`).
 
 **Apuração do pedido (RN-CORE-21, RN-VEN-30/31/32/35)** (a base `aprovado`/`faturado` abaixo é a do tipo da meta)
