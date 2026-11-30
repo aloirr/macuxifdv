@@ -434,6 +434,8 @@ export const DESCRICAO_CAMPO: Record<string, string> = {
   formas_pagamento: 'Formas de pagamento permitidas, pelo `codigo` da forma.',
   tabela_preco_external_id: '`tabela_external_id` da tabela de preço do cliente.',
   filial_external_id: '`external_id` da filial; o efeito de ausente ou nulo está em cada entidade.',
+  'VendedorPayload.supervisor_external_id': '`external_id` do vendedor superior imediato. Ausente: não altera; nulo: limpa. Código que não existe ou o próprio vendedor: aviso na linha, e o vendedor entra sem o vínculo.',
+  'VendedorPayload.gerente_external_id': '`external_id` do vendedor gerente. Ausente: não altera; nulo: limpa. Código que não existe ou o próprio vendedor: aviso na linha, e o vendedor entra sem o vínculo.',
   'ClientePayload.filial_external_id': '`external_id` da filial. Ausente ou nulo: não altera (cliente novo fica na filial padrão).',
   'PrecoPayload.filial_external_id': '`external_id` da filial. Ausente ou nulo: filial padrão.',
   'EstoquePayload.filial_external_id': '`external_id` da filial do depósito. Ausente ou nulo: filial padrão (depósito novo) ou não altera (depósito já conhecido).',
