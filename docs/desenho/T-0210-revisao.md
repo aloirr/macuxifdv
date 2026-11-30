@@ -182,3 +182,38 @@ Concordo que sai do lote: `liquidoFaturado` já corta em zero na origem (`module
 
 **Bloqueia (🔴 2):** o 500 no `POST .../dispensar` e os 2 erros de fronteiras. Os 🟡 vão ao modulo-gestor e ao modulo-core; o das
 metas antigas precisa de decisão do gerente antes do deploy (republicar ou aceitar a divergência até a meta ser salva de novo).
+
+## Parte 3 — confirmação: Gestor @ a6f973afc, Core @ b3f744008
+
+Junção local = head do Gestor (já contém o Core b3f744008 e o `main`). `pnpm fronteiras`: 0 erros, 20 avisos de ciclo, os mesmos
+20 do `main`. Typecheck do gestor (api, web e mobile) e do core limpos. `api/rotas.test.ts` e `domain/ranking-base-compat.test.ts`:
+34 de 34 verdes.
+
+**Core @ b3f744008:** 🟡 do `metas.md:4` resolvido (cita `realizadoPorTipo` e as funções do contrato); 🟢 do `TipoMeta` resolvido
+(`domain/apuracao.ts` reexporta o tipo de `contracts/meta.ts`). Sem 🔴, sem 🟡.
+
+**Gestor @ a6f973afc:**
+- Resolvidos: 🔴 do `POST .../dispensar` (sem consulta ao Vendedor; teste de rota 200 com meta de faturamento); 🔴 de fronteiras
+  (teste do domain sem `node:fs`); `base_apuracao` = `BaseApuracaoSchema.exclude(['misto'])`; 🟡 do `regras.md` (ranking diário e
+  semanal; limite de 3 meses com `?data=` antigo, aceito como regra documentada).
+- 🔴 `modules/gestor/api/rotas.ts:336` (`GET /alertas`) chama `comGestor` sem `comNotas`. O `GET /alertas` é a única rota que
+  reconcilia e **grava** alertas (`alertasAtualizados`, `rotas.ts:209`), e a regra `ritmo_abaixo_meta` (ligada por padrão,
+  `domain/alertas.ts:29`) usa `painelDoMes(...).ritmo_pct` (`alertas.ts:212`), que para meta de faturamento lê
+  `faturamentos_da_meta` (`painel.ts:196`). Sem as notas, todo vendedor com meta de faturamento vira "0% do ritmo esperado" a partir
+  do 3º dia útil, e o alerta é aberto e persistido. Na parte 2 isso funcionava (todas as rotas carregavam as notas). Correção: passar
+  `true` no `GET /alertas` (é GET, a consulta é aceita) e um teste de rota: meta de faturamento com nota que cobre o ritmo não abre
+  `ritmo_abaixo_meta`. O `POST .../dispensar` não reconcilia (só lê o alerta gravado), então continua sem notas. (modulo-gestor)
+- 🟡 Lacuna do teste removido: a leitura `base_vendas ?? base_apuracao` está duplicada, sem teste, em
+  `app/screens/ranking-screen.tsx:41` e `web/pages/ranking-page.tsx:28`. Trocar por uma função pura (ex.: `baseDoRanking(r)` em
+  `modules/gestor/contracts/ranking.ts`, ao lado do schema) usada pelas duas telas, com teste: `base_vendas` presente (inclui
+  `misto`), só `base_apuracao` (resposta antiga) e nenhum dos dois. Não segura o PR se o gerente aceitar no lote seguinte. (modulo-gestor)
+
+**Pendência registrada (não segura o PR):** metas de faturamento gravadas antes do deploy chegam ao Gestor sem `tipo` até o Core
+republicar `core.meta.definida@1`; decisão do Alexandre antes do deploy.
+
+### Parecer da parte 3
+
+| Branch | SHA | Situação |
+|---|---|---|
+| `nuvem/v1044-modulo-core-vendas-mes` | b3f744008 | sem 🔴 · sem 🟡 |
+| `nuvem/v1044-modulo-gestor-vendas-mes` | a6f973afc | 🔴 1 (`GET /alertas` sem notas: falso `ritmo_abaixo_meta`) · 🟡 1 (função pura do rótulo da base) |
