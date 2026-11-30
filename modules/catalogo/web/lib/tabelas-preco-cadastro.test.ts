@@ -81,7 +81,7 @@ describe('Tabelas de preço (Escalonada): padrão de cadastro do BKO (T-0213, RN
 
   it('rotas: id inexistente ou faixa do ERP no ?editar= não abre janela e dá um aviso curto; a lista ainda carregando espera', () => {
     expect(janelaDaUrl(filtros({ editar: 'nao-existe' }), [faixa], true)).toEqual({ tipo: 'aviso', texto: 'Faixa não encontrada.' });
-    expect(janelaDaUrl(filtros({ editar: doErp.id }), [doErp], true)).toEqual({ tipo: 'aviso', texto: 'Faixa do ERP: alterada só no ERP.' });
+    expect(janelaDaUrl(filtros({ editar: doErp.id }), [doErp], true)).toEqual({ tipo: 'aviso', texto: 'Faixa do ERP: altere no ERP.' });
     expect(janelaDaUrl(filtros({ novo: true, de: 'nao-existe' }), [faixa], true)).toEqual({ tipo: 'aviso', texto: 'Faixa não encontrada.' });
     expect(janelaDaUrl(filtros({ editar: faixa.id }), [], false)).toEqual({ tipo: 'nenhuma' });
     expect(janelaDaUrl(filtros({ novo: true }), [], false)).toEqual({ tipo: 'novo' });

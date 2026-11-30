@@ -9,12 +9,12 @@
  */
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { formatBRL } from '@macuxi/comum';
-import { Button, CampoFormulario, CLASSE_CAMPO, ConfirmarExclusao, ErrorBlock, JanelaCadastro, ListaCadastro, LoadingBlock, nomeLegivel, Notice, PageHeader, RodapeCadastro, rotuloComContagem, SelectField, SeloSituacao, textoDeSalvo, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Abas, Button, CampoFormulario, CLASSE_CAMPO, ConfirmarExclusao, ErrorBlock, JanelaCadastro, ListaCadastro, LoadingBlock, nomeLegivel, Notice, PageHeader, RodapeCadastro, SelectField, SeloSituacao, textoDeSalvo, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { ListaTabelasPreco, PaginaEscalonada, PaginaPrecosTabela, RespostaBusca, type FaixaCadastrada, type PrecoUnidadeLinha } from '../../contracts';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
-import { buscaDosFiltrosTabelas, faixaDoForm, faixasParaCsv, filtrosTabelasLigados, FORM_FAIXA_VAZIO, formDaFaixa, lerFiltrosTabelas, precosParaCsv, seloDaFaixa, textoVigencia, type FiltrosTabelas, type FormFaixa } from '../lib/tabelas-preco';
+import { buscaDosFiltrosTabelas, faixaDoForm, faixasParaCsv, filtrosTabelasLigados, FORM_FAIXA_VAZIO, formDaFaixa, lerFiltrosTabelas, precosParaCsv, seloDaFaixa, textoVigencia, type AbaTabelas, type FiltrosTabelas, type FormFaixa } from '../lib/tabelas-preco';
 import { acoesDaFaixa, formAlterado, formDuplicado, janelaDaUrl, nomeDaFaixa, tituloDaJanela } from '../lib/tabelas-preco-cadastro';
 
 const BASE = '/catalogo';
@@ -48,13 +48,14 @@ const ABAS = [
 /** As abas da página, com a contagem na ativa (revisão do BKO §P6); o título e as ações ficam na `ListaCadastro` e no rodapé fixo. */
 function AbasDaPagina({ filtros, mudar, total }: { filtros: FiltrosTabelas; mudar: Mudar; total?: number }) {
   return (
-    <nav className="flex gap-2" aria-label="Seções das tabelas de preço">
-      {ABAS.map(([id, rotulo]) => (
-        <Button key={id} size="sm" variant={id === filtros.aba ? 'primary' : 'secondary'} aria-current={id === filtros.aba ? 'page' : undefined} data-testid={`tabelas-preco.aba.${id}`} onClick={() => mudar({ aba: id, editar: '', novo: false, de: '' })}>
-          {id === filtros.aba && total !== undefined ? rotuloComContagem(rotulo, total) : rotulo}
-        </Button>
-      ))}
-    </nav>
+    <Abas<AbaTabelas>
+      idBase="tabelas-preco"
+      rotulo="Seções das tabelas de preço"
+      abas={ABAS.map(([id, rotulo]) => ({ id, rotulo, contador: id === filtros.aba ? total : undefined, testid: `tabelas-preco.aba.${id}` }))}
+      valor={filtros.aba}
+      onChange={(aba) => mudar({ aba, editar: '', novo: false, de: '' })}
+      testid="tabelas-preco.abas"
+    />
   );
 }
 
@@ -234,7 +235,7 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
     onSuccess: () => {
       invalidar();
       fecharJanela();
-      toast('success', textoDeSalvo('Tabela de preço', 'f'));
+      toast('success', textoDeSalvo('Faixa', 'f'));
     },
   });
   const [aExcluir, setAExcluir] = useState<FaixaCadastrada | null>(null);
@@ -243,7 +244,7 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
     onSuccess: () => {
       invalidar();
       setAExcluir(null);
-      toast('success', 'Faixa excluída.');
+      toast('success', 'Faixa excluída');
     },
     onError: (e) => {
       setAExcluir(null);
@@ -329,7 +330,7 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
       <RodapeCadastro acoes={acoesDaPagina} novo={{ aoClicar: abrirNovo, testId: 'escalonada.nova' }} testId="escalonada.rodape" />
 
       <JanelaCadastro
-        testId="escalonada"
+        testId="escalonada.janela"
         open={aberta}
         titulo={tituloDaJanela(janela.tipo === 'editar' || janela.tipo === 'duplicar' ? janela.tipo : 'novo')}
         tamanho="media"

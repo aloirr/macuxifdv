@@ -41,7 +41,7 @@ export type JanelaDaUrl =
   | { tipo: 'aviso'; texto: string };
 
 export const AVISO_FAIXA_NAO_ACHADA = 'Faixa não encontrada.';
-export const AVISO_FAIXA_DO_ERP = 'Faixa do ERP: alterada só no ERP.';
+export const AVISO_FAIXA_DO_ERP = 'Faixa do ERP: altere no ERP.';
 
 /**
  * Qual janela a URL pede: `?editar=<id>`, `?novo=1` e `?novo=1&de=<id>` (só na Escalonada). Com id inexistente, ou de faixa
