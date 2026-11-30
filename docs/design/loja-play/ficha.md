@@ -3,7 +3,7 @@
 > 2026-11-30 · designer-ux · **proposta para o Alexandre aprovar** (a página dele é [`simulacao.md`](simulacao.md)). Nada vai à
 > loja antes do "aprovado". Textos em pt-BR. Os números entre colchetes são a contagem de caracteres (como a Play conta:
 > letras, espaços e pontuação; quebra de linha conta 1), conferida com `node docs/design/loja-play/contar.mjs`.
-> Os marcadores `{{EMAIL_SUPORTE}}`, `{{SITE}}` e `{{URL_POLITICA_PRIVACIDADE}}` ficam para o Alexandre preencher.
+> Os marcadores `{{EMAIL_SUPORTE}}` e `{{URL_POLITICA_PRIVACIDADE}}` ficam para o Alexandre preencher; o site `macuxifdv.com.br` (o mesmo da assinatura do e-mail, manual da marca §7) está a confirmar por ele.
 > Imagens: `node docs/design/loja-play/gerar.mjs` (dados fictícios; nenhum cliente real).
 
 ## 1. Resumo dos campos da loja
@@ -13,11 +13,11 @@
 | Pacote (já no `app.config.ts`) | `br.com.macuxi.campo` | `br.com.macuxi.gestao` |
 | Nome do app (≤ 30) | `Macuxi Campo` [12] | `Macuxi Gestão` [13] |
 | Descrição curta (≤ 80) | §2.1 [69] | §3.1 [75] |
-| Descrição completa (≤ 4.000) | §2.2 [1.920] | §3.2 [1.664] |
+| Descrição completa (≤ 4.000) | §2.2 [1.928] | §3.2 [1.672] |
 | Categoria | Empresa (Business) | Empresa (Business) |
 | Tags sugeridas | Vendas, Produtividade | Vendas, Produtividade |
 | E-mail de contato | `{{EMAIL_SUPORTE}}` | `{{EMAIL_SUPORTE}}` |
-| Site | `{{SITE}}` | `{{SITE}}` |
+| Site | `macuxifdv.com.br` | `macuxifdv.com.br` |
 | Política de privacidade (obrigatória) | `{{URL_POLITICA_PRIVACIDADE}}` | `{{URL_POLITICA_PRIVACIDADE}}` |
 | Ícone 512×512 | `icone-campo-512.png` | `icone-gestao-512.png` |
 | Gráfico de recursos 1024×500 | `banner-campo-1024x500.png` | `banner-gestao-1024x500.png` |
@@ -34,7 +34,7 @@ palavra-chave no nome, por isso "Força de Vendas" fica na descrição e no bann
 Pedido, rota e check-in para vendedor e promotor, mesmo sem internet.
 ```
 
-### 2.2 Descrição completa [1.920]
+### 2.2 Descrição completa [1.928]
 ```text
 Para usar o Macuxi Campo, você precisa de um login fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
 
@@ -64,7 +64,7 @@ A câmera é usada para fotografar o ponto de venda, a gôndola e a fachada do c
 
 O Macuxi Campo é parte do Macuxi Força de Vendas, que também tem o Macuxi Gestão, para supervisores e gerentes, e o painel web da empresa.
 
-Dúvidas ou suporte: {{EMAIL_SUPORTE}} · {{SITE}}
+Dúvidas ou suporte: {{EMAIL_SUPORTE}} · macuxifdv.com.br
 ```
 
 ## 3. Macuxi Gestão (supervisor e gerente)
@@ -74,7 +74,7 @@ Dúvidas ou suporte: {{EMAIL_SUPORTE}} · {{SITE}}
 Equipe de vendas, ranking e aprovação de pedidos para supervisor e gerente.
 ```
 
-### 3.2 Descrição completa [1.664]
+### 3.2 Descrição completa [1.672]
 ```text
 Para usar o Macuxi Gestão, você precisa de um login de supervisor ou gerente fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
 
@@ -98,7 +98,7 @@ Quando a empresa liga o registro do trajeto, o Macuxi Gestão usa a localizaçã
 
 O Macuxi Gestão é parte do Macuxi Força de Vendas, que também tem o Macuxi Campo, para vendedores e promotores, e o painel web da empresa.
 
-Dúvidas ou suporte: {{EMAIL_SUPORTE}} · {{SITE}}
+Dúvidas ou suporte: {{EMAIL_SUPORTE}} · macuxifdv.com.br
 ```
 
 ## 4. Localização em segundo plano (declaração da Play e aviso no app)

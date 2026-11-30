@@ -16,7 +16,7 @@ mkdirSync(CAP, { recursive: true });
 // ---------- tokens (packages/ui/src/mobile/tokens.ts) ----------
 const CSS = `:root{--ground:#F8F6F1;--surface:#fff;--ink:#16202A;--ink2:#4A5562;--ink3:#5B6673;--line:#DFE2E6;--lineSoft:#ECEEF1;
 --accent:#1E3350;--accentSoft:#DFE2E6;--grafico:#C2540A;--faixa:#1E3350;--faixaSub:#C9CED5;--solClaro:#F59A52;
---success:#1D6B4F;--successBg:#E2F1EA;--warning:#7A4F00;--warningInk:#5C3B00;--warningBg:#FFF1D6;--danger:#A8261B;--dangerBg:#FDE8E6;
+--success:#1D6B4F;--successBg:#E2F1EA;--warning:#7A4F00;--warningInk:#7A4F00;--warningBg:#FFF1D6;--danger:#A8261B;--dangerBg:#FDE8E6;
 --neutralBg:#ECEEF1;--neutralInk:#34404D}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:405px;height:720px;overflow:hidden}
@@ -156,7 +156,7 @@ const etapa = (nome, s) => {
 const campo4 = pagina('Campo · Sincronização', 'Funciona sem internet e sincroniza depois', `<div class="st" style="background:#1E3350">${'<span>06:30</span><span>4G ▮▮▮ 90%</span>'}</div>
 <div style="flex:1;background:#1E3350;display:flex;flex-direction:column;align-items:center;padding:56px 32px 0">
  <img src="${ATIVOS}/macuxi-logo-empilhado-negativo.svg" style="width:136px" alt="Macuxi">
- <span style="color:#C9CED5;font-size:16px;margin-top:18px">Olá, Ana</span>
+ <span style="color:#C9CED5;font-size:16px;margin-top:28px">Olá, Ana</span>
  <div style="flex:1"></div>
  <div style="width:100%;display:flex;flex-direction:column;gap:8px;padding-bottom:28px">
   <div style="display:flex;justify-content:space-between;color:#fff;font-size:14px"><span>Etapa 4 de 5 · Pedidos e metas</span><b>82%</b></div>
@@ -167,13 +167,13 @@ const campo4 = pagina('Campo · Sincronização', 'Funciona sem internet e sincr
 // ---------- Gestão ----------
 const SELO_G = `<span class="selo">${ic('sync', '#C9CED5', 16)}10:12</span>`;
 const membro = (nome, det, chip, tom) => `<div class="lin"><div class="m"><span class="n">${nome}</span><span class="small">${det}</span></div><span class="chip ${tom}">${chip}</span></div>`;
-const ind = (v, r, cor) => `<div><b style="font-size:18px;font-weight:700;${cor ? `color:${cor}` : ''}">${v}</b><span class="small">${r}</span></div>`;
+const ind = (v, r, cor) => `<div><b style="font-size:18px;font-weight:600;${cor ? `color:${cor}` : ''}">${v}</b><span class="small">${r}</span></div>`;
 const gestao1 = pagina('Gestão · Equipe', 'Quem está em visita, em rota ou sem check-in', `${status('10:14')}
 <div class="fx"><div><span class="t">Equipe</span></div>${SELO_G}</div>
 <div class="corpo">
  <div style="display:flex;justify-content:flex-end"><span style="height:44px;padding:0 14px;border-radius:12px;border:1px solid #7A8593;background:#fff;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600">${ic('target', '#16202A', 18)}Ranking</span></div>
  <div class="cartao pad" style="gap:10px">
-  <div class="tres">${ind('3', 'Em visita', '#1D6B4F')}${ind('2', 'Em rota', '#1E3350')}${ind('1', 'Sem check-in', '#5C3B00')}</div>
+  <div class="tres">${ind('3', 'Em visita', '#1D6B4F')}${ind('2', 'Em rota', '#1E3350')}${ind('1', 'Sem check-in', '#7A4F00')}</div>
   <div class="tres">${ind('R$ 9.480', 'Vendas hoje')}${ind('14/30', 'Visitas')}${ind('47%', 'Cobertura')}</div>
   <span class="small">Meta do mês: 52% atingido</span></div>
  <div class="cartao" style="overflow:hidden">
@@ -184,7 +184,7 @@ const gestao1 = pagina('Gestão · Equipe', 'Quem está em visita, em rota ou se
  ${membro('Elisa Exemplo', '6 lojas', 'Em visita', 'ok')}
  </div></div>${abas(ABAS_GESTAO, 'Equipe')}`);
 
-const rk = (p, n, v) => `<div class="lin" style="min-height:48px"><span style="width:28px;text-align:center;font-size:18px;font-weight:700">${p}</span><span class="n" style="flex:1">${n}</span><span class="forte">${v}</span></div>`;
+const rk = (p, n, v) => `<div class="lin" style="min-height:48px"><span style="width:28px;text-align:center;font-size:18px;font-weight:600">${p}</span><span class="n" style="flex:1">${n}</span><span class="forte">${v}</span></div>`;
 const chipR = (t, on) => `<span style="height:36px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;font-size:14px;font-weight:${on ? 600 : 500};${on ? 'background:var(--accentSoft);color:var(--accent)' : 'border:1px solid #7A8593;background:#fff'}">${t}</span>`;
 const gestao2 = pagina('Gestão · Ranking', 'Ranking da equipe por indicador e período', `${status('10:20')}
 <div class="fx"><div><span class="v">${ic('voltar', '#C9CED5', 16)} Equipe</span><span class="t">Ranking</span></div>${SELO_G}</div>
@@ -221,8 +221,8 @@ const gestao4 = pagina('Gestão · Aprovações', 'Pedidos para aprovar, com o m
 // ---------- banners 1024×500 (sem transparência) ----------
 const banner = (app, fundo, logo, cor, sub, linha) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Banner ${app}</title><style>
 *{margin:0;box-sizing:border-box}html,body{width:1024px;height:500px;overflow:hidden}
-body{background:${fundo};font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px}
-.marca{display:flex;align-items:center;gap:56px}.marca img{height:92px}.div{width:2px;height:72px;background:${linha}}
+body{background:${fundo};font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:64px}
+.marca{display:flex;align-items:center;gap:64px}.marca img{height:92px}.div{width:2px;height:72px;background:${linha}}
 .app{font-size:56px;font-weight:700;color:${cor}}p{font-size:28px;font-weight:400;color:${sub}}</style><body>
 <div class="marca"><img src="${ATIVOS}/${logo}" alt="Macuxi Força de Vendas"><span class="div"></span><span class="app">${app}</span></div>
 <p>${app === 'Campo' ? 'Pedido, rota e check-in na rua, mesmo sem internet' : 'A equipe de vendas na palma da mão'}</p></body></html>`;

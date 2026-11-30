@@ -13,10 +13,13 @@ Responda por item ("1 aprovado", "3 trocar …"):
 4. **Categoria:** Empresa (Business), nos dois.
 5. **Ícones 512×512:** os mesmos do celular, sem mudança.
 6. **Banners 1024×500.**
-7. **Capturas:** 4 do Campo e 4 do Gestão, com a faixa de título no alto (a faixa é opcional; posso tirar).
+7. **Capturas:** 4 do Campo e 4 do Gestão, com a faixa de título no alto (ver item 13).
 8. **Aviso de localização no app** (exigência da Play) e a **exceção** que ele pede à RN-CORE-13 ("sem termo nem aceite").
 9. **Roteiro do vídeo** de 30 s da declaração de localização.
-10. **Preencher:** e-mail de suporte, site e endereço da política de privacidade.
+10. **Preencher:** e-mail de suporte e endereço da política de privacidade.
+11. **Site:** `macuxifdv.com.br` (o mesmo da assinatura do e-mail), **a confirmar pelo Alexandre**.
+12. **Frase do banner do Gestão:** A "A equipe de vendas na palma da mão" ou B "Equipe, ranking e aprovações na palma da mão". A marca recomenda **B** (mesmo padrão do Campo: o que o app faz).
+13. **Faixa de título nas capturas:** manter (recomendado pela marca: está na paleta e ajuda quem passa rápido pela loja) ou tirar.
 
 ## Macuxi Campo (vendedor e promotor)
 
@@ -37,7 +40,7 @@ Responda por item ("1 aprovado", "3 trocar …"):
 | ![Início](capturas/campo-1-inicio.png) | ![Rota](capturas/campo-2-rota.png) | ![Catálogo](capturas/campo-3-catalogo.png) | ![Sincronização](capturas/campo-4-sincronizacao.png) |
 | Início | Rota de hoje | Catálogo | Sincronização |
 
-**Descrição completa** (1.920 de 4.000)
+**Descrição completa** (1.928 de 4.000)
 
 > Para usar o Macuxi Campo, você precisa de um login fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
 >
@@ -67,7 +70,7 @@ Responda por item ("1 aprovado", "3 trocar …"):
 >
 > O Macuxi Campo é parte do Macuxi Força de Vendas, que também tem o Macuxi Gestão, para supervisores e gerentes, e o painel web da empresa.
 >
-> Dúvidas ou suporte: {{EMAIL_SUPORTE}} · {{SITE}}
+> Dúvidas ou suporte: {{EMAIL_SUPORTE}} · macuxifdv.com.br
 
 (Na loja os títulos de seção aparecem como texto simples; o negrito aqui é só para leitura.)
 
@@ -90,7 +93,7 @@ Responda por item ("1 aprovado", "3 trocar …"):
 | ![Equipe](capturas/gestao-1-equipe.png) | ![Ranking](capturas/gestao-2-ranking.png) | ![Trajeto do dia](capturas/gestao-3-trajeto.png) | ![Aprovações](capturas/gestao-4-aprovacoes.png) |
 | Equipe | Ranking | Trajeto do dia | Aprovações |
 
-**Descrição completa** (1.664 de 4.000)
+**Descrição completa** (1.672 de 4.000)
 
 > Para usar o Macuxi Gestão, você precisa de um login de supervisor ou gerente fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
 >
@@ -114,7 +117,7 @@ Responda por item ("1 aprovado", "3 trocar …"):
 >
 > O Macuxi Gestão é parte do Macuxi Força de Vendas, que também tem o Macuxi Campo, para vendedores e promotores, e o painel web da empresa.
 >
-> Dúvidas ou suporte: {{EMAIL_SUPORTE}} · {{SITE}}
+> Dúvidas ou suporte: {{EMAIL_SUPORTE}} · macuxifdv.com.br
 
 ## Localização em segundo plano (item 8 e 9)
 A Play só aceita o "Permitir o tempo todo" com um **aviso dentro do app antes da janela do Android**. Hoje o app abre a janela
@@ -135,6 +138,6 @@ notificação "Macuxi Campo ativo" → no Gestão, o "Trajeto do dia" da "Ana Ex
 
 ## Dúvidas de marca (para o design-de-marca)
 1. **Banner:** logo + divisória + nome do app ("Campo" / "Gestão") em 700, como na faixa do login. A distância logo-divisória
-   (56 px num logo de 92 px) respeita a área de proteção do manual §2.3? A frase do banner é nova e pede aprovação.
+   e logo-frase ficou em 64 px num logo de 92 px (M de 57 px), dentro da área de proteção do manual §2.3 (parecer MC-2102).
 2. **Capturas com faixa de título** em Pérola sobre a tela do app: a faixa não é tela do app; vale como material de marca?
 3. **Ícone 512:** é o `icone-*-1024.png` do manual reduzido, em quadrado cheio; a Play arredonda os cantos sozinha.
