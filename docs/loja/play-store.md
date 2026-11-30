@@ -60,7 +60,7 @@ Actions → **android build** → Run workflow → variante `ambas`, versão (a 
 |---|---|---|
 | Presença na loja → Ficha principal | nome, descrição curta, descrição completa, ícone 512×512, recurso gráfico 1024×500, capturas do celular | `docs/design/loja-play/` (depois da sua aprovação) |
 | Presença na loja → Configurações da loja | categoria **Empresa**; e-mail, site e telefone de contato | `ficha.md` |
-| Conteúdo do app → Política de privacidade | URL da página pública | PS2 (outra sessão) |
+| Conteúdo do app → Política de privacidade | `https://fdv.macuxifdv.com.br/privacidade` | T-0220 (PS2) |
 | Conteúdo do app → **Acesso ao app** | "Todas ou algumas funcionalidades são restritas" → instruções + usuário e senha do revisor (vendedor no Campo, supervisor no Gestão) | tenant de revisão (A5); a senha você cola |
 | Conteúdo do app → Anúncios | **Não** contém anúncios | — |
 | Conteúdo do app → Classificação de conteúdo | questionário IARC: categoria "Utilitário, produtividade, comunicação ou outro"; respostas "não" para violência, sexo, linguagem, drogas, apostas, compras, conteúdo gerado por usuários públicos → **Livre** | — |
@@ -69,7 +69,7 @@ Actions → **android build** → Run workflow → variante `ambas`, versão (a 
 | Conteúdo do app → Recursos financeiros / Saúde / App governamental / Notícias | nenhum | — |
 | Conteúdo do app → **Permissões de localização** | declaração da localização em segundo plano + link do vídeo (YouTube não listado) | roteiro em `ficha.md` (A8) |
 | Conteúdo do app → Serviços em primeiro plano | tipo **location** (trajeto no horário de trabalho) + o mesmo vídeo | idem |
-| Conteúdo do app → **Exclusão de conta** | URL da página pública de pedido de exclusão | entregue nesta tarefa (critério 4) |
+| Conteúdo do app → **Exclusão de conta** | `https://fdv.macuxifdv.com.br/excluir-conta` (no app: menu do usuário → "Excluir minha conta") | T-0221, critério 4 |
 | Testar e lançar → Teste interno | AAB + você como testador (instalar pela loja antes de abrir ao público) | seção 6 |
 | Testar e lançar → Produção | mesmo AAB, países: Brasil; enviar para revisão | — |
 
