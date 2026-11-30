@@ -180,6 +180,8 @@ export const TABELAS_FORA_DO_SYNC = [
   'integracao.coleta_execucao',
   /** 0096 (v1.0.27, RF-CORE-10): fila do pré-cadastro recebido para o ERP; só a API. */
   'integracao.cliente_fila_erp',
+  /** 0115 (T-0214, ADR 0081, RN-CORE-87): histórico da carteira, só acréscimo; o aparelho recebe a carteira por core.carteira. */
+  'core.carteira_movimento',
 ] as const;
 
 /**

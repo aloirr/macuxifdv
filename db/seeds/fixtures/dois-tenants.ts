@@ -252,6 +252,8 @@ const G = {
   cliente_fila_erp: 0x83,
   // 0098 (v1.0.30, ADR 0069): histórico das revisões do pré-cadastro (0x84–0x97 são do Promotor)
   cliente_pre_cadastro_tentativa: 0x98,
+  // 0115 (T-0214, RN-CORE-87): histórico da carteira
+  carteira_movimento: 0x99,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -790,6 +792,8 @@ export const ORDEM_TABELAS = [
   // 0098 (ADR 0069 item 10): contador do Código FDV do cliente, depois dos clientes (que levam o código informado)
   'core.cliente_codigo_fdv_contador',
   'core.carteira',
+  // 0115 (T-0214): histórico da carteira (FKs compostas -> core.cliente e core.usuario)
+  'core.carteira_movimento',
   'core.dispositivo',
   'core.sessao',
   // 0036 (T-0087): convite de 1º acesso (FK composta -> core.usuario)
@@ -1321,6 +1325,11 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
       { id: a('carteira', 3), tenant_id: tA, cliente_id: A.clientes.c2, usuario_id: A.usuarios.vendedor2, papel: 'vendedor', inicio: null, fim: null, external_id: null },
       { id: a('carteira', 4), tenant_id: tA, cliente_id: A.clientes.c3, usuario_id: A.usuarios.vendedor1, papel: 'vendedor', inicio: null, fim: null, external_id: null },
       { id: b('carteira', 1), tenant_id: tB, cliente_id: B.clientes.c1, usuario_id: B.usuarios.vendedor, papel: 'vendedor', inicio: null, fim: null, external_id: null },
+    ],
+    // 0115 (T-0214, RN-CORE-87): histórico da carteira, uma linha por tenant (o vínculo de c1 ao vendedor pelo BKO)
+    'core.carteira_movimento': [
+      { id: a('carteira_movimento', 1), tenant_id: tA, operacao_id: a('carteira_movimento', 101), operacao: 'vincular', origem: 'bko', cliente_id: A.clientes.c1, usuario_id: A.usuarios.vendedor1, papel: 'vendedor', efeito: 'entrou', ocorrido_em: DATA_FIXA_ACESSO, autor_id: A.usuarios.admin, motivo: null, external_id: null },
+      { id: b('carteira_movimento', 1), tenant_id: tB, operacao_id: b('carteira_movimento', 101), operacao: 'vincular', origem: 'bko', cliente_id: B.clientes.c1, usuario_id: B.usuarios.vendedor, papel: 'vendedor', efeito: 'entrou', ocorrido_em: DATA_FIXA_ACESSO, autor_id: B.usuarios.admin, motivo: null, external_id: null },
     ],
     'core.dispositivo': [
       { id: A.dispositivos.vendedor1, tenant_id: tA, usuario_id: A.usuarios.vendedor1, nome: 'Aparelho Vendedor Um', plataforma: 'android', ultimo_acesso_em: DATA_FIXA_ACESSO, bloqueado_em: null, external_id: null },
@@ -2287,6 +2296,8 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
       if (clienteComCodigoFdv) linhas = linhas.map((c) => ({ ...c, codigo_fdv: codigoFdvDoCliente(String(c.id)) }));
       // 0110 (T-0200, RN-CORE-81): cada foto da fixture é a única do item, logo a vigente (cliente_foto_vigente_uk)
       if (tabela === 'core.cliente_foto' && (await temColuna(admin, 'cliente_foto', 'vigente'))) linhas = linhas.map((f) => ({ ...f, vigente: true }));
+      // 0115 (T-0214): banco migrado só até antes da 0115 (testes de migração antiga) não tem o histórico da carteira
+      if (tabela === 'core.carteira_movimento' && !(await temColuna(admin, 'carteira_movimento', 'id'))) continue;
       const preservar =
         tabela === 'core.usuario'
           ? comCodigoFdv ? ['senha_hash', 'codigo_fdv'] : ['senha_hash']
