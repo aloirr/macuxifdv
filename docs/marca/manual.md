@@ -175,6 +175,19 @@ Decisão do Alexandre de 30/11/2026, ~13h15 (hora de Manaus), texto literal: "F2
 
 - **Cores da janela, conferidas na simulação:** Salvar branco no Azul noite (12,77:1); Cancelar `#16202A` no branco (16,5:1), com a borda Campo `#7A8593`; borda dos campos em Campo `#7A8593` (3,75:1 no branco); sombra e véu os do `Dialog`. **Têm sombra** a janela, o diálogo pequeno e o menu flutuante "Ações ▾" (a sombra do kit, como a simulação aprovada em F2 mostra); **não têm sombra** a lista, o rodapé fixo e o aviso de salvo. Correção de redação de 30/11/2026, T-0213 (antes: "sem sombra fora da janela"); ver `decisoes.md`.
 - **Selo só na exceção:** "Inativo", "Agendada", "Rascunho" etc.; a linha ativa, vigente ou publicada fica sem selo.
+### 4.1 Enxuto e confortável (aprovada em 30/11/2026)
+Regra do Alexandre, chat de 30/11/2026 (noite), literal: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir".
+
+Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config.`, PDFs e e-mails. Na validação de tela, de PDF e de e-mail, o design-de-marca confere:
+- **Bloco só com a altura do conteúdo:** nada de cartão, painel ou tela esticados para ocupar espaço.
+- **Campos curtos lado a lado:** até 6 colunas de dados de leitura numa linha, quando a largura deixa.
+- **Campo do tamanho do conteúdo:** CEP, UF, data e código não ocupam a linha inteira.
+- **Sem faixa meio vazia:** linha com um dado só e o resto em branco junta com a vizinha.
+- **Uma barra de botões por bloco.**
+- **Espaçamento só pelos tokens** de `packages/ui`, sem margem ou altura solta.
+- **Sem rótulo redundante nem cartão dentro de cartão.**
+
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.1".
 
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
