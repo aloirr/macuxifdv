@@ -1,0 +1,25 @@
+{
+  "versoes": [
+    {
+      "versao": "1.0.44",
+      "data": "2026-11-30",
+      "apps": ["campo", "gestao"],
+      "destaque": { "titulo": "Entrar só com e-mail", "texto": "A tela de entrar não pede mais o código da empresa." },
+      "novidades": [
+        "Entrar só com e-mail e senha.",
+        "Cliente com até 3 fotos por item; o app mostra a última e tem Trocar foto.",
+        "Vendas do mês passa a descontar as devoluções.",
+        "Cadastro de cliente confere o CNPJ.",
+        "Copiar a chave com um toque.",
+        "Rodapé com Termos de uso e Política de privacidade."
+      ],
+      "correcoes": ["A sessão que expira avisa e leva você para entrar de novo."]
+    },
+    {
+      "versao": "1.0.43",
+      "data": "2026-11-28",
+      "apps": ["campo", "gestao"],
+      "novidades": ["Vendas do mês mostra a base usada no cálculo.", "A aba de pedidos mostra só o que o seu perfil pode ver."]
+    }
+  ]
+}
