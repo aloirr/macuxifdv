@@ -1,6 +1,7 @@
 'use client';
 
 import { cloneElement, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { acusarPrefixoDeAviso } from '../comum/aviso';
 import { CLASSES_DESTAQUE } from './cores';
 import { ehMensagemTecnica, MENSAGEM_ERRO_PADRAO, mensagemParaTela } from './erros';
 import { IconAlert, IconBusca, IconCheck, IconInfo } from './icons';
@@ -344,7 +345,9 @@ const NOTICE: Record<NoticeTone, string> = {
   info: 'text-ink-3 bg-neutral-soft',
 };
 
+/** T-0209 (ADR 0078 D6): o texto não começa por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."; em desenvolvimento o Notice acusa no console. */
 export function Notice({ tone, children, onClose, className }: { tone: NoticeTone; children: ReactNode; onClose?: () => void; className?: string }) {
+  acusarPrefixoDeAviso(children, 'Notice');
   const Icon = tone === 'success' ? IconCheck : tone === 'info' ? IconInfo : IconAlert;
   return (
     <div role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} className={cx('flex items-start gap-2 rounded-[10px] px-3 py-2.5 text-[15px]', NOTICE[tone], className)}>

@@ -39,3 +39,8 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0204 (v1.0.44): rodapé legal da tela de Entrar (RodapeLegal; parte pura partesDoRodapeLegal, TEXTOS_RODAPE_LEGAL)
+export * from '../comum/rodape-legal';
+export * from './rodape-legal';
+// T-0209 (ADR 0078 D6): aviso sem prefixo (temPrefixoDeAviso; o Notice acusa em desenvolvimento)
+export * from '../comum/aviso';

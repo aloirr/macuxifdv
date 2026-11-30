@@ -29,8 +29,16 @@ Uma linha, centralizada, no pé da tela de Entrar (não nas demais etapas), text
   de altura; separador "·" em `ink3`. Cabe em uma linha a 390 px.
 - O ano sai do relógio (o ano corrente), não fica fixo no código.
 - Não repete nada da tela: a marca já está na faixa, por isso não há "Macuxi Força de Vendas" nem versão no rodapé.
-- Os links abrem as páginas públicas de Termos e de Privacidade (no app, no navegador do sistema). **As páginas e os endereços
-  ainda não existem** — ficam para o dono do produto definir (premissa 1).
+- Os links abrem as páginas públicas de Termos e de Privacidade (no app, no navegador do sistema; no web, em outra aba).
+  **As páginas e os endereços ainda não existem** — ficam para o dono do produto definir (premissa 1).
+- **Links opcionais (premissa desta rodada):** no kit, `termosUrl` e `privacidadeUrl` são opcionais; link sem endereço não
+  aparece, nem o "·" antes dele. Sem nenhum dos dois, a linha fica só "© <ano> Macuxi". Quando as páginas forem publicadas, a
+  tela passa o endereço e o link aparece, sem mudar o kit. Esta simulação prevalece sobre `docs/design/telas/rodape-legal.md`
+  (14/11), que dependia de tabela, rota e tela no portal fora deste lote.
+- **Kit (`packages/ui`):** `RodapeLegal` no web (`<footer data-testid="rodape-legal">`, links `target="_blank"`
+  `rel="noopener noreferrer"`) e no mobile (`testID="login.rodape-legal"`, links `Pressable` com papel `link` e
+  `Linking.openURL`); props `ano?` (teste; sem ela, o ano do relógio), `termosUrl?`, `privacidadeUrl?`. Parte pura:
+  `partesDoRodapeLegal`, `textoDoRodapeLegal`, `TEXTOS_RODAPE_LEGAL`, `RODAPE_LEGAL` (`src/comum/rodape-legal.ts`).
 
 ## 3. Telas e textos
 PNGs em `docs/design/simulacoes/v1044-entrada/` (largura × 2 de escala).
@@ -54,11 +62,15 @@ Posição do aviso: no app, entre a Senha e o "Entrar" (como hoje na `TelaLogin`
 ## 4. Regra do aviso sem prefixo (para o `packages/ui`)
 `Banner` (mobile) e `Notice` (web) passam a recusar texto que comece por "Erro.", "Aviso.", "Atenção.", "Pronto." ou "Sucesso."
 (e as variantes com dois-pontos): em desenvolvimento, falha o teste; o leitor de tela anuncia só o texto (o papel `alert`/`status`
-já diz a natureza). Fica para a etapa 5 da T-0209 (designer-ux, `packages/ui`).
+já diz a natureza). Feito no kit: `temPrefixoDeAviso(texto)` e `acusarPrefixoDeAviso` (`src/comum/aviso.ts`); o `Banner` e o
+`Notice` acusam no console em desenvolvimento (`__DEV__` no app; `NODE_ENV` diferente de `production` no web e no Vitest) e não
+fazem nada em produção. O `packages/ui` não importa `modules/*`: as constantes `MENSAGEM_*` dos contracts são conferidas pelos
+testes de cada módulo com o `temPrefixoDeAviso`.
 
 ## 5. Premissas
-1. Termos de uso e Política de privacidade: as páginas e os endereços ainda não existem; o rodapé fica com os links quando
-   houver o endereço. Sem endereço, a decisão volta ao Alexandre (esconder os links ou publicar antes).
+1. Termos de uso e Política de privacidade: as páginas e os endereços ainda não existem. Nesta rodada os links são opcionais
+   no kit e ficam escondidos enquanto não houver endereço (o rodapé mostra só "© <ano> Macuxi"); publicar as páginas antes é
+   decisão do Alexandre.
 2. O botão do Esqueci passa de "Enviar senha temporária" para **"Enviar instruções"**, para casar com a resposta fixa; sai a
    instrução de cima ("Informe o código da empresa…") — o rótulo e o botão já dizem o que fazer; sai o "Ela vale por 24 horas".
 3. O portal config. ganha o "Esqueci a senha" (hoje: "Esqueceu a senha? Fale com a Macuxi.", sem link), pelo pedido de as quatro
