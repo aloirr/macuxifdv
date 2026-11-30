@@ -12,6 +12,7 @@ import {
   ATRIBUTO_SINO,
   ROTULO_DO_TIPO,
   SINO_WEB,
+  TEXTOS_SINO,
   dataDaNotificacao,
   ligarPainel,
   rotuloDoSino,
@@ -89,7 +90,7 @@ export function LinhaNotificacao({ item, agora, fuso, aoAbrir }: { item: ItemNot
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={cx('text-[15px] leading-snug text-ink', item.lida ? 'font-normal' : 'font-bold')}>
-            {!item.lida && <span className="sr-only">Não lida: </span>}
+            {!item.lida && <span className="sr-only">{TEXTOS_SINO.naoLida}</span>}
             {item.titulo}
             <span className="ml-1.5 inline-block rounded-full bg-neutral-soft px-2 py-px align-[1px] text-[12px] font-bold text-accent-ink">{ROTULO_DO_TIPO[item.tipo]}</span>
           </span>
@@ -138,11 +139,12 @@ export function ConteudoPainelNotificacoes({
   const falhou = typeof erro === 'string' && erro !== '';
   const vazio = falhou || itens.length === 0;
   const comMarcar = temNaoLidas(naoLidas) && !vazio;
-  const botao = 'min-h-11 flex-1 sm:flex-none';
+  // Abaixo de 640 px (folha) os botões empilham na largura toda: "Marcar todas como lidas" não quebra em duas linhas.
+  const botao = 'min-h-11 w-full whitespace-nowrap sm:w-auto';
   return (
     <>
       <h2 id={idTitulo} className="m-0 shrink-0 border-b border-line-2 px-4 py-3.5 text-[17px] font-bold text-ink">
-        Notificações
+        {TEXTOS_SINO.titulo}
       </h2>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {falhou ? (
@@ -152,7 +154,7 @@ export function ConteudoPainelNotificacoes({
             </p>
             {aoTentarDeNovo && (
               <button type="button" onClick={aoTentarDeNovo} disabled={carregando} className={cx(classesDoBotao('secondary'), 'min-h-11')}>
-                Tentar de novo
+                {TEXTOS_SINO.tentarDeNovo}
               </button>
             )}
           </div>
@@ -161,7 +163,7 @@ export function ConteudoPainelNotificacoes({
             <LoadingBlock />
           </div>
         ) : vazio ? (
-          <p className="m-0 px-4 py-6 text-[15px] text-ink-2">Nenhuma notificação.</p>
+          <p className="m-0 px-4 py-6 text-[15px] text-ink-2">{TEXTOS_SINO.vazio}</p>
         ) : (
           <ul className="m-0 list-none p-0">
             {itens.map((item) => (
@@ -171,13 +173,13 @@ export function ConteudoPainelNotificacoes({
         )}
       </div>
       {!vazio && (
-        <div className="flex shrink-0 gap-2 border-t border-line-2 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div className="flex shrink-0 flex-col gap-2 border-t border-line-2 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:flex-row">
           <button type="button" onClick={aoVerTodas} className={cx(classesDoBotao('primary'), botao)}>
-            Ver todas
+            {TEXTOS_SINO.verTodas}
           </button>
           {comMarcar && (
             <button type="button" onClick={aoMarcarTodas} className={cx(classesDoBotao('secondary'), botao)}>
-              Marcar todas como lidas
+              {TEXTOS_SINO.marcarTodas}
             </button>
           )}
         </div>

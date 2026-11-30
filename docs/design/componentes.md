@@ -437,7 +437,9 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
   do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
   Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
   o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
-- **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px. Vazio: "Nenhuma notificação." sem rodapé.
+- **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px, numa linha só cada; abaixo de 640 px
+  (folha, ex.: 390 px) os dois empilham na largura toda, e a partir de 640 px ficam lado a lado. Vazio: "Nenhuma notificação." sem rodapé.
+  Os textos fixos saem de `TEXTOS_SINO` (o shell usa a constante, sem repetir).
 - **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
   da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
 

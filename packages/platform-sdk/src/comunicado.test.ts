@@ -6,9 +6,12 @@ import {
   ComunicadoPortalSchema,
   decodificarCursorNotificacoes,
   ItemNotificacaoSchema,
+  LIMITES_COMUNICADO,
   linkComunicadoValido,
+  MENSAGEM_LINK_COMUNICADO,
   NotificacoesBkoQuerySchema,
   PaginaNotificacoesSchema,
+  tamanhoComunicado,
 } from './comunicado';
 
 const ID = '0b5f3c1e-2a4d-4e8f-9a1b-3c5d7e9f1a2b';
@@ -67,5 +70,23 @@ describe('T-0217 contrato do sino do BKO', () => {
     const publicacao = { id: ID, tipo: 'lancamento', titulo: 'Macuxi Gestão', texto: '', link: null, tenant_alvo_id: null, empresas: 12, publicado_em: item.publicado_em };
     expect(ComunicadoPortalSchema.parse(publicacao)).toEqual(publicacao);
     expect(() => ComunicadoPortalSchema.parse({ ...publicacao, empresas: -1 })).toThrow();
+  });
+
+  it('tamanhoComunicado conta ponto de código (emoji = 1) e é a contagem dos limites do schema', () => {
+    expect(LIMITES_COMUNICADO).toEqual({ titulo: 80, texto: 280 });
+    expect(tamanhoComunicado('🚀')).toBe(1);
+    expect(tamanhoComunicado('ação')).toBe(4);
+    const tituloNoLimite = '🚀'.repeat(LIMITES_COMUNICADO.titulo);
+    expect(tituloNoLimite.length).toBe(160);
+    expect(ItemNotificacaoSchema.parse({ ...item, titulo: tituloNoLimite }).titulo).toBe(tituloNoLimite);
+    expect(() => ItemNotificacaoSchema.parse({ ...item, titulo: tituloNoLimite + '🚀' })).toThrow();
+    expect(ItemNotificacaoSchema.parse({ ...item, texto: '🚀'.repeat(LIMITES_COMUNICADO.texto) }).texto).toBeTruthy();
+    expect(() => ItemNotificacaoSchema.parse({ ...item, texto: '🚀'.repeat(LIMITES_COMUNICADO.texto + 1) })).toThrow();
+  });
+
+  it('link inválido traz a mensagem única exportada', () => {
+    const r = ItemNotificacaoSchema.safeParse({ ...item, link: 'http://x.com' });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.message)).toEqual([MENSAGEM_LINK_COMUNICADO]);
   });
 });

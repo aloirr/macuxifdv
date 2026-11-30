@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ATRIBUTO_SINO, dataDaNotificacao, ligarPainel, rotuloDoSino, temNaoLidas, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
+import { ATRIBUTO_SINO, dataDaNotificacao, ligarPainel, rotuloDoSino, temNaoLidas, TEXTOS_SINO, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
 import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, ConteudoPainelNotificacoes } from './sino';
 
 // T-0217: sino de notificações do BKO (docs/design/componentes.md §5.7). Sem react-dom: os componentes sem hooks são chamados
@@ -93,6 +93,16 @@ describe('ConteudoPainelNotificacoes', () => {
     const botoes = todos.filter((x) => x.type === 'button' && !('data-notificacao' in x.props)).map((b) => textos(b.props.children));
     expect(botoes).toEqual(['Ver todas', 'Marcar todas como lidas']);
     expect(todos.some((x) => x.props.role === 'tab' || x.props.role === 'tablist')).toBe(false);
+  });
+  it('rodapé: abaixo de 640 px empilha na largura toda e o texto não quebra; a partir de 640 px, lado a lado', () => {
+    const todos = nos(conteudo());
+    const botoes = todos.filter((x) => x.type === 'button' && !('data-notificacao' in x.props));
+    for (const b of botoes) expect(String(b.props.className)).toMatch(/(^| )w-full( |$).*whitespace-nowrap.*sm:w-auto/);
+    const rodape = todos.find((x) => Array.isArray(x.props.children) && x.props.children.includes(botoes[0]));
+    expect(String(rodape?.props.className)).toMatch(/flex-col.*sm:flex-row/);
+  });
+  it('textos fixos vêm de TEXTOS_SINO', () => {
+    expect(TEXTOS_SINO).toMatchObject({ titulo: 'Notificações', vazio: 'Nenhuma notificação.', verTodas: 'Ver todas', marcarTodas: 'Marcar todas como lidas' });
   });
   it('sem não lidas: só "Ver todas"', () => {
     const botoes = nos(conteudo({ naoLidas: 0 })).filter((x) => x.type === 'button' && !('data-notificacao' in x.props));

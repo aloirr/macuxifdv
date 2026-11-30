@@ -31,24 +31,26 @@ export type TipoComunicado = (typeof TIPOS_COMUNICADO)[number];
 export const COMUNICADO_TITULO_MAX = 80;
 export const COMUNICADO_TEXTO_MAX = 280;
 export const COMUNICADO_LINK_MAX = 300;
+/** Limites de título e texto (caracteres por ponto de código), os mesmos no schema, na tela do portal e no banco. */
+export const LIMITES_COMUNICADO = { titulo: COMUNICADO_TITULO_MAX, texto: COMUNICADO_TEXTO_MAX } as const;
 export const NOTIFICACOES_BKO_LIMITE_PADRAO = 20;
 export const NOTIFICACOES_BKO_LIMITE_MAX = 50;
 
-/** Caracteres como o Postgres conta (ponto de código). */
-const tamanho = (t: string): number => Array.from(t).length;
+/** Caracteres como o Postgres conta (ponto de código): é a contagem dos limites de título (1..80) e texto (0..280). */
+export const tamanhoComunicado = (t: string): number => Array.from(t).length;
 const limitado = (max: number) =>
   z
     .string()
     .trim()
-    .refine((t) => tamanho(t) <= max, { message: `máximo de ${max} caracteres` });
+    .refine((t) => tamanhoComunicado(t) <= max, { message: `máximo de ${max} caracteres` });
 /** Título: obrigatório, 1..80. */
-const Titulo = limitado(COMUNICADO_TITULO_MAX).pipe(z.string().min(1));
+const Titulo = limitado(LIMITES_COMUNICADO.titulo).pipe(z.string().min(1));
 /** Texto: string sempre presente (nunca null), vazio permitido, 0..280. */
-const Texto = limitado(COMUNICADO_TEXTO_MAX);
+const Texto = limitado(LIMITES_COMUNICADO.texto);
 
 /** Rota interna do produto (`/bko/...`, começa com uma barra só, sem espaço) ou URL `https://` sem usuário e senha. */
 export function linkComunicadoValido(link: string): boolean {
-  if (tamanho(link) > COMUNICADO_LINK_MAX) return false;
+  if (tamanhoComunicado(link) > COMUNICADO_LINK_MAX) return false;
   if (/^\/(?!\/)[^\s\\]*$/.test(link)) return true;
   if (!link.startsWith('https://')) return false;
   try {
@@ -58,7 +60,9 @@ export function linkComunicadoValido(link: string): boolean {
     return false;
   }
 }
-const Link = z.string().trim().refine(linkComunicadoValido, { message: 'use uma rota interna (/...) ou um endereço https://' });
+/** Mensagem única de link inválido (schema e tela do portal). */
+export const MENSAGEM_LINK_COMUNICADO = 'use uma rota interna (/...) ou um endereço https://';
+const Link = z.string().trim().refine(linkComunicadoValido, { message: MENSAGEM_LINK_COMUNICADO });
 
 /**
  * Item `notificacao@v1` do painel do sino, IGUAL no FDV e no ERP. `publicado_em` em ISO UTC; `lida` é do usuário da sessão

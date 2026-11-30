@@ -2,6 +2,8 @@
  * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.7): parte pura do `BotaoSino` e do `PainelNotificacoes`.
  * Sem DOM nem React: textos, data curta no fuso do tenant e o controle de foco, Esc e clique fora (`ligarPainel`).
  */
+import { somarDiasCivis } from '@macuxi/comum/relogio';
+import { alvoDoTab, FOCAVEIS } from './foco';
 import { DEFAULT_TZ, localDateOf, formatTime } from './format';
 
 export type TipoNotificacao = 'lancamento' | 'versao' | 'aviso';
@@ -40,17 +42,21 @@ export function temNaoLidas(naoLidas: number): boolean {
   return Number.isFinite(naoLidas) && naoLidas > 0;
 }
 
+/** Textos fixos do sino e do painel (RD-3897): o BKO do FDV e o ERP usam estes, sem repetir. */
+export const TEXTOS_SINO = {
+  titulo: 'Notificações',
+  vazio: 'Nenhuma notificação.',
+  verTodas: 'Ver todas',
+  marcarTodas: 'Marcar todas como lidas',
+  tentarDeNovo: 'Tentar de novo',
+  naoLida: 'Não lida: ',
+} as const;
+
 /** `aria-label` do sino: "Notificações" ou "Notificações, 2 não lidas". */
 export function rotuloDoSino(naoLidas: number): string {
-  if (!temNaoLidas(naoLidas)) return 'Notificações';
+  if (!temNaoLidas(naoLidas)) return TEXTOS_SINO.titulo;
   const n = Math.floor(naoLidas);
-  return `Notificações, ${n} ${n === 1 ? 'não lida' : 'não lidas'}`;
-}
-
-function diaAnterior(data: string): string {
-  const d = new Date(`${data}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
+  return `${TEXTOS_SINO.titulo}, ${n} ${n === 1 ? 'não lida' : 'não lidas'}`;
 }
 
 /**
@@ -61,15 +67,13 @@ export function dataDaNotificacao(iso: string, agora: Date, fuso: string = DEFAU
   const hoje = localDateOf(agora.toISOString(), fuso);
   const hora = formatTime(iso, fuso);
   if (dia === hoje) return `hoje, ${hora}`;
-  if (dia === diaAnterior(hoje)) return `ontem, ${hora}`;
+  if (dia === somarDiasCivis(hoje, -1)) return `ontem, ${hora}`;
   const [ano, mes, d] = dia.split('-');
   if (ano !== hoje.slice(0, 4)) return `${d}/${mes}/${ano}`;
   return `${d}/${mes}, ${hora}`;
 }
 
 /* ---------- foco, Esc e clique fora (testável com objetos falsos) ---------- */
-
-const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** O mínimo de um elemento que o controle usa. */
 export interface ElementoDoPainel {
@@ -119,9 +123,7 @@ export function ligarPainel(documento: DocumentoDoPainel, painel: ElementoDoPain
       painel.focus({ preventScroll: true });
       return;
     }
-    const atual = lista.indexOf(documento.activeElement as ElementoDoPainel);
-    const ultimo = lista.length - 1;
-    const alvo = atual < 0 ? (e.shiftKey ? ultimo : 0) : e.shiftKey && atual === 0 ? ultimo : !e.shiftKey && atual === ultimo ? 0 : null;
+    const alvo = alvoDoTab(lista.length, lista.indexOf(documento.activeElement as ElementoDoPainel), e.shiftKey);
     if (alvo === null) return;
     e.preventDefault();
     lista[alvo]?.focus();

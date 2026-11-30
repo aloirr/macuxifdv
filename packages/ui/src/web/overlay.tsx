@@ -5,20 +5,9 @@ import { IconAlert, IconX } from './icons';
 import { campoVazio, ESPERA_VALIDACAO_MS, lerCamposDaGaveta, mostraAvisoObrigatorio, TEXTO_AVISO_OBRIGATORIO, validacaoMudou } from './obrigatorios';
 import { Notice, type NoticeTone } from './ui';
 
-const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { FOCAVEIS, alvoDoTab } from './foco';
 
-/**
- * Prende o Tab dentro do popup: do último campo volta ao primeiro e, com Shift, do primeiro vai ao último.
- * Devolve o índice que deve receber o foco, ou `null` quando o navegador pode seguir sozinho.
- * `atual` = -1 quando o foco está fora do popup.
- */
-export function alvoDoTab(total: number, atual: number, shift: boolean): number | null {
-  if (total === 0) return null;
-  if (atual < 0) return shift ? total - 1 : 0;
-  if (shift && atual === 0) return total - 1;
-  if (!shift && atual === total - 1) return 0;
-  return null;
-}
+export { alvoDoTab };
 
 /** Campos e botões habilitados, na ordem do documento: o primeiro recebe o foco quando o popup abre. */
 const CAMPOS_DO_FOCO_INICIAL = 'textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), button:not([disabled])';
