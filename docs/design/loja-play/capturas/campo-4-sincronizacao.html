@@ -1,0 +1,49 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Campo · Sincronização</title><style>:root{--ground:#F8F6F1;--surface:#fff;--ink:#16202A;--ink2:#4A5562;--ink3:#5B6673;--line:#DFE2E6;--lineSoft:#ECEEF1;
+--accent:#1E3350;--accentSoft:#DFE2E6;--grafico:#C2540A;--faixa:#1E3350;--faixaSub:#C9CED5;--solClaro:#F59A52;
+--success:#1D6B4F;--successBg:#E2F1EA;--warning:#7A4F00;--warningInk:#5C3B00;--warningBg:#FFF1D6;--danger:#A8261B;--dangerBg:#FDE8E6;
+--neutralBg:#ECEEF1;--neutralInk:#34404D}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:405px;height:720px;overflow:hidden}
+body{font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;color:var(--ink);background:var(--ground);display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.faixa-loja{height:84px;flex:none;background:var(--ground);display:flex;align-items:center;justify-content:center;padding:0 20px;text-align:center;border-bottom:1px solid var(--line)}
+.faixa-loja b{font-size:20px;line-height:26px;font-weight:700;color:var(--ink)}
+.app{flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--ground)}
+.st{height:24px;flex:none;background:var(--faixa);color:#fff;font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center;padding:0 16px}
+.fx{background:var(--faixa);padding:6px 20px 14px;flex:none;display:flex;align-items:center;gap:8px}
+.fx>div{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.fx .v{color:var(--faixaSub);font-size:14px;font-weight:500;height:28px;display:flex;align-items:center}
+.fx .t{color:#fff;font-size:22px;line-height:28px;font-weight:700}
+.fx .s{color:var(--faixaSub);font-size:14px}
+.fx .fr{color:var(--solClaro);font-size:14px;font-weight:700;font-style:italic;margin-top:4px}
+.selo{height:32px;padding:0 12px;border-radius:999px;border:1px solid #3A4D68;color:var(--faixaSub);font-size:14px;display:flex;align-items:center;gap:6px;flex:none}
+.corpo{flex:1;overflow:hidden;padding:14px 20px 0;display:flex;flex-direction:column;gap:12px}
+.cartao{background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.pad{padding:14px;display:flex;flex-direction:column;gap:8px}
+.h2{font-size:18px;font-weight:700}
+.rot{font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--ink2)}
+.sub{font-size:14px;color:var(--ink2)}.small{font-size:12px;color:var(--ink2)}
+.forte{font-size:16px;font-weight:600}
+.barra{height:6px;border-radius:3px;background:var(--lineSoft);overflow:hidden}.barra i{display:block;height:100%;background:var(--grafico)}
+.tres{display:flex}.tres>div{flex:1;display:flex;flex-direction:column;gap:2px}.tres b{font-size:18px;font-weight:600}
+.lin{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 14px;border-bottom:1px solid var(--lineSoft)}
+.lin:last-child{border-bottom:0}.lin>.m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lin .n{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{height:24px;border-radius:999px;padding:0 10px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;flex:none;white-space:nowrap}
+.ok{background:var(--successBg);color:var(--success)}.av{background:var(--warningBg);color:var(--warningInk)}.ac{background:var(--accentSoft);color:var(--accent)}.ne{background:var(--neutralBg);color:var(--neutralInk)}.er{background:var(--dangerBg);color:var(--danger)}
+.btn{height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:600}
+.btn.sync{background:var(--ink);color:#fff}
+.abas{height:64px;flex:none;background:#fff;border-top:1px solid var(--line);display:flex}
+.abas span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.abas span.on{color:var(--accent);font-weight:600}
+.abas svg{width:22px;height:22px}
+svg{flex:none}</style><body>
+<div class="faixa-loja"><b>Funciona sem internet e sincroniza depois</b></div><div class="app"><div class="st" style="background:#1E3350"><span>06:30</span><span>4G ▮▮▮ 90%</span></div>
+<div style="flex:1;background:#1E3350;display:flex;flex-direction:column;align-items:center;padding:56px 32px 0">
+ <img src="../../../marca/ativos/2026-11-12-v1/macuxi-logo-empilhado-negativo.svg" style="width:136px" alt="Macuxi">
+ <span style="color:#C9CED5;font-size:16px;margin-top:18px">Olá, Ana</span>
+ <div style="flex:1"></div>
+ <div style="width:100%;display:flex;flex-direction:column;gap:8px;padding-bottom:28px">
+  <div style="display:flex;justify-content:space-between;color:#fff;font-size:14px"><span>Etapa 4 de 5 · Pedidos e metas</span><b>82%</b></div>
+  <div style="height:6px;border-radius:3px;background:#3A4D68;overflow:hidden"><i style="display:block;width:82%;height:100%;background:#F59A52"></i></div>
+  <div style="margin-top:8px"><div style="display:flex;align-items:center;gap:10px;height:32px;font-size:14px;color:#fff;font-weight:400"><span style="width:20px;height:20px;border-radius:50%;background:#7FD1A8;display:flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1E3350" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Envio do que ficou no aparelho</div><div style="display:flex;align-items:center;gap:10px;height:32px;font-size:14px;color:#fff;font-weight:400"><span style="width:20px;height:20px;border-radius:50%;background:#7FD1A8;display:flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1E3350" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Clientes e rota</div><div style="display:flex;align-items:center;gap:10px;height:32px;font-size:14px;color:#fff;font-weight:400"><span style="width:20px;height:20px;border-radius:50%;background:#7FD1A8;display:flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1E3350" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Catálogo e preços</div><div style="display:flex;align-items:center;gap:10px;height:32px;font-size:14px;color:#fff;font-weight:600"><span style="width:20px;height:20px;border-radius:50%;border:2px solid #F59A52;display:flex;align-items:center;justify-content:center"><i style="width:8px;height:8px;border-radius:50%;background:#F59A52"></i></span>Pedidos e metas</div><div style="display:flex;align-items:center;gap:10px;height:32px;font-size:14px;color:#C9CED5;font-weight:400"><span style="width:20px;height:20px;border-radius:50%;border:2px solid #3A4D68"></span>Fotos e materiais</div></div>
+ </div></div></div></body></html>
