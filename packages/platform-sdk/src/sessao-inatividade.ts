@@ -12,6 +12,7 @@
  * Os nomes e textos são os da lista de compatibilidade da ADR 0079 D9: renomear é mudança incompatível (nova versão e ADR).
  */
 import { z } from 'zod';
+import { SESSAO_PLATAFORMA } from './plataforma';
 
 /** Limites da sessão web (ADR 0079 D1). O `SESSAO_PLATAFORMA.maximaHoras` (8) continua sendo o teto do portal. */
 export const SESSAO_WEB = Object.freeze({
@@ -20,7 +21,7 @@ export const SESSAO_WEB = Object.freeze({
   /** Teto desde o login no BKO (`SESSAO_TETO`). */
   tetoHorasBko: 12,
   /** Teto desde o login no portal (`SESSAO_TETO`); igual ao `SESSAO_PLATAFORMA.maximaHoras`. */
-  tetoHorasPortal: 8,
+  tetoHorasPortal: SESSAO_PLATAFORMA.maximaHoras,
   /** O servidor grava o uso no máximo uma vez por este intervalo (o "Continuar" grava sempre). */
   marcarUsoS: 60,
   /** O aviso "Sua sessão vai expirar" aparece este tanto antes da menor expiração. */

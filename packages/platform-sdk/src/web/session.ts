@@ -324,8 +324,3 @@ export function assinarExpiracoesDaSessao(cb: () => void): () => void {
     ouvintesExpiracoes.delete(cb);
   };
 }
-
-/** Hook: as expirações atuais (`null` no servidor e antes da primeira resposta). */
-export function useExpiracoesDaSessao(): ExpiracoesLocais | null {
-  return useSyncExternalStore(assinarExpiracoesDaSessao, expiracoesDaSessao, () => null);
-}

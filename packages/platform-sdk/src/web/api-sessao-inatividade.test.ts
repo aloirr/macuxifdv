@@ -73,7 +73,7 @@ describe('ADR 0079 D2: x-macuxi-uso', () => {
     s.rastreadorDeUso.marcarInteracao();
     await s.api('/painel', { uso: false });
     await s.api('/painel');
-    await s.api('/me/sessao/continuar', { method: 'POST', uso: true });
+    await s.api('/auth/continuar', { method: 'POST', uso: true });
     await s.api('/pedidos', { method: 'POST', uso: false });
     expect([0, 1, 2, 3].map(uso)).toEqual([undefined, '1', '1', undefined]);
   });

@@ -101,7 +101,7 @@ avisoAntesS: 120 }`. O `SESSAO_PLATAFORMA.maximaHoras` (8) continua sendo o teto
   `x-macuxi-expira-teto`. O navegador usa o cabeçalho `Date` para acertar o relógio local com a hora do servidor. A chamada passa
   pelo `/api-proxy` na mesma origem, então não precisa de CORS.
 - **"Continuar"** (conta como uso; marca sempre, sem esperar 1 min):
-  - BKO: `POST /v1/me/sessao/continuar` (rota do Core, autenticada, qualquer perfil web, com `x-macuxi-uso: 1`). Responde 200
+  - BKO: `POST /v1/auth/continuar` (rota do Core, autenticada, qualquer perfil web, com `x-macuxi-uso: 1`). Responde 200
     com `SessaoAtividadeSchema { expira_inatividade_em, expira_teto_em }`;
   - portal: `POST /v1/plataforma/auth/continuar` (token no `Authorization`, como o `renovar`). Responde `SessaoPortal` com o
     token novo.
@@ -203,7 +203,7 @@ mudar o significado de qualquer item acima é mudança incompatível: nova vers�
 | 0 | (T-0209) | Os PRs da T-0209 (ADR 0078: `modules/core/api/autenticacao.ts`, `contracts/auth.ts`, `apps/web/lib/session.ts`, entrada do BKO e do portal) entram **antes**. Quem vier depois parte do `main` já com eles. |
 | 1 | banco-dados | Migração 0113 e os testes `*.db.test.ts` dela, no PR conjunto `alexandre/migracao-sessao-inatividade` (com a lista `sa_*` e a conformidade). |
 | 2 | engenheiro-software | SDK: `SESSAO_WEB`, `CABECALHO_USO`, cabeçalhos de expiração, `UsuarioAutenticado.sessao_web`, `SessaoPortalSchema.expira_inatividade_em`; `web/api.ts` (manda `x-macuxi-uso`, não renova no 401 `SESSAO_INATIVA`/`SESSAO_TETO`, guarda as expirações); `apps/api` (repassa os cabeçalhos de resposta). |
-| 3 | modulo-core | `domain/sessao-inatividade.ts` com testes (RN-CORE-82); `contracts/auth.ts` (códigos, `MENSAGEM_SESSAO_INATIVA`, `MENSAGEM_SESSAO_TETO`, campos, `SessaoAtividadeSchema`, rota); `api/autenticacao.ts` (canal, `fid`, conferência e marca, refresh); `api/super-admin.ts` e `super-admin-repositorio.ts` (portal, claim `sti`, `SESSAO_TETO`, `continuar`); rota `POST /v1/me/sessao/continuar`. |
+| 3 | modulo-core | `domain/sessao-inatividade.ts` com testes (RN-CORE-82); `contracts/auth.ts` (códigos, `MENSAGEM_SESSAO_INATIVA`, `MENSAGEM_SESSAO_TETO`, campos, `SessaoAtividadeSchema`, rota); `api/autenticacao.ts` (canal, `fid`, conferência e marca, refresh); `api/super-admin.ts` e `super-admin-repositorio.ts` (portal, claim `sti`, `SESSAO_TETO`, `continuar`); rota `POST /v1/auth/continuar`. |
 | 4 | engenheiro-apps | `apps/web`: aviso de 2 min e "Continuar" no BKO e no portal; volta ao Entrar com a mensagem; listeners de uso; renovação do portal em segundo plano. |
 | 4 | designer-ux | Texto e visual do aviso ("Sua sessão vai expirar" + "Continuar") e do aviso no Entrar, sem prefixo. A marca só entra se mudar cor ou layout. |
 | 5 | testes | Os casos do critério 6 da T-0211: 59 min passa; 61 min recusa; 12 h e 8 h recusam mesmo com uso; refresh e `renovar` não renovam o uso; app não muda; multi-tenant. |
