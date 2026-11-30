@@ -2,7 +2,7 @@
  * Consulta `vendedor.pedidos_da_meta@1` na API (ADR 0012; RN-CORE-21; T-0065 B). Só SQL em `vendedor.*`, na transação de quem
  * consulta (RLS do tenant). Pedido: aprovados pela data de emissão (aparelho, senão criação); pedido em nome conta para o
  * `vendedor_id`. Faturamento: uma linha por retorno faturado do ERP, pela data do faturamento; pedido cancelado depois
- * abate o valor. Devolução ainda não existe (RN-VEN-37 proposta): `devolvido_cents` nulo. O frete não tem valor (CIF/FOB).
+ * abate o valor. Devolução ativa debita a competência de emissão e sai da conta quando o pedido é cancelado. O frete não tem valor (CIF/FOB).
  * `itens_distintos`: produtos distintos de cada pedido (indicador `itens_por_pedido`), contados no domain.
  * Vendedor e promotor só recebem o próprio número; os demais perfis, os `usuario_ids` pedidos (o Core já os escopou).
  */
@@ -40,6 +40,7 @@ interface LinhaFaturamentoMeta {
   faturado_em: string;
   valor_cents: number;
   cancelado: boolean;
+  devolucao_avulsa: boolean;
 }
 
 export const consultaPedidosDaMeta = implementarConsulta(CONSULTA_PEDIDOS_DA_META, async (entrada, ctx) => {
@@ -70,14 +71,24 @@ export const consultaPedidosDaMeta = implementarConsulta(CONSULTA_PEDIDOS_DA_MET
     for (const i of it.rows) itensPorPedido.set(i.pedido_id, [...(itensPorPedido.get(i.pedido_id) ?? []), { ...i, quantidade: quantidadeDoBanco(i.quantidade) }]);
   }
   const fat = await ctx.db.query<LinhaFaturamentoMeta>(
-    `select p.vendedor_id, p.cliente_id, (p.status = 'cancelled') as cancelado,
-            to_char(f.faturado_em at time zone 'UTC', ${UTC}) as faturado_em,
-            coalesce(f.nota_total_cents, (select coalesce(sum((i->>'total_cents')::bigint), 0) from jsonb_array_elements(f.itens) i))::float8 as valor_cents
-       from vendedor.pedido_faturamento f
-       join vendedor.pedido p on p.tenant_id = f.tenant_id and p.id = f.pedido_id
-      where f.deleted_at is null and p.deleted_at is null
-        and p.vendedor_id = any($1::uuid[]) and f.faturado_em >= $2::timestamptz and f.faturado_em < $3::timestamptz
-      order by f.faturado_em, f.id`,
+    `select vendedor_id, cliente_id, cancelado, devolucao_avulsa, valor_cents,
+            to_char(competencia at time zone 'UTC', ${UTC}) as faturado_em
+       from (
+         select p.vendedor_id, p.cliente_id, (p.status = 'cancelled') as cancelado, false as devolucao_avulsa,
+                f.faturado_em as competencia, f.id,
+                coalesce(f.nota_total_cents, (select coalesce(sum((i->>'total_cents')::bigint), 0) from jsonb_array_elements(f.itens) i))::float8 as valor_cents
+           from vendedor.pedido_faturamento f
+           join vendedor.pedido p on p.tenant_id = f.tenant_id and p.id = f.pedido_id
+          where f.deleted_at is null and p.deleted_at is null and p.vendedor_id = any($1::uuid[])
+            and f.faturado_em >= $2::timestamptz and f.faturado_em < $3::timestamptz
+         union all
+         select p.vendedor_id, p.cliente_id, false, true, d.emitida_em, d.id, d.total_cents::float8
+           from vendedor.pedido_devolucao d
+           join vendedor.pedido p on p.tenant_id = d.tenant_id and p.id = d.pedido_id
+          where d.deleted_at is null and p.deleted_at is null and p.status <> 'cancelled' and p.vendedor_id = any($1::uuid[])
+            and d.emitida_em >= $2::timestamptz and d.emitida_em < $3::timestamptz
+       ) fatos
+      order by competencia, id`,
     [ids, de, ate],
   );
 
@@ -98,9 +109,10 @@ export const consultaPedidosDaMeta = implementarConsulta(CONSULTA_PEDIDOS_DA_MET
       vendedor_id: r.vendedor_id,
       cliente_id: r.cliente_id,
       faturado_em: r.faturado_em,
-      valor_cents: Number(r.valor_cents),
+      valor_cents: r.devolucao_avulsa ? 0 : Number(r.valor_cents),
       cancelado_cents: r.cancelado ? Number(r.valor_cents) : null,
-      devolvido_cents: null,
+      devolvido_cents: r.devolucao_avulsa ? Number(r.valor_cents) : null,
+      ...(r.devolucao_avulsa ? { devolucao_avulsa: true as const } : {}),
     })),
   };
 });
