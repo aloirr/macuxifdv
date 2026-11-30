@@ -85,10 +85,9 @@ const VALORES: ValoresPreCadastro = {
 };
 /** Lista única de Parâmetros › Clientes só com os fixos (RN-CORE-16): o tenant exige só razão social e CPF/CNPJ. */
 const SO_FIXOS = ['razao_social', 'documento'];
-/** Padrão da RN-CORE-16 sem linha do parâmetro, recortado para o pré-cadastro (sem complemento nem geolocalização). */
-const PADRAO_PRE_CADASTRO = [
+/** Campos além do documento no padrão do pré-cadastro, sem complemento nem geolocalização. */
+const PADRAO_SEM_DOCUMENTO = [
   'razao_social',
-  'documento',
   'inscricao_estadual',
   'logradouro',
   'numero',
@@ -97,6 +96,9 @@ const PADRAO_PRE_CADASTRO = [
   'uf',
   'cep',
 ];
+
+/** A lista e a validação de CPF/CNPJ têm casos próprios. Aqui se verifica a lista dos demais campos. */
+const camposSemDocumento = (campos: readonly string[]) => campos.filter((campo) => campo !== 'documento');
 
 type Decisao = { status: 'pendente' | 'aprovado' | 'recusado'; motivo?: string; codigo?: string };
 /** O `codigo_fdv` só existe no contrato para a API recusar com 422 (ADR 0069 item 10); fora do canônico, como na API. */
@@ -349,10 +351,10 @@ describe('v1.0.30 pré-cadastro no Campo: perfil (critério 1)', () => {
 });
 
 describe('v1.0.30 pré-cadastro no Campo: lista única de obrigatórios (RN-CORE-16 + RN-CORE-79)', () => {
-  it('sem linha do parâmetro vale o padrão da RN-CORE-16 (sem complemento nem geolocalização); com a linha, os dela mais razão social e CPF/CNPJ', async () => {
+  it('sem linha do parâmetro vale o padrão dos demais campos; com a linha, os campos aplicáveis e a razão social', async () => {
     const sem = montar(null);
     await sem.sincronizar();
-    expect(await sem.obrigatorios()).toEqual(PADRAO_PRE_CADASTRO);
+    expect(camposSemDocumento(await sem.obrigatorios())).toEqual(PADRAO_SEM_DOCUMENTO);
     // o padrão barra o salvar sem endereço e sem IE (CNPJ), sem mexer na fila
     const r = await sem.salvar(VALORES);
     expect(r).toEqual({
@@ -365,10 +367,10 @@ describe('v1.0.30 pré-cadastro no Campo: lista única de obrigatórios (RN-CORE
     });
     expect(sem.motor.estado().fila).toEqual([]);
 
-    // o tenant tira razão social e CPF/CNPJ da lista: voltam sempre (fixos), na ordem canônica
+    // A razão social permanece fixa. Complemento e geolocalização ficam fora da lista.
     const com = montar(['telefone', 'cidade', 'complemento', 'geolocalizacao']);
     await com.sincronizar();
-    expect(await com.obrigatorios()).toEqual(['razao_social', 'documento', 'cidade', 'telefone']);
+    expect(camposSemDocumento(await com.obrigatorios())).toEqual(['razao_social', 'cidade', 'telefone']);
     const r2 = await com.salvar({
       documento: CNPJ_OK,
       razao_social: 'Mercado Boa Vista',
@@ -389,9 +391,11 @@ describe('v1.0.30 pré-cadastro no Campo: lista única de obrigatórios (RN-CORE
       },
       { modulo: 'core', chave: PARAMETRO_CAMPOS_OBRIGATORIOS, valor: SO_FIXOS, deleted_at: null },
     ];
-    expect(obrigatoriosDasLinhas(linhas)).toEqual(['razao_social', 'documento']);
+    expect(camposSemDocumento(obrigatoriosDasLinhas(linhas))).toEqual(['razao_social']);
     // linha apagada da lista única = padrão
-    expect(obrigatoriosDasLinhas([{ ...linhas[1]!, deleted_at: AGORA }])).toEqual(PADRAO_PRE_CADASTRO);
+    expect(camposSemDocumento(obrigatoriosDasLinhas([{ ...linhas[1]!, deleted_at: AGORA }]))).toEqual(
+      PADRAO_SEM_DOCUMENTO,
+    );
   });
 
   it('a API revalida pela mesma lista: o tenant passou a exigir telefone depois do salvar offline → 422 "Não enviado" só com o "Preencha ..." do contrato', async () => {
@@ -417,7 +421,7 @@ describe('v1.0.30 pré-cadastro no Campo: lista única de obrigatórios (RN-CORE
     // com o campo marcado na tela, a linha do topo sai (RD-2655): o motivo é só de campos faltantes
     expect(motivoSoDeCamposFaltantes(MENSAGENS_CAMPO_FALTANTE.telefone)).toBe(true);
     // o pull já trouxe a lista nova: a correção do item parado pede o telefone e, preenchido, segue com o mesmo id
-    expect(await t.obrigatorios()).toEqual(['razao_social', 'documento', 'telefone']);
+    expect(camposSemDocumento(await t.obrigatorios())).toEqual(['razao_social', 'telefone']);
     const c = (await t.correcao())!;
     expect(c.base.revisao_base).toBeNull();
     expect((await t.salvar(c.valores, ID, c.base)).ok).toBe(false);
@@ -426,17 +430,24 @@ describe('v1.0.30 pré-cadastro no Campo: lista única de obrigatórios (RN-CORE
       id: ID,
     });
     expect(await t.sincronizar(), t.motor.estado().erro ?? '').toBe(true);
-    expect(t.vivos().map((g) => [g.p.id, g.p.telefone, g.revisao])).toEqual([[ID, '92999990000', 1]]);
+    expect(t.vivos().map((g) => [g.p.id, g.p.razao_social, g.p.documento, g.p.telefone, g.revisao])).toEqual([
+      [ID, VALORES.razao_social, '11222333000181', '92999990000', 1],
+    ]);
   });
 });
 
 describe('v1.0.30 pré-cadastro no Campo: offline → fila → ERP (motor real)', () => {
-  it('RN-CORE-79: CNPJ com dígito verificador errado não entra na fila; CPF válido entra', async () => {
+  it('RN-CORE-79: CPF ou CNPJ com dígito verificador errado não entra na fila; CPF válido entra', async () => {
     const t = montar();
     await t.sincronizar();
-    const r = await t.salvar({ ...VALORES, documento: '11.222.333/0001-82' });
-    expect(r).toEqual({ ok: false, erros: expect.objectContaining({ documento: 'CNPJ inválido' }) });
-    expect(t.motor.estado().fila).toEqual([]);
+    for (const [documento, mensagem] of [
+      ['11.222.333/0001-82', 'CNPJ inválido'],
+      ['529.982.247-26', 'CPF inválido'],
+    ] as const) {
+      const r = await t.salvar({ ...VALORES, documento });
+      expect(r).toEqual({ ok: false, erros: expect.objectContaining({ documento: mensagem }) });
+      expect(t.motor.estado().fila).toEqual([]);
+    }
     expect((await t.salvar({ ...VALORES, documento: '529.982.247-25' }, U(2))).ok).toBe(true);
   });
 
