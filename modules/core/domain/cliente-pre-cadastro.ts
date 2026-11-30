@@ -1,6 +1,6 @@
 /**
  * RN-CORE-78 e RN-CORE-79: pré-cadastro de cliente (o FDV só pré-cadastra; o ERP aprova). Funções puras; a API revalida.
- * Razão social e CPF/CNPJ são sempre obrigatórios; a empresa marca os demais em Parâmetros.
+ * Razão social é obrigatória; o CPF/CNPJ pode ficar vazio (cadastro incompleto, RN-CORE-17) e, preenchido, precisa ser válido. A empresa marca os demais em Parâmetros.
  */
 import { mascararDadoPessoal } from '@macuxi/comum';
 import {
