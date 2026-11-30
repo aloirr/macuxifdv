@@ -40,11 +40,13 @@ describe('AvisoDeSessao (web)', () => {
   it('inatividade: relógio em destaque e "Continuar" com o foco, à esquerda', () => {
     const { caixa, aoContinuar } = montar('inatividade');
     expect(achar(caixa, 'aviso-sessao.relogio')?.props.children).toBe('1:59');
+    // MC-2101 (manual §5.2): a contagem é ênfase, 600; o 700 fica com o título
+    expect(String(achar(caixa, 'aviso-sessao.relogio')?.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['font-semibold', 'tabular-nums']));
     const b = achar(caixa, 'aviso-sessao.continuar') as No;
     expect(b.props.children).toBe('Continuar');
     expect(b.props.autoFocus).toBe(true);
     expect(b.props.variant).toBe('primary');
-    expect(String(b.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'sm:w-auto', 'sm:min-w-[160px]']));
+    expect(String(b.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'max-sm:h-11', 'sm:w-auto', 'sm:min-w-[160px]']));
     (b.props.onClick as () => void)();
     expect(aoContinuar).toHaveBeenCalledTimes(1);
   });

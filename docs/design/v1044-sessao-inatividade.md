@@ -11,7 +11,7 @@
   (`role="alertdialog"`, modal), sobre véu; a partir de 640 px, cartão de 400 px centrado; abaixo disso, folha que sobe de
   baixo (como o `Dialog` do BKO). **Não fecha clicando fora.** Atende ao WCAG 2.2.1 (avisar antes do fim e deixar estender com
   uma ação simples).
-- **Com contagem regressiva**, "m:ss", em negrito, com algarismos de largura fixa (o texto não dança), atualizada a cada
+- **Com contagem regressiva**, "m:ss", em 600 (ênfase, manual §5.2; MC-2101), com algarismos de largura fixa (o texto não dança), atualizada a cada
   segundo. A pessoa sabe se dá tempo de terminar o que faz. O leitor de tela ouve a frase **uma vez, ao abrir**, por extenso
   ("Ela termina em 1 minuto e 59 segundos por falta de uso."); o relógio na tela não é anunciado a cada segundo.
 - **Um botão só**, na barra de baixo do diálogo, **à esquerda** (regra 12): "Continuar" (inatividade) ou "Entendi" (teto). O
@@ -31,7 +31,7 @@ Aparece quando o `avisoDeExpiracao` do SDK diz `mostrar` (2 min antes da menor d
 | PNG | `bko-aviso-inatividade-1366.png`, `bko-aviso-inatividade-390.png` | `bko-aviso-teto-1366.png` |
 
 Medidas (iguais ao `Dialog` do BKO): título 20/28 bold `ink`; texto 15/22 `ink`; ícone de relógio 22 px em `warning`
-(`#7A4F00`) à esquerda do título; respiro 20; botão 42 de altura, mínimo 160 px (largura toda na folha abaixo de 640 px); véu
+(`#7A4F00`) à esquerda do título; respiro 20; botão 42 de altura, mínimo 160 px (na folha abaixo de 640 px, largura toda e 44 de altura, alvo de toque, MC-2100); véu
 `ink` a 45%; `z` acima de qualquer outro diálogo (o aviso vence um popup aberto).
 
 Comportamento (para o `engenheiro-apps`):

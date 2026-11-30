@@ -63,7 +63,7 @@ export function AvisoDeSessao({
             </h2>
             <p aria-hidden="true" data-testid={`${testId}.texto`} className="m-0 text-[15px] leading-[22px] text-ink">
               {antes}
-              <strong data-testid={`${testId}.relogio`} className="font-bold tabular-nums">
+              <strong data-testid={`${testId}.relogio`} className="font-semibold tabular-nums">
                 {c.texto.match(/\d+:\d{2}/)?.[0]}
               </strong>
               {depois}
@@ -80,7 +80,7 @@ export function AvisoDeSessao({
             data-testid={`${testId}.${c.botao.acao}`}
             disabled={continuando}
             onClick={agir}
-            className="w-full sm:w-auto sm:min-w-[160px]"
+            className="w-full max-sm:h-11 sm:w-auto sm:min-w-[160px]"
           >
             {continuando ? TEXTOS_AVISO_DE_SESSAO.continuando : c.botao.rotulo}
           </Button>

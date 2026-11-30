@@ -58,10 +58,10 @@ html,body{margin:0;height:100%;background:var(--ground);color:var(--ink);font-fa
 .dialogo .cab svg{flex:none;margin-top:3px;color:var(--warning)}
 .dialogo h2{margin:0;font-size:20px;line-height:28px;font-weight:700}
 .dialogo p{margin:6px 0 0;font-size:15px;line-height:22px}
-.dialogo p b{font-variant-numeric:tabular-nums}
+.dialogo p b{font-variant-numeric:tabular-nums;font-weight:600}
 .dialogo .acoes{display:flex;padding:16px 20px 20px}
 .btn{height:42px;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;padding:0 18px;min-width:160px}
-.folha .btn{width:100%}
+.folha .btn{width:100%;height:44px}
 /* Entrar (BKO e portal) */
 .web{padding:64px 16px 0;display:flex;flex-direction:column;align-items:center;min-height:100vh}
 .web.estreito{padding-top:40px}
