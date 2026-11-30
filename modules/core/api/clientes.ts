@@ -17,12 +17,13 @@ import {
   type ClienteListaResposta,
   type HierarquiaEquipe,
 } from '../contracts';
-import { dataLocal, perfilVeRecusa, digitosDeBuscaDoDocumento, enderecoPadrao, listarEnderecosDoCliente, montarHierarquia, palavrasDaBusca, papelCompativel, recortarHierarquia, resumoCompras, resumoFinanceiro, sqlBuscaNormalizada } from '../domain';
+import { dataLocal, perfilVeRecusa, digitosDeBuscaDoDocumento, enderecoPadrao, listarEnderecosDoCliente, montarHierarquia, palavrasDaBusca, papelCompativel, recortarHierarquia, resumoCompras, resumoFinanceiro, sqlBuscaNormalizada, validarOperacao, type OperacaoDominio } from '../domain';
 import { randomUUID } from 'node:crypto';
 import { auditar } from './auditoria';
 import { registrarMovimentos } from './carteira-movimentos';
 import { carteiraDoEvento } from './rotas';
 import { lerHierarquiaDoTenant } from './hierarquia-leitura';
+import { lerPessoas, solicitanteDe } from './hierarquia-superior';
 import { usuarioVePedidos } from './promotor-pedidos';
 import { BASE, TABELAS_SYNC, comHoje } from './sync';
 
@@ -31,6 +32,16 @@ const IdParam = z.object({ id: Uuid });
 const LIMITE_PADRAO = 100;
 
 const naCarteira = (visiveis: ReadonlySet<string> | 'tenant', clienteId: string) => visiveis === 'tenant' || visiveis.has(clienteId);
+/** RN-CORE-90: vincular e desvincular 1 cliente seguem o mesmo escopo de acrescentar/retirar (equipe de quem opera e cliente na carteira dele). */
+async function conferirEscopoDaCarteira(ctx: ContextoBase & { usuario: Parameters<typeof solicitanteDe>[0]; carteira: () => Promise<ReadonlySet<string> | 'tenant'> }, db: Parameters<typeof lerPessoas>[0], op: OperacaoDominio, clienteId: string): Promise<void> {
+  const pessoas = await lerPessoas(db);
+  const erro = validarOperacao(op, { operador: solicitanteDe(ctx.usuario, pessoas), pessoas }).find((e) => e.codigo === 'CARTEIRA_FORA_DA_EQUIPE' || e.codigo === 'CARTEIRA_SEM_PERMISSAO');
+  const foraDoEscopo = !naCarteira(await ctx.carteira(), clienteId);
+  if (erro || foraDoEscopo) {
+    const msg = erro?.mensagem ?? 'Você só mexe na carteira de quem está na sua equipe.';
+    throw new ErroRegraNegocio('RN-CORE-90', msg, { erro: erro?.codigo ?? 'CARTEIRA_FORA_DA_EQUIPE', regra: 'RN-CORE-90' });
+  }
+}
 const naoEncontrado = () => new ErroNaoEncontrado('CLIENTE_NAO_ENCONTRADO', 'Cliente não encontrado na sua carteira. Atualize a lista e tente de novo.');
 
 function hojeDoTenant(ctx: ContextoBase): string {
@@ -239,6 +250,7 @@ export const rotasDeClientes: readonly RotaModulo[] = [
         if (!usuario.rows[0]) throw new ErroNaoEncontrado('USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado. Escolha um usuário da lista e tente de novo.');
         if (!papelCompativel(usuario.rows[0].perfil, c.papel))
           throw new ErroRegraNegocio('RN-CORE-04', `O papel "${c.papel}" não combina com o perfil do usuário (${usuario.rows[0].perfil}). Vincule vendedor a vendedor e promotor a promotor.`);
+        await conferirEscopoDaCarteira(ctx, db, { id: randomUUID(), tipo: 'acrescentar', papel: c.papel, para_usuario_id: c.usuario_id, clientes: { ids: [c.cliente_id] } }, c.cliente_id);
         const antes =
           (
             await db.query(
@@ -270,6 +282,8 @@ export const rotasDeClientes: readonly RotaModulo[] = [
     params: IdParam,
     executar: (ctx) =>
       ctx.comTenant(async (db, tx) => {
+        const atual = (await db.query<{ cliente_id: string; usuario_id: string; papel: 'vendedor' | 'promotor' }>('select cliente_id, usuario_id, papel from core.carteira where id = $1 and deleted_at is null', [ctx.params.id])).rows[0];
+        if (atual) await conferirEscopoDaCarteira(ctx, db, { id: randomUUID(), tipo: 'retirar', papel: atual.papel, de_usuario_id: atual.usuario_id, clientes: { ids: [atual.cliente_id] } }, atual.cliente_id);
         const r = await db.query<{ cliente_id: string; usuario_id: string; papel: 'vendedor' | 'promotor' }>('update core.carteira set deleted_at = now() where id = $1 and deleted_at is null returning cliente_id, usuario_id, papel', [ctx.params.id]);
         if (r.rowCount === 0) throw new ErroNaoEncontrado('CARTEIRA_NAO_ENCONTRADA', 'Vínculo da carteira não encontrado. Atualize a lista e tente de novo.');
         // RN-CORE-87: a saída entra no histórico e o cliente avisa os consumidores (Gestor, Catálogo)

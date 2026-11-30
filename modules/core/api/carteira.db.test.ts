@@ -216,6 +216,18 @@ describe.skipIf(semBanco())('Core T-0017 × Postgres: escopo da carteira, Client
     });
   });
 
+  describe('RN-CORE-90: PUT e DELETE da carteira de 1 cliente respeitam a equipe de quem opera', () => {
+    it('RN-CORE-90: supervisor não vincula nem desvincula quem está fora da equipe; admin e gerente (na equipe) podem', async () => {
+      const fora = { cliente_id: C.c1, usuario_id: U.vendedor2, papel: 'vendedor' };
+      await expect(chamar('PUT', 'carteira', supervisor, { corpo: fora })).rejects.toMatchObject({ detalhes: { erro: 'CARTEIRA_FORA_DA_EQUIPE' } });
+      const noAdmin = await chamar('PUT', 'carteira', admin, { corpo: fora });
+      await expect(chamar('DELETE', 'carteira/:id', supervisor, { params: { id: noAdmin.id } })).rejects.toMatchObject({ detalhes: { erro: 'CARTEIRA_FORA_DA_EQUIPE' } });
+      await chamar('DELETE', 'carteira/:id', admin, { params: { id: noAdmin.id } });
+      const naEquipe = await chamar('PUT', 'carteira', gerente, { corpo: { cliente_id: C.c2, usuario_id: U.vendedor1, papel: 'vendedor' } });
+      await chamar('DELETE', 'carteira/:id', gerente, { params: { id: naEquipe.id } });
+    });
+  });
+
   describe('Cliente 360 e lista (rotas /v1/core)', () => {
     it('RN-CORE-04: vendedor-1 abre a ficha de c1 com contatos, financeiro, títulos, histórico e resumos', async () => {
       const r = Cliente360Schema.parse(await chamar('GET', 'clientes/:id', vendedor1, { params: { id: C.c1 } }));
