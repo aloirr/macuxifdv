@@ -48,6 +48,27 @@ export const MiniaturaProdutoSchema = z.object({
 });
 export type MiniaturaProduto = z.infer<typeof MiniaturaProdutoSchema>;
 
+/** RN-CAT-23: fotos por produto (o mesmo teto da ordem do lote, RN-CAT-14). */
+export const FOTOS_PRODUTO_MAX = 99;
+/** Maior foto inteira que o aparelho baixa (o teto da foto do lote, ADR 0058). Acima disso, não baixa. */
+export const BYTES_MAX_FOTO_PRODUTO = 8 * 1024 * 1024;
+
+/**
+ * Uma foto da galeria no pull (T-0205, RN-CAT-23): só a referência; o aparelho baixa sob demanda.
+ * `versao` muda só quando a FOTO muda (outra mídia), nunca ao reordenar: reordenar não baixa nada de novo.
+ */
+export const FotoGaleriaSyncSchema = z.object({
+  midia_id: z.string().uuid(),
+  ordem: z.number().int().min(1).max(FOTOS_PRODUTO_MAX),
+  /** Miniatura 320 px (mesmo contrato da miniatura da principal; mesma regra de url). */
+  miniatura: MiniaturaProdutoSchema,
+  /** Foto inteira: `/v1/arquivos/<id>` (autenticada) ou https externa. */
+  url: z.string().min(1).max(2000).refine((u) => u.startsWith('/v1/arquivos/') || u.startsWith('https://'), 'url deve ser /v1/arquivos/<id> ou https'),
+  bytes_max: z.number().int().positive().max(BYTES_MAX_FOTO_PRODUTO),
+  versao: z.string().min(1).max(64),
+});
+export type FotoGaleriaSync = z.infer<typeof FotoGaleriaSyncSchema>;
+
 /** Conteúdo comercial da ficha (BKO, RF-CAT-07): texto, argumentos de venda, FAQ e destaque de campanha. */
 export const ProdutoConteudoSyncSchema = z.object({
   ...Base,
@@ -62,6 +83,8 @@ export const ProdutoConteudoSyncSchema = z.object({
   etiquetas: z.array(z.string().max(20)).max(4).optional(),
   /** Miniatura da foto principal (T-0097). Aditivo: ausente em APK/linha antiga; fora do teto vira null e não derruba a linha. */
   miniatura: MiniaturaProdutoSchema.nullish().catch(null),
+  /** RN-CAT-23 (T-0205): galeria na ordem. Aditivo: ausente em servidor antigo; inválida vira null e não derruba a linha. */
+  fotos: z.array(FotoGaleriaSyncSchema).max(FOTOS_PRODUTO_MAX).nullish().catch(null),
 });
 export type ProdutoConteudoSync = z.infer<typeof ProdutoConteudoSyncSchema>;
 

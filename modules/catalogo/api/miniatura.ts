@@ -9,7 +9,7 @@
  * chega ao aparelho (escreva SEMPRE por `definirFotosProduto`/`removerFotosProduto` — `definirFotoPrincipal`/`removerFotoPrincipal` delegam a elas —, que já tocam; um teste trava `insert/update` direto de `produto_midia` fora deste arquivo).
  */
 import type { TransacaoTenant } from '@macuxi/platform-sdk';
-import { BYTES_MAX_MINIATURA, EVENTO_FOTO_DEFINIDA, EVENTO_FOTO_REMOVIDA, LADO_MAX_MINIATURA_PX } from '../contracts';
+import { BYTES_MAX_FOTO_PRODUTO, BYTES_MAX_MINIATURA, EVENTO_FOTO_DEFINIDA, EVENTO_FOTO_REMOVIDA, LADO_MAX_MINIATURA_PX } from '../contracts';
 
 /** Prefixo da rota de arquivos da plataforma (`ROTA_ARQUIVOS` do SDK), relativa e autenticada. */
 export const PREFIXO_URL_ARQUIVO = '/v1/arquivos/';
@@ -43,6 +43,32 @@ export const SQL_MINIATURA_DO_CONTEUDO = `(
          and m.principal and m.tipo = 'foto' and m.deleted_at is null
        order by m.updated_at desc, m.id
        limit 1) as miniatura`;
+
+/** `versao` da foto da galeria: muda só quando a MÍDIA muda (outra foto), nunca ao reordenar (T-0205, RN-CAT-23). */
+const SQL_VERSAO_FOTO = `to_char(m.created_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS') || '-' || substr(m.id::text, 1, 8)`;
+
+/**
+ * Subconsulta escalar (JSON) da coluna `fotos` do pull de `produto_conteudo` (T-0205, RN-CAT-23): todas as fotos vivas do
+ * produto na ordem (`ordem >= 1`), só com as referências. Usa o índice `produto_midia_produto_ix (tenant_id, produto_id, ordem)`.
+ */
+export const SQL_FOTOS_DO_CONTEUDO = `(
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'midia_id', m.id,
+               'ordem', m.ordem,
+               'miniatura', jsonb_build_object(
+                 'arquivo_id', m.arquivo_id,
+                 'url', coalesce(m.url, '${PREFIXO_URL_ARQUIVO}' || m.arquivo_id::text || '${SUFIXO_URL_MINIATURA}'),
+                 'largura', ${LADO_MAX_MINIATURA_PX},
+                 'altura', ${LADO_MAX_MINIATURA_PX},
+                 'bytes_max', ${BYTES_MAX_MINIATURA},
+                 'versao', ${SQL_VERSAO_FOTO}),
+               'url', coalesce(m.url, '${PREFIXO_URL_ARQUIVO}' || m.arquivo_id::text),
+               'bytes_max', ${BYTES_MAX_FOTO_PRODUTO},
+               'versao', ${SQL_VERSAO_FOTO}) order by m.ordem, m.id), '[]'::jsonb)
+        from catalogo.produto_midia m
+       where m.tenant_id = catalogo.produto_conteudo.tenant_id
+         and m.produto_id = catalogo.produto_conteudo.produto_id
+         and m.tipo = 'foto' and m.ordem >= 1 and m.deleted_at is null) as fotos`;
 
 /**
  * Faz o `produto_conteudo` do produto avançar `updated_at` (cria a linha vazia se não existir) para o pull reenviar a
@@ -207,4 +233,65 @@ export async function definirFotoPrincipal(t: TransacaoFotos, tenantId: string, 
 /** Remove a foto principal viva (se houver) e toca o conteúdo na mesma transação. */
 export async function removerFotoPrincipal(t: TransacaoFotos, tenantId: string, produtoId: string, agora?: Date): Promise<void> {
   await removerFotosProduto(t, tenantId, produtoId, [1], agora);
+}
+
+// ---------- galeria (T-0205, RN-CAT-23) ----------
+
+/** Trava da galeria do produto até o fim da transação: BKO, outro analista e o lote não escrevem a ordem ao mesmo tempo. Parâmetros: `$1` tenant, `$2` produto. */
+export const SQL_TRAVAR_FOTOS_DO_PRODUTO = `select pg_advisory_xact_lock(hashtext('produto_fotos:' || $1::text || ':' || $2::text))`;
+
+export async function travarFotosDoProduto(db: ClienteSql, tenantId: string, produtoId: string): Promise<void> {
+  await db.query(SQL_TRAVAR_FOTOS_DO_PRODUTO, [tenantId, produtoId]);
+}
+
+/** Passo 1 da reordenação: tira todas as fotos vivas do índice único (ordem negativa, nenhuma principal). */
+export const SQL_REORDENAR_PASSO_1 = `update catalogo.produto_midia set ordem = -ordem, principal = false
+  where tenant_id = $1::uuid and produto_id = $2::uuid and tipo = 'foto' and ordem >= 1 and deleted_at is null`;
+/** Passo 2: as ordens finais; a de ordem 1 é a principal. */
+export const SQL_REORDENAR_PASSO_2 = `update catalogo.produto_midia m set ordem = n.ordem, principal = (n.ordem = 1)
+  from unnest($3::uuid[], $4::int[]) as n(id, ordem)
+  where m.tenant_id = $1::uuid and m.produto_id = $2::uuid and m.id = n.id and m.deleted_at is null`;
+export const SQL_FOTOS_COM_ORDEM_NEGATIVA = `select count(*)::int as n from catalogo.produto_midia
+  where tenant_id = $1::uuid and produto_id = $2::uuid and tipo = 'foto' and ordem < 0 and deleted_at is null`;
+
+/**
+ * Grava as ordens finais da galeria (1..n, a 1ª é a principal) em dois passos na mesma transação, porque o único
+ * `produto_midia_ordem_foto_uk` não é adiável (RN-CAT-23). `ordens` é o conjunto COMPLETO das fotos vivas (a rota já conferiu
+ * com `ordenarGaleria`/`renumerarAposRemocao`). Toca o conteúdo; não publica evento. Chamar com a trava `travarFotosDoProduto`.
+ */
+export async function reordenarFotosProduto(
+  t: Pick<TransacaoFotos, 'db'>,
+  tenantId: string,
+  produtoId: string,
+  ordens: readonly { midia_id: string; ordem: number }[],
+): Promise<void> {
+  await t.db.query(SQL_REORDENAR_PASSO_1, [tenantId, produtoId]);
+  if (ordens.length > 0) await t.db.query(SQL_REORDENAR_PASSO_2, [tenantId, produtoId, ordens.map((o) => o.midia_id), ordens.map((o) => o.ordem)]);
+  const sobra = (await t.db.query(SQL_FOTOS_COM_ORDEM_NEGATIVA, [tenantId, produtoId])) as { rows?: { n: number }[] };
+  if ((sobra.rows?.[0]?.n ?? 0) > 0) throw new Error('Reordenação deixou foto viva fora da lista: a transação volta.');
+  await tocarConteudoPelaMidia(t.db, tenantId, produtoId);
+}
+
+export const SQL_APOSENTAR_FOTO_POR_ID = `update catalogo.produto_midia set deleted_at = now()
+  where tenant_id = $1::uuid and produto_id = $2::uuid and id = $3::uuid and tipo = 'foto' and deleted_at is null
+  returning ordem`;
+
+/**
+ * Remove UMA foto da galeria pelo id (`catalogo.foto.removida@1`, `removida`), fecha a ordem das seguintes (`restantes` já
+ * renumerada por `renumerarAposRemocao`) e toca o conteúdo. Devolve `false` se a foto viva não existe mais.
+ */
+export async function removerFotoDaGaleria(
+  t: TransacaoFotos,
+  tenantId: string,
+  produtoId: string,
+  midiaId: string,
+  restantes: readonly { midia_id: string; ordem: number }[],
+  agora: Date = new Date(),
+): Promise<boolean> {
+  const r = (await t.db.query(SQL_APOSENTAR_FOTO_POR_ID, [tenantId, produtoId, midiaId])) as { rows?: { ordem: number }[] };
+  const linha = r.rows?.[0];
+  if (!linha) return false;
+  await t.publicar(EVENTO_FOTO_REMOVIDA, { midia_id: midiaId, produto_id: produtoId, ordem: linha.ordem, motivo: 'removida', ocorrido_em: agora.toISOString() }, produtoId);
+  await reordenarFotosProduto(t, tenantId, produtoId, restantes);
+  return true;
 }
