@@ -3,9 +3,18 @@
 -- T-0217); o número segue a ordem de merge (R-20261115-140000) e o gerente confirma. Dicionário: docs/banco/core.md ("0120").
 -- Teste: db/testes/conta-exclusao-pedido.db.test.ts (estático sempre; banco e up/down na sessão).
 --
--- Migração ADITIVA: uma tabela nova; nenhuma coluna, CHECK, RLS, grant ou função existente muda. Nenhuma função SECURITY
--- DEFINER nova (a rota pública resolve o tenant por plataforma.tenant_por_email e grava no contexto do tenant, como o login):
--- a lista das plataforma.sa_* e o kit do Conector não mudam.
+-- Migração ADITIVA: uma tabela nova e o DELETE da localização do usuário anonimizado (abaixo); nenhuma coluna, CHECK ou função
+-- existente muda. Nenhuma função SECURITY DEFINER nova (a rota pública resolve o tenant por plataforma.tenant_por_email e grava
+-- no contexto do tenant, como o login): a lista das plataforma.sa_* e o kit do Conector não mudam.
+--
+-- Localização do usuário anonimizado (RN-CORE-97 (e); desenho §3.7): a execução apaga de verdade core.ponto_trajeto (0089) e
+-- core.deslocamento_dia (0066), na transação do tenant, logo depois de zerar core.usuario. Menor privilégio escolhido:
+--   grant delete nas 2 ao macuxi_app + política RESTRITIVA so_anonimizado (for delete, to macuxi_app): a linha só sai se o
+--   usuário dela, no mesmo tenant, está inativo e sem senha (senha_hash e senha_temporaria_hash nulas) — o estado que a
+--   execução grava antes do DELETE. A isolamento_tenant (for all) já vale para o DELETE: outro tenant e sem contexto = 0 linhas.
+--   Sem SECURITY DEFINER: a função ignoraria a RLS (dono da migração) e teria de refazer o filtro do tenant à mão, e entraria
+--   na lista de funções privilegiadas; o grant + RLS mantém o isolamento no próprio Postgres. O expurgo (0089, worker) e o
+--   macuxi_manutencao não mudam (a restritiva é só do macuxi_app). DELETE que a política barra afeta 0 linhas (sem erro).
 --
 -- core.conta_exclusao_pedido — o pedido de exclusão da conta feito pelo próprio usuário (app, BKO logado ou página pública).
 --   Colunas comuns (id = UUID do aparelho ou da página web; tenant_id, created_at, updated_at, deleted_at, external_id), mais:
@@ -26,9 +35,10 @@
 --   macuxi_leitura; nenhuma coluna é sensível pelo nome). macuxi_app: select, insert, update; SEM delete (soft delete).
 --   Fora do sync (TABELAS_FORA_DO_SYNC): o app só envia pela outbox (entidade conta_exclusao) e nunca puxa as linhas.
 --
--- Caminho de volta: 0120_core_conta_exclusao_pedido.down.sql — APAGA core.conta_exclusao_pedido com os dados (os pedidos e as
--- decisões se perdem; os usuários já anonimizados continuam anonimizados, a anonimização é em core.usuario). Volte antes o código
--- do Core que lê ou grava a tabela (senão 42P01). Idempotente.
+-- Caminho de volta: 0120_core_conta_exclusao_pedido.down.sql — tira o DELETE e a so_anonimizado das 2 tabelas da localização e
+-- APAGA core.conta_exclusao_pedido com os dados (os pedidos e as decisões se perdem; os usuários já anonimizados continuam
+-- anonimizados e a localização já apagada não volta). Volte antes o código do Core que lê ou grava a tabela (senão 42P01) ou
+-- apaga a localização (senão 42501). Idempotente.
 
 create table core.conta_exclusao_pedido (
   id             uuid primary key default gen_random_uuid(),
@@ -71,3 +81,15 @@ create policy manutencao on core.conta_exclusao_pedido for all to macuxi_manuten
 grant select, insert, update on core.conta_exclusao_pedido to macuxi_app;
 grant select on core.conta_exclusao_pedido to macuxi_leitura;
 create policy leitura on core.conta_exclusao_pedido for select to macuxi_leitura using (tenant_id = plataforma.tenant_atual());
+
+-- Localização do usuário anonimizado (RN-CORE-97 (e)): DELETE só do macuxi_app, só no tenant e só de usuário inativo e sem senha
+create policy so_anonimizado on core.ponto_trajeto as restrictive for delete to macuxi_app
+  using (exists (select 1 from core.usuario u
+                  where u.tenant_id = ponto_trajeto.tenant_id and u.id = ponto_trajeto.usuario_id
+                    and not u.ativo and u.senha_hash is null and u.senha_temporaria_hash is null));
+grant delete on core.ponto_trajeto to macuxi_app;
+create policy so_anonimizado on core.deslocamento_dia as restrictive for delete to macuxi_app
+  using (exists (select 1 from core.usuario u
+                  where u.tenant_id = deslocamento_dia.tenant_id and u.id = deslocamento_dia.usuario_id
+                    and not u.ativo and u.senha_hash is null and u.senha_temporaria_hash is null));
+grant delete on core.deslocamento_dia to macuxi_app;

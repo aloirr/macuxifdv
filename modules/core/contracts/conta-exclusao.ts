@@ -17,6 +17,9 @@ export type SituacaoContaExclusao = (typeof SITUACOES_CONTA_EXCLUSAO)[number];
 /** Motivo da recusa (CHECK conta_exclusao_pedido_motivo_recusa): 10 a 500 caracteres depois do `btrim`. */
 export const MOTIVO_RECUSA_MIN = 10;
 export const MOTIVO_RECUSA_MAX = 500;
+/** Texto único do motivo da recusa (contrato, domain e BKO). */
+export const MENSAGEM_MOTIVO_CURTO = `Escreva o motivo com pelo menos ${MOTIVO_RECUSA_MIN} letras.`;
+export const MENSAGEM_MOTIVO_LONGO = `Escreva o motivo com até ${MOTIVO_RECUSA_MAX} letras.`;
 
 /** Ações do manifesto (RN-CORE-97). */
 export const ACAO_CONTA_EXCLUSAO_PEDIR = 'conta_exclusao.pedir';
@@ -66,8 +69,8 @@ export const RecusarExclusaoContaSchema = z
     motivo: z
       .string()
       .trim()
-      .min(MOTIVO_RECUSA_MIN, `Escreva o motivo com pelo menos ${MOTIVO_RECUSA_MIN} letras.`)
-      .max(MOTIVO_RECUSA_MAX, `Escreva o motivo com até ${MOTIVO_RECUSA_MAX} letras.`),
+      .min(MOTIVO_RECUSA_MIN, MENSAGEM_MOTIVO_CURTO)
+      .max(MOTIVO_RECUSA_MAX, MENSAGEM_MOTIVO_LONGO),
   })
   .strict();
 export type RecusarExclusaoConta = z.infer<typeof RecusarExclusaoContaSchema>;
@@ -79,12 +82,18 @@ export type DecisaoExclusaoConta = z.infer<typeof DecisaoExclusaoContaSchema>;
 /** Código do 422 de regra (decisão única, único administrador, usuário anonimizado). */
 export const CODIGO_RN_CORE_97 = 'RN-CORE-97';
 
-/** Textos das telas (app e BKO); a redação final é do designer-ux. */
+/**
+ * Textos únicos da exclusão de conta (app, BKO e página pública `/excluir-conta`, que importa daqui). Ordem na tela: título,
+ * `apagado`, `guardaLegal`, (e-mail e senha na página), botão. Redação do designer-ux (`docs/design/loja-play/revisao-ux-T-0221.md` §1).
+ */
 export const TEXTOS_EXCLUSAO_CONTA = {
   menu: 'Excluir minha conta',
-  guardaLegal: 'Pedidos, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal.',
+  apagado: 'Seu acesso é desativado e seus dados pessoais são apagados: nome, e-mail, telefone, documento, endereços, foto e localização.',
+  guardaLegal: 'Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.',
   confirmar: 'Pedir exclusão da conta',
-  enviado: 'Pedido enviado ao administrador da sua empresa',
+  /** Só no app: o pedido está no aparelho e ainda não chegou ao servidor. */
+  naFila: 'Pedido na fila. Sai quando houver sinal.',
+  enviado: 'Pedido enviado ao administrador da sua empresa.',
   unicoAdmin: 'Antes de excluir sua conta, defina outro administrador.',
 } as const;
 

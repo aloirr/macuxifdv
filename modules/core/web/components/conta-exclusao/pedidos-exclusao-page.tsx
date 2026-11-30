@@ -8,9 +8,8 @@ import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Badge, Button, Dialog, ErrorBlock, FilterBar, LoadingBlock, Notice, PageHeader, Panel, SelectField, td, th, TableScroll } from '@macuxi/ui/web';
 import { ListaPedidosExclusaoRespostaSchema, MOTIVO_RECUSA_MAX, TEXTOS_EXCLUSAO_CONTA, type PedidoExclusaoItem } from '../../../contracts';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
-import { csvDePedidos, problemaDoMotivo, quandoEmPortugues, ROTULO_ORIGEM, ROTULO_SITUACAO, situacaoDaUrl } from '../../lib/pedidos-exclusao';
-
-const FUSO_PADRAO = 'America/Manaus';
+import { useMe } from '../../lib/queries';
+import { csvDePedidos, problemaDoMotivo, quandoEmPortugues, rotuloDoPerfilDoPedido, ROTULO_ORIGEM, ROTULO_SITUACAO, situacaoDaUrl } from '../../lib/pedidos-exclusao';
 
 type Decisao = { pedido: PedidoExclusaoItem; acao: 'executar' | 'recusar' };
 
@@ -28,6 +27,8 @@ function PedidosConteudo() {
   const [decisao, setDecisao] = useState<Decisao | null>(null);
   const [motivo, setMotivo] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
+  const [erroDecisao, setErroDecisao] = useState<string | null>(null);
+  const fuso = useMe().data.tenant.timezone;
 
   const situacao = situacaoDaUrl(params.get('situacao'));
 
@@ -39,18 +40,19 @@ function PedidosConteudo() {
   const fechar = () => {
     setDecisao(null);
     setMotivo('');
+    setErroDecisao(null);
   };
 
   const decidir = useMutation({
     mutationFn: async (d: Decisao) => api(`/core/conta/exclusao/pedidos/${d.pedido.id}/${d.acao}`, { method: 'POST', body: d.acao === 'recusar' ? { motivo: motivo.trim() } : {} }),
     onSuccess: async (_r, d) => {
       fechar();
-      setAviso(d.acao === 'executar' ? 'Conta excluída. O usuário já não consegue entrar.' : 'Pedido recusado. O usuário recebe o motivo.');
+      setAviso(d.acao === 'executar' ? 'Conta excluída.' : 'Pedido recusado.');
       await qc.invalidateQueries({ queryKey: ['core', 'conta-exclusao'] });
     },
+    // o diálogo fica aberto com o erro dentro dele (o motivo digitado não se perde)
     onError: async (e) => {
-      fechar();
-      setAviso(errorMessage(e));
+      setErroDecisao(errorMessage(e));
       await qc.invalidateQueries({ queryKey: ['core', 'conta-exclusao'] });
     },
   });
@@ -71,9 +73,8 @@ function PedidosConteudo() {
     <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="pedidos-exclusao.tela">
       <PageHeader
         title="Pedidos de exclusão de conta"
-        subtitle="Usuários que pediram para excluir a própria conta."
         actions={
-          <Button onClick={() => downloadBlob(new Blob([csvDePedidos(itens, FUSO_PADRAO)], { type: 'text/csv;charset=utf-8' }), 'pedidos-exclusao.csv')} disabled={itens.length === 0} data-testid="pedidos-exclusao.exportar-csv">
+          <Button onClick={() => downloadBlob(new Blob([csvDePedidos(itens, fuso)], { type: 'text/csv;charset=utf-8' }), 'pedidos-exclusao.csv')} disabled={itens.length === 0} data-testid="pedidos-exclusao.exportar-csv">
             Exportar CSV
           </Button>
         }
@@ -123,9 +124,9 @@ function PedidosConteudo() {
                       {p.nome}
                       <div className="text-[12px] text-ink-2">{p.email}</div>
                     </td>
-                    <td className={td}>{p.perfil}</td>
+                    <td className={td}>{rotuloDoPerfilDoPedido(p.perfil)}</td>
                     <td className={td}>{ROTULO_ORIGEM[p.origem]}</td>
-                    <td className={td}>{quandoEmPortugues(p.pedida_em, FUSO_PADRAO)}</td>
+                    <td className={td}>{quandoEmPortugues(p.pedida_em, fuso)}</td>
                     <td className={td}>
                       <Badge tone={p.situacao === 'executada' ? 'danger' : p.situacao === 'recusada' ? 'neutral' : 'warning'}>{ROTULO_SITUACAO[p.situacao]}</Badge>
                       {p.motivo_recusa && <div className="text-[12px] text-ink-2">{p.motivo_recusa}</div>}
@@ -142,7 +143,7 @@ function PedidosConteudo() {
                             }}
                             className="h-[44px] min-w-[96px] rounded-xl border border-field bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-ground"
                           >
-                            Executar
+                            Excluir conta
                           </button>
                           <button
                             type="button"
@@ -188,6 +189,11 @@ function PedidosConteudo() {
               {TEXTOS_EXCLUSAO_CONTA.guardaLegal}
             </p>
           </div>
+        )}
+        {erroDecisao && (
+          <p role="alert" className="m-0 mt-2 text-[13px] text-danger" data-testid="pedidos-exclusao.erro">
+            {erroDecisao}
+          </p>
         )}
         {decisao?.acao === 'recusar' && (
           <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">

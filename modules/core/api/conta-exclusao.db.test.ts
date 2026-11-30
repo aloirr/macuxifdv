@@ -4,7 +4,8 @@
  * (decisão única, 422), execução (login desativado, sessões revogadas, localização e aparelhos apagados, dados pessoais anonimizados,
  * o que fica) e recusa (motivo ao usuário). Multi-tenant: o admin de A não vê nem decide pedido de B. Pula sem Postgres.
  * Os usuários são descartáveis (faixa `0e9c0000`): os da fixture não mudam. O DELETE de `ponto_trajeto` e `deslocamento_dia` pelo
- * `macuxi_app` é concedido aqui, só na sessão do teste (a migração do banco-dados ainda não o concede: ver a entrega da T-0221).
+ * `macuxi_app` vem da migração 0120 (grant + política restritiva `so_anonimizado`): só apaga se o usuário já está zerado
+ * (ativo=false, sem senha), então a ordem ZERAR_USUARIO -> DELETE é obrigatória (RN-CORE-97 e).
  */
 import { semBanco } from '@macuxi/db/teste/estado';
 import type { ItemPush, UsuarioAutenticado } from '@macuxi/platform-sdk';
@@ -65,7 +66,6 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
   beforeAll(async () => {
     await amb.abrir();
     await limpar();
-    await amb.limpar('grant delete on core.ponto_trajeto, core.deslocamento_dia to macuxi_app');
     // A: vendedores 1 e 2, promotor 3, gerente 4, segundo admin 5; B: vendedor 10
     await criarUsuario(1, 'vendedor');
     await criarUsuario(2, 'vendedor');
@@ -163,6 +163,8 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
 
   it('RN-CORE-97 (e) e (f): executar desativa o login, encerra as sessões, apaga localização e aparelhos e anonimiza; o vínculo com o ERP fica', async () => {
     const antes = await usuarioDe(id(1));
+    expect((await linhasDe('core.ponto_trajeto', id(1))).length).toBeGreaterThan(0);
+    expect((await linhasDe('core.deslocamento_dia', id(1))).length).toBeGreaterThan(0);
     const r = await amb.chamar(rotasDeContaExclusao, ...EXECUTAR, admin, { params: { id: id(11) } });
     expect(r).toMatchObject({ id: id(11), situacao: 'executada' });
 
@@ -210,10 +212,17 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
     expect(a.rows.every((x) => x.usuario_id === U.admin)).toBe(true);
   });
 
+  it('RN-CORE-97 (e): a ordem é ZERAR_USUARIO antes dos DELETEs; a política so_anonimizado barra o DELETE de quem ainda está ativo (0 linhas, sem erro)', async () => {
+    const r = await amb.noTenant(A.tenantId, async (db) => (await db.query('delete from core.ponto_trajeto where usuario_id = $1', [id(2)])).rowCount);
+    expect(r).toBe(0);
+    expect(await linhasDe('core.ponto_trajeto', id(2))).toHaveLength(1);
+  });
+
   it('RN-CORE-97 (a): a conta anonimizada não pede de novo e a execução não mexe nas outras contas', async () => {
     await expect(amb.chamar(rotasDeContaExclusao, ...PEDIR, como(1, 'vendedor'), { corpo: { id: id(13) } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-97' });
     expect(await usuarioDe(id(2))).toMatchObject({ nome: 'Pessoa 2 Silva', ativo: true, telefone: '92999990000' });
     expect(await linhasDe('core.ponto_trajeto', id(2))).toHaveLength(1);
+    expect(await linhasDe('core.deslocamento_dia', id(2))).toHaveLength(1);
     expect(await usuarioDe(id(10), B.tenantId)).toMatchObject({ ativo: true });
   });
 });

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
 
 import { TEXTOS_EXCLUSAO_CONTA } from '../../contracts';
-import { CHAVE_PEDIDO_EXCLUSAO, estadoDoPedido, itemDoPedidoDeExclusao, podePedirExclusao, type PedidoGuardado } from '../lib/conta-exclusao';
+import { CHAVE_PEDIDO_EXCLUSAO, estadoDoPedido, itemDoPedidoDeExclusao, podePedirExclusao, podeTentarDeNovo, textoDoPedido, type PedidoGuardado } from '../lib/conta-exclusao';
 
 export function TelaExcluirConta() {
   const { motor, estado } = useMotorSync();
@@ -43,7 +43,7 @@ export function TelaExcluirConta() {
       setGuardado(pedido);
       void motor.sincronizar();
     } catch {
-      setErro('Não foi possível guardar o pedido neste aparelho. Toque em Pedir exclusão da conta de novo.');
+      setErro('Não foi possível guardar o pedido neste aparelho. Tente de novo.');
     } finally {
       setEnviando(false);
     }
@@ -51,9 +51,16 @@ export function TelaExcluirConta() {
 
   return (
     <Screen testID="excluir-conta.tela" cabecalho={{ titulo: TEXTOS_EXCLUSAO_CONTA.menu, voltar: { label: 'Perfil', fallback: '/profile' } }}>
-      <Text style={t.body} testID="excluir-conta.guarda-legal">
-        {TEXTOS_EXCLUSAO_CONTA.guardaLegal}
-      </Text>
+      {podePedirExclusao(situacao) ? (
+        <>
+          <Text style={t.body} testID="excluir-conta.apagado">
+            {TEXTOS_EXCLUSAO_CONTA.apagado}
+          </Text>
+          <Text style={t.body} testID="excluir-conta.guarda-legal">
+            {TEXTOS_EXCLUSAO_CONTA.guardaLegal}
+          </Text>
+        </>
+      ) : null}
 
       {erro ? (
         <Banner tone="danger" testID="excluir-conta.erro">
@@ -66,13 +73,11 @@ export function TelaExcluirConta() {
           <Banner tone="danger" testID="excluir-conta.recusado">
             {situacao.mensagem}
           </Banner>
-          <Botao testID="excluir-conta.tentar-de-novo" nivel="secundario" alto rotulo="Tentar de novo" onPress={() => void motor?.sincronizar()} />
+          {podeTentarDeNovo(situacao) ? <Botao testID="excluir-conta.tentar-de-novo" nivel="secundario" alto rotulo="Tentar de novo" onPress={() => void motor?.sincronizar()} /> : null}
         </>
       ) : null}
 
-      {situacao.tipo === 'na_fila' || situacao.tipo === 'enviado' ? (
-        <Banner testID="excluir-conta.enviado">{TEXTOS_EXCLUSAO_CONTA.enviado}</Banner>
-      ) : null}
+      {textoDoPedido(situacao) ? <Banner testID="excluir-conta.enviado">{textoDoPedido(situacao)}</Banner> : null}
 
       {podePedirExclusao(situacao) ? (
         <Botao testID="excluir-conta.confirmar" nivel="perigo" alto rotulo={TEXTOS_EXCLUSAO_CONTA.confirmar} ocupado={enviando} onPress={() => void pedir()} />

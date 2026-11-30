@@ -2,7 +2,7 @@
  * Exclusão da conta pedida pelo próprio usuário (RN-CORE-97; T-0221, ADR 0088; LGPD art. 18, VI). Funções puras: quem pede,
  * quem decide, o que a execução apaga ou guarda e a regra do usuário anonimizado. A API sempre revalida e grava.
  */
-import { CODIGO_RN_CORE_97, MOTIVO_RECUSA_MAX, MOTIVO_RECUSA_MIN, TEXTOS_EXCLUSAO_CONTA, type SituacaoContaExclusao } from '../contracts/conta-exclusao';
+import { CODIGO_RN_CORE_97, MENSAGEM_MOTIVO_CURTO, MENSAGEM_MOTIVO_LONGO, MOTIVO_RECUSA_MAX, MOTIVO_RECUSA_MIN, TEXTOS_EXCLUSAO_CONTA, type SituacaoContaExclusao } from '../contracts/conta-exclusao';
 
 /** Domínio reservado (RFC 2606) do e-mail das contas anonimizadas: nunca recebe mensagem e fica fora de qualquer e-mail real. */
 const DOMINIO_ANONIMIZADO = 'excluido.invalid';
@@ -84,9 +84,8 @@ export function decidirDecisaoDaExclusao(e: {
   }
   if (e.acao === 'executar') return { ok: true, situacao: 'executada', motivo: null };
   const motivo = (e.motivo ?? '').trim();
-  if (motivo.length < MOTIVO_RECUSA_MIN || motivo.length > MOTIVO_RECUSA_MAX) {
-    return { ok: false, status: 422, codigo: CODIGO_RN_CORE_97, mensagem: `Escreva o motivo da recusa com ${MOTIVO_RECUSA_MIN} a ${MOTIVO_RECUSA_MAX} letras.` };
-  }
+  if (motivo.length < MOTIVO_RECUSA_MIN) return { ok: false, status: 422, codigo: CODIGO_RN_CORE_97, mensagem: MENSAGEM_MOTIVO_CURTO };
+  if (motivo.length > MOTIVO_RECUSA_MAX) return { ok: false, status: 422, codigo: CODIGO_RN_CORE_97, mensagem: MENSAGEM_MOTIVO_LONGO };
   return { ok: true, situacao: 'recusada', motivo };
 }
 

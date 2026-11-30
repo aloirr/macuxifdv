@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PedidoExclusaoItem } from '../../contracts';
+import { MENSAGEM_MOTIVO_CURTO, MENSAGEM_MOTIVO_LONGO, type PedidoExclusaoItem } from '../../contracts';
 import { csvDePedidos, problemaDoMotivo, situacaoDaUrl } from './pedidos-exclusao';
 
 const item: PedidoExclusaoItem = {
@@ -27,10 +27,14 @@ describe('RN-CORE-97 (c): lista de pedidos de exclusão no BKO', () => {
     expect(problemaDoMotivo('x'.repeat(501))).toMatch(/até 500/);
     expect(problemaDoMotivo('Há pedido em aberto')).toBeNull();
   });
+  it('RN-CORE-97 (c): a mensagem do motivo é a do contrato (Zod), a mesma da API', () => {
+    expect(problemaDoMotivo('curto')).toBe(MENSAGEM_MOTIVO_CURTO);
+    expect(problemaDoMotivo('x'.repeat(501))).toBe(MENSAGEM_MOTIVO_LONGO);
+  });
   it('RN-CORE-97 (c): o CSV sai com ponto e vírgula, no fuso do tenant', () => {
     const csv = csvDePedidos([item], 'America/Manaus');
     expect(csv).toContain('"Usuário";"E-mail";"Perfil";"Origem";"Situação";"Pedido em";"Decidido em";"Motivo da recusa"');
-    expect(csv).toContain('"Maria";"maria@empresa.com";"vendedor";"Página pública";"Recusada";');
+    expect(csv).toContain('"Maria";"maria@empresa.com";"Vendedor";"Página pública";"Recusada";');
     expect(csv).toContain('Há pedido em aberto');
   });
 });

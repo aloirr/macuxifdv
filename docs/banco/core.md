@@ -1221,7 +1221,7 @@ Desenho `docs/desenho/tracking.md` §5.1 e §5.4; retenção aprovada em 16/11 (
 
 | Tabela | Colunas próprias | Regras | App | Sync |
 |---|---|---|---|---|
-| `core.ponto_trajeto` | `usuario_id`, `aparelho_id` (FK `core.dispositivo`, nula), `capturado_em`, `latitude`/`longitude` `numeric(9,6)`, `precisao_m` integer, `velocidade_ms` `numeric(6,2)` | faixas de coordenada; precisão e velocidade ≥ 0; id do aparelho (`on conflict (id) do nothing`); índices `(tenant_id, usuario_id, capturado_em)` e `(capturado_em)` | select, insert | fora (só envio) |
+| `core.ponto_trajeto` | `usuario_id`, `aparelho_id` (FK `core.dispositivo`, nula), `capturado_em`, `latitude`/`longitude` `numeric(9,6)`, `precisao_m` integer, `velocidade_ms` `numeric(6,2)` | faixas de coordenada; precisão e velocidade ≥ 0; id do aparelho (`on conflict (id) do nothing`); índices `(tenant_id, usuario_id, capturado_em)` e `(capturado_em)` | select, insert (delete só do usuário anonimizado, 0120) | fora (só envio) |
 | `core.ausencia_usuario` | `usuario_id`, `de`, `ate` (dias no fuso do tenant) | `de <= ate`; cancelar = `deleted_at` | select, insert, update | pull do usuário |
 
 - Nenhum `DELETE` para o app. Nenhuma das 2 tem grant ou política para o `macuxi_leitura` (`TABELAS_SEM_LEITURA`, ADR 0061 item 7).
@@ -1560,8 +1560,8 @@ o login) é do domain do Core (`estadoDaSessaoWeb`); o banco só guarda os tempo
 
 ## 0120 — pedido de exclusão da conta pelo próprio usuário (`0120_core_conta_exclusao_pedido`; T-0221, ADR 0088, RN-CORE-97)
 Número **provisório** (o main está na 0114; os branches da T-0214 e da T-0217 usam 0115 a 0119): segue a ordem de merge e o
-gerente confirma. Desenho: `docs/desenho/T-0221.md` §3.5 e §3.8. Migração aditiva: uma tabela nova, nenhuma função `SECURITY
-DEFINER` (a lista das `sa_*` e o kit do Conector não mudam).
+gerente confirma. Desenho: `docs/desenho/T-0221.md` §3.5, §3.7 e §3.8. Migração aditiva: uma tabela nova e o DELETE da
+localização do usuário anonimizado; nenhuma função `SECURITY DEFINER` (a lista das `sa_*` e o kit do Conector não mudam).
 
 ### `core.conta_exclusao_pedido` (nova; fora do sync)
 | Coluna | Tipo | Regra |
@@ -1585,7 +1585,17 @@ Mais as colunas comuns (`tenant_id`, `created_at`, `updated_at`, `deleted_at`, `
   `macuxi_app`: select, insert e update; **sem DELETE físico**. Worker e portal sem acesso.
 - **Fora do sync:** o app só envia pela outbox; o BKO lê online.
 - **Zerar a empresa (0100):** a tabela entra sozinha, em soft delete, como as outras do tenant.
-- **Volta:** o down apaga a tabela com os dados (pedidos e decisões); a anonimização já feita em `core.usuario` fica.
+- **Localização do usuário anonimizado (RN-CORE-97 e; §3.7):** a execução apaga de verdade `core.ponto_trajeto` e
+  `core.deslocamento_dia` do usuário, na transação do tenant, **depois** de zerar `core.usuario`. A 0120 dá `grant delete` nas
+  2 ao `macuxi_app` e cria em cada uma a política **restritiva** `so_anonimizado` (`for delete to macuxi_app`): a linha só sai
+  se o usuário dela, no mesmo tenant, está com `ativo = false`, `senha_hash` e `senha_temporaria_hash` nulas. A
+  `isolamento_tenant` (`for all`) já cobre o DELETE: outro tenant ou sem contexto apaga 0 linhas. Linha barrada pela política
+  não dá erro: o DELETE afeta 0 linhas. Escolha do menor privilégio: grant + RLS em vez de função `SECURITY DEFINER` (que
+  ignoraria a RLS, refaria o filtro do tenant à mão e entraria na lista das funções privilegiadas). Índices do DELETE por
+  usuário: `ponto_trajeto_usuario_capturado_ix` e `deslocamento_dia_usuario_sync_ix` (prefixo `tenant_id, usuario_id`).
+  O expurgo (0089, worker) e o `macuxi_manutencao` não mudam; `macuxi_leitura`, worker e portal continuam sem DELETE.
+- **Volta:** o down tira o DELETE e a `so_anonimizado` das 2 tabelas da localização (a localização já apagada não volta) e
+  apaga a tabela com os dados (pedidos e decisões); a anonimização já feita em `core.usuario` fica.
 - **Drizzle:** `contaExclusaoPedido`, `ORIGENS_CONTA_EXCLUSAO_BANCO` e `SITUACOES_CONTA_EXCLUSAO_BANCO` em
   `modules/core/db/nuvem.ts`. Fixture dois-tenants: grupo 0x9e (`EXCLUSOES_CONTA_FIXTURE`). Teste:
   `db/testes/conta-exclusao-pedido.db.test.ts`.

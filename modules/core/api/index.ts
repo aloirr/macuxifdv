@@ -186,3 +186,5 @@ export { gerarSenhaTemporaria } from '../domain/acesso-senha';
 
 /** T-0221 (RN-CORE-97): serviço do pedido de exclusão da conta, chamado também pela rota pública do `apps/api` (e-mail e senha). */
 export { registrarPedidoDeExclusao, type EntradaDoPedido } from './conta-exclusao';
+/** T-0221 (RN-CORE-97 a): serviço único da rota pública (empresa pelo e-mail, senha do login, estado do usuário, pedido). */
+export { pedirExclusaoPublica, type DepsPedidoPublico, type EntradaPedidoPublico, type ResultadoPedidoPublico } from './conta-exclusao-publica';
