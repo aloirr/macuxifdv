@@ -39,3 +39,5 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0218: QR code da URL na janela do link de download (QrCodigo, matrizDoQr, caminhoDoQr, MARGEM_DO_QR)
+export * from './qr-codigo';
