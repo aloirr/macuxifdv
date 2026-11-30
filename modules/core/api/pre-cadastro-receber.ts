@@ -55,7 +55,6 @@ import {
   decidirReenvioPreCadastro,
   idDoPayloadConfere,
   recusarCodigoFdvNoCorpo,
-  faltantesDoPreCadastro,
   validarPreCadastro,
   type DadosPreCadastro,
 } from '../domain';
@@ -99,7 +98,7 @@ async function exigirObrigatorios(db: ClienteBanco, dados: DadosPreCadastro): Pr
   const exigidos = camposExigidos((await lerParametroCore(db, PARAMETRO_CAMPOS_OBRIGATORIOS))[0]?.valor);
   const r = validarPreCadastro(dados, exigidos);
   // RN-CORE-17: CPF/CNPJ vazio não recusa; o cadastro entra incompleto, com os nomes dos campos que faltam (nunca valores)
-  if (r.ok) return faltantesDoPreCadastro(dados, exigidos);
+  if (r.ok) return r.campos_faltantes;
   const textos = new Set<string>();
   for (const [coluna, erro] of Object.entries(r.erros)) {
     if (erro !== FALTA_OBRIGATORIO_PRE_CADASTRO) textos.add(`${erro}.`);
