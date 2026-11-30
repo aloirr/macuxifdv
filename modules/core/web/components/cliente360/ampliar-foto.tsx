@@ -1,19 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IconChevronRight, IconX } from '@macuxi/ui/web';
+import { IconChevronLeft, IconChevronRight, IconX } from '@macuxi/ui/web';
 import type { FotoDoItem } from '../../../contracts';
-import { contadorDoAmpliar, legendaDaFoto, ligarTecladoDoAmpliar, setasDoAmpliar, TEXTOS_FOTOS } from '../../lib/fotos-cliente';
+import { contadorDoAmpliar, legendaDaFoto, ligarTecladoDoAmpliar, prenderTabNoAmpliar, setasDoAmpliar, TEXTOS_FOTOS } from '../../lib/fotos-cliente';
 import { ImagemDoArquivo } from './imagem-arquivo';
 
-/** Seta para a esquerda (o kit só tem a da direita; pendência para o designer-ux: `IconChevronLeft`). */
-const IconSetaEsquerda = ({ size }: { size: number }) => (
-  <span className="flex -scale-x-100">
-    <IconChevronRight size={size} />
-  </span>
-);
-
-const BOTAO_REDONDO = 'absolute top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-white/10 text-white hover:bg-white/20';
+const BOTAO_REDONDO = 'absolute top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-faixa-texto bg-white/[0.14] text-white hover:bg-white/20';
 
 /**
  * Ampliar foto (RN-CORE-81; simulação 02): tela cheia sobre fundo `ink` a 94%, foto inteira, "n de 3" e setas só com 2 ou mais,
@@ -35,6 +28,16 @@ export function AmpliarFoto({ tipo, cliente, fotos, inicial, fuso, aoFechar, gat
     return ligarTecladoDoAmpliar(window, { ler: () => ({ indice: estado.current.indice, total: estado.current.total }), aoFechar: () => estado.current.aoFechar(), aoIr: setIndice, gatilho });
   }, [gatilho]);
 
+  // Diálogo modal: o Tab não sai do ampliar (Fechar e as setas visíveis).
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      const lista = Array.from(caixa.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
+      prenderTabNoAmpliar(e, lista, document.activeElement);
+    };
+    document.addEventListener('keydown', aoTeclar);
+    return () => document.removeEventListener('keydown', aoTeclar);
+  }, []);
+
   if (!foto) return null;
   const seta = (dir: -1 | 1, ativa: boolean, rotulo: string, icone: ReactNode) =>
     ativa ? (
@@ -50,18 +53,18 @@ export function AmpliarFoto({ tipo, cliente, fotos, inicial, fuso, aoFechar, gat
           <span className="text-[14px] text-faixa-texto">{cliente}</span>
         </div>
         <div className="flex items-center gap-3">
-          {contador && <span className="text-[16px] font-semibold text-faixa-texto" data-testid="fotos.contador">{contador}</span>}
-          <button ref={fecharRef} type="button" aria-label={TEXTOS_FOTOS.fechar} title={TEXTOS_FOTOS.fechar} className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-white/50 text-white hover:bg-white/10" onClick={aoFechar}>
+          {contador && <span className="text-[15px] font-semibold text-faixa-texto" data-testid="fotos.contador">{contador}</span>}
+          <button ref={fecharRef} type="button" aria-label={TEXTOS_FOTOS.fechar} title={TEXTOS_FOTOS.fechar} className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-faixa-texto text-white hover:bg-white/10" onClick={aoFechar}>
             <IconX size={22} />
           </button>
         </div>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-24">
         <ImagemDoArquivo key={foto.arquivo_id} arquivoId={foto.arquivo_id} lado="original" alt={`${tipo} · ${cliente}`} className="max-h-full max-w-full rounded-[10px] object-contain" escura />
-        {seta(-1, setas.anterior, TEXTOS_FOTOS.anterior, <IconSetaEsquerda size={24} />)}
+        {seta(-1, setas.anterior, TEXTOS_FOTOS.anterior, <IconChevronLeft size={24} />)}
         {seta(1, setas.proxima, TEXTOS_FOTOS.proxima, <IconChevronRight size={24} />)}
       </div>
-      <p className="m-0 p-5 text-center text-[16px] text-white" data-testid="fotos.legenda-ampliar">{legendaDaFoto(foto, fuso)}</p>
+      <p className="m-0 p-5 text-center text-[15px] text-white" data-testid="fotos.legenda-ampliar">{legendaDaFoto(foto, fuso)}</p>
     </div>
   );
 }

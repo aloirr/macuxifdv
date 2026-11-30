@@ -3,6 +3,7 @@
  * `GET /v1/core/clientes/:id/fotos` e as regras de tela em funções puras (cartões, legenda, "n de 3", navegação do ampliar).
  */
 import { api } from '@macuxi/platform-sdk/web';
+import { alvoDoTab } from '@macuxi/ui/web';
 import { ResumoFotosClienteSchema, type FotoDoItem, type ResumoFotosCliente } from '../../contracts';
 
 export const TEXTOS_FOTOS = {
@@ -97,4 +98,17 @@ export function ligarTecladoDoAmpliar(alvo: AlvoDeTeclas, o: { ler: () => { indi
     alvo.removeEventListener('keydown', aoTeclar, { capture: true });
     o.gatilho?.focus();
   };
+}
+
+/**
+ * Prende o Tab dentro do ampliar (diálogo modal): do último focável volta ao primeiro e, com Shift, do primeiro ao último.
+ * `focaveis` na ordem do documento; devolve true quando tratou a tecla.
+ */
+export function prenderTabNoAmpliar(e: { key: string; shiftKey: boolean; preventDefault: () => void }, focaveis: readonly { focus: () => void }[], ativo: unknown): boolean {
+  if (e.key !== 'Tab') return false;
+  const alvo = alvoDoTab(focaveis.length, focaveis.findIndex((el) => el === ativo), e.shiftKey);
+  if (alvo === null) return false;
+  e.preventDefault();
+  focaveis[alvo]?.focus();
+  return true;
 }

@@ -1,7 +1,7 @@
 /** RN-CORE-81 (T-0200): regras de tela das fotos do cliente no BKO (legenda, contador, setas, teclado, cartões). */
 import { describe, expect, it, vi } from 'vitest';
 import type { ResumoFotosCliente } from '../../contracts';
-import { acaoDaTecla, cartoesVisiveis, contadorDoAmpliar, dataHoraDaFoto, legendaDaFoto, ligarTecladoDoAmpliar, setasDoAmpliar } from './fotos-cliente';
+import { acaoDaTecla, cartoesVisiveis, contadorDoAmpliar, dataHoraDaFoto, legendaDaFoto, ligarTecladoDoAmpliar, prenderTabNoAmpliar, setasDoAmpliar } from './fotos-cliente';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const item = (nome: string, pode_abrir: boolean): ResumoFotosCliente['itens'][number] => ({ tipo_id: ID, nome, obrigatorio: false, sensivel: !pode_abrir, fachada: false, situacao: 'falta', arquivo_id: null, pode_abrir, fotos: [] });
@@ -63,5 +63,31 @@ describe('RN-CORE-81: fotos do cliente no BKO', () => {
     expect(gatilho.focus).toHaveBeenCalledTimes(1);
     tecla('Escape');
     expect(aoFechar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RN-CORE-81: Tab preso no diálogo de ampliar', () => {
+  const botao = () => ({ focus: vi.fn() });
+  const tab = (shiftKey: boolean, key = 'Tab') => ({ key, shiftKey, preventDefault: vi.fn() });
+  it('RN-CORE-81: Tab no último volta ao primeiro; Shift+Tab no primeiro vai ao último; no meio segue o navegador', () => {
+    const [a, b, c] = [botao(), botao(), botao()];
+    const lista = [a, b, c];
+    const e1 = tab(false);
+    expect(prenderTabNoAmpliar(e1, lista, c)).toBe(true);
+    expect(e1.preventDefault).toHaveBeenCalled();
+    expect(a.focus).toHaveBeenCalledTimes(1);
+    expect(prenderTabNoAmpliar(tab(true), lista, a)).toBe(true);
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    const e2 = tab(false);
+    expect(prenderTabNoAmpliar(e2, lista, a)).toBe(false);
+    expect(e2.preventDefault).not.toHaveBeenCalled();
+  });
+  it('RN-CORE-81: foco fora do diálogo entra pelo primeiro (Tab) ou pelo último (Shift+Tab); outras teclas passam', () => {
+    const [a, b] = [botao(), botao()];
+    expect(prenderTabNoAmpliar(tab(false), [a, b], null)).toBe(true);
+    expect(a.focus).toHaveBeenCalled();
+    expect(prenderTabNoAmpliar(tab(true), [a, b], null)).toBe(true);
+    expect(b.focus).toHaveBeenCalled();
+    expect(prenderTabNoAmpliar(tab(false, 'Enter'), [a, b], b)).toBe(false);
   });
 });

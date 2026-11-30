@@ -71,6 +71,13 @@ describe('RN-CORE-81: cartão por tipo, estados 0/1/2/3', () => {
     expect(h).toContain('Foto indisponível');
     expect(h).toContain('Tentar de novo');
   });
+  it('RN-CORE-81: o destaque tem uma parada de Tab só (o botão Ampliar); o que cobre a foto sai da ordem do Tab e do leitor de tela', () => {
+    const h = html(1);
+    const cobre = h.match(/<button[^>]*data-testid="fotos.destaque"[^>]*>/)?.[0] ?? '';
+    expect(cobre).toContain('tabindex="-1"');
+    expect(cobre).toContain('aria-hidden="true"');
+    expect(conta(h, 'aria-label="Ampliar"')).toBe(1);
+  });
   it('RN-CORE-81: 1 coluna na gaveta e 2 na ficha', () => {
     expect(html(1)).toContain('grid-cols-2');
     expect(renderToStaticMarkup(<GradeDeFotos cartoes={[cartao('Fachada', 1)]} cliente="X" fuso="America/Manaus" colunas={1} />)).toContain('grid-cols-1');
@@ -104,6 +111,12 @@ describe('RN-CORE-81: ampliar', () => {
     expect(h).toContain('Próxima foto');
     expect(h).toContain('aria-label="Fechar"');
     expect(h).toContain('12/11/2026 14:32 · Fulano Teste');
+  });
+  it('RN-CORE-81: carregando e erro do ampliar têm tamanho próprio (a classe max-h/max-w deixaria 0x0)', () => {
+    estado.imagem = { isPending: true, isError: false, data: undefined };
+    expect(ampliar(3, 0)).toMatch(/class="[^"]*h-\[60vh\] w-full max-w-\[960px\][^"]*"[^>]*data-testid="fotos.carregando"/);
+    estado.imagem = { isPending: false, isError: true, data: undefined };
+    expect(ampliar(3, 0)).toMatch(/h-\[60vh\] w-full max-w-\[960px\][^"]*[^>]*data-testid="fotos.erro"/);
   });
   it('RN-CORE-81: setas somem nas pontas e, com 1 foto, não há contador nem setas', () => {
     expect(ampliar(3, 0)).not.toContain('Foto anterior');

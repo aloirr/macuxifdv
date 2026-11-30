@@ -25,11 +25,13 @@ export function useImagemDoArquivo(arquivoId: string, lado: 'original' | 'miniat
  */
 export function ImagemDoArquivo({ arquivoId, lado, alt, className, escura = false }: { arquivoId: string; lado: 'original' | 'miniatura'; alt: string; className: string; escura?: boolean }) {
   const q = useImagemDoArquivo(arquivoId, lado);
-  if (q.isPending) return <div className={`${className} animate-pulse ${escura ? 'bg-white/10' : 'bg-neutral-soft'}`} data-testid="fotos.carregando" />;
+  // No ampliar a classe é max-h/max-w (0x0 sem a imagem): carregando e erro ganham tamanho próprio.
+  const caixa = escura ? `${className} h-[60vh] w-full max-w-[960px]` : className;
+  if (q.isPending) return <div className={`${caixa} animate-pulse ${escura ? 'bg-white/10' : 'bg-neutral-soft'}`} data-testid="fotos.carregando" />;
   if (q.isError) {
     if (lado === 'miniatura') return <div className={`${className} bg-neutral-soft`} />;
     return (
-      <div role="alert" className={`${className} flex flex-col items-center justify-center gap-2 ${escura ? 'bg-white/10 text-white' : 'bg-neutral-soft text-ink-2'}`} data-testid="fotos.erro">
+      <div role="alert" className={`${caixa} flex flex-col items-center justify-center gap-2 ${escura ? 'bg-white/10 text-white' : 'bg-neutral-soft text-ink-2'}`} data-testid="fotos.erro">
         <span className="text-[15px] font-semibold">{TEXTOS_FOTOS.indisponivel}</span>
         <Button onClick={() => void q.refetch()}>{TEXTOS_FOTOS.tentarDeNovo}</Button>
       </div>

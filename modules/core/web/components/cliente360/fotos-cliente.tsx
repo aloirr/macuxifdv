@@ -3,30 +3,11 @@
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, Panel, cx } from '@macuxi/ui/web';
+import { ErrorBlock, IconAmpliar, IconFoto, Panel, cx } from '@macuxi/ui/web';
 import type { FotoDoItem } from '../../../contracts';
 import { buscarFotosDoCliente, cartoesVisiveis, chaveFotosDoCliente, legendaDaFoto, TEXTOS_FOTOS, type CartaoDeFotos } from '../../lib/fotos-cliente';
 import { AmpliarFoto } from './ampliar-foto';
 import { ImagemDoArquivo } from './imagem-arquivo';
-
-/** Ícone de ampliar (o kit ainda não tem; pendência para o designer-ux). */
-function IconAmpliar({ size = 22 }: { size?: number }) {
-  return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
-    </svg>
-  );
-}
-
-function IconFoto() {
-  return (
-    <svg aria-hidden="true" width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4" width="18" height="16" rx="3" />
-      <circle cx="9" cy="10" r="1.6" />
-      <path d="m4 18 5-5 4 4 3-3 4 4" />
-    </svg>
-  );
-}
 
 function CartaoDoTipo({ cartao, cliente, fuso, aoAmpliar }: { cartao: CartaoDeFotos; cliente: string; fuso: string; aoAmpliar: (indice: number, gatilho: HTMLElement) => void }) {
   const [destaque, ...anteriores] = cartao.fotos;
@@ -34,7 +15,7 @@ function CartaoDoTipo({ cartao, cliente, fuso, aoAmpliar }: { cartao: CartaoDeFo
     <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-line p-3.5" aria-label={cartao.nome} data-testid={`fotos.cartao.${cartao.tipo_id}`}>
       <h3 className="m-0 text-[16px] font-semibold">{cartao.nome}</h3>
       {!destaque ? (
-        <div className="flex h-[120px] flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-line bg-ground text-ink-2" data-testid="fotos.sem-foto">
+        <div className="flex h-[120px] flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-faixa-texto bg-ground text-ink-2" data-testid="fotos.sem-foto">
           <IconFoto />
           <span className="text-[15px] font-semibold">{TEXTOS_FOTOS.semFoto}</span>
         </div>
@@ -42,20 +23,20 @@ function CartaoDoTipo({ cartao, cliente, fuso, aoAmpliar }: { cartao: CartaoDeFo
         <>
           <div className="relative aspect-video overflow-hidden rounded-[10px]">
             <ImagemDoArquivo arquivoId={destaque.arquivo_id} lado="original" alt={`${cartao.nome} · ${cliente}`} className="h-full w-full object-cover" />
-            <button type="button" aria-label={`${TEXTOS_FOTOS.ampliar} ${cartao.nome}`} className="absolute inset-0 cursor-zoom-in bg-transparent" onClick={(e) => aoAmpliar(0, e.currentTarget)} data-testid="fotos.destaque" />
-            <button type="button" aria-label={TEXTOS_FOTOS.ampliar} title={TEXTOS_FOTOS.ampliar} className="absolute top-2 right-2 flex h-10 w-10 items-center justify-center rounded-[10px] border border-line bg-surface text-ink hover:bg-neutral-soft" onClick={(e) => aoAmpliar(0, e.currentTarget)} data-testid="fotos.ampliar-botao">
+            <button type="button" aria-hidden="true" tabIndex={-1} className="absolute inset-0 cursor-zoom-in bg-transparent" onClick={(e) => aoAmpliar(0, e.currentTarget)} data-testid="fotos.destaque" />
+            <button type="button" aria-label={TEXTOS_FOTOS.ampliar} title={TEXTOS_FOTOS.ampliar} className="absolute top-2 right-2 flex h-10 w-10 items-center justify-center rounded-[10px] border border-field bg-surface text-ink hover:bg-neutral-soft" onClick={(e) => aoAmpliar(0, e.currentTarget)} data-testid="fotos.ampliar-botao">
               <IconAmpliar />
             </button>
           </div>
-          <p className="m-0 flex flex-wrap items-center gap-2 text-[15px]" data-testid="fotos.legenda">
-            <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[13px] font-semibold text-accent-ink">{TEXTOS_FOTOS.maisRecente}</span>
+          <p className="m-0 flex flex-wrap items-center gap-2 text-[14px] text-ink-3" data-testid="fotos.legenda">
+            <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-accent-ink">{TEXTOS_FOTOS.maisRecente}</span>
             <span>{legendaDaFoto(destaque, fuso)}</span>
           </p>
           {anteriores.length > 0 && (
             <ul className="m-0 flex list-none flex-col p-0">
               {anteriores.map((f: FotoDoItem, i) => (
                 <li key={f.id} className="border-t border-line-2">
-                  <button type="button" className="flex h-[60px] w-full items-center gap-3 bg-transparent text-left text-[15px] text-ink" aria-label={`${TEXTOS_FOTOS.ampliar}: ${legendaDaFoto(f, fuso)}`} onClick={(e) => aoAmpliar(i + 1, e.currentTarget)} data-testid="fotos.anterior-linha">
+                  <button type="button" className="flex h-[60px] w-full items-center gap-3 bg-transparent text-left text-[14px] text-ink-3" aria-label={`${TEXTOS_FOTOS.ampliar}: ${legendaDaFoto(f, fuso)}`} onClick={(e) => aoAmpliar(i + 1, e.currentTarget)} data-testid="fotos.anterior-linha">
                     <ImagemDoArquivo arquivoId={f.arquivo_id} lado="miniatura" alt="" className="h-12 w-16 shrink-0 rounded-md object-cover" />
                     <span>{legendaDaFoto(f, fuso)}</span>
                   </button>
