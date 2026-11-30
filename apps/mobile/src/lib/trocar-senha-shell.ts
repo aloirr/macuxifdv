@@ -7,7 +7,7 @@
 interface SessaoDoShell {
   token: string;
   user: { id: string; name: string; email: string };
-  tenant?: { id: string; codigo: string } | null;
+  tenant?: { id: string } | null;
   modo?: string;
 }
 
@@ -17,10 +17,10 @@ interface RespostaDaTroca {
   tenant: { id: string };
 }
 
-/** Código da empresa e e-mail de quem está no app; `null` sem sessão, na demonstração (sem senha) ou sem tenant. */
-export function contaDaSessao(s: SessaoDoShell | null): { codigoEmpresa: string; email: string } | null {
-  if (!s || s.modo === 'demo' || !s.tenant?.codigo) return null;
-  return { codigoEmpresa: s.tenant.codigo, email: s.user.email };
+/** E-mail de quem está no app (T-0209: a empresa vem do usuário); `null` sem sessão, na demonstração (sem senha) ou sem tenant. */
+export function contaDaSessao(s: SessaoDoShell | null): { email: string } | null {
+  if (!s || s.modo === 'demo' || !s.tenant?.id) return null;
+  return { email: s.user.email };
 }
 
 /** Sessão com o token novo; `null` se a resposta for de outro usuário ou de outro tenant (o shell não mistura sessões). */

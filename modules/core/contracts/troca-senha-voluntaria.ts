@@ -4,7 +4,7 @@
  * (RD-3108: uma tabela só, sem cópia).
  */
 import { ehSemConexao } from '@macuxi/platform-sdk';
-import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_SENHA_A_TROCAR, MENSAGEM_SENHA_VENCIDA, MENSAGEM_SESSAO, mensagemBloqueioPorTentativas, mensagemMuitasTentativas } from './auth';
+import { CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, MENSAGEM_SENHA_A_TROCAR, MENSAGEM_SENHA_VENCIDA, MENSAGEM_SESSAO, mensagemBloqueioPorTentativas, mensagemMuitasTentativas } from './auth';
 import { codigoDoErro, repeticaoDaSenha, TEXTOS_CRIE_SENHA, TEXTOS_TROCAR_SENHA, textoDoErroDaSenha } from './ciclo-senha';
 import { AVISO_APARELHO_LIMPO, CODIGO_DISPOSITIVO_BLOQUEADO } from './dispositivo';
 import { faltasNaSenha } from './senha';
@@ -36,6 +36,8 @@ export function mensagemDeErroDeLogin(e: unknown): string {
       return AVISO_APARELHO_LIMPO;
     case CODIGOS_AUTH.muitasTentativas:
       return mensagemMuitasTentativas(detalhes?.retry_after_s);
+    case CODIGOS_AUTH.empresaSuspensa:
+      return MENSAGEM_EMPRESA_SUSPENSA;
     case CODIGOS_AUTH.sessao:
       return MENSAGEM_SESSAO;
     case CODIGOS_AUTH.senhaVencida:
