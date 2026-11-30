@@ -184,7 +184,7 @@ function integracao(aba) {
     tabela([{ t: 'Identificador' }, { t: 'Versão', p: 3 }, { t: 'Último sinal', p: 2 }, { t: 'Fila', p: 3, n: 1 }], [{ c: ['<span class="mono">erp-01</span>', '2.4.1', '30/11/2026 15:52', '0'], s: '<span>Último sinal 30/11 15:52</span>', p: '', x: acoes('conector') }]),
   );
   MENUS.conector = ['Gerar nova chave', '!Desativar'];
-  const enviar = (v) => (v === 'api' ? `<span class="enviar">${cx(false).replace('cx', 'cx" style="background:#ECEEF1;border-color:#C9CED5')}<span class="nota">Pela API</span></span>` : `<span class="enviar">${cx(v)}</span>`);
+  const enviar = (v) => (v === 'api' ? '<span class="nota">Pela API</span>' : `<span class="enviar">${cx(v)}</span>`);
   const bases = painel(
     'Bases',
     tabela(
@@ -230,6 +230,7 @@ const dadosUsuario = ({ acessa = 0, erro = '' } = {}) =>
     cf('Código no ERP', '0142', { op: 1 }),
   );
 telas['usuario-janela-dados'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: janela({ titulo: 'Editar usuário', tam: 'grande', abas: ABAS_USUARIO, corpo: dadosUsuario() }) });
+/* Variante dos dados de exemplo: 25 de 25 licenças em uso (Empresa › Licenças); a janela não repete a contagem. */
 telas['usuario-janela-sem-licenca'] = documento({
   grupo: 'Acesso',
   item: 'Usuários',
@@ -255,7 +256,7 @@ const transferir = janela({
   corpo:
     cf('O que fazer', '', { html: seg(['Transferir', 'Acrescentar', 'Retirar'], 0) }) +
     `<div class="cf">Clientes${radio('Todos (212)', true)}${radio('Escolher', false)}</div>` +
-    cf('Para', 'Júlia Nunes · Vendedor', { sel: 1 }),
+    cf('Para', 'Júlia Nunes', { sel: 1 }),
   pe: pri('Transferir 212 clientes') + sec('Cancelar'),
 });
 telas['transferir-carteira'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: transferir });
@@ -283,8 +284,8 @@ const transferirPara = janela({
     cf('O que fazer', '', { html: seg(['Transferir', 'Acrescentar', 'Retirar'], 0) }) +
     `<div class="cf">Clientes${radio('Todos (212)', true)}${radio('Escolher', false)}</div>` +
     `<label class="cf">Para<span class="in campo sel" style="width:100%;height:42px">Escolha</span></label>` +
-    `<div class="escolha" role="listbox" aria-label="Para">${['Júlia Nunes · Vendedor', 'Otávio Reis · Vendedor'].map((n) => `<span class="op-c" role="option">${n}</span>`).join('')}</div>`,
-  pe: `<button class="btn pri" disabled style="opacity:.45">Transferir 212 clientes</button>` + sec('Cancelar'),
+    `<div class="escolha" role="listbox" aria-label="Para">${['Júlia Nunes', 'Otávio Reis'].map((n) => `<span class="op-c" role="option">${n}</span>`).join('')}</div>`,
+  pe: `<button class="btn pri" disabled>Transferir 212 clientes</button>` + sec('Cancelar'),
 });
 telas['transferir-carteira-acrescentar'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: rodapeUsuarios, sobre: acrescentar });
 
@@ -344,7 +345,7 @@ const empresasCorpo =
   tabela(
     [{ t: 'Empresa' }, { t: 'Código', p: 2 }, { t: 'Plano', p: 2 }, { t: 'Situação' }],
     EMPRESAS.map((e, i) => {
-      MENUS[`e${i}`] = e[3] === 'Suspensa' ? ['Reativar'] : ['Zerar dados', '!Suspender'];
+      MENUS[`e${i}`] = e[3] === 'Suspensa' ? ['Reativar'] : ['Zerar a empresa', '!Suspender'];
       return { c: [`<span class="nome-linha">${e[0]}</span>`, `<span class="mono">${e[1]}</span>`, e[2], e[3] ? badge(e[3] === 'Suspensa' ? 'danger' : 'warning', e[3]) : ''], s: `<span class="mono">${e[1]}</span>`, p: link('Abrir'), x: e[3] === 'Suspensa' ? link('Reativar') : acoes(`e${i}`) };
     }),
   );

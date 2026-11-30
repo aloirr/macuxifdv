@@ -5,7 +5,7 @@ Especificação visual para o `engenheiro-apps` (menu, rotas e redirecionamentos
 - Janela, lista, rodapé fixo, "Ações ▾" e ação escrita: padrão da T-0213 (`docs/design/simulacoes/cadastro-bko/README.md`, branch `agente/designer-ux-t0213-simulacao-cadastro-bko`). Aqui só entra o que é novo.
 - Prints: `<tela>-1366.png` e `<tela>-390.png` (escala 1). Gerar de novo: `node docs/design/T-0214/gerar.mjs`. O gerador falha se algo passar da borda a 390 px ou se um alvo visível tiver menos de 44 px.
 - `base.css` é cópia da base da T-0213 até ela entrar no `main`; depois, o gerador passa a ler a de lá e a cópia sai.
-- Dados de exemplo (um conjunto só, para o roteiro do testes): empresa Distribuidora Exemplo (`AM4821`), plano Profissional, **23 de 25** licenças em uso; usuários da lista de §5 (Ana Souza, administradora, é quem está logada, menos no print do supervisor); carteira de Carlos Lima com 212 clientes.
+- Dados de exemplo (um conjunto só, para o roteiro do testes): empresa Distribuidora Exemplo (`AM4821`), plano Profissional, **23 de 25** licenças em uso (variante só do print `usuario-janela-sem-licenca-*`: **25 de 25**, sem licença livre); usuários da lista de §5 (Ana Souza, administradora, é quem está logada, menos no print do supervisor); carteira de Carlos Lima com 212 clientes.
 - Regras que valem em toda tela: menos é mais; uma informação, um lugar; só o que o usuário usa para agir (R-20261110-192153); aviso só na área de Alertas; selo só na exceção; um só principal por tela.
 
 ## 1. Árvore do menu
@@ -91,7 +91,7 @@ As demais rotas do BKO não mudam: só o grupo ou o nome de alguns itens muda (A
 | `/config/empresas`, `/config/empresas/nova` | — | **Plataforma › Empresas** ("+ Novo" abre a janela grande com os passos de hoje) |
 | `/config/diagnosticos`, `/config/frases-carga` | — | **Plataforma › Diagnósticos**, **Frases da carga** |
 
-Ações da empresa que hoje ficam no cabeçalho da ficha (suspender, reativar, zerar a empresa inteira) vão para o "Ações ▾" da linha em Plataforma › Empresas.
+Ações da empresa que hoje ficam no cabeçalho da ficha (suspender, reativar, zerar a empresa inteira, que passa a se chamar **"Zerar a empresa"**) vão para o "Ações ▾" da linha em Plataforma › Empresas. "Zerar dados" fica só na base, em Empresa › Integração.
 
 ## 4. Empresa
 
@@ -147,7 +147,7 @@ Título "Editar usuário" (ou "Novo usuário"), **sem subtítulo**: o campo Nome
 - "Acessa o sistema": controle de dois botões **Sim | Não** (42 px; 44 px a 390), sem texto de ajuda.
 - Com "Não": E-mail vira opcional, a aba Módulos some e "Redefinir senha" sai do "Ações ▾".
 - Usuário que chega pela integração nasce com "Não" (N3); nada a mais na tela: ele aparece com o selo "Sem acesso" na lista.
-- O efeito na licença só aparece quando impede salvar: ao salvar "Sim" sem licença livre, erro no campo **"Nenhuma licença livre. Tire o acesso de outro usuário ou contrate mais licenças."** (sem a contagem, que fica só em Empresa › Licenças) e o aviso do rodapé da janela "Corrija o campo marcado e salve novamente" (padrão T-0213). Print: `usuario-janela-sem-licenca-*.png`. Com licença livre, nada é dito.
+- O efeito na licença só aparece quando impede salvar: ao salvar "Sim" sem licença livre, erro no campo **"Nenhuma licença livre. Tire o acesso de outro usuário ou contrate mais licenças."** (sem a contagem, que fica só em Empresa › Licenças) e o aviso do rodapé da janela "Corrija o campo marcado e salve novamente" (padrão T-0213). Print: `usuario-janela-sem-licenca-*.png`, no cenário com **25 de 25** em uso (Otávio Reis, hoje sem acesso, recebendo "Sim"). Com licença livre, nada é dito.
 
 **Equipe e expediente** (`usuario-janela-equipe-*.png`): **Superior imediato** · **Gerente** (só leitura) · Filiais de venda · Horário de almoço · Nome da equipe (só Supervisor, como hoje).
 - Superior imediato: lista com "Nome · Perfil", só com os perfis compatíveis e sem quem está abaixo da pessoa (sem ciclo); a primeira opção é "Sem superior". Para Vendedor e Promotor entram Supervisores **e Gerentes** (premissa: o vendedor pode ter o gerente como superior direto, Q1 do desenho; na lista de exemplo, Diego Alves). Os campos "Gerente" e "Supervisor" de hoje saem: o superior substitui os dois.
@@ -159,12 +159,12 @@ Título "Editar usuário" (ou "Novo usuário"), **sem subtítulo**: o campo Nome
 ### Transferir carteira (janela média, 640 px)
 Abre do "Ações ▾" do usuário e do rodapé de Parâmetros › Carteira (com o vendedor do filtro). Título "Transferir carteira"; linha de identificação **só o nome** ("Carlos Lima"): o número de clientes já está em "Todos (n)" e no botão.
 - **O que fazer**: Transferir | Acrescentar | Retirar (controle de três botões).
-- **Transferir** (`transferir-carteira-*.png`): Clientes ("Todos (212)" ou "Escolher", que abre a lista com caixas e busca) e **Para** (vendedor ou promotor do mesmo papel, "Nome · Perfil"). Botão principal: **"Transferir 212 clientes"** (o número acompanha a escolha).
+- **Transferir** (`transferir-carteira-*.png`): Clientes ("Todos (212)" ou "Escolher", que abre a lista com caixas e busca) e **Para** (vendedor ou promotor do mesmo papel, **só o nome**: o perfil é o mesmo em todas as opções). Botão principal: **"Transferir 212 clientes"** (o número acompanha a escolha).
 - **Quem aparece no "Para" (H5)**: só os permitidos, sem a origem e sem aviso do que ficou de fora.
   - Supervisor: os vendedores (ou promotores) da equipe dele.
   - Gerente: os de toda a equipe dele, inclusive os que têm o gerente como superior direto.
   - Administrador: todos.
-  - Print com a lista aberta, logado como o supervisor Rafael Prado: `transferir-carteira-para-aberto-*.png` (só Júlia Nunes e Otávio Reis; Diego Alves, da equipe da gerente, não aparece).
+  - Print com a lista aberta, logado como o supervisor Rafael Prado: `transferir-carteira-para-aberto-*.png` (só Júlia Nunes e Otávio Reis; Diego Alves, da equipe da gerente, não aparece). Sem "Para" escolhido, o botão principal fica desabilitado: fundo `#ECEEF1` e texto `#5B6673`, sem transparência.
   - O mesmo recorte vale para o filtro "Vendedor ou promotor" de Parâmetros › Carteira e para quem pode abrir a janela.
 - **Acrescentar** (`transferir-carteira-acrescentar-*.png`): busca e lista de clientes com caixa; à direita de cada um, o vendedor de hoje ou "Sem vendedor". Só aparecem clientes sem vendedor ou de vendedores que quem está logado pode mexer (H5). Botão: **"Acrescentar 3 clientes"**. Cliente de outro vendedor sai da carteira dele (fica no histórico como transferência).
 - **Retirar**: Clientes (Todos ou Escolher). Botão perigo: **"Retirar 12 clientes"**; os clientes ficam sem vendedor.
@@ -192,7 +192,7 @@ Abas **Clientes | Histórico**. Sem subtítulo. O filtro "Vendedor ou promotor" 
 A tela Carteira de Cadastros sai (é esta). O vendedor do cliente continua à vista onde já aparece (Clientes, Cliente 360), sem histórico repetido: o histórico fica só aqui.
 
 ## 7. Plataforma (portal `/config`, só o time Macuxi) — `plataforma-empresas-*.png`
-- **Empresas**: busca "Buscar empresa ou código", filtro Situação. Colunas: Empresa | Código | Plano | Situação (selo só na exceção: "Em implantação", "Suspensa"). Ações: **"Abrir"** (escolhe a empresa no seletor e vai para Empresa › Dados cadastrais) · "Ações ▾" (Zerar dados · Suspender) ou "Reativar" escrito na suspensa. Rodapé: "+ Novo".
+- **Empresas**: busca "Buscar empresa ou código", filtro Situação. Colunas: Empresa | Código | Plano | Situação (selo só na exceção: "Em implantação", "Suspensa"). Ações: **"Abrir"** (escolhe a empresa no seletor e vai para Empresa › Dados cadastrais) · "Ações ▾" (**Zerar a empresa** · Suspender) ou "Reativar" escrito na suspensa. Rodapé: "+ Novo".
 - **Diagnósticos** e **Frases da carga**: as telas de hoje, no shell novo do portal, sem mudança de conteúdo.
 
 ## 8. Textos exatos
@@ -203,7 +203,7 @@ A tela Carteira de Cadastros sai (é esta). O vendedor do cliente continua à vi
 | Itens | Dados cadastrais · Licenças · Integração · Carteira · De-para · Perfis de acesso · Usuários · Aparelhos · Auditoria · Empresas · Diagnósticos · Frases da carga |
 | Painéis | Plano Profissional (nome do plano) · Apps · Módulos por usuário · Conector · Bases · Credenciais · Guia |
 | Abas | API · Conector · Clientes · Histórico · Dados · Equipe e expediente · Endereço · Módulos · Carteira |
-| Campos | Superior imediato · Gerente · Acessa o sistema (Sim, Não) · Código no ERP · Vendedor ou promotor · O que fazer (Transferir, Acrescentar, Retirar) · Para · Clientes (Todos (n), Escolher) |
+| Campos | Superior imediato · Gerente · Acessa o sistema (Sim, Não) · Código no ERP · Vendedor ou promotor · O que fazer (Transferir, Acrescentar, Retirar) · Para (só o nome) · Clientes (Todos (n), Escolher) |
 | Opções | Sem superior · Sem vendedor |
 | Colunas | Enviar · Pela API · Pedidos para o ERP · Superior imediato · Código no ERP · Operação · Outro vendedor (com filtro) · De · Para (sem filtro) · Por |
 | Selos | Sem acesso · Com falha · Em implantação · Suspensa |

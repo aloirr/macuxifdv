@@ -32,6 +32,7 @@ main { flex: 1; min-width: 0; padding: 16px 32px 40px; display: flex; flex-direc
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; padding: 0 16px; border-radius: 12px; font-size: 15px; font-weight: 600; border: 1px solid transparent; white-space: nowrap; cursor: pointer; }
 .btn.sm { height: 38px; border-radius: 10px; padding: 0 12px; }
 .btn.pri { background: #1e3350; color: #fff; }
+.btn.pri:disabled { background: #eceef1; color: #5b6673; cursor: default; }
 .btn.sec { background: #fff; color: #16202a; border-color: #7a8593; }
 .btn.perigo { background: #a8261b; color: #fff; }
 .btn.link { height: auto; padding: 0; background: none; color: #1e3350; }
