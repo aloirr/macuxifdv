@@ -339,6 +339,19 @@ describe('RF-CORE-01 (T-0026): limite de falhas de login por IP real', () => {
     expect((await falha(de('203.0.113.2'))).status).toBe(401);
   });
 
+  it('RF-CORE-01 (T-0209): 100 falhas de e-mails diferentes do mesmo IP dão 429; outro IP segue; sucesso não conta', async () => {
+    for (let i = 0; i < 99; i++) expect((await falha(de('203.0.113.50', { email: `spray${i}@exemplo.com.br` }))).status).toBe(401);
+    // entradas certas não consomem o teto por IP
+    for (let i = 0; i < 5; i++) await expect(de('203.0.113.50', { email: 'vendedor@exemplo.com.br' })).resolves.toBeTruthy();
+    expect((await falha(de('203.0.113.50', { email: 'spray99@exemplo.com.br' }))).status).toBe(401); // a 100ª falha
+    const bloqueado = await falha(de('203.0.113.50', { email: 'spray100@exemplo.com.br' }));
+    expect(bloqueado.status).toBe(429);
+    expect(bloqueado.codigo).toBe(CODIGOS_AUTH.muitasTentativas);
+    expect((await falha(de('203.0.113.51', { email: 'spray0@exemplo.com.br' }))).status).toBe(401);
+    avancar(5);
+    expect((await falha(de('203.0.113.50', { email: 'spray0@exemplo.com.br' }))).status).toBe(401);
+  });
+
   it('RF-CORE-01: dois IPs diferentes atrás do mesmo proxy não se bloqueiam', async () => {
     for (let i = 0; i < 10; i++) await falha(de('203.0.113.3'));
     expect((await falha(de('203.0.113.3'))).status).toBe(429);
