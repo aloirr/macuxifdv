@@ -1,7 +1,8 @@
 /**
  * T-0221, critério 8 (RN-CORE-13, "T2 sim"): aviso em destaque da localização em segundo plano, antes da janela do Android.
  * No padrão da tela "Permissões" (`tela-permissoes.tsx`, `docs/design/loja-play/ficha.md` §4.2): faixa Azul noite com o
- * título, cartão branco com o texto, quem vê e o passo seguinte, o link da Política de privacidade (navegador do sistema) e,
+ * título, cartão branco com o texto, quem vê, o link da Política de privacidade (navegador do sistema, logo depois do quem vê,
+ * revisão de UX L1) e o passo seguinte e,
  * no pé, "Continuar" (abre a janela do Android) e "Agora não" (adia). O Voltar do Android também adia.
  * Textos e regra de quando aparece em `lib/aviso-localizacao.ts`.
  */
@@ -46,17 +47,17 @@ export function TelaAvisoLocalizacao({
           <Text style={styles.apoio} testID="aviso-localizacao-quem-ve">
             {t.quemVe}
           </Text>
+          <View style={styles.link}>
+            <LinkTexto
+              testID="aviso-localizacao-privacidade"
+              rotulo={t.link}
+              onPress={() => void Linking.openURL(URL_POLITICA_PRIVACIDADE).catch(() => undefined)}
+            />
+          </View>
           <Text style={styles.apoio} testID="aviso-localizacao-passo">
             {t.passoSeguinte}
           </Text>
         </Card>
-        <View style={styles.link}>
-          <LinkTexto
-            testID="aviso-localizacao-privacidade"
-            rotulo={t.link}
-            onPress={() => void Linking.openURL(URL_POLITICA_PRIVACIDADE).catch(() => undefined)}
-          />
-        </View>
       </ScrollView>
       <View style={[styles.pe, { paddingBottom: Math.max(16, insets.bottom + 12) }]}>
         <Button testID="aviso-localizacao-continuar" label={t.continuar} variant="accent" height={52} onPress={() => onResponder(true)} />
