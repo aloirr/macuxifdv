@@ -73,16 +73,15 @@ export const SessaoRespostaSchema = z
     refresh_token: z.string().min(1),
     usuario: UsuarioSessaoSchema,
     tenant: TenantSessaoSchema,
+    /** ADR 0079 D5 (aditivo; só no canal `web`, ausente no app): quando a sessão acaba sem uso e o teto de 12 h (ISO UTC). */
+    expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
+    expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
   })
   .strict();
 export type SessaoResposta = z.infer<typeof SessaoRespostaSchema>;
 
 /** BKO (T-0117, ADR 0038): em modo cookie o token de renovação viaja em cookie httpOnly, nunca no corpo. */
-export const SessaoWebRespostaSchema = SessaoRespostaSchema.omit({ refresh_token: true }).extend({
-  /** ADR 0079 D5 (aditivo, só no canal `web`; ausente no app): quando a sessão acaba sem uso e o teto de 12 h (ISO UTC). */
-  expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
-  expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
-});
+export const SessaoWebRespostaSchema = SessaoRespostaSchema.omit({ refresh_token: true });
 export type SessaoWebResposta = z.infer<typeof SessaoWebRespostaSchema>;
 
 export const RefreshRequestSchema = z.object({ refresh_token: z.string().min(10).max(200), dispositivo_id: z.string().uuid().optional() }).strict();
@@ -90,14 +89,18 @@ export type RefreshRequest = z.infer<typeof RefreshRequestSchema>;
 
 /** Refresh devolve novo par de tokens (o antigo deixa de valer). Sem dados do tenant: o app já os guardou no login. */
 export const RefreshRespostaSchema = z
-  .object({ access_token: z.string().min(1), token_type: z.literal('Bearer'), expires_in: z.number().int().positive(), refresh_token: z.string().min(1) })
+  .object({
+    access_token: z.string().min(1),
+    token_type: z.literal('Bearer'),
+    expires_in: z.number().int().positive(),
+    refresh_token: z.string().min(1),
+    /** ADR 0079 D5 (aditivo, só no canal `web`; ausente no app). O `refresh` não conta como uso: as datas são as da sessão como estava. */
+    expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
+    expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
+  })
   .strict();
 export type RefreshResposta = z.infer<typeof RefreshRespostaSchema>;
-export const RefreshWebRespostaSchema = RefreshRespostaSchema.omit({ refresh_token: true }).extend({
-  /** ADR 0079 D5 (aditivo, só no canal `web`; ausente no app). O `refresh` não conta como uso: as datas são as da sessão como estava. */
-  expira_inatividade_em: ExpiracoesSessaoSchema.shape.expira_inatividade_em.optional(),
-  expira_teto_em: ExpiracoesSessaoSchema.shape.expira_teto_em.optional(),
-});
+export const RefreshWebRespostaSchema = RefreshRespostaSchema.omit({ refresh_token: true });
 export type RefreshWebResposta = z.infer<typeof RefreshWebRespostaSchema>;
 
 export const LogoutRequestSchema = z.object({ refresh_token: z.string().min(10).max(200) }).strict();
