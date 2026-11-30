@@ -28,7 +28,7 @@ const naoEncontrado = () => new ErroNaoEncontrado('USUARIO_NAO_ENCONTRADO', 'Usu
 /** A situação das licenças do tenant (RN-PLA-04), lida na mesma transação; sem assinatura (legado) = sem trava. */
 export async function situacaoDasLicencas(db: ClienteBanco): Promise<SituacaoDeLicencas> {
   const r = await db.query<{ item: never; contratadas: number | null; em_uso: number; teste_ate: string | null; paga: boolean }>(
-    "select item, contratadas, em_uso, to_char(teste_ate, 'YYYY-MM-DD') as teste_ate, paga from plataforma.licencas_do_tenant()",
+    "select item, contratadas, em_uso, teste_ate, paga from plataforma.licencas_do_tenant()",
   );
   if (r.rows.length === 0) return { contratadas: null, emUso: usoPorItem([]).emUso, testeAte: null, paga: false };
   const uso = usoPorItem(r.rows.map((l) => ({ item: l.item, contratadas: l.contratadas, em_uso: Number(l.em_uso) })));

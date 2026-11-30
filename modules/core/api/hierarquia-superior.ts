@@ -17,10 +17,10 @@ export async function lerPessoas(db: ClienteBanco): Promise<PessoaHierarquia[]> 
   return r.rows;
 }
 
-/** Quem opera, para a RN-CORE-89 e a RN-CORE-90: perfis de escopo do tenant (admin, analista, assistente) enxergam tudo. */
+/** Quem opera, para a RN-CORE-89 e a RN-CORE-90: todo cargo administrativo e os perfis de escopo do tenant (admin, analista, assistente; RN-CORE-04) enxergam o tenant. */
 export function solicitanteDe(usuario: Pick<UsuarioAutenticado, 'id' | 'perfil'>, pessoas: readonly PessoaHierarquia[]): Solicitante {
   const cargo = pessoas.find((p) => p.id === usuario.id)?.cargo ?? 'administrativo';
-  return { id: usuario.id, cargo, admin: escopoDoPerfil(usuario.perfil) === 'tenant' };
+  return { id: usuario.id, cargo, admin: escopoDoPerfil(usuario.perfil) === 'tenant' || cargo === 'administrativo' };
 }
 
 type Foto = { superior_id: string | null; gerente_id: string | null };

@@ -54,6 +54,13 @@ function ancestrais(inicio: string, pessoas: readonly PessoaHierarquia[]): Pesso
   return acima;
 }
 
+/** RN-CORE-83 caso 11: a cadeia acima de `inicio` volta a `usuarioId` ou atinge o teto de {@link NIVEIS_MAXIMOS} níveis sem terminar. */
+function cadeiaVoltaOuEstoura(inicio: string, usuarioId: string, pessoas: readonly PessoaHierarquia[]): boolean {
+  const acima = ancestrais(inicio, pessoas);
+  if (acima.some((a) => a.id === usuarioId)) return true;
+  return acima.length >= NIVEIS_MAXIMOS && (acima[acima.length - 1]?.superior_id ?? null) !== null;
+}
+
 /** RN-CORE-83: erros do superior pedido. Lista vazia = pode gravar. `subordinados` = os vivos que têm `usuario` como superior. */
 export function errosDoSuperior(
   usuario: { id: string; cargo: Cargo; acessa_sistema: boolean },
@@ -69,7 +76,7 @@ export function errosDoSuperior(
     if (!superior || !superior.ativo) erros.push('SUPERIOR_INVALIDO');
     else {
       if (!CARGOS_ACEITOS_NO_SUPERIOR[usuario.cargo].includes(superior.cargo)) erros.push('SUPERIOR_CARGO');
-      if (ancestrais(superior.id, pessoas).some((a) => a.id === usuario.id)) erros.push('SUPERIOR_CICLO');
+      if (cadeiaVoltaOuEstoura(superior.id, usuario.id, pessoas)) erros.push('SUPERIOR_CICLO');
     }
   }
   if (subordinados.some((s) => !CARGOS_ACEITOS_NO_SUPERIOR[s.cargo].includes(usuario.cargo))) erros.push('SUPERIOR_COM_SUBORDINADOS');
