@@ -26,7 +26,7 @@
 | Pull | `modules/core/api/sync.ts`, `TABELAS_SYNC.cliente_foto` | todas as linhas (as apagadas como removidas); `arquivo_id` nulo se o tipo não é fachada |
 | App | `modules/core/app/lib/cliente360-local.ts` (`fotoMaisRecente`), visor do shell `apps/mobile/src/app/foto.tsx` | já abre uma foto só |
 | BKO | `modules/core/web/components/cliente360/`, `pre-cadastro/pre-cadastros-recusados.tsx` | **não há** seção de fotos do cliente; só o cadastro de tipos (`fotos-pdv/fotos-pdv-page.tsx`) |
-| Rota do BKO | `GET /v1/core/clientes/:id/fotos` | resumo tem/falta com o `arquivo_id` da viva (só nos tipos que o perfil abre) |
+| Rota do BKO | `GET /v1/core/clientes/:id/fotos` | resumo tem/falta por item; o item não tem mais `arquivo_id`: a vigente é `fotos[0].arquivo_id` (RD-3766; só nos tipos que o perfil abre) |
 
 ## 2. Regra nova — RN-CORE-81 (texto para o doc 03, pelo gerente-projetos)
 > **RN-CORE-81 Até 3 fotos por item do cliente.** Cada item de foto do cliente (a fachada e cada tipo de documento, RN-CORE-38)
@@ -142,7 +142,7 @@ Sem rota nova: o aparelho já envia pelo sync. O que muda dentro da transação 
 Mantém a ação `cliente_foto.ver`, `carteira: 'filtrar_no_dominio'` com `ctx.carteira()` (404 `CLIENTE_NAO_ENCONTRADO` fora dela) e a
 licença do Core. A consulta: vivas do cliente com `join core.usuario u on u.id = f.enviado_por` (mesmo schema), por item na ordem de
 `compararFotosRecentes`, no máximo `FOTOS_POR_ITEM_MAX` (a API corta mesmo que o banco tenha sobra). Por item, campos novos
-(aditivos; `arquivo_id` continua = a vigente, para quem já lê):
+(o item não tem mais `arquivo_id`; a vigente é `fotos[0].arquivo_id`, RD-3766):
 - `pode_abrir` = `podeAbrirFoto(perfil, tipo)` (o perfil sem acesso não vê o cartão no BKO — a tela esconde o cartão);
 - `fotos`: `[]` quando `!pode_abrir`; senão até 3, a mais recente primeiro, cada uma `{ id, arquivo_id, tirada_em, enviado_por_nome }`.
 `tirada_em` sai em UTC ISO (`coalesce(tirada_em, created_at)`); o BKO formata no fuso do tenant. A situação "tem/falta" não muda.
@@ -165,7 +165,7 @@ export const FotoDoItemSchema = z.object({
 });
 export type FotoDoItem = z.infer<typeof FotoDoItemSchema>;
 
-// ResumoFotosClienteSchema.itens[] ganha (aditivo, compatível):
+// ResumoFotosClienteSchema.itens[] perde `arquivo_id` (a vigente é `fotos[0].arquivo_id`, RD-3766) e ganha:
 //   pode_abrir: z.boolean(),
 //   fotos: z.array(FotoDoItemSchema).max(FOTOS_POR_ITEM_MAX),
 ```
