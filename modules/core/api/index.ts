@@ -182,3 +182,5 @@ export { bloqueioPorTentativas } from '../domain/auth';
 /** 423 único do portal por tentativas (RN-CORE-31); lança `ErroHttpModulo` do platform-sdk. */
 export { exigirChaveLivre } from './bloqueio-portal';
 export { gerarSenhaTemporaria } from '../domain/acesso-senha';
+// Leitores puros de CEP (RN-CORE-75): a consulta de CNPJ da API completa o endereço da Receita pelo CEP (T-0213); a API só importa `/api` e `/contracts` do Core.
+export { cepDaBrasilApi, cepDoViaCep } from '../domain/cep';
