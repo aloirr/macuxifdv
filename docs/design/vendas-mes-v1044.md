@@ -33,5 +33,4 @@ O rótulo da base aparece só em Vendas e Ticket médio (decisão de 30/11).
 - Meta do Vendedor A: R$ 180.000 (demo).
 - "Precisa por dia" com 1 dia útil restante: 28/11 é sábado, semana de segunda a sexta.
 - Vendedor B com 1 positivado, antes e depois.
-- O rótulo da base acompanha o tipo da meta.
 - Os cartões do dia aparecem apagados porque não mudam (valores fictícios).
