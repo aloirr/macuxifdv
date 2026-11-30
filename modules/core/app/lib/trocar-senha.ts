@@ -10,13 +10,13 @@ import { trocarSenhaPeloApp } from './senha';
 
 /**
  * Troca a senha de quem está logado e devolve a `SessaoResposta` nova (o aparelho passa a usar os tokens novos; os outros
- * aparelhos perdem a sessão). `sessao` é o código da empresa e o e-mail da sessão atual; a confirmação ("Repita a senha") fica
+ * aparelhos perdem a sessão). `sessao` traz o e-mail da sessão atual; a confirmação ("Repita a senha") fica
  * na tela e não vai à API. `post` é o POST sem sessão do shell (o mesmo de `pedirSenhaTemporaria`); o erro HTTP lançado traz
  * `codigo` (ex.: `CREDENCIAIS_INVALIDAS`, `RN-CORE-32`, `RN-CORE-34`, `MUITAS_TENTATIVAS`) e `detalhes`.
  */
 export function trocarMinhaSenha(
   post: PostSemSessao,
-  sessao: { codigoEmpresa: string; email: string },
+  sessao: { email: string },
   corpo: { senha_atual: string; senha_nova: string },
   app: AppComLogin,
   aparelho: { id?: string; nome?: string } = {},
@@ -24,7 +24,6 @@ export function trocarMinhaSenha(
   return trocarSenhaPeloApp(
     post,
     {
-      codigo_empresa: sessao.codigoEmpresa,
       email: sessao.email,
       senha_atual: corpo.senha_atual,
       senha_nova: corpo.senha_nova,

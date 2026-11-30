@@ -37,7 +37,7 @@ async function montar() {
   const disco = discoSimulado({
     'fv:dispositivo': 'aparelho-1',
     'fv:settings': { apiUrl: null },
-    'fv:codigo_empresa': 'ACME',
+    'fv:offline': true,
     'fv:session': { user: { id: USUARIO } },
     [`macuxi:u:${OUTRO}:sync:fila`]: [{ id: 'x' }],
     [`macuxi:u:${OUTRO}:mod:core:me`]: { nome: 'outro' },
@@ -106,11 +106,11 @@ describe('aparelho bloqueado no shell (RN-CORE-15)', () => {
     expect(await tratar({ status: 423, code: CODIGO_DISPOSITIVO_BLOQUEADO })).toBe(true);
 
     expect(t.motor.estado()).toMatchObject({ fila: [], arquivos: [], modulosAtivos: [] });
-    // nada de nenhum usuário fica no aparelho; o id do aparelho, o servidor e o código da empresa ficam
+    // nada de nenhum usuário fica no aparelho; o id do aparelho, o servidor e o modo sem sinal ficam
     expect(Object.fromEntries(t.disco.dados)).toEqual({
       'fv:dispositivo': JSON.stringify('aparelho-1'),
       'fv:settings': JSON.stringify({ apiUrl: null }),
-      'fv:codigo_empresa': JSON.stringify('ACME'),
+      'fv:offline': JSON.stringify(true),
     });
     expect(t.fotos.size).toBe(0);
     expect(t.estado()).toEqual({ tokens: null, aviso: AVISO_APARELHO_LIMPO, motorAberto: null });
@@ -121,7 +121,7 @@ describe('aparelho bloqueado no shell (RN-CORE-15)', () => {
     const t = await montar();
     const tratar = criarTratadorAparelhoBloqueado({ ...t.fontes, motor: () => null }, tratarAparelhoBloqueado, ehAparelhoBloqueado);
     expect(await tratar({ codigo: CODIGO_DISPOSITIVO_BLOQUEADO })).toBe(true);
-    expect([...t.disco.dados.keys()].sort()).toEqual(['fv:codigo_empresa', 'fv:dispositivo', 'fv:settings']);
+    expect([...t.disco.dados.keys()].sort()).toEqual(['fv:dispositivo', 'fv:offline', 'fv:settings']);
     // sem motor, os bancos SQLite de todos os usuários saem do mesmo jeito (desenho T-0088 §3)
     expect(t.passos.filter((p) => p.startsWith('bancos'))).toHaveLength(1);
     expect(t.passos.at(-1)).toBe('login');

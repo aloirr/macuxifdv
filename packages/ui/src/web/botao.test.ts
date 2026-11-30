@@ -33,3 +33,14 @@ describe('Button: desabilitado', () => {
     expect(String(b.props.className).split(/\s+/)).toContain('w-full');
   });
 });
+
+// MC-2099 (manual §5.2): 600 no principal, no perigo e no link; 500 no secundário, nunca os dois pesos no mesmo botão.
+describe('Button: peso do texto', () => {
+  for (const [v, peso] of [['primary', 'font-semibold'], ['danger', 'font-semibold'], ['link', 'font-semibold'], ['secondary', 'font-medium']] as const) {
+    it(`${v}: ${peso}`, () => {
+      const c = classes(v);
+      expect(c).toContain(peso);
+      expect(c.filter((x) => x === 'font-semibold' || x === 'font-medium')).toHaveLength(1);
+    });
+  }
+});
