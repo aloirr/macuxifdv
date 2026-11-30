@@ -114,7 +114,7 @@ import { criarLimitador, recusarPorLimite } from './limitador';
 import { prepararSessaoWeb, SESSAO_WEB_PADRAO, type OpcoesSessaoWeb } from './sessao-web';
 import { registrarConector, ehRotaConector } from './conector';
 import { licencasDoBanco, licencasDoTenantNoBanco, motorDoTenant, type FonteLicencas, type FonteLicencasTenant, type LicencasUsuario } from './licencas';
-import { MODULOS_API } from './modulos';
+import { criarModulosApi } from './modulos';
 import { motorPermissoesDe, registroDeConsultas, transacaoTenant } from './outbox';
 import { registrarArquivos, type ArmazenamentoArquivos } from './arquivos';
 import { registrarAuditoria } from './auditoria';
@@ -310,7 +310,14 @@ function validar<S extends ZodTypeAny>(schema: S | undefined, valor: unknown, on
 }
 
 export function createApp(op: OpcoesApp = {}): FastifyInstance {
-  const modulos = op.modulos ?? MODULOS_API;
+  // T-0212 (ADR 0080): a reautenticação do super-admin na cópia da chave de API usa o banco do portal desta API
+  const modulos =
+    op.modulos ??
+    criarModulosApi({
+      portal: op.bancoPortal ?? null,
+      ...(op.fonteAcoesEmpresa ? { fonte: op.fonteAcoesEmpresa } : {}),
+      ...(op.relogio ? { relogio: op.relogio } : {}),
+    });
   const manifestos = modulos.map((m) => m.manifesto);
   // ADR 0012: na API real, toda consulta oferecida tem implementação (fixtures de teste podem trocar um módulo sem as dele)
   const problemas = [

@@ -24,7 +24,7 @@ O dono do produto quer o botão "Copiar chave", só para o administrador e com a
    - a maior versão cifra, as outras só decifram;
    - rotação: entra a versão nova, a antiga fica até não haver linha com ela (`versao_cifra`), e só então sai.
 
-   Sem a variável ou com chave inválida, a geração e a cópia respondem 503 `servico_indisponivel`, como a falta do pepper hoje. A variável é pré-requisito do deploy da v1.0.44.
+   Sem a variável ou com chave inválida (decisão do gerente, T-0212), **gerar chave continua funcionando**: a chave sai uma vez, como antes, e fica sem cifra (não copiável, `chave_copiavel: false`). Só a cópia responde 503 `servico_indisponivel`. A variável é pré-requisito do deploy da v1.0.44 para a cópia funcionar; o `scripts/deploy/producao/preparar-vm.sh` a gera (`1:` + 32 bytes em base64) e nunca a regenera.
 3. **Colunas** em `integracao.credencial`, migração **0114** do banco-dados (0110 a 0113 já estão em branches). Não muda a lista de funções `sa_*` nem o kit do Conector:
    - `chave_cifrada bytea`, `chave_nonce bytea` e `versao_cifra smallint`, as três nulas ou as três preenchidas (CHECK), com `octet_length(chave_nonce) = 12` e `versao_cifra >= 1`;
    - gatilho: ao preencher `revogada_em`, as três colunas voltam a nulo. Chave revogada não é recuperável;
@@ -39,7 +39,7 @@ O dono do produto quer o botão "Copiar chave", só para o administrador e com a
 6. **Quem copia.** Quem tem `conector.gerenciar` (só o perfil `admin`, P-3), pelo portal:
    - **admin do cliente**: a senha é conferida por `core.credencial_conferir@1` com a ação `integracao.conector.gerenciar`, a porta `VerificadorSenha` que já existe (T-0173, `apps/api/src/senha-autorizador.ts`). O limite usa o `LimiteTentativas` com a chave `copiar:<tenant>:<usuario>`, com a mesma janela e o mesmo teto da RN-INT-16;
    - **super-admin** (`ctx.superAdmin`): a senha é conferida pelo mesmo caminho da exclusão de empresa (ADR 0052), `sa_reautenticar(sessao)` com argon2id e `sa_tentativa_*` (a 5ª falha seguida bloqueia 15 min);
-   - nova porta `ReautenticarAdmin` em `criarModuloApiIntegracao({ reautenticar })`, que devolve `ok | incorreta | bloqueado | indisponivel`. O `apps/api` liga os dois caminhos. Sem a porta, a rota responde 503 e nunca copia sem conferir.
+   - nova porta `ReautenticarAdmin` em `criarModuloApiIntegracao({ reautenticar })`, que devolve `ok | incorreta | bloqueado | indisponivel`. O `apps/api` liga os dois caminhos (`apps/api/src/reautenticar-admin.ts`; a `createApp` monta a integração com o banco do portal dela, `criarModulosApi`). Sem a porta, sem o banco do portal (super-admin) ou com erro na conferência, a rota responde 503 e nunca copia sem conferir.
 
    Senha errada não copia e conta tentativa. O BKO não mostra o botão.
 7. **Auditoria.** Cada cópia grava `tx.auditar({ acao: 'conector.chave_copiar', entidade: 'conector', entidade_id, depois: { identificador, prefixo, credencial_id } })` em `plataforma.auditoria`, com quem e quando. Nunca grava o valor nem a senha.
@@ -58,7 +58,7 @@ O dono do produto quer o botão "Copiar chave", só para o administrador e com a
 1. **gerente-projetos**: RN-INT-23 no doc 03.
 2. **banco-dados**: migração 0114 (colunas, CHECK e gatilho), com teste de banco: gatilho na revogação, RLS de um tenant contra o outro.
 3. **modulo-integracao**: no `chave.ts`, `cifrarChave` e `decifrarChave` (AAD, versão, teste de AAD trocada); a geração cifrando; a rota de cópia; `CopiarChaveEntrada`, `ChaveCopiada` e `chave_copiavel`; a porta `ReautenticarAdmin`; a auditoria. O domain, com teste citando RN-INT-23, decide a recusa: sem cifra, revogada, não `atual`.
-4. **engenheiro-software**: `apps/api` lê `MACUXI_HUB_CHAVE_CIFRA`, liga o `reautenticar` (Core e super-admin) e redige `senha`/`chave` no log. A variável entra no `.env.example` e nos workflows de produção.
+4. **engenheiro-software**: `apps/api` lê `MACUXI_HUB_CHAVE_CIFRA`, liga o `reautenticar` (Core e super-admin) e redige `senha`/`chave` no log (já cobertos pelo `CAMINHOS_SEGREDO_LOG` do SDK, com teste). A variável entra no `preparar-vm.sh` de produção; no `db/.env.example` (banco-dados) e nos workflows de produção, por pedido aos donos.
 5. **designer-ux**: `CampoSegredoCopiavel` e os textos; **engenheiro-apps**: `aba-integracao.tsx` com o componente e a regra 12.
 6. **testes**, **corretor-redundancias** e a revisão final do engenheiro-software. Os testes cobrem: só o admin copia, senha errada recusa e conta, auditoria sem o valor, chave antiga sem cópia, multi-tenant e `no-store`.
 
@@ -72,5 +72,5 @@ Ordem de merge: 1 e 2 → 3 → 4 → 5 → 6. Os passos 3 e 4 podem ir juntos, 
 
 ## Consequências
 - Com o segredo e o banco juntos, as chaves ativas podem ser decifradas. O segredo fica fora do banco e do backup, e a revogação apaga a cifra.
-- Sem `MACUXI_HUB_CHAVE_CIFRA`, a geração de chave para com 503, e o deploy da v1.0.44 exige a variável.
+- Sem `MACUXI_HUB_CHAVE_CIFRA`, a geração de chave continua e a chave nova sai não copiável; a cópia responde 503. Uma chave gerada sem a variável só fica copiável depois de "Gerar nova chave" com ela configurada.
 - As chaves anteriores à v1.0.44 só ficam copiáveis depois de "Gerar nova chave".
