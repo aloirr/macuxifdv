@@ -69,3 +69,58 @@ os auxiliares que já existem dentro de `criarRotasCatalogo` (`rotas.ts:254`). E
 
 C4 (app), C5 (BKO), E1 (shell, engenheiro-apps), B1 (doc do banco), T1 (testes), a RN-CAT-23 no doc 03 (gerente) e o
 parecer do corretor-redundancias. A revisão final da T-0205 acontece quando elas chegarem.
+
+## Revisão 8ae2cf50
+
+> 2026-11-30 · engenheiro-software · head `8ae2cf50861c04ad134e63116f2dd52e9381237f` de `nuvem/T-0205-modulo-catalogo-api`
+> (modulo-catalogo), contra o desenho `docs/desenho/T-0205.md` (225ba6cb). Diff de `38c990f8..8ae2cf50` (2 commits do dono e
+> 1 merge do `main`; todos os commits do dono com `Agente: modulo-catalogo`).
+> **Rodado na sessão:** `pnpm install` (ok); `pnpm --filter @macuxi/catalogo typecheck` (0, os 3 tsconfig); `pnpm --filter
+> @macuxi/catalogo test` com o Postgres local (`db/scripts/pg-local.sh --subir`, `MACUXI_PG_EXIGIR=1`): 125 arquivos e
+> 1641 testes passam (1 pulado, o de desempenho da busca), com `api/galeria.db.test.ts` (18) e `api/miniatura.db.test.ts`
+> (5) rodando de verdade; lint sem erro (2 avisos antigos, fora do diff); `node scripts/ci/grafo-turbo.mjs` 0;
+> `coord verificar modulo-catalogo --base origin/main` sem violação.
+
+### Veredito
+
+**Sem 🔴 · sem 🟡 · 2 🟢 novas.** As 5 🟢 da revisão anterior foram tratadas, e a redundância de `galeria.ts` saiu.
+
+### As 🟢 anteriores
+
+| # | Item | Resultado |
+|---|---|---|
+| 1 | 409 `FOTO_ID_EM_USO` com id de outro tenant | 🟢 Feito. `galeria.ts:125-130` troca o 23505 de `produto_midia_pkey` por 409, com o mesmo texto do mesmo tenant (nada vaza). Teste `galeria.db.test.ts:267` (tenant B usa o id de A). |
+| 2 | DELETE devolve o id da mídia | 🟢 Feito. `galeria.ts:153` (reenvio) e `:159` devolvem `midiaId`. Testes em `galeria.db.test.ts:200`. |
+| 3 | Trava no `PUT foto-principal` | 🟢 Feito. `rotas.ts:460` chama `travarFotosDoProduto` depois do 404 e antes do `registrarArquivo`; todas as escritas de foto do produto ficam sob a mesma trava. |
+| 4 | Buraco na ordem 99 | 🟢 Mantido e testado: `domain/galeria.test.ts:25` ("menos de 99 fotos mas a última na ordem 99 usa o primeiro buraco"), além de 98 → 99 e 99 → `null`. A frase entra no §3.3 do desenho. |
+| 5 | Foto inválida sai sozinha | 🟢 Feito. `contracts/sync-conteudo.ts:91-96`: cada item é `nullable().catch(null)` e o `transform` filtra; a linha e as outras fotos seguem; acima de 99 a lista vira `null`. Testes em `contracts/galeria.test.ts:24-27`. |
+
+### `api/escrita.ts` (novo, compartilhado)
+
+🟢 `criarComTenantGravando(aposGravar)` e `produtoOu404(repo, id)` saem de `rotas.ts` e de `galeria.ts` para um lugar só,
+com o mesmo comportamento (descarta o retrato no `finally`, depois do commit). Importa só `@macuxi/platform-sdk` e o tipo do
+`repositorio` do próprio módulo: dentro da fronteira. Os imports mortos (`ClienteBanco`, `TransacaoTenant`, `ContextoBase`)
+saíram. O payload de `catalogo.foto.removida@1` também ganhou um construtor único (`miniatura.ts`, `fotoRemovida`) e o JSON
+da miniatura (`sqlJsonMiniatura`) serve à principal e à galeria, sem mudar o SQL gerado (testes de `miniatura.test.ts`).
+
+### Os dois limites
+
+| Limite | Valor | Fonte | Resultado |
+|---|---|---|---|
+| Envio pelo BKO | 2 MiB | `BYTES_MAX_ENVIO_FOTO_PRODUTO = LIMITE_ARQUIVO_BYTES` (`sync-conteudo.ts:56`; `platform-sdk/src/arquivos.ts:18`) | 🟢 Uma fonte só, a do `PUT /v1/arquivos/:id`. |
+| `bytes_max` do pull | 8 MiB | `BYTES_MAX_FOTO_PRODUTO = LIMITES_ZIP_TETO.bytesEntradaMax` (`sync-conteudo.ts:58`; `platform-sdk/src/zip.ts:26`) | 🟢 Uma fonte só; cobre a foto do lote por ZIP (a maior que a guarda aceita para foto de produto) e é ≥ o envio (teste `galeria.test.ts:13-15`). Interpolado no `SQL_FOTOS_DO_CONTEUDO` e validado no `FotoGaleriaSyncSchema` (`max`). |
+
+`FOTOS_PRODUTO_MAX = FOTO_LOTE_ORDEM_MAX` também passa a ter uma fonte só. O contrato importar do `@macuxi/platform-sdk`
+segue o padrão dos outros contratos do catálogo (`entidades.ts`, `eventos.ts`, `fotos-lote.ts`).
+
+### Achados 🟢 novos (sugestões; não seguram o lote)
+
+1. **`modules/catalogo/api/galeria.ts:66` (modulo-catalogo).** `url_miniatura: montarUrlMiniatura(...) ?? ''` pode devolver
+   `''`, que o contrato `FotoProdutoBko.url_miniatura` (`contracts/rotas.ts:210`, `min(1)`) recusa. Só acontece com mídia
+   sem `arquivo_id` e sem `url`, que a galeria não cria. Antes era sempre string. Sugestão: filtrar essa linha em
+   `fotosVivas` ou manter o fallback antigo; sem pressa.
+2. **`modules/catalogo/contracts/sync-conteudo.ts:94` (C4, app).** Com todas as fotos inválidas, `fotos` chega `[]` (não
+   `null`). Na `galeriaLocal` do app, `[]` com `miniatura` presente deve cair na `miniatura` como galeria de uma foto, igual
+   ao `fotos` ausente. Fica como critério para o C4.
+
+`BYTES_MAX_ENVIO_FOTO_PRODUTO` ainda não tem uso em produção (só no teste); o consumidor é o BKO (C5).
