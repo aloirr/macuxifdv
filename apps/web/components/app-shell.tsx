@@ -3,17 +3,18 @@
 /**
  * Layout do BKO (copiado de components/app-shell.tsx da Fase M). O menu deixou de ser fixo: vem do
  * registro dos módulos efetivos do usuário (lib/modulos.ts → `criarShell`), filtrado por perfil e por
- * permissão por ação (ADR 0004), mais as páginas da plataforma (Auditoria, no grupo Sistema). Promotor e vendedor não
+ * permissão por ação (ADR 0004), mais as páginas da plataforma (Auditoria, no grupo Acesso). Promotor e vendedor não
  * usam o BKO (Q6, doc 03). Cada item tem `data-testid` estável (`nav-<modulo>-<id>`). Itens do slot
  * `menu.itens` do Core (`ItemMenu`, modules/core/contracts/extensoes.ts) entram no grupo "Mais".
  * Menu (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M4): grupos do SDK (`grupoMenu`/`rotuloGrupo`, ADR 0050), em ordem alfabética
  * (lib/menu-bko.ts); tudo aberto quando cabe na altura, senão sanfona com o grupo da tela atual aberto e painel ao lado
  * do menu ao passar o ponteiro (ou dar foco) num grupo fechado. Marca: logo A negativo para o grafite (MC-0056).
- * ADR 0060 (spec docs/design/menu-parametros/spec.md §2–§3; `menuParametros: true` no SDK): Parâmetros e Sistema fixos no
- * fim, com uma opção por seção (`/parametros/<secao>`); todo grupo tem a seta, mesmo com um item só (R-20261124-094002); Pesquisa, Trade e Treinamento sem a licença da EMPRESA (`modulos_contratados`
+ * ADR 0060 (spec docs/design/menu-parametros/spec.md §2–§3; `menuParametros: true` no SDK) e T-0214: o bloco Empresa,
+ * Parâmetros e Acesso fixo no fim, depois de uma divisa, com Parâmetros com uma opção por seção (`/parametros/<secao>`); todo grupo tem a seta, mesmo com um item só (R-20261124-094002); Pesquisa, Trade e Treinamento sem a licença da EMPRESA (`modulos_contratados`
  * de `/v1/me/modulos`) aparecem com cadeado, não navegam e mostram o balão "Contrate o módulo para usar"; os endereços
  * antigos que viraram painel de Parâmetros (`/perfis`, `/motivos`, `/alcadas`…) vão para `/parametros/<secao>#<ancora>`
- * (`visao.destinoParametros`), com a query preservada.
+ * (`visao.destinoParametros`), e os que viraram Empresa ou Parâmetros › Carteira vão para a tela nova quando ela existe
+ * (`destinoDeEnderecoAntigo`), com a query preservada.
  * As páginas recebem o ambiente do navegador (`useHttp()`/`useAmbiente()` — lib/ambiente.ts).
  * RN-CORE-33 (T-0094; spec docs/design/ciclo-de-senha.md §1): perfil sem backoffice (a sessão cujo perfil não tem `acesso.bko`
  * no motor de permissões do SDK, `entraEm`, ou o 403 `PERFIL_SEM_BKO` de qualquer chamada) encerra a sessão e volta ao
@@ -23,7 +24,7 @@
  */
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { TrocarSenhaRequestSchema, type ItemMenu } from '@macuxi/core/contracts';
 import { ehUsuarioSemFilial, entraEm, rotuloDaLogo, type Perfil, type VisaoShell } from '@macuxi/platform-sdk';
@@ -39,10 +40,13 @@ import {
   cabeTudoAberto,
   densidadeDoMenu,
   destinoComBusca,
+  destinoDeEnderecoAntigo,
+  existeNoShell,
   grupoDaTela,
   GRUPO_QUE_ROLA,
   hrefAtivo,
   hrefsNavegaveis,
+  indiceDaDivisa,
   montarGruposMenu,
   TEXTO_SEM_LICENCA,
   type DensidadeMenu,
@@ -52,7 +56,7 @@ import {
 import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
 import { SHELL_WEB } from '@/lib/modulos';
-import { ehRotaParametros, secoesParametros } from '@/lib/parametros';
+import { secoesParametros } from '@/lib/parametros';
 import { INICIO_DO_BKO } from '@/lib/portal';
 import { aoSemFilial } from '@/lib/sem-filial';
 import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMarca, useMe, useModulosContratados, useModulosEfetivos, useParametrosDosModulos } from '@/lib/queries';
@@ -304,10 +308,11 @@ export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: 
     };
   }, [painel]);
   useEffect(() => cancelarFechar, []);
+  const divisa = indiceDaDivisa(grupos);
 
   return (
     <div ref={listaRef} data-testid="menu-bko-lista" className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-1">
-      {grupos.map((g) => {
+      {grupos.map((g, i) => {
         if (g.bloqueado) return <EntradaBloqueada key={g.id} grupo={g} densidade={densidade} />;
         const estaAberto = tudoAberto || aberto === g.id;
         const comPainel = !estaAberto && painel?.grupo === g.id;
@@ -316,7 +321,12 @@ export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: 
           <div
             key={g.id}
             data-menu-grupo={g.id}
-            className="flex shrink-0 flex-col"
+            // T-0214: divisa de 1 px antes do bloco de administração, 8 px acima e abaixo (gap de 2 + margem de 15 = `ESPACO_DA_DIVISA`)
+            {...(i === divisa ? { 'data-divisa': '' } : {})}
+            className={cx(
+              'flex shrink-0 flex-col',
+              i === divisa && "relative mt-[15px] before:absolute before:inset-x-1 before:-top-[9px] before:h-px before:bg-nav-active before:content-['']",
+            )}
             onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
               const t = titulo(e);
               if (!estaAberto && t) abrirPainel(g, t);
@@ -380,8 +390,14 @@ export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: 
   );
 }
 
+/** Âncora do endereço (`#...`) para o redirecionamento de `/parametros/acesso#usuarios-e-modulos` (T-0214). */
+function assinarHash(aviso: () => void) {
+  window.addEventListener('hashchange', aviso);
+  return () => window.removeEventListener('hashchange', aviso);
+}
+
 /** Tela estreita: seletor do grupo e a faixa lateral só com os itens dele (padrão: o grupo da tela atual; §M3 item 5). */
-function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string | null }) {
+export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string | null }) {
   const grupoAtual = grupoDaTela(grupos, ativo);
   const [escolhido, setEscolhido] = useState<string | null>(grupoAtual);
   const [grupoVisto, setGrupoVisto] = useState<string | null>(grupoAtual);
@@ -390,6 +406,7 @@ function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string
     setEscolhido(grupoAtual);
   }
   const grupo = grupos.find((g) => g.id === escolhido) ?? grupos[0];
+  const divisa = indiceDaDivisa(grupos);
   if (!grupo) return null;
   return (
     <div className="flex items-center gap-2">
@@ -399,11 +416,13 @@ function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string
         onChange={(e) => setEscolhido(e.target.value)}
         className={cx('h-9 max-w-[45%] shrink-0 rounded-lg border border-nav-active bg-ink px-2', TITULO_GRUPO, FOCO)}
       >
-        {grupos.map((g) => (
+        {grupos.flatMap((g, i) => [
+          // T-0214: divisa entre os blocos na lista de grupos (`<hr>` no `<select>`)
+          ...(i === divisa ? [<hr key="divisa" data-testid="menu-bko-divisa-estreita" className="border-line" />] : []),
           <option key={g.id} value={g.id}>
             {g.titulo}
-          </option>
-        ))}
+          </option>,
+        ])}
       </select>
       <div className="-mr-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pr-4 pb-1">
         {grupo.bloqueado ? (
@@ -451,8 +470,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const secoes = useMemo(() => secoesParametros(visao), [visao]);
   // ADR 0060: endereço antigo que virou painel de Parâmetros (`/perfis` → `/parametros/acesso#core-perfis`), com os efetivos
-  // já carregados e a query preservada; as rotas `/parametros/...` são da página Parâmetros (nunca redirecionam)
-  const destinoAntigo = modulos.data && !ehRotaParametros(pathname) ? visao.destinoParametros(pathname) : null;
+  // já carregados e a query preservada; as rotas `/parametros/...` são da página Parâmetros (não vão ao SDK). T-0214: depois,
+  // os endereços que viraram Empresa ou Parâmetros › Carteira, só com a tela nova no shell (`destinoDeEnderecoAntigo`)
+  const existe = useMemo(() => existeNoShell(visao, secoes), [visao, secoes]);
+  const hash = useSyncExternalStore(assinarHash, () => window.location.hash, () => '');
+  const destinoAntigo = modulos.data ? destinoDeEnderecoAntigo(pathname, hash, visao, existe) : null;
   useEffect(() => {
     if (destinoAntigo) router.replace(destinoComBusca(destinoAntigo, window.location.search));
   }, [destinoAntigo, router]);
@@ -520,6 +542,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     mais: visao.extensoes<ItemMenu>('menu.itens').map((i) => i.payload),
     plataforma: entraEm('bko', perfil),
     parametros: secoes,
+    existe,
   });
   const ativo = hrefAtivo(pathname, hrefsNavegaveis(grupos));
   const conteudo = estadoDoConteudo({

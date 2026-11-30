@@ -19,7 +19,7 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ clear: () => undefined }) }));
 
-const { MenuLateral, NavLink } = await import('./app-shell');
+const { MenuEstreito, MenuLateral, NavLink } = await import('./app-shell');
 const { montarMenuAdmin } = await import('@/lib/menu-bko.fixture');
 
 const { grupos } = montarMenuAdmin();
@@ -69,6 +69,27 @@ describe('menu lateral do BKO: densidade compacta (v1.0.18)', () => {
     expect(c).toEqual(expect.arrayContaining(['min-h-8', 'py-1.5', 'text-[15px]', 'before:top-2', 'before:bottom-2']));
     expect(c).not.toContain('whitespace-nowrap');
     expect(html).not.toContain('title=');
+  });
+});
+
+describe('menu do BKO: divisa antes do bloco de administração (spec T-0214 §1)', () => {
+  it('1366: uma só, no 1º grupo do bloco (Empresa), 1 px #2B3743 com 8 px acima e abaixo (gap de 2 + 15 de margem)', () => {
+    const html = renderToStaticMarkup(<MenuLateral grupos={grupos} ativo="/clientes" />);
+    expect(html.match(/data-divisa=""/g)).toHaveLength(1);
+    const [c] = classes(html, /data-menu-grupo="empresa" data-divisa="" class="([^"]*)"/g);
+    expect(c).toEqual(expect.arrayContaining(['mt-[15px]', 'before:-top-[9px]', 'before:h-px', 'before:bg-nav-active']));
+  });
+
+  it('390: na lista "Grupo do menu", um <hr> entre Treinamento e Empresa', () => {
+    const html = renderToStaticMarkup(<MenuEstreito grupos={grupos} ativo="/usuarios" />);
+    expect(html.match(/<hr/g)).toHaveLength(1);
+    expect(html).toMatch(/>Treinamento<\/option><hr [^>]*data-testid="menu-bko-divisa-estreita"[^>]*\/?><option value="empresa"/);
+  });
+
+  it('sem os dois blocos, sem divisa', () => {
+    const operacao = grupos.filter((g) => g.id === 'cadastros');
+    expect(renderToStaticMarkup(<MenuLateral grupos={operacao} ativo="/clientes" />)).not.toContain('data-divisa');
+    expect(renderToStaticMarkup(<MenuEstreito grupos={operacao} ativo="/clientes" />)).not.toContain('<hr');
   });
 });
 

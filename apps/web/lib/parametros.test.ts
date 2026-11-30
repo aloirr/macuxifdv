@@ -44,7 +44,7 @@ describe('página Parâmetros (ADR 0060)', () => {
       navegacao: [pagina('integracao', 'de-para', 'parametros/integracao'), pagina('core', 'clientes', 'clientes', 'cadastros')],
     });
     expect(secoes.map((x) => x.secao)).toEqual(['acesso', 'integracao', 'visitas']);
-    expect(secoes[1]).toMatchObject({ rotulo: 'Integração', caminho: 'parametros/integracao', bloqueado: false });
+    expect(secoes[1]).toMatchObject({ rotulo: 'De-para', caminho: 'parametros/integracao', bloqueado: false });
     expect(secoes[1]?.paineis).toEqual([
       { modulo: 'integracao', id: 'de-para', titulo: 'Título de-para', ancora: 'integracao-de-para', testID: 'parametros-integracao-de-para', origem: 'pagina', componente: 'C' },
     ]);
