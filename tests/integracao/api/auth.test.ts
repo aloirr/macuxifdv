@@ -8,7 +8,7 @@ import { createHmac } from 'node:crypto';
 import { RefreshRespostaSchema } from '@macuxi/core/contracts';
 import { semBanco } from '@macuxi/db/teste/estado';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { A, B, erroDe, ids, novoIp, SEGREDO_JWT, SENHA, subirApi, type ApiDeTeste } from '../apoio/api';
+import { A, B, EMAIL_VENDEDOR_A, EMAIL_VENDEDOR_B, erroDe, ids, novoIp, SEGREDO_JWT, SENHA, subirApi, type ApiDeTeste } from '../apoio/api';
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 /** JWT HS256 montado à mão (independente do código do Core). */
@@ -29,7 +29,7 @@ describe.skipIf(semBanco())('T-0003 — login, sessão e bloqueio pela API real 
     await api?.fechar();
   });
 
-  it('S0-070: login com código da empresa devolve acesso de 15 min + refresh, usuário e tenant (nome e fuso só depois da senha)', async () => {
+  it('S0-070: login só com e-mail e senha (T-0209, ADR 0078) devolve acesso de 15 min + refresh, usuário e tenant (nome e fuso só depois da senha)', async () => {
     const r = await api.entrar('gerente@exemplo.com.br');
     expect(r.statusCode, r.body).toBe(200);
     const s = r.json();
@@ -39,12 +39,13 @@ describe.skipIf(semBanco())('T-0003 — login, sessão e bloqueio pela API real 
     expect(s.refresh_token.startsWith(`${A.tenantId}.`)).toBe(true);
   });
 
-  it('S0-070: código da empresa errado, e-mail inexistente e senha errada dão EXATAMENTE a mesma resposta (sem enumeração)', async () => {
+  it('S0-070: e-mail inexistente, senha errada e senha errada com código legado dão EXATAMENTE a mesma resposta (sem enumeração)', async () => {
     const respostas = await Promise.all([
       api.entrar('gerente@exemplo.com.br', { senha: 'senha-errada' }),
       api.entrar('ninguem@exemplo.com.br'),
-      api.entrar('gerente@exemplo.com.br', { tenant: { ...A, codigo: 'nao-existe' } as never }),
-      api.entrar('admin.b@exemplo.com.br'), // e-mail de outro tenant com o código de A
+      // T-0209 (ADR 0078 D4): o código legado (APK até a v1.0.43) é ignorado; errado ou de outra empresa não muda nada
+      api.app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { codigo_empresa: 'nao-existe', email: 'gerente@exemplo.com.br', senha: 'senha-errada' } }),
+      api.app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { codigo_empresa: A.codigo, email: 'admin.b@exemplo.com.br', senha: 'senha-errada' } }),
     ]);
     const corpos = respostas.map((r) => ({ status: r.statusCode, corpo: r.json() }));
     for (const c of corpos) expect(c).toEqual(corpos[0]);
@@ -53,9 +54,9 @@ describe.skipIf(semBanco())('T-0003 — login, sessão e bloqueio pela API real 
     for (const r of respostas) expect(r.body).not.toMatch(/Alfa|Beta|Manaus|Sao_Paulo/);
   });
 
-  it('S0-072: o mesmo e-mail em A e B — o código da empresa decide o tenant e o token nunca mistura', async () => {
-    const sa = await api.sessao('vendedor@exemplo.com.br', A);
-    const sb = await api.sessao('vendedor@exemplo.com.br', B);
+  it('S0-072: o vendedor de A e o de B (T-0209: e-mail único entre as empresas) — o e-mail decide o tenant e o token nunca mistura', async () => {
+    const sa = await api.sessao(EMAIL_VENDEDOR_A, A);
+    const sb = await api.sessao(EMAIL_VENDEDOR_B, B);
     expect([sa.tenant.id, sa.usuario.id]).toEqual([A.tenantId, A.usuarios.vendedor1]);
     expect([sb.tenant.id, sb.usuario.id]).toEqual([B.tenantId, B.usuarios.vendedor]);
     const pa = await api.chamar(sa.access_token, { method: 'GET', url: '/v1/sync/pull?entidade=cliente' });
@@ -86,8 +87,8 @@ describe.skipIf(semBanco())('T-0003 — login, sessão e bloqueio pela API real 
   });
 
   // T-0026 (docs/modulos/core/auth-e-licencas.md, "Limite de tentativas do login"): só FALHAS contam, 10/5 min por
-  // IP + empresa + e-mail; entrada certa não consome (atrás do túnel vários aparelhos dividem o IP).
-  it('limite de falhas por IP + empresa + e-mail: 10 acertos seguidos sem 429; a 11ª depois de 10 falhas → 429 MUITAS_TENTATIVAS com Retry-After; outro IP e outro e-mail seguem', async () => {
+  // IP + e-mail (T-0209, ADR 0078 D3: a empresa saiu da chave); entrada certa não consome (atrás do túnel vários aparelhos dividem o IP).
+  it('limite de falhas por IP + e-mail: 10 acertos seguidos sem 429; a 11ª depois de 10 falhas → 429 MUITAS_TENTATIVAS com Retry-After; outro IP e outro e-mail seguem', async () => {
     const ip = novoIp();
     for (let i = 0; i < 10; i++) expect((await api.entrar('analista@exemplo.com.br', { ip })).statusCode, `acerto ${i + 1}`).toBe(200);
     // e-mail inexistente: não conta tentativa de nenhum usuário (o bloqueio por usuário é do domínio), só a chave do IP
@@ -209,7 +210,7 @@ describe.skipIf(semBanco())('S0-073 — logs sem dado pessoal (regra 8), com o l
           : undefined;
       const api = await subirApi({ logger: { level: 'trace', stream, ...(serializers ? { serializers } : {}) } });
       try {
-        const segredos: string[] = [SENHA, 'senha-errada-123', 'gerente@exemplo.com.br', 'vendedor@exemplo.com.br'];
+        const segredos: string[] = [SENHA, 'senha-errada-123', 'gerente@exemplo.com.br', EMAIL_VENDEDOR_A, EMAIL_VENDEDOR_B];
         const s = await api.sessao('gerente@exemplo.com.br');
         segredos.push(s.access_token, s.refresh_token, s.refresh_token.split('.')[1]!);
         await api.entrar('gerente@exemplo.com.br', { senha: 'senha-errada-123' });

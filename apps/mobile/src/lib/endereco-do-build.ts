@@ -2,8 +2,9 @@
  * Endereço fixo do build (T-0038, R-20261101-164531-alexandre; doc 04, "Domínio e endereços"). Puro, para teste.
  *
  * Perfis do build (`EXPO_PUBLIC_PERFIL_BUILD`):
- *  - `desenvolvimento` (bundle local do `expo start`): o login tem o campo Servidor, escondido em "Avançado", para
- *    apontar para a API na rede local; o endereço salvo no aparelho vale.
+ *  - `desenvolvimento` (bundle local do `expo start`): o endereço salvo no aparelho (Perfil, cartão Servidor) vale, para
+ *    apontar para a API na rede local. A entrada não tem campo nem escolha de servidor (T-0209, ADR 0078): o endereço
+ *    da primeira abertura vem do build (`EXPO_PUBLIC_API_URL` ou o padrão da plataforma).
  *  - `producao` (perfis `*-producao` do `apps/mobile/eas.json`, que levam `EXPO_PUBLIC_API_URL`): SEM campo Servidor.
  *    O app usa sempre o endereço do build; o endereço salvo por uma versão antiga do app é ignorado. Se o
  *    `/v1/saude` falhar, a mensagem é só "Servidor indisponível — tente mais tarde".
@@ -28,11 +29,6 @@ export function lerPerfilBuild(env: { EXPO_PUBLIC_PERFIL_BUILD?: string | undefi
 /** O usuário pode trocar o endereço do servidor? Só no build de desenvolvimento. */
 export function servidorEditavel(perfil: PerfilBuild): boolean {
   return perfil === 'desenvolvimento';
-}
-
-/** Como o cartão Servidor aparece no login: em "Avançado" (fechado) no desenvolvimento; ausente nos demais. */
-export function cartaoServidorNoLogin(perfil: PerfilBuild): 'avancado' | 'oculto' {
-  return servidorEditavel(perfil) ? 'avancado' : 'oculto';
 }
 
 /** Endereço salvo no aparelho que vale neste build (o de versão antiga é ignorado quando o endereço é fixo). */

@@ -4,7 +4,8 @@ import { ehServidorInvalido, mensagemDeErroDeLogin } from './troca-senha-volunta
 
 describe('RF-CORE-01: mensagens de erro do login', () => {
   it('RF-CORE-01: mensagens por código de erro — credencial, bloqueio, limite, sem conexão', () => {
-    expect(mensagemDeErroDeLogin({ codigo: 'CREDENCIAIS_INVALIDAS' })).toContain('incorretos');
+    expect(mensagemDeErroDeLogin({ codigo: 'CREDENCIAIS_INVALIDAS' })).toBe('E-mail ou senha inválidos.');
+    expect(mensagemDeErroDeLogin({ codigo: 'EMPRESA_SUSPENSA' })).toBe('Sua empresa está suspensa. Fale com o administrador da Macuxi.');
     expect(mensagemDeErroDeLogin({ codigo: 'USUARIO_BLOQUEADO' })).toBe('Seu acesso está bloqueado. Fale com o administrador da sua empresa.');
     expect(mensagemDeErroDeLogin({ codigo: 'MUITAS_TENTATIVAS' })).toBe('Muitas tentativas. Tente de novo em 5 minutos.');
     expect(mensagemDeErroDeLogin(new ErroSemConexao())).toContain('Sem conexão');
@@ -26,7 +27,7 @@ describe('RF-CORE-01: mensagens de erro do login', () => {
     const credencial = mensagemDeErroDeLogin({ codigo: 'CREDENCIAIS_INVALIDAS' });
     expect(invalido).toContain('não é um servidor Macuxi');
     expect(semConexao).toContain('não respondeu');
-    expect(credencial).toContain('incorretos');
+    expect(credencial).toBe('E-mail ou senha inválidos.');
     expect(new Set([semConexao, invalido, credencial]).size).toBe(3);
     expect(mensagemDeErroDeLogin({ name: 'ZodError' })).toBe(invalido);
     expect(mensagemDeErroDeLogin({ status: 404 })).toBe(invalido);

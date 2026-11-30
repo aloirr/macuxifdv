@@ -18,6 +18,7 @@ import { Badge, ErrorBlock, LoadingBlock, PageHeader, Panel, TableScroll, td, th
 import { chamarPortal, mensagemDoErro } from '@/lib/portal-api';
 import { ACOMPANHAR_ACAO_MS, rotuloDoStatus, TEXTOS_EMPRESA_ACOES, tomDoStatus, type EmpresaResumo } from '@/lib/portal-empresa-acoes';
 import { codigoDaLicenca, mascararCnpj } from '@/lib/portal-formato';
+import { usoDaConsulta } from '@/lib/vigia-sessao';
 import { TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
@@ -34,7 +35,8 @@ const rodando = (e: EmpresaResumo) => e.status === 'encerrado' || e.acoes?.ultim
 export function useEmpresas() {
   return useQuery({
     queryKey: CHAVE_EMPRESAS,
-    queryFn: () => chamarPortal(ROTAS_PORTAL.empresas, { schema: ListaEmpresasSchema }).then((r) => r.itens),
+    // a repetição automática (ações rodando) não conta como uso (ADR 0079 D2)
+    queryFn: (ctx) => chamarPortal(ROTAS_PORTAL.empresas, { schema: ListaEmpresasSchema, uso: usoDaConsulta(ctx) }).then((r) => r.itens),
     // timer-permitido: ver ACOMPANHAR_ACAO_MS
     refetchInterval: (q) => (q.state.data?.some(rodando) ? ACOMPANHAR_ACAO_MS : false),
   });
