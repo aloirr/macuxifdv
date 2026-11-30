@@ -5,6 +5,7 @@
  */
 import { BOM_CSV, celulaCsv } from '@macuxi/comum/csv';
 import { type HistoricoCarteiraItem, type OperacaoCarteira, type PapelCarteira, type ResultadoOperacaoCarteira } from '../../contracts';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** As três operações vêm do contrato (`OperacaoCarteira['tipo']`): a tela não redeclara a lista. */
 export type TipoDeOperacao = OperacaoCarteira['tipo'];
@@ -55,7 +56,7 @@ export interface VendedorOuPromotor {
  * logado, RN-CORE-90); a tela não conta nem avisa o que ficou de fora.
  */
 export function opcoesDoPara(permitidos: readonly VendedorOuPromotor[], papeis: Readonly<Record<string, PapelCarteira>>, origemId: string, papel: PapelCarteira): VendedorOuPromotor[] {
-  return permitidos.filter((p) => p.id !== origemId && (papeis[p.id] ?? 'vendedor') === papel).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return permitidos.filter((p) => p.id !== origemId && (papeis[p.id] ?? 'vendedor') === papel).sort((a, b) => compararPtBr(a.name, b.name));
 }
 
 /** Operação para a API (`/previa` e `/movimentos`); `id` gerado no navegador (reenvio idempotente). */

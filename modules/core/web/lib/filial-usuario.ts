@@ -3,6 +3,7 @@
  * Funções puras da gaveta (filial de cadastro + filiais de venda) e da lista (coluna, filtro e aviso). Sem React e sem rede; a API revalida.
  */
 import { MENSAGEM_FILIAL_CADASTRO_OBRIGATORIA, type UsuarioItem } from '../../contracts';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface FilialOpcao {
   id: string;
@@ -15,7 +16,7 @@ export const SELO_SEM_FILIAL = 'Sem filial';
 
 /** Ordem alfabética (pt-BR, sem distinguir acento nem caixa); nomes iguais desempatam pelo id (ordem estável). Exportada em `web/index.ts`. */
 export const filiaisEmOrdem = <T extends FilialOpcao>(filiais: readonly T[]): T[] =>
-  [...filiais].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+  [...filiais].sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id));
 
 export interface FiliaisDoForm {
   filial_cadastro_id: string;

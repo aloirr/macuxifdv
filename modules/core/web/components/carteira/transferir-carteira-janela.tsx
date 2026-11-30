@@ -10,6 +10,7 @@ import { filtrarCarteira } from '../../lib/carteira-cadastro';
 import { avisoDoResultado, botaoDesligado, clientesQueMudam, corpoDaOperacao, OPERACOES, opcoesDoPara, rotuloDeTodos, rotuloDoBotao, type TipoDeOperacao } from '../../lib/carteira-operacoes';
 import { useCarteiraDoUsuario, usePapeisDeCampo, useSellersDeCampo } from '../../lib/queries';
 import { BotoesDeEscolha } from '../botoes-de-escolha';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface PropsTransferirCarteira {
   /**
@@ -66,7 +67,7 @@ export function TransferirCarteiraJanela({ origem, clientesIniciais, operacaoIni
     enabled: op === 'acrescentar' && (semVendedor || termo.length >= MINIMO_BUSCA_CLIENTE_BKO),
   });
   const opcoesPara = useMemo(
-    () => (origem ? opcoesDoPara(equipe.data ?? [], papeis.data ?? {}, origem.id, papel) : [...(equipe.data ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))),
+    () => (origem ? opcoesDoPara(equipe.data ?? [], papeis.data ?? {}, origem.id, papel) : [...(equipe.data ?? [])].sort((a, b) => compararPtBr(a.name, b.name))),
     [equipe.data, papeis.data, origem, papel],
   );
   const paraNome = opcoesPara.find((p) => p.id === paraId)?.name ?? '';

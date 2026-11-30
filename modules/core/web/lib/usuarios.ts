@@ -10,6 +10,7 @@ import { ehUsuarioProvisorio } from '../../domain/vinculo-erp';
 import { erroDoCodigoErp, errosDaHierarquia, hierarquiaDoCargo, type PessoaDaHierarquia } from '../../domain/cargos';
 import type { Cargo } from '@macuxi/platform-sdk';
 import { ERRO_SEM_PERFIL, errosDoSuperior, lerHorarioAlmocoTexto, faltasNaSenha, gerarSenhaTemporaria, validarDadosDeUsuario, validarSenhaInicial, type ErroDeCampo, type FaltaNaSenha } from '../../domain';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface FormularioUsuario {
   nome: string;
@@ -84,7 +85,7 @@ export const pessoasDaLista = (itens: readonly UsuarioItem[]): PessoaDaHierarqui
 
 /** RN-CORE-58: provisórios que a gaveta de `real` pode escolher: ativos, com Código no ERP e do mesmo perfil, por nome. */
 export function provisoriosParaVincular(itens: readonly UsuarioItem[], real: UsuarioItem): UsuarioItem[] {
-  return itens.filter((x) => x.provisorio === true && x.ativo && x.id !== real.id && x.perfil === real.perfil && (x.external_id ?? '').trim() !== '').sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return itens.filter((x) => x.provisorio === true && x.ativo && x.id !== real.id && x.perfil === real.perfil && (x.external_id ?? '').trim() !== '').sort((a, b) => compararPtBr(a.nome, b.nome));
 }
 
 /** RN-CORE-58 (spec erp-vinculo §2): o botão só aparece para vendedor ou promotor real, sem Código no ERP e com provisório do mesmo perfil. */
