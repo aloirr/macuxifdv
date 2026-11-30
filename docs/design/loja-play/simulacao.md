@@ -14,12 +14,15 @@ Responda por item ("1 aprovado", "3 trocar …"):
 5. **Ícones 512×512:** os mesmos do celular, sem mudança.
 6. **Banners 1024×500.**
 7. **Capturas:** 4 do Campo e 4 do Gestão, com a faixa de título no alto (ver item 13).
-8. **Aviso de localização no app** (exigência da Play) e a **exceção** que ele pede à RN-CORE-13 ("sem termo nem aceite").
+8. **Aviso de localização no app** (exigência da Play; aprovado em "T2 sim", RN-CORE-13).
 9. **Roteiro do vídeo** de 30 s da declaração de localização.
-10. **Preencher:** e-mail de suporte e endereço da política de privacidade.
+10. **Preencher:** e-mail de suporte. Endereços fixos na ficha da loja: Política de privacidade
+    `https://fdv.macuxifdv.com.br/privacidade` e exclusão de conta `https://fdv.macuxifdv.com.br/excluir-conta`.
 11. **Site:** `macuxifdv.com.br` (o mesmo da assinatura do e-mail), **a confirmar pelo Alexandre**.
 12. **Frase do banner do Gestão:** A "A equipe de vendas na palma da mão" ou B "Equipe, ranking e aprovações na palma da mão". A marca recomenda **B** (mesmo padrão do Campo: o que o app faz).
 13. **Faixa de título nas capturas:** manter (recomendado pela marca: está na paleta e ajuda quem passa rápido pela loja) ou tirar.
+14. **Quem vê o trajeto (L2):** o escritório da empresa vê o trajeto, além do supervisor? Se não vê, a linha do aviso fica
+    "Quem vê: o seu supervisor." (no Gestão, "Quem vê: o seu gerente.").
 
 ## Macuxi Campo (vendedor e promotor)
 
@@ -40,9 +43,9 @@ Responda por item ("1 aprovado", "3 trocar …"):
 | ![Início](capturas/campo-1-inicio.png) | ![Rota](capturas/campo-2-rota.png) | ![Catálogo](capturas/campo-3-catalogo.png) | ![Sincronização](capturas/campo-4-sincronizacao.png) |
 | Início | Rota de hoje | Catálogo | Sincronização |
 
-**Descrição completa** (1.928 de 4.000)
+**Descrição completa** (1.846 de 4.000)
 
-> Para usar o Macuxi Campo, você precisa de um login fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
+> Para usar o Macuxi Campo, você precisa de um login fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas.
 >
 > O Macuxi Campo é o app do vendedor e do promotor na rua. Ele guarda no celular o que você precisa para o dia e funciona sem internet: o que você faz sem sinal fica na fila e é enviado na próxima sincronização.
 >
@@ -93,9 +96,9 @@ Responda por item ("1 aprovado", "3 trocar …"):
 | ![Equipe](capturas/gestao-1-equipe.png) | ![Ranking](capturas/gestao-2-ranking.png) | ![Trajeto do dia](capturas/gestao-3-trajeto.png) | ![Aprovações](capturas/gestao-4-aprovacoes.png) |
 | Equipe | Ranking | Trajeto do dia | Aprovações |
 
-**Descrição completa** (1.672 de 4.000)
+**Descrição completa** (1.546 de 4.000)
 
-> Para usar o Macuxi Gestão, você precisa de um login de supervisor ou gerente fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
+> Para usar o Macuxi Gestão, você precisa de um login de supervisor ou gerente fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas.
 >
 > O Macuxi Gestão é o app de quem lidera a equipe de vendas. Ele mostra o dia da equipe e guarda no celular o último resultado, para consultar mesmo sem internet.
 >
@@ -113,26 +116,26 @@ Responda por item ("1 aprovado", "3 trocar …"):
 > Avisos de pedidos para aprovar e recados.
 >
 > **Localização (só para o supervisor)**
-> Quando a empresa liga o registro do trajeto, o Macuxi Gestão usa a localização do supervisor para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho a localização não é registrada. Enquanto o registro está ligado, o Android mostra uma notificação fixa do app. O gerente não tem a localização registrada.
+> Quando a empresa liga o registro do trajeto, o Macuxi Gestão usa a localização do supervisor para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho a localização não é registrada. Enquanto o registro está ligado, o Android mostra uma notificação fixa do app.
 >
 > O Macuxi Gestão é parte do Macuxi Força de Vendas, que também tem o Macuxi Campo, para vendedores e promotores, e o painel web da empresa.
 >
 > Dúvidas ou suporte: {{EMAIL_SUPORTE}} · macuxifdv.com.br
 
 ## Localização em segundo plano (item 8 e 9)
-A Play só aceita o "Permitir o tempo todo" com um **aviso dentro do app antes da janela do Android**. Hoje o app abre a janela
-direto (R-20261120-052422), então **precisa de uma tela nova** (engenheiro-apps). Texto proposto (Campo):
+A Play só aceita o "Permitir o tempo todo" com um **aviso dentro do app antes da janela do Android**. A tela já está no
+branch do engenheiro-apps (`nuvem/T-0221-engenheiro-apps-aviso-localizacao`). Texto (Campo):
 
 > **Localização**
-> O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.
+> O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.
 > Quem vê: o seu supervisor e o escritório da empresa.
+> Política de privacidade (abre `https://fdv.macuxifdv.com.br/privacidade`)
 > Na próxima tela, toque em "Durante o uso do app". Depois, marque "Permitir o tempo todo".
-> Política de privacidade
 > [ Continuar ]
 > [ Agora não ]
 
-O Gestão (só o supervisor) tem o mesmo aviso, sem o check-in. Exceção aprovada ("T2 sim", 30/11/2026, ~18h45): RN-CORE-13 nova.
-"Agora não" só adia o pedido.
+O Gestão (só o supervisor) tem o mesmo aviso, sem o check-in. "Agora não" e o Voltar só adiam (RN-CORE-13 nova, "T2 sim",
+30/11/2026, ~18h45).
 
 Roteiro do vídeo de 30 s (detalhe em [`ficha.md`](ficha.md) §4.4): abrir o app → aviso "Localização" → janela do Android
 "Durante o uso" → configurações "Permitir o tempo todo" → check-in no "Mercado Exemplo" → app em segundo plano com a

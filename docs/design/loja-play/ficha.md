@@ -3,7 +3,7 @@
 > 2026-11-30 · designer-ux · **proposta para o Alexandre aprovar** (a página dele é [`simulacao.md`](simulacao.md)). Nada vai à
 > loja antes do "aprovado". Textos em pt-BR. Os números entre colchetes são a contagem de caracteres (como a Play conta:
 > letras, espaços e pontuação; quebra de linha conta 1), conferida com `node docs/design/loja-play/contar.mjs`.
-> Os marcadores `{{EMAIL_SUPORTE}}` e `{{URL_POLITICA_PRIVACIDADE}}` ficam para o Alexandre preencher; o site `macuxifdv.com.br` (o mesmo da assinatura do e-mail, manual da marca §7) está a confirmar por ele.
+> O marcador `{{EMAIL_SUPORTE}}` fica para o Alexandre preencher; o site `macuxifdv.com.br` (o mesmo da assinatura do e-mail, manual da marca §7) está a confirmar por ele.
 > Imagens: `node docs/design/loja-play/gerar.mjs` (dados fictícios; nenhum cliente real).
 
 ## 1. Resumo dos campos da loja
@@ -13,12 +13,13 @@
 | Pacote (já no `app.config.ts`) | `br.com.macuxi.campo` | `br.com.macuxi.gestao` |
 | Nome do app (≤ 30) | `Macuxi Campo` [12] | `Macuxi Gestão` [13] |
 | Descrição curta (≤ 80) | §2.1 [69] | §3.1 [75] |
-| Descrição completa (≤ 4.000) | §2.2 [1.928] | §3.2 [1.672] |
+| Descrição completa (≤ 4.000) | §2.2 [1.846] | §3.2 [1.546] |
 | Categoria | Empresa (Business) | Empresa (Business) |
 | Tags sugeridas | Vendas, Produtividade | Vendas, Produtividade |
 | E-mail de contato | `{{EMAIL_SUPORTE}}` | `{{EMAIL_SUPORTE}}` |
 | Site | `macuxifdv.com.br` | `macuxifdv.com.br` |
-| Política de privacidade (obrigatória) | `{{URL_POLITICA_PRIVACIDADE}}` | `{{URL_POLITICA_PRIVACIDADE}}` |
+| Política de privacidade (obrigatória) | `https://fdv.macuxifdv.com.br/privacidade` | `https://fdv.macuxifdv.com.br/privacidade` |
+| Exclusão de conta (Segurança dos dados) | `https://fdv.macuxifdv.com.br/excluir-conta` | `https://fdv.macuxifdv.com.br/excluir-conta` |
 | Ícone 512×512 | `icone-campo-512.png` | `icone-gestao-512.png` |
 | Gráfico de recursos 1024×500 | `banner-campo-1024x500.png` | `banner-gestao-1024x500.png` |
 | Capturas de tela do celular 1080×1920 | `capturas/campo-1…4-*.png` | `capturas/gestao-1…4-*.png` |
@@ -34,9 +35,9 @@ palavra-chave no nome, por isso "Força de Vendas" fica na descrição e no bann
 Pedido, rota e check-in para vendedor e promotor, mesmo sem internet.
 ```
 
-### 2.2 Descrição completa [1.928]
+### 2.2 Descrição completa [1.846]
 ```text
-Para usar o Macuxi Campo, você precisa de um login fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
+Para usar o Macuxi Campo, você precisa de um login fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas.
 
 O Macuxi Campo é o app do vendedor e do promotor na rua. Ele guarda no celular o que você precisa para o dia e funciona sem internet: o que você faz sem sinal fica na fila e é enviado na próxima sincronização.
 
@@ -74,9 +75,9 @@ Dúvidas ou suporte: {{EMAIL_SUPORTE}} · macuxifdv.com.br
 Equipe de vendas, ranking e aprovação de pedidos para supervisor e gerente.
 ```
 
-### 3.2 Descrição completa [1.672]
+### 3.2 Descrição completa [1.546]
 ```text
-Para usar o Macuxi Gestão, você precisa de um login de supervisor ou gerente fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas. O app não tem cadastro aberto: sem esse acesso, ele não passa da tela de entrada.
+Para usar o Macuxi Gestão, você precisa de um login de supervisor ou gerente fornecido pela empresa em que trabalha, que contrata o Macuxi Força de Vendas.
 
 O Macuxi Gestão é o app de quem lidera a equipe de vendas. Ele mostra o dia da equipe e guarda no celular o último resultado, para consultar mesmo sem internet.
 
@@ -94,7 +95,7 @@ Notificações
 Avisos de pedidos para aprovar e recados.
 
 Localização (só para o supervisor)
-Quando a empresa liga o registro do trajeto, o Macuxi Gestão usa a localização do supervisor para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho a localização não é registrada. Enquanto o registro está ligado, o Android mostra uma notificação fixa do app. O gerente não tem a localização registrada.
+Quando a empresa liga o registro do trajeto, o Macuxi Gestão usa a localização do supervisor para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho a localização não é registrada. Enquanto o registro está ligado, o Android mostra uma notificação fixa do app.
 
 O Macuxi Gestão é parte do Macuxi Força de Vendas, que também tem o Macuxi Campo, para vendedores e promotores, e o painel web da empresa.
 
@@ -112,18 +113,15 @@ a janela do Android e o recurso funcionando.
 - `apps/mobile/src/lib/permissoes.ts` (RN-CORE-37): linha "Localização o tempo todo" com o motivo
   "Check-in e trajeto no horário de trabalho.", e o passo 2 "Em Permissões › Localização, marque Permitir o tempo todo.".
 - `apps/mobile/app.config.ts`: texto do sistema "O Macuxi Campo usa a localização para registrar o check-in na visita ao cliente."
-- **Falta para a Play:** desde a R-20261120-052422 o app abre as janelas do Android direto na abertura e a tela "Permissões"
-  só aparece se alguma ficar negada. Logo, **não há aviso antes da janela**, e o motivo atual não diz "com o app fechado ou fora
-  de uso". A revisão do Google recusa o app assim. A notificação fixa "Macuxi Campo ativo", sem texto, também não diz que é a
+- **O que faltava para a Play (antes do §4.2):** desde a R-20261120-052422 o app abre as janelas do Android direto na abertura
+  e a tela "Permissões" só aparece se alguma ficar negada. Sem o aviso do §4.2 não há aviso antes da janela, e a revisão do
+  Google recusa o app. A notificação fixa "Macuxi Campo ativo", sem texto, também não diz que é a
   localização (o teste `apps/mobile/src/lib/trajeto.test.ts` proíbe a palavra); a Play aceita, mas o aviso em destaque precisa
   existir.
-- **Conflito para o Alexandre decidir:** a RN-CORE-13 diz "sem termo nem aceite" e as regras do corretor tiram do app texto sobre
-  "o que o sistema faz por trás". O aviso abaixo é exigência da Play e não passa sem ele; proponho que entre como exceção
-  registrada. Quem monta a tela é o `engenheiro-apps` (shell); o texto é este.
 
 ### 4.2 Texto do aviso em destaque (proposta)
-> **Ajuste de 30/11/2026 (RN-CORE-13 nova, "T2 sim"):** entram o "Agora não", que só adia, e o link "Política de privacidade".
-> O Voltar também adia. Conferido na implementação (`apps/mobile/src/lib/aviso-localizacao.ts`, branch
+> **RN-CORE-13 nova ("T2 sim", 30/11/2026, ~18h45):** "Agora não" e o Voltar só adiam; o link "Política de privacidade" fica
+> dentro do cartão, logo depois do "Quem vê". Conferido na implementação (`apps/mobile/src/lib/aviso-localizacao.ts`, branch
 > `nuvem/T-0221-engenheiro-apps-aviso-localizacao`) e nos prints `apps/mobile/docs/prints/T-0221-aviso-localizacao-*.png`.
 
 Tela cheia, antes da primeira janela de localização, no padrão da tela "Permissões" (faixa Azul noite com o título, cartão branco,
@@ -132,10 +130,10 @@ um botão principal). Só aparece enquanto falta "Permitir o tempo todo", no Cam
 | Item | Campo | Gestão (só o supervisor) |
 |---|---|---|
 | Título (faixa) | `Localização` [11] | `Localização` [11] |
-| Texto | `O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.` [229] | `O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso. Fora do horário de trabalho, nada é registrado.` [192] |
+| Texto | `O Macuxi Campo coleta a localização do celular para registrar o check-in e o checkout nas visitas e o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.` [181] | `O Macuxi Gestão coleta a localização do celular para registrar o trajeto do dia no horário de trabalho, também com o app fechado ou fora de uso.` [144] |
 | Linha de apoio | `Quem vê: o seu supervisor e o escritório da empresa.` [52] | `Quem vê: o seu gerente e o escritório da empresa.` [49] |
+| Link (no cartão, logo depois do "Quem vê"; abre o navegador) | `Política de privacidade` [23] → `https://fdv.macuxifdv.com.br/privacidade` | igual [23] |
 | Passo seguinte | `Na próxima tela, toque em "Durante o uso do app". Depois, marque "Permitir o tempo todo".` [89] | igual [89] |
-| Link (fora do cartão, abre o navegador) | `Política de privacidade` [23] → `/privacidade` | igual [23] |
 | Botão principal (52 px) | `Continuar` [9] | `Continuar` [9] |
 | Botão neutro (44 px, embaixo) | `Agora não` [9] | `Agora não` [9] |
 
@@ -172,9 +170,8 @@ Os apps só funcionam com login de empresa licenciada, por isso o Play Console p
 de demonstração só para a revisão, com dados fictícios, um usuário vendedor (Campo) e um supervisor (Gestão), rastreamento ligado
 e um pedido aguardando aprovação. Texto do campo:
 ```text
-O app exige login de uma empresa que contrata o Macuxi Força de Vendas. Use a empresa de testes abaixo (dados fictícios). Na primeira abertura, conceda as permissões pedidas; a sincronização leva cerca de 1 minuto.
-Código da empresa: {{CODIGO_EMPRESA_REVISAO}}
-Usuário: {{USUARIO_REVISAO}}
+O app exige login de uma empresa que contrata o Macuxi Força de Vendas. Use a conta de testes abaixo (dados fictícios). Na primeira abertura, conceda as permissões pedidas; a sincronização leva cerca de 1 minuto.
+E-mail: {{EMAIL_REVISAO}}
 Senha: {{SENHA_REVISAO}}
 ```
 Quem cria a empresa e os usuários: `modulo-core`/BKO, por pedido do gerente. Os dados nunca vêm de cliente real.
@@ -182,8 +179,7 @@ Quem cria a empresa e os usuários: `modulo-core`/BKO, por pedido do gerente. Os
 ## 6. Pendências fora do designer-ux
 1. ~~**engenheiro-apps:** tela do aviso em destaque (§4.2)~~: feita no branch `nuvem/T-0221-engenheiro-apps-aviso-localizacao`;
    revisão em [`revisao-ux-T-0221.md`](revisao-ux-T-0221.md).
-2. ~~**Alexandre:** decidir a exceção à RN-CORE-13~~: aprovada, "T2 sim" (30/11/2026, ~18h45); RN-CORE-13 nova no doc 03.
-3. **Alexandre:** e-mail de suporte, site e URL da política de privacidade (a Play exige a política publicada e citando
-   localização, câmera, fotos e notificações).
-4. **gerente-projetos:** formulário de Segurança dos dados (Data safety) e classificação de conteúdo no Play Console.
-5. **design-de-marca:** validar banner, ícone e capturas (§ simulacao.md, "Dúvidas de marca").
+2. **Alexandre:** e-mail de suporte e confirmar o site (a Play exige a política publicada, em
+   `https://fdv.macuxifdv.com.br/privacidade`, citando localização, câmera, fotos e notificações).
+3. **gerente-projetos:** formulário de Segurança dos dados (Data safety) e classificação de conteúdo no Play Console.
+4. **design-de-marca:** validar banner, ícone e capturas (§ simulacao.md, "Dúvidas de marca").
