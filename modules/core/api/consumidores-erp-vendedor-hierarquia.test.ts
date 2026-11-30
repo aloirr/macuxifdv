@@ -67,6 +67,9 @@ describe('RN-CORE-85: o vendedor novo da carga do ERP nasce sem acesso', () => {
     const existente = ambiente({ vendedorExiste: true });
     await consumidorVendedorDoErp.executar(payload({ acao: 'atualizado' }), existente.ctx);
     expect(existente.chamadas.some((c) => /acessa_sistema\s*=/.test(c.sql))).toBe(false);
+    // caso 11: o reenvio cai no `do update` do mesmo insert, que não escreve a coluna (só a criação grava false)
+    const doUpdate = insert.sql.slice(insert.sql.indexOf('do update set'));
+    expect(doUpdate).not.toMatch(/acessa_sistema/);
   });
 });
 

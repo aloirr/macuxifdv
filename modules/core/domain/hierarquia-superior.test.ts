@@ -51,6 +51,12 @@ describe('RN-CORE-83: superior imediato', () => {
     const tres = [p(id(21), 'gerente', id(22)), p(id(22), 'gerente', id(23)), p(id(23), 'gerente')];
     expect(errosDoSuperior({ id: id(23), cargo: 'gerente', acessa_sistema: true }, id(21), tres, [tres[1]!])).toContain('SUPERIOR_CICLO');
   });
+  it('RN-CORE-83 caso 11: cadeia que atinge o teto de 10 níveis é SUPERIOR_CICLO, nunca erro', () => {
+    const longa = Array.from({ length: 14 }, (_, i) => p(id(100 + i), 'gerente', i < 13 ? id(101 + i) : null));
+    expect(errosDoSuperior({ id: id(200), cargo: 'gerente', acessa_sistema: true }, id(100), longa, [])).toContain('SUPERIOR_CICLO');
+    const curta = longa.slice(8);
+    expect(errosDoSuperior({ id: id(200), cargo: 'gerente', acessa_sistema: true }, id(108), curta, [])).not.toContain('SUPERIOR_CICLO');
+  });
   it('RN-CORE-83: vendedor, promotor e supervisor com acesso exigem superior; sem acesso, não; gerente e administrativo, nunca', () => {
     expect(erros('vendedor', null)).toEqual(['SUPERIOR_OBRIGATORIO']);
     expect(erros('promotor', null)).toEqual(['SUPERIOR_OBRIGATORIO']);

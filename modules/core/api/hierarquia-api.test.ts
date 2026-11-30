@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { PessoaHierarquia } from '../domain';
 import { registrarMovimentos } from './carteira-movimentos';
 import { rotasDeCarteiraMovimentos } from './carteira-movimentos';
+import { solicitanteDe } from './hierarquia-superior';
 import { rotasDeUsuarioAcesso } from './usuario-acesso';
 
 const OP = '11111111-1111-4111-8111-111111111111';
@@ -252,5 +253,13 @@ describe('RN-CORE-85: acesso ao sistema e superiores possíveis', () => {
     // quem só enxerga a própria equipe não vê o supervisor de fora
     const v = (await possiveis.executar({ ...(m.ctx(SUP1, 'supervisor', { usuariosVisiveis: async () => new Set([SUP1, V1]) }) as object), query: possiveis.query!.parse({ cargo: 'vendedor' }) } as never)) as { itens: { id: string }[] };
     expect(v.itens.map((i) => i.id)).toEqual([SUP1]);
+  });
+});
+
+describe('RN-CORE-04/89: solicitante administrativo', () => {
+  it('RN-CORE-04: admin, analista e assistente (cargo administrativo) veem o tenant; supervisor não', () => {
+    for (const perfil of ['admin', 'analista', 'assistente'] as const) expect(solicitanteDe({ id: ADMIN, perfil }, pessoas).admin).toBe(true);
+    expect(solicitanteDe({ id: ADMIN, perfil: 'analista' }, pessoas).cargo).toBe('administrativo');
+    expect(solicitanteDe({ id: SUP1, perfil: 'supervisor' }, pessoas).admin).toBe(false);
   });
 });

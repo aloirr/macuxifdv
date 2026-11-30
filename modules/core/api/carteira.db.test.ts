@@ -273,6 +273,30 @@ describe.skipIf(semBanco())('Core T-0017 × Postgres: escopo da carteira, Client
       expect(await lista('33')).toEqual([]); // menos de 3 dígitos não busca documento
     });
 
+    it('RN-CORE-89: a lista traz o vendedor vigente (id e nome) só quando o solicitante enxerga esse usuário, e sem_vendedor filtra quem não tem vendedor', async () => {
+      type Item = { id: string; vendedor_id: string | null; vendedor_nome: string | null };
+      const itens = async (u: UsuarioAutenticado, query: object = {}) => ((await chamar('GET', 'clientes', u, { query })) as { itens: Item[] }).itens;
+      const por = (l: Item[], id: string) => l.find((i) => i.id === id)!;
+      const todos = await itens(analista);
+      expect(por(todos, C.c1).vendedor_id).toBe(U.vendedor1);
+      expect(por(todos, C.c1).vendedor_nome).toEqual(expect.any(String));
+      expect(por(todos, C.c2).vendedor_id).toBe(U.vendedor2);
+      // o promotor vê c1, mas não enxerga o vendedor 1 (RN-CORE-89): fica sem o nome
+      expect(por(await itens(promotor), C.c1)).toMatchObject({ vendedor_id: null, vendedor_nome: null });
+      expect(por(await itens(vendedor1), C.c1).vendedor_id).toBe(U.vendedor1);
+      // vínculo de vendedor encerrado hoje deixa o cliente sem vendedor; o do promotor não conta
+      expect(await itens(analista, { sem_vendedor: 'true' })).toEqual([]);
+      await comTenant(pool, A.tenantId, (c) => c.query("update core.carteira set fim = current_date - 1, deleted_at = now() where cliente_id = $1 and papel = 'vendedor' and deleted_at is null", [C.c2]));
+      try {
+        const sem = await itens(analista, { sem_vendedor: 'true' });
+        expect(sem.map((i) => i.id)).toEqual([C.c2]);
+        expect(sem[0]).toMatchObject({ vendedor_id: null, vendedor_nome: null });
+        expect((await itens(vendedor1, { sem_vendedor: 'true' })).map((i) => i.id)).toEqual([]); // o filtro nunca amplia o escopo
+      } finally {
+        await comTenant(pool, A.tenantId, (c) => c.query("update core.carteira set fim = null, deleted_at = null where cliente_id = $1 and papel = 'vendedor' and fim = current_date - 1", [C.c2]));
+      }
+    });
+
     it('a lista pagina por deslocamento opaco', async () => {
       const p1 = (await chamar('GET', 'clientes', analista, { query: { limite: '2' } })) as { itens: unknown[]; proximo_cursor: string | null };
       expect(p1.itens).toHaveLength(2);

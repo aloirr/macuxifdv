@@ -160,7 +160,8 @@ export const CriarUsuarioRequestSchema = z
   .object({
     nome: CamposEditaveis.nome,
     nome_curto: CamposEditaveis.nome_curto.default(null),
-    email: CamposEditaveis.email,
+    /** RN-CORE-85: obrigatório com acesso ao sistema; com `acessa_sistema: false` pode faltar (a API grava o e-mail técnico `@sem-email.invalid`). */
+    email: CamposEditaveis.email.optional(),
     /** Legado: um perfil de fábrica. Com `perfis`, vale `perfis`. */
     perfil: CamposEditaveis.perfil.optional(),
     /** Um perfil por usuário (RN-CORE-54): lista com um código só. */
@@ -180,8 +181,8 @@ export const CriarUsuarioRequestSchema = z
     desconto_limita_item: z.boolean().default(true),
     desconto_limita_pedido: z.boolean().default(false),
     desconto_maximo_pedido_permil: LimiteDescontoSchema.shape.desconto_maximo_pedido_permil.default(null),
-    /** Senha inicial definida pelo admin (nunca registrada em log nem na auditoria). */
-    senha: z.string().min(1).max(200),
+    /** Senha inicial definida pelo admin (nunca registrada em log nem na auditoria). Obrigatória com acesso ao sistema; sem acesso pode faltar (RN-CORE-85). */
+    senha: z.string().min(1).max(200).optional(),
     /** T-0176 / RN-CORE-39: só admin e analista informam (403 aos demais). Cadastro obrigatória em qualquer perfil (422); a API inclui a de cadastro na lista de venda. */
     filial_cadastro_id: z.string().uuid().optional(),
     filial_venda_ids: FilialVendaIdsSchema.optional(),

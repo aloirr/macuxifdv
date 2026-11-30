@@ -1794,3 +1794,19 @@ O portal sai depois de 60 min sem uso; o teto de 8 h continua no `expira_em` (ch
   `alexandre/migracao-sessao-inatividade` com `tests/integracao/banco/conformidade.test.ts` (R-20261115-171000).
 - Volta: o down apaga a `sa_marcar_uso_portal` e volta a `sa_sessao_valida` ao texto da 0077 (que marca uso a cada chamada).
   Teste: `db/testes/sessao-inatividade.db.test.ts`.
+
+## 0115 — licença, último admin e portal sem quem está sem acesso (`0115_core_hierarquia_superior_acesso_carteira`; v1.0.46, T-0214, ADR 0081, RN-CORE-85)
+A coluna `core.usuario.acessa_sistema` e o resto da migração estão em [core.md](core.md) ("0115").
+- `licencas_em_uso`: conta só `ativo and acessa_sistema` (nos 2 caminhos).
+- `usuario_admin_com_gestao`: só quem tem acesso (último admin, RN-CORE-35).
+- `usuario_conferir_acesso` (gatilho recriado com `acessa_sistema`): tirar o acesso do último admin = `23514 tenant_ultimo_admin`.
+- `usuario_entra_no_portal`: recusa quem está sem acesso.
+- Volta: o down volta as 4 funções aos textos da 0109 e da 0046. Teste: `db/testes/hierarquia-superior.db.test.ts`.
+
+## 0116 — Empresa no BKO (`0116_vendedor_pedido_fotografia_e_empresa_no_bko`; v1.0.46, T-0214, ADR 0081 D8) — só funções. Fora do sync
+- `plataforma.dados_da_empresa_atual()` e `plataforma.gravar_dados_da_empresa_atual(p jsonb)`: Empresa › Dados cadastrais no
+  BKO, só do `plataforma.tenant_atual()` (sem contexto = 42501), SECURITY DEFINER, EXECUTE só do `macuxi_app`. Mesmas chaves e
+  validações da `sa_dados_da_empresa`/`sa_gravar_dados_da_empresa` (0102); a gravação devolve também `campos_alterados` (só os
+  nomes) para a auditoria da API. CNPJ, logo e nome fantasia ficam fora.
+- Não muda a lista de funções `sa_*` nem o kit do Conector. Volta: o down apaga as 2 funções. Teste:
+  `db/testes/hierarquia-superior.db.test.ts`.
