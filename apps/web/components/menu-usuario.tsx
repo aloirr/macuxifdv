@@ -16,16 +16,12 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  CODIGO_EMPRESA_REGEX,
-  CODIGO_EMPRESA_TAMANHO,
   erroDaTrocaVoluntaria,
   faltasNaSenha,
-  MENSAGEM_CODIGO_EMPRESA,
   mensagemDaSenha,
   precheckDaTrocaVoluntaria,
   repeticaoDaSenha,
   SENHA_MIN_CARACTERES,
-  TEXTOS_ESQUECI,
   TEXTOS_TROCAR_SENHA,
   type ErroDaTrocaVoluntaria,
 } from '@macuxi/core/contracts';
@@ -44,19 +40,15 @@ import {
   useToast,
 } from '@macuxi/ui/web';
 
-import { Campo } from '@/components/campo-acesso';
 import { erroNoFormatoDoCore, identificacaoDoBotao, iniciais, linhasDosDados, temDadosAlemDoBotao, TEXTOS_MENU_USUARIO as T, type IdentidadeDoUsuario } from '@/lib/menu-usuario';
 
-/** O que a gaveta manda a quem chama. `codigo_empresa` só quando a gaveta pediu o campo. */
+/** O que a gaveta manda a quem chama (T-0209: sem o código da empresa; a empresa vem do usuário). */
 export interface PedidoDeTroca {
-  codigo_empresa?: string;
   senha_atual: string;
   senha_nova: string;
 }
 
 export interface TrocaDeSenhaNoMenu {
-  /** `true` = a gaveta pede o código da empresa (sessão do BKO de antes da v1.0.34, sem o código). */
-  pedirCodigo?: boolean;
   /** Faz o pedido; lança o erro da API. `true` = mostra "Senha trocada."; `false` = a sessão saiu (quem chama já levou à entrada). */
   enviar: (p: PedidoDeTroca) => Promise<boolean>;
   /** Erro da API → aviso da gaveta; sem ele, a tabela do Core (`erroDaTrocaVoluntaria`). O portal soma os códigos da rota dele. */
@@ -263,11 +255,10 @@ export function GavetaDadosCadastrais({ aberta, identidade, onFechar }: { aberta
 }
 
 type Aviso = { texto: string; tom: 'danger' | 'warning' } | null;
-type Destaque = { atual?: string; codigo?: string };
+type Destaque = { atual?: string };
 
 /** "Trocar a senha" (spec trocar-senha §3 a §5, na gaveta do BKO e do portal). */
 export function GavetaTrocarSenha({ aberta, troca, onFechar, onTrocada }: { aberta: boolean; troca: TrocaDeSenhaNoMenu; onFechar: () => void; onTrocada: (mostrar: boolean) => void }) {
-  const [codigo, setCodigo] = useState('');
   const [atual, setAtual] = useState('');
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -277,12 +268,11 @@ export function GavetaTrocarSenha({ aberta, troca, onFechar, onTrocada }: { aber
   const [aviso, setAviso] = useState<Aviso>(null);
   const [salvando, setSalvando] = useState(false);
   const base = useId();
-  const ids = { codigo: `${base}-codigo`, atual: `${base}-atual`, nova: `${base}-nova`, repita: `${base}-repita`, regras: `${base}-regras` };
+  const ids = { atual: `${base}-atual`, nova: `${base}-nova`, repita: `${base}-repita`, regras: `${base}-regras` };
 
   // ao abrir de novo, tudo vazio (as senhas nunca ficam na memória depois de fechar)
   useEffect(() => {
     if (aberta) return;
-    setCodigo('');
     setAtual('');
     setNova('');
     setRepetida('');
@@ -302,11 +292,9 @@ export function GavetaTrocarSenha({ aberta, troca, onFechar, onTrocada }: { aber
     if (salvando) return;
     setAviso(null);
     const novosErros: Destaque = {};
-    if (troca.pedirCodigo && !CODIGO_EMPRESA_REGEX.test(codigo.trim())) novosErros.codigo = MENSAGEM_CODIGO_EMPRESA;
     const p = precheckDaTrocaVoluntaria(atual, nova, repetida);
     if (p.atualVazia) novosErros.atual = T.atualVazia;
     setErros(novosErros);
-    if (novosErros.codigo) return focar('codigo');
     if (!p.ok) {
       setDestacar(true);
       return focar(p.foco ?? 'nova');
@@ -314,7 +302,6 @@ export function GavetaTrocarSenha({ aberta, troca, onFechar, onTrocada }: { aber
     setSalvando(true);
     try {
       const mostrar = await troca.enviar({
-        ...(troca.pedirCodigo ? { codigo_empresa: codigo.trim().toUpperCase() } : {}),
         senha_atual: atual,
         senha_nova: nova,
       });
@@ -363,19 +350,6 @@ export function GavetaTrocarSenha({ aberta, troca, onFechar, onTrocada }: { aber
           <div data-testid="trocar-senha.aviso" aria-live="assertive">
             <Notice tone={aviso.tom}>{aviso.texto}</Notice>
           </div>
-        )}
-        {troca.pedirCodigo && (
-          <Campo
-            id={ids.codigo}
-            rotulo={TEXTOS_ESQUECI.codigoEmpresa}
-            testId="trocar-senha.codigo"
-            type="text"
-            autoComplete="organization"
-            maxLength={CODIGO_EMPRESA_TAMANHO}
-            value={codigo}
-            erro={erros.codigo}
-            onChange={(e) => digitou(setCodigo)(e.target.value)}
-          />
         )}
         <CampoSenha
           id={ids.atual}

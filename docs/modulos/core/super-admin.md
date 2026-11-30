@@ -10,7 +10,8 @@ Desenho: `docs/desenho/T-0093.md` §2–§4 e §8 · regras: RN-CORE-31, RN-CORE
 |---|---|---|---|
 | `login` | 10 / 5 min | `SessaoPortal` | 401 `CREDENCIAIS_INVALIDAS` (e-mail inexistente = senha errada), 423 `BLOQUEADO` (também e-mail inexistente), 503 `PORTAL_INDISPONIVEL` |
 | `empresa` (token no `Authorization`) | 30 / 5 min | `SessaoPortal` com token novo | 403 `EMPRESA_NAO_PERMITIDA`, 401 `SESSAO_PLATAFORMA_INVALIDA` |
-| `renovar`, `sair` (204) | 10 / 5 min | `SessaoPortal` / — | 401 `SESSAO_PLATAFORMA_INVALIDA` |
+| `renovar`, `sair` (204) | 10 / 5 min | `SessaoPortal` / — | 401 `SESSAO_PLATAFORMA_INVALIDA`, `SESSAO_INATIVA`, `SESSAO_TETO` |
+| `continuar` (RN-CORE-82) | 30 / 5 min | `SessaoPortal` com o token novo | 401 `SESSAO_INATIVA` / `SESSAO_TETO` |
 
 `EMPRESA_NAO_ESCOLHIDA` (409) é do `apps/api` (fatia S): rota de módulo com token do admin do cliente que ainda não escolheu empresa.
 
@@ -26,6 +27,11 @@ Desenho: `docs/desenho/T-0093.md` §2–§4 e §8 · regras: RN-CORE-31, RN-CORE
   motivo, contagens, `request_id` e prefixo do IP. Nada de e-mail, senha ou token, nem em log.
 - RN-CORE-32 (`domain/senha.ts`): 8 a 200 caracteres (pontos de código), com letra, número e caractere especial; `validarSenhaInicial` usa a regra e a API
   responde 422 `USUARIO_SENHA_FRACA` com `detalhes.faltas`. O login aceita qualquer senha já gravada.
+
+## RN-CORE-82 — sessão do portal expira por inatividade (T-0211, ADR 0079 D4)
+- 60 min sem uso ou 8 h desde o login. `sa_sessao_valida` só lê (devolve `criada_em` e `ultimo_uso_em`); o uso é marcado por `sa_marcar_uso_portal` só com `x-macuxi-uso: 1`, no máximo 1x/min, e no `continuar`. `renovar` e as consultas automáticas não contam.
+- `autenticarPortal` e as rotas públicas (menos o `sair`, que sempre sai) aplicam `estadoDaSessaoWeb` com 8 h: inativa = `sa_revogar` e 401 `SESSAO_INATIVA`; teto = 401 `SESSAO_TETO`. O token ganha a claim `sti` (início, em segundos UTC); com ela, o token vencido pelo teto responde `SESSAO_TETO` e o vencido de 15 min segue `SESSAO_PLATAFORMA_INVALIDA` (o navegador renova). Token sem `sti` nunca diz teto.
+- `SessaoPortal` traz `expira_inatividade_em` (o teto é o `sessao_expira_em`); `autenticarPortal` devolve `sessao_web` à API para os cabeçalhos `x-macuxi-expira-*`.
 
 ## Testes
 `domain/senha.test.ts` (cada falta, combinações, acento, emoji, espaço, 7/8/200/201), `domain/super-admin.test.ts` (bloqueio, precedência, teto),
