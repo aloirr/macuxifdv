@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EDICAO_CADASTRO } from '../../contracts';
-import { ACAO_MARCAS, avisoMarcas, cadastroCsv, corpoDoForm, errosDoForm, formDaLinha, formVazio, lerAbaCadastro, lerPercentual, paraBuscaAba, problemasDoForm, rotuloAlvo, textosDoCadastro } from './cadastros';
+import { ACAO_MARCAS, avisoMarcas, cadastroCsv, corpoDoForm, errosDoForm, formDaLinha, formVazio, lerAbaCadastro, lerIncluirInativos, lerPercentual, paraBuscaAba, problemasDoForm, rotuloAlvo, textosDoCadastro } from './cadastros';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const CAT = '00000000-0000-4000-8000-0000000000e1';
@@ -12,7 +12,10 @@ describe('aba e filtros na URL', () => {
   it('ida e volta; aba desconhecida cai em checklists', () => {
     expect(lerAbaCadastro('?aba=metas')).toBe('metas');
     expect(lerAbaCadastro('?aba=xx')).toBe('checklists');
-    expect(paraBuscaAba('mix', true)).toBe('?aba=mix&desativados=1');
+    expect(paraBuscaAba('mix', true)).toBe('?aba=mix&inativos=1');
+    expect(lerIncluirInativos('?inativos=1')).toBe(true);
+    expect(lerIncluirInativos('?desativados=1')).toBe(true); // link antigo
+    expect(lerIncluirInativos('')).toBe(false);
     expect(paraBuscaAba('checklists', false)).toBe('');
   });
 });
@@ -65,8 +68,8 @@ describe('CSV dos cadastros', () => {
     expect(csv).toContain('Categoria;Meta de share (%);Alvo;Vigência;Situação');
     expect(csv).toContain('Massas;42,5;Todas as lojas;desde 01/11/2026;Ativo');
   });
-  it('desativado aparece como tal', () => {
-    expect(cadastroCsv('categoria_gondola', [{ nome: 'Rival', ordem: 1, ativo: false, deleted_at: '2026-11-03T10:00:00.000Z' }])).toContain('Rival;1;Desativado');
+  it('T-0213: inativo (desativado ou ativo=false) aparece como Inativo', () => {
+    expect(cadastroCsv('categoria_gondola', [{ nome: 'Rival', ordem: 1, ativo: false, deleted_at: '2026-11-03T10:00:00.000Z' }])).toContain('Rival;1;Inativo');
   });
 });
 
@@ -102,9 +105,9 @@ describe('revisão do BKO (§P7, §P8)', () => {
     expect(errosDoForm('categoria_gondola', { ...vazio(), nome: 'Massas' }, ID)).toEqual({ campos: {}, gerais: [] });
   });
 
-  it('§P7: textos no gênero certo de cada cadastro', () => {
-    expect(textosDoCadastro('categoria_gondola')).toMatchObject({ novo: 'Nova categoria', salvo: 'Categoria salva.', desativado: 'Categoria desativada.', vazio: 'Nenhuma categoria cadastrada.' });
-    expect(textosDoCadastro('checklist_loja')).toMatchObject({ novo: 'Novo checklist', editar: 'Editar checklist', salvo: 'Checklist salvo.', vazio: 'Nenhum checklist cadastrado.' });
-    expect(textosDoCadastro('meta_share')).toMatchObject({ desativar: 'Desativar meta de share?', vazio: 'Nenhuma meta de share cadastrada.' });
+  it('§P7 e F4 (T-0213): textos no gênero certo; Inativar no lugar de Desativar; aviso de salvo sem ponto', () => {
+    expect(textosDoCadastro('categoria_gondola')).toMatchObject({ novo: 'Nova categoria', objeto: 'a categoria', inativado: 'Categoria inativada', selo: 'Inativa', vazio: 'Nenhuma categoria cadastrada' });
+    expect(textosDoCadastro('checklist_loja')).toMatchObject({ novo: 'Novo checklist', editar: 'Editar checklist', objeto: 'o checklist', registro: 'Checklist', fem: false, selo: 'Inativo', vazio: 'Nenhum checklist cadastrado', buscar: 'Buscar checklist' });
+    expect(textosDoCadastro('meta_share')).toMatchObject({ reativado: 'Meta de share reativada', vazioComFiltro: 'Nenhuma meta de share com esses filtros.', selo: 'Inativa' });
   });
 });

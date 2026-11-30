@@ -74,6 +74,23 @@ export const LinkPacoteSchema = PacotePublicadoSchema.omit({ publicado_em: true 
   })
   .strip();
 
+/**
+ * A URL de um link de pacote pode virar `href` ou QR code? Só `https` (presign do bucket); `http://localhost` e
+ * `http://127.0.0.1` valem só fora da produção (desenvolvimento com MinIO local). Texto que não é URL → `false`.
+ * Fonte única do portal (Conector) e da página "Apps Macuxi" do Core (T-0218, desenho §3.4). Puro, sem `process.env`:
+ * quem chama diz se é produção.
+ */
+export function urlDePacoteValida(url: string, producao: boolean): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol === 'https:') return true;
+  return !producao && u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+}
+
 /** O que `linkDoUltimo` devolve: os campos do `LinkPacoteSchema` e o `publicado_em` do manifesto, quando houver. */
 export type LinkPacote = z.output<typeof LinkPacoteSchema> & Pick<PacotePublicado, 'publicado_em'>;
 

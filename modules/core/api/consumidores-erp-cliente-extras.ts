@@ -3,7 +3,9 @@
  * financeiro (limite, bloqueio; o saldo vem dos títulos). Tudo idempotente e só sobre linhas "do ERP" (as que têm
  * `external_id`): vínculos e contatos criados à mão no BKO/app (`external_id` nulo) nunca são removidos nem trocados.
  */
+import { randomUUID } from 'node:crypto';
 import type { ClienteBanco } from '@macuxi/platform-sdk';
+import { registrarMovimentos } from './carteira-movimentos';
 import { ReferenciaAusenteErp, usuarioPorExternalId } from './erp-apoio';
 
 export interface ContatoErp {
@@ -21,10 +23,14 @@ export async function aplicarCarteiraDoErp(db: ClienteBanco, clienteId: string, 
   const usuarioId = vendedorExternalId ? await usuarioPorExternalId(db, vendedorExternalId) : null;
   if (vendedorExternalId && !usuarioId) throw new ReferenciaAusenteErp('vendedor');
 
-  await db.query(
-    "update core.carteira set deleted_at = $3 where cliente_id = $1 and papel = 'vendedor' and deleted_at is null and external_id is not null and usuario_id is distinct from $2::uuid",
+  // RN-CORE-87: a troca de vendedor do ERP entra no histórico (`saiu` do antigo, `entrou` do novo), sem autor
+  const operacao_id = randomUUID();
+  const movimento = (usuario_id: string, efeito: 'entrou' | 'saiu') => ({ operacao_id, operacao: 'erp' as const, origem: 'erp' as const, autor_id: null, motivo: null, papel: 'vendedor' as const, ocorrido_em: agora.toISOString(), cliente_id: clienteId, usuario_id, efeito });
+  const saiu = await db.query<{ usuario_id: string }>(
+    "update core.carteira set deleted_at = $3 where cliente_id = $1 and papel = 'vendedor' and deleted_at is null and external_id is not null and usuario_id is distinct from $2::uuid returning usuario_id",
     [clienteId, usuarioId, agora],
   );
+  await registrarMovimentos(db, saiu.rows.map((l) => movimento(l.usuario_id, 'saiu')));
   if (!usuarioId) return;
   const existente = await db.query<{ id: string }>("select id from core.carteira where cliente_id = $1 and usuario_id = $2 and papel = 'vendedor' and deleted_at is null", [clienteId, usuarioId]);
   if (existente.rows[0]) {
@@ -32,6 +38,7 @@ export async function aplicarCarteiraDoErp(db: ClienteBanco, clienteId: string, 
     return;
   }
   await db.query("insert into core.carteira (tenant_id, cliente_id, usuario_id, papel, external_id) values (plataforma.tenant_atual(), $1, $2, 'vendedor', $3)", [clienteId, usuarioId, clienteExternalId]);
+  await registrarMovimentos(db, [movimento(usuarioId, 'entrou')]);
 }
 
 /** Contatos do ERP: `external_id = <cliente>:<posição>`; os que sobram (posição maior que a lista nova) são encerrados. O 1º é o principal se não houver outro. */

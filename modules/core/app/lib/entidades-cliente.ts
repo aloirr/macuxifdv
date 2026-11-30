@@ -14,6 +14,7 @@ import {
   TituloSyncSchema,
   ClienteVisitaResumoSyncSchema,
   UsuarioSyncSchema,
+  UsuarioHierarquiaSyncSchema,
 } from '../../contracts';
 import { entidadePreCadastro } from './pre-cadastro-local';
 
@@ -33,6 +34,8 @@ export const entidadesCliente = [
   pull('cliente_visita_resumo', ClienteVisitaResumoSyncSchema),
   // RN-VEN-11a: funções e limite de desconto do usuário (o app usa a linha da sessão)
   pull('usuario', UsuarioSyncSchema),
+  // T-0214 (RN-CORE-83/84): superior e gerente herdado de cada pessoa da equipe visível (entidade própria; o APK anterior a ignora)
+  pull('usuario_hierarquia', UsuarioHierarquiaSyncSchema),
   // v1.0.28 / RN-CORE-78: pré-cadastro do vendedor no Campo, push à fila do ERP (o ERP aprova ou recusa; a decisão volta no pull de `cliente`)
   entidadePreCadastro,
 ] as const;

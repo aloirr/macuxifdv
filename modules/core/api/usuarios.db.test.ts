@@ -17,6 +17,7 @@ import { assinarAcesso } from './seguranca';
 import { usuariosVisiveisDoUsuario } from './usuarios-visiveis';
 import { filialPadraoDoTenant } from './apoio-teste-banco';
 import { rotasDeUsuarios } from './usuarios';
+import { rotasDeUsuarioAcesso } from './usuario-acesso';
 
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
@@ -44,7 +45,7 @@ describe.skipIf(semBanco())('Core T-0067 × Postgres: usuários no BKO', () => {
       usuariosVisiveis: () => usuariosVisiveisDoUsuario(u, acesso),
     } as unknown as ContextoBase;
   }
-  const rota = (metodo: string, caminho: string): RotaModulo => rotasDeUsuarios.find((r) => r.metodo === metodo && r.caminho === caminho)!;
+  const rota = (metodo: string, caminho: string): RotaModulo => rotasDeUsuarios.concat(rotasDeUsuarioAcesso).find((r) => r.metodo === metodo && r.caminho === caminho)!;
   const chamar = (metodo: string, caminho: string, u: UsuarioAutenticado, extra: { corpo?: unknown; query?: unknown; params?: unknown } = {}) => {
     const r = rota(metodo, caminho);
     return r.executar({ ...ctx(u), corpo: r.corpo ? r.corpo.parse(extra.corpo ?? {}) : {}, query: r.query ? r.query.parse(extra.query ?? {}) : {}, params: r.params ? r.params.parse(extra.params ?? {}) : {} } as never) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -75,6 +76,33 @@ describe.skipIf(semBanco())('Core T-0067 × Postgres: usuários no BKO', () => {
   });
   afterAll(async () => {
     await pool?.end();
+  });
+
+  it('RN-CORE-85: criar com "Acessa o sistema" = Não aceita sem e-mail e sem senha (e-mail técnico); com acesso, os dois continuam obrigatórios; ligar o acesso depois exige e-mail real', async () => {
+    const base = { nome: 'Sem Acesso T0214', perfil: 'vendedor', filial_cadastro_id: filialPadrao.get(A.tenantId), acessa_sistema: false };
+    const criado = (await chamar('POST', 'usuarios', admin, { corpo: base })) as { id: string; email: string; provisorio: boolean; acessa_sistema: boolean; email_acesso: string };
+    try {
+      expect(criado.acessa_sistema).toBe(false);
+      expect(criado.provisorio).toBe(true);
+      expect(criado.email).toMatch(/^fdv-[0-9a-f]{32}@sem-email\.invalid$/);
+      expect(criado.email_acesso).toBe('indisponivel');
+      // com acesso: e-mail e senha obrigatórios (422 em português)
+      await expect(chamar('POST', 'usuarios', admin, { corpo: { ...base, acessa_sistema: true, senha: SENHA } })).rejects.toMatchObject({ status: 422 });
+      await expect(chamar('POST', 'usuarios', admin, { corpo: { ...base, acessa_sistema: true, email: 'sem.senha.t0214@exemplo.com.br' } })).rejects.toMatchObject({ status: 422 });
+      // ligar o acesso depois: sem e-mail real é recusado
+      await expect(chamar('PUT', 'usuarios/:id/acesso', admin, { params: { id: criado.id }, corpo: { acessa_sistema: true } })).rejects.toMatchObject({ detalhes: expect.objectContaining({ erro: 'ACESSO_SEM_EMAIL' }) });
+      // dois sem e-mail no mesmo tenant não colidem
+      const outro = (await chamar('POST', 'usuarios', admin, { corpo: { ...base, nome: 'Sem Acesso 2 T0214' } })) as { id: string; email: string };
+      expect(outro.email).not.toBe(criado.email);
+      await comTenant(pool, A.tenantId, (c) => c.query('update core.usuario set deleted_at = now(), ativo = false where id = $1', [outro.id]));
+      // sem acesso e com e-mail real: grava o e-mail informado
+      const comEmail = (await chamar('POST', 'usuarios', admin, { corpo: { ...base, nome: 'Sem Acesso 3 T0214', email: 'Sem.Acesso3.T0214@Exemplo.com.br' } })) as { id: string; email: string; provisorio: boolean };
+      expect(comEmail.email).toBe('sem.acesso3.t0214@exemplo.com.br');
+      expect(comEmail.provisorio).toBe(false);
+      await comTenant(pool, A.tenantId, (c) => c.query('update core.usuario set deleted_at = now(), ativo = false where id = $1', [comEmail.id]));
+    } finally {
+      await comTenant(pool, A.tenantId, (c) => c.query('update core.usuario set deleted_at = now(), ativo = false where id = $1', [criado.id]));
+    }
   });
 
   it('RN-CORE-05: o admin de cada tenant lista só os usuários do seu tenant', async () => {

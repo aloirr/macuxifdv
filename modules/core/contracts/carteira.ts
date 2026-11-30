@@ -24,6 +24,8 @@ export const ClienteListaQuerySchema = z.object({
   segmento: z.string().optional(),
   bloqueado: z.enum(['true', 'false']).optional(),
   com_vencidos: z.enum(['true', 'false']).optional(),
+  /** T-0214 (RN-CORE-89): só os clientes sem vendedor vigente na carteira (Acrescentar e filtro "Sem vendedor"). */
+  sem_vendedor: z.enum(['true']).optional(),
   limite: z.coerce.number().int().min(1).max(500).optional(),
   cursor: z.string().optional(),
 });
@@ -45,6 +47,9 @@ export const ClienteListaItemSchema = z
     /** v1.0.30 (ADR 0069 item 10, aditivos): os dois códigos do cliente, Código FDV e Código ERP (`external_id`, nulo antes do vínculo). */
     codigo_fdv: CodigoFdvClienteSchema.nullish(),
     external_id: z.string().nullish(),
+    /** T-0214 (RN-CORE-89): vendedor vigente da carteira; nulo sem vendedor ou quando ele está fora dos usuários que o solicitante enxerga. */
+    vendedor_id: z.string().uuid().nullish(),
+    vendedor_nome: z.string().nullish(),
   })
   .strict();
 export type ClienteListaItem = z.infer<typeof ClienteListaItemSchema>;

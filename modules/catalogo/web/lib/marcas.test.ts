@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buscaDosFiltrosMarcas, FILTROS_MARCAS_PADRAO, filtrosMarcasLigados, lerFiltrosMarcas, marcasParaCsv } from './marcas';
+import { acoesDaMarca, buscaDosFiltrosMarcas, FILTROS_MARCAS_PADRAO, filtrosMarcasLigados, formDaMarca, formMarcaAlterado, lerFiltrosMarcas, marcasParaCsv, nomeDaCopiaMarca, rascunhoDeDuplicarMarca } from './marcas';
+import { LIMITE_NOME_MARCA, validarNomeMarca } from '../../domain/marcas-cadastro';
 
 describe('BKO Marcas concorrentes (RN-CAT-13)', () => {
   it('RN-CAT-13: os filtros vão e voltam pela URL; o padrão (ativas, sem busca) não suja o endereço', () => {
@@ -24,5 +25,27 @@ describe('BKO Marcas concorrentes (RN-CAT-13)', () => {
     expect(filtrosMarcasLigados({ situacao: 'ativas', q: 'freio' })).toBe(true);
     expect(filtrosMarcasLigados({ situacao: 'todas', q: '' })).toBe(true);
     expect(filtrosMarcasLigados({ situacao: 'inativas', q: '' })).toBe(true);
+  });
+
+  it('RN-CAT-13: Duplicar copia o nome com "(cópia)", zera o código do ERP e o id; o nome da cópia cabe nos 120 caracteres', () => {
+    expect(rascunhoDeDuplicarMarca({ nome: 'Anauá' })).toEqual({ id: null, nome: 'Anauá (cópia)', external_id: '' });
+    const longo = nomeDaCopiaMarca('A'.repeat(LIMITE_NOME_MARCA));
+    expect(longo.length).toBeLessThanOrEqual(LIMITE_NOME_MARCA);
+    expect(validarNomeMarca(longo).ok).toBe(true);
+  });
+  it('RN-CAT-13: editar leva o código do ERP para o formulário (vazio quando não há)', () => {
+    expect(formDaMarca({ id: 'a', nome: 'Surumu', external_id: 'SU-03' })).toEqual({ id: 'a', nome: 'Surumu', external_id: 'SU-03' });
+    expect(formDaMarca({ id: 'a', nome: 'Surumu', external_id: null }).external_id).toBe('');
+  });
+  it('T-0213: só nome ou código do ERP diferentes contam como alteração não salva', () => {
+    const f = { id: null, nome: 'A', external_id: '' };
+    expect(formMarcaAlterado(f, { ...f })).toBe(false);
+    expect(formMarcaAlterado(f, { ...f, nome: 'B' })).toBe(true);
+    expect(formMarcaAlterado(f, { ...f, external_id: 'X' })).toBe(true);
+  });
+  it('RN-CAT-13: ações da linha — Editar, Duplicar e Inativar (Reativar na inativa); marca não tem Excluir; sem permissão, nenhuma', () => {
+    expect(acoesDaMarca({ ativo: true }, true)).toEqual({ principal: 'editar', extras: ['duplicar', 'inativar'] });
+    expect(acoesDaMarca({ ativo: false }, true)).toEqual({ principal: 'editar', extras: ['duplicar', 'reativar'] });
+    expect(acoesDaMarca({ ativo: true }, false)).toEqual({ principal: null, extras: [] });
   });
 });

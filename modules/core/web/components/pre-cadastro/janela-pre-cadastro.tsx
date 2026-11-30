@@ -1,0 +1,230 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage } from '@macuxi/platform-sdk/web';
+import { somenteDigitos } from '@macuxi/comum';
+import { UFS_BRASIL } from '@macuxi/comum/endereco';
+import { aplicarMascara, CampoFormulario, CLASSE_CAMPO, JanelaCadastro, Notice, PainelAba, propsDoInputComMascara, useToast } from '@macuxi/ui/web';
+import type { PreCadastroAtual } from '../../../contracts';
+import { FALTA_OBRIGATORIO_PRE_CADASTRO, obrigatoriosDoPreCadastro, validarPreCadastro } from '../../../domain';
+import {
+  CAMPO_VENDEDOR,
+  colunaExigida,
+  erroDoVendedor,
+  errosDaRecusaPorColuna,
+  primeiraColunaMarcada,
+  rotuloDoCampo,
+  valoresDosDados,
+  type ColunaFormulario,
+  type ValoresPreCadastro,
+} from '../../../app/lib/pre-cadastro-formulario';
+import { corpoDaCorrecao, erroDoReenvio, GRADE_DA_CORRECAO, ORDEM_DA_GRADE, textoDeQuemCorrigiuAntes } from '../../lib/pre-cadastro';
+import {
+  ABAS_DA_JANELA,
+  abaDaColuna,
+  abaDoPrimeiroErro,
+  corpoDoNovoPreCadastro,
+  podeEditarOPreCadastro,
+  TEXTO_PRE_CADASTRO_SALVO,
+  type AbaPreCadastro,
+  type JanelaDaUrl,
+} from '../../lib/pre-cadastro-janela';
+import { CodigosDoCliente } from '../codigos-cliente';
+import { CHAVE_CAMPOS_OBRIGATORIOS, CHAVE_RECUSADOS, criarApiCamposObrigatorios, type ApiRecusados } from './api';
+
+const P = 'core.pre_cadastros';
+const ID_BASE = 'pre-cadastro-janela';
+const COLUNAS_VAZIAS: ValoresPreCadastro = {};
+
+export interface PropsJanelaPreCadastro {
+  modo: JanelaDaUrl;
+  api: ApiRecusados;
+  fuso: string;
+  /** Fecha a janela e limpa a URL (`?novo` e `?editar`). */
+  aoFechar: () => void;
+}
+
+/**
+ * Janela do pré-cadastro do BKO (T-0213; RN-CORE-78 e RN-CORE-79; ADR 0069): "+ Novo" (`POST`, origem `bko`, id gerado na tela) e "Editar"
+ * do recusado (`PUT`, revisão nova do mesmo cliente), na `JanelaCadastro` grande com as abas Dados e Endereço. Criar exige
+ * `cliente.pre_cadastrar`; corrigir, `cliente.pre_cadastro_corrigir`; a API revalida. Link direto com id inexistente ou que não é mais
+ * recusado: sem janela, só o aviso.
+ */
+export function JanelaPreCadastro({ modo, api, fuso, aoFechar }: PropsJanelaPreCadastro) {
+  const apiCampos = useMemo(() => criarApiCamposObrigatorios(), []);
+  const campos = useQuery({ queryKey: CHAVE_CAMPOS_OBRIGATORIOS, queryFn: apiCampos.ler, retry: false });
+  const id = modo.tipo === 'editar' ? modo.id : null;
+  const atual = useQuery({ queryKey: [...CHAVE_RECUSADOS, 'atual', id], queryFn: () => api.atual(id!), gcTime: 0, retry: false, enabled: id !== null });
+  const toast = useToast();
+  const recusado = atual.data ? podeEditarOPreCadastro(atual.data.status_cadastro) : false;
+
+  // link direto que não abre: o aviso curto com a ação seguinte e a URL limpa
+  useEffect(() => {
+    if (atual.isError) toast('danger', errorMessage(atual.error));
+    else if (atual.data && !recusado) toast('warning', 'Este pré-cadastro não está mais recusado.');
+    else return;
+    aoFechar();
+  }, [atual.isError, atual.data, recusado]);
+
+  if (id !== null && !(atual.data && recusado)) return null;
+  if (campos.isPending) return null;
+  return (
+    <Formulario
+      api={api}
+      fuso={fuso}
+      atual={atual.data ?? null}
+      exigidos={campos.data ? obrigatoriosDoPreCadastro(campos.data.obrigatorios) : null}
+      aoFechar={aoFechar}
+    />
+  );
+}
+
+interface PropsFormulario {
+  api: ApiRecusados;
+  fuso: string;
+  /** Nulo = pré-cadastro novo. */
+  atual: PreCadastroAtual | null;
+  exigidos: ReturnType<typeof obrigatoriosDoPreCadastro> | null;
+  aoFechar: () => void;
+}
+
+function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  // o id do cliente novo nasce na tela: repetir o envio devolve o mesmo cadastro (idempotente)
+  const idDoNovo = useMemo(() => crypto.randomUUID(), []);
+  const [valores, setValores] = useState<ValoresPreCadastro>(() => (atual ? valoresDosDados(atual) : COLUNAS_VAZIAS));
+  // erros por campo da última recusa: abrem marcados; a marca sai quando o valor do campo muda (spec §4)
+  const [marcas, setMarcas] = useState(() => errosDaRecusaPorColuna(atual?.erros));
+  const [tentou, setTentou] = useState(false);
+  const [saiu, setSaiu] = useState<ReadonlySet<ColunaFormulario>>(new Set());
+  const [aviso, setAviso] = useState<ReactNode>(atual?.motivo ?? null);
+  const [alterado, setAlterado] = useState(false);
+  const [aba, setAba] = useState<AbaPreCadastro>(() => abaDoPrimeiroErro(errosDaRecusaPorColuna(atual?.erros)) ?? 'dados');
+  const raiz = useRef<HTMLDivElement>(null);
+  const erroVendedor = erroDoVendedor(atual?.erros);
+
+  const irAoCampo = (c: ColunaFormulario) => {
+    setAba(abaDaColuna(c));
+    // a aba nova ainda está escondida neste ciclo: rola depois de ela aparecer
+    setTimeout(() => raiz.current?.querySelector<HTMLElement>(`[data-testid="${P}.form.campo.${c}"]`)?.scrollIntoView({ block: 'center' }), 0);
+  };
+
+  // sem a lista do parâmetro (sem permissão de ler), só os sempre obrigatórios; a API revalida
+  const lista = exigidos ?? obrigatoriosDoPreCadastro([]);
+  const validacao = validarPreCadastro(valores, lista).erros as Partial<Record<ColunaFormulario, string>>;
+  // só o rótulo: até 11 dígitos é pessoa física ("Nome"); a exigência da IE é a do domain (`colunaExigida`)
+  const pessoaFisica = somenteDigitos(valores.documento).length <= 11;
+  const erroDe = (c: ColunaFormulario): string | undefined => {
+    const v = validacao[c];
+    const visivel = v && (v === FALTA_OBRIGATORIO_PRE_CADASTRO ? tentou : tentou || saiu.has(c));
+    return (visivel ? v : undefined) ?? marcas[c];
+  };
+
+  const salvar = useMutation({
+    mutationFn: () => (atual ? api.reenviar(atual.id, corpoDaCorrecao(atual, valores)) : api.criar(corpoDoNovoPreCadastro(idDoNovo, valores))),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: CHAVE_RECUSADOS });
+      toast('success', TEXTO_PRE_CADASTRO_SALVO);
+      aoFechar();
+    },
+    onError: async (e) => {
+      const r = erroDoReenvio(e);
+      if (r.revisaoDesatualizada && atual) {
+        const h = await api.historico(atual.id).catch(() => undefined);
+        setAviso(textoDeQuemCorrigiuAntes(h, fuso));
+        return;
+      }
+      // campos marcados no formulário dizem o que fazer; o texto do 422 repetiria a marca
+      const primeira = abaDoPrimeiroErro(r.erros);
+      if (primeira) {
+        setMarcas(r.erros);
+        setAba(primeira);
+        // a lista da empresa mudou: relê para a validação local seguir a nova
+        void qc.invalidateQueries({ queryKey: CHAVE_CAMPOS_OBRIGATORIOS });
+        return;
+      }
+      setAviso(errorMessage(e));
+    },
+  });
+
+  const mudar = (c: ColunaFormulario, texto: string) => {
+    setAlterado(true);
+    setMarcas((m) => (m[c] ? { ...m, [c]: undefined } : m));
+    setValores((v) => ({ ...v, [c]: texto }));
+  };
+
+  const aoSalvar = () => {
+    setTentou(true);
+    const primeira = primeiraColunaMarcada(validacao, ORDEM_DA_GRADE);
+    if (primeira) return irAoCampo(primeira);
+    salvar.mutate();
+  };
+
+  return (
+    <JanelaCadastro<AbaPreCadastro>
+      open
+      tamanho="grande"
+      testId={`${P}.janela`}
+      titulo={atual ? 'Editar pré-cadastro' : 'Novo pré-cadastro'}
+      subtitulo={atual ? <CodigosDoCliente cliente={{ codigo_fdv: atual.codigo_fdv ?? null }} forma="linha" /> : undefined}
+      abas={{ itens: ABAS_DA_JANELA.map((a) => ({ id: a.id, rotulo: a.rotulo, testid: `${P}.aba.${a.id}` })), valor: aba, onChange: setAba, rotulo: 'Partes do pré-cadastro', idBase: ID_BASE }}
+      alterado={alterado}
+      salvando={salvar.isPending}
+      aoSalvar={aoSalvar}
+      onClose={aoFechar}
+    >
+      <div ref={raiz} className="flex flex-col gap-4">
+        {aviso && (
+          <Notice tone="danger">
+            <span data-testid={`${P}.form.aviso`}>{aviso}</span>
+          </Notice>
+        )}
+        {erroVendedor && (
+          <Notice tone="danger">
+            <span data-testid={`${P}.form.campo.vendedor`}>{`${rotuloDoCampo(CAMPO_VENDEDOR)}: ${erroVendedor}`}</span>
+          </Notice>
+        )}
+        {ABAS_DA_JANELA.map((a) => (
+          <PainelAba key={a.id} idBase={ID_BASE} id={a.id} ativo={aba === a.id} className="grid grid-cols-6 gap-x-4 gap-y-3 max-sm:grid-cols-1">
+            {GRADE_DA_CORRECAO.filter((g) => a.colunas.includes(g.coluna)).map(({ coluna, largura, mascara }) => (
+              <div key={coluna} className={`${largura} max-sm:col-span-1`}>
+                <CampoFormulario rotulo={coluna === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(coluna)} opcional={!colunaExigida(valores, lista, coluna)} erro={erroDe(coluna)}>
+                  {coluna === 'uf' ? (
+                    <select
+                      className={CLASSE_CAMPO}
+                      value={valores.uf ?? ''}
+                      aria-invalid={Boolean(erroDe(coluna))}
+                      onChange={(e) => mudar(coluna, e.target.value)}
+                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                      data-testid={`${P}.form.campo.${coluna}`}
+                    >
+                      <option value="">Escolher</option>
+                      {UFS_BRASIL.map((uf) => (
+                        <option key={uf} value={uf}>
+                          {uf}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className={CLASSE_CAMPO}
+                      {...(mascara ? propsDoInputComMascara(mascara) : { maxLength: 200, inputMode: coluna === 'email' ? ('email' as const) : undefined })}
+                      value={mascara ? aplicarMascara(mascara, valores[coluna]) : (valores[coluna] ?? '')}
+                      aria-invalid={Boolean(erroDe(coluna))}
+                      // com máscara, o valor guardado é só de dígitos (o envio vai sem pontuação)
+                      onChange={(e) => mudar(coluna, mascara ? somenteDigitos(aplicarMascara(mascara, e.target.value)) : e.target.value)}
+                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                      data-testid={`${P}.form.campo.${coluna}`}
+                    />
+                  )}
+                </CampoFormulario>
+              </div>
+            ))}
+          </PainelAba>
+        ))}
+      </div>
+    </JanelaCadastro>
+  );
+}
