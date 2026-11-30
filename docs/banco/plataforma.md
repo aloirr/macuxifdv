@@ -1810,3 +1810,24 @@ A coluna `core.usuario.acessa_sistema` e o resto da migração estão em [core.m
   nomes) para a auditoria da API. CNPJ, logo e nome fantasia ficam fora.
 - Não muda a lista de funções `sa_*` nem o kit do Conector. Volta: o down apaga as 2 funções. Teste:
   `db/testes/hierarquia-superior.db.test.ts`.
+
+## Comunicados do sino do BKO (0117, T-0217, ADR 0084) — 4 `sa_*` e 1 interna
+Migração `0117_core_comunicado`; as tabelas `core.comunicado` e `core.comunicado_leitura` estão em [core.md](core.md), "0117".
+Volta: `.down.sql`, que apaga as 5 funções e as 2 tabelas (a auditoria `sa.comunicado.*` fica). Teste:
+`db/testes/t0217-comunicado.db.test.ts`. Lista: `FUNCOES_SA_COMUNICADO` e `INTERNA_COMUNICADO` em `db/testes/funcoes-sa.ts`.
+
+### Funções do portal (SECURITY DEFINER; EXECUTE só ao `macuxi_portal`; mais 4 `sa_*`, 54 no total)
+Todas: `search_path = pg_catalog, plataforma, core, pg_temp`; sessão inválida = 28000; quem não é super-admin = 42501
+(RN-CORE-95). Título, texto, tipo e link fora da regra: o CHECK da tabela recusa (23514). A auditoria nunca leva título, texto
+nem link. `ComunicadoPortal` = `{ id (= publicacao_id), tipo, titulo, texto, link, tenant_alvo_id (nulo = todas), empresas
+(linhas vivas), publicado_em (ISO UTC) }`.
+
+| Função | Retorno e regra | Erros |
+|---|---|---|
+| `sa_listar_comunicados(p_sid uuid) returns jsonb` | `{ itens: ComunicadoPortal[] }`, uma entrada por `publicacao_id` com linha viva, mais nova primeiro. Audita `sa.comunicado.listar` `{ itens }` | 28000, 42501 |
+| `sa_publicar_comunicado(p_sid uuid, p_publicacao_id uuid, p_tipo text, p_titulo text, p_texto text, p_link text, p_tenant_alvo_id uuid) returns jsonb` | `p_tenant_alvo_id` nulo: uma linha em cada empresa ativa (`status = 'ativo'` e não apagada, o critério da `tenants_ativos()`, 0027), `para_todas = true`; preenchido: só nela. Mesmo `publicacao_id` e `publicado_em = now()` em todas; `publicado_por` = o super-admin. Título e texto com `btrim` (texto nulo = `''`). Idempotente: se já há linha do `publicacao_id`, não insere nada (nem na empresa criada depois) e devolve o gravado quando conteúdo e destino são os mesmos. Audita `sa.comunicado.publicar` `{ publicacao_id, tipo, tenant_alvo_id, empresas }` | 28000, 42501, 23505 (mesmo id, outro conteúdo ou destino), 23503 (empresa inexistente ou não ativa), 23514 |
+| `sa_editar_comunicado(p_sid uuid, p_publicacao_id uuid, p_mudancas jsonb) returns jsonb` | em todas as linhas vivas da publicação, só as chaves presentes entre `titulo`, `texto` (`''` esvazia) e `link` (`null` apaga); tipo, destino e hora ficam. Audita `sa.comunicado.editar` `{ publicacao_id, campos }` | 28000, 42501, 22023 (chave fora das 3, objeto vazio, `titulo`/`texto` nulos ou de outro tipo), P0002 (sem linha viva), 23514 |
+| `sa_remover_comunicado(p_sid uuid, p_publicacao_id uuid) returns jsonb` | `deleted_at = now()` nas linhas vivas da publicação (sai do sino de todas as empresas); idempotente. Devolve `{ id, removido: true }`. Audita `sa.comunicado.remover` `{ publicacao_id, linhas }` | 28000, 42501, P0002 (publicação inexistente) |
+
+`plataforma.comunicado_portal_json(uuid)`: interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono) que monta o
+`ComunicadoPortal` dentro das três últimas, como a `marca_da_empresa_json` da 0083.
