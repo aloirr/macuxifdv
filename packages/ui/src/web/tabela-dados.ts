@@ -6,7 +6,9 @@
  *   quadro (consulta de contêiner `@container/tabela`), não a da janela: o mesmo componente serve na página, na gaveta e no diálogo.
  * - Ações da linha num menu "⋯" (`MenuAcoes`): a última coluna tem largura fixa e nunca corta o rótulo.
  * - Navegação do menu pelo teclado: setas para baixo/cima, Home e End (reaproveita `indiceDaTecla` das abas).
+ * - Ordem (T-0223): abre por Nome/Descrição (A→Z) ou pela `ordemInicial` da tela; o título da coluna ordenável troca a ordem.
  */
+import { compararValores, type DirecaoDaOrdem } from '../comum/ordem';
 import { indiceDaTecla } from './abas';
 
 export type PrioridadeDaColuna = 1 | 2 | 3;
@@ -66,4 +68,53 @@ export function posicaoDoMenu(botao: { top: number; bottom: number; right: numbe
   const cabeEmCima = botao.top - 4 - alturaDoMenu >= 8;
   if (!cabeEmbaixo && cabeEmCima) return { bottom: janela.altura - botao.top + 4, right };
   return { top: botao.bottom + 4, right };
+}
+
+// ---------- T-0223: ordem da tabela ("ordem alfabética sempre"; pedidos pela data, a mais nova primeiro) ----------
+
+/** Coluna ordenada e direção. */
+export interface OrdemDaTabela {
+  coluna: string;
+  direcao: DirecaoDaOrdem;
+}
+
+/** O que a tabela precisa de uma coluna para ordenar: o id, o título e a chave de ordem (sem chave, a coluna não ordena). */
+export interface ColunaOrdenavel<T> {
+  id: string;
+  titulo: string;
+  ordenar?: (linha: T) => string | number | null | undefined;
+}
+
+const TITULO_DE_NOME = /^(nome|descri[cç][aã]o)$/i;
+
+/**
+ * Ordem com que a tabela abre: a `ordemInicial` da tela (pedidos: `{ coluna: 'data', direcao: 'desc' }`); `null` = ordem
+ * recebida; sem ela, a coluna Nome/Descrição em ordem alfabética, quando é ordenável; senão, a ordem recebida.
+ */
+export function ordemInicialDaTabela<T>(colunas: ReadonlyArray<ColunaOrdenavel<T>>, ordemInicial?: OrdemDaTabela | null): OrdemDaTabela | null {
+  if (ordemInicial !== undefined) return ordemInicial;
+  const nome = colunas.find((c) => c.ordenar && TITULO_DE_NOME.test(c.titulo.trim()));
+  return nome ? { coluna: nome.id, direcao: 'asc' } : null;
+}
+
+/** Clique no título: a mesma coluna inverte a direção; outra coluna começa crescente (A→Z, menor→maior). */
+export function proximaOrdem(atual: OrdemDaTabela | null, coluna: string): OrdemDaTabela {
+  if (atual?.coluna === coluna) return { coluna, direcao: atual.direcao === 'asc' ? 'desc' : 'asc' };
+  return { coluna, direcao: 'asc' };
+}
+
+/** `aria-sort` do título ordenável: a coluna ordenada diz a direção, as outras `none`. */
+export function ariaSortDaColuna(ordem: OrdemDaTabela | null, coluna: string): 'ascending' | 'descending' | 'none' {
+  if (ordem?.coluna !== coluna) return 'none';
+  return ordem.direcao === 'asc' ? 'ascending' : 'descending';
+}
+
+/** Cópia das linhas na ordem pedida (`compararValores`: pt-BR no texto, vazio no fim); empate fica na ordem recebida. */
+export function ordenarLinhas<T>(linhas: readonly T[], colunas: ReadonlyArray<ColunaOrdenavel<T>>, ordem: OrdemDaTabela | null): T[] {
+  const chave = ordem ? colunas.find((c) => c.id === ordem.coluna)?.ordenar : undefined;
+  if (!ordem || !chave) return [...linhas];
+  return linhas
+    .map((l, i) => ({ l, i, v: chave(l) }))
+    .sort((a, b) => compararValores(a.v, b.v, ordem.direcao) || a.i - b.i)
+    .map((x) => x.l);
 }

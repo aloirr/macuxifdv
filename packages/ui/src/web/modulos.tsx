@@ -10,6 +10,7 @@ import { IconCatalogo, IconCore, IconGestor, IconIntegracao, IconPesquisa, IconP
 import { Interruptor } from './permissoes';
 import { cx } from './ui';
 import { ehIdDoModulo, IDS_DOS_MODULOS, MODULOS_NATIVOS, TEXTOS_DOS_MODULOS, type IdDoModulo, type TextoDoModulo } from '../comum/modulos';
+import { compararPtBr } from '../comum/ordem';
 
 // O texto (ids, nativos, nome e frase de valor) mora em `../comum/modulos`, puro, para os apps lerem o mesmo nome (N-1 do v1017).
 export { IDS_DOS_MODULOS, MODULOS_NATIVOS, nomeDoModulo, type IdDoModulo } from '../comum/modulos';
@@ -45,7 +46,7 @@ export function modulosContrataveis(ids: readonly string[] = IDS_DOS_MODULOS): I
   return ids
     .filter((id): id is IdDoModulo => ehIdDoModulo(id) && !MODULOS_NATIVOS.includes(id))
     .map(infoDoModulo)
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    .sort((a, b) => compararPtBr(a.nome, b.nome));
 }
 
 export function IconeModulo({ id, size = 20, className }: { id: IdDoModulo; size?: number; className?: string }) {

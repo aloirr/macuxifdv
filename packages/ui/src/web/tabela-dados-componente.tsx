@@ -5,10 +5,21 @@
  * nas listas: sem rolagem lateral (largura do quadro, texto longo com reticências e o texto inteiro no `title`), colunas por
  * prioridade (as de prioridade 2 e 3 somem no quadro estreito), um selo por linha na Situação e as ações num menu "⋯".
  * Clique na linha (ou Enter no nome) abre o item, quando a tela passa `aoAbrir`. Lista vazia mostra `vazio`.
+ * Ordem (T-0223): a coluna com `ordenar` vira botão no título (`aria-sort`, Enter/Espaço); abre por Nome/Descrição (A→Z)
+ * ou pela `ordemInicial` da tela (pedidos: data, a mais nova primeiro).
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
-import { classeDaPrioridade, LARGURA_COLUNA_ACOES, type PrioridadeDaColuna } from './tabela-dados';
+import {
+  ariaSortDaColuna,
+  classeDaPrioridade,
+  LARGURA_COLUNA_ACOES,
+  ordemInicialDaTabela,
+  ordenarLinhas,
+  proximaOrdem,
+  type OrdemDaTabela,
+  type PrioridadeDaColuna,
+} from './tabela-dados';
 import { cx, th, thNum, td, tdNum } from './ui';
 
 export interface ColunaDaTabela<T> {
@@ -23,6 +34,8 @@ export interface ColunaDaTabela<T> {
   numero?: boolean;
   /** Largura da coluna (`'28%'`, `'120px'`). Sem largura, divide o que sobra. */
   largura?: string;
+  /** Chave de ordem (texto em pt-BR, número ou data ISO): o título vira botão que ordena. Sem ela, a coluna não ordena. */
+  ordenar?: (linha: T) => string | number | null | undefined;
 }
 
 export interface PropsTabelaDados<T> {
@@ -39,10 +52,14 @@ export interface PropsTabelaDados<T> {
   linhaTestId?: (linha: T) => string;
   /** Linha apagada (inativo, cancelado): texto em cinza. */
   esmaecida?: (linha: T) => boolean;
+  /** Ordem ao abrir. Sem ela: Nome/Descrição A→Z (se ordenável). `null`: a ordem recebida (ex.: ranking). */
+  ordemInicial?: OrdemDaTabela | null;
 }
 
-export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir, vazio, testId, linhaTestId, esmaecida }: PropsTabelaDados<T>) {
+export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir, vazio, testId, linhaTestId, esmaecida, ordemInicial }: PropsTabelaDados<T>) {
+  const [ordem, setOrdem] = useState<OrdemDaTabela | null>(() => ordemInicialDaTabela(colunas, ordemInicial));
   if (linhas.length === 0 && vazio) return <>{vazio}</>;
+  const ordenadas = ordenarLinhas(linhas, colunas, ordem);
   const temAcoes = !!acoes;
   return (
     <div className="@container/tabela w-full min-w-0">
@@ -51,8 +68,31 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir,
         <thead>
           <tr>
             {colunas.map((c) => (
-              <th key={c.id} scope="col" className={cx(c.numero ? thNum : th, 'truncate', classeDaPrioridade(c.prioridade))} style={c.largura ? { width: c.largura } : undefined}>
-                {c.titulo}
+              <th
+                key={c.id}
+                scope="col"
+                aria-sort={c.ordenar ? ariaSortDaColuna(ordem, c.id) : undefined}
+                className={cx(c.numero ? thNum : th, 'truncate', classeDaPrioridade(c.prioridade))}
+                style={c.largura ? { width: c.largura } : undefined}
+              >
+                {c.ordenar ? (
+                  <button
+                    type="button"
+                    onClick={() => setOrdem((atual) => proximaOrdem(atual, c.id))}
+                    data-testid={`${testId ?? 'tabela'}.ordenar.${c.id}`}
+                    className={cx(
+                      'inline-flex max-w-full items-center gap-1 rounded-[6px] font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                      ordem?.coluna === c.id ? 'text-ink' : 'text-ink-2',
+                    )}
+                  >
+                    <span className="truncate">{c.titulo}</span>
+                    <span aria-hidden="true" className={ordem?.coluna === c.id ? '' : 'opacity-40'}>
+                      {setaDaOrdem(ordem, c.id)}
+                    </span>
+                  </button>
+                ) : (
+                  c.titulo
+                )}
               </th>
             ))}
             {temAcoes && (
@@ -63,7 +103,7 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir,
           </tr>
         </thead>
         <tbody>
-          {linhas.map((l) => {
+          {ordenadas.map((l) => {
             const k = chave(l);
             return (
               <tr
@@ -108,4 +148,10 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, aoAbrir,
 function rotuloDaLinha<T>(colunas: ReadonlyArray<ColunaDaTabela<T>>, l: T): string {
   const c = colunas[0];
   return c?.texto?.(l) ?? 'linha';
+}
+
+/** ↑ crescente, ↓ decrescente, ↕ coluna ordenável fora de uso (só desenho: o leitor de tela lê o `aria-sort`). */
+function setaDaOrdem(ordem: OrdemDaTabela | null, coluna: string): string {
+  if (ordem?.coluna !== coluna) return '↕';
+  return ordem.direcao === 'asc' ? '↑' : '↓';
 }
