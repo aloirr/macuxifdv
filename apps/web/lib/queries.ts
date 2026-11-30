@@ -26,6 +26,7 @@ import { intervaloSyncAutoMs, PARAMETRO_SYNC_AUTO, SYNC_AUTO_PADRAO_MIN } from '
 import { MANIFESTOS_WEB } from './modulos';
 import { semV1 } from './portal-rotas';
 import { useSessao } from './session';
+import { usoDaConsulta } from './vigia-sessao';
 
 /**
  * Atualização automática das consultas do shell (RN-CORE-23 item 6, `sync_auto_min`): padrão 30 min, nunca abaixo de 15.
@@ -189,8 +190,9 @@ export function useAuditoria(entidade: string) {
   const intervalo = useIntervaloSyncAutoMs();
   return useQuery({
     queryKey: qk.auditoria(entidade),
-    queryFn: async () =>
-      AuditoriaRespostaSchema.parse(await api<unknown>(ROTA_AUDITORIA.replace(/^\/v1/, ''), { query: { entidade, limite: 300 } })).itens,
+    // a repetição automática (sync_auto_min) não conta como uso (ADR 0079 D2)
+    queryFn: async (ctx) =>
+      AuditoriaRespostaSchema.parse(await api<unknown>(ROTA_AUDITORIA.replace(/^\/v1/, ''), { query: { entidade, limite: 300 }, uso: usoDaConsulta(ctx) })).itens,
     enabled,
     // timer-permitido: sync_auto_min do tenant passado por intervaloSyncAutoMs (nunca abaixo de 15 min)
     refetchInterval: intervalo,

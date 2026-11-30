@@ -55,8 +55,8 @@ const SESSAO_WEB = {
   tenant: { id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', codigo: 'AM4821', nome: 'Distribuidora Teste', fuso: 'America/Manaus' },
 } as const;
 
-const LOGIN: LoginSenhaRequest = { codigo_empresa: 'AM4821', email: 'ana@empresa.com.br', senha: 'Senha-de-teste-1', app: 'web' };
-const TROCA = { codigo_empresa: 'AM4821', email: 'ana@empresa.com.br', senha_atual: 'Temporaria-1', senha_nova: 'Senha-nova-123', app: 'web' } as TrocarSenhaRequest;
+const LOGIN: LoginSenhaRequest = { email: 'ana@empresa.com.br', senha: 'Senha-de-teste-1', app: 'web' };
+const TROCA = { email: 'ana@empresa.com.br', senha_atual: 'Temporaria-1', senha_nova: 'Senha-nova-123', app: 'web' } as TrocarSenhaRequest;
 
 function cabecalhos(init: RequestInit): Record<string, string> {
   return Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
@@ -223,8 +223,8 @@ describe('T-0117: nenhuma tela do BKO guarda token no navegador', () => {
     expect(achados).toEqual([]);
   });
 
-  it('o localStorage só recebe o código da empresa', () => {
+  it('nada vai ao localStorage (T-0209: nem o código da empresa)', () => {
     const gravacoes = arquivos.flatMap((a) => [...readFileSync(a, 'utf8').matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => `${path.relative(raiz, a)}: ${m[1]?.trim()}`));
-    expect(gravacoes.every((g) => g.endsWith('CHAVE_CODIGO_EMPRESA'))).toBe(true);
+    expect(gravacoes).toEqual([]);
   });
 });

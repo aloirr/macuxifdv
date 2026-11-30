@@ -28,7 +28,9 @@ Constantes em `DOIS_TENANTS` (`@macuxi/db/teste`).
 - **Vendedor depende do Catálogo** (ADR 0005, T-0007; RN-CORE-03): todo perfil com `vendedor` tem `catalogo`, senão o
   Vendedor some dos módulos efetivos (o teste estático confere).
 - **Toda tabela com `tenant_id` tem pelo menos 1 linha em cada tenant** (o teste estático e o de vazamento conferem).
-- **E-mail repetido de propósito** (S0-072): vendedor-1 (A) e vendedor-B (B) = `vendedor@exemplo.com.br`.
+- **E-mail único entre as empresas** (0111, ADR 0078; antes o S0-072 repetia de propósito): vendedor-1 (A) = `vendedor@exemplo.com.br`
+  (`DOIS_TENANTS.emailVendedor`), vendedor-B (B) = `vendedor.beta@exemplo.com.br` (`DOIS_TENANTS.emailVendedorB`). O
+  `DOIS_TENANTS.emailRepetido` fica como sinônimo obsoleto do `emailVendedor` até os testes fora de `db/` trocarem.
 - Senha de todos: `MACUXI_SENHA_TESTE` (padrão `Teste@1234`, só teste), hash argon2id PHC. Login: código `alfa`/`beta` + e-mail + senha.
 - Refresh da fixture: `DOIS_TENANTS.A.refresh.token` / `DOIS_TENANTS.B.refresh.token` (`<tenant_id>.<segredo>`; o banco guarda `refresh.hash`).
 - Recarregar a fixture **zera** o estado de login: `tentativas_falhas = 0`, `bloqueio_ate` nulo, sessões não usadas/revogadas, aparelhos como acima (teste `db/testes/sessao.test.ts`).
