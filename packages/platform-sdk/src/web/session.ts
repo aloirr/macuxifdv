@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import type { CodigoFimDeSessao, ExpiracoesLocais } from '../sessao-inatividade';
 
 /**
  * Sessão web (genérica no tipo do usuário: o shell informa o tipo vindo de @macuxi/core/contracts).
@@ -23,6 +24,8 @@ const TOKEN_USER_KEY = 'macuxi.web.token.usuario';
 const USER_KEY = 'macuxi.web.user';
 /** Chave antiga do refresh no `localStorage` (até a T-0117): só para apagar. */
 const REFRESH_KEY_ANTIGA = 'macuxi.web.refresh';
+/** ADR 0079: por que a sessão acabou (inatividade ou teto), no `sessionStorage`, para o Entrar mostrar a mensagem. */
+const FIM_KEY = 'macuxi.web.fim';
 /** Instantâneo da sessão "restaurando pelo cookie". */
 const PENDENTE = '\u0000pendente';
 /** Instantâneo da sessão "usuário guardado, mas a restauração não alcançou o servidor". */
@@ -114,7 +117,7 @@ function tokenDaAba(): string | null {
  */
 export type ResultadoRenovacao =
   | { tipo: 'renovada'; token: string }
-  | { tipo: 'recusada' }
+  | { tipo: 'recusada'; fim?: FimDaSessao }
   | { tipo: 'sem_conexao'; mensagem: string };
 
 let renovador: (() => Promise<ResultadoRenovacao>) | null = null;
@@ -152,7 +155,7 @@ export async function restaurarSessao(): Promise<void> {
   } else {
     // recusada: não tenta de novo até o próximo login
     restauracao = 'feita';
-    clearSession();
+    clearSession(r.fim);
   }
 }
 
@@ -206,12 +209,25 @@ export function saveSession<U>(token: string, user: U, _refresh: string | null =
   gravar('local', USER_KEY, usuario);
   gravar('sessao', TOKEN_KEY, token);
   gravar('sessao', TOKEN_USER_KEY, usuario);
+  gravar('sessao', FIM_KEY, null);
   restauracao = 'nenhuma';
   emit();
 }
 
-/** Limpa a sessão no navegador (todas as abas: o usuário sai do `localStorage`). Não chama a API; para sair, `encerrarSessaoWeb`. */
-export function clearSession() {
+/** ADR 0079 (T-0211): a sessão acabou por inatividade (`SESSAO_INATIVA`) ou no teto (`SESSAO_TETO`), com o texto do servidor. */
+export interface FimDaSessao {
+  codigo: CodigoFimDeSessao;
+  mensagem: string;
+}
+
+/**
+ * Limpa a sessão no navegador (todas as abas: o usuário sai do `localStorage`). Não chama a API; para sair, `encerrarSessaoWeb`.
+ * ADR 0079: com `fim`, guarda o motivo nesta aba para o Entrar mostrar (`fimDaSessao()`); o próximo login o apaga.
+ */
+export function clearSession(fim?: FimDaSessao) {
+  gravar('sessao', FIM_KEY, fim ? JSON.stringify(fim) : null);
+  expiracoes = null;
+  emitirExpiracoes();
   gravar('sessao', TOKEN_KEY, null);
   gravar('sessao', TOKEN_USER_KEY, null);
   gravar('local', USER_KEY, null);
@@ -259,4 +275,61 @@ export function useSession<U = unknown>(): SessionState<U> {
     if (token === SEM_CONEXAO) return { status: 'sem_conexao', token: null, user: usuarioGuardado<U>(), aviso: avisoSemConexao };
     return { status: 'authenticated', token, user: usuarioGuardado<U>() };
   }, [token]);
+}
+
+/** ADR 0079: por que a última sessão desta aba acabou (inatividade ou teto); `null` = saída normal ou nenhum fim guardado. */
+export function fimDaSessao(): FimDaSessao | null {
+  try {
+    const raw = ler('sessao', FIM_KEY);
+    const f = raw ? (JSON.parse(raw) as Partial<FimDaSessao>) : null;
+    return f && typeof f.codigo === 'string' && typeof f.mensagem === 'string' ? (f as FimDaSessao) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** ADR 0079: o Entrar já mostrou o motivo; apaga para não repetir. */
+export function descartarFimDaSessao() {
+  gravar('sessao', FIM_KEY, null);
+}
+
+// ---------- expirações da sessão (ADR 0079 D5) ----------
+
+let expiracoes: ExpiracoesLocais | null = null;
+const ouvintesExpiracoes = new Set<() => void>();
+
+function emitirExpiracoes() {
+  for (const l of ouvintesExpiracoes) l();
+}
+
+/**
+ * Últimas expirações da sessão (inatividade e teto) no relógio local, lidas dos cabeçalhos `x-macuxi-expira-*` das respostas
+ * da API e do corpo do refresh. `null` = ainda não chegou nenhuma (API anterior à v1.0.44, demo ou sem sessão).
+ */
+export function expiracoesDaSessao(): ExpiracoesLocais | null {
+  return expiracoes;
+}
+
+/**
+ * Guarda as expirações novas (o cliente da API chama a cada resposta autenticada). Só avançam: cada uma fica com o maior
+ * valor visto, porque no servidor o último uso só cresce e o teto da família é fixo (uma família nova tem teto maior). Assim
+ * a resposta lenta de um refresh lido antes do "Continuar" não traz o aviso de volta. O fim real chega pelo 401; o
+ * `clearSession` zera. Nada avançou = nada muda.
+ */
+export function guardarExpiracoesDaSessao(e: ExpiracoesLocais | null) {
+  if (!e) return;
+  const novas = expiracoes
+    ? { inatividadeEm: Math.max(expiracoes.inatividadeEm, e.inatividadeEm), tetoEm: Math.max(expiracoes.tetoEm, e.tetoEm) }
+    : e;
+  if (expiracoes && expiracoes.inatividadeEm === novas.inatividadeEm && expiracoes.tetoEm === novas.tetoEm) return;
+  expiracoes = novas;
+  emitirExpiracoes();
+}
+
+/** Avisa quando as expirações mudam (para o `useSyncExternalStore` do aviso "Sua sessão vai expirar"). */
+export function assinarExpiracoesDaSessao(cb: () => void): () => void {
+  ouvintesExpiracoes.add(cb);
+  return () => {
+    ouvintesExpiracoes.delete(cb);
+  };
 }

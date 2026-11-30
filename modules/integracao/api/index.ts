@@ -19,7 +19,7 @@ import { criarAutenticacaoHub, type ConectorHub } from './autenticacao';
 import { rotaErrosLote, rotaLote } from './bko-lotes-consulta';
 import { rotaDecidirInativacao } from './bko-inativacao';
 import { criarLimiteTentativas, criarRotaReprocessarLote, rotaCancelarLote, rotaCodigosMacuxi, rotaListarAutorizadores, verificadorSenhaIndisponivel, type VerificadorSenha } from './bko-lotes-acoes';
-import { criarRotasConectores } from './bko-conectores';
+import { criarRotasConectores, type ReautenticarAdmin } from './bko-conectores';
 import { rotaDownloadConector } from './conector-download';
 import { rotaMonitor, rotaMonitorDetalhes } from './bko-monitor';
 import { documentoOpenApiPublico } from './openapi/publico';
@@ -32,6 +32,7 @@ import { pedidosPendentes, retornoPedido, sinalDeVida } from './rotas-pedidos';
 export { gerarOpenApiHub, openApiHub, type DocumentoOpenApi } from './openapi/gerar';
 export { documentoOpenApiPublico } from './openapi/publico';
 export type { VerificadorSenha } from './bko-lotes-acoes';
+export type { ReautenticarAdmin, ResultadoReautenticacao } from './bko-conectores';
 
 const LIMITE_CORPO_LOTE = 8 * 1024 * 1024;
 const MAX_ELEMENTOS_LOTE = 1_000_000;
@@ -47,7 +48,7 @@ function doContrato(id: string): { id: string; metodo: 'GET' | 'POST'; caminho: 
 const rota = (r: unknown) => r as RotaConector<ConectorHub>;
 
 /** `verificarSenha`: conferência da senha do autorizador do reprocessamento (RN-INT-16); sem ela, a autorização por senha responde 503. */
-export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; verificarSenha?: VerificadorSenha }): ModuloApi {
+export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; cifra?: () => string | undefined; reautenticar?: ReautenticarAdmin; verificarSenha?: VerificadorSenha }): ModuloApi {
   const auth = criarAutenticacaoHub(o);
   const rotasConector: RotaConector<ConectorHub>[] = [
     // sem `corpo` e com cabeçalhos base: o envelope e a Idempotency-Key são validados no módulo (400 chave_idempotencia_invalida /
@@ -76,5 +77,5 @@ export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; 
   });
 }
 
-export const moduloApi: ModuloApi = criarModuloApiIntegracao({ pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER });
+export const moduloApi: ModuloApi = criarModuloApiIntegracao({ pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER, cifra: () => process.env.MACUXI_HUB_CHAVE_CIFRA });
 export default moduloApi;
