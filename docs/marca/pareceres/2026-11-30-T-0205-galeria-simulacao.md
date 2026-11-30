@@ -75,3 +75,17 @@ A culpa da regressão é em parte da redação do MC-2101 ("trocar `PAF.1434` po
 
 ### Pendências
 - MC-2102 volta ao designer-ux. O reteste olha só o `01` e o `05` gerados de novo. Fechado ele, a simulação fica **validada** pela marca para ir ao Alexandre.
+
+## Reteste a57ef82 — 30/11/2026 (Manaus), head `a57ef82a` do `nuvem/T-0205-designer-ux-simulacao`
+
+Diff `a9d086bd..a57ef82a`: só `01` e `05` (HTML e PNG), o `gerar.mjs` (nova constante `COD_PROD = 'PAF.1434'` e a linha da faixa) e uma linha em `galeria-produto-v1045.md`. Os dois PNGs abertos.
+
+### Resultado: **validada** (MC-2102 fechado; nenhum achado em aberto)
+
+| Item | Conferência | Situação |
+|---|---|---|
+| MC-2102 (cabeçalho da ficha) | `01` e `05` mostram de novo `980 · Travex · PAF.1434`, com o código do produto em destaque 600 e, embaixo, `PC · EAN 7891234500980`, como em `da491540` e na ficha aprovada (R-20261115-082500-alexandre). `COD = '980'` segue só nas fotos, na gaveta e no BKO | **fechado** |
+| Doc | a linha nova ("O cabeçalho da ficha segue o atual… a T-0205 não muda o cabeçalho") deixa claro ao Alexandre que a moldura não está em aprovação | conforme |
+| Resto | nada mais mudou nos PNGs `01` e `05` (galeria, "1 de 5"/"2 de 5", preço, estoque, botão, barra) nem nos demais | conforme |
+
+A simulação está **validada** pela marca para ir ao Alexandre.
