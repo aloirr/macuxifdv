@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 
+import { opcoesNaOrdem, type OrdemDasOpcoes } from '../comum/ordem';
 import { RotuloCampo } from './campo-texto-rn';
 import { ALVO_TOQUE } from './componentes';
 import { bordaDaFalta, TextoDaFalta } from './falta-rn';
@@ -156,13 +157,14 @@ function MenuAncorado<T extends string>({
 export function ListaSuspensa<T extends string>({
   rotulo,
   rotuloAcessivel,
-  opcoes,
+  opcoes: recebidas,
   valor,
   onChange,
   placeholder,
   rotuloFechar,
   desligado,
   falta,
+  ordem = 'alfabetica',
   style,
   testID = 'lista',
 }: {
@@ -182,9 +184,12 @@ export function ListaSuspensa<T extends string>({
   desligado?: boolean;
   /** Texto curto da falta já visível (`faltaVisivel`, ex.: "Obrigatório"): borda `danger` 2 e o texto embaixo do campo. */
   falta?: string | null;
+  /** T-0223: `alfabetica` (padrão, pt-BR) ou `recebida`, quando a ordem do módulo tem sentido (prazos, níveis, períodos). */
+  ordem?: OrdemDasOpcoes;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  const opcoes = opcoesNaOrdem(recebidas, ordem);
   const { ancora, posicao, abrir, fechar } = useAncora(opcoes);
   const { texto, vazio } = textoDaSelecao(opcoes, valor, placeholder);
   const aberto = posicao !== null;

@@ -2,10 +2,12 @@
 
 import { cloneElement, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { acusarPrefixoDeAviso } from '../comum/aviso';
+import type { OrdemDasOpcoes } from '../comum/ordem';
 import { CLASSES_DESTAQUE } from './cores';
 import { ehMensagemTecnica, MENSAGEM_ERRO_PADRAO, mensagemParaTela } from './erros';
 import { IconAlert, IconBusca, IconCheck, IconInfo } from './icons';
 import { ATRIBUTO_CAMPO_OBRIGATORIO, ATRIBUTO_ERRO_DO_CAMPO } from './obrigatorios';
+import { ordenarOpcoesDoSelect } from './select-ordem';
 import { estiloDaTabela, tabelaPronta } from './tabela';
 
 export function cx(...c: Array<string | false | null | undefined>): string {
@@ -60,7 +62,11 @@ export const CLASSE_CAMPO_BASE = cx(
   CLASSES_DESTAQUE.foco,
 );
 
-export function SelectField({ label, children, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
+/**
+ * Seletor do kit. T-0223: as `<option>` saem em ordem alfabética do pt-BR (a de valor vazio, "Todas", fica no topo);
+ * `ordem="recebida"` mantém a ordem do módulo quando ela tem sentido (períodos, níveis, dias da semana).
+ */
+export function SelectField({ label, children, className, ordem = 'alfabetica', ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; ordem?: OrdemDasOpcoes }) {
   return (
     <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
       {label}
@@ -68,7 +74,7 @@ export function SelectField({ label, children, className, ...rest }: SelectHTMLA
         className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
         {...rest}
       >
-        {children}
+        {ordenarOpcoesDoSelect(children, ordem)}
       </select>
     </label>
   );

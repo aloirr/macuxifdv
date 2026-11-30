@@ -13,6 +13,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { opcoesNaOrdem, type OrdemDasOpcoes } from '../comum/ordem';
 import { CAMPO_ESCOLHA, filtrarOpcoes, textoDoCampoEscolha, type OpcaoEscolha } from './campo-escolha';
 import { leituraDoCampoComFalta } from './falta';
 import { bordaDaFalta, TextoDaFalta } from './falta-rn';
@@ -35,6 +36,7 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   rotuloFechar,
   rotuloLimpar,
   busca: comBusca = true,
+  ordem = 'alfabetica',
   falta,
   desligado,
   testID = 'campo-escolha',
@@ -61,6 +63,8 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   rotuloLimpar?: string;
   /** Lista curta sem busca. Padrão: com busca. */
   busca?: boolean;
+  /** T-0223: `alfabetica` (padrão, pt-BR) ou `recebida`, quando a ordem do módulo tem sentido (níveis, períodos). A opção final fica no fim. */
+  ordem?: OrdemDasOpcoes;
   /** Texto curto da falta já visível (`faltaVisivel`): borda `danger` e o texto embaixo. */
   falta?: string | null;
   desligado?: boolean;
@@ -69,7 +73,8 @@ export function CampoEscolha<T extends OpcaoEscolha>({
   const [aberta, setAberta] = useState(false);
   const [termo, setTermo] = useState('');
   const campo = textoDoCampoEscolha(opcoes, valor, placeholder, rotuloLivre);
-  const lista = comBusca ? filtrarOpcoes(opcoes, termo) : [...opcoes];
+  const naOrdem = opcoesNaOrdem(opcoes, ordem);
+  const lista = comBusca ? filtrarOpcoes(naOrdem, termo) : naOrdem;
   const fechar = () => {
     setAberta(false);
     setTermo('');
