@@ -122,6 +122,7 @@ import { registrarDiagnosticos } from './diagnosticos';
 import { registrarRotasDiagnosticosPortal, type FonteDiagnosticosPortal } from './diagnosticos-portal';
 import { registrarRotasDadosLegais, type FonteDadosLegais } from './dados-legais';
 import { registrarRotasFrasesCarga, type FonteFrasesCarga } from './frases-carga';
+import { registrarRotasComunicados, type FonteComunicados } from './comunicados';
 import { registrarRotasCadastroEmpresa, type FonteCadastroEmpresa } from './empresa-cadastro';
 import { registrarRotasMarcaEmpresa, type FonteMarcaEmpresa } from './empresa-logo';
 import { criarFonteVersoesApp, portaVersaoApp, registrarBloqueioVersaoApp, registrarRotaAppVersao, urlApiPublicaDoAmbiente, versoesAppDoAmbiente, type VersoesApp } from './app-versao';
@@ -249,6 +250,8 @@ export interface OpcoesApp {
   fonteDadosLegais?: FonteDadosLegais;
   /** T-0181: fonte das funções das frases da carga (0081; padrão: `fonteFrasesCargaNoBanco`). Testes injetam a sua. */
   fonteFrasesCarga?: FonteFrasesCarga;
+  /** T-0217: fonte das funções dos comunicados do portal (0119; padrão: `fonteComunicadosNoBanco`). Testes injetam a sua. */
+  fonteComunicados?: FonteComunicados;
   /**
    * ADR 0054: pacote pronto da primeira carga (`GET /v1/sync/pacotes` e, no disco, `/:id/arquivo`; `sync-pacotes.ts`). `null` =
    * desligado (manifesto vazio). Ausente = pelo ambiente (`MACUXI_SYNC_PACOTES=1` liga; padrão DESLIGADO; `syncPacotesDoAmbiente`).
@@ -790,6 +793,14 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   registrarRotasFrasesCarga(app, plataforma, {
     acessoPortal,
     ...(op.fonteFrasesCarga ? { fonte: op.fonteFrasesCarga } : {}),
+    autenticar: autenticarDoPortal,
+    validar,
+  });
+
+  // T-0217: comunicados do sino do BKO, publicados só pelo super-admin (docs/desenho/T-0217.md §6.2; antes da 0119, 503)
+  registrarRotasComunicados(app, {
+    acessoPortal,
+    ...(op.fonteComunicados ? { fonte: op.fonteComunicados } : {}),
     autenticar: autenticarDoPortal,
     validar,
   });
