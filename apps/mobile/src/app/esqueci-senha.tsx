@@ -1,6 +1,6 @@
 /**
  * "Esqueci a senha" dentro do app, empilhada sobre a "Trocar senha" (T-0178; spec docs/design/trocar-senha/spec.md §6). A tela é
- * do Core (`TelaEsqueciSenha` no modo `dentroDoApp`: código e e-mail da sessão); o pedido é o mesmo do login (`pedirSenha`).
+ * do Core (`TelaEsqueciSenha` no modo `dentroDoApp`: e-mail da sessão); o pedido é o mesmo do login (`pedirSenha`).
  */
 import { TelaEsqueciSenha } from '@macuxi/core/app';
 import { Redirect } from 'expo-router';

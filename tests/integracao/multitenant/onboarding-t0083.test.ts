@@ -29,8 +29,11 @@ import { destravarPelaRotaPropria } from '../apoio/filial-usuario';
 
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
-/** Mesmo e-mail do admin de A e da demo: o login separa pelo código da empresa, nunca pelo e-mail. */
-const EMAIL_N = 'admin@exemplo.com.br';
+/** T-0209 (0111, ADR 0078): o e-mail é único entre as empresas e o login é só e-mail e senha; o admin de N tem e-mail próprio. */
+const EMAIL_N = 'admin.onboarding@exemplo.com.br';
+/** E-mails dos admins de A e da demo (a demo usa @demo.exemplo.com.br desde a 0111). */
+const ADMIN_A = 'admin@exemplo.com.br';
+const ADMIN_DEMO = 'admin@demo.exemplo.com.br';
 /** Senhas na RN-CORE-32 (T-0093: o tenant:criar recusa senha sem caractere especial). */
 const SENHA_N = 'Tenant#Novo2026';
 const OUTRA_SENHA = 'Tenant#Novo2027';
@@ -58,7 +61,7 @@ describe.skipIf(semBanco())('T-0083 — tenant novo do onboarding isolado de A, 
   let retratoAntesDaPrimeira: Record<string, Record<string, number>>;
   let retratoDepoisDaPrimeira: Record<string, Record<string, number>>;
 
-  const rodar = async (modulos: readonly string[], senha = SENHA_N, extra: string[] = []): Promise<Execucao> => {
+  const rodar = async (modulos: readonly string[], senha = SENHA_N, extra: string[] = [], codigo = codigoN, adminEmail = EMAIL_N): Promise<Execucao> => {
     const saida: string[] = [];
     const erro: string[] = [];
     const deps: DepsTenant = {
@@ -71,17 +74,18 @@ describe.skipIf(semBanco())('T-0083 — tenant novo do onboarding isolado de A, 
       saida: (l) => saida.push(l),
       erro: (l) => erro.push(l),
     };
-    const args = ['criar', '--codigo', codigoN, '--nome', 'Distribuidora do Onboarding', '--fuso', 'America/Manaus', '--modulos', modulos.join(','), '--licencas', 'vendedor=3,promotor=2', '--admin-email', EMAIL_N, '--admin-nome', 'Admin do Tenant Novo', ...extra];
+    const args = ['criar', '--codigo', codigo, '--nome', 'Distribuidora do Onboarding', '--fuso', 'America/Manaus', '--modulos', modulos.join(','), '--licencas', 'vendedor=3,promotor=2', '--admin-email', adminEmail, '--admin-nome', 'Admin do Tenant Novo', ...extra];
     const status = await executarTenant(args, deps);
     const texto = [...saida, ...erro].join('\n');
     return { status, json: JSON.parse(saida[0] ?? 'null') as Record<string, unknown>, texto };
   };
 
-  const login = (codigo: string, email: string, senha: string) =>
-    api.app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { codigo_empresa: codigo, email, senha } });
-  const sessao = async (codigo: string, email: string, senha: string): Promise<SessaoResposta> => {
-    const r = await login(codigo, email, senha);
-    if (r.statusCode !== 200) throw new Error(`login de ${email} em ${codigo}: ${r.statusCode} ${r.body}`);
+  /** T-0209 (ADR 0078): só e-mail e senha; `codigo` manda o `codigo_empresa` legado (APK até a v1.0.43), que a API ignora. */
+  const login = (email: string, senha: string, codigo?: string) =>
+    api.app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: novoIp(), payload: { email, senha, ...(codigo !== undefined ? { codigo_empresa: codigo } : {}) } });
+  const sessao = async (email: string, senha: string): Promise<SessaoResposta> => {
+    const r = await login(email, senha);
+    if (r.statusCode !== 200) throw new Error(`login de ${email}: ${r.statusCode} ${r.body}`);
     return SessaoRespostaSchema.parse(r.json());
   };
   const get = (token: string, url: string) => api.app.inject({ method: 'GET', url, headers: comToken(token) });
@@ -183,16 +187,16 @@ describe.skipIf(semBanco())('T-0083 — tenant novo do onboarding isolado de A, 
     primeira = await rodar(MODULOS_N);
     N = String(primeira.json?.tenant_id ?? '');
     retratoDepoisDaPrimeira = await retrato();
-    const primeiro = await login(codigoN, EMAIL_N, SENHA_N);
+    const primeiro = await login(EMAIL_N, SENHA_N);
     primeiroLoginN = { status: primeiro.statusCode, corpo: primeiro.json() as Record<string, unknown> };
-    const troca = await api.app.inject({ method: 'POST', url: '/v1/auth/senha/trocar', remoteAddress: novoIp(), payload: { codigo_empresa: codigoN, email: EMAIL_N, senha_atual: SENHA_N, senha_nova: SENHA_N_CRIADA, app: 'web' } });
+    const troca = await api.app.inject({ method: 'POST', url: '/v1/auth/senha/trocar', remoteAddress: novoIp(), payload: { email: EMAIL_N, senha_atual: SENHA_N, senha_nova: SENHA_N_CRIADA, app: 'web' } });
     if (troca.statusCode !== 200) throw new Error(`troca da senha do admin de N: ${troca.statusCode} ${troca.body}`);
-    tokenN = (await sessao(codigoN, EMAIL_N, SENHA_N_CRIADA)).access_token;
+    tokenN = (await sessao(EMAIL_N, SENHA_N_CRIADA)).access_token;
     // T-0176 (RN-CORE-39): o admin do `tenant:criar` nasce sem filial (a provisionar_tenant não a dá); o BKO abre só a tela que a
     // pede (`eu/filial-cadastro`). Destravado aqui, depois do retrato da 1ª execução: só grava linhas de N.
     await destravarPelaRotaPropria(api, tokenN);
-    tokenA = (await sessao(A.codigo, 'admin@exemplo.com.br', SENHA)).access_token;
-    tokenDemo = (await sessao(CODIGO_DEMO, 'admin@exemplo.com.br', SENHA_DEMO)).access_token;
+    tokenA = (await sessao(ADMIN_A, SENHA)).access_token;
+    tokenDemo = (await sessao(ADMIN_DEMO, SENHA_DEMO)).access_token;
     // tudo o que O-05/O-06 puxam (demo, A, B e N) já foi gravado: o pull só enxerga depois que o horizonte passa daqui
     const fimDaCarga = (await consultar<{ agora: Date }>('select clock_timestamp() as agora'))[0]!.agora;
     await esperarHorizonte(tokenA, fimDaCarga);
@@ -259,29 +263,41 @@ describe.skipIf(semBanco())('T-0083 — tenant novo do onboarding isolado de A, 
     expect([r.statusCode, (r.json() as { codigo?: string }).codigo]).toEqual([403, 'MODULO_INATIVO']);
   });
 
-  it('O-04 o admin de N entra só no código de N; o mesmo e-mail em A e na demo segue com a senha de lá (RN-CORE-05)', async () => {
+  it('O-04 o admin de N entra em N só com e-mail e senha; o código legado não muda a empresa; A e a demo seguem nos próprios tenants (RN-CORE-05)', async () => {
     // T-0094 (P5): o 1º login com a senha do comando pediu a troca (sem validade) e não abriu sessão
     expect(primeiroLoginN).toMatchObject({ status: 403, corpo: { codigo: 'SENHA_A_TROCAR', detalhes: { motivo: 'primeiro_acesso', expira_em: null } } });
     expect(primeiroLoginN.corpo).not.toHaveProperty('access_token');
-    expect((await login(codigoN, EMAIL_N, SENHA_N)).statusCode, 'a senha do comando não vale mais').toBe(401);
-    const s = await sessao(codigoN, EMAIL_N, SENHA_N_CRIADA);
+    expect((await login(EMAIL_N, SENHA_N)).statusCode, 'a senha do comando não vale mais').toBe(401);
+    const s = await sessao(EMAIL_N, SENHA_N_CRIADA);
     expect(s.tenant).toMatchObject({ id: N, codigo: codigoN, fuso: 'America/Manaus' });
     expect(s.usuario).toMatchObject({ perfil: 'admin' });
-    // senha de N em outro código: recusa (mesmo e-mail existe lá)
-    for (const codigo of [A.codigo, B.codigo, CODIGO_DEMO]) expect((await login(codigo, EMAIL_N, SENHA_N_CRIADA)).statusCode, codigo).toBe(401);
-    // senhas de A/B/demo no código de N: recusa
-    for (const [email, senha] of [
-      ['admin@exemplo.com.br', SENHA],
-      ['admin@exemplo.com.br', SENHA_DEMO],
-      ['vendedor@exemplo.com.br', SENHA],
-      ['vendedor@exemplo.com.br', SENHA_DEMO],
-      ['admin.b@exemplo.com.br', SENHA],
-    ] as const) {
-      expect((await login(codigoN, email, senha)).statusCode, `${email} no código de N`).toBe(401);
+    // o código legado (A, B, demo) é ignorado: a empresa vem do e-mail
+    for (const codigo of [A.codigo, B.codigo, CODIGO_DEMO]) {
+      const r = await login(EMAIL_N, SENHA_N_CRIADA, codigo);
+      expect(r.statusCode, codigo).toBe(200);
+      expect(SessaoRespostaSchema.parse(r.json()).tenant.id, codigo).toBe(N);
     }
-    // os admins de A e da demo continuam entrando nos próprios tenants
-    expect((await sessao(A.codigo, 'admin@exemplo.com.br', SENHA)).tenant.id).toBe(A.tenantId);
-    expect((await sessao(CODIGO_DEMO, 'admin@exemplo.com.br', SENHA_DEMO)).tenant.id).toBe(TENANT_DEMO);
+    // senhas de A/B/demo com o código de N: cada e-mail continua na própria empresa (a senha de outra não entra)
+    for (const [email, senha] of [
+      [ADMIN_A, SENHA_DEMO],
+      [ADMIN_DEMO, SENHA],
+      ['admin.b@exemplo.com.br', SENHA_N_CRIADA],
+    ] as const) {
+      expect((await login(email, senha, codigoN)).statusCode, `${email} com o código de N`).toBe(401);
+    }
+    // os admins de A e da demo continuam entrando nos próprios tenants, mesmo com o código de N
+    expect(SessaoRespostaSchema.parse((await login(ADMIN_A, SENHA, codigoN)).json()).tenant.id).toBe(A.tenantId);
+    expect((await sessao(ADMIN_DEMO, SENHA_DEMO)).tenant.id).toBe(TENANT_DEMO);
+  });
+
+  it('O-04b T-0209 (ADR 0078 D4): `tenant:criar` com o e-mail do admin de A como admin da empresa nova é recusado e não cria nada', async () => {
+    const antes = await retrato();
+    const codigo = `onb-${randomUUID().slice(0, 8)}`;
+    const r = await rodar(MODULOS_N, SENHA_N, [], codigo, ADMIN_A);
+    expect(r.status, r.texto).not.toBe(0);
+    expect(r.texto).not.toContain(ADMIN_A);
+    expect(await consultar('select 1 from plataforma.tenant where codigo = $1', [codigo])).toEqual([]);
+    expect(await retrato()).toEqual(antes);
   });
 
   it('O-05 com o token de N nada de A, B ou demo em clientes, usuários, licenças, parâmetros, motivos, farol, pull e auditoria', async () => {
@@ -377,8 +393,8 @@ describe.skipIf(semBanco())('T-0083 — tenant novo do onboarding isolado de A, 
     const deNovo = await rodar(MODULOS_N);
     expect(deNovo.json).toMatchObject({ tenant_id: N, resultado: 'sem_mudanca', admin: 'existente' });
     expect(await retrato()).toEqual(antes);
-    expect((await login(codigoN, EMAIL_N, SENHA_N_CRIADA)).statusCode).toBe(200);
-    expect((await login(codigoN, EMAIL_N, OUTRA_SENHA)).statusCode).toBe(401);
+    expect((await login(EMAIL_N, SENHA_N_CRIADA)).statusCode).toBe(200);
+    expect((await login(EMAIL_N, OUTRA_SENHA)).statusCode).toBe(401);
   });
 
   it('O-10 acrescentar um módulo só mexe em N (licença, perfis e uma auditoria) e repetir não duplica', async () => {

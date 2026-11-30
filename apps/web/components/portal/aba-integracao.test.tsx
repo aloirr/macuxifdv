@@ -25,6 +25,8 @@ import {
   acoesDoConector,
   CartaoGuia,
   corpoDaCredencial,
+  AVISO_SEM_COPIA,
+  copiavelDaChaveNova,
   corpoDesativar,
   criarCredencial,
   Credencial,
@@ -42,7 +44,6 @@ import {
 } from './aba-integracao';
 
 const TENANT = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
-const AVISO = 'Copie a chave agora: ela não aparece de novo.';
 const SEM_FORMA = ORDEM_CARGA_ENTIDADES.filter((e) => e !== 'forma_pagamento');
 
 const conector = (n: number, conector_id: string, x: Partial<ConectorResumo> = {}): ConectorResumo => ({
@@ -60,6 +61,7 @@ const conector = (n: number, conector_id: string, x: Partial<ConectorResumo> = {
   ultimo_sinal_em: null,
   saude: 'nunca_conectou',
   chave: null,
+  chave_copiavel: false,
   criado_em: '2026-11-14T12:00:00.000Z',
   ...x,
 });
@@ -146,15 +148,17 @@ describe('aba Integração em dois lados', () => {
     expect(credenciais).not.toMatch(/>erp<|velho|implantacao-csv/);
   });
 
-  it('linha ativa: Bases e nova chave fora do de arquivo, no "⋯" das duas tabelas; desativada: só "Reativar", fora do de arquivo', () => {
-    const ids = (c: ConectorResumo) => acoesDoConector(c, false, () => {}, () => {}).map((a) => a.testId);
-    const [erp, csv, , velho, csvVelho] = lista as [ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo];
-    expect(ids(erp)).toEqual(['integracao.bases-erp', 'integracao.nova-chave-erp', 'integracao.desativar-erp']);
-    expect(acoesDoConector(erp, false, () => {}, () => {}).find((a) => a.id === 'desativar')?.perigo).toBe(true);
-    expect(ids(csv)).toEqual(['integracao.desativar-implantacao-csv']);
+  it('T-0212: o "⋯" fica com "Bases" (linha ativa) e "Reativar" (desativada), fora do de arquivo; nova chave e desativar só no painel', () => {
+    const ids = (c: ConectorResumo) => acoesDoConector(c, false, () => {}).map((a) => a.testId);
+    const [erp, csv, api, velho, csvVelho] = lista as [ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo];
+    expect(ids(erp)).toEqual(['integracao.bases-erp']);
+    expect(ids(api)).toEqual(['integracao.bases-erp-api']);
+    expect(ids(csv)).toEqual([]);
     expect(ids(velho)).toEqual(['integracao.reativar-velho']);
     expect(ids(csvVelho)).toEqual([]);
-    expect(acoesDoConector(erp, true, () => {}, () => {}).every((a) => a.desligada)).toBe(true);
+    expect(acoesDoConector(erp, true, () => {}).every((a) => a.desligada)).toBe(true);
+    // o identificador abre o painel (botão na primeira coluna)
+    expect(html).toMatch(/data-testid="integracao\.conector\.erp"[^>]*>\s*<td[^>]*><button type="button"/);
     expect(html).toContain('data-testid="integracao.conectores.acoes.erp"');
     // RD-3562: a credencial de API no mesmo "⋯", sem botões repetidos na linha
     expect(html).toContain('data-testid="integracao.api-credenciais.acoes.erp-api"');
@@ -196,7 +200,7 @@ describe('Conectores para o time da Macuxi', () => {
     const q = { isPending: false, isError: false, error: null, refetch: () => undefined };
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
-        <TabelaConectores tenant={TENANT} fuso="America/Manaus" timeMacuxi q={q} itens={[erp]} novaChave={null} agindo={false} aoAgir={() => {}} aoBases={() => {}} aoFecharChave={() => {}} />
+        <TabelaConectores tenant={TENANT} fuso="America/Manaus" timeMacuxi q={q} itens={[erp]} novaChave={null} agindo={false} aoBases={() => {}} aoAbrir={() => {}} aoFecharChave={() => {}} />
       </QueryClientProvider>,
     );
     const t = texto(html);
@@ -226,7 +230,7 @@ describe('nova chave e desativar (S10)', () => {
     expect(renderToStaticMarkup(<DialogoConector alvo={null} acao="chave" enviando={false} aoFechar={() => {}} aoConfirmar={() => {}} />)).toBe('');
   });
 
-  it('a chave nova (POST .../chave) aparece uma vez, com Copiar e o aviso; desativado, a nova chave é recusada', async () => {
+  it('a chave nova (POST .../chave) aparece uma vez, com Copiar; o aviso de copiar agora só na chave sem cópia; desativado, a nova chave é recusada', async () => {
     const f = await portalFalso();
     const criado = await criarCredencial(TENANT, { conector_id: 'erp-teste', nome: 'ERP', tipo: 'conector', recebe_pedidos: true, entidades: ['produto'] }, f.chamar);
     expect(f.pedidos).toHaveLength(1);
@@ -234,17 +238,28 @@ describe('nova chave e desativar (S10)', () => {
     expect(r.status).toBe(201);
     const nova = ConectorCriado.shape.chave.parse(await r.json());
     expect(nova.chave).not.toBe(criado.chave.chave);
-    const html = renderToStaticMarkup(<Credencial c={nova} aoFechar={() => {}} />);
+    const html = renderToStaticMarkup(<Credencial c={nova} copiavel aoFechar={() => {}} />);
     expect(html.split(nova.chave)).toHaveLength(2);
     expect(html).toMatch(/data-testid="integracao.copiar"[^>]*>Copiar</);
     expect(html).not.toMatch(/bg-accent text-white[^"]*" data-testid="integracao\.copiar"/);
-    expect(html).toContain(AVISO);
+    // RD-3827: copiável, o painel traz a chave de volta ("Copiar chave"): sem o aviso de que ela não aparece de novo
+    expect(html).not.toContain(AVISO_SEM_COPIA);
+    expect(html).not.toContain('não aparece de novo');
+    expect(renderToStaticMarkup(<Credencial c={nova} copiavel={false} aoFechar={() => {}} />)).toContain(AVISO_SEM_COPIA);
     expect(html).not.toContain('Credencial do Conector');
     expect(html).not.toContain('escopo');
     expect(html).not.toContain('prefixo');
     expect(aba([criado.conector])).not.toContain(nova.chave);
     expect((await responderFalso('PATCH', ROTAS_PORTAL.conector(criado.conector.id), { ativo: false }, f.cab)).status).toBe(200);
     expect((await responderFalso('POST', ROTAS_PORTAL.chaveConector(criado.conector.id), {}, f.cab)).status).toBe(409);
+  });
+
+  it('chave nova: o `chave_copiavel` da linha vale só quando a linha já traz o prefixo da chave nova (RN-INT-23, RD-3827)', () => {
+    const linha = (prefixo: string | null, chave_copiavel: boolean) => conector(1, 'erp', { chave: prefixo ? { prefixo, criada_em: '2026-11-30T12:00:00.000Z', anterior_prefixo: null, anterior_valida_ate: null, expira_em: null } : null, chave_copiavel });
+    expect(copiavelDaChaveNova(linha('mxc_nova', false), { prefixo: 'mxc_nova' })).toBe(false);
+    expect(copiavelDaChaveNova(linha('mxc_nova', true), { prefixo: 'mxc_nova' })).toBe(true);
+    expect(copiavelDaChaveNova(linha('mxc_velha', false), { prefixo: 'mxc_nova' })).toBe(true);
+    expect(copiavelDaChaveNova(linha(null, false), { prefixo: 'mxc_nova' })).toBe(true);
   });
 
   it('desativar pede confirmação, com o texto pelo tipo: bases e pedidos, só as bases, ou as bases livres (Conector de arquivo)', () => {

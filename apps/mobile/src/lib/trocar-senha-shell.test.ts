@@ -24,9 +24,9 @@ const resposta = {
   tenant: { id: 't1', codigo: 'RR0001', nome: 'Empresa', fuso: 'America/Manaus' },
 };
 
-describe('contaDaSessao: código da empresa e e-mail de quem está no app (RN-CORE-32/34 valem só na API real)', () => {
-  it('na API real, vem do tenant e do usuário da sessão', () => {
-    expect(contaDaSessao(atual)).toEqual({ codigoEmpresa: 'RR0001', email: 'lucas@exemplo.com.br' });
+describe('contaDaSessao: e-mail de quem está no app, sem o código da empresa (T-0209; RN-CORE-32/34 valem só na API real)', () => {
+  it('na API real, vem do usuário da sessão (a empresa vem do usuário)', () => {
+    expect(contaDaSessao(atual)).toEqual({ email: 'lucas@exemplo.com.br' });
   });
   it('sem sessão, na demonstração (sem senha) ou sem tenant: não há troca de senha', () => {
     expect(contaDaSessao(null)).toBeNull();
