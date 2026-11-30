@@ -1,7 +1,7 @@
 /**
  * "Esqueci a senha" (T-0094; RN-CORE-34; docs/design/ciclo-de-senha.md §3). Componente de apresentação: o shell liga
  * `onPedir` ao `pedirSenhaTemporaria` (202 sempre igual). A confirmação é a MESMA em qualquer sucesso: nunca "enviamos para
- * <e-mail>", nunca verde. Exige internet. testIDs: esqueci.tela, esqueci.codigo-empresa, esqueci.email, esqueci.enviar,
+ * <e-mail>", nunca verde. Exige internet. testIDs: esqueci.tela, esqueci.email, esqueci.enviar,
  * esqueci.erro, esqueci.confirmacao, esqueci.voltar.
  */
 import { estilosDeAcesso } from './estilos-de-acesso';
@@ -10,27 +10,25 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { TEXTOS_ESQUECI, TEXTOS_TROCAR_SENHA } from '../../contracts';
-import { erroDoEsqueci, TEXTO_ESQUECI_CONFIRMACAO, TEXTO_ESQUECI_INSTRUCAO, TEXTO_ESQUECI_NAO_CHEGOU, TEXTO_SEM_INTERNET_ESQUECI, validarEsqueci, type CamposEsqueci, type ErrosEsqueci } from '../lib/senha';
-import { propsDoCampoCodigoEmpresa } from '../lib/login';
+import { erroDoEsqueci, TEXTO_ESQUECI_CONFIRMACAO, TEXTO_ESQUECI_NAO_CHEGOU, TEXTO_SEM_INTERNET_ESQUECI, validarEsqueci, type CamposEsqueci, type ErrosEsqueci } from '../lib/senha';
 
 export interface PropsTelaEsqueciSenha {
   /** Valores que vieram do login. */
   inicial?: Partial<CamposEsqueci>;
   semInternet?: boolean;
-  /** Pede a senha temporária; lança em caso de erro (a tela mostra a mensagem). */
+  /** Pede as instruções; lança em caso de erro (a tela mostra a mensagem). */
   onPedir: (campos: CamposEsqueci) => Promise<void>;
-  /** Volta ao login com o código e o e-mail preenchidos. */
+  /** Volta ao login com o e-mail preenchido. */
   onVoltar?: (campos: CamposEsqueci) => void;
   /**
-   * T-0178 (trocar-senha/spec.md §6): modo dentro do app, a partir da "Trocar senha". Sem instrução, sem "Código da empresa"
-   * (vem daqui), e-mail como texto fixo, título e voltar na faixa (volta à "Trocar senha") e a confirmação do app.
+   * T-0178 (trocar-senha/spec.md §6): modo dentro do app, a partir da "Trocar senha". Sem instrução, e-mail como texto fixo, título e voltar na faixa (volta à "Trocar senha") e a confirmação do app.
    */
-  dentroDoApp?: { codigoEmpresa: string; email: string };
+  dentroDoApp?: { email: string };
 }
 
 export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVoltar, dentroDoApp }: PropsTelaEsqueciSenha) {
   const [campos, setCampos] = useState<CamposEsqueci>(
-    dentroDoApp ? { codigo_empresa: dentroDoApp.codigoEmpresa, email: dentroDoApp.email } : { codigo_empresa: inicial?.codigo_empresa ?? '', email: inicial?.email ?? '' },
+    dentroDoApp ? { email: dentroDoApp.email } : { email: inicial?.email ?? '' },
   );
   const [erros, setErros] = useState<ErrosEsqueci>({});
   const [erro, setErro] = useState<string | null>(null);
@@ -83,12 +81,9 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
         </Banner>
       ) : null}
       {dentroDoApp ? null : (
-        <View style={{ gap: 4 }}>
-          <Text style={styles.titulo} accessibilityRole="header">
-            {TEXTOS_ESQUECI.titulo}
-          </Text>
-          <Text style={t.sub}>{TEXTO_ESQUECI_INSTRUCAO}</Text>
-        </View>
+        <Text style={styles.titulo} accessibilityRole="header">
+          {TEXTOS_ESQUECI.titulo}
+        </Text>
       )}
 
       {erro ? (
@@ -105,18 +100,6 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
           </Text>
         </View>
       ) : (
-        <>
-          <CampoTexto
-            rotulo={TEXTOS_ESQUECI.codigoEmpresa}
-            valor={campos.codigo_empresa}
-            erro={erros.codigo_empresa}
-            testID="esqueci.codigo-empresa"
-            aoMudar={(v) => setCampos((c) => ({ ...c, codigo_empresa: v }))}
-            {...propsDoCampoCodigoEmpresa}
-            autoFocus={!campos.codigo_empresa}
-            returnKeyType="next"
-            onSubmitEditing={() => email.current?.focus()}
-          />
           <CampoTexto
             rotulo={TEXTOS_ESQUECI.email}
             valor={campos.email}
@@ -124,14 +107,13 @@ export function TelaEsqueciSenha({ inicial, semInternet = false, onPedir, onVolt
             testID="esqueci.email"
             aoMudar={(v) => setCampos((c) => ({ ...c, email: v }))}
             autoCapitalize="none"
-            autoFocus={!!campos.codigo_empresa && !campos.email}
+            autoFocus={!campos.email}
             keyboardType="email-address"
             textContentType="username"
             returnKeyType="go"
             inputRef={email}
             onSubmitEditing={() => void pedir()}
           />
-        </>
       )}
 
       <Button testID="esqueci.enviar" label={enviando ? TEXTOS_ESQUECI.enviando : TEXTOS_ESQUECI.enviar} variant="accent" height={52} loading={enviando} onPress={() => void pedir()} />

@@ -14,7 +14,6 @@ export const TEXTO_SEM_INTERNET_TROCA = TEXTOS_CRIE_SENHA.semInternet;
 export const TEXTO_SEM_INTERNET_ESQUECI = TEXTOS_ESQUECI.semInternet;
 export const TEXTO_ESQUECI_CONFIRMACAO = TEXTOS_ESQUECI.confirmacao;
 export const TEXTO_ESQUECI_NAO_CHEGOU = TEXTOS_ESQUECI.naoChegou;
-export const TEXTO_ESQUECI_INSTRUCAO = TEXTOS_ESQUECI.instrucao;
 export const AVISO_SENHA_CRIADA = TEXTOS_CRIE_SENHA.criada;
 
 // Funções puras do ciclo (detalhes da troca, subtítulo, repetição, espera, validação do Esqueci) vêm de `contracts/ciclo-senha.ts` (RD-0019).
@@ -58,7 +57,6 @@ export function erroDaTroca(e: unknown, senhaNova?: string): ErroDaTroca {
 }
 
 export interface DadosDaTroca {
-  codigo_empresa: string;
   email: string;
   /** A senha com que a pessoa entrou (temporária); só na memória. */
   senha_atual: string;
@@ -68,7 +66,6 @@ export interface DadosDaTroca {
 /** Troca a senha e já devolve a sessão (a pessoa entra direto). Valida a resposta antes de entregar ao shell. */
 export async function trocarSenhaPeloApp(post: PostSemSessao, d: DadosDaTroca, app: AppComLogin, aparelho: { id?: string; nome?: string } = {}): Promise<SessaoResposta> {
   const corpo = TrocarSenhaRequestSchema.parse({
-    codigo_empresa: d.codigo_empresa.trim(),
     email: d.email.trim(),
     senha_atual: d.senha_atual,
     senha_nova: d.senha_nova,
@@ -90,10 +87,10 @@ export function erroDoEsqueci(e: unknown): string {
   return TEXTOS_ESQUECI.outro;
 }
 
-/** Pede a senha temporária. A resposta é sempre a mesma (202): a tela mostra `TEXTO_ESQUECI_CONFIRMACAO` em qualquer sucesso. */
+/** Pede as instruções de acesso (senha temporária por e-mail). A resposta é sempre a mesma (202): a tela mostra `TEXTO_ESQUECI_CONFIRMACAO` em qualquer sucesso. */
 export async function pedirSenhaTemporaria(post: PostSemSessao, c: CamposEsqueci): Promise<void> {
   // Formato fora do contrato ou 400 da API: a resposta nunca revela cadastro, então a tela mostra a confirmação de sempre.
-  const corpo = EsqueciSenhaRequestSchema.safeParse({ codigo_empresa: c.codigo_empresa.trim(), email: c.email.trim() });
+  const corpo = EsqueciSenhaRequestSchema.safeParse({ email: c.email.trim() });
   if (!corpo.success) return;
   try {
     await post('/auth/senha/esqueci', corpo.data);

@@ -16,7 +16,7 @@ let auth: ReturnType<typeof criarAutenticacao>;
 const { banco } = bancoDeTeste();
 
 const login = (corpo: Partial<{ codigo_empresa: string; email: string; senha: string; dispositivo_id: string }> = {}) =>
-  auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'vendedor@exemplo.com.br', senha: 'Teste@1234', ...corpo }), banco, relogio));
+  auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ email: 'vendedor@exemplo.com.br', senha: 'Teste@1234', ...corpo }), banco, relogio));
 
 async function falha(p: Promise<unknown>): Promise<ErroHttpModulo> {
   try {
@@ -34,7 +34,7 @@ beforeEach(async () => {
   auth = criarAutenticacao({ segredo: () => SEGREDO, repos: fabricaEmMemoria(e), senhas: senhasDeTeste() });
 });
 
-describe('RF-CORE-01: login com código da empresa + e-mail + senha', () => {
+describe('RF-CORE-01: login só com e-mail + senha (a empresa vem do e-mail, ADR 0078)', () => {
   it('RF-CORE-01: login certo devolve JWT de 15 min, refresh e, só então, o nome e o fuso da empresa', async () => {
     const r = SessaoRespostaSchema.parse(await login());
     expect(r.expires_in).toBe(900);
@@ -49,22 +49,26 @@ describe('RF-CORE-01: login com código da empresa + e-mail + senha', () => {
     expect(lerRefresh(r.refresh_token)?.tenantId).toBe(TENANT_A);
   });
 
-  it('RF-CORE-01: e-mail repetido em outro tenant (Q3) — o código da empresa decide quem entra', async () => {
+  it('RN-CORE-32: a empresa vem do e-mail — o e-mail da outra empresa entra na dela, e o código legado enviado é ignorado', async () => {
     const a = await login();
-    const b = await login({ codigo_empresa: 'BETA' });
+    const b = await login({ email: 'vendedor.beta@exemplo.com.br' });
     expect(a.usuario.id).not.toBe(b.usuario.id);
     expect(b.tenant.codigo).toBe('beta');
+    expect((await login({ codigo_empresa: 'beta' })).tenant.codigo).toBe('alfa');
+    expect((await login({ email: ' VENDEDOR.Beta@exemplo.com.br ', codigo_empresa: 'alfa' })).tenant.codigo).toBe('beta');
   });
 
-  it('T-0002 §6 item 4: código, e-mail ou senha errados dão a MESMA resposta e o tenant não vaza antes da senha', async () => {
+  it('RN-CORE-32: e-mail inexistente, empresa encerrada e senha errada dão a MESMA resposta e o tenant não vaza antes da senha', async () => {
+    e.tenants.get('beta')!.status = 'encerrado';
     const respostas = [
-      await falha(login({ codigo_empresa: 'naoexiste' })),
       await falha(login({ email: 'ninguem@exemplo.com.br' })),
+      await falha(login({ email: 'vendedor.beta@exemplo.com.br' })),
       await falha(login({ senha: 'errada' })),
     ];
     for (const r of respostas) {
       expect(r.status).toBe(401);
       expect(r.codigo).toBe(CODIGOS_AUTH.credenciais);
+      expect(r.message).toBe('E-mail ou senha inválidos.');
     }
     expect(new Set(respostas.map((r) => r.message)).size).toBe(1);
     expect(JSON.stringify(respostas.map((r) => ({ ...r, message: r.message })))).not.toMatch(/Alfa|Manaus/);
@@ -74,15 +78,34 @@ describe('RF-CORE-01: login com código da empresa + e-mail + senha', () => {
     expect(e.leituraDeExibicao).toEqual(['alfa']);
   }, 30_000);
 
-  it('RF-CORE-01: tenant suspenso responde como credencial inválida', async () => {
+  it('RN-CORE-32: empresa suspensa com a senha errada responde como credencial inválida (ninguém descobre a suspensão)', async () => {
     e.tenants.get('alfa')!.status = 'suspenso';
-    expect((await falha(login())).codigo).toBe(CODIGOS_AUTH.credenciais);
+    const erro = await falha(login({ senha: 'errada' }));
+    expect(erro.status).toBe(401);
+    expect(erro.codigo).toBe(CODIGOS_AUTH.credenciais);
+  });
+
+  it('RN-CORE-32: empresa suspensa com a senha certa: 403 EMPRESA_SUSPENSA, sem sessão e sem ultimo_login_em', async () => {
+    e.tenants.get('alfa')!.status = 'suspenso';
+    const erro = await falha(login());
+    expect(erro.status).toBe(403);
+    expect(erro.codigo).toBe(CODIGOS_AUTH.empresaSuspensa);
+    expect(erro.message).toBe('Sua empresa está suspensa. Fale com o administrador da Macuxi.');
+    expect(e.sessoes).toHaveLength(0);
+    expect(e.usuarios.get('u-vend')!.ultimo_login_em).toBeNull();
+    expect(e.leituraDeExibicao).toEqual([]);
+  });
+
+  it('RN-CORE-32: a empresa suspensa vem antes do bloqueio do usuário (a ação é falar com a Macuxi)', async () => {
+    e.tenants.get('alfa')!.status = 'suspenso';
+    e.usuarios.get('u-vend')!.bloqueado_em = new Date('2026-10-30T00:00:00Z');
+    expect((await falha(login())).codigo).toBe(CODIGOS_AUTH.empresaSuspensa);
   });
 
   it('RF-CORE-01: sem segredo do JWT configurado o login responde 503 (falha fechada) e não toca o banco', async () => {
     const semSegredo = criarAutenticacao({ segredo: () => undefined, repos: fabricaEmMemoria(e) });
     const { banco: b2, tenantsUsados } = bancoDeTeste();
-    const erro = await falha(semSegredo.login(contextoPublico(LoginSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'a@b.com', senha: 'x' }), b2, relogio)));
+    const erro = await falha(semSegredo.login(contextoPublico(LoginSenhaRequestSchema.parse({ email: 'a@b.com', senha: 'x' }), b2, relogio)));
     expect(erro.status).toBe(503);
     expect(tenantsUsados).toEqual([]);
   });
@@ -300,7 +323,7 @@ describe('RN-CORE-15: aparelho bloqueado vale para o tenant inteiro', () => {
 
 describe('RF-CORE-01 (T-0026): limite de falhas de login por IP real', () => {
   const de = (ip: string, corpo: Partial<{ email: string; senha: string }> = {}) =>
-    auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ codigo_empresa: 'alfa', email: 'ninguem@exemplo.com.br', senha: 'Teste@1234', ...corpo }), banco, relogio, ip));
+    auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ email: 'ninguem@exemplo.com.br', senha: 'Teste@1234', ...corpo }), banco, relogio, ip));
 
   it('RF-CORE-01: 10 logins certos seguidos do mesmo IP não dão 429', async () => {
     for (let i = 0; i < 10; i++) await expect(de('203.0.113.1', { email: 'vendedor@exemplo.com.br' })).resolves.toBeTruthy();

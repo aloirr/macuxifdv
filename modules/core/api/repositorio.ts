@@ -99,7 +99,7 @@ export interface RepositorioTenant {
   marcarSessaoUsada(id: string, agora: Date): Promise<void>;
   revogarFamilia(familiaId: string, agora: Date): Promise<void>;
   /** Nome e fuso do tenant DA SESSÃO (RLS), pela transação corrente — sem pedir 2ª conexão ao pool (troca de senha, RN-CORE-34). */
-  tenantDaSessao(codigo: string): Promise<TenantExibicao | null>;
+  tenantDaSessao(): Promise<TenantExibicao | null>;
   /** T-0094: senha definitiva nova — limpa a temporária e o prazo, zera tentativas, sobe a `sessao_versao` e revoga TODOS os refresh do usuário. Devolve a versão nova. */
   trocarSenha(usuarioId: string, senhaHash: string, agora: Date): Promise<number>;
   /** T-0094 (P6): grava a senha temporária paralela do "Esqueci a senha"; a senha atual e as sessões não mudam. */
@@ -110,8 +110,9 @@ export interface RepositorioTenant {
 
 /** Operações fora de tenant (só funções SECURITY DEFINER). */
 export interface RepositorioPublico {
-  tenantPorCodigo(codigo: string): Promise<TenantLogin | null>;
-  tenantParaExibicao(codigo: string, tenantId: string): Promise<TenantExibicao | null>;
+  /** ADR 0078, D2: `plataforma.tenant_por_email(lower(trim(email)))`: 0 ou 1 linha (id e status da empresa); nunca o usuário. */
+  tenantPorEmail(email: string): Promise<TenantLogin | null>;
+  tenantParaExibicao(tenantId: string): Promise<TenantExibicao | null>;
 }
 
 const data = (v: unknown): Date | null => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(String(v)));
@@ -156,10 +157,10 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     async gravarTentativas(usuarioId, falhas, bloqueioAte) {
       await db.query('update core.usuario set tentativas_falhas = $2, bloqueio_ate = $3 where id = $1', [usuarioId, falhas, bloqueioAte]);
     },
-    async tenantDaSessao(codigo) {
-      const r = await db.query<{ id: string; nome: string; fuso: string }>('select id, nome, fuso from plataforma.tenant_da_sessao()');
+    async tenantDaSessao() {
+      const r = await db.query<{ id: string; codigo: string; nome: string; fuso: string }>('select id, codigo, nome, fuso from plataforma.tenant_da_sessao()');
       const l = r.rows[0];
-      return l ? { id: l.id, codigo, nome: l.nome, fuso: l.fuso } : null;
+      return l ? { id: l.id, codigo: l.codigo, nome: l.nome, fuso: l.fuso } : null;
     },
     async registrarLoginOk(usuarioId, agora) {
       await db.query('update core.usuario set tentativas_falhas = 0, bloqueio_ate = null, ultimo_login_em = $2 where id = $1', [usuarioId, agora]);
@@ -234,16 +235,17 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
 
 export function repositorioPublicoSql(banco: AcessoBanco): RepositorioPublico {
   return {
-    async tenantPorCodigo(codigo) {
-      // só id e status: nome e fuso do tenant NÃO são lidos antes de a senha ser validada
-      const r = await banco.semTenant((db) => db.query<{ id: string; status: string }>('select id, status from plataforma.tenant_por_codigo($1)', [codigo]));
-      return r.rows[0] ?? null;
-    },
-    async tenantParaExibicao(codigo, tenantId) {
-      // 0052 (T-0122 N5): depois da senha validada, nome e fuso vêm do tenant DA SESSÃO (RLS), não de tenant_por_codigo
-      const r = await banco.comTenant(tenantId, (db) => db.query<{ id: string; nome: string; fuso: string }>('select id, nome, fuso from plataforma.tenant_da_sessao()'));
+    async tenantPorEmail(email) {
+      // só id e status: nome, fuso e o próprio usuário NÃO são lidos antes de a senha ser validada
+      const r = await banco.semTenant((db) => db.query<{ tenant_id: string; status: string }>('select tenant_id, status from plataforma.tenant_por_email($1)', [email]));
       const l = r.rows[0];
-      return l ? { id: l.id, codigo, nome: l.nome, fuso: l.fuso } : null;
+      return l ? { id: l.tenant_id, status: l.status } : null;
+    },
+    async tenantParaExibicao(tenantId) {
+      // 0052 (T-0122 N5): depois da senha validada, código, nome e fuso vêm do tenant DA SESSÃO (RLS)
+      const r = await banco.comTenant(tenantId, (db) => db.query<{ id: string; codigo: string; nome: string; fuso: string }>('select id, codigo, nome, fuso from plataforma.tenant_da_sessao()'));
+      const l = r.rows[0];
+      return l ? { id: l.id, codigo: l.codigo, nome: l.nome, fuso: l.fuso } : null;
     },
   };
 }

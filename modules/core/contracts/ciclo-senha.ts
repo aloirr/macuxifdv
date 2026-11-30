@@ -4,8 +4,8 @@
  * vez de cada um ter a sua cópia. Sem React e sem rede. Nada aqui registra senha ou e-mail.
  */
 import { ehEmail } from '@macuxi/comum/email';
-import { ehSemConexao, VALIDADE_SENHA_PROVISORIA_HORAS } from '@macuxi/platform-sdk';
-import { CodigoEmpresaFormatoSchema, CodigoEmpresaSchema, DetalhesSenhaATrocarSchema, MENSAGEM_CODIGO_EMPRESA, textoEmMinutos, type DetalhesSenhaATrocar } from './auth';
+import { ehSemConexao } from '@macuxi/platform-sdk';
+import { DetalhesSenhaATrocarSchema, textoEmMinutos, type DetalhesSenhaATrocar } from './auth';
 import { faltasNaSenha, mensagemDaSenha, MENSAGEM_SENHA_ESPACO_NAS_PONTAS, temEspacoNasPontas, type FaltaNaSenha } from './senha';
 
 /** Formato do e-mail: `ehEmail` de `@macuxi/comum` (RD-0020), já sem os espaços das pontas. */
@@ -47,19 +47,17 @@ export const TEXTOS_TROCAR_SENHA = Object.freeze({
   trocada: 'Senha trocada.',
 });
 
-/** "Esqueci a senha" (spec §3). A confirmação é sempre a mesma, exista ou não o cadastro; a validade vem do SDK. */
+/** "Esqueci a senha" (spec §3). A confirmação é sempre a mesma, exista ou não o cadastro; */
 export const TEXTOS_ESQUECI = Object.freeze({
   titulo: 'Esqueci a senha',
-  codigoEmpresa: 'Código da empresa',
   email: 'E-mail',
-  instrucao: 'Informe o código da empresa e o seu e-mail. Vamos mandar uma senha temporária para o seu e-mail.',
-  enviar: 'Enviar senha temporária',
+  enviar: 'Enviar instruções',
   enviando: 'Enviando…',
   voltar: 'Voltar ao login',
-  confirmacao: `Se o e-mail estiver cadastrado nesta empresa, você vai receber uma senha temporária em alguns minutos. Ela vale por ${VALIDADE_SENHA_PROVISORIA_HORAS} horas.`,
-  confirmacaoNoApp: `Você vai receber uma senha temporária em alguns minutos. Ela vale por ${VALIDADE_SENHA_PROVISORIA_HORAS} horas.`,
+  confirmacao: 'Se o e-mail estiver cadastrado, enviamos as instruções.',
+  confirmacaoNoApp: 'Se o e-mail estiver cadastrado, enviamos as instruções.',
   naoChegou: 'Não chegou? Confira o spam ou fale com o administrador da sua empresa.',
-  vazio: 'Informe o código da empresa e o e-mail.',
+  vazio: 'Informe o e-mail.',
   emailInvalido: 'Informe um e-mail válido, como nome@empresa.com.br.',
   semInternet: 'Conecte-se à internet para pedir uma senha temporária.',
   outro: 'Não foi possível pedir agora. Tente de novo em alguns minutos.',
@@ -101,6 +99,7 @@ export function acaoDoErroDaTroca(e: unknown): AcaoAposErroDaTroca {
     case 'SENHA_TEMPORARIA_VENCIDA':
     case 'PERFIL_FORA_DO_APP':
     case 'USUARIO_BLOQUEADO':
+    case 'EMPRESA_SUSPENSA':
     case 'MUITAS_TENTATIVAS':
     case 'DISPOSITIVO_BLOQUEADO':
       return 'voltar_ao_login';
@@ -139,41 +138,31 @@ export const textoDeEspera = (retryAfterS: unknown): string => textoEmMinutos(re
 export const textoDeMuitosPedidos = (retryAfterS: unknown): string => `Muitos pedidos seguidos. Tente de novo ${textoDeEspera(retryAfterS)}.`;
 
 export interface CamposEsqueci {
-  codigo_empresa: string;
   email: string;
+  /** Legado (ADR 0078): ignorado. */
+  codigo_empresa?: string;
 }
-export type ErrosEsqueci = Partial<Record<keyof CamposEsqueci, string>>;
+export type ErrosEsqueci = Partial<Record<'email', string>>;
 
 /** Campo vazio e e-mail sem formato, com a frase do desenho. Vazio = pode enviar. */
 export function validarEsqueci(c: CamposEsqueci): ErrosEsqueci {
   const erros: ErrosEsqueci = {};
-  if (!c.codigo_empresa.trim() || !c.email.trim()) {
-    if (!c.codigo_empresa.trim()) erros.codigo_empresa = TEXTOS_ESQUECI.vazio;
-    if (!c.email.trim()) erros.email = TEXTOS_ESQUECI.vazio;
-    return erros;
-  }
-  if (!ehEmailValido(c.email)) erros.email = TEXTOS_ESQUECI.emailInvalido;
+  if (!c.email.trim()) erros.email = TEXTOS_ESQUECI.vazio;
+  else if (!ehEmailValido(c.email)) erros.email = TEXTOS_ESQUECI.emailInvalido;
   return erros;
 }
 
-/** RF-CORE-01: regra NOVA do campo (UF + 4 dígitos): mensagem única do código inválido (com a ação seguinte); `null` se vale. O BKO segue com `validarLogin` (regra antiga) até o PR do engenheiro-apps. */
-export function validarCodigoEmpresaNovo(valor: string): string | null {
-  return CodigoEmpresaFormatoSchema.safeParse(valor).success ? null : MENSAGEM_CODIGO_EMPRESA;
-}
-
 export interface CamposLogin {
-  codigo_empresa: string;
   email: string;
   senha: string;
+  /** Legado (ADR 0078): ignorado. */
+  codigo_empresa?: string;
 }
-export type ErrosLogin = Partial<Record<keyof CamposLogin, string>>;
+export type ErrosLogin = Partial<Record<'email' | 'senha', string>>;
 
-/** Validação do login antes de enviar (campo a campo, com a ação seguinte); o app e o BKO usam esta. Vazio = pode enviar. */
-/** Validação do login com a regra ANTIGA do código (BKO, até migrar). Senha: espaço nas pontas é recusado (RN-CORE-32). */
+/** Validação do login antes de enviar (campo a campo, com a ação seguinte); app e BKO usam esta. Senha: espaço nas pontas é recusado (RN-CORE-32). Vazio = pode enviar. */
 export function validarLogin(c: CamposLogin): ErrosLogin {
   const erros: ErrosLogin = {};
-  if (!c.codigo_empresa.trim()) erros.codigo_empresa = 'Informe o código da empresa (quem administra o sistema na sua empresa sabe qual é).';
-  else if (!CodigoEmpresaSchema.safeParse(c.codigo_empresa).success) erros.codigo_empresa = 'O código da empresa tem só letras, números e hífen. Confira e digite de novo.';
   if (!c.email.trim()) erros.email = 'Informe o seu e-mail.';
   else if (!ehEmailValido(c.email)) erros.email = 'Esse e-mail não parece certo. Confira e digite de novo.';
   if (!c.senha) erros.senha = 'Informe a sua senha.';
@@ -181,13 +170,5 @@ export function validarLogin(c: CamposLogin): ErrosLogin {
   return erros;
 }
 
-/** Login do app (Campo e Gestão): igual ao `validarLogin`, com o código na regra NOVA (UF + 4 dígitos). */
-export function validarLoginNovo(c: CamposLogin): ErrosLogin {
-  const erros = validarLogin(c);
-  if (c.codigo_empresa.trim()) {
-    const e = validarCodigoEmpresaNovo(c.codigo_empresa);
-    if (e) erros.codigo_empresa = e;
-    else delete erros.codigo_empresa;
-  }
-  return erros;
-}
+/** Mesmo que `validarLogin` (o código da empresa saiu, ADR 0078); nome mantido para o BKO até o engenheiro-apps migrar. */
+export const validarLoginNovo = validarLogin;

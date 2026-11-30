@@ -77,7 +77,7 @@ export async function estadoInicial(): Promise<EstadoMemoria> {
   };
   e.usuarios.set('u-vend', { ...base, id: '0b000000-0000-4000-8000-000000000001', tenant_id: TENANT_A, nome: 'Vera Vendedora', email: 'vendedor@exemplo.com.br', perfil: 'vendedor' });
   e.usuarios.set('u-prom', { ...base, id: '0b000000-0000-4000-8000-000000000002', tenant_id: TENANT_A, nome: 'Paulo Promotor', email: 'promotor@exemplo.com.br', perfil: 'promotor' });
-  e.usuarios.set('u-beta', { ...base, id: '0b000000-0000-4000-8000-000000000003', tenant_id: TENANT_B, nome: 'Beto Beta', email: 'vendedor@exemplo.com.br', perfil: 'vendedor' });
+  e.usuarios.set('u-beta', { ...base, id: '0b000000-0000-4000-8000-000000000003', tenant_id: TENANT_B, nome: 'Beto Beta', email: 'vendedor.beta@exemplo.com.br', perfil: 'vendedor' });
   return e;
 }
 
@@ -114,10 +114,10 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
         descartarSenhaTemporaria: async (id) => {
           Object.assign(meus().find((x) => x.id === id)!, { senha_temporaria_hash: null, senha_temporaria_criada_em: null, senha_temporaria_expira_em: null });
         },
-        tenantDaSessao: async (codigo) => {
-          e.leituraDeExibicao.push(codigo);
-          if (e.exibicaoVazia?.has(codigo.toLowerCase())) return null;
-          const t = e.tenants.get(codigo.toLowerCase());
+        tenantDaSessao: async () => {
+          const t = [...e.tenants.values()].find((x) => x.id === tenantId);
+          if (t) e.leituraDeExibicao.push(t.codigo);
+          if (t && e.exibicaoVazia?.has(t.codigo.toLowerCase())) return null;
           return t ? { id: t.id, codigo: t.codigo, nome: t.nome, fuso: t.fuso } : null;
         },
         dispositivoBloqueado: async (d) => e.dispositivos.get(d)?.bloqueado ?? false,
@@ -138,13 +138,14 @@ export function fabricaEmMemoria(e: EstadoMemoria): FabricaRepositorios {
     },
     publico(): RepositorioPublico {
       return {
-        tenantPorCodigo: async (codigo) => {
-          const t = e.tenants.get(codigo.toLowerCase());
+        tenantPorEmail: async (email) => {
+          const u = [...e.usuarios.values()].find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+          const t = u ? [...e.tenants.values()].find((x) => x.id === u.tenant_id) : undefined;
           return t ? { id: t.id, status: t.status } : null;
         },
-        tenantParaExibicao: async (codigo, _tenantId) => {
-          e.leituraDeExibicao.push(codigo);
-          const t = e.tenants.get(codigo.toLowerCase());
+        tenantParaExibicao: async (tenantId) => {
+          const t = [...e.tenants.values()].find((x) => x.id === tenantId);
+          if (t) e.leituraDeExibicao.push(t.codigo);
           return t ? { id: t.id, codigo: t.codigo, nome: t.nome, fuso: t.fuso } : null;
         },
       };

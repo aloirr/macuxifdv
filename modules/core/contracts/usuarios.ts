@@ -10,7 +10,7 @@
  * - `PUT  /v1/core/usuarios/:id/ativo` — ativa/desativa; desativar revoga as sessões (`usuario.desativar`)
  * - `PUT  /v1/core/usuarios/:id/senha` — redefine a senha (`senha.redefinir`; corpo `{ senha? }`, ausente = o servidor gera); recusa a própria conta e admin (P7);
  *   encerra as sessões; a pessoa recebe por e-mail e troca no próximo acesso. A resposta nunca devolve senha nem hash
- * Erros: 403 não-admin; 404 usuário/equipe inexistente; 409 `USUARIO_EMAIL_DUPLICADO` / `USUARIO_EXTERNAL_ID_DUPLICADO`;
+ * Erros: 403 não-admin; 404 usuário/equipe inexistente; 409 `USUARIO_EMAIL_DUPLICADO` / `USUARIO_EMAIL_EM_OUTRA_EMPRESA` / `USUARIO_EXTERNAL_ID_DUPLICADO`;
  * 422 `USUARIO_DADOS_INVALIDOS`, `USUARIO_SENHA_FRACA`, `USUARIO_AUTODESATIVACAO`, `USUARIO_AUTORREBAIXA`, `ULTIMO_ADMIN`, `EQUIPE_INVALIDA`.
  */
 import { z } from 'zod';
@@ -245,8 +245,12 @@ export const VincularErpRespostaSchema = z
   .strict();
 export type VincularErpResposta = z.infer<typeof VincularErpRespostaSchema>;
 
+export const MENSAGEM_EMAIL_EM_OUTRA_EMPRESA = 'Este e-mail já está em uso em outra empresa. Use outro e-mail.';
+
 export const CODIGOS_USUARIO = {
   emailDuplicado: 'USUARIO_EMAIL_DUPLICADO',
+  /** 409 — o e-mail já está vivo em OUTRA empresa (ADR 0078, D1/D4; RN-CORE-32). */
+  emailEmOutraEmpresa: 'USUARIO_EMAIL_EM_OUTRA_EMPRESA',
   externalIdDuplicado: 'USUARIO_EXTERNAL_ID_DUPLICADO',
   dadosInvalidos: 'USUARIO_DADOS_INVALIDOS',
   /** 422 — `codigo_fdv` no corpo de criar/editar (RN-CORE-59). */

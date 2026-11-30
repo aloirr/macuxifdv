@@ -1,9 +1,10 @@
 /**
  * Login, troca de senha, "Esqueci a senha", refresh, logout e autenticação do token (RF-CORE-01; ADR 0006; T-0094, ADR 0032).
  * Orquestra o domínio (`domain/auth.ts`, `domain/acesso-senha.ts`), o repositório e as primitivas de segurança. Regras:
- * - código da empresa, e-mail ou senha errados: MESMA resposta e o mesmo tempo (`gastarTempoDeSenha`); sempre DUAS conferências
+ * - e-mail inexistente, empresa encerrada ou senha errada: MESMA resposta e o mesmo tempo (`gastarTempoDeSenha`); sempre DUAS conferências
  *   argon2id (a senha atual e a temporária), para o tempo não revelar se há "Esqueci a senha" pendente nem se o e-mail existe;
- * - nome/fuso do tenant só depois da senha validada;
+ * - a empresa vem do e-mail (`plataforma.tenant_por_email`, ADR 0078); nome/fuso do tenant só depois da senha validada;
+ * - empresa suspensa: 401 com a senha errada; só com a senha certa vem 403 EMPRESA_SUSPENSA (sem sessão e sem `ultimo_login_em`);
  * - falha de senha é gravada e SÓ DEPOIS o erro é lançado (lançar dentro da transação desfaria a contagem);
  * - bloqueio (admin, tentativas, inativo, aparelho), perfil fora do app (RN-CORE-33), senha vencida e senha a trocar só são
  *   revelados a quem acertou a senha; nenhum deles abre sessão nem grava `ultimo_login_em`;
@@ -27,6 +28,7 @@ import {
   MENSAGEM_APARELHO_BLOQUEADO,
   MENSAGEM_BLOQUEADO_ADMIN,
   MENSAGEM_CREDENCIAIS,
+  MENSAGEM_EMPRESA_SUSPENSA,
   MENSAGEM_SESSAO,
   mensagemBloqueioPorTentativas,
   mensagemMuitasTentativas,
@@ -44,6 +46,9 @@ import type { z } from 'zod';
 import {
   SENHA_TEMPORARIA_HORAS,
   avaliarSenhaDoLogin,
+  decidirAposSenhaCerta,
+  decidirEntradaPorEmail,
+  normalizarEmailDeEntrada,
   estadoDoLogin,
   minutosRestantesDoBloqueio,
   estadoDoRefresh,
@@ -81,9 +86,9 @@ export interface DepsAutenticacao {
   /** Segredo do JWT (lido a cada uso: `MACUXI_JWT_SEGREDO`). */
   segredo(): string | undefined;
   repos?: FabricaRepositorios;
-  /** Limite de falhas de login (T-0026); padrão: 10 falhas / 5 min por IP + empresa + e-mail. Testes injetam o seu. */
+  /** Limite de falhas de login (T-0026); padrão: 10 falhas / 5 min por IP + e-mail. Testes injetam o seu. */
   limiteLogin?: LimiteDeFalhas;
-  /** "Esqueci a senha" (T-0094): pedidos por IP (padrão 5 / 15 min) e por código + e-mail (padrão 3 / 1 h). Cada pedido conta. */
+  /** "Esqueci a senha" (T-0094): pedidos por IP (padrão 5 / 15 min) e por e-mail (padrão 3 / 1 h). Cada pedido conta. */
   limiteEsqueciIp?: LimiteDeFalhas;
   limiteEsqueciChave?: LimiteDeFalhas;
   senhas?: ServicoDeSenhas;
@@ -99,11 +104,13 @@ type Sessao = Omit<SessaoResposta, 'tenant'>;
 type SenhaLiberada = { tipo: 'ok' } | { tipo: 'trocar'; usada: 'atual' | 'temporaria'; motivo: MotivoDaTroca; expiraEm: Date | null };
 
 /** Motivos internos da falha de login (só na auditoria e no log; a resposta ao app não muda). */
-type MotivoFalhaLogin = 'email_nao_encontrado' | 'senha_nao_confere' | 'bloqueio_tentativas' | 'bloqueio_admin' | 'aparelho_bloqueado' | 'perfil_fora_do_app' | 'senha_vencida' | 'empresa_sem_dados';
+type MotivoFalhaLogin = 'email_nao_encontrado' | 'senha_nao_confere' | 'bloqueio_tentativas' | 'bloqueio_admin' | 'aparelho_bloqueado' | 'perfil_fora_do_app' | 'senha_vencida' | 'empresa_sem_dados' | 'empresa_suspensa';
 
 type ResultadoLogin =
   | { tipo: 'ok'; sessao: Sessao; tenantId: string }
   | { tipo: 'credenciais' }
+  /** ADR 0078, D3: só com a senha certa; sem sessão. */
+  | { tipo: 'empresa_suspensa' }
   /** RN-CORE-01: `minutos` presente = bloqueio por tentativas; ausente = administrador ou inativo. */
   | { tipo: 'bloqueado'; minutos?: number }
   /** RN-CORE-15: aparelho bloqueado (vale para o tenant inteiro); só chega aqui quem acertou a senha. */
@@ -157,7 +164,6 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
   };
 
   interface EntradaDeSenha {
-    codigo: string;
     email: string;
     senha: string;
     app: LoginSenhaRequest['app'];
@@ -180,21 +186,21 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     ctx: ContextoPublico<unknown>,
     e: EntradaDeSenha,
     aoLiberar: (r: RepositorioTenant, u: UsuarioLogin, senha: SenhaLiberada, db: ClienteBanco, tenantId: string, agora: Date) => Promise<ResultadoLogin>,
-  ): Promise<{ resultado: ResultadoLogin; tenantId: string; codigo: string }> {
+  ): Promise<{ resultado: ResultadoLogin; tenantId: string }> {
     segredo(); // sem segredo configurado: 503 antes de qualquer consulta
     const { banco, agora } = ctx;
-    const codigo = e.codigo.toLowerCase();
-    // T-0026: só FALHAS contam (entrada certa não consome); chave por IP real + empresa + e-mail
-    const chave = chaveDeLogin(ctx.ip, codigo, e.email);
+    const email = normalizarEmailDeEntrada(e.email);
+    // T-0026: só FALHAS contam (entrada certa não consome); chave por IP real + e-mail (a empresa vem do e-mail, ADR 0078)
+    const chave = chaveDeLogin(ctx.ip, email);
     const espera = limiteLogin.bloqueadoPor(chave, agora());
     if (espera > 0) {
       ctx.log.warn({ motivo: 'bloqueio_por_ip' }, 'login recusado');
       throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, mensagemMuitasTentativas(espera), { retry_after_s: espera });
     }
     const publico = repos.publico(banco);
-    const tenant = await publico.tenantPorCodigo(codigo);
-    if (!tenant || tenant.status !== 'ativo') {
-      // sem empresa ativa não há tenant para a auditoria: só o motivo no log (nunca e-mail, senha ou IP)
+    const tenant = await publico.tenantPorEmail(email);
+    if (!tenant || decidirEntradaPorEmail(tenant) === 'credenciais_sem_usuario') {
+      // sem empresa para o e-mail (ou encerrada) não há tenant para a auditoria: só o motivo no log (nunca e-mail, senha ou IP)
       ctx.log.warn({ motivo: tenant ? 'empresa_inativa' : 'empresa_nao_encontrada' }, 'login recusado');
       await conferir(e.senha, null);
       await conferir(e.senha, null);
@@ -205,7 +211,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
 
     const resultado = await banco.comTenant<ResultadoLogin>(tenant.id, async (db) => {
       const r = repos.doTenant(db);
-      const u = await r.usuarioPorEmail(e.email);
+      const u = await r.usuarioPorEmail(email);
       // duas conferências SEMPRE, exista ou não o usuário/a temporária (o tempo não vira oráculo)
       const certaAtual = await conferir(e.senha, u?.senha_hash ?? null);
       const certaTemporaria = await conferir(e.senha, u?.senha_temporaria_hash ?? null);
@@ -233,6 +239,11 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
         return { tipo: 'credenciais' };
       }
       // daqui em diante só quem acertou uma das senhas
+      // ADR 0078, D3: empresa suspensa só se revela a quem acertou a senha, ANTES do bloqueio do usuário; sem sessão e sem `ultimo_login_em`
+      if (decidirAposSenhaCerta(tenant.status, true) === 'empresa_suspensa') {
+        await auditarFalha(db, ctx, u.id, 'empresa_suspensa');
+        return { tipo: 'empresa_suspensa' };
+      }
       if (estado !== 'ok') {
         await auditarFalha(db, ctx, u.id, motivoDoBloqueio(estado));
         return estado === 'bloqueado_tentativas' && u.bloqueio_ate ? { tipo: 'bloqueado', minutos: minutosRestantesDoBloqueio(u.bloqueio_ate, agoraData) } : { tipo: 'bloqueado' };
@@ -260,7 +271,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
 
     if (resultado.tipo === 'credenciais') limiteLogin.registrarFalha(chave, agoraData);
     else limiteLogin.zerar(chave);
-    return { resultado, tenantId: tenant.id, codigo };
+    return { resultado, tenantId: tenant.id };
   }
 
   /** Erros comuns do login e da troca (a ordem do desenho §3). Devolve a sessão se for `ok`. */
@@ -270,6 +281,8 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
         return { sessao: resultado.sessao, tenantId: resultado.tenantId };
       case 'credenciais':
         throw erroHttp(401, CODIGOS_AUTH.credenciais, MENSAGEM_CREDENCIAIS);
+      case 'empresa_suspensa':
+        throw erroHttp(403, CODIGOS_AUTH.empresaSuspensa, MENSAGEM_EMPRESA_SUSPENSA);
       case 'bloqueado': {
         // RN-CORE-01: mesmo código nos dois bloqueios (o APK em uso segue funcionando); o de tentativas traz o tempo
         const { minutos } = resultado;
@@ -289,9 +302,9 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     }
   }
 
-  async function comDadosDoTenant(ctx: ContextoPublico<unknown>, codigo: string, tenantId: string, sessao: Sessao, lido?: TenantExibicao): Promise<SessaoResposta> {
+  async function comDadosDoTenant(ctx: ContextoPublico<unknown>, tenantId: string, sessao: Sessao, lido?: TenantExibicao): Promise<SessaoResposta> {
     // senha validada: agora sim os dados da empresa (a troca de senha já os leu antes de gravar)
-    const exib = lido ?? (await repos.publico(ctx.banco).tenantParaExibicao(codigo, tenantId));
+    const exib = lido ?? (await repos.publico(ctx.banco).tenantParaExibicao(tenantId));
     if (!exib) throw erroHttp(401, CODIGOS_AUTH.credenciais, MENSAGEM_CREDENCIAIS);
     ctx.log.info({ tenant_id: tenantId, usuario_id: sessao.usuario.id }, 'login');
     return { ...sessao, tenant: { id: exib.id, codigo: exib.codigo, nome: exib.nome, fuso: exib.fuso } };
@@ -299,7 +312,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
 
   async function login(ctx: ContextoPublico<LoginSenhaRequest>): Promise<SessaoResposta> {
     const { senha, email, app, dispositivo_id, dispositivo_nome } = ctx.corpo;
-    const { resultado, tenantId, codigo } = await entrar(ctx, { codigo: ctx.corpo.codigo_empresa, email, senha, app, dispositivo_id, dispositivo_nome }, async (r, u, s, db, tid, agoraData) => {
+    const { resultado, tenantId } = await entrar(ctx, { email, senha, app, dispositivo_id, dispositivo_nome }, async (r, u, s, db, tid, agoraData) => {
       // senha temporária a trocar: nenhuma sessão, nenhum `ultimo_login_em`; a tela "Crie sua senha" segue
       if (s.tipo === 'trocar') return { tipo: 'trocar', motivo: s.motivo, expiraEm: s.expiraEm };
       await r.registrarLoginOk(u.id, agoraData);
@@ -310,16 +323,16 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       return { tipo: 'ok', tenantId: tid, sessao: { ...tokens, usuario: await usuarioDaSessao(db, u) } };
     });
     const { sessao } = lancarOuSessao(resultado);
-    return comDadosDoTenant(ctx, codigo, tenantId, sessao);
+    return comDadosDoTenant(ctx, tenantId, sessao);
   }
 
   /** `POST /v1/auth/senha/trocar` (desenho §4): "Crie sua senha". Devolve a sessão: a pessoa entra direto. */
   async function trocarSenha(ctx: ContextoPublico<TrocarSenhaRequest>): Promise<SessaoResposta> {
     const c = ctx.corpo;
     let exibicao: TenantExibicao | undefined;
-    const { resultado, tenantId, codigo } = await entrar(
+    const { resultado, tenantId } = await entrar(
       ctx,
-      { codigo: c.codigo_empresa, email: c.email, senha: c.senha_atual, app: c.app, dispositivo_id: c.dispositivo_id, dispositivo_nome: c.dispositivo_nome },
+      { email: c.email, senha: c.senha_atual, app: c.app, dispositivo_id: c.dispositivo_id, dispositivo_nome: c.dispositivo_nome },
       async (r, u, s, db, tid, agoraData) => {
         const usada = s.tipo === 'ok' ? 'atual' : s.usada;
         const hashUsado = usada === 'atual' ? u.senha_hash : u.senha_temporaria_hash;
@@ -328,7 +341,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
         if (recusa) return { tipo: 'senha_nova', recusa };
         // RN-CORE-34: a troca só é gravada se o login vai dar certo; sem os dados da empresa nada muda (mesma transação,
         // lida pela conexão corrente: um `comTenant` aninhado pediria 2ª conexão ao pool com a linha do usuário já lida)
-        const exib = await r.tenantDaSessao(c.codigo_empresa.toLowerCase());
+        const exib = await r.tenantDaSessao();
         if (!exib) {
           await auditarFalha(db, ctx, u.id, 'empresa_sem_dados');
           return { tipo: 'credenciais' };
@@ -355,18 +368,17 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       throw erroHttp(422, x.codigo, x.mensagem, x.codigo === 'RN-CORE-32' ? { faltas: x.faltas } : undefined);
     }
     const { sessao } = lancarOuSessao(resultado);
-    return comDadosDoTenant(ctx, codigo, tenantId, sessao, exibicao);
+    return comDadosDoTenant(ctx, tenantId, sessao, exibicao);
   }
 
   /**
-   * `POST /v1/auth/senha/esqueci` (desenho §5): responde SEMPRE `{}` (202), exista ou não a empresa, o usuário, esteja ele ativo
+   * `POST /v1/auth/senha/esqueci` (desenho §5): responde SEMPRE `{}` (202), exista ou não o e-mail, a empresa ativa, o usuário, esteja ele ativo
    * ou bloqueado. O trabalho caro (gerar e hashear a temporária) acontece nos dois caminhos.
    */
   async function esqueciSenha(ctx: ContextoPublico<EsqueciSenhaRequest>): Promise<Record<string, never>> {
     const agoraData = ctx.agora();
-    const codigo = ctx.corpo.codigo_empresa.toLowerCase();
-    const email = ctx.corpo.email;
-    const chave = `${codigo}|${email.toLowerCase()}`; // por empresa + e-mail (qualquer IP)
+    const email = normalizarEmailDeEntrada(ctx.corpo.email);
+    const chave = email; // por e-mail (qualquer IP)
     // a recusa por limite é igual para e-mail que existe e que não existe (não vira oráculo)
     const espera = Math.max(limiteEsqueciIp.bloqueadoPor(ctx.ip, agoraData), limiteEsqueciChave.bloqueadoPor(chave, agoraData));
     if (espera > 0) throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, MENSAGEM_MUITOS_PEDIDOS, { retry_after_s: espera });
@@ -376,7 +388,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     const temporaria = gerarSenhaTemporaria(aleatorio);
     const hash = await senhas.hash(temporaria); // sempre, mesmo sem usuário: mesmo custo nos dois caminhos
     const publico = repos.publico(ctx.banco);
-    const tenant = await publico.tenantPorCodigo(codigo);
+    const tenant = await publico.tenantPorEmail(email);
     if (!tenant || tenant.status !== 'ativo') return {};
     await ctx.banco.comTenant(tenant.id, async (db) => {
       const r = repos.doTenant(db);
@@ -396,7 +408,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
         modelo: 'nova_senha',
         usuario_id: u.id,
         para: u.email,
-        dados: { nome: u.nome, empresa_nome: empresa.nome, codigo_empresa: empresa.codigo || codigo, login: u.email, senha: temporaria, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, u.id, u.perfil)), motivo: 'esqueci' },
+        dados: { nome: u.nome, empresa_nome: empresa.nome, login: u.email, senha: temporaria, validade_horas: SENHA_TEMPORARIA_HORAS, apps: appsDosPerfis(await perfisDoUsuarioNoLogin(db, u.id, u.perfil)), motivo: 'esqueci' },
         chave_idempotencia: `${u.id}:esqueci:${criadaEm.toISOString()}`,
       });
       await auditar(db, { usuario: { id: u.id }, requestId: ctx.requestId }, { acao: 'usuario.senha_esqueci', entidade: 'usuario', entidadeId: u.id, antes: null, depois: { email: envio } });

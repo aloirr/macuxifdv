@@ -5,7 +5,7 @@ Fonte: `modules/core/{contracts,domain,api,app,web}`. Regras: RF-CORE-01/02, RN-
 ## Rotas
 | Rota | Quem | Observações |
 |---|---|---|
-| `POST /v1/auth/login` | público | `{ codigo_empresa, email, senha, dispositivo_id? }`; limite de FALHAS 10/5 min por IP real + empresa + e-mail e teto geral 300/5 min por IP + empresa (429 `MUITAS_TENTATIVAS`; ver "Limite de tentativas"). Código, e-mail ou senha errados: a MESMA resposta (401 `CREDENCIAIS_INVALIDAS`). Nome e fuso do tenant só saem depois da senha validada |
+| `POST /v1/auth/login` | público | `{ email, senha, dispositivo_id? }` (a empresa vem do e-mail, `plataforma.tenant_por_email`; `codigo_empresa` legado é aceito e ignorado, ADR 0078); limite de FALHAS 10/5 min por IP real + e-mail e teto geral 300/5 min por e-mail (429 `MUITAS_TENTATIVAS`; ver "Limite de tentativas"). E-mail inexistente, empresa encerrada ou senha errada: a MESMA resposta e o mesmo tempo (401 `CREDENCIAIS_INVALIDAS`); empresa suspensa só se revela com a senha certa (403 `EMPRESA_SUSPENSA`, sem sessão). Nome e fuso do tenant só saem depois da senha validada |
 | `POST /v1/auth/refresh` | público | refresh rotativo (cada um vale uma vez); reuso de refresh já trocado revoga a família inteira (401 `SESSAO_INVALIDA`) |
 | `POST /v1/auth/logout` | público | revoga a família; resposta igual para token desconhecido |
 | `GET /v1/me/modulos` | plataforma (T-0004) | módulos efetivos por requisição; não é do Core |
@@ -19,7 +19,7 @@ Fonte: `modules/core/{contracts,domain,api,app,web}`. Regras: RF-CORE-01/02, RN-
 - Refresh opaco `<tenant_id>.<segredo>`; o banco guarda o sha256 do segredo (`core.sessao`).
 - Bloqueio: 5 falhas seguidas bloqueiam 15 min; senha certa zera. Bloqueio, inativo e aparelho bloqueado só são revelados (423 `USUARIO_BLOQUEADO`) a quem acertou a senha.
 - Mensagens do bloqueio (T-0185, RN-CORE-01): o bloqueio por tentativas responde 423 `USUARIO_BLOQUEADO` com `detalhes.minutos_restantes` e "Muitas tentativas. Tente de novo em N minutos."; o do administrador (ou inativo) vem sem `detalhes` e diz "Fale com o administrador da sua empresa.". O 429 diz o tempo pelo `retry_after_s`. O código é o mesmo nos dois bloqueios para o APK em uso seguir funcionando. O portal faz o mesmo no 423 `BLOQUEADO` (`super-admin.md`).
-- Auditoria da falha (T-0185, RN-CORE-34): toda falha com empresa ativa grava `usuario.login_falha` em `plataforma.auditoria`, na mesma transação, só com o usuário (quando há) e o motivo interno (`email_nao_encontrado`, `senha_nao_confere`, `bloqueio_tentativas`, `bloqueio_admin`, `aparelho_bloqueado`, `perfil_fora_do_app`, `senha_vencida`, `empresa_sem_dados`). Sem senha, e-mail ou IP. Empresa inexistente ou inativa não tem tenant: fica só o motivo no log.
+- Auditoria da falha (T-0185, RN-CORE-34): toda falha com empresa ativa grava `usuario.login_falha` em `plataforma.auditoria`, na mesma transação, só com o usuário (quando há) e o motivo interno (`email_nao_encontrado`, `senha_nao_confere`, `bloqueio_tentativas`, `bloqueio_admin`, `aparelho_bloqueado`, `perfil_fora_do_app`, `senha_vencida`, `empresa_sem_dados`, `empresa_suspensa`). Sem senha, e-mail ou IP. Empresa inexistente ou inativa não tem tenant: fica só o motivo no log.
 - Troca atômica (T-0185, RN-CORE-34): o "Crie sua senha" lê os dados da empresa pela transação corrente antes de gravar a senha nova; se não saem, nada muda e a senha temporária continua valendo.
 - Senha: argon2id PHC (Node >= 24.7, `crypto.argon2`). Log sem e-mail, senha ou token.
 
@@ -32,8 +32,8 @@ Problema: o limite antigo (5/5 min por IP + empresa) contava também as entradas
 
 Decisão:
 - **IP real**: o Core usa `ctx.ip` (= `request.ip` do Fastify). Atrás de proxy confiável o servidor liga `trustProxy` (apps/api, do engenheiro; env `MACUXI_TRUST_PROXY`) e o IP vem de X-Forwarded-For/CF-Connecting-IP. Sem `trustProxy`, o IP é o do proxy e o limite se comporta como antes por aparelho único: **ligar na demo**.
-- **Só falhas contam**: `api/limite-login.ts`, chave `IP|empresa|e-mail`, **10 falhas em 5 min** (janela fixa, memória do processo) respondem 429 com `detalhes.retry_after_s`. Entrada certa zera a chave e nunca consome. Falha = credenciais inválidas (inclui empresa/e-mail inexistentes); 423 (bloqueio revelado só a quem acertou a senha) não conta. O bloqueio por usuário (5 falhas, 15 min, RF-CORE-01) continua no domínio e vale para qualquer IP; o limite por IP cobre quem erra e-mail/empresa e a tentativa de adivinhar muitos e-mails.
-- **Teto geral**: o limite da plataforma na rota (`index.ts`) passou a **300/5 min** por IP + empresa, contando tudo, só contra abuso.
+- **Só falhas contam**: `api/limite-login.ts`, chave `IP|e-mail`, **10 falhas em 5 min** (janela fixa, memória do processo) respondem 429 com `detalhes.retry_after_s`. Entrada certa zera a chave e nunca consome. Falha = credenciais inválidas (inclui empresa/e-mail inexistentes); 423 (bloqueio revelado só a quem acertou a senha) não conta. O bloqueio por usuário (5 falhas, 15 min, RF-CORE-01) continua no domínio e vale para qualquer IP; o limite por IP cobre quem erra e-mail/empresa e a tentativa de adivinhar muitos e-mails.
+- **Teto geral**: o limite da plataforma na rota (`index.ts`) passou a **300/5 min** por IP + e-mail, contando tudo, só contra abuso.
 - Testes: `api/autenticacao.test.ts` (memória) e `api/login-limite.db.test.ts` (Postgres): 10 acertos seguidos sem 429; falhas do mesmo IP + e-mail bloqueiam; dois IPs atrás do mesmo proxy não se bloqueiam.
 
 ## RN-CORE-15 — aparelho bloqueado vale para o tenant inteiro (T-0017)

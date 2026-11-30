@@ -1,9 +1,9 @@
 /**
  * T-0026 × Postgres: limite de FALHAS de login por IP real (atrás do túnel todos chegam pelo mesmo proxy).
- * Entradas certas não consomem o limite; falhas do mesmo IP + empresa + e-mail bloqueiam (429); IPs diferentes
+ * Entradas certas não consomem o limite; falhas do mesmo IP + e-mail bloqueiam (429); IPs diferentes
  * não se bloqueiam. Falhas usam e-mail inexistente (não mexe em tentativas de usuário real dos outros testes).
  */
-import { comTenant, DOIS_TENANTS } from '@macuxi/db/teste';
+import { comTenant } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
 import { ErroHttpModulo, type AcessoBanco, type ClienteBanco } from '@macuxi/platform-sdk';
 import pg from 'pg';
@@ -12,7 +12,6 @@ import { LoginSenhaRequestSchema, SessaoRespostaSchema } from '../contracts';
 import { contextoPublico, SEGREDO } from './apoio-teste';
 import { criarAutenticacao } from './autenticacao';
 
-const A = DOIS_TENANTS.A;
 const SENHA = process.env.MACUXI_SENHA_TESTE ?? 'Teste@1234';
 
 describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por IP real', () => {
@@ -44,7 +43,7 @@ describe.skipIf(semBanco())('T-0026 × Postgres: limite de falhas de login por I
   });
 
   const entrar = (auth: ReturnType<typeof criarAutenticacao>, ip: string, email: string, senha = SENHA) =>
-    auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ codigo_empresa: A.codigo, email, senha }), acesso, () => new Date(), ip));
+    auth.login(contextoPublico(LoginSenhaRequestSchema.parse({ email, senha }), acesso, () => new Date(), ip));
   const status = async (p: Promise<unknown>) => {
     try {
       await p;

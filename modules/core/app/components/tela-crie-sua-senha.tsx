@@ -18,7 +18,6 @@ import { erroDaTroca, subtituloDaTroca, TEXTO_SEM_INTERNET_TROCA, TITULO_CRIE_SU
 export interface PropsTelaCrieSuaSenha {
   motivo: DetalhesSenhaATrocar['motivo'];
   email: string;
-  codigoEmpresa: string;
   /** O app sabe que está sem rede: aviso no topo (o botão continua ativo, para não prender a pessoa se a detecção errar). */
   semInternet?: boolean;
   /** Troca a senha; lança em caso de erro (a tela mostra a mensagem). Sucesso: o shell abre o app. */
@@ -27,7 +26,7 @@ export interface PropsTelaCrieSuaSenha {
   onVoltar: (aviso?: string) => void;
 }
 
-export function TelaCrieSuaSenha({ motivo, email, codigoEmpresa, semInternet = false, onSalvar, onVoltar }: PropsTelaCrieSuaSenha) {
+export function TelaCrieSuaSenha({ motivo, email, semInternet = false, onSalvar, onVoltar }: PropsTelaCrieSuaSenha) {
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
   const [visivel, setVisivel] = useState(false);
@@ -78,7 +77,7 @@ export function TelaCrieSuaSenha({ motivo, email, codigoEmpresa, semInternet = f
           {TITULO_CRIE_SUA_SENHA}
         </Text>
         <Text style={t.sub}>{subtituloDaTroca(motivo)}</Text>
-        <Text style={t.small} testID="crie-senha.quem">{`${email} · ${codigoEmpresa}`}</Text>
+        <Text style={t.small} testID="crie-senha.quem">{email}</Text>
       </View>
 
       {erro ? (

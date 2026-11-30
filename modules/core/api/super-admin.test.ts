@@ -232,7 +232,7 @@ describe('ADR 0031: login do portal só com e-mail e senha', () => {
     const erro = await falha(sa().login(ctx({ email: EMAIL, senha: SENHA })));
     expect(erro.status).toBe(403);
     expect(erro.codigo).toBe(CODIGOS_PORTAL.senhaATrocar);
-    expect(erro.message).toBe('Antes de entrar no portal, crie a sua senha no backoffice com o código da empresa.');
+    expect(erro.message).toBe('Antes de entrar no portal, crie a sua senha no backoffice.');
     // senha errada continua sendo credencial inválida (não revela o estado da conta)
     expect((await falha(sa().login(ctx({ email: EMAIL, senha: 'errada' })))).status).toBe(401);
   });

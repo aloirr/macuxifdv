@@ -1,7 +1,7 @@
 /**
  * API do módulo Core (`/v1/core/*`, `/v1/auth/*`) — ADR 0006. O `apps/api` monta `moduloApi` sem conhecer o Fastify.
  * - Serviços de plataforma (só o Core): `autenticar` (JWT + usuário ativo) e `carteira` (RN-CORE-04).
- * - Rotas públicas: `auth/login`, `auth/refresh`, `auth/logout`, `auth/senha/trocar` e `auth/senha/esqueci` (T-0094, ADR 0032), com limite por IP + código da empresa.
+ * - Rotas públicas: `auth/login`, `auth/refresh`, `auth/logout`, `auth/senha/trocar` e `auth/senha/esqueci` (T-0094, ADR 0032), com limite por IP + e-mail.
  * - Rotas: licenças por tenant → perfil → usuário (admin); usuários no BKO (`usuarios`, `equipes`; T-0067, escrita só admin). `GET /v1/me/modulos` é da plataforma (T-0004).
  * - Rotas da T-0017: `clientes`, `clientes/:id` (Cliente 360), `carteira`, `equipe/hierarquia`; aparelhos (RN-CORE-15).
  * - Rotas da T-0195 (ADR 0070): `app/apk` e `app/aviso-versao` (link do APK do próprio app e aviso de versão nova, RN-CORE-80).
@@ -98,8 +98,8 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         // T-0117 (ADR 0038): no modo cookie do BKO a plataforma troca o refresh_token do corpo por cookie httpOnly; o app segue com o corpo.
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
         // Teto geral contra abuso (conta tudo, inclusive acertos), folgado: atrás de túnel vários aparelhos dividem o IP.
-        // O limite de FALHAS (10/5 min por IP + empresa + e-mail) está em `limite-login.ts` (T-0026).
-        limite: { max: 300, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { codigo_empresa?: string } | null)?.codigo_empresa ?? '' },
+        // O limite de FALHAS (10/5 min por IP + e-mail) está em `limite-login.ts` (T-0026).
+        limite: { max: 300, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { email?: string } | null)?.email?.trim().toLowerCase() ?? '' },
         corpo: LoginSenhaRequestSchema,
         executar: (ctx) => auth.login(ctx),
       },
@@ -129,7 +129,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         caminho: 'auth/senha/trocar',
         // T-0117 (ADR 0038): no modo cookie do BKO a plataforma troca o refresh_token do corpo por cookie httpOnly; o app segue com o corpo.
         cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
-        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { codigo_empresa?: string } | null)?.codigo_empresa ?? '' },
+        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { email?: string } | null)?.email?.trim().toLowerCase() ?? '' },
         corpo: TrocarSenhaRequestSchema,
         executar: (ctx) => auth.trocarSenha(ctx),
       },
@@ -137,7 +137,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
         metodo: 'POST',
         caminho: 'auth/senha/esqueci',
         status: 202,
-        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { codigo_empresa?: string } | null)?.codigo_empresa ?? '' },
+        limite: { max: 60, janelaMs: CINCO_MINUTOS, chave: (e) => (e.corpo as { email?: string } | null)?.email?.trim().toLowerCase() ?? '' },
         corpo: EsqueciSenhaRequestSchema,
         executar: (ctx) => auth.esqueciSenha(ctx),
       },

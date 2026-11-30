@@ -1,35 +1,34 @@
 /**
- * Formulário do login real (RF-CORE-01): código da empresa + e-mail + senha. Componente de apresentação:
+ * Formulário do login real (RF-CORE-01; ADR 0078): só e-mail + senha (a empresa vem do usuário). Componente de apresentação:
  * o shell (apps/mobile) passa `onEntrar` (que chama `entrarComSenha` com o transporte HTTP, guarda os tokens e abre
- * o app) e o `codigoSalvo` do aparelho. Alvos de toque >= 48 dp; erros em português com a ação seguinte.
- * testIDs: login.tela, login.codigo-empresa, login.email, login.senha, login.entrar, login.erro, login.senha-olho, login.esqueci.
- * T-0094: `onEsqueci` (link "Esqueci a senha", alvo >= 48 dp) leva o código e o e-mail já digitados para a `TelaEsqueciSenha`;
+ * o app). Alvos de toque >= 48 dp; erros em português com a ação seguinte.
+ * testIDs: login.tela, login.email, login.senha, login.entrar, login.erro, login.senha-olho, login.esqueci.
+ * T-0094: `onEsqueci` (link "Esqueci a senha", alvo >= 48 dp) leva o e-mail já digitado para a `TelaEsqueciSenha`;
  * `aviso` mostra, no lugar do erro, o texto de uma volta (ex.: "Esta senha não vale mais. Entre de novo.").
+ * `rodapeLegal` (T-0204): slot no fim da tela; o shell passa o `RodapeLegal` do kit (a TelaLogin não renderiza rodapé por conta própria).
  */
 import { estilosDeAcesso } from './estilos-de-acesso';
 import { Banner, Button, CampoSenha, CampoTexto, colors, Screen, type as t } from '@macuxi/ui/mobile';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { camposIniciaisDoLogin, mensagemDeErroDeLogin, propsDoCampoCodigoEmpresa, validarLogin, type CamposLogin, type ErrosLogin } from '../lib/login';
+import { camposIniciaisDoLogin, mensagemDeErroDeLogin, validarLogin, type CamposLogin, type ErrosLogin } from '../lib/login';
 
 export interface PropsTelaLogin {
-  /** Código da empresa lembrado do último login neste aparelho. */
-  codigoSalvo?: string | null;
   /** E-mail para reabrir o login preenchido (volta de Crie sua senha / Esqueci a senha). */
   emailInicial?: string;
   /** Faz o login; lança em caso de erro (a tela mostra a mensagem). */
   onEntrar: (campos: CamposLogin) => Promise<void>;
-  /** Texto abaixo do formulário (ex.: versão do app). */
-  rodape?: string;
+  /** Slot no fim da tela: o shell passa o `RodapeLegal` do kit (T-0204). Substitui a antiga prop `rodape` (texto). */
+  rodapeLegal?: ReactNode;
   /** "Esqueci a senha": o shell abre a tela de pedido com o que já foi digitado. */
-  onEsqueci?: (campos: Pick<CamposLogin, 'codigo_empresa' | 'email'>) => void;
+  onEsqueci?: (campos: Pick<CamposLogin, 'email'>) => void;
   /** Aviso vindo de outra tela (ex.: voltou de "Crie sua senha"). */
   aviso?: string | null;
 }
 
-export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsqueci, aviso }: PropsTelaLogin) {
-  const [campos, setCampos] = useState<CamposLogin>(camposIniciaisDoLogin(codigoSalvo, emailInicial));
+export function TelaLogin({ emailInicial, onEntrar, rodapeLegal, onEsqueci, aviso }: PropsTelaLogin) {
+  const [campos, setCampos] = useState<CamposLogin>(camposIniciaisDoLogin(emailInicial));
   const [erros, setErros] = useState<ErrosLogin>({});
   const [erro, setErro] = useState<string | null>(null);
   const [entrando, setEntrando] = useState(false);
@@ -60,16 +59,6 @@ export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsque
     <Screen gap={16} top={36} testID="login.tela">
       <Text style={t.h1}>Entrar</Text>
 
-      <CampoTexto
-        rotulo="Código da empresa"
-        valor={campos.codigo_empresa}
-        erro={erros.codigo_empresa}
-        testID="login.codigo-empresa"
-        aoMudar={(v) => mudar('codigo_empresa')(v.toUpperCase())}
-        {...propsDoCampoCodigoEmpresa}
-        returnKeyType="next"
-        onSubmitEditing={() => email.current?.focus()}
-      />
       <CampoTexto
         rotulo="E-mail"
         valor={campos.email}
@@ -112,13 +101,13 @@ export function TelaLogin({ codigoSalvo, emailInicial, onEntrar, rodape, onEsque
           testID="login.esqueci"
           accessibilityRole="button"
           accessibilityLabel="Esqueci a senha"
-          onPress={() => onEsqueci({ codigo_empresa: campos.codigo_empresa, email: campos.email })}
+          onPress={() => onEsqueci({ email: campos.email })}
           style={styles.esqueci}
         >
           <Text style={styles.esqueciTexto}>Esqueci a senha</Text>
         </Pressable>
       ) : null}
-      {rodape ? <Text style={t.small}>{rodape}</Text> : null}
+      {rodapeLegal ?? null}
     </Screen>
   );
 }

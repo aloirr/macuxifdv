@@ -41,6 +41,7 @@ export * from './vinculo-erp';
 export * from './cargos';
 export * from './senha';
 export * from './acesso-senha';
+export * from './entrada-por-email';
 export * from './perfis';
 export * from './perfis-cargo';
 export * from './metas-edicao';
