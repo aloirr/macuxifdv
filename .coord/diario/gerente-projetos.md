@@ -449,3 +449,4 @@
 2026-11-30 — T-0211/T-0212 — prontas para PR (empilhadas sobre a T-0209); status atualizado com SHAs, ordem e pendências.
 2026-11-30 — T-0218 — tarefa aberta (página oficial Apps Macuxi no BKO, SIM-DOWNLOAD); parte 3 do item do sino/rodapé/download sai do backlog; premissa: link do APK segue 24 h (ADR 0074).
 2026-11-30 — T-0218 — rodada única de revisão fechada sem 🔴 aberto; PRs abertos por dono (SDK, QR, core, portal, testes e pareceres); 🟡/🟢 no lote do fim do dia.
+2026-11-30 — T-0217 — sino do BKO: desenho e ADR 0084, migração 0115, rotas do core, API do portal, kit, web e testes; critérios ✅, revisão sem 🔴; 7 PRs prontos, web depois da T-0216.
