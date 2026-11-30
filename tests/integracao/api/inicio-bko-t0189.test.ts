@@ -23,7 +23,7 @@ import { STATUS_QUE_CONTAM_NA_META } from '../../../modules/vendedor/domain/pedi
 import { A, B, erroDe, licenca, subirApi, type ApiDeTeste, type Tenant } from '../apoio/api';
 
 const U = A.usuarios;
-const VENDEDOR = 'vendedor@exemplo.com.br'; // e-mail repetido: vendedor-1 em A e vendedor Beta em B
+const VENDEDOR = 'vendedor@exemplo.com.br'; // vendedor-1 de A; com o tenant B, o apoio entra com o vendedor Beta (emailNoTenant, T-0209)
 const URL_INICIO = '/v1/core/inicio-bko';
 const URL_HORARIO = '/v1/core/parametros/horario-carga';
 const PADRAO_HORARIO: HorarioCarga = { padrao: '06:00', entidades: {} };

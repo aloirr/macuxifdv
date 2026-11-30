@@ -19,7 +19,6 @@ const mensagem = (extra: Partial<MensagemEmail> = {}): MensagemEmail => ({
   dados: {
     nome: 'Joaquina Teste',
     empresa_nome: 'Distribuidora Rio Branco',
-    codigo_empresa: 'RIOBRANCO',
     login: 'joaquina.teste@exemplo.com.br',
     senha: 'Prov1sor1a-Xq7',
     validade_horas: 72,
