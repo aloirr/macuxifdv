@@ -6,7 +6,7 @@
  *
  * Puro (sem React Native): as fontes de disco, sessão e navegação são injetadas por `state/plataforma.tsx`.
  * O que NÃO é apagado: o id do aparelho (`fv:dispositivo` — com um id novo o bloqueio seria contornado), o endereço do
- * servidor, o modo sem sinal e o código da empresa (não são dados do tenant nem pessoais).
+ * servidor e o modo sem sinal (não são dados do tenant nem pessoais).
  */
 import type { AcoesAparelhoBloqueado } from '@macuxi/core/app';
 

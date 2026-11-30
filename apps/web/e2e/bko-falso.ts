@@ -12,6 +12,7 @@ export const USUARIO = {
   perfil: 'admin',
   empresa: 'Distribuidora Uma',
   fuso: 'America/Manaus',
+  // sessão gravada antes da v1.0.44 (T-0209): o campo antigo continua no navegador e não derruba a sessão
   codigoEmpresa: 'AM2808',
 };
 

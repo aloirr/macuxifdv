@@ -11,7 +11,7 @@
  * O AMBIENTE do aparelho (HTTP com a sessão, sinal, UUID, usuário — `services/ambiente.ts`) vai ao motor
  * (etapas recebem `ctx.http`) e ao `ShellProvider` (telas). Nenhum módulo recebe ambiente por outra via.
  *
- * Sessão (T-0003 F2): na API real (padrão) o login é o do Core (`entrarComSenha`: código da empresa + e-mail + senha),
+ * Sessão (T-0003 F2): na API real (padrão) o login é o do Core (`entrarComSenha`: e-mail + senha; T-0209, ADR 0078),
  * os tokens ficam no armazenamento seguro (`services/credenciais.ts`), um 401 troca o acesso pelo refresh e o
  * perfil precisa ser da variante (Campo: vendedor/promotor; Gestão: supervisor/gerente). Na demonstração
  * (`EXPO_PUBLIC_API_MODO=demo`, mock-api) segue o login fake da Fase M (`loginDemo`).
@@ -79,6 +79,7 @@ import { router } from 'expo-router';
 import { AppState, Linking } from 'react-native';
 
 import { criarTratadorAparelhoBloqueado } from '@/lib/aparelho-bloqueado';
+import { apagarChaveLegadaDoCodigo } from '@/lib/codigo-empresa-legado';
 import { criarTratadorSemFilial } from '@/lib/sem-filial';
 import {
   agendarSemPressa,
@@ -207,8 +208,6 @@ export interface Sessao {
 
 type SessaoGuardada = Omit<Sessao, 'token'> & { token?: string };
 
-/** Código da empresa lembrado no aparelho depois do primeiro login (doc 03, esclarecimentos). */
-const CHAVE_CODIGO_EMPRESA = 'fv:codigo_empresa';
 /** T-0059: última falha da sincronização (etapa técnica e mensagem), só para o Diagnóstico do Perfil. */
 const CHAVE_FALHA_SYNC = 'fv:diagnostico:falha_sync';
 
@@ -270,7 +269,6 @@ function usePlataformaValor() {
   const motorRef = useRef<MotorSync | null>(null);
   const desassinarRef = useRef<(() => void) | null>(null);
   const [modulosAtivos, setModulosAtivos] = useState<readonly ModuloId[]>(['core']);
-  const [codigoSalvo, setCodigoSalvo] = useState<string | null>(null);
   /**
    * T-0182: nome (fantasia; vazio = razão social) e logo da empresa da sessão, dos parâmetros do Core guardados (valem offline).
    * A logo é a cópia do aparelho, só a do tenant da sessão (`logoDoTenant`).
@@ -609,14 +607,15 @@ function usePlataformaValor() {
     // T-0144: o processo anterior caiu fora do React (erro nativo, memória, travamento)? O motivo do Android vai ao Diagnóstico
     void registrarSaidaAnterior();
     (async () => {
-      const [, settings, guardada, off, tokens, codigo, falha, ultimoSegundoPlano, versaoGuardada] = await Promise.all([
+      const [, settings, guardada, off, tokens, , falha, ultimoSegundoPlano, versaoGuardada] = await Promise.all([
         // T-0145: as permissões são conferidas a cada abertura, antes do login e da sincronização; as que faltam, pedidas direto
         conferirPermissoes(true).catch(() => false),
         readJson<{ apiUrl?: string | null }>(keys.settings),
         readJson<SessaoGuardada>(keys.session),
         readJson<boolean>(keys.offline),
         lerTokens(),
-        readJson<string>(CHAVE_CODIGO_EMPRESA),
+        // T-0209 (ADR 0078 D4): o código da empresa não é mais lembrado; a chave antiga sai sem mexer na sessão guardada
+        apagarChaveLegadaDoCodigo((k) => AsyncStorage.removeItem(k)),
         readJson<FalhaSync>(CHAVE_FALHA_SYNC),
         lerUltimoSegundoPlano(),
         // T-0195 (ADR 0070): a última versão publicada conhecida, lida ANTES do motor e do agendador (bloqueado = só envio)
@@ -625,7 +624,6 @@ function usePlataformaValor() {
       if (!vivo) return;
       aplicarGuardada(versaoGuardada);
       appBloqueadoRef.current = appBloqueadoRef.current || estaBloqueada(versaoPublicadaRef.current, appInstalado()?.versao, new Date());
-      setCodigoSalvo(codigo);
       setFalhaSync(falha);
       setSegundoPlano(ultimoSegundoPlano);
       // sessão de outro modo (build demo x real) não vale; a sessão antiga da demo trazia o token junto
@@ -811,15 +809,12 @@ function usePlataformaValor() {
     return { endereco, post };
   }, [garantirServidorMacuxi]);
 
-  /** Sessão recebida do login ou da troca de senha: salva o código da empresa, confere o perfil da variante e abre o app. */
+  /** Sessão recebida do login ou da troca de senha: confere o perfil da variante e abre o app. */
   const concluirLogin = useCallback(
     async (
       r: Awaited<ReturnType<typeof entrarComSenha>>,
       post: (caminho: string, corpo: unknown) => Promise<unknown>,
     ) => {
-      const codigo = r.tenant.codigo;
-      setCodigoSalvo(codigo);
-      await writeJson(CHAVE_CODIGO_EMPRESA, codigo);
       // reserva para a API sem a conferência do `app` (RN-CORE-33): encerra a sessão recém-criada
       const fora = mensagemPerfilForaDoApp(r.usuario.perfil, variante);
       if (fora) {
@@ -1550,7 +1545,6 @@ function usePlataformaValor() {
   return {
     ready,
     modo,
-    codigoSalvo,
     empresa,
     variante,
     apiUrl,

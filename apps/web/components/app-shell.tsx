@@ -53,17 +53,19 @@ import {
   type GrupoMenuBko,
   type ItemMenuBko,
 } from '@/lib/menu-bko';
+import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
 import { SHELL_WEB } from '@/lib/modulos';
 import { secoesParametros } from '@/lib/parametros';
 import { INICIO_DO_BKO } from '@/lib/portal';
 import { aoSemFilial } from '@/lib/sem-filial';
 import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMarca, useMe, useModulosContratados, useModulosEfetivos, useParametrosDosModulos } from '@/lib/queries';
-import { encerrarSessao, pedirTrocaDeSenha, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
+import { encerrarSessao, lembrarEmailDaSessao, pedirTrocaDeSenha, PORTA_DA_SESSAO_BKO, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
 import { useUrlDoBlob } from '@/lib/url-do-blob';
 import { CHAVE_MINHA_FILIAL, EscolherFilial } from './escolher-filial';
 import { MenuUsuario, useTelaLarga, type PedidoDeTroca, type TrocaDeSenhaNoMenu } from './menu-usuario';
 import { SessaoSemConexao } from './sessao-sem-conexao';
+import { VigiaDeSessao } from './vigia-sessao';
 
 /** Largura do logo A a 28 px de altura (viewBox 514,41 × 110,85 → ≈ 130 px). */
 const ALTURA_LOGO = 28;
@@ -453,6 +455,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (estadoSessao === 'ir_ao_login') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [estadoSessao, router, pathname]);
+  // T-0209 (ADR 0078 D4): quem já estava dentro continua; só a chave antiga do código da empresa sai do navegador
+  useEffect(() => esquecerCodigoDaEmpresa(), []);
+  // T-0211: o Entrar deixa o e-mail preenchido quando a sessão acaba por inatividade ou no teto (só na memória da aba)
+  const emailDaSessao = session.user?.email;
+  useEffect(() => lembrarEmailDaSessao(emailDaSessao), [emailDaSessao]);
 
   // menu: só o Core enquanto `/v1/me/modulos` carrega; o miolo (páginas, que decidem 404) espera os efetivos (D-B30)
   // ADR 0060: menu novo (Parâmetros, grupos de módulo, vitrine) ligado com a rota `/parametros`; `modulosContratados` só
@@ -546,7 +553,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   // T-0176 (spec §5): sem filial de cadastro, o BKO abre só a "Escolha a sua filial" (moldura do login, sem menu)
-  if (conteudo === 'sem_filial') return <EscolherFilial onSalvo={filialSalva} onSair={sair} />;
+  if (conteudo === 'sem_filial') {
+    return (
+      <>
+        <VigiaDeSessao porta={PORTA_DA_SESSAO_BKO} />
+        <EscolherFilial onSalvo={filialSalva} onSair={sair} />
+      </>
+    );
+  }
 
   // R-20261124-083005/083110/083356: nome, perfil e cargo só no menu do usuário, no canto superior direito
   const menuUsuario = user ? (
@@ -555,6 +569,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-ground md:flex-row">
+      {/* T-0211 (ADR 0079): aviso "Sua sessão vai expirar" e os ouvintes de uso da área logada */}
+      <VigiaDeSessao porta={PORTA_DA_SESSAO_BKO} />
       {/* menu lateral (desktop): a lista ocupa o espaço entre a marca e o rodapé; o menu em si não rola */}
       <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
         <div className="shrink-0 px-2 pb-3">
@@ -596,15 +612,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Trocar a senha" do BKO (só na API real; a demonstração não tem a rota): o código da empresa vem da sessão (login da v1.0.34
- * em diante; antes disso a gaveta pede) e a sessão nova substitui a atual (a troca revoga as antigas).
+ * "Trocar a senha" do BKO (só na API real; a demonstração não tem a rota): vai o e-mail da sessão (T-0209: a empresa vem do
+ * usuário) e a sessão nova substitui a atual (a troca revoga as antigas).
  */
 function trocaDeSenhaDoBko(u: UsuarioSessao): TrocaDeSenhaNoMenu | undefined {
   if (MODO_API !== 'v1') return undefined;
   return {
-    pedirCodigo: !u.codigoEmpresa,
     enviar: async (p: PedidoDeTroca) => {
-      const corpo = TrocarSenhaRequestSchema.parse({ codigo_empresa: p.codigo_empresa ?? u.codigoEmpresa, email: u.email, senha_atual: p.senha_atual, senha_nova: p.senha_nova, app: 'web' });
+      const corpo = TrocarSenhaRequestSchema.parse({ email: u.email, senha_atual: p.senha_atual, senha_nova: p.senha_nova, app: 'web' });
       salvarSessaoReal(await pedirTrocaDeSenha(corpo, { semToken: true }));
       return true;
     },
