@@ -34,7 +34,7 @@ describe('formulário do pré-cadastro (RN-CORE-78, RN-CORE-79)', () => {
   it('RN-CORE-79: o documento vai só com dígitos no envio, do Campo e do BKO (a mesma função), com ou sem a máscara', () => {
     expect(dadosDoFormulario({ documento: '529.982.247-25' }).documento).toBe('52998224725');
     expect(dadosDoFormulario({ documento: '11222333000181' }).documento).toBe('11222333000181');
-    expect(dadosDoFormulario({}).documento).toBe('');
+    expect(dadosDoFormulario({}).documento).toBeNull();
   });
 
   it('RN-CORE-78: rótulo da coluna e do campo do erro vem do contrato e do endereço; campo desconhecido aparece com o nome que veio', () => {
@@ -57,6 +57,7 @@ describe('formulário do pré-cadastro (RN-CORE-78, RN-CORE-79)', () => {
     expect(colunaExigida({ documento: '529.982.247-25' }, lista, 'inscricao_estadual')).toBe(false);
     expect(colunaExigida({ documento: '112223330001' }, lista, 'inscricao_estadual')).toBe(false);
     expect(colunaExigida({}, lista, 'razao_social')).toBe(true);
+    expect(colunaExigida({}, lista, 'documento')).toBe(true);
     expect(colunaExigida({}, lista, 'email')).toBe(false);
   });
 });

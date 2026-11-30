@@ -94,10 +94,11 @@ const MENSAGEM_POR_COLUNA = MENSAGENS_CAMPO_FALTANTE as Readonly<Record<string, 
  * RN-CORE-79: revalida pela lista única do tenant (`validarPreCadastro`). O 422 junta os textos "Preencha ..." do contrato (o campo de
  * endereço vira "Preencha o endereço." uma vez, o texto que o APK v1.0.28 reconhece) e os de formato; nos detalhes, só as chaves.
  */
-async function exigirObrigatorios(db: ClienteBanco, dados: DadosPreCadastro): Promise<void> {
+async function exigirObrigatorios(db: ClienteBanco, dados: DadosPreCadastro): Promise<string[]> {
   const exigidos = camposExigidos((await lerParametroCore(db, PARAMETRO_CAMPOS_OBRIGATORIOS))[0]?.valor);
   const r = validarPreCadastro(dados, exigidos);
-  if (r.ok) return;
+  // RN-CORE-17: CPF/CNPJ vazio não recusa; o cadastro entra incompleto, com os nomes dos campos que faltam (nunca valores)
+  if (r.ok) return r.campos_faltantes;
   const textos = new Set<string>();
   for (const [coluna, erro] of Object.entries(r.erros)) {
     if (erro !== FALTA_OBRIGATORIO_PRE_CADASTRO) textos.add(`${erro}.`);
@@ -181,7 +182,7 @@ async function criarPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: Cont
   if (existente) {
     return jaExistia(db, ctx, c.id, existente);
   }
-  await exigirObrigatorios(db, c);
+  const faltantes = await exigirObrigatorios(db, c);
   const iguais = (await db.query<LinhaCliente & { id: string }>(`select id, ${SELECT_SITUACAO} from core.cliente where documento = $1 and deleted_at is null`, [c.documento])).rows;
   // Escrita idempotente: o mesmo id gravado por um pedido simultâneo entre a leitura acima e esta é "já existia", nunca DOCUMENTO_JA_CADASTRADO.
   const mesmoId = iguais.find((l) => l.id === c.id);
@@ -209,11 +210,11 @@ async function criarPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: Cont
     }
     const gravado = (
       await db.query<{ created_at: Date | string; filial_id: string; codigo_fdv: string | null } & CoordenadasGravadas>(
-        `insert into core.cliente (id, tenant_id, ${COLUNAS_DADOS.join(', ')}, origem_cadastro, status_cadastro, revisao_cadastro, codigo_fdv, coordenada_origem)
+        `insert into core.cliente (id, tenant_id, ${COLUNAS_DADOS.join(', ')}, origem_cadastro, status_cadastro, revisao_cadastro, codigo_fdv, coordenada_origem, cadastro_incompleto, cadastro_campos_faltantes)
          values ($1, plataforma.tenant_atual(), ${COLUNAS_DADOS.map((_, i) => `$${i + 2}`).join(', ')}, $${COLUNAS_DADOS.length + 2}, 'pendente', $${COLUNAS_DADOS.length + 3},
-                 $${COLUNAS_DADOS.length + 4}, ${ORIGEM_COORDENADA_DIGITADA})
+                 $${COLUNAS_DADOS.length + 4}, ${ORIGEM_COORDENADA_DIGITADA}, cardinality($${COLUNAS_DADOS.length + 5}::text[]) > 0, $${COLUNAS_DADOS.length + 5}::text[])
          returning created_at, filial_id, codigo_fdv, ${RETURNING_COORDENADAS}`,
-        [c.id, ...valoresDados(c), c.origem, revisao, codigoHerdado],
+        [c.id, ...valoresDados(c), c.origem, revisao, codigoHerdado, faltantes],
       )
     ).rows[0]!;
     recebidoEm = gravado.created_at;
@@ -265,7 +266,7 @@ async function corrigirPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: C
   const d = decidirReenvioPreCadastro(atual ? { status_cadastro: atual.status_cadastro, revisao_cadastro: atual.revisao_cadastro!, hash_atual: hashAtual } : null, { revisao_base: revisaoBase, hash });
   if (d.acao === 'recusar') throw erroPreCadastro(d.codigo);
   if (d.acao === 'repetido') return saida(c.id, atual!.status_cadastro, atual!.revisao_cadastro, true, atual!.codigo_fdv);
-  await exigirObrigatorios(db, c);
+  const faltantes = await exigirObrigatorios(db, c);
   const outro = (await db.query('select 1 from core.cliente where documento = $1 and id <> $2 and deleted_at is null limit 1', [c.documento, c.id])).rows[0];
   if (outro) throw erroPreCadastro('DOCUMENTO_JA_CADASTRADO');
   const camposAlterados = camposAlteradosPreCadastro(atual!, c);
@@ -275,10 +276,11 @@ async function corrigirPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: C
     const gravado = await db.query<CoordenadasGravadas>(
       `update core.cliente set ${COLUNAS_DADOS.map((k, i) => `${k} = $${i + 2}`).join(', ')},
               status_cadastro = 'pendente', motivo_recusa = null, erros_recusa = null, revisao_cadastro = $${COLUNAS_DADOS.length + 2},
-              coordenada_origem = ${ORIGEM_COORDENADA_DIGITADA}, coordenada_precisao = null
+              coordenada_origem = ${ORIGEM_COORDENADA_DIGITADA}, coordenada_precisao = null,
+              cadastro_incompleto = cardinality($${COLUNAS_DADOS.length + 3}::text[]) > 0, cadastro_campos_faltantes = $${COLUNAS_DADOS.length + 3}::text[]
         where id = $1
         returning ${RETURNING_COORDENADAS}`,
-      [c.id, ...valoresDados(c), d.revisao],
+      [c.id, ...valoresDados(c), d.revisao, faltantes],
     );
     coordenadas = gravado.rows[0]!;
     await db.query('release savepoint pre_cadastro_correcao');

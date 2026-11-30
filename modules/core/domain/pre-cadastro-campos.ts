@@ -38,6 +38,8 @@ export interface ResultadoValidacaoPreCadastro {
   ok: boolean;
   /** Texto curto por coluna do formulário com problema (`endereco` vale pelas colunas do grupo). */
   erros: Record<string, string>;
+  /** RN-CORE-17: campos que faltam no cadastro gravado (`cadastro_campos_faltantes`); o CPF/CNPJ vazio entra aqui sem recusar. A linha "Cadastro incompleto: falta CNPJ/CPF." é montada na exibição (`observacaoComCadastro`), nunca gravada. */
+  campos_faltantes: CampoCadastroCliente[];
 }
 
 const vazio = (v: unknown): boolean => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
@@ -63,25 +65,31 @@ function paraCamposCadastro(lista: readonly (CampoCadastroCliente | CampoPreCada
 const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null);
 const numeroOuNulo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+const paraDadosCadastro = (dados: Readonly<Record<string, unknown>>): DadosCadastro => ({
+  ...Object.fromEntries(CAMPOS_CADASTRO_CLIENTE.map((c) => [c, textoOuNulo(dados[c])])),
+  latitude: numeroOuNulo(dados.latitude),
+  longitude: numeroOuNulo(dados.longitude),
+});
+
 /**
  * RN-CORE-16 e RN-CORE-79: obrigatório faltando pela `cadastroCompleto` (IE só para CNPJ, "isento" vale; CPF/CNPJ com dígito válido),
  * sobre `obrigatoriosDoPreCadastro`, mais os formatos de qualquer valor preenchido (CNPJ/CPF, CEP, telefone, e-mail).
  */
 export function validarPreCadastro(dados: Readonly<Record<string, unknown>>, exigidos: readonly (CampoCadastroCliente | CampoPreCadastro)[]): ResultadoValidacaoPreCadastro {
   const erros: Record<string, string> = {};
-  const d: DadosCadastro = {
-    ...Object.fromEntries(CAMPOS_CADASTRO_CLIENTE.map((c) => [c, textoOuNulo(dados[c])])),
-    latitude: numeroOuNulo(dados.latitude),
-    longitude: numeroOuNulo(dados.longitude),
-  };
-  for (const campo of cadastroCompleto(d, obrigatoriosDoPreCadastro(paraCamposCadastro(exigidos))).campos_faltantes) erros[campo] = FALTA_OBRIGATORIO_PRE_CADASTRO;
+  const d = paraDadosCadastro(dados);
+  // CPF/CNPJ vazio é permitido (cadastro incompleto, RN-CORE-17); o preenchido e inválido cai na checagem do dígito abaixo
+  const campos_faltantes = cadastroCompleto(d, obrigatoriosDoPreCadastro(paraCamposCadastro(exigidos))).campos_faltantes;
+  for (const campo of campos_faltantes) {
+    if (campo !== 'documento') erros[campo] = FALTA_OBRIGATORIO_PRE_CADASTRO;
+  }
   const doc = somenteDigitos(String(dados.documento ?? ''));
   if (doc !== '' && !(cnpjValido(doc) || cpfValido(doc))) erros.documento = doc.length > 11 ? 'CNPJ inválido' : 'CPF inválido';
   if (!vazio(dados.cep) && !cepValido(String(dados.cep))) erros.cep = 'CEP inválido';
   const fone = somenteDigitos(String(dados.telefone ?? ''));
   if (!vazio(dados.telefone) && fone.length !== 10 && fone.length !== 11) erros.telefone = 'Telefone inválido';
   if (!vazio(dados.email) && !ehEmail(String(dados.email).trim())) erros.email = 'E-mail inválido';
-  return { ok: Object.keys(erros).length === 0, erros };
+  return { ok: Object.keys(erros).length === 0, erros, campos_faltantes };
 }
 
 /**

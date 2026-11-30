@@ -2235,6 +2235,12 @@ async function temCodigoFdv(admin: ClientBase, tabela: 'usuario' | 'cliente' = '
   return (r.rowCount ?? 0) > 0;
 }
 
+/** Coluna `core.<tabela>.<coluna>` existe (fixture carregada antes de uma migração que a cria). */
+async function temColuna(admin: ClientBase, tabela: string, coluna: string): Promise<boolean> {
+  const r = await admin.query("select 1 from information_schema.columns where table_schema = 'core' and table_name = $1 and column_name = $2", [tabela, coluna]);
+  return (r.rowCount ?? 0) > 0;
+}
+
 /** 0098: Código FDV de um cliente da fixture (CODIGOS_FDV_CLIENTES_FIXTURE, pelo id de DOIS_TENANTS). */
 function codigoFdvDoCliente(id: string): string {
   for (const t of ['A', 'B'] as const) {
@@ -2272,6 +2278,8 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
       // 0098: o mesmo para o Código FDV do cliente (CODIGOS_FDV_CLIENTES_FIXTURE; todo cliente vivo tem, cliente_codigo_fdv_vivo)
       const clienteComCodigoFdv = tabela === 'core.cliente' && (await temCodigoFdv(admin, 'cliente'));
       if (clienteComCodigoFdv) linhas = linhas.map((c) => ({ ...c, codigo_fdv: codigoFdvDoCliente(String(c.id)) }));
+      // 0110 (T-0200, RN-CORE-81): cada foto da fixture é a única do item, logo a vigente (cliente_foto_vigente_uk)
+      if (tabela === 'core.cliente_foto' && (await temColuna(admin, 'cliente_foto', 'vigente'))) linhas = linhas.map((f) => ({ ...f, vigente: true }));
       const preservar =
         tabela === 'core.usuario'
           ? comCodigoFdv ? ['senha_hash', 'codigo_fdv'] : ['senha_hash']
