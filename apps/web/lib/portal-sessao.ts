@@ -99,7 +99,9 @@ export function salvarSessaoPortal(s: SessaoPortal, st: Storage | null = armazen
   } catch {
     // navegador sem storage: a sessão some no F5
   }
-  expiracoes = expiracoesDaSessaoPortal(s, Date.now(), dataDoServidor);
+  // só avançam (a resposta lenta de um `renovar` não volta o prazo); sessão sem a de inatividade (API anterior) = sem aviso
+  const e = expiracoesDaSessaoPortal(s, Date.now(), dataDoServidor);
+  expiracoes = e ? avancarExpiracoes(expiracoes, e) : null;
   avisar();
   avisarExpiracoes();
 }
@@ -152,10 +154,23 @@ export function expiracoesDoPortal(): ExpiracoesLocais | null {
   return expiracoes;
 }
 
-/** Guarda as expirações lidas de uma resposta autenticada. Mesmo valor = nada muda. */
+/**
+ * As expirações só avançam (revisão T-0211 🟡4, como o `guardarExpiracoesDaSessao` do SDK no BKO): cada uma fica com o maior
+ * valor visto, porque no servidor o último uso só cresce e o teto não muda numa sessão (uma sessão nova tem os dois maiores).
+ * Assim a resposta lenta de um `renovar` lido antes do "Continuar" não traz o aviso de volta. O fim real chega pelo 401; o
+ * `limparSessaoPortal` zera.
+ */
+export function avancarExpiracoes(atual: ExpiracoesLocais | null, nova: ExpiracoesLocais): ExpiracoesLocais {
+  if (!atual) return nova;
+  return { inatividadeEm: Math.max(atual.inatividadeEm, nova.inatividadeEm), tetoEm: Math.max(atual.tetoEm, nova.tetoEm) };
+}
+
+/** Guarda as expirações lidas de uma resposta autenticada (só avançam). Nada avançou = nada muda. */
 export function guardarExpiracoesDoPortal(e: ExpiracoesLocais | null) {
-  if (!e || (expiracoes && expiracoes.inatividadeEm === e.inatividadeEm && expiracoes.tetoEm === e.tetoEm)) return;
-  expiracoes = e;
+  if (!e) return;
+  const novas = avancarExpiracoes(expiracoes, e);
+  if (expiracoes && expiracoes.inatividadeEm === novas.inatividadeEm && expiracoes.tetoEm === novas.tetoEm) return;
+  expiracoes = novas;
   avisarExpiracoes();
 }
 

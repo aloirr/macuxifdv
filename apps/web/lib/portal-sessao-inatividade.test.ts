@@ -119,6 +119,26 @@ describe('T-0211: portal, uso e expirações (ADR 0079 D2 e D5)', () => {
     expect(chamadas[0]?.url).toBe(`${PROXY_BASE}/plataforma/auth/renovar`);
     expect(cab(chamadas[0]?.init)[CABECALHO_USO]).toBeUndefined();
   });
+
+  it('as expirações só avançam: o renovar lento e os cabeçalhos antigos não voltam o prazo; sessão nova zera (revisão 🟡4)', async () => {
+    const { sessao } = await carregar();
+    sessao.salvarSessaoPortal(sessaoPortal('token-do-portal-0001-abcdef', 119 * MIN));
+    // resposta lenta de um renovar lido antes do "Continuar"
+    sessao.salvarSessaoPortal(sessaoPortal('token-do-portal-0004-abcdef', 60 * MIN));
+    expect(sessao.expiracoesDoPortal()).toEqual({ inatividadeEm: INICIO + 119 * MIN, tetoEm: INICIO + 8 * HORA });
+    const ouvinte = vi.fn();
+    sessao.assinarExpiracoesDoPortal(ouvinte);
+    sessao.guardarExpiracoesDoPortal({ inatividadeEm: INICIO + 60 * MIN, tetoEm: INICIO + 8 * HORA });
+    expect(sessao.expiracoesDoPortal()?.inatividadeEm).toBe(INICIO + 119 * MIN);
+    expect(ouvinte).not.toHaveBeenCalled();
+    sessao.guardarExpiracoesDoPortal({ inatividadeEm: INICIO + 130 * MIN, tetoEm: INICIO + 8 * HORA });
+    expect(sessao.expiracoesDoPortal()?.inatividadeEm).toBe(INICIO + 130 * MIN);
+    expect(ouvinte).toHaveBeenCalledTimes(1);
+
+    sessao.limparSessaoPortal();
+    sessao.salvarSessaoPortal(sessaoPortal('token-do-portal-0005-abcdef', 30 * MIN));
+    expect(sessao.expiracoesDoPortal()?.inatividadeEm).toBe(INICIO + 30 * MIN);
+  });
 });
 
 describe('T-0211: portal, fim da sessão', () => {
