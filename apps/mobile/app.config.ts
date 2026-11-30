@@ -28,6 +28,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 // JSON e não import de src/: o Expo carrega este arquivo sem resolver import de .ts relativo
 import versaoDoArquivo from './scripts/eas/versao.json';
+// pacote Android de cada variante: fonte única com src/lib/canal-loja.ts (T-0221, RD-4013)
+import PACOTES_ANDROID from './src/lib/pacotes-android.json';
 
 type Variante = 'campo' | 'gestao';
 
@@ -56,7 +58,7 @@ const LARGURA_LOGO_SPLASH = 136;
 const VARIANTES: Record<Variante, DadosVariante> = {
   campo: {
     nome: 'Macuxi Campo',
-    pacote: 'br.com.macuxi.campo',
+    pacote: PACOTES_ANDROID.campo,
     scheme: 'macuxicampo',
     icone: './assets/images/icone-campo.png',
     iconeFrente: './assets/images/icone-campo-frente.png',
@@ -66,7 +68,7 @@ const VARIANTES: Record<Variante, DadosVariante> = {
   },
   gestao: {
     nome: 'Macuxi Gestão',
-    pacote: 'br.com.macuxi.gestao',
+    pacote: PACOTES_ANDROID.gestao,
     scheme: 'macuxigestao',
     icone: './assets/images/icone-gestao.png',
     iconeFrente: './assets/images/icone-gestao-frente.png',

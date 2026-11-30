@@ -13,10 +13,11 @@ import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, BackHandler, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
+import { canalAtual } from '@/lib/canal';
 import { mensagemDoErroParaSuporte, registroDoErro } from '@/lib/erro-de-tela';
 import {
   telaDoPortao,
-  TEXTOS_ATUALIZACAO_APP,
+  textosDoPortao,
   type AcaoQueAbre,
   type EstadoPortao,
   type PortaoAtualizacao,
@@ -42,10 +43,13 @@ export function useEstadoPortao(portao: PortaoAtualizacao): EstadoPortao {
   return estado;
 }
 
+/** Textos do portão no canal deste build (T-0221: no `loja`, o caminho da Play Store). */
+const textos = () => textosDoPortao(canalAtual());
+
 function enviarAoSuporte(detalhe: string | null, estado: string): void {
   const r = registroDoErro(new Error(detalhe ?? estado), 'raiz', new Date());
   const app = [Constants.expoConfig?.name ?? 'Macuxi FDV', Constants.expoConfig?.version].filter(Boolean).join(' ');
-  void Share.share({ message: mensagemDoErroParaSuporte(r, { app, titulo: TEXTOS_ATUALIZACAO_APP.titulo }) }).catch(() => undefined);
+  void Share.share({ message: mensagemDoErroParaSuporte(r, { app, titulo: textos().titulo }) }).catch(() => undefined);
 }
 
 export function BlocoAtualizacao({
@@ -62,7 +66,7 @@ export function BlocoAtualizacao({
   aoAbrir: (acao: AcaoQueAbre) => void;
   testID?: string;
 }) {
-  const tela = telaDoPortao(estado, versao);
+  const tela = telaDoPortao(estado, versao, canalAtual());
   const tocar = () => {
     const acao = tela.principal.acao;
     if (acao === 'enviar') void portao.enviarAgora();
@@ -97,7 +101,7 @@ export function BlocoAtualizacao({
           <Botao
             nivel="neutro"
             icone="send"
-            rotulo={TEXTOS_ATUALIZACAO_APP.suporte}
+            rotulo={textos().suporte}
             onPress={() => enviarAoSuporte(estado.detalhe, tela.estado)}
             testID={`${testID}-suporte`}
           />
@@ -118,7 +122,7 @@ export function TelaAtualizacaoApp({
 }) {
   const estado = useEstadoPortao(portao);
   // ao abrir, o leitor de tela lê "título. texto" (só na abertura: as mudanças seguintes são anunciadas pela linha de estado)
-  const [anuncio] = useState(() => `${TEXTOS_ATUALIZACAO_APP.titulo} ${telaDoPortao(estado, versao).texto}`);
+  const [anuncio] = useState(() => `${textos().titulo} ${telaDoPortao(estado, versao, canalAtual()).texto}`);
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(anuncio);
   }, [anuncio]);
@@ -137,7 +141,7 @@ export function TelaAtualizacaoApp({
           <Icon name="alert" size={26} color={colors.warning} />
         </View>
         <Text style={s.titulo} accessibilityRole="header" testID="tela-atualizacao-titulo">
-          {TEXTOS_ATUALIZACAO_APP.titulo}
+          {textos().titulo}
         </Text>
       </View>
       <BlocoAtualizacao portao={portao} estado={estado} versao={versao} aoAbrir={aoAbrir} testID="tela-atualizacao" />
