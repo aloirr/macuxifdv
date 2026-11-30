@@ -18,6 +18,14 @@ function achar(n: No, id: string): No | null {
   return null;
 }
 
+/** Texto que aparece na tela: junta as folhas de texto do nó, na ordem. */
+function textoDe(n: unknown): string {
+  if (n == null || typeof n === 'boolean') return '';
+  if (typeof n === 'string' || typeof n === 'number') return String(n);
+  if (Array.isArray(n)) return n.map(textoDe).join('');
+  return textoDe((n as No).props?.children);
+}
+
 const montar = (motivo: 'inatividade' | 'teto', extra: Partial<Parameters<typeof AvisoDeSessao>[0]> = {}) => {
   const aoContinuar = vi.fn();
   const aoFechar = vi.fn();
@@ -80,5 +88,12 @@ describe('AvisoDeSessao (web)', () => {
     expect(b.props.children).toBe('Continuando…');
     (caixa.props.onKeyDown as (e: unknown) => void)({ key: 'Escape', preventDefault: vi.fn() });
     expect(aoContinuar).not.toHaveBeenCalled();
+  });
+
+  it('texto na tela completo, com o relógio uma vez só (inatividade e teto)', () => {
+    expect(textoDe(achar(montar('inatividade').caixa, 'aviso-sessao.texto'))).toBe('Ela termina em 1:59 por falta de uso.');
+    expect(textoDe(achar(montar('teto').caixa, 'aviso-sessao.texto'))).toBe(
+      'Ela termina em 1:59 pelo limite de tempo. Salve o que estiver fazendo.',
+    );
   });
 });

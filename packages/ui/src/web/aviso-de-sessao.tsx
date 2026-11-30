@@ -42,7 +42,8 @@ export function AvisoDeSessao({
       agir();
     }
   };
-  const [antes, depois] = c.texto.split(/(\d+:\d{2})/);
+  // split com grupo de captura: [antes, relógio, depois]
+  const [antes = '', relogio, depois = ''] = c.texto.split(/(\d+:\d{2})/);
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/45 pt-8 sm:items-center sm:p-4">
       <div
@@ -64,7 +65,7 @@ export function AvisoDeSessao({
             <p aria-hidden="true" data-testid={`${testId}.texto`} className="m-0 text-[15px] leading-[22px] text-ink">
               {antes}
               <strong data-testid={`${testId}.relogio`} className="font-semibold tabular-nums">
-                {c.texto.match(/\d+:\d{2}/)?.[0]}
+                {relogio}
               </strong>
               {depois}
             </p>
