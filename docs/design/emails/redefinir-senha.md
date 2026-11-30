@@ -1,5 +1,9 @@
 # E-mail "Senha temporária" (redefinir senha) e layout-base dos e-mails transacionais
 
+> **Sem o código da empresa (T-0209, ADR 0078, 30/11/2026):** nenhuma tela nem e-mail pede ou mostra o código da empresa; a
+> empresa vem do usuário. O bloco de dados passa a ter só "E-mail" e "Senha temporária" (§1, §2 e §3 ajustados; simulações
+> `depois-*.html` também). Fonte: [`v1044-entrada-sem-empresa.md`](../v1044-entrada-sem-empresa.md).
+
 > Pedido do Alexandre, R-20261114-200500-alexandre (chat de 14/11/2026, ~20h05, Manaus): "Avalie e ajuste o layout do email de
 > reset de senha. Quero ele no padrao da marca sem redundancia e passado pelo ux design".
 > Designer-ux, 14/11/2026. Base: `docs/marca/manual.md` §2, §3, §5 e §7; R-20261110-192153 (só o que o usuário usa para agir);
@@ -16,7 +20,7 @@
 | Título "Sua nova senha do Macuxi" | **muda** | Repete o assunto, que o cliente de e-mail já mostra logo acima do corpo (uma informação, um lugar). Além disso, a senha não é a "nova": é a temporária. O título passa a dizer a ação e o destino. |
 | "Olá, {NOME}." | **sai** | Não serve para agir. A conta já aparece no bloco de dados, no campo E-mail. O nome continua no `To:`. |
 | "O administrador da {EMPRESA} definiu uma senha nova para você." | **fica, mais curta** | É o que mostra se o e-mail é legítimo e a quem perguntar (a empresa). Vira "O administrador da {empresa} redefiniu a sua senha." |
-| "Código da empresa / E-mail / Senha temporária" | **fica, em destaque** | São os três campos do login. Cada valor fica numa linha só dele, em fonte mono, fácil de copiar. |
+| "E-mail / Senha temporária" | **fica, em destaque** | São os dois campos do login; o "Código da empresa" sai (T-0209). Cada valor fica numa linha só dele, em fonte mono, fácil de copiar. |
 | "Entre no app Macuxi Campo e crie a sua senha." | **vira o título** | É a ação. Não aparece duas vezes. |
 | "A senha temporária vale por 72 horas." | **fica, junto da senha** | É o prazo da ação. Vira "Vale por 72 horas.", dentro do bloco, logo abaixo da senha. |
 | "A senha anterior não vale mais." | **sai** | Quem recebeu age igual com ou sem a frase: entra com a senha temporária. Se tentar a antiga, o login já recusa. "Redefiniu a sua senha" já diz isso. |
@@ -30,7 +34,6 @@
 2. **Título** (24/30, 700, grafite; no celular, 22/28): a ação com o destino do perfil (§4).
 3. **Contexto** (15/22, `#4A5562`): uma linha que diz por que o e-mail chegou (§3).
 4. **Bloco de dados** (fundo Pérola `#F8F6F1`, borda `#DFE2E6`, raio 8, 20 px de recuo). Em cada item, o rótulo vem em 13/18 `#5B6673` e o valor em mono 17/24 500 grafite, numa linha só dele:
-   - Código da empresa;
    - E-mail;
    - Senha temporária, em mono 22/30 700, a maior coisa do bloco;
    - "Vale por {n} horas." (14/20 `#4A5562`). Sai quando `validade_horas = null`.
@@ -60,7 +63,7 @@ Fundo externo Pérola, folha branca de até 600 px com raio 12 e recuo de 32 × 
 | `nova_senha` · `esqueci` | "Foi pedida uma senha nova para o seu acesso na {empresa_nome}. Se não foi você, ignore este e-mail." |
 | `acesso_inicial` (convite) | "A {empresa_nome} criou o seu acesso." + só com `campo` ou `gestao` no destino: " Ainda não tem o app? Peça ao administrador da sua empresa." |
 
-**Bloco:** "Código da empresa", "E-mail", "Senha temporária" e "Vale por {validade_horas} horas.".
+**Bloco:** "E-mail", "Senha temporária" e "Vale por {validade_horas} horas.".
 **Botão:** "Abrir o backoffice".
 **Rodapé:** "Equipe Macuxi FDV · Boa Vista, RR · macuxifdv.com.br".
 
@@ -69,9 +72,6 @@ Fundo externo Pérola, folha branca de até 600 px com raio 12 e recuo de 32 × 
 Crie a sua senha no app Macuxi Campo
 
 O administrador da Distribuidora Exemplo redefiniu a sua senha.
-
-Código da empresa
-EXEMPLO
 
 E-mail
 ana.souza@exemplo.com.br
