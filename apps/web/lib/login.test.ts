@@ -1,23 +1,50 @@
 import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { describe, expect, it } from 'vitest';
-import { MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, validarLoginNovo as validarCampos } from '@macuxi/core/contracts';
-import { mensagemDoLogin } from './login';
+import { codigoDoErro, CODIGOS_AUTH, MENSAGEM_BLOQUEADO_ADMIN, MENSAGEM_CREDENCIAIS, MENSAGEM_EMPRESA_SUSPENSA, mensagemBloqueioPorTentativas, mensagemMuitasTentativas, tomDoErroDoLogin, validarLogin as validarCampos } from '@macuxi/core/contracts';
+import { CHAVE_LEGADA_CODIGO_EMPRESA, esquecerCodigoDaEmpresa, mensagemDoLogin } from './login';
+
+describe('T-0209 (ADR 0078 D3): empresa suspensa, só com a senha certa', () => {
+  it('a frase aprovada, em atenção (não em perigo)', () => {
+    const e = new ApiRequestError(403, CODIGOS_AUTH.empresaSuspensa, MENSAGEM_EMPRESA_SUSPENSA);
+    expect(mensagemDoLogin(e)).toBe(MENSAGEM_EMPRESA_SUSPENSA);
+    expect(tomDoErroDoLogin(codigoDoErro(e))).toBe('warning');
+    // a API sem frase (ou com JSON) não deixa a tela sem texto
+    expect(mensagemDoLogin(new ApiRequestError(403, CODIGOS_AUTH.empresaSuspensa, '{"x":1}'))).toBe(MENSAGEM_EMPRESA_SUSPENSA);
+  });
+});
+
+describe('T-0209 (ADR 0078 D4): a chave antiga do código da empresa sai sem derrubar a sessão', () => {
+  it('apaga só a chave do código; o resto do navegador fica', () => {
+    const dados = new Map([
+      [CHAVE_LEGADA_CODIGO_EMPRESA, 'AM4821'],
+      ['macuxi.sessao', '{"usuario":{"id":"u1"}}'],
+    ]);
+    esquecerCodigoDaEmpresa({ removeItem: (k: string) => void dados.delete(k) });
+    expect([...dados.keys()]).toEqual(['macuxi.sessao']);
+  });
+  it('navegador sem storage (ou que recusa) não lança', () => {
+    expect(() => esquecerCodigoDaEmpresa(null)).not.toThrow();
+    expect(() =>
+      esquecerCodigoDaEmpresa({
+        removeItem: () => {
+          throw new Error('bloqueado');
+        },
+      }),
+    ).not.toThrow();
+  });
+});
 
 describe('login do BKO (T-0003 F2)', () => {
-  it('valida os três campos com a ação seguinte', () => {
-    expect(validarCampos({ codigo_empresa: '', email: '', senha: '' })).toEqual({
-      codigo_empresa: expect.stringMatching(/código da empresa/),
-      email: 'Informe o seu e-mail.',
-      senha: 'Informe a sua senha.',
-    });
-    expect(validarCampos({ codigo_empresa: 'AM1234', email: 'a@b.com', senha: 'x' })).toEqual({});
-    // R-20261114-222000: o campo só aceita UF + 4 dígitos; o código antigo é recusado na tela
-    expect(validarCampos({ codigo_empresa: 'alfa', email: 'a@b.com', senha: 'x' })).toEqual({ codigo_empresa: expect.stringMatching(/código da empresa/) });
-    expect(validarCampos({ codigo_empresa: 'AM 1234', email: 'ab.com', senha: 'x' })).toMatchObject({ codigo_empresa: expect.any(String), email: expect.any(String) });
+  it('T-0209 (ADR 0078): valida só o e-mail e a senha, com a ação seguinte', () => {
+    expect(validarCampos({ email: '', senha: '' })).toEqual({ email: 'Informe o seu e-mail.', senha: 'Informe a sua senha.' });
+    expect(validarCampos({ email: 'a@b.com', senha: 'x' })).toEqual({});
+    expect(validarCampos({ email: 'ab.com', senha: 'x' })).toEqual({ email: expect.any(String) });
   });
 
   it('mensagens por código da API e sem rede; nunca revela qual dado está errado', () => {
     expect(mensagemDoLogin(new ApiRequestError(401, 'CREDENCIAIS_INVALIDAS', 'x'))).toBe(MENSAGEM_CREDENCIAIS);
+    expect(MENSAGEM_CREDENCIAIS).toBe('E-mail ou senha inválidos.');
+    expect(tomDoErroDoLogin(codigoDoErro(new ApiRequestError(401, 'CREDENCIAIS_INVALIDAS', 'x')))).toBe('danger');
     expect(mensagemDoLogin(new ApiRequestError(503, 'AUTENTICACAO_INDISPONIVEL', 'x'))).toMatch(/indisponível/);
     expect(mensagemDoLogin(new ApiRequestError(0, 'network', 'x'))).toMatch(/Sem conexão/);
     expect(mensagemDoLogin(new Error('qualquer'))).toMatch(/Não foi possível entrar/);

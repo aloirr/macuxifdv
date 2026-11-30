@@ -28,7 +28,13 @@ vi.mock('@/lib/queries', () => ({
   useParametrosDosModulos: () => undefined,
   useLogoQueSubstituiAMarca: () => null,
 }));
-vi.mock('@/lib/session', () => ({ useSessao: () => estado.sessao, encerrarSessao: () => Promise.resolve() }));
+vi.mock('@/lib/session', () => ({
+  useSessao: () => estado.sessao,
+  encerrarSessao: () => Promise.resolve(),
+  // T-0211: o vigia da sessão (sem expirações, sem aviso)
+  lembrarEmailDaSessao: () => undefined,
+  PORTA_DA_SESSAO_BKO: { expiracoes: () => null, assinar: () => () => undefined, conferir: vi.fn(), continuar: vi.fn(), encerrar: vi.fn() },
+}));
 vi.mock('@macuxi/platform-sdk/web', async (original) => ({
   ...(await original<typeof import('@macuxi/platform-sdk/web')>()),
   tentarRestaurarSessao: estado.tentar,
