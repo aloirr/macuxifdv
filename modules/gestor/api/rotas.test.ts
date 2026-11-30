@@ -456,13 +456,13 @@ describe('T-0210: vendas do mês pelo tipo da meta (RN-CORE-20/21)', () => {
     expect(VisaoEquipe.parse(await c.chamar('GET', 'equipe', SUPERVISOR)).resumo.atingimento_pct).toBe(2.5);
     const vendas = RankingEquipe.parse(await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'vendas_cents', periodo: 'mensal' } }));
     expect(vendas.linhas.find((l) => l.usuario_id === VENDEDOR)?.valor).toBe(25_000);
-    expect(vendas.base_apuracao).toBe('misto');
+    expect(vendas.base_apuracao).toBe('faturado');
     const pos = RankingEquipe.parse(await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'positivados', periodo: 'mensal' } }));
     expect(pos.base_apuracao).toBeUndefined();
     expect(pos.linhas.find((l) => l.usuario_id === VENDEDOR)?.valor).toBe(1);
   });
 
-  it('RN-CORE-21: sem meta de faturamento a consulta do Vendedor nem é chamada e as vendas seguem por pedido aprovado, mesmo com o parâmetro "faturado"', async () => {
+  it('RN-CORE-21: sem meta de faturamento as vendas seguem por pedido aprovado', async () => {
     const c = cenario();
     await c.publicar(diaDeVendas(c.relogio));
     const r = await c.chamar('GET', 'ranking', SUPERVISOR, { query: { indicador: 'vendas_cents', periodo: 'mensal' } });

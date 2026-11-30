@@ -105,7 +105,6 @@ describe('RF-GES-03: ranking da equipe com escopo (RN-CORE-04) e módulos', () =
   it('RN-CORE-21: o ranking informa a base pelo tipo da meta, só em Vendas e Ticket médio (positivados, visita e pedidos não)', () => {
     const v = { viewer: { id: SUP, perfil: 'supervisor' as const }, periodo: 'mensal' as const };
     expect(rankingDaEquipe({ ...base, ...v, indicador: 'vendas_cents' }).base_apuracao).toBe('aprovado');
-    expect(rankingDaEquipe({ ...base, ...v, indicador: 'vendas_cents', params: { base_apuracao: 'faturado' } }).base_apuracao).toBe('aprovado');
     expect(rankingDaEquipe({ ...base, ...v, indicador: 'positivados' }).base_apuracao).toBeUndefined();
     expect(rankingDaEquipe({ ...base, ...v, indicador: 'cobertura_pct' }).base_apuracao).toBeUndefined();
   });

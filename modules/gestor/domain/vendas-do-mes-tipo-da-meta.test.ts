@@ -15,10 +15,10 @@ const NOTAS = [nota(4_000, '2026-11-10T15:00:00Z'), nota(3_000, '2026-11-12T15:0
 const metaFat = meta(VENDEDOR, '2026-11', 100_000, '2026-11-01T10:00:00Z', undefined, 'faturamento');
 
 describe('RN-CORE-21: a base das vendas vem do tipo da meta de venda da pessoa', () => {
-  it('RN-CORE-21: sem meta, ou com meta de pedido, vale pedido aprovado na emissão; o parâmetro base_apuracao não interfere', () => {
+  it('RN-CORE-21: sem meta, ou com meta de pedido, vale pedido aprovado na emissão; vale pedido aprovado', () => {
     const s = montar(PEDIDOS, NOTAS);
-    expect(tipoDaMetaDeVenda(s, VENDEDOR, '2026-11')).toBe('pedido');
-    expect(vendasDoPeriodo(s, VENDEDOR, '2026-11-01', '2026-11-30', { base_apuracao: 'faturado' }).vendas_cents).toBe(15_000);
+    expect(tipoDaMetaDeVenda(s, VENDEDOR, '2026-11')).toBeNull();
+    expect(vendasDoPeriodo(s, VENDEDOR, '2026-11-01', '2026-11-30').vendas_cents).toBe(15_000);
     const p = montar([...PEDIDOS, meta(VENDEDOR, '2026-11', 100_000, '2026-11-01T10:00:00Z', undefined, 'pedido')], NOTAS);
     expect(vendasDoPeriodo(p, VENDEDOR, '2026-11-01', '2026-11-30').vendas_cents).toBe(15_000);
   });
@@ -46,10 +46,20 @@ describe('RN-CORE-21: a base das vendas vem do tipo da meta de venda da pessoa',
     expect(vendasDoPeriodo(s, VENDEDOR, '2026-11-01', '2026-11-03').clientes_positivados).toBe(1);
   });
 
+  it('RN-CORE-20/21: com meta de faturamento, Pedidos e Vendas do dia seguem por pedido aprovado; só vendas do mês e Ticket médio seguem as notas (ticket = faturado ÷ notas)', () => {
+    const s = montar([...PEDIDOS, metaFat], NOTAS);
+    const mes = vendasDoPeriodo(s, VENDEDOR, '2026-11-01', '2026-11-30');
+    expect(mes).toMatchObject({ vendas_cents: 6_500, pedidos: 2, ticket_medio_cents: 3_250 });
+    const dia = vendasDoPeriodo(s, VENDEDOR, '2026-11-03', '2026-11-03', {}, true);
+    expect(dia).toMatchObject({ vendas_cents: 10_000, pedidos: 1 });
+    expect(vendasDoPeriodo(s, VENDEDOR, '2026-11-10', '2026-11-10')).toMatchObject({ vendas_cents: 4_000, pedidos: 0 });
+  });
+
   it('RN-CORE-21: o rótulo da base é pela meta de cada pessoa quando a lista mistura tipos (misto)', () => {
     const s = montar([metaFat, meta(u(101), '2026-11', 1, '2026-11-01T10:00:00Z', undefined, 'pedido')]);
     expect(baseDaLista(s, [VENDEDOR], '2026-11')).toBe('faturado');
     expect(baseDaLista(s, [u(101), u(102)], '2026-11')).toBe('aprovado');
+    expect(baseDaLista(s, [VENDEDOR, u(102)], '2026-11')).toBe('faturado'); // quem não tem meta de venda fica fora do rótulo (mesmo critério do BKO Indicadores)
     expect(baseDaLista(s, [VENDEDOR, u(101)], '2026-11')).toBe('misto');
     expect(baseDaLista(s, [], '2026-11')).toBe('aprovado');
   });

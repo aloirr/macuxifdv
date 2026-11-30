@@ -27,7 +27,6 @@ export function parametrosDoTenant(brutos: Readonly<Record<string, unknown>>, fu
   const conhecidos = Object.fromEntries(Object.entries(brutos).filter(([k]) => Object.hasOwn(PARAMETROS_PADRAO, k))) as Partial<ParametrosGestor>;
   // T-0073: o limite do "parado" é parâmetro do Início (Core): chave `inicio.parado_min` (aceita também `parado_min`)
   if (conhecidos.parado_min === undefined && brutos['inicio.parado_min'] !== undefined) conhecidos.parado_min = brutos['inicio.parado_min'] as number;
-  // T-0210 (RN-CORE-21): `base_apuracao` continua como chave do tenant (seed e BKO), mas a apuração NÃO a usa: a base vem do tipo da meta de venda da pessoa
   try {
     return { params: resolverParametros({ ...conhecidos, fuso }), erro: null };
   } catch (e) {

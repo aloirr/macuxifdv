@@ -77,7 +77,7 @@ export interface MetaDoMes {
   mes: string;
   meta_cents: number;
   /** RN-CORE-21: tipo da meta de venda (`pedido` = aprovados na emissão; `faturamento` = notas). Ausente = `pedido`. */
-  tipo?: 'pedido' | 'faturamento';
+  tipo?: NonNullable<MetaDefinidaV1['tipo']>;
 }
 
 // ---------- Vendedor ----------

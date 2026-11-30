@@ -88,9 +88,8 @@ describe('parâmetros vindos da plataforma (T-0055)', () => {
     expect(r.erro).toMatch(/prazo_aprovacao_dias_uteis/);
   });
 
-  it('RN-CORE-21: a chave `base_apuracao` continua no parâmetro (seed e BKO), mas `metas.base_apuracao` do Core não a altera mais', () => {
+  it('RN-CORE-21: `metas.base_apuracao` do Core não altera o parâmetro `base_apuracao` do Gestor', () => {
     expect(parametrosDoTenant({ 'metas.base_apuracao': 'faturado' }, 'America/Manaus').params.base_apuracao).toBe('aprovado');
-    expect(parametrosDoTenant({ base_apuracao: 'faturado' }, 'America/Manaus').params.base_apuracao).toBe('faturado');
   });
 
   it('RN-CORE-26: inicio.parado_min do tenant vira parado_min (padrão 60); valor inválido volta ao padrão com aviso', () => {

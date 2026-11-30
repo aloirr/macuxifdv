@@ -1,15 +1,6 @@
 /** Ranking da equipe por indicador e período (RF-GES-03). Desempate total e documentado em docs/modulos/gestor/regras.md. */
 import { z } from 'zod';
-import { BASES_APURACAO } from './parametros';
-
-/** RN-CORE-21: base das vendas pelo tipo da meta; `misto` = a lista mistura pessoas de pedido e de faturamento. */
-export const BaseDasVendas = z.enum([...BASES_APURACAO, 'misto']);
-export type BaseDasVendas = z.infer<typeof BaseDasVendas>;
-export const BASE_DAS_VENDAS_ROTULO: Readonly<Record<BaseDasVendas, string>> = {
-  aprovado: 'base: pedidos aprovados',
-  faturado: 'base: notas faturadas',
-  misto: 'base: pela meta de cada pessoa',
-};
+import { BaseApuracaoSchema } from '@macuxi/core/contracts';
 import { InstanteUtc, IsoDate, PerfilContrato, PeriodoRanking, Uuid } from './base';
 
 export const INDICADORES_RANKING = [
@@ -50,7 +41,7 @@ export const RankingEquipe = z
     sentido: z.enum(['maior', 'menor']),
     linhas: z.array(LinhaRanking),
     /** RN-CORE-21: base das vendas pelo tipo da meta; só nos indicadores em dinheiro (Vendas e Ticket médio). */
-    base_apuracao: BaseDasVendas.optional(),
+    base_apuracao: BaseApuracaoSchema.optional(),
     calculado_em: InstanteUtc,
   })
   .strict();

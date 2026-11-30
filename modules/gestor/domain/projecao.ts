@@ -328,9 +328,7 @@ export function aplicarEvento(estado: EstadoProjecao, evento: EventoRecebido): R
       const d = p as MetaDefinidaV1;
       // T-0024: formato oficial do Core; o Gestor só usa a meta de venda (centavos). Outro indicador não entra no painel.
       if (d.indicador !== 'venda_cents') return ok(base);
-      // RN-CORE-21: o tipo vem no evento do Core (campo aditivo; lido do payload bruto, pois o schema oficial pode ainda não declará-lo); ausente = pedido
-      const tipo = (evento.payload as { tipo?: unknown }).tipo === 'faturamento' ? 'faturamento' : 'pedido';
-      const meta: MetaDoMes = { usuario_id: d.usuario_id, mes: d.periodo, meta_cents: d.valor, tipo };
+      const meta: MetaDoMes = { usuario_id: d.usuario_id, mes: d.periodo, meta_cents: d.valor, tipo: d.tipo ?? 'pedido' };
       return ok({ ...base, metas: gravar(base.metas, `${d.usuario_id}|${d.periodo}`, { ...meta, v }) });
     }
     case 'vendedor.pedido.criado@2': {
