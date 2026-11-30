@@ -320,16 +320,21 @@ export function registrarArquivos(
         const sha256 = createHash('sha256').update(bytes).digest('hex');
         const u = ctx.usuario;
         const r = await ctx.comTenant(async (db) => {
+          // `for update` também na linha descartada: serializa o upload com o `tx.descartarArquivos` (RN-CORE-81)
           const linha = (
-            await db.query<LinhaArquivo>(
-              `select modulo, finalidade, enviado_por, situacao, sha256, tamanho_bytes, cliente_id, chave_armazenamento
-                 from plataforma.arquivo where id = $1 and deleted_at is null for update`,
+            await db.query<LinhaArquivo & { descartada: boolean }>(
+              `select modulo, finalidade, enviado_por, situacao, sha256, tamanho_bytes, cliente_id, chave_armazenamento,
+                      deleted_at is not null as descartada
+                 from plataforma.arquivo where id = $1 for update`,
               [id],
             )
           ).rows[0];
           // de outro usuário = como se não existisse (não revela o id de outra pessoa)
           if (!linha || linha.enviado_por !== u.id)
             throw new ErroHttp(409, CODIGOS_ARQUIVO.semReferencia, 'O registro desta foto ainda não chegou ao servidor. Ela fica na fila e vai depois.');
+          // T-0200 (RN-CORE-81): o módulo descartou a foto antes do upload (ex.: a 4ª foto do item excluiu esta). 200 sem gravar
+          // bytes, para a fila do aparelho dar o arquivo por enviado em vez de tentar 7 dias
+          if (linha.descartada) return { descartado: true as const };
           // T-0158: o print do diagnóstico é da plataforma (não é módulo): sem checagem de licença; o resto da ADR 0010 vale
           if (!ehPrintDeDiagnostico(linha) && !u.modulos.includes(linha.modulo as never)) throw moduloInativo(linha.modulo);
           const teto = TETO_POR_CATEGORIA.get(`${linha.modulo}/${linha.finalidade}`);
@@ -352,6 +357,10 @@ export function registrarArquivos(
           );
           return { repetido: false, tamanho: bytes.length };
         });
+        if ('descartado' in r) {
+          ctx.log.info({ arquivo_id: id, descartado: true, ms: Date.now() - inicio }, 'arquivo descartado antes do upload');
+          return reply.code(200).send({ id, descartado: true });
+        }
         ctx.log.info({ arquivo_id: id, tamanho_bytes: r.tamanho, repetido: r.repetido, ms: Date.now() - inicio }, 'arquivo recebido');
         return reply.code(r.repetido ? 200 : 201).send({ id, situacao: 'recebido', sha256, tamanho_bytes: r.tamanho, repetido: r.repetido });
       },

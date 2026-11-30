@@ -302,6 +302,20 @@ export function transacaoTenant(db: ClienteBanco, o: OrigemTransacao): Transacao
       );
       return { alterados: r.rowCount ?? 0 };
     },
+    async descartarArquivos(alvo) {
+      if (!o.modulo) throw new Error('Rota da plataforma não descarta arquivo de módulo');
+      if (!/^[a-z][a-z0-9_]*$/.test(alvo.entidade)) throw new Error('descartarArquivos: entidade em snake_case');
+      if (alvo.entidade_ids.some((x) => !UUID_RE.test(x))) throw new Error('descartarArquivos: entidade_ids precisam ser UUID');
+      if (alvo.entidade_ids.length === 0) return { descartados: 0 };
+      // RN-CORE-81 (T-0200): só os arquivos do próprio módulo (o RLS já limita ao tenant); os bytes saem depois, pelo worker
+      // (expurgo-arquivos.ts), só de linhas já confirmadas
+      const r = await db.query(
+        `update plataforma.arquivo set deleted_at = now()
+          where modulo = $1 and entidade = $2 and entidade_id = any($3::uuid[]) and deleted_at is null`,
+        [o.modulo, alvo.entidade, alvo.entidade_ids.map((x) => x.toLowerCase())],
+      );
+      return { descartados: r.rowCount ?? 0 };
+    },
   };
 }
 
