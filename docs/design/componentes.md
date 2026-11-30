@@ -424,6 +424,21 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 - **Quando some:** ao digitar ou mudar qualquer campo, e ao fechar a gaveta.
 - **Limites:** campo obrigatório sem `input`/`select`/`textarea` (ex.: lista de escolha feita de botões) não liga o aviso; trocar de registro com a gaveta aberta não zera o aviso (a gaveta não sabe do registro).
 
+### 5.7 Sino de notificações do BKO (`BotaoSino`, `PainelNotificacoes`; T-0217; `notificacoes.ts` puro e `sino.tsx`)
+- **Referência aprovada:** `docs/design/simulacoes/sino-rodape-download-cabecalho/` (LEIA-ME e `sim.html?v=fdv-sino`). O mesmo kit
+  serve o BKO do FDV e o ERP (T-0153); componentes puros, sem fetch. Uso: `<div className="relative"><BotaoSino/><PainelNotificacoes/></div>`.
+- **Botão:** as medidas do §5.4 (`SINO_WEB`); `sobreFaixa` (padrão) com borda `FAIXA.trilho` e ponto `grafico-escuro` com aro
+  `faixa`; fora da faixa, `surface`/`line` e ponto `grafico` com aro `surface`. `aria-label` por `rotuloDoSino`
+  ("Notificações" · "Notificações, 2 não lidas"), `aria-haspopup="dialog"`, `aria-expanded`.
+- **Painel:** `role="dialog"` com o título "Notificações"; foco no primeiro item e de volta ao sino; Esc e clique fora fecham;
+  o Tab não sai (`ligarPainel`). A partir de 640 px, 400 px ancorado no sino; abaixo, folha de baixo para cima (máx. 80 vh) com véu.
+- **Item (`ItemNotificacao`, a forma do `ItemNotificacaoSchema` do core):** ícone de linha por tipo (`IconFoguete` lançamento,
+  `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), texto e data curta no fuso
+  do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
+  Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
+  o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
+- **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px. Vazio: "Nenhuma notificação." sem rodapé.
+
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |
 |---|---|---|---|---|

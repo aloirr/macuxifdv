@@ -1,0 +1,202 @@
+'use client';
+
+/**
+ * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.7; referência aprovada em
+ * docs/design/simulacoes/sino-rodape-download-cabecalho/). Componentes puros: props e callbacks, sem fetch, para o BKO do FDV e
+ * o ERP (T-0153). Uso: `<div className="relative"><BotaoSino …/><PainelNotificacoes …/></div>` (o painel ancora no sino).
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { CLASSES_DESTAQUE, FAIXA } from './cores';
+import { IconChave, IconFoguete, IconInfo, IconSino } from './icons';
+import {
+  ATRIBUTO_SINO,
+  ROTULO_DO_TIPO,
+  SINO_WEB,
+  dataDaNotificacao,
+  ligarPainel,
+  rotuloDoSino,
+  temNaoLidas,
+  type ItemNotificacao,
+  type TipoNotificacao,
+} from './notificacoes';
+import { DEFAULT_TZ } from './format';
+import { LoadingBlock, classesDoBotao, cx } from './ui';
+
+export interface PropsBotaoSino {
+  naoLidas: number;
+  aberto: boolean;
+  aoClicar: () => void;
+  /** Na faixa Azul noite do cabeçalho (padrão); `false` = fundo claro. */
+  sobreFaixa?: boolean;
+  /** `id` do `PainelNotificacoes` (vai em `aria-controls`). */
+  idDoPainel?: string;
+}
+
+/** Botão do sino: 48 × 48, raio 12, `bell` 22, ponto de 12 px sem número só com não lidas. Sem hooks. */
+export function BotaoSino({ naoLidas, aberto, aoClicar, sobreFaixa = true, idDoPainel }: PropsBotaoSino) {
+  const aceso = temNaoLidas(naoLidas);
+  return (
+    <button
+      type="button"
+      {...{ [ATRIBUTO_SINO]: '' }}
+      aria-label={rotuloDoSino(naoLidas)}
+      aria-haspopup="dialog"
+      aria-expanded={aberto}
+      aria-controls={aberto ? idDoPainel : undefined}
+      onClick={aoClicar}
+      style={sobreFaixa ? { borderColor: FAIXA.trilho } : undefined}
+      className={cx(
+        'relative inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition-colors',
+        sobreFaixa
+          ? 'bg-transparent text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : `border-line bg-surface text-ink hover:bg-ground ${CLASSES_DESTAQUE.foco}`,
+      )}
+    >
+      <IconSino size={SINO_WEB.icone} />
+      {aceso && (
+        <span
+          data-ponto-sino
+          aria-hidden="true"
+          className={cx(
+            'absolute top-[10px] right-[10px] h-3 w-3 rounded-full border-2',
+            sobreFaixa ? 'border-faixa bg-grafico-escuro' : 'border-surface bg-grafico',
+          )}
+        />
+      )}
+    </button>
+  );
+}
+
+const ICONE_DO_TIPO: Record<TipoNotificacao, (p: { size?: number }) => ReactNode> = {
+  lancamento: IconFoguete,
+  versao: IconInfo,
+  aviso: IconChave,
+};
+
+/** Uma linha do painel: ícone do tipo, título (negrito se não lida), chip do tipo, texto (até 2 linhas, com reticências), data e o ponto. Sem hooks. */
+export function LinhaNotificacao({ item, agora, fuso, aoAbrir }: { item: ItemNotificacao; agora: Date; fuso: string; aoAbrir: (item: ItemNotificacao) => void }) {
+  const Icone = ICONE_DO_TIPO[item.tipo];
+  return (
+    <li className="border-t border-line-2 first:border-t-0">
+      <button
+        type="button"
+        data-notificacao={item.id}
+        onClick={() => aoAbrir(item)}
+        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-ground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      >
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-soft text-accent-ink">
+          <Icone size={18} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cx('text-[15px] leading-snug text-ink', item.lida ? 'font-normal' : 'font-bold')}>
+            {!item.lida && <span className="sr-only">Não lida: </span>}
+            {item.titulo}
+            <span className="ml-1.5 inline-block rounded-full bg-neutral-soft px-2 py-px align-[1px] text-[12px] font-bold text-accent-ink">{ROTULO_DO_TIPO[item.tipo]}</span>
+          </span>
+          {item.texto !== '' && <span data-texto-notificacao className="mt-0.5 line-clamp-2 text-[13px] text-ink-2">{item.texto}</span>}
+          <span className="mt-1 text-[12px] text-ink-2">{dataDaNotificacao(item.publicado_em, agora, fuso)}</span>
+        </span>
+        {!item.lida && <span data-ponto-item aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-grafico" />}
+      </button>
+    </li>
+  );
+}
+
+export interface PropsPainelNotificacoes {
+  itens: ItemNotificacao[];
+  naoLidas: number;
+  aberto: boolean;
+  aoFechar: () => void;
+  aoAbrirItem: (item: ItemNotificacao) => void;
+  aoMarcarTodas: () => void;
+  aoVerTodas: () => void;
+  carregando?: boolean;
+  /** Fuso do tenant (padrão America/Manaus). */
+  fusoHorario?: string;
+  /** `id` do painel (o mesmo do `idDoPainel` do sino). */
+  id?: string;
+}
+
+/** Conteúdo do painel aberto (sem hooks; `agora` e `idTitulo` vêm do `PainelNotificacoes`). */
+export function ConteudoPainelNotificacoes({
+  itens,
+  naoLidas,
+  aoAbrirItem,
+  aoMarcarTodas,
+  aoVerTodas,
+  carregando = false,
+  fusoHorario = DEFAULT_TZ,
+  idTitulo,
+  agora,
+}: Omit<PropsPainelNotificacoes, 'aberto' | 'aoFechar' | 'id'> & { idTitulo: string; agora: Date }) {
+  const vazio = itens.length === 0;
+  const comMarcar = temNaoLidas(naoLidas) && !vazio;
+  const botao = 'min-h-11 flex-1 sm:flex-none';
+  return (
+    <>
+      <h2 id={idTitulo} className="m-0 shrink-0 border-b border-line-2 px-4 py-3.5 text-[17px] font-bold text-ink">
+        Notificações
+      </h2>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {carregando && vazio ? (
+          <div className="px-4">
+            <LoadingBlock />
+          </div>
+        ) : vazio ? (
+          <p className="m-0 px-4 py-6 text-[15px] text-ink-2">Nenhuma notificação.</p>
+        ) : (
+          <ul className="m-0 list-none p-0">
+            {itens.map((item) => (
+              <LinhaNotificacao key={item.id} item={item} agora={agora} fuso={fusoHorario} aoAbrir={aoAbrirItem} />
+            ))}
+          </ul>
+        )}
+      </div>
+      {!vazio && (
+        <div className="flex shrink-0 gap-2 border-t border-line-2 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={aoVerTodas} className={cx(classesDoBotao('primary'), botao)}>
+            Ver todas
+          </button>
+          {comMarcar && (
+            <button type="button" onClick={aoMarcarTodas} className={cx(classesDoBotao('secondary'), botao)}>
+              Marcar todas como lidas
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Classes da caixa: folha de baixo para cima abaixo de 640 px (máx. 80 vh); a partir de 640 px, painel de 400 px ancorado no sino. */
+export const CLASSES_PAINEL_NOTIFICACOES =
+  'fixed inset-x-0 bottom-0 z-50 flex max-h-[80vh] flex-col overflow-hidden rounded-t-2xl bg-surface text-ink shadow-xl outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:top-[calc(100%+8px)] sm:max-h-[min(560px,calc(100vh-96px))] sm:w-[400px] sm:rounded-[14px] sm:border sm:border-line';
+
+/**
+ * Painel do sino (`role="dialog"`): o foco entra no primeiro botão e volta ao sino ao fechar; Esc e clique fora fecham.
+ * Sem abas; rodapé com "Ver todas" e "Marcar todas como lidas" (esse só com não lidas).
+ */
+export function PainelNotificacoes({ aberto, aoFechar, id, ...resto }: PropsPainelNotificacoes) {
+  const idTitulo = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const aoFecharRef = useRef(aoFechar);
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    aoFecharRef.current = aoFechar;
+  });
+  useEffect(() => {
+    const painel = ref.current;
+    if (!aberto || !painel) return;
+    setAgora(new Date());
+    return ligarPainel(document, painel, () => aoFecharRef.current());
+  }, [aberto]);
+  if (!aberto) return null;
+  return (
+    <>
+      <div aria-hidden="true" className="fixed inset-0 z-40 bg-ink/45 sm:hidden" />
+      <div ref={ref} id={id} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} className={CLASSES_PAINEL_NOTIFICACOES}>
+        <ConteudoPainelNotificacoes {...resto} idTitulo={idTitulo} agora={agora} />
+      </div>
+    </>
+  );
+}

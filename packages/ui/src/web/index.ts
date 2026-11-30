@@ -39,3 +39,6 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0217: sino de notificações do BKO (BotaoSino, PainelNotificacoes, ItemNotificacao; o ERP da T-0153 usa o mesmo)
+export * from './notificacoes';
+export * from './sino';
