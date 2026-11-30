@@ -47,7 +47,8 @@ export interface MensagemEmail {
   dados: {
     nome: string;
     empresa_nome: string;
-    codigo_empresa: string;
+    /** Legado (ADR 0078, T-0209): o Core não manda mais o código da empresa; o SDK ainda o aceita nas mensagens antigas da fila. */
+    codigo_empresa?: string;
     login: string;
     senha: string;
     validade_horas: number | null;

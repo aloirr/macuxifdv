@@ -60,6 +60,19 @@ export interface SessaoRefresh {
   expira_em: Date;
   usado_em: Date | null;
   revogado_em: Date | null;
+  /** ADR 0079 (0113): `web` = BKO (expira por inatividade); `app` = Campo e Gestão (não expira). */
+  canal: CanalDaSessao;
+  iniciada_em: Date | null;
+  ultimo_uso_em: Date | null;
+}
+
+export type CanalDaSessao = 'app' | 'web';
+
+/** Início e último uso da família web (ADR 0079 D3); a linha viva é a última da família. */
+export interface SessaoWebDaFamilia {
+  canal: CanalDaSessao;
+  iniciada_em: Date;
+  ultimo_uso_em: Date;
 }
 
 export interface NovaSessao {
@@ -69,6 +82,10 @@ export interface NovaSessao {
   token_hash: string;
   dispositivo_id: string | null;
   expira_em: Date;
+  /** Canal `web`: `iniciada_em` e `ultimo_uso_em` obrigatórios (check 0113). Ausente = `app`. */
+  canal?: CanalDaSessao;
+  iniciada_em?: Date | null;
+  ultimo_uso_em?: Date | null;
 }
 
 export interface TenantLogin {
@@ -98,8 +115,12 @@ export interface RepositorioTenant {
   sessaoPorHash(hash: string): Promise<SessaoRefresh | null>;
   marcarSessaoUsada(id: string, agora: Date): Promise<void>;
   revogarFamilia(familiaId: string, agora: Date): Promise<void>;
+  /** ADR 0079 D3: a linha viva (não usada, não revogada) da família web; `null` = sem linha viva ou canal `app`. */
+  sessaoWebDaFamilia(familiaId: string): Promise<SessaoWebDaFamilia | null>;
+  /** ADR 0079 D3: grava o último uso em todas as linhas web não revogadas da família (nunca antes do início). */
+  marcarUsoDaFamilia(familiaId: string, agora: Date): Promise<void>;
   /** Nome e fuso do tenant DA SESSÃO (RLS), pela transação corrente — sem pedir 2ª conexão ao pool (troca de senha, RN-CORE-34). */
-  tenantDaSessao(codigo: string): Promise<TenantExibicao | null>;
+  tenantDaSessao(): Promise<TenantExibicao | null>;
   /** T-0094: senha definitiva nova — limpa a temporária e o prazo, zera tentativas, sobe a `sessao_versao` e revoga TODOS os refresh do usuário. Devolve a versão nova. */
   trocarSenha(usuarioId: string, senhaHash: string, agora: Date): Promise<number>;
   /** T-0094 (P6): grava a senha temporária paralela do "Esqueci a senha"; a senha atual e as sessões não mudam. */
@@ -110,8 +131,9 @@ export interface RepositorioTenant {
 
 /** Operações fora de tenant (só funções SECURITY DEFINER). */
 export interface RepositorioPublico {
-  tenantPorCodigo(codigo: string): Promise<TenantLogin | null>;
-  tenantParaExibicao(codigo: string, tenantId: string): Promise<TenantExibicao | null>;
+  /** ADR 0078, D2: `plataforma.tenant_por_email(lower(trim(email)))`: 0 ou 1 linha (id e status da empresa); nunca o usuário. */
+  tenantPorEmail(email: string): Promise<TenantLogin | null>;
+  tenantParaExibicao(tenantId: string): Promise<TenantExibicao | null>;
 }
 
 const data = (v: unknown): Date | null => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(String(v)));
@@ -156,10 +178,10 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     async gravarTentativas(usuarioId, falhas, bloqueioAte) {
       await db.query('update core.usuario set tentativas_falhas = $2, bloqueio_ate = $3 where id = $1', [usuarioId, falhas, bloqueioAte]);
     },
-    async tenantDaSessao(codigo) {
-      const r = await db.query<{ id: string; nome: string; fuso: string }>('select id, nome, fuso from plataforma.tenant_da_sessao()');
+    async tenantDaSessao() {
+      const r = await db.query<{ id: string; codigo: string; nome: string; fuso: string }>('select id, codigo, nome, fuso from plataforma.tenant_da_sessao()');
       const l = r.rows[0];
-      return l ? { id: l.id, codigo, nome: l.nome, fuso: l.fuso } : null;
+      return l ? { id: l.id, codigo: l.codigo, nome: l.nome, fuso: l.fuso } : null;
     },
     async registrarLoginOk(usuarioId, agora) {
       await db.query('update core.usuario set tentativas_falhas = 0, bloqueio_ate = null, ultimo_login_em = $2 where id = $1', [usuarioId, agora]);
@@ -182,14 +204,14 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     },
     async criarSessao(s) {
       await comAparelho(db.query(
-        `insert into core.sessao (id, tenant_id, usuario_id, familia_id, token_hash, dispositivo_id, expira_em)
-         values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6)`,
-        [s.id, s.usuario_id, s.familia_id, s.token_hash, s.dispositivo_id, s.expira_em],
+        `insert into core.sessao (id, tenant_id, usuario_id, familia_id, token_hash, dispositivo_id, expira_em, canal, iniciada_em, ultimo_uso_em)
+         values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [s.id, s.usuario_id, s.familia_id, s.token_hash, s.dispositivo_id, s.expira_em, s.canal ?? 'app', s.iniciada_em ?? null, s.ultimo_uso_em ?? null],
       ));
     },
     async sessaoPorHash(hash) {
       const r = await db.query<Record<string, unknown>>(
-        'select id, usuario_id, familia_id, dispositivo_id, expira_em, usado_em, revogado_em from core.sessao where token_hash = $1 and deleted_at is null',
+        'select id, usuario_id, familia_id, dispositivo_id, expira_em, usado_em, revogado_em, canal, iniciada_em, ultimo_uso_em from core.sessao where token_hash = $1 and deleted_at is null',
         [hash],
       );
       const l = r.rows[0];
@@ -202,7 +224,31 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
         expira_em: data(l.expira_em) as Date,
         usado_em: data(l.usado_em),
         revogado_em: data(l.revogado_em),
+        canal: l.canal === 'web' ? 'web' : 'app',
+        iniciada_em: data(l.iniciada_em),
+        ultimo_uso_em: data(l.ultimo_uso_em),
       };
+    },
+    // T-0211 (🟡1): o último uso é o MAIOR da família (a marca do "Continuar" fica também na linha já rotacionada por uma corrida)
+    async sessaoWebDaFamilia(familiaId) {
+      const r = await db.query<Record<string, unknown>>(
+        `select canal, iniciada_em,
+                (select max(m.ultimo_uso_em) from core.sessao m
+                  where m.familia_id = $1 and m.canal = 'web' and m.revogado_em is null and m.deleted_at is null) as ultimo_uso_em
+           from core.sessao
+          where familia_id = $1 and canal = 'web' and usado_em is null and revogado_em is null and deleted_at is null
+          order by created_at desc limit 1`,
+        [familiaId],
+      );
+      const l = r.rows[0];
+      return l ? { canal: 'web', iniciada_em: data(l.iniciada_em) as Date, ultimo_uso_em: data(l.ultimo_uso_em) as Date } : null;
+    },
+    async marcarUsoDaFamilia(familiaId, agora) {
+      await db.query(
+        `update core.sessao set ultimo_uso_em = greatest($2::timestamptz, iniciada_em, ultimo_uso_em)
+          where familia_id = $1 and canal = 'web' and revogado_em is null and deleted_at is null`,
+        [familiaId, agora],
+      );
     },
     async marcarSessaoUsada(id, agora) {
       await db.query('update core.sessao set usado_em = $2 where id = $1', [id, agora]);
@@ -234,16 +280,17 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
 
 export function repositorioPublicoSql(banco: AcessoBanco): RepositorioPublico {
   return {
-    async tenantPorCodigo(codigo) {
-      // só id e status: nome e fuso do tenant NÃO são lidos antes de a senha ser validada
-      const r = await banco.semTenant((db) => db.query<{ id: string; status: string }>('select id, status from plataforma.tenant_por_codigo($1)', [codigo]));
-      return r.rows[0] ?? null;
-    },
-    async tenantParaExibicao(codigo, tenantId) {
-      // 0052 (T-0122 N5): depois da senha validada, nome e fuso vêm do tenant DA SESSÃO (RLS), não de tenant_por_codigo
-      const r = await banco.comTenant(tenantId, (db) => db.query<{ id: string; nome: string; fuso: string }>('select id, nome, fuso from plataforma.tenant_da_sessao()'));
+    async tenantPorEmail(email) {
+      // só id e status: nome, fuso e o próprio usuário NÃO são lidos antes de a senha ser validada
+      const r = await banco.semTenant((db) => db.query<{ tenant_id: string; status: string }>('select tenant_id, status from plataforma.tenant_por_email($1)', [email]));
       const l = r.rows[0];
-      return l ? { id: l.id, codigo, nome: l.nome, fuso: l.fuso } : null;
+      return l ? { id: l.tenant_id, status: l.status } : null;
+    },
+    async tenantParaExibicao(tenantId) {
+      // 0052 (T-0122 N5): depois da senha validada, código, nome e fuso vêm do tenant DA SESSÃO (RLS)
+      const r = await banco.comTenant(tenantId, (db) => db.query<{ id: string; codigo: string; nome: string; fuso: string }>('select id, codigo, nome, fuso from plataforma.tenant_da_sessao()'));
+      const l = r.rows[0];
+      return l ? { id: l.id, codigo: l.codigo, nome: l.nome, fuso: l.fuso } : null;
     },
   };
 }

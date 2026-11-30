@@ -35,7 +35,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarBancoApp } from '../../../apps/api/src/banco';
 import { criarDespachante } from '../../../apps/api/src/despachante';
-import { A, B, ids, licenca, subirApi, type ApiDeTeste, type Tenant } from '../apoio/api';
+import { A, B, EMAIL_VENDEDOR_A, EMAIL_VENDEDOR_B, ids, licenca, subirApi, type ApiDeTeste, type Tenant } from '../apoio/api';
 
 const P = `T80${randomUUID().slice(0, 4).toUpperCase()}`;
 const V1 = `${P}-V1`;
@@ -266,8 +266,18 @@ describe.skipIf(semBanco())('T-0080 — positivação do mês pelas notas do ERP
       cliente(CLI.c4, '990800000004', V1),
       cliente(CLI.c5, '990800000005', V1),
     ]);
-    await aplicar(erpB, 'vendedor', [vendedor(V1, 'vendedor@exemplo.com.br', 'Vendedor Beta (ERP)')]);
+    // T-0209 (0111, ADR 0078 D5): o e-mail é único entre as empresas; o vendedor Beta tem o próprio
+    await aplicar(erpB, 'vendedor', [vendedor(V1, EMAIL_VENDEDOR_B, 'Vendedor Beta (ERP)')]);
     await aplicar(erpB, 'cliente', [cliente(CLI.b1, '990800000101', V1)]);
+    // e o vendedor com o e-mail de A no lote de B é recusado (VENDEDOR_EMAIL_EM_OUTRA_EMPRESA), sem o e-mail no log; nada criado
+    const recusado = await erpB.enviarLote(erpB.envelope('vendedor', [vendedor('T0209-VX', EMAIL_VENDEDOR_A, 'Vendedor Repetido (ERP)')]));
+    expect(recusado.statusCode, recusado.body).toBe(202);
+    await despachar();
+    const lote = await erpB.consultarLote(LoteAceito.parse(recusado.json()).lote_id);
+    const res = LoteResultado.parse(lote.json());
+    expect(res.erros.map((e) => [e.external_id, e.codigo, e.mensagem])).toEqual([['T0209-VX', 'VENDEDOR_EMAIL_EM_OUTRA_EMPRESA', 'Este e-mail já está em uso em outra empresa. Use outro e-mail.']]);
+    expect(lote.body).not.toContain(EMAIL_VENDEDOR_A);
+    expect(await linhas('select id from core.usuario where external_id = $1', ['T0209-VX'])).toEqual([]);
     const us = await linhas<{ tenant_id: string; id: string }>('select tenant_id, id from core.usuario where external_id = $1 order by tenant_id', [V1]);
     expect(us.map((u) => u.id).sort()).toEqual([A.usuarios.vendedor1, B.usuarios.vendedor].sort());
     expect(await linhas('select id from core.usuario where external_id = $1', [V2])).toEqual([{ id: A.usuarios.vendedor2 }]);

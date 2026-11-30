@@ -29,8 +29,11 @@ import { criarCifraEmail } from '../src/email/cifra';
 import { derivarChaveEmail } from '../src/email/config';
 import { criarServicoEmail } from '../src/email/servico';
 import { describe, expect, it } from 'vitest';
+import type { FastifyServerOptions } from 'fastify';
+import { Writable } from 'node:stream';
 import type pg from 'pg';
 import { createApp } from '../src/app';
+import { opcoesLogger } from '../src/config';
 import { criarBancoPortal, ErroPapelBanco, MARGEM_HORIZONTE_PADRAO_MS, PAPEL_PORTAL, PRAZO_PROVISIONAR_PORTAL_MS } from '../src/banco';
 import type { LicencasTenant } from '../src/licencas';
 import { MODULOS_API } from '../src/modulos';
@@ -124,7 +127,7 @@ const RECEITA_ATIVA: ConsultaCnpjResposta = {
 
 function montar(
   licTenant: Partial<Record<string, LicencasTenant>> = {},
-  op: { semPortal?: boolean; erroProvisionar?: unknown; adminResposta?: string; semEmail?: boolean; erroRedefinir?: unknown; receita?: SituacaoCadastral | 'nao_encontrado' | 'fora'; extrasEmpresa?: Record<string, unknown>; relogio?: () => Date } = {},
+  op: { semPortal?: boolean; erroProvisionar?: unknown; adminResposta?: string; semEmail?: boolean; erroRedefinir?: unknown; receita?: SituacaoCadastral | 'nao_encontrado' | 'fora'; extrasEmpresa?: Record<string, unknown>; relogio?: () => Date; logger?: FastifyServerOptions['logger'] } = {},
 ) {
   const auditoria: LinhaAuditoriaPlataforma[] = [];
   const redefinicoes: EntradaRedefinirSenhaAdmin[] = [];
@@ -208,6 +211,7 @@ function montar(
       consultaCnpj,
       plataforma: fonte,
       ...(op.relogio ? { relogio: op.relogio } : {}),
+      ...(op.logger ? { logger: op.logger } : {}),
       ...(op.semEmail ? {} : { email: criarServicoEmail({ cifra, log: { info: () => undefined, warn: () => undefined, error: () => undefined } }) }),
       licencasTenant: async (t, b) => {
         usos.push({ onde: 'licencasTenant', banco: b });
@@ -519,6 +523,27 @@ describe('T-0093: admin inicial no passo Empresa (RN-CORE-34) com a senha na RN-
     const { app: app2 } = montar({}, { erroProvisionar: Object.assign(new Error('x'), { code: '22023' }) });
     expect((await app2.inject({ method: 'POST', url: '/v1/plataforma/empresas', headers: comSA(null), payload: corpo })).statusCode).toBe(500);
   });
+
+  it('ADR 0078 (D4): admin com e-mail de outra empresa (23505 em usuario_email_global_uk) = 409 com a frase do Core, sem o e-mail', async () => {
+    const detalhe = 'Key (lower(btrim(email)))=(fulana@x.com.br) already exists.';
+    const erro = Object.assign(new Error('duplicate key value violates unique constraint "usuario_email_global_uk"'), { code: '23505', constraint: 'usuario_email_global_uk', detail: detalhe });
+    const linhas: string[] = [];
+    const stream = new Writable({ write: (c: Buffer, _e, feito) => { linhas.push(c.toString()); feito(); } });
+    const { app } = montar({}, { erroProvisionar: erro, logger: { ...opcoesLogger('trace'), stream } });
+    const r = await app.inject({ method: 'POST', url: '/v1/plataforma/empresas', headers: comSA(null), payload: { ...corpo, admin } });
+    expect(linhas.join('')).not.toContain('fulana@x.com.br');
+    expect(linhas.join('')).not.toContain('erro não tratado');
+    expect([r.statusCode, r.json().codigo, r.json().mensagem, r.json().detalhes]).toEqual([
+      409,
+      'USUARIO_EMAIL_EM_OUTRA_EMPRESA',
+      'Este e-mail já está em uso em outra empresa. Use outro e-mail.',
+      { campo: 'admin.email' },
+    ]);
+    expect(r.body).not.toContain('fulana@x.com.br');
+    // outro 23505 (outro índice) segue como erro interno
+    const { app: app2 } = montar({}, { erroProvisionar: Object.assign(new Error('x'), { code: '23505', constraint: 'tenant_codigo_uk' }) });
+    expect((await app2.inject({ method: 'POST', url: '/v1/plataforma/empresas', headers: comSA(null), payload: { ...corpo, admin } })).statusCode).toBe(500);
+  });
 });
 
 describe('GET /v1/plataforma/empresas: plano e teste grátis (0071; RN-PLA-04)', () => {
@@ -677,7 +702,8 @@ describe('super-admin redefine a senha do admin do cliente pelo portal (T-0094 f
     expect(e).toMatchObject({ tenantId: TENANT, usuarioId: ADMIN_ALVO, email: EMAIL_ALVO, emailId: EMAIL_ID, senhaHash: expect.stringMatching(/^\$argon2id\$/) });
     expect(e.carga.toString('latin1')).not.toContain('Tmp#Senha2026x');
     const carga = cifra.decifrar(e.carga, { id: EMAIL_ID, tenant_id: TENANT, modelo: 'nova_senha' });
-    expect(carga).toMatchObject({ para: EMAIL_ALVO, dados: { senha: 'Tmp#Senha2026x', motivo: 'redefinida', redefinida_por: 'macuxi', validade_horas: 72, apps: ['web'], codigo_empresa: 'cliente-x' } });
+    expect(carga).toMatchObject({ para: EMAIL_ALVO, dados: { senha: 'Tmp#Senha2026x', motivo: 'redefinida', redefinida_por: 'macuxi', validade_horas: 72, apps: ['web'] } });
+    expect((carga as { dados: Record<string, unknown> }).dados).not.toHaveProperty('codigo_empresa'); // ADR 0078
     expect(auditoria.at(-1)).toMatchObject({ ator_tipo: 'super_admin', tenant_id: TENANT, rota: '/v1/plataforma/empresas/:tenant_id/admins/:usuario_id/redefinir-senha', status: 200 });
     expect(JSON.stringify(auditoria)).not.toContain(EMAIL_ALVO);
   });

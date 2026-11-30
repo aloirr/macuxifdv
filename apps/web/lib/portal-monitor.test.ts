@@ -139,6 +139,7 @@ describe('monitor falso', () => {
       ultimo_sinal_em: null,
       saude: 'desativado',
       chave: null,
+      chave_copiavel: false,
       criado_em: '2026-11-14T12:00:00.000Z',
     };
     const lista = [erp];

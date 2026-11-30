@@ -9,13 +9,14 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { cx, formatTime, LoadingBlock, Panel } from '@macuxi/ui/web';
+import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB, RodapeLegal } from '@macuxi/ui/web';
 
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
+import { VigiaDeSessao } from '@/components/vigia-sessao';
 import { identidadeDoPortal } from '@/lib/menu-usuario';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
-import { houveUsoRecente, MODO_PORTAL_FALSO, registrarUso, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
+import { MODO_PORTAL_FALSO, PORTA_DA_SESSAO_PORTAL, rastreadorDoPortal, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
 import { CAMINHO_DIAGNOSTICOS } from '@/lib/portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from '@/lib/portal-frases-carga';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal } from '@/lib/portal';
@@ -25,11 +26,12 @@ import {
   CAMINHO_ESCOLHER_EMPRESA,
   destinoDaSessao,
   ehTimeMacuxi,
+  encerrarSessaoPortal,
   estadoDaSessao,
+  fimPeloRelogioDoPortal,
   guardarRetornoPortal,
   lerDesvioPortal,
   lerSessaoPortal,
-  limparSessaoPortal,
   podeTrocarDeEmpresa,
   retirarDesvioPortal,
   retirarSaidaPedida,
@@ -104,17 +106,33 @@ export function AvisoModoFalso() {
   );
 }
 
-/** Tela estreita (entrar, escolha a empresa). */
-export function MolduraEstreita({ children, testId }: { children: ReactNode; testId: string }) {
+/**
+ * Tela estreita (entrar, escolha a empresa). T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé
+ * fica no pé (`mt-auto`). Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
+ * (`RESERVA_DA_BARRA_WEB`), fora do cartão.
+ */
+export function MolduraEstreita({
+  children,
+  testId,
+  rodapeLegal = false,
+  comBarraDeAcoes = false,
+}: {
+  children: ReactNode;
+  testId: string;
+  rodapeLegal?: boolean;
+  comBarraDeAcoes?: boolean;
+}) {
+  const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16';
   return (
-    <div className="min-h-screen bg-ground">
+    <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
-      <div data-testid={testId} className="flex flex-col items-center px-4 py-10 sm:py-16">
+      <div data-testid={testId} className={cx('flex flex-col items-center px-4 pt-10 sm:pt-16', fim, rodapeLegal && 'flex-1')}>
         <div className="flex w-full max-w-[440px] flex-col gap-5">
           <Marca />
           {/* cartão branco: hierarquia e contraste dos links (accent sobre o fundo dá 4,2:1; sobre branco, 4,6:1; R-20261106-023316 🟡 9) */}
           <div className="rounded-2xl border border-line bg-surface p-5">{children}</div>
         </div>
+        {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" />}
       </div>
     </div>
   );
@@ -143,8 +161,9 @@ export function useTimeMacuxi(): boolean | null {
 const CHECAR_MS = 30_000;
 
 /**
- * Guarda das páginas internas: sem sessão (ou vencida) → `/config/entrar`. Com uso recente, renova o token antes do fim; sem uso, deixa
- * vencer (o próximo clique leva ao login). Conta o uso por clique e tecla.
+ * Guarda das páginas internas: sem sessão (ou vencida) → `/config/entrar`. Renova o token de 15 min antes do fim, em segundo
+ * plano (o `renovar` não conta como uso; ADR 0079 D5): quem encerra a sessão sem uso é o servidor (60 min sem uso ou o teto).
+ * T-0211: o `VigiaDeSessao` conta o uso por clique e tecla e mostra o aviso "Sua sessão vai expirar".
  */
 export function GuardaPortal({ children }: { children: ReactNode }) {
   const sessao = useSessaoPortal();
@@ -161,7 +180,7 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
     if (!sessao || estadoDaSessao(sessao, Date.now()) === 'expirada') {
       // "Sair" não guarda volta nem aviso; o resto volta para esta página (com o #aba) depois do login (R-20261106-023316 🟡 10)
       if (!retirarSaidaPedida()) guardarRetornoPortal({ caminho: `${window.location.pathname}${window.location.hash}`, sessaoTerminou: teveSessao.current || sessao !== null });
-      if (sessao) limparSessaoPortal();
+      if (sessao) encerrarSessaoPortal(fimPeloRelogioDoPortal(sessao, Date.now()));
       router.replace(ENTRADA_DO_PORTAL);
     }
   }, [sessao, router]);
@@ -175,21 +194,14 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
   }, [desvio, router]);
 
   useEffect(() => {
-    const uso = () => registrarUso();
-    window.addEventListener('pointerdown', uso);
-    window.addEventListener('keydown', uso);
-    // timer-permitido: relógio local da sessão do portal (lê o sessionStorage); rede só para renovar o token perto do fim e com uso
+    // timer-permitido: relógio local da sessão do portal (lê o sessionStorage); rede só para renovar o token perto do fim
     const t = window.setInterval(() => {
       const s = lerSessaoPortal();
       const estado = estadoDaSessao(s, Date.now());
-      if (estado === 'expirada') limparSessaoPortal();
-      else if (estado === 'renovar' && houveUsoRecente()) void renovarSessaoPortal();
+      if (estado === 'expirada') encerrarSessaoPortal(fimPeloRelogioDoPortal(s, Date.now()));
+      else if (estado === 'renovar') void renovarSessaoPortal();
     }, CHECAR_MS);
-    return () => {
-      window.removeEventListener('pointerdown', uso);
-      window.removeEventListener('keydown', uso);
-      window.clearInterval(t);
-    };
+    return () => window.clearInterval(t);
   }, []);
 
   if (sessao === undefined || vencida) {
@@ -200,7 +212,12 @@ export function GuardaPortal({ children }: { children: ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <VigiaDeSessao porta={PORTA_DA_SESSAO_PORTAL} rastreador={rastreadorDoPortal} />
+      {children}
+    </>
+  );
 }
 
 /**

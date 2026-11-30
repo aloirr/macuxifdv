@@ -205,15 +205,15 @@ describe.skipIf(semBanco())('0004 sessão, aparelho e tentativas de login', () =
     it('login: usuário por e-mail, tentativas, login ok, aparelho e sessão rotativa', async () => {
       await emTransacao(app, A.tenantId, async () => {
         const r = repositorioTenantSql(cliente(app));
-        const u = await r.usuarioPorEmail(DOIS_TENANTS.emailRepetido.toUpperCase());
+        const u = await r.usuarioPorEmail(DOIS_TENANTS.emailVendedor.toUpperCase());
         expect(u).toMatchObject({ id: A.usuarios.vendedor1, perfil: 'vendedor', tentativas_falhas: 0, bloqueio_ate: null, bloqueado_em: null });
         expect(u?.senha_hash?.startsWith('$argon2id$')).toBe(true);
 
         const ate = new Date(Date.now() + 15 * 60_000); // relógio real: bloqueio_ate e expira_em comparáveis ao now() do banco (T-0042)
         await r.gravarTentativas(A.usuarios.vendedor1, 5, ate);
-        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailRepetido)).toMatchObject({ tentativas_falhas: 5, bloqueio_ate: ate });
+        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailVendedor)).toMatchObject({ tentativas_falhas: 5, bloqueio_ate: ate });
         await r.registrarLoginOk(A.usuarios.vendedor1, new Date(Date.now() + 20 * 60_000));
-        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailRepetido)).toMatchObject({ tentativas_falhas: 0, bloqueio_ate: null });
+        expect(await r.usuarioPorEmail(DOIS_TENANTS.emailVendedor)).toMatchObject({ tentativas_falhas: 0, bloqueio_ate: null });
         expect(await r.usuarioAtual(A.usuarios.vendedor1)).toMatchObject({ id: A.usuarios.vendedor1, perfil: 'vendedor', ativo: true });
         expect(await r.usuarioAtual(B.usuarios.vendedor)).toBeNull();
 
@@ -277,11 +277,13 @@ describe.skipIf(semBanco())('0004 sessão, aparelho e tentativas de login', () =
       });
     });
 
-    it('público: tenant_por_codigo sem contexto (id e status antes da senha; nome e fuso depois, pela tenant_da_sessao da 0052)', async () => {
+    it('público: tenant_por_email sem contexto (id e status antes da senha; nome e fuso depois, pela tenant_da_sessao da 0052)', async () => {
       const acesso = { semTenant: async (fn: (db: ClienteBanco) => Promise<unknown>) => fn(cliente(app)) } as unknown as AcessoBanco;
       const p = repositorioPublicoSql(acesso);
-      expect(await p.tenantPorCodigo('alfa')).toEqual({ id: A.tenantId, status: 'ativo' });
-      expect(await p.tenantPorCodigo('nao-existe')).toBeNull();
+      // 0111 (ADR 0078, D2): o e-mail aponta uma empresa só; caixa e espaços não importam
+      expect(await p.tenantPorEmail(` ${DOIS_TENANTS.emailVendedor.toUpperCase()} `)).toEqual({ id: A.tenantId, status: 'ativo' });
+      expect(await p.tenantPorEmail(DOIS_TENANTS.emailVendedorB)).toEqual({ id: B.tenantId, status: 'ativo' });
+      expect(await p.tenantPorEmail('nao-existe@exemplo.com.br')).toBeNull();
       // 0052 (T-0122 N5): nome e fuso só depois da senha, no contexto do tenant (tenant-por-codigo-minimo.test.ts)
       const exibicao = await emTransacao(app, B.tenantId, () => app.query('select id, codigo, nome, fuso from plataforma.tenant_da_sessao()'));
       expect(exibicao.rows).toEqual([{ id: B.tenantId, codigo: 'beta', nome: 'Comercial Beta', fuso: B.fuso }]);
