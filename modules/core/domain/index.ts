@@ -86,3 +86,4 @@ export * from './pre-cadastro-campos';
 export * from './hierarquia-superior';
 export * from './carteira-movimento';
 export * from './hierarquia-erp';
+export * from './comunicados';
