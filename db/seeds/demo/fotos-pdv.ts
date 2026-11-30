@@ -112,6 +112,8 @@ export async function gravarDemoFotosPdv(
   n += await gravarLinhas(admin, 'core.foto_tipo', tipos);
   // situacao preservada: arquivo que já recebeu os bytes (PUT /v1/arquivos/:id) não volta a 'aguardando' na recarga
   n += await gravarLinhas(admin, 'plataforma.arquivo', d.arquivos.filter((a) => arquivosDasFotos.has(String(a.id))), { preservar: ['situacao'] });
-  n += await gravarLinhas(admin, 'core.cliente_foto', fotos);
+  // 0110 (T-0200, RN-CORE-81): a foto da demo é a única do item, logo a vigente (cliente_foto_vigente_uk)
+  const comVigente = (await admin.query("select 1 from information_schema.columns where table_schema = 'core' and table_name = 'cliente_foto' and column_name = 'vigente'")).rowCount;
+  n += await gravarLinhas(admin, 'core.cliente_foto', comVigente ? fotos.map((f) => ({ ...f, vigente: true })) : fotos);
   return n;
 }

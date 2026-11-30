@@ -307,6 +307,14 @@ Dono: `banco-dados`. Pacote `@macuxi/db` em `db/`. Postgres 16 + pgvector via Do
 > contagem em lista) e a prévia `plataforma.zerar_previa` (contada pelo worker, fora do pool do portal); 4 `sa_*` do portal (42 no
 > total) e 6 funções do worker, com teto de 3 vezes. A `excluir_tenant` fica como na 0032. Detalhes no
 > [plataforma.md](plataforma.md) e no [rls.md](rls.md); teste `db/testes/empresa-zerar.db.test.ts`.
+>
+> **2026-11-30 (v1.0.44, T-0200, RN-CORE-81; fotos do cliente: até 3 por item no BKO, só a última no app):**
+> `0110_core_cliente_foto_tres` (em cima da 0109; aditiva): `core.cliente_foto.vigente` (backfill = a viva; uma vigente por item
+> no `cliente_foto_vigente_uk`, que passa a filtrar `vigente`; CHECK `cliente_foto_vigente_viva`; índice `cliente_foto_item_ix`;
+> gatilhos que desligam a vigente ao apagar e a religam ao restaurar, para o "zerar dados" da 0100),
+> `plataforma.arquivo.bytes_removidos_em` com o índice `arquivo_descartado_ix` e as funções `arquivos_descartados` e
+> `marcar_bytes_removidos` (só o `macuxi_worker`, só fotos do cliente). O down aborta com mais de uma viva no item. Detalhes no
+> [core.md](core.md) e no [plataforma.md](plataforma.md); teste `db/testes/foto-pdv.test.ts`.
 
 ## Windows: subir, derrubar e recriar o banco de teste (5 passos)
 1. **Abra o Docker Desktop** e espere "Engine running". No Git Bash, se `docker` não for encontrado:

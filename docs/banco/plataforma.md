@@ -212,6 +212,28 @@ tenant é mantido). As chaves antigas `raio_checkin_m` / `base_apuracao_metas` d
 situacao = 'aguardando'` (monitor de fotos que não chegaram); `(tenant_id, cliente_id)`; único `(tenant_id, id)` (alvo de FK).
 Os bytes NUNCA ficam no banco (porta `ArmazenamentoArquivos`); o down da 0005 deixa os bytes órfãos.
 
+### 0110 — bytes removidos da foto do cliente descartada (`0110_core_cliente_foto_tres`; T-0200, RN-CORE-81)
+Desenho `docs/desenho/fotos-cliente.md` §3 e §4. Quando a 4ª foto de um item do cliente entra, a mais antiga é excluída e o
+arquivo dela é **descartado** (`deleted_at`, pela API na mesma transação); o worker remove os bytes depois do commit.
+
+| Coluna nova | Tipo | Regra |
+|---|---|---|
+| bytes_removidos_em | timestamptz | nulo = bytes ainda na guarda; o worker grava depois de remover o original e a miniatura |
+
+- Índice parcial `arquivo_descartado_ix (deleted_at, id) where deleted_at is not null and bytes_removidos_em is null and
+  chave_armazenamento is not null`: a fila do expurgo, entre todos os tenants, mais antigos primeiro.
+- Funções do worker (SECURITY DEFINER, `search_path = pg_catalog, plataforma, pg_temp`, EXECUTE só ao `macuxi_worker`; o
+  `macuxi_worker` continua sem grant na tabela). Nesta versão **só** `modulo = 'core'`, `finalidade = 'pdv'` e
+  `entidade = 'cliente_foto'` (os outros arquivos não mudam; outro uso pede ADR, desenho §9):
+  - `plataforma.arquivos_descartados(p_limite integer) returns table (id uuid, tenant_id uuid, chave text)`: descartados com
+    bytes na guarda, por `(deleted_at, id)`; `p_limite` 1..1000 (fora = 22023).
+  - `plataforma.marcar_bytes_removidos(p_ids uuid[]) returns integer`: grava `bytes_removidos_em = now()` nos ids ainda na
+    fila (mesmo filtro); devolve quantos marcou; idempotente (de novo = 0). Nulo ou mais de 1000 ids = 22023.
+- A conferência no fim do up aborta (42501) se o `macuxi_app`, o `macuxi_portal` ou o `macuxi_leitura` puderem executar.
+- **Volta**: saem as 2 funções, o índice e `bytes_removidos_em` (a data da remoção se perde; os descartados seguem com
+  `deleted_at`). O down da 0110 aborta antes se algum item de foto do cliente tiver mais de uma viva ([core.md](core.md), "0110").
+  Teste: `db/testes/foto-pdv.test.ts`.
+
 ## Super-admin de plataforma (0035, T-0087, ADR 0029) — fora dos tenants, só por função
 Migração `0035_plataforma_super_admin` (volta: `.down.sql`, APAGA as 4 tabelas com a auditoria e devolve a `provisionar_tenant`
 da 0029). Drizzle: `superAdmin`, `superAdminDesafio`, `superAdminSessao`, `auditoriaPlataforma` em `db/esquema/plataforma.ts`

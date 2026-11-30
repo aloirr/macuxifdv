@@ -8,6 +8,12 @@
  * - plataforma.arquivo.perfis_leitura: nula ou 1..7 PERFIS sem nulo;
  * - a consulta do pull devolve arquivo_id NULO para tipo sensível.
  * Banco: papel de APLICAÇÃO sobre a fixture dois-tenants (ROLLBACK); up/down com dados num banco efêmero (CI).
+ *
+ * 0110 — até 3 fotos por item (T-0200, RN-CORE-81; desenho docs/desenho/fotos-cliente.md §3 e §10 linha 2):
+ * - core.cliente_foto.vigente: backfill = a viva; uma vigente por item (23505), vivas não vigentes livres; vigente apagada = 23514;
+ * - plataforma.arquivo.bytes_removidos_em e as funções arquivos_descartados/marcar_bytes_removidos, só do macuxi_worker e só das
+ *   fotos do cliente (core/pdv/cliente_foto);
+ * - RLS entre tenants nas colunas novas; down aborta com 2 vivas no item e, sem elas, volta ao catálogo da 0109.
  */
 import pg from 'pg';
 import { getTableConfig } from 'drizzle-orm/pg-core';
@@ -20,15 +26,19 @@ import { comAdmin, criarBancoDeTeste, type BancoDeTeste } from '../src/banco-tes
 import { idFotoTipoFachada } from '../src/ids';
 import { lerMigracoes, migrarDown, migrarUp } from '../src/migrador';
 import { banco, semBanco } from './estado';
-import { emTransacao, erroDe, retratoDoCatalogo } from './util';
+import { comoPapel, emTransacao, erroDe, retratoDoCatalogo } from './util';
 
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
 const FA = FOTOS_PDV_FIXTURE.A;
 const migracoes = lerMigracoes();
 const m57 = migracoes.find((m) => m.versao === '0057')!;
+const m110 = migracoes.find((m) => m.versao === '0110')!;
 const semComentarios = (sql: string) => sql.replace(/--.*$/gm, '');
 const up = semComentarios(m57.up);
+const up110 = semComentarios(m110.up);
+const down110 = semComentarios(m110.down);
+const FUNCOES_0110 = ['plataforma.arquivos_descartados(integer)', 'plataforma.marcar_bytes_removidos(uuid[])'] as const;
 
 /**
  * Consulta de referência do pull de `cliente_foto` (docs/banco/core.md, "0057"): arquivo_id NULO quando o tipo é sensível.
@@ -71,13 +81,16 @@ describe('0057 fotos do PDV (estático)', () => {
     expect(getTableConfig(nuvemCore.fotoTipo).columns.map((c) => c.name).sort()).toEqual(
       ['id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'external_id', 'nome', 'obrigatorio', 'sensivel', 'fachada', 'ordem', 'ativo'].sort(),
     );
-    expect(getTableConfig(nuvemCore.clienteFoto).columns.map((c) => c.name).sort()).toEqual(
+    // 0110: vigente entra no espelho pelo modulo-core (COLUNAS_SEM_ESPELHO_DRIZZLE até lá)
+    expect(getTableConfig(nuvemCore.clienteFoto).columns.map((c) => c.name).filter((c) => c !== 'vigente').sort()).toEqual(
       ['id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'external_id', 'cliente_id', 'foto_tipo_id', 'arquivo_id', 'origem', 'enviado_por', 'tirada_em'].sort(),
     );
     const ina = getTableConfig(nuvemCore.cliente).columns.find((c) => c.name === 'inativado_em');
     expect([ina?.getSQLType(), ina?.notNull]).toEqual(['timestamp with time zone', false]);
     const pl = getTableConfig(esquemaPlataforma.arquivo).columns.find((c) => c.name === 'perfis_leitura');
     expect([pl?.getSQLType(), pl?.notNull]).toEqual(['text[]', false]);
+    const br = getTableConfig(esquemaPlataforma.arquivo).columns.find((c) => c.name === 'bytes_removidos_em');
+    expect([br?.getSQLType(), br?.notNull]).toEqual(['timestamp with time zone', false]);
   });
 
   it('fixture: a Fachada é a do gatilho (idFotoTipoFachada)', () => {
@@ -127,25 +140,46 @@ describe.skipIf(semBanco())('0057 fotos do PDV (banco, papel de aplicação)', (
     });
   });
 
-  it('cliente_foto: segunda viva do mesmo tipo = 23505; substituir (apaga a antiga e grava a nova) passa; origem inválida = 23514; arquivo repetido = 23505', async () => {
+  it('cliente_foto (0110): segunda VIGENTE do item = 23505; viva não vigente passa; vigente apagada = 23514; apagar desliga a vigente; origem inválida = 23514; arquivo repetido = 23505', async () => {
     await emTransacao(app, A.tenantId, async () => {
-      const nova = (id: string, arquivo: string, origem = 'camera') =>
-        q('insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por) values ($1, $2, $3, $4, $5, $6, $7)', [
-          id, A.tenantId, A.clientes.c1, FA.tipos.fachada, arquivo, origem, A.usuarios.supervisor,
+      const nova = (id: string, arquivo: string, vigente: boolean, origem = 'camera') =>
+        q('insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por, vigente) values ($1, $2, $3, $4, $5, $6, $7, $8)', [
+          id, A.tenantId, A.clientes.c1, FA.tipos.fachada, arquivo, origem, A.usuarios.supervisor, vigente,
         ]);
       const id1 = 'aaaaaaaa-000c-4000-8000-000000000901';
       const arq1 = 'aaaaaaaa-002c-4000-8000-000000000901';
+      // a da fixture é a vigente do item
+      expect((await q('select vigente from core.cliente_foto where id = $1', [FA.fotos.c1Fachada])).rows).toEqual([{ vigente: true }]);
       await q('savepoint s');
-      expect(await erroDe(nova(id1, arq1))).toMatchObject({ code: '23505', message: expect.stringContaining('cliente_foto_vigente_uk') });
+      expect(await erroDe(nova(id1, arq1, true))).toMatchObject({ code: '23505', message: expect.stringContaining('cliente_foto_vigente_uk') });
       await q('rollback to savepoint s');
-      await q('update core.cliente_foto set deleted_at = now() where id = $1', [FA.fotos.c1Fachada]);
-      await nova(id1, arq1);
-      for (const [args, code] of [[['aaaaaaaa-000c-4000-8000-000000000902', 'aaaaaaaa-002c-4000-8000-000000000902', 'scanner'], '23514'], [['aaaaaaaa-000c-4000-8000-000000000903', FA.arquivos.c1Fachada], '23505']] as const) {
-        await q('update core.cliente_foto set deleted_at = now() where id = $1', [id1]);
+      // até 3 vivas (RN-CORE-81, limite da API): a nova entra não vigente e a troca da vigente segue a ordem do desenho §5.1
+      await nova(id1, arq1, false);
+      await q('update core.cliente_foto set vigente = false where id = $1', [FA.fotos.c1Fachada]);
+      await q('update core.cliente_foto set vigente = true where id = $1', [id1]);
+      const vivas = await q('select id, vigente from core.cliente_foto where cliente_id = $1 and foto_tipo_id = $2 and deleted_at is null order by id', [A.clientes.c1, FA.tipos.fachada]);
+      expect(vivas.rows).toEqual([
+        { id: FA.fotos.c1Fachada, vigente: false },
+        { id: id1, vigente: true },
+      ]);
+      await q("insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por, deleted_at) values ('aaaaaaaa-000c-4000-8000-000000000905', $1, $2, $3, 'aaaaaaaa-002c-4000-8000-000000000905', 'camera', $4, now())", [
+        A.tenantId, A.clientes.c1, FA.tipos.fachada, A.usuarios.supervisor,
+      ]);
+      for (const [sql, p, code, nome] of [
+        ['update core.cliente_foto set vigente = true where id = $1', ['aaaaaaaa-000c-4000-8000-000000000905'], '23514', 'cliente_foto_vigente_viva'],
+        ["insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por, vigente, deleted_at) values ('aaaaaaaa-000c-4000-8000-000000000904', $1, $2, $3, 'aaaaaaaa-002c-4000-8000-000000000904', 'camera', $4, true, now())", [A.tenantId, A.clientes.c1, FA.tipos.cnh, A.usuarios.supervisor], '23514', 'cliente_foto_vigente_viva'],
+        ["insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por) values ('aaaaaaaa-000c-4000-8000-000000000902', $1, $2, $3, 'aaaaaaaa-002c-4000-8000-000000000902', 'scanner', $4)", [A.tenantId, A.clientes.c1, FA.tipos.fachada, A.usuarios.supervisor], '23514', 'cliente_foto_origem_valida'],
+        ["insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, origem, enviado_por) values ('aaaaaaaa-000c-4000-8000-000000000903', $1, $2, $3, $4, 'camera', $5)", [A.tenantId, A.clientes.c1, FA.tipos.fachada, FA.arquivos.c1Fachada, A.usuarios.supervisor], '23505', 'cliente_foto_arquivo_uk'],
+      ] as const) {
         await q('savepoint s');
-        expect(await erroDe(nova(...(args as unknown as [string, string, string?])))).toMatchObject({ code });
+        expect(await erroDe(q(sql, [...p])), nome).toMatchObject({ code, message: expect.stringContaining(nome) });
         await q('rollback to savepoint s');
       }
+      // apagar a não vigente (a 4ª exclui a mais antiga) passa
+      expect((await q('update core.cliente_foto set deleted_at = now() where id = $1 and not vigente', [FA.fotos.c1Fachada])).rowCount).toBe(1);
+      // apagar só com deleted_at (o "zerar dados" da 0100, o push de antes da T-0200) desliga a vigente (gatilho), sem 23514
+      await q('update core.cliente_foto set deleted_at = now() where id = $1', [id1]);
+      expect((await q('select vigente from core.cliente_foto where id = $1', [id1])).rows).toEqual([{ vigente: false }]);
     });
   });
 
@@ -193,6 +227,11 @@ describe.skipIf(semBanco())('0057 fotos do PDV (banco, papel de aplicação)', (
   it('vazamento: B não vê nem altera tipos e fotos de A', async () => {
     await emTransacao(app, B.tenantId, async () => {
       expect((await q('select id from core.cliente_foto where id = $1', [FA.fotos.c1Cnh])).rowCount).toBe(0);
+      // 0110: as colunas novas herdam o RLS (B não lê nem muda vigente nem bytes_removidos_em de A)
+      expect((await q('select vigente from core.cliente_foto where id = $1', [FA.fotos.c1Fachada])).rowCount).toBe(0);
+      expect((await q('update core.cliente_foto set vigente = false where id = $1', [FA.fotos.c1Fachada])).rowCount).toBe(0);
+      expect((await q('select bytes_removidos_em from plataforma.arquivo where id = $1', [FA.arquivos.c1Fachada])).rowCount).toBe(0);
+      expect((await q('update plataforma.arquivo set bytes_removidos_em = now() where id = $1', [FA.arquivos.c1Fachada])).rowCount).toBe(0);
       expect((await q('update core.foto_tipo set nome = $2 where id = $1', [FA.tipos.cnh, 'X'])).rowCount).toBe(0);
     });
   });
@@ -213,7 +252,7 @@ describe.skipIf(semBanco())('0057 fotos do PDV (banco, papel de aplicação)', (
       const plano = (await q(`explain select id from core.cliente_foto where tenant_id = '${A.tenantId}' and cliente_id = '${A.clientes.c1}'`)).rows
         .map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN'])
         .join('\n');
-      expect(plano).toMatch(/cliente_foto_(cliente_ix|vigente_uk)/);
+      expect(plano).toMatch(/cliente_foto_(cliente_ix|vigente_uk|item_ix)/);
     });
   });
 });
@@ -245,6 +284,289 @@ describe.skipIf(semBanco())('0057 up/down com dados (banco efêmero)', () => {
       expect(await retratoDoCatalogo(c)).toEqual(antes);
       await migrarUp(c, { ate: '0057' });
       expect(await retratoDoCatalogo(c)).toEqual(depois);
+    });
+  });
+});
+
+describe('0110 até 3 fotos por item (estático)', () => {
+  it('nome e posição: 0110_core_cliente_foto_tres logo depois da 0109', () => {
+    const nomes = migracoes.map((m) => `${m.versao}_${m.nome}`);
+    expect(nomes[nomes.indexOf('0109_plataforma_perfis_leitura_concessao') + 1]).toBe('0110_core_cliente_foto_tres');
+  });
+
+  it('cliente_foto: vigente com backfill da viva, índice único só da vigente viva, CHECK e índice do item', () => {
+    expect(up110).toContain('alter table core.cliente_foto add column vigente boolean not null default false;');
+    expect(up110).toContain('update core.cliente_foto set vigente = true where deleted_at is null;');
+    expect(up110).toContain('drop index core.cliente_foto_vigente_uk;');
+    expect(up110).toContain('create unique index cliente_foto_vigente_uk on core.cliente_foto (tenant_id, cliente_id, foto_tipo_id) where vigente and deleted_at is null;');
+    expect(up110).toContain('add constraint cliente_foto_vigente_viva check (not vigente or deleted_at is null);');
+    expect(up110).toContain('create index cliente_foto_item_ix on core.cliente_foto (tenant_id, cliente_id, foto_tipo_id) where deleted_at is null;');
+    // o limite de 3 é do domínio (RN-CORE-81), não de gatilho: os 2 gatilhos só cuidam da vigente ao apagar e ao restaurar
+    expect([...up110.matchAll(/create trigger ([a-z_]+)/g)].map((m) => m[1])).toEqual(['cliente_foto_desligar_vigente', 'cliente_foto_religar_vigente']);
+    expect(up110).toMatch(/before update of deleted_at on core\.cliente_foto\s+for each row when \(old\.deleted_at is null and new\.deleted_at is not null and new\.vigente\)/);
+  });
+
+  it('arquivo: bytes_removidos_em, índice parcial e as 2 funções SECURITY DEFINER só do worker, só das fotos do cliente', () => {
+    expect(up110).toContain('alter table plataforma.arquivo add column bytes_removidos_em timestamptz;');
+    expect(up110).toMatch(/create index arquivo_descartado_ix on plataforma\.arquivo \(deleted_at, id\)\s+where deleted_at is not null and bytes_removidos_em is null and chave_armazenamento is not null;/);
+    for (const f of FUNCOES_0110) {
+      expect(up110).toContain(`revoke all on function ${f} from public;`);
+      expect(up110).toContain(`grant execute on function ${f} to macuxi_worker;`);
+    }
+    expect([...up110.matchAll(/security definer\s+set search_path = pg_catalog, plataforma, pg_temp/g)]).toHaveLength(2);
+    expect([...up110.matchAll(/and a\.modulo = 'core' and a\.finalidade = 'pdv' and a\.entidade = 'cliente_foto'/g)]).toHaveLength(2);
+    expect(up110).not.toMatch(/to macuxi_(app|portal|leitura)/);
+    expect(up110).not.toMatch(/sa_/);
+  });
+
+  it('down: aborta com mais de uma viva no item e desfaz tudo o que o up cria', () => {
+    expect(down110).toMatch(/having count\(\*\) > 1/);
+    expect(down110).toContain("using errcode = '23505'");
+    for (const trecho of [
+      'drop function if exists plataforma.marcar_bytes_removidos(uuid[]);',
+      'drop function if exists plataforma.arquivos_descartados(integer);',
+      'drop index if exists plataforma.arquivo_descartado_ix;',
+      'alter table plataforma.arquivo drop column if exists bytes_removidos_em;',
+      'drop trigger if exists cliente_foto_religar_vigente on core.cliente_foto;',
+      'drop function if exists core.cliente_foto_religar_vigente();',
+      'drop trigger if exists cliente_foto_desligar_vigente on core.cliente_foto;',
+      'drop function if exists core.cliente_foto_desligar_vigente();',
+      'drop index if exists core.cliente_foto_item_ix;',
+      'alter table core.cliente_foto drop constraint if exists cliente_foto_vigente_viva;',
+      'create unique index cliente_foto_vigente_uk on core.cliente_foto (tenant_id, cliente_id, foto_tipo_id) where deleted_at is null;',
+      'alter table core.cliente_foto drop column if exists vigente;',
+    ]) {
+      expect(down110).toContain(trecho);
+    }
+  });
+});
+
+describe.skipIf(semBanco())('0110 até 3 fotos por item (banco)', () => {
+  it('funções do expurgo dos bytes: EXECUTE só ao macuxi_worker (nem app, nem portal, nem leitura, nem public)', async () => {
+    const admin = new pg.Client({ connectionString: banco().urlAdmin });
+    await admin.connect();
+    try {
+      for (const f of FUNCOES_0110) {
+        const r = await admin.query<{ papel: string; pode: boolean }>(
+          "select p as papel, has_function_privilege(p, $1, 'execute') as pode from unnest(array['macuxi_worker', 'macuxi_app', 'macuxi_portal', 'macuxi_leitura']) p",
+          [f],
+        );
+        expect(r.rows, f).toEqual([
+          { papel: 'macuxi_worker', pode: true },
+          { papel: 'macuxi_app', pode: false },
+          { papel: 'macuxi_portal', pode: false },
+          { papel: 'macuxi_leitura', pode: false },
+        ]);
+        const pub = await admin.query<{ n: number }>(
+          "select count(*)::int as n from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = $1::regprocedure and a.grantee = 0",
+          [f],
+        );
+        expect(pub.rows[0]!.n, `${f}: public`).toBe(0);
+      }
+    } finally {
+      await admin.end();
+    }
+  });
+
+  it('o app chamando as funções = 42501', async () => {
+    const app = new pg.Client({ connectionString: banco().urlApp });
+    await app.connect();
+    try {
+      await emTransacao(app, A.tenantId, async () => {
+        for (const sql of ['select * from plataforma.arquivos_descartados(10)', "select plataforma.marcar_bytes_removidos('{}'::uuid[])"]) {
+          await app.query('savepoint s');
+          expect(await erroDe(app.query(sql)), sql).toMatchObject({ code: '42501' });
+          await app.query('rollback to savepoint s');
+        }
+      });
+    } finally {
+      await app.end();
+    }
+  });
+});
+
+describe.skipIf(semBanco())('0110 up/down com dados e funções do worker (banco efêmero)', () => {
+  let b: BancoDeTeste;
+  const T1 = 'cccccccc-0000-4000-8000-000000000110';
+  const T2 = 'cccccccc-0000-4000-8000-000000000210';
+  const U1 = 'cccccccc-0001-4000-8000-000000000110';
+  const U2 = 'cccccccc-0001-4000-8000-000000000210';
+  const C1 = 'cccccccc-0004-4000-8000-000000000110';
+  const C2 = 'cccccccc-0004-4000-8000-000000000210';
+  const TIPO_DOC = 'cccccccc-0005-4000-8000-000000000110';
+  const F = (n: number) => `cccccccc-000c-4000-8000-${String(n).padStart(12, '0')}`;
+  const ARQ = (n: number) => `cccccccc-002c-4000-8000-${String(n).padStart(12, '0')}`;
+  beforeAll(async () => {
+    b = await criarBancoDeTeste({ migrar: false });
+  });
+  afterAll(async () => {
+    await b?.apagar();
+  });
+
+  /** Base na 0109: 2 tenants, usuário e cliente em cada, um tipo documento em T1. */
+  async function base(c: pg.ClientBase): Promise<void> {
+    for (const [t, cod] of [[T1, 'fotos110a'], [T2, 'fotos110b']] as const) await c.query('insert into plataforma.tenant (id, codigo, nome) values ($1, $2, $2)', [t, cod]);
+    await c.query(
+      "insert into core.usuario (id, tenant_id, nome, email, perfil) values ($1, $2, 'Usuária Teste', 'u1f110@exemplo.com.br', 'vendedor'), ($3, $4, 'Usuária Teste', 'u2f110@exemplo.com.br', 'vendedor')",
+      [U1, T1, U2, T2],
+    );
+    await c.query("insert into core.cliente (id, tenant_id, razao_social) values ($1, $2, 'Cliente Teste'), ($3, $4, 'Cliente Teste')", [C1, T1, C2, T2]);
+    await c.query("insert into core.foto_tipo (id, tenant_id, nome, sensivel) values ($1, $2, 'Documento Teste', true)", [TIPO_DOC, T1]);
+  }
+  const foto = (c: pg.ClientBase, n: number, t: string, cliente: string, tipo: string, usuario: string, apagada: boolean) =>
+    c.query(
+      `insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, enviado_por, deleted_at) values ($1, $2, $3, $4, $5, $6, ${apagada ? 'now()' : 'null'})`,
+      [F(n), t, cliente, tipo, ARQ(n), usuario],
+    );
+
+  it('backfill (vigente = a viva), down aborta com 2 vivas no item, sem elas volta ao catálogo da 0109 (idempotente) e up de novo igual', async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c, { ate: '0109' });
+      const antes = await retratoDoCatalogo(c);
+      await base(c);
+      const fachada1 = idFotoTipoFachada(T1);
+      await foto(c, 1, T1, C1, fachada1, U1, true); // substituída antes da 0110: fica apagada e não vigente
+      await foto(c, 2, T1, C1, fachada1, U1, false);
+      await foto(c, 3, T1, C1, TIPO_DOC, U1, false);
+      await foto(c, 4, T2, C2, idFotoTipoFachada(T2), U2, false);
+      expect((await migrarUp(c, { ate: '0110' })).aplicadas).toEqual(['0110_core_cliente_foto_tres']);
+      const depois = await retratoDoCatalogo(c);
+      expect(depois).toContain('col core.cliente_foto.vigente boolean nn=true');
+      expect(depois).toContain('col plataforma.arquivo.bytes_removidos_em timestamp with time zone nn=false');
+      const vig = await c.query<{ id: string; vigente: boolean; apagada: boolean }>(
+        'select id, vigente, deleted_at is not null as apagada from core.cliente_foto where tenant_id in ($1, $2) order by id',
+        [T1, T2],
+      );
+      expect(vig.rows).toEqual([
+        { id: F(1), vigente: false, apagada: true },
+        { id: F(2), vigente: true, apagada: false },
+        { id: F(3), vigente: true, apagada: false },
+        { id: F(4), vigente: true, apagada: false },
+      ]);
+
+      // segunda viva (não vigente) no item da fachada de T1: o down aborta (23505) e nada muda
+      await foto(c, 5, T1, C1, fachada1, U1, false);
+      await c.query('begin');
+      expect(await erroDe(c.query(m110.down))).toMatchObject({ code: '23505', message: expect.stringContaining('mais de uma foto viva') });
+      await c.query('rollback');
+      await expect(migrarDown(c, { passos: 1 })).rejects.toThrow(/mais de uma foto viva/);
+      expect(await retratoDoCatalogo(c)).toEqual(depois);
+
+      // sem as excedentes, o down passa e volta ao catálogo da 0109
+      await c.query('update core.cliente_foto set deleted_at = now() where id = $1', [F(5)]);
+      expect((await migrarDown(c, { passos: 1 })).aplicadas).toEqual(['0110_core_cliente_foto_tres']);
+      expect(await retratoDoCatalogo(c)).toEqual(antes);
+      await c.query(m110.down);
+      expect(await retratoDoCatalogo(c)).toEqual(antes);
+      await migrarUp(c, { ate: '0110' });
+      expect(await retratoDoCatalogo(c)).toEqual(depois);
+    });
+  });
+
+  it('gatilhos: apagar desliga a vigente; restaurar (como o restaurar_limpeza da 0100) religa a mais recente só no item sem vigente', async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c);
+      await c.query('begin');
+      try {
+        if ((await c.query('select 1 from plataforma.tenant where id = $1', [T1])).rowCount === 0) await base(c);
+        const fachada1 = idFotoTipoFachada(T1);
+        const ins = (n: number, tipo: string, tirada: string | null, vigente: boolean) =>
+          c.query('insert into core.cliente_foto (id, tenant_id, cliente_id, foto_tipo_id, arquivo_id, enviado_por, tirada_em, vigente) values ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)', [
+            F(200 + n), T1, C1, tipo, ARQ(200 + n), U1, tirada, vigente,
+          ]);
+        // hora-fixa-ok: só ordenam as fotos do item entre si; nunca comparados ao now() do banco
+        const h = (hh: number) => `2026-11-2${hh}T12:00:00Z`;
+        await c.query('update core.cliente_foto set deleted_at = now() where tenant_id = $1 and cliente_id = $2 and deleted_at is null', [T1, C1]);
+        // fachada: 3 vivas (a 3 mais recente pela tirada_em, a vigente); documento: 1 viva vigente
+        await ins(1, fachada1, h(1), false);
+        await ins(2, fachada1, null, false); // sem tirada_em: vale a hora em que chegou (agora), a mais recente de todas
+        await ins(3, fachada1, h(3), true);
+        await ins(4, TIPO_DOC, h(2), true);
+        const vigentes = async () =>
+          (await c.query<{ id: string }>('select id from core.cliente_foto where tenant_id = $1 and cliente_id = $2 and vigente order by id', [T1, C1])).rows.map((r) => r.id);
+        expect(await vigentes()).toEqual([F(203), F(204)]);
+        // zerar (um UPDATE só de deleted_at nas 4): nenhuma vigente, sem 23514
+        const ids = [F(201), F(202), F(203), F(204)];
+        await c.query('update core.cliente_foto set deleted_at = now(), updated_at = now() where id = any($1::uuid[])', [ids]);
+        expect(await vigentes()).toEqual([]);
+        // restaurar o documento e duas da fachada: em cada item, a mais recente viva vira a vigente
+        await c.query('update core.cliente_foto set deleted_at = null, updated_at = now() where id = any($1::uuid[])', [[F(201), F(203), F(204)]]);
+        expect(await vigentes()).toEqual([F(203), F(204)]);
+        // restaurar a outra da fachada com o item já com vigente: nada muda (uma vigente por item)
+        await c.query('update core.cliente_foto set deleted_at = null where id = $1', [F(202)]);
+        expect(await vigentes()).toEqual([F(203), F(204)]);
+        // apagar tudo e restaurar as 3 da fachada juntas: a sem tirada_em (recebida agora) é a mais recente
+        await c.query('update core.cliente_foto set deleted_at = now() where id = any($1::uuid[])', [ids]);
+        await c.query('update core.cliente_foto set deleted_at = null where id = any($1::uuid[])', [[F(201), F(202), F(203)]]);
+        expect(await vigentes()).toEqual([F(202)]);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
+  it('worker: arquivos_descartados só das fotos do cliente descartadas com bytes, mais antigas primeiro; marcar_bytes_removidos idempotente; parâmetros inválidos = 22023; outros papéis = 42501', async () => {
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c);
+      await c.query('begin');
+      try {
+        if ((await c.query('select 1 from plataforma.tenant where id = $1', [T1])).rowCount === 0) await base(c);
+        const arquivo = (n: number, t: string, u: string, o: { modulo?: string; finalidade?: string; entidade?: string; chave?: boolean; apagado?: string | null }) =>
+          c.query(
+            'insert into plataforma.arquivo (id, tenant_id, modulo, finalidade, entidade, entidade_id, enviado_por, chave_armazenamento, deleted_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz)',
+            [ARQ(100 + n), t, o.modulo ?? 'core', o.finalidade ?? 'pdv', o.entidade ?? 'cliente_foto', F(100 + n), u, o.chave === false ? null : `${t}/core/2026-11/${ARQ(100 + n)}.jpg`, o.apagado ?? null],
+          );
+        // hora-fixa-ok: só ordenam os descartes entre si; nunca comparados ao now() do banco
+        const dia = (d: number) => `2026-11-${d}T10:00:00Z`;
+        await arquivo(1, T1, U1, { apagado: dia(20) }); // sai (o mais antigo)
+        await arquivo(2, T2, U2, { apagado: dia(21) }); // sai (outro tenant: o worker varre todos)
+        await arquivo(3, T1, U1, {}); // vivo: fica
+        await arquivo(4, T1, U1, { apagado: dia(19), chave: false }); // sem bytes (nunca subiu): fica
+        await arquivo(5, T1, U1, { apagado: dia(18), finalidade: 'print_diagnostico', modulo: 'plataforma', entidade: 'diagnostico' }); // outro uso: fica
+        await arquivo(6, T1, U1, { apagado: dia(18), entidade: 'visita' }); // outra entidade: fica
+        await arquivo(7, T1, U1, { apagado: dia(18), modulo: 'promotor' }); // outro módulo: fica
+
+        const descartados = async (limite: number) =>
+          (await comoPapel<{ id: string; tenant_id: string; chave: string }>(c, 'macuxi_worker', 'select * from plataforma.arquivos_descartados($1)', [limite])).rows.filter((r) =>
+            [T1, T2].includes(r.tenant_id),
+          );
+        expect(await descartados(1000)).toEqual([
+          { id: ARQ(101), tenant_id: T1, chave: `${T1}/core/2026-11/${ARQ(101)}.jpg` },
+          { id: ARQ(102), tenant_id: T2, chave: `${T2}/core/2026-11/${ARQ(102)}.jpg` },
+        ]);
+        const marcar = (ids: string[]) => comoPapel<{ n: number }>(c, 'macuxi_worker', 'select plataforma.marcar_bytes_removidos($1::uuid[]) as n', [ids]);
+        // só os da fila contam (o vivo, o sem bytes e os de outro uso não são marcados)
+        expect((await marcar([ARQ(101), ARQ(103), ARQ(104), ARQ(105), ARQ(106), ARQ(107)])).rows[0]!.n).toBe(1);
+        expect((await marcar([ARQ(101)])).rows[0]!.n).toBe(0);
+        expect((await marcar([])).rows[0]!.n).toBe(0);
+        expect(await descartados(1000)).toEqual([{ id: ARQ(102), tenant_id: T2, chave: `${T2}/core/2026-11/${ARQ(102)}.jpg` }]);
+        const marcados = await c.query('select id from plataforma.arquivo where bytes_removidos_em is not null and tenant_id in ($1, $2)', [T1, T2]);
+        expect(marcados.rows).toEqual([{ id: ARQ(101) }]);
+
+        for (const [sql, p] of [
+          ['select * from plataforma.arquivos_descartados(null)', []],
+          ['select * from plataforma.arquivos_descartados(0)', []],
+          ['select * from plataforma.arquivos_descartados(1001)', []],
+          ['select plataforma.marcar_bytes_removidos(null)', []],
+          ['select plataforma.marcar_bytes_removidos(array_fill(gen_random_uuid(), array[1001]))', []],
+        ] as const) {
+          expect(await erroDe(comoPapel(c, 'macuxi_worker', sql, [...p])), sql).toMatchObject({ code: '22023' });
+        }
+        for (const papel of ['macuxi_app', 'macuxi_portal', 'macuxi_leitura']) {
+          expect(await erroDe(comoPapel(c, papel, 'select * from plataforma.arquivos_descartados(10)')), papel).toMatchObject({ code: '42501' });
+          expect(await erroDe(comoPapel(c, papel, "select plataforma.marcar_bytes_removidos('{}'::uuid[])")), papel).toMatchObject({ code: '42501' });
+        }
+        // o worker segue sem tabela: não lê plataforma.arquivo direto
+        expect(await erroDe(comoPapel(c, 'macuxi_worker', 'select 1 from plataforma.arquivo limit 1')), 'worker arquivo').toMatchObject({ code: '42501' });
+        // a fila usa o índice parcial
+        await c.query('set local enable_seqscan = off');
+        const plano = (await c.query("explain select id from plataforma.arquivo where deleted_at is not null and bytes_removidos_em is null and chave_armazenamento is not null order by deleted_at, id limit 200")).rows
+          .map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN'])
+          .join('\n');
+        expect(plano).toContain('arquivo_descartado_ix');
+      } finally {
+        await c.query('rollback');
+      }
     });
   });
 });
