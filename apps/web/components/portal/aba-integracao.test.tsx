@@ -60,6 +60,7 @@ const conector = (n: number, conector_id: string, x: Partial<ConectorResumo> = {
   ultimo_sinal_em: null,
   saude: 'nunca_conectou',
   chave: null,
+  chave_copiavel: false,
   criado_em: '2026-11-14T12:00:00.000Z',
   ...x,
 });
@@ -146,15 +147,17 @@ describe('aba Integração em dois lados', () => {
     expect(credenciais).not.toMatch(/>erp<|velho|implantacao-csv/);
   });
 
-  it('linha ativa: Bases e nova chave fora do de arquivo, no "⋯" das duas tabelas; desativada: só "Reativar", fora do de arquivo', () => {
-    const ids = (c: ConectorResumo) => acoesDoConector(c, false, () => {}, () => {}).map((a) => a.testId);
-    const [erp, csv, , velho, csvVelho] = lista as [ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo];
-    expect(ids(erp)).toEqual(['integracao.bases-erp', 'integracao.nova-chave-erp', 'integracao.desativar-erp']);
-    expect(acoesDoConector(erp, false, () => {}, () => {}).find((a) => a.id === 'desativar')?.perigo).toBe(true);
-    expect(ids(csv)).toEqual(['integracao.desativar-implantacao-csv']);
+  it('T-0212: o "⋯" fica com "Bases" (linha ativa) e "Reativar" (desativada), fora do de arquivo; nova chave e desativar só no painel', () => {
+    const ids = (c: ConectorResumo) => acoesDoConector(c, false, () => {}).map((a) => a.testId);
+    const [erp, csv, api, velho, csvVelho] = lista as [ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo];
+    expect(ids(erp)).toEqual(['integracao.bases-erp']);
+    expect(ids(api)).toEqual(['integracao.bases-erp-api']);
+    expect(ids(csv)).toEqual([]);
     expect(ids(velho)).toEqual(['integracao.reativar-velho']);
     expect(ids(csvVelho)).toEqual([]);
-    expect(acoesDoConector(erp, true, () => {}, () => {}).every((a) => a.desligada)).toBe(true);
+    expect(acoesDoConector(erp, true, () => {}).every((a) => a.desligada)).toBe(true);
+    // o identificador abre o painel (botão na primeira coluna)
+    expect(html).toMatch(/data-testid="integracao\.conector\.erp"[^>]*>\s*<td[^>]*><button type="button"/);
     expect(html).toContain('data-testid="integracao.conectores.acoes.erp"');
     // RD-3562: a credencial de API no mesmo "⋯", sem botões repetidos na linha
     expect(html).toContain('data-testid="integracao.api-credenciais.acoes.erp-api"');
@@ -196,7 +199,7 @@ describe('Conectores para o time da Macuxi', () => {
     const q = { isPending: false, isError: false, error: null, refetch: () => undefined };
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
-        <TabelaConectores tenant={TENANT} fuso="America/Manaus" timeMacuxi q={q} itens={[erp]} novaChave={null} agindo={false} aoAgir={() => {}} aoBases={() => {}} aoFecharChave={() => {}} />
+        <TabelaConectores tenant={TENANT} fuso="America/Manaus" timeMacuxi q={q} itens={[erp]} novaChave={null} agindo={false} aoBases={() => {}} aoAbrir={() => {}} aoFecharChave={() => {}} />
       </QueryClientProvider>,
     );
     const t = texto(html);

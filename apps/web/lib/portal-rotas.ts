@@ -75,6 +75,8 @@ export const ROTAS_PORTAL = {
   conector: (id: string) => `/integracao/conectores/${encodeURIComponent(id)}`,
   /** v1.0.21 (S10): "Gerar nova chave". `POST` → a chave nova (`ConectorCriado.shape.chave`, em claro UMA vez). */
   chaveConector: (id: string) => `/integracao/conectores/${encodeURIComponent(id)}/chave`,
+  /** T-0212 (RN-INT-23): "Copiar chave". `POST { senha }` (só no corpo) → `ChaveCopiada`; 409 sem cifra, 422 senha, 429, 503. */
+  copiaChaveConector: (id: string) => `/integracao/conectores/${encodeURIComponent(id)}/chave/copia`,
   /** T-0098: link temporário (presign) do pacote do Conector on-premise; auditado na API. Ausente = 'em breve'. */
   conectorDownload: '/integracao/conector/download',
   /** T-0190: link temporário do APK do Campo ou do Gestão (`{ variante }`); auditado na API. Só admin e super-admin. */

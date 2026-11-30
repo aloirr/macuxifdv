@@ -27,7 +27,7 @@ async function entrarComoTime(page: Page) {
 const API = 'integracao.api-credenciais';
 
 /** Abre o "⋯" da linha (por padrão na tabela "Conectores") até a ação aparecer (o primeiro clique pode vir antes da hidratação; rolar fecha o menu). */
-async function acaoDoConector(page: Page, id: string, acao: 'bases' | 'nova-chave' | 'desativar' | 'reativar', tabela = 'integracao.conectores') {
+async function acaoDoConector(page: Page, id: string, acao: 'bases' | 'reativar', tabela = 'integracao.conectores') {
   const botao = page.getByTestId(`${tabela}.acoes.${id}`);
   const item = page.getByTestId(`integracao.${acao}-${id}`);
   await expect(async () => {
@@ -37,6 +37,15 @@ async function acaoDoConector(page: Page, id: string, acao: 'bases' | 'nova-chav
     await expect(item).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30000 });
   return item;
+}
+/** T-0212: o identificador abre o painel da credencial (Conector na tabela "Conectores"; credencial de API em "Credenciais"). */
+async function abrirPainel(page: Page, id: string, api = false) {
+  const painel = page.getByTestId('integracao.painel');
+  await expect(async () => {
+    if (!(await painel.isVisible())) await page.getByTestId(`integracao.${api ? 'api-credencial' : 'conector'}.${id}`).getByRole('button').first().click();
+    await expect(painel).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+  return painel;
 }
 const semIndicador = (page: Page) => page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 
@@ -127,12 +136,15 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(page.locator('legend', { hasText: 'Bases' })).toHaveCount(0);
     await page.getByTestId('integracao.api-ja-copiei').click();
     await expect(page.getByTestId('integracao.api-sem-bases')).toBeVisible();
-    await (await acaoDoConector(page, 'erp-api', 'nova-chave', API)).click();
+    await abrirPainel(page, 'erp-api', true);
+    await page.getByTestId('integracao.nova-chave-erp-api').click();
     await expect(page.getByRole('dialog', { name: 'Gerar nova chave para a credencial erp-api?' })).toContainText('Troque a chave no sistema que chama a API.');
     await page.getByTestId('integracao.acao-cancelar').click();
-    await (await acaoDoConector(page, 'erp-api', 'desativar', API)).click();
+    await page.getByTestId('integracao.desativar-erp-api').click();
     await expect(page.getByRole('dialog', { name: 'Desativar a credencial erp-api?' })).toContainText('As chamadas com esta chave passam a ser recusadas.');
     await page.getByTestId('integracao.acao-cancelar').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('integracao.painel')).toBeHidden();
 
     // RD-2609: o diálogo do erp lista só as livres para ele (sem Formas de pagamento, que é da erp-api) e nada desabilitado
     await (await acaoDoConector(page, 'erp', 'bases')).click();
@@ -164,8 +176,10 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await dialogoApi.getByTestId('integracao.bases-cancelar').click();
 
     // Desativar o erp: a linha fica só com "Reativar"
-    await (await acaoDoConector(page, 'erp', 'desativar')).click();
+    await abrirPainel(page, 'erp');
+    await page.getByTestId('integracao.desativar-erp').click();
     await page.getByTestId('integracao.acao-confirmar-desativar').click();
+    await expect(page.getByTestId('integracao.painel')).toBeHidden();
     await expect(page.getByTestId('integracao.conector.erp')).toContainText('Desativado');
     await expect(await acaoDoConector(page, 'erp', 'reativar')).toHaveText('Reativar');
     await expect(page.getByTestId('integracao.bases-erp')).toHaveCount(0);
@@ -192,6 +206,118 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
       ['erp', 'conector', true, SEM_FORMA],
       ['erp-api', 'nuvem', false, ['forma_pagamento']],
     ]);
+    await ctx.close();
+  });
+}
+
+/** Credencial de API só com a base `fica` (as outras livres desmarcadas). */
+async function credencialApi(page: Page, id: string, fica: string) {
+  await page.getByTestId('integracao.api-identificador').fill(id);
+  await page.getByTestId('integracao.api-nome').fill(id);
+  await expect(page.getByTestId(`integracao.api-bases.${fica}`)).toBeChecked();
+  const ids = await page.locator('[data-testid^="integracao.api-bases."]:checked').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-testid') ?? ''));
+  for (const t of ids) if (t !== `integracao.api-bases.${fica}`) await page.getByTestId(t).uncheck();
+  await expect(page.locator('[data-testid^="integracao.api-bases."]:checked')).toHaveCount(1);
+  await page.getByTestId('integracao.api-gerar').click();
+  await page.getByTestId('integracao.api-ja-copiei').click();
+  // a lista volta do servidor: a base fica ocupada
+  await expect(page.getByTestId(`integracao.api-bases.${fica}`)).toHaveCount(0);
+}
+
+/**
+ * T-0212 (RN-INT-23; spec docs/design/v1044-copiar-chave.md): o painel da credencial com a barra [Copiar chave | Gerar nova chave,
+ * Desativar], a senha errada, o bloqueio, a chave copiada (área de transferência) e a chave antiga sem cópia. Prints 1366 e 390
+ * (escala 1) para conferir com os PNGs da spec.
+ */
+for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
+  test(`copiar a chave no painel da credencial (${largura} px)`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 768 : 844 }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    await page.goto(urlDoPortal('/entrar'));
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+    await page.getByTestId('entrar.email').fill('admin@uma.com.br');
+    await page.getByTestId('entrar.senha').fill('certa-123');
+    await page.getByTestId('entrar.entrar').click();
+    await expect(page.getByTestId('integracao.aba')).toBeVisible({ timeout: 60000 });
+    await semIndicador(page);
+    const shot = (n: string) => page.screenshot({ path: `${prints()}/${n}${nome}.png` });
+
+    // antiga-api: chave sem cifra (modo falso); erp-api: copiável; erp: o Conector com o resto das bases
+    await credencialApi(page, 'antiga-api', 'estoque');
+    await credencialApi(page, 'erp-api', 'preco');
+    await page.getByTestId('integracao.gerar').click();
+    await page.getByTestId('integracao.ja-copiei').click();
+
+    // "⋯" só com "Bases"
+    await (await acaoDoConector(page, 'erp-api', 'bases', API)).click();
+    await page.getByTestId('integracao.bases-cancelar').click();
+    await expect(page.getByTestId('integracao.nova-chave-erp-api')).toHaveCount(0);
+
+    // 01: copiável (API)
+    const painel = await abrirPainel(page, 'erp-api', true);
+    await expect(painel).toContainText('mx_falso••••••••');
+    const copiar = page.getByTestId('integracao.api-chave-copiavel.copiar');
+    await expect(copiar).toHaveText('Copiar chave');
+    const [bCopiar, bGerar, bDesativar] = await Promise.all([copiar.boundingBox(), page.getByTestId('integracao.nova-chave-erp-api').boundingBox(), page.getByTestId('integracao.desativar-erp-api').boundingBox()]);
+    expect(bCopiar && bGerar && bDesativar && bCopiar.x < bGerar.x && bGerar.x < bDesativar.x).toBe(true);
+    await shot('01-api-copiavel');
+
+    // 04 e 05: senha errada fica no diálogo, no campo, com a senha limpa
+    await copiar.click();
+    const senha = page.getByTestId('integracao.api-chave-copiavel.dialogo.senha');
+    const confirmar = page.getByTestId('integracao.api-chave-copiavel.dialogo.confirmar');
+    await expect(confirmar).toBeDisabled();
+    await senha.fill('errada');
+    await shot('04-confirmar-senha');
+    await confirmar.click();
+    await expect(page.getByRole('dialog', { name: 'Confirme sua senha' })).toContainText('Senha incorreta.');
+    await expect(senha).toHaveValue('');
+    await shot('05-senha-incorreta');
+
+    // 07: a chave vai para a área de transferência, sem aparecer na tela
+    await senha.fill('certa-123');
+    await senha.press('Enter');
+    await expect(page.getByText('Chave copiada.')).toBeVisible();
+    const copiada = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copiada).toMatch(/^mx_falso_[0-9a-f]{32}$/);
+    await expect(page.locator('body')).not.toContainText(copiada);
+    await shot('07-copiada');
+
+    // 06: bloqueado trava o campo e o "Copiar"
+    await copiar.click();
+    await senha.fill('bloqueada');
+    await confirmar.click();
+    await expect(page.getByRole('dialog', { name: 'Confirme sua senha' })).toContainText('Muitas tentativas. Espere alguns minutos e tente de novo.');
+    await expect(senha).toBeDisabled();
+    await expect(confirmar).toBeDisabled();
+    await shot('06-bloqueado');
+    await page.getByTestId('integracao.api-chave-copiavel.dialogo.cancelar').click();
+
+    // 08: gerar nova chave pela barra
+    await page.getByTestId('integracao.nova-chave-erp-api').click();
+    await expect(page.getByRole('dialog', { name: 'Gerar nova chave para a credencial erp-api?' })).toBeVisible();
+    await shot('08-gerar-nova-chave');
+    await page.getByTestId('integracao.acao-cancelar').click();
+    await page.keyboard.press('Escape');
+    await expect(painel).toBeHidden();
+
+    // 02: o Conector
+    await abrirPainel(page, 'erp');
+    await expect(page.getByTestId('integracao.chave-copiavel.copiar')).toHaveText('Copiar chave');
+    await shot('02-conector-copiavel');
+    await page.keyboard.press('Escape');
+    await expect(painel).toBeHidden();
+
+    // 03: chave antiga, sem "Copiar chave"; gerar uma vez deixa copiável
+    await abrirPainel(page, 'antiga-api', true);
+    await expect(painel).toContainText('Gere uma vez para poder copiar depois.');
+    await expect(page.getByTestId('integracao.api-chave-copiavel.copiar')).toHaveCount(0);
+    await shot('03-nao-copiavel');
+    await page.getByTestId('integracao.nova-chave-antiga-api').click();
+    await page.getByTestId('integracao.acao-confirmar-chave').click();
+    await expect(page.getByTestId('integracao.nova-chave-antiga-api.credencial')).toBeVisible();
+    await abrirPainel(page, 'antiga-api', true);
+    await expect(page.getByTestId('integracao.api-chave-copiavel.copiar')).toBeEnabled();
     await ctx.close();
   });
 }

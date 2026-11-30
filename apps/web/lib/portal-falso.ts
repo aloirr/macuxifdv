@@ -9,6 +9,8 @@
  * - `admin@duas.com.br`: admin do cliente com 2 empresas (escolhe; "Trocar de empresa");
  * - `troca@uma.com.br`: admin do cliente com a senha ainda por trocar (403 `SENHA_A_TROCAR`, T-0094).
  * Outro e-mail = 401 (mesma resposta da senha errada).
+ * "Copiar chave" (T-0212, RN-INT-23), como a API: identificador que começa com `antiga` = chave sem cifra (`chave_copiavel: false`, 409);
+ * senha `errada` = 422 (5 seguidas = 429), `bloqueada` = 429, `indisponivel` = 503; "Gerar nova chave" deixa a chave copiável.
  * Admins da empresa (T-0094 fatia S, só o time da Macuxi): na Distribuidora Uma, um admin normal, um bloqueado, um em
  * `@sem-email.` (o redefinir dele responde 503 `EMAIL_INDISPONIVEL`, como a API sem e-mail configurado) e um admin + vendedor
  * (`entra_no_portal = false`, migração 0047, RN-CORE-35); nas outras, o admin
@@ -761,6 +763,7 @@ function conectorResumo(c: { conector_id: string; nome: string; tipo: ConectorRe
     ultimo_sinal_em: null,
     saude: 'nunca_conectou',
     chave: { prefixo: 'mx_falso', criada_em: agoraIso(), anterior_prefixo: null, anterior_valida_ate: null, expira_em: null },
+    chave_copiavel: !c.conector_id.startsWith('antiga'),
     criado_em: agoraIso(),
   };
 }
@@ -788,6 +791,27 @@ function trocarSenhaFalsa(e: Estado, sessao: SessaoFalsa, corpo: unknown): Respo
   const sessoes = Object.fromEntries(Object.entries(e.sessoes).filter(([, s]) => !(s.tipo === sessao.tipo && s.nome === sessao.nome)));
   gravar({ ...e, sessoes });
   return json(204, null);
+}
+
+/**
+ * `POST /integracao/conectores/:id/chave/copia` falso (T-0212, RN-INT-23), na ordem da API: 404 → 409 sem cifra → 429 → 422 → a chave
+ * (fictícia, derivada do id: nada guardado). A senha só é conferida; nunca é guardada.
+ */
+function copiarChaveFalsa(lista: readonly ConectorResumo[], id: string, sessao: SessaoFalsa, corpo: unknown): Response {
+  const c = lista.find((x) => x.id === id);
+  if (!c) return erro(404, 'CONECTOR_NAO_ENCONTRADO', 'Conector não encontrado. Atualize a lista em Integração ERP > Conectores.');
+  if (!c.ativo || !c.chave || !c.chave_copiavel) return erro(409, 'chave_nao_copiavel', 'Esta chave foi gerada antes da cópia existir. Gere uma vez para poder copiar depois.');
+  const senha = (corpo as { senha?: unknown } | null)?.senha;
+  if (typeof senha !== 'string' || !senha) return erro(400, 'VALIDACAO', 'Digite a sua senha para copiar a chave.');
+  if (senha === 'indisponivel') return erro(503, 'servico_indisponivel', 'Não deu para conferir a sua senha agora. Tente de novo em instantes ou avise o suporte do Macuxi.');
+  const chave = `copiar:${sessao.nome ?? sessao.tipo}`;
+  if (senha === 'bloqueada' || (falhas.get(chave) ?? 0) >= 5) return erro(429, 'muitas_tentativas', 'Muitas tentativas. Tente de novo em alguns minutos.');
+  if (senha === 'errada') {
+    falhas.set(chave, (falhas.get(chave) ?? 0) + 1);
+    return erro(422, 'senha_incorreta', 'Senha incorreta. Digite a sua senha de acesso e tente de novo.');
+  }
+  falhas.delete(chave);
+  return json(200, { chave: `${c.chave.prefixo}_${c.id.replace(/-/g, '')}`, prefixo: c.chave.prefixo }, { 'cache-control': 'no-store' });
 }
 
 export async function responderFalso(metodo: string, caminhoComQuery: string, corpo: unknown, cabecalhos: Record<string, string>): Promise<Response> {
@@ -923,8 +947,12 @@ export async function responderFalso(metodo: string, caminhoComQuery: string, co
     const c = (e.conectores[tenant] ?? []).find((x) => x.id === chaveM[1]);
     if (!c) return erro(404, 'CONECTOR_NAO_ENCONTRADO', 'Conector não encontrado.');
     if (!c.ativo) return erro(409, 'conector_inativo', `O Conector "${c.conector_id}" está desativado.`);
+    // RN-INT-23: a chave gerada já sai copiável
+    gravar({ ...e, conectores: { ...e.conectores, [tenant]: (e.conectores[tenant] ?? []).map((x) => (x.id === c.id ? { ...x, chave_copiavel: true } : x)) } });
     return json(201, { conector_id: c.conector_id, escopo: 'integracao.v1', chave: `mx_falso_${crypto.randomUUID().replace(/-/g, '')}`, prefixo: 'mx_falso', criada_em: agoraIso(), anterior_valida_ate: agoraIso(24 * 60) });
   }
+  const copiaM = /^\/integracao\/conectores\/([^/]+)\/chave\/copia$/.exec(caminho);
+  if (metodo === 'POST' && copiaM) return copiarChaveFalsa(e.conectores[tenant] ?? [], copiaM[1] ?? '', sessao, corpo);
   const conectorM = /^\/integracao\/conectores\/([^/]+)$/.exec(caminho);
   if (metodo === 'PATCH' && conectorM) {
     const lista = e.conectores[tenant] ?? [];
