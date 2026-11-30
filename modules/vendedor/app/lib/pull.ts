@@ -262,6 +262,11 @@ export function condicoesDoCliente(l: LinhasVendedor, clienteId: string): Condic
   return lista.sort((a, b) => compararPtBr(a.descricao, b.descricao));
 }
 
+/** Condição com que o pedido nasce: a marcada como padrão (não a posição na lista, que é alfabética); sem padrão, a primeira (RN-VEN-14). */
+export function condicaoPadraoDoPedido<T extends { padrao: boolean }>(condicoes: readonly T[]): T | undefined {
+  return condicoes.find((c) => c.padrao) ?? condicoes[0];
+}
+
 // ---------- formas de pagamento e prazos (T-0089; RN-VEN-24) ----------
 /** Formas do aparelho (todas, ativas e inativas; o domain filtra por cliente e por situação). */
 export function formasDaTela(l: LinhasVendedor): FormaDePagamento[] {
