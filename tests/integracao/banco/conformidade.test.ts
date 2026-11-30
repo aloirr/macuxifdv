@@ -68,6 +68,12 @@ const DEFINER_REVISADAS: Record<string, string> = {
   // T-0181 (0081; desenho docs/desenho/T-0181.md §3): GET /v1/sync/frases-carga; tabela global, sem tenant (padrão dados_legais_publicos)
   'plataforma.frases_carga_ativas()':
     'tela de carga: só as frases ativas e vivas da plataforma (id, texto, ordem); sem tenant, sem dado pessoal, sem as inativas; stable',
+  // T-0214 (0116, ADR 0081 D8): Empresa no BKO; só o tenant do contexto (sem contexto 42501); nem worker nem portal
+  'plataforma.dados_da_empresa_atual()':
+    'BKO Empresa: só a linha de plataforma.tenant_atual() (sem contexto 42501), as mesmas chaves da sa_dados_da_empresa; stable; sem auditoria',
+  'plataforma.gravar_dados_da_empresa_atual(p jsonb)':
+    'BKO Empresa: só o tenant do contexto (sem contexto 42501); 11 chaves exatas (22023), btrim e vazio = null, CHECKs 23514; ' +
+    'CNPJ, logo e nome fantasia nunca gravados; nada mudou = não grava; devolve campos_alterados (só nomes) para a auditoria da API',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do
