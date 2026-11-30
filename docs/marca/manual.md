@@ -125,6 +125,21 @@ O texto do logo está em contorno: os arquivos não dependem de fonte instalada.
 - **Início:** não leva logo. A marca aparece na faixa, na aba ativa e nos gráficos.
 - **Entrada no app (aprovada em 12/11/2026, meta v1.0.5):** a splash e a sincronização são a mesma tela, com o fundo Azul noite e o logo empilhado negativo parado no centro. A área de sincronização fica embaixo: a barra com o preenchimento no sol claro `#F59A52` e o trilho `#3A4D68`; "Etapa n de N · nome" e o percentual em branco; a lista de etapas com ✓ `#7FD1A8` e o ponto da etapa atual em sol claro; o erro em `#F7A59C`. Referência: `propostas/2026-11-12-entrada-sync/entrada-sync.png`.
 
+### 4.1 Padrão de tela de cadastro (ERP e FDV)
+Decisão do Alexandre de 30/11/2026 (hora de Manaus, T-0213), texto literal:
+- ~10h30, sobre o ERP: "toda tela de cadastro deve iniciar com a lista dos produtos, as ações no final (excluir, editar, duplicar) e um botão de "+Novo", isso vale pra qualquer tela de cadastro do erp."
+- ~10h50, ao aprovar a simulação do ERP: "SIM-CAT aprovado A1 a A2 a A3 a" e "torne isso um padrão para erp e fdv. abra uma sessão em paralelo que ajuste as duas frentes. registre isso na marca também como padrão, caso seja lá que precise estar para deixar padrão".
+
+| Item | Escolha aprovada |
+|---|---|
+| Abertura | a tela de cadastro abre na lista dos registros |
+| A1 a · ações da linha | no fim da linha, "Editar" e o menu "Ações ▾" com Duplicar e Excluir. Registro com movimento: "Excluir" vira **"Inativar"** |
+| A2 a · novo registro | "+ Novo" no rodapé fixo da página |
+| A3 a · formulário | em abas, agrupando os campos para não deixar aba quase vazia |
+
+- **Vale para:** as telas de cadastro do Macuxi ERP e do Macuxi FDV (BKO). No FDV, resolve o D7 (diagnóstico FDV×ERP) **só nas telas de cadastro**: nelas o "+ Novo" e as ações da página vão para o rodapé fixo. As demais telas do BKO mantêm as ações no topo.
+- **Fonte do desenho:** o ERP (`aloirr/macuxierp`, PR #1099): `docs/design/padrao-cadastro.md` e `docs/marca/botao-acoes.md`. Cores, tamanhos e espaçamentos do rodapé fixo, do "+ Novo" e do "Ações ▾": **detalhe a conferir com a fonte do ERP**. Até lá, valem a paleta (§3) e a tipografia (§5) deste manual.
+
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
 
