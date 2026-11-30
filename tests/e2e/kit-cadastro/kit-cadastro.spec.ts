@@ -33,7 +33,6 @@ const caixa = async (l: Locator) => {
 };
 const estilo = (l: Locator, prop: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
 const focoDentroDaJanela = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('[data-testid="janela"]'));
-const testIdDoFoco = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
 
 async function print(page: Page, nome: string) {
   if (process.env.E2E_PRINT_DIR) await page.screenshot({ path: path.join(process.env.E2E_PRINT_DIR, `${nome}.png`) });
