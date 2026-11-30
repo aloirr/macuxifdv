@@ -30,8 +30,7 @@ Dados em UTC; exibição em America/Manaus (UTC−4). A linha usa o lote **mais 
 | E-20 | RN-INT-16, 409 no popup | o lote expirado não para os outros; o popup fecha com `1 de 2 lotes reprocessados. Falhou o lote de 15/11 às 09:00: ‹mensagem›` | e2e | ✅ |
 | E-21 | Cancelado no log | Situação `Cancelado`, Linhas e Com erro vazias, sem Cancelar, Ver erros nem Reprocessar; a linha fica `Em dia` (não é reprocessável) | e2e | ✅ |
 | E-22 | Coluna Última carga | 300px a 1366×768; o texto mais longo (`14/11 às 23:58 · falhou 15/11 00:03`) cabe numa linha | e2e | ✅ |
-| E-23 | Coluna Com erro do log (T-0215) | cabeçalho `Recebido, Falhou, Situação, Linhas, Com erro, ''`; Com erro = `com_erro` do lote em pt-BR: Estoque `800`, `0`, `0`; Preços (concluído com avisos, 1.180 de 1.240) `60`; em andamento (Rotas) e cancelado (Vendedores) vazios | e2e | ver T-0215 |
-| E-24 | Visualizar log → Ver erros (T-0215, RN-INT-15) | Preços: 2 linhas, `12` e `38`; motivo legível + `PRC-0012 · preco_cents · valor_fora_da_faixa` / `PRC-0038 · produto_id · referencia_ausente · informado pelo Conector`; Reprocessável `Corrigir no ERP` / `Sim`; o valor bruto da linha (CPF e CNPJ fictícios, fora do contrato) não aparece, nem com só dígitos; fechar a gaveta volta ao `Log — Preços` | e2e | ver T-0215 |
+| E-23 | Log com Com erro e Ver erros (T-0215) | matriz em `T-0215.md` | e2e | ver T-0215 |
 
 ## Defeitos
 Nenhum em aberto (reteste de 21/11/2026).

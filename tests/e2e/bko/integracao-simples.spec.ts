@@ -568,13 +568,11 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
         `${entidade}: Reprocessar`,
       ).toHaveCount(reprocessar ? 1 : 0);
       await expect(historicoNoMenu).toHaveText('Visualizar log');
-      // o n de lotes saiu do rótulo (T-0215): confere no log aberto, título, subtítulo e linhas
+      // o n de lotes saiu do rótulo (T-0215): confere no log aberto, título, conector no subtítulo e n linhas
       await historicoNoMenu.click();
       const log = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
       await expect(log, `${entidade}: título do log`).toContainText(`Log — ${rotulo}`);
-      await expect(log, `${entidade}: lotes no subtítulo`).toContainText(
-        `erp-matriz · ${historico} ${historico === 1 ? 'lote' : 'lotes'}`,
-      );
+      await expect(log, `${entidade}: conector no subtítulo`).toContainText('erp-matriz');
       await expect(log.locator('[data-testid="integracao.historico.lotes"] tbody tr'), `${entidade}: lotes no log`).toHaveCount(
         historico,
       );
@@ -617,15 +615,14 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     await (await itemDoMenu(page, 'historico', 'estoque')).click();
     await expect(page).toHaveURL(/historico=estoque/);
     const dialogo = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
-    await expect(dialogo).toContainText('Log — Estoque');
+    // título, conector e n de lotes do Estoque já conferidos no laço das 9 entidades (RF-INT-04: cabeçalho …)
+    const linhas = dialogo.locator('[data-testid="integracao.historico.lotes"] tbody tr');
+    await expect(linhas).toHaveCount(3);
     await expect(dialogo).not.toContainText('Histórico — ');
-    await expect(dialogo).toContainText('erp-matriz · 3 lotes');
     const cab = (
       await dialogo.locator('[data-testid="integracao.historico.lotes"] thead th').allTextContents()
     ).map((t) => t.trim());
     expect(cab).toEqual(['Recebido', 'Falhou', 'Situação', 'Linhas', 'Com erro', '']);
-    const linhas = dialogo.locator('[data-testid="integracao.historico.lotes"] tbody tr');
-    await expect(linhas).toHaveCount(3);
     // Recebido `dd/mm hh:mm` (célula de tabela); Falhou só a hora no mesmo dia do recebimento; Com erro = `com_erro` do lote em pt-BR
     // (o que falhou com erro por linha: 800; a falha geral sem erro por linha e o concluído: 0)
     const esperado = [
@@ -752,6 +749,42 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     await expect(page.getByTestId('integracao.lote-detalhe')).toHaveCount(0);
     await expect(page).not.toHaveURL(/lote=/);
     await expect(log).toContainText('Log — Preços');
+  });
+
+  test('T-0215 a 390 px: no log, o "Ver erros" e a data de Recebido cabem inteiros, sem corte na borda', async ({ page }) => {
+    await preparar(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await abrirMonitor(page);
+    await (await itemDoMenu(page, 'historico', 'estoque')).click();
+    const log = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
+    const linhas = log.locator('[data-testid="integracao.historico.lotes"] tbody tr');
+    await expect(linhas).toHaveCount(3);
+    // a caixa do elemento fica dentro da tela e de todo ancestral que corta (overflow), e o texto não passa da própria caixa (reticências)
+    const cabeInteiro = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const fora: string[] = [];
+      if (r.left < 0 || r.right > window.innerWidth + 0.5) fora.push(`tela ${Math.round(r.left)}–${Math.round(r.right)}`);
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const st = getComputedStyle(a);
+        if (st.overflowX === 'visible' && st.overflow === 'visible') continue;
+        const q = a.getBoundingClientRect();
+        if (r.left < q.left - 0.5 || r.right > q.right + 0.5) fora.push(`ancestral ${a.tagName} ${Math.round(q.left)}–${Math.round(q.right)}`);
+      }
+      if (el.scrollWidth > el.clientWidth + 1) fora.push(`texto ${el.scrollWidth} > ${el.clientWidth}`);
+      return fora;
+    };
+    const verErros = log.getByRole('button', { name: 'Ver erros' });
+    await expect(verErros).toHaveCount(2);
+    for (let i = 0; i < 2; i++) {
+      await expect(verErros.nth(i)).toBeVisible();
+      expect(await verErros.nth(i).evaluate(cabeInteiro), `Ver erros ${i + 1} sem corte`).toEqual([]);
+    }
+    const recebido = ['15/11 11:10', '15/11 09:00', '15/11 07:00'];
+    for (let i = 0; i < recebido.length; i++) {
+      const td = linhas.nth(i).locator('td').first();
+      await expect(td).toHaveText(recebido[i]!);
+      expect(await td.evaluate(cabeInteiro), `Recebido ${recebido[i]} sem corte`).toEqual([]);
+    }
   });
 
   test('RN-INT-16: sem permissão, o popup pede a senha de quem autoriza; erro limpa a senha; 429 avisa; a senha nunca vai na URL', async ({
@@ -897,7 +930,7 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     expect(chamadas.reprocessados.map((r) => r.lote_id)).toEqual([L.estoqueFalhou.lote_id]);
   });
 
-  test('RN-INT-15: lote cancelado no log: Situação Cancelado, Linhas vazia, sem Cancelar, Ver erros nem Reprocessar', async ({
+  test('RN-INT-15: lote cancelado no log: Situação Cancelado, Linhas e Com erro vazias, sem Cancelar, Ver erros nem Reprocessar', async ({
     page,
   }) => {
     await preparar(page);
@@ -988,18 +1021,18 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
  * (`recebido`, `concluido_com_erros`, `falhou`, `cancelado`), sem os rótulos antigos. Antes esta regra era conferida no selo da carga
  * por CSV do portal `config.`; a carga por arquivo saiu do portal (spec portal-config-enxuto §10.1) e o selo fica só no BKO.
  * Esperado à mão: rota recebido → Em andamento; preço concluido_com_erros → Concluído com avisos; estoque falhou → Com falha e
- * concluido → Concluído; vendedor cancelado → Cancelado. A coluna "Com erro" (T-0215) é o `com_erro` do lote em pt-BR e fica vazia em
- * andamento e no cancelado (como "Linhas"): rota → ''; preço (60 de 1.240 com erro) → 60; estoque 800, 0, 0; vendedor → ''.
+ * concluido → Concluído; vendedor cancelado → Cancelado. A coluna "Com erro" de cada um desses lotes é conferida nos testes do log de
+ * cada entidade (Estoque, Preços, lote em andamento e lote cancelado).
  */
 const CINCO_STATUS = ['Em andamento', 'Concluído', 'Concluído com avisos', 'Com falha', 'Cancelado'];
-const SITUACAO_POR_ENTIDADE: Array<[string, string[], string[]]> = [
-  ['rota', ['Em andamento'], ['']],
-  ['preco', ['Concluído com avisos'], ['60']],
-  ['estoque', ['Com falha', 'Com falha', 'Concluído'], ['800', '0', '0']],
-  ['vendedor', ['Cancelado'], ['']],
+const SITUACAO_POR_ENTIDADE: Array<[string, string[]]> = [
+  ['rota', ['Em andamento']],
+  ['preco', ['Concluído com avisos']],
+  ['estoque', ['Com falha', 'Com falha', 'Concluído']],
+  ['vendedor', ['Cancelado']],
 ];
 
-test('RN-INT-15: log do BKO — a Situação mostra os 5 status, sem os rótulos antigos, e Com erro por lote', async ({
+test('RN-INT-15: log do BKO — a Situação mostra os 5 status, sem os rótulos antigos', async ({
   page,
 }) => {
   const erros: string[] = [];
@@ -1007,19 +1040,16 @@ test('RN-INT-15: log do BKO — a Situação mostra os 5 status, sem os rótulos
   await preparar(page);
   await abrirMonitor(page);
   const vistos = new Set<string>();
-  for (const [entidade, esperado, comErro] of SITUACAO_POR_ENTIDADE) {
+  for (const [entidade, esperado] of SITUACAO_POR_ENTIDADE) {
     await (await itemDoMenu(page, 'historico', entidade)).click();
     const dialogo = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
     const linhas = dialogo.locator('[data-testid="integracao.historico.lotes"] tbody tr');
     await expect(linhas).toHaveCount(esperado.length);
     const situacoes: string[] = [];
-    const comErroVisto: string[] = [];
     for (let i = 0; i < esperado.length; i++) {
       situacoes.push((await linhas.nth(i).locator('td').nth(2).innerText()).trim());
-      comErroVisto.push((await linhas.nth(i).locator('td').nth(4).innerText()).trim());
     }
     expect(situacoes, `Situação no log de ${entidade}`).toEqual(esperado);
-    expect(comErroVisto, `Com erro no log de ${entidade}`).toEqual(comErro);
     for (const s of situacoes) {
       expect(CINCO_STATUS, s).toContain(s);
       vistos.add(s);
