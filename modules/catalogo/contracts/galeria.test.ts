@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AdicionarFotoProduto, BYTES_MAX_FOTO_PRODUTO, FOTOS_PRODUTO_MAX, FotoGaleriaSyncSchema, ListaFotosProduto, OrdenarFotosProduto, ProdutoConteudoSyncSchema, ROTAS_CATALOGO } from './index';
+import { LIMITES_ZIP_TETO } from '@macuxi/platform-sdk';
+import { AdicionarFotoProduto, BYTES_MAX_ENVIO_FOTO_PRODUTO, BYTES_MAX_FOTO_PRODUTO, FOTOS_PRODUTO_MAX, FotoGaleriaSyncSchema, ListaFotosProduto, OrdenarFotosProduto, ProdutoConteudoSyncSchema, ROTAS_CATALOGO } from './index';
 
 const u = (n: number) => `0ca00000-0000-4000-8000-${String(205000 + n).padStart(12, '0')}`;
 const minia = { arquivo_id: u(1), url: `/v1/arquivos/${u(1)}/miniatura`, largura: 320, altura: 320, bytes_max: 30720, versao: 'v1' };
@@ -7,9 +8,11 @@ const foto = (n: number) => ({ midia_id: u(n), ordem: n, miniatura: minia, url: 
 const linha = { id: u(50), updated_at: '2026-11-30T12:00:00.000000Z', deleted_at: null, external_id: null, produto_id: u(51), descricao: null };
 
 describe('RN-CAT-23: contrato da galeria no pull de produto_conteudo', () => {
-  it('RN-CAT-23: o teto é 99 fotos e a foto inteira vai até o limite de upload da plataforma (2 MB)', () => {
+  it('RN-CAT-23: o teto é 99 fotos; o envio pelo BKO vai até 2 MB (upload da plataforma) e o pull declara o teto da foto do lote', () => {
     expect(FOTOS_PRODUTO_MAX).toBe(99);
-    expect(BYTES_MAX_FOTO_PRODUTO).toBe(2 * 1024 * 1024);
+    expect(BYTES_MAX_ENVIO_FOTO_PRODUTO).toBe(2 * 1024 * 1024);
+    expect(BYTES_MAX_FOTO_PRODUTO).toBe(LIMITES_ZIP_TETO.bytesEntradaMax);
+    expect(BYTES_MAX_FOTO_PRODUTO).toBeGreaterThanOrEqual(BYTES_MAX_ENVIO_FOTO_PRODUTO);
   });
   it('RN-CAT-23: linha sem `fotos` (servidor antigo) continua válida', () => {
     expect(ProdutoConteudoSyncSchema.parse(linha).fotos).toBeUndefined();

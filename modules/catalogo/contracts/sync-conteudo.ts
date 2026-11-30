@@ -5,7 +5,7 @@
  * Colunas do banco em snake_case, instantes ISO UTC com microssegundos, `deleted_at` preenchido quando removida.
  */
 import { z } from 'zod';
-import { LIMITE_ARQUIVO_BYTES } from '@macuxi/platform-sdk';
+import { LIMITE_ARQUIVO_BYTES, LIMITES_ZIP_TETO } from '@macuxi/platform-sdk';
 import { FOTO_LOTE_ORDEM_MAX } from './fotos-lote';
 
 const Base = {
@@ -52,8 +52,10 @@ export type MiniaturaProduto = z.infer<typeof MiniaturaProdutoSchema>;
 
 /** RN-CAT-23: fotos por produto (o mesmo teto da ordem do lote, RN-CAT-14). */
 export const FOTOS_PRODUTO_MAX = FOTO_LOTE_ORDEM_MAX;
-/** Maior foto inteira que o aparelho baixa: o limite de upload da plataforma (`PUT /v1/arquivos/:id`), uma fonte só. Acima disso, não baixa. */
-export const BYTES_MAX_FOTO_PRODUTO = LIMITE_ARQUIVO_BYTES;
+/** Envio pelo BKO (galeria): o limite de upload da plataforma (`PUT /v1/arquivos/:id`), uma fonte só. */
+export const BYTES_MAX_ENVIO_FOTO_PRODUTO = LIMITE_ARQUIVO_BYTES;
+/** `bytes_max` do pull: o maior arquivo que a guarda pode ter para foto de produto, isto é, o teto da foto do lote por ZIP (RN-CAT-14), uma fonte só. O aparelho baixa a foto inteira até aqui. */
+export const BYTES_MAX_FOTO_PRODUTO = LIMITES_ZIP_TETO.bytesEntradaMax;
 
 /**
  * Uma foto da galeria no pull (T-0205, RN-CAT-23): só a referência; o aparelho baixa sob demanda.
