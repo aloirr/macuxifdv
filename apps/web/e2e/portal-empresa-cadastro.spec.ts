@@ -1,7 +1,7 @@
 /**
  * e2e da aba Empresa do portal (R-20261124-090942 item 04; ADR 0075 e ADR 0074), modo falso, nos dois hosts (`config.localhost` e
  * `fdv.localhost/config`, ADR 0071), para o time Macuxi e para o admin do cliente:
- * - colunas: à esquerda o Plano e, logo abaixo, só para o admin do cliente, o link "Apps Macuxi" para a página `/apps` do BKO
+ * - colunas: à esquerda o Plano e, logo abaixo, só para o admin do cliente, o link "Baixar os apps" para a página `/apps` do BKO
  *   (T-0218: o download dos apps saiu do portal); à direita Dados da empresa (e, para o time, Administradores) e a marca;
  * - Dados da empresa: em branco no que falta; "Editar" → "Trazer dados da Receita Federal" preenche só os vazios (o telefone e o
  *   e-mail já gravados ficam); CEP inválido = erro no campo; "Salvar" grava e o cartão mostra;
@@ -45,7 +45,7 @@ async function caixa(page: Page, testId: string) {
 async function conferirColunas(page: Page, comApps: boolean) {
   const plano = await caixa(page, 'empresa-plano.cartao');
   const cadastro = await caixa(page, 'empresa-cadastro');
-  // Dados da empresa na coluna da direita, no topo; o link Apps Macuxi (só o admin do cliente) logo abaixo do Plano, na mesma coluna
+  // Dados da empresa na coluna da direita, no topo; o link Baixar os apps (só o admin do cliente) logo abaixo do Plano, na mesma coluna
   expect(cadastro.x).toBeGreaterThan(plano.x + plano.width);
   expect(cadastro.y).toBeLessThanOrEqual(plano.y + 1);
   if (!comApps) return expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);
@@ -58,7 +58,7 @@ for (const [quem, email] of [
   ['time-macuxi', 'time@macuxi.com.br'],
   ['admin', 'admin@uma.com.br'],
 ] as const) {
-  test(`${quem}: Plano à esquerda (e o link Apps Macuxi só para o admin), Dados da empresa à direita`, async ({ browser }) => {
+  test(`${quem}: Plano à esquerda (e o link Baixar os apps só para o admin), Dados da empresa à direita`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     await abrirAbaEmpresa(page, email);
