@@ -1,16 +1,12 @@
 /** RN-CORE-81 (T-0200): regras de tela das fotos do cliente no BKO (legenda, contador, setas, teclado, cartões). */
 import { describe, expect, it, vi } from 'vitest';
 import type { ResumoFotosCliente } from '../../contracts';
-import { acaoDaTecla, cartoesVisiveis, contadorDoAmpliar, dataHoraDaFoto, legendaDaFoto, ligarTecladoDoAmpliar, prenderTabNoAmpliar, setasDoAmpliar } from './fotos-cliente';
+import { acaoDaTecla, cartoesVisiveis, contadorDoAmpliar, legendaDaFoto, ligarTecladoDoAmpliar, ligarUrlDoBlob, prenderTabNoAmpliar, setasDoAmpliar } from './fotos-cliente';
 
 const ID = '11111111-1111-4111-8111-111111111111';
-const item = (nome: string, pode_abrir: boolean): ResumoFotosCliente['itens'][number] => ({ tipo_id: ID, nome, obrigatorio: false, sensivel: !pode_abrir, fachada: false, situacao: 'falta', arquivo_id: null, pode_abrir, fotos: [] });
+const item = (nome: string, pode_abrir: boolean): ResumoFotosCliente['itens'][number] => ({ tipo_id: ID, nome, obrigatorio: false, sensivel: !pode_abrir, fachada: false, situacao: 'falta', pode_abrir, fotos: [] });
 
 describe('RN-CORE-81: fotos do cliente no BKO', () => {
-  it('RN-CORE-81: data e hora no fuso do tenant (UTC-4 em Manaus)', () => {
-    expect(dataHoraDaFoto('2026-11-26T18:32:00Z', 'America/Manaus')).toBe('26/11/2026 14:32');
-    expect(dataHoraDaFoto('2026-11-27T02:05:00Z', 'America/Manaus')).toBe('26/11/2026 22:05');
-  });
   it('RN-CORE-81: legenda "data hora · Nome"; sem autor, só data e hora, sem traço', () => {
     expect(legendaDaFoto({ tirada_em: '2026-11-26T18:32:00Z', enviado_por_nome: 'Fulano Teste' }, 'America/Manaus')).toBe('26/11/2026 14:32 · Fulano Teste');
     expect(legendaDaFoto({ tirada_em: '2026-11-26T18:32:00Z', enviado_por_nome: null }, 'America/Manaus')).toBe('26/11/2026 14:32');
@@ -89,5 +85,15 @@ describe('RN-CORE-81: Tab preso no diálogo de ampliar', () => {
     expect(prenderTabNoAmpliar(tab(true), [a, b], null)).toBe(true);
     expect(b.focus).toHaveBeenCalled();
     expect(prenderTabNoAmpliar(tab(false, 'Enter'), [a, b], b)).toBe(false);
+  });
+  it('RN-CORE-81: o endereço local da foto é liberado quando a imagem sai da tela', () => {
+    const u = { createObjectURL: vi.fn(() => 'blob:abc'), revokeObjectURL: vi.fn() };
+    const aoPronto = vi.fn();
+    const desligar = ligarUrlDoBlob(new Blob(['x']), u, aoPronto);
+    expect(aoPronto).toHaveBeenLastCalledWith('blob:abc');
+    expect(u.revokeObjectURL).not.toHaveBeenCalled();
+    desligar();
+    expect(u.revokeObjectURL).toHaveBeenCalledWith('blob:abc');
+    expect(aoPronto).toHaveBeenLastCalledWith(null);
   });
 });

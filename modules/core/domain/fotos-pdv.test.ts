@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { FOTOS_POR_ITEM_MAX, compararFotosRecentes, limitarFotosDoItem, apagarArquivoLocalAoEnviar, decidirApagarTipoFoto, fotosComPendentes, montarFotoPdvPush, perfisDeLeitura, PERFIS_DOC_SENSIVEL, podeAbrirFoto, podeEnviarFoto, fotoMaisRecente, resumoFotos, validarTipoFoto, type TipoFotoLike } from './fotos-pdv';
-import { FOTOS_POR_ITEM_MAX as FOTOS_POR_ITEM_MAX_CONTRATO } from '../contracts/fotos-pdv';
 
 const T = (id: string, nome: string, extra: Partial<TipoFotoLike> = {}): TipoFotoLike => ({ id, nome, obrigatorio: false, sensivel: false, fachada: false, ordem: 0, ativo: true, ...extra });
 const FACHADA = T('f', 'Fachada', { fachada: true, obrigatorio: true });
@@ -159,11 +158,5 @@ describe('RN-CORE-81: até 3 fotos por item do cliente', () => {
   it('RN-CORE-81: o comparador único põe a mais recente primeiro e fotoMaisRecente o usa', () => {
     expect([a, c, b].sort(compararFotosRecentes).map((f) => f.id)).toEqual(['c', 'b', 'a']);
     expect(fotoMaisRecente([{ tirada_em: null, arquivo_id: 'x' }, { tirada_em: '2026-11-01T00:00:00Z', arquivo_id: 'y' }])?.arquivo_id).toBe('y');
-  });
-});
-
-describe('RN-CORE-81: domínio e contrato usam o mesmo limite', () => {
-  it('RN-CORE-81: FOTOS_POR_ITEM_MAX do domínio é o do contrato', () => {
-    expect(FOTOS_POR_ITEM_MAX).toBe(FOTOS_POR_ITEM_MAX_CONTRATO);
   });
 });

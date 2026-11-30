@@ -118,21 +118,21 @@ describe.skipIf(semBanco())('Core × Postgres: até 3 fotos por item do cliente 
     expect((await amb.admin.query('select 1 from core.cliente_foto where id = $1', [id(20)])).rowCount).toBe(0);
   });
 
-  it('RN-CORE-81: o GET do BKO devolve até 3 por item, a mais recente primeiro, com autor e tirada_em em UTC; a vigente é o arquivo_id do item', async () => {
+  it('RN-CORE-81: o GET do BKO devolve até 3 por item, a mais recente primeiro, com autor e tirada_em em UTC; a vigente é a primeira de fotos', async () => {
     await limpar();
     for (const n of [31, 32, 33, 34]) await enviar(n, dia(n - 20), n % 2 ? vendedor : gerente);
     const r = await resumo(gerente);
     const item = r.itens.find((i) => i.tipo_id === tipoFachada)!;
-    expect(item).toMatchObject({ situacao: 'tem', pode_abrir: true, arquivo_id: id(134) });
+    expect(item).toMatchObject({ situacao: 'tem', pode_abrir: true });
     expect(item.fotos.map((f) => f.id)).toEqual([id(34), id(33), id(32)]);
     expect(item.fotos).toHaveLength(FOTOS_POR_ITEM_MAX);
     expect(item.fotos[0]).toMatchObject({ arquivo_id: id(134), tirada_em: '2026-11-14T15:00:00.000Z', enviado_por_nome: expect.any(String) });
   });
 
-  it('RN-CORE-38: o vendedor não abre documento sensível (pode_abrir falso, fotos vazio, sem arquivo_id) e abre a fachada', async () => {
+  it('RN-CORE-38: o vendedor não abre documento sensível (pode_abrir falso, fotos vazio) e abre a fachada', async () => {
     const r = await resumo(vendedor, A.clientes.c1);
     const cnh = r.itens.find((i) => i.tipo_id === tipoCnh)!;
-    expect(cnh).toMatchObject({ situacao: 'tem', pode_abrir: false, arquivo_id: null, fotos: [] });
+    expect(cnh).toMatchObject({ situacao: 'tem', pode_abrir: false, fotos: [] });
     const fachada = r.itens.find((i) => i.tipo_id === tipoFachada)!;
     expect(fachada.pode_abrir).toBe(true);
     expect(fachada.fotos.length).toBeGreaterThan(0);

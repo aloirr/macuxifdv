@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { definirCapturaFotoPdv } from './foto-fachada';
-import { MSG_TIPO_FOTO_AUSENTE, trocarFotoPdv } from './trocar-foto-pdv';
+import { MSG_LEITURA_FOTO_PDV, MSG_TIPO_FOTO_AUSENTE, trocarFotoPdv } from './trocar-foto-pdv';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TIPO = { id: U(3), nome: 'Fachada', sensivel: false, fachada: true };
@@ -23,5 +23,13 @@ describe('RN-CORE-81: trocar a foto do visor envia uma nova do mesmo tipo', () =
     const m = motorFalso([]);
     expect(await trocarFotoPdv({ motor: m.motor }, { cliente_id: U(2), foto_tipo_id: U(3), nome_cliente: 'Cliente Teste' })).toEqual({ kind: 'erro', mensagem: MSG_TIPO_FOTO_AUSENTE });
     expect(m.enfileirar).not.toHaveBeenCalled();
+  });
+  it('RN-CORE-81: falha ao ler o tipo mostra a mensagem da leitura, não a de espaço', async () => {
+    const m = motorFalso([]);
+    (m.motor as { linhas: () => Promise<never> }).linhas = async () => {
+      throw new Error('falhou');
+    };
+    expect(await trocarFotoPdv({ motor: m.motor }, { cliente_id: U(2), foto_tipo_id: U(3), nome_cliente: 'Cliente Teste' })).toEqual({ kind: 'erro', mensagem: MSG_LEITURA_FOTO_PDV });
+    expect(MSG_LEITURA_FOTO_PDV).not.toMatch(/espaço/i);
   });
 });

@@ -3,7 +3,7 @@
  * `GET /v1/core/clientes/:id/fotos` e as regras de tela em funções puras (cartões, legenda, "n de 3", navegação do ampliar).
  */
 import { api } from '@macuxi/platform-sdk/web';
-import { alvoDoTab } from '@macuxi/ui/web';
+import { alvoDoTab, formatDateTimeFull } from '@macuxi/ui/web';
 import { ResumoFotosClienteSchema, type FotoDoItem, type ResumoFotosCliente } from '../../contracts';
 
 export const TEXTOS_FOTOS = {
@@ -31,20 +31,20 @@ export function cartoesVisiveis(resumo: ResumoFotosCliente): CartaoDeFotos[] {
   return resumo.itens.filter((i) => i.pode_abrir);
 }
 
-/** `dd/mm/aaaa hh:mm` no fuso do tenant. */
-export function dataHoraDaFoto(iso: string, fuso: string): string {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-      .formatToParts(new Date(iso))
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
-}
-
 /** `dd/mm/aaaa hh:mm · Nome`; sem o autor (foto antiga ou do ERP), só a data e a hora, sem traço. */
 export function legendaDaFoto(foto: Pick<FotoDoItem, 'tirada_em' | 'enviado_por_nome'>, fuso: string): string {
-  const quando = dataHoraDaFoto(foto.tirada_em, fuso);
+  const quando = formatDateTimeFull(foto.tirada_em, fuso);
   return foto.enviado_por_nome ? `${quando} · ${foto.enviado_por_nome}` : quando;
+}
+
+/** Cria o endereço local do arquivo e devolve a função que o libera (`revokeObjectURL`), para o cleanup do efeito. */
+export function ligarUrlDoBlob(blob: Blob, u: { createObjectURL: (b: Blob) => string; revokeObjectURL: (url: string) => void }, aoPronto: (url: string | null) => void): () => void {
+  const url = u.createObjectURL(blob);
+  aoPronto(url);
+  return () => {
+    aoPronto(null);
+    u.revokeObjectURL(url);
+  };
 }
 
 /** "n de 3": só com 2 ou mais fotos (`indice` começa em 0). */

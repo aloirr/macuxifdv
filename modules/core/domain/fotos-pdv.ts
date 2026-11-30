@@ -5,6 +5,8 @@
  *   supervisor (e ainda dentro da carteira). Quem envia só adiciona: a foto nunca é trocada nem apagada (a mais recente vale).
  */
 
+import { FOTOS_POR_ITEM_MAX } from '../contracts/fotos-pdv';
+
 /** Fonte única dos perfis que abrem documento sensível (CNH, contrato social); o Core grava em `plataforma.arquivo.perfis_leitura`. */
 export const PERFIS_DOC_SENSIVEL = ['admin', 'analista', 'gerente', 'supervisor'] as const;
 export const NOME_TIPO_FOTO_MAX = 60;
@@ -71,11 +73,11 @@ export function podeEnviarFoto(_perfil: string, _jaExiste: boolean): { ok: true 
   return { ok: true };
 }
 
-/** RN-CORE-81: fotos guardadas por item do cliente (espelho de `FOTOS_POR_ITEM_MAX` dos contracts; um teste confere). */
-export const FOTOS_POR_ITEM_MAX = 3;
+/** RN-CORE-81: fotos guardadas por item do cliente; o valor mora nos contracts. */
+export { FOTOS_POR_ITEM_MAX };
 
 /** Instantes em UTC ISO; `tirada_em` nulo = foto antiga ou do ERP (vale a `recebida_em`). */
-export interface FotoDoItem {
+export interface FotoViva {
   id: string;
   tirada_em: string | null;
   recebida_em: string;
@@ -96,7 +98,7 @@ export function compararFotosRecentes(a: FotoOrdenavel, b: FotoOrdenavel): numbe
  * RN-CORE-81: com a foto nova somada às vivas do item, quais ficam (`manter`, a mais recente primeiro), qual é a vigente e quais saem.
  * A nova pode ser a excluída (foto tirada offline há dias): é aceita e sai na hora. `nova.id` repetido em `vivas` é erro de programação.
  */
-export function limitarFotosDoItem(vivas: readonly FotoDoItem[], nova: FotoDoItem, max: number = FOTOS_POR_ITEM_MAX): { manter: string[]; vigente: string; excluir: string[] } {
+export function limitarFotosDoItem(vivas: readonly FotoViva[], nova: FotoViva, max: number = FOTOS_POR_ITEM_MAX): { manter: string[]; vigente: string; excluir: string[] } {
   if (!Number.isInteger(max) || max < 1) throw new Error('RN-CORE-81: o limite de fotos por item deve ser um inteiro a partir de 1.');
   if (vivas.some((f) => f.id === nova.id)) throw new Error('RN-CORE-81: a foto nova já está entre as vivas do item.');
   const ids = [...vivas, nova].sort(compararFotosRecentes).map((f) => f.id);

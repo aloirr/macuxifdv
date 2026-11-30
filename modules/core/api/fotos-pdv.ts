@@ -147,7 +147,6 @@ export const rotasDeFotosPdv: RotaModulo[] = [
             const doItem = porTipo.get(i.tipo_id) ?? [];
             return {
               ...i,
-              arquivo_id: i.situacao === 'tem' && pode_abrir ? (doItem[0]?.arquivo_id ?? null) : null,
               pode_abrir,
               fotos: pode_abrir ? doItem.map((f) => ({ id: f.id, arquivo_id: f.arquivo_id, tirada_em: f.tirada_em, enviado_por_nome: f.enviado_por_nome })) : [],
             };

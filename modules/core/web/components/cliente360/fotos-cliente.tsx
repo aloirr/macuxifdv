@@ -29,7 +29,7 @@ function CartaoDoTipo({ cartao, cliente, fuso, aoAmpliar }: { cartao: CartaoDeFo
             </button>
           </div>
           <p className="m-0 flex flex-wrap items-center gap-2 text-[14px] text-ink-3" data-testid="fotos.legenda">
-            <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-accent-ink">{TEXTOS_FOTOS.maisRecente}</span>
+            {cartao.fotos.length > 1 && <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-accent-ink">{TEXTOS_FOTOS.maisRecente}</span>}
             <span>{legendaDaFoto(destaque, fuso)}</span>
           </p>
           {anteriores.length > 0 && (

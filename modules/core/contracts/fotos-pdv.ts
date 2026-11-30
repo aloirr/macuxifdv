@@ -113,7 +113,7 @@ export const ClienteFotoPushSchema = z
   .strict();
 export type ClienteFotoPush = z.infer<typeof ClienteFotoPushSchema>;
 
-/** `GET /v1/core/clientes/:id/fotos`: resumo tem/falta por tipo ativo; `arquivo_id` só nos tipos que o perfil pode abrir. */
+/** `GET /v1/core/clientes/:id/fotos`: resumo tem/falta por tipo ativo; `fotos[].arquivo_id` só nos tipos que o perfil pode abrir. */
 export const ResumoFotosClienteSchema = z.object({
   itens: z.array(
     z.object({
@@ -123,7 +123,6 @@ export const ResumoFotosClienteSchema = z.object({
       sensivel: z.boolean(),
       fachada: z.boolean(),
       situacao: z.enum(['tem', 'falta']),
-      arquivo_id: Id.nullable(),
       /** RN-CORE-38: o perfil pode abrir as fotos deste item (o sensível só para admin, analista, gerente e supervisor). */
       pode_abrir: z.boolean(),
       /** RN-CORE-81: até 3 fotos do item, a mais recente primeiro; vazio quando o perfil não abre ou não há foto. */
