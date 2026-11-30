@@ -85,19 +85,21 @@ describe('serviços', () => {
     expect(l?.url.startsWith('https://pacotes.teste/conector/c.zip?')).toBe(true);
   });
 
-  it('ADR 0074 (R-20261124-090942, item 04): link do Campo e do Gestão vale 24 h; o do Conector, a validade configurada', async () => {
-    expect(VALIDADE_LINK_APP_S).toBe(24 * 60 * 60);
-    expect(validadeDoLinkS('conector', 600)).toBe(600);
-    expect(validadeDoLinkS('campo', 600)).toBe(VALIDADE_LINK_APP_S);
-    expect(validadeDoLinkS('gestao', 600)).toBe(VALIDADE_LINK_APP_S);
+  it('ADR 0086 (T-0219): na memória, o link do Conector, do Campo e do Gestão vale a validade configurada', async () => {
     const agora = new Date('2026-11-24T12:00:00Z');
     const s = criarServicoPacotesMemoria(
       { conector: { versao: '1.3.0', arquivo: 'c.zip' }, campo: { versao: '1.0.34', arquivo: 'campo.apk' }, gestao: { versao: '1.0.34', arquivo: 'gestao.apk' } },
       { agora: () => agora, validadeS: 600 },
     );
     expect((await s.linkDoUltimo('conector'))?.expira_em).toBe('2026-11-24T12:10:00.000Z');
-    expect((await s.linkDoUltimo('campo'))?.expira_em).toBe('2026-11-25T12:00:00.000Z');
-    expect((await s.linkDoUltimo('gestao'))?.expira_em).toBe('2026-11-25T12:00:00.000Z');
+    expect((await s.linkDoUltimo('campo'))?.expira_em).toBe('2026-11-24T12:10:00.000Z');
+    expect((await s.linkDoUltimo('gestao'))?.expira_em).toBe('2026-11-24T12:10:00.000Z');
+  });
+
+  it('ADR 0074 (obsoleta pela ADR 0086; sai no passo 2b da T-0219): validadeDoLinkS ainda dá 24 h aos APKs na API real', () => {
+    expect(VALIDADE_LINK_APP_S).toBe(24 * 60 * 60);
+    expect(validadeDoLinkS('conector', 600)).toBe(600);
+    expect(validadeDoLinkS('campo', 600)).toBe(VALIDADE_LINK_APP_S);
   });
 
   it('T-0195 (ADR 0070): manifestoDoUltimo devolve o manifesto sem link; desligado = 503', async () => {
