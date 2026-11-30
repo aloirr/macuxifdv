@@ -40,7 +40,11 @@ describe.skipIf(semBanco())('Core × Postgres: até 3 fotos por item do cliente 
   };
   const vivas = async () =>
     (await amb.admin.query<{ id: string; vigente: boolean }>(`select id, vigente from core.cliente_foto where cliente_id = $1 and foto_tipo_id = $2 and deleted_at is null order by tirada_em desc`, [CLIENTE, tipoFachada])).rows;
-  const arquivoDescartado = async (n: number) => (await amb.admin.query<{ deleted_at: Date | null }>('select deleted_at from plataforma.arquivo where id = $1', [id(100 + n)])).rows[0]?.deleted_at != null;
+  const arquivoDescartado = async (n: number) => {
+    const a = (await amb.admin.query<{ deleted_at: Date | null; descartado_em: Date | null }>('select deleted_at, descartado_em from plataforma.arquivo where id = $1', [id(100 + n)])).rows[0];
+    expect((a?.deleted_at != null)).toBe(a?.descartado_em != null); // as duas marcas andam juntas
+    return a?.deleted_at != null;
+  };
   const resumo = async (u: UsuarioAutenticado, cliente = CLIENTE) => ResumoFotosClienteSchema.parse(await amb.chamar(rotasDeFotosPdv, 'GET', 'clientes/:id/fotos', u, { params: { id: cliente } }));
   const pull = async (u = vendedor, desde: { updated_at: string; id: string } | null = null) => {
     const p = provedoresSyncCore.find((x) => x.entidade.nome === 'cliente_foto')!;

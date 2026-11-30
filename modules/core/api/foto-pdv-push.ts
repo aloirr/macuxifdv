@@ -81,7 +81,10 @@ export async function receberFotosPdv(ctx: ContextoBase, itens: readonly ItemPus
             tipo: 'image/jpeg',
             perfis_leitura: (perfisDeLeitura(tipo) as readonly Perfil[] | null),
           });
-          if (excluir.length > 0) await tx.descartarArquivos?.({ entidade: 'cliente_foto', entidade_ids: excluir });
+          if (excluir.length > 0) {
+            if (!tx.descartarArquivos) throw new Error('descartarArquivos ausente (T-0200)');
+            await tx.descartarArquivos({ entidade: 'cliente_foto', entidade_ids: excluir });
+          }
           return aceito(item.id);
         }),
       );

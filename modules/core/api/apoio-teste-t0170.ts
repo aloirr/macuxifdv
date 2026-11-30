@@ -90,9 +90,9 @@ export class AmbienteBanco {
               );
               return { criado: (r.rowCount ?? 0) > 0 };
             },
-            // como o `outbox.ts` da API: descarta (deleted_at) os arquivos do módulo ligados à entidade, na mesma transação
+            // como o `outbox.ts` da API: descarta (deleted_at e descartado_em) os arquivos do módulo ligados à entidade, na mesma transação
             descartarArquivos: async (alvo: { entidade: string; entidade_ids: readonly string[] }) => {
-              const r = await c.query("update plataforma.arquivo set deleted_at = now() where modulo = 'core' and entidade = $1 and entidade_id = any($2::uuid[]) and deleted_at is null", [alvo.entidade, alvo.entidade_ids]);
+              const r = await c.query("update plataforma.arquivo set deleted_at = now(), descartado_em = now() where modulo = 'core' and entidade = $1 and entidade_id = any($2::uuid[]) and deleted_at is null", [alvo.entidade, alvo.entidade_ids]);
               return { descartados: r.rowCount ?? 0 };
             },
           });
