@@ -2,7 +2,9 @@
  * RD-0088: visor de foto comum do shell, renderizado com `react-dom/server` e `react-native`/kit simulados:
  * - estados: carregando, foto (com o rótulo acessível) e sem sinal ("Sem internet");
  * - fechar (X) com o rótulo "Fechar" chama `aoFechar`;
- * - zoom pelos gestos reais do `PanResponder`: pinça (2 dedos), arraste limitado à área e toque duplo (aproxima / volta).
+ * - zoom pelos gestos reais do `PanResponder`: pinça (2 dedos), arraste limitado à área e toque duplo (aproxima / volta);
+ * - T-0200 (simulação 03): uma foto só, sem contador nem setas; o ⋮ "Mais opções" só com `aoTrocar`; "Trocar foto" fecha o
+ *   menu e chama `aoTrocar` (que abre a folha de foto do PDV, services/trocar-foto.test.ts).
  */
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -22,6 +24,7 @@ const sim = vi.hoisted(() => ({
   valores: [] as { atual: number }[],
   fechar: null as (() => void) | null,
   layout: null as ((e: unknown) => void) | null,
+  toques: {} as Record<string, () => void>,
 }));
 
 vi.mock('react-native', async () => {
@@ -30,6 +33,7 @@ vi.mock('react-native', async () => {
     function Host({ children, testID, accessibilityLabel, onPress, onLayout }: Props) {
       if (testID === 'visor-foto-fechar' && onPress) sim.fechar = onPress;
       if (testID === 'visor-foto-area' && onLayout) sim.layout = onLayout;
+      if (testID && onPress) sim.toques[testID] = onPress;
       return createElement(
         tag,
         {
@@ -82,13 +86,16 @@ vi.mock('@macuxi/ui/mobile', async () => {
   return {
     colors: new Proxy({}, { get: () => '#000' }),
     fonte: new Proxy({}, { get: () => ({}) }),
+    radius: new Proxy({}, { get: () => 0 }),
+    shadow: new Proxy({}, { get: () => ({}) }),
+    TOUCH: 48,
     Icon: ({ name }: { name: string }) => createElement('i', { 'data-icone': name }),
   };
 });
 
 import { TEXTO_SEM_SINAL_FOTO } from '@/lib/foto-pdv';
 import type { EstadoVisor } from '@/lib/visor-foto';
-import { VisorDeFoto } from './visor-foto';
+import { MenuDoVisor, VisorDeFoto } from './visor-foto';
 
 function render(estado: EstadoVisor, aoFechar = () => undefined): string {
   return renderToStaticMarkup(
@@ -123,6 +130,7 @@ beforeEach(() => {
   sim.valores.length = 0;
   sim.fechar = null;
   sim.layout = null;
+  sim.toques = {};
 });
 
 describe('VisorDeFoto — estados', () => {
@@ -228,5 +236,53 @@ describe('VisorDeFoto — zoom', () => {
 
   it('o visor não cede o gesto no meio da pinça', () => {
     expect(abrir().onPanResponderTerminationRequest!(ev([]))).toBe(false);
+  });
+});
+
+describe('VisorDeFoto — uma foto só e o ⋮ "Trocar foto" (T-0200)', () => {
+  const foto: EstadoVisor = { tipo: 'ok', uri: 'file:///fotos/a.jpg' };
+
+  it('sem contador, sem setas e sem ⋮ quando o pedido não traz `trocar`', () => {
+    const html = render(foto);
+    expect(html).not.toMatch(/\d+ de \d+/);
+    expect(html).not.toContain('Foto anterior');
+    expect(html).not.toContain('Próxima foto');
+    expect(html).not.toContain('Mais opções');
+    expect(html).not.toContain('data-testid="visor-foto-mais"');
+  });
+
+  it('com `aoTrocar`: ⋮ "Mais opções" no topo, ainda sem contador nem setas; o menu só abre no toque', () => {
+    const html = renderToStaticMarkup(
+      createElement(VisorDeFoto, { titulo: 'Cliente Teste', subtitulo: 'Fachada · 26/11/2026 14:32', estado: foto, aoFechar: () => undefined, aoTrocar: () => undefined }),
+    );
+    expect(html).toContain('aria-label="Mais opções"');
+    expect(html).toContain('data-icone="mais"');
+    expect(html).toContain('Fachada · 26/11/2026 14:32');
+    expect(html).not.toMatch(/\d+ de \d+/);
+    expect(html).not.toContain('Trocar foto');
+    expect(typeof sim.toques['visor-foto-mais']).toBe('function');
+  });
+
+  it('menu: "Trocar foto" fecha o menu e chama `aoTrocar`; tocar fora só fecha', () => {
+    const aoFechar = vi.fn();
+    const aoTrocar = vi.fn();
+    const html = renderToStaticMarkup(createElement(MenuDoVisor, { aoFechar, aoTrocar }));
+    expect(html).toContain('Trocar foto');
+    expect(html).toContain('data-icone="camera"');
+    sim.toques['visor-foto-menu-fora']!();
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+    expect(aoTrocar).not.toHaveBeenCalled();
+    sim.toques['visor-foto-trocar']!();
+    expect(aoFechar).toHaveBeenCalledTimes(2);
+    expect(aoTrocar).toHaveBeenCalledTimes(1);
+  });
+
+  it('falha da troca: a mensagem aparece sob o topo e a foto continua', () => {
+    const html = renderToStaticMarkup(
+      createElement(VisorDeFoto, { titulo: 'Cliente Teste', estado: foto, aoFechar: () => undefined, aoTrocar: () => undefined, aviso: 'Não foi possível trocar a foto. Tente de novo.' }),
+    );
+    expect(html).toContain('data-testid="visor-foto-aviso"');
+    expect(html).toContain('Não foi possível trocar a foto. Tente de novo.');
+    expect(html).toContain('src="file:///fotos/a.jpg"');
   });
 });
