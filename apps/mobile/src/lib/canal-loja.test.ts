@@ -5,7 +5,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { canalDaConfig, downloadDoCanal, enderecosDaLoja, pacoteDoApp, type CanalBuild } from './canal-loja';
-import { criarPortaoAtualizacao, telaDoPortao } from './portao-atualizacao';
+import { criarPortaoAtualizacao, telaDaAtualizacao, telaDoPortao, textosDoPortao, type ContagemAtualizacao } from './portao-atualizacao';
+import PACOTES_ANDROID from './pacotes-android.json';
 
 const URL_APK = 'https://pacotes.exemplo.com/campo/Campo-Oficial-v1.0.40.apk?assinatura=x';
 const ZERO = { pendentes: 0, naoAceitos: 0, rascunhos: 0, hrefRascunhos: null, pendenciasComErro: null };
@@ -60,7 +61,11 @@ describe('portão de atualização por canal', () => {
   it('loja: abre market://details?id=<pacote> sem chamar o POST do APK', async () => {
     const t = portaoNoCanal('loja', 'br.com.macuxi.gestao');
     await t.portao.entrar();
-    expect(telaDoPortao(t.portao.estado(), '1.0.40')).toMatchObject({ estado: 'pronto', principal: { rotulo: 'Baixar a versão 1.0.40' } });
+    expect(telaDoPortao(t.portao.estado(), '1.0.40', 'loja')).toMatchObject({
+      estado: 'pronto',
+      texto: 'Na Play Store, toque em Atualizar.',
+      principal: { rotulo: 'Atualizar na Play Store' },
+    });
     await t.portao.baixar();
     expect(t.pedirLinkApk).not.toHaveBeenCalled();
     expect(t.abrir.mock.calls).toEqual([['market://details?id=br.com.macuxi.gestao']]);
@@ -86,6 +91,58 @@ describe('portão de atualização por canal', () => {
     await t.portao.baixar();
     expect(t.abrir).toHaveBeenCalledTimes(2);
     expect(t.portao.estado()).toMatchObject({ link: 'erro', detalhe: 'sem navegador' });
-    expect(telaDoPortao(t.portao.estado(), '1.0.40').estado).toBe('erro_link');
+    expect(telaDoPortao(t.portao.estado(), '1.0.40', 'loja')).toMatchObject({
+      estado: 'erro_link',
+      linha: { texto: 'Não deu para abrir a Play Store.' },
+    });
+  });
+});
+
+describe('textos do portão por canal (revisão de UX C1, RD-4005)', () => {
+  const base = { modoSemSinal: false, temSessao: true, envio: 'parado' as const, link: 'parado' as const, versao: '1.0.40' };
+  const c = (x: Partial<ContagemAtualizacao>): ContagemAtualizacao => ({ ...ZERO, ...x });
+
+  it('apk: sem mudança (reinstalar, instalar por cima, baixar a versão)', () => {
+    const T = textosDoPortao('apk');
+    expect(T.titulo).toBe('Versão desatualizada, reinstale para continuar.');
+    expect(telaDaAtualizacao({ ...base, canal: 'apk', contagem: c({}) })).toMatchObject({
+      texto: 'Instale por cima desta versão, sem desinstalar o app.',
+      principal: { rotulo: 'Baixar a versão 1.0.40' },
+    });
+    expect(telaDaAtualizacao({ ...base, contagem: c({}) }).principal.rotulo).toBe('Baixar a versão 1.0.40');
+    expect(T.erroLink).toBe('Não deu para preparar o download.');
+  });
+
+  it('loja: atualizar na Play Store, sem "reinstale", sem "Instale por cima" e sem número de versão', () => {
+    const T = textosDoPortao('loja');
+    expect(T.titulo).toBe('Versão desatualizada, atualize para continuar.');
+    expect(T.erroLink).toBe('Não deu para abrir a Play Store.');
+    expect(telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({ pendentes: 1 }) }).texto).toBe(
+      'Antes de atualizar, envie o que está neste aparelho. Não desinstale o app.',
+    );
+    expect(telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({ naoAceitos: 1 }) }).texto).toBe(
+      'Antes de atualizar, corrija ou descarte o item não aceito. Não desinstale o app.',
+    );
+    expect(telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({ naoAceitos: 3 }) }).texto).toBe(
+      'Antes de atualizar, corrija ou descarte 3 itens não aceitos. Não desinstale o app.',
+    );
+    expect(telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({ rascunhos: 1, hrefRascunhos: '/m/pedidos' }) }).texto).toBe(
+      'Antes de atualizar, envie ou descarte o rascunho. Não desinstale o app.',
+    );
+    expect(telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({ rascunhos: 2, hrefRascunhos: '/m/pedidos' }) }).texto).toBe(
+      'Antes de atualizar, envie ou descarte 2 rascunhos. Não desinstale o app.',
+    );
+    const pronto = telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({}) });
+    expect(pronto).toMatchObject({ texto: 'Na Play Store, toque em Atualizar.', principal: { rotulo: 'Atualizar na Play Store', acao: 'baixar' } });
+    const todos = JSON.stringify(Object.values(T).map((v) => (typeof v === 'function' ? [(v as (n: number) => string)(1), (v as (n: number) => string)(2)] : v)));
+    expect(todos).not.toMatch(/reinstal|Instale por cima|Baixar a versão/);
+  });
+});
+
+describe('pacotes Android num lugar só (RD-4013)', () => {
+  it('pacotes-android.json é a fonte do app.config.ts e do fallback da variante', () => {
+    expect(PACOTES_ANDROID).toEqual({ campo: 'br.com.macuxi.campo', gestao: 'br.com.macuxi.gestao' });
+    expect(pacoteDoApp(undefined, 'campo')).toBe(PACOTES_ANDROID.campo);
+    expect(pacoteDoApp(undefined, 'gestao')).toBe(PACOTES_ANDROID.gestao);
   });
 });
