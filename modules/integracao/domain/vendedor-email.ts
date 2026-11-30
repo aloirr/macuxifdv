@@ -7,8 +7,6 @@
 import { MENSAGEM_EMAIL_EM_OUTRA_EMPRESA, SUFIXO_EMAIL_PROVISORIO } from '@macuxi/core/contracts';
 import type { Entidade, LinhaErro } from '../contracts';
 
-export const MENSAGEM_VENDEDOR_EMAIL_EM_OUTRA_EMPRESA = MENSAGEM_EMAIL_EM_OUTRA_EMPRESA;
-
 export function normalizarEmailVendedor(email: string | null | undefined): string | null {
   const e = (email ?? '').trim().toLowerCase();
   return e === '' ? null : e;
@@ -45,7 +43,7 @@ export function recusarVendedoresComEmailEmOutraEmpresa<L extends { indice: numb
       aceitas.push(l);
       continue;
     }
-    erros.push({ indice: l.indice, external_id: l.external_id, codigo: 'VENDEDOR_EMAIL_EM_OUTRA_EMPRESA', campo: 'email', mensagem: MENSAGEM_VENDEDOR_EMAIL_EM_OUTRA_EMPRESA, reprocessavel: false });
+    erros.push({ indice: l.indice, external_id: l.external_id, codigo: 'VENDEDOR_EMAIL_EM_OUTRA_EMPRESA', campo: 'email', mensagem: MENSAGEM_EMAIL_EM_OUTRA_EMPRESA, reprocessavel: false });
   }
   return { aceitas, erros };
 }

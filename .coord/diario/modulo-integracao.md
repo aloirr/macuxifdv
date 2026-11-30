@@ -86,3 +86,4 @@
 2026-11-21 — v1.0.18 item 3a — popup do lote: lote que falhou mostra "falhou em dd/mm/aaaa hh:mm" no fuso do tenant (textoDoFimDoLote, teste com virada do dia e do ano)
 2026-11-21 — v1.0.21 S1 — ROTULO_ENTIDADE com fonte única em contracts/entidades.ts; web/lib/apresentacao.ts só reexporta
 2026-11-30 — T-0209 — RD-3812: sufixo do e-mail provisório e frase do e-mail em outra empresa importados do Core em vendedor-email.ts
+2026-11-30 — T-0209 — RD-3812 reaberto: apagado o alias MENSAGEM_VENDEDOR_EMAIL_EM_OUTRA_EMPRESA; vendedor-email.ts usa MENSAGEM_EMAIL_EM_OUTRA_EMPRESA do Core
