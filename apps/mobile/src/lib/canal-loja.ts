@@ -4,15 +4,16 @@
  * do app na Play Store (`market://`, e a página web se o aparelho não abrir o `market://`), sem chamar a API.
  * O canal vem de `EXPO_PUBLIC_CANAL` no build (`app.config.ts`, `extra.canal`). Puro: roda em Node nos testes.
  */
+import PACOTES_ANDROID from './pacotes-android.json';
 import type { Variante } from './variante-tipo';
 
 export type CanalBuild = 'apk' | 'loja';
 
-/** Pacote Android de cada variante (o mesmo de `app.config.ts`), para quando a config do build não trouxer o pacote. */
-const PACOTE_DA_VARIANTE: Record<Variante, string> = {
-  campo: 'br.com.macuxi.campo',
-  gestao: 'br.com.macuxi.gestao',
-};
+/**
+ * Pacote Android de cada variante, para quando a config do build não trouxer o pacote. Fonte única:
+ * `pacotes-android.json`, o mesmo que o `app.config.ts` lê (RD-4013).
+ */
+const PACOTE_DA_VARIANTE: Record<Variante, string> = PACOTES_ANDROID;
 
 /** O canal gravado em `extra.canal`; ausente ou desconhecido = `apk` (o app.config já recusa valor inválido no build). */
 export function canalDaConfig(extra: unknown): CanalBuild {
