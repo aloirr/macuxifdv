@@ -55,7 +55,7 @@ Desenho: `docs/desenho/T-0094.md`; textos e telas: `docs/design/ciclo-de-senha.m
 - **Sessões**: o token de acesso leva `sv` = `sessao_versao`; `autenticar` recusa (401) o token com versão diferente na próxima requisição (token antigo, sem `sv`, vale 0).
 - **Login** (`POST /v1/auth/login`, `app` opcional): sempre 2 conferências argon2id; senha certa e temporária → 403 `SENHA_A_TROCAR` (`detalhes {motivo, expira_em}`, sem sessão e sem `ultimo_login_em`);
   72 h vencidas → 410 `SENHA_TEMPORARIA_VENCIDA`; perfil fora do app → 403 `PERFIL_FORA_DO_APP` (RN-CORE-33). Tudo só depois da senha certa.
-- **`POST /v1/auth/senha/trocar`** ("Crie sua senha"): `{ codigo_empresa, email, senha_atual, senha_nova, app?, dispositivo_* }` → `SessaoResposta`; 422 `RN-CORE-32` (faltas) e 422 `RN-CORE-34` (repetiu a senha usada).
+- **`POST /v1/auth/senha/trocar`** ("Crie sua senha"): `{ email, senha_atual, senha_nova, app?, dispositivo_* }` (`codigo_empresa` legado é aceito e ignorado, ADR 0078) → `SessaoResposta`; 422 `RN-CORE-32` (faltas) e 422 `RN-CORE-34` (repetiu a senha usada).
 - **`POST /v1/auth/senha/esqueci`**: 202 `{}` sempre igual; limites 5/15 min por IP e 3/h por empresa+e-mail (429 igual para e-mail que não existe), 15 min no banco; grava a temporária PARALELA
   (a senha atual continua valendo, P6) e manda `nova_senha`.
 - **Rotas do BKO** (`superficie: 'bko'`): usuários, equipes, Equipe por CSV, licenças e parâmetros do Início. `usuario.ver` é do gerente e do admin (o supervisor não usa o BKO).

@@ -125,9 +125,9 @@ export function andamentoDoZerar(z: ZerarEmpresa | undefined): { tom: 'andamento
 export const pedirPreviaZerar = (tenantId: string, id: string, entidades?: readonly EntidadeZerar[]): Promise<PreviaZerar> =>
   chamarPortal(rotaDoZerar('previa', tenantId), { metodo: 'POST', corpo: { id, ...(entidades?.length ? { entidades } : {}) }, schema: PreviaZerarSchema });
 
-/** `GET …/zerar/previa/:previa_id`: a prévia pedida, em andamento, pronta ou falha. */
+/** `GET …/zerar/previa/:previa_id`: a prévia pedida, em andamento, pronta ou falha. Consulta automática: não conta como uso (ADR 0079 D2). */
 export const lerPreviaZerar = (tenantId: string, previaId: string): Promise<PreviaZerar> =>
-  chamarPortal(rotaDoZerar('previaLer', tenantId, previaId), { schema: PreviaZerarSchema });
+  chamarPortal(rotaDoZerar('previaLer', tenantId, previaId), { schema: PreviaZerarSchema, uso: false });
 
 /** `POST …/zerar` (202). `id` gerado na tela: repetir o mesmo devolve o mesmo pedido. A senha vai só no corpo. */
 export const pedirZerar = (
@@ -135,5 +135,5 @@ export const pedirZerar = (
   corpo: { id: string; codigo_confirmacao: string; senha: string; entidades?: readonly EntidadeZerar[] },
 ): Promise<ZerarEmpresa> => chamarPortal(rotaDoZerar('zerar', tenantId), { metodo: 'POST', corpo, schema: ZerarEmpresaSchema });
 
-/** `GET …/zerar`: o zerar mais recente da empresa. */
-export const lerZerar = (tenantId: string): Promise<ZerarEmpresa> => chamarPortal(rotaDoZerar('zerar', tenantId), { schema: ZerarEmpresaSchema });
+/** `GET …/zerar`: o zerar mais recente da empresa (acompanhamento automático: não conta como uso, ADR 0079 D2). */
+export const lerZerar = (tenantId: string): Promise<ZerarEmpresa> => chamarPortal(rotaDoZerar('zerar', tenantId), { schema: ZerarEmpresaSchema, uso: false });
