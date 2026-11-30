@@ -1,28 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { OpcaoEscolha } from '../mobile/campo-escolha';
 import type { OpcaoLista } from '../mobile/selecao';
-import { compararPtBr, compararValores, opcoesNaOrdem, ordenarPorRotulo } from './ordem';
+import { compararValores, opcoesNaOrdem } from './ordem';
 
-describe('T-0223: comparação única do pt-BR', () => {
-  it('acento e maiúscula não mudam a ordem', () => {
-    expect(['Rotas', 'ácido', 'Análise', 'BELÉM', 'avenida'].sort(compararPtBr)).toEqual(['ácido', 'Análise', 'avenida', 'BELÉM', 'Rotas']);
-    expect(compararPtBr('Operação', 'operacao')).toBe(0);
-  });
-
-  it('número dentro do texto em ordem numérica', () => {
-    expect(['30 dias', '7 dias', '90 dias'].sort(compararPtBr)).toEqual(['7 dias', '30 dias', '90 dias']);
-  });
-
-  it('empate mantém a ordem recebida (estável)', () => {
-    const itens = [
-      { id: '1', rotulo: 'Manaus' },
-      { id: '2', rotulo: 'belém' },
-      { id: '3', rotulo: 'MANAUS' },
-      { id: '4', rotulo: 'Belém' },
-    ];
-    expect(ordenarPorRotulo(itens, (i) => i.rotulo).map((i) => i.id)).toEqual(['2', '4', '1', '3']);
-  });
-});
+// A comparação do pt-BR (compararPtBr, ordenarPorRotulo, compararValores) é testada em @macuxi/comum (src/ordem.test.ts).
 
 describe('T-0223: opções do seletor do app (ListaSuspensa e CampoEscolha)', () => {
   const filiais: OpcaoEscolha[] = [
@@ -46,16 +27,18 @@ describe('T-0223: opções do seletor do app (ListaSuspensa e CampoEscolha)', ()
     expect(opcoesNaOrdem(niveis, 'recebida').map((o) => o.id)).toEqual(['b', 'i', 'a']);
     expect(opcoesNaOrdem(niveis).map((o) => o.id)).toEqual(['a', 'b', 'i']);
   });
+
+  it('acento e maiúscula não mudam a ordem das opções', () => {
+    const cidades: OpcaoLista[] = [
+      { id: 'r', rotulo: 'Rotas' },
+      { id: 'b', rotulo: 'BELÉM' },
+      { id: 'a', rotulo: 'ácido' },
+    ];
+    expect(opcoesNaOrdem(cidades).map((o) => o.id)).toEqual(['a', 'b', 'r']);
+  });
 });
 
-describe('T-0223: compararValores (tabela)', () => {
-  it('texto em pt-BR, número pelo valor, vazio sempre no fim', () => {
-    const v = ['b', null, 'Á', '', 'c'];
-    expect([...v].sort((a, b) => compararValores(a, b, 'asc'))).toEqual(['Á', 'b', 'c', null, '']);
-    expect([...v].sort((a, b) => compararValores(a, b, 'desc'))).toEqual(['c', 'b', 'Á', null, '']);
-    expect([10, 2, 33].sort((a, b) => compararValores(a, b))).toEqual([2, 10, 33]);
-  });
-
+describe('T-0223: ordem da coluna de data da tabela', () => {
   it('data ISO decrescente: a mais nova primeiro', () => {
     const d = ['2026-11-01T10:00:00Z', '2026-11-30T08:00:00Z', '2026-11-15T12:00:00Z'];
     expect([...d].sort((a, b) => compararValores(a, b, 'desc'))[0]).toBe('2026-11-30T08:00:00Z');
