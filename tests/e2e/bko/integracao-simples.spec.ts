@@ -8,8 +8,9 @@
  *  - "Última carga" `dd/mm às hh:mm · falhou hh:mm` ou `· n lotes`, no fuso do tenant (America/Manaus), inclusive virada de dia e de mês;
  *  - chip "Com falha" / "Em dia"; "x de y" pt-BR (lote que falhou não integrou nada; em andamento e cancelado, vazio); "Reprocessar"
  *    só com falha reprocessável;
- *  - "Histórico (n)" com os lotes da entidade, "Reprocessar os n lotes" (do mais antigo ao mais recente) e "Ver erros" abrindo a gaveta
- *    com a data e a hora da falha;
+ *  - "Visualizar log" (T-0215; antes "Histórico (n)") abre o log com os n lotes da entidade e a coluna "Com erro", "Reprocessar os n
+ *    lotes" (do mais antigo ao mais recente) e "Ver erros" abrindo a gaveta com a data e a hora da falha e a mensagem legível por linha
+ *    (código do registro e motivo), sem CPF/CNPJ (RN-INT-15);
  *  - reprocessamento parcial (RN-INT-15): erro do próprio lote (409 `conteudo_expirado`, `lote_nao_pode_reprocessar`) segue com os
  *    demais e diz quantos foram e qual falhou; erro que não é do lote (serviço fora, 429) para a fila;
  *  - popup de autorização (RN-INT-16): senha errada, 429, uma autorização para os n lotes, depois de um erro no meio só os restantes,
@@ -201,25 +202,26 @@ const ULTIMA_CARGA_POR_ENTIDADE = [...new Set(LOTES.map((l) => l.entidade))].map
 
 /**
  * Esperado pela regra, linha a linha e NA ORDEM da tela (com falha primeiro; depois a carga mais recente):
- * [entidade, Entidade, Última carga, Situação, Linhas integradas, Reprocessar?, Histórico].
+ * [entidade, Entidade, Última carga, Situação, Linhas integradas, Reprocessar?, n de lotes no log].
  * Última carga e Linhas integradas são do lote MAIS RECENTE da entidade: "falhou hh:mm" só quando ele falhou, senão "· n lotes" com
  * mais de um; integradas = recebidas − com erro, 0 no lote que falhou e vazio em andamento e no cancelado (RN-INT-15). "Com falha" = há lote
- * reprocessável (falhou ou concluído com avisos), o mesmo critério do botão Reprocessar.
+ * reprocessável (falhou ou concluído com avisos), o mesmo critério do botão Reprocessar. O menu "⋯" leva "Visualizar log" (T-0215; antes
+ * "Histórico (n)"): o n saiu do rótulo e passa a ser conferido no log aberto (n linhas e "· n lote(s)" no subtítulo).
  */
-const LINHAS: Array<[string, string, string, string, string, boolean, string]> = [
+const LINHAS: Array<[string, string, string, string, string, boolean, number]> = [
   // concluído com avisos não é "falhou": a Última carga não leva a hora da falha
-  ['preco', 'Preços', '15/11 às 13:00', 'Com falha', '1.180 de 1.240', true, 'Histórico (1)'],
-  ['cliente', 'Clientes', '15/11 às 12:00 · 2 lotes', 'Com falha', '500 de 500', true, 'Histórico (2)'],
-  ['estoque', 'Estoque', '15/11 às 11:10 · falhou 11:10', 'Com falha', '0 de 800', true, 'Histórico (3)'],
+  ['preco', 'Preços', '15/11 às 13:00', 'Com falha', '1.180 de 1.240', true, 1],
+  ['cliente', 'Clientes', '15/11 às 12:00 · 2 lotes', 'Com falha', '500 de 500', true, 2],
+  ['estoque', 'Estoque', '15/11 às 11:10 · falhou 11:10', 'Com falha', '0 de 800', true, 3],
   // a falha é do dia seguinte ao recebimento: a hora da falha leva a data no formato curto (spec do designer; D-V1019-01 não é defeito)
-  ['titulo', 'Títulos', '14/11 às 23:58 · falhou 15/11 00:03', 'Com falha', '0 de 50', true, 'Histórico (1)'],
+  ['titulo', 'Títulos', '14/11 às 23:58 · falhou 15/11 00:03', 'Com falha', '0 de 50', true, 1],
   // em andamento: nada integrado ainda, a célula fica vazia
-  ['rota', 'Rotas', '15/11 às 14:39', 'Em dia', '', false, 'Histórico (1)'],
-  ['produto', 'Produtos', '15/11 às 14:20 · 2 lotes', 'Em dia', '3.500 de 3.500', false, 'Histórico (2)'],
+  ['rota', 'Rotas', '15/11 às 14:39', 'Em dia', '', false, 1],
+  ['produto', 'Produtos', '15/11 às 14:20 · 2 lotes', 'Em dia', '3.500 de 3.500', false, 2],
   // cancelado: não aplicou linha nenhuma, a célula fica vazia (não "0 de 40")
-  ['vendedor', 'Vendedores', '15/11 às 06:00', 'Em dia', '', false, 'Histórico (1)'],
-  ['nota', 'Notas fiscais', '14/11 às 23:50', 'Em dia', '12.000 de 12.000', false, 'Histórico (1)'],
-  ['cliente_endereco', 'Endereços de clientes', '31/10 às 23:30', 'Em dia', '1 de 1', false, 'Histórico (1)'],
+  ['vendedor', 'Vendedores', '15/11 às 06:00', 'Em dia', '', false, 1],
+  ['nota', 'Notas fiscais', '14/11 às 23:50', 'Em dia', '12.000 de 12.000', false, 1],
+  ['cliente_endereco', 'Endereços de clientes', '31/10 às 23:30', 'Em dia', '1 de 1', false, 1],
 ];
 
 const ERROS_ESTOQUE = {
@@ -235,6 +237,42 @@ const ERROS_ESTOQUE = {
   ],
   total: 1,
 };
+
+/**
+ * Erros do lote de Preços (T-0215, Ver erros dentro do Visualizar log). A resposta simulada traz, FORA do contrato `LinhaErro`, o valor
+ * bruto da linha com CPF e CNPJ fictícios (`valor_da_linha`): a tela só pode mostrar a mensagem do Hub e os códigos (RN-INT-15, sem
+ * dado pessoal). Esperado à mão por linha: Linha = indice + 1; mensagem; "código do registro · campo · código do erro".
+ */
+const CPF_FICTICIO = '123.456.789-09';
+const CNPJ_FICTICIO = '11.222.333/0001-81';
+const ERROS_PRECO = {
+  itens: [
+    {
+      indice: 11,
+      external_id: 'PRC-0012',
+      codigo: 'valor_fora_da_faixa',
+      campo: 'preco_cents',
+      mensagem: 'O preço tem de ser maior que zero.',
+      reprocessavel: false,
+      valor_da_linha: `cliente ${CPF_FICTICIO}`,
+    },
+    {
+      indice: 37,
+      external_id: 'PRC-0038',
+      codigo: 'referencia_ausente',
+      campo: 'produto_id',
+      mensagem: 'O produto desta linha não existe no FDV.',
+      reprocessavel: true,
+      origem: 'conector',
+      valor_da_linha: `cnpj ${CNPJ_FICTICIO} 11222333000181 12345678909`,
+    },
+  ],
+  total: 2,
+};
+const ERROS_PRECO_ESPERADO: Array<[string, string, string, string]> = [
+  ['12', 'O preço tem de ser maior que zero.', 'PRC-0012 · preco_cents · valor_fora_da_faixa', 'Corrigir no ERP'],
+  ['38', 'O produto desta linha não existe no FDV.', 'PRC-0038 · produto_id · referencia_ausente · informado pelo Conector', 'Sim'],
+];
 
 /** RN-INT-08: os 5 números vêm PRONTOS em `MonitorResumo.resumo_pedidos` (a Integração calcula; a tela de Pedidos só formata). */
 const RESUMO_PEDIDOS = {
@@ -401,7 +439,8 @@ async function preparar(page: Page, c: Cenario = {}): Promise<Chamadas> {
         ],
       });
     if (p === '/integracao/lotes/autorizadores') return json(200, AUTORIZADORES);
-    if (/^\/integracao\/lotes\/[^/]+\/erros$/.test(p)) return json(200, ERROS_ESTOQUE);
+    if (/^\/integracao\/lotes\/[^/]+\/erros$/.test(p))
+      return json(200, p.split('/')[3] === L.preco.lote_id ? ERROS_PRECO : ERROS_ESTOQUE);
     if (/^\/integracao\/lotes\/[^/]+\/reprocessar$/.test(p)) {
       const loteId = p.split('/')[3]!;
       const corpo = (req.postDataJSON() ?? {}) as { autorizador_id?: string; senha?: string };
@@ -485,7 +524,7 @@ async function abrirMonitor(page: Page) {
 const celulas = async (page: Page, testId: string) =>
   (await page.getByTestId(testId).locator('td').allInnerTexts()).map((t) => t.trim());
 
-/** v1.0.31 (desenho empresa-zerar §6.4): Reprocessar e Histórico ficam no menu "⋯" da linha; abre o menu e devolve o item. */
+/** v1.0.31 (desenho empresa-zerar §6.4): Reprocessar e Visualizar log (antes Histórico) ficam no menu "⋯" da linha; abre o menu e devolve o item. */
 async function itemDoMenu(page: Page, acao: 'reprocessar' | 'historico', entidade: string) {
   await page.getByTestId(`integracao.entidades.acoes.${entidade}`).click();
   return page.getByTestId(`integracao.entidade.${acao}.${entidade}`);
@@ -521,16 +560,27 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
       expect(cel[1], `${entidade}: Última carga`).toBe(ultima);
       expect(cel[2], `${entidade}: Situação`).toBe(situacao);
       expect(cel[3], `${entidade}: Linhas integradas`).toBe(linhas);
-      // Reprocessar e Histórico no menu "⋯" da linha (v1.0.31): abre, confere e fecha com Esc
+      // Reprocessar e Visualizar log no menu "⋯" da linha (v1.0.31; T-0215): abre, confere e abre o log
       await expect(page.getByTestId(`integracao.entidade.historico.${entidade}`)).toHaveCount(0);
       const historicoNoMenu = await itemDoMenu(page, 'historico', entidade);
       await expect(
         page.getByTestId(`integracao.entidade.reprocessar.${entidade}`),
         `${entidade}: Reprocessar`,
       ).toHaveCount(reprocessar ? 1 : 0);
-      await expect(historicoNoMenu).toHaveText(historico);
-      await page.keyboard.press('Escape');
-      await expect(historicoNoMenu).toHaveCount(0);
+      await expect(historicoNoMenu).toHaveText('Visualizar log');
+      // o n de lotes saiu do rótulo (T-0215): confere no log aberto, título, subtítulo e linhas
+      await historicoNoMenu.click();
+      const log = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
+      await expect(log, `${entidade}: título do log`).toContainText(`Log — ${rotulo}`);
+      await expect(log, `${entidade}: lotes no subtítulo`).toContainText(
+        `erp-matriz · ${historico} ${historico === 1 ? 'lote' : 'lotes'}`,
+      );
+      await expect(log.locator('[data-testid="integracao.historico.lotes"] tbody tr'), `${entidade}: lotes no log`).toHaveCount(
+        historico,
+      );
+      await log.getByRole('button', { name: 'Fechar' }).click();
+      await expect(page.getByTestId('integracao.historico')).toHaveCount(0);
+      await expect(historicoNoMenu, `${entidade}: o menu fechou`).toHaveCount(0);
     }
 
     // coluna Última carga com 300px: o texto mais longo (Títulos, com a data da falha) cabe numa linha só a 1366×768
@@ -559,7 +609,7 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
       expect(conteudo, `"${fora}" saiu da tela`).not.toContain(fora);
   });
 
-  test('RF-INT-04: Histórico (n) abre os lotes da entidade; "Reprocessar os 2 lotes" refaz do mais antigo ao mais recente', async ({
+  test('RF-INT-04: Visualizar log abre os lotes da entidade com a coluna Com erro; "Reprocessar os 2 lotes" refaz do mais antigo ao mais recente', async ({
     page,
   }) => {
     const chamadas = await preparar(page);
@@ -567,23 +617,26 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     await (await itemDoMenu(page, 'historico', 'estoque')).click();
     await expect(page).toHaveURL(/historico=estoque/);
     const dialogo = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
-    await expect(dialogo).toContainText('Histórico — Estoque');
+    await expect(dialogo).toContainText('Log — Estoque');
+    await expect(dialogo).not.toContainText('Histórico — ');
     await expect(dialogo).toContainText('erp-matriz · 3 lotes');
     const cab = (
       await dialogo.locator('[data-testid="integracao.historico.lotes"] thead th').allTextContents()
     ).map((t) => t.trim());
-    expect(cab).toEqual(['Recebido', 'Falhou', 'Situação', 'Linhas', '']);
+    expect(cab).toEqual(['Recebido', 'Falhou', 'Situação', 'Linhas', 'Com erro', '']);
     const linhas = dialogo.locator('[data-testid="integracao.historico.lotes"] tbody tr');
     await expect(linhas).toHaveCount(3);
-    // Recebido `dd/mm hh:mm` (célula de tabela); Falhou só a hora no mesmo dia do recebimento
+    // Recebido `dd/mm hh:mm` (célula de tabela); Falhou só a hora no mesmo dia do recebimento; Com erro = `com_erro` do lote em pt-BR
+    // (o que falhou com erro por linha: 800; a falha geral sem erro por linha e o concluído: 0)
     const esperado = [
-      ['15/11 11:10', '11:10', 'Com falha', '0 de 800'],
-      ['15/11 09:00', '09:00', 'Com falha', '0 de 800'],
-      ['15/11 07:00', '', 'Concluído', '800 de 800'],
+      ['15/11 11:10', '11:10', 'Com falha', '0 de 800', String(L.estoqueFalhou.com_erro)],
+      ['15/11 09:00', '09:00', 'Com falha', '0 de 800', String(L.estoqueFalhouAntes.com_erro)],
+      ['15/11 07:00', '', 'Concluído', '800 de 800', String(L.estoqueOk.com_erro)],
     ];
+    expect(esperado.map((e) => e[4]), 'Com erro calculado à mão').toEqual(['800', '0', '0']);
     for (let i = 0; i < esperado.length; i++) {
       const cel = (await linhas.nth(i).locator('td').allInnerTexts()).map((t) => t.trim());
-      expect(cel.slice(0, 4), `lote ${i + 1} do histórico`).toEqual(esperado[i]);
+      expect(cel.slice(0, 5), `lote ${i + 1} do log`).toEqual(esperado[i]);
     }
     // Cancelar só em andamento (RN-INT-15): nenhum lote do Estoque está em andamento; Ver erros só no lote que falhou ou tem erro
     await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
@@ -602,7 +655,7 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     ]);
   });
 
-  test('RN-INT-15: lote em andamento leva Cancelar no Histórico; Reprocessar da linha refaz o único lote com avisos', async ({
+  test('RN-INT-15: lote em andamento leva Cancelar no log; Reprocessar da linha refaz o único lote com avisos', async ({
     page,
   }) => {
     const chamadas = await preparar(page);
@@ -618,7 +671,8 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
         .locator('td')
         .allInnerTexts()
     ).map((t) => t.trim());
-    expect(rota.slice(0, 4)).toEqual(['15/11 14:39', '', 'Em andamento', '']);
+    // Linhas e Com erro vazias em andamento (T-0215: `textoComErro` segue `textoLinhas`)
+    expect(rota.slice(0, 5)).toEqual(['15/11 14:39', '', 'Em andamento', '', '']);
     await expect(page.getByTestId(`integracao.lote.ver-erros.${L.rota.lote_id}`)).toHaveCount(0);
     await expect(dialogo.getByTestId('integracao.historico.reprocessar')).toHaveCount(0);
     await dialogo.getByRole('button', { name: 'Fechar' }).click();
@@ -644,8 +698,60 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     await expect(detalhe).toContainText('falhou em 15/11/2026 11:10');
     await expect(detalhe.getByTestId('integracao.erros')).toContainText('Falta a quantidade.');
     await expect(detalhe.getByTestId('integracao.erros')).toContainText('EST-005');
-    // com a gaveta aberta o Histórico some
+    // com a gaveta aberta o log some
     await expect(page.getByTestId('integracao.historico')).toHaveCount(0);
+  });
+
+  test('RN-INT-15 (T-0215): Visualizar log → Ver erros mostra por linha o código do registro e o motivo, sem CPF/CNPJ; fechar volta ao log', async ({
+    page,
+  }) => {
+    const chamadas = await preparar(page);
+    await abrirMonitor(page);
+    const item = await itemDoMenu(page, 'historico', 'preco');
+    await expect(item).toHaveText('Visualizar log');
+    await item.click();
+    await expect(page).toHaveURL(/historico=preco/);
+    const log = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
+    await expect(log).toContainText('Log — Preços');
+    // concluído com avisos: 1.180 de 1.240 integradas e 60 com erro (1.240 − 60 = 1.180)
+    const cel = (
+      await log.locator('[data-testid="integracao.historico.lotes"] tbody tr').first().locator('td').allInnerTexts()
+    ).map((t) => t.trim());
+    expect(cel.slice(0, 5)).toEqual(['15/11 13:00', '', 'Concluído com avisos', '1.180 de 1.240', '60']);
+
+    await log.getByTestId(`integracao.lote.ver-erros.${L.preco.lote_id}`).click();
+    await expect(page).toHaveURL(new RegExp(`lote=${L.preco.lote_id}`));
+    const detalhe = page.getByTestId('integracao.lote-detalhe');
+    await expect(detalhe).toBeVisible();
+    await expect(page.getByTestId('integracao.historico'), 'com a gaveta aberta o log some').toHaveCount(0);
+
+    const linhas = detalhe.locator('[data-testid="integracao.erros"] tbody tr');
+    await expect(linhas).toHaveCount(ERROS_PRECO_ESPERADO.length);
+    expect(chamadas.urls.some((u) => u.includes(`/integracao/lotes/${L.preco.lote_id}/erros`))).toBe(true);
+    for (let i = 0; i < ERROS_PRECO_ESPERADO.length; i++) {
+      const [linha, motivo, codigos, reprocessavel] = ERROS_PRECO_ESPERADO[i]!;
+      const tds = linhas.nth(i).locator('td');
+      expect((await tds.nth(0).innerText()).trim(), `erro ${i + 1}: Linha`).toBe(linha);
+      const mensagem = (await tds.nth(1).innerText())
+        .split('\n')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      expect(mensagem, `erro ${i + 1}: motivo legível e código do registro`).toEqual([motivo, codigos]);
+      expect((await tds.nth(2).innerText()).trim(), `erro ${i + 1}: Reprocessável`).toBe(reprocessavel);
+    }
+    // sem dado pessoal (RN-INT-15): o valor bruto da linha não aparece, nem formatado nem só com dígitos
+    const texto = await detalhe.innerText();
+    for (const proibido of [CPF_FICTICIO, CNPJ_FICTICIO, '11222333000181', '12345678909', 'valor_da_linha'])
+      expect(texto, `"${proibido}" fora da gaveta`).not.toContain(proibido);
+    expect(texto, 'nenhum CPF formatado').not.toMatch(/\d{3}\.\d{3}\.\d{3}-\d{2}/);
+    expect(texto, 'nenhum CNPJ formatado').not.toMatch(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);
+    expect(texto, 'nenhuma sequência de 11 ou 14 dígitos').not.toMatch(/(^|\D)(\d{11}|\d{14})(\D|$)/);
+
+    // fechar a gaveta volta ao log da mesma entidade
+    await page.getByRole('button', { name: 'Fechar painel' }).click();
+    await expect(page.getByTestId('integracao.lote-detalhe')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/lote=/);
+    await expect(log).toContainText('Log — Preços');
   });
 
   test('RN-INT-16: sem permissão, o popup pede a senha de quem autoriza; erro limpa a senha; 429 avisa; a senha nunca vai na URL', async ({
@@ -791,14 +897,14 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     expect(chamadas.reprocessados.map((r) => r.lote_id)).toEqual([L.estoqueFalhou.lote_id]);
   });
 
-  test('RN-INT-15: lote cancelado no Histórico: Situação Cancelado, Linhas vazia, sem Cancelar, Ver erros nem Reprocessar', async ({
+  test('RN-INT-15: lote cancelado no log: Situação Cancelado, Linhas vazia, sem Cancelar, Ver erros nem Reprocessar', async ({
     page,
   }) => {
     await preparar(page);
     await abrirMonitor(page);
     await (await itemDoMenu(page, 'historico', 'vendedor')).click();
     const dialogo = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
-    await expect(dialogo).toContainText('Histórico — Vendedores');
+    await expect(dialogo).toContainText('Log — Vendedores');
     const cel = (
       await dialogo
         .locator('[data-testid="integracao.historico.lotes"] tbody tr')
@@ -806,7 +912,8 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
         .locator('td')
         .allInnerTexts()
     ).map((t) => t.trim());
-    expect(cel.slice(0, 4)).toEqual(['15/11 06:00', '', 'Cancelado', '']);
+    // cancelado: Linhas e Com erro vazias (não "0")
+    expect(cel.slice(0, 5)).toEqual(['15/11 06:00', '', 'Cancelado', '', '']);
     await expect(page.getByTestId(`integracao.lote.cancelar.${L.vendedor.lote_id}`)).toHaveCount(0);
     await expect(page.getByTestId(`integracao.lote.ver-erros.${L.vendedor.lote_id}`)).toHaveCount(0);
     await expect(dialogo.getByTestId('integracao.historico.reprocessar')).toHaveCount(0);
@@ -877,21 +984,22 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
 });
 
 /**
- * RN-INT-15 no BKO: a Situação de cada lote no Histórico usa só os 5 status (`rotuloDoLote`), inclusive os estados brutos do Hub
+ * RN-INT-15 no BKO: a Situação de cada lote no log ("Visualizar log", T-0215) usa só os 5 status (`rotuloDoLote`), inclusive os estados brutos do Hub
  * (`recebido`, `concluido_com_erros`, `falhou`, `cancelado`), sem os rótulos antigos. Antes esta regra era conferida no selo da carga
  * por CSV do portal `config.`; a carga por arquivo saiu do portal (spec portal-config-enxuto §10.1) e o selo fica só no BKO.
  * Esperado à mão: rota recebido → Em andamento; preço concluido_com_erros → Concluído com avisos; estoque falhou → Com falha e
- * concluido → Concluído; vendedor cancelado → Cancelado.
+ * concluido → Concluído; vendedor cancelado → Cancelado. A coluna "Com erro" (T-0215) é o `com_erro` do lote em pt-BR e fica vazia em
+ * andamento e no cancelado (como "Linhas"): rota → ''; preço (60 de 1.240 com erro) → 60; estoque 800, 0, 0; vendedor → ''.
  */
 const CINCO_STATUS = ['Em andamento', 'Concluído', 'Concluído com avisos', 'Com falha', 'Cancelado'];
-const SITUACAO_POR_ENTIDADE: Array<[string, string[]]> = [
-  ['rota', ['Em andamento']],
-  ['preco', ['Concluído com avisos']],
-  ['estoque', ['Com falha', 'Com falha', 'Concluído']],
-  ['vendedor', ['Cancelado']],
+const SITUACAO_POR_ENTIDADE: Array<[string, string[], string[]]> = [
+  ['rota', ['Em andamento'], ['']],
+  ['preco', ['Concluído com avisos'], ['60']],
+  ['estoque', ['Com falha', 'Com falha', 'Concluído'], ['800', '0', '0']],
+  ['vendedor', ['Cancelado'], ['']],
 ];
 
-test('RN-INT-15: Histórico do BKO — a Situação mostra os 5 status, sem os rótulos antigos', async ({
+test('RN-INT-15: log do BKO — a Situação mostra os 5 status, sem os rótulos antigos, e Com erro por lote', async ({
   page,
 }) => {
   const erros: string[] = [];
@@ -899,15 +1007,19 @@ test('RN-INT-15: Histórico do BKO — a Situação mostra os 5 status, sem os r
   await preparar(page);
   await abrirMonitor(page);
   const vistos = new Set<string>();
-  for (const [entidade, esperado] of SITUACAO_POR_ENTIDADE) {
+  for (const [entidade, esperado, comErro] of SITUACAO_POR_ENTIDADE) {
     await (await itemDoMenu(page, 'historico', entidade)).click();
     const dialogo = page.locator('[role="dialog"]').filter({ has: page.getByTestId('integracao.historico') });
     const linhas = dialogo.locator('[data-testid="integracao.historico.lotes"] tbody tr');
     await expect(linhas).toHaveCount(esperado.length);
     const situacoes: string[] = [];
-    for (let i = 0; i < esperado.length; i++)
+    const comErroVisto: string[] = [];
+    for (let i = 0; i < esperado.length; i++) {
       situacoes.push((await linhas.nth(i).locator('td').nth(2).innerText()).trim());
-    expect(situacoes, `Situação no Histórico de ${entidade}`).toEqual(esperado);
+      comErroVisto.push((await linhas.nth(i).locator('td').nth(4).innerText()).trim());
+    }
+    expect(situacoes, `Situação no log de ${entidade}`).toEqual(esperado);
+    expect(comErroVisto, `Com erro no log de ${entidade}`).toEqual(comErro);
     for (const s of situacoes) {
       expect(CINCO_STATUS, s).toContain(s);
       vistos.add(s);
