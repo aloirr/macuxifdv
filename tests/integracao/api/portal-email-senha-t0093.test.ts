@@ -169,8 +169,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       const ok = await entrarNoPortal(api, MULTI.email, MULTI.senha);
       expect(ok.statusCode, ok.body).toBe(200);
       const corpo = ok.json() as Record<string, unknown>;
-      // ADR 0075 (v1.0.34): `usuario` entra na sessão
-      expect(Object.keys(corpo).sort()).toEqual(['empresa', 'empresas', 'expira_em', 'sessao_expira_em', 'tipo', 'token', 'usuario']);
+      // ADR 0075 (v1.0.34): `usuario` entra na sessão; ADR 0079 D5 (T-0211): `expira_inatividade_em` (aditivo)
+      expect(Object.keys(corpo).sort()).toEqual(['empresa', 'empresas', 'expira_em', 'expira_inatividade_em', 'sessao_expira_em', 'tipo', 'token', 'usuario']);
       segredos.push(String(corpo.token));
     });
   });
