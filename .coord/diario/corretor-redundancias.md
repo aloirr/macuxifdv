@@ -204,3 +204,5 @@
 - 2026-11-30 — T-0221 (reteste do desenho, noite de Manaus): desenho c48b312d LIBERADO; RD-4056 corrigido, sem achado novo. Lote LIBERADO (RD-4049, baixa, só comentário, fica para o lote seguinte). Recados não gravados (403). Relatório §10.
 
 - 2026-11-30 — T-0222 (sino em balão, noite de Manaus): rodada sobre c6ed5fc76 (designer-ux) contra 38749558, com os 6 prints. LIBERADO, nenhum 🔴. RD-3998 a RD-4000, baixos (constante com chaves sem uso e teste da constante com ela mesma; JSDoc repetindo a §5.7; pedido literal na spec), para o lote seguinte. Caixa e recados com HTTP 403: repasse pela sessão-pai. Relatório: docs/qualidade/redundancias/2026-11-30-t0222-sino-balao.md.
+
+- 2026-12-01 — T-0225 (BM2, manhã de Manaus): rodada única sobre a simulação 3fb15b26d (designer-ux). LIBERADO, nenhum 🔴. RD-4078 (README com 4 decisões "em aberto" já fixadas na §5.9 ou já decididas) e RD-4079 (trilha do cabeçalho repete o título a 390 px sem a faixa de abas), médios. Relatório 2026-12-01-t0225-simulacao.md. Recado não enviado (sessão do gerente); gerente repassa.
