@@ -71,11 +71,12 @@ export function pedidoDoVisor(enderecos: ReadonlyArray<string | null>, tocada: n
 
 /**
  * Endereços para o visor ao tocar (RN-CAT-23; desenho §6.2, nunca em lote): só a foto TOCADA passa pelo `resolver` (a que pode
- * baixar). As outras entram sem baixar nada, com a melhor uri que já existe (https da foto inteira, senão da miniatura); a que só
- * tem url relativa não tem como abrir sem baixar e sai da passagem (`null`, o `pedidoDoVisor` tira e acerta o índice).
+ * baixar, `file://` do cache). As outras entram sem baixar nada, com a melhor uri da foto INTEIRA: https existente, senão a relativa
+ * `/v1/arquivos/<id>` (o visor do shell baixa sob demanda com a sessão). Nunca a `/miniatura`. Nada sai da passagem quando a foto
+ * tem foto inteira; só a miniatura do servidor antigo (sem inteira) fica `null`.
  */
 export async function enderecosParaVisor(fotos: readonly FotoDaFicha[], tocada: number, resolver: (f: FotoDaFicha) => Promise<string | null>): Promise<Array<string | null>> {
-  const semBaixar = (f: FotoDaFicha): string | null => [f.inteira?.url, f.miniatura.url].find((u) => !!u && /^https?:\/\//i.test(u)) ?? null;
+  const semBaixar = (f: FotoDaFicha): string | null => f.inteira?.url || null;
   const aTocada = fotos[tocada] ? await resolver(fotos[tocada]) : null;
   return fotos.map((f, i) => (i === tocada ? aTocada : semBaixar(f)));
 }
