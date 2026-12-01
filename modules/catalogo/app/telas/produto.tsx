@@ -20,10 +20,12 @@ import { aplicacaoPrecisaRecolher, estadoOfereceJunto, LINHAS_APLICACAO_RECOLHID
 import { dadosDaFolha } from '../lib/estoque-folha';
 import { chipDoEstoque } from '../../domain/estoque-campo';
 import { filialDeCadastroLocal, fichaLocal } from '../lib/local';
+import { galeriaLocal, type FotoDaFicha } from '../lib/galeria';
 import { hrefCatalogo, irParaProduto } from '../rotas';
 import { indiceVeiculosLocal } from '../veiculos-consulta';
 import { partirTrecho, TEXTOS_VEICULO_CATALOGO, textoDaFichaCompativel, veiculoDaTela } from '../lib/veiculo-tela';
 import { BotoesAcao } from './comum';
+import { GaleriaDoProduto } from './galeria';
 import { BotaoPorFilialDaFicha, FolhaEstoquePorFilial } from './estoque-filial';
 
 type Estado = { fase: 'carregando' } | { fase: 'pronta'; ficha: FichaProduto; noAparelho: boolean } | { fase: 'nao_encontrado' } | { fase: 'catalogo_carregando' };
@@ -54,6 +56,19 @@ export default function TelaProduto() {
       vivo = false;
     };
   }, [motor, usuario?.id, sync.sincronizado_em]);
+
+  // RN-CAT-23 (T-0205): fotos do aparelho (produto_conteudo); sem foto, a ficha começa pelo Preço
+  const [fotos, setFotos] = useState<FotoDaFicha[]>([]);
+  useEffect(() => {
+    if (!motor || !id) return setFotos([]);
+    let vivo = true;
+    void galeriaLocal(motor, id)
+      .then((f) => vivo && setFotos(f))
+      .catch(() => vivo && setFotos([]));
+    return () => {
+      vivo = false;
+    };
+  }, [motor, id, sync.sincronizado_em]);
 
   // RN-CAT-22: o veículo escolhido no Catálogo (a ficha não tem etiqueta própria): `Compatível com …`, o trecho em negrito e o "Leve também" dele
   const [veic, setVeic] = useState<{ veiculo: VeiculoEscolhido; indice: IndiceVeiculos } | null>(null);
@@ -140,6 +155,8 @@ export default function TelaProduto() {
   const folha = item.availability ? dadosDaFolha({ availability: item.availability, cargaEm: sync.sincronizado_em, filialCadastro, agora: relogioReal().agora().toISOString(), fuso }) : null;
   return (
     <Screen testID="pagina-catalogo-produto" cabecalho={{ titulo: item.description, subtitulo: `${subtituloProduto(item)} · ${item.unit}${item.ean ? ` · EAN ${item.ean}` : ''}`, voltar }}>
+      {fotos.length > 0 ? <GaleriaDoProduto fotos={fotos} /> : null}
+
       {item.is_campaign || compat?.situacao === 'compativel' || (catalogo && catalogo.etiquetas.length > 0) ? (
         <View style={{ gap: 4 }}>
           {compat?.situacao === 'compativel' && veic ? <ChipEstado texto={textoDaFichaCompativel(veic.veiculo)} tom="sucesso" icone="check" testID="produto-compativel" /> : null}

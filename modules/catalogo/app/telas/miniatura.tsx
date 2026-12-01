@@ -120,6 +120,57 @@ export function useMiniaturasDosItens(motor: LeitorLocal | null | undefined, ids
   return mapa;
 }
 
+// ---------- galeria da ficha (T-0205) ----------
+/**
+ * Endereço local (`file://`) de uma foto da galeria, ou `null` enquanto não veio (a caixa fica neutra, sem spinner). O cache é
+ * por MÍDIA (`midia_id@versao`): cada foto tem a sua chave. Só pede quando `quer` (a da tela e as vizinhas), no máximo
+ * `TENTATIVAS_MAX` vezes, e nunca sem sinal.
+ */
+export function useMiniaturaDaMidia(midiaId: string, miniatura: Miniatura, quer: boolean): string | null {
+  const ambiente = useAmbiente();
+  const [uri, setUri] = useState<string | null>(null);
+  const tentativas = useRef(0);
+  const valida = miniaturaNoTeto(miniatura) ? miniatura : null;
+  fonteOnline = () => ambiente.online();
+  const estado = useSyncExternalStore(
+    cache.assinar,
+    () => cache.estado(midiaId, valida),
+    () => 'vazia' as const,
+  );
+  const chave = valida ? chaveMiniatura(midiaId, valida) : '';
+  useEffect(() => {
+    if (!valida || !quer || estado !== 'vazia' || tentativas.current >= TENTATIVAS_MAX || !ambiente.online()) return;
+    tentativas.current++;
+    cache.pedir(midiaId, valida);
+  }, [chave, quer, estado]);
+  useEffect(() => {
+    let vivo = true;
+    // sem sinal o resolvedor só devolve o que já está no disco (de uma sessão anterior): abre sem rede
+    if (valida && (estado === 'pronta' || (quer && !ambiente.online()))) void urlBaixavel(valida).then((u) => vivo && setUri(u));
+    else setUri(null);
+    return () => {
+      vivo = false;
+    };
+  }, [chave, estado, quer]);
+  return uri;
+}
+
+/** Endereço local da foto INTEIRA (a da tela): baixa ao chegar nela, pelo resolvedor do shell; falha ou sem sinal = `null` (fica a miniatura). */
+export function useFotoInteira(foto: Miniatura | null, quer: boolean): string | null {
+  const [uri, setUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (!foto || !quer) return;
+    let vivo = true;
+    void urlBaixavel(foto)
+      .then((u) => vivo && u && setUri(u))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [foto?.url, foto?.versao, quer]);
+  return uri;
+}
+
 // ---------- componente ----------
 /** Caixa fixa da miniatura. `miniatura` nula (produto sem foto) mantém o espaço, para o texto alinhar. */
 export function MiniaturaProduto({
