@@ -88,17 +88,17 @@ describe('pacotes × S3 falso', () => {
     expect((await fetch(l.url)).status).toBe(200);
   });
 
-  it('ADR 0074: o link do Campo e do Gestão vale 24 h (X-Amz-Expires=86400) e vence depois; o do Conector segue 300 s', async () => {
+  it('ADR 0086: o link do Campo e do Gestão usa a mesma validade configurada do Conector (300 s) e vence depois', async () => {
     const APK = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 9]);
     for (const produto of ['campo', 'gestao'] as const) {
       const arquivo = `${produto}-1.0.34.apk`;
       await publicarPacote(cliente(), 'apks/', { produto, arquivo, versao: '1.0.34', bytes: APK, agora: AGORA });
       const l = (await servico('apks/').linkDoUltimo(produto))!;
-      expect(l.expira_em).toBe(new Date(AGORA.getTime() + 86_400_000).toISOString());
-      expect(new URL(l.url).searchParams.get('X-Amz-Expires')).toBe('86400');
-      s3.agora = () => new Date(AGORA.getTime() + 86_399_000);
+      expect(l.expira_em).toBe(new Date(AGORA.getTime() + 300_000).toISOString());
+      expect(new URL(l.url).searchParams.get('X-Amz-Expires')).toBe('300');
+      s3.agora = () => new Date(AGORA.getTime() + 299_000);
       expect((await fetch(l.url)).status).toBe(200);
-      s3.agora = () => new Date(AGORA.getTime() + 86_401_000);
+      s3.agora = () => new Date(AGORA.getTime() + 301_000);
       expect((await fetch(l.url)).status).toBe(403);
       s3.agora = () => AGORA;
     }

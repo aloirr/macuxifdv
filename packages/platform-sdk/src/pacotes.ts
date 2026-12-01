@@ -31,15 +31,10 @@ export type ProdutoPacote = (typeof PRODUTOS_PACOTE)[number];
 export const VALIDADE_LINK_PACOTE_S = Object.freeze({ padrao: 300, min: 60, max: 900 });
 
 /**
- * @deprecated ADR 0086: o APK passa a usar a validade de `VALIDADE_LINK_PACOTE_S`, como o Conector. Sai quando o `apps/api`
- * (passo 2b da T-0219) e o `tests/` (passo 5) deixarem de importar; até lá a API real segue assinando o APK com 24 h.
+ * @deprecated ADR 0086: o APK usa a validade de `VALIDADE_LINK_PACOTE_S`, como o Conector; a API não lê mais este valor. Sai
+ * quando o `tests/` (passo 5 da T-0219) deixar de importar.
  */
 export const VALIDADE_LINK_APP_S = 86_400;
-
-/** @deprecated ADR 0086: sai com `VALIDADE_LINK_APP_S` (passo 2b da T-0219); use a validade configurada para todos. */
-export function validadeDoLinkS(produto: ProdutoPacote, validadeConectorS: number): number {
-  return produto === 'conector' ? validadeConectorS : VALIDADE_LINK_APP_S;
-}
 
 /** 503 do armazenamento (o mesmo código das fotos em `/v1/arquivos`). */
 export const CODIGO_ARMAZENAMENTO_INDISPONIVEL = 'ARMAZENAMENTO_INDISPONIVEL';

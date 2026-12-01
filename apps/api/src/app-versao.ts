@@ -1,13 +1,12 @@
 /**
  * "Verificar atualização" do app (item 19 do teste de campo do Campo v1.0.16; desenho `docs/desenho/v1017-campo-versao-e-marca.md`
- * §2). Contrato no SDK (`app-versao.ts`), as duas públicas (sem sessão, sem dado de tenant), `public, max-age=300`:
+ * §2). Contrato no SDK (`app-versao.ts`), pública (sem sessão, sem dado de tenant), `public, max-age=300`:
  *   GET /v1/app/versao?variante=campo|gestao&contrato=3   AppVersaoPublicadaV3 = V2 + `fracao_liberada` (apps a partir da v1.0.36)
  *   GET /v1/app/versao?variante=campo|gestao&contrato=2   AppVersaoPublicadaV2, sem `apk_url` (apps a partir da v1.0.19)
  *   GET /v1/app/versao?variante=campo|gestao              AppVersaoPublicada (apps v1.0.17 e v1.0.18, que não mudam)
- *   GET /v1/app/atualizar?variante=campo|gestao           página HTML que só orienta a pedir o link do APK
- * Desde a T-0190 (ADR 0065, RN-CORE-67) o APK só se baixa pelo link temporário que o administrador gera no portal
- * (`POST /v1/core/apps/download`). O app antigo exige `apk_url` https e o abre no navegador ("Atualizar para X.Y.Z"): o
- * endereço passa a ser a página `/v1/app/atualizar` desta API, que não lista nem serve o arquivo.
+ * Desde a T-0219 (ADR 0086, RN-CORE-67) cada app tem um link fixo (`linkFixoDoApp`, rota pública do Core
+ * `GET /v1/apps/baixar/<variante>`). O app antigo exige `apk_url` https e o abre no navegador ("Atualizar para X.Y.Z"): o
+ * endereço é o link fixo da variante, que segue o destino configurado (APK ou loja).
  * T-0195 (ADR 0070, RN-CORE-80): a versão e a hora da publicação vêm do manifesto `<produto>/ultimo.json` que o `publicar-pacote`
  * grava (porta `ServicoPacotes.manifestoDoUltimo`, cache de 5 min, `criarFonteVersoesApp`); sem S3 ou sem manifesto, do ambiente.
  * A mesma fonte alimenta o bloqueio do app antigo (`registrarBloqueioVersaoApp`: 426 `APP_DESATUALIZADO` depois das 24 h, com as
@@ -16,6 +15,8 @@
  *   APP_CAMPO_VERSAO, APP_CAMPO_PUBLICADA_EM (opcional, ISO)
  *   APP_GESTAO_VERSAO, APP_GESTAO_PUBLICADA_EM (opcional, ISO)
  *   MACUXI_API_URL_PUBLICA (opcional, https; padrão `https://api.macuxifdv.com.br`)
+ * T-0219 (ADR 0086, PS3): `MACUXI_APP_DESTINO_CAMPO` e `MACUXI_APP_DESTINO_GESTAO` (`destinosAppDoAmbiente`): destino do link
+ * fixo de cada app, `apk` (padrão) ou a página da app na Play Store; valor inválido = a API não sobe.
  * `APP_*_APK_URL` não é mais lida. Variante sem versão ou com valor fora do contrato = 404 `SEM_VERSAO`.
  */
 import {
@@ -39,17 +40,19 @@ import {
   CODIGO_SEM_VERSAO,
   CONTRATO_APP_VERSAO_V3,
   fracaoLiberada,
-  ConsultaAppAtualizarSchema,
   ConsultaAppVersaoSchema,
-  NOME_APP_VARIANTE,
-  ROTA_APP_ATUALIZAR,
+  linkFixoDoApp,
+  PACOTE_ANDROID_APP,
   ROTA_APP_VERSAO,
+  URL_API_PUBLICA_PADRAO,
   VARIANTE_WEB,
   VARIANTES_APP,
   versaoAppValida,
   type AppVersaoPublicadaV2,
   type VarianteApp,
 } from '@macuxi/platform-sdk';
+import { destinoDoLinkFixo } from '@macuxi/core/api';
+import type { DestinoLinkFixo } from '@macuxi/core/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 import { ErroHttp } from './erros';
@@ -62,24 +65,44 @@ export const CACHE_FONTE_VERSOES_MS = 300_000;
 /** Cache curto: o app pergunta ao abrir e no botão; 5 min basta para um APK novo aparecer. */
 export const CACHE_APP_VERSAO = `public, max-age=${CACHE_FONTE_VERSOES_MS / 1000}`;
 
-/** Endereço público desta API (produção), base do `apk_url` do contrato antigo. */
-export const URL_API_PUBLICA_PADRAO = 'https://api.macuxifdv.com.br';
-
-/** `MACUXI_API_URL_PUBLICA` (https, sem barra no fim); ausente ou fora de https = padrão. */
+/**
+ * `MACUXI_API_URL_PUBLICA` (https, sem barra no fim); ausente ou fora de https = `URL_API_PUBLICA_PADRAO` (SDK). Base do link fixo
+ * do app (`ctx.urlApiPublica`, `apk_url` do contrato antigo; ADR 0086).
+ */
 export function urlApiPublicaDoAmbiente(env: NodeJS.ProcessEnv): string {
   const v = env.MACUXI_API_URL_PUBLICA?.trim().replace(/\/+$/, '');
   return v && /^https:\/\/[^\s/?#]+$/.test(v) ? v : URL_API_PUBLICA_PADRAO;
 }
 
-/** Página de orientação (texto curto, sem dado de tenant, sem link do APK). Versão e variante já validadas (X.Y.Z, enum). */
-export function paginaAtualizar(variante: VarianteApp, versao: string | null): string {
-  const titulo = versao ? `${NOME_APP_VARIANTE[variante]} ${versao}` : NOME_APP_VARIANTE[variante];
-  return (
-    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<title>${titulo}</title></head><body style="font-family:system-ui,'Segoe UI',Roboto,-apple-system,sans-serif;margin:24px;line-height:1.5;background:#F8F6F1;color:#16202A">` +
-    `<h1>${titulo}</h1><p>Peça o link de download ao gestor ou ao administrador da empresa.</p></body></html>`
-  );
+/** T-0219 (ADR 0086, PS3): variável de ambiente do destino do link fixo de cada app. */
+export const VARIAVEL_DESTINO_APP: Readonly<Record<VarianteApp, string>> = Object.freeze({
+  campo: 'MACUXI_APP_DESTINO_CAMPO',
+  gestao: 'MACUXI_APP_DESTINO_GESTAO',
+});
+
+/**
+ * T-0219 (RN-CORE-67, PS3): confere o destino configurado de um app com a regra do Core (`destinoDoLinkFixo`). Inválido = erro com
+ * a mensagem que nomeia a variável e o formato aceito. Usada na subida da API e pela CLI `conferir-destino-app` (a mesma regra).
+ */
+export function conferirDestinoApp(variante: VarianteApp, valor: string | undefined): DestinoLinkFixo {
+  const destino = destinoDoLinkFixo(variante, valor);
+  if (destino === null)
+    throw new Error(`${VARIAVEL_DESTINO_APP[variante]} inválido: use apk ou https://play.google.com/store/apps/details?id=${PACOTE_ANDROID_APP[variante]}`);
+  return destino;
+}
+
+/**
+ * T-0219 (ADR 0086, PS3): valores crus de `MACUXI_APP_DESTINO_CAMPO` e `MACUXI_APP_DESTINO_GESTAO`, conferidos (falha fechada:
+ * lança na subida). Ausente fica fora do objeto (destino `apk`). O Core revalida a cada clique.
+ */
+export function destinosAppDoAmbiente(env: NodeJS.ProcessEnv): Partial<Record<VarianteApp, string>> {
+  const saida: Partial<Record<VarianteApp, string>> = {};
+  for (const variante of VARIANTES_APP) {
+    const valor = env[VARIAVEL_DESTINO_APP[variante]];
+    conferirDestinoApp(variante, valor);
+    if (valor !== undefined) saida[variante] = valor;
+  }
+  return saida;
 }
 
 /** Versões publicadas pela configuração do servidor. Valor fora do contrato = variante ausente. */
@@ -171,7 +194,6 @@ export const ROTAS_LIBERADAS_APP_DESATUALIZADO: readonly { metodo: string; url: 
   { metodo: 'GET', url: '/v1/me/modulos' },
   // a versão publicada, a identificação do servidor e o link do APK do próprio app (Core, D6)
   { metodo: 'GET', url: ROTA_APP_VERSAO },
-  { metodo: 'GET', url: ROTA_APP_ATUALIZAR },
   { metodo: 'GET', url: '/v1/saude' },
   { metodo: 'POST', url: ROTA_CORE_APP_APK },
 ]);
@@ -241,18 +263,9 @@ export function registrarRotaAppVersao(
     } else if (contrato) {
       corpo = AppVersaoPublicadaV2Schema.parse({ variante, versao, publicada_em });
     } else {
-      corpo = AppVersaoPublicadaSchema.parse({ variante, versao, publicada_em, apk_url: `${dep.urlApiPublica}${ROTA_APP_ATUALIZAR}?variante=${variante}` });
+      // ADR 0086: o "Atualizar para X.Y.Z" dos apps v1.0.17 e v1.0.18 abre o link fixo da variante
+      corpo = AppVersaoPublicadaSchema.parse({ variante, versao, publicada_em, apk_url: linkFixoDoApp(dep.urlApiPublica, variante) });
     }
     return reply.header('cache-control', CACHE_APP_VERSAO).send(corpo);
-  });
-
-  // RN-CORE-67: o que o "Atualizar para X.Y.Z" dos apps v1.0.17 e v1.0.18 abre no navegador
-  app.get(ROTA_APP_ATUALIZAR, async (req, reply) => {
-    const { variante } = dep.validar(ConsultaAppAtualizarSchema, req.query, 'query') as z.output<typeof ConsultaAppAtualizarSchema>;
-    return reply
-      .header('cache-control', CACHE_APP_VERSAO)
-      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
-      .type('text/html; charset=utf-8')
-      .send(paginaAtualizar(variante, (await dep.fonte.publicada(variante))?.versao ?? null));
   });
 }

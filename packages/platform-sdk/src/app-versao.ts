@@ -13,7 +13,7 @@ import { z } from 'zod';
 
 export const VARIANTES_APP = ['campo', 'gestao'] as const;
 export type VarianteApp = (typeof VARIANTES_APP)[number];
-/** Nome do app por variante, para textos a pessoas (página de orientação da API, portal). */
+/** Nome do app por variante, para textos a pessoas (mensagens da API, BKO). */
 export const NOME_APP_VARIANTE: Readonly<Record<VarianteApp, string>> = { campo: 'Macuxi Campo', gestao: 'Macuxi Gestão' };
 
 /**
@@ -57,12 +57,6 @@ export type ContratoAppVersao = typeof CONTRATO_APP_VERSAO_V2 | typeof CONTRATO_
 /** Rota do app: contrato V2 por padrão (a partir da v1.0.19, T-0190); V3 a partir da v1.0.36 (ADR 0076). */
 export const rotaAppVersao = (variante: VarianteApp, contrato: ContratoAppVersao = CONTRATO_APP_VERSAO_V2): string =>
   `${ROTA_APP_VERSAO}?variante=${variante}&contrato=${contrato}`;
-
-/**
- * @deprecated T-0219 (ADR 0086): a página de orientação sai junto com `GET /v1/app/atualizar` no passo 2b da T-0219 (`apps/api`);
- * o `apk_url` do contrato antigo passa a ser `linkFixoDoApp`. Não use em código novo.
- */
-export const ROTA_APP_ATUALIZAR = '/v1/app/atualizar';
 
 /** 404 da rota: o servidor não tem versão publicada para a variante. */
 export const CODIGO_SEM_VERSAO = 'SEM_VERSAO';
@@ -115,9 +109,6 @@ export type AppVersaoPublicadaV3 = z.output<typeof AppVersaoPublicadaV3Schema>;
 export const ConsultaAppVersaoSchema = z
   .object({ variante: z.enum(VARIANTES_APP), contrato: z.enum([CONTRATO_APP_VERSAO_V2, CONTRATO_APP_VERSAO_V3]).optional() })
   .strict();
-
-/** @deprecated Query da página de orientação; sai com `ROTA_APP_ATUALIZAR` no passo 2b da T-0219 (ADR 0086). */
-export const ConsultaAppAtualizarSchema = z.object({ variante: z.enum(VARIANTES_APP) }).strict();
 
 const partes = (v: string): [number, number, number] | null => {
   const m = SEMVER_APP_RE.exec(v.trim());

@@ -14,10 +14,8 @@ import {
   LinkPacoteSchema,
   PacotePublicadoSchema,
   SERVICO_PACOTES_DESLIGADO,
-  VALIDADE_LINK_APP_S,
   VALIDADE_LINK_PACOTE_S,
   urlDePacoteValida,
-  validadeDoLinkS,
   type ProdutoPacote,
 } from './pacotes';
 
@@ -94,12 +92,6 @@ describe('serviços', () => {
     expect((await s.linkDoUltimo('conector'))?.expira_em).toBe('2026-11-24T12:10:00.000Z');
     expect((await s.linkDoUltimo('campo'))?.expira_em).toBe('2026-11-24T12:10:00.000Z');
     expect((await s.linkDoUltimo('gestao'))?.expira_em).toBe('2026-11-24T12:10:00.000Z');
-  });
-
-  it('ADR 0074 (obsoleta pela ADR 0086; sai no passo 2b da T-0219): validadeDoLinkS ainda dá 24 h aos APKs na API real', () => {
-    expect(VALIDADE_LINK_APP_S).toBe(24 * 60 * 60);
-    expect(validadeDoLinkS('conector', 600)).toBe(600);
-    expect(validadeDoLinkS('campo', 600)).toBe(VALIDADE_LINK_APP_S);
   });
 
   it('T-0195 (ADR 0070): manifestoDoUltimo devolve o manifesto sem link; desligado = 503', async () => {
