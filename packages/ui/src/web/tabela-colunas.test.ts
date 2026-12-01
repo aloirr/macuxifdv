@@ -167,24 +167,22 @@ describe('item 14: "Ações ▾" em toda tabela com ação', () => {
     expect(itens[0]?.testId).toBe('t.editar.1.menu');
   });
 
-  it('só `aoAbrir` (a linha abria só pelo clique): "Abrir" escrito em toda largura, sem "Ações ▾" que só repetiria', () => {
-    const r = acoesDaLinha<Linha>({ aoAbrir: f }, LINHAS[0]!);
-    expect(r.principal?.rotulo).toBe('Abrir');
-    expect(r.menu).toEqual([]);
-    expect(acoesDaLinha<Linha>({ aoAbrir: f, rotuloAoAbrir: 'Ver só este cliente' }, LINHAS[0]!).principal?.rotulo).toBe('Ver só este cliente');
+  it('só `aoAbrir` (a linha abria só pelo clique): só o "Ações ▾" com "Abrir" como item único (decisão 13), sem a forma escrita', () => {
+    const r = acoesDaLinha<Linha>({ aoAbrir: f }, LINHAS[0]!, (id) => `t.${id}.1`);
+    expect(r.principal).toBeNull();
+    expect(r.menu.map((i) => [i.rotulo, i.testId])).toEqual([['Abrir', 't.abrir.1']]);
+    expect(acoesDaLinha<Linha>({ aoAbrir: f, rotuloAoAbrir: 'Ver só este cliente' }, LINHAS[0]!).menu[0]?.rotulo).toBe('Ver só este cliente');
     const a = arvore({ aoAbrir: f });
     expect(typeof tag(a, 'tr')[1]?.props.onClick).toBe('function');
-    expect(menus(a)).toHaveLength(0);
-    const casca = a.find((n) => n.type === 'span' && nos(n).some((x) => x.type === AcaoEscrita));
-    expect(classes(casca)).toEqual(['inline-flex']);
-    expect((nos(casca).find((n) => n.type === AcaoEscrita)?.props.acao as AcaoDoMenu).testId).toBe('t.abrir.1');
+    expect(a.some((n) => n.type === AcaoEscrita)).toBe(false);
+    const itens = menus(a)[0]?.props.acoes as AcaoDoMenu[];
+    expect(itens.map((i) => [i.rotulo, i.testId])).toEqual([['Abrir', 't.abrir.1']]);
   });
 
-  it('principal sem outra ação: uma forma só, escrita em toda largura e sem menu', () => {
+  it('principal sem outra ação: só o "Ações ▾" com ela, sem a forma escrita ao lado', () => {
     const a = arvore({ acaoPrincipal: editar });
-    expect(menus(a)).toHaveLength(0);
-    const casca = a.find((n) => n.type === 'span' && nos(n).some((x) => x.type === AcaoEscrita));
-    expect(classes(casca)).not.toContain('hidden');
+    expect(a.some((n) => n.type === AcaoEscrita)).toBe(false);
+    expect((menus(a)[0]?.props.acoes as AcaoDoMenu[]).map((i) => i.rotulo)).toEqual(['Editar']);
   });
 
   it('`aoAbrir` com outras ações: "Abrir" é a principal e o 1º item do menu (teclado e leitor de tela chegam; WCAG 2.1.1)', () => {

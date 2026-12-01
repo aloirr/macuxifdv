@@ -221,7 +221,7 @@ export function MenuAcoes({
           popover="manual"
           // `inset` e `margin` zerados: o `[popover]` do navegador centraliza; a posição vem de `aplicarPosicao`
           style={{ position: 'fixed', inset: 'auto', margin: 0 }}
-          // `shadow-lg`: a sombra do menu flutuante na simulação aprovada (T-0213); o manual §4.3 vai citá-la.
+          // `shadow-lg`: a sombra do menu flutuante (manual da marca §4.3).
           className="z-[55] flex min-w-[200px] flex-col overflow-visible rounded-xl border border-line bg-surface px-0 py-1 text-ink shadow-lg"
         >
           {itens.map((a, i) => (

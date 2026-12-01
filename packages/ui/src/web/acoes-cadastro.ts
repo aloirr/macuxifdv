@@ -14,7 +14,7 @@ export type FormaDoMenu = 'nada' | 'escrita' | 'menu';
 
 /**
  * Como mostrar as ações: nenhuma, a única escrita ou o menu. Na linha, sempre o menu (decisão 13 do item 14: "Ações ▾"
- * mesmo com 1 ação); no rodapé, 1 ação escrita (F10) e 2 ou mais no menu.
+ * mesmo com 1 ação, e essa ação não fica escrita ao lado); no rodapé, 1 ação escrita (F10) e 2 ou mais no menu.
  */
 export function formaDoMenu(quantidade: number, variante: VarianteDoMenu = 'linha'): FormaDoMenu {
   if (quantidade <= 0) return 'nada';

@@ -90,8 +90,9 @@ export function temColunaDeAcoes<T>(props: PropsDasAcoes<T>): boolean {
 /**
  * As ações de uma linha: a principal e o menu. Sem `acaoPrincipal`, o `aoAbrir` vira a principal "Abrir" (o teclado e o
  * leitor de tela chegam nela; WCAG 2.1.1). Com outras ações, a principal fica escrita a partir de 768 px e é também o 1º
- * item do menu (a 390 px só o "Ações ▾" aparece). Sem outras ações, uma forma só: a principal escrita, sem menu.
- * `testId`: o da principal escrita quando a ação não traz um (`<testId da tabela>.<id>.<chave>`).
+ * item do menu (a 390 px só o "Ações ▾" aparece). Sem outras ações, só o "Ações ▾" com ela como item único (decisão 13),
+ * sem a forma escrita ao lado. `testId`: o da principal quando a ação não traz um (`<testId da tabela>.<id>.<chave>`); com
+ * outras ações, a cópia no menu leva `.menu` no fim.
  */
 export function acoesDaLinha<T>(props: PropsDasAcoes<T>, linha: T, testId?: (id: string) => string): { principal: AcaoDoMenu | null; menu: AcaoDoMenu[] } {
   const { acoes, acaoPrincipal, acoesExtras, aoAbrir, rotuloAoAbrir } = props;
@@ -101,7 +102,7 @@ export function acoesDaLinha<T>(props: PropsDasAcoes<T>, linha: T, testId?: (id:
   if (!principal) return { principal: null, menu: extras };
   const id = principal.testId ?? testId?.(principal.id);
   principal = { ...principal, testId: id };
-  if (extras.length === 0) return { principal, menu: [] };
+  if (extras.length === 0) return { principal: null, menu: [principal] };
   // a cópia no menu leva outro test id: a escrita e o item do menu ficam na tela ao mesmo tempo
   return { principal, menu: [{ ...principal, testId: id ? `${id}.menu` : undefined }, ...extras] };
 }

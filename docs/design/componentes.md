@@ -494,11 +494,11 @@ mesmo kit); entra na revisão de UX (§8, item 12) e na do design-de-marca. Tabe
 - **Coluna "Ações" (item 14):** a última coluna, com o título "Ações" visível, largura pelo conteúdo. Nunca "⋯", "⋮" ou ícone
   sozinho; nada só no hover. Link ou botão solto em outra coluna ("Ver" na coluna Log, "Reprocessar", "Remover") vai para o
   menu; a coluna com a ação como texto (ex.: "Ação sugerida") fica só texto. O nome da linha não é botão.
-  - **Com outras ações além da principal:** "Ações ▾" (36 px; 44 px abaixo de 768 px) em toda linha, mesmo com 1 ação só
-    (decisão 13). A partir de 768 px, a principal ("Editar", "Abrir") fica escrita ao lado (decisão 2) e é também o 1º item do
+  - **"Ações ▾"** (36 px; 44 px abaixo de 768 px) em toda linha com ação, mesmo com 1 ação só (decisão 13).
+  - **Com 2 ações ou mais:** a partir de 768 px, a principal ("Editar", "Abrir") fica escrita ao lado (decisão 2) e é também o 1º item do
     menu, depois as outras e o perigo por último, porque a 390 px só o "Ações ▾" aparece.
-  - **Só a principal** (só `aoAbrir`, ou `acaoPrincipal` sem outra ação): uma forma só, a principal escrita ("Abrir", "Editar")
-    em toda largura, sem "Ações ▾", que abriria um menu repetindo o link do lado (RD-4087, 01/12/2026).
+  - **Só a principal** (só `aoAbrir`, ou `acaoPrincipal` sem outra ação): só o "Ações ▾", com ela como item único (decisão 13);
+    ela não fica escrita ao lado.
   - **`aoAbrir`:** o clique na linha fica como atalho. Sem `acaoPrincipal`, o kit cria a principal "Abrir" (`rotuloAoAbrir`
     troca o texto), haja ou não outras ações: o teclado e o leitor de tela chegam nela (WCAG 2.1.1).
   - **Presa à direita** em toda tabela que rola, com sombra e esmaecido de 12 px (`surface`) enquanto há coluna escondida à
@@ -683,5 +683,5 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
     conteúdo, sem faixa meio vazia, uma barra de botões por bloco, espaço só por token, sem rótulo redundante nem cartão em cartão.
 12. **Tabela e "Ações ▾"** (§5.7.1, 30/11 e 01/12/2026): cada dado na sua coluna, sem " · "; a coluna que identifica a linha
     presa; nada some a 390 px (a tabela rola de lado, a página não); toda tabela com ação tem a última coluna "Ações", com título
-    visível, e cada linha com ação tem o "Ações ▾" ou, só com a principal, ela escrita; nada de "⋯", "⋮" ou ícone sozinho, nem
+    visível, e cada linha com ação tem o "Ações ▾"; nada de "⋯", "⋮" ou ícone sozinho, nem
     ação só no clique da linha ou em botão solto em outra coluna; rodapé pela P4b. Fora da regra = 🔴.
