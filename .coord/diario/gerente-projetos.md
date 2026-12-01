@@ -456,3 +456,4 @@
 2026-11-30 — T-0219 — parecer do corretor sem 🔴 (d98eb41f); RD-4045 corrigido na RN-CORE-67; 7 RD 🟡/🟢 para o lote seguinte.
 2026-11-30 — T-0219 — rodada única sem 🔴 (corretor, UX, marca, engenheiro); pronta para PR na v1.0.46; heads e lote seguinte na tarefa.
 2026-11-30 — T-0224 — tarefa e levantamento da paridade com o ERP (9 itens: 3 não se aplicam, 6 se aplicam; simulação antes do código)
+2026-11-30 — T-0224 — levantamento, quadro e rodadas de simulação dos itens 4, 5, 6, 9, 11, 12, 13 e 14; prints liberados pelo corretor e pela marca
