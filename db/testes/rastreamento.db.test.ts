@@ -134,7 +134,7 @@ describe.skipIf(semBanco())('0089 rastreamento (banco, papel de aplicação)', (
       await q('savepoint s');
       expect(await erroDe(q(sql, [P1])), sql).toMatchObject({ code: '42501' });
       await q('rollback to savepoint s');
-      // DELETE só do usuário anonimizado (0120, so_anonimizado; conta-exclusao-pedido.db.test.ts): o do vendedor ativo não sai
+      // DELETE só do usuário anonimizado (0119, so_anonimizado; conta-exclusao-pedido.db.test.ts): o do vendedor ativo não sai
       expect((await q('delete from core.ponto_trajeto where id = $1', [P1])).rowCount).toBe(0);
     });
   });

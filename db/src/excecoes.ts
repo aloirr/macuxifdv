@@ -157,7 +157,7 @@ export const TABELAS_FORA_DO_SYNC = [
   /** 0117 (T-0217, ADR 0084): comunicados do sino do BKO e o lido por usuário; o BKO lê online, nada vai ao aparelho. */
   'core.comunicado',
   'core.comunicado_leitura',
-  /** 0120 (T-0221, RN-CORE-97): pedido de exclusão da conta; o app só envia pela outbox e o BKO lê online. */
+  /** 0119 (T-0221, RN-CORE-97): pedido de exclusão da conta; o app só envia pela outbox e o BKO lê online. */
   'core.conta_exclusao_pedido',
   /** Hub de Integração (0010, T-0032): nada do schema integracao vai ao aparelho (o que o app vê chega pelos eventos). */
   'integracao.conector',

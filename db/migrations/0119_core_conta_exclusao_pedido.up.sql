@@ -1,6 +1,6 @@
--- 0120_core_conta_exclusao_pedido (up) — T-0221 (Play Store, PS1; desenho docs/desenho/T-0221.md §3.5, §3.7 e §3.8; ADR 0088;
--- RN-CORE-97, LGPD art. 18, VI). Número PROVISÓRIO: o main está na 0114 e os branches abertos usam 0115 a 0119 (T-0214 e
--- T-0217); o número segue a ordem de merge (R-20261115-140000) e o gerente confirma. Dicionário: docs/banco/core.md ("0120").
+-- 0119_core_conta_exclusao_pedido (up) — T-0221 (Play Store, PS1; desenho docs/desenho/T-0221.md §3.5, §3.7 e §3.8; ADR 0088;
+-- RN-CORE-97, LGPD art. 18, VI). Número PROVISÓRIO: o main está na 0118 (T-0214 e T-0217 mescladas); a 0120 (catálogo v3) vem
+-- em seguida; o número segue a ordem de merge (R-20261115-140000) e o gerente confirma. Dicionário: docs/banco/core.md ("0119").
 -- Teste: db/testes/conta-exclusao-pedido.db.test.ts (estático sempre; banco e up/down na sessão).
 --
 -- Migração ADITIVA: uma tabela nova e o DELETE da localização do usuário anonimizado (abaixo); nenhuma coluna, CHECK ou função
@@ -35,7 +35,7 @@
 --   macuxi_leitura; nenhuma coluna é sensível pelo nome). macuxi_app: select, insert, update; SEM delete (soft delete).
 --   Fora do sync (TABELAS_FORA_DO_SYNC): o app só envia pela outbox (entidade conta_exclusao) e nunca puxa as linhas.
 --
--- Caminho de volta: 0120_core_conta_exclusao_pedido.down.sql — tira o DELETE e a so_anonimizado das 2 tabelas da localização e
+-- Caminho de volta: 0119_core_conta_exclusao_pedido.down.sql — tira o DELETE e a so_anonimizado das 2 tabelas da localização e
 -- APAGA core.conta_exclusao_pedido com os dados (os pedidos e as decisões se perdem; os usuários já anonimizados continuam
 -- anonimizados e a localização já apagada não volta). Volte antes o código do Core que lê ou grava a tabela (senão 42P01) ou
 -- apaga a localização (senão 42501). Idempotente.

@@ -1,14 +1,14 @@
--- 0121_plataforma_catalogo_permissoes_v3 (up) — T-0221 (Play Store, PS1; desenho docs/desenho/T-0221.md; ADR 0088; RN-CORE-97).
+-- 0120_plataforma_catalogo_permissoes_v3 (up) — T-0221 (Play Store, PS1; desenho docs/desenho/T-0221.md; ADR 0088; RN-CORE-97).
 -- Catálogo de permissões versão 3 do SDK (CATALOGO_PERMISSOES_VERSAO = 3) no molde da 0108, e os 3 modelos de e-mail da
--- exclusão da conta. Número PROVISÓRIO: segue a 0120 (do mesmo lote) e a ordem de merge (R-20261115-140000); o gerente confirma.
--- Dicionário: docs/banco/plataforma.md ("0121 — catálogo de permissões v3"). Teste: db/testes/catalogo-v3.db.test.ts.
+-- exclusão da conta. Número PROVISÓRIO: segue a 0119 (do mesmo lote) e a ordem de merge (R-20261115-140000); o gerente confirma.
+-- Dicionário: docs/banco/plataforma.md ("0120 — catálogo de permissões v3"). Teste: db/testes/catalogo-v3.db.test.ts.
 --
 -- O catálogo v3 = o v2 + 2 chaves do Core, sem nível e sem alvos, nos perfis das ações do manifesto (modules/core/manifest.ts):
 --   conta_exclusao.pedir     os 7 modelos (todo perfil autenticado; o promotor também: não é pedido de venda)
 --   conta_exclusao.decidir   modelo admin
 --
--- 1. plataforma.modelo_permissao versão 3 = linhasDosModelos(modelosDePerfil(manifestos), 3): as 438 linhas da v2 (copiadas da
---    própria tabela; a v2 fica congelada) + as 8 das chaves novas = 446 (vendedor 30, promotor 34, supervisor 58, gerente 72,
+-- 1. plataforma.modelo_permissao versão 3 = linhasDosModelos(modelosDePerfil(manifestos), 3): as 440 linhas da v2 (438 da 0108 + 2 da 0118) (copiadas da
+--    própria tabela; a v2 fica congelada) + as 8 das chaves novas = 448 (vendedor 30, promotor 34, supervisor 59, gerente 73,
 --    analista 105, assistente 27, admin 120). Id plataforma.uuid_de_chave('plataforma.modelo_permissao:3:<modelo>:<chave>').
 --    A v1 e a v2 ficam (histórico e caminho de volta). db/testes/perfis-sem-base-equivalencia-sdk.db.test.ts compara com o SDK.
 -- 2. plataforma.permissoes_legado_do_perfil (a gêmea, corpo da 0108) passa a ler o modelo v3. Com ela, concessoes_derivadas,
@@ -29,7 +29,7 @@
 -- 6. Rodada em todos os tenants (bloco no fim), com raise notice da contagem por resultado (sem dado pessoal).
 -- Não muda a lista de funções sa_* nem o kit do Conector; nenhuma função SECURITY DEFINER nova.
 --
--- Caminho de volta: 0121_plataforma_catalogo_permissoes_v3.down.sql (catalogo_aplicado volta a 2, as concessões das 2 chaves
+-- Caminho de volta: 0120_plataforma_catalogo_permissoes_v3.down.sql (catalogo_aplicado volta a 2, as concessões das 2 chaves
 -- saem com soft delete, a gêmea volta a ler a v2, ligar_leitura_por_concessao volta ao corpo da 0109, aplicar_catalogo_v3 sai,
 -- a v3 do modelo é apagada e o check do e-mail volta aos 2 modelos, apagando antes as linhas dos 3 modelos novos).
 
@@ -215,6 +215,6 @@ begin
       v_outros := v_outros + 1;
     end if;
   end loop;
-  raise notice '0121: catálogo v3 aplicado em % tenant(s); % sem mudança', v_aplicados, v_outros;
+  raise notice '0120: catálogo v3 aplicado em % tenant(s); % sem mudança', v_aplicados, v_outros;
 end
 $$;

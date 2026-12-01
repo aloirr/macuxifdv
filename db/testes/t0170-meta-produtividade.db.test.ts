@@ -198,10 +198,10 @@ describe.skipIf(semBanco())('0066 metas de produtividade e km do dia (banco, pap
     });
   });
 
-  it('macuxi_app não apaga (42501; km do dia só do anonimizado, 0120); vazamento: B não vê, não altera nem grava as de A', async () => {
+  it('macuxi_app não apaga (42501; km do dia só do anonimizado, 0119); vazamento: B não vê, não altera nem grava as de A', async () => {
     await emTransacao(app, A.tenantId, async () => {
       await recusa('delete from core.meta_produtividade', [], '42501', 'meta_produtividade');
-      // deslocamento_dia: DELETE só do usuário anonimizado (0120, so_anonimizado); os ativos da fixture ficam
+      // deslocamento_dia: DELETE só do usuário anonimizado (0119, so_anonimizado); os ativos da fixture ficam
       expect((await q('delete from core.deslocamento_dia')).rowCount).toBe(0);
       const meta = (await q(`${META} returning id`, [A.tenantId, 'tenant', null, null, 'raio_checkin', 100, '2030-01'])).rows[0]!.id as string;
       const desl = (

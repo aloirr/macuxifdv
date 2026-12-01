@@ -509,7 +509,7 @@ decifra, envia e **zera a carga**.
 | Coluna | Tipo | Regra |
 |---|---|---|
 | usuario_id | uuid not null | destinatário; FK composta `(tenant_id, usuario_id)` → `core.usuario` |
-| modelo | text not null | `acesso_inicial` ("Seu acesso ao Macuxi") \| `nova_senha` ("Sua nova senha") \| desde a 0121 (T-0221, RN-CORE-97), os da exclusão da conta: `conta_exclusao_recebida` \| `conta_exclusao_recusada` \| `conta_exclusao_executada` |
+| modelo | text not null | `acesso_inicial` ("Seu acesso ao Macuxi") \| `nova_senha` ("Sua nova senha") \| desde a 0120 (T-0221, RN-CORE-97), os da exclusão da conta: `conta_exclusao_recebida` \| `conta_exclusao_recusada` \| `conta_exclusao_executada` |
 | chave_idempotencia | text not null | única por tenant (`email_saida_chave_uk`); `^[A-Za-z0-9_.:+-]{1,200}$` (sem `@` nem espaço: nunca o e-mail). Ex.: `<usuario_id>:<sessao_versao>` |
 | carga | bytea | o texto **cifrado** (AES-256-GCM; `para` + dados do modelo, com a senha). Só no pendente: CHECK `(enviado_em is null and falhou_em is null) = (carga is not null)`; 1 a 16 KiB |
 | tentativas | integer not null default 0 | `>= 0` |
@@ -1624,7 +1624,7 @@ chave, só a chave e o valor). Drizzle: `perfilConcessao`, `modeloPermissao`, `c
 ### Tabelas
 | Tabela | Colunas (além das comuns) | Regras |
 |---|---|---|
-| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 438 (0108); versão 3 = 446 (0121). App só lê as vivas, com contexto de tenant |
+| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 438 (0108), 440 desde a 0118; versão 3 = 448 (0120). App só lê as vivas, com contexto de tenant |
 | `perfil_concessao` | `perfil_id` (FK composta, `on delete cascade`), `chave`, `nivel`, `alvos` | Só o que está marcado; desmarcar = soft delete. Único vivo `(tenant_id, perfil_id, chave)`; índice `perfil_concessao_leitura_ix (tenant_id, perfil_id) include (chave, nivel, alvos)`. `dados.escopo` exige nível de escopo |
 | `catalogo_aplicado` | `versao`, `aplicado_em`, `leitura` (`legado` \| `concessao`) | Único vivo `(tenant_id, versao)`. É a chave da transição: `plataforma.leitura_de_perfis(tenant)` |
 | `perfil_migracao_conflito` | `perfil_id` (FK, `on delete set null (perfil_id)`), `perfil_codigo`, `usuario_id`, `tipo`, `efeito` (`para_tenant` \| `ajustado` \| `aviso`), `chave`, `antes`, `depois`, `resolvido_em` | Sem dado pessoal. Id determinístico `uuid_de_chave('<tenant>:plataforma.perfil_migracao_conflito:<tipo>:<perfil>:<chave ou ->')`. App só lê |
@@ -1699,9 +1699,9 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
 - **Volta** (`.down.sql` da 0108): versão 2 → 1, as concessões das 7 chaves com soft delete (a chave desmarcada pela API nova volta
   a valer pela base: perda documentada), a gêmea na v1, o gatilho do tenant novo da 0107 e a v2 do modelo apagada.
 
-### Catálogo de permissões v3 (0121, provisória; T-0221, RN-CORE-97)
-- `modelo_permissao` versão 3 = `linhasDosModelos(modelosDePerfil(manifestos), 3)` do SDK: as 438 da v2 + 8 linhas de 2 chaves do
-  Core sem nível e sem alvos (446): `conta_exclusao.pedir` nos 7 modelos e `conta_exclusao.decidir` no admin.
+### Catálogo de permissões v3 (0120, provisória; T-0221, RN-CORE-97)
+- `modelo_permissao` versão 3 = `linhasDosModelos(modelosDePerfil(manifestos), 3)` do SDK: as 440 da v2 (0108 e 0118) + 8 linhas de 2 chaves do
+  Core sem nível e sem alvos (448): `conta_exclusao.pedir` nos 7 modelos e `conta_exclusao.decidir` no admin.
 - `permissoes_legado_do_perfil` passa a ler a v3; `aplicar_catalogo_v3(tenant)` → `aplicado` | `ja_aplicado` | `sem_catalogo`
   (sem EXECUTE para ninguém; mesma trava; roda antes a v2): no tenant derivado, em `legado` ou em `concessao`, cada perfil vivo
   ganha as chaves novas de `concessoes_derivadas` (pela base), sem mexer nas outras; depois `catalogo_aplicado.versao` passa de 2
@@ -1709,7 +1709,7 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
   versão do código). `ligar_leitura_por_concessao` (0109) passa a aplicar a v3 (tenant novo e tenant parado ligado depois nascem
   na v3). Rodada em todos os tenants. Idempotente.
 - `email_saida_modelo_valido` aceita `conta_exclusao_recebida`, `conta_exclusao_recusada` e `conta_exclusao_executada`.
-- **Volta** (`.down.sql` da 0121): versão 3 → 2, as concessões das 2 chaves com soft delete, a gêmea na v2, `ligar_leitura_por_concessao`
+- **Volta** (`.down.sql` da 0120): versão 3 → 2, as concessões das 2 chaves com soft delete, a gêmea na v2, `ligar_leitura_por_concessao`
   da 0109, `aplicar_catalogo_v3` e a v3 do modelo apagadas; as linhas de `email_saida` dos 3 modelos novos são apagadas e o check
   volta aos 2 (perda documentada). Volte antes o código com `CATALOGO_PERMISSOES_VERSAO = 3`.
 - Teste: `db/testes/catalogo-v3.db.test.ts`.

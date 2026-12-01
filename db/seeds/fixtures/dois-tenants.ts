@@ -54,7 +54,7 @@
  *   permissão do perfil de fábrica "vendedor" no tipo e uma exceção que tira o documento dele (A: Alvará, válido; B: Contrato social).
  * - T-0217 (0117): comunicados do sino do BKO (grupos 0x9a–0x9b; COMUNICADOS_FIXTURE) — uma publicação "todas" com uma linha em A
  *   e uma em B (mesmo publicacao_id, publicado_por = super-admin fictício, sem FK) e o lido do admin de cada tenant.
- * - T-0221 (0120): pedido de exclusão da conta (grupo 0x9e; EXCLUSOES_CONTA_FIXTURE) — A aberto ('pedida', app) da assistente;
+ * - T-0221 (0119): pedido de exclusão da conta (grupo 0x9e; EXCLUSOES_CONTA_FIXTURE) — A aberto ('pedida', app) da assistente;
  *   B recusado ('web') do vendedor-B, decidido pelo admin-B com motivo.
  * - T-0087 (0036): convites de 1º acesso (core.usuario_convite, grupo 0x08; CONVITES_FIXTURE): A pendente + revogado do
  *   vendedor-2 e usado do promotor; B pendente do vendedor-B, gerado por um super-admin (id sem FK).
@@ -261,7 +261,7 @@ const G = {
   // 0117 (T-0217, ADR 0084): comunicados do sino do BKO e o lido por usuário
   comunicado: 0x9a,
   comunicado_leitura: 0x9b,
-  // 0120 (T-0221, RN-CORE-97): pedido de exclusão da conta (0x99–0x9a ficam para os branches da T-0214 e da T-0217)
+  // 0119 (T-0221, RN-CORE-97): pedido de exclusão da conta
   conta_exclusao_pedido: 0x9e,
 } as const;
 
@@ -875,7 +875,7 @@ export const ORDEM_TABELAS = [
   // 0117 (T-0217): comunicados do BKO e o lido (FKs -> core.comunicado e core.usuario)
   'core.comunicado',
   'core.comunicado_leitura',
-  // 0120 (T-0221): pedido de exclusão da conta (FKs -> core.usuario)
+  // 0119 (T-0221): pedido de exclusão da conta (FKs -> core.usuario)
   'core.conta_exclusao_pedido',
   // T-0055 (0014, schema gestor): seeds/fixtures/gestor.ts
   ...ORDEM_GESTOR,
@@ -1269,7 +1269,7 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
       { id: A.sobreposicoes.vendedorExternoEscopo, tenant_id: tA, perfil_id: A.perfis.vendedorExterno, chave: 'dados.escopo', concedida: true, nivel: 'proprio', alvos: null, external_id: null },
       { id: B.sobreposicoes.vendedorBalcaoCampo, tenant_id: tB, perfil_id: B.perfis.vendedorBalcao, chave: 'acesso.campo', concedida: false, nivel: null, alvos: null, external_id: null },
     ],
-    // 0105 a 0108 (ADR 0073): os dois tenants derivados em 'legado' (motor novo desligado na v1.0.37; catálogo v2 desde a 0108 e v3 desde a 0121, na mesma linha da v1); o escopo de cada personalizado; o achado do espelho em B
+    // 0105 a 0108 (ADR 0073): os dois tenants derivados em 'legado' (motor novo desligado na v1.0.37; catálogo v2 desde a 0108 e v3 desde a 0120, na mesma linha da v1); o escopo de cada personalizado; o achado do espelho em B
     // (vendedor_balcao ativo sem nenhum acesso.*, sem usuário = aviso) e, em A, um achado já resolvido (acesso.gestao marcado e
     // desmarcado no vendedor_externo pela API antiga, cortado pelo cargo vendedor)
     'plataforma.catalogo_aplicado': [tA, tB].map((t) => ({ id: idCatalogoAplicado(t, 1), tenant_id: t, versao: 3, leitura: 'legado', external_id: null })),
@@ -2105,7 +2105,7 @@ function dadosTentativasPreCadastro(): Linha[] {
 }
 
 /**
- * 0120 (T-0221, RN-CORE-97; grupo 0x9e): A com o pedido aberto da assistente (origem app); B com o pedido recusado do vendedor-B
+ * 0119 (T-0221, RN-CORE-97; grupo 0x9e): A com o pedido aberto da assistente (origem app); B com o pedido recusado do vendedor-B
  * (origem web), decidido pelo admin-B.
  */
 export const EXCLUSOES_CONTA_FIXTURE = { A: a('conta_exclusao_pedido', 1), B: b('conta_exclusao_pedido', 1) } as const;
@@ -2357,7 +2357,7 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
     for (const tabela of ORDEM_TABELAS) {
       // 0117 (T-0217): os comunicados só entram no banco que já tem as tabelas (testes que param numa migração anterior)
       if ((tabela === 'core.comunicado' || tabela === 'core.comunicado_leitura') && !(await temTabela(admin, tabela))) continue;
-      // 0120 (T-0221): o pedido de exclusão só entra no banco que já tem a tabela (testes que param numa migração anterior)
+      // 0119 (T-0221): o pedido de exclusão só entra no banco que já tem a tabela (testes que param numa migração anterior)
       if (tabela === 'core.conta_exclusao_pedido' && !(await temTabela(admin, tabela))) continue;
       let linhas: Linha[] = tabela === 'core.equipe' ? dados[tabela].map((e) => ({ ...e, responsavel_id: null })) : dados[tabela];
       // 0080: o Código FDV vai informado (CODIGOS_FDV_FIXTURE). Sem ele, o gatilho usuario_codigo_fdv_emitir (BEFORE INSERT)

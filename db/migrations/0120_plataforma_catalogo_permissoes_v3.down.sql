@@ -1,7 +1,7 @@
--- 0121_plataforma_catalogo_permissoes_v3 (down) — volta ao catálogo v2 (0108/0109) e aos 2 modelos de e-mail:
+-- 0120_plataforma_catalogo_permissoes_v3 (down) — volta ao catálogo v2 (0108/0109) e aos 2 modelos de e-mail:
 -- 1. catalogo_aplicado de todo tenant volta de versao 3 a 2 (a mesma linha);
 -- 2. as concessões das 2 chaves que só a v3 tem (conta_exclusao.pedir e conta_exclusao.decidir) saem com soft delete (a v2 não
---    as conhece). Perda documentada: a concessão dada ou tirada pela API depois da 0121 se perde; volte antes o código da v3
+--    as conhece). Perda documentada: a concessão dada ou tirada pela API depois da 0120 se perde; volte antes o código da v3
 --    (CATALOGO_PERMISSOES_VERSAO = 2), senão todo tenant fica no motor 'base' da API até a v3 voltar;
 -- 3. a gêmea plataforma.permissoes_legado_do_perfil volta a ler o modelo v2 (o corpo da 0108);
 -- 4. ligar_leitura_por_concessao volta ao corpo da 0109 (aplicar_catalogo_v2) e aplicar_catalogo_v3 é apagada;

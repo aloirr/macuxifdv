@@ -154,8 +154,8 @@ const TABELAS_0103 = ['plataforma.modelo_permissao', 'plataforma.perfil_concessa
 const TABELAS_0115 = ['core.carteira_movimento'] as const;
 /** Tabelas novas da 0117 (T-0217, ADR 0084: comunicados do sino do BKO e o lido por usuário; fora do sync; t0217-comunicado.db.test.ts). */
 const TABELAS_0117 = ['core.comunicado', 'core.comunicado_leitura'] as const;
-/** Tabela nova da 0120 (T-0221, RN-CORE-97: pedido de exclusão da conta; fora do sync; conta-exclusao-pedido.db.test.ts). */
-const TABELAS_0120 = ['core.conta_exclusao_pedido'] as const;
+/** Tabela nova da 0119 (T-0221, RN-CORE-97: pedido de exclusão da conta; fora do sync; conta-exclusao-pedido.db.test.ts). */
+const TABELAS_0119 = ['core.conta_exclusao_pedido'] as const;
 /** Funções SECURITY DEFINER dos gatilhos de espelho da 0107 (ADR 0073, janela de transição). */
 const ESPELHO_0105 = ['plataforma.perfil_permissao_espelho', 'plataforma.perfil_espelho', 'plataforma.parametro_espelho', 'plataforma.tenant_semear_concessoes'];
 const migracoes = lerMigracoes();
@@ -349,7 +349,7 @@ describe('migrações (estático)', () => {
         ...TABELAS_0103,
         ...TABELAS_0115,
         ...TABELAS_0117,
-        ...TABELAS_0120,
+        ...TABELAS_0119,
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,
         ...TABELAS_TREINAMENTO,
