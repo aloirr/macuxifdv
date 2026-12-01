@@ -17,12 +17,9 @@ describe('códigos do cliente no BKO (ADR 0069 item 10, v1.0.30)', () => {
     expect(c).toContain('<span className="sr-only">Código </span>');
   });
 
-  it('Carteira: coluna Código na 2ª posição (104 px, empilhada) e largura mínima 984', () => {
+  it('Carteira (T-0213): coluna Código depois do cliente, um código por linha (empilhado), no padrão de cadastro', () => {
     const p = ler('carteira/carteira-page.tsx');
-    expect(p).toMatch(/<th className=\{th\}>Cliente<\/th>\s*<th className=\{`\$\{th\} w-\[104px\]`\}>Código<\/th>\s*<th className=\{th\}>Cidade<\/th>/);
-    expect(p).toContain('<CodigosDoCliente cliente={c} forma="empilhado" testId={`carteira.codigo.${c.id}`} />');
-    expect(p).toContain('<TableScroll minWidth={984}>');
-    expect(p).toContain('colSpan={7}');
+    expect(p).toMatch(/id: 'cliente',[\s\S]*id: 'codigo', titulo: 'Código', celula: \(c\) => <CodigosDoCliente cliente=\{c\} forma="empilhado" testId=\{`carteira\.codigo\.\$\{c\.id\}`\} \/>[\s\S]*id: 'cidade'/);
   });
 
   it('Carteira: a lista vem validada pelo contrato da carteira (dois códigos) e os candidatos de "Vincular cliente" mostram os códigos em linha entre o nome e a cidade', () => {
@@ -44,7 +41,8 @@ describe('códigos do cliente no BKO (ADR 0069 item 10, v1.0.30)', () => {
     expect(colunas.indexOf("id: 'codigo'")).toBeGreaterThan(-1);
     expect(colunas.indexOf("id: 'codigo'")).toBeLessThan(colunas.indexOf("id: 'documento'"));
     expect(colunas).toContain("largura: '92px'");
-    expect(p.match(/<CodigosDoCliente cliente=\{\{ codigo_fdv: item\.codigo_fdv \}\} forma="linha"/g)).toHaveLength(2);
+    expect(p.match(/<CodigosDoCliente cliente=\{\{ codigo_fdv: item\.codigo_fdv \}\} forma="linha"/g)).toHaveLength(1);
+    expect(ler('pre-cadastro/janela-pre-cadastro.tsx')).toContain('<CodigosDoCliente cliente={{ codigo_fdv: atual.codigo_fdv ?? null }} forma="linha" />');
     expect(p).toContain('texto: (l) => textoDosCodigosDoCliente(l)');
     expect(p).toContain('<CodigosDoCliente cliente={l} forma="empilhado"');
     expect(p).toContain('{SEPARADOR_CODIGOS}<span className="text-[12px] font-medium text-ink-2">Código ERP</span>{\' \'}');

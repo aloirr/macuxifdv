@@ -1,9 +1,9 @@
 /**
  * e2e do menu do usuário no portal (v1.0.34; R-20261124-083005, 083110, 083356 e 191902; ADR 0075), modo falso, nos dois hosts
  * (`config.localhost` na raiz e `fdv.localhost/config`, ADR 0071): o botão no canto superior direito com o NOME de quem entrou e,
- * embaixo, o perfil ("Time Macuxi" ou o perfil e o cargo do admin do cliente), abrir e fechar (clique, Esc, setas), "Dados
- * cadastrais", "Trocar a senha" do time Macuxi e do admin do cliente (v1.0.35: a mesma rota do portal, só a sessão): senha
- * atual errada e a troca que encerra a sessão do portal, com "Senha trocada. Entre de novo."; e o "Sair". Prints em 1366 px (escala 2), prefixo `01b-`, em
+ * embaixo, "Time Macuxi", abrir e fechar (clique, Esc, setas), "Trocar a senha" (v1.0.35: a rota do portal, só a sessão): senha
+ * atual errada e a troca que encerra a sessão do portal, com "Senha trocada. Entre de novo."; e o "Sair". T-0214: o portal é só
+ * do time Macuxi (o admin do cliente: `portal-plataforma.spec.ts`). Prints em 1366 px (escala 2), prefixo `01b-`, em
  * `E2E_PRINTS_DIR`, quando definido.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -107,29 +107,10 @@ test('time Macuxi: Trocar a senha (atual errada, depois a troca) e a volta à en
   await ctx.close();
 });
 
-test('admin do cliente: nome, perfil e cargo; Dados cadastrais; Trocar a senha e a volta à entrada com o aviso', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, deviceScaleFactor: 2 });
-  const page = await ctx.newPage();
-  await entrar(page, 'admin@uma.com.br');
-  await expect(page.getByTestId('menu-usuario.titulo')).toHaveText('Paulo Ribeiro');
-  await expect(page.getByTestId('menu-usuario.detalhe')).toHaveText('Administrador · Administrativo');
-
-  await abrirMenu(page);
-  await expect(page.getByRole('menuitem')).toHaveText(['Dados cadastrais', 'Trocar a senha', 'Sair']);
-  await print(page, 'admin-menu-aberto');
-  await page.getByTestId('menu-usuario.dados').click();
-  await expect(page.getByTestId('dados-cadastrais.nome')).toHaveText('Paulo Ribeiro');
-  await expect(page.getByTestId('dados-cadastrais.empresa')).toHaveText('Distribuidora Uma Ltda');
-  await page.getByRole('button', { name: 'Fechar painel' }).click();
-
-  await trocarSenha(page, 'admin');
-  await ctx.close();
-});
-
 test('tela estreita (390 px): o menu fica na 1ª linha, ao lado da marca', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
-  await entrar(page, 'admin@uma.com.br');
+  await entrar(page, 'time@macuxi.com.br');
   const marca = await page.getByTestId('portal.marca').boundingBox();
   const botao = await page.getByTestId('menu-usuario.botao').boundingBox();
   expect(marca && botao).toBeTruthy();

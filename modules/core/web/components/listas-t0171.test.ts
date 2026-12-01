@@ -6,14 +6,12 @@ import { describe, expect, it } from 'vitest';
 const ler = (rel: string) => readFileSync(join(__dirname, rel), 'utf8').replace(/\r\n/g, '\n');
 
 describe('T-0171: listas do BKO com uma informação por linha', () => {
-  it('RD-0216 (RF-CORE-02, RN-CORE-17): Carteira com a coluna Situação (uma tag, Cadastro incompleto antes de Sem coordenada) e Ações só com o botão', () => {
+  it('RD-0216 (RF-CORE-02, RN-CORE-17; T-0213): Carteira com uma tag só ao lado do cliente (Cadastro incompleto antes de Sem coordenada) e Desvincular como única ação da linha', () => {
     const p = ler('carteira/carteira-page.tsx');
-    expect(p).toMatch(/<th className=\{th\}>Situação<\/th>\s*<th className=\{th\}>Ações<\/th>/);
-    const situacao = p.slice(p.indexOf('carteira.situacao.'), p.indexOf('carteira.desvincular.'));
-    expect(situacao).toMatch(/c\.cadastro_incompleto \? <EtiquetaCadastroIncompleto \/> : c\.lat === null \? <Badge tone="warning">Sem coordenada<\/Badge> : null/);
-    const acoes = situacao.slice(situacao.lastIndexOf('<td'));
-    expect(acoes).not.toContain('Badge');
-    expect(acoes).not.toContain('EtiquetaCadastroIncompleto');
+    expect(p).toContain('{c.cadastro_incompleto ? <EtiquetaCadastroIncompleto /> : c.lat === null ? <Badge tone="warning">Sem coordenada</Badge> : null}');
+    expect(p).not.toContain("titulo: 'Situação'");
+    expect(p).not.toContain("rotulo: 'Editar'");
+    expect(p.match(/rotulo: 'Desvincular'/g)).toHaveLength(1);
   });
 
   it('RD-0218 (RF-CORE-05): Rotas mostram o bairro na linha do cliente, sem o código, e a lista sem repetir o KPI (RD-2525) nem explicar a tela', () => {
@@ -23,5 +21,20 @@ describe('T-0171: listas do BKO com uma informação por linha', () => {
     const pagina = ler('routes/routes-page.tsx');
     expect(pagina).not.toContain('com visitas</span>');
     expect(pagina).not.toContain('clique para ver e configurar');
+  });
+
+  it('T-0213 (RF-CORE-02): Farol sem botões no cabeçalho; Parâmetros do farol, Atualizar e Exportar CSV vão ao "Ações ▾" do rodapé da página Clientes', () => {
+    const farol = ler('farol/farol-page.tsx');
+    expect(farol).toContain("testId: 'farol.ir-parametros'");
+    expect(farol).toContain("testId: 'farol.atualizar'");
+    expect(farol).toContain("testId: 'farol.exportar-csv'");
+    expect(farol).toContain('actions={rodape ? undefined');
+    const clientes = ler('clientes/clientes-page.tsx');
+    expect(clientes).toContain('<FarolConteudo abas={abas} rodape={rodapeCom} />');
+  });
+
+  it('T-0213: Filiais e Carteira não repetem o aviso "Só analista e administrador… Você pode consultar."', () => {
+    expect(ler('filiais/filiais-page.tsx')).not.toContain('Você pode consultar');
+    expect(ler('carteira/carteira-page.tsx')).not.toContain('Você pode consultar');
   });
 });
