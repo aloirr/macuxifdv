@@ -209,3 +209,4 @@
 
 - 2026-12-01 — T-0224 (reteste, fim da manhã de Manaus): kit abe33c587, BM2 922c9beb3 e manual 1c7c28e6d. Corrigidos: RD-4084 a 4086 e 4088 a 4093. RD-4087 reaberto (alta; §5.7.1 × manual §4.5, decisão 13). Novo: RD-4095 (baixa). Kit NÃO LIBERADO; manual e BM2 liberados.
 - 2026-12-01 — T-0224 (reteste 2): kit cb7203d69. RD-4095 corrigido. RD-4087 reaberto (baixa): sobram o JSDoc de `acaoPrincipal` e o ramo morto 'inline-flex' em tabela-dados-componente.tsx. Kit NÃO LIBERADO.
+- 2026-12-01 — T-0224 (e2e do kit): engenheiro-apps 418fc1d9c e testes 8c26d8154 LIBERADOS. RD-4096 a RD-4100 (baixos, só teste, lote seguinte). Reteste 3: RD-4087 corrigido, kit c9e78ccfb liberado.
