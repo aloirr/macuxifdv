@@ -109,3 +109,90 @@ Os três branches estão aprovados pela engenharia, **sem 🔴**. Antes do lote,
 - o merge do `main` com a resolução do R-3 no branch do engenheiro-apps, se a T-0223 entrar antes;
 - a prova no WebKit do R-1, pelo testes;
 - a declaração de lint, typecheck e testes do R-2, pelos donos.
+
+## Revisão 2 (30/11/2026, noite de Manaus)
+
+Escopo: só os commits novos desde a revisão acima (`ee15ed47d`), lidos com `git show`.
+
+- `33a19557d` (`nuvem/T-0224-designer-ux-campo-data`): `CLASSE_ACOES_CABECALHO` no `PageHeader`.
+- `9695fb37d` e `d504c8bf3` (`nuvem/T-0224-engenheiro-apps-campo-data`): data curta sem o ano, e `abas` nas
+  dependências do efeito do `MenuEstreito`.
+- `62e7743dc` (`nuvem/T-0224-testes-item3`): e2e `tests/e2e/web/campo-data-390-t0224.spec.ts`.
+
+### Veredito por branch
+
+| Branch | Head | Veredito |
+|---|---|---|
+| `nuvem/T-0224-designer-ux-campo-data` | `33a19557d` | aprovado, com o 🟡 R2-1 |
+| `nuvem/T-0224-engenheiro-apps-campo-data` | `d504c8bf3` | aprovado, com o 🟡 R2-2 (conflito com a T-0223) |
+| `nuvem/T-0224-testes-item3` | `62e7743dc` | aprovado, só 🟢 |
+
+Nenhum 🔴.
+
+### Análise
+
+- **`PageHeader` e as outras telas.** O `PageHeader` é usado em 26 pontos de `apps/web` e `modules/*/web`.
+  - A mudança só acrescenta `max-sm:min-w-0 max-sm:max-w-full`. Acima de 640 px, a classe é a mesma de antes.
+  - No celular, a linha de ações já descia para baixo do título pelo `flex-wrap` do contêiner. Agora ela também fica
+    limitada à largura da tela, e os botões quebram linha.
+  - Só muda o visual das telas cujas ações passavam de 390 px (Metas: `scrollWidth` 610). Nas outras não muda nada.
+  - O `min-w-0` não tem efeito junto com o `shrink-0`: quem segura a largura é o `max-w-full`. É inofensivo.
+- **Data curta sem o ano.**
+  - `diaCurto` virou "Seg., 30 nov.". O ano continua na data longa (acima de 640 px).
+  - O teste unitário e os dois e2e (`bko-cabecalho-390` com regex e `scrollWidth <= clientWidth`; `bko-menu-usuario`)
+    foram ajustados no mesmo commit, e os prints foram refeitos.
+  - Sem efeito em contrato nem em dados.
+- **`abas` nas dependências do efeito do `MenuEstreito`.**
+  - Não há risco de laço de render: `abas` é uma string (os `href` unidos), comparada por valor, e o efeito não chama
+    `setState`. Ele roda de novo só quando a lista de abas do grupo muda de fato.
+  - Não há risco de rolar a página sem querer: o efeito só altera o `scrollLeft` da própria faixa (`faixa.current`), sem
+    `scrollIntoView` nem rolagem do documento.
+  - A causa está certa: os módulos efetivos chegam depois do Core, e as abas de Aprovações e Pedidos entram antes da ativa.
+  - Os casos `/rotas` e `/visitas` do e2e falham sem a correção, segundo o commit.
+- **e2e do testes.**
+  - Segue o padrão dos `tests/e2e/web/*` (igual ao `sino-t0217.spec.ts`): `_portal-comum` (`json`, `semDevOverlay`,
+    `UMA`), `next dev` no modo falso na porta `PORTAL_PORTA`, a API pelo `ctx.route` e a sessão pelo `addInitScript`.
+  - Está no `testDir` `./tests/e2e` do `playwright.config.ts` da raiz (`workers: 1`, `retries: 0`, 120 s). Não entra
+    no CI do PR, como os outros e2e do portal.
+  - Os `expect.soft` reúnem todas as falhas da tela numa execução, e a mensagem diz o elemento que passa da borda.
+    Isso é bom para o diagnóstico.
+
+### 🟡 (corrigir antes do lote)
+
+- **R2-1, JSDoc fora do lugar (designer-ux), `packages/ui/src/web/ui.tsx:17-25`.** A constante nova entrou entre o
+  JSDoc do `PageHeader` ("Cabeçalho da página (revisão do BKO §P1)…") e a função. O comentário do `PageHeader` passou a
+  documentar a `CLASSE_ACOES_CABECALHO`, e a função ficou sem documentação. Correção: mova a constante, com o JSDoc
+  dela, para antes do JSDoc do `PageHeader`.
+- **R2-2, conflito com a T-0223 (engenheiro-apps), `apps/web/components/app-shell.tsx:~387-399`.**
+  - O `git merge-tree` de `origin/nuvem/T-0223-engenheiro-apps-ordem` com o `d504c8bf3` dá conflito de conteúdo. A
+    T-0223 apaga a linha `const divisa = indiceDaDivisa(grupos);`, que fica colada no bloco `faixa`/`abas`/`useEffect`
+    da T-0224.
+  - Resolução: fique com o bloco da T-0224 inteiro (`faixa`, `abas` e o `useEffect` com `[ativo, grupo?.id, abas]`), sem
+    a linha `divisa`, e confira os imports de `useRef`/`useEffect`.
+  - Quem entrar por último faz o merge do `main` no próprio branch, sem rebase e sem force push. Depois roda de novo o
+    `bko-cabecalho-390` (Rotas e Visitas). Isso atualiza o R-3.
+  - `ui.tsx`: o `33a19557d` com a `T-0223-designer-ux-ordem-alfabetica` não tem conflito (merge-tree limpo). Com o
+    `main` atual, os dois heads da T-0224 também não têm conflito.
+
+### 🟢 (sugestões)
+
+- **S2-1, rolagem da faixa refeita (engenheiro-apps).** Se as abas mudarem com a tela aberta (licenças recalculadas), a
+  faixa volta para a aba ativa e desfaz uma rolagem manual do usuário. Isso é raro e aceitável.
+- **S2-2, prints novos (engenheiro-apps).** Os casos `operacao-rotas` e `operacao-visitas` geram prints com
+  `E2E_PRINTS=1`, mas eles não foram commitados em `docs/prints/cabecalho-bko-390/`. Gere-os, se a pasta precisa ter
+  todos os casos.
+- **S2-3, seletor da FilterBar pela classe (testes e designer-ux).** O `FILTER_BAR`
+  (`div[class*="max-sm:[&>label:has("]`) depende do texto da classe Tailwind. Se a classe mudar, o teste cai com
+  barulho (`naBarra` diferente do esperado), não em silêncio. Um `data-barra-filtros` na `FilterBar` do kit deixaria o
+  seletor estável. O pedido vai ao designer-ux.
+- **S2-4, espera fixa (testes), `campo-data-390-t0224.spec.ts:214`.** O `waitForTimeout(300)` pode virar um
+  `expect.poll` sobre o `scrollWidth`. E o `ctx.close()` pode ir para um `finally`, para não deixar o contexto aberto
+  quando um `throw` interrompe a tela.
+- **S2-5, sobreposição com o e2e do engenheiro-apps.** As verificações do sino, do menu do usuário e da aba ativa
+  repetem o `apps/web/e2e/bko-cabecalho-390.spec.ts` nas 13 telas. A repetição é aceitável, porque aqui as telas são
+  outras. Fica para o corretor-redundancias julgar.
+
+### Conclusão da Revisão 2
+
+Sem 🔴. Antes do lote, faltam o R2-1 (designer-ux) e a resolução do R2-2 no merge com a T-0223 (engenheiro-apps). Os
+pontos que a primeira revisão deixou para antes do lote continuam valendo (R-1 no WebKit e R-2 com as declarações).
