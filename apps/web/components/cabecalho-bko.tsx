@@ -8,7 +8,7 @@
  * avatar). O logo e o nome da empresa saíram do menu lateral. Item 15 (v1.0.17): com a logomarca do Macuxi oculta pela empresa e a
  * logo dela, só a logo do cliente, numa placa branca, no lugar do logo.
  * T-0224 (item 3, nada passa da borda no celular): data e trilha numa linha cada, com reticências no que não couber (a data curta
- * quebrava em 2 linhas a 390 px); a hora nunca é cortada (só o dia encolhe); abaixo de 640 px a trilha mostra só a tela atual (os
+ * quebrava em 2 linhas a 390 px; sem o ano, ela cabe inteira, MC-2410); a hora nunca é cortada; abaixo de 640 px a trilha mostra só a tela atual (os
  * níveis anteriores somem); o sino e o menu do usuário nunca encolhem.
  */
 import Link from 'next/link';

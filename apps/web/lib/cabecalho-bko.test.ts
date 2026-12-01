@@ -28,10 +28,10 @@ const GRUPOS: GrupoMenuBko[] = [
 ];
 
 describe('dataHoraDoCabecalho', () => {
-  it('Manaus (UTC−4): longa, dia curto e hora de 24 h', () => {
+  it('Manaus (UTC−4): longa, dia curto sem o ano (MC-2410) e hora de 24 h', () => {
     expect(dataHoraDoCabecalho(new Date('2026-11-30T19:45:00Z'), 'America/Manaus')).toEqual({
       longa: 'Segunda, 30 de novembro de 2026 - 15:45',
-      diaCurto: 'Seg., 30 nov. 2026',
+      diaCurto: 'Seg., 30 nov.',
       hora: '15:45',
     });
   });
