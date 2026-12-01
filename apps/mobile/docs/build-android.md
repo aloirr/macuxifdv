@@ -28,3 +28,24 @@ No fim do run, seção **Artifacts**: um arquivo por variante, com o nome do bui
 - "versão inválida" ou "versionCode inválido": corrija o input e rode de novo.
 - Erro no passo **conferir assinatura**: não distribua o APK; a mensagem do passo diz o motivo.
 - Outro erro: log do passo vermelho.
+
+## 5. AAB da Play Store (canal `loja`, T-0221)
+O Campo (`br.com.macuxi.campo`) e o Gestão (`br.com.macuxi.gestao`) vão para a Play Store em AAB, com os mesmos perfis
+`<variante>-producao`. O que muda é o canal do build, na variável `EXPO_PUBLIC_CANAL`, que o `android-build.yml` passa:
+
+| Canal | Arquivo | `EXPO_PUBLIC_CANAL` | Botão "Baixar a versão X.Y.Z" do portão de atualização |
+|---|---|---|---|
+| `apk` | APK de distribuição direta | `apk` (ou sem a variável) | pede o link temporário (`POST /v1/core/app/apk`) e abre no navegador |
+| `loja` | AAB da Play Store | `loja` | abre `market://details?id=<pacote>`; sem o app da loja, `https://play.google.com/store/apps/details?id=<pacote>`. Não chama a API |
+
+- Outro valor em `EXPO_PUBLIC_CANAL` falha o build no `app.config.ts` (`canalDoBuild`); o canal vai em `extra.canal`.
+- O portão de "nada se perde" vale nos dois canais: o botão só aparece com a fila, os "Não aceito" e os rascunhos em zero.
+- Política da Play: o app não se atualiza sozinho nem manda baixar APK. Nenhuma variante declara
+  `REQUEST_INSTALL_PACKAGES` (fica em `blockedPermissions`, para nenhum plugin trazer); o teste
+  `src/lib/canal-build.test.ts` confere.
+- `targetSdkVersion` 36: vem do Expo SDK 57 (React Native 0.86, `targetSdk = "36"`), sem override no `app.config.ts`.
+  Ao trocar de SDK, confira de novo o mínimo exigido pela Play.
+- Assinatura: o AAB vai com a chave de upload e a Play reassina com a chave do app (Play App Signing). Os secrets da
+  chave de upload ficam em **Settings** → **Secrets and variables** → **Actions**; quem cria é o dono do produto, e
+  nenhum valor de secret vai para o repositório nem para recado.
+- O AAB não instala direto no aparelho: o teste é pela faixa de teste interno da Play Console.
