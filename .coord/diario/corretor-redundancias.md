@@ -208,3 +208,4 @@
 - 2026-12-01 — T-0224 (kit com colunas, "Ações ▾" e P4b, manhã de Manaus): rodada sobre 31e0286dc (designer-ux), comparada com o T-0225 a1881d6a1. NÃO LIBERADO: RD-4084 a RD-4093 (3 altos: §5.7.1 duplicada entre os branches, §5.7 × §5.7.1, manual da marca §4.2 desatualizado) e RD-4094 manter. 2 pontos ao testes (aoAbrir sem ação explícita; resumo ignorado). Recados não gravados (403). Relatório 2026-12-01-t0224-kit-colunas.md.
 
 - 2026-12-01 — T-0224 (reteste, fim da manhã de Manaus): kit abe33c587, BM2 922c9beb3 e manual 1c7c28e6d. Corrigidos: RD-4084 a 4086 e 4088 a 4093. RD-4087 reaberto (alta; §5.7.1 × manual §4.5, decisão 13). Novo: RD-4095 (baixa). Kit NÃO LIBERADO; manual e BM2 liberados.
+- 2026-12-01 — T-0224 (reteste 2): kit cb7203d69. RD-4095 corrigido. RD-4087 reaberto (baixa): sobram o JSDoc de `acaoPrincipal` e o ramo morto 'inline-flex' em tabela-dados-componente.tsx. Kit NÃO LIBERADO.
