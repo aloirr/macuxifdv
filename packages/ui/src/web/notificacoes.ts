@@ -34,6 +34,32 @@ export const ROTULO_DO_TIPO: Record<TipoNotificacao, string> = {
 /** Medidas do sino web, as mesmas do app (`SINO`, §5.4): 48 × 48, raio 12, ícone 22, ponto 12 com aro de 2. */
 export const SINO_WEB = { botao: 48, raio: 12, icone: 22, ponto: 12, aroPonto: 2, recuoPonto: 10 } as const;
 
+/**
+ * Balão do sino (T-0222, pedido do dono do produto de 30/11/2026: "um popup em cima do sino", igual ao ERP). Em toda largura
+ * o painel é um balão ancorado logo abaixo do sino, com a seta apontando para ele. Abaixo de 640 px: 92vw (margem de 4vw de
+ * cada lado), altura máxima de 70dvh e rolagem interna; a partir de 640 px: 400 px alinhado à direita do sino.
+ */
+export const BALAO_SINO = { margemVw: 4, distancia: 8, alturaMaxDvh: 70, larguraDesktop: 400, seta: 12, recuoMinSeta: 20 } as const;
+
+/** O mínimo do retângulo do sino (`getBoundingClientRect`). */
+export interface RetanguloDoSino {
+  left: number;
+  bottom: number;
+  width: number;
+}
+
+/**
+ * Posição do balão abaixo de 640 px, em px da janela: `topo` = 8 px abaixo do sino; `seta` = distância do centro da seta à
+ * borda direita do balão, para a seta cair no meio do sino (presa a 20 px das pontas do balão).
+ */
+export function posicaoDoBalao(sino: RetanguloDoSino, larguraJanela: number): { topo: number; seta: number } {
+  const margem = (larguraJanela * BALAO_SINO.margemVw) / 100;
+  const largura = larguraJanela - 2 * margem;
+  const centro = sino.left + sino.width / 2;
+  const seta = Math.min(Math.max(larguraJanela - margem - centro, BALAO_SINO.recuoMinSeta), largura - BALAO_SINO.recuoMinSeta);
+  return { topo: Math.round(sino.bottom + BALAO_SINO.distancia), seta: Math.round(seta) };
+}
+
 /** Atributo que marca o botão do sino: o clique nele não conta como "clique fora" e o foco volta para ele. */
 export const ATRIBUTO_SINO = 'data-sino-notificacoes';
 

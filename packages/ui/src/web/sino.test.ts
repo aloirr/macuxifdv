@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ATRIBUTO_SINO, dataDaNotificacao, ligarPainel, rotuloDoSino, temNaoLidas, TEXTOS_SINO, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
-import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, ConteudoPainelNotificacoes } from './sino';
+import { ATRIBUTO_SINO, BALAO_SINO, dataDaNotificacao, ligarPainel, posicaoDoBalao, rotuloDoSino, temNaoLidas, TEXTOS_SINO, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
+import { atingeContraste, CLASSES_VIDRO, fundoDoVidro, MARCA, PARES_DO_VIDRO, razaoTexto, sobrepor, VIDRO } from './cores';
+import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, CLASSES_SETA_BALAO, CLASSES_VEU_BALAO, ConteudoPainelNotificacoes } from './sino';
 
 // T-0217: sino de notificações do BKO (docs/design/componentes.md §5.7). Sem react-dom: os componentes sem hooks são chamados
 // como função e a árvore é percorrida; o foco, o Esc e o clique fora são testados no `ligarPainel` com objetos falsos.
@@ -94,12 +95,17 @@ describe('ConteudoPainelNotificacoes', () => {
     expect(botoes).toEqual(['Ver todas', 'Marcar todas como lidas']);
     expect(todos.some((x) => x.props.role === 'tab' || x.props.role === 'tablist')).toBe(false);
   });
-  it('rodapé: abaixo de 640 px empilha na largura toda e o texto não quebra; a partir de 640 px, lado a lado', () => {
+  it('rodapé (S5): "Ver todas" e "Marcar todas como lidas" lado a lado em toda largura, sem quebrar o texto', () => {
     const todos = nos(conteudo());
     const botoes = todos.filter((x) => x.type === 'button' && !('data-notificacao' in x.props));
-    for (const b of botoes) expect(String(b.props.className)).toMatch(/(^| )w-full( |$).*whitespace-nowrap.*sm:w-auto/);
-    const rodape = todos.find((x) => Array.isArray(x.props.children) && x.props.children.includes(botoes[0]));
-    expect(String(rodape?.props.className)).toMatch(/flex-col.*sm:flex-row/);
+    const [ver, marcar] = botoes.map((b) => String(b.props.className).split(/\s+/));
+    expect(ver).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap', 'px-3']));
+    expect(marcar).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'whitespace-nowrap', 'px-3']));
+    for (const c of [ver, marcar]) expect(c).not.toContain('w-full');
+    const rodape = todos.find((x) => 'data-rodape-sino' in x.props);
+    const classes = String(rodape?.props.className).split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['flex', 'flex-row', 'gap-2']));
+    expect(classes).not.toContain('flex-col');
   });
   it('textos fixos vêm de TEXTOS_SINO', () => {
     expect(TEXTOS_SINO).toMatchObject({ titulo: 'Notificações', vazio: 'Nenhuma notificação.', verTodas: 'Ver todas', marcarTodas: 'Marcar todas como lidas' });
@@ -147,9 +153,77 @@ describe('ConteudoPainelNotificacoes', () => {
     (linha?.props.onClick as () => void)();
     expect(aoAbrirItem).toHaveBeenCalledWith(itens[1]);
   });
-  it('folha de baixo até 80 vh no celular; painel de 400 px a partir de 640 px', () => {
+  it('balão ancorado abaixo do sino em toda largura (T-0222): 92vw e 70dvh no celular, 400 px a partir de 640 px; nenhuma folha', () => {
     const c = CLASSES_PAINEL_NOTIFICACOES.split(/\s+/);
-    expect(c).toEqual(expect.arrayContaining(['fixed', 'bottom-0', 'max-h-[80vh]', 'rounded-t-2xl', 'sm:absolute', 'sm:w-[400px]']));
+    expect(c).toEqual(
+      expect.arrayContaining(['fixed', 'inset-x-[4vw]', 'top-[var(--sino-topo,72px)]', 'max-h-[min(70dvh,calc(100dvh-var(--sino-topo,72px)-12px))]', 'rounded-[14px]', 'border']),
+    );
+    expect(c).toEqual(expect.arrayContaining(['sm:absolute', 'sm:right-0', 'sm:top-[calc(100%+8px)]', 'sm:w-[400px]']));
+    for (const folha of ['bottom-0', 'inset-x-0', 'rounded-t-2xl', 'max-h-[80vh]']) expect(c).not.toContain(folha);
+    expect(BALAO_SINO).toMatchObject({ margemVw: 4, alturaMaxDvh: 70, larguraDesktop: 400 });
+    expect(CLASSES_SETA_BALAO.split(/\s+/)).toEqual(
+      expect.arrayContaining(['fixed', 'top-[calc(var(--sino-topo,72px)-5px)]', 'rotate-45', 'sm:absolute', 'sm:top-[calc(100%+3px)]', 'sm:right-[18px]']),
+    );
+    expect(CLASSES_VEU_BALAO.split(/\s+/)).toEqual(expect.arrayContaining(['fixed', 'inset-0', 'sm:hidden']));
+  });
+  it('balão sem margem do rodapé do aparelho (safe-area) e alvos de 44 px', () => {
+    const todos = nos(conteudo());
+    expect(todos.some((x) => String(x.props.className).includes('safe-area'))).toBe(false);
+    const botoes = todos.filter((x) => x.type === 'button' && !('data-notificacao' in x.props));
+    for (const b of botoes) expect(String(b.props.className).split(/\s+/)).toContain('min-h-11');
+    // linha do item: py-3 + ícone de 36 px = 60 px de alvo
+    for (const l of todos.filter((x) => 'data-notificacao' in x.props)) expect(String(l.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'py-3']));
+  });
+});
+
+describe('vidro fosco do balão (T-0222, S5)', () => {
+  it('caixa e seta no mesmo vidro: branco opaco sem backdrop-filter; com ele, branco a 80%, desfoque 16 e saturação 1,5', () => {
+    expect(VIDRO).toMatchObject({ fundo: MARCA.branco, opacidade: 0.8, desfoque: 16, saturacao: 1.5, piorFundo: MARCA.grafite });
+    for (const classes of [CLASSES_PAINEL_NOTIFICACOES, CLASSES_SETA_BALAO]) {
+      const c = classes.split(/\s+/);
+      expect(c).toEqual(
+        expect.arrayContaining([
+          'bg-surface',
+          `supports-[backdrop-filter]:bg-surface/${VIDRO.opacidade * 100}`,
+          `supports-[backdrop-filter]:backdrop-blur-[${VIDRO.desfoque}px]`,
+          `supports-[backdrop-filter]:backdrop-saturate-${VIDRO.saturacao * 100}`,
+          'border-line/70',
+        ]),
+      );
+      // o vidro só existe dentro do @supports: nenhum fundo translúcido nem desfoque fora dele
+      expect(c.filter((x) => /^(bg-surface\/|backdrop-)/.test(x))).toEqual([]);
+      expect(c).not.toContain('border-line');
+    }
+    expect(CLASSES_SETA_BALAO).toContain('[clip-path:polygon(0_0,100%_0,0_100%)]');
+    expect(CLASSES_PAINEL_NOTIFICACOES.split(/\s+/)).toEqual(expect.arrayContaining(['rounded-[14px]', 'shadow-xl']));
+  });
+  it('"reduzir transparência" e "mais contraste" voltam ao branco opaco', () => {
+    const c = CLASSES_VIDRO.caixa.split(/\s+/);
+    expect(c).toEqual(expect.arrayContaining(['[@media(prefers-reduced-transparency:reduce)]:bg-surface!', 'contrast-more:bg-surface!', 'contrast-more:border-line!']));
+    expect(CLASSES_VIDRO.seta).toBe(CLASSES_VIDRO.caixa);
+  });
+  it('linha sob o mouse: 5% de grafite por cima do vidro, nunca o Pérola opaco', () => {
+    const linha = nos(conteudo()).find((x) => 'data-notificacao' in x.props);
+    const c = String(linha?.props.className).split(/\s+/);
+    expect(c).toContain('hover:bg-ink/5');
+    expect(c).not.toContain('hover:bg-ground');
+  });
+  it('contraste no pior fundo (vidro sobre o grafite, #D0D2D4): texto ≥ 4,5:1 e ponto ≥ 3:1', () => {
+    expect(fundoDoVidro()).toBe('#D0D2D4');
+    expect(sobrepor(MARCA.grafite, 0.05, fundoDoVidro())).toBe('#C7C9CB');
+    for (const par of PARES_DO_VIDRO) expect(atingeContraste(par), par.uso).toBe(true);
+    expect(PARES_DO_VIDRO.map((p) => razaoTexto(p.fg, p.bg))).toEqual(['10,87:1', '5,01:1', '4,57:1', '8,42:1', '3,03:1']);
+  });
+});
+
+describe('posicaoDoBalao (celular, T-0222)', () => {
+  it('390 px: topo 8 px abaixo do sino e a seta no meio do sino (borda direita a 20 px)', () => {
+    // sino de 48 px a 20 px da borda direita: left 322, centro 346; balão de 15,6 a 374,4
+    expect(posicaoDoBalao({ left: 322, bottom: 64, width: 48 }, 390)).toEqual({ topo: 72, seta: 28 });
+  });
+  it('a seta fica presa a 20 px das pontas do balão', () => {
+    expect(posicaoDoBalao({ left: 376, bottom: 60, width: 14 }, 390).seta).toBe(20);
+    expect(posicaoDoBalao({ left: 0, bottom: 60, width: 10 }, 390).seta).toBe(Math.round(390 * 0.92 - 20));
   });
 });
 
