@@ -1,12 +1,12 @@
 # Política de Privacidade — Macuxi ERP
 
-**Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
+**Versão 1.0**
 
-> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica do dono do produto. Todo **[PREENCHER]** é dado que ainda falta.
+> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica do dono do produto. Os dados da empresa que faltam estão em `docs/legal/pendentes.md` e não aparecem na página.
 
 ## 1. Quem somos
 
-O **Macuxi ERP** é um sistema de gestão empresarial oferecido como serviço (SaaS), na web: cadastros, pedidos, faturamento, emissão de documentos fiscais e integração com o Macuxi FDV. É fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**, com sede em **[PREENCHER: endereço]** ("Macuxi", "nós").
+O **Macuxi ERP** é um sistema de gestão empresarial oferecido como serviço (SaaS), na web: cadastros, pedidos, faturamento, emissão de documentos fiscais e integração com o Macuxi FDV. É fornecido pela Macuxi ("nós").
 
 Esta Política explica como tratamos dados pessoais, nos termos da Lei nº 13.709/2018 (LGPD).
 
@@ -53,7 +53,7 @@ Compartilhamos dados só com:
 - **Suboperadores** que nos ajudam a prestar o serviço, com contrato e obrigações de segurança e sigilo:
   - hospedagem, banco de dados e armazenamento de arquivos — **Magalu Cloud** (Brasil);
   - rede, DNS e proteção de acesso — **Cloudflare**;
-  - envio de e-mails do sistema — **[PREENCHER: provedor de e-mail]**.
+  - envio de e-mails do sistema.
 - **Autoridades**, quando a lei ou ordem judicial exigir.
 - Em fusão, aquisição ou venda de ativos, com o sucessor, mantida esta Política.
 
@@ -66,22 +66,22 @@ Os dados ficam hospedados no Brasil. Alguns suboperadores (rede) podem processar
 ## 7. Por quanto tempo guardamos
 
 - **Documentos fiscais (XML de NF-e e eventos) e registros que os sustentam:** pelo menos **5 anos**, contados conforme a legislação tributária (CTN, art. 173 e art. 174, e a legislação da NF-e), mesmo depois do fim do contrato, salvo se a empresa cliente receber os arquivos e assumir a guarda.
-- **Demais dados da empresa cliente:** enquanto o contrato durar. Depois do encerramento, ficam disponíveis para exportação por **[PREENCHER: prazo, ex.: 30 dias]** e então são excluídos ou anonimizados, salvo guarda exigida por lei.
+- **Demais dados da empresa cliente:** enquanto o contrato durar. Depois do encerramento, ficam disponíveis para exportação por 30 dias e então são excluídos ou anonimizados, salvo guarda exigida por lei.
 - **Certificado digital A1:** excluído com a filial ou com o fim do contrato.
 - **Registros de acesso:** no mínimo 6 meses (Marco Civil da Internet, art. 15).
-- **Cópias de segurança:** substituídas em ciclo de **[PREENCHER: prazo]**.
+- **Cópias de segurança:** substituídas periodicamente.
 
 ## 8. Direitos do titular
 
 O titular pode pedir, nos termos do art. 18 da LGPD: confirmação do tratamento; acesso; correção; anonimização, bloqueio ou eliminação de dados desnecessários; portabilidade; informação sobre compartilhamento; revogação do consentimento, quando ele for a base; e revisão de decisão automatizada. Dados de documentos fiscais emitidos não podem ser alterados nem excluídos antes do prazo legal.
 
-Quando somos **operadores**, encaminhamos o pedido à empresa cliente, que decide. Quando somos **controladores**, respondemos em até 15 dias. Pedidos: e-mail do encarregado (seção 9). Podemos confirmar a identidade de quem pede.
+Quando somos **operadores**, encaminhamos o pedido à empresa cliente, que decide. Quando somos **controladores**, respondemos em até 15 dias. Pedidos: pelo encarregado (seção 9). Podemos confirmar a identidade de quem pede.
 
 O titular também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
 
 ## 9. Encarregado (DPO)
 
-**[PREENCHER: nome do encarregado]** — **[PREENCHER: e-mail do encarregado]**
+O nome e o contato do encarregado serão publicados nesta seção.
 
 ## 10. Segurança
 
@@ -102,8 +102,8 @@ O Macuxi ERP é uma ferramenta profissional, não dirigida a menores de 18 anos.
 
 ## 14. Mudanças nesta Política
 
-Podemos atualizar esta Política. A versão e a data de vigência ficam no topo. Mudanças relevantes são avisadas às empresas clientes com antecedência razoável, por e-mail ou no sistema.
+Podemos atualizar esta Política. A versão fica no topo. Mudanças relevantes são avisadas às empresas clientes com antecedência razoável, por e-mail ou no sistema.
 
 ## 15. Contato
 
-Encarregado: **[PREENCHER: e-mail do encarregado]** · **[PREENCHER: razão social]**, **[PREENCHER: endereço]**.
+Pedidos sobre dados pessoais: pelo encarregado (seção 9). Demais assuntos: pelos canais indicados no contrato.
