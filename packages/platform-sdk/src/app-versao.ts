@@ -4,10 +4,9 @@
  *   GET /v1/app/versao?variante=campo|gestao&contrato=3   AppVersaoPublicadaV3 (apps a partir da v1.0.36): V2 + `fracao_liberada`
  *   GET /v1/app/versao?variante=campo|gestao&contrato=2   AppVersaoPublicadaV2 (apps a partir da v1.0.19), sem `apk_url`
  *   GET /v1/app/versao?variante=campo|gestao              AppVersaoPublicada (apps v1.0.17 e v1.0.18, que não mudam)
- * Desde a T-0190 (ADR 0065, RN-CORE-67) o APK só se baixa pelo link temporário que o administrador gera no portal
- * (`POST /v1/core/apps/download`, porta `ServicoPacotes`, produtos `campo` e `gestao`). No contrato antigo o `apk_url` não
- * aponta mais para o APK: aponta para a página `GET /v1/app/atualizar?variante=` da API, que só orienta a pedir o link ao
- * gestor ou ao administrador (não lista nem serve o arquivo).
+ * Desde a T-0219 (ADR 0086, RN-CORE-67) cada app tem um link fixo e permanente, `GET /v1/apps/baixar/<variante>` na API
+ * (`linkFixoDoApp`): a rota pública do Core responde 302 para o APK assinado da versão vigente (porta `ServicoPacotes`) ou para a
+ * página da app na Play Store (`PACOTE_ANDROID_APP`). No contrato antigo o `apk_url` passa a ser esse link fixo.
  * Puro TypeScript: o app compara a própria versão com `haVersaoNova`.
  */
 import { z } from 'zod';
@@ -16,6 +15,35 @@ export const VARIANTES_APP = ['campo', 'gestao'] as const;
 export type VarianteApp = (typeof VARIANTES_APP)[number];
 /** Nome do app por variante, para textos a pessoas (página de orientação da API, portal). */
 export const NOME_APP_VARIANTE: Readonly<Record<VarianteApp, string>> = { campo: 'Macuxi Campo', gestao: 'Macuxi Gestão' };
+
+/**
+ * T-0219 (ADR 0086, RN-CORE-67, PS3): pacote Android de cada app, o `id=` da página da loja
+ * (`https://play.google.com/store/apps/details?id=<pacote>`). O `apps/mobile/app.config.ts` mantém o literal dele, e um teste do
+ * `apps/mobile` confere que os dois batem.
+ */
+export const PACOTE_ANDROID_APP: Readonly<Record<VarianteApp, string>> = Object.freeze({
+  campo: 'br.com.macuxi.campo',
+  gestao: 'br.com.macuxi.gestao',
+});
+
+/** Base pública da API quando `MACUXI_API_URL_PUBLICA` falta ou é inválida (produção). Contexto falso de teste usa esta. */
+export const URL_API_PUBLICA_PADRAO = 'https://api.macuxifdv.com.br';
+
+/** T-0219 (ADR 0086): prefixo do link fixo do app; a rota pública do Core é `GET /v1/apps/baixar/:variante`. */
+export const ROTA_LINK_FIXO_APP = '/v1/apps/baixar';
+
+/**
+ * T-0219 (ADR 0086, RN-CORE-67): link fixo e permanente do app, `<urlApiPublica>/v1/apps/baixar/<variante>`. Não muda com a
+ * versão nem com o destino (APK ou loja) e não leva tenant. `urlApiPublica` é `https://<host>` sem barra final
+ * (`ctx.urlApiPublica ?? URL_API_PUBLICA_PADRAO`); uma barra final é tirada. Variante fora de `VARIANTES_APP` ou base que não
+ * é `https://` = erro de programação.
+ */
+export function linkFixoDoApp(urlApiPublica: string, variante: VarianteApp): string {
+  if (!(VARIANTES_APP as readonly string[]).includes(variante)) throw new Error(`variante de app inválida: ${JSON.stringify(variante)}`);
+  const base = urlApiPublica.replace(/\/+$/, '');
+  if (!/^https:\/\/[^\s/?#@]+$/.test(base)) throw new Error('urlApiPublica deve ser https://<host>, sem caminho');
+  return `${base}${ROTA_LINK_FIXO_APP}/${variante}`;
+}
 
 export const ROTA_APP_VERSAO = '/v1/app/versao';
 /** Versão do contrato que o app novo pede na query (`contrato=2`): sem ela a API responde o contrato antigo. */
@@ -30,7 +58,10 @@ export type ContratoAppVersao = typeof CONTRATO_APP_VERSAO_V2 | typeof CONTRATO_
 export const rotaAppVersao = (variante: VarianteApp, contrato: ContratoAppVersao = CONTRATO_APP_VERSAO_V2): string =>
   `${ROTA_APP_VERSAO}?variante=${variante}&contrato=${contrato}`;
 
-/** Página pública que o `apk_url` do contrato antigo abre: só orienta a pedir o link do APK (T-0190, RN-CORE-67). */
+/**
+ * @deprecated T-0219 (ADR 0086): a página de orientação sai junto com `GET /v1/app/atualizar` no passo 2b da T-0219 (`apps/api`);
+ * o `apk_url` do contrato antigo passa a ser `linkFixoDoApp`. Não use em código novo.
+ */
 export const ROTA_APP_ATUALIZAR = '/v1/app/atualizar';
 
 /** 404 da rota: o servidor não tem versão publicada para a variante. */
@@ -51,7 +82,7 @@ const ApkUrlSchema = z
 
 /**
  * @deprecated Contrato dos apps v1.0.17 e v1.0.18 (`apk_url` obrigatório; o botão "Atualizar para X.Y.Z" abre o endereço).
- * A API ainda responde nele quando a query vem sem `contrato`, com `apk_url` na página de orientação (`ROTA_APP_ATUALIZAR`).
+ * A API ainda responde nele quando a query vem sem `contrato`, com `apk_url` = link fixo da variante (ADR 0086, `linkFixoDoApp`).
  * App novo usa `AppVersaoPublicadaV2Schema`. Sai quando nenhum app instalado for anterior à v1.0.19 (ADR 0065).
  */
 export const AppVersaoPublicadaSchema = z
@@ -85,7 +116,7 @@ export const ConsultaAppVersaoSchema = z
   .object({ variante: z.enum(VARIANTES_APP), contrato: z.enum([CONTRATO_APP_VERSAO_V2, CONTRATO_APP_VERSAO_V3]).optional() })
   .strict();
 
-/** Query da página de orientação. */
+/** @deprecated Query da página de orientação; sai com `ROTA_APP_ATUALIZAR` no passo 2b da T-0219 (ADR 0086). */
 export const ConsultaAppAtualizarSchema = z.object({ variante: z.enum(VARIANTES_APP) }).strict();
 
 const partes = (v: string): [number, number, number] | null => {
