@@ -100,8 +100,8 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     const yConector = (await page.locator('#integracao-conector').boundingBox())!.y;
     expect(yTopo).toBeLessThan(yConector);
     await expect(integracao.locator('table[data-testid="integracao.conectores"]')).toHaveCount(1);
-    // o time da Macuxi vê o Último sinal (prioridade 2: some no quadro estreito); "Monitor" não aparece mais
-    await expect(topo.getByText('Último sinal', { exact: true })).toBeVisible({ visible: largura > 500 });
+    // o time da Macuxi vê o Último sinal em toda largura (no quadro estreito, a tabela rola de lado); "Monitor" não aparece mais
+    await expect(topo.getByText('Último sinal', { exact: true })).toBeVisible();
     for (const fora of ['Monitor', 'Cargas recentes', 'Dados no Hub']) await expect(integracao.getByText(fora, { exact: true })).toHaveCount(0);
     await expect(integracao.getByTestId('dados.entidades')).toHaveCount(0);
     await topo.screenshot({ animations: 'disabled', path: `${prints()}/05-conectores${nome}.png` });
@@ -111,22 +111,48 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     const dados = page.getByTestId('dados.aba');
     await expect(dados.getByTestId('dados.entidade.estoque')).toBeVisible({ timeout: 60000 });
     await expect(dados.locator('table')).toHaveCount(1);
-    // "Corrigir no ERP" tem prioridade 2: some no quadro estreito
-    await expect(dados.getByText('Corrigir no ERP', { exact: true })).toBeVisible({ visible: largura > 500 });
-    // a tabela não passa da tela (no celular: Entidade + Situação + "⋯")
-    const caixa = await dados.getByTestId('dados.entidades').boundingBox();
-    expect(caixa && caixa.x + caixa.width).toBeLessThanOrEqual(largura);
-    // os nomes mais largos cabem inteiros na célula da Entidade (truncate sem reticências), com folga ≥ 4 px
+    // todas as colunas em toda largura ("Corrigir no ERP" inclusive): no quadro estreito, a tabela rola de lado em vez de esconder
+    await expect(dados.getByText('Corrigir no ERP', { exact: true })).toBeVisible();
+    // a página não passa da tela: a área de rolagem da tabela cabe nela e só ela rola de lado (no celular, rola; no largo, não precisa)
+    const rolagem = await dados.getByTestId('dados.entidades').evaluate((tabela) => {
+      let el: HTMLElement | null = tabela.parentElement;
+      while (el && !['auto', 'scroll'].includes(getComputedStyle(el).overflowX)) el = el.parentElement;
+      const area = (el ?? tabela).getBoundingClientRect();
+      return {
+        direita: area.right,
+        rola: el ? el.scrollWidth - el.clientWidth : 0,
+        pagina: document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth,
+      };
+    });
+    expect(rolagem.direita).toBeLessThanOrEqual(largura);
+    expect(rolagem.pagina).toBeLessThanOrEqual(0);
+    if (largura < 500) expect(rolagem.rola).toBeGreaterThan(0);
+    // os nomes mais largos saem inteiros na célula da Entidade: o texto (não o bloco que quebra por palavra) sem corte e com folga ≥ 4 px da borda útil
     for (const nomeEntidade of ['Endereços de clientes', 'Formas de pagamento']) {
       const celula = dados.getByTestId('dados.entidades').locator('td', { hasText: new RegExp(`^${nomeEntidade}$`) }).first();
       await expect(celula).toBeVisible();
-      const { texto, util } = await celula.evaluate((el) => {
+      const { folga, esquerda, corte } = await celula.evaluate((td) => {
         const r = document.createRange();
-        r.selectNodeContents(el);
-        const st = getComputedStyle(el);
-        return { texto: r.getBoundingClientRect().width, util: el.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) };
+        const textos = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        let primeiro: Node | null = null;
+        let ultimo: Node | null = null;
+        for (let n = textos.nextNode(); n; n = textos.nextNode()) {
+          if (!n.textContent?.trim()) continue;
+          primeiro ??= n;
+          ultimo = n;
+        }
+        r.setStart(primeiro!, 0);
+        r.setEnd(ultimo!, ultimo!.textContent!.length);
+        const t = r.getBoundingClientRect();
+        const c = td.getBoundingClientRect();
+        const st = getComputedStyle(td);
+        let corte = 0;
+        for (let el: Element | null = primeiro!.parentElement; el && el !== td.parentElement; el = el.parentElement) corte = Math.max(corte, el.scrollWidth - el.clientWidth);
+        return { folga: c.right - parseFloat(st.paddingRight) - t.right, esquerda: t.left - (c.left + parseFloat(st.paddingLeft)), corte };
       });
-      expect(util - texto).toBeGreaterThanOrEqual(4);
+      expect(corte).toBe(0);
+      expect(esquerda).toBeGreaterThanOrEqual(0);
+      expect(folga).toBeGreaterThanOrEqual(4);
     }
     // os selos mais largos da Situação ("Com falha" e "Sem dados") saem inteiros: texto sem corte e ≥ 4 px da borda direita da célula
     const selos = dados.getByText(/^(Com falha|Sem dados)$/);

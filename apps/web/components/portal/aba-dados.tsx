@@ -42,9 +42,6 @@ import {
 
 import { DialogoZerar } from './dialogo-zerar';
 
-/** Selo da Situação no respiro direito da célula, com 5 px de respiro lateral (o `px-2` do Badge não cabe): a 390 px, "Sem dados", "Com falha" e a Entidade mais longa cabem inteiros. */
-const SELO = '-mr-2.5 px-[5px]!';
-
 /**
  * Ações do "⋯" da entidade, nesta ordem: "Visualizar log" com lote recebido (T-0215); "Reprocessar" com lote a reprocessar (RN-INT-15);
  * "Zerar dados" com dados no Hub (ADR 0068). Sem nenhuma, a lista vazia esconde o menu.
@@ -96,13 +93,7 @@ export function AbaDados({
       largura: '89px',
       celula: (d) => {
         const s = situacaoDaEntidade(d);
-        return (
-          s && (
-            <Badge tone={s.tom} className={SELO}>
-              {s.rotulo}
-            </Badge>
-          )
-        );
+        return s && <Badge tone={s.tom}>{s.rotulo}</Badge>;
       },
     },
     {
