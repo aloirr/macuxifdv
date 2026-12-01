@@ -52,7 +52,7 @@ O texto do logo está em contorno: os arquivos não dependem de fonte instalada.
 | **Pérola** | `#F8F6F1` | fundo das telas (app, BKO e portal) e fundo do ícone do Gestão |
 | Branco | `#FFFFFF` | cartões, campos, papel do PDF e corpo do e-mail |
 | **Sol laranja** | `#C2540A` | sol do logo e gráficos: barra de meta e de share, contador, marcador. **Nunca texto sobre claro** |
-| Sol claro | `#F59A52` | o sol e os gráficos sobre fundo escuro (Azul noite e grafite); como texto, só no título de grupo do menu e do painel do BKO, nunca em item, link ou botão (MC-0054, R-20261114-184400); exceção: também na frase motivacional do Início do Campo, em 700 (R-20261120-062210) |
+| Sol claro | `#F59A52` | o sol e os gráficos sobre fundo escuro (Azul noite e grafite); como texto, só no título de grupo do menu e do painel do BKO, nunca em item, link ou botão (MC-0054, R-20261114-184400); exceção: também na frase motivacional do Início do Campo, em 700 (R-20261120-062210); como fundo, só no selo "Novo" do destaque Azul noite da página Apps Macuxi, com texto grafite `#16202A` em 700 (7,56:1; SIM-DOWNLOAD, 30/11/2026) |
 | Grafite | `#16202A` | texto principal, botão Sincronizar, menu lateral do BKO |
 | Grafite do menu | `#2B3743` | só no menu lateral do BKO: tela atual, hover e divisória (MC-0055, R-20261114-184400) |
 | Texto secundário | `#4A5562` | texto de apoio |
@@ -124,6 +124,57 @@ O texto do logo está em contorno: os arquivos não dependem de fonte instalada.
 - **BKO:** a barra superior é Azul noite, o menu lateral é grafite (logo negativo grafite) e o conteúdo fica no Pérola.
 - **Início:** não leva logo. A marca aparece na faixa, na aba ativa e nos gráficos.
 - **Entrada no app (aprovada em 12/11/2026, meta v1.0.5):** a splash e a sincronização são a mesma tela, com o fundo Azul noite e o logo empilhado negativo parado no centro. A área de sincronização fica embaixo: a barra com o preenchimento no sol claro `#F59A52` e o trilho `#3A4D68`; "Etapa n de N · nome" e o percentual em branco; a lista de etapas com ✓ `#7FD1A8` e o ponto da etapa atual em sol claro; o erro em `#F7A59C`. Referência: `propostas/2026-11-12-entrada-sync/entrada-sync.png`.
+
+### 4.1 Padrão de tela de cadastro (ERP e FDV)
+Decisão do Alexandre de 30/11/2026 (hora de Manaus, T-0213), texto literal:
+- ~10h30, sobre o ERP: "toda tela de cadastro deve iniciar com a lista dos produtos, as ações no final (excluir, editar, duplicar) e um botão de "+Novo", isso vale pra qualquer tela de cadastro do erp."
+- ~10h50, ao aprovar a simulação do ERP: "SIM-CAT aprovado A1 a A2 a A3 a" e "torne isso um padrão para erp e fdv. abra uma sessão em paralelo que ajuste as duas frentes. registre isso na marca também como padrão, caso seja lá que precise estar para deixar padrão".
+
+| Item | Escolha aprovada |
+|---|---|
+| Abertura | a tela de cadastro abre na lista dos registros |
+| A1 a · ações da linha | no fim da linha, "Editar" e o menu "Ações ▾" com Duplicar e Excluir. Registro com movimento: "Excluir" vira **"Inativar"** |
+| A2 a · novo registro | "+ Novo" no rodapé fixo da página |
+| A3 a · formulário | em abas, agrupando os campos para não deixar aba quase vazia |
+
+- **Vale para:** as telas de cadastro do Macuxi ERP e do Macuxi FDV (BKO). No FDV, resolve o D7 (diagnóstico FDV×ERP) **só nas telas de cadastro**: nelas o "+ Novo" e as ações da página vão para o rodapé fixo. As demais telas do BKO mantêm as ações no topo.
+- **Fonte do desenho:** o ERP (`aloirr/macuxierp`, PR #1099): `docs/design/padrao-cadastro.md` e `docs/marca/botao-acoes.md`. Cores, tamanhos e espaçamentos do rodapé fixo, do "+ Novo" e do "Ações ▾": **detalhe a conferir com a fonte do ERP**. Até lá, valem a paleta (§3) e a tipografia (§5) deste manual.
+  - **Aprovado em 30/11 ~13h15 (F2 a F14), no FDV:** as cores do rodapé fixo, do "+ Novo" e do "Ações ▾" são as da simulação aprovada (§4.3), e o "Ações ▾" só aparece com 2 ações ou mais (com 1, a ação escrita). Tamanhos e espaçamentos: `docs/design/componentes.md` §5.7.
+- **Atualizado pelo §4.2 (30/11/2026, ~12h15):** o formulário da A3 a passa a abrir numa **janela sobre a lista**, com as abas e o Salvar/Cancelar dentro da janela, Salvar à esquerda. O texto aprovado acima fica como registro.
+
+### 4.2 Padrão da janela e do menu do BKO (ERP e FDV)
+Decisão do Alexandre de 30/11/2026, ~12h15 (hora de Manaus, T-0214, meta v1.0.46), texto literal: "SIM-MENU aprovado / SIM-JANELA aprovado / N1 a / N2 sim / N3 sim / N4 sim / N5 a / N6 a / N7 a / N8 a — adorei. parabéns. Coloque como padrão de design do erp e já de o recado para o fdv fazer a mesma coisa."
+
+**Janela de cadastro (SIM-JANELA).** "Editar" e "+ Novo" abrem uma janela sobre a lista:
+- tamanho médio **640 px** ou grande **960 px**; no celular de **390 px**, tela cheia;
+- abas dentro da janela; no rodapé da janela, **Salvar à esquerda** e Cancelar;
+- fecha pelo X e pelo Esc; o foco fica preso na janela enquanto ela está aberta; aviso ao salvar;
+- vale para todo cadastro do BKO; ficam de fora os documentos e as telas de configuração.
+
+**Menu do BKO (SIM-MENU).** O `/config` do cliente entra no menu do BKO:
+- **Empresa** > Dados cadastrais, Licenças, Integração [API | Conector];
+- **Parâmetros** > as seções atuais + Carteira;
+- **Acesso** > Usuários, Auditoria;
+- **Plataforma** (empresas, diagnósticos, frases, equipe Macuxi): só para o time Macuxi, com seletor de empresa.
+
+**Contexto (decisão de produto, não de marca):** vendedor, promotor, supervisor e gerente são usuários com perfil, superior e gerente herdado, e "Acessa o sistema: sim/não"; a carteira fica no cliente, com a aba Carteira no usuário e Parâmetros > Carteira (transferir, acrescentar, retirar, histórico).
+
+- **Fonte do desenho:** o ERP (`aloirr/macuxierp`, branch `nuvem/simulacao-menu-empresa-acesso`, `docs/design/simulacoes/menu-empresa-acesso/`). O que cada item N1 a N8 escolheu, a sombra e o véu da janela, as cores e os espaçamentos: **detalhe a conferir com a fonte do ERP**. Até lá, valem a paleta (§3), a tipografia (§5) e o menu lateral do §3 (grafite, título de grupo em Sol claro `#F59A52`, tela atual em `#2B3743`).
+  - **Aprovado em 30/11 ~13h15 (F2 a F14), no FDV:** a sombra e o véu da janela são os do `Dialog` (valor em `docs/design/componentes.md` §5.7), e as cores da janela são as do §4.3. Continua a conferir com o ERP só o que cada item N1 a N8 escolheu.
+
+### 4.3 Cadastro do BKO no FDV: decisões de marca da simulação (T-0213)
+Decisão do Alexandre de 30/11/2026, ~13h15 (hora de Manaus), texto literal: "F2 aprovado / F3 sim / F4 sim / F5 sim / F6 sim / F7 sim / F8 sim / F9 A / F10 sim / F11 sim / F12 sim / F13 sim / F14 sim". F2 aprova a simulação `docs/design/simulacoes/cadastro-bko/` (designer-ux); F3 a F14 são as decisões 1 a 12 do README dela, todas na recomendação, e a aba ativa na opção A. Aqui ficam só as de marca; as de produto (Clientes com pré-cadastro, onde entra o Duplicar, Carteira sem Editar, 2º lote dos cadastros de Parâmetros, Transferir carteira fora, Questionários sem janela e Trilhas na janela grande, Carteira até o SIM-MENU) estão no README da simulação.
+
+| Item | Aprovado |
+|---|---|
+| Aba ativa (F9 A) | Azul noite `#1E3350`, sublinhado de **3 px** e peso **600**, em todas as abas do BKO e do ERP onde valer. Substitui, no cadastro, o sublinhado laranja do ERP: **laranja não é cor de aba** |
+| Nomes das ações (F4) | um nome só para cada ação: **Excluir** (saem Apagar e Remover), **Inativar** (saem Desativar e Arquivar; selo "Inativo" ou "Inativa"), **Reativar** (a volta), **Duplicar** (sai "Nova versão" no Plano de RV), **Destacar** e **Tirar destaque** (sai "Marcar como destaque") |
+| Ordem dos botões no diálogo (F12) | a ação à esquerda e o Cancelar ao lado, em **todo `Dialog` do BKO**, como o Salvar e o Cancelar da janela. A 390 px, o diálogo pequeno continua folha de baixo |
+| Cabeçalho da janela (F13) | **branco** no computador, com a divisa em cima do corpo; **Azul noite** só na tela cheia a 390 px, com o título branco (12,77:1), a linha de identificação e a borda do X em `#C9CED5` (8,07:1); abas e corpo no branco |
+| Menu "Ações ▾" (F10) | só com **2 ações ou mais**; com 1, a ação aparece escrita no lugar (link; a de perigo em vermelho de erro, com diálogo) |
+
+- **Cores da janela, conferidas na simulação:** Salvar branco no Azul noite (12,77:1); Cancelar `#16202A` no branco (16,5:1), com a borda Campo `#7A8593`; borda dos campos em Campo `#7A8593` (3,75:1 no branco); sombra e véu os do `Dialog`. **Têm sombra** a janela, o diálogo pequeno e o menu flutuante "Ações ▾" (a sombra do kit, como a simulação aprovada em F2 mostra); **não têm sombra** a lista, o rodapé fixo e o aviso de salvo. Correção de redação de 30/11/2026, T-0213 (antes: "sem sombra fora da janela"); ver `decisoes.md`.
+- **Selo só na exceção:** "Inativo", "Agendada", "Rascunho" etc.; a linha ativa, vigente ou publicada fica sem selo.
 
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
