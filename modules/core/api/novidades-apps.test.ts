@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { NovidadesAppsRespostaSchema } from '../contracts';
 import { perfisDeFabrica } from '../domain';
 import { NOVIDADES_APPS, rotaNovidadesApps } from './novidades-apps';
-import { rotasDeAppsDownload } from './apps-download';
 
 type Publicadas = Partial<Record<VarianteApp, { versao: string; publicada_em: string | null }>>;
 const P_44: Publicadas = { campo: { versao: '1.0.44', publicada_em: '2026-11-30T20:00:00Z' }, gestao: { versao: '1.0.44', publicada_em: '2026-11-30T20:00:00Z' } };
@@ -33,8 +32,8 @@ describe('T-0218: GET apps/novidades (RN-CORE-67)', () => {
   it('RN-CORE-67: admin com os módulos licenciados baixa os dois apps; só a vigente aparece com vigente_em', async () => {
     const r = await chamar(ctx('admin', ['core', 'vendedor', 'gestor']));
     expect(r.apps).toEqual([
-      { variante: 'campo', versao: '1.0.44', publicada_em: '2026-11-30T20:00:00Z', baixavel: true, motivo: null },
-      { variante: 'gestao', versao: '1.0.44', publicada_em: '2026-11-30T20:00:00Z', baixavel: true, motivo: null },
+      { variante: 'campo', versao: '1.0.44', publicada_em: '2026-11-30T20:00:00Z', motivo: null, link: 'https://api.macuxifdv.com.br/v1/apps/baixar/campo' },
+      { variante: 'gestao', versao: '1.0.44', publicada_em: '2026-11-30T20:00:00Z', motivo: null, link: 'https://api.macuxifdv.com.br/v1/apps/baixar/gestao' },
     ]);
     expect(r.versoes[0]).toMatchObject({ versao: '1.0.44', vigente_em: ['campo', 'gestao'] });
     expect(r.versoes.slice(1).every((v) => v.vigente_em.length === 0)).toBe(true);
@@ -42,7 +41,7 @@ describe('T-0218: GET apps/novidades (RN-CORE-67)', () => {
 
   it('RN-CORE-67: admin sem licença do módulo do app: APP_SEM_LICENCA só naquele app', async () => {
     const r = await chamar(ctx('admin', ['core', 'vendedor']));
-    expect(r.apps.map((a) => [a.variante, a.baixavel, a.motivo])).toEqual([
+    expect(r.apps.map((a) => [a.variante, a.link !== null, a.motivo])).toEqual([
       ['campo', true, null],
       ['gestao', false, 'APP_SEM_LICENCA'],
     ]);
@@ -50,7 +49,7 @@ describe('T-0218: GET apps/novidades (RN-CORE-67)', () => {
 
   it('RN-CORE-67: quem não administra recebe SEM_PERMISSAO nos dois apps, mesmo licenciados, e continua vendo as novidades', async () => {
     const r = await chamar(ctx('gerente', ['core', 'vendedor', 'gestor']));
-    expect(r.apps.every((a) => !a.baixavel && a.motivo === 'SEM_PERMISSAO')).toBe(true);
+    expect(r.apps.every((a) => a.link === null && a.motivo === 'SEM_PERMISSAO')).toBe(true);
     expect(r.versoes.length).toBeGreaterThan(0);
   });
 
@@ -62,7 +61,7 @@ describe('T-0218: GET apps/novidades (RN-CORE-67)', () => {
 
   it('RN-CORE-67: sem pacote publicado: APP_SEM_PACOTE, e sem versão vigente o histórico vem vazio', async () => {
     const r = await chamar(ctx('admin', ['core', 'vendedor', 'gestor'], {}));
-    expect(r.apps.every((a) => a.versao === null && a.motivo === 'APP_SEM_PACOTE' && !a.baixavel)).toBe(true);
+    expect(r.apps.every((a) => a.versao === null && a.motivo === 'APP_SEM_PACOTE' && a.link === null)).toBe(true);
     expect(r.versoes).toEqual([]);
   });
 
@@ -79,12 +78,22 @@ describe('T-0218: GET apps/novidades (RN-CORE-67)', () => {
     expect(new Set(consultas)).toEqual(new Set(['tenant-a', 'tenant-b']));
     const a = await chamar(ctx('admin', ['core', 'vendedor'], P_44, 'tenant-a'));
     const b = await chamar(ctx('admin', ['core', 'gestor'], P_44, 'tenant-b'));
-    expect(a.apps.map((x) => x.baixavel)).toEqual([true, false]);
-    expect(b.apps.map((x) => x.baixavel)).toEqual([false, true]);
+    expect(a.apps.map((x) => x.link !== null)).toEqual([true, false]);
+    expect(b.apps.map((x) => x.link !== null)).toEqual([false, true]);
   });
 
-  it('RN-CORE-67: nenhuma rota nova pública e o download segue só com app.baixar', () => {
-    expect(rotasDeAppsDownload[0]).toMatchObject({ acao: 'app.baixar' });
-    expect(JSON.stringify(rotaNovidadesApps)).not.toContain('http');
+  it('RN-CORE-67: o link fixo é o mesmo para dois tenants e usa urlApiPublica quando configurada', async () => {
+    const a = await chamar(ctx('admin', ['core', 'vendedor', 'gestor'], P_44, 'tenant-a'));
+    const b = await chamar(ctx('admin', ['core', 'vendedor', 'gestor'], P_44, 'tenant-b'));
+    expect(a.apps.map((x) => x.link)).toEqual(b.apps.map((x) => x.link));
+    const c = { ...ctx('admin', ['core', 'vendedor', 'gestor']), urlApiPublica: 'https://api.exemplo.com' } as unknown as ContextoRota;
+    expect((await chamar(c)).apps[0]?.link).toBe('https://api.exemplo.com/v1/apps/baixar/campo');
+  });
+
+  it('RN-CORE-67: o link só vai a quem tem app.baixar (gerente e analista recebem null nos dois apps)', async () => {
+    for (const perfil of ['gerente', 'analista'] as const) {
+      const r = await chamar(ctx(perfil, ['core', 'vendedor', 'gestor']));
+      expect(r.apps.map((x) => x.link)).toEqual([null, null]);
+    }
   });
 });
