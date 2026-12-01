@@ -4,7 +4,8 @@
  * - T-0209 (ADR 0078): a `TelaLogin` do Core não recebe nada da empresa (nem código salvo, nem `rodape`) e, na primeira
  *   abertura, nenhum e-mail inicial (o retorno com o e-mail é coberto em lib/etapa-login.test.ts); a entrada não tem
  *   "Avançado" nem campo de servidor;
- * - T-0204: o rodapé legal (`RodapeLegal` do kit) fica no pé do Entrar, só nessa etapa, e some com o teclado aberto;
+ * - T-0204: o rodapé legal (`RodapeLegal` do kit) fica no pé do Entrar, só nessa etapa, e some com o teclado aberto; T-0220:
+ *   com os endereços dos Termos e da Política no site;
  * - contraste do laranja (docs/design/componentes.md §1.1, R-20261108-103740): o texto laranja do shell (marca da
  *   demonstração) usa `accentInk`, nunca o `accent` cru; o `accent` fica só em ícone e spinner;
  * - faixa do login (T-0172, quadro 3 de docs/marca/propostas/2026-11-12-entrada-sync): a faixa Azul noite com o logo e o
@@ -54,7 +55,8 @@ vi.mock('@macuxi/ui/mobile', () => ({
   Card: host('section'),
   Icon: ({ color }: Props) => createElement('i', { 'data-cor': color }),
   Screen: host('main'),
-  RodapeLegal: ({ testID = 'login.rodape-legal' }: Props) => createElement('footer', { 'data-testid': testID }, '© 2026 Macuxi'),
+  RodapeLegal: ({ testID = 'login.rodape-legal', termosUrl, privacidadeUrl }: Props & { termosUrl?: string; privacidadeUrl?: string }) =>
+    createElement('footer', { 'data-testid': testID, 'data-termos': termosUrl, 'data-privacidade': privacidadeUrl }, '© 2026 Macuxi'),
 }));
 
 const sim = vi.hoisted(() => ({
@@ -260,6 +262,11 @@ describe('T-0204: rodapé legal no pé do Entrar', () => {
     expect(m).toContain('data-testid="login.rodape-legal"');
     expect(m.indexOf('login.rodape-legal')).toBeGreaterThan(m.indexOf('login.tela'));
     expect(m.indexOf('login.rodape-legal')).toBeGreaterThan(m.indexOf('data-testid="login.rodape"'));
+  });
+  it('T-0220: os links levam aos Termos e à Política no site', () => {
+    const m = html();
+    expect(m).toContain('data-termos="https://fdv.macuxifdv.com.br/termos"');
+    expect(m).toContain('data-privacidade="https://fdv.macuxifdv.com.br/privacidade"');
   });
   it('Esqueci a senha e Crie sua senha: sem o rodapé', () => {
     sim.etapa = { tipo: 'esqueci', email: 'a@b.c' };

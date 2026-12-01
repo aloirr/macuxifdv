@@ -7,6 +7,7 @@ import {
   ehCaminhoDoPortal,
   ehHostDoPortal,
   ehPaginaDoPortal,
+  ehPaginaLegal,
   ENTRADA_DO_PORTAL,
   hostDaRequisicao,
   INICIO_DO_BKO,
@@ -66,6 +67,14 @@ describe('host config. (antigo): reescreve para /config', () => {
       expect(ehPaginaDoPortal('config.macuxifdv.com.br', c)).toBe(true);
     }
     expect(redirecionamentoDaRaiz('config.macuxifdv.com.br', '/')).toBeNull();
+  });
+  it('T-0220: as páginas legais não são reescritas nem são página do portal', () => {
+    for (const c of ['/termos', '/privacidade', '/Termos', '/privacidade/']) {
+      expect(ehPaginaLegal(c), c).toBe(true);
+      expect(destinoNoPortal('config.macuxifdv.com.br', c), c).toBeNull();
+      expect(ehPaginaDoPortal('config.macuxifdv.com.br', c), c).toBe(false);
+    }
+    for (const c of ['/termos/x', '/termosx', '/config/termos', '/']) expect(ehPaginaLegal(c), c).toBe(false);
   });
 });
 

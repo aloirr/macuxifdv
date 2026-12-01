@@ -144,3 +144,20 @@ describe('Hub e retorno depois do login', () => {
     }
   });
 });
+
+describe('T-0220: páginas legais públicas em todo host', () => {
+  it('/termos e /privacidade seguem sem login, sem reescrita, sem redirecionamento e sem os cabeçalhos do portal', () => {
+    for (const host of [FDV, CONFIG, BKO, 'localhost']) {
+      for (const caminho of ['/termos', '/privacidade', '/termos/']) {
+        const r = proxy(pedido(host, caminho));
+        const rotulo = `${host}${caminho}`;
+        expect(r.status, rotulo).toBe(200);
+        expect(r.headers.get('location'), rotulo).toBeNull();
+        expect(reescritoPara(r), rotulo).toBeNull();
+        expect(r.headers.get('content-security-policy'), rotulo).toBeNull();
+        expect(r.headers.get('x-robots-tag'), rotulo).toBeNull();
+        expect(r.headers.get('cache-control'), rotulo).toBeNull();
+      }
+    }
+  });
+});

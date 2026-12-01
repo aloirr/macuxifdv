@@ -13,7 +13,8 @@
  *   lugar do erro (`aviso` da `TelaLogin`). O mesmo "Entrar" funciona depois que a filial for informada.
  * - Demonstração (`EXPO_PUBLIC_API_MODO=demo`, mock-api da Fase M): escolher o usuário numa lista, sem senha. O papel
  *   em inglês vira o perfil do doc 03 (`perfilDaFaseM`); entram só os perfis que entram na variante pelo motor de permissões do SDK (`entraEm`).
- * - T-0204: rodapé legal (`RodapeLegal` do kit) no pé do Entrar, só nessa etapa; some com o teclado aberto.
+ * - T-0204: rodapé legal (`RodapeLegal` do kit) no pé do Entrar, só nessa etapa; some com o teclado aberto. T-0220: os links
+ *   abrem os Termos e a Política no site (`lib/paginas-legais.ts`).
  * Servidor (T-0038, `endereco-do-build.ts`; T-0209): a entrada não tem campo nem escolha de servidor; o app usa o endereço
  * do build e, se a verificação de `/v1/saude` falhar, o build de produção mostra só "Servidor indisponível — tente mais tarde".
  * Teclado e área segura (R-20261101-023401 e 023857): `KeyboardAvoidingView` (padding; o Android edge-to-edge não
@@ -43,6 +44,7 @@ import { ondeOPerfilEntra } from '@/lib/acesso';
 import { ESPERA_BARRA_SERVIDOR_MS, ROTULO_SERVIDOR, servidorNaAbertura, TEMPO_SERVIDOR_ABERTURA_MS } from '@/lib/entrada';
 import { areaDaFaixa, ETAPA_INICIAL, etapaDeVolta, propsDoLogin, type EtapaLogin } from '@/lib/etapa-login';
 import { guardarAvisoPosLogin } from '@/lib/aviso-pos-login';
+import { URL_PRIVACIDADE, URL_TERMOS } from '@/lib/paginas-legais';
 import { avisoDeServidorNoLogin, mensagemServidorFalhou } from '@/lib/endereco-do-build';
 import { ApiClient, errorMessage } from '@/services/api';
 import { usePlataforma, usuarioDaFaseM } from '@/state/plataforma';
@@ -217,8 +219,8 @@ function LoginReal() {
         onEsqueci={(c) => setEtapa({ tipo: 'esqueci', email: c.email.trim() })}
       />
       <View style={[styles.rodape, { paddingBottom: 12 + (teclado ? 0 : insets.bottom) }]} testID="login.rodape">
-        {/* T-0204: rodapé legal só no Entrar e com o teclado fechado; Termos e Privacidade ainda sem endereço */}
-        {teclado ? null : <RodapeLegal />}
+        {/* T-0204: rodapé legal só no Entrar e com o teclado fechado */}
+        {teclado ? null : <RodapeLegal termosUrl={URL_TERMOS} privacidadeUrl={URL_PRIVACIDADE} />}
       </View>
     </AcimaDoTeclado>
   );

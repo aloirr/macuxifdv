@@ -14,6 +14,8 @@
  * As páginas do portal (`/config/*` em qualquer host e tudo no host `config.`) levam `noindex`, `no-store` e a CSP estrita
  * (`politicaDoPortal`): com o BKO e o portal na mesma origem, a CSP compensa a barreira de origem que sumiu (ADR 0071 §6).
  * Os links do portal já levam o `/config` (`noPortal`), então valem igual nos três hosts.
+ * Páginas legais (T-0220): `/termos` e `/privacidade` abrem iguais em todo host, sem login, sem reescrita e sem os cabeçalhos do
+ * portal (são públicas e estáticas; o rodapé legal do Entrar do portal aponta para elas).
  */
 import { PROXY_BASE } from '@macuxi/platform-sdk';
 
@@ -51,6 +53,16 @@ export function tipoDoHost(host: string | null | undefined): TipoDeHost {
   return 'caminho';
 }
 
+/** Termos de uso e Política de privacidade (T-0220): páginas públicas, sem login nem empresa, lidas de `docs/legal/`. */
+export const ROTA_TERMOS = '/termos';
+export const ROTA_PRIVACIDADE = '/privacidade';
+
+/** `/termos` e `/privacidade` (sem diferença de maiúsculas, com ou sem a barra no fim). */
+export function ehPaginaLegal(caminho: string): boolean {
+  const c = caminho.toLowerCase().replace(/\/$/, '');
+  return c === ROTA_TERMOS || c === ROTA_PRIVACIDADE;
+}
+
 const CAMINHOS_DE_FORA = ['/_next', PROXY_BASE, ROTA_DO_PORTAL] as const;
 
 /** Host da requisição (sem porta), em minúsculas. Atrás de proxy vale o `x-forwarded-host` (o 1º da lista). */
@@ -71,18 +83,19 @@ export function ehCaminhoDoPortal(caminho: string): boolean {
   return c === ROTA_DO_PORTAL || c.startsWith(`${ROTA_DO_PORTAL}/`);
 }
 
-/** Página do portal: `/config/*` em qualquer host e tudo no host `config.` (noindex, no-store e CSP estrita). */
+/** Página do portal: `/config/*` em qualquer host e tudo no host `config.` menos as páginas legais (noindex, no-store e CSP estrita). */
 export function ehPaginaDoPortal(host: string | null | undefined, caminho: string): boolean {
+  if (ehPaginaLegal(caminho)) return false;
   return ehHostDoPortal(host) || ehCaminhoDoPortal(caminho);
 }
 
 function caminhoDeFora(caminho: string): boolean {
-  return caminho === '/favicon.ico' || CAMINHOS_DE_FORA.some((c) => caminho === c || caminho.startsWith(`${c}/`));
+  return caminho === '/favicon.ico' || ehPaginaLegal(caminho) || CAMINHOS_DE_FORA.some((c) => caminho === c || caminho.startsWith(`${c}/`));
 }
 
 /**
  * Para onde reescrever a requisição no host `config.`: `/` → `/config`, `/x/y` → `/config/x/y`, `/login` → `/config/entrar`.
- * `null` = segue sem reescrever (outro host ou caminho de fora).
+ * `null` = segue sem reescrever (outro host ou caminho de fora, como as páginas legais).
  */
 export function destinoNoPortal(host: string | null | undefined, caminho: string): string | null {
   if (!ehHostDoPortal(host)) return null;
@@ -132,7 +145,7 @@ export function politicaDoPortal(nonce: string, dev: boolean): string {
  * BKO cujo 1º segmento seja um destes (`prefixos-reservados.test.ts`). Exceção: as páginas do grupo Parâmetros em
  * `parametros/<secao>`, que são seções da página Parâmetros do shell. `marca`: os ícones dos apps em `public/marca/` (T-0218).
  */
-export const PREFIXOS_RESERVADOS = ['api-proxy', 'bko', 'config', 'login', 'convite', '_next', 'parametros', 'auditoria', '.well-known', 'marca'] as const;
+export const PREFIXOS_RESERVADOS = ['api-proxy', 'bko', 'config', 'login', 'convite', '_next', 'parametros', 'auditoria', '.well-known', 'marca', 'termos', 'privacidade'] as const;
 
 /** Caminho público do convite de 1º acesso no BKO (T-0087 fatia E; o `caminho` que a API devolve: `/convite/<token>`). */
 export const PREFIXO_CONVITE = '/convite';
