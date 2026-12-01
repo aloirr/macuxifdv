@@ -7,6 +7,9 @@
  * (o grupo leva à 1ª tela dele); à direita, o sino (T-0217) e o menu do usuário (nome, empresa e perfil; abaixo de 640 px só o
  * avatar). O logo e o nome da empresa saíram do menu lateral. Item 15 (v1.0.17): com a logomarca do Macuxi oculta pela empresa e a
  * logo dela, só a logo do cliente, numa placa branca, no lugar do logo.
+ * T-0224 (item 3, nada passa da borda no celular): data e trilha numa linha cada, com reticências no que não couber (a data curta
+ * quebrava em 2 linhas a 390 px); a hora nunca é cortada (só o dia encolhe); abaixo de 640 px a trilha mostra só a tela atual (os
+ * níveis anteriores somem); o sino e o menu do usuário nunca encolhem.
  */
 import Link from 'next/link';
 import { useSyncExternalStore, type ReactNode } from 'react';
@@ -54,9 +57,9 @@ function Trilha({ niveis }: { niveis: readonly NivelDaTrilha[] }) {
         {niveis.map((n, i) => {
           const ultimo = i === niveis.length - 1;
           return (
-            <li key={`${i}-${n.rotulo}`} className={cx('flex items-center', ultimo ? 'min-w-0' : 'shrink-0')}>
+            <li key={`${i}-${n.rotulo}`} className={cx('items-center', ultimo ? 'flex min-w-0' : 'hidden shrink-0 sm:flex')}>
               {i > 0 && (
-                <span aria-hidden className="px-1">
+                <span aria-hidden className="hidden px-1 sm:inline">
                   ›
                 </span>
               )}
@@ -104,11 +107,12 @@ export function CabecalhoBko({
     <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-2 bg-faixa pr-2.5 pl-2 text-white sm:gap-3.5 sm:pr-4">
       <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
       <div className="ml-1 flex min-w-0 flex-1 flex-col sm:ml-3.5">
-        <p data-testid="cabecalho-bko.data" className="min-h-4 text-[13px] leading-4 font-semibold sm:min-h-5 sm:text-[15px] sm:leading-5">
+        <p data-testid="cabecalho-bko.data" className="flex min-h-4 min-w-0 text-[13px] leading-4 font-semibold whitespace-pre sm:min-h-5 sm:text-[15px] sm:leading-5">
           {data && (
             <>
-              <span className="hidden sm:inline">{data.longa}</span>
-              <span className="sm:hidden">{data.curta}</span>
+              <span className="hidden min-w-0 truncate sm:block">{data.longa}</span>
+              <span className="min-w-0 truncate sm:hidden">{data.diaCurto}</span>
+              <span className="shrink-0 sm:hidden">{` - ${data.hora}`}</span>
             </>
           )}
         </p>
