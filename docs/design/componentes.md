@@ -503,13 +503,30 @@ A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário e
 - **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
   da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
 
-### 5.8 Botão que abre o menu do BKO no celular (decisão do dono do produto de 01/12/2026, ~05h35 de Manaus)
-Texto literal do dono do produto: **"BM1 só ☰"**. Vale para o ERP e para o FDV.
-- **Só o ícone ☰**, sem a palavra "Menu" ao lado nem embaixo. O ícone é decorativo (`aria-hidden="true"`); o nome do botão para o leitor de tela é `aria-label="Abrir menu"`.
-- **Área de toque de 44 px** (largura e altura), mesmo com o ícone menor; foco de teclado visível, `outline-white` sobre o grafite ou a faixa (§1.1, regra 4).
-- **Onde:** só abaixo de `md` (celular, ex.: 390 px), onde o menu lateral fica escondido; no computador o menu lateral continua à vista e o botão não aparece.
-- **Ícone:** o kit web (`packages/ui/src/web/icons.tsx`) não tem ícone de menu; o shell usa o caractere ☰. Um `IconMenu` só entra no kit se outra tela precisar dele.
-- **Quem aplica:** o engenheiro-apps, no shell (`apps/web`).
+### 5.9 Menu do BKO e do portal no celular: botão ☰ e gaveta (decisões do dono do produto de 01/12/2026, horário de Manaus)
+Textos literais do dono do produto: **"BM1 só ☰"** (~05h35; vale para o ERP e para o FDV) e **"BM2 sim"** (~05h40; no FDV, o
+seletor de grupo do menu, `MenuEstreito`, dá lugar ao botão ☰ com gaveta, igual ao ERP v0.3.40). Simulação:
+`docs/design/simulacoes/T-0225/` (T-0225).
+- **Onde:** só abaixo de `md` (celular, ex.: 390 px), no BKO e no portal `/config`. Some o seletor `Grupo do menu` com a faixa de
+  abas; o miolo começa logo abaixo do cabeçalho de 64 px. No computador o menu lateral continua à vista e o botão não aparece.
+- **Botão:** só o ícone ☰, na ponta esquerda do cabeçalho, antes do logo, sem a palavra "Menu"; o ícone é decorativo
+  (`aria-hidden="true"`) e o botão tem `aria-label="Abrir menu"`, `aria-expanded` e `aria-controls` da gaveta. Alvo de 44 × 44 px
+  com o mesmo contorno do sino a 390 px; foco visível `outline-white` sobre a faixa (§1.1, regra 4). O kit web não tem ícone de
+  menu; o shell usa o caractere ☰.
+- **Gaveta:** entra pela esquerda em 280 ms, como a folha (§6; com "reduzir movimento", aparece sem deslizar), em grafite como o
+  menu lateral, sobre um véu `ink/35` que cobre o cabeçalho e a página. De cima para baixo:
+  1. faixa Azul noite de 64 px com o logo (link para o Início, item 13 da T-0224) e o botão X (`aria-label="Fechar menu"`, 44 px);
+  2. a empresa: no BKO, o nome em texto; no portal, o seletor de empresa (D6.4 da T-0224);
+  3. **Início** no topo e os grupos do menu S4 em ordem alfabética pt-BR, sem bloco fixo no fim nem divisa (BKO: Acesso, Análise,
+     Cadastros, …, Treinamento; portal: Empresa e Plataforma);
+  4. o grupo da tela atual aberto e os outros fechados; **um item ativo só** (`aria-current="page"`, fundo `nav-active` e a barra
+     Sol claro); grupo e item com 44 px de altura.
+- **Mesmo menu em toda rota:** a gaveta mostra o mesmo menu em toda tela e submenu (itens 6 e 12 da T-0224); item sem licença ou
+  sem perfil some como no menu lateral.
+- **Fecha** com o X, com Esc, com toque no véu e ao escolher um item; prende o foco enquanto aberta e devolve o foco ao ☰ ao
+  fechar. A lista rola dentro da gaveta quando passa da altura da tela.
+- **Quem aplica:** o engenheiro-apps, no shell (`apps/web/components/app-shell.tsx` e `portal/moldura-plataforma.tsx`), depois
+  do "aprovado" da simulação.
 
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |
@@ -611,5 +628,7 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
 10. **Fiel à spec e com acabamento** (pedido do dono do produto, R-20261109-054659): a revisão compara o print do aparelho com a
     imagem aprovada em `docs/design/telas/` (ordem, tamanhos, textos). Tela fora da spec ou com cara de rascunho (valores em
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
-11. **Menu do BKO no celular (§5.8, "BM1 só ☰", 01/12/2026):** o botão que abre o menu mostra só o ☰, sem a palavra "Menu",
-    com `aria-label="Abrir menu"` e alvo de 44 px. Palavra "Menu" no botão ou alvo menor que 44 px é 🔴 (decisão do dono do produto).
+13. **Menu do BKO e do portal no celular (§5.9, "BM1 só ☰" e "BM2 sim", 01/12/2026):** abaixo de 768 px o menu abre por
+    um botão só com o ☰ (`aria-label="Abrir menu"`, alvo de 44 px), numa gaveta com logo e empresa no topo, Início no topo,
+    grupos em ordem alfabética e um item ativo só. Palavra "Menu" no botão, alvo menor que 44 px, seletor de grupo ou faixa de
+    abas no lugar da gaveta é 🔴 (decisão do dono do produto).
