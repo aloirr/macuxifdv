@@ -450,4 +450,10 @@
 2026-11-30 — T-0218 — tarefa aberta (página oficial Apps Macuxi no BKO, SIM-DOWNLOAD); parte 3 do item do sino/rodapé/download sai do backlog; premissa: link do APK segue 24 h (ADR 0074).
 2026-11-30 — T-0218 — rodada única de revisão fechada sem 🔴 aberto; PRs abertos por dono (SDK, QR, core, portal, testes e pareceres); 🟡/🟢 no lote do fim do dia.
 2026-11-30 — T-0217 — sino do BKO: desenho e ADR 0084, migração 0115, rotas do core, API do portal, kit, web e testes; critérios ✅, revisão sem 🔴; 7 PRs prontos, web depois da T-0216.
+2026-11-30 — T-0219 — criada (AP1 link fixo e permanente; AP2 sem gerar link no portal); ADR 0086 reservada; RN-CORE-67 reescrita no doc 03; desenho despachado ao engenheiro-software.
+2026-11-30 — T-0219 — desenho e ADR 0086 recebidos (3dd395ad); PS1–PS3 registrados (destino do link configurável: APK ou loja), critério 10 e RN-CORE-67 atualizados; emenda pedida ao engenheiro.
+2026-11-30 — T-0219 — SDK (bc946bbe) e domínio (71540b14) prontos; 2b, 3 e 5 aguardam a v1.0.45 no main.
+2026-11-30 — T-0219 — parecer do corretor sem 🔴 (d98eb41f); RD-4045 corrigido na RN-CORE-67; 7 RD 🟡/🟢 para o lote seguinte.
+2026-11-30 — T-0219 — rodada única sem 🔴 (corretor, UX, marca, engenheiro); pronta para PR na v1.0.46; heads e lote seguinte na tarefa.
 2026-12-01 — T-0214 — hierarquia (banco 0115/0116, core API e telas, vendedor, Hub, testes) pronta para PR; pareceres sem 🔴; 🟡 no lote do fim; recados com 403 nesta sessão.
+2026-12-01 — T-0222 e T-0223 — sino em vidro fosco (S5) e ordem alfabética prontos para PR; corretor e marca sem 🔴.
