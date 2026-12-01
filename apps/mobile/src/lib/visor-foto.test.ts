@@ -13,6 +13,9 @@ import {
   ESCALA_MAX,
   ESCALA_TOQUE_DUPLO,
   estadoDoEndereco,
+  galeriaValida,
+  indiceDoDeslize,
+  indiceVizinho,
   limitarDeslocamento,
   limitarEscala,
   MAX_TAMANHO_NOME,
@@ -20,6 +23,7 @@ import {
   pedidoDoVisor,
   ROTA_VISOR_FOTO,
   rotaDoVisor,
+  textoContador,
   TOQUE_DUPLO_MS,
   trocaValida,
   uriAceita,
@@ -126,5 +130,65 @@ describe('zoom', () => {
     expect(ehToqueDuplo(a, { x: 200, y: 100, t: 1100 })).toBe(false);
     expect(escalaDoToqueDuplo(1)).toBe(ESCALA_TOQUE_DUPLO);
     expect(escalaDoToqueDuplo(3)).toBe(1);
+  });
+});
+
+describe('T-0205: galeria no visor', () => {
+  const uris = ['file:///cache/a.foto', 'https://exemplo.test/b.jpg', 'file:///cache/c.foto'];
+
+  it('ida e volta pela rota: lista e índice; sem título nem subtítulo (topo só com ✕ e "n de N")', () => {
+    const rota = rotaDoVisor({ uri: uris[1]!, titulo: 'Travex', subtitulo: 'PAF.1434', galeria: { uris, indice: 1 } });
+    expect(rota.params).toEqual({ uri: uris[1], galeria: JSON.stringify(uris), indice: '1' });
+    expect(pedidoDoVisor(rota.params)).toEqual({ uri: uris[1], galeria: { uris, indice: 1 } });
+  });
+
+  it('galeria inválida (regra do SDK ou endereço recusado pelo visor): abre só o `uri`, como hoje', () => {
+    const so = { uri: uris[0]!, titulo: 'Travex' };
+    expect(rotaDoVisor({ ...so, galeria: { uris, indice: 1 } }).params).toEqual({ uri: uris[0], titulo: 'Travex' }); // uri ≠ uris[indice]
+    expect(rotaDoVisor({ ...so, galeria: { uris: [uris[0]!, 'ftp://x/y.jpg'], indice: 0 } }).params).toEqual({ uri: uris[0], titulo: 'Travex' });
+    expect(rotaDoVisor({ ...so, galeria: { uris: [], indice: 0 } }).params).toEqual({ uri: uris[0], titulo: 'Travex' });
+    expect(galeriaValida({ uri: uris[0]!, galeria: { uris: Array(100).fill(uris[0]!), indice: 0 } })).toBeNull();
+    expect(galeriaValida({ uri: uris[0]!, galeria: { uris: Array(99).fill(uris[0]!), indice: 98 } })?.indice).toBe(98);
+  });
+
+  it('rota adulterada: JSON ruim, índice fora ou não numérico, item que não é texto → só o `uri`, com título', () => {
+    const base = { uri: uris[0]!, titulo: 'Travex' };
+    for (const extra of [
+      { galeria: '[', indice: '0' },
+      { galeria: JSON.stringify(uris), indice: '3' },
+      { galeria: JSON.stringify(uris), indice: '-1' },
+      { galeria: JSON.stringify(uris), indice: '0.5' },
+      { galeria: JSON.stringify([uris[0], 1]), indice: '0' },
+      { galeria: JSON.stringify({ uris }), indice: '0' },
+      { galeria: JSON.stringify(uris) },
+    ]) {
+      expect(pedidoDoVisor({ ...base, ...extra })).toEqual(base);
+    }
+  });
+
+  it('fonte arquivo ignora a galeria', () => {
+    expect(rotaDoVisor({ arquivo_id: ID, galeria: { uris, indice: 0 } } as never).params).toEqual({ arquivo: ID });
+  });
+
+  it('contador "n de N" a partir de 1', () => {
+    expect(textoContador(0, 5)).toBe('1 de 5');
+    expect(textoContador(1, 5)).toBe('2 de 5');
+  });
+
+  it('índice vizinho para nas pontas', () => {
+    expect(indiceVizinho(0, 3, -1)).toBe(0);
+    expect(indiceVizinho(0, 3, 1)).toBe(1);
+    expect(indiceVizinho(2, 3, 1)).toBe(2);
+    expect(indiceVizinho(2, 3, -1)).toBe(1);
+  });
+
+  it('deslize: para a esquerda vai à próxima, para a direita à anterior; curto ou mais vertical não troca', () => {
+    expect(indiceDoDeslize(1, 3, { x: -100, y: 10 }, 400)).toBe(2);
+    expect(indiceDoDeslize(1, 3, { x: 100, y: 10 }, 400)).toBe(0);
+    expect(indiceDoDeslize(1, 3, { x: -59, y: 0 }, 400)).toBe(1); // mínimo = 15% de 400 = 60
+    expect(indiceDoDeslize(1, 3, { x: -60, y: 0 }, 400)).toBe(2);
+    expect(indiceDoDeslize(1, 3, { x: -47, y: 0 }, 0)).toBe(1); // sem medida: mínimo de 48
+    expect(indiceDoDeslize(1, 3, { x: -100, y: 120 }, 400)).toBe(1);
+    expect(indiceDoDeslize(2, 3, { x: -200, y: 0 }, 400)).toBe(2);
   });
 });

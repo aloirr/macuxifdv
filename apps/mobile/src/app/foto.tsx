@@ -4,6 +4,8 @@
  * sinal e fica só em memória (`carregarFotoPdv`). Fonte `uri`: local abre sempre; de rede, só com sinal. O desenho é do
  * `VisorDeFoto` (tela cheia, zoom, fechar). T-0200: uma foto só; com `trocar` no pedido, o ⋮ "Trocar foto" abre a folha de foto
  * do PDV e envia pelo Core (`trocarFotoPdv`, que não lança); enviada, o visor fecha e volta à ficha.
+ * T-0205: com `galeria` (fonte `uri`), o índice da foto vive aqui; deslizar troca a foto, cada uma com a regra do endereço
+ * (local sem sinal, de rede só com sinal). Fechar volta à tela que abriu.
  */
 import { trocarFotoPdv } from '@macuxi/core/app';
 import { useMotorSync } from '@macuxi/platform-sdk/react';
@@ -26,7 +28,9 @@ export default function TelaVisorDeFoto() {
   const online = !offline;
   const [estado, setEstado] = useState<EstadoVisor>({ tipo: 'carregando' });
   const arquivo = pedido?.arquivo_id ?? null;
-  const uri = pedido?.uri ?? null;
+  const galeria = pedido?.galeria ?? null;
+  const [indice, setIndice] = useState(galeria?.indice ?? 0);
+  const uri = (galeria ? galeria.uris[indice] : undefined) ?? pedido?.uri ?? null;
 
   useEffect(() => {
     if (uri) {
@@ -65,5 +69,16 @@ export default function TelaVisorDeFoto() {
       : undefined;
   const falhou = () => setEstado({ tipo: 'erro', mensagem: online ? TEXTO_FOTO_INDISPONIVEL : TEXTO_SEM_SINAL_FOTO });
 
-  return <VisorDeFoto {...(pedido.titulo ? { titulo: pedido.titulo } : {})} {...(pedido.subtitulo ? { subtitulo: pedido.subtitulo } : {})} estado={estado} aoFechar={fechar} aoFalharImagem={falhou} {...(trocar ? { aoTrocar: trocar } : {})} aviso={aviso} />;
+  return (
+    <VisorDeFoto
+      {...(pedido.titulo ? { titulo: pedido.titulo } : {})}
+      {...(pedido.subtitulo ? { subtitulo: pedido.subtitulo } : {})}
+      estado={estado}
+      aoFechar={fechar}
+      aoFalharImagem={falhou}
+      {...(trocar ? { aoTrocar: trocar } : {})}
+      aviso={aviso}
+      {...(galeria ? { galeria: { indice, total: galeria.uris.length, aoMudar: setIndice } } : {})}
+    />
+  );
 }
