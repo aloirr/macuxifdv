@@ -125,7 +125,13 @@ export async function executarAcaoDePermissao(botao: PedidoDePermissao): Promise
   }
 }
 
-/** R-20261120-052422: na abertura, as janelas do Android para todas as que faltam, uma depois da outra; devolve o estado final. */
-export function pedirPermissoesQueFaltam(ids: readonly IdPermissao[]): Promise<EstadosPermissoes> {
-  return pedirAsQueFaltam(ids, lerPermissoes, executarAcaoDePermissao);
+/**
+ * R-20261120-052422: na abertura, as janelas do Android para todas as que faltam, uma depois da outra; devolve o estado final.
+ * T-0221: `antesDoPedido` é o aviso em destaque da localização (RN-CORE-13).
+ */
+export function pedirPermissoesQueFaltam(
+  ids: readonly IdPermissao[],
+  antesDoPedido?: (p: PedidoDePermissao, e: EstadosPermissoes) => Promise<boolean>,
+): Promise<EstadosPermissoes> {
+  return pedirAsQueFaltam(ids, lerPermissoes, executarAcaoDePermissao, antesDoPedido);
 }

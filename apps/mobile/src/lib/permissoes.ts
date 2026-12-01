@@ -293,16 +293,24 @@ export function proximoPedidoAutomatico(
 /**
  * Pede, um depois do outro, os pedidos da abertura (`proximoPedidoAutomatico`), relendo o aparelho depois de cada um. Cada
  * pedido sai no máximo uma vez. Devolve o estado final.
+ * T-0221 (RN-CORE-13): `antesDoPedido` (o aviso em destaque da localização, `lib/aviso-localizacao.ts`) roda antes de cada
+ * janela; `false` adia a permissão inteira nesta rodada (nenhum dos pedidos dela sai, a tela "Permissões" fica com ela).
  */
 export async function pedirAsQueFaltam(
   ids: readonly IdPermissao[],
   ler: () => Promise<EstadosPermissoes>,
   pedir: (p: PedidoDePermissao) => Promise<void>,
+  antesDoPedido?: (p: PedidoDePermissao, e: EstadosPermissoes) => Promise<boolean>,
 ): Promise<EstadosPermissoes> {
   const feitos: string[] = [];
   let e = await ler();
   for (let p = proximoPedidoAutomatico(ids, e, feitos); p; p = proximoPedidoAutomatico(ids, e, feitos)) {
     feitos.push(chaveDoPedido(p));
+    if (antesDoPedido && !(await antesDoPedido(p, e))) {
+      const id = p.id;
+      feitos.push(...(['pedir', 'pedir-tempo-todo'] as const).map((acao) => chaveDoPedido({ id, acao })));
+      continue;
+    }
     await pedir(p);
     e = await ler();
   }
