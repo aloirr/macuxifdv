@@ -190,3 +190,5 @@ export { exigirChaveLivre } from './bloqueio-portal';
 export { gerarSenhaTemporaria } from '../domain/acesso-senha';
 // Leitores puros de CEP (RN-CORE-75): a consulta de CNPJ da API completa o endereço da Receita pelo CEP (T-0213); a API só importa `/api` e `/contracts` do Core.
 export { cepDaBrasilApi, cepDoViaCep } from '../domain/cep';
+/** T-0219 (RN-CORE-67, PS3): a subida da API e a CLI conferem o destino do link fixo do app (a fronteira não deixa o `apps/api` importar o domain). */
+export { destinoDoLinkFixo } from '../domain/link-fixo-app';

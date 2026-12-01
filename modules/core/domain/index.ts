@@ -88,3 +88,4 @@ export * from './hierarquia-superior';
 export * from './carteira-movimento';
 export * from './hierarquia-erp';
 export * from './comunicados';
+export * from './link-fixo-app';
