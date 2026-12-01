@@ -48,7 +48,7 @@ async function abrirPainel(page: Page, id: string, api = false) {
   const estreito = (page.viewportSize()?.width ?? 1280) < 768;
   await expect(async () => {
     if (!(await painel.isVisible())) {
-      if (estreito) (await acaoDaLinha(page, tabela, id, `${tabela}.abrir.${id}.menu`)).click();
+      if (estreito) await (await acaoDaLinha(page, tabela, id, `${tabela}.abrir.${id}.menu`)).click();
       else await page.getByTestId(`${tabela}.abrir.${id}`).click();
     }
     await expect(painel).toBeVisible({ timeout: 2000 });
