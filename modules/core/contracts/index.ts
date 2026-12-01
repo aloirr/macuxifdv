@@ -475,7 +475,6 @@ export * from './extensoes';
 export * from './modulos';
 export * from './auth';
 export * from './licencas';
-export * from './apps-download';
 export * from './novidades-apps';
 export * from './app-atualizacao';
 export * from './sync';

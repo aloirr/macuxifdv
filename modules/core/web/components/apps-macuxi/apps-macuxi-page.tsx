@@ -2,15 +2,15 @@
 
 /**
  * "Apps Macuxi" (T-0218; RN-CORE-67; simulação sino-rodape-download-cabecalho, `?v=download`): destaque da versão vigente, um cartão por app com
- * "Gerar link de download" (ou o motivo), "O que mudou na <versão>" e "Versões anteriores" (cada linha abre o que mudou). Lê
- * `GET /v1/core/apps/novidades`; o link sai da `JanelaDoLink`. Página em `/apps`, sem item de menu.
- * testIDs: `apps-macuxi` · `.destaque` · `.app.<variante>` · `.app.<variante>.gerar` · `.app.<variante>.motivo` · `.sem-permissao` · `.mudou` · `.anteriores` · `.anterior.<versao>`.
+ * o link fixo (T-0219: endereço, "Copiar link" e QR; só para quem administra) ou o motivo, "O que mudou na <versão>" e "Versões anteriores"
+ * (cada linha abre o que mudou). Lê `GET /v1/core/apps/novidades`. Página em `/apps`, sem item de menu.
+ * testIDs: `apps-macuxi` · `.destaque` · `.app.<variante>` · `.<variante>.link` · `.<variante>.copiar` · `.app.<variante>.motivo` · `.sem-permissao` · `.mudou` · `.anteriores` · `.anterior.<versao>`.
  */
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { VarianteApp } from '@macuxi/platform-sdk';
+import { urlDePacoteValida, type VarianteApp } from '@macuxi/platform-sdk';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, Dialog, ErrorBlock, IconChevronRight, LoadingBlock, Panel } from '@macuxi/ui/web';
+import { Button, Dialog, ErrorBlock, IconChevronRight, IconCopiar, LoadingBlock, Panel, QrCodigo, useToast } from '@macuxi/ui/web';
 import {
   NovidadesAppsRespostaSchema,
   type NovidadesAppsResposta,
@@ -18,6 +18,7 @@ import {
 } from '../../../contracts';
 import {
   API_NOVIDADES_APPS,
+  copiarTexto,
   DESCRICAO_APP,
   dataCurtaDaVersao,
   dataDaVersao,
@@ -25,12 +26,12 @@ import {
   nomeDoApp,
   semPermissaoNosDois,
   textoDoMotivo,
+  TEXTO_LINK_INVALIDO,
+  TEXTO_NAO_COPIOU,
   TEXTO_SEM_PERMISSAO,
   versaoParaInicio,
 } from '../../lib/apps-macuxi';
-import { useMe } from '../../lib/queries';
 import { divisaoDasVersoes } from '../../../domain';
-import { gerarLinkDoApp, JanelaDoLink, type EstadoDoLink } from './janela-link';
 
 const TITULO = 'm-0 text-[12px] font-semibold uppercase tracking-wide text-ink-2';
 
@@ -71,20 +72,31 @@ export function NotasDaVersao({ v }: { v: VersaoComVigencia }) {
   );
 }
 
-function CartaoDoApp({
-  app,
-  onGerar,
-}: {
-  app: NovidadesAppsResposta['apps'][number];
-  onGerar: (v: VarianteApp) => void;
-}) {
+/** Link fixo do app (T-0219): endereço selecionável, "Copiar link" e o QR do mesmo link (permanente, pode ser impresso). */
+export function LinkFixoDoApp({ variante, link, onCopiar }: { variante: VarianteApp; link: string; onCopiar: (texto: string) => void }) {
+  const nome = nomeDoApp(variante);
+  const seguro = urlDePacoteValida(link, process.env.NODE_ENV === 'production');
+  if (!seguro) return <span className="text-[13px] text-ink-2" data-testid={`apps-macuxi.${variante}.link-invalido`}>{TEXTO_LINK_INVALIDO}</span>;
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <QrCodigo valor={link} rotulo={`QR code do link do ${nome}`} tamanho={128} className="shrink-0 self-center rounded-xl border border-line sm:self-start" />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <code className="min-w-0 select-all break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-[13px] text-ink" data-testid={`apps-macuxi.${variante}.link`}>
+          {link}
+        </code>
+        <Button className="min-h-11 w-full sm:w-auto sm:self-start" data-testid={`apps-macuxi.${variante}.copiar`} aria-label={`Copiar link do ${nome}`} onClick={() => onCopiar(link)}>
+          <IconCopiar size={16} /> Copiar link
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CartaoDoApp({ app, onCopiar }: { app: NovidadesAppsResposta['apps'][number]; onCopiar: (texto: string) => void }) {
   const motivo = textoDoMotivo(app.motivo);
   const nome = nomeDoApp(app.variante);
   return (
-    <li
-      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
-      data-testid={`apps-macuxi.app.${app.variante}`}
-    >
+    <li className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4" data-testid={`apps-macuxi.app.${app.variante}`}>
       <div className="flex items-center gap-3">
         <Icone variante={app.variante} className="h-12 w-12 shrink-0 rounded-xl" />
         <div className="flex min-w-0 flex-col">
@@ -95,76 +107,42 @@ function CartaoDoApp({
           </span>
         </div>
       </div>
-      {motivo?.tipo === 'sem-permissao' ? null : motivo ? (
-        <>
-          <Button
-            disabled
-            className="min-h-11 w-full sm:w-auto sm:self-start"
-            data-testid={`apps-macuxi.app.${app.variante}.gerar`}
-            aria-describedby={`motivo-${app.variante}`}
-          >
-            Gerar link de download
-          </Button>
-          <span
-            id={`motivo-${app.variante}`}
-            className="text-[13px] text-ink-2"
-            data-testid={`apps-macuxi.app.${app.variante}.motivo`}
-          >
-            {motivo.texto}
-          </span>
-        </>
-      ) : (
-        <Button
-          variant="primary"
-          className="min-h-11 w-full sm:w-auto sm:self-start"
-          data-testid={`apps-macuxi.app.${app.variante}.gerar`}
-          aria-label={`Gerar link de download do ${nome}`}
-          onClick={() => onGerar(app.variante)}
-        >
-          Gerar link de download
-        </Button>
-      )}
+      {app.link ? (
+        <LinkFixoDoApp variante={app.variante} link={app.link} onCopiar={onCopiar} />
+      ) : motivo && motivo.tipo !== 'sem-permissao' ? (
+        <span className="text-[13px] text-ink-2" data-testid={`apps-macuxi.app.${app.variante}.motivo`}>
+          {motivo.texto}
+        </span>
+      ) : null}
     </li>
   );
 }
 
-type Aberta =
-  | { tipo: 'link'; variante: VarianteApp; estado: EstadoDoLink }
-  | { tipo: 'versao'; versao: string } | null;
+type Aberta = { tipo: 'versao'; versao: string } | null;
 
 /** Visão pura da página. `inicial` abre a janela já no estado dado (teste). */
 export function AppsMacuxiView({
   dados,
-  fuso,
   inicial = null,
 }: {
   dados: NovidadesAppsResposta;
-  fuso: string;
   inicial?: Aberta;
 }) {
   const [aberta, setAberta] = useState<Aberta>(inicial);
   const { vigente, atual: nova, anteriores } = divisaoDasVersoes(dados.versoes, versaoParaInicio(dados.apps));
-  const pedido = useRef(0);
-  // um clique = um POST: a geração fica aqui, não num efeito (StrictMode roda efeitos duas vezes)
-  const gerar = (variante: VarianteApp) => {
-    const meu = ++pedido.current;
-    setAberta({ tipo: 'link', variante, estado: { fase: 'gerando' } });
-    void gerarLinkDoApp(variante).then((estado) => {
-      if (meu === pedido.current) setAberta((a) => (a?.tipo === 'link' ? { ...a, estado } : a));
-    });
+  const toast = useToast();
+  const copiar = (texto: string) => {
+    void copiarTexto(texto).then((ok) => (ok ? toast('success', 'Link copiado.') : toast('warning', TEXTO_NAO_COPIOU)));
   };
   const doDialog =
-    aberta?.tipo === 'versao' ? dados.versoes.find((v) => v.versao === aberta.versao) : undefined;
-  const fechar = () => {
-    pedido.current++;
-    setAberta(null);
-  };
+    aberta ? dados.versoes.find((v) => v.versao === aberta.versao) : undefined;
+  const fechar = () => setAberta(null);
   return (
     <div className="flex flex-col gap-4" data-testid="apps-macuxi">
       <header className="flex flex-col gap-0.5">
         <h1 className="m-0 text-[24px] font-bold text-ink">Apps Macuxi</h1>
         <span className="text-[15px] text-ink-2">
-          Novidades, histórico e download oficial dos apps Android
+          Novidades, histórico e link fixo dos apps Android
         </span>
       </header>
 
@@ -193,11 +171,7 @@ export function AppsMacuxiView({
 
       <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
         {dados.apps.map((a) => (
-          <CartaoDoApp
-            key={a.variante}
-            app={a}
-            onGerar={gerar}
-          />
+          <CartaoDoApp key={a.variante} app={a} onCopiar={copiar} />
         ))}
       </ul>
       {semPermissaoNosDois(dados.apps) && (
@@ -250,14 +224,6 @@ export function AppsMacuxiView({
         )}
       </div>
 
-      {aberta?.tipo === 'link' && (
-        <JanelaDoLink
-          variante={aberta.variante}
-          fuso={fuso}
-          onClose={fechar}
-          estado={aberta.estado}
-        />
-      )}
       {doDialog && (
         <Dialog
           open
@@ -289,8 +255,7 @@ export function AppsMacuxiView({
 
 export function AppsMacuxiPage() {
   const q = useNovidadesApps();
-  const fuso = useMe().data.tenant.timezone;
   if (q.isError) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <LoadingBlock label="Carregando os apps…" />;
-  return <AppsMacuxiView dados={q.data} fuso={fuso} />;
+  return <AppsMacuxiView dados={q.data} />;
 }

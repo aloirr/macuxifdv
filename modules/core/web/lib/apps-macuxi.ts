@@ -1,19 +1,13 @@
 /**
- * Página "Apps Macuxi" do BKO (T-0218; RN-CORE-67; desenho docs/desenho/T-0218.md §3). Puro (roda em Node): caminhos, ícones, textos do
- * botão por motivo, mapa de falhas do link e formatação. O link nunca é guardado: cada clique gera outro.
+ * Página "Apps Macuxi" do BKO (T-0218; RN-CORE-67; desenho docs/desenho/T-0218.md §3). Puro (roda em Node): caminhos, ícones, textos por
+ * motivo, copiar e formatação. O link fixo (T-0219) vem da API em `GET /core/apps/novidades`; não há geração nem validade.
  */
 import { NOME_APP_VARIANTE, type VarianteApp } from '@macuxi/platform-sdk';
-import { ApiRequestError } from '@macuxi/platform-sdk/web';
-import {
-  CODIGO_APP_SEM_LICENCA,
-  type MotivoAppNaoBaixavel,
-  type NovidadeDoApp,
-} from '../../contracts';
+import type { MotivoAppNaoBaixavel, NovidadeDoApp } from '../../contracts';
 import { maiorVigente } from '../../domain/novidades-apps';
 
 export const CAMINHO_APPS = '/apps';
 export const API_NOVIDADES_APPS = '/core/apps/novidades';
-export const API_DOWNLOAD_APP = '/core/apps/download';
 
 /** Ícones oficiais (128 px) servidos pelo shell; decorativos (`alt=""`), o nome do app já está ao lado. */
 export const ICONE_APP: Readonly<Record<VarianteApp, string>> = {
@@ -30,7 +24,7 @@ export const TEXTO_SEM_PERMISSAO = 'Peça o link a quem administra a empresa';
 export const TEXTO_EM_BREVE = 'Em breve';
 export const TEXTO_SEM_LICENCA = 'Sem licença para este app. Peça ao suporte para ativar o módulo.';
 
-/** O que o cartão mostra no lugar do botão "Gerar link de download", ou `null` se o botão vale. */
+/** O que o cartão mostra no lugar do link fixo, ou `null` se o link vale. */
 export function textoDoMotivo(
   motivo: MotivoAppNaoBaixavel | null,
 ): { tipo: 'em-breve' | 'sem-licenca' | 'sem-permissao'; texto: string } | null {
@@ -57,32 +51,8 @@ export function versaoParaInicio(apps: readonly NovidadeDoApp[]): string | null 
   return maiorVigente({ campo: apps.find((a) => a.variante === 'campo')?.versao, gestao: apps.find((a) => a.variante === 'gestao')?.versao });
 }
 
-/** "12,3 MB" / "850 KB". */
-export function tamanhoLegivel(bytes: number): string {
-  if (bytes >= 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('pt-BR')} KB`;
-}
-
-export type FalhaDoLink = { tipo: 'em-breve' | 'sem-licenca' | 'aviso' | 'erro'; texto: string };
-
-export const TEXTO_ESPERA = 'Muitos links seguidos. Espere um minuto e tente de novo.';
-export const TEXTO_ERRO_LINK = 'Não foi possível gerar o link. Feche e tente de novo.';
-export const TEXTO_LINK_INVALIDO = 'O link recebido não é seguro. Feche e gere outro.';
-export const TEXTO_NAO_COPIOU = 'Não deu para copiar: use o botão Baixar ou selecione o endereço.';
-
-/** Mapa de falhas do `POST /v1/core/apps/download`: 404/501/503 "em breve", 403 `APP_SEM_LICENCA` o motivo, 429 espera, outro 403 sem acesso. */
-export function falhaDoLink(e: unknown): FalhaDoLink {
-  if (e instanceof ApiRequestError) {
-    if (e.status === 404 || e.status === 501 || e.status === 503)
-      return { tipo: 'em-breve', texto: TEXTO_EM_BREVE };
-    if (e.status === 429) return { tipo: 'aviso', texto: TEXTO_ESPERA };
-    if (e.status === 403 && e.code === CODIGO_APP_SEM_LICENCA)
-      return { tipo: 'sem-licenca', texto: TEXTO_SEM_LICENCA };
-    if (e.status === 403) return { tipo: 'erro', texto: TEXTO_SEM_PERMISSAO };
-  }
-  return { tipo: 'erro', texto: TEXTO_ERRO_LINK };
-}
+export const TEXTO_LINK_INVALIDO = 'O link recebido não é seguro. Recarregue a página.';
+export const TEXTO_NAO_COPIOU = 'Não deu para copiar. Selecione o endereço e copie.';
 
 /** Copia o texto; devolve se deu certo. */
 export async function copiarTexto(
