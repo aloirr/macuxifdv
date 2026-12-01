@@ -288,8 +288,8 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(indiceDaDivisa(grupos)).toBe(OPERACAO.length);
   });
 
-  it('Acesso = Usuários · Aparelhos · Auditoria; Empresa recebe a Integração ERP enquanto ela cai em Sistema', () => {
-    expect(testIds('acesso')).toEqual(['nav-core-usuarios', 'nav-core-aparelhos', 'nav-plataforma-auditoria']);
+  it('Acesso = Usuários · Aparelhos · Auditoria · Pedidos de exclusão (T-0221); Empresa recebe a Integração ERP enquanto ela cai em Sistema', () => {
+    expect(testIds('acesso')).toEqual(['nav-core-usuarios', 'nav-core-aparelhos', 'nav-plataforma-auditoria', 'nav-core-pedidos-exclusao']);
     expect(testIds('empresa')).toEqual(['nav-integracao-monitor']);
   });
 
