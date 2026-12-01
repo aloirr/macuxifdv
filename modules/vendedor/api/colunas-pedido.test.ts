@@ -21,4 +21,12 @@ describe('T-0184: colunas do pedido no insert e no reenvio', () => {
     );
     expect(ins.valores).toEqual(['p1', 'c', 'v', 'a', 'N1', 'approved', '{}', ['a'], [28]]);
   });
+
+  it('RN-CORE-88: o insert leva supervisor_id e gerente_id da fotografia; o update (reenvio) nunca os reescreve', () => {
+    const ins = montarInsertPedido({ id: 'p1', cliente_id: 'c', vendedor_id: 'v', autor_id: 'a', numero: 'N1', fotografia: { supervisor_id: 's', gerente_id: 'g' } }, colunas);
+    expect(ins.sql).toContain('prazo_parcelas_dias, supervisor_id, gerente_id) values');
+    expect(ins.sql).toContain('$9::int[], $10, $11)');
+    expect(ins.valores.slice(-3)).toEqual([[28], 's', 'g']);
+    expect(montarUpdatePedido('p1', colunas, 2).sql).not.toContain('supervisor_id');
+  });
 });

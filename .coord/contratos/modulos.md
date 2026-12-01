@@ -280,3 +280,19 @@ Fração só em KG e M, até 4 casas; no fio, número JSON (inteiro segue idênt
 | 422 `quantidade_fracionaria_bloqueada` (`CODIGO_FRACAO_BLOQUEADA`, `MENSAGEM_FRACAO_BLOQUEADA`) | SDK | Hub (lote e retorno) e Vendedor (push, orçamento) enquanto `fracaoLiberada` for falso | novo |
 | 422 `quantidade_fracionaria_invalida` (`CODIGO_FRACAO_INVALIDA`) | SDK | fração fora de KG/M, mais de 4 casas, ou quantidade e fator fracionários juntos (RN-VEN-02 v3) | novo |
 
+## Hierarquia por superior, acesso ao sistema e carteira com histórico (v1.0.46, T-0214, ADR 0081)
+
+Desenho `docs/desenho/T-0214.md` §5; revisão final em `docs/desenho/T-0214-revisao.md`. Eventos em `eventos.md`
+(`core.carteira.transferida@1`, `core.usuario.hierarquia_alterada@1`, acréscimo em `core.meta.definida@1`). Situação: em revisão,
+entra no `main` com os branches da T-0214.
+
+| Contrato | Dono | Mudança | Compatibilidade / situação |
+|---|---|---|---|
+| `core.hierarquia_do_usuario@1` (consulta, `contracts/hierarquia-superior.ts`) | core | entrada `{ usuario_id }`; saída strict `{ usuario_id, cargo (nulo), superior_id, supervisor_id, gerente_id }` (nulos possíveis; usuário inexistente = tudo nulo, nunca erro) | nova; **obrigatória** para o Vendedor (`usaConsultas`), na transação do pedido novo (fotografia, RN-CORE-88) |
+| `vendedor.fotografia_do_pedido@1` (consulta, `modules/vendedor/contracts/fotografia-do-pedido.ts`) | vendedor | entrada `{ pedido_uuid }`; saída strict `{ encontrado, vendedor_id, supervisor_id, gerente_id }` (pedido inexistente ou de outro tenant = `encontrado: false`) | nova; **opcional** para o Core (`usaConsultasOpcionais`, ADR 0019; espelho mínimo em `consumidores-erp-nota.ts`, sem ciclo): a nota do ERP copia o trio do pedido (H3) |
+| entidade de sync `usuario_hierarquia` (`UsuarioHierarquiaSyncSchema`) | core | pull só, escopo `usuarios`: `{ id (= usuario), updated_at, deleted_at, external_id, superior_id, gerente_id }`, da `core.v_usuario_hierarquia` | nova; `usuario` **não** muda (o `UsuarioSyncSchema` é estrito); o APK v1.0.45 não pede a entidade nova |
+| `UsuarioItemSchema`, `CriarUsuarioRequestSchema`, `EditarUsuarioRequestSchema`, `UsuarioListaQuerySchema` (`contracts/usuarios.ts`) | core | `superior_id` (o gravado), `acessa_sistema`, `gerente_nome`, `subordinados`; filtros `acessa_sistema` e `sem_superior`; `supervisor_id`/`gerente_id` no corpo aceitos só na v1.0.46 (traduzidos para `superior_id`) | aditivo; só o BKO usa, sai no mesmo deploy da API |
+| `PUT /v1/core/usuarios/:id/acesso` (`usuario.editar`), `GET /v1/core/usuarios/superiores-possiveis` (`usuario.ver`) | core | RN-CORE-85 e RN-CORE-83; 422 com `codigo` = RN e `detalhes.erro` | novas, superfície BKO |
+| `POST /v1/core/carteira/movimentos` e `/previa` (`carteira.editar`), `GET /v1/core/carteira/movimentos` (`carteira.ver`) | core | `OperacaoCarteiraSchema` (transferir, acrescentar, retirar; `id` gerado no BKO = idempotência; ≤ 5.000 clientes); histórico paginado por cursor | novas, superfície BKO; RN-CORE-86/87/90 |
+| `GET\|PUT /v1/core/empresa/cadastro` (`acesso.portal`) | core | dados cadastrais da empresa no BKO (funções `plataforma.dados_da_empresa_atual`/`gravar_dados_da_empresa_atual`, migração 0116); CNPJ imutável | novas, superfície BKO (D8) |
+| Hub `VendedorPayload` (`modules/integracao/contracts/entidades.ts`), `integracao.vendedor.atualizado@1` | integracao | `supervisor_external_id?` e `gerente_external_id?` (`ExternalId.nullish()`: ausente = não altera, `null` = limpa); referência fraca, fora de `referenciasDoRegistro` | aditivo no v1, mesma versão do evento; Conector e kit antigos seguem válidos; a regra é do Core (`decidirHierarquiaDoErp`); o vendedor novo da carga nasce com `acessa_sistema = false` |

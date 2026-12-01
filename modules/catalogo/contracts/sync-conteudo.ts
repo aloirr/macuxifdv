@@ -5,6 +5,8 @@
  * Colunas do banco em snake_case, instantes ISO UTC com microssegundos, `deleted_at` preenchido quando removida.
  */
 import { z } from 'zod';
+import { LIMITE_ARQUIVO_BYTES, LIMITES_ZIP_TETO } from '@macuxi/platform-sdk';
+import { FOTO_LOTE_ORDEM_MAX } from './fotos-lote';
 
 const Base = {
   id: z.string().uuid(),
@@ -48,6 +50,29 @@ export const MiniaturaProdutoSchema = z.object({
 });
 export type MiniaturaProduto = z.infer<typeof MiniaturaProdutoSchema>;
 
+/** RN-CAT-23: fotos por produto (o mesmo teto da ordem do lote, RN-CAT-14). */
+export const FOTOS_PRODUTO_MAX = FOTO_LOTE_ORDEM_MAX;
+/** Envio pelo BKO (galeria): o limite de upload da plataforma (`PUT /v1/arquivos/:id`), uma fonte só. */
+export const BYTES_MAX_ENVIO_FOTO_PRODUTO = LIMITE_ARQUIVO_BYTES;
+/** `bytes_max` do pull: o maior arquivo que a guarda pode ter para foto de produto, isto é, o teto da foto do lote por ZIP (RN-CAT-14), uma fonte só. O aparelho baixa a foto inteira até aqui. */
+export const BYTES_MAX_FOTO_PRODUTO = LIMITES_ZIP_TETO.bytesEntradaMax;
+
+/**
+ * Uma foto da galeria no pull (T-0205, RN-CAT-23): só a referência; o aparelho baixa sob demanda.
+ * `versao` muda só quando a FOTO muda (outra mídia), nunca ao reordenar: reordenar não baixa nada de novo.
+ */
+export const FotoGaleriaSyncSchema = z.object({
+  midia_id: z.string().uuid(),
+  ordem: z.number().int().min(1).max(FOTOS_PRODUTO_MAX),
+  /** Miniatura 320 px (mesmo contrato da miniatura da principal; mesma regra de url). */
+  miniatura: MiniaturaProdutoSchema,
+  /** Foto inteira: `/v1/arquivos/<id>` (autenticada) ou https externa. */
+  url: z.string().min(1).max(2000).refine((u) => u.startsWith('/v1/arquivos/') || u.startsWith('https://'), 'url deve ser /v1/arquivos/<id> ou https'),
+  bytes_max: z.number().int().positive().max(BYTES_MAX_FOTO_PRODUTO),
+  versao: z.string().min(1).max(64),
+});
+export type FotoGaleriaSync = z.infer<typeof FotoGaleriaSyncSchema>;
+
 /** Conteúdo comercial da ficha (BKO, RF-CAT-07): texto, argumentos de venda, FAQ e destaque de campanha. */
 export const ProdutoConteudoSyncSchema = z.object({
   ...Base,
@@ -62,6 +87,13 @@ export const ProdutoConteudoSyncSchema = z.object({
   etiquetas: z.array(z.string().max(20)).max(4).optional(),
   /** Miniatura da foto principal (T-0097). Aditivo: ausente em APK/linha antiga; fora do teto vira null e não derruba a linha. */
   miniatura: MiniaturaProdutoSchema.nullish().catch(null),
+  /** RN-CAT-23 (T-0205): galeria na ordem. Aditivo: ausente em servidor antigo. Foto inválida é descartada (a linha e as outras seguem); lista acima do teto vira null. */
+  fotos: z
+    .array(FotoGaleriaSyncSchema.nullable().catch(null))
+    .max(FOTOS_PRODUTO_MAX)
+    .transform((l) => l.filter((f): f is FotoGaleriaSync => f !== null))
+    .nullish()
+    .catch(null),
 });
 export type ProdutoConteudoSync = z.infer<typeof ProdutoConteudoSyncSchema>;
 

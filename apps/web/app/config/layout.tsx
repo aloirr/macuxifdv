@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
+import { ClienteVaiAoBko } from '@/components/portal/cliente-no-bko';
+
 export const metadata: Metadata = { title: { default: 'Portal de implantação', template: '%s · Portal de implantação Macuxi' }, robots: { index: false, follow: false } };
 
 /**
@@ -10,8 +12,9 @@ export const metadata: Metadata = { title: { default: 'Portal de implantação',
  * chegar aqui.
  * Renderização sempre na requisição (`connection`): a CSP do portal leva um nonce novo por requisição, e o Next só põe o nonce
  * nos scripts de página dinâmica (a estática, gerada no build, sairia sem nonce e a CSP bloquearia tudo).
+ * T-0214: o portal é só do time Macuxi; o admin do cliente vai ao BKO (`ClienteVaiAoBko`).
  */
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   await connection();
-  return children;
+  return <ClienteVaiAoBko>{children}</ClienteVaiAoBko>;
 }
