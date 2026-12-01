@@ -13,10 +13,9 @@ import type { ClienteBanco, ContextoBase, ContextoConsumo, DefinicaoEvento, Item
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import manifest from '../manifest';
-import { PedidoRetornoErpEvento as RetornoErpConsumido } from '../../integracao/contracts';
+import { CONSULTA_CANCELAMENTO_ERP, PedidoRetornoErpEvento as RetornoErpConsumido } from '@macuxi/integracao/contracts';
 import { entidadePedido } from '../contracts/entidades';
 import { responderFiliais } from './filial-simulada';
-import { CONSULTA_CANCELAMENTO_ERP } from '@macuxi/integracao/contracts';
 import { apiVendedor } from './index';
 import { rotaCancelarOrcamento, rotaEditarOrcamento } from './orcamentos';
 import { rotaCancelarPedido, rotaListarPedidos, rotaVerPedido } from './pedidos';
