@@ -9,11 +9,11 @@
 import type { ReactNode } from 'react';
 import { rotuloDaConfirmacao, tituloDaConfirmacao, type AcaoDeExclusao } from './confirmar-exclusao';
 import { tituloDoVazio } from './lista-cadastro';
-import { ROTULO_ACOES } from './acoes-cadastro';
-import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
+import { formaDoRodape, ROTULO_ACOES } from './acoes-cadastro';
+import { AcaoEscrita, MenuAcoes, ordenarAcoes, type AcaoDoMenu } from './menu-acoes';
 import { ConfirmarPerigo, useAvisoAcimaDoRodape } from './overlay';
 import { CLASSE_RESERVA_DO_RODAPE, classesDoRodapeFixo, ROTULO_NOVO, ROTULO_RODAPE, type PosicaoDoRodape } from './rodape-fixo';
-import { TabelaDados, type PropsTabelaDados } from './tabela-dados-componente';
+import { TabelaDados, temColunaDeAcoes, type PropsTabelaDados } from './tabela-dados-componente';
 import { Button, CampoBusca, EstadoVazio, FilterBar, LoadingBlock, PageHeader } from './ui';
 
 /* ---------- rodapé fixo ---------- */
@@ -49,19 +49,31 @@ export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO
 }
 
 export interface PropsRodapeCadastro {
-  /** Ações da página (Exportar CSV, Atualizar...): 1 escrita, 2 ou mais no "Ações ▾". */
+  /** Ações da página (Exportar CSV, Atualizar...), pela regra P4b (`formaDoRodape`): até 3 escritas, mais de 3 no "Ações ▾". */
   acoes?: readonly AcaoDoMenu[];
   /** "+ Novo" (Azul noite, o único principal da tela). Sem `novo`, só as ações (ex.: Catálogo, o produto nasce no ERP). */
   novo?: { aoClicar: () => void; rotulo?: string; desligado?: boolean; testId?: string };
+  /**
+   * As linhas da tabela da página têm "Ações ▾"? Aí 2 e 3 ações de página também vão no "Ações ▾" (P4b). A `ListaCadastro`
+   * preenche sozinha; quem monta o rodapé à parte passa quando a tabela tem ação por linha.
+   */
+  linhasComAcoes?: boolean;
   testId?: string;
 }
 
-/** O rodapé fixo da lista de cadastro: "Ações ▾" (ou a ação escrita) e, à direita, o "+ Novo". */
-export function RodapeCadastro({ acoes = [], novo, testId = 'cadastro.rodape' }: PropsRodapeCadastro) {
-  if (acoes.length === 0 && !novo) return null;
+/**
+ * O rodapé fixo da página: as ações e, à direita, o "+ Novo". Regra P4b (dono do produto, 01/12/2026): até 3 ações de página
+ * e nenhuma ação por linha, os botões lado a lado; "Ações ▾" só com mais de 3 (ou com 2 e 3 quando as linhas têm ação).
+ */
+export function RodapeCadastro({ acoes = [], novo, linhasComAcoes = false, testId = 'cadastro.rodape' }: PropsRodapeCadastro) {
+  const forma = formaDoRodape(acoes.length, linhasComAcoes);
+  if (forma === 'nada' && !novo) return null;
+  const sozinha = acoes.length === 1;
   return (
     <RodapeFixo testId={testId}>
-      <MenuAcoes acoes={acoes} variante="rodape" rotulo={ROTULO_ACOES} testId={`${testId}.acoes`} />
+      {forma === 'menu' && <MenuAcoes acoes={acoes} variante="rodape" rotulo={ROTULO_ACOES} testId={`${testId}.acoes`} />}
+      {forma === 'botoes' &&
+        ordenarAcoes(acoes).map((a) => <AcaoEscrita key={a.id} acao={a} variante="rodape" testId={sozinha ? `${testId}.acoes` : `${testId}.acoes.${a.id}`} />)}
       {novo && (
         <Button variant="primary" onClick={novo.aoClicar} disabled={novo.desligado} data-testid={novo.testId ?? `${testId}.novo`} className="max-md:h-11">
           {novo.rotulo ?? ROTULO_NOVO}
@@ -82,7 +94,7 @@ export interface PropsListaCadastro<T> {
   busca?: { rotulo: string; valor: string; aoMudar: (valor: string) => void; testId?: string };
   /** Outros filtros, depois da busca (`SelectField`, `TextField`). */
   filtros?: ReactNode;
-  /** A `TabelaDados` (cadastro: `acaoPrincipal`, `acoesExtras`, `resumo`). O `vazio` vem de `vazio`/`vazioComFiltro`. */
+  /** A `TabelaDados` (colunas presas, `acaoPrincipal`, `acoes`). O `vazio` vem de `vazio`/`vazioComFiltro`. */
   tabela: Omit<PropsTabelaDados<T>, 'vazio'>;
   /** Título do vazio sem nenhum registro: "Nenhuma transportadora cadastrada". */
   vazio: string;
@@ -91,7 +103,7 @@ export interface PropsListaCadastro<T> {
   /** Há busca ou filtro ativo (escolhe o título do vazio). */
   filtrado?: boolean;
   carregando?: boolean;
-  /** O rodapé fixo da página (ações e "+ Novo"). */
+  /** O rodapé fixo da página (ações e "+ Novo"); a P4b olha se a `tabela` tem ação por linha. */
   rodape?: PropsRodapeCadastro;
   testId?: string;
 }
@@ -113,7 +125,7 @@ export function ListaCadastro<T>({ titulo, subtitulo, topo, busca, filtros, tabe
       ) : (
         <TabelaDados<T> {...tabela} vazio={<EstadoVazio titulo={tituloDoVazio(filtrado, vazio, vazioComFiltro)} testId={`${testId}.vazio`} />} />
       )}
-      {rodape && <RodapeCadastro {...rodape} testId={`${testId}.rodape`} />}
+      {rodape && <RodapeCadastro linhasComAcoes={temColunaDeAcoes(tabela)} {...rodape} testId={`${testId}.rodape`} />}
     </div>
   );
 }

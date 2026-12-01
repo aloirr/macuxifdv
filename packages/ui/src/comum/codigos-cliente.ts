@@ -45,3 +45,14 @@ export function leituraDosCodigos(codigos: CodigosDoCliente | null | undefined, 
   if (resto?.trim()) itens.push(resto.trim());
   return itens.join(', ');
 }
+
+/**
+ * T-0224, item 4: em tabela, os códigos vão em duas colunas, Cód. ERP | Cód. FDV, sem a sigla na célula e sem o " · ".
+ * Fora de tabela (cartão, cabeçalho do cliente), continua `textoDosCodigos`.
+ */
+export const TITULOS_DOS_CODIGOS = { erp: 'Cód. ERP', fdv: 'Cód. FDV' } as const;
+
+/** Valor da célula da coluna do código: o código, ou "—" quando falta. */
+export function codigoNaColuna(codigos: CodigosDoCliente | null | undefined, sigla: 'erp' | 'fdv'): string {
+  return codigos?.[sigla]?.trim() || '—';
+}

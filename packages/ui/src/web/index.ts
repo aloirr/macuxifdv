@@ -20,6 +20,8 @@ export * from './historico';
 // Revisão do BKO (docs/design/telas/bko-revisao.md): tabela sem rolagem lateral, menu "⋯", mapa único dos módulos
 export * from './tabela-dados';
 export * from './tabela-dados-componente';
+// T-0224 (item 4): quadro que rola de lado com colunas presas (RolagemDaTabela)
+export * from './rolagem-da-tabela';
 export * from './menu-acoes';
 export * from './modulos';
 // MC-0042: módulos adicionais do plano (nome e ícone)

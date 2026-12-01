@@ -1,25 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu } from './acoes-cadastro';
+import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, formaDoRodape, LIMITE_ACOES_LADO_A_LADO, varianteDoMenu } from './acoes-cadastro';
 import { AcaoEscrita } from './menu-acoes';
 
 const lista = (c: string) => c.split(/\s+/);
 
-// T-0213, F10 (manual da marca §4.3): "Ações ▾" só com 2 ações ou mais; com 1, a ação escrita.
+// T-0213, F10 (manual da marca §4.3) e T-0224, item 14 (decisão 13): na linha, "Ações ▾" sempre; no rodapé, 1 ação escrita.
 describe('formaDoMenu', () => {
   it('sem ação, nada', () => {
     expect(formaDoMenu(0, 'linha')).toBe('nada');
     expect(formaDoMenu(0)).toBe('nada');
   });
-  it('linha e rodapé: 1 ação escrita, 2 ou mais no menu', () => {
-    for (const v of ['linha', 'rodape'] as const) {
-      expect(formaDoMenu(1, v)).toBe('escrita');
-      expect(formaDoMenu(2, v)).toBe('menu');
-      expect(formaDoMenu(5, v)).toBe('menu');
-    }
+  it('linha: "Ações ▾" mesmo com 1 ação só (decisão 13)', () => {
+    for (const n of [1, 2, 5]) expect(formaDoMenu(n, 'linha')).toBe('menu');
   });
-  it('o "⋯" de antes (icone, o padrão) continua menu mesmo com 1 ação: nada muda para quem já usa', () => {
+  it('rodapé: 1 ação escrita, 2 ou mais no menu', () => {
+    expect(formaDoMenu(1, 'rodape')).toBe('escrita');
+    expect(formaDoMenu(2, 'rodape')).toBe('menu');
+  });
+  it('o "⋯" saiu: sem variante e com `icone` (alias da migração) é a linha', () => {
+    expect(varianteDoMenu()).toBe('linha');
+    expect(varianteDoMenu('icone')).toBe('linha');
+    expect(varianteDoMenu('rodape')).toBe('rodape');
     expect(formaDoMenu(1)).toBe('menu');
     expect(formaDoMenu(1, 'icone')).toBe('menu');
+  });
+});
+
+// Regra P4b (dono do produto, 01/12/2026, "P4b sim"; vale ERP e FDV).
+describe('formaDoRodape (P4b)', () => {
+  it('até 3 ações de página e nenhuma ação por linha: botões lado a lado, sem "Ações ▾"', () => {
+    for (const n of [1, 2, 3]) expect(formaDoRodape(n)).toBe('botoes');
+    expect(LIMITE_ACOES_LADO_A_LADO).toBe(3);
+  });
+  it('"Ações ▾" no rodapé só com mais de 3', () => {
+    expect(formaDoRodape(4)).toBe('menu');
+    expect(formaDoRodape(4, true)).toBe('menu');
+  });
+  it('com ação por linha: 1 escrita (F10), 2 e 3 no "Ações ▾"', () => {
+    expect(formaDoRodape(1, true)).toBe('botoes');
+    expect(formaDoRodape(2, true)).toBe('menu');
+    expect(formaDoRodape(3, true)).toBe('menu');
+  });
+  it('sem ação, nada', () => {
+    expect(formaDoRodape(0)).toBe('nada');
+    expect(formaDoRodape(0, true)).toBe('nada');
   });
 });
 

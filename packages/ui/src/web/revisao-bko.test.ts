@@ -32,7 +32,7 @@ describe('nomeLegivel: nome todo em maiúsculas vira nome próprio', () => {
   });
 });
 
-describe('Menu "⋯"', () => {
+describe('Menu "Ações ▾"', () => {
   it('setas andam com volta nas pontas e pulam o desligado; Home/End vão às pontas; outra tecla não anda', () => {
     const d = [false, true, false];
     expect(indiceNoMenu('ArrowDown', 0, d)).toBe(2);
