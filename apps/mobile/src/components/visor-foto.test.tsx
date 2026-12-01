@@ -20,6 +20,7 @@ type Props = {
   onLayout?: (e: unknown) => void;
   accessibilityRole?: string;
   style?: unknown;
+  onAccessibilityAction?: (e: unknown) => void;
 };
 type Config = Record<string, (e: unknown) => unknown>;
 
@@ -32,13 +33,16 @@ const sim = vi.hoisted(() => ({
   layouts: {} as Record<string, (e: unknown) => void>,
   voltar: [] as (() => boolean)[],
   removidos: 0,
+  acoes: {} as Record<string, (e: unknown) => void>,
+  configs: [] as Config[],
 }));
 
 vi.mock('react-native', async () => {
   const { createElement } = await import('react');
   const host = (tag: string) =>
-    function Host({ children, testID, accessibilityLabel, onPress, onLayout, accessibilityRole, style }: Props) {
+    function Host({ children, testID, accessibilityLabel, onPress, onLayout, accessibilityRole, style, onAccessibilityAction }: Props) {
       if (testID === 'visor-foto-fechar' && onPress) sim.fechar = onPress;
+      if (testID && onAccessibilityAction) sim.acoes[testID] = onAccessibilityAction;
       if (testID === 'visor-foto-area' && onLayout) sim.layout = onLayout;
       if (testID && onPress) sim.toques[testID] = onPress;
       if (testID && onLayout) sim.layouts[testID] = onLayout;
@@ -83,6 +87,7 @@ vi.mock('react-native', async () => {
     PanResponder: {
       create: (c: Config) => {
         sim.config = c;
+        sim.configs.push(c);
         return { panHandlers: {} };
       },
     },
@@ -151,6 +156,8 @@ beforeEach(() => {
   sim.layouts = {};
   sim.voltar = [];
   sim.removidos = 0;
+  sim.acoes = {};
+  sim.configs = [];
 });
 
 describe('VisorDeFoto — estados', () => {
@@ -328,5 +335,96 @@ describe('VisorDeFoto — uma foto só e o ⋮ "Trocar foto" (T-0200)', () => {
     expect(aoFechar).toHaveBeenCalledTimes(1);
     desligar();
     expect(sim.removidos).toBe(1);
+  });
+});
+
+describe('VisorDeFoto — galeria (T-0205)', () => {
+  function comGaleria(estado: EstadoVisor, indice = 1, total = 5) {
+    const aoMudar = vi.fn();
+    const html = renderToStaticMarkup(
+      createElement(VisorDeFoto, { titulo: 'Travex', subtitulo: 'PAF.1434', estado, aoFechar: () => undefined, galeria: { indice, total, aoMudar } }),
+    );
+    return { html, aoMudar };
+  }
+
+  it('topo só com ✕ e "n de N" (sem título, subtítulo nem setas)', () => {
+    const { html } = comGaleria({ tipo: 'ok', uri: 'file:///cache/b.foto' });
+    expect(html).toContain('aria-label="Fechar"');
+    expect(html).toMatch(/data-testid="visor-foto-contador" role="adjustable">2 de 5</);
+    expect(html).not.toContain('Travex');
+    expect(html).not.toContain('PAF.1434');
+    expect(html).not.toContain('Foto anterior');
+    expect(html).not.toContain('Próxima foto');
+  });
+
+  it('deslizar um dedo na foto inteira para a esquerda vai à próxima; para a direita, à anterior; a foto acompanha o dedo', () => {
+    const { aoMudar } = comGaleria({ tipo: 'ok', uri: 'file:///cache/b.foto' });
+    sim.layout?.({ nativeEvent: { layout: { width: 400, height: 600 } } });
+    const c = sim.config!;
+    c.onPanResponderGrant!(ev([[300, 300]]));
+    c.onPanResponderMove!(ev([[150, 310]]));
+    expect(zoom().x).toBe(-150);
+    c.onPanResponderRelease!(ev([], [150, 310]));
+    expect(aoMudar).toHaveBeenLastCalledWith(2);
+    expect(zoom()).toEqual({ escala: 1, x: 0, y: 0 });
+    c.onPanResponderGrant!(ev([[100, 300]]));
+    c.onPanResponderMove!(ev([[250, 300]]));
+    c.onPanResponderRelease!(ev([], [250, 300]));
+    expect(aoMudar).toHaveBeenLastCalledWith(0);
+    expect(aoMudar).toHaveBeenCalledTimes(2);
+  });
+
+  it('pinça e arraste com a foto aproximada não trocam a foto', () => {
+    const { aoMudar } = comGaleria({ tipo: 'ok', uri: 'file:///cache/b.foto' });
+    sim.layout?.({ nativeEvent: { layout: { width: 400, height: 600 } } });
+    const c = sim.config!;
+    c.onPanResponderGrant!(
+      ev([
+        [100, 300],
+        [200, 300],
+      ]),
+    );
+    c.onPanResponderMove!(
+      ev([
+        [50, 300],
+        [250, 300],
+      ]),
+    );
+    c.onPanResponderRelease!(ev([], [250, 300]));
+    c.onPanResponderGrant!(ev([[300, 300]]));
+    c.onPanResponderMove!(ev([[100, 300]]));
+    c.onPanResponderRelease!(ev([], [100, 300]));
+    expect(zoom().escala).toBe(2);
+    expect(aoMudar).not.toHaveBeenCalled();
+  });
+
+  it('"Sem internet" na foto de rede: a mensagem, e deslizar ainda passa a foto', () => {
+    const { html, aoMudar } = comGaleria({ tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO }, 0, 3);
+    expect(html).toContain('Sem internet');
+    expect(html).toContain('1 de 3');
+    sim.layouts['visor-foto-deslizavel']!({ nativeEvent: { layout: { width: 400, height: 600 } } });
+    const c = sim.config!;
+    c.onPanResponderGrant!(ev([], [300, 300]));
+    c.onPanResponderRelease!(ev([], [100, 300]));
+    expect(aoMudar).toHaveBeenCalledWith(1);
+  });
+
+  it('leitor de tela: o contador é ajustável e para nas pontas', () => {
+    const { aoMudar } = comGaleria({ tipo: 'ok', uri: 'file:///cache/e.foto' }, 4, 5);
+    const acao = sim.acoes['visor-foto-contador']!;
+    acao({ nativeEvent: { actionName: 'increment' } });
+    expect(aoMudar).not.toHaveBeenCalled();
+    acao({ nativeEvent: { actionName: 'decrement' } });
+    expect(aoMudar).toHaveBeenCalledWith(3);
+  });
+
+  it('sem galeria, um dedo na foto inteira não move nem troca (como hoje)', () => {
+    render({ tipo: 'ok', uri: 'file:///fotos/a.jpg' });
+    const c = sim.config!;
+    c.onPanResponderGrant!(ev([[300, 300]]));
+    c.onPanResponderMove!(ev([[100, 300]]));
+    c.onPanResponderRelease!(ev([], [100, 300]));
+    expect(zoom()).toEqual({ escala: 1, x: 0, y: 0 });
+    expect(render({ tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO })).not.toContain('visor-foto-deslizavel');
   });
 });

@@ -9,11 +9,14 @@
  *   em memória, com sinal) — a regra da foto do PDV (`lib/foto-pdv.ts`, T-0147);
  * - `uri`: endereço que o módulo já resolveu (ex.: `catalogo.foto_produto@1` devolve o `file://` do cache do shell).
  *   Local (`file://`, `content://`) abre sem sinal; `http(s)://` precisa de sinal.
- * Título e subtítulo chegam já formatados pelo módulo (datas no fuso do tenant). O visor mostra uma foto só, sem contador
- * nem setas (T-0200, simulação 03). Com `trocar` (foto do cliente, RN-CORE-81), o ⋮ "Trocar foto" envia uma nova do mesmo
- * tipo pelo Core.
+ * Título e subtítulo chegam já formatados pelo módulo (datas no fuso do tenant). Sem `galeria`, o visor mostra uma foto só,
+ * sem contador nem setas (T-0200, simulação 03). Com `trocar` (foto do cliente, RN-CORE-81), o ⋮ "Trocar foto" envia uma
+ * nova do mesmo tipo pelo Core.
+ * T-0205 (simulação aprovada em 30/11/2026, docs/design/galeria-produto-v1045.md): com `galeria` válida (`galeriaDoPedido`
+ * do SDK e todo endereço aceito), deslizar troca a foto e o topo traz só o ✕ e "n de N" (sem título, subtítulo nem setas).
+ * Galeria inválida: abre só o `uri`, como sem galeria.
  */
-import type { PedidoAbrirFoto } from '@macuxi/platform-sdk';
+import { galeriaDoPedido, type PedidoAbrirFoto } from '@macuxi/platform-sdk';
 
 import { nomeArquivoFoto } from './foto';
 import { pedidoDaRota, TEXTO_SEM_SINAL_FOTO } from './foto-pdv';
@@ -70,6 +73,15 @@ function paramsDaTroca(t: PedidoAbrirFoto['trocar']): Record<string, string> {
   return v ? { trocar_cliente: v.cliente_id, trocar_tipo: v.foto_tipo_id, trocar_nome: v.nome_cliente } : {};
 }
 
+export type GaleriaDoVisor = NonNullable<PedidoAbrirFoto['galeria']>;
+
+/** T-0205: a galeria que o visor usa — a regra do SDK (`galeriaDoPedido`) e todo endereço aceito pelo visor; senão `null`. */
+export function galeriaValida(p: PedidoAbrirFoto): GaleriaDoVisor | null {
+  if (p.arquivo_id !== undefined) return null;
+  const g = galeriaDoPedido(p);
+  return g && g.uris.every(uriAceita) ? { uris: [...g.uris], indice: g.indice } : null;
+}
+
 /** Rota do visor para o pedido do módulo; lança se a fonte for inválida (arquivo que não é UUID, endereço recusado). */
 export function rotaDoVisor(p: PedidoAbrirFoto): {
   pathname: typeof ROTA_VISOR_FOTO;
@@ -80,7 +92,25 @@ export function rotaDoVisor(p: PedidoAbrirFoto): {
     return { pathname: ROTA_VISOR_FOTO, params: { arquivo: p.arquivo_id.toLowerCase(), ...extras(p), ...paramsDaTroca(p.trocar) } };
   }
   if (p.uri === undefined || !uriAceita(p.uri)) throw new Error('Endereço de foto recusado pelo visor');
+  const g = galeriaValida(p);
+  if (g) {
+    // T-0205: com galeria, o topo é só ✕ e "n de N": título e subtítulo não vão
+    return { pathname: ROTA_VISOR_FOTO, params: { uri: p.uri, galeria: JSON.stringify(g.uris), indice: String(g.indice), ...paramsDaTroca(p.trocar) } };
+  }
   return { pathname: ROTA_VISOR_FOTO, params: { uri: p.uri, ...extras(p), ...paramsDaTroca(p.trocar) } };
+}
+
+/** T-0205: a galeria que veio na rota (lista em JSON e o índice); `null` = ausente ou inválida (o visor abre só o `uri`). */
+function galeriaDaRota(uri: string, galeria: string | undefined, indice: string | undefined): GaleriaDoVisor | null {
+  if (galeria === undefined || indice === undefined || !/^\d{1,2}$/.test(indice)) return null;
+  let uris: unknown;
+  try {
+    uris = JSON.parse(galeria);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(uris) || !uris.every((u): u is string => typeof u === 'string')) return null;
+  return galeriaValida({ uri, galeria: { uris, indice: Number(indice) } });
 }
 
 function um(v: string | string[] | undefined): string | undefined {
@@ -97,7 +127,37 @@ export function pedidoDoVisor(params: Record<string, string | string[] | undefin
   }
   const uri = um(params.uri);
   if (!uri || !uriAceita(uri)) return null;
+  const galeria = galeriaDaRota(uri, um(params.galeria), um(params.indice));
+  if (galeria) return { uri, galeria, ...comTroca };
   return { uri, ...extras({ titulo: um(params.titulo), subtitulo: um(params.subtitulo) }), ...comTroca };
+}
+
+/** T-0205: o contador do topo, "n de N" (n começa em 1). */
+export function textoContador(indice: number, total: number): string {
+  return `${indice + 1} de ${total}`;
+}
+
+/** T-0205: rótulos acessíveis de passar a foto (o gesto de deslizar não é alcançável pelo leitor de tela). */
+export const ROTULO_FOTO_ANTERIOR = 'Foto anterior';
+export const ROTULO_PROXIMA_FOTO = 'Próxima foto';
+/** Deslize mínimo para trocar a foto: o maior entre este valor e a fração da largura da área. */
+export const DESLIZE_MIN_PX = 48;
+export const DESLIZE_FRACAO_LARGURA = 0.15;
+
+/** T-0205: índice depois de ir `passo` fotos (−1 anterior, +1 próxima); nas pontas fica onde está (sem volta ao início). */
+export function indiceVizinho(indice: number, total: number, passo: number): number {
+  const novo = indice + passo;
+  return novo >= 0 && novo < total ? novo : indice;
+}
+
+/**
+ * T-0205: o deslize de um dedo na foto inteira troca a foto quando é mais horizontal que vertical e passa do mínimo
+ * (`DESLIZE_MIN_PX` ou `DESLIZE_FRACAO_LARGURA` da área). Para a esquerda (dx < 0) vai à próxima; para a direita, à anterior.
+ */
+export function indiceDoDeslize(indice: number, total: number, d: Ponto, largura: number): number {
+  const minimo = Math.max(DESLIZE_MIN_PX, DESLIZE_FRACAO_LARGURA * Math.max(largura, 0));
+  if (Math.abs(d.x) < minimo || Math.abs(d.x) <= Math.abs(d.y)) return indice;
+  return indiceVizinho(indice, total, d.x < 0 ? 1 : -1);
 }
 
 export type EstadoVisor =
