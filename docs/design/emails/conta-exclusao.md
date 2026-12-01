@@ -39,32 +39,32 @@ outro e-mail com a decisão" (funcionamento) e o link do app (não há o que faz
 | Parte | Texto |
 |---|---|
 | Assunto | **Pedido de exclusão da sua conta recusado** |
-| Prévia | Sua conta continua ativa. Motivo… |
+| Prévia | Sua conta continua ativa. Dúvidas sobre o motivo… |
 | Título | **Sua conta continua ativa** |
-| Contexto | O administrador da {empresa_nome} recusou a exclusão. Dúvidas sobre o motivo: fale com ele. |
+| Contexto | Dúvidas sobre o motivo: fale com o administrador da {empresa_nome}. |
 | Bloco | rótulo **Motivo** (13/18 `#5B6673`) e o `{motivo}` em 15/22 grafite, fonte do texto (não mono), com as quebras de linha mantidas |
 | Botão | — |
 | Rodapé | igual |
 
 - O `{motivo}` é o texto do administrador como ele escreveu (10 a 500 letras), escapado (`escaparHtml`). Nunca vai para o assunto
   nem para log.
-- Fora: "Você pode pedir de novo" (está no app e na página pública, o pedido continua disponível) e "Olá, {nome}".
+- Fora: "O administrador da {empresa_nome} recusou a exclusão" (o assunto já diz; RD-4018), "Você pode pedir de novo" (está no app e na página pública, o pedido continua disponível) e "Olá, {nome}".
 
 ### 1.3 `conta_exclusao_executada`
 
 | Parte | Texto |
 |---|---|
 | Assunto | **Sua conta no Macuxi foi excluída** |
-| Prévia | A {empresa_nome} apagou os seus dados pessoais… |
-| Título | **Seus dados pessoais foram apagados** |
-| Contexto | A {empresa_nome} excluiu a sua conta no Macuxi. |
-| Bloco | **Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.** (14/20 `#4A5562`, sem rótulo) |
+| Prévia | A {empresa_nome} apagou os seus dados pessoais. Pedidos, visitas… |
+| Título | **A {empresa_nome} apagou os seus dados pessoais** |
+| Contexto | Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você. |
+| Bloco | — |
 | Botão | — |
 | Rodapé | igual |
 
-- A frase do bloco é **a mesma** das telas (app, BKO e página pública; ver [`../loja-play/revisao-ux-T-0221.md`](../loja-play/revisao-ux-T-0221.md) §1). Uma frase, um texto: muda num lugar só.
+- A frase do contexto é a `FRASE_GUARDA_LEGAL_CONTA` (SDK), **a mesma** das telas (app, BKO e página pública; ver [`../loja-play/revisao-ux-T-0221.md`](../loja-play/revisao-ux-T-0221.md) §1). Uma frase, um texto: muda num lugar só.
 - Sem nome do usuário (no `To:` também não: a conta já foi anonimizada; o `To:` leva só o endereço).
-- Fora: "Você não consegue mais entrar" (consequência que o título já cobre), a lista do que foi apagado item a item (o título
+- Fora: "A {empresa_nome} excluiu a sua conta no Macuxi" (o assunto já diz; RD-4018), "Você não consegue mais entrar" (consequência que o título já cobre), a lista do que foi apagado item a item (o título
   resume; a lista está na página pública e no app, onde a pessoa decide) e qualquer link para entrar.
 
 ## 2. Versão só texto (`text/plain`, mesma ordem)
@@ -81,7 +81,7 @@ Equipe Macuxi FDV · Boa Vista, RR · macuxifdv.com.br
 ```
 Sua conta continua ativa
 
-O administrador da Distribuidora Exemplo recusou a exclusão. Dúvidas sobre o motivo: fale com ele.
+Dúvidas sobre o motivo: fale com o administrador da Distribuidora Exemplo.
 
 Motivo
 Há pedidos seus em aberto. Fale comigo antes de pedir de novo.
@@ -91,9 +91,7 @@ Equipe Macuxi FDV · Boa Vista, RR · macuxifdv.com.br
 ```
 
 ```
-Seus dados pessoais foram apagados
-
-A Distribuidora Exemplo excluiu a sua conta no Macuxi.
+A Distribuidora Exemplo apagou os seus dados pessoais
 
 Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.
 
