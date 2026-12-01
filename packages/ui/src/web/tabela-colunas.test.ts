@@ -179,6 +179,20 @@ describe('item 14: "Ações ▾" em toda tabela com ação', () => {
     expect(itens.map((i) => [i.rotulo, i.testId])).toEqual([['Abrir', 't.abrir.1']]);
   });
 
+  it('"Ações ▾" alinhado à direita da coluna em toda linha, com ou sem ação escrita (mesma posição; T-0213)', () => {
+    const linhas: Linha[] = [...LINHAS, { id: '3', codigo: 'T003', nome: 'Sem edição', cidade: 'Caracaraí' }];
+    for (const semRolagem of [false, true]) {
+      const a = nos(TabelaDados<Linha>({ colunas: COLUNAS, linhas, chave: (l) => l.id, rotulo: 'Transportadoras', testId: 't', aoAbrir: f, acaoPrincipal: (l) => (l.id === '3' ? null : editar(l)), acoes: excluir, semRolagem }));
+      const celulas = tag(a, 'td').filter((c) => c.props['data-coluna'] === 'acoes');
+      expect(celulas).toHaveLength(3);
+      for (const c of celulas) {
+        const caixa = (c.props.children as No | undefined) ?? undefined;
+        expect(classes(caixa)).toContain('justify-end');
+        expect(classes(caixa)).not.toContain('justify-start');
+      }
+    }
+  });
+
   it('principal sem outra ação: só o "Ações ▾" com ela, sem a forma escrita ao lado', () => {
     const a = arvore({ acaoPrincipal: editar });
     expect(a.some((n) => n.type === AcaoEscrita)).toBe(false);

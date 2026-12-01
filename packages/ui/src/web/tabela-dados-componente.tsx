@@ -166,7 +166,7 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
               ))}
               {comAcoes && (
                 <td data-coluna="acoes" className={cx(td, 'py-1', semRolagem ? 'text-right' : classesDaColunaAcoes(acoesPresas, true))} onClick={(e) => e.stopPropagation()}>
-                  <div className={cx('flex items-center gap-1', semRolagem ? 'justify-end' : 'justify-start')}>
+                  <div className="flex items-center justify-end gap-1">
                     {principal && (
                       <span className="hidden md:inline-flex">
                         <AcaoEscrita acao={principal} variante="linha" nome={nome} />
