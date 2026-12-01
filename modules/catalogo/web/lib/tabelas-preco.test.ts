@@ -22,11 +22,11 @@ const faixa = {
 
 describe('BKO Tabelas de preço: preço da UN e aba Escalonada (RN-VEN-23, RN-VEN-15)', () => {
   it('filtros na URL: aba, tabela, busca e só vigentes ida e volta; padrão = aba Preço da UN', () => {
-    expect(lerFiltrosTabelas('')).toEqual({ aba: 'precos', tabela: '', filial: '', q: '', vigente: false });
-    const f = { aba: 'escalonada' as const, tabela: 'abc', filial: 'f1', q: 'pastilha', vigente: true };
+    expect(lerFiltrosTabelas('')).toEqual({ aba: 'precos', tabela: '', filial: '', q: '', vigente: false, editar: '', novo: false, de: '' });
+    const f = { aba: 'escalonada' as const, tabela: 'abc', filial: 'f1', q: 'pastilha', vigente: true, editar: '', novo: false, de: '' };
     expect(buscaDosFiltrosTabelas(f)).toBe('?aba=escalonada&tabela=abc&filial=f1&q=pastilha&vigente=1');
     expect(lerFiltrosTabelas(buscaDosFiltrosTabelas(f))).toEqual(f);
-    expect(buscaDosFiltrosTabelas({ aba: 'precos', tabela: '', filial: '', q: '', vigente: false })).toBe('');
+    expect(buscaDosFiltrosTabelas({ aba: 'precos', tabela: '', filial: '', q: '', vigente: false, editar: '', novo: false, de: '' })).toBe('');
     expect(lerFiltrosTabelas('?aba=outra').aba).toBe('precos');
   });
 
@@ -84,16 +84,16 @@ describe('BKO Tabelas de preço: preço da UN e aba Escalonada (RN-VEN-23, RN-VE
     expect(textoVigencia(null, null)).toBe('—');
   });
 
-  it('RN-VEN-23: a Situação mostra um selo só, na ordem acima da tabela > inativa > fora da vigência > vigente', () => {
+  it('RN-VEN-23: a Situação mostra um selo só, na exceção: acima da tabela > inativa > fora da vigência; a vigente fica sem selo', () => {
     const base = { mais_cara_que_a_tabela: false, ativo: true, vigente: true };
-    expect(seloDaFaixa(base)).toEqual({ tom: 'success', texto: 'Vigente' });
+    expect(seloDaFaixa(base)).toBeNull();
     expect(seloDaFaixa({ ...base, vigente: false })).toEqual({ tom: 'neutral', texto: 'Fora da vigência' });
     expect(seloDaFaixa({ ...base, ativo: false, vigente: false })).toEqual({ tom: 'neutral', texto: 'Inativa' });
     expect(seloDaFaixa({ mais_cara_que_a_tabela: true, ativo: false, vigente: false })).toEqual({ tom: 'warning', texto: 'Acima da tabela' });
   });
 
   it('RN-VEN-23: "Limpar filtros" aparece com busca e, na Escalonada, com tabela ou vigência; a escolha de tabela do Preço da UN não é filtro', () => {
-    const f = { aba: 'precos' as const, tabela: '', filial: '', q: '', vigente: false };
+    const f = { aba: 'precos' as const, tabela: '', filial: '', q: '', vigente: false, editar: '', novo: false, de: '' };
     expect(filtrosTabelasLigados(f)).toBe(false);
     expect(filtrosTabelasLigados({ ...f, tabela: 't1', filial: 'f1' })).toBe(false);
     expect(filtrosTabelasLigados({ ...f, q: 'pastilha' })).toBe(true);

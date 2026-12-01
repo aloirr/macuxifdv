@@ -7,7 +7,7 @@
  * - Gaveta: CNPJ só leitura; as 11 chaves do `GravarDadosCadastraisEmpresaSchema`, conferidas antes de enviar; o nome fantasia
  *   (uma informação, um lugar: só neste cartão) editável só para o time da Macuxi e gravado à parte, pela rota da marca (T-0182,
  *   `PUT .../marca`), só quando mudou; para o admin do cliente, só leitura; "Trazer dados da Receita Federal" consulta o CNPJ da empresa
- *   e preenche SÓ os campos vazios (`preencherVazios`); nada grava sem o "Salvar". 422 com o erro embaixo de cada campo; outro erro
+ *   e preenche SÓ os campos vazios (`preencherVazios`; o aviso diz quando o endereço veio do CEP); nada grava sem o "Salvar". 422 com o erro embaixo de cada campo; outro erro
  *   no aviso do topo, que recebe o foco (e a rolagem).
  * Regras e textos em `lib/portal-cadastro.ts`. testIDs: empresa-cadastro.*.
  */
@@ -147,7 +147,7 @@ export function GavetaDoCadastro({
       const r = await chamarPortal(ROTAS_PORTAL.cnpj, { metodo: 'POST', corpo: { cnpj: dados.cnpj }, schema: ConsultaCnpjRespostaSchema });
       const p = preencherVazios(form, r);
       setForm(p.formulario);
-      setAviso(p.preenchidos.length > 0 ? { texto: T.preenchidos(p.preenchidos.length), tom: 'success' } : { texto: T.nadaVazio, tom: 'info' });
+      setAviso(p.preenchidos.length > 0 ? { texto: T.preenchidos(p.preenchidos.length, p.peloCep), tom: 'success' } : { texto: T.nadaVazio, tom: 'info' });
     } catch (x) {
       const estado = estadoDoErroCnpj(x);
       setAviso({ texto: (estado && textoDoEstadoCnpj(estado, null)) || mensagemDoErro(x), tom: 'warning' });

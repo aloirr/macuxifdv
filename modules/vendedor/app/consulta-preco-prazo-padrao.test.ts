@@ -20,7 +20,7 @@ const linhasCom = (pct: number | null) => ({
 });
 
 // o Vendedor depende do Core e do Catálogo e usa consultas deles: os dois entram só como donos dessas consultas
-const mCore = defineModule({ id: 'core', versao: '1.0.0', perfis: ['vendedor'], apps: { campo: { abas: [] } }, ofereceConsultas: ['core.cadastro_resumo@1', 'core.filiais@1', 'core.promotor_ve_pedidos@1', 'core.financeiro_cliente@1'], sync: ['cliente'] });
+const mCore = defineModule({ id: 'core', versao: '1.0.0', perfis: ['vendedor'], apps: { campo: { abas: [] } }, ofereceConsultas: ['core.cadastro_resumo@1', 'core.filiais@1', 'core.promotor_ve_pedidos@1', 'core.financeiro_cliente@1', 'core.hierarquia_do_usuario@1'], sync: ['cliente'] });
 const mCatalogo = defineModule({
   id: 'catalogo',
   versao: '1.0.0',

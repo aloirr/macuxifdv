@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { Cents, Id } from '@macuxi/core/contracts';
+import { FOTOS_PRODUTO_MAX } from './sync-conteudo';
 import { ConsultaBusca, InstanteUtc, ItemVitrine, Referencia, ResultadoBusca, Sinonimo } from './busca';
 
 /** Booleano vindo da query (`true`/`false`/`1`/`0`); qualquer outro texto é inválido. */
@@ -191,6 +192,58 @@ export type SalvarDestaque = z.infer<typeof SalvarDestaque>;
 export const SalvarFotoPrincipal = z.object({ arquivo_id: z.string().uuid(), titulo: z.string().trim().min(1).max(120).optional() });
 export type SalvarFotoPrincipal = z.infer<typeof SalvarFotoPrincipal>;
 
+// ---------- BKO: galeria de fotos do produto (T-0205, RN-CAT-23) ----------
+/** Ids de mídia e de arquivo são UUID gerados no cliente: o formato é conferido aqui (400), não no banco. */
+const IdUuid = z.string().uuid();
+export const ParamsFotoProduto = z.object({ id: Id, midia_id: IdUuid });
+export type ParamsFotoProduto = z.infer<typeof ParamsFotoProduto>;
+
+/** Uma foto na lista do BKO, na ordem (a 1ª é a principal). Datas em UTC ISO. */
+export const FotoProdutoBko = z.object({
+  midia_id: Id,
+  ordem: z.number().int().min(1).max(FOTOS_PRODUTO_MAX),
+  principal: z.boolean(),
+  arquivo_id: Id.nullable(),
+  /** Foto inteira (`/v1/arquivos/<id>` ou https externa). */
+  url: z.string().min(1),
+  /** Miniatura 320 px. */
+  url_miniatura: z.string().min(1),
+  titulo: z.string().nullable(),
+  criada_em: z.string().datetime(),
+});
+export type FotoProdutoBko = z.infer<typeof FotoProdutoBko>;
+export const ListaFotosProduto = z.object({
+  fotos: z.array(FotoProdutoBko).max(FOTOS_PRODUTO_MAX),
+  max: z.literal(FOTOS_PRODUTO_MAX),
+});
+export type ListaFotosProduto = z.infer<typeof ListaFotosProduto>;
+
+/** `POST produtos/:id/fotos`: o BKO gera os dois ids (idempotência); os bytes vão depois por `PUT /v1/arquivos/:arquivo_id`. */
+export const AdicionarFotoProduto = z
+  .object({
+    id: IdUuid,
+    arquivo_id: IdUuid,
+    titulo: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+export type AdicionarFotoProduto = z.infer<typeof AdicionarFotoProduto>;
+
+/** `PUT produtos/:id/fotos/ordem`: a lista COMPLETA das fotos vivas, na ordem nova (a 1ª vira a principal). */
+export const OrdenarFotosProduto = z.object({ midia_ids: z.array(IdUuid).min(1).max(FOTOS_PRODUTO_MAX) }).strict();
+export type OrdenarFotosProduto = z.infer<typeof OrdenarFotosProduto>;
+
+/** Códigos de erro da galeria (RN-CAT-23). */
+export const ERROS_GALERIA = {
+  /** 422: o produto já tem `FOTOS_PRODUTO_MAX` fotos. */
+  limite: 'RN-CAT-23',
+  /** 409: a lista do PUT da ordem não é exatamente a das fotos vivas. */
+  desatualizada: 'FOTOS_DESATUALIZADAS',
+  /** 409: o id da mídia já existe com outro produto ou outro arquivo. */
+  idEmUso: 'FOTO_ID_EM_USO',
+  /** 404: a foto não é deste produto. */
+  naoEncontrada: 'FOTO_NAO_ENCONTRADA',
+} as const;
+
 /** Corpo do `PUT /v1/catalogo/produtos/:id/conteudo` (RF-CAT-07): substitui conteúdo e atributos do produto. */
 export const SalvarConteudo = ConteudoProduto.extend({ attributes: z.array(AtributoProduto).max(30).default([]) });
 export type SalvarConteudo = z.infer<typeof SalvarConteudo>;
@@ -292,6 +345,11 @@ export const ROTAS_CATALOGO = {
   destaque: 'produtos/:id/destaque',
   conteudo: 'produtos/:id/conteudo',
   fotoPrincipal: 'produtos/:id/foto-principal',
+  /** T-0205, RN-CAT-23: galeria do produto (GET lista, POST adiciona). */
+  fotosProduto: 'produtos/:id/fotos',
+  /** `PUT` da ordem; o caminho fixo é registrado antes do `:midia_id` (DELETE). */
+  ordemFotosProduto: 'produtos/:id/fotos/ordem',
+  fotoProduto: 'produtos/:id/fotos/:midia_id',
   termosSemResultado: 'termos-sem-resultado',
   cadastroCatalogo: 'produtos/:id/cadastro-catalogo',
   marcasConcorrentes: 'marcas-concorrentes',

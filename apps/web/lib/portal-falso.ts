@@ -98,6 +98,7 @@ import { TEXTOS_SEGREDO } from '@macuxi/ui/web';
 import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_CREDENCIAIS, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
 
 import { CADASTRO_FALSO_M, responderCadastroFalso, zerarCadastroFalso } from './portal-falso-cadastro';
+import { COMUNICADO_FALSO_M, responderComunicadosFalsos, zerarComunicadosFalsos } from './portal-falso-comunicados';
 import { MONITOR_FALSO_M, responderMonitorFalso } from './portal-falso-monitor';
 import { responderZerarFalso, ZERAR_FALSO_M } from './portal-falso-zerar';
 import { fichaExemplo, PLANOS_EXEMPLO } from './portal-planos.fixture';
@@ -932,6 +933,13 @@ async function responderRota(metodo: string, caminhoComQuery: string, corpo: unk
   const mFrase = FRASE_M.exec(caminho);
   if (mFrase) return responderFrases(metodo, decodeURIComponent(mFrase[1] ?? ''), sessao, corpo);
 
+  // ---------- comunicados do sino do BKO (T-0217)
+  const mComunicado = COMUNICADO_FALSO_M.exec(caminho);
+  if (mComunicado) {
+    const ativas = e.empresas.filter((x) => !excluida(x) && x.status === 'ativo').map((x) => x.id);
+    return responderComunicadosFalsos(metodo, mComunicado[1] ? decodeURIComponent(mComunicado[1]) : undefined, { superAdmin: sessao.tipo === 'super_admin', ativas }, corpo);
+  }
+
   // ---------- empresas
   if (rota === `GET ${ROTAS_PORTAL.empresas}`) {
     const vivas = e.empresas.filter((x) => !excluida(x)).map(resumoDaEmpresa);
@@ -1038,13 +1046,6 @@ async function responderRota(metodo: string, caminhoComQuery: string, corpo: unk
     const arquivo = 'macuxi-conector-1.4.0-win-x64.zip';
     return json(200, { url: `https://pacotes.exemplo.invalid/${arquivo}`, expira_em: new Date(Date.now() + 15 * 60_000).toISOString(), versao: '1.4.0', arquivo, tamanho_bytes: 38 * 1024 * 1024, sha256: '3f9a7b2e5d81c0f4a96e2b7d3c58f01a4e9b6c2d7f3a8e15b0c4d9f62a7ec21e' });
   }
-  // T-0190: link temporário do APK (24 h, ADR 0074); a versão e o arquivo de exemplo de cada app
-  if (rota === `POST ${ROTAS_PORTAL.appDownload}`) {
-    const variante = (corpo as { variante?: string } | null)?.variante === 'gestao' ? 'gestao' : 'campo';
-    const arquivo = variante === 'gestao' ? 'Gestao-Oficial-v1.0.34.apk' : 'Campo-Oficial-v1.0.34.apk';
-    const sha256 = variante === 'gestao' ? '9b1c4e7a2f5d8063c1a9e4b7d2f6a0c3e8b5d1f47a2c9e6b3d0f8a5c1e7b4d92' : '5e2a9c1f7b4d8e30a6c2f9b5d1e7a4c8f3b0d6e2a9c5f1b8d4e7a0c3f6b9e215';
-    return json(200, { variante, url: `https://pacotes.exemplo.invalid/${arquivo}`, expira_em: new Date(Date.now() + 24 * HORA).toISOString(), versao: '1.0.34', arquivo, tamanho_bytes: (variante === 'gestao' ? 71 : 84) * 1024 * 1024, sha256 });
-  }
   // N1/N2 (nuvem) ainda não existem: igual à API real antes do merge
   return erro(404, 'NAO_ENCONTRADO', 'Rota não encontrada.');
 }
@@ -1091,6 +1092,7 @@ export function zerarModoFalso() {
   adminsSemeados = false;
   redefinicoesFalsas.clear();
   frasesFalsas.clear();
+  zerarComunicadosFalsos();
   zerarCadastroFalso();
   gravar(vazio());
 }
