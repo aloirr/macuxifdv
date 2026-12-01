@@ -16,7 +16,7 @@ export async function aplicarHierarquiaDoErp(ctx: ContextoConsumo, usuarioId: st
   if (!eu) return;
   const codigos = await ctx.db.query<{ id: string; external_id: string }>('select id, external_id from core.usuario where external_id is not null and deleted_at is null');
   const decisao = decidirHierarquiaDoErp(pedido, { id: eu.id, acessa_sistema: eu.acessa_sistema, superior_id: eu.superior_id }, pessoas, new Map(codigos.rows.map((l) => [l.external_id, l.id])));
-  for (const aviso of decisao.avisos) ctx.log.warn({ external_id: externalId, aviso }, 'hierarquia do vendedor do ERP: vínculo não alterado');
+  for (const aviso of [...decisao.avisos, ...decisao.log]) ctx.log.warn({ external_id: externalId, aviso }, 'hierarquia do vendedor do ERP: vínculo não alterado');
   if (decisao.superior_do_vendedor === undefined && !decisao.superior_do_supervisor) return;
   if (decisao.superior_do_vendedor !== undefined && decisao.superior_do_vendedor !== eu.superior_id)
     await ctx.db.query('update core.usuario set superior_id = $2 where id = $1', [eu.id, decisao.superior_do_vendedor]);

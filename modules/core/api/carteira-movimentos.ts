@@ -139,7 +139,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'POST',
     caminho: 'carteira/movimentos/previa',
-    // RN-CORE-90: sem marca de BKO, o supervisor e o gerente do app Gestão também operam (limitados à equipe)
+    // T-0214 (R-H5): sem `superficie` = BKO e app Gestão (supervisor/gerente); perfil + escopo (RN-CORE-89/90) + licença seguem na API
     acao: 'carteira.editar',
     carteira: 'nao_se_aplica',
     status: 200,
@@ -149,7 +149,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'POST',
     caminho: 'carteira/movimentos',
-    // RN-CORE-90: sem marca de BKO, o supervisor e o gerente do app Gestão também operam (limitados à equipe)
+    // T-0214 (R-H5): sem `superficie` = BKO e app Gestão (supervisor/gerente); perfil + escopo (RN-CORE-89/90) + licença seguem na API
     acao: 'carteira.editar',
     carteira: 'nao_se_aplica',
     status: 200,
@@ -159,7 +159,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'GET',
     caminho: 'carteira/movimentos',
-    superficie: 'bko',
+    // T-0214 (R-H5): sem `superficie` = BKO e app Gestão (supervisor/gerente); perfil + escopo (RN-CORE-89/90) + licença seguem na API
     acao: 'carteira.ver',
     carteira: 'nao_se_aplica',
     query: HistoricoCarteiraQuerySchema,
