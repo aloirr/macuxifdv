@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { executarUfDoCnpj } from '../src/cli/uf-do-cnpj';
 import { opcoesLogger } from '../src/config';
-import { criarConsultaCnpj, daBrasilApi, daCnpja, fonteBrasilApi, fonteCnpja, type Buscar, type ConsultaCnpj, type FonteCnpj } from '../src/consulta-cnpj';
+import { completarCepPelaRede, criarConsultaCnpj, daBrasilApi, daCnpja, fonteBrasilApi, fonteCnpja, type Buscar, type ConsultaCnpj, type FonteCnpj } from '../src/consulta-cnpj';
 import { fontePlataformaNoBanco, type LinhaAuditoriaPlataforma } from '../src/plataforma';
 import { bancoFalso, bancoPortalFalso, opcoesDeTeste } from './apoio';
 
@@ -225,6 +225,145 @@ describe('criarConsultaCnpj: ordem, prazo e cache', () => {
   });
 });
 
+/**
+ * MEI e CNPJ recente: a Receita devolve o CEP, o município e a UF, mas o logradouro (e às vezes o bairro) vem vazio. A API
+ * completa pelo CEP só o que veio vazio (ADR 0075, item 5: preencher só os vazios; pesquisa de CEP da RN-CORE-75, BrasilAPI e
+ * ViaCEP). Endereços e CEPs fictícios.
+ */
+const BRASILAPI_MEI = {
+  ...BRASILAPI_BB,
+  cnpj: OUTRO,
+  razao_social: 'EMPRESA FICTICIA ME',
+  descricao_tipo_de_logradouro: '',
+  logradouro: '',
+  numero: '',
+  complemento: '',
+  bairro: '',
+  municipio: 'MANAUS',
+  uf: 'AM',
+  cep: '69000001',
+  qsa: [],
+};
+const CEP_FICTICIO = { logradouro: 'Rua das Flores Ficticias', bairro: 'Bairro Ficticio', cidade: 'Outra Cidade', uf: 'PA' };
+
+describe('endereço completado pelo CEP (ADR 0075, item 5; RN-CORE-75)', () => {
+  const montarComCep = (corpo: unknown, completarCep: (cep: string) => Promise<typeof CEP_FICTICIO | null>, extra: { agora?: () => number; prazoCepMs?: number } = {}) => {
+    const ceps: string[] = [];
+    const a = falso(() => json(200, corpo));
+    const c = criarConsultaCnpj({
+      fontes: [fonteBrasilApi(a.buscar)],
+      prazoMs: 1_000,
+      completarCep: (cep) => {
+        ceps.push(cep);
+        return completarCep(cep);
+      },
+      ...extra,
+    });
+    return { c, ceps, urls: a.urls };
+  };
+
+  it('Receita sem logradouro e sem bairro + CEP achado: os dois vêm do CEP, como estão, e pelo_cep diz quais', async () => {
+    const { c, ceps } = montarComCep(BRASILAPI_MEI, async () => CEP_FICTICIO);
+    const r = await c.consultar(OUTRO);
+    expect(ceps).toEqual(['69000001']);
+    expect(r).toMatchObject({ resultado: 'ok', cache: false, cep_completado: 2 });
+    if (r.resultado !== 'ok') throw new Error('esperava ok');
+    expect(r.dados.endereco).toEqual({ logradouro: 'Rua das Flores Ficticias', numero: null, complemento: null, bairro: 'Bairro Ficticio' });
+    expect(r.dados.pelo_cep).toEqual(['logradouro', 'bairro']);
+    // o que a Receita trouxe não muda, mesmo diferente do CEP
+    expect(r.dados).toMatchObject({ municipio: 'MANAUS', uf: 'AM', cep: '69000001', razao_social: 'EMPRESA FICTICIA ME' });
+    expect(ConsultaCnpjRespostaSchema.safeParse(r.dados).success).toBe(true);
+  });
+
+  it('Receita sem município e UF: vêm do CEP (UF validada); campo vazio no CEP não preenche', async () => {
+    const corpo = { ...BRASILAPI_MEI, municipio: '', uf: '', bairro: 'CENTRO' };
+    const { c } = montarComCep(corpo, async () => ({ logradouro: '', bairro: 'Outro', cidade: 'Manaus', uf: 'AM' }));
+    const r = await c.consultar(OUTRO);
+    if (r.resultado !== 'ok') throw new Error('esperava ok');
+    expect(r.dados).toMatchObject({ municipio: 'Manaus', uf: 'AM', endereco: { logradouro: null, bairro: 'CENTRO' }, pelo_cep: ['municipio', 'uf'] });
+  });
+
+  const semRetorno = async (): Promise<null> => null;
+  const foraDoAr = (): Promise<null> => Promise.reject(new Error('ECONNRESET'));
+  const semFim = (): Promise<null> => new Promise<null>(() => undefined);
+  it.each([
+    ['sem retorno', semRetorno],
+    ['fora do ar', foraDoAr],
+    ['prazo estourado', semFim],
+  ] as const)('CEP %s: só o que veio da Receita, sem erro e sem pelo_cep', async (_n, completar) => {
+    const { c, ceps } = montarComCep(BRASILAPI_MEI, completar, { prazoCepMs: 20 });
+    const r = await c.consultar(OUTRO);
+    expect(ceps).toHaveLength(1);
+    expect(r).toMatchObject({ resultado: 'ok', cep_completado: 0 });
+    if (r.resultado !== 'ok') throw new Error('esperava ok');
+    expect(r.dados).toEqual(daBrasilApi(OUTRO, BRASILAPI_MEI));
+    expect(r.dados).not.toHaveProperty('pelo_cep');
+  });
+
+  it('Receita com o endereço completo: nem chama o CEP', async () => {
+    const { c, ceps } = montarComCep(BRASILAPI_BB, async () => CEP_FICTICIO);
+    const r = await c.consultar(BB);
+    expect(ceps).toEqual([]);
+    if (r.resultado !== 'ok') throw new Error('esperava ok');
+    expect(r.dados).toEqual(daBrasilApi(BB, BRASILAPI_BB));
+    expect(r).not.toHaveProperty('cep_completado');
+  });
+
+  it('sem CEP na Receita: nem chama', async () => {
+    const { c, ceps } = montarComCep({ ...BRASILAPI_MEI, cep: '' }, async () => CEP_FICTICIO);
+    const r = await c.consultar(OUTRO);
+    expect(ceps).toEqual([]);
+    if (r.resultado !== 'ok') throw new Error('esperava ok');
+    expect(r.dados.endereco.logradouro).toBeNull();
+    expect(r.dados).not.toHaveProperty('pelo_cep');
+  });
+
+  it('cache: a 2ª consulta já vem completa e não chama a fonte nem o CEP de novo', async () => {
+    const { c, ceps, urls } = montarComCep(BRASILAPI_MEI, async () => CEP_FICTICIO);
+    await c.consultar(OUTRO);
+    const r2 = await c.consultar(OUTRO);
+    expect(r2).toMatchObject({ resultado: 'ok', cache: true, dados: { endereco: { logradouro: 'Rua das Flores Ficticias' }, pelo_cep: ['logradouro', 'bairro'] } });
+    expect(ceps).toHaveLength(1);
+    expect(urls).toHaveLength(1);
+  });
+
+  describe('completarCepPelaRede: BrasilAPI CEP primeiro, ViaCEP de reserva, leitores do Core', () => {
+    const leitores = {
+      cepDaBrasilApi: (o: unknown) => {
+        const b = o as { street: string; neighborhood: string; city?: string; state: string };
+        return b.city === undefined ? null : { logradouro: b.street, bairro: b.neighborhood, cidade: b.city, uf: b.state };
+      },
+      cepDoViaCep: (o: unknown) => {
+        const b = o as { logradouro: string; bairro: string; localidade: string; uf: string; erro?: boolean };
+        return b.erro ? null : { logradouro: b.logradouro, bairro: b.bairro, cidade: b.localidade, uf: b.uf };
+      },
+    };
+    const BRASILAPI_CEP = { street: 'Rua A', neighborhood: 'B', city: 'Manaus', state: 'AM' };
+    const VIACEP = { logradouro: 'Rua V', bairro: 'BV', localidade: 'Manaus', uf: 'AM' };
+
+    it('BrasilAPI achou: ViaCEP não é chamado', async () => {
+      const f = falso(() => json(200, BRASILAPI_CEP));
+      expect(await completarCepPelaRede(leitores, f.buscar)('69000001')).toEqual({ logradouro: 'Rua A', bairro: 'B', cidade: 'Manaus', uf: 'AM' });
+      expect(f.urls).toEqual(['https://brasilapi.com.br/api/cep/v1/69000001']);
+    });
+
+    it.each([
+      ['404', () => json(404, {})],
+      ['500', () => json(500, {})],
+      ['rede', () => Promise.reject(new Error('ENOTFOUND'))],
+    ])('BrasilAPI %s → ViaCEP', async (_n, resp) => {
+      const f = falso((url) => (url.includes('viacep') ? json(200, VIACEP) : resp()));
+      expect(await completarCepPelaRede(leitores, f.buscar)('69000001')).toMatchObject({ logradouro: 'Rua V' });
+      expect(f.urls).toEqual(['https://brasilapi.com.br/api/cep/v1/69000001', 'https://viacep.com.br/ws/69000001/json/']);
+    });
+
+    it('as duas sem retorno ou no prazo estourado = null, sem lançar', async () => {
+      expect(await completarCepPelaRede(leitores, falso(() => json(200, { erro: true })).buscar)('69000001')).toBeNull();
+      expect(await completarCepPelaRede(leitores, nunca, 20)('69000001')).toBeNull();
+    });
+  });
+});
+
 const SA: AcessoPortalAutenticado = { tipo: 'super_admin', id: '5a000000-0000-4000-8000-000000000001', sessao_id: '5e000000-0000-4000-8000-000000000001' };
 const CLI: AcessoPortalAutenticado = {
   tipo: 'admin_cliente',
@@ -327,6 +466,22 @@ describe('POST /v1/plataforma/cnpj (ADR 0048)', () => {
     expect(texto).toContain('consulta de CNPJ');
     expect(texto).toContain('"fonte":"brasilapi"');
     for (const proibido of [BB, '00.000.000/0001-91', 'secex@bb.com.br', '6134939002', 'BANCO DO BRASIL']) expect(texto).not.toContain(proibido);
+  });
+
+  it('log do CEP completado: só se completou e quantos campos; nunca o CEP nem o endereço', async () => {
+    const consulta = criarConsultaCnpj({
+      fontes: [fonteBrasilApi(falso(() => json(200, BRASILAPI_MEI)).buscar)],
+      prazoMs: 1_000,
+      completarCep: async () => CEP_FICTICIO,
+    });
+    const { app, log } = montarApp([], consulta);
+    const r = await app.inject({ method: 'POST', url: URL_ROTA, payload: { cnpj: OUTRO }, headers: { 'x-quem': 'sa' } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ pelo_cep: ['logradouro', 'bairro'] });
+    const texto = log();
+    expect(texto).toContain('"cep_completado":true');
+    expect(texto).toContain('"cep_campos":2');
+    for (const proibido of [OUTRO, '69000001', 'Flores', 'Bairro Ficticio', 'MANAUS', 'FICTICIA']) expect(texto).not.toContain(proibido);
   });
 });
 

@@ -57,7 +57,8 @@ describe('página Parâmetros (ADR 0060)', () => {
   const secao = (s: string) => visao.parametros.find((x) => x.secao === s);
 
   it('seções com painel visível, em ordem alfabética do rótulo; caminho parametros/<secao>', () => {
-    expect(visao.parametros.map((s) => s.rotulo)).toEqual(['Acesso', 'Clientes', 'Metas e RV', 'Produtos', 'Trade', 'Visitas']);
+    expect(visao.parametros.map((s) => s.rotulo)).toEqual(['Clientes', 'Metas e RV', 'Perfis de acesso', 'Produtos', 'Trade', 'Visitas']);
+    expect(secao('acesso')).toMatchObject({ rotulo: 'Perfis de acesso', caminho: 'parametros/acesso' });
     expect(secao('clientes')).toMatchObject({ caminho: 'parametros/clientes', bloqueado: false });
   });
 

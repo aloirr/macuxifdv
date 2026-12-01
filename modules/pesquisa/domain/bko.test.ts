@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Questionario, RespostaPesquisa } from '../contracts';
-import { filtrarResumos, respostaNoEscopoDoAparelho, respostasNoEscopo, resumirQuestionario } from './bko';
+import { filtrarResumos, podeExcluirQuestionario, respostaNoEscopoDoAparelho, respostasNoEscopo, resumirQuestionario } from './bko';
 import { publicada, QUEST, sim_nao, TENANT, u, versao } from './util-teste';
 
 const quest: Questionario = { id: QUEST, tenant_id: TENANT, criado_em: '2026-10-01T00:00:00Z', arquivado_em: null };
@@ -62,5 +62,24 @@ describe('RF-PES-05: resumo do questionário na lista do BKO', () => {
     expect(filtrarResumos([a, b], { q: 'gondola' }).map((r) => r.titulo)).toEqual(['Gôndola do mês']);
     expect(filtrarResumos([a, b], { situacao: 'rascunho' }).map((r) => r.titulo)).toEqual(['Preço']);
     expect(filtrarResumos([a, b], {}).map((r) => r.titulo)).toEqual(['Preço', 'Gôndola do mês']);
+  });
+});
+
+describe('T-0213 (F4): Excluir só o rascunho que nunca foi publicado e não tem respostas', () => {
+  it('RF-PES-05: rascunho sem versão publicada e sem respostas pode ser excluído', () => {
+    expect(podeExcluirQuestionario(quest, [versao()], 0)).toEqual({ ok: true });
+  });
+
+  it('RN-PES-01: com versão publicada (mesmo com rascunho aberto) não exclui: só inativa', () => {
+    const r = podeExcluirQuestionario(quest, [publicada(), versao({ id: u(702), numero: 2 })], 0);
+    expect(r).toMatchObject({ ok: false, codigo: 'QUESTIONARIO_PUBLICADO' });
+  });
+
+  it('RN-PES-01: com respostas não exclui (as respostas ficam presas à versão)', () => {
+    expect(podeExcluirQuestionario(quest, [versao()], 3)).toMatchObject({ ok: false, codigo: 'QUESTIONARIO_COM_RESPOSTAS' });
+  });
+
+  it('RF-PES-05: questionário inativo não exclui (reative antes ou mantenha inativo)', () => {
+    expect(podeExcluirQuestionario({ ...quest, arquivado_em: '2026-10-20T00:00:00Z' }, [versao()], 0)).toMatchObject({ ok: false, codigo: 'QUESTIONARIO_ARQUIVADO' });
   });
 });

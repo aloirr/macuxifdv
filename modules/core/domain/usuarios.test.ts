@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   avaliarAlteracaoDeUsuario,
   diffAuditavelDeUsuario,
+  emailDoCadastro,
   normalizarEmail,
   podeVerUsuarios,
   recortarUsuarios,
@@ -134,5 +135,25 @@ describe('auditoria da alteração (RN-AUD-01)', () => {
   });
   it('RN-AUD-01: sem mudança, lista vazia', () => {
     expect(diffAuditavelDeUsuario(base, { ...base }).campos_alterados).toEqual([]);
+  });
+});
+
+describe('RN-CORE-85: e-mail e senha na criação com "Acessa o sistema" = Não', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  it('RN-CORE-85: sem acesso, o e-mail pode faltar e o cadastro grava o e-mail técnico (provisório) do usuário', () => {
+    const r = emailDoCadastro({ email: undefined, acessa_sistema: false, id });
+    expect(r.erro).toBeNull();
+    expect(r.provisorio).toBe(true);
+    expect(r.email).toBe('fdv-11111111111141118111111111111111@sem-email.invalid');
+    expect(emailDoCadastro({ email: '   ', acessa_sistema: false, id }).provisorio).toBe(true);
+  });
+  it('RN-CORE-85: sem acesso e com e-mail, vale o e-mail informado (normalizado) e ele precisa ser válido', () => {
+    expect(emailDoCadastro({ email: ' Ana@Exemplo.com.br ', acessa_sistema: false, id })).toEqual({ email: 'ana@exemplo.com.br', provisorio: false, erro: null });
+    expect(emailDoCadastro({ email: 'ana@exemplo', acessa_sistema: false, id }).erro).toMatch(/e-mail válido/);
+  });
+  it('RN-CORE-85: com acesso, o e-mail real continua obrigatório', () => {
+    expect(emailDoCadastro({ email: undefined, acessa_sistema: true, id }).erro).toMatch(/e-mail/);
+    expect(emailDoCadastro({ email: undefined, acessa_sistema: undefined, id }).erro).toMatch(/e-mail/);
+    expect(emailDoCadastro({ email: 'ana@exemplo.com.br', acessa_sistema: true, id })).toEqual({ email: 'ana@exemplo.com.br', provisorio: false, erro: null });
   });
 });

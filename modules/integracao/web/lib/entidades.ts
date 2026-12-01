@@ -57,6 +57,10 @@ export const textoLinhas = (
     ? ''
     : `${formatInt(integradasDoLote(estado, recebidas, comErro))} de ${formatInt(recebidas)}`;
 
+/** Linhas do lote com erro (coluna "Com erro" do log); em andamento e cancelado a célula fica vazia, como em `textoLinhas`. */
+export const textoComErro = (estado: LoteListagemItem['status'], comErro: number): string =>
+  podeCancelarLote(estado) || estado === 'cancelado' ? '' : formatInt(comErro);
+
 /** Hora da falha no fuso do tenant; se cair em outro dia que o do recebimento, leva a data. */
 export function horaDaFalha(quando: string, recebidoEm: string, tz: string): string {
   const outroDia =
@@ -92,7 +96,7 @@ export function cabecalhoDoMonitor(
 
 /**
  * Itens do menu "⋯" da linha da entidade (revisão v1.0.31, R2-3): "Reprocessar" só com falha reprocessável (RN-INT-15), desligado
- * enquanto um reprocesso corre, e "Histórico (n)" sempre. Os `testId` são os dos botões de antes.
+ * enquanto um reprocesso corre, e "Visualizar log" sempre. Os `testId` são os dos botões de antes.
  */
 export function menuDaEntidade(
   l: LinhaEntidade,
@@ -100,7 +104,7 @@ export function menuDaEntidade(
 ): AcaoDoMenu[] {
   const historico: AcaoDoMenu = {
     id: 'historico',
-    rotulo: `Histórico (${l.lotes.length})`,
+    rotulo: 'Visualizar log',
     aoEscolher: o.aoAbrirHistorico,
     testId: `integracao.entidade.historico.${l.entidade}`,
   };
