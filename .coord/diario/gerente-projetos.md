@@ -459,3 +459,4 @@
 2026-11-30 — T-0224 — levantamento, quadro e rodadas de simulação dos itens 4, 5, 6, 9, 11, 12, 13 e 14; prints liberados pelo corretor e pela marca
 2026-11-30 — T-0221 — criada (Play Store, PS1): tarefa, quadro (reserva ADR 0088) e docs/loja/play-store.md com levantamento e passo a passo do dono do produto.
 2026-11-30 — T-0221 — rodada de revisão fechada sem 🔴 nem achado aberto no lote; 12 branches prontos para PR (docs/status/2026-11-30-T-0221-play-store-prs.md).
+2026-12-01 — T-0214 — hierarquia (banco 0115/0116, core API e telas, vendedor, Hub, testes) pronta para PR; pareceres sem 🔴; 🟡 no lote do fim; recados com 403 nesta sessão.
