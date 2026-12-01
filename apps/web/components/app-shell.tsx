@@ -3,17 +3,18 @@
 /**
  * Layout do BKO (copiado de components/app-shell.tsx da Fase M). O menu deixou de ser fixo: vem do
  * registro dos módulos efetivos do usuário (lib/modulos.ts → `criarShell`), filtrado por perfil e por
- * permissão por ação (ADR 0004), mais as páginas da plataforma (Auditoria, no grupo Sistema). Promotor e vendedor não
+ * permissão por ação (ADR 0004), mais as páginas da plataforma (Auditoria, no grupo Acesso). Promotor e vendedor não
  * usam o BKO (Q6, doc 03). Cada item tem `data-testid` estável (`nav-<modulo>-<id>`). Itens do slot
  * `menu.itens` do Core (`ItemMenu`, modules/core/contracts/extensoes.ts) entram no grupo "Mais".
  * Menu (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M4): grupos do SDK (`grupoMenu`/`rotuloGrupo`, ADR 0050), em ordem alfabética
  * (lib/menu-bko.ts); tudo aberto quando cabe na altura, senão sanfona com o grupo da tela atual aberto e painel ao lado
- * do menu ao passar o ponteiro (ou dar foco) num grupo fechado. Marca: logo A negativo para o grafite (MC-0056).
- * ADR 0060 (spec docs/design/menu-parametros/spec.md §2–§3; `menuParametros: true` no SDK): Parâmetros e Sistema fixos no
- * fim, com uma opção por seção (`/parametros/<secao>`); todo grupo tem a seta, mesmo com um item só (R-20261124-094002); Pesquisa, Trade e Treinamento sem a licença da EMPRESA (`modulos_contratados`
+ * do menu ao passar o ponteiro (ou dar foco) num grupo fechado. Marca, data, trilha e menu do usuário no cabeçalho (T-0216, `cabecalho-bko.tsx`).
+ * ADR 0060 (spec docs/design/menu-parametros/spec.md §2–§3; `menuParametros: true` no SDK), T-0214 e T-0223: grupos e
+ * itens em ordem alfabética pt-BR, só o Início no topo, com Parâmetros com uma opção por seção (`/parametros/<secao>`); todo grupo tem a seta, mesmo com um item só (R-20261124-094002); Pesquisa, Trade e Treinamento sem a licença da EMPRESA (`modulos_contratados`
  * de `/v1/me/modulos`) aparecem com cadeado, não navegam e mostram o balão "Contrate o módulo para usar"; os endereços
  * antigos que viraram painel de Parâmetros (`/perfis`, `/motivos`, `/alcadas`…) vão para `/parametros/<secao>#<ancora>`
- * (`visao.destinoParametros`), com a query preservada.
+ * (`visao.destinoParametros`), e os que viraram Empresa ou Parâmetros › Carteira vão para a tela nova quando ela existe
+ * (`destinoDeEnderecoAntigo`), com a query preservada.
  * As páginas recebem o ambiente do navegador (`useHttp()`/`useAmbiente()` — lib/ambiente.ts).
  * RN-CORE-33 (T-0094; spec docs/design/ciclo-de-senha.md §1): perfil sem backoffice (a sessão cujo perfil não tem `acesso.bko`
  * no motor de permissões do SDK, `entraEm`, ou o 403 `PERFIL_SEM_BKO` de qualquer chamada) encerra a sessão e volta ao
@@ -23,22 +24,24 @@
  */
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { TrocarSenhaRequestSchema, type ItemMenu } from '@macuxi/core/contracts';
-import { ehUsuarioSemFilial, entraEm, rotuloDaLogo, type Perfil, type VisaoShell } from '@macuxi/platform-sdk';
+import { ehUsuarioSemFilial, entraEm, type Perfil, type VisaoShell } from '@macuxi/platform-sdk';
 import { ShellProvider } from '@macuxi/platform-sdk/react';
 import { errorMessage, MODO_API, tentarRestaurarSessao } from '@macuxi/platform-sdk/web';
-import { cx, ErrorBlock, IconChevronRight, IconLock, LoadingBlock } from '@macuxi/ui/web';
+import { cx, DEFAULT_TZ, ErrorBlock, IconChevronRight, IconLock, LoadingBlock } from '@macuxi/ui/web';
 import { criarAmbienteWeb } from '@/lib/ambiente';
+import { trilhaDoMenu } from '@/lib/cabecalho-bko';
 import { aoPerfilSemBko, guardarAvisoDoLogin, mensagemSemBko } from '@/lib/ciclo-senha';
 import { estadoDaSessao, estadoDoConteudo } from '@/lib/estado-shell';
-import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_GRAFITE } from '@/lib/logo-marca';
 import {
   ALTURA_ITEM,
   cabeTudoAberto,
   densidadeDoMenu,
   destinoComBusca,
+  destinoDeEnderecoAntigo,
+  existeNoShell,
   grupoDaTela,
   GRUPO_QUE_ROLA,
   hrefAtivo,
@@ -52,20 +55,18 @@ import {
 import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
 import { SHELL_WEB } from '@/lib/modulos';
-import { ehRotaParametros, secoesParametros } from '@/lib/parametros';
+import { secoesParametros } from '@/lib/parametros';
 import { INICIO_DO_BKO } from '@/lib/portal';
 import { aoSemFilial } from '@/lib/sem-filial';
 import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMarca, useMe, useModulosContratados, useModulosEfetivos, useParametrosDosModulos } from '@/lib/queries';
 import { encerrarSessao, lembrarEmailDaSessao, pedirTrocaDeSenha, PORTA_DA_SESSAO_BKO, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
 import { useUrlDoBlob } from '@/lib/url-do-blob';
+import { CabecalhoBko } from './cabecalho-bko';
 import { CHAVE_MINHA_FILIAL, EscolherFilial } from './escolher-filial';
-import { MenuUsuario, useTelaLarga, type PedidoDeTroca, type TrocaDeSenhaNoMenu } from './menu-usuario';
+import { SinoBko } from './notificacoes-bko';
+import { MenuUsuario, type PedidoDeTroca, type TrocaDeSenhaNoMenu } from './menu-usuario';
 import { SessaoSemConexao } from './sessao-sem-conexao';
 import { VigiaDeSessao } from './vigia-sessao';
-
-/** Largura do logo A a 28 px de altura (viewBox 514,41 × 110,85 → ≈ 130 px). */
-const ALTURA_LOGO = 28;
-const LARGURA_LOGO = Math.round(ALTURA_LOGO * PROPORCAO_LOGO_HORIZONTAL);
 
 // foco branco no grafite (o Azul noite do outline-accent some no grafite, 1,29:1; T-0172); por dentro, para a lista
 // com rolagem (abaixo de 640 px de altura) não cortar o contorno
@@ -128,26 +129,6 @@ export function NavLink({
 
 /** Altura do título de 1º nível: 30 px (normal) ou 24 px (compacta, linha de 16 px). */
 const alturaTitulo = (densidade: DensidadeMenu) => (densidade === 'compacta' ? 'h-6 leading-4' : 'h-[30px]');
-
-/**
- * Logo A (MC-0056) no grafite e, abaixo, o nome da distribuidora fora da área de proteção (manual §2.3: margem igual à
- * altura do "M", ≈ 17,4 px a 28 px de altura → 18 px). Item 15 (v1.0.17): com a logomarca do Macuxi oculta pela empresa e a
- * logo dela, só a logo do cliente, numa placa branca (a logo do cliente some no grafite), na mesma altura.
- */
-export function Brand({ company, logoCliente = null }: { company: string; logoCliente?: string | null }) {
-  return (
-    <div className="flex min-w-0 flex-col items-start">
-      {logoCliente ? (
-        <span data-testid="menu-bko.logo-cliente" className="box-border flex h-10 max-w-[200px] items-center rounded-xl bg-surface px-2 py-1.5">
-          <img src={logoCliente} alt={rotuloDaLogo(company)} className="block h-7 w-auto max-w-full object-contain" />
-        </span>
-      ) : (
-        <img src={SRC_LOGO_NEGATIVO_GRAFITE} alt="Macuxi Força de Vendas" width={LARGURA_LOGO} height={ALTURA_LOGO} className="block h-7 w-auto shrink-0" />
-      )}
-      {company && <span className="mt-[18px] max-w-full truncate text-[12px] leading-4 text-nav-text">{company}</span>}
-    </div>
-  );
-}
 
 const TITULO_TEXTO = 'text-[12px] font-semibold tracking-[0.07em] uppercase';
 const TITULO_GRUPO = cx(TITULO_TEXTO, 'text-nav-grupo');
@@ -380,8 +361,14 @@ export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: 
   );
 }
 
+/** Âncora do endereço (`#...`) para o redirecionamento de `/parametros/acesso#usuarios-e-modulos` (T-0214). */
+function assinarHash(aviso: () => void) {
+  window.addEventListener('hashchange', aviso);
+  return () => window.removeEventListener('hashchange', aviso);
+}
+
 /** Tela estreita: seletor do grupo e a faixa lateral só com os itens dele (padrão: o grupo da tela atual; §M3 item 5). */
-function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string | null }) {
+export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string | null }) {
   const grupoAtual = grupoDaTela(grupos, ativo);
   const [escolhido, setEscolhido] = useState<string | null>(grupoAtual);
   const [grupoVisto, setGrupoVisto] = useState<string | null>(grupoAtual);
@@ -451,8 +438,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const secoes = useMemo(() => secoesParametros(visao), [visao]);
   // ADR 0060: endereço antigo que virou painel de Parâmetros (`/perfis` → `/parametros/acesso#core-perfis`), com os efetivos
-  // já carregados e a query preservada; as rotas `/parametros/...` são da página Parâmetros (nunca redirecionam)
-  const destinoAntigo = modulos.data && !ehRotaParametros(pathname) ? visao.destinoParametros(pathname) : null;
+  // já carregados e a query preservada; as rotas `/parametros/...` são da página Parâmetros (não vão ao SDK). T-0214: depois,
+  // os endereços que viraram Empresa ou Parâmetros › Carteira, só com a tela nova no shell (`destinoDeEnderecoAntigo`)
+  const existe = useMemo(() => existeNoShell(visao, secoes), [visao, secoes]);
+  const hash = useSyncExternalStore(assinarHash, () => window.location.hash, () => '');
+  const destinoAntigo = modulos.data ? destinoDeEnderecoAntigo(pathname, hash, visao, existe) : null;
   useEffect(() => {
     if (destinoAntigo) router.replace(destinoComBusca(destinoAntigo, window.location.search));
   }, [destinoAntigo, router]);
@@ -473,7 +463,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     [usuario, perfil, qc, parametros],
   );
 
-  const telaLarga = useTelaLarga();
   const sair = () => {
     void encerrarSessao();
     qc.clear();
@@ -514,12 +503,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // API real: empresa do login (Core); demonstração: `GET /me` do mock-api
   const company = MODO_API === 'demo' ? (me.data?.tenant.name ?? '') : (session.user?.empresa ?? '');
+  const fuso = MODO_API === 'demo' ? (me.data?.tenant.timezone ?? DEFAULT_TZ) : (session.user?.fuso ?? DEFAULT_TZ);
   const user = session.user;
   const grupos = montarGruposMenu({
     navegacao: visao.navegacao,
     mais: visao.extensoes<ItemMenu>('menu.itens').map((i) => i.payload),
     plataforma: entraEm('bko', perfil),
     parametros: secoes,
+    existe,
   });
   const ativo = hrefAtivo(pathname, hrefsNavegaveis(grupos));
   const conteudo = estadoDoConteudo({
@@ -541,33 +532,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // R-20261124-083005/083110/083356: nome, perfil e cargo só no menu do usuário, no canto superior direito
   const menuUsuario = user ? (
-    <MenuUsuario identidade={identidadeDoBko(user, company || null)} onSair={sair} trocarSenha={trocaDeSenhaDoBko(user)} tom={telaLarga ? 'claro' : 'escuro'} className="shrink-0" />
+    <MenuUsuario identidade={identidadeDoBko(user, company || null)} onSair={sair} trocarSenha={trocaDeSenhaDoBko(user)} mostraEmpresa className="shrink-0" />
   ) : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-ground md:flex-row">
+    // T-0213: `--menu-lateral-largura` (app/globals.css) é a largura do menu e o início do rodapé fixo das páginas de cadastro
+    <div className="flex min-h-screen flex-col bg-ground md:flex-row md:[--menu-lateral-largura:240px]">
       {/* T-0211 (ADR 0079): aviso "Sua sessão vai expirar" e os ouvintes de uso da área logada */}
       <VigiaDeSessao porta={PORTA_DA_SESSAO_BKO} />
-      {/* menu lateral (desktop): a lista ocupa o espaço entre a marca e o rodapé; o menu em si não rola */}
-      <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
-        <div className="shrink-0 px-2 pb-3">
-          <Brand company={company} logoCliente={logoCliente} />
-        </div>
+      {/* T-0216: cabeçalho fixo (64 px) com a marca, a data, a trilha, o sino e o menu do usuário; o menu e o miolo descem 64 px */}
+      <CabecalhoBko empresa={company} logoCliente={logoCliente} fuso={fuso} trilha={trilhaDoMenu(grupos, ativo, pathname)} sino={user ? <SinoBko fuso={fuso} /> : null} menuUsuario={menuUsuario} />
+      {/* menu lateral (desktop): a lista ocupa a altura abaixo do cabeçalho; o menu em si não rola */}
+      <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 mt-16 hidden h-[calc(100vh-4rem)] w-(--menu-lateral-largura) shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
         <MenuLateral grupos={grupos} ativo={ativo} />
       </nav>
 
       {/* menu no topo (tela estreita) */}
-      <nav aria-label="Menu do backoffice" className="flex flex-col gap-3 bg-ink px-4 pt-4 pb-3 text-white md:hidden">
-        <div className="flex items-start justify-between gap-3">
-          <Brand company={company} logoCliente={logoCliente} />
-          {!telaLarga && menuUsuario}
-        </div>
+      <nav aria-label="Menu do backoffice" className="mt-16 flex flex-col bg-ink px-4 pt-3 pb-2 text-white md:hidden">
         <MenuEstreito grupos={grupos} ativo={ativo} />
       </nav>
 
-      <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 md:px-8 md:pt-4">
-        {/* barra do topo (tela larga): o menu do usuário no canto superior direito, em todas as páginas do BKO */}
-        {telaLarga && <div className="-mb-2 flex justify-end">{menuUsuario}</div>}
+      {/* T-0213: com o rodapé fixo da página (`RodapeFixo` do kit), a reserva dele no fim do conteúdo é o respiro de baixo */}
+      <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer.fixed]:pb-0 md:mt-16 md:px-8 md:pt-6">
         {conteudo === 'erro_me' ? (
           <ErrorBlock message={errorMessage(me.error)} onRetry={() => void me.refetch()} />
         ) : conteudo === 'perfil_fora_do_bko' ? (

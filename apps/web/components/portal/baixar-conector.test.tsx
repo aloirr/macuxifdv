@@ -1,5 +1,5 @@
 /**
- * T-0098 — `BaixarPacote` (Conector na aba Integração), renderizado com `react-dom/server` (os APKs: `cartao-apps.test.tsx`):
+ * T-0098 — `BaixarPacote` (Conector na aba Integração), renderizado com `react-dom/server`:
  * - antes de gerar: só o botão (o link nunca vem pronto na página);
  * - com o link gerado: o link real (nova aba, sem `opener`) com o nome do arquivo, só o tamanho embaixo e a validade.
  */

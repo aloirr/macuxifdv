@@ -19,7 +19,7 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ clear: () => undefined }) }));
 
-const { MenuLateral, NavLink } = await import('./app-shell');
+const { MenuEstreito, MenuLateral, NavLink } = await import('./app-shell');
 const { montarMenuAdmin } = await import('@/lib/menu-bko.fixture');
 
 const { grupos } = montarMenuAdmin();
@@ -69,6 +69,22 @@ describe('menu lateral do BKO: densidade compacta (v1.0.18)', () => {
     expect(c).toEqual(expect.arrayContaining(['min-h-8', 'py-1.5', 'text-[15px]', 'before:top-2', 'before:bottom-2']));
     expect(c).not.toContain('whitespace-nowrap');
     expect(html).not.toContain('title=');
+  });
+});
+
+describe('menu do BKO: ordem alfabética, sem divisa (T-0223)', () => {
+  it('1366: grupos em ordem alfabética pt-BR, sem divisa', () => {
+    const html = renderToStaticMarkup(<MenuLateral grupos={grupos} ativo="/clientes" />);
+    expect(html).not.toContain('data-divisa');
+    const ids = [...html.matchAll(/data-menu-grupo="([^"]*)"/g)].map((m) => m[1]);
+    expect(ids).toEqual(grupos.map((g) => g.id));
+    expect(ids.slice(0, 2)).toEqual(['acesso', 'analise']);
+  });
+
+  it('390: a lista "Grupo do menu" na mesma ordem, sem <hr>', () => {
+    const html = renderToStaticMarkup(<MenuEstreito grupos={grupos} ativo="/usuarios" />);
+    expect(html).not.toContain('<hr');
+    expect([...html.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(grupos.map((g) => g.id));
   });
 });
 

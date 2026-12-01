@@ -39,6 +39,11 @@ export * from './mascara';
 export * from '../comum/codigos-cliente';
 // ADR 0073 (E5): kit da tabela de permissões de um perfil (TabelaPermissoes, GrupoPermissoes, LinhaPermissao, SeletorEscopo, CaixaMarcar)
 export * from './tabela-permissoes';
+// T-0217: sino de notificações do BKO (BotaoSino, PainelNotificacoes, ItemNotificacao; o ERP da T-0153 usa o mesmo)
+export * from './notificacoes';
+export * from './sino';
+// T-0218: QR code da URL na janela do link de download (QrCodigo, matrizDoQr, caminhoDoQr, MARGEM_DO_QR)
+export * from './qr-codigo';
 // T-0212 (RN-INT-23, ADR 0080): chave de API copiável (prefixo e máscara, "Copiar chave" com a senha de novo)
 export * from './campo-segredo-copiavel';
 // T-0211 (ADR 0079, RN-CORE-82): aviso "Sua sessão vai expirar" do BKO e do portal (AvisoDeSessao; parte pura
@@ -54,3 +59,10 @@ export * from '../comum/aviso';
 // ordenarAcoesDaBarra, conferirBarraDeAcoes, BARRA_DE_ACOES)
 export * from '../comum/barra-de-acoes';
 export * from './barra-de-acoes';
+// T-0213: tela de cadastro do BKO (componentes.md §5.7).
+export * from './acoes-cadastro';
+export * from './rodape-fixo';
+export * from './janela-cadastro';
+export * from './confirmar-exclusao';
+export * from './lista-cadastro';
+export * from './cadastro';

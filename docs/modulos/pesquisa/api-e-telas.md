@@ -46,7 +46,9 @@ tenant (`plataforma.*`).
 | `POST questionarios` | `questionario.criar` | não se aplica | Cria com a v1 em rascunho; mesmo `id` de novo devolve o existente; auditado |
 | `PUT questionarios/:id/rascunho` | `questionario.editar` | não se aplica | Salva o rascunho; sem rascunho abre a próxima versão (`iniciarEdicao`); 422 `RASCUNHO_INVALIDO`/`QUESTIONARIO_ARQUIVADO` |
 | `POST questionarios/:id/publicar` | `questionario.publicar` | não se aplica | `publicarVersao` + auditoria `questionario.publicar` (RN-AUD-01); 422 `VERSAO_INVALIDA` com `detalhes.problemas`; 409 `SEM_RASCUNHO` |
-| `POST questionarios/:id/arquivar` | `questionario.arquivar` | não se aplica | Arquiva (idempotente, auditado); as versões descem de novo ao aparelho com `arquivado_em` |
+| `POST questionarios/:id/arquivar` | `questionario.arquivar` | não se aplica | Arquiva = **Inativar** na tela (idempotente, auditado); as versões descem de novo ao aparelho com `arquivado_em` |
+| `POST questionarios/:id/reativar` | `questionario.arquivar` | não se aplica | **Reativar** (T-0213, F4): volta o inativo a ativo (idempotente, auditado `questionario.reativar`); o gatilho toca as versões publicadas e elas descem com `arquivado_em` nulo |
+| `DELETE questionarios/:id` | `questionario.editar` | não se aplica | **Excluir** (T-0213, F4): só o rascunho nunca publicado e sem respostas (`podeExcluirQuestionario`); 422 `QUESTIONARIO_PUBLICADO`/`QUESTIONARIO_COM_RESPOSTAS`/`QUESTIONARIO_ARQUIVADO`; soft delete do questionário e do rascunho, auditado `questionario.excluir`; 204 |
 | `GET questionarios/:id/resultado` | `resultado.ver` | filtrar no domínio | `?versao=` → apuração da versão; sem versão → consolidado entre versões (RN-PES-01). `?de=&ate=` (dia civil do fuso do tenant), `?equipes=a,b` |
 | `GET questionarios/:id/respostas` | `resultado.ver` | filtrar no domínio | Até 500 respostas mais recentes (texto aberto e conferência) |
 | `GET questionarios/:id/galeria` | `resultado.ver` | filtrar no domínio | Fotos (id, pergunta, cliente, hora); o binário é `GET /v1/arquivos/:id` (ADR 0010) |
@@ -88,10 +90,16 @@ foto (`registrarArquivo`, finalidade `pesquisa_foto`) e publica `pesquisa.respos
   registrada, a pergunta de foto orienta a atualizar o app.
 
 ## BKO (`modules/pesquisa/web`)
-- **Pesquisas** (`/pesquisas`, menu): lista com filtros na URL, criação (analista/admin), atalhos para construtor e resultados.
+- **Pesquisas** (`/pesquisas`, menu; T-0213, padrão de cadastro do BKO): `ListaCadastro` com filtros na URL; "Editar" (ou "Ver"
+  sem `questionario.editar`) leva ao construtor e "Ações ▾" traz Ver resultados, Duplicar, Inativar, Reativar e Excluir
+  (rascunho: Duplicar · Excluir; inativo: sem Editar, com Reativar); "+ Novo" no rodapé fixo (analista/admin) cria o
+  rascunho e abre o construtor. Questionário não tem janela (documento com versão). **Duplicar** (F5, `web/lib/duplicar.ts`):
+  questionário novo em rascunho, "Cópia de <nome>", com perguntas, regras, público, modo e frequência; sem respostas,
+  histórico nem vigência; usa o `POST questionarios` e o `PUT .../rascunho`. Selo só na exceção (Rascunho, Rascunho aberto, Inativo).
+  No contrato e na API o estado segue `arquivado`; "Inativar/Reativar" são só rótulos.
 - **Questionário** (`/pesquisa?id=`): construtor do rascunho — configuração (título, descrição, modo, frequência, vigência
   em dias do fuso do tenant, fim inclusivo), público (perfis, segmentos, regiões, equipes e clientes por id), perguntas dos
-  nove tipos com opções e limites, regras "mostrar/ocultar se…" só sobre perguntas anteriores; salvar, publicar, arquivar,
+  nove tipos com opções e limites, regras "mostrar/ocultar se…" só sobre perguntas anteriores; salvar, publicar, inativar (rodapé `RodapeFixo` colado; confirmação `ConfirmarExclusao`),
   "Editar" (abre a próxima versão) e histórico. Sem `questionario.editar`, tudo em leitura.
 - **Resultados** (`/pesquisa-resultados?id=&de=&ate=&versao=`): indicadores (respostas, respondentes, taxa, suspeitas),
   gráfico por pergunta, textos, galeria (fotos pela API de arquivos com a sessão) e exportação CSV.

@@ -4,9 +4,10 @@
  * - Todo grupo tem título; grupos pelo `compararGrupoMenu` do SDK (alfabético pt-BR, só Início fixo no topo, T-0223) e
  *   itens em ordem alfabética pt-BR (`compararRotuloMenu`).
  * - O grupo e o título vêm do SDK (`grupoMenu`/`rotuloGrupo`, ADR 0050); só o grupo "Mais" (slot `menu.itens` do Core)
- *   é do shell. Auditoria (página da plataforma) fica em Sistema; o grupo "Parâmetros" tem uma opção por seção da página
- *   Parâmetros (`/parametros/<secao>`; seção de módulo sem licença com cadeado). Página de módulo no grupo 'parametros' em
- *   `parametros/<secao>` não vira item: é seção da página.
+ *   é do shell. Auditoria (página da plataforma) fica em Acesso (T-0214); página que ainda cai no grupo 'sistema' (que
+ *   sai) entra em Empresa. O grupo "Parâmetros" tem uma opção por seção da página Parâmetros (`/parametros/<secao>`;
+ *   seção de módulo sem licença com cadeado). Página de módulo no grupo 'parametros' em `parametros/<secao>` não vira item.
+ * - Endereço antigo com destino novo no shell (`telaNovaDoEndereco`) sai do menu: a tela nova é o item.
  * - Todo grupo tem a seta, mesmo com um item só (R-20261124-094002, spec §3: D3/D9/D10 deixam de valer no BKO).
  * - Vitrine sem licença (ADR 0060): grupo com todos os itens `bloqueado` aparece desativado (cadeado, não abre nem navega).
  * - Grupo sem item visível não aparece (a licença e o perfil já filtraram a `navegacao`: RN-CORE-01/03, ADR 0004).
@@ -14,11 +15,11 @@
  *   a entrada bloqueada ocupa só a linha do título. A conta supõe um item por linha; o shell confere a altura real.
  * - Densidade compacta (v1.0.18, notebook 1366×768 com ~650 px úteis): só na sanfona, quando o pior grupo aberto na densidade
  *   normal não cabe (`piorSanfona > disponivel`); título 24 px e item 28 px numa linha só (rótulo com reticências).
- * - Parâmetros (13 seções) aberto passa da altura de 1366×768: só a lista do menu rola (spec §3, revisão de 24/11). Ele fica
+ * - Parâmetros (14 seções, T-0214) aberto passa da altura de 1366×768: só a lista do menu rola (spec §3, revisão de 24/11). Ele fica
  *   fora da conta da densidade, para os outros grupos não encolherem por causa dele.
  */
 import { compararGrupoMenu, compararRotuloMenu, ROTULO_GRUPO_MENU, type ItemNavegacao, type SecaoParametrosVisivel } from '@macuxi/platform-sdk';
-import { secaoDaPagina } from './parametros';
+import { ehRotaParametros, secaoDaPagina } from './parametros';
 
 export interface ItemMenuBko {
   href: string;
@@ -49,8 +50,11 @@ export interface EntradaMais {
   testID: string;
 }
 
-/** Páginas da própria plataforma (RN-AUD-01: trilha de auditoria, para todo perfil que entra no BKO). */
+/** Páginas da própria plataforma (RN-AUD-01: trilha de auditoria, para todo perfil que entra no BKO), no grupo Acesso (T-0214). */
 export const ITENS_PLATAFORMA: readonly ItemMenuBko[] = [{ href: '/auditoria', label: 'Auditoria', testId: 'nav-plataforma-auditoria' }];
+
+/** Grupo que saiu do menu (T-0214) → grupo que recebe o que ainda cair nele. */
+const GRUPO_QUE_SAIU: Readonly<Record<string, 'empresa'>> = { sistema: 'empresa' };
 
 /** Seção da página Parâmetros (`secoesParametros`), só com o que o menu usa. */
 export type SecaoMenuParametros = Pick<SecaoParametrosVisivel<unknown>, 'secao' | 'rotulo' | 'caminho' | 'bloqueado'>;
@@ -75,13 +79,15 @@ const MEDIDAS: Record<DensidadeMenu, { titulo: number; item: number }> = {
 /** Caminho do slot "Mais" (escrito pelo módulo, com ou sem barra inicial) → href. */
 const href = (caminho: string) => `/${caminho.replace(/^\/+/, '')}`;
 
-/** Grupos do menu (ordem do `compararGrupoMenu`), cada um com os itens em ordem alfabética. */
+/** Grupos do menu (ordem do `compararGrupoMenu`), cada um com os itens em ordem alfabética pt-BR. */
 export function montarGruposMenu(entrada: {
   navegacao: readonly EntradaNavegacao[];
   mais?: readonly EntradaMais[];
   plataforma: boolean;
   /** Seções da página Parâmetros (`secoesParametros`): uma opção do grupo Parâmetros por seção. */
   parametros?: readonly SecaoMenuParametros[];
+  /** A tela existe no shell (`existeNoShell`): o endereço antigo cuja tela nova existe sai do menu (`telaNovaDoEndereco`). */
+  existe?: (caminho: string) => boolean;
 }): GrupoMenuBko[] {
   const grupos = new Map<string, { id: string; titulo: string; itens: (ItemMenuBko & { bloqueado: boolean })[] }>();
   const incluir = (id: string, titulo: string, item: ItemMenuBko, bloqueado = false) => {
@@ -89,15 +95,18 @@ export function montarGruposMenu(entrada: {
     g.itens.push({ ...item, bloqueado });
     grupos.set(id, g);
   };
+  const { existe } = entrada;
   for (const n of entrada.navegacao) {
     // página de módulo no grupo Parâmetros (ex.: o de-para em `parametros/integracao`): é seção da página Parâmetros
     if (secaoDaPagina(n)) continue;
-    incluir(n.grupoMenu, n.rotuloGrupo, { href: `/${n.caminho}`, label: n.rotulo, testId: n.testID }, n.bloqueado === true);
+    if (existe && telaNovaDoEndereco(`/${n.caminho}`, '', existe)) continue;
+    const novo = GRUPO_QUE_SAIU[n.grupoMenu];
+    incluir(novo ?? n.grupoMenu, novo ? ROTULO_GRUPO_MENU[novo] : n.rotuloGrupo, { href: `/${n.caminho}`, label: n.rotulo, testId: n.testID }, n.bloqueado === true);
   }
   for (const i of entrada.mais ?? []) incluir('mais', 'Mais', { href: href(i.caminho), label: i.rotulo, testId: i.testID });
   for (const s of entrada.parametros ?? [])
     incluir('parametros', ROTULO_GRUPO_MENU.parametros, { href: `/${s.caminho}`, label: s.rotulo, testId: `nav-parametros-${s.secao}`, ...(s.bloqueado ? { cadeado: true as const } : {}) });
-  if (entrada.plataforma) for (const i of ITENS_PLATAFORMA) incluir('sistema', ROTULO_GRUPO_MENU.sistema, i);
+  if (entrada.plataforma) for (const i of ITENS_PLATAFORMA) incluir('acesso', ROTULO_GRUPO_MENU.acesso, i);
   return [...grupos.values()]
     .map((g): GrupoMenuBko => {
       const bloqueado = g.itens.every((i) => i.bloqueado);
@@ -148,7 +157,7 @@ export function cabeTudoAberto(grupos: readonly GrupoMenuBko[], alturaDisponivel
   return alturaDoMenu(grupos, 'todos') <= alturaDisponivel;
 }
 
-/** Grupo que pode rolar a lista do menu quando aberto (spec §3, revisão de 24/11). */
+/** Grupo que pode rolar a lista do menu quando aberto (spec §3, revisão de 24/11; T-0214: 14 seções). */
 export const GRUPO_QUE_ROLA = 'parametros';
 
 /** Altura da sanfona com o maior grupo aberto (fora Parâmetros): títulos + itens do maior grupo + espaços entre grupos. */
@@ -173,4 +182,49 @@ export function destinoComBusca(destino: string, busca: string): string {
   const base = i < 0 ? destino : destino.slice(0, i);
   const ancora = i < 0 ? '' : destino.slice(i);
   return `${base}${base.includes('?') ? '&' : '?'}${q}${ancora}`;
+}
+
+/**
+ * T-0214 (spec docs/design/T-0214 §3; desenho §8.2): endereços antigos sem `caminhosAntigos` no SDK → tela nova. A linha
+ * só vale com a tela nova já no shell (`existe`): sem ela, o endereço antigo continua abrindo (nunca cai no 404). Com
+ * `seAinda`, também não vale enquanto o painel antigo continuar lá.
+ */
+const ENDERECOS_ANTIGOS: readonly { de: string; ancoras?: readonly string[]; para: string; seAinda?: string }[] = [
+  { de: '/carteira', para: 'parametros/carteira' },
+  { de: '/integracao', para: 'empresa/integracao' },
+  { de: '/usuarios-e-modulos', para: 'empresa/licencas' },
+  { de: '/parametros/acesso', ancoras: ['#usuarios-e-modulos', '#core-usuarios-e-modulos'], para: 'empresa/licencas', seAinda: 'parametros/acesso#core-usuarios-e-modulos' },
+];
+
+/** Tela nova (com barra inicial) do endereço antigo da tabela do shell, ou null. `hash` com o `#` (ou vazio); `existe` recebe o caminho sem barra. */
+export function telaNovaDoEndereco(pathname: string, hash: string, existe: (caminho: string) => boolean): string | null {
+  const caminho = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const e = ENDERECOS_ANTIGOS.find((x) => x.de === caminho && (!x.ancoras || x.ancoras.includes(hash)));
+  return e && existe(e.para) && !(e.seAinda && existe(e.seAinda)) ? `/${e.para}` : null;
+}
+
+/**
+ * Destino do endereço antigo que o shell redireciona (sem a query; `destinoComBusca` a acrescenta), ou null: primeiro os
+ * `caminhosAntigos` do SDK (`visao.destinoParametros`, nunca numa rota `/parametros/...`), depois a tabela do shell.
+ */
+export function destinoDeEnderecoAntigo(
+  pathname: string,
+  hash: string,
+  visao: { destinoParametros(caminho: string): string | null },
+  existe: (caminho: string) => boolean,
+): string | null {
+  return (ehRotaParametros(pathname) ? null : visao.destinoParametros(pathname)) ?? telaNovaDoEndereco(pathname, hash, existe);
+}
+
+/** A tela existe no shell? Caminho sem barra: página de módulo (`visao.pagina`) ou seção de Parâmetros sem cadeado; com `#ancora`, o painel da seção. */
+export function existeNoShell(
+  visao: { pagina(caminho: string): unknown },
+  secoes: readonly Pick<SecaoParametrosVisivel<unknown>, 'caminho' | 'bloqueado' | 'paineis'>[],
+): (caminho: string) => boolean {
+  return (c) => {
+    const [cam = '', ancora] = c.split('#');
+    if (!ancora && visao.pagina(cam)) return true;
+    const s = secoes.find((x) => x.caminho === cam && !x.bloqueado);
+    return !!s && (!ancora || s.paineis.some((p) => p.ancora === ancora));
+  };
 }

@@ -60,10 +60,12 @@ export const GRUPOS_MENU = [
   'comunicacao',
   /** @deprecated ADR 0060: idem 'comercial'. */
   'conteudo_campo',
+  'empresa',
   'operacao',
   'parametros',
   'pesquisa',
   'produtos',
+  /** @deprecated T-0214: a Auditoria vai para 'acesso' e nenhuma página nova cai aqui; sai quando o shell web migrar. */
   'sistema',
   'trade',
   'treinamento',
@@ -77,6 +79,7 @@ export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
   comercial: 'Comercial',
   comunicacao: 'Comunicação',
   conteudo_campo: 'Conteúdo de campo',
+  empresa: 'Empresa',
   operacao: 'Operação',
   parametros: 'Parâmetros',
   pesquisa: 'Pesquisa',
@@ -108,6 +111,7 @@ export const SECOES_PARAMETROS = [
   'acesso',
   'alertas',
   'calendario',
+  'carteira',
   'clientes',
   'inicio',
   'integracao',
@@ -122,12 +126,13 @@ export const SECOES_PARAMETROS = [
 export type SecaoParametros = (typeof SECOES_PARAMETROS)[number];
 
 export const ROTULO_SECAO_PARAMETROS: Record<SecaoParametros, string> = {
-  acesso: 'Acesso',
+  acesso: 'Perfis de acesso',
   alertas: 'Alertas',
   calendario: 'Calendário',
+  carteira: 'Carteira',
   clientes: 'Clientes',
   inicio: 'Início',
-  integracao: 'Integração',
+  integracao: 'De-para',
   'metas-e-rv': 'Metas e RV',
   pedidos: 'Pedidos',
   pesquisa: 'Pesquisa',
