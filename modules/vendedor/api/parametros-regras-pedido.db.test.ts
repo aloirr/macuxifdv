@@ -20,7 +20,6 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { entidadePedido } from '../contracts/entidades';
 import { responderFiliais } from './filial-simulada';
-import { NOME_CANCELAMENTO_ERP, RESPOSTA_CANCELAMENTO_ERP_RECUSADO } from './cancelamento-erp-simulado';
 import { preVendaSql, usarPreVenda } from './pre-venda';
 import { provedoresSyncVendedor } from './sync';
 
@@ -100,7 +99,6 @@ describe.skipIf(semBanco())('Vendedor × Postgres: pedido mínimo, crédito exce
               if (def.nome === CONSULTA_PROMOTOR_VE_PEDIDOS.nome) return { ligado: opcaoPromotor }; // Core simulado, lido a cada requisição
               if (def.nome === 'catalogo.estoque_filial@1') return { itens: saldoDoTeste };
               if (def.nome === 'core.financeiro_cliente@1') return { financeiro: financeiroDoTeste }; // RN-VEN-12 e RN-VEN-13 (T-0184)
-              if (def.nome === NOME_CANCELAMENTO_ERP) return RESPOSTA_CANCELAMENTO_ERP_RECUSADO; // T-0224: o pull enxerga pedido enviado de outro arquivo
               throw new Error(`consulta não simulada: ${def.nome}`);
             },
             async publicar(def: DefinicaoEvento, payload: unknown) {

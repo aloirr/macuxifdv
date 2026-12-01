@@ -15,7 +15,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { entidadePedido } from '../contracts/entidades';
 import { OrderDetail, TransportadoraSyncSchema } from '../contracts';
 import { responderFiliais } from './filial-simulada';
-import { NOME_CANCELAMENTO_ERP, RESPOSTA_CANCELAMENTO_ERP_RECUSADO } from './cancelamento-erp-simulado';
 import { rotaVerPedido } from './pedidos';
 import { provedoresSyncVendedor } from './sync';
 import {
@@ -112,7 +111,6 @@ describe.skipIf(semBanco())('Vendedor × Postgres: novo pedido de distribuidora 
               if (def.nome === 'catalogo.estoque_filial@1') return { itens: [] }; // Catálogo sem saldo: estoque não controlado
               if (def.nome === 'core.financeiro_cliente@1') return { financeiro: { limite_cents: 100_000_000, saldo_aberto_cents: 0, credito_disponivel_erp_cents: null, bloqueado: false, motivo_bloqueio: null, vencidos_qtd: 0, vencidos_cents: 0, maior_atraso_dias: 0, atualizado_erp_em: null } }; // RN-VEN-12: crédito folgado (T-0184)
               if (def.nome === CONSULTA_CANCELAMENTO_ERP.nome) return { aceita: false }; // sem conector que aceite cancelar; o pull de pedidos enviados (sobra de outros testes no mesmo tenant) consulta o aceite (T-0138)
-              if (def.nome === NOME_CANCELAMENTO_ERP) return RESPOSTA_CANCELAMENTO_ERP_RECUSADO; // T-0224: o pull enxerga pedido enviado de outro arquivo
               throw new Error(`consulta não simulada: ${def.nome}`);
             },
             async publicar(def: DefinicaoEvento, payload: unknown) {
