@@ -15,7 +15,7 @@
  * Log: só `email_id`, `tenant_id`, `modelo`, `tentativas`, `codigo` (e `codigo_smtp`/`etapa`) — nunca e-mail, nome ou senha;
  * `ultimo_erro` só leva o código (`EMAIL_*`), nunca o texto do servidor SMTP.
  */
-import type { EnderecoEmail, LogRota, ModeloEmail, OpcoesApresentacaoEmail, TransporteEmail } from '@macuxi/platform-sdk';
+import type { EnderecoEmail, LogRota, ModeloEmailSaida, OpcoesApresentacaoEmail, TransporteEmail } from '@macuxi/platform-sdk';
 import { CODIGOS_EMAIL, renderizarEmail, renderizarEmailParaLog, renderizarEmailSemSenha } from '@macuxi/platform-sdk';
 import type pg from 'pg';
 import type { CifraEmail } from './cifra';
@@ -60,7 +60,7 @@ export interface ResumoCicloEmail {
 interface LinhaEmail {
   id: string;
   tenant_id: string;
-  modelo: ModeloEmail;
+  modelo: ModeloEmailSaida;
   carga: Buffer | null;
   tentativas: number;
   expira_em: Date;

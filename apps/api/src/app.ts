@@ -122,6 +122,7 @@ import { registrarAuditoria } from './auditoria';
 import { registrarDiagnosticos } from './diagnosticos';
 import { registrarRotasDiagnosticosPortal, type FonteDiagnosticosPortal } from './diagnosticos-portal';
 import { registrarRotasDadosLegais, type FonteDadosLegais } from './dados-legais';
+import { registrarRotaContaExclusaoPublica, type OpcoesContaExclusaoPublica } from './conta-exclusao-publica';
 import { registrarRotasFrasesCarga, type FonteFrasesCarga } from './frases-carga';
 import { registrarRotasCadastroEmpresa, type FonteCadastroEmpresa } from './empresa-cadastro';
 import { registrarRotasMarcaEmpresa, type FonteMarcaEmpresa } from './empresa-logo';
@@ -248,6 +249,8 @@ export interface OpcoesApp {
   backupEmpresaDisponivel?: boolean;
   /** Rodapé legal (docs/design/telas/rodape-legal.md §3.4): fonte das funções dos dados legais (padrão: `fonteDadosLegaisNoBanco`). Testes injetam a sua. */
   fonteDadosLegais?: FonteDadosLegais;
+  /** T-0221 (RN-CORE-97): dublês da rota pública de exclusão da conta (fonte, serviço do Core, argon2id, piso de tempo). Testes injetam os seus. */
+  contaExclusaoPublica?: OpcoesContaExclusaoPublica;
   /** T-0181: fonte das funções das frases da carga (0081; padrão: `fonteFrasesCargaNoBanco`). Testes injetam a sua. */
   fonteFrasesCarga?: FonteFrasesCarga;
   /**
@@ -798,6 +801,9 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     validar,
     relogio,
   });
+
+  // T-0221 (RN-CORE-97, desenho §3.2): exclusão da conta pela página pública, sem login; 202 {} sempre, no mesmo tempo
+  registrarRotaContaExclusaoPublica(app, { ...op.contaExclusaoPublica, banco, manifestos, validar, relogio });
 
   // T-0181: frases da tela de carga (docs/desenho/T-0181.md §2)
   registrarRotasFrasesCarga(app, plataforma, {

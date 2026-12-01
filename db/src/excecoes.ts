@@ -154,6 +154,8 @@ export const TABELAS_FORA_DO_SYNC = [
   'core.documento_excecao',
   /** 0098 (v1.0.30, ADR 0069): histórico das revisões do pré-cadastro; só a API lê (BKO); a revisão atual vai no pull do cliente. */
   'core.cliente_pre_cadastro_tentativa',
+  /** 0120 (T-0221, RN-CORE-97): pedido de exclusão da conta; o app só envia pela outbox e o BKO lê online. */
+  'core.conta_exclusao_pedido',
   /** Hub de Integração (0010, T-0032): nada do schema integracao vai ao aparelho (o que o app vê chega pelos eventos). */
   'integracao.conector',
   'integracao.credencial',

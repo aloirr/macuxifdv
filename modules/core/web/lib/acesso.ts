@@ -81,6 +81,8 @@ export const ROTULO_DA_PERMISSAO: Readonly<Record<string, string>> = {
   'produto.parametros': 'Definir desconto máximo padrão',
   'usuario_avatar.trocar': 'Trocar a própria foto',
   'usuario_avatar.trocar_outro': 'Trocar a foto de outro usuário',
+  'conta_exclusao.pedir': 'Pedir a exclusão da própria conta',
+  'conta_exclusao.decidir': 'Decidir os pedidos de exclusão de conta',
   'tarefa.concluir': 'Concluir tarefas',
   'cliente_foto.ver': 'Ver fotos do PDV',
   'cliente_foto.enviar': 'Enviar fotos do PDV',

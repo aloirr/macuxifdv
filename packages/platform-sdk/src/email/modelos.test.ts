@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { PILHA_MONO_EMAIL, PILHA_SISTEMA_EMAIL } from '@macuxi/comum/fonte';
 import {
   ASSUNTOS_EMAIL,
+  CargaEmailContaExclusaoSchema,
   CargaEmailSchema,
+  FRASE_GUARDA_LEGAL_CONTA,
+  MODELOS_EMAIL_SAIDA,
   escaparHtml,
   MARCADORES_EMAIL,
   ondeEntrar,
@@ -50,7 +53,7 @@ const FRASES_QUE_SAIRAM = [
 
 describe('RN-CORE-34 — assunto, título e contexto (docs/design/emails/redefinir-senha.md §3)', () => {
   it('assuntos: "Seu acesso ao Macuxi" e "Sua senha temporária do Macuxi"', () => {
-    expect(ASSUNTOS_EMAIL).toEqual({ acesso_inicial: 'Seu acesso ao Macuxi', nova_senha: 'Sua senha temporária do Macuxi' });
+    expect(ASSUNTOS_EMAIL).toMatchObject({ acesso_inicial: 'Seu acesso ao Macuxi', nova_senha: 'Sua senha temporária do Macuxi' });
     expect(renderizarEmail('nova_senha', novaSenha).assunto).toBe('Sua senha temporária do Macuxi');
     expect(renderizarEmail('acesso_inicial', carga).html).toContain('<title>Seu acesso ao Macuxi</title>');
   });
@@ -400,5 +403,104 @@ describe('RN-CORE-34 — versão de log sem dado pessoal', () => {
     expect(r.texto).toContain('\nSenha temporária\n********\n');
     expect(r.html).toContain(`href="${BKO}"`);
     expect(JSON.stringify(r)).not.toContain('Prov1sor1a-Xq7');
+  });
+});
+
+describe('RN-CORE-97 — e-mails da exclusão da conta (docs/design/emails/conta-exclusao.md)', () => {
+  const empresa = 'Distribuidora Exemplo';
+  const para = 'Joaquina.Teste@Exemplo.com.br';
+  const recebida = { para, dados: { nome: 'Joaquina Teste', empresa_nome: empresa } };
+  const motivo = 'Há pedidos seus em aberto. Fale comigo antes de pedir de novo.';
+  const recusada = { para, dados: { nome: 'Joaquina Teste', empresa_nome: empresa, motivo_recusa: motivo } };
+  const executada = { para, dados: { nome: '', empresa_nome: empresa } };
+  const rodape = `\n--\n${RODAPE_EMAIL}\n`;
+
+  it('os cinco modelos da email_saida e os assuntos do §1', () => {
+    expect(MODELOS_EMAIL_SAIDA).toEqual(['acesso_inicial', 'nova_senha', 'conta_exclusao_recebida', 'conta_exclusao_recusada', 'conta_exclusao_executada']);
+    expect(ASSUNTOS_EMAIL).toEqual({
+      acesso_inicial: 'Seu acesso ao Macuxi',
+      nova_senha: 'Sua senha temporária do Macuxi',
+      conta_exclusao_recebida: 'Pedido de exclusão da sua conta',
+      conta_exclusao_recusada: 'Pedido de exclusão da sua conta recusado',
+      conta_exclusao_executada: 'Sua conta no Macuxi foi excluída',
+    });
+  });
+
+  it('recebida: título e contexto do §1.1, sem bloco nem botão (versão só texto do §2)', () => {
+    const r = renderizarEmail('conta_exclusao_recebida', recebida, comTudo);
+    expect(r.assunto).toBe('Pedido de exclusão da sua conta');
+    expect(r.texto).toBe(`Seu pedido foi para o administrador da ${empresa}\n\nSe não foi você que pediu, fale com ele.\n${rodape}`);
+    expect(r.html).not.toContain('mx-dados"');
+    expect(r.html).not.toContain('<a ');
+  });
+
+  it('recusada: título, contexto e o bloco Motivo com as quebras de linha (§1.2)', () => {
+    const r = renderizarEmail('conta_exclusao_recusada', recusada, comTudo);
+    expect(r.assunto).toBe('Pedido de exclusão da sua conta recusado');
+    expect(r.texto).toBe(
+      `Sua conta continua ativa\n\nO administrador da ${empresa} recusou a exclusão. Dúvidas sobre o motivo: fale com ele.\n\nMotivo\n${motivo}\n${rodape}`,
+    );
+    const comLinhas = renderizarEmail('conta_exclusao_recusada', { ...recusada, dados: { ...recusada.dados, motivo_recusa: 'Linha um <b>\r\nLinha dois' } });
+    expect(comLinhas.html).toContain('font-size:15px;line-height:22px;color:#16202A">Linha um &lt;b&gt;<br>Linha dois</td>');
+    expect(comLinhas.texto).toContain('\nMotivo\nLinha um <b>\nLinha dois\n');
+    expect(comLinhas.html).toContain('>Motivo</td>');
+    expect(comLinhas.assunto).not.toContain('Linha');
+  });
+
+  it('executada: título, contexto e a frase da guarda legal, sem rótulo (§1.3)', () => {
+    expect(FRASE_GUARDA_LEGAL_CONTA).toBe(
+      'Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.',
+    );
+    const r = renderizarEmail('conta_exclusao_executada', executada, comTudo);
+    expect(r.assunto).toBe('Sua conta no Macuxi foi excluída');
+    expect(r.texto).toBe(`Seus dados pessoais foram apagados\n\nA ${empresa} excluiu a sua conta no Macuxi.\n\n${FRASE_GUARDA_LEGAL_CONTA}\n${rodape}`);
+    expect(r.html).toContain(`font-size:14px;line-height:20px;color:#4A5562">${FRASE_GUARDA_LEGAL_CONTA}</td>`);
+  });
+
+  it.each([
+    ['conta_exclusao_recebida', recebida],
+    ['conta_exclusao_recusada', recusada],
+    ['conta_exclusao_executada', executada],
+  ] as const)('%s: versão só texto no HTML, na mesma ordem; nenhum nome no corpo; sem senha nem botão', (modelo, c) => {
+    const r = renderizarEmail(modelo, c, comTudo);
+    let desde = 0;
+    for (const linha of r.texto.split('\n').filter((l) => l !== '' && l !== '--')) {
+      const pos = r.html.indexOf(escaparHtml(linha), desde);
+      expect(pos, linha).toBeGreaterThan(-1);
+      desde = pos + linha.length;
+    }
+    for (const fora of ['Joaquina', 'Olá', 'Senha', 'Abrir o backoffice', 'Você pode pedir de novo']) {
+      expect(r.texto, fora).not.toContain(fora);
+      expect(r.html, fora).not.toContain(fora);
+    }
+  });
+
+  it('versão de log: sem e-mail, nome nem motivo; a versão sem senha é a própria mensagem', () => {
+    const c = CargaEmailContaExclusaoSchema.parse(recusada);
+    const sensiveis = valoresSensiveisEmail(c);
+    expect(sensiveis).toEqual(['joaquina.teste@exemplo.com.br', 'Joaquina Teste', motivo]);
+    const log = JSON.stringify(renderizarEmailParaLog('conta_exclusao_recusada', c));
+    for (const v of sensiveis) expect(log).not.toContain(v);
+    expect(log).toContain(MARCADORES_EMAIL.motivo);
+    expect(renderizarEmailSemSenha('conta_exclusao_recusada', c)).toEqual(renderizarEmail('conta_exclusao_recusada', recusada));
+  });
+
+  const recusas: [string, () => unknown][] = [
+    ['recusada sem motivo', () => validarCargaEmail('conta_exclusao_recusada', recebida)],
+    ['motivo fora da recusa', () => validarCargaEmail('conta_exclusao_recebida', recusada)],
+    ['motivo com menos de 10 caracteres', () => validarCargaEmail('conta_exclusao_recusada', { ...recusada, dados: { ...recusada.dados, motivo_recusa: ' curto   ' } })],
+    ['motivo com mais de 500 caracteres', () => validarCargaEmail('conta_exclusao_recusada', { ...recusada, dados: { ...recusada.dados, motivo_recusa: 'x'.repeat(501) } })],
+    ['motivo com TAB', () => validarCargaEmail('conta_exclusao_recusada', { ...recusada, dados: { ...recusada.dados, motivo_recusa: 'motivo\tcom tab' } })],
+    ['executada com nome', () => validarCargaEmail('conta_exclusao_executada', recebida)],
+    ['carga de senha num modelo da exclusão', () => validarCargaEmail('conta_exclusao_recebida', carga)],
+    ['carga da exclusão num modelo de senha', () => validarCargaEmail('acesso_inicial', recebida)],
+  ];
+  it.each(recusas)('recusa: %s', (_n, chamar) => {
+    expect(chamar).toThrowError();
+  });
+
+  it('o motivo guarda as quebras de linha (CRLF vira LF) e perde os espaços das pontas', () => {
+    const c = validarCargaEmail('conta_exclusao_recusada', { ...recusada, dados: { ...recusada.dados, motivo_recusa: '  Linha um\r\nLinha dois  ' } });
+    expect(c.dados.motivo_recusa).toBe('Linha um\nLinha dois');
   });
 });

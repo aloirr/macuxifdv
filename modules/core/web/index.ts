@@ -15,6 +15,7 @@ import { VisitasPage } from './components/visitas/visitas-page';
 import { FotosPdvPage } from './components/fotos-pdv/fotos-pdv-page';
 import { FiliaisPage } from './components/filiais/filiais-page';
 import { AparelhosPage } from './components/aparelhos/aparelhos-page';
+import { PedidosExclusaoPage } from './components/conta-exclusao/pedidos-exclusao-page';
 import { LicencasPage } from './components/licencas/licencas-page';
 import { UsuariosPage } from './components/usuarios/usuarios-page';
 import { PerfisPage } from './components/perfis/perfis-page';
@@ -114,6 +115,17 @@ export const moduloWeb = definirModuloShell<ComponentType>({
       ordem: 20,
       acao: 'dispositivo.bloquear',
       componente: AparelhosPage,
+    },
+    // T-0221 (RN-CORE-97): o admin decide os pedidos de exclusão de conta
+    {
+      id: 'pedidos-exclusao',
+      caminho: 'pedidos-exclusao',
+      titulo: 'Pedidos de exclusão de conta',
+      navegacao: 'Pedidos de exclusão',
+      grupo: 'acesso',
+      ordem: 18,
+      acao: 'conta_exclusao.decidir',
+      componente: PedidosExclusaoPage,
     },
   ],
 });

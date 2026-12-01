@@ -116,7 +116,8 @@ describe.skipIf(semBanco())('Core ponta a ponta: login → /v1/me/modulos → li
       const url = `/v1/${modulo}/${r.caminho.replace(/:[a-zA-Z_]+/g, UM_UUID)}`;
       const resp = await app.inject({ method: r.metodo, url, headers: comToken(promotor.access_token), ...(r.metodo === 'GET' ? {} : { payload: {} }) });
       expect(resp.statusCode, `${r.metodo} ${url}`).toBe(403);
-      expect(['MODULO_INATIVO', 'PERFIL_SEM_ACESSO']).toContain(ErroApiSchema.parse(resp.json()).codigo);
+      // PERFIL_SEM_BKO: rota só do BKO com "pedidos" no caminho (os da exclusão da conta, RN-CORE-97), também barrada
+      expect(['MODULO_INATIVO', 'PERFIL_SEM_ACESSO', 'PERFIL_SEM_BKO']).toContain(ErroApiSchema.parse(resp.json()).codigo);
     }
   });
 

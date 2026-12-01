@@ -519,3 +519,22 @@ export const GravarDadosCadastraisEmpresaSchema = z
   })
   .strict();
 export type GravarDadosCadastraisEmpresa = z.output<typeof GravarDadosCadastraisEmpresaSchema>;
+
+// ---------- exclusão da conta pela página pública (T-0221, RN-CORE-97; desenho docs/desenho/T-0221.md §3.2 e §3.8) ----------
+/**
+ * `POST /v1/publico/conta/exclusao`, sem login: a página `/excluir-conta` do BKO (a URL de exclusão de conta da ficha da Play).
+ * A resposta é SEMPRE `202 {}` no mesmo tempo, exista o e-mail ou não, com a senha certa ou errada: a página mostra uma só
+ * mensagem. Fora disso só 400 (corpo inválido), 429 (limite por IP ou por e-mail, com `Retry-After`) e 503 (API sem banco).
+ * O `id` é o UUID do pedido gerado na página (idempotência: reenviar com o mesmo `id` não cria outro pedido).
+ */
+export const ROTA_CONTA_EXCLUSAO_PUBLICA = '/v1/publico/conta/exclusao';
+/** Teto do corpo (bytes), além do `.strict()`. */
+export const MAX_BYTES_CONTA_EXCLUSAO_PUBLICA = 2048;
+export const PedirExclusaoContaPublicaSchema = z
+  .object({
+    id: Uuid,
+    email: z.string().trim().toLowerCase().min(3).max(254),
+    senha: z.string().min(1).max(200),
+  })
+  .strict();
+export type PedirExclusaoContaPublica = z.input<typeof PedirExclusaoContaPublicaSchema>;

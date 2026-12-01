@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClienteBanco, MensagemEmail } from '@macuxi/platform-sdk';
+import { mensagemEmailContaExclusao, type ClienteBanco, type MensagemEmail } from '@macuxi/platform-sdk';
 import { capturarLog, dadosAcesso, destinatario, ID_ENVIO, TENANT, USUARIO, vazamentos } from './apoio-teste';
 import { criarCifraEmail } from './cifra';
 import { derivarChaveEmail, lerConfigEmail } from './config';
@@ -106,5 +106,42 @@ describe('ServicoEmail.enfileirar — outbox plataforma.email_saida (desenho T-0
     expect(s.disponivel()).toBe(true);
     expect(cap.json()).not.toContain(SEGREDO);
     expect(cap.linhas[0]!.obj).toMatchObject({ transporte: 'arquivo', origem_chave: 'MACUXI_JWT_SEGREDO' });
+  });
+});
+
+describe('ServicoEmail.enfileirarContaExclusao — e-mails da exclusão da conta (T-0221, RN-CORE-97)', () => {
+  const PEDIDO = '0c9b8a7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
+  const MOTIVO = 'Há pedidos seus em aberto. Fale comigo antes.';
+  const SENSIVEIS_EXCLUSAO = [destinatario.email, destinatario.nome, MOTIVO];
+  const recusa = mensagemEmailContaExclusao({
+    modelo: 'conta_exclusao_recusada',
+    pedido_id: PEDIDO,
+    usuario_id: USUARIO,
+    para: destinatario.email,
+    nome: destinatario.nome,
+    empresa_nome: 'Distribuidora Rio Branco',
+    motivo_recusa: MOTIVO,
+  });
+
+  it('um insert com a carga cifrada do modelo (72 h na fila), decifrada pelo modelo; nada pessoal nem o motivo no log', async () => {
+    const cap = capturarLog();
+    const b = bancoFalso();
+    const s = criarServicoEmail({ cifra, log: cap.log, novoId: () => ID_ENVIO });
+    expect(await s.enfileirarContaExclusao(b.db, recusa)).toBe('enfileirado');
+    expect(await s.enfileirarContaExclusao(b.db, recusa)).toBe('enfileirado');
+    expect(b.linhas).toHaveLength(1);
+    const [, , usuario, modelo, chave, carga, horas] = b.linhas[0]!.params as [string, string, string, string, string, Buffer, number];
+    expect({ usuario, modelo, chave, horas }).toEqual({ usuario: USUARIO, modelo: 'conta_exclusao_recusada', chave: `conta_exclusao:${PEDIDO}:recusada`, horas: 72 });
+    expect(vazamentos(carga.toString('latin1'), SENSIVEIS_EXCLUSAO)).toEqual([]);
+    expect(cifra.decifrar(carga, { id: ID_ENVIO, tenant_id: TENANT, modelo: 'conta_exclusao_recusada' }).dados.motivo_recusa).toBe(MOTIVO);
+    expect(vazamentos(cap.json(), SENSIVEIS_EXCLUSAO)).toEqual([]);
+  });
+
+  it('recusa sem motivo: EMAIL_DADOS_INVALIDOS sem gravar; sem adaptador: indisponivel', async () => {
+    const b = bancoFalso();
+    const semMotivo = { ...recusa, dados: { nome: '', empresa_nome: 'Distribuidora Rio Branco' } };
+    await expect(criarServicoEmail({ cifra, log: capturarLog().log }).enfileirarContaExclusao(b.db, semMotivo)).rejects.toBeInstanceOf(ErroEmail);
+    expect(await criarServicoEmail({ cifra: null, log: capturarLog().log }).enfileirarContaExclusao(b.db, recusa)).toBe('indisponivel');
+    expect(b.linhas).toHaveLength(0);
   });
 });

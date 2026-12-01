@@ -5,8 +5,12 @@ import {
   CODIGOS_EMAIL,
   CodigoEmailSchema,
   criarServicoEmailMemoria,
+  enfileirarEmailContaExclusao,
+  mensagemEmailContaExclusao,
+  MensagemEmailContaExclusaoSchema,
   MensagemEmailSchema,
   type MensagemEmail,
+  type ServicoEmail,
 } from './porta';
 
 const USUARIO = '0b6f3c2e-6d1a-4f7e-9c2b-1a2b3c4d5e6f';
@@ -82,5 +86,47 @@ describe('criarServicoEmailMemoria (contexto falso dos módulos)', () => {
   it('mensagem inválida lança (a rota desfaz a transação)', async () => {
     const s = criarServicoEmailMemoria();
     await expect(s.enfileirar(db, mensagem({ usuario_id: 'x' }))).rejects.toThrowError();
+  });
+});
+
+describe('RN-CORE-97 — e-mails da exclusão da conta pela porta', () => {
+  const PEDIDO = '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const base = { pedido_id: PEDIDO, usuario_id: USUARIO, para: 'Joaquina.Teste@Exemplo.com.br', empresa_nome: 'Distribuidora Exemplo' };
+
+  it('mensagemEmailContaExclusao: chave conta_exclusao:<pedido>:<fato>; executada sem nome; motivo só na recusa', () => {
+    expect(mensagemEmailContaExclusao({ ...base, modelo: 'conta_exclusao_recebida', nome: 'Joaquina' })).toEqual({
+      modelo: 'conta_exclusao_recebida',
+      usuario_id: USUARIO,
+      para: base.para,
+      dados: { nome: 'Joaquina', empresa_nome: 'Distribuidora Exemplo' },
+      chave_idempotencia: `conta_exclusao:${PEDIDO}:recebida`,
+    });
+    const recusada = mensagemEmailContaExclusao({ ...base, modelo: 'conta_exclusao_recusada', motivo_recusa: 'Há pedidos em aberto.' });
+    expect(recusada.dados).toEqual({ nome: '', empresa_nome: 'Distribuidora Exemplo', motivo_recusa: 'Há pedidos em aberto.' });
+    expect(recusada.chave_idempotencia).toBe(`conta_exclusao:${PEDIDO}:recusada`);
+    const executada = mensagemEmailContaExclusao({ ...base, modelo: 'conta_exclusao_executada' });
+    expect(executada.dados).toEqual({ nome: '', empresa_nome: 'Distribuidora Exemplo' });
+    for (const m of [recusada, executada]) expect(MensagemEmailContaExclusaoSchema.parse(m).para).toBe('joaquina.teste@exemplo.com.br');
+  });
+
+  it('enfileirarEmailContaExclusao: grava uma vez por pedido e modelo; sem porta, sem método ou desligada = indisponivel', async () => {
+    const s = criarServicoEmailMemoria();
+    expect(await enfileirarEmailContaExclusao(s, db, { ...base, modelo: 'conta_exclusao_executada' })).toBe('enfileirado');
+    expect(await enfileirarEmailContaExclusao(s, db, { ...base, modelo: 'conta_exclusao_executada' })).toBe('enfileirado');
+    expect(await enfileirarEmailContaExclusao(s, db, { ...base, modelo: 'conta_exclusao_recusada', motivo_recusa: 'Há pedidos em aberto.' })).toBe('enfileirado');
+    expect(s.enviadosContaExclusao.map((m) => m.modelo)).toEqual(['conta_exclusao_executada', 'conta_exclusao_recusada']);
+    expect(s.enviados).toHaveLength(0);
+
+    const antigo: ServicoEmail = { disponivel: () => true, enfileirar: async () => 'enfileirado' };
+    expect(await enfileirarEmailContaExclusao(antigo, db, { ...base, modelo: 'conta_exclusao_recebida' })).toBe('indisponivel');
+    expect(await enfileirarEmailContaExclusao(null, db, { ...base, modelo: 'conta_exclusao_recebida' })).toBe('indisponivel');
+    s.ligar(false);
+    expect(await enfileirarEmailContaExclusao(s, db, { ...base, modelo: 'conta_exclusao_recebida' })).toBe('indisponivel');
+  });
+
+  it('motivo curto na recusa lança (a decisão desfaz a transação)', async () => {
+    const s = criarServicoEmailMemoria();
+    await expect(enfileirarEmailContaExclusao(s, db, { ...base, modelo: 'conta_exclusao_recusada', motivo_recusa: 'curto' })).rejects.toThrowError();
+    expect(s.enviadosContaExclusao).toHaveLength(0);
   });
 });

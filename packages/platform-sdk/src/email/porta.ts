@@ -14,12 +14,16 @@
 import { z } from 'zod';
 import type { ClienteBanco } from '../api';
 import {
+  DadosContaExclusaoEmailSchema,
   DadosMensagemEmailSchema,
   EmailDestinoSchema,
+  ModeloEmailContaExclusaoSchema,
   ModeloEmailSchema,
+  problemaContaExclusao,
   problemaModeloDados,
   type EmailRenderizado,
-  type ModeloEmail,
+  type ModeloEmailContaExclusao,
+  type ModeloEmailSaida,
 } from './modelos';
 
 export const CODIGOS_EMAIL = {
@@ -78,6 +82,23 @@ export type MensagemEmailValidada = z.output<typeof MensagemEmailSchema>;
 
 export type ResultadoEnfileirarEmail = 'enfileirado' | 'indisponivel';
 
+/** Pedido de e-mail da exclusão da conta (T-0221, RN-CORE-97): mesma forma, carga própria sem senha. */
+export const MensagemEmailContaExclusaoSchema = z
+  .object({
+    modelo: ModeloEmailContaExclusaoSchema,
+    usuario_id: z.string().uuid(),
+    para: EmailDestinoSchema,
+    dados: DadosContaExclusaoEmailSchema,
+    chave_idempotencia: z.string().regex(CHAVE_IDEMPOTENCIA_EMAIL_RE, 'chave de idempotência fora do formato'),
+  })
+  .strict()
+  .superRefine((m, ctx) => {
+    const problema = problemaContaExclusao(m.modelo, m.dados);
+    if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema, path: ['dados'] });
+  });
+export type MensagemEmailContaExclusao = z.input<typeof MensagemEmailContaExclusaoSchema>;
+export type MensagemEmailContaExclusaoValidada = z.output<typeof MensagemEmailContaExclusaoSchema>;
+
 /** Porta que as rotas usam (`ctx.email`). */
 export interface ServicoEmail {
   /** Há adaptador configurado (SMTP ou arquivo)? */
@@ -88,18 +109,78 @@ export interface ServicoEmail {
    * fora = lança (a rota desfaz a transação: a senha não muda sem o e-mail).
    */
   enfileirar(db: ClienteBanco, m: MensagemEmail): Promise<ResultadoEnfileirarEmail>;
+  /**
+   * Os e-mails da exclusão da conta (T-0221), com a mesma semântica do `enfileirar`. A porta da API e a de memória sempre têm;
+   * é opcional só para os dublês de teste já escritos. Ausente = `'indisponivel'` em `enfileirarEmailContaExclusao`.
+   */
+  enfileirarContaExclusao?(db: ClienteBanco, m: MensagemEmailContaExclusao): Promise<ResultadoEnfileirarEmail>;
+}
+
+/** O que o Core informa para cada e-mail da exclusão da conta (RN-CORE-97; docs/design/emails/conta-exclusao.md §1 e §3). */
+export type EmailContaExclusao = {
+  /** Id do pedido (`core.conta_exclusao_pedido.id`): base da chave de idempotência, um e-mail de cada modelo por pedido. */
+  pedido_id: string;
+  /** Titular do pedido (destinatário, no tenant da transação). */
+  usuario_id: string;
+  /** Endereço da conta; no `executada`, o endereço original, lido antes da anonimização (desenho §3.3). */
+  para: string;
+  empresa_nome: string;
+} & (
+  | { modelo: 'conta_exclusao_recebida'; /** Só no `To:`. */ nome?: string }
+  | { modelo: 'conta_exclusao_recusada'; /** Só no `To:`. */ nome?: string; /** 10 a 500 caracteres (RN-CORE-97 c). */ motivo_recusa: string }
+  /** Sem nome: a conta já foi anonimizada. */
+  | { modelo: 'conta_exclusao_executada' }
+);
+
+const SUFIXO_CHAVE_CONTA_EXCLUSAO: Readonly<Record<ModeloEmailContaExclusao, string>> = {
+  conta_exclusao_recebida: 'recebida',
+  conta_exclusao_recusada: 'recusada',
+  conta_exclusao_executada: 'executada',
+};
+
+/** A mensagem da porta para um e-mail da exclusão da conta; chave de idempotência `conta_exclusao:<pedido_id>:<fato>`. */
+export function mensagemEmailContaExclusao(e: EmailContaExclusao): MensagemEmailContaExclusao {
+  return {
+    modelo: e.modelo,
+    usuario_id: e.usuario_id,
+    para: e.para,
+    dados: {
+      nome: e.modelo === 'conta_exclusao_executada' ? '' : (e.nome ?? ''),
+      empresa_nome: e.empresa_nome,
+      ...(e.modelo === 'conta_exclusao_recusada' ? { motivo_recusa: e.motivo_recusa } : {}),
+    },
+    chave_idempotencia: `conta_exclusao:${e.pedido_id}:${SUFIXO_CHAVE_CONTA_EXCLUSAO[e.modelo]}`,
+  };
+}
+
+/**
+ * Enfileira um e-mail da exclusão da conta pela porta do contexto (`ctx.email`), DENTRO da transação do tenant: o pedido (ou a
+ * decisão) e o e-mail entram juntos ou nenhum. Sem porta ou sem adaptador = `'indisponivel'` sem gravar (a decisão não depende do
+ * e-mail). Mensagem inválida ou banco fora = lança.
+ */
+export async function enfileirarEmailContaExclusao(
+  servico: ServicoEmail | null | undefined,
+  db: ClienteBanco,
+  e: EmailContaExclusao,
+): Promise<ResultadoEnfileirarEmail> {
+  if (!servico?.enfileirarContaExclusao || !servico.disponivel()) return 'indisponivel';
+  return servico.enfileirarContaExclusao(db, mensagemEmailContaExclusao(e));
 }
 
 /** `ServicoEmail` em memória para testes de módulo: guarda as mensagens validadas (senha em claro só aqui, no teste). */
-export function criarServicoEmailMemoria(op: { disponivel?: boolean } = {}): ServicoEmail & {
+export function criarServicoEmailMemoria(op: { disponivel?: boolean } = {}): Required<ServicoEmail> & {
   readonly enviados: readonly MensagemEmailValidada[];
+  /** Os e-mails da exclusão da conta (T-0221). */
+  readonly enviadosContaExclusao: readonly MensagemEmailContaExclusaoValidada[];
   ligar(disponivel: boolean): void;
 } {
   const enviados: MensagemEmailValidada[] = [];
+  const enviadosContaExclusao: MensagemEmailContaExclusaoValidada[] = [];
   const chaves = new Set<string>();
   let ligado = op.disponivel ?? true;
   return {
     enviados,
+    enviadosContaExclusao,
     ligar: (d) => {
       ligado = d;
     },
@@ -110,6 +191,15 @@ export function criarServicoEmailMemoria(op: { disponivel?: boolean } = {}): Ser
       if (!chaves.has(v.chave_idempotencia)) {
         chaves.add(v.chave_idempotencia);
         enviados.push(v);
+      }
+      return 'enfileirado';
+    },
+    async enfileirarContaExclusao(_db, m) {
+      if (!ligado) return 'indisponivel';
+      const v = MensagemEmailContaExclusaoSchema.parse(m);
+      if (!chaves.has(v.chave_idempotencia)) {
+        chaves.add(v.chave_idempotencia);
+        enviadosContaExclusao.push(v);
       }
       return 'enfileirado';
     },
@@ -126,7 +216,7 @@ export interface EnderecoEmail {
 export interface EmailParaEnvio {
   /** `plataforma.email_saida.id` (também vai no `Message-ID`). */
   idEnvio: string;
-  modelo: ModeloEmail;
+  modelo: ModeloEmailSaida;
   de: EnderecoEmail;
   para: EnderecoEmail;
   assunto: string;

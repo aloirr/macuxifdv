@@ -198,9 +198,11 @@ describe.skipIf(semBanco())('0066 metas de produtividade e km do dia (banco, pap
     });
   });
 
-  it('macuxi_app não apaga (42501); vazamento: B não vê, não altera nem grava as de A', async () => {
+  it('macuxi_app não apaga (42501; km do dia só do anonimizado, 0120); vazamento: B não vê, não altera nem grava as de A', async () => {
     await emTransacao(app, A.tenantId, async () => {
-      for (const t of ['meta_produtividade', 'deslocamento_dia']) await recusa(`delete from core.${t}`, [], '42501', t);
+      await recusa('delete from core.meta_produtividade', [], '42501', 'meta_produtividade');
+      // deslocamento_dia: DELETE só do usuário anonimizado (0120, so_anonimizado); os ativos da fixture ficam
+      expect((await q('delete from core.deslocamento_dia')).rowCount).toBe(0);
       const meta = (await q(`${META} returning id`, [A.tenantId, 'tenant', null, null, 'raio_checkin', 100, '2030-01'])).rows[0]!.id as string;
       const desl = (
         await q(`${DESL} returning id`, [A.tenantId, A.usuarios.vendedor1, '2030-01-02', 1000, 2, '2030-01-02T12:00:00Z', '2030-01-02T13:00:00Z', 'rastreamento']) // hora-fixa-ok: instantes de exemplo, nunca comparados ao relógio
