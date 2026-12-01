@@ -1,0 +1,8 @@
+import { z } from 'zod';
+
+/** T-0219 (ADR 0086, RN-CORE-67): destino do link fixo do app. `apk` = APK assinado da versão vigente; `loja` = página canônica do app na Play Store. */
+export const DestinoLinkFixoSchema = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('apk') }).strict(),
+  z.object({ tipo: z.literal('loja'), url: z.string().url().max(300) }).strict(),
+]);
+export type DestinoLinkFixo = z.infer<typeof DestinoLinkFixoSchema>;
