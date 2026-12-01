@@ -92,3 +92,5 @@ O Codex não roda os hooks do Claude (guardião de donos, de merge e do Graphify
   - botões soltos em vários lugares ("Meus módulos" sozinho num cartão, "Sair / trocar usuário" no meio, "Verificar atualização" no fim): pela regra "botões embaixo e juntos", uma barra só no rodapé;
   - nome e e-mail longos quebrando; a versão aparece como "Campo-Oficial-v1.0.36".
 - **AP1**: o aparelho do Alexandre está com o app **Campo 1.0.36**, e a versão no ar é a 1.0.46. Isso explica o aviso de versão desatualizada do TST-0019. Pedir que ele instale a 1.0.46 pela página Apps e teste de novo. O defeito do aviso que some sozinho continua valendo: a versão antiga tem de ser bloqueada ou avisada de forma fixa.
+
+- **Decisões do Alexandre sobre o Perfil (01/12):** "PF1 sim / PF2 junto com a v1.0.48". As opções técnicas (simular sem sinal, servidor, diagnóstico) saem da tela do vendedor e vão para um modo suporte escondido. A correção do Perfil, junto com a área segura do rodapé em todas as telas do app, entra na v1.0.48.
