@@ -1,6 +1,7 @@
 /**
- * Expurgo dos bytes dos arquivos descartados × Postgres real (T-0200, RN-CORE-81; desenho fotos-cliente §4.3; migração 0110).
- * Papel `macuxi_worker` (as funções da 0110 são só dele): remove o original e a miniatura dos descartados da foto do cliente,
+ * Expurgo dos bytes dos arquivos descartados × Postgres real (T-0200, RN-CORE-81; desenho fotos-cliente §4.3; migrações 0110 e 0121).
+ * Papel `macuxi_worker` (as funções da 0110 são só dele): remove o original e a miniatura dos descartados da foto do cliente
+ * e, desde a 0121 (T-0221, RN-CORE-97 e), da foto do perfil do usuário anonimizado,
  * marca `bytes_removidos_em` e não toca no arquivo vivo, no de outro módulo nem no apagado só pelo "zerar dados" (`deleted_at`
  * sem `descartado_em`). Sem a 0110 no banco o teste pula (o worker
  * também não liga o laço).
@@ -86,6 +87,26 @@ describe.skipIf(semBanco())('expurgo de arquivos × Postgres (T-0200, RN-CORE-81
 
     // a próxima rodada não pega de novo o que já saiu
     expect(await expurgarArquivos(poolWorker, arm)).toEqual({ removidos: 0, falhas: 0 });
+  });
+
+  it('RN-CORE-97 e: a foto do perfil do usuário anonimizado (0121) perde os bytes; a foto só trocada fica', async (ctx) => {
+    if (!com0110) ctx.skip();
+    const arm = criarArmazenamentoEmMemoria();
+    // anonimizarUsuario (modules/core/api/conta-exclusao.ts) grava deleted_at e descartado_em; a troca de foto, só deleted_at
+    const anonimizado = await arquivo({ modulo: 'core', finalidade: 'avatar', entidade: 'usuario_avatar', descartado: true });
+    const trocado = await arquivo({ modulo: 'core', finalidade: 'avatar', entidade: 'usuario_avatar', descartado: false, soApagado: true });
+    for (const a of [anonimizado, trocado]) {
+      await arm.gravar(a.chave, new Uint8Array([1]));
+      await arm.gravar(miniatura(a.chave), new Uint8Array([2]));
+    }
+    for (let i = 0; i < 20; i++) if ((await expurgarArquivos(poolWorker, arm)).removidos === 0) break;
+
+    const chaves = arm.chaves();
+    expect(chaves).not.toContain(anonimizado.chave);
+    expect(chaves).not.toContain(miniatura(anonimizado.chave));
+    expect(chaves).toEqual(expect.arrayContaining([trocado.chave, miniatura(trocado.chave)]));
+    expect(await removidosEm(anonimizado.id)).not.toBeNull();
+    expect(await removidosEm(trocado.id)).toBeNull();
   });
 
   it('RN-CORE-81: falha no armazenamento deixa a linha para o próximo laço', async (ctx) => {

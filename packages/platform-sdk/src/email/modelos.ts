@@ -221,10 +221,10 @@ interface CorpoEmail {
   dados: readonly { rotulo: string; valor: string; codigo?: boolean; destaque?: boolean; dica?: string }[];
   validade?: string;
   /**
-   * Bloco de texto (e-mails da exclusão da conta, spec conta-exclusao.md §1): `motivo` = rótulo + texto livre 15/22 grafite, com
-   * as quebras de linha; `aviso` = uma frase 14/20 `#4A5562`, sem rótulo.
+   * Bloco de texto (e-mail da recusa da exclusão da conta, spec conta-exclusao.md §1.2): rótulo + texto livre 15/22 grafite,
+   * com as quebras de linha.
    */
-  bloco?: { tipo: 'motivo'; rotulo: string; texto: string } | { tipo: 'aviso'; texto: string };
+  bloco?: { rotulo: string; texto: string };
   botao?: { rotulo: string; url: string };
 }
 
@@ -269,9 +269,6 @@ function campoSenhaHtml(d: CorpoEmail['dados'][number], familia: string, comVali
 }
 
 function blocoHtml(b: NonNullable<CorpoEmail['bloco']>): string {
-  if (b.tipo === 'aviso') {
-    return `<tr><td class="mx-texto" style="padding:0 20px 16px;${F_TEXTO}font-size:14px;line-height:20px;color:#4A5562">${escaparHtml(b.texto)}</td></tr>`;
-  }
   const texto = b.texto.split('\n').map(escaparHtml).join('<br>');
   return (
     `<tr><td class="mx-rotulo" style="padding:0 20px 2px;${ESTILO_ROTULO}">${escaparHtml(b.rotulo)}</td></tr>\n` +
@@ -348,7 +345,7 @@ function cabecaHtml(assunto: string, op: OpcoesApresentacaoEmail): string {
  * só texto (spec §3: mesmo conteúdo e ordem, cada valor numa linha só dele; sem a dica da senha, que depende do campo do HTML).
  */
 function montar(assunto: string, c: CorpoEmail, op: OpcoesApresentacaoEmail): EmailRenderizado {
-  const bloco = c.bloco ? (c.bloco.tipo === 'motivo' ? [c.bloco.rotulo, c.bloco.texto] : [c.bloco.texto]) : [];
+  const bloco = c.bloco ? [c.bloco.rotulo, c.bloco.texto] : [];
   const meio = [
     ...c.dados.flatMap((d, i) => [...(i > 0 ? [''] : []), d.rotulo, d.valor]),
     ...(c.validade ? [c.validade] : []),
@@ -404,17 +401,12 @@ function corpoContaExclusao(modelo: ModeloEmailContaExclusao, d: CargaEmailConta
   if (modelo === 'conta_exclusao_recusada') {
     return {
       titulo: 'Sua conta continua ativa',
-      contexto: `O administrador da ${d.empresa_nome} recusou a exclusão. Dúvidas sobre o motivo: fale com ele.`,
+      contexto: `Dúvidas sobre o motivo: fale com o administrador da ${d.empresa_nome}.`,
       dados: [],
-      bloco: { tipo: 'motivo', rotulo: 'Motivo', texto: d.motivo_recusa ?? '' },
+      bloco: { rotulo: 'Motivo', texto: d.motivo_recusa ?? '' },
     };
   }
-  return {
-    titulo: 'Seus dados pessoais foram apagados',
-    contexto: `A ${d.empresa_nome} excluiu a sua conta no Macuxi.`,
-    dados: [],
-    bloco: { tipo: 'aviso', texto: FRASE_GUARDA_LEGAL_CONTA },
-  };
+  return { titulo: `A ${d.empresa_nome} apagou os seus dados pessoais`, contexto: FRASE_GUARDA_LEGAL_CONTA, dados: [] };
 }
 
 function renderizarValidado(modelo: ModeloEmailSaida, carga: CargaEmailSaida, op: OpcoesApresentacaoEmail): EmailRenderizado {
