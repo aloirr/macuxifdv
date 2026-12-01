@@ -387,6 +387,8 @@ export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo:
   const divisa = indiceDaDivisa(grupos);
   // T-0224: a faixa rola até a aba ativa, que fica inteira na tela (sem mexer na rolagem da página)
   const faixa = useRef<HTMLDivElement>(null);
+  // as abas entram na dependência: os módulos efetivos chegam depois do Core e põem abas antes da ativa (Rotas, Visitas)
+  const abas = grupo?.itens.map((i) => i.href).join(' ');
   useEffect(() => {
     const f = faixa.current;
     const aba = f?.querySelector('[aria-current="page"]');
@@ -396,7 +398,7 @@ export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo:
     const fim = caixa.right - parseFloat(getComputedStyle(f).paddingRight);
     if (a.right > fim) f.scrollLeft += a.right - fim;
     else if (a.left < caixa.left) f.scrollLeft -= caixa.left - a.left;
-  }, [ativo, grupo?.id]);
+  }, [ativo, grupo?.id, abas]);
   if (!grupo) return null;
   return (
     <div className="flex items-center gap-2">
