@@ -458,7 +458,7 @@ macuxi_leitura (0078): select e a política `leitura`.
 Dados: as principais antigas (ordem 0, vivas e removidas) foram para ordem 1 com o gatilho `produto_midia_updated_at` **desligado
 na migração**: o `updated_at` não andou, então o pull e a versão do catálogo não mudam e nenhum aparelho baixa as miniaturas de
 novo. Antes, a migração aborta (55000) se houver foto viva não principal na ordem 1 ao lado da principal (não há na base hoje).
-O app continua mostrando só a principal (ordem 1); a galeria é da 2ª etapa.
+Galeria (T-0205, RN-CAT-23): o app mostra todas as fotos vivas na ordem (campo `fotos` do pull de `produto_conteudo`); reordenar usa ordem negativa no meio da transação. Teto de 99 fotos por produto, revalidado na API (sem `check`); quando uma sai, as de baixo sobem. Sem migração.
 
 ### core.produto (0079)
 `produto_sku_lower_ix (tenant_id, lower(sku))` entre os vivos, para `core.produtos_por_sku@1` (casamento sem diferenciar
