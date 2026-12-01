@@ -112,7 +112,27 @@ export type PedidoAbrirFoto = (
    * (a anterior segue no BKO). Ausente = visor sem ⋮.
    */
   trocar?: { cliente_id: string; foto_tipo_id: string; nome_cliente: string };
+  /**
+   * T-0205 (RN-CAT-23): o visor passa de uma foto a outra deslizando, com "n de N" no topo, sem título, subtítulo nem setas.
+   * Aditivo: shell sem galeria abre só `uri`. Válida (`galeriaDoPedido`) só com `uri`, 1..`MAX_FOTOS_GALERIA_VISOR` uris
+   * não vazias, `indice` inteiro dentro da lista e `uri === uris[indice]`; inválida = o visor ignora e abre só `uri`.
+   */
+  galeria?: { uris: string[]; indice: number };
 };
+
+/** Teto de fotos da galeria no visor (T-0205, simulação aprovada em 30/11/2026). */
+export const MAX_FOTOS_GALERIA_VISOR = 99;
+
+/** Galeria do pedido quando válida (regra no JSDoc de `PedidoAbrirFoto.galeria`); senão `null` e o visor abre uma foto só. */
+export function galeriaDoPedido(p: PedidoAbrirFoto): { uris: string[]; indice: number } | null {
+  const g = p.galeria;
+  if (!g || p.uri === undefined) return null;
+  const { uris, indice } = g;
+  if (!Array.isArray(uris) || uris.length < 1 || uris.length > MAX_FOTOS_GALERIA_VISOR) return null;
+  if (!uris.every((u) => typeof u === 'string' && u.length > 0)) return null;
+  if (!Number.isInteger(indice) || indice < 0 || indice >= uris.length) return null;
+  return uris[indice] === p.uri ? { uris, indice } : null;
+}
 
 /** O que o SHELL monta (HTTP, sinal, UUID, GPS, usuário). `consultar` e `parametros` quem completa é o motor (`completarAmbiente`, em `consultas.ts`). */
 export interface AmbienteAparelho {

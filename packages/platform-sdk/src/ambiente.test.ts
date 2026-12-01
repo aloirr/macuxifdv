@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { ambienteIndisponivel, criarClienteHttp, ehErroDeCliente, ehSemConexao, ErroHttp, ErroSemConexao, semPosicao, type AmbienteAparelho, type MetodoHttp, type OpcoesHttp, type PosicaoDoAparelho } from './ambiente';
+import { ambienteIndisponivel, criarClienteHttp, ehErroDeCliente, ehSemConexao, ErroHttp, ErroSemConexao, galeriaDoPedido, MAX_FOTOS_GALERIA_VISOR, semPosicao, type AmbienteAparelho, type MetodoHttp, type OpcoesHttp, type PosicaoDoAparelho } from './ambiente';
 import { completarAmbiente } from './consultas';
 import { defineModule } from './manifesto';
 import { criarArmazenamentoEmMemoria, criarMotorSync, type ContextoEtapaSync } from './motor-sync';
@@ -178,5 +178,31 @@ describe('fracaoLiberada (ADR 0076 D6, adendo): o shell preenche, o módulo lê'
     expect(await motor.sincronizar()).toBe(true);
     expect(lida).toBe(true);
     expect(motor.ambiente.fracaoLiberada()).toBe(true);
+  });
+});
+
+describe('galeriaDoPedido (T-0205, RN-CAT-23: visor com galeria)', () => {
+  const uris = ['file:///a.jpg', 'file:///b.jpg', 'file:///c.jpg'];
+
+  it('válida: uri igual a uris[indice], dentro do teto', () => {
+    expect(galeriaDoPedido({ uri: uris[1]!, galeria: { uris, indice: 1 } })).toEqual({ uris, indice: 1 });
+    const cheia = Array.from({ length: MAX_FOTOS_GALERIA_VISOR }, (_, i) => `file:///${i}.jpg`);
+    expect(galeriaDoPedido({ uri: cheia[98]!, galeria: { uris: cheia, indice: 98 } })).not.toBeNull();
+  });
+
+  it('sem galeria ou com arquivo_id: null (uma foto só, como antes)', () => {
+    expect(galeriaDoPedido({ uri: uris[0]! })).toBeNull();
+    expect(galeriaDoPedido({ arquivo_id: 'x', galeria: { uris, indice: 0 } })).toBeNull();
+  });
+
+  it('inválida: lista vazia, acima de 99, uri vazia, índice fora ou uri diferente de uris[indice]', () => {
+    expect(galeriaDoPedido({ uri: 'file:///a.jpg', galeria: { uris: [], indice: 0 } })).toBeNull();
+    const demais = Array.from({ length: MAX_FOTOS_GALERIA_VISOR + 1 }, (_, i) => `file:///${i}.jpg`);
+    expect(galeriaDoPedido({ uri: demais[0]!, galeria: { uris: demais, indice: 0 } })).toBeNull();
+    expect(galeriaDoPedido({ uri: 'file:///a.jpg', galeria: { uris: ['file:///a.jpg', ''], indice: 0 } })).toBeNull();
+    expect(galeriaDoPedido({ uri: uris[0]!, galeria: { uris, indice: 3 } })).toBeNull();
+    expect(galeriaDoPedido({ uri: uris[0]!, galeria: { uris, indice: -1 } })).toBeNull();
+    expect(galeriaDoPedido({ uri: uris[0]!, galeria: { uris, indice: 0.5 } })).toBeNull();
+    expect(galeriaDoPedido({ uri: uris[0]!, galeria: { uris, indice: 1 } })).toBeNull();
   });
 });
