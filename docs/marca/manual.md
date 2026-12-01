@@ -139,7 +139,7 @@ Decisão do Alexandre de 30/11/2026 (hora de Manaus, T-0213), texto literal:
 
 - **Vale para:** as telas de cadastro do Macuxi ERP e do Macuxi FDV (BKO). No FDV, resolve o D7 (diagnóstico FDV×ERP) **só nas telas de cadastro**: nelas o "+ Novo" e as ações da página vão para o rodapé fixo. As demais telas do BKO mantêm as ações no topo.
 - **Fonte do desenho:** o ERP (`aloirr/macuxierp`, PR #1099): `docs/design/padrao-cadastro.md` e `docs/marca/botao-acoes.md`. Cores, tamanhos e espaçamentos do rodapé fixo, do "+ Novo" e do "Ações ▾": **detalhe a conferir com a fonte do ERP**. Até lá, valem a paleta (§3) e a tipografia (§5) deste manual.
-  - **Aprovado em 30/11 ~13h15 (F2 a F14), no FDV:** as cores do rodapé fixo, do "+ Novo" e do "Ações ▾" são as da simulação aprovada (§4.3), e o "Ações ▾" só aparece com 2 ações ou mais (com 1, a ação escrita). Tamanhos e espaçamentos: `docs/design/componentes.md` §5.7.
+  - **Aprovado em 30/11 ~13h15 (F2 a F14), no FDV:** as cores do rodapé fixo, do "+ Novo" e do "Ações ▾" são as da simulação aprovada (§4.3). No rodapé, o "Ações ▾" segue a regra P4b do §4.5; na linha da tabela, o "Ações ▾" aparece sempre, mesmo com 1 ação (§4.5). Tamanhos e espaçamentos: `docs/design/componentes.md` §5.7.
 - **Atualizado pelo §4.2 (30/11/2026, ~12h15):** o formulário da A3 a passa a abrir numa **janela sobre a lista**, com as abas e o Salvar/Cancelar dentro da janela, Salvar à esquerda. O texto aprovado acima fica como registro.
 
 ### 4.2 Padrão da janela e do menu do BKO (ERP e FDV)
@@ -171,11 +171,12 @@ Decisão do Alexandre de 30/11/2026, ~13h15 (hora de Manaus), texto literal: "F2
 | Nomes das ações (F4) | um nome só para cada ação: **Excluir** (saem Apagar e Remover), **Inativar** (saem Desativar e Arquivar; selo "Inativo" ou "Inativa"), **Reativar** (a volta), **Duplicar** (sai "Nova versão" no Plano de RV), **Destacar** e **Tirar destaque** (sai "Marcar como destaque") |
 | Ordem dos botões no diálogo (F12) | a ação à esquerda e o Cancelar ao lado, em **todo `Dialog` do BKO**, como o Salvar e o Cancelar da janela. A 390 px, o diálogo pequeno continua folha de baixo |
 | Cabeçalho da janela (F13) | **branco** no computador, com a divisa em cima do corpo; **Azul noite** só na tela cheia a 390 px, com o título branco (12,77:1), a linha de identificação e a borda do X em `#C9CED5` (8,07:1); abas e corpo no branco |
-| Menu "Ações ▾" (F10) | só com **2 ações ou mais**; com 1, a ação aparece escrita no lugar (link; a de perigo em vermelho de erro, com diálogo) |
+| Menu "Ações ▾" (F10) | só no **rodapé** da página com ação por linha: com **2 ações ou mais**, o menu; com 1, a ação aparece escrita no lugar (a de perigo em vermelho de erro, com diálogo). Na linha da tabela, "Ações ▾" sempre, mesmo com 1 ação (decisão 13 da T-0224, §4.5). Rodapé sem ação por linha: regra P4b (§4.5) |
 
 - **Cores da janela, conferidas na simulação:** Salvar branco no Azul noite (12,77:1); Cancelar `#16202A` no branco (16,5:1), com a borda Campo `#7A8593`; borda dos campos em Campo `#7A8593` (3,75:1 no branco); sombra e véu os do `Dialog`. **Têm sombra** a janela, o diálogo pequeno e o menu flutuante "Ações ▾" (a sombra do kit, como a simulação aprovada em F2 mostra); **não têm sombra** a lista, o rodapé fixo e o aviso de salvo. Correção de redação de 30/11/2026, T-0213 (antes: "sem sombra fora da janela"); ver `decisoes.md`.
 - **Selo só na exceção:** "Inativo", "Agendada", "Rascunho" etc.; a linha ativa, vigente ou publicada fica sem selo.
-### 4.1 Enxuto e confortável (aprovada em 30/11/2026)
+
+### 4.4 Enxuto e confortável (aprovada em 30/11/2026)
 Regra do Alexandre, chat de 30/11/2026 (noite), literal: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir".
 
 Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config.`, PDFs e e-mails. Na validação de tela, de PDF e de e-mail, o design-de-marca confere:
@@ -188,9 +189,9 @@ Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config
 - **Espaçamento só pelos tokens** de `packages/ui`, sem margem ou altura solta.
 - **Sem rótulo redundante nem cartão dentro de cartão.**
 
-Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.1".
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.4".
 
-### 4.2 Botão "Ações ▾" nas tabelas (aprovada em 30/11/2026)
+### 4.5 Botão "Ações ▾" nas tabelas (aprovada em 30/11/2026)
 Regra do Alexandre, chat de 30/11/2026 (~20h10, Manaus), literal: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design."
 
 Complementa o padrão de cadastro do BKO da T-0213. Vale para **toda tabela com ação** no BKO, na Plataforma e no portal `config.`, no Macuxi FDV e no Macuxi ERP. Na validação de tela, o design-de-marca confere:
@@ -198,9 +199,15 @@ Complementa o padrão de cadastro do BKO da T-0213. Vale para **toda tabela com 
 - **Botão "Ações ▾" com texto**, sempre visível em cada linha (não só no hover nem na seleção).
 - **Nada de "⋯", "⋮" ou ícone sozinho** no lugar do botão.
 - **Nenhuma ação escondida no clique da linha:** o que se faz com a linha fica no menu do "Ações ▾".
-- **O F10 do §4.3 continua valendo:** o menu "Ações ▾" só aparece com 2 ações ou mais; com 1, a ação aparece escrita no lugar. Fica assim até o dono do produto decidir as decisões 2, 13 e 14 do README da simulação da T-0224, que estão em aberto e não são regra deste manual.
+- **Decisões 2, 13, 14 e 16 da T-0224 e regra P4b (aprovadas em 01/12/2026):** decisão do dono do produto de 01/12/2026, ~06h45 (hora de Manaus), texto literal: "P4b sim / P4 aprovado / P5 aprovado / P9 aprovado", na recomendação do README da simulação (`docs/design/simulacoes/T-0224/README.md`).
+  - **"Ações ▾" em toda linha com ação, mesmo com 1 ação só (decisão 13).** Na linha, o F10 do §4.3 deixa de valer; ele fica só no rodapé da página com ação por linha.
+  - **Principal escrita ao lado (decisão 2):** a partir de 768 px, a ação mais usada ("Editar", "Abrir") fica escrita ao lado do "Ações ▾" e é também o 1º item do menu; depois as outras ações e o perigo por último. A 390 px, só o "Ações ▾" aparece.
+  - **Coluna "Ações" presa à direita (decisão 14)** em toda tabela que rola, com a sombra da rolagem enquanto há coluna escondida à direita.
+  - **Exceção de Pedidos (decisão 16):** abaixo de 768 px, a coluna "Ações" de Pedidos rola junto, e as colunas presas à esquerda ficam como no S2 aprovado.
+  - **Regra P4b no rodapé (FDV e ERP):** página com até 3 ações de página e nenhuma ação por linha: botões lado a lado no rodapé, sem "Ações ▾"; "Ações ▾" no rodapé só com mais de 3. Página com ação por linha: F10 no rodapé (1 ação escrita; 2 ou mais no "Ações ▾").
+- **Medidas e peças:** `docs/design/componentes.md` §5.7.1 (designer-ux). O manual só aponta.
 
-Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.2".
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.5".
 
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
@@ -296,5 +303,5 @@ A definir com o Alexandre. Até lá vale o que já está em uso: direto, confian
 
 ## 11. Checklist de validação
 Na validação antes do lote e do build, além da cor (§3), do logo (§2), da tipografia (§5), dos ícones (§6), do PDF e do e-mail (§7), dos grafismos (§8) e do tom de voz (§9), o design-de-marca confere:
-- **Enxuto e confortável** (§4.1, 30/11/2026).
-- **Botão "Ações ▾" nas tabelas** (§4.2, 30/11/2026). Literal do Alexandre: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design." Confere: última coluna "Ações" com o botão "Ações ▾" com texto, sempre visível; sem "⋯", "⋮" ou ícone sozinho; sem ação escondida no clique da linha. Vale para BKO, Plataforma e portal `config.`, no FDV e no ERP.
+- **Enxuto e confortável** (§4.4, 30/11/2026).
+- **Botão "Ações ▾" nas tabelas** (§4.5, 30/11/2026; decisões 2, 13, 14 e 16 e P4b de 01/12/2026). Literal do Alexandre: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design." Confere: última coluna "Ações" com o botão "Ações ▾" com texto, sempre visível; sem "⋯", "⋮" ou ícone sozinho; sem ação escondida no clique da linha. Vale para BKO, Plataforma e portal `config.`, no FDV e no ERP. Também: "Ações ▾" mesmo com 1 ação na linha; rodapé pela P4b.
