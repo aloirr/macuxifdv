@@ -5,6 +5,7 @@
  * recebe e-mail provisório estável (`emailDoVendedorErp`). Usuário já existente com o mesmo e-mail e sem `external_id`
  * (vendedor/promotor cadastrado antes) é ADOTADO: ganha o `external_id`, mantém perfil, equipe e senha. Perfil e equipe
  * nunca são alterados pelo ERP depois de criado. Nada de dado pessoal no log.
+ * T-0221 (RN-CORE-97 g): usuário anonimizado a pedido do titular não é reativado nem atualizado pela carga.
  * T-0176 (RN-CORE-39): `filial_external_id` opcional grava a filial de CADASTRO do vendedor e a inclui nas de venda (`aplicarFilialDoErp`); ausente não altera; inexistente deixa o vendedor sem filial (bloqueado) e registra FILIAL_INEXISTENTE.
  * T-0095: versão com `alterado_em` menor que `core.usuario.erp_alterado_em` (reentrega fora de ordem) é ignorada; vendedor
  * desligado pelo admin no BKO (`desligado_no_bko_em`) não é reativado pela carga: segue inativo e o admin recebe aviso UMA vez por
@@ -16,7 +17,7 @@
  * e não mexe na carteira (ela é do cliente do ERP, que também casa pelo código). Criar um provisório avisa os admins, uma vez por código.
  */
 import { definirConsumidor, eventoTolerante, type ConsumidorEvento, type ContextoConsumo } from '@macuxi/platform-sdk';
-import { decidirOrdemErp, decidirReativacaoDoErp, ehVersaoNovaDoErp, ehUsuarioProvisorio, emailDoVendedorErp, emailQueACargaPodeGravar, decidirVinculoPorNome } from '../domain';
+import { decidirOrdemErp, ehContaAnonimizada, decidirReativacaoDoErp, ehVersaoNovaDoErp, ehUsuarioProvisorio, emailDoVendedorErp, emailQueACargaPodeGravar, decidirVinculoPorNome } from '../domain';
 
 import { EVENTO_ERP_VENDEDOR_ATUALIZADO } from '../../integracao/contracts';
 import { notificarSistema } from './consumidores-sistema';
@@ -124,6 +125,11 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
     const atual = (await ctx.db.query<{ id: string; email: string; erp_alterado_em: string | null; desligado_no_bko_em: string | null }>(
       'select id, email, erp_alterado_em::text, desligado_no_bko_em::text from core.usuario where external_id = $1 and deleted_at is null', [r.external_id])).rows[0];
     if (atual) {
+      // RN-CORE-97 (g): conta anonimizada a pedido do titular não volta pela carga do ERP (nem nome, nem e-mail, nem ativo)
+      if (ehContaAnonimizada(atual.email)) {
+        ctx.log.warn({ external_id: r.external_id }, 'vendedor do ERP ignorado: conta anonimizada (RN-CORE-97)');
+        return;
+      }
       if (decidirOrdemErp(atual.erp_alterado_em, r.alterado_em) === 'ignorar_antigo') {
         ctx.log.warn({ external_id: r.external_id }, 'vendedor do ERP ignorado: versão mais antiga que a já aplicada');
         return;

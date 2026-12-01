@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import { definirModuloShell } from '@macuxi/platform-sdk';
 import { migracoesAparelho } from '../db/aparelho';
-import { ACAO_VISITA_REGISTRAR_GESTAO } from '../contracts';
+import { ACAO_VISITA_REGISTRAR_GESTAO, ENTIDADE_SYNC_CONTA_EXCLUSAO, TEXTOS_EXCLUSAO_CONTA } from '../contracts';
 import { TITULO_DA_ROTA } from '../domain';
 import { manifest } from '../manifest';
 import { comVisitas } from './components/visit-sheets';
@@ -14,6 +14,7 @@ import { entidadesProduto } from './lib/entidades-produto';
 import { entidadesRastreamento } from './lib/entidades-rastreamento';
 import { entidadesRota } from './lib/entidades-rota';
 import { TelaCliente } from './telas/cliente';
+import { TelaExcluirConta } from './telas/excluir-conta';
 import { TelaClientesDoShell } from './telas/clientes';
 import { PaginaNovoCliente } from './telas/novo-cliente';
 import { TelaMetas } from './telas/metas';
@@ -57,6 +58,8 @@ export const moduloApp = definirModuloShell<ComponentType>({
     { id: 'novo-cliente', caminho: 'novo-cliente', titulo: 'Novo cliente', apps: ['campo'], perfis: ['vendedor'], acao: 'cliente.pre_cadastrar', componente: PaginaNovoCliente },
     { id: 'metas', caminho: 'metas', titulo: 'Metas', apps: ['campo'], componente: TelaMetas },
     { id: 'meus-modulos', caminho: 'meus-modulos', titulo: 'Módulos', apps: ['campo', 'gestao'], componente: TelaMeusModulos },
+    // T-0221 (RN-CORE-97): abre pelo item do menu do usuário (slot menu.itens, abaixo); vale para todo perfil
+    { id: 'excluir-conta', caminho: 'excluir-conta', titulo: TEXTOS_EXCLUSAO_CONTA.menu, apps: ['campo', 'gestao'], componente: TelaExcluirConta },
     { id: 'notificacoes', caminho: 'notificacoes', titulo: 'Notificações', apps: ['campo', 'gestao'], componente: TelaNotificacoes },
     { id: 'cliente', caminho: 'cliente', titulo: 'Ficha do cliente', apps: ['campo', 'gestao'], componente: comVisitas(TelaCliente) },
     { id: 'performance', caminho: 'performance', titulo: 'Performance', navegacao: 'Performance', icone: 'target', ordem: 50, apps: ['campo'], componente: TelaPerformance },
@@ -76,9 +79,14 @@ export const moduloApp = definirModuloShell<ComponentType>({
     ...entidadesProduto,
     // Rastreamento no expediente (T-0156): ponto só de envio; ausência do próprio usuário no pull (interno, sem tela no Campo)
     ...entidadesRastreamento,
+    // Exclusão da conta (T-0221, RN-CORE-97): comando só de envio, pela fila
+    ENTIDADE_SYNC_CONTA_EXCLUSAO,
   ],
   // O card antigo de notificações saiu do slot `inicio.cards` (T-0073): o Início novo mostra as 3 últimas pelo `useInicio()`.
-  extensoes: [],
+  extensoes: [
+    // T-0221: "Excluir minha conta" no menu do usuário, a 2 toques do Perfil (Perfil > Excluir minha conta > Pedir)
+    { slot: 'menu.itens', id: 'excluir-conta', acao: 'conta_exclusao.pedir', apps: ['campo', 'gestao'], payload: { rotulo: TEXTOS_EXCLUSAO_CONTA.menu, testID: 'perfil-excluir-conta', caminho: 'excluir-conta' } },
+  ],
   etapasSync: etapasCore,
   consultas: [consultaFinanceiroClienteAparelho],
 });

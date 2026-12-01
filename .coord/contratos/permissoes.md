@@ -36,6 +36,11 @@ As 3 ações (`trajeto.ver_equipe`, `rastreamento.configurar` e `ausencia.cadast
 ### Supervisor em campo no Gestão (T-0187, ADR 0063, desenho `docs/desenho/T-0187.md` §2; a declarar pelo modulo-core no manifesto)
 Ação nova `visita.registrar_gestao` (chave `core.visita.registrar_gestao`), fábrica supervisor e gerente, área Clientes: rota, check-in e checkout no Gestão. Sem ela, o push de visita de supervisor ou gerente volta `rejeitado` com `PERFIL_SEM_ACESSO`. As demais ações do desenho §2 já existem.
 
+### Exclusão da conta pedida pelo próprio usuário (T-0221, RN-CORE-97, ADR 0088; declaradas no manifesto do core; catálogo v3)
+- **Novas:** `conta_exclusao.pedir` (todos os 7 perfis, promotor inclusive: não é pedido de venda): pedir a exclusão da PRÓPRIA conta no app (push `conta_exclusao`) e no BKO (`POST /v1/core/conta/exclusao`); o usuário vem sempre do token. `conta_exclusao.decidir` (admin): lista, executar e recusar (`/v1/core/conta/exclusao/pedidos*`), decisão única e auditada; o super-admin do portal não decide.
+- A página pública (`POST /v1/publico/conta/exclusao`, `apps/api`) não tem ação: sem login, o usuário vem da conferência do e-mail e da senha.
+- `CATALOGO_PERMISSOES_VERSAO` 2 → 3 (instantâneo em `apps/api/test/catalogo-permissoes.instantaneo.json`). Pendente do banco-dados: `plataforma.modelo_permissao` v3 e a aplicação do catálogo v3 por tenant (como a 0108 fez com a v2), no mesmo lote; sem ela, todo tenant em `concessao` com `catalogo_aplicado` v2 volta ao motor `base` (`motorDePermissao`: versão aplicada < versão do código) até a v3 ser aplicada.
+
 ### Pré-cadastro recusado e campos obrigatórios (v1.0.30, ADR 0069; declaradas no manifesto do core)
 - **Novas:** `cliente.pre_cadastro_recusados` (analista, admin): lista e detalhe dos recusados pelo ERP, com motivo, erros por campo e histórico das revisões. `cliente.pre_cadastro_corrigir` (analista, admin): corrigir no BKO e reenviar como revisão nova.
 - **Trocadas:** `parametro.campos_obrigatorios` (analista, admin) e `parametro.campos_obrigatorios_editar` (só admin) no lugar de `parametro.pre_cadastro` e `parametro.pre_cadastro_editar` (v1.0.28), com a lista única de Parâmetros › Clientes (RN-CORE-16, RN-CORE-79).

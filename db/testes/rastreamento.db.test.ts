@@ -123,18 +123,19 @@ describe.skipIf(semBanco())('0089 rastreamento (banco, papel de aplicação)', (
   const PONTO = 'insert into core.ponto_trajeto (id, tenant_id, usuario_id, aparelho_id, capturado_em, latitude, longitude, precisao_m, velocidade_ms) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)';
   const P1 = 'dddddddd-0000-4000-8000-000000000088';
 
-  it('ponto: grava com o tenant da sessão, é idempotente pelo id (on conflict do nothing) e não muda nem é apagado pelo app', async () => {
+  it('ponto: grava com o tenant da sessão, é idempotente pelo id (on conflict do nothing) e não muda nem é apagado pelo app (ativo)', async () => {
     await emTransacao(app, A.tenantId, async () => {
       const args = [P1, A.tenantId, A.usuarios.vendedor1, A.dispositivos.vendedor1, T0, -3.119028, -60.021731, 12, 1.5];
       expect((await q(PONTO, args)).rowCount).toBe(1);
       expect((await q(`${PONTO} on conflict (id) do nothing`, args)).rowCount).toBe(0);
       const r = await q('select latitude, longitude, velocidade_ms from core.ponto_trajeto where id = $1', [P1]);
       expect(r.rows).toEqual([{ latitude: '-3.119028', longitude: '-60.021731', velocidade_ms: '1.50' }]);
-      for (const sql of ['update core.ponto_trajeto set precisao_m = 1 where id = $1', 'delete from core.ponto_trajeto where id = $1']) {
-        await q('savepoint s');
-        expect(await erroDe(q(sql, [P1])), sql).toMatchObject({ code: '42501' });
-        await q('rollback to savepoint s');
-      }
+      const sql = 'update core.ponto_trajeto set precisao_m = 1 where id = $1';
+      await q('savepoint s');
+      expect(await erroDe(q(sql, [P1])), sql).toMatchObject({ code: '42501' });
+      await q('rollback to savepoint s');
+      // DELETE só do usuário anonimizado (0120, so_anonimizado; conta-exclusao-pedido.db.test.ts): o do vendedor ativo não sai
+      expect((await q('delete from core.ponto_trajeto where id = $1', [P1])).rowCount).toBe(0);
     });
   });
 

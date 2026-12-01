@@ -54,6 +54,11 @@ Pedido do `testes` (R-20261030-235542-testes). **Contrato estável**: o nome só
 | `aparelhos.tela` · `aparelhos.exportar-csv` · `aparelhos.filtro-situacao` · `aparelhos.busca` | página Aparelhos |
 | `aparelhos.linha.<id>` · `aparelhos.alternar.<id>` | linha e botão Bloquear/Liberar |
 | `aparelhos.confirmar` · `aparelhos.cancelar` | diálogo de confirmação |
+| `pedidos-exclusao.tela` · `pedidos-exclusao.exportar-csv` · `pedidos-exclusao.filtro-situacao` · `pedidos-exclusao.erro` | página Pedidos de exclusão de conta (RN-CORE-97) |
+| `pedidos-exclusao.linha.<id>` · `pedidos-exclusao.executar.<id>` · `pedidos-exclusao.recusar.<id>` | linha e botões Executar e Recusar |
+| `pedidos-exclusao.motivo` · `pedidos-exclusao.guarda-legal` · `pedidos-exclusao.confirmar` · `pedidos-exclusao.cancelar` | diálogo de decisão |
+| `perfil-excluir-conta` | item "Excluir minha conta" no menu do Perfil (app) |
+| `excluir-conta.tela` · `excluir-conta.apagado` · `excluir-conta.guarda-legal` · `excluir-conta.confirmar` · `excluir-conta.enviado` · `excluir-conta.recusado` · `excluir-conta.erro` · `excluir-conta.tentar-de-novo` | tela Excluir minha conta (app) |
 | `clientes-locais` | lista de Clientes do app lida do aparelho |
 | `customer-search` · `clientes-filtro` · `clientes-folha` | Clientes: campo de busca na tela (código, CNPJ, razão social ou nome fantasia; R-20261120-062210), botão e folha "Filtrar" (só as situações) |
 | `filter-vencidos` · `filter-sem_compra` · `filter-bloqueados` | filtros da lista local |

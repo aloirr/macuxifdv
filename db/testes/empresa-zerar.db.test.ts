@@ -99,7 +99,8 @@ const RETRATO_675 = `
 100 catalogo.produto_midia soft 1 | 100 catalogo.produto_no soft 1 | 100 catalogo.produto_referencia soft 2
 100 catalogo.produto_relacao soft 3 | 100 catalogo.tabela_escalonada soft 3 | 100 catalogo.tabela_preco soft 2
 100 catalogo.tabela_preco_item soft 7 | 100 catalogo.uso_ia soft 1 | 100 core.ausencia_usuario soft 1
-100 core.carteira soft 10 | 100 core.cliente soft 6 | 100 core.cliente_endereco soft 6 | 100 core.deslocamento_dia soft 1
+100 core.carteira soft 10 | 100 core.cliente soft 6 | 100 core.cliente_endereco soft 6
+100 core.conta_exclusao_pedido soft 1 | 100 core.deslocamento_dia soft 1
 100 core.dispositivo soft 2 | 100 core.indicador_diario soft 1 | 100 core.meta soft 6 | 100 core.nota_erp soft 3
 100 core.notificacao soft 8 | 100 core.ponto_trajeto soft 1 | 100 core.produto soft 7 | 100 core.produto_unidade soft 8
 100 core.rota soft 3 | 100 core.rota_parada soft 4 | 100 core.sessao soft 2 | 100 core.tarefa_destinatario soft 1

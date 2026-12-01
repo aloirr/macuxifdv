@@ -33,6 +33,7 @@ import {
 } from '../contracts';
 import {
   recusarCodigoFdvNoCorpo,
+  podeAtivarUsuario,
   SENHA_TEMPORARIA_HORAS,
   avaliarAlteracaoDeUsuario,
   type UsuarioDoEstado,
@@ -525,6 +526,7 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
         const antes = await buscarParaAlterar(db, ctx.params.id);
         const { ativo } = ctx.corpo;
         if (antes.ativo === ativo) return itemPorId(db, antes.id); // idempotente: sem auditoria nem nova revogação
+        if (ativo && !podeAtivarUsuario({ email: antes.email })) throw new ErroHttpModulo(422, 'RN-CORE-97', 'Esta conta foi excluída a pedido do titular e não volta a ficar ativa. Cadastre um usuário novo.');
         await conferirAlteracao(ctx, db, antes, { perfil: antes.perfil as Perfil, ativo });
         // T-0095: desativar no BKO marca `desligado_no_bko_em`; a carga do ERP não reativa enquanto estiver preenchida (reativar limpa)
         await db.query(

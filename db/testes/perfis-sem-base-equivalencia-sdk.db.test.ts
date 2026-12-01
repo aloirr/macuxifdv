@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CARGOS, PERFIS, catalogoDePermissoes } from '@macuxi/platform-sdk';
 import { DOIS_TENANTS } from '../seeds/fixtures/dois-tenants';
 import { banco, semBanco } from './estado';
-import { compatNoSdk, legadoDoPerfil, linhasDoSdk, MANIFESTOS, normalizar, resolverLegadoNoSdk, semChavesV2, travaNoSdk, VERSAO_DO_BANCO, VERSAO_DO_SDK, type Sobreposicao } from './perfis-sem-base-apoio';
+import { compatNoSdk, legadoDoPerfil, linhasDoSdk, MANIFESTOS, normalizar, resolverLegadoNoSdk, semChavesAlemDoSdk, travaNoSdk, VERSAO_DO_BANCO, VERSAO_DO_SDK, type Sobreposicao } from './perfis-sem-base-apoio';
 import { emTransacao } from './util';
 
 const A = DOIS_TENANTS.A;
@@ -40,14 +40,14 @@ describe.skipIf(semBanco())('0105/0106 × SDK (fixture dois-tenants, ROLLBACK)',
     await admin?.end();
   });
 
-  it('modelo_permissao na versão do SDK = os modelos do SDK (mesma ordem, cargo, nível e alvos); v1 com 406 linhas, v2 com 438', async () => {
+  it('modelo_permissao na versão do SDK = os modelos do SDK (mesma ordem, cargo, nível e alvos); v1 com 406 linhas, v2 com 438, v3 com 446', async () => {
     expect(VERSAO_DO_SDK).toBeLessThanOrEqual(VERSAO_DO_BANCO);
     const r = await admin.query('select versao, modelo, cargo, chave, nivel, alvos from plataforma.modelo_permissao where versao = $1 and deleted_at is null', [VERSAO_DO_SDK]);
     const ordem = (x: { modelo: string; chave: string }) => `${PERFIS.indexOf(x.modelo as (typeof PERFIS)[number])}`.padStart(2, '0') + x.chave;
     const doBanco = [...r.rows].sort((x, y) => (ordem(x) < ordem(y) ? -1 : 1));
     expect(doBanco).toEqual(linhasDoSdk());
     const n = await admin.query<{ versao: number; n: number }>('select versao, count(*)::int as n from plataforma.modelo_permissao where deleted_at is null group by versao order by versao');
-    expect(n.rows).toEqual([{ versao: 1, n: 406 }, { versao: 2, n: 438 }]);
+    expect(n.rows).toEqual([{ versao: 1, n: 406 }, { versao: 2, n: 438 }, { versao: 3, n: 446 }]);
   });
 
   it('gêmea SQL = resolverPerfil do SDK com sobreposições sorteadas (7 bases × 12 perfis, semente fixa)', async () => {
@@ -83,9 +83,9 @@ describe.skipIf(semBanco())('0105/0106 × SDK (fixture dois-tenants, ROLLBACK)',
             }
           }
           const sdk = resolverLegadoNoSdk(base, sob);
-          // SDK ainda na v1 (antes do catálogo v2): compara sem as chaves que só a v2 tem
+          // SDK atrás do banco: compara sem as chaves que só as versões novas do banco têm
           const sql = await legadoDoPerfil(admin, id);
-          if (sdk) expect(VERSAO_DO_SDK < 2 ? semChavesV2(sql) : sql, `${base} #${i}`).toEqual(sdk);
+          if (sdk) expect(semChavesAlemDoSdk(sql), `${base} #${i}`).toEqual(sdk);
           // o espelho (0107) mantém as concessões = acesso de hoje cortado pelo cargo (aqui o cargo é o da base: nada a cortar)
           const conc = await admin.query<{ p: Record<string, { nivel?: string; alvos?: string[] }> }>('select plataforma.concessoes_do_perfil($1) as p', [id]);
           const derivada = await admin.query<{ p: Record<string, { nivel?: string; alvos?: string[] }> }>(

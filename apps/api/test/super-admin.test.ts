@@ -14,6 +14,7 @@
  *   ao banco só o hash); o admin do cliente não; sem e-mail configurado, 503 antes de mudar nada.
  */
 import {
+  CATALOGO_PERMISSOES_VERSAO,
   definirModuloApi,
   RedefinirSenhaAdminRespostaSchema,
   renderizarEmail,
@@ -245,13 +246,13 @@ describe('rota de módulo com superAdmin (ADR 0029 §5)', () => {
 
   it("ADR 0073 E4: no tenant migrado (motor 'cargo') o super-admin recebe o modelo admin; no 'legado', nenhum perfil sem base", async () => {
     const tenant = { ativosNoTenant: ['core', 'catalogo', 'vendedor', 'integracao'] as const, parametros: {}, fuso: 'America/Manaus' };
-    const migrado = montar({ [TENANT]: { ...tenant, ativosNoTenant: [...tenant.ativosNoTenant], catalogo: { versao: 2, leitura: 'concessao' } } }).app;
+    const migrado = montar({ [TENANT]: { ...tenant, ativosNoTenant: [...tenant.ativosNoTenant], catalogo: { versao: CATALOGO_PERMISSOES_VERSAO, leitura: 'concessao' } } }).app;
     vistos.length = 0;
     expect((await migrado.inject({ method: 'GET', url: '/v1/vendedor/sa/aceita', headers: comSA() })).statusCode).toBe(200);
     // a ação que o admin não tem (pedido.criar) segue liberada pela opção da rota (ADR 0029 §5), nos dois motores
     expect((await migrado.inject({ method: 'POST', url: '/v1/vendedor/sa/pedido', headers: comSA() })).statusCode).toBe(200);
     expect(vistos[0]).toMatchObject({ perfil: 'admin', superAdmin: true, perfilAcesso: 'admin', cargo: 'administrativo' });
-    const legado = montar({ [TENANT]: { ...tenant, ativosNoTenant: [...tenant.ativosNoTenant], catalogo: { versao: 2, leitura: 'legado' } } }).app;
+    const legado = montar({ [TENANT]: { ...tenant, ativosNoTenant: [...tenant.ativosNoTenant], catalogo: { versao: CATALOGO_PERMISSOES_VERSAO, leitura: 'legado' } } }).app;
     vistos.length = 0;
     expect((await legado.inject({ method: 'GET', url: '/v1/vendedor/sa/aceita', headers: comSA() })).statusCode).toBe(200);
     expect(vistos[0]).not.toHaveProperty('perfilAcesso');

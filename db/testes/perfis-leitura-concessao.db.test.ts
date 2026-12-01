@@ -25,7 +25,7 @@ import { idPerfilFabrica } from '../src/ids';
 import { migrarDown, migrarUp } from '../src/migrador';
 import { banco, agoraDaFixture, semBanco } from './estado';
 import { carregarFixtureDosTestes } from './fixture-treinamento';
-import { achados, leitura, normalizar, retratoConcessoes, type Permissoes } from './perfis-sem-base-apoio';
+import { achados, leitura, normalizar, retratoConcessoes, VERSAO_DO_BANCO, type Permissoes } from './perfis-sem-base-apoio';
 import { emTransacao, erroDe, HASH_TESTE } from './util';
 
 const A = DOIS_TENANTS.A;
@@ -225,7 +225,7 @@ describe.skipIf(semBanco())('0109 troca de leitura: prova por usuário, idempot�
       expect(avisos.join('\n')).not.toMatch(/@|Pessoa/); // sem dado pessoal
       expect((await achados(c, TC)).filter((x) => x.includes('para_tenant'))).toEqual(['CARGO_DIFERENTE_DA_BASE/para_tenant/sup_do_vendedor/-']);
       expect(await q("select versao, leitura from plataforma.catalogo_aplicado where tenant_id = any ($1) and deleted_at is null order by leitura", [[A.tenantId, TC]]))
-        .toEqual([{ versao: 2, leitura: 'concessao' }, { versao: 2, leitura: 'legado' }]);
+        .toEqual([{ versao: 3, leitura: 'concessao' }, { versao: 2, leitura: 'legado' }]); // A: a versão gravada pela fixture (a de hoje, 0121)
 
       // PROVA: o mesmo acesso por usuário (chave, nível, alvos), admin, portal e licenças
       const depois = await acessos(c, 'efetivo');
@@ -320,12 +320,12 @@ describe.skipIf(semBanco())('0109 funções de caminho duplo (fixture, ROLLBACK)
     }
   });
 
-  it('tenant novo nasce em concessao, na v2, sem achado que pare', async () => {
+  it('tenant novo nasce em concessao, na versão mais nova do catálogo, sem achado que pare', async () => {
     const T = 'cccccccc-0109-4000-8000-00000000d001';
     await emTransacao(admin, null, async () => {
       await q("insert into plataforma.tenant (id, codigo, nome) values ($1, 't109-novo', 'Novo 109')", [T]);
       expect(await leitura(admin, T)).toBe('concessao');
-      expect(await q('select versao, leitura from plataforma.catalogo_aplicado where tenant_id = $1 and deleted_at is null', [T])).toEqual([{ versao: 2, leitura: 'concessao' }]);
+      expect(await q('select versao, leitura from plataforma.catalogo_aplicado where tenant_id = $1 and deleted_at is null', [T])).toEqual([{ versao: VERSAO_DO_BANCO, leitura: 'concessao' }]);
       expect((await achados(admin, T)).filter((x) => x.includes('para_tenant'))).toEqual([]);
       expect((await retratoConcessoes(admin, T)).vivas).toBeGreaterThan(400);
       expect(await q('select plataforma.ligar_leitura_por_concessao($1) as r', [T])).toEqual([{ r: 'ja_ligado' }]);
