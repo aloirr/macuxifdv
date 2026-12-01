@@ -1,7 +1,7 @@
 /**
  * e2e do cabeçalho do BKO a 390 px (T-0224, item 3: nada passa da borda no celular), no `fdv.localhost`, com a sessão posta no
- * navegador e a API respondida pelo `page.route`: em três telas (Parâmetros › Calendário, Acesso › Auditoria e Cadastros ›
- * Clientes), o cabeçalho fica nos 390 px, a data fica numa linha só e inteira (sem o ano, MC-2410), a trilha mostra só a tela atual (com reticências se não
+ * navegador e a API respondida pelo `page.route`: em cinco telas (Parâmetros › Calendário, Acesso › Auditoria, Cadastros ›
+ * Clientes, Operação › Rotas e Visitas), o cabeçalho fica nos 390 px, a data fica numa linha só e inteira (sem o ano, MC-2410), a trilha mostra só a tela atual (com reticências se não
  * couber) e a aba ativa, o sino e o menu do usuário ficam inteiros na tela. Prints reais (escala 1) em
  * docs/prints/cabecalho-bko-390 com `E2E_PRINTS=1`.
  */
@@ -34,6 +34,9 @@ const TELAS = [
   { caminho: '/parametros/calendario', atual: 'Calendário', print: 'parametros-calendario' },
   { caminho: '/auditoria', atual: 'Auditoria', print: 'acesso-auditoria' },
   { caminho: '/clientes', atual: 'Clientes', print: 'cadastros-clientes' },
+  // Operação: as abas de Pedidos e Aprovações chegam com os módulos efetivos, antes da ativa
+  { caminho: '/rotas', atual: 'Rotas', print: 'operacao-rotas' },
+  { caminho: '/visitas', atual: 'Visitas', print: 'operacao-visitas' },
 ];
 
 test.describe('cabeçalho do BKO a 390 px', () => {
