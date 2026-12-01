@@ -39,6 +39,10 @@ export interface RepositorioPesquisa {
   /** Insere a versão nova ou atualiza o RASCUNHO (a rota garante que publicada nunca é atualizada, RN-PES-01). */
   gravarVersao(v: QuestionarioVersao, agora: string): Promise<void>;
   arquivar(id: string, agora: string): Promise<void>;
+  /** T-0213: volta o questionário inativo a ativo (as versões publicadas descem de novo no pull). */
+  reativar(id: string, agora: string): Promise<void>;
+  /** T-0213 (F4): exclui (soft delete) o questionário e as versões; a rota só chama para rascunho nunca publicado e sem respostas. */
+  excluir(id: string, agora: string): Promise<void>;
   contarRespostas(questionarioId: string): Promise<number>;
   obterResposta(id: string): Promise<RespostaPesquisa | null>;
   /** Só inserção (RF-PES-04): nunca atualiza resposta existente. */

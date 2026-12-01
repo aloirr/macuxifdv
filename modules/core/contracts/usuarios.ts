@@ -19,6 +19,7 @@ import { FilialVendaIdsSchema } from './filial-usuario';
 import { CODIGO_FDV_SOMENTE_LEITURA } from './cliente-pre-cadastro';
 import { HorarioAlmocoSchema, MinutoDoDiaSchema } from './jornada';
 import { CargoSchema } from '@macuxi/platform-sdk';
+import { UsuarioEscritaHierarquiaCampos, UsuarioItemHierarquiaCampos, UsuarioListaHierarquiaCampos } from './hierarquia-superior';
 
 const Uuid = z.string().uuid();
 const Texto = (max: number) => z.string().trim().max(max);
@@ -97,6 +98,8 @@ export const UsuarioItemSchema = z
     /** T-0180 (D5): horário de almoço próprio em minutos do dia; nulo nos dois = padrão da empresa. */
     almoco_inicio_min: MinutoDoDiaSchema.nullable().optional(),
     almoco_fim_min: MinutoDoDiaSchema.nullable().optional(),
+    /** T-0214 (RN-CORE-83 a 85, aditivo): `superior_id` agora é o gravado; `gerente_id` é o herdado (RN-CORE-84). */
+    ...UsuarioItemHierarquiaCampos,
   })
   .strict();
 export type UsuarioItem = z.infer<typeof UsuarioItemSchema>;
@@ -114,6 +117,8 @@ export const UsuarioListaQuerySchema = z
     ativo: z.enum(['true', 'false']).optional(),
     /** `true` = só os usuários provisórios da carga do ERP (RN-CORE-58). A busca `q` também casa o Código no ERP. */
     provisorio: z.enum(['true']).optional(),
+    /** T-0214 (RN-CORE-85/83): filtros "Acessa o sistema" e "Sem superior". */
+    ...UsuarioListaHierarquiaCampos,
   })
   .strict();
 export type UsuarioListaQuery = z.infer<typeof UsuarioListaQuerySchema>;
@@ -155,7 +160,8 @@ export const CriarUsuarioRequestSchema = z
   .object({
     nome: CamposEditaveis.nome,
     nome_curto: CamposEditaveis.nome_curto.default(null),
-    email: CamposEditaveis.email,
+    /** RN-CORE-85: obrigatório com acesso ao sistema; com `acessa_sistema: false` pode faltar (a API grava o e-mail técnico `@sem-email.invalid`). */
+    email: CamposEditaveis.email.optional(),
     /** Legado: um perfil de fábrica. Com `perfis`, vale `perfis`. */
     perfil: CamposEditaveis.perfil.optional(),
     /** Um perfil por usuário (RN-CORE-54): lista com um código só. */
@@ -175,14 +181,16 @@ export const CriarUsuarioRequestSchema = z
     desconto_limita_item: z.boolean().default(true),
     desconto_limita_pedido: z.boolean().default(false),
     desconto_maximo_pedido_permil: LimiteDescontoSchema.shape.desconto_maximo_pedido_permil.default(null),
-    /** Senha inicial definida pelo admin (nunca registrada em log nem na auditoria). */
-    senha: z.string().min(1).max(200),
+    /** Senha inicial definida pelo admin (nunca registrada em log nem na auditoria). Obrigatória com acesso ao sistema; sem acesso pode faltar (RN-CORE-85). */
+    senha: z.string().min(1).max(200).optional(),
     /** T-0176 / RN-CORE-39: só admin e analista informam (403 aos demais). Cadastro obrigatória em qualquer perfil (422); a API inclui a de cadastro na lista de venda. */
     filial_cadastro_id: z.string().uuid().optional(),
     filial_venda_ids: FilialVendaIdsSchema.optional(),
     /** T-0180 (D5; RN-CORE-44): horário de almoço próprio já na criação; ausente ou nulos = padrão da empresa. */
     almoco_inicio_min: MinutoDoDiaSchema.nullable().optional(),
     almoco_fim_min: MinutoDoDiaSchema.nullable().optional(),
+    /** T-0214 (RN-CORE-83/85): superior imediato e "Acessa o sistema" (padrão sim). `supervisor_id`/`gerente_id` valem só na v1.0.46 (aba aberta no deploy). */
+    ...UsuarioEscritaHierarquiaCampos,
   })
   .strict();
 /** "Por pedido" ligada sem o número é recusada pela API (422 `USUARIO_DADOS_INVALIDOS`, `limiteDescontoCompleto`), não pelo schema. */
@@ -216,6 +224,8 @@ export const EditarUsuarioRequestSchema = z
     /** T-0180 (D5): os dois nulos = padrão da empresa; os dois com valor = horário próprio (`validarHorarioAlmoco`). Ausente = mantém. */
     almoco_inicio_min: MinutoDoDiaSchema.nullable().optional(),
     almoco_fim_min: MinutoDoDiaSchema.nullable().optional(),
+    /** T-0214 (RN-CORE-83/85): ausente = mantém. */
+    ...UsuarioEscritaHierarquiaCampos,
   })
   .strict();
 export type EditarUsuarioRequest = z.infer<typeof EditarUsuarioRequestSchema>;

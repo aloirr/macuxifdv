@@ -76,13 +76,23 @@ export function identidadeDoPortal(s: {
   };
 }
 
+/** `comEmpresa` (BKO, T-0216): o botão mostra também a empresa, que saiu do menu lateral para o cabeçalho. */
+export interface OpcoesDoBotao {
+  comEmpresa?: boolean;
+}
+
 /**
  * O que o botão do menu mostra: o nome (sem ele, o perfil) e, embaixo, o perfil e o cargo — o cargo igual ao perfil
- * ("Supervisor · Supervisor") aparece uma vez. A empresa não entra no botão: o BKO já a mostra na marca do menu e o portal no
- * título da página da empresa (uma informação, um lugar); ela fica nos "Dados cadastrais".
+ * ("Supervisor · Supervisor") aparece uma vez. No portal a empresa não entra no botão (o título da página da empresa já a mostra;
+ * uma informação, um lugar). No BKO (`comEmpresa`, cabeçalho da T-0216, igual ao ERP) são 3 linhas: o nome, a empresa e o perfil
+ * (a função), sem o cargo; o cargo e o e-mail ficam nos "Dados cadastrais".
  */
-export function identificacaoDoBotao(id: IdentidadeDoUsuario): { titulo: string; detalhe: string | null } {
+export function identificacaoDoBotao(id: IdentidadeDoUsuario, opcoes: OpcoesDoBotao = {}): { titulo: string; detalhe: string | null; empresa?: string } {
   const titulo = id.nome ?? id.perfil;
+  if (opcoes.comEmpresa) {
+    const funcao = id.nome && id.perfil && id.perfil !== titulo ? id.perfil : null;
+    return { titulo, detalhe: funcao, ...(id.empresa ? { empresa: id.empresa } : {}) };
+  }
   const partes = [id.nome ? id.perfil : null, id.cargo].filter((p): p is string => !!p && p !== titulo);
   const unicas = partes.filter((p, i) => partes.indexOf(p) === i);
   return { titulo, detalhe: unicas.length > 0 ? unicas.join(' · ') : null };
@@ -113,9 +123,9 @@ export function linhasDosDados(id: IdentidadeDoUsuario): { rotulo: string; valor
  * "Dados cadastrais" só quando a gaveta mostra alguma linha além do que o botão já mostra (designer-ux, S8: o time Macuxi, só
  * com o perfil, fica com "Sair").
  */
-export function temDadosAlemDoBotao(id: IdentidadeDoUsuario): boolean {
-  const { titulo, detalhe } = identificacaoDoBotao(id);
-  const noBotao = new Set([titulo, ...(detalhe ? detalhe.split(' · ') : [])]);
+export function temDadosAlemDoBotao(id: IdentidadeDoUsuario, opcoes: OpcoesDoBotao = {}): boolean {
+  const { titulo, detalhe, empresa } = identificacaoDoBotao(id, opcoes);
+  const noBotao = new Set([titulo, ...(detalhe ? detalhe.split(' · ') : []), ...(empresa ? [empresa] : [])]);
   return linhasDosDados(id).some((l) => !noBotao.has(l.valor));
 }
 

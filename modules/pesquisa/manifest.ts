@@ -36,9 +36,9 @@ export const manifest = defineModule({
     'questionario.ver': { perfis: [...PERFIS_RESULTADO], descricao: 'Ver os questionários e o detalhe de cada um no BKO (RF-PES-01)' },
     // --- cadastro (BKO; doc 03 §2 "Criar pesquisa": analista e admin; RN-AUD-01 audita a publicação) ---
     'questionario.criar': { perfis: [...PERFIS_CADASTRO], descricao: 'Criar questionário no construtor: perguntas, regras, público e vigência (RF-PES-01, RF-PES-02)' },
-    'questionario.editar': { perfis: [...PERFIS_CADASTRO], descricao: 'Editar o rascunho; editar versão publicada cria nova versão (RF-PES-05, RN-PES-01)' },
+    'questionario.editar': { perfis: [...PERFIS_CADASTRO], descricao: 'Editar o rascunho (editar versão publicada cria nova versão) e excluir o rascunho nunca publicado (RF-PES-05, RN-PES-01)' },
     'questionario.publicar': { perfis: [...PERFIS_CADASTRO], descricao: 'Publicar a versão e congelá-la (RN-PES-01, auditado: RN-AUD-01)' },
-    'questionario.arquivar': { perfis: [...PERFIS_CADASTRO], descricao: 'Arquivar questionário: deixa de ser oferecido, as respostas ficam (RF-PES-05)' },
+    'questionario.arquivar': { perfis: [...PERFIS_CADASTRO], descricao: 'Inativar e reativar questionário: inativo deixa de ser oferecido, as respostas ficam (RF-PES-05)' },
     // --- resultados (RF-PES-06) ---
     'resultado.ver': { perfis: [...PERFIS_RESULTADO], descricao: 'Ver taxa de resposta, gráficos por pergunta e galeria de fotos, no escopo do perfil (RF-PES-06)' },
     'resultado.exportar': { perfis: [...PERFIS_RESULTADO], descricao: 'Exportar resultados em Excel/CSV, no escopo do perfil (RF-PES-06)' },

@@ -442,6 +442,81 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 - **Quando some:** ao digitar ou mudar qualquer campo, e ao fechar a gaveta.
 - **Limites:** campo obrigatório sem `input`/`select`/`textarea` (ex.: lista de escolha feita de botões) não liga o aviso; trocar de registro com a gaveta aberta não zera o aviso (a gaveta não sabe do registro).
 
+### 5.7 Tela de cadastro do BKO (T-0213; decisão do dono do produto de 30/11/2026, F2 a F14 aprovados ~13h15)
+A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário em abas, Excluir × Inativar, onde vale) está no manual da marca, §4.1; a janela, no §4.2; as decisões de marca (aba, nomes, ordem dos botões, cabeçalho, menu), no §4.3. Aqui ficam só as peças, as medidas e os tokens. Simulação aprovada: branch `agente/designer-ux-t0213-simulacao-cadastro-bko`, `docs/design/simulacoes/cadastro-bko/`.
+- **`MenuAcoes` com rótulo:** botão secundário "Ações ▾" (branco, texto `#16202A`, borda `#7A8593`, 500), nunca "⋯", em toda tabela (§5.7.1; antes, o "⋯" ficava nas telas fora do padrão de cadastro). Menu branco, borda `#DFE2E6`, item em `#16202A`, hover e foco Névoa `#ECEEF1` com anel Azul noite de 2 px; perigo por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`. Item de 44 px a 390 px. `formaDoMenu` aplica o F10; a ação escrita (`AcaoEscrita`) leva o nome do registro para o leitor de tela ("Excluir Rodoviária Norte").
+- **Coluna de ações do `TabelaDados`:** em duas partes, a principal ("Editar" ou "Ver") numa coluna própria, sempre na mesma posição, e a extra (ação escrita ou "Ações ▾") à direita. Link de linha Azul noite 600 (perigo em `#A8261B`), largura pelo conteúdo. Texto das outras colunas quebra por palavra, nunca no meio; documento e telefone não quebram. A 390 px ficam a coluna principal, com o resumo da linha embaixo do nome (13 px, `#4A5562`), e as ações.
+- **`RodapeFixo` / `RodapeCadastro`:** fundo branco, divisória `#DFE2E6` em cima, botões à direita com a mesma altura (42 px; 44 px a 390 px), reserva da altura no fim do conteúdo; "+ Novo" Azul noite, o único principal da tela.
+- **`Abas`:** indicador da aba ativa de 3 px desenhado dentro da aba, Azul noite (F9 A); ativa em 600, inativa `#4A5562` em 500.
+- **`ConfirmarExclusao`:** diálogo pequeno (`Dialog` padrão, 460 px; folha de baixo a 390 px). Título com a ação e o nome ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões na ordem do F12, com 44 px a 390 px; sem corpo. Monta o `ConfirmarPerigo` de `overlay.tsx`, o mesmo do "Descartar as alterações?". O motivo só aparece quando a pessoa pediu Excluir e o sistema troca por Inativar.
+- **`JanelaCadastro`:** a regra (quando abre, tamanhos, abas, Salvar à esquerda e Cancelar, tela cheia no celular, onde vale) está no manual da marca, §4.2. Técnica:
+  - fica em `overlay.tsx` e monta o que já existe lá e em `abas.tsx`, sem copiar: `useEscape`, `useAvisoObrigatorio` (não são exportados, por isso a peça mora no mesmo arquivo), `Abas`, o `CabecalhoDoDialog` (título e linha de identificação) com o X como opção (40 px; 44 px a 390 px), que o `Drawer` passa a usar no lugar do cabeçalho escrito à mão, e `classesDoDialog` com duas larguras novas em `LarguraDoDialog`, 640 e 960 px; abaixo de 640 px, tela cheia (cores no F13) e rodapé sempre à vista, só o corpo rola. As divisas do cabeçalho e do rodapé ficam sempre (a janela não usa o `useCorpoRola`);
+  - foco: ao abrir, no primeiro campo da aba ativa (`focoInicialDaJanela`, o mesmo da gaveta); Tab e Shift+Tab presos na janela; ao fechar, volta ao "Editar" ou ao "+ Novo" que abriu. Anel de 2 px: Azul noite no branco, Sol claro `#F59A52` no cabeçalho Azul noite;
+  - Esc e X fecham como o Cancelar; com alteração, abrem o diálogo pequeno "Descartar as alterações?" (`ConfirmarPerigo`; o Cancelar volta ao primeiro campo). Clicar no véu não fecha;
+  - aviso ao salvar: faltando campo, o aviso da §5.6 no rodapé da janela, ao lado dos botões (a 390 px, numa linha acima deles), e a janela fica aberta; salvo, a janela fecha e o `ToastProvider` mostra "<Registro> salvo(a)" (`textoDeSalvo`) acima do `RodapeFixo`. O Salvar leva `data-salvar` (aqui ele é o primeiro botão do rodapé, não o último); o Cancelar e o X levam `data-salvar="false"`;
+  - sombra e véu os do `Dialog`, iguais na janela e no diálogo pequeno: sombra `shadow-xl` (`0 20px 25px -5px` e `0 8px 10px -6px`, preto a 10%), sem degradê; véu grafite `#16202A` a 45%. A 390 px, a janela (tela cheia) fica sem sombra. Lista, rodapé fixo e aviso de salvo não têm sombra (o aviso usa borda da cor do tom, em todo o BKO; o "info" em `#7A8593`); o menu "Ações ▾" aberto mantém o `shadow-lg`, como na simulação aprovada. Margem lateral de 24 px no cabeçalho, nas abas, no corpo e no rodapé.
+- **`ListaCadastro`:** monta as peças que já existem (`PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados`, `EstadoVazio` só com o título), sem copiá-las.
+- **API (`@macuxi/ui/web`; v1.0.45):**
+  - `JanelaCadastro({ open, titulo, subtitulo?, tamanho: 'media' | 'grande', abas?: { itens, valor, onChange, rotulo, idBase }, children, aoSalvar, onClose, alterado?, salvando?, salvarDesligado?, somenteLeitura?, testId? })`. Com `abas`, cada painel é um `PainelAba` com o mesmo `idBase`. Test ids: `<testId>.salvar`, `.cancelar`, `.descartar`, `.continuar`.
+  - `ListaCadastro({ titulo, subtitulo?, topo?, busca?: { rotulo, valor, aoMudar }, filtros?, tabela, vazio, vazioComFiltro?, filtrado?, carregando?, rodape?, testId? })`.
+  - `RodapeCadastro({ acoes?, novo?: { aoClicar, rotulo?, desligado? }, testId? })` e `RodapeFixo({ children, inicio?, posicao?: 'fixo' | 'colado', rotulo?, testId? })`; o `colado` (sticky) serve ao construtor e à edição de trilha.
+  - `ConfirmarExclusao({ open, acao: 'Excluir' | 'Inativar', objeto, nome, motivo?, aoConfirmar, onClose, executando?, testId? })`.
+  - `MenuAcoes({ acoes, rotulo?, testId?, variante?: 'icone' | 'linha' | 'rodape', nome? })`: sem `variante`, o "⋯" de antes; `nome` é o registro da linha. A variante `icone` sai pela §5.7.1 (item 14 da T-0224).
+  - `TabelaDados`: `acaoPrincipal?(linha) => AcaoDoMenu | null`, `acoesExtras?(linha) => AcaoDoMenu[]`, `resumo?(linha)` e `naoQuebra` na coluna; o `acoes` ("⋯") continua para as telas fora do cadastro.
+  - `ConfirmarPerigo({ open, titulo, rotulo, aoConfirmar, onClose, executando?, testIds: { confirmar, cancelar }, children? })`; o `children` do `Dialog` passa a ser opcional.
+  - `CabecalhoDoDialog({ …, fechar?: { aoFechar, rotulo? }, variante?: 'dialog' | 'gaveta' | 'janela' })`; `LarguraDoDialog` ganha `janela-media` e `janela-grande`.
+  - Puras: `formaDoMenu`, `tituloDaConfirmacao`, `tituloDoVazio`, `textoDeSalvo`, `acaoAoFechar`, `classeDaColunaCadastro`, `classesDaPilhaDeAvisos`.
+- **Migração:** a troca da gaveta ou da página pela janela, da barra feita à mão pelo `RodapeFixo` (`perfis-page.tsx`, `construtor-page.tsx`, `trilha-editar-page.tsx`) e dos `Dialog` de exclusão pelo `ConfirmarExclusao` fica com o dono de cada tela. Quem monta o `footer` de um `Dialog` segue o F12.
+#### 5.7.1 Botão "Ações" em toda tabela com ação (regra permanente; dono do produto, 30/11/2026, ~20h10, T-0224 item 14)
+Texto literal: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como
+regra para o design de marca e ux design."
+
+Vale para toda tabela com ação no BKO, na Plataforma e no portal `/config` (e no ERP, pelo mesmo kit). Entra na revisão de UX
+(§8, item 12) e na do design-de-marca. Tabela com ação fora da regra é 🔴.
+1. **Última coluna "Ações"**, com o título visível (não só para o leitor de tela), largura pelo conteúdo.
+2. **Botão "Ações ▾" escrito** (secundário, o mesmo da §5.7: branco, texto `#16202A`, borda `#7A8593`, 500; 36 px na linha,
+   44 px abaixo de 768 px), sempre visível: não aparece só no hover, não some com a rolagem lateral (a coluna fica presa à
+   direita quando a tabela rola) e não fica escondido atrás de "⋯", "⋮" ou ícone sozinho.
+3. **O menu traz todas as ações da linha**: a principal primeiro (Editar, Abrir, Ver), as outras na ordem da tela e o perigo por
+   último, depois do traço. A partir de 768 px, a principal do padrão de cadastro (T-0213) continua escrita ao lado do
+   "Ações ▾" como atalho ("Editar", "Abrir"); a 390 px só o "Ações ▾".
+4. **Nada só no clique da linha**: o `aoAbrir` (clique na linha, Enter no nome) e o nome em link ficam como atalho, e a mesma ação
+   está no "Ações ▾". Link ou botão solto em outra coluna ("Ver" na coluna Log, "Reprocessar", "Remover", "Bloquear") vai para o
+   menu; a coluna com a ação como texto (ex.: "Ação sugerida") fica só texto.
+5. Ações da página (Atualizar, Exportar CSV) não entram na coluna: vão para o rodapé fixo (§5.7, `RodapeFixo`), escritas ou no
+   "Ações ▾" do rodapé.
+
+**Como o kit muda** (`packages/ui/src/web`; código no PR do kit, depois da aprovação da simulação):
+- `MenuAcoes`: sai a variante `icone` ("⋯"); o padrão passa a ser `linha`. `formaDoMenu` deixa de trocar o menu pela ação
+  escrita quando há uma ação só (o F10 vale só no rodapé): na linha, sempre "Ações ▾". `IconMais` deixa de ser usado em tabela.
+- `TabelaDados`: o `acoes` passa a desenhar o "Ações ▾" (não o "⋯"), com o título "Ações" visível; com `acaoPrincipal`, o
+  menu também traz a principal (1º item) e ela fica escrita a partir de 768 px. `aoAbrir` sem `acoes` nem `acaoPrincipal` é erro
+  de tipo (a união das props exige uma ação explícita junto).
+- `LARGURA_COLUNA_ACOES` (`tabela-dados.ts`, 52 px, fixa para o botão de 36 px) sai: a coluna fica com `width: 1%` e
+  `white-space: nowrap` (largura pelo conteúdo: cerca de 96 px só com o "Ações ▾", 164 px com "Editar" ao lado), presa à
+  direita (`position: sticky; right: 0`) com sombra e esmaecido de 12 px no fundo da tabela (token `--color-surface`) quando a
+  tabela rola. A 390 px, à esquerda fica presa só a coluna que identifica a linha (Nome, Empresa, Cadastro); o Código rola.
+- Teste do kit que falha se uma tabela com ação não tiver "Ações" (spec no README da simulação, `docs/design/simulacoes/T-0224/`).
+Simulação: `docs/design/simulacoes/T-0224/` (prints `item14-*` e os dos itens 4, 5, 6, 9 e 11 refeitos com "Ações ▾").
+### 5.7 Sino de notificações do BKO (`BotaoSino`, `PainelNotificacoes`; T-0217; `notificacoes.ts` puro e `sino.tsx`)
+- **Referência aprovada:** `docs/design/simulacoes/sino-rodape-download-cabecalho/` (LEIA-ME e `sim.html?v=fdv-sino`). O mesmo kit
+  serve o BKO do FDV e o ERP (T-0153); componentes puros, sem fetch. Uso: `<div className="relative"><BotaoSino/><PainelNotificacoes/></div>`.
+- **Botão:** as medidas do §5.4 (`SINO_WEB`); `sobreFaixa` (padrão) com borda `FAIXA.trilho` e ponto `grafico-escuro` com aro
+  `faixa`; fora da faixa, `surface`/`line` e ponto `grafico` com aro `surface`. `aria-label` por `rotuloDoSino`
+  ("Notificações" · "Notificações, 2 não lidas"), `aria-haspopup="dialog"`, `aria-expanded`.
+- **Painel:** `role="dialog"` com o título "Notificações"; foco no primeiro item e de volta ao sino; Esc e clique fora fecham;
+  o Tab não sai (`ligarPainel`). A partir de 640 px, 400 px ancorado no sino; abaixo, folha de baixo para cima (máx. 80 vh) com véu.
+- **Item (`ItemNotificacao`, a forma do `ItemNotificacaoSchema` do core):** ícone de linha por tipo (`IconFoguete` lançamento,
+  `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), texto e data curta no fuso
+  do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
+  Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
+  o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
+- **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px, numa linha só cada; abaixo de 640 px
+  (folha, ex.: 390 px) os dois empilham na largura toda, e a partir de 640 px ficam lado a lado. Vazio: "Nenhuma notificação." sem rodapé.
+  Os textos fixos saem de `TEXTOS_SINO` (o shell usa a constante, sem repetir).
+- **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
+  da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
+
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |
 |---|---|---|---|---|
@@ -544,3 +619,6 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
 11. **ENXUTO E CONFORTÁVEL** (§2.1, 30/11/2026): bloco da altura do conteúdo, campos curtos lado a lado, campo do tamanho do
     conteúdo, sem faixa meio vazia, uma barra de botões por bloco, espaço só por token, sem rótulo redundante nem cartão em cartão.
+12. **Botão "Ações" em toda tabela com ação** (§5.7.1, 30/11/2026, ~20h10): última coluna "Ações" com título visível e o botão
+    "Ações ▾" escrito, sempre visível (preso à direita quando a tabela rola); nada de "⋯", "⋮" ou ícone sozinho, nem ação só no
+    clique da linha ou em botão solto em outra coluna. Fora da regra = 🔴.

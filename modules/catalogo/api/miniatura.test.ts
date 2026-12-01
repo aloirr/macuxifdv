@@ -1,7 +1,7 @@
 import type { PedidoPull } from '@macuxi/platform-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { BYTES_MAX_MINIATURA_ARQUIVO, LADO_MINIATURA_ARQUIVO_PX, caminhoMiniaturaArquivo } from '@macuxi/platform-sdk';
-import { BYTES_MAX_MINIATURA, LADO_MAX_MINIATURA_PX } from '../contracts';
+import { BYTES_MAX_FOTO_PRODUTO, BYTES_MAX_MINIATURA, LADO_MAX_MINIATURA_PX } from '../contracts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -13,6 +13,7 @@ import {
   SQL_APOSENTAR_FOTOS_DAS_ORDENS,
   SQL_FOTO_VIVA_COM_HASH,
   SQL_INSERIR_FOTO,
+  SQL_FOTOS_DO_CONTEUDO,
   SQL_MINIATURA_DO_CONTEUDO,
   SQL_TOCAR_CONTEUDO_PELA_MIDIA,
   tocarConteudoPelaMidia,
@@ -160,6 +161,21 @@ describe('T-0097 (c) e RN-CAT-14: quem grava a foto toca o conteúdo na mesma tr
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && f !== 'miniatura.ts')
       .filter((f) => /(insert\s+into|update|delete\s+from)\s+catalogo\.produto_midia/i.test(readFileSync(join(dir, f), 'utf8')));
     expect(culpados).toEqual([]);
+  });
+});
+
+describe('T-0205: SQL da galeria no pull de produto_conteudo (RN-CAT-23)', () => {
+  it('RN-CAT-23: o pull traz a coluna fotos (vivas, ordem >= 1, na ordem) com os tetos do contrato e a versão pela criação da mídia', () => {
+    const { sql } = sqlPullPreco('produto_conteudo', pedido, null);
+    expect(sql).toContain(SQL_FOTOS_DO_CONTEUDO);
+    expect(SQL_FOTOS_DO_CONTEUDO).toMatch(/m\.tipo = 'foto' and m\.ordem >= 1 and m\.deleted_at is null/);
+    expect(SQL_FOTOS_DO_CONTEUDO).toContain('order by m.ordem, m.id');
+    expect(SQL_FOTOS_DO_CONTEUDO).toContain(`'bytes_max', ${BYTES_MAX_FOTO_PRODUTO}`);
+    expect(SQL_FOTOS_DO_CONTEUDO).toContain(`'bytes_max', ${BYTES_MAX_MINIATURA}`);
+    expect(SQL_FOTOS_DO_CONTEUDO).toContain(`'largura', ${LADO_MAX_MINIATURA_PX}`);
+    expect(SQL_FOTOS_DO_CONTEUDO).toContain('m.created_at');
+    expect(SQL_FOTOS_DO_CONTEUDO).not.toContain('m.updated_at');
+    expect(SQL_FOTOS_DO_CONTEUDO).toContain('as fotos');
   });
 });
 

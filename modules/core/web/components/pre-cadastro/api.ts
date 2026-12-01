@@ -1,6 +1,6 @@
 /**
  * Chamadas do BKO do pré-cadastro (v1.0.30; RN-CORE-16, RN-CORE-78 e RN-CORE-79; ADR 0069 §6 e §7): a lista única de campos
- * obrigatórios (`/v1/core/parametros/campos-obrigatorios`) e os recusados (lista, histórico, revisão atual e o reenvio).
+ * obrigatórios (`/v1/core/parametros/campos-obrigatorios`) e os recusados (lista, histórico, revisão atual e o reenvio) e a criação (`POST`, origem `bko`).
  * Tudo validado pelos contratos na ida e na volta.
  */
 import { api } from '@macuxi/platform-sdk/web';
@@ -10,11 +10,13 @@ import {
   ParametroCamposObrigatoriosClienteSchema,
   PreCadastroAtualSchema,
   PreCadastroClienteSaidaSchema,
+  PreCadastroClienteSchema,
   RecusadosSaidaSchema,
   type CorrecaoPreCadastro,
   type HistoricoPreCadastro,
   type ParametroCamposObrigatoriosCliente,
   type PreCadastroAtual,
+  type PreCadastroCliente,
   type PreCadastroClienteSaida,
   type RecusadosSaida,
   type SituacaoRecusado,
@@ -48,6 +50,9 @@ export function criarApiRecusados(chamar: typeof api = api) {
       ),
     historico: async (id: string): Promise<HistoricoPreCadastro> => HistoricoPreCadastroSchema.parse(await chamar<unknown>(`${caminhoDoCliente(id)}/historico`)),
     atual: async (id: string): Promise<PreCadastroAtual> => PreCadastroAtualSchema.parse(await chamar<unknown>(caminhoDoCliente(id))),
+    /** "+ Novo" do BKO: `POST` idempotente pelo `id` (origem `bko`). */
+    criar: async (corpo: PreCadastroCliente): Promise<PreCadastroClienteSaida> =>
+      PreCadastroClienteSaidaSchema.parse(await chamar<unknown>('/core/clientes/pre-cadastro', { method: 'POST', body: PreCadastroClienteSchema.parse(corpo) })),
     reenviar: async (id: string, corpo: CorrecaoPreCadastro): Promise<PreCadastroClienteSaida> =>
       PreCadastroClienteSaidaSchema.parse(await chamar<unknown>(caminhoDoCliente(id), { method: 'PUT', body: CorrecaoPreCadastroSchema.parse(corpo) })),
   };

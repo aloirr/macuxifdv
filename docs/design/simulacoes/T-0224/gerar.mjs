@@ -24,7 +24,9 @@ const svgMais = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentCo
 const selo = (tom, t) => `<span class="selo s-${tom}">${t}</span>`;
 const TRACO = '<span class="traco">—</span>';
 const link = (t) => `<button class="link-linha">${t}</button>`;
-const acoesBtn = () => `<button class="btn sec btn-acoes">Ações ${svgDesce}</button>`;
+/* Item 14 (regra de 30/11/2026, componentes.md §5.7.1): toda tabela com ação tem o botão "Ações ▾", com texto, na última coluna "Ações". */
+const acoesBtn = (nome = '') => `<button class="btn sec btn-acoes" aria-haspopup="menu"${nome ? ` aria-label="Ações de ${nome}"` : ''}>Ações ${svgDesce}</button>`;
+/* Só nos prints "antes" (v1.0.45): o "⋯" que sai. */
 const mais = (rot) => `<button class="mais" aria-label="${rot}">${svgMais}</button>`;
 const sel = (rot, valor, largo = false) => `<label class="rot${largo ? ' largo' : ''}">${rot}<span class="campo sel">${valor}</span></label>`;
 /* ENXUTO E CONFORTÁVEL: a lupa e o texto de exemplo dispensam o rótulo visível (fica para o leitor de tela). */
@@ -39,23 +41,24 @@ const mono = (t) => `<span class="mono">${t}</span>`;
 const forte = (t) => `<span class="forte">${t}</span>`;
 
 /**
- * Tabela com colunas fixas. cols: [{ t, n (número), q (quebra), fe (presa à esquerda; com soLargo, só a partir de 768 px), fd (presa à direita a partir de 768 px) }].
- * linhas: [{ c: [células], p (ação principal), x (extra), m (menu "⋯" a 390 px), esm (esmaecida) }]. Com `cadastro`, as ações
- * do padrão T-0213 (Editar + Ações ▾) a partir de 768 px e o "⋯" preso à direita a 390 px.
+ * Tabela com colunas fixas. cols: [{ t, n (número), q (quebra), qq (quebra larga: texto de frase), fe (presa à esquerda; com soLargo, só a partir de 768 px), fd (presa à direita a partir de 768 px) }].
+ * linhas: [{ c: [células], p (ação principal escrita, atalho a partir de 768 px), a (nome da linha: botão "Ações ▾"), esm (esmaecida) }].
+ * Com `acoes` (item 14): última coluna "Ações" com título visível, presa à direita em toda largura; a partir de 768 px a principal
+ * escrita (Editar, Abrir) fica ao lado do "Ações ▾"; a 390 px só o "Ações ▾" (o menu traz todas as ações, a principal primeiro).
  */
-function tabela(cols, linhas, { cadastro = false, rotulo = '', densa = false, sombras = false } = {}) {
-  const cls = (c) => [c.n ? 'n' : '', c.q ? 'q' : '', c.fe ? 'fe' : '', c.soLargo ? 'so-largo' : '', c.fd ? 'fd' : '', c.nome ? 'nome' : '', c.sd ? 'so-desk' : ''].filter(Boolean).join(' ');
+function tabela(cols, linhas, { acoes = false, rotulo = '', densa = false, sombras = false } = {}) {
+  const cls = (c) => [c.n ? 'n' : '', c.q ? 'q' : '', c.qq ? 'qq' : '', c.fe ? 'fe' : '', c.soLargo ? 'so-largo' : '', c.fd ? 'fd' : '', c.nome ? 'nome' : '', c.sd ? 'so-desk' : ''].filter(Boolean).join(' ');
   const th = cols.map((c) => `<th class="${cls(c)}" scope="col">${c.t}</th>`).join('');
-  const tha = cadastro ? '<th class="acoes acao-p"><span style="position:absolute;left:-9999px">Ações</span></th><th class="acoes acao-x"></th><th class="acoes acao-m fdm"></th>' : '';
+  const tha = acoes ? '<th class="acoes fd fdm" scope="col">Ações</th>' : '';
   const tb = linhas
     .map((l) => {
       const tds = l.c.map((v, i) => `<td class="${cls(cols[i])}">${v}</td>`).join('');
-      const ac = cadastro ? `<td class="acoes acao-p">${l.p ?? ''}</td><td class="acoes acao-x">${l.x ?? ''}</td><td class="acoes acao-m fdm">${l.m ?? ''}</td>` : '';
+      const ac = acoes ? `<td class="acoes fd fdm"><div class="acoes-linha">${l.p ? `<span class="acao-atalho">${l.p}</span>` : ''}${l.a ? acoesBtn(l.a) : ''}</div></td>` : '';
       return `<tr${l.esm ? ' class="esmaecida"' : ''}>${tds}${ac}</tr>`;
     })
     .join('');
   const t = `<div class="rolagem${sombras ? ' sombras' : ''}"><table class="t${densa ? ' densa' : ''}"><caption style="position:absolute;left:-9999px">${rotulo}</caption><thead><tr>${th}${tha}</tr></thead><tbody>${tb}</tbody></table></div>`;
-  return sombras ? `<div class="moldura-rolagem">${t}</div>` : t;
+  return sombras ? `<div class="moldura-rolagem${acoes ? ' com-acoes' : ''}">${t}</div>` : t;
 }
 
 /* Prende as colunas: `fe` sempre à esquerda; `fd` à direita a partir de 768 px; `fdm` à direita só abaixo de 768 px. */
@@ -83,7 +86,20 @@ const ADMIN = {
 const PLATAFORMA = { Plataforma: ['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga'] };
 const EMPRESA = 'Distribuidora Exemplo';
 
-function documento({ grupo, item, corpo, rodape = '', portal = false, soPortal = false, sobre = '', usuarioAberto = false }) {
+/* Menu único S4 (docs/desenho/T-0224.md, "Item 12 e 13"): Início no topo; grupos em ordem alfabética pt-BR, sem divisa nem bloco fixo;
+   itens de Empresa em ordem alfabética. No BKO, sem Plataforma; no portal do time Macuxi, Início · Empresa · Plataforma. */
+function menuS4(grupo, item, portal) {
+  const empresa = { Empresa: ['Dados cadastrais', 'Integração', 'Licenças'] };
+  const grupos = portal ? { ...empresa, ...PLATAFORMA } : { ...OPERACAO, ...ADMIN, ...empresa };
+  const ordem = Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const bloco = (g) => {
+    const aberto = g === grupo;
+    const lista = aberto ? grupos[g].map((i) => `<div class="item${i === item ? ' atual' : ''}">${i}</div>`).join('') : '';
+    return `<div class="grupo"><span>${g}</span>${aberto ? svgDesce : svgLado}</div>${lista}`;
+  };
+  return { lateral: '<div class="item inicio">Início</div>' + ordem.map(bloco).join(''), chips: grupos[grupo].map((i) => `<span class="chip${i === item ? ' atual' : ''}">${i}</span>`).join('') };
+}
+function documento({ grupo, item, corpo, rodape = '', portal = false, soPortal = false, sobre = '', usuarioAberto = false, s4 = false }) {
   /* Proposta A (decisão 9, RD-4019): Plataforma em cima, divisa e, abaixo, o menu do BKO sem mudança. Sino oculto no portal (D6.3). */
   const admin = soPortal ? { Empresa: ADMIN.Empresa } : ADMIN;
   const operacao = soPortal ? PLATAFORMA : OPERACAO;
@@ -94,8 +110,9 @@ function documento({ grupo, item, corpo, rodape = '', portal = false, soPortal =
   };
   const seletor = soPortal ? `<button class="seletor-empresa"><span class="t">${EMPRESA}</span>${svgDesce}</button>` : '';
   const topo = portal && !soPortal ? bloco('Plataforma', PLATAFORMA.Plataforma) + '<div class="divisa" role="separator"></div>' : '';
-  const lateral = seletor + topo + Object.entries(operacao).map(([g, i]) => bloco(g, i)).join('') + '<div class="divisa" role="separator"></div>' + Object.entries(admin).map(([g, i]) => bloco(g, i)).join('');
-  const chips = ({ ...PLATAFORMA, ...operacao, ...admin })[grupo].map((i) => `<span class="chip${i === item ? ' atual' : ''}">${i}</span>`).join('');
+  let lateral = seletor + topo + Object.entries(operacao).map(([g, i]) => bloco(g, i)).join('') + '<div class="divisa" role="separator"></div>' + Object.entries(admin).map(([g, i]) => bloco(g, i)).join('');
+  let chips = ({ ...PLATAFORMA, ...operacao, ...admin })[grupo].map((i) => `<span class="chip${i === item ? ' atual' : ''}">${i}</span>`).join('');
+  if (s4) ({ lateral, chips } = menuS4(grupo, item, portal));
   const quem = portal ? ['LM', 'Lucas Moura', 'Time Macuxi'] : ['AS', 'Ana Souza', 'Administrador'];
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${item}</title><link rel="stylesheet" href="t0224.css"></head>
 <body class="${rodape ? 'com-rodape' : ''}">
@@ -111,7 +128,7 @@ ${portal ? '' : `<button class="sino" aria-label="Notificações">${svgSino}</bu
 }
 const novo = '<button class="btn pri">+ Novo</button>';
 const acoesPagina = `<button class="btn sec">Ações ${svgDesce}</button>`;
-const linhaCadastro = (c, o = {}) => ({ c, p: link('Editar'), x: o.x ?? acoesBtn(), m: mais('Ações da linha'), esm: o.esm });
+const linhaCadastro = (c, nome, o = {}) => ({ c, p: link('Editar'), a: nome, esm: o.esm });
 
 const telas = {};
 
@@ -154,9 +171,9 @@ telas['item4-de-para'] = documento({
     painel(
       '',
       tabela(
-        [{ t: 'Código no Macuxi', fe: 1 }, { t: 'Descrição', fe: 1, q: 1 }, { t: 'Entidade' }, { t: 'Código no ERP' }, { t: 'Situação' }],
-        DEPARA.map((d) => linhaCadastro([mono(d[0]), d[1], d[2], mono(d[3]), d[4] ? '' : selo('neutral', 'Inativo')], { esm: !d[4] })),
-        { cadastro: true, rotulo: 'De-para de códigos' },
+        [{ t: 'Código no Macuxi', fe: 1, soLargo: 1 }, { t: 'Descrição', fe: 1, q: 1 }, { t: 'Entidade' }, { t: 'Código no ERP' }, { t: 'Situação' }],
+        DEPARA.map((d) => linhaCadastro([mono(d[0]), d[1], d[2], mono(d[3]), d[4] ? '' : selo('neutral', 'Inativo')], d[1], { esm: !d[4] })),
+        { acoes: true, rotulo: 'De-para de códigos' },
       ),
     ),
   rodape: novo,
@@ -179,11 +196,11 @@ const usuariosCorpo =
   painel(
     '',
     tabela(
-      [{ t: 'Código no ERP', fe: 1 }, { t: 'Nome', fe: 1, q: 1 }, { t: 'Perfil' }, { t: 'Superior imediato' }, { t: 'Filial' }, { t: 'Clientes na carteira', n: 1 }, { t: 'Acesso' }],
+      [{ t: 'Código no ERP', fe: 1, soLargo: 1 }, { t: 'Nome', fe: 1, q: 1 }, { t: 'Perfil' }, { t: 'Superior imediato' }, { t: 'Filial' }, { t: 'Clientes na carteira', n: 1 }, { t: 'Acesso' }],
       USUARIOS.map((u) =>
-        linhaCadastro([u[0] === '—' ? TRACO : mono(u[0]), u[1], u[2], u[3] === '—' ? TRACO : u[3], u[4], u[5] === null ? TRACO : u[5].toLocaleString('pt-BR'), u[6] ? '' : selo('neutral', 'Sem acesso')]),
+        linhaCadastro([u[0] === '—' ? TRACO : mono(u[0]), u[1], u[2], u[3] === '—' ? TRACO : u[3], u[4], u[5] === null ? TRACO : u[5].toLocaleString('pt-BR'), u[6] ? '' : selo('neutral', 'Sem acesso')], u[1]),
       ),
-      { cadastro: true, rotulo: 'Usuários' },
+      { acoes: true, rotulo: 'Usuários' },
     ),
   );
 telas['item4-usuarios'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo: usuariosCorpo, rodape: novo });
@@ -202,55 +219,54 @@ telas['item4-trade-mix'] = documento({
   corpo:
     cab('Cadastros de trade') +
     abas(['Checklists de visita', 'Categorias', 'Metas de share', 'Mix de ruptura', 'Produtos do concorrente'], 3, busca('Buscar')) +
-    painel('', tabela([{ t: 'Código', fe: 1 }, { t: 'Produto', fe: 1, q: 1 }, { t: 'Categoria' }, { t: 'Vale para', q: 1 }, { t: 'Início' }, { t: 'Fim' }, { t: 'Atualizado em' }], MIX.map((m) => linhaCadastro([mono(m[0]), m[1], m[2], m[3], m[4], m[5] || TRACO, m[6]])), { cadastro: true, rotulo: 'Mix de ruptura' })),
+    painel('', tabela([{ t: 'Código', fe: 1, soLargo: 1 }, { t: 'Produto', fe: 1, q: 1 }, { t: 'Categoria' }, { t: 'Vale para', q: 1 }, { t: 'Início' }, { t: 'Fim' }, { t: 'Atualizado em' }], MIX.map((m) => linhaCadastro([mono(m[0]), m[1], m[2], m[3], m[4], m[5] || TRACO, m[6]], m[1])), { acoes: true, rotulo: 'Mix de ruptura' })),
   rodape: acoesPagina + novo,
 });
 
-/* ---------- item 5: Empresa › Integração, situação por cadastro (6 colunas) ---------- */
-const reprocessar = '<button class="btn sec peq">Reprocessar</button>';
+/* ---------- itens 5 e 14: Empresa › Integração, situação por cadastro ---------- */
+/* Item 14: "Última carga · N lotes" vira Última carga | Lotes; o "Ver" da coluna Log e o "Reprocessar" solto vão para o "Ações ▾"
+   da linha (Ver log sempre; Reprocessar só com falha que reprocessar resolve, RN-INT-15). Ação sugerida fica só texto. */
 const SITUACAO = [
-  // cadastro, tom, situação, último envio, falha, ação sugerida
-  ['Títulos', 'danger', 'Com falha', '30/11/2026 15:40', '12 linhas com cliente que não existe', 'Enviar os clientes e reprocessar'],
-  ['Preços', 'danger', 'Com falha', '30/11/2026 15:41', 'O envio parou na metade', reprocessar],
-  ['Endereços de clientes', 'danger', 'Com falha', '29/11/2026 23:10', '3 linhas com cidade sem código IBGE', 'Corrigir a cidade no ERP'],
-  ['Notas fiscais', 'pending', 'Recebendo', '30/11/2026 15:52', TRACO, TRACO],
-  ['Clientes', 'success', 'Em dia', '30/11/2026 15:40', TRACO, TRACO],
-  ['Estoque', 'success', 'Em dia', '30/11/2026 15:52', TRACO, TRACO],
-  ['Filiais', 'success', 'Em dia', '30/11/2026 06:00', TRACO, TRACO],
-  ['Formas de pagamento', 'success', 'Em dia', '30/11/2026 06:00', TRACO, TRACO],
-  ['Produtos', 'success', 'Em dia', '30/11/2026 15:40', TRACO, TRACO],
-  ['Vendedores', 'success', 'Em dia', '30/11/2026 06:00', TRACO, TRACO],
+  // cadastro, tom, situação, última carga, lotes, falha, ação sugerida, reprocessa
+  ['Títulos', 'danger', 'Com falha', '30/11/2026 15:40', 3, '12 linhas com cliente que não existe', 'Enviar os clientes e reprocessar', true],
+  ['Preços', 'danger', 'Com falha', '30/11/2026 15:41', 1, 'O envio parou na metade', 'Reprocessar', true],
+  ['Endereços de clientes', 'danger', 'Com falha', '29/11/2026 23:10', 2, '3 linhas com cidade sem código IBGE', 'Corrigir a cidade no ERP', false],
+  ['Notas fiscais', 'pending', 'Recebendo', '30/11/2026 15:52', 4, '', '', false],
+  ['Clientes', 'success', 'Em dia', '30/11/2026 15:40', 4, '', '', false],
+  ['Estoque', 'success', 'Em dia', '30/11/2026 15:52', 12, '', '', false],
+  ['Filiais', 'success', 'Em dia', '30/11/2026 06:00', 1, '', '', false],
+  ['Formas de pagamento', 'success', 'Em dia', '30/11/2026 06:00', 1, '', '', false],
+  ['Produtos', 'success', 'Em dia', '30/11/2026 15:40', 4, '', '', false],
+  ['Vendedores', 'success', 'Em dia', '30/11/2026 06:00', 1, '', '', false],
 ];
-telas['item5-integracao'] = documento({
-  grupo: 'Empresa',
-  item: 'Integração',
-  corpo:
-    cab('Integração') +
-    painel(
-      'Situação por cadastro',
-      tabela(
-        [{ t: 'Cadastro', fe: 1, nome: 1 }, { t: 'Situação' }, { t: 'Último envio' }, { t: 'Falha', q: 1 }, { t: 'Ação sugerida', q: 1 }, { t: 'Log' }],
-        SITUACAO.map((s) => ({ c: [s[0], selo(s[1], s[2]), s[3], s[4], s[5], `<button class="link-linha" aria-label="Ver log de ${s[0]}">Ver</button>`] })),
-        { rotulo: 'Situação por cadastro' },
-      ),
-    ),
-});
+const situacaoPainel = painel(
+  'Situação por cadastro',
+  tabela(
+    [{ t: 'Cadastro', fe: 1, nome: 1, q: 1 }, { t: 'Situação' }, { t: 'Última carga' }, { t: 'Lotes', n: 1 }, { t: 'Falha', qq: 1 }, { t: 'Ação sugerida', qq: 1 }],
+    SITUACAO.map((s) => ({ c: [s[0], selo(s[1], s[2]), s[3], s[4], s[5] || TRACO, s[6] || TRACO], a: s[0] })),
+    { acoes: true, rotulo: 'Situação por cadastro' },
+  ),
+);
+const atualizar = '<button class="btn sec">Atualizar</button>';
+telas['item5-integracao'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: cab('Integração') + situacaoPainel, rodape: atualizar });
 
 /* ---------- item 6: portal /config com o menu e o cabeçalho do BKO ---------- */
 const EMPRESAS = [
-  ['AM4821', 'Distribuidora Exemplo', 'Profissional', 25, ''],
-  ['RR1093', 'Comercial Norte Peças', 'Essencial', 10, ''],
-  ['AC2210', 'Atacado Rio Branco', 'Profissional', 40, 'Em implantação'],
-  ['AM5530', 'Mercantil Solimões', 'Essencial', 8, 'Suspensa'],
+  // código, empresa, CNPJ, plano, situação, criada em, último backup
+  ['AM4821', 'Distribuidora Exemplo', '12.345.678/0001-90', 'Profissional', '', '02/03/2026', '30/11/2026'],
+  ['RR1093', 'Comercial Norte Peças', '23.456.789/0001-01', 'Essencial', '', '14/05/2026', '30/11/2026'],
+  ['AC2210', 'Atacado Rio Branco', '34.567.890/0001-12', 'Profissional', 'Em implantação', '20/11/2026', ''],
+  ['AM5530', 'Mercantil Solimões', '45.678.901/0001-23', 'Essencial', 'Suspensa', '08/01/2026', '15/10/2026'],
 ];
+/* tela-empresas.tsx: o nome era link e o "⋯" tinha Pedir backup, Inativar/Reativar, Zerar e Excluir. Agora "Abrir" escrito e "Ações ▾". */
 const empresasCorpo =
   cab('Empresas', `${busca('Buscar')}${sel('Situação', 'Todas')}`) +
   painel(
     '',
     tabela(
-      [{ t: 'Código', fe: 1 }, { t: 'Empresa', fe: 1, q: 1 }, { t: 'Plano' }, { t: 'Licenças', n: 1 }, { t: 'Situação' }],
-      EMPRESAS.map((e) => ({ c: [mono(e[0]), e[1], e[2], e[3], e[4] ? selo(e[4] === 'Suspensa' ? 'danger' : 'warning', e[4]) : ''], p: link('Abrir'), x: e[4] === 'Suspensa' ? link('Reativar') : acoesBtn(), m: mais('Ações da linha') })),
-      { cadastro: true, rotulo: 'Empresas' },
+      [{ t: 'Código', fe: 1, soLargo: 1 }, { t: 'Empresa', fe: 1, q: 1 }, { t: 'CNPJ' }, { t: 'Plano' }, { t: 'Situação' }, { t: 'Criada em' }, { t: 'Último backup' }],
+      EMPRESAS.map((e) => ({ c: [mono(e[0]), e[1], e[2], e[3], e[4] ? selo(e[4] === 'Suspensa' ? 'danger' : 'warning', e[4]) : selo('success', 'Ativa'), e[5], e[6] || TRACO], p: link('Abrir'), a: e[1] })),
+      { acoes: true, rotulo: 'Empresas' },
     ),
   );
 telas['item6-portal-empresas'] = documento({ grupo: 'Plataforma', item: 'Empresas', corpo: empresasCorpo, rodape: novo, portal: true });
@@ -297,7 +313,7 @@ const pedidosCorpo =
     '',
     tabela(
       [
-        { t: 'Filial', fe: 1 },
+        { t: 'Filial', fe: 1, soLargo: 1 },
         { t: 'Número', fe: 1 },
         { t: 'Data' },
         { t: 'Cód. cliente' },
@@ -314,15 +330,16 @@ const pedidosCorpo =
         { t: 'Total', n: 1 },
         { t: 'Condição', q: 1 },
         { t: 'Situação' },
-        { t: '<span style="position:absolute;left:-9999px">Ações</span>' },
       ],
       PEDIDOS.map((p) => {
         const k = composicao(p);
         return {
-          c: [mono(p[0]), p[1], p[2], mono(p[3]), p[4], mono(p[5]), p[6], brl(k.tabela), comSinal(k.financPct), comSinal(k.financ), num2(k.descPct), num2(k.desc), num2(k.acrescPct), num2(k.acresc), forte(brl(k.total)), p[11], selo(p[12][0], p[12][1]), p[13] ? mais(`Ações do pedido ${p[1]}`) : ''],
+          c: [mono(p[0]), p[1], p[2], mono(p[3]), p[4], mono(p[5]), p[6], brl(k.tabela), comSinal(k.financPct), comSinal(k.financ), num2(k.descPct), num2(k.desc), num2(k.acrescPct), num2(k.acresc), forte(brl(k.total)), p[11], selo(p[12][0], p[12][1])],
+          /* Item 14: toda linha tem "Ações ▾" (Ver pedido; com aprovação pendente, também Aprovar e Rejeitar); o clique na linha fica como atalho. */
+          a: `pedido ${p[1]}`,
         };
       }),
-      { rotulo: 'Pedidos', densa: true, sombras: true },
+      { acoes: true, rotulo: 'Pedidos', densa: true, sombras: true },
     ),
   );
 telas['item9-pedidos'] = documento({ grupo: 'Operação', item: 'Pedidos', corpo: pedidosCorpo, rodape: '<button class="btn sec">Exportar CSV</button>' });
@@ -368,9 +385,10 @@ const integracaoAntes =
 const chaveStatus = painel(
   'Chave da API e status',
   tabela(
-    [{ t: 'Identificador', fe: 1 }, { t: 'Tipo' }, { t: 'Situação' }, { t: 'Versão' }, { t: 'Último sinal' }, { t: 'Lotes na fila', n: 1 }, { t: 'Linhas na fila', n: 1 }, { t: 'Pedidos' }, { t: 'Chave' }, { t: '<span class="sr">Ações</span>' }],
-    CONECTORES.map((c) => ({ c: [idLink(c[0]), c[1], selo(c[2][0], c[2][1]), ou(c[3]), ou(c[4]), ou(c[5]), ou(c[6], (x) => x.toLocaleString('pt-BR')), c[7], ou(c[8], (x) => mono(`${x}••••`)), c[1] === 'Arquivo' ? '' : mais(`Ações de ${c[0]}`)], esm: !c[9] })),
-    { rotulo: 'Chave da API e status' },
+    [{ t: 'Identificador', fe: 1 }, { t: 'Tipo' }, { t: 'Situação' }, { t: 'Versão' }, { t: 'Último sinal' }, { t: 'Lotes na fila', n: 1 }, { t: 'Linhas na fila', n: 1 }, { t: 'Pedidos' }, { t: 'Chave' }],
+    /* Item 14: "Abrir" (painel da credencial) escrito e "Ações ▾" (Abrir, Bases; desativada: Abrir, Reativar) no lugar do "⋯". */
+    CONECTORES.map((c) => ({ c: [mono(c[0]), c[1], selo(c[2][0], c[2][1]), ou(c[3]), ou(c[4]), ou(c[5]), ou(c[6], (x) => x.toLocaleString('pt-BR')), c[7], ou(c[8], (x) => mono(`${x}••••`))], p: link('Abrir'), a: c[0], esm: !c[9] })),
+    { acoes: true, rotulo: 'Chave da API e status' },
   ),
 );
 const novaCredencial = painel(
@@ -387,7 +405,69 @@ const integracaoDepois = cab('Integração') + chaveStatus + novaCredencial + co
 telas['item11-integracao-portal-antes'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoAntes, portal: true });
 telas['item11-integracao-portal-depois'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoDepois, portal: true });
 /* No BKO (Empresa › Integração, `/empresa/integracao`): os mesmos 3 blocos e, embaixo, a "Situação por cadastro" do item 5. */
-telas['item11-integracao-bko-depois'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoDepois + telas['item5-integracao'].match(/<section class="painel"><h2>Situação por cadastro[\s\S]*?<\/section>/)[0] });
+telas['item11-integracao-bko-depois'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoDepois + situacaoPainel, rodape: atualizar });
+
+/* ---------- item 14: "Ações ▾" em toda tabela com ação (regra de 30/11/2026, ~20h10) ---------- */
+/* Antes (v1.0.45, monitor-page.tsx + entidades-panel.tsx): "Integração ERP" com o subtítulo do conector, "Atualizar" solto no topo,
+   "Última carga · N lotes" numa célula e o "⋯" na linha; a 390 px, Entidade, Situação e "⋯". */
+const ANTES14 = [
+  ['Títulos', 'danger', '30/11 às 15:40 · falhou 15:41', '1.204 de 1.216'],
+  ['Preços', 'danger', '30/11 às 15:41 · falhou 15:43', '3.120 de 6.480'],
+  ['Endereços de clientes', 'danger', '29/11 às 23:10 · 2 lotes', '2.410 de 2.413'],
+  ['Notas fiscais', 'success', '30/11 às 15:52 · 4 lotes', ''],
+  ['Clientes', 'success', '30/11 às 15:40 · 4 lotes', '2.413 de 2.413'],
+  ['Estoque', 'success', '30/11 às 15:52 · 12 lotes', '6.480 de 6.480'],
+  ['Filiais', 'success', '30/11 às 06:00', '3 de 3'],
+  ['Formas de pagamento', 'success', '30/11 às 06:00', '18 de 18'],
+  ['Produtos', 'success', '30/11 às 15:40 · 4 lotes', '6.480 de 6.480'],
+  ['Vendedores', 'success', '30/11 às 06:00', '42 de 42'],
+];
+const cabAntes14 = `<div class="cab"><div><h1>Integração ERP</h1><div class="sub">erp · v3.4.2 · última carga recebida 30/11 às 15:52</div></div><div class="filtros"><button class="link-linha">Atualizar</button></div></div>`;
+telas['item14-integracao-antes'] = documento({
+  grupo: 'Empresa',
+  item: 'Integração',
+  corpo:
+    cabAntes14 +
+    painel(
+      '',
+      tabela(
+        [{ t: 'Entidade' }, { t: 'Última carga', sd: 1 }, { t: 'Situação' }, { t: 'Linhas integradas', n: 1, sd: 1 }, { t: '<span class="sr">Ações</span>' }],
+        ANTES14.map((e) => ({ c: [e[0], e[2], selo(e[1], e[1] === 'danger' ? 'Com falha' : 'Em dia'), e[3], mais(`Ações de ${e[0]}`)] })),
+        { rotulo: 'Entidades' },
+      ),
+    ),
+});
+/* Depois: menu único S4 (Início no topo, grupos em ordem alfabética, sem divisa; Integração em Empresa), "Atualizar" no rodapé. */
+telas['item14-integracao'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: cab('Integração') + situacaoPainel, rodape: atualizar, s4: true });
+/* Portal (/config, menu S4 do time Macuxi: Início · Empresa · Plataforma). */
+telas['item14-portal-empresas'] = documento({ grupo: 'Plataforma', item: 'Empresas', corpo: empresasCorpo, rodape: novo, portal: true, s4: true });
+telas['item14-portal-credenciais'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: cab('Integração') + chaveStatus, portal: true, s4: true });
+/* aba-dados.tsx (Dados por entidade, só do time Macuxi): o "⋯" (Visualizar log, Reprocessar, Zerar) vira "Ações ▾" (Ver log, Reprocessar, Zerar por último, em vermelho). */
+const DADOS = [
+  ['Títulos', 'danger', 'Com falha', '30/11/2026 15:40', '1.216', '30/11/2026 15:39', '12 linhas: cliente que não existe'],
+  ['Preços', 'danger', 'Com falha', '30/11/2026 15:41', '6.480', '30/11/2026 15:38', ''],
+  ['Clientes', 'success', 'Em dia', '30/11/2026 15:40', '2.413', '30/11/2026 15:36', ''],
+  ['Estoque', 'success', 'Em dia', '30/11/2026 15:52', '6.480', '30/11/2026 15:50', ''],
+  ['Filiais', 'success', 'Em dia', '30/11/2026 06:00', '3', '28/11/2026 10:12', ''],
+  ['Produtos', 'success', 'Em dia', '30/11/2026 15:40', '6.480', '30/11/2026 15:31', ''],
+  ['Rotas e carteira', 'neutral', 'Sem dados', '', '', '', ''],
+];
+telas['item14-portal-dados'] = documento({
+  grupo: 'Empresa',
+  item: 'Integração',
+  corpo:
+    cab('Integração') +
+    painel(
+      'Dados por entidade',
+      tabela(
+        [{ t: 'Entidade', fe: 1, nome: 1, q: 1 }, { t: 'Situação' }, { t: 'Última carga' }, { t: 'Registros', n: 1 }, { t: 'Última alteração' }, { t: 'Corrigir no ERP', qq: 1 }],
+        DADOS.map((d) => ({ c: [d[0], selo(d[1], d[2]), d[3] || TRACO, d[4] || TRACO, d[5] || TRACO, d[6] || TRACO], a: d[2] === 'Sem dados' ? '' : d[0] })),
+        { acoes: true, rotulo: 'Dados por entidade' },
+      ),
+    ),
+  portal: true,
+  s4: true,
+});
 
 /* ---------- gravação e capturas ---------- */
 for (const [nome, html] of Object.entries(telas)) writeFileSync(join(AQUI, `${nome}.html`), html);

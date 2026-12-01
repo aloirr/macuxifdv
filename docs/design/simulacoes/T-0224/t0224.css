@@ -4,7 +4,8 @@
 html, body { margin: 0; background: #f8f6f1; color: #16202a; font: 15px/1.4 system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
 /* token da sombra da rolagem (MC-2404): grafite #16202A em transparência, um valor só */
-:root { --sombra-rolagem: rgb(22 32 42 / 0.25); }
+:root { --sombra-rolagem: rgb(22 32 42 / 0.25); --color-surface: #ffffff; }
+/* --color-surface: o mesmo token de apps/web/app/globals.css (fundo da tabela e do esmaecido da coluna presa) */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .forte { font-weight: 600; }
 .mono { font-family: ui-monospace, 'Cascadia Mono', 'Roboto Mono', monospace; }
@@ -84,12 +85,13 @@ input.campo[type='date'], input.campo[type='month'], input.campo[type='time'] { 
    o resto rola de lado quando não cabe. Sombra só na borda da última fixa. */
 .rolagem { overflow-x: auto; margin: 0 -16px; }
 table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
-table.t th { position: relative; background: #fff; border-bottom: 1px solid #dfe2e6; padding: 8px 10px; text-align: left; vertical-align: bottom; font-size: 12px; line-height: 16px; font-weight: 600; color: #4a5562; white-space: nowrap; }
-table.t td { background: #fff; border-bottom: 1px solid #eceef1; padding: 8px 10px; height: 52px; vertical-align: middle; white-space: nowrap; }
+table.t th { position: relative; background: var(--color-surface); border-bottom: 1px solid #dfe2e6; padding: 8px 10px; text-align: left; vertical-align: bottom; font-size: 12px; line-height: 16px; font-weight: 600; color: #4a5562; white-space: nowrap; }
+table.t td { background: var(--color-surface); border-bottom: 1px solid #eceef1; padding: 8px 10px; height: 52px; vertical-align: middle; white-space: nowrap; }
 table.t th:first-child, table.t td:first-child { padding-left: 16px; }
 table.t th:last-child, table.t td:last-child { padding-right: 16px; }
 table.t .n { text-align: right; }
 table.t .q { white-space: normal; min-width: 150px; }
+table.t .qq { white-space: normal; min-width: 200px; }
 table.t .nome { font-weight: 600; }
 table.t .fx { position: sticky; z-index: 2; }
 .rola:not(.sombras) table.t .fx-borda, .sombras.rolada table.t .fx-borda { box-shadow: 8px 0 8px -8px var(--sombra-rolagem); }
@@ -99,12 +101,16 @@ table.t .fx { position: sticky; z-index: 2; }
 .moldura-rolagem::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 14px; z-index: 3; pointer-events: none; background: linear-gradient(to left, var(--sombra-rolagem), transparent); opacity: 0; }
 .moldura-rolagem.mais-dir::after { opacity: 1; }
 .rola table.t .fx-dir { box-shadow: -8px 0 8px -8px var(--sombra-rolagem); }
-/* a coluna que passa por baixo do "⋯" preso some num esmaecido branco de 12 px: nenhuma letra cortada vira traço na borda */
-.rola table.t .fx-dir::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 12px; pointer-events: none; background: linear-gradient(to left, #fff 4px, rgb(255 255 255 / 0)); }
-table.t .acoes { width: 1%; padding-top: 4px; padding-bottom: 4px; }
-table.t .acao-p { padding-right: 0; }
-table.t .acao-x { padding-left: 4px; }
-table.t .acao-m { display: none; }
+/* a coluna que passa por baixo da coluna "Ações" presa some num esmaecido de 12 px no fundo da tabela (token): nenhuma letra cortada vira traço na borda */
+.rola table.t .fx-dir::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 12px; pointer-events: none; background: linear-gradient(to left, var(--color-surface) 4px, transparent); }
+/* Item 14: coluna "Ações" com título visível, largura pelo conteúdo ("Editar" + "Ações ▾" ou só "Ações ▾"), presa à direita */
+table.t .acoes { width: 1%; padding-top: 4px; padding-bottom: 4px; white-space: nowrap; }
+table.t th.acoes { padding-top: 8px; padding-bottom: 8px; }
+.acoes-linha { display: flex; align-items: center; gap: 4px; }
+.moldura-rolagem.com-acoes::after { display: none; }
+table.t.densa td.acoes, table.t.densa th.acoes { padding-left: 8px; padding-right: 12px; }
+.cab .sub { margin-top: 4px; font-size: 13px; color: #4a5562; }
+.item.inicio { padding-left: 10px; font-weight: 600; color: #fff; margin-bottom: 4px; }
 table.t tr.esmaecida td { color: #4a5562; }
 /* tabela densa (Pedidos, 18 colunas): respiro de 8 px, título que quebra em 2 linhas, texto longo quebra por palavra */
 table.t.densa th { white-space: normal; }
@@ -164,8 +170,14 @@ table.t.densa td:last-child, table.t.densa th:last-child { padding-left: 2px; pa
   table.t th, table.t td { padding-left: 8px; padding-right: 8px; }
   table.t th { white-space: normal; }
   table.t .q { min-width: 112px; max-width: 150px; }
-  table.t .acao-p, table.t .acao-x { display: none; }
-  table.t .acao-m { display: table-cell; width: 1%; padding: 0 4px; }
+  /* a 390 px só o "Ações ▾" (44 px); a principal escrita entra no menu como 1º item */
+  table.t .acao-atalho { display: none; }
+  .btn-acoes { height: 44px; }
+  table.t td.acoes, table.t th.acoes { padding-left: 8px; padding-right: 12px; }
+  /* texto de frase (Falha, Ação sugerida) quebra em até 2 linhas: a linha fica da altura do texto (ENXUTO §2.1, item 1) */
+  table.t .qq { white-space: normal; min-width: 220px; max-width: 240px; }
+  /* Pedidos a 390 px: com a coluna "Ações" presa à direita, presos à esquerda só Número e Cliente (até 120 px); a Filial rola */
+  table.t.densa .q.fe { max-width: 120px; }
   .rodape-fixo { left: 0; padding: 12px 16px; }
   .rodape-fixo .btn { flex: 1 1 0; }
   .menu-usuario { left: 8px; right: 8px; width: auto; }
