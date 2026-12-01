@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PedidoItemSyncSchema } from '../contracts';
 import { entidadePedido } from '../contracts/entidades';
 import { responderFiliais } from './filial-simulada';
+import { NOME_CANCELAMENTO_ERP, RESPOSTA_CANCELAMENTO_ERP_RECUSADO } from './cancelamento-erp-simulado';
 import { rotaVerPedido } from './pedidos';
 import { provedoresSyncVendedor } from './sync';
 
@@ -73,7 +74,7 @@ describe.skipIf(semBanco())('Vendedor × Postgres: quantidade fracionária (ADR 
                 const ent = CONSULTA_PRECOS_CLIENTE.entrada.parse(entrada);
                 return { tabela_preco_id: id(11), itens: ent.produto_ids.map((p) => ({ produto_id: p, preco_cents: 1999, motivo_sem_preco: null })) };
               }
-              if (def.nome === 'integracao.cancelamento_erp@1') return { aceita: false };
+              if (def.nome === NOME_CANCELAMENTO_ERP) return RESPOSTA_CANCELAMENTO_ERP_RECUSADO;
               if (def.nome === 'catalogo.estoque_filial@1') return { itens: [] };
               if (def.nome === 'core.financeiro_cliente@1') return { financeiro: null };
               throw new Error(`consulta não simulada: ${def.nome}`);

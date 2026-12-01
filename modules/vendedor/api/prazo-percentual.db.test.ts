@@ -12,6 +12,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { entidadePedido } from '../contracts/entidades';
 import { responderFiliais } from './filial-simulada';
+import { NOME_CANCELAMENTO_ERP, RESPOSTA_CANCELAMENTO_ERP_RECUSADO } from './cancelamento-erp-simulado';
 import { rotaEditarOrcamento } from './orcamentos';
 import { preVendaSql, usarPreVenda } from './pre-venda';
 import { provedoresSyncVendedor } from './sync';
@@ -63,7 +64,7 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retrato do percentual do praz
                 const ent = CONSULTA_PRECOS_CLIENTE.entrada.parse(entrada);
                 return { tabela_preco_id: id(59), itens: ent.produto_ids.map((p) => ({ produto_id: p, preco_cents: 100_000, motivo_sem_preco: null })) };
               }
-              if (def.nome === 'integracao.cancelamento_erp@1') return { aceita: false };
+              if (def.nome === NOME_CANCELAMENTO_ERP) return RESPOSTA_CANCELAMENTO_ERP_RECUSADO;
               if (def.nome === 'catalogo.estoque_filial@1') return { itens: [] };
               if (def.nome === 'core.financeiro_cliente@1') return { financeiro: { limite_cents: 100_000_000, saldo_aberto_cents: 0, credito_disponivel_erp_cents: null, bloqueado: false, motivo_bloqueio: null, vencidos_qtd: 0, vencidos_cents: 0, maior_atraso_dias: 0, atualizado_erp_em: null } }; // RN-VEN-12: crédito folgado (T-0184)
               throw new Error(`consulta não simulada: ${def.nome}`);

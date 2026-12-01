@@ -28,6 +28,7 @@ import { ClienteCondicaoSyncSchema, CondicaoPagamentoSyncSchema, OrderDetail, Pe
 import { entidadePedido } from '../contracts/entidades';
 import { STATUS_QUE_PESAM_NO_CREDITO } from '../contracts/credito-disponivel';
 import { responderFiliais } from './filial-simulada';
+import { NOME_CANCELAMENTO_ERP, RESPOSTA_CANCELAMENTO_ERP_RECUSADO } from './cancelamento-erp-simulado';
 import { rotaAlcadas, rotaAprovarPedido, rotaCancelarPedido, rotaListarPedidos, rotaRecusarPedido, rotaRejeitarPedido, rotaVerPedido } from './pedidos';
 import { provedoresSyncVendedor } from './sync';
 
@@ -112,6 +113,7 @@ describe.skipIf(semBanco())('Vendedor × Postgres: receber, aprovação, leitura
               if (def.nome === CONSULTA_PROMOTOR_VE_PEDIDOS.nome) return { ligado: opcaoPromotor }; // Core simulado, lido a cada requisição
               if (def.nome === 'catalogo.estoque_filial@1') return { itens: [] }; // Catálogo sem saldo: estoque não controlado
               if (def.nome === 'core.financeiro_cliente@1') return { financeiro: financeiroDoTeste }; // RN-VEN-12 e RN-VEN-13 (T-0184)
+              if (def.nome === NOME_CANCELAMENTO_ERP) return RESPOSTA_CANCELAMENTO_ERP_RECUSADO; // T-0224: o pull enxerga pedido enviado de outro arquivo
               throw new Error(`consulta não simulada: ${def.nome}`);
             },
             async publicar(def: DefinicaoEvento, payload: unknown) {
