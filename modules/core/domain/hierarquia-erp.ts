@@ -6,7 +6,10 @@
  */
 import { errosDoSuperior, type PessoaHierarquia } from './hierarquia-superior';
 
-export type AvisoHierarquiaErp = 'referencia_fraca_ausente' | 'hierarquia_incompleta' | 'gerente_divergente';
+/** Único aviso de linha que o Core emite (está em `CODIGOS_AVISO_LINHA` do Hub). */
+export type AvisoHierarquiaErp = 'referencia_fraca_ausente';
+/** O que o Core não grava e só vai para o log do FDV (nunca aviso de linha). */
+export type DivergenciaHierarquiaErp = 'hierarquia_incompleta' | 'gerente_divergente';
 
 export interface PedidoHierarquiaErp {
   supervisor_external_id?: string | null;
@@ -19,13 +22,16 @@ export interface DecisaoHierarquiaErp {
   /** O supervisor sem superior recebe o gerente do ERP. */
   superior_do_supervisor?: { id: string; superior_id: string };
   avisos: AvisoHierarquiaErp[];
+  /** Só log do FDV, sem código de aviso de linha. */
+  log: DivergenciaHierarquiaErp[];
 }
 
 const codigo = (v: string | null | undefined): string | null | undefined => (v === undefined ? undefined : (v ?? '').trim() || null);
 
 /**
  * RN-CORE-83/84: `porExternalId` = código do ERP -> id do usuário (vivo). O vendedor aqui é sempre cargo vendedor.
- * Gerente sozinho não é gravado no vendedor (premissa Q1): sem supervisor avisa `hierarquia_incompleta`.
+ * Gerente sozinho vira o superior imediato do vendedor, sem aviso (premissa Q1). Supervisor `null` = sem supervisor; gerente ausente ou
+ * `null` não altera. Divergência que o Core não grava vai para `log`.
  */
 export function decidirHierarquiaDoErp(
   pedido: PedidoHierarquiaErp,
@@ -33,13 +39,13 @@ export function decidirHierarquiaDoErp(
   pessoas: readonly PessoaHierarquia[],
   porExternalId: ReadonlyMap<string, string>,
 ): DecisaoHierarquiaErp {
-  const decisao: DecisaoHierarquiaErp = { avisos: [] };
+  const decisao: DecisaoHierarquiaErp = { avisos: [], log: [] };
   const pessoa = (id: string | null | undefined) => (id ? pessoas.find((p) => p.id === id) : undefined);
   const sup = codigo(pedido.supervisor_external_id);
   if (sup === null) {
     // sem acesso pode ficar sem superior; com acesso o vendedor continua como está
     if (!vendedor.acessa_sistema) decisao.superior_do_vendedor = null;
-    else decisao.avisos.push('hierarquia_incompleta');
+    else decisao.log.push('hierarquia_incompleta');
   } else if (sup !== undefined) {
     const s = pessoa(porExternalId.get(sup));
     const erros = s ? errosDoSuperior({ id: vendedor.id, cargo: 'vendedor', acessa_sistema: vendedor.acessa_sistema }, s.id, pessoas, []) : ['SUPERIOR_INVALIDO'];
@@ -48,14 +54,19 @@ export function decidirHierarquiaDoErp(
   }
   const ger = codigo(pedido.gerente_external_id);
   if (ger) {
-    const supervisor = pessoa(decisao.superior_do_vendedor !== undefined ? decisao.superior_do_vendedor : vendedor.superior_id);
     const g = pessoa(porExternalId.get(ger));
-    if (!supervisor || supervisor.cargo !== 'supervisor') decisao.avisos.push('hierarquia_incompleta');
-    else if (!g || g.cargo !== 'gerente') decisao.avisos.push('referencia_fraca_ausente');
+    const supervisor = pessoa(decisao.superior_do_vendedor !== undefined ? decisao.superior_do_vendedor : vendedor.superior_id);
+    if (!g || g.cargo !== 'gerente') decisao.avisos.push('referencia_fraca_ausente');
+    else if (sup === undefined || sup === null) {
+      // só o gerente: ele é o superior imediato do vendedor (Q1)
+      const erros = errosDoSuperior({ id: vendedor.id, cargo: 'vendedor', acessa_sistema: vendedor.acessa_sistema }, g.id, pessoas, []);
+      if (erros.length === 0) decisao.superior_do_vendedor = g.id;
+      else decisao.avisos.push('referencia_fraca_ausente');
+    } else if (!supervisor || supervisor.cargo !== 'supervisor') decisao.log.push('hierarquia_incompleta');
     else if (supervisor.superior_id === null) {
       if (errosDoSuperior({ id: supervisor.id, cargo: 'supervisor', acessa_sistema: supervisor.acessa_sistema }, g.id, pessoas, []).length === 0) decisao.superior_do_supervisor = { id: supervisor.id, superior_id: g.id };
       else decisao.avisos.push('referencia_fraca_ausente');
-    } else if (supervisor.superior_id !== g.id) decisao.avisos.push('gerente_divergente');
+    } else if (supervisor.superior_id !== g.id) decisao.log.push('gerente_divergente');
   }
   return decisao;
 }
