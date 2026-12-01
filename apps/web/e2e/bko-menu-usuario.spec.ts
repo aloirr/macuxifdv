@@ -148,7 +148,7 @@ const PRINTS = fileURLToPath(new URL('../docs/prints/cabecalho-bko', import.meta
 
 for (const v of [
   { largura: 1366, altura: 768, data: 'Segunda, 30 de novembro de 2026 - 15:45', logo: 28 },
-  { largura: 390, altura: 844, data: 'Seg., 30 nov. 2026 - 15:45', logo: 24 },
+  { largura: 390, altura: 844, data: 'Seg., 30 nov. - 15:45', logo: 24 },
 ]) {
   test(`${v.largura} px: cabeçalho de 64 px com logo de ${v.logo} px, data e hora, trilha e o menu do usuário`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: v.largura, height: v.altura }, deviceScaleFactor: 2 });

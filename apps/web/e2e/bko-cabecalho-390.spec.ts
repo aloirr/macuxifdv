@@ -1,7 +1,7 @@
 /**
  * e2e do cabeçalho do BKO a 390 px (T-0224, item 3: nada passa da borda no celular), no `fdv.localhost`, com a sessão posta no
  * navegador e a API respondida pelo `page.route`: em três telas (Parâmetros › Calendário, Acesso › Auditoria e Cadastros ›
- * Clientes), o cabeçalho fica nos 390 px, a data fica numa linha só, a trilha mostra só a tela atual (com reticências se não
+ * Clientes), o cabeçalho fica nos 390 px, a data fica numa linha só e inteira (sem o ano, MC-2410), a trilha mostra só a tela atual (com reticências se não
  * couber) e a aba ativa, o sino e o menu do usuário ficam inteiros na tela. Prints reais (escala 1) em
  * docs/prints/cabecalho-bko-390 com `E2E_PRINTS=1`.
  */
@@ -58,7 +58,10 @@ test.describe('cabeçalho do BKO a 390 px', () => {
       // data numa linha só (13 px, linha de 16 px)
       const data = await caixa(page, 'cabecalho-bko.data');
       expect(data.height).toBeLessThanOrEqual(16);
-      // a hora fica inteira, antes do sino (só o dia encolhe com reticências)
+      // dia curto sem o ano e inteiro, sem reticências (MC-2410); a hora inteira, antes do sino
+      const dia = page.getByTestId('cabecalho-bko.data').locator('span:visible').first();
+      expect(await dia.innerText()).toMatch(/^(Dom|Seg|Ter|Qua|Qui|Sex|Sáb)\., \d{1,2} (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\.$/);
+      expect(await dia.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
       const hora = page.getByTestId('cabecalho-bko.data').locator('span').filter({ hasText: /^ - \d{2}:\d{2}$/ });
       const h = await hora.boundingBox();
       if (!h) throw new Error('sem a hora');

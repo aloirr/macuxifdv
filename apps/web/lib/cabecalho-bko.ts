@@ -14,8 +14,8 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const MESES_CURTOS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'] as const;
 
 /**
- * `longa`: "Segunda, 30 de novembro de 2026 - 15:45". Abaixo de 640 px: `diaCurto` ("Seg., 30 nov. 2026") e `hora` ("15:45"),
- * separados para o dia encolher com reticências sem cortar a hora (T-0224, item 3).
+ * `longa`: "Segunda, 30 de novembro de 2026 - 15:45". Abaixo de 640 px: `diaCurto` ("Seg., 30 nov.", sem o ano, que fica na
+ * longa; MC-2410) e `hora` ("15:45"), separados para a hora nunca ser cortada; a reticência do dia é só rede de segurança (T-0224, item 3).
  */
 export interface DataHoraDoCabecalho {
   longa: string;
@@ -43,7 +43,7 @@ export function dataHoraDoCabecalho(agora: Date, fuso?: string | null): DataHora
   const hora = `${p.hour}:${p.minute}`;
   return {
     longa: `${DIAS[semana]}, ${dia} de ${MESES[mes]} de ${ano} - ${hora}`,
-    diaCurto: `${DIAS_CURTOS[semana]}, ${dia} ${MESES_CURTOS[mes]} ${ano}`,
+    diaCurto: `${DIAS_CURTOS[semana]}, ${dia} ${MESES_CURTOS[mes]}`,
     hora,
   };
 }
