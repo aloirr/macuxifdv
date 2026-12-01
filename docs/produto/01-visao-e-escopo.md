@@ -9,12 +9,12 @@ Distribuidoras, atacados e indústrias com venda externa ainda tiram pedido em p
 ## Produtos (o que o cliente recebe)
 | Produto | Plataforma | Perfis | Para quê |
 |---|---|---|---|
-| **Macuxi Campo** | App Android (Expo; iOS possível depois) | Vendedor, Promotor | Rota, visita, catálogo, pedido/pré-venda, execução no PDV, pesquisa, treinamento |
-| **Macuxi Gestão** | App Android (mesmo código, outra variante; iOS recomendado em seguida) | Supervisor, Gerente | Acompanhar a equipe, estatísticas, aprovações, pedido em nome do vendedor |
+| **Macuxi Campo** | App Android (Expo) | Vendedor, Promotor | Rota, visita, catálogo, pedido/pré-venda, execução no PDV, pesquisa, treinamento |
+| **Macuxi Gestão** | App Android (mesmo código, outra variante) | Supervisor, Gerente | Acompanhar a equipe, estatísticas, aprovações, pedido em nome do vendedor |
 | **Backoffice Web** | Navegador | Analista, Assistente, Admin do tenant (gestor também acessa) | Cadastros, licenças de módulos, aprovações, pesquisas, conteúdos de treinamento, integrações, painéis |
 | **Hub de Integração** | Nuvem + Conector no cliente | Técnico do cliente | Trazer dados do ERP e devolver pedidos |
 
-> **Crítica e recomendação — "dois apps"**: manter **um único código** com duas variantes de build (ícone, nome e módulos diferentes) dá a separação que o usuário enxerga sem duplicar manutenção. Fazer dois projetos separados dobraria correções e testes. Usar Expo também deixa o Gestão pronto para iPhone, comum entre gerentes.
+> **Crítica e recomendação — "dois apps"**: manter **um único código** com duas variantes de build (ícone, nome e módulos diferentes) dá a separação que o usuário enxerga sem duplicar manutenção. Fazer dois projetos separados dobraria correções e testes.
 
 ## Módulos
 O **Core** vem sempre; os demais são **instaláveis/desinstaláveis por tenant, perfil e usuário** pelo Backoffice, sem reinstalar o app (ver "Instalação de módulos" em `04-arquitetura-e-dados`).
@@ -49,7 +49,9 @@ Vendedor · Promotor · Supervisor · Gerente · Analista BKO · Assistente BKO 
 Cobrança por usuário ativo/mês por módulo.
 
 ## Fora do escopo inicial (backlog futuro)
-Comissionamento, CRM de leads/funil, chat em tempo real, e-commerce B2B para o cliente final, rastreamento contínuo de GPS, roteirizador com janelas de tempo e veículos, iOS do Campo, white label, multi-idioma.
+Comissionamento, CRM de leads/funil, chat em tempo real, e-commerce B2B para o cliente final, rastreamento contínuo de GPS, roteirizador com janelas de tempo e veículos, white label, multi-idioma.
+
+**Sem app para iPhone (iOS)** neste projeto (dono do produto, 01/12/2026, ~05h40 de Manaus): "Exclua app iphone do backlog. Nao vai entrar nesse projeto". Os apps Campo e Gestão são só Android; o Safari do iPhone segue como navegador de teste do BKO.
 
 ## Métricas de sucesso
 - Pedido de 10 itens em < 2 min; 95% dos pedidos sem correção no BKO.
