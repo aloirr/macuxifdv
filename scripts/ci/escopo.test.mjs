@@ -74,8 +74,8 @@ test('documentação: .coord/**, docs/** e *.md da raiz; fora dela, as pastas qu
   assert.equal(classificar(['', '  '], LIDOS), 'codigo');
 });
 
-test('a pasta lida pelo código no repositório real é a docs/modulos/ (o teste da Integração lê o hub-api.md)', () => {
-  assert.deepEqual(lidosPeloCodigo(lerWorkspace(RAIZ).turbo), ['docs/modulos/']);
+test('as pastas lidas pelo código no repositório real: docs/legal/ (páginas legais do web, T-0220) e docs/modulos/ (o teste da Integração lê o hub-api.md)', () => {
+  assert.deepEqual(lidosPeloCodigo(lerWorkspace(RAIZ).turbo), ['docs/legal/', 'docs/modulos/']);
 });
 
 test('afetados: o pacote alterado e os dependentes declarados, em cadeia; inputs do turbo.json valem só para a tarefa deles', () => {
