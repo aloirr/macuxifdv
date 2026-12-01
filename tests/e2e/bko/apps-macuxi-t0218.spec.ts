@@ -1,23 +1,28 @@
 /**
- * T-0218 (RN-CORE-67; desenho docs/desenho/T-0218.md §3 e §5) — página oficial "Apps Macuxi" do BKO (`/apps`) e o link temporário,
- * com a API SIMULADA por `page.route` (sem banco nem demo). Matriz: docs/testes/T-0218.md.
+ * T-0218 e T-0219 (RN-CORE-67; desenhos docs/desenho/T-0218.md §3 e §5 e docs/desenho/T-0219.md §5) — página oficial "Apps Macuxi"
+ * do BKO (`/apps`) com o LINK FIXO de cada app (T-0219, ADR 0086), com a API SIMULADA por `page.route` (sem banco nem demo).
+ * Matrizes: docs/testes/T-0218.md e docs/testes/T-0219.md.
  *  - AP-01 critério 1: sem sessão, `/apps` vai ao login;
- *  - AP-02 critério 2: admin licenciado gera o link do Campo e do Gestão; a janela mostra "Baixar <arquivo>" (href = URL), o QR code,
- *          "Copiar link" e "O link vale até DD/MM às HH:MM" no fuso do TENANT (navegador em UTC; Manaus e São Paulo, com virada de
- *          dia e de mês em UTC); Esc e "Fechar" devolvem o foco ao botão; cada clique gera outro link (nada guardado), com exatamente 1 POST;
- *  - AP-03 critério 3: sem licença, o botão do app fica desativado com o motivo visível, sem chamar o POST;
- *  - AP-04 critério 4: quem não administra vê destaque, "O que mudou" e "Versões anteriores", e "Peça o link a quem administra a
- *          empresa" uma vez; nenhum botão de gerar link;
+ *  - AP-02 T-0219 critério 6: o admin vê, por app, o link fixo (`<api>/v1/apps/baixar/<app>`), "Copiar link" (a área de
+ *          transferência recebe o link) e o QR do mesmo link; sem "Gerar link", janela, validade, tamanho nem SHA-256; nenhuma
+ *          chamada a rota de link (`/apps/download`, `/apps/baixar`): a página só mostra o que veio em `GET /core/apps/novidades`;
+ *  - AP-03 critério 3: sem licença, o app mostra o motivo visível e não mostra link nem QR;
+ *  - AP-04 critério 4 (T-0219 critério 6): quem não administra vê destaque, "O que mudou" e "Versões anteriores", e "Peça o link a
+ *          quem administra a empresa" uma vez; nenhum link nem QR no DOM;
  *  - AP-05 critério 5: "O que mudou na <versão>" e "Versões anteriores" vêm da resposta (do arquivo); versão sem notas não quebra;
- *  - AP-06 critério 9: 1366 e 390 px sem rolagem horizontal; botão com 44 px no celular; prints em `E2E_PRINT_DIR`;
- *  - AP-07 critério 8: Início do BKO com "Apps Macuxi · versão X disponível" e "Ver e baixar" (→ `/apps`); 390 px sem rolagem horizontal.
+ *  - AP-06 critério 9 (T-0219 critério 9): 1366 e 390 px sem rolagem horizontal; "Copiar link" com 44 px no celular; prints em
+ *          `E2E_PRINT_DIR` (t0219-*.png);
+ *  - AP-07 critério 8: Início do BKO com "Apps Macuxi · versão X disponível" e "Ver e baixar" (→ `/apps`); 390 px sem rolagem horizontal;
+ *  - AP-08 T-0219 critério 8: admin do tenant A e admin do tenant B (fuso e empresa diferentes) veem o MESMO link e o MESMO QR.
+ * O QR é conferido pela matriz desenhada (`path d` do SVG) contra `caminhoDoQr(matrizDoQr(link))` do kit: a leitura com câmera
+ * fica no roteiro manual (docs/testes/T-0219.md).
  * Seletores pelos testIDs da página (`apps-macuxi.*`, `modules/core/web/components/apps-macuxi/`) e do Início (desenho §5).
  *
  * Pré-requisito: o BKO no ar (`pnpm --filter web dev`, porta 3000). Rodar:
  *   MACUXI_PW_CANAL= pnpm exec playwright test tests/e2e/bko/apps-macuxi-t0218.spec.ts --trace off
- * Em `next dev` o Next abre o próprio `role=dialog`: a janela do link é achada pelo nome acessível.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { caminhoDoQr, matrizDoQr } from '../../../packages/ui/src/web/qr-codigo';
 
 const MODULOS = ['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'integracao'];
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -28,8 +33,9 @@ interface Cenario {
   perfil?: 'admin' | 'gerente';
   fuso?: string;
   motivos?: { campo: Motivo; gestao: Motivo };
-  /** Validade devolvida pelo POST (ISO UTC). */
-  expira?: string;
+  /** Empresa e e-mail do admin (AP-08: dois tenants). */
+  empresa?: string;
+  email?: string;
   /** Lista de versões da resposta (padrão: 1.0.44 vigente nos dois, 1.0.43 anterior). */
   versoes?: unknown[];
   versaoVigente?: string;
@@ -53,27 +59,31 @@ const V43 = {
   vigente_em: [],
 };
 
+/** T-0219: link fixo de cada app, como a API monta (`linkFixoDoApp`, igual para todos os clientes). */
+const LINK = { campo: 'https://api.macuxifdv.com.br/v1/apps/baixar/campo', gestao: 'https://api.macuxifdv.com.br/v1/apps/baixar/gestao' } as const;
+
 interface Registro {
-  posts: { variante: string }[];
+  /** Chamadas a qualquer rota de link de app (T-0219: a página não gera nem pede link). */
+  chamadasLink: string[];
 }
 
 async function abrir(page: Page, c: Cenario = {}, caminho = '/apps', largura = 1366, altura = 900): Promise<Registro> {
   await page.setViewportSize({ width: largura, height: altura });
   const perfil = c.perfil ?? 'admin';
-  const usuario = { id: id(1), name: 'Teste', email: `${perfil}@exemplo.invalid`, perfil, empresa: 'Empresa Fictícia', fuso: c.fuso ?? 'America/Manaus' };
+  const usuario = { id: id(1), name: 'Teste', email: c.email ?? `${perfil}@exemplo.invalid`, perfil, empresa: c.empresa ?? 'Empresa Fictícia', fuso: c.fuso ?? 'America/Manaus' };
   await page.addInitScript((u) => {
     const j = JSON.stringify(u);
     localStorage.setItem('macuxi.web.user', j);
     sessionStorage.setItem('macuxi.web.token', 'token-ficticio');
     sessionStorage.setItem('macuxi.web.token.usuario', j);
   }, usuario);
-  const reg: Registro = { posts: [] };
+  const reg: Registro = { chamadasLink: [] };
   const motivos = c.motivos ?? (perfil === 'admin' ? { campo: null, gestao: null } : { campo: 'SEM_PERMISSAO', gestao: 'SEM_PERMISSAO' });
   const vigente = c.versaoVigente ?? '1.0.44';
-  let n = 0;
   await page.route('**/api-proxy/**', async (r) => {
     const req = r.request();
     const p = new URL(req.url()).pathname.replace(/^\/api-proxy(\/v1)?/, '');
+    if (/\/apps\/(download|baixar)/.test(p)) reg.chamadasLink.push(`${req.method()} ${p}`);
     const json = (status: number, corpo: unknown) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(corpo) });
     if (p === '/auth/refresh') return json(200, { access_token: 'token-ficticio', token_type: 'Bearer', expires_in: 900 });
     if (p === '/me/modulos')
@@ -95,48 +105,42 @@ async function abrir(page: Page, c: Cenario = {}, caminho = '/apps', largura = 1
           variante,
           versao: motivos[variante] === 'APP_SEM_PACOTE' ? null : vigente,
           publicada_em: motivos[variante] === 'APP_SEM_PACOTE' ? null : '2026-11-30T20:00:00.000Z',
-          baixavel: motivos[variante] === null,
           motivo: motivos[variante],
+          link: motivos[variante] === null ? LINK[variante] : null,
         })),
         versoes: c.versoes ?? [V44, V43],
       });
-    if (p === '/core/apps/download' && req.method() === 'POST') {
-      const { variante } = req.postDataJSON() as { variante: 'campo' | 'gestao' };
-      reg.posts.push({ variante });
-      if (motivos[variante] !== null) return json(403, { codigo: motivos[variante] ?? 'SEM_PERMISSAO', mensagem: 'Sem acesso.' });
-      const nome = variante === 'campo' ? 'Campo' : 'Gestao';
-      n += 1;
-      return json(200, {
-        variante,
-        url: `https://pacotes.exemplo.invalid/pacotes/${variante}/${nome}-Oficial-v${vigente}.apk?X-Amz-Signature=${String(n).padStart(64, '0')}`,
-        expira_em: c.expira ?? '2026-12-01T23:30:00.000Z',
-        versao: vigente,
-        arquivo: `${nome}-Oficial-v${vigente}.apk`,
-        tamanho_bytes: 52_428_800,
-        sha256: 'a'.repeat(64),
-      });
-    }
     return json(404, { codigo: 'NAO_SIMULADO', mensagem: 'Não simulado no e2e.' });
   });
   await page.goto(caminho);
   return reg;
 }
 
-const botoesGerar = (page: Page) => page.locator('[data-testid^="apps-macuxi.app."][data-testid$=".gerar"]');
-const gerar = (page: Page, v: 'campo' | 'gestao') => page.getByTestId(`apps-macuxi.app.${v}.gerar`);
-/** A janela do link (o `role=dialog` do Next em `next dev` fica de fora: filtra pelo conteúdo da página). */
-const janela = (page: Page, arquivo: string) => page.getByRole('dialog').filter({ has: page.getByTestId('apps-macuxi.janela') }).filter({ hasText: `Baixar ${arquivo}` });
+const copiar = (page: Page, v: 'campo' | 'gestao') => page.getByTestId(`apps-macuxi.${v}.copiar`);
+const linkDe = (page: Page, v: 'campo' | 'gestao') => page.getByTestId(`apps-macuxi.${v}.link`);
+const botoesCopiar = (page: Page) => page.locator('[data-testid^="apps-macuxi."][data-testid$=".copiar"]');
+/** O QR de um app (SVG `role=img`) dentro do cartão. */
+const qrDe = (page: Page, v: 'campo' | 'gestao') => page.getByTestId(`apps-macuxi.app.${v}`).getByRole('img', { name: /^QR code do link do / });
+
+/** Nada do fluxo antigo de gerar link (T-0218) nem dado do arquivo assinado na página. */
+async function semFluxoAntigo(page: Page) {
+  await expect(page.locator('[data-testid$=".gerar"]')).toHaveCount(0);
+  await expect(page.getByTestId('apps-macuxi.janela')).toHaveCount(0);
+  await expect(page.getByText(/Gerar link/i)).toHaveCount(0);
+  const texto = (await page.getByTestId('apps-macuxi').innerText()).toLowerCase();
+  for (const proibido of ['vale até', 'validade', 'sha-256', 'sha256', ' mb', '.apk', 'x-amz']) expect(texto, proibido).not.toContain(proibido);
+}
 
 async function semRolagemHorizontal(page: Page) {
   const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
   expect(sw, 'rolagem horizontal').toBeLessThanOrEqual(cw);
 }
 async function print(page: Page, nome: string) {
-  if (PRINTS) await page.screenshot({ path: `${PRINTS}/t0218-${nome}.png`, fullPage: true });
+  if (PRINTS) await page.screenshot({ path: `${PRINTS}/t0219-${nome}.png`, fullPage: true });
 }
 
-test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
-  test.use({ deviceScaleFactor: 2, timezoneId: 'UTC' });
+test.describe('T-0218/T-0219 — página Apps Macuxi (/apps) com o link fixo', () => {
+  test.use({ deviceScaleFactor: 2, timezoneId: 'UTC', permissions: ['clipboard-read', 'clipboard-write'] });
 
   test('AP-01 critério 1: sem sessão, /apps vai ao login', async ({ page }) => {
     await page.route('**/api-proxy/**', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ codigo: 'NAO_AUTENTICADO', mensagem: 'Entre.' }) }));
@@ -144,66 +148,41 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await expect(page).toHaveURL(/\/login(\?next=%2Fapps)?/, { timeout: 60_000 });
   });
 
-  test('AP-02 critério 2: admin gera o link do Campo e do Gestão; janela com link, QR, Copiar e validade no fuso; Esc e Fechar devolvem o foco; 1 POST por clique', async ({ page }) => {
-    // 23:30 UTC de 01/12 = 19:30 de 01/12 em Manaus (UTC−4)
-    const reg = await abrir(page, { expira: '2026-12-01T23:30:00.000Z' });
-    await expect(botoesGerar(page)).toHaveCount(2, { timeout: 60_000 });
-    for (const [variante, arquivo, fechar] of [
-      ['campo', 'Campo-Oficial-v1.0.44.apk', 'esc'],
-      ['gestao', 'Gestao-Oficial-v1.0.44.apk', 'botao'],
-    ] as const) {
-      const botao = gerar(page, variante);
-      await botao.click();
-      const j = janela(page, arquivo);
-      await expect(j).toBeVisible({ timeout: 30_000 });
-      const baixar = j.getByTestId('apps-macuxi.janela.baixar');
-      await expect(baixar).toHaveText(new RegExp(`Baixar ${arquivo.replace(/\./g, '\\.')}`));
-      await expect(baixar).toHaveAttribute('href', new RegExp(`^https://pacotes\\.exemplo\\.invalid/pacotes/${variante}/`));
-      await expect(j.getByLabel('QR code do link de download')).toBeVisible();
-      await expect(j.getByRole('button', { name: 'Copiar link' })).toBeVisible();
-      await expect(j.getByTestId('apps-macuxi.janela.validade')).toHaveText('O link vale até 01/12 às 19:30');
-      await print(page, `janela-${variante}-1366`);
-      if (fechar === 'esc') await page.keyboard.press('Escape');
-      else await j.getByTestId('apps-macuxi.janela.fechar').click();
-      await expect(j).toBeHidden();
-      await expect(botao).toBeFocused();
+  test('AP-02 T-0219 critério 6: admin vê o link fixo de cada app, Copiar link copia o link e o QR é do mesmo link; sem gerar link nem validade', async ({ page }) => {
+    const reg = await abrir(page);
+    await expect(botoesCopiar(page)).toHaveCount(2, { timeout: 60_000 });
+    for (const v of ['campo', 'gestao'] as const) {
+      // valor × regra (RN-CORE-67, ADR 0086): o texto é exatamente o link fixo da variante, sem token, tenant nem validade
+      await expect(linkDe(page, v)).toHaveText(LINK[v]);
+      await expect(copiar(page, v)).toHaveText('Copiar link');
+      await copiar(page, v).click();
+      await expect(page.getByText('Link copiado.').first()).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText()), `área de transferência ${v}`).toBe(LINK[v]);
+      const qr = qrDe(page, v);
+      await expect(qr).toBeVisible();
+      expect(await qr.locator('path').getAttribute('d'), `QR ${v}`).toBe(caminhoDoQr(matrizDoQr(LINK[v])!));
     }
-    // um clique = 1 POST (a geração fica no handler do clique, não num efeito: vale também no modo estrito do `next dev`)
-    expect(reg.posts).toEqual([{ variante: 'campo' }, { variante: 'gestao' }]);
-    // cada clique gera outro link (o link nunca é guardado), de novo com 1 POST
-    await gerar(page, 'campo').click();
-    await expect(janela(page, 'Campo-Oficial-v1.0.44.apk')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(() => reg.posts.length).toBe(3);
+    await semFluxoAntigo(page);
     await page.waitForTimeout(500);
-    expect(reg.posts).toEqual([{ variante: 'campo' }, { variante: 'gestao' }, { variante: 'campo' }]);
+    expect(reg.chamadasLink).toEqual([]);
+    await print(page, 'admin-1366');
   });
 
-  for (const caso of [
-    // 02:10 UTC de 01/12 = 22:10 de 30/11 em Manaus e 23:10 de 30/11 em São Paulo: virada de dia e de mês em UTC
-    { fuso: 'America/Manaus', expira: '2026-12-01T02:10:00.000Z', texto: '30/11 às 22:10' },
-    { fuso: 'America/Sao_Paulo', expira: '2026-12-01T02:10:00.000Z', texto: '30/11 às 23:10' },
-  ]) {
-    test(`AP-02 valor × regra (${caso.fuso}): validade no fuso do tenant, navegador em UTC, virada de mês`, async ({ page }) => {
-      await abrir(page, { fuso: caso.fuso, expira: caso.expira });
-      await gerar(page, 'campo').click({ timeout: 60_000 });
-      await expect(janela(page, 'Campo-Oficial-v1.0.44.apk').getByTestId('apps-macuxi.janela.validade')).toHaveText(`O link vale até ${caso.texto}`, { timeout: 30_000 });
-    });
-  }
-
-  test('AP-03 critério 3: sem licença do Gestor, o botão do Gestão fica desativado com o motivo visível e não chama a API', async ({ page }) => {
+  test('AP-03 critério 3: sem licença do Gestor, o Gestão mostra o motivo, sem link nem QR; o Campo segue com o link', async ({ page }) => {
     const reg = await abrir(page, { motivos: { campo: null, gestao: 'APP_SEM_LICENCA' } });
-    await expect(botoesGerar(page)).toHaveCount(2, { timeout: 60_000 });
-    await expect(gerar(page, 'campo')).toBeEnabled();
-    await expect(gerar(page, 'gestao')).toBeDisabled();
+    await expect(linkDe(page, 'campo')).toHaveText(LINK.campo, { timeout: 60_000 });
     await expect(page.getByTestId('apps-macuxi.app.gestao.motivo')).toBeVisible();
     await expect(page.getByTestId('apps-macuxi.app.gestao.motivo')).toContainText('licença');
     await expect(page.getByTestId('apps-macuxi.app.campo.motivo')).toHaveCount(0);
-    await gerar(page, 'gestao').click({ force: true }).catch(() => undefined);
-    expect(reg.posts).toEqual([]);
+    await expect(linkDe(page, 'gestao')).toHaveCount(0);
+    await expect(copiar(page, 'gestao')).toHaveCount(0);
+    await expect(qrDe(page, 'gestao')).toHaveCount(0);
+    expect(await page.content()).not.toContain(LINK.gestao);
+    expect(reg.chamadasLink).toEqual([]);
     await print(page, 'sem-licenca-1366');
   });
 
-  test('AP-04 critério 4: quem não administra vê destaque, o que mudou e versões anteriores, e "Peça o link" uma vez; sem botão', async ({ page }) => {
+  test('AP-04 critério 4 (T-0219 critério 6): quem não administra vê destaque, o que mudou e versões anteriores, e "Peça o link" uma vez; sem link nem QR', async ({ page }) => {
     const reg = await abrir(page, { perfil: 'gerente' });
     await expect(page.getByTestId('apps-macuxi.destaque')).toContainText('Entrar só com e-mail', { timeout: 60_000 });
     await expect(page.getByTestId('apps-macuxi.destaque')).toContainText('Novo · 1.0.44 · 30/11/2026');
@@ -212,9 +191,17 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await expect(page.getByTestId('apps-macuxi.anteriores')).toContainText('1.0.43');
     await expect(page.getByText('Peça o link a quem administra a empresa')).toHaveCount(1);
     await expect(page.getByTestId('apps-macuxi.sem-permissao')).toHaveText('Peça o link a quem administra a empresa');
-    await expect(botoesGerar(page)).toHaveCount(0);
-    expect(reg.posts).toEqual([]);
+    await expect(botoesCopiar(page)).toHaveCount(0);
+    await expect(page.getByRole('img', { name: /^QR code/ })).toHaveCount(0);
+    const html = await page.content();
+    for (const v of ['campo', 'gestao'] as const) expect(html, v).not.toContain(LINK[v]);
+    expect(html).not.toContain('/v1/apps/baixar');
+    await semFluxoAntigo(page);
+    expect(reg.chamadasLink).toEqual([]);
     await print(page, 'nao-admin-1366');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await semRolagemHorizontal(page);
+    await print(page, 'nao-admin-390');
   });
 
   test('AP-05 critério 5: "O que mudou" e "Versões anteriores" vêm da resposta; versão anterior abre as notas; vigente sem notas não quebra', async ({ page }) => {
@@ -223,7 +210,7 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await expect(mudou).toContainText('Entrar só com e-mail e senha.', { timeout: 60_000 });
     await expect(mudou).toContainText('Copiar a chave com um toque.');
     await expect(mudou).toContainText('A sessão que expira avisa e leva você para entrar de novo.');
-    // a vigente não se repete em "Versões anteriores"; a anterior só abre as notas (sem botão de gerar link nela)
+    // a vigente não se repete em "Versões anteriores"; a anterior só abre as notas (sem link nela: versões anteriores não têm link)
     await expect(page.getByTestId('apps-macuxi.anterior.1.0.44')).toHaveCount(0);
     const anterior = page.getByTestId('apps-macuxi.anterior.1.0.43');
     await expect(anterior).toContainText('28/11');
@@ -233,15 +220,15 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await expect(notas).toContainText('O que mudou na 1.0.43');
     await expect(notas).toContainText('Vendas do mês mostra a base usada no cálculo.');
     await expect(notas.getByText('Correções')).toHaveCount(0);
-    await expect(notas.locator('[data-testid$=".gerar"]')).toHaveCount(0);
+    await expect(notas.locator('[data-testid$=".gerar"], [data-testid$=".copiar"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(notas).toBeHidden();
     await expect(anterior).toBeFocused();
   });
 
-  test('AP-05 vigente sem entrada no arquivo: a página mostra a versão sem notas e o botão', async ({ page }) => {
+  test('AP-05 vigente sem entrada no arquivo: a página mostra a versão sem notas e o link', async ({ page }) => {
     await abrir(page, { versaoVigente: '1.0.45', versoes: [] });
-    await expect(botoesGerar(page)).toHaveCount(2, { timeout: 60_000 });
+    await expect(botoesCopiar(page)).toHaveCount(2, { timeout: 60_000 });
     await expect(page.getByTestId('apps-macuxi.app.campo')).toContainText('versão 1.0.45');
     await expect(page.getByTestId('apps-macuxi.mudou')).toHaveCount(0);
     await expect(page.getByTestId('apps-macuxi.destaque')).toContainText('Apps Macuxi');
@@ -264,22 +251,21 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await print(page, 'd1-vigente-sem-entrada-1366');
   });
 
-  test('AP-06 critério 9: 1366 e 390 px sem rolagem horizontal; botão com 44 px no celular', async ({ page }) => {
+  test('AP-06 critério 9 (T-0219 critério 9): 1366 e 390 px sem rolagem horizontal; Copiar link com 44 px no celular; link e QR visíveis', async ({ page }) => {
     await abrir(page);
-    await expect(botoesGerar(page)).toHaveCount(2, { timeout: 60_000 });
+    await expect(botoesCopiar(page)).toHaveCount(2, { timeout: 60_000 });
     await semRolagemHorizontal(page);
-    await print(page, 'admin-1366');
     await page.setViewportSize({ width: 390, height: 844 });
     await semRolagemHorizontal(page);
-    for (let i = 0; i < 2; i++) {
-      const b = await botoesGerar(page).nth(i).boundingBox();
-      expect(b?.height ?? 0, `altura do botão ${i}`).toBeGreaterThanOrEqual(44);
+    for (const v of ['campo', 'gestao'] as const) {
+      const b = await copiar(page, v).boundingBox();
+      expect(b?.height ?? 0, `altura do Copiar link ${v}`).toBeGreaterThanOrEqual(44);
+      await expect(linkDe(page, v)).toHaveText(LINK[v]);
+      const caixa = await linkDe(page, v).boundingBox();
+      expect((caixa?.x ?? 0) + (caixa?.width ?? 0), `link ${v} dentro da tela`).toBeLessThanOrEqual(390);
+      await expect(qrDe(page, v)).toBeVisible();
     }
     await print(page, 'admin-390');
-    await gerar(page, 'campo').click();
-    await expect(janela(page, 'Campo-Oficial-v1.0.44.apk')).toBeVisible({ timeout: 30_000 });
-    await semRolagemHorizontal(page);
-    await print(page, 'janela-campo-390');
   });
 
   test('AP-07 critério 8: Início do BKO com "Apps Macuxi · versão X disponível" e "Ver e baixar" (→ /apps)', async ({ page }) => {
@@ -300,5 +286,28 @@ test.describe('T-0218 — página Apps Macuxi (/apps)', () => {
     await print(page, 'inicio-390');
     await page.getByTestId('inicio-bko.apps.ver').click();
     await expect(page).toHaveURL(/\/apps$/);
+  });
+
+  test('AP-08 T-0219 critério 8: admin do tenant A e admin do tenant B veem o mesmo link e o mesmo QR', async ({ browser }) => {
+    const vistos: Record<string, { link: string; qr: string | null }[]> = {};
+    for (const t of [
+      { nome: 'A', empresa: 'Empresa Fictícia Alfa', email: 'admin@alfa.invalid', fuso: 'America/Manaus' },
+      { nome: 'B', empresa: 'Empresa Fictícia Beta', email: 'admin@beta.invalid', fuso: 'America/Sao_Paulo' },
+    ]) {
+      const ctx = await browser.newContext({ deviceScaleFactor: 2, timezoneId: 'UTC', permissions: ['clipboard-read', 'clipboard-write'] });
+      const page = await ctx.newPage();
+      await abrir(page, { empresa: t.empresa, email: t.email, fuso: t.fuso });
+      await expect(botoesCopiar(page)).toHaveCount(2, { timeout: 60_000 });
+      vistos[t.nome] = [];
+      for (const v of ['campo', 'gestao'] as const) {
+        const link = (await linkDe(page, v).innerText()).trim();
+        expect(link, `${t.nome} ${v}`).toBe(LINK[v]);
+        for (const proibido of [t.empresa, t.email]) expect(link).not.toContain(proibido);
+        vistos[t.nome]!.push({ link, qr: await qrDe(page, v).locator('path').getAttribute('d') });
+      }
+      await print(page, `tenant-${t.nome}-1366`);
+      await ctx.close();
+    }
+    expect(vistos.A).toEqual(vistos.B);
   });
 });

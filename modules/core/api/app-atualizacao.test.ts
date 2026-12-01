@@ -45,14 +45,14 @@ describe('T-0195: link do APK do próprio app (ADR 0070 §D6, RN-CORE-80)', () =
     expect(manifest.acoes['app.atualizar']?.perfis).toEqual(['vendedor', 'promotor', 'supervisor', 'gerente']);
   });
 
-  it('RN-CORE-80: vendedor recebe o link do Campo e supervisor o do Gestão; auditoria e log sem a URL', async () => {
+  it('RN-CORE-80: vendedor recebe o link do Campo e supervisor o do Gestão; nada em auditoria nem em log', async () => {
     const auditorias: unknown[] = [];
     const logs: unknown[] = [];
     const r = await rotaApkProprio.executar(ctx({ perfil: 'vendedor' }, auditorias, [], logs) as never);
     expect(LinkApkProprioSchema.parse(r)).toEqual(r);
     expect(r).toMatchObject({ variante: 'campo', versao: '1.0.34', arquivo: CAMPO.arquivo });
-    expect(auditorias).toEqual([{ acao: 'core.app_apk_link', entidade: 'app_pacote', entidade_id: null, depois: { variante: 'campo', versao: '1.0.34', arquivo: CAMPO.arquivo } }]);
-    expect(JSON.stringify([auditorias, logs])).not.toContain('http');
+    expect(auditorias).toEqual([]);
+    expect(JSON.stringify(logs)).not.toContain('http');
     const g = await rotaApkProprio.executar(ctx({ perfil: 'supervisor' }) as never);
     expect(g).toMatchObject({ variante: 'gestao', arquivo: GESTAO.arquivo });
   });
@@ -65,11 +65,18 @@ describe('T-0195: link do APK do próprio app (ADR 0070 §D6, RN-CORE-80)', () =
     }
   });
 
-  it('RN-CORE-67: empresa sem o módulo do app responde 403 APP_SEM_LICENCA e não audita', async () => {
+  it('RN-CORE-67: sem licença do módulo o app instalado ainda se atualiza (sem licença, sem auditoria, sem consulta de licença)', async () => {
     const auditorias: unknown[] = [];
-    await expect(rotaApkProprio.executar(ctx({ perfil: 'promotor', modulos: ['core', 'gestor'] }, auditorias) as never)).rejects.toMatchObject({ status: 403, codigo: 'APP_SEM_LICENCA' });
-    await expect(rotaApkProprio.executar(ctx({ perfil: 'gerente', modulos: ['core', 'vendedor'] }, auditorias) as never)).rejects.toMatchObject({ status: 403, codigo: 'APP_SEM_LICENCA' });
+    const consultas: unknown[][] = [];
+    const r = await rotaApkProprio.executar(ctx({ perfil: 'promotor', modulos: ['core', 'gestor'] }, auditorias, consultas) as never);
+    expect(r).toMatchObject({ variante: 'campo', versao: '1.0.34' });
     expect(auditorias).toHaveLength(0);
+    expect(consultas).toHaveLength(0);
+  });
+
+  it('ADR 0086 §10.5: o destino da loja não muda o app/apk, que sempre entrega o APK assinado', async () => {
+    const r = await rotaApkProprio.executar({ ...ctx({ perfil: 'vendedor' }), destinosApp: { campo: 'https://play.google.com/store/apps/details?id=br.com.macuxi.campo' } } as never);
+    expect((r as { url: string }).url).toContain('pacotes.teste/');
   });
 
   it('RN-CORE-80: sem pacote publicado 404 APP_SEM_PACOTE; sem S3 503 ARMAZENAMENTO_INDISPONIVEL', async () => {
@@ -97,12 +104,12 @@ describe('T-0195: aviso de versão nova no sininho (ADR 0070 §D7, RN-CORE-80)',
     expect((inserts(outra)[0]![1] as unknown[])[4]).toBe(valores[4]);
   });
 
-  it('RN-CORE-67: empresa sem o módulo do app: situação aviso, mas nenhuma notificação é gravada (o toque daria 403)', async () => {
+  it('RN-CORE-67: a licença não segura mais o aviso: o toque não dá 403, então a notificação é gravada mesmo sem o módulo do app', async () => {
     const consultas: unknown[][] = [];
     const versaoApp = criarPortaVersaoAppMemoria({ gestao: PUB.campo }, { variante: 'gestao', versao: '1.0.33' });
     const r = await rotaAvisoVersaoApp.executar(ctx({ perfil: 'gerente', modulos: ['core', 'vendedor'], versaoApp }, [], consultas) as never);
     expect(r).toMatchObject({ variante: 'gestao', situacao: 'aviso', versao_publicada: '1.0.34' });
-    expect(inserts(consultas)).toHaveLength(0);
+    expect(inserts(consultas)).toHaveLength(1);
   });
 
   it('RN-CORE-80: atual, bloqueada ou sem cabeçalho não grava nada', async () => {

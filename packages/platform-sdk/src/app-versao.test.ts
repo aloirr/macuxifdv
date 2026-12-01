@@ -12,6 +12,10 @@ import {
   ErroAppDesatualizadoSchema,
   fracaoLiberada,
   haVersaoNova,
+  linkFixoDoApp,
+  PACOTE_ANDROID_APP,
+  ROTA_LINK_FIXO_APP,
+  URL_API_PUBLICA_PADRAO,
   versaoAppValida,
   lerCabecalhoApp,
   MENSAGEM_APP_DESATUALIZADO,
@@ -311,5 +315,27 @@ describe('clienteAceitaFracao (ADR 0076 D6: pull filtrado por versão do cliente
     [{ variante: 'campo' as const, versao: 'x' }, false],
   ])('%j → %s', (app, esperado) => {
     expect(clienteAceitaFracao(app)).toBe(esperado);
+  });
+});
+
+describe('T-0219 (ADR 0086, RN-CORE-67): link fixo do app', () => {
+  it('linkFixoDoApp: base pública + /v1/apps/baixar/<variante>, sem tenant nem versão', () => {
+    expect(ROTA_LINK_FIXO_APP).toBe('/v1/apps/baixar');
+    expect(linkFixoDoApp(URL_API_PUBLICA_PADRAO, 'campo')).toBe('https://api.macuxifdv.com.br/v1/apps/baixar/campo');
+    expect(linkFixoDoApp(URL_API_PUBLICA_PADRAO, 'gestao')).toBe('https://api.macuxifdv.com.br/v1/apps/baixar/gestao');
+    expect(linkFixoDoApp('https://api-homolog.exemplo.com/', 'campo')).toBe('https://api-homolog.exemplo.com/v1/apps/baixar/campo');
+  });
+
+  it('linkFixoDoApp: base fora de https://<host> ou variante fora da lista = erro de programação', () => {
+    for (const base of ['http://api.exemplo.com', 'https://api.exemplo.com/x', 'https://x@api.exemplo.com', 'api.exemplo.com', ''])
+      expect(() => linkFixoDoApp(base, 'campo')).toThrow();
+    expect(() => linkFixoDoApp(URL_API_PUBLICA_PADRAO, 'conector' as never)).toThrow();
+    expect(() => linkFixoDoApp(URL_API_PUBLICA_PADRAO, 'web' as never)).toThrow();
+  });
+
+  it('PACOTE_ANDROID_APP: um pacote por variante, congelado', () => {
+    expect(PACOTE_ANDROID_APP).toEqual({ campo: 'br.com.macuxi.campo', gestao: 'br.com.macuxi.gestao' });
+    expect(Object.keys(PACOTE_ANDROID_APP).sort()).toEqual([...VARIANTES_APP].sort());
+    expect(Object.isFrozen(PACOTE_ANDROID_APP)).toBe(true);
   });
 });
