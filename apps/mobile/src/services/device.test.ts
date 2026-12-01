@@ -28,6 +28,7 @@ vi.mock('expo-location', () => ({
     sim.pedidosPermissao++;
     return { status: sim.permissao };
   },
+  getForegroundPermissionsAsync: async () => ({ status: sim.permissao }),
   getCurrentPositionAsync: () => {
     if (sim.atual === 'trava') return new Promise(() => undefined);
     if (sim.atual === 'falha') return Promise.reject(new Error('Location services are disabled'));
@@ -81,9 +82,17 @@ describe('posicaoAgora (aparelho)', () => {
     expect(await posicaoAgora()).toBeNull();
   });
 
-  it('sem permissão de localização: null', async () => {
+  it('sem permissão de localização: null, sem abrir a janela do Android (só o aviso em destaque pede, RN-CORE-13)', async () => {
     sim.permissao = 'denied';
     expect(await posicaoAgora()).toBeNull();
+    sim.permissao = 'undetermined';
+    expect(await posicaoAgora()).toBeNull();
+    expect(sim.pedidosPermissao).toBe(0);
+  });
+
+  it('com permissão: lê a posição sem pedir de novo', async () => {
+    expect(await posicaoAgora()).not.toBeNull();
+    expect(sim.pedidosPermissao).toBe(0);
   });
 
   it('navegador: null sem pedir permissão', async () => {
