@@ -10,7 +10,8 @@
  *          lista que a tela mostra (Remover, Adicionar, Tornar principal, Alt+← e arrastar);
  *  - GE-05 Cancelar → "Descartar" desfaz: nenhuma escrita;
  *  - GE-06 perfil sem `produto.enriquecer` (gerente) só vê: sem Adicionar, sem Remover/Tornar principal, sem arrastar nem Alt+setas;
- *  - GE-07 console: nenhum erro do React vindo da seção (key, hydration, prop desconhecida).
+ *  - GE-07 console: nenhum erro do React vindo da seção (key, hydration, prop desconhecida);
+ *  - GE-08 o envio dos bytes falha no Salvar → a mídia recém-criada é apagada (DELETE) e o erro aparece; Cancelar não grava mais nada.
  *
  * Pré-requisito: o BKO no ar (`pnpm --filter web dev`). Rodar (Chromium do Playwright, host do tenant por `*.localhost`):
  *   MACUXI_PW_CANAL= MACUXI_PW_CHROMIUM=<chrome já instalado> MACUXI_BKO_URL=http://fdv.localhost:3000 pnpm exec playwright test tests/e2e/bko/galeria-produto-t0205.spec.ts --trace off
@@ -90,6 +91,7 @@ async function abrir(
   page: Page,
   perfil: 'admin' | 'gerente' = 'admin',
   largura = 1366,
+  opcoes: { falharBytes?: boolean } = {},
 ): Promise<{ escritas: Escrita[]; erros: string[] }> {
   await page.setViewportSize({ width: largura, height: 800 });
   const usuario = {
@@ -145,7 +147,10 @@ async function abrir(
         contentType: 'image/svg+xml',
         body: svg(Number(a[1]!.slice(-6)) - 900050),
       });
-    if (a && m === 'PUT') return json(200, { id: a[1], criado: true });
+    if (a && m === 'PUT')
+      return opcoes.falharBytes
+        ? json(500, { codigo: 'ERRO_INTERNO', mensagem: 'Falha simulada no e2e.' })
+        : json(200, { id: a[1], criado: true });
     if (p === `/catalogo/produtos/${PID}/fotos` && m === 'GET') return json(200, { fotos: FOTOS, max: 99 });
     if (p === `/catalogo/produtos/${PID}/fotos` && m === 'POST')
       return json(201, { id: (req.postDataJSON() as { id: string }).id, criado: true });
@@ -353,5 +358,30 @@ test.describe('T-0205 — seção Fotos da janela "Editar produto" (BKO)', () =>
     // fora da seção (já no main, T-0213): `{...busca}` da busca do Catálogo leva `aoMudar` ao <input> (DEFEITO D2, docs/testes/T-0205-telas.md)
     const daSecao = doReact.filter((e) => !e.includes('aoMudar'));
     expect(daSecao, erros.join('\n')).toEqual([]);
+  });
+
+  test('GE-08 o envio dos bytes falha no Salvar → DELETE da mídia recém-criada e erro na tela; Cancelar → Descartar não grava mais nada', async ({
+    page,
+  }) => {
+    const { escritas } = await abrir(page, 'admin', 1366, { falharBytes: true });
+    await page
+      .getByTestId('catalogo.fotos.arquivo')
+      .setInputFiles({ name: 'nova.jpg', mimeType: 'image/jpeg', buffer: jpeg(10_000) });
+    await expect(foto(page, 6)).toBeVisible();
+    await page.getByTestId('catalogo.salvar').click();
+    await expect.poll(() => escritasDaGaleria(escritas).length, { timeout: 15_000 }).toBe(3);
+    const g = escritasDaGaleria(escritas);
+    const post = g[0]!.corpo as { id: string; arquivo_id: string };
+    expect(g.map((e) => `${e.metodo} ${e.caminho}`)).toEqual([
+      `POST /catalogo/produtos/${PID}/fotos`,
+      `PUT /arquivos/${post.arquivo_id}`,
+      `DELETE /catalogo/produtos/${PID}/fotos/${post.id}`,
+    ]);
+    await expect(page.getByTestId('catalogo.fotos').getByText('Não foi possível enviar a foto (500).')).toBeVisible();
+    await expect(page.getByTestId('catalogo'), 'a janela continua aberta com o erro').toBeVisible();
+    await page.getByTestId('catalogo.cancelar').click();
+    await page.getByTestId('catalogo.descartar').click();
+    await expect(page.getByTestId('catalogo')).toHaveCount(0);
+    expect(escritasDaGaleria(escritas), 'Cancelar não grava nada depois da falha').toHaveLength(3);
   });
 });

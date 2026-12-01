@@ -5,9 +5,10 @@
  * Sem renderizador de React Native aqui: os ganchos de estado e de callback do React são trocados por versões que guardam as
  * funções do componente (o `abrir` é o 3º `useCallback`); o resolvedor de endereços é o porta do shell (`definirResolvedorMiniatura`),
  * com um espião que conta o que a tela pede para baixar.
- * Convenção: `it` = vale hoje; `it.fails` = defeito aberto (DEFEITO D1, docs/testes/T-0205-telas.md; quando corrigir, vira `it`).
+ * Convenção: `it` = vale hoje; `it.fails` = defeito aberto (D3, docs/testes/T-0205-telas.md; quando corrigir, vira `it`). D1 fechado em 0c1e27b3 (GA-03).
  */
 import type { MiniaturaProduto } from '@macuxi/catalogo/contracts';
+import { galeriaDoPedido, MAX_FOTOS_GALERIA_VISOR, type PedidoAbrirFoto } from '@macuxi/platform-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sim = vi.hoisted(() => ({
@@ -66,17 +67,20 @@ const mini = (n: number): MiniaturaProduto => ({
   versao: 'v1',
 });
 
-function cincoFotos(): FotoDaFicha[] {
-  const fotos = [1, 2, 3, 4, 5].map((n) => ({
-    midia_id: mid(n),
-    ordem: n,
-    miniatura: mini(n),
-    url: `/v1/arquivos/${arq(n)}`,
+/** N fotos como o pull manda: `/v1/arquivos/<id>` (BKO, `m.url` nulo) ou `https://` (url externa guardada na mídia). */
+function fotosDoPull(n: number, origem: 'relativa' | 'https' = 'relativa'): FotoDaFicha[] {
+  const base = (k: number) => (origem === 'https' ? `https://cdn.exemplo/${arq(k)}` : `/v1/arquivos/${arq(k)}`);
+  const fotos = Array.from({ length: n }, (_v, i) => i + 1).map((k) => ({
+    midia_id: mid(k),
+    ordem: k,
+    miniatura: { ...mini(k), url: `${base(k)}/miniatura` },
+    url: base(k),
     bytes_max: 2 * 1024 * 1024,
     versao: 'v1',
   }));
-  return fotosDaLinha(PRODUTO, { fotos, miniatura: mini(1), deleted_at: null });
+  return fotosDaLinha(PRODUTO, { fotos, miniatura: { ...mini(1), url: `${base(1)}/miniatura` }, deleted_at: null });
 }
+const cincoFotos = () => fotosDoPull(5);
 
 /** "Monta" a galeria e devolve o `abrir` que o toque na foto chama (`aoTocar` → `abrir(i)`). */
 function tocarEm(fotos: FotoDaFicha[]): (i: number) => Promise<void> {
@@ -105,43 +109,69 @@ beforeEach(() => {
 });
 
 describe('T-0205 — tocar na foto da galeria do app abre o visor do shell', () => {
-  it('GA-01 o visor recebe a galeria inteira na ordem, o índice da foto tocada e nenhum título', async () => {
-    resolvedor(true);
-    await tocarEm(cincoFotos())(2);
+  it('GA-01 fotos com https: o visor recebe a galeria inteira na ordem, o índice da tocada, uri === uris[indice] e nenhum título', async () => {
+    const baixadas = resolvedor(true);
+    await tocarEm(fotosDoPull(5, 'https'))(2);
     expect(sim.abrirFoto).toHaveLength(1);
-    const pedido = sim.abrirFoto[0] as { uri: string; galeria: { uris: string[]; indice: number } };
+    const pedido = sim.abrirFoto[0] as PedidoAbrirFoto;
     expect(pedido).not.toHaveProperty('titulo');
-    expect(pedido.galeria.indice).toBe(2);
-    expect(pedido.uri).toBe(pedido.galeria.uris[2]);
-    expect(pedido.galeria.uris).toHaveLength(5);
+    expect(pedido.galeria).toEqual({ uris: [1, 2, 3, 4, 5].map((k) => `https://cdn.exemplo/${arq(k)}`), indice: 2 });
+    expect(pedido.uri).toBe(pedido.galeria!.uris[2]);
+    expect(galeriaDoPedido(pedido), 'a regra única do SDK aceita a passagem').not.toBeNull();
+    expect(baixadas, 'https não passa pelo resolvedor do shell').toEqual([]);
   });
 
-  it('GA-02 offline: abre o que está no aparelho (a inteira já aberta ou a miniatura); a tocada sem nada no aparelho cai no arquivo_id', async () => {
+  it('GA-02 offline: a tocada abre o que está no aparelho (miniatura no cache); a tocada sem nada no aparelho cai no arquivo_id', async () => {
     const fotos = cincoFotos();
     // no aparelho: a inteira da 1ª (aberta antes) e a miniatura da 2ª; da 3ª em diante, nada
     resolvedor(false, new Set([fotos[0]!.inteira!.url, fotos[1]!.miniatura.url]));
     const abrir = tocarEm(fotos);
     await abrir(1);
-    expect(sim.abrirFoto[0]).toEqual({
-      uri: `file:///cache${fotos[1]!.miniatura.url}`,
-      galeria: {
-        uris: [`file:///cache${fotos[0]!.inteira!.url}`, `file:///cache${fotos[1]!.miniatura.url}`],
-        indice: 1,
-      },
-    });
+    // 0c1e27b3: as não tocadas com url relativa saem da passagem, mesmo a 1ª que está no aparelho (ver GA-04, D3)
+    expect(sim.abrirFoto[0]).toEqual({ uri: `file:///cache${fotos[1]!.miniatura.url}` });
     await abrir(3);
     expect(sim.abrirFoto[1], 'sem endereço local: o visor resolve e mostra "Sem internet"').toEqual({
       arquivo_id: arq(4),
     });
   });
 
+  it('GA-03 D1 fechado (desenho §6.2 "nunca em lote"; RF-CAT-08 no 4G): tocar a 1ª de 5 fotos com sinal baixa SÓ a foto inteira tocada', async () => {
+    const baixadas = resolvedor(true);
+    await tocarEm(cincoFotos())(0);
+    expect(inteiras(baixadas)).toEqual([`/v1/arquivos/${arq(1)}`]);
+    expect(baixadas, 'nem miniatura das outras').toHaveLength(1);
+  });
+
   it.fails(
-    'GA-03 DEFEITO D1 (desenho §7 "nunca em lote"; RF-CAT-08 no 4G): tocar a 1ª de 5 fotos com sinal baixa SÓ a foto inteira tocada',
+    'GA-04 DEFEITO D3 (critério 7, simulação: o visor desliza com "n de N"): fotos do BKO (url relativa) com sinal, tocar a 3ª de 5 → o visor recebe a passagem com as 5',
     async () => {
       const baixadas = resolvedor(true);
-      await tocarEm(cincoFotos())(0);
-      // hoje: galeria.tsx:114 `Promise.all(fotos.map(resolver))` baixa as 5 fotos inteiras antes de abrir o visor
-      expect(inteiras(baixadas)).toEqual([`/v1/arquivos/${arq(1)}`]);
+      await tocarEm(cincoFotos())(2);
+      expect(inteiras(baixadas)).toEqual([`/v1/arquivos/${arq(3)}`]); // D1 continua fechado
+      // hoje (0c1e27b3): enderecosParaVisor tira da passagem toda foto não tocada com url relativa → { uri } sem galeria, sem "n de N"
+      const pedido = sim.abrirFoto[0] as PedidoAbrirFoto;
+      expect(pedido.galeria?.uris).toHaveLength(5);
+      expect(pedido.galeria?.indice).toBe(2);
     },
   );
+
+  it('GA-05 limites da passagem: 99 fotos https → 99 uris e índice certo; 1 foto → sem galeria; mistura relativa/https → índice reajustado e uri === uris[indice]', async () => {
+    resolvedor(true);
+    await tocarEm(fotosDoPull(99, 'https'))(98);
+    const cheio = sim.abrirFoto[0] as PedidoAbrirFoto;
+    expect(cheio.galeria!.uris).toHaveLength(MAX_FOTOS_GALERIA_VISOR);
+    expect(cheio.galeria!.indice).toBe(98);
+    expect(cheio.uri).toBe(cheio.galeria!.uris[98]);
+    expect(galeriaDoPedido(cheio)).not.toBeNull();
+
+    await tocarEm(fotosDoPull(1, 'https'))(0);
+    expect(sim.abrirFoto[1]).toEqual({ uri: `https://cdn.exemplo/${arq(1)}` });
+
+    const mistas = [...fotosDoPull(2), ...fotosDoPull(4, 'https').slice(2)]; // relativa, relativa, https, https
+    await tocarEm(mistas)(1);
+    const mista = sim.abrirFoto[2] as PedidoAbrirFoto;
+    expect(mista.galeria).toEqual({ uris: [`file:///cache/v1/arquivos/${arq(2)}`, `https://cdn.exemplo/${arq(3)}`, `https://cdn.exemplo/${arq(4)}`], indice: 0 });
+    expect(mista.uri).toBe(mista.galeria!.uris[mista.galeria!.indice]);
+    expect(galeriaDoPedido(mista)).not.toBeNull();
+  });
 });

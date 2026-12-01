@@ -31,6 +31,7 @@ import {
   pilulaDaGaleria,
 } from '../../modules/catalogo/app/lib/galeria';
 import {
+  enviarFotoNova,
   galeriaAlterada,
   moverFoto,
   planoDeFotos,
@@ -175,14 +176,14 @@ describe.skipIf(semBanco())(
       return { guardadas: ids, naTela: ids.map((id) => ({ id, novo: false })) };
     }
     /** "+ Adicionar": a foto nova ganha o UUID no navegador e fica só na tela. */
-    function escolher(): FotoDaTela {
+    function escolher(bytes?: Uint8Array): FotoDaTela {
       const id = randomUUID();
-      arquivos.set(id, { arquivoId: randomUUID(), bytes: jpeg((marca += 1)) });
+      arquivos.set(id, { arquivoId: randomUUID(), bytes: bytes ?? jpeg((marca += 1)) });
       return { id, novo: true };
     }
     /**
      * O `enviar` da seção Fotos (galeria-produto.tsx), na ordem do contrato da tela: DELETE das que saíram → POST + PUT dos bytes de
-     * cada nova → PUT da ordem. `cairDepois` = quantas chamadas passam antes da rede cair (simula falha no meio do Salvar).
+     * cada nova (pelo `enviarFotoNova` real: bytes que falham apagam a mídia recém-criada) → PUT da ordem. `cairDepois` = quantas chamadas passam antes da rede cair (simula falha no meio do Salvar).
      */
     async function salvar(
       plano: PlanoDeFotos,
@@ -202,21 +203,29 @@ describe.skipIf(semBanco())(
           );
         for (const id of plano.adicionar) {
           const a = arquivos.get(id)!;
-          await chamar('POST', () =>
-            api.chamar(analista, {
-              method: 'POST',
-              url: `/v1/catalogo/produtos/${produto}/fotos`,
-              payload: { id, arquivo_id: a.arquivoId },
-            }),
-          );
-          await chamar('PUT arquivo', () =>
-            api.app.inject({
-              method: 'PUT',
-              url: `/v1/arquivos/${a.arquivoId}`,
-              headers: { authorization: `Bearer ${analista}`, 'content-type': 'image/jpeg' },
-              payload: Buffer.from(a.bytes),
-            }),
-          );
+          await enviarFotoNova({
+            criar: () =>
+              chamar('POST', () =>
+                api.chamar(analista, {
+                  method: 'POST',
+                  url: `/v1/catalogo/produtos/${produto}/fotos`,
+                  payload: { id, arquivo_id: a.arquivoId },
+                }),
+              ),
+            enviarBytes: () =>
+              chamar('PUT arquivo', () =>
+                api.app.inject({
+                  method: 'PUT',
+                  url: `/v1/arquivos/${a.arquivoId}`,
+                  headers: { authorization: `Bearer ${analista}`, 'content-type': 'image/jpeg' },
+                  payload: Buffer.from(a.bytes),
+                }),
+              ),
+            apagar: () =>
+              chamar('DELETE nova', () =>
+                api.chamar(analista, { method: 'DELETE', url: `/v1/catalogo/produtos/${produto}/fotos/${id}` }),
+              ),
+          });
         }
         if (plano.ordem)
           await chamar('PUT ordem', () =>
@@ -347,6 +356,23 @@ describe.skipIf(semBanco())(
       expect(segunda.ok, segunda.chamadas.join(' · ')).toBe(true);
       expect(await noServidor()).toEqual(tela.map((f) => f.id));
       expect(await fichaDoAparelho()).toEqual(tela.map((f) => f.id));
+    });
+
+    it('GT-11 envio dos bytes falha (413, acima de 2 MB) no Salvar → a mídia recém-criada é apagada; Cancelar deixa servidor e aparelho como antes, sem foto vazia', async () => {
+      const antes = await noServidor();
+      expect(antes.length, 'parte de uma galeria com fotos').toBeGreaterThan(0);
+      const { guardadas, naTela } = await abrirJanela();
+      const grande = new Uint8Array(2 * 1024 * 1024 + 1);
+      grande.set(jpeg(1));
+      const nova = escolher(grande);
+      const r = await salvar(planoDeFotos(guardadas, [...naTela, nova]));
+      expect(r.ok).toBe(false);
+      expect(r.chamadas).toEqual(['POST 201', 'PUT arquivo 413', 'DELETE nova 200']);
+      // Cancelar → Descartar: a janela fecha sem outro `enviar`
+      expect(await noServidor(), 'nenhuma mídia viva sem bytes').toEqual(antes);
+      expect(await fichaDoAparelho()).toEqual(antes);
+      const pull = await api.chamar(analista, { method: 'GET', url: `/v1/catalogo/produtos/${produto}/fotos` });
+      expect(pull.body).not.toContain(nova.id);
     });
 
     it('GT-10 remover todas: o servidor fica sem foto e a ficha do aparelho fica sem galeria (começa pelo Preço)', async () => {
