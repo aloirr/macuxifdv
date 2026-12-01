@@ -23,6 +23,21 @@ export function classeDaPrioridade(prioridade: PrioridadeDaColuna = 1): string {
 /** Largura fixa da coluna do menu "⋯" (o botão de 36 px e o respiro da célula). */
 export const LARGURA_COLUNA_ACOES = 52;
 
+/**
+ * Coluna da tabela de cadastro (T-0213; componentes.md §5.7): largura pelo conteúdo e texto que quebra por palavra, nunca no
+ * meio (`naoQuebra` para documento e telefone). No quadro estreito (abaixo de 512 px, ex.: 390 px) ficam só a primeira
+ * coluna (a principal, com o resumo da linha embaixo do nome) e as ações; prioridade 2 e 3 seguem `classeDaPrioridade`.
+ */
+export function classeDaColunaCadastro(indice: number, prioridade: PrioridadeDaColuna = 1, naoQuebra = false): string {
+  const quebra = naoQuebra ? 'whitespace-nowrap' : 'whitespace-normal break-words';
+  if (indice === 0) return quebra;
+  const visivel = prioridade === 1 ? 'hidden @lg/tabela:table-cell' : classeDaPrioridade(prioridade);
+  return `${quebra} ${visivel}`;
+}
+
+/** Resumo da linha embaixo do nome, só no quadro estreito (13 px, `ink-2`). */
+export const CLASSE_RESUMO_DA_LINHA = 'mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-normal text-ink-2 @lg/tabela:hidden';
+
 const PARTICULAS = new Set(['da', 'das', 'de', 'do', 'dos', 'e', 'di', 'du', 'del']);
 
 /**
@@ -87,13 +102,18 @@ export interface ColunaOrdenavel<T> {
 
 const TITULO_DE_NOME = /^(nome|descri[cç][aã]o)$/i;
 
+/** A coluna "Nome" ou "Descrição" (acento e maiúscula à parte): é por ela que as listas abrem. */
+export function ehColunaDeNome(titulo: string): boolean {
+  return TITULO_DE_NOME.test(titulo.trim());
+}
+
 /**
  * Ordem com que a tabela abre: a `ordemInicial` da tela (pedidos: `{ coluna: 'data', direcao: 'desc' }`); `null` = ordem
  * recebida; sem ela, a coluna Nome/Descrição em ordem alfabética, quando é ordenável; senão, a ordem recebida.
  */
 export function ordemInicialDaTabela<T>(colunas: ReadonlyArray<ColunaOrdenavel<T>>, ordemInicial?: OrdemDaTabela | null): OrdemDaTabela | null {
   if (ordemInicial !== undefined) return ordemInicial;
-  const nome = colunas.find((c) => c.ordenar && TITULO_DE_NOME.test(c.titulo.trim()));
+  const nome = colunas.find((c) => c.ordenar && ehColunaDeNome(c.titulo));
   return nome ? { coluna: nome.id, direcao: 'asc' } : null;
 }
 

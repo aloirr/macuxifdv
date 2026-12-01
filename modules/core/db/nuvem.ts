@@ -1,7 +1,7 @@
 /**
  * Schema `core` na nuvem em Drizzle (dono: banco-dados) — espelho TIPADO das tabelas criadas por
  * db/migrations/0002_core.up.sql (0004: sessao, dispositivo, tentativas de login; 0006: lote A da Sprint 1; 0013: cadastro mínimo do cliente, custo
- * e preço do produto, produto_unidade e cliente_endereco; 0018: medida e embalagem do produto; 0019: nota_erp e meta.tipo; 0021: recado do dia em notificacao; 0025: vendedor da nota_erp; 0028: plano_rv; 0030: notificacao.subtipo; 0036: usuario_convite e usuario.telefone; 0037: prazo médio máximo e formas de pagamento do cliente; 0039 (seção T-0095): erp_alterado_em em cliente, usuario e produto e usuario.desligado_no_bko_em; 0040: estado da senha e sessao_versao do usuário; 0053: canal do cliente; 0056: filial e cliente.filial_id; 0057: foto_tipo, cliente_foto e cliente.inativado_em; 0059: dados fiscais da filial; 0062: erp_alterado_em em cliente_endereco, produto_unidade, titulo, nota_erp, rota e filial e filial.desligado_no_bko_em; 0063: limite de desconto do usuário; 0064: tarefa, tarefa_destinatario e notificacao.tarefa_id; 0065: frase_dia e usuario_avatar; 0066: meta_produtividade, deslocamento_dia e itens_por_pedido no CHECK de meta.indicador; 0076: marca_codigo do produto; 0077: usuario.filial_cadastro_id e usuario_filial; 0080: usuario.codigo_fdv e usuario_codigo_fdv_contador; 0084: almoço do usuário e usuario_contato; 0089: ponto_trajeto e ausencia_usuario; 0090: forma de pagamento e NF em nota_erp e titulo, documento_tipo, documento_cliente, documento_permissao e documento_excecao; 0098: cliente.revisao_cadastro, erros_recusa e codigo_fdv, cliente_pre_cadastro_tentativa e cliente_codigo_fdv_contador), para uso
+ * e preço do produto, produto_unidade e cliente_endereco; 0018: medida e embalagem do produto; 0019: nota_erp e meta.tipo; 0021: recado do dia em notificacao; 0025: vendedor da nota_erp; 0028: plano_rv; 0030: notificacao.subtipo; 0036: usuario_convite e usuario.telefone; 0037: prazo médio máximo e formas de pagamento do cliente; 0039 (seção T-0095): erp_alterado_em em cliente, usuario e produto e usuario.desligado_no_bko_em; 0040: estado da senha e sessao_versao do usuário; 0053: canal do cliente; 0056: filial e cliente.filial_id; 0057: foto_tipo, cliente_foto e cliente.inativado_em; 0059: dados fiscais da filial; 0062: erp_alterado_em em cliente_endereco, produto_unidade, titulo, nota_erp, rota e filial e filial.desligado_no_bko_em; 0063: limite de desconto do usuário; 0064: tarefa, tarefa_destinatario e notificacao.tarefa_id; 0065: frase_dia e usuario_avatar; 0066: meta_produtividade, deslocamento_dia e itens_por_pedido no CHECK de meta.indicador; 0076: marca_codigo do produto; 0077: usuario.filial_cadastro_id e usuario_filial; 0080: usuario.codigo_fdv e usuario_codigo_fdv_contador; 0084: almoço do usuário e usuario_contato; 0089: ponto_trajeto e ausencia_usuario; 0090: forma de pagamento e NF em nota_erp e titulo, documento_tipo, documento_cliente, documento_permissao e documento_excecao; 0098: cliente.revisao_cadastro, erros_recusa e codigo_fdv, cliente_pre_cadastro_tentativa e cliente_codigo_fdv_contador; 0115: usuario.superior_id e acessa_sistema, carteira_movimento e fotografia na meta; 0116: fotografia na nota_erp; 0117: comunicado e comunicado_leitura), para uso
  * INTERNO do módulo Core (modules/core/api).
  * Nenhum outro módulo importa este arquivo (fronteira: só contracts).
  *
@@ -122,6 +122,14 @@ export const usuario = core.table('usuario', {
   base_lng: numeric('base_lng', { precision: 9, scale: 6 }),
   /** Última troca da base (UTC), gravada pela API. */
   base_alterada_em: timestamp('base_alterada_em', { withTimezone: true }),
+  // --- 0115 (T-0214, ADR 0081, RN-CORE-83 e RN-CORE-85): hierarquia por superior imediato e acesso ao sistema. ---
+  /**
+   * Superior imediato; nulo = topo. FK composta usuario_superior_fk -> core.usuario, nunca o próprio (usuario_superior_nao_proprio),
+   * sem ciclo (gatilho adiado, 23514 usuario_superior_ciclo). core.equipe passa a ser projeção desta coluna (gatilho adiado).
+   */
+  superior_id: uuid('superior_id'),
+  /** "Acessa o sistema": false = só cadastro (não entra, não ocupa licença, fora do último admin e do portal). Padrão true. */
+  acessa_sistema: boolean('acessa_sistema').notNull().default(true),
 });
 
 /** Contador do Código FDV (0080, RN-CORE-59): uma linha por tenant, o maior número emitido; só o gatilho grava. Fora do sync. */
@@ -411,6 +419,32 @@ export const carteira = core.table('carteira', {
   dia_semana: smallint('dia_semana'),
 });
 
+/** 0115 (T-0214, RN-CORE-87): operações aceitas no histórico da carteira; CHECK carteira_movimento_operacao_valida. */
+export const OPERACOES_CARTEIRA_MOVIMENTO_BANCO = ['transferir', 'acrescentar', 'retirar', 'vincular', 'desvincular', 'erp', 'migracao'] as const;
+/** 0115: origem do movimento; CHECK carteira_movimento_origem_valida. */
+export const ORIGENS_CARTEIRA_MOVIMENTO_BANCO = ['bko', 'erp', 'csv', 'sistema'] as const;
+
+/**
+ * Histórico da carteira (0115, T-0214, ADR 0081, RN-CORE-87): só acréscimo (o macuxi_app tem só select e insert). Uma operação
+ * (operacao_id) gera uma linha por cliente, usuário, papel e efeito (único carteira_movimento_uk; reenvio = 23505). FKs compostas
+ * para cliente, usuário e autor. Fora do sync (o aparelho recebe a carteira por core.carteira).
+ */
+export const carteiraMovimento = core.table('carteira_movimento', {
+  ...comuns(),
+  operacao_id: uuid('operacao_id').notNull(),
+  operacao: text('operacao', { enum: OPERACOES_CARTEIRA_MOVIMENTO_BANCO }).notNull(),
+  origem: text('origem', { enum: ORIGENS_CARTEIRA_MOVIMENTO_BANCO }).notNull(),
+  cliente_id: uuid('cliente_id').notNull(),
+  usuario_id: uuid('usuario_id').notNull(),
+  papel: text('papel', { enum: ['vendedor', 'promotor'] }).notNull(),
+  efeito: text('efeito', { enum: ['entrou', 'saiu'] }).notNull(),
+  ocorrido_em: timestamp('ocorrido_em', { withTimezone: true }).notNull(),
+  /** Quem fez (nulo = sistema ou ERP). */
+  autor_id: uuid('autor_id'),
+  /** Motivo livre, 1..200 caracteres sem só espaços (carteira_movimento_motivo_tamanho). */
+  motivo: text('motivo'),
+});
+
 /** Aparelho do usuário (0004; RF-CORE-01 bloqueio remoto). id = UUID gerado no aparelho. Fora do sync. */
 export const dispositivo = core.table('dispositivo', {
   ...comuns(),
@@ -568,6 +602,12 @@ export const notaErp = core.table('nota_erp', {
   nf_origem_numero: text('nf_origem_numero'),
   /** 0090: série da NF original; só com nf_origem_numero (nota_erp_nf_origem_serie_com_numero). */
   nf_origem_serie: text('nf_origem_serie'),
+  /**
+   * 0116 (T-0214, ADR 0081, RN-CORE-88, H3): supervisor e gerente copiados do pedido (pedido_uuid); sem pedido, a fotografia do
+   * usuario_id; sem os dois, nulos. FKs compostas nota_erp_supervisor_fk e nota_erp_gerente_fk -> core.usuario. Fora do pull.
+   */
+  supervisor_id: uuid('supervisor_id'),
+  gerente_id: uuid('gerente_id'),
 });
 
 export const TIPOS_MOTIVO = ['nao_venda', 'cliente_fechado', 'fora_do_raio'] as const;
@@ -736,6 +776,12 @@ export const meta = core.table('meta', {
   valor: bigint('valor', { mode: 'number' }).notNull(),
   /** 0019 (RN-CORE-21): padrão 'pedido' (as metas anteriores à 0019 ficaram 'pedido'); CHECK meta_tipo_valido. */
   tipo: text('tipo', { enum: TIPOS_META_BANCO }).notNull().default('pedido'),
+  /**
+   * 0115 (T-0214, ADR 0081, RN-CORE-88): fotografia da hierarquia do usuário (supervisor e gerente) gravada com a meta; a troca
+   * de hierarquia depois não muda. FKs compostas meta_supervisor_fk e meta_gerente_fk -> core.usuario.
+   */
+  supervisor_id: uuid('supervisor_id'),
+  gerente_id: uuid('gerente_id'),
 });
 
 /** Read-model diário de vendas por vendedor (lote B; alimentado pelo consumidor de vendedor.pedido.* futuro). */
@@ -1013,4 +1059,36 @@ export const documentoExcecao = core.table('documento_excecao', {
   ...comuns(),
   documento_id: uuid('documento_id').notNull(),
   perfil_id: uuid('perfil_id').notNull(),
+});
+
+/** 0117 (T-0217): tipos do comunicado do sino do BKO (CHECK comunicado_tipo_valido; espelha TIPOS_COMUNICADO do SDK). */
+export const TIPOS_COMUNICADO_BANCO = ['lancamento', 'versao', 'aviso'] as const;
+
+/**
+ * Comunicado do time Macuxi no sino do BKO (0117, T-0217, ADR 0084; RN-CORE-93 a 96): uma linha por empresa que o recebeu, todas
+ * com o mesmo publicacao_id (único por tenant) e o mesmo publicado_em. titulo 1..80 depois do btrim; texto 0..280 (vazio, nunca
+ * nulo); link nulo, rota interna ou https:// (<= 300). publicado_por = plataforma.super_admin.id SEM FK. Gravado só pelas
+ * plataforma.sa_*_comunicado(s) do portal: o macuxi_app só lê (RN-CORE-96). Fora do sync.
+ */
+export const comunicado = core.table('comunicado', {
+  ...comuns(),
+  publicacao_id: uuid('publicacao_id').notNull(),
+  para_todas: boolean('para_todas').notNull(),
+  tipo: text('tipo', { enum: TIPOS_COMUNICADO_BANCO }).notNull(),
+  titulo: text('titulo').notNull(),
+  texto: text('texto').notNull().default(''),
+  link: text('link'),
+  publicado_em: timestamp('publicado_em', { withTimezone: true }).notNull().defaultNow(),
+  publicado_por: uuid('publicado_por').notNull(),
+});
+
+/**
+ * O lido do comunicado por usuário (0117, T-0217, RN-CORE-94): único (tenant, usuário, comunicado); gravar de novo não muda a
+ * primeira hora (insert ... on conflict do nothing). macuxi_app: select e insert. Fora do sync.
+ */
+export const comunicadoLeitura = core.table('comunicado_leitura', {
+  ...comuns(),
+  usuario_id: uuid('usuario_id').notNull(),
+  comunicado_id: uuid('comunicado_id').notNull(),
+  lida_em: timestamp('lida_em', { withTimezone: true }).notNull().defaultNow(),
 });

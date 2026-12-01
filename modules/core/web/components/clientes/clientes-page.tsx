@@ -2,13 +2,16 @@
 
 import { Suspense, useMemo } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
-import { Abas, LoadingBlock, PageHeader, PainelAba } from '@macuxi/ui/web';
+import { Abas, LoadingBlock, PageHeader, PainelAba, RodapeCadastro, type AcaoDoMenu } from '@macuxi/ui/web';
 import { FarolConteudo } from '../farol/farol-page';
 import { CHAVE_RECUSADOS, criarApiRecusados } from '../pre-cadastro/api';
+import { JanelaPreCadastro } from '../pre-cadastro/janela-pre-cadastro';
 import { PreCadastrosRecusados } from '../pre-cadastro/pre-cadastros-recusados';
 import { ABA_PRE_CADASTROS, contadorDaAba, filtrosRecusadosDaUrl } from '../../lib/pre-cadastro';
+import { janelaDaUrl, LIMPAR_JANELA } from '../../lib/pre-cadastro-janela';
+import { useMe } from '../../lib/queries';
 
 type AbaClientes = 'farol' | typeof ABA_PRE_CADASTROS;
 
@@ -16,6 +19,8 @@ type AbaClientes = 'farol' | typeof ABA_PRE_CADASTROS;
  * Cadastros › Clientes (v1.0.30; spec `bko-pre-cadastros-recusados.md` §1): abas Farol | Pré-cadastros recusados. A aba dos recusados
  * só existe com `cliente.pre_cadastro_recusados`; sem ela, a página é só o Farol, sem barra de abas, e `?aba=pre-cadastros` cai no Farol.
  * O número da aba é o dos pré-cadastros na situação Recusado.
+ * T-0213 (padrão de cadastro do BKO): rodapé fixo com "+ Novo" (pré-cadastro pelo BKO, `cliente.pre_cadastrar`) e a janela do pré-cadastro
+ * por `?novo=1` e `?editar=<id>`; o "Editar" fica na linha do recusado. Sem Duplicar (CPF/CNPJ único).
  */
 function ClientesConteudo() {
   const params = useSearchParams();
@@ -23,6 +28,10 @@ function ClientesConteudo() {
   const pathname = usePathname();
   const podeRecusados = usePode('cliente.pre_cadastro_recusados');
   const api = useMemo(() => criarApiRecusados(), []);
+  const qc = useQueryClient();
+  const fuso = useMe().data.tenant.timezone;
+  const podeNovo = usePode('cliente.pre_cadastrar');
+  const podeCorrigir = usePode('cliente.pre_cadastro_corrigir');
   const aba: AbaClientes = podeRecusados && params.get('aba') === ABA_PRE_CADASTROS ? ABA_PRE_CADASTROS : 'farol';
   const contador = useQuery({
     queryKey: [...CHAVE_RECUSADOS, 'contador'],
@@ -54,15 +63,33 @@ function ClientesConteudo() {
     />
   ) : null;
 
-  if (aba === 'farol') return <FarolConteudo abas={abas} />;
+  // a correção lê o pré-cadastro (`cliente.pre_cadastro_recusados`) e reenvia (`cliente.pre_cadastro_corrigir`); a API revalida
+  const janela = janelaDaUrl(params, { podeNovo, podeEditar: podeCorrigir && podeRecusados });
+  const acoesDosRecusados: AcaoDoMenu[] = [{ id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => void qc.invalidateQueries({ queryKey: CHAVE_RECUSADOS }), testId: 'clientes.atualizar' }];
+  // aba Farol: as ações (Parâmetros do farol, Atualizar, Exportar CSV) vêm do próprio Farol, que guarda a lista e a consulta
+  const rodapeCom = (acoesDaPagina: AcaoDoMenu[]) => <RodapeCadastro acoes={acoesDaPagina} novo={podeNovo ? { aoClicar: () => mudar({ novo: '1', editar: null }), testId: 'clientes.novo' } : undefined} testId="clientes.rodape" />;
+  const janelaAberta = janela && <JanelaPreCadastro key={janela.tipo === 'editar' ? janela.id : 'novo'} modo={janela} api={api} fuso={fuso} aoFechar={() => mudar(LIMPAR_JANELA)} />;
+
+  if (aba === 'farol') {
+    return (
+      <>
+        <FarolConteudo abas={abas} rodape={rodapeCom} />
+        {janelaAberta}
+      </>
+    );
+  }
   return (
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="clientes.tela">
-      <PageHeader title="Clientes" />
-      {abas}
-      <PainelAba idBase="clientes" id={ABA_PRE_CADASTROS} ativo>
-        <PreCadastrosRecusados filtros={filtrosRecusadosDaUrl(params)} mudar={mudar} api={api} />
-      </PainelAba>
-    </div>
+    <>
+      <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="clientes.tela">
+        <PageHeader title="Clientes" />
+        {abas}
+        <PainelAba idBase="clientes" id={ABA_PRE_CADASTROS} ativo>
+          <PreCadastrosRecusados filtros={filtrosRecusadosDaUrl(params)} mudar={mudar} aoEditar={(id) => mudar({ editar: id, novo: null })} api={api} />
+        </PainelAba>
+      </div>
+      {rodapeCom(acoesDosRecusados)}
+      {janelaAberta}
+    </>
   );
 }
 

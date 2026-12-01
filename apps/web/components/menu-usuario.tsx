@@ -3,7 +3,7 @@
 /**
  * Menu do usuário no canto superior direito de todas as telas web: BKO (`app-shell.tsx`) e portal de implantação
  * (`portal/base.tsx`); pedido do Alexandre, R-20261124-083005, 083110 e 083356, itens 01 e 02. O botão mostra quem entrou (nome,
- * perfil e cargo; sem o nome, o perfil) e abre "Dados cadastrais" (quando há linha além do botão), "Trocar a senha"
+ * perfil e cargo; sem o nome, o perfil; no BKO, `mostraEmpresa`: nome, empresa e perfil, T-0216) e abre "Dados cadastrais" (quando há linha além do botão), "Trocar a senha"
  * (quando há rota para a pessoa) e "Sair". Uma informação, um lugar: nome, perfil e cargo só aqui, em nenhum outro ponto do
  * cabeçalho.
  * - Acessível: botão com `aria-haspopup="menu"`/`aria-expanded`; a lista abre com clique, Enter, Espaço ou seta para baixo, com o
@@ -14,7 +14,7 @@
  *   tabela de erros do "Trocar senha" do app (docs/design/trocar-senha/spec.md §4 e §5). Quem chama faz o pedido (`enviar`).
  * testIDs: menu-usuario.{botao,lista,dados,trocar-senha,sair}, dados-cadastrais.<chave>, trocar-senha.*.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import {
   erroDaTrocaVoluntaria,
   faltasNaSenha,
@@ -60,32 +60,16 @@ export interface PropsMenuUsuario {
   onSair: () => void;
   /** Sem a prop, o menu não tem "Trocar a senha" (ex.: BKO da demonstração, sem a rota). */
   trocarSenha?: TrocaDeSenhaNoMenu;
-  /** `escuro`: na faixa do portal ou no menu grafite do BKO estreito; `claro`: na barra do topo do BKO. */
-  tom: 'claro' | 'escuro';
+  /** BKO (T-0216): a empresa no botão, entre o nome e o perfil (ela saiu do menu lateral). */
+  mostraEmpresa?: boolean;
   className?: string;
-}
-
-/** Tela larga (≥ 768 px, o `md` do Tailwind): o BKO põe o menu na barra do topo; abaixo disso, no menu grafite. */
-const CONSULTA_TELA_LARGA = '(min-width: 768px)';
-function assinarLargura(ouvinte: () => void): () => void {
-  const m = window.matchMedia(CONSULTA_TELA_LARGA);
-  m.addEventListener('change', ouvinte);
-  return () => m.removeEventListener('change', ouvinte);
-}
-/** Um menu só no DOM (não dois escondidos por CSS): o servidor e o 1º quadro supõem a tela larga. */
-export function useTelaLarga(): boolean {
-  return useSyncExternalStore(
-    assinarLargura,
-    () => window.matchMedia(CONSULTA_TELA_LARGA).matches,
-    () => true,
-  );
 }
 
 type Acao = { id: 'dados' | 'trocar-senha' | 'sair'; rotulo: string };
 const ALTURA_ITEM = 44;
 type Gaveta = 'dados' | 'trocar-senha' | null;
 
-export function MenuUsuario({ identidade, onSair, trocarSenha, tom, className }: PropsMenuUsuario) {
+export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = false, className }: PropsMenuUsuario) {
   const [aberto, setAberto] = useState(false);
   const [gaveta, setGaveta] = useState<Gaveta>(null);
   const [estilo, setEstilo] = useState<CSSProperties>({});
@@ -93,9 +77,10 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, tom, className }:
   const lista = useRef<HTMLDivElement>(null);
   const id = useId();
   const avisar = useToast();
-  const { titulo, detalhe } = identificacaoDoBotao(identidade);
+  const opcoes = { comEmpresa: mostraEmpresa };
+  const { titulo, detalhe, empresa } = identificacaoDoBotao(identidade, opcoes);
   const acoes: Acao[] = [
-    ...(temDadosAlemDoBotao(identidade) ? [{ id: 'dados' as const, rotulo: T.dadosCadastrais }] : []),
+    ...(temDadosAlemDoBotao(identidade, opcoes) ? [{ id: 'dados' as const, rotulo: T.dadosCadastrais }] : []),
     ...(trocarSenha ? [{ id: 'trocar-senha' as const, rotulo: T.trocarSenha }] : []),
     { id: 'sair', rotulo: T.sair },
   ];
@@ -155,7 +140,6 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, tom, className }:
     botao.current?.focus();
   };
 
-  const escuro = tom === 'escuro';
   return (
     <div className={cx('relative', className)}>
       <button
@@ -165,7 +149,7 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, tom, className }:
         aria-haspopup="menu"
         aria-expanded={aberto}
         aria-controls={aberto ? id : undefined}
-        aria-label={`${T.rotulo}: ${[titulo, detalhe].filter(Boolean).join(', ')}`}
+        aria-label={`${T.rotulo}: ${[titulo, empresa, detalhe].filter(Boolean).join(', ')}`}
         onClick={(e) => {
           e.stopPropagation();
           setAberto((v) => !v);
@@ -178,22 +162,25 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, tom, className }:
         }}
         className={cx(
           'flex min-h-11 max-w-[min(320px,60vw)] items-center gap-2.5 rounded-xl p-[3px] text-left sm:py-1 sm:pr-2 sm:pl-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2',
-          escuro
-            ? 'border border-white/40 text-white hover:bg-white/10 focus-visible:outline-white'
-            : 'border border-line bg-surface text-ink hover:bg-ground focus-visible:outline-accent',
-          aberto && (escuro ? 'bg-white/10' : 'bg-ground'),
+          'border border-white/40 text-white hover:bg-white/10 focus-visible:outline-white',
+          aberto && 'bg-white/10',
         )}
       >
-        <span aria-hidden className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', escuro ? 'bg-white text-ink' : 'bg-accent text-white')}>
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[13px] font-bold text-ink">
           {iniciais(titulo)}
         </span>
-        {/* abaixo de 640 px só o círculo com as iniciais (o nome, o perfil e o cargo vão no rótulo do botão e nos Dados cadastrais) */}
+        {/* abaixo de 640 px só o círculo com as iniciais (o nome, a empresa, o perfil e o cargo vão no rótulo do botão e nos Dados cadastrais) */}
         <span className="hidden min-w-0 flex-col sm:flex">
           <span data-testid="menu-usuario.titulo" className="truncate text-[15px] leading-5 font-semibold">
             {titulo}
           </span>
+          {empresa && (
+            <span data-testid="menu-usuario.empresa" className="truncate text-[12px] leading-4 text-white/85">
+              {empresa}
+            </span>
+          )}
           {detalhe && (
-            <span data-testid="menu-usuario.detalhe" className={cx('truncate text-[12px] leading-4', escuro ? 'text-white/85' : 'text-ink-2')}>
+            <span data-testid="menu-usuario.detalhe" className="truncate text-[12px] leading-4 text-white/85">
               {detalhe}
             </span>
           )}
