@@ -1,0 +1,42 @@
+/* Simulação T-0225-eq1: a casca única por cima de ../T-0224/t0224.css (cabeçalho Azul noite, menu lateral, tabelas e item 11).
+   Aqui só o que muda: botão ☰ e gaveta abaixo de 768 px (§5.9, regras de ../T-0225/t0225.css), símbolo no cabeçalho a 390 px
+   (opção C da decisão 4 da T-0225), menu do usuário aberto e itens do menu como links. */
+.cabecalho .marca { display: flex; flex-shrink: 0; }
+.icone-faixa { width: 44px; height: 44px; border: 1px solid #4a5f7d; border-radius: 12px; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; }
+.abre-menu { font-size: 22px; line-height: 1; }
+.cabecalho .simbolo, .abre-menu, .menu-usuario .quem-menu { display: none; }
+.abre-menu[aria-expanded='true'] { background: #2b3743; }
+.cabecalho .usuario { background: transparent; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.cabecalho .usuario.aberto { background: #2b3743; }
+.lateral a.item, .gaveta a.item { text-decoration: none; }
+
+/* menu do usuário aberto (menu-usuario.tsx): logo abaixo do botão, 44 px por item, Sair por último depois do filete */
+.menu-usuario { position: fixed; z-index: 45; top: 68px; right: 12px; width: 240px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 6px 0; display: flex; flex-direction: column; }
+.menu-usuario button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 15px; font-weight: 500; color: #16202a; }
+.menu-usuario .quem-menu { flex-direction: column; padding: 8px 16px 10px; font-size: 12px; line-height: 16px; color: #4a5562; border-bottom: 1px solid #eceef1; }
+.menu-usuario .quem-menu b { font-size: 15px; line-height: 20px; color: #16202a; font-weight: 600; }
+.menu-usuario .sair { border-top: 1px solid #eceef1; }
+
+/* gaveta do menu (§5.9) */
+.veu { position: fixed; inset: 0; z-index: 50; background: rgb(22 32 42 / 0.35); }
+.gaveta { position: fixed; top: 0; left: 0; bottom: 0; z-index: 51; width: min(320px, calc(100% - 56px)); background: #16202a; color: #fff; display: flex; flex-direction: column; box-shadow: 0 8px 24px rgba(22, 32, 42, 0.35); }
+.gaveta .topo { height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 16px; background: #1e3350; }
+.gaveta .topo .logo { height: 24px; display: block; }
+.gaveta .empresa { flex-shrink: 0; display: flex; align-items: center; min-height: 52px; padding: 0 16px; font-size: 15px; font-weight: 600; color: #c9ced5; border-bottom: 1px solid #2b3743; }
+.gaveta .lista { flex: 1; padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.gaveta .grupo { width: 100%; height: 44px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.gaveta .item { min-height: 44px; padding: 0 10px 0 22px; }
+.gaveta .item.inicio { padding-left: 10px; }
+.gaveta .item.atual::before { top: 12px; bottom: 12px; }
+
+@media (max-width: 767px) {
+  .cabecalho { gap: 8px; padding: 0 10px 0 8px; }
+  .abre-menu { display: inline-flex; }
+  /* opção C da decisão 4 (T-0225): símbolo de 24 px com 16 px livres de cada lado; o logo inteiro fica na gaveta */
+  .cabecalho .logo { display: none; }
+  .cabecalho .simbolo { display: block; height: 24px; margin: 0 8px; }
+  .cabecalho .trilha { font-size: 13px; }
+  .menu-usuario { right: 8px; }
+  /* a 390 px o botão mostra só o avatar: nome e perfil sobem para o topo do menu (um lugar só nesta largura) */
+  .menu-usuario .quem-menu { display: flex; }
+}
