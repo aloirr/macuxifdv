@@ -9,7 +9,7 @@
  * - Consumidor de `core.usuario.exclusao_pedida@1`: avisa cada admin ativo do tenant (sino do BKO e push no Gestão).
  * Sem dado pessoal em log, auditoria ou evento: só ids.
  */
-import { definirConsumidor, ErroHttpModulo, ErroNaoEncontrado, type ClienteBanco, type ConsumidorEvento, type ContextoBase, type ItemPush, type ProvedorSync, type ResultadoItemPush, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
+import { definirConsumidor, enfileirarEmailContaExclusao, ErroHttpModulo, ErroNaoEncontrado, type ClienteBanco, type ConsumidorEvento, type ContextoBase, type ItemPush, type ProvedorSync, type ResultadoItemPush, type RotaModulo, type ServicoEmail, type TransacaoTenant } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import {
   ACAO_CONTA_EXCLUSAO_DECIDIR,
@@ -34,6 +34,7 @@ import { decidirDecisaoDaExclusao, decidirPedidoDeExclusao, planoDeAnonimizacao 
 import { idDoPayloadConfere } from '../domain/idempotencia';
 import { auditar } from './auditoria';
 import { notificarSistema, uuidDoTexto } from './consumidores-sistema';
+import { empresaDoTenant, emailDoContexto } from './email';
 import { aceito, idDivergente, rejeitado } from './push-resposta';
 
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
@@ -60,7 +61,16 @@ export interface EntradaDoPedido {
   usuario_id: string;
   origem: OrigemContaExclusao;
   agora: Date;
+  /** Porta de e-mail (`ctx.email`): criado o pedido, enfileira `conta_exclusao_recebida` na MESMA transação. Ausente ou `indisponivel` não derruba o pedido. */
+  email?: ServicoEmail | null;
 }
+
+/** Titular e empresa para a carga do e-mail da exclusão (lidos na transação do tenant, antes de qualquer anonimização). */
+const dadosDoEmail = async (db: ClienteBanco, usuarioId: string): Promise<{ para: string; nome: string; empresa_nome: string } | null> => {
+  const u = (await db.query<{ email: string; nome: string }>('select email, nome from core.usuario where id = $1', [usuarioId])).rows[0];
+  if (!u) return null;
+  return { para: u.email, nome: u.nome, empresa_nome: (await empresaDoTenant(db)).nome };
+};
 
 /**
  * RN-CORE-97 (a), (b) e (d). Registra o pedido na transação do tenant e publica `core.usuario.exclusao_pedida@1`. Chamado pela rota
@@ -94,6 +104,11 @@ export async function registrarPedidoDeExclusao(db: ClienteBanco, tx: Pick<Trans
     return { pedido: resposta(igual), criado: false };
   }
   await tx.publicar(EVENTO_USUARIO_EXCLUSAO_PEDIDA, { pedido_id: novo.id, usuario_id: novo.usuario_id, origem: e.origem, pedida_em: novo.pedida_em }, novo.id);
+  if (e.email) {
+    // RN-CORE-97 (a): o e-mail "recebido" entra na fila junto com o pedido (ou nenhum dos dois); `indisponivel` não derruba o pedido
+    const d = await dadosDoEmail(db, e.usuario_id);
+    if (d) await enfileirarEmailContaExclusao(e.email, db, { modelo: 'conta_exclusao_recebida', pedido_id: novo.id, usuario_id: e.usuario_id, para: d.para, empresa_nome: d.empresa_nome, nome: d.nome });
+  }
   return { pedido: resposta(novo), criado: true };
 }
 
@@ -115,7 +130,7 @@ export async function receberPedidosDeExclusao(ctx: ContextoBase, itens: readonl
       continue;
     }
     try {
-      await ctx.comTenant((db, tx) => registrarPedidoDeExclusao(db, tx, { id: valido.data.id, usuario_id: ctx.usuario.id, origem: 'app', agora: ctx.agora() }));
+      await ctx.comTenant((db, tx) => registrarPedidoDeExclusao(db, tx, { id: valido.data.id, usuario_id: ctx.usuario.id, origem: 'app', agora: ctx.agora(), email: emailDoContexto(ctx) }));
       saida.push(aceito(item.id));
     } catch (err) {
       if (!(err instanceof ErroHttpModulo) || err.status >= 500) throw err;
@@ -157,7 +172,7 @@ export async function anonimizarUsuario(db: ClienteBanco, tx: Pick<TransacaoTena
   await tx.publicar(EVENTO_USUARIO_ANONIMIZADO, { usuario_id: usuarioId, anonimizado_em: agora.toISOString() }, usuarioId);
 }
 
-type ContextoDecisao = Pick<ContextoBase, 'usuario' | 'requestId' | 'agora'>;
+type ContextoDecisao = Pick<ContextoBase, 'usuario' | 'requestId' | 'agora'> & { email?: ServicoEmail };
 
 async function decidir(db: ClienteBanco, tx: Pick<TransacaoTenant, 'publicar'>, ctx: ContextoDecisao, pedidoId: string, acao: 'executar' | 'recusar', motivo?: string): Promise<DecisaoExclusaoConta> {
   const p = (await db.query<LinhaPedido>(`select ${COLUNAS_PEDIDO} from core.conta_exclusao_pedido where id = $1 and deleted_at is null for update`, [pedidoId])).rows[0];
@@ -171,10 +186,14 @@ async function decidir(db: ClienteBanco, tx: Pick<TransacaoTenant, 'publicar'>, 
      returning to_char(decidida_em at time zone 'UTC', ${ISO}) as decidida_em`,
     [p.id, d.situacao, d.motivo, ctx.usuario.id, agora.toISOString()],
   );
+  // o endereço e o nome originais são lidos ANTES da anonimização (o `executada` vai para o e-mail original, sem nome)
+  const titular = await dadosDoEmail(db, p.usuario_id);
+  const email = emailDoContexto(ctx);
   if (d.situacao === 'executada') {
     await anonimizarUsuario(db, tx, p.usuario_id, agora);
+    if (titular) await enfileirarEmailContaExclusao(email, db, { modelo: 'conta_exclusao_executada', pedido_id: p.id, usuario_id: p.usuario_id, para: titular.para, empresa_nome: titular.empresa_nome });
   } else {
-    // a conta segue ativa: o motivo chega ao titular pelo sino do app (o e-mail depende do modelo da plataforma)
+    // a conta segue ativa: o motivo chega ao titular pelo sino do app e pelo e-mail
     const n = await db.query<{ id: string }>(
       `insert into core.notificacao (tenant_id, usuario_id, tipo, titulo, corpo, link, origem_modulo, envio_id, prioridade)
        values (plataforma.tenant_atual(), $1, 'sistema', $2, $3, null, 'core', $4, 'normal')
@@ -182,6 +201,7 @@ async function decidir(db: ClienteBanco, tx: Pick<TransacaoTenant, 'publicar'>, 
       [p.usuario_id, 'Pedido de exclusão recusado', `Motivo: ${d.motivo}`, uuidDoTexto(`macuxi.conta_exclusao.recusada|${p.id}`)],
     );
     if (n.rows[0]) await tx.publicar(EVENTO_NOTIFICACAO_CRIADA, { notificacao_id: n.rows[0].id, usuario_id: p.usuario_id, tipo: 'sistema', prioridade: 'normal' }, n.rows[0].id);
+    if (titular) await enfileirarEmailContaExclusao(email, db, { modelo: 'conta_exclusao_recusada', pedido_id: p.id, usuario_id: p.usuario_id, para: titular.para, empresa_nome: titular.empresa_nome, nome: titular.nome, motivo_recusa: d.motivo! });
   }
   // auditoria com o usuário que decidiu e só ids: nunca o nome nem o e-mail do titular
   await auditar(db, ctx, { acao: d.situacao === 'executada' ? 'conta_exclusao.executar' : 'conta_exclusao.recusar', entidade: 'conta_exclusao_pedido', entidadeId: p.id, antes: { situacao: p.situacao }, depois: { situacao: d.situacao, usuario_id: p.usuario_id, regra: 'RN-CORE-97' } });
@@ -198,7 +218,7 @@ export const rotasDeContaExclusao: readonly RotaModulo[] = [
     corpo: PedirExclusaoContaSchema,
     executar: async (ctx) => {
       const { id } = ctx.corpo as z.infer<typeof PedirExclusaoContaSchema>;
-      const r = await ctx.comTenant((db, tx) => registrarPedidoDeExclusao(db, tx, { id, usuario_id: ctx.usuario.id, origem: 'app', agora: ctx.agora() }));
+      const r = await ctx.comTenant((db, tx) => registrarPedidoDeExclusao(db, tx, { id, usuario_id: ctx.usuario.id, origem: 'app', agora: ctx.agora(), email: emailDoContexto(ctx) }));
       ctx.log.info({ pedido_id: r.pedido.id, criado: r.criado }, 'pedido de exclusão de conta');
       return r.pedido;
     },

@@ -7,7 +7,7 @@
  * - Eventos sem dado pessoal: `core.usuario.exclusao_pedida@1` e `core.usuario.anonimizado@1`.
  */
 import { z } from 'zod';
-import { definirEntidadeSync, definirEvento } from '@macuxi/platform-sdk';
+import { definirEntidadeSync, definirEvento, FRASE_GUARDA_LEGAL_CONTA } from '@macuxi/platform-sdk';
 
 export const ORIGENS_CONTA_EXCLUSAO = ['app', 'web'] as const;
 export type OrigemContaExclusao = (typeof ORIGENS_CONTA_EXCLUSAO)[number];
@@ -89,7 +89,7 @@ export const CODIGO_RN_CORE_97 = 'RN-CORE-97';
 export const TEXTOS_EXCLUSAO_CONTA = {
   menu: 'Excluir minha conta',
   apagado: 'Seu acesso é desativado e seus dados pessoais são apagados: nome, e-mail, telefone, documento, endereços, foto e localização.',
-  guardaLegal: 'Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.',
+  guardaLegal: FRASE_GUARDA_LEGAL_CONTA,
   confirmar: 'Pedir exclusão da conta',
   /** Só no app: o pedido está no aparelho e ainda não chegou ao servidor. */
   naFila: 'Pedido na fila. Sai quando houver sinal.',

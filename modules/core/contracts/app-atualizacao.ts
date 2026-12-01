@@ -46,7 +46,7 @@ export const SUBTIPO_NOTIFICACAO_APP_VERSAO = 'app_versao_nova';
 
 /** Textos do aviso (designer-ux, docs/design/t0195-atualizacao-obrigatoria.md). */
 export const tituloAvisoVersaoApp = (versao: string): string => `Versão ${versao} disponível`;
-export const CORPO_AVISO_VERSAO_APP = 'Instale por cima da versão atual, sem desinstalar o app.';
+export const CORPO_AVISO_VERSAO_APP = 'Atualize sem desinstalar o app.';
 
 /** `true` = a notificação é o aviso de versão nova (o app abre a tela de atualização ao tocar). */
 export function ehAvisoDeVersaoApp(n: { tipo?: string | null; subtipo?: string | null }): boolean {
