@@ -92,3 +92,9 @@ usa o portal não é usuário de nenhum tenant: precisa enxergar todos e criar t
   de 15 min após 5 falhas e o token no `sessionStorage` da origem `config.`.
 - **Consequência**: um token vazado vale até 2 h em vez de 15 min; a revogação na hora continua, porque o banco é conferido a cada
   requisição.
+
+## Nota de revisão (2026-12-01, T-0226)
+A entrada do super-admin passa ao login único em `/login` (`POST /v1/auth/entrar`), com a mesma sessão de plataforma (§4 e §5 com
+as Emendas da ADR 0031). As telas do portal saem de `/config/*` para `/plataforma/*`, na casca única do BKO (EQ1 da T-0224). O token
+continua no `sessionStorage` com o prefixo `macuxi.portal.*`, agora no host `fdv.`. Detalhes: Emenda 2 da
+[ADR 0031](0031-portal-so-email-e-senha.md) e [docs/desenho/login-unico.md](../desenho/login-unico.md).

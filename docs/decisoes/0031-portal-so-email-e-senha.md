@@ -75,3 +75,30 @@ time da Macuxi vê todas. O portal da 0029 só conhecia o super-admin, com convi
 - **Decisão**: no item 2, o token da sessão curta passa de 15 min para **2 h (120 min) renováveis com uso**, igual à Emenda 1 da
   [ADR 0029](0029-super-admin-de-plataforma.md). O teto de 8 h, a conferência no banco a cada requisição e o bloqueio de 15 min
   após 5 falhas não mudam.
+
+## Emenda 2 (2026-12-01) — login único em `/login`: duas sessões, um login (T-0226)
+
+- **Origem**: dono do produto, 01/12/2026 ~07h50 (Manaus): "Eu ja nao disse que nao quero mais endereços paralelos? é pra deixar
+  igual no ERP. tudo na tela principal fdv.macuxifdv.com.br e a partir dali acessar os menus conforme a permissão e perfil do
+  usuario". Desenho: [docs/desenho/login-unico.md](../desenho/login-unico.md).
+- **Decisão**:
+  1. **Um login só**, em `/login`, pela rota nova `POST /v1/auth/entrar` (core). Ela confere a senha nas duas contas, sempre em
+     paralelo, e devolve o destino: `plataforma` (super-admin) ou `bko` (usuário do tenant). O `/config/entrar` e o
+     `POST /v1/plataforma/auth/login` saem quando as telas do portal forem para `/plataforma/*` (PR 4b do desenho).
+  2. **Duas sessões, um login**: a rota emite a sessão que já existe para cada conta. Para o super-admin, a deste ADR (item 2, com a
+     Emenda 1). Para o tenant, a do BKO (ADR 0079). Tokens, segredos, `aud`, conferência no banco e RLS não mudam. Uma sessão só
+     para os dois foi recusada: o token do tenant leva `tid` e passa pela RLS, e o do super-admin não tem tenant.
+  3. **Item 2 deste ADR**: a precedência do super-admin fica (senha conferida no super-admin = sessão de super-admin). Sai a escolha
+     de empresa no login: o usuário do tenant tem uma empresa (ADR 0078 D1) e o super-admin escolhe em Plataforma › Empresas (EQ1-C
+     da T-0224). O `admin_cliente` deixa de entrar no portal. Até as telas Dados cadastrais, Licenças e Integração existirem no
+     BKO, a resposta do `entrar` do admin traz também a sessão `admin_cliente`. É transitório: "Sair" e o fim da sessão do BKO
+     encerram as duas.
+  4. **Item 4 deste ADR**: o bloqueio por e-mail e o limite por IP valem para o `entrar`, contando **uma** falha quando as duas
+     contas falham. A resposta não revela qual conta existe.
+  5. **Segurança**: `sid` e família de renovação sempre novos (sem fixação); `X-Macuxi-CSRF: 1` exigido; CSP estrita com nonce
+     também em `/login` e `/plataforma/*`; auditoria `sa.login` com a rota nova na `auditoria_plataforma`. O TOTP do backlog
+     volta, quando vier, como 2ª etapa só do destino `plataforma`, no mesmo `/login`.
+  6. **SDK**: `conexao: 'app+portal'` só no core e só em `auth/entrar`.
+- **Consequências**: sem migração e sem mudança na lista de `sa_*`. O Cloudflare Access do host `config.` (mitigação de
+  "Consequências") sai com o corte do host, e o risco "senha do super-admin vazada" fica só com a senha, o bloqueio e a auditoria
+  até o TOTP. Para testar como cliente, o time Macuxi usa outro e-mail.
