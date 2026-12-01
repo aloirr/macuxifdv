@@ -385,6 +385,20 @@ export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo:
   }
   const grupo = grupos.find((g) => g.id === escolhido) ?? grupos[0];
   const divisa = indiceDaDivisa(grupos);
+  // T-0224: a faixa rola até a aba ativa, que fica inteira na tela (sem mexer na rolagem da página)
+  const faixa = useRef<HTMLDivElement>(null);
+  // as abas entram na dependência: os módulos efetivos chegam depois do Core e põem abas antes da ativa (Rotas, Visitas)
+  const abas = grupo?.itens.map((i) => i.href).join(' ');
+  useEffect(() => {
+    const f = faixa.current;
+    const aba = f?.querySelector('[aria-current="page"]');
+    if (!f || !aba) return;
+    const caixa = f.getBoundingClientRect();
+    const a = aba.getBoundingClientRect();
+    const fim = caixa.right - parseFloat(getComputedStyle(f).paddingRight);
+    if (a.right > fim) f.scrollLeft += a.right - fim;
+    else if (a.left < caixa.left) f.scrollLeft -= caixa.left - a.left;
+  }, [ativo, grupo?.id, abas]);
   if (!grupo) return null;
   return (
     <div className="flex items-center gap-2">
@@ -402,7 +416,7 @@ export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo:
           </option>,
         ])}
       </select>
-      <div className="-mr-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pr-4 pb-1">
+      <div ref={faixa} className="-mr-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pr-4 pb-1">
         {grupo.bloqueado ? (
           <span aria-disabled="true" className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-[13px] whitespace-nowrap text-disabled">
             <IconLock size={14} strokeWidth={2.2} className="shrink-0" aria-hidden />

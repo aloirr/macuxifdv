@@ -148,7 +148,7 @@ const PRINTS = fileURLToPath(new URL('../docs/prints/cabecalho-bko', import.meta
 
 for (const v of [
   { largura: 1366, altura: 768, data: 'Segunda, 30 de novembro de 2026 - 15:45', logo: 28 },
-  { largura: 390, altura: 844, data: 'Seg., 30 nov. 2026 - 15:45', logo: 24 },
+  { largura: 390, altura: 844, data: 'Seg., 30 nov. - 15:45', logo: 24 },
 ]) {
   test(`${v.largura} px: cabeçalho de 64 px com logo de ${v.logo} px, data e hora, trilha e o menu do usuário`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: v.largura, height: v.altura }, deviceScaleFactor: 2 });
@@ -163,7 +163,8 @@ for (const v of [
     const logo = await cab.getByRole('img', { name: 'Macuxi Força de Vendas' }).boundingBox();
     expect(logo?.height).toBe(v.logo);
     expect(logo && logo.x <= 12).toBeTruthy();
-    await expect(inicio.getByTestId('cabecalho-bko.data').locator('span:visible')).toHaveText(v.data);
+    // a data pode ter mais de um pedaço visível (T-0224: no celular, o dia encolhe e a hora fica inteira)
+    await expect.poll(() => inicio.getByTestId('cabecalho-bko.data').evaluate((p) => [...p.querySelectorAll('span')].filter((s) => s.offsetWidth > 0).map((s) => s.textContent).join(''))).toBe(v.data);
     await expect(cab.getByRole('navigation', { name: 'Trilha da tela' })).toHaveText('Início');
     await expect(cab.locator('[aria-current="page"]')).toHaveText('Início');
     // o logo e o nome da empresa saíram do menu lateral (e do menu de topo do celular)
@@ -178,7 +179,9 @@ for (const v of [
     const clientes = await abrirNaHoraDaSimulacao(ctx, '/clientes');
     const trilha = clientes.getByTestId('cabecalho-bko').getByRole('navigation', { name: 'Trilha da tela' });
     await expect(trilha).toHaveText('Cadastros›Clientes');
-    await expect(trilha.getByRole('link', { name: 'Cadastros' })).toHaveAttribute('href', '/carteira');
+    // abaixo de 640 px (T-0224) só a tela atual aparece; o grupo continua no HTML, escondido
+    await expect(trilha.getByRole('link', { name: 'Cadastros', includeHidden: true })).toHaveAttribute('href', '/carteira');
+    if (v.largura < 640) await expect(trilha.getByRole('link', { name: 'Cadastros', includeHidden: true })).toBeHidden();
     await expect(trilha.locator('[aria-current="page"]')).toHaveText('Clientes');
     // o menu de topo do celular continua usável abaixo do cabeçalho
     if (v.largura < 768) {

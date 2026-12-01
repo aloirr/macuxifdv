@@ -28,10 +28,11 @@ const GRUPOS: GrupoMenuBko[] = [
 ];
 
 describe('dataHoraDoCabecalho', () => {
-  it('Manaus (UTC−4): longa e curta, hora de 24 h', () => {
+  it('Manaus (UTC−4): longa, dia curto sem o ano (MC-2410) e hora de 24 h', () => {
     expect(dataHoraDoCabecalho(new Date('2026-11-30T19:45:00Z'), 'America/Manaus')).toEqual({
       longa: 'Segunda, 30 de novembro de 2026 - 15:45',
-      curta: 'Seg., 30 nov. 2026 - 15:45',
+      diaCurto: 'Seg., 30 nov.',
+      hora: '15:45',
     });
   });
 
@@ -43,7 +44,7 @@ describe('dataHoraDoCabecalho', () => {
   });
 
   it('meia-noite e cinco é 00:05 (nunca 24:05)', () => {
-    expect(dataHoraDoCabecalho(new Date('2026-11-30T04:05:00Z'), 'America/Manaus').curta).toBe('Seg., 30 nov. 2026 - 00:05');
+    expect(dataHoraDoCabecalho(new Date('2026-11-30T04:05:00Z'), 'America/Manaus').hora).toBe('00:05');
   });
 
   it('fuso inválido, vazio ou ausente cai em America/Manaus', () => {

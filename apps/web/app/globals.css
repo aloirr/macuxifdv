@@ -97,6 +97,25 @@
   input[type='number']::-webkit-inner-spin-button {
     opacity: 0.6;
   }
+
+  /* campo de data no celular (T-0224): todo campo de data, do kit ou cru, cabe na largura do pai; no Safari do iPhone,
+     sem a aparência nativa (largura mínima própria e valor centralizado) */
+  input:is([type='date'], [type='month'], [type='time'], [type='datetime-local']) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    input:is([type='date'], [type='month'], [type='time'], [type='datetime-local']) {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+  }
+
+  ::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.5em;
+  }
 }
 
 /* ---------- rodapé fixo da página (T-0213; docs/design/componentes.md §5.7, `RodapeFixo` do kit) ----------
