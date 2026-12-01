@@ -2,8 +2,8 @@
  * Kit do cadastro do BKO (T-0213 e T-0224 itens 4, 14 e P4b; docs/design/componentes.md §5.7 e §5.7.1; manual da marca
  * §4.2 e §4.3) medido no Chrome, a 1366 e a 390 px, sobre a página mínima de `pagina.ts` (sem shell, sem API). Critérios:
  * janela 640/960, tela cheia a 390, foco preso, Esc/X com "Descartar as alterações?", foco de volta ao "Editar", rodapé fixo
- * sem cobrir a última linha, coluna "Ações" (o "Ações ▾" em toda linha com outra ação, na mesma posição e presa à direita;
- * "Editar" escrito ao lado só a partir de 768 px e 1º item do menu; sozinho, escrito em toda largura), 1ª coluna presa,
+ * sem cobrir a última linha, coluna "Ações" (o "Ações ▾" em toda linha, na mesma posição e presa à direita; "Editar"
+ * escrito ao lado só a partir de 768 px e com outra ação, e 1º item do menu; sozinho, só no menu), 1ª coluna presa,
  * "Abrir" do `aoAbrir`, sem resumo embaixo do nome, "Ações ▾" pelo teclado, P4b no rodapé, alvo ≥ 44 px a 390, aba ativa
  * com 3 px, ConfirmarExclusao com a ação à esquerda, aviso de salvo sem sombra e acima do rodapé.
  *
@@ -150,28 +150,34 @@ test.describe('T-0213 — kit do cadastro', () => {
     });
   }
 
-  test('coluna "Ações": "Ações ▾" em toda linha com outra ação, na mesma posição; "Editar" ao lado só a partir de 768 px (1 ação, sem Editar, só Editar, nome longo)', async ({ page }) => {
-    const comMenu = ['t1', 't2', 't3', 't4', 't40'];
+  test('coluna "Ações": "Ações ▾" em toda linha, na mesma posição; "Editar" ao lado só a partir de 768 px e só com outra ação (1 ação, sem Editar, só Editar, nome longo)', async ({ page }) => {
+    const comMenu = ['t1', 't2', 't3', 't4', 't5', 't40'];
     for (const tela of ['largo', 'estreito'] as const) {
       await abrirPagina(page, tela);
       await expect(page.locator('th[data-coluna="acoes"]')).toHaveText('Ações');
-      // "Ações ▾" em toda linha com outra ação, inclusive com 1 só (t2) e sem "Editar" (t3); nunca na linha só com "Editar" (t5)
+      // "Ações ▾" em toda linha, inclusive com 1 só outra ação (t2), sem "Editar" (t3) e só com "Editar" (t5; decisão 13)
       const acoes = await Promise.all(comMenu.map((k) => caixa(page.getByTestId(`tabela.acoes.${k}`))));
       for (const a of acoes) expect(a.x, `${tela}: "Ações ▾" fora do lugar`).toBeCloseTo(acoes[0]!.x, 0);
-      await expect(page.getByTestId('tabela.acoes.t5')).toHaveCount(0);
       await expect(page.getByTestId('editar.t3')).toHaveCount(0);
-      // sem outras ações, "Editar" escrito em toda largura, sem menu
-      await expect(page.getByTestId('editar.t5')).toBeVisible();
-      expect(await page.getByTestId('editar.t5').getAttribute('aria-haspopup')).toBeNull();
+      // só com "Editar" (t5): nada escrito ao lado; o "Editar" é o item único do "Ações ▾" e abre a janela
+      await expect(page.getByTestId('editar.t5')).toHaveCount(0);
+      await expect(page.getByTestId('editar.t5.menu')).toHaveCount(0);
+      await page.getByTestId('tabela.acoes.t5').click();
+      const itens = page.getByRole('menu').getByRole('menuitem');
+      await expect(itens).toHaveCount(1);
+      await expect(itens.first()).toHaveText('Editar');
+      await page.getByTestId('editar.t5').click();
+      await expect(janela(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(janela(page)).toHaveCount(0);
       if (tela === 'largo') {
-        const editar = await Promise.all(['t1', 't2', 't4', 't5', 't40'].map((k) => caixa(page.getByTestId(`editar.${k}`))));
+        const editar = await Promise.all(['t1', 't2', 't4', 't40'].map((k) => caixa(page.getByTestId(`editar.${k}`))));
         for (const e of editar) expect(e.x).toBeCloseTo(editar[0]!.x, 0);
         // escrito ao lado do "Ações ▾", na mesma altura
         expect(editar[0]!.x + editar[0]!.width).toBeLessThanOrEqual(acoes[0]!.x);
         expect(editar[0]!.y + editar[0]!.height / 2).toBeCloseTo(acoes[0]!.y + acoes[0]!.height / 2, 0);
       } else {
         for (const k of ['t1', 't2', 't4', 't40']) await expect(page.getByTestId(`editar.${k}`)).toBeHidden();
-        expect((await caixa(page.getByTestId('editar.t5'))).x).toBeCloseTo(acoes[0]!.x, 0);
       }
       // sem resumo embaixo do nome (decisão 1 do item 4): o CNPJ aparece uma vez só, na coluna dele
       const linha = (await page.getByTestId('linha.t1').innerText()).split('12.345.678/0001-00');
@@ -316,7 +322,7 @@ test.describe('T-0213 — kit do cadastro', () => {
     const medir = async (nome: string, l: Locator) => {
       alturas[nome] = Math.round((await caixa(l)).height);
     };
-    await medir('Editar sozinho (linha)', page.getByTestId('editar.t5'));
+    await medir('Ações ▾ só com Editar (linha)', page.getByTestId('tabela.acoes.t5'));
     await medir('Ações ▾ (linha)', page.getByTestId('tabela.acoes.t1'));
     await medir('Ações ▾ com 1 outra ação (linha)', page.getByTestId('tabela.acoes.t2'));
     await medir('+ Novo', page.getByTestId('cadastro.rodape.novo'));
