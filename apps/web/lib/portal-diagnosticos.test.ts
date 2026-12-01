@@ -5,7 +5,7 @@
 import { DiagnosticoDetalheSchema, DiagnosticoFiltroSchema } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { itemAtivoDoMenu, MENU_TIME_MACUXI } from '@/components/portal/base';
+import { itemAtivoDaPlataforma, MENU_PLATAFORMA } from '@/lib/portal-plataforma';
 import { ErroPortal } from './portal-api';
 import {
   caminhoDoDiagnostico,
@@ -201,15 +201,15 @@ describe('detalhe', () => {
   });
 });
 
-describe('cabeçalho do portal', () => {
+describe('menu do portal (Plataforma)', () => {
   it('Empresas e Diagnósticos; o item ativo pelo caminho, com ou sem o prefixo /config', () => {
-    expect(MENU_TIME_MACUXI.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga']);
-    expect(itemAtivoDoMenu('/diagnosticos')).toBe('/config/diagnosticos');
-    expect(itemAtivoDoMenu(`/config/diagnosticos/${ID}`)).toBe('/config/diagnosticos');
-    expect(itemAtivoDoMenu('/empresas/nova')).toBe('/config/empresas');
-    expect(itemAtivoDoMenu('/config/empresas/nova')).toBe('/config/empresas');
-    expect(itemAtivoDoMenu('/entrar')).toBeNull();
-    expect(itemAtivoDoMenu('/config/entrar')).toBeNull();
+    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga', 'Comunicados']);
+    expect(itemAtivoDaPlataforma('/diagnosticos')).toBe('/config/diagnosticos');
+    expect(itemAtivoDaPlataforma(`/config/diagnosticos/${ID}`)).toBe('/config/diagnosticos');
+    expect(itemAtivoDaPlataforma('/empresas/nova')).toBe('/config/empresas');
+    expect(itemAtivoDaPlataforma('/config/empresas/nova')).toBe('/config/empresas');
+    expect(itemAtivoDaPlataforma('/entrar')).toBeNull();
+    expect(itemAtivoDaPlataforma('/config/entrar')).toBeNull();
   });
 });
 

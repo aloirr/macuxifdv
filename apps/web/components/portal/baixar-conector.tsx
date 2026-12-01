@@ -1,11 +1,10 @@
 'use client';
 
 /**
- * `BaixarPacote`: download por link temporário no portal, o Conector na aba Integração (T-0098). Os APKs do Macuxi Campo e do
- * Macuxi Gestão (T-0190) usam o mesmo `useLinkDoPacote` no cartão "Apps" da aba Empresa (`cartao-apps.tsx`).
+ * `BaixarPacote`: download por link temporário no portal, o Conector na aba Integração (T-0098).
  * Cada clique gera um link na API (presign de bucket privado, auditado) e mostra o link real para o operador clicar (gesto dele: o
  * navegador não bloqueia como pop-up), com a versão do pacote e até quando o link vale. Sem a rota neste servidor (ou sem pacote
- * publicado), fica o "em breve"; app sem licença na empresa (403 `APP_SEM_LICENCA`) vira uma linha no lugar do botão.
+ * publicado), fica o "em breve" no lugar do botão.
  * testIDs: `<produto.testId>`, `-gerar` e `-link`.
  */
 import { Button, formatTime, IconDownload, useToast } from '@macuxi/ui/web';
@@ -15,10 +14,9 @@ import { falhaDoDownload, textoDaValidade, textoDoPacote, type LinkDownloadConec
 import { chamarPortal } from '@/lib/portal-api';
 
 /**
- * Gera o link de um produto (um clique = um link novo; o anterior some). `linha`: o "em breve" ou o "sem licença", no lugar do
- * botão. Usado pelo `BaixarPacote` (Conector) e pelo cartão "Apps" (`cartao-apps.tsx`).
+ * Gera o link de um produto (um clique = um link novo; o anterior some). `linha`: o "em breve", no lugar do botão.
  */
-export function useLinkDoPacote(produto: ProdutoDownload, tenant: string, inicial: LinkDownloadConector | null = null) {
+function useLinkDoPacote(produto: ProdutoDownload, tenant: string, inicial: LinkDownloadConector | null = null) {
   const toast = useToast();
   const [link, setLink] = useState<LinkDownloadConector | null>(inicial);
   const [linha, setLinha] = useState<string | null>(null);
@@ -34,7 +32,6 @@ export function useLinkDoPacote(produto: ProdutoDownload, tenant: string, inicia
     } catch (e) {
       const f = falhaDoDownload(e, produto);
       if (f.tipo === 'em-breve') setLinha(textos.emBreve);
-      else if (f.tipo === 'sem-licenca') setLinha(textos.semLicenca ?? textos.semAcesso);
       else toast(f.tipo === 'aviso' ? 'warning' : 'danger', f.texto);
     } finally {
       setGerando(false);
