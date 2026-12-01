@@ -385,7 +385,7 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
   - **Onde vale:** nos itens do pedido e do orçamento, e no preço do Catálogo aberto pela ficha do cliente, que sai no prazo padrão dele (a primeira forma aceita e o primeiro prazo ativo dela, RN-VEN-24/25). Sem cliente, ou com cliente sem prazo padrão, a tabela pura.
   - **Sobre a tabela ajustada:** desconto, alçada, preço mínimo (RN-VEN-11) e crédito. O ajuste do prazo não é desconto do vendedor e não conta na alçada, salvo o desconto refeito na troca de prazo (RN-VEN-44).
   - **Preço congelado do orçamento** (RN-VEN-18): já está gravado ajustado e nunca ajusta de novo; na troca de prazo vale a RN-VEN-44.
-  - **O % não aparece:** nem nos totais, nem na lista de prazos (RN-VEN-24), nem no PDF. Ao ERP, os preços vão já ajustados.
+  - **O % não aparece:** nem nos totais, nem na lista de prazos (RN-VEN-24), nem no PDF. Ao ERP, os preços vão já ajustados. **Exceção:** a lista de pedidos do BKO mostra o % e o R$ do prazo como "Financ." (RN-VEN-50).
   *(Alexandre, R-20261115-111000 e R-20261115-121000; proposta aprovada em R-20261115-123000, `docs/modulos/vendedor/prazo-desconto-acrescimo.md` no SHA 454ee68, §1 a §4; v1.0.14, migração 0082.)*
 - **RN-VEN-44 Troca de prazo** O item guarda o **preço final** em centavos. Trocar o prazo no pedido ou no orçamento com itens mantém esse preço final; mudam a tabela e o desconto:
   - **Tabela:** a tabela original do produto ajustada pelo % do prazo novo (RN-VEN-43). Trocar o prazo e voltar devolve a mesma tabela.
@@ -407,6 +407,14 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
   - Tocar em Orçamentos ou Pedidos filtra a lista; Total não navega. Sem documento no período e sem busca, os cards não aparecem.
   - No Gestão, os cards somam a equipe ou o vendedor escolhido no filtro (D6).
   *(T-0170, desenho `docs/desenho/inicio-frase-avatar-pedidos.md` §4, D5 e D6 aprovadas. O desenho a numerou como RN-VEN-43; o número passou a RN-VEN-47 porque a RN-VEN-43 é a da tabela ajustada pelo prazo, R-20261117-201110, ponto 3.)*
+- **RN-VEN-50 Composição do pedido na lista do BKO** Cada pedido mostra, em centavos e sem o frete (RN-VEN-16): **Vlr. tabela** + **Financ.** − **Desc.** + **Acrésc.** = **Total**, que fecha exato.
+  - **Vlr. tabela:** soma das linhas pela tabela cheia da medida (com a faixa da RN-VEN-23), **antes** do % do prazo.
+  - **Financ.:** a tabela ajustada pelo prazo (RN-VEN-43) menos o Vlr. tabela, com sinal. O % é o do retrato do pedido (RN-VEN-45), não uma conta.
+  - **Desc. e Acrésc.:** soma, por linha, do que o preço final ficou abaixo ou acima da tabela ajustada, mais o desconto ou o acréscimo do pedido (RN-VEN-02). Os dois podem vir no mesmo pedido.
+  - **Desc. % e Acrésc. %:** sobre a tabela ajustada (Vlr. tabela + Financ.), a mesma base do desconto efetivo e da alçada (RN-VEN-03 e RN-VEN-10); 2 casas, meia para cima, calculados dos centavos.
+  - **Pedido antigo**, sem as colunas gravadas: a composição sai do próprio pedido; o Total fecha sempre, e Vlr. tabela e Financ. podem diferir alguns centavos do real.
+  - Ordem das colunas: Filial | Número | Data | Cód. cliente | Cliente | Cód. vendedor | Vendedor | Vlr. tabela | Financ. % | Financ. R$ | Desc. % | Desc. R$ | Acrésc. % | Acrésc. R$ | Total | Condição | Situação | Ações.
+  *(Dono do produto, 30/11/2026 ~20h: "Coloca também os percentuais aí nessa tabela. Percentual de desconto, então o de acréscimo. E o do financeiro também, além dos valores."; aprovado em 01/12/2026 ~06h45, "P9 aprovado". T-0224 item 9; desenho `docs/desenho/T-0224.md`, D9.2 e D9.8. Equivalente da RN-PED-10 do ERP. RN-VEN-48 e RN-VEN-49 já estão em uso no código e ficam de fora deste número.)*
 - **Cancelamento depois do envio ao ERP**: a partir do status 'enviado', o pedido não pode ser cancelado no Macuxi (UI e API respondem 422 com o código da regra e a mensagem "Pedido já enviado ao ERP — cancele no ERP"); o cancelamento é feito no ERP e chega pelo retorno do Hub como status 'cancelado'.
 
 ## 5. Promotor (trade marketing)
