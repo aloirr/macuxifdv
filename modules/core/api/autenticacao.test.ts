@@ -162,6 +162,20 @@ describe('RF-CORE-01: bloqueio por tentativas', () => {
     expect((await falha(login())).status).toBe(423);
   });
 
+  it('RN-CORE-85: quem está sem acesso é recusado como o inativo (mesma resposta), só com a senha certa; a senha errada segue 401', async () => {
+    e.usuarios.get('u-vend')!.acessa_sistema = false;
+    const sem = await falha(login());
+    expect(sem.status).toBe(423);
+    expect(sem.codigo).toBe(CODIGOS_AUTH.bloqueado);
+    e.usuarios.get('u-vend')!.ativo = false;
+    const inativo = await falha(login());
+    expect([sem.status, sem.codigo, sem.message]).toEqual([inativo.status, inativo.codigo, inativo.message]);
+    expect((await falha(login({ senha: 'errada' }))).status).toBe(401);
+    e.usuarios.get('u-vend')!.ativo = true;
+    e.usuarios.get('u-vend')!.acessa_sistema = true;
+    expect(SessaoRespostaSchema.parse(await login()).usuario.perfil).toBe('vendedor');
+  });
+
   it('RF-CORE-01: aparelho bloqueado remotamente não entra, mesmo com a senha certa', async () => {
     const d = '5d000000-0000-4000-8000-000000000001';
     await login({ dispositivo_id: d });
@@ -246,6 +260,13 @@ describe('RF-CORE-01: autenticar (token → usuário, a cada requisição)', () 
     e.usuarios.get('u-vend')!.bloqueado_em = null;
     e.usuarios.get('u-vend')!.ativo = false;
     expect(await auth.autenticar(cab(s.access_token), banco, t0)).toBeNull();
+  });
+
+  it('RN-CORE-85: tirar o acesso derruba o token na próxima requisição e o refresh não renova', async () => {
+    const s = await login();
+    e.usuarios.get('u-vend')!.acessa_sistema = false;
+    expect(await auth.autenticar(cab(s.access_token), banco, t0)).toBeNull();
+    expect((await falha(auth.refresh(contextoPublico({ refresh_token: s.refresh_token }, banco, relogio)))).status).toBe(401);
   });
 
   it('RF-CORE-01: sem MACUXI_JWT_SEGREDO ninguém autentica (falha fechada)', async () => {

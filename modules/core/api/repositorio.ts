@@ -39,12 +39,16 @@ export interface UsuarioLogin {
   senha_temporaria_expira_em: Date | null;
   senha_temporaria_criada_em: Date | null;
   sessao_versao: number;
+  /** T-0214 (RN-CORE-85): sem acesso = recusado como o inativo. Ausente (dublê antigo) = com acesso. */
+  acessa_sistema?: boolean;
 }
 
 export interface UsuarioAtual {
   id: string;
   perfil: Perfil;
   ativo: boolean;
+  /** T-0214 (RN-CORE-85): ausente = com acesso. */
+  acessa_sistema?: boolean;
   bloqueado_em: Date | null;
   /** T-0094: o token só vale com esta versão (claim `sv`). */
   sessao_versao: number;
@@ -143,7 +147,7 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
     async usuarioPorEmail(email, opcoes) {
       const r = await db.query<Record<string, unknown>>(
         `select id, nome, nome_curto, email, perfil, senha_hash, ativo, bloqueado_em, bloqueio_ate, tentativas_falhas, ultimo_login_em,
-                trocar_senha, senha_expira_em, senha_temporaria_hash, senha_temporaria_expira_em, senha_temporaria_criada_em, sessao_versao
+                trocar_senha, senha_expira_em, senha_temporaria_hash, senha_temporaria_expira_em, senha_temporaria_criada_em, sessao_versao, acessa_sistema
            from core.usuario
           where lower(email) = lower($1) and deleted_at is null${opcoes?.travar ? '\n            for update' : ''}`,
         [email],
@@ -168,12 +172,13 @@ export function repositorioTenantSql(db: ClienteBanco): RepositorioTenant {
         senha_temporaria_expira_em: data(l.senha_temporaria_expira_em),
         senha_temporaria_criada_em: data(l.senha_temporaria_criada_em),
         sessao_versao: Number(l.sessao_versao ?? 0),
+        acessa_sistema: l.acessa_sistema !== false,
       };
     },
     async usuarioAtual(id) {
-      const r = await db.query<Record<string, unknown>>('select id, perfil, ativo, bloqueado_em, sessao_versao, (filial_cadastro_id is null) as sem_filial from core.usuario where id = $1 and deleted_at is null', [id]);
+      const r = await db.query<Record<string, unknown>>('select id, perfil, ativo, acessa_sistema, bloqueado_em, sessao_versao, (filial_cadastro_id is null) as sem_filial from core.usuario where id = $1 and deleted_at is null', [id]);
       const l = r.rows[0];
-      return l ? { id: String(l.id), perfil: l.perfil as Perfil, ativo: Boolean(l.ativo), bloqueado_em: data(l.bloqueado_em), sessao_versao: Number(l.sessao_versao ?? 0), sem_filial: l.sem_filial === true } : null;
+      return l ? { id: String(l.id), perfil: l.perfil as Perfil, ativo: Boolean(l.ativo), acessa_sistema: l.acessa_sistema !== false, bloqueado_em: data(l.bloqueado_em), sessao_versao: Number(l.sessao_versao ?? 0), sem_filial: l.sem_filial === true } : null;
     },
     async gravarTentativas(usuarioId, falhas, bloqueioAte) {
       await db.query('update core.usuario set tentativas_falhas = $2, bloqueio_ate = $3 where id = $1', [usuarioId, falhas, bloqueioAte]);

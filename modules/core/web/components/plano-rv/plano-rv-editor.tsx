@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Notice, Panel, td, tdNum, th, thNum, TableScroll, rotuloDoPerfil } from '@macuxi/ui/web';
+import { Badge, Button, JanelaCadastro, Notice, td, tdNum, th, thNum, TableScroll, rotuloDoPerfil } from '@macuxi/ui/web';
 import { formatBRL } from '@macuxi/comum';
 import type { PlanoRvPut } from '../../../contracts';
 import { INDICADORES_RV } from '../../../contracts';
@@ -23,11 +23,10 @@ import {
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 const CAMPO_CURTO = `${CLASSE_CAMPO_BKO} w-[96px] text-right`;
 
-function Rotulado({ rotulo, children, ajuda }: { rotulo: string; children: React.ReactNode; ajuda?: string }) {
+function Rotulado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1 text-[15px] font-semibold text-ink">
       {rotulo}
-      {ajuda && <span className="text-[13px] font-normal text-ink-2">{ajuda}</span>}
       {children}
     </label>
   );
@@ -78,8 +77,8 @@ function RegraEditor({ regra, onChange }: { regra: FormRegra; onChange: (r: Form
                         <input className={CAMPO_CURTO} inputMode="numeric" value={f.pagamento} onChange={(e) => mudarFaixa(i, { pagamento: e.target.value.replace(/\D/g, '') })} />
                       </Rotulado>
                     )}
-                    <Button onClick={() => onChange({ ...regra, faixas: regra.faixas.filter((_, j) => j !== i) })} disabled={regra.faixas.length <= 1} aria-label={`Remover a faixa ${i + 1} de ${ROTULO_INDICADOR_RV[id]}`} style={{ minHeight: 44 }}>
-                      Remover
+                    <Button onClick={() => onChange({ ...regra, faixas: regra.faixas.filter((_, j) => j !== i) })} disabled={regra.faixas.length <= 1} aria-label={`Excluir a faixa ${i + 1} de ${ROTULO_INDICADOR_RV[id]}`} style={{ minHeight: 44 }}>
+                      Excluir
                     </Button>
                   </div>
                 ))}
@@ -106,16 +105,17 @@ function Simulador({ corpo, motivo, ating, setAting }: { corpo: PlanoRvPut | nul
   const plano = useMemo(() => (corpo ? { id: 'simulado', ...corpo } : null), [corpo]);
   if (!plano) {
     return (
-      <Panel title="Simulador">
+      <section className="flex flex-col gap-3">
+        <h3 className="m-0 text-[15px] font-semibold text-ink">Simulador</h3>
         <Notice tone="info">{`Complete o plano para simular${motivo ? `: ${motivo}` : '.'}`}</Notice>
-      </Panel>
+      </section>
     );
   }
   const r = simularRv(plano, ating);
   return (
-    <Panel title="Simulador">
-      <div className="flex flex-col gap-3" data-testid="plano-rv.simulador">
-        <p className="m-0 text-[13px] text-ink-2">Digite o atingimento de cada indicador, em %, para ver quanto o plano pagaria no mês fechado. Indicador em branco conta como sem meta.</p>
+    <section className="flex flex-col gap-3" data-testid="plano-rv.simulador">
+      <h3 className="m-0 text-[15px] font-semibold text-ink">Simulador</h3>
+      <div className="flex flex-col gap-3">
         <TableScroll minWidth={560}>
           <table className="w-full border-collapse text-[13px]">
             <thead>
@@ -157,19 +157,19 @@ function Simulador({ corpo, motivo, ating, setAting }: { corpo: PlanoRvPut | nul
           {r.bloqueada && ' (gatilho não atingido: a RV zera)'}
         </p>
       </div>
-    </Panel>
+    </section>
   );
 }
 
 /**
- * Formulário do plano e da vigência (RN-CORE-30). A validação é a do domain (a API repete). Sem escrita aqui: `aoSalvar` recebe o
- * corpo pronto do PUT. `somenteLeitura` mostra o plano de mês fechado sem permitir alterar (a mudança vira versão nova).
- * testIDs: `plano-rv.editor` · `plano-rv.nome` · `plano-rv.vigencia` · `plano-rv.valor` · `plano-rv.<indicador>.*` · `plano-rv.salvar`.
+ * Janela do plano e da vigência (RN-CORE-30; T-0213): `JanelaCadastro` grande, sem abas (os dados do plano juntam-se à lista de
+ * indicadores). A validação é a do domain (a API repete). Sem escrita aqui: `aoSalvar` recebe o corpo pronto do PUT.
+ * `motivoLeitura` abre o plano só para consulta (mês fechado: a mudança vira plano novo por Duplicar).
+ * testIDs: `plano-rv.editor` · `plano-rv.nome` · `plano-rv.vigencia` · `plano-rv.valor` · `plano-rv.<indicador>.*` · `plano-rv.salvar` · `plano-rv.cancelar`.
  */
 export function PlanoRvEditor({
   inicial,
   titulo,
-  ajudaTitulo,
   aoSalvar,
   aoCancelar,
   salvando,
@@ -179,8 +179,8 @@ export function PlanoRvEditor({
 }: {
   inicial: FormPlano;
   titulo: string;
-  ajudaTitulo?: string;
   aoSalvar: (c: PlanoRvPut) => void;
+  /** Cancelar, X, Esc e "Descartar": a página fecha a janela (a janela já perguntou se havia alteração). */
   aoCancelar: () => void;
   salvando: boolean;
   erroApi: string | null;
@@ -192,8 +192,7 @@ export function PlanoRvEditor({
   const [form, setForm] = useState<FormPlano>(inicial);
   const [erros, setErros] = useState<string[]>([]);
   const [ating, setAting] = useState<Ating>({});
-  const raiz = useRef<HTMLDivElement>(null);
-  const nome = useRef<HTMLInputElement>(null);
+  const corpo = useRef<HTMLDivElement>(null);
   const aviso = useRef<HTMLDivElement>(null);
   const lock = Boolean(motivoLeitura);
   const validacao = corpoDoFormulario(form);
@@ -209,11 +208,9 @@ export function PlanoRvEditor({
     aoMudarSujo?.(sujo);
     return () => aoMudarSujo?.(false);
   }, [sujo]);
-  // ao abrir: rola até o editor e leva o foco ao primeiro campo (ou ao próprio editor, no modo consulta)
+  // somente leitura: os campos estão desligados, o foco inicial vai para o X da janela
   useEffect(() => {
-    const menos = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    raiz.current?.scrollIntoView?.({ block: 'start', behavior: menos ? 'auto' : 'smooth' });
-    (lock ? raiz.current : nome.current)?.focus({ preventScroll: true });
+    if (lock) corpo.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-fechar]')?.focus({ preventScroll: true });
   }, [lock]);
   // ao falhar (digitação ou API), o foco vai para o aviso
   const mensagens = erros.length > 0 ? erros : erroApi ? erroApi.split('\n').filter(Boolean) : [];
@@ -221,34 +218,44 @@ export function PlanoRvEditor({
     if (mensagens.length > 0) aviso.current?.focus();
   }, [erros, erroApi]);
   return (
-    <div ref={raiz} tabIndex={-1} className="flex flex-col gap-5 outline-none" data-testid="plano-rv.editor">
-      <Panel title={titulo}>
-        <fieldset disabled={lock} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-          {ajudaTitulo && <p className="m-0 text-[13px] text-ink-2">{ajudaTitulo}</p>}
-          {motivoLeitura === 'fechado' && <Notice tone="info">Este plano já valeu para um mês fechado e não pode mudar. Para alterar, crie uma versão nova com início no mês aberto.</Notice>}
-          {motivoLeitura === 'permissao' && <Notice tone="info">Você pode consultar este plano. Quem altera é o analista ou o administrador.</Notice>}
-          <h3 className="m-0 text-[15px] font-semibold text-ink">Dados do plano</h3>
-          <div className="flex flex-wrap gap-6">
+    <JanelaCadastro
+      open
+      titulo={titulo}
+      tamanho="grande"
+      aoSalvar={salvar}
+      onClose={aoCancelar}
+      alterado={sujo}
+      salvando={salvando}
+      somenteLeitura={lock}
+      testId="plano-rv"
+    >
+      <div ref={corpo} className="flex flex-col gap-5" data-testid="plano-rv.editor">
+        <fieldset disabled={lock} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+          {motivoLeitura === 'fechado' && <Notice tone="info">Plano em uso: só leitura. Para mudar, use Duplicar.</Notice>}
+          {motivoLeitura === 'permissao' && <Notice tone="info">Seu perfil só consulta planos.</Notice>}
+          <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
             <Rotulado rotulo="Nome do plano">
-              <input ref={nome} className={`${CLASSE_CAMPO_BKO} w-[280px]`} maxLength={80} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} data-testid="plano-rv.nome" />
+              <input className={`${CLASSE_CAMPO_BKO} w-full`} maxLength={80} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} data-testid="plano-rv.nome" />
             </Rotulado>
-            <Rotulado rotulo="Vale a partir de" ajuda="Vale até o mês anterior ao início do próximo plano.">
-              <input type="month" className={`${CLASSE_CAMPO_BKO} w-[180px]`} value={form.vigencia_inicio} onChange={(e) => mudar({ vigencia_inicio: e.target.value })} data-testid="plano-rv.vigencia" />
+            <Rotulado rotulo="Vale a partir de">
+              <input type="month" className={`${CLASSE_CAMPO_BKO} w-full`} value={form.vigencia_inicio} onChange={(e) => mudar({ vigencia_inicio: e.target.value })} data-testid="plano-rv.vigencia" />
             </Rotulado>
-            <Rotulado rotulo="Valor da RV com 100% em tudo (R$)" ajuda="Cada indicador paga a parte do seu peso. Faixas acima de 100% pagam mais que este valor.">
-              <input className={`${CLASSE_CAMPO_BKO} w-[180px] text-right`} inputMode="decimal" placeholder="2.000,00" value={form.valor_maximo} onChange={(e) => mudar({ valor_maximo: e.target.value.replace(/[^\d,.]/g, '') })} data-testid="plano-rv.valor" />
+            <div className="flex flex-col gap-1">
+              <span className="text-[15px] font-semibold text-ink">Vale para</span>
+              <div className="flex flex-wrap items-center gap-5">
+                {(['vendedor', 'promotor'] as const).map((p) => (
+                  <label key={p} className="flex min-h-[44px] items-center gap-2 text-[15px] text-ink">
+                    <input type="checkbox" className="h-5 w-5" checked={form.perfis[p]} onChange={(e) => mudar({ perfis: { ...form.perfis, [p]: e.target.checked } })} data-testid={`plano-rv.perfil.${p}`} />
+                    {rotuloDoPerfil(p)}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <Rotulado rotulo="Valor da RV com 100% (R$)">
+              <input className={`${CLASSE_CAMPO_BKO} w-full text-right`} inputMode="decimal" placeholder="2.000,00" value={form.valor_maximo} onChange={(e) => mudar({ valor_maximo: e.target.value.replace(/[^\d,.]/g, '') })} data-testid="plano-rv.valor" />
             </Rotulado>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <span className="text-[15px] font-semibold text-ink">Vale para</span>
-            {(['vendedor', 'promotor'] as const).map((p) => (
-              <label key={p} className="flex min-h-[44px] items-center gap-2 text-[15px] text-ink">
-                <input type="checkbox" className="h-5 w-5" checked={form.perfis[p]} onChange={(e) => mudar({ perfis: { ...form.perfis, [p]: e.target.checked } })} data-testid={`plano-rv.perfil.${p}`} />
-                {rotuloDoPerfil(p)}
-              </label>
-            ))}
-          </div>
-          <h3 className="m-0 text-[15px] font-semibold text-ink">Indicadores, pesos e faixas</h3>
+          <h3 className="m-0 text-[15px] font-semibold text-ink">Indicadores</h3>
           <div className="flex flex-col gap-3">
             {INDICADORES_RV.map((ind) => {
               const regra = form.regras.find((r) => r.indicador === ind)!;
@@ -274,18 +281,8 @@ export function PlanoRvEditor({
             </div>
           )}
         </fieldset>
-        <div className="mt-4 flex flex-wrap gap-3">
-          {!lock && (
-            <Button variant="primary" onClick={salvar} disabled={salvando} style={{ minHeight: 44 }} data-testid="plano-rv.salvar">
-              {salvando ? 'Salvando…' : 'Salvar plano'}
-            </Button>
-          )}
-          <Button onClick={aoCancelar} style={{ minHeight: 44 }} data-testid="plano-rv.cancelar">
-            {lock ? 'Fechar' : 'Cancelar'}
-          </Button>
-        </div>
-      </Panel>
-      <Simulador corpo={validacao.ok ? validacao.corpo : null} motivo={validacao.ok ? null : (validacao.erros[0] ?? null)} ating={ating} setAting={setAting} />
-    </div>
+        <Simulador corpo={validacao.ok ? validacao.corpo : null} motivo={validacao.ok ? null : (validacao.erros[0] ?? null)} ating={ating} setAting={setAting} />
+      </div>
+    </JanelaCadastro>
   );
 }

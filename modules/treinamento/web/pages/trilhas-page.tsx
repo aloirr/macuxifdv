@@ -4,26 +4,29 @@ import { formatPct } from '@macuxi/comum';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import {
+  Abas,
   type AcaoDoMenu,
   Badge,
   Bar,
   Button,
-  cx,
   CampoBusca,
+  ConfirmarExclusao,
   type ColunaDaTabela,
   Dialog,
   ErrorBlock,
   EstadoVazio,
   FilterBar,
   formatDateTime,
-  IconPlus,
+  idDoPainel,
   KpiCard,
   KpiGrid,
+  ListaCadastro,
   LoadingBlock,
-  MenuAcoes,
   monthLabel,
   Notice,
   PageHeader,
+  PainelAba,
+  RodapeCadastro,
   rotuloDoPerfil,
   SelectField,
   TabelaDados,
@@ -31,16 +34,17 @@ import {
   useToast,
   type BadgeTone,
 } from '@macuxi/ui/web';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { AdesaoResposta, BkoTrilhaResumo, PessoasResposta } from '../../contracts';
 import { pessoasParaCsv, ROTULO_STATUS, trilhasParaCsv } from '../lib/csv';
 import { abaVisivel, mesDoFiltro, type Aba, type FiltrosTrilhas } from '../lib/filtros-url';
 import { useAdesao, useFusoDoBko, useMudarStatus, usePessoas, useTrilhasBko } from '../lib/queries';
-import { hrefEditarTrilha } from '../lib/rotas';
+import { alvoDaUrl } from '../lib/rotas';
 import { useFiltrosNaUrl } from '../lib/use-filtros';
+import { type AlvoDaJanela, TrilhaJanela } from './trilha-janela';
 
 const ROTULO_ABA: Record<Aba, string> = { adesao: 'Adesão', pessoas: 'Pessoas', trilhas: 'Trilhas' };
+const ID_BASE_ABAS = 'treinamento';
 const TOM_STATUS: Record<string, BadgeTone> = { rascunho: 'neutral', publicada: 'success', arquivada: 'warning' };
 const pctOuTraco = (n: number | null) => (n === null ? '—' : formatPct(n, 0));
 const dataBr = (iso: string) => iso.split('-').reverse().join('/');
@@ -49,17 +53,16 @@ const baixarCsv = (conteudo: string, arquivo: string) => downloadBlob(new Blob([
 /**
  * Trilhas do Treinamento no BKO: painel de adesão (RF-TRE-05; supervisor, gerente, analista, admin, no escopo do perfil),
  * notas por pessoa e o cadastro de trilhas (RF-TRE-01; analista e admin). Cada aba aparece só para quem pode (usePode);
- * a API revalida licença, perfil e escopo. Filtros na URL. Revisão do BKO: cabeçalho sem subtítulo, "⋯" da página,
- * contagem nas abas, tabelas sem rolagem lateral (§P1 a §P7).
+ * a API revalida licença, perfil e escopo. Filtros na URL. Padrão de cadastro do BKO (T-0213): lista primeiro, "Editar",
+ * "+ Novo" e "Duplicar" abrem a janela grande (`TrilhaJanela`), ações da página no rodapé fixo, selo só na exceção.
  */
 export function TrilhasPage() {
-  const router = useRouter();
   const [f, mudar] = useFiltrosNaUrl();
   const podeTrilhas = usePode('trilha.editar');
   const permitidas: Record<Aba, boolean> = { adesao: usePode('adesao.ver'), pessoas: usePode('notas.ver'), trilhas: podeTrilhas };
   const aba = abaVisivel(f.aba, permitidas);
   const tz = useFusoDoBko();
-  // as consultas ficam aqui para a contagem das abas e o "⋯" da página (a mesma chave: o React Query não repete a chamada)
+  // as consultas ficam aqui para a contagem das abas e o "Atualizar" da página (a mesma chave: o React Query não repete a chamada)
   const adesao = useAdesao(f, aba === 'adesao');
   const pessoas = usePessoas(f, permitidas.pessoas);
   const trilhas = useTrilhasBko(f, permitidas.trilhas);
@@ -72,7 +75,7 @@ export function TrilhasPage() {
   const acoes: AcaoDoMenu[] = [];
   if (aba === 'trilhas') acoes.push({ id: 'csv', rotulo: 'Exportar CSV', desligada: nTrilhas === 0, testId: 'treinamento.exportar-trilhas', aoEscolher: () => baixarCsv(trilhasParaCsv(trilhas.data ?? []), 'treinamento_trilhas.csv') });
   if (aba === 'pessoas') acoes.push({ id: 'csv', rotulo: 'Exportar CSV', desligada: nPessoas === 0, testId: 'treinamento.exportar-pessoas', aoEscolher: () => pessoas.data && baixarCsv(pessoasParaCsv(pessoas.data.pessoas, tz), `treinamento_pessoas_${pessoas.data.mes}.csv`) });
-  acoes.push({ id: 'atualizar', rotulo: 'Atualizar', desligada: ativa.isFetching, aoEscolher: () => void ativa.refetch() });
+  acoes.push({ id: 'atualizar', rotulo: 'Atualizar', desligada: ativa.isFetching, testId: 'treinamento.atualizar', aoEscolher: () => void ativa.refetch() });
 
   const filtroLigado = aba === 'trilhas' ? !!(f.busca || f.status) : !!f.mes;
   const limpar = () => {
@@ -80,74 +83,61 @@ export function TrilhasPage() {
     setChaveBusca((n) => n + 1);
   };
 
-  return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="treinamento.trilhas">
-      <PageHeader
-        title="Treinamento"
-        actions={
-          aba === null ? null : (
-            <div className="flex items-center gap-2">
-              {podeTrilhas && (
-                <Button variant="primary" onClick={() => router.push(hrefEditarTrilha())} data-testid="treinamento.nova-trilha">
-                  <IconPlus size={15} /> Nova trilha
-                </Button>
-              )}
-              <MenuAcoes acoes={acoes} />
-            </div>
-          )
-        }
-      />
-      {aba === null ? (
-        <Notice tone="info">Seu perfil não tem acesso ao painel nem ao cadastro de trilhas.</Notice>
-      ) : (
+  const abas = (
+    <Abas<Aba>
+      abas={(Object.keys(ROTULO_ABA) as Aba[]).filter((a) => permitidas[a]).map((a) => ({ id: a, rotulo: ROTULO_ABA[a], contador: (a === 'trilhas' ? nTrilhas : a === 'pessoas' ? nPessoas : 0) || null, testid: `treinamento.aba-${a}` }))}
+      valor={aba ?? 'trilhas'}
+      onChange={(a) => mudar({ aba: a })}
+      rotulo="Seções do treinamento"
+      idBase={ID_BASE_ABAS}
+    />
+  );
+  const filtros = (
+    <>
+      {aba === 'trilhas' ? (
         <>
-          <div role="tablist" aria-label="Seções do treinamento" className="flex gap-1 overflow-x-auto border-b border-line">
-            {(Object.keys(ROTULO_ABA) as Aba[])
-              .filter((a) => permitidas[a])
-              .map((a) => {
-                const n = a === 'trilhas' ? nTrilhas : a === 'pessoas' ? nPessoas : 0;
-                return (
-                  <button
-                    key={a}
-                    type="button"
-                    role="tab"
-                    id={`treinamento-aba-${a}`}
-                    aria-selected={aba === a}
-                    aria-controls="treinamento-painel"
-                    data-testid={`treinamento.aba-${a}`}
-                    onClick={() => mudar({ aba: a })}
-                    className={cx('-mb-px min-h-[44px] shrink-0 border-b-2 px-4 text-[15px] font-semibold', aba === a ? 'border-accent text-accent-ink' : 'border-transparent text-ink-2 hover:text-ink')}>
-                    {n > 0 ? `${ROTULO_ABA[a]} (${n.toLocaleString('pt-BR')})` : ROTULO_ABA[a]}
-                  </button>
-                );
-              })}
-          </div>
-          <div role="tabpanel" id="treinamento-painel" aria-labelledby={`treinamento-aba-${aba}`} className="flex flex-col gap-5">
-            <FilterBar>
-              {aba === 'trilhas' ? (
-                <>
-                  <BuscaComEspera key={chaveBusca} valor={f.busca} aoMudar={(busca) => mudar({ busca })} />
-                  <SelectField label="Situação" ordem="recebida" value={f.status} onChange={(e) => mudar({ status: e.target.value })} data-testid="treinamento.filtro-status">
-                    <option value="">Todas</option>
-                    <option value="rascunho">Rascunho</option>
-                    <option value="publicada">Publicada</option>
-                    <option value="arquivada">Arquivada</option>
-                  </SelectField>
-                </>
-              ) : (
-                <TextField label="Mês" type="month" value={mesDoFiltro(f, tz)} onChange={(e) => mudar({ mes: e.target.value })} data-testid="treinamento.filtro-mes" />
-              )}
-              {filtroLigado && (
-                <Button size="sm" onClick={limpar} data-testid="treinamento.limpar-filtros">
-                  Limpar filtros
-                </Button>
-              )}
-            </FilterBar>
+          <BuscaComEspera key={chaveBusca} valor={f.busca} aoMudar={(busca) => mudar({ busca })} />
+          <SelectField label="Situação" ordem="recebida" value={f.status} onChange={(e) => mudar({ status: e.target.value })} data-testid="treinamento.filtro-status">
+            <option value="">Todas</option>
+            <option value="rascunho">{ROTULO_STATUS['rascunho']}</option>
+            <option value="publicada">{ROTULO_STATUS['publicada']}</option>
+            <option value="arquivada">{ROTULO_STATUS['arquivada']}</option>
+          </SelectField>
+        </>
+      ) : (
+        <TextField label="Mês" type="month" value={mesDoFiltro(f, tz)} onChange={(e) => mudar({ mes: e.target.value })} data-testid="treinamento.filtro-mes" />
+      )}
+      {filtroLigado && (
+        <Button size="sm" onClick={limpar} data-testid="treinamento.limpar-filtros">
+          Limpar filtros
+        </Button>
+      )}
+    </>
+  );
+
+  if (aba === null)
+    return (
+      <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="treinamento.trilhas">
+        <PageHeader title="Treinamento" />
+        <Notice tone="info">Seu perfil não tem acesso ao painel nem ao cadastro de trilhas.</Notice>
+      </div>
+    );
+
+  return (
+    <div className="w-full max-w-[1180px]" data-testid="treinamento.trilhas">
+      {aba === 'trilhas' ? (
+        <ListaDeTrilhas q={trilhas} f={f} topo={abas} filtros={filtros} acoes={acoes} idBase={ID_BASE_ABAS} />
+      ) : (
+        <div className="flex flex-col gap-5">
+          <PageHeader title="Treinamento" />
+          {abas}
+          <PainelAba idBase={ID_BASE_ABAS} id={aba} ativo className="flex flex-col gap-5">
+            <FilterBar>{filtros}</FilterBar>
             {aba === 'adesao' && <AbaAdesao q={adesao} />}
             {aba === 'pessoas' && <AbaPessoas q={pessoas} />}
-            {aba === 'trilhas' && <AbaTrilhas q={trilhas} f={f} />}
-          </div>
-        </>
+          </PainelAba>
+          <RodapeCadastro acoes={acoes} testId="treinamento.rodape" />
+        </div>
       )}
     </div>
   );
@@ -272,13 +262,22 @@ function AbaPessoas({ q }: { q: Consulta<PessoasResposta> }) {
   );
 }
 
-function AbaTrilhas({ q, f }: { q: Consulta<BkoTrilhaResumo[]>; f: FiltrosTrilhas }) {
+type AcaoDeStatus = 'publicar' | 'arquivar';
+
+/** O cadastro de trilhas: a lista (ListaCadastro), a janela grande e as confirmações de Publicar e Inativar. */
+function ListaDeTrilhas({ q, f, topo, filtros, acoes, idBase }: { q: Consulta<BkoTrilhaResumo[]>; f: FiltrosTrilhas; topo: ReactNode; filtros: ReactNode; acoes: AcaoDoMenu[]; idBase: string }) {
   const tz = useFusoDoBko();
-  const router = useRouter();
   const toast = useToast();
+  const podeEditar = usePode('trilha.editar');
   const podePublicar = usePode('trilha.publicar');
   const status = useMudarStatus();
-  const [confirmar, setConfirmar] = useState<{ trilha: BkoTrilhaResumo; acao: 'publicar' | 'arquivar' } | null>(null);
+  const [confirmar, setConfirmar] = useState<{ trilha: BkoTrilhaResumo; acao: AcaoDeStatus } | null>(null);
+  // a janela abre no que a URL pede (link antigo da edição) ou no que a pessoa escolheu; `chave` remonta ao trocar de alvo
+  const [janela, setJanela] = useState<{ alvo: AlvoDaJanela; chave: number } | null>(() => {
+    const alvo = typeof window === 'undefined' ? null : alvoDaUrl(window.location.search);
+    return alvo ? { alvo, chave: 0 } : null;
+  });
+  const abrir = (alvo: AlvoDaJanela) => setJanela((j) => ({ alvo, chave: (j?.chave ?? 0) + 1 }));
   const itens = q.data ?? [];
 
   const executar = () => {
@@ -289,7 +288,7 @@ function AbaTrilhas({ q, f }: { q: Consulta<BkoTrilhaResumo[]>; f: FiltrosTrilha
       { id: trilha.id, acao },
       {
         onSuccess: (d) => {
-          if (acao === 'arquivar') toast('success', `"${d.titulo}" arquivada.`);
+          if (acao === 'arquivar') toast('success', `"${d.titulo}" inativada.`);
           else if (d.status === 'publicada') toast('success', `"${d.titulo}" publicada.`);
           else toast('warning', `"${d.titulo}" ainda não pode ser publicada.`);
         },
@@ -297,11 +296,14 @@ function AbaTrilhas({ q, f }: { q: Consulta<BkoTrilhaResumo[]>; f: FiltrosTrilha
     );
   };
 
-  const acoesDaLinha = (t: BkoTrilhaResumo): AcaoDoMenu[] => {
+  // Rascunho: Editar · Ações ▾ (Publicar, Duplicar · Inativar). Publicada: Ações ▾ (Duplicar · Inativar), sem Editar (só rascunho edita;
+  // a linha abre a janela só para leitura). Inativa: só Duplicar, escrita (a API não tem Reativar).
+  const acaoPrincipal = (t: BkoTrilhaResumo): AcaoDoMenu | null => (t.status === 'rascunho' && podeEditar ? { id: 'editar', rotulo: 'Editar', testId: `treinamento.editar-${t.id}`, aoEscolher: () => abrir({ tipo: 'editar', id: t.id }) } : null);
+  const acoesExtras = (t: BkoTrilhaResumo): AcaoDoMenu[] => {
     const lista: AcaoDoMenu[] = [];
-    if (t.status === 'rascunho') lista.push({ id: 'editar', rotulo: 'Editar', aoEscolher: () => router.push(hrefEditarTrilha(t.id)) });
     if (podePublicar && t.status === 'rascunho') lista.push({ id: 'publicar', rotulo: 'Publicar', desligada: status.isPending, testId: `treinamento.publicar-${t.id}`, aoEscolher: () => setConfirmar({ trilha: t, acao: 'publicar' }) });
-    if (podePublicar && t.status !== 'arquivada') lista.push({ id: 'arquivar', rotulo: 'Arquivar', perigo: true, desligada: status.isPending, testId: `treinamento.arquivar-${t.id}`, aoEscolher: () => setConfirmar({ trilha: t, acao: 'arquivar' }) });
+    if (podeEditar) lista.push({ id: 'duplicar', rotulo: 'Duplicar', testId: `treinamento.duplicar-${t.id}`, aoEscolher: () => abrir({ tipo: 'duplicar', id: t.id }) });
+    if (podePublicar && t.status !== 'arquivada') lista.push({ id: 'inativar', rotulo: 'Inativar', perigo: true, desligada: status.isPending, testId: `treinamento.inativar-${t.id}`, aoEscolher: () => setConfirmar({ trilha: t, acao: 'arquivar' }) });
     return lista;
   };
 
@@ -318,7 +320,7 @@ function AbaTrilhas({ q, f }: { q: Consulta<BkoTrilhaResumo[]>; f: FiltrosTrilha
         </>
       ),
     },
-    { id: 'situacao', titulo: 'Situação', largura: '120px', celula: (t) => <Badge tone={TOM_STATUS[t.status] ?? 'neutral'}>{ROTULO_STATUS[t.status] ?? t.status}</Badge> },
+    { id: 'situacao', titulo: 'Situação', largura: '120px', celula: (t) => <SeloDaSituacao status={t.status} /> },
     {
       id: 'publico',
       titulo: 'Público',
@@ -334,52 +336,79 @@ function AbaTrilhas({ q, f }: { q: Consulta<BkoTrilhaResumo[]>; f: FiltrosTrilha
   const filtroLigado = !!(f.busca || f.status);
   return (
     <>
-      {status.isError && <Notice tone="danger">{errorMessage(status.error)}</Notice>}
-      {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
-      {q.isPending && <LoadingBlock label="Carregando as trilhas…" />}
-      {q.data && (
-        <TabelaDados
-          rotulo="Trilhas"
-          testId="treinamento.tabela-trilhas"
-          colunas={colunas}
-          linhas={itens}
-          chave={(t) => t.id}
-          linhaTestId={(t) => `treinamento.trilha-${t.id}`}
-          aoAbrir={(t) => router.push(hrefEditarTrilha(t.id))}
-          acoes={acoesDaLinha}
-          vazio={
-            filtroLigado ? (
-              <EstadoVazio titulo="Nenhuma trilha com esses filtros." />
-            ) : (
-              <EstadoVazio
-                titulo="Nenhuma trilha cadastrada."
-                acao={
-                  <Button variant="primary" onClick={() => router.push(hrefEditarTrilha())}>
-                    <IconPlus size={15} /> Nova trilha
-                  </Button>
-                }
-              />
-            )
-          }
-        />
-      )}
+      <ListaCadastro<BkoTrilhaResumo>
+        testId="treinamento.lista"
+        titulo="Treinamento"
+        topo={
+          <>
+            <div id={idDoPainel(idBase, 'trilhas')}>
+              {topo}
+            </div>
+            {status.isError && <Notice tone="danger">{errorMessage(status.error)}</Notice>}
+            {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
+          </>
+        }
+        filtros={filtros}
+        carregando={q.isPending}
+        filtrado={filtroLigado}
+        vazio="Nenhuma trilha cadastrada"
+        vazioComFiltro="Nenhuma trilha com esses filtros."
+        tabela={{
+          rotulo: 'Trilhas',
+          testId: 'treinamento.tabela-trilhas',
+          colunas,
+          linhas: itens,
+          chave: (t) => t.id,
+          linhaTestId: (t) => `treinamento.trilha-${t.id}`,
+          aoAbrir: (t) => abrir({ tipo: 'editar', id: t.id }),
+          acaoPrincipal,
+          acoesExtras,
+          resumo: (t) => <ResumoDaLinha t={t} />,
+          esmaecida: (t) => t.status === 'arquivada',
+        }}
+        rodape={{ acoes, novo: podeEditar ? { aoClicar: () => abrir({ tipo: 'novo' }), testId: 'treinamento.nova-trilha' } : undefined }}
+      />
+      {janela && <TrilhaJanela key={janela.chave} alvo={janela.alvo} onClose={() => setJanela(null)} />}
+      <ConfirmarExclusao
+        open={confirmar?.acao === 'arquivar'}
+        acao="Inativar"
+        objeto="a trilha"
+        nome={confirmar?.trilha.titulo ?? ''}
+        motivo="Sai do app do público e não volta a ser publicada."
+        aoConfirmar={executar}
+        onClose={() => setConfirmar(null)}
+        testId="treinamento.confirmar-inativar"
+      />
       <Dialog
-        open={confirmar !== null}
-        title={confirmar?.acao === 'publicar' ? 'Publicar trilha?' : 'Arquivar trilha?'}
+        open={confirmar?.acao === 'publicar'}
+        title="Publicar trilha?"
         onClose={() => setConfirmar(null)}
         footer={
           <>
-            <Button onClick={() => setConfirmar(null)}>Voltar</Button>
-            <Button variant={confirmar?.acao === 'arquivar' ? 'danger' : 'primary'} onClick={executar} data-testid="treinamento.confirmar">
-              {confirmar?.acao === 'publicar' ? 'Publicar' : 'Arquivar'}
+            <Button variant="primary" onClick={executar} data-testid="treinamento.confirmar">
+              Publicar
             </Button>
+            <Button onClick={() => setConfirmar(null)}>Cancelar</Button>
           </>
         }>
-        {confirmar?.acao === 'publicar'
-          ? `"${confirmar.trilha.titulo}" vai aparecer no app de quem está no público e deixa de ser editável.`
-          : `"${confirmar?.trilha.titulo ?? ''}" sai do app do público e não volta a ser publicada. O progresso de quem já fez é mantido.`}
+        {`"${confirmar?.trilha.titulo ?? ''}" vai aparecer no app de quem está no público e deixa de ser editável.`}
       </Dialog>
     </>
+  );
+}
+
+/** Selo só na exceção (F6): Rascunho e Inativa; a trilha publicada fica sem selo. */
+function SeloDaSituacao({ status }: { status: string }) {
+  return status === 'publicada' ? null : <Badge tone={TOM_STATUS[status] ?? 'neutral'}>{ROTULO_STATUS[status] ?? status}</Badge>;
+}
+
+/** Embaixo do nome a 390 px: o público, as lições e o selo da exceção. */
+function ResumoDaLinha({ t }: { t: BkoTrilhaResumo }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span>{`${textoDoPublico(t)} · ${t.licoes} ${t.licoes === 1 ? 'lição' : 'lições'}`}</span>
+      <SeloDaSituacao status={t.status} />
+    </span>
   );
 }
 

@@ -10,19 +10,17 @@ import { EntidadesPanel } from './entidades-panel';
 import { LoteDrawer } from './lote-drawer';
 
 export interface MonitorPainelProps {
-  /** Cliente HTTP das rotas `/v1/integracao/*`: o BKO passa o do usuário; o portal, o do super-admin com o tenant. */
+  /** Cliente HTTP das rotas `/v1/integracao/*`: o BKO passa o do usuário. */
   cliente: ClienteIntegracao;
   /** Fuso de exibição (o do tenant). */
   tz: string;
   /** Perfil de quem age: decide se "Reprocessar" vai direto ou pede a senha de quem autoriza (RN-INT-16). O super-admin age como `admin`. */
   perfil: Perfil | null;
-  /** Título do quadro das entidades (o portal passa "Cargas recentes"; no BKO o título da página basta). */
-  titulo?: string;
 }
 
 /**
- * Corpo do monitor da Integração (RF-INT-04): uma linha por entidade com "Reprocessar" (RN-INT-15) e o Histórico no menu "⋯", e a gaveta de erros
- * do lote. O mesmo componente no BKO (`MonitorPage`) e na aba Integração da empresa no portal; a API revalida tudo.
+ * Corpo do monitor da Integração (RF-INT-04): uma linha por entidade com "Reprocessar" (RN-INT-15) e "Visualizar log" no menu "⋯", e a gaveta de erros
+ * do lote. Só a `MonitorPage` o monta; o portal usa o `LogDaEntidade`. A API revalida tudo.
  */
 export function MonitorPainel({ cliente, ...resto }: MonitorPainelProps) {
   return (
@@ -32,7 +30,7 @@ export function MonitorPainel({ cliente, ...resto }: MonitorPainelProps) {
   );
 }
 
-function ConteudoDoMonitor({ tz, perfil, titulo }: Omit<MonitorPainelProps, 'cliente'>) {
+function ConteudoDoMonitor({ tz, perfil }: Omit<MonitorPainelProps, 'cliente'>) {
   const [filtros, mudar] = useFiltrosNaUrl();
   const monitor = useMonitor();
   const m = monitor.data;
@@ -46,7 +44,7 @@ function ConteudoDoMonitor({ tz, perfil, titulo }: Omit<MonitorPainelProps, 'cli
 
       {m && (
         <div className="flex flex-col gap-4" data-testid="pagina-integracao-monitor-conteudo">
-          <EntidadesPanel lotes={m.lotes_recentes} filtros={filtros} mudar={mudar} tz={tz} perfil={perfil} titulo={titulo} />
+          <EntidadesPanel lotes={m.lotes_recentes} filtros={filtros} mudar={mudar} tz={tz} perfil={perfil} />
         </div>
       )}
 

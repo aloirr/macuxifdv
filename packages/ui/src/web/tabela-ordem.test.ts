@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ariaSortDaColuna, ordemInicialDaTabela, ordenarLinhas, proximaOrdem, type ColunaOrdenavel } from './tabela-dados';
+import { colunasDaListaCadastro, ordemInicialDaListaCadastro } from './lista-cadastro';
 
 interface Linha {
   nome: string;
@@ -53,5 +54,37 @@ describe('T-0223: TabelaDados ordenada', () => {
     expect(ariaSortDaColuna({ coluna: 'nome', direcao: 'desc' }, 'nome')).toBe('descending');
     expect(ariaSortDaColuna({ coluna: 'nome', direcao: 'asc' }, 'nome')).toBe('ascending');
     expect(ariaSortDaColuna({ coluna: 'nome', direcao: 'asc' }, 'data')).toBe('none');
+  });
+});
+
+// T-0223: a ListaCadastro (T-0213) abre pela coluna Nome/Descrição, A→Z, e o título dela troca a ordem.
+describe('ListaCadastro: ordem', () => {
+  type ColunaCad = ColunaOrdenavel<Linha> & { texto?: (l: Linha) => string };
+  const semOrdenar: ColunaCad[] = [
+    { id: 'codigo', titulo: 'Código', texto: (l) => String(l.total) },
+    { id: 'nome', titulo: 'Descrição', texto: (l) => l.nome },
+    { id: 'total', titulo: 'Total' },
+  ];
+
+  it('a coluna Descrição ganha a chave do próprio texto e a lista abre por ela, A→Z', () => {
+    const cols = colunasDaListaCadastro<Linha, ColunaCad>(semOrdenar);
+    expect(cols.map((c) => !!c.ordenar)).toEqual([false, true, false]);
+    const ordem = ordemInicialDaListaCadastro(cols);
+    expect(ordem).toEqual({ coluna: 'nome', direcao: 'asc' });
+    expect(ordenarLinhas(linhas, cols, ordem).map((l) => l.nome)).toEqual(['ana', 'Átila', 'bruno', 'Zélia']);
+    expect(ordenarLinhas(linhas, cols, proximaOrdem(ordem, 'nome')).map((l) => l.nome)).toEqual(['Zélia', 'bruno', 'Átila', 'ana']);
+  });
+
+  it('sem coluna Nome/Descrição, abre pela primeira; a ordem da tela vale, e null é a recebida', () => {
+    const cols = colunasDaListaCadastro<Linha, ColunaCad>([{ id: 'razao', titulo: 'Razão social', texto: (l) => l.nome }, { id: 'total', titulo: 'Total' }]);
+    expect(ordemInicialDaListaCadastro(cols)).toEqual({ coluna: 'razao', direcao: 'asc' });
+    expect(ordemInicialDaListaCadastro(cols, { coluna: 'total', direcao: 'desc' })).toEqual({ coluna: 'total', direcao: 'desc' });
+    expect(ordemInicialDaListaCadastro(cols, null)).toBeNull();
+  });
+
+  it('o ordenar dado pela tela não é trocado', () => {
+    const propria = (l: Linha) => l.total;
+    const cols = colunasDaListaCadastro<Linha, ColunaCad>([{ id: 'nome', titulo: 'Nome', texto: (l) => l.nome, ordenar: propria }]);
+    expect(cols[0]?.ordenar).toBe(propria);
   });
 });
