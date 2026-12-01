@@ -15,6 +15,7 @@ import {
   type UsuarioAutenticado,
 } from '@macuxi/platform-sdk';
 import { CONSULTA_PROMOTOR_VE_PEDIDOS } from '@macuxi/core/contracts';
+import { CONSULTA_CANCELAMENTO_ERP } from '@macuxi/integracao/contracts';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import manifest from '../manifest';
@@ -62,6 +63,7 @@ describe.skipIf(semBanco())('Vendedor: pull de pedido e pedido_item × Postgres 
           fn(c, {
             consultar: async (def: { nome: string }) => {
               if (def.nome === CONSULTA_PROMOTOR_VE_PEDIDOS.nome) return { ligado: opcaoPromotor };
+              if (def.nome === CONSULTA_CANCELAMENTO_ERP.nome) return { aceita: false };
               throw new Error(`Consulta não simulada: ${def.nome}`);
             },
           }),
