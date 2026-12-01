@@ -47,6 +47,16 @@ describe('identificação de quem entrou', () => {
     expect(identificacaoDoBotao(identidadeDoBko(usuario(null), null))).toEqual({ titulo: 'Ana Souza', detalhe: null });
   });
 
+  it('BKO com a empresa no botão (T-0216, cabeçalho): nome, empresa e perfil, sem o cargo; o cargo e o e-mail ficam nos Dados', () => {
+    const ana = identidadeDoBko(usuario('admin'), 'Distribuidora Uma');
+    expect(identificacaoDoBotao(ana, { comEmpresa: true })).toEqual({ titulo: 'Ana Souza', empresa: 'Distribuidora Uma', detalhe: 'Admin' });
+    expect(identificacaoDoBotao(identidadeDoBko(usuario('supervisor'), null), { comEmpresa: true })).toEqual({ titulo: 'Ana Souza', detalhe: 'Supervisor' });
+    expect(temDadosAlemDoBotao(ana, { comEmpresa: true })).toBe(true);
+    // sem o nome (sessão antiga): o perfil no título, uma vez só
+    expect(identificacaoDoBotao({ nome: null, perfil: 'Admin', cargo: 'Administrativo', email: null, empresa: 'Uma' }, { comEmpresa: true })).toEqual({ titulo: 'Admin', empresa: 'Uma', detalhe: null });
+    expect(temDadosAlemDoBotao({ nome: null, perfil: 'Admin', cargo: null, email: null, empresa: 'Uma' }, { comEmpresa: true })).toBe(false);
+  });
+
   it('portal sem o nome (API anterior à 0102): time Macuxi sem cargo nem empresa; admin do cliente com o perfil, o cargo e a empresa', () => {
     const time = identidadeDoPortal({ tipo: 'super_admin', empresa: null });
     expect(identificacaoDoBotao(time)).toEqual({ titulo: PERFIL_TIME_MACUXI, detalhe: null });

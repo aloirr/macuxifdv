@@ -38,14 +38,18 @@ export function lerAbaCadastro(search: string): AbaCadastro {
   const a = new URLSearchParams(search).get('aba');
   return (ABAS_CADASTRO as readonly string[]).includes(a ?? '') ? (a as AbaCadastro) : 'checklists';
 }
-export function paraBuscaAba(aba: AbaCadastro, incluirRemovidos: boolean): string {
+export function paraBuscaAba(aba: AbaCadastro, incluirInativos: boolean): string {
   const p = new URLSearchParams();
   if (aba !== 'checklists') p.set('aba', aba);
-  if (incluirRemovidos) p.set('desativados', '1');
+  if (incluirInativos) p.set('inativos', '1');
   const s = p.toString();
   return s ? `?${s}` : '';
 }
-export const lerIncluirDesativados = (search: string): boolean => new URLSearchParams(search).get('desativados') === '1';
+/** `?inativos=1` (o `?desativados=1` de links antigos continua valendo). */
+export const lerIncluirInativos = (search: string): boolean => {
+  const p = new URLSearchParams(search);
+  return p.get('inativos') === '1' || p.get('desativados') === '1';
+};
 
 export const TIPOS_ETAPA: Readonly<Record<string, string>> = {
   marcar: 'Marcar como feito',
@@ -90,8 +94,23 @@ export function formVazio(hoje: string, novoId: () => string): FormCadastro {
 type Linha = Record<string, unknown>;
 const txt = (v: unknown) => (typeof v === 'string' ? v : '');
 
+type ItemDaLinha = { id: string; rotulo: string; tipo: string; obrigatoria: boolean; ordem: number };
+
+/**
+ * As etapas de um checklist, na ordem, com o nome e se são obrigatórias: a ÚNICA fonte da lista (colunas e resumo) e da
+ * janela (uma linha por etapa), para as duas mostrarem sempre as mesmas etapas e as mesmas obrigatórias (T-0213).
+ */
+export function etapasDoChecklist(l: Linha): EtapaForm[] {
+  const itens = Array.isArray(l.itens) ? (l.itens as ItemDaLinha[]) : [];
+  return [...itens].sort((a, b) => a.ordem - b.ordem).map((i) => ({ id: i.id, rotulo: i.rotulo, tipo: i.tipo, obrigatoria: i.obrigatoria }));
+}
+
+/** Quantas etapas e quantas obrigatórias (RN-PRO-06), de qualquer lista de etapas: a da linha ou a da janela. */
+export function contagemDasEtapas(etapas: readonly { obrigatoria: boolean }[]): { total: number; obrigatorias: number } {
+  return { total: etapas.length, obrigatorias: etapas.filter((e) => e.obrigatoria).length };
+}
+
 export function formDaLinha(l: Linha): FormCadastro {
-  const itens = Array.isArray(l.itens) ? (l.itens as { id: string; rotulo: string; tipo: string; obrigatoria: boolean; ordem: number }[]) : [];
   return {
     nome: txt(l.nome),
     ordem: String(l.ordem ?? 0),
@@ -104,7 +123,7 @@ export function formDaLinha(l: Linha): FormCadastro {
     alvo_valor: txt(l.cliente_id) || txt(l.segmento),
     vigencia_inicio: txt(l.vigencia_inicio),
     vigencia_fim: txt(l.vigencia_fim),
-    etapas: [...itens].sort((a, b) => a.ordem - b.ordem).map((i) => ({ id: i.id, rotulo: i.rotulo, tipo: i.tipo, obrigatoria: i.obrigatoria })),
+    etapas: etapasDoChecklist(l),
   };
 }
 
@@ -185,7 +204,7 @@ export function errosDoForm(c: CadastroGravavel, f: FormCadastro, id: string): {
 }
 const PALAVRA_DO_CAMPO: Readonly<Partial<Record<CampoDoForm, RegExp>>> = { nome: /\bnome\b/i, meta_pct: /\bmeta\b/i, etapas: /\betapa/i };
 
-/** Nome do item de cada cadastro e o gênero, para "Nova categoria", "Checklist salvo.", "Nenhuma meta de share cadastrada.". */
+/** Nome do item de cada cadastro, o artigo e o gênero, para "Novo checklist", "Checklist salvo", "Nenhuma meta de share cadastrada". */
 const ITEM_DO_CADASTRO: Readonly<Record<CadastroGravavel, { nome: string; fem: boolean }>> = {
   categoria_gondola: { nome: 'categoria', fem: true },
   checklist_loja: { nome: 'checklist', fem: false },
@@ -194,16 +213,23 @@ const ITEM_DO_CADASTRO: Readonly<Record<CadastroGravavel, { nome: string; fem: b
   produto_concorrente: { nome: 'produto do concorrente', fem: false },
 };
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Textos de cada cadastro (T-0213, F4): Inativar no lugar de Desativar; aviso de salvo sem ponto final (`textoDeSalvo` do kit). */
 export function textosDoCadastro(c: CadastroGravavel) {
   const { nome, fem } = ITEM_DO_CADASTRO[c];
   const o = fem ? 'a' : 'o';
   return {
     novo: `Nov${o} ${nome}`,
     editar: `Editar ${nome}`,
-    desativar: `Desativar ${nome}?`,
-    salvo: `${maiuscula(nome)} salv${o}.`,
-    desativado: `${maiuscula(nome)} desativad${o}.`,
-    vazio: `Nenhum${fem ? 'a' : ''} ${nome} cadastrad${o}.`,
+    /** Com o artigo, para o título do `ConfirmarExclusao`: "Inativar o checklist Checklist de Natal?". */
+    objeto: `${o} ${nome}`,
+    registro: maiuscula(nome),
+    fem,
+    inativado: `${maiuscula(nome)} inativad${o}`,
+    reativado: `${maiuscula(nome)} reativad${o}`,
+    vazio: `Nenhum${fem ? 'a' : ''} ${nome} cadastrad${o}`,
+    vazioComFiltro: `Nenhum${fem ? 'a' : ''} ${nome} com esses filtros.`,
+    buscar: `Buscar ${nome}`,
+    selo: fem ? 'Inativa' : 'Inativo',
   };
 }
 
@@ -234,7 +260,7 @@ export const pctBr = (n: unknown) => `${Number(n).toLocaleString('pt-BR', { maxi
 /** CSV da lista de um cadastro (nomes de categoria/concorrente resolvidos pelo mapa; sem mapa mostra o id). */
 export function cadastroCsv(c: CadastroGravavel, linhas: readonly Linha[], nomes: ReadonlyMap<string, string> = new Map()): string {
   const n = (id: unknown) => (typeof id === 'string' ? (nomes.get(id) ?? id) : '');
-  const situacao = (l: Linha) => (l.deleted_at ? 'Desativado' : l.ativo === false ? 'Inativo' : 'Ativo');
+  const situacao = (l: Linha) => (l.deleted_at || l.ativo === false ? 'Inativo' : 'Ativo');
   switch (c) {
     case 'categoria_gondola':
       return paraCsv([['Categoria', 'Ordem', 'Situação'], ...linhas.map((l) => [txt(l.nome), Number(l.ordem), situacao(l)])]);

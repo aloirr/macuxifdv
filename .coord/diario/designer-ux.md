@@ -189,6 +189,7 @@
 2026-11-21 — T-0192 — ajuste §7.2: sem marca de preço carregando
 2026-11-24 — v1.0.34 — spec menu-parametros §2: página /parametros/<secao> sem lista de seções (painéis na largura toda, seção ativa só no menu); §3 e §4 alinhados
 2026-11-24 — revisão geral das telas — 46 achados de UX (8 altos: fuso em Recados e Visitas, % em inglês nos Alertas, Aprovações sem cliente, Valor escondido em Pedidos, lojas cortadas no Trade, id interno na Pesquisa, códigos RN na tela) em docs/design/revisao-geral-2026-11-24.md, com 26 prints
+2026-11-30 — T-0214 — reavaliação da spec: RD-3850/3851/3852, dados de licença (25 de 25 no print sem licença) e MC-2008 (botão desabilitado #ECEEF1/#5B6673); PNGs regerados
 2026-11-30 — T-0211 — aviso de sessão por inatividade: spec docs/design/v1044-sessao-inatividade.md (diálogo de alerta com contagem m:ss, um botão à esquerda: Continuar ou Entendi no teto; volta ao Entrar com Notice de atenção), AvisoDeSessao no kit web com parte pura e testes, 7 PNGs
 2026-11-30 — T-0211 — MC-2101 (contagem do aviso de sessão em 600, font-semibold; spec §1 e gerar.mjs) e MC-2100 no aviso (botão da folha abaixo de 640 px com max-sm:h-11, 44 px; spec); 3 PNGs do aviso refeitos; ui 672/672, eslint, tsc
 2026-11-30 — T-0211 — 🔴 do engenheiro-apps: AvisoDeSessao (web) mostrava "1:561:56" (split com grupo pegava o relógio como 'depois'); corrigido para [antes, relógio, depois] e teste do texto completo (inatividade e teto). Sem versão mobile do componente.

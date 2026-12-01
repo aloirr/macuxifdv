@@ -447,6 +447,9 @@
 2026-11-30 — T-0209/T-0204 — frente refeita na nuvem: RN-CORE-32 e P8 no doc 03 (ADR 0078), quadro e travas; agentes despachados por dono.
 2026-11-30 — T-0209/T-0204 — prontas para PR (10 branches; status em docs/status/2026-11-30-v1044-entrada-prs.md); T-0211 em andamento; T-0212 aberta.
 2026-11-30 — T-0211/T-0212 — prontas para PR (empilhadas sobre a T-0209); status atualizado com SHAs, ordem e pendências.
+2026-11-30 — T-0218 — tarefa aberta (página oficial Apps Macuxi no BKO, SIM-DOWNLOAD); parte 3 do item do sino/rodapé/download sai do backlog; premissa: link do APK segue 24 h (ADR 0074).
+2026-11-30 — T-0218 — rodada única de revisão fechada sem 🔴 aberto; PRs abertos por dono (SDK, QR, core, portal, testes e pareceres); 🟡/🟢 no lote do fim do dia.
+2026-11-30 — T-0217 — sino do BKO: desenho e ADR 0084, migração 0115, rotas do core, API do portal, kit, web e testes; critérios ✅, revisão sem 🔴; 7 PRs prontos, web depois da T-0216.
 2026-11-30 — T-0219 — criada (AP1 link fixo e permanente; AP2 sem gerar link no portal); ADR 0086 reservada; RN-CORE-67 reescrita no doc 03; desenho despachado ao engenheiro-software.
 2026-11-30 — T-0219 — desenho e ADR 0086 recebidos (3dd395ad); PS1–PS3 registrados (destino do link configurável: APK ou loja), critério 10 e RN-CORE-67 atualizados; emenda pedida ao engenheiro.
 2026-11-30 — T-0219 — SDK (bc946bbe) e domínio (71540b14) prontos; 2b, 3 e 5 aguardam a v1.0.45 no main.

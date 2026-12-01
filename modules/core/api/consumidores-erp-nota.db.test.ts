@@ -49,6 +49,7 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: notas do ERP e histórico 
       await definirTenant(c, tenant);
       const warn = vi.fn();
       const info = vi.fn();
+      const consultar = vi.fn();
       const entregar = async (payload: unknown) => {
         const cons = consumidor();
         const ctx = {
@@ -58,13 +59,13 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: notas do ERP e histórico 
           parametros: () => ({}),
           envelope: { evento_id: 'x', tenant_id: tenant },
           publicar: vi.fn(async () => ({})),
-          consultar: vi.fn(),
+          consultar,
           log: { info, warn, error: vi.fn() },
         } as unknown as ContextoConsumo;
         await cons.executar(cons.evento.schema.parse(payload), ctx);
       };
       const q = async <R = Record<string, unknown>>(sql: string, v: unknown[] = []) => (await c.query(sql, v)).rows as R[];
-      await fn({ entregar, q, logs: [warn, info] });
+      await fn({ entregar, q, logs: [warn, info], consultar });
     } finally {
       await c.query('rollback').catch(() => undefined);
       c.release();
@@ -74,6 +75,7 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: notas do ERP e histórico 
     entregar(payload: unknown): Promise<void>;
     q<R = Record<string, unknown>>(sql: string, v?: unknown[]): Promise<R[]>;
     logs: Array<ReturnType<typeof vi.fn>>;
+    consultar: ReturnType<typeof vi.fn>;
   }
 
   const nota = (id: string, extra: Record<string, unknown> = {}, acao: 'criado' | 'atualizado' | 'inativado' = 'criado') => ({
@@ -115,6 +117,28 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: notas do ERP e histórico 
       expect(await forma()).toBe('Boleto 28 dias');
       await t.entregar(nota('N-F1'));
       expect(await forma()).toBe('Boleto 28 dias');
+    });
+  });
+
+  it('RN-CORE-88: a nota copia o trio do pedido pela consulta vendedor.fotografia_do_pedido@1; sem consulta, usa a hierarquia atual do vendedor', async () => {
+    await emTransacao(A.tenantId, async (t) => {
+      await preparar(t);
+      const trio = async (id: string) => (await t.q<{ supervisor_id: string | null; gerente_id: string | null }>('select supervisor_id, gerente_id from core.nota_erp where external_id = $1', [id]))[0];
+      const PEDIDO = '0e5a0000-0000-4000-8000-0000000000a1';
+      t.consultar.mockResolvedValueOnce({ encontrado: true, vendedor_id: A.usuarios.vendedor1, supervisor_id: A.usuarios.supervisor, gerente_id: A.usuarios.gerente });
+      await t.entregar(nota('N-H3A', { pedido_uuid: PEDIDO }));
+      expect(await trio('N-H3A')).toEqual({ supervisor_id: A.usuarios.supervisor, gerente_id: A.usuarios.gerente });
+      expect(t.consultar).toHaveBeenCalledWith(expect.objectContaining({ nome: 'vendedor.fotografia_do_pedido@1' }), { pedido_uuid: PEDIDO });
+      // reenvio: a fotografia gravada não muda
+      t.consultar.mockResolvedValueOnce({ encontrado: true, vendedor_id: null, supervisor_id: null, gerente_id: null });
+      await t.entregar(nota('N-H3A', { pedido_uuid: PEDIDO }, 'atualizado'));
+      expect(await trio('N-H3A')).toEqual({ supervisor_id: A.usuarios.supervisor, gerente_id: A.usuarios.gerente });
+      // sem pedido: hierarquia atual do vendedor da nota (superior gravado)
+      await t.q('update core.usuario set superior_id = $2 where id = $1', [A.usuarios.vendedor1, A.usuarios.supervisor]);
+      await t.q('update core.usuario set superior_id = $2 where id = $1', [A.usuarios.supervisor, A.usuarios.gerente]);
+      await t.q('update core.usuario set external_id = $2 where id = $1', [A.usuarios.vendedor1, 'V-H3']);
+      await t.entregar(nota('N-H3B', { vendedor_external_id: 'V-H3' }));
+      expect(await trio('N-H3B')).toEqual({ supervisor_id: A.usuarios.supervisor, gerente_id: A.usuarios.gerente });
     });
   });
 
