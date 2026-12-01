@@ -71,7 +71,7 @@ describe('T-0221 critério 2 — canal do build no portão de atualização', ()
     expect(pedirLinkApk).toHaveBeenCalledTimes(1);
   });
 
-  it('rótulo × canal: no apk o botão segue "Baixar a versão X.Y.Z" (textos de sempre); na loja, "Atualizar na Play Store", sem número de versão nem APK', () => {
+  it('rótulo × canal: no apk o botão segue "Baixar a versão X.Y.Z" com a linha de sempre; na loja, "Atualizar na Play Store", sem linha, número de versão nem APK', () => {
     expect(textosDoPortao('apk')).toBe(TEXTOS_ATUALIZACAO_APP);
     const apk = telaDaAtualizacao({ ...PRONTO, canal: 'apk' });
     const semCanal = telaDaAtualizacao({ ...PRONTO });
@@ -80,6 +80,9 @@ describe('T-0221 critério 2 — canal do build no portão de atualização', ()
     expect(apk.principal.rotulo).toContain('1.0.46');
     const loja = telaDaAtualizacao({ ...PRONTO, canal: 'loja' });
     expect(loja.principal).toMatchObject({ rotulo: 'Atualizar na Play Store', acao: 'baixar' });
+    // RD-4005: na loja o estado de baixar fica sem a linha de texto (o botão já diz o que fazer); no apk a linha segue
+    expect(loja.texto).toBeNull();
+    expect(apk.texto).toBe(TEXTOS_ATUALIZACAO_APP.textoBaixar);
     const textosLoja = JSON.stringify(textosDoPortao('loja'), (_k, v: unknown) => (typeof v === 'function' ? (v as (n: number) => string)(2) : v));
     expect(textosLoja).not.toMatch(/APK|Instale por cima|reinstal/i);
   });

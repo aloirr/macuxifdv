@@ -84,8 +84,7 @@ describe.skipIf(semBanco())('T-0061 — opção promotor_ve_pedidos pela consult
     const caminhos = rest.map(({ r }) => `${r.metodo} ${r.caminho}`);
     expect(caminhos).toEqual(expect.arrayContaining(['POST pedidos/:id/cancelar', 'POST pedidos/:id/aprovar', 'POST pedidos/:id/rejeitar']));
     for (const { modulo, r } of rest) {
-      // T-0221: rota só do BKO (ex.: core `conta/exclusao/pedidos/:id/executar`) barra o promotor antes do RN-PRO-01 (PERFIL_SEM_BKO)
-      const esperado = !meus.has(modulo) ? 'MODULO_INATIVO' : r.superficie === 'bko' ? 'PERFIL_SEM_BKO' : 'PERFIL_SEM_ACESSO';
+      const esperado = meus.has(modulo) ? 'PERFIL_SEM_ACESSO' : 'MODULO_INATIVO';
       for (const id of [PED.c1, PED.c2]) {
         const resp = await api.chamar(promotor, { method: r.metodo, url: url(modulo, r, id), ...(r.metodo === 'GET' ? {} : { payload: { motivo: 'teste' } }) });
         expect([resp.statusCode, erroDe(resp).codigo], `${modulo}: ${r.metodo} ${r.caminho} ${id}`).toEqual([403, esperado]);

@@ -5,8 +5,8 @@
  *
  * Cobre, entre módulos e de ponta a ponta: o pedido de cada perfil (só o próprio), a fila do app (push `conta_exclusao`, reenvio),
  * a página pública (e-mail e senha; senha vencida, bloqueado e senha errada não gravam e a resposta não muda), só o admin do
- * tenant decide (os outros perfis 403, o de outra empresa 404), único admin 422, a execução (login desativado, sessões encerradas,
- * localização apagada, pedidos guardados), o usuário anonimizado que não volta nem pelo BKO nem pela carga do ERP e os 3 e-mails.
+ * tenant decide (os outros perfis 403, o de outra empresa 404), único admin 422 (outro admin sem `acessa_sistema` não conta), a
+ * execução (login desativado, sessões encerradas, localização apagada, convite pendente revogado, pedidos guardados), o usuário anonimizado que não volta nem pelo BKO nem pela carga do ERP e os 3 e-mails.
  */
 import { semBanco } from '@macuxi/db/teste/estado';
 import { definirTenant } from '@macuxi/db/teste';
@@ -18,7 +18,7 @@ import { cargaDaOutbox, criarEspiaoEmail, logEmMemoria, portaRealDeTeste } from 
 import type { CifraEmail } from '../../../apps/api/src/email';
 
 const URL_PEDIR = '/v1/core/conta/exclusao';
-const URL_LISTA = '/v1/core/conta/exclusao/pedidos';
+const URL_LISTA = '/v1/core/conta/exclusao/solicitacoes';
 const URL_PUBLICA = '/v1/publico/conta/exclusao';
 const EVENTO_VENDEDOR_ERP = 'integracao.vendedor.atualizado@1';
 const MSG_UNICO_ADMIN = 'Antes de excluir sua conta, defina outro administrador.';
@@ -117,6 +117,28 @@ describe.skipIf(semBanco())('T-0221 — exclusão da conta (RN-CORE-97) ponta a 
     expect(await pedidosDo(A.usuarios.admin)).toEqual([]);
   });
 
+  it('d. (limite) outro admin ATIVO mas sem `acessa_sistema` não conta: o admin segue "único" (422); com acesso, ele pode pedir', async () => {
+    const outro = A.usuarios.analista;
+    const antes = (await api.admin.query<{ perfil: string; acessa_sistema: boolean }>('select perfil, acessa_sistema from core.usuario where id = $1', [outro])).rows[0]!;
+    try {
+      await api.admin.query("update core.usuario set perfil = 'admin', acessa_sistema = false where id = $1", [outro]);
+      const r = await pedir(tk.admin, randomUUID());
+      expect(r.statusCode, r.body).toBe(422);
+      expect(erroDe(r)).toMatchObject({ codigo: 'RN-CORE-97', mensagem: MSG_UNICO_ADMIN });
+      expect(await pedidosDo(A.usuarios.admin)).toEqual([]);
+      // controle: o mesmo admin COM acesso ao sistema libera o pedido (a regra conta só quem entra)
+      await api.admin.query('update core.usuario set acessa_sistema = true where id = $1', [outro]);
+      const id = randomUUID();
+      const ok = await pedir(tk.admin, id);
+      expect(ok.statusCode, ok.body).toBe(200);
+      expect(ok.json()).toMatchObject({ id, situacao: 'pedida' });
+    } finally {
+      // o pedido de controle sai (a massa dos casos seguintes conta o admin sem pedido) e o analista volta ao que era
+      await api.admin.query('update core.conta_exclusao_pedido set deleted_at = now() where usuario_id = $1 and deleted_at is null', [A.usuarios.admin]);
+      await api.admin.query('update core.usuario set perfil = $2, acessa_sistema = $3 where id = $1', [outro, antes.perfil, antes.acessa_sistema]);
+    }
+  });
+
   // ------------------------------------------------------------------------------------------------ app sem sinal (fila)
   it('offline → reconexão: o item `conta_exclusao` da fila é aceito, o reenvio do mesmo item não duplica e "remover" é recusado', async () => {
     const id = randomUUID();
@@ -193,13 +215,19 @@ describe.skipIf(semBanco())('T-0221 — exclusão da conta (RN-CORE-97) ponta a 
   });
 
   // ------------------------------------------------------------------------------------------------ execução (RN-CORE-97 e, f, g)
-  it('e/f. executar: login desativado, sessão cai (401), localização apagada, dados pessoais anonimizados; pedidos e visitas ficam; e-mail "executada" vai ao endereço ORIGINAL', async () => {
+  it('e/f. executar: login desativado, sessão cai (401), localização apagada, convite pendente revogado, dados pessoais anonimizados; pedidos e visitas ficam; e-mail "executada" vai ao endereço ORIGINAL', async () => {
     const v1 = A.usuarios.vendedor1;
     await api.admin.query('update core.usuario set telefone = $2, external_id = $3 where id = $1', [v1, '92999998888', 'ERP-V1-T0221']);
     await api.admin.query(
       `insert into core.ponto_trajeto (tenant_id, usuario_id, capturado_em, latitude, longitude, precisao_m)
        values ($1, $2, now() - interval '1 hour', -3.1, -60.02, 10), ($1, $2, now() - interval '30 minutes', -3.11, -60.03, 10)`,
       [A.tenantId, v1],
+    );
+    // RN-CORE-97 (e): convite de 1º acesso pendente (link ainda válido) não pode criar senha para a conta anonimizada
+    const convite = randomUUID();
+    await api.admin.query(
+      "insert into core.usuario_convite (id, tenant_id, usuario_id, token_hash, expira_em) values ($1, $2, $3, $4, now() + interval '7 days')",
+      [convite, A.tenantId, v1, 'f0'.repeat(32)],
     );
     const contar = async (sql: string) => (await api.admin.query<{ n: number }>(sql, [v1])).rows[0]!.n;
     const pedidosAntes = await contar('select count(*)::int as n from vendedor.pedido where vendedor_id = $1');
@@ -220,6 +248,10 @@ describe.skipIf(semBanco())('T-0221 — exclusão da conta (RN-CORE-97) ponta a 
     expect(await contar('select count(*)::int as n from core.ponto_trajeto where usuario_id = $1')).toBe(0);
     expect(await contar('select count(*)::int as n from core.deslocamento_dia where usuario_id = $1')).toBe(0);
     expect(await contar('select count(*)::int as n from core.dispositivo where usuario_id = $1 and deleted_at is null')).toBe(0);
+    const conv = await api.admin.query<{ revogado_em: Date | null; usado_em: Date | null }>('select revogado_em, usado_em from core.usuario_convite where id = $1', [convite]);
+    expect(conv.rows[0]!.revogado_em, 'convite pendente revogado').not.toBeNull();
+    expect(conv.rows[0]!.usado_em).toBeNull();
+    expect(await contar('select count(*)::int as n from core.usuario_convite where usuario_id = $1 and usado_em is null and revogado_em is null and deleted_at is null'), 'nenhum convite pendente').toBe(0);
     expect(await contar('select count(*)::int as n from vendedor.pedido where vendedor_id = $1'), 'pedidos guardados 5 anos').toBe(pedidosAntes);
     expect(await contar('select count(*)::int as n from core.visita where usuario_id = $1'), 'visitas guardadas 5 anos').toBe(visitasAntes);
 
