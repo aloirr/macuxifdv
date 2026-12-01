@@ -1,9 +1,11 @@
 /**
- * Kit do cadastro do BKO (T-0213; docs/design/componentes.md §5.7; manual da marca §4.2 e §4.3) medido no Chrome, a 1366 e
- * a 390 px, sobre a página mínima de `pagina.ts` (sem shell, sem API). Critérios: janela 640/960, tela cheia a 390, foco
- * preso, Esc/X com "Descartar as alterações?", foco de volta ao "Editar", rodapé fixo sem cobrir a última linha, "Editar"
- * na mesma posição, "Ações ▾" pelo teclado, alvo ≥ 44 px a 390, aba ativa com 3 px, ConfirmarExclusao com a ação à
- * esquerda, aviso de salvo sem sombra e acima do rodapé.
+ * Kit do cadastro do BKO (T-0213 e T-0224 itens 4, 14 e P4b; docs/design/componentes.md §5.7 e §5.7.1; manual da marca
+ * §4.2 e §4.3) medido no Chrome, a 1366 e a 390 px, sobre a página mínima de `pagina.ts` (sem shell, sem API). Critérios:
+ * janela 640/960, tela cheia a 390, foco preso, Esc/X com "Descartar as alterações?", foco de volta ao "Editar", rodapé fixo
+ * sem cobrir a última linha, coluna "Ações" (o "Ações ▾" em toda linha com outra ação, na mesma posição e presa à direita;
+ * "Editar" escrito ao lado só a partir de 768 px e 1º item do menu; sozinho, escrito em toda largura), 1ª coluna presa,
+ * "Abrir" do `aoAbrir`, sem resumo embaixo do nome, "Ações ▾" pelo teclado, P4b no rodapé, alvo ≥ 44 px a 390, aba ativa
+ * com 3 px, ConfirmarExclusao com a ação à esquerda, aviso de salvo sem sombra e acima do rodapé.
  *
  * Rodar: `MACUXI_PW_CANAL=chrome pnpm test:e2e tests/e2e/kit-cadastro` (`MACUXI_KIT_RAIZ` = checkout do kit;
  * `E2E_PRINT_DIR` grava os prints).
@@ -19,10 +21,23 @@ test.beforeAll(async () => {
 
 const VIEW = { largo: { width: 1366, height: 768 }, estreito: { width: 390, height: 844 } } as const;
 
-async function abrirPagina(page: Page, tela: keyof typeof VIEW, tamanho: 'media' | 'grande' = 'media') {
+async function abrirPagina(page: Page, tela: keyof typeof VIEW, tamanho: 'media' | 'grande' = 'media', aoAbrir = false) {
   await page.setViewportSize(VIEW[tela]);
-  await page.goto(`${url}?tamanho=${tamanho}`);
+  await page.goto(`${url}?tamanho=${tamanho}${aoAbrir ? '&abrir=1' : ''}`);
   await expect(page.getByTestId('tabela')).toBeVisible();
+}
+
+/**
+ * Abre a edição da linha: a 1366 pelo "Editar" escrito; a 390 a escrita fica oculta e o caminho é o 1º item do "Ações ▾"
+ * (`editar.<k>.menu`).
+ */
+async function editarLinha(page: Page, tela: keyof typeof VIEW, k: string) {
+  if (tela === 'largo') return page.getByTestId(`editar.${k}`).click();
+  await expect(page.getByTestId(`editar.${k}`)).toBeHidden();
+  await page.getByTestId(`tabela.acoes.${k}`).click();
+  const item = page.getByTestId(`editar.${k}.menu`);
+  await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveText('Editar');
+  await item.click();
 }
 
 const janela = (page: Page) => page.getByTestId('janela');
@@ -53,13 +68,17 @@ test.describe('T-0213 — kit do cadastro', () => {
 
   test('tela cheia a 390 px, cabeçalho Azul noite, rodapé da janela à vista', async ({ page }) => {
     await abrirPagina(page, 'estreito');
-    await page.getByTestId('editar.t1').click();
+    await editarLinha(page, 'estreito', 't1');
     const b = await caixa(janela(page));
     expect(b).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     expect(await estilo(janela(page).locator('> div').first(), 'background-color')).toBe('rgb(30, 51, 80)');
     const salvar = await caixa(page.getByTestId('janela.salvar'));
     expect(salvar.y + salvar.height).toBeLessThanOrEqual(844);
     await print(page, 'janela-390');
+    // aberta pelo menu, o foco volta ao "Ações ▾" da linha ao fechar
+    await page.keyboard.press('Escape');
+    await expect(janela(page)).toHaveCount(0);
+    await expect(page.getByTestId('tabela.acoes.t1')).toBeFocused();
   });
 
   test('foco: abre no 1º campo da aba ativa, Tab e Shift+Tab presos, volta ao "Editar" ao fechar', async ({ page }) => {
@@ -117,7 +136,7 @@ test.describe('T-0213 — kit do cadastro', () => {
       expect(await estilo(rodape, 'box-shadow')).toBe('none');
       await print(page, `lista-fim-${tela}`);
 
-      await page.getByTestId('editar.t40').click();
+      await editarLinha(page, tela, 't40');
       await page.getByTestId('janela.salvar').click();
       const aviso = page.getByText('Transportadora salva');
       await expect(aviso).toBeVisible();
@@ -131,15 +150,78 @@ test.describe('T-0213 — kit do cadastro', () => {
     });
   }
 
-  test('"Editar" e "Ações ▾" na mesma posição em todas as linhas (com 1 ação, sem Editar, nome longo)', async ({ page }) => {
+  test('coluna "Ações": "Ações ▾" em toda linha com outra ação, na mesma posição; "Editar" ao lado só a partir de 768 px (1 ação, sem Editar, só Editar, nome longo)', async ({ page }) => {
+    const comMenu = ['t1', 't2', 't3', 't4', 't40'];
     for (const tela of ['largo', 'estreito'] as const) {
       await abrirPagina(page, tela);
-      const editar = await Promise.all(['t1', 't2', 't4', 't40'].map((k) => caixa(page.getByTestId(`editar.${k}`))));
-      for (const e of editar) expect(e.x).toBeCloseTo(editar[0]!.x, 0);
+      await expect(page.locator('th[data-coluna="acoes"]')).toHaveText('Ações');
+      // "Ações ▾" em toda linha com outra ação, inclusive com 1 só (t2) e sem "Editar" (t3); nunca na linha só com "Editar" (t5)
+      const acoes = await Promise.all(comMenu.map((k) => caixa(page.getByTestId(`tabela.acoes.${k}`))));
+      for (const a of acoes) expect(a.x, `${tela}: "Ações ▾" fora do lugar`).toBeCloseTo(acoes[0]!.x, 0);
+      await expect(page.getByTestId('tabela.acoes.t5')).toHaveCount(0);
       await expect(page.getByTestId('editar.t3')).toHaveCount(0);
-      const acoes = await Promise.all(['t1', 't3', 't4'].map((k) => caixa(page.getByTestId(`tabela.acoes.${k}`))));
-      for (const a of acoes) expect(a.x).toBeCloseTo(acoes[0]!.x, 0);
+      // sem outras ações, "Editar" escrito em toda largura, sem menu
+      await expect(page.getByTestId('editar.t5')).toBeVisible();
+      expect(await page.getByTestId('editar.t5').getAttribute('aria-haspopup')).toBeNull();
+      if (tela === 'largo') {
+        const editar = await Promise.all(['t1', 't2', 't4', 't5', 't40'].map((k) => caixa(page.getByTestId(`editar.${k}`))));
+        for (const e of editar) expect(e.x).toBeCloseTo(editar[0]!.x, 0);
+        // escrito ao lado do "Ações ▾", na mesma altura
+        expect(editar[0]!.x + editar[0]!.width).toBeLessThanOrEqual(acoes[0]!.x);
+        expect(editar[0]!.y + editar[0]!.height / 2).toBeCloseTo(acoes[0]!.y + acoes[0]!.height / 2, 0);
+      } else {
+        for (const k of ['t1', 't2', 't4', 't40']) await expect(page.getByTestId(`editar.${k}`)).toBeHidden();
+        expect((await caixa(page.getByTestId('editar.t5'))).x).toBeCloseTo(acoes[0]!.x, 0);
+      }
+      // sem resumo embaixo do nome (decisão 1 do item 4): o CNPJ aparece uma vez só, na coluna dele
+      const linha = (await page.getByTestId('linha.t1').innerText()).split('12.345.678/0001-00');
+      expect(linha).toHaveLength(2);
     }
+  });
+
+  test('rolagem lateral a 390: 1ª coluna e "Ações" presas, as do meio rolam; a 1366 "Ações" presa à direita', async ({ page }) => {
+    for (const tela of ['largo', 'estreito'] as const) {
+      await abrirPagina(page, tela);
+      const celulaAcoes = page.getByTestId('linha.t4').locator('td[data-coluna="acoes"]');
+      expect(await estilo(celulaAcoes, 'position')).toBe('sticky');
+      expect(await estilo(page.getByTestId('linha.t4').locator('td').first(), 'position')).toBe('sticky');
+      const quadro = page.locator('[data-rolagem]');
+      const q = await caixa(quadro);
+      const a = await caixa(celulaAcoes);
+      expect(a.x + a.width).toBeCloseTo(q.x + q.width, 0);
+      if (tela === 'largo') continue;
+      const medidas = await quadro.evaluate((el) => ({ largura: el.scrollWidth, visivel: el.clientWidth }));
+      expect(medidas.largura, JSON.stringify(medidas)).toBeGreaterThan(medidas.visivel);
+      const nome = page.getByTestId('linha.t4').locator('td').first();
+      const cnpj = page.getByTestId('linha.t4').locator('td').nth(1);
+      const antes = { nome: await caixa(nome), cnpj: await caixa(cnpj), acoes: a };
+      await quadro.evaluate((el) => el.scrollTo({ left: 120 }));
+      await expect.poll(() => quadro.evaluate((el) => el.scrollLeft)).toBe(120);
+      expect((await caixa(nome)).x).toBeCloseTo(antes.nome.x, 0);
+      expect((await caixa(celulaAcoes)).x).toBeCloseTo(antes.acoes.x, 0);
+      expect((await caixa(cnpj)).x).toBeCloseTo(antes.cnpj.x - 120, 0);
+      await print(page, 'rolagem-lateral-390');
+    }
+  });
+
+  test('`aoAbrir` com outras ações: "Abrir" escrito a 1366 e 1º item do "Ações ▾" (teclado chega; WCAG 2.1.1)', async ({ page }) => {
+    await abrirPagina(page, 'largo', 'media', true);
+    const abrirEscrito = page.getByTestId('tabela.abrir.t3');
+    await expect(abrirEscrito).toHaveText('Abrir');
+    await abrirEscrito.focus();
+    await page.keyboard.press('Enter');
+    await expect(janela(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(janela(page)).toHaveCount(0);
+    // com "Editar" (acaoPrincipal), o "Abrir" não aparece: o aoAbrir fica no clique da linha
+    await expect(page.getByTestId('tabela.abrir.t1')).toHaveCount(0);
+
+    await abrirPagina(page, 'estreito', 'media', true);
+    await expect(page.getByTestId('tabela.abrir.t3')).toBeHidden();
+    await page.getByTestId('tabela.acoes.t3').click();
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Abrir', 'Duplicar', 'Excluir']);
+    await page.getByTestId('tabela.abrir.t3.menu').click();
+    await expect(janela(page)).toBeVisible();
   });
 
   test('"Ações ▾": abre pelo teclado, ↑ ↓ Home End, Esc fecha e o foco volta ao botão', async ({ page }) => {
@@ -149,23 +231,39 @@ test.describe('T-0213 — kit do cadastro', () => {
     await botao.focus();
     await page.keyboard.press('Enter');
     await expect(botao).toHaveAttribute('aria-expanded', 'true');
+    // "Editar" (a principal) é o 1º item; o perigo, por último
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Editar', 'Duplicar', 'Excluir']);
+    await expect(page.getByTestId('editar.t4.menu')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('duplicar.t4')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('excluir.t4')).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByTestId('duplicar.t4')).toBeFocused();
+    await expect(page.getByTestId('editar.t4.menu')).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await expect(page.getByTestId('excluir.t4')).toBeFocused();
     await page.keyboard.press('Home');
-    await expect(page.getByTestId('duplicar.t4')).toBeFocused();
+    await expect(page.getByTestId('editar.t4.menu')).toBeFocused();
     await page.keyboard.press('End');
     await expect(page.getByTestId('excluir.t4')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(botao).toBeFocused();
-    // Com 1 ação só, a ação aparece escrita (F10), em vermelho
-    await expect(page.getByTestId('excluir.t2')).toHaveText('Excluir');
-    expect(await page.getByTestId('excluir.t2').getAttribute('aria-haspopup')).toBeNull();
+    // Enter no item escolhe: o "Editar" do menu abre a janela
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(janela(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(janela(page)).toHaveCount(0);
+    // Com 1 outra ação só, "Ações ▾" do mesmo jeito (decisão 13): Editar e Excluir, este em vermelho; nada escrito fora do menu
+    await expect(page.getByTestId('excluir.t2')).toHaveCount(0);
+    await page.getByTestId('tabela.acoes.t2').click();
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Editar', 'Excluir']);
+    expect(await estilo(page.getByTestId('excluir.t2'), 'color')).toBe('rgb(168, 38, 27)');
+    await page.keyboard.press('Escape');
+    // P4b: as linhas têm "Ações ▾", então as 2 ações da página vão no "Ações ▾" do rodapé
+    await expect(page.getByTestId('cadastro.rodape.acoes')).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(page.getByTestId('cadastro.rodape.acoes.csv')).toHaveCount(0);
   });
 
   test('ConfirmarExclusao: título com a ação e o nome; Excluir à esquerda e Cancelar ao lado', async ({ page }) => {
@@ -218,18 +316,19 @@ test.describe('T-0213 — kit do cadastro', () => {
     const medir = async (nome: string, l: Locator) => {
       alturas[nome] = Math.round((await caixa(l)).height);
     };
-    await medir('Editar', page.getByTestId('editar.t1'));
+    await medir('Editar sozinho (linha)', page.getByTestId('editar.t5'));
     await medir('Ações ▾ (linha)', page.getByTestId('tabela.acoes.t1'));
-    await medir('ação escrita (linha)', page.getByTestId('excluir.t2'));
+    await medir('Ações ▾ com 1 outra ação (linha)', page.getByTestId('tabela.acoes.t2'));
     await medir('+ Novo', page.getByTestId('cadastro.rodape.novo'));
     await medir('Ações ▾ (rodapé)', page.getByTestId('cadastro.rodape.acoes'));
     await page.getByTestId('tabela.acoes.t1').click();
+    await medir('Editar (item do menu)', page.getByTestId('editar.t1.menu'));
     await medir('item do menu', page.getByTestId('duplicar.t1'));
     await page.getByTestId('excluir.t1').click();
     await medir('Excluir (ConfirmarExclusao)', page.getByTestId('confirmar-exclusao.confirmar'));
     await medir('Cancelar (ConfirmarExclusao)', page.getByTestId('confirmar-exclusao.cancelar'));
     await page.getByTestId('confirmar-exclusao.cancelar').click();
-    await page.getByTestId('editar.t1').click();
+    await editarLinha(page, 'estreito', 't1');
     await medir('X da janela', page.getByRole('button', { name: 'Fechar' }));
     await medir('aba', page.getByTestId('janela.abas.dados'));
     await medir('Salvar', page.getByTestId('janela.salvar'));
@@ -239,7 +338,7 @@ test.describe('T-0213 — kit do cadastro', () => {
     await medir('Descartar', page.getByTestId('janela.descartar'));
     await medir('Cancelar (Descartar)', page.getByTestId('janela.continuar'));
     await page.getByTestId('janela.descartar').click();
-    await page.getByTestId('editar.t1').click();
+    await editarLinha(page, 'estreito', 't1');
     await page.getByTestId('janela.salvar').click();
     await medir('Fechar do aviso de salvo', page.getByRole('button', { name: 'Fechar aviso' }));
     test.info().annotations.push({ type: 'alturas-390', description: JSON.stringify(alturas) });

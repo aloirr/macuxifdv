@@ -1,6 +1,6 @@
 /**
  * Página mínima que monta o kit do cadastro do BKO (T-0213; docs/design/componentes.md §5.7) fora do shell, para o
- * `kit-cadastro.spec.ts` medir no Chrome a 1366 e a 390 px: `ListaCadastro` (40 linhas, "Editar" + "Ações ▾"),
+ * `kit-cadastro.spec.ts` medir no Chrome a 1366 e a 390 px: `ListaCadastro` (40 linhas, "Editar" + "Ações ▾"; `?abrir=1` liga o `aoAbrir`),
  * `RodapeCadastro` ("+ Novo" e ações da página), `JanelaCadastro` (média ou grande, com abas), `ConfirmarExclusao` e o
  * aviso de salvo do `ToastProvider`. Montada por `montar.ts` (esbuild + Tailwind do `apps/web`). Sem JSX: o
  * `tests/tsconfig.json` só checa `*.ts`.
@@ -25,9 +25,9 @@ interface Linha {
   nome: string;
   cnpj: string;
   cidade: string;
-  /** 1 = uma ação extra (escrita); 2 = "Ações ▾". */
-  extras: 1 | 2;
-  /** Sem "Editar": a célula fica vazia e o resto não anda. */
+  /** Outras ações além do "Editar": 0 = "Editar" escrito sozinho, sem menu; 1 = Excluir; 2 = Duplicar e Excluir. */
+  extras: 0 | 1 | 2;
+  /** Sem "Editar": só o "Ações ▾" (com `?abrir=1`, o kit cria o "Abrir"). */
   semEditar?: boolean;
 }
 
@@ -36,7 +36,7 @@ const LINHAS: Linha[] = Array.from({ length: 40 }, (_, i) => ({
   nome: i === 0 ? 'Rodoviária Norte Cargas e Encomendas da Amazônia Ocidental' : `Transportadora ${i + 1}`,
   cnpj: `12.345.678/0001-${String(i).padStart(2, '0')}`,
   cidade: i % 2 ? 'Manaus' : 'Boa Vista',
-  extras: i === 1 ? 1 : 2,
+  extras: i === 1 ? 1 : i === 4 ? 0 : 2,
   semEditar: i === 2,
 }));
 
@@ -44,7 +44,9 @@ type Aba = 'dados' | 'frete';
 
 function Tela() {
   const avisar = useToast();
-  const tamanho = (new URLSearchParams(location.search).get('tamanho') ?? 'media') as TamanhoDaJanela;
+  const parametros = new URLSearchParams(location.search);
+  const tamanho = (parametros.get('tamanho') ?? 'media') as TamanhoDaJanela;
+  const comAoAbrir = parametros.get('abrir') === '1';
   const [aberta, setAberta] = useState<null | { titulo: string }>(null);
   const [aba, setAba] = useState<Aba>('dados');
   const [alterado, setAlterado] = useState(false);
@@ -59,7 +61,7 @@ function Tela() {
   const extras = (l: Linha): AcaoDoMenu[] => {
     const duplicar: AcaoDoMenu = { id: 'duplicar', rotulo: 'Duplicar', aoEscolher: () => abrir('Nova transportadora'), testId: `duplicar.${l.id}` };
     const exc: AcaoDoMenu = { id: 'excluir', rotulo: 'Excluir', perigo: true, aoEscolher: () => setExcluir(l), testId: `excluir.${l.id}` };
-    return l.extras === 1 ? [exc] : [duplicar, exc];
+    return l.extras === 0 ? [] : l.extras === 1 ? [exc] : [duplicar, exc];
   };
   const campo = (label: string, testId: string): ReactNode => h(TextField, { label, 'data-testid': testId, onChange: () => setAlterado(true) } as Parameters<typeof TextField>[0]);
 
@@ -87,6 +89,7 @@ function Tela() {
           linhaTestId: (l: Linha) => `linha.${l.id}`,
           acaoPrincipal: (l) => (l.semEditar ? null : { id: 'editar', rotulo: 'Editar', aoEscolher: () => abrir('Editar transportadora'), testId: `editar.${l.id}` }),
           acoesExtras: extras,
+          ...(comAoAbrir ? { aoAbrir: () => abrir('Editar transportadora') } : {}),
           resumo: (l) => l.cnpj,
         },
         rodape: {
