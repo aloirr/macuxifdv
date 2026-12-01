@@ -8,7 +8,8 @@
  *   o tempo mínimo, o log sem dado pessoal e o `202`; o evento sai pelo publicador da plataforma (`publicadorTenant`).
  * - Limite por IP (5/min e 20/h) e por e-mail (5/h); acima, o 429 das outras rotas públicas.
  * - Nada de e-mail, senha ou token em log, auditoria ou evento; o log leva só o resultado, o tenant e o id do pedido.
- * - E-mail de recebimento ao usuário: pendente do Core (ver a entrega da T-0221).
+ * - E-mail de recebimento ao usuário: o Core enfileira `conta_exclusao_recebida` na transação do tenant, só no pedido criado
+ *   (a rota passa a porta de e-mail do app, `servicoEmail`).
  */
 import { pedirExclusaoPublica, type DepsPedidoPublico, type ResultadoPedidoPublico } from '@macuxi/core/api';
 import {
@@ -17,6 +18,7 @@ import {
   ROTA_CONTA_EXCLUSAO_PUBLICA,
   type AcessoBanco,
   type Manifesto,
+  type ServicoEmail,
 } from '@macuxi/platform-sdk';
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
@@ -39,6 +41,8 @@ export interface DepsContaExclusaoPublica {
   manifestos: readonly Manifesto[];
   validar(schema: z.ZodTypeAny, valor: unknown, onde: string): unknown;
   relogio: () => Date;
+  /** Porta de e-mail do app (`ctx.email`): o pedido criado enfileira o e-mail de recebimento na mesma transação. */
+  email: ServicoEmail;
   /** Injeções do serviço do Core nos testes (repositórios, senhas, registro); padrão: SQL e argon2id reais. */
   servico?: DepsPedidoPublico;
   pisoMs?: number;
@@ -48,7 +52,7 @@ export interface DepsContaExclusaoPublica {
 }
 
 /** O que os testes trocam (o resto vem do `createApp`). */
-export type OpcoesContaExclusaoPublica = Omit<DepsContaExclusaoPublica, 'banco' | 'manifestos' | 'validar' | 'relogio'>;
+export type OpcoesContaExclusaoPublica = Omit<DepsContaExclusaoPublica, 'banco' | 'manifestos' | 'validar' | 'relogio' | 'email'>;
 
 export function registrarRotaContaExclusaoPublica(app: FastifyInstance, dep: DepsContaExclusaoPublica): void {
   const piso = dep.pisoMs ?? PISO_CONTA_EXCLUSAO_MS;
@@ -78,6 +82,7 @@ export function registrarRotaContaExclusaoPublica(app: FastifyInstance, dep: Dep
           email: corpo.email,
           senha: corpo.senha,
           agora: dep.relogio(),
+          servicoEmail: dep.email,
           publicador: (db, quem) => ({
             publicar: publicadorTenant(db, { manifestos: dep.manifestos, modulo: 'core', tenantId: quem.tenantId, usuarioId: quem.usuarioId, requestId: req.id, agora: dep.relogio }),
           }),

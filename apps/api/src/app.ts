@@ -803,7 +803,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   });
 
   // T-0221 (RN-CORE-97, desenho §3.2): exclusão da conta pela página pública, sem login; 202 {} sempre, no mesmo tempo
-  registrarRotaContaExclusaoPublica(app, { ...op.contaExclusaoPublica, banco, manifestos, validar, relogio });
+  registrarRotaContaExclusaoPublica(app, { ...op.contaExclusaoPublica, banco, manifestos, validar, relogio, email });
 
   // T-0181: frases da tela de carga (docs/desenho/T-0181.md §2)
   registrarRotasFrasesCarga(app, plataforma, {
