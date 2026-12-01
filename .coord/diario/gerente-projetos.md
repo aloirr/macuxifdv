@@ -448,3 +448,4 @@
 2026-11-30 — T-0209/T-0204 — prontas para PR (10 branches; status em docs/status/2026-11-30-v1044-entrada-prs.md); T-0211 em andamento; T-0212 aberta.
 2026-11-30 — T-0211/T-0212 — prontas para PR (empilhadas sobre a T-0209); status atualizado com SHAs, ordem e pendências.
 2026-11-30 — T-0224 — tarefa e levantamento da paridade com o ERP (9 itens: 3 não se aplicam, 6 se aplicam; simulação antes do código)
+2026-11-30 — T-0224 — levantamento, quadro e rodadas de simulação dos itens 4, 5, 6, 9, 11, 12, 13 e 14; prints liberados pelo corretor e pela marca
