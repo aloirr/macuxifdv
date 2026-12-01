@@ -190,10 +190,9 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
 - **RN-CORE-66 Cadastro incompleto no Início** (T-0189): conta os clientes ativos do escopo com cadastro incompleto pela lista `cliente.campos_obrigatorios` da RN-CORE-16 (sem lista nova). O alerta traz a quantidade e o campo que mais falta, com link para a lista de Clientes.
 - **RN-CORE-67 APKs por link fixo e permanente** (R-20261120-194335 e R-20261120-200027, item 5; T-0190, ADR 0065; v1.0.19. Emenda de 30/11/2026, decisão AP1 e AP2 do dono do produto: T-0219, ADR 0086, que substitui a validade de 15 min e a de 24 h da ADR 0074):
   - Cada app (Macuxi Campo e Macuxi Gestão) tem **um link fixo, o mesmo para todos os clientes**, que nunca vence e sempre entrega a versão vigente publicada.
-  - O bucket continua privado: o link redireciona para um endereço assinado de poucos minutos, gerado na hora, sem login e com limite de tentativas.
-  - O link aparece só na página Apps do BKO, para quem administra a empresa, com "Copiar link" e QR. Nenhuma tela gera link, nem a do super-admin no portal.
-  - Quando o app estiver aprovado na Play Store (decisão PS1 a PS3 de 30/11/2026), o mesmo link passa a levar à página da loja. O destino de cada app (APK ou loja) é configurável, e o endereço que o cliente compartilha não muda.
-  - A licença do módulo é exigida no app (login), não no download. Nenhum log guarda o endereço assinado nem dado pessoal.
+  - O link aparece só na página Apps do BKO, para quem administra a empresa, e só nos apps que a empresa licencia, com "Copiar link" e QR. Nenhuma tela gera link, nem a do super-admin no portal.
+  - Quando o app estiver aprovado na Play Store (decisão PS1 a PS3 de 30/11/2026), o mesmo link passa a levar à página da loja, sem mudar o endereço.
+  - O download não pede login nem confere licença; a licença é exigida no app. Como o link funciona (bucket privado, redirecionamento, limite, destino configurável, log): ADR 0086.
 - **RN-CORE-75 Endereço base do vendedor** (R-20261120-183536 e R-20261120-191213, D5, D7, D8 e opção b; T-0191, v1.0.19):
   - A base é a **Casa** (o endereço do cadastro em Usuários, perfis vendedor e promotor) ou **Outro endereço**, trocado pelo lápis da tela Rotas. O ponto é **marcado no mapa do BKO**, sem geocodificação.
   - A base vale para o marcador e o km de **todas** as rotas do vendedor. Vendedor sem base não tem marcador de saída, e o km conta a partir do 1º cliente (acabou o ponto fixo de Manaus).
