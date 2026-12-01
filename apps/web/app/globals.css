@@ -97,6 +97,43 @@
   input[type='number']::-webkit-inner-spin-button {
     opacity: 0.6;
   }
+
+  /* campo de data no celular (T-0224): todo campo de data, do kit ou cru, cabe na largura do pai; no Safari do iPhone,
+     sem a aparência nativa (largura mínima própria e valor centralizado) */
+  input:is([type='date'], [type='month'], [type='time'], [type='datetime-local']) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    input:is([type='date'], [type='month'], [type='time'], [type='datetime-local']) {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+  }
+
+  ::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.5em;
+  }
+}
+
+/* ---------- rodapé fixo da página (T-0213; docs/design/componentes.md §5.7, `RodapeFixo` do kit) ----------
+   Altura: divisória 1 + respiro 12 + botão 44 (42 a partir de 768 px) + respiro de baixo, que soma a área segura do
+   aparelho como o kit (`max(12px, env(safe-area-inset-bottom))`). Reserva: a altura mais 16 px, no fim do conteúdo.
+   O menu lateral só existe no shell do BKO: fora dele (portal, login) a largura é 0; o shell põe 240 px a partir de
+   768 px no próprio contêiner, e o rodapé fixo começa onde o menu acaba. */
+/* rodapé fixo */
+:root {
+  --menu-lateral-largura: 0px;
+  --rodape-fixo-altura: calc(57px + max(12px, env(safe-area-inset-bottom)));
+  --rodape-fixo-reserva: calc(var(--rodape-fixo-altura) + 16px);
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --rodape-fixo-altura: calc(55px + max(12px, env(safe-area-inset-bottom)));
+  }
 }
 
 /* ---------- mapa de rotas (Leaflet) ---------- */
@@ -143,4 +180,9 @@
 
 .fv-map .leaflet-popup-content {
   margin: 10px 12px;
+}
+
+/* T-0216: o cabeçalho fixo do BKO (64 px) não cobre o alvo de uma âncora (ex.: `/parametros/<secao>#<ancora>`) */
+html:has([data-testid='cabecalho-bko']) {
+  scroll-padding-top: 4rem;
 }

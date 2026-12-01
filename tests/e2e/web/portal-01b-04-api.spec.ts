@@ -11,8 +11,9 @@
  *   para você."; sem empresa escolhida (2+), a "Escolha a empresa" não tem o menu nem chama a troca;
  * - 04, valor × regra no cartão do plano: valor por ciclo pela RN-PLA-06 (anual = (12 − meses grátis) × mensal), "N de M" de cada
  *   item e o selo: igual = "no limite", acima = "acima do contratado", abaixo e sem limite = nenhum;
- * - 04, Apps: "O link vale até DD/MM às HH:MM." no fuso da EMPRESA (Manaus e Boa Vista, UTC−4, e São Paulo, UTC−3; virada de
- *   dia em UTC);
+ * - 04, Apps (T-0218): o download dos apps saiu do portal; a aba Empresa mostra o link "Baixar os apps" (`empresa-pagina.apps`,
+ *   href `/apps`) só para o admin do cliente, nos dois hosts, sem nenhuma chamada de link de app (T-0219, AP2: a rota de gerar
+ *   link saiu da API; o link fixo fica só na página `/apps`, tests/e2e/bko/apps-macuxi-t0218.spec.ts);
  * - 04, Dados da empresa: 422 da API por campo (`corpo.<campo>`), Receita fora (503) avisada sem mexer nos campos, razão social
  *   vazia sem chamar a API, as 11 chaves do PUT, "5 campos preenchidos", o nome já gravado que a Receita não troca e nenhuma
  *   chamada à rota da marca.
@@ -133,8 +134,6 @@ interface Opcoes {
   cnpj?: { status: number; corpo?: unknown };
   /** 422 da API no PUT do cadastro (o formato que a tela não pega). */
   cadastro422?: boolean;
-  /** Expiração do link do app (ISO UTC). */
-  expiraApp?: string;
 }
 
 interface Registro {
@@ -144,6 +143,8 @@ interface Registro {
   putCadastro: unknown[];
   putMarca: unknown[];
   cnpj: unknown[];
+  /** T-0218/T-0219 (AP2): chamadas a qualquer rota de link de app (`/apps/download`, `/apps/baixar`); o portal não chama nenhuma. */
+  appsLink: number;
 }
 
 async function apiDoPortal(ctx: BrowserContext, o: Opcoes): Promise<Registro> {
@@ -154,6 +155,7 @@ async function apiDoPortal(ctx: BrowserContext, o: Opcoes): Promise<Registro> {
     putCadastro: [],
     putMarca: [],
     cnpj: [],
+    appsLink: 0,
   };
   let n = 0;
   let revogada = false;
@@ -179,6 +181,7 @@ async function apiDoPortal(ctx: BrowserContext, o: Opcoes): Promise<Registro> {
     const req = route.request();
     const caminho = new URL(req.url()).pathname.replace(/^\/api-proxy/, '');
     const m = req.method();
+    if (/\/apps\/(download|baixar)/.test(caminho)) r.appsLink += 1;
     if (caminho === '/plataforma/auth/login') return json(route, 200, sessao(o.quem, ++n, o.semEscolha));
     if (caminho === '/plataforma/auth/renovar') {
       r.renovar += 1;
@@ -295,19 +298,6 @@ async function apiDoPortal(ctx: BrowserContext, o: Opcoes): Promise<Registro> {
           fonte: 'brasilapi',
         },
       );
-    }
-    if (caminho === '/core/apps/download') {
-      const { variante } = req.postDataJSON() as { variante: string };
-      const nome = variante === 'campo' ? 'Campo' : 'Gestao';
-      return json(route, 200, {
-        variante,
-        url: `http://localhost:${PORTA}/apk/${nome}.apk?assinatura=x`,
-        expira_em: o.expiraApp ?? emMinutos(24 * 60),
-        versao: '1.0.34',
-        arquivo: `${nome}-Oficial-v1.0.34.apk`,
-        tamanho_bytes: 52_428_800,
-        sha256: 'a'.repeat(64),
-      });
     }
     return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' });
   });
@@ -494,29 +484,31 @@ for (const host of HOSTS) {
   });
 }
 
-for (const caso of [
-  // 23:30 de 25/11 em UTC = 19:30 de 25/11 em Manaus (UTC−4); 02:10 UTC de 26/11 = 22:10 de 25/11 em Boa Vista (UTC−4) e 23:10
-  // de 25/11 em São Paulo (UTC−3): virada de dia em UTC
-  { fuso: 'America/Manaus', expira: '2026-11-25T23:30:00.000Z', texto: '25/11 às 19:30' },
-  { fuso: 'America/Boa_Vista', expira: '2026-11-26T02:10:00.000Z', texto: '25/11 às 22:10' },
-  { fuso: 'America/Sao_Paulo', expira: '2026-11-26T02:10:00.000Z', texto: '25/11 às 23:10' },
-]) {
-  test(`04 Apps (${caso.fuso}): validade "até DD/MM às HH:MM" no fuso da empresa, no Campo e no Gestão`, async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'UTC' });
-    await apiDoPortal(ctx, { quem: 'time', fuso: caso.fuso, expiraApp: caso.expira });
-    const page = await ctx.newPage();
-    await entrar(page, HOSTS[1].base, 'time@macuxi.com.br');
-    await abrirAbaEmpresa(page, HOSTS[1].base);
-    for (const v of ['campo', 'gestao']) {
-      await page.getByTestId(`empresa-pagina.baixar-${v}-gerar`).click();
-      const link = page.getByTestId(`empresa-pagina.baixar-${v}-link`);
-      await expect(link).toBeVisible({ timeout: 30000 });
-      await expect(link).toContainText(`O link vale até ${caso.texto}.`);
-    }
-    await ctx.close();
-  });
+for (const host of HOSTS) {
+  for (const quem of ['admin', 'time'] as const) {
+    test(`04 Apps (T-0218, ${host.nome}, ${quem}): ${quem === 'admin' ? 'link "Baixar os apps" para /apps' : 'sem o link'}, sem gerar link no portal`, async ({
+      browser,
+    }) => {
+      const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+      const api = await apiDoPortal(ctx, { quem });
+      const page = await ctx.newPage();
+      await entrar(page, host.base, quem === 'admin' ? 'admin@uma.com.br' : 'time@macuxi.com.br');
+      await abrirAbaEmpresa(page, host.base);
+      const link = page.getByTestId('empresa-pagina.apps');
+      if (quem === 'admin') {
+        await expect(link).toBeVisible();
+        await expect(link).toHaveAttribute('href', '/apps');
+        await expect(link).toHaveText('Baixar os apps');
+      } else {
+        await expect(link).toHaveCount(0);
+      }
+      // o fluxo de gerar link saiu do portal (critério 7): nenhum botão nem chamada
+      await expect(page.locator('[data-testid^="empresa-pagina.baixar-"]')).toHaveCount(0);
+      await expect(page.getByText('Gerar link', { exact: false })).toHaveCount(0);
+      expect(api.appsLink).toBe(0);
+      await ctx.close();
+    });
+  }
 }
 
 test('04 Dados da empresa (admin): Receita fora (503) avisa sem mexer; razão social vazia sem chamar a API; 422 da API no campo; PUT com as 11 chaves; sem a rota da marca', async ({

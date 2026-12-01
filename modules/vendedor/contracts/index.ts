@@ -529,4 +529,5 @@ export type TotalDoFiltro = z.infer<typeof TotalDoFiltro>;
 export const PedidosPage = z.object({ itens: z.array(Order), proximo_cursor: z.string().nullable(), total_filtro: TotalDoFiltro.optional() });
 export type PedidosPage = z.infer<typeof PedidosPage>;
 export * from './pedidos-da-meta';
+export * from './fotografia-do-pedido';
 export * from './extensoes';

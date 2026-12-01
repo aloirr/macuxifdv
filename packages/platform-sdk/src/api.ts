@@ -20,7 +20,7 @@
  */
 import type { z } from 'zod';
 import type { ErroApi } from './acesso';
-import type { PortaVersaoApp } from './app-versao';
+import type { PortaVersaoApp, VarianteApp } from './app-versao';
 import type { MetodoHttp } from './ambiente';
 import type { InfoArquivo, NovoArquivo } from './arquivos';
 import { caminhoConectorParaRoteador, problemasApiConector, type ApiConector } from './conector';
@@ -305,6 +305,12 @@ export interface ContextoBase {
    * rotas de módulo; contexto falso de teste usa `criarPortaVersaoAppMemoria()`.
    */
   versaoApp?: PortaVersaoApp;
+  /**
+   * T-0219 (ADR 0086): base pública da API (`https://<host>`, sem barra final), de `MACUXI_API_URL_PUBLICA`. Use para montar o
+   * link fixo do app (`linkFixoDoApp`). A API sempre preenche nas rotas de módulo; contexto falso de teste sem o campo usa
+   * `URL_API_PUBLICA_PADRAO` (`ctx.urlApiPublica ?? URL_API_PUBLICA_PADRAO`).
+   */
+  urlApiPublica?: string;
   /**
    * T-0191 (RN-CORE-77): geocodificação do endereço do cliente (Nominatim, fila de 1 req/s e cache no processo). A API sempre
    * preenche nas rotas de módulo (`MACUXI_NOMINATIM_URL=desligado` ou sem serviço: `disponivel() = false` e `localizar` lança 503
@@ -977,6 +983,26 @@ export interface ContextoPublico<C = unknown, Q = unknown, P = unknown> {
    * adaptador: `disponivel() = false`); contexto falso de teste usa `criarServicoEmailMemoria()`.
    */
   email?: ServicoEmail;
+  /**
+   * T-0219 (ADR 0086): pacotes publicados (os APKs do link fixo). A API preenche SÓ nas rotas com `redireciona`; nas outras
+   * rotas públicas fica ausente. A rota não loga o link assinado.
+   */
+  pacotes?: ServicoPacotes;
+  /**
+   * T-0219 (ADR 0086, PS3): destino configurado do link fixo de cada app, cru (`MACUXI_APP_DESTINO_CAMPO`,
+   * `MACUXI_APP_DESTINO_GESTAO`; ausente = não configurado). A API preenche SÓ nas rotas com `redireciona`. O SDK não interpreta o
+   * valor: a regra (`apk` ou a URL da loja) é do `domain` do Core, que revalida a cada clique.
+   */
+  destinosApp?: Readonly<Partial<Record<VarianteApp, string>>>;
+}
+
+/**
+ * T-0219 (ADR 0086): o que `executar` de uma rota pública com `redireciona` devolve. A API responde 302 com `Location: local`,
+ * `Cache-Control: no-store` e `Referrer-Policy: no-referrer`, sem corpo. `local` precisa ser uma URL https aceita pela API
+ * (senão 500, erro de programação); nunca vai para log (pode ser um link assinado).
+ */
+export interface RedirecionamentoPublico {
+  local: string;
 }
 
 /**
@@ -1050,6 +1076,13 @@ export interface RotaPublica<
    * nada muda (o app). O `executar` não sabe do cookie. Ver `cookie-sessao.ts`.
    */
   cookieSessao?: CookieSessaoRota;
+  /**
+   * T-0219 (ADR 0086): rota de redirecionamento (o link fixo do app). Só no core, só `GET`, sem `corpo`, `cache`, `conexao`,
+   * `cookieSessao`, `tipoConteudo`, `nomeArquivo` nem `status`. O `executar` devolve `RedirecionamentoPublico`; a API responde 302
+   * com `Cache-Control: no-store` (também no 404, 429 e 503) e entrega `ctx.pacotes` e `ctx.destinosApp`. Como no documento com
+   * `cache`, a rota nunca abre sessão de tenant (`ctx.banco.comTenant` lança) e não recebe cabeçalhos (`ctx.cabecalhos` vazio).
+   */
+  redireciona?: true;
   executar(ctx: ContextoPublico<z.output<C>, z.output<Q>, z.output<P>>): Promise<unknown>;
 }
 
@@ -1066,10 +1099,15 @@ export function caminhoDaRotaPublica(modulo: string, caminho: string): string {
  */
 export function problemasRotaPublica(
   modulo: string,
-  r: Pick<RotaPublica, 'metodo' | 'caminho' | 'conexao' | 'cache' | 'corpo' | 'status' | 'cookieSessao' | 'tipoConteudo' | 'nomeArquivo'>,
+  r: Pick<RotaPublica, 'metodo' | 'caminho' | 'conexao' | 'cache' | 'corpo' | 'status' | 'cookieSessao' | 'tipoConteudo' | 'nomeArquivo' | 'redireciona'>,
 ): string[] {
   const rotulo = `${r.metodo} ${caminhoDaRotaPublica(modulo, r.caminho)}`;
-  const p = [...problemasConexaoRotaPublica(modulo, r), ...problemasCookieSessao(modulo, rotulo, r), ...problemasDocumentoBinario(rotulo, r)];
+  const p = [
+    ...problemasConexaoRotaPublica(modulo, r),
+    ...problemasCookieSessao(modulo, rotulo, r),
+    ...problemasDocumentoBinario(rotulo, r),
+    ...problemasRedirecionamento(modulo, rotulo, r),
+  ];
   if (modulo !== 'core' && r.cache === undefined) p.push(`${rotulo}: rota pública fora do core só serve documento com cache (T-0092)`);
   if (r.cache === undefined) return p;
   const s = r.cache?.maxAgeSegundos;
@@ -1079,6 +1117,22 @@ export function problemasRotaPublica(
   if (r.corpo !== undefined) p.push(`${rotulo}: rota com cache não recebe corpo`);
   if (r.status !== undefined && r.status !== 200) p.push(`${rotulo}: rota com cache responde 200 (ou 304)`);
   if (r.conexao !== undefined) p.push(`${rotulo}: rota com cache não usa a conexão do portal`);
+  return p;
+}
+
+/** `redireciona` da rota pública (T-0219, ADR 0086): só core, só `GET`, sem nenhuma outra forma de resposta nem corpo. */
+function problemasRedirecionamento(
+  modulo: string,
+  rotulo: string,
+  r: Pick<RotaPublica, 'metodo' | 'conexao' | 'cache' | 'corpo' | 'status' | 'cookieSessao' | 'tipoConteudo' | 'nomeArquivo' | 'redireciona'>,
+): string[] {
+  if (r.redireciona === undefined) return [];
+  if (r.redireciona !== true) return [`${rotulo}: redireciona só aceita true`];
+  const p: string[] = [];
+  if (modulo !== 'core') p.push(`${rotulo}: redireciona só no manifesto core`);
+  if (r.metodo !== 'GET') p.push(`${rotulo}: redireciona só em GET`);
+  for (const campo of ['corpo', 'cache', 'conexao', 'cookieSessao', 'tipoConteudo', 'nomeArquivo', 'status'] as const)
+    if (r[campo] !== undefined) p.push(`${rotulo}: rota com redireciona não usa ${campo}`);
   return p;
 }
 

@@ -35,6 +35,9 @@ que é a fonte da verdade (aqui não se repete a tabela). Este guia só diz qual
   seção · `KpiCard` valor · `CLASSE_CAMPO`/`CLASSE_CAMPO_BASE` campo · `Button` botão · `td`/`tdNum` célula ·
   `th`/`thNum` cabeçalho de tabela · `Badge` chip · `CampoFormulario` rótulo de campo. As pilhas ficam em `--font-sans` e
   `--font-mono` do `apps/web/app/globals.css` (o kit não usa `font-display`).
+- **Campo de data, mês e hora (web, T-0224):** o `globals.css` do BKO faz todo campo desses tipos, do kit ou cru,
+  caber na caixa e alinhar a data à esquerda. No celular (até 640 px), o filtro de data da `FilterBar` ocupa a linha
+  inteira. Testes: `apps/web/lib/campo-data-shell.test.ts` e `campo-data.test.ts`.
 - O teste `packages/ui/src/mobile/fonte-sistema.test.ts` segura a regra no kit (só tamanhos da escala, nada em 800/900, sem
   família de fonte).
 
@@ -412,6 +415,8 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
   (decisão de 14/11/2026).
 - **Posição:** último item da linha do título, borda direita a 20 dp da tela, centralizado na altura da faixa.
 - **Leitura (`leituraDoSino`):** "Recados e tarefas" e "Recados e tarefas, há novos".
+- **Toque (T-0222):** abre o balão de recados e tarefas logo abaixo do cabeçalho, com 16 dp de margem de cada lado (o `Sino` do
+  shell em `apps/mobile/src/components/sino.tsx`, conteúdo `BalaoRecadosETarefas` do Core); nunca folha de baixo para cima.
 
 ### 5.5 Frase motivacional do Início (`type.fraseInicio`; v1.0.17, item 1)
 - Token `colors.faixaFrase` = Sol claro `#F59A52` (`colors.accentLight`, 5,85:1 na faixa) e estilo `type.fraseInicio`
@@ -423,6 +428,80 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 - **Quando aparece:** depois de tentar salvar (`type="submit"` de formulário, submit de formulário dentro da gaveta, botão com `data-salvar`, ou o último botão do rodapé quando a gaveta já tinha campo editável no clique; botão que só abre a edição, como "Editar e reenviar", não liga; `data-salvar="false"` exclui), se houver campo vazio que seja `required`/`aria-required="true"`, ou `CampoFormulario` sem `opcional` que a validação da tela marcou (`aria-invalid="true"` ou `erro`). O evento `invalid` nativo de campo vazio também liga. Validação assíncrona do módulo (erro marcado depois de um `await`) conta se chegar em até 2 s (`ESPERA_VALIDACAO_MS`). Decisão pura em `packages/ui/src/web/obrigatorios.ts`.
 - **Quando some:** ao digitar ou mudar qualquer campo, e ao fechar a gaveta.
 - **Limites:** campo obrigatório sem `input`/`select`/`textarea` (ex.: lista de escolha feita de botões) não liga o aviso; trocar de registro com a gaveta aberta não zera o aviso (a gaveta não sabe do registro).
+
+### 5.7 Tela de cadastro do BKO (T-0213; decisão do dono do produto de 30/11/2026, F2 a F14 aprovados ~13h15)
+A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário em abas, Excluir × Inativar, onde vale) está no manual da marca, §4.1; a janela, no §4.2; as decisões de marca (aba, nomes, ordem dos botões, cabeçalho, menu), no §4.3. Aqui ficam só as peças, as medidas e os tokens. Simulação aprovada: branch `agente/designer-ux-t0213-simulacao-cadastro-bko`, `docs/design/simulacoes/cadastro-bko/`.
+- **`MenuAcoes` com rótulo:** no cadastro, botão secundário "Ações ▾" (branco, texto `#16202A`, borda `#7A8593`, 500), nunca "⋯"; o "⋯" fica só nas telas fora do padrão de cadastro. Menu branco, borda `#DFE2E6`, item em `#16202A`, hover e foco Névoa `#ECEEF1` com anel Azul noite de 2 px; perigo por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`. Item de 44 px a 390 px. `formaDoMenu` aplica o F10; a ação escrita (`AcaoEscrita`) leva o nome do registro para o leitor de tela ("Excluir Rodoviária Norte").
+- **Coluna de ações do `TabelaDados`:** em duas partes, a principal ("Editar" ou "Ver") numa coluna própria, sempre na mesma posição, e a extra (ação escrita ou "Ações ▾") à direita. Link de linha Azul noite 600 (perigo em `#A8261B`), largura pelo conteúdo. Texto das outras colunas quebra por palavra, nunca no meio; documento e telefone não quebram. A 390 px ficam a coluna principal, com o resumo da linha embaixo do nome (13 px, `#4A5562`), e as ações.
+- **`RodapeFixo` / `RodapeCadastro`:** fundo branco, divisória `#DFE2E6` em cima, botões à direita com a mesma altura (42 px; 44 px a 390 px), reserva da altura no fim do conteúdo; "+ Novo" Azul noite, o único principal da tela.
+- **`Abas`:** indicador da aba ativa de 3 px desenhado dentro da aba, Azul noite (F9 A); ativa em 600, inativa `#4A5562` em 500.
+- **`ConfirmarExclusao`:** diálogo pequeno (`Dialog` padrão, 460 px; folha de baixo a 390 px). Título com a ação e o nome ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões na ordem do F12, com 44 px a 390 px; sem corpo. Monta o `ConfirmarPerigo` de `overlay.tsx`, o mesmo do "Descartar as alterações?". O motivo só aparece quando a pessoa pediu Excluir e o sistema troca por Inativar.
+- **`JanelaCadastro`:** a regra (quando abre, tamanhos, abas, Salvar à esquerda e Cancelar, tela cheia no celular, onde vale) está no manual da marca, §4.2. Técnica:
+  - fica em `overlay.tsx` e monta o que já existe lá e em `abas.tsx`, sem copiar: `useEscape`, `useAvisoObrigatorio` (não são exportados, por isso a peça mora no mesmo arquivo), `Abas`, o `CabecalhoDoDialog` (título e linha de identificação) com o X como opção (40 px; 44 px a 390 px), que o `Drawer` passa a usar no lugar do cabeçalho escrito à mão, e `classesDoDialog` com duas larguras novas em `LarguraDoDialog`, 640 e 960 px; abaixo de 640 px, tela cheia (cores no F13) e rodapé sempre à vista, só o corpo rola. As divisas do cabeçalho e do rodapé ficam sempre (a janela não usa o `useCorpoRola`);
+  - foco: ao abrir, no primeiro campo da aba ativa (`focoInicialDaJanela`, o mesmo da gaveta); Tab e Shift+Tab presos na janela; ao fechar, volta ao "Editar" ou ao "+ Novo" que abriu. Anel de 2 px: Azul noite no branco, Sol claro `#F59A52` no cabeçalho Azul noite;
+  - Esc e X fecham como o Cancelar; com alteração, abrem o diálogo pequeno "Descartar as alterações?" (`ConfirmarPerigo`; o Cancelar volta ao primeiro campo). Clicar no véu não fecha;
+  - aviso ao salvar: faltando campo, o aviso da §5.6 no rodapé da janela, ao lado dos botões (a 390 px, numa linha acima deles), e a janela fica aberta; salvo, a janela fecha e o `ToastProvider` mostra "<Registro> salvo(a)" (`textoDeSalvo`) acima do `RodapeFixo`. O Salvar leva `data-salvar` (aqui ele é o primeiro botão do rodapé, não o último); o Cancelar e o X levam `data-salvar="false"`;
+  - sombra e véu os do `Dialog`, iguais na janela e no diálogo pequeno: sombra `shadow-xl` (`0 20px 25px -5px` e `0 8px 10px -6px`, preto a 10%), sem degradê; véu grafite `#16202A` a 45%. A 390 px, a janela (tela cheia) fica sem sombra. Lista, rodapé fixo e aviso de salvo não têm sombra (o aviso usa borda da cor do tom, em todo o BKO; o "info" em `#7A8593`); o menu "Ações ▾" aberto mantém o `shadow-lg`, como na simulação aprovada. Margem lateral de 24 px no cabeçalho, nas abas, no corpo e no rodapé.
+- **`ListaCadastro`:** monta as peças que já existem (`PageHeader`, `CampoBusca`/`FilterBar`, `TabelaDados`, `EstadoVazio` só com o título), sem copiá-las.
+- **API (`@macuxi/ui/web`; v1.0.45):**
+  - `JanelaCadastro({ open, titulo, subtitulo?, tamanho: 'media' | 'grande', abas?: { itens, valor, onChange, rotulo, idBase }, children, aoSalvar, onClose, alterado?, salvando?, salvarDesligado?, somenteLeitura?, testId? })`. Com `abas`, cada painel é um `PainelAba` com o mesmo `idBase`. Test ids: `<testId>.salvar`, `.cancelar`, `.descartar`, `.continuar`.
+  - `ListaCadastro({ titulo, subtitulo?, topo?, busca?: { rotulo, valor, aoMudar }, filtros?, tabela, vazio, vazioComFiltro?, filtrado?, carregando?, rodape?, testId? })`.
+  - `RodapeCadastro({ acoes?, novo?: { aoClicar, rotulo?, desligado? }, testId? })` e `RodapeFixo({ children, inicio?, posicao?: 'fixo' | 'colado', rotulo?, testId? })`; o `colado` (sticky) serve ao construtor e à edição de trilha.
+  - `ConfirmarExclusao({ open, acao: 'Excluir' | 'Inativar', objeto, nome, motivo?, aoConfirmar, onClose, executando?, testId? })`.
+  - `MenuAcoes({ acoes, rotulo?, testId?, variante?: 'icone' | 'linha' | 'rodape', nome? })`: sem `variante`, o "⋯" de antes; `nome` é o registro da linha.
+  - `TabelaDados`: `acaoPrincipal?(linha) => AcaoDoMenu | null`, `acoesExtras?(linha) => AcaoDoMenu[]`, `resumo?(linha)` e `naoQuebra` na coluna; o `acoes` ("⋯") continua para as telas fora do cadastro.
+  - `ConfirmarPerigo({ open, titulo, rotulo, aoConfirmar, onClose, executando?, testIds: { confirmar, cancelar }, children? })`; o `children` do `Dialog` passa a ser opcional.
+  - `CabecalhoDoDialog({ …, fechar?: { aoFechar, rotulo? }, variante?: 'dialog' | 'gaveta' | 'janela' })`; `LarguraDoDialog` ganha `janela-media` e `janela-grande`.
+  - Puras: `formaDoMenu`, `tituloDaConfirmacao`, `tituloDoVazio`, `textoDeSalvo`, `acaoAoFechar`, `classeDaColunaCadastro`, `classesDaPilhaDeAvisos`.
+- **Migração:** a troca da gaveta ou da página pela janela, da barra feita à mão pelo `RodapeFixo` (`perfis-page.tsx`, `construtor-page.tsx`, `trilha-editar-page.tsx`) e dos `Dialog` de exclusão pelo `ConfirmarExclusao` fica com o dono de cada tela. Quem monta o `footer` de um `Dialog` segue o F12.
+### 5.7 Sino de notificações do BKO (`BotaoSino`, `PainelNotificacoes`; T-0217; `notificacoes.ts` puro e `sino.tsx`)
+- **Referência aprovada:** `docs/design/simulacoes/sino-rodape-download-cabecalho/` (LEIA-ME e `sim.html?v=fdv-sino`). O mesmo kit
+  serve o BKO do FDV e o ERP (T-0153); componentes puros, sem fetch. Uso: `<div className="relative"><BotaoSino/><PainelNotificacoes/></div>`.
+- **Botão:** as medidas do §5.4 (`SINO_WEB`); `sobreFaixa` (padrão) com borda `FAIXA.trilho` e ponto `grafico-escuro` com aro
+  `faixa`; fora da faixa, `surface`/`line` e ponto `grafico` com aro `surface`. `aria-label` por `rotuloDoSino`
+  ("Notificações" · "Notificações, 2 não lidas"), `aria-haspopup="dialog"`, `aria-expanded`.
+- **Painel:** `role="dialog"` com o título "Notificações"; foco no primeiro item e de volta ao sino; Esc e clique fora fecham;
+  o Tab não sai (`ligarPainel`).
+- **Balão sobre o sino, em toda largura (T-0222; pedido do dono do produto de 30/11/2026: "Notificação tem que ser um popup em cima
+  do sino. Tanto no ero quanto no fdv"; igual ao ERP, T-0156):** nunca folha no rodapé. O balão abre 8 px abaixo do sino, com uma
+  seta de 12 px apontando para o meio dele (`CLASSES_SETA_BALAO`), raio 14, borda `line` a 70% e sombra `shadow-xl`.
+  - **A partir de 640 px:** 400 px, alinhado à direita do sino, altura máxima de 560 px (e nunca além da tela).
+  - **Abaixo de 640 px (ex.: 390 px):** `fixed`, 92vw (4vw de margem de cada lado), topo em `--sino-topo` e seta em `--sino-seta`,
+    medidos do sino ao abrir e ao redimensionar (`posicaoDoBalao`); altura máxima de 70dvh, rolagem interna só na lista (título e
+    rodapé fixos) e véu leve (`bg-ink/20`) para o toque fora só fechar. Alvos: botões de 44 px e linha do item com 60 px.
+  - Prints (1366 e 390; fechado, aberto e aberto com lista longa, o aberto já no vidro fosco): `docs/design/T-0222/`.
+- **Vidro fosco (T-0222; pedido do dono do produto de 30/11/2026 ~20h35: "Coloque um popup de notificacao mais clean e meio
+  transparente"; simulação S5 aprovada às 21h46, como o sino do ERP, T-0163):** tokens `VIDRO` (`comum/contraste.ts`) e classes
+  `CLASSES_VIDRO` (`web/cores.ts`), as mesmas na caixa e na seta.
+  - **Fundo:** branco opaco por padrão; onde há `backdrop-filter` (`@supports`), branco a 80% com desfoque de 16 px e saturação
+    1,5 do que está atrás. Com "reduzir transparência" (`prefers-reduced-transparency: reduce`) ou "mais contraste"
+    (`prefers-contrast: more`) no sistema, volta ao branco opaco (e a borda à `line` cheia).
+  - **Seta:** o mesmo vidro, recortada no triângulo de cima (`clip-path`) e irmã da caixa (não filha), para o desfoque pegar a
+    tela atrás; a base encosta 1 px na borda de cima da caixa e a esconde.
+  - **Linha sob o mouse:** 5% de grafite por cima do vidro (`hover:bg-ink/5`), nunca o Pérola opaco.
+  - **Contraste, medido no pior fundo provável** (vidro sobre o grafite `#16202A` do menu e do véu = `#D0D2D4`; sobre o Pérola e
+    o branco das telas o vidro é mais claro e o contraste maior). Teste em `sino.test.ts` (`PARES_DO_VIDRO`):
+
+    | Uso | Cor | Fundo | Razão | Mínimo |
+    |---|---|---|---|---|
+    | título e item | `#16202A` | `#D0D2D4` | 10,87:1 | 4,5 |
+    | texto e data do item | `#4A5562` | `#D0D2D4` | 5,01:1 | 4,5 |
+    | texto e data, linha sob o mouse | `#4A5562` | `#C7C9CB` | 4,57:1 | 4,5 |
+    | ícone, foco e ação em Azul noite | `#1E3350` | `#D0D2D4` | 8,42:1 | 4,5 |
+    | ponto de não lida (gráfico) | `#C2540A` | `#D0D2D4` | 3,03:1 | 3 |
+
+    Chip do tipo, círculo do ícone e botões têm fundo opaco próprio (os pares do §1.1 valem).
+- **Item (`ItemNotificacao`, a forma do `ItemNotificacaoSchema` do core):** ícone de linha por tipo (`IconFoguete` lançamento,
+  `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), texto e data curta no fuso
+  do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
+  Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
+  o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
+- **Rodapé (S5):** "Ver todas" (principal, do tamanho do texto) e "Marcar todas como lidas" (secundário, só com não lidas, com o
+  resto da linha) lado a lado em toda largura, 44 px, recuo de 12 px, sem quebrar o texto (a 390 px: 101 px e 216 px, cabem).
+  Vazio: "Nenhuma notificação." sem rodapé.
+  Os textos fixos saem de `TEXTOS_SINO` (o shell usa a constante, sem repetir).
+- **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
+  da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
 
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |

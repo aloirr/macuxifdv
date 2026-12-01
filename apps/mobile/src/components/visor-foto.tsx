@@ -6,6 +6,9 @@
  * (`app/pdf.tsx`) usa o mesmo topo e os mesmos estados, trocando a foto pelas páginas (`conteudo`).
  * T-0200 (simulação 03, docs/design/fotos-cliente-v1039/03-app-so-a-ultima.png): uma foto só, sem contador nem setas. Com
  * `aoTrocar`, o ⋮ "Mais opções" no topo à direita abre o menu com "Trocar foto"; sem ele, nada de ⋮.
+ * T-0205 (docs/design/galeria-produto-v1045.md, 02-app-ampliar.png): com `galeria`, o topo é só o ✕ e "n de N" à direita
+ * (sem título nem subtítulo) e deslizar um dedo na foto inteira troca a foto; sem setas. O leitor de tela passa a foto pelo
+ * contador ("ajustável": Foto anterior / Próxima foto).
  */
 import { colors, fonte, Icon, radius, shadow, TOUCH } from '@macuxi/ui/mobile';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -20,10 +23,15 @@ import {
   escalaDaPinca,
   escalaDoToqueDuplo,
   ESCALA_MIN,
+  indiceDoDeslize,
+  indiceVizinho,
   limitarDeslocamento,
+  ROTULO_FOTO_ANTERIOR,
   ROTULO_IMAGEM_FOTO,
+  ROTULO_PROXIMA_FOTO,
   ROTULO_MAIS_OPCOES,
   ROTULO_TROCAR_FOTO,
+  textoContador,
   type Area,
   type EstadoVisor,
   type Ponto,
@@ -43,10 +51,18 @@ export interface PropsVisorDeFoto {
   aoTrocar?: () => void;
   /** Falha da troca (mensagem do Core), logo abaixo do topo. */
   aviso?: string | null;
+  /** T-0205: a foto `indice` de `total`; deslizar (ou a ação do leitor de tela) chama `aoMudar` com o índice novo. */
+  galeria?: { indice: number; total: number; aoMudar: (indice: number) => void };
 }
 
-export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImagem, conteudo, aoTrocar, aviso }: PropsVisorDeFoto) {
+export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImagem, conteudo, aoTrocar, aviso, galeria }: PropsVisorDeFoto) {
   const insets = useSafeAreaInsets();
+  const aoDeslizar = galeria
+    ? (d: Ponto, largura: number) => {
+        const novo = indiceDoDeslize(galeria.indice, galeria.total, d, largura);
+        if (novo !== galeria.indice) galeria.aoMudar(novo);
+      }
+    : undefined;
   const [menuAberto, setMenuAberto] = useState(false);
   const [alturaTopo, setAlturaTopo] = useState(0);
   return (
@@ -56,24 +72,73 @@ export function VisorDeFoto({ titulo, subtitulo, estado, aoFechar, aoFalharImage
           <Icon name="close" size={22} color={colors.surface} />
         </Pressable>
         <View style={s.titulos}>
-          {titulo ? <Text style={s.titulo} numberOfLines={1}>{titulo}</Text> : null}
-          {subtitulo ? <Text style={s.subtitulo} numberOfLines={1}>{subtitulo}</Text> : null}
+          {titulo && !galeria ? <Text style={s.titulo} numberOfLines={1}>{titulo}</Text> : null}
+          {subtitulo && !galeria ? <Text style={s.subtitulo} numberOfLines={1}>{subtitulo}</Text> : null}
         </View>
+        {galeria ? <Contador {...galeria} /> : null}
         {aoTrocar ? <BotaoMaisOpcoes aberto={menuAberto} aoAlternar={() => setMenuAberto((a) => !a)} /> : null}
       </View>
       {aviso ? <Text style={s.aviso} testID="visor-foto-aviso" accessibilityLiveRegion="polite">{aviso}</Text> : null}
       <View style={s.corpo}>
         {estado.tipo === 'carregando' ? (
-          <ActivityIndicator color={colors.surface} testID="visor-foto-carregando" />
+          <AreaDeslizavel aoDeslizar={aoDeslizar}>
+            <ActivityIndicator color={colors.surface} testID="visor-foto-carregando" />
+          </AreaDeslizavel>
         ) : estado.tipo === 'ok' && conteudo ? (
           conteudo(estado.uri)
         ) : estado.tipo === 'ok' ? (
-          <FotoComZoom key={estado.uri} uri={estado.uri} rotulo={ROTULO_IMAGEM_FOTO} aoFalhar={aoFalharImagem} />
+          <FotoComZoom key={estado.uri} uri={estado.uri} rotulo={ROTULO_IMAGEM_FOTO} aoFalhar={aoFalharImagem} aoDeslizar={aoDeslizar} />
         ) : (
-          <Text style={s.erro} testID="visor-foto-erro" accessibilityLiveRegion="polite">{estado.mensagem}</Text>
+          <AreaDeslizavel aoDeslizar={aoDeslizar}>
+            <Text style={s.erro} testID="visor-foto-erro" accessibilityLiveRegion="polite">{estado.mensagem}</Text>
+          </AreaDeslizavel>
         )}
       </View>
       {aoTrocar && menuAberto ? <MenuDoVisor topo={topoDoMenu(alturaTopo)} aoFechar={() => setMenuAberto(false)} aoTrocar={aoTrocar} /> : null}
+    </View>
+  );
+}
+
+/** T-0205: "n de N" à direita do topo; para o leitor de tela é ajustável (Foto anterior / Próxima foto). */
+export function Contador({ indice, total, aoMudar }: { indice: number; total: number; aoMudar: (indice: number) => void }) {
+  const ir = (passo: number) => {
+    const novo = indiceVizinho(indice, total, passo);
+    if (novo !== indice) aoMudar(novo);
+  };
+  return (
+    <Text
+      style={s.contador}
+      accessibilityRole="adjustable"
+      accessibilityLiveRegion="polite"
+      accessibilityActions={[
+        { name: 'increment', label: ROTULO_PROXIMA_FOTO },
+        { name: 'decrement', label: ROTULO_FOTO_ANTERIOR },
+      ]}
+      onAccessibilityAction={(e) => ir(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+      testID="visor-foto-contador">
+      {textoContador(indice, total)}
+    </Text>
+  );
+}
+
+/** T-0205: sem a foto (carregando, "Sem internet"), deslizar um dedo ainda troca a foto da galeria; sem galeria, só o conteúdo. */
+function AreaDeslizavel({ aoDeslizar, children }: { aoDeslizar?: ((d: Ponto, largura: number) => void) | undefined; children: ReactNode }) {
+  const z = useRef({ largura: 0, inicio: { x: 0, y: 0 } as Ponto }).current;
+  const respondedor = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          z.inicio = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        },
+        onPanResponderRelease: (e) => aoDeslizar?.({ x: e.nativeEvent.pageX - z.inicio.x, y: e.nativeEvent.pageY - z.inicio.y }, z.largura),
+      }),
+    [aoDeslizar, z],
+  );
+  if (!aoDeslizar) return <>{children}</>;
+  return (
+    <View style={[s.area, s.centro]} onLayout={(e: LayoutChangeEvent) => (z.largura = e.nativeEvent.layout.width)} {...respondedor.panHandlers} testID="visor-foto-deslizavel">
+      {children}
     </View>
   );
 }
@@ -128,8 +193,11 @@ function pontos(e: GestureResponderEvent): Ponto[] {
   return e.nativeEvent.touches.map((t) => ({ x: t.pageX, y: t.pageY }));
 }
 
-/** A foto com pinça, arraste e toque duplo. A chave (`uri`) zera o zoom quando a foto muda. */
-function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; aoFalhar?: (() => void) | undefined }) {
+/**
+ * A foto com pinça, arraste e toque duplo. A chave (`uri`) zera o zoom quando a foto muda. T-0205: com `aoDeslizar`
+ * (galeria), um dedo na foto inteira arrasta a foto na horizontal e, ao soltar, passa o deslize para a troca de foto.
+ */
+function FotoComZoom({ uri, rotulo, aoFalhar, aoDeslizar }: { uri: string; rotulo: string; aoFalhar?: (() => void) | undefined; aoDeslizar?: ((d: Ponto, largura: number) => void) | undefined }) {
   const escala = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
@@ -140,8 +208,12 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
     area: { largura: 0, altura: 0 } as Area,
     inicio: { n: 0, escala: 1, x: 0, y: 0, dist: 1, toque: { x: 0, y: 0 } as Ponto },
     moveu: false,
+    /** O gesto atual teve dois dedos (pinça): ao soltar não conta como deslize. */
+    pinca: false,
     ultimo: null as Toque | null,
   }).current;
+  const deslizar = useRef(aoDeslizar);
+  deslizar.current = aoDeslizar;
 
   const respondedor = useMemo(() => {
     const aplicar = (s: number, d: Ponto) => {
@@ -160,6 +232,7 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
         z.moveu = false;
+        z.pinca = false;
         iniciar(pontos(e));
       },
       onPanResponderMove: (e) => {
@@ -168,6 +241,7 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
         if (p.length !== z.inicio.n) iniciar(p); // entrou ou saiu um dedo: nova base, sem pulo
         if (p.length >= 2) {
           z.moveu = true;
+          z.pinca = true;
           const s = escalaDaPinca(z.inicio.escala, z.inicio.dist, distancia(p[0]!, p[1]!));
           aplicar(s, limitarDeslocamento({ x: z.inicio.x, y: z.inicio.y }, s, z.area));
           return;
@@ -176,6 +250,7 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
         const dy = p[0]!.y - z.inicio.toque.y;
         if (Math.abs(dx) > ARRASTE_MIN_PX || Math.abs(dy) > ARRASTE_MIN_PX) z.moveu = true;
         if (z.escala > ESCALA_MIN) aplicar(z.escala, limitarDeslocamento({ x: z.inicio.x + dx, y: z.inicio.y + dy }, z.escala, z.area));
+        else if (deslizar.current && !z.pinca) tx.setValue(dx); // galeria: a foto acompanha o dedo
       },
       onPanResponderRelease: (e) => {
         if (!z.moveu) {
@@ -190,7 +265,12 @@ function FotoComZoom({ uri, rotulo, aoFalhar }: { uri: string; rotulo: string; a
         } else {
           z.ultimo = null;
         }
-        if (z.escala <= ESCALA_MIN + 0.01) aplicar(ESCALA_MIN, { x: 0, y: 0 });
+        if (z.escala <= ESCALA_MIN + 0.01) {
+          aplicar(ESCALA_MIN, { x: 0, y: 0 });
+          if (z.moveu && !z.pinca && deslizar.current && z.inicio.n === 1) {
+            deslizar.current({ x: e.nativeEvent.pageX - z.inicio.toque.x, y: e.nativeEvent.pageY - z.inicio.toque.y }, z.area.largura);
+          }
+        }
       },
       onPanResponderTerminationRequest: () => false,
     });
@@ -217,6 +297,8 @@ const s = StyleSheet.create({
   fecharPressionado: { opacity: 0.5 },
   topo: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 14 },
   titulos: { flex: 1, minWidth: 0 },
+  contador: { ...fonte.semibold, fontSize: 16, color: colors.surface },
+  centro: { alignItems: 'center', justifyContent: 'center' },
   mais: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   aviso: { ...fonte.body, fontSize: 14, color: colors.surface, paddingHorizontal: 20, paddingBottom: 8 },
   foraDoMenu: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },

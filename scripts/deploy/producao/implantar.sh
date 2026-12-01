@@ -17,6 +17,8 @@
 # (workflow vermelho, produção na versão anterior). Migração aplicada NÃO é desfeita: as migrações são aditivas
 # (ADR 0024, item 6) e a versão anterior roda sobre o esquema novo. Sem versão anterior (1º deploy): sai com 1.
 # Nenhum segredo é impresso: os .env só são lidos pelo compose.
+# O app-destino.env (T-0219, ADR 0086, PS3: destino do link fixo de cada app) é só do workflow app-destino.yml: este script
+# nunca o grava, e um deploy de versão não desfaz a troca de destino. Aqui ele só é lido para o log.
 set -euo pipefail
 
 API=""; BKO=""; VERSAO=""
@@ -189,6 +191,14 @@ instalar_backup() {
   rm -rf "$tmp"
 }
 instalar_backup || true
+
+# T-0219 (PS3): só o tipo do destino de cada app (apk ou loja), lido do app-destino.env; ausente = apk
+destino_app() {
+  local v
+  v="$(sed -n "s/^MACUXI_APP_DESTINO_$1=//p" app-destino.env 2>/dev/null | tail -n 1)"
+  case "$v" in '' | apk) echo apk ;; *) echo loja ;; esac
+}
+log "link fixo dos apps: campo=$(destino_app CAMPO), gestao=$(destino_app GESTAO) (app-destino.env; o deploy não muda)"
 
 log "alerta: $(systemctl is-active macuxi-alerta.timer 2>/dev/null || echo '?') ($( /opt/macuxi/alerta-saude.sh --mostrar 2>/dev/null | head -n 1 || echo 'estado ?'))"
 

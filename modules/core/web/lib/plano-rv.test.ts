@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { protegerFormula } from '@macuxi/comum/csv';
-import type { RvPainel } from '../../contracts';
-import { avisoDoPrimeiroPlanoNoPassado, centavosDoTexto, formularioAlterado, corpoDoFormulario, csvDeRv, formDoPlano, formNovo, simularRv, somaDosPesos, textoDaSituacao, textoDasFaixas, textoDePbp, textoDoErroRv, textoDoGatilho, textoDosPesos } from './plano-rv';
+import type { PlanoRvDto, RvPainel } from '../../contracts';
+import { avisoDoPrimeiroPlanoNoPassado, acoesDoPlano, buscarPlanos, centavosDoTexto, formDuplicado, seloDoPlano, formularioAlterado, corpoDoFormulario, csvDeRv, formDoPlano, formNovo, simularRv, somaDosPesos, textoDaSituacao, textoDasFaixas, textoDePbp, textoDoErroRv, textoDoGatilho, textoDosPesos } from './plano-rv';
 
 const preenchido = () => ({ ...formNovo('2026-12'), nome: 'Plano 2026', valor_maximo: '2.000,00' });
 
@@ -162,5 +162,59 @@ describe('RN-CORE-30: editor aberto e primeiro plano no passado', () => {
     expect(avisoDoPrimeiroPlanoNoPassado('2026-11', '2026-11-05', 0)).toBeNull(); // mês aberto
     expect(avisoDoPrimeiroPlanoNoPassado('2026-12', '2026-11-05', 0)).toBeNull(); // futuro
     expect(avisoDoPrimeiroPlanoNoPassado('2026-09', '2026-11-05', 2)).toBeNull(); // não é o primeiro: a API já recusa reescrever mês fechado
+  });
+});
+
+const dto = (p: Partial<PlanoRvDto> = {}): PlanoRvDto => ({
+  id: 'p1',
+  nome: 'Plano 2027',
+  vigencia_inicio: '2026-12',
+  perfis: ['vendedor'],
+  valor_maximo_cents: 180_000,
+  regras: [{ indicador: 'venda_cents', peso_pct: 100, gatilho: false, faixas: [{ de_pct: 0, modo: 'zero', pagamento_pct: 0 }, { de_pct: 100, modo: 'fixo', pagamento_pct: 100 }] }],
+  atualizado_por_nome: null,
+  updated_at: '2026-11-01T12:00:00Z',
+  editavel: true,
+  ...p,
+});
+
+describe('T-0213 F5 e RN-CORE-30: Duplicar o plano de RV', () => {
+  it('F5: duplicar traz os campos copiados, "Cópia de <nome>" e a vigência em branco (a pessoa escolhe o mês)', () => {
+    const f = formDuplicado(dto());
+    expect(f.nome).toBe('Cópia de Plano 2027');
+    expect(f.vigencia_inicio).toBe('');
+    expect(f.valor_maximo).toBe('1.800,00');
+    expect(f.regras.find((r) => r.indicador === 'venda_cents')?.peso).toBe('100');
+  });
+  it('F5: o nome da cópia cabe nos 80 caracteres do plano', () => {
+    expect(formDuplicado(dto({ nome: 'x'.repeat(80) })).nome).toHaveLength(80);
+  });
+  it('RN-CORE-30: a cópia sem mês de início não salva (nunca reescreve mês fechado por descuido)', () => {
+    const r = corpoDoFormulario(formDuplicado(dto()));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erros).toEqual(['Informe o mês de início da vigência.']);
+    const ok = corpoDoFormulario({ ...formDuplicado(dto()), vigencia_inicio: '2027-01' });
+    expect(ok.ok).toBe(true);
+  });
+});
+
+describe('T-0213 F9: selo só na exceção e ações da linha do Plano de RV', () => {
+  it('F9: o plano vigente fica sem selo; agendado e encerrado ganham selo', () => {
+    expect(seloDoPlano('2026-07', true, '2026-11')).toBeNull();
+    expect(seloDoPlano('2026-12', false, '2026-11')).toBe('Agendado');
+    expect(seloDoPlano('2026-01', false, '2026-11')).toBe('Encerrado');
+  });
+  it('RN-CORE-30: plano sem uso (editável): Editar e, no menu, Duplicar e Excluir; plano em uso: Ver e Duplicar', () => {
+    expect(acoesDoPlano(dto({ editavel: true }), true)).toEqual({ principal: 'editar', extras: ['duplicar', 'excluir'] });
+    expect(acoesDoPlano(dto({ editavel: false }), true)).toEqual({ principal: 'ver', extras: ['duplicar'] });
+  });
+  it('RN-CORE-29: quem só consulta (sem plano_rv.editar) vê só "Ver", mesmo no plano sem uso', () => {
+    expect(acoesDoPlano(dto({ editavel: true }), false)).toEqual({ principal: 'ver', extras: [] });
+  });
+  it('T-0213: a busca acha pelo nome, sem diferenciar caixa nem acento', () => {
+    const lista = [dto({ id: 'a', nome: 'Plano 2º semestre' }), dto({ id: 'b', nome: 'Vendedores Capital' })];
+    expect(buscarPlanos(lista, 'SEMESTRE').map((p) => p.id)).toEqual(['a']);
+    expect(buscarPlanos(lista, 'capitál').map((p) => p.id)).toEqual(['b']);
+    expect(buscarPlanos(lista, '  ').map((p) => p.id)).toEqual(['a', 'b']);
   });
 });

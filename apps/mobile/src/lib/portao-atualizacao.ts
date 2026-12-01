@@ -7,7 +7,7 @@
  * - "Não aceito": itens recusados pelo servidor (`falhou`) e os de módulo desativado (`modulo_inativo`), que não saem sozinhos;
  * - pendências dos módulos (rascunhos do Vendedor), pelo gancho do SDK `visao.pendenciasParaAtualizar` (ADR 0070 §D8); gancho
  *   com erro ou pendência sem tela que a resolva = estado de erro do download (nunca "nada pendente" nem rascunho inventado).
- * O botão "Baixar a versão X.Y.Z" só existe com as três em zero, com sessão e com o modo sem sinal desligado. Antes disso a
+ * O botão "Baixar a versão X.Y.Z" ("Atualizar na Play Store" no canal `loja`) só existe com as três em zero, com sessão e com o modo sem sinal desligado. Antes disso a
  * única ação é a que zera a contagem da vez (desligar o modo sem sinal, entrar, enviar ou abrir SÓ a tela que resolve). Nada
  * é apagado aqui: descartar é decisão do vendedor, na tela do item. O link do APK é pedido a cada toque
  * (`POST /v1/core/app/apk`) e só passa para o navegador; nunca é guardado.
@@ -15,6 +15,8 @@
  * Textos e estados: docs/design/t0195-atualizacao-obrigatoria.md §3.3 e §5.2 (designer-ux), literais.
  */
 import type { EstadoMotorSync, ItemOutbox, PendenciaParaAtualizarVisivel } from '@macuxi/platform-sdk';
+
+import type { CanalBuild } from './canal-loja';
 
 // ---------- textos (literais da especificação) ----------
 
@@ -46,7 +48,37 @@ export const TEXTOS_ATUALIZACAO_APP = {
   abrirNaoAceitos: (n: number) => (n === 1 ? 'Abrir o não aceito' : 'Abrir os não aceitos'),
   abrirRascunhos: (n: number) => (n === 1 ? 'Abrir o rascunho' : 'Abrir os rascunhos'),
   fechar: 'Fechar',
-} as const;
+};
+
+/** Textos do portão; `textoBaixar` `null` = sem a linha 3 no estado de baixar (canal `loja`, RD-4005). */
+export type TextosAtualizacao = Omit<typeof TEXTOS_ATUALIZACAO_APP, 'textoBaixar'> & { textoBaixar: string | null };
+
+/**
+ * T-0221 (revisão de UX C1, RD-4005): no canal `loja` quem atualiza é a Play Store. O texto da ação descreve o caminho da
+ * loja ("Atualizar"), sem "reinstale", sem "Instale por cima" e sem número de versão no botão. No estado de baixar não há
+ * linha 3: o botão "Atualizar na Play Store" já diz o que fazer (RD-4005). O resto é igual ao `apk`.
+ */
+const TEXTOS_ATUALIZACAO_LOJA: TextosAtualizacao = {
+  ...TEXTOS_ATUALIZACAO_APP,
+  titulo: 'Versão desatualizada, atualize para continuar.',
+  textoEnviar: 'Antes de atualizar, envie o que está neste aparelho. Não desinstale o app.',
+  textoBaixar: null,
+  textoNaoAceitos: (n: number) =>
+    n === 1
+      ? 'Antes de atualizar, corrija ou descarte o item não aceito. Não desinstale o app.'
+      : `Antes de atualizar, corrija ou descarte ${n} itens não aceitos. Não desinstale o app.`,
+  textoRascunhos: (n: number) =>
+    n === 1
+      ? 'Antes de atualizar, envie ou descarte o rascunho. Não desinstale o app.'
+      : `Antes de atualizar, envie ou descarte ${n} rascunhos. Não desinstale o app.`,
+  erroLink: 'Não deu para abrir a Play Store.',
+  baixar: () => 'Atualizar na Play Store',
+};
+
+/** Os textos do portão no canal do build (`canalAtual()`). */
+export function textosDoPortao(canal: CanalBuild): TextosAtualizacao {
+  return canal === 'loja' ? TEXTOS_ATUALIZACAO_LOJA : TEXTOS_ATUALIZACAO_APP;
+}
 
 // ---------- contagem ----------
 
@@ -181,6 +213,8 @@ interface SituacaoDoPortao {
   link: LinkAtualizacao;
   /** X.Y.Z da versão publicada. */
   versao: string;
+  /** Canal do build (textos da ação); ausente = `apk`. */
+  canal?: CanalBuild;
 }
 
 type EstadoTelaAtualizacao =
@@ -209,8 +243,8 @@ export type AcaoQueAbre = 'entrar' | 'abrir_nao_aceitos' | 'abrir_rascunhos';
 
 interface TelaAtualizacao {
   estado: EstadoTelaAtualizacao;
-  /** Linha 3 (o que fazer agora). */
-  texto: string;
+  /** Linha 3 (o que fazer agora); `null` = sem a linha (canal `loja` no estado de baixar). */
+  texto: string | null;
   /** Linha 4: `ChipEstado` ou `Banner`, nunca os dois; `null` = nada. */
   linha: LinhaDeEstado;
   /** Linha 5: o único principal. */
@@ -221,7 +255,7 @@ interface TelaAtualizacao {
 
 /** Estado da tela (§3.3 e §5.1): modo sem sinal, sessão, fila, "Não aceito", rascunhos e, só com tudo em zero, o download. */
 export function telaDaAtualizacao(s: SituacaoDoPortao): TelaAtualizacao {
-  const T = TEXTOS_ATUALIZACAO_APP;
+  const T = textosDoPortao(s.canal ?? 'apk');
   const sem = (estado: EstadoTelaAtualizacao, texto: string, rotulo: string, acao: AcaoDaTelaAtualizacao, ocupado = false): TelaAtualizacao => ({
     estado,
     texto,
@@ -316,8 +350,9 @@ export interface PortaoAtualizacao {
 }
 
 /** O estado da tela a partir do estado do portão e da versão publicada. */
-export function telaDoPortao(e: EstadoPortao, versao: string): TelaAtualizacao {
+export function telaDoPortao(e: EstadoPortao, versao: string, canal: CanalBuild = 'apk'): TelaAtualizacao {
   return telaDaAtualizacao({
+    canal,
     modoSemSinal: e.modoSemSinal,
     desligando: e.desligando,
     temSessao: e.temSessao,

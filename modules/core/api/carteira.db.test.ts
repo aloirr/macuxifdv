@@ -216,6 +216,18 @@ describe.skipIf(semBanco())('Core T-0017 × Postgres: escopo da carteira, Client
     });
   });
 
+  describe('RN-CORE-90: PUT e DELETE da carteira de 1 cliente respeitam a equipe de quem opera', () => {
+    it('RN-CORE-90: supervisor não vincula nem desvincula quem está fora da equipe; admin e gerente (na equipe) podem', async () => {
+      const fora = { cliente_id: C.c1, usuario_id: U.vendedor2, papel: 'vendedor' };
+      await expect(chamar('PUT', 'carteira', supervisor, { corpo: fora })).rejects.toMatchObject({ detalhes: { erro: 'CARTEIRA_FORA_DA_EQUIPE' } });
+      const noAdmin = await chamar('PUT', 'carteira', admin, { corpo: fora });
+      await expect(chamar('DELETE', 'carteira/:id', supervisor, { params: { id: noAdmin.id } })).rejects.toMatchObject({ detalhes: { erro: 'CARTEIRA_FORA_DA_EQUIPE' } });
+      await chamar('DELETE', 'carteira/:id', admin, { params: { id: noAdmin.id } });
+      const naEquipe = await chamar('PUT', 'carteira', gerente, { corpo: { cliente_id: C.c2, usuario_id: U.vendedor1, papel: 'vendedor' } });
+      await chamar('DELETE', 'carteira/:id', gerente, { params: { id: naEquipe.id } });
+    });
+  });
+
   describe('Cliente 360 e lista (rotas /v1/core)', () => {
     it('RN-CORE-04: vendedor-1 abre a ficha de c1 com contatos, financeiro, títulos, histórico e resumos', async () => {
       const r = Cliente360Schema.parse(await chamar('GET', 'clientes/:id', vendedor1, { params: { id: C.c1 } }));
@@ -273,6 +285,30 @@ describe.skipIf(semBanco())('Core T-0017 × Postgres: escopo da carteira, Client
       expect(await lista('33')).toEqual([]); // menos de 3 dígitos não busca documento
     });
 
+    it('RN-CORE-89: a lista traz o vendedor vigente (id e nome) só quando o solicitante enxerga esse usuário, e sem_vendedor filtra quem não tem vendedor', async () => {
+      type Item = { id: string; vendedor_id: string | null; vendedor_nome: string | null };
+      const itens = async (u: UsuarioAutenticado, query: object = {}) => ((await chamar('GET', 'clientes', u, { query })) as { itens: Item[] }).itens;
+      const por = (l: Item[], id: string) => l.find((i) => i.id === id)!;
+      const todos = await itens(analista);
+      expect(por(todos, C.c1).vendedor_id).toBe(U.vendedor1);
+      expect(por(todos, C.c1).vendedor_nome).toEqual(expect.any(String));
+      expect(por(todos, C.c2).vendedor_id).toBe(U.vendedor2);
+      // o promotor vê c1, mas não enxerga o vendedor 1 (RN-CORE-89): fica sem o nome
+      expect(por(await itens(promotor), C.c1)).toMatchObject({ vendedor_id: null, vendedor_nome: null });
+      expect(por(await itens(vendedor1), C.c1).vendedor_id).toBe(U.vendedor1);
+      // vínculo de vendedor encerrado hoje deixa o cliente sem vendedor; o do promotor não conta
+      expect(await itens(analista, { sem_vendedor: 'true' })).toEqual([]);
+      await comTenant(pool, A.tenantId, (c) => c.query("update core.carteira set fim = current_date - 1, deleted_at = now() where cliente_id = $1 and papel = 'vendedor' and deleted_at is null", [C.c2]));
+      try {
+        const sem = await itens(analista, { sem_vendedor: 'true' });
+        expect(sem.map((i) => i.id)).toEqual([C.c2]);
+        expect(sem[0]).toMatchObject({ vendedor_id: null, vendedor_nome: null });
+        expect((await itens(vendedor1, { sem_vendedor: 'true' })).map((i) => i.id)).toEqual([]); // o filtro nunca amplia o escopo
+      } finally {
+        await comTenant(pool, A.tenantId, (c) => c.query("update core.carteira set fim = null, deleted_at = null where cliente_id = $1 and papel = 'vendedor' and fim = current_date - 1", [C.c2]));
+      }
+    });
+
     it('a lista pagina por deslocamento opaco', async () => {
       const p1 = (await chamar('GET', 'clientes', analista, { query: { limite: '2' } })) as { itens: unknown[]; proximo_cursor: string | null };
       expect(p1.itens).toHaveLength(2);
@@ -309,7 +345,7 @@ describe.skipIf(semBanco())('Core T-0017 × Postgres: escopo da carteira, Client
 
     it('as ações de escrita da carteira e do aparelho não são de vendedor/promotor/supervisor/gerente (manifesto)', async () => {
       const { manifest } = await import('../manifest');
-      expect(manifest.acoes['carteira.editar']?.perfis).toEqual(['analista', 'admin']);
+      expect(manifest.acoes['carteira.editar']?.perfis).toEqual(['supervisor', 'gerente', 'analista', 'admin']);
       expect(manifest.acoes['dispositivo.bloquear']?.perfis).toEqual(['admin', 'analista']);
       expect(rota('PUT', 'carteira').acao).toBe('carteira.editar');
       expect(rota('PUT', 'dispositivos/:id/bloqueio').acao).toBe('dispositivo.bloquear');

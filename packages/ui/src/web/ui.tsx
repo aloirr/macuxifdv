@@ -18,6 +18,12 @@ export function cx(...c: Array<string | false | null | undefined>): string {
  * Cabeçalho da página (revisão do BKO §P1): título à esquerda, ações à direita, na mesma linha. No máximo uma ação
  * principal e uma secundária visíveis; o resto (Exportar CSV, Atualizar) vai no `MenuAcoes` da página.
  */
+/**
+ * Linha de ações do cabeçalho. Acima de 640 px fica inteira à direita do título; no celular (até 640 px) desce para a
+ * linha de baixo quando não cabe e os botões quebram linha, sem passar da borda (T-0224, item 3).
+ */
+export const CLASSE_ACOES_CABECALHO = cx('flex shrink-0 flex-wrap items-center gap-2', 'max-sm:min-w-0 max-sm:max-w-full');
+
 export function PageHeader({
   title,
   subtitle,
@@ -42,13 +48,23 @@ export function PageHeader({
         </div>
         {subtitle && <span className="text-[13px] text-ink-2">{subtitle}</span>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className={CLASSE_ACOES_CABECALHO}>{actions}</div>}
     </div>
   );
 }
 
+/**
+ * Barra de filtros. No celular (até 640 px), o filtro de data (`label` com `input` de data, mês ou hora, cru ou do kit)
+ * ocupa a linha inteira e o campo a largura do rótulo (T-0224, item 3).
+ */
+export const CLASSE_BARRA_FILTROS = cx(
+  'flex flex-wrap items-end gap-2.5',
+  'max-sm:[&>label:has(>input:is([type=date],[type=month],[type=time],[type=datetime-local]))]:w-full',
+  'max-sm:[&>label>input:is([type=date],[type=month],[type=time],[type=datetime-local])]:w-full',
+);
+
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-end gap-2.5">{children}</div>;
+  return <div className={CLASSE_BARRA_FILTROS}>{children}</div>;
 }
 
 /**
@@ -77,7 +93,7 @@ export function SelectField({ label, children, className, ...rest }: SelectHTMLA
 /** Campo de texto dos filtros, na mesma altura e no mesmo traço do `SelectField` (revisão do BKO §P4). */
 export function TextField({ label, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   return (
-    <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
+    <label className="flex min-w-0 flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
       {label}
       <input
         className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
@@ -313,15 +329,24 @@ type Variant = 'primary' | 'secondary' | 'link' | 'danger';
  */
 const DESABILITADO_CHEIO = 'disabled:border-transparent disabled:bg-neutral-soft disabled:text-texto-apoio';
 
+/** Anel de foco do teclado: 2 px Azul noite, afastado 2 px (botões, links e o X dos popups). */
+export const FOCO_VISIVEL = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+
+/** Borda e texto do botão secundário; o fundo e o hover ficam com quem usa (o "Ações ▾" aberto fica em Névoa). */
+export const CONTORNO_SECUNDARIO = 'border border-field text-ink';
+
+/** Altura e canto do botão `md` (42 px). */
+export const TAMANHO_BOTAO_MD = 'h-[42px] rounded-xl';
+
 /** Classes do botão do kit web, sem hooks (testável sem DOM). */
 export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md' = 'md'): string {
-  const base = 'inline-flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
-  const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : 'h-[42px] rounded-xl px-4 text-[15px]';
+  const base = `inline-flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed ${FOCO_VISIVEL}`;
+  const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : `${TAMANHO_BOTAO_MD} px-4 text-[15px]`;
   const variants: Record<Variant, string> = {
     // T-0172 (marca v1): o principal é Azul noite (accent), texto branco 12,77:1
     primary: `font-semibold bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
     // MC-2099 (manual §5.2): o secundário é 500 (ênfase leve); o 600 fica com o principal, o perigo e o link
-    secondary: `font-medium border border-field bg-surface text-ink hover:bg-ground ${DESABILITADO_CHEIO}`,
+    secondary: `font-medium ${CONTORNO_SECUNDARIO} bg-surface hover:bg-ground ${DESABILITADO_CHEIO}`,
     danger: `font-semibold bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
     // Link em accent-ink (Azul noite, 11,82:1 no Pérola). Hover: sublinhado.
     link: 'h-auto px-0 font-semibold text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
@@ -361,7 +386,13 @@ export function Notice({ tone, children, onClose, className }: { tone: NoticeTon
       <Icon size={15} className="mt-[2px] shrink-0" />
       <span className="min-w-0 flex-1">{children}</span>
       {onClose && (
-        <button type="button" onClick={onClose} className="shrink-0 rounded px-1 text-[12px] font-semibold underline-offset-2 hover:underline" aria-label="Fechar aviso">
+        // Abaixo de 640 px, alvo de 44 px; a margem negativa não muda a altura do aviso.
+        <button
+          type="button"
+          onClick={onClose}
+          className="shrink-0 rounded px-1 text-[12px] font-semibold underline-offset-2 hover:underline max-sm:-my-2.5 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center max-sm:px-2"
+          aria-label="Fechar aviso"
+        >
           Fechar
         </button>
       )}

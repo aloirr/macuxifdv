@@ -80,7 +80,7 @@ describe('campo de senha com olho (CampoSenha do kit)', () => {
   });
 });
 
-describe('T-0209 e T-0204: entrada só com e-mail e senha, com o rodapé legal no Entrar', () => {
+describe('T-0209, T-0204 e T-0220: entrada só com e-mail e senha, com o rodapé legal no Entrar', () => {
   const semEmpresa = (html: string) => {
     expect(html).not.toMatch(/[Cc]ódigo da empresa|codigo-empresa|código da sua empresa/);
   };
@@ -90,9 +90,11 @@ describe('T-0209 e T-0204: entrada só com e-mail e senha, com o rodapé legal n
     expect(html).toContain('data-testid="login.email"');
     expect(html).toContain('data-testid="rodape-legal"');
     expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="login.tela"'));
-    // Termos e Privacidade ainda sem endereço: só "© <ano> Macuxi"
+    // T-0220: os dois links levam às páginas legais públicas
     expect(html).toMatch(/© \d{4} Macuxi/);
-    expect(html).not.toMatch(/Termos de uso|Política de privacidade/);
+    expect(html).toMatch(/data-testid="rodape-legal-termos"[^>]*>Termos de uso</);
+    expect(html).toMatch(/href="\/termos"[^>]*data-testid="rodape-legal-termos"/);
+    expect(html).toMatch(/href="\/privacidade"[^>]*data-testid="rodape-legal-privacidade"/);
   });
   it('BKO, Crie sua senha: só o e-mail de quem entra, sem rodapé legal', () => {
     const html = renderToStaticMarkup(<CrieSuaSenha email="ana@empresa.com.br" motivo="primeiro_acesso" onSalvar={async () => undefined} onVoltarAoLogin={() => undefined} />);
@@ -111,6 +113,9 @@ describe('T-0209 e T-0204: entrada só com e-mail e senha, com o rodapé legal n
     semEmpresa(html);
     expect(html).toContain('data-testid="rodape-legal"');
     expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="entrar.entrar"'));
+    // T-0220: sem o prefixo /config (as páginas legais abrem iguais em todo host)
+    expect(html).toMatch(/href="\/termos"[^>]*data-testid="rodape-legal-termos"/);
+    expect(html).toMatch(/href="\/privacidade"[^>]*data-testid="rodape-legal-privacidade"/);
   });
 });
 

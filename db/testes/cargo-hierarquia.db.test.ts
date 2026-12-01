@@ -40,7 +40,6 @@ const GATILHOS_PROMOTOR: Array<[string, string]> = [
 const SEM_GERENTE = { code: '23514', constraint: 'promotor_sem_gerente' };
 /** hint dos 2 erros do promotor (ADR 0049). */
 const HINT_PROMOTOR = 'RN-CORE-56';
-const GERENTE_DO_SUPERVISOR = { code: '23514', constraint: 'promotor_gerente_do_supervisor' };
 
 describe('0069 cargo, um perfil por usuário e hierarquia (estático)', () => {
   it('nome e posição: 0069_core_cargo_hierarquia logo depois da 0068_plataforma_tenant_numero_licenca', () => {
@@ -247,6 +246,8 @@ describe.skipIf(semBanco())('0069 cargo, um perfil por usuário e hierarquia (ba
         linha(u.gerente, 'gerente', A.equipes.regional, 'Regional Alfa', null, null),
         linha(u.supervisor, 'supervisor', A.equipes.equipe1, 'Equipe 1', null, u.gerente),
         linha(u.vendedor1, 'vendedor', A.equipes.equipe1, 'Equipe 1', u.supervisor, u.gerente),
+        // 0115 (ADR 0081): o gerente é o herdado pelos superiores; a Equipe 2 não tem responsável, então o superior do vendedor-2
+        // é o responsável da equipe-pai (o gerente), como o gerente da 0069 (T-0214, critério 2: sem perda)
         linha(u.vendedor2, 'vendedor', A.equipes.equipe2, 'Equipe 2', null, u.gerente),
         linha(u.promotor, 'promotor', A.equipes.equipe1, 'Equipe 1', u.supervisor, u.gerente),
       ].sort((x, y) => (x.usuario_id < y.usuario_id ? -1 : 1));
@@ -275,39 +276,49 @@ describe.skipIf(semBanco())('0069 cargo, um perfil por usuário e hierarquia (ba
       await admin.query('update core.usuario set equipe_id = $2 where id = $1', [P, A.equipes.equipe1]);
       // sem equipe: o banco não confere (ainda não alocado; RN-CORE-56 no domain/API do Core, 422)
       expect(await app([['update core.usuario set equipe_id = null where id = $1', [P]]])).toBeNull();
-      // sem gerente: equipe sem responsável (Equipe 2); equipe de um vendedor
-      expect(await app([['update core.usuario set equipe_id = $2 where id = $1', [P, A.equipes.equipe2]]])).toEqual(SEM_GERENTE);
+      // equipe sem responsável (Equipe 2, pai = Regional): o superior é o gerente da equipe-pai e passa; sem equipe-pai = sem gerente
+      expect(await app([['update core.usuario set equipe_id = $2 where id = $1', [P, A.equipes.equipe2]]])).toBeNull();
+      const equipe2SemPai: [string, unknown[]] = ['update core.equipe set equipe_pai_id = null where id = $1', [A.equipes.equipe2]];
+      expect(await app([equipe2SemPai, ['update core.usuario set equipe_id = $2 where id = $1', [P, A.equipes.equipe2]]])).toEqual(SEM_GERENTE);
+      // 0115 (ADR 0081): equipe chefiada por um vendedor = superior vendedor, cujo superior é o gerente da equipe-pai; o gerente
+      // herdado existe e o banco aceita. O cargo do superior (promotor nunca abaixo de vendedor) é do domain/API (RN-CORE-83, 422)
       expect(await noCommit([
         ['update core.equipe set responsavel_id = $2 where id = $1', [A.equipes.equipe2, u.vendedor2]],
         ['update core.usuario set equipe_id = $2 where id = $1', [P, A.equipes.equipe2]],
-      ])).toEqual(SEM_GERENTE);
+      ])).toBeNull();
       // ... e passa se, na mesma transação, a Equipe 2 ganha o supervisor (gerente na equipe-pai): ordem não importa
       expect(await app([
         ['update core.usuario set equipe_id = $2 where id = $1', [P, A.equipes.equipe2]],
         ['update core.equipe set responsavel_id = $2 where id = $1', [A.equipes.equipe2, u.supervisor]],
       ])).toBeNull();
-      // promotor novo: sem equipe passa no banco (a API do Core recusa); na equipe do gerente passa; na Equipe 2 (sem responsável) falha
+      // promotor novo: sem equipe passa no banco (a API do Core recusa); na equipe do gerente e na Equipe 2 (gerente na equipe-pai)
+      // passa; na Equipe 2 sem equipe-pai falha
       const novo = (equipe: string | null): [string, unknown[]] => [
         "insert into core.usuario (id, tenant_id, nome, email, perfil, equipe_id, senha_hash) values ('aaaaaaaa-0069-4000-8000-000000000301', $1, 'Promotor Novo', 'prom69@exemplo.com.br', 'promotor', $2, $3)",
         [A.tenantId, equipe, HASH_TESTE],
       ];
       expect(await app([novo(null)])).toBeNull();
       expect(await app([novo(A.equipes.regional)])).toBeNull();
-      expect(await app([novo(A.equipes.equipe2)])).toEqual(SEM_GERENTE);
+      expect(await app([novo(A.equipes.equipe2)])).toBeNull();
+      expect(await app([equipe2SemPai, novo(A.equipes.equipe2)])).toEqual(SEM_GERENTE);
       // inativo não confere (desligado)
       expect(await app([['update core.usuario set ativo = false, equipe_id = null where id = $1', [P]]])).toBeNull();
-      // o gerente do supervisor diverge do do promotor: supervisor membro de outra equipe que não a que lidera
-      expect(await app([['update core.usuario set equipe_id = null where id = $1', [u.supervisor]]])).toEqual(GERENTE_DO_SUPERVISOR);
+      // 0115 (ADR 0081): o gerente do supervisor e o do promotor vêm da mesma cadeia de superiores; o supervisor que sai da equipe
+      // que chefia continua com o superior dele e a projeção devolve a equipe no COMMIT (promotor_gerente_do_supervisor não ocorre mais)
+      expect(await app([['update core.usuario set equipe_id = null where id = $1', [u.supervisor]]])).toBeNull();
       // a árvore muda por cima: equipe do supervisor sem pai; gerente perde o cargo (perfil) ou o perfil dele muda de cargo; gerente apagado
       expect(await app([['update core.equipe set equipe_pai_id = null where id = $1', [A.equipes.equipe1]]])).toEqual(SEM_GERENTE);
       expect(await app([["update core.usuario set perfil = 'analista' where id = $1", [u.gerente]]])).toEqual(SEM_GERENTE);
       expect(await noCommit([["update plataforma.perfil set cargo = 'administrativo' where id = $1", [idPerfilFabrica(A.tenantId, 'gerente')]]])).toEqual(SEM_GERENTE);
       expect(await noCommit([['update core.equipe set deleted_at = now() where id = $1', [A.equipes.regional]]])).toEqual(SEM_GERENTE);
-      // cargo promotor aceito: vendedor-1 (Equipe 1) vira promotor e passa; vendedor-2 (Equipe 2, sem responsável) não
+      // cargo promotor aceito: vendedor-1 (Equipe 1) e vendedor-2 (Equipe 2, gerente na equipe-pai) viram promotor e passam;
+      // com a Equipe 2 sem equipe-pai, o vendedor-2 não
       expect(await app([["update core.usuario set perfil = 'promotor' where id = $1", [u.vendedor1]]])).toBeNull();
-      expect(await app([["update core.usuario set perfil = 'promotor' where id = $1", [u.vendedor2]]])).toEqual(SEM_GERENTE);
+      expect(await app([["update core.usuario set perfil = 'promotor' where id = $1", [u.vendedor2]]])).toBeNull();
+      expect(await app([equipe2SemPai, ["update core.usuario set perfil = 'promotor' where id = $1", [u.vendedor2]]])).toEqual(SEM_GERENTE);
       // perfil personalizado de cargo promotor (base vendedor) dado ao vendedor-2 = vira promotor: precisa de gerente
       expect(await app([
+        equipe2SemPai,
         ["insert into plataforma.perfil (id, tenant_id, codigo, nome, base, cargo) values ('aaaaaaaa-0069-4000-8000-000000000302', $1, 'repositor_69', 'Repositor', 'vendedor', 'promotor')", [A.tenantId]],
         ['update plataforma.usuario_perfil set deleted_at = now() where usuario_id = $1 and deleted_at is null', [u.vendedor2]],
         ["insert into plataforma.usuario_perfil (tenant_id, usuario_id, perfil_id) values ($1, $2, 'aaaaaaaa-0069-4000-8000-000000000302')", [A.tenantId, u.vendedor2]],

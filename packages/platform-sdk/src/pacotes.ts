@@ -1,7 +1,8 @@
 /**
  * Porta dos pacotes publicados para download (T-0098; ADR 0037): o instalador do Conector on-premise e, desde a T-0190
- * (ADR 0065, RN-CORE-67), os APKs do Macuxi Campo e do Macuxi Gestão ficam num bucket PRIVADO e a API entrega ao portal um
- * link GET assinado de validade curta (URL pré-assinada SigV4), sem nunca servir os bytes.
+ * (ADR 0065, RN-CORE-67), os APKs do Macuxi Campo e do Macuxi Gestão ficam num bucket PRIVADO e a API entrega um link GET
+ * assinado de validade curta (URL pré-assinada SigV4), sem nunca servir os bytes. Desde a T-0219 (ADR 0086) o APK chega ao
+ * usuário pelo link fixo do app (`linkFixoDoApp`), que a API redireciona (302) para um link assinado novo a cada clique.
  *
  * - `ServicoPacotes` — o que a rota do módulo recebe em `ctx.pacotes`. `linkDoUltimo(produto)` lê o manifesto
  *   `<prefixo><produto>/ultimo.json` (`PacotePublicadoSchema`) e assina o GET de `<prefixo><produto>/<arquivo>`.
@@ -23,18 +24,17 @@ import { VARIANTES_APP } from './app-versao';
 export const PRODUTOS_PACOTE = ['conector', ...VARIANTES_APP] as const;
 export type ProdutoPacote = (typeof PRODUTOS_PACOTE)[number];
 
-/** Validade do link do Conector em segundos: padrão 5 min, de 1 a 15 min (`MACUXI_PACOTES_VALIDADE_S`). */
+/**
+ * Validade do link assinado em segundos, para todos os produtos (ADR 0086, que emenda a ADR 0074): padrão 5 min, de 1 a 15 min
+ * (`MACUXI_PACOTES_VALIDADE_S`). O link fixo do app assina um novo a cada clique, então o link curto não expira na mão de ninguém.
+ */
 export const VALIDADE_LINK_PACOTE_S = Object.freeze({ padrao: 300, min: 60, max: 900 });
 
 /**
- * Validade fixa do link dos APKs (Campo e Gestão): 24 h (R-20261124-090942, item 04; ADR 0074, que troca o item 1 da
- * ADR 0065 só para os APKs). `MACUXI_PACOTES_VALIDADE_S` não muda este valor.
+ * @deprecated ADR 0086: o APK usa a validade de `VALIDADE_LINK_PACOTE_S`, como o Conector; a API não lê mais este valor. Sai
+ * quando o `tests/` (passo 5 da T-0219) deixar de importar.
  */
 export const VALIDADE_LINK_APP_S = 86_400;
-
-export function validadeDoLinkS(produto: ProdutoPacote, validadeConectorS: number): number {
-  return produto === 'conector' ? validadeConectorS : VALIDADE_LINK_APP_S;
-}
 
 /** 503 do armazenamento (o mesmo código das fotos em `/v1/arquivos`). */
 export const CODIGO_ARMAZENAMENTO_INDISPONIVEL = 'ARMAZENAMENTO_INDISPONIVEL';
@@ -73,6 +73,23 @@ export const LinkPacoteSchema = PacotePublicadoSchema.omit({ publicado_em: true 
     expira_em: z.string().datetime(),
   })
   .strip();
+
+/**
+ * A URL de um link de pacote pode virar `href` ou QR code? Só `https` (presign do bucket); `http://localhost` e
+ * `http://127.0.0.1` valem só fora da produção (desenvolvimento com MinIO local). Texto que não é URL → `false`.
+ * Fonte única do portal (Conector) e da página "Apps Macuxi" do Core (T-0218, desenho §3.4). Puro, sem `process.env`:
+ * quem chama diz se é produção.
+ */
+export function urlDePacoteValida(url: string, producao: boolean): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol === 'https:') return true;
+  return !producao && u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+}
 
 /** O que `linkDoUltimo` devolve: os campos do `LinkPacoteSchema` e o `publicado_em` do manifesto, quando houver. */
 export type LinkPacote = z.output<typeof LinkPacoteSchema> & Pick<PacotePublicado, 'publicado_em'>;
@@ -118,7 +135,7 @@ export const SERVICO_PACOTES_DESLIGADO: ServicoPacotes = Object.freeze({
 
 /**
  * Para testes de módulo: pacotes fixos, link falso `https://pacotes.teste/<produto>/<arquivo>?expira=<iso>`.
- * `agora` e `validadeS` do Conector como na API.
+ * `agora` e `validadeS` como na API; a mesma validade vale para todos os produtos (ADR 0086).
  */
 export function criarServicoPacotesMemoria(
   pacotes: Partial<Record<ProdutoPacote, z.input<typeof PacotePublicadoSchema>>>,
@@ -136,7 +153,7 @@ export function criarServicoPacotesMemoria(
     async linkDoUltimo(produto) {
       const p = await manifestoDoUltimo(produto);
       if (!p) return null;
-      const expira = new Date(agora().getTime() + validadeDoLinkS(produto, validadeS) * 1000).toISOString();
+      const expira = new Date(agora().getTime() + validadeS * 1000).toISOString();
       return { ...p, url: `https://pacotes.teste/${chaveDoPacote(produto, p.arquivo)}?expira=${encodeURIComponent(expira)}`, expira_em: expira };
     },
   };

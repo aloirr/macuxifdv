@@ -7,13 +7,22 @@ import { localDate } from '@macuxi/comum';
 import { InstanteUtc, IsoDate, IndicadorRanking, PerfilContrato, PeriodoRanking, RankingEquipe, Uuid } from '@macuxi/gestor/contracts';
 import pg from 'pg';
 import { z } from 'zod';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { criarBancoApp } from '../../../apps/api/src/banco';
 import { criarDespachante } from '../../../apps/api/src/despachante';
 import { A } from '../apoio/api';
 import { blindarPool, DEMO, encerrarPool, subirApiDemo, TENANT_DEMO, type ApiDemo } from '../apoio/demo';
 
 const FUSO = 'America/Manaus';
+/**
+ * Relógio do teste (só `Date`, andando): dia 20 do mês seguinte ao relógio real, 11h em Manaus. A base demo põe os pedidos,
+ * as notas e a devolução do p02 em dias úteis antes de "hoje"; no dia 1º (liberar da v1.0.46, 01/12/2026) tudo caía no mês
+ * anterior e o mês corrente ficava vazio. No dia 20, os 12 dias úteis do p01 e a devolução do p02 ficam no mesmo mês.
+ * À frente do relógio real porque o `now()` do Postgres não é simulado: um instante no passado ficaria atrás dos carimbos
+ * do banco; as notas e devoluções "de hoje" (V9, V14) levam o instante do relógio do teste, não o `now()`. O relógio anda (`shouldAdvanceTime`) para dois eventos seguidos (troca do tipo da meta) não empatarem na versão.
+ */
+const real = new Date();
+const RELOGIO = new Date(Date.UTC(real.getUTCFullYear(), real.getUTCMonth() + 1, 20, 15));
 const APROVADOS = ['approved', 'sent_to_erp', 'integrated', 'invoiced_partial', 'invoiced']; // RN-CORE-21: aprovado, integrado, faturado
 type Cenario = 'S0' | 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6';
 type TipoMeta = 'pedido' | 'faturamento';
@@ -215,6 +224,8 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
   };
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true, advanceTimeDelta: 1 });
+    vi.setSystemTime(RELOGIO);
     api = await subirApiDemo({ comDoisTenants: true });
     if (!api.banco.urlWorker) throw new Error('banco de teste sem urlWorker (MACUXI_PG_WORKER_SENHA): o tipo da meta chega ao Gestor pelo despachante');
     worker = blindarPool(new pg.Pool({ connectionString: api.banco.urlWorker, max: 2 }));
@@ -236,6 +247,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
   afterAll(async () => {
     await encerrarPool(worker);
     await api?.fechar();
+    vi.useRealTimers();
   });
 
   it('V0. S0 (base demo: parâmetro do core "aprovado", metas de pedido): gestor e core mostram o número da RN-CORE-20/21', () => {
@@ -312,7 +324,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
       // 1) devolução hoje menor que o mês (o mês continua positivo; hoje fica abaixo de 0 se o Core não limitar)
       // 2) devolução hoje maior que o mês inteiro (o mês vai a 0, nunca negativo)
       for (const [n, valor] of [[1, passaDoDia], [2, antes + 50_000]] as const) {
-        const r = await sql<{ id: string }>("insert into vendedor.pedido_devolucao (tenant_id, pedido_id, nota_numero, emitida_em, total_cents, external_id) values ($1, $2, $3, now(), $4, $3) returning id", [TENANT_DEMO, pedido, `T0210-V9-${n}`, valor]);
+        const r = await sql<{ id: string }>("insert into vendedor.pedido_devolucao (tenant_id, pedido_id, nota_numero, emitida_em, total_cents, external_id) values ($1, $2, $3, $5, $4, $3) returning id", [TENANT_DEMO, pedido, `T0210-V9-${n}`, valor, new Date().toISOString()]);
         inserido.push(r[0]!.id);
         devolvidoHoje += valor;
         const esperado = Math.max(0, antes - devolvidoHoje);
@@ -406,7 +418,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
       [TENANT_DEMO, uid.vendedor],
     ))[0];
     expect(z, 'o Lucas tem pedido aprovado sem nota').toBeDefined();
-    const notaZ = (await sql<{ id: string }>("insert into vendedor.pedido_faturamento (id, tenant_id, pedido_id, evento_id, parcial, nota_total_cents, faturado_em) values (gen_random_uuid(), $1, $2, gen_random_uuid(), false, 80000, now()) returning id", [TENANT_DEMO, z!.id]))[0]!.id;
+    const notaZ = (await sql<{ id: string }>("insert into vendedor.pedido_faturamento (id, tenant_id, pedido_id, evento_id, parcial, nota_total_cents, faturado_em) values (gen_random_uuid(), $1, $2, gen_random_uuid(), false, 80000, $3) returning id", [TENANT_DEMO, z!.id, new Date().toISOString()]))[0]!.id;
     let statusY = '';
     const medir = async (caso: string) => {
       const { faturado, devolvido, notas: n } = await notasEDevolucoes(uid.vendedor);
@@ -433,7 +445,7 @@ describe.skipIf(semBanco())('T-0210 — Vendas do mês pelas RN-CORE-20/21 (base
     try {
       // caso 1: devolução hoje maior que a nota do pedido X (devolvido > valor dessa nota), com as outras notas do mês
       const dev = Number(x.valor) + 10_000;
-      const r = await sql<{ id: string }>("insert into vendedor.pedido_devolucao (tenant_id, pedido_id, nota_numero, emitida_em, total_cents, external_id) values ($1, $2, 'T0210-V14', now(), $3, 'T0210-V14') returning id", [TENANT_DEMO, x.pedido_id, dev]);
+      const r = await sql<{ id: string }>("insert into vendedor.pedido_devolucao (tenant_id, pedido_id, nota_numero, emitida_em, total_cents, external_id) values ($1, $2, 'T0210-V14', $4, $3, 'T0210-V14') returning id", [TENANT_DEMO, x.pedido_id, dev, new Date().toISOString()]);
       inserido.push(r[0]!.id);
       const total1 = await medir('caso 1 (devolução > nota)');
       const porNota = 80_000 + notas.reduce((s0, n) => s0 + Math.max(0, Number(n.valor) - (n.pedido_id === x.pedido_id ? dev : 0)), 0);

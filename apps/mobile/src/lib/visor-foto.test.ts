@@ -2,10 +2,12 @@
  * RD-0088: visor de foto comum do shell — o pedido do módulo (arquivo da plataforma OU endereço já resolvido), a ida e a
  * volta da rota, o estado sem sinal ("Sem internet") e a matemática do zoom (pinça, arraste, toque duplo).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { TEXTO_SEM_SINAL_FOTO } from './foto-pdv';
 import {
+  arquivoDaUri,
+  criarResolvedorDoVisor,
   distancia,
   ehToqueDuplo,
   escalaDaPinca,
@@ -13,6 +15,9 @@ import {
   ESCALA_MAX,
   ESCALA_TOQUE_DUPLO,
   estadoDoEndereco,
+  galeriaValida,
+  indiceDoDeslize,
+  indiceVizinho,
   limitarDeslocamento,
   limitarEscala,
   MAX_TAMANHO_NOME,
@@ -20,6 +25,7 @@ import {
   pedidoDoVisor,
   ROTA_VISOR_FOTO,
   rotaDoVisor,
+  textoContador,
   TOQUE_DUPLO_MS,
   trocaValida,
   uriAceita,
@@ -126,5 +132,110 @@ describe('zoom', () => {
     expect(ehToqueDuplo(a, { x: 200, y: 100, t: 1100 })).toBe(false);
     expect(escalaDoToqueDuplo(1)).toBe(ESCALA_TOQUE_DUPLO);
     expect(escalaDoToqueDuplo(3)).toBe(1);
+  });
+});
+
+describe('T-0205: galeria no visor', () => {
+  const uris = ['file:///cache/a.foto', 'https://exemplo.test/b.jpg', 'file:///cache/c.foto'];
+
+  it('ida e volta pela rota: lista e índice; sem título nem subtítulo (topo só com ✕ e "n de N")', () => {
+    const rota = rotaDoVisor({ uri: uris[1]!, titulo: 'Travex', subtitulo: 'PAF.1434', galeria: { uris, indice: 1 } });
+    expect(rota.params).toEqual({ uri: uris[1], galeria: JSON.stringify(uris), indice: '1' });
+    expect(pedidoDoVisor(rota.params)).toEqual({ uri: uris[1], galeria: { uris, indice: 1 } });
+  });
+
+  it('galeria inválida (regra do SDK ou endereço recusado pelo visor): abre só o `uri`, como hoje', () => {
+    const so = { uri: uris[0]!, titulo: 'Travex' };
+    expect(rotaDoVisor({ ...so, galeria: { uris, indice: 1 } }).params).toEqual({ uri: uris[0], titulo: 'Travex' }); // uri ≠ uris[indice]
+    expect(rotaDoVisor({ ...so, galeria: { uris: [uris[0]!, 'ftp://x/y.jpg'], indice: 0 } }).params).toEqual({ uri: uris[0], titulo: 'Travex' });
+    expect(rotaDoVisor({ ...so, galeria: { uris: [], indice: 0 } }).params).toEqual({ uri: uris[0], titulo: 'Travex' });
+    expect(galeriaValida({ uri: uris[0]!, galeria: { uris: Array(100).fill(uris[0]!), indice: 0 } })).toBeNull();
+    expect(galeriaValida({ uri: uris[0]!, galeria: { uris: Array(99).fill(uris[0]!), indice: 98 } })?.indice).toBe(98);
+  });
+
+  it('rota adulterada: JSON ruim, índice fora ou não numérico, item que não é texto → só o `uri`, com título', () => {
+    const base = { uri: uris[0]!, titulo: 'Travex' };
+    for (const extra of [
+      { galeria: '[', indice: '0' },
+      { galeria: JSON.stringify(uris), indice: '3' },
+      { galeria: JSON.stringify(uris), indice: '-1' },
+      { galeria: JSON.stringify(uris), indice: '0.5' },
+      { galeria: JSON.stringify([uris[0], 1]), indice: '0' },
+      { galeria: JSON.stringify({ uris }), indice: '0' },
+      { galeria: JSON.stringify(uris) },
+    ]) {
+      expect(pedidoDoVisor({ ...base, ...extra })).toEqual(base);
+    }
+  });
+
+  it('fonte arquivo ignora a galeria', () => {
+    expect(rotaDoVisor({ arquivo_id: ID, galeria: { uris, indice: 0 } } as never).params).toEqual({ arquivo: ID });
+  });
+
+  it('contador "n de N" a partir de 1', () => {
+    expect(textoContador(0, 5)).toBe('1 de 5');
+    expect(textoContador(1, 5)).toBe('2 de 5');
+  });
+
+  it('índice vizinho para nas pontas', () => {
+    expect(indiceVizinho(0, 3, -1)).toBe(0);
+    expect(indiceVizinho(0, 3, 1)).toBe(1);
+    expect(indiceVizinho(2, 3, 1)).toBe(2);
+    expect(indiceVizinho(2, 3, -1)).toBe(1);
+  });
+
+  it('deslize: para a esquerda vai à próxima, para a direita à anterior; curto ou mais vertical não troca', () => {
+    expect(indiceDoDeslize(1, 3, { x: -100, y: 10 }, 400)).toBe(2);
+    expect(indiceDoDeslize(1, 3, { x: 100, y: 10 }, 400)).toBe(0);
+    expect(indiceDoDeslize(1, 3, { x: -59, y: 0 }, 400)).toBe(1); // mínimo = 15% de 400 = 60
+    expect(indiceDoDeslize(1, 3, { x: -60, y: 0 }, 400)).toBe(2);
+    expect(indiceDoDeslize(1, 3, { x: -47, y: 0 }, 0)).toBe(1); // sem medida: mínimo de 48
+    expect(indiceDoDeslize(1, 3, { x: -100, y: 120 }, 400)).toBe(1);
+    expect(indiceDoDeslize(2, 3, { x: -200, y: 0 }, 400)).toBe(2);
+  });
+});
+
+describe('T-0205: foto inteira relativa da plataforma na galeria (D3)', () => {
+  const A = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const B = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const rel = (id: string) => `/v1/arquivos/${id}`;
+  const uris = ['file:///cache/a.foto', rel(A), rel(B)];
+
+  it('`/v1/arquivos/<uuid>` é aceito; outro caminho relativo, miniatura ou id que não é UUID, não', () => {
+    expect(uriAceita(rel(A))).toBe(true);
+    expect(arquivoDaUri(rel(A.toUpperCase()))).toBe(A);
+    expect(uriAceita(`${rel(A)}/miniatura`)).toBe(false);
+    expect(uriAceita('/v1/arquivos/123')).toBe(false);
+    expect(uriAceita('/v1/orders/x')).toBe(false);
+    expect(arquivoDaUri('https://x/v1/arquivos/' + A)).toBeNull();
+  });
+
+  it('galeria com uri relativa passa na rota do visor e volta igual', () => {
+    const rota = rotaDoVisor({ uri: rel(A), galeria: { uris, indice: 1 } });
+    expect(pedidoDoVisor(rota.params)).toEqual({ uri: rel(A), galeria: { uris, indice: 1 } });
+  });
+
+  it('chegar na foto relativa chama o carregador uma vez, só para ela; voltar a ela não baixa de novo', async () => {
+    const carregar = vi.fn(async (id: string) => ({ tipo: 'ok' as const, uri: `data:image/jpeg;base64,${id}` }));
+    const resolver = criarResolvedorDoVisor(carregar);
+    expect(resolver(uris[0]!, true)).toEqual({ tipo: 'ok', uri: uris[0] });
+    expect(carregar).not.toHaveBeenCalled();
+    const p1 = resolver(rel(A), true);
+    const p2 = resolver(rel(A), true); // mesmo download em andamento
+    expect(await p1).toEqual({ tipo: 'ok', uri: `data:image/jpeg;base64,${A}` });
+    expect(await p2).toEqual(await p1);
+    expect(resolver(rel(A), false)).toEqual({ tipo: 'ok', uri: `data:image/jpeg;base64,${A}` });
+    expect(carregar).toHaveBeenCalledTimes(1);
+    expect(carregar).toHaveBeenCalledWith(A);
+  });
+
+  it('sem sinal: "Sem internet" sem chamar o carregador; falha não fica guardada', async () => {
+    const carregar = vi.fn(async () => ({ tipo: 'erro' as const, mensagem: 'Foto indisponível' }));
+    const resolver = criarResolvedorDoVisor(carregar);
+    expect(resolver(rel(B), false)).toEqual({ tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO });
+    expect(carregar).not.toHaveBeenCalled();
+    await resolver(rel(B), true);
+    await resolver(rel(B), true);
+    expect(carregar).toHaveBeenCalledTimes(2);
   });
 });

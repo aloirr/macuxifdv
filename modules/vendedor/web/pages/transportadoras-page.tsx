@@ -1,31 +1,58 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatarDocumento } from '@macuxi/comum';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, type ColunaDaTabela, Drawer, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, MenuAcoes, nomeLegivel, Notice, PageHeader, Panel, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, useToast } from '@macuxi/ui/web';
+import {
+  type AcaoDoMenu,
+  Button,
+  CampoFormulario,
+  CLASSE_CAMPO,
+  CLASSE_RESERVA_DO_RODAPE,
+  ConfirmarExclusao,
+  type ColunaDaTabela,
+  ErrorBlock,
+  JanelaCadastro,
+  ListaCadastro,
+  nomeLegivel,
+  Notice,
+  Panel,
+  rotuloComContagem,
+  SelectField,
+  SeloSituacao,
+  TabelaDados,
+  textoDeSalvo,
+  useToast,
+} from '@macuxi/ui/web';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import type { Transportadora } from '../../contracts';
 import { useFreteParametros, useSessaoDoBko, useTransportadoras, useTransportadorasDigitadas, type Digitada } from '../lib/queries';
 import {
-  buscaDosFiltrosTransportadoras,
+  buscaDaTelaTransportadoras,
   corpoDoForm,
   FILTROS_TRANSP_VAZIOS,
   FORM_VAZIO,
+  formAlterado,
   formDaTransportadora,
   lerFiltrosTransportadoras,
+  lerJanelaTransportadoras,
+  rascunhoDeDuplicar,
+  subtituloDaJanela,
   transportadorasToCsv,
   validarForm,
   type FiltrosTransportadoras,
   type FormTransportadora,
+  type JanelaTransportadora,
 } from '../lib/transportadoras';
 
 /**
  * Transportadoras e frete (RN-VEN-16, T-0061): lista do FOB com busca na URL e CSV, cadastro/edição/inativação (admin, analista,
  * gerente), transportadoras digitadas pelos vendedores para cadastrar e o padrão do frete do tenant (CIF, só leitura: a escrita de
- * parâmetros é do Core). Revisão do BKO: contagem e frete padrão no título, formulário na gaveta, "⋯" na linha.
+ * parâmetros é do Core). Padrão de cadastro do BKO (T-0213, manual da marca §4): lista primeiro, "Editar" + ação escrita na linha,
+ * "+ Novo" no rodapé fixo e a janela média para editar e cadastrar; a janela tem URL (`?editar=<id>`, `?novo=1`, `?novo=1&de=<id>`).
+ * Sem Duplicar na linha (decisão 3 da simulação: o CNPJ é único) e sem Excluir (a API só inativa).
  * Botões refletem a permissão; a proteção real é na API.
  */
 export function TransportadorasPage() {
@@ -37,10 +64,13 @@ export function TransportadorasPage() {
   const lista = useTransportadoras(filtros);
   const digitadas = useTransportadorasDigitadas();
   const frete = useFreteParametros();
-  const [edicao, setEdicao] = useState<{ id: string | null; form: FormTransportadora } | null>(null);
+  const [edicao, setEdicao] = useState<{ id: string | null; form: FormTransportadora; inicial: FormTransportadora } | null>(null);
+  const [inativando, setInativando] = useState<Transportadora | null>(null);
   const [tentou, setTentou] = useState(false);
   const [erroForm, setErroForm] = useState<string | null>(null);
   const [busca, setBusca] = useState(filtros.q);
+  // janela pedida pela URL ao abrir a tela: abre quando a lista chega
+  const daUrl = useRef<JanelaTransportadora>(lerJanelaTransportadoras(typeof window === 'undefined' ? '' : window.location.search));
   // busca ao digitar, com espera de 300 ms (§P4)
   useEffect(() => {
     if (busca === filtros.q) return;
@@ -48,44 +78,72 @@ export function TransportadorasPage() {
     return () => clearTimeout(t);
   }, [busca]);
 
+  const gravarUrl = (f: FiltrosTransportadoras, janela: JanelaTransportadora) => window.history.replaceState(window.history.state, '', `${window.location.pathname}${buscaDaTelaTransportadoras(f, janela)}`);
   const mudar = (patch: Partial<FiltrosTransportadoras>) =>
     setFiltros((atual) => {
       const novo = { ...atual, ...patch };
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${buscaDosFiltrosTransportadoras(novo)}`);
+      gravarUrl(novo, lerJanelaTransportadoras(window.location.search));
       return novo;
     });
 
   const atualizarTudo = () => qc.invalidateQueries({ queryKey: ['vendedor', 'transportadoras'] });
+  const fechar = () => {
+    setEdicao(null);
+    setTentou(false);
+    setErroForm(null);
+    gravarUrl(filtros, null);
+  };
+  const abrir = (id: string | null, form: FormTransportadora) => {
+    setErroForm(null);
+    setTentou(false);
+    setEdicao({ id, form, inicial: form });
+    gravarUrl(filtros, id ? { tipo: 'editar', id } : { tipo: 'novo', de: '' });
+  };
+  const abrirEdicao = (t: Transportadora) => abrir(t.id, formDaTransportadora(t));
+  const abrirNova = (d?: Digitada) => abrir(null, d ? { ...FORM_VAZIO, nome: d.nome, documento: d.documento, telefone: d.telefone ?? '' } : FORM_VAZIO);
+
+  const itens = useMemo(() => lista.data ?? [], [lista.data]);
+  useEffect(() => {
+    const pedida = daUrl.current;
+    if (!pedida || !lista.data || !podeGerenciar) return;
+    daUrl.current = null;
+    if (pedida.tipo === 'editar') {
+      const t = itens.find((x) => x.id === pedida.id);
+      if (t) abrirEdicao(t);
+      else gravarUrl(filtros, null);
+    } else {
+      const origem = pedida.de ? itens.find((x) => x.id === pedida.de) : undefined;
+      abrir(null, origem ? rascunhoDeDuplicar(origem) : FORM_VAZIO);
+      gravarUrl(filtros, pedida);
+    }
+  }, [lista.data, podeGerenciar]);
+
   const salvar = useMutation({
     mutationFn: async (e: { id: string | null; form: FormTransportadora }) =>
       e.id ? api<Transportadora>(`/vendedor/transportadoras/${e.id}`, { method: 'PUT', body: corpoDoForm(e.form) }) : api<Transportadora>('/vendedor/transportadoras', { method: 'POST', body: corpoDoForm(e.form) }),
     onSuccess: async () => {
-      setEdicao(null);
-      setTentou(false);
-      setErroForm(null);
+      fechar();
       await atualizarTudo();
-      toast('success', 'Transportadora salva.');
+      toast('success', textoDeSalvo('Transportadora', 'f'));
     },
     onError: (e) => setErroForm(errorMessage(e)),
   });
   const alternar = useMutation({
     mutationFn: async (t: Transportadora) => api<Transportadora>(`/vendedor/transportadoras/${t.id}`, { method: 'PUT', body: { ativo: !t.ativo } }),
     onSuccess: async (t) => {
+      setInativando(null);
       await atualizarTudo();
       toast('success', t.ativo ? 'Transportadora reativada.' : 'Transportadora inativada.');
     },
-    onError: (e) => toast('danger', errorMessage(e)),
+    onError: (e) => {
+      setInativando(null);
+      toast('danger', errorMessage(e));
+    },
   });
-  const itens = useMemo(() => lista.data ?? [], [lista.data]);
   const erros = edicao ? validarForm(edicao.form) : {};
   const exportar = () => {
     downloadBlob(new Blob([transportadorasToCsv(itens)], { type: 'text/csv;charset=utf-8' }), `transportadoras_${localIsoDate(new Date(), sessao.fuso)}.csv`);
     toast('success', `CSV com ${itens.length} transportadoras exportado.`);
-  };
-  const abrirNova = (d?: Digitada) => {
-    setErroForm(null);
-    setTentou(false);
-    setEdicao({ id: null, form: d ? { ...FORM_VAZIO, nome: d.nome, documento: d.documento, telefone: d.telefone ?? '' } : FORM_VAZIO });
   };
   const confirmar = () => {
     setTentou(true);
@@ -95,85 +153,104 @@ export function TransportadorasPage() {
   const set = (k: keyof FormTransportadora, v: string) => setEdicao((e) => (e ? { ...e, form: { ...e.form, [k]: v } } : e));
 
   const temFiltro = Boolean(filtros.q || filtros.ativas);
-  const abrirEdicao = (t: Transportadora) => {
-    setErroForm(null);
-    setTentou(false);
-    setEdicao({ id: t.id, form: formDaTransportadora(t) });
-  };
   const acoesDaPagina: AcaoDoMenu[] = [{ id: 'csv', rotulo: 'Exportar CSV', aoEscolher: exportar, desligada: itens.length === 0, testId: 'transportadoras.exportar-csv' }];
   const colunas: ColunaDaTabela<Transportadora>[] = [
     { id: 'nome', titulo: 'Nome', celula: (t) => nomeLegivel(t.nome), texto: (t) => t.nome, largura: '38%' },
-    { id: 'cnpj', titulo: 'CNPJ', celula: (t) => <span className="tabular-nums">{t.documento ? formatarDocumento(t.documento) : '—'}</span>, texto: (t) => (t.documento ? formatarDocumento(t.documento) : ''), prioridade: 2 },
-    { id: 'telefone', titulo: 'Telefone', celula: (t) => t.telefone ?? '—', texto: (t) => t.telefone ?? '', prioridade: 3 },
-    { id: 'situacao', titulo: 'Situação', celula: (t) => <SeloSituacao selos={[t.ativo ? { tom: 'success', texto: 'Ativa' } : { tom: 'neutral', texto: 'Inativa' }]} />, largura: '110px' },
-    { id: 'origem', titulo: 'Origem', celula: (t) => (t.external_id ? 'ERP' : 'BKO'), prioridade: 3, largura: '80px' },
+    { id: 'cnpj', titulo: 'CNPJ', celula: (t) => <span className="tabular-nums">{t.documento ? formatarDocumento(t.documento) : '—'}</span>, texto: (t) => (t.documento ? formatarDocumento(t.documento) : ''), prioridade: 2, naoQuebra: true },
+    { id: 'telefone', titulo: 'Telefone', celula: (t) => t.telefone ?? '—', texto: (t) => t.telefone ?? '', prioridade: 3, naoQuebra: true },
+    // selo só na exceção (simulação do cadastro): a transportadora ativa fica sem selo
+    { id: 'situacao', titulo: 'Situação', celula: (t) => (t.ativo ? null : <SeloSituacao selos={[{ tom: 'neutral', texto: 'Inativa' }]} />), texto: (t) => (t.ativo ? 'Ativa' : 'Inativa') },
+    { id: 'origem', titulo: 'Origem', celula: (t) => (t.external_id ? 'ERP' : 'BKO'), prioridade: 3 },
   ];
-  const vazio = (
-    <EstadoVazio
-      testId="transportadoras.vazio"
-      titulo={temFiltro ? 'Nenhuma transportadora com esses filtros.' : 'Nenhuma transportadora cadastrada.'}
-      acao={!temFiltro && podeGerenciar ? <Button variant="primary" onClick={() => abrirNova()}>Nova transportadora</Button> : undefined}
-    />
-  );
   const colunasDigitadas: ColunaDaTabela<Digitada>[] = [
     { id: 'nome', titulo: 'Nome', celula: (d) => nomeLegivel(d.nome), texto: (d) => d.nome, largura: '40%' },
-    { id: 'cnpj', titulo: 'CNPJ', celula: (d) => <span className="tabular-nums">{formatarDocumento(d.documento)}</span>, texto: (d) => formatarDocumento(d.documento), prioridade: 2 },
-    { id: 'telefone', titulo: 'Telefone', celula: (d) => d.telefone ?? '—', texto: (d) => d.telefone ?? '', prioridade: 3 },
+    { id: 'cnpj', titulo: 'CNPJ', celula: (d) => <span className="tabular-nums">{formatarDocumento(d.documento)}</span>, texto: (d) => formatarDocumento(d.documento), prioridade: 2, naoQuebra: true },
+    { id: 'telefone', titulo: 'Telefone', celula: (d) => d.telefone ?? '—', texto: (d) => d.telefone ?? '', prioridade: 3, naoQuebra: true },
     { id: 'pedidos', titulo: 'Pedidos', celula: (d) => d.pedidos, numero: true, largura: '90px' },
   ];
 
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="transportadoras.tela">
-      <PageHeader
-        title={lista.data ? rotuloComContagem('Transportadoras e frete', itens.length) : 'Transportadoras e frete'}
-        badge={frete.data ? <Badge tone="neutral" className="text-[12px]"><span data-testid="frete.padrao">Frete padrão: {frete.data.modalidade_padrao}</span></Badge> : undefined}
-        actions={
+      <ListaCadastro<Transportadora>
+        testId="transportadoras.lista"
+        titulo={lista.data ? rotuloComContagem('Transportadoras e frete', itens.length) : 'Transportadoras e frete'}
+        subtitulo={frete.data ? <span data-testid="frete.padrao">Frete padrão: {frete.data.modalidade_padrao}</span> : undefined}
+        topo={
           <>
-            {podeGerenciar && (
-              <Button variant="primary" onClick={() => abrirNova()} data-testid="transportadoras.nova">
-                Nova transportadora
+            {frete.isError && <ErrorBlock message={errorMessage(frete.error)} onRetry={() => void frete.refetch()} />}
+            {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
+          </>
+        }
+        busca={{ rotulo: 'Buscar nome ou CNPJ', valor: busca, aoMudar: setBusca, testId: 'transportadoras.filtro-busca' }}
+        filtros={
+          <>
+            <SelectField label="Situação" value={filtros.ativas} onChange={(e) => mudar({ ativas: e.target.value === '1' ? '1' : '' })} data-testid="transportadoras.filtro-situacao">
+              <option value="">Todas</option>
+              <option value="1">Só ativas</option>
+            </SelectField>
+            {temFiltro && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setBusca('');
+                  mudar(FILTROS_TRANSP_VAZIOS);
+                }}
+                data-testid="transportadoras.limpar-filtros"
+              >
+                Limpar filtros
               </Button>
             )}
-            <MenuAcoes acoes={acoesDaPagina} />
           </>
         }
+        carregando={lista.isPending}
+        filtrado={temFiltro}
+        vazio="Nenhuma transportadora cadastrada"
+        vazioComFiltro="Nenhuma transportadora com esses filtros."
+        tabela={{
+          rotulo: 'Transportadoras',
+          colunas,
+          linhas: itens,
+          chave: (t) => t.id,
+          testId: 'transportadoras.tabela',
+          esmaecida: (t) => !t.ativo,
+          resumo: (t) => [t.documento ? formatarDocumento(t.documento) : null, t.ativo ? null : 'Inativa'].filter(Boolean).join(' · ') || null,
+          acaoPrincipal: podeGerenciar ? (t) => ({ id: 'editar', rotulo: 'Editar', aoEscolher: () => abrirEdicao(t), testId: `transportadoras.editar-${t.id}` }) : undefined,
+          // Sem Duplicar (CNPJ único) e sem Excluir (a API só inativa): com uma ação só, ela aparece escrita (F10).
+          acoesExtras: podeGerenciar
+            ? (t) => [
+                t.ativo
+                  ? { id: 'inativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setInativando(t), testId: `transportadoras.alternar-${t.id}` }
+                  : { id: 'reativar', rotulo: 'Reativar', desligada: alternar.isPending, aoEscolher: () => alternar.mutate(t), testId: `transportadoras.alternar-${t.id}` },
+              ]
+            : undefined,
+        }}
+        rodape={{ acoes: acoesDaPagina, novo: podeGerenciar ? { aoClicar: () => abrirNova(), testId: 'transportadoras.nova' } : undefined }}
       />
-      {frete.isError && <ErrorBlock message={errorMessage(frete.error)} onRetry={() => void frete.refetch()} />}
 
-      <FilterBar>
-        <CampoBusca rotulo="Buscar nome ou CNPJ" value={busca} maxLength={100} onChange={(e) => setBusca(e.target.value)} data-testid="transportadoras.filtro-busca" />
-        <SelectField label="Situação" value={filtros.ativas} onChange={(e) => mudar({ ativas: e.target.value === '1' ? '1' : '' })} data-testid="transportadoras.filtro-situacao">
-          <option value="">Todas</option>
-          <option value="1">Só ativas</option>
-        </SelectField>
-        {temFiltro && (
-          <Button
-            size="sm"
-            onClick={() => {
-              setBusca('');
-              mudar(FILTROS_TRANSP_VAZIOS);
-            }}
-            data-testid="transportadoras.limpar-filtros"
-          >
-            Limpar filtros
-          </Button>
-        )}
-      </FilterBar>
+      {(digitadas.data?.length ?? 0) > 0 && (
+        <Panel label="Digitadas" title={rotuloComContagem('Digitadas pelos vendedores', digitadas.data!.length)}>
+          <TabelaDados
+            rotulo="Digitadas pelos vendedores"
+            colunas={colunasDigitadas}
+            linhas={digitadas.data!}
+            chave={(d) => d.documento}
+            testId="transportadoras.digitadas"
+            acaoPrincipal={podeGerenciar ? (d) => ({ id: 'cadastrar', rotulo: 'Cadastrar', aoEscolher: () => abrirNova(d), testId: `transportadoras.cadastrar-${d.documento}` }) : undefined}
+          />
+        </Panel>
+      )}
+      {(digitadas.data?.length ?? 0) > 0 && <div aria-hidden="true" className={CLASSE_RESERVA_DO_RODAPE} />}
 
-      <Drawer
+      <JanelaCadastro
         open={!!edicao && podeGerenciar}
-        onClose={() => !salvar.isPending && setEdicao(null)}
-        title={edicao?.id ? 'Editar transportadora' : 'Nova transportadora'}
-        rodape={
-          <>
-            <Button onClick={() => setEdicao(null)} disabled={salvar.isPending} data-testid="transportadoras.cancelar">
-              Cancelar
-            </Button>
-            <Button variant="primary" onClick={confirmar} disabled={salvar.isPending} data-testid="transportadoras.salvar">
-              {salvar.isPending ? 'Salvando…' : 'Salvar'}
-            </Button>
-          </>
-        }
+        tamanho="media"
+        titulo={edicao?.id ? 'Editar transportadora' : 'Nova transportadora'}
+        subtitulo={edicao ? subtituloDaJanela(edicao.id, edicao.inicial) : undefined}
+        aoSalvar={confirmar}
+        onClose={fechar}
+        alterado={!!edicao && formAlterado(edicao.inicial, edicao.form)}
+        salvando={salvar.isPending}
+        testId="transportadoras"
       >
         {edicao && (
           <div className="flex flex-col gap-4" data-testid="transportadoras.form">
@@ -184,7 +261,7 @@ export function TransportadorasPage() {
             <CampoFormulario rotulo="CNPJ" erro={tentou ? erros.documento : undefined}>
               <input className={CLASSE_CAMPO} value={edicao.form.documento} inputMode="numeric" maxLength={18} aria-invalid={tentou && !!erros.documento} onChange={(e) => set('documento', e.target.value)} data-testid="transportadoras.cnpj" />
             </CampoFormulario>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
               <CampoFormulario rotulo="Inscrição estadual" opcional erro={tentou ? erros.inscricao_estadual : undefined}>
                 <input className={CLASSE_CAMPO} value={edicao.form.inscricao_estadual} maxLength={20} aria-invalid={tentou && !!erros.inscricao_estadual} onChange={(e) => set('inscricao_estadual', e.target.value)} data-testid="transportadoras.ie" />
               </CampoFormulario>
@@ -194,45 +271,18 @@ export function TransportadorasPage() {
             </div>
           </div>
         )}
-      </Drawer>
+      </JanelaCadastro>
 
-      {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
-      {lista.isPending && <LoadingBlock label="Carregando as transportadoras…" />}
-      {lista.data && (
-        <section aria-label="Transportadoras" className={itens.length === 0 ? '' : 'rounded-2xl border border-line bg-surface p-4'}>
-          <TabelaDados
-            rotulo="Transportadoras"
-            colunas={colunas}
-            linhas={itens}
-            chave={(t) => t.id}
-            testId="transportadoras.tabela"
-            vazio={vazio}
-            esmaecida={(t) => !t.ativo}
-            aoAbrir={podeGerenciar ? abrirEdicao : undefined}
-            acoes={
-              podeGerenciar
-                ? (t) => [
-                    { id: 'editar', rotulo: 'Editar', aoEscolher: () => abrirEdicao(t), testId: `transportadoras.editar-${t.id}` },
-                    { id: 'alternar', rotulo: t.ativo ? 'Inativar' : 'Reativar', perigo: t.ativo, desligada: alternar.isPending, aoEscolher: () => alternar.mutate(t), testId: `transportadoras.alternar-${t.id}` },
-                  ]
-                : undefined
-            }
-          />
-        </section>
-      )}
-
-      {(digitadas.data?.length ?? 0) > 0 && (
-        <Panel label="Digitadas" title={rotuloComContagem('Digitadas pelos vendedores', digitadas.data!.length)}>
-          <TabelaDados
-            rotulo="Digitadas pelos vendedores"
-            colunas={colunasDigitadas}
-            linhas={digitadas.data!}
-            chave={(d) => d.documento}
-            testId="transportadoras.digitadas"
-            acoes={podeGerenciar ? (d) => [{ id: 'cadastrar', rotulo: 'Cadastrar', aoEscolher: () => abrirNova(d), testId: `transportadoras.cadastrar-${d.documento}` }] : undefined}
-          />
-        </Panel>
-      )}
+      <ConfirmarExclusao
+        open={!!inativando && podeGerenciar}
+        acao="Inativar"
+        objeto="a transportadora"
+        nome={inativando?.nome ?? ''}
+        aoConfirmar={() => inativando && alternar.mutate(inativando)}
+        onClose={() => !alternar.isPending && setInativando(null)}
+        executando={alternar.isPending}
+        testId="transportadoras.inativar"
+      />
     </div>
   );
 }

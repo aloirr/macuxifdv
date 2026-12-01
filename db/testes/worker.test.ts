@@ -46,7 +46,10 @@ describe.skipIf(semBanco())('macuxi_worker (ADR 0007, migração 0003)', () => {
     await emTransacao(worker, null, async () => {
       const r = await worker.query<{ tenant_id: string }>(
         `select id, tenant_id, nome, modulo, agregado_id, payload, ocorrido_em, tentativas, usuario_id, request_id
-           from plataforma.evento where publicado_em is null order by ocorrido_em, id for update skip locked limit 100`,
+           from plataforma.evento where publicado_em is null and tenant_id = any($1::uuid[])
+          order by ocorrido_em, id for update skip locked limit 100`,
+        // só os tenants da fixture: eventos pendentes de outros arquivos da suíte não empurram A ou B para fora do limit
+        [[A, B]],
       );
       const tenants = new Set(r.rows.map((x) => x.tenant_id));
       expect(tenants.has(A) && tenants.has(B)).toBe(true);

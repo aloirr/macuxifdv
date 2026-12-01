@@ -95,6 +95,8 @@ import {
   type ServicoEmail,
   type ServicoPacotes,
   SERVICO_PACOTES_DESLIGADO,
+  urlDePacoteValida,
+  type VarianteApp,
   GEOCODIFICADOR_DESLIGADO,
   type Geocodificador,
   type LogRota,
@@ -123,6 +125,7 @@ import { registrarDiagnosticos } from './diagnosticos';
 import { registrarRotasDiagnosticosPortal, type FonteDiagnosticosPortal } from './diagnosticos-portal';
 import { registrarRotasDadosLegais, type FonteDadosLegais } from './dados-legais';
 import { registrarRotasFrasesCarga, type FonteFrasesCarga } from './frases-carga';
+import { registrarRotasComunicados, type FonteComunicados } from './comunicados';
 import { registrarRotasCadastroEmpresa, type FonteCadastroEmpresa } from './empresa-cadastro';
 import { registrarRotasMarcaEmpresa, type FonteMarcaEmpresa } from './empresa-logo';
 import { criarFonteVersoesApp, portaVersaoApp, registrarBloqueioVersaoApp, registrarRotaAppVersao, urlApiPublicaDoAmbiente, versoesAppDoAmbiente, type VersoesApp } from './app-versao';
@@ -250,6 +253,8 @@ export interface OpcoesApp {
   fonteDadosLegais?: FonteDadosLegais;
   /** T-0181: fonte das funções das frases da carga (0081; padrão: `fonteFrasesCargaNoBanco`). Testes injetam a sua. */
   fonteFrasesCarga?: FonteFrasesCarga;
+  /** T-0217: fonte das funções dos comunicados do portal (0115; padrão: `fonteComunicadosNoBanco`). Testes injetam a sua. */
+  fonteComunicados?: FonteComunicados;
   /**
    * ADR 0054: pacote pronto da primeira carga (`GET /v1/sync/pacotes` e, no disco, `/:id/arquivo`; `sync-pacotes.ts`). `null` =
    * desligado (manifesto vazio). Ausente = pelo ambiente (`MACUXI_SYNC_PACOTES=1` liga; padrão DESLIGADO; `syncPacotesDoAmbiente`).
@@ -257,8 +262,18 @@ export interface OpcoesApp {
   syncPacotes?: OpcoesSyncPacotes | null;
   /** Item 19 (v1.0.17): versões do APK em `GET /v1/app/versao` (padrão: `APP_<CAMPO|GESTAO>_*` do ambiente, `versoesAppDoAmbiente`). */
   versoesApp?: VersoesApp;
-  /** T-0190: base do `apk_url` do contrato antigo de `/v1/app/versao` (padrão: `urlApiPublicaDoAmbiente`). */
+  /**
+   * Base pública desta API (padrão: `urlApiPublicaDoAmbiente`, `MACUXI_API_URL_PUBLICA`): `ctx.urlApiPublica` das rotas de módulo
+   * e base do link fixo do app no `apk_url` do contrato antigo de `/v1/app/versao` (T-0219, ADR 0086).
+   */
   urlApiPublica?: string;
+  /**
+   * T-0219 (ADR 0086, PS3): destino cru do link fixo de cada app (`MACUXI_APP_DESTINO_CAMPO`/`_GESTAO`, já conferidos pelo
+   * `servidor.ts`); vai em `ctx.destinosApp` só das rotas públicas com `redireciona`. Ausente = nenhum configurado (`apk`).
+   */
+  destinosApp?: Readonly<Partial<Record<VarianteApp, string>>>;
+  /** T-0219: produção (padrão: `NODE_ENV === 'production'`); o `local` do redirecionamento só aceita https (`urlDePacoteValida`). */
+  producao?: boolean;
   /** T-0182: fonte das funções da logo e do nome fantasia (padrão: `fonteMarcaNoBanco`). Testes injetam a sua. */
   fonteMarca?: FonteMarcaEmpresa;
   /** ADR 0075: fonte das funções do cadastro da empresa (padrão: `fonteCadastroNoBanco`). Testes injetam a sua. */
@@ -365,6 +380,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   const acessoPortal: AcessoBanco = bancoPortal ?? portalIndisponivel;
   const relogio = op.relogio ?? (() => new Date());
   const sessaoWeb = op.sessaoWeb ?? SESSAO_WEB_PADRAO;
+  const urlApiPublica = op.urlApiPublica ?? urlApiPublicaDoAmbiente(process.env);
   const fonteLicencas = op.licencas ?? licencasDoBanco;
   const autenticar = op.autenticar ?? core?.servicos?.autenticar ?? (async () => null);
   const carteiraDe =
@@ -672,6 +688,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       email,
       pacotes,
       versaoApp: portaVersaoApp(fonteVersoesApp, req.headers),
+      urlApiPublica,
       geocodificador,
     });
     return { ctx: contexto(modulo), licencas, doModulo: contexto, restritoSemFilial, motor };
@@ -720,7 +737,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   // item 19 (v1.0.17): "Verificar atualização" do app, pública como o `/v1/saude`
   registrarRotaAppVersao(app, {
     fonte: fonteVersoesApp,
-    urlApiPublica: op.urlApiPublica ?? urlApiPublicaDoAmbiente(process.env),
+    urlApiPublica,
     relogio,
     validar,
   });
@@ -807,6 +824,14 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     validar,
   });
 
+  // T-0217: comunicados do sino do BKO, publicados só pelo super-admin (docs/desenho/T-0217.md §6.2; antes da 0115, 503)
+  registrarRotasComunicados(app, {
+    acessoPortal,
+    ...(op.fonteComunicados ? { fonte: op.fonteComunicados } : {}),
+    autenticar: autenticarDoPortal,
+    validar,
+  });
+
   // T-0182: logo do cliente e nome fantasia (portal: grava só o super-admin; `GET /v1/me/empresa/logo/:sha256` para o app e o BKO)
   registrarRotasMarcaEmpresa(app, {
     acessoPortal,
@@ -847,10 +872,16 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   }
 
   // ---------- rotas dos módulos ----------
+  // T-0219 (ADR 0086): só as rotas públicas com `redireciona` (o link fixo do app) recebem os pacotes e o destino
+  const redirecionamento: ExtrasRedirecionamento = {
+    pacotes,
+    destinosApp: Object.freeze({ ...op.destinosApp }),
+    producao: op.producao ?? process.env.NODE_ENV === 'production',
+  };
   for (const m of modulos) {
     for (const rota of m.rotas ?? []) montarRota(app, plataforma, permissoes, m.manifesto, rota);
     for (const rota of m.rotasPublicas ?? [])
-      montarRotaPublica(app, m.manifesto.id, rota.conexao === 'portal' ? (bancoPortal ?? null) : acesso, relogio, rota, email, sessaoWeb);
+      montarRotaPublica(app, m.manifesto.id, rota.conexao === 'portal' ? (bancoPortal ?? null) : acesso, relogio, rota, email, sessaoWeb, redirecionamento);
     // ADR 0013: rotas do Conector em /<modulo>/v1 (chave de API, licença do tenant da chave)
     if (m.conector) registrarConector(app, m, { manifestos, acesso, relogio, licencasTenant: op.licencasTenant ?? licencasDoTenantNoBanco, versoesApp: fonteVersoesApp });
   }
@@ -961,13 +992,13 @@ function nomeDoArquivo(rota: RotaModulo, entrada: EntradaRota): string {
 }
 
 /**
- * T-0092: banco da rota pública com `cache` (documento público): a conexão padrão, mas `comTenant` lança (erro de programação,
- * 500). A resposta vai para cache compartilhado e nunca pode depender de tenant.
+ * T-0092: banco da rota pública com `cache` (documento público) ou, desde a T-0219, com `redireciona` (link fixo do app): a
+ * conexão padrão, mas `comTenant` lança (erro de programação, 500). A resposta nunca pode depender de tenant.
  */
 function acessoSemTenant(acesso: AcessoBanco, rotulo: string): AcessoBanco {
   return {
     comTenant: async () => {
-      throw new Error(`${rotulo}: rota pública com cache não abre sessão de tenant`);
+      throw new Error(`${rotulo}: rota pública com cache ou redireciona não abre sessão de tenant`);
     },
     semTenant: (fn) => acesso.semTenant(fn),
   };
@@ -975,11 +1006,28 @@ function acessoSemTenant(acesso: AcessoBanco, rotulo: string): AcessoBanco {
 
 const SEM_CABECALHOS = Object.freeze({});
 
+/** T-0219 (ADR 0086): o que só a rota pública com `redireciona` recebe. */
+interface ExtrasRedirecionamento {
+  pacotes: ServicoPacotes;
+  destinosApp: Readonly<Partial<Record<VarianteApp, string>>>;
+  producao: boolean;
+}
+
+/** `local` devolvido pela rota com `redireciona`: URL aceita por `urlDePacoteValida`; senão erro de programação (500), sem o valor. */
+function localDoRedirecionamento(resultado: unknown, rotulo: string, producao: boolean): string {
+  const local = (resultado as { local?: unknown } | null | undefined)?.local;
+  if (typeof local !== 'string' || !urlDePacoteValida(local, producao)) throw new Error(`${rotulo}: redirecionamento com local inválido`);
+  return local;
+}
+
 /**
  * Rota pública do `modulo` (core em `/v1`, outro em `/<modulo>/v1`; T-0092).
  * `acesso` = `null`: rota do portal (`conexao: 'portal'`) sem o banco do portal → 503 antes de validar ou contar tentativa (T-0091).
  * Com `cache` (T-0092): sem cabeçalhos para a rota, banco sem tenant, `Cache-Control` público, ETag e 304 por `If-None-Match`;
  * com `tipoConteudo` (v1.0.21, ex.: PDF), os bytes vão como estão, com `Content-Disposition: attachment`.
+ * Com `redireciona` (T-0219, ADR 0086): banco sem tenant, sem cabeçalhos, `ctx.pacotes` e `ctx.destinosApp`; 302 para o `local`
+ * com `Referrer-Policy: no-referrer`; `Cache-Control: no-store` desde o `onRequest` (vale no 404, 429 e 503). O `local` não vai
+ * para log (pode ser um link assinado).
  */
 function montarRotaPublica(
   app: FastifyInstance,
@@ -989,15 +1037,24 @@ function montarRotaPublica(
   rota: RotaPublica,
   email: ServicoEmail,
   sessaoWeb: OpcoesSessaoWeb,
+  redirecionamento: ExtrasRedirecionamento,
 ): void {
   const limitador = criarLimitador(rota.limite.max, rota.limite.janelaMs, () => relogio().getTime());
   const url = caminhoDaRotaPublica(modulo, rota.caminho);
   const cache = rota.cache;
+  const redireciona = rota.redireciona === true;
   const etagDe = criarMemoEtag();
-  const banco = cache && acesso ? acessoSemTenant(acesso, `${rota.metodo} ${url}`) : acesso;
+  const banco = (cache || redireciona) && acesso ? acessoSemTenant(acesso, `${rota.metodo} ${url}`) : acesso;
   app.route({
     method: rota.metodo,
     url,
+    ...(redireciona
+      ? {
+          onRequest: async (_req: FastifyRequest, reply: FastifyReply) => {
+            reply.header('cache-control', 'no-store');
+          },
+        }
+      : {}),
     handler: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!acesso) semPortal();
       // T-0117: modo cookie do BKO (só rotas com `cookieSessao`); 403 CSRF_RECUSADO antes de validar ou contar tentativa
@@ -1022,8 +1079,13 @@ function montarRotaPublica(
     if (!limitador.tentar(chave)) recusarPorLimite(reply, limitador.esperaSegundos(chave));
     const log = req.log.child({ modulo, request_id: req.id });
     // T-0087: só a lista fechada de cabeçalhos (hoje `authorization`), com valores censurados se serializados; com cache, nenhum
-    const cabecalhosRota = cache ? SEM_CABECALHOS : cabecalhosPublicos(req.headers);
-    const resultado = await rota.executar({ corpo, query, params, requestId: req.id, ip: req.ip, agora: relogio, banco, log, cabecalhos: cabecalhosRota, ...(cache ? {} : { email }) } as never);
+    const cabecalhosRota = cache || redireciona ? SEM_CABECALHOS : cabecalhosPublicos(req.headers);
+    const extras = redireciona ? { pacotes: redirecionamento.pacotes, destinosApp: redirecionamento.destinosApp } : cache ? {} : { email };
+    const resultado = await rota.executar({ corpo, query, params, requestId: req.id, ip: req.ip, agora: relogio, banco, log, cabecalhos: cabecalhosRota, ...extras } as never);
+    if (redireciona) {
+      const local = localDoRedirecionamento(resultado, `${rota.metodo} ${url}`, redirecionamento.producao);
+      return reply.code(302).header('location', local).header('referrer-policy', 'no-referrer').send();
+    }
     if (cache) {
       // v1.0.21: com `tipoConteudo` (ex.: PDF), bytes como estão e sempre `attachment`; sem ele, JSON como antes
       const binario = rota.tipoConteudo !== undefined;

@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { itemAtivoDoMenu, MENU_TIME_MACUXI } from '@/components/portal/base';
+import { itemAtivoDaPlataforma, MENU_PLATAFORMA } from '@/lib/portal-plataforma';
 
 import {
   acaoDaSituacao,
@@ -29,14 +29,16 @@ vi.mock('@/components/portal/base', async (original) => {
   return {
     ...real,
     useTimeMacuxi: () => sessaoSim.tipo === 'super_admin',
-    MolduraPortal: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
-      <div>
-        {titulo}
-        {children}
-      </div>
-    ),
   };
 });
+vi.mock('@/components/portal/moldura-plataforma', () => ({
+  MolduraPlataforma: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
+    <div>
+      {titulo}
+      {children}
+    </div>
+  ),
+}));
 const { TelaFrasesCarga } = await import('@/components/portal/tela-frases-carga');
 
 const frase = (numero: number, ativa = true, texto = `Frase ${numero}.`): FraseCarga => ({
@@ -48,10 +50,10 @@ const frase = (numero: number, ativa = true, texto = `Frase ${numero}.`): FraseC
 });
 
 describe('regras da tela', () => {
-  it('menu: "Frases da carga" depois de "Diagnósticos"; item ativo pelo caminho', () => {
-    expect(MENU_TIME_MACUXI.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga']);
-    expect(itemAtivoDoMenu('/frases-carga')).toBe('/config/frases-carga');
-    expect(itemAtivoDoMenu('/config/frases-carga')).toBe('/config/frases-carga');
+  it('menu: "Frases da carga" depois de "Diagnósticos" em Plataforma; item ativo pelo caminho', () => {
+    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga', 'Comunicados']);
+    expect(itemAtivoDaPlataforma('/frases-carga')).toBe('/config/frases-carga');
+    expect(itemAtivoDaPlataforma('/config/frases-carga')).toBe('/config/frases-carga');
   });
 
   it('selo e link da situação', () => {

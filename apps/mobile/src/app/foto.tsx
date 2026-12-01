@@ -4,6 +4,8 @@
  * sinal e fica só em memória (`carregarFotoPdv`). Fonte `uri`: local abre sempre; de rede, só com sinal. O desenho é do
  * `VisorDeFoto` (tela cheia, zoom, fechar). T-0200: uma foto só; com `trocar` no pedido, o ⋮ "Trocar foto" abre a folha de foto
  * do PDV e envia pelo Core (`trocarFotoPdv`, que não lança); enviada, o visor fecha e volta à ficha.
+ * T-0205: com `galeria` (fonte `uri`), o índice da foto vive aqui; deslizar troca a foto, cada uma com a regra do endereço
+ * (local sem sinal, de rede só com sinal; `/v1/arquivos/<uuid>` baixa com a sessão só ao chegar nela). Fechar volta à tela que abriu.
  */
 import { trocarFotoPdv } from '@macuxi/core/app';
 import { useMotorSync } from '@macuxi/platform-sdk/react';
@@ -12,7 +14,7 @@ import { useEffect, useState } from 'react';
 
 import { VisorDeFoto } from '@/components/visor-foto';
 import { TEXTO_FOTO_INDISPONIVEL, TEXTO_SEM_SINAL_FOTO } from '@/lib/foto-pdv';
-import { estadoDoEndereco, pedidoDoVisor, type EstadoVisor } from '@/lib/visor-foto';
+import { criarResolvedorDoVisor, pedidoDoVisor, type EstadoVisor } from '@/lib/visor-foto';
 import { carregarFotoPdv } from '@/services/foto-pdv';
 import { usePlataforma } from '@/state/plataforma';
 
@@ -26,15 +28,28 @@ export default function TelaVisorDeFoto() {
   const online = !offline;
   const [estado, setEstado] = useState<EstadoVisor>({ tipo: 'carregando' });
   const arquivo = pedido?.arquivo_id ?? null;
-  const uri = pedido?.uri ?? null;
+  const galeria = pedido?.galeria ?? null;
+  const [indice, setIndice] = useState(galeria?.indice ?? 0);
+  const uri = (galeria ? galeria.uris[indice] : undefined) ?? pedido?.uri ?? null;
+  const [resolver] = useState(() => criarResolvedorDoVisor(carregarFotoPdv));
 
   useEffect(() => {
+    let vivo = true;
     if (uri) {
-      setEstado(estadoDoEndereco(uri, online));
-      return;
+      const r = resolver(uri, online);
+      if (!(r instanceof Promise)) {
+        setEstado(r);
+        return;
+      }
+      setEstado({ tipo: 'carregando' });
+      void r.then((e) => {
+        if (vivo) setEstado(e);
+      });
+      return () => {
+        vivo = false;
+      };
     }
     if (!arquivo) return;
-    let vivo = true;
     setEstado({ tipo: 'carregando' });
     void carregarFotoPdv(arquivo).then((r) => {
       if (vivo) setEstado(r);
@@ -43,7 +58,7 @@ export default function TelaVisorDeFoto() {
       vivo = false;
     };
     // `online` fora das dependências: o sinal vale no momento de abrir (a carga do arquivo também o lê na hora)
-  }, [arquivo, uri]);
+  }, [arquivo, uri, resolver]);
 
   if (!sessao) return <Redirect href="/login" />;
   if (!pedido) return <Redirect href="/" />;
@@ -65,5 +80,16 @@ export default function TelaVisorDeFoto() {
       : undefined;
   const falhou = () => setEstado({ tipo: 'erro', mensagem: online ? TEXTO_FOTO_INDISPONIVEL : TEXTO_SEM_SINAL_FOTO });
 
-  return <VisorDeFoto {...(pedido.titulo ? { titulo: pedido.titulo } : {})} {...(pedido.subtitulo ? { subtitulo: pedido.subtitulo } : {})} estado={estado} aoFechar={fechar} aoFalharImagem={falhou} {...(trocar ? { aoTrocar: trocar } : {})} aviso={aviso} />;
+  return (
+    <VisorDeFoto
+      {...(pedido.titulo ? { titulo: pedido.titulo } : {})}
+      {...(pedido.subtitulo ? { subtitulo: pedido.subtitulo } : {})}
+      estado={estado}
+      aoFechar={fechar}
+      aoFalharImagem={falhou}
+      {...(trocar ? { aoTrocar: trocar } : {})}
+      aviso={aviso}
+      {...(galeria ? { galeria: { indice, total: galeria.uris.length, aoMudar: setIndice } } : {})}
+    />
+  );
 }

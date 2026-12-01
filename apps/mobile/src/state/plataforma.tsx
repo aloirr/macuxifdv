@@ -106,10 +106,13 @@ import {
   type EstadosPermissoes,
   type TelaDePermissoes,
 } from '@/lib/permissoes';
+import { pedirPeloBotao, portaoDoAvisoDeLocalizacao } from '@/lib/aviso-localizacao';
 import { observarFalhasDeSync, type FalhaSync } from '@/lib/diagnostico-sync';
 import { efetivosSemServidor } from '@/lib/efetivos-locais';
 import { shellDaVariante, type ComponenteTela } from '@/lib/modulos';
 import { varianteAtual } from '@/lib/variante';
+import { canalAtual, pacoteAtual } from '@/lib/canal';
+import { downloadDoCanal } from '@/lib/canal-loja';
 import { caminhoDaRota } from '@/lib/verificar-atualizacao';
 import { normalizeApiUrl } from '@/lib/api-url';
 import { enderecoSalvoValido, erroDaVerificacao, servidorEditavel } from '@/lib/endereco-do-build';
@@ -368,6 +371,35 @@ function usePlataformaValor() {
   const pedidoAutomaticoRef = useRef(false);
   /** Lista de exigidas já pedida pelas janelas (cada lista uma vez por abertura: a do supervisor entra depois do login). */
   const exigidasJaPedidasRef = useRef<string | null>(null);
+  /**
+   * T-0221 (RN-CORE-13): aviso em destaque da localização antes da janela do Android. `avisoLocalizacao` mostra a tela; a
+   * resposta resolve a promessa guardada no ref. "Continuar" vale para a abertura inteira (os 2 passos e o botão da tela
+   * "Permissões"); "Agora não" só adia.
+   */
+  const [avisoLocalizacao, setAvisoLocalizacao] = useState(false);
+  const respostaDoAvisoRef = useRef<((continuar: boolean) => void) | null>(null);
+  const avisoAceitoRef = useRef(false);
+  const antesDoPedido = useMemo(
+    () =>
+      portaoDoAvisoDeLocalizacao({
+        aceito: () => avisoAceitoRef.current,
+        marcarAceito: () => {
+          avisoAceitoRef.current = true;
+        },
+        mostrar: () =>
+          new Promise<boolean>((resolver) => {
+            respostaDoAvisoRef.current = resolver;
+            setAvisoLocalizacao(true);
+          }),
+      }),
+    [],
+  );
+  const responderAvisoLocalizacao = useCallback((continuar: boolean) => {
+    const resolver = respostaDoAvisoRef.current;
+    respostaDoAvisoRef.current = null;
+    setAvisoLocalizacao(false);
+    resolver?.(continuar);
+  }, []);
   /** Lê o aparelho e diz se as exigidas (as do ref, sem recalcular) estão todas concedidas; com `pedir`, antes pede as que faltam. */
   const conferirPermissoes = useCallback(async (pedir = false) => {
     if (pedir) {
@@ -376,7 +408,7 @@ function usePlataformaValor() {
       pedidoAutomaticoRef.current = true;
       setPedidoAutomatico(true);
       try {
-        await pedirPermissoesQueFaltam(ids);
+        await pedirPermissoesQueFaltam(ids, antesDoPedido);
       } finally {
         pedidoAutomaticoRef.current = false;
         setPedidoAutomatico(false);
@@ -385,7 +417,7 @@ function usePlataformaValor() {
     await lerEGuardarPermissoes();
     const e = estadosPermissoesRef.current;
     return e !== null && permissoesLiberadas(variante, e, permissoesDoUsuarioRef.current);
-  }, [lerEGuardarPermissoes, variante]);
+  }, [lerEGuardarPermissoes, variante, antesDoPedido]);
 
   /**
    * T-0195 (ADR 0070, RN-CORE-80): última versão publicada conhecida (guardada, vale sem sinal), a situação `bloqueada` (pela
@@ -1205,18 +1237,21 @@ function usePlataformaValor() {
         await m.enviar({ incluirFalhos: false });
         return 'ok';
       },
-      async pedirLink() {
-        if (offlineRef.current) return { tipo: 'sem_sinal' };
-        try {
-          const r = await api().request<{ url?: unknown }>('POST', semPrefixoV1(ROTA_CORE_APP_APK), { body: {}, timeoutMs: 12_000 });
-          const url = r.data?.url;
-          return typeof url === 'string' && /^https?:\/\//.test(url) ? { tipo: 'ok', url } : { tipo: 'erro' };
-        } catch (e) {
-          return e instanceof NetworkError ? { tipo: 'sem_sinal' } : { tipo: 'erro' };
-        }
-      },
-      // o link vale minutos e vai direto ao navegador: nunca é guardado no aparelho
-      abrirNoNavegador: (url) => Linking.openURL(url).then(() => undefined),
+      // T-0221: no canal `loja` (AAB da Play Store) o botão abre a página do app na loja, sem o POST do APK
+      ...downloadDoCanal(canalAtual(), pacoteAtual(), {
+        async pedirLinkApk() {
+          if (offlineRef.current) return { tipo: 'sem_sinal' };
+          try {
+            const r = await api().request<{ url?: unknown }>('POST', semPrefixoV1(ROTA_CORE_APP_APK), { body: {}, timeoutMs: 12_000 });
+            const url = r.data?.url;
+            return typeof url === 'string' && /^https?:\/\//.test(url) ? { tipo: 'ok', url } : { tipo: 'erro' };
+          } catch (e) {
+            return e instanceof NetworkError ? { tipo: 'sem_sinal' } : { tipo: 'erro' };
+          }
+        },
+        // o link vale minutos e vai direto ao navegador: nunca é guardado no aparelho
+        abrirUrl: (url) => Linking.openURL(url).then(() => undefined),
+      }),
     });
   }, [api, modo]);
 
@@ -1523,14 +1558,16 @@ function usePlataformaValor() {
     if (!botao || pedindoPermissao) return;
     setPedindoPermissao(true);
     try {
-      await executarAcaoDePermissao(botao);
+      // T-0221: a janela de localização passa antes pelo aviso em destaque (sempre, mesmo sem leitura); "Agora não" deixa a tela
+      const pediu = await pedirPeloBotao(botao, estadosPermissoesRef.current, lerPermissoes, antesDoPedido, executarAcaoDePermissao);
+      if (!pediu) return;
       const mudou = await lerEGuardarPermissoes().catch(() => true);
       // o diálogo não apareceu (nada mudou): conta o toque; o "Abrir configurações" já é a saída e não conta
       if (!mudou && botao.acao !== 'abrir-configuracoes') setToquesSemEfeito((n) => n + 1);
     } finally {
       setPedindoPermissao(false);
     }
-  }, [telaPermissoes, pedindoPermissao, lerEGuardarPermissoes]);
+  }, [telaPermissoes, pedindoPermissao, lerEGuardarPermissoes, antesDoPedido]);
 
   const perfil = sessao?.user.perfil ?? null;
   const visao: VisaoShell<ComponenteTela> = useMemo(
@@ -1587,6 +1624,8 @@ function usePlataformaValor() {
     permissoesLidas,
     pedindoPermissao,
     tocarBotaoPermissoes,
+    avisoLocalizacao,
+    responderAvisoLocalizacao,
     versaoPublicada,
     receberVersaoPublicada,
     telaBloqueio,

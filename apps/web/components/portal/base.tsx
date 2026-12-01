@@ -19,7 +19,7 @@ import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } fro
 import { MODO_PORTAL_FALSO, PORTA_DA_SESSAO_PORTAL, rastreadorDoPortal, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
 import { CAMINHO_DIAGNOSTICOS } from '@/lib/portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from '@/lib/portal-frases-carga';
-import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal } from '@/lib/portal';
+import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
 import {
   assinarSessaoPortal,
   CAMINHO_EMPRESAS,
@@ -107,7 +107,7 @@ export function AvisoModoFalso() {
 }
 
 /**
- * Tela estreita (entrar, escolha a empresa). T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé
+ * Tela estreita (entrar, escolha a empresa). T-0204: `rodapeLegal` só no Entrar (T-0220: links de `/termos` e `/privacidade`); a moldura ocupa a altura da tela e o rodapé
  * fica no pé (`mt-auto`). Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
  * (`RESERVA_DA_BARRA_WEB`), fora do cartão.
  */
@@ -132,7 +132,7 @@ export function MolduraEstreita({
           {/* cartão branco: hierarquia e contraste dos links (accent sobre o fundo dá 4,2:1; sobre branco, 4,6:1; R-20261106-023316 🟡 9) */}
           <div className="rounded-2xl border border-line bg-surface p-5">{children}</div>
         </div>
-        {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" />}
+        {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
       </div>
     </div>
   );
@@ -286,7 +286,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
               <Marca naBarra />
             </Link>
             <div className="order-2 ml-auto py-2 md:order-5 md:ml-0">
-              {sessao && <MenuUsuario identidade={identidadeDoPortal(sessao)} onSair={sair} trocarSenha={trocaDeSenhaDoPortal(sessao, () => router.replace(ENTRADA_DO_PORTAL))} tom="escuro" />}
+              {sessao && <MenuUsuario identidade={identidadeDoPortal(sessao)} onSair={sair} trocarSenha={trocaDeSenhaDoPortal(sessao, () => router.replace(ENTRADA_DO_PORTAL))} />}
             </div>
             <div aria-hidden className="order-3 h-0 basis-full md:hidden" />
             {ehTimeMacuxi(sessao) && (

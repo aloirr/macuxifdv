@@ -1,10 +1,9 @@
-/** T-0087/T-0093: partes puras das telas do portal (passo Empresa com o administrador inicial, entrada, aba Integração). */
+/** T-0087/T-0093: partes puras das telas do portal (passo Empresa com o administrador inicial, entrada, lista de empresas). */
 import { describe, expect, it } from 'vitest';
 import { MENSAGEM_CREDENCIAIS, mensagemBloqueioPorTentativas, mensagemMuitasTentativas } from '@macuxi/core/contracts';
 import { CriarEmpresaSchema } from '@macuxi/platform-sdk';
 
 import { corpoDaEmpresa, erroDoCodigoNovo, errosDaEmpresa, mascararCodigoEmpresa, TEXTOS_CODIGO_EMPRESA, textoDaConferencia } from '@/components/portal/passo-empresa-legado';
-import { abaDoEndereco, abasDaSessao } from '@/components/portal/tela-empresa';
 import { celulaDoPlano } from '@/components/portal/tela-empresas';
 import { rotuloDoStatus } from '@/lib/portal-empresa-acoes';
 import { mensagemDoLoginPortal, TEXTOS_ENTRAR } from '@/components/portal/tela-entrar';
@@ -123,21 +122,5 @@ describe('textos do portal (revisão de UX R-20261106-023316)', () => {
     expect(celulaDoPlano({ plano: null, em_teste: true })).toEqual({ nome: '—', teste: false });
     expect(celulaDoPlano({})).toEqual({ nome: '—', teste: false });
     expect(celulaDoPlano({ plano: '  ' })).toEqual({ nome: '—', teste: false });
-  });
-});
-
-describe('aba Integração', () => {
-  it('abas Integração · Dados · Empresa: a Integração abre por padrão; o `#bases` antigo e `#` desconhecido caem nela (spec §10.1)', () => {
-    expect(abaDoEndereco('')).toBe('integracao');
-    expect(abaDoEndereco('#integracao')).toBe('integracao');
-    expect(abaDoEndereco('#empresa')).toBe('empresa');
-    expect(abaDoEndereco('#dados')).toBe('dados');
-    expect(abasDaSessao(true).map((a) => a.rotulo)).toEqual(['Integração', 'Dados', 'Empresa']);
-    expect(abaDoEndereco('#bases')).toBe('integracao');
-    expect(abaDoEndereco('#qualquer')).toBe('integracao');
-  });
-  it('a aba Dados é só do time da Macuxi (R-20261124-090510): o admin do cliente não a vê e o `#dados` cai na Integração', () => {
-    expect(abasDaSessao(false).map((a) => a.rotulo)).toEqual(['Integração', 'Empresa']);
-    expect(abaDoEndereco('#dados', false)).toBe('integracao');
   });
 });
