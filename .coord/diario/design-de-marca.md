@@ -83,3 +83,4 @@
 - 30/11/2026, noite (Manaus): T-0224 rodada 3 (item 14 "Ações ▾", menu S4, Pedidos), simulação @ 66f2ba3d0: aprovado com ajustes; MC-2407 a MC-2409 🟡, nenhum 🔴.
 - 30/11/2026, noite (Manaus): T-0224, merge do `origin/main` no branch; ENXUTO vira §4.4 e "Ações ▾" §4.5 (F10 do §4.3 mantido até as decisões 13 a 15); referências acertadas; MC-2409 e RD-4034 fechados.
 - 30/11/2026, noite (Manaus): T-0224 item 3, código (engenheiro-apps @ 53c3e1bec, designer-ux @ 7afbd95b3, modulo-core @ 0a0655b26): liberado com ajustes; MC-2410 e MC-2411 🟡, nenhum 🔴; "Ações ▾" do Calendário conforme (§4.5, F10); MC-2403 segue aberto. Parecer pareceres/2026-11-30-T-0224-item3-codigo.md.
+- 30/11/2026, noite (Manaus): T-0224 item 3, MC-2411 marcado "não se aplica (exceção do dono)" por decisão do gerente: abaixo de 640 px o filtro de data ocupa a linha inteira (pedido do dono do produto, item 3); exceção registrada no manual §4.4.
