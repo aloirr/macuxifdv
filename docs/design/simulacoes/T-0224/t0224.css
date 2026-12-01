@@ -1,4 +1,4 @@
-/* Simulação T-0224: shell do BKO da v1.0.45 (cabeçalho Azul noite da T-0216, menu da T-0214) e listas com cada campo na sua coluna.
+/* Simulação T-0224: shell do BKO da v1.0.45 (cabeçalho Azul noite da T-0216, menu único S4; o menu da T-0214 só no "antes" do item 14) e listas com cada campo na sua coluna.
    Tokens de apps/web/app/globals.css (cores) e packages/ui/src/web (botões, selos, campos). */
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #f8f6f1; color: #16202a; font: 15px/1.4 system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -21,7 +21,6 @@ td, th, .num { font-variant-numeric: tabular-nums; }
 .cabecalho .trilha b { color: #fff; font-weight: 600; }
 .cabecalho .sino { width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .cabecalho .usuario { display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 12px 0 6px; border: 1px solid #4a5f7d; border-radius: 12px; flex-shrink: 0; }
-.cabecalho .usuario.aberto { background: #2b4363; }
 .cabecalho .avatar { width: 36px; height: 36px; border-radius: 99px; background: #fff; color: #16202a; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
 .cabecalho .quem { display: flex; flex-direction: column; font-size: 12px; line-height: 15px; color: #c9ced5; }
 .cabecalho .quem b { font-size: 15px; line-height: 19px; color: #fff; font-weight: 600; }
@@ -122,18 +121,12 @@ table.t.densa .selo { white-space: normal; max-width: 92px; }
 table.t.densa td:last-child, table.t.densa th:last-child { padding-left: 2px; padding-right: 4px; }
 .rodape-fixo { position: fixed; left: 240px; right: 0; bottom: 0; z-index: 30; background: #fff; border-top: 1px solid #dfe2e6; padding: 12px 32px; display: flex; justify-content: flex-end; gap: 8px; }
 
-/* menu do usuário aberto (item 6) */
-.menu-usuario { position: fixed; z-index: 45; top: 62px; right: 12px; width: 280px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 6px 0; }
-.menu-usuario .emp { padding: 8px 16px 10px; border-bottom: 1px solid #dfe2e6; margin-bottom: 4px; font-size: 13px; color: #4a5562; }
-.menu-usuario .emp b { display: block; font-size: 15px; color: #16202a; }
-.menu-usuario .mi { min-height: 44px; display: flex; align-items: center; padding: 0 16px; font-size: 15px; font-weight: 500; }
-.menu-usuario .mi.lista { flex-direction: column; align-items: flex-start; justify-content: center; }
-.menu-usuario .mi.atual { background: #eceef1; font-weight: 600; }
-.menu-usuario .mi small { font-size: 12px; color: #4a5562; font-weight: 400; }
-.menu-usuario .titulo { padding: 6px 16px 2px; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: #4a5562; }
-.menu-usuario .div { height: 1px; background: #dfe2e6; margin: 4px 0; }
-
-/* 390 px: topo do BKO (logo 24 px, data curta, só o avatar) e o grupo com os itens em chips que rolam de lado */
+/* item 6: seletor de empresa aberto no topo do menu lateral (D6.4); a lista abre logo abaixo dele */
+.lista-empresas { position: fixed; z-index: 45; top: 126px; left: 12px; width: 216px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 6px 0; }
+.lista-empresas .mi { min-height: 52px; display: flex; flex-direction: column; justify-content: center; padding: 0 16px; font-size: 15px; font-weight: 500; }
+.lista-empresas .mi.atual { background: #eceef1; font-weight: 600; }
+.lista-empresas .mi small { font-size: 12px; color: #4a5562; font-weight: 400; }
+.seletor-empresa.aberto { background: #2b3743; }
 @media (max-width: 767px) {
   .cabecalho { gap: 10px; padding: 0 8px; }
   .cabecalho img { height: 24px; }
@@ -176,17 +169,17 @@ table.t.densa td:last-child, table.t.densa th:last-child { padding-left: 2px; pa
   table.t td.acoes, table.t th.acoes { padding-left: 8px; padding-right: 12px; }
   /* texto de frase (Falha, Ação sugerida) quebra em até 2 linhas: a linha fica da altura do texto (ENXUTO §2.1, item 1) */
   table.t .qq { white-space: normal; min-width: 220px; max-width: 240px; }
-  /* Pedidos a 390 px: com a coluna "Ações" presa à direita, presos à esquerda só Número e Cliente (até 120 px); a Filial rola */
+  /* Pedidos a 390 px (S2 intacto, decisão 17): Filial, Número e Cliente (até 120 px) presos à esquerda; "Ações" rola junto, e a
+     sombra da borda direita da tabela volta a marcar que há colunas à direita */
   table.t.densa .q.fe { max-width: 120px; }
+  .moldura-rolagem.com-acoes.acoes-so-largo::after { display: block; }
   .rodape-fixo { left: 0; padding: 12px 16px; }
   .rodape-fixo .btn { flex: 1 1 0; }
-  .menu-usuario { left: 8px; right: 8px; width: auto; }
+  .lista-empresas { top: 124px; left: 8px; right: 8px; width: auto; }
 }
 .seletor-empresa { width: 100%; min-height: 44px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border: 1px solid #c9ced5; border-radius: 10px; background: transparent; color: #fff; font-size: 13px; font-weight: 600; text-align: left; flex-shrink: 0; }
 @media (max-width: 767px) { .topo-movel .seletor-empresa { width: auto; max-width: 150px; margin: 0; white-space: nowrap; overflow: hidden; } }
 .seletor-empresa .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* RD-4020: a partir de 768 px o botão do usuário já mostra a empresa; o menu aberto começa em "Trocar empresa" */
-@media (min-width: 768px) { .menu-usuario .emp { display: none; } }
 
 /* item 11: Integração do portal (antes = v1.0.45; depois = ENXUTO E CONFORTÁVEL) */
 .caixa { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; }
