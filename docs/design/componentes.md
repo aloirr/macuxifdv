@@ -89,6 +89,24 @@ Pérola) e a barra em `bg-grafico`; o botão principal passou de grafite a `bg-a
   contêiner tem a altura do visual. Nas peças compactas (`Passo compacto`, `Segmentado compacto`, `CampoAjuste`, `EtiquetaFiltro`)
   o alvo é o próprio botão (≥ 44 × 44 dp) e o visual (30–32 dp) fica desenhado dentro. Peça nova nunca depende de folga.
 
+### 2.1 ENXUTO E CONFORTÁVEL (regra permanente de revisão de tela; dono do produto, 30/11/2026, à noite)
+Texto literal: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço
+deixando o mais enxuto possivel, mas confortável e sem poluir".
+
+Vale para toda tela nova ou refeita (Campo, Gestão, BKO, portal) e entra na revisão de UX (§8, item 11). Cada item violado é 🟡;
+tela inteira "esticada" (blocos com altura ou largura sem conteúdo) é 🔴.
+1. **Bloco só com a altura do conteúdo.** Nada de painel esticado para igualar o vizinho nem coluna com sobra embaixo.
+2. **Campos curtos lado a lado**, e até **6 colunas de dados de leitura** numa linha (ficha, resumo). A 390 px, seletores curtos
+   ("Todos", "Ativos") ficam 2 ou 3 por linha; busca e texto longo ocupam a linha.
+3. **Campo do tamanho do conteúdo**: código, data, quantidade e identificador não ocupam a largura toda em tela larga.
+4. **Sem faixa meio vazia**: título sozinho numa linha larga recebe os filtros ao lado; uma busca sozinha não ganha faixa própria.
+5. **Uma barra de botões por bloco** (página: o rodapé fixo da T-0213; gaveta e diálogo: o pé).
+6. **Espaçamento só pelos tokens** (§2: `space` e `layout`; no BKO, os do kit web). Número solto = 🟡.
+7. **Sem rótulo redundante nem cartão dentro de cartão**: a lupa e o texto de exemplo dispensam o rótulo "Buscar"; o título da
+   coluna não se repete na célula ("Ver", não "Ver log"); a unidade fica no título ou na célula, nunca nos dois; seção dentro de
+   painel é título e filete, não outro painel.
+Primeira aplicação: simulação da T-0224 (`docs/design/simulacoes/T-0224/README.md`, "Conferência ENXUTO E CONFORTÁVEL").
+
 ## 3. Botões em níveis — **um só principal por tela**
 | Nível | Componente | Altura | Visual | Quando |
 |---|---|---|---|---|
@@ -524,3 +542,5 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
 10. **Fiel à spec e com acabamento** (pedido do dono do produto, R-20261109-054659): a revisão compara o print do aparelho com a
     imagem aprovada em `docs/design/telas/` (ordem, tamanhos, textos). Tela fora da spec ou com cara de rascunho (valores em
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
+11. **ENXUTO E CONFORTÁVEL** (§2.1, 30/11/2026): bloco da altura do conteúdo, campos curtos lado a lado, campo do tamanho do
+    conteúdo, sem faixa meio vazia, uma barra de botões por bloco, espaço só por token, sem rótulo redundante nem cartão em cartão.

@@ -1,4 +1,4 @@
-// Simulação T-0224 (paridade com o ERP, itens 4, 5, 6 e 9; spec: README.md desta pasta).
+// Simulação T-0224 (paridade com o ERP, itens 4, 5, 6, 9 e 11, com a regra ENXUTO E CONFORTÁVEL; spec: README.md desta pasta).
 // Uso: node docs/design/simulacoes/T-0224/gerar.mjs → grava os HTML e os PNG (1366×768 e 390×844, escala 2, página inteira) nesta pasta.
 // Falha se, a 390 px, a página passar da borda direita (só a tabela rola de lado) ou se um alvo de toque visível tiver menos de 44 px.
 import { writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const abrirNavegador = () => require('playwright').chromium.launch({ args: ['--lang=pt-BR'], env: { ...process.env, LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR' } });
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
-const LOGO = '../../../marca/ativos/2026-11-12-v1/macuxi-logo-negativo-grafite.svg';
+const LOGO = '../../../marca/ativos/2026-11-12-v1/macuxi-logo-negativo-azul-noite.svg';
 
 /* ---------- ícones ---------- */
 const svgDesce = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -26,14 +26,17 @@ const TRACO = '<span class="traco">—</span>';
 const link = (t) => `<button class="link-linha">${t}</button>`;
 const acoesBtn = () => `<button class="btn sec btn-acoes">Ações ${svgDesce}</button>`;
 const mais = (rot) => `<button class="mais" aria-label="${rot}">${svgMais}</button>`;
-const sel = (rot, valor) => `<label class="rot">${rot}<span class="campo sel">${valor}</span></label>`;
-const busca = (rot) => `<label class="rot">${rot}<span class="campo busca">${svgBusca}Nome ou código</span></label>`;
+const sel = (rot, valor, largo = false) => `<label class="rot${largo ? ' largo' : ''}">${rot}<span class="campo sel">${valor}</span></label>`;
+/* ENXUTO E CONFORTÁVEL: a lupa e o texto de exemplo dispensam o rótulo visível (fica para o leitor de tela). */
+const busca = (rot) => `<label class="rot rot-busca"><span class="sr">${rot}</span><span class="campo busca">${svgBusca}Nome ou código</span></label>`;
 const data = (rot, valor) => `<label class="rot data">${rot}<input class="campo" type="date" value="${valor}"></label>`;
-const abas = (itens, ativa) => `<div class="abas" role="tablist">${itens.map((a, i) => `<span class="aba${i === ativa ? ' ativa' : ''}" role="tab" aria-selected="${i === ativa}">${a}</span>`).join('')}</div>`;
-const cab = (titulo) => `<div class="cab"><h1>${titulo}</h1></div>`;
+/* ENXUTO E CONFORTÁVEL: os filtros sobem para a linha do título (ou das abas), sem faixa meio vazia; quebram para baixo se não couberem. */
+const abas = (itens, ativa, filtros = '') => `<div class="abas-linha"><div class="abas" role="tablist">${itens.map((a, i) => `<span class="aba${i === ativa ? ' ativa' : ''}" role="tab" aria-selected="${i === ativa}">${a}</span>`).join('')}</div>${filtros ? `<div class="filtros">${filtros}</div>` : ''}</div>`;
+const cab = (titulo, filtros = '') => `<div class="cab"><h1>${titulo}</h1>${filtros ? `<div class="filtros">${filtros}</div>` : ''}</div>`;
 const painel = (titulo, corpo) => `<section class="painel">${titulo ? `<h2>${titulo}</h2>` : ''}${corpo}</section>`;
 const brl = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace('-', '−');
 const mono = (t) => `<span class="mono">${t}</span>`;
+const forte = (t) => `<span class="forte">${t}</span>`;
 
 /**
  * Tabela com colunas fixas. cols: [{ t, n (número), q (quebra), fe (presa à esquerda; com soLargo, só a partir de 768 px), fd (presa à direita a partir de 768 px) }].
@@ -41,7 +44,7 @@ const mono = (t) => `<span class="mono">${t}</span>`;
  * do padrão T-0213 (Editar + Ações ▾) a partir de 768 px e o "⋯" preso à direita a 390 px.
  */
 function tabela(cols, linhas, { cadastro = false, rotulo = '', densa = false, sombras = false } = {}) {
-  const cls = (c) => [c.n ? 'n' : '', c.q ? 'q' : '', c.fe ? 'fe' : '', c.soLargo ? 'so-largo' : '', c.fd ? 'fd' : '', c.nome ? 'nome' : ''].filter(Boolean).join(' ');
+  const cls = (c) => [c.n ? 'n' : '', c.q ? 'q' : '', c.fe ? 'fe' : '', c.soLargo ? 'so-largo' : '', c.fd ? 'fd' : '', c.nome ? 'nome' : '', c.sd ? 'so-desk' : ''].filter(Boolean).join(' ');
   const th = cols.map((c) => `<th class="${cls(c)}" scope="col">${c.t}</th>`).join('');
   const tha = cadastro ? '<th class="acoes acao-p"><span style="position:absolute;left:-9999px">Ações</span></th><th class="acoes acao-x"></th><th class="acoes acao-m fdm"></th>' : '';
   const tb = linhas
@@ -81,7 +84,8 @@ const PLATAFORMA = { Plataforma: ['Comunicados', 'Diagnósticos', 'Empresas', 'F
 const EMPRESA = 'Distribuidora Exemplo';
 
 function documento({ grupo, item, corpo, rodape = '', portal = false, soPortal = false, sobre = '', usuarioAberto = false }) {
-  const admin = soPortal ? { Empresa: ADMIN.Empresa } : portal ? { ...ADMIN, ...PLATAFORMA } : ADMIN;
+  /* Proposta A (decisão 9, RD-4019): Plataforma em cima, divisa e, abaixo, o menu do BKO sem mudança. Sino oculto no portal (D6.3). */
+  const admin = soPortal ? { Empresa: ADMIN.Empresa } : ADMIN;
   const operacao = soPortal ? PLATAFORMA : OPERACAO;
   const bloco = (g, itens) => {
     const aberto = g === grupo;
@@ -89,14 +93,15 @@ function documento({ grupo, item, corpo, rodape = '', portal = false, soPortal =
     return `<div class="grupo"><span>${g}</span>${aberto ? svgDesce : svgLado}</div>${lista}`;
   };
   const seletor = soPortal ? `<button class="seletor-empresa"><span class="t">${EMPRESA}</span>${svgDesce}</button>` : '';
-  const lateral = seletor + Object.entries(operacao).map(([g, i]) => bloco(g, i)).join('') + '<div class="divisa" role="separator"></div>' + Object.entries(admin).map(([g, i]) => bloco(g, i)).join('');
-  const chips = ({ ...operacao, ...admin })[grupo].map((i) => `<span class="chip${i === item ? ' atual' : ''}">${i}</span>`).join('');
+  const topo = portal && !soPortal ? bloco('Plataforma', PLATAFORMA.Plataforma) + '<div class="divisa" role="separator"></div>' : '';
+  const lateral = seletor + topo + Object.entries(operacao).map(([g, i]) => bloco(g, i)).join('') + '<div class="divisa" role="separator"></div>' + Object.entries(admin).map(([g, i]) => bloco(g, i)).join('');
+  const chips = ({ ...PLATAFORMA, ...operacao, ...admin })[grupo].map((i) => `<span class="chip${i === item ? ' atual' : ''}">${i}</span>`).join('');
   const quem = portal ? ['LM', 'Lucas Moura', 'Time Macuxi'] : ['AS', 'Ana Souza', 'Administrador'];
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${item}</title><link rel="stylesheet" href="t0224.css"></head>
 <body class="${rodape ? 'com-rodape' : ''}">
 <header class="cabecalho"><img src="${LOGO}" alt="Macuxi Força de Vendas"><div class="quando"><div class="data"><span class="longa">Segunda, 30 de novembro de 2026 - 20:10</span><span class="curta">Seg., 30 nov. 2026 - 20:10</span></div><div class="trilha">${grupo} › <b>${item}</b></div></div>
-${soPortal ? '' : `<button class="sino" aria-label="Notificações">${svgSino}</button>`}
-<div class="usuario${usuarioAberto ? ' aberto' : ''}"><span class="avatar">${quem[0]}</span><span class="quem"><b>${quem[1]}</b>${EMPRESA}<br>${quem[2]}</span>${svgDesce}</div></header>
+${portal ? '' : `<button class="sino" aria-label="Notificações">${svgSino}</button>`}
+<div class="usuario${usuarioAberto ? ' aberto' : ''}"><span class="avatar">${quem[0]}</span><span class="quem"><b>${quem[1]}</b>${soPortal ? '' : `${EMPRESA}<br>`}${quem[2]}</span>${svgDesce}</div></header>
 <div class="shell">
 <nav class="lateral" aria-label="Menu">${lateral}</nav>
 <nav class="topo-movel" aria-label="Menu">${seletor}<span class="gsel">${grupo} ${svgDesce}</span>${chips}</nav>
@@ -112,23 +117,22 @@ const telas = {};
 
 /* ---------- item 4: Produtos › Tabelas de preço, aba Preço da UN (Código antes de Produto) ---------- */
 const PRECOS = [
-  ['000142', 'Arroz Tio João tipo 1 5 kg', 2790, 'desde 01/11/2026'],
-  ['000188', 'Feijão carioca Kicaldo 1 kg', 879, 'desde 01/11/2026'],
-  ['000203', 'Açúcar cristal União 1 kg', 529, 'desde 01/11/2026'],
-  ['000215', 'Óleo de soja Liza 900 ml', 749, '01/11/2026 a 31/12/2026'],
-  ['000231', 'Café Três Corações tradicional 500 g', 1890, 'desde 15/11/2026'],
-  ['000247', 'Leite em pó Ninho integral 400 g', 2249, 'desde 01/11/2026'],
-  ['000260', 'Macarrão espaguete Renata 500 g', 459, 'desde 01/11/2026'],
-  ['000274', 'Farinha de mandioca Yoki 1 kg', 899, 'desde 01/11/2026'],
+  ['000142', 'Arroz Tio João tipo 1 5 kg', 2790, '01/11/2026', ''],
+  ['000188', 'Feijão carioca Kicaldo 1 kg', 879, '01/11/2026', ''],
+  ['000203', 'Açúcar cristal União 1 kg', 529, '01/11/2026', ''],
+  ['000215', 'Óleo de soja Liza 900 ml', 749, '01/11/2026', '31/12/2026'],
+  ['000231', 'Café Três Corações tradicional 500 g', 1890, '15/11/2026', ''],
+  ['000247', 'Leite em pó Ninho integral 400 g', 2249, '01/11/2026', ''],
+  ['000260', 'Macarrão espaguete Renata 500 g', 459, '01/11/2026', ''],
+  ['000274', 'Farinha de mandioca Yoki 1 kg', 899, '01/11/2026', ''],
 ];
 telas['item4-tabelas-preco'] = documento({
   grupo: 'Produtos',
   item: 'Tabelas de preço',
   corpo:
     cab('Tabelas de preço') +
-    abas(['Tabelas', 'Preço da UN <span class="cont">8</span>', 'Escalonada'], 1) +
-    `<div class="filtros">${busca('Buscar produto')}${sel('Tabela', 'Varejo Boa Vista')}${sel('Filial', 'Boa Vista (padrão)')}</div>` +
-    painel('', tabela([{ t: 'Código', fe: 1 }, { t: 'Produto', fe: 1, q: 1 }, { t: 'Preço da unidade', n: 1 }, { t: 'Vigência' }], PRECOS.map((p) => ({ c: [mono(p[0]), p[1], brl(p[2]), p[3]] })), { rotulo: 'Preço da unidade por tabela' })),
+    abas(['Tabelas', 'Preço da UN <span class="cont">8</span>', 'Escalonada'], 1, `${busca('Buscar produto')}${sel('Tabela', 'Varejo Boa Vista', true)}${sel('Filial', 'Boa Vista (padrão)', true)}`) +
+    painel('', tabela([{ t: 'Código', fe: 1 }, { t: 'Produto', fe: 1, q: 1 }, { t: 'Preço', n: 1 }, { t: 'Início' }, { t: 'Fim' }], PRECOS.map((p) => ({ c: [mono(p[0]), p[1], brl(p[2]), p[3], p[4] || TRACO] })), { rotulo: 'Preço da unidade por tabela' })),
   rodape: acoesPagina,
 });
 
@@ -146,8 +150,7 @@ telas['item4-de-para'] = documento({
   grupo: 'Parâmetros',
   item: 'De-para',
   corpo:
-    cab('De-para') +
-    `<div class="filtros">${busca('Buscar')}${sel('Entidade', 'Todas')}</div>` +
+    cab('De-para', `${busca('Buscar')}${sel('Entidade', 'Todas')}`) +
     painel(
       '',
       tabela(
@@ -172,8 +175,7 @@ const USUARIOS = [
   ['—', 'Paula Dias', 'Administrativo', 'Helena Castro', 'Boa Vista', null, true],
 ];
 const usuariosCorpo =
-  cab('Usuários') +
-  `<div class="filtros">${busca('Buscar')}${sel('Perfil', 'Todos')}${sel('Acesso', 'Todos')}${sel('Situação', 'Ativos')}</div>` +
+  cab('Usuários', `${busca('Buscar')}${sel('Perfil', 'Todos')}${sel('Acesso', 'Todos')}${sel('Situação', 'Ativos')}`) +
   painel(
     '',
     tabela(
@@ -188,20 +190,19 @@ telas['item4-usuarios'] = documento({ grupo: 'Acesso', item: 'Usuários', corpo:
 
 /* ---------- item 4: Trade › Cadastros, aba Mix de ruptura (Código | Produto no lugar do id) ---------- */
 const MIX = [
-  ['000142', 'Arroz Tio João tipo 1 5 kg', 'Mercearia seca', 'Todas as lojas', 'desde 01/11/2026', '28/11/2026 09:32'],
-  ['000188', 'Feijão carioca Kicaldo 1 kg', 'Mercearia seca', 'Todas as lojas', 'desde 01/11/2026', '28/11/2026 09:32'],
-  ['000231', 'Café Três Corações tradicional 500 g', 'Matinais', 'Canal Supermercado', '01/11/2026 a 31/12/2026', '21/11/2026 16:05'],
-  ['000247', 'Leite em pó Ninho integral 400 g', 'Matinais', 'Supermercado Caimbé', 'desde 15/11/2026', '15/11/2026 10:12'],
-  ['000215', 'Óleo de soja Liza 900 ml', 'Mercearia seca', 'Todas as lojas', 'desde 01/11/2026', '03/11/2026 08:00'],
+  ['000142', 'Arroz Tio João tipo 1 5 kg', 'Mercearia seca', 'Todas as lojas', '01/11/2026', '', '28/11/2026 09:32'],
+  ['000188', 'Feijão carioca Kicaldo 1 kg', 'Mercearia seca', 'Todas as lojas', '01/11/2026', '', '28/11/2026 09:32'],
+  ['000231', 'Café Três Corações tradicional 500 g', 'Matinais', 'Canal Supermercado', '01/11/2026', '31/12/2026', '21/11/2026 16:05'],
+  ['000247', 'Leite em pó Ninho integral 400 g', 'Matinais', 'Supermercado Caimbé', '15/11/2026', '', '15/11/2026 10:12'],
+  ['000215', 'Óleo de soja Liza 900 ml', 'Mercearia seca', 'Todas as lojas', '01/11/2026', '', '03/11/2026 08:00'],
 ];
 telas['item4-trade-mix'] = documento({
   grupo: 'Trade',
   item: 'Cadastros',
   corpo:
     cab('Cadastros de trade') +
-    abas(['Checklists de visita', 'Categorias', 'Metas de share', 'Mix de ruptura', 'Produtos do concorrente'], 3) +
-    `<div class="filtros">${busca('Buscar')}</div>` +
-    painel('', tabela([{ t: 'Código', fe: 1 }, { t: 'Produto', fe: 1, q: 1 }, { t: 'Categoria' }, { t: 'Vale para' }, { t: 'Vigência' }, { t: 'Atualizado em' }], MIX.map((m) => linhaCadastro([mono(m[0]), m[1], m[2], m[3], m[4], m[5]])), { cadastro: true, rotulo: 'Mix de ruptura' })),
+    abas(['Checklists de visita', 'Categorias', 'Metas de share', 'Mix de ruptura', 'Produtos do concorrente'], 3, busca('Buscar')) +
+    painel('', tabela([{ t: 'Código', fe: 1 }, { t: 'Produto', fe: 1, q: 1 }, { t: 'Categoria' }, { t: 'Vale para', q: 1 }, { t: 'Início' }, { t: 'Fim' }, { t: 'Atualizado em' }], MIX.map((m) => linhaCadastro([mono(m[0]), m[1], m[2], m[3], m[4], m[5] || TRACO, m[6]])), { cadastro: true, rotulo: 'Mix de ruptura' })),
   rodape: acoesPagina + novo,
 });
 
@@ -229,7 +230,7 @@ telas['item5-integracao'] = documento({
       'Situação por cadastro',
       tabela(
         [{ t: 'Cadastro', fe: 1, nome: 1 }, { t: 'Situação' }, { t: 'Último envio' }, { t: 'Falha', q: 1 }, { t: 'Ação sugerida', q: 1 }, { t: 'Log' }],
-        SITUACAO.map((s) => ({ c: [s[0], selo(s[1], s[2]), s[3], s[4], s[5], link('Ver log')] })),
+        SITUACAO.map((s) => ({ c: [s[0], selo(s[1], s[2]), s[3], s[4], s[5], `<button class="link-linha" aria-label="Ver log de ${s[0]}">Ver</button>`] })),
         { rotulo: 'Situação por cadastro' },
       ),
     ),
@@ -243,8 +244,7 @@ const EMPRESAS = [
   ['AM5530', 'Mercantil Solimões', 'Essencial', 8, 'Suspensa'],
 ];
 const empresasCorpo =
-  cab('Empresas') +
-  `<div class="filtros">${busca('Buscar')}${sel('Situação', 'Todas')}</div>` +
+  cab('Empresas', `${busca('Buscar')}${sel('Situação', 'Todas')}`) +
   painel(
     '',
     tabela(
@@ -260,7 +260,7 @@ telas['item6-portal-empresas'] = documento({ grupo: 'Plataforma', item: 'Empresa
 telas['item6-portal-alternativa'] = documento({ grupo: 'Plataforma', item: 'Empresas', corpo: empresasCorpo, rodape: novo, portal: true, soPortal: true });
 const menuUsuario = `<div class="menu-usuario" role="menu"><div class="emp">Empresa<b>${EMPRESA}</b></div><div class="titulo">Trocar empresa</div>${EMPRESAS.slice(1, 4)
   .map((e) => `<div class="mi lista" role="menuitem">${e[1]}<small class="mono">${e[0]}</small></div>`)
-  .join('')}<div class="mi" role="menuitem">Ver todas as empresas</div><div class="div"></div><div class="mi" role="menuitem">Trocar senha</div><div class="mi" role="menuitem">Sair</div></div>`;
+  .join('')}<div class="div"></div><div class="mi" role="menuitem">Trocar senha</div><div class="mi" role="menuitem">Sair</div></div>`;
 telas['item6-portal-trocar-empresa'] = documento({ grupo: 'Plataforma', item: 'Empresas', corpo: empresasCorpo, rodape: novo, portal: true, sobre: menuUsuario, usuarioAberto: true });
 
 /* ---------- item 9: Operação › Pedidos (18 colunas; regra D9.2 do desenho: Vlr. tabela + Financ. − Desc. + Acrésc. = Total) ---------- */
@@ -292,8 +292,7 @@ for (const p of PEDIDOS) {
   if (k.tabela + k.financ - k.desc + k.acresc !== k.total) throw new Error(`pedido ${p[1]} não fecha`);
 }
 const pedidosCorpo =
-  cab('Pedidos') +
-  `<div class="filtros"><div class="duas-datas">${data('De', '2026-11-28')}${data('Até', '2026-11-30')}</div>${sel('Filial', 'Todas')}${sel('Vendedor', 'Todos')}${sel('Situação', 'Todas')}${busca('Buscar')}</div>` +
+  cab('Pedidos', `<div class="duas-datas">${data('De', '2026-11-28')}${data('Até', '2026-11-30')}</div>${sel('Filial', 'Todas')}${sel('Vendedor', 'Todos')}${sel('Situação', 'Todas')}${busca('Buscar')}`) +
   painel(
     '',
     tabela(
@@ -320,13 +319,75 @@ const pedidosCorpo =
       PEDIDOS.map((p) => {
         const k = composicao(p);
         return {
-          c: [p[0], p[1], p[2], p[3], p[4], p[5], p[6], brl(k.tabela), comSinal(k.financPct), comSinal(k.financ), num2(k.descPct), num2(k.desc), num2(k.acrescPct), num2(k.acresc), `<b>${brl(k.total)}</b>`, p[11], selo(p[12][0], p[12][1]), p[13] ? mais(`Ações do pedido ${p[1]}`) : ''],
+          c: [mono(p[0]), p[1], p[2], mono(p[3]), p[4], mono(p[5]), p[6], brl(k.tabela), comSinal(k.financPct), comSinal(k.financ), num2(k.descPct), num2(k.desc), num2(k.acrescPct), num2(k.acresc), forte(brl(k.total)), p[11], selo(p[12][0], p[12][1]), p[13] ? mais(`Ações do pedido ${p[1]}`) : ''],
         };
       }),
       { rotulo: 'Pedidos', densa: true, sombras: true },
     ),
   );
 telas['item9-pedidos'] = documento({ grupo: 'Operação', item: 'Pedidos', corpo: pedidosCorpo, rodape: '<button class="btn sec">Exportar CSV</button>' });
+
+/* ---------- item 11: Empresa › Integração do portal (/config/empresa/integracao) e do BKO (/empresa/integracao), antes e depois ---------- */
+/* Antes: a `AbaIntegracao` da v1.0.45 (apps/web/components/portal/aba-integracao.tsx), redesenhada a partir do código. Depois: ENXUTO E CONFORTÁVEL. */
+const svgBaixar = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
+const BASES = ['Vendedores do ERP', 'Árvore do catálogo', 'Formas de pagamento', 'Prazos de pagamento', 'Filiais', 'Produtos', 'Unidades', 'Tabelas de preço', 'Tabela escalonada', 'Estoque', 'Clientes', 'Endereços', 'Transportadoras', 'Rotas e carteira', 'Títulos', 'Notas e histórico'];
+const caixa = (t, marcada = true) => `<label class="caixa"><input type="checkbox"${marcada ? ' checked' : ''}>${t}</label>`;
+const campoTexto = (rot, valor, exemplo = '', cls = '') => `<label class="rot ${cls}">${rot}<input class="campo texto" ${valor ? `value="${valor}"` : `placeholder="${exemplo}"`}></label>`;
+const passo = (n, t) => `<span class="passo"><span class="n" aria-hidden="true">${n}</span>${t}</span>`;
+const idLink = (t) => `<button class="link-linha mono">${t}</button>`;
+/* conector: id, tipo, [tom, situação], versão, último sinal, lotes, linhas, pedidos, chave, ativo */
+const CONECTORES = [
+  ['erp', 'Conector', ['success', 'Em dia'], '3.4.2', '30/11/2026 15:52', 2, 380, 'Sim', 'mcx_7Hk2', true],
+  ['erp-api', 'API', ['success', 'Ativo'], null, null, null, null, 'Não', 'mcx_Q9vd', true],
+  ['planilha', 'Arquivo', ['neutral', 'Desativado'], null, '12/11/2026 08:00', null, null, 'Não', null, false],
+];
+const ou = (v, f = (x) => x) => (v === null ? TRACO : f(v));
+const integracaoAntes =
+  cab('Integração') +
+  `<div class="i11-antes"><div class="topo">${painel(
+    'Conectores',
+    tabela(
+      [{ t: 'Identificador' }, { t: 'Situação' }, { t: 'Versão', sd: 1 }, { t: 'Último sinal', n: 1, sd: 1 }, { t: 'Fila', n: 1, sd: 1 }, { t: 'Pedidos', sd: 1 }, { t: '<span class="sr">Ações</span>' }],
+      CONECTORES.filter((c) => c[1] !== 'API').map((c) => ({ c: [idLink(c[0]), selo(c[2][0], c[2][1]), ou(c[3]), ou(c[4]), c[5] === null ? TRACO : `${c[5]} lotes · ${c[6]} linhas`, c[7], c[1] === 'Arquivo' ? '' : mais('Ações')], esm: !c[9] })),
+      { rotulo: 'Conectores' },
+    ),
+  )}</div>
+  <div class="lados"><section class="lado"><h2 class="h2g">Integração via Conector</h2>
+  ${painel(passo(1, 'Baixar o Conector'), `<div><button class="link-linha">${svgBaixar} Gerar o link do Conector</button></div>`)}
+  ${painel(passo(2, 'Gerar a credencial'), `<div class="grade2">${campoTexto('Identificador', 'erp')}${campoTexto('Nome', 'Conector do ERP')}</div>${caixa('Envia os pedidos aprovados ao ERP')}<div><button class="btn pri">Gerar credencial</button></div>`)}
+  ${painel(passo(3, 'Instalar o Conector'), '<ol class="passos-antes"><li>Instale o Conector no servidor do ERP.</li><li>Cole o identificador e a chave na configuração.</li><li>Inicie o serviço.</li></ol>')}
+  </section><section class="lado"><h2 class="h2g">Integração via API</h2>
+  ${painel('Gerar a credencial', `<div class="grade2">${campoTexto('Identificador', '', 'ex.: erp-api')}${campoTexto('Nome', '', 'ex.: ERP do cliente')}</div><fieldset class="bases antes"><legend>Bases</legend>${BASES.map((b) => caixa(b)).join('')}</fieldset>${caixa('Envia os pedidos aprovados ao ERP', false)}<div><button class="btn sec">Gerar credencial</button></div>`)}
+  ${painel('Guia', '<div class="linha-botoes"><button class="btn sec">Baixar o guia (PDF)</button><button class="link-linha">Documentação (OpenAPI 3.1)</button></div>')}
+  ${painel('Credenciais', tabela([{ t: 'Identificador' }, { t: 'Situação' }, { t: 'Pedidos' }, { t: '<span class="sr">Ações</span>' }], CONECTORES.filter((c) => c[1] === 'API').map((c) => ({ c: [idLink(c[0]), selo(c[2][0], c[2][1]), c[7], mais('Ações')] })), { rotulo: 'Credenciais' }))}
+  </section></div></div>`;
+/* Depois: 3 blocos da altura do conteúdo, um embaixo do outro. 1) "Chave da API e status": Conectores e credenciais de API numa
+   tabela só (Tipo em coluna), Fila em 2 colunas, Chave pelo prefixo; o identificador abre o painel da credencial (Copiar chave,
+   Gerar nova chave, Desativar), o "⋯" fica com Bases e Reativar. 2) "Nova credencial": um formulário só, com o Tipo. 3) "Conector
+   e guia": passos numa linha e os 3 downloads numa barra só. */
+const chaveStatus = painel(
+  'Chave da API e status',
+  tabela(
+    [{ t: 'Identificador', fe: 1 }, { t: 'Tipo' }, { t: 'Situação' }, { t: 'Versão' }, { t: 'Último sinal' }, { t: 'Lotes na fila', n: 1 }, { t: 'Linhas na fila', n: 1 }, { t: 'Pedidos' }, { t: 'Chave' }, { t: '<span class="sr">Ações</span>' }],
+    CONECTORES.map((c) => ({ c: [idLink(c[0]), c[1], selo(c[2][0], c[2][1]), ou(c[3]), ou(c[4]), ou(c[5]), ou(c[6], (x) => x.toLocaleString('pt-BR')), c[7], ou(c[8], (x) => mono(`${x}••••`)), c[1] === 'Arquivo' ? '' : mais(`Ações de ${c[0]}`)], esm: !c[9] })),
+    { rotulo: 'Chave da API e status' },
+  ),
+);
+const novaCredencial = painel(
+  'Nova credencial',
+  `<div class="form-linha"><div class="rot">Tipo<div class="segmentado" role="radiogroup" aria-label="Tipo"><span role="radio" aria-checked="false">Conector</span><span role="radio" aria-checked="true" class="ativo">API</span></div></div>${campoTexto('Identificador', '', 'ex.: erp-api', 'curto')}${campoTexto('Nome', '', 'ex.: ERP do cliente', 'medio')}</div>
+  <fieldset class="bases"><legend>Bases</legend>${BASES.map((b) => caixa(b)).join('')}</fieldset>
+  <div class="barra-bloco">${caixa('Envia os pedidos aprovados ao ERP', false)}<button class="btn pri">Gerar credencial</button></div>`,
+);
+const conectorGuia = painel(
+  'Conector e guia',
+  `<div class="conector-guia"><ol class="passos"><li>Instale o Conector no servidor do ERP.</li><li>Cole o identificador e a chave na configuração.</li><li>Inicie o serviço.</li></ol><div class="linha-botoes"><button class="btn sec">${svgBaixar} Gerar o link do Conector</button><button class="btn sec">Guia (PDF)</button><button class="btn sec">OpenAPI 3.1</button></div></div>`,
+);
+const integracaoDepois = cab('Integração') + chaveStatus + novaCredencial + conectorGuia;
+telas['item11-integracao-portal-antes'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoAntes, portal: true });
+telas['item11-integracao-portal-depois'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoDepois, portal: true });
+/* No BKO (Empresa › Integração, `/empresa/integracao`): os mesmos 3 blocos e, embaixo, a "Situação por cadastro" do item 5. */
+telas['item11-integracao-bko-depois'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: integracaoDepois + telas['item5-integracao'].match(/<section class="painel"><h2>Situação por cadastro[\s\S]*?<\/section>/)[0] });
 
 /* ---------- gravação e capturas ---------- */
 for (const [nome, html] of Object.entries(telas)) writeFileSync(join(AQUI, `${nome}.html`), html);
