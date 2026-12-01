@@ -158,3 +158,6 @@ Em 13/11/2026 o catálogo foi alinhado ao parecer final da v1.0.5 (o primeiro ti
 | MC-2407 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224: `componentes.md` §5.7.1 item 2 ("Ações" sempre presa) sem a exceção de Pedidos a 390 px (decisão 17) | média | designer-ux | aberto |
 | MC-2408 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224: §5.7.1 grava como regra as decisões 13 a 15 em aberto (F10 só no rodapé contraria o §4.3 do manual até o "aprovo") | média | designer-ux | aberto |
 | MC-2409 | `pareceres/2026-11-30-T-0224-simulacao.md` | Manual deste branch: §4.1 e §4.2 colidem com §4.1 a §4.3 do `main` → §4.4 e §4.5 no merge | média | design-de-marca | aberto |
+| MC-2407 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224: `componentes.md` §5.7.1 item 2 ("Ações" sempre presa) sem a exceção de Pedidos a 390 px (decisão 16) | média | designer-ux | aberto |
+| MC-2408 | `pareceres/2026-11-30-T-0224-simulacao.md` | T-0224: §5.7.1 grava como regra as decisões 2, 13 e 14 em aberto (F10 só no rodapé contraria o §4.3 do manual até o "aprovo") | média | designer-ux | aberto |
+| MC-2409 | `pareceres/2026-11-30-T-0224-simulacao.md` | Manual deste branch: §4.1 e §4.2 colidiam com §4.1 a §4.3 do `main` → §4.4 e §4.5 no merge | média | design-de-marca | fechado (merge do `main`: ENXUTO §4.4, "Ações ▾" §4.5, F10 do §4.3 mantido) |
