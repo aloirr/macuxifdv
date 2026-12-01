@@ -10,7 +10,9 @@ import { ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type RotaModulo
 import { z } from 'zod';
 import { EVENTO_CLIENTE_ATUALIZADO, VincularErpRequestSchema, VincularErpRespostaSchema, type VincularErpResposta } from '../contracts';
 import { planejarVinculoErp, provisorioJaVinculado, type CarteiraDoVinculo, type UsuarioDoVinculo } from '../domain';
+import { randomUUID } from 'node:crypto';
 import { auditar } from './auditoria';
+import { registrarMovimentos } from './carteira-movimentos';
 import { carteiraDoEvento } from './rotas';
 
 const IdParam = z.object({ id: z.string().uuid() });
@@ -54,10 +56,11 @@ export const rotasDeVinculoErp: readonly RotaModulo[] = [
         const visitaAberta = jaFeito ? false : (await db.query('select 1 from core.visita where usuario_id = $1 and checkout_em is null and deleted_at is null limit 1', [provId])).rows.length > 0;
         const carteira = async (usuario: string) =>
           (await db.query<CarteiraDoVinculo>('select id, cliente_id, papel from core.carteira where usuario_id = $1 and deleted_at is null order by cliente_id, papel, id', [usuario])).rows;
+        const carteiraDoProv = jaFeito ? [] : await carteira(provId);
         const plano = planejarVinculoErp({
           provisorio: { ...p, vinculado: jaFeito },
           real: r,
-          carteiraProvisorio: jaFeito ? [] : await carteira(provId),
+          carteiraProvisorio: carteiraDoProv,
           carteiraReal: jaFeito ? [] : await carteira(realId),
           visitaAbertaDoProvisorio: visitaAberta,
         });
@@ -69,6 +72,12 @@ export const rotasDeVinculoErp: readonly RotaModulo[] = [
         await db.query('update core.usuario set external_id = $2 where id = $1', [realId, plano.external_id]);
         await db.query('update core.carteira set usuario_id = $2 where id = any($1::uuid[])', [plano.carteira_mover, realId]);
         await db.query('update core.carteira set deleted_at = now() where id = any($1::uuid[])', [plano.carteira_descartar]);
+        // RN-CORE-87: o vínculo passa do provisório ao usuário real (`saiu` do provisório, `entrou` do real); o descartado só sai
+        const operacao_id = randomUUID();
+        const movimento = (c: CarteiraDoVinculo, usuario_id: string, efeito: 'entrou' | 'saiu') => ({ operacao_id, operacao: 'vincular' as const, origem: 'bko' as const, autor_id: ctx.usuario.id, motivo: null, papel: c.papel as 'vendedor' | 'promotor', ocorrido_em: ctx.agora().toISOString(), cliente_id: c.cliente_id, usuario_id, efeito });
+        const movidas = carteiraDoProv.filter((c) => plano.carteira_mover.includes(c.id));
+        const descartadas = carteiraDoProv.filter((c) => plano.carteira_descartar.includes(c.id));
+        await registrarMovimentos(db, [...movidas.flatMap((c) => [movimento(c, provId, 'saiu'), movimento(c, realId, 'entrou')]), ...descartadas.map((c) => movimento(c, provId, 'saiu'))]);
         await db.query('update core.nota_erp set usuario_id = $2 where usuario_id = $1', [provId, realId]);
         // com índice único por usuário: onde o real já tem a linha, a do provisório ganha deleted_at e fica a do real; o resto passa
         const colide = (tabela: string, alias: string, chaves: string): string =>

@@ -278,6 +278,30 @@
           "tipo_sql": "NVARCHAR(200) NULL",
           "regra": {},
           "referencia": "filial"
+        },
+        {
+          "campo": "supervisor_external_id",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 200,
+          "formato": null,
+          "exemplo": "Exemplo 1",
+          "observacao": null,
+          "coluna": "supervisor_external_id",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "gerente_external_id",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 200,
+          "formato": null,
+          "exemplo": "Exemplo 1",
+          "observacao": null,
+          "coluna": "gerente_external_id",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {}
         }
       ],
       "regras_entidade": [],
