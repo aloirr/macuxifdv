@@ -2,8 +2,8 @@
  * e2e do cabeçalho do BKO a 390 px (T-0224, item 3: nada passa da borda no celular), no `fdv.localhost`, com a sessão posta no
  * navegador e a API respondida pelo `page.route`: em três telas (Parâmetros › Calendário, Acesso › Auditoria e Cadastros ›
  * Clientes), o cabeçalho fica nos 390 px, a data fica numa linha só, a trilha mostra só a tela atual (com reticências se não
- * couber) e o sino e o menu do usuário ficam inteiros na tela. Prints reais (escala 1) em docs/prints/cabecalho-bko-390 com
- * `E2E_PRINTS=1`.
+ * couber) e a aba ativa, o sino e o menu do usuário ficam inteiros na tela. Prints reais (escala 1) em
+ * docs/prints/cabecalho-bko-390 com `E2E_PRINTS=1`.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -78,6 +78,11 @@ test.describe('cabeçalho do BKO a 390 px', () => {
         expect(b.x).toBeGreaterThanOrEqual(0);
         expect(b.x + b.width).toBeLessThanOrEqual(390);
       }
+      // a aba ativa da faixa de abas fica inteira na tela (a faixa rola até ela)
+      const aba = await page.locator('a[aria-current="page"]:visible').boundingBox();
+      if (!aba) throw new Error('sem a aba ativa');
+      expect(aba.x).toBeGreaterThanOrEqual(0);
+      expect(aba.x + aba.width).toBeLessThanOrEqual(390);
       if (process.env.E2E_PRINTS === '1') await page.screenshot({ animations: 'disabled', path: `${PRINTS}/${tela.print}-390.png`, clip: { x: 0, y: 0, width: 390, height: 140 } });
       await ctx.close();
     });
