@@ -542,6 +542,22 @@ const cabeInteiro = (el: Element) => {
   return fora;
 };
 
+/**
+ * Quantas linhas visuais o texto do elemento ocupa: conta só os nós de texto (não os retângulos das
+ * caixas do kit, que envolvem o texto numa div própria e somariam um retângulo a mais).
+ */
+const linhasDoTextoEm = (el: Element) => {
+  const tops = new Set<number>();
+  const andar = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = andar.nextNode(); n; n = andar.nextNode()) {
+    if (!n.textContent?.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const q of range.getClientRects()) if (q.width > 0) tops.add(Math.round(q.top));
+  }
+  return tops.size;
+};
+
 /** v1.0.31 (desenho empresa-zerar §6.4): Reprocessar e Visualizar log (antes Histórico) ficam no menu "⋯" da linha; abre o menu e devolve o item. */
 async function itemDoMenu(page: Page, acao: 'reprocessar' | 'historico', entidade: string) {
   await page.getByTestId(`integracao.entidades.acoes.${entidade}`).click();
@@ -609,11 +625,7 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
       .getByTestId('integracao.entidade.titulo')
       .locator('td')
       .nth(1)
-      .evaluate((td) => {
-        const r = document.createRange();
-        r.selectNodeContents(td);
-        return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
-      });
+      .evaluate(linhasDoTextoEm);
     expect(linhasDoTexto, 'Última carga do Títulos numa linha').toBe(1);
 
     // a lista de lotes e os filtros Entidade e Status saíram
@@ -827,12 +839,8 @@ test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
     ] as const) {
       const td = linhas.first().locator('td').nth(i);
       expect(await td.evaluate(cabeInteiro), `${nome} sem corte`).toEqual([]);
-      // numa linha só: a altura do texto é a de uma linha
-      const linhasDeTexto = await td.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-      });
+      // numa linha só: os nós de texto ficam todos na mesma linha
+      const linhasDeTexto = await td.evaluate(linhasDoTextoEm);
       expect(linhasDeTexto, `${nome} numa linha só`).toBe(1);
     }
   });
