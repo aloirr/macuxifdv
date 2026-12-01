@@ -81,3 +81,14 @@
 
 ### Próximo reteste
 - `git show <SHA>:modules/vendedor/api/pre-venda.db.test.ts | grep -c "integracao/contracts"` dá 1.
+
+## Reteste 2 (01/12/2026, Manaus)
+- **Branch:** `nuvem/T-0224-modulo-vendedor-pre-venda-mock` @ `4c17894297dc75efc1781a7d576a4e8e5ecd3e9a` (commits `42e0e00df` e `4c1789429`).
+- **Resultado:** **LIBERADO.** RD-4061 corrigido, nenhum achado novo, nenhum achado em aberto.
+- **Diff contra `origin/main`:** 5 arquivos, 10 linhas a mais e 3 a menos.
+
+| Achado | Status | Evidência |
+|---|---|---|
+| RD-4061 | corrigido | `git show 4c1789429:modules/vendedor/api/pre-venda.db.test.ts \| grep -c "integracao/contracts"` dá 1: `import { CONSULTA_CANCELAMENTO_ERP, PedidoRetornoErpEvento as RetornoErpConsumido } from '@macuxi/integracao/contracts';` (linha 16). |
+
+- **`4c1789429` (`sync.db.test.ts`):** 1 import novo (`CONSULTA_CANCELAMENTO_ERP` de `@macuxi/integracao/contracts`, linha 18, sem outro import do mesmo módulo no arquivo) e 1 ramo no mock (`:66`), igual aos outros 7. `git grep -c "CONSULTA_CANCELAMENTO_ERP.nome"` dá 1 por arquivo nos 8 `*.db.test.ts` do Vendedor. Sem comentário, sem literal `cancelamento_erp@1`. Sem redundância.
