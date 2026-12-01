@@ -46,7 +46,7 @@ const CLASSE_SELECT_LINHA = 'h-[44px] rounded-xl border border-field bg-surface 
  * Carteira (RF-CORE-02; RN-CORE-04; padrão de cadastro T-0213, F6): vínculos cliente × usuário × papel, com a frequência e o dia
  * da visita que alimentam "gerar rotas pela frequência". Escolha o vendedor ou promotor; a linha não tem "Editar" (frequência e dia
  * se editam nela; "Desvincular" é a ação escrita) e o "+ Novo" do rodapé abre a janela "Vincular cliente" (`?novo=1`).
- * Só analista e admin editam (`carteira.editar`); a API revalida e audita. Filtros na URL.
+ * Analista, admin, supervisor e gerente editam (`carteira.editar`); supervisor e gerente só na própria equipe (RN-CORE-89/90); a API revalida e audita. Filtros na URL.
  */
 function CarteiraConteudo() {
   const params = useSearchParams();
