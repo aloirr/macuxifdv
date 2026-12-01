@@ -4,11 +4,10 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, ErrorBlock, LoadingBlock, Notice, SelectField, TableScroll, formatDayMonthLong, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO, ErrorBlock, MenuAcoes, LoadingBlock, Notice, SelectField, TableScroll, formatDayMonthLong, td, th } from '@macuxi/ui/web';
 import { useHojeDoTenant } from '../../lib/queries';
 import { CHAVE_CALENDARIO, criarApiCalendario, type ApiCalendario, type ParametrosCalendario } from './api';
 import { FERIADO_NOME_MAX, feriadosDoAno, incluirFeriado, type ErroFeriado, type LinhaFeriado } from './calendario';
-import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 import { ErroCampo } from '../campo';
 
 /**
@@ -51,7 +50,7 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
   };
   const remover = (data: string) => p && gravar.mutate({ ...p, feriados: p.feriados.filter((f) => f.data !== data) });
   return (
-    <div className="flex w-full flex-col gap-5" data-testid="calendario.tela">
+    <div className="flex w-full min-w-0 flex-col gap-5" data-testid="calendario.tela">
       {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingBlock label="Carregando o calendário…" />}
       {aviso && (
@@ -70,9 +69,9 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
               ))}
             </SelectField>
           </div>
-            <div className="flex flex-col gap-4 text-[15px]">
-              <div className="flex flex-wrap items-start gap-2">
-                <label className="flex flex-col gap-1 font-semibold text-ink">
+            <div className="flex min-w-0 flex-col gap-4 text-[15px]">
+              <div className="flex min-w-0 flex-wrap items-start gap-2">
+                <label className="flex w-full min-w-0 flex-col gap-1 font-semibold text-ink sm:w-auto">
                   Data
                   <input
                     type="date"
@@ -82,12 +81,12 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
                     aria-invalid={erroFeriado?.campo === 'data' ? true : undefined}
                     aria-describedby={erroFeriado?.campo === 'data' ? 'calendario.feriado.data.erro' : undefined}
                     onChange={(e) => setNovo({ ...novo, data: e.target.value })}
-                    className={CLASSE_CAMPO_BKO}
+                    className={CLASSE_CAMPO}
                     data-testid="calendario.feriado.data"
                   />
                   <ErroCampo id="calendario.feriado.data.erro" texto={erroFeriado?.campo === 'data' ? erroFeriado.erro : undefined} />
                 </label>
-                <label className="flex min-w-[220px] flex-1 flex-col gap-1 font-semibold text-ink">
+                <label className="flex w-full min-w-0 flex-1 sm:min-w-[220px] flex-col gap-1 font-semibold text-ink">
                   Nome
                   <input
                     value={novo.nome}
@@ -95,12 +94,12 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
                     aria-invalid={erroFeriado?.campo === 'nome' ? true : undefined}
                     aria-describedby={erroFeriado?.campo === 'nome' ? 'calendario.feriado.nome.erro' : undefined}
                     onChange={(e) => setNovo({ ...novo, nome: e.target.value })}
-                    className={CLASSE_CAMPO_BKO}
+                    className={CLASSE_CAMPO}
                     data-testid="calendario.feriado.nome"
                   />
                   <ErroCampo id="calendario.feriado.nome.erro" texto={erroFeriado?.campo === 'nome' ? erroFeriado.erro : undefined} />
                 </label>
-                <Button variant="primary" className="mt-[21px]" disabled={gravar.isPending} onClick={incluir} data-testid="calendario.incluir">
+                <Button variant="primary" className="sm:mt-[21px]" disabled={gravar.isPending} onClick={incluir} data-testid="calendario.incluir">
                   Incluir
                 </Button>
               </div>
@@ -123,7 +122,7 @@ export function TabelaFeriados({ linhas, ocupado, onRemover }: { linhas: readonl
             <th className={th}>Data</th>
             <th className={th}>Feriado</th>
             <th className={th}>
-              <span className="sr-only">Ações</span>
+              Ações
             </th>
           </tr>
         </thead>
@@ -136,9 +135,12 @@ export function TabelaFeriados({ linhas, ocupado, onRemover }: { linhas: readonl
                 {f.nacional ? (
                   <Badge tone="neutral">Nacional</Badge>
                 ) : (
-                  <Button size="sm" disabled={ocupado} onClick={() => onRemover(f.data)} data-testid={`calendario.remover.${f.data}`}>
-                    Remover
-                  </Button>
+                  <MenuAcoes
+                    variante="linha"
+                    nome={f.nome}
+                    testId={`calendario.remover.${f.data}`}
+                    acoes={[{ id: 'remover', rotulo: 'Remover', perigo: true, desligada: ocupado, aoEscolher: () => onRemover(f.data) }]}
+                  />
                 )}
               </td>
             </tr>
