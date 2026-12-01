@@ -19,8 +19,8 @@
  *           tabela de tentativas não guarda o e-mail; o bloqueio de um e-mail não afeta outro;
  *  - PE-07  auditoria (sa.login.consulta/falha/ok, sa.sessao.aberta, sa.empresa.escolher, sa.requisicao com ator_tipo e
  *           usuario_id, sa.bloqueio) e varredura de log e auditoria sem e-mail, nome, senha, token nem chave.
- * A rota `'aceita'` do Core usada aqui é a `POST /v1/core/apps/download` (apoio/rota-aceita.ts; a Equipe por CSV saiu na
- * v1.0.22), com a porta dos pacotes em memória para responder 200 sem S3.
+ * A rota `'aceita'` usada aqui é a `POST /v1/integracao/conector/download` (apoio/rota-aceita.ts; desde a T-0219 o Core não tem
+ * rota `'aceita'`), com a Integração licenciada em A e B e a porta dos pacotes em memória para responder 200 sem S3.
  * Roda só com banco e o papel do portal (CI, `stack-isolado.yml`); sem eles, pula.
  */
 import crypto from 'node:crypto';
@@ -32,7 +32,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opcoesLogger } from '../../../apps/api/src/config';
 import { A, B, comToken, erroDe, novoIp, SENHA, subirApi, type ApiDeTeste } from '../apoio/api';
 import { camposDeFilial } from '../apoio/filial-usuario';
-import { CORPO_ROTA_ACEITA, PACOTES_DE_TESTE, ROTA_ACEITA_CORE } from '../apoio/rota-aceita';
+import { AUDITORIA_ROTA_ACEITA, CORPO_ROTA_ACEITA, licencaDoPerfilNaRotaAceita, licenciarRotaAceita, PACOTES_DE_TESTE, ROTA_ACEITA } from '../apoio/rota-aceita';
 import { COM_RECEITA } from '../../modulos/apoio/estado-prs';
 import {
   auditoriaDoPortal,
@@ -105,8 +105,8 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       headers: { ...comToken(token), ...(tenant ? { [CABECALHO_TENANT_PLATAFORMA]: tenant } : {}), ...(requestId ? { 'x-request-id': requestId } : {}) },
       ...(payload ? { payload } : {}),
     });
-  /** A rota `'aceita'` do Core (apoio/rota-aceita.ts) no tenant do cabeçalho. */
-  const aceita = (token: string, tenant?: string, requestId?: string) => comTenant(token, 'POST', ROTA_ACEITA_CORE, tenant, CORPO_ROTA_ACEITA, requestId);
+  /** A rota `'aceita'` (apoio/rota-aceita.ts; da Integração desde a T-0219) no tenant do cabeçalho. */
+  const aceita = (token: string, tenant?: string, requestId?: string) => comTenant(token, 'POST', ROTA_ACEITA, tenant, CORPO_ROTA_ACEITA, requestId);
 
   beforeAll(async () => {
     api = await subirApi({
@@ -117,6 +117,7 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       semEmailGlobal: true,
     });
     const ad = api.admin;
+    await licenciarRotaAceita(ad);
     const usuario = (tenantId: string, email: string, senha: string, perfil = 'admin', nome = 'Pessoa Fictícia T0093') => criarUsuarioNoTenant(ad, { tenantId, email, senha, perfil, nome });
     // super-admin (deploy) com o mesmo e-mail de um admin em A (mesma senha) e em B (outra senha)
     await criarSuperAdmin(ad, SUPER);
@@ -441,9 +442,14 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
         if (codigo) expect(erroDe(r).codigo).toBe(codigo);
         doClienteEmA.push({ requestId, status });
       }
-      // licença do PERFIL do usuário real: A não licencia o Hub
-      const hub = await comTenant(tokenA, 'GET', '/v1/integracao/conectores', A.tenantId);
-      expect(`${hub.statusCode} ${erroDe(hub).codigo}`).toBe('403 MODULO_INATIVO');
+      // licença do PERFIL do usuário real: sem o Hub no perfil admin de A (o tenant segue licenciado), o Hub = 403
+      await licencaDoPerfilNaRotaAceita(api.admin, A, false);
+      try {
+        const hub = await comTenant(tokenA, 'GET', '/v1/integracao/conectores', A.tenantId);
+        expect(`${hub.statusCode} ${erroDe(hub).codigo}`).toBe('403 MODULO_INATIVO');
+      } finally {
+        await licencaDoPerfilNaRotaAceita(api.admin, A, true);
+      }
       const criar = await api.app.inject({ method: 'POST', url: '/v1/plataforma/empresas', headers: comToken(tokenA), payload: { ...EMPRESA_C, codigo: 'cliente-t0093-y', modulos: [{ modulo: 'integracao' }] } });
       expect(criar.statusCode, criar.body).toBe(403);
       const n = await api.admin.query<{ n: number }>("select count(*)::int as n from plataforma.tenant where codigo like 'cliente-t0093-%'");
@@ -451,14 +457,14 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
     });
 
     it('como o admin REAL de A: a rota `aceita` audita em A com o autor = usuário de A (não o super-admin, nem nulo); nada cai em B', async () => {
-      // a prova do "usuário real" é a auditoria da rota `superAdmin: 'aceita'` do Core (o link do app, `core.app_download_link`)
+      // a prova do "usuário real" é a auditoria da rota `superAdmin: 'aceita'` (link do Conector, `conector.download_link`; T-0219)
       const requestId = crypto.randomUUID();
       const r = await aceita(tokenA, A.tenantId, requestId);
       expect(r.statusCode, r.body).toBe(200);
       doClienteEmA.push({ requestId, status: 200 });
       const autores = await api.admin.query<{ usuario_id: string | null; tenant_id: string }>(
-        "select usuario_id::text, tenant_id::text from plataforma.auditoria where acao = 'core.app_download_link' and tenant_id in ($1, $2)",
-        [A.tenantId, B.tenantId],
+        'select usuario_id::text, tenant_id::text from plataforma.auditoria where acao = $3 and tenant_id in ($1, $2)',
+        [A.tenantId, B.tenantId, AUDITORIA_ROTA_ACEITA],
       );
       // só o admin de A chamou a rota até aqui: todas as linhas são de A e do usuário real dele (o 200 do caso anterior e este)
       expect(autores.rows.length).toBeGreaterThanOrEqual(2);
