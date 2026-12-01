@@ -115,6 +115,30 @@ describe('textoPendencia', () => {
   });
 });
 
+describe('RN-VEN-50: revalidarPedido devolve a composição do total', () => {
+  it('RN-VEN-50/43: com prazo de +2% a tabela cheia fica sem o %, e cheia − desconto + acréscimo (sobre a tabela ajustada) fecha o total', () => {
+    const r = revalidarPedido(entrada({ percentual_ajuste_bp: 200, desconto_pct: 0, itens: [{ product_id: 'p1', sku: 'PST-1', quantity: 10, percentual_ajuste_bp: 200, desconto_pct: 5 }], precos: { p1: 10_000 } }));
+    if (!r.ok) throw new Error('esperava ok');
+    expect(r.total_tabela_cheia_cents).toBe(100_000);
+    expect(r.total_tabela_cents).toBe(102_000);
+    expect(r.total_tabela_cents - r.desconto_total_cents + r.acrescimo_total_cents).toBe(r.total_cents);
+    expect(r.desconto_total_cents).toBe(5_100);
+  });
+  it('RN-VEN-18/50: item congelado do orçamento (bp 0 no item, já ajustado) deriva a cheia pelo % do documento', () => {
+    const r = revalidarPedido(entrada({ percentual_ajuste_bp: 200, desconto_pct: 0, itens: [{ product_id: 'p1', sku: 'PST-1', quantity: 1, percentual_ajuste_bp: 0 }], precos: { p1: 10_200 } }));
+    if (!r.ok) throw new Error('esperava ok');
+    expect(r.total_tabela_cheia_cents).toBe(10_000);
+    expect(r.total_tabela_cents - r.desconto_total_cents + r.acrescimo_total_cents).toBe(r.total_cents);
+  });
+  it('RN-VEN-50: sem prazo, a cheia é a própria tabela e o desconto do pedido entra no Desc.', () => {
+    const r = revalidarPedido(entrada());
+    if (!r.ok) throw new Error('esperava ok');
+    expect(r.total_tabela_cheia_cents).toBe(r.total_tabela_cents);
+    expect(r.total_tabela_cents - r.desconto_total_cents + r.acrescimo_total_cents).toBe(r.total_cents);
+    expect(r.desconto_total_cents).toBe(r.total_tabela_cents - r.total_cents);
+  });
+});
+
 describe('revalidarPedido (servidor)', () => {
   it('RN-PRO-01: promotor nunca cria pedido (403)', () => {
     const r = revalidarPedido(entrada({ perfil: 'promotor' }));

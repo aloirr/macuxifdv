@@ -124,6 +124,21 @@ export const AprovacaoMotivo = z.object({
 });
 export type AprovacaoMotivo = z.infer<typeof AprovacaoMotivo>;
 
+/**
+ * RN-VEN-50: composição do total do pedido na lista do BKO, em centavos e sem frete (RN-VEN-16):
+ * `tabela_cents + financeiro_cents − desconto_cents + acrescimo_cents = total_cents`. O acréscimo do pedido pode passar de 100%.
+ */
+export const ComposicaoDoPedido = z.object({
+  tabela_cents: Cents,
+  financeiro_cents: z.number().int(),
+  financeiro_pct: PercentualAjuste,
+  desconto_cents: Cents,
+  desconto_pct: Pct,
+  acrescimo_cents: Cents,
+  acrescimo_pct: z.number().nonnegative(),
+});
+export type ComposicaoDoPedido = z.infer<typeof ComposicaoDoPedido>;
+
 export const Order = z.object({
   id: Id,
   number: z.string(),
@@ -135,11 +150,19 @@ export const Order = z.object({
   /** legado da Fase M; null no pedido da plataforma nova (T-0029 §3.3) */
   branch_id: Id.nullable(),
   branch_name: z.string().nullable(),
+  /** RN-VEN-50 (aditivo, T-0224 item 9): código da filial do retrato do pedido; null sem retrato; ausente = servidor anterior */
+  branch_code: z.string().nullable().optional(),
+  /** RN-VEN-50 (aditivo): Código ERP do vendedor no cadastro de hoje; null sem código; ausente = servidor anterior ou cadastro fora */
+  seller_code: z.string().nullable().optional(),
+  /** RN-VEN-50 (aditivo): Vlr. tabela, Financ., Desc. e Acrésc.; ausente = servidor anterior */
+  composicao: ComposicaoDoPedido.optional(),
   /** T-0159 (T-0149): dados fiscais da filial de faturamento no retrato do pedido (CNPJ, endereço, telefone); ausente = pedido anterior */
   filial: FilialDadosFiscaisSchema.extend({ nome: z.string().nullish(), cidade: z.string().nullish(), uf: z.string().nullish() }).nullable().optional(),
   price_table_id: Id.nullable(),
   discount_pct: Pct,
+  /** tabela ajustada pelo prazo (RN-VEN-43) */
   subtotal_cents: Cents,
+  /** líquido; a lista do BKO usa `composicao` */
   discount_cents: Cents,
   total_cents: Cents,
   payment_terms: z.string(),

@@ -678,6 +678,63 @@ describe.skipIf(semBanco())('Vendedor × Postgres: receber, aprovação, leitura
       await expect(chamar(rotaVerPedido, pro.ctx, { params: { id: id(1) } })).rejects.toMatchObject({ status: 404 });
     });
 
+    describe('RN-VEN-50: composição do pedido, filial e código do vendedor na lista', () => {
+      type Linha = { id: string; total_cents: number; seller_code?: string | null; branch_code?: string | null; composicao?: { tabela_cents: number; financeiro_cents: number; desconto_cents: number; acrescimo_cents: number; desconto_pct: number } };
+      const fecha = (c: NonNullable<Linha['composicao']>) => c.tabela_cents + c.financeiro_cents - c.desconto_cents + c.acrescimo_cents;
+      const codigoDoVendedor = () => (CADASTRO.usuario.find((u) => u.id === A.usuarios.vendedor1)!.external_id as string | null) || null;
+      /** a mesma `ctx`, contando as chamadas ao cadastro do Core (ou com o Core fora) */
+      const comCadastro = (c: ContextoBase, modo: { chamadas: number; fora?: boolean }) =>
+        ({
+          ...(c as object),
+          comTenant: <T>(fn: (db: ClienteBanco, tx: Record<string, unknown>) => Promise<T>) =>
+            (c as unknown as { comTenant: (f: (db: ClienteBanco, tx: Record<string, unknown>) => Promise<T>) => Promise<T> }).comTenant((db, tx) =>
+              fn(db, {
+                ...tx,
+                consultar: async (def: { nome: string }, entrada: Record<string, unknown>) => {
+                  if (def.nome === CONSULTA_CADASTRO_RESUMO.nome) {
+                    modo.chamadas += 1;
+                    if (modo.fora) throw Object.assign(new Error('Core fora'), { name: 'ConsultaIndisponivel' });
+                  }
+                  return (tx as { consultar: (d: unknown, e: unknown) => Promise<unknown> }).consultar(def, entrada);
+                },
+              }),
+            ),
+        }) as unknown as ContextoBase;
+      const lerLista = async (c: ContextoBase) => ((await chamar(rotaListarPedidos, c, { query: { limite: 200 } })) as { itens: Linha[] }).itens;
+
+      it('o recebimento grava as três colunas (passa no CHECK da 0122) e a lista devolve a composição que fecha o Total, com o código da filial e do vendedor, numa consulta ao Core por página', async () => {
+        const v1 = contexto(vendedor1);
+        const modo = { chamadas: 0 };
+        const lista = await lerLista(comCadastro(v1.ctx, modo));
+        const o = lista.find((x) => x.id === id(1))!;
+        const gravado = (await lerPedido(id(1))).p;
+        expect(Number(gravado.total_tabela_cheia_cents)).toBe(250_000);
+        expect(Number(gravado.desconto_total_cents)).toBe(7_500);
+        expect(Number(gravado.acrescimo_total_cents)).toBe(0);
+        expect(o.composicao).toMatchObject({ tabela_cents: 250_000, financeiro_cents: 0, desconto_cents: 7_500, desconto_pct: 3, acrescimo_cents: 0 });
+        for (const x of lista) if (x.composicao) expect(fecha(x.composicao)).toBe(x.total_cents);
+        expect(o.seller_code).toBe(codigoDoVendedor());
+        expect(o).toHaveProperty('branch_code');
+        expect(modo.chamadas).toBe(1);
+      });
+
+      it('pedido com as colunas nulas (anterior à 0122) sai derivado, com o Total fechando; Core fora = sem seller_code e sem erro', async () => {
+        const admin = new pg.Client({ connectionString: banco().urlAdmin });
+        await admin.connect();
+        try {
+          await admin.query('update vendedor.pedido set total_tabela_cheia_cents = null, desconto_total_cents = null, acrescimo_total_cents = null where id = $1', [id(1)]);
+        } finally {
+          await admin.end();
+        }
+        const modo = { chamadas: 0, fora: true };
+        const lista = await lerLista(comCadastro(contexto(vendedor1).ctx, modo));
+        const o = lista.find((x) => x.id === id(1))!;
+        expect(o.composicao).toMatchObject({ tabela_cents: 250_000, desconto_cents: 7_500, acrescimo_cents: 0 });
+        expect(fecha(o.composicao!)).toBe(o.total_cents);
+        expect(o).not.toHaveProperty('seller_code');
+      });
+    });
+
     it('O-3: core.promotor_ve_pedidos@1 DESLIGADA = 403 na lista, no detalhe e no pull do promotor; ligada = só leitura da carteira; vale na requisição seguinte', async () => {
       const pro = contexto(promotor, { carteira: new Set([A.clientes.c2]) });
       const pull = () => provedoresSyncVendedor.find((x) => x.entidade.nome === 'pedido')!.puxar!(pro.ctx as never, { desde: null, ate: new Date(AGORA.getTime() + 1000).toISOString(), limite: 100 });

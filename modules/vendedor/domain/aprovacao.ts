@@ -16,7 +16,8 @@ import type { LimiteDesconto } from '@macuxi/core/contracts';
 import { ESCALA_QUANTIDADE, somarQuantidades, totalDaLinhaCents } from '@macuxi/comum/quantidade';
 import { CODIGO_FRACAO_INVALIDA } from '@macuxi/platform-sdk';
 import { exigirQuantidade, MENSAGEM_FRACAO_INVALIDA_PEDIDO } from './quantidade';
-import { permilDoDescontoExibido, precoDoItem, totaisDoPedido, validarAcrescimoOuDesconto, itemRespeitaPrecoMinimo, mensagemAcimaDoMaximo, MSG_DESCONTO_E_ACRESCIMO, type AjusteItem } from './preco-pedido';
+import { composicaoDoPedido, tabelaCheiaDerivadaCents } from './composicao-pedido';
+import { permilDoDescontoExibido, precoDoItem, precoTabelaDaUnidade, totaisDoPedido, validarAcrescimoOuDesconto, itemRespeitaPrecoMinimo, mensagemAcimaDoMaximo, MSG_DESCONTO_E_ACRESCIMO, type AjusteItem } from './preco-pedido';
 
 // ---------- vocabulário ----------
 /** Níveis de alçada (RN-VEN-10); iguais aos `NivelAprovacao` do Gestor. */
@@ -425,6 +426,10 @@ export type RevalidarResultado =
       efeitos: EfeitosDosParametrosDoPedido;
       itens: ItemRevalidado[];
       total_tabela_cents: number;
+      /** RN-VEN-50: Vlr. tabela (antes do % do prazo) e Desc./Acrésc. totais (itens + pedido); fecham `total_tabela_cents − desconto + acrescimo = total_cents` */
+      total_tabela_cheia_cents: number;
+      desconto_total_cents: number;
+      acrescimo_total_cents: number;
       total_cents: number;
       /** desconto do pedido (RN-VEN-02) */
       desconto_pct: number;
@@ -541,6 +546,21 @@ export function revalidarPedido(e: RevalidarEntrada): RevalidarResultado {
     precosItens.map((p, idx) => ({ preco_tabela_cents: p.preco_tabela_cents, quantidade: itens[idx]!.quantity, total_cents: p.total_cents, desconto_pct: paraPreco[idx]!.desconto_pct, acrescimo_pct: paraPreco[idx]!.acrescimo_pct, ...(paraPreco[idx]!.ajuste ? { ajuste: paraPreco[idx]!.ajuste } : {}) })),
     emValorPedido ? ajustePedido : { desconto_pct: pct2(e.desconto_pct), acrescimo_pct: pct2(acrescimoPedido) },
   );
+  // RN-VEN-50: composição do total (Vlr. tabela cheia, Desc., Acrésc.); o item congelado do orçamento (bp 0, já ajustado) deriva a cheia pelo bp do documento
+  const bpDoc = e.percentual_ajuste_bp ?? 0;
+  const composicao = composicaoDoPedido(
+    precosItens.map((p, idx) => {
+      const i = paraPreco[idx]!;
+      const congelado = (i.percentual_ajuste_bp ?? 0) === 0 && bpDoc !== 0;
+      return {
+        preco_tabela_cheia_cents: congelado ? tabelaCheiaDerivadaCents(p.preco_tabela_cents, bpDoc) : precoTabelaDaUnidade({ ...i, percentual_ajuste_bp: 0 }),
+        preco_tabela_cents: p.preco_tabela_cents,
+        preco_unitario_cents: p.preco_unitario_cents,
+        quantidade: i.quantidade,
+      };
+    }),
+    { desconto_valor_cents: totais.desconto_cents, acrescimo_valor_cents: totais.acrescimo_cents, prazo_percentual_ajuste: bpDoc / 100 },
+  );
   // RN-VEN-11a (T-0168): acima do limite do pedido não há alçada; só orçamento. Antes do validateOrder
   if (e.tipo !== 'orcamento' && pedidoAcimaDoLimite(permilDoDescontoExibido(totais), limite)) {
     return { ok: false, codigo: CODIGO_DESCONTO_PEDIDO_ACIMA_LIMITE, http: 422, mensagem: mensagemPedidoAcimaDoLimite(limite.desconto_maximo_pedido_permil!) };
@@ -572,6 +592,9 @@ export function revalidarPedido(e: RevalidarEntrada): RevalidarResultado {
     ajuste_em: emValorPedido ? 'valor' : 'pct',
     desconto_efetivo_pct: totais.desconto_efetivo_pct,
     total_tabela_cents: totais.total_tabela_cents,
+    total_tabela_cheia_cents: composicao.tabela_cents,
+    desconto_total_cents: composicao.desconto_cents,
+    acrescimo_total_cents: composicao.acrescimo_cents,
     total_cents: totais.total_cents,
     itens: itens.map((i, idx) => {
       const p = precosItens[idx]!;

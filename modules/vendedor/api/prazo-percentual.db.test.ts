@@ -142,6 +142,11 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retrato do percentual do praz
     expect(await lerPercentual(id(2))).toEqual({ prazo_pagamento_id: PRAZO, pct: -1.71 });
   });
 
+  it('RN-VEN-50: com prazo de -1,71 % o pedido grava a tabela cheia sem o %, e as três colunas fecham o total (CHECK da 0122)', async () => {
+    const c = await comTenant(pool, A.tenantId, async (db) => (await db.query('select total_tabela_cheia_cents::float8 as cheia, total_tabela_cents::float8 as aj, desconto_total_cents::float8 as d, acrescimo_total_cents::float8 as a, total_cents::float8 as t from vendedor.pedido where id = $1', [id(2)])).rows[0] as { cheia: number; aj: number; d: number; a: number; t: number });
+    expect(c).toEqual({ cheia: 100_000, aj: 98_290, d: 0, a: 0, t: 98_290 });
+  });
+
   describe('RN-VEN-45: o % gravado do orçamento vale no mesmo prazo, mesmo que o ERP mude o cadastro depois', () => {
     const mudarPrazoNoErp = async (pct: number) => {
       const admin = new pg.Client({ connectionString: banco().urlAdmin });

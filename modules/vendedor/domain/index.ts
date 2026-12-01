@@ -2,6 +2,7 @@ export * from './order';
 export * from './faturamento';
 export * from './retorno-erp';
 export * from './aprovacao';
+export * from './composicao-pedido';
 export * from './limite-desconto';
 export * from './limite-desconto';
 export * from './pdf-pedido';

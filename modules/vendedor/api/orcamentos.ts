@@ -119,7 +119,7 @@ export const rotaEditarOrcamento: RotaModulo = {
             transportadora_nome = $18, transportadora_documento = $19, transportadora_telefone = $20, endereco_entrega_id = $21, endereco_entrega = $22::jsonb,
             desconto_valor_cents = $23, acrescimo_valor_cents = $24, ajuste_em = $25, hash_envio = $26,
             forma_pagamento_id = $27, prazo_pagamento_id = $28, forma_pagamento_codigo = $29, forma_pagamento_nome = $30, prazo_codigo = $31,
-            prazo_descricao = $32, prazo_parcelas_dias = $33::int[], prazo_medio_dias = $34, prazo_percentual_ajuste = $35
+            prazo_descricao = $32, prazo_parcelas_dias = $33::int[], prazo_medio_dias = $34, prazo_percentual_ajuste = $35, total_tabela_cheia_cents = $36, desconto_total_cents = $37, acrescimo_total_cents = $38
           where id = $1`,
         [
           id, pagamento?.texto ?? condicao?.descricao ?? null, v.desconto_pct, v.total_tabela_cents, v.total_cents, p.observacao ?? null, p.visita_id ?? null,
@@ -130,6 +130,7 @@ export const rotaEditarOrcamento: RotaModulo = {
           v.desconto_valor_cents, v.acrescimo_valor_cents, v.ajuste_em, hash,
           ...valoresPagamento(pagamento),
           valorPercentualPrazo(calc.pagamento, calc.percentualAjustePrazo),
+          v.total_tabela_cheia_cents, v.desconto_total_cents, v.acrescimo_total_cents,
         ],
       );
       // reprecificou (preço vencido): a nova validade = dia da edição + validade_orcamento_dias, pela função única; preco_data vira o dia da edição

@@ -3,9 +3,10 @@
  * `pode_decidir` e o histórico saem daqui, iguais para a lista, o detalhe e o PDF.
  */
 import { quantidadeDoBanco } from '@macuxi/comum/quantidade';
-import type { AprovacaoDoPedido, AprovacaoMotivo, ClienteDoPedido, FaturamentoDoPedido, Order, OrderDetail, OrderItem } from '../contracts';
+import type { AprovacaoDoPedido, AprovacaoMotivo, ClienteDoPedido, ComposicaoDoPedido, FaturamentoDoPedido, Order, OrderDetail, OrderItem } from '../contracts';
 import { camposFaturamento, dadosFiscaisDaFilial, maiorNivel, nomeDaFilialDoPedido, politicaDosParametros, quemDecide, situacaoDevolucao, textoPendencia, type NivelAprovacao } from '../domain';
 import type { OrderStatus } from '../domain/order';
+import { composicaoDerivada } from '../domain/composicao-pedido';
 import { rotuloMedida } from '../domain/preco-pedido';
 
 export interface LinhaPedido {
@@ -25,6 +26,10 @@ export interface LinhaPedido {
   desconto_pct: number;
   total_tabela_cents: number;
   total_cents: number;
+  /** RN-VEN-50 (0122): nulas no pedido anterior; o bigint pode vir como string */
+  total_tabela_cheia_cents?: number | string | null;
+  desconto_total_cents?: number | string | null;
+  acrescimo_total_cents?: number | string | null;
   nivel_aprovacao: NivelAprovacao | null;
   motivos_aprovacao: string[] | null;
   motivo_rejeicao: string | null;
@@ -161,6 +166,28 @@ export function enderecoDoPedido(l: LinhaPedido): Order['delivery_address'] {
   };
 }
 
+/** RN-VEN-50: código da filial do retrato do pedido; sem retrato = null. */
+export function codigoDaFilialDoPedido(filial: LinhaPedido['filial']): string | null {
+  const c = filial?.codigo;
+  return typeof c === 'string' && c.trim() !== '' ? c : null;
+}
+
+const numOuNulo = (v: number | string | null | undefined): number | null => (v == null ? null : Number(v));
+
+/** RN-VEN-50: a composição da linha (gravada, ou derivada no pedido anterior às colunas). */
+export function composicaoDaLinha(l: LinhaPedido): ComposicaoDoPedido {
+  return composicaoDerivada({
+    total_tabela_cents: num(l.total_tabela_cents),
+    total_tabela_cheia_cents: numOuNulo(l.total_tabela_cheia_cents),
+    desconto_total_cents: numOuNulo(l.desconto_total_cents),
+    acrescimo_total_cents: numOuNulo(l.acrescimo_total_cents),
+    total_cents: num(l.total_cents),
+    desconto_valor_cents: num(l.desconto_valor_cents ?? 0),
+    acrescimo_valor_cents: num(l.acrescimo_valor_cents ?? 0),
+    prazo_percentual_ajuste: l.prazo_percentual_ajuste ?? null,
+  });
+}
+
 export function paraOrder(l: LinhaPedido, parametros: Readonly<Record<string, unknown>>, perfil = '', aprovacoes?: readonly AprovacaoMotivo[]): Order {
   const politica = politicaDosParametros({ ...parametros });
   // T-0184: com uma aprovação por motivo, o texto, o nível e o "pode decidir" do pedido vêm das pendentes (as decididas saem da conta)
@@ -179,6 +206,8 @@ export function paraOrder(l: LinhaPedido, parametros: Readonly<Record<string, un
     customer_name: l.cliente_nome ?? '',
     branch_id: l.filial_id ?? null,
     branch_name: nomeDaFilialDoPedido(l.filial) || null,
+    branch_code: codigoDaFilialDoPedido(l.filial),
+    composicao: composicaoDaLinha(l),
     ...(dadosFiscaisDaFilial(l.filial) ? { filial: dadosFiscaisDaFilial(l.filial) } : {}),
     price_table_id: l.tabela_preco_id,
     discount_pct: num(l.desconto_pct),

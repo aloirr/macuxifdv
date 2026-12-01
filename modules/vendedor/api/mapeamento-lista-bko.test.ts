@@ -28,3 +28,29 @@ describe('BKO > Pedidos: a lista já traz os dados da tabela (R-20261118-214740,
     expect(paraOrder(linha({ status: 'approved' }), {}, 'gerente').approval_reasons).toBeUndefined();
   });
 });
+
+describe('RN-VEN-50: composição, filial e código na lista (aditivo, sem nova versão)', () => {
+  const antigo = (o: ReturnType<typeof paraOrder>) => {
+    const { branch_code: _b, seller_code: _s, composicao: _c, ...resto } = o;
+    void _b; void _s; void _c;
+    return resto;
+  };
+  it('RN-VEN-50: devolve branch_code do retrato e a composição que fecha o Total; o bigint do pg (string) vale', () => {
+    const o = paraOrder(linha({ filial: { codigo: '0002', nome: 'Boa Vista' }, total_tabela_cheia_cents: '1000', desconto_total_cents: '120', acrescimo_total_cents: '0' }), {}, 'gerente');
+    expect(o.branch_code).toBe('0002');
+    expect(o.composicao).toMatchObject({ tabela_cents: 1000, financeiro_cents: 0, desconto_cents: 120, desconto_pct: 12, acrescimo_cents: 0 });
+    expect(Order.safeParse(o).success).toBe(true);
+  });
+  it('RN-VEN-50: sem retrato da filial, branch_code é null; colunas nulas derivam e o Total fecha', () => {
+    const o = paraOrder(linha(), {}, 'gerente');
+    expect(o.branch_code).toBeNull();
+    const c = o.composicao!;
+    expect(c.tabela_cents + c.financeiro_cents - c.desconto_cents + c.acrescimo_cents).toBe(880);
+  });
+  it('RN-VEN-50: o Order antigo (sem os três campos) continua válido e acréscimo acima de 100% é aceito', () => {
+    expect(Order.safeParse(antigo(paraOrder(linha(), {}, 'gerente'))).success).toBe(true);
+    const o = paraOrder(linha(), {}, 'gerente');
+    expect(Order.safeParse({ ...o, composicao: { ...o.composicao!, acrescimo_pct: 250 } }).success).toBe(true);
+  });
+});
+

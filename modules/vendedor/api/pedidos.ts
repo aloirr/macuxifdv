@@ -35,7 +35,8 @@ import {
 import { decidirAprovacao, type DecisaoAprovador, maiorNivel, niveisDosParametros, politicaDosParametros, situacaoDoOrcamento, enviadoAoErp, statusDoContrato, verificarCancelamento, type NivelAprovacao } from '../domain';
 import { ORDER_STATUSES, type OrderStatus } from '../domain/order';
 import { payloadAprovado } from './aprovado-erp';
-import { aprovacoesComNomes, comNomesDosDecisores, gravarAprovacoes, gravarDecisoes, lerAprovacoes, nomesDosDecisores } from './aprovacoes';
+import { aprovacoesComNomes, comNomesDosDecisores, gravarAprovacoes, gravarDecisoes, lerAprovacoes } from './aprovacoes';
+import type { LinhaAprovacao } from './aprovacoes';
 import { paraDetalhe, paraOrder, qtd, type LinhaEvento, type LinhaItem, type LinhaNotaDevolucao, type LinhaNotaFaturamento, type LinhaPedido } from './mapeamento';
 import { preVenda, type DocumentoPreVenda } from './pre-venda';
 import { DEVOLUCAO_LIGADA, FATURAMENTO_LIGADO } from './retorno-erp';
@@ -75,7 +76,9 @@ const NAO_ENCONTRADO = ['PEDIDO_NAO_ENCONTRADO', 'Pedido não encontrado.'] as c
 const COLUNAS_FATURAMENTO = `${COLUNA_DEVOLVIDO}, p.total_faturado_cents::float8 as faturado_cents, fat.notas as notas_faturamento, fat.ultima as ultima_nota_numero`;
 const COLUNAS_BASE = `p.id, p.numero, p.vendedor_id, p.autor_id, p.vendedor_nome, p.cliente_id, p.cliente_nome, p.cliente_resumo, p.tabela_preco_id,
   p.condicao_pagamento, p.condicao_pagamento_descricao, p.status, p.desconto_pct::float8 as desconto_pct,
-  p.total_tabela_cents::float8 as total_tabela_cents, p.total_cents::float8 as total_cents, p.nivel_aprovacao, p.motivos_aprovacao,
+  p.total_tabela_cents::float8 as total_tabela_cents, p.total_cents::float8 as total_cents,
+  p.total_tabela_cheia_cents::float8 as total_tabela_cheia_cents, p.desconto_total_cents::float8 as desconto_total_cents, p.acrescimo_total_cents::float8 as acrescimo_total_cents,
+  p.nivel_aprovacao, p.motivos_aprovacao,
   p.motivo_rejeicao, p.observacao, p.numero_erp, ${ts('criado_no_aparelho_em')}, ${ts('recebido_em')}, ${ts('created_at')}, ${ts('updated_at')},
   coalesce(x.itens, 0) as itens, coalesce(x.unidades, 0) as unidades,
   p.acrescimo_pct::float8 as acrescimo_pct, p.desconto_efetivo_pct::float8 as desconto_efetivo_pct, p.frete_modalidade, p.transportadora_nome,
@@ -87,6 +90,26 @@ const COLUNAS_BASE = `p.id, p.numero, p.vendedor_id, p.autor_id, p.vendedor_nome
 const COLUNAS = `${COLUNAS_BASE}${FATURAMENTO_LIGADO ? COLUNAS_FATURAMENTO : ''}`;
 const JUNCAO_ITENS = `left join lateral (select count(*)::int as itens, coalesce(sum(i.quantidade), 0) as unidades
     from vendedor.pedido_item i where i.tenant_id = p.tenant_id and i.pedido_id = p.id and i.deleted_at is null) x on true`;
+
+/** Nomes dos decisores e Código ERP dos vendedores da página numa só `core.cadastro_resumo@1`; indisponível = nomes vazios e `codigos` nulo. */
+async function cadastroDaPagina(tx: TransacaoTenant, aprovacoes: readonly LinhaAprovacao[], vendedorIds: readonly string[]): Promise<{ nomes: Map<string, string>; codigos: Map<string, string | null> | null }> {
+  const decisores = aprovacoes.map((l) => l.decidida_por).filter((x): x is string => !!x);
+  const ids = [...new Set([...decisores, ...vendedorIds])];
+  const nomes = new Map<string, string>();
+  if (ids.length === 0) return { nomes, codigos: new Map() };
+  try {
+    const { usuarios } = await tx.consultar(CONSULTA_CADASTRO_RESUMO, { cliente_ids: [], produto_ids: [], usuario_ids: ids });
+    const codigos = new Map<string, string | null>();
+    for (const u of usuarios) {
+      nomes.set(u.id, u.nome);
+      codigos.set(u.id, u.external_id && u.external_id.trim() !== '' ? u.external_id : null);
+    }
+    return { nomes, codigos };
+  } catch (e) {
+    if (!ehConsultaIndisponivel(e)) throw e;
+    return { nomes, codigos: null };
+  }
+}
 
 function codificarCursor(createdAt: string, id: string): string {
   return Buffer.from(`${createdAt}|${id}`, 'utf8').toString('base64url');
@@ -227,9 +250,14 @@ export const rotaListarPedidos: RotaModulo = {
       const ultimo = pagina[pagina.length - 1];
       const docs = await preVenda().lerDocumentos(db, pagina.map((l) => l.id), fuso);
       const aprovacoes = await lerAprovacoes(db, pagina.filter((l) => l.status === 'pending_approval' || l.status === 'approved' || l.status === 'rejected' || l.status === 'cancelled').map((l) => l.id));
-      const nomes = await nomesDosDecisores(tx, [...aprovacoes.values()].flat());
+      // uma consulta ao Core por página: nomes dos decisores e Código ERP dos vendedores (RN-VEN-50); Core fora = sem `seller_code`
+      const { nomes, codigos } = await cadastroDaPagina(tx, [...aprovacoes.values()].flat(), pagina.map((l) => l.vendedor_id));
       return {
-        itens: pagina.map((l) => ({ ...paraOrder(l, ctx.parametros(), ctx.usuario.perfil, comNomesDosDecisores(aprovacoes.get(l.id) ?? [], nomes)), ...camposPreVenda(docs.get(l.id), l.status) })),
+        itens: pagina.map((l) => ({
+          ...paraOrder(l, ctx.parametros(), ctx.usuario.perfil, comNomesDosDecisores(aprovacoes.get(l.id) ?? [], nomes)),
+          ...(codigos ? { seller_code: codigos.get(l.vendedor_id) ?? null } : {}),
+          ...camposPreVenda(docs.get(l.id), l.status),
+        })),
         proximo_cursor: rows.length > limite && ultimo ? codificarCursor(ultimo.created_at, ultimo.id) : null,
         ...(total_filtro ? { total_filtro } : {}),
       };
