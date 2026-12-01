@@ -55,3 +55,29 @@
 - Quando o modulo-vendedor entregar, conferir:
   - `git grep -n "cancelamento_erp@1\|CONSULTA_CANCELAMENTO_ERP" -- 'modules/vendedor/api/*.db.test.ts'` dá 7 ramos, um por arquivo;
   - `cancelamento-erp-simulado.ts` não existe mais.
+
+## Reteste (01/12/2026, Manaus) · `nuvem/T-0224-modulo-vendedor-pre-venda-mock` @ 641b800caad653791ca4c8cdf0d6e28f937dc21f
+- **Resultado:** **NÃO LIBERADO.** RD-4057, RD-4058 e RD-4059 corrigidos. Um achado novo, baixo, em código de teste (RD-4061): 1 linha a juntar.
+- **Diff contra `origin/main`:** 4 arquivos, 8 linhas a mais e 2 a menos (`pedido-em-nome`, `prazo-percentual`, `pre-venda` e `quantidade-fracionaria.db.test.ts`). `novo-pedido`, `parametros-regras-pedido` e `pedido` ficaram iguais ao `main`.
+
+| Achado | Status | Evidência |
+|---|---|---|
+| RD-4057 | corrigido | `git grep "CONSULTA_CANCELAMENTO_ERP\|cancelamento_erp@1" -- 'modules/vendedor/api/*.db.test.ts'` dá 1 ramo por arquivo nos 7 (`novo-pedido:113`, `parametros-regras-pedido:98`, `pedido:111`, `pedido-em-nome:74`, `prazo-percentual:67`, `pre-venda:103`, `quantidade-fracionaria:77`), todos `if (def.nome === CONSULTA_CANCELAMENTO_ERP.nome) return { aceita: false };`. |
+| RD-4058 | corrigido | `cancelamento-erp-simulado.ts` não existe no branch, e não sobrou nenhum `NOME_CANCELAMENTO_ERP` ou `RESPOSTA_CANCELAMENTO_ERP_RECUSADO`. Em `prazo-percentual` e `quantidade-fracionaria`, o diff só troca o literal pelo contrato. |
+| RD-4059 | corrigido | Saiu o docblock e o comentário "T-0224: …" nos 5 arquivos. Os 4 ramos novos ficaram sem comentário, o que é menos texto que o proposto. Os 3 que já existiam mantêm o comentário antigo. |
+
+### RD-4061 · código (teste) · baixa · modulo-vendedor
+- **Onde:** `modules/vendedor/api/pre-venda.db.test.ts:16` e `:19`.
+- **O que se repete:** o mesmo módulo é importado 2 vezes, por 2 caminhos:
+  - `import { PedidoRetornoErpEvento as RetornoErpConsumido } from '../../integracao/contracts';`, que já existia;
+  - `import { CONSULTA_CANCELAMENTO_ERP } from '@macuxi/integracao/contracts';`, que é novo.
+
+  `@macuxi/integracao/contracts` aponta para `modules/integracao/contracts/index.ts`, o mesmo arquivo do caminho relativo.
+- **Impacto:** manutenção. Dois imports de um módulo só.
+- **Proposta:** juntar numa linha com o nome do pacote, como nos outros 6 arquivos e em `sync.ts` e `pedidos.ts`:
+  - antes: as linhas 16 e 19;
+  - depois: `import { CONSULTA_CANCELAMENTO_ERP, PedidoRetornoErpEvento as RetornoErpConsumido } from '@macuxi/integracao/contracts';`
+- **Segura o lote?** Sim. A exceção de R-20261111-190159 vale só para comentário ou título de teste, e aqui é uma linha de código.
+
+### Próximo reteste
+- `git show <SHA>:modules/vendedor/api/pre-venda.db.test.ts | grep -c "integracao/contracts"` dá 1.
