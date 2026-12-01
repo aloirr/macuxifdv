@@ -35,6 +35,9 @@ que é a fonte da verdade (aqui não se repete a tabela). Este guia só diz qual
   seção · `KpiCard` valor · `CLASSE_CAMPO`/`CLASSE_CAMPO_BASE` campo · `Button` botão · `td`/`tdNum` célula ·
   `th`/`thNum` cabeçalho de tabela · `Badge` chip · `CampoFormulario` rótulo de campo. As pilhas ficam em `--font-sans` e
   `--font-mono` do `apps/web/app/globals.css` (o kit não usa `font-display`).
+- **Campo de data, mês e hora (web, T-0224):** `CLASSE_CAMPO_DATA`, dentro do `CLASSE_CAMPO_BASE`, faz o campo encolher até
+  a caixa (nunca passa da borda no Safari do iPhone) e alinha a data à esquerda, na altura dos outros campos. No celular
+  (até 640 px), o filtro de data da `FilterBar`, do kit ou cru, ocupa a linha inteira. Teste: `campo-data.test.ts`.
 - O teste `packages/ui/src/mobile/fonte-sistema.test.ts` segura a regra no kit (só tamanhos da escala, nada em 800/900, sem
   família de fonte).
 
