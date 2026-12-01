@@ -77,7 +77,7 @@ describe('RN-CAT-23: galeria na ficha do aparelho', () => {
     expect(galeriaDoPedido(p)).not.toBeNull();
     expect(pedidoDoVisor([null, 'file:///b'], 0)).toBeNull();
   });
-  it('RN-CAT-23: ao tocar, só a foto tocada é baixada; as outras entram na passagem sem baixar (https) ou saem (relativa)', async () => {
+  it('RN-CAT-23: ao tocar, só a foto tocada é resolvida; as outras entram sem baixar (https ou /v1/arquivos/<id> da foto inteira)', async () => {
     const fotos = fotosDaLinha(u(9), linha({ fotos: [foto(1), foto(2), foto(3)] }));
     fotos[1]!.inteira = { ...fotos[1]!.inteira!, url: 'https://cdn.exemplo/2.jpg' };
     const chamadas: string[] = [];
@@ -86,9 +86,17 @@ describe('RN-CAT-23: galeria na ficha do aparelho', () => {
       return 'file:///3';
     });
     expect(chamadas).toEqual([fotos[2]!.chave]);
-    expect(e).toEqual([null, 'https://cdn.exemplo/2.jpg', 'file:///3']);
+    expect(e).toEqual([`/v1/arquivos/${u(1)}`, 'https://cdn.exemplo/2.jpg', 'file:///3']);
+    expect(e.join()).not.toContain('/miniatura');
     const p = pedidoDoVisor(e, 2)!;
-    expect(p.galeria).toEqual({ uris: ['https://cdn.exemplo/2.jpg', 'file:///3'], indice: 1 });
+    expect(p.galeria).toEqual({ uris: e, indice: 2 });
+    expect(p.galeria!.uris[p.galeria!.indice]).toBe(p.uri);
     expect(galeriaDoPedido(p)).not.toBeNull();
+  });
+  it('RN-CAT-23: galeria só com fotos relativas (BKO) chega inteira ao visor, só a tocada resolvida', async () => {
+    const fotos = fotosDaLinha(u(9), linha({ fotos: [foto(1), foto(2), foto(3), foto(4)] }));
+    const e = await enderecosParaVisor(fotos, 0, async () => 'file:///1');
+    expect(e).toEqual(['file:///1', `/v1/arquivos/${u(2)}`, `/v1/arquivos/${u(3)}`, `/v1/arquivos/${u(4)}`]);
+    expect(pedidoDoVisor(e, 0)!.galeria!.uris).toHaveLength(4);
   });
 });
