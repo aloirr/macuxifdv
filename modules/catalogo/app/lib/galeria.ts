@@ -68,3 +68,14 @@ export function pedidoDoVisor(enderecos: ReadonlyArray<string | null>, tocada: n
   });
   return uris.length >= 2 ? { uri, galeria: { uris, indice } } : { uri };
 }
+
+/**
+ * Endereços para o visor ao tocar (RN-CAT-23; desenho §6.2, nunca em lote): só a foto TOCADA passa pelo `resolver` (a que pode
+ * baixar). As outras entram sem baixar nada, com a melhor uri que já existe (https da foto inteira, senão da miniatura); a que só
+ * tem url relativa não tem como abrir sem baixar e sai da passagem (`null`, o `pedidoDoVisor` tira e acerta o índice).
+ */
+export async function enderecosParaVisor(fotos: readonly FotoDaFicha[], tocada: number, resolver: (f: FotoDaFicha) => Promise<string | null>): Promise<Array<string | null>> {
+  const semBaixar = (f: FotoDaFicha): string | null => [f.inteira?.url, f.miniatura.url].find((u) => !!u && /^https?:\/\//i.test(u)) ?? null;
+  const aTocada = fotos[tocada] ? await resolver(fotos[tocada]) : null;
+  return fotos.map((f, i) => (i === tocada ? aTocada : semBaixar(f)));
+}

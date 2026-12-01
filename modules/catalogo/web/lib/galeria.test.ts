@@ -3,6 +3,7 @@ import { BYTES_MAX_ENVIO_FOTO_PRODUTO, FOTOS_PRODUTO_MAX } from '../../contracts
 import { abasDoProduto, janelaProdutoAlterada } from './janela-produto';
 import {
   acaoTecladoFoto,
+  enviarFotoNova,
   anuncioDaFoto,
   conferirEscolha,
   controlesDoAmpliar,
@@ -96,5 +97,30 @@ describe('RN-CAT-23: galeria do produto no BKO', () => {
   it('RN-CAT-23: o endereço da foto no BKO sai sem o /v1', () => {
     expect(semV1('/v1/arquivos/x/miniatura')).toBe('/arquivos/x/miniatura');
     expect(semV1('https://cdn/x.jpg')).toBe('https://cdn/x.jpg');
+  });
+});
+
+describe('RN-CAT-23: envio da foto nova', () => {
+  it('RN-CAT-23: se os bytes falham depois de criar a mídia, a mídia é apagada e o erro do envio segue', async () => {
+    const passos: string[] = [];
+    await expect(
+      enviarFotoNova({
+        criar: async () => void passos.push('criar'),
+        enviarBytes: async () => {
+          passos.push('bytes');
+          throw new Error('Foto acima de 2 MB');
+        },
+        apagar: async () => void passos.push('apagar'),
+      }),
+    ).rejects.toThrow('Foto acima de 2 MB');
+    expect(passos).toEqual(['criar', 'bytes', 'apagar']);
+  });
+  it('RN-CAT-23: com os bytes enviados não apaga nada; se criar falha, nem envia', async () => {
+    const passos: string[] = [];
+    await enviarFotoNova({ criar: async () => void passos.push('criar'), enviarBytes: async () => void passos.push('bytes'), apagar: async () => void passos.push('apagar') });
+    expect(passos).toEqual(['criar', 'bytes']);
+    const outros: string[] = [];
+    await expect(enviarFotoNova({ criar: async () => Promise.reject(new Error('x')), enviarBytes: async () => void outros.push('bytes'), apagar: async () => void outros.push('apagar') })).rejects.toThrow('x');
+    expect(outros).toEqual([]);
   });
 });
