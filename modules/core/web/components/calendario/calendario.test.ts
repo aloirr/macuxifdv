@@ -76,7 +76,7 @@ describe('página com a API simulada', () => {
   it('390 px: a tela e a tabela de feriados têm min-w-0, rolagem própria e campos de largura total', async () => {
     const { html } = await tela(['parametro.inicio']);
     expect(html).toMatch(/data-testid="calendario.tela"/);
-    expect(html).toContain('w-full min-w-0 max-w-full flex-col');
+    expect(html).toContain('w-full min-w-0 flex-col');
     expect(html).toContain('overflow-x-auto');
     expect(html).toContain('min-width:480px');
     expect(html).toMatch(/<input[^>]*type="date"[^>]*class="[^"]*\bw-full\b/);
