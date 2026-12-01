@@ -47,18 +47,44 @@ export function PageHeader({
   );
 }
 
+/**
+ * Barra de filtros. No celular (até 640 px), o filtro de data (`label` com `input` de data, mês ou hora, cru ou do kit)
+ * ocupa a linha inteira e o campo a largura do rótulo (T-0224, item 3).
+ */
+export const CLASSE_BARRA_FILTROS = cx(
+  'flex flex-wrap items-end gap-2.5',
+  'max-sm:[&>label:has(>input:is([type=date],[type=month],[type=time],[type=datetime-local]))]:w-full',
+  'max-sm:[&>label>input:is([type=date],[type=month],[type=time],[type=datetime-local])]:w-full',
+);
+
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-end gap-2.5">{children}</div>;
+  return <div className={CLASSE_BARRA_FILTROS}>{children}</div>;
 }
 
 /**
  * Traço, cor, texto e foco de todo campo do kit (filtros, busca e formulário; RD-0368). Cada campo só acrescenta a altura,
  * a largura e o respiro.
  */
+/**
+ * Campo de data, mês e hora (T-0224, item 3): nunca passa da borda. O Safari do iPhone dá ao campo uma largura mínima
+ * própria e centraliza a data; aqui ele encolhe até a caixa (`min-w-0`, `max-w-full`), perde o visual nativo só no iOS e
+ * alinha a data à esquerda, na altura dos outros campos. Os seletores pegam só esses tipos, então vale em todo campo do kit.
+ */
+export const CLASSE_CAMPO_DATA = cx(
+  '[&:is([type=date],[type=month],[type=time],[type=datetime-local])]:min-w-0',
+  '[&:is([type=date],[type=month],[type=time],[type=datetime-local])]:max-w-full',
+  'supports-[-webkit-touch-callout:none]:[&:is([type=date],[type=month],[type=time],[type=datetime-local])]:appearance-none',
+  '[&::-webkit-date-and-time-value]:min-h-[1.5em] [&::-webkit-date-and-time-value]:text-left',
+);
+
 export const CLASSE_CAMPO_BASE = cx(
   'rounded-[10px] border border-field bg-surface text-[15px] text-ink placeholder:text-ink-2 disabled:opacity-60',
   CLASSES_DESTAQUE.foco,
+  CLASSE_CAMPO_DATA,
 );
+
+/** Tipos de `input` de data e hora: o filtro desses tipos ocupa a linha inteira no celular. */
+export const TIPOS_CAMPO_DATA: ReadonlySet<string> = new Set(['date', 'month', 'time', 'datetime-local']);
 
 export function SelectField({ label, children, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
   return (
@@ -76,11 +102,12 @@ export function SelectField({ label, children, className, ...rest }: SelectHTMLA
 
 /** Campo de texto dos filtros, na mesma altura e no mesmo traço do `SelectField` (revisão do BKO §P4). */
 export function TextField({ label, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const data = rest.type !== undefined && TIPOS_CAMPO_DATA.has(rest.type);
   return (
-    <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
+    <label className={cx('flex min-w-0 flex-col gap-[3px] text-[12px] font-semibold text-ink-2', data && 'max-sm:w-full')}>
       {label}
       <input
-        className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
+        className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', data && 'max-sm:w-full', className)}
         {...rest}
       />
     </label>
