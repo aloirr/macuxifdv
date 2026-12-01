@@ -2,7 +2,7 @@
  * Item 19 do teste de campo do Campo v1.0.16 (desenho `docs/desenho/v1017-campo-versao-e-marca.md` §2): `GET /v1/app/versao`
  * pública, lida da configuração do servidor (`APP_<CAMPO|GESTAO>_VERSAO` e `_PUBLICADA_EM`). T-0190 (RN-CORE-67, ADR 0065):
  * `contrato=2` responde `AppVersaoPublicadaV2Schema` sem `apk_url`; sem `contrato` (apps v1.0.17 e v1.0.18) responde o
- * `AppVersaoPublicadaSchema` antigo com `apk_url` na página de orientação, nunca no APK. Dados fictícios.
+ * `AppVersaoPublicadaSchema` antigo com `apk_url` = link fixo da variante (T-0219, ADR 0086). Dados fictícios.
  */
 import {
   AppVersaoPublicadaSchema,
@@ -23,6 +23,7 @@ import {
   type PacotePublicado,
   type RotaModulo,
   type ServicoPacotes,
+  URL_API_PUBLICA_PADRAO,
 } from '@macuxi/platform-sdk';
 import type { HTTPMethods } from 'fastify';
 import { describe, expect, it } from 'vitest';
@@ -33,7 +34,6 @@ import {
   criarFonteVersoesApp,
   ROTAS_LIBERADAS_APP_DESATUALIZADO,
   rotaLiberadaAoAppDesatualizado,
-  URL_API_PUBLICA_PADRAO,
   urlApiPublicaDoAmbiente,
   versoesAppDoAmbiente,
 } from '../src/app-versao';
@@ -82,43 +82,30 @@ describe('GET /v1/app/versao', () => {
     expect(r.body).not.toContain('apk');
   });
 
-  it('app v1.0.17/v1.0.18 (sem contrato): contrato antigo válido, versão nova e apk_url na página de orientação, nunca no APK (RN-CORE-67)', async () => {
-    const app = createApp(opcoesDeTeste(undefined, { versoesApp: versoesAppDoAmbiente({ APP_CAMPO_VERSAO: '1.0.19' }) }));
+  it('app v1.0.17/v1.0.18 (sem contrato): contrato antigo válido, versão nova e apk_url = link fixo da variante (T-0219, ADR 0086)', async () => {
+    const app = createApp(opcoesDeTeste(undefined, { versoesApp: versoesAppDoAmbiente({ APP_CAMPO_VERSAO: '1.0.19', APP_GESTAO_VERSAO: '1.0.19' }) }));
     const r = await app.inject({ method: 'GET', url: '/v1/app/versao?variante=campo' });
     expect(r.statusCode, r.body).toBe(200);
     expect(r.headers['cache-control']).toBe(CACHE_APP_VERSAO);
     // o app antigo valida com o AppVersaoPublicadaSchema (estrito, apk_url https obrigatório) e compara com haVersaoNova
     const v = AppVersaoPublicadaSchema.parse(r.json());
-    expect(v).toEqual({
-      variante: 'campo',
-      versao: '1.0.19',
-      publicada_em: null,
-      apk_url: `${URL_API_PUBLICA_PADRAO}/v1/app/atualizar?variante=campo`,
-    });
+    expect(v).toEqual({ variante: 'campo', versao: '1.0.19', publicada_em: null, apk_url: `${URL_API_PUBLICA_PADRAO}/v1/apps/baixar/campo` });
     expect(haVersaoNova('1.0.18', v.versao)).toBe(true);
-    expect(v.apk_url).not.toMatch(/\.apk\b/);
-
-    // o "Atualizar para 1.0.19" abre esta página: orienta a pedir o link, sem link nem arquivo
-    const p = await app.inject({ method: 'GET', url: new URL(v.apk_url).pathname + new URL(v.apk_url).search });
-    expect(p.statusCode).toBe(200);
-    expect(p.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(p.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'");
-    expect(p.body).toContain('<h1>Macuxi Campo 1.0.19</h1>');
-    expect(p.body).toContain('Peça o link de download ao gestor ou ao administrador da empresa.');
-    expect(p.body).not.toMatch(/href|\.apk|pacotes\//);
+    const g = AppVersaoPublicadaSchema.parse((await app.inject({ method: 'GET', url: '/v1/app/versao?variante=gestao' })).json());
+    expect(g.apk_url).toBe(`${URL_API_PUBLICA_PADRAO}/v1/apps/baixar/gestao`);
   });
 
-  it('a base do apk_url antigo vem da opção (MACUXI_API_URL_PUBLICA)', async () => {
-    const app = createApp(opcoesDeTeste(undefined, { versoesApp: versoesAppDoAmbiente(ENV), urlApiPublica: 'https://api.exemplo.com' }));
+  it('a base do apk_url antigo vem da opção (MACUXI_API_URL_PUBLICA); o destino configurado (PS3) não muda o link', async () => {
+    const loja = 'https://play.google.com/store/apps/details?id=br.com.macuxi.campo';
+    const app = createApp(opcoesDeTeste(undefined, { versoesApp: versoesAppDoAmbiente(ENV), urlApiPublica: 'https://api.exemplo.com', destinosApp: { campo: loja } }));
     const r = await app.inject({ method: 'GET', url: '/v1/app/versao?variante=campo' });
-    expect(r.json().apk_url).toBe('https://api.exemplo.com/v1/app/atualizar?variante=campo');
+    expect(r.json().apk_url).toBe('https://api.exemplo.com/v1/apps/baixar/campo');
   });
 
-  it('página de orientação: Gestão sem versão publicada mostra só o nome; variante inválida = 400', async () => {
-    const p = await montar().inject({ method: 'GET', url: '/v1/app/atualizar?variante=gestao' });
-    expect(p.statusCode).toBe(200);
-    expect(p.body).toContain('<h1>Macuxi Gestão</h1>');
-    expect((await montar().inject({ method: 'GET', url: '/v1/app/atualizar?variante=web' })).statusCode).toBe(400);
+  it('T-0219: a página de orientação /v1/app/atualizar saiu (404 de rota)', async () => {
+    const p = await montar().inject({ method: 'GET', url: '/v1/app/atualizar?variante=campo' });
+    expect(p.statusCode).toBe(404);
+    expect(ROTAS_LIBERADAS_APP_DESATUALIZADO.some((x) => x.url === '/v1/app/atualizar')).toBe(false);
   });
 
   it('variante sem versão configurada = 404 SEM_VERSAO; sem configuração nenhuma também', async () => {

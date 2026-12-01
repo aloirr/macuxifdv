@@ -24,10 +24,13 @@
  * migração 0072). O backup só roda com `MACUXI_ARQUIVOS_DRIVER=s3` e `MACUXI_BACKUP_EMPRESA_CHAVE` (32 bytes, base64 ou hex).
  * T-0118: os dois pools esperam no máximo `MACUXI_API_POOL_ESPERA_MS` (padrão 10 s) por uma conexão livre; vencida, a rota
  * responde 503 `BANCO_OCUPADO` com `Retry-After` em vez de ficar na fila sem prazo (`banco.ts`, `esperaDoPoolMs`).
+ * T-0219 (ADR 0086, PS3): `MACUXI_APP_DESTINO_CAMPO` e `MACUXI_APP_DESTINO_GESTAO` (na VM, do `/opt/macuxi/app-destino.env`):
+ * destino do link fixo de cada app, `apk` (padrão, ausente ou vazio) ou a página da app na Play Store; inválido = não sobe.
  */
 import { lerConfigApp, urlApp, urlPortal } from '@macuxi/db';
 import pg from 'pg';
 import { createApp } from './app';
+import { destinosAppDoAmbiente } from './app-versao';
 import { lerArmazenamentoDoAmbiente } from './armazenamento-s3';
 import { geocodificadorDoAmbiente } from '@macuxi/platform-sdk/geocodificador-nominatim';
 import { lerPacotesDoAmbiente } from './pacotes';
@@ -45,10 +48,12 @@ if (!segredoJwt.ok && segredoJwt.fatal) {
 let arquivos: ReturnType<typeof lerArmazenamentoDoAmbiente>;
 let pacotes: ReturnType<typeof lerPacotesDoAmbiente>;
 let geocodificador: ReturnType<typeof geocodificadorDoAmbiente>;
+let destinosApp: ReturnType<typeof destinosAppDoAmbiente>;
 try {
   arquivos = lerArmazenamentoDoAmbiente(process.env);
   pacotes = lerPacotesDoAmbiente(process.env); // T-0098: variáveis conferidas na subida (falha fechada)
   geocodificador = geocodificadorDoAmbiente(process.env); // T-0191: MACUXI_NOMINATIM_URL (padrão: Nominatim público)
+  destinosApp = destinosAppDoAmbiente(process.env); // T-0219 (PS3): destino do link fixo de cada app (falha fechada)
 } catch (e) {
   console.error(`[api] ${e instanceof Error ? e.message : String(e)}`);
   process.exit(1);
@@ -87,6 +92,7 @@ const app = createApp({
   envioUrlAssinada: process.env.MACUXI_ENVIO_URL_ASSINADA === '1',
   email: (log) => criarServicoEmailDaConfig(configEmail, log),
   pacotes: (log) => pacotes.criar(log),
+  destinosApp,
   geocodificador: (log) => geocodificador.criar(log),
   trustProxy: lerTrustProxy(process.env),
   // T-0117 (ADR 0038): cookie do token de renovação do BKO (Secure fora do PC)
