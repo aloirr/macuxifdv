@@ -91,6 +91,17 @@ export function criarRepositorioEmMemoria(): FabricaRepositorio & { limpar(): vo
         // a linha do pull repete o arquivado_em: as versões publicadas mudam junto para descer ao aparelho
         for (const v of versoesDe(id)) if (v.dado.status === 'publicada') v.updated_at = carimbo(d, agora);
       },
+      async reativar(id, agora) {
+        const q = d.questionarios.get(id);
+        if (!q || q.dado.arquivado_em === null) return;
+        q.dado = { ...q.dado, arquivado_em: null };
+        q.updated_at = carimbo(d, agora);
+        for (const v of versoesDe(id)) if (v.dado.status === 'publicada') v.updated_at = carimbo(d, agora);
+      },
+      async excluir(id) {
+        d.questionarios.delete(id);
+        for (const v of versoesDe(id)) d.versoes.delete(v.dado.id);
+      },
       async contarRespostas(qid) {
         return contar(qid);
       },
