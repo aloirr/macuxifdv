@@ -30,8 +30,10 @@ Regras da opção B:
    e-mail também exista em `core.usuario` (a ADR 0078 deixa o super-admin fora da unicidade). O time Macuxi usa outro e-mail para
    testar como cliente. Sem tela de escolha "Plataforma ou Empresa".
 2. **Escolha de empresa**: o usuário do tenant tem uma empresa só (ADR 0078 D1), então não escolhe. O super-admin não tem empresa
-   própria: escolhe em **Plataforma › Empresas** (EQ1-C), com a empresa no caminho. O `/config/escolher-empresa` caduca (redireciona
-   para `/login`).
+   própria: escolhe em Plataforma › Empresas ou no seletor da página de tenant no menu Plataforma; nunca vê dado de tenant sem
+   empresa escolhida (EQ1-C). Onde fica cada escolha na tela: [simulação T-0226](../design/simulacoes/T-0226/README.md), decisões 2
+   e 4. Regra técnica: toda rota de tenant chamada pelo super-admin leva a empresa na requisição e a API a confere; sem ela, 422.
+   O `/config/escolher-empresa` caduca (redireciona para `/login`).
 3. **Admin do cliente**: entra pelo `/login` e vai ao BKO com a sessão do tenant. As três telas que hoje ele só tem no portal
    (`/config/empresa/{dados,licencas,integracao}`) passam a **páginas do BKO** dos módulos (core: Dados cadastrais e Licenças;
    integracao: Integração), como o `ClienteVaiAoBko` já previa (T-0214). Até elas existirem, **transitório**: a resposta do
@@ -101,7 +103,7 @@ merge, num PR de docs depois deste:
 - **PE1 → SIM (decidida pelo dono do produto, 01/12 ~07h50)**: login único em `/login`; `/config/entrar` sai. A frase "sessões
   separadas, sem ADR nova" passa a "sessões separadas, um login (Emenda 2 da ADR 0031)".
 - **EQ1-A, tabela de rotas**: o prefixo passa de `/config/*` para `/plataforma/*` (o motivo "CSP pelo caminho" vale para
-  `/plataforma/*`); `/config/escolher-empresa` sai (§1.3); `/config/entrar` → `/login`; `/config` (raiz) → `/plataforma/empresas`.
+  `/plataforma/*`); `/config/escolher-empresa` sai (§1.2); `/config/entrar` → `/login`; `/config` (raiz) → `/plataforma/empresas`.
 - **EQ1-A, `ClienteVaiAoBko`**: o admin do cliente não entra mais no portal; as três telas vão ao BKO (§1.3).
 - **EQ1-B, tabela**: a linha "Admin do cliente no portal (transitório)" vale só até o fim do transitório (§1.3).
 - **EQ1-F, testes de permissão**: "digitando `/config/*` com a sessão do BKO na aba (vai ao `/config/entrar`)" passa a
