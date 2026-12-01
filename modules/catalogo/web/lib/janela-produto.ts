@@ -33,9 +33,9 @@ export function acoesDoProduto(p: { is_campaign: boolean }, permissoes: { podeCo
 
 export const ROTULO_DO_PRODUTO: Record<AcaoDoProduto, string> = { editar: 'Editar', ver: 'Ver', destacar: 'Destacar', 'tirar-destaque': 'Tirar destaque' };
 
-/** Há alteração não salva em alguma seção da janela (ficha ou cadastro do catálogo). */
-export function janelaProdutoAlterada(secoes: { ficha: boolean; cadastro: boolean }): boolean {
-  return secoes.ficha || secoes.cadastro;
+/** Há alteração não salva em alguma seção da janela (ficha, cadastro do catálogo ou galeria de fotos). */
+export function janelaProdutoAlterada(secoes: { ficha: boolean; cadastro: boolean; fotos?: boolean }): boolean {
+  return secoes.ficha || secoes.cadastro || secoes.fotos === true;
 }
 
 /** Retrato do formulário na hora em que ele carrega; `formAlterado` compara com o que a pessoa tem agora. */

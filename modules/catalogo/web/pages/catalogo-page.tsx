@@ -14,6 +14,7 @@ import { Abas, Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, CLASSE_CAMPO_B
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { FichaProduto, ListaMarcasConcorrentes, RespostaHierarquia, ListaSinonimos, ListaTermosSemResultado, PaginaVitrine, type ItemVitrine, type Sinonimo } from '../../contracts';
+import { SecaoFotos, type SecaoDeFotos } from './galeria-produto';
 import { useAcoesExportacao, useDadosExportacao } from '../exportacao/exportacao-catalogo';
 import { linhasEstoquePorFilial } from '../lib/estoque-filial';
 import { caminhoDoProduto, escopoDoNivel } from '../exportacao/layout';
@@ -291,11 +292,12 @@ function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos:
   const item = ficha.data?.product;
   const conteudo = useRef<SecaoEditor>(null);
   const cadastro = useRef<SecaoEditor>(null);
+  const fotos = useRef<SecaoDeFotos>(null);
   const [salvando, setSalvando] = useState(false);
   const [aba, setAba] = useState<AbaProduto>(podeConteudo ? 'ficha' : 'aplicacao');
-  const [sujo, setSujo] = useState({ ficha: false, cadastro: false });
+  const [sujo, setSujo] = useState({ ficha: false, cadastro: false, fotos: false });
   const salvarTudo = async () => {
-    const secoes = [conteudo.current, cadastro.current].filter((s): s is SecaoEditor => s !== null);
+    const secoes = [conteudo.current, cadastro.current, fotos.current].filter((s): s is SecaoEditor => s !== null);
     const validas = secoes.map((s) => s.validar());
     if (validas.some((v) => !v)) return;
     setSalvando(true);
@@ -309,6 +311,8 @@ function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos:
   };
   const aoAlterarFicha = useCallback((v: boolean) => setSujo((s) => (s.ficha === v ? s : { ...s, ficha: v })), []);
   const aoAlterarCadastro = useCallback((v: boolean) => setSujo((s) => (s.cadastro === v ? s : { ...s, cadastro: v })), []);
+  const aoAlterarFotos = useCallback((v: boolean) => setSujo((s) => (s.fotos === v ? s : { ...s, fotos: v })), []);
+  const primeiraAba = abasDoProduto(podeConteudo)[0]?.id;
   const codigo = item ? <span className="font-mono">{item.erp_code}</span> : null;
   return (
     <JanelaCadastro<AbaProduto>
@@ -329,6 +333,10 @@ function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos:
       {!item && !ficha.isError && <LoadingBlock label="Carregando o produto…" />}
       {item && (
         <>
+          {/* RN-CAT-23: a galeria é a 1ª seção da janela (na 1ª aba de cada perfil); fica montada para guardar o que a pessoa mexeu ao trocar de aba */}
+          <div hidden={aba !== primeiraAba} className="mb-4">
+            <SecaoFotos ref={fotos} key={`f${item.id}`} produtoId={item.id} podeEditar={podeConteudo} aoAlterar={aoAlterarFotos} />
+          </div>
           {podeConteudo && <EditorConteudo ref={conteudo} key={`c${item.id}`} item={item} aba={aba} aoAlterar={aoAlterarFicha} />}
           <EditorCadastroCatalogo ref={cadastro} key={`k${item.id}`} item={item} aba={aba} produtos={todos} somenteLeitura={!podeConteudo} aoAlterar={aoAlterarCadastro} />
         </>
