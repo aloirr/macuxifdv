@@ -148,20 +148,13 @@ O `main` usa squash; as pilhas foram feitas com merges `--no-ff`. Ordem:
 Os PRs de 1, 2, 6 e 8 não dependem da pilha do banco e podem andar em paralelo. O envio à revisão da Play precisa de 3, 4, 5 e 7 no
 `main`, do deploy da versão com a 0119/0120 e da T-0220 no ar.
 
-## 7. Números provisórios 0120/0121
-
-O `main` está na **0118** (não na 0114). A 0119 está livre (a `0119_core_comunicado` da T-0217 virou 0117). Renumerar **agora**, no
-branch do banco: `0120_core_conta_exclusao_pedido` → **0119**, `0121_plataforma_catalogo_permissoes_v3` → **0120** (🔴1). Se outra
-migração chegar ao `main` antes do passo 3 da §6, o banco renumera de novo antes do merge, e os branches de cima recebem o nome novo
-pelo merge do `main`.
-
-## 8. Adendo — conferência final sobre os heads finais (2026-11-30, noite, Manaus)
+## 7. Adendo — conferência final sobre os heads finais (2026-11-30, noite, Manaus)
 
 `origin/main` **0f0033258** (migrações até a 0118, ADRs até a 0085). Cada branch foi testado com `git merge-tree` contra o `main` e,
-numa cópia local, mesclado em sequência na ordem do §8.4 (squash onde é squash, `--no-ff` onde é merge), sem enviar nada.
+numa cópia local, mesclado em sequência na ordem do §7.4 (squash onde é squash, `--no-ff` onde é merge), sem enviar nada.
 Testes não rodados nesta sessão (sem `node_modules`); conferidos `coord verificar --por-commit` e `brechas-governanca trailer`.
 
-### 8.1 Heads e veredito
+### 7.1 Heads e veredito
 
 | Branch | Head | Merge com o `main` | `verificar --por-commit` | Veredito |
 |---|---|---|---|---|
@@ -179,7 +172,7 @@ Testes não rodados nesta sessão (sem `node_modules`); conferidos `coord verifi
 | `nuvem/T-0221-corretor-redundancias-parecer` | 932de8f4 | **conflito**: `.coord/diario/corretor-redundancias.md`, `docs/qualidade/redundancias/catalogo.md` | 0 violações (2) | 🔴5 |
 | `nuvem/T-0221-design-de-marca-parecer` | cab0ddd7 | **conflito**: `.coord/diario/design-de-marca.md`, `docs/marca/catalogo.md` | 0 violações (2) | 🔴5 |
 
-### 8.2 Itens da revisão
+### 7.2 Itens da revisão
 
 - **🔴1 fechado.** Migrações 0119 (`core_conta_exclusao_pedido` + DELETE da localização), 0120 (catálogo v3, 448 linhas) e **0121
   nova** (`plataforma_expurgo_avatar`), contínuas à 0118 do `main`. A 0121 fecha o 🟢2: `arquivos_descartados` e
@@ -190,7 +183,7 @@ Testes não rodados nesta sessão (sem `node_modules`); conferidos `coord verifi
   banco, renumerar de novo.
 - **🔴2 fechado.** Banco com o `main` (b80829c7); core juntou o banco (08d2679f); rota juntou core e banco (bac9510c, cfcb595d);
   página juntou a rota (eb881433). Nenhum conflito com o `main` atual; a sequência inteira mescla sem conflito na cópia.
-- **🔴3 fechado pela ordem do §8.4** (forma dos PRs; o branch do core continua sem PR próprio).
+- **🔴3 fechado pela ordem do §7.4** (forma dos PRs; o branch do core continua sem PR próprio).
 - **🟡1 fechado** (816a735c): `acessa_sistema` na contagem de outros admins e no consumidor do aviso; `estadoDoLoginComAcesso` na
   página pública; testes citando RN-CORE-97 (d) e RN-CORE-85 (`conta-exclusao-publica.test.ts`, `conta-exclusao.test.ts`,
   `conta-exclusao.db.test.ts`).
@@ -201,7 +194,7 @@ Testes não rodados nesta sessão (sem `node_modules`); conferidos `coord verifi
 - **🟡5 fechado** (a05fc49b).
 - **🟢1 aberto** (SHA-256 do certificado de upload no AAB). **🟢3 aberto** (medir as duas argon2id na VM).
 
-### 8.3 Achados novos nos commits desde a revisão
+### 7.3 Achados novos nos commits desde a revisão
 
 - **Rotas renomeadas** (3f559e68, modulo-core): `conta/exclusao/pedidos…` → `conta/exclusao/solicitacoes…`, porque o
   `ehCaminhoDePedido` do SDK tratava o segmento `pedidos` como pedido de venda (RN-PRO-01) e barrava o promotor. Correto e
@@ -222,7 +215,7 @@ Testes não rodados nesta sessão (sem `node_modules`); conferidos `coord verifi
 - Nenhum 🔴 de código nos commits novos da pilha (816a735c, 3f559e68, 2931f7e1, f1e0bded, 0092e86e, bf574240, f90aa258, 9c80150b,
   0c5ead39): sem dado pessoal em log ou evento, RLS e ACL intactos, sem caminho de governança fora do branch do AAB.
 
-### 8.4 Ordem final dos PRs
+### 7.4 Ordem final dos PRs
 
 Todos com base `main`, título `[PRONTO PARA MERGE] ...`, CI do PR e do `main` verdes. "Frase" = recado do Alexandre "autorizo o
 merge do PR #N no commit <sha completo>" (na exceção de vários donos, "... com o verificar vermelho").
