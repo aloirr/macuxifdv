@@ -68,20 +68,48 @@ const SIMBOLO = '../../../marca/ativos/2026-11-12-v1/macuxi-simbolo-negativo.svg
 /* MN1–MN3 (decididas): Plataforma em ordem alfabética; Comunicados → Notificações; Diagnósticos dentro de Integração; Perfis só para o Master. */
 const PLATAFORMA = ['Auditoria', 'Empresas', 'Frases da carga', 'Integração', 'Notificações', 'Perfis', 'Usuários'];
 const EMPRESA = 'Distribuidora Exemplo';
-const EU = { iniciais: 'LM', nome: 'Lucas Moura', perfil: 'Master' };
+const PERFIS = {
+  master: { iniciais: 'LM', nome: 'Lucas Moura', perfil: 'Master' },
+  cliente: { iniciais: 'AS', nome: 'Ana Souza', perfil: 'Administradora' },
+};
+/* Admin do cliente: o menu do BKO (S4 da T-0225): Início no topo e os grupos do tenant em ordem alfabética. */
+const BKO = {
+  Acesso: ['Aparelhos', 'Auditoria', 'Usuários'],
+  Análise: ['Indicadores', 'Metas', 'Painel da equipe', 'Ranking', 'Trajeto do dia'],
+  Cadastros: ['Carteira', 'Clientes', 'Coordenadas sugeridas', 'Filiais', 'Formas de pagamento e prazos', 'Transportadoras'],
+  Comunicação: ['Alertas', 'Recados'],
+  Empresa: ['Dados cadastrais', 'Integração', 'Licenças'],
+  Operação: ['Aprovações', 'Pedidos', 'Rotas', 'Visitas'],
+  Parâmetros: ['Alertas', 'Calendário', 'Carteira', 'Clientes', 'De-para', 'Início', 'Metas e RV', 'Pedidos', 'Perfis de acesso', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento', 'Visitas'],
+  Pesquisa: ['Pesquisas'],
+  Produtos: ['Catálogo', 'Fotos em lote', 'Marcas concorrentes', 'Preço e custo', 'Tabelas de preço'],
+  Trade: ['Cadastros', 'Indicadores'],
+  Treinamento: ['Trilhas'],
+};
 const porNome = (a, b) => a.localeCompare(b, 'pt-BR');
 
 /* Um menu só (lateral ≥ 768 px, gaveta < 768 px): Início no topo, depois os grupos em ordem alfabética; um item ativo só. */
-function menu(item, gaveta) {
+function menu(item, gaveta, grupos = { Plataforma: PLATAFORMA }, grupoAberto = 'Plataforma') {
   const tag = gaveta ? 'button' : 'div';
-  const itens = [...PLATAFORMA].sort(porNome).map((i) => `<a class="item${i === item ? ' atual" aria-current="page' : ''}" href="#">${i}</a>`).join('');
-  return `<a class="item inicio${item === 'Início' ? ' atual" aria-current="page' : ''}" href="#">Início</a><${tag} class="grupo"${gaveta ? ' aria-expanded="true"' : ''}><span>Plataforma</span>${svgDesce}</${tag}>${itens}`;
+  const blocos = Object.keys(grupos)
+    .sort(porNome)
+    .map((g) => {
+      const aberto = g === grupoAberto;
+      const itens = aberto ? [...grupos[g]].sort(porNome).map((i) => `<a class="item${i === item ? ' atual" aria-current="page' : ''}" href="#">${i}</a>`).join('') : '';
+      return `<${tag} class="grupo"${gaveta ? ` aria-expanded="${aberto}"` : ''}><span>${g}</span>${aberto ? svgDesce : svgLado}</${tag}>${itens}`;
+    })
+    .join('');
+  return `<a class="item inicio${item === 'Início' ? ' atual" aria-current="page' : ''}" href="#">Início</a>${blocos}`;
 }
 
-/* trilha: cada nível é link, o último é texto */
+/* trilha: só quando a página fica abaixo de um item do menu (RD-4097); cada nível é link, o último é texto. Página que é item
+   do menu não tem trilha: o menu já marca onde a pessoa está e o chip diz o contexto. */
 const trilha = (niveis) => `<nav class="trilha-pag" aria-label="Você está em">${niveis.map((n, i) => (i < niveis.length - 1 ? `<a href="#">${n}</a><span class="sep" aria-hidden="true">›</span>` : `<span class="atual" aria-current="page">${n}</span>`)).join('')}</nav>`;
 
-function documento({ item, titulo, niveis, corpo, rodape = '', empresa = '', janela = '' }) {
+/* chip do contexto (RD-4096, RD-4097): "Plataforma" em toda página do super-admin, mesmo com empresa escolhida (a empresa fica
+   no seletor ou na trilha); o nome da empresa só para o usuário do cliente. */
+function documento({ item, titulo, niveis, corpo, rodape = '', empresa = '', janela = '', perfil = 'master', grupos, grupoAberto }) {
+  const EU = PERFIS[perfil];
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${titulo}</title><link rel="stylesheet" href="../T-0224/t0224.css"><link rel="stylesheet" href="t0226.css"></head>
 <body class="${rodape ? 'com-rodape' : ''}">
 <header class="cabecalho"><button class="icone-faixa abre-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-gaveta"><span aria-hidden="true">☰</span></button>
@@ -89,7 +117,7 @@ function documento({ item, titulo, niveis, corpo, rodape = '', empresa = '', jan
 <div class="contexto"><span class="chip-ctx${empresa ? ' empresa' : ''}" title="Contexto">${empresa || 'Plataforma'}</span><div class="data">Terça, 1 de dezembro de 2026 - 08:30</div></div>
 <button class="usuario" aria-haspopup="menu" aria-expanded="false" aria-label="Menu do usuário: ${EU.nome}, ${EU.perfil}"><span class="avatar">${EU.iniciais}</span><span class="quem"><b>${EU.nome}</b>${EU.perfil}</span>${svgDesce}</button></header>
 <div class="shell">
-<nav class="lateral" aria-label="Menu">${menu(item, false)}</nav>
+<nav class="lateral" aria-label="Menu">${menu(item, false, grupos, grupoAberto)}</nav>
 <main>${niveis ? trilha(niveis) : ''}${corpo}</main>
 </div>${rodape ? `<footer class="rodape-fixo" aria-label="Ações da página">${rodape}</footer>` : ''}${janela}
 <script>${SCRIPT_FIXAS}</script></body></html>`;
@@ -129,14 +157,13 @@ const EMPRESAS = [
 telas.empresas = documento({
   item: 'Empresas',
   titulo: 'Empresas',
-  niveis: ['Plataforma', 'Empresas'],
   corpo:
     cab('Empresas', `${busca('Buscar')}${sel('Situação', 'Todas')}`) +
     painel(
       '',
       tabela(
         [{ t: 'Código', fe: 1, soLargo: 1 }, { t: 'Empresa', fe: 1, q: 1 }, { t: 'CNPJ' }, { t: 'Plano' }, { t: 'Situação' }, { t: 'Criada em' }, { t: 'Último backup' }],
-        EMPRESAS.map((e) => ({ c: [mono(e[0]), e[1], e[2], e[3], e[4] ? selo(e[4] === 'Suspensa' ? 'danger' : 'warning', e[4]) : selo('success', 'Ativa'), e[5], e[6] || TRACO], p: link('Abrir'), a: e[1] })),
+        EMPRESAS.map((e) => ({ c: [mono(e[0]), e[1], e[2], e[3], e[4] ? selo(e[4] === 'Suspensa' ? 'danger' : 'warning', e[4]) : 'Ativa', e[5], e[6] || TRACO], p: link('Abrir'), a: e[1] })),
         { acoes: true, rotulo: 'Empresas' },
       ),
     ),
@@ -145,20 +172,22 @@ telas.empresas = documento({
 
 /* (3) Plataforma › Empresas › Distribuidora Exemplo › Dados cadastrais: nenhum botão nos cartões; Redefinir senha, Enviar logo e
    Editar na barra do rodapé (regra 12 e P4b); Editar é o principal e abre janela. */
+/* MC-2429 (§4.4): rótulo em cima do valor e campos curtos lado a lado, 3 colunas a partir de 768 px; Endereço ocupa 2. */
 const ficha = [
-  ['Razão social', 'Distribuidora Exemplo Ltda.'], ['Nome fantasia', 'Distribuidora Exemplo'], ['CNPJ', '12.345.678/0001-90'], ['Inscrição estadual', '24.008.123-4'],
-  ['Endereço', 'Av. Ville Roy, 1200, Centro, Boa Vista, RR, 69301-000'], ['Telefone', '(95) 3623-0000'], ['E-mail', 'contato@distribuidoraexemplo.com.br'], ['Código', mono('AM4821')],
+  ['Razão social', 'Distribuidora Exemplo Ltda.'], ['Nome fantasia', 'Distribuidora Exemplo'], ['Código', mono('AM4821')],
+  ['CNPJ', '12.345.678/0001-90'], ['Inscrição estadual', '24.008.123-4'], ['Telefone', '(95) 3623-0000'],
+  ['Endereço', 'Av. Ville Roy, 1200, Centro, Boa Vista, RR, 69301-000', 'dois'], ['E-mail', 'contato@distribuidoraexemplo.com.br'],
 ];
-const ADMINS = [['Ana Souza', 'ana.souza@distribuidoraexemplo.com.br', selo('success', 'Ativa')], ['Rafael Prado', 'rafael.prado@distribuidoraexemplo.com.br', selo('warning', 'Senha temporária até 02/12/2026')]];
+/* RD-4100: cada administrador em 2 linhas (nome · situação; e-mail embaixo), sem rolagem lateral a 390. MC-2427: "Ativa" sem selo. */
+const ADMINS = [['Ana Souza', 'ana.souza@distribuidoraexemplo.com.br', '<span class="sit">Ativa</span>'], ['Rafael Prado', 'rafael.prado@distribuidoraexemplo.com.br', selo('warning', 'Senha temporária até 02/12/2026')]];
 telas['dados-cadastrais'] = documento({
   item: 'Empresas',
   titulo: 'Dados cadastrais',
-  empresa: EMPRESA,
-  niveis: ['Plataforma', 'Empresas', EMPRESA, 'Dados cadastrais'],
+  niveis: ['Empresas', EMPRESA, 'Dados cadastrais'],
   corpo:
     cab('Dados cadastrais') +
-    `<div class="duas-col">${painel('', `<dl class="ficha">${ficha.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`)}${painel('Logo', '<div class="logo-cli">DISTRIBUIDORA EXEMPLO</div>')}</div>` +
-    painel('Administradores', tabela([{ t: 'Nome', fe: 1, nome: 1 }, { t: 'E-mail' }, { t: 'Situação' }], ADMINS.map((a) => ({ c: a })), { rotulo: 'Administradores' })),
+    `<div class="duas-col">${painel('', `<dl class="ficha">${ficha.map(([t, d, c]) => `<div${c ? ` class="${c}"` : ''}><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl>`)}${painel('Logo', '<div class="logo-cli">Sem logo</div>')}</div>` +
+    painel('Administradores', `<ul class="admins">${ADMINS.map(([n, e, s]) => `<li><span class="a-nome"><b>${n}</b>${s}</span><span class="a-email">${e}</span></li>`).join('')}</ul>`),
   rodape: '<button class="btn sec">Redefinir senha</button><button class="btn sec">Enviar logo</button><button class="btn pri">Editar</button>',
 });
 
@@ -173,14 +202,12 @@ const INTEGRACOES =
     aviso: 'Preços, 30/11/2026 15:41: reprocesse em Entidades.',
     fatos: [['Versão', '3.4.2'], ['Último sinal', '30/11/2026 15:52'], ['Lotes na fila', '2'], ['Linhas na fila', '380'], ['Envia pedidos', 'Sim'], ['Chave', mono('mcx_7Hk2••••')]],
   }) +
-  blocoInt({ id: 'erp-api', tipo: 'API', selos: selo('success', 'Ativa'), fatos: [['Último uso', '30/11/2026 15:47'], ['Lotes hoje', '14'], ['Envia pedidos', 'Não'], ['Chave', mono('mcx_Q9vd••••')]] }) +
-  blocoInt({ id: 'planilha', tipo: 'Arquivo', selos: selo('neutral', 'Desativada'), botoes: false, esm: true, fatos: [['Última carga', '12/11/2026 08:00'], ['Envia pedidos', 'Não']] });
+  blocoInt({ id: 'erp-api', tipo: 'API', selos: '', fatos: [['Último uso', '30/11/2026 15:47'], ['Lotes hoje', '14'], ['Envia pedidos', 'Não'], ['Chave', mono('mcx_Q9vd••••')]] }) +
+  blocoInt({ id: 'planilha', tipo: 'Arquivo', selos: selo('neutral', 'Inativa'), botoes: false, esm: true, fatos: [['Última carga', '12/11/2026 08:00'], ['Envia pedidos', 'Não']] });
 const integracao = (janela = '') =>
   documento({
     item: 'Integração',
     titulo: 'Integração',
-    empresa: EMPRESA,
-    niveis: ['Plataforma', 'Integração'],
     corpo: cab('Integração', sel('Empresa', EMPRESA, true)) + INTEGRACOES,
     rodape: '<button class="btn sec">Atualizar</button><button class="btn pri">+ Nova integração</button>',
     janela,
@@ -190,7 +217,7 @@ telas.integracao = integracao();
 /* (6) janela Entidades da integração "erp": coluna Lotes, "Ações ▾" por linha (Visualizar log, Reprocessar, Zerar por último em
    vermelho); o menu da linha Preços aberto. Atualizar e Fechar na barra da janela. */
 const ENT = [
-  ['Preços', 'danger', 'Envio parado', '30/11/2026 15:41', 1, '6.480', 'O envio parou na metade'],
+  ['Preços', 'danger', 'Envio parado', '30/11/2026 15:41', 1, '6.480', 'Lote incompleto'],
   ['Títulos', 'danger', 'Com falha', '30/11/2026 15:40', 3, '1.216', '12 linhas com cliente que não existe'],
   ['Notas fiscais', 'pending', 'Recebendo', '30/11/2026 15:52', 4, '8.302', ''],
   ['Clientes', 'success', 'Em dia', '30/11/2026 15:40', 4, '2.413', ''],
@@ -200,15 +227,45 @@ const ENT = [
   ['Rotas e carteira', 'neutral', 'Sem dados', '', '', '', ''],
 ];
 const janelaEntidades = `<div class="veu-janela"></div><section class="janela" role="dialog" aria-modal="true" aria-labelledby="j-ent">
-<div class="j-cab"><div><h2 id="j-ent">Entidades</h2><div class="sub">erp · Conector · ${EMPRESA}</div></div><button class="fecha" aria-label="Fechar">${svgFecha}</button></div>
+<div class="j-cab"><div><h2 id="j-ent">Entidades</h2><div class="sub">erp · Conector</div></div><button class="fecha" aria-label="Fechar">${svgFecha}</button></div>
 <div class="j-corpo">${tabela(
   [{ t: 'Entidade', fe: 1, nome: 1, q: 1 }, { t: 'Situação' }, { t: 'Última carga' }, { t: 'Lotes', n: 1 }, { t: 'Registros', n: 1 }, { t: 'Falha', qq: 1 }],
-  ENT.map((e) => ({ c: [e[0], selo(e[1], e[2]), e[3] || TRACO, e[4] === '' ? TRACO : e[4], e[5] || TRACO, e[6] || TRACO], a: e[2] === 'Sem dados' ? '' : e[0] })),
+  ENT.map((e) => ({ c: [e[0], (e[1] === 'success' ? e[2] : selo(e[1], e[2])), e[3] || TRACO, e[4] === '' ? TRACO : e[4], e[5] || TRACO, e[6] || TRACO], a: e[2] === 'Sem dados' ? '' : e[0] })),
   { acoes: true, rotulo: 'Entidades' },
 )}<div class="menu-acoes" role="menu" aria-label="Ações de Preços"><button role="menuitem">Visualizar log</button><button role="menuitem">Reprocessar</button><button role="menuitem" class="perigo">Zerar</button></div></div>
-<div class="j-rodape"><button class="btn sec">Atualizar</button><button class="btn pri">Fechar</button></div></section>
-<script>(()=>{const b=document.querySelector('.janela .btn-acoes');const m=document.querySelector('.menu-acoes');const c=m.parentElement.getBoundingClientRect();const r=b.getBoundingClientRect();m.style.top=(r.bottom-c.top+m.parentElement.scrollTop+4)+'px';m.style.left=Math.max(8,r.right-c.left-200)+'px';b.setAttribute('aria-expanded','true');})();</script>`;
+<div class="j-rodape"><button class="btn pri">Atualizar</button><button class="btn sec">Fechar</button></div></section>
+<script>window.__menu=()=>{const b=document.querySelector('.janela .btn-acoes');const m=document.querySelector('.menu-acoes');const c=m.parentElement.getBoundingClientRect();const r=b.getBoundingClientRect();m.style.top=(r.bottom-c.top+m.parentElement.scrollTop+4)+'px';m.style.left=Math.min(c.width-208,Math.max(8,r.right-c.left-200))+'px';b.setAttribute('aria-expanded','true');};addEventListener('load',()=>window.__menu());</script>`;
 telas['integracao-entidades'] = integracao(janelaEntidades);
+
+/* (7) admin do cliente no BKO depois do login único: Cadastros › Clientes na mesma casca; chip com a empresa (o contexto dele),
+   menu do tenant, sem trilha (a página é item do menu). "Ativo" sem selo (MC-2427); "Inativo" com selo (exceção). */
+const CLIENTES = [
+  ['004127', 'Mercadinho Bom Preço', '12.401.233/0001-07', 'Boa Vista', 'Carlos Lima', true],
+  ['004133', 'Supermercado Caçari', '08.552.910/0001-44', 'Boa Vista', 'Júlia Nunes', true],
+  ['004158', 'Panificadora Pricumã', '27.118.406/0001-90', 'Boa Vista', 'Carlos Lima', true],
+  ['004162', 'Comercial Mecejana', '19.774.025/0001-31', 'Boa Vista', 'Júlia Nunes', true],
+  ['004175', 'Atacarejo Aeroporto', '33.906.587/0001-12', 'Boa Vista', 'Diego Alves', true],
+  ['004189', 'Mercearia Buritis', '41.230.118/0001-65', 'Rorainópolis', 'Otávio Reis', false],
+];
+telas['cliente-bko'] = documento({
+  perfil: 'cliente',
+  grupos: BKO,
+  grupoAberto: 'Cadastros',
+  item: 'Clientes',
+  titulo: 'Clientes',
+  empresa: EMPRESA,
+  corpo:
+    cab('Clientes', `${busca('Buscar')}${sel('Situação', 'Todos')}${sel('Filial', 'Todas')}`) +
+    painel(
+      '',
+      tabela(
+        [{ t: 'Código', fe: 1, soLargo: 1 }, { t: 'Cliente', fe: 1, q: 1 }, { t: 'CNPJ' }, { t: 'Cidade' }, { t: 'Vendedor' }, { t: 'Situação' }],
+        CLIENTES.map((c) => ({ c: [mono(c[0]), c[1], c[2], c[3], c[4], c[5] ? 'Ativo' : selo('neutral', 'Inativo')], p: link('Editar'), a: c[1] })),
+        { acoes: true, rotulo: 'Clientes' },
+      ),
+    ),
+  rodape: '<button class="btn pri">+ Novo</button>',
+});
 
 /* ---------- gravação e capturas ---------- */
 for (const [nome, html] of Object.entries(telas)) writeFileSync(join(AQUI, `${nome}.html`), html);
@@ -240,6 +297,7 @@ async function capturar(nome, largura) {
     await p.setViewportSize({ width: largura, height: Math.max(h, altura) });
   }
   await p.evaluate(SCRIPT_FIXAS);
+  await p.evaluate(() => window.__menu && window.__menu());
   await p.screenshot({ path: join(AQUI, `${nome}-${largura}.png`), fullPage: !nome.includes('entidades') });
   await p.close();
 }
