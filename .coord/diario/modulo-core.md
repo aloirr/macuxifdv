@@ -218,4 +218,3 @@
 2026-11-30 — T-0211 — 🟡1 da revisão final: último uso pelo maior valor da família (repositorio.sessaoWebDaFamilia + refresh), testes da corrida (unitário e banco)
 2026-11-30 — T-0214 — etapa B (API): superior e acesso no cadastro, PUT usuarios/:id/acesso, superiores-possiveis, carteira/movimentos (+previa, histórico), empresa/cadastro, login sem_acesso, carga do ERP sem acesso e com hierarquia, sync usuario_hierarquia, fotografia da meta
 2026-11-30 — T-0213 — Plano de RV no padrão de cadastro do BKO: lista (Editar/Ver, Duplicar, Ações), janela grande sem abas, Duplicar (F5, vigência em branco), rodapé Exportar RV por pessoa + Novo, ConfirmarExclusao; prints em docs/modulos/core/prints/t0213-plano-rv/
-2026-11-30 — T-0224 — item 3: Calendário a 390 px, campos do kit e coluna Ações (lançado pelo gerente)
