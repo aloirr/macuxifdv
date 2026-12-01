@@ -17,13 +17,18 @@ export interface FiltrosTabelas {
   q: string;
   /** Só as faixas vigentes hoje. */
   vigente: boolean;
+  /** Janela de edição aberta (`?editar=<id>`, só na Escalonada; T-0213). */
+  editar: string;
+  /** Janela de novo aberta (`?novo=1`), com `de=<id>` quando é o Duplicar. */
+  novo: boolean;
+  de: string;
 }
 const ABAS: readonly AbaTabelas[] = ['precos', 'escalonada'];
 
 export function lerFiltrosTabelas(busca: string): FiltrosTabelas {
   const p = new URLSearchParams(busca);
   const aba = p.get('aba') as AbaTabelas | null;
-  return { aba: aba && ABAS.includes(aba) ? aba : 'precos', tabela: p.get('tabela') ?? '', filial: p.get('filial') ?? '', q: p.get('q') ?? '', vigente: p.get('vigente') === '1' };
+  return { aba: aba && ABAS.includes(aba) ? aba : 'precos', tabela: p.get('tabela') ?? '', filial: p.get('filial') ?? '', q: p.get('q') ?? '', vigente: p.get('vigente') === '1', editar: p.get('editar') ?? '', novo: p.get('novo') === '1', de: p.get('de') ?? '' };
 }
 
 export function buscaDosFiltrosTabelas(f: FiltrosTabelas): string {
@@ -33,6 +38,13 @@ export function buscaDosFiltrosTabelas(f: FiltrosTabelas): string {
   if (f.filial) p.set('filial', f.filial);
   if (f.q) p.set('q', f.q);
   if (f.vigente) p.set('vigente', '1');
+  if (f.aba === 'escalonada') {
+    if (f.editar) p.set('editar', f.editar);
+    if (f.novo) {
+      p.set('novo', '1');
+      if (f.de) p.set('de', f.de);
+    }
+  }
   const s = p.toString();
   return s ? `?${s}` : '';
 }
@@ -53,12 +65,12 @@ export function textoVigencia(inicio: string | null, fim: string | null): string
   return `${mesmoAno ? dataBr(inicio).slice(0, 5) : dataBr(inicio)} a ${dataBr(fim)}`;
 }
 
-/** Selo único da Situação da faixa (RN-VEN-23, §P5): acima da tabela > inativa > fora da vigência > vigente. */
-export function seloDaFaixa(f: Pick<FaixaCadastrada, 'mais_cara_que_a_tabela' | 'ativo' | 'vigente'>): { tom: 'warning' | 'neutral' | 'success'; texto: string } {
+/** Selo único da Situação só na exceção (T-0213, RN-VEN-23): acima da tabela > inativa > fora da vigência; a faixa vigente fica sem selo. */
+export function seloDaFaixa(f: Pick<FaixaCadastrada, 'mais_cara_que_a_tabela' | 'ativo' | 'vigente'>): { tom: 'warning' | 'neutral'; texto: string } | null {
   if (f.mais_cara_que_a_tabela) return { tom: 'warning', texto: 'Acima da tabela' };
   if (!f.ativo) return { tom: 'neutral', texto: 'Inativa' };
   if (!f.vigente) return { tom: 'neutral', texto: 'Fora da vigência' };
-  return { tom: 'success', texto: 'Vigente' };
+  return null;
 }
 
 /** Reais digitados ("15,90", "1.234,5") para centavos inteiros, sem ponto flutuante; nulo se inválido ou com mais de 2 casas. */

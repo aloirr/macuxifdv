@@ -1,9 +1,10 @@
 /**
  * e2e do "Zerar dados" (ADR 0068; RN-PLA-12) no portal config., modo falso: o item no menu "⋯" ao lado do Excluir, o diálogo com a
  * prévia calculando (o worker conta) e depois por grupo, o código e a senha, o andamento e o concluído; e (desenho §6.4, R-20261124-090510)
- * a tabela "Conectores" no topo da aba Integração e a aba Dados, uma tabela por entidade com "Reprocessar" e "Zerar dados" no "⋯", o
+ * a tabela "Conectores" no topo de Empresa › Integração e, abaixo (T-0214), a tabela por entidade com "Reprocessar" e "Zerar dados" no "⋯", o
  * "Leva junto:" da cascata e o resultado com o lote e os comandos de reenvio. Prints em
- * docs/prints/zerar-dados, 1280 e 390 px (escala 2).
+ * docs/prints/zerar-dados, 1280 e 390 px (escala 2). E (T-0215) o "Visualizar log" no "⋯" da aba Dados: o histórico de lotes da
+ * entidade e o "Ver erros" de um lote, sem outra tabela de lotes na aba; prints em docs/prints/t0215-visualizar-log, 1366 e 390 px.
  * Roda contra o `next dev` com `NEXT_PUBLIC_PORTAL_FALSO=1`, no `config.localhost` e no `fdv.localhost/config` (projetos do
  * `playwright.config.mjs`; ADR 0071).
  */
@@ -82,7 +83,9 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await page.getByTestId('entrar.senha').fill('certa-123');
     await page.getByTestId('entrar.entrar').click();
     await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
-    await page.goto(urlDoPortal(`/empresas/${UMA}`));
+    // T-0214: a ficha antiga leva a Empresa › Integração da empresa (com a tabela por entidade abaixo das conexões)
+    await page.goto(urlDoPortal(`/empresas/${UMA}#dados`));
+    await expect(page).toHaveURL(/\/empresa\/integracao$/, { timeout: 60000 });
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 
     // Integração: "Conectores" no topo, antes das seções Conector e API, uma tabela só (RD-3550); nada por entidade nesta aba
@@ -103,12 +106,8 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(integracao.getByTestId('dados.entidades')).toHaveCount(0);
     await topo.screenshot({ animations: 'disabled', path: `${prints()}/05-conectores${nome}.png` });
 
-    // Dados: uma tabela só, por entidade (o primeiro clique pode chegar antes da hidratação: repete até a aba abrir)
-    await expect(async () => {
-      await page.getByTestId('empresa-pagina.aba-dados').click();
-      await expect(page.getByTestId('dados.entidades')).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 30000 });
-    await expect(page).toHaveURL(/#dados$/);
+    // Dados por entidade: uma tabela só, abaixo das conexões, na mesma tela
+    await expect(page.getByTestId('dados.entidades')).toBeVisible({ timeout: 60000 });
     const dados = page.getByTestId('dados.aba');
     await expect(dados.getByTestId('dados.entidade.estoque')).toBeVisible({ timeout: 60000 });
     await expect(dados.locator('table')).toHaveCount(1);
@@ -149,15 +148,22 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(dados.getByTestId('dados.entidade.filial')).not.toContainText('—');
     await page.screenshot({ animations: 'disabled', fullPage: true, path: `${prints()}/05-dados${nome}.png` });
 
+    // a tabela fica abaixo das conexões: rola antes de abrir o "⋯" (rolar fecha o menu) e repete até ele abrir
+    const abrirAcoes = (entidade: string) =>
+      expect(async () => {
+        await dados.getByTestId(`dados.entidades.acoes.${entidade}`).scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        if (!(await page.getByTestId(`dados.entidade.zerar.${entidade}`).isVisible())) await dados.getByTestId(`dados.entidades.acoes.${entidade}`).click();
+        await expect(page.getByTestId(`dados.entidade.zerar.${entidade}`)).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 30000 });
+
     // Reprocessar (Produtos com falha): o menu tem Reprocessar e Zerar dados; depois, a linha fica "Em dia" e o menu só com Zerar
-    await dados.getByTestId('dados.entidades.acoes.produto').click();
-    await expect(page.getByTestId('dados.entidade.zerar.produto')).toBeVisible();
+    await abrirAcoes('produto');
     await page.getByTestId('dados.entidade.reprocessar.produto').click();
     await expect(page.getByText('Reprocessamento iniciado.')).toBeVisible({ timeout: 20000 });
     await expect(dados.getByTestId('dados.entidade.produto')).toContainText('Em dia', { timeout: 20000 });
     await expect(dados.getByTestId('dados.entidade.produto')).not.toContainText('Com falha');
-    await dados.getByTestId('dados.entidades.acoes.produto').click();
-    await expect(page.getByTestId('dados.entidade.zerar.produto')).toBeVisible();
+    await abrirAcoes('produto');
     await expect(page.getByTestId('dados.entidade.reprocessar.produto')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
@@ -189,6 +195,82 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(dados.getByTestId('dados.entidades.acoes.cliente_endereco')).toHaveCount(0);
     await expect(dados.getByTestId('dados.entidade.cliente')).toContainText('Sem dados');
     await expect(dados.getByTestId('dados.entidades.acoes.produto')).toHaveCount(1);
+    await ctx.close();
+  });
+}
+
+for (const largura of [1366, 390] as const) {
+  test(`Visualizar log na aba Dados: histórico da entidade e Ver erros, uma tabela só na aba (${largura} px)`, async ({ browser }) => {
+    const pasta = pastaDosPrints('t0215-visualizar-log');
+    const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    await page.goto(urlDoPortal('/entrar'));
+    await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
+    await page.getByTestId('entrar.senha').fill('certa-123');
+    await page.getByTestId('entrar.entrar').click();
+    await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
+    await page.goto(urlDoPortal(`/empresas/${UMA}`));
+    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+    await expect(async () => {
+      await page.getByTestId('empresa-pagina.aba-dados').click();
+      await expect(page.getByTestId('dados.entidades')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30000 });
+    const dados = page.getByTestId('dados.aba');
+    // a tabela da aba (fora do diálogo do log): uma só
+    const tabelasDaAba = dados.locator('table:not([role="dialog"] table)');
+    await expect(dados.getByTestId('dados.entidade.produto')).toContainText('Com falha', { timeout: 60000 });
+    await expect(tabelasDaAba).toHaveCount(1);
+    for (const fora of ['Lotes da entidade', 'Histórico']) await expect(dados.getByText(fora, { exact: true })).toHaveCount(0);
+    await page.screenshot({ animations: 'disabled', fullPage: true, path: `${pasta}/01-aba-dados-${largura}.png` });
+
+    // sem lote recebido (Estoque: só dados no Hub), o "⋯" não traz "Visualizar log"
+    await dados.getByTestId('dados.entidades.acoes.estoque').click();
+    await expect(page.getByTestId('dados.entidade.zerar.estoque')).toBeVisible();
+    await expect(page.getByTestId('dados.entidade.log.estoque')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Produtos: "Visualizar log" é a primeira ação, antes de Reprocessar e Zerar dados
+    await expect(async () => {
+      if (!(await page.getByTestId('dados.entidade.log.produto').isVisible())) await dados.getByTestId('dados.entidades.acoes.produto').click();
+      await expect(page.getByTestId('dados.entidade.log.produto')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30000 });
+    const itens = page.getByRole('menuitem');
+    await expect(itens).toHaveText(['Visualizar log', 'Reprocessar', 'Zerar dados']);
+    await page.getByTestId('dados.entidade.log.produto').click();
+
+    // o log: título da entidade, os 2 lotes (o que falhou e o concluído), Com erro e "Ver erros" só no que falhou
+    const log = page.getByRole('dialog');
+    await expect(log).toContainText('Log — Produtos');
+    const historico = page.getByTestId('integracao.historico.lotes');
+    await expect(historico.locator('tbody tr')).toHaveCount(2);
+    await expect(historico).toContainText('Falhou');
+    await expect(page.getByTestId('integracao.lote.ver-erros.0b6f0c3e-0001-4a00-8000-000000000001')).toBeVisible();
+    await expect(page.getByTestId('integracao.lote.ver-erros.0b6f0c3e-0001-4a00-8000-000000000002')).toHaveCount(0);
+    await expect(page.getByTestId('integracao.historico.reprocessar')).toHaveText('Reprocessar o lote');
+    await expect(tabelasDaAba).toHaveCount(1);
+    await page.screenshot({ animations: 'disabled', path: `${pasta}/02-log-${largura}.png` });
+
+    // Ver erros: código do registro e motivo legível por linha, sem dado pessoal; fechar volta ao log
+    await page.getByTestId('integracao.lote.ver-erros.0b6f0c3e-0001-4a00-8000-000000000001').click();
+    const detalhe = page.getByTestId('integracao.lote-detalhe');
+    await expect(detalhe).toContainText('Nó do catálogo ainda não chegou.', { timeout: 20000 });
+    await expect(detalhe).toContainText('P1000 · catalogo_no · referencia_ausente');
+    await expect(detalhe).not.toContainText(/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);
+    await page.screenshot({ animations: 'disabled', path: `${pasta}/03-erros-${largura}.png` });
+    await page.keyboard.press('Escape');
+    await expect(detalhe).toHaveCount(0);
+    await expect(page.getByText('Log — Produtos')).toBeVisible();
+
+    // em andamento (Vendedores): o log traz o lote recebido agora, sem linhas, com "Cancelar"
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await dados.getByTestId('dados.entidades.acoes.vendedor').click();
+    await page.getByTestId('dados.entidade.log.vendedor').click();
+    await expect(page.getByRole('dialog')).toContainText('Log — Vendedores');
+    await expect(page.getByTestId('integracao.lote.cancelar.0b6f0c3e-0001-4a00-8000-000000000008')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(tabelasDaAba).toHaveCount(1);
     await ctx.close();
   });
 }

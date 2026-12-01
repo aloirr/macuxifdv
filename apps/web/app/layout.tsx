@@ -8,7 +8,11 @@ export const metadata: Metadata = {
   description: 'Backoffice Macuxi FDV: shell que monta as páginas dos módulos efetivos do usuário.',
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#1E3350' };
+/**
+ * T-0213: com o teclado do celular aberto, a área da página encolhe (`interactive-widget=resizes-content`); o `dvh` da janela de
+ * cadastro do kit acompanha, e o Salvar e o Cancelar ficam à vista acima do teclado.
+ */
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#1E3350', interactiveWidget: 'resizes-content' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

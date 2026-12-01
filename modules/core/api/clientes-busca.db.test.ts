@@ -34,6 +34,7 @@ describe.skipIf(semBanco())('Core RF-CORE-02 × Postgres: busca de clientes pala
       fuso: () => 'America/Manaus',
       comTenant: (fn: (db: pg.ClientBase) => Promise<unknown>) => comTenant(pool, A.tenantId, (c) => fn(c)),
       carteira: async () => 'tenant',
+      usuariosVisiveis: async () => 'tenant',
     } as unknown as ContextoBase;
     const query = ClienteListaQuerySchema.parse({ q, limite: 50 });
     const resp = ClienteListaRespostaSchema.parse(await r.executar({ ...ctx, corpo: {}, query, params: {} } as never));

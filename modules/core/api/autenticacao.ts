@@ -55,7 +55,7 @@ import {
   decidirAposSenhaCerta,
   decidirEntradaPorEmail,
   normalizarEmail,
-  estadoDoLogin,
+  estadoDoLoginComAcesso,
   minutosRestantesDoBloqueio,
   estadoDoRefresh,
   expiracaoDoAcesso,
@@ -260,7 +260,8 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
         await auditarFalha(db, ctx, null, 'email_nao_encontrado');
         return { tipo: 'credenciais' };
       }
-      const estado = estadoDoLogin({ ativo: u.ativo, bloqueadoEm: u.bloqueado_em, bloqueioAte: u.bloqueio_ate, agora: agoraData });
+      // RN-CORE-85: sem acesso é recusado como o inativo (mesma resposta; nada novo revelado)
+      const estado = estadoDoLoginComAcesso({ ativo: u.ativo, acessaSistema: u.acessa_sistema !== false, bloqueadoEm: u.bloqueado_em, bloqueioAte: u.bloqueio_ate, agora: agoraData });
       const senha = avaliarSenhaDoLogin({
         certaAtual,
         certaTemporaria,
@@ -436,7 +437,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       const r = repos.doTenant(db);
       // trava a linha: o 2º pedido (toque duplo) espera o 1º e cai na regra dos 15 min, sem sobrescrever a senha
       const u = await r.usuarioPorEmail(email, { travar: true });
-      if (!u || !u.ativo || u.bloqueado_em) return;
+      if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) return;
       // menos de 15 min da última: não gera outra nem manda outro e-mail (mesma resposta)
       if (u.senha_temporaria_criada_em && agoraData.getTime() - u.senha_temporaria_criada_em.getTime() < INTERVALO_ESQUECI_MS) return;
       if (!emailDisponivel(ctx)) {
@@ -478,7 +479,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       }
       if (estado !== 'valido') return { tipo: 'invalido' };
       const u = await r.usuarioAtual(s.usuario_id);
-      if (!u || !u.ativo || u.bloqueado_em) {
+      if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) {
         await r.revogarFamilia(s.familia_id, agoraData);
         return { tipo: 'invalido' };
       }
@@ -545,12 +546,12 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       const bloqueado = claims.did ? await r.dispositivoBloqueado(claims.did) : false;
       // RN-CORE-82 (ADR 0079 D3): só o acesso do BKO leva `fid`; sem ele não se lê nem se grava nada (app, token anterior à v1.0.44)
       const sessaoWeb: FamiliaWeb | null =
-        claims.fid && usuario && usuario.ativo && !usuario.bloqueado_em && (claims.sv ?? 0) === usuario.sessao_versao
+        claims.fid && usuario && usuario.ativo && usuario.acessa_sistema !== false && !usuario.bloqueado_em && (claims.sv ?? 0) === usuario.sessao_versao
           ? await conferirFamiliaWeb(r, claims.fid, agora, pediuUso(cabecalhos) ? 'se_passou_1_min' : 'nunca')
           : null;
       return { u: usuario, aparelhoBloqueado: bloqueado, web: sessaoWeb };
     });
-    if (!u || !u.ativo || u.bloqueado_em) return null;
+    if (!u || !u.ativo || u.acessa_sistema === false || u.bloqueado_em) return null;
     // T-0094: troca/redefinição/desativação sobe a sessao_versao — o token com versão antiga cai na próxima requisição (token antigo, sem `sv`, vale 0)
     if ((claims.sv ?? 0) !== u.sessao_versao) return null;
     if (web?.tipo === 'fim') {
@@ -601,7 +602,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     const resultado = await ctx.banco.comTenant<FamiliaWeb>(claims.tid, async (db) => {
       const r = repos.doTenant(db);
       const usuario = await r.usuarioAtual(claims.sub);
-      if (!usuario || !usuario.ativo || usuario.bloqueado_em || (claims.sv ?? 0) !== usuario.sessao_versao) return { tipo: 'sem_linha' };
+      if (!usuario || !usuario.ativo || usuario.acessa_sistema === false || usuario.bloqueado_em || (claims.sv ?? 0) !== usuario.sessao_versao) return { tipo: 'sem_linha' };
       return conferirFamiliaWeb(r, familiaId, agora, 'sempre');
     });
     if (resultado.tipo === 'fim') {
