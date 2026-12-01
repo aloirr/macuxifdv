@@ -1,6 +1,6 @@
 /**
  * Miniaturas do catálogo no aparelho (T-0097 (a)): liga o resolvedor do shell (`lib/miniatura-endereco.ts`) ao Catálogo.
- * Os bytes vêm de `GET /v1/arquivos/<id>` com o token da sessão (`ApiClient.bytes`, renova no 401) e ficam na pasta de cache
+ * Os bytes vêm de `GET /v1/arquivos/<id>/miniatura` (ou `/v1/arquivos/<id>`, a foto inteira) com o token da sessão (`ApiClient.bytes`, renova no 401) e ficam na pasta de cache
  * do app (`miniaturas/`), que o sistema pode limpar sem perda (a foto volta a ser baixada quando aparecer). RN-CORE-15: o
  * bloqueio do aparelho apaga a pasta junto com as fotos (`apagarFotosLocais`). Navegador (demonstração): sem cache em disco,
  * fica sem miniatura relativa.
@@ -39,7 +39,7 @@ export function ligarResolvedorMiniatura(api: () => ApiClient, online: () => boo
       return f.exists && f.size > 0 ? f.uri : null;
     },
     online,
-    baixar: (rota, maxBytes) => api().bytes(rota, { maxBytes, timeoutMs: 10_000 }),
+    baixar: (rota, maxBytes, tipo) => api().bytes(rota, { maxBytes, timeoutMs: tipo === 'miniatura' ? 10_000 : 30_000 }),
     gravar(nome, bytes) {
       const f = new File(pasta(), nome);
       f.create({ intermediates: true, overwrite: true });

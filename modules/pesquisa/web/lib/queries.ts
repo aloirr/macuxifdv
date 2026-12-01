@@ -18,6 +18,7 @@ import {
   type CriarQuestionarioRequest,
   type SalvarRascunhoRequest,
 } from '../../contracts';
+import { copiarQuestionario } from './duplicar';
 import { queryDoResultado, type FiltrosLista, type FiltrosResultado } from './filtros-url';
 
 const BASE = '/pesquisa/questionarios';
@@ -84,6 +85,30 @@ export function useAcoesDoQuestionario(id: string) {
     salvar: useMutation({ mutationFn: async (corpo: SalvarRascunhoRequest) => QuestionarioDetalhe.parse(await api<unknown>(`${BASE}/${id}/rascunho`, { method: 'PUT', body: corpo })), onSuccess: depois }),
     publicar: useMutation({ mutationFn: async () => PublicarResponse.parse(await api<unknown>(`${BASE}/${id}/publicar`, { method: 'POST', body: {} })), onSuccess: () => depois() }),
     arquivar: useMutation({ mutationFn: async () => QuestionarioDetalhe.parse(await api<unknown>(`${BASE}/${id}/arquivar`, { method: 'POST', body: {} })), onSuccess: depois }),
+  };
+}
+
+/**
+ * Ações da linha da lista (T-0213): Inativar (rota `arquivar`), Reativar, Excluir (só o rascunho nunca publicado) e
+ * Duplicar (F5: lê o original, cria um questionário novo com o POST de criação e grava o rascunho com o PUT já existente).
+ */
+export function useAcoesDaLista() {
+  const qc = useQueryClient();
+  const depois = () => void qc.invalidateQueries({ queryKey: ['pesquisa'] });
+  return {
+    inativar: useMutation({ mutationFn: async (id: string) => void (await apiFetch(`${BASE}/${id}/arquivar`, { method: 'POST', body: {} })), onSuccess: depois }),
+    reativar: useMutation({ mutationFn: async (id: string) => void (await apiFetch(`${BASE}/${id}/reativar`, { method: 'POST', body: {} })), onSuccess: depois }),
+    excluir: useMutation({ mutationFn: async (id: string) => void (await apiFetch(`${BASE}/${id}`, { method: 'DELETE' })), onSuccess: depois }),
+    duplicar: useMutation({
+      mutationFn: async (id: string): Promise<string> => {
+        const origem = QuestionarioDetalhe.parse(await api<unknown>(`${BASE}/${id}`));
+        const { criar, rascunho } = copiarQuestionario(origem, crypto.randomUUID());
+        await api<unknown>(BASE, { method: 'POST', body: criar });
+        await api<unknown>(`${BASE}/${criar.id}/rascunho`, { method: 'PUT', body: rascunho });
+        return criar.id!;
+      },
+      onSuccess: depois,
+    }),
   };
 }
 

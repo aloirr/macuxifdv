@@ -74,15 +74,15 @@ describe('regra 6: permissões das rotas da Pesquisa (ADR 0004, doc 03 §2)', ()
   const perm = criarPermissoes([manifest]);
   const usuario = (perfil: Perfil, modulos: readonly ('core' | 'pesquisa')[] = ['core', 'pesquisa']) => ({ id: 'u', tenant_id: 't', perfil, modulos });
 
-  it('a API é válida para o SDK: 10 rotas e os provedores de questionario_versao e resposta_pesquisa', () => {
-    expect(moduloApi.rotas).toHaveLength(10);
+  it('a API é válida para o SDK: 12 rotas e os provedores de questionario_versao e resposta_pesquisa', () => {
+    expect(moduloApi.rotas).toHaveLength(12);
     expect(moduloApi.sync?.map((s) => s.entidade.nome)).toEqual(['questionario_versao', 'resposta_pesquisa']);
     for (const r of moduloApi.rotas ?? []) if (r.metodo !== 'GET') expect(r.acao, `${r.metodo} ${r.caminho}`).toBeTruthy();
   });
 
   it('doc 03 §2: criar, editar, publicar e arquivar só analista e admin (403 PERFIL_SEM_ACESSO para os demais)', () => {
     const escrita = (moduloApi.rotas ?? []).filter((r) => r.metodo !== 'GET');
-    expect(escrita.map((r) => r.acao).sort()).toEqual(['questionario.arquivar', 'questionario.criar', 'questionario.editar', 'questionario.publicar']);
+    expect([...new Set(escrita.map((r) => r.acao))].sort()).toEqual(['questionario.arquivar', 'questionario.criar', 'questionario.editar', 'questionario.publicar']);
     for (const r of escrita) {
       for (const p of ['analista', 'admin'] as const) expect(verificarAcao(usuario(p), perm, r.acao!)).toMatchObject({ ok: true });
       for (const p of ['vendedor', 'promotor', 'supervisor', 'gerente', 'assistente'] as const) expect(verificarAcao(usuario(p), perm, r.acao!)).toMatchObject({ ok: false, status: 403, codigo: 'PERFIL_SEM_ACESSO' });
@@ -174,6 +174,45 @@ describe('RF-PES-01/05, RN-PES-01: construtor no BKO de ponta a ponta', () => {
     await expect(amb.chamar(a, 'PUT', 'questionarios/:id/rascunho', { params: { id: Q }, corpo: { titulo: 'Z' } })).rejects.toMatchObject({ codigo: 'QUESTIONARIO_ARQUIVADO' });
     const l = ListaQuestionarios.parse(await amb.chamar(a, 'GET', 'questionarios', { query: { situacao: 'arquivado' } }));
     expect(l.itens.map((i) => i.id)).toEqual([Q]);
+  });
+
+  it('T-0213 (F4), RF-PES-05: reativar volta o questionário inativo à lista e à edição; idempotente e auditado uma vez', async () => {
+    await publicarV1();
+    const a = ctx(ANALISTA, 'analista');
+    await amb.chamar(a, 'POST', 'questionarios/:id/arquivar', { params: { id: Q } });
+    await amb.chamar(a, 'POST', 'questionarios/:id/reativar', { params: { id: Q } });
+    await amb.chamar(a, 'POST', 'questionarios/:id/reativar', { params: { id: Q } });
+    expect(amb.efeitos.auditorias.filter((x) => x.acao === 'questionario.reativar')).toHaveLength(1);
+    const d = QuestionarioDetalhe.parse(await amb.chamar(a, 'PUT', 'questionarios/:id/rascunho', { params: { id: Q }, corpo: { titulo: 'Depois de reativar' } }));
+    expect(d.questionario.arquivado_em).toBeNull();
+    const l = ListaQuestionarios.parse(await amb.chamar(a, 'GET', 'questionarios', { query: { situacao: 'publicada' } }));
+    expect(l.itens.map((i) => i.id)).toEqual([Q]);
+  });
+
+  it('T-0213 (F4), RN-PES-01: excluir só o rascunho nunca publicado; some da lista e audita', async () => {
+    const a = ctx(ANALISTA, 'analista');
+    await amb.chamar(a, 'POST', 'questionarios', { corpo: { id: Q, titulo: 'Rascunho solto' } });
+    await amb.chamar(a, 'DELETE', 'questionarios/:id', { params: { id: Q } });
+    expect(amb.efeitos.auditorias.filter((x) => x.acao === 'questionario.excluir')).toHaveLength(1);
+    expect(ListaQuestionarios.parse(await amb.chamar(a, 'GET', 'questionarios')).itens).toEqual([]);
+    await expect(amb.chamar(a, 'GET', 'questionarios/:id', { params: { id: Q } })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('T-0213 (F4), RN-PES-01: questionário publicado não exclui (422 QUESTIONARIO_PUBLICADO): só inativa', async () => {
+    await publicarV1();
+    await expect(amb.chamar(ctx(ANALISTA, 'analista'), 'DELETE', 'questionarios/:id', { params: { id: Q } })).rejects.toMatchObject({ status: 422, codigo: 'QUESTIONARIO_PUBLICADO' });
+  });
+
+  it('T-0213 (F5): duplicar usa só o POST de criação e o PUT do rascunho: o original não muda e a cópia nasce em rascunho sem respostas', async () => {
+    await publicarV1();
+    const a = ctx(ANALISTA, 'analista');
+    const COPIA = uu(801);
+    await amb.chamar(a, 'POST', 'questionarios', { corpo: { id: COPIA, titulo: 'Cópia de Gôndola do mês' } });
+    const d = QuestionarioDetalhe.parse(await amb.chamar(a, 'PUT', 'questionarios/:id/rascunho', { params: { id: COPIA }, corpo: { perguntas } }));
+    expect(d.versoes.map((v) => [v.numero, v.status, v.titulo])).toEqual([[1, 'rascunho', 'Cópia de Gôndola do mês']]);
+    expect(d.respostas).toBe(0);
+    const o = QuestionarioDetalhe.parse(await amb.chamar(a, 'GET', 'questionarios/:id', { params: { id: Q } }));
+    expect(o.versoes.map((v) => [v.numero, v.status])).toEqual([[1, 'publicada']]);
   });
 
   it('questionário inexistente responde 404 sem revelar nada', async () => {

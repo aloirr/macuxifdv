@@ -50,15 +50,19 @@ export const TEXTOS_ATUALIZACAO_APP = {
   fechar: 'Fechar',
 };
 
+/** Textos do portão; `textoBaixar` `null` = sem a linha 3 no estado de baixar (canal `loja`, RD-4005). */
+export type TextosAtualizacao = Omit<typeof TEXTOS_ATUALIZACAO_APP, 'textoBaixar'> & { textoBaixar: string | null };
+
 /**
  * T-0221 (revisão de UX C1, RD-4005): no canal `loja` quem atualiza é a Play Store. O texto da ação descreve o caminho da
- * loja ("Atualizar"), sem "reinstale", sem "Instale por cima" e sem número de versão no botão. O resto é igual ao `apk`.
+ * loja ("Atualizar"), sem "reinstale", sem "Instale por cima" e sem número de versão no botão. No estado de baixar não há
+ * linha 3: o botão "Atualizar na Play Store" já diz o que fazer (RD-4005). O resto é igual ao `apk`.
  */
-const TEXTOS_ATUALIZACAO_LOJA: typeof TEXTOS_ATUALIZACAO_APP = {
+const TEXTOS_ATUALIZACAO_LOJA: TextosAtualizacao = {
   ...TEXTOS_ATUALIZACAO_APP,
   titulo: 'Versão desatualizada, atualize para continuar.',
   textoEnviar: 'Antes de atualizar, envie o que está neste aparelho. Não desinstale o app.',
-  textoBaixar: 'Na Play Store, toque em Atualizar.',
+  textoBaixar: null,
   textoNaoAceitos: (n: number) =>
     n === 1
       ? 'Antes de atualizar, corrija ou descarte o item não aceito. Não desinstale o app.'
@@ -72,7 +76,7 @@ const TEXTOS_ATUALIZACAO_LOJA: typeof TEXTOS_ATUALIZACAO_APP = {
 };
 
 /** Os textos do portão no canal do build (`canalAtual()`). */
-export function textosDoPortao(canal: CanalBuild): typeof TEXTOS_ATUALIZACAO_APP {
+export function textosDoPortao(canal: CanalBuild): TextosAtualizacao {
   return canal === 'loja' ? TEXTOS_ATUALIZACAO_LOJA : TEXTOS_ATUALIZACAO_APP;
 }
 
@@ -239,8 +243,8 @@ export type AcaoQueAbre = 'entrar' | 'abrir_nao_aceitos' | 'abrir_rascunhos';
 
 interface TelaAtualizacao {
   estado: EstadoTelaAtualizacao;
-  /** Linha 3 (o que fazer agora). */
-  texto: string;
+  /** Linha 3 (o que fazer agora); `null` = sem a linha (canal `loja` no estado de baixar). */
+  texto: string | null;
   /** Linha 4: `ChipEstado` ou `Banner`, nunca os dois; `null` = nada. */
   linha: LinhaDeEstado;
   /** Linha 5: o único principal. */
