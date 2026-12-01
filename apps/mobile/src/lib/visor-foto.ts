@@ -14,7 +14,9 @@
  * nova do mesmo tipo pelo Core.
  * T-0205 (simulação aprovada em 30/11/2026, docs/design/galeria-produto-v1045.md): com `galeria` válida (`galeriaDoPedido`
  * do SDK e todo endereço aceito), deslizar troca a foto e o topo traz só o ✕ e "n de N" (sem título, subtítulo nem setas).
- * Galeria inválida: abre só o `uri`, como sem galeria.
+ * Galeria inválida: abre só o `uri`, como sem galeria. Na galeria pode vir também `/v1/arquivos/<uuid>` (foto inteira,
+ * relativa e autenticada, como o pull do Catálogo manda a foto posta pelo BKO): o visor baixa com a sessão só quando a
+ * pessoa chega nela (`criarResolvedorDoVisor`), nunca as outras em lote; sem sinal, "Sem internet".
  */
 import { galeriaDoPedido, type PedidoAbrirFoto } from '@macuxi/platform-sdk';
 
@@ -40,14 +42,25 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const URI_LOCAL = /^(file|content):\/\//i;
 const URI_REDE = /^https?:\/\//i;
+/** T-0205: a foto inteira da plataforma, relativa e autenticada (só este padrão; o mesmo de `miniatura-endereco.ts`). */
+const URI_ARQUIVO = /^\/v1\/arquivos\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
-/** Endereço que o visor aceita: local (`file://`, `content://`) ou de rede (`http(s)://`), sem espaços, até o teto. */
+/** T-0205: o id do arquivo de `/v1/arquivos/<uuid>` (minúsculo); outro endereço = `null`. */
+export function arquivoDaUri(uri: string): string | null {
+  const m = URI_ARQUIVO.exec(uri);
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+/**
+ * Endereço que o visor aceita: local (`file://`, `content://`), de rede (`http(s)://`) ou a foto inteira da plataforma
+ * (`/v1/arquivos/<uuid>`, T-0205), sem espaços, até o teto.
+ */
 export function uriAceita(uri: string): boolean {
   return (
     uri.length > 0 &&
     uri.length <= MAX_TAMANHO_URI &&
     !/\s/.test(uri) &&
-    (URI_LOCAL.test(uri) || URI_REDE.test(uri))
+    (URI_LOCAL.test(uri) || URI_REDE.test(uri) || URI_ARQUIVO.test(uri))
   );
 }
 
@@ -172,6 +185,33 @@ export type VisorCarregado = Exclude<EstadoVisor, { tipo: 'carregando' }>;
 export function estadoDoEndereco(uri: string, online: boolean): EstadoVisor {
   if (URI_LOCAL.test(uri) || online) return { tipo: 'ok', uri };
   return { tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO };
+}
+
+/** Baixa um arquivo da plataforma com a sessão (no app: `carregarFotoPdv`). Nunca lança. */
+export type CarregadorDeArquivo = (arquivoId: string) => Promise<VisorCarregado>;
+
+/**
+ * T-0205: o estado de cada endereço do visor, sob demanda. `/v1/arquivos/<uuid>` chama o carregador só quando a pessoa chega
+ * nessa foto (sem sinal: "Sem internet", sem chamar); a que abriu fica guardada enquanto o visor está aberto e voltar a ela
+ * não baixa de novo. Os outros endereços seguem `estadoDoEndereco`.
+ */
+export function criarResolvedorDoVisor(carregar: CarregadorDeArquivo): (uri: string, online: boolean) => EstadoVisor | Promise<VisorCarregado> {
+  const prontos = new Map<string, VisorCarregado>();
+  const emAndamento = new Map<string, Promise<VisorCarregado>>();
+  return (uri, online) => {
+    const id = arquivoDaUri(uri);
+    if (!id) return estadoDoEndereco(uri, online);
+    const pronto = prontos.get(id) ?? emAndamento.get(id);
+    if (pronto) return pronto;
+    if (!online) return { tipo: 'erro', mensagem: TEXTO_SEM_SINAL_FOTO };
+    const tarefa = carregar(id).then((r) => {
+      emAndamento.delete(id);
+      if (r.tipo === 'ok') prontos.set(id, r);
+      return r;
+    });
+    emAndamento.set(id, tarefa);
+    return tarefa;
+  };
 }
 
 // ---- zoom ----
