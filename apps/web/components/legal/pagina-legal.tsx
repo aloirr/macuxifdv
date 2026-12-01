@@ -21,12 +21,6 @@ function Trechos({ itens }: { itens: readonly Trecho[] }): ReactNode {
           <Trechos itens={t.filhos} />
         </strong>
       );
-    if (t.tipo === 'preencher')
-      return (
-        <mark key={i} data-testid="legal-preencher" className="rounded-[3px] bg-warning-soft px-[3px] font-semibold text-warning">
-          {t.texto}
-        </mark>
-      );
     return (
       <a key={i} href={t.url} className="font-semibold text-accent-ink underline">
         {t.texto}
