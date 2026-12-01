@@ -22,8 +22,10 @@ import { usoDaConsulta } from '@/lib/vigia-sessao';
 import { TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
-import { CAMINHO_EMPRESAS, CAMINHO_NOVA_EMPRESA, caminhoDaEmpresa, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
-import { LinkBotao, MolduraPortal, useSessaoPortal } from './base';
+import { CAMINHO_EMPRESA_DADOS, comEmpresa } from '@/lib/portal-plataforma';
+import { CAMINHO_EMPRESAS, CAMINHO_NOVA_EMPRESA, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
+import { LinkBotao, useSessaoPortal } from './base';
+import { MolduraPlataforma } from './moldura-plataforma';
 import { CelulaBackup, MenuDaEmpresa, useAcoesDasEmpresas } from './empresas-acoes';
 import { NovaEmpresa } from './passo-empresa';
 
@@ -78,7 +80,7 @@ function AbrindoAEmpresa() {
 export function TelaEmpresas() {
   const pode = useSoTimeMacuxi();
   return (
-    <MolduraPortal
+    <MolduraPlataforma
       titulo={
         pode ? (
           <PageHeader
@@ -93,7 +95,7 @@ export function TelaEmpresas() {
       }
     >
       {pode ? <ListaEmpresas /> : <AbrindoAEmpresa />}
-    </MolduraPortal>
+    </MolduraPlataforma>
   );
 }
 
@@ -137,7 +139,7 @@ export function ListaEmpresas() {
               {q.data.map((e) => (
                 <tr key={e.id} data-testid={`empresas.linha-${e.codigo}`} className="hover:bg-ground">
                   <td className={`${td} whitespace-nowrap`}>
-                    <Link href={caminhoDaEmpresa(e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
+                    <Link href={comEmpresa(CAMINHO_EMPRESA_DADOS, e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
                       {e.razao_social}
                     </Link>
                   </td>
@@ -171,12 +173,12 @@ export function TelaNovaEmpresa() {
   const qc = useQueryClient();
   const pode = useSoTimeMacuxi();
   return (
-    <MolduraPortal
+    <MolduraPlataforma
       voltar={{ href: CAMINHO_EMPRESAS, rotulo: 'Empresas' }}
       titulo={pode ? <PageHeader title={TEXTOS_NOVA_EMPRESA.titulo} /> : undefined}
     >
       {/* A lista em cache ainda não tem a empresa nova: invalida antes de ir à página dela (sem o aviso "não encontrada"). */}
       {pode ? <NovaEmpresa aoGravar={() => void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS })} /> : <AbrindoAEmpresa />}
-    </MolduraPortal>
+    </MolduraPlataforma>
   );
 }

@@ -23,6 +23,21 @@ export function classeDaPrioridade(prioridade: PrioridadeDaColuna = 1): string {
 /** Largura fixa da coluna do menu "⋯" (o botão de 36 px e o respiro da célula). */
 export const LARGURA_COLUNA_ACOES = 52;
 
+/**
+ * Coluna da tabela de cadastro (T-0213; componentes.md §5.7): largura pelo conteúdo e texto que quebra por palavra, nunca no
+ * meio (`naoQuebra` para documento e telefone). No quadro estreito (abaixo de 512 px, ex.: 390 px) ficam só a primeira
+ * coluna (a principal, com o resumo da linha embaixo do nome) e as ações; prioridade 2 e 3 seguem `classeDaPrioridade`.
+ */
+export function classeDaColunaCadastro(indice: number, prioridade: PrioridadeDaColuna = 1, naoQuebra = false): string {
+  const quebra = naoQuebra ? 'whitespace-nowrap' : 'whitespace-normal break-words';
+  if (indice === 0) return quebra;
+  const visivel = prioridade === 1 ? 'hidden @lg/tabela:table-cell' : classeDaPrioridade(prioridade);
+  return `${quebra} ${visivel}`;
+}
+
+/** Resumo da linha embaixo do nome, só no quadro estreito (13 px, `ink-2`). */
+export const CLASSE_RESUMO_DA_LINHA = 'mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-normal text-ink-2 @lg/tabela:hidden';
+
 const PARTICULAS = new Set(['da', 'das', 'de', 'do', 'dos', 'e', 'di', 'du', 'del']);
 
 /**

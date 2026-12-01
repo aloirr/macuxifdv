@@ -54,7 +54,8 @@ import {
   type FiltrosDaTela,
 } from '@/lib/portal-diagnosticos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
-import { MolduraPortal, SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { MolduraPlataforma } from './moldura-plataforma';
 import { useEmpresas } from './tela-empresas';
 
 function OrigemBadge({ origem }: { origem: keyof typeof ROTULO_ORIGEM }) {
@@ -67,9 +68,9 @@ function OrigemBadge({ origem }: { origem: keyof typeof ROTULO_ORIGEM }) {
 export function TelaDiagnosticos() {
   const pode = useTimeMacuxi();
   return (
-    <MolduraPortal titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
+    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
       {pode === null ? <LoadingBlock label={T.carregando} /> : pode ? <ListaDiagnosticos /> : <SemAcessoTimeMacuxi testId="diagnosticos.sem-acesso" />}
-    </MolduraPortal>
+    </MolduraPlataforma>
   );
 }
 
@@ -296,9 +297,9 @@ function Filtros({ filtros, versoes, agora, ir }: { filtros: FiltrosDaTela; vers
 export function TelaDiagnostico({ id }: { id: string }) {
   const pode = useTimeMacuxi();
   return (
-    <MolduraPortal>
+    <MolduraPlataforma>
       {pode === null ? <LoadingBlock label="Abrindo o diagnóstico…" /> : pode ? <DetalheDiagnostico id={id} /> : <SemAcessoTimeMacuxi testId="diagnosticos.sem-acesso" />}
-    </MolduraPortal>
+    </MolduraPlataforma>
   );
 }
 
