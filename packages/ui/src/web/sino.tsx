@@ -6,7 +6,7 @@
  * o ERP (T-0153). Uso: `<div className="relative"><BotaoSino …/><PainelNotificacoes …/></div>` (o painel é um balão ancorado no sino, T-0222).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CLASSES_DESTAQUE, FAIXA } from './cores';
+import { CLASSES_DESTAQUE, CLASSES_VIDRO, FAIXA } from './cores';
 import { IconChave, IconFoguete, IconInfo, IconSino } from './icons';
 import {
   ATRIBUTO_SINO,
@@ -84,7 +84,7 @@ export function LinhaNotificacao({ item, agora, fuso, aoAbrir }: { item: ItemNot
         type="button"
         data-notificacao={item.id}
         onClick={() => aoAbrir(item)}
-        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-ground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className={`flex w-full items-start gap-3 px-4 py-3 text-left ${CLASSES_VIDRO.linhaSobMouse} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
       >
         <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-soft text-accent-ink">
           <Icone size={18} />
@@ -140,8 +140,8 @@ export function ConteudoPainelNotificacoes({
   const falhou = typeof erro === 'string' && erro !== '';
   const vazio = falhou || itens.length === 0;
   const comMarcar = temNaoLidas(naoLidas) && !vazio;
-  // Abaixo de 640 px (balão de 92vw) os botões empilham na largura toda: "Marcar todas como lidas" não quebra em duas linhas.
-  const botao = 'min-h-11 w-full whitespace-nowrap sm:w-auto';
+  // Lado a lado em toda largura (S5): "Ver todas" do tamanho do texto e "Marcar todas como lidas" com o resto da linha, sem
+  // quebrar; a 390 px (balão de 92vw) os dois cabem com recuo de 12 px.
   return (
     <>
       <h2 id={idTitulo} className="m-0 shrink-0 border-b border-line-2 px-4 py-3.5 text-[17px] font-bold text-ink">
@@ -174,12 +174,12 @@ export function ConteudoPainelNotificacoes({
         )}
       </div>
       {!vazio && (
-        <div className="flex shrink-0 flex-col gap-2 border-t border-line-2 px-4 py-2.5 sm:flex-row">
-          <button type="button" onClick={aoVerTodas} className={cx(classesDoBotao('primary'), botao)}>
+        <div data-rodape-sino className="flex shrink-0 flex-row gap-2 border-t border-line-2 px-4 py-2.5">
+          <button type="button" onClick={aoVerTodas} className={cx(classesDoBotao('primary'), 'min-h-11 shrink-0 whitespace-nowrap px-3')}>
             {TEXTOS_SINO.verTodas}
           </button>
           {comMarcar && (
-            <button type="button" onClick={aoMarcarTodas} className={cx(classesDoBotao('secondary'), botao)}>
+            <button type="button" onClick={aoMarcarTodas} className={cx(classesDoBotao('secondary'), 'min-h-11 min-w-0 flex-1 whitespace-nowrap px-3')}>
               {TEXTOS_SINO.marcarTodas}
             </button>
           )}
@@ -193,13 +193,16 @@ export function ConteudoPainelNotificacoes({
  * Classes da caixa (T-0222): balão ancorado logo abaixo do sino em toda largura, nunca folha no rodapé. Abaixo de 640 px,
  * `fixed` com 4vw de margem de cada lado (92vw), topo em `--sino-topo` (8 px abaixo do sino, `posicaoDoBalao`), altura
  * máxima de 70dvh (e nunca além do fim da tela) com rolagem interna; a partir de 640 px, 400 px ancorado à direita do sino.
+ * Fundo de vidro fosco (`CLASSES_VIDRO`, S5 aprovada em 30/11/2026), raio 14 e a sombra do que flutua (`shadow-xl`).
  */
-export const CLASSES_PAINEL_NOTIFICACOES =
-  'fixed inset-x-[4vw] top-[var(--sino-topo,72px)] z-50 flex max-h-[min(70dvh,calc(100dvh-var(--sino-topo,72px)-12px))] flex-col rounded-[14px] border border-line bg-surface text-ink shadow-xl outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[min(560px,calc(100vh-96px))] sm:w-[400px]';
+export const CLASSES_PAINEL_NOTIFICACOES = `fixed inset-x-[4vw] top-[var(--sino-topo,72px)] z-50 flex max-h-[min(70dvh,calc(100dvh-var(--sino-topo,72px)-12px))] flex-col rounded-[14px] border ${CLASSES_VIDRO.caixa} text-ink shadow-xl outline-none sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[min(560px,calc(100vh-96px))] sm:w-[400px]`;
 
-/** Seta do balão (quadrado de 12 px girado), com o centro sob o meio do sino: `--sino-seta` abaixo de 640 px, 24 px (meio do sino de 48) acima. */
-export const CLASSES_SETA_BALAO =
-  'pointer-events-none absolute -top-[7px] right-[calc(var(--sino-seta,24px)-6px)] h-3 w-3 rotate-45 border-t border-l border-line bg-surface sm:right-[18px]';
+/**
+ * Seta do balão: quadrado de 12 px girado e recortado no triângulo de cima, com o centro sob o meio do sino (`--sino-seta`
+ * abaixo de 640 px; 24 px, o meio do sino de 48, acima). Fica fora da caixa (irmã dela, não filha), para o desfoque dela pegar
+ * a tela atrás, como o da caixa; a base encosta 1 px na borda de cima da caixa e a esconde.
+ */
+export const CLASSES_SETA_BALAO = `pointer-events-none fixed top-[calc(var(--sino-topo,72px)-5px)] right-[calc(4vw+var(--sino-seta,24px)-6px)] z-50 h-3 w-3 rotate-45 border-t border-l ${CLASSES_VIDRO.seta} [clip-path:polygon(0_0,100%_0,0_100%)] sm:absolute sm:top-[calc(100%+3px)] sm:right-[18px]`;
 
 /** Véu abaixo de 640 px: o toque fora só fecha o balão (não aciona o que está atrás). Leve, para o balão ler como popup do sino. */
 export const CLASSES_VEU_BALAO = 'fixed inset-0 z-40 bg-ink/20 sm:hidden';
@@ -249,9 +252,10 @@ export function PainelNotificacoes({ aberto, aoFechar, id, ...resto }: PropsPain
     <>
       <div aria-hidden="true" className={CLASSES_VEU_BALAO} />
       <div ref={ref} id={id} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} data-balao-sino style={variaveis} className={CLASSES_PAINEL_NOTIFICACOES}>
-        <span aria-hidden="true" data-seta-balao className={CLASSES_SETA_BALAO} />
         <ConteudoPainelNotificacoes {...resto} idTitulo={idTitulo} agora={agora} />
       </div>
+      {/* depois da caixa: a base da seta cobre a borda de cima dela */}
+      <span aria-hidden="true" data-seta-balao style={variaveis} className={CLASSES_SETA_BALAO} />
     </>
   );
 }

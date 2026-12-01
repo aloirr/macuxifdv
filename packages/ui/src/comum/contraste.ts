@@ -118,6 +118,37 @@ export const FUNDOS = {
   faixa: MARCA.azulNoite,
 } as const;
 
+/**
+ * Vidro fosco (T-0222; pedido do dono do produto de 30/11/2026: "popup de notificação mais clean e meio transparente",
+ * simulação S5 aprovada às 21h46): o que flutua sobre a tela (hoje, o balão do sino do BKO) tem fundo branco a 80% com
+ * desfoque de 16 px e saturação 1,5 do que está atrás. Sem `backdrop-filter`, com "reduzir transparência" ou "mais
+ * contraste" no sistema, o fundo volta a ser o branco opaco. `piorFundo` é o fundo mais escuro que pode ficar atrás (o
+ * grafite do menu do BKO e do véu): o contraste do texto é medido sobre o vidro em cima dele (`fundoDoVidro`). As classes
+ * do BKO estão em `CLASSES_VIDRO` (`web/cores.ts`).
+ */
+export const VIDRO = { fundo: MARCA.branco, opacidade: 0.8, desfoque: 16, saturacao: 1.5, piorFundo: MARCA.grafite } as const;
+
+/** Cor que se vê com `frente` a `alfa` (0..1) sobre `fundo` (as duas "#RRGGBB"), em "#RRGGBB". */
+export function sobrepor(frente: string, alfa: number, fundo: string): string {
+  const rgb = (hex: string) => {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+    if (!m) throw new Error(`cor inválida: ${hex}`);
+    return [m[1], m[2], m[3]].map((x) => Number.parseInt(x ?? '0', 16));
+  };
+  const f = rgb(frente);
+  const b = rgb(fundo);
+  return `#${f
+    .map((c, i) => Math.round(alfa * c + (1 - alfa) * (b[i] ?? 0)))
+    .map((c) => c.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
+}
+
+/** O vidro no pior caso (sobre `VIDRO.piorFundo`): #D0D2D4. O texto do balão é medido sobre esta cor. */
+export function fundoDoVidro(atras: string = VIDRO.piorFundo): string {
+  return sobrepor(VIDRO.fundo, VIDRO.opacidade, atras);
+}
+
 export interface ParContraste {
   /** onde aparece no kit */
   uso: string;
@@ -181,6 +212,18 @@ export const PARES_PROIBIDOS_PARA_TEXTO: readonly ParContraste[] = [
   { uso: 'texto laranja no Pérola (4,26:1): laranja é só gráfico', fg: GRAFICO.cor, bg: FUNDOS.ground, tipo: 'texto' },
   { uso: 'texto laranja no grafite (3,58:1)', fg: GRAFICO.cor, bg: FUNDOS.ink, tipo: 'texto' },
   { uso: 'texto laranja no Azul suave', fg: GRAFICO.cor, bg: DESTAQUE.accentSoft, tipo: 'texto' },
+];
+
+/**
+ * Texto sobre o vidro fosco (T-0222), no pior caso: o vidro sobre o grafite (#D0D2D4) e, no passar do mouse na linha, com
+ * mais 5% de grafite por cima. O teste mede cada par; a tabela de docs/design/componentes.md §5.7 traz as razões.
+ */
+export const PARES_DO_VIDRO: readonly ParContraste[] = [
+  { uso: 'título e item no vidro', fg: MARCA.grafite, bg: fundoDoVidro(), tipo: 'texto' },
+  { uso: 'texto e data do item no vidro', fg: MARCA.textoSecundario, bg: fundoDoVidro(), tipo: 'texto' },
+  { uso: 'texto e data do item no vidro, linha sob o mouse', fg: MARCA.textoSecundario, bg: sobrepor(MARCA.grafite, 0.05, fundoDoVidro()), tipo: 'texto' },
+  { uso: 'ícone, foco e ação em Azul noite no vidro', fg: DESTAQUE.accentInk, bg: fundoDoVidro(), tipo: 'texto' },
+  { uso: 'ponto de não lida (laranja) no vidro', fg: GRAFICO.cor, bg: fundoDoVidro(), tipo: 'grafico' },
 ];
 
 /** Azul noite encostado no grafite: um some no outro (1,29:1; proibido até como forma, manual §3). */
