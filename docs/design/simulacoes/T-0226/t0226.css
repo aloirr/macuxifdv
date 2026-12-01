@@ -1,0 +1,134 @@
+/* Simulação T-0226: casca igual à do ERP por cima de ../T-0224/t0224.css. Primeiro bloco copiado de ../T-0225-eq1/eq1.css
+   (branch nuvem/T-0225-designer-ux-bm1-menu @ 922c9beb3: ☰, gaveta, símbolo a 390 px, menu do usuário); depois, o que a T-0226 acrescenta. */
+.cabecalho .marca { display: flex; flex-shrink: 0; }
+.icone-faixa { width: 44px; height: 44px; border: 1px solid #4a5f7d; border-radius: 12px; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; }
+.abre-menu { font-size: 22px; line-height: 1; }
+.cabecalho .simbolo, .abre-menu, .menu-usuario .quem-menu { display: none; }
+.abre-menu[aria-expanded='true'] { background: #2b3743; }
+.cabecalho .usuario { background: transparent; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.cabecalho .usuario.aberto { background: #2b3743; }
+.lateral a.item, .gaveta a.item { text-decoration: none; }
+
+/* menu do usuário aberto (menu-usuario.tsx): logo abaixo do botão, 44 px por item, Sair por último depois do filete */
+.menu-usuario { position: fixed; z-index: 45; top: 68px; right: 12px; width: 240px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 6px 0; display: flex; flex-direction: column; }
+.menu-usuario button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 15px; font-weight: 500; color: #16202a; }
+.menu-usuario .quem-menu { flex-direction: column; padding: 8px 16px 10px; font-size: 12px; line-height: 16px; color: #4a5562; border-bottom: 1px solid #eceef1; }
+.menu-usuario .quem-menu b { font-size: 15px; line-height: 20px; color: #16202a; font-weight: 600; }
+.menu-usuario .sair { border-top: 1px solid #eceef1; }
+
+/* gaveta do menu (§5.9) */
+.veu { position: fixed; inset: 0; z-index: 50; background: rgb(22 32 42 / 0.35); }
+.gaveta { position: fixed; top: 0; left: 0; bottom: 0; z-index: 51; width: min(320px, calc(100% - 56px)); background: #16202a; color: #fff; display: flex; flex-direction: column; box-shadow: 0 8px 24px rgba(22, 32, 42, 0.35); }
+.gaveta .topo { height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 16px; background: #1e3350; }
+.gaveta .topo .logo { height: 24px; display: block; }
+.gaveta .empresa { flex-shrink: 0; display: flex; align-items: center; min-height: 52px; padding: 0 16px; font-size: 15px; font-weight: 600; color: #c9ced5; border-bottom: 1px solid #2b3743; }
+.gaveta .lista { flex: 1; padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.gaveta .grupo { width: 100%; height: 44px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.gaveta .item { min-height: 44px; padding: 0 10px 0 22px; }
+.gaveta .item.inicio { padding-left: 10px; }
+.gaveta .item.atual::before { top: 12px; bottom: 12px; }
+
+@media (max-width: 767px) {
+  .cabecalho { gap: 8px; padding: 0 10px 0 8px; }
+  .abre-menu { display: inline-flex; }
+  /* opção C da decisão 4 (T-0225): símbolo de 24 px com 16 px livres de cada lado; o logo inteiro fica na gaveta */
+  .cabecalho .logo { display: none; }
+  .cabecalho .simbolo { display: block; height: 24px; margin: 0 8px; }
+  .cabecalho .trilha { font-size: 13px; }
+  .menu-usuario { right: 8px; }
+  /* a 390 px o botão mostra só o avatar: nome e perfil sobem para o topo do menu (um lugar só nesta largura) */
+  .menu-usuario .quem-menu { display: flex; }
+}
+
+/* ---------- T-0226: casca do ERP ---------- */
+/* cabeçalho: logo (vai ao Início) · chip do contexto · data · perfil (nome e perfil) */
+.cabecalho .contexto { display: flex; align-items: center; gap: 16px; min-width: 0; flex: 1; }
+.chip-ctx { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 99px; background: #2b3743; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.chip-ctx.empresa { background: #fff; color: #1e3350; }
+.cabecalho .data { white-space: nowrap; }
+/* trilha clicável no topo da página; o último nível é texto */
+.trilha-pag { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 13px; color: #4a5562; margin-bottom: -12px; }
+.trilha-pag a { color: #1e3350; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.trilha-pag .sep { color: #7a8593; }
+.trilha-pag .atual { color: #16202a; }
+/* janela (Editar, + Novo, Entidades): título, corpo, barra de botões própria */
+.veu-janela { position: fixed; inset: 0; z-index: 60; background: rgb(22 32 42 / 0.45); }
+.janela { position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(1040px, calc(100% - 64px)); max-height: calc(100% - 64px); background: #fff; border-radius: 16px; box-shadow: 0 16px 40px rgba(22, 32, 42, 0.3); display: flex; flex-direction: column; }
+.janela .j-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 12px 20px; border-bottom: 1px solid #eceef1; }
+.janela .j-cab h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.janela .j-cab .sub { font-size: 13px; color: #4a5562; margin-top: 2px; }
+.janela .fecha { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; display: inline-flex; align-items: center; justify-content: center; color: #16202a; }
+.janela .j-corpo { padding: 8px 20px 12px; overflow: auto; position: relative; }
+.janela .j-rodape { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid #eceef1; }
+.janela .rolagem, .janela .moldura-rolagem { margin: 0 -20px; }
+/* menu "Ações ▾" aberto (kit T-0224): 44 px por item; Zerar por último, em vermelho, depois do filete */
+.menu-acoes { position: absolute; z-index: 5; width: 200px; background: #fff; border: 1px solid #dfe2e6; border-radius: 12px; box-shadow: 0 10px 24px rgba(22, 32, 42, 0.16); padding: 6px 0; display: flex; flex-direction: column; }
+.menu-acoes button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 15px; font-weight: 500; }
+.menu-acoes .perigo { color: #a8261b; border-top: 1px solid #eceef1; }
+/* blocos de integração (modelo T-0166 do ERP): um por integração */
+.bloco-int .b-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.bloco-int .b-cab h2 { margin-right: 4px; }
+.bloco-int .b-cab .tipo { font-size: 13px; color: #4a5562; }
+.bloco-int .b-cab .linha-botoes { margin-left: auto; }
+.fatos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 20px; margin: 0; }
+.fatos div { min-width: 0; }
+.fatos dt { font-size: 12px; font-weight: 600; color: #4a5562; }
+.fatos dd { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.bloco-int.esmaecido { background: #f8f9fa; }
+.bloco-int.esmaecido .fatos dd { color: #4a5562; }
+.aviso-bloco { font-size: 14px; color: #a8261b; font-weight: 600; }
+/* dados cadastrais: ficha em duas colunas, logo, administradores */
+.duas-col { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
+.ficha { display: grid; grid-template-columns: 160px 1fr; gap: 10px 16px; margin: 0; }
+.ficha dt { font-size: 13px; font-weight: 600; color: #4a5562; }
+.ficha dd { margin: 0; }
+.logo-cli { height: 112px; border: 1px dashed #7a8593; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: #1e3350; text-align: center; padding: 8px; }
+/* Início da Plataforma */
+.numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.numero { background: #fff; border: 1px solid #dfe2e6; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.numero b { font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.numero span { font-size: 13px; color: #4a5562; font-weight: 600; }
+.atencao { list-style: none; margin: 0; padding: 0; }
+.atencao li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 56px; border-bottom: 1px solid #eceef1; padding: 6px 0; }
+.atencao li:last-child { border-bottom: 0; }
+.atencao .o-que { flex: 1 1 260px; min-width: 0; }
+.atencao .o-que b { display: block; }
+.atencao .o-que span { font-size: 14px; color: #4a5562; }
+/* login único */
+.login-pag { min-height: 100vh; display: flex; flex-direction: column; background: #f8f6f1; }
+.login-topo { height: 64px; background: #1e3350; display: flex; align-items: center; padding: 0 24px; }
+.login-topo img { height: 28px; }
+.login-centro { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 16px; }
+.cartao-login { width: 400px; max-width: 100%; background: #fff; border: 1px solid #dfe2e6; border-radius: 16px; padding: 28px 24px; display: flex; flex-direction: column; gap: 16px; }
+.cartao-login h1 { margin: 0; font-size: 24px; }
+.cartao-login .campo { width: 100%; height: 48px; }
+.cartao-login .senha { position: relative; }
+.cartao-login .mostrar { position: absolute; right: 2px; bottom: 2px; height: 44px; min-width: 64px; border: 0; background: transparent; font-size: 14px; font-weight: 600; color: #1e3350; }
+.cartao-login .btn.pri { height: 52px; width: 100%; font-size: 16px; }
+.cartao-login .esqueci { align-self: center; min-height: 44px; display: inline-flex; align-items: center; color: #1e3350; font-weight: 600; font-size: 15px; }
+.login-rodape { text-align: center; padding: 16px; font-size: 12px; color: #4a5562; }
+
+@media (max-width: 767px) {
+  .cabecalho .contexto { gap: 8px; }
+  .chip-ctx { max-width: 150px; height: 28px; padding: 0 10px; font-size: 12px; }
+  .cabecalho .data { display: none; }
+  .trilha-pag a { min-height: 44px; display: inline-flex; align-items: center; }
+  .trilha-pag { margin-bottom: -16px; margin-top: -10px; }
+  .janela { top: auto; bottom: 0; left: 0; transform: none; width: 100%; max-height: 92%; border-radius: 16px 16px 0 0; }
+  .janela .j-corpo { padding: 8px 12px 12px; }
+  .janela .rolagem, .janela .moldura-rolagem { margin: 0 -12px; }
+  .janela .j-rodape { padding: 12px 16px; }
+  .janela .j-rodape .btn { flex: 1 1 0; }
+  .bloco-int .b-cab .linha-botoes { margin-left: 0; width: 100%; }
+  .bloco-int .b-cab .linha-botoes .btn { flex: 1 1 0; }
+  .fatos { grid-template-columns: 1fr 1fr; }
+  .duas-col { grid-template-columns: 1fr; }
+  .ficha { grid-template-columns: 1fr; gap: 2px; }
+  .ficha dd { margin-bottom: 10px; }
+  .numeros { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .atencao .btn { width: 100%; }
+  .login-topo { padding: 0 16px; }
+  .login-topo img { height: 24px; }
+  .cartao-login { padding: 24px 16px; }
+  .rodape-fixo .btn { padding: 0 8px; }
+}
