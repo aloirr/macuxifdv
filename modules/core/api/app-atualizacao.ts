@@ -1,7 +1,7 @@
 /**
  * Atualização obrigatória do APK (T-0195, ADR 0070 §D6 e §D7, RN-CORE-80). Rotas do usuário logado no app (ação `app.atualizar`):
- * - `POST app/apk`: link temporário do APK da PRÓPRIA variante (`varianteDoPerfil`, nunca o que o cliente manda), com a mesma
- *   licença e auditoria sem URL do portal (`linkDoApp`). A API a libera mesmo com o app bloqueado (426).
+ * - `POST app/apk`: URL assinada do APK vigente da PRÓPRIA variante (`varianteDoPerfil`, nunca o que o cliente manda). Sempre o APK
+ *   (ignora o destino do link fixo, ADR 0086 §10.5), sem licença e sem auditoria. A API a libera mesmo com o app bloqueado (426).
  * - `POST app/aviso-versao`: situação do app (`avisoDeVersaoApp`, domain) e, só em `aviso`, UMA notificação do sininho por
  *   (usuário, variante, versão publicada): `envio_id` determinístico + `on conflict do nothing` no único `notificacao_envio_uk`
  *   (repetição e corrida não duplicam). A notificação não leva link: o app a reconhece pelo `subtipo` e abre a tela de atualização.
@@ -19,7 +19,7 @@ import {
   type LinkApkProprio,
 } from '../contracts';
 import { avisoDeVersaoApp } from '../domain';
-import { empresaPodeBaixarApp, linkDoApp } from './apps-download';
+import { assinarApkVigente } from './link-fixo-app';
 import { uuidDoTexto } from './consumidores-sistema';
 
 const perfilSemApp = () => new ErroHttpModulo(403, CODIGO_APP_PERFIL_SEM_APP, 'Seu perfil não usa o app no celular. Entre pelo navegador.');
@@ -36,7 +36,7 @@ export const rotaApkProprio: RotaModulo = {
   executar: async (ctx: ContextoRota): Promise<LinkApkProprio> => {
     const variante = varianteDoPerfil(ctx.usuario.perfil);
     if (!variante) throw perfilSemApp();
-    return LinkApkProprioSchema.parse(await linkDoApp(ctx, variante, 'core.app_apk_link'));
+    return LinkApkProprioSchema.parse(await assinarApkVigente(ctx.pacotes, variante));
   },
 };
 
@@ -55,8 +55,7 @@ export const rotaAvisoVersaoApp: RotaModulo = {
     if (r.tipo === 'perfil_sem_app') throw perfilSemApp();
     if (r.tipo === 'variante_diferente') throw varianteDiferente(r.variante);
     const aviso = r.aviso;
-    // sem licença do módulo o toque daria 403 APP_SEM_LICENCA: não grava a notificação, devolve a mesma situação
-    if (aviso && (await empresaPodeBaixarApp(ctx, r.resposta.variante))) {
+    if (aviso) {
       const usuarioId = ctx.usuario.id;
       await ctx.comTenant(async (db, tx) => {
         const ins = await db.query<{ id: string }>(

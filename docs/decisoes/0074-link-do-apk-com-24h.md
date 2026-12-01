@@ -1,6 +1,6 @@
 # ADR 0074 — Link do APK do Campo e do Gestão vale 24 horas
 
-- **Status**: proposta em 2026-11-24.
+- **Status**: proposta em 2026-11-24. Emendada pela ADR 0086 (link fixo e permanente, 30/11/2026): a validade de 24 h, `VALIDADE_LINK_APP_S` e `validadeDoLinkS` saem.
 - **Data**: 2026-11-24 (Manaus)
 - **Tarefa**: v1.0.34 web (sessão S8). Regra: RN-CORE-67 (a validade muda; o resto da regra fica).
 - **Autor**: engenheiro-software

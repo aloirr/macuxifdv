@@ -53,8 +53,9 @@ export const NovidadeDoAppSchema = z
     variante: Variante,
     versao: z.string().nullable(),
     publicada_em: z.string().nullable(),
-    baixavel: z.boolean(),
     motivo: z.enum(MOTIVOS_APP_NAO_BAIXAVEL).nullable(),
+    /** T-0219: o link fixo do app; só com `motivo === null` (quem tem `app.baixar`, app licenciado e publicado). */
+    link: z.string().url().nullable(),
   })
   .strict();
 export type NovidadeDoApp = z.infer<typeof NovidadeDoAppSchema>;

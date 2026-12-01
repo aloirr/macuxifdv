@@ -1,6 +1,6 @@
 # ADR 0065 — APKs do Campo e do Gestão por link temporário do portal
 
-- **Status**: proposta em 2026-11-21.
+- **Status**: proposta em 2026-11-21. Emendada pela ADR 0086 (link fixo e permanente, 30/11/2026): saem o item 3 e o `apk_url` para `/v1/app/atualizar` do item 4.
 - **Data**: 2026-11-21 (Manaus)
 - **Tarefa**: T-0190 (v1.0.19, item 5). Regra: RN-CORE-67.
 - **Autor**: engenheiro-software

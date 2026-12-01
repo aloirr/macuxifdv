@@ -33,7 +33,7 @@ import { consumidoresDoErp } from './consumidores-erp';
 import { consumidoresDePedido } from './consumidores-pedido';
 import { consumidorMetaDefinida } from './consumidores-sistema';
 import { rotasDeLicencas } from './licencas';
-import { rotasDeAppsDownload } from './apps-download';
+import { rotaLinkFixoApp } from './link-fixo-app';
 import { rotasDeNovidadesApps } from './novidades-apps';
 import { rotasDeAppAtualizacao } from './app-atualizacao';
 import { alertarPendenciasVencidas, consumidorBaixaPorResposta, rotasDePendenciaCheckout } from './etapas-pendencia';
@@ -92,7 +92,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
   return definirModuloApi({
     manifesto: manifest,
     guardaArquivo: guardaArquivoDocumento,
-    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeAppsDownload, ...rotasDeNovidadesApps, ...rotasDeAppAtualizacao, ...rotasDeUsuarioAcesso, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeCarteiraMovimentos, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeNotificacoesBko, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
+    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeNovidadesApps, ...rotasDeAppAtualizacao, ...rotasDeUsuarioAcesso, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeCarteiraMovimentos, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeNotificacoesBko, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
     sync: [...provedoresSyncCore, ...provedoresDeNotificacao, ...provedoresSyncT0170, ...provedoresSyncTrajeto],
     consumidores: [consumidorPushNotificacao, ...consumidoresDePedido, consumidorBaixaPorResposta, consumidorMetaDefinida, ...consumidoresDoErp],
     // ADR 0022: varredura do alerta de pendência de etapa do checkout (RN-CORE-12); período múltiplo de 15 min (RN-CORE-23).
@@ -101,6 +101,8 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
     // T-0180 (ADR 0059 §5): último contato do aparelho, chamado pela API depois do novidades e do push (melhor esforço)
     contatoDoAparelho: registrarContatoDoAparelho,
     rotasPublicas: [
+      // T-0219 (ADR 0086, RN-CORE-67): link fixo do APK, sem login nem tenant; 302 para a URL assinada ou a loja
+      rotaLinkFixoApp,
       {
         metodo: 'POST',
         caminho: 'auth/login',
@@ -190,3 +192,5 @@ export { exigirChaveLivre } from './bloqueio-portal';
 export { gerarSenhaTemporaria } from '../domain/acesso-senha';
 // Leitores puros de CEP (RN-CORE-75): a consulta de CNPJ da API completa o endereço da Receita pelo CEP (T-0213); a API só importa `/api` e `/contracts` do Core.
 export { cepDaBrasilApi, cepDoViaCep } from '../domain/cep';
+/** T-0219 (RN-CORE-67, PS3): a subida da API e a CLI conferem o destino do link fixo do app (a fronteira não deixa o `apps/api` importar o domain). */
+export { destinoDoLinkFixo } from '../domain/link-fixo-app';
