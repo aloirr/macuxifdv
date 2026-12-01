@@ -198,7 +198,7 @@ Complementa o padrão de cadastro do BKO da T-0213. Vale para **toda tabela com 
 - **Botão "Ações ▾" com texto**, sempre visível em cada linha (não só no hover nem na seleção).
 - **Nada de "⋯", "⋮" ou ícone sozinho** no lugar do botão.
 - **Nenhuma ação escondida no clique da linha:** o que se faz com a linha fica no menu do "Ações ▾".
-- **O F10 do §4.3 continua valendo:** o menu "Ações ▾" só aparece com 2 ações ou mais; com 1, a ação aparece escrita no lugar. Fica assim até o dono do produto decidir as decisões 13 a 15 do README da simulação da T-0224, que estão em aberto e não são regra deste manual.
+- **O F10 do §4.3 continua valendo:** o menu "Ações ▾" só aparece com 2 ações ou mais; com 1, a ação aparece escrita no lugar. Fica assim até o dono do produto decidir as decisões 2, 13 e 14 do README da simulação da T-0224, que estão em aberto e não são regra deste manual.
 
 Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.5".
 
