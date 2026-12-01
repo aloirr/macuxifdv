@@ -225,7 +225,7 @@ describe.skipIf(semBanco())('0109 troca de leitura: prova por usuário, idempot�
       expect(avisos.join('\n')).not.toMatch(/@|Pessoa/); // sem dado pessoal
       expect((await achados(c, TC)).filter((x) => x.includes('para_tenant'))).toEqual(['CARGO_DIFERENTE_DA_BASE/para_tenant/sup_do_vendedor/-']);
       expect(await q("select versao, leitura from plataforma.catalogo_aplicado where tenant_id = any ($1) and deleted_at is null order by leitura", [[A.tenantId, TC]]))
-        .toEqual([{ versao: 3, leitura: 'concessao' }, { versao: 2, leitura: 'legado' }]); // A: a versão gravada pela fixture (a de hoje, 0121)
+        .toEqual([{ versao: 3, leitura: 'concessao' }, { versao: 2, leitura: 'legado' }]); // A: a versão gravada pela fixture (a de hoje, 0120)
 
       // PROVA: o mesmo acesso por usuário (chave, nível, alvos), admin, portal e licenças
       const depois = await acessos(c, 'efetivo');

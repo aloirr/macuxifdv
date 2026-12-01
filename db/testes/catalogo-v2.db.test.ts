@@ -89,7 +89,7 @@ describe.skipIf(semBanco())('0108 na fixture dois-tenants (ROLLBACK)', () => {
   });
   const q = async <T extends pg.QueryResultRow = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await admin.query<T>(sql, params)).rows;
 
-  it('A e B (v3 desde a 0121) em legado (motor desligado): conferir = zero linhas; cada perfil vivo = acesso de hoje; padrão com as chaves da v2 da base', async () => {
+  it('A e B (v3 desde a 0120) em legado (motor desligado): conferir = zero linhas; cada perfil vivo = acesso de hoje; padrão com as chaves da v2 da base', async () => {
     await emTransacao(admin, null, async () => {
       expect(await q("select count(*)::int as n from plataforma.catalogo_aplicado where leitura = 'concessao'")).toEqual([{ n: 0 }]);
       for (const t of [A.tenantId, B.tenantId]) {
@@ -107,7 +107,7 @@ describe.skipIf(semBanco())('0108 na fixture dois-tenants (ROLLBACK)', () => {
   });
 
   /**
-   * Tenant novo na transição (nasce derivado, na v3 desde a 0121; desde a 0109 em 'concessao', aqui posto em 'legado' como na 0108), para não
+   * Tenant novo na transição (nasce derivado, na v3 desde a 0120; desde a 0109 em 'concessao', aqui posto em 'legado' como na 0108), para não
    * disputar as linhas de A e B com os outros arquivos.
    */
   const NOVO = 'cccccccc-0108-4000-8000-0000000000a1';

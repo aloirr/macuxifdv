@@ -59,7 +59,7 @@ const PERGUNTAS = [
 ];
 
 // questionários do teste (um por assunto; as ids de resposta/foto são por teste)
-const Q = { ciclo: id(1), idem: id(2), arquivar: id(3), pull1: id(4), pull2: id(5), pull3: id(6), resp: id(7), escopo: id(8), edicao: id(9), b: id(10) };
+const Q = { ciclo: id(1), idem: id(2), arquivar: id(3), pull1: id(4), pull2: id(5), pull3: id(6), resp: id(7), escopo: id(8), edicao: id(9), b: id(10), reativar: id(11), excluir: id(12), excluirPub: id(13) };
 
 describe.skipIf(semBanco())('Pesquisa × Postgres: repositório SQL, RLS, imutabilidade e idempotência', () => {
   let pool: pg.Pool;
@@ -476,6 +476,35 @@ describe.skipIf(semBanco())('Pesquisa × Postgres: repositório SQL, RLS, imutab
       // arquivado não se edita nem se publica
       await expect(chamar(c, 'PUT', 'questionarios/:id/rascunho', { params: { id: Q.arquivar }, corpo: { titulo: 'x' } })).rejects.toMatchObject({ status: 422, codigo: 'QUESTIONARIO_ARQUIVADO' });
       await expect(chamar(c, 'POST', 'questionarios/:id/publicar', { params: { id: Q.arquivar } })).rejects.toMatchObject({ status: 422, codigo: 'QUESTIONARIO_ARQUIVADO' });
+    });
+  });
+
+  describe('T-0213 (F4): reativar volta o questionário ao pull; excluir só o rascunho nunca publicado', () => {
+    it('RF-PES-05: reativar zera arquivado_em, toca a versão publicada (desce de novo no pull) e é idempotente', async () => {
+      await publicarV1(Q.reativar, 'Para reativar');
+      const c = ctx(U.analista);
+      await chamar(c, 'POST', 'questionarios/:id/arquivar', { params: { id: Q.reativar } });
+      const doQuestionario = async () => (await puxar('questionario_versao', ctx(U.vendedor1))).map((l) => QuestionarioVersaoSync.parse(l)).filter((l) => l.questionario_id === Q.reativar);
+      const arquivada = await doQuestionario();
+      expect(arquivada[0]!.arquivado_em).not.toBeNull();
+      const d = QuestionarioDetalhe.parse(await chamar(c, 'POST', 'questionarios/:id/reativar', { params: { id: Q.reativar } }));
+      expect(d.questionario.arquivado_em).toBeNull();
+      const depois = await doQuestionario();
+      expect(depois[0]!.arquivado_em).toBeNull();
+      expect(depois[0]!.updated_at > arquivada[0]!.updated_at).toBe(true);
+      await chamar(c, 'POST', 'questionarios/:id/reativar', { params: { id: Q.reativar } });
+      expect(auditorias.filter((a) => a.acao === 'questionario.reativar' && a.entidade_id === Q.reativar)).toHaveLength(1);
+    });
+
+    it('RN-PES-01: excluir o rascunho nunca publicado apaga (soft delete) o questionário e a versão; o publicado é recusado', async () => {
+      const c = ctx(U.analista);
+      await chamar(c, 'POST', 'questionarios', { corpo: { id: Q.excluir, titulo: 'Para excluir' } });
+      await chamar(c, 'DELETE', 'questionarios/:id', { params: { id: Q.excluir } });
+      expect(await contar(A.tenantId, 'select count(*) as n from pesquisa.questionario where id = $1 and deleted_at is not null', [Q.excluir])).toBe(1);
+      expect(await contar(A.tenantId, 'select count(*) as n from pesquisa.questionario_versao where questionario_id = $1 and deleted_at is null', [Q.excluir])).toBe(0);
+      await expect(chamar(c, 'GET', 'questionarios/:id', { params: { id: Q.excluir } })).rejects.toMatchObject({ status: 404 });
+      await publicarV1(Q.excluirPub, 'Publicado');
+      await expect(chamar(c, 'DELETE', 'questionarios/:id', { params: { id: Q.excluirPub } })).rejects.toMatchObject({ status: 422, codigo: 'QUESTIONARIO_PUBLICADO' });
     });
   });
 

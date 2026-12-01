@@ -101,6 +101,11 @@ describe('RN-CORE-97 (a): pedido pela página pública, com a conferência do lo
       expect(m.contagem.registrar).toBe(0);
     }
   });
+  it('RN-CORE-97 (a) e RN-CORE-85: usuário sem acesso ao sistema (só cadastro) não grava pedido, como no login', async () => {
+    const m = montar({ usuario: usuario({ acessa_sistema: false }) });
+    expect((await m.pedir()).resultado).toBe('recusado');
+    expect(m.contagem.registrar).toBe(0);
+  });
   it('RN-CORE-97 (a): a tentativa não conta para o bloqueio do login', async () => {
     const m = montar();
     await m.pedir('errada');

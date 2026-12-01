@@ -39,12 +39,12 @@ describe('RN-CORE-97: forma das rotas (a ação e a superfície; a licença do c
     expect(r.corpo!.safeParse({ id: P, usuario_id: U }).success).toBe(false);
   });
   it('RN-CORE-97 (c): lista, executar e recusar são do BKO e da ação de decidir', () => {
-    for (const [m, c] of [['GET', 'conta/exclusao/pedidos'], ['POST', 'conta/exclusao/pedidos/:id/executar'], ['POST', 'conta/exclusao/pedidos/:id/recusar']] as const) {
+    for (const [m, c] of [['GET', 'conta/exclusao/solicitacoes'], ['POST', 'conta/exclusao/solicitacoes/:id/executar'], ['POST', 'conta/exclusao/solicitacoes/:id/recusar']] as const) {
       expect(rota(m, c)).toMatchObject({ acao: 'conta_exclusao.decidir', superficie: 'bko' });
     }
   });
   it('RN-CORE-97 (c): a recusa exige motivo de 10 a 500 letras', () => {
-    const r = rota('POST', 'conta/exclusao/pedidos/:id/recusar');
+    const r = rota('POST', 'conta/exclusao/solicitacoes/:id/recusar');
     expect(r.corpo!.safeParse({ motivo: 'curto' }).success).toBe(false);
     expect(r.corpo!.safeParse({ motivo: 'x'.repeat(501) }).success).toBe(false);
     expect(r.corpo!.safeParse({ motivo: 'Há pedido em aberto' }).success).toBe(true);
@@ -58,8 +58,8 @@ function banco(o: { perfil?: string; ativo?: boolean; email?: string; outrosAdmi
   const db = {
     query: async (sql: string, valores: readonly unknown[] = []) => {
       sqls.push({ sql, valores });
-      if (/select perfil = 'admin' as eh_admin, ativo, email from core\.usuario/.test(sql)) {
-        return o.usuarioExiste === false ? { rows: [], rowCount: 0 } : { rows: [{ eh_admin: o.perfil === 'admin', ativo: o.ativo ?? true, email: o.email ?? 'a@b.com' }], rowCount: 1 };
+      if (/select perfil = 'admin' as eh_admin, ativo, email, nome from core\.usuario/.test(sql)) {
+        return o.usuarioExiste === false ? { rows: [], rowCount: 0 } : { rows: [{ eh_admin: o.perfil === 'admin', ativo: o.ativo ?? true, email: o.email ?? 'a@b.com', nome: 'Maria' }], rowCount: 1 };
       }
       if (/count\(\*\) as n/.test(sql)) return { rows: [{ n: String(o.outrosAdmins ?? 0) }], rowCount: 1 };
       if (/where usuario_id = \$1 and situacao = 'pedida'/.test(sql)) return { rows: o.aberto ? [linha] : [], rowCount: o.aberto ? 1 : 0 };
@@ -132,6 +132,7 @@ describe('RN-CORE-97 (a): push conta_exclusao do app', () => {
   });
 });
 
+const inserts0 = (c: Array<{ sql: string; valores: readonly unknown[] }>) => c.filter((x) => /insert into core\.notificacao/.test(x.sql));
 describe('RN-CORE-97 (c): aviso aos admins', () => {
   it('RN-CORE-97 (c): cada admin ativo, menos quem pediu, recebe uma notificação sem nome nem e-mail', async () => {
     const consultas: Array<{ sql: string; valores: readonly unknown[] }> = [];
@@ -146,6 +147,10 @@ describe('RN-CORE-97 (c): aviso aos admins', () => {
     const ctx = { db, envelope: { evento_id: 'e1' }, publicar: async (_d: unknown, p: unknown) => void publicados.push(p) } as unknown as ContextoConsumo;
     await consumidorExclusaoPedida.executar({ pedido_id: P, usuario_id: U, origem: 'web', pedida_em: AGORA.toISOString() } as never, ctx);
     expect(consultas[0]!.valores).toEqual([U]);
+    // RN-CORE-97 (d) e RN-CORE-85: só admin que entra no sistema recebe o aviso
+    expect(consultas[0]!.sql).toContain('acessa_sistema');
+    // RD-4019: o corpo não repete o título e diz onde decidir (link null: o CHECK da 0006 só aceita rota do app, /m/...)
+    expect(inserts0(consultas)[0]!.valores).toContain('Decida em Acesso › Pedidos de exclusão.');
     const inserts = consultas.filter((c) => /insert into core\.notificacao/.test(c.sql));
     expect(inserts).toHaveLength(2);
     expect(JSON.stringify(inserts.map((i) => i.valores))).not.toMatch(/@/);

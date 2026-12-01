@@ -3,7 +3,7 @@
  * política "Account deletion" da Play Store).
  * - Pedir: `POST /v1/core/conta/exclusao` (BKO logado) e push `conta_exclusao` (app, offline, UUID do aparelho). O usuário é sempre o do
  *   token; a página pública (e-mail e senha) é do `apps/api` e chama o serviço `registrarPedidoDeExclusao` do Core.
- * - Decidir (só o `admin` do tenant): `GET /v1/core/conta/exclusao/pedidos`, `POST .../pedidos/:id/executar` e `.../recusar`.
+ * - Decidir (só o `admin` do tenant): `GET /v1/core/conta/exclusao/solicitacoes`, `POST .../solicitacoes/:id/executar` e `.../recusar`.
  * - Eventos sem dado pessoal: `core.usuario.exclusao_pedida@1` e `core.usuario.anonimizado@1`.
  */
 import { z } from 'zod';

@@ -1,6 +1,6 @@
 /**
- * 0120 — pedido de exclusão da conta feito pelo próprio usuário (T-0221; desenho docs/desenho/T-0221.md §3.5 e §3.8; ADR 0088;
- * RN-CORE-97). Dicionário: docs/banco/core.md ("0120"). O que o BANCO garante:
+ * 0119 — pedido de exclusão da conta feito pelo próprio usuário (T-0221; desenho docs/desenho/T-0221.md §3.5 e §3.8; ADR 0088;
+ * RN-CORE-97). Dicionário: docs/banco/core.md ("0119"). O que o BANCO garante:
  * - colunas comuns (regra 5) e as do desenho, com o espelho Drizzle igual;
  * - RN-CORE-97 (b): no máximo um pedido aberto ('pedida', vivo) por usuário — índice único parcial conta_exclusao_pedido_aberto_uk;
  *   o decidido ou o apagado não conta, e o pedido de outro usuário ou de outro tenant também não;
@@ -34,7 +34,7 @@ const LOCALIZACAO = ['core.ponto_trajeto', 'core.deslocamento_dia'] as const;
 const corpo = new RegExp(`create table ${TABELA.replace('.', '\\.')} \\(([\\s\\S]*?)\\n\\);`).exec(up)?.[1] ?? '';
 const colunasDoSql = [...corpo.matchAll(/^\s+([a-z_]+)\s+(?:uuid|text|timestamptz)\b/gm)].map((x) => x[1]!);
 
-describe('0120 pedido de exclusão da conta (estático)', () => {
+describe('0119 pedido de exclusão da conta (estático)', () => {
   it('nome com up e down; a migração existe uma vez só', () => {
     expect(m).toBeDefined();
     expect(migracoes.filter((x) => x.nome === NOME)).toHaveLength(1);
@@ -98,7 +98,7 @@ describe('0120 pedido de exclusão da conta (estático)', () => {
   });
 });
 
-describe.skipIf(semBanco())('0120 pedido de exclusão da conta (banco, fixture dois-tenants)', () => {
+describe.skipIf(semBanco())('0119 pedido de exclusão da conta (banco, fixture dois-tenants)', () => {
   let admin: pg.Client;
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: banco().urlAdmin });
@@ -245,7 +245,7 @@ describe.skipIf(semBanco())('0120 pedido de exclusão da conta (banco, fixture d
   });
 });
 
-describe.skipIf(semBanco())('0120 up/down (banco efêmero)', () => {
+describe.skipIf(semBanco())('0119 up/down (banco efêmero)', () => {
   let b: BancoDeTeste;
   beforeAll(async () => {
     b = await criarBancoDeTeste({ migrar: false });

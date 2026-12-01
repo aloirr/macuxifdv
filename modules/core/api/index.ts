@@ -2,6 +2,7 @@
  * API do módulo Core (`/v1/core/*`, `/v1/auth/*`) — ADR 0006. O `apps/api` monta `moduloApi` sem conhecer o Fastify.
  * - Serviços de plataforma (só o Core): `autenticar` (JWT + usuário ativo) e `carteira` (RN-CORE-04).
  * - Rotas públicas: `auth/login`, `auth/refresh`, `auth/logout`, `auth/senha/trocar` e `auth/senha/esqueci` (T-0094, ADR 0032), com limite por IP + e-mail.
+ * - Rotas da T-0217 (ADR 0084): `notificacoes/bko` (sino do BKO: comunicados do time Macuxi, lido por usuário; RN-CORE-93 a RN-CORE-96).
  * - Rotas: licenças por tenant → perfil → usuário (admin); usuários no BKO (`usuarios`, `equipes`; T-0067, escrita só admin). `GET /v1/me/modulos` é da plataforma (T-0004).
  * - Rotas da T-0017: `clientes`, `clientes/:id` (Cliente 360), `carteira`, `equipe/hierarquia`; aparelhos (RN-CORE-15).
  * - Rotas da T-0195 (ADR 0070): `app/apk` e `app/aviso-versao` (link do APK do próprio app e aviso de versão nova, RN-CORE-80).
@@ -21,6 +22,7 @@ import { carteiraDoUsuario } from './carteira';
 import { rotasDeClientes } from './clientes';
 import { rotasDeDispositivos } from './dispositivos';
 import { provedoresDeNotificacao, rotasDeNotificacoes } from './notificacoes';
+import { rotasDeNotificacoesBko } from './notificacoes-bko';
 import { consultaCadastroCliente, consultaCadastroResumo, consultaCalendarioMetas, consultaFinanceiroCliente, consultaProdutosPorSku, consultaPromotorVePedidos, consultaUsuariosResumo } from './consultas';
 import { consultaClientesPreCadastroSemErp, rotasDeClienteCadastro } from './cliente-cadastro';
 import { rotasDeParametrosCamposObrigatorios } from './parametros-campos-obrigatorios';
@@ -32,6 +34,7 @@ import { consumidoresDePedido } from './consumidores-pedido';
 import { consumidorMetaDefinida } from './consumidores-sistema';
 import { rotasDeLicencas } from './licencas';
 import { rotasDeAppsDownload } from './apps-download';
+import { rotasDeNovidadesApps } from './novidades-apps';
 import { rotasDeAppAtualizacao } from './app-atualizacao';
 import { alertarPendenciasVencidas, consumidorBaixaPorResposta, rotasDePendenciaCheckout } from './etapas-pendencia';
 import { consultaFiliais, consultaFiliaisDoUsuario, rotasDeFiliais } from './filiais';
@@ -71,6 +74,9 @@ import { rotasDeVinculoErp } from './vinculo-erp';
 import { rotasDePerfisV2 } from './perfis-v2';
 import { provedoresSyncCore } from './sync';
 import { usuariosVisiveisDoUsuario } from './usuarios-visiveis';
+import { rotasDeCarteiraMovimentos } from './carteira-movimentos';
+import { rotasDeUsuarioAcesso } from './usuario-acesso';
+import { consultaHierarquiaDoUsuario } from './hierarquia-superior';
 
 const CINCO_MINUTOS = 5 * 60_000;
 /** Chave do limite por e-mail (login, trocar e esqueci): a mesma forma do índice único. */
@@ -87,12 +93,12 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
   return definirModuloApi({
     manifesto: manifest,
     guardaArquivo: guardaArquivoDocumento,
-    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeAppsDownload, ...rotasDeAppAtualizacao, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeContaExclusao, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
+    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeAppsDownload, ...rotasDeNovidadesApps, ...rotasDeAppAtualizacao, ...rotasDeUsuarioAcesso, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeCarteiraMovimentos, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeNotificacoesBko, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeContaExclusao, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
     sync: [...provedoresSyncCore, ...provedoresDeNotificacao, ...provedoresSyncT0170, ...provedoresSyncTrajeto, ...provedoresDeContaExclusao],
     consumidores: [consumidorPushNotificacao, consumidorExclusaoPedida, ...consumidoresDePedido, consumidorBaixaPorResposta, consumidorMetaDefinida, ...consumidoresDoErp],
     // ADR 0022: varredura do alerta de pendência de etapa do checkout (RN-CORE-12); período múltiplo de 15 min (RN-CORE-23).
     tarefas: [definirTarefa({ nome: 'alerta_pendencia_checkout', cadaMin: 60, executar: (ctx) => alertarPendenciasVencidas(ctx) })],
-    consultas: [consultaCadastroResumo, consultaCadastroCliente, consultaFinanceiroCliente, consultaMedidas, consultaFiliais, consultaFiliaisDoUsuario, consultaPromotorVePedidos, consultaUsuariosResumo, consultaCalendarioMetas, consultaProdutosPorSku, consultaProdutividadeEquipe, consultaCredencialConferir, consultaUsuariosComAcao, consultaTrajetoDoDia, consultaClientesPreCadastroSemErp],
+    consultas: [consultaCadastroResumo, consultaCadastroCliente, consultaFinanceiroCliente, consultaMedidas, consultaFiliais, consultaFiliaisDoUsuario, consultaPromotorVePedidos, consultaUsuariosResumo, consultaCalendarioMetas, consultaProdutosPorSku, consultaProdutividadeEquipe, consultaCredencialConferir, consultaUsuariosComAcao, consultaTrajetoDoDia, consultaClientesPreCadastroSemErp, consultaHierarquiaDoUsuario],
     // T-0180 (ADR 0059 §5): último contato do aparelho, chamado pela API depois do novidades e do push (melhor esforço)
     contatoDoAparelho: registrarContatoDoAparelho,
     rotasPublicas: [
@@ -188,3 +194,5 @@ export { gerarSenhaTemporaria } from '../domain/acesso-senha';
 export { registrarPedidoDeExclusao, type EntradaDoPedido } from './conta-exclusao';
 /** T-0221 (RN-CORE-97 a): serviço único da rota pública (empresa pelo e-mail, senha do login, estado do usuário, pedido). */
 export { pedirExclusaoPublica, type DepsPedidoPublico, type EntradaPedidoPublico, type ResultadoPedidoPublico } from './conta-exclusao-publica';
+// Leitores puros de CEP (RN-CORE-75): a consulta de CNPJ da API completa o endereço da Receita pelo CEP (T-0213); a API só importa `/api` e `/contracts` do Core.
+export { cepDaBrasilApi, cepDoViaCep } from '../domain/cep';

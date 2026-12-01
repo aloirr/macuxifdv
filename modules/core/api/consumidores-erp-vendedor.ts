@@ -15,6 +15,8 @@
  * T-0175 / RN-CORE-58: o vínculo é pelo código do ERP, não pelo e-mail (a adoção por e-mail igual segue como atalho). Casou o `external_id`
  * com o usuário real (vinculado pelo admin), a carga só atualiza nome, ativo e ordem: não recria o provisório, não troca o e-mail real
  * e não mexe na carteira (ela é do cliente do ERP, que também casa pelo código). Criar um provisório avisa os admins, uma vez por código.
+ * T-0214 (RN-CORE-83/84/85): `supervisor_external_id`/`gerente_external_id` (opcionais) gravam o superior (`aplicarHierarquiaDoErp`); o vendedor NOVO nasce
+ * sem acesso (`acessa_sistema = false`, não conta licença); a carga nunca liga nem desliga o acesso de quem já existe.
  */
 import { definirConsumidor, eventoTolerante, type ConsumidorEvento, type ContextoConsumo } from '@macuxi/platform-sdk';
 import { decidirOrdemErp, ehContaAnonimizada, decidirReativacaoDoErp, ehVersaoNovaDoErp, ehUsuarioProvisorio, emailDoVendedorErp, emailQueACargaPodeGravar, decidirVinculoPorNome } from '../domain';
@@ -22,6 +24,7 @@ import { decidirOrdemErp, ehContaAnonimizada, decidirReativacaoDoErp, ehVersaoNo
 import { EVENTO_ERP_VENDEDOR_ATUALIZADO } from '../../integracao/contracts';
 import { notificarSistema } from './consumidores-sistema';
 import { aplicarFilialDoErp } from './filiais-usuario';
+import { aplicarHierarquiaDoErp } from './consumidores-erp-hierarquia';
 
 export const EventoIntegracaoVendedorAtualizado = eventoTolerante(EVENTO_ERP_VENDEDOR_ATUALIZADO);
 
@@ -146,6 +149,7 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
       if ((await comEmailGlobal(ctx, r.external_id, () => atualizar(novoEmail))) === 'recusado') await atualizar(null);
       await completarNotasDoVendedor(ctx, atual.id, r.external_id);
       await aplicarFilialDoErp(ctx, atual.id, r.external_id, filialDaCarga(r));
+      await aplicarHierarquiaDoErp(ctx, atual.id, r.external_id, r);
       return;
     }
 
@@ -157,6 +161,7 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
       await ctx.db.query('update core.usuario set external_id = $2, ativo = case when $4::boolean then ativo else $5::boolean end, erp_alterado_em = $3::timestamptz where id = $1', [igual.id, r.external_id, r.alterado_em, igual.desligado_no_bko_em !== null, adocao.ativo]);
       await completarNotasDoVendedor(ctx, igual.id, r.external_id);
       await aplicarFilialDoErp(ctx, igual.id, r.external_id, filialDaCarga(r));
+      await aplicarHierarquiaDoErp(ctx, igual.id, r.external_id, r);
       return;
     }
     // RN-CORE-58: sem código nem e-mail igual, o nome completo igual a UM usuário elegível vincula; homônimo e afins só avisam
@@ -174,13 +179,14 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
         );
       }
       await completarNotasDoVendedor(ctx, decisao.usuario_id, r.external_id);
+      await aplicarHierarquiaDoErp(ctx, decisao.usuario_id, r.external_id, r);
       return;
     }
     if (decisao.acao === 'avisar') await avisarVinculoPorNomeRecusado(ctx, r.external_id, decisao.motivo, decisao.candidatos);
     const emailFinal = igual ? emailDoVendedorErp(null, r.external_id).email : email;
     const inserir = (emailDoInsert: string) =>
       ctx.db.query(
-        `insert into core.usuario (tenant_id, external_id, nome, email, perfil, ativo, erp_alterado_em) values (plataforma.tenant_atual(), $1, $2, $3, 'vendedor', true, $4::timestamptz)
+        `insert into core.usuario (tenant_id, external_id, nome, email, perfil, ativo, erp_alterado_em, acessa_sistema) values (plataforma.tenant_atual(), $1, $2, $3, 'vendedor', true, $4::timestamptz, false)
        on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null do update set nome = excluded.nome, ativo = (core.usuario.desligado_no_bko_em is null), erp_alterado_em = excluded.erp_alterado_em`,
         [r.external_id, nome, emailDoInsert, r.alterado_em],
       );
@@ -194,6 +200,7 @@ export const consumidorVendedorDoErp: ConsumidorEvento = definirConsumidor({
     if (criado) {
       await completarNotasDoVendedor(ctx, criado.id, r.external_id);
       await aplicarFilialDoErp(ctx, criado.id, r.external_id, filialDaCarga(r));
+      await aplicarHierarquiaDoErp(ctx, criado.id, r.external_id, r);
     }
     if (AVISO_PROVISORIO_ATIVO && criado && ehUsuarioProvisorio(emailGravado)) await avisarProvisorioCriado(ctx, r.external_id);
   },

@@ -39,6 +39,10 @@ import { AusenciasPanel } from './components/rastreamento/ausencias-panel';
 import { CamposObrigatoriosPanel } from './components/pre-cadastro/campos-obrigatorios-panel';
 import { RastreamentoParametrosPanel } from './components/rastreamento/rastreamento-parametros-panel';
 import { RoutesPage } from './components/routes/routes-page';
+import { AppsMacuxiPage } from './components/apps-macuxi/apps-macuxi-page';
+
+/** Caminho da página Apps Macuxi (T-0218), para o portal apontar para ela sem repetir o texto. */
+export { CAMINHO_APPS } from './lib/apps-macuxi';
 
 /** T-0189 (RN-CORE-64): o Início do BKO; o shell o monta em `/`. */
 export { InicioBkoPage };
@@ -90,6 +94,8 @@ export const moduloWeb = definirModuloShell<ComponentType>({
     { id: 'carteira', caminho: 'carteira', titulo: 'Carteira', navegacao: 'Carteira', grupo: 'cadastros', ordem: 5, componente: CarteiraPage },
     // Cliente 360 (T-0017): abre da Carteira (`/cliente?id=…`); sem item de menu
     { id: 'cliente', caminho: 'cliente', titulo: 'Cliente 360', componente: Cliente360Page },
+    // T-0218 (RN-CORE-67): download e novidades dos apps; sem item de menu (entra pelo Início, pelo portal e pelo sino)
+    { id: 'apps', caminho: 'apps', titulo: 'Apps Macuxi', componente: AppsMacuxiPage },
     { id: 'coordenadas-sugeridas', caminho: 'coordenadas-sugeridas', titulo: 'Coordenadas sugeridas', navegacao: 'Coordenadas sugeridas', grupo: 'cadastros', ordem: 6, acao: 'cliente.aprovar_coordenada', componente: CoordenadasPage },
     { id: 'produtos', caminho: 'produtos', titulo: 'Preço e custo dos produtos', navegacao: 'Preço e custo', grupo: 'produtos', ordem: 8, acao: 'produto.editar_preco', componente: ProdutosPage },
     { id: 'filiais', caminho: 'filiais', titulo: 'Filiais', navegacao: 'Filiais', grupo: 'cadastros', ordem: 9, acao: 'filial.ver', componente: FiliaisPage },
