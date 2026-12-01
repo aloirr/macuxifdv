@@ -6,13 +6,14 @@
 import type { GrupoFiltro, GruposFiltro, NivelVeiculo, OpcaoVeiculo, PassoTrilha, RotulosVeiculo, VeiculoEscolhido, VeiculoParcial, VeiculoRecente, VeiculosSaida } from '../contracts';
 import { normalizarTexto } from './texto';
 import { apelidosDeMontadora, indiceTemVeiculo, type EntradaVeiculo, type IndiceVeiculos } from './veiculo-indice';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export const NIVEIS_VEICULO: readonly NivelVeiculo[] = ['montadora', 'modelo', 'ano', 'motor', 'versao'];
 /** Quantos resultados a busca da folha mostra. */
 export const MAXIMO_BUSCA_VEICULO = 30;
 
 const chave = (s: string | null | undefined): string | null => (s === null || s === undefined || s.trim() === '' ? null : normalizarTexto(s));
-const ptBr = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
+const ptBr = (a: string, b: string) => compararPtBr(a, b);
 
 interface Filtro {
   montadora: string | null;

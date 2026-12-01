@@ -1,14 +1,16 @@
 'use client';
 
 /**
- * Catálogo no BKO (RF-CAT-07, T-0052): produtos (busca, categoria, destaque e conteúdo da ficha), sinônimos do tenant e
- * termos buscados sem resultado. Filtros na URL, CSV da tabela e permissões refletidas na tela (RN-CAT-04: conteúdo,
- * sinônimos, destaques e termos só analista e admin) — a proteção real é na API. Revisão do BKO: tabelas sem rolagem
- * lateral, ações no menu "⋯", editores e formulários na gaveta, contagem na aba.
+ * Catálogo no BKO (RF-CAT-07, T-0052; padrão de cadastro T-0213): produtos (busca, hierarquia, destaque e a janela do produto),
+ * sinônimos do tenant e termos buscados sem resultado. Filtros na URL, CSV da tabela e permissões refletidas na tela (RN-CAT-04:
+ * conteúdo, sinônimos, destaques e termos só analista e admin) — a proteção real é na API. A lista tem "Editar" e as ações extras
+ * na linha e o rodapé fixo com as ações da página; o produto nasce no ERP, então não há "+ Novo" nos Produtos. O produto abre numa
+ * janela grande com abas (Ficha, Aplicação, Referências, Oferece junto) pela URL `?editar=<id>`; o grupo de sinônimos, numa janela
+ * média (`?editar=<id>`, `?novo=1`).
  */
 import { useParametros, usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage, useSession } from '@macuxi/platform-sdk/web';
-import { Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, CLASSE_CAMPO_BASE, DEFAULT_TZ, Dialog, Drawer, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, LoadingBlock, MenuAcoes, nomeLegivel, Notice, PageHeader, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Abas, Button, CampoBusca, CampoFormulario, CLASSE_CAMPO, CLASSE_CAMPO_BASE, ConfirmarExclusao, DEFAULT_TZ, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, JanelaCadastro, ListaCadastro, LoadingBlock, nomeLegivel, Notice, PageHeader, PainelAba, RodapeCadastro, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, textoDeSalvo, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { FichaProduto, ListaMarcasConcorrentes, RespostaHierarquia, ListaSinonimos, ListaTermosSemResultado, PaginaVitrine, type ItemVitrine, type Sinonimo } from '../../contracts';
@@ -17,14 +19,17 @@ import { linhasEstoquePorFilial } from '../lib/estoque-filial';
 import { caminhoDoProduto, escopoDoNivel } from '../exportacao/layout';
 import { chaveDeTermo } from '../../domain/texto';
 import { LIMITES_CADASTRO_CATALOGO } from '../../domain/cadastro-catalogo';
-import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { parametrosDoTenant } from '../../domain/parametros';
+import { buscaComJanela, chaveDaJanela, JANELA_FECHADA, lerJanelaDaUrl } from '../lib/janela-url';
+import { abasDoProduto, acoesDoProduto, acoesDoSinonimo, formAlterado, janelaProdutoAlterada, retratoDoForm, ROTULO_DO_PRODUTO, type AbaProduto, type AcaoDoProduto } from '../lib/janela-produto';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
-import { abrirEditores, acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, sugestoesOfereceJunto, abrirParaLeitura, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, EDITORES_FECHADOS, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type EditoresAbertos, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
+import { useJanelaUrl } from '../lib/use-janela-url';
+import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
 
 const POR_PAGINA = 100;
 const BASE = '/catalogo';
 const CAMPO_TEXTO = `${CLASSE_CAMPO_BASE} w-full p-2.5 aria-[invalid=true]:border-danger`;
+const ID_ABAS_PRODUTO = 'catalogo-produto';
 
 function useFiltros(): [FiltrosBko, (p: Partial<FiltrosBko>) => void] {
   const [f, setF] = useState<FiltrosBko>(() => lerFiltrosBko(typeof window === 'undefined' ? '' : window.location.search));
@@ -36,7 +41,9 @@ function useFiltros(): [FiltrosBko, (p: Partial<FiltrosBko>) => void] {
   const mudar = useCallback((p: Partial<FiltrosBko>) => {
     setF((atual) => {
       const novo = { ...atual, ...p };
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${buscaDosFiltros(novo)}`);
+      // a janela aberta (?editar=, ?novo=) continua na URL quando a busca muda; trocar de aba fecha a janela
+      const janela = novo.aba === atual.aba ? lerJanelaDaUrl(window.location.search) : JANELA_FECHADA;
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${buscaComJanela(buscaDosFiltros(novo), janela)}`);
       return novo;
     });
   }, []);
@@ -44,19 +51,29 @@ function useFiltros(): [FiltrosBko, (p: Partial<FiltrosBko>) => void] {
 }
 
 type Mudar = (p: Partial<FiltrosBko>) => void;
+type AbaDaPagina = { id: AbaBko; rotulo: string };
 
-/** Título da página e as abas (rótulo da aba aberta leva a contagem, §P6), na mesma linha das ações da aba (§P1). */
-function Cabecalho({ aba, abas, mudar, total, haMais, actions }: { aba: AbaBko; abas: { id: AbaBko; rotulo: string }[]; mudar: Mudar; total?: number; haMais?: boolean; actions?: ReactNode }) {
+/** As abas da página (o rótulo da aba aberta leva a contagem, §P6). */
+function AbasDaPagina({ aba, abas, mudar, total, haMais }: { aba: AbaBko; abas: AbaDaPagina[]; mudar: Mudar; total?: number; haMais?: boolean }) {
+  return (
+    <Abas
+      idBase="catalogo-secao"
+      rotulo="Seções do catálogo"
+      testid="catalogo.abas"
+      valor={aba}
+      onChange={(id) => mudar({ aba: id })}
+      abas={abas.map((a) => ({ id: a.id, rotulo: a.id === aba && total !== undefined ? rotuloComContagem(a.rotulo, total, haMais) : a.rotulo, testid: `catalogo.aba.${a.id}` }))}
+    />
+  );
+}
+
+/** Lista que não carregou: título, abas e o erro com "Tentar de novo" (sem tabela vazia embaixo, que diria que não há registro). */
+function ListaComErro({ abas, mensagem, aoTentar }: { abas: ReactNode; mensagem: string; aoTentar: () => void }) {
   return (
     <>
-      <PageHeader title="Catálogo" actions={actions} />
-      <nav className="flex gap-2" aria-label="Seções do catálogo">
-        {abas.map((a) => (
-          <Button key={a.id} size="sm" variant={a.id === aba ? 'primary' : 'secondary'} aria-current={a.id === aba ? 'page' : undefined} data-testid={`catalogo.aba.${a.id}`} onClick={() => mudar({ aba: a.id })}>
-            {a.id === aba && total !== undefined ? rotuloComContagem(a.rotulo, total, haMais) : a.rotulo}
-          </Button>
-        ))}
-      </nav>
+      <PageHeader title="Catálogo" />
+      {abas}
+      <ErrorBlock message={mensagem} onRetry={aoTentar} />
     </>
   );
 }
@@ -141,12 +158,12 @@ function HierarquiaNiveis({ hierarquia, abrir }: { hierarquia: RespostaHierarqui
   );
 }
 
-function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko; mudar: Mudar; podeConteudo: boolean; abas: { id: AbaBko; rotulo: string }[] }) {
+function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko; mudar: Mudar; podeConteudo: boolean; abas: AbaDaPagina[] }) {
   const autenticado = useSession().status === 'authenticated';
   const podeDestaque = usePode('destaque.gerenciar');
   const qc = useQueryClient();
   const toast = useToast();
-  const [editores, setEditores] = useState<EditoresAbertos<ItemVitrine>>(EDITORES_FECHADOS);
+  const [janela, irParaJanela] = useJanelaUrl();
   const busca = useBuscaComEspera(filtros.q, (q) => mudar({ q }));
   // RF-CAT-09: a página abre pela hierarquia (mesma regra do app); a tabela de produtos aparece ao chegar neles, sem hierarquia ou na busca
   const hier = useQuery({
@@ -187,7 +204,7 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
   const colunas: ColunaDaTabela<ItemVitrine>[] = [
     { id: 'produto', titulo: 'Produto', celula: (i) => (
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate">{nomeLegivel(i.description)}</span>
+          <span>{nomeLegivel(i.description)}</span>
           {i.is_campaign && (
             <span className="shrink-0">
               <SeloSituacao selos={[{ tom: 'pending', texto: 'Destaque' }]} />
@@ -195,26 +212,30 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
           )}
         </span>
       ), texto: (i) => i.description },
-    { id: 'codigo', titulo: 'Código', prioridade: 2, largura: '120px', celula: (i) => <span className="font-mono">{i.erp_code}</span>, texto: (i) => i.erp_code },
+    { id: 'codigo', titulo: 'Código', prioridade: 2, largura: '120px', naoQuebra: true, celula: (i) => <span className="font-mono">{i.erp_code}</span>, texto: (i) => i.erp_code },
     { id: 'marca', titulo: 'Marca', prioridade: 2, celula: (i) => i.brand || '—', texto: (i) => i.brand },
     { id: 'categoria', titulo: 'Categoria', prioridade: 3, celula: (i) => i.line || '—', texto: (i) => i.line },
     ...(mostrarCaminho ? [{ id: 'caminho', titulo: 'Caminho', prioridade: 3 as const, celula: (i: ItemVitrine) => <span data-testid={`catalogo.caminho.${i.erp_code}`}>{caminhos.get(i.id) ?? '—'}</span>, texto: (i: ItemVitrine) => caminhos.get(i.id) ?? '' }] : []),
   ];
-  const acoesDaLinha = (i: ItemVitrine): AcaoDoMenu[] =>
-    podeDestaque
-      ? [{ id: 'destaque', rotulo: i.is_campaign ? 'Tirar do destaque' : 'Marcar como destaque', desligada: destaque.isPending, aoEscolher: () => destaque.mutate({ id: i.id, is_campaign: !i.is_campaign }), testId: `catalogo.destaque.${i.erp_code}` }]
-      : [];
-  const abrirProduto = (i: ItemVitrine) => setEditores(podeConteudo ? abrirEditores(i) : abrirParaLeitura(i));
+  const abrirProduto = (i: ItemVitrine) => irParaJanela({ tipo: 'editar', id: i.id });
+  const acaoDoProduto = (i: ItemVitrine, qual: AcaoDoProduto): AcaoDoMenu => {
+    if (qual === 'destacar' || qual === 'tirar-destaque')
+      return { id: qual, rotulo: ROTULO_DO_PRODUTO[qual], desligada: destaque.isPending, aoEscolher: () => destaque.mutate({ id: i.id, is_campaign: qual === 'destacar' }), testId: `catalogo.destaque.${i.erp_code}` };
+    return { id: qual, rotulo: ROTULO_DO_PRODUTO[qual], aoEscolher: () => abrirProduto(i), testId: `catalogo.editar.${i.erp_code}` };
+  };
+  const permissoes = { podeConteudo, podeDestaque };
+  const acaoPrincipal = (i: ItemVitrine): AcaoDoMenu => acaoDoProduto(i, acoesDoProduto(i, permissoes).principal);
+  const acoesExtras = (i: ItemVitrine): AcaoDoMenu[] => acoesDoProduto(i, permissoes).extras.map((a) => acaoDoProduto(i, a));
   const acoesPagina: AcaoDoMenu[] = [
     ...(mostrarTabela ? [{ id: 'csv', rotulo: 'Exportar CSV', desligada: visiveis.length === 0, aoEscolher: () => downloadBlob(new Blob([produtosParaCsv(visiveis)], { type: 'text/csv;charset=utf-8' }), 'catalogo-produtos.csv'), testId: 'catalogo.csv' }] : []),
     ...exportacao.acoes,
-    { id: 'atualizar', rotulo: 'Atualizar', desligada: hier.isFetching || lista.isFetching, aoEscolher: () => void qc.invalidateQueries({ queryKey: ['catalogo'] }) },
+    { id: 'atualizar', rotulo: 'Atualizar', desligada: hier.isFetching || lista.isFetching, aoEscolher: () => void qc.invalidateQueries({ queryKey: ['catalogo'] }), testId: 'catalogo.atualizar' },
   ];
-  const item = editores.catalogo ?? editores.conteudo;
 
   return (
     <>
-      <Cabecalho aba="produtos" abas={abas} mudar={mudar} total={total} haMais={haMais} actions={<MenuAcoes acoes={acoesPagina} />} />
+      <PageHeader title="Catálogo" />
+      <AbasDaPagina aba="produtos" abas={abas} mudar={mudar} total={total} haMais={haMais} />
       <FilterBar>
         <CampoBusca rotulo="Buscar produto, código ou EAN" {...busca} data-testid="catalogo.busca" />
         <LimparFiltros ligado={filtros.q !== ''} onLimpar={() => mudar({ q: '' })} testId="catalogo.limpar" />
@@ -237,7 +258,9 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
           chave={(i) => i.id}
           colunas={colunas}
           aoAbrir={abrirProduto}
-          acoes={podeDestaque ? acoesDaLinha : undefined}
+          acaoPrincipal={acaoPrincipal}
+          acoesExtras={acoesExtras}
+          resumo={(i) => <span className="font-mono">{i.erp_code}</span>}
           linhaTestId={(i) => `catalogo.linha.${i.erp_code}`}
           vazio={<EstadoVazio testId="catalogo.vazio" titulo={filtros.q !== '' ? 'Nenhum produto com esses filtros.' : 'Nenhum produto neste nível.'} />}
         />
@@ -249,18 +272,28 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
           </Button>
         </div>
       )}
-      {item && <EditorProduto key={item.id} item={item} editores={editores} todos={todos} podeConteudo={podeConteudo} fechar={() => setEditores(EDITORES_FECHADOS)} />}
+      {janela.tipo === 'editar' && <JanelaProduto key={chaveDaJanela(janela)} id={janela.id} todos={todos} podeConteudo={podeConteudo} fechar={() => irParaJanela(JANELA_FECHADA)} />}
+      {/* O produto nasce no ERP: sem "+ Novo"; o rodapé só leva as ações da página */}
+      <RodapeCadastro acoes={acoesPagina} testId="catalogo.rodape" />
     </>
   );
 }
 
-/** Gaveta "Editar produto": conteúdo da ficha e cadastro do catálogo, um rodapé só (Cancelar e Salvar gravam os dois). */
-function EditorProduto({ item, editores, todos, podeConteudo, fechar }: { item: ItemVitrine; editores: EditoresAbertos<ItemVitrine>; todos: readonly ItemVitrine[]; podeConteudo: boolean; fechar: () => void }) {
+/**
+ * Janela grande do produto: abas Ficha (conteúdo), Aplicação (com etiquetas), Referências e Oferece junto. Conteúdo da ficha e
+ * cadastro do catálogo gravam juntos: um Salvar e um Cancelar só. O produto vem da ficha (`GET produtos/:id`), então a janela abre
+ * também por `?editar=<id>` direto, sem a lista carregada. Sem `produto.enriquecer`, a janela é só leitura do cadastro (RN-CAT-04).
+ */
+function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos: readonly ItemVitrine[]; podeConteudo: boolean; fechar: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const ficha = useQuery({ queryKey: ['catalogo', 'ficha', id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${id}`)) });
+  const item = ficha.data?.product;
   const conteudo = useRef<SecaoEditor>(null);
   const cadastro = useRef<SecaoEditor>(null);
   const [salvando, setSalvando] = useState(false);
+  const [aba, setAba] = useState<AbaProduto>(podeConteudo ? 'ficha' : 'aplicacao');
+  const [sujo, setSujo] = useState({ ficha: false, cadastro: false });
   const salvarTudo = async () => {
     const secoes = [conteudo.current, cadastro.current].filter((s): s is SecaoEditor => s !== null);
     const validas = secoes.map((s) => s.validar());
@@ -270,59 +303,70 @@ function EditorProduto({ item, editores, todos, podeConteudo, fechar }: { item: 
     setSalvando(false);
     if (resultados.every(Boolean)) {
       void qc.invalidateQueries({ queryKey: ['catalogo'] });
-      toast('success', 'Produto salvo.');
+      toast('success', textoDeSalvo('Produto', 'm'));
       fechar();
     }
   };
+  const aoAlterarFicha = useCallback((v: boolean) => setSujo((s) => (s.ficha === v ? s : { ...s, ficha: v })), []);
+  const aoAlterarCadastro = useCallback((v: boolean) => setSujo((s) => (s.cadastro === v ? s : { ...s, cadastro: v })), []);
+  const codigo = item ? <span className="font-mono">{item.erp_code}</span> : null;
   return (
-    <Drawer
+    <JanelaCadastro<AbaProduto>
       open
-      title={podeConteudo ? 'Editar produto' : nomeLegivel(item.description)}
+      tamanho="grande"
+      titulo={item && !podeConteudo ? nomeLegivel(item.description) : 'Editar produto'}
+      subtitulo={item ? podeConteudo ? <>{codigo} · {nomeLegivel(item.description)}</> : codigo : undefined}
+      abas={{ itens: abasDoProduto(podeConteudo), valor: aba, onChange: setAba, rotulo: 'Partes do cadastro do produto', idBase: ID_ABAS_PRODUTO }}
+      aoSalvar={() => void salvarTudo()}
       onClose={fechar}
-      rodape={
-        podeConteudo ? (
-          <>
-            <Button onClick={fechar}>Cancelar</Button>
-            <Button variant="primary" disabled={salvando} onClick={() => void salvarTudo()} data-testid="catalogo.salvar">
-              {salvando ? 'Salvando…' : 'Salvar'}
-            </Button>
-          </>
-        ) : (
-          <Button onClick={fechar}>Fechar</Button>
-        )
-      }>
-      <div className="flex flex-col gap-6">
-        {podeConteudo && (
-          <p className="m-0 text-[15px] font-semibold">
-            <span className="font-mono">{item.erp_code}</span> · {nomeLegivel(item.description)}
-          </p>
-        )}
-        {editores.conteudo && <EditorConteudo ref={conteudo} key={`c${editores.conteudo.id}`} item={editores.conteudo} />}
-        {editores.catalogo && <EditorCadastroCatalogo ref={cadastro} key={`k${editores.catalogo.id}`} item={editores.catalogo} produtos={todos} somenteLeitura={!podeConteudo} />}
-      </div>
-    </Drawer>
+      alterado={janelaProdutoAlterada(sujo)}
+      salvando={salvando}
+      salvarDesligado={!item}
+      somenteLeitura={!podeConteudo}
+      testId="catalogo"
+    >
+      {ficha.isError && <ErrorBlock message={errorMessage(ficha.error)} onRetry={() => void ficha.refetch()} />}
+      {!item && !ficha.isError && <LoadingBlock label="Carregando o produto…" />}
+      {item && (
+        <>
+          {podeConteudo && <EditorConteudo ref={conteudo} key={`c${item.id}`} item={item} aba={aba} aoAlterar={aoAlterarFicha} />}
+          <EditorCadastroCatalogo ref={cadastro} key={`k${item.id}`} item={item} aba={aba} produtos={todos} somenteLeitura={!podeConteudo} aoAlterar={aoAlterarCadastro} />
+        </>
+      )}
+    </JanelaCadastro>
   );
 }
 
-/** Cada seção da gaveta valida e grava só o que é dela; a gaveta fecha quando as duas gravam. */
+/** Cada seção da janela valida e grava só o que é dela; a janela fecha quando as duas gravam. */
 interface SecaoEditor {
   validar: () => boolean;
   enviar: () => Promise<boolean>;
 }
+
+/** Avisa a janela quando o formulário difere do que carregou (fechar pede "Descartar as alterações?"). */
+function useAvisoDeAlteracao(form: unknown, aoAlterar: (alterado: boolean) => void) {
+  const base = useRef<string | null>(null);
+  useEffect(() => {
+    if (form === null) return;
+    if (base.current === null) base.current = retratoDoForm(form);
+    aoAlterar(formAlterado(base.current, form));
+  }, [form, aoAlterar]);
+}
+
 
 /** RN-CORE-39: o estoque do produto por filial (uma linha por filial que o usuário vê); sem direito a estoque, nada aparece. */
 function EstoquePorFilial({ estoque }: { estoque: ItemVitrine['availability'] }) {
   const linhas = linhasEstoquePorFilial(estoque);
   if (!estoque) return null;
   return (
-    <div className="flex flex-col gap-1 text-[13px]" data-testid="catalogo.estoque-filiais">
+    <div className="flex flex-col gap-1 text-[13px] md:col-span-2" data-testid="catalogo.estoque-filiais">
       <span className="text-[13px] font-semibold">Estoque por filial</span>
       {linhas.length === 0 ? <span className="text-ink-2">Sem saldo nas filiais que você vê.</span> : linhas.map((l) => <span key={l.id}>{l.texto}</span>)}
     </div>
   );
 }
 
-function EditorConteudo({ item, ref }: { item: ItemVitrine; ref: Ref<SecaoEditor> }) {
+function EditorConteudo({ item, aba, aoAlterar, ref }: { item: ItemVitrine; aba: AbaProduto; aoAlterar: (alterado: boolean) => void; ref: Ref<SecaoEditor> }) {
   const ficha = useQuery({ queryKey: ['catalogo', 'ficha', item.id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${item.id}`)) });
   const [form, setForm] = useState<FormConteudo | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -349,36 +393,36 @@ function EditorConteudo({ item, ref }: { item: ItemVitrine; ref: Ref<SecaoEditor
       }
     },
   }));
+  useAvisoDeAlteracao(form, aoAlterar);
   const campo = (k: keyof FormConteudo, rotulo: string, linhas: number, placeholder?: string) => (
     <CampoFormulario rotulo={rotulo} opcional>
       <textarea rows={linhas} className={CAMPO_TEXTO} placeholder={placeholder} value={form?.[k] ?? ''} onChange={(e) => form && setForm({ ...form, [k]: e.target.value })} data-testid={`catalogo.conteudo.${k}`} />
     </CampoFormulario>
   );
   return (
-    <section className="flex flex-col gap-4" aria-label={`Conteúdo de ${item.description}`} data-testid="catalogo.editor">
-      <h3 className="m-0 text-[15px] font-semibold">Conteúdo da ficha</h3>
-      {ficha.isError && <ErrorBlock message={errorMessage(ficha.error)} onRetry={() => void ficha.refetch()} />}
-      {!form && !ficha.isError && <LoadingBlock label="Carregando a ficha…" />}
-      {form && (
-        <>
-          {(erro || salvar.isError) && <Notice tone="danger">{erro ?? errorMessage(salvar.error)}</Notice>}
-          <EstoquePorFilial estoque={ficha.data?.product.availability ?? null} />
-          {campo('descricao', 'Descrição', 3)}
-          {campo('argumentos', 'Argumentos de venda (um por linha, até 10)', 3)}
-          {campo('atributos', 'Ficha técnica (Nome: valor, um por linha)', 4, 'Volume: 2 L')}
-          {campo('faq', 'Perguntas frequentes', 4, 'P: pergunta\nR: resposta')}
-        </>
-      )}
-    </section>
+    <>
+      {form && (erro || salvar.isError) && <Notice tone="danger">{erro ?? errorMessage(salvar.error)}</Notice>}
+      <PainelAba idBase={ID_ABAS_PRODUTO} id="ficha" ativo={aba === 'ficha'} testid="catalogo.editor">
+        {form && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <EstoquePorFilial estoque={ficha.data?.product.availability ?? null} />
+            {campo('descricao', 'Descrição', 3)}
+            {campo('argumentos', 'Argumentos de venda (um por linha, até 10)', 3)}
+            {campo('atributos', 'Ficha técnica (Nome: valor, um por linha)', 4, 'Volume: 2 L')}
+            {campo('faq', 'Perguntas frequentes', 4, 'P: pergunta\nR: resposta')}
+          </div>
+        )}
+      </PainelAba>
+    </>
   );
 }
 
 /**
- * Seção Catálogo do cadastro do produto (T-0085 K9): aplicação (RN-CAT-11), oferece junto e referência cruzada (RN-CAT-09).
- * Só quem tem `produto.enriquecer` (analista e admin) edita; os demais veem a seção só leitura (B6 de UX); a proteção real é na API,
- * que audita cada alteração.
+ * Seções Catálogo da janela do produto (T-0085 K9; abas T-0213): Aplicação e etiquetas (RN-CAT-11), Referências (RN-CAT-09) e
+ * Oferece junto. Só quem tem `produto.enriquecer` (analista e admin) edita; os demais veem só leitura (B6 de UX); a proteção real é
+ * na API, que audita cada alteração. Os painéis ficam todos montados (só a aba ativa aparece), então nada se perde ao trocar de aba.
  */
-function EditorCadastroCatalogo({ item, produtos, somenteLeitura = false, ref }: { item: ItemVitrine; produtos: readonly ItemVitrine[]; somenteLeitura?: boolean; ref: Ref<SecaoEditor> }) {
+function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, aoAlterar, ref }: { item: ItemVitrine; aba: AbaProduto; produtos: readonly ItemVitrine[]; somenteLeitura?: boolean; aoAlterar: (alterado: boolean) => void; ref: Ref<SecaoEditor> }) {
   const ficha = useQuery({ queryKey: ['catalogo', 'ficha', item.id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${item.id}`)) });
   const marcas = useQuery({ queryKey: ['catalogo', 'marcas-concorrentes'], queryFn: async () => ListaMarcasConcorrentes.parse(await api<unknown>(`${BASE}/marcas-concorrentes`)).items });
   const [form, setForm] = useState<FormCadastroCatalogo | null>(null);
@@ -386,6 +430,7 @@ function EditorCadastroCatalogo({ item, produtos, somenteLeitura = false, ref }:
   const [buscaOferece, setBuscaOferece] = useState('');
   const [erroOferece, setErroOferece] = useState<string | null>(null);
   const [anuncio, setAnuncio] = useState('');
+  useAvisoDeAlteracao(form, aoAlterar);
   const sugestoes = useMemo(() => sugestoesOfereceJunto(produtos, buscaOferece, listaOfereceJunto(form?.ofereceJunto ?? ''), item.erp_code), [produtos, buscaOferece, form?.ofereceJunto, item.erp_code]);
   useEffect(() => {
     if (ficha.data && form === null) setForm(formCadastroDaFicha(ficha.data));
@@ -418,21 +463,57 @@ function EditorCadastroCatalogo({ item, produtos, somenteLeitura = false, ref }:
     },
   }));
   return (
-    <section className="flex flex-col gap-4" aria-label={`Catálogo de ${item.description}`} data-testid="catalogo.cadastro">
-      <h3 className="m-0 text-[15px] font-semibold">Catálogo</h3>
-      {ficha.isError && <ErrorBlock message={errorMessage(ficha.error)} onRetry={() => void ficha.refetch()} />}
-      {!form && !ficha.isError && <LoadingBlock label="Carregando o cadastro…" />}
+    <>
+      {!somenteLeitura && form && (erro || salvar.isError) && <Notice tone="danger">{erro ?? errorMessage(salvar.error)}</Notice>}
       {form && (
         <>
-          {!somenteLeitura && (erro || salvar.isError) && <Notice tone="danger">{erro ?? errorMessage(salvar.error)}</Notice>}
-          <CampoFormulario rotulo="Aplicação" opcional={!somenteLeitura}>
-            <textarea rows={4} readOnly={somenteLeitura} className={CAMPO_TEXTO} placeholder="Fiat Uno 1.0/1.4 2010–2014" value={form.aplicacao} onChange={(e) => setForm({ ...form, aplicacao: e.target.value })} data-testid="catalogo.cadastro.aplicacao" />
-            <span className={`self-end font-normal ${contador.excede ? 'text-danger' : 'text-ink-2'}`} data-testid="catalogo.cadastro.contador">
-              {contador.texto}
-            </span>
-          </CampoFormulario>
-          <fieldset className="flex flex-col gap-2" data-testid="catalogo.cadastro.oferece-junto">
-            <legend className="text-[13px] font-semibold text-ink">Oferece junto (até {LIMITES_CADASTRO_CATALOGO.ofereceJunto})</legend>
+          <PainelAba idBase={ID_ABAS_PRODUTO} id="aplicacao" ativo={aba === 'aplicacao'} testid="catalogo.cadastro">
+            <div className="grid grid-cols-1 gap-4">
+              <CampoFormulario rotulo="Aplicação" opcional={!somenteLeitura}>
+                <textarea rows={4} readOnly={somenteLeitura} className={CAMPO_TEXTO} placeholder="Fiat Uno 1.0/1.4 2010–2014" value={form.aplicacao} onChange={(e) => setForm({ ...form, aplicacao: e.target.value })} data-testid="catalogo.cadastro.aplicacao" />
+                <span className={`self-end font-normal ${contador.excede ? 'text-danger' : 'text-ink-2'}`} data-testid="catalogo.cadastro.contador">
+                  {contador.texto}
+                </span>
+              </CampoFormulario>
+              <CampoFormulario rotulo={`Etiquetas (até ${LIMITES_CADASTRO_CATALOGO.etiquetas}, separadas por vírgula)`} opcional={!somenteLeitura}>
+                <input className={CLASSE_CAMPO} readOnly={somenteLeitura} placeholder="Dianteira, Novo" value={form.etiquetas} onChange={(e) => setForm({ ...form, etiquetas: e.target.value })} data-testid="catalogo.cadastro.etiquetas" />
+              </CampoFormulario>
+            </div>
+          </PainelAba>
+          <PainelAba idBase={ID_ABAS_PRODUTO} id="referencias" ativo={aba === 'referencias'}>
+          <fieldset className="flex flex-col gap-3" aria-label="Referência cruzada" data-testid="catalogo.cadastro.referencias">
+            <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.referencias} marcas</legend>
+            {marcas.isError && <Notice tone="warning">A lista de marcas concorrentes não carregou. Atualize a página e tente de novo.</Notice>}
+            {!somenteLeitura && marcas.data && marcas.data.length === 0 && (
+              <span className="text-[13px] text-ink-2">
+                Nenhuma marca cadastrada.{' '}
+                <a className="font-semibold text-accent-ink underline" href="/catalogo/marcas" data-testid="catalogo.cadastrar-marca">
+                  Cadastrar marcas concorrentes
+                </a>
+              </span>
+            )}
+            {form.referencias.map((r, i) => (
+              <div key={i} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <CampoFormulario rotulo={`Marca ${i + 1}`}>
+                  <select className={CLASSE_CAMPO} disabled={somenteLeitura} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
+                    <option value="">Sem marca</option>
+                    {marcas.data?.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nome}
+                      </option>
+                    ))}
+                  </select>
+                </CampoFormulario>
+                <CampoFormulario rotulo={`Código ${i + 1}`}>
+                  <input className={CLASSE_CAMPO} readOnly={somenteLeitura} maxLength={LIMITES_CADASTRO_CATALOGO.codigo} value={r.codigo} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, codigo: e.target.value } : x)) })} data-testid={`catalogo.cadastro.codigo.${i}`} />
+                </CampoFormulario>
+              </div>
+            ))}
+          </fieldset>
+          </PainelAba>
+          <PainelAba idBase={ID_ABAS_PRODUTO} id="oferece-junto" ativo={aba === 'oferece-junto'}>
+          <fieldset className="flex flex-col gap-2" aria-label="Oferece junto" data-testid="catalogo.cadastro.oferece-junto">
+            <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.ofereceJunto} produtos</legend>
             <ol className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Produtos que o vendedor oferece junto" data-testid="catalogo.cadastro.oferece-junto-nomes">
               {nomesDoOfereceJunto(form.ofereceJunto, produtos, ficha.data?.catalogo?.oferece_junto).map((n, i, todos) => {
                 const rotulo = n.rotulo ?? `${n.codigo} · produto não achado`;
@@ -530,190 +611,158 @@ function EditorCadastroCatalogo({ item, produtos, somenteLeitura = false, ref }:
               </div>
             )}
           </fieldset>
-          <fieldset className="flex flex-col gap-3" data-testid="catalogo.cadastro.referencias">
-            <legend className="text-[13px] font-semibold text-ink">Referência cruzada (até {LIMITES_CADASTRO_CATALOGO.referencias})</legend>
-            {marcas.isError && <Notice tone="warning">A lista de marcas concorrentes não carregou. Atualize a página e tente de novo.</Notice>}
-            {!somenteLeitura && marcas.data && marcas.data.length === 0 && (
-              <span className="text-[13px] text-ink-2">
-                Nenhuma marca cadastrada.{' '}
-                <a className="font-semibold text-accent-ink underline" href="/catalogo/marcas" data-testid="catalogo.cadastrar-marca">
-                  Cadastrar marcas concorrentes
-                </a>
-              </span>
-            )}
-            {form.referencias.map((r, i) => (
-              <div key={i} className="grid grid-cols-2 gap-4">
-                <CampoFormulario rotulo={`Marca ${i + 1}`}>
-                  <select className={CLASSE_CAMPO} disabled={somenteLeitura} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
-                    <option value="">Sem marca</option>
-                    {ordenarPorRotulo(marcas.data ?? [], (m) => m.nome).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nome}
-                      </option>
-                    ))}
-                  </select>
-                </CampoFormulario>
-                <CampoFormulario rotulo={`Código ${i + 1}`}>
-                  <input className={CLASSE_CAMPO} readOnly={somenteLeitura} maxLength={LIMITES_CADASTRO_CATALOGO.codigo} value={r.codigo} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, codigo: e.target.value } : x)) })} data-testid={`catalogo.cadastro.codigo.${i}`} />
-                </CampoFormulario>
-              </div>
-            ))}
-          </fieldset>
-          <CampoFormulario rotulo={`Etiquetas (até ${LIMITES_CADASTRO_CATALOGO.etiquetas}, separadas por vírgula)`} opcional={!somenteLeitura}>
-            <input className={CLASSE_CAMPO} readOnly={somenteLeitura} placeholder="Dianteira, Novo" value={form.etiquetas} onChange={(e) => setForm({ ...form, etiquetas: e.target.value })} data-testid="catalogo.cadastro.etiquetas" />
-          </CampoFormulario>
+          </PainelAba>
         </>
       )}
-    </section>
+    </>
   );
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 const FORM_VAZIO: FormSinonimo = { termo: '', sinonimos: '', ativo: true };
 
-function Sinonimos({ mudar, abas }: { mudar: Mudar; abas: { id: AbaBko; rotulo: string }[] }) {
+/** Grupos de sinônimos da busca (RN-CAT-04: só analista e admin). Janela média pela URL: `?editar=<id>` e `?novo=1`. */
+function Sinonimos({ mudar, abas }: { mudar: Mudar; abas: AbaDaPagina[] }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const [janela, irParaJanela] = useJanelaUrl();
   const lista = useQuery({ queryKey: ['catalogo', 'sinonimos'], queryFn: async () => ListaSinonimos.parse(await api<unknown>(`${BASE}/sinonimos`)).items });
-  const [aberto, setAberto] = useState(false);
-  const [editando, setEditando] = useState(false);
-  const [form, setForm] = useState<FormSinonimo>(FORM_VAZIO);
-  const [id, setId] = useState<string>(() => crypto.randomUUID());
-  const [erro, setErro] = useState<string | null>(null);
-  const [aRemover, setARemover] = useState<Sinonimo | null>(null);
+  const [aExcluir, setAExcluir] = useState<Sinonimo | null>(null);
   const invalidar = () => void qc.invalidateQueries({ queryKey: ['catalogo'] });
-  const salvar = useMutation({
-    mutationFn: (corpo: unknown) => api(`${BASE}/sinonimos/${id}`, { method: 'PUT', body: corpo }),
-    onSuccess: () => {
-      invalidar();
-      setAberto(false);
-      toast('success', 'Grupo salvo.');
-    },
-  });
-  const remover = useMutation({
+  const excluir = useMutation({
     mutationFn: (s: Sinonimo) => api(`${BASE}/sinonimos/${s.id}`, { method: 'DELETE' }),
     onSuccess: () => {
       invalidar();
-      setARemover(null);
-      toast('success', 'Grupo removido.');
+      setAExcluir(null);
+      toast('success', 'Grupo excluído');
     },
     onError: (e) => {
-      setARemover(null);
+      setAExcluir(null);
       toast('danger', errorMessage(e));
     },
   });
-  const abrir = (s: Sinonimo | null) => {
-    salvar.reset();
-    setErro(null);
-    setForm(s ? formDoSinonimo(s) : FORM_VAZIO);
-    setId(s ? s.id : crypto.randomUUID());
-    setEditando(s !== null);
-    setAberto(true);
-  };
   const itens = lista.data ?? [];
+  const editando = janela.tipo === 'editar' ? (itens.find((s) => s.id === janela.id) ?? null) : null;
+  // Grupo de ?editar= que não existe mais: fecha a janela e diz a ação seguinte.
+  useEffect(() => {
+    if (janela.tipo !== 'editar' || !lista.isSuccess || editando) return;
+    irParaJanela(JANELA_FECHADA);
+    toast('danger', 'Não achei esse grupo. Escolha outro na lista.');
+  }, [janela, lista.isSuccess, editando, irParaJanela, toast]);
   const colunas: ColunaDaTabela<Sinonimo>[] = [
-    { id: 'termo', titulo: 'Termo', celula: (s) => s.term, texto: (s) => s.term },
+    {
+      id: 'termo',
+      titulo: 'Termo',
+      celula: (s) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <span>{s.term}</span>
+          {!s.active && <SeloSituacao selos={[{ tom: 'neutral', texto: 'Inativo' }]} />}
+        </span>
+      ),
+      texto: (s) => s.term,
+    },
     { id: 'sinonimos', titulo: 'Sinônimos', celula: (s) => s.synonyms.join(', '), texto: (s) => s.synonyms.join(', ') },
-    { id: 'situacao', titulo: 'Situação', largura: '120px', celula: (s) => <SeloSituacao selos={[s.active ? { tom: 'success', texto: 'Ativo' } : { tom: 'neutral', texto: 'Inativo' }]} /> },
   ];
-  const erroTopo = erro ?? (salvar.isError ? errorMessage(salvar.error) : null);
+  const acoes = acoesDoSinonimo();
+  const acaoDoGrupo = (s: Sinonimo, qual: 'editar' | 'excluir'): AcaoDoMenu =>
+    qual === 'editar'
+      ? { id: 'editar', rotulo: 'Editar', aoEscolher: () => irParaJanela({ tipo: 'editar', id: s.id }), testId: `sinonimos.editar.${s.id}` }
+      : { id: 'excluir', rotulo: 'Excluir', perigo: true, aoEscolher: () => setAExcluir(s), testId: `sinonimos.excluir.${s.id}` };
+  const abasNode = <AbasDaPagina aba="sinonimos" abas={abas} mudar={mudar} total={lista.data ? itens.length : undefined} />;
 
   return (
     <>
-      <Cabecalho
-        aba="sinonimos"
-        abas={abas}
-        mudar={mudar}
-        total={lista.data ? itens.length : undefined}
-        actions={
-          <Button variant="primary" onClick={() => abrir(null)} data-testid="sinonimos.novo">
-            Novo grupo
-          </Button>
-        }
-      />
-      {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
-      {lista.isPending && <LoadingBlock label="Carregando os sinônimos…" />}
-      {lista.data && (
-        <TabelaDados
-          rotulo="Sinônimos da busca"
-          testId="sinonimos.tabela"
-          linhas={itens}
-          chave={(s) => s.id}
-          colunas={colunas}
-          aoAbrir={(s) => abrir(s)}
-          esmaecida={(s) => !s.active}
-          acoes={(s) => [
-            { id: 'editar', rotulo: 'Editar', aoEscolher: () => abrir(s) },
-            { id: 'remover', rotulo: 'Remover', perigo: true, aoEscolher: () => setARemover(s) },
-          ]}
-          vazio={
-            <EstadoVazio
-              testId="sinonimos.vazio"
-              titulo="Nenhum sinônimo cadastrado."
-              acao={
-                <Button variant="primary" onClick={() => abrir(null)}>
-                  Novo grupo
-                </Button>
-              }
-            />
-          }
+      {lista.isError ? (
+        <ListaComErro abas={abasNode} mensagem={errorMessage(lista.error)} aoTentar={() => void lista.refetch()} />
+      ) : (
+        <ListaCadastro<Sinonimo>
+          testId="sinonimos"
+          titulo="Catálogo"
+          topo={abasNode}
+          carregando={lista.isPending}
+          vazio="Nenhum sinônimo cadastrado"
+          tabela={{
+            rotulo: 'Sinônimos da busca',
+            testId: 'sinonimos.tabela',
+            colunas,
+            linhas: itens,
+            chave: (s) => s.id,
+            acaoPrincipal: (s) => acaoDoGrupo(s, acoes.principal),
+            acoesExtras: (s) => acoes.extras.map((a) => acaoDoGrupo(s, a)),
+            resumo: (s) => s.synonyms.join(', '),
+            esmaecida: (s) => !s.active,
+            aoAbrir: (s) => irParaJanela({ tipo: 'editar', id: s.id }),
+          }}
+          rodape={{ novo: { aoClicar: () => irParaJanela({ tipo: 'novo', de: null }), testId: 'sinonimos.novo' } }}
         />
       )}
 
-      <Drawer
-        open={aberto}
-        title={editando ? 'Editar grupo' : 'Novo grupo'}
-        onClose={() => setAberto(false)}
-        rodape={
-          <>
-            <Button onClick={() => setAberto(false)}>Cancelar</Button>
-            <Button
-              variant="primary"
-              disabled={salvar.isPending}
-              data-testid="sinonimos.salvar"
-              onClick={() => {
-                const r = sinonimoDoForm(form);
-                setErro(r.ok ? null : r.erro);
-                if (r.ok) salvar.mutate(r.valor);
-              }}>
-              {salvar.isPending ? 'Salvando…' : 'Salvar'}
-            </Button>
-          </>
-        }>
-        <div className="flex flex-col gap-4" data-testid="sinonimos.form">
-          {erroTopo && <Notice tone="danger">{erroTopo}</Notice>}
-          <CampoFormulario rotulo="Termo">
-            <input className={CLASSE_CAMPO} placeholder="refrigerante" value={form.termo} onChange={(e) => setForm({ ...form, termo: e.target.value })} data-testid="sinonimos.termo" />
-          </CampoFormulario>
-          <CampoFormulario rotulo="Sinônimos (separados por vírgula)">
-            <input className={CLASSE_CAMPO} placeholder="refri, soda" value={form.sinonimos} onChange={(e) => setForm({ ...form, sinonimos: e.target.value })} data-testid="sinonimos.lista" />
-          </CampoFormulario>
-          <label className="inline-flex min-h-[42px] items-center gap-2 text-[15px] font-semibold">
-            <input type="checkbox" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} /> Ativo
-          </label>
-        </div>
-      </Drawer>
+      {(janela.tipo === 'novo' || (janela.tipo === 'editar' && editando)) && (
+        <JanelaSinonimo key={chaveDaJanela(janela)} editando={janela.tipo === 'editar' ? editando : null} fechar={() => irParaJanela(JANELA_FECHADA)} depois={invalidar} />
+      )}
 
-      <Dialog
-        open={aRemover !== null}
-        title={aRemover ? `Remover o grupo "${aRemover.term}"?` : ''}
-        onClose={() => setARemover(null)}
-        footer={
-          <>
-            <Button onClick={() => setARemover(null)}>Cancelar</Button>
-            <Button variant="danger" disabled={remover.isPending} onClick={() => aRemover && remover.mutate(aRemover)} data-testid="sinonimos.remover.confirmar">
-              {remover.isPending ? 'Removendo…' : 'Remover'}
-            </Button>
-          </>
-        }>
-        {null}
-      </Dialog>
+      <ConfirmarExclusao
+        open={aExcluir !== null}
+        acao="Excluir"
+        objeto="o grupo"
+        nome={aExcluir?.term ?? ''}
+        executando={excluir.isPending}
+        aoConfirmar={() => aExcluir && excluir.mutate(aExcluir)}
+        onClose={() => setAExcluir(null)}
+        testId="sinonimos.excluir"
+      />
     </>
   );
 }
 
+function JanelaSinonimo({ editando, fechar, depois }: { editando: Sinonimo | null; fechar: () => void; depois: () => void }) {
+  const toast = useToast();
+  const inicial = editando ? formDoSinonimo(editando) : FORM_VAZIO;
+  const [form, setForm] = useState<FormSinonimo>(inicial);
+  const [id] = useState<string>(() => editando?.id ?? crypto.randomUUID());
+  const [erro, setErro] = useState<string | null>(null);
+  const salvar = useMutation({
+    mutationFn: (corpo: unknown) => api(`${BASE}/sinonimos/${id}`, { method: 'PUT', body: corpo }),
+    onSuccess: () => {
+      depois();
+      toast('success', textoDeSalvo('Grupo', 'm'));
+      fechar();
+    },
+  });
+  const erroTopo = erro ?? (salvar.isError ? errorMessage(salvar.error) : null);
+  return (
+    <JanelaCadastro
+      open
+      tamanho="media"
+      titulo={editando ? 'Editar grupo' : 'Novo grupo'}
+      aoSalvar={() => {
+        const r = sinonimoDoForm(form);
+        setErro(r.ok ? null : r.erro);
+        if (r.ok) salvar.mutate(r.valor);
+      }}
+      onClose={fechar}
+      alterado={formAlterado(retratoDoForm(inicial), form)}
+      salvando={salvar.isPending}
+      testId="sinonimos"
+    >
+      <div className="flex flex-col gap-4" data-testid="sinonimos.form">
+        {erroTopo && <Notice tone="danger">{erroTopo}</Notice>}
+        <CampoFormulario rotulo="Termo">
+          <input className={CLASSE_CAMPO} placeholder="refrigerante" value={form.termo} onChange={(e) => setForm({ ...form, termo: e.target.value })} data-testid="sinonimos.termo" />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Sinônimos (separados por vírgula)">
+          <input className={CLASSE_CAMPO} placeholder="refri, soda" value={form.sinonimos} onChange={(e) => setForm({ ...form, sinonimos: e.target.value })} data-testid="sinonimos.lista" />
+        </CampoFormulario>
+        <label className="inline-flex min-h-[42px] items-center gap-2 text-[15px] font-semibold">
+          <input type="checkbox" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} /> Ativo
+        </label>
+      </div>
+    </JanelaCadastro>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------------------------
-function SemResultado({ mudar, abas }: { mudar: Mudar; abas: { id: AbaBko; rotulo: string }[] }) {
+function SemResultado({ mudar, abas }: { mudar: Mudar; abas: AbaDaPagina[] }) {
   const fuso = useSession<{ fuso?: string }>().user?.fuso ?? DEFAULT_TZ;
   const [dias, setDias] = useState(30);
   const lista = useQuery({ queryKey: ['catalogo', 'termos', dias], queryFn: async () => ListaTermosSemResultado.parse(await api<unknown>(`${BASE}/termos-sem-resultado`, { query: { days: dias, limit: 100 } })).items });
@@ -724,19 +773,23 @@ function SemResultado({ mudar, abas }: { mudar: Mudar; abas: { id: AbaBko; rotul
     { id: 'buscas', titulo: 'Buscas', numero: true, largura: '110px', celula: (t) => t.count },
     { id: 'ultima', titulo: 'Última vez', numero: true, largura: '170px', celula: (t) => formatDateTime(t.last_searched_at, fuso) },
   ];
+  const abasNode = <AbasDaPagina aba="sem-resultado" abas={abas} mudar={mudar} total={lista.data ? itens.length : undefined} />;
+  if (lista.isError) return <ListaComErro abas={abasNode} mensagem={errorMessage(lista.error)} aoTentar={() => void lista.refetch()} />;
   return (
-    <>
-      <Cabecalho aba="sem-resultado" abas={abas} mudar={mudar} total={lista.data ? itens.length : undefined} />
-      <FilterBar>
+    <ListaCadastro<Termo>
+      testId="termos"
+      titulo="Catálogo"
+      topo={abasNode}
+      filtros={
         <SelectField label="Período" value={String(dias)} onChange={(e) => setDias(Number(e.target.value))} data-testid="termos.periodo">
           <option value="7">Últimos 7 dias</option>
           <option value="30">Últimos 30 dias</option>
           <option value="90">Últimos 90 dias</option>
         </SelectField>
-      </FilterBar>
-      {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
-      {lista.isPending && <LoadingBlock label="Carregando os termos…" />}
-      {lista.data && <TabelaDados rotulo="Buscas sem resultado" testId="termos.tabela" linhas={itens} chave={(t) => t.term} colunas={colunas} vazio={<EstadoVazio testId="termos.vazio" titulo="Nenhuma busca sem resultado no período." />} />}
-    </>
+      }
+      carregando={lista.isPending}
+      vazio="Nenhuma busca sem resultado no período."
+      tabela={{ rotulo: 'Buscas sem resultado', testId: 'termos.tabela', linhas: itens, chave: (t) => t.term, colunas }}
+    />
   );
 }

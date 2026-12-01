@@ -262,6 +262,17 @@ export function criarRepositorioPostgres(opcoes: OpcoesRepositorioPostgres = {})
         await sql(`update pesquisa.questionario set arquivado_em = greatest($2::timestamptz, criado_em) where id = $1::uuid and arquivado_em is null and deleted_at is null`, [id, agora]);
       },
 
+      /** O mesmo gatilho toca as versões publicadas quando `arquivado_em` volta a nulo. */
+      async reativar(id) {
+        await sql(`update pesquisa.questionario set arquivado_em = null where id = $1::uuid and arquivado_em is not null and deleted_at is null`, [id]);
+      },
+
+      /** Soft delete do rascunho nunca publicado (RN-PES-01: a rota só chama sem versão publicada e sem respostas). */
+      async excluir(id, agora) {
+        await sql(`update pesquisa.questionario_versao set deleted_at = $2::timestamptz where questionario_id = $1::uuid and status = 'rascunho' and deleted_at is null`, [id, agora]);
+        await sql(`update pesquisa.questionario set deleted_at = $2::timestamptz where id = $1::uuid and deleted_at is null`, [id, agora]);
+      },
+
       async contarRespostas(questionarioId) {
         const [l] = await sql<{ n: string }>(`select count(*) as n from pesquisa.resposta where questionario_id = $1::uuid and deleted_at is null`, [questionarioId]);
         return Number(l?.n ?? 0);

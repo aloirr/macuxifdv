@@ -5,10 +5,41 @@
  * mês novo e do mês/cliente antigos (a nota pode mudar de mês ou de cliente): valor = faturamento menos devolução das notas
  * vivas e não canceladas; pedidos/itens/última compra contam só faturamento. Log sem dado pessoal (só contagens).
  */
-import { definirConsumidor, eventoTolerante, type ClienteBanco, type ConsumidorEvento, type ContextoConsumo } from '@macuxi/platform-sdk';
-import { dataLocal } from '../domain';
+import { z } from 'zod';
+import { ConsultaIndisponivel, definirConsulta, definirConsumidor, eventoTolerante, type ClienteBanco, type ConsumidorEvento, type ContextoConsumo } from '@macuxi/platform-sdk';
+import { dataLocal, fotografiaDaHierarquia } from '../domain';
+import { lerPessoas } from './hierarquia-superior';
 import { clientePorExternalId, ReferenciaAusenteErp, usuarioPorExternalId } from './erp-apoio';
 import { EVENTO_ERP_NOTA_ATUALIZADO } from '../../integracao/contracts';
+
+/**
+ * Espelho mínimo da consulta `vendedor.fotografia_do_pedido@1` (H3, RN-CORE-88; como `CONSULTA_PEDIDOS_DA_META`, o Core não importa o
+ * pacote do Vendedor): o nome é a chave de ligação e o schema de saída tolera campos extras.
+ */
+export const CONSULTA_FOTOGRAFIA_DO_PEDIDO = definirConsulta({
+  nome: 'vendedor.fotografia_do_pedido@1',
+  entrada: z.object({ pedido_uuid: z.string().uuid() }),
+  saida: z.object({ encontrado: z.boolean(), supervisor_id: z.string().uuid().nullable(), gerente_id: z.string().uuid().nullable() }),
+});
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * RN-CORE-88 (H3): o trio da nota. Com pedido de origem, copia o supervisor e o gerente gravados nele; sem pedido, sem a consulta
+ * (Vendedor inativo) ou com pedido sem fotografia, usa a hierarquia atual do vendedor da nota (§3.2 c). Sem vendedor = nulos.
+ */
+export async function fotografiaDaNota(ctx: Pick<ContextoConsumo, 'db' | 'consultar'>, pedidoUuid: string | null | undefined, usuarioId: string | null): Promise<{ supervisor_id: string | null; gerente_id: string | null }> {
+  if (pedidoUuid && ID.test(pedidoUuid) && ctx.consultar) {
+    try {
+      const f = await ctx.consultar(CONSULTA_FOTOGRAFIA_DO_PEDIDO, { pedido_uuid: pedidoUuid });
+      if (f?.encontrado && (f.supervisor_id || f.gerente_id)) return { supervisor_id: f.supervisor_id, gerente_id: f.gerente_id };
+    } catch (e) {
+      if (!(e instanceof ConsultaIndisponivel)) throw e;
+    }
+  }
+  if (!usuarioId) return { supervisor_id: null, gerente_id: null };
+  return fotografiaDaHierarquia(usuarioId, await lerPessoas(ctx.db));
+}
 
 export const EventoIntegracaoNotaAtualizado = eventoTolerante(EVENTO_ERP_NOTA_ATUALIZADO);
 
@@ -61,18 +92,20 @@ export const consumidorNotaDoErp: ConsumidorEvento = definirConsumidor({
     const forma = novos.forma_pagamento?.trim().slice(0, 120) || null;
     const origemNumero = r.tipo === 'devolucao' ? novos.nf_origem_numero?.trim() || null : null;
     const origemSerie = origemNumero ? novos.nf_origem_serie?.trim() || null : null;
+    const foto = await fotografiaDaNota(ctx, r.pedido_uuid, usuarioId);
     await ctx.db.query(
-      `insert into core.nota_erp (tenant_id, external_id, cliente_id, tipo, numero, serie, emitida_em, ano_mes, total_cents, quantidade_itens, pedido_uuid, cancelada, vendedor_external_id, usuario_id, forma_pagamento, nf_origem_numero, nf_origem_serie)
-       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      `insert into core.nota_erp (tenant_id, external_id, cliente_id, tipo, numero, serie, emitida_em, ano_mes, total_cents, quantidade_itens, pedido_uuid, cancelada, vendedor_external_id, usuario_id, forma_pagamento, nf_origem_numero, nf_origem_serie, supervisor_id, gerente_id)
+       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        on conflict (tenant_id, external_id) where deleted_at is null
        do update set cliente_id = excluded.cliente_id, tipo = excluded.tipo, numero = excluded.numero, serie = excluded.serie, emitida_em = excluded.emitida_em,
                      ano_mes = excluded.ano_mes, total_cents = excluded.total_cents, quantidade_itens = excluded.quantidade_itens,
                      pedido_uuid = excluded.pedido_uuid, cancelada = excluded.cancelada,
                      vendedor_external_id = excluded.vendedor_external_id, usuario_id = excluded.usuario_id,
+                     supervisor_id = coalesce(core.nota_erp.supervisor_id, excluded.supervisor_id), gerente_id = coalesce(core.nota_erp.gerente_id, excluded.gerente_id),
                      forma_pagamento = coalesce(excluded.forma_pagamento, core.nota_erp.forma_pagamento),
                      nf_origem_numero = case when excluded.tipo = 'devolucao' then coalesce(excluded.nf_origem_numero, core.nota_erp.nf_origem_numero) end,
                      nf_origem_serie = case when excluded.tipo <> 'devolucao' then null when excluded.nf_origem_numero is null then core.nota_erp.nf_origem_serie else excluded.nf_origem_serie end`,
-      [r.external_id, clienteId, r.tipo, r.numero.trim(), r.serie?.trim() || null, r.emitida_em, anoMes, r.total_cents, r.quantidade_itens ?? 0, r.pedido_uuid ?? null, r.cancelada ?? false, vendedorExt, usuarioId, forma, origemNumero, origemSerie],
+      [r.external_id, clienteId, r.tipo, r.numero.trim(), r.serie?.trim() || null, r.emitida_em, anoMes, r.total_cents, r.quantidade_itens ?? 0, r.pedido_uuid ?? null, r.cancelada ?? false, vendedorExt, usuarioId, forma, origemNumero, origemSerie, foto.supervisor_id, foto.gerente_id],
     );
     await recalcularHistoricoCompra(ctx.db, clienteId, anoMes, fuso);
     if (anterior && (anterior.cliente_id !== clienteId || anterior.ano_mes !== anoMes)) await recalcularHistoricoCompra(ctx.db, anterior.cliente_id, anterior.ano_mes, fuso);

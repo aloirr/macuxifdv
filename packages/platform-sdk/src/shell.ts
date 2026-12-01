@@ -48,8 +48,8 @@ export function linkInternoNavegavel(link: string | null | undefined, telaExiste
 
 /**
  * Grupos do menu do BKO (ADR 0050, revista pela ADR 0060; spec docs/design/menu-parametros/spec.md §2). O menu mostra
- * os grupos e os itens em ordem alfabética pelo rótulo (pt-BR, sem diferenciar acento e caixa), com Parâmetros e
- * Sistema fixos no fim, nesta ordem (`GRUPOS_FIXOS_NO_FIM`, D1).
+ * os grupos e os itens em ordem alfabética pelo rótulo (pt-BR, sem diferenciar acento e caixa), com o bloco de
+ * administração (Empresa, Parâmetros e Acesso, T-0214) fixo no fim, nesta ordem (`GRUPOS_FIXOS_NO_FIM`, D1).
  */
 export const GRUPOS_MENU = [
   'acesso',
@@ -60,10 +60,12 @@ export const GRUPOS_MENU = [
   'comunicacao',
   /** @deprecated ADR 0060: idem 'comercial'. */
   'conteudo_campo',
+  'empresa',
   'operacao',
   'parametros',
   'pesquisa',
   'produtos',
+  /** @deprecated T-0214: a Auditoria vai para 'acesso' e nenhuma página nova cai aqui; sai quando o shell web migrar. */
   'sistema',
   'trade',
   'treinamento',
@@ -77,6 +79,7 @@ export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
   comercial: 'Comercial',
   comunicacao: 'Comunicação',
   conteudo_campo: 'Conteúdo de campo',
+  empresa: 'Empresa',
   operacao: 'Operação',
   parametros: 'Parâmetros',
   pesquisa: 'Pesquisa',
@@ -86,8 +89,11 @@ export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
   treinamento: 'Treinamento',
 };
 
-/** ADR 0060 (D1): grupos fora da ordem alfabética, no fim do menu, nesta ordem (Parâmetros logo acima de Sistema). */
-export const GRUPOS_FIXOS_NO_FIM: readonly string[] = ['parametros', 'sistema'];
+/**
+ * ADR 0060 (D1), revista pela T-0214: grupos fora da ordem alfabética, no fim do menu, nesta ordem. O bloco de
+ * administração é Empresa, Parâmetros e Acesso; 'sistema' (deprecado) fica depois dele enquanto existir.
+ */
+export const GRUPOS_FIXOS_NO_FIM: readonly string[] = ['empresa', 'parametros', 'acesso', 'sistema'];
 
 /**
  * Comparador dos grupos do menu do BKO (ADR 0060): alfabético pelo título (`compararRotuloMenu`), com os
@@ -108,6 +114,7 @@ export const SECOES_PARAMETROS = [
   'acesso',
   'alertas',
   'calendario',
+  'carteira',
   'clientes',
   'inicio',
   'integracao',
@@ -122,12 +129,13 @@ export const SECOES_PARAMETROS = [
 export type SecaoParametros = (typeof SECOES_PARAMETROS)[number];
 
 export const ROTULO_SECAO_PARAMETROS: Record<SecaoParametros, string> = {
-  acesso: 'Acesso',
+  acesso: 'Perfis de acesso',
   alertas: 'Alertas',
   calendario: 'Calendário',
+  carteira: 'Carteira',
   clientes: 'Clientes',
   inicio: 'Início',
-  integracao: 'Integração',
+  integracao: 'De-para',
   'metas-e-rv': 'Metas e RV',
   pedidos: 'Pedidos',
   pesquisa: 'Pesquisa',
@@ -621,8 +629,8 @@ export interface VisaoShell<C> {
   perfil: Perfil | null;
   modulosAtivos: readonly ModuloId[];
   /**
-   * Itens de menu/aba, em ordem. Web (ADRs 0050 e 0060): grupos pelo `compararGrupoMenu` (alfabético, Parâmetros e
-   * Sistema no fim) e itens pelo rótulo (pt-BR, sem acento e caixa), desempate por módulo e id; `ordem` não conta; inclui
+   * Itens de menu/aba, em ordem. Web (ADRs 0050 e 0060): grupos pelo `compararGrupoMenu` (alfabético, Empresa,
+   * Parâmetros e Acesso no fim) e itens pelo rótulo (pt-BR, sem acento e caixa), desempate por módulo e id; `ordem` não conta; inclui
    * os itens `bloqueado` dos módulos de vitrine não contratados. Página que virou painel de Parâmetros não entra. App:
    * grupo (posição em `GRUPOS_MENU`), `ordem`, ordem de dependência do módulo, id.
    */

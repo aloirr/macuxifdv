@@ -6,7 +6,7 @@
 import { Entidade, Uuid } from '../../contracts';
 
 export interface FiltrosMonitor {
-  /** Entidade cujo Histórico está aberto; vazio = fechado. */
+  /** Entidade cujo log ("Visualizar log") está aberto; vazio = fechado. O nome `historico` da URL segue por compatibilidade. */
   historico: string;
   /** Lote aberto na gaveta de erros. */
   lote: string;

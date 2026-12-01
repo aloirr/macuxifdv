@@ -14,6 +14,7 @@ import { veiculosDe } from './veiculos';
 import { filtrarPorVeiculo, produtosDoModelo } from './veiculo-filtro';
 import type { IndiceVeiculos } from './veiculo-indice';
 import { docDeBusca, equivaleA, vocabularioDe, type ProdutoCatalogo } from './vitrine';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface EntradaBuscaConsulta {
   produtos: readonly ProdutoCatalogo[];
@@ -118,7 +119,7 @@ export function buscarComTotal(e: EntradaBuscaConsulta): { itens: Array<BuscaPro
     const doModelo = produtosDoModelo(e.indiceVeiculos, e.veiculo);
     const lista = universo
       .filter((p) => doModelo.has(p.id))
-      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.id.localeCompare(b.id))
+      .sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id))
       .map((p) => ({ produto_id: p.id, nota: 0, so_aplicacao: false, serve_em: null, equivale_a: null }));
     const filtrada = filtrarPorVeiculo(lista, e.indiceVeiculos, e.veiculo).slice(0, TETO_RANKING_BUSCA);
     return { itens: filtrada.slice(0, e.limite).map((i) => ({ ...i, aplicacao: aplicacaoDe.get(i.produto_id) || null })), total: filtrada.length };

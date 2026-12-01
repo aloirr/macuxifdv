@@ -15,6 +15,7 @@ import { veiculosDe } from './veiculos';
 import { trechoServeEm } from './serve-em';
 import { chaveDeTermo, expandirSinonimos, type SinonimoDoTenant } from './texto';
 import { filtrosParaPerfil, itemVitrineParaPerfil, podeVerPrecoEstoque } from './visibilidade';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Produto como o Catálogo o enxerga: cadastro base do Core (por `id`) + enriquecimento do Catálogo. */
 export interface ProdutoCatalogo {
@@ -280,7 +281,7 @@ export function vocabularioDe(produtos: readonly ProdutoCatalogo[]): Vocabulario
       const k = chaveDeTermo(v);
       if (k && !porChave.has(k)) porChave.set(k, v.trim());
     }
-    return [...porChave.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    return [...porChave.values()].sort((a, b) => compararPtBr(a, b));
   };
   const ativos = produtos.filter((p) => p.ativo);
   return { marcas: unicos(ativos.map((p) => p.marca)), linhas: unicos(ativos.map((p) => p.categoria)) };

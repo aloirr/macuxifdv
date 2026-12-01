@@ -22,6 +22,7 @@
  * GET  hierarquia               produto.consultar    nível atual da hierarquia sistema › grupo › linha com a contagem de produtos ativos (RF-CAT-09, T-0142)
  * GET  exportacao               produto.enriquecer  cadastro do catálogo para PDF/Excel do BKO, página única até 20 mil (RF-CAT-09)
  * GET  termos-sem-resultado       busca.ver_sem_resultado
+ * GET/POST produtos/:id/fotos, PUT produtos/:id/fotos/ordem, DELETE produtos/:id/fotos/:midia_id   galeria do produto (RN-CAT-23, T-0205; `galeria.ts`)
  * POST fotos-lote, fotos-lote/:id/enfileirar; GET fotos-lote, fotos-lote/limites, fotos-lote/:id, /itens, /relatorio.csv   produto.enriquecer  fotos em lote por ZIP (RN-CAT-14, T-0174; `fotos-lote.ts`)
  */
 import { CODIGOS_FILIAL_USUARIO, MENSAGEM_USUARIO_SEM_FILIAL } from '@macuxi/core/contracts';
@@ -30,11 +31,9 @@ import {
   ErroNaoEncontrado,
   ErroRegraNegocio,
   verificarCarteira,
-  type ClienteBanco,
   type ContextoBase,
   type ContextoRota,
   type RotaModulo,
-  type TransacaoTenant,
 } from '@macuxi/platform-sdk';
 import {
   ConsultaBuscaQuery,
@@ -103,8 +102,12 @@ import { podeVerPrecoEstoque } from '../domain/visibilidade';
 import { candidatosDaBusca, cortarCandidatos, TETO_CANDIDATOS } from '../domain/indice-busca';
 import { buscarProdutos, itemDaVitrine, listarVitrine, vocabularioDe, type ContextoVitrine, type ProdutoCatalogo } from '../domain/vitrine';
 import { criarRotasFotosLote } from './fotos-lote';
+import { criarComTenantGravando, produtoOu404 } from './escrita';
+import { criarRotasGaleria } from './galeria';
+import { travarFotosDoProduto } from './miniatura';
 import { interpretarComMedicao } from './ia/buscar';
 import type { FabricaRepositorio, RepositorioCatalogo } from './repositorio';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface DependenciasRotas {
   repositorio: FabricaRepositorio;
@@ -248,14 +251,7 @@ async function interpretar(ctx: ContextoBase, dep: DependenciasRotas, q: Consult
 }
 
 export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
-  /** Gravação que muda o cadastro do retrato (T-0119): descarta o retrato do tenant também DEPOIS do commit. */
-  const comTenantGravando = async <T>(ctx: ContextoBase, fn: (db: ClienteBanco, tx: TransacaoTenant) => Promise<T>): Promise<T> => {
-    try {
-      return await ctx.comTenant(fn);
-    } finally {
-      dep.aposGravar?.(ctx.usuario.tenant_id);
-    }
-  };
+  const comTenantGravando = criarComTenantGravando(dep.aposGravar);
   /** Produtos ativos do nível `no` e dos abaixo dele (RF-CAT-09); nível que não existe mais = todos. */
   const produtosDoNivel = async (repo: RepositorioCatalogo, produtos: ProdutoCatalogo[], no: string) => {
     const { nos, vinculos } = await repo.dadosExportacao();
@@ -391,7 +387,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     carteira: 'nao_se_aplica',
     async executar(ctx: Ctx): Promise<ListaSinonimos> {
       const items = await comRepo(ctx, (repo) => repo.sinonimos());
-      return { items: items.sort((a, b) => a.term.localeCompare(b.term, 'pt-BR') || a.id.localeCompare(b.id)) };
+      return { items: items.sort((a, b) => compararPtBr(a.term, b.term) || a.id.localeCompare(b.id)) };
     },
   };
 
@@ -441,8 +437,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarDestaque, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
         await repo.marcarDestaque(produto.id, ctx.corpo.is_campaign);
         await tx.auditar({ acao: 'destaque.gerenciar', entidade: 'produto', entidade_id: produto.id, antes: { is_campaign: produto.campanha }, depois: { is_campaign: ctx.corpo.is_campaign } });
         return { id: produto.id, criado: false };
@@ -460,8 +455,9 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarFotoPrincipal, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
+        // a mesma trava da galeria: trocar a principal não corre junto com adicionar/reordenar/remover
+        await travarFotosDoProduto(db, ctx.usuario.tenant_id, produto.id);
         const { arquivo_id: arquivoId, titulo } = ctx.corpo;
         // a foto é do produto (vale para o tenant inteiro), não de um cliente: cliente_id nulo
         await tx.registrarArquivo({ id: arquivoId, finalidade: 'foto_produto', entidade: 'produto', entidade_id: produto.id, cliente_id: null });
@@ -482,8 +478,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarConteudo, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
         const maxAplicacao = parametrosDoTenant(ctx.parametros()).aplicacao_max_cadastro;
         if (ctx.corpo.aplicacao && ctx.corpo.aplicacao.length > maxAplicacao) {
           throw new ErroRegraNegocio('RN-CAT-11', `A aplicação passa de ${maxAplicacao} caracteres. Encurte o texto e salve de novo.`, { campo: 'aplicacao' });
@@ -506,8 +501,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     async executar(ctx: Ctx<SalvarCadastroCatalogo, unknown, ParamsProduto>): Promise<RespostaEscrita> {
       return comTenantGravando(ctx, async (db, tx) => {
         const repo = dep.repositorio(ctx, db, tx);
-        const produto = await repo.produto(ctx.params.id);
-        if (!produto) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado no catálogo.');
+        const produto = await produtoOu404(repo, ctx.params.id);
         const corpo: SalvarCadastroCatalogo = { ...ctx.corpo, aplicacao: ctx.corpo.aplicacao?.trim() ? ctx.corpo.aplicacao.trim() : null };
         const erros = validarCadastroCatalogo(produto.id, corpo, { aplicacaoMax: parametrosDoTenant(ctx.parametros()).aplicacao_max_cadastro });
         if (erros.length > 0) {
@@ -554,7 +548,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     carteira: 'nao_se_aplica',
     async executar(ctx: Ctx): Promise<ListaMarcasConcorrentes> {
       const marcas = await comRepo(ctx, (repo) => repo.marcasConcorrentes());
-      return { items: [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.id.localeCompare(b.id)) };
+      return { items: [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id)) };
     },
   };
 
@@ -657,7 +651,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
       return comRepo(ctx, async (repo) => {
         const [produtos, extras, marcas] = await Promise.all([repo.produtos(), repo.dadosExportacao(), repo.marcasConcorrentes()]);
         const r = montarExportacao({ produtos, ...extras, marcas });
-        const lista = [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.id.localeCompare(b.id));
+        const lista = [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id));
         return { produtos: r.produtos, marcas: lista, truncado: r.truncado };
       });
     },
@@ -695,7 +689,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         const linhas = precos
           .map((p) => ({ produto_id: p.produto_id, sku: porId.get(p.produto_id)?.sku ?? '', nome: porId.get(p.produto_id)?.nome ?? '', preco_cents: p.preco_cents, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim }))
           .filter((l) => termo === '' || chaveDeTermo(`${l.sku} ${l.nome}`).includes(termo))
-          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.produto_id.localeCompare(b.produto_id));
+          .sort((a, b) => compararPtBr(a.nome, b.nome) || a.produto_id.localeCompare(b.produto_id));
         const items = linhas.slice(offset, offset + limit);
         return { filial_id: filialId, items, total: linhas.length, next_offset: offset + limit < linhas.length ? offset + limit : null };
       });
@@ -744,7 +738,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
             };
           })
           .filter((l) => (vigente === undefined || l.vigente === vigente) && (termo === '' || chaveDeTermo(`${l.sku} ${l.nome}`).includes(termo)))
-          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || (a.medida ?? '').localeCompare(b.medida ?? '') || a.quantidade_minima - b.quantidade_minima || a.id.localeCompare(b.id));
+          .sort((a, b) => compararPtBr(a.nome, b.nome) || (a.medida ?? '').localeCompare(b.medida ?? '') || a.quantidade_minima - b.quantidade_minima || a.id.localeCompare(b.id));
         const items = linhas.slice(offset, offset + limit);
         return { items, total: linhas.length, next_offset: offset + limit < linhas.length ? offset + limit : null };
       });
@@ -813,5 +807,5 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     },
   };
 
-  return [...criarRotasFotosLote(), busca, vitrine, hierarquia, ficha, filtros, listarSinonimos, salvarSinonimo, removerSinonimo, destaque, conteudo, fotoPrincipal, cadastroCatalogo, lerLimiteAplicacao, gravarLimiteAplicacao, marcasConcorrentes, listarMarcas, criarMarca, alterarMarca, exportacao, termos, tabelasPreco, precosTabela, listarEscalonada, salvarFaixa, removerFaixa];
+  return [...criarRotasFotosLote(), ...criarRotasGaleria(dep), busca, vitrine, hierarquia, ficha, filtros, listarSinonimos, salvarSinonimo, removerSinonimo, destaque, conteudo, fotoPrincipal, cadastroCatalogo, lerLimiteAplicacao, gravarLimiteAplicacao, marcasConcorrentes, listarMarcas, criarMarca, alterarMarca, exportacao, termos, tabelasPreco, precosTabela, listarEscalonada, salvarFaixa, removerFaixa];
 }
