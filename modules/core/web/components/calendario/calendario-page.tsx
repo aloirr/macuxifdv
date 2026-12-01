@@ -50,7 +50,7 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
   };
   const remover = (data: string) => p && gravar.mutate({ ...p, feriados: p.feriados.filter((f) => f.data !== data) });
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col gap-5" data-testid="calendario.tela">
+    <div className="flex w-full min-w-0 flex-col gap-5" data-testid="calendario.tela">
       {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingBlock label="Carregando o calendário…" />}
       {aviso && (
@@ -115,7 +115,6 @@ export function CalendarioPage({ cliente, hoje }: { cliente?: ApiCalendario; hoj
 /** Feriados do ano, nacionais (só leitura) e do tenant (com Remover); renderizável no teste. */
 export function TabelaFeriados({ linhas, ocupado, onRemover }: { linhas: readonly LinhaFeriado[]; ocupado: boolean; onRemover: (data: string) => void }) {
   return (
-    <div className="w-full min-w-0 max-w-full" data-testid="calendario.tabela">
     <TableScroll minWidth={480}>
       <table className="w-full border-collapse">
         <thead>
@@ -149,6 +148,5 @@ export function TabelaFeriados({ linhas, ocupado, onRemover }: { linhas: readonl
         </tbody>
       </table>
     </TableScroll>
-    </div>
   );
 }
