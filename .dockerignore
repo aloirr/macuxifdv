@@ -23,3 +23,6 @@ test-results
 playwright-report
 *.lnk
 docs
+# Textos legais (T-0220): o `next build` do web lê docs/legal/ para gerar /termos e /privacidade; a simulação fica fora.
+!docs/legal
+docs/legal/simulacao
