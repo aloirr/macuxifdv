@@ -18,6 +18,12 @@ export function cx(...c: Array<string | false | null | undefined>): string {
  * Cabeçalho da página (revisão do BKO §P1): título à esquerda, ações à direita, na mesma linha. No máximo uma ação
  * principal e uma secundária visíveis; o resto (Exportar CSV, Atualizar) vai no `MenuAcoes` da página.
  */
+/**
+ * Linha de ações do cabeçalho. Acima de 640 px fica inteira à direita do título; no celular (até 640 px) desce para a
+ * linha de baixo quando não cabe e os botões quebram linha, sem passar da borda (T-0224, item 3).
+ */
+export const CLASSE_ACOES_CABECALHO = cx('flex shrink-0 flex-wrap items-center gap-2', 'max-sm:min-w-0 max-sm:max-w-full');
+
 export function PageHeader({
   title,
   subtitle,
@@ -42,13 +48,23 @@ export function PageHeader({
         </div>
         {subtitle && <span className="text-[13px] text-ink-2">{subtitle}</span>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className={CLASSE_ACOES_CABECALHO}>{actions}</div>}
     </div>
   );
 }
 
+/**
+ * Barra de filtros. No celular (até 640 px), o filtro de data (`label` com `input` de data, mês ou hora, cru ou do kit)
+ * ocupa a linha inteira e o campo a largura do rótulo (T-0224, item 3).
+ */
+export const CLASSE_BARRA_FILTROS = cx(
+  'flex flex-wrap items-end gap-2.5',
+  'max-sm:[&>label:has(>input:is([type=date],[type=month],[type=time],[type=datetime-local]))]:w-full',
+  'max-sm:[&>label>input:is([type=date],[type=month],[type=time],[type=datetime-local])]:w-full',
+);
+
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-end gap-2.5">{children}</div>;
+  return <div className={CLASSE_BARRA_FILTROS}>{children}</div>;
 }
 
 /**
@@ -77,7 +93,7 @@ export function SelectField({ label, children, className, ...rest }: SelectHTMLA
 /** Campo de texto dos filtros, na mesma altura e no mesmo traço do `SelectField` (revisão do BKO §P4). */
 export function TextField({ label, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   return (
-    <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
+    <label className="flex min-w-0 flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
       {label}
       <input
         className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
