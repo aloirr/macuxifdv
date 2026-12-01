@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.8; referência aprovada em
+ * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.7; referência aprovada em
  * docs/design/simulacoes/sino-rodape-download-cabecalho/). Componentes puros: props e callbacks, sem fetch, para o BKO do FDV e
  * o ERP (T-0153). Uso: `<div className="relative"><BotaoSino …/><PainelNotificacoes …/></div>` (o painel ancora no sino).
  */

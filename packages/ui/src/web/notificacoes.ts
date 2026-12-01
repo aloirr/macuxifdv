@@ -1,5 +1,5 @@
 /**
- * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.8): parte pura do `BotaoSino` e do `PainelNotificacoes`.
+ * Sino de notificações do BKO (T-0217; docs/design/componentes.md §5.7): parte pura do `BotaoSino` e do `PainelNotificacoes`.
  * Sem DOM nem React: textos, data curta no fuso do tenant e o controle de foco, Esc e clique fora (`ligarPainel`).
  */
 import { somarDiasCivis } from '@macuxi/comum/relogio';

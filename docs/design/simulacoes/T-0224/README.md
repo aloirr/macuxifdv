@@ -2,6 +2,8 @@
 
 Base: v1.0.45 (`alexandre/v1045-conjunto` @ 55c9c94f0): cabeçalho Azul noite da T-0216 (logo `negativo-azul-noite`, MC-2403) e padrão de cadastro da T-0213. Menu: o S4 aprovado (desenho `docs/desenho/T-0224.md`, D12.2 e D12.4) em todos os prints, menos o "antes" do item 14, que mostra o menu da T-0214 da v1.0.45. Tokens de `apps/web/app/globals.css` e do kit `packages/ui/src/web`. Gerar de novo: `node docs/design/simulacoes/T-0224/gerar.mjs`. O script grava os HTML e os PNG (1366×768 e 390×844, escala 2, página inteira) e falha se, a 390 px, a página rolar de lado fora da tabela ou se um alvo de toque tiver menos de 44 px.
 
+A referência do sino (`packages/ui/src/web/sino.tsx`, `notificacoes.ts` e `sino.test.ts`) à §5.8 entra depois do merge da T-0222, que altera esses arquivos.
+
 ## Prints
 
 | Item | Tela | 1366 | 390 |
