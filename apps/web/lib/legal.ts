@@ -3,13 +3,11 @@
  * O texto é o de `docs/legal/` (fonte única; `legal-fonte.ts` lê o arquivo no build) e este arquivo, puro, só o transforma em
  * blocos para a página. Markdown aceito: `#` (título), `##` (seção, entra no índice), `###`, parágrafo, lista com um nível de
  * sublista (`  - `), tabela, `**negrito**` e `[texto](endereço)`. A linha "**Versão ...**" vira a vigência abaixo do título, a
- * citação (`> Modelo de mercado...`) não aparece e o sufixo " — Macuxi FDV" sai do título. `[PREENCHER...]` fica como está,
- * destacado.
+ * citação (`> Modelo de mercado...`) não aparece e o sufixo " — Macuxi FDV" sai do título.
  */
 export type Trecho =
   | { tipo: 'texto'; texto: string }
   | { tipo: 'negrito'; filhos: Trecho[] }
-  | { tipo: 'preencher'; texto: string }
   | { tipo: 'link'; texto: string; url: string };
 
 export interface ItemDeLista {
@@ -40,7 +38,7 @@ export const PAGINAS_LEGAIS: Record<PaginaLegal, { arquivo: string; tituloDaAba:
 };
 
 const SUFIXO_DO_TITULO = / — Macuxi FDV$/;
-const INLINE = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|\[PREENCHER[^\]]*\]/g;
+const INLINE = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
 
 /** Âncora da seção: minúsculas, sem acento, só letras, números e hífen ("1. Quem somos" → "1-quem-somos"). */
 export function ancora(texto: string): string {
@@ -55,7 +53,7 @@ export function ancora(texto: string): string {
 /** Endereço aceito no link: caminho do próprio site, âncora ou https. */
 const urlSegura = (url: string): boolean => /^(\/(?!\/)|#|https:\/\/)/.test(url);
 
-/** Negrito, link e [PREENCHER...] de uma linha. */
+/** Negrito e link de uma linha. */
 export function trechos(linha: string): Trecho[] {
   const saida: Trecho[] = [];
   let ultimo = 0;
@@ -66,11 +64,9 @@ export function trechos(linha: string): Trecho[] {
     texto(linha.slice(ultimo, m.index));
     ultimo = m.index + m[0].length;
     if (m[1] !== undefined) {
-      saida.push(/^\[PREENCHER[^\]]*\]$/.test(m[1]) ? { tipo: 'preencher', texto: m[1] } : { tipo: 'negrito', filhos: trechos(m[1]) });
+      saida.push({ tipo: 'negrito', filhos: trechos(m[1]) });
     } else if (m[2] !== undefined && m[3] !== undefined) {
       saida.push(urlSegura(m[3]) ? { tipo: 'link', texto: m[2], url: m[3] } : { tipo: 'texto', texto: m[2] });
-    } else {
-      saida.push({ tipo: 'preencher', texto: m[0] });
     }
   }
   texto(linha.slice(ultimo));

@@ -1,7 +1,7 @@
 /**
  * T-0220: as páginas `/termos` e `/privacidade` renderizadas com o texto de verdade de `docs/legal/` (`react-dom/server`):
- * título, vigência, índice lateral e recolhido, [PREENCHER] destacado, sem a citação de modelo, topo só com o logo e os links
- * só no rodapé ("L2 sim", 01/12/2026).
+ * título, versão, índice lateral e recolhido, sem a citação de modelo e sem dado da empresa por preencher ("Deixar em branco",
+ * 01/12/2026), topo só com o logo e os links só no rodapé ("L2 sim", 01/12/2026).
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -20,8 +20,8 @@ function trecho(html: string, testId: string, tag: string): string {
 }
 
 describe('Política de privacidade', () => {
-  it('título sem o sufixo do produto e a vigência abaixo dele', () => {
-    expect(privacidade).toMatch(/<h1[^>]*>Política de Privacidade<\/h1><p data-testid="legal-vigencia"[^>]*><strong[^>]*>Versão 1\.0<\/strong>/);
+  it('título sem o sufixo do produto e só a versão abaixo dele', () => {
+    expect(privacidade).toMatch(/<h1[^>]*>Política de Privacidade<\/h1><p data-testid="legal-vigencia"[^>]*><strong[^>]*>Versão 1\.0<\/strong><\/p>/);
     expect(privacidade).not.toContain('— Macuxi FDV');
   });
   it('índice lateral com os 15 itens, o 1º ativo, e o mesmo índice recolhido em "Nesta página"', () => {
@@ -35,8 +35,7 @@ describe('Política de privacidade', () => {
     expect(recolhido.match(/<li>/g)).toHaveLength(15);
     expect(privacidade).toMatch(/<h2 id="15-contato"/);
   });
-  it('[PREENCHER] destacado (warning-soft) e sem a citação de modelo', () => {
-    expect(privacidade).toMatch(/<mark data-testid="legal-preencher" class="[^"]*bg-warning-soft[^"]*text-warning[^"]*">\[PREENCHER: razão social\]<\/mark>/);
+  it('sem a citação de modelo', () => {
     expect(privacidade).not.toContain('Modelo de mercado');
     expect(privacidade).not.toMatch(/\*\*|<blockquote/);
   });
@@ -66,12 +65,23 @@ describe('Termos de uso', () => {
     expect(termos.slice(termos.indexOf('<header'), termos.indexOf('</header>'))).not.toMatch(/<a |<nav/);
     expect(termos.match(/href="\/termos"/g)).toHaveLength(1);
     expect(termos).not.toContain('Modelo de mercado');
-    expect(termos).toContain('data-testid="legal-preencher"');
   });
   it('link interno do texto para a Política', () => {
     expect(termos).toMatch(/<a href="\/privacidade" class="[^"]*">Política de Privacidade<\/a>/);
   });
   it('título da aba', () => {
     expect(metaTermos.title).toEqual({ absolute: 'Termos de uso — Macuxi FDV' });
+  });
+});
+
+describe('"Deixar em branco" (01/12/2026): nenhum dado da empresa por preencher nas duas páginas', () => {
+  it.each([
+    ['termos', termos],
+    ['privacidade', privacidade],
+  ])('%s sem "PREENCHER" nem vírgula solta', (pagina, html) => {
+    expect(html, pagina).not.toMatch(/PREENCHER/i);
+    expect(html, pagina).not.toContain('<mark');
+    const texto = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    for (const sobra of [', CNPJ ,', 'por ,', ' ,']) expect(texto, `${pagina}: "${sobra}"`).not.toContain(sobra);
   });
 });

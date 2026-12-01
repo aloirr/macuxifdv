@@ -9,13 +9,13 @@ import { documentoLegal } from './legal-fonte';
 const EXEMPLO = [
   '# Política de Privacidade — Macuxi FDV',
   '',
-  '**Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**',
+  '**Versão 1.0**',
   '',
   '> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica.',
   '',
   '## 1. Quem somos',
   '',
-  'Fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**,',
+  'Fornecido pela **Macuxi**,',
   'com sede em **Manaus**. Veja a [Política](/privacidade).',
   '',
   '### 1.1 Detalhe',
@@ -41,7 +41,7 @@ describe('lerMarkdownLegal', () => {
   const doc = lerMarkdownLegal(EXEMPLO);
   it('título sem o sufixo do produto; vigência fora dos blocos; sem a citação de modelo', () => {
     expect(doc.titulo).toBe('Política de Privacidade');
-    expect(textoPuro(doc.vigencia ?? [])).toBe('Versão 1.0 · Vigente desde [PREENCHER: data de publicação]');
+    expect(doc.vigencia).toEqual([{ tipo: 'negrito', filhos: [{ tipo: 'texto', texto: 'Versão 1.0' }] }]);
     expect(JSON.stringify(doc.blocos)).not.toContain('Modelo de mercado');
   });
   it('blocos na ordem; índice só com os ##', () => {
@@ -51,12 +51,11 @@ describe('lerMarkdownLegal', () => {
       { id: '2-nosso-papel', texto: '2. Nosso papel' },
     ]);
   });
-  it('parágrafo de várias linhas vira um só; negrito, link e [PREENCHER] destacado', () => {
+  it('parágrafo de várias linhas vira um só; negrito e link', () => {
     const p = doc.blocos[1];
     expect(p?.tipo).toBe('p');
     if (p?.tipo !== 'p') return;
-    expect(textoPuro(p.trechos)).toBe('Fornecido por [PREENCHER: razão social], CNPJ [PREENCHER], com sede em Manaus. Veja a Política.');
-    expect(p.trechos.filter((t) => t.tipo === 'preencher').map((t) => (t.tipo === 'preencher' ? t.texto : ''))).toEqual(['[PREENCHER: razão social]', '[PREENCHER]']);
+    expect(textoPuro(p.trechos)).toBe('Fornecido pela Macuxi, com sede em Manaus. Veja a Política.');
     expect(p.trechos).toContainEqual({ tipo: 'negrito', filhos: [{ tipo: 'texto', texto: 'Manaus' }] });
     expect(p.trechos).toContainEqual({ tipo: 'link', texto: 'Política', url: '/privacidade' });
   });
@@ -79,12 +78,8 @@ describe('lerMarkdownLegal', () => {
 });
 
 describe('trechos e âncoras', () => {
-  it('[PREENCHER] sem negrito também fica destacado', () => {
-    expect(trechos('prazo [PREENCHER: dias].')).toEqual([
-      { tipo: 'texto', texto: 'prazo ' },
-      { tipo: 'preencher', texto: '[PREENCHER: dias]' },
-      { tipo: 'texto', texto: '.' },
-    ]);
+  it('colchete sem endereço fica como texto, sem tratamento próprio', () => {
+    expect(trechos('prazo [30 dias].')).toEqual([{ tipo: 'texto', texto: 'prazo [30 dias].' }]);
   });
   it('link com endereço fora do site e sem https fica só o texto', () => {
     expect(trechos('[aqui](javascript:void)')).toEqual([{ tipo: 'texto', texto: 'aqui' }]);
@@ -100,7 +95,7 @@ describe('textos de docs/legal/ (fonte única)', () => {
   it('Política de privacidade: título, vigência, 15 seções com âncoras únicas', () => {
     const d = documentoLegal('privacidade');
     expect(d.titulo).toBe('Política de Privacidade');
-    expect(textoPuro(d.vigencia ?? [])).toMatch(/^Versão \d+\.\d+ · Vigente desde /);
+    expect(textoPuro(d.vigencia ?? [])).toMatch(/^Versão \d+\.\d+$/);
     expect(d.indice).toHaveLength(15);
     expect(d.indice[0]?.texto).toBe('1. Quem somos');
     expect(d.indice[14]?.texto).toBe('15. Contato');
