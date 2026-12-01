@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ATRIBUTO_SINO, dataDaNotificacao, ligarPainel, rotuloDoSino, temNaoLidas, TEXTOS_SINO, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
-import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, ConteudoPainelNotificacoes } from './sino';
+import { ATRIBUTO_SINO, BALAO_SINO, dataDaNotificacao, ligarPainel, posicaoDoBalao, rotuloDoSino, temNaoLidas, TEXTOS_SINO, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
+import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, CLASSES_SETA_BALAO, CLASSES_VEU_BALAO, ConteudoPainelNotificacoes } from './sino';
 
 // T-0217: sino de notificações do BKO (docs/design/componentes.md §5.7). Sem react-dom: os componentes sem hooks são chamados
 // como função e a árvore é percorrida; o foco, o Esc e o clique fora são testados no `ligarPainel` com objetos falsos.
@@ -147,9 +147,35 @@ describe('ConteudoPainelNotificacoes', () => {
     (linha?.props.onClick as () => void)();
     expect(aoAbrirItem).toHaveBeenCalledWith(itens[1]);
   });
-  it('folha de baixo até 80 vh no celular; painel de 400 px a partir de 640 px', () => {
+  it('balão ancorado abaixo do sino em toda largura (T-0222): 92vw e 70dvh no celular, 400 px a partir de 640 px; nenhuma folha', () => {
     const c = CLASSES_PAINEL_NOTIFICACOES.split(/\s+/);
-    expect(c).toEqual(expect.arrayContaining(['fixed', 'bottom-0', 'max-h-[80vh]', 'rounded-t-2xl', 'sm:absolute', 'sm:w-[400px]']));
+    expect(c).toEqual(
+      expect.arrayContaining(['fixed', 'inset-x-[4vw]', 'top-[var(--sino-topo,72px)]', 'max-h-[min(70dvh,calc(100dvh-var(--sino-topo,72px)-12px))]', 'rounded-[14px]', 'border']),
+    );
+    expect(c).toEqual(expect.arrayContaining(['sm:absolute', 'sm:right-0', 'sm:top-[calc(100%+8px)]', 'sm:w-[400px]']));
+    for (const folha of ['bottom-0', 'inset-x-0', 'rounded-t-2xl', 'max-h-[80vh]']) expect(c).not.toContain(folha);
+    expect(BALAO_SINO).toMatchObject({ margemVw: 4, alturaMaxDvh: 70, larguraDesktop: 400 });
+    expect(CLASSES_SETA_BALAO.split(/\s+/)).toEqual(expect.arrayContaining(['absolute', '-top-[7px]', 'rotate-45', 'sm:right-[18px]']));
+    expect(CLASSES_VEU_BALAO.split(/\s+/)).toEqual(expect.arrayContaining(['fixed', 'inset-0', 'sm:hidden']));
+  });
+  it('balão sem margem do rodapé do aparelho (safe-area) e alvos de 44 px', () => {
+    const todos = nos(conteudo());
+    expect(todos.some((x) => String(x.props.className).includes('safe-area'))).toBe(false);
+    const botoes = todos.filter((x) => x.type === 'button' && !('data-notificacao' in x.props));
+    for (const b of botoes) expect(String(b.props.className).split(/\s+/)).toContain('min-h-11');
+    // linha do item: py-3 + ícone de 36 px = 60 px de alvo
+    for (const l of todos.filter((x) => 'data-notificacao' in x.props)) expect(String(l.props.className).split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'py-3']));
+  });
+});
+
+describe('posicaoDoBalao (celular, T-0222)', () => {
+  it('390 px: topo 8 px abaixo do sino e a seta no meio do sino (borda direita a 20 px)', () => {
+    // sino de 48 px a 20 px da borda direita: left 322, centro 346; balão de 15,6 a 374,4
+    expect(posicaoDoBalao({ left: 322, bottom: 64, width: 48 }, 390)).toEqual({ topo: 72, seta: 28 });
+  });
+  it('a seta fica presa a 20 px das pontas do balão', () => {
+    expect(posicaoDoBalao({ left: 376, bottom: 60, width: 14 }, 390).seta).toBe(20);
+    expect(posicaoDoBalao({ left: 0, bottom: 60, width: 10 }, 390).seta).toBe(Math.round(390 * 0.92 - 20));
   });
 });
 

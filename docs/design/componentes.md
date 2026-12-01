@@ -412,6 +412,8 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
   (decisão de 14/11/2026).
 - **Posição:** último item da linha do título, borda direita a 20 dp da tela, centralizado na altura da faixa.
 - **Leitura (`leituraDoSino`):** "Recados e tarefas" e "Recados e tarefas, há novos".
+- **Toque (T-0222):** abre o balão de recados e tarefas logo abaixo do cabeçalho, com 16 dp de margem de cada lado (o `Sino` do
+  shell em `apps/mobile/src/components/sino.tsx`, conteúdo `BalaoRecadosETarefas` do Core); nunca folha de baixo para cima.
 
 ### 5.5 Frase motivacional do Início (`type.fraseInicio`; v1.0.17, item 1)
 - Token `colors.faixaFrase` = Sol claro `#F59A52` (`colors.accentLight`, 5,85:1 na faixa) e estilo `type.fraseInicio`
@@ -456,14 +458,22 @@ A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário e
   `faixa`; fora da faixa, `surface`/`line` e ponto `grafico` com aro `surface`. `aria-label` por `rotuloDoSino`
   ("Notificações" · "Notificações, 2 não lidas"), `aria-haspopup="dialog"`, `aria-expanded`.
 - **Painel:** `role="dialog"` com o título "Notificações"; foco no primeiro item e de volta ao sino; Esc e clique fora fecham;
-  o Tab não sai (`ligarPainel`). A partir de 640 px, 400 px ancorado no sino; abaixo, folha de baixo para cima (máx. 80 vh) com véu.
+  o Tab não sai (`ligarPainel`).
+- **Balão sobre o sino, em toda largura (T-0222; pedido do dono do produto de 30/11/2026: "Notificação tem que ser um popup em cima
+  do sino. Tanto no ero quanto no fdv"; igual ao ERP, T-0156):** nunca folha no rodapé. O balão abre 8 px abaixo do sino, com uma
+  seta de 12 px apontando para o meio dele (`CLASSES_SETA_BALAO`), raio 14, borda `line` e sombra.
+  - **A partir de 640 px:** 400 px, alinhado à direita do sino, altura máxima de 560 px (e nunca além da tela).
+  - **Abaixo de 640 px (ex.: 390 px):** `fixed`, 92vw (4vw de margem de cada lado), topo em `--sino-topo` e seta em `--sino-seta`,
+    medidos do sino ao abrir e ao redimensionar (`posicaoDoBalao`); altura máxima de 70dvh, rolagem interna só na lista (título e
+    rodapé fixos) e véu leve (`bg-ink/20`) para o toque fora só fechar. Alvos: botões de 44 px e linha do item com 60 px.
+  - Prints (1366 e 390; fechado, aberto e aberto com lista longa): `docs/design/T-0222/`.
 - **Item (`ItemNotificacao`, a forma do `ItemNotificacaoSchema` do core):** ícone de linha por tipo (`IconFoguete` lançamento,
   `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), texto e data curta no fuso
   do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
   Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
   o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
 - **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px, numa linha só cada; abaixo de 640 px
-  (folha, ex.: 390 px) os dois empilham na largura toda, e a partir de 640 px ficam lado a lado. Vazio: "Nenhuma notificação." sem rodapé.
+  (balão de 92vw, ex.: 390 px) os dois empilham na largura toda, e a partir de 640 px ficam lado a lado. Vazio: "Nenhuma notificação." sem rodapé.
   Os textos fixos saem de `TEXTOS_SINO` (o shell usa a constante, sem repetir).
 - **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
   da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
