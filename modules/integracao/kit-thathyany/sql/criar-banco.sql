@@ -42,6 +42,8 @@ CREATE TABLE dbo.tha_vendedor (
     email NVARCHAR(160) NULL,
     telefone NVARCHAR(30) NULL,
     filial_external_id NVARCHAR(200) NULL,
+    supervisor_external_id NVARCHAR(200) NULL,
+    gerente_external_id NVARCHAR(200) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_vendedor PRIMARY KEY (external_id));
 GO
@@ -379,7 +381,7 @@ SELECT external_id, alterado_em, ativo, codigo, nome, cidade, uf, cnpj, logradou
 FROM dbo.tha_filial;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_vendedor AS
-SELECT external_id, alterado_em, ativo, nome, email, telefone, filial_external_id
+SELECT external_id, alterado_em, ativo, nome, email, telefone, filial_external_id, supervisor_external_id, gerente_external_id
 FROM dbo.tha_vendedor;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_catalogo_no AS

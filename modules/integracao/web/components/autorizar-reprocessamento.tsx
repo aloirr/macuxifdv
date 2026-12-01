@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, Dialog, ErrorBlock, LoadingBlock } from '@macuxi/ui/web';
 import { paraAFila, useAutorizadores, useReprocessarLote } from '../lib/queries';
@@ -33,7 +32,7 @@ export function AutorizarReprocessamento({
   const [senha, setSenha] = useState('');
   const [visivel, setVisivel] = useState(false);
   const [erro, setErro] = useState('');
-  const itens = ordenarPorRotulo(autorizadores.data?.itens ?? [], (a) => a.nome);
+  const itens = autorizadores.data?.itens ?? [];
 
   useEffect(() => {
     if (!aberto) {

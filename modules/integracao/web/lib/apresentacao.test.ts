@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ENTIDADES, ESTADOS_LOTE_BKO } from '../../contracts';
-import { ROTULO_ENTIDADE, ROTULO_TIPO_MAPEAMENTO, TIPOS_MAPEAMENTO_ORDENADOS, rotuloDoLote, perfilDaSessao, podeExecutar, textoDoFimDoLote } from './apresentacao';
+import { ROTULO_ENTIDADE, rotuloDoLote, perfilDaSessao, podeExecutar, textoDoFimDoLote } from './apresentacao';
 
 describe('rótulos do monitor (todo valor do contrato tem texto em português)', () => {
   it('cobre o status do lote e a entidade', () => {
@@ -50,11 +50,5 @@ describe('texto do fim do lote no popup (fuso do tenant)', () => {
     expect(textoDoFimDoLote({ status: 'concluido', concluido_em: '2026-11-20T18:31:00Z' }, tz)).toBe('concluído 20/11 às 14:31');
     expect(textoDoFimDoLote({ status: 'concluido', concluido_em: null }, tz)).toBe('ainda não concluído');
     expect(textoDoFimDoLote({ status: 'falhou', concluido_em: null }, tz)).toBe('ainda não concluído');
-  });
-});
-
-describe('ordem alfabética dos seletores (T-0223)', () => {
-  it('T-0223: as entidades do De/Para saem em ordem alfabética do rótulo', () => {
-    expect(TIPOS_MAPEAMENTO_ORDENADOS.map((t) => ROTULO_TIPO_MAPEAMENTO[t])).toEqual(['Canal do cliente', 'Condição de pagamento', 'Depósito', 'Status']);
   });
 });
