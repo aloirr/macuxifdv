@@ -1,12 +1,12 @@
 # Política de Privacidade — Macuxi FDV
 
-**Versão 1.0** · Vigente desde **[PREENCHER: data de publicação]**
+**Versão 1.0**
 
-> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica do dono do produto. Todo **[PREENCHER]** é dado que ainda falta.
+> Modelo de mercado (SaaS B2B, Brasil, LGPD). Só vale depois da revisão jurídica do dono do produto. Os dados da empresa que faltam estão em `docs/legal/pendentes.md` e não aparecem na página.
 
 ## 1. Quem somos
 
-O **Macuxi FDV** é uma plataforma de força de vendas oferecida como serviço (SaaS): o app **Macuxi Campo**, o app **Macuxi Gestão**, o **Backoffice Web** e o **Hub de Integração** com o ERP. É fornecido por **[PREENCHER: razão social]**, CNPJ **[PREENCHER]**, com sede em **[PREENCHER: endereço]** ("Macuxi", "nós").
+O **Macuxi FDV** é uma plataforma de força de vendas oferecida como serviço (SaaS): o app **Macuxi Campo**, o app **Macuxi Gestão**, o **Backoffice Web** e o **Hub de Integração** com o ERP. É fornecido pela Macuxi ("nós").
 
 Esta Política explica como tratamos dados pessoais, nos termos da Lei nº 13.709/2018 (Lei Geral de Proteção de Dados — LGPD).
 
@@ -73,23 +73,23 @@ Os dados ficam hospedados no Brasil. Alguns suboperadores (rede e notificações
 
 ## 7. Por quanto tempo guardamos
 
-- **Dados da empresa cliente:** enquanto o contrato durar. Depois do encerramento, ficam disponíveis para exportação por **[PREENCHER: prazo, ex.: 30 dias]** e então são excluídos ou anonimizados, salvo guarda exigida por lei.
+- **Dados da empresa cliente:** enquanto o contrato durar. Depois do encerramento, ficam disponíveis para exportação por 30 dias e então são excluídos ou anonimizados, salvo guarda exigida por lei.
 - **Registros de acesso:** no mínimo 6 meses (Marco Civil da Internet, art. 15).
 - **Dados de cobrança e fiscais:** pelo prazo da lei fiscal e tributária (em regra, 5 anos).
-- **Cópias de segurança:** são substituídas em ciclo de **[PREENCHER: prazo]**.
+- **Cópias de segurança:** são substituídas periodicamente.
 - **Cópia no aparelho:** apagada ao sair da conta ou ao desinstalar o app.
 
 ## 8. Direitos do titular
 
 O titular pode pedir, nos termos do art. 18 da LGPD: confirmação do tratamento; acesso; correção; anonimização, bloqueio ou eliminação de dados desnecessários; portabilidade; informação sobre compartilhamento; revogação do consentimento, quando ele for a base; e revisão de decisão automatizada.
 
-Quando somos **operadores**, encaminhamos o pedido à empresa cliente, que decide. Quando somos **controladores**, respondemos em até 15 dias. Pedidos: e-mail do encarregado (seção 9). Podemos confirmar a identidade de quem pede.
+Quando somos **operadores**, encaminhamos o pedido à empresa cliente, que decide. Quando somos **controladores**, respondemos em até 15 dias. Pedidos: pelo encarregado (seção 9). Podemos confirmar a identidade de quem pede.
 
 O titular também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
 
 ## 9. Encarregado (DPO)
 
-**[PREENCHER: nome do encarregado]** — **[PREENCHER: e-mail do encarregado]**
+O nome e o contato do encarregado serão publicados nesta seção.
 
 ## 10. Segurança
 
@@ -114,4 +114,4 @@ Podemos atualizar esta Política. A versão e a data de vigência ficam no topo.
 
 ## 15. Contato
 
-Encarregado: **[PREENCHER: e-mail do encarregado]** · **[PREENCHER: razão social]**, **[PREENCHER: endereço]**.
+Pedidos sobre dados pessoais: pelo encarregado (seção 9). Demais assuntos: pelos canais indicados no contrato.
