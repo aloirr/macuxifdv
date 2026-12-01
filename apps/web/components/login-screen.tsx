@@ -8,7 +8,7 @@
  *   para a API antiga. Mensagens: `lib/login.ts` e `lib/ciclo-senha.ts`.
  * - T-0209 (ADR 0078, RN-CORE-32): a empresa vem do usuário; nenhuma etapa pede o código dela e a chave antiga do navegador
  *   é apagada sem derrubar a sessão. A empresa suspensa (só com a senha certa) aparece em atenção; o resto, em perigo.
- * - T-0204: rodapé legal (`RodapeLegal` do kit) no pé do Entrar, só nessa etapa (Termos e Privacidade ainda sem endereço).
+ * - T-0204: rodapé legal (`RodapeLegal` do kit) no pé do Entrar, só nessa etapa; T-0220: com os links de `/termos` e `/privacidade`.
  * - T-0094 (spec docs/design/ciclo-de-senha.md §1 a §3): 403 `SENHA_A_TROCAR` abre "Crie sua senha" sem texto (nada abre antes:
  *   a sessão só nasce na resposta da troca); a senha digitada fica só no estado desta tela (nunca em storage, URL ou log) e some
  *   ao voltar ou entrar. Link "Esqueci a senha" abaixo do Entrar. 410 `SENHA_TEMPORARIA_VENCIDA` com o texto do §1. Aviso de volta
@@ -47,7 +47,7 @@ import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
 import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
-import { INICIO_DO_BKO } from '@/lib/portal';
+import { INICIO_DO_BKO, ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
 import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
@@ -309,7 +309,7 @@ export function Moldura({ children, rodapeLegal = false }: { children: ReactNode
         <Marca />
         {children}
       </div>
-      {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" />}
+      {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
     </div>
   );
 }
