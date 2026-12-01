@@ -41,13 +41,11 @@ Correção exata, no `nuvem/T-0221-banco-dados-conta-exclusao`:
    modelo em `catalogo-v3.db.test.ts` e `perfis-sem-base-equivalencia-sdk.db.test.ts`; o instantâneo
    `apps/api/test/catalogo-permissoes.instantaneo.json` é refeito pelo engenheiro-software depois do merge do main na rota.
 4. Rodar na sessão os `*.db.test.ts` de `db/` com Postgres local (up/down/up) e `node scripts/coord.mjs verificar banco-dados --base origin/main`.
-Regra para o número: é o seguinte ao último do `main` **no momento do merge**. Se outra migração entrar antes, renumere de novo
-antes do merge (e o merge do main nos branches de cima traz o novo nome).
 
 **🔴2 — modulo-core, engenheiro-software, engenheiro-apps — pilha atrás do main com conflitos.**
 O merge do main na página (que contém toda a pilha) dá 17 conflitos; os do Core são `modules/core/api/index.ts`,
 `modules/core/api/licencas.test.ts`, `modules/core/domain/index.ts`, `modules/core/manifest.ts`, `docs/modulos/core/README.md`,
-`.coord/contratos/eventos.md` e os diários. Correção: cada dono junta o `main` (merge, sem rebase) **depois** do 🔴1, na ordem da §4:
+`.coord/contratos/eventos.md` e os diários. Correção: cada dono junta o `main` (merge, sem rebase) **depois** do 🔴1:
 modulo-core no core (já com o banco renumerado), engenheiro-software junta o core na rota, engenheiro-apps junta a rota na página.
 Os 🟡1 e 🟡2 entram nesse mesmo merge do core.
 
@@ -55,8 +53,7 @@ Os 🟡1 e 🟡2 entram nesse mesmo merge do core.
 O branch do core tem commits de 3 donos (04bfc11, ddf7a3e e ca6e056 do engenheiro-software; 2e9025f, b6a15d4 e f4b020c do banco):
 `verificar --base origin/main` = "agente ambíguo: banco-dados, engenheiro-software, modulo-core". O rota contém o core inteiro (o core
 avançou até ca6e056 da rota). Além disso, com o squash do banco, os commits originais dele continuam fora do `main` e reaparecem nos
-PRs de cima ("agente ambíguo" de novo). Correção: seguir a ordem da §4 — banco **sem squash** e core + rota **num PR só**, do branch da
-rota, pela exceção de vários donos do doc 07 (merge sem squash, com a frase do Alexandre e o SHA exato). Não abrir PR do branch do core.
+PRs de cima ("agente ambíguo" de novo). Correção: a forma e a ordem dos PRs do §7.4.
 
 ## 3. 🟡 Corrigir antes do lote
 
@@ -124,29 +121,7 @@ está no `main`. A T-0220 tem de estar publicada antes do envio à revisão da P
 
 ## 6. Ordem de merge
 
-O `main` usa squash; as pilhas foram feitas com merges `--no-ff`. Ordem:
-
-1. **gerente-projetos — tarefa e doc 03** (`nuvem/T-0221-gerente-projetos-tarefa`), depois do 🟡5. Squash. A RN-CORE-97 e a 13 entram
-   antes do código que as cita.
-2. **engenheiro-software — desenho e ADR 0088** (`nuvem/T-0221-engenheiro-software-desenho`, já com o main e esta revisão). Squash.
-3. **banco-dados** (`nuvem/T-0221-banco-dados-conta-exclusao`), depois do 🔴1. **Merge sem squash** (`merge_method=merge`): os 3
-   commits do banco viram ancestrais do `main` e saem dos PRs de cima. Todos com `Agente: banco-dados`, então o
-   `verificar --por-commit` do push ao `main` fica verde.
-4. **modulo-core + engenheiro-software num PR só**, do branch `nuvem/T-0221-engenheiro-software-conta-exclusao-publica`, depois do 🔴2
-   e dos 🟡1/🟡2 (modulo-core junta o main no core; engenheiro-software junta o core na rota, refaz o instantâneo e roda os testes).
-   Exceção de vários donos do doc 07: **merge sem squash**, com a frase "autorizo o merge do PR #N no commit <sha> com o verificar
-   vermelho" do Alexandre e o SHA exato. O PR do branch do core não é aberto (o branch fica como histórico).
-5. **engenheiro-apps — página** (`nuvem/T-0221-engenheiro-apps-pagina-excluir-conta`): depois do 4, juntar o `main`; o PR fica só com
-   os commits do engenheiro-apps. Squash.
-6. **engenheiro-apps — canal loja** (`nuvem/T-0221-engenheiro-apps-canal-loja`). Squash. Independe de 3–5.
-7. **engenheiro-apps — aviso de localização** (`nuvem/T-0221-engenheiro-apps-aviso-localizacao`), depois do 6 e do 🟡3: juntar o
-   `main`. Squash (os commits do canal que reaparecem são do mesmo dono e já estão no main, sem conflito).
-8. **alexandre — workflow AAB** (`nuvem/T-0221-alexandre-android-aab`), governança, com a frase de autorização. Pode entrar a qualquer
-   momento, mas o **primeiro AAB só sai com 6 e 7 no `main`** (sem o canal, o AAB pediria o APK por fora da loja: violação P1) e a
-   T-0220 publicada (🟡4).
-
-Os PRs de 1, 2, 6 e 8 não dependem da pilha do banco e podem andar em paralelo. O envio à revisão da Play precisa de 3, 4, 5 e 7 no
-`main`, do deploy da versão com a 0119/0120 e da T-0220 no ar.
+Substituída pelo §7.4 (ordem final).
 
 ## 7. Adendo — conferência final sobre os heads finais (2026-11-30, noite, Manaus)
 
