@@ -226,8 +226,8 @@ arquivos e o `restaurar_limpeza` os devolve por 7 dias, então os bytes deles fi
 - Índice parcial `arquivo_descartado_ix (descartado_em, id) where descartado_em is not null and bytes_removidos_em is null and
   chave_armazenamento is not null`: a fila do expurgo, entre todos os tenants, mais antigos primeiro.
 - Funções do worker (SECURITY DEFINER, `search_path = pg_catalog, plataforma, pg_temp`, EXECUTE só ao `macuxi_worker`; o
-  `macuxi_worker` continua sem grant na tabela). Nesta versão **só** `modulo = 'core'`, `finalidade = 'pdv'` e
-  `entidade = 'cliente_foto'` (os outros arquivos não mudam; outro uso pede ADR, desenho §9):
+  `macuxi_worker` continua sem grant na tabela). Na 0110 **só** `modulo = 'core'`, `finalidade = 'pdv'` e
+  `entidade = 'cliente_foto'` (desde a 0121, também a foto do perfil; outro uso pede ADR, desenho §9):
   - `plataforma.arquivos_descartados(p_limite integer) returns table (id uuid, tenant_id uuid, chave text)`: descartados com
     bytes na guarda, por `(descartado_em, id)`; `p_limite` 1..1000 (fora = 22023).
   - `plataforma.marcar_bytes_removidos(p_ids uuid[]) returns integer`: grava `bytes_removidos_em = now()` nos ids ainda na
@@ -236,6 +236,17 @@ arquivos e o `restaurar_limpeza` os devolve por 7 dias, então os bytes deles fi
 - **Volta**: saem as 2 funções, o índice, `descartado_em` e `bytes_removidos_em` (as datas do descarte e da remoção se
   perdem; os descartados seguem com `deleted_at`). O down da 0110 aborta antes se algum item de foto do cliente tiver mais de uma viva ([core.md](core.md), "0110").
   Teste: `db/testes/foto-pdv.test.ts`.
+
+### 0121 — bytes removidos da foto do perfil do usuário anonimizado (`0121_plataforma_expurgo_avatar`, provisória; T-0221, RN-CORE-97 e)
+A anonimização do Core (`anonimizarUsuario`) descarta o arquivo da foto do perfil (`deleted_at` e `descartado_em`). As 2
+funções do worker da 0110 passam a enxergar, além da foto do cliente, a foto do perfil: `modulo = 'core'` e
+(`finalidade = 'pdv'` e `entidade = 'cliente_foto'`) **ou** (`finalidade = 'avatar'` e `entidade = 'usuario_avatar'`).
+Mesma assinatura e retorno, SECURITY DEFINER, `search_path` e EXECUTE só ao `macuxi_worker`; nenhuma tabela, índice, política
+ou grant muda. A troca de foto do perfil (só `deleted_at`) continua fora da fila.
+- **Volta** (`.down.sql` da 0121): as 2 funções voltam ao corpo da 0110. As fotos do perfil já marcadas com `bytes_removidos_em`
+  ficam marcadas; as descartadas ainda na fila deixam de sair (bytes órfãos na guarda até subir a 0121 de novo). Volte antes o
+  worker que conta com o avatar na fila.
+- Teste: `db/testes/expurgo-avatar.db.test.ts`.
 
 ## Super-admin de plataforma (0035, T-0087, ADR 0029) — fora dos tenants, só por função
 Migração `0035_plataforma_super_admin` (volta: `.down.sql`, APAGA as 4 tabelas com a auditoria e devolve a `provisionar_tenant`
