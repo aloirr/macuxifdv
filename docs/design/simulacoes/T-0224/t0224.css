@@ -169,7 +169,7 @@ table.t.densa td:last-child, table.t.densa th:last-child { padding-left: 2px; pa
   table.t td.acoes, table.t th.acoes { padding-left: 8px; padding-right: 12px; }
   /* texto de frase (Falha, Ação sugerida) quebra em até 2 linhas: a linha fica da altura do texto (ENXUTO §2.1, item 1) */
   table.t .qq { white-space: normal; min-width: 220px; max-width: 240px; }
-  /* Pedidos a 390 px (S2 intacto, decisão 17): Filial, Número e Cliente (até 120 px) presos à esquerda; "Ações" rola junto, e a
+  /* Pedidos a 390 px (S2 intacto, decisão 16): Filial, Número e Cliente (até 120 px) presos à esquerda; "Ações" rola junto, e a
      sombra da borda direita da tabela volta a marcar que há colunas à direita */
   table.t.densa .q.fe { max-width: 120px; }
   .moldura-rolagem.com-acoes.acoes-so-largo::after { display: block; }

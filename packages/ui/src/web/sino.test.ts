@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ATRIBUTO_SINO, dataDaNotificacao, ligarPainel, rotuloDoSino, temNaoLidas, TEXTOS_SINO, type DocumentoDoPainel, type ElementoDoPainel, type ItemNotificacao } from './notificacoes';
 import { BotaoSino, CLASSES_PAINEL_NOTIFICACOES, ConteudoPainelNotificacoes } from './sino';
 
-// T-0217: sino de notificações do BKO (docs/design/componentes.md §5.7). Sem react-dom: os componentes sem hooks são chamados
+// T-0217: sino de notificações do BKO (docs/design/componentes.md §5.8). Sem react-dom: os componentes sem hooks são chamados
 // como função e a árvore é percorrida; o foco, o Esc e o clique fora são testados no `ligarPainel` com objetos falsos.
 type No = { type: unknown; props: Record<string, unknown> & { children?: unknown; className?: string } };
 

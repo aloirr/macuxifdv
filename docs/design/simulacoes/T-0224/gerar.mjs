@@ -44,7 +44,7 @@ const forte = (t) => `<span class="forte">${t}</span>`;
  * Tabela com colunas fixas. cols: [{ t, n (número), q (quebra), qq (quebra larga: texto de frase), fe (presa à esquerda; com soLargo, só a partir de 768 px), fd (presa à direita a partir de 768 px) }].
  * linhas: [{ c: [células], p (ação principal escrita, atalho a partir de 768 px), a (nome da linha: botão "Ações ▾"), esm (esmaecida) }].
  * Com `acoes` (item 14): última coluna "Ações" com título visível, presa à direita (com `acoesPresaMovel: false`, só a partir de
- * 768 px: Pedidos, decisão 17); a partir de 768 px a principal escrita (Editar, Abrir) fica ao lado do "Ações ▾"; a 390 px só o
+ * 768 px: Pedidos, decisão 16); a partir de 768 px a principal escrita (Editar, Abrir) fica ao lado do "Ações ▾"; a 390 px só o
  * "Ações ▾" (o menu traz todas as ações, a principal primeiro).
  */
 function tabela(cols, linhas, { acoes = false, acoesPresaMovel = true, rotulo = '', densa = false, sombras = false } = {}) {
@@ -336,7 +336,7 @@ const pedidosCorpo =
           a: `pedido ${p[1]}`,
         };
       }),
-      /* S2 aprovado: Filial, Número e Cliente presos à esquerda em 1366 e a 390 px; "Ações" presa à direita só a partir de 768 px (decisão 17). */
+      /* S2 aprovado: Filial, Número e Cliente presos à esquerda em 1366 e a 390 px; "Ações" presa à direita só a partir de 768 px (decisão 16). */
       { acoes: true, acoesPresaMovel: false, rotulo: 'Pedidos', densa: true, sombras: true },
     ),
   );
@@ -447,10 +447,7 @@ telas['item14-integracao-antes'] = documento({
       ),
     ),
 });
-/* Depois: menu único S4 (Início no topo, grupos em ordem alfabética, sem divisa; Integração em Empresa), "Atualizar" no rodapé. */
-telas['item14-integracao'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: cab('Integração') + situacaoPainel, rodape: atualizar });
-/* Portal (/config, menu S4 do time Macuxi: Início · Empresa · Plataforma). */
-telas['item14-portal-empresas'] = documento({ grupo: 'Plataforma', item: 'Empresas', corpo: empresasCorpo, rodape: novo, portal: true });
+/* Depois: os prints do item 5 (Integração) e do item 6 (Plataforma › Empresas) já são o "depois" do item 14 (RD-4035). */
 telas['item14-portal-credenciais'] = documento({ grupo: 'Empresa', item: 'Integração', corpo: cab('Integração') + chaveStatus(true), portal: true });
 /* aba-dados.tsx (Dados por entidade, só do time Macuxi): o "⋯" (Visualizar log, Reprocessar, Zerar) vira "Ações ▾" (Ver log, Reprocessar, Zerar por último, em vermelho). */
 const DADOS = [
@@ -507,15 +504,17 @@ async function capturar(nome, largura, rolada = false) {
   }
   // rola até a 2ª coluna solta encostar nas presas (a 1ª solta passa por baixo delas)
   if (rolada)
-    await p.evaluate(() =>
+    await p.evaluate((largo) =>
       document.querySelectorAll('.rolagem').forEach((r) => {
         const ths = [...r.querySelectorAll('thead th')];
         const presa = ths.filter((t) => t.classList.contains('fx') && t.style.left !== '').pop();
         const alvo = ths.slice(ths.indexOf(presa) + 1).filter((t) => !t.classList.contains('fx'))[1];
         for (let i = 0; i < 4; i++) r.scrollLeft += alvo.getBoundingClientRect().left - presa.getBoundingClientRect().right;
+        // com "Ações" presa à direita, rola até o fim: a última coluna solta (Situação) fica inteira ao lado dela, sem selo cortado
+        if (largo && r.querySelector('th.acoes.fx')) r.scrollLeft = r.scrollWidth;
         r.__sombra?.();
       }),
-    );
+    largura >= 768);
   await p.screenshot({ path: join(AQUI, `${nome}${rolada ? '-rolada' : ''}-${largura}.png`), fullPage: true });
   await p.close();
 }
