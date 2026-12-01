@@ -58,7 +58,7 @@ RN-CORE-13 nova ("Agora não" e Voltar adiam; link "Política de privacidade").
   |---|---|---|
   | `titulo` | Versão desatualizada, reinstale para continuar. | **Versão desatualizada, atualize para continuar.** |
   | `textoEnviar` | Antes de reinstalar, envie o que está neste aparelho. Não desinstale o app. | **Antes de atualizar, envie o que está neste aparelho. Não desinstale o app.** |
-  | `textoBaixar` | Instale por cima desta versão, sem desinstalar o app. | **Na Play Store, toque em Atualizar.** |
+  | `textoBaixar` | Instale por cima desta versão, sem desinstalar o app. | **`null`: sem a linha** (o botão "Atualizar na Play Store" já diz; RD-4005) |
   | `textoNaoAceitos` | Antes de reinstalar, corrija ou descarte… | **Antes de atualizar, corrija ou descarte o item não aceito. / …{n} itens não aceitos.** + " Não desinstale o app." |
   | `textoRascunhos` | Antes de reinstalar, envie ou descarte… | **Antes de atualizar, envie ou descarte o rascunho. / …{n} rascunhos.** + " Não desinstale o app." |
   | `erroLink` | Não deu para preparar o download. | **Não deu para abrir a Play Store.** |

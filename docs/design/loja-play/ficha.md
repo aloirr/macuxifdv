@@ -120,9 +120,7 @@ a janela do Android e o recurso funcionando.
   existir.
 
 ### 4.2 Texto do aviso em destaque (proposta)
-> **RN-CORE-13 nova ("T2 sim", 30/11/2026, ~18h45):** "Agora não" e o Voltar só adiam; o link "Política de privacidade" fica
-> dentro do cartão, logo depois do "Quem vê". Conferido na implementação (`apps/mobile/src/lib/aviso-localizacao.ts`, branch
-> `nuvem/T-0221-engenheiro-apps-aviso-localizacao`) e nos prints `apps/mobile/docs/prints/T-0221-aviso-localizacao-*.png`.
+> RN-CORE-13 ("T2 sim", 30/11/2026). Implementação: `apps/mobile/src/lib/aviso-localizacao.ts`; prints `apps/mobile/docs/prints/T-0221-aviso-localizacao-*.png`.
 
 Tela cheia, antes da primeira janela de localização, no padrão da tela "Permissões" (faixa Azul noite com o título, cartão branco,
 um botão principal). Só aparece enquanto falta "Permitir o tempo todo", no Campo e no Gestão do supervisor.
