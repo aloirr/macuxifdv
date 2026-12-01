@@ -154,3 +154,94 @@ O `main` está na **0118** (não na 0114). A 0119 está livre (a `0119_core_comu
 branch do banco: `0120_core_conta_exclusao_pedido` → **0119**, `0121_plataforma_catalogo_permissoes_v3` → **0120** (🔴1). Se outra
 migração chegar ao `main` antes do passo 3 da §6, o banco renumera de novo antes do merge, e os branches de cima recebem o nome novo
 pelo merge do `main`.
+
+## 8. Adendo — conferência final sobre os heads finais (2026-11-30, noite, Manaus)
+
+`origin/main` **0f0033258** (migrações até a 0118, ADRs até a 0085). Cada branch foi testado com `git merge-tree` contra o `main` e,
+numa cópia local, mesclado em sequência na ordem do §8.4 (squash onde é squash, `--no-ff` onde é merge), sem enviar nada.
+Testes não rodados nesta sessão (sem `node_modules`); conferidos `coord verificar --por-commit` e `brechas-governanca trailer`.
+
+### 8.1 Heads e veredito
+
+| Branch | Head | Merge com o `main` | `verificar --por-commit` | Veredito |
+|---|---|---|---|---|
+| `nuvem/T-0221-gerente-projetos-tarefa` | 0c5ead39 | limpo (main mesclado em a05fc49b) | 0 violações (7) | 🟢 aprovado; 🟡5 fechado |
+| `nuvem/T-0221-engenheiro-software-desenho` | este commit | limpo | 0 violações | 🟢 aprovado |
+| `nuvem/T-0221-banco-dados-conta-exclusao` | f1e0bded | limpo (main mesclado em b80829c7) | 0 violações (6) | 🟢 aprovado; 🔴1 fechado |
+| `nuvem/T-0221-modulo-core-conta-exclusao` | 3f559e68 | limpo | 0 violações | 🟢 aprovado (sem PR próprio); 🟡1 e 🟡2 fechados |
+| `nuvem/T-0221-engenheiro-software-conta-exclusao-publica` | 2931f7e1 | limpo | 0 violações | 🟢 aprovado; 🔴2 fechado |
+| `nuvem/T-0221-engenheiro-apps-pagina-excluir-conta` | f90aa258 | limpo | 0 violações (20) | 🟢 aprovado |
+| `nuvem/T-0221-engenheiro-apps-canal-loja` | bf574240 | limpo (main mesclado em 1a16c679) | 0 violações | 🟢 aprovado |
+| `nuvem/T-0221-engenheiro-apps-aviso-localizacao` | 0092e86e | limpo | 0 violações (7) | 🟢 aprovado; 🟡3 fechado |
+| `nuvem/T-0221-alexandre-android-aab` | 6fad980a | limpo | 0 violações; trailer `alexandre` no último bloco | 🟢 aprovado (governança) |
+| `nuvem/T-0221-designer-ux-ficha-loja` | 9c80150b | limpo (main mesclado em 50687ae8) | 0 violações (5) | 🟢 aprovado |
+| `nuvem/T-0221-testes-criterios` | 43828887 | limpo | 0 violações (1) | 🔴4 (desatualizado, abaixo) |
+| `nuvem/T-0221-corretor-redundancias-parecer` | 932de8f4 | **conflito**: `.coord/diario/corretor-redundancias.md`, `docs/qualidade/redundancias/catalogo.md` | 0 violações (2) | 🔴5 |
+| `nuvem/T-0221-design-de-marca-parecer` | cab0ddd7 | **conflito**: `.coord/diario/design-de-marca.md`, `docs/marca/catalogo.md` | 0 violações (2) | 🔴5 |
+
+### 8.2 Itens da revisão
+
+- **🔴1 fechado.** Migrações 0119 (`core_conta_exclusao_pedido` + DELETE da localização), 0120 (catálogo v3, 448 linhas) e **0121
+  nova** (`plataforma_expurgo_avatar`), contínuas à 0118 do `main`. A 0121 fecha o 🟢2: `arquivos_descartados` e
+  `marcar_bytes_removidos` passam a ver `core/avatar/usuario_avatar`, mesma assinatura, `SECURITY DEFINER`, `search_path` e ACL
+  da 0110 (EXECUTE só ao `macuxi_worker`, conferido no fim do up); não é `sa_*` nem kit do Conector, então não pede PR conjunto
+  `alexandre/migracao-*`. O Core grava `descartado_em` no avatar anonimizado (3f559e68) e o expurgo tem teste
+  (`apps/api/test/expurgo-arquivos.banco.test.ts`, 2931f7e1). Regra mantida: se outra migração entrar no `main` antes do PR do
+  banco, renumerar de novo.
+- **🔴2 fechado.** Banco com o `main` (b80829c7); core juntou o banco (08d2679f); rota juntou core e banco (bac9510c, cfcb595d);
+  página juntou a rota (eb881433). Nenhum conflito com o `main` atual; a sequência inteira mescla sem conflito na cópia.
+- **🔴3 fechado pela ordem do §8.4** (forma dos PRs; o branch do core continua sem PR próprio).
+- **🟡1 fechado** (816a735c): `acessa_sistema` na contagem de outros admins e no consumidor do aviso; `estadoDoLoginComAcesso` na
+  página pública; testes citando RN-CORE-97 (d) e RN-CORE-85 (`conta-exclusao-publica.test.ts`, `conta-exclusao.test.ts`,
+  `conta-exclusao.db.test.ts`).
+- **🟡2 fechado** (816a735c): convite pendente revogado na anonimização, com caso no `conta-exclusao.db.test.ts`.
+- **🟡3 fechado** (0092e86e): `pedirPeloBotao` lê o aparelho quando não há leitura e sempre passa pelo portão; `posicaoAgora` usa
+  `getForegroundPermissionsAsync`. Os únicos `request*PermissionsAsync` restantes estão em `services/permissoes.ts`, atrás do portão.
+- **🟡4 aberto (gerente-projetos):** a T-0220 (`/privacidade`) segue fora do `main`; continua pré-requisito do envio à Play.
+- **🟡5 fechado** (a05fc49b).
+- **🟢1 aberto** (SHA-256 do certificado de upload no AAB). **🟢3 aberto** (medir as duas argon2id na VM).
+
+### 8.3 Achados novos nos commits desde a revisão
+
+- **Rotas renomeadas** (3f559e68, modulo-core): `conta/exclusao/pedidos…` → `conta/exclusao/solicitacoes…`, porque o
+  `ehCaminhoDePedido` do SDK tratava o segmento `pedidos` como pedido de venda (RN-PRO-01) e barrava o promotor. Correto e
+  alinhado em contrato (`modules/core/contracts/conta-exclusao.ts`), web do Core, `permissoes.md` e README do Core; o desenho
+  (`docs/desenho/T-0221.md` §3.2 e §3.5) foi alinhado neste commit.
+- **🔴4 — testes — `nuvem/T-0221-testes-criterios` 43828887 está atrás da pilha.**
+  - `tests/integracao/api/conta-exclusao-t0221.test.ts:21`: `URL_LISTA = '/v1/core/conta/exclusao/pedidos'`; com as rotas novas, a
+    lista, o executar e o recusar devolvem 404, e caem os casos que listam ou decidem (a partir da linha 138). Trocar para `/v1/core/conta/exclusao/solicitacoes`.
+  - `tests/integracao/api/promotor-pedido.test.ts:107` e `promotor-ve-pedidos.test.ts:87`: o ajuste "rota só do BKO que o
+    `ehCaminhoDePedido` pega" deixou de valer (o segmento mudou); refazer ou retirar o ajuste e rodar de novo.
+  - `tests/integracao/multitenant/vazamento-escrita.test.ts:52` e `banco/conformidade.test.ts:536`: "0120" → **0119**; e a
+    tolerância "enquanto a 0120 não estiver no `main`" sai quando o PR do banco entrar (o teste passa a exigir a FK).
+  - `docs/testes/T-0221.md:20, :74, :80, :93`: renumeração local 0115/0116, conflitos e a O-1 já resolvidos; atualizar.
+  - Juntar o head da página (f90aa258) e do aviso (0092e86e), rodar `tests/` com o Postgres local e `typecheck:tests`.
+- **🔴5 — corretor-redundancias e design-de-marca — pareceres em conflito com o `main`.** Cada dono junta o `main` (merge, sem
+  rebase) e resolve o próprio diário e o próprio catálogo. Lembrete ao corretor: o RD-4005 reaberto no 932de8f4 foi corrigido no
+  canal (bf574240); conferir no reteste.
+- Nenhum 🔴 de código nos commits novos da pilha (816a735c, 3f559e68, 2931f7e1, f1e0bded, 0092e86e, bf574240, f90aa258, 9c80150b,
+  0c5ead39): sem dado pessoal em log ou evento, RLS e ACL intactos, sem caminho de governança fora do branch do AAB.
+
+### 8.4 Ordem final dos PRs
+
+Todos com base `main`, título `[PRONTO PARA MERGE] ...`, CI do PR e do `main` verdes. "Frase" = recado do Alexandre "autorizo o
+merge do PR #N no commit <sha completo>" (na exceção de vários donos, "... com o verificar vermelho").
+
+| # | Branch (head) | Forma | Trailer | Frase do Alexandre |
+|---|---|---|---|---|
+| 1 | `nuvem/T-0221-gerente-projetos-tarefa` (0c5ead39) | squash | `Agente: gerente-projetos` | não |
+| 2 | `nuvem/T-0221-engenheiro-software-desenho` (este commit) | squash | `Agente: engenheiro-software` | não |
+| 3 | `nuvem/T-0221-banco-dados-conta-exclusao` (f1e0bded) | **merge sem squash** (`merge_method=merge`) | `Agente: banco-dados` em todos os commits | não (um dono só) |
+| 4 | `nuvem/T-0221-engenheiro-software-conta-exclusao-publica` (2931f7e1; leva o core 3f559e68) | **merge sem squash**, exceção de vários donos (modulo-core + engenheiro-software) | o de cada commit | **sim**, com o SHA exato e "com o verificar vermelho" |
+| 5 | `nuvem/T-0221-engenheiro-apps-pagina-excluir-conta` (f90aa258) | squash, depois do 4 (o PR fica só com engenheiro-apps) | `Agente: engenheiro-apps` | não |
+| 6 | `nuvem/T-0221-engenheiro-apps-canal-loja` (bf574240) | squash | `Agente: engenheiro-apps` | não |
+| 7 | `nuvem/T-0221-engenheiro-apps-aviso-localizacao` (0092e86e) | squash, depois do 6 (contém o 6; pode ir sozinho no lugar do 6+7) | `Agente: engenheiro-apps` | não |
+| 8 | `nuvem/T-0221-alexandre-android-aab` (6fad980a) | squash, governança (`.github/workflows/android-build.yml`) | `Agente: alexandre` no último bloco, colado no Co-Authored-By | **sim** |
+| 9 | `nuvem/T-0221-designer-ux-ficha-loja` (9c80150b) | squash | `Agente: designer-ux` | não |
+| 10 | `nuvem/T-0221-testes-criterios` (depois do 🔴4) | squash, depois do 4, 5 e 7 | `Agente: testes` | não |
+| 11 | `nuvem/T-0221-corretor-redundancias-parecer` (depois do 🔴5) | squash | `Agente: corretor-redundancias` | não |
+| 12 | `nuvem/T-0221-design-de-marca-parecer` (depois do 🔴5) | squash | `Agente: design-de-marca` | não |
+
+1, 2, 6, 8 e 9 não dependem da pilha do banco e podem andar em paralelo. Os PRs 4 e 5 só abrem pronto depois do merge do 3 (o diff
+do 4 fica só com core e rota). O primeiro AAB só sai com 6 e 7 no `main`; o envio à revisão da Play pede 3, 4, 5 e 7 no `main`, a
+versão com a 0119–0121 publicada e a T-0220 no ar (🟡4).
