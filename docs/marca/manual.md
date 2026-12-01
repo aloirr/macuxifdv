@@ -175,6 +175,32 @@ Decisão do Alexandre de 30/11/2026, ~13h15 (hora de Manaus), texto literal: "F2
 
 - **Cores da janela, conferidas na simulação:** Salvar branco no Azul noite (12,77:1); Cancelar `#16202A` no branco (16,5:1), com a borda Campo `#7A8593`; borda dos campos em Campo `#7A8593` (3,75:1 no branco); sombra e véu os do `Dialog`. **Têm sombra** a janela, o diálogo pequeno e o menu flutuante "Ações ▾" (a sombra do kit, como a simulação aprovada em F2 mostra); **não têm sombra** a lista, o rodapé fixo e o aviso de salvo. Correção de redação de 30/11/2026, T-0213 (antes: "sem sombra fora da janela"); ver `decisoes.md`.
 - **Selo só na exceção:** "Inativo", "Agendada", "Rascunho" etc.; a linha ativa, vigente ou publicada fica sem selo.
+### 4.1 Enxuto e confortável (aprovada em 30/11/2026)
+Regra do Alexandre, chat de 30/11/2026 (noite), literal: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir".
+
+Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config.`, PDFs e e-mails. Na validação de tela, de PDF e de e-mail, o design-de-marca confere:
+- **Bloco só com a altura do conteúdo:** nada de cartão, painel ou tela esticados para ocupar espaço.
+- **Campos curtos lado a lado:** até 6 colunas de dados de leitura numa linha, quando a largura deixa.
+- **Campo do tamanho do conteúdo:** CEP, UF, data e código não ocupam a linha inteira.
+  - **Exceção do filtro de data (pedido do Alexandre, 30/11/2026, T-0224 item 3):** abaixo de 640 px, o filtro de data ocupa a linha inteira ("Os filtros de data ocupam a largura toda no celular"). De 640 px para cima vale a largura natural do campo.
+- **Sem faixa meio vazia:** linha com um dado só e o resto em branco junta com a vizinha.
+- **Uma barra de botões por bloco.**
+- **Espaçamento só pelos tokens** de `packages/ui`, sem margem ou altura solta.
+- **Sem rótulo redundante nem cartão dentro de cartão.**
+
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.1".
+
+### 4.2 Botão "Ações ▾" nas tabelas (aprovada em 30/11/2026)
+Regra do Alexandre, chat de 30/11/2026 (~20h10, Manaus), literal: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design."
+
+Complementa o padrão de cadastro do BKO da T-0213. Vale para **toda tabela com ação** no BKO, na Plataforma e no portal `config.`, no Macuxi FDV e no Macuxi ERP. Na validação de tela, o design-de-marca confere:
+- **Última coluna "Ações"** em toda tabela que tem ação sobre a linha.
+- **Botão "Ações ▾" com texto**, sempre visível em cada linha (não só no hover nem na seleção).
+- **Nada de "⋯", "⋮" ou ícone sozinho** no lugar do botão.
+- **Nenhuma ação escondida no clique da linha:** o que se faz com a linha fica no menu do "Ações ▾".
+- **O F10 do §4.3 continua valendo:** o menu "Ações ▾" só aparece com 2 ações ou mais; com 1, a ação aparece escrita no lugar. Fica assim até o dono do produto decidir as decisões 2, 13 e 14 do README da simulação da T-0224, que estão em aberto e não são regra deste manual.
+
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.2".
 
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
@@ -267,3 +293,8 @@ A definir com o Alexandre. Até lá vale o que já está em uso: direto, confian
 | engenheiro-apps | ícones, ícone adaptativo e monocromático, splash (`apps/mobile/assets/images/*`, `app.config.ts`: Campo `#1E3350`, Gestão `#F8F6F1`), cor da notificação, `Marca` do portal (`apps/web/components/portal/base.tsx`) e favicon |
 | modulo-vendedor | `LOGO_PADRAO_DATA_URI` do PDF com `logo-padrao-pdf-256.png`; "PEDIDO" e "ORÇAMENTO" em Azul noite |
 | design-de-marca | validação no print do aparelho, do PDF e do navegador antes do lote e do build |
+
+## 11. Checklist de validação
+Na validação antes do lote e do build, além da cor (§3), do logo (§2), da tipografia (§5), dos ícones (§6), do PDF e do e-mail (§7), dos grafismos (§8) e do tom de voz (§9), o design-de-marca confere:
+- **Enxuto e confortável** (§4.1, 30/11/2026).
+- **Botão "Ações ▾" nas tabelas** (§4.2, 30/11/2026). Literal do Alexandre: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design." Confere: última coluna "Ações" com o botão "Ações ▾" com texto, sempre visível; sem "⋯", "⋮" ou ícone sozinho; sem ação escondida no clique da linha. Vale para BKO, Plataforma e portal `config.`, no FDV e no ERP.
