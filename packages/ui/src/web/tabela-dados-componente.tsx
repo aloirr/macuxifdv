@@ -1,18 +1,8 @@
 'use client';
 
 /**
- * Tabela de dados do BKO (revisão do BKO, bko-revisao.md §P2; cadastro da T-0213, componentes.md §5.7; T-0224 itens 4 e 14,
- * componentes.md §5.7.1, aprovados pelo dono do produto em 01/12/2026).
- *
- * - Item 4: cada dado na sua coluna; todas as colunas aparecem em qualquer largura e a tabela rola de lado quando não cabe
- *   (`RolagemDaTabela`). A coluna que identifica a linha fica presa à esquerda (`fixa`; sem marca, a 1ª). O texto quebra
- *   por palavra (máx. 150 px abaixo de 768 px); número, documento, telefone e código (`naoQuebra`) não quebram. Sem resumo
- *   embaixo do nome (decisão 1); a `prioridade` só vale na tabela `semRolagem` (gaveta e diálogo estreitos).
- * - Item 14: toda tabela com ação tem a última coluna "Ações" (título visível), presa à direita (decisão 14; com
- *   `acoesPresas="largo"`, só a partir de 768 px, Pedidos, decisão 16). Na célula, "Ações ▾" em toda linha com ação, mesmo
- *   com 1 só (decisão 13); a partir de 768 px, a principal ("Editar", "Abrir") escrita ao lado (decisão 2). O menu traz
- *   todas: a principal primeiro, as outras e o perigo por último. Clique na linha (`aoAbrir`) fica como atalho; sem outra
- *   ação, o kit põe "Abrir" no menu.
+ * Tabela de dados do BKO. Regra: `docs/design/componentes.md` §5.7.1 (T-0224; antes, bko-revisao.md §P2 e T-0213):
+ * colunas presas, rolagem lateral (`RolagemDaTabela`) e a coluna "Ações" em toda tabela com ação.
  */
 import type { ReactNode } from 'react';
 import { codigoNaColuna, TITULOS_DOS_CODIGOS, type CodigosDoCliente } from '../comum/codigos-cliente';
@@ -20,7 +10,6 @@ import { AcaoEscrita, MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import { RolagemDaTabela } from './rolagem-da-tabela';
 import {
   classeDaPrioridade,
-  classesDaCelula,
   classesDaColunaAcoes,
   classesDaPresaEsquerda,
   CLASSE_TEXTO_QUE_QUEBRA,
@@ -64,15 +53,18 @@ export interface PropsTabelaDados<T> {
   chave: (linha: T) => string;
   /** Nome da tabela para leitor de tela (legenda escondida), ex.: "Usuários". */
   rotulo: string;
-  /** As ações da linha no "Ações ▾" (perigo por último). Com `acaoPrincipal`, vêm depois dela. */
+  /** As outras ações da linha, no "Ações ▾" (perigo por último), depois da principal. */
   acoes?: (linha: T) => readonly AcaoDoMenu[];
-  /** A ação principal da linha ("Editar", "Abrir"): escrita a partir de 768 px e 1º item do "Ações ▾". `null`: só o menu. */
+  /**
+   * A ação principal da linha ("Editar"): com outras ações, escrita a partir de 768 px e 1º item do "Ações ▾"; sozinha,
+   * escrita em toda largura, sem menu. `null`: sem principal nessa linha.
+   */
   acaoPrincipal?: (linha: T) => AcaoDoMenu | null;
-  /** O mesmo que `acoes` (nome da T-0213). Com os dois, vale `acoesExtras`. */
+  /** @deprecated Use `acoes` (T-0224); o nome da T-0213 continua até a migração das telas. */
   acoesExtras?: (linha: T) => readonly AcaoDoMenu[];
   /** @deprecated Decisão 1 do item 4 da T-0224: o resumo embaixo do nome saiu; cada dado vai na sua coluna. Ignorado. */
   resumo?: (linha: T) => ReactNode;
-  /** Clique na linha (atalho). Sem `acoes` nem `acaoPrincipal`, o kit põe a ação `rotuloAoAbrir` ("Abrir") no "Ações ▾". */
+  /** Clique na linha (atalho). Sem `acaoPrincipal`, o kit cria a principal `rotuloAoAbrir` ("Abrir"), que vale pelo teclado. */
   aoAbrir?: (linha: T) => void;
   /** Rótulo da ação criada a partir do `aoAbrir` (padrão "Abrir"; ex.: "Ver só este cliente"). */
   rotuloAoAbrir?: string;
@@ -95,16 +87,23 @@ export function temColunaDeAcoes<T>(props: PropsDasAcoes<T>): boolean {
   return !!(props.acoes || props.acaoPrincipal || props.acoesExtras || props.aoAbrir);
 }
 
-/** As ações de uma linha: a principal (escrita a partir de 768 px) e o menu com todas, a principal primeiro. */
-export function acoesDaLinha<T>(props: PropsDasAcoes<T>, linha: T): { principal: AcaoDoMenu | null; menu: AcaoDoMenu[] } {
+/**
+ * As ações de uma linha: a principal e o menu. Sem `acaoPrincipal`, o `aoAbrir` vira a principal "Abrir" (o teclado e o
+ * leitor de tela chegam nela; WCAG 2.1.1). Com outras ações, a principal fica escrita a partir de 768 px e é também o 1º
+ * item do menu (a 390 px só o "Ações ▾" aparece). Sem outras ações, uma forma só: a principal escrita, sem menu.
+ * `testId`: o da principal escrita quando a ação não traz um (`<testId da tabela>.<id>.<chave>`).
+ */
+export function acoesDaLinha<T>(props: PropsDasAcoes<T>, linha: T, testId?: (id: string) => string): { principal: AcaoDoMenu | null; menu: AcaoDoMenu[] } {
   const { acoes, acaoPrincipal, acoesExtras, aoAbrir, rotuloAoAbrir } = props;
-  const extras = [...((acoesExtras ?? acoes)?.(linha) ?? [])];
+  const extras = [...((acoes ?? acoesExtras)?.(linha) ?? [])];
   let principal = acaoPrincipal?.(linha) ?? null;
-  if (!acaoPrincipal && !acoesExtras && !acoes && aoAbrir) principal = { id: 'abrir', rotulo: rotuloAoAbrir ?? ROTULO_ABRIR, aoEscolher: () => aoAbrir(linha) };
+  if (!principal && aoAbrir) principal = { id: 'abrir', rotulo: rotuloAoAbrir ?? ROTULO_ABRIR, aoEscolher: () => aoAbrir(linha) };
   if (!principal) return { principal: null, menu: extras };
+  const id = principal.testId ?? testId?.(principal.id);
+  principal = { ...principal, testId: id };
+  if (extras.length === 0) return { principal, menu: [] };
   // a cópia no menu leva outro test id: a escrita e o item do menu ficam na tela ao mesmo tempo
-  const noMenu: AcaoDoMenu = { ...principal, testId: principal.testId ? `${principal.testId}.menu` : undefined };
-  return { principal, menu: [noMenu, ...extras] };
+  return { principal, menu: [{ ...principal, testId: id ? `${id}.menu` : undefined }, ...extras] };
 }
 
 /** Título da coluna que rola: quebra por palavra (até 2 linhas nos títulos curtos do BKO), alinhado embaixo. */
@@ -121,7 +120,8 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
   const classeDaColuna = (c: ColunaDaTabela<T>, i: number, titulo: boolean) => {
     const comum = titulo ? (c.numero ? thNum : th) : c.numero ? tdNum : td;
     if (semRolagem) return cx(comum, 'truncate', classeDaPrioridade(c.prioridade));
-    return cx(titulo ? tituloQueQuebra(comum) : cx(comum, classesDaCelula(c.numero, c.naoQuebra)), classesDaPresaEsquerda(presas[i], !titulo));
+    const linha = titulo ? tituloQueQuebra(comum) : cx(comum, textoQuebra(c.numero, c.naoQuebra) ? 'whitespace-normal' : 'whitespace-nowrap');
+    return cx(linha, classesDaPresaEsquerda(presas[i], !titulo));
   };
   const estiloDaColuna = (c: ColunaDaTabela<T>, i: number, titulo: boolean) => {
     const left = presas[i] ? `var(${variavelDaPresa(i)}, 0px)` : undefined;
@@ -140,7 +140,7 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
             </th>
           ))}
           {comAcoes && (
-            <th scope="col" data-coluna="acoes" className={cx(th, semRolagem ? 'w-[108px] md:w-[180px]' : classesDaColunaAcoes(acoesPresas, false))}>
+            <th scope="col" data-coluna="acoes" className={cx(th, 'align-bottom', semRolagem ? 'w-[108px] md:w-[180px]' : classesDaColunaAcoes(acoesPresas, false))}>
               {TITULO_COLUNA_ACOES}
             </th>
           )}
@@ -150,7 +150,7 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
         {linhas.map((l) => {
           const k = chave(l);
           const nome = rotuloDaLinha(colunas[identifica], l);
-          const { principal, menu } = comAcoes ? acoesDaLinha(props, l) : { principal: null, menu: [] };
+          const { principal, menu } = comAcoes ? acoesDaLinha(props, l, (id) => `${base}.${id}.${k}`) : { principal: null, menu: [] };
           return (
             <tr
               key={k}
@@ -167,8 +167,8 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
                 <td data-coluna="acoes" className={cx(td, 'py-1', semRolagem ? 'text-right' : classesDaColunaAcoes(acoesPresas, true))} onClick={(e) => e.stopPropagation()}>
                   <div className={cx('flex items-center gap-1', semRolagem ? 'justify-end' : 'justify-start')}>
                     {principal && (
-                      <span className="hidden md:inline-flex">
-                        <AcaoEscrita acao={principal} variante="linha" nome={nome} testId={`${base}.${principal.id}.${k}`} />
+                      <span className={menu.length > 0 ? 'hidden md:inline-flex' : 'inline-flex'}>
+                        <AcaoEscrita acao={principal} variante="linha" nome={nome} />
                       </span>
                     )}
                     {menu.length > 0 && <MenuAcoes acoes={menu} variante="linha" rotulo={`Ações de ${nome}`} nome={nome} testId={`${base}.acoes.${k}`} />}
@@ -183,7 +183,11 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
   );
 
   if (semRolagem) return <div className="@container/tabela w-full min-w-0">{tabela}</div>;
-  return <RolagemDaTabela sombraNaBorda={!comAcoes ? 'sempre' : acoesPresas === 'largo' ? 'estreito' : 'nunca'}>{tabela}</RolagemDaTabela>;
+  return (
+    <RolagemDaTabela sombraNaBorda={!comAcoes ? 'sempre' : acoesPresas === 'largo' ? 'estreito' : 'nunca'} medida={`${linhas.length}x${colunas.length}`}>
+      {tabela}
+    </RolagemDaTabela>
+  );
 }
 
 /** Nome da linha para o leitor de tela ("Ações de <nome>"): o texto da coluna que identifica a linha. */

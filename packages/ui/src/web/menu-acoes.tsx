@@ -1,18 +1,19 @@
 'use client';
 
 /**
- * Menu de ações (revisão do BKO, docs/design/telas/bko-revisao.md §P3): as ações de uma linha da tabela (ou as
- * secundárias da página) ficam atrás de um botão só, com o rótulo inteiro, nunca cortado ("Desativa", "Redefini senha").
- * Abre em posição `fixed` (nenhum quadro corta), fecha com Esc, clique fora, rolagem ou ao escolher; setas, Home e End
- * andam entre os itens. Ação de perigo (Inativar, Excluir) vai por último, em vermelho, depois de um traço.
+ * Menu de ações "Ações ▾" (regra: `docs/design/componentes.md` §5.7 e §5.7.1): as ações de uma linha da tabela (ou as da
+ * página, no rodapé) atrás de um botão só, com o rótulo inteiro. Setas, Home e End andam entre os itens; Esc, Tab, clique
+ * fora ou escolher fecham. Perigo (Inativar, Excluir) por último, em vermelho, depois de um traço.
  *
- * `variante` (T-0213; componentes.md §5.7 e §5.7.1): `linha` (padrão) e `rodape`, o "Ações ▾" escrito, com a forma dada por
- * `formaDoMenu`. Item 14 da T-0224: o "⋯" saiu; `variante="icone"` ainda compila e vira `linha` (alias para a migração).
+ * O menu aberto sobe para a camada do topo do navegador (`popover="manual"`): fica por cima das células presas
+ * (`sticky`) das outras linhas, que criam contexto de empilhamento, sem sair do lugar no DOM (Tab e clique seguem a linha).
+ * Ao rolar a página ou a tabela, ele acompanha o botão (um cálculo por quadro de animação) e fecha quando o botão sai da
+ * área visível.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as CliqueDoReact, type Ref } from 'react';
-import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, ROTULO_ACOES, varianteDoMenu, type VarianteAceitaDoMenu, type VarianteDoMenu } from './acoes-cadastro';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as CliqueDoReact, type Ref } from 'react';
+import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, ROTULO_ACOES, type VarianteDoMenu } from './acoes-cadastro';
 import { IconChevronDown } from './icons';
-import { indiceNoMenu, posicaoDoMenu } from './tabela-dados';
+import { botaoNaArea, indiceNoMenu, intersecao, posicaoDoMenu, type PosicaoDoMenu } from './tabela-dados';
 
 export interface AcaoDoMenu {
   id: string;
@@ -30,6 +31,20 @@ export function ordenarAcoes(acoes: readonly AcaoDoMenu[]): AcaoDoMenu[] {
 }
 
 const ALTURA_ITEM = 44;
+
+/** Põe o menu no lugar (posição `fixed`, sem passar pelo React: roda a cada quadro de rolagem). */
+function aplicarPosicao(menu: HTMLElement, p: PosicaoDoMenu): void {
+  menu.style.top = p.top === undefined ? 'auto' : `${p.top}px`;
+  menu.style.bottom = p.bottom === undefined ? 'auto' : `${p.bottom}px`;
+  menu.style.right = `${p.right}px`;
+}
+
+/** A área onde o botão aparece: a janela, cortada pelo quadro da tabela que rola de lado (quando há). */
+function areaVisivel(botao: HTMLElement) {
+  const janela = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+  const quadro = botao.closest('[data-rolagem]');
+  return quadro ? intersecao(janela, quadro.getBoundingClientRect()) : janela;
+}
 
 /**
  * Uma ação escrita como link (linha) ou botão secundário (rodapé): a principal da linha ("Editar") e a única extra.
@@ -97,21 +112,19 @@ export function MenuAcoes({
   acoes,
   rotulo = ROTULO_ACOES,
   testId,
-  variante: varianteAceita = 'linha',
+  variante = 'linha',
   nome,
 }: {
   acoes: readonly AcaoDoMenu[];
   /** Nome do botão e do menu para o leitor de tela; começa por "Ações" (ex.: "Ações de Rodoviária Norte"). */
   rotulo?: string;
   testId?: string;
-  /** `linha` (padrão) ou `rodape`. @deprecated `icone`: o "⋯" saiu (item 14 da T-0224); vira `linha`. */
-  variante?: VarianteAceitaDoMenu;
+  /** `linha` (padrão) ou `rodape`. */
+  variante?: VarianteDoMenu;
   /** O registro da linha, para o nome da ação escrita (`AcaoEscrita`). */
   nome?: string;
 }) {
-  const variante = varianteDoMenu(varianteAceita);
   const [aberto, setAberto] = useState(false);
-  const [estilo, setEstilo] = useState<CSSProperties>({});
   const botao = useRef<HTMLButtonElement>(null);
   const lista = useRef<HTMLDivElement>(null);
   const itens = ordenarAcoes(acoes);
@@ -123,11 +136,13 @@ export function MenuAcoes({
   }, []);
 
   useLayoutEffect(() => {
-    if (!aberto || !botao.current) return;
-    const r = botao.current.getBoundingClientRect();
-    setEstilo(posicaoDoMenu(r, { largura: window.innerWidth, altura: window.innerHeight }, itens.length * ALTURA_ITEM + 10));
-    const primeiro = lista.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])');
-    primeiro?.focus();
+    const menu = lista.current;
+    if (!aberto || !botao.current || !menu) return;
+    // camada do topo: por cima das células presas; sem suporte (navegador antigo), fica o `fixed` com z-index
+    if (typeof menu.showPopover === 'function' && !menu.matches(':popover-open')) menu.showPopover();
+    const janela = { largura: window.innerWidth, altura: window.innerHeight };
+    aplicarPosicao(menu, posicaoDoMenu(botao.current.getBoundingClientRect(), janela, itens.length * ALTURA_ITEM + 10));
+    menu.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus();
   }, [aberto, itens.length]);
 
   useEffect(() => {
@@ -136,18 +151,28 @@ export function MenuAcoes({
       const alvo = e.target as Node;
       if (!lista.current?.contains(alvo) && !botao.current?.contains(alvo)) fechar(false);
     };
-    // a rolagem logo depois do toque é a do próprio botão entrando inteiro na tela (tabela que rola de lado): não fecha
-    const abertoEm = Date.now();
-    const sair = () => {
-      if (Date.now() - abertoEm > 400) fechar(false);
+    // rolagem e mudança de tamanho: o menu segue o botão (uma conta por quadro) e fecha quando o botão sai da área visível
+    let pedido = 0;
+    const seguir = () => {
+      if (pedido) return;
+      pedido = requestAnimationFrame(() => {
+        pedido = 0;
+        const b = botao.current;
+        const menu = lista.current;
+        if (!b || !menu) return;
+        const r = b.getBoundingClientRect();
+        if (!botaoNaArea(r, areaVisivel(b))) return fechar(false);
+        aplicarPosicao(menu, posicaoDoMenu(r, { largura: window.innerWidth, altura: window.innerHeight }, menu.offsetHeight));
+      });
     };
     document.addEventListener('mousedown', fora);
-    window.addEventListener('scroll', sair, true);
-    window.addEventListener('resize', sair);
+    window.addEventListener('scroll', seguir, { capture: true, passive: true });
+    window.addEventListener('resize', seguir);
     return () => {
+      if (pedido) cancelAnimationFrame(pedido);
       document.removeEventListener('mousedown', fora);
-      window.removeEventListener('scroll', sair, true);
-      window.removeEventListener('resize', sair);
+      window.removeEventListener('scroll', seguir, { capture: true });
+      window.removeEventListener('resize', seguir);
     };
   }, [aberto, fechar]);
 
@@ -193,9 +218,11 @@ export function MenuAcoes({
           aria-label={rotulo}
           onKeyDown={teclas}
           onClick={(e) => e.stopPropagation()}
-          style={{ position: 'fixed', ...estilo }}
+          popover="manual"
+          // `inset` e `margin` zerados: o `[popover]` do navegador centraliza; a posição vem de `aplicarPosicao`
+          style={{ position: 'fixed', inset: 'auto', margin: 0 }}
           // `shadow-lg`: a sombra do menu flutuante na simulação aprovada (T-0213); o manual §4.3 vai citá-la.
-          className="z-[55] flex min-w-[200px] flex-col rounded-xl border border-line bg-surface py-1 shadow-lg"
+          className="z-[55] flex min-w-[200px] flex-col overflow-visible rounded-xl border border-line bg-surface px-0 py-1 text-ink shadow-lg"
         >
           {itens.map((a, i) => (
             <button

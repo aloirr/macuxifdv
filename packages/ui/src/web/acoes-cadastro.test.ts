@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, formaDoRodape, LIMITE_ACOES_LADO_A_LADO, varianteDoMenu } from './acoes-cadastro';
+import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu, formaDoRodape } from './acoes-cadastro';
 import { AcaoEscrita } from './menu-acoes';
 
 const lista = (c: string) => c.split(/\s+/);
@@ -17,12 +17,8 @@ describe('formaDoMenu', () => {
     expect(formaDoMenu(1, 'rodape')).toBe('escrita');
     expect(formaDoMenu(2, 'rodape')).toBe('menu');
   });
-  it('o "⋯" saiu: sem variante e com `icone` (alias da migração) é a linha', () => {
-    expect(varianteDoMenu()).toBe('linha');
-    expect(varianteDoMenu('icone')).toBe('linha');
-    expect(varianteDoMenu('rodape')).toBe('rodape');
+  it('sem variante, a linha', () => {
     expect(formaDoMenu(1)).toBe('menu');
-    expect(formaDoMenu(1, 'icone')).toBe('menu');
   });
 });
 
@@ -30,7 +26,6 @@ describe('formaDoMenu', () => {
 describe('formaDoRodape (P4b)', () => {
   it('até 3 ações de página e nenhuma ação por linha: botões lado a lado, sem "Ações ▾"', () => {
     for (const n of [1, 2, 3]) expect(formaDoRodape(n)).toBe('botoes');
-    expect(LIMITE_ACOES_LADO_A_LADO).toBe(3);
   });
   it('"Ações ▾" no rodapé só com mais de 3', () => {
     expect(formaDoRodape(4)).toBe('menu');

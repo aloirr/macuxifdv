@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { classeDaPrioridade, indiceNoMenu, nomeLegivel, posicaoDoMenu } from './tabela-dados';
 import { ordenarAcoes } from './menu-acoes';
 import { iconeDoModulo, infoDoModulo, modulosContrataveis, IDS_DOS_MODULOS } from './modulos';
-import { IconCatalogo, IconCore, IconGestor, IconIntegracao, IconMais, IconPesquisa, IconPromotor, IconTreinamento, IconVendedor } from './icons';
+import { IconCatalogo, IconCore, IconGestor, IconIntegracao, IconPesquisa, IconPromotor, IconTreinamento, IconVendedor } from './icons';
 import { CLASSE_CAMPO, CLASSE_CAMPO_BASE, EstadoVazio, rotuloComContagem, seloPrincipal } from './ui';
 
 const fonte = (arquivo: string) => readFileSync(new URL(arquivo, import.meta.url), 'utf8');
@@ -104,8 +104,8 @@ describe('Ícones num lugar só (RD-0367)', () => {
     for (const id of IDS_DOS_MODULOS) expect(iconeDoModulo(id)).toBe(esperados[id]);
     expect(new Set(IDS_DOS_MODULOS.map(iconeDoModulo)).size).toBe(IDS_DOS_MODULOS.length);
   });
-  it('um traço só (1,9) nos ícones de módulo e no "⋯"', () => {
-    for (const Icone of [IconVendedor, IconGestor, IconPromotor, IconPesquisa, IconTreinamento, IconCore, IconCatalogo, IconIntegracao, IconMais]) {
+  it('um traço só (1,9) nos ícones de módulo', () => {
+    for (const Icone of [IconVendedor, IconGestor, IconPromotor, IconPesquisa, IconTreinamento, IconCore, IconCatalogo, IconIntegracao]) {
       expect(Icone({}).props.strokeWidth).toBe(1.9);
     }
   });

@@ -92,6 +92,26 @@ Pérola) e a barra em `bg-grafico`; o botão principal passou de grafite a `bg-a
   contêiner tem a altura do visual. Nas peças compactas (`Passo compacto`, `Segmentado compacto`, `CampoAjuste`, `EtiquetaFiltro`)
   o alvo é o próprio botão (≥ 44 × 44 dp) e o visual (30–32 dp) fica desenhado dentro. Peça nova nunca depende de folga.
 
+### 2.1 ENXUTO E CONFORTÁVEL (regra permanente de revisão de tela; dono do produto, 30/11/2026, à noite; manual da marca §4.4)
+Texto literal: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço
+deixando o mais enxuto possivel, mas confortável e sem poluir".
+
+Vale para toda tela nova ou refeita (Campo, Gestão, BKO, portal) e entra na revisão de UX (§8, item 11). Cada item violado é 🟡;
+tela inteira "esticada" (blocos com altura ou largura sem conteúdo) é 🔴.
+1. **Bloco só com a altura do conteúdo.** Nada de painel esticado para igualar o vizinho nem coluna com sobra embaixo.
+2. **Campos curtos lado a lado**, e até **6 colunas de dados de leitura** numa linha (ficha, resumo). A 390 px, seletores curtos
+   ("Todos", "Ativos") ficam 2 ou 3 por linha; busca e texto longo ocupam a linha.
+3. **Campo do tamanho do conteúdo**: código, data, quantidade e identificador não ocupam a largura toda em tela larga.
+   **Exceção do filtro de data** (T-0224 item 3, aprovada): abaixo de 640 px, o filtro de data da `FilterBar` ocupa a linha
+   inteira (§1); de 640 px para cima vale a largura natural do campo.
+4. **Sem faixa meio vazia**: título sozinho numa linha larga recebe os filtros ao lado; uma busca sozinha não ganha faixa própria.
+5. **Uma barra de botões por bloco** (página: o rodapé fixo da T-0213; gaveta e diálogo: o pé).
+6. **Espaçamento só pelos tokens** (§2: `space` e `layout`; no BKO, os do kit web). Número solto = 🟡.
+7. **Sem rótulo redundante nem cartão dentro de cartão**: a lupa e o texto de exemplo dispensam o rótulo "Buscar"; o título da
+   coluna não se repete na célula ("Ver", não "Ver log"); a unidade fica no título ou na célula, nunca nos dois; seção dentro de
+   painel é título e filete, não outro painel.
+Primeira aplicação: simulação da T-0224 (`docs/design/simulacoes/T-0224/README.md`, "Conferência ENXUTO E CONFORTÁVEL").
+
 ## 3. Botões em níveis — **um só principal por tela**
 | Nível | Componente | Altura | Visual | Quando |
 |---|---|---|---|---|
@@ -431,8 +451,8 @@ web (`--color-disabled`). A troca no kit (`packages/ui/src/web/ui.tsx`) entra no
 
 ### 5.7 Tela de cadastro do BKO (T-0213; decisão do dono do produto de 30/11/2026, F2 a F14 aprovados ~13h15)
 A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário em abas, Excluir × Inativar, onde vale) está no manual da marca, §4.1; a janela, no §4.2; as decisões de marca (aba, nomes, ordem dos botões, cabeçalho, menu), no §4.3. Aqui ficam só as peças, as medidas e os tokens. Simulação aprovada: branch `agente/designer-ux-t0213-simulacao-cadastro-bko`, `docs/design/simulacoes/cadastro-bko/`.
-- **`MenuAcoes` com rótulo:** botão secundário "Ações ▾" (branco, texto `#16202A`, borda `#7A8593`, 500), nunca "⋯" (desde a T-0224, item 14, em toda tela; §5.7.1). Menu branco, borda `#DFE2E6`, item em `#16202A`, hover e foco Névoa `#ECEEF1` com anel Azul noite de 2 px; perigo por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`. Item de 44 px a 390 px. `formaDoMenu` aplica o F10; a ação escrita (`AcaoEscrita`) leva o nome do registro para o leitor de tela ("Excluir Rodoviária Norte").
-- **Coluna de ações do `TabelaDados`:** substituída pela coluna "Ações" da §5.7.1 (T-0224). Link de linha Azul noite 600 (perigo em `#A8261B`), largura pelo conteúdo. Texto quebra por palavra, nunca no meio; documento e telefone não quebram. O resumo embaixo do nome saiu (§5.7.1).
+- **`MenuAcoes` com rótulo:** botão secundário "Ações ▾" (branco, texto `#16202A`, borda `#7A8593`, 500), nunca "⋯". Menu branco, borda `#DFE2E6`, item em `#16202A`, hover e foco Névoa `#ECEEF1` com anel Azul noite de 2 px; perigo por último, depois de um traço, em `#A8261B` com hover `#FDE8E6`. Item de 44 px a 390 px. `formaDoMenu` aplica o F10 só no rodapé (1 ação escrita); na linha, a regra é a da §5.7.1. A ação escrita (`AcaoEscrita`) leva o nome do registro para o leitor de tela ("Excluir Rodoviária Norte").
+- **Coluna de ações do `TabelaDados`** → §5.7.1.
 - **`RodapeFixo` / `RodapeCadastro`:** fundo branco, divisória `#DFE2E6` em cima, botões à direita com a mesma altura (42 px; 44 px a 390 px), reserva da altura no fim do conteúdo; "+ Novo" Azul noite, o único principal da tela.
 - **`Abas`:** indicador da aba ativa de 3 px desenhado dentro da aba, Azul noite (F9 A); ativa em 600, inativa `#4A5562` em 500.
 - **`ConfirmarExclusao`:** diálogo pequeno (`Dialog` padrão, 460 px; folha de baixo a 390 px). Título com a ação e o nome ("Inativar a transportadora Rodoviária Norte Cargas?") e os botões na ordem do F12, com 44 px a 390 px; sem corpo. Monta o `ConfirmarPerigo` de `overlay.tsx`, o mesmo do "Descartar as alterações?". O motivo só aparece quando a pessoa pediu Excluir e o sistema troca por Inativar.
@@ -446,32 +466,71 @@ A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário e
 - **API (`@macuxi/ui/web`; v1.0.45):**
   - `JanelaCadastro({ open, titulo, subtitulo?, tamanho: 'media' | 'grande', abas?: { itens, valor, onChange, rotulo, idBase }, children, aoSalvar, onClose, alterado?, salvando?, salvarDesligado?, somenteLeitura?, testId? })`. Com `abas`, cada painel é um `PainelAba` com o mesmo `idBase`. Test ids: `<testId>.salvar`, `.cancelar`, `.descartar`, `.continuar`.
   - `ListaCadastro({ titulo, subtitulo?, topo?, busca?: { rotulo, valor, aoMudar }, filtros?, tabela, vazio, vazioComFiltro?, filtrado?, carregando?, rodape?, testId? })`.
-  - `RodapeCadastro({ acoes?, novo?: { aoClicar, rotulo?, desligado? }, testId? })` e `RodapeFixo({ children, inicio?, posicao?: 'fixo' | 'colado', rotulo?, testId? })`; o `colado` (sticky) serve ao construtor e à edição de trilha.
+  - `RodapeCadastro({ acoes?, novo?: { aoClicar, rotulo?, desligado? }, linhasComAcoes?, testId? })` e `RodapeFixo({ children, inicio?, posicao?: 'fixo' | 'colado', rotulo?, testId? })`; o `colado` (sticky) serve ao construtor e à edição de trilha.
   - `ConfirmarExclusao({ open, acao: 'Excluir' | 'Inativar', objeto, nome, motivo?, aoConfirmar, onClose, executando?, testId? })`.
-  - `MenuAcoes({ acoes, rotulo?, testId?, variante?: 'linha' | 'rodape', nome? })`: sem `variante`, a `linha`; `nome` é o registro da linha. Desde a T-0224, `icone` ainda compila e vira `linha` (§5.7.1).
-  - `TabelaDados`: `acaoPrincipal?(linha) => AcaoDoMenu | null`, `acoesExtras?(linha) => AcaoDoMenu[]` (ou `acoes`, o mesmo) e `naoQuebra` na coluna; o resto da API está na §5.7.1.
+  - `MenuAcoes` e `TabelaDados`: §5.7.1.
   - `ConfirmarPerigo({ open, titulo, rotulo, aoConfirmar, onClose, executando?, testIds: { confirmar, cancelar }, children? })`; o `children` do `Dialog` passa a ser opcional.
   - `CabecalhoDoDialog({ …, fechar?: { aoFechar, rotulo? }, variante?: 'dialog' | 'gaveta' | 'janela' })`; `LarguraDoDialog` ganha `janela-media` e `janela-grande`.
-  - Puras: `formaDoMenu`, `tituloDaConfirmacao`, `tituloDoVazio`, `textoDeSalvo`, `acaoAoFechar`, `classeDaColunaCadastro`, `classesDaPilhaDeAvisos`.
+  - Puras: `formaDoMenu`, `tituloDaConfirmacao`, `tituloDoVazio`, `textoDeSalvo`, `acaoAoFechar`, `classesDaPilhaDeAvisos`.
 - **Migração:** a troca da gaveta ou da página pela janela, da barra feita à mão pelo `RodapeFixo` (`perfis-page.tsx`, `construtor-page.tsx`, `trilha-editar-page.tsx`) e dos `Dialog` de exclusão pelo `ConfirmarExclusao` fica com o dono de cada tela. Quem monta o `footer` de um `Dialog` segue o F12.
 ### 5.7.1 Tabela com colunas, rolagem e "Ações ▾" (T-0224, itens 4 e 14; regra P4b; aprovados em 01/12/2026)
-Decisões do dono do produto em 01/12/2026, ~06h45 de Manaus, literal: "P4b sim / P4 aprovado / P5 aprovado / P9 aprovado". Itens 4, 5 e 9 como nas simulações (`docs/design/simulacoes/T-0224/README.md`), com as recomendações das decisões 1, 2, 13, 14 e 16. Regra do item 14 (30/11/2026, ~20h10), literal: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv."
-- **Cada dado na sua coluna (item 4):** célula com um dado só, sem " · ". Código antes do nome. Todas as colunas aparecem em qualquer largura; quando a tabela não cabe, ela rola de lado dentro do quadro (`RolagemDaTabela`), nunca a página. A `prioridade` não esconde mais coluna nas listas (decisão 1).
-- **Coluna presa à esquerda (decisão 14):** a que identifica a linha (Nome, Produto, Empresa, Descrição) fica presa sempre (`fixa: 'esquerda'`; sem marca, a 1ª coluna). O Código fica preso só a partir de 768 px (`fixa: 'esquerda-larga'`) e, a 390 px, passa por baixo do nome. Presas não precisam ser vizinhas (Pedidos, S2: Filial, Número e Cliente). A sombra (`--sombra-rolagem`, grafite a 25%, MC-2404) aparece só com a tabela rolada, na borda da última coluna presa que já encostou.
-- **Texto:** quebra por palavra; abaixo de 768 px, até 150 px de largura; a partir de 768 px, até 360 px. Número, documento, telefone e código não quebram. O título da coluna quebra (até 2 linhas nos títulos curtos do BKO) e fica alinhado embaixo. A tabela tem fundo `surface`.
-- **Sem resumo embaixo do nome (decisão 1):** o `resumo` da `TabelaDados` é ignorado. Gaveta e diálogo estreitos usam `semRolagem` (como antes: texto com reticências e `prioridade` escondendo coluna).
-- **Códigos do cliente em tabela:** `colunasDosCodigos(l => codigos, { fixa? })` monta Cód. ERP | Cód. FDV, em mono, sem quebra, "—" no que falta. Fora de tabela, segue `textoDosCodigos` ("ERP C5007 · FDV 00012").
-- **"Ações" em toda tabela com ação (item 14):** a última coluna tem o título "Ações" visível. Toda linha com ação tem o "Ações ▾" (36 px; 44 px abaixo de 768 px), mesmo com 1 ação só (decisão 13). A partir de 768 px, a principal ("Editar", "Abrir") fica escrita ao lado (decisão 2); ela é também o 1º item do menu, depois as outras ações e o perigo por último, porque a 390 px só o "Ações ▾" aparece. A coluna fica presa à direita em toda tabela que rola, com sombra e esmaecido de 12 px (`surface`) enquanto há coluna escondida à direita (decisão 14). Exceção: Pedidos abaixo de 768 px (`acoesPresas="largo"`, decisão 16); aí, e na tabela sem ação, a sombra vai na borda direita do quadro. O clique na linha (`aoAbrir`) fica como atalho; sem outra ação, o kit põe "Abrir" no menu (`rotuloAoAbrir` troca o texto). O nome da linha deixa de ser botão. O "⋯" saiu de todo o kit.
-- **Regra P4b (vale ERP e FDV; dono do produto, 01/12/2026, ~06h45 de Manaus, "P4b sim"), texto literal:** "Página com até 3 ações de página e nenhuma ação por linha → o rodapé (`RodapeCadastro`) mostra os botões lado a lado (ex.: \"Exportar CSV\" e \"Atualizar\"), sem \"Ações ▾\"; \"Ações ▾\" no rodapé só com mais de 3." No kit (`formaDoRodape`): até 3 ações e as linhas sem ação, botões secundários lado a lado (perigo por último); mais de 3, "Ações ▾". Com ação por linha, vale o F10 de antes: 1 ação escrita, 2 e 3 no "Ações ▾". A `ListaCadastro` diz ao rodapé, sozinha, se a tabela tem ação por linha; quem monta o `RodapeCadastro` à parte passa `linhasComAcoes` quando a tabela da página tem ação.
-- **API (`@macuxi/ui/web`; T-0224):**
-  - coluna: `fixa?: 'esquerda' | 'esquerda-larga'`; `prioridade` só com `semRolagem`;
-  - `TabelaDados`: `acoes?` (igual a `acoesExtras`), `acaoPrincipal?`, `aoAbrir?`, `rotuloAoAbrir?`, `acoesPresas?: 'sempre' | 'largo'`, `semRolagem?`; `resumo` obsoleto (ignorado);
-  - `MenuAcoes({ variante?: 'linha' | 'rodape' })`, padrão `linha`; `icone` obsoleto, vira `linha`; `BotaoAcoes` (o botão sem estado);
-  - `RodapeCadastro({ acoes?, novo?, linhasComAcoes?, testId? })`; `RolagemDaTabela({ children, sombraNaBorda? })`; `colunasDosCodigos`;
-  - puras: `formaDoMenu`, `formaDoRodape`, `varianteDoMenu`, `colunasPresas`, `indiceDaIdentificacao`, `classesDaPresaEsquerda`, `classesDaColunaAcoes`, `acoesDaLinha`, `temColunaDeAcoes`, `codigoNaColuna`, `TITULOS_DOS_CODIGOS`.
-- **Test ids:** a principal escrita segue `<testId>.<id>.<chave>`; a cópia dela no menu leva `<testId da ação>.menu`; o menu, `<testId>.acoes.<chave>`. No rodapé com botões lado a lado, `<testId>.acoes.<id>` (com 1 só, `<testId>.acoes`, como antes).
-- **Migração (com cada dono):** marcar `fixa` quando o Código vem antes do nome; trocar o `resumo` por colunas; `semRolagem` nas gavetas e diálogos estreitos; `acoesPresas="largo"` em Pedidos; `linhasComAcoes` em quem monta o `RodapeCadastro` à parte com tabela que tem ação; tirar o `MenuAcoes` do `PageHeader` (vai para o rodapé).
-### 5.7 Sino de notificações do BKO (`BotaoSino`, `PainelNotificacoes`; T-0217; `notificacoes.ts` puro e `sino.tsx`)
+Regra do item 14 (dono do produto, 30/11/2026, ~20h10; manual da marca §4.5), literal: "Todas as tabelas que tem ações a serem
+feitas precisam ter o botão ações. isso vale para erp e fdv." Aprovação de 01/12/2026, ~06h45 de Manaus, literal: "P4b sim / P4
+aprovado / P5 aprovado / P9 aprovado": itens 4, 5 e 9 como nas simulações (`docs/design/simulacoes/T-0224/README.md`), com as
+recomendações das decisões 1, 2, 13, 14 e 16. Vale para toda tabela do BKO, da Plataforma e do portal `/config` (e do ERP, pelo
+mesmo kit); entra na revisão de UX (§8, item 12) e na do design-de-marca. Tabela com ação fora da regra é 🔴.
+- **Cada dado na sua coluna (item 4):** célula com um dado só, sem " · ". Código antes do nome. Todas as colunas aparecem em
+  qualquer largura; quando a tabela não cabe, ela rola de lado dentro do quadro (`RolagemDaTabela`), nunca a página. A
+  `prioridade` não esconde coluna nas listas, e não há resumo embaixo do nome (decisão 1; o `resumo` é ignorado). Gaveta e
+  diálogo estreitos usam `semRolagem` (texto com reticências e `prioridade` escondendo coluna).
+- **Coluna presa à esquerda (decisão 14):** a que identifica a linha (Nome, Produto, Empresa, Descrição) fica presa sempre
+  (`fixa: 'esquerda'`; sem marca, a 1ª coluna). O Código fica preso só a partir de 768 px (`fixa: 'esquerda-larga'`) e, a
+  390 px, passa por baixo do nome. Presas não precisam ser vizinhas (Pedidos, S2: Filial, Número e Cliente). A sombra
+  (`--sombra-rolagem`, grafite a 25%, MC-2404) aparece só com a tabela rolada, na borda da última coluna presa que já encostou.
+- **Texto:** quebra por palavra; abaixo de 768 px, até 150 px de largura; a partir de 768 px, até 360 px. Número, documento,
+  telefone e código não quebram. Os títulos (inclusive "Ações") quebram em até 2 linhas e ficam alinhados embaixo. Fundo `surface`.
+- **Códigos do cliente em tabela:** `colunasDosCodigos(l => codigos, { fixa? })` monta Cód. ERP | Cód. FDV, em mono, sem quebra,
+  "—" no que falta. Fora de tabela, segue `textoDosCodigos` ("ERP C5007 · FDV 00012").
+- **Coluna "Ações" (item 14):** a última coluna, com o título "Ações" visível, largura pelo conteúdo. Nunca "⋯", "⋮" ou ícone
+  sozinho; nada só no hover. Link ou botão solto em outra coluna ("Ver" na coluna Log, "Reprocessar", "Remover") vai para o
+  menu; a coluna com a ação como texto (ex.: "Ação sugerida") fica só texto. O nome da linha não é botão.
+  - **Com outras ações além da principal:** "Ações ▾" (36 px; 44 px abaixo de 768 px) em toda linha, mesmo com 1 ação só
+    (decisão 13). A partir de 768 px, a principal ("Editar", "Abrir") fica escrita ao lado (decisão 2) e é também o 1º item do
+    menu, depois as outras e o perigo por último, porque a 390 px só o "Ações ▾" aparece.
+  - **Só a principal** (só `aoAbrir`, ou `acaoPrincipal` sem outra ação): uma forma só, a principal escrita ("Abrir", "Editar")
+    em toda largura, sem "Ações ▾", que abriria um menu repetindo o link do lado (RD-4087, 01/12/2026).
+  - **`aoAbrir`:** o clique na linha fica como atalho. Sem `acaoPrincipal`, o kit cria a principal "Abrir" (`rotuloAoAbrir`
+    troca o texto), haja ou não outras ações: o teclado e o leitor de tela chegam nela (WCAG 2.1.1).
+  - **Presa à direita** em toda tabela que rola, com sombra e esmaecido de 12 px (`surface`) enquanto há coluna escondida à
+    direita (decisão 14). Exceção: Pedidos abaixo de 768 px (`acoesPresas="largo"`, decisão 16); aí, e na tabela sem ação, a
+    sombra vai na borda direita do quadro.
+  - **Menu aberto** na camada do topo do navegador (`popover="manual"`), por cima das células presas das outras linhas; ao rolar
+    a página ou a tabela, acompanha o botão e fecha quando o botão sai da área visível. Fecha também com Esc, Tab, clique fora ou
+    ao escolher.
+- **Ações da página** (Atualizar, Exportar CSV) não entram na coluna: vão para o rodapé fixo (`RodapeCadastro`). **Regra P4b**
+  ("P4b sim", vale ERP e FDV), literal: "Página com até 3 ações de página e nenhuma ação por linha → o rodapé (`RodapeCadastro`)
+  mostra os botões lado a lado (ex.: \"Exportar CSV\" e \"Atualizar\"), sem \"Ações ▾\"; \"Ações ▾\" no rodapé só com mais
+  de 3." Com ação por linha, vale o F10: 1 escrita, 2 e 3 no "Ações ▾". A `ListaCadastro` passa `linhasComAcoes` sozinha; quem
+  monta o `RodapeCadastro` à parte passa quando a tabela da página tem ação.
+- **API (`@macuxi/ui/web`):**
+  - coluna: `fixa?: 'esquerda' | 'esquerda-larga'`, `naoQuebra?`; `prioridade` só com `semRolagem`;
+  - `TabelaDados`: `acoes?(linha)`, `acaoPrincipal?(linha) => AcaoDoMenu | null`, `aoAbrir?`, `rotuloAoAbrir?`,
+    `acoesPresas?: 'sempre' | 'largo'`, `semRolagem?`; obsoletos: `acoesExtras` (o mesmo que `acoes`, até a migração) e
+    `resumo` (ignorado);
+  - `MenuAcoes({ acoes, rotulo?, testId?, variante?: 'linha' | 'rodape', nome? })`, padrão `linha`; `BotaoAcoes` (o botão sem
+    estado); `RodapeCadastro({ …, linhasComAcoes? })`; `RolagemDaTabela({ children, sombraNaBorda?, medida? })`;
+    `colunasDosCodigos`;
+  - puras: `formaDoMenu`, `formaDoRodape`, `colunasPresas`, `indiceDaIdentificacao`, `classesDaPresaEsquerda`,
+    `classesDaColunaAcoes`, `textoQuebra`, `acoesDaLinha`, `temColunaDeAcoes`, `estadoDaRolagem`, `bordaDaAreaPresa`,
+    `botaoNaArea`, `posicaoDoMenu`, `codigoNaColuna`.
+- **Test ids:** a principal escrita, `<testId da tabela>.<id>.<chave>` (ou o `testId` da ação; o "Abrir" criado pelo kit,
+  `<testId>.abrir.<chave>`); a cópia dela no menu, o mesmo com `.menu` no fim; o menu, `<testId>.acoes.<chave>`. No rodapé com
+  botões lado a lado, `<testId>.acoes.<id>` (com 1 só, `<testId>.acoes`).
+- **Migração (com cada dono):** marcar `fixa` quando o Código vem antes do nome; trocar o `resumo` por colunas e o
+  `acoesExtras` por `acoes`; `semRolagem` nas gavetas e diálogos estreitos; `acoesPresas="largo"` em Pedidos; `linhasComAcoes`
+  em quem monta o `RodapeCadastro` à parte; tirar o `MenuAcoes` do `PageHeader` (vai para o rodapé).
+
+### 5.8 Sino de notificações do BKO (`BotaoSino`, `PainelNotificacoes`; T-0217; `notificacoes.ts` puro e `sino.tsx`)
 - **Referência aprovada:** `docs/design/simulacoes/sino-rodape-download-cabecalho/` (LEIA-ME e `sim.html?v=fdv-sino`). O mesmo kit
   serve o BKO do FDV e o ERP (T-0153); componentes puros, sem fetch. Uso: `<div className="relative"><BotaoSino/><PainelNotificacoes/></div>`.
 - **Botão:** as medidas do §5.4 (`SINO_WEB`); `sobreFaixa` (padrão) com borda `FAIXA.trilho` e ponto `grafico-escuro` com aro
@@ -620,4 +679,9 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
 10. **Fiel à spec e com acabamento** (pedido do dono do produto, R-20261109-054659): a revisão compara o print do aparelho com a
     imagem aprovada em `docs/design/telas/` (ordem, tamanhos, textos). Tela fora da spec ou com cara de rascunho (valores em
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
-11. **Tabela (§5.7.1):** cada dado na sua coluna, sem " · "; coluna que identifica a linha presa; nada some a 390 px (a tabela rola de lado, a página não); toda tabela com ação tem a coluna "Ações" com "Ações ▾" em cada linha com ação; rodapé pela P4b.
+11. **ENXUTO E CONFORTÁVEL** (§2.1, 30/11/2026): bloco da altura do conteúdo, campos curtos lado a lado, campo do tamanho do
+    conteúdo, sem faixa meio vazia, uma barra de botões por bloco, espaço só por token, sem rótulo redundante nem cartão em cartão.
+12. **Tabela e "Ações ▾"** (§5.7.1, 30/11 e 01/12/2026): cada dado na sua coluna, sem " · "; a coluna que identifica a linha
+    presa; nada some a 390 px (a tabela rola de lado, a página não); toda tabela com ação tem a última coluna "Ações", com título
+    visível, e cada linha com ação tem o "Ações ▾" ou, só com a principal, ela escrita; nada de "⋯", "⋮" ou ícone sozinho, nem
+    ação só no clique da linha ou em botão solto em outra coluna; rodapé pela P4b. Fora da regra = 🔴.

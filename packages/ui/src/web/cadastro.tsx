@@ -49,22 +49,19 @@ export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO
 }
 
 export interface PropsRodapeCadastro {
-  /** Ações da página (Exportar CSV, Atualizar...), pela regra P4b (`formaDoRodape`): até 3 escritas, mais de 3 no "Ações ▾". */
+  /** Ações da página (Exportar CSV, Atualizar...), escritas ou no "Ações ▾" pela P4b (`formaDoRodape`). */
   acoes?: readonly AcaoDoMenu[];
   /** "+ Novo" (Azul noite, o único principal da tela). Sem `novo`, só as ações (ex.: Catálogo, o produto nasce no ERP). */
   novo?: { aoClicar: () => void; rotulo?: string; desligado?: boolean; testId?: string };
   /**
-   * As linhas da tabela da página têm "Ações ▾"? Aí 2 e 3 ações de página também vão no "Ações ▾" (P4b). A `ListaCadastro`
-   * preenche sozinha; quem monta o rodapé à parte passa quando a tabela tem ação por linha.
+   * As linhas da tabela da página têm "Ações ▾"? (P4b, `formaDoRodape`). A `ListaCadastro` preenche sozinha; quem monta o
+   * rodapé à parte passa quando a tabela tem ação por linha.
    */
   linhasComAcoes?: boolean;
   testId?: string;
 }
 
-/**
- * O rodapé fixo da página: as ações e, à direita, o "+ Novo". Regra P4b (dono do produto, 01/12/2026): até 3 ações de página
- * e nenhuma ação por linha, os botões lado a lado; "Ações ▾" só com mais de 3 (ou com 2 e 3 quando as linhas têm ação).
- */
+/** O rodapé fixo da página: as ações (pela P4b, `formaDoRodape`) e, à direita, o "+ Novo". */
 export function RodapeCadastro({ acoes = [], novo, linhasComAcoes = false, testId = 'cadastro.rodape' }: PropsRodapeCadastro) {
   const forma = formaDoRodape(acoes.length, linhasComAcoes);
   if (forma === 'nada' && !novo) return null;
@@ -103,7 +100,7 @@ export interface PropsListaCadastro<T> {
   /** Há busca ou filtro ativo (escolhe o título do vazio). */
   filtrado?: boolean;
   carregando?: boolean;
-  /** O rodapé fixo da página (ações e "+ Novo"); a P4b olha se a `tabela` tem ação por linha. */
+  /** O rodapé fixo da página (ações e "+ Novo"); passa ao rodapé se a `tabela` tem ação por linha (`linhasComAcoes`). */
   rodape?: PropsRodapeCadastro;
   testId?: string;
 }

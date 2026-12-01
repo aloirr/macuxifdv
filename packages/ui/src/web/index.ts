@@ -17,10 +17,9 @@ export * from '../comum/sincronizacao';
 export * from './permissoes';
 // T-0133: histórico do pedido/orçamento em tags (o mesmo do app)
 export * from './historico';
-// Revisão do BKO (docs/design/telas/bko-revisao.md): tabela sem rolagem lateral, menu "⋯", mapa único dos módulos
+// Tabela do BKO (componentes.md §5.7.1): colunas presas, rolagem lateral e "Ações ▾"; mapa único dos módulos
 export * from './tabela-dados';
 export * from './tabela-dados-componente';
-// T-0224 (item 4): quadro que rola de lado com colunas presas (RolagemDaTabela)
 export * from './rolagem-da-tabela';
 export * from './menu-acoes';
 export * from './modulos';

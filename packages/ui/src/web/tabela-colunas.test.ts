@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { codigoNaColuna, textoDosCodigos, TITULOS_DOS_CODIGOS } from '../comum/codigos-cliente';
+import { codigoNaColuna, textoDosCodigos } from '../comum/codigos-cliente';
 import { classesDoBotaoAcoes } from './acoes-cadastro';
 import { ListaCadastro, RodapeCadastro } from './cadastro';
 import { AcaoEscrita, BotaoAcoes, MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import { RolagemDaTabela } from './rolagem-da-tabela';
 import { acoesDaLinha, colunasDosCodigos, TabelaDados, type ColunaDaTabela, type PropsTabelaDados } from './tabela-dados-componente';
-import { classesDaColunaAcoes, classesDaPresaEsquerda, CLASSE_TEXTO_QUE_QUEBRA, colunasPresas, indiceDaIdentificacao } from './tabela-dados';
+import { botaoNaArea, bordaDaAreaPresa, classesDaColunaAcoes, classesDaPresaEsquerda, CLASSE_TEXTO_QUE_QUEBRA, colunasPresas, estadoDaRolagem, indiceDaIdentificacao, intersecao } from './tabela-dados';
 
 // T-0224, itens 4 e 14 e regra P4b (dono do produto, 01/12/2026; docs/design/componentes.md §5.7.1).
 // Sem react-dom: os componentes sem hooks são chamados como função; os que têm hooks (MenuAcoes, RolagemDaTabela,
@@ -125,6 +125,7 @@ describe('item 14: "Ações ▾" em toda tabela com ação', () => {
       const ultimo = ultimoTitulo(arvore(p));
       expect(ultimo?.props['data-coluna']).toBe('acoes');
       expect(texto(ultimo)).toBe('Ações');
+      expect(classes(ultimo)).toContain('align-bottom');
       expect(nos(ultimo).some((n) => String(n.props.className).includes('sr-only'))).toBe(false);
     }
   });
@@ -166,15 +167,44 @@ describe('item 14: "Ações ▾" em toda tabela com ação', () => {
     expect(itens[0]?.testId).toBe('t.editar.1.menu');
   });
 
-  it('só `aoAbrir` (a linha abria só pelo clique): o kit põe "Abrir" escrito e no menu; o clique fica como atalho', () => {
+  it('só `aoAbrir` (a linha abria só pelo clique): "Abrir" escrito em toda largura, sem "Ações ▾" que só repetiria', () => {
     const r = acoesDaLinha<Linha>({ aoAbrir: f }, LINHAS[0]!);
     expect(r.principal?.rotulo).toBe('Abrir');
-    expect(r.menu.map((i) => i.rotulo)).toEqual(['Abrir']);
+    expect(r.menu).toEqual([]);
     expect(acoesDaLinha<Linha>({ aoAbrir: f, rotuloAoAbrir: 'Ver só este cliente' }, LINHAS[0]!).principal?.rotulo).toBe('Ver só este cliente');
     const a = arvore({ aoAbrir: f });
     expect(typeof tag(a, 'tr')[1]?.props.onClick).toBe('function');
-    // a ação nasce do aoAbrir só quando a tela não passa outra
-    expect(acoesDaLinha<Linha>({ aoAbrir: f, acoes: excluir }, LINHAS[0]!).menu.map((i) => i.rotulo)).toEqual(['Excluir']);
+    expect(menus(a)).toHaveLength(0);
+    const casca = a.find((n) => n.type === 'span' && nos(n).some((x) => x.type === AcaoEscrita));
+    expect(classes(casca)).toEqual(['inline-flex']);
+    expect((nos(casca).find((n) => n.type === AcaoEscrita)?.props.acao as AcaoDoMenu).testId).toBe('t.abrir.1');
+  });
+
+  it('principal sem outra ação: uma forma só, escrita em toda largura e sem menu', () => {
+    const a = arvore({ acaoPrincipal: editar });
+    expect(menus(a)).toHaveLength(0);
+    const casca = a.find((n) => n.type === 'span' && nos(n).some((x) => x.type === AcaoEscrita));
+    expect(classes(casca)).not.toContain('hidden');
+  });
+
+  it('`aoAbrir` com outras ações: "Abrir" é a principal e o 1º item do menu (teclado e leitor de tela chegam; WCAG 2.1.1)', () => {
+    const r = acoesDaLinha<Linha>({ aoAbrir: f, acoes: excluir }, LINHAS[0]!, (id) => `t.${id}.1`);
+    expect(r.principal?.rotulo).toBe('Abrir');
+    expect(r.principal?.testId).toBe('t.abrir.1');
+    expect(r.menu.map((i) => [i.rotulo, i.testId])).toEqual([
+      ['Abrir', 't.abrir.1.menu'],
+      ['Excluir', undefined],
+    ]);
+    const itens = menus(arvore({ aoAbrir: f, acoes: excluir }))[0]?.props.acoes as AcaoDoMenu[];
+    expect(itens.map((i) => i.rotulo)).toEqual(['Abrir', 'Excluir']);
+    // com `acaoPrincipal`, ela é a principal; o `aoAbrir` fica só no clique da linha
+    expect(acoesDaLinha<Linha>({ aoAbrir: f, acaoPrincipal: editar, acoes: excluir }, LINHAS[0]!).menu.map((i) => i.rotulo)).toEqual(['Editar', 'Excluir']);
+  });
+
+  it('`acoes` é a prop; `acoesExtras` (obsoleta) dá o mesmo resultado', () => {
+    const pelaNova = acoesDaLinha<Linha>({ acaoPrincipal: editar, acoes: excluir }, LINHAS[0]!);
+    const pelaVelha = acoesDaLinha<Linha>({ acaoPrincipal: editar, acoesExtras: excluir }, LINHAS[0]!);
+    expect(pelaVelha.menu.map((i) => i.rotulo)).toEqual(pelaNova.menu.map((i) => i.rotulo));
   });
 
   it('nenhum botão solto fora da coluna "Ações" (o nome não vira botão)', () => {
@@ -215,7 +245,6 @@ describe('item 14: "Ações ▾" em toda tabela com ação', () => {
 describe('códigos do cliente em tabela: Cód. ERP | Cód. FDV', () => {
   const cols = colunasDosCodigos<{ c: { erp?: string; fdv?: string } | null }>((l) => l.c, { fixa: 'esquerda-larga' });
   it('duas colunas, sem sigla nem " · " na célula, em mono e sem quebra; o que falta vira "—"', () => {
-    expect(cols.map((c) => c.titulo)).toEqual([TITULOS_DOS_CODIGOS.erp, TITULOS_DOS_CODIGOS.fdv]);
     expect(cols.map((c) => c.titulo)).toEqual(['Cód. ERP', 'Cód. FDV']);
     expect(cols.every((c) => c.naoQuebra)).toBe(true);
     expect(cols[0]?.fixa).toBe('esquerda-larga');
@@ -266,5 +295,38 @@ describe('regra P4b no rodapé (RodapeCadastro e ListaCadastro)', () => {
     expect(achar(ListaCadastro<Linha>({ ...base, tabela }))?.props.linhasComAcoes).toBe(false);
     expect(achar(ListaCadastro<Linha>({ ...base, tabela: { ...tabela, acaoPrincipal: editar } }))?.props.linhasComAcoes).toBe(true);
     expect(achar(ListaCadastro<Linha>({ ...base, tabela: { ...tabela, aoAbrir: f } }))?.props.linhasComAcoes).toBe(true);
+  });
+});
+
+describe('rolagem e menu aberto: contas sem DOM', () => {
+  it('a tabela rolou e ainda há coluna à direita', () => {
+    expect(estadoDaRolagem({ scrollLeft: 0, scrollWidth: 800, clientWidth: 800 })).toEqual({ rolada: false, maisDireita: false });
+    expect(estadoDaRolagem({ scrollLeft: 0, scrollWidth: 1200, clientWidth: 390 })).toEqual({ rolada: false, maisDireita: true });
+    expect(estadoDaRolagem({ scrollLeft: 400, scrollWidth: 1200, clientWidth: 390 })).toEqual({ rolada: true, maisDireita: true });
+    expect(estadoDaRolagem({ scrollLeft: 810, scrollWidth: 1200, clientWidth: 390 })).toEqual({ rolada: true, maisDireita: false });
+  });
+
+  it('a sombra vai na presa mais à direita que já encostou; sem rolagem, em nenhuma', () => {
+    // Código (0) preso a partir de 768 px, Nome (1) preso; Cidade rola
+    const presas = [
+      { indice: 0, inicio: 0, lugar: 0 },
+      { indice: 1, inicio: 80, lugar: 80 },
+    ];
+    expect(bordaDaAreaPresa(presas, 0)).toBeUndefined();
+    expect(bordaDaAreaPresa(presas, 30)).toBe(1);
+    // a 390 px o Código rola: o Nome só encosta depois de o Código sair
+    const estreito = [{ indice: 1, inicio: 80, lugar: 0 }];
+    expect(bordaDaAreaPresa(estreito, 40)).toBeUndefined();
+    expect(bordaDaAreaPresa(estreito, 80)).toBe(1);
+  });
+
+  it('o menu aberto segue o botão enquanto ele aparece na área visível (janela ∩ quadro) e fecha quando sai', () => {
+    const janela = { top: 0, left: 0, bottom: 800, right: 1366 };
+    const quadro = intersecao(janela, { top: 120, left: 240, bottom: 1400, right: 1340 });
+    expect(quadro).toEqual({ top: 120, left: 240, bottom: 800, right: 1340 });
+    expect(botaoNaArea({ top: 300, bottom: 336, left: 1250, right: 1330 }, quadro)).toBe(true);
+    expect(botaoNaArea({ top: 90, bottom: 126, left: 1250, right: 1330 }, quadro)).toBe(true);
+    expect(botaoNaArea({ top: 60, bottom: 96, left: 1250, right: 1330 }, quadro)).toBe(false);
+    expect(botaoNaArea({ top: 300, bottom: 336, left: 160, right: 236 }, quadro)).toBe(false);
   });
 });

@@ -1,14 +1,6 @@
 /**
- * Regras puras da tabela de dados do BKO (revisão do BKO, docs/design/telas/bko-revisao.md §P2; T-0213; T-0224 itens 4 e 14,
- * docs/design/componentes.md §5.7.1).
- *
- * - Item 4 (01/12/2026): cada dado na sua coluna, todas as colunas aparecem em qualquer largura e a tabela rola de lado
- *   quando não cabe. A coluna que identifica a linha fica presa à esquerda (`fixa: 'esquerda'`; sem marca, a 1ª coluna);
- *   o Código preso só a partir de 768 px (`'esquerda-larga'`), a 390 px ele passa por baixo do nome. A sombra aparece só
- *   com a tabela rolada, na borda da última coluna presa. Sai o resumo embaixo do nome (decisão 1) e a `prioridade` não
- *   esconde mais coluna nas listas; ela só vale na tabela `semRolagem` (gaveta e diálogo estreitos, como antes).
- * - Item 14: a última coluna é "Ações" (título visível), presa à direita (Pedidos: só a partir de 768 px, decisão 16).
- * - Navegação do menu pelo teclado: setas para baixo/cima, Home e End (reaproveita `indiceDaTecla` das abas).
+ * Regras puras da tabela de dados do BKO. Regra: `docs/design/componentes.md` §5.7.1 (T-0224; antes, bko-revisao.md §P2 e T-0213).
+ * Navegação do menu pelo teclado: setas para baixo/cima, Home e End (reaproveita `indiceDaTecla` das abas).
  */
 import { indiceDaTecla } from './abas';
 
@@ -95,12 +87,10 @@ export function classesDaColunaAcoes(presas: AcoesPresas = 'sempre', corpo = tru
   return `${lugar} ${fundo} w-[1%] whitespace-nowrap`;
 }
 
-/** Célula comum que rola: número e `naoQuebra` em uma linha; o resto quebra por palavra dentro de `CLASSE_TEXTO_QUE_QUEBRA`. */
-export function classesDaCelula(numero = false, naoQuebra = false): string {
-  return numero || naoQuebra ? 'whitespace-nowrap' : 'whitespace-normal';
-}
-
-/** O texto da célula fica num bloco que quebra por palavra (máx. 150 px a 390 px)? Número e `naoQuebra`, não. */
+/**
+ * O texto da célula fica num bloco que quebra por palavra (`CLASSE_TEXTO_QUE_QUEBRA`)? Número e `naoQuebra` (documento,
+ * telefone, código), não: ficam em uma linha.
+ */
 export function textoQuebra(numero = false, naoQuebra = false): boolean {
   return !numero && !naoQuebra;
 }
@@ -150,4 +140,48 @@ export function posicaoDoMenu(botao: { top: number; bottom: number; right: numbe
   const cabeEmCima = botao.top - 4 - alturaDoMenu >= 8;
   if (!cabeEmbaixo && cabeEmCima) return { bottom: janela.altura - botao.top + 4, right };
   return { top: botao.bottom + 4, right };
+}
+
+export interface Retangulo {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/**
+ * O botão do menu ainda aparece na área visível (a janela, cortada pelo quadro que rola)? Enquanto aparece, o menu aberto
+ * acompanha o botão na rolagem; quando sai inteiro, o menu fecha.
+ */
+export function botaoNaArea(botao: Retangulo, area: Retangulo): boolean {
+  return botao.bottom > area.top && botao.top < area.bottom && botao.right > area.left && botao.left < area.right;
+}
+
+/** A parte comum de dois retângulos (a janela e o quadro que rola). */
+export function intersecao(a: Retangulo, b: Retangulo): Retangulo {
+  return { top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom), left: Math.max(a.left, b.left), right: Math.min(a.right, b.right) };
+}
+
+/** Estado do quadro que rola de lado: já rolou (`rolada`) e ainda há coluna escondida à direita (`maisDireita`). */
+export function estadoDaRolagem(r: { scrollLeft: number; scrollWidth: number; clientWidth: number }): { rolada: boolean; maisDireita: boolean } {
+  const rola = r.scrollWidth > r.clientWidth + 1;
+  return { rolada: rola && r.scrollLeft > 0, maisDireita: rola && r.scrollLeft + r.clientWidth < r.scrollWidth - 1 };
+}
+
+/** Uma coluna presa à esquerda, medida sem rolagem: onde ela começa na tabela e onde fica presa (`--presa-<i>`). */
+export interface PresaMedida {
+  indice: number;
+  inicio: number;
+  lugar: number;
+}
+
+/**
+ * A presa na borda da área presa (a que leva a sombra): a mais à direita que já encostou no lugar dela. Só com a tabela
+ * rolada; `undefined` sem rolagem. Conta com `scrollLeft` e as medidas, sem ler o DOM a cada rolagem.
+ */
+export function bordaDaAreaPresa(presas: readonly PresaMedida[], scrollLeft: number): number | undefined {
+  if (scrollLeft <= 0) return undefined;
+  let borda: number | undefined;
+  for (const p of presas) if (scrollLeft >= p.inicio - p.lugar - 0.5) borda = p.indice;
+  return borda;
 }

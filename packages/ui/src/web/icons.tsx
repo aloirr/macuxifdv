@@ -251,14 +251,6 @@ export const IconIntegracao = (p: IconProps) => (
     <path d="M20 16H6l3.5 3.5" />
   </Svg>
 );
-/** Botão "⋯" do `MenuAcoes` (revisão do BKO §P3): três pontos cheios, no mesmo traço dos ícones de módulo. */
-export const IconMais = ({ size = 18, ...p }: IconProps) => (
-  <Svg size={size} strokeWidth={TRACO_DO_MODULO} fill="currentColor" {...p}>
-    <circle cx="5" cy="12" r="1" />
-    <circle cx="12" cy="12" r="1" />
-    <circle cx="19" cy="12" r="1" />
-  </Svg>
-);
 
 /**
  * Casa com porta (T-0191, docs/design/rotas-criar/spec.md §6): o endereço base do vendedor. Um desenho só para o cartão da base,
