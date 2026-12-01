@@ -15,7 +15,7 @@ export function csvPct(n: number | null): string {
   return n === null ? '' : n.toFixed(2).replace('.', ',');
 }
 
-export const ROTULO_STATUS: Readonly<Record<string, string>> = { rascunho: 'Rascunho', publicada: 'Publicada', arquivada: 'Arquivada' };
+export const ROTULO_STATUS: Readonly<Record<string, string>> = { rascunho: 'Rascunho', publicada: 'Publicada', arquivada: 'Inativa' };
 
 export const PESSOAS_CSV_CABECALHO = ['Pessoa', 'Perfil', 'Lições no mês', 'Trilhas concluídas', 'Obrigatórias pendentes', 'Nota média (%)', 'Última atividade'];
 

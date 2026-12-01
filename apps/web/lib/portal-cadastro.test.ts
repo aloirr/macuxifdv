@@ -103,9 +103,39 @@ describe('preencherVazios (Receita Federal, ADR 0075 §5)', () => {
   });
   it('nada vazio que a Receita tenha: nenhum campo muda', () => {
     const cheio = preencherVazios(formularioDoCadastro(dados()), receita).formulario;
-    expect(preencherVazios(cheio, receita)).toEqual({ formulario: cheio, preenchidos: [] });
+    expect(preencherVazios(cheio, receita)).toEqual({ formulario: cheio, preenchidos: [], peloCep: false });
     expect(TEXTOS_CADASTRO.preenchidos(1)).toBe('1 campo preenchido com os dados da Receita. Confira e salve.');
     expect(TEXTOS_CADASTRO.preenchidos(5)).toBe('5 campos preenchidos com os dados da Receita. Confira e salve.');
+  });
+});
+
+describe('endereço completado pelo CEP (T-0213; ADR 0075 §5; pesquisa de CEP da RN-CORE-75)', () => {
+  // MEI ou CNPJ recente: a Receita sem logradouro e bairro; a API completou pelo CEP
+  const comCep: ConsultaCnpjResposta = { ...receita, endereco: { logradouro: 'Rua Fictícia do CEP', numero: '10', complemento: null, bairro: 'Bairro Fictício' }, pelo_cep: ['logradouro', 'bairro'] };
+  it('logradouro e bairro vindos do CEP: o aviso diz "Endereço completado pelo CEP"', () => {
+    const p = preencherVazios(formularioDoCadastro(dados()), comCep);
+    expect(p.formulario).toMatchObject({ logradouro: 'Rua Fictícia do CEP', bairro: 'Bairro Fictício' });
+    expect(p.peloCep).toBe(true);
+    expect(TEXTOS_CADASTRO.preenchidos(p.preenchidos.length, p.peloCep)).toBe('7 campos preenchidos com os dados da Receita. Endereço completado pelo CEP. Confira e salve.');
+    expect(TEXTOS_CADASTRO.preenchidos(1, true)).toBe('1 campo preenchido com os dados da Receita. Endereço completado pelo CEP. Confira e salve.');
+  });
+  it('sem `pelo_cep` (ou vazio): o aviso como antes', () => {
+    expect(preencherVazios(formularioDoCadastro(dados()), receita).peloCep).toBe(false);
+    expect(preencherVazios(formularioDoCadastro(dados()), { ...receita, pelo_cep: [] }).peloCep).toBe(false);
+  });
+  it('campo já digitado não muda, mesmo estando em `pelo_cep`', () => {
+    const p = preencherVazios({ ...formularioDoCadastro(dados()), logradouro: 'Rua Digitada', bairro: 'Bairro Digitado' }, comCep);
+    expect(p.formulario).toMatchObject({ logradouro: 'Rua Digitada', bairro: 'Bairro Digitado' });
+    expect(p.preenchidos).not.toContain('logradouro');
+    expect(p.preenchidos).not.toContain('bairro');
+  });
+  it('a frase só entra se algum campo foi de fato preenchido pelo CEP', () => {
+    const p = preencherVazios({ ...formularioDoCadastro(dados()), logradouro: 'Rua Digitada', bairro: 'Bairro Digitado' }, comCep);
+    expect(p.preenchidos.length).toBeGreaterThan(0);
+    expect(p.peloCep).toBe(false);
+    expect(TEXTOS_CADASTRO.preenchidos(p.preenchidos.length, p.peloCep)).not.toContain('CEP');
+    const so1 = preencherVazios({ ...formularioDoCadastro(dados()), logradouro: 'Rua Digitada' }, comCep);
+    expect(so1.peloCep).toBe(true);
   });
 });
 

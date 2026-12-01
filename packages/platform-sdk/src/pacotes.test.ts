@@ -16,6 +16,7 @@ import {
   SERVICO_PACOTES_DESLIGADO,
   VALIDADE_LINK_APP_S,
   VALIDADE_LINK_PACOTE_S,
+  urlDePacoteValida,
   validadeDoLinkS,
   type ProdutoPacote,
 } from './pacotes';
@@ -106,5 +107,28 @@ describe('serviços', () => {
     expect(await s.manifestoDoUltimo?.('campo')).toEqual({ versao: '1.0.33', arquivo: 'campo.apk', publicado_em: '2026-11-24T12:00:00.000Z' });
     expect(await s.manifestoDoUltimo?.('gestao')).toBeNull();
     await expect(SERVICO_PACOTES_DESLIGADO.manifestoDoUltimo?.('campo')).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('urlDePacoteValida (T-0218, desenho §3.4)', () => {
+  it('aceita https em qualquer ambiente', () => {
+    expect(urlDePacoteValida('https://bucket.exemplo.com/campo/app.apk?X-Amz-Signature=abc', true)).toBe(true);
+    expect(urlDePacoteValida('https://bucket.exemplo.com/campo/app.apk', false)).toBe(true);
+  });
+
+  it('aceita http://localhost e http://127.0.0.1 só fora da produção', () => {
+    expect(urlDePacoteValida('http://localhost:9000/x.apk', false)).toBe(true);
+    expect(urlDePacoteValida('http://127.0.0.1:9000/x.apk', false)).toBe(true);
+    expect(urlDePacoteValida('http://localhost:9000/x.apk', true)).toBe(false);
+    expect(urlDePacoteValida('http://127.0.0.1:9000/x.apk', true)).toBe(false);
+  });
+
+  it('recusa http de outro host, outros esquemas e texto que não é URL', () => {
+    expect(urlDePacoteValida('http://bucket.exemplo.com/x.apk', false)).toBe(false);
+    expect(urlDePacoteValida('javascript:alert(1)', false)).toBe(false);
+    expect(urlDePacoteValida('data:text/html,oi', false)).toBe(false);
+    expect(urlDePacoteValida('ftp://localhost/x.apk', false)).toBe(false);
+    expect(urlDePacoteValida('não é url', false)).toBe(false);
+    expect(urlDePacoteValida('', false)).toBe(false);
   });
 });

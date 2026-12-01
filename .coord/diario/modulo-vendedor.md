@@ -168,3 +168,4 @@
 2026-11-25 — v1.0.35 E3 — quantidade fracionária (ADR 0076): domain, contratos, API (trava, pull filtrado, criado@2); telas na E4
 2026-11-25 — v1.0.35 E4 — telas do Campo com quantidade fracionária (ADR 0076): CampoQuantidade (KG/M, vírgula, 4 casas), trava guardada, 1,250 kg no detalhe, total por totalDaLinhaCents
 2026-11-25 — T-0196 — v1.0.36 fracionário: RD-3620 a RD-3624, fração 0104 e quantidade com vírgula no drawer do BKO (branch nuvem/v1036-frac-modulo-vendedor)
+2026-11-30 — T-0213 — Transportadoras no padrão de cadastro do BKO: ListaCadastro, Editar + Inativar/Reativar escrita, + Novo no rodapé fixo, JanelaCadastro média, ConfirmarExclusao (Inativar), URL ?editar=/?novo=1/?novo=1&de=, lógica pura com teste
