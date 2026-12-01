@@ -6,7 +6,7 @@
  */
 import { comTenant, DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco } from '@macuxi/db/teste/estado';
-import { ConsultaIndisponivel, type AcessoBanco, type ClienteBanco, type ContextoBase, type ItemPush, type LinhaSync, type PedidoPull, type ProvedorSync, type RotaModulo, type UsuarioAutenticado } from '@macuxi/platform-sdk';
+import { ConsultaIndisponivel, type AcessoBanco, type ClienteBanco, type ContextoBase, type ItemPush, type LinhaSync, type PedidoPull, type ProvedorSync, type RotaModulo, type ServicoEmail, type UsuarioAutenticado } from '@macuxi/platform-sdk';
 import pg from 'pg';
 import { usuariosVisiveisDoUsuario } from './usuarios-visiveis';
 
@@ -31,6 +31,8 @@ export class AmbienteBanco {
   consultas: Record<string, (entrada: unknown) => unknown> = {};
   /** Relógio do servidor; nulo = o relógio verdadeiro (o Postgres grava com `now()`). */
   relogio: Date | null = null;
+  /** Porta de e-mail do contexto (T-0221): os testes põem `criarServicoEmailMemoria()`. */
+  email: ServicoEmail | undefined;
 
   async abrir(): Promise<void> {
     this.pool = new pg.Pool({ connectionString: banco().urlApp, max: 4 });
@@ -101,6 +103,7 @@ export class AmbienteBanco {
       usuariosVisiveis: () => usuariosVisiveisDoUsuario(u, this.acesso),
       carteira: async () => extra.carteira ?? ('tenant' as const),
       parametros: () => ({}),
+      email: this.email,
       log: { info: log, warn: log, error: log },
     } as unknown as ContextoBase;
   }
