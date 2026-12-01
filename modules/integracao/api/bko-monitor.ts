@@ -6,8 +6,8 @@
  * `GET /v1/integracao/monitor/detalhes` (só o super-admin): o detalhe por entidade e por Conector da aba Integração do portal.
  */
 import type { ContextoRota, RotaModulo } from '@macuxi/platform-sdk';
-import { ESTADOS_PEDIDO_ERP, type CodigoErroLinha, type Entidade, type EstadoLoteBko, type LoteListagemItem, type MonitorDetalhes, type MonitorResumo, type TipoConector } from '../contracts';
-import { montarMonitorDetalhes, resumoPedidosErp } from '../domain';
+import { ESTADOS_PEDIDO_ERP, type CodigoErroLinha, type Entidade, type ErroPrincipal, type EstadoLoteBko, type LoteListagemItem, type MonitorDetalhes, type MonitorResumo, type TipoConector } from '../contracts';
+import { erroPrincipalDoLote, montarMonitorDetalhes, resumoPedidosErp } from '../domain';
 import { iso } from './bko-comum';
 import { lerParametrosHub } from './parametros';
 
@@ -34,7 +34,12 @@ export const LOTES_POR_ENTIDADE = 20;
 const COLUNAS_LOTE = `l.id as lote_id, c.identificador as conector_id, l.entidade, l.modo, l.status, l.recebidas, l.com_erro, l.novas, l.atualizadas,
   l.inalteradas, l.obsoletas, l.inativadas, l.recebido_em, l.concluido_em`;
 
-const paraItem = (l: LinhaLote): LoteListagemItem => ({ ...l, recebido_em: iso(l.recebido_em) as string, concluido_em: iso(l.concluido_em) });
+const paraItem = (l: LinhaLote, erro?: ErroPrincipal | null): LoteListagemItem => ({
+  ...l,
+  recebido_em: iso(l.recebido_em) as string,
+  concluido_em: iso(l.concluido_em),
+  ...(erro ? { erro_principal: erro } : {}),
+});
 
 export const rotaMonitor: RotaModulo = {
   metodo: 'GET',
@@ -55,6 +60,16 @@ export const rotaMonitor: RotaModulo = {
           where l.rn <= ${LOTES_POR_ENTIDADE} order by l.recebido_em desc`,
         [tenantId],
       );
+      // RF-INT-04: erro principal dos lotes com erro (código e linhas); só códigos e contagens, nunca valor de linha
+      const comErro = recentes.filter((l) => l.com_erro > 0).map((l) => l.lote_id);
+      const { rows: porCodigo } = comErro.length
+        ? await db.query<{ lote_id: string; codigo: CodigoErroLinha; linhas: number }>(
+            `select lote_id, codigo, count(*)::int as linhas from integracao.lote_linha_erro
+              where tenant_id = $1 and lote_id = any($2::uuid[]) group by lote_id, codigo`,
+            [tenantId, comErro],
+          )
+        : { rows: [] };
+      const erroDoLote = (id: string) => erroPrincipalDoLote(porCodigo.filter((r) => r.lote_id === id));
       const { rows: conectores } = await db.query<{ conector_id: string; versao_conector: string | null }>(
         'select identificador as conector_id, versao_conector from integracao.conector where tenant_id = $1 and deleted_at is null order by identificador',
         [tenantId],
@@ -83,7 +98,7 @@ export const rotaMonitor: RotaModulo = {
 
       return {
         gerado_em: agoraIso,
-        lotes_recentes: recentes.map(paraItem),
+        lotes_recentes: recentes.map((l) => paraItem(l, erroDoLote(l.lote_id))),
         conectores,
         resumo_pedidos: {
           ...resumoPedidosErp({ por_estado: contagem, presos: extras[0]?.presos ?? 0, retidos: extras[0]?.retidos ?? 0 }),

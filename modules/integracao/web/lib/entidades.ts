@@ -3,8 +3,8 @@
  * `MonitorResumo`: a regra de "reprocessável", "em andamento" e "linhas integradas" vem do domain; aqui só se compõe a linha e o texto.
  */
 import { formatDataHoraCurta, formatDateTime, formatInt, formatTime, type AcaoDoMenu } from '@macuxi/ui/web';
-import type { Entidade, LoteListagemItem, MonitorResumo } from '../../contracts';
-import { integradasDoLote, podeCancelarLote, podeReprocessarLote } from '../../domain';
+import type { Entidade, ErroPrincipal, LoteListagemItem, MonitorResumo } from '../../contracts';
+import { acaoSugerida, integradasDoLote, textoFalha, podeCancelarLote, podeReprocessarLote } from '../../domain';
 
 export interface LinhaEntidade {
   entidade: Entidade;
@@ -14,6 +14,8 @@ export interface LinhaEntidade {
   comFalha: boolean;
   /** Hora (UTC) em que falhou o lote mais recente, quando ele falhou; nulo nos outros casos. */
   falhaEm: string | null;
+  /** Erro principal do lote com falha mais recente (decisão 6 da T-0224); nulo sem falha ou sem erro de linha. */
+  erroPrincipal: ErroPrincipal | null;
   /** Ids dos lotes que a tela pode reprocessar (RN-INT-15), do mais antigo para o mais recente. */
   reprocessaveis: string[];
 }
@@ -38,6 +40,7 @@ export function agruparPorEntidade(lotes: readonly LoteListagemItem[]): LinhaEnt
       ultimaCargaEm: recente.recebido_em,
       comFalha: falhos.length > 0,
       falhaEm: falhouEm(recente),
+      erroPrincipal: falhos[0]?.erro_principal ?? null,
       reprocessaveis: falhos.map((l) => l.lote_id).reverse(),
     };
   });
@@ -68,13 +71,18 @@ export function horaDaFalha(quando: string, recebidoEm: string, tz: string): str
   return outroDia ? formatDataHoraCurta(quando, tz) : formatTime(quando, tz);
 }
 
-/** "15/11 às 01:02 · falhou 01:03" ou "15/11 às 01:02 · 4 lotes": a data aparece uma vez por linha. */
-export function textoUltimaCarga(linha: LinhaEntidade, tz: string): string {
-  const partes = [formatDateTime(linha.ultimaCargaEm, tz)];
-  if (linha.falhaEm) partes.push(`falhou ${horaDaFalha(linha.falhaEm, linha.ultimaCargaEm, tz)}`);
-  else if (linha.lotes.length > 1) partes.push(`${linha.lotes.length} lotes`);
-  return partes.join(' · ');
-}
+/** Coluna "Última carga": "15/11 às 01:02", só a data e a hora (a hora da falha fica no log). */
+export const textoUltimaCarga = (linha: LinhaEntidade, tz: string): string => formatDateTime(linha.ultimaCargaEm, tz);
+
+/** Coluna "Lotes": a quantidade de lotes recentes da entidade, em número (sem sufixo). */
+export const textoLotes = (linha: LinhaEntidade): string => formatInt(linha.lotes.length);
+
+/** Coluna "Falha" (RF-INT-04): "12 linhas sem campo obrigatório"; vazia sem falha. */
+export const textoFalhaDaLinha = (linha: LinhaEntidade): string => (linha.comFalha ? textoFalha(linha.erroPrincipal) : '');
+
+/** Coluna "Ação sugerida" (RF-INT-04): só o que fazer, sem repetir a Falha; vazia sem falha. */
+export const textoAcaoDaLinha = (linha: LinhaEntidade): string =>
+  linha.comFalha ? acaoSugerida(linha.erroPrincipal?.codigo ?? null) : '';
 
 /** "‹conector› · v‹versão› · última carga recebida 15/11 às 01:02"; vazio se não há lote. O conector é o do lote mais recente. */
 export function cabecalhoDoMonitor(

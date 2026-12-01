@@ -10,7 +10,7 @@ import { DataHoraUtc, Uuid } from './base';
 import { AtualizacaoConector, ChaveConectorCriada, PoliticaVersaoConector } from './conector';
 import { ConectorIdentificador } from './hub';
 import { ENTIDADES, Entidade } from './entidades';
-import { ESTADOS_LOTE, LinhaErro, LoteResultado } from './lote';
+import { CodigoErroLinha, ESTADOS_LOTE, LinhaErro, LoteResultado } from './lote';
 import { EstadoPedidoErp } from './pedido';
 
 /** Estados do lote no BKO: os do Hub v1 mais `cancelado` (T-0173). O Conector v1 nunca recebe `cancelado`: lá sai `falhou`. */
@@ -178,6 +178,10 @@ export type RevogarChaveEntrada = z.infer<typeof RevogarChaveEntrada>;
 export const PoliticaVersaoEntrada = PoliticaVersaoConector;
 export type PoliticaVersaoEntrada = z.infer<typeof PoliticaVersaoEntrada>;
 
+/** Causa mais frequente entre as linhas com erro do lote (RF-INT-04): o código e quantas linhas o têm. */
+export const ErroPrincipal = z.object({ codigo: CodigoErroLinha, linhas: z.number().int().positive() });
+export type ErroPrincipal = z.infer<typeof ErroPrincipal>;
+
 export const LoteListagemItem = z.object({
   lote_id: Uuid,
   conector_id: ConectorIdentificador,
@@ -193,6 +197,8 @@ export const LoteListagemItem = z.object({
   inativadas: z.number().int().nonnegative(),
   recebido_em: DataHoraUtc,
   concluido_em: DataHoraUtc.nullable(),
+  /** Só em lote com linha com erro; resposta antiga sem o campo continua válida (sem nova versão). */
+  erro_principal: ErroPrincipal.optional(),
 });
 export type LoteListagemItem = z.infer<typeof LoteListagemItem>;
 

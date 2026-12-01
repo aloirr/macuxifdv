@@ -8,6 +8,9 @@ import {
   menuDaEntidade,
   textoComErro,
   textoLinhas,
+  textoAcaoDaLinha,
+  textoFalhaDaLinha,
+  textoLotes,
   textoUltimaCarga,
 } from './entidades';
 
@@ -116,25 +119,39 @@ describe('Monitor da Integração ERP: uma linha por entidade (RF-INT-04, RN-INT
       lote({ status: 'concluido', recebido_em: '2026-11-15T05:10:00.000Z' }),
     ]);
     expect(sarou?.falhaEm).toBeNull();
-    expect(textoUltimaCarga(sarou!, 'America/Manaus')).toBe('15/11 às 01:10 · 2 lotes');
+    expect(textoUltimaCarga(sarou!, 'America/Manaus')).toBe('15/11 às 01:10');
   });
 
-  it('RF-INT-04: texto da última carga mostra a data uma vez, com a hora da falha e a quantidade de lotes (fuso do tenant)', () => {
+  it('RF-INT-04: Última carga e Lotes são colunas separadas, sem " · " (T-0224, item 5)', () => {
     const tz = 'America/Manaus';
     const [falhou] = agruparPorEntidade([
-      lote({
-        status: 'falhou',
-        recebido_em: '2026-11-15T05:02:00.000Z',
-        concluido_em: '2026-11-15T05:03:00.000Z',
-      }),
+      lote({ status: 'falhou', recebido_em: '2026-11-15T05:02:00.000Z', concluido_em: '2026-11-15T05:03:00.000Z' }),
     ]);
-    expect(textoUltimaCarga(falhou!, tz)).toBe('15/11 às 01:02 · falhou 01:03');
+    expect(textoUltimaCarga(falhou!, tz)).toBe('15/11 às 01:02');
+    expect(textoLotes(falhou!)).toBe('1');
     const [varios] = agruparPorEntidade([
       lote({ recebido_em: '2026-11-15T05:02:00.000Z' }),
       lote({ recebido_em: '2026-11-15T05:00:00.000Z' }),
       lote({ recebido_em: '2026-11-15T04:00:00.000Z' }),
     ]);
-    expect(textoUltimaCarga(varios!, tz)).toBe('15/11 às 01:02 · 3 lotes');
+    expect(textoUltimaCarga(varios!, tz)).toBe('15/11 às 01:02');
+    expect(textoLotes(varios!)).toBe('3');
+  });
+
+  it('RF-INT-04: Falha e Ação sugerida saem do erro principal do lote com falha; sem falha as células ficam vazias', () => {
+    const [falhou] = agruparPorEntidade([
+      lote({ status: 'falhou', com_erro: 12, erro_principal: { codigo: 'campo_obrigatorio', linhas: 12 } }),
+    ]);
+    expect(falhou?.erroPrincipal).toEqual({ codigo: 'campo_obrigatorio', linhas: 12 });
+    expect(textoFalhaDaLinha(falhou!)).toBe('12 linhas sem campo obrigatório');
+    expect(textoAcaoDaLinha(falhou!)).toBe('Preencher o campo no ERP e reenviar a carga.');
+    expect(textoAcaoDaLinha(falhou!)).not.toBe(textoFalhaDaLinha(falhou!));
+    const [semDetalhe] = agruparPorEntidade([lote({ status: 'falhou' })]);
+    expect(textoFalhaDaLinha(semDetalhe!)).toBe('Lote não concluído');
+    expect(textoAcaoDaLinha(semDetalhe!)).toMatch(/log/);
+    const [emDia] = agruparPorEntidade([lote({})]);
+    expect(textoFalhaDaLinha(emDia!)).toBe('');
+    expect(textoAcaoDaLinha(emDia!)).toBe('');
   });
 
   it('RF-INT-04: cabeçalho traz conector, versão e a última carga recebida; sem lotes, não inventa nada', () => {

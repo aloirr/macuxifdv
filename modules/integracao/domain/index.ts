@@ -6,6 +6,7 @@ export * from './cancelamento';
 export * from './parametros';
 export * from './envelope';
 export * from './erros';
+export * from './erro-principal';
 export * from './idempotencia';
 export { sha256Hex } from '@macuxi/platform-sdk/sha256';
 export * from './ordem';

@@ -4,8 +4,13 @@ import { rotaMonitor, rotaMonitorDetalhes } from './bko-monitor';
 
 /** Banco falso: responde só às consultas da fila de pedidos; o resto volta vazio. */
 function montarCtx() {
+  const L1 = '00000000-0000-4000-8000-000000000001';
+  const L2 = '00000000-0000-4000-8000-000000000002';
+  const lote = (id: string, com_erro: number) => ({ lote_id: id, conector_id: 'erp-matriz', entidade: 'cliente', modo: 'delta', status: 'falhou', recebidas: 10, com_erro, novas: 0, atualizadas: 0, inalteradas: 0, obsoletas: 0, inativadas: 0, recebido_em: new Date('2026-11-15T05:00:00Z'), concluido_em: null });
   const db = {
     query: async (sql: string) => {
+      if (/from integracao.lote_linha_erro/.test(sql)) return { rows: [{ lote_id: L1, codigo: 'campo_obrigatorio', linhas: 2 }, { lote_id: L1, codigo: 'tipo_invalido', linhas: 5 }] };
+      if (/row_number\(\)/.test(sql)) return { rows: [lote(L1, 7), lote(L2, 0)] };
       if (/group by estado/.test(sql)) return { rows: [{ estado: 'pendente', n: 4 }, { estado: 'enviado', n: 2 }, { estado: 'rejeitado_erp', n: 1 }, { estado: 'integrado', n: 50 }] };
       if (/versao_conector from integracao.conector/.test(sql)) return { rows: [{ conector_id: 'erp-matriz', versao_conector: '1.4.2' }] };
       if (/as presos/.test(sql)) return { rows: [{ presos: 3, retidos: 5, parados_desde: new Date('2026-11-14T13:05:00Z') }] };
@@ -41,6 +46,15 @@ describe('GET /integracao/monitor: resumo_pedidos (T-0173)', () => {
   it('RF-INT-04: o monitor traz a versão instalada de cada Conector para o cabeçalho da tela', async () => {
     const r = (await rotaMonitor.executar(montarCtx() as never)) as MonitorResumo;
     expect(r.conectores).toEqual([{ conector_id: 'erp-matriz', versao_conector: '1.4.2' }]);
+  });
+});
+
+describe('GET /integracao/monitor: erro principal do lote (T-0224, RF-INT-04)', () => {
+  it('RF-INT-04: o lote com erro traz o código mais frequente e a quantidade de linhas; o lote sem erro não traz o campo', async () => {
+    const r = (await rotaMonitor.executar(montarCtx() as never)) as MonitorResumo;
+    expect(r.lotes_recentes[0]?.erro_principal).toEqual({ codigo: 'tipo_invalido', linhas: 5 });
+    expect(r.lotes_recentes[1]).not.toHaveProperty('erro_principal');
+    expect(MonitorResumo.safeParse(r).success).toBe(true);
   });
 });
 
