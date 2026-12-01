@@ -8,15 +8,16 @@ import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import {
   Badge,
-  Button,
+  ConfirmarExclusao,
   ErrorBlock,
   FilterBar,
   formatDateTimeFull,
+  ListaCadastro,
   LoadingBlock,
   mensagemParaTela,
   Notice,
-  PageHeader,
   Panel,
+  RodapeCadastro,
   SelectField,
   td,
   tdNum,
@@ -24,6 +25,10 @@ import {
   thNum,
   TableScroll,
   rotuloDoPerfil,
+  textoDeSalvo,
+  useToast,
+  type AcaoDoMenu,
+  type ColunaDaTabela,
 } from '@macuxi/ui/web';
 import {
   EquipeListaRespostaSchema,
@@ -33,10 +38,14 @@ import {
   type PlanoRvPut,
 } from '../../../contracts';
 import {
+  acoesDoPlano,
   avisoDoPrimeiroPlanoNoPassado,
+  buscarPlanos,
   csvDeRv,
   formDoPlano,
+  formDuplicado,
   formNovo,
+  seloDoPlano,
   ROTULO_INDICADOR_RV,
   textoDaMeta,
   textoDaSituacao,
@@ -52,13 +61,15 @@ import { PlanoRvEditor } from './plano-rv-editor';
 const CAMPO =
   'h-[38px] rounded-[10px] border border-field bg-surface px-2.5 text-[15px] font-medium text-ink';
 const CHAVE_PLANOS = ['core', 'plano-rv'] as const;
-const TEXTO_DESCARTAR = 'Há alterações não salvas neste plano. Sair e descartar?';
+const TEXTO_DESCARTAR = 'Descartar as alterações?';
 
 type Edicao =
-  | { tipo: 'novo'; id: string; inicial: ReturnType<typeof formNovo>; origem?: string }
+  | { tipo: 'novo'; id: string; inicial: ReturnType<typeof formNovo>; duplicado?: boolean }
   | { tipo: 'editar'; plano: PlanoRvDto }
   | { tipo: 'ver'; plano: PlanoRvDto }
   | null;
+
+type AcaoDaLinha = 'editar' | 'ver' | 'duplicar' | 'excluir';
 
 /** DELETE repetido (duplo clique, outra aba): o plano já não existe, o resultado é o mesmo da exclusão. */
 function erroJaExcluido(e: unknown): boolean {
@@ -66,112 +77,47 @@ function erroJaExcluido(e: unknown): boolean {
   return status === 404;
 }
 
-function ListaDePlanos({
-  planos,
-  vigenteId,
-  podeEditar,
-  bloqueada,
-  fuso,
-  aoEscolher,
-}: {
-  planos: PlanoRvDto[];
-  vigenteId: string | null;
-  podeEditar: boolean;
-  bloqueada: boolean;
-  fuso: string;
-  aoEscolher: (a: { acao: 'editar' | 'ver' | 'copiar' | 'excluir'; plano: PlanoRvDto }) => void;
-}) {
-  return (
-    <TableScroll minWidth={820}>
-      <table className="w-full border-collapse text-[13px]" data-testid="plano-rv.lista">
-        <thead>
-          <tr>
-            <th className={th}>Vigência a partir de</th>
-            <th className={th}>Plano</th>
-            <th className={th}>Vale para</th>
-            <th className={thNum}>Valor com 100%</th>
-            <th className={th}>Indicadores</th>
-            <th className={th}>Última edição</th>
-            <th className={th}>Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {planos.map((p) => (
-            <tr key={p.id} data-testid={`plano-rv.plano.${p.id}`}>
-              <td className={td}>
-                {textoDoMes(p.vigencia_inicio)} {p.id === vigenteId && <Badge tone="success">Vigente</Badge>}
-              </td>
-              <td className={td}>{p.nome}</td>
-              <td className={td}>{p.perfis.map((x) => rotuloDoPerfil(x)).join(', ')}</td>
-              <td className={tdNum}>{formatBRL(p.valor_maximo_cents)}</td>
-              <td className={td}>
-                {p.regras
-                  .map(
-                    (r) =>
-                      `${ROTULO_INDICADOR_RV[r.indicador]}${r.gatilho ? ' (gatilho)' : ` ${r.peso_pct}%`}`,
-                  )
-                  .join(' · ')}
-              </td>
-              <td className={td}>
-                {p.atualizado_por_nome ?? '—'}
-                {p.updated_at && (
-                  <span className="block text-[12px] text-ink-2">
-                    {formatDateTimeFull(p.updated_at, fuso)}
-                  </span>
-                )}
-              </td>
-              <td className={td}>
-                <div className="flex flex-wrap gap-2">
-                  {podeEditar && p.editavel ? (
-                    <>
-                      <Button
-                        disabled={bloqueada}
-                        onClick={() => aoEscolher({ acao: 'editar', plano: p })}
-                        style={{ minHeight: 44 }}
-                        aria-label={`Editar o plano ${p.nome} de ${textoDoMes(p.vigencia_inicio)}`}
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        disabled={bloqueada}
-                        onClick={() => aoEscolher({ acao: 'excluir', plano: p })}
-                        style={{ minHeight: 44 }}
-                        aria-label={`Excluir o plano ${p.nome} de ${textoDoMes(p.vigencia_inicio)}`}
-                      >
-                        Excluir
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      disabled={bloqueada}
-                      onClick={() => aoEscolher({ acao: 'ver', plano: p })}
-                      style={{ minHeight: 44 }}
-                      aria-label={`Ver o plano ${p.nome} de ${textoDoMes(p.vigencia_inicio)}`}
-                    >
-                      Ver
-                    </Button>
-                  )}
-                  {podeEditar && (
-                    <Button
-                      disabled={bloqueada}
-                      onClick={() => aoEscolher({ acao: 'copiar', plano: p })}
-                      style={{ minHeight: 44 }}
-                      aria-label={`Criar versão nova a partir do plano ${p.nome} de ${textoDoMes(p.vigencia_inicio)}`}
-                    >
-                      Nova versão
-                    </Button>
-                  )}
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableScroll>
-  );
+function colunasDosPlanos(vigenteId: string | null, mesAberto: string, fuso: string): ColunaDaTabela<PlanoRvDto>[] {
+  return [
+    {
+      id: 'nome',
+      titulo: 'Plano',
+      texto: (p) => p.nome,
+      celula: (p) => {
+        const selo = seloDoPlano(p.vigencia_inicio, p.id === vigenteId, mesAberto);
+        return (
+          <>
+            {p.nome} {selo && <Badge tone={selo === 'Agendado' ? 'pending' : 'neutral'}>{selo}</Badge>}
+          </>
+        );
+      },
+    },
+    { id: 'vigencia', titulo: 'Vigência a partir de', prioridade: 2, celula: (p) => textoDoMes(p.vigencia_inicio), texto: (p) => textoDoMes(p.vigencia_inicio) },
+    { id: 'perfis', titulo: 'Vale para', prioridade: 2, celula: (p) => p.perfis.map((x) => rotuloDoPerfil(x)).join(', ') },
+    { id: 'valor', titulo: 'Valor com 100%', prioridade: 2, numero: true, celula: (p) => formatBRL(p.valor_maximo_cents) },
+    {
+      id: 'indicadores',
+      titulo: 'Indicadores',
+      prioridade: 3,
+      celula: (p) =>
+        p.regras.map((r) => `${ROTULO_INDICADOR_RV[r.indicador]}${r.gatilho ? ' (gatilho)' : ` ${r.peso_pct}%`}`).join(' · '),
+    },
+    {
+      id: 'edicao',
+      titulo: 'Última edição',
+      prioridade: 3,
+      celula: (p) => (
+        <>
+          {p.atualizado_por_nome ?? '—'}
+          {p.updated_at && <span className="block text-[12px] text-ink-2">{formatDateTimeFull(p.updated_at, fuso)}</span>}
+        </>
+      ),
+    },
+  ];
 }
 
-function PainelDeRv() {
+/** Filtros do mês, da equipe e da pessoa na URL e a RV do recorte (o painel mostra; o rodapé da página exporta). */
+function useRvDoMes() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -203,6 +149,12 @@ function PainelDeRv() {
         }),
       ),
   });
+  return { mes, equipe, vendedor, set, rv, params };
+}
+
+function PainelDeRv({ filtros }: { filtros: ReturnType<typeof useRvDoMes> }) {
+  const hoje = useHojeDoTenant();
+  const { mes, equipe, vendedor, set, rv } = filtros;
   const equipes = useQuery({
     queryKey: ['core', 'equipes'],
     queryFn: async () => EquipeListaRespostaSchema.parse(await api('/core/equipes')).itens,
@@ -215,20 +167,7 @@ function PainelDeRv() {
   const total = (d?.pessoas ?? []).reduce((s, p) => s + p.rv_cents, 0);
 
   return (
-    <Panel
-      title="RV por pessoa"
-      aside={
-        <Button
-          onClick={() =>
-            d && downloadBlob(new Blob([csvDeRv(d)], { type: 'text/csv;charset=utf-8' }), `rv_${mes}.csv`)
-          }
-          disabled={!d || d.pessoas.length === 0}
-          data-testid="plano-rv.exportar-csv"
-        >
-          Exportar CSV
-        </Button>
-      }
-    >
+    <Panel title="RV por pessoa">
       <div className="flex flex-col gap-4" data-testid="plano-rv.rv">
         <FilterBar>
           <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
@@ -366,30 +305,35 @@ function PainelDeRv() {
 }
 
 /**
- * Plano de RV (RN-CORE-29/30; T-0082): cadastro do plano e da vigência (analista e admin editam; supervisor e gerente só veem) e a
- * consulta da RV por vendedor, no recorte do escopo. O cálculo e a validação são do domain; a API repete. Filtros na URL (`mes`,
- * `equipe`, `vendedor`). testIDs: `plano-rv.tela` · `plano-rv.novo` · `plano-rv.lista` · `plano-rv.editor` · `plano-rv.rv`.
+ * Plano de RV (RN-CORE-29/30; T-0082; T-0213): cadastro do plano e da vigência no padrão de cadastro do BKO (lista, janela grande,
+ * rodapé com "Exportar RV por pessoa" e "+ Novo"; analista e admin editam; supervisor e gerente só veem) e a consulta da RV por
+ * vendedor, no recorte do escopo. O cálculo e a validação são do domain; a API repete. Filtros na URL (`mes`, `equipe`,
+ * `vendedor`, `busca`). testIDs: `plano-rv.tela` · `plano-rv.novo` · `plano-rv.lista` · `plano-rv.editor` · `plano-rv.rv`.
  */
 function PlanoRvConteudo() {
   const qc = useQueryClient();
+  const toast = useToast();
   const hoje = useHojeDoTenant();
   const podeEditar = usePode('plano_rv.editar');
   const podeVerRv = usePode('rv.ver');
   const fuso = useMe().data.tenant.timezone;
-  // quem abriu o editor: o foco volta para lá ao fechar ou salvar
+  const filtros = useRvDoMes();
+  // quem abriu a janela: o foco volta para lá ao fechar ou salvar
   const abridor = useRef<HTMLElement | null>(null);
   const voltarFoco = useRef(false);
   const [edicao, setEdicao] = useState<Edicao>(null);
+  const [excluindo, setExcluindo] = useState<PlanoRvDto | null>(null);
   const [sujo, setSujo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<{ tom: 'success' | 'danger'; texto: string } | null>(null);
+  const [falhaAoExcluir, setFalhaAoExcluir] = useState<string | null>(null);
+  const [busca, setBusca] = useState(filtros.params.get('busca') ?? '');
   const planos = useQuery({
     queryKey: CHAVE_PLANOS,
     queryFn: async ({ signal }) => PlanosRvSchema.parse(await api<unknown>('/core/plano-rv', { signal })),
   });
 
-  // depois do commit (botões já montados e liberados): foco volta a quem abriu o editor; se "Novo plano" estava desmontado
-  // ou a linha sumiu (excluir), vai para "Novo plano"
+  // depois do commit (botões já montados e liberados): foco volta a quem abriu a janela; se "+ Novo" estava desmontado
+  // ou a linha sumiu (excluir), vai para "+ Novo"
   useEffect(() => {
     if (edicao !== null || !voltarFoco.current) return;
     voltarFoco.current = false;
@@ -399,7 +343,7 @@ function PlanoRvConteudo() {
     alvo?.focus();
   }, [edicao, planos.dataUpdatedAt]);
 
-  // Editor com alterações não salvas: fechar a aba/atualizar pede confirmação do navegador, e clicar em qualquer link da própria
+  // Janela com alterações não salvas: fechar a aba/atualizar pede confirmação do navegador, e clicar em qualquer link da própria
   // página (menu, voltar) pergunta antes de descartar (a navegação interna do Next não dispara o beforeunload).
   useEffect(() => {
     if (!sujo) return;
@@ -425,6 +369,7 @@ function PlanoRvConteudo() {
 
   const depois = async () => {
     setEdicao(null);
+    setExcluindo(null);
     setErro(null);
     voltarFoco.current = true;
     await qc.invalidateQueries({ queryKey: CHAVE_PLANOS });
@@ -434,7 +379,7 @@ function PlanoRvConteudo() {
     mutationFn: ({ id, corpo }: { id: string; corpo: PlanoRvPut }) =>
       api<unknown>(`/core/plano-rv/${id}`, { method: 'PUT', body: corpo }),
     onSuccess: async () => {
-      setAviso({ tom: 'success', texto: 'Plano salvo. A RV já usa os novos parâmetros.' });
+      toast('success', textoDeSalvo('Plano', 'm'));
       await depois();
     },
     onError: (e) =>
@@ -448,115 +393,155 @@ function PlanoRvConteudo() {
   const excluir = useMutation({
     mutationFn: (id: string) => api<unknown>(`/core/plano-rv/${id}`, { method: 'DELETE' }),
     onSuccess: async () => {
-      setAviso({ tom: 'success', texto: 'Plano excluído.' });
+      toast('success', 'Plano excluído');
       await depois();
     },
     onError: async (e) => {
       if (erroJaExcluido(e)) {
-        setAviso({ tom: 'success', texto: 'Plano excluído.' });
+        toast('success', 'Plano excluído');
         await depois();
         return;
       }
-      setAviso({
-        tom: 'danger',
-        texto: mensagemParaTela(
+      setExcluindo(null);
+      setFalhaAoExcluir(
+        mensagemParaTela(
           textoDoErroRv(errorMessage(e)),
           'Não foi possível excluir o plano. Tente de novo; se continuar, avise o suporte.',
         ),
-      });
+      );
     },
   });
 
-  const escolher = ({
-    acao,
-    plano,
-  }: {
-    acao: 'editar' | 'ver' | 'copiar' | 'excluir';
-    plano: PlanoRvDto;
-  }) => {
+  const abrirNovo = () => {
+    voltarFoco.current = false;
+    abridor.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setErro(null);
-    setAviso(null);
+    setFalhaAoExcluir(null);
+    setEdicao({ tipo: 'novo', id: crypto.randomUUID(), inicial: formNovo(hoje().slice(0, 7)) });
+  };
+  const escolher = (acao: AcaoDaLinha, plano: PlanoRvDto) => {
+    setErro(null);
+    setFalhaAoExcluir(null);
     voltarFoco.current = false;
     abridor.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (acao === 'editar') return setEdicao({ tipo: 'editar', plano });
     if (acao === 'ver') return setEdicao({ tipo: 'ver', plano });
-    if (acao === 'excluir') {
-      if (
-        window.confirm(
-          `Excluir o plano "${plano.nome}" de ${textoDoMes(plano.vigencia_inicio)}? Os meses abertos passam a usar o plano anterior.`,
-        )
-      )
-        excluir.mutate(plano.id);
-      return;
-    }
-    // nova versão: cópia com início no mês aberto (o mês de hoje; nunca reescreve mês fechado, RN-CORE-30)
-    setEdicao({
-      tipo: 'novo',
-      id: crypto.randomUUID(),
-      origem: plano.nome,
-      inicial: { ...formDoPlano(plano), vigencia_inicio: hoje().slice(0, 7) },
-    });
+    if (acao === 'excluir') return setExcluindo(plano);
+    // Duplicar (F5): plano novo, id novo e vigência em branco; a pessoa escolhe o mês (RN-CORE-30)
+    setEdicao({ tipo: 'novo', id: crypto.randomUUID(), duplicado: true, inicial: formDuplicado(plano) });
+  };
+  const acoesDaLinha = (p: PlanoRvDto) => {
+    const a = acoesDoPlano(p, podeEditar);
+    const desligada = excluir.isPending;
+    const rotulos: Record<'duplicar' | 'excluir', string> = { duplicar: 'Duplicar', excluir: 'Excluir' };
+    return {
+      principal: {
+        id: a.principal,
+        rotulo: a.principal === 'editar' ? 'Editar' : 'Ver',
+        aoEscolher: () => escolher(a.principal, p),
+        desligada,
+        testId: `plano-rv.${a.principal}.${p.id}`,
+      } satisfies AcaoDoMenu,
+      extras: a.extras.map(
+        (x): AcaoDoMenu => ({
+          id: x,
+          rotulo: rotulos[x],
+          aoEscolher: () => escolher(x, p),
+          perigo: x === 'excluir',
+          desligada,
+          testId: `plano-rv.${x}.${p.id}`,
+        }),
+      ),
+    };
   };
 
   const d = planos.data;
+  const rvDoMes = filtros.rv.data;
+  const mesAberto = hoje().slice(0, 7);
+  const linhas = buscarPlanos(d?.planos ?? [], busca);
+  const acoesDaPagina: AcaoDoMenu[] = podeVerRv
+    ? [
+        {
+          id: 'exportar-rv',
+          rotulo: 'Exportar RV por pessoa',
+          aoEscolher: () =>
+            rvDoMes &&
+            downloadBlob(new Blob([csvDeRv(rvDoMes)], { type: 'text/csv;charset=utf-8' }), `rv_${filtros.mes}.csv`),
+          desligada: !rvDoMes || rvDoMes.pessoas.length === 0,
+          testId: 'plano-rv.exportar-csv',
+        },
+      ]
+    : [];
   return (
     <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="plano-rv.tela">
-      <PageHeader
-        title="Plano de RV"
-        actions={
-          podeEditar && !edicao ? (
-            <Button
-              variant="primary"
-              onClick={() => {
-                voltarFoco.current = false;
-                abridor.current =
-                  document.activeElement instanceof HTMLElement ? document.activeElement : null;
-                setErro(null);
-                setAviso(null);
-                setEdicao({ tipo: 'novo', id: crypto.randomUUID(), inicial: formNovo(hoje().slice(0, 7)) });
-              }}
-              style={{ minHeight: 44 }}
-              data-testid="plano-rv.novo"
-            >
-              Novo plano
-            </Button>
-          ) : undefined
+      <ListaCadastro<PlanoRvDto>
+        testId="plano-rv.cadastro"
+        titulo="Plano de RV"
+        topo={
+          <>
+            {falhaAoExcluir && (
+              <Notice tone="danger" onClose={() => setFalhaAoExcluir(null)}>
+                {falhaAoExcluir}
+              </Notice>
+            )}
+            {planos.isError && (
+              <ErrorBlock message={errorMessage(planos.error)} onRetry={() => void planos.refetch()} />
+            )}
+          </>
         }
+        busca={{
+          rotulo: 'Buscar plano',
+          valor: busca,
+          aoMudar: (v) => {
+            setBusca(v);
+            filtros.set({ busca: v.trim() || null });
+          },
+        }}
+        tabela={{
+          colunas: colunasDosPlanos(d?.vigente?.id ?? null, mesAberto, fuso),
+          linhas,
+          chave: (p) => p.id,
+          rotulo: 'Planos de RV',
+          testId: 'plano-rv.lista',
+          linhaTestId: (p) => `plano-rv.plano.${p.id}`,
+          acaoPrincipal: (p) => acoesDaLinha(p).principal,
+          acoesExtras: (p) => acoesDaLinha(p).extras,
+          resumo: (p) => `desde ${textoDoMes(p.vigencia_inicio)} · ${formatBRL(p.valor_maximo_cents).replace(/\s/g, '\u00a0')}`,
+        }}
+        vazio="Nenhum plano cadastrado"
+        vazioComFiltro="Nenhum plano com essa busca"
+        filtrado={busca.trim() !== ''}
+        carregando={planos.isPending}
       />
-      {aviso && (
-        <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
-          {aviso.texto}
-        </Notice>
-      )}
-      {planos.isError && (
-        <ErrorBlock message={errorMessage(planos.error)} onRetry={() => void planos.refetch()} />
-      )}
-      {planos.isPending && <LoadingBlock label="Carregando os planos…" />}
+
+      {podeVerRv && <PainelDeRv filtros={filtros} />}
+
+      <RodapeCadastro
+        acoes={acoesDaPagina}
+        novo={podeEditar ? { aoClicar: abrirNovo, testId: 'plano-rv.novo' } : undefined}
+        testId="plano-rv.rodape"
+      />
 
       {edicao && (
         <PlanoRvEditor
           key={edicao.tipo === 'novo' ? edicao.id : edicao.plano.id}
           titulo={
             edicao.tipo === 'novo'
-              ? edicao.origem
-                ? `Nova versão de ${edicao.origem}`
+              ? edicao.duplicado
+                ? 'Duplicar plano'
                 : 'Novo plano'
-              : `${edicao.plano.nome} (vale a partir de ${textoDoMes(edicao.plano.vigencia_inicio)})`
-          }
-          ajudaTitulo={
-            edicao.tipo === 'novo' && edicao.origem
-              ? 'Começa no mês escolhido abaixo. O plano anterior vale até o mês anterior.'
-              : undefined
+              : edicao.tipo === 'editar'
+                ? 'Editar plano'
+                : 'Ver plano'
           }
           motivoLeitura={
-            edicao.tipo === 'ver' ? (edicao.plano.editavel ? 'permissao' : 'fechado') : undefined
+            edicao.tipo === 'ver' ? (podeEditar ? 'fechado' : 'permissao') : undefined
           }
           inicial={edicao.tipo === 'novo' ? edicao.inicial : formDoPlano(edicao.plano)}
           salvando={gravar.isPending}
           erroApi={erro}
           aoMudarSujo={setSujo}
           aoCancelar={() => {
-            if (sujo && !window.confirm(TEXTO_DESCARTAR)) return;
             setEdicao(null);
             setErro(null);
             voltarFoco.current = true;
@@ -570,28 +555,16 @@ function PlanoRvConteudo() {
         />
       )}
 
-      {d && (
-        <Panel title={`Planos e vigência (${d.planos.length})`}>
-          {d.planos.length === 0 ? (
-            <Notice tone="info">
-              {podeEditar
-                ? 'Nenhum plano cadastrado. Use "Novo plano" para definir o primeiro.'
-                : 'Nenhum plano cadastrado ainda. Peça ao analista para cadastrar.'}
-            </Notice>
-          ) : (
-            <ListaDePlanos
-              planos={d.planos}
-              vigenteId={d.vigente?.id ?? null}
-              podeEditar={podeEditar}
-              bloqueada={edicao !== null || excluir.isPending}
-              fuso={fuso}
-              aoEscolher={escolher}
-            />
-          )}
-        </Panel>
-      )}
-
-      {podeVerRv && <PainelDeRv />}
+      <ConfirmarExclusao
+        open={excluindo !== null}
+        acao="Excluir"
+        objeto="o plano"
+        nome={excluindo?.nome ?? ''}
+        aoConfirmar={() => excluindo && excluir.mutate(excluindo.id)}
+        onClose={() => setExcluindo(null)}
+        executando={excluir.isPending}
+        testId="plano-rv.excluir"
+      />
     </div>
   );
 }
