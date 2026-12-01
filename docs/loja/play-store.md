@@ -35,7 +35,7 @@ Para cada app (Macuxi Campo e Macuxi Gestão):
 A chave de **upload** é só para enviar o AAB à loja; o Google reassina com a chave do app.
 1. No seu computador, com o Java instalado, gere uma chave por app (troque `<variante>` por `campo` e depois por `gestao`):
    `keytool -genkeypair -v -keystore upload-<variante>.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`
-   (RSA 4096, como na ADR 0088; anote a senha num cofre de senhas; não mande por chat nem e-mail).
+   (anote a senha num cofre de senhas; não mande por chat nem e-mail).
 2. Converta para base64: `base64 -w0 upload-<variante>.jks > upload-<variante>.b64` (no Windows: `certutil -encode upload-<variante>.jks upload-<variante>.b64` e apague as linhas BEGIN/END).
 3. Em GitHub → `aloirr/macuxifdv` → Settings → Secrets and variables → Actions → **New repository secret**, crie (para `CAMPO` e para `GESTAO`):
    - `ANDROID_UPLOAD_KEYSTORE_BASE64_CAMPO` — conteúdo do `.b64`
