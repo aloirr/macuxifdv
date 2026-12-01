@@ -4,6 +4,7 @@
  * analista/admin = tenant); aqui só se calcula.
  */
 import { localDate } from '@macuxi/comum';
+import { compararPtBr } from '@macuxi/comum/ordem';
 import type { QuizDef } from './atividade';
 import { adesaoDoMes, conclusaoDaTrilha, publicoDaTrilha, type AdesaoDoMes } from './adesao';
 import { arredondar, instanteMs } from './numeros';
