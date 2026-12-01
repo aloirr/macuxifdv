@@ -1,5 +1,5 @@
 /**
- * Visão da tela "Pedidos de exclusão" do BKO (RN-CORE-97; T-0221): funções puras sobre `GET /v1/core/conta/exclusao/pedidos`.
+ * Visão da tela "Pedidos de exclusão" do BKO (RN-CORE-97; T-0221): funções puras sobre `GET /v1/core/conta/exclusao/solicitacoes`.
  * Sem React e sem rede.
  */
 import { BOM_CSV, celulaCsv } from '@macuxi/comum/csv';

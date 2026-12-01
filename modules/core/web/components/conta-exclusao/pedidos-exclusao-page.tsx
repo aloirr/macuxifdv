@@ -34,7 +34,7 @@ function PedidosConteudo() {
 
   const lista = useQuery({
     queryKey: ['core', 'conta-exclusao', situacao],
-    queryFn: async () => ListaPedidosExclusaoRespostaSchema.parse(await api(`/core/conta/exclusao/pedidos?situacao=${situacao}`)).itens,
+    queryFn: async () => ListaPedidosExclusaoRespostaSchema.parse(await api(`/core/conta/exclusao/solicitacoes?situacao=${situacao}`)).itens,
   });
 
   const fechar = () => {
@@ -44,7 +44,7 @@ function PedidosConteudo() {
   };
 
   const decidir = useMutation({
-    mutationFn: async (d: Decisao) => api(`/core/conta/exclusao/pedidos/${d.pedido.id}/${d.acao}`, { method: 'POST', body: d.acao === 'recusar' ? { motivo: motivo.trim() } : {} }),
+    mutationFn: async (d: Decisao) => api(`/core/conta/exclusao/solicitacoes/${d.pedido.id}/${d.acao}`, { method: 'POST', body: d.acao === 'recusar' ? { motivo: motivo.trim() } : {} }),
     onSuccess: async (_r, d) => {
       fechar();
       setAviso(d.acao === 'executar' ? 'Conta excluída.' : 'Pedido recusado.');

@@ -39,12 +39,12 @@ describe('RN-CORE-97: forma das rotas (a ação e a superfície; a licença do c
     expect(r.corpo!.safeParse({ id: P, usuario_id: U }).success).toBe(false);
   });
   it('RN-CORE-97 (c): lista, executar e recusar são do BKO e da ação de decidir', () => {
-    for (const [m, c] of [['GET', 'conta/exclusao/pedidos'], ['POST', 'conta/exclusao/pedidos/:id/executar'], ['POST', 'conta/exclusao/pedidos/:id/recusar']] as const) {
+    for (const [m, c] of [['GET', 'conta/exclusao/solicitacoes'], ['POST', 'conta/exclusao/solicitacoes/:id/executar'], ['POST', 'conta/exclusao/solicitacoes/:id/recusar']] as const) {
       expect(rota(m, c)).toMatchObject({ acao: 'conta_exclusao.decidir', superficie: 'bko' });
     }
   });
   it('RN-CORE-97 (c): a recusa exige motivo de 10 a 500 letras', () => {
-    const r = rota('POST', 'conta/exclusao/pedidos/:id/recusar');
+    const r = rota('POST', 'conta/exclusao/solicitacoes/:id/recusar');
     expect(r.corpo!.safeParse({ motivo: 'curto' }).success).toBe(false);
     expect(r.corpo!.safeParse({ motivo: 'x'.repeat(501) }).success).toBe(false);
     expect(r.corpo!.safeParse({ motivo: 'Há pedido em aberto' }).success).toBe(true);

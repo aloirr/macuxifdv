@@ -168,7 +168,7 @@ export async function anonimizarUsuario(db: ClienteBanco, tx: Pick<TransacaoTena
   await db.query('delete from core.ponto_trajeto where usuario_id = $1', [usuarioId]);
   await db.query('delete from core.deslocamento_dia where usuario_id = $1', [usuarioId]);
   // foto do perfil (linhas e arquivo) e último contato do aparelho
-  await db.query("update plataforma.arquivo set deleted_at = now() where entidade = 'usuario_avatar' and deleted_at is null and entidade_id in (select id from core.usuario_avatar where usuario_id = $1)", [usuarioId]);
+  await db.query("update plataforma.arquivo set deleted_at = now(), descartado_em = now() where entidade = 'usuario_avatar' and deleted_at is null and entidade_id in (select id from core.usuario_avatar where usuario_id = $1)", [usuarioId]);
   await db.query('update core.usuario_avatar set deleted_at = now() where usuario_id = $1 and deleted_at is null', [usuarioId]);
   await db.query('update core.usuario_contato set deleted_at = now() where usuario_id = $1 and deleted_at is null', [usuarioId]);
   await tx.publicar(EVENTO_USUARIO_ANONIMIZADO, { usuario_id: usuarioId, anonimizado_em: agora.toISOString() }, usuarioId);
@@ -227,7 +227,7 @@ export const rotasDeContaExclusao: readonly RotaModulo[] = [
   },
   {
     metodo: 'GET',
-    caminho: 'conta/exclusao/pedidos',
+    caminho: 'conta/exclusao/solicitacoes',
     acao: ACAO_CONTA_EXCLUSAO_DECIDIR,
     superficie: 'bko',
     carteira: 'nao_se_aplica',
@@ -252,7 +252,7 @@ export const rotasDeContaExclusao: readonly RotaModulo[] = [
   },
   {
     metodo: 'POST',
-    caminho: 'conta/exclusao/pedidos/:id/executar',
+    caminho: 'conta/exclusao/solicitacoes/:id/executar',
     acao: ACAO_CONTA_EXCLUSAO_DECIDIR,
     superficie: 'bko',
     carteira: 'nao_se_aplica',
@@ -262,7 +262,7 @@ export const rotasDeContaExclusao: readonly RotaModulo[] = [
   },
   {
     metodo: 'POST',
-    caminho: 'conta/exclusao/pedidos/:id/recusar',
+    caminho: 'conta/exclusao/solicitacoes/:id/recusar',
     acao: ACAO_CONTA_EXCLUSAO_DECIDIR,
     superficie: 'bko',
     carteira: 'nao_se_aplica',

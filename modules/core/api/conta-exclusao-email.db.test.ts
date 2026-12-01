@@ -15,8 +15,8 @@ import { fabricaSql, type FabricaRepositorios } from './repositorio';
 const FAIXA = '0e9d0000';
 const id = idDe(FAIXA);
 const PEDIR = ['POST', 'conta/exclusao'] as const;
-const EXECUTAR = ['POST', 'conta/exclusao/pedidos/:id/executar'] as const;
-const RECUSAR = ['POST', 'conta/exclusao/pedidos/:id/recusar'] as const;
+const EXECUTAR = ['POST', 'conta/exclusao/solicitacoes/:id/executar'] as const;
+const RECUSAR = ['POST', 'conta/exclusao/solicitacoes/:id/recusar'] as const;
 
 describe.skipIf(semBanco())('Core T-0221 × Postgres: e-mails da exclusão da conta, na transação do tenant (RN-CORE-97)', () => {
   const amb = new AmbienteBanco();

@@ -17,9 +17,9 @@ import { provedoresDeContaExclusao, rotasDeContaExclusao } from './conta-exclusa
 const FAIXA = '0e9c0000';
 const id = idDe(FAIXA);
 const PEDIR = ['POST', 'conta/exclusao'] as const;
-const EXECUTAR = ['POST', 'conta/exclusao/pedidos/:id/executar'] as const;
-const RECUSAR = ['POST', 'conta/exclusao/pedidos/:id/recusar'] as const;
-const LISTAR = ['GET', 'conta/exclusao/pedidos'] as const;
+const EXECUTAR = ['POST', 'conta/exclusao/solicitacoes/:id/executar'] as const;
+const RECUSAR = ['POST', 'conta/exclusao/solicitacoes/:id/recusar'] as const;
+const LISTAR = ['GET', 'conta/exclusao/solicitacoes'] as const;
 
 describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida pelo usuário (RN-CORE-97)', () => {
   const amb = new AmbienteBanco();
