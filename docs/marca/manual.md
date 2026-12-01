@@ -183,6 +183,7 @@ Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config
 - **Bloco só com a altura do conteúdo:** nada de cartão, painel ou tela esticados para ocupar espaço.
 - **Campos curtos lado a lado:** até 6 colunas de dados de leitura numa linha, quando a largura deixa.
 - **Campo do tamanho do conteúdo:** CEP, UF, data e código não ocupam a linha inteira.
+  - **Exceção do filtro de data (pedido do Alexandre, 30/11/2026, T-0224 item 3):** abaixo de 640 px, o filtro de data ocupa a linha inteira ("Os filtros de data ocupam a largura toda no celular"). De 640 px para cima vale a largura natural do campo.
 - **Sem faixa meio vazia:** linha com um dado só e o resto em branco junta com a vizinha.
 - **Uma barra de botões por bloco.**
 - **Espaçamento só pelos tokens** de `packages/ui`, sem margem ou altura solta.
