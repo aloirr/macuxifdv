@@ -18,6 +18,12 @@ export function cx(...c: Array<string | false | null | undefined>): string {
  * Cabeçalho da página (revisão do BKO §P1): título à esquerda, ações à direita, na mesma linha. No máximo uma ação
  * principal e uma secundária visíveis; o resto (Exportar CSV, Atualizar) vai no `MenuAcoes` da página.
  */
+/**
+ * Linha de ações do cabeçalho. Acima de 640 px fica inteira à direita do título; no celular (até 640 px) desce para a
+ * linha de baixo quando não cabe e os botões quebram linha, sem passar da borda (T-0224, item 3).
+ */
+export const CLASSE_ACOES_CABECALHO = cx('flex shrink-0 flex-wrap items-center gap-2', 'max-sm:min-w-0 max-sm:max-w-full');
+
 export function PageHeader({
   title,
   subtitle,
@@ -42,7 +48,7 @@ export function PageHeader({
         </div>
         {subtitle && <span className="text-[13px] text-ink-2">{subtitle}</span>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className={CLASSE_ACOES_CABECALHO}>{actions}</div>}
     </div>
   );
 }
