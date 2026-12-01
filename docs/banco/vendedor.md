@@ -509,3 +509,27 @@ aprovação, faturamento e troca de hierarquia não mexem (a nota do ERP copia o
   `updated_at` (nenhum pedido volta ao aparelho). Única leitura entre schemas, e é da migração.
 - **Volta** (`.down.sql`): apaga as 2 colunas e os índices (perde a fotografia). O resto da 0115/0116 está em
   [core.md](core.md) e [plataforma.md](plataforma.md). Teste: `db/testes/hierarquia-superior.db.test.ts`.
+
+## 0122 — composição do total na lista do BKO (`0122_vendedor_pedido_composicao`; T-0224 item 9, desenho docs/desenho/T-0224.md D9.2 e D9.7)
+A lista de pedidos do BKO mostra Vlr. tabela + Financ. − Desc. + Acrésc. = Total (equivalente da RN-PED-10 do ERP). A tabela
+cheia (antes do % do prazo) não estava gravada; a API passa a gravar a composição no recebimento e no orçamento.
+**Aditiva**, sem default e sem backfill (pedidos anteriores ficam nulos; a API deriva do próprio pedido, D9.8).
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| pedido.total_tabela_cheia_cents | bigint null | Vlr. tabela: Σ linhas da tabela cheia (com a faixa, RN-VEN-23) antes do % do prazo, sem frete (RN-VEN-16); >= 0 |
+| pedido.desconto_total_cents | bigint null | Desc. R$: itens abaixo da tabela ajustada + `desconto_valor_cents`; >= 0 |
+| pedido.acrescimo_total_cents | bigint null | Acrésc. R$: itens acima da tabela ajustada + `acrescimo_valor_cents`; >= 0 |
+
+- CHECKs: `pedido_composicao_junta` (as 3 nulas juntas ou preenchidas juntas), `pedido_composicao_nao_negativa` (>= 0) e
+  `pedido_composicao_fecha` (preenchidas: `total_tabela_cents − desconto_total_cents + acrescimo_total_cents = total_cents`).
+- O Financ. R$ **não é gravado**: é `total_tabela_cents − total_tabela_cheia_cents` (com sinal). Com ele, o fechamento do
+  desenho vira o `pedido_composicao_fecha`. Quem muda o `total_cents` de um pedido com a composição gravada regrava as 3 na
+  mesma instrução (senão 23514).
+- Quem grava: a API do Vendedor (`receber.ts` e `orcamentos.ts`, D9.6); o aparelho não manda (RN-VEN-02). Fora do pull e do
+  push do app (sem migração no aparelho), das views do Conector e das `sa_*`. RLS, políticas, grants e índices da tabela não
+  mudam; nenhum índice novo.
+- Drizzle: `pedido.total_tabela_cheia_cents`, `pedido.desconto_total_cents`, `pedido.acrescimo_total_cents` (bigint,
+  `mode: 'number'`, nulos). SQL cru com o `pg` lê bigint como string.
+- **Volta** (`.down.sql`): tira os 3 CHECKs e as 3 colunas (a lista volta a derivar, D9.8). Volte antes o código do Vendedor
+  que lê ou grava as colunas. Teste: `db/testes/pedido-composicao.db.test.ts`.

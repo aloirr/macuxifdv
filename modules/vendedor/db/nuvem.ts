@@ -199,6 +199,16 @@ export const pedido = vendedor.table('pedido', {
   v_icms_st_cents: bigint('v_icms_st_cents', { mode: 'number' }),
   /** Total do IPI do ERP, >= 0 (CHECK); mesma regra do v_icms_st_cents. */
   v_ipi_cents: bigint('v_ipi_cents', { mode: 'number' }),
+  // --- 0122 (T-0224 item 9, desenho D9.2/D9.7): composição do total para a lista do BKO; gravada pela API, fora do pull ---
+  // As 3 nulas juntas (pedido anterior à 0122: a API deriva) ou preenchidas juntas, >= 0, e então
+  // total_tabela_cents − desconto_total_cents + acrescimo_total_cents = total_cents (CHECKs pedido_composicao_*).
+  // O Financ. R$ não é gravado: total_tabela_cents − total_tabela_cheia_cents (com sinal).
+  /** Vlr. tabela: Σ linhas da tabela cheia (com a faixa) ANTES do % do prazo, sem frete. */
+  total_tabela_cheia_cents: bigint('total_tabela_cheia_cents', { mode: 'number' }),
+  /** Desc. R$: itens abaixo da tabela ajustada + desconto do pedido. */
+  desconto_total_cents: bigint('desconto_total_cents', { mode: 'number' }),
+  /** Acrésc. R$: itens acima da tabela ajustada + acréscimo do pedido. */
+  acrescimo_total_cents: bigint('acrescimo_total_cents', { mode: 'number' }),
 });
 
 /**
