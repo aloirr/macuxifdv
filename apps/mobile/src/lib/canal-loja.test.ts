@@ -63,7 +63,7 @@ describe('portão de atualização por canal', () => {
     await t.portao.entrar();
     expect(telaDoPortao(t.portao.estado(), '1.0.40', 'loja')).toMatchObject({
       estado: 'pronto',
-      texto: 'Na Play Store, toque em Atualizar.',
+      texto: null,
       principal: { rotulo: 'Atualizar na Play Store' },
     });
     await t.portao.baixar();
@@ -133,7 +133,11 @@ describe('textos do portão por canal (revisão de UX C1, RD-4005)', () => {
       'Antes de atualizar, envie ou descarte 2 rascunhos. Não desinstale o app.',
     );
     const pronto = telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({}) });
-    expect(pronto).toMatchObject({ texto: 'Na Play Store, toque em Atualizar.', principal: { rotulo: 'Atualizar na Play Store', acao: 'baixar' } });
+    // RD-4005: sem linha 3 no estado de baixar; o botão já diz o que fazer. No `apk` a linha continua.
+    expect(pronto).toMatchObject({ texto: null, principal: { rotulo: 'Atualizar na Play Store', acao: 'baixar' } });
+    expect(T.textoBaixar).toBeNull();
+    expect(telaDaAtualizacao({ ...base, canal: 'loja', contagem: c({}), link: 'erro' })).toMatchObject({ estado: 'erro_link', texto: null });
+    expect(telaDaAtualizacao({ ...base, contagem: c({}) }).texto).toBe(textosDoPortao('apk').textoBaixar);
     const todos = JSON.stringify(Object.values(T).map((v) => (typeof v === 'function' ? [(v as (n: number) => string)(1), (v as (n: number) => string)(2)] : v)));
     expect(todos).not.toMatch(/reinstal|Instale por cima|Baixar a versão/);
   });

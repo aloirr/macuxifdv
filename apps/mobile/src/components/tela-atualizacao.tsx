@@ -77,9 +77,11 @@ export function BlocoAtualizacao({
   const linha = tela.linha;
   return (
     <View style={s.bloco} testID={testID}>
-      <Text style={s.texto} testID={`${testID}-texto`}>
-        {tela.texto}
-      </Text>
+      {tela.texto ? (
+        <Text style={s.texto} testID={`${testID}-texto`}>
+          {tela.texto}
+        </Text>
+      ) : null}
       {linha?.tipo === 'chip' ? (
         <View style={s.linha} accessibilityLiveRegion="polite">
           <ChipEstado tom="aviso" icone={linha.icone} texto={linha.texto} testID={`${testID}-chip`} />
@@ -122,7 +124,7 @@ export function TelaAtualizacaoApp({
 }) {
   const estado = useEstadoPortao(portao);
   // ao abrir, o leitor de tela lê "título. texto" (só na abertura: as mudanças seguintes são anunciadas pela linha de estado)
-  const [anuncio] = useState(() => `${textos().titulo} ${telaDoPortao(estado, versao, canalAtual()).texto}`);
+  const [anuncio] = useState(() => [textos().titulo, telaDoPortao(estado, versao, canalAtual()).texto].filter(Boolean).join(' '));
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(anuncio);
   }, [anuncio]);
