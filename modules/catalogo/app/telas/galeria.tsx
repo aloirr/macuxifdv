@@ -8,7 +8,7 @@ import { useAmbiente } from '@macuxi/platform-sdk/react';
 import { colors, fonte, Icon } from '@macuxi/ui/mobile';
 import { useCallback, useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { indiceDoDeslize, pedidoDoVisor, pilulaDaGaleria, quemCarrega, type FotoDaFicha } from '../lib/galeria';
+import { enderecosParaVisor, indiceDoDeslize, pedidoDoVisor, pilulaDaGaleria, quemCarrega, type FotoDaFicha } from '../lib/galeria';
 import { urlBaixavel } from '../lib/miniatura-resolvedor';
 import { useFotoInteira, useMiniaturaDaMidia } from './miniatura';
 
@@ -41,7 +41,7 @@ export function GaleriaDoProduto({ fotos }: { fotos: readonly FotoDaFicha[] }) {
           return null;
         }
       };
-      const enderecos = await Promise.all(fotos.map(resolver));
+      const enderecos = await enderecosParaVisor(fotos, tocada, resolver);
       const pedido = pedidoDoVisor(enderecos, tocada);
       if (pedido) return void ambiente.abrirFoto?.(pedido);
       const id = fotos[tocada]?.miniatura.arquivo_id; // sem endereço local: o visor resolve e mostra "Sem internet" se for o caso

@@ -125,3 +125,17 @@ export function galeriaAlterada(guardadas: readonly string[], naTela: readonly F
 
 /** Endereço da API sem o `/v1` (o cliente web já o põe): `/v1/arquivos/<id>/miniatura` → `/arquivos/<id>/miniatura`. */
 export const semV1 = (url: string): string => url.replace(/^\/v1(?=\/)/, '');
+
+/**
+ * Foto nova no Salvar (RN-CAT-23): cria a mídia e envia os bytes. Se o envio dos bytes falha depois de criada, apaga a mídia recém-criada
+ * (não fica foto viva sem imagem se a pessoa cancelar) e repassa o erro original; falha ao apagar não esconde o erro do envio.
+ */
+export async function enviarFotoNova(portas: { criar: () => Promise<unknown>; enviarBytes: () => Promise<void>; apagar: () => Promise<unknown> }): Promise<void> {
+  await portas.criar();
+  try {
+    await portas.enviarBytes();
+  } catch (e) {
+    await portas.apagar().catch(() => undefined);
+    throw e;
+  }
+}

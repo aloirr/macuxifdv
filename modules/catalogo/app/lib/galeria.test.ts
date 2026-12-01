@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { galeriaDoPedido } from '@macuxi/platform-sdk';
 import { BYTES_MAX_FOTO_PRODUTO } from '../../contracts';
 import { chaveMiniatura } from './miniatura';
-import { fotosDaLinha, galeriaLocal, indiceDoDeslize, pedidoDoVisor, pilulaDaGaleria, quemCarrega } from './galeria';
+import { enderecosParaVisor, fotosDaLinha, galeriaLocal, indiceDoDeslize, pedidoDoVisor, pilulaDaGaleria, quemCarrega } from './galeria';
 
 const u = (n: number) => `0ca00000-0000-4000-8000-${String(205000 + n).padStart(12, '0')}`;
 const mini = (n: number, versao = `m${n}`) => ({ arquivo_id: u(n), url: `/v1/arquivos/${u(n)}/miniatura`, largura: 320, altura: 240, bytes_max: 30720, versao });
@@ -76,5 +76,19 @@ describe('RN-CAT-23: galeria na ficha do aparelho', () => {
     expect(p.galeria).toEqual({ uris: ['file:///b', 'file:///d'], indice: 1 });
     expect(galeriaDoPedido(p)).not.toBeNull();
     expect(pedidoDoVisor([null, 'file:///b'], 0)).toBeNull();
+  });
+  it('RN-CAT-23: ao tocar, só a foto tocada é baixada; as outras entram na passagem sem baixar (https) ou saem (relativa)', async () => {
+    const fotos = fotosDaLinha(u(9), linha({ fotos: [foto(1), foto(2), foto(3)] }));
+    fotos[1]!.inteira = { ...fotos[1]!.inteira!, url: 'https://cdn.exemplo/2.jpg' };
+    const chamadas: string[] = [];
+    const e = await enderecosParaVisor(fotos, 2, async (f) => {
+      chamadas.push(f.chave);
+      return 'file:///3';
+    });
+    expect(chamadas).toEqual([fotos[2]!.chave]);
+    expect(e).toEqual([null, 'https://cdn.exemplo/2.jpg', 'file:///3']);
+    const p = pedidoDoVisor(e, 2)!;
+    expect(p.galeria).toEqual({ uris: ['https://cdn.exemplo/2.jpg', 'file:///3'], indice: 1 });
+    expect(galeriaDoPedido(p)).not.toBeNull();
   });
 });

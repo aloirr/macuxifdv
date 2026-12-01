@@ -14,6 +14,7 @@ import {
   anuncioDaFoto,
   conferirEscolha,
   controlesDoAmpliar,
+  enviarFotoNova,
   galeriaAlterada,
   indiceAposRemover,
   indiceNoAmpliar,
@@ -48,15 +49,31 @@ async function enviarBytes(arquivoId: string, arquivo: File): Promise<void> {
   if (!res.ok) throw new Error(res.status === 413 ? 'Foto acima de 2 MB' : `Não foi possível enviar a foto (${res.status}).`);
 }
 
-/** Imagem da foto guardada: a API pede o token, então vem como blob (`<img>` não manda cabeçalho). */
+/** Imagem da foto guardada: a API pede o token, então vem como blob (`<img>` não manda cabeçalho). O blob é revogado ao trocar a foto ou desmontar. */
 function useImagemDoServidor(url: string | null) {
-  return useQuery({
-    queryKey: ['catalogo', 'foto-img', url],
-    enabled: url !== null,
-    staleTime: Infinity,
-    gcTime: 5 * 60_000,
-    queryFn: async () => URL.createObjectURL(await (await apiFetch(semV1(url as string))).blob()),
-  }).data;
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (url === null) {
+      setSrc(null);
+      return;
+    }
+    let vivo = true;
+    let blob: string | null = null;
+    void apiFetch(semV1(url))
+      .then((r) => r.blob())
+      .then((b) => {
+        if (!vivo) return;
+        blob = URL.createObjectURL(b);
+        setSrc(blob);
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+      setSrc(null);
+      if (blob) URL.revokeObjectURL(blob);
+    };
+  }, [url]);
+  return src ?? undefined;
 }
 
 interface Item extends FotoDaTela {
@@ -141,8 +158,13 @@ export function SecaoFotos({ produtoId, podeEditar, aoAlterar, ref }: { produtoI
         for (const id of plano.adicionar) {
           const nova = lista.find((f) => f.id === id);
           if (!nova?.arquivo || !nova.arquivoId) continue;
-          await api(`${BASE}/produtos/${produtoId}/fotos`, { method: 'POST', body: { id, arquivo_id: nova.arquivoId } });
-          await enviarBytes(nova.arquivoId, nova.arquivo);
+          const arquivo = nova.arquivo;
+          const arquivoId = nova.arquivoId;
+          await enviarFotoNova({
+            criar: () => api(`${BASE}/produtos/${produtoId}/fotos`, { method: 'POST', body: { id, arquivo_id: arquivoId } }),
+            enviarBytes: () => enviarBytes(arquivoId, arquivo),
+            apagar: () => api(`${BASE}/produtos/${produtoId}/fotos/${id}`, { method: 'DELETE' }),
+          });
         }
         if (plano.ordem) await api(`${BASE}/produtos/${produtoId}/fotos/ordem`, { method: 'PUT', body: { midia_ids: plano.ordem } });
         void qc.invalidateQueries({ queryKey: ['catalogo', 'fotos', produtoId] });
