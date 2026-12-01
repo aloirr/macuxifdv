@@ -83,8 +83,21 @@ describe('shell web sem laranja cru em texto', () => {
     expect(shell).toContain('text-nav-grupo');
     expect(shell).toContain('before:bg-nav-grupo');
     expect(shell).not.toMatch(/accent-light/);
-    expect(shell).toContain('SRC_LOGO_NEGATIVO_GRAFITE');
     expect(shell).not.toContain('Macuxi FDV');
+  });
+
+  it('cabeçalho do BKO (T-0216, CAB-F1): faixa Azul noite, logo A, trilha em faixa-texto (>= 4,5:1) e foco branco', () => {
+    const css = readFileSync(join(RAIZ, 'app/globals.css'), 'utf8').toLowerCase();
+    const faixa = /--color-faixa:\s*(#[0-9a-f]{6})/.exec(css)?.[1] ?? '';
+    const texto = /--color-faixa-texto:\s*(#[0-9a-f]{6})/.exec(css)?.[1] ?? '';
+    expect(contraste(texto, faixa)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste('#ffffff', faixa)).toBeGreaterThanOrEqual(4.5);
+    const cab = fontes.find((x) => x.f.split(sep).join('/') === 'components/cabecalho-bko.tsx')?.texto ?? '';
+    expect(cab).toContain('bg-faixa ');
+    expect(cab).toContain('text-faixa-texto');
+    expect(cab).toContain('SRC_LOGO_NEGATIVO_GRAFITE');
+    expect(cab).toContain('focus-visible:outline-white');
+    expect(cab).not.toContain('Macuxi FDV');
   });
 
   it('borda dos campos (v1.0.25, "1 A"): --color-field #7A8593, contraste >= 3:1 no branco e no Pérola', () => {

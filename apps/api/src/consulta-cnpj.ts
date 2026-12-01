@@ -7,6 +7,10 @@
  *   CNPJ juntos numa chamada só.
  * - Sem dado pessoal em log: nunca o CNPJ, o corpo nem a resposta; só fonte, resultado e duração. Sócios/QSA não saem
  *   da fonte (o mapeamento nem lê esses campos e o contrato é `.strict()`).
+ * - Endereço pelo CEP (MEI e CNPJ recente vêm só com CEP, município e UF): faltando logradouro, bairro, município ou UF, a
+ *   API pesquisa o CEP da própria Receita (BrasilAPI CEP, ViaCEP de reserva, 3 s cada, como a RN-CORE-75) e preenche só o
+ *   que veio vazio, anotando em `pelo_cep` (ADR 0075, item 5). Sem retorno do CEP = só o da Receita, sem erro. O cache
+ *   guarda a resposta já completada. Log: só se completou e quantos campos; nunca o CEP nem o endereço.
  */
 import {
   CODIGOS_CNPJ,
@@ -15,6 +19,7 @@ import {
   ConsultaCnpjRespostaSchema,
   ROTA_PORTAL_CNPJ,
   type AcessoPortalAutenticado,
+  type CampoPeloCep,
   type ConsultaCnpjResposta,
   type FonteCnpjNome,
   type SituacaoCadastral,
@@ -22,6 +27,7 @@ import {
 import { cnpjValido, somenteDigitos } from '@macuxi/comum/documento';
 import { ehUf } from '@macuxi/comum/endereco';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import * as apiDoCore from '@macuxi/core/api';
 import { z } from 'zod';
 import { ErroHttp } from './erros';
 import { criarLimitador, type Limitador } from './limitador';
@@ -187,8 +193,59 @@ export interface TentativaCnpj {
   ms: number;
 }
 
+/** Endereço de um CEP (o `CepEncontrado` do Core); texto vazio = o serviço não sabe. */
+export interface EnderecoDoCep {
+  logradouro: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
+}
+
+/** Os leitores puros do Core (`cepDaBrasilApi`, `cepDoViaCep`): o parser do CEP mora lá, não aqui. */
+export interface LeitoresCep {
+  cepDaBrasilApi(corpo: unknown): EnderecoDoCep | null;
+  cepDoViaCep(corpo: unknown): EnderecoDoCep | null;
+}
+
+/** Prazo de cada serviço de CEP (o mesmo `TEMPO_CEP_MS` da rota de CEP do Core). */
+export const PRAZO_CEP_MS = 3_000;
+
+/** Pesquisa do CEP na rede: BrasilAPI CEP primeiro, ViaCEP de reserva, `prazoMs` cada. Nunca lança: sem retorno = null. */
+export function completarCepPelaRede(leitores: LeitoresCep, buscar: Buscar = fetch, prazoMs = PRAZO_CEP_MS): (cep: string) => Promise<EnderecoDoCep | null> {
+  const um = async (url: string, ler: (corpo: unknown) => EnderecoDoCep | null): Promise<EnderecoDoCep | null> => {
+    const controle = new AbortController();
+    let relogio: ReturnType<typeof setTimeout> | undefined;
+    const prazo = new Promise<null>((ok) => {
+      relogio = setTimeout(() => {
+        controle.abort();
+        ok(null);
+      }, prazoMs);
+    });
+    const pedido = (async () => {
+      const r = await buscar(url, { signal: controle.signal, headers: CABECALHOS });
+      return r.status === 200 ? ler(await r.json()) : null;
+    })().catch(() => null);
+    try {
+      return await Promise.race([pedido, prazo]);
+    } finally {
+      clearTimeout(relogio);
+    }
+  };
+  return async (cep) =>
+    (await um(`https://brasilapi.com.br/api/cep/v1/${cep}`, leitores.cepDaBrasilApi)) ?? (await um(`https://viacep.com.br/ws/${cep}/json/`, leitores.cepDoViaCep));
+}
+
+/**
+ * Os leitores do `@macuxi/core/api`, sem exigir o nome no tipo enquanto o Core não os reexporta (o `domain` não é exportado
+ * pelo pacote; pedido ao modulo-core). Ausentes = a consulta não completa pelo CEP (devolve só o da Receita).
+ */
+function leitoresDoCore(): LeitoresCep | null {
+  const c = apiDoCore as unknown as Partial<LeitoresCep>;
+  return typeof c.cepDaBrasilApi === 'function' && typeof c.cepDoViaCep === 'function' ? { cepDaBrasilApi: c.cepDaBrasilApi, cepDoViaCep: c.cepDoViaCep } : null;
+}
+
 export type ResultadoConsultaCnpj = (
-  | { resultado: 'ok'; dados: ConsultaCnpjResposta }
+  | { resultado: 'ok'; dados: ConsultaCnpjResposta; /** Campos completados pelo CEP; ausente = o CEP nem foi pesquisado. */ cep_completado?: number }
   | { resultado: 'invalido' }
   | { resultado: 'nao_encontrado' }
   | { resultado: 'fora' }
@@ -207,11 +264,38 @@ export interface OpcoesConsultaCnpj {
   ttlNaoEncontradoMs?: number;
   maxCache?: number;
   agora?: () => number;
+  /** Pesquisa do CEP para completar o endereço que a Receita trouxe vazio; ausente = não completa. */
+  completarCep?: (cep: string) => Promise<EnderecoDoCep | null>;
+  /** Teto da pesquisa do CEP inteira, à parte do `prazoMs` das fontes. Padrão: dois serviços de `PRAZO_CEP_MS` + folga. */
+  prazoCepMs?: number;
+}
+
+/** Faltando logradouro, bairro, município ou UF, e com CEP: o CEP pode completar. */
+function faltaEndereco(d: ConsultaCnpjResposta): boolean {
+  return d.cep !== null && (d.endereco.logradouro === null || d.endereco.bairro === null || d.municipio === null || d.uf === null);
+}
+
+/** Preenche só os campos vazios da Receita com o que o CEP trouxe (ADR 0075, item 5) e anota quais em `pelo_cep`. */
+function completarComCep(d: ConsultaCnpjResposta, e: EnderecoDoCep): ConsultaCnpjResposta {
+  const pelo: CampoPeloCep[] = [];
+  const pegar = <T>(atual: T | null, doCep: T | null, campo: CampoPeloCep): T | null => {
+    if (atual !== null || doCep === null) return atual;
+    pelo.push(campo);
+    return doCep;
+  };
+  const logradouro = pegar(d.endereco.logradouro, texto(e.logradouro), 'logradouro');
+  const bairro = pegar(d.endereco.bairro, texto(e.bairro), 'bairro');
+  const municipio = pegar(d.municipio, texto(e.cidade), 'municipio');
+  const ufFinal = pegar(d.uf, uf(e.uf), 'uf');
+  if (pelo.length === 0) return d;
+  const c = ConsultaCnpjRespostaSchema.safeParse({ ...d, endereco: { ...d.endereco, logradouro, bairro }, municipio, uf: ufFinal, pelo_cep: pelo });
+  return c.success ? c.data : d;
 }
 
 /** As duas fontes reais (BrasilAPI e a reserva CNPJá) com o `fetch` global. */
 export function consultaCnpjPadrao(): ConsultaCnpj {
-  return criarConsultaCnpj({ fontes: [fonteBrasilApi(), fonteCnpja()] });
+  const leitores = leitoresDoCore();
+  return criarConsultaCnpj({ fontes: [fonteBrasilApi(), fonteCnpja()], ...(leitores ? { completarCep: completarCepPelaRede(leitores) } : {}) });
 }
 
 export function criarConsultaCnpj(op: OpcoesConsultaCnpj): ConsultaCnpj {
@@ -220,6 +304,7 @@ export function criarConsultaCnpj(op: OpcoesConsultaCnpj): ConsultaCnpj {
   const ttlNaoEncontradoMs = op.ttlNaoEncontradoMs ?? 60 * 60 * 1000;
   const maxCache = op.maxCache ?? 1_000;
   const agora = op.agora ?? Date.now;
+  const prazoCepMs = op.prazoCepMs ?? 2 * PRAZO_CEP_MS + 500;
   const cache = new Map<string, { valor: ConsultaCnpjResposta | 'nao_encontrado'; expira: number }>();
   const emCurso = new Map<string, Promise<ResultadoConsultaCnpj>>();
 
@@ -241,6 +326,18 @@ export function criarConsultaCnpj(op: OpcoesConsultaCnpj): ConsultaCnpj {
     }
   };
 
+  /** Pesquisa o CEP com teto; falha, prazo ou nada = null (sem erro). */
+  const pesquisarCep = async (cep: string): Promise<EnderecoDoCep | null> => {
+    if (!op.completarCep) return null;
+    let relogio: ReturnType<typeof setTimeout> | undefined;
+    const prazo = new Promise<null>((ok) => (relogio = setTimeout(() => ok(null), prazoCepMs)));
+    try {
+      return await Promise.race([op.completarCep(cep).catch(() => null), prazo]);
+    } finally {
+      clearTimeout(relogio);
+    }
+  };
+
   const buscarNasFontes = async (cnpj: string): Promise<ResultadoConsultaCnpj> => {
     const tentativas: TentativaCnpj[] = [];
     let naoEncontrado = false;
@@ -249,8 +346,14 @@ export function criarConsultaCnpj(op: OpcoesConsultaCnpj): ConsultaCnpj {
       const r = await tentar(fonte, cnpj);
       tentativas.push({ fonte: fonte.nome, resultado: typeof r === 'string' ? r : 'ok', ms: Date.now() - t0 });
       if (typeof r !== 'string') {
-        guardar(cnpj, r, ttlMs);
-        return { resultado: 'ok', dados: r, cache: false, tentativas };
+        if (!op.completarCep || !faltaEndereco(r) || r.cep === null) {
+          guardar(cnpj, r, ttlMs);
+          return { resultado: 'ok', dados: r, cache: false, tentativas };
+        }
+        const doCep = await pesquisarCep(r.cep);
+        const dados = doCep ? completarComCep(r, doCep) : r;
+        guardar(cnpj, dados, ttlMs);
+        return { resultado: 'ok', dados, cache: false, tentativas, cep_completado: dados.pelo_cep?.length ?? 0 };
       }
       if (r === 'nao_encontrado') naoEncontrado = true;
     }
@@ -319,7 +422,10 @@ export function registrarRotaConsultaCnpj(app: FastifyInstance, dep: DepsRotaCon
     const t0 = Date.now();
     const r = await dep.consulta.consultar(cnpj);
     req.log.info(
-      { consulta_cnpj: { resultado: r.resultado, cache: r.cache, ms: Date.now() - t0, tentativas: r.tentativas, ...(r.resultado === 'ok' ? { fonte: r.dados.fonte } : {}) } },
+      { consulta_cnpj: { resultado: r.resultado, cache: r.cache, ms: Date.now() - t0, tentativas: r.tentativas, ...(r.resultado === 'ok' ? { fonte: r.dados.fonte } : {}),
+          ...(r.resultado === 'ok' && r.cep_completado !== undefined ? { cep_completado: r.cep_completado > 0, cep_campos: r.cep_completado } : {}),
+        },
+      },
       'consulta de CNPJ',
     );
     if (r.resultado === 'ok') return r.dados;

@@ -38,6 +38,20 @@ describe('consulta de CNPJ (ADR 0048)', () => {
   });
 });
 
+describe('endereço completado pelo CEP (ADR 0075, item 5; RN-CORE-75 para a pesquisa de CEP)', () => {
+  it('pelo_cep é opcional: ausente ou vazio = tudo veio da Receita', () => {
+    expect(ConsultaCnpjRespostaSchema.parse(OK)).not.toHaveProperty('pelo_cep');
+    expect(ConsultaCnpjRespostaSchema.parse({ ...OK, pelo_cep: [] })).toMatchObject({ pelo_cep: [] });
+  });
+
+  it('pelo_cep aceita só logradouro, bairro, município e UF, sem repetir', () => {
+    expect(ConsultaCnpjRespostaSchema.parse({ ...OK, pelo_cep: ['logradouro', 'bairro'] })).toMatchObject({ pelo_cep: ['logradouro', 'bairro'] });
+    expect(ConsultaCnpjRespostaSchema.safeParse({ ...OK, pelo_cep: ['numero'] }).success).toBe(false);
+    expect(ConsultaCnpjRespostaSchema.safeParse({ ...OK, pelo_cep: ['complemento'] }).success).toBe(false);
+    expect(ConsultaCnpjRespostaSchema.safeParse({ ...OK, pelo_cep: ['bairro', 'bairro'] }).success).toBe(false);
+  });
+});
+
 describe('CNPJ inválido não cria empresa (R-20261114-144000, item 3)', () => {
   it('só a situação ATIVA na Receita cria empresa; baixada, suspensa, inapta e nula recusam', () => {
     expect(SITUACOES_CADASTRAIS.filter(situacaoCriaEmpresa)).toEqual(['ativa']);

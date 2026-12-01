@@ -15,7 +15,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@macuxi/comum": "workspace:*"
+    "@macuxi/comum": "workspace:*",
+    "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {
     "expo-router": "~57.0.0",
