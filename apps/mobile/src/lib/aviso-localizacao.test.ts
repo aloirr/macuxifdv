@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  pedirPeloBotao,
   portaoDoAvisoDeLocalizacao,
   precisaDoAvisoDeLocalizacao,
   TEXTOS_AVISO_LOCALIZACAO,
@@ -155,6 +156,50 @@ describe('aviso na abertura (pedirAsQueFaltam com o portão)', () => {
     expect(await c.portao({ id: 'localizacao', acao: 'pedir' }, estados())).toBe(true);
     expect(await c.portao({ id: 'localizacao', acao: 'pedir-tempo-todo' }, estados({ duranteUso: OK }))).toBe(true);
     expect(c.linha).toEqual(['aviso:continuar']);
+  });
+});
+
+describe('botão da tela "Permissões" (pedirPeloBotao): toda janela de localização passa pelo aviso', () => {
+  const botao = (acao: PedidoDePermissao['acao']): PedidoDePermissao => ({ id: 'localizacao', acao });
+  /** Leitura e pedido simulados: a linha do tempo junta leituras, avisos e janelas. */
+  function botaoSimulado(respostas: boolean[], e = estados()) {
+    const c = cenario(e, respostas);
+    const ler = () => {
+      c.linha.push('ler');
+      return Promise.resolve(e);
+    };
+    const pedir = (p: PedidoDePermissao) => {
+      c.linha.push(`${p.id}:${p.acao}`);
+      return Promise.resolve();
+    };
+    return { c, ler, pedir };
+  }
+
+  it('sem leitura guardada (antes da 1ª leitura): lê o aparelho e mostra o aviso antes da janela', async () => {
+    const { c, ler, pedir } = botaoSimulado([true]);
+    expect(await pedirPeloBotao(botao('pedir'), null, ler, c.portao, pedir)).toBe(true);
+    expect(c.linha).toEqual(['ler', 'aviso:continuar', 'localizacao:pedir']);
+  });
+
+  it('passo 2 ("Permitir o tempo todo") pelo botão: aviso antes; "Agora não" não abre a janela', async () => {
+    const e = estados({ duranteUso: OK });
+    const { c, ler, pedir } = botaoSimulado([false], e);
+    expect(await pedirPeloBotao(botao('pedir-tempo-todo'), e, ler, c.portao, pedir)).toBe(false);
+    expect(c.linha).toEqual(['aviso:agora-nao']);
+  });
+
+  it('com leitura guardada e aviso aceito nesta abertura: segue direto para a janela', async () => {
+    const { c, ler, pedir } = botaoSimulado([true]);
+    await pedirPeloBotao(botao('pedir'), estados(), ler, c.portao, pedir);
+    await pedirPeloBotao(botao('pedir-tempo-todo'), estados({ duranteUso: OK }), ler, c.portao, pedir);
+    expect(c.linha).toEqual(['aviso:continuar', 'localizacao:pedir', 'localizacao:pedir-tempo-todo']);
+  });
+
+  it('outras permissões e "Abrir configurações": sem aviso', async () => {
+    const { c, ler, pedir } = botaoSimulado([]);
+    await pedirPeloBotao({ id: 'camera', acao: 'pedir' }, estados(), ler, c.portao, pedir);
+    await pedirPeloBotao(botao('abrir-configuracoes'), estados({ duranteUso: NEGADA }), ler, c.portao, pedir);
+    expect(c.linha).toEqual(['camera:pedir', 'localizacao:abrir-configuracoes']);
   });
 });
 

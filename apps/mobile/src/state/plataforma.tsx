@@ -106,7 +106,7 @@ import {
   type EstadosPermissoes,
   type TelaDePermissoes,
 } from '@/lib/permissoes';
-import { portaoDoAvisoDeLocalizacao } from '@/lib/aviso-localizacao';
+import { pedirPeloBotao, portaoDoAvisoDeLocalizacao } from '@/lib/aviso-localizacao';
 import { observarFalhasDeSync, type FalhaSync } from '@/lib/diagnostico-sync';
 import { efetivosSemServidor } from '@/lib/efetivos-locais';
 import { shellDaVariante, type ComponenteTela } from '@/lib/modulos';
@@ -1558,10 +1558,9 @@ function usePlataformaValor() {
     if (!botao || pedindoPermissao) return;
     setPedindoPermissao(true);
     try {
-      // T-0221: a janela de localização passa antes pelo aviso em destaque; "Agora não" deixa a tela como estava
-      const e = estadosPermissoesRef.current;
-      if (e && !(await antesDoPedido(botao, e))) return;
-      await executarAcaoDePermissao(botao);
+      // T-0221: a janela de localização passa antes pelo aviso em destaque (sempre, mesmo sem leitura); "Agora não" deixa a tela
+      const pediu = await pedirPeloBotao(botao, estadosPermissoesRef.current, lerPermissoes, antesDoPedido, executarAcaoDePermissao);
+      if (!pediu) return;
       const mudou = await lerEGuardarPermissoes().catch(() => true);
       // o diálogo não apareceu (nada mudou): conta o toque; o "Abrir configurações" já é a saída e não conta
       if (!mudou && botao.acao !== 'abrir-configuracoes') setToquesSemEfeito((n) => n + 1);

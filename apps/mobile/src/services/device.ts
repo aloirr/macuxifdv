@@ -54,7 +54,7 @@ export function platformDefaultApiUrl(): string {
 }
 
 /**
- * Posição do momento (foto do promotor, RN-PRO-02): lida UMA vez, nunca rastro. Sem permissão, sem sinal de GPS em 8 s (tenta a
+ * Posição do momento (foto do promotor, RN-PRO-02): lida UMA vez, nunca rastro. Não pede permissão (só lê). Sem permissão, sem sinal de GPS em 8 s (tenta a
  * última posição conhecida) ou no navegador devolve `null` e o registro segue "sem GPS". Sem reserva com a coordenada do
  * cliente (a da fase M saiu, RD-0046): ela esconderia o fora do raio. Chega aos módulos como `ambiente.posicaoAgora()`
  * (services/ambiente.ts); `lida_em` é o instante UTC da leitura (anterior à ação quando vem da última posição conhecida).
@@ -62,7 +62,8 @@ export function platformDefaultApiUrl(): string {
 export async function posicaoAgora(): Promise<PosicaoDoAparelho | null> {
   if (Platform.OS === 'web') return null;
   try {
-    const perm = await Location.requestForegroundPermissionsAsync();
+    // só lê: a janela de localização do Android sai só pelo aviso em destaque (RN-CORE-13, Play), nunca daqui
+    const perm = await Location.getForegroundPermissionsAsync();
     if (perm.status !== 'granted') return null;
     const pos = await Promise.race([
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),

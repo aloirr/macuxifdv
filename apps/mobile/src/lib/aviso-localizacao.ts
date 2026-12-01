@@ -80,3 +80,20 @@ export function portaoDoAvisoDeLocalizacao(f: FonteDoAviso): (p: PedidoDePermiss
     return continuar;
   };
 }
+
+/**
+ * O botão da tela "Permissões" (revisão T-0221, 🟡3): a janela do Android só sai depois do portão, também antes da primeira
+ * leitura do aparelho (sem estado guardado, lê antes). Devolve se o pedido saiu; `false` = "Agora não" (nada foi pedido).
+ */
+export async function pedirPeloBotao(
+  p: PedidoDePermissao,
+  guardado: EstadosPermissoes | null,
+  ler: () => Promise<EstadosPermissoes>,
+  antesDoPedido: (p: PedidoDePermissao, e: EstadosPermissoes) => Promise<boolean>,
+  pedir: (p: PedidoDePermissao) => Promise<void>,
+): Promise<boolean> {
+  const e = guardado ?? (await ler());
+  if (!(await antesDoPedido(p, e))) return false;
+  await pedir(p);
+  return true;
+}
