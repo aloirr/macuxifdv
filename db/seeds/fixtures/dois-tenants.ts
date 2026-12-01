@@ -52,7 +52,9 @@
  *   B aprovada no p1 (desconto, supervisor, decidida pelo admin).
  * - T-0186 (0090): Documentação do cliente (grupos 0x7a–0x7d; DOCUMENTOS_FIXTURE) — por tenant um tipo, um documento do c1, a
  *   permissão do perfil de fábrica "vendedor" no tipo e uma exceção que tira o documento dele (A: Alvará, válido; B: Contrato social).
- * - T-0221 (0120): pedido de exclusão da conta (grupo 0x9e; EXCLUSOES_CONTA_FIXTURE) — A aberto ('pedida', app) da assistente;
+ * - T-0217 (0117): comunicados do sino do BKO (grupos 0x9a–0x9b; COMUNICADOS_FIXTURE) — uma publicação "todas" com uma linha em A
+ *   e uma em B (mesmo publicacao_id, publicado_por = super-admin fictício, sem FK) e o lido do admin de cada tenant.
+ * - T-0221 (0119): pedido de exclusão da conta (grupo 0x9e; EXCLUSOES_CONTA_FIXTURE) — A aberto ('pedida', app) da assistente;
  *   B recusado ('web') do vendedor-B, decidido pelo admin-B com motivo.
  * - T-0087 (0036): convites de 1º acesso (core.usuario_convite, grupo 0x08; CONVITES_FIXTURE): A pendente + revogado do
  *   vendedor-2 e usado do promotor; B pendente do vendedor-B, gerado por um super-admin (id sem FK).
@@ -254,7 +256,12 @@ const G = {
   cliente_fila_erp: 0x83,
   // 0098 (v1.0.30, ADR 0069): histórico das revisões do pré-cadastro (0x84–0x97 são do Promotor)
   cliente_pre_cadastro_tentativa: 0x98,
-  // 0120 (T-0221, RN-CORE-97): pedido de exclusão da conta (0x99–0x9a ficam para os branches da T-0214 e da T-0217)
+  // 0115 (T-0214, RN-CORE-87): histórico da carteira
+  carteira_movimento: 0x99,
+  // 0117 (T-0217, ADR 0084): comunicados do sino do BKO e o lido por usuário
+  comunicado: 0x9a,
+  comunicado_leitura: 0x9b,
+  // 0119 (T-0221, RN-CORE-97): pedido de exclusão da conta
   conta_exclusao_pedido: 0x9e,
 } as const;
 
@@ -794,6 +801,8 @@ export const ORDEM_TABELAS = [
   // 0098 (ADR 0069 item 10): contador do Código FDV do cliente, depois dos clientes (que levam o código informado)
   'core.cliente_codigo_fdv_contador',
   'core.carteira',
+  // 0115 (T-0214): histórico da carteira (FKs compostas -> core.cliente e core.usuario)
+  'core.carteira_movimento',
   'core.dispositivo',
   'core.sessao',
   // 0036 (T-0087): convite de 1º acesso (FK composta -> core.usuario)
@@ -863,7 +872,10 @@ export const ORDEM_TABELAS = [
   'core.documento_excecao',
   // 0098 (v1.0.30, ADR 0069): revisões do pré-cadastro (FKs -> core.cliente e core.usuario)
   'core.cliente_pre_cadastro_tentativa',
-  // 0120 (T-0221): pedido de exclusão da conta (FKs -> core.usuario)
+  // 0117 (T-0217): comunicados do BKO e o lido (FKs -> core.comunicado e core.usuario)
+  'core.comunicado',
+  'core.comunicado_leitura',
+  // 0119 (T-0221): pedido de exclusão da conta (FKs -> core.usuario)
   'core.conta_exclusao_pedido',
   // T-0055 (0014, schema gestor): seeds/fixtures/gestor.ts
   ...ORDEM_GESTOR,
@@ -1093,6 +1105,32 @@ function dadosDocumentos(): Pick<DadosFixture, 'core.documento_tipo' | 'core.doc
   };
 }
 
+/**
+ * 0117 (T-0217, ADR 0084): uma publicação "todas" (mesmo publicacao_id em A e em B; publicado_por = super-admin fictício, a
+ * coluna não tem FK) e o lido do admin de cada tenant (RN-CORE-94). Ids diferentes em A e B por linha.
+ */
+export const COMUNICADOS_FIXTURE = {
+  publicacao: idFixo('5a5a5a5a', 0x9a, 1),
+  superAdmin: idFixo('5a5a5a5a', 0x9a, 2),
+  A: { comunicado: a('comunicado', 1), leitura: a('comunicado_leitura', 1) },
+  B: { comunicado: b('comunicado', 1), leitura: b('comunicado_leitura', 1) },
+} as const;
+function dadosComunicados(): Pick<DadosFixture, 'core.comunicado' | 'core.comunicado_leitura'> {
+  const F = COMUNICADOS_FIXTURE;
+  const comum = { deleted_at: null, external_id: null };
+  const lados = [
+    { f: F.A, t: DOIS_TENANTS.A.tenantId, u: DOIS_TENANTS.A.usuarios.admin },
+    { f: F.B, t: DOIS_TENANTS.B.tenantId, u: DOIS_TENANTS.B.usuarios.admin },
+  ];
+  return {
+    'core.comunicado': lados.map((l) => ({
+      id: l.f.comunicado, tenant_id: l.t, publicacao_id: F.publicacao, para_todas: true, tipo: 'versao', titulo: 'Versão nova do FDV',
+      texto: 'Veja o que mudou.', link: null, publicado_em: DATA_FIXA_ACESSO, publicado_por: F.superAdmin, ...comum,
+    })),
+    'core.comunicado_leitura': lados.map((l) => ({ id: l.f.leitura, tenant_id: l.t, usuario_id: l.u, comunicado_id: l.f.comunicado, lida_em: DATA_FIXA_ACESSO, ...comum })),
+  };
+}
+
 export const MARCAS_FIXTURE = {
   A: { ativa: PROMOTOR_FIXTURE.A.concorrente, inativa: a('marca_concorrente', 1), apagada: a('marca_concorrente', 2) },
   B: { ativa: PROMOTOR_FIXTURE.B.concorrente, inativa: b('marca_concorrente', 1), apagada: b('marca_concorrente', 2) },
@@ -1231,7 +1269,7 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
       { id: A.sobreposicoes.vendedorExternoEscopo, tenant_id: tA, perfil_id: A.perfis.vendedorExterno, chave: 'dados.escopo', concedida: true, nivel: 'proprio', alvos: null, external_id: null },
       { id: B.sobreposicoes.vendedorBalcaoCampo, tenant_id: tB, perfil_id: B.perfis.vendedorBalcao, chave: 'acesso.campo', concedida: false, nivel: null, alvos: null, external_id: null },
     ],
-    // 0105 a 0108 (ADR 0073): os dois tenants derivados em 'legado' (motor novo desligado na v1.0.37; catálogo v2 desde a 0108 e v3 desde a 0121, na mesma linha da v1); o escopo de cada personalizado; o achado do espelho em B
+    // 0105 a 0108 (ADR 0073): os dois tenants derivados em 'legado' (motor novo desligado na v1.0.37; catálogo v2 desde a 0108 e v3 desde a 0120, na mesma linha da v1); o escopo de cada personalizado; o achado do espelho em B
     // (vendedor_balcao ativo sem nenhum acesso.*, sem usuário = aviso) e, em A, um achado já resolvido (acesso.gestao marcado e
     // desmarcado no vendedor_externo pela API antiga, cortado pelo cargo vendedor)
     'plataforma.catalogo_aplicado': [tA, tB].map((t) => ({ id: idCatalogoAplicado(t, 1), tenant_id: t, versao: 3, leitura: 'legado', external_id: null })),
@@ -1328,6 +1366,11 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
       { id: a('carteira', 4), tenant_id: tA, cliente_id: A.clientes.c3, usuario_id: A.usuarios.vendedor1, papel: 'vendedor', inicio: null, fim: null, external_id: null },
       { id: b('carteira', 1), tenant_id: tB, cliente_id: B.clientes.c1, usuario_id: B.usuarios.vendedor, papel: 'vendedor', inicio: null, fim: null, external_id: null },
     ],
+    // 0115 (T-0214, RN-CORE-87): histórico da carteira, uma linha por tenant (o vínculo de c1 ao vendedor pelo BKO)
+    'core.carteira_movimento': [
+      { id: a('carteira_movimento', 1), tenant_id: tA, operacao_id: a('carteira_movimento', 101), operacao: 'vincular', origem: 'bko', cliente_id: A.clientes.c1, usuario_id: A.usuarios.vendedor1, papel: 'vendedor', efeito: 'entrou', ocorrido_em: DATA_FIXA_ACESSO, autor_id: A.usuarios.admin, motivo: null, external_id: null },
+      { id: b('carteira_movimento', 1), tenant_id: tB, operacao_id: b('carteira_movimento', 101), operacao: 'vincular', origem: 'bko', cliente_id: B.clientes.c1, usuario_id: B.usuarios.vendedor, papel: 'vendedor', efeito: 'entrou', ocorrido_em: DATA_FIXA_ACESSO, autor_id: B.usuarios.admin, motivo: null, external_id: null },
+    ],
     'core.dispositivo': [
       { id: A.dispositivos.vendedor1, tenant_id: tA, usuario_id: A.usuarios.vendedor1, nome: 'Aparelho Vendedor Um', plataforma: 'android', ultimo_acesso_em: DATA_FIXA_ACESSO, bloqueado_em: null, external_id: null },
       { id: A.dispositivos.promotorBloqueado, tenant_id: tA, usuario_id: A.usuarios.promotor, nome: 'Aparelho Promotor', plataforma: 'android', ultimo_acesso_em: DATA_FIXA_ACESSO, bloqueado_em: DATA_FIXA_ACESSO, external_id: null },
@@ -1409,6 +1452,7 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
     'core.usuario_filial': dadosUsuarioFilial(),
     ...dadosFotoLote(),
     ...dadosDocumentos(),
+    ...dadosComunicados(),
     'core.cliente_pre_cadastro_tentativa': dadosTentativasPreCadastro(),
     'core.conta_exclusao_pedido': dadosExclusoesConta(),
     'core.usuario_contato': [
@@ -2061,7 +2105,7 @@ function dadosTentativasPreCadastro(): Linha[] {
 }
 
 /**
- * 0120 (T-0221, RN-CORE-97; grupo 0x9e): A com o pedido aberto da assistente (origem app); B com o pedido recusado do vendedor-B
+ * 0119 (T-0221, RN-CORE-97; grupo 0x9e): A com o pedido aberto da assistente (origem app); B com o pedido recusado do vendedor-B
  * (origem web), decidido pelo admin-B.
  */
 export const EXCLUSOES_CONTA_FIXTURE = { A: a('conta_exclusao_pedido', 1), B: b('conta_exclusao_pedido', 1) } as const;
@@ -2277,9 +2321,9 @@ async function temColuna(admin: ClientBase, tabela: string, coluna: string): Pro
   return (r.rowCount ?? 0) > 0;
 }
 
-/** Tabela `core.<tabela>` existe (fixture carregada num banco parado antes da migração que a cria). */
-async function temTabelaCore(admin: ClientBase, tabela: string): Promise<boolean> {
-  const r = await admin.query("select 1 from information_schema.tables where table_schema = 'core' and table_name = $1", [tabela]);
+/** Tabela existe (fixture carregada num banco parado antes da migração que a cria). */
+async function temTabela(admin: ClientBase, tabela: string): Promise<boolean> {
+  const r = await admin.query('select 1 where to_regclass($1) is not null', [tabela]);
   return (r.rowCount ?? 0) > 0;
 }
 
@@ -2311,8 +2355,10 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
     // 0070 (ADR 0047): o catálogo de planos (fora dos tenants) antes da assinatura
     await gravarLinhas(admin, 'plataforma.plano', planosDaFixture());
     for (const tabela of ORDEM_TABELAS) {
-      // 0120 (T-0221): o pedido de exclusão só entra no banco que já tem a tabela (testes que param numa migração anterior)
-      if (tabela === 'core.conta_exclusao_pedido' && !(await temTabelaCore(admin, 'conta_exclusao_pedido'))) continue;
+      // 0117 (T-0217): os comunicados só entram no banco que já tem as tabelas (testes que param numa migração anterior)
+      if ((tabela === 'core.comunicado' || tabela === 'core.comunicado_leitura') && !(await temTabela(admin, tabela))) continue;
+      // 0119 (T-0221): o pedido de exclusão só entra no banco que já tem a tabela (testes que param numa migração anterior)
+      if (tabela === 'core.conta_exclusao_pedido' && !(await temTabela(admin, tabela))) continue;
       let linhas: Linha[] = tabela === 'core.equipe' ? dados[tabela].map((e) => ({ ...e, responsavel_id: null })) : dados[tabela];
       // 0080: o Código FDV vai informado (CODIGOS_FDV_FIXTURE). Sem ele, o gatilho usuario_codigo_fdv_emitir (BEFORE INSERT)
       // emitiria um número a cada recarga, mesmo com a linha caindo no on conflict, e o contador andaria; o código que já está
@@ -2324,6 +2370,8 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
       if (clienteComCodigoFdv) linhas = linhas.map((c) => ({ ...c, codigo_fdv: codigoFdvDoCliente(String(c.id)) }));
       // 0110 (T-0200, RN-CORE-81): cada foto da fixture é a única do item, logo a vigente (cliente_foto_vigente_uk)
       if (tabela === 'core.cliente_foto' && (await temColuna(admin, 'cliente_foto', 'vigente'))) linhas = linhas.map((f) => ({ ...f, vigente: true }));
+      // 0115 (T-0214): banco migrado só até antes da 0115 (testes de migração antiga) não tem o histórico da carteira
+      if (tabela === 'core.carteira_movimento' && !(await temColuna(admin, 'carteira_movimento', 'id'))) continue;
       const preservar =
         tabela === 'core.usuario'
           ? comCodigoFdv ? ['senha_hash', 'codigo_fdv'] : ['senha_hash']

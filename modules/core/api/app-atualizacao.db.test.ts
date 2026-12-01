@@ -58,7 +58,7 @@ describe.skipIf(semBanco())('Core T-0195 × Postgres: aviso de versão nova do a
     const linhas = await puxar(vendedor1, pub);
     expect(linhas).toHaveLength(1);
     const n = NotificacaoSyncSchema.parse(linhas[0]);
-    expect(n).toMatchObject({ usuario_id: vendedor1.id, tipo: 'sistema', subtipo: 'app_versao_nova', titulo: 'Versão 1.0.34 disponível', corpo: 'Instale por cima da versão atual, sem desinstalar o app.', origem_modulo: 'core', prioridade: 'normal', link: null });
+    expect(n).toMatchObject({ usuario_id: vendedor1.id, tipo: 'sistema', subtipo: 'app_versao_nova', titulo: 'Versão 1.0.34 disponível', corpo: 'Atualize sem desinstalar o app.', origem_modulo: 'core', prioridade: 'normal', link: null });
     expect(n.expira_em).not.toBeNull();
     expect(eventos.filter((e) => e.nome === 'core.notificacao.criada@1' && e.payload.usuario_id === vendedor1.id)).toHaveLength(1);
   });

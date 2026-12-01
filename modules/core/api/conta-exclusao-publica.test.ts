@@ -2,7 +2,7 @@
  * Serviço público do pedido de exclusão (RN-CORE-97 a; T-0221): a conferência é a do login. Sem banco: repositórios e senhas em memória,
  * para contar as conferências (tempo constante) e provar que senha vencida e usuário bloqueado não gravam pedido.
  */
-import { ErroHttpModulo, type AcessoBanco, type ClienteBanco } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, type AcessoBanco, type ClienteBanco, type ServicoEmail } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { pedirExclusaoPublica } from './conta-exclusao-publica';
 import type { FabricaRepositorios, UsuarioLogin } from './repositorio';
@@ -36,7 +36,7 @@ const usuario = (o: Partial<UsuarioLogin> = {}): UsuarioLogin =>
   }) as UsuarioLogin;
 
 function montar(o: { tenant?: { id: string; status: string } | null; usuario?: UsuarioLogin | null; recusa?: ErroHttpModulo; criado?: boolean } = {}) {
-  const contagem = { verificar: 0, gastar: 0, registrar: 0, tentativasGravadas: 0 };
+  const contagem = { verificar: 0, gastar: 0, registrar: 0, tentativasGravadas: 0, emailRecebido: undefined as unknown };
   const banco = { comTenant: async (_id: string, fn: (db: ClienteBanco) => Promise<unknown>) => fn({} as ClienteBanco) } as unknown as AcessoBanco;
   const repos = {
     publico: () => ({ tenantPorEmail: async () => (o.tenant === undefined ? { id: TENANT, status: 'ativo' } : o.tenant), tenantParaExibicao: async () => null }),
@@ -49,13 +49,14 @@ function montar(o: { tenant?: { id: string; status: string } | null; usuario?: U
     verificar: async (s: string, phc: string) => (contagem.verificar++, phc === `hash:${s}`),
     gastar: async () => void contagem.gastar++,
   };
-  const registrar = async () => {
+  const registrar = async (_db: unknown, _tx: unknown, entrada: { email?: unknown }) => {
     contagem.registrar++;
+    contagem.emailRecebido = entrada.email;
     if (o.recusa) throw o.recusa;
     return { pedido: { id: ID, situacao: 'pedida' as const, pedida_em: AGORA.toISOString() }, criado: o.criado ?? true };
   };
   const publicador = () => ({ publicar: async () => ({}) }) as never;
-  const pedir = (senha = 'certa') => pedirExclusaoPublica(banco, { id: ID, email: ' Maria@Empresa.com ', senha, agora: AGORA, publicador }, { repos, senhas, registrar });
+  const pedir = (senha = 'certa', email?: ServicoEmail) => pedirExclusaoPublica(banco, { id: ID, email: ' Maria@Empresa.com ', senha, agora: AGORA, publicador, servicoEmail: email }, { repos, senhas, registrar: registrar as never });
   return { pedir, contagem };
 }
 
@@ -64,6 +65,12 @@ describe('RN-CORE-97 (a): pedido pela página pública, com a conferência do lo
     const m = montar();
     expect(await m.pedir()).toEqual({ resultado: 'criado', tenantId: TENANT });
     expect(m.contagem.registrar).toBe(1);
+  });
+  it('RN-CORE-97 (a): a porta de e-mail segue até o serviço do pedido (o "recebida" entra na mesma transação)', async () => {
+    const porta = { disponivel: () => true, enfileirar: async () => 'enfileirado' as const };
+    const m = montar();
+    await m.pedir('certa', porta);
+    expect(m.contagem.emailRecebido).toBe(porta);
   });
   it('RN-CORE-97 (b): pedido já aberto volta como repetido', async () => {
     expect((await montar({ criado: false }).pedir()).resultado).toBe('repetido');
@@ -93,6 +100,11 @@ describe('RN-CORE-97 (a): pedido pela página pública, com a conferência do lo
       expect((await m.pedir()).resultado).toBe('recusado');
       expect(m.contagem.registrar).toBe(0);
     }
+  });
+  it('RN-CORE-97 (a) e RN-CORE-85: usuário sem acesso ao sistema (só cadastro) não grava pedido, como no login', async () => {
+    const m = montar({ usuario: usuario({ acessa_sistema: false }) });
+    expect((await m.pedir()).resultado).toBe('recusado');
+    expect(m.contagem.registrar).toBe(0);
   });
   it('RN-CORE-97 (a): a tentativa não conta para o bloqueio do login', async () => {
     const m = montar();

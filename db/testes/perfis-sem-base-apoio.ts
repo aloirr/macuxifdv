@@ -37,7 +37,7 @@ const fn = (nome: string): Fn | null => (typeof API[nome] === 'function' ? (API[
 /** Versão do catálogo do SDK (E1); 1 enquanto a constante não existe. */
 export const VERSAO_DO_SDK: number = typeof API.CATALOGO_PERMISSOES_VERSAO === 'number' ? (API.CATALOGO_PERMISSOES_VERSAO as number) : 1;
 
-/** Versão mais nova de plataforma.modelo_permissao (0108: catálogo v2; 0121: catálogo v3). */
+/** Versão mais nova de plataforma.modelo_permissao (0108: catálogo v2; 0120: catálogo v3). */
 export const VERSAO_DO_BANCO = 3;
 
 /**
@@ -58,7 +58,7 @@ export function chavesV2DaBase(base: string): Permissoes {
 }
 
 /**
- * Chaves que a v3 (0121, T-0221, RN-CORE-97) trouxe, com os modelos que as têm (as ações do manifesto do Core; conferido em
+ * Chaves que a v3 (0120, T-0221, RN-CORE-97) trouxe, com os modelos que as têm (as ações do manifesto do Core; conferido em
  * catalogo-v3.db.test.ts).
  */
 export const CHAVES_V3: Readonly<Record<string, readonly Perfil[]>> = {

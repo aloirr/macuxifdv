@@ -90,7 +90,7 @@ describe('T-0195: aviso de versão nova no sininho (ADR 0070 §D7, RN-CORE-80)',
     const [[sql, valores]] = inserts(consultas) as [[string, unknown[]]];
     expect(sql).toContain("'sistema'");
     expect(sql).toContain('on conflict (tenant_id, usuario_id, envio_id)');
-    expect(valores.slice(0, 4)).toEqual(['u1', 'app_versao_nova', 'Versão 1.0.34 disponível', 'Instale por cima da versão atual, sem desinstalar o app.']);
+    expect(valores.slice(0, 4)).toEqual(['u1', 'app_versao_nova', 'Versão 1.0.34 disponível', 'Atualize sem desinstalar o app.']);
     expect(valores[5]).toBe('2026-11-25T12:00:00.000Z');
     const outra: unknown[][] = [];
     await rotaAvisoVersaoApp.executar(ctx({ versaoApp }, [], outra) as never);

@@ -226,8 +226,8 @@ arquivos e o `restaurar_limpeza` os devolve por 7 dias, então os bytes deles fi
 - Índice parcial `arquivo_descartado_ix (descartado_em, id) where descartado_em is not null and bytes_removidos_em is null and
   chave_armazenamento is not null`: a fila do expurgo, entre todos os tenants, mais antigos primeiro.
 - Funções do worker (SECURITY DEFINER, `search_path = pg_catalog, plataforma, pg_temp`, EXECUTE só ao `macuxi_worker`; o
-  `macuxi_worker` continua sem grant na tabela). Nesta versão **só** `modulo = 'core'`, `finalidade = 'pdv'` e
-  `entidade = 'cliente_foto'` (os outros arquivos não mudam; outro uso pede ADR, desenho §9):
+  `macuxi_worker` continua sem grant na tabela). Na 0110 **só** `modulo = 'core'`, `finalidade = 'pdv'` e
+  `entidade = 'cliente_foto'` (desde a 0121, também a foto do perfil; outro uso pede ADR, desenho §9):
   - `plataforma.arquivos_descartados(p_limite integer) returns table (id uuid, tenant_id uuid, chave text)`: descartados com
     bytes na guarda, por `(descartado_em, id)`; `p_limite` 1..1000 (fora = 22023).
   - `plataforma.marcar_bytes_removidos(p_ids uuid[]) returns integer`: grava `bytes_removidos_em = now()` nos ids ainda na
@@ -236,6 +236,17 @@ arquivos e o `restaurar_limpeza` os devolve por 7 dias, então os bytes deles fi
 - **Volta**: saem as 2 funções, o índice, `descartado_em` e `bytes_removidos_em` (as datas do descarte e da remoção se
   perdem; os descartados seguem com `deleted_at`). O down da 0110 aborta antes se algum item de foto do cliente tiver mais de uma viva ([core.md](core.md), "0110").
   Teste: `db/testes/foto-pdv.test.ts`.
+
+### 0121 — bytes removidos da foto do perfil do usuário anonimizado (`0121_plataforma_expurgo_avatar`, provisória; T-0221, RN-CORE-97 e)
+A anonimização do Core (`anonimizarUsuario`) descarta o arquivo da foto do perfil (`deleted_at` e `descartado_em`). As 2
+funções do worker da 0110 passam a enxergar, além da foto do cliente, a foto do perfil: `modulo = 'core'` e
+(`finalidade = 'pdv'` e `entidade = 'cliente_foto'`) **ou** (`finalidade = 'avatar'` e `entidade = 'usuario_avatar'`).
+Mesma assinatura e retorno, SECURITY DEFINER, `search_path` e EXECUTE só ao `macuxi_worker`; nenhuma tabela, índice, política
+ou grant muda. A troca de foto do perfil (só `deleted_at`) continua fora da fila.
+- **Volta** (`.down.sql` da 0121): as 2 funções voltam ao corpo da 0110. As fotos do perfil já marcadas com `bytes_removidos_em`
+  ficam marcadas; as descartadas ainda na fila deixam de sair (bytes órfãos na guarda até subir a 0121 de novo). Volte antes o
+  worker que conta com o avatar na fila.
+- Teste: `db/testes/expurgo-avatar.db.test.ts`.
 
 ## Super-admin de plataforma (0035, T-0087, ADR 0029) — fora dos tenants, só por função
 Migração `0035_plataforma_super_admin` (volta: `.down.sql`, APAGA as 4 tabelas com a auditoria e devolve a `provisionar_tenant`
@@ -509,7 +520,7 @@ decifra, envia e **zera a carga**.
 | Coluna | Tipo | Regra |
 |---|---|---|
 | usuario_id | uuid not null | destinatário; FK composta `(tenant_id, usuario_id)` → `core.usuario` |
-| modelo | text not null | `acesso_inicial` ("Seu acesso ao Macuxi") \| `nova_senha` ("Sua nova senha") \| desde a 0121 (T-0221, RN-CORE-97), os da exclusão da conta: `conta_exclusao_recebida` \| `conta_exclusao_recusada` \| `conta_exclusao_executada` |
+| modelo | text not null | `acesso_inicial` ("Seu acesso ao Macuxi") \| `nova_senha` ("Sua nova senha") \| desde a 0120 (T-0221, RN-CORE-97), os da exclusão da conta: `conta_exclusao_recebida` \| `conta_exclusao_recusada` \| `conta_exclusao_executada` |
 | chave_idempotencia | text not null | única por tenant (`email_saida_chave_uk`); `^[A-Za-z0-9_.:+-]{1,200}$` (sem `@` nem espaço: nunca o e-mail). Ex.: `<usuario_id>:<sessao_versao>` |
 | carga | bytea | o texto **cifrado** (AES-256-GCM; `para` + dados do modelo, com a senha). Só no pendente: CHECK `(enviado_em is null and falhou_em is null) = (carga is not null)`; 1 a 16 KiB |
 | tentativas | integer not null default 0 | `>= 0` |
@@ -1624,7 +1635,7 @@ chave, só a chave e o valor). Drizzle: `perfilConcessao`, `modeloPermissao`, `c
 ### Tabelas
 | Tabela | Colunas (além das comuns) | Regras |
 |---|---|---|
-| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 438 (0108); versão 3 = 446 (0121). App só lê as vivas, com contexto de tenant |
+| `modelo_permissao` (sem `tenant_id`) | `versao`, `modelo` (os 7 de `PERFIS`), `cargo`, `chave`, `nivel`, `alvos` | Único `(versao, modelo, chave)`. Versão 1 = 406 linhas, congeladas do SDK (`matrizDeFabrica` dos 8 manifestos = `modelosDePerfil` da E1); versão 2 = 438 (0108), 440 desde a 0118; versão 3 = 448 (0120). App só lê as vivas, com contexto de tenant |
 | `perfil_concessao` | `perfil_id` (FK composta, `on delete cascade`), `chave`, `nivel`, `alvos` | Só o que está marcado; desmarcar = soft delete. Único vivo `(tenant_id, perfil_id, chave)`; índice `perfil_concessao_leitura_ix (tenant_id, perfil_id) include (chave, nivel, alvos)`. `dados.escopo` exige nível de escopo |
 | `catalogo_aplicado` | `versao`, `aplicado_em`, `leitura` (`legado` \| `concessao`) | Único vivo `(tenant_id, versao)`. É a chave da transição: `plataforma.leitura_de_perfis(tenant)` |
 | `perfil_migracao_conflito` | `perfil_id` (FK, `on delete set null (perfil_id)`), `perfil_codigo`, `usuario_id`, `tipo`, `efeito` (`para_tenant` \| `ajustado` \| `aviso`), `chave`, `antes`, `depois`, `resolvido_em` | Sem dado pessoal. Id determinístico `uuid_de_chave('<tenant>:plataforma.perfil_migracao_conflito:<tipo>:<perfil>:<chave ou ->')`. App só lê |
@@ -1684,7 +1695,7 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
 
 ### Catálogo de permissões v2 (0108)
 - `modelo_permissao` versão 2 = `linhasDosModelos(modelosDePerfil(manifestos), 2)` do SDK: as 406 da v1 + 32 linhas de 7 chaves
-  de leitura sem nível e sem alvos (438). `carteira.ver`, `equipe.ver`, `rota.ver` e `visita.ver` (core) nos modelos supervisor,
+  de leitura sem nível e sem alvos (438; 440 desde a 0118). `carteira.ver`, `equipe.ver`, `rota.ver` e `visita.ver` (core) nos modelos supervisor,
   gerente, analista, assistente e admin; `questionario.ver` (pesquisa), `cadastro_trade.ver` e `relatorio_trade.ver` (promotor)
   nos mesmos, menos o assistente. São os perfis das rotas de hoje (`ACOES_DA_TRANSICAO` do SDK): ninguém ganha nem perde acesso.
 - `permissoes_legado_do_perfil` passa a ler a v2 (a chave nova vale pela base, como a rota de hoje); derivação, espelho,
@@ -1699,9 +1710,9 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
 - **Volta** (`.down.sql` da 0108): versão 2 → 1, as concessões das 7 chaves com soft delete (a chave desmarcada pela API nova volta
   a valer pela base: perda documentada), a gêmea na v1, o gatilho do tenant novo da 0107 e a v2 do modelo apagada.
 
-### Catálogo de permissões v3 (0121, provisória; T-0221, RN-CORE-97)
-- `modelo_permissao` versão 3 = `linhasDosModelos(modelosDePerfil(manifestos), 3)` do SDK: as 438 da v2 + 8 linhas de 2 chaves do
-  Core sem nível e sem alvos (446): `conta_exclusao.pedir` nos 7 modelos e `conta_exclusao.decidir` no admin.
+### Catálogo de permissões v3 (0120, provisória; T-0221, RN-CORE-97)
+- `modelo_permissao` versão 3 = `linhasDosModelos(modelosDePerfil(manifestos), 3)` do SDK: as 440 da v2 (0108 e 0118) + 8 linhas de 2 chaves do
+  Core sem nível e sem alvos (448): `conta_exclusao.pedir` nos 7 modelos e `conta_exclusao.decidir` no admin.
 - `permissoes_legado_do_perfil` passa a ler a v3; `aplicar_catalogo_v3(tenant)` → `aplicado` | `ja_aplicado` | `sem_catalogo`
   (sem EXECUTE para ninguém; mesma trava; roda antes a v2): no tenant derivado, em `legado` ou em `concessao`, cada perfil vivo
   ganha as chaves novas de `concessoes_derivadas` (pela base), sem mexer nas outras; depois `catalogo_aplicado.versao` passa de 2
@@ -1709,7 +1720,7 @@ algum `acesso.*`, último admin) fica no domain e na API do Core; no banco, a mi
   versão do código). `ligar_leitura_por_concessao` (0109) passa a aplicar a v3 (tenant novo e tenant parado ligado depois nascem
   na v3). Rodada em todos os tenants. Idempotente.
 - `email_saida_modelo_valido` aceita `conta_exclusao_recebida`, `conta_exclusao_recusada` e `conta_exclusao_executada`.
-- **Volta** (`.down.sql` da 0121): versão 3 → 2, as concessões das 2 chaves com soft delete, a gêmea na v2, `ligar_leitura_por_concessao`
+- **Volta** (`.down.sql` da 0120): versão 3 → 2, as concessões das 2 chaves com soft delete, a gêmea na v2, `ligar_leitura_por_concessao`
   da 0109, `aplicar_catalogo_v3` e a v3 do modelo apagadas; as linhas de `email_saida` dos 3 modelos novos são apagadas e o check
   volta aos 2 (perda documentada). Volte antes o código com `CATALOGO_PERMISSOES_VERSAO = 3`.
 - Teste: `db/testes/catalogo-v3.db.test.ts`.
@@ -1809,3 +1820,54 @@ O portal sai depois de 60 min sem uso; o teto de 8 h continua no `expira_em` (ch
   `alexandre/migracao-sessao-inatividade` com `tests/integracao/banco/conformidade.test.ts` (R-20261115-171000).
 - Volta: o down apaga a `sa_marcar_uso_portal` e volta a `sa_sessao_valida` ao texto da 0077 (que marca uso a cada chamada).
   Teste: `db/testes/sessao-inatividade.db.test.ts`.
+
+## 0115 — licença, último admin e portal sem quem está sem acesso (`0115_core_hierarquia_superior_acesso_carteira`; v1.0.46, T-0214, ADR 0081, RN-CORE-85)
+A coluna `core.usuario.acessa_sistema` e o resto da migração estão em [core.md](core.md) ("0115").
+- `licencas_em_uso`: conta só `ativo and acessa_sistema` (nos 2 caminhos).
+- `usuario_admin_com_gestao`: só quem tem acesso (último admin, RN-CORE-35).
+- `usuario_conferir_acesso` (gatilho recriado com `acessa_sistema`): tirar o acesso do último admin = `23514 tenant_ultimo_admin`.
+- `usuario_entra_no_portal`: recusa quem está sem acesso.
+- Volta: o down volta as 4 funções aos textos da 0109 e da 0046. Teste: `db/testes/hierarquia-superior.db.test.ts`.
+
+## 0116 — Empresa no BKO (`0116_vendedor_pedido_fotografia_e_empresa_no_bko`; v1.0.46, T-0214, ADR 0081 D8) — só funções. Fora do sync
+- `plataforma.dados_da_empresa_atual()` e `plataforma.gravar_dados_da_empresa_atual(p jsonb)`: Empresa › Dados cadastrais no
+  BKO, só do `plataforma.tenant_atual()` (sem contexto = 42501), SECURITY DEFINER, EXECUTE só do `macuxi_app`. Mesmas chaves e
+  validações da `sa_dados_da_empresa`/`sa_gravar_dados_da_empresa` (0102); a gravação devolve também `campos_alterados` (só os
+  nomes) para a auditoria da API. CNPJ, logo e nome fantasia ficam fora.
+- Não muda a lista de funções `sa_*` nem o kit do Conector. Volta: o down apaga as 2 funções. Teste:
+  `db/testes/hierarquia-superior.db.test.ts`.
+
+## Comunicados do sino do BKO (0117, T-0217, ADR 0084) — 4 `sa_*` e 1 interna
+Migração `0117_core_comunicado`; as tabelas `core.comunicado` e `core.comunicado_leitura` estão em [core.md](core.md), "0117".
+Volta: `.down.sql`, que apaga as 5 funções e as 2 tabelas (a auditoria `sa.comunicado.*` fica). Teste:
+`db/testes/t0217-comunicado.db.test.ts`. Lista: `FUNCOES_SA_COMUNICADO` e `INTERNA_COMUNICADO` em `db/testes/funcoes-sa.ts`.
+
+### Funções do portal (SECURITY DEFINER; EXECUTE só ao `macuxi_portal`; mais 4 `sa_*`, 54 no total)
+Todas: `search_path = pg_catalog, plataforma, core, pg_temp`; sessão inválida = 28000; quem não é super-admin = 42501
+(RN-CORE-95). Título, texto, tipo e link fora da regra: o CHECK da tabela recusa (23514). A auditoria nunca leva título, texto
+nem link. `ComunicadoPortal` = `{ id (= publicacao_id), tipo, titulo, texto, link, tenant_alvo_id (nulo = todas), empresas
+(linhas vivas), publicado_em (ISO UTC) }`.
+
+| Função | Retorno e regra | Erros |
+|---|---|---|
+| `sa_listar_comunicados(p_sid uuid) returns jsonb` | `{ itens: ComunicadoPortal[] }`, uma entrada por `publicacao_id` com linha viva, mais nova primeiro. Audita `sa.comunicado.listar` `{ itens }` | 28000, 42501 |
+| `sa_publicar_comunicado(p_sid uuid, p_publicacao_id uuid, p_tipo text, p_titulo text, p_texto text, p_link text, p_tenant_alvo_id uuid) returns jsonb` | `p_tenant_alvo_id` nulo: uma linha em cada empresa ativa (`status = 'ativo'` e não apagada, o critério da `tenants_ativos()`, 0027), `para_todas = true`; preenchido: só nela. Mesmo `publicacao_id` e `publicado_em = now()` em todas; `publicado_por` = o super-admin. Título e texto com `btrim` (texto nulo = `''`). Idempotente: se já há linha do `publicacao_id`, não insere nada (nem na empresa criada depois) e devolve o gravado quando conteúdo e destino são os mesmos. Audita `sa.comunicado.publicar` `{ publicacao_id, tipo, tenant_alvo_id, empresas }` | 28000, 42501, 23505 (mesmo id, outro conteúdo ou destino), 23503 (empresa inexistente ou não ativa), 23514 |
+| `sa_editar_comunicado(p_sid uuid, p_publicacao_id uuid, p_mudancas jsonb) returns jsonb` | em todas as linhas vivas da publicação, só as chaves presentes entre `titulo`, `texto` (`''` esvazia) e `link` (`null` apaga); tipo, destino e hora ficam. Audita `sa.comunicado.editar` `{ publicacao_id, campos }` | 28000, 42501, 22023 (chave fora das 3, objeto vazio, `titulo`/`texto` nulos ou de outro tipo), P0002 (sem linha viva), 23514 |
+| `sa_remover_comunicado(p_sid uuid, p_publicacao_id uuid) returns jsonb` | `deleted_at = now()` nas linhas vivas da publicação (sai do sino de todas as empresas); idempotente. Devolve `{ id, removido: true }`. Audita `sa.comunicado.remover` `{ publicacao_id, linhas }` | 28000, 42501, P0002 (publicação inexistente) |
+
+`plataforma.comunicado_portal_json(uuid)`: interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono) que monta o
+`ComunicadoPortal` dentro das três últimas, como a `marca_da_empresa_json` da 0083.
+
+## 0118 — `carteira.editar` no Supervisor e no Gerente de fábrica (`0118_core_carteira_editar_supervisor_gerente`; v1.0.45, T-0214 H5, RN-CORE-90) — só dados. Fora do sync
+Premissa do gerente-projetos, a confirmar pelo dono do produto (`.coord/tarefas/T-0214.md`). A API já limita a edição da carteira
+ao escopo do Supervisor e do Gerente (RN-CORE-90). A chave já existia: o catálogo segue na versão 2 (o SDK só sobe a versão com
+chave nova, renomeada ou retirada).
+- `modelo_permissao` v2 + 2 linhas (`supervisor` e `gerente`, `carteira.editar` sem nível e sem alvos): 438 → 440 (supervisor 58,
+  gerente 72). A gêmea `permissoes_legado_do_perfil` e a semeadura de tenant novo passam a dar a chave pela base.
+- Tenant em `concessao`: o perfil vivo de **fábrica** (`fabrica = true`, cargo = código) `supervisor` e `gerente` ganha a concessão
+  (id `<tenant>:plataforma.perfil_concessao:<perfil>:carteira.editar`, `external_id = 'migracao:0118'`), só se nunca teve linha
+  dessa chave (viva ou apagada = o cliente já decidiu). Perfil personalizado não muda.
+- Tenant em `legado`: o personalizado vivo de base `supervisor` ou `gerente` sem sobreposição da chave recebe a sobreposição
+  `concedida = false` (`external_id = 'migracao:0118'`; fica como estava) e os de fábrica são reespelhados (`espelhar_perfil`).
+- **Volta** (`.down.sql`): apaga as 2 linhas do modelo e as concessões e sobreposições `migracao:0118`; reespelha os de fábrica do
+  `legado`. Concessão dada pelo cliente depois (outro id) fica. Teste: `db/testes/t0214-carteira-editar.db.test.ts`.

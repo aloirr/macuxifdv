@@ -73,7 +73,7 @@ export function formNovo(vigenciaInicio: string): FormPlano {
 
 export const reaisDoCents = (cents: number): string => (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Plano gravado -> formulário (nova versão parte de uma cópia: troque o mês de início). */
+/** Plano gravado -> formulário (Duplicar parte de uma cópia: `formDuplicado`). */
 export function formDoPlano(p: PlanoRvDto | PlanoRv): FormPlano {
   const base = formNovo(p.vigencia_inicio);
   return {
@@ -93,6 +93,40 @@ export function formDoPlano(p: PlanoRvDto | PlanoRv): FormPlano {
       };
     }),
   };
+}
+
+/** Máximo do nome do plano (o campo da tela e o contrato). */
+const NOME_MAXIMO = 80;
+
+/**
+ * T-0213 F5: Duplicar (antes "Nova versão"). Plano novo, com os campos do original, "Cópia de <nome>" e a vigência em branco:
+ * a pessoa escolhe o mês de início (RN-CORE-30: a API recusa início que reescreveria mês fechado). O id novo nasce no cliente.
+ */
+export function formDuplicado(p: PlanoRvDto | PlanoRv): FormPlano {
+  return { ...formDoPlano(p), nome: `Cópia de ${p.nome}`.slice(0, NOME_MAXIMO), vigencia_inicio: '' };
+}
+
+/** T-0213 F9: selo só na exceção. O vigente fica sem selo; início depois do mês aberto = "Agendado"; já substituído = "Encerrado". */
+export function seloDoPlano(vigenciaInicio: string, vigente: boolean, mesAberto: string): 'Agendado' | 'Encerrado' | null {
+  if (vigente) return null;
+  return vigenciaInicio > mesAberto ? 'Agendado' : 'Encerrado';
+}
+
+/**
+ * Ações da linha (T-0213 F4/F10): plano sem uso (`editavel`) e perfil que altera: Editar, e no menu Duplicar e Excluir; plano em
+ * uso (já valeu para mês fechado, RN-CORE-30): Ver e Duplicar; perfil que só consulta: só Ver.
+ */
+export function acoesDoPlano(p: Pick<PlanoRvDto, 'editavel'>, podeEditar: boolean): { principal: 'editar' | 'ver'; extras: Array<'duplicar' | 'excluir'> } {
+  if (!podeEditar) return { principal: 'ver', extras: [] };
+  return p.editavel ? { principal: 'editar', extras: ['duplicar', 'excluir'] } : { principal: 'ver', extras: ['duplicar'] };
+}
+
+const semAcento = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Busca da lista pelo nome do plano (sem caixa nem acento); texto vazio devolve todos. */
+export function buscarPlanos<T extends { nome: string }>(planos: readonly T[], texto: string): T[] {
+  const q = semAcento(texto);
+  return q ? planos.filter((p) => semAcento(p.nome).includes(q)) : [...planos];
 }
 
 /** O formulário mudou em relação ao que foi aberto? (para pedir confirmação ao sair com o editor aberto). */

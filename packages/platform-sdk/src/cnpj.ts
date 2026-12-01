@@ -55,6 +55,13 @@ export const ConsultaCnpjPedidoSchema = z
   .strict();
 export type ConsultaCnpjPedido = z.output<typeof ConsultaCnpjPedidoSchema>;
 
+/**
+ * Campos do endereço que a Receita não trouxe e vieram da pesquisa do CEP da própria Receita (MEI e CNPJ recente costumam
+ * vir só com o CEP; ADR 0075, item 5). Número e complemento nunca vêm do CEP.
+ */
+export const CAMPOS_PELO_CEP = ['logradouro', 'bairro', 'municipio', 'uf'] as const;
+export type CampoPeloCep = (typeof CAMPOS_PELO_CEP)[number];
+
 const Texto = z.string().min(1).max(500);
 const TextoOuNulo = Texto.nullable();
 
@@ -76,6 +83,11 @@ export const ConsultaCnpjRespostaSchema = z
     telefone: z.string().regex(/^\d{10,11}$/).nullable(),
     email: z.string().max(254).email().nullable(),
     fonte: z.enum(FONTES_CNPJ),
+    /** Os campos completados pelo CEP; ausente ou vazio = tudo veio da Receita. Opcional: cliente antigo ignora. */
+    pelo_cep: z
+      .array(z.enum(CAMPOS_PELO_CEP))
+      .refine((l) => new Set(l).size === l.length, 'campo repetido')
+      .optional(),
   })
   .strict();
 export type ConsultaCnpjResposta = z.output<typeof ConsultaCnpjRespostaSchema>;

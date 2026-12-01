@@ -6,7 +6,7 @@
  * banco fora e falha; nada de e-mail ou senha no log. O Postgres real está em `conta-exclusao-publica.banco.test.ts`.
  */
 import type { DepsPedidoPublico } from '@macuxi/core/api';
-import { ErroHttpModulo, ErroNaoEncontrado, ROTA_CONTA_EXCLUSAO_PUBLICA, type ClienteBanco } from '@macuxi/platform-sdk';
+import { criarServicoEmailMemoria, ErroHttpModulo, ErroNaoEncontrado, ROTA_CONTA_EXCLUSAO_PUBLICA, type ClienteBanco, type ServicoEmail } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { LIMITE_CONTA_EXCLUSAO_EMAIL_HORA, LIMITE_CONTA_EXCLUSAO_IP_HORA, LIMITE_CONTA_EXCLUSAO_IP_MIN, PISO_CONTA_EXCLUSAO_MS } from '../src/conta-exclusao-publica';
@@ -64,6 +64,9 @@ function montar(c: Cenario = {}) {
   const esperas: number[] = [];
   const registrados: Array<{ tenant: string; id: string; usuario_id: string; origem: string }> = [];
   const logs: string[] = [];
+  const email = criarServicoEmailMemoria();
+  /** A porta de e-mail que chegou ao registro do Core em cada pedido (T-0221: o e-mail de recebimento sai na transação). */
+  const portasEmail: Array<ServicoEmail | null | undefined> = [];
   const { banco, tenants } = bancoFalso();
   // o cliente do `comTenant` diz de que tenant é: o repositório e o registro recebem a conexão do tenant do e-mail
   const clientes = new Map<string, ClienteBanco>();
@@ -93,6 +96,7 @@ function montar(c: Cenario = {}) {
       },
     },
     registrar: async (db, _tx, e) => {
+      portasEmail.push(e.email);
       if (c.erroRegistrar) throw c.erroRegistrar;
       registrados.push({ tenant: tenantDoCliente(db), id: e.id, usuario_id: e.usuario_id, origem: e.origem });
       return { pedido: { id: e.id, situacao: 'pedida', pedida_em: new Date(instante).toISOString() }, criado: !c.repetido };
@@ -102,6 +106,7 @@ function montar(c: Cenario = {}) {
     opcoesDeTeste(undefined, {
       ...(c.semBanco ? {} : { banco }),
       relogio: () => new Date(instante),
+      email,
       logger: { level: 'info', stream: { write: (l: string) => void logs.push(l) } },
       contaExclusaoPublica: {
         servico,
@@ -111,7 +116,7 @@ function montar(c: Cenario = {}) {
     }),
   );
   const pedir = (corpo: unknown, ip = '10.0.0.1') => app.inject({ method: 'POST', url: ROTA_CONTA_EXCLUSAO_PUBLICA, payload: corpo as object, remoteAddress: ip });
-  return { app, pedir, conferencias, esperas, registrados, tenants, logs, avancar: (ms: number) => void (instante += ms) };
+  return { app, pedir, conferencias, esperas, registrados, tenants, logs, email, portasEmail, avancar: (ms: number) => void (instante += ms) };
 }
 
 const corpo = (email: string, senha: string, id = PEDIDO) => ({ id, email, senha });
@@ -138,6 +143,14 @@ describe('POST /v1/publico/conta/exclusao: 202 {} sempre, no mesmo tempo (RN-COR
     expect(t.conferencias).toHaveLength(2);
     expect(t.esperas).toEqual([PISO_CONTA_EXCLUSAO_MS - 80]);
     expect(t.registrados).toEqual([]);
+    expect(t.portasEmail).toEqual([]);
+  });
+
+  it('senha certa: o registro do Core recebe a porta de e-mail do app (o recebimento sai na transação do pedido)', async () => {
+    const t = montar();
+    expect((await t.pedir(corpo('ana@a.exemplo', 'Senha#Certa1'))).statusCode).toBe(202);
+    expect(t.portasEmail).toHaveLength(1);
+    expect(t.portasEmail[0]).toBe(t.email);
   });
 
   it('senha certa: pedido pelo serviço do Core no tenant do e-mail, origem web e o UUID da página; mesma resposta e o mesmo piso', async () => {

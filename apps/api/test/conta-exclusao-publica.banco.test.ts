@@ -1,14 +1,15 @@
 /**
  * POST /v1/publico/conta/exclusao × Postgres real (T-0221, RN-CORE-97 a; fixture dois-tenants, RLS): a empresa vem do e-mail
  * (`plataforma.tenant_por_email`), a senha é conferida no tenant (argon2id real), o pedido é gravado pelo serviço do Core com a
- * origem `web` e o UUID da página, e `core.usuario.exclusao_pedida@1` sai na mesma transação, sem e-mail. Senha errada não grava
+ * origem `web` e o UUID da página, e `core.usuario.exclusao_pedida@1` sai na mesma transação, sem e-mail no evento; o e-mail
+ * `conta_exclusao_recebida` é enfileirado (porta em memória) só quando o pedido é criado. Senha errada não grava
  * nem conta tentativa para o bloqueio do login; senha certa vencida e usuário bloqueado não gravam; o mesmo `id` não cria outro pedido nem outro evento; cada e-mail grava só no próprio
  * tenant. Usuários descartáveis (faixa `0e9d0000`). Pula sem Postgres; com MACUXI_PG_EXIGIR=1 falha.
  */
 import { hashSenha } from '@macuxi/db';
 import { DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
-import { ROTA_CONTA_EXCLUSAO_PUBLICA } from '@macuxi/platform-sdk';
+import { criarServicoEmailMemoria, ROTA_CONTA_EXCLUSAO_PUBLICA } from '@macuxi/platform-sdk';
 import Fastify, { type FastifyInstance } from 'fastify';
 import pg from 'pg';
 import type { ZodTypeAny } from 'zod';
@@ -29,6 +30,8 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
   let pool: pg.Pool;
   let app: FastifyInstance;
   let ip = 0;
+  const email = criarServicoEmailMemoria();
+  const recebidos = (n: number) => email.enviadosContaExclusao.filter((m) => m.usuario_id === id(n));
   const emailDe = (n: number) => `exclusao.publica.${n}@t0221.exemplo`;
 
   const limpar = async () => {
@@ -63,6 +66,7 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
       manifestos: MODULOS_API.map((m) => m.manifesto),
       validar: (schema: ZodTypeAny, valor: unknown) => schema.parse(valor),
       relogio: () => new Date(),
+      email,
       pisoMs: 0,
     });
   });
@@ -81,6 +85,7 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     expect(ev[0]!.tenant_id).toBe(A);
     expect(ev[0]!.payload).toMatchObject({ pedido_id: id(101), usuario_id: id(1), origem: 'web' });
     expect(JSON.stringify(ev[0]!.payload)).not.toContain('@');
+    expect(recebidos(1).map((m) => m.modelo)).toEqual(['conta_exclusao_recebida']);
   });
 
   it('idempotente: o mesmo id (e outro id com o pedido aberto) responde 202 sem outro pedido nem outro evento', async () => {
@@ -88,6 +93,7 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     expect((await pedir(emailDe(1), SENHA, id(102))).statusCode).toBe(202);
     expect((await pedidos(id(1))).map((p) => p.id)).toEqual([id(101)]);
     expect(await eventos(id(1))).toHaveLength(1);
+    expect(recebidos(1)).toHaveLength(1);
   });
 
   it('senha errada e e-mail inexistente: 202 igual, nada gravado e nenhuma tentativa contada para o login', async () => {
@@ -96,6 +102,7 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     expect(await pedidos(id(2))).toEqual([]);
     const u = (await admin.query<{ tentativas_falhas: number; bloqueio_ate: Date | null }>('select tentativas_falhas, bloqueio_ate from core.usuario where id = $1', [id(2)])).rows[0]!;
     expect(u).toEqual({ tentativas_falhas: 0, bloqueio_ate: null });
+    expect(recebidos(2)).toEqual([]);
   });
 
   it('multi-tenant: o e-mail da empresa B grava em B; o id já usado em A não vaza nem sobrescreve', async () => {
@@ -105,6 +112,7 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     expect((await pedir(emailDe(3), SENHA, id(101))).statusCode).toBe(202);
     expect(await pedidos(id(1))).toEqual([{ id: id(101), tenant_id: A, origem: 'web', situacao: 'pedida' }]);
     expect((await eventos(id(3))).map((e) => e.tenant_id)).toEqual([B]);
+    expect(recebidos(3)).toHaveLength(1);
   });
 
   it('senha certa, mas vencida, e usuário bloqueado: 202 igual e nada gravado (nem pedido nem evento)', async () => {
@@ -114,5 +122,6 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     expect(await pedidos(id(5))).toEqual([]);
     expect(await eventos(id(4))).toEqual([]);
     expect(await eventos(id(5))).toEqual([]);
+    expect([...recebidos(4), ...recebidos(5)]).toEqual([]);
   });
 });

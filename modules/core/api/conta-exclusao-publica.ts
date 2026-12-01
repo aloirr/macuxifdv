@@ -2,13 +2,13 @@
  * Pedido de exclusão da conta pela página pública (RN-CORE-97 a; T-0221, ADR 0088): o serviço único da rota `POST /v1/publico/conta/exclusao`
  * do `apps/api`, que fica só com limite, tempo mínimo, log e `202`. A conferência é a do LOGIN (uma regra, um lugar): a empresa pelo
  * e-mail (`plataforma.tenant_por_email`, ADR 0078), no tenant o usuário do e-mail, DUAS conferências de senha sempre (atual e temporária,
- * com o hash falso quando não existe), `estadoDoLogin` e `avaliarSenhaDoLogin`. Só quem acertou a senha, está ativo, sem bloqueio e
+ * com o hash falso quando não existe), `estadoDoLoginComAcesso` e `avaliarSenhaDoLogin`. Só quem acertou a senha, está ativo, sem bloqueio e
  * sem senha vencida grava o pedido (`registrarPedidoDeExclusao`, origem `web`). A tentativa NÃO conta para o bloqueio do login
  * (senão qualquer um bloquearia a conta de outra pessoa por aqui) e não abre sessão.
  * Não revela o e-mail: sem empresa, senha errada, usuário bloqueado ou recusa da regra voltam como resultado interno, para o log.
  */
-import { ErroHttpModulo, type AcessoBanco, type ClienteBanco, type TransacaoTenant } from '@macuxi/platform-sdk';
-import { avaliarSenhaDoLogin, decidirEntradaPorEmail, estadoDoLogin, normalizarEmail } from '../domain';
+import { ErroHttpModulo, type AcessoBanco, type ClienteBanco, type ServicoEmail, type TransacaoTenant } from '@macuxi/platform-sdk';
+import { avaliarSenhaDoLogin, decidirEntradaPorEmail, estadoDoLoginComAcesso, normalizarEmail } from '../domain';
 import type { ServicoDeSenhas } from './autenticacao';
 import { registrarPedidoDeExclusao } from './conta-exclusao';
 import { fabricaSql, type FabricaRepositorios } from './repositorio';
@@ -23,6 +23,8 @@ export interface EntradaPedidoPublico {
   email: string;
   senha: string;
   agora: Date;
+  /** Porta de e-mail (`ctx.email`): pedido criado enfileira `conta_exclusao_recebida` na mesma transação do tenant. */
+  servicoEmail?: ServicoEmail | null;
   /** Publicador de eventos da transação do tenant (a outbox é da plataforma). */
   publicador(db: ClienteBanco, quem: { tenantId: string; usuarioId: string }): Pick<TransacaoTenant, 'publicar'>;
 }
@@ -70,10 +72,10 @@ export async function pedirExclusaoPublica(banco: AcessoBanco, e: EntradaPedidoP
     });
     if (senha.tipo === 'errada') return 'credenciais';
     // senha certa, mas vencida ou usuário desativado/bloqueado: nada é gravado
-    if (senha.tipo === 'vencida' || estadoDoLogin({ ativo: u.ativo, bloqueadoEm: u.bloqueado_em, bloqueioAte: u.bloqueio_ate, agora: e.agora }) !== 'ok') return 'recusado';
+    if (senha.tipo === 'vencida' || estadoDoLoginComAcesso({ ativo: u.ativo, acessaSistema: u.acessa_sistema !== false, bloqueadoEm: u.bloqueado_em, bloqueioAte: u.bloqueio_ate, agora: e.agora }) !== 'ok') return 'recusado';
     const tx = e.publicador(db, { tenantId: tenant.id, usuarioId: u.id });
     try {
-      const r = await registrar(db, tx, { id: e.id, usuario_id: u.id, origem: 'web', agora: e.agora });
+      const r = await registrar(db, tx, { id: e.id, usuario_id: u.id, origem: 'web', agora: e.agora, email: e.servicoEmail });
       return r.criado ? 'criado' : 'repetido';
     } catch (err) {
       // RN-CORE-97 (único administrador, conta já desativada) e ID_EM_USO: a página não revela; nada foi gravado

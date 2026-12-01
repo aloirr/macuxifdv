@@ -57,6 +57,49 @@ export function buscaDosFiltrosTransportadoras(f: FiltrosTransportadoras): strin
   const s = p.toString();
   return s ? `?${s}` : '';
 }
+// ---------- janela do cadastro na URL (T-0213) ----------
+/** `?editar=<id>` abre a janela de edição; `?novo=1` a de cadastro; `?novo=1&de=<id>` a de cadastro partindo de outro registro (Duplicar). */
+export type JanelaTransportadora = { tipo: 'editar'; id: string } | { tipo: 'novo'; de: string } | null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function lerJanelaTransportadoras(busca: string): JanelaTransportadora {
+  const p = new URLSearchParams(busca);
+  const editar = p.get('editar') ?? '';
+  if (UUID.test(editar)) return { tipo: 'editar', id: editar };
+  if (p.get('novo') !== '1') return null;
+  const de = p.get('de') ?? '';
+  return { tipo: 'novo', de: UUID.test(de) ? de : '' };
+}
+
+/** A busca da tela inteira: filtros e janela juntos (mudar um não apaga o outro). */
+export function buscaDaTelaTransportadoras(f: FiltrosTransportadoras, janela: JanelaTransportadora): string {
+  const p = new URLSearchParams(buscaDosFiltrosTransportadoras(f));
+  if (janela?.tipo === 'editar') p.set('editar', janela.id);
+  if (janela?.tipo === 'novo') {
+    p.set('novo', '1');
+    if (janela.de) p.set('de', janela.de);
+  }
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+/** Duplicar (RN-VEN-16): copia o que não é único e zera o CNPJ, que não repete no tenant; o código do ERP nem entra no formulário. */
+export function rascunhoDeDuplicar(t: Transportadora): FormTransportadora {
+  return { ...formDaTransportadora(t), documento: '' };
+}
+
+const aparado = (f: FormTransportadora) => ({ nome: f.nome.trim(), documento: somenteDigitos(f.documento), inscricao_estadual: f.inscricao_estadual.trim(), telefone: f.telefone.trim() });
+/** Há alteração não salva (fechar pede "Descartar as alterações?"). */
+export function formAlterado(inicial: FormTransportadora, atual: FormTransportadora): boolean {
+  return JSON.stringify(aparado(inicial)) !== JSON.stringify(aparado(atual));
+}
+
+/** Linha de identificação da janela: só o CNPJ, e só quando há um. */
+export function subtituloDaJanela(id: string | null, f: FormTransportadora): string | undefined {
+  const d = somenteDigitos(f.documento);
+  return id && d ? `CNPJ ${formatarDocumento(d)}` : undefined;
+}
+
 export function queryDosFiltrosTransportadoras(f: FiltrosTransportadoras): Record<string, string> {
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
 }

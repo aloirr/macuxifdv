@@ -438,7 +438,7 @@ describe('RN-CORE-97 — e-mails da exclusão da conta (docs/design/emails/conta
     const r = renderizarEmail('conta_exclusao_recusada', recusada, comTudo);
     expect(r.assunto).toBe('Pedido de exclusão da sua conta recusado');
     expect(r.texto).toBe(
-      `Sua conta continua ativa\n\nO administrador da ${empresa} recusou a exclusão. Dúvidas sobre o motivo: fale com ele.\n\nMotivo\n${motivo}\n${rodape}`,
+      `Sua conta continua ativa\n\nDúvidas sobre o motivo: fale com o administrador da ${empresa}.\n\nMotivo\n${motivo}\n${rodape}`,
     );
     const comLinhas = renderizarEmail('conta_exclusao_recusada', { ...recusada, dados: { ...recusada.dados, motivo_recusa: 'Linha um <b>\r\nLinha dois' } });
     expect(comLinhas.html).toContain('font-size:15px;line-height:22px;color:#16202A">Linha um &lt;b&gt;<br>Linha dois</td>');
@@ -447,14 +447,16 @@ describe('RN-CORE-97 — e-mails da exclusão da conta (docs/design/emails/conta
     expect(comLinhas.assunto).not.toContain('Linha');
   });
 
-  it('executada: título, contexto e a frase da guarda legal, sem rótulo (§1.3)', () => {
+  it('executada: título com a empresa e a frase da guarda legal no contexto, sem bloco (§1.3)', () => {
     expect(FRASE_GUARDA_LEGAL_CONTA).toBe(
       'Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.',
     );
     const r = renderizarEmail('conta_exclusao_executada', executada, comTudo);
     expect(r.assunto).toBe('Sua conta no Macuxi foi excluída');
-    expect(r.texto).toBe(`Seus dados pessoais foram apagados\n\nA ${empresa} excluiu a sua conta no Macuxi.\n\n${FRASE_GUARDA_LEGAL_CONTA}\n${rodape}`);
-    expect(r.html).toContain(`font-size:14px;line-height:20px;color:#4A5562">${FRASE_GUARDA_LEGAL_CONTA}</td>`);
+    expect(r.texto).toBe(`A ${empresa} apagou os seus dados pessoais\n\n${FRASE_GUARDA_LEGAL_CONTA}\n${rodape}`);
+    expect(r.html).toContain(FRASE_GUARDA_LEGAL_CONTA);
+    expect(r.html).not.toContain('mx-dados"');
+    for (const fora of ['excluiu a sua conta', 'recusou a exclusão']) expect(r.texto, fora).not.toContain(fora);
   });
 
   it.each([

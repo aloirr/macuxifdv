@@ -1,7 +1,7 @@
 /**
  * Preparo comum dos testes do menu do BKO: registro real dos 8 módulos, perfil admin, menu com Parâmetros (ADRs 0050 e 0060).
  */
-import { montarGruposMenu } from './menu-bko';
+import { existeNoShell, montarGruposMenu } from './menu-bko';
 import { SHELL_WEB } from './modulos';
 import { secoesParametros } from './parametros';
 
@@ -12,5 +12,6 @@ export type ModuloInstalado = (typeof TODOS_MODULOS)[number];
 export function montarMenuAdmin(ativos: readonly ModuloInstalado[] = TODOS_MODULOS, contratados?: readonly ModuloInstalado[]) {
   const visao = SHELL_WEB.montar({ perfil: 'admin', modulosAtivos: [...ativos], menuParametros: true, ...(contratados ? { modulosContratados: [...contratados] } : {}) });
   const secoes = secoesParametros(visao);
-  return { visao, secoes, grupos: montarGruposMenu({ navegacao: visao.navegacao, plataforma: true, parametros: secoes }) };
+  const existe = existeNoShell(visao, secoes);
+  return { visao, secoes, existe, grupos: montarGruposMenu({ navegacao: visao.navegacao, plataforma: true, parametros: secoes, existe }) };
 }
