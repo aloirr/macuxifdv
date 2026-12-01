@@ -49,10 +49,12 @@ const COERENCIA_DA_FK: Record<string, string> = {
     "forma_pagamento_id = coalesce(forma_pagamento_id, (select f.id from vendedor.forma_pagamento f order by f.id limit 1)), forma_pagamento_codigo = coalesce(forma_pagamento_codigo, 'AVISTA'), forma_pagamento_nome = coalesce(forma_pagamento_nome, 'À vista'), prazo_codigo = coalesce(prazo_codigo, 'AVISTA'), prazo_descricao = coalesce(prazo_descricao, 'À vista'), prazo_parcelas_dias = coalesce(prazo_parcelas_dias, '{0}'::int[]), prazo_medio_dias = coalesce(prazo_medio_dias, 0)",
   // 0079 (T-0174) foto_lote_duplicado_coerente: duplicado_de só existe com situacao 'duplicado'
   foto_lote_duplicado_de_fk: "situacao = 'duplicado'",
+  // 0120 (T-0221, RN-CORE-97 c) conta_exclusao_pedido_decisao_coerente: decidida_por e decidida_em só com o pedido decidido
+  conta_exclusao_pedido_decidida_por_fk: "situacao = 'executada', decidida_em = now()",
 };
 
 /** Acertos de FK cuja migração ainda pode não estar no banco (toleradas se ausentes; depois do merge, tirar daqui). */
-const FK_DE_MIGRACAO_PENDENTE = new Set(['produto_embalagem_medida_fk', 'foto_lote_duplicado_de_fk']);
+const FK_DE_MIGRACAO_PENDENTE = new Set(['produto_embalagem_medida_fk', 'foto_lote_duplicado_de_fk', 'conta_exclusao_pedido_decidida_por_fk']);
 
 interface Fk {
   nome: string;

@@ -104,7 +104,9 @@ describe.skipIf(semBanco())('T-0003 C3.3 / T-0015 O-3 — promotor lê pedidos d
     for (const { modulo, r } of rotasDePedido()) {
       const resp = await chamarRota(promotor, modulo, r, PED.c1);
       expect(resp.statusCode, `${r.metodo} ${r.caminho}`).toBe(403);
-      const aceitos = ehLeitura(r) ? ['MODULO_INATIVO'] : ['MODULO_INATIVO', 'PERFIL_SEM_ACESSO'];
+      // T-0221: rota só do BKO (`superficie: 'bko'`, ex.: core `conta/exclusao/pedidos`, que o ehCaminhoDePedido também pega) barra o
+      // promotor antes, com PERFIL_SEM_BKO: segue 403 e nada chega ao pedido
+      const aceitos = ehLeitura(r) ? ['MODULO_INATIVO'] : ['MODULO_INATIVO', 'PERFIL_SEM_ACESSO', ...(r.superficie === 'bko' ? ['PERFIL_SEM_BKO'] : [])];
       expect(aceitos, `${r.metodo} ${r.caminho}`).toContain(erroDe(resp).codigo);
     }
   });
@@ -152,7 +154,8 @@ describe.skipIf(semBanco())('T-0003 C3.3 / T-0015 O-3 — promotor lê pedidos d
       const escrita = rotasDePedido().filter(({ r }) => !ehLeitura(r));
       expect(escrita.filter(({ modulo }) => meus.has(modulo)).length, 'rotas de escrita de pedido em módulo do perfil do promotor (Vendedor)').toBeGreaterThan(0);
       for (const { modulo, r } of escrita) {
-        const esperado = meus.has(modulo) ? 'PERFIL_SEM_ACESSO' : 'MODULO_INATIVO';
+        // T-0221: rota só do BKO barra o promotor antes do RN-PRO-01 (PERFIL_SEM_BKO), sempre 403
+        const esperado = !meus.has(modulo) ? 'MODULO_INATIVO' : r.superficie === 'bko' ? 'PERFIL_SEM_BKO' : 'PERFIL_SEM_ACESSO';
         for (const id of [PED.c1, PED.c2]) {
           const resp = await chamarRota(promotor, modulo, r, id);
           expect([resp.statusCode, erroDe(resp).codigo], `${modulo}: ${r.metodo} ${r.caminho} ${id}`).toEqual([403, esperado]);

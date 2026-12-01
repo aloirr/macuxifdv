@@ -533,9 +533,12 @@ describe.skipIf(semBanco())('S0-023/S0-028 conformidade do banco para o isolamen
         const coluna = t.temTenant ? 'tenant_id' : 'id';
         const boa = (txt: string | null) => !!txt && txt.includes(coluna) && txt.includes('tenant_atual()');
         if (pols.length === 0) problemas.push(`${t.nome}: sem política para ${PAPEL}`);
+        // T-0221 (0120, RN-CORE-97 e): política RESTRITIVA só estreita (entra em AND com as permissivas), como a `so_anonimizado`
+        // do DELETE do trajeto; ela não precisa repetir o tenant, desde que a tabela tenha a permissiva com o tenant
+        if (pols.length > 0 && !pols.some((p) => p.permissiva === 'PERMISSIVE')) problemas.push(`${t.nome}: só políticas restritivas para ${PAPEL}`);
         for (const p of pols) {
           if (p.permissiva !== 'PERMISSIVE' && p.permissiva !== 'RESTRICTIVE') problemas.push(`${t.nome}: tipo de política ${p.permissiva}`);
-          if (!boa(p.qual)) problemas.push(`${t.nome}: USING não filtra por ${coluna} = tenant_atual(): ${p.qual}`);
+          if (p.permissiva === 'PERMISSIVE' && !boa(p.qual)) problemas.push(`${t.nome}: USING não filtra por ${coluna} = tenant_atual(): ${p.qual}`);
           if (p.cmd !== 'SELECT' && p.cmd !== 'DELETE' && !boa(p.wc ?? p.qual)) problemas.push(`${t.nome}: WITH CHECK sem tenant: ${p.wc}`);
           if (/\btrue\b|\bor\b/i.test(`${p.qual ?? ''} ${p.wc ?? ''}`)) problemas.push(`${t.nome}: política com "true"/"or" pode abrir a tabela: ${p.qual}`);
         }

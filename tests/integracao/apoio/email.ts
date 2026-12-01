@@ -23,7 +23,16 @@
 import crypto from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CargaEmail, ClienteBanco, LogRota, ModeloEmail as ModeloEmailSdk, ModuloApi, OpcoesApresentacaoEmail } from '@macuxi/platform-sdk';
+import type {
+  CargaEmail,
+  ClienteBanco,
+  LogRota,
+  MensagemEmailContaExclusao,
+  ModeloEmail as ModeloEmailSdk,
+  ModuloApi,
+  OpcoesApresentacaoEmail,
+  ServicoEmail as ServicoEmailDoSdk,
+} from '@macuxi/platform-sdk';
 import pg from 'pg';
 import {
   criarCifraEmail,
@@ -61,6 +70,8 @@ export interface MensagemEmail {
 export interface ServicoEmail {
   disponivel(): boolean;
   enfileirar(db: ClienteBanco, m: MensagemEmail): Promise<'enfileirado' | 'indisponivel'>;
+  /** T-0221 (RN-CORE-97): opcional, como no SDK (os dublês antigos não têm). */
+  enfileirarContaExclusao?(db: ClienteBanco, m: MensagemEmailContaExclusao): Promise<'enfileirado' | 'indisponivel'>;
 }
 
 export interface EmailAnotado extends MensagemEmail {
@@ -171,7 +182,13 @@ export function criarEspiaoEmail(): EspiaoEmail & { comReal(real: ServicoEmail |
       falhar = true;
     },
     comReal(real: ServicoEmail | null): ServicoEmail {
-      return { disponivel: () => ligado, enfileirar: (db, m) => enfileirarCom(real, db, m) };
+      // T-0221: os e-mails da exclusão da conta vão direto à porta real do contexto (o espião só anota os de senha, §10)
+      const contaExclusao = (real as Pick<ServicoEmailDoSdk, 'enfileirarContaExclusao'> | null)?.enfileirarContaExclusao;
+      return {
+        disponivel: () => ligado,
+        enfileirar: (db, m) => enfileirarCom(real, db, m),
+        ...(contaExclusao ? { enfileirarContaExclusao: (db: ClienteBanco, m: MensagemEmailContaExclusao) => (ligado ? contaExclusao.call(real, db, m) : Promise.resolve('indisponivel' as const)) } : {}),
+      };
     },
   };
   return espiao;
@@ -230,6 +247,9 @@ export function portaRealDeTeste(espiao: Pick<EspiaoEmail, 'disponivel'>, op: { 
   const porta: ServicoEmailDaApi = {
     disponivel: () => espiao.disponivel() && real.disponivel(),
     enfileirar: (db, m) => real.enfileirar(db, m),
+    // T-0221 (RN-CORE-97): os 3 e-mails da exclusão da conta. Sem repassar, o SDK trata a porta como sem o método e devolve
+    // 'indisponivel' calado (`enfileirarEmailContaExclusao`): os testes com a porta real nunca veriam esses e-mails
+    enfileirarContaExclusao: (db, m) => (espiao.disponivel() ? real.enfileirarContaExclusao(db, m) : Promise.resolve('indisponivel')),
     cifrar: (carga, aad) => real.cifrar(carga, aad),
   };
   return { porta, cifra };
