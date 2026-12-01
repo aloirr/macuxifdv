@@ -6,8 +6,6 @@
  * citação (`> Modelo de mercado...`) não aparece e o sufixo " — Macuxi FDV" sai do título. `[PREENCHER...]` fica como está,
  * destacado.
  */
-import { ROTA_PRIVACIDADE, ROTA_TERMOS } from './portal';
-
 export type Trecho =
   | { tipo: 'texto'; texto: string }
   | { tipo: 'negrito'; filhos: Trecho[] }
@@ -35,15 +33,10 @@ export interface DocumentoLegal {
 
 export type PaginaLegal = 'termos' | 'privacidade';
 
-/** As duas páginas, na ordem do topo: arquivo em `docs/legal/`, endereço, rótulo do topo e título da aba. */
-export const PAGINAS_LEGAIS: Record<PaginaLegal, { arquivo: string; rota: string; rotulo: string; tituloDaAba: string }> = {
-  termos: { arquivo: 'fdv-termos-de-uso.md', rota: ROTA_TERMOS, rotulo: 'Termos de uso', tituloDaAba: 'Termos de uso — Macuxi FDV' },
-  privacidade: {
-    arquivo: 'fdv-politica-de-privacidade.md',
-    rota: ROTA_PRIVACIDADE,
-    rotulo: 'Privacidade',
-    tituloDaAba: 'Política de privacidade — Macuxi FDV',
-  },
+/** As duas páginas: arquivo em `docs/legal/` e título da aba. Os links ficam só no rodapé (`RodapeLegal` do kit). */
+export const PAGINAS_LEGAIS: Record<PaginaLegal, { arquivo: string; tituloDaAba: string }> = {
+  termos: { arquivo: 'fdv-termos-de-uso.md', tituloDaAba: 'Termos de uso — Macuxi FDV' },
+  privacidade: { arquivo: 'fdv-politica-de-privacidade.md', tituloDaAba: 'Política de privacidade — Macuxi FDV' },
 };
 
 const SUFIXO_DO_TITULO = / — Macuxi FDV$/;

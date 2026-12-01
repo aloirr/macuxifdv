@@ -1,6 +1,7 @@
 /**
  * T-0220: as páginas `/termos` e `/privacidade` renderizadas com o texto de verdade de `docs/legal/` (`react-dom/server`):
- * título, vigência, índice lateral e recolhido, [PREENCHER] destacado, sem a citação de modelo, topo e rodapé com os links.
+ * título, vigência, índice lateral e recolhido, [PREENCHER] destacado, sem a citação de modelo, topo só com o logo e os links
+ * só no rodapé ("L2 sim", 01/12/2026).
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -43,13 +44,15 @@ describe('Política de privacidade', () => {
     expect(privacidade).toContain('<th');
     expect(privacidade).toMatch(/<ul class="[^"]*list-\[circle\][^"]*"><li[^>]*>hospedagem/);
   });
-  it('topo com o logo e "Privacidade" marcada; rodapé com os dois links', () => {
-    expect(privacidade).toMatch(/<img src="data:image\/svg\+xml[^"]*" alt="Macuxi Força de Vendas"/);
-    expect(privacidade).toMatch(/<a aria-current="page" class="[^"]*decoration-accent-light[^"]*" href="\/privacidade">Privacidade<\/a>/);
-    expect(privacidade).toMatch(/<a class="[^"]*no-underline[^"]*" href="\/termos">Termos de uso<\/a>/);
+  it('topo só com o logo; os dois links só no rodapé, com os nomes do kit', () => {
+    const topo = privacidade.slice(privacidade.indexOf('<header'), privacidade.indexOf('</header>'));
+    expect(topo).toMatch(/<img src="data:image\/svg\+xml[^"]*" alt="Macuxi Força de Vendas"/);
+    expect(topo).not.toMatch(/<a |<nav/);
     const rodape = trecho(privacidade, 'rodape-legal', 'footer');
-    expect(rodape).toContain('href="/termos"');
-    expect(rodape).toContain('href="/privacidade"');
+    expect(rodape).toMatch(/href="\/termos"[^>]*>Termos de uso</);
+    expect(rodape).toMatch(/href="\/privacidade"[^>]*>Política de privacidade</);
+    expect(privacidade.match(/href="\/termos"/g)).toHaveLength(1);
+    expect(privacidade.match(/href="\/privacidade"/g)).toHaveLength(1);
   });
   it('título da aba', () => {
     expect(metaPrivacidade.title).toEqual({ absolute: 'Política de privacidade — Macuxi FDV' });
@@ -57,10 +60,11 @@ describe('Política de privacidade', () => {
 });
 
 describe('Termos de uso', () => {
-  it('título, índice e "Termos de uso" marcado no topo', () => {
+  it('título, índice e topo sem links', () => {
     expect(termos).toMatch(/<h1[^>]*>Termos de uso<\/h1>/);
     expect(trecho(termos, 'legal-indice', 'aside')).toContain('>1. Partes e aceite</a>');
-    expect(termos).toMatch(/<a aria-current="page" class="[^"]*decoration-accent-light[^"]*" href="\/termos">Termos de uso<\/a>/);
+    expect(termos.slice(termos.indexOf('<header'), termos.indexOf('</header>'))).not.toMatch(/<a |<nav/);
+    expect(termos.match(/href="\/termos"/g)).toHaveLength(1);
     expect(termos).not.toContain('Modelo de mercado');
     expect(termos).toContain('data-testid="legal-preencher"');
   });

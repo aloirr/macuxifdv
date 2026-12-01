@@ -1,16 +1,15 @@
 /**
  * Página legal (T-0220): Termos de uso e Política de privacidade, públicas, sem login nem empresa. Layout da simulação aprovada
- * pelo dono do produto em 30/11/2026 ("T1 aprovado"; docs/legal/simulacao/): topo branco com o logo positivo e os links das duas
- * páginas (a atual sublinhada em Sol claro); no desktop, grade de até 1120 px com o índice "Nesta página" fixo ao lado e o texto
+ * pelo dono do produto em 30/11/2026 ("T1 aprovado"; docs/legal/simulacao/): topo branco só com o logo positivo (os links das
+ * duas páginas ficam só no rodapé, como no ERP: "L2 sim", 01/12/2026); no desktop, grade de até 1120 px com o índice "Nesta página" fixo ao lado e o texto
  * em até 72ch, 16/1,65; abaixo de 900 px, o índice vira um `<details>` recolhido acima do texto. Rodapé legal do kit.
  * Texto e blocos: `lib/legal.ts` (de `docs/legal/`); este componente (do servidor) só desenha.
  */
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { IndiceLateral, ListaIndice } from '@/components/legal/indice-lateral';
 import { RodapeLegalDasPaginas } from '@/components/legal/rodape-legal-paginas';
-import { PAGINAS_LEGAIS, type Bloco, type DocumentoLegal, type PaginaLegal as Pagina, type Trecho } from '@/lib/legal';
+import { type Bloco, type DocumentoLegal, type PaginaLegal as Pagina, type Trecho } from '@/lib/legal';
 import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_POSITIVO_HORIZONTAL } from '@/lib/logo-marca';
 
 function Trechos({ itens }: { itens: readonly Trecho[] }): ReactNode {
@@ -109,27 +108,13 @@ export function PaginaLegal({ pagina, documento }: { pagina: Pagina; documento: 
   return (
     <div data-testid={`legal-${pagina}`} className="flex min-h-screen flex-col bg-ground text-[16px] leading-[1.65] text-ink">
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between px-6 py-3.5 max-[900px]:px-4 max-[900px]:py-2.5">
+        <div className="mx-auto flex max-w-[1120px] items-center px-6 py-3.5 max-[900px]:px-4 max-[900px]:py-2.5">
           <img
             src={SRC_LOGO_POSITIVO_HORIZONTAL}
             alt="Macuxi Força de Vendas"
             className="h-8 w-auto max-[900px]:h-[26px]"
             style={{ aspectRatio: PROPORCAO_LOGO_HORIZONTAL }}
           />
-          <nav aria-label="Páginas legais" className="flex">
-            {(Object.keys(PAGINAS_LEGAIS) as Pagina[]).map((p) => (
-              <Link
-                key={p}
-                href={PAGINAS_LEGAIS[p].rota}
-                aria-current={p === pagina ? 'page' : undefined}
-                className={`ml-5 inline-flex min-h-[44px] items-center text-[14px] font-semibold leading-[1.4] text-accent-ink max-[900px]:ml-3.5 max-[900px]:text-[13px] ${
-                  p === pagina ? 'underline decoration-accent-light decoration-2 underline-offset-[6px]' : 'no-underline'
-                }`}
-              >
-                {PAGINAS_LEGAIS[p].rotulo}
-              </Link>
-            ))}
-          </nav>
         </div>
       </header>
       <div className="mx-auto grid w-full max-w-[1120px] flex-1 grid-cols-[260px_minmax(0,72ch)] justify-center gap-14 px-6 pb-16 pt-10 max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:gap-0 max-[900px]:px-4 max-[900px]:pb-12 max-[900px]:pt-6">
