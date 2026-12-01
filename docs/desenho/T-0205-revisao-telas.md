@@ -76,3 +76,17 @@ muitas fotos (até 99 miniaturas mais as fotos inteiras ampliadas) deixa os blob
 - Corretor (RD-4061 a RD-4074, `nuvem/T-0205-corretor-redundancias-telas` fb4afbd8): **nenhum é 🔴** para a engenharia. A
   RD-4062 (blob) e o Y-2 se resolvem juntos.
 - Marca (MC-2410 a MC-2415, `nuvem/T-0205-design-de-marca-telas` 0b0c501a): **nenhum é 🔴** para a engenharia.
+
+## Confirmação 0c1e27b3
+
+Head `0c1e27b3` de `nuvem/T-0205-modulo-catalogo-telas`, um commit sobre `767c37ed` (`git diff 767c37ed 0c1e27b3`, 6 arquivos).
+Números da sessão do gerente: typecheck dos 3 tsconfig limpo, lint com 0 erros e 1582 testes passando. **Veredito: sem 🔴.**
+
+| Item | Resultado |
+|---|---|
+| 🔴 tocar baixava todas as fotos (`app/telas/galeria.tsx:44`) | 🟢 Fechado. `enderecosParaVisor` (`app/lib/galeria.ts:77-81`) só chama o resolvedor na foto tocada. As outras vão com a uri `https` que já existe (foto inteira, senão miniatura), sem baixar nada. A que só tem url relativa vira `null`, e o `pedidoDoVisor` a tira e acerta o índice. Há teste de que o resolvedor roda uma vez só. §6.2 respeitado: nada em lote, e o visor busca cada uri de rede só quando ela aparece. |
+| Contrato do SDK (`galeria` só com `uri`, `uri === uris[indice]`, 1..99) | 🟢 O `pedidoDoVisor` não mudou. A `galeria` só vai com 2 fotos ou mais e com a tocada resolvida, e `uris[indice]` é o próprio `uri`. São no máximo 99 fotos (`FOTOS_PRODUTO_MAX`). `https://` passa no `uriAceita` do visor. Se a foto tocada não resolver, o app continua abrindo pelo `arquivo_id`. O teste roda `galeriaDoPedido` ≠ `null`. |
+| 🟡 Y-2 blob nunca revogado (`web/pages/galeria-produto.tsx:53-77`) | 🟢 Fechado. `useImagemDoServidor` passou a usar `useEffect` com `revokeObjectURL` quando a url muda e quando a tela desmonta. Uma resposta que chega depois da limpeza é descartada (`vivo`), então nenhum blob fica sem revogar. |
+| 🟡 Y-1 mídia viva sem bytes depois de falha + Cancelar (`web/pages/galeria-produto.tsx:161-167`) | 🟢 Fechado. `enviarFotoNova` (`web/lib/galeria.ts:133-141`) faz POST, depois PUT dos bytes. Se o PUT falha, manda o DELETE de compensação e repassa o erro original. Se o DELETE também falhar, o erro do envio continua aparecendo. Os testes cobrem criar → bytes → apagar, o caminho feliz e a falha no criar. |
+
+Fica o 🟢 já anotado: atualizar `guardadas.current` depois de gravar, para o retry não reenviar os bytes. Esse ponto não bloqueia.
