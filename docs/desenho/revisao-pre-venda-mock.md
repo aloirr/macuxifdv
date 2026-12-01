@@ -76,3 +76,25 @@ Diz "os 7 testes de banco respondem…", mas o diff líquido altera 4. Basta cit
 - gerente-projetos: abrir tarefa para o 🟡 2 com banco-dados (fábrica) e testes (política), e migração dos `*.db.test.ts` pelos módulos.
 
 Verificar: `node scripts/coord.mjs verificar engenheiro-software --base origin/main` sem violações neste branch.
+
+## Reteste — 2026-12-01 (Manaus)
+
+Branch `nuvem/T-0224-modulo-vendedor-pre-venda-mock` @ `4c1789429` (4 commits sobre `80a4cc7d5`, todos com `Agente: modulo-vendedor`).
+**Veredito: APROVADA — 0 🔴.** O 🟡 2 segue como tarefa própria (não segura este PR).
+
+| Achado | Resultado |
+|---|---|
+| 🔴 1 `sync.db.test.ts` | Resolvido em `4c1789429`: `sync.db.test.ts:66` responde `CONSULTA_CANCELAMENTO_ERP.nome` com `{ aceita: false }` antes do `throw` (import em `:18`) |
+| 🟢 3 import duplicado | Resolvido em `42e0e00df`: `pre-venda.db.test.ts:16` importa `CONSULTA_CANCELAMENTO_ERP` e `PedidoRetornoErpEvento` de `@macuxi/integracao/contracts` numa linha |
+| 🟢 4 mensagem do commit | Fica para a descrição do PR (sem efeito no código) |
+
+Conferido com `git grep` no branch:
+- Produção que consulta `integracao.cancelamento_erp@1`: só `sync.ts:192` (pull, `marcarAceiteDeCancelamento`) e `pedidos.ts:419` (cancelar).
+- `*.db.test.ts` do Vendedor com `consultar` simulado: `novo-pedido`, `parametros-regras-pedido`, `pedido`, `pedido-em-nome`,
+  `prazo-percentual`, `pre-venda`, `quantidade-fracionaria` e `sync` — os 8 respondem `CONSULTA_CANCELAMENTO_ERP.nome`.
+- `consulta-pedidos-da-meta.db.test.ts`: `consultar` é função local que chama `consultaPedidosDaMeta.executar`, sem pull nem cancelar.
+- `retorno-erp.db.test.ts:190-200`: o "pull" usa `sqlPedido`/`sqlPedidoItem` direto, sem `marcarAceiteDeCancelamento`.
+- `leitura-promotor.test.ts:44` (unitário, sem banco): o `consultar` falso responde `{ ligado: true }` a qualquer consulta, não lança.
+- Fora de `modules/vendedor` nenhum teste usa `provedoresSyncVendedor`/`provedorPedido`.
+
+Confirma a afirmação do modulo-vendedor: não sobra mock sem a linha em teste que passe pelo pull ou pelo cancelar.
