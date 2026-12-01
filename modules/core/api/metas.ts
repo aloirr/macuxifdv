@@ -34,9 +34,10 @@ import {
   type PutMeta,
   type MetasLista,
 } from '../contracts';
-import { calendarioDoTenant, copiarMetas, dataDoFechamento, dataLocal, expandirEquipe, painelDoUsuario, podeEditarMetaDe, situacaoDoPeriodo, tipoDaMetaDeVenda, tiposDasMetasDeVenda, type FaturamentoApuravel, type IndicadorMeta, type PedidoDaMeta, type TipoMeta } from '../domain';
+import { calendarioDoTenant, copiarMetas, dataDoFechamento, dataLocal, expandirEquipe, fotografiaDaHierarquia, painelDoUsuario, podeEditarMetaDe, situacaoDoPeriodo, tipoDaMetaDeVenda, tiposDasMetasDeVenda, type FaturamentoApuravel, type IndicadorMeta, type PedidoDaMeta, type TipoMeta } from '../domain';
 import { auditar } from './auditoria';
 import { erroHttp } from './erros';
+import { lerPessoas } from './hierarquia-superior';
 import { EQUIPES_DO_RESPONSAVEL } from './carteira';
 
 const naoEncontrado = () => new ErroNaoEncontrado('USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado na sua equipe. Atualize a lista e tente de novo.');
@@ -199,9 +200,11 @@ async function gravarMeta(db: ClienteBanco, tx: TxPublicar, definidoPor: string,
   const tipo: TipoMeta = c.indicador === 'venda_cents' ? (c.tipo ?? atual?.tipo ?? 'pedido') : 'pedido';
   const resposta = { usuario_id: usuarioId, periodo, indicador: c.indicador, valor: c.valor, tipo };
   if (atual && atual.valor === c.valor && atual.tipo === tipo) return { resposta, atual, alterado: false };
-  if (atual) await db.query('update core.meta set valor = $2, tipo = $3 where id = $1', [atual.id, c.valor, tipo]);
-  else await db.query('insert into core.meta (tenant_id, usuario_id, periodo, indicador, valor, tipo) values (plataforma.tenant_atual(), $1, $2, $3, $4, $5)', [usuarioId, periodo, c.indicador, c.valor, tipo]);
-  await tx.publicar(EVENTO_META_DEFINIDA, { usuario_id: usuarioId, periodo, indicador: c.indicador, valor: c.valor, valor_anterior: atual?.valor ?? null, definido_por: definidoPor, tipo }, usuarioId);
+  // RN-CORE-88: a meta fotografa o supervisor e o gerente do momento a cada gravação (criar ou mudar o valor)
+  const foto = fotografiaDaHierarquia(usuarioId, await lerPessoas(db));
+  if (atual) await db.query('update core.meta set valor = $2, tipo = $3, supervisor_id = $4, gerente_id = $5 where id = $1', [atual.id, c.valor, tipo, foto.supervisor_id, foto.gerente_id]);
+  else await db.query('insert into core.meta (tenant_id, usuario_id, periodo, indicador, valor, tipo, supervisor_id, gerente_id) values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7)', [usuarioId, periodo, c.indicador, c.valor, tipo, foto.supervisor_id, foto.gerente_id]);
+  await tx.publicar(EVENTO_META_DEFINIDA, { usuario_id: usuarioId, periodo, indicador: c.indicador, valor: c.valor, valor_anterior: atual?.valor ?? null, definido_por: definidoPor, tipo, supervisor_id: foto.supervisor_id, gerente_id: foto.gerente_id }, usuarioId);
   return { resposta, atual, alterado: true };
 }
 

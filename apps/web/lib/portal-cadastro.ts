@@ -30,7 +30,8 @@ export const TEXTOS_CADASTRO = Object.freeze({
   salvos: 'Dados da empresa salvos.',
   receita: 'Trazer dados da Receita Federal',
   buscando: 'Buscando na Receita…',
-  preenchidos: (n: number) => (n === 1 ? '1 campo preenchido com os dados da Receita. Confira e salve.' : `${n} campos preenchidos com os dados da Receita. Confira e salve.`),
+  preenchidos: (n: number, peloCep = false) =>
+    `${n === 1 ? '1 campo preenchido' : `${n} campos preenchidos`} com os dados da Receita.${peloCep ? ' Endereço completado pelo CEP.' : ''} Confira e salve.`,
   nadaVazio: 'A Receita não tem dado para os campos vazios.',
   buscandoDados: 'Buscando os dados da empresa…',
 });
@@ -140,9 +141,11 @@ function daReceita(r: ConsultaCnpjResposta): Record<CampoCadastro, string | null
 
 /**
  * Preenche SÓ os campos vazios (ou só com espaços) com o que a Receita tem (ADR 0075 §5): o que o administrador já digitou nunca
- * é sobrescrito. Devolve o formulário novo e os campos preenchidos, na ordem da tela.
+ * é sobrescrito. Devolve o formulário novo, os campos preenchidos, na ordem da tela, e `peloCep`: algum campo
+ * preenchido veio do CEP (`r.pelo_cep`, T-0213; pesquisa de CEP da RN-CORE-75), não da
+ * Receita; o aviso diz "Endereço completado pelo CEP".
  */
-export function preencherVazios(atual: FormularioCadastro, r: ConsultaCnpjResposta): { formulario: FormularioCadastro; preenchidos: CampoCadastro[] } {
+export function preencherVazios(atual: FormularioCadastro, r: ConsultaCnpjResposta): { formulario: FormularioCadastro; preenchidos: CampoCadastro[]; peloCep: boolean } {
   const receita = daReceita(r);
   const formulario = { ...atual };
   const preenchidos: CampoCadastro[] = [];
@@ -153,7 +156,8 @@ export function preencherVazios(atual: FormularioCadastro, r: ConsultaCnpjRespos
       preenchidos.push(c);
     }
   }
-  return { formulario, preenchidos };
+  const doCep: readonly string[] = r.pelo_cep ?? [];
+  return { formulario, preenchidos, peloCep: preenchidos.some((c) => doCep.includes(c)) };
 }
 
 /** O formulário mudou em relação ao que foi lido (sem contar espaços nas pontas). */

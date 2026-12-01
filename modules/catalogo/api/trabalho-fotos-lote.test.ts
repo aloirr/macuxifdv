@@ -52,6 +52,7 @@ function montar(c: Cenario) {
   const db = {
     query: vi.fn(async (sql: string, v: any[] = []) => {
       const s = sql.replace(/\s+/g, ' ').trim();
+      if (s.startsWith("select pg_advisory_xact_lock(hashtext('produto_fotos:'")) return { rows: [], rowCount: 1 }; // trava por produto (RN-CAT-23)
       if (s === 'savepoint item_foto' || s === 'savepoint foto_produto') { snapshot = { midias: midias.map((m) => ({ ...m })), eventos: eventos.length, arq: arquivosRegistrados.length }; return { rows: [], rowCount: 0 }; }
       if (s === 'release savepoint item_foto' || s === 'release savepoint foto_produto') return { rows: [], rowCount: 0 };
       if (s === 'rollback to savepoint item_foto' || s === 'rollback to savepoint foto_produto') { midias = snapshot!.midias; eventos.length = snapshot!.eventos; arquivosRegistrados.length = snapshot!.arq; return { rows: [], rowCount: 0 }; }
