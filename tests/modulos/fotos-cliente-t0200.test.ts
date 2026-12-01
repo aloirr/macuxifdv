@@ -114,7 +114,7 @@ describe.skipIf(semBanco())('T-0200 — fotos do cliente de ponta a ponta: até 
     expect(await ap.sincronizar(), ap.motor.estado().erro ?? '').toBe(true);
   }
   /** RN-CORE-81 pelo texto: as 3 de maior `tirada_em`, a mais recente primeiro. */
-  const esperadoPelaRegra = (fotos: readonly FotoPdvPush[]) => [...fotos].sort((a, b) => b.tirada_em.localeCompare(a.tirada_em)).slice(0, 3).map((f) => f.arquivo_id);
+  const esperadoPelaRegra = (fotos: ReadonlyArray<Pick<FotoPdvPush, 'arquivo_id' | 'tirada_em'>>) => [...fotos].sort((a, b) => b.tirada_em.localeCompare(a.tirada_em)).slice(0, 3).map((f) => f.arquivo_id);
 
   it('critérios 1 e 2: 3 fotos e depois a 4ª da fachada (vendedor, c3) → o app fica só com a última; o BKO com as 3 mais recentes; a 1ª sai do BKO, dá 404 e some da guarda no laço do expurgo', async () => {
     const ap = await aparelhoCampo(api, 'vendedor@exemplo.com.br');
@@ -193,16 +193,27 @@ describe.skipIf(semBanco())('T-0200 — fotos do cliente de ponta a ponta: até 
     expect(await ap.sincronizar(), ap.motor.estado().erro ?? '').toBe(true);
     const ids: string[] = [];
     const lote: FotoPdvPush[] = [];
+    // a fixture dois-tenants já dá ao c1 uma fachada com tirada_em = "hoje" 12:00 UTC (hoje no fuso de A): entre 00h e 08h de
+    // Manaus ela fica À FRENTE das fotos do lote (liberar da v1.0.46, 01/12 07h UTC). A RN-CORE-81 conta as fotos do item, não
+    // só as do lote: o oráculo entra com ela, pela tirada_em gravada.
+    const antes = (await api.admin.query<{ arquivo_id: string; tirada_em: Date }>(
+      'select arquivo_id, tirada_em from core.cliente_foto where tenant_id = $1 and cliente_id = $2 and foto_tipo_id = $3 and deleted_at is null',
+      [A.tenantId, A.clientes.c1, fachada.id],
+    )).rows.map((f) => ({ arquivo_id: f.arquivo_id, tirada_em: f.tirada_em.toISOString() }));
+    expect(antes, 'a fixture dá ao c1 uma fachada (vigente)').toHaveLength(1);
     await fotografarEEnviar(ap, A.clientes.c1, 4, ids, lote);
     expect(ap.motor.estado().fila.filter((i) => i.situacao === 'pendente')).toEqual([]);
     expect(ap.motor.arquivosPendentes()).toEqual([]); // a fila do aparelho não fica tentando o arquivo da excluída
 
+    const esperado = esperadoPelaRegra([...antes, ...lote.map((f) => ({ arquivo_id: f.arquivo_id, tirada_em: new Date(f.tirada_em).toISOString() }))]);
+    expect(esperado, 'a mais recente do lote fica').toContain(ids[3]);
     const bko = (await resumoBko(tk.gerente, A.clientes.c1)).itens.find((i) => i.tipo_id === fachada.id)!;
-    expect(bko.fotos.map((f) => f.arquivo_id)).toEqual(esperadoPelaRegra(lote));
-    expect(bko.fotos.every((f) => f.enviado_por_nome === 'Promotor Alfa')).toBe(true);
-    // a 1ª do lote saiu antes do upload: nenhum byte dela chegou à guarda
-    expect(guarda.chaves().some((c) => c.includes(ids[0]!))).toBe(false);
-    for (const a of ids.slice(1)) expect(guarda.chaves().some((c) => c.includes(a))).toBe(true);
+    expect(bko.fotos.map((f) => f.arquivo_id)).toEqual(esperado);
+    expect(bko.fotos.filter((f) => ids.includes(f.arquivo_id)).every((f) => f.enviado_por_nome === 'Promotor Alfa')).toBe(true);
+    // as do lote que saíram no próprio push (a 1ª sempre; a 2ª também quando a fachada da fixture é mais recente) não sobem
+    // bytes à guarda; as que ficaram sobem
+    expect(esperado).not.toContain(ids[0]);
+    for (const a of ids) expect(guarda.chaves().some((c) => c.includes(a)), `bytes da foto ${a}`).toBe(esperado.includes(a));
 
     // RN-PRO-01 (CLAUDE.md, regra 7): o promotor envia foto do PDV, mas nunca pedido
     const pid = randomUUID();
