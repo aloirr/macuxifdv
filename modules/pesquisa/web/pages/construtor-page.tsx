@@ -2,13 +2,13 @@
 
 /**
  * Construtor do questionário no BKO (RF-PES-01/02/03/05, RN-PES-01): edita o RASCUNHO (título, modo, frequência,
- * público, vigência, perguntas e regras), salva, publica (congela a versão; auditado) e arquiva. Versão publicada é só
+ * público, vigência, perguntas e regras), salva, publica (congela a versão; auditado) e inativa (T-0213: rodapé fixo `RodapeFixo`, confirmação `ConfirmarExclusao`). Versão publicada é só
  * leitura: "Editar" abre a próxima versão a partir dela. Perfis sem `questionario.editar` veem tudo em leitura.
  */
 import { ROTULO_PERFIL } from '@macuxi/platform-sdk';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, CampoFormulario, CLASSE_CAMPO, cx, Dialog, ErrorBlock, EstadoVazio, formatDateTime, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, rotuloComContagem } from '@macuxi/ui/web';
+import { Badge, Button, CampoFormulario, CLASSE_CAMPO, ConfirmarExclusao, cx, ErrorBlock, EstadoVazio, formatDateTime, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, rotuloComContagem } from '@macuxi/ui/web';
 import { useEffect, useMemo, useState } from 'react';
 import { FREQUENCIAS, PERFIS_QUE_RESPONDEM, TIPOS_PERGUNTA, type QuestionarioVersao, type TipoPergunta } from '../../contracts';
 import { versaoVigente } from '../../domain';
@@ -43,7 +43,7 @@ export function ConstrutorPage() {
   const acoes = useAcoesDoQuestionario(id ?? '');
   const [form, setForm] = useState<FormRascunho | null>(null);
   const [sujo, setSujo] = useState(false);
-  const [confirmaArquivar, setConfirmaArquivar] = useState(false);
+  const [confirmaInativar, setConfirmaInativar] = useState(false);
   const [aviso, setAviso] = useState<{ tom: 'success' | 'danger' | 'warning'; texto: string } | null>(null);
 
   const versoes = d.data?.versoes ?? [];
@@ -108,11 +108,11 @@ export function ConstrutorPage() {
     }
   };
 
-  const arquivar = async () => {
-    setConfirmaArquivar(false);
+  const inativar = async () => {
+    setConfirmaInativar(false);
     try {
       await acoes.arquivar.mutateAsync();
-      setAviso({ tom: 'success', texto: 'Questionário arquivado.' });
+      setAviso({ tom: 'success', texto: 'Questionário inativado.' });
     } catch (e) {
       setAviso({ tom: 'danger', texto: errorMessage(e) });
     }
@@ -125,7 +125,7 @@ export function ConstrutorPage() {
       <PageHeader
         eyebrow={<a href="/pesquisas" className="text-accent-ink">‹ Pesquisas</a>}
         title={form.titulo || 'Questionário'}
-        badge={arquivado ? <Badge tone="neutral">Arquivado</Badge> : rascunho ? <Badge tone="pending">Rascunho v{rascunho.numero}</Badge> : <Badge tone="success">Publicada v{exibida.numero}</Badge>}
+        badge={arquivado ? <Badge tone="neutral">Inativo</Badge> : rascunho ? <Badge tone="pending">Rascunho v{rascunho.numero}</Badge> : <Badge tone="success">Publicada v{exibida.numero}</Badge>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {podeResultados && vigente ? (
@@ -142,27 +142,22 @@ export function ConstrutorPage() {
               <MenuAcoes
                 rotulo="Mais ações"
                 testId="construtor.mais-acoes"
-                acoes={[{ id: 'arquivar', rotulo: 'Arquivar', perigo: true, aoEscolher: () => setConfirmaArquivar(true), testId: 'construtor.arquivar' }]}
+                acoes={[{ id: 'inativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setConfirmaInativar(true), testId: 'construtor.inativar' }]}
               />
             ) : null}
           </div>
         }
       />
-      <Dialog
-        open={confirmaArquivar}
-        title="Arquivar este questionário?"
-        onClose={() => setConfirmaArquivar(false)}
-        footer={
-          <>
-            <Button onClick={() => setConfirmaArquivar(false)}>Cancelar</Button>
-            <Button variant="danger" onClick={() => void arquivar()} disabled={acoes.arquivar.isPending} data-testid="construtor.arquivar-confirmar">
-              Arquivar
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[15px] text-ink-2">Some do app.</p>
-      </Dialog>
+      <ConfirmarExclusao
+        open={confirmaInativar}
+        acao="Inativar"
+        objeto="o questionário"
+        nome={form.titulo}
+        aoConfirmar={() => void inativar()}
+        onClose={() => setConfirmaInativar(false)}
+        executando={acoes.arquivar.isPending}
+        testId="construtor.confirmar-inativar"
+      />
 
       {aviso ? (
         <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
@@ -293,19 +288,18 @@ export function ConstrutorPage() {
       </Panel>
 
       {!ro || (podePublicar && rascunho && !arquivado) ? (
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-line-2 bg-surface px-1 py-3" data-testid="construtor.barra">
-          {sujo ? <span className="mr-auto text-[13px] font-semibold text-warning">Alterações não salvas</span> : null}
+        <RodapeFixo posicao="colado" testId="construtor.barra" inicio={sujo ? <span className="text-warning">Alterações não salvas</span> : undefined}>
           {!ro ? (
-            <Button onClick={() => void salvar()} disabled={acoes.salvar.isPending || !form.titulo.trim() || !form.inicio} data-testid="construtor.salvar">
+            <Button onClick={() => void salvar()} disabled={acoes.salvar.isPending || !form.titulo.trim() || !form.inicio} data-testid="construtor.salvar" className="max-md:h-11">
               {acoes.salvar.isPending ? 'Salvando…' : 'Salvar rascunho'}
             </Button>
           ) : null}
           {podePublicar && rascunho && !arquivado ? (
-            <Button variant="primary" onClick={() => void publicar()} disabled={acoes.publicar.isPending || acoes.salvar.isPending} data-testid="construtor.publicar">
+            <Button variant="primary" onClick={() => void publicar()} disabled={acoes.publicar.isPending || acoes.salvar.isPending} data-testid="construtor.publicar" className="max-md:h-11">
               Publicar versão {rascunho.numero}
             </Button>
           ) : null}
-        </div>
+        </RodapeFixo>
       ) : null}
     </div>
   );

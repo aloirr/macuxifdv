@@ -115,7 +115,8 @@ describe.skipIf(semBanco())('Core T-0214 × Postgres: carteira com histórico, a
       const off = await chamar('PUT', 'usuarios/:id/acesso', adminA, { params: { id }, corpo: { acessa_sistema: false }, cliente: c });
       expect(off).toEqual({ id, acessa_sistema: false, sessoes_revogadas: true });
       expect((await c.query('select acessa_sistema from core.usuario where id = $1', [id])).rows[0].acessa_sistema).toBe(false);
-      // RN-CORE-83/85: a fixture não grava superior (a equipe não é mais a fonte); ligar o acesso do vendedor exige o superior
+      // RN-CORE-83/85: sem superior (a 0115 dá o do pai da equipe ao vendedor2; aqui zera), ligar o acesso do vendedor exige o superior
+      await c.query('update core.usuario set superior_id = null where id = $1', [id]);
       await expect(chamar('PUT', 'usuarios/:id/acesso', adminA, { params: { id }, corpo: { acessa_sistema: true }, cliente: c })).rejects.toMatchObject({ detalhes: expect.objectContaining({ erro: 'SUPERIOR_OBRIGATORIO' }) });
       await c.query('update core.usuario set superior_id = $2 where id = $1', [id, A.usuarios.supervisor]);
       // com outro teste de banco criando vendedores em paralelo a vaga pode faltar (RN-PLA-04): o que vale é a regra do superior acima

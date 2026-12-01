@@ -203,6 +203,7 @@
 2026-11-24 — v1.0.34 — Fachada: foto só adiciona (podeEnviarFoto, fotoMaisRecente, fotosComPendentes, fachadaDoPdv), linhaDaFotoDoPdv + olho/câmera na aba Documentação, aviso de erro junto da linha; perfis.test.ts sem (RN-CORE-04) (lote Parâmetros); índice cliente_foto_vigente_uk pendente (banco-dados)
 2026-11-25 — T-0196 — manifesto consome vendedor.pedido.criado@2 (ADR 0076 E3a); pull filtrado usa VERSAO_APP_FRACAO 1.0.36
 2026-11-28 — v1.0.43 (R-20261127-144433 item 5 A) — app segue a leitura de pedidos do usuário (cargo e concessão): etapa core-leitura-de-pedidos guarda GET /v1/core/eu/leitura-de-pedidos no aparelho; pedidosVisiveisPelaLeitura decide (concessão do mesmo usuário = ve_pedidos; senão o legado de hoje).
+2026-11-30 — T-0213 — Core exporta cepDaBrasilApi e cepDoViaCep em modules/core/api/index.ts (RN-CORE-75) para a consulta de CNPJ completar o endereço pelo CEP; teste cep-exportado.test.ts
 2026-11-30 — T-0209 (v1.0.44, ADR 0078) — login só com e-mail e senha: contratos (codigo_empresa legado ignorado, EMPRESA_SUSPENSA, USUARIO_EMAIL_EM_OUTRA_EMPRESA, textos novos), ordem do D3 no domain (entrada-por-email) e na API (tenant_por_email), cadastro 409 + email_em_outra_empresa, defesa 23505 no consumidor do ERP, telas Login/Esqueci/Crie sua senha sem a empresa (slot rodapeLegal), recados-page sem prefixo.
 2026-11-30 — T-0209 — correções do corretor (RD-3785, 3804, 3807 a 3816; RD-3770 mantido, justificado)
 2026-11-30 — T-0209 — Esqueci vazio só com o e-mail: o texto já estava "Informe o e-mail." em ciclo-senha.ts:60 (conferido, sem mudança de código); grep final do código da empresa em modules/core
@@ -217,3 +218,4 @@
 2026-11-30 — T-0211 — 🟡1 da revisão final: último uso pelo maior valor da família (repositorio.sessaoWebDaFamilia + refresh), testes da corrida (unitário e banco)
 2026-11-30 — T-0214 — etapa B (API): superior e acesso no cadastro, PUT usuarios/:id/acesso, superiores-possiveis, carteira/movimentos (+previa, histórico), empresa/cadastro, login sem_acesso, carga do ERP sem acesso e com hierarquia, sync usuario_hierarquia, fotografia da meta
 2026-11-30 — T-0214 — telas de hierarquia do BKO: usuário (superior imediato, acesso Sim/Não, aba Carteira), Transferir carteira, Carteira com Histórico; branch nuvem/T-0214-modulo-core-telas
+2026-11-30 — T-0213 — Plano de RV no padrão de cadastro do BKO: lista (Editar/Ver, Duplicar, Ações), janela grande sem abas, Duplicar (F5, vigência em branco), rodapé Exportar RV por pessoa + Novo, ConfirmarExclusao; prints em docs/modulos/core/prints/t0213-plano-rv/

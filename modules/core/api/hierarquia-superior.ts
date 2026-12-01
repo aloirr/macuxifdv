@@ -29,7 +29,7 @@ const fotoDe = (pessoas: readonly PessoaHierarquia[]): Map<string, Foto> =>
 
 /**
  * Publica `core.usuario.hierarquia_alterada@1` para cada usuário cujo superior ou gerente herdado mudou entre `antes` e `depois`
- * (inclui os subordinados afetados). Idempotente pela chave `usuario:alterado_em`.
+ * (inclui os subordinados afetados). Agregado = o usuário.
  */
 export async function publicarHierarquiaAlterada(
   tx: Pick<TransacaoTenant, 'publicar'>,
@@ -48,7 +48,7 @@ export async function publicarHierarquiaAlterada(
     await tx.publicar(
       EVENTO_USUARIO_HIERARQUIA_ALTERADA,
       { usuario_id: id, superior_id: novo.superior_id, gerente_id: novo.gerente_id, superior_anterior_id: velho.superior_id, gerente_anterior_id: velho.gerente_id, origem, alterado_em: agora.toISOString() },
-      `${id}:${agora.getTime()}`,
+      id, // agregado = o usuário (plataforma.evento.agregado_id é uuid)
     );
     n++;
   }

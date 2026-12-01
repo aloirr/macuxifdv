@@ -155,7 +155,9 @@ describe.skipIf(semBanco())('0115 e 0116 hierarquia por superior (banco, fixture
       const r = await q<{ id: string; superior_id: string | null }>('select id, superior_id from core.usuario where tenant_id = $1 order by id', [A.tenantId]);
       const sup = Object.fromEntries(r.map((x) => [x.id, x.superior_id]));
       expect([sup[u.admin], sup[u.gerente], sup[u.supervisor], sup[u.vendedor1], sup[u.vendedor2], sup[u.promotor]])
-        .toEqual([null, null, u.gerente, u.supervisor, null, u.supervisor]);
+        .toEqual([null, null, u.gerente, u.supervisor, u.gerente, u.supervisor]);
+      // vendedor2 na Equipe 2, sem responsável (pai = Regional): o superior é o gerente, como o gerente_id da 0069 (sem perda)
+      expect(await hier(u.vendedor2)).toEqual([{ supervisor_id: null, gerente_id: u.gerente, superior_id: u.gerente, equipe_id: A.equipes.equipe2 }]);
       expect(await hier(u.vendedor1)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente, superior_id: u.supervisor, equipe_id: A.equipes.equipe1 }]);
       expect(await hier(u.supervisor)).toEqual([{ supervisor_id: null, gerente_id: u.gerente, superior_id: u.gerente, equipe_id: A.equipes.equipe1 }]);
       // B: equipe chefiada pelo admin (dado legado): o superior do vendedor é o admin
@@ -256,14 +258,15 @@ describe.skipIf(semBanco())('0115 e 0116 hierarquia por superior (banco, fixture
     });
   });
 
-  it('fotografia (RN-CORE-88): vendedor {S, G}; supervisor {S, G}; gerente {null, G}; promotor {S, G}; sem superior {null, null}', async () => {
+  it('fotografia (RN-CORE-88): vendedor {S, G}; supervisor {S, G}; gerente {null, G}; promotor {S, G}; vendedor da equipe sem responsável {null, G}; sem superior {null, null}', async () => {
     await emTransacao(admin, null, async () => {
       const foto = async (id: string) => como('macuxi_app', A.tenantId, 'select supervisor_id, gerente_id from core.fotografia_da_hierarquia($1, $2)', [A.tenantId, id]);
       expect(await foto(u.vendedor1)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente }]);
       expect(await foto(u.supervisor)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente }]);
       expect(await foto(u.gerente)).toEqual([{ supervisor_id: null, gerente_id: u.gerente }]);
       expect(await foto(u.promotor)).toEqual([{ supervisor_id: u.supervisor, gerente_id: u.gerente }]);
-      expect(await foto(u.vendedor2)).toEqual([{ supervisor_id: null, gerente_id: null }]);
+      expect(await foto(u.vendedor2)).toEqual([{ supervisor_id: null, gerente_id: u.gerente }]);
+      expect(await foto(u.admin)).toEqual([{ supervisor_id: null, gerente_id: null }]);
       // outro tenant não enxerga
       expect(await como('macuxi_app', B.tenantId, 'select supervisor_id, gerente_id from core.fotografia_da_hierarquia($1, $2)', [A.tenantId, u.vendedor1])).toEqual([]);
     });
@@ -305,8 +308,14 @@ describe.skipIf(semBanco())('0115 e 0116 up/down (banco efêmero)', () => {
     s: 'cccccccc-0115-4000-8000-000000000102', // supervisor, chefia a equipe (pai = regional)
     v: 'cccccccc-0115-4000-8000-000000000103', // vendedor da equipe, entrou (senha)
     n: 'cccccccc-0115-4000-8000-000000000104', // vendedor da carga do ERP: sem senha, nunca entrou, sem convite -> sem acesso
+    o: 'cccccccc-0115-4000-8000-000000000105', // vendedor de equipe sem responsável, filha de outra sem responsável (pai = regional)
   };
-  const E = { regional: 'cccccccc-0115-4000-8000-000000000201', equipe: 'cccccccc-0115-4000-8000-000000000202' };
+  const E = {
+    regional: 'cccccccc-0115-4000-8000-000000000201',
+    equipe: 'cccccccc-0115-4000-8000-000000000202',
+    meio: 'cccccccc-0115-4000-8000-000000000203', // sem responsável, pai = regional
+    orfa: 'cccccccc-0115-4000-8000-000000000204', // sem responsável, pai = meio
+  };
   const C = 'cccccccc-0115-4000-8000-000000000301';
   const P = 'cccccccc-0115-4000-8000-000000000401';
   beforeAll(async () => {
@@ -327,10 +336,15 @@ describe.skipIf(semBanco())('0115 e 0116 up/down (banco efêmero)', () => {
       await usuario(U.s, 's116@exemplo.com.br', 'supervisor', HASH_TESTE);
       await usuario(U.v, 'v116@exemplo.com.br', 'vendedor', HASH_TESTE);
       await usuario(U.n, 'n116@exemplo.com.br', 'vendedor', null);
+      await usuario(U.o, 'o116@exemplo.com.br', 'vendedor', HASH_TESTE);
       await c.query("insert into core.equipe (id, tenant_id, nome, responsavel_id) values ($1, $2, 'Regional', $3)", [E.regional, T, U.g]);
       await c.query("insert into core.equipe (id, tenant_id, nome, responsavel_id, equipe_pai_id) values ($1, $2, 'Equipe', $3, $4)", [E.equipe, T, U.s, E.regional]);
       await c.query('update core.usuario set equipe_id = $2 where id = any($1::uuid[])', [[U.s, U.v], E.equipe]);
       await c.query('update core.usuario set equipe_id = $2 where id = $1', [U.g, E.regional]);
+      // equipe sem responsável (T-0214, critério 2): o superior é o responsável da 1ª equipe acima com responsável (sem perda)
+      await c.query("insert into core.equipe (id, tenant_id, nome, equipe_pai_id) values ($1, $2, 'Meio', $3)", [E.meio, T, E.regional]);
+      await c.query("insert into core.equipe (id, tenant_id, nome, equipe_pai_id) values ($1, $2, 'Órfã', $3)", [E.orfa, T, E.meio]);
+      await c.query('update core.usuario set equipe_id = $2 where id = $1', [U.o, E.orfa]);
       await c.query("insert into core.cliente (id, tenant_id, razao_social, filial_id) values ($1, $2, 'Mercado 116', $3)", [C, T, idFilialPadrao(T)]);
       await c.query("insert into core.carteira (tenant_id, cliente_id, usuario_id, papel, inicio) values ($1, $2, $3, 'vendedor', '2026-03-01')", [T, C, U.v]);
       await c.query("insert into core.carteira (tenant_id, cliente_id, usuario_id, papel, deleted_at) values ($1, $2, $3, 'vendedor', now())", [T, C, U.n]);
@@ -353,10 +367,11 @@ describe.skipIf(semBanco())('0115 e 0116 up/down (banco efêmero)', () => {
         { id: U.s, superior_id: U.g, acessa_sistema: true },
         { id: U.v, superior_id: U.s, acessa_sistema: true },
         { id: U.n, superior_id: null, acessa_sistema: false },
+        { id: U.o, superior_id: U.g, acessa_sistema: true },
       ]);
-      // conferência: a view nova = a antiga em toda linha (árvore coerente)
+      // conferência: a view nova = a antiga em toda linha de árvore coerente (a equipe sem responsável ganha o gerente de cima)
       expect((await c.query(`select count(*)::int as n from public.hierarquia_conferencia_0115 m join core.v_usuario_hierarquia h on h.tenant_id = m.empresa_id and h.usuario_id = m.usuario_id
-                              where m.empresa_id = $1 and (h.supervisor_id is distinct from m.supervisor_id or (h.cargo <> 'gerente' and h.gerente_id is distinct from m.gerente_id))`, [T])).rows).toEqual([{ n: 0 }]);
+                              where m.empresa_id = $1 and m.usuario_id <> $2 and (h.supervisor_id is distinct from m.supervisor_id or (h.cargo <> 'gerente' and h.gerente_id is distinct from m.gerente_id))`, [T, U.o])).rows).toEqual([{ n: 0 }]);
       expect((await c.query("select efeito, usuario_id, operacao, origem from core.carteira_movimento where tenant_id = $1 order by usuario_id, efeito", [T])).rows).toEqual([
         { efeito: 'entrou', usuario_id: U.v, operacao: 'migracao', origem: 'sistema' },
         { efeito: 'entrou', usuario_id: U.n, operacao: 'migracao', origem: 'sistema' },
@@ -385,6 +400,7 @@ describe.skipIf(semBanco())('0115 e 0116 up/down (banco efêmero)', () => {
         { usuario_id: U.s, supervisor_id: null, gerente_id: U.g },
         { usuario_id: U.v, supervisor_id: U.s, gerente_id: U.g },
         { usuario_id: U.n, supervisor_id: null, gerente_id: null },
+        { usuario_id: U.o, supervisor_id: null, gerente_id: null },
       ]);
       await c.query(m116.down); // idempotente
       await c.query(m115.down);

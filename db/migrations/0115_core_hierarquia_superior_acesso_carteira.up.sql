@@ -12,6 +12,7 @@
 --    só o mesmo tenant, nunca o próprio e a ausência de ciclo (I4).
 --    Backfill sem perda: a derivação da view da 0069 (core.superior_pela_equipe): quem chefia equipe viva e ativa (a de menor
 --    id) -> o responsável da equipe-pai viva dela; os demais -> o responsável da equipe viva de equipe_id; nunca o próprio.
+--    Equipe sem responsável: sobe pela equipe-pai viva até a 1ª com responsável (teto de 10 níveis).
 --    Ciclo herdado de equipes (dado corrompido): o superior do membro de menor id do ciclo fica nulo (raise notice com a
 --    contagem; a consulta 2 do diagnóstico lista). A view antiga fica guardada em public.hierarquia_conferencia_0115 (conferência;
 --    sai numa migração futura) e as diferenças com a nova saem na consulta 1 do diagnóstico. A migração NÃO para por diferença.
@@ -123,23 +124,36 @@ create function core.equipe_chefiada_por(p_tenant uuid, p_usuario uuid) returns 
 revoke all on function core.equipe_chefiada_por(uuid, uuid) from public;
 
 -- o superior que a árvore de equipes dá (a derivação da view da 0069): chefe -> responsável da equipe-pai viva; os demais ->
--- responsável da equipe viva de p_equipe; nunca o próprio
+-- responsável da equipe viva de p_equipe; nunca o próprio. Equipe viva sem responsável: sobe pela equipe-pai viva até a 1ª com
+-- responsável (a view da 0069 dava o gerente pela equipe-pai; sem isso o backfill deixaria o membro sem superior, T-0214
+-- critério 2). Teto de 10 níveis, sem laço em árvore corrompida
 create function core.superior_pela_equipe(p_tenant uuid, p_usuario uuid, p_equipe uuid) returns uuid
   language sql stable
   set search_path = pg_catalog, core, plataforma, pg_temp
   as $$
-    select case
-             when core.equipe_chefiada_por(p_tenant, p_usuario) is not null then (
-               select ep.responsavel_id
-                 from core.equipe e
-                 join core.equipe ep on ep.tenant_id = e.tenant_id and ep.id = e.equipe_pai_id and ep.deleted_at is null
-                where e.tenant_id = p_tenant and e.id = core.equipe_chefiada_por(p_tenant, p_usuario)
-                  and ep.responsavel_id <> p_usuario)
-             else (
-               select e.responsavel_id
-                 from core.equipe e
-                where e.tenant_id = p_tenant and e.id = p_equipe and e.deleted_at is null and e.responsavel_id <> p_usuario)
-           end
+    with recursive inicio (equipe) as (
+      select case
+               when core.equipe_chefiada_por(p_tenant, p_usuario) is not null then (
+                 select e.equipe_pai_id from core.equipe e
+                  where e.tenant_id = p_tenant and e.id = core.equipe_chefiada_por(p_tenant, p_usuario))
+               else p_equipe
+             end
+    ),
+    sobe (id, responsavel_id, equipe_pai_id, n, caminho) as (
+      select e.id, e.responsavel_id, e.equipe_pai_id, 1, array[e.id]
+        from inicio i
+        join core.equipe e on e.tenant_id = p_tenant and e.id = i.equipe and e.deleted_at is null
+      union all
+      select e.id, e.responsavel_id, e.equipe_pai_id, s.n + 1, s.caminho || e.id
+        from sobe s
+        join core.equipe e on e.tenant_id = p_tenant and e.id = s.equipe_pai_id and e.deleted_at is null
+       where s.responsavel_id is null and s.n < 10 and not (e.id = any(s.caminho))
+    )
+    select s.responsavel_id
+      from sobe s
+     where s.responsavel_id is not null and s.responsavel_id <> p_usuario
+     order by s.n
+     limit 1
   $$;
 revoke all on function core.superior_pela_equipe(uuid, uuid, uuid) from public;
 

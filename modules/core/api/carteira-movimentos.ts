@@ -111,7 +111,7 @@ async function executar(ctx: ContextoOperacao, db: ClienteBanco, tx: TransacaoTe
   );
   const resultado = resultadoDe(op.id, plano);
   const clientes = afetadosDe(plano);
-  for (const cliente_id of clientes) await tx.publicar(EVENTO_CLIENTE_ATUALIZADO, { cliente_id, campos: ['carteira'], origem: 'bko', ...(await carteiraDoEvento(db, cliente_id)) }, `${op.id}:${cliente_id}`);
+  for (const cliente_id of clientes) await tx.publicar(EVENTO_CLIENTE_ATUALIZADO, { cliente_id, campos: ['carteira'], origem: 'bko', ...(await carteiraDoEvento(db, cliente_id)) }, cliente_id);
   if (clientes.length > 0)
     await tx.publicar(
       EVENTO_CARTEIRA_TRANSFERIDA,
@@ -139,7 +139,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'POST',
     caminho: 'carteira/movimentos/previa',
-    superficie: 'bko',
+    // RN-CORE-90: sem marca de BKO, o supervisor e o gerente do app Gestão também operam (limitados à equipe)
     acao: 'carteira.editar',
     carteira: 'nao_se_aplica',
     status: 200,
@@ -149,7 +149,7 @@ export const rotasDeCarteiraMovimentos: readonly RotaModulo[] = [
   {
     metodo: 'POST',
     caminho: 'carteira/movimentos',
-    superficie: 'bko',
+    // RN-CORE-90: sem marca de BKO, o supervisor e o gerente do app Gestão também operam (limitados à equipe)
     acao: 'carteira.editar',
     carteira: 'nao_se_aplica',
     status: 200,
