@@ -28,9 +28,8 @@ export function useBuscaComEspera(valor: string, aoMudar: (v: string) => void, e
   };
   useEffect(() => cancelar, []);
 
-  const onChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const novo = e.target.value;
+  const aoMudarTexto = useCallback(
+    (novo: string) => {
       setTexto(novo);
       cancelar();
       timer.current = setTimeout(() => {
@@ -40,13 +39,14 @@ export function useBuscaComEspera(valor: string, aoMudar: (v: string) => void, e
     },
     [espera],
   );
+  const onChange = useCallback((e: ChangeEvent<HTMLInputElement>) => aoMudarTexto(e.target.value), [aoMudarTexto]);
   const onKeyDown = useCallback((e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
     cancelar();
     aoMudarRef.current(e.currentTarget.value);
   }, []);
 
-  return { value: texto, onChange, onKeyDown };
+  return { value: texto, onChange, onKeyDown, aoMudar: aoMudarTexto };
 }
 
 /** Botão "Limpar filtros" da barra de filtros: some quando não há filtro ligado. */

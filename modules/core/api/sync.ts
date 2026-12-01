@@ -30,6 +30,7 @@ import {
   ClienteFotoSyncSchema,
   FilialSyncSchema,
   UsuarioSyncSchema,
+  UsuarioHierarquiaSyncSchema,
   ClienteVisitaResumoSyncSchema,
   FotoTipoSyncSchema,
   MedidaSyncSchema,
@@ -116,6 +117,15 @@ export const TABELAS_SYNC = {
                                   array_agg(uf.filial_id order by uf.created_at, uf.filial_id) filter (where uf.deleted_at is null) as filial_venda_ids
                            from core.usuario_filial uf where uf.usuario_id = u.id) f on true) as usuario`,
     colunas: 'codigo_fdv, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil, filial_cadastro_id, filial_venda_ids, sem_filial, almoco_inicio_min, almoco_fim_min',
+    colunaCliente: null,
+    colunaUsuario: 'usuario_id',
+  },
+  // T-0214 (RN-CORE-83/84, ADR 0081 §5.4): superior e gerente herdado da pessoa e da equipe visível, da view do banco. Entidade própria porque
+  // `UsuarioSyncSchema` é estrito e o APK v1.0.45 recusaria colunas novas em `usuario`; o APK anterior não a pede. O `updated_at` da view
+  // acompanha a troca de gerente acima (o aparelho e o BKO notam).
+  usuario_hierarquia: {
+    tabela: '(select h.usuario_id, h.usuario_id as id, h.updated_at, null::timestamptz as deleted_at, null::text as external_id, h.superior_id, h.gerente_id from core.v_usuario_hierarquia h) as usuario_hierarquia',
+    colunas: 'superior_id, gerente_id',
     colunaCliente: null,
     colunaUsuario: 'usuario_id',
   },
@@ -298,6 +308,7 @@ export const entidadeCliente = pull('cliente', ClienteSyncSchema);
 export const entidadeCarteira = pull('carteira', CarteiraSyncSchema);
 export const entidadeProduto = pull('produto', ProdutoSyncSchema);
 export const entidadeUsuario = pull('usuario', UsuarioSyncSchema);
+export const entidadeUsuarioHierarquia = pull('usuario_hierarquia', UsuarioHierarquiaSyncSchema);
 export const entidadeClienteVisitaResumo = pull('cliente_visita_resumo', ClienteVisitaResumoSyncSchema);
 export const entidadeFotoTipo = pull('foto_tipo', FotoTipoSyncSchema);
 /** Foto do PDV (RN-CORE-38): o aparelho envia o comando (`ClienteFotoPushSchema`) e recebe a linha (`ClienteFotoSyncSchema`); os bytes vão pela fila de arquivos. */
@@ -354,6 +365,7 @@ export const provedoresSyncCore: readonly ProvedorSync[] = [
   { entidade: entidadeMedida, escopo: 'tenant', puxar: puxarDe(TABELAS_SYNC.medida) },
   { entidade: entidadeFilial, escopo: 'tenant', puxar: puxarDe(TABELAS_SYNC.filial) },
   { entidade: entidadeUsuario, escopo: 'usuarios', puxar: puxarDe(TABELAS_SYNC.usuario), liberadoSemFilial: true },
+  { entidade: entidadeUsuarioHierarquia, escopo: 'usuarios', puxar: puxarDe(TABELAS_SYNC.usuario_hierarquia) },
   { entidade: entidadeClienteVisitaResumo, escopo: 'carteira', puxar: puxarDe(TABELAS_SYNC.cliente_visita_resumo) },
   { entidade: entidadeFotoTipo, escopo: 'tenant', puxar: puxarDe(TABELAS_SYNC.foto_tipo) },
   { entidade: entidadeClienteFoto, escopo: 'carteira', puxar: puxarDe(TABELAS_SYNC.cliente_foto), receber: receberFotosPdv },

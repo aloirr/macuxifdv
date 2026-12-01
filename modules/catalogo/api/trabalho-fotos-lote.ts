@@ -27,7 +27,7 @@ import { CONSULTA_PRODUTOS_POR_SKU } from '@macuxi/core/contracts';
 import { EVENTO_FOTO_LOTE_CONCLUIDO, EVENTO_FOTO_LOTE_ENFILEIRADO, TIPOS_FOTO_LOTE, type MotivoItem, type SituacaoItem } from '../contracts';
 import { codigosParaConsulta, interpretarNome, limitesFotoLote, resolverItem, type InterpretacaoNome, type ProdutoParaCasar } from '../domain/fotos-lote';
 import { totaisDosLotes, lerLote, type LinhaLote } from './fotos-lote';
-import { definirFotosProduto } from './miniatura';
+import { definirFotosProduto, travarFotosDoProduto } from './miniatura';
 import { esquecerRetratoCatalogo } from './repositorio-postgres';
 
 /** Itens por fatia e linhas por insert da conferência. */
@@ -217,6 +217,8 @@ async function ligarItem(ctx: ContextoTrabalho, lote: LinhaLote, zip: ZipAberto,
     return;
   }
   await ctx.emTransacao(async (t) => {
+    // RN-CAT-23: mesma trava por produto da galeria do BKO (adicionar/remover/reordenar não corre junto com o lote)
+    await travarFotosDoProduto(t.db, ctx.tenantId, produto.id);
     await t.db.query('savepoint item_foto');
     try {
       const [r] = await definirFotosProduto(t, ctx.tenantId, produto.id, [{ id: item.midia_id, ordem, arquivoId: item.arquivo_id, hashConteudo: lida.sha256 }], { tipo: 'lote', loteId: lote.id }, ctx.agora());
