@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ATIVOS = '../../../marca/ativos/2026-11-12-v1';
 const LOGO = `${ATIVOS}/macuxi-logo-negativo-azul-noite.svg`;
+const SIMBOLO = `${ATIVOS}/macuxi-simbolo-negativo.svg`;
 
 const svgDesce = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const svgLado = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
@@ -56,14 +57,18 @@ ${empresa}
 </aside>`;
 }
 
-function documento({ titulo, grupo, item, corpo, rodape, portal, aberta }) {
+/* Cabeçalho abaixo de 640 px (decisão 4 do README): A = logo inteiro e data sem o dia da semana (logo a 8 px do ☰, MC-2416);
+   C = símbolo do logo com 16 px de cada lado (área de proteção, manual §2.3) e a data curta do MC-2410 ("Ter., 1 dez."). */
+function documento({ titulo, grupo, item, corpo, rodape, portal, aberta, opcao = 'a' }) {
+  const marca = opcao === 'c' ? `<img class="simbolo" src="${SIMBOLO}" alt="Macuxi Força de Vendas">` : `<img class="logo" src="${LOGO}" alt="Macuxi Força de Vendas">`;
+  const dia = opcao === 'c' ? 'Ter., 1 dez.' : '1 dez.';
   const sino = portal ? '' : `<button class="icone-faixa" aria-label="Notificações">${svgSino}</button>`;
   const iniciais = portal ? 'LM' : 'AS';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${titulo}</title><link rel="stylesheet" href="t0225.css"></head>
 <body>
-<header class="cabecalho"><button class="icone-faixa abre-menu" aria-label="Abrir menu" aria-expanded="${aberta}" aria-controls="menu-gaveta"><span aria-hidden="true">☰</span></button>
-<a href="#" aria-label="Início"><img class="logo" src="${LOGO}" alt="Macuxi Força de Vendas"></a>
-<div class="quando"><div class="data"><span class="dia">1 dez.</span><span> - 05:45</span></div><div class="trilha">${item}</div></div>
+<header class="cabecalho${opcao === 'c' ? ' c' : ''}"><button class="icone-faixa abre-menu" aria-label="Abrir menu" aria-expanded="${aberta}" aria-controls="menu-gaveta"><span aria-hidden="true">☰</span></button>
+<a href="#" aria-label="Início">${marca}</a>
+<div class="quando"><div class="data"><span class="dia">${dia}</span><span> - 05:45</span></div><div class="trilha">${grupo}</div></div>
 ${sino}<button class="usuario" aria-label="Menu do usuário"><span class="avatar">${iniciais}</span></button></header>
 <main>${corpo}</main>
 <footer class="rodape-fixo" aria-label="Ações da página">${rodape}</footer>
@@ -86,8 +91,9 @@ const CLIENTES = [
   ['004175', 'Atacarejo Aeroporto'],
   ['004189', 'Mercearia Buritis'],
 ];
-const bko = (aberta) =>
+const bko = (aberta, opcao) =>
   documento({
+    opcao,
     titulo: 'Clientes',
     grupo: 'Cadastros',
     item: 'Clientes',
@@ -120,8 +126,9 @@ const portal = (aberta) =>
     rodape: '<button class="btn pri">+ Novo</button>',
   });
 
-const telas = { 'bko-fechada': bko(false), 'bko-aberta': bko(true), 'portal-fechada': portal(false), 'portal-aberta': portal(true) };
+const telas = { 'bko-fechada': bko(false), 'bko-aberta': bko(true), 'portal-fechada': portal(false), 'portal-aberta': portal(true), 'bko-fechada-c': bko(false, 'c') };
 for (const [nome, html] of Object.entries(telas)) writeFileSync(join(AQUI, `${nome}.html`), html);
+const png = (nome) => (nome.endsWith('-c') ? `${nome.slice(0, -2)}-390-c.png` : `${nome}-390.png`);
 
 const navegador = await require('playwright').chromium.launch({ args: ['--lang=pt-BR'] });
 const problemas = [];
@@ -141,7 +148,7 @@ for (const nome of Object.keys(telas)) {
   if (r.larg > 390) problemas.push(`${nome}: página com ${r.larg} px`);
   if (r.baixos.length) problemas.push(`${nome}: alvo abaixo de 44 px: ${JSON.stringify(r.baixos)}`);
   await p.setViewportSize({ width: 390, height: Math.max(844, r.altura) });
-  await p.screenshot({ path: join(AQUI, `${nome}-390.png`), fullPage: true });
+  await p.screenshot({ path: join(AQUI, png(nome)), fullPage: true });
   await p.close();
 }
 await navegador.close();

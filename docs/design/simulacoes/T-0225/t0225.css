@@ -16,6 +16,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* cabeçalho do BKO (T-0216) abaixo de 768 px: ☰ · logo · data e trilha · sino · usuário */
 .cabecalho { position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: 64px; background: var(--color-faixa); color: #fff; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; }
 .cabecalho .logo { height: 24px; display: block; flex-shrink: 0; }
+/* opção C da decisão 4: símbolo de 24 px com 16 px livres de cada lado (gap 8 + margem 8) */
+.cabecalho .simbolo { height: 24px; display: block; flex-shrink: 0; margin: 0 8px; }
+.cabecalho.c .quando { margin-left: 0; }
 .icone-faixa { width: 44px; height: 44px; border: 1px solid var(--borda-faixa); border-radius: 12px; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; }
 .abre-menu { font-size: 22px; line-height: 1; }
 .abre-menu[aria-expanded='true'] { background: var(--color-nav-active); }
@@ -55,8 +58,8 @@ th:last-child, td:last-child { padding-right: 12px; width: 1%; }
 .gaveta { position: fixed; top: 0; left: 0; bottom: 0; z-index: 51; width: min(320px, calc(100% - 56px)); background: var(--color-ink); color: #fff; display: flex; flex-direction: column; box-shadow: 0 8px 24px rgba(22, 32, 42, 0.35); }
 .gaveta .topo { height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 16px; background: var(--color-faixa); }
 .gaveta .topo .logo { height: 24px; display: block; }
-.gaveta .empresa { flex-shrink: 0; display: flex; align-items: center; min-height: 52px; padding: 0 16px; font-size: 15px; font-weight: 600; color: #fff; border-bottom: 1px solid var(--color-nav-active); }
-.gaveta .empresa.seletor { margin: 10px 12px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-nav-active); border-radius: 10px; justify-content: space-between; background: transparent; width: calc(100% - 24px); }
+.gaveta .empresa { flex-shrink: 0; display: flex; align-items: center; min-height: 52px; padding: 0 16px; font-size: 15px; font-weight: 600; color: var(--color-nav-text); border-bottom: 1px solid var(--color-nav-active); }
+.gaveta .empresa.seletor { margin: 10px 12px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-nav-text); border-radius: 10px; justify-content: space-between; background: transparent; width: calc(100% - 24px); }
 .gaveta .lista { flex: 1; padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 2px; }
 .gaveta .grupo { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-nav-grupo); text-align: left; }
 .gaveta .item { position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 10px 0 22px; border-radius: 8px; color: var(--color-nav-text); font-size: 15px; text-decoration: none; }

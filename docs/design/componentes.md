@@ -508,7 +508,8 @@ Textos literais do dono do produto: **"BM1 só ☰"** (~05h35; vale para o ERP e
 seletor de grupo do menu, `MenuEstreito`, dá lugar ao botão ☰ com gaveta, igual ao ERP v0.3.40). Simulação:
 `docs/design/simulacoes/T-0225/` (T-0225).
 - **Onde:** só abaixo de `md` (celular, ex.: 390 px), no BKO e no portal `/config`. Some o seletor `Grupo do menu` com a faixa de
-  abas; o miolo começa logo abaixo do cabeçalho de 64 px. No computador o menu lateral continua à vista e o botão não aparece.
+  abas; o miolo começa logo abaixo do cabeçalho de 64 px. A trilha do cabeçalho mostra só o grupo ("Cadastros"); o nome da tela
+  fica só no título da página. No computador o menu lateral continua à vista e o botão não aparece.
 - **Botão:** só o ícone ☰, na ponta esquerda do cabeçalho, antes do logo, sem a palavra "Menu"; o ícone é decorativo
   (`aria-hidden="true"`) e o botão tem `aria-label="Abrir menu"`, `aria-expanded` e `aria-controls` da gaveta. Alvo de 44 × 44 px
   com o mesmo contorno do sino a 390 px; foco visível `outline-white` sobre a faixa (§1.1, regra 4). O kit web não tem ícone de
@@ -516,7 +517,8 @@ seletor de grupo do menu, `MenuEstreito`, dá lugar ao botão ☰ com gaveta, ig
 - **Gaveta:** entra pela esquerda em 280 ms, como a folha (§6; com "reduzir movimento", aparece sem deslizar), em grafite como o
   menu lateral, sobre um véu `ink/35` que cobre o cabeçalho e a página. De cima para baixo:
   1. faixa Azul noite de 64 px com o logo (link para o Início, item 13 da T-0224) e o botão X (`aria-label="Fechar menu"`, 44 px);
-  2. a empresa: no BKO, o nome em texto; no portal, o seletor de empresa (D6.4 da T-0224);
+  2. a empresa: no BKO, o nome em texto `nav-text` (#C9CED5) 600; no portal, o seletor de empresa (D6.4 da T-0224) com contorno
+     `nav-text`;
   3. **Início** no topo e os grupos do menu S4 em ordem alfabética pt-BR, sem bloco fixo no fim nem divisa (BKO: Acesso, Análise,
      Cadastros, …, Treinamento; portal: Empresa e Plataforma);
   4. o grupo da tela atual aberto e os outros fechados; **um item ativo só** (`aria-current="page"`, fundo `nav-active` e a barra
