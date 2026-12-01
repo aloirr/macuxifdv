@@ -26,7 +26,7 @@ import {
   ROTA_PRIVACIDADE,
   TEXTOS_EXCLUIR_CONTA as T,
   validarExclusao,
-  } from '@/lib/excluir-conta';
+} from '@/lib/excluir-conta';
 
 const ID_SENHA = 'excluir-conta-senha';
 const CLASSE_LINK = 'inline-flex min-h-[44px] items-center self-start text-[15px] font-semibold text-accent-ink underline underline-offset-2';
