@@ -189,6 +189,17 @@ Vale para **todas as superfícies**: app Campo, app Gestão, BKO, portal `config
 
 Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.1".
 
+### 4.2 Botão "Ações ▾" nas tabelas (aprovada em 30/11/2026)
+Regra do Alexandre, chat de 30/11/2026 (~20h10, Manaus), literal: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design."
+
+Complementa o padrão de cadastro do BKO da T-0213. Vale para **toda tabela com ação** no BKO, na Plataforma e no portal `config.`, no Macuxi FDV e no Macuxi ERP. Na validação de tela, o design-de-marca confere:
+- **Última coluna "Ações"** em toda tabela que tem ação sobre a linha.
+- **Botão "Ações ▾" com texto**, sempre visível em cada linha (não só no hover nem na seleção).
+- **Nada de "⋯", "⋮" ou ícone sozinho** no lugar do botão.
+- **Nenhuma ação escondida no clique da linha:** o que se faz com a linha fica no menu do "Ações ▾".
+
+Achado contra esta regra entra no catálogo com o tipo `aplicação` e fere "§4.2".
+
 ## 5. Tipografia
 Decisão do Alexandre de 15/11/2026 (R-20261115-110600, meta v1.0.13): a marca usa a **fonte do sistema** em todas as superfícies (BKO, portal `config.`, app Campo e app Gestão), no texto e nos títulos. Saem a Archivo e a IBM Plex, inclusive a Plex Mono. **O logo não muda:** a escrita "Macuxi" continua desenhada em Archivo ExtraBold e está em contorno nos arquivos de `ativos/` (§2.1), por isso não depende de fonte instalada.
 
@@ -280,3 +291,8 @@ A definir com o Alexandre. Até lá vale o que já está em uso: direto, confian
 | engenheiro-apps | ícones, ícone adaptativo e monocromático, splash (`apps/mobile/assets/images/*`, `app.config.ts`: Campo `#1E3350`, Gestão `#F8F6F1`), cor da notificação, `Marca` do portal (`apps/web/components/portal/base.tsx`) e favicon |
 | modulo-vendedor | `LOGO_PADRAO_DATA_URI` do PDF com `logo-padrao-pdf-256.png`; "PEDIDO" e "ORÇAMENTO" em Azul noite |
 | design-de-marca | validação no print do aparelho, do PDF e do navegador antes do lote e do build |
+
+## 11. Checklist de validação
+Na validação antes do lote e do build, além da cor (§3), do logo (§2), da tipografia (§5), dos ícones (§6), do PDF e do e-mail (§7), dos grafismos (§8) e do tom de voz (§9), o design-de-marca confere:
+- **Enxuto e confortável** (§4.1, 30/11/2026).
+- **Botão "Ações ▾" nas tabelas** (§4.2, 30/11/2026). Literal do Alexandre: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design." Confere: última coluna "Ações" com o botão "Ações ▾" com texto, sempre visível; sem "⋯", "⋮" ou ícone sozinho; sem ação escondida no clique da linha. Vale para BKO, Plataforma e portal `config.`, no FDV e no ERP.
