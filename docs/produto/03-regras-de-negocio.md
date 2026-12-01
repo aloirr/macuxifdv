@@ -487,6 +487,12 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
   - **Lista:** sem selo de compatível e sem o "Serve em" do veículo. A ficha mostra "✓ Compatível com <veículo>".
   - **Filtrar:** chips de Sistema, Família (com o rótulo do cadastro), Linha e Categoria, com a contagem da lista filtrada.
   - O veículo é só filtro: não vai ao pedido, ao PDF nem ao ERP. A busca online e a do aparelho dão o mesmo resultado.
+- **RN-CAT-23 Galeria de fotos do produto** (v1.0.45 e v1.0.46; T-0205; decisão 122 A, R-20261128-000314; teto e ordem confirmados pelo Alexandre em 30/11/2026, 21h46 de Manaus: "G1 99 sim / sobem sim")
+  - O produto tem **até [99] fotos**, numa ordem só. A **1ª é a principal**: é a da grade, da busca e do PDF.
+  - No BKO, quem enriquece o conteúdo (RN-CAT-04) adiciona fotos (entram no fim), remove, muda a ordem e escolhe a principal (a escolhida passa a ser a 1ª; as outras seguem na ordem em que estavam). Ao remover uma foto, as de baixo sobem uma posição: com fotos restantes, sempre há uma principal.
+  - O lote por ZIP segue gravando pela ordem do nome do arquivo e substitui a foto da mesma ordem.
+  - No app (Campo e Gestão), a ficha mostra todas as fotos na ordem, para todos os perfis (RN-CAT-04 e RN-CAT-05). A miniatura baixa quando a ficha abre; a foto inteira, só quando é aberta. O que já foi aberto abre sem sinal.
+  - A API revalida o limite e a ordem em toda gravação.
 
 ## 9. Integração (Hub `/integracao/v1`)
 > Registradas na T-0009 (2026-10-31) a partir das "Regras técnicas" do doc 06. Valores entre colchetes são parâmetros do tenant.
