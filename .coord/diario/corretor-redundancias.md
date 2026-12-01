@@ -206,3 +206,5 @@
 - 2026-11-30 — T-0222 (sino em balão, noite de Manaus): rodada sobre c6ed5fc76 (designer-ux) contra 38749558, com os 6 prints. LIBERADO, nenhum 🔴. RD-3998 a RD-4000, baixos (constante com chaves sem uso e teste da constante com ela mesma; JSDoc repetindo a §5.7; pedido literal na spec), para o lote seguinte. Caixa e recados com HTTP 403: repasse pela sessão-pai. Relatório: docs/qualidade/redundancias/2026-11-30-t0222-sino-balao.md.
 
 - 2026-12-01 — T-0224 (kit com colunas, "Ações ▾" e P4b, manhã de Manaus): rodada sobre 31e0286dc (designer-ux), comparada com o T-0225 a1881d6a1. NÃO LIBERADO: RD-4084 a RD-4093 (3 altos: §5.7.1 duplicada entre os branches, §5.7 × §5.7.1, manual da marca §4.2 desatualizado) e RD-4094 manter. 2 pontos ao testes (aoAbrir sem ação explícita; resumo ignorado). Recados não gravados (403). Relatório 2026-12-01-t0224-kit-colunas.md.
+
+- 2026-12-01 — T-0224 (reteste, fim da manhã de Manaus): kit abe33c587, BM2 922c9beb3 e manual 1c7c28e6d. Corrigidos: RD-4084 a 4086 e 4088 a 4093. RD-4087 reaberto (alta; §5.7.1 × manual §4.5, decisão 13). Novo: RD-4095 (baixa). Kit NÃO LIBERADO; manual e BM2 liberados.
