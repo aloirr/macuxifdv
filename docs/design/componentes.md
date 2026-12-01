@@ -461,19 +461,41 @@ A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário e
   o Tab não sai (`ligarPainel`).
 - **Balão sobre o sino, em toda largura (T-0222; pedido do dono do produto de 30/11/2026: "Notificação tem que ser um popup em cima
   do sino. Tanto no ero quanto no fdv"; igual ao ERP, T-0156):** nunca folha no rodapé. O balão abre 8 px abaixo do sino, com uma
-  seta de 12 px apontando para o meio dele (`CLASSES_SETA_BALAO`), raio 14, borda `line` e sombra.
+  seta de 12 px apontando para o meio dele (`CLASSES_SETA_BALAO`), raio 14, borda `line` a 70% e sombra `shadow-xl`.
   - **A partir de 640 px:** 400 px, alinhado à direita do sino, altura máxima de 560 px (e nunca além da tela).
   - **Abaixo de 640 px (ex.: 390 px):** `fixed`, 92vw (4vw de margem de cada lado), topo em `--sino-topo` e seta em `--sino-seta`,
     medidos do sino ao abrir e ao redimensionar (`posicaoDoBalao`); altura máxima de 70dvh, rolagem interna só na lista (título e
     rodapé fixos) e véu leve (`bg-ink/20`) para o toque fora só fechar. Alvos: botões de 44 px e linha do item com 60 px.
-  - Prints (1366 e 390; fechado, aberto e aberto com lista longa): `docs/design/T-0222/`.
+  - Prints (1366 e 390; fechado, aberto e aberto com lista longa, o aberto já no vidro fosco): `docs/design/T-0222/`.
+- **Vidro fosco (T-0222; pedido do dono do produto de 30/11/2026 ~20h35: "Coloque um popup de notificacao mais clean e meio
+  transparente"; simulação S5 aprovada às 21h46, como o sino do ERP, T-0163):** tokens `VIDRO` (`comum/contraste.ts`) e classes
+  `CLASSES_VIDRO` (`web/cores.ts`), as mesmas na caixa e na seta.
+  - **Fundo:** branco opaco por padrão; onde há `backdrop-filter` (`@supports`), branco a 80% com desfoque de 16 px e saturação
+    1,5 do que está atrás. Com "reduzir transparência" (`prefers-reduced-transparency: reduce`) ou "mais contraste"
+    (`prefers-contrast: more`) no sistema, volta ao branco opaco (e a borda à `line` cheia).
+  - **Seta:** o mesmo vidro, recortada no triângulo de cima (`clip-path`) e irmã da caixa (não filha), para o desfoque pegar a
+    tela atrás; a base encosta 1 px na borda de cima da caixa e a esconde.
+  - **Linha sob o mouse:** 5% de grafite por cima do vidro (`hover:bg-ink/5`), nunca o Pérola opaco.
+  - **Contraste, medido no pior fundo provável** (vidro sobre o grafite `#16202A` do menu e do véu = `#D0D2D4`; sobre o Pérola e
+    o branco das telas o vidro é mais claro e o contraste maior). Teste em `sino.test.ts` (`PARES_DO_VIDRO`):
+
+    | Uso | Cor | Fundo | Razão | Mínimo |
+    |---|---|---|---|---|
+    | título e item | `#16202A` | `#D0D2D4` | 10,87:1 | 4,5 |
+    | texto e data do item | `#4A5562` | `#D0D2D4` | 5,01:1 | 4,5 |
+    | texto e data, linha sob o mouse | `#4A5562` | `#C7C9CB` | 4,57:1 | 4,5 |
+    | ícone, foco e ação em Azul noite | `#1E3350` | `#D0D2D4` | 8,42:1 | 4,5 |
+    | ponto de não lida (gráfico) | `#C2540A` | `#D0D2D4` | 3,03:1 | 3 |
+
+    Chip do tipo, círculo do ícone e botões têm fundo opaco próprio (os pares do §1.1 valem).
 - **Item (`ItemNotificacao`, a forma do `ItemNotificacaoSchema` do core):** ícone de linha por tipo (`IconFoguete` lançamento,
   `IconInfo` versão, `IconChave` aviso), título, chip do tipo ("Lançamento", "Nova versão", "Aviso"), texto e data curta no fuso
   do tenant (`dataDaNotificacao`: "hoje, 15:20" · "ontem, 17:40" · "28/11, 09:10" · "28/11/2025"). Não lida: ponto `grafico` e título em negrito.
   Contrato `notificacao@v1` (o mesmo no ERP): `titulo` 1..80; `texto` 0..280, nunca null — vazio não mostra a linha, e no painel
   o texto corta com reticências em até 2 linhas (`line-clamp-2`); `link` `/...`, `https://` ou null.
-- **Rodapé:** "Ver todas" (principal) e "Marcar todas como lidas" (só com não lidas), 44 px, numa linha só cada; abaixo de 640 px
-  (balão de 92vw, ex.: 390 px) os dois empilham na largura toda, e a partir de 640 px ficam lado a lado. Vazio: "Nenhuma notificação." sem rodapé.
+- **Rodapé (S5):** "Ver todas" (principal, do tamanho do texto) e "Marcar todas como lidas" (secundário, só com não lidas, com o
+  resto da linha) lado a lado em toda largura, 44 px, recuo de 12 px, sem quebrar o texto (a 390 px: 101 px e 216 px, cabem).
+  Vazio: "Nenhuma notificação." sem rodapé.
   Os textos fixos saem de `TEXTOS_SINO` (o shell usa a constante, sem repetir).
 - **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
   da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
