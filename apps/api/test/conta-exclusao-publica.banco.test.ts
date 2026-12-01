@@ -2,7 +2,7 @@
  * POST /v1/publico/conta/exclusao × Postgres real (T-0221, RN-CORE-97 a; fixture dois-tenants, RLS): a empresa vem do e-mail
  * (`plataforma.tenant_por_email`), a senha é conferida no tenant (argon2id real), o pedido é gravado pelo serviço do Core com a
  * origem `web` e o UUID da página, e `core.usuario.exclusao_pedida@1` sai na mesma transação, sem e-mail. Senha errada não grava
- * nem conta tentativa para o bloqueio do login; o mesmo `id` não cria outro pedido nem outro evento; cada e-mail grava só no próprio
+ * nem conta tentativa para o bloqueio do login; senha certa vencida e usuário bloqueado não gravam; o mesmo `id` não cria outro pedido nem outro evento; cada e-mail grava só no próprio
  * tenant. Usuários descartáveis (faixa `0e9d0000`). Pula sem Postgres; com MACUXI_PG_EXIGIR=1 falha.
  */
 import { hashSenha } from '@macuxi/db';
@@ -52,6 +52,10 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     await criar(1, A);
     await criar(2, A);
     await criar(3, B);
+    await criar(4, A);
+    await criar(5, A);
+    await admin.query("update core.usuario set trocar_senha = true, senha_expira_em = now() - interval '1 day' where id = $1", [id(4)]);
+    await admin.query('update core.usuario set bloqueado_em = now() where id = $1', [id(5)]);
     app = Fastify();
     app.setErrorHandler((e: { statusCode?: number }, _req, reply) => reply.code(e.statusCode ?? 500).send({}));
     registrarRotaContaExclusaoPublica(app, {
@@ -101,5 +105,14 @@ describe.skipIf(semBanco())('API × Postgres: exclusão da conta pela página p�
     expect((await pedir(emailDe(3), SENHA, id(101))).statusCode).toBe(202);
     expect(await pedidos(id(1))).toEqual([{ id: id(101), tenant_id: A, origem: 'web', situacao: 'pedida' }]);
     expect((await eventos(id(3))).map((e) => e.tenant_id)).toEqual([B]);
+  });
+
+  it('senha certa, mas vencida, e usuário bloqueado: 202 igual e nada gravado (nem pedido nem evento)', async () => {
+    expect((await pedir(emailDe(4), SENHA, id(401))).statusCode).toBe(202);
+    expect((await pedir(emailDe(5), SENHA, id(501))).statusCode).toBe(202);
+    expect(await pedidos(id(4))).toEqual([]);
+    expect(await pedidos(id(5))).toEqual([]);
+    expect(await eventos(id(4))).toEqual([]);
+    expect(await eventos(id(5))).toEqual([]);
   });
 });

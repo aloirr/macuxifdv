@@ -14,6 +14,7 @@
 import { DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
 import {
+  CATALOGO_PERMISSOES_VERSAO,
   camposPeloCargo,
   cargoDaBase,
   diferencasEntreMotores,
@@ -102,7 +103,7 @@ describe.skipIf(semBanco())('motor da permissão × Postgres (ADR 0073 E4)', () 
 
   it("tenant em 'legado' (o padrão depois da 0108) segue o motor antigo: o perfil sem base nem é lido", async () => {
     const lic = await licencasDoBanco(tokenDe(B.usuarios.vendedor, B.tenantId), acessoEmRollback(admin));
-    expect(lic.catalogo).toEqual({ versao: 2, leitura: 'legado' });
+    expect(lic.catalogo).toEqual({ versao: CATALOGO_PERMISSOES_VERSAO, leitura: 'legado' });
     expect(motorDoTenant(lic.catalogo)).toBe('base');
     expect(lic).not.toHaveProperty('perfilPorCargo');
     expect(lic.perfis?.map((p) => p.base)).toEqual(['vendedor']);
