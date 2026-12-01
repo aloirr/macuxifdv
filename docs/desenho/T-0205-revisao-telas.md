@@ -90,3 +90,19 @@ Números da sessão do gerente: typecheck dos 3 tsconfig limpo, lint com 0 erros
 | 🟡 Y-1 mídia viva sem bytes depois de falha + Cancelar (`web/pages/galeria-produto.tsx:161-167`) | 🟢 Fechado. `enviarFotoNova` (`web/lib/galeria.ts:133-141`) faz POST, depois PUT dos bytes. Se o PUT falha, manda o DELETE de compensação e repassa o erro original. Se o DELETE também falhar, o erro do envio continua aparecendo. Os testes cobrem criar → bytes → apagar, o caminho feliz e a falha no criar. |
 
 Fica o 🟢 já anotado: atualizar `guardadas.current` depois de gravar, para o retry não reenviar os bytes. Esse ponto não bloqueia.
+
+## Revisão final e113cb13 / 1e03f46a
+
+Heads que vão a merge: `e113cb131adb28e237b0bdafd1b4cd59434c67b0` de `nuvem/T-0205-modulo-catalogo-telas` (`git diff 0c1e27b3 e113cb13`, 2 arquivos) e `1e03f46a78de19dcc4e6af320a777e96d44a8490` de `nuvem/T-0205-engenheiro-apps-visor` (`git diff 9d2a59d2 1e03f46a`, 3 arquivos). Motivo: D3 do testes (as fotos postas pelo BKO, só com url relativa, ficavam fora da galeria). O testes passou 18/18. **Veredito: sem 🔴 nos dois heads.**
+
+| Item | Resultado |
+|---|---|
+| D3: fotos relativas na galeria (`modules/catalogo/app/lib/galeria.ts:79`) | 🟢 As fotos não tocadas vão com a url da foto INTEIRA (https, senão `/v1/arquivos/<id>`), nunca a `/miniatura`. Só a miniatura do servidor antigo, sem inteira, fica `null` e sai da passagem. A tocada continua sendo a única que passa pelo resolvedor. Teste novo com galeria só de fotos relativas (4 fotos chegam ao visor). |
+| Contrato do SDK (`galeriaDoPedido`) | 🟢 Sem mudança no SDK. Com todas as fotos na passagem, `indice` é a posição real e `uris[indice] === uri` (teste confere). Teto de 99 (`FOTOS_PRODUTO_MAX`). A url relativa não é vazia, então a regra do SDK vale como está. |
+| Segurança: só `/v1/arquivos/<uuid>` (`apps/mobile/src/lib/visor-foto.ts:46-65`) | 🟢 `URI_ARQUIVO` é ancorado nas duas pontas e exige UUID: `/miniatura`, id fora de UUID, outra rota relativa e `https://host/v1/arquivos/<id>` não viram download com sessão (testes). O id sai minúsculo e o download usa só ele (`baixarArquivoDoVisor`: `api().bytes('/v1/arquivos/' + encodeURIComponent(id))`, na base da API da sessão, `no-store`, teto de 20 MB, 30 s). Uma url arbitrária nunca recebe o token. O `arquivoLocal` monta o nome do arquivo com o UUID, sem risco de sair da pasta. |
+| Validação da galeria no visor | 🟢 Toda uri da galeria passa por `uriAceita` antes de abrir. Se o servidor mandar uma url inteira fora do padrão, a galeria toda cai para "só o `uri`" (o comportamento seguro). |
+| §6.2 (foto inteira só ao abrir ou chegar nela; nunca em lote) | 🟢 `criarResolvedorDoVisor` (`visor-foto.ts:198`) chama o carregador só para a foto da tela (`app/foto.tsx:39`). O download em andamento é compartilhado, a foto aberta não baixa de novo enquanto o visor está aberto, e a falha não fica guardada. Sem sinal: "Sem internet", sem chamar o carregador. O efeito descarta a resposta que chega depois da troca de foto (`vivo`). |
+| §6.2 (guarda em `cache/` e `BYTES_MAX_FOTO_PRODUTO`) | 🟡 Já registrado como D4 (médio, vai ao lote seguinte): o visor guarda em memória (data URI, enquanto está aberto) e usa o teto do visor (20 MB), não o cache de disco nem os 8 MiB da foto de produto. Não bloqueia: não há download em lote, nada fica em disco fora da regra e a sessão é exigida. No D4, ligar ao `services/miniaturas.ts` (`<id>-<versao>.foto`, 30 s) resolve também o peso das data URIs de quem passa por muitas fotos. |
+| Fronteiras e log | 🟢 Nenhum import novo fora de `@macuxi/platform-sdk` e do próprio módulo/shell. Nenhum log novo. |
+
+🟢 Sugestão (não bloqueia): em `galeria.ts:79`, aceitar na passagem só https ou `/v1/arquivos/<uuid>` (como no visor) e tirar o resto. Assim uma url estranha tira só a própria foto, e não a galeria inteira.
