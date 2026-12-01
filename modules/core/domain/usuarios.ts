@@ -19,6 +19,7 @@ import {
   type PerfilDaRequisicao,
   type ViolacaoLimite,
 } from '@macuxi/platform-sdk';
+import { SUFIXO_EMAIL_PROVISORIO } from '../contracts/usuarios';
 import { podeVer } from './matriz';
 import { faltasNaSenha, mensagemDaSenha } from './senha';
 
@@ -36,6 +37,22 @@ export const EXTERNAL_ID_MAX = 100;
 export interface ErroDeCampo {
   campo: string;
   mensagem: string;
+}
+
+/**
+ * RN-CORE-85: o e-mail do cadastro novo. Com acesso ao sistema o e-mail real é obrigatório; sem acesso ele é opcional e, se faltar,
+ * o cadastro grava o e-mail técnico `fdv-<id>@sem-email.invalid` (o mesmo "provisório" do ERP, RN-CORE-58). Ligar o acesso depois
+ * continua exigindo e-mail real (`podeLigarAcesso`).
+ */
+export function emailDoCadastro(d: { email: string | undefined; acessa_sistema: boolean | undefined; id: string }): { email: string; provisorio: boolean; erro: string | null } {
+  const informado = normalizarEmail(d.email ?? '');
+  const acessa = d.acessa_sistema ?? true;
+  if (informado === '') {
+    if (acessa) return { email: '', provisorio: false, erro: 'Informe o e-mail do usuário, como nome@empresa.com.br.' };
+    return { email: `fdv-${d.id.replace(/-/g, '')}${SUFIXO_EMAIL_PROVISORIO}`, provisorio: true, erro: null };
+  }
+  if (!ehEmail(informado)) return { email: informado, provisorio: false, erro: 'Informe um e-mail válido, como nome@empresa.com.br.' };
+  return { email: informado, provisorio: false, erro: null };
 }
 
 export interface DadosBasicosDeUsuario {

@@ -71,6 +71,7 @@ import { financeiroDoCliente } from './financeiro-aprovacao';
 import { gravarAprovacoes } from './aprovacoes';
 import { resolverPagamento, valoresPagamento, valorPercentualPrazo } from './pagamento';
 import { montarInsertPedido, montarUpdatePedido, type ColunaPedido } from './colunas-pedido';
+import { fotografarHierarquia } from './hierarquia-pedido';
 import { preVenda } from './pre-venda';
 import { precosCongeladosDoDocumento, type CongeladosDoDocumento } from './preco-congelado';
 import { faltaDeEstoqueNaFilial, provedorSaldoDaFilial } from './estoque-filial';
@@ -436,7 +437,9 @@ async function receberUm(ctx: ContextoBase, db: ClienteBanco, tx: TransacaoTenan
     // itens: os antigos saem por exclusão lógica (o pull leva a remoção) e os novos entram depois da última sequência
     await db.query('update vendedor.pedido_item set deleted_at = now() where pedido_id = $1 and deleted_at is null', [p.id]);
   } else {
-    const novo = montarInsertPedido({ id: p.id, cliente_id: p.customer_id, vendedor_id: donoId, autor_id: eu, numero }, colunas);
+    // RN-CORE-88: fotografia do momento em que o servidor recebe o pedido pela primeira vez; reenvio não passa por aqui
+    const fotografia = await fotografarHierarquia(tx, donoId);
+    const novo = montarInsertPedido({ id: p.id, cliente_id: p.customer_id, vendedor_id: donoId, autor_id: eu, numero, fotografia: fotografia.supervisor_id || fotografia.gerente_id ? fotografia : undefined }, colunas); // sem trio, o insert não toca nas colunas da 0116
     const ins = await db.query(novo.sql, novo.valores);
     // outro tenant com o mesmo id (chave primária global): não revela, só recusa
     if (ins.rows.length === 0) return rejeitado(item.id, 'ID_EM_USO', 'Este identificador de pedido já pertence a outro registro.');

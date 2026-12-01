@@ -7,6 +7,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import {
+  type AcaoDoMenu,
   Badge,
   Button,
   CLASSES_DESTAQUE,
@@ -149,9 +150,9 @@ function Cor({ cor }: { cor: CorFarol | null }) {
  * Resumo e vendedores são do recorte inteiro; a lista tem filtro por cor e busca e carrega mais por página. Filtros na URL
  * (`mes`, `equipe`, `vendedor`, `cor`, `q`). Os limites do tenant ficam no painel de parâmetros (`parametro.farol`).
  * Na página Clientes (v1.0.30), é a aba Farol: `abas` (a barra) vem da página quando há a aba "Pré-cadastros recusados".
- * testIDs: `farol.tela` · `farol.filtro-*` · `farol.resumo` · `farol.vendedor.<id>` · `farol.cliente.<id>` · `farol.exportar-csv` · `farol.mais`.
+ * testIDs: `farol.tela` · `farol.filtro-*` · `farol.resumo` · `farol.vendedor.<id>` · `farol.cliente.<id>` · `farol.exportar-csv` · `farol.atualizar` · `farol.ir-parametros` (itens do "Ações ▾" do rodapé na página Clientes) · `farol.mais`.
  */
-export function FarolConteudo({ abas }: { abas?: ReactNode }) {
+export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (acoes: AcaoDoMenu[]) => ReactNode }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -205,46 +206,29 @@ export function FarolConteudo({ abas }: { abas?: ReactNode }) {
   const nomeDe = (id: string) => nomes.get(id) ?? '—';
   const temFiltro = Boolean(filtros.cor || filtros.busca || filtros.vendedor || filtros.equipe);
   const busca = buscaDigitada ?? filtros.busca;
+  // Parâmetros do farol, Atualizar e Exportar CSV: no menu "Ações ▾" do rodapé (T-0213) ou, sem `rodape`, nos botões do cabeçalho.
+  const acoes: AcaoDoMenu[] = [
+    ...(podeParametros
+      ? [{ id: 'parametros', rotulo: 'Parâmetros do farol', aoEscolher: () => document.getElementById('farol-parametros')?.scrollIntoView({ behavior: 'smooth' }), testId: 'farol.ir-parametros' }]
+      : []),
+    { id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => void lista.refetch(), desligada: lista.isFetching, testId: 'farol.atualizar' },
+    {
+      id: 'csv',
+      rotulo: rotuloDoExportar(clientes.length, Boolean(lista.hasNextPage)),
+      aoEscolher: () => downloadBlob(new Blob([csvDoFarol(clientes, nomeDe)], { type: 'text/csv;charset=utf-8' }), `farol_${mes}.csv`),
+      desligada: clientes.length === 0,
+      testId: 'farol.exportar-csv',
+    },
+  ];
 
   return (
+    <>
     <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="farol.tela">
-      <PageHeader
-        title="Clientes"
-        actions={
-          <>
-            {podeParametros && (
-              <Button
-                onClick={() =>
-                  document.getElementById('farol-parametros')?.scrollIntoView({ behavior: 'smooth' })
-                }
-                data-testid="farol.ir-parametros"
-              >
-                Parâmetros do farol
-              </Button>
-            )}
-            <Button
-              onClick={() => void lista.refetch()}
-              disabled={lista.isFetching}
-              aria-label="Atualizar o farol"
-              data-testid="farol.atualizar"
-            >
-              Atualizar
-            </Button>
-            <Button
-              onClick={() =>
-                downloadBlob(
-                  new Blob([csvDoFarol(clientes, nomeDe)], { type: 'text/csv;charset=utf-8' }),
-                  `farol_${mes}.csv`,
-                )
-              }
-              disabled={clientes.length === 0}
-              data-testid="farol.exportar-csv"
-            >
-              {rotuloDoExportar(clientes.length, Boolean(lista.hasNextPage))}
-            </Button>
-          </>
-        }
-      />
+      <PageHeader title="Clientes" actions={rodape ? undefined : <>{acoes.map((a) => (
+        <Button key={a.id} onClick={a.aoEscolher} disabled={a.desligada} data-testid={a.testId}>
+          {a.rotulo}
+        </Button>
+      ))}</>} />
 
       {abas}
       <PainelDoFarol comAbas={Boolean(abas)}>
@@ -470,6 +454,8 @@ export function FarolConteudo({ abas }: { abas?: ReactNode }) {
       )}
       </PainelDoFarol>
     </div>
+    {rodape?.(acoes)}
+    </>
   );
 }
 
