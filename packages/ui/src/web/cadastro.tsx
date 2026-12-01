@@ -8,12 +8,12 @@
  */
 import type { ReactNode } from 'react';
 import { rotuloDaConfirmacao, tituloDaConfirmacao, type AcaoDeExclusao } from './confirmar-exclusao';
-import { tituloDoVazio } from './lista-cadastro';
+import { colunasDaListaCadastro, ordemInicialDaListaCadastro, tituloDoVazio } from './lista-cadastro';
 import { ROTULO_ACOES } from './acoes-cadastro';
 import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import { ConfirmarPerigo, useAvisoAcimaDoRodape } from './overlay';
 import { CLASSE_RESERVA_DO_RODAPE, classesDoRodapeFixo, ROTULO_NOVO, ROTULO_RODAPE, type PosicaoDoRodape } from './rodape-fixo';
-import { TabelaDados, type PropsTabelaDados } from './tabela-dados-componente';
+import { TabelaDados, type ColunaDaTabela, type PropsTabelaDados } from './tabela-dados-componente';
 import { Button, CampoBusca, EstadoVazio, FilterBar, LoadingBlock, PageHeader } from './ui';
 
 /* ---------- rodapé fixo ---------- */
@@ -98,6 +98,8 @@ export interface PropsListaCadastro<T> {
 
 /** A lista do cadastro: cabeçalho sem botões (eles ficam no rodapé), busca e filtros, a tabela e o rodapé fixo. */
 export function ListaCadastro<T>({ titulo, subtitulo, topo, busca, filtros, tabela, vazio, vazioComFiltro, filtrado = false, carregando = false, rodape, testId = 'cadastro' }: PropsListaCadastro<T>) {
+  // T-0223: abre pela coluna Nome/Descrição (A→Z) e o título dela troca a ordem.
+  const colunas = colunasDaListaCadastro<T, ColunaDaTabela<T>>(tabela.colunas);
   return (
     <div className="flex flex-col gap-5" data-testid={testId}>
       <PageHeader title={titulo} subtitle={subtitulo} />
@@ -111,7 +113,12 @@ export function ListaCadastro<T>({ titulo, subtitulo, topo, busca, filtros, tabe
       {carregando ? (
         <LoadingBlock />
       ) : (
-        <TabelaDados<T> {...tabela} vazio={<EstadoVazio titulo={tituloDoVazio(filtrado, vazio, vazioComFiltro)} testId={`${testId}.vazio`} />} />
+        <TabelaDados<T>
+          {...tabela}
+          colunas={colunas}
+          ordemInicial={ordemInicialDaListaCadastro(colunas, tabela.ordemInicial)}
+          vazio={<EstadoVazio titulo={tituloDoVazio(filtrado, vazio, vazioComFiltro)} testId={`${testId}.vazio`} />}
+        />
       )}
       {rodape && <RodapeCadastro {...rodape} testId={`${testId}.rodape`} />}
     </div>

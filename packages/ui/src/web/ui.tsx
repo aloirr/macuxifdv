@@ -55,10 +55,11 @@ export function FilterBar({ children }: { children: ReactNode }) {
 
 /**
  * Traço, cor, texto e foco de todo campo do kit (filtros, busca e formulário; RD-0368). Cada campo só acrescenta a altura,
- * a largura e o respiro.
+ * a largura e o respiro. O valor tem peso normal mesmo dentro do rótulo em 600 (MC-2110); desabilitado é o par da marca,
+ * Névoa #ECEEF1 com texto #5B6673 (5,03:1), sem transparência (MC-2111, como o botão desabilitado).
  */
 export const CLASSE_CAMPO_BASE = cx(
-  'rounded-[10px] border border-field bg-surface text-[15px] text-ink placeholder:text-ink-2 disabled:opacity-60',
+  'rounded-[10px] border border-field bg-surface text-[15px] font-normal text-ink placeholder:text-ink-2 disabled:cursor-not-allowed disabled:bg-neutral-soft disabled:text-texto-apoio',
   CLASSES_DESTAQUE.foco,
 );
 

@@ -297,7 +297,8 @@ fio `lineSoft` entre as linhas, linhas de no mínimo 48 dp. Só tokens do kit.
   dir encolher`, lápis numa coluna de 32). O `CartaoDeTotais` fica no módulo.
 
 ### 4.11 Ordem alfabética sempre (T-0223; dono do produto, 30/11/2026: "Coloque em ordem alfabetica sempre")
-- **Uma comparação só**: `compararPtBr` (`packages/ui/src/comum/ordem.ts`, exportada no kit web e mobile e no `mobile/puro`):
+- **Uma comparação só**: `compararPtBr`, de `@macuxi/comum/ordem` (`packages/comum/src/ordem.ts`), a mesma do menu do BKO
+  no platform-sdk; o kit só a reexporta (`packages/ui/src/comum/ordem.ts`, no web, no mobile e no `mobile/puro`):
   `Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })`. Acento e maiúscula não mudam a ordem; "7 dias" vem antes de
   "30 dias"; empate fica na ordem recebida. `ordenarPorRotulo` e `opcoesNaOrdem` ordenam listas; `compararValores` ordena
   texto, número e data ISO, com o vazio sempre no fim. Nada de `localeCompare` solto em tela.
@@ -312,6 +313,8 @@ fio `lineSoft` entre as linhas, linhas de no mínimo 48 dp. Só tokens do kit.
   quando ela é ordenável; `ordemInicial` muda a abertura: **listas de pedidos** usam `{ coluna: 'data', direcao: 'desc' }` (a mais
   nova primeiro); `ordemInicial={null}` mantém a ordem recebida (ranking). Clicar na mesma coluna inverte; outra coluna começa
   crescente.
+- **Lista de cadastro** (`ListaCadastro`, §5.7): abre pela coluna **Nome/Descrição** (sem ela, a primeira), A→Z, e o título
+  dela troca a ordem; sem `ordenar` da tela, a chave é o `texto` da coluna. As outras colunas só ordenam com `ordenar`.
 - Fora do kit: `<select>` à mão ou lista ordenada na tela é achado 🟡 da revisão; a tela passa a usar `SelectField`/`TabelaDados`
   ou, no mínimo, `compararPtBr`.
 

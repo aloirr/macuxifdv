@@ -102,13 +102,18 @@ export interface ColunaOrdenavel<T> {
 
 const TITULO_DE_NOME = /^(nome|descri[cç][aã]o)$/i;
 
+/** A coluna "Nome" ou "Descrição" (acento e maiúscula à parte): é por ela que as listas abrem. */
+export function ehColunaDeNome(titulo: string): boolean {
+  return TITULO_DE_NOME.test(titulo.trim());
+}
+
 /**
  * Ordem com que a tabela abre: a `ordemInicial` da tela (pedidos: `{ coluna: 'data', direcao: 'desc' }`); `null` = ordem
  * recebida; sem ela, a coluna Nome/Descrição em ordem alfabética, quando é ordenável; senão, a ordem recebida.
  */
 export function ordemInicialDaTabela<T>(colunas: ReadonlyArray<ColunaOrdenavel<T>>, ordemInicial?: OrdemDaTabela | null): OrdemDaTabela | null {
   if (ordemInicial !== undefined) return ordemInicial;
-  const nome = colunas.find((c) => c.ordenar && TITULO_DE_NOME.test(c.titulo.trim()));
+  const nome = colunas.find((c) => c.ordenar && ehColunaDeNome(c.titulo));
   return nome ? { coluna: nome.id, direcao: 'asc' } : null;
 }
 

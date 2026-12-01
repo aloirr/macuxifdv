@@ -4,7 +4,7 @@
  * simples (grupo, texto composto) também fica no lugar, antes das ordenadas. `ordem="recebida"` desliga (períodos, níveis).
  */
 import { Children, isValidElement, type ReactNode } from 'react';
-import { compararPtBr, type OrdemDasOpcoes } from '../comum/ordem';
+import { ordenarPorRotulo, type OrdemDasOpcoes } from '../comum/ordem';
 
 type PropsDaOpcao = { value?: unknown; children?: ReactNode };
 
@@ -22,18 +22,17 @@ export function ordenarOpcoesDoSelect(filhos: ReactNode, ordem: OrdemDasOpcoes =
   const itens = Children.toArray(filhos);
   if (ordem === 'recebida') return itens;
   const fixos: ReactNode[] = [];
-  const ordenaveis: Array<{ no: ReactNode; texto: string; i: number }> = [];
-  itens.forEach((no, i) => {
+  const ordenaveis: Array<{ no: ReactNode; texto: string }> = [];
+  itens.forEach((no) => {
     if (isValidElement<PropsDaOpcao>(no) && no.type === 'option') {
       const texto = textoDaOpcao(no.props.children);
       const valor = no.props.value;
       if (texto !== null && valor !== undefined && valor !== '') {
-        ordenaveis.push({ no, texto, i });
+        ordenaveis.push({ no, texto });
         return;
       }
     }
     fixos.push(no);
   });
-  ordenaveis.sort((a, b) => compararPtBr(a.texto, b.texto) || a.i - b.i);
-  return [...fixos, ...ordenaveis.map((o) => o.no)];
+  return [...fixos, ...ordenarPorRotulo(ordenaveis, (o) => o.texto).map((o) => o.no)];
 }
