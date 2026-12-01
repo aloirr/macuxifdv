@@ -5,11 +5,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, FilterBar, LoadingBlock, Notice, PageHeader, Panel, SelectField, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, FilterBar, LoadingBlock, Notice, PageHeader, Panel, rotuloDoPerfil, SelectField, td, th, TableScroll } from '@macuxi/ui/web';
 import { ListaPedidosExclusaoRespostaSchema, MOTIVO_RECUSA_MAX, TEXTOS_EXCLUSAO_CONTA, type PedidoExclusaoItem } from '../../../contracts';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 import { useMe } from '../../lib/queries';
-import { csvDePedidos, problemaDoMotivo, quandoEmPortugues, rotuloDoPerfilDoPedido, ROTULO_ORIGEM, ROTULO_SITUACAO, situacaoDaUrl } from '../../lib/pedidos-exclusao';
+import { csvDePedidos, problemaDoMotivo, quandoEmPortugues, ROTULO_ORIGEM, ROTULO_SITUACAO, situacaoDaUrl } from '../../lib/pedidos-exclusao';
 
 type Decisao = { pedido: PedidoExclusaoItem; acao: 'executar' | 'recusar' };
 
@@ -124,7 +124,7 @@ function PedidosConteudo() {
                       {p.nome}
                       <div className="text-[12px] text-ink-2">{p.email}</div>
                     </td>
-                    <td className={td}>{rotuloDoPerfilDoPedido(p.perfil)}</td>
+                    <td className={td}>{rotuloDoPerfil(p.perfil)}</td>
                     <td className={td}>{ROTULO_ORIGEM[p.origem]}</td>
                     <td className={td}>{quandoEmPortugues(p.pedida_em, fuso)}</td>
                     <td className={td}>

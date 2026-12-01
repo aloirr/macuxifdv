@@ -44,6 +44,7 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
     await amb.limpar("insert into core.deslocamento_dia (id, tenant_id, usuario_id, data, metros, pontos) values ($1, $2, $3, current_date, 1000, 3)", [id(n + 500), tenant, id(n)]);
     await amb.limpar("insert into core.usuario_avatar (id, tenant_id, usuario_id, tipo, avatar_codigo, alterado_em, alterado_por) values ($1, $2, $3, 'avatar', 'm1', now(), $3)", [id(n + 600), tenant, id(n)]);
     await amb.limpar('insert into core.usuario_contato (id, tenant_id, usuario_id, contato_em) values ($1, $2, $3, now())', [id(n + 700), tenant, id(n)]);
+    await amb.limpar("insert into core.usuario_convite (id, tenant_id, usuario_id, token_hash, expira_em) values ($1, $2, $3, $4, now() + interval '7 days')", [id(n + 800), tenant, id(n), String(n).padStart(2, '0').repeat(32)]);
   };
   const limpar = async () => {
     const f = `'${FAIXA}-%'`;
@@ -54,7 +55,11 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
     await amb.limpar(`delete from core.ponto_trajeto where usuario_id::text like ${f}`);
     await amb.limpar(`delete from core.deslocamento_dia where usuario_id::text like ${f}`);
     await amb.limpar(`delete from core.usuario_avatar where usuario_id::text like ${f}`);
+    await amb.limpar(`delete from core.usuario_convite where usuario_id::text like ${f}`);
     await amb.limpar(`delete from core.usuario_contato where usuario_id::text like ${f}`);
+    // a projeção da hierarquia (0115) cria a equipe de quem chefia (o gerente 4): sai antes do usuário
+    await amb.limpar(`update core.usuario set equipe_id = null, superior_id = null where equipe_id in (select id from core.equipe where responsavel_id::text like ${f})`);
+    await amb.limpar(`delete from core.equipe where responsavel_id::text like ${f}`);
     await amb.limpar(`delete from core.usuario where id::text like ${f}`);
   };
   const linhasDe = async (tabela: string, uid: string, tenant: string = A.tenantId) => amb.noTenant(tenant, async (db) => (await db.query(`select * from ${tabela} where usuario_id = $1`, [uid])).rows as Array<Record<string, any>>); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -73,6 +78,9 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
     await criarUsuario(4, 'gerente');
     await criarUsuario(5, 'admin');
     await criarUsuario(10, 'vendedor', B.tenantId);
+    // B: segundo admin "só cadastro" (RN-CORE-85): não conta como "outro administrador"
+    await criarUsuario(61, 'admin', B.tenantId);
+    await amb.limpar('update core.usuario set acessa_sistema = false where id = $1', [id(61)]);
     await povoar(1);
     await povoar(2);
     await povoar(10, B.tenantId);
@@ -114,6 +122,8 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
     await expect(amb.chamar(rotasDeContaExclusao, ...PEDIR, adminB, { corpo: { id: id(41) } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-97', message: 'Antes de excluir sua conta, defina outro administrador.' });
     expect(await pedidos(B.usuarios.admin, B.tenantId)).toHaveLength(0);
     expect(await push(como(5, 'admin'), id(51))).toEqual([{ id: id(51), status: 'aceito' }]);
+    // RN-CORE-97 (d) e RN-CORE-85: o admin de B com outro admin sem acesso ao sistema segue como o único
+    await expect(amb.chamar(rotasDeContaExclusao, ...PEDIR, adminB, { corpo: { id: id(43) } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CORE-97' });
     const rej = await amb.receber(provedoresDeContaExclusao, 'conta_exclusao', adminB, [{ id: id(42), operacao: 'upsert', payload: { id: id(42) } } as unknown as ItemPush]);
     expect(rej).toEqual([{ id: id(42), status: 'rejeitado', codigo: 'RN-CORE-97', mensagem: 'Antes de excluir sua conta, defina outro administrador.' }]);
   });
@@ -197,6 +207,10 @@ describe.skipIf(semBanco())('Core T-0221 × Postgres: exclusão da conta pedida 
     expect(await linhasDe('core.deslocamento_dia', id(1))).toHaveLength(0);
     expect((await linhasDe('core.usuario_avatar', id(1))).every((a) => a.deleted_at !== null)).toBe(true);
     expect((await linhasDe('core.usuario_contato', id(1))).every((c) => c.deleted_at !== null)).toBe(true);
+    // RN-CORE-97 (e): o convite de 1º acesso pendente é revogado
+    const convites = await linhasDe('core.usuario_convite', id(1));
+    expect(convites).toHaveLength(1);
+    expect(convites[0]!.revogado_em).not.toBeNull();
 
     expect((await pedidos(id(1)))[0]).toMatchObject({ situacao: 'executada', decidida_por: U.admin });
     expect((await pedidos(id(1)))[0]!.decidida_em).not.toBeNull();
