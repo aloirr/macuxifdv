@@ -53,6 +53,7 @@ describe('aba Dados', () => {
       'Registros',
       'Última alteração',
       'Corrigir no ERP',
+      'Ações',
     ]);
     for (const fora of [
       'Cargas recentes',

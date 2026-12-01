@@ -157,8 +157,9 @@ describe('aba Integração em dois lados', () => {
     expect(ids(velho)).toEqual(['integracao.reativar-velho']);
     expect(ids(csvVelho)).toEqual([]);
     expect(acoesDoConector(erp, true, () => {}).every((a) => a.desligada)).toBe(true);
-    // o identificador abre o painel (botão na primeira coluna)
-    expect(html).toMatch(/data-testid="integracao\.conector\.erp"[^>]*>\s*<td[^>]*><button type="button"/);
+    // T-0224: a ação "Abrir" da linha abre o painel (escrita a partir de 768 px; o 1º item do "Ações ▾" a 390 px)
+    expect(html.split('data-testid="integracao.conector.erp"')[1]!.split('</tr>')[0]).toContain('data-testid="integracao.conectores.abrir.erp"');
+    expect(html.split('data-testid="integracao.api-credencial.erp-api"')[1]!.split('</tr>')[0]).toContain('data-testid="integracao.api-credenciais.abrir.erp-api"');
     expect(html).toContain('data-testid="integracao.conectores.acoes.erp"');
     // RD-3562: a credencial de API no mesmo "⋯", sem botões repetidos na linha
     expect(html).toContain('data-testid="integracao.api-credenciais.acoes.erp-api"');

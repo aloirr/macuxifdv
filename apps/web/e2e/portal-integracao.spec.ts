@@ -38,14 +38,31 @@ async function acaoDoConector(page: Page, id: string, acao: 'bases' | 'reativar'
   }).toPass({ timeout: 30000 });
   return item;
 }
-/** T-0212: o identificador abre o painel da credencial (Conector na tabela "Conectores"; credencial de API em "Credenciais"). */
+/**
+ * T-0212: a ação "Abrir" da linha abre o painel da credencial (Conector na tabela "Conectores"; credencial de API em
+ * "Credenciais"). T-0224: a partir de 768 px o "Abrir" vem escrito (`<tabela>.abrir.<id>`); a 390 px, é o 1º item do "Ações ▾".
+ */
 async function abrirPainel(page: Page, id: string, api = false) {
+  const tabela = api ? API : 'integracao.conectores';
   const painel = page.getByTestId('integracao.painel');
+  const estreito = (page.viewportSize()?.width ?? 1280) < 768;
   await expect(async () => {
-    if (!(await painel.isVisible())) await page.getByTestId(`integracao.${api ? 'api-credencial' : 'conector'}.${id}`).getByRole('button').first().click();
+    if (!(await painel.isVisible())) {
+      if (estreito) (await acaoDaLinha(page, tabela, id, `${tabela}.abrir.${id}.menu`)).click();
+      else await page.getByTestId(`${tabela}.abrir.${id}`).click();
+    }
     await expect(painel).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30000 });
   return painel;
+}
+/** Abre o "Ações ▾" da linha até o item `item` aparecer (o primeiro clique pode vir antes da hidratação). */
+async function acaoDaLinha(page: Page, tabela: string, id: string, item: string) {
+  const botao = page.getByTestId(`${tabela}.acoes.${id}`);
+  const alvo = page.getByTestId(item);
+  await botao.scrollIntoViewIfNeeded();
+  if (!(await alvo.isVisible())) await botao.click();
+  await expect(alvo).toBeVisible({ timeout: 2000 });
+  return alvo;
 }
 const semIndicador = (page: Page) => page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 

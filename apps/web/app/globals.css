@@ -136,6 +136,12 @@
   }
 }
 
+/* ---------- sombra da rolagem da tabela (T-0224; MC-2423; `RolagemDaTabela` e colunas presas do kit) ----------
+   Grafite (`--color-ink`, #16202a) a 25%; o kit usa o mesmo valor de reserva quando o token falta. */
+:root {
+  --sombra-rolagem: rgb(22 32 42 / 0.25);
+}
+
 /* ---------- mapa de rotas (Leaflet) ---------- */
 .fv-map.leaflet-container {
   /* fundo neutro: o mapa continua útil se os tiles não carregarem */
