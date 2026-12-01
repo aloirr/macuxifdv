@@ -44,6 +44,20 @@ export function textoResultadoReprocesso(
   return `${inicio} ${r.falhas.map((f) => `Falhou ${rotulo(f.loteId)}: ${mensagem(f.erro)}`).join(' ')}`;
 }
 
+/**
+ * Aviso do fim do reprocesso (RN-INT-15): o tom e o texto, um só para o quadro, o log e o portal. O lote em que a fila parou (`interrompido`,
+ * que não pediu autorização) conta como falha dele.
+ */
+export function avisoDoReprocesso(
+  r: ResultadoReprocesso,
+  total: number,
+  rotulo: (loteId: string) => string,
+  mensagem: (erro: unknown) => string,
+): { tom: 'success' | 'danger'; texto: string } {
+  const falhas = r.interrompido ? [...r.falhas, { loteId: r.restantes[0]!, erro: r.interrompido }] : r.falhas;
+  return { tom: falhas.length === 0 ? 'success' : 'danger', texto: textoResultadoReprocesso({ ...r, falhas }, total, rotulo, mensagem) };
+}
+
 const CODIGOS_DO_LOTE = ['conteudo_expirado', 'lote_nao_pode_reprocessar', 'LOTE_NAO_ENCONTRADO'];
 
 /** Só o erro do próprio lote deixa seguir para o próximo; autorização, senha, limite e serviço fora param a fila. */

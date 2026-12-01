@@ -84,6 +84,9 @@ export const MetaDefinidaSchema = z.object({
    * `faturamento` = notas na data do faturamento). Só `venda_cents` aceita `faturamento`. Ausente = publicador antigo: vale `pedido`.
    */
   tipo: z.enum(TIPOS_META).optional(),
+  /** T-0214 (RN-CORE-88, aditivo): supervisor e gerente do momento (a fotografia da meta). Ausente = publicador antigo; leitura tolerante. */
+  supervisor_id: Uuid.nullable().optional(),
+  gerente_id: Uuid.nullable().optional(),
 });
 export const EVENTO_META_DEFINIDA = definirEvento('core.meta.definida@1', MetaDefinidaSchema);
 

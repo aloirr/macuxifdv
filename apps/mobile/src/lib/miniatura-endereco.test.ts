@@ -22,25 +22,29 @@ function deps(extra: Partial<DependenciasResolvedor> = {}) {
 
 describe('T-0097 (a): endereço autenticado da miniatura no shell', () => {
   it('só a rota de arquivos da plataforma vira download; o resto fica com o Catálogo', () => {
-    expect(arquivoDaMiniatura(`/v1/arquivos/${ID}`)).toBe(ID);
-    expect(arquivoDaMiniatura(`/v1/arquivos/${ID.toUpperCase()}`)).toBe(ID);
+    expect(arquivoDaMiniatura(`/v1/arquivos/${ID}`)).toEqual({ id: ID, tipo: 'foto' });
+    expect(arquivoDaMiniatura(`/v1/arquivos/${ID.toUpperCase()}`)).toEqual({ id: ID, tipo: 'foto' });
+    expect(arquivoDaMiniatura(`/v1/arquivos/${ID}/miniatura`)).toEqual({ id: ID, tipo: 'miniatura' });
+    expect(arquivoDaMiniatura(`/v1/arquivos/${ID}/miniatura/x`)).toBeNull();
+    expect(arquivoDaMiniatura(`/v1/arquivos/${ID}/outra`)).toBeNull();
     expect(arquivoDaMiniatura('/v1/arquivos/../segredo')).toBeNull();
     expect(arquivoDaMiniatura(`/v1/outra/${ID}`)).toBeNull();
     expect(arquivoDaMiniatura(`https://cdn.exemplo.com/v1/arquivos/${ID}`)).toBeNull();
   });
 
-  it('nome no cache leva a versão (foto trocada = arquivo novo) e só caracteres seguros', () => {
-    expect(nomeNoCache(ID, 'v1')).toBe(`${ID}-v1.jpg`);
-    expect(nomeNoCache(ID, '../../x y')).toBe(`${ID}-xy.jpg`);
-    expect(nomeNoCache(ID, '')).toBe(`${ID}-v.jpg`);
+  it('nome no cache leva a versão (foto trocada = arquivo novo), o tipo e só caracteres seguros', () => {
+    expect(nomeNoCache(ID, 'v1', 'foto')).toBe(`${ID}-v1.foto`);
+    expect(nomeNoCache(ID, 'v1', 'miniatura')).toBe(`${ID}-v1.m320`);
+    expect(nomeNoCache(ID, '../../x y', 'foto')).toBe(`${ID}-xy.foto`);
+    expect(nomeNoCache(ID, '', 'miniatura')).toBe(`${ID}-v.m320`);
   });
 
   it('baixa uma vez com o teto do contrato, grava e devolve o file://; depois sai do cache sem rede', async () => {
     const { d } = deps();
     const r = criarResolvedorMiniatura(d);
     const uri = await r(`/v1/arquivos/${ID}`, m);
-    expect(uri).toBe(`file:///cache/miniaturas/${nomeNoCache(ID, m.versao)}`);
-    expect(d.baixar).toHaveBeenCalledWith(`/arquivos/${ID}`, 30720);
+    expect(uri).toBe(`file:///cache/miniaturas/${nomeNoCache(ID, m.versao, 'foto')}`);
+    expect(d.baixar).toHaveBeenCalledWith(`/arquivos/${ID}`, 30720, 'foto');
     expect(await r(`/v1/arquivos/${ID}`, m)).toBe(uri);
     expect(d.baixar).toHaveBeenCalledTimes(1);
   });
@@ -77,7 +81,25 @@ describe('T-0097 (a): endereço autenticado da miniatura no shell', () => {
 
   it('já no cache, abre mesmo sem sinal (offline-first)', async () => {
     const { d, cache } = deps({ online: () => false });
-    cache.set(nomeNoCache(ID, m.versao), 'file:///cache/x.jpg');
+    cache.set(nomeNoCache(ID, m.versao, 'foto'), 'file:///cache/x.jpg');
     expect(await criarResolvedorMiniatura(d)(`/v1/arquivos/${ID}`, m)).toBe('file:///cache/x.jpg');
+  });
+});
+
+describe('T-0205 E1: a url que o servidor manda no pull (`/v1/arquivos/<id>/miniatura`, T-0097 b)', () => {
+  it('baixa a rota da miniatura (não o original) e devolve o file://', async () => {
+    const { d } = deps();
+    const uri = await criarResolvedorMiniatura(d)(`/v1/arquivos/${ID}/miniatura`, m);
+    expect(uri).toBe(`file:///cache/miniaturas/${nomeNoCache(ID, m.versao, 'miniatura')}`);
+    expect(d.baixar).toHaveBeenCalledWith(`/arquivos/${ID}/miniatura`, 30720, 'miniatura');
+  });
+
+  it('miniatura e foto inteira do mesmo arquivo ficam em nomes distintos no cache', async () => {
+    const { d, cache } = deps();
+    const r = criarResolvedorMiniatura(d);
+    await r(`/v1/arquivos/${ID}/miniatura`, m);
+    await r(`/v1/arquivos/${ID}`, m);
+    expect(d.baixar).toHaveBeenCalledTimes(2);
+    expect([...cache.keys()].sort()).toEqual([nomeNoCache(ID, m.versao, 'foto'), nomeNoCache(ID, m.versao, 'miniatura')]);
   });
 });
