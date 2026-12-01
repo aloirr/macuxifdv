@@ -1,18 +1,20 @@
 /**
  * T-0218 (RN-CORE-67; desenho docs/desenho/T-0218.md §2) — `GET /v1/core/apps/novidades`, a rota da página oficial "Apps Macuxi"
- * do BKO. API REAL (`createApp` + 8 módulos + Postgres como macuxi_app, fixture dois-tenants, portal no 2º pool), sem S3 (o POST do
- * link responde 503 a quem passa da permissão e da licença). Matriz: docs/testes/T-0218.md.
+ * do BKO. API REAL (`createApp` + 8 módulos + Postgres como macuxi_app, fixture dois-tenants, portal no 2º pool), sem S3. Desde a
+ * T-0219 (ADR 0086) a rota devolve o `link` fixo do app no lugar de `baixavel`, e o `POST /v1/core/apps/download` saiu (404).
+ * Matrizes: docs/testes/T-0218.md e docs/testes/T-0219.md.
  *  - AN-01 critério 1: sem token = 401; token de plataforma (super-admin e admin do cliente pelo portal) = 401; nenhuma rota nova
  *          responde sem token (varredura do registro de rotas do Fastify);
- *  - AN-02 critério 4: quem não administra (gerente, analista, assistente) recebe `baixavel:false` + `SEM_PERMISSAO` nos dois apps,
- *          vê as novidades e o POST do link direto = 403; vendedor, promotor e supervisor = 403 `PERFIL_SEM_BKO`;
- *  - AN-03 critério 3: admin sem a licença do módulo do app = `APP_SEM_LICENCA` (Campo: Vendedor ou Promotor; Gestão: Gestor),
- *          o mesmo 403 do POST; com só o Promotor, o Campo segue baixável;
- *  - AN-04 critério 2: admin licenciado = `baixavel:true`, `motivo:null`, e o POST passa da permissão e da licença;
+ *  - AN-02 critério 4: quem não administra (gerente, analista, assistente) recebe `link:null` + `SEM_PERMISSAO` nos dois apps
+ *          e vê as novidades; vendedor, promotor e supervisor = 403 `PERFIL_SEM_BKO`;
+ *  - AN-03 critério 3: admin sem a licença do módulo do app = `APP_SEM_LICENCA` e `link:null` (Campo: Vendedor ou Promotor;
+ *          Gestão: Gestor); com só o Promotor, o Campo segue com o link;
+ *  - AN-04 critério 2: admin licenciado = `link` fixo (`<url pública>/v1/apps/baixar/<app>`), `motivo:null`;
  *  - AN-05 critério 5: só a versão vigente tem `vigente_em`; versão mais nova que a publicada fica escondida; versão vigente sem
  *          entrada no arquivo não quebra (o app aparece com a versão e sem notas); sem nada publicado = `APP_SEM_PACOTE` e histórico
  *          vazio;
- *  - AN-06 critério 6: multi-tenant: a licença é a do tenant da sessão (A com Gestor, B sem) e nada do outro tenant aparece.
+ *  - AN-06 critério 6: multi-tenant: a licença é a do tenant da sessão (A com Gestor, B sem) e nada do outro tenant aparece;
+ *          T-0219 critério 8: o link do Campo é o MESMO para A e B.
  * O contrato da resposta é espelhado aqui (cópia do desenho §2.2), para o teste não acompanhar uma mudança do contrato do Core.
  */
 import { semBanco } from '@macuxi/db/teste/estado';
@@ -25,7 +27,10 @@ import { A, B, comToken, erroDe, SENHA, subirApi, type ApiDeTeste, type Tenant }
 import { criarSuperAdmin, sessaoDoPortal } from '../apoio/portal';
 
 const ROTA = '/v1/core/apps/novidades';
-const ROTA_LINK = '/v1/core/apps/download';
+/** T-0219 (AP2): a rota de gerar link saiu; o link fixo vem na própria resposta. */
+const ROTA_LINK_ANTIGA = '/v1/core/apps/download';
+const URL_PUBLICA = 'https://api.teste.macuxi.invalid';
+const LINK = (v: Variante) => `${URL_PUBLICA}/v1/apps/baixar/${v}`;
 const SEGREDO_PLATAFORMA = 'segredo-de-plataforma-do-agente-testes-t0218-com-folga';
 const SA = { email: 'operador.t0218@exemplo.com.br', nome: 'Operador Fictício T0218', senha: 'Senha-Forte-T0218-2026' };
 const VARIANTES = ['campo', 'gestao'] as const;
@@ -43,7 +48,7 @@ const RespostaSchema = z
           variante: Variante,
           versao: z.string().nullable(),
           publicada_em: z.string().nullable(),
-          baixavel: z.boolean(),
+          link: z.string().url().nullable(),
           motivo: z.enum(['SEM_PERMISSAO', 'APP_SEM_LICENCA', 'APP_SEM_PACOTE']).nullable(),
         })
         .strict(),
@@ -71,7 +76,7 @@ const cmp = (a: string, b: string) => {
   for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i]! - pb[i]!;
   return 0;
 };
-const resumo = (r: Resposta) => r.apps.map((a) => [a.variante, a.versao, a.baixavel, a.motivo]);
+const resumo = (r: Resposta) => r.apps.map((a) => [a.variante, a.versao, a.link, a.motivo]);
 
 /** `printRoutes({ commonPrefix: false })` do Fastify é uma árvore (4 colunas por nível, filho = prefixo do pai + segmento): devolve "MÉTODO /caminho" de cada rota, sem HEAD/OPTIONS. */
 function rotasRegistradas(arvore: string): string[] {
@@ -106,7 +111,7 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
     expect(r.statusCode, r.body).toBe(200);
     return RespostaSchema.parse(r.json());
   }
-  const link = (token: string, variante: Variante) => api.app.inject({ method: 'POST', url: ROTA_LINK, payload: { variante }, headers: comToken(token) });
+  const linkAntigo = (token: string, variante: Variante) => api.app.inject({ method: 'POST', url: ROTA_LINK_ANTIGA, payload: { variante }, headers: comToken(token) });
   const tm = (t: Tenant, modulo: string, ativo: boolean) =>
     api.admin.query(
       "insert into plataforma.tenant_modulo (tenant_id, modulo, ativo, plano) values ($1, $2, $3, 'piloto') on conflict (tenant_id, modulo) where deleted_at is null do update set ativo = excluded.ativo",
@@ -123,6 +128,7 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
     api = await subirApi({
       plataforma: { segredo: () => SEGREDO_PLATAFORMA },
       versoesApp: versoes,
+      urlApiPublica: URL_PUBLICA,
       // hora-fixa-ok: só pula o cache de 5 min da versão publicada; o JWT segue o relógio real
       relogio: () => new Date(Date.now() + desvio),
     });
@@ -155,7 +161,7 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
       for (const token of [null, 'token-qualquer', `${tk.adminA}x`]) {
         const r = await ler(token);
         expect(r.statusCode, `${String(token).slice(0, 8)}: ${r.body}`).toBe(401);
-        for (const proibido of ['versoes', 'vigente_em', 'baixavel', '1.0.4']) expect(r.body).not.toContain(proibido);
+        for (const proibido of ['versoes', 'vigente_em', '/v1/apps/baixar', '1.0.4']) expect(r.body).not.toContain(proibido);
       }
     });
 
@@ -171,9 +177,9 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
       }
     });
 
-    it('varredura do registro de rotas: GET novidades e POST download pedem token; nenhuma rota sem token responde no Core nem em apps', async () => {
+    it('varredura do registro de rotas: só o GET novidades em /v1/core/apps (o POST download saiu, T-0219); a única pública de apps é o link fixo', async () => {
       const rotas = rotasRegistradas(api.app.printRoutes({ commonPrefix: false }));
-      expect(rotas.filter((r) => r.startsWith('GET /v1/core/apps') || r.startsWith('POST /v1/core/apps')).sort()).toEqual([`GET ${ROTA}`, `POST ${ROTA_LINK}`]);
+      expect(rotas.filter((r) => r.startsWith('GET /v1/core/apps') || r.startsWith('POST /v1/core/apps')).sort()).toEqual([`GET ${ROTA}`]);
       const publicas: string[] = [];
       for (const rota of rotas) {
         const [metodo, url] = rota.split(' ') as [string, string];
@@ -181,27 +187,23 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
         const r = await api.app.inject({ method: metodo as 'GET', url: alvo, ...(metodo === 'GET' || metodo === 'DELETE' ? {} : { payload: {} }) });
         if (r.statusCode !== 401) publicas.push(rota);
       }
-      // as públicas que já existiam (login, saúde, versão do app, Conector com chave própria etc.) ficam fora do Core; nenhuma de apps
+      // as públicas que já existiam (login, saúde, versão do app, Conector com chave própria etc.) ficam fora do Core; de apps, só o
+      // link fixo do T-0219 (ADR 0086), público por decisão do dono do produto (AP1)
       expect(publicas.length).toBeGreaterThan(0);
-      expect(publicas.filter((r) => /\/v1\/core\/|novidades|\/apps(\/|$)/.test(r))).toEqual([]);
+      expect(publicas.filter((r) => /\/v1\/core\/|novidades|\/apps(\/|$)/.test(r))).toEqual(['GET /v1/apps/baixar/:variante']);
     });
   });
 
   describe('AN-02 critério 4: quem não administra vê as novidades e não baixa', () => {
-    it('gerente, analista e assistente de A: 200 com SEM_PERMISSAO nos dois apps (sem revelar licença), histórico visível; POST direto = 403', async () => {
+    it('gerente, analista e assistente de A: 200 com SEM_PERMISSAO e link:null nos dois apps (sem revelar licença), histórico visível; sem o link no corpo', async () => {
       for (const [nome, token] of Object.entries({ gerenteA: tk.gerenteA, analistaA: tk.analistaA, assistenteA: tk.assistenteA })) {
         const r = await novidades(token);
-        expect(r.apps.map((a) => [a.variante, a.baixavel, a.motivo]), nome).toEqual([
-          ['campo', false, 'SEM_PERMISSAO'],
-          ['gestao', false, 'SEM_PERMISSAO'],
+        expect(r.apps.map((a) => [a.variante, a.link, a.motivo]), nome).toEqual([
+          ['campo', null, 'SEM_PERMISSAO'],
+          ['gestao', null, 'SEM_PERMISSAO'],
         ]);
         expect(r.versoes.length, nome).toBeGreaterThan(0);
-        for (const v of VARIANTES) {
-          const p = await link(token, v);
-          expect(p.statusCode, `${nome} ${v}: ${p.body}`).toBe(403);
-          expect(erroDe(p).codigo, nome).not.toBe('APP_SEM_LICENCA');
-          expect(p.body).not.toContain('https://');
-        }
+        expect(JSON.stringify(r), nome).not.toContain('/v1/apps/baixar');
       }
     });
 
@@ -214,48 +216,42 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
     });
   });
 
-  describe('AN-03/AN-04 critérios 2 e 3: admin, licença e o POST do link', () => {
-    it('admin A licenciado (Vendedor, Promotor, Gestor): baixavel:true nos dois apps, e o POST passa da permissão e da licença (503 sem S3)', async () => {
+  describe('AN-03/AN-04 critérios 2 e 3: admin, licença e o link fixo', () => {
+    it('admin A licenciado (Vendedor, Promotor, Gestor): link fixo nos dois apps; o POST antigo de gerar link = 404 de rota (T-0219, AP2)', async () => {
       const r = await novidades(tk.adminA);
       expect(resumo(r)).toEqual([
-        ['campo', '1.0.44', true, null],
-        ['gestao', '1.0.43', true, null],
+        ['campo', '1.0.44', LINK('campo'), null],
+        ['gestao', '1.0.43', LINK('gestao'), null],
       ]);
       expect(r.apps.map((a) => a.publicada_em)).toEqual(['2026-11-30T20:00:00.000Z', '2026-11-28T20:00:00.000Z']);
       for (const v of VARIANTES) {
-        const p = await link(tk.adminA, v);
-        expect(p.statusCode, `${v}: ${p.body}`).toBe(503);
-        expect(erroDe(p).codigo).toBe('ARMAZENAMENTO_INDISPONIVEL');
+        const p = await linkAntigo(tk.adminA, v);
+        expect(p.statusCode, `${v}: ${p.body}`).toBe(404);
+        expect(p.body).not.toContain('https://');
       }
     });
 
-    it('admin B sem o Gestor: Gestão APP_SEM_LICENCA (o mesmo 403 do POST); Campo baixável', async () => {
+    it('admin B sem o Gestor: Gestão APP_SEM_LICENCA sem link; Campo com o link fixo', async () => {
       const r = await novidades(tk.adminB);
       expect(resumo(r)).toEqual([
-        ['campo', '1.0.44', true, null],
-        ['gestao', '1.0.43', false, 'APP_SEM_LICENCA'],
+        ['campo', '1.0.44', LINK('campo'), null],
+        ['gestao', '1.0.43', null, 'APP_SEM_LICENCA'],
       ]);
-      const p = await link(tk.adminB, 'gestao');
-      expect(p.statusCode, p.body).toBe(403);
-      expect(erroDe(p).codigo).toBe('APP_SEM_LICENCA');
     });
 
-    it('Campo: só o Promotor basta; sem Vendedor e sem Promotor = APP_SEM_LICENCA, igual ao POST', async () => {
+    it('Campo: só o Promotor basta; sem Vendedor e sem Promotor = APP_SEM_LICENCA e link:null', async () => {
       try {
         await tm(A, 'vendedor', false);
-        expect(resumo(await novidades(tk.adminA))[0]).toEqual(['campo', '1.0.44', true, null]);
+        expect(resumo(await novidades(tk.adminA))[0]).toEqual(['campo', '1.0.44', LINK('campo'), null]);
         await tm(A, 'promotor', false);
-        expect(resumo(await novidades(tk.adminA))[0]).toEqual(['campo', '1.0.44', false, 'APP_SEM_LICENCA']);
-        const p = await link(tk.adminA, 'campo');
-        expect(p.statusCode, p.body).toBe(403);
-        expect(erroDe(p).codigo).toBe('APP_SEM_LICENCA');
+        expect(resumo(await novidades(tk.adminA))[0]).toEqual(['campo', '1.0.44', null, 'APP_SEM_LICENCA']);
         // quem não administra continua só com SEM_PERMISSAO (não fica sabendo de licença)
         expect((await novidades(tk.gerenteA)).apps.map((a) => a.motivo)).toEqual(['SEM_PERMISSAO', 'SEM_PERMISSAO']);
       } finally {
         await tm(A, 'vendedor', true);
         await tm(A, 'promotor', true);
       }
-      expect(resumo(await novidades(tk.adminA))[0]).toEqual(['campo', '1.0.44', true, null]);
+      expect(resumo(await novidades(tk.adminA))[0]).toEqual(['campo', '1.0.44', LINK('campo'), null]);
     });
   });
 
@@ -288,8 +284,8 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
         publicar('1.0.19', '1.0.19');
         const s = await novidades(tk.adminA);
         expect(resumo(s)).toEqual([
-          ['campo', '1.0.19', true, null],
-          ['gestao', '1.0.19', true, null],
+          ['campo', '1.0.19', LINK('campo'), null],
+          ['gestao', '1.0.19', LINK('gestao'), null],
         ]);
         expect(s.versoes.every((v) => cmp(v.versao, '1.0.19') <= 0)).toBe(true);
         expect(s.versoes.some((v) => v.versao === '1.0.19')).toBe(false);
@@ -303,13 +299,13 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
         publicar(null, null);
         const r = await novidades(tk.adminA);
         expect(resumo(r)).toEqual([
-          ['campo', null, false, 'APP_SEM_PACOTE'],
-          ['gestao', null, false, 'APP_SEM_PACOTE'],
+          ['campo', null, null, 'APP_SEM_PACOTE'],
+          ['gestao', null, null, 'APP_SEM_PACOTE'],
         ]);
         expect(r.versoes).toEqual([]);
         expect((await novidades(tk.gerenteA)).apps.map((a) => a.motivo)).toEqual(['SEM_PERMISSAO', 'SEM_PERMISSAO']);
         // precedência: sem licença vem antes de sem pacote
-        expect(resumo(await novidades(tk.adminB))[1]).toEqual(['gestao', null, false, 'APP_SEM_LICENCA']);
+        expect(resumo(await novidades(tk.adminB))[1]).toEqual(['gestao', null, null, 'APP_SEM_LICENCA']);
       } finally {
         publicar('1.0.44', '1.0.43');
       }
@@ -319,8 +315,10 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
   describe('AN-06 critério 6: multi-tenant', () => {
     it('a licença é a do tenant da sessão: A (com Gestor) e B (sem) respondem diferente na mesma hora; nada do outro tenant no corpo', async () => {
       const [a, b] = await Promise.all([novidades(tk.adminA), novidades(tk.adminB)]);
-      expect(a.apps.map((x) => x.baixavel)).toEqual([true, true]);
-      expect(b.apps.map((x) => x.baixavel)).toEqual([true, false]);
+      expect(a.apps.map((x) => x.link)).toEqual([LINK('campo'), LINK('gestao')]);
+      expect(b.apps.map((x) => x.link)).toEqual([LINK('campo'), null]);
+      // T-0219 critério 8: o link do Campo é o MESMO nos dois tenants (sem id, código nem nome de empresa)
+      expect(a.apps[0]!.link).toBe(b.apps[0]!.link);
       // o changelog é o mesmo (arquivo da plataforma); nenhum id, código ou nome de tenant no corpo
       expect(a.versoes).toEqual(b.versoes);
       const corpos = [JSON.stringify(a), JSON.stringify(b)];
@@ -329,7 +327,7 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
 
     it('o cabeçalho de empresa do portal não troca o tenant do token do BKO', async () => {
       const r = await ler(tk.adminB, { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId });
-      if (r.statusCode === 200) expect(RespostaSchema.parse(r.json()).apps.map((x) => x.baixavel)).toEqual([true, false]);
+      if (r.statusCode === 200) expect(RespostaSchema.parse(r.json()).apps.map((x) => x.link)).toEqual([LINK('campo'), null]);
       else expect([400, 401, 403], r.body).toContain(r.statusCode);
     });
   });
