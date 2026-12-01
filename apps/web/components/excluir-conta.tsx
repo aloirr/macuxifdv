@@ -3,14 +3,16 @@
 /**
  * Página pública "Excluir minha conta" (`/excluir-conta`, T-0221, RN-CORE-97; desenho docs/desenho/T-0221.md §3.6). Sem login;
  * a URL vai no Play Console. Regras e textos em `lib/excluir-conta.ts`.
- * - Depois do envio, a mesma mensagem em todos os casos (a API responde sempre 202 e não revela se o e-mail existe).
+ * - Ordem: título, o que é apagado, o que fica guardado, e-mail e senha, botão (as duas frases são o que a pessoa usa para decidir).
+ * - Depois do envio, a mesma mensagem em todos os casos (a API responde sempre 202 e não revela se o e-mail existe), sem as frases.
  * - Falha do envio (sem conexão, limite, servidor): o erro no topo e o botão vira "Tentar de novo", com o mesmo `id`.
  * - Campos e botão só valem com o React no ar (como no Entrar: sem envio nativo do formulário antes da hidratação).
- * testIDs: excluir-conta.tela, excluir-conta.email, excluir-conta.senha, excluir-conta.pedir, excluir-conta.erro,
+ * testIDs: excluir-conta.tela, excluir-conta.apagado, excluir-conta.guarda, excluir-conta.email, excluir-conta.senha, excluir-conta.pedir, excluir-conta.erro,
  * excluir-conta.enviado, excluir-conta.esqueci, excluir-conta.privacidade.
  */
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import type { CamposLogin, ErrosLogin } from '@macuxi/core/contracts';
+import type { PedirExclusaoContaPublica } from '@macuxi/platform-sdk';
 import { apiFetch } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, Notice } from '@macuxi/ui/web';
 
@@ -24,13 +26,12 @@ import {
   ROTA_PRIVACIDADE,
   TEXTOS_EXCLUIR_CONTA as T,
   validarExclusao,
-  type PedidoExclusaoPublico,
-} from '@/lib/excluir-conta';
+  } from '@/lib/excluir-conta';
 
 const ID_SENHA = 'excluir-conta-senha';
 const CLASSE_LINK = 'inline-flex min-h-[44px] items-center self-start text-[15px] font-semibold text-accent-ink underline underline-offset-2';
 
-async function enviarDeVerdade(corpo: PedidoExclusaoPublico): Promise<void> {
+async function enviarDeVerdade(corpo: PedirExclusaoContaPublica): Promise<void> {
   await apiFetch(CAMINHO_EXCLUSAO_PUBLICA, { method: 'POST', body: corpo, semToken: true });
 }
 
@@ -69,6 +70,12 @@ export function ExcluirContaVista({ estado, campos, erros = {}, erroDoEnvio, pro
                   <Notice tone="danger">{erroDoEnvio}</Notice>
                 </div>
               )}
+              <p data-testid="excluir-conta.apagado" className="m-0 text-[15px] text-ink-2">
+                {T.apagado}
+              </p>
+              <p data-testid="excluir-conta.guarda" className="m-0 text-[15px] text-ink-2">
+                {T.guardaLegal}
+              </p>
               <Campo
                 rotulo="E-mail"
                 testId="excluir-conta.email"
@@ -95,7 +102,6 @@ export function ExcluirContaVista({ estado, campos, erros = {}, erroDoEnvio, pro
               />
             </>
           )}
-          <p className="m-0 text-[15px] text-ink-2">{T.guardaLegal}</p>
           {!enviado && (
             <div className="flex flex-col gap-1">
               <Button data-testid="excluir-conta.pedir" type="submit" variant="primary" disabled={estado === 'enviando' || !pronto}>
@@ -116,7 +122,7 @@ export function ExcluirContaVista({ estado, campos, erros = {}, erroDoEnvio, pro
 }
 
 /** A página com estado: um `id` por preenchimento, repetido no "Tentar de novo". */
-export function ExcluirContaTela({ enviar = enviarDeVerdade }: { enviar?: (corpo: PedidoExclusaoPublico) => Promise<void> }) {
+export function ExcluirContaTela({ enviar = enviarDeVerdade }: { enviar?: (corpo: PedirExclusaoContaPublica) => Promise<void> }) {
   const [campos, setCampos] = useState<CamposLogin>({ email: '', senha: '' });
   const [erros, setErros] = useState<ErrosLogin>({});
   const [estado, setEstado] = useState<EstadoDaExclusao>('formulario');

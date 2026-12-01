@@ -7,11 +7,14 @@
  * - Só a falha do envio (sem conexão, limite de pedidos, erro do servidor) mostra o erro, com "Tentar de novo".
  * A senha fica só no estado da tela (nunca em storage, URL ou log).
  */
-import { validarLogin, type CamposLogin } from '@macuxi/core/contracts';
+import { TEXTOS_EXCLUSAO_CONTA, validarLogin, type CamposLogin } from '@macuxi/core/contracts';
+import { FRASE_GUARDA_LEGAL_CONTA, ROTA_CONTA_EXCLUSAO_PUBLICA, type PedirExclusaoContaPublica } from '@macuxi/platform-sdk';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 
-/** Rota pública do Core (sem `/v1`: o cliente do SDK já põe a base). */
-export const CAMINHO_EXCLUSAO_PUBLICA = '/publico/conta/exclusao';
+import { semV1 } from './portal-rotas';
+
+/** Rota pública do Core, do SDK, sem o `/v1` (o cliente do SDK já põe a base). */
+export const CAMINHO_EXCLUSAO_PUBLICA = semV1(ROTA_CONTA_EXCLUSAO_PUBLICA);
 
 /** "Esqueci a senha": abre o Entrar direto nessa etapa. */
 export const ROTA_ESQUECI_SENHA = '/login?etapa=esqueci';
@@ -19,23 +22,21 @@ export const ROTA_ESQUECI_SENHA = '/login?etapa=esqueci';
 /** Política de privacidade (página pública da T-0220). */
 export const ROTA_PRIVACIDADE = '/privacidade';
 
+/**
+ * Título, o que é apagado, a guarda legal e o botão vêm das fontes únicas (Core e SDK, iguais no app, no BKO e no e-mail).
+ * Locais só os textos que existem apenas nesta página.
+ */
 export const TEXTOS_EXCLUIR_CONTA = Object.freeze({
-  titulo: 'Excluir minha conta',
-  guardaLegal: 'Pedidos, visitas, documentos fiscais e o registro de auditoria ficam guardados por 5 anos, por obrigação legal, sem identificar você.',
-  pedir: 'Pedir exclusão',
+  titulo: TEXTOS_EXCLUSAO_CONTA.menu,
+  apagado: TEXTOS_EXCLUSAO_CONTA.apagado,
+  guardaLegal: FRASE_GUARDA_LEGAL_CONTA,
+  pedir: TEXTOS_EXCLUSAO_CONTA.confirmar,
   enviando: 'Enviando…',
   enviado: 'Se os dados conferirem, o pedido foi enviado ao administrador da sua empresa.',
   tentarDeNovo: 'Tentar de novo',
   esqueci: 'Esqueci a senha',
   privacidade: 'Política de privacidade',
 });
-
-/** Corpo do `POST /v1/publico/conta/exclusao` (contrato do desenho T-0221 §3.2). */
-export interface PedidoExclusaoPublico {
-  id: string;
-  email: string;
-  senha: string;
-}
 
 export type ResultadoDaExclusao = { tipo: 'enviado' } | { tipo: 'erro'; mensagem: string };
 
@@ -51,7 +52,7 @@ export const validarExclusao = (c: CamposLogin) => validarLogin(c);
  * Envia o pedido. Resposta da API (sempre 202, exista ou não a conta) = `enviado`; falha do envio = `erro` com o texto do SDK
  * (sem conexão, muitos pedidos ou erro do servidor), para o "Tentar de novo".
  */
-export async function pedirExclusao(c: CamposLogin, id: string, enviar: (corpo: PedidoExclusaoPublico) => Promise<void>): Promise<ResultadoDaExclusao> {
+export async function pedirExclusao(c: CamposLogin, id: string, enviar: (corpo: PedirExclusaoContaPublica) => Promise<void>): Promise<ResultadoDaExclusao> {
   try {
     await enviar({ id, email: c.email.trim(), senha: c.senha });
     return { tipo: 'enviado' };
