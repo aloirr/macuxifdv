@@ -56,8 +56,8 @@ export interface PropsTabelaDados<T> {
   /** As outras ações da linha, no "Ações ▾" (perigo por último), depois da principal. */
   acoes?: (linha: T) => readonly AcaoDoMenu[];
   /**
-   * A ação principal da linha ("Editar"): com outras ações, escrita a partir de 768 px e 1º item do "Ações ▾"; sozinha,
-   * escrita em toda largura, sem menu. `null`: sem principal nessa linha.
+   * A ação principal da linha ("Editar"): 1º item do "Ações ▾"; com 2 ações ou mais, também escrita ao lado a partir de
+   * 768 px. Uma ação só vai apenas dentro do "Ações ▾". `null`: sem principal nessa linha.
    */
   acaoPrincipal?: (linha: T) => AcaoDoMenu | null;
   /** @deprecated Use `acoes` (T-0224); o nome da T-0213 continua até a migração das telas. */
@@ -168,7 +168,7 @@ export function TabelaDados<T>(props: PropsTabelaDados<T>) {
                 <td data-coluna="acoes" className={cx(td, 'py-1', semRolagem ? 'text-right' : classesDaColunaAcoes(acoesPresas, true))} onClick={(e) => e.stopPropagation()}>
                   <div className={cx('flex items-center gap-1', semRolagem ? 'justify-end' : 'justify-start')}>
                     {principal && (
-                      <span className={menu.length > 0 ? 'hidden md:inline-flex' : 'inline-flex'}>
+                      <span className="hidden md:inline-flex">
                         <AcaoEscrita acao={principal} variante="linha" nome={nome} />
                       </span>
                     )}
