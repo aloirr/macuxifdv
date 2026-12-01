@@ -251,6 +251,11 @@ export async function subirApi(
     versoesApp?: VersoesApp;
     urlApiPublica?: string;
     /**
+     * T-0219 (ADR 0086, PS3): destino cru do link fixo de cada app (`MACUXI_APP_DESTINO_<CAMPO|GESTAO>` do servidor), passado ao
+     * `createApp` (`op.destinosApp`) sem mexer no ambiente do processo. Ausente = `apk`.
+     */
+    destinosApp?: Readonly<Partial<Record<'campo' | 'gestao', string>>>;
+    /**
      * T-0191 (RN-CORE-77): o geocodificador do `ctx` (ou a fábrica com o log do app, como o `servidor.ts`). Sem ele, o padrão do
      * `createApp` (desligado: Gerar coordenada = 503). Os testes apontam a implementação Nominatim REAL para um servidor http local.
      */
@@ -299,6 +304,8 @@ export async function subirApi(
   const receita = criarReceitaFalsa(typeof opcoes.receita === 'string' ? opcoes.receita : 'ativa');
   // por variável e spread: no `main` o `OpcoesApp` ainda não tem `consultaCnpj` (o PR #243 acrescenta)
   const comReceita: { consultaCnpj: ConsultaCnpjDeTeste } = { consultaCnpj: typeof opcoes.receita === 'object' ? opcoes.receita : receita.consulta };
+  // T-0219: por variável e spread, como a Receita: o `OpcoesApp` só ganha `destinosApp` no passo 2b (engenheiro-software)
+  const comDestinos: { destinosApp?: Readonly<Partial<Record<'campo' | 'gestao', string>>> } = opcoes.destinosApp ? { destinosApp: opcoes.destinosApp } : {};
   const app = createApp({
     banco: criarBancoApp(pool),
     bancoPortal,
@@ -310,6 +317,7 @@ export async function subirApi(
     ...(opcoes.pacotes ? { pacotes: opcoes.pacotes } : {}),
     ...(opcoes.versoesApp ? { versoesApp: opcoes.versoesApp } : {}),
     ...(opcoes.urlApiPublica ? { urlApiPublica: opcoes.urlApiPublica } : {}),
+    ...comDestinos,
     ...(opcoes.geocodificador ? { geocodificador: opcoes.geocodificador } : {}),
     ...(opcoes.empresaAcoesPortal ? { empresaAcoesPortal: true } : {}),
     ...(opcoes.planosPortal ? { planosPortal: true } : {}),

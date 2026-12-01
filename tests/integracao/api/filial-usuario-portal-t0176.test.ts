@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { A, comToken, erroDe, subirApi, type ApiDeTeste } from '../apoio/api';
 import { API_TEM_FILIAL_DE_USUARIO } from '../apoio/filial-usuario';
 import { criarUsuarioNoTenant, escolherEmpresa, sessaoDoPortal } from '../apoio/portal';
-import { CORPO_ROTA_ACEITA, PACOTES_DE_TESTE, ROTA_ACEITA_CORE } from '../apoio/rota-aceita';
+import { CORPO_ROTA_ACEITA, licenciarRotaAceita, PACOTES_DE_TESTE, ROTA_ACEITA } from '../apoio/rota-aceita';
 
 const SEGREDO_PLATAFORMA = 'segredo-de-plataforma-do-agente-testes-t0176-com-folga';
 const ESTADO = estadoBanco();
@@ -34,10 +34,11 @@ describe.skipIf(semBanco() || !!SEM_PORTAL || !API_TEM_FILIAL_DE_USUARIO)('T-017
     expect(esc.statusCode, esc.body).toBe(200);
     return (esc.json() as { token: string }).token;
   };
-  const pedirEmA = (token: string) => api.app.inject({ method: 'POST', url: ROTA_ACEITA_CORE, payload: CORPO_ROTA_ACEITA, headers: { ...comToken(token), [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } });
+  const pedirEmA = (token: string) => api.app.inject({ method: 'POST', url: ROTA_ACEITA, payload: CORPO_ROTA_ACEITA, headers: { ...comToken(token), [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } });
 
   beforeAll(async () => {
     api = await subirApi({ plataforma: { segredo: () => SEGREDO_PLATAFORMA }, pacotes: PACOTES_DE_TESTE });
+    await licenciarRotaAceita(api.admin);
     await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: SEM.email, senha: SEM.senha, nome: 'Admin Sem Filial Fictício', semFilial: true });
     await criarUsuarioNoTenant(api.admin, { tenantId: A.tenantId, email: COM.email, senha: COM.senha, nome: 'Admin Com Filial Fictício' });
   }, 180_000);
