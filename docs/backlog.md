@@ -13,6 +13,7 @@ Só fica neste arquivo o que o dono do produto autorizou por escrito, com a pala
 - **Adaptadores do Conector para Firebird e MySQL** (07/11, R-20261107-173950 d): autorizado a ficar fora da fila, sob demanda do 1º cliente que usar.
 - **Provisionamento do Dot/Workspace Agent** (30/11, 14h20 Manaus, R-20261128-232443-gerente-projetos): texto literal "D1 backlog". Fica fora da sprint; só volta quando o Alexandre pedir.
 - **Relatórios de vendas do gestor no BKO** (30/11/2026 ~19h40, repassado pela sessão-pai; literal: "R2 backlog"): 9 relatórios no BKO do gestor, com filtros de período, filial e vendedor, exportação em Excel e PDF e escopo da hierarquia — vendas por período; por vendedor (com supervisor e gerente); por cliente (curva ABC e quem parou de comprar); por produto (ABC); por filial/UF; pedidos por situação; faturamento (as notas que o ERP devolve); descontos e acréscimos; positivação. Fica fora da sprint; só volta quando o dono do produto pedir.
+- **RF-CAT-08: pacote completo de fotos do produto só no Wi-Fi** (Alexandre, 30/11/2026, 21h46 de Manaus, literal: "G1 99 sim / sobem sim / RF-CAT-08 backlog"; T-0205): o app precisa saber o tipo de rede (dependência nova e ADR). Até lá, a galeria baixa a miniatura ao abrir a ficha e a foto inteira só quando a pessoa a abre.
 
 ## Retirado
 - T-0183 (Padronização do BKO, 15/11): coberta pela T-0213 (aprovada em 30/11, F2 a F14). O texto original está no histórico.
