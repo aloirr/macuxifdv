@@ -100,3 +100,26 @@ Desenho: `docs/desenho/T-0094.md`; textos e telas: `docs/design/ciclo-de-senha.m
 - Lista: coluna "Código FDV" (depois de Filial), selo "Provisório", "—" no e-mail do provisório, filtro "Provisórios" (`?provisorios=1`) e busca única "Buscar". Menu: "Desativar" (nunca excluir).
 - Gaveta Editar: "Código FDV" só de leitura com copiar; "Vincular vendedor do ERP" aparece para vendedor/promotor sem Código ERP quando existe provisório do mesmo perfil (escolher, confirmar; `POST /core/usuarios/:provisorio/vincular-erp` com o usuário real no corpo). Não mostra o nº de clientes por provisório: a lista não traz essa contagem (o aviso depois do vínculo traz).
 - Portal (RN-CORE-39): `autenticarPortal` preenche `empresa.sem_filial` a partir de `sessaoValida().sem_filial`; depende de a `plataforma.sa_sessao_valida` devolver a coluna `sem_filial` (o `macuxi_portal` não lê `core.usuario`; recado ao banco-dados).
+
+## T-0214 — superior imediato, "Acessa o sistema", carteira com histórico e Empresa (ADR 0081; RN-CORE-83 a 90)
+
+API (etapa B; o schema vem das migrações 0116 e 0117 do banco-dados). Todas em `/v1/core`, com perfil, escopo e licença do módulo revalidados.
+
+| Rota | Ação | O que faz |
+|---|---|---|
+| `POST usuarios`, `PUT usuarios/:id` | `usuario.criar`, `usuario.editar` | `superior_id` (RN-CORE-83) e `acessa_sistema` (RN-CORE-85, padrão sim). O par antigo `supervisor_id`/`gerente_id` vale só na v1.0.46 e é traduzido por `superiorDoPedidoAntigo`. Trocar o cargo revalida o superior atual e os subordinados. `core.usuario.superior_id` é a fonte; `equipe_id` e `core.equipe` são projeção do banco. Publica `core.usuario.hierarquia_alterada@1` por usuário cujo superior ou gerente herdado mudou |
+| `PUT usuarios/:id/acesso` | `usuario.editar` | Liga ou desliga o acesso, idempotente. Desligar sobe a `sessao_versao`, revoga as sessões e limpa o push; o último admin com acesso não perde o dele (`ULTIMO_ADMIN`). Ligar exige usuário ativo, e-mail real, superior quando o cargo exige e vaga de licença |
+| `PUT usuarios/:id/senha` | `senha.redefinir` | "Enviar acesso" a quem está sem acesso liga o acesso na mesma transação (exige também `usuario.editar`) |
+| `GET usuarios/superiores-possiveis` | `usuario.ver` | Candidatos pelo cargo (vendedor: supervisor ou gerente; promotor: supervisor ou gerente; supervisor: gerente; gerente: gerente; administrativo: gerente ou administrativo), sem o próprio e sem os subordinados, dentro dos usuários visíveis |
+| `POST carteira/movimentos/previa`, `POST carteira/movimentos` | `carteira.editar` | Transferir, acrescentar e retirar (RN-CORE-86), no escopo de quem opera (RN-CORE-90: admin tudo; gerente a equipe dele; supervisor só vendedores e promotores da equipe dele). A prévia não grava. A operação é uma transação, idempotente pelo `id` (reenvio devolve o mesmo resultado), grava o histórico e publica `core.cliente.atualizado@1` (`campos: ['carteira']`) por cliente e `core.carteira.transferida@1` por operação. Vínculo do ERP (papel vendedor com `external_id`) não se transfere nem se retira no BKO |
+| `GET carteira/movimentos` | `carteira.ver` | Histórico imutável (RN-CORE-87), recortado pela carteira e pelos usuários visíveis, filtros por usuário, cliente e período, cursor `(ocorrido_em, id)` |
+| `GET|PUT empresa/cadastro` | `acesso.portal` | Dados cadastrais da empresa (ADR 0075) pelas funções `plataforma.dados_da_empresa_atual` e `gravar_dados_da_empresa_atual`; CNPJ imutável; auditoria só com os nomes dos campos |
+| `PUT carteira`, `DELETE carteira/:id`, carga do ERP, "Vincular vendedor do ERP" | `carteira.editar` | Também gravam o movimento (`vincular`, `desvincular`, `erp`); `DELETE` agora publica `core.cliente.atualizado@1` |
+
+Login e sessão: quem está sem acesso é recusado como o inativo (mesma resposta) no login, no refresh, no "esqueci a senha" e em cada requisição (`autenticar`).
+A licença (`licencas_em_uso`) ignora quem está sem acesso (banco).
+
+Carga do ERP: o vendedor novo nasce sem acesso; `supervisor_external_id` e `gerente_external_id` (opcionais) gravam o superior (`decidirHierarquiaDoErp`). Código desconhecido ou de outro cargo não altera e avisa no log da linha; o gerente só completa o supervisor que não tem superior; gerente sozinho não é gravado no vendedor.
+
+Sync: `usuario_hierarquia` (pull, escopo usuários) entrega `superior_id` e `gerente_id`; a entidade `usuario` não muda (o schema do APK v1.0.45 é estrito).
+Metas: cada gravação fotografa `supervisor_id` e `gerente_id` (RN-CORE-88).

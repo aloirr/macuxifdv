@@ -210,9 +210,9 @@ describe.skipIf(semBanco())('T-0017 critérios 1 e 3 — escopo de carteira, ten
   });
 
   describe('S1-007..S1-009 — escrita da carteira: perfil, idempotência, auditoria e tenant', () => {
-    it('S1-007 PUT carteira: só analista/admin (carteira.editar); vendedor, promotor, supervisor, gerente e assistente → 403 PERFIL_SEM_ACESSO', async () => {
+    it('S1-007 PUT carteira: só supervisor/gerente/analista/admin (carteira.editar, RN-CORE-90 e 0118); vendedor, promotor e assistente → 403 PERFIL_SEM_ACESSO', async () => {
       const corpo = { cliente_id: C.c2, usuario_id: U.vendedor1, papel: 'vendedor' };
-      for (const email of ['vendedor@exemplo.com.br', 'promotor@exemplo.com.br', 'supervisor@exemplo.com.br', 'gerente@exemplo.com.br', 'assistente@exemplo.com.br']) {
+      for (const email of ['vendedor@exemplo.com.br', 'promotor@exemplo.com.br', 'assistente@exemplo.com.br']) {
         const r = await api.chamar(token(email), { method: 'PUT', url: '/v1/core/carteira', payload: corpo });
         expect([r.statusCode, erroDe(r).codigo], email).toEqual([403, 'PERFIL_SEM_ACESSO']);
         const d = await api.chamar(token(email), { method: 'DELETE', url: `/v1/core/carteira/0c000000-0000-4000-8000-00000000dead` });

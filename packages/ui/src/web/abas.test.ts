@@ -132,20 +132,23 @@ describe('Abas: árvore', () => {
     expect(botoes[2]?.props.className).toContain('disabled:cursor-not-allowed');
   });
 
-  it('visual: 44 px, ativa com borda laranja e texto accent-ink, inativa ink-2, foco visível por dentro', () => {
+  // T-0213, F9 A (manual da marca §4.3): indicador Azul noite de 3 px desenhado dentro da aba (o overflow-x da lista
+  // cortava o -mb-px e a ativa aparecia com 1 px a menos); ativa 600, inativa ink-2 500.
+  it('visual: 44 px, ativa com indicador de 3 px por dentro e texto accent-ink 600, inativa ink-2 500, foco visível por dentro', () => {
     const { botoes } = montar('pendentes');
     const ativa = botoes[0]?.props.className ?? '';
     const inativa = botoes[1]?.props.className ?? '';
     for (const c of [ativa, inativa]) {
       expect(c).toContain('min-h-[44px]');
-      expect(c).toContain('px-4 text-[15px] font-semibold');
-      expect(c).toContain('-mb-px');
-      expect(c).toContain('border-b-2');
+      expect(c).toContain('px-4 text-[15px]');
+      expect(c).not.toContain('-mb-px');
+      expect(c).not.toContain('border-b-2');
       expect(c).toContain('focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent');
     }
-    expect(ativa).toContain('border-accent text-accent-ink');
-    expect(inativa).toContain('border-transparent text-ink-2');
+    expect(ativa.split(/\s+/)).toEqual(expect.arrayContaining(['shadow-[inset_0_-3px_0_var(--color-accent)]', 'text-accent-ink', 'font-semibold']));
+    expect(inativa.split(/\s+/)).toEqual(expect.arrayContaining(['text-ink-2', 'font-medium']));
     expect(inativa).not.toContain('text-accent-ink');
+    expect(inativa).not.toContain('shadow-[inset_0_-3px_0_var(--color-accent)]');
     expect(classeDaAba(true)).toBe(ativa);
   });
 

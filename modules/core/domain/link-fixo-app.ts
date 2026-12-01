@@ -4,9 +4,7 @@
  */
 import { linkFixoDoApp, PACOTE_ANDROID_APP, VARIANTES_APP, type VarianteApp } from '@macuxi/platform-sdk';
 import type { DestinoLinkFixo } from '../contracts/link-fixo-app';
-
-/** Motivos em que a página não mostra o link (mesmo conjunto do `motivoDoApp` da T-0218, que só os lê; não é reexportado). */
-type MotivoSemLink = 'SEM_PERMISSAO' | 'APP_SEM_LICENCA' | 'APP_SEM_PACOTE';
+import type { MotivoAppNaoBaixavel } from '../contracts/novidades-apps';
 
 /** RN-CORE-67: parâmetro do link fixo → variante; fora de VARIANTES_APP (inclui maiúsculas e espaços) = null (404). */
 export function varianteDoLinkFixo(valor: string): VarianteApp | null {
@@ -14,7 +12,7 @@ export function varianteDoLinkFixo(valor: string): VarianteApp | null {
 }
 
 /** RN-CORE-67: o link fixo só aparece a quem pode compartilhar: motivo null → link fixo; senão null. */
-export function linkDoAppNaPagina(e: { variante: VarianteApp; motivo: MotivoSemLink | null; urlApiPublica: string }): string | null {
+export function linkDoAppNaPagina(e: { variante: VarianteApp; motivo: MotivoAppNaoBaixavel | null; urlApiPublica: string }): string | null {
   return e.motivo === null ? linkFixoDoApp(e.urlApiPublica, e.variante) : null;
 }
 

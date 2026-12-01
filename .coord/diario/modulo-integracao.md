@@ -90,3 +90,6 @@
 2026-11-30 — T-0209 — vendedor-email.db.test.ts sem tocar core.usuario (usa e-mails da fixture dois-tenants; S0-014)
 2026-11-30 — T-0212 — cópia da chave de API (RN-INT-23, ADR 0080): cifra AES-256-GCM (api/chave-cifra.ts), domain/chave-copia.ts, rota POST conectores/:id/chave/copia (no-store, porta ReautenticarAdmin, auditoria sem valor), chave_copiavel no ConectorResumo; sem MACUXI_HUB_CHAVE_CIFRA gerar segue sem cifra
 2026-11-30 — T-0212 — RD-3828: textos da cópia da chave num lugar só (MSG_COPIA_INDISPONIVEL, MSG_MUITAS_TENTATIVAS, MSG_SENHA_INCORRETA do domain)
+2026-11-30 — T-0214 — Hub: supervisor_external_id e gerente_external_id opcionais no vendedor (v1); regra da hierarquia fica no Core (decidirHierarquiaDoErp), saiu mapearHierarquiaVendedor; códigos de aviso hierarquia_incompleta e gerente_divergente; guia e OpenAPI regerados
+2026-11-30 — T-0213 — De-para no padrão de cadastro do BKO: ListaCadastro (Editar + Ações ▾ com Duplicar, Inativar/Reativar, Excluir; + Novo no rodapé fixo), janela média e rotas ?editar=, ?novo=1, ?novo=1&de= (lib/de-para-rota.ts, 13 testes, RN-INT-08).
+2026-11-30 — T-0214 — R2 Hub: texto do gerente sozinho (Q1, sem aviso) e fora os códigos hierarquia_incompleta/gerente_divergente de CODIGOS_AVISO_LINHA; OpenAPI e guia PDF regerados

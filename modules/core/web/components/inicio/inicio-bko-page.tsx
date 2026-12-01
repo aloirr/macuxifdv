@@ -8,6 +8,7 @@ import { useVisaoShell } from '@macuxi/platform-sdk/react';
 import { ApiRequestError, api, errorMessage } from '@macuxi/platform-sdk/web';
 import { ErrorBlock, LoadingBlock, Panel, Progresso } from '@macuxi/ui/web';
 import { InicioBkoSchema } from '../../../contracts';
+import { LinhaAppsInicio } from '../apps-macuxi/linha-apps-inicio';
 import { aprovacaoMaisAntiga, aprovacoesSolicitadasHoje, cargasAtrasadas, lotesFalhosParaOInicio, montarAlertasInicio, pedidosDeHoje, type AlertaInicio } from '../../../domain';
 import {
   AlertasParaInicioSchema,
@@ -158,6 +159,8 @@ export function InicioBkoPage() {
           </ul>
         )}
       </Panel>
+
+      <LinhaAppsInicio />
 
       <Panel label="Hoje" title={<Titulo>Hoje</Titulo>}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
