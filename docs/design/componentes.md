@@ -503,6 +503,14 @@ A regra (abertura na lista, ações da linha, "+ Novo" no rodapé, formulário e
 - **Falha da leitura:** `erro` (texto curto da tela, ex.: "Não foi possível carregar as notificações.", `role="alert"`) no lugar
   da lista, sem rodapé, com "Tentar de novo" (secundário, 44 px, desabilitado enquanto `carregando`) quando há `aoTentarDeNovo`.
 
+### 5.8 Botão que abre o menu do BKO no celular (decisão do dono do produto de 01/12/2026, ~05h35 de Manaus)
+Texto literal do dono do produto: **"BM1 só ☰"**. Vale para o ERP e para o FDV.
+- **Só o ícone ☰**, sem a palavra "Menu" ao lado nem embaixo. O ícone é decorativo (`aria-hidden="true"`); o nome do botão para o leitor de tela é `aria-label="Abrir menu"`.
+- **Área de toque de 44 px** (largura e altura), mesmo com o ícone menor; foco de teclado visível, `outline-white` sobre o grafite ou a faixa (§1.1, regra 4).
+- **Onde:** só abaixo de `md` (celular, ex.: 390 px), onde o menu lateral fica escondido; no computador o menu lateral continua à vista e o botão não aparece.
+- **Ícone:** o kit web (`packages/ui/src/web/icons.tsx`) não tem ícone de menu; o shell usa o caractere ☰. Um `IconMenu` só entra no kit se outra tela precisar dele.
+- **Quem aplica:** o engenheiro-apps, no shell (`apps/web`).
+
 ## 6. Movimento (sempre com "reduzir movimento")
 | Movimento | Token | Duração | Com "reduzir movimento" | Quem liga |
 |---|---|---|---|---|
@@ -603,3 +611,5 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
 10. **Fiel à spec e com acabamento** (pedido do dono do produto, R-20261109-054659): a revisão compara o print do aparelho com a
     imagem aprovada em `docs/design/telas/` (ordem, tamanhos, textos). Tela fora da spec ou com cara de rascunho (valores em
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
+11. **Menu do BKO no celular (§5.8, "BM1 só ☰", 01/12/2026):** o botão que abre o menu mostra só o ☰, sem a palavra "Menu",
+    com `aria-label="Abrir menu"` e alvo de 44 px. Palavra "Menu" no botão ou alvo menor que 44 px é 🔴 (decisão do dono do produto).
