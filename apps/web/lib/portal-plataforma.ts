@@ -47,7 +47,7 @@ export function destinoDoClienteNoBko(caminho: string, hash = '', retorno: strin
   if (retorno) {
     const i = retorno.indexOf('#');
     const doRetorno = semPrefixo(i < 0 ? retorno : retorno.slice(0, i));
-    if (c === semPrefixo(ENTRADA_DO_PORTAL) || c === '/' || c === doRetorno) {
+    if (c === ENTRADA_DO_PORTAL || c === '/entrar' || c === '/' || c === doRetorno) {
       c = doRetorno;
       h = i < 0 ? '' : retorno.slice(i);
     }

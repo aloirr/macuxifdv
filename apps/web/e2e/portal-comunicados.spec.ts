@@ -4,16 +4,18 @@
  * 390 px, com `E2E_PRINTS=1` (ver `enderecos.ts`). Roda contra o `next dev` com `NEXT_PUBLIC_PORTAL_FALSO=1`.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { simularEntrada } from './entrada-falsa';
 
 import { pastaDosPrints, urlDoPortal } from './enderecos';
 
 const prints = () => pastaDosPrints('sino-bko');
 
 async function entrar(page: Page) {
+  await simularEntrada(page);
   await page.goto(urlDoPortal('/entrar'));
-  await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
-  await page.getByTestId('entrar.senha').fill('certa-123');
-  await page.getByTestId('entrar.entrar').click();
+  await page.getByTestId('login.email').fill('time@macuxi.com.br');
+  await page.getByTestId('login.senha').fill('certa-123');
+  await page.getByTestId('login.entrar').click();
   await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
 }
 

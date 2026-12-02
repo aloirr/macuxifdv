@@ -60,7 +60,7 @@ import { secoesParametros } from '@/lib/parametros';
 import { INICIO_DO_BKO } from '@/lib/portal';
 import { aoSemFilial } from '@/lib/sem-filial';
 import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMarca, useMe, useModulosContratados, useModulosEfetivos, useParametrosDosModulos } from '@/lib/queries';
-import { encerrarSessao, lembrarEmailDaSessao, pedirTrocaDeSenha, PORTA_DA_SESSAO_BKO, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
+import { encerrarPortalAuxiliar, encerrarSessao, lembrarEmailDaSessao, pedirTrocaDeSenha, PORTA_DA_SESSAO_BKO, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
 import { useUrlDoBlob } from '@/lib/url-do-blob';
 import { CabecalhoBko } from './cabecalho-bko';
 import { CHAVE_MINHA_FILIAL, EscolherFilial } from './escolher-filial';
@@ -445,7 +445,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // T-0117 (G2): só `anonymous` (401/423 ou sem usuário) vai ao login; `sem_conexao` fica na aba com o aviso
   const estadoSessao = estadoDaSessao(session.status);
   useEffect(() => {
-    if (estadoSessao === 'ir_ao_login') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    if (estadoSessao === 'ir_ao_login') {
+      void encerrarPortalAuxiliar();
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
   }, [estadoSessao, router, pathname]);
   // T-0209 (ADR 0078 D4): quem já estava dentro continua; só a chave antiga do código da empresa sai do navegador
   useEffect(() => esquecerCodigoDaEmpresa(), []);

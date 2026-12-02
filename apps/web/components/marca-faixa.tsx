@@ -10,7 +10,7 @@ import { cx } from '@macuxi/ui/web';
 
 import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_HORIZONTAL } from '@/lib/logo-marca';
 
-export function MarcaNaFaixa({ area, naBarra }: { area: string; naBarra?: boolean }) {
+export function MarcaNaFaixa({ area, naBarra }: { area?: string; naBarra?: boolean }) {
   const largura = 104;
   return (
     <div className={cx('flex items-center gap-3.5', naBarra ? 'py-3.5' : 'rounded-xl bg-faixa p-3.5')}>
@@ -22,8 +22,10 @@ export function MarcaNaFaixa({ area, naBarra }: { area: string; naBarra?: boolea
         height={Math.round(largura / PROPORCAO_LOGO_HORIZONTAL)}
         className="block h-auto w-[104px]"
       />
-      <span aria-hidden="true" className="h-6 w-px bg-faixa-texto/40" />
-      <span className="text-[15px] font-bold text-faixa-texto">{area}</span>
+      {area && <>
+        <span aria-hidden="true" className="h-6 w-px bg-faixa-texto/40" />
+        <span className="text-[15px] font-bold text-faixa-texto">{area}</span>
+      </>}
     </div>
   );
 }

@@ -11,6 +11,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal } from './enderecos';
 
 const UMA = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
@@ -21,10 +22,11 @@ const print = async (page: Page, nome: string, inteira = true) => {
 
 /** Entra como o time Macuxi e abre uma tela do grupo Empresa na Distribuidora Uma (`?empresa=`, como o "Abrir" da lista). */
 async function abrirEmpresa(page: Page, tela: 'dados' | 'licencas') {
+  await simularEntrada(page);
   await page.goto(urlDoPortal('/entrar'));
-  await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
-  await page.getByTestId('entrar.senha').fill('Senha#Forte2026');
-  await page.getByTestId('entrar.entrar').click();
+  await page.getByTestId('login.email').fill('time@macuxi.com.br');
+  await page.getByTestId('login.senha').fill('Senha#Forte2026');
+  await page.getByTestId('login.entrar').click();
   await expect(page.getByTestId('menu-usuario.botao')).toBeVisible({ timeout: 60000 });
   await page.goto(urlDoPortal(`/empresa/${tela}?empresa=${UMA}`));
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });

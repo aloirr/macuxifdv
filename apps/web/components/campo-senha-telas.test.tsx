@@ -89,6 +89,8 @@ describe('T-0209, T-0204 e T-0220: entrada só com e-mail e senha, com o rodapé
     semEmpresa(html);
     expect(html).toContain('data-testid="login.email"');
     expect(html).toContain('data-testid="rodape-legal"');
+    expect(html).not.toContain('Backoffice');
+    expect(html).not.toContain('Vendedores e promotores');
     expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="login.tela"'));
     // T-0220: os dois links levam às páginas legais públicas
     expect(html).toMatch(/© \d{4} Macuxi/);

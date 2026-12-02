@@ -10,18 +10,20 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal } from './enderecos';
 
 const MIN = 60_000;
 const INICIO = Date.UTC(2026, 10, 30, 13, 0, 0);
 const EMAIL = 'time@macuxi.com.br';
 
-async function entrar(page: Page) {
+async function entrar(page: Page, tetoMinutos?: number) {
   await page.clock.install({ time: INICIO });
+  await simularEntrada(page, tetoMinutos);
   await page.goto(urlDoPortal('/entrar'));
-  await page.getByTestId('entrar.email').fill(EMAIL);
-  await page.getByTestId('entrar.senha').fill('Senha#Forte2026');
-  await page.getByTestId('entrar.entrar').click();
+  await page.getByTestId('login.email').fill(EMAIL);
+  await page.getByTestId('login.senha').fill('Senha#Forte2026');
+  await page.getByTestId('login.entrar').click();
   await expect(page.getByTestId('menu-usuario.botao')).toBeVisible({ timeout: 60000 });
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 }
@@ -67,10 +69,10 @@ for (const largura of [1366, 390]) {
       await expect(aviso).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 30000 });
     await andar(page, 0, 3 * MIN);
-    await expect(page.getByTestId('entrar.aviso')).toHaveText('Sua sessão expirou por inatividade.', { timeout: 30000 });
-    await expect(page.getByTestId('entrar.aviso').getByRole('alert')).toBeVisible();
-    await expect(page.getByTestId('entrar.email')).toHaveValue(EMAIL);
-    await expect(page.locator('#entrar-senha')).toBeFocused();
+    await expect(page.getByTestId('login.aviso')).toHaveText('Sua sessão expirou por inatividade.', { timeout: 30000 });
+    await expect(page.getByTestId('login.aviso').getByRole('alert')).toBeVisible();
+    await expect(page.getByTestId('login.email')).toHaveValue(EMAIL);
+    await expect(page.locator('#login-senha')).toBeFocused();
     await print(page, `config-entrar-inatividade-${largura}`);
     await ctx.close();
   });
@@ -80,14 +82,8 @@ test('1366 px: teto, aviso só com "Entendi" e volta ao Entrar com o texto do te
   test.setTimeout(300000);
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
-  await entrar(page);
-  // a sessão falsa passa a ter o teto aos 20 min (como se o login tivesse sido há 7 h 40); a próxima renovação traz o prazo
-  await page.evaluate((teto) => {
-    const chave = 'macuxi.portal.falso';
-    const e = JSON.parse(sessionStorage.getItem(chave) ?? '{}') as { sessoes?: Record<string, { teto: string }> };
-    for (const s of Object.values(e.sessoes ?? {})) s.teto = teto;
-    sessionStorage.setItem(chave, JSON.stringify(e));
-  }, new Date(INICIO + 20 * MIN).toISOString());
+  // A sessão abriu há 7h40: a resposta inicial e o servidor anunciam o mesmo teto restante.
+  await entrar(page, 20);
 
   await andar(page, 0, 18 * MIN);
   const aviso = page.getByRole('alertdialog', { name: 'Sua sessão vai expirar' });
@@ -99,7 +95,7 @@ test('1366 px: teto, aviso só com "Entendi" e volta ao Entrar com o texto do te
   await expect(aviso).toHaveCount(0);
 
   await andar(page, 18 * MIN, 21 * MIN);
-  await expect(page.getByTestId('entrar.aviso')).toHaveText('Sua sessão chegou ao limite de tempo. Entre novamente.', { timeout: 30000 });
+  await expect(page.getByTestId('login.aviso')).toHaveText('Sua sessão chegou ao limite de tempo. Entre novamente.', { timeout: 30000 });
   await print(page, 'config-entrar-teto-1366');
   await ctx.close();
 });

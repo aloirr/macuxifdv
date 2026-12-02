@@ -2,7 +2,7 @@
 
 /**
  * Login do BKO (T-0003 F2; T-0094).
- * - API real (padrão): e-mail + senha (`POST /v1/auth/login` do Core com `app: 'web'`, contrato
+ * - API real (padrão): e-mail + senha (`POST /v1/auth/entrar` do Core com `app: 'web'`, contrato
  *   `LoginSenhaRequestSchema`/`SessaoWebRespostaSchema`; T-0117: modo cookie, o refresh fica no cookie httpOnly). RN-CORE-33: a API recusa o perfil que não usa o backoffice (403
  *   `PERFIL_FORA_DO_APP`, sem sessão) e a tela mostra a frase dela; a conferência do SDK (`mensagemPerfilForaDoApp`) fica como reserva
  *   para a API antiga. Mensagens: `lib/login.ts` e `lib/ciclo-senha.ts`.
@@ -27,7 +27,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   codigoDoErro,
   detalhesDaTroca,
-  LoginSenhaRequestSchema,
+  EntrarRequestSchema,
   TEXTOS_CRIE_SENHA,
   TEXTOS_LOGIN_SENHA,
   tomDoErroDoLogin,
@@ -37,7 +37,7 @@ import {
   type DetalhesSenhaATrocar,
   type FakeUser,
   type LoginResponse,
-  type SessaoWebResposta,
+  type EntrarResposta,
 } from '@macuxi/core/contracts';
 import { entraEm, mensagemDoFimDeSessao, mensagemPerfilForaDoApp, perfisDeFabricaQueEntram, type Perfil } from '@macuxi/platform-sdk';
 import { api, apiFetch, descartarFimDaSessao, errorMessage, fimDaSessao, MODO_API } from '@macuxi/platform-sdk/web';
@@ -47,8 +47,11 @@ import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
 import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
-import { INICIO_DO_BKO, ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
-import { encerrarSessao, pedirLogin, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, salvarSessaoReal, usuarioDaFaseM } from '@/lib/session';
+import { safeNext } from '@/lib/destino-login';
+import { MENSAGEM_SESSAO_TERMINOU } from '@/lib/portal-api';
+import { consumirAvisoPortal, consumirFimDoPortal, consumirRetornoPortal, guardarRetornoPortal, lerRetornoPortal } from '@/lib/portal-sessao';
+import { ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
+import { abrirSessaoDaEntrada, encerrarPortalAuxiliar, encerrarSessao, entradaAposTroca, lembrarEmailDaSessao, pedirEntrada, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
   gerente: 'Aprova pedidos fora da alçada, acompanha a equipe e fecha o mês.',
@@ -60,25 +63,10 @@ const DICA: Partial<Record<Perfil, string>> = {
 /** Perfis que entram no BKO (motor do SDK), do de linha de frente ao admin. */
 const ORDEM = perfisDeFabricaQueEntram('bko');
 
-/** Só aceita destino interno (evita redirecionar para fora); sem destino, o Início do BKO (`/bko`, ADR 0071). */
-export function safeNext(next: string | null): string {
-  if (!next || next === '/login' || next === '/') return INICIO_DO_BKO;
-  // Controle, espaço e barra invertida fora: o parser de URL descarta tab/LF/CR e lê `\` como `/`.
-  if (!next.startsWith('/') || [...next].some((c) => c <= ' ' || c === '\x7f' || c === '\\')) return INICIO_DO_BKO;
-  try {
-    return new URL(next, 'http://x.invalid').origin === 'http://x.invalid' ? next : INICIO_DO_BKO;
-  } catch {
-    return INICIO_DO_BKO;
-  }
-}
+export { safeNext };
 
 export function LoginScreen() {
   return MODO_API === 'demo' ? <LoginDemo /> : <LoginReal />;
-}
-
-/** Marca do login do BKO: o logo negativo na faixa Azul noite (T-0172, manual §4). */
-function Marca() {
-  return <MarcaNaFaixa area="Backoffice" />;
 }
 
 /** Id do campo de senha (o `CampoSenha` do kit liga o rótulo e o erro por ele). */
@@ -129,9 +117,15 @@ function LoginReal() {
     esquecerCodigoDaEmpresa();
     // T-0211: a sessão acabou por inatividade ou no teto; o motivo vale uma vez (não volta no F5)
     const fim = fimDaSessao();
-    if (fim) {
-      descartarFimDaSessao();
-      setAviso({ texto: mensagemDoFimDeSessao(fim.codigo), tom: 'warning' });
+    const fimPortal = consumirFimDoPortal();
+    const retorno = lerRetornoPortal();
+    if (fim || fimPortal) {
+      if (fim) {
+        descartarFimDaSessao();
+        void encerrarPortalAuxiliar();
+      }
+      if (retorno) guardarRetornoPortal({ ...retorno, sessaoTerminou: false });
+      setAviso({ texto: mensagemDoFimDeSessao((fim ?? fimPortal)!.codigo), tom: 'warning' });
       const email = retirarEmailDaSessao();
       if (email) {
         setCampos((c) => ({ ...c, email }));
@@ -140,17 +134,21 @@ function LoginReal() {
       return;
     }
     // motivo de ter voltado ao Entrar (ex.: 403 PERFIL_SEM_BKO durante o uso), uma vez
-    const a = consumirAvisoDoLogin();
+    const avisoBko = consumirAvisoDoLogin();
+    const avisoPortal = consumirAvisoPortal();
+    const a = avisoBko ?? avisoPortal ?? (retorno?.sessaoTerminou ? MENSAGEM_SESSAO_TERMINOU : null);
     if (a) setAviso({ texto: a, tom: 'destaque' });
   }, []);
 
   const mudar = (campo: keyof CamposLogin) => (e: { target: { value: string } }) => setCampos((c) => ({ ...c, [campo]: e.target.value }));
 
   /** Sessão aberta (login ou troca): o acesso, pela sessão do SDK; a renovação, no cookie httpOnly. */
-  const abrirSessao = (sessao: SessaoWebResposta) => {
+  const abrirSessao = (entrada: EntrarResposta) => {
+    abrirSessaoDaEntrada(entrada);
+    lembrarEmailDaSessao(campos.email);
     qc.clear();
-    salvarSessaoReal(sessao);
-    router.replace(safeNext(params.get('next')));
+    const retorno = consumirRetornoPortal();
+    router.replace(safeNext(params.get('next') ?? retorno?.caminho ?? null, entrada.destino));
   };
 
   const entrar = async (ev: FormEvent) => {
@@ -169,10 +167,10 @@ function LoginReal() {
     setEntrando(true);
     const senha = campos.senha;
     try {
-      const corpo = LoginSenhaRequestSchema.parse({ email: campos.email.trim(), senha, app: 'web' });
-      const sessao = await pedirLogin(corpo);
-      if (!entraEm('bko', sessao.usuario.perfil)) {
-        const fora = mensagemPerfilForaDoApp(sessao.usuario.perfil, 'web') ?? TEXTOS_LOGIN_SENHA.semBko;
+      const corpo = EntrarRequestSchema.parse({ email: campos.email.trim(), senha, app: 'web' });
+      const entrada = await pedirEntrada(corpo);
+      if (entrada.destino === 'bko' && !entraEm('bko', entrada.sessao.usuario.perfil)) {
+        const fora = mensagemPerfilForaDoApp(entrada.sessao.usuario.perfil, 'web') ?? TEXTOS_LOGIN_SENHA.semBko;
         // reserva para a API sem a conferência do `app`: encerra a sessão que acabou de nascer (revoga e apaga o cookie)
         await encerrarSessao();
         setErro({ texto: fora, tom: 'danger' });
@@ -180,7 +178,7 @@ function LoginReal() {
         return;
       }
       setCampos((c) => ({ ...c, senha: '' }));
-      abrirSessao(sessao);
+      abrirSessao(entrada);
     } catch (x) {
       setCampos((c) => ({ ...c, senha: '' }));
       const d = detalhesDaTroca(x);
@@ -198,7 +196,11 @@ function LoginReal() {
     const sessao = await pedirTrocaDeSenha(corpo);
     setTroca(null);
     toast('success', TEXTOS_CRIE_SENHA.criada);
-    abrirSessao(sessao);
+    try {
+      abrirSessao(await entradaAposTroca(sessao, senhaNova));
+    } catch (x) {
+      setErro({ texto: mensagemDoLogin(x), tom: tomDoErroDoLogin(codigoDoErro(x)) });
+    }
   };
 
   const voltarDaTroca = (mensagem?: string) => {
@@ -292,7 +294,6 @@ function LoginReal() {
             {TEXTOS_LOGIN_SENHA.esqueci}
           </Button>
         </div>
-        <span className="text-[12px] text-ink-2">Vendedores e promotores usam o app Macuxi Campo; supervisores, o Macuxi Gestão.</span>
       </form>
     </Moldura>
   );
@@ -302,11 +303,11 @@ function LoginReal() {
  * Moldura do login (marca + coluna estreita), igual nas três etapas e na "Escolha a sua filial" (T-0176, spec §5).
  * T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé fica no pé (`mt-auto`).
  */
-export function Moldura({ children, rodapeLegal = false }: { children: ReactNode; rodapeLegal?: boolean }) {
+export function Moldura({ children, rodapeLegal = false, area }: { children: ReactNode; rodapeLegal?: boolean; area?: string }) {
   return (
     <div className={cx('flex min-h-screen flex-col items-center bg-ground px-4 pt-10 sm:pt-16', rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16')}>
       <div className="flex w-full max-w-[400px] flex-col gap-5">
-        <Marca />
+        <MarcaNaFaixa area={area} />
         {children}
       </div>
       {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
@@ -339,7 +340,7 @@ function LoginDemo() {
   return (
     <div className="flex min-h-screen flex-col items-center bg-ground px-4 py-10 sm:py-16">
       <div className="flex w-full max-w-[1060px] flex-col gap-6">
-        <Marca />
+        <MarcaNaFaixa area="Backoffice" />
         <div className="flex flex-col gap-1">
           <h1 className="m-0 text-[24px] font-bold">Escolha um perfil para entrar</h1>
           <span className="text-[13px] text-ink-2">Ambiente de demonstração: sem senha e com dados fictícios. Cada perfil vê o que pode fazer.</span>

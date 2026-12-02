@@ -11,6 +11,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal } from './enderecos';
 
 const UMA = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
@@ -21,16 +22,19 @@ const print = async (page: Page, nome: string, largura: number) => {
 };
 
 async function entrar(page: Page, email: string) {
+  await simularEntrada(page);
   await page.goto(urlDoPortal('/entrar'));
-  await page.getByTestId('entrar.email').fill(email);
-  await page.getByTestId('entrar.senha').fill(SENHA);
-  await page.getByTestId('entrar.entrar').click();
+  await page.getByTestId('login.email').fill(email);
+  await page.getByTestId('login.senha').fill(SENHA);
+  await page.getByTestId('login.entrar').click();
 }
 
 test('admin do cliente: sem as páginas de Empresa no BKO, fica no portal, só no grupo Empresa da empresa dele', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
   const page = await ctx.newPage();
   await entrar(page, 'admin@uma.com.br');
+  await page.waitForURL(/\/bko$/);
+  await page.goto(urlDoPortal('/empresa/dados'));
   // a guarda só o leva ao BKO quando a página existe no registro (as de Empresa ainda não estão lá): Dados cadastrais do portal
   await expect(page).toHaveURL(/\/empresa\/dados$/, { timeout: 60000 });
   await expect(page.getByTestId('plataforma.empresa-dados')).toHaveAttribute('data-empresa', 'distribuidora-uma', { timeout: 60000 });
@@ -54,11 +58,14 @@ test('admin do cliente: sem as páginas de Empresa no BKO, fica no portal, só n
 test('admin do cliente: a ficha antiga #integracao leva, depois da entrada, a Empresa › Integração do portal', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
   const page = await ctx.newPage();
+  await simularEntrada(page);
   await page.goto(urlDoPortal(`/empresas/${UMA}#integracao`));
-  await expect(page.getByTestId('entrar.email')).toBeVisible({ timeout: 60000 });
-  await page.getByTestId('entrar.email').fill('admin@uma.com.br');
-  await page.getByTestId('entrar.senha').fill(SENHA);
-  await page.getByTestId('entrar.entrar').click();
+  await expect(page.getByTestId('login.email')).toBeVisible({ timeout: 60000 });
+  await page.getByTestId('login.email').fill('admin@uma.com.br');
+  await page.getByTestId('login.senha').fill(SENHA);
+  await page.getByTestId('login.entrar').click();
+  await page.waitForURL(/\/bko$/);
+  await page.goto(urlDoPortal(`/empresas/${UMA}#integracao`));
   await expect(page).toHaveURL(/\/empresa\/integracao$/, { timeout: 60000 });
   await expect(page.getByTestId('integracao.aba')).toBeVisible({ timeout: 60000 });
   // a tabela "Dados por entidade" é só do time Macuxi
@@ -119,6 +126,7 @@ test('time Macuxi: a ficha antiga #integracao leva a Empresa › Integração da
   const page = await ctx.newPage();
   await entrar(page, 'time@macuxi.com.br');
   await expect(page).toHaveURL(/\/empresas$/, { timeout: 60000 });
+  await simularEntrada(page);
   await page.goto(urlDoPortal(`/empresas/${UMA}#integracao`));
   await expect(page).toHaveURL(/\/empresa\/integracao$/, { timeout: 60000 });
   await expect(page.getByTestId('seletor-empresa.botao')).toContainText('Distribuidora Uma Ltda', { timeout: 60000 });
