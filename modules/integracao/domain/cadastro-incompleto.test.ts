@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ClientePayload } from '../contracts/entidades';
 import { avisosCadastroIncompleto, dadosParaConsultaCadastro } from './cadastro-incompleto';
 
 describe('RN-INT-14: cliente sem campo obrigatório entra com aviso, nunca como erro de linha', () => {
@@ -30,5 +31,19 @@ describe('RN-INT-14: cliente sem campo obrigatório entra com aviso, nunca como 
 
   it('RN-INT-14: resposta sem a chave da linha não gera aviso (nunca inventa)', () => {
     expect(avisosCadastroIncompleto([{ indice: 0, external_id: 'X' }], [])).toEqual([]);
+  });
+});
+
+describe('indicador fiscal na consulta do Hub ao Core', () => {
+  it.each(['1', '2', '9'] as const)('leva o indicador %s informado pelo ERP', (ind_ie_dest) => {
+    expect(dadosParaConsultaCadastro({ external_id: 'FISCAL', ind_ie_dest })).toMatchObject({ ind_ie_dest });
+  });
+  it('aceita a omissão e recusa indicador nulo explícito no contrato do Hub', () => {
+    const cliente = { external_id: 'LEGADO', razao_social: 'Cliente sintético', alterado_em: '2026-12-02T12:00:00Z' };
+    expect(ClientePayload.safeParse(cliente).success).toBe(true);
+    expect(ClientePayload.safeParse({ ...cliente, ind_ie_dest: null }).success).toBe(false);
+  });
+  it('não infere indicador para o conector sem o campo', () => {
+    expect(dadosParaConsultaCadastro({ external_id: 'LEGADO', inscricao_estadual: null })).not.toHaveProperty('ind_ie_dest');
   });
 });
