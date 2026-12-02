@@ -23,6 +23,8 @@ export * from './movimento-rn';
 export * from './base';
 export * from './voltar';
 export * from './selecao';
+// T-0223: ordem alfabética do pt-BR das listas de escolha (compararPtBr, opcoesNaOrdem)
+export * from '../comum/ordem';
 export * from './periodo';
 export * from './suspensa';
 export * from './filtro';

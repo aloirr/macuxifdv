@@ -10,11 +10,24 @@
  * conteúdo, o texto quebra por palavra (nunca no meio; `naoQuebra` para documento e telefone) e as ações ficam em duas
  * colunas: a principal ("Editar" ou "Ver"), sempre na mesma posição, e a extra (a ação escrita, com 1 só, ou "Ações ▾").
  * No quadro estreito (390 px) ficam a primeira coluna, com o `resumo` da linha embaixo do nome, e as ações.
+ * Ordem (T-0223): a coluna com `ordenar` vira botão no título (`aria-sort`, Enter/Espaço); abre por Nome/Descrição (A→Z)
+ * ou pela `ordemInicial` da tela (pedidos: data, a mais nova primeiro).
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ROTULO_ACOES } from './acoes-cadastro';
 import { AcaoEscrita, MenuAcoes, type AcaoDoMenu } from './menu-acoes';
-import { classeDaColunaCadastro, classeDaPrioridade, CLASSE_RESUMO_DA_LINHA, LARGURA_COLUNA_ACOES, type PrioridadeDaColuna } from './tabela-dados';
+import {
+  ariaSortDaColuna,
+  classeDaColunaCadastro,
+  classeDaPrioridade,
+  CLASSE_RESUMO_DA_LINHA,
+  LARGURA_COLUNA_ACOES,
+  ordemInicialDaTabela,
+  ordenarLinhas,
+  proximaOrdem,
+  type OrdemDaTabela,
+  type PrioridadeDaColuna,
+} from './tabela-dados';
 import { cx, FOCO_VISIVEL, th, thNum, td, tdNum } from './ui';
 
 export interface ColunaDaTabela<T> {
@@ -29,6 +42,8 @@ export interface ColunaDaTabela<T> {
   numero?: boolean;
   /** Largura da coluna (`'28%'`, `'120px'`). Sem largura, divide o que sobra. */
   largura?: string;
+  /** Chave de ordem (texto em pt-BR, número ou data ISO canônica): o título vira botão que ordena. Sem ela, a coluna não ordena. */
+  ordenar?: (linha: T) => string | number | null | undefined;
   /** Cadastro: documento, telefone e código não quebram linha. */
   naoQuebra?: boolean;
 }
@@ -54,24 +69,81 @@ export interface PropsTabelaDados<T> {
   linhaTestId?: (linha: T) => string;
   /** Linha apagada (inativo, cancelado): texto em cinza. */
   esmaecida?: (linha: T) => boolean;
+  /** Ordem ao abrir. Sem ela: Nome/Descrição A→Z (se ordenável). `null`: a ordem recebida (ex.: ranking). */
+  ordemInicial?: OrdemDaTabela | null;
 }
 
-export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrincipal, acoesExtras, resumo, aoAbrir, vazio, testId, linhaTestId, esmaecida }: PropsTabelaDados<T>) {
+export function TabelaDados<T>({
+  colunas,
+  linhas,
+  chave,
+  rotulo,
+  acoes,
+  acaoPrincipal,
+  acoesExtras,
+  resumo,
+  aoAbrir,
+  vazio,
+  testId,
+  linhaTestId,
+  esmaecida,
+  ordemInicial,
+}: PropsTabelaDados<T>) {
+  const [ordem, setOrdem] = useState<OrdemDaTabela | null>(() => ordemInicialDaTabela(colunas, ordemInicial));
   if (linhas.length === 0 && vazio) return <>{vazio}</>;
+  const ordenadas = ordenarLinhas(linhas, colunas, ordem);
   const cadastro = !!acaoPrincipal || !!acoesExtras;
   const temAcoes = !cadastro && !!acoes;
   const colunasDeAcao = cadastro ? (acaoPrincipal ? 1 : 0) + (acoesExtras ? 1 : 0) : 0;
   const classeDaColuna = (c: ColunaDaTabela<T>, i: number, base: string) =>
     cadastro ? cx(base, classeDaColunaCadastro(i, c.prioridade, c.naoQuebra)) : cx(base, 'truncate', classeDaPrioridade(c.prioridade));
+  function botaoDeOrdem(c: ColunaDaTabela<T>, classeAlternativa?: string) {
+    const ativa = ordem?.coluna === c.id;
+    const direcao = ativa ? (ordem.direcao === 'asc' ? 'crescente' : 'decrescente') : 'sem ordenação';
+    return (
+      <button
+        type="button"
+        onClick={() => setOrdem((atual) => proximaOrdem(atual, c.id))}
+        data-testid={`${testId ?? 'tabela'}.ordenar.${c.id}${classeAlternativa ? '.estreito' : ''}`}
+        className={cx(
+          'inline-flex max-w-full items-center gap-1 rounded-[6px] font-semibold hover:text-ink',
+          FOCO_VISIVEL,
+          ativa ? 'text-ink' : 'text-ink-2',
+          classeAlternativa,
+        )}
+        aria-label={classeAlternativa ? `Ordenar por ${c.titulo}, ${direcao}` : undefined}
+      >
+        <span className={cadastro ? undefined : 'truncate'}>{classeAlternativa ? `Ordenar por ${c.titulo}` : c.titulo}</span>
+        <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'opacity-40' : undefined}>
+          {setaDaOrdem(ordem, c.id)}
+        </span>
+      </button>
+    );
+  }
   return (
     <div className="@container/tabela w-full min-w-0">
+      {cadastro && (
+        <div className="flex flex-wrap gap-x-2">
+          {colunas.slice(1).filter((c) => c.ordenar).map((c) => (
+            <span key={c.id} className={c.prioridade === 3 ? '@5xl/tabela:hidden' : c.prioridade === 2 ? '@2xl/tabela:hidden' : '@lg/tabela:hidden'}>
+              {botaoDeOrdem(c, 'min-h-11 px-2')}
+            </span>
+          ))}
+        </div>
+      )}
       <table className={cx('w-full border-collapse text-[15px]', cadastro ? 'table-auto' : 'table-fixed')} data-testid={testId}>
         <caption className="sr-only">{rotulo}</caption>
         <thead>
           <tr>
             {colunas.map((c, i) => (
-              <th key={c.id} scope="col" className={classeDaColuna(c, i, c.numero ? thNum : th)} style={c.largura ? { width: c.largura } : undefined}>
-                {c.titulo}
+              <th
+                key={c.id}
+                scope="col"
+                aria-sort={c.ordenar ? ariaSortDaColuna(ordem, c.id) : undefined}
+                className={classeDaColuna(c, i, c.numero ? thNum : th)}
+                style={c.largura ? { width: c.largura } : undefined}
+              >
+                {c.ordenar ? botaoDeOrdem(c) : c.titulo}
               </th>
             ))}
             {(temAcoes || colunasDeAcao > 0) && (
@@ -87,7 +159,7 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrin
           </tr>
         </thead>
         <tbody>
-          {linhas.map((l) => {
+          {ordenadas.map((l) => {
             const k = chave(l);
             const nomeDaLinha = rotuloDaLinha(colunas, l);
             const principal = acaoPrincipal?.(l) ?? null;
@@ -146,4 +218,10 @@ export function TabelaDados<T>({ colunas, linhas, chave, rotulo, acoes, acaoPrin
 function rotuloDaLinha<T>(colunas: ReadonlyArray<ColunaDaTabela<T>>, l: T): string {
   const c = colunas[0];
   return c?.texto?.(l) ?? 'linha';
+}
+
+/** ↑ crescente, ↓ decrescente, ↕ coluna ordenável fora de uso (só desenho: o leitor de tela lê o `aria-sort`). */
+function setaDaOrdem(ordem: OrdemDaTabela | null, coluna: string): string {
+  if (ordem?.coluna !== coluna) return '↕';
+  return ordem.direcao === 'asc' ? '↑' : '↓';
 }

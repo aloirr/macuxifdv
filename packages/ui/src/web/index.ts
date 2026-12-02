@@ -59,6 +59,9 @@ export * from '../comum/aviso';
 // ordenarAcoesDaBarra, conferirBarraDeAcoes, BARRA_DE_ACOES)
 export * from '../comum/barra-de-acoes';
 export * from './barra-de-acoes';
+// T-0223: ordem alfabética do pt-BR (compararPtBr, ordenarPorRotulo, opcoesNaOrdem, compararValores); SelectField e TabelaDados já usam
+export * from '../comum/ordem';
+export { ordenarOpcoesDoSelect } from './select-ordem';
 // T-0213: tela de cadastro do BKO (componentes.md §5.7).
 export * from './acoes-cadastro';
 export * from './rodape-fixo';

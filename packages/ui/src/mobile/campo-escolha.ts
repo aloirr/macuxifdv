@@ -1,6 +1,7 @@
 /**
  * T-0165 (pedido-v4.md §5.6; T-0166 §6.1): parte PURA do `CampoEscolha` — o campo de 48 dp que abre uma folha com busca, a
- * lista e uma opção final fixa ("Outra (digitar)"). Busca no rótulo sem acento e sem caixa; a ordem é a que o módulo mandou.
+ * lista e uma opção final fixa ("Outra (digitar)"). Busca no rótulo sem acento e sem caixa; a lista sai em ordem
+ * alfabética (`opcoesNaOrdem`, T-0223) ou na do módulo com `ordem="recebida"`.
  * Sem regra de negócio (quais opções valem é do domain). Sem react-native: roda em Node (Vitest).
  */
 

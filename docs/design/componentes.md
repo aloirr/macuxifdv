@@ -299,6 +299,34 @@ fio `lineSoft` entre as linhas, linhas de no mínimo 48 dp. Só tokens do kit.
   `TabelaDados` (Código `largura` pelo `larguraDoCodigo`, demais `peso` 30/26/48/40/54 `numerica`, células `CelulaTexto pequeno
   dir encolher`, lápis numa coluna de 32). O `CartaoDeTotais` fica no módulo.
 
+### 4.11 Ordem alfabética sempre (T-0223; dono do produto, 30/11/2026: "Coloque em ordem alfabetica sempre")
+- **Uma comparação só**: `compararPtBr`, de `@macuxi/comum/ordem` (`packages/comum/src/ordem.ts`), a mesma do menu do BKO
+  no platform-sdk; o kit só a reexporta (`packages/ui/src/comum/ordem.ts`, no web, no mobile e no `mobile/puro`):
+  `Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })`. Acento e maiúscula não mudam a ordem; "7 dias" vem antes de
+  "30 dias"; empate fica na ordem recebida. `ordenarPorRotulo` e `opcoesNaOrdem` ordenam listas; `compararValores` ordena
+  texto e número, com o vazio sempre no fim. Para ordenar datas pela chave textual, use datas ISO no formato
+  `AAAA-MM-DD` ou instantes ISO em UTC com `Z`, no mesmo formato e com a mesma precisão dentro da coluna.
+  Para instantes com offsets ou precisões diferentes, forneça uma chave numérica de tempo em `ordenar`.
+  Nada de `localeCompare` solto em tela.
+- **Seletores** (filial, vendedor, cliente, tabela, condição, situação e afins) saem em ordem alfabética **por padrão**, mesmo
+  vindos fora de ordem:
+  - web: `SelectField` ordena opções simples contíguas pelo rótulo exibido (`label` ou texto). Opções de valor vazio
+    ("Todas", "Escolha um usuário"), grupos com suas opções e filhos opacos mantêm a posição recebida;
+  - app: `ListaSuspensa` e `CampoEscolha` ordenam as `opcoes`; a opção final do `CampoEscolha` ("Outra (digitar)") fica no fim.
+  - `ordem="recebida"` desliga, **só** quando a ordem tem sentido para quem usa: período ("Últimos 7/30/90 dias"), níveis,
+    dias da semana, prazo de pagamento, severidade. Na dúvida, alfabética.
+- **Tabela do BKO** (`TabelaDados`): a coluna com `ordenar: (linha) => texto | número | data ISO` vira botão no título
+  (`aria-sort` no `<th>`, Enter/Espaço, seta ↑ ↓ e ↕ apagada nas outras ordenáveis). Abre pela coluna **Nome/Descrição** (A→Z)
+  quando ela é ordenável; `ordemInicial` muda a abertura: **listas de pedidos** usam `{ coluna: 'data', direcao: 'desc' }` (a mais
+  nova primeiro); `ordemInicial={null}` mantém a ordem recebida (ranking). Clicar na mesma coluna inverte; outra coluna começa
+  crescente. Quando uma coluna ordenável de cadastro fica oculta, um botão **Ordenar por** mostra sua direção e permite alterá-la.
+- **Lista de cadastro** (`ListaCadastro`, §5.7): a coluna **Nome/Descrição** recebe a chave de `texto` se a tela não informar
+  `ordenar`. Se não houver Nome/Descrição, essa regra vale para a primeira coluna. Sem `ordemInicial`, a lista abre em A→Z
+  pela coluna Nome/Descrição ordenável ou pela primeira, se ordenável. Se nenhuma se aplicar, usa a ordem recebida.
+  Uma `ordemInicial` explícita prevalece, inclusive `null`. Outras colunas só ordenam quando fornecem `ordenar`.
+- Fora do kit: `<select>` à mão ou lista ordenada na tela é achado 🟡 da revisão; a tela passa a usar `SelectField`/`TabelaDados`
+  ou, no mínimo, `compararPtBr`.
+
 ## 5. Folha, diálogo, aviso, abas, estados
 - **Folha** (`Folha`, `OpcaoFolha`): sobe de baixo, fundo escurece (`colors.scrim`), alça no topo, raio 22. Toque fora ou Voltar do
   Android fecha. Use para filtros, quantidade, desconto, escolha entre 2–5 opções. Mesmas props da T-0071.
@@ -603,3 +631,4 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
 10. **Fiel à spec e com acabamento** (pedido do dono do produto, R-20261109-054659): a revisão compara o print do aparelho com a
     imagem aprovada em `docs/design/telas/` (ordem, tamanhos, textos). Tela fora da spec ou com cara de rascunho (valores em
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
+11. Seletores e tabelas em ordem alfabética pela §4.11 (pedidos pela data, a mais nova primeiro); `ordem="recebida"` só com motivo.
