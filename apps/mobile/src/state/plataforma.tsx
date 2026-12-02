@@ -656,6 +656,11 @@ function usePlataformaValor() {
       if (!vivo) return;
       aplicarGuardada(versaoGuardada);
       appBloqueadoRef.current = appBloqueadoRef.current || estaBloqueada(versaoPublicadaRef.current, appInstalado()?.versao, new Date());
+      // Na abertura fria, uma rota profunda ainda não é um formulário em edição.
+      if (variante === 'campo' && appBloqueadoRef.current) {
+        telaBloqueioRef.current = true;
+        setTelaBloqueio(true);
+      }
       setFalhaSync(falha);
       setSegundoPlano(ultimoSegundoPlano);
       // sessão de outro modo (build demo x real) não vale; a sessão antiga da demo trazia o token junto
@@ -686,7 +691,7 @@ function usePlataformaValor() {
     return () => {
       vivo = false;
     };
-  }, [abrirMotor, aplicarGuardada, conferirPermissoes, modo, perfilBuild]);
+  }, [abrirMotor, aplicarGuardada, conferirPermissoes, modo, perfilBuild, variante]);
 
   /** Módulos efetivos a cada sync (licença checada no servidor por requisição — RN-CORE-01/02). */
   const atualizarModulos = useCallback(async () => {

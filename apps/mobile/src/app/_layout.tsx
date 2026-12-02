@@ -8,13 +8,14 @@ import Constants from 'expo-constants';
 import { DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { View } from 'react-native';
 
 import { ProvedorBloqueioDeSaida, ShellProvider } from '@macuxi/platform-sdk/react';
 import type { VisaoShell } from '@macuxi/platform-sdk';
-import { colors, ProvedorSaidaDaTela, transicaoDeAvancar, useReduzirMovimento } from '@macuxi/ui/mobile';
-import { AreaSeguraSuperior } from '@/components/area-segura';
+import { Banner, colors, ProvedorSaidaDaTela, transicaoDeAvancar, useReduzirMovimento } from '@macuxi/ui/mobile';
+import { avisoDuranteUso } from '@/lib/versao-app';
+import { AreaSeguraInferior, AreaSeguraSuperior } from '@/components/area-segura';
 import { FolhaFotoPdv } from '@/components/folha-foto-pdv';
 import { TelaErroArmazenamento } from '@/components/preparo-aparelho';
 import { SincronizacaoDoShell } from '@/components/sincronizacao-do-shell';
@@ -55,7 +56,7 @@ export default function RootLayout() {
     <ThemeProvider value={theme}>
       <PlataformaProvider>
         <StatusBar style="dark" />
-        <Gate />
+        <AreaSeguraInferior><Gate /></AreaSeguraInferior>
       </PlataformaProvider>
     </ThemeProvider>
   );
@@ -71,6 +72,7 @@ export default function RootLayout() {
 function Gate() {
   const {
     ready,
+    sessao,
     visao,
     motor,
     ambiente,
@@ -108,8 +110,16 @@ function Gate() {
   useEffect(() => {
     if (resolvendo) rotaDuranteResolucao(rotaLiberadaParaResolver(rota, resolvendo));
   }, [rota, resolvendo, rotaDuranteResolucao]);
+  const ultimaRotaEmUso = useRef<{ rota: string; usuario?: string; empresa?: string } | null>(null);
+  const usuario = sessao?.user.id;
+  const empresa = sessao?.tenant?.id;
+  const anterior = ultimaRotaEmUso.current;
+  const aviso = avisoDuranteUso(versaoPublicada, Constants.expoConfig?.version, variante, rota, Boolean(resolvendo), {
+    bloqueioNaEntrada: telaBloqueio,
+    rotaJaEmUso: anterior?.rota === rota && anterior.usuario === usuario && anterior.empresa === empresa,
+  });
   const bloqueioApp =
-    ready && telaBloqueio && !resolvendo && versaoPublicada && !preparo && !erroArmazenamento ? (
+    ready && (aviso === 'bloqueio' || (telaBloqueio && aviso !== 'aviso')) && !resolvendo && versaoPublicada && !preparo && !erroArmazenamento ? (
       <TelaAtualizacaoApp
         portao={portaoAtualizacao}
         versao={versaoPublicada.versao}
@@ -142,6 +152,9 @@ function Gate() {
   ) : (
     bloqueioApp
   );
+  useEffect(() => {
+    if (show && !sobre && !semPermissao && !avisoLocalizacao) ultimaRotaEmUso.current = { rota, usuario, empresa };
+  }, [show, sobre, semPermissao, avisoLocalizacao, rota, usuario, empresa]);
   const esconderSplash = useCallback(() => void SplashScreen.hideAsync().catch(() => {}), []);
   const visivel = show || sobre !== null || semPermissao !== null || avisoLocalizacao;
   useEffect(() => {
@@ -186,6 +199,7 @@ function Gate() {
               accessibilityElementsHidden={sobre !== null}
             >
               <AreaSeguraSuperior rota={rota}>
+                {aviso === 'aviso' && !sobre ? <Banner tone="warning" icon="alert" anunciar testID="versao-aviso-fixo">Atualização necessária. Salve seus dados e volte ao Início para atualizar.</Banner> : null}
                 {/* login, carga e abas trocam sem deslizar (não é "avançar"); o perfil entra pela direita */}
                 <Stack
                   screenOptions={{

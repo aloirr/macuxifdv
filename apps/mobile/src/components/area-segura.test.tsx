@@ -13,12 +13,12 @@ import { dividirAreaSegura, ROTAS_SEM_FAIXA, rotaComFaixa, type Insets } from '@
 
 const APARELHO: Insets = { top: 24, bottom: 48, left: 0, right: 0 };
 
-type Props = { children?: ReactNode; testID?: string; style?: { paddingTop?: number; backgroundColor?: string } };
+type Props = { children?: ReactNode; testID?: string; style?: { paddingTop?: number; paddingBottom?: number; backgroundColor?: string } };
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' },
   StatusBar: { currentHeight: 20 },
   View: ({ children, testID, style }: Props) =>
-    createElement('div', { 'data-testid': testID, 'data-padding-top': style?.paddingTop ?? '', 'data-fundo': style?.backgroundColor ?? '' }, children),
+    createElement('div', { 'data-testid': testID, 'data-padding-top': style?.paddingTop ?? '', 'data-fundo': style?.backgroundColor ?? '', 'data-bottom-reservado': style?.paddingBottom ?? '' }, children),
 }));
 vi.mock('expo-status-bar', () => ({
   StatusBar: ({ style }: { style?: string }) => createElement('i', { 'data-testid': 'barra-de-status', 'data-style': style ?? '' }),
@@ -45,7 +45,7 @@ vi.mock('@macuxi/ui/mobile', () => ({
 const foco = vi.hoisted(() => ({ efeitos: [] as Array<() => void | (() => void)> }));
 vi.mock('expo-router', () => ({ useFocusEffect: (efeito: () => void | (() => void)) => void foco.efeitos.push(efeito) }));
 
-const { AreaSeguraSuperior, CorDaFaixaContext, useCorDaFaixaNoFoco, useFaixaSuperior } = await import('./area-segura');
+const { AreaSeguraInferior, AreaSeguraSuperior, CorDaFaixaContext, useCorDaFaixaNoFoco, useFaixaSuperior } = await import('./area-segura');
 const { useSafeAreaInsets } = await import('react-native-safe-area-context');
 
 /** Uma "tela" qualquer de módulo: soma `insets.top` como o detalhe do pedido e o `Screen` fazem. */
@@ -158,4 +158,12 @@ describe('rotaComFaixa', () => {
     expect(rotaComFaixa(null)).toBe(true);
     expect(rotaComFaixa('')).toBe(true);
   });
+});
+
+it('o rodapé reserva os 48 px do aparelho uma vez para a pilha e sobreposições', () => {
+  const corpo = createElement(AreaSeguraSuperior, { children: createElement(TelaDeModulo) });
+  const html = renderToStaticMarkup(createElement(AreaSeguraInferior, { children: corpo }));
+  expect(html).toContain('data-bottom-reservado="48"');
+  expect(html).toContain('data-bottom="0"');
+  expect(html).toContain('data-faixa="24"');
 });
