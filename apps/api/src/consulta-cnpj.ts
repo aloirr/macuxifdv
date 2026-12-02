@@ -22,6 +22,8 @@ import {
   type CampoPeloCep,
   type ConsultaCnpjResposta,
   type FonteCnpjNome,
+  type LogRota,
+  type RotaModulo,
   type SituacaoCadastral,
 } from '@macuxi/platform-sdk';
 import { cnpjValido, somenteDigitos } from '@macuxi/comum/documento';
@@ -419,18 +421,42 @@ export function registrarRotaConsultaCnpj(app: FastifyInstance, dep: DepsRotaCon
       throw new ErroHttp(400, CODIGOS_CNPJ.invalido, 'CNPJ inválido: confira os dígitos.');
     }
     const { cnpj } = dep.validar(ConsultaCnpjPedidoSchema, req.body, 'corpo') as z.output<typeof ConsultaCnpjPedidoSchema>;
-    const t0 = Date.now();
-    const r = await dep.consulta.consultar(cnpj);
-    req.log.info(
-      { consulta_cnpj: { resultado: r.resultado, cache: r.cache, ms: Date.now() - t0, tentativas: r.tentativas, ...(r.resultado === 'ok' ? { fonte: r.dados.fonte } : {}),
-          ...(r.resultado === 'ok' && r.cep_completado !== undefined ? { cep_completado: r.cep_completado > 0, cep_campos: r.cep_completado } : {}),
-        },
-      },
-      'consulta de CNPJ',
-    );
-    if (r.resultado === 'ok') return r.dados;
-    if (r.resultado === 'invalido') throw new ErroHttp(400, CODIGOS_CNPJ.invalido, 'CNPJ inválido: confira os dígitos.');
-    if (r.resultado === 'nao_encontrado') throw new ErroHttp(404, CODIGOS_CNPJ.naoEncontrado, 'CNPJ não encontrado na Receita Federal. Confira o número ou preencha os dados à mão.');
-    throw new ErroHttp(503, CODIGOS_CNPJ.fonteFora, 'A consulta à Receita está fora do ar. Preencha os dados à mão ou tente de novo em instantes.');
+    return consultarParaCadastro(dep.consulta, cnpj, req.log);
   });
+}
+
+async function consultarParaCadastro(consulta: ConsultaCnpj, cnpj: string, log: Pick<LogRota, 'info'>) {
+  const t0 = Date.now();
+  const r = await consulta.consultar(cnpj);
+  log.info(
+    { consulta_cnpj: { resultado: r.resultado, cache: r.cache, ms: Date.now() - t0, tentativas: r.tentativas, ...(r.resultado === 'ok' ? { fonte: r.dados.fonte } : {}),
+        ...(r.resultado === 'ok' && r.cep_completado !== undefined ? { cep_completado: r.cep_completado > 0, cep_campos: r.cep_completado } : {}),
+      },
+    },
+    'consulta de CNPJ',
+  );
+  if (r.resultado === 'ok') return r.dados;
+  if (r.resultado === 'invalido') throw new ErroHttp(400, CODIGOS_CNPJ.invalido, 'CNPJ inválido: confira os dígitos.');
+  if (r.resultado === 'nao_encontrado') throw new ErroHttp(404, CODIGOS_CNPJ.naoEncontrado, 'CNPJ não encontrado na Receita Federal. Confira o número ou preencha os dados à mão.');
+  throw new ErroHttp(503, CODIGOS_CNPJ.fonteFora, 'A consulta à Receita está fora do ar. Preencha os dados à mão ou tente de novo em instantes.');
+}
+
+/** O número vem do cadastro imutável da empresa vinculada à sessão do BKO (migração 0116). */
+export function rotaConsultaCnpjDoTenant(consulta: ConsultaCnpj): RotaModulo {
+  const limitador = criarLimitador(CONSULTAS_CNPJ_POR_MINUTO, 60_000);
+  const vazio = z.object({}).strict();
+  return {
+    metodo: 'POST', caminho: 'empresa/cadastro/receita', superficie: 'bko', acao: 'acesso.portal',
+    carteira: 'nao_se_aplica', semCache: true, corpo: vazio.optional(), query: vazio,
+    executar: async (ctx) => {
+      if (!limitador.tentar(`${ctx.usuario.tenant_id}:${ctx.usuario.id}`))
+        throw new ErroHttp(429, CODIGOS_CNPJ.limite, 'Muitas consultas de CNPJ seguidas. Espere um minuto e tente de novo.');
+      const cnpj = await ctx.comTenant(async (db) => {
+        const { rows } = await db.query<{ cnpj: string | null }>("select plataforma.dados_da_empresa_atual()->>'cnpj' as cnpj");
+        return rows[0]?.cnpj;
+      });
+      if (!cnpj || !cnpjValido(cnpj)) throw new ErroHttp(400, CODIGOS_CNPJ.invalido, 'Confira o CNPJ cadastrado na empresa.');
+      return consultarParaCadastro(consulta, cnpj, ctx.log);
+    },
+  };
 }

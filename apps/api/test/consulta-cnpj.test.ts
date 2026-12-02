@@ -514,3 +514,49 @@ describe('CLI uf-do-cnpj (uso único: UF das empresas sem código UF+4)', () => 
     expect((await rodar([], ok, ok)).codigo).toBe(2);
   });
 });
+
+describe('POST /v1/core/empresa/cadastro/receita', () => {
+  it('consulta só o cadastro do tenant autenticado e recusa número informado ou sessão sem permissão', async () => {
+    const tenantA = '0a000000-0000-4000-8000-000000000011';
+    const tenantB = '0a000000-0000-4000-8000-000000000012';
+    const usuario = '0b000000-0000-4000-8000-000000000001';
+    const consultados: string[] = [];
+    const banco = bancoFalso().banco;
+    const app = createApp(opcoesDeTeste(undefined, {
+      banco: {
+        ...banco,
+        comTenant: (tenantId, fn) => banco.comTenant(tenantId, (db) => fn({
+          query: <R>(sql: string, args?: unknown[]) => sql.includes('dados_da_empresa_atual()')
+            ? Promise.resolve({ rows: [{ cnpj: tenantId === tenantA ? BB : OUTRO }] as R[], rowCount: 1 })
+            : db.query<R>(sql, args),
+        })),
+      },
+      autenticar: async (h) => {
+        if (!h['x-teste-conta']) return null;
+        return { tenant_id: h['x-teste-conta'] === 'b' ? tenantB : tenantA, id: usuario, perfil: h['x-teste-conta'] === 'restrita' ? 'vendedor' : 'admin' };
+      },
+      consultaCnpj: { consultar: async (cnpj) => {
+        consultados.push(cnpj);
+        return { resultado: 'ok', dados: daBrasilApi(cnpj, { ...BRASILAPI_BB, cnpj }), cache: false, tentativas: [] };
+      } },
+    }));
+    const url = '/v1/core/empresa/cadastro/receita';
+    try {
+      expect((await app.inject({ method: 'POST', url })).statusCode).toBe(401);
+      expect((await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'restrita' } })).statusCode).toBe(403);
+      const a = { 'x-teste-conta': 'a', 'x-macuxi-tenant': tenantB };
+      expect((await app.inject({ method: 'POST', url, headers: a, payload: { cnpj: OUTRO } })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'POST', url: `${url}?tenant_id=${tenantB}`, headers: a })).statusCode).toBe(400);
+      expect(consultados).toEqual([]);
+      const primeiro = await app.inject({ method: 'POST', url, headers: a });
+      expect(primeiro.statusCode).toBe(200);
+      expect(primeiro.json().cnpj).toBe(BB);
+      expect(primeiro.headers['cache-control']).toContain('no-store');
+      const segundo = await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'b' } });
+      expect(segundo.json().cnpj).toBe(OUTRO);
+      expect(consultados).toEqual([BB, OUTRO]);
+    } finally {
+      await app.close();
+    }
+  });
+});
