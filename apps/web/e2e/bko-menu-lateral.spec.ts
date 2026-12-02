@@ -1,7 +1,7 @@
 /**
  * e2e do menu do BKO (T-0214, spec docs/design/T-0214 §1), no `fdv.localhost`, com os 8 módulos contratados e a API respondida
  * pelo `page.route`: grupos e itens em ordem alfabética pt-BR, sem divisa (T-0223; Auditoria em Acesso, sem Sistema), a 1366 px
- * (menu lateral) e a 390 px (lista "Grupo do menu"). Prints em escala 1 em
+ * (menu lateral) e a 390 px (gaveta no cabeçalho). Prints em escala 1 em
  * `E2E_PRINTS_DIR`, quando definido.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -51,13 +51,26 @@ test('1366 px: grupos e itens em ordem alfabética, sem divisa; Auditoria em Ace
   await ctx.close();
 });
 
-test('390 px: a lista "Grupo do menu" em ordem alfabética, sem divisa', async ({ browser }) => {
+test('390 px: a gaveta usa a lista real, fecha ao navegar e devolve foco ao acionador', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   const page = await abrir(ctx, '/usuarios');
-  const seletor = page.getByLabel('Grupo do menu');
-  await expect(seletor).toHaveValue('acesso', { timeout: 90000 });
-  expect(await seletor.evaluate((s) => [...s.children].map((c) => (c.tagName === 'HR' ? '—' : (c.textContent ?? ''))))).toEqual(ROTULOS);
-  await expect(page.getByTestId('nav-plataforma-auditoria').last()).toBeVisible();
+  const abrirMenu = page.getByRole('button', { name: 'Abrir menu' });
+  await expect(abrirMenu).toBeVisible({ timeout: 90000 });
+  await expect(page.getByLabel('Grupo do menu')).toHaveCount(0);
+  await abrirMenu.click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  const grupos = menu.locator('button[data-menu-titulo]');
+  await expect(grupos).toHaveText(ROTULOS.map((r) => new RegExp(`^${r}$`, 'i')));
+  await expect(menu.getByTestId('nav-grupo-acesso')).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.locator('button[aria-expanded=true]')).toHaveCount(1);
+  await expect(menu.locator('a[aria-current=page]')).toHaveText('Usuários');
+  await expect(menu).toHaveCSS('width', '320px');
   await print(page, 'menu-bko-390.png');
+  await page.keyboard.press('Escape');
+  await expect(abrirMenu).toBeFocused();
+  await abrirMenu.click();
+  await menu.getByTestId('nav-plataforma-auditoria').click();
+  await expect(page).toHaveURL(/\/auditoria$/);
+  await expect(menu).toHaveCount(0);
   await ctx.close();
 });

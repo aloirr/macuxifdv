@@ -22,35 +22,25 @@
  * T-0176 (RN-CORE-39; ADR 0056): conta sem filial de cadastro (403 `USUARIO_SEM_FILIAL` nos módulos ou em qualquer chamada): o
  * BKO abre só a "Escolha a sua filial" (spec docs/design/filial-cadastro-venda §5), sem menu; a sessão fica (`eu/filial-cadastro`).
  */
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { TrocarSenhaRequestSchema, type ItemMenu } from '@macuxi/core/contracts';
 import { ehUsuarioSemFilial, entraEm, type Perfil, type VisaoShell } from '@macuxi/platform-sdk';
 import { ShellProvider } from '@macuxi/platform-sdk/react';
 import { errorMessage, MODO_API, tentarRestaurarSessao } from '@macuxi/platform-sdk/web';
-import { cx, DEFAULT_TZ, ErrorBlock, IconChevronRight, IconLock, LoadingBlock } from '@macuxi/ui/web';
+import { DEFAULT_TZ, ErrorBlock, LoadingBlock } from '@macuxi/ui/web';
 import { criarAmbienteWeb } from '@/lib/ambiente';
 import { trilhaDoMenu } from '@/lib/cabecalho-bko';
 import { aoPerfilSemBko, guardarAvisoDoLogin, mensagemSemBko } from '@/lib/ciclo-senha';
 import { estadoDaSessao, estadoDoConteudo } from '@/lib/estado-shell';
 import {
-  ALTURA_ITEM,
-  cabeTudoAberto,
-  densidadeDoMenu,
   destinoComBusca,
   destinoDeEnderecoAntigo,
   existeNoShell,
-  grupoDaTela,
-  GRUPO_QUE_ROLA,
   hrefAtivo,
   hrefsNavegaveis,
   montarGruposMenu,
-  TEXTO_SEM_LICENCA,
-  type DensidadeMenu,
-  type GrupoMenuBko,
-  type ItemMenuBko,
 } from '@/lib/menu-bko';
 import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
@@ -61,363 +51,18 @@ import { aoSemFilial } from '@/lib/sem-filial';
 import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMarca, useMe, useModulosContratados, useModulosEfetivos, useParametrosDosModulos } from '@/lib/queries';
 import { encerrarPortalAuxiliar, encerrarSessao, lembrarEmailDaSessao, pedirTrocaDeSenha, PORTA_DA_SESSAO_BKO, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
 import { useUrlDoBlob } from '@/lib/url-do-blob';
-import { CabecalhoBko } from './cabecalho-bko';
+import { CascaBko, type FonteDaCasca } from './casca-bko';
+export { EntradaBloqueada, MenuLateral, NavLink } from './menu-lateral';
 import { CHAVE_MINHA_FILIAL, EscolherFilial } from './escolher-filial';
 import { SinoBko } from './notificacoes-bko';
 import { MenuUsuario, type PedidoDeTroca, type TrocaDeSenhaNoMenu } from './menu-usuario';
 import { SessaoSemConexao } from './sessao-sem-conexao';
 import { VigiaDeSessao } from './vigia-sessao';
 
-// foco branco no grafite (o Azul noite do outline-accent some no grafite, 1,29:1; T-0172); por dentro, para a lista
-// com rolagem (abaixo de 640 px de altura) não cortar o contorno
-const FOCO = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
-
-/**
- * Item do menu. `lateral` (padrão): 32 px no mínimo, uma linha por padrão, com recuo sob o título do grupo (`recuo=false` no painel ao lado); tela
- * atual com a barra de 3 px em Sol claro à esquerda (§M3 item 4). Rótulo mais largo que o menu (ex.: "Formas de pagamento e
- * prazos" com a fonte do sistema) quebra a linha, como na simulação (spec menu-parametros §5: altura mínima 32 px, linha de
- * 20 px), em vez de vazar para o lado e abrir a barra de rolagem da lista. `compact`: chip da faixa de rolagem da tela estreita.
- * `densidade="compacta"` (sanfona em tela baixa, v1.0.18): 28 px (py-1, 15 px, linha de 20 px), uma linha só com reticências e
- * o nome completo no `title`; a barrinha da tela atual fica em top/bottom 6 px.
- */
-export function NavLink({
-  item,
-  active,
-  variante = 'lateral',
-  recuo = true,
-  densidade = 'normal',
-  onNavegar,
-}: {
-  item: ItemMenuBko;
-  active: boolean;
-  variante?: 'lateral' | 'compact';
-  recuo?: boolean;
-  densidade?: DensidadeMenu;
-  onNavegar?: () => void;
-}) {
-  const lateral = variante === 'lateral';
-  const compacta = lateral && densidade === 'compacta';
-  return (
-    <Link
-      href={item.href}
-      data-testid={item.testId}
-      aria-current={active ? 'page' : undefined}
-      title={compacta ? item.label : undefined}
-      onClick={onNavegar}
-      className={cx(
-        'flex shrink-0 items-center gap-1.5 rounded-lg no-underline transition-colors',
-        FOCO,
-        lateral
-          ? cx('relative pr-2.5 leading-5', compacta ? 'h-7 py-1 text-[15px] whitespace-nowrap' : 'min-h-8 py-1.5 text-[15px]', recuo ? 'pl-5' : 'pl-2.5')
-          : 'h-9 px-3 text-[13px] whitespace-nowrap',
-        active ? 'bg-nav-active font-semibold text-white' : 'text-nav-text hover:bg-nav-active hover:text-white',
-        active &&
-          lateral &&
-          cx("before:absolute before:left-2 before:w-[3px] before:rounded-sm before:bg-nav-grupo before:content-['']", compacta ? 'before:top-1.5 before:bottom-1.5' : 'before:top-2 before:bottom-2'),
-      )}
-    >
-      {compacta ? <span className="min-w-0 truncate">{item.label}</span> : item.label}
-      {item.cadeado && (
-        <>
-          <IconLock size={14} strokeWidth={2.2} className="ml-auto shrink-0" aria-hidden />
-          <span className="sr-only">, sem licença</span>
-        </>
-      )}
-    </Link>
-  );
-}
-
-/** Altura do título de 1º nível: 30 px (normal) ou 24 px (compacta, linha de 16 px). */
-const alturaTitulo = (densidade: DensidadeMenu) => (densidade === 'compacta' ? 'h-6 leading-4' : 'h-[30px]');
-
-const TITULO_TEXTO = 'text-[12px] font-semibold tracking-[0.07em] uppercase';
-const TITULO_GRUPO = cx(TITULO_TEXTO, 'text-nav-grupo');
-
-/**
- * Entrada de módulo de vitrine que a empresa não contratou (ADR 0060, spec §3): cinza no grafite com cadeado no lugar da
- * seta; não abre nem navega; `aria-disabled`, foco de teclado e o balão "Contrate o módulo para usar" no passar do
- * ponteiro, no foco, no clique e no Enter/Espaço (some ao sair, no Esc ou ao perder o foco). O balão é `fixed` à direita do
- * menu, na altura da entrada (a mesma conta do painel da sanfona), com a seta para a esquerda: não ocupa lugar na lista.
- */
-export function EntradaBloqueada({ grupo, densidade = 'normal' }: { grupo: GrupoMenuBko; densidade?: DensidadeMenu }) {
-  const [dica, setDica] = useState<{ top: number; left: number } | null>(null);
-  const idDica = `menu-dica-${grupo.id}`;
-  const mostrar = (entrada: HTMLElement) => {
-    const r = entrada.getBoundingClientRect();
-    const menu = entrada.closest('nav')?.getBoundingClientRect();
-    setDica({ top: r.top, left: menu?.right ?? r.right });
-  };
-  useEffect(() => {
-    if (!dica) return;
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDica(null);
-    };
-    document.addEventListener('keydown', tecla);
-    return () => document.removeEventListener('keydown', tecla);
-  }, [dica]);
-  return (
-    <>
-      <div
-        role="link"
-        tabIndex={0}
-        aria-disabled="true"
-        aria-describedby={idDica}
-        data-testid={grupo.testId}
-        data-bloqueado=""
-        onMouseEnter={(e) => mostrar(e.currentTarget)}
-        onMouseLeave={() => setDica(null)}
-        onFocus={(e) => mostrar(e.currentTarget)}
-        onBlur={() => setDica(null)}
-        onClick={(e) => mostrar(e.currentTarget)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          e.preventDefault();
-          mostrar(e.currentTarget);
-        }}
-        className={cx('flex shrink-0 cursor-not-allowed items-center justify-between rounded-lg px-2.5 text-disabled', alturaTitulo(densidade), TITULO_TEXTO, FOCO)}
-      >
-        {grupo.titulo}
-        <IconLock size={14} strokeWidth={2.2} className="shrink-0" aria-hidden />
-      </div>
-      <div
-        id={idDica}
-        role="tooltip"
-        hidden={!dica}
-        data-testid={`${grupo.testId}-dica`}
-        style={dica ? { top: dica.top, left: dica.left } : undefined}
-        className="pointer-events-none fixed z-50 ml-2 rounded-lg bg-surface px-3 py-[7px] text-[13px] leading-[18px] font-semibold whitespace-nowrap text-ink shadow-[0_6px_16px_rgba(22,32,42,0.22)] before:absolute before:top-[11px] before:-left-[5px] before:size-2.5 before:rotate-45 before:bg-surface before:content-['']"
-      >
-        {TEXTO_SEM_LICENCA}
-      </div>
-    </>
-  );
-}
-
-interface Painel {
-  grupo: string;
-  top: number;
-  left: number;
-}
-
-/**
- * Lista do menu lateral (§M3): mede a própria altura (flex-1 entre a marca e o rodapé). Tudo cabe → tudo aberto, títulos
- * sem seta e sem clique. Não cabe → sanfona: só o grupo da tela atual aberto; ponteiro ou foco de teclado num grupo
- * fechado abre o painel ao lado (fixed, fora do overflow da lista); clique no título troca o grupo aberto. A lista nunca
- * rola para o lado (rótulo longo quebra a linha). A conta (§M4) supõe uma linha por item; se o menu todo aberto transbordar
- * da altura medida, vira sanfona (de novo na conta quando a altura ou os grupos mudam: licença, perfil). Na sanfona, a
- * densidade vem de `densidadeDoMenu` (ou da lista medida que rola na normal); a rolagem é o último recurso.
- */
-export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string | null }) {
-  const listaRef = useRef<HTMLDivElement>(null);
-  const [disponivel, setDisponivel] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = listaRef.current;
-    if (!el) return;
-    const medir = () => setDisponivel(el.clientHeight);
-    medir();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(medir);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const [transbordou, setTransbordou] = useState(false);
-  const [rolouNormal, setRolouNormal] = useState(false);
-  // `grupos` é montado de novo a cada render do shell: compara pelo conteúdo, não pela referência
-  const medida = `${disponivel}|${grupos.map((g) => `${g.id}:${g.bloqueado ? 'b' : ''}:${g.itens.map((i) => i.label).join(',')}`).join(';')}`;
-  const [medidaVista, setMedidaVista] = useState(medida);
-  if (medidaVista !== medida) {
-    setMedidaVista(medida);
-    setTransbordou(false);
-    setRolouNormal(false);
-  }
-  const tudoAberto = !transbordou && disponivel !== null && cabeTudoAberto(grupos, disponivel);
-  const densidade: DensidadeMenu = !tudoAberto && disponivel !== null ? (rolouNormal ? 'compacta' : densidadeDoMenu(grupos, disponivel)) : 'normal';
-  useLayoutEffect(() => {
-    const el = listaRef.current;
-    if (tudoAberto && el && el.scrollHeight > el.clientHeight) setTransbordou(true);
-  }, [tudoAberto, grupos]);
-
-  // a sanfona acompanha a tela: ao abrir uma tela de outro grupo, o grupo dela abre e o anterior fecha
-  const grupoAtual = grupoDaTela(grupos, ativo);
-  const [aberto, setAberto] = useState<string | null>(grupoAtual);
-  const [grupoVisto, setGrupoVisto] = useState<string | null>(grupoAtual);
-  if (grupoVisto !== grupoAtual) {
-    setGrupoVisto(grupoAtual);
-    setAberto(grupoAtual);
-  }
-  useLayoutEffect(() => {
-    const el = listaRef.current;
-    if (!tudoAberto && disponivel !== null && densidade === 'normal' && aberto !== GRUPO_QUE_ROLA && el && el.scrollHeight > el.clientHeight) setRolouNormal(true);
-  }, [tudoAberto, disponivel, densidade, grupos, aberto]);
-
-  const [painel, setPainel] = useState<Painel | null>(null);
-  const fechar = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancelarFechar = () => {
-    if (fechar.current) clearTimeout(fechar.current);
-    fechar.current = null;
-  };
-  const fecharPainel = () => {
-    cancelarFechar();
-    setPainel(null);
-  };
-  const abrirPainel = (grupo: GrupoMenuBko, titulo: HTMLElement) => {
-    cancelarFechar();
-    const r = titulo.getBoundingClientRect();
-    const menu = titulo.closest('nav')?.getBoundingClientRect();
-    const altura = grupo.itens.length * ALTURA_ITEM + 18;
-    setPainel({ grupo: grupo.id, top: Math.max(8, Math.min(r.top - 6, window.innerHeight - altura - 8)), left: (menu?.right ?? r.right) - 2 });
-  };
-
-  // Esc ou clique fora fecham o painel
-  useEffect(() => {
-    if (!painel) return;
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPainel(null);
-    };
-    const clique = (e: PointerEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest(`[data-menu-grupo="${painel.grupo}"]`)) setPainel(null);
-    };
-    document.addEventListener('keydown', tecla);
-    document.addEventListener('pointerdown', clique);
-    return () => {
-      document.removeEventListener('keydown', tecla);
-      document.removeEventListener('pointerdown', clique);
-    };
-  }, [painel]);
-  useEffect(() => cancelarFechar, []);
-
-  return (
-    <div ref={listaRef} data-testid="menu-bko-lista" className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-1">
-      {grupos.map((g) => {
-        if (g.bloqueado) return <EntradaBloqueada key={g.id} grupo={g} densidade={densidade} />;
-        const estaAberto = tudoAberto || aberto === g.id;
-        const comPainel = !estaAberto && painel?.grupo === g.id;
-        const titulo = (e: { currentTarget: HTMLElement }) => e.currentTarget.querySelector<HTMLElement>('[data-menu-titulo]');
-        return (
-          <div
-            key={g.id}
-            data-menu-grupo={g.id}
-            className="flex shrink-0 flex-col"
-            onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
-              const t = titulo(e);
-              if (!estaAberto && t) abrirPainel(g, t);
-            }}
-            onMouseLeave={() => {
-              if (!comPainel) return;
-              cancelarFechar();
-              fechar.current = setTimeout(() => setPainel(null), 150);
-            }}
-            onBlur={(e: FocusEvent<HTMLDivElement>) => {
-              if (comPainel && !e.currentTarget.contains(e.relatedTarget as Node | null)) setPainel(null);
-            }}
-          >
-            {tudoAberto ? (
-              <span data-menu-titulo="" data-testid={g.testId} className={cx('flex h-[30px] shrink-0 items-center px-2.5', TITULO_GRUPO)}>
-                {g.titulo}
-              </span>
-            ) : (
-              <button
-                type="button"
-                data-menu-titulo=""
-                data-testid={g.testId}
-                aria-expanded={estaAberto}
-                aria-controls={`menu-grupo-${g.id}`}
-                onClick={() => {
-                  fecharPainel();
-                  setAberto(estaAberto ? null : g.id);
-                }}
-                onFocus={(e) => {
-                  if (!estaAberto && e.currentTarget.matches(':focus-visible')) abrirPainel(g, e.currentTarget);
-                }}
-                className={cx('flex w-full shrink-0 items-center justify-between rounded-lg px-2.5 text-left transition-colors hover:bg-nav-active', alturaTitulo(densidade), TITULO_GRUPO, FOCO, comPainel && 'bg-nav-active')}
-              >
-                {g.titulo}
-                <IconChevronRight size={14} strokeWidth={2.2} className={cx('shrink-0 transition-transform', estaAberto && 'rotate-90')} />
-              </button>
-            )}
-            {estaAberto && (
-              <div id={`menu-grupo-${g.id}`} className="flex flex-col">
-                {g.itens.map((item) => (
-                  <NavLink key={item.href} item={item} active={item.href === ativo} densidade={densidade} />
-                ))}
-              </div>
-            )}
-            {comPainel && (
-              <div
-                aria-label={g.titulo}
-                role="group"
-                style={{ top: painel.top, left: painel.left }}
-                className="fixed z-50 flex w-[250px] flex-col rounded-[10px] border border-nav-active bg-ink px-1.5 py-2 shadow-[0_8px_24px_rgba(22,32,42,0.35)]"
-              >
-                {g.itens.map((item) => (
-                  <NavLink key={item.href} item={item} active={item.href === ativo} recuo={false} onNavegar={fecharPainel} />
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Âncora do endereço (`#...`) para o redirecionamento de `/parametros/acesso#usuarios-e-modulos` (T-0214). */
 function assinarHash(aviso: () => void) {
   window.addEventListener('hashchange', aviso);
   return () => window.removeEventListener('hashchange', aviso);
-}
-
-/** Tela estreita: seletor do grupo e a faixa lateral só com os itens dele (padrão: o grupo da tela atual; §M3 item 5). */
-export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: string | null }) {
-  const grupoAtual = grupoDaTela(grupos, ativo);
-  const [escolhido, setEscolhido] = useState<string | null>(grupoAtual);
-  const [grupoVisto, setGrupoVisto] = useState<string | null>(grupoAtual);
-  if (grupoVisto !== grupoAtual) {
-    setGrupoVisto(grupoAtual);
-    setEscolhido(grupoAtual);
-  }
-  const grupo = grupos.find((g) => g.id === escolhido) ?? grupos[0];
-  // T-0224: a faixa rola até a aba ativa, que fica inteira na tela (sem mexer na rolagem da página)
-  const faixa = useRef<HTMLDivElement>(null);
-  // as abas entram na dependência: os módulos efetivos chegam depois do Core e põem abas antes da ativa (Rotas, Visitas)
-  const abas = grupo?.itens.map((i) => i.href).join(' ');
-  useEffect(() => {
-    const f = faixa.current;
-    const aba = f?.querySelector('[aria-current="page"]');
-    if (!f || !aba) return;
-    const caixa = f.getBoundingClientRect();
-    const a = aba.getBoundingClientRect();
-    const fim = caixa.right - parseFloat(getComputedStyle(f).paddingRight);
-    if (a.right > fim) f.scrollLeft += a.right - fim;
-    else if (a.left < caixa.left) f.scrollLeft -= caixa.left - a.left;
-  }, [ativo, grupo?.id, abas]);
-  if (!grupo) return null;
-  return (
-    <div className="flex items-center gap-2">
-      <select
-        aria-label="Grupo do menu"
-        value={grupo.id}
-        onChange={(e) => setEscolhido(e.target.value)}
-        className={cx('h-9 max-w-[45%] shrink-0 rounded-lg border border-nav-active bg-ink px-2', TITULO_GRUPO, FOCO)}
-      >
-        {grupos.map((g) => (
-          <option key={g.id} value={g.id}>
-            {g.titulo}
-          </option>
-        ))}
-      </select>
-      <div ref={faixa} className="-mr-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pr-4 pb-1">
-        {grupo.bloqueado ? (
-          <span aria-disabled="true" className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-[13px] whitespace-nowrap text-disabled">
-            <IconLock size={14} strokeWidth={2.2} className="shrink-0" aria-hidden />
-            {TEXTO_SEM_LICENCA}
-          </span>
-        ) : (
-          grupo.itens.map((i) => <NavLink key={i.href} item={i} active={i.href === ativo} variante="compact" />)
-        )}
-      </div>
-    </div>
-  );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -552,25 +197,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     <MenuUsuario identidade={identidadeDoBko(user, company || null)} onSair={sair} trocarSenha={trocaDeSenhaDoBko(user)} mostraEmpresa className="shrink-0" />
   ) : null;
 
+  const fonte: FonteDaCasca = {
+    grupos, ativo: pathname === INICIO_DO_BKO ? INICIO_DO_BKO : ativo, trilha: trilhaDoMenu(grupos, ativo, pathname), inicio: INICIO_DO_BKO,
+    empresa: company, logoCliente, fuso, sino: user ? <SinoBko fuso={fuso} /> : null, menuUsuario,
+  };
   return (
-    // T-0213: `--menu-lateral-largura` (app/globals.css) é a largura do menu e o início do rodapé fixo das páginas de cadastro
-    <div className="flex min-h-screen flex-col bg-ground md:flex-row md:[--menu-lateral-largura:240px]">
-      {/* T-0211 (ADR 0079): aviso "Sua sessão vai expirar" e os ouvintes de uso da área logada */}
+    <>
       <VigiaDeSessao porta={PORTA_DA_SESSAO_BKO} />
-      {/* T-0216: cabeçalho fixo (64 px) com a marca, a data, a trilha, o sino e o menu do usuário; o menu e o miolo descem 64 px */}
-      <CabecalhoBko empresa={company} logoCliente={logoCliente} fuso={fuso} trilha={trilhaDoMenu(grupos, ativo, pathname)} sino={user ? <SinoBko fuso={fuso} /> : null} menuUsuario={menuUsuario} />
-      {/* menu lateral (desktop): a lista ocupa a altura abaixo do cabeçalho; o menu em si não rola */}
-      <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 mt-16 hidden h-[calc(100vh-4rem)] w-(--menu-lateral-largura) shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
-        <MenuLateral grupos={grupos} ativo={ativo} />
-      </nav>
-
-      {/* menu no topo (tela estreita) */}
-      <nav aria-label="Menu do backoffice" className="mt-16 flex flex-col bg-ink px-4 pt-3 pb-2 text-white md:hidden">
-        <MenuEstreito grupos={grupos} ativo={ativo} />
-      </nav>
-
-      {/* T-0213: com o rodapé fixo da página (`RodapeFixo` do kit), a reserva dele no fim do conteúdo é o respiro de baixo */}
-      <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer.fixed]:pb-0 md:mt-16 md:px-8 md:pt-6">
+      <CascaBko fonte={fonte}>
         {conteudo === 'erro_me' ? (
           <ErrorBlock message={errorMessage(me.error)} onRetry={() => void me.refetch()} />
         ) : conteudo === 'perfil_fora_do_bko' ? (
@@ -586,8 +220,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
           </ShellProvider>
         )}
-      </main>
-    </div>
+      </CascaBko>
+    </>
   );
 }
 

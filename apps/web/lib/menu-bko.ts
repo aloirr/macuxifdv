@@ -18,7 +18,7 @@
  * - Parâmetros (14 seções, T-0214) aberto passa da altura de 1366×768: só a lista do menu rola (spec §3, revisão de 24/11). Ele fica
  *   fora da conta da densidade, para os outros grupos não encolherem por causa dele.
  */
-import { compararGrupoMenuAlfabetico, compararRotuloMenu, ROTULO_GRUPO_MENU, type ItemNavegacao, type SecaoParametrosVisivel } from '@macuxi/platform-sdk';
+import { GRUPOS_SO_DA_PLATAFORMA, compararGrupoMenuAlfabetico, compararRotuloMenu, ROTULO_GRUPO_MENU, type ItemNavegacao, type SecaoParametrosVisivel } from '@macuxi/platform-sdk';
 import { ehRotaParametros, secaoDaPagina } from './parametros';
 
 export interface ItemMenuBko {
@@ -97,6 +97,7 @@ export function montarGruposMenu(entrada: {
   };
   const { existe } = entrada;
   for (const n of entrada.navegacao) {
+    if (GRUPOS_SO_DA_PLATAFORMA.some((grupo) => grupo === n.grupoMenu)) continue;
     // página de módulo no grupo Parâmetros (ex.: o de-para em `parametros/integracao`): é seção da página Parâmetros
     if (secaoDaPagina(n)) continue;
     if (existe && telaNovaDoEndereco(`/${n.caminho}`, '', existe)) continue;
