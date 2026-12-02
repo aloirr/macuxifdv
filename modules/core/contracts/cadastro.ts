@@ -5,6 +5,10 @@
  */
 import { z } from 'zod';
 
+/** indIEDest da NF-e, conforme o cadastro fiscal do ERP. Ausente em versões antigas. */
+export const IndicadorIeDest = z.enum(['1', '2', '9']);
+export type IndicadorIeDest = z.infer<typeof IndicadorIeDest>;
+
 export const CAMPOS_CADASTRO_CLIENTE = [
   'razao_social',
   'documento',

@@ -7,6 +7,7 @@
  */
 import { FatorDecimalSchema } from '@macuxi/platform-sdk';
 import { z } from 'zod';
+import { IndicadorIeDest } from './cadastro';
 import { PerfilSchema } from './auth';
 import { EtapasPendentesSchema } from './etapas-pendencia';
 import { ModuloIdSchema } from './modulos';
@@ -46,6 +47,7 @@ export const ClienteSyncSchema = z
     filial_id: z.string().uuid().nullable().optional(),
     /** Cadastro mínimo (RN-CORE-16/17; T-0060). Opcionais: APK antigo e linhas antigas continuam válidos. `cadastro_campos_faltantes` é string (e não o enum): campo novo do tenant não reprova a linha no aparelho antigo. */
     inscricao_estadual: z.string().nullable().optional(),
+    ind_ie_dest: IndicadorIeDest.nullish(),
     observacao: z.string().nullable().optional(),
     cadastro_incompleto: z.boolean().optional(),
     cadastro_campos_faltantes: z.array(z.string()).optional(),

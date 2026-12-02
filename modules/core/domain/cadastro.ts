@@ -3,7 +3,7 @@
  * sincronização usam as mesmas. Entrada própria do domain (`DadosCadastro`), a lista de campos vem de contracts/cadastro (fonte única).
  */
 import { cnpjValido, cpfValido, tipoDocumento } from '@macuxi/comum';
-import { CAMPOS_CADASTRO_CLIENTE, CAMPOS_CADASTRO_FIXOS, CAMPOS_CADASTRO_PADRAO, PARAMETRO_CAMPOS_OBRIGATORIOS, type CampoCadastroCliente } from '../contracts/cadastro';
+import { CAMPOS_CADASTRO_CLIENTE, CAMPOS_CADASTRO_FIXOS, CAMPOS_CADASTRO_PADRAO, PARAMETRO_CAMPOS_OBRIGATORIOS, type CampoCadastroCliente, type IndicadorIeDest } from '../contracts/cadastro';
 
 // A lista de campos mora em contracts (fonte única); o domain reexporta.
 export { CAMPOS_CADASTRO_CLIENTE, CAMPOS_CADASTRO_PADRAO };
@@ -32,6 +32,7 @@ export interface DadosCadastro {
   /** CNPJ ou CPF, com ou sem máscara. */
   documento?: string | null;
   inscricao_estadual?: string | null;
+  ind_ie_dest?: IndicadorIeDest | null;
   logradouro?: string | null;
   numero?: string | null;
   bairro?: string | null;
@@ -87,8 +88,16 @@ function campoPreenchido(campo: CampoCadastroCliente, d: DadosCadastro): boolean
   switch (campo) {
     case 'documento':
       return preenchido(d.documento) && (cnpjValido(d.documento) || cpfValido(d.documento));
-    case 'inscricao_estadual':
-      return preenchido(d.inscricao_estadual);
+    case 'inscricao_estadual': {
+      const ie = d.inscricao_estadual?.trim().toUpperCase() ?? '';
+      // O ERP valida a IE por UF. Sem indicador preservamos a regra dos conectores antigos.
+      switch (d.ind_ie_dest) {
+        case '1': return /^\d{2,14}$/.test(ie.replace(/[.\-/\s]/g, ''));
+        case '2': return ie === '' || ie === 'ISENTO';
+        case '9': return ie === '';
+        default: return preenchido(d.inscricao_estadual);
+      }
+    }
     case 'uf':
       return preenchido(d.uf) && UFS.has(d.uf.trim().toUpperCase());
     case 'cep':
