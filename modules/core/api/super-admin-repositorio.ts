@@ -110,7 +110,7 @@ export interface ContaAdminReautenticada {
   bloqueado_ate: Date | null;
 }
 
-export type FabricaSuperAdmin = (banco: AcessoBanco) => RepositorioSuperAdmin;
+export type FabricaSuperAdmin = (banco: Pick<AcessoBanco, 'semTenant'>) => RepositorioSuperAdmin;
 
 const dt = (v: unknown): Date | null => (v === null || v === undefined ? null : new Date(v as string));
 

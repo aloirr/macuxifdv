@@ -223,6 +223,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     ctx: ContextoPublico<unknown>,
     e: EntradaDeSenha,
     aoLiberar: (r: RepositorioTenant, u: UsuarioLogin, senha: SenhaLiberada, db: ClienteBanco, tenantId: string, agora: Date) => Promise<ResultadoLogin>,
+    prioridadePlataforma?: () => Promise<boolean>,
   ): Promise<{ resultado: ResultadoLogin; tenantId: string }> {
     segredo(); // sem segredo configurado: 503 antes de qualquer consulta
     const { banco, agora } = ctx;
@@ -234,7 +235,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       limiteLoginIp.registrarFalha(ctx.ip, t);
     };
     const espera = Math.max(limiteLogin.bloqueadoPor(chave, agora()), limiteLoginIp.bloqueadoPor(ctx.ip, agora()));
-    if (espera > 0) {
+    if (!prioridadePlataforma && espera > 0) {
       ctx.log.warn({ motivo: 'bloqueio_por_ip' }, 'login recusado');
       throw erroHttp(429, CODIGOS_AUTH.muitasTentativas, mensagemMuitasTentativas(espera), { retry_after_s: espera });
     }
@@ -242,10 +243,12 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     const tenant = await publico.tenantPorEmail(email);
     if (!tenant || decidirEntradaPorEmail(tenant) === 'credenciais_sem_usuario') {
       // sem empresa para o e-mail (ou encerrada) não há tenant para a auditoria: só o motivo no log (nunca e-mail, senha ou IP)
-      ctx.log.warn({ motivo: tenant ? 'empresa_inativa' : 'empresa_nao_encontrada' }, 'login recusado');
       await conferir(e.senha, null);
       await conferir(e.senha, null);
-      registrarFalhaNosLimites(agora());
+      if (!prioridadePlataforma || !(await prioridadePlataforma())) {
+        ctx.log.warn({ motivo: tenant ? 'empresa_inativa' : 'empresa_nao_encontrada' }, 'login recusado');
+        if (!prioridadePlataforma) registrarFalhaNosLimites(agora());
+      }
       throw erroHttp(401, CODIGOS_AUTH.credenciais, MENSAGEM_CREDENCIAIS);
     }
     const agoraData = agora();
@@ -256,6 +259,8 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       // duas conferências SEMPRE, exista ou não o usuário/a temporária (o tempo não vira oráculo)
       const certaAtual = await conferir(e.senha, u?.senha_hash ?? null);
       const certaTemporaria = await conferir(e.senha, u?.senha_temporaria_hash ?? null);
+      // A conferência dupla termina antes de decidir. O ramo perdedor não altera a conta do tenant.
+      if (prioridadePlataforma && await prioridadePlataforma()) return { tipo: 'credenciais' };
       if (!u) {
         await auditarFalha(db, ctx, null, 'email_nao_encontrado');
         return { tipo: 'credenciais' };
@@ -273,7 +278,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       });
       if (senha.tipo === 'errada') {
         // só conta tentativa de quem pode tentar; bloqueado não estende o bloqueio nem revela o estado
-        if (estado === 'ok') {
+        if (!prioridadePlataforma && estado === 'ok') {
           const c = registrarFalhaDeLogin({ falhas: u.tentativas_falhas, bloqueioAte: u.bloqueio_ate }, agoraData);
           await r.gravarTentativas(u.id, c.falhas, c.bloqueioAte);
         }
@@ -311,9 +316,10 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       return aoLiberar(r, u, senha, db, tenant.id, agoraData);
     });
 
-    if (resultado.tipo === 'credenciais') {
-      registrarFalhaNosLimites(agoraData); // sucesso não conta nem zera o teto por IP
-    } else limiteLogin.zerar(chave);
+    if (!prioridadePlataforma) {
+      if (resultado.tipo === 'credenciais') registrarFalhaNosLimites(agoraData);
+      else limiteLogin.zerar(chave);
+    }
     return { resultado, tenantId: tenant.id };
   }
 
@@ -353,7 +359,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
     return { ...sessao, tenant: { id: exib.id, codigo: exib.codigo, nome: exib.nome, fuso: exib.fuso } };
   }
 
-  async function login(ctx: ContextoPublico<LoginSenhaRequest>): Promise<SessaoResposta> {
+  async function login(ctx: ContextoPublico<LoginSenhaRequest>, prioridadePlataforma?: () => Promise<boolean>): Promise<SessaoResposta> {
     const { senha, email, app, dispositivo_id, dispositivo_nome } = ctx.corpo;
     const { resultado, tenantId } = await entrar(ctx, { email, senha, app, dispositivo_id, dispositivo_nome }, async (r, u, s, db, tid, agoraData) => {
       // senha temporária a trocar: nenhuma sessão, nenhum `ultimo_login_em`; a tela "Crie sua senha" segue
@@ -364,7 +370,7 @@ export function criarAutenticacao(deps: DepsAutenticacao) {
       if (dispositivo_id) await r.upsertDispositivo(u.id, dispositivo_id, dispositivo_nome ?? null, agoraData);
       const tokens = await emitir(r, tid, u, randomUUID(), dispositivo_id ?? null, agoraData, u.sessao_versao, usoDoLogin(app, agoraData));
       return { tipo: 'ok', tenantId: tid, sessao: { ...tokens, usuario: await usuarioDaSessao(db, u) } };
-    });
+    }, prioridadePlataforma);
     const { sessao } = lancarOuSessao(resultado);
     return comDadosDoTenant(ctx, tenantId, sessao);
   }
