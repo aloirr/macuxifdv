@@ -75,12 +75,12 @@ export function contarCookie(cabecalho: string | undefined | null, nome: string)
  * Lança 403 `CSRF_RECUSADO` (cabeçalho inválido ou outro site) e 401 `SESSAO_INVALIDA` (`renovar` sem cookie; `renovar` ou
  * `encerrar` com o cookie de sessão repetido, ADR 0071).
  */
-export function prepararSessaoWeb(req: FastifyRequest, reply: FastifyReply, rota: CookieSessaoRota | undefined, opcoes: OpcoesSessaoWeb): SessaoWebDaRequisicao | null {
+export function prepararSessaoWeb(req: FastifyRequest, reply: FastifyReply, rota: CookieSessaoRota | undefined, opcoes: OpcoesSessaoWeb, loginUnico = false): SessaoWebDaRequisicao | null {
   if (!rota) return null;
   const modo = modoDaSessaoWeb(req.headers);
-  if (modo === 'corpo') return null;
+  if (modo === 'corpo' && !loginUnico) return null;
   reply.header('cache-control', 'no-store');
-  if (modo === 'recusado') throw new ErroHttp(403, CODIGO_CSRF_RECUSADO, MENSAGEM_CSRF);
+  if (modo !== 'cookie') throw new ErroHttp(403, CODIGO_CSRF_RECUSADO, MENSAGEM_CSRF);
 
   const apagar = () => reply.header('set-cookie', cookieSessaoApagado(opcoes.seguro));
   const gravar = (token: string) => reply.header('set-cookie', montarCookieSessao(token, { seguro: opcoes.seguro, maxAgeSegundos: rota.validadeSegundos ?? 0 }));
@@ -111,6 +111,17 @@ export function prepararSessaoWeb(req: FastifyRequest, reply: FastifyReply, rota
       if (rota.papel === 'encerrar') {
         apagar();
         return resultado;
+      }
+      if (loginUnico) {
+        const entrada = resultado as { destino: string; sessao: Record<string, unknown>; portal?: unknown };
+        if (entrada.destino === 'plataforma') {
+          apagar();
+          return { destino: entrada.destino, sessao: entrada.sessao };
+        }
+        const token = entrada.sessao?.[CAMPO_TOKEN_RENOVACAO];
+        if (entrada.destino !== 'bko' || typeof token !== 'string') throw new Error('Resposta inválida do login único');
+        gravar(token);
+        return { ...entrada, sessao: semToken(entrada.sessao) };
       }
       if (!resultado || typeof resultado !== 'object' || Array.isArray(resultado)) return resultado;
       const token = (resultado as Record<string, unknown>)[CAMPO_TOKEN_RENOVACAO];

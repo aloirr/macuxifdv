@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { lerSessaoWeb, opcoesLogger } from '../src/config';
-import { bancoFalso, LICENCAS_PADRAO, modulosDeTeste, opcoesDeTeste } from './apoio';
+import { bancoFalso, bancoPortalFalso, LICENCAS_PADRAO, modulosDeTeste, opcoesDeTeste } from './apoio';
 
 const TENANT = '00000000-0000-4000-8000-000000000001';
 const VALIDADE_S = 30 * 86_400;
@@ -386,5 +386,63 @@ describe('T-0117: declaração e configuração', () => {
     expect(lerSessaoWeb({}, 'localhost')).toEqual({ seguro: false });
     expect(lerSessaoWeb({ NODE_ENV: 'production' }, 'localhost')).toEqual({ seguro: true });
     expect(lerSessaoWeb({}, 'db.magalu')).toEqual({ seguro: true });
+  });
+});
+
+
+describe('T-0226 — login único do navegador', () => {
+  const rota: RotaPublica = {
+    metodo: 'POST', caminho: 'auth/entrar', conexao: 'app+portal',
+    limite: { max: 10, janelaMs: MIN },
+    cookieSessao: { papel: 'emitir', validadeSegundos: VALIDADE_S },
+    executar: async ({ corpo, dbPortal }) => {
+      expect(Object.keys(dbPortal ?? {})).toEqual(['semTenant']);
+      return (corpo as { tipo: string }).tipo === 'plataforma'
+        ? { destino: 'plataforma', sessao: { access_token: 'portal' } }
+        : { destino: 'bko', sessao: { access_token: 'bko', refresh_token: token(1) } };
+    },
+    corpo: z.object({ tipo: z.enum(['plataforma', 'bko']) }),
+  };
+  it('só admite a conexão dupla no POST do core com o cookie de emissão', () => {
+    expect(problemasRotaPublica('core', rota)).toEqual([]);
+    for (const mudanca of [{ metodo: 'GET' as const }, { caminho: 'auth/login' }, { cookieSessao: undefined }, { conexao: undefined }]) {
+      expect(problemasRotaPublica('core', { ...rota, ...mudanca }).length).toBeGreaterThan(0);
+    }
+    expect(problemasRotaPublica('vendedor', rota).length).toBeGreaterThan(0);
+  });
+
+  async function servidor(comPortal: boolean) {
+    const modulo = definirModuloApi({ manifesto: core, rotasPublicas: [rota] });
+    const app = createApp({
+      ...opcoesDeTeste(LICENCAS_PADRAO, { modulos: modulosDeTeste({ core: modulo }) }),
+      banco: bancoFalso().banco, bancoPortal: comPortal ? bancoPortalFalso().banco : null,
+    });
+    await app.ready();
+    return app;
+  }
+
+  it('exige CSRF; no BKO retira a renovação do JSON; na Plataforma limpa o cookie anterior', async () => {
+    const app = await servidor(true);
+    try {
+      const pedido = { method: 'POST' as const, url: '/v1/auth/entrar', payload: { tipo: 'bko' } };
+      expect((await app.inject(pedido)).statusCode).toBe(403);
+      const headers = { [CABECALHO_CSRF]: '1' };
+      const bko = await app.inject({ ...pedido, headers });
+      expect(bko.statusCode).toBe(200);
+      expect(bko.json()).toEqual({ destino: 'bko', sessao: { access_token: 'bko' } });
+      expect(bko.headers['set-cookie']).toContain('HttpOnly');
+      expect(bko.headers['cache-control']).toBe('no-store');
+      const plataforma = await app.inject({ ...pedido, headers, payload: { tipo: 'plataforma' } });
+      expect(plataforma.json()).toEqual({ destino: 'plataforma', sessao: { access_token: 'portal' } });
+      expect(plataforma.headers['set-cookie']).toContain('Max-Age=0');
+    } finally { await app.close(); }
+  });
+
+  it('indisponibilidade do portal recusa antes de executar o módulo', async () => {
+    const app = await servidor(false);
+    try {
+      const resposta = await app.inject({ method: 'POST', url: '/v1/auth/entrar', headers: { [CABECALHO_CSRF]: '1' }, payload: { tipo: 'bko' } });
+      expect(resposta.statusCode).toBe(503);
+    } finally { await app.close(); }
   });
 });

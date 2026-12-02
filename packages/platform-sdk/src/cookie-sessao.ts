@@ -110,7 +110,7 @@ export function problemasCookieSessao(
   const p: string[] = [];
   if (modulo !== 'core') p.push(`${rotulo}: cookieSessao só no manifesto core`);
   if (r.metodo !== 'POST') p.push(`${rotulo}: cookieSessao só em POST`);
-  if (r.cache !== undefined || r.conexao !== undefined) p.push(`${rotulo}: cookieSessao não combina com cache nem com a conexão do portal`);
+  if (r.cache !== undefined || (r.conexao !== undefined && !(r.conexao === 'app+portal' && c.papel === 'emitir'))) p.push(`${rotulo}: cookieSessao não combina com cache nem com a conexão do portal`);
   if (c.papel !== 'emitir' && c.papel !== 'renovar' && c.papel !== 'encerrar') p.push(`${rotulo}: cookieSessao.papel é emitir, renovar ou encerrar`);
   const v = c.validadeSegundos;
   if (c.papel === 'encerrar') {

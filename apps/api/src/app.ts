@@ -881,7 +881,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   for (const m of modulos) {
     for (const rota of m.rotas ?? []) montarRota(app, plataforma, permissoes, m.manifesto, rota);
     for (const rota of m.rotasPublicas ?? [])
-      montarRotaPublica(app, m.manifesto.id, rota.conexao === 'portal' ? (bancoPortal ?? null) : acesso, relogio, rota, email, sessaoWeb, redirecionamento);
+      montarRotaPublica(app, m.manifesto.id, rota.conexao === 'portal' ? (bancoPortal ?? null) : acesso, relogio, rota, email, sessaoWeb, redirecionamento, rota.conexao === 'app+portal' ? bancoPortal : null);
     // ADR 0013: rotas do Conector em /<modulo>/v1 (chave de API, licença do tenant da chave)
     if (m.conector) registrarConector(app, m, { manifestos, acesso, relogio, licencasTenant: op.licencasTenant ?? licencasDoTenantNoBanco, versoesApp: fonteVersoesApp });
   }
@@ -1038,6 +1038,7 @@ function montarRotaPublica(
   email: ServicoEmail,
   sessaoWeb: OpcoesSessaoWeb,
   redirecionamento: ExtrasRedirecionamento,
+  dbPortal: BancoPortal | null,
 ): void {
   const limitador = criarLimitador(rota.limite.max, rota.limite.janelaMs, () => relogio().getTime());
   const url = caminhoDaRotaPublica(modulo, rota.caminho);
@@ -1056,9 +1057,9 @@ function montarRotaPublica(
         }
       : {}),
     handler: async (req: FastifyRequest, reply: FastifyReply) => {
-      if (!acesso) semPortal();
+      if (!acesso || (rota.conexao === 'app+portal' && !dbPortal)) semPortal();
       // T-0117: modo cookie do BKO (só rotas com `cookieSessao`); 403 CSRF_RECUSADO antes de validar ou contar tentativa
-      const web = prepararSessaoWeb(req, reply, rota.cookieSessao, sessaoWeb);
+      const web = prepararSessaoWeb(req, reply, rota.cookieSessao, sessaoWeb, rota.conexao === 'app+portal');
       if (!web) return atender(req, reply, req.body, (r) => r);
       try {
         if (web.semCookie) return rota.status === 204 ? reply.code(204).send() : reply.code(rota.status ?? 200).send({});
@@ -1081,7 +1082,7 @@ function montarRotaPublica(
     // T-0087: só a lista fechada de cabeçalhos (hoje `authorization`), com valores censurados se serializados; com cache, nenhum
     const cabecalhosRota = cache || redireciona ? SEM_CABECALHOS : cabecalhosPublicos(req.headers);
     const extras = redireciona ? { pacotes: redirecionamento.pacotes, destinosApp: redirecionamento.destinosApp } : cache ? {} : { email };
-    const resultado = await rota.executar({ corpo, query, params, requestId: req.id, ip: req.ip, agora: relogio, banco, log, cabecalhos: cabecalhosRota, ...extras } as never);
+    const resultado = await rota.executar({ corpo, query, params, requestId: req.id, ip: req.ip, agora: relogio, banco, ...(dbPortal ? { dbPortal: { semTenant: dbPortal.semTenant.bind(dbPortal) } } : {}), log, cabecalhos: cabecalhosRota, ...extras } as never);
     if (redireciona) {
       const local = localDoRedirecionamento(resultado, `${rota.metodo} ${url}`, redirecionamento.producao);
       return reply.code(302).header('location', local).header('referrer-policy', 'no-referrer').send();

@@ -585,8 +585,11 @@ export function problemasLimiteCorpo(rotulo: string, r: Pick<RotaModulo, 'metodo
 export function problemasConexaoRotaPublica(modulo: string, r: Pick<RotaPublica, 'metodo' | 'caminho' | 'conexao'>): string[] {
   const rotulo = `${r.metodo} /v1/${r.caminho}`;
   const doPortal = /^plataforma(\/|$)/.test(r.caminho);
-  if (r.conexao !== undefined && r.conexao !== 'portal') return [`${rotulo}: conexao só aceita 'portal'`];
+  const loginUnico = modulo === 'core' && r.metodo === 'POST' && r.caminho === 'auth/entrar';
+  if (r.conexao === 'app+portal') return loginUnico ? [] : [`${rotulo}: conexao 'app+portal' exclusiva do login único do core`];
+  if (r.conexao !== undefined && r.conexao !== 'portal') return [`${rotulo}: conexao só aceita 'portal' ou 'app+portal'`];
   const p: string[] = [];
+  if (loginUnico && r.conexao === undefined) p.push(`${rotulo}: login único exige conexao 'app+portal'`);
   if (r.conexao === 'portal' && modulo !== 'core') p.push(`${rotulo}: conexao 'portal' só no manifesto core`);
   if (r.conexao === 'portal' && !doPortal) p.push(`${rotulo}: conexao 'portal' só em caminho plataforma/...`);
   if (doPortal && r.conexao !== 'portal') p.push(`${rotulo}: caminho plataforma/... exige conexao 'portal' (T-0091)`);
@@ -971,6 +974,8 @@ export interface ContextoPublico<C = unknown, Q = unknown, P = unknown> {
   ip: string;
   agora(): Date;
   banco: AcessoBanco;
+  /** Só no login único do core, usando o papel de banco do portal. */
+  dbPortal?: Pick<AcessoBanco, 'semTenant'>;
   log: LogRota;
   /**
    * Cabeçalhos da lista fechada `CABECALHOS_PUBLICOS` (hoje só `authorization`), via `cabecalhosPublicos`. A API real
@@ -1051,9 +1056,10 @@ export interface RotaPublica<
    * T-0091 (condição da ADR 0029): `'portal'` = a rota roda na conexão do papel `macuxi_portal` (único com EXECUTE nas
    * `plataforma.sa_*`), não no `macuxi_app`. Só o manifesto `core` usa, e só em caminhos `plataforma/...`; e todo caminho
    * `plataforma/...` exige o campo. A API recusa na subida qualquer combinação fora disso (erro de programação). Sem a senha
-   * do portal configurada, a rota responde 503 (falha fechada). O `ctx.banco` dessa rota só abre `semTenant`.
+   * do portal configurada, a rota responde 503. A conexão dupla é exclusiva do POST auth/entrar do core,
+   * que recebe o acesso normal do app e o acesso sem tenant do portal em `ctx.dbPortal`.
    */
-  conexao?: 'portal';
+  conexao?: 'portal' | 'app+portal';
   /**
    * T-0092: documento público com cache HTTP e ETag (ver `CacheRotaPublica`). Obrigatório em rota pública de módulo que não
    * é o core. Com `cache`, `executar` devolve o documento: `string` (enviada como está, ex.: JSON já formatado) ou objeto
@@ -1108,6 +1114,7 @@ export function problemasRotaPublica(
     ...problemasDocumentoBinario(rotulo, r),
     ...problemasRedirecionamento(modulo, rotulo, r),
   ];
+  if (r.conexao === 'app+portal' && r.cookieSessao?.papel !== 'emitir') p.push(`${rotulo}: login único exige cookieSessao emitir`);
   if (modulo !== 'core' && r.cache === undefined) p.push(`${rotulo}: rota pública fora do core só serve documento com cache (T-0092)`);
   if (r.cache === undefined) return p;
   const s = r.cache?.maxAgeSegundos;
