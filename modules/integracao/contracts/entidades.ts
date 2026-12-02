@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { cnpjValido } from '@macuxi/comum/documento';
 import { FatorDecimalSchema } from '@macuxi/platform-sdk';
-import { CAMPOS_OBRIGATORIOS_FILIAL, LIMITES_FILIAL } from '@macuxi/core/contracts';
+import { CAMPOS_OBRIGATORIOS_FILIAL, IndicadorIeDest, LIMITES_FILIAL } from '@macuxi/core/contracts';
 import {
   Centavos,
   CentavosNaoNegativos,
@@ -108,8 +108,10 @@ export const ClientePayload = RegistroBase.extend({
   telefone: TextoOpcional(30),
   email: TextoOpcional(160),
   limite_credito_cents: CentavosNaoNegativos.nullish(),
-  /** RN-CORE-16: inscrição estadual (ISENTO vale); só o Core decide se o cadastro está completo (RN-INT-14). */
+  /** RN-CORE-16: o ERP informa a inscrição estadual; o Core avalia a exigência conforme o perfil fiscal (RN-INT-14). */
   inscricao_estadual: TextoOpcional(20),
+  /** Conectores sem classificação omitem o campo; quando presente, o valor é 1, 2 ou 9 em texto. */
+  ind_ie_dest: IndicadorIeDest.optional(),
   /** Observação do ERP; o Macuxi nunca a altera (a linha de cadastro incompleto é montada na exibição). */
   observacao: TextoOpcional(1000),
   bloqueado: z.boolean().default(false),

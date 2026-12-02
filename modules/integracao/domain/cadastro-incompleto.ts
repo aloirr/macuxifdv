@@ -12,6 +12,7 @@ export interface DadosCadastroCliente {
   nome_fantasia: string | null;
   documento: string | null;
   inscricao_estadual: string | null;
+  ind_ie_dest?: ClientePayload['ind_ie_dest'];
   telefone: string | null;
   email: string | null;
   logradouro: string | null;
@@ -51,6 +52,7 @@ export function dadosParaConsultaCadastro(c: Pick<ClientePayload, 'external_id'>
     nome_fantasia: c.nome_fantasia ?? null,
     documento: c.documento ?? null,
     inscricao_estadual: c.inscricao_estadual ?? null,
+    ...(c.ind_ie_dest === undefined ? {} : { ind_ie_dest: c.ind_ie_dest }),
     telefone: c.telefone ?? null,
     email: c.email ?? null,
     logradouro: e?.logradouro ?? null,
