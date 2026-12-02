@@ -1,10 +1,8 @@
 /**
  * Menu lateral do BKO (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M4; ADR 0060, spec
  * docs/design/menu-parametros/spec.md §2–§3): funções puras do shell.
- * - Todo grupo tem título; grupos pelo `compararGrupoMenu` do SDK (alfabético, com o bloco de administração fixo no fim:
- *   `GRUPOS_FIXOS_NO_FIM`, T-0214: Empresa, Parâmetros, Acesso) e itens em ordem alfabética pt-BR (`compararRotuloMenu`),
- *   menos Empresa e Acesso, na ordem de uso (`ORDEM_DE_USO`; spec docs/design/T-0214 §1).
- * - Divisa de 1 px entre os grupos de operação e o bloco de administração (`indiceDaDivisa`), só com os dois blocos.
+ * - Todo grupo tem título; grupos pelo `compararGrupoMenuAlfabetico` do SDK (alfabético pt-BR, só Início fixo no topo, T-0223) e
+ *   itens em ordem alfabética pt-BR (`compararRotuloMenu`).
  * - O grupo e o título vêm do SDK (`grupoMenu`/`rotuloGrupo`, ADR 0050); só o grupo "Mais" (slot `menu.itens` do Core)
  *   é do shell. Auditoria (página da plataforma) fica em Acesso (T-0214); página que ainda cai no grupo 'sistema' (que
  *   sai) entra em Empresa. O grupo "Parâmetros" tem uma opção por seção da página Parâmetros (`/parametros/<secao>`;
@@ -20,7 +18,7 @@
  * - Parâmetros (14 seções, T-0214) aberto passa da altura de 1366×768: só a lista do menu rola (spec §3, revisão de 24/11). Ele fica
  *   fora da conta da densidade, para os outros grupos não encolherem por causa dele.
  */
-import { compararGrupoMenu, compararRotuloMenu, GRUPOS_FIXOS_NO_FIM, ROTULO_GRUPO_MENU, type ItemNavegacao, type SecaoParametrosVisivel } from '@macuxi/platform-sdk';
+import { compararGrupoMenuAlfabetico, compararRotuloMenu, ROTULO_GRUPO_MENU, type ItemNavegacao, type SecaoParametrosVisivel } from '@macuxi/platform-sdk';
 import { ehRotaParametros, secaoDaPagina } from './parametros';
 
 export interface ItemMenuBko {
@@ -55,17 +53,7 @@ export interface EntradaMais {
 /** Páginas da própria plataforma (RN-AUD-01: trilha de auditoria, para todo perfil que entra no BKO), no grupo Acesso (T-0214). */
 export const ITENS_PLATAFORMA: readonly ItemMenuBko[] = [{ href: '/auditoria', label: 'Auditoria', testId: 'nav-plataforma-auditoria' }];
 
-/**
- * Itens na ordem de uso, não alfabética (spec T-0214 §1): Empresa = Dados cadastrais · Licenças · Integração (o monitor
- * `/integracao` no lugar dela enquanto `/empresa/integracao` não existe); Acesso = Usuários · Aparelhos · Auditoria. Item
- * fora da lista vem depois, em ordem alfabética.
- */
-export const ORDEM_DE_USO: Readonly<Record<string, readonly string[]>> = {
-  empresa: ['/empresa/dados', '/empresa/licencas', '/empresa/integracao', '/integracao'],
-  acesso: ['/usuarios', '/aparelhos', '/auditoria'],
-};
-
-/** Grupo que saiu do menu (T-0214) → grupo do bloco de administração que recebe o que ainda cair nele. */
+/** Grupo que saiu do menu (T-0214) → grupo que recebe o que ainda cair nele. */
 const GRUPO_QUE_SAIU: Readonly<Record<string, 'empresa'>> = { sistema: 'empresa' };
 
 /** Seção da página Parâmetros (`secoesParametros`), só com o que o menu usa. */
@@ -78,8 +66,6 @@ export const TEXTO_SEM_LICENCA = 'Contrate o módulo para usar';
 export const ALTURA_TITULO = 30;
 export const ALTURA_ITEM = 32;
 export const ESPACO_ENTRE_GRUPOS = 2;
-/** Divisa entre os blocos (T-0214): 8 px + 1 px + 8 px, no lugar dos 2 px entre grupos. */
-export const ESPACO_DA_DIVISA = 17;
 /** Densidade compacta (v1.0.18): título h-6 e item py-1 + leading-5. */
 export const ALTURA_TITULO_COMPACTA = 24;
 export const ALTURA_ITEM_COMPACTA = 28;
@@ -93,17 +79,7 @@ const MEDIDAS: Record<DensidadeMenu, { titulo: number; item: number }> = {
 /** Caminho do slot "Mais" (escrito pelo módulo, com ou sem barra inicial) → href. */
 const href = (caminho: string) => `/${caminho.replace(/^\/+/, '')}`;
 
-/** Comparador dos itens do grupo: a ordem de uso (`ORDEM_DE_USO`) e, fora dela, a alfabética. */
-function compararItens(grupo: string) {
-  const ordem = ORDEM_DE_USO[grupo] ?? [];
-  const pos = (i: ItemMenuBko) => {
-    const p = ordem.indexOf(i.href);
-    return p < 0 ? ordem.length : p;
-  };
-  return (a: ItemMenuBko, b: ItemMenuBko) => pos(a) - pos(b) || compararRotuloMenu(a.label, b.label);
-}
-
-/** Grupos do menu (ordem do `compararGrupoMenu`), cada um com os itens em ordem alfabética (Empresa e Acesso: `ORDEM_DE_USO`). */
+/** Grupos do menu (ordem do `compararGrupoMenuAlfabetico`), cada um com os itens em ordem alfabética pt-BR. */
 export function montarGruposMenu(entrada: {
   navegacao: readonly EntradaNavegacao[];
   mais?: readonly EntradaMais[];
@@ -137,16 +113,10 @@ export function montarGruposMenu(entrada: {
       // grupo misto: o item bloqueado não aparece (a vitrine é por grupo inteiro, spec §3)
       const itens = (bloqueado ? g.itens : g.itens.filter((i) => !i.bloqueado))
         .map(({ bloqueado: _b, ...item }): ItemMenuBko => item)
-        .sort(compararItens(g.id));
+        .sort((a, b) => compararRotuloMenu(a.label, b.label));
       return { id: g.id, titulo: g.titulo, itens, bloqueado, testId: `nav-grupo-${g.id}` };
     })
-    .sort(compararGrupoMenu);
-}
-
-/** Índice do 1º grupo do bloco de administração (`GRUPOS_FIXOS_NO_FIM`) quando há grupo de operação antes dele, ou null. */
-export function indiceDaDivisa(grupos: readonly Pick<GrupoMenuBko, 'id'>[]): number | null {
-  const i = grupos.findIndex((g) => GRUPOS_FIXOS_NO_FIM.includes(g.id));
-  return i > 0 ? i : null;
+    .sort(compararGrupoMenuAlfabetico);
 }
 
 /** Hrefs que a tela atual pode acender (sem as entradas bloqueadas). */
@@ -171,8 +141,7 @@ export function grupoDaTela(grupos: readonly GrupoMenuBko[], href: string | null
 }
 
 /**
- * Altura da lista do menu (px): toda entrada mostra o título; os grupos em `abertos` mostram também os itens; a divisa
- * entre os blocos ocupa `ESPACO_DA_DIVISA` no lugar do espaço entre grupos. A entrada
+ * Altura da lista do menu (px): toda entrada mostra o título; os grupos em `abertos` mostram também os itens. A entrada
  * bloqueada nunca abre. `abertos = 'todos'` mede o menu inteiro aberto. O balão da entrada bloqueada fica fora
  * da lista (fixo à direita do menu) e não conta.
  */
@@ -180,8 +149,7 @@ export function alturaDoMenu(grupos: readonly GrupoMenuBko[], abertos: 'todos' |
   if (grupos.length === 0) return 0;
   const { titulo, item } = MEDIDAS[densidade];
   const itens = grupos.reduce((soma, g) => soma + (!g.bloqueado && (abertos === 'todos' || abertos.has(g.id)) ? g.itens.length : 0), 0);
-  const divisa = indiceDaDivisa(grupos) === null ? 0 : ESPACO_DA_DIVISA - ESPACO_ENTRE_GRUPOS;
-  return grupos.length * titulo + itens * item + (grupos.length - 1) * ESPACO_ENTRE_GRUPOS + divisa;
+  return grupos.length * titulo + itens * item + (grupos.length - 1) * ESPACO_ENTRE_GRUPOS;
 }
 
 /** Tudo aberto cabe na altura disponível (entre a marca e o rodapé)? Senão, sanfona (§M3). Sempre na densidade normal. */

@@ -72,24 +72,19 @@ describe('menu lateral do BKO: densidade compacta (v1.0.18)', () => {
   });
 });
 
-describe('menu do BKO: divisa antes do bloco de administração (spec T-0214 §1)', () => {
-  it('1366: uma só, no 1º grupo do bloco (Empresa), 1 px #2B3743 com 8 px acima e abaixo (gap de 2 + 15 de margem)', () => {
+describe('menu do BKO: ordem alfabética, sem divisa (T-0223)', () => {
+  it('1366: grupos em ordem alfabética pt-BR, sem divisa', () => {
     const html = renderToStaticMarkup(<MenuLateral grupos={grupos} ativo="/clientes" />);
-    expect(html.match(/data-divisa=""/g)).toHaveLength(1);
-    const [c] = classes(html, /data-menu-grupo="empresa" data-divisa="" class="([^"]*)"/g);
-    expect(c).toEqual(expect.arrayContaining(['mt-[15px]', 'before:-top-[9px]', 'before:h-px', 'before:bg-nav-active']));
+    expect(html).not.toContain('data-divisa');
+    const ids = [...html.matchAll(/data-menu-grupo="([^"]*)"/g)].map((m) => m[1]);
+    expect(ids).toEqual(grupos.map((g) => g.id));
+    expect(ids.slice(0, 2)).toEqual(['acesso', 'analise']);
   });
 
-  it('390: na lista "Grupo do menu", um <hr> entre Treinamento e Empresa', () => {
+  it('390: a lista "Grupo do menu" na mesma ordem, sem <hr>', () => {
     const html = renderToStaticMarkup(<MenuEstreito grupos={grupos} ativo="/usuarios" />);
-    expect(html.match(/<hr/g)).toHaveLength(1);
-    expect(html).toMatch(/>Treinamento<\/option><hr [^>]*data-testid="menu-bko-divisa-estreita"[^>]*\/?><option value="empresa"/);
-  });
-
-  it('sem os dois blocos, sem divisa', () => {
-    const operacao = grupos.filter((g) => g.id === 'cadastros');
-    expect(renderToStaticMarkup(<MenuLateral grupos={operacao} ativo="/clientes" />)).not.toContain('data-divisa');
-    expect(renderToStaticMarkup(<MenuEstreito grupos={operacao} ativo="/clientes" />)).not.toContain('<hr');
+    expect(html).not.toContain('<hr');
+    expect([...html.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(grupos.map((g) => g.id));
   });
 });
 

@@ -9,8 +9,8 @@
  * Menu (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M4): grupos do SDK (`grupoMenu`/`rotuloGrupo`, ADR 0050), em ordem alfabética
  * (lib/menu-bko.ts); tudo aberto quando cabe na altura, senão sanfona com o grupo da tela atual aberto e painel ao lado
  * do menu ao passar o ponteiro (ou dar foco) num grupo fechado. Marca, data, trilha e menu do usuário no cabeçalho (T-0216, `cabecalho-bko.tsx`).
- * ADR 0060 (spec docs/design/menu-parametros/spec.md §2–§3; `menuParametros: true` no SDK) e T-0214: o bloco Empresa,
- * Parâmetros e Acesso fixo no fim, depois de uma divisa, com Parâmetros com uma opção por seção (`/parametros/<secao>`); todo grupo tem a seta, mesmo com um item só (R-20261124-094002); Pesquisa, Trade e Treinamento sem a licença da EMPRESA (`modulos_contratados`
+ * ADR 0060 (spec docs/design/menu-parametros/spec.md §2–§3; `menuParametros: true` no SDK), T-0214 e T-0223: grupos e
+ * itens em ordem alfabética pt-BR, só o Início no topo, com Parâmetros com uma opção por seção (`/parametros/<secao>`); todo grupo tem a seta, mesmo com um item só (R-20261124-094002); Pesquisa, Trade e Treinamento sem a licença da EMPRESA (`modulos_contratados`
  * de `/v1/me/modulos`) aparecem com cadeado, não navegam e mostram o balão "Contrate o módulo para usar"; os endereços
  * antigos que viraram painel de Parâmetros (`/perfis`, `/motivos`, `/alcadas`…) vão para `/parametros/<secao>#<ancora>`
  * (`visao.destinoParametros`), e os que viraram Empresa ou Parâmetros › Carteira vão para a tela nova quando ela existe
@@ -46,7 +46,6 @@ import {
   GRUPO_QUE_ROLA,
   hrefAtivo,
   hrefsNavegaveis,
-  indiceDaDivisa,
   montarGruposMenu,
   TEXTO_SEM_LICENCA,
   type DensidadeMenu,
@@ -286,11 +285,10 @@ export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: 
     };
   }, [painel]);
   useEffect(() => cancelarFechar, []);
-  const divisa = indiceDaDivisa(grupos);
 
   return (
     <div ref={listaRef} data-testid="menu-bko-lista" className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-1">
-      {grupos.map((g, i) => {
+      {grupos.map((g) => {
         if (g.bloqueado) return <EntradaBloqueada key={g.id} grupo={g} densidade={densidade} />;
         const estaAberto = tudoAberto || aberto === g.id;
         const comPainel = !estaAberto && painel?.grupo === g.id;
@@ -299,12 +297,7 @@ export function MenuLateral({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo: 
           <div
             key={g.id}
             data-menu-grupo={g.id}
-            // T-0214: divisa de 1 px antes do bloco de administração, 8 px acima e abaixo (gap de 2 + margem de 15 = `ESPACO_DA_DIVISA`)
-            {...(i === divisa ? { 'data-divisa': '' } : {})}
-            className={cx(
-              'flex shrink-0 flex-col',
-              i === divisa && "relative mt-[15px] before:absolute before:inset-x-1 before:-top-[9px] before:h-px before:bg-nav-active before:content-['']",
-            )}
+            className="flex shrink-0 flex-col"
             onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
               const t = titulo(e);
               if (!estaAberto && t) abrirPainel(g, t);
@@ -384,7 +377,6 @@ export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo:
     setEscolhido(grupoAtual);
   }
   const grupo = grupos.find((g) => g.id === escolhido) ?? grupos[0];
-  const divisa = indiceDaDivisa(grupos);
   // T-0224: a faixa rola até a aba ativa, que fica inteira na tela (sem mexer na rolagem da página)
   const faixa = useRef<HTMLDivElement>(null);
   // as abas entram na dependência: os módulos efetivos chegam depois do Core e põem abas antes da ativa (Rotas, Visitas)
@@ -408,13 +400,11 @@ export function MenuEstreito({ grupos, ativo }: { grupos: GrupoMenuBko[]; ativo:
         onChange={(e) => setEscolhido(e.target.value)}
         className={cx('h-9 max-w-[45%] shrink-0 rounded-lg border border-nav-active bg-ink px-2', TITULO_GRUPO, FOCO)}
       >
-        {grupos.flatMap((g, i) => [
-          // T-0214: divisa entre os blocos na lista de grupos (`<hr>` no `<select>`)
-          ...(i === divisa ? [<hr key="divisa" data-testid="menu-bko-divisa-estreita" className="border-line" />] : []),
+        {grupos.map((g) => (
           <option key={g.id} value={g.id}>
             {g.titulo}
-          </option>,
-        ])}
+          </option>
+        ))}
       </select>
       <div ref={faixa} className="-mr-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pr-4 pb-1">
         {grupo.bloqueado ? (
