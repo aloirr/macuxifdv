@@ -197,6 +197,7 @@ export const cliente = core.table('cliente', {
   // --- 0013 (RN-CORE-16/17, RN-INT-14) ---
   /** IE ou 'ISENTO' (só PJ). */
   inscricao_estadual: text('inscricao_estadual'),
+  ind_ie_dest: text('ind_ie_dest'),
   /** Observações vindas do ERP; a linha automática "Cadastro incompleto: falta ..." é montada na exibição. */
   observacao: text('observacao'),
   /** CHECK: cadastro_incompleto = (cadastro_campos_faltantes não vazio). Calculado pelo domain do Core. */
