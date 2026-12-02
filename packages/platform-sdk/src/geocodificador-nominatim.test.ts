@@ -171,6 +171,22 @@ describe('Nominatim: fila de no máximo 1 requisição por segundo', () => {
     expect(srv.chamadas.map((c) => c.em)).toEqual([0, 1000, 2000]);
   });
 
+  it('respeita o intervalo entre os envios mesmo com preparo síncrono e timer antecipado', async () => {
+    let agora = 0;
+    const fila = criarFilaIntervalo(1000, {
+      agora: () => agora,
+      esperar: async (ms) => { agora += Math.max(1, ms - 1); },
+    });
+    const saidas: number[] = [];
+    for (const preparo of [5, 0, 0]) {
+      await fila.executar(async () => {
+        agora += preparo;
+        saidas.push(agora);
+      });
+    }
+    expect(saidas).toEqual([5, 1005, 2005]);
+  });
+
   it('a fila é compartilhada por instâncias que usam a mesma fila (a do processo)', async () => {
     const relogio = relogioFalso();
     const fila = criarFilaIntervalo(1000, relogio);

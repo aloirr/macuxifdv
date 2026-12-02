@@ -63,10 +63,17 @@ export function criarFilaIntervalo(intervaloMs: number, relogio: RelogioGeocodif
     executar<T>(tarefa: () => Promise<T>): Promise<T> {
       pendentes++;
       const vez = cauda.then(async () => {
-        const espera = proximoInicio - relogio.agora();
-        if (espera > 0) await relogio.esperar(espera);
-        proximoInicio = relogio.agora() + intervaloMs;
-        return tarefa();
+        let espera = proximoInicio - relogio.agora();
+        while (espera > 0) {
+          await relogio.esperar(espera);
+          espera = proximoInicio - relogio.agora();
+        }
+        // O envio é disparado na parte síncrona da tarefa. Conte o próximo intervalo depois desse disparo.
+        try {
+          return tarefa();
+        } finally {
+          proximoInicio = relogio.agora() + intervaloMs;
+        }
       });
       const fim = vez.finally(() => {
         pendentes--;
