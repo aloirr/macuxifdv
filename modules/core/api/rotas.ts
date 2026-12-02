@@ -60,6 +60,17 @@ interface RotaRow {
   data: string;
 }
 
+function agruparLinhas<T>(linhas: T[], chave: (linha: T) => string): Map<string, T[]> {
+  const grupos = new Map<string, T[]>();
+  for (const linha of linhas) {
+    const id = chave(linha);
+    const grupo = grupos.get(id);
+    if (grupo) grupo.push(linha);
+    else grupos.set(id, [linha]);
+  }
+  return grupos;
+}
+
 /** Rotas (com paradas e status) dos usuários e datas pedidos; status por `statusDasParadas` com as visitas do servidor. */
 async function rotasDoPeriodo(ctx: ContextoBase, db: ClienteBanco, usuarios: string[] | 'tenant', de: string, ate: string, fuso: string) {
   const valores: unknown[] = [de, ate];
@@ -94,11 +105,11 @@ async function rotasDoPeriodo(ctx: ContextoBase, db: ClienteBanco, usuarios: str
       )
     ).rows.map((c) => [c.id, c]),
   );
+  const paradasPorRota = agruparLinhas(paradas, (p) => p.rota_id);
+  const visitasPorUsuarioDia = agruparLinhas(visitas, (v) => `${v.usuario_id}|${v.data_local}`);
   return rotas.map((r) => {
-    const doDia = paradas.filter((p) => p.rota_id === r.id);
-    const visitasDoDia = visitas
-      .filter((v) => v.usuario_id === r.usuario_id && v.data_local === r.data)
-      .map((v) => ({ id: v.id, cliente_id: v.cliente_id, rota_parada_id: v.rota_parada_id, data_local: v.data_local, checkin_em: v.checkin_em.toISOString(), checkout_em: v.checkout_em?.toISOString() ?? null }));
+    const doDia = paradasPorRota.get(r.id) ?? [];
+    const visitasDoDia = (visitasPorUsuarioDia.get(`${r.usuario_id}|${r.data}`) ?? []).map((v) => ({ id: v.id, cliente_id: v.cliente_id, rota_parada_id: v.rota_parada_id, data_local: v.data_local, checkin_em: v.checkin_em.toISOString(), checkout_em: v.checkout_em?.toISOString() ?? null }));
     const comStatus = statusDasParadas(doDia, visitasDoDia, ctx.agora(), fuso).map((p) => {
       const c = clientes.get(p.cliente_id);
       return { ...p, cliente_nome: c?.nome ?? '', cliente_cidade: c?.cidade ?? null, cliente_bairro: c?.bairro ?? null, lat: c?.lat ?? null, lng: c?.lng ?? null };

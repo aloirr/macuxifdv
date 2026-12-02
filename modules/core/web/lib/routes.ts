@@ -505,18 +505,25 @@ export function resequenceWindows(stops: DraftStop[]): DraftStop[] {
 
 /** Janelas fora de ordem ou inválidas (aviso no editor). */
 export function windowIssues(stops: DraftStop[]): string[] {
-  const issues: string[] = [];
+  const invalidas: number[] = [];
+  const fimInvertido: number[] = [];
+  const sobrepostas: number[] = [];
   let prevEnd: number | null = null;
   stops.forEach((s, i) => {
     const a = toMin(s.window_start);
     const b = toMin(s.window_end);
-    if (a === null || b === null || !isValidTime(s.window_start) || !isValidTime(s.window_end)) issues.push(`Parada ${i + 1}: horário inválido (use HH:MM).`);
-    else if (b <= a) issues.push(`Parada ${i + 1}: o fim da janela precisa ser depois do início.`);
+    if (a === null || b === null || !isValidTime(s.window_start) || !isValidTime(s.window_end)) invalidas.push(i + 1);
+    else if (b <= a) fimInvertido.push(i + 1);
     else {
-      if (prevEnd !== null && a < prevEnd) issues.push(`Parada ${i + 1} começa antes do fim da anterior.`);
+      if (prevEnd !== null && a < prevEnd) sobrepostas.push(i + 1);
       prevEnd = b;
     }
   });
+  const label = (indices: number[]) => indices.length === 1 ? `Parada ${indices[0]}` : `Paradas ${indices.join(', ')}`;
+  const issues: string[] = [];
+  if (invalidas.length) issues.push(`${label(invalidas)}: horário inválido (use HH:MM).`);
+  if (fimInvertido.length) issues.push(`${label(fimInvertido)}: o fim da janela precisa ser depois do início.`);
+  if (sobrepostas.length) issues.push(`${label(sobrepostas)} ${sobrepostas.length === 1 ? 'começa' : 'começam'} antes do fim da anterior.`);
   return issues;
 }
 

@@ -96,7 +96,7 @@ export function PreviaPanel({
             >
               <span>{textoForaSemCoordenada(previa.fora_sem_coordenada.length)}</span>
               <Button variant="link" className="shrink-0 whitespace-nowrap" onClick={onVerSemCoordenada}>
-                Ver clientes
+                {previa.fora_sem_coordenada.length === 1 ? 'Ver cliente excluído' : 'Ver clientes excluídos'}
               </Button>
             </div>
           )}
@@ -107,7 +107,7 @@ export function PreviaPanel({
             >
               <span>{textoForaLimite(previa.fora_limite.length)}</span>
               <Button variant="link" className="shrink-0 whitespace-nowrap" onClick={onVerForaLimite}>
-                Ver clientes
+                {previa.fora_limite.length === 1 ? 'Ver cliente fora do limite' : 'Ver clientes fora do limite'}
               </Button>
             </div>
           )}
@@ -137,10 +137,10 @@ export function PreviaPanel({
                   />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[15px] font-semibold">{dayShortLabel(l.data)}</span>
-                    <span className="text-[12px] text-ink-2 tabular-nums">
+                    {dias.length > 1 && <span className="text-[12px] text-ink-2 tabular-nums">
                       {dia.stops.length} {dia.stops.length === 1 ? 'visita' : 'visitas'} ·{' '}
                       {formatKm(dia.total_km, 0)}
-                    </span>
+                    </span>}
                   </span>
                   <IconChevronRight size={15} className="shrink-0 text-ink-2" />
                 </button>
