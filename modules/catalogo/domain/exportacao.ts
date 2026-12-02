@@ -7,6 +7,7 @@ import type { Referencia } from '../contracts';
 import { nomeMarcaDaReferencia, type MapaMarcas } from './marcas';
 import { montarArvore, trilhaDe, type NoCatalogo, type VinculoProdutoNo } from './arvore';
 import type { ProdutoCatalogo } from './vitrine';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Teto de produtos numa resposta (página única, sem paginação): acima disso a resposta marca `truncado`. */
 export const LIMITE_EXPORTACAO = 20_000;
@@ -33,7 +34,7 @@ export interface EntradaExportacao {
   marcas?: MapaMarcas;
 }
 
-const porCodigo = (a: { codigo: string; id: string }, b: { codigo: string; id: string }) => a.codigo.localeCompare(b.codigo, 'pt-BR') || a.id.localeCompare(b.id);
+const porCodigo = (a: { codigo: string; id: string }, b: { codigo: string; id: string }) => compararPtBr(a.codigo, b.codigo) || a.id.localeCompare(b.id);
 
 export function montarExportacao(e: EntradaExportacao): { produtos: ProdutoDaExportacao[]; truncado: boolean } {
   const arvore = montarArvore(e.nos);

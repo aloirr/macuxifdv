@@ -15,6 +15,7 @@ import type { FiliaisDoUsuario } from '../domain/estoque-campo';
 import { precosDaFilialSemCliente } from '../domain/preco-filial';
 import type { UsoIa } from '../domain/limite-ia';
 import type { ProdutoCatalogo } from '../domain/vitrine';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface PrecosDoCliente {
   /** Tabela ativa do cliente; nula = cliente sem tabela (ou sem cliente). */
@@ -295,7 +296,7 @@ export function criarRepositorioMemoria(porTenant: Record<string, DadosTenantMem
         const refs = d.referencias ?? new Map<string, { marca_id: string }[]>();
         return [...(d.marcas ?? new Map()).entries()]
           .map(([id, m]) => ({ id, nome: m.nome, ativo: m.ativo, external_id: d.marcasExternas?.get(id) ?? null, referencias: [...refs.values()].flat().filter((r) => r.marca_id === id).length }))
-          .sort((a, b) => a.nome.toLowerCase().localeCompare(b.nome.toLowerCase(), 'pt-BR') || a.id.localeCompare(b.id));
+          .sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id));
       },
       async gravarMarca(id, m) {
         if (d.marcasIdsEmUso?.has(id)) return false;

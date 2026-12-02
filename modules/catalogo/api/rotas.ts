@@ -107,6 +107,7 @@ import { criarRotasGaleria } from './galeria';
 import { travarFotosDoProduto } from './miniatura';
 import { interpretarComMedicao } from './ia/buscar';
 import type { FabricaRepositorio, RepositorioCatalogo } from './repositorio';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface DependenciasRotas {
   repositorio: FabricaRepositorio;
@@ -386,7 +387,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     carteira: 'nao_se_aplica',
     async executar(ctx: Ctx): Promise<ListaSinonimos> {
       const items = await comRepo(ctx, (repo) => repo.sinonimos());
-      return { items: items.sort((a, b) => a.term.localeCompare(b.term, 'pt-BR') || a.id.localeCompare(b.id)) };
+      return { items: items.sort((a, b) => compararPtBr(a.term, b.term) || a.id.localeCompare(b.id)) };
     },
   };
 
@@ -547,7 +548,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     carteira: 'nao_se_aplica',
     async executar(ctx: Ctx): Promise<ListaMarcasConcorrentes> {
       const marcas = await comRepo(ctx, (repo) => repo.marcasConcorrentes());
-      return { items: [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.id.localeCompare(b.id)) };
+      return { items: [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id)) };
     },
   };
 
@@ -650,7 +651,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
       return comRepo(ctx, async (repo) => {
         const [produtos, extras, marcas] = await Promise.all([repo.produtos(), repo.dadosExportacao(), repo.marcasConcorrentes()]);
         const r = montarExportacao({ produtos, ...extras, marcas });
-        const lista = [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.id.localeCompare(b.id));
+        const lista = [...marcas.entries()].filter(([, m]) => m.ativo).map(([id, m]) => ({ id, nome: m.nome })).sort((a, b) => compararPtBr(a.nome, b.nome) || a.id.localeCompare(b.id));
         return { produtos: r.produtos, marcas: lista, truncado: r.truncado };
       });
     },
@@ -688,7 +689,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         const linhas = precos
           .map((p) => ({ produto_id: p.produto_id, sku: porId.get(p.produto_id)?.sku ?? '', nome: porId.get(p.produto_id)?.nome ?? '', preco_cents: p.preco_cents, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim }))
           .filter((l) => termo === '' || chaveDeTermo(`${l.sku} ${l.nome}`).includes(termo))
-          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.produto_id.localeCompare(b.produto_id));
+          .sort((a, b) => compararPtBr(a.nome, b.nome) || a.produto_id.localeCompare(b.produto_id));
         const items = linhas.slice(offset, offset + limit);
         return { filial_id: filialId, items, total: linhas.length, next_offset: offset + limit < linhas.length ? offset + limit : null };
       });
@@ -737,7 +738,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
             };
           })
           .filter((l) => (vigente === undefined || l.vigente === vigente) && (termo === '' || chaveDeTermo(`${l.sku} ${l.nome}`).includes(termo)))
-          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || (a.medida ?? '').localeCompare(b.medida ?? '') || a.quantidade_minima - b.quantidade_minima || a.id.localeCompare(b.id));
+          .sort((a, b) => compararPtBr(a.nome, b.nome) || (a.medida ?? '').localeCompare(b.medida ?? '') || a.quantidade_minima - b.quantidade_minima || a.id.localeCompare(b.id));
         const items = linhas.slice(offset, offset + limit);
         return { items, total: linhas.length, next_offset: offset + limit < linhas.length ? offset + limit : null };
       });

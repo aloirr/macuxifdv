@@ -9,6 +9,7 @@
  */
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { formatBRL } from '@macuxi/comum';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { Abas, Button, CampoFormulario, CLASSE_CAMPO, ConfirmarExclusao, ErrorBlock, JanelaCadastro, ListaCadastro, LoadingBlock, nomeLegivel, Notice, PageHeader, RodapeCadastro, SelectField, SeloSituacao, textoDeSalvo, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
@@ -65,7 +66,11 @@ export function TabelasPrecoPage() {
     queryKey: ['catalogo', 'tabelas-preco', filtros.filial],
     queryFn: async () => ListaTabelasPreco.parse(await api<unknown>(`${BASE}/tabelas-preco${filtros.filial ? `?filial=${encodeURIComponent(filtros.filial)}` : ''}`)),
   });
-  const tabelaId = filtros.tabela || tabelas.data?.items[0]?.id || '';
+  // Ordem alfabética (T-0223) feita uma vez aqui; os seletores das duas abas só repetem a lista.
+  const dados = tabelas.data;
+  const tabelasOrdenadas = useMemo(() => ordenarPorRotulo(dados?.items ?? [], (t) => t.nome), [dados]);
+  const filiaisOrdenadas = useMemo(() => ordenarPorRotulo(dados?.filiais ?? [], (f) => f.nome), [dados]);
+  const tabelaId = filtros.tabela || tabelasOrdenadas[0]?.id || '';
   return (
     <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="tabelas-preco.tela">
       {!tabelas.data && (
@@ -76,8 +81,8 @@ export function TabelasPrecoPage() {
       )}
       {tabelas.isError && <ErrorBlock message={errorMessage(tabelas.error)} onRetry={() => void tabelas.refetch()} />}
       {tabelas.isPending && <LoadingBlock label="Carregando as tabelas de preço…" />}
-      {tabelas.data && filtros.aba === 'precos' && <PrecosUnidade filtros={filtros} mudar={mudar} tabelas={tabelas.data.items} filiais={tabelas.data.filiais} filialId={tabelas.data.filial_id} tabelaId={tabelaId} />}
-      {tabelas.data && filtros.aba === 'escalonada' && <Escalonada filtros={filtros} mudar={mudar} tabelas={tabelas.data.items} />}
+      {tabelas.data && filtros.aba === 'precos' && <PrecosUnidade filtros={filtros} mudar={mudar} tabelas={tabelasOrdenadas} filiais={filiaisOrdenadas} filialId={tabelas.data.filial_id} tabelaId={tabelaId} />}
+      {tabelas.data && filtros.aba === 'escalonada' && <Escalonada filtros={filtros} mudar={mudar} tabelas={tabelasOrdenadas} />}
     </div>
   );
 }
