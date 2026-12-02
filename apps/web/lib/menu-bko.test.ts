@@ -38,7 +38,7 @@ const n = (grupoMenu: GrupoMenu, caminho: string, rotulo: string, modulo = 'core
 
 /**
  * Administrador com os 8 módulos e as telas novas da T-0214 (Empresa › Dados cadastrais, Licenças e Integração): 30 páginas de
- * módulo (+ Auditoria e Parâmetros, da plataforma). O monitor `/integracao` ainda cai em 'sistema' (transição do SDK).
+ * módulo (+ Auditoria e Parâmetros, da plataforma). A navegação já recebe o monitor `/integracao` no grupo Empresa.
  */
 const ADMIN: EntradaNavegacao[] = [
   n('acesso', 'usuarios', 'Usuários'),
@@ -70,7 +70,7 @@ const ADMIN: EntradaNavegacao[] = [
   n('trade', 'trade-cadastros', 'Cadastros', 'promotor'),
   n('trade', 'trade', 'Indicadores', 'promotor'),
   n('treinamento', 'trilhas', 'Trilhas', 'treinamento'),
-  n('sistema', 'integracao', 'Integração ERP', 'integracao'),
+  n('empresa', 'integracao', 'Integração ERP', 'integracao'),
 ];
 
 /** Seções da página Parâmetros (as que o menu usa), na ordem de `secoesParametros`: alfabética do rótulo. */
@@ -183,8 +183,8 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
     expect(de(com, 'parametros')?.itens.map((i) => i.href)).toEqual(['/parametros/clientes', '/parametros/acesso']);
   });
 
-  it('página que ainda cai em Sistema entra em Empresa; sem as telas novas, Carteira e Integração ERP continuam no menu', () => {
-    const antes = montarGruposMenu({ navegacao: ADMIN.filter((e) => e.grupoMenu !== 'empresa'), plataforma: true, existe: NADA });
+  it('sem as telas novas, Carteira e Integração ERP continuam no menu e o monitor fica em Empresa', () => {
+    const antes = montarGruposMenu({ navegacao: ADMIN.filter((e) => !EXISTE(e.caminho)), plataforma: true, existe: NADA });
     expect(antes.map((g) => g.titulo).slice(0, 5)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Empresa']);
     expect(de(antes, 'empresa')?.itens).toEqual([{ href: '/integracao', label: 'Integração ERP', testId: 'nav-integracao-integracao' }]);
     expect(rotulos(antes, 'cadastros')).toContain('Carteira');
@@ -263,7 +263,7 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(grupos.map((g) => g.titulo)).toEqual(ARVORE);
   });
 
-  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa recebe a Integração ERP enquanto ela cai em Sistema', () => {
+  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa contém o monitor da Integração ERP', () => {
     expect(testIds('acesso')).toEqual(['nav-core-aparelhos', 'nav-plataforma-auditoria', 'nav-core-usuarios']);
     expect(testIds('empresa')).toEqual(['nav-integracao-monitor']);
   });
