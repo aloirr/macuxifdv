@@ -225,3 +225,15 @@ export function deveAvisarVersao(guardada: VersaoPublicadaGuardada | null, insta
 export function telaDeBloqueioNaEntrada(c: { mostrando: boolean; bloqueada: boolean; entrada: boolean }): boolean {
   return c.entrada ? c.bloqueada : c.mostrando;
 }
+
+/** O 426 recebido no Campo bloqueia o Início. Nas demais rotas, o aviso fica visível sem desmontar o formulário. */
+export function avisoDuranteUso(
+  guardada: VersaoPublicadaGuardada | null,
+  instalada: string | null | undefined,
+  variante: VarianteApp,
+  rota: string,
+  resolvendo: boolean,
+): 'nenhum' | 'aviso' | 'bloqueio' {
+  if (variante !== 'campo' || resolvendo || !guardada?.bloqueada_pelo_servidor || !versaoValida(instalada) || !haVersaoNova(instalada, guardada.versao)) return 'nenhum';
+  return rota === '/' ? 'bloqueio' : 'aviso';
+}

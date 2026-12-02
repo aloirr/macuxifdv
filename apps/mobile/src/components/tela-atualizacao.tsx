@@ -13,6 +13,7 @@ import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, BackHandler, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
+import { varianteAtual } from '@/lib/variante';
 import { canalAtual } from '@/lib/canal';
 import { mensagemDoErroParaSuporte, registroDoErro } from '@/lib/erro-de-tela';
 import {
@@ -58,6 +59,7 @@ export function BlocoAtualizacao({
   versao,
   aoAbrir,
   testID = 'atualizacao',
+  noRodape = false,
 }: {
   portao: PortaoAtualizacao;
   estado: EstadoPortao;
@@ -65,6 +67,7 @@ export function BlocoAtualizacao({
   /** "Entrar", "Abrir os não aceitos" e "Abrir os rascunhos": abre só a tela que resolve. */
   aoAbrir: (acao: AcaoQueAbre) => void;
   testID?: string;
+  noRodape?: boolean;
 }) {
   const tela = telaDoPortao(estado, versao, canalAtual());
   const tocar = () => {
@@ -76,7 +79,7 @@ export function BlocoAtualizacao({
   };
   const linha = tela.linha;
   return (
-    <View style={s.bloco} testID={testID}>
+    <View style={[s.bloco, noRodape && s.blocoInteiro]} testID={testID}>
       {tela.texto ? (
         <Text style={s.texto} testID={`${testID}-texto`}>
           {tela.texto}
@@ -91,7 +94,7 @@ export function BlocoAtualizacao({
           {linha.texto}
         </Banner>
       ) : null}
-      <View style={s.acoes}>
+      <View style={[s.acoes, noRodape && s.rodape]}>
         <Botao
           nivel="principal"
           rotulo={tela.principal.rotulo}
@@ -123,8 +126,11 @@ export function TelaAtualizacaoApp({
   aoAbrir: (acao: AcaoQueAbre) => void;
 }) {
   const estado = useEstadoPortao(portao);
+  const { estado: motor } = useMotorSync();
+  const campo = varianteAtual() === 'campo';
+  const titulo = campo ? 'Atualize o Campo para continuar' : textos().titulo;
   // ao abrir, o leitor de tela lê "título. texto" (só na abertura: as mudanças seguintes são anunciadas pela linha de estado)
-  const [anuncio] = useState(() => [textos().titulo, telaDoPortao(estado, versao, canalAtual()).texto].filter(Boolean).join(' '));
+  const [anuncio] = useState(() => [titulo, telaDoPortao(estado, versao, canalAtual()).texto].filter(Boolean).join(' '));
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(anuncio);
   }, [anuncio]);
@@ -137,16 +143,25 @@ export function TelaAtualizacaoApp({
     return () => sub.remove();
   }, []);
   return (
-    <ScrollView testID="tela-atualizacao" style={s.raiz} contentContainerStyle={s.conteudo} keyboardShouldPersistTaps="handled">
+    <ScrollView testID="tela-atualizacao" style={s.raiz} contentContainerStyle={[s.conteudo, campo && s.conteudoCampo]} keyboardShouldPersistTaps="handled">
       <View style={s.topo}>
         <View style={s.icone} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <Icon name="alert" size={26} color={colors.warning} />
         </View>
         <Text style={s.titulo} accessibilityRole="header" testID="tela-atualizacao-titulo">
-          {textos().titulo}
+          {titulo}
         </Text>
       </View>
-      <BlocoAtualizacao portao={portao} estado={estado} versao={versao} aoAbrir={aoAbrir} testID="tela-atualizacao" />
+      {campo ? (
+        <View style={s.linha}>
+          {Constants.expoConfig?.version ? <Text style={s.texto}>Versão instalada {Constants.expoConfig.version}</Text> : null}
+          <Text style={s.texto}>Versão disponível {versao}</Text>
+        </View>
+      ) : null}
+      {campo && motor.erro && !motor.sincronizando && estado.envio !== 'enviando' ? (
+        <Text style={s.texto}>Sincronização interrompida</Text>
+      ) : null}
+      <BlocoAtualizacao portao={portao} estado={estado} versao={versao} aoAbrir={aoAbrir} noRodape={campo} testID="tela-atualizacao" />
     </ScrollView>
   );
 }
@@ -155,6 +170,9 @@ const s = StyleSheet.create({
   raiz: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.ground },
   // as medidas da `TelaDeErro` (docs/design/tela-de-erro.md §2): centralizado, rolável com fonte grande, respiro de 48 dp
   conteudo: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: layout.telaLateral, paddingVertical: space.xxxl + space.lg, gap: space.md },
+  conteudoCampo: { justifyContent: 'flex-start', paddingVertical: space.lg },
+  blocoInteiro: { flexGrow: 1 },
+  rodape: { marginTop: 'auto' },
   topo: { alignItems: 'center', gap: space.md },
   icone: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.warningBg, alignItems: 'center', justifyContent: 'center' },
   titulo: { ...fonte.bold, fontSize: 22, lineHeight: 28, color: colors.ink, textAlign: 'center' },

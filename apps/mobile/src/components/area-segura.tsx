@@ -71,3 +71,16 @@ export function AreaSeguraSuperior({ children, rota }: { children: ReactNode; ro
     </View>
   );
 }
+
+/** O shell reserva a navegação do Android uma vez, inclusive nas telas sobrepostas. */
+export function AreaSeguraInferior({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const interiores = useMemo(() => ({ ...insets, bottom: 0 }), [insets]);
+  return (
+    <View testID="area-segura-inferior" style={{ flex: 1, paddingBottom: insets.bottom, backgroundColor: colors.ground }}>
+      <SafeAreaInsetsContext.Provider value={interiores}>
+        <View style={{ flex: 1 }}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
