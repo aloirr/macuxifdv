@@ -51,7 +51,7 @@ export async function calcularInicioBko(db: ClienteBanco, tx: Partial<Pick<Trans
   // RN-CORE-66: clientes ativos do escopo, pela lista efetiva da RN-CORE-16 (o complemento mora no endereço, não em core.cliente: não entra na conta)
   const clientes = (
     await db.query<DadosCadastro>(
-      `select razao_social, nome_fantasia, documento, inscricao_estadual, telefone, email, logradouro, numero, bairro, cidade, uf, cep, latitude::float8 as latitude, longitude::float8 as longitude
+      `select razao_social, nome_fantasia, documento, inscricao_estadual, ind_ie_dest, telefone, email, logradouro, numero, bairro, cidade, uf, cep, latitude::float8 as latitude, longitude::float8 as longitude
          from core.cliente where deleted_at is null and ativo and ($1::uuid[] is null or id = any($1::uuid[]))`,
       [lista(e.clientesVisiveis)],
     )

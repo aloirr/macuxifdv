@@ -5,6 +5,7 @@
  */
 import { definirConsulta, FatorDecimalSchema } from '@macuxi/platform-sdk';
 import { z } from 'zod';
+import { IndicadorIeDest } from './cadastro';
 import { LimiteDescontoSchema } from './usuarios';
 import { ParametrosAlertasProdutividadeSchema } from './alertas-produtividade';
 import { MinutoDoDiaSchema } from './jornada';
@@ -35,6 +36,7 @@ export const CadastroResumoSaidaSchema = z.object({
       external_id: Texto,
       /** Cadastro mínimo (T-0060): opcionais, mesma versão (ADR 0012). Só nomes de campo, nunca valores. */
       inscricao_estadual: Texto.optional(),
+      ind_ie_dest: IndicadorIeDest.nullish(),
       cep: Texto.optional(),
       /** T-0115 / RN-PES-05 (aditivo): canal do cliente (texto do ERP); nulo = sem canal. Ausente = emissor antigo. */
       canal: Texto.optional(),
@@ -97,7 +99,7 @@ export const CONSULTA_CADASTRO_RESUMO = definirConsulta({ nome: 'core.cadastro_r
 
 /**
  * `core.cadastro_cliente@1` (T-0060, RN-INT-14): o Hub pergunta se os dados de cliente do lote formam um cadastro
- * completo, sem gravar nada. Pura: lê só o parâmetro `cliente.campos_obrigatorios` do tenant. A resposta traz só a
+ * completo, usando os campos exigidos do tenant e, para emissores legados, o indicador fiscal anteriormente recebido. A resposta traz só a
  * chave e os NOMES dos campos faltantes, nunca o dado do cliente.
  */
 export const CadastroClienteEntradaSchema = z
@@ -110,6 +112,7 @@ export const CadastroClienteEntradaSchema = z
           nome_fantasia: Texto,
           documento: Texto,
           inscricao_estadual: Texto,
+          ind_ie_dest: IndicadorIeDest.nullish(),
           telefone: Texto,
           email: Texto,
           logradouro: Texto,

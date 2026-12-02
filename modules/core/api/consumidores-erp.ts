@@ -15,6 +15,7 @@ import { EVENTO_ERP_CLIENTE_ATUALIZADO } from '../../integracao/contracts';
 import { camposExigidos, canalDoClienteDoErp, decidirDocumentoDoErp, decidirOrdemErp, filialDoClienteDoErp, pagamentoDoClienteDoErp, planejarClienteDoErp, type EventoClienteAtualizado } from '../domain';
 import { aplicarCarteiraDoErp, aplicarContatosDoErp, aplicarFinanceiroDoErp } from './consumidores-erp-cliente-extras';
 import { consumidorClienteRetornoErp } from './consumidores-erp-cliente-retorno';
+import type { IndicadorIeDest } from '../contracts/cadastro';
 import { consumidorClienteEnderecoDoErp } from './consumidores-erp-cliente-endereco';
 import { ReferenciaAusenteErp } from './erp-apoio';
 import { consumidorFilialDoErp } from './consumidores-erp-filial';
@@ -30,7 +31,7 @@ import { carteiraDoEvento } from './rotas';
 export const EventoIntegracaoClienteAtualizado = eventoTolerante(EVENTO_ERP_CLIENTE_ATUALIZADO);
 
 const COLUNAS_GRAVADAS = [
-  'razao_social', 'nome_fantasia', 'documento', 'inscricao_estadual', 'observacao', 'telefone', 'email',
+  'razao_social', 'nome_fantasia', 'documento', 'inscricao_estadual', 'ind_ie_dest', 'observacao', 'telefone', 'email',
   'logradouro', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'latitude', 'longitude', 'ativo',
   'cadastro_incompleto', 'cadastro_campos_faltantes',
 ] as const;
@@ -51,8 +52,15 @@ export const consumidorClienteDoErp: ConsumidorEvento = definirConsumidor({
     const exigidos = camposExigidos(ctx.parametros()[PARAMETRO_CAMPOS_OBRIGATORIOS]);
     let evento = p as EventoClienteAtualizado;
     // T-0095 (RN-INT-02): última versão do ERP já aplicada a este cliente; mais antiga que ela (reentrega fora de ordem) é ignorada
-    const aplicado = (await ctx.db.query<{ erp_alterado_em: string | null }>('select erp_alterado_em::text from core.cliente where external_id = $1 and deleted_at is null', [evento.external_id])).rows[0]?.erp_alterado_em ?? null;
-    let plano = planejarClienteDoErp(evento, exigidos, aplicado);
+    // Serializa também a primeira inserção: dois produtores (um legado) não podem perder
+    // o indicador enquanto a linha deste tenant ainda não existe para ser bloqueada.
+    await ctx.db.query("select pg_advisory_xact_lock(hashtextextended(plataforma.tenant_atual()::text || ':cliente-erp:' || $1, 0))", [evento.external_id]);
+    const anterior = (await ctx.db.query<{ erp_alterado_em: string | null; ind_ie_dest: IndicadorIeDest | null }>(
+      'select erp_alterado_em::text, ind_ie_dest from core.cliente where external_id = $1 and deleted_at is null',
+      [evento.external_id],
+    )).rows[0];
+    const aplicado = anterior?.erp_alterado_em ?? null;
+    let plano = planejarClienteDoErp(evento, exigidos, aplicado, anterior?.ind_ie_dest);
 
     if (plano.tipo === 'inativar') {
       // RN-INT-02: só o alterado_em do registro (relógio do ERP) entra na ordem; o ocorrido_em é do Hub. Sem registro, inativa sem avançar a ordem
@@ -79,7 +87,7 @@ export const consumidorClienteDoErp: ConsumidorEvento = definirConsumidor({
       if (decisao === 'esperar_vinculo') throw new ReferenciaAusenteErp('cliente_pre_cadastro');
       if (decisao === 'sem_documento' && evento.registro) {
         evento = { ...evento, registro: { ...evento.registro, documento: null } };
-        plano = planejarClienteDoErp(evento, exigidos);
+        plano = planejarClienteDoErp(evento, exigidos, aplicado, anterior?.ind_ie_dest);
         if (plano.tipo !== 'upsert') return;
       }
     }

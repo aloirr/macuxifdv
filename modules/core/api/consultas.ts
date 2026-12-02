@@ -15,6 +15,7 @@ import {
   type UsuariosResumoSaida,
   PARAMETRO_CAMPOS_OBRIGATORIOS,
   type CadastroClienteSaida,
+  type IndicadorIeDest,
   type CadastroResumoSaida,
 } from '../contracts';
 import { cadastroCompleto, camposExigidos } from '../domain/cadastro';
@@ -36,7 +37,7 @@ export const consultaCadastroResumo = implementarConsulta(CONSULTA_CADASTRO_RESU
       : (
           await ctx.db.query(
     // bloqueado (T-0073 / RN-VEN-13): `cliente_financeiro.bloqueado` do próprio Core; sem linha financeira = não bloqueado
-    `select c.id, c.razao_social, c.nome_fantasia, c.documento, c.logradouro, c.numero, c.bairro, c.cidade, c.uf, c.ativo, c.external_id, c.inscricao_estadual, c.cep, c.cadastro_incompleto, c.cadastro_campos_faltantes, c.canal, c.filial_id, c.prazo_medio_max_dias, c.formas_pagamento,
+    `select c.id, c.razao_social, c.nome_fantasia, c.documento, c.logradouro, c.numero, c.bairro, c.cidade, c.uf, c.ativo, c.external_id, c.inscricao_estadual, c.ind_ie_dest, c.cep, c.cadastro_incompleto, c.cadastro_campos_faltantes, c.canal, c.filial_id, c.prazo_medio_max_dias, c.formas_pagamento,
             coalesce(f.bloqueado, false) as bloqueado
        from core.cliente c left join core.cliente_financeiro f on f.cliente_id = c.id and f.deleted_at is null
       where c.deleted_at is null and (c.id = any($1::uuid[]) or c.external_id = any($2::text[])) order by c.id`,
@@ -93,12 +94,21 @@ export const consultaCadastroResumo = implementarConsulta(CONSULTA_CADASTRO_RESU
   return { clientes, produtos, usuarios, enderecos } as CadastroResumoSaida;
 });
 
-/** RN-CORE-16 / RN-INT-14: confere o lote contra os campos exigidos do tenant. Pura; devolve só chave e nomes de campo. */
+/** RN-CORE-16 / RN-INT-14: confere o lote contra os campos exigidos do tenant. Em um lote legado, reaproveita o indicador fiscal já conhecido pelo tenant. */
 export const consultaCadastroCliente = implementarConsulta(CONSULTA_CADASTRO_CLIENTE, async (entrada, ctx): Promise<CadastroClienteSaida> => {
   const exigidos = camposExigidos(ctx.parametros()[PARAMETRO_CAMPOS_OBRIGATORIOS]);
+  const semIndicador = exigidos.includes('inscricao_estadual') ? entrada.clientes.filter((c) => c.ind_ie_dest == null).map((c) => c.chave) : [];
+  const anteriores = new Map<string, IndicadorIeDest>();
+  if (semIndicador.length > 0) {
+    const { rows } = await ctx.db.query(
+      'select external_id, ind_ie_dest from core.cliente where deleted_at is null and ind_ie_dest is not null and external_id = any($1::text[])',
+      [semIndicador],
+    );
+    for (const linha of rows as Array<{ external_id: string; ind_ie_dest: IndicadorIeDest }>) anteriores.set(linha.external_id, linha.ind_ie_dest);
+  }
   return {
     resultados: entrada.clientes.map(({ chave, ...dados }) => {
-      const r = cadastroCompleto(dados, exigidos);
+      const r = cadastroCompleto({ ...dados, ind_ie_dest: dados.ind_ie_dest ?? anteriores.get(chave) }, exigidos);
       return { chave, completo: r.completo, campos_faltantes: r.campos_faltantes };
     }),
   };

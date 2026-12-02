@@ -3,6 +3,7 @@
  * Regra pura: o consumidor da API só executa o plano. O cadastro mínimo é calculado aqui (`cadastroCompleto`) e gravado em
  * `cadastro_incompleto`/`cadastro_campos_faltantes`; a linha automática de Observações é montada na exibição, nunca gravada.
  */
+import type { IndicadorIeDest } from '../contracts/cadastro';
 import { cadastroCompleto, type CampoCadastroCliente } from './cadastro';
 
 /** Subconjunto estrutural do evento e do `ClientePayload` do Hub (o Core não importa tipo interno do Integracao). */
@@ -19,6 +20,7 @@ export interface EventoClienteAtualizado {
         nome_fantasia?: string | null;
         documento?: string | null;
         inscricao_estadual?: string | null;
+        ind_ie_dest?: IndicadorIeDest;
         observacao?: string | null;
         telefone?: string | null;
         email?: string | null;
@@ -44,6 +46,7 @@ export interface LinhaClienteErp {
   /** Só dígitos (11 ou 14); qualquer outra coisa vira `null` (a coluna tem check). */
   documento: string | null;
   inscricao_estadual: string | null;
+  ind_ie_dest: IndicadorIeDest | null;
   observacao: string | null;
   telefone: string | null;
   email: string | null;
@@ -69,7 +72,7 @@ export type PlanoCliente =
 
 const nulo = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v.trim());
 
-export function planejarClienteDoErp(evento: EventoClienteAtualizado, exigidos: readonly CampoCadastroCliente[], aplicadoAlteradoEm: string | null = null): PlanoCliente {
+export function planejarClienteDoErp(evento: EventoClienteAtualizado, exigidos: readonly CampoCadastroCliente[], aplicadoAlteradoEm: string | null = null, indicadorAnterior: IndicadorIeDest | null = null): PlanoCliente {
   if (evento.acao === 'inativado') return { tipo: 'inativar', external_id: evento.external_id, alterado_em: evento.registro?.alterado_em ?? null };
   const r = evento.registro;
   if (!r) return { tipo: 'ignorar', motivo: 'sem_registro' };
@@ -84,6 +87,7 @@ export function planejarClienteDoErp(evento: EventoClienteAtualizado, exigidos: 
     nome_fantasia: nulo(r.nome_fantasia),
     documento: digitosDoc.length === 11 || digitosDoc.length === 14 ? digitosDoc : null,
     inscricao_estadual: nulo(r.inscricao_estadual),
+    ind_ie_dest: r.ind_ie_dest ?? indicadorAnterior,
     observacao: nulo(r.observacao) === null ? null : (r.observacao as string),
     telefone: nulo(r.telefone),
     email: nulo(r.email),

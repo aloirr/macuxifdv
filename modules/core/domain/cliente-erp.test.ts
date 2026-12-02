@@ -86,3 +86,17 @@ describe('decidirDocumentoDoErp (v1.0.30, ADR 0069 item 10)', () => {
     expect(decidirDocumentoDoErp({ origem_cadastro: 'campo', external_id: 'C-2' }, 'C-1')).toBe('sem_documento');
   });
 });
+
+describe('indicador fiscal no evento de cliente', () => {
+  it('usa o indicador recebido, conserva a informação anterior em mensagens legadas e não inventa um indicador', () => {
+    const evento = { ...base, acao: 'atualizado' as const, registro: { ...registro, inscricao_estadual: null } };
+    for (const [anterior, incompleto] of [['9', false], [null, true]] as const) {
+      const plano = planejarClienteDoErp(evento, CAMPOS_CADASTRO_PADRAO, null, anterior);
+      expect(plano).toMatchObject({ tipo: 'upsert', linha: { ind_ie_dest: anterior, cadastro_incompleto: incompleto } });
+    }
+    const atualizado = { ...evento, registro: { ...evento.registro, ind_ie_dest: '1' as const } };
+    expect(planejarClienteDoErp(atualizado, CAMPOS_CADASTRO_PADRAO, null, '9')).toMatchObject({
+      tipo: 'upsert', linha: { ind_ie_dest: '1', cadastro_campos_faltantes: ['inscricao_estadual'] },
+    });
+  });
+});

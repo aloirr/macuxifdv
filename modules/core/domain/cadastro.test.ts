@@ -29,6 +29,20 @@ const pj: DadosCadastro = {
 };
 
 describe('RN-CORE-16: cadastroCompleto', () => {
+  it.each([
+    ['1', '', false], ['1', 'ISENTO', false], ['1', '12.345-6', true],
+    ['2', '', true], ['2', 'isento', true], ['2', '123', false],
+    ['9', '', true], ['9', 'ISENTO', false], ['9', '123', false],
+    [null, '', false], [null, 'ISENTO', true], [undefined, '', false],
+  ] as const)('aplica o indicador do ERP %s sem inferir IE de texto ausente', (indicador, ie, valido) => {
+    const cadastro = { ...pj, ind_ie_dest: indicador, inscricao_estadual: ie };
+    expect(cadastroCompleto(cadastro, ['inscricao_estadual']).completo).toBe(valido);
+  });
+
+  it('continua dispensando IE no CPF e preserva outro campo obrigatório de PJ não contribuinte', () => {
+    expect(cadastroCompleto({ ...pj, documento: CPF, ind_ie_dest: '1', inscricao_estadual: null }, ['inscricao_estadual']).completo).toBe(true);
+    expect(cadastroCompleto({ ...pj, ind_ie_dest: '9', inscricao_estadual: null, cep: null }, ['inscricao_estadual','cep']).campos_faltantes).toEqual(['cep']);
+  });
   it('RN-CORE-16: cadastro PJ com todos os campos do padrão é completo', () => {
     expect(cadastroCompleto(pj, CAMPOS_CADASTRO_PADRAO)).toEqual({ completo: true, campos_faltantes: [] });
   });
