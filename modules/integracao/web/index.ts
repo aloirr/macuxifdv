@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { definirModuloShell } from '@macuxi/platform-sdk';
 import { manifest } from '../manifest';
 import { DeParaPage } from './components/de-para-page';
+import { EmpresaIntegracaoPage } from './components/empresa-integracao-page';
 import { MonitorPage } from './components/monitor-page';
 
 /**
@@ -12,6 +13,7 @@ export const moduloWeb = definirModuloShell<ComponentType>({
   manifesto: manifest,
   paginas: [
     { id: 'monitor', caminho: 'integracao', titulo: 'Integração ERP', navegacao: 'Integração ERP', grupo: 'administracao', ordem: 30, acao: 'monitor.ver', componente: MonitorPage },
+    { id: 'empresa-integracao', caminho: 'empresa/integracao', titulo: 'Integração', navegacao: 'Integração', grupo: 'empresa', ordem: 30, acao: 'conector.gerenciar', componente: EmpresaIntegracaoPage },
     // T-0173: o de-para sai do monitor e vai para Parâmetros > Integração (grupo 'parametros' do SDK).
     { id: 'de-para', caminho: 'parametros/integracao', titulo: 'Integração', navegacao: 'Integração', grupo: 'parametros', ordem: 32, acao: 'mapeamento.editar', componente: DeParaPage },
   ],
@@ -35,3 +37,28 @@ export { type ClienteIntegracao, type OpcoesChamadaIntegracao } from './lib/clie
 export { type LinhaEntidade } from './lib/entidades';
 /** Desenho empresa-zerar §6.4: o detalhe por entidade e Conector do portal `config.` (aba Dados) e a chave do cache para atualizar depois de reprocessar ou zerar. */
 export { chaveDoCacheIntegracao, useMonitorDetalhes } from './lib/queries';
+
+export { AreaIntegracaoEmpresa, type AreaIntegracaoEmpresaProps } from './components/area-integracao-empresa';
+export { PainelCredencialEmpresa, type PainelCredencialEmpresaProps, testIdDaChave, textoDasBases } from './components/painel-credencial-empresa';
+export { NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila } from './lib/apresentacao-conectores';
+export {
+  AVISO_SEM_COPIA,
+  ControlesIntegracaoEmpresa,
+  Credencial,
+  DialogoBases,
+  DialogoConector,
+  ListaBases,
+  ProvedorControlesIntegracaoEmpresa,
+  TabelaConectores,
+  TabelaCredenciais,
+  acoesDoConector,
+  copiavelDaChaveNova,
+  corpoDaCredencial,
+  corpoDesativar,
+  entidadesLivres,
+  mensagemSemBases,
+  nomeDoAlvo,
+  outroRecebePedidos,
+  type AcaoConector, type ControlesIntegracaoEmpresaProps, type ModoBases,
+} from './components/controles-integracao-empresa';
+export { servicoIntegracaoDaEmpresa } from './lib/empresa-integracao';
