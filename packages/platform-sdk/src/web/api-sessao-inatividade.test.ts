@@ -67,6 +67,22 @@ describe('ADR 0079 D2: x-macuxi-uso', () => {
     expect([0, 1, 2, 3, 4, 5].map(uso)).toEqual([undefined, '1', undefined, '1', '1', '1']);
   });
 
+  it('encaminha PATCH com o corpo e o token da sessão do BKO pelo proxy da API', async () => {
+    const s = await carregar();
+    s.saveSession('acesso-1', USUARIO);
+    const body = { ativo: false };
+    await s.api('/integracao/bases/base-demo', { method: 'PATCH', body });
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]).toMatchObject({
+      url: `${s.PROXY_BASE}/integracao/bases/base-demo`,
+      init: {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer acesso-1', 'Content-Type': 'application/json', 'x-macuxi-uso': '1' },
+        body: JSON.stringify(body),
+      },
+    });
+  });
+
   it('uso: false nunca manda (consulta automática), mesmo depois de clique; uso: true sempre (o "Continuar")', async () => {
     const s = await carregar();
     s.saveSession('acesso-1', USUARIO);
