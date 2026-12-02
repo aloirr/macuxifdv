@@ -124,6 +124,7 @@ export class ApiClient {
     if (opts.bytes) headers['Content-Type'] = opts.bytes.tipo;
     else if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
+    let text: string;
     try {
       res = await fetch(this.url(path, opts.query), {
         method,
@@ -131,13 +132,13 @@ export class ApiClient {
         body: opts.bytes ? (opts.bytes.dados as unknown as BodyInit) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         signal: controller.signal,
       });
+      text = await res.text();
     } catch (e) {
       const aborted = e instanceof Error && e.name === 'AbortError';
       throw new NetworkError(aborted ? 'O servidor demorou para responder.' : `Sem conexão com ${this.baseUrl}.`);
     } finally {
       clearTimeout(timer);
     }
-    const text = await res.text();
     let data: unknown = null;
     if (text) {
       try {
