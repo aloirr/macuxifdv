@@ -1,6 +1,7 @@
 /** Utilitários numéricos e de data internos do domain do Gestor (funções puras). */
 
 import { arredondar, percentual } from '@macuxi/comum/numeros';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export { arredondar, percentual };
 
@@ -24,5 +25,5 @@ export function horasEntre(a: string, b: string): number {
 
 /** Comparação de texto pt-BR sem diferenciar acento/caixa; desempate estável pelo próprio texto. */
 export function compararTexto(a: string, b: string): number {
-  return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0);
+  return compararPtBr(a, b);
 }

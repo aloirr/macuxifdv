@@ -3,6 +3,7 @@
  * do dia que está no cache e ordena como o desenho manda (parado, sem check-in, em rota, em visita, rota concluída; por
  * nome dentro de cada status). Só apresentação: a regra mora no domain (`statusAgora`).
  */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import { duracaoCurta } from '@macuxi/core/contracts';
 import type { TomEstado } from '@macuxi/ui/mobile/puro';
 import type { MembroComPainel, VisaoEquipe } from '../../contracts';
@@ -44,7 +45,7 @@ export function linhasAgora(visao: Pick<VisaoEquipe, 'membros' | 'parado_min'>, 
     const label = r.status === 'parado' && r.minutos_sem_atividade !== null ? `${rot.label} ${duracaoCurta(r.minutos_sem_atividade)}` : rot.label;
     return { m, status: r.status, label, tom: rot.tom };
   });
-  return linhas.sort((a, b) => ORDEM_STATUS_AGORA[a.status] - ORDEM_STATUS_AGORA[b.status] || a.m.membro.nome.localeCompare(b.m.membro.nome, 'pt-BR'));
+  return linhas.sort((a, b) => ORDEM_STATUS_AGORA[a.status] - ORDEM_STATUS_AGORA[b.status] || compararPtBr(a.m.membro.nome, b.m.membro.nome));
 }
 
 export function contarParados(linhas: readonly LinhaAgora[]): number {
