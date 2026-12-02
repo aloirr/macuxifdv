@@ -2,6 +2,7 @@
  * Monitor detalhado da Integração para o portal `config.` (desenho `empresa-zerar.md` §6.4; `GET /v1/integracao/monitor/detalhes`):
  * junta, por entidade e por Conector, o que a API leu do schema `integracao`. Sem I/O; nenhum valor de linha entra aqui.
  */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import {
   ORDEM_CARGA_ENTIDADES,
   SinalResumoDetalhe,
@@ -77,7 +78,7 @@ export function montarMonitorDetalhes(e: EntradaMonitorDetalhes): MonitorDetalhe
       erros: e.erros
         .filter((x) => x.entidade === entidade && x.linhas > 0)
         .map((x) => ({ codigo: x.codigo, classe: classeDoErroLinha(x.reprocessavel), linhas: x.linhas }))
-        .sort((a, b) => b.linhas - a.linhas || a.codigo.localeCompare(b.codigo)),
+        .sort((a, b) => b.linhas - a.linhas || compararPtBr(a.codigo, b.codigo)),
       // RN-INT-15: o mais antigo primeiro (é o primeiro a perder o conteúdo no expurgo)
       lotes_reprocessaveis: lotes
         .filter((l) => podeReprocessarLote(l.status) && l.tem_conteudo)

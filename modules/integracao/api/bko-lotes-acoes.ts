@@ -10,6 +10,7 @@
  *  - `GET /v1/integracao/mapeamentos/codigos-macuxi?tipo=` (`monitor.ver`): códigos do Macuxi para o De-para.
  * Regras no `domain` (`status-lote.ts`); aqui só SQL no schema `integracao`, consultas declaradas no manifesto e auditoria.
  */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import { ConsultaIndisponivel, ErroHttpModulo, ErroNaoEncontrado, pode, type ClienteBanco, type ContextoRota, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { CONSULTA_USUARIOS_COM_ACAO } from '@macuxi/core/contracts';
@@ -103,7 +104,7 @@ export const rotaCancelarLote: RotaModulo = {
 /** Quem tem `lote.reprocessar` pela permissão efetiva, ordenado por nome, sem e-mail (consulta do Core). */
 async function lerAutorizadores(tx: TransacaoTenant): Promise<AutorizadoresResposta['itens']> {
   const r = await tx.consultar(CONSULTA_USUARIOS_COM_ACAO, ACAO_REPROCESSAR);
-  return r.usuarios.map((u) => ({ id: u.id, nome: u.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return r.usuarios.map((u) => ({ id: u.id, nome: u.nome })).sort((a, b) => compararPtBr(a.nome, b.nome));
 }
 
 export const rotaListarAutorizadores: RotaModulo = {
@@ -201,7 +202,7 @@ export const rotaCodigosMacuxi: RotaModulo = {
     return ctx.comTenant(async (_db, tx) => {
       try {
         const r = await tx.consultar(CONSULTA_FORMAS_PAGAMENTO, {}, { licenca: 'tenant' });
-        return { tipo, disponivel: true, itens: r.formas.map((f) => ({ codigo: f.codigo, nome: f.nome, ativo: f.ativo })).sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR')) };
+        return { tipo, disponivel: true, itens: r.formas.map((f) => ({ codigo: f.codigo, nome: f.nome, ativo: f.ativo })).sort((a, b) => compararPtBr(a.codigo, b.codigo)) };
       } catch (e) {
         if (e instanceof ConsultaIndisponivel) return { tipo, disponivel: false, itens: [] };
         throw e;
