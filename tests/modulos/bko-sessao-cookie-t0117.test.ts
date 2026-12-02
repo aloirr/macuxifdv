@@ -8,7 +8,7 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import type { SessaoWebResposta } from '@macuxi/core/contracts';
+import type { EntrarResposta, LoginSenhaRequest, SessaoWebResposta } from '@macuxi/core/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const RAIZ = join(__dirname, '..', '..');
@@ -45,6 +45,14 @@ let respostas: Response[];
 const json = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
 const cabecalhos = (init: RequestInit) => Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
 
+type ClienteDeLogin =
+  | { pedirEntrada(corpo: LoginSenhaRequest): Promise<EntrarResposta> }
+  | { pedirLogin(corpo: LoginSenhaRequest): Promise<SessaoWebResposta> };
+
+async function carregarClienteDeLogin(): Promise<ClienteDeLogin> {
+  return carregarBko();
+}
+
 async function carregarBko() {
   vi.resetModules();
   return import('../../apps/web/lib/session');
@@ -68,13 +76,25 @@ afterEach(() => {
 });
 
 describe('T-0117 BKO (apps/web/lib/session.ts) no modo cookie', () => {
-  it('BK-01 login: POST /api-proxy/auth/login com X-Macuxi-CSRF: 1; a resposta sem refresh_token é a sessão', async () => {
-    const bko = await carregarBko();
-    respostas.push(json(200, SESSAO_WEB));
-    const s = await bko.pedirLogin({ codigo_empresa: 'alfa', email: 'gerente.t0117@exemplo.com.br', senha: 'Senha#Ficticia-1', app: 'web' });
-    expect(s.access_token).toBe(ACESSO);
+  it('BK-01 login: uma requisição POST em modo cookie devolve o acesso do BKO', async () => {
+    const bko = await carregarClienteDeLogin();
+    const credenciais = { email: 'gerente.t0117@exemplo.com.br', senha: 'Senha#Ficticia-1', app: 'web' } as const;
+    if ('pedirEntrada' in bko) {
+      respostas.push(json(200, { destino: 'bko', sessao: SESSAO_WEB }));
+      const entrada = await bko.pedirEntrada(credenciais);
+      expect(entrada.destino).toBe('bko');
+      if (entrada.destino !== 'bko') throw new Error('Destino inesperado para o gerente.');
+      expect(entrada.sessao.access_token).toBe(ACESSO);
+      expect(pedidos[0]?.url).toBe('/api-proxy/auth/entrar');
+      expect(JSON.parse(String(pedidos[0]?.init.body))).toEqual(credenciais);
+    } else {
+      const legado = { ...credenciais, codigo_empresa: 'alfa' };
+      respostas.push(json(200, SESSAO_WEB));
+      expect((await bko.pedirLogin(legado)).access_token).toBe(ACESSO);
+      expect(pedidos[0]?.url).toBe('/api-proxy/auth/login');
+      expect(JSON.parse(String(pedidos[0]?.init.body))).toEqual(legado);
+    }
     expect(pedidos).toHaveLength(1);
-    expect(pedidos[0]!.url).toBe('/api-proxy/auth/login');
     expect(pedidos[0]!.init.method).toBe('POST');
     expect(cabecalhos(pedidos[0]!.init)['x-macuxi-csrf']).toBe('1');
   });
@@ -132,11 +152,12 @@ describe('T-0117 varredura do código: o token de renovação não volta ao Java
     expect(achados).toEqual([]);
   });
 
-  it('BK-05b login e troca de senha do BKO na API real só por pedirLogin/pedirTrocaDeSenha (o "/auth/login" que sobra é o da demonstração, com user_id)', () => {
+  it('BK-05b login e troca de senha do BKO na API real usam o modo cookie (o "/auth/login" que sobra é o da demonstração, com user_id)', () => {
     for (const p of ['apps/web/app', 'apps/web/components'].flatMap(fontes)) {
       const texto = ler(p);
-      for (const m of texto.matchAll(/api(?:Fetch)?(?:<[^>]*>)?\(\s*(['"]\/auth\/login['"]|CAMINHO_TROCAR_SENHA|['"]\/auth\/senha\/trocar['"])[^)]*\)/g)) {
-        expect(m[0], `${p}: chamada direta de ${m[1]} sem o modo cookie`).toMatch(/user_id|sessaoWeb:\s*true/);
+      for (const m of texto.matchAll(/api(?:Fetch)?(?:<[^>]*>)?\(\s*(['"]\/auth\/(?:login|entrar)['"]|CAMINHO_TROCAR_SENHA|['"]\/auth\/senha\/trocar['"])[^)]*\)/g)) {
+        if (/['"]\/auth\/login['"]/.test(m[1]!) && /user_id/.test(m[0])) continue;
+        expect(m[0], `${p}: chamada direta de ${m[1]} sem o modo cookie`).toMatch(/sessaoWeb:\s*true/);
       }
     }
   });
