@@ -316,6 +316,9 @@ describe('editor da rota', () => {
     expect(windowIssues(draft)).toEqual([]);
     const bad = draft.map((s, i) => (i === 2 ? { ...s, window_start: '08:10', window_end: '08:05' } : s));
     expect(windowIssues(bad)).toEqual(['Parada 3: o fim da janela precisa ser depois do início.']);
+    expect(windowIssues(draft.map((s) => ({ ...s, window_start: '' })))).toEqual([
+      `Paradas ${draft.map((_, i) => i + 1).join(', ')}: horário inválido (use HH:MM).`,
+    ]);
     const overlap = draft.map((s, i) => (i === 2 ? { ...s, window_start: '09:00' } : s));
     expect(windowIssues(overlap)[0]).toMatch(/Parada 3 começa antes/);
     expect(windowIssues(draft.map((s, i) => (i === 1 ? { ...s, window_start: '' } : s)))[0]).toMatch(/inválido/);

@@ -3,8 +3,9 @@
 import 'leaflet/dist/leaflet.css';
 import { svgDaCasa } from '@macuxi/ui/web';
 import L from 'leaflet';
-import { useEffect, useMemo, useRef } from 'react';
-import { AttributionControl, CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AttributionControl, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import type { GeoPoint } from '../../../domain';
 import { CENTRO_PADRAO } from '../../lib/endereco';
 import { boundsPoints, corResolvida, type MapRoute, type MapStop, STATUS_FILL, STATUS_LABEL, idleLabel, dayLabel, TRACEJADO } from '../../lib/routes';
@@ -47,13 +48,13 @@ function stopIcon(seq: number, status: MapStop['status'], color: string, dimmed:
 }
 
 /** Casa em quadrado grafite com borda branca (`.fv-start`, o mesmo marcador da legenda e do cartão da base). */
-const baseIcon = (color: string | null): L.DivIcon =>
+const baseIcon = (color: string | null, sobreParada: boolean): L.DivIcon =>
   L.divIcon({
     className: 'fv-stop-icon',
     html: `<span class="fv-start"${color ? ` style="background:${color}"` : ''}>${svgDaCasa(18)}</span>`,
     iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -17],
+    iconAnchor: sobreParada ? [-14, 17] : [17, 17],
+    popupAnchor: sobreParada ? [31, -17] : [0, -17],
   });
 
 function StopPopup({ stop, route, sellerName }: { stop: MapStop; route: MapRoute; sellerName: string }) {
@@ -119,11 +120,20 @@ export default function RouteMap({ bases, routes, sellerNames, dense, focusKey, 
     const focus = focusKey ? routes.find((r) => r.key === focusKey) : undefined;
     return `${focusKey ?? ''}:${focus?.stops.length ?? 0}#${routes.map((r) => r.key).join(',')}`;
   }, [routes, focusKey]);
+  const baseComParada = useMemo(() => {
+    const pontos = new Set<string>();
+    if (bases.length) {
+      for (const rota of routes) {
+        for (const parada of rota.stops) pontos.add(`${parada.lat},${parada.lng}`);
+      }
+    }
+    return new Set(bases.filter(({ point }) => pontos.has(`${point.lat},${point.lng}`)).map((b) => b.sellerId));
+  }, [routes, bases]);
   const primeira = bases.find((b) => b.point.lat !== null && b.point.lng !== null)?.point;
   const center: [number, number] = primeira ? [primeira.lat!, primeira.lng!] : CENTRO_PADRAO;
 
   return (
-    <MapContainer center={center} zoom={11} scrollWheelZoom className="fv-map h-full w-full" preferCanvas={false} attributionControl={false}>
+    <MapContainer center={center} zoom={11} scrollWheelZoom className="fv-map h-full w-full" preferCanvas attributionControl={false}>
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap" maxZoom={19} />
       <AttributionControl prefix={false} position="bottomright" />
       <ResizeWatcher />
@@ -148,7 +158,7 @@ export default function RouteMap({ bases, routes, sellerNames, dense, focusKey, 
 
       {bases.map((b) =>
         b.point.lat !== null && b.point.lng !== null ? (
-          <Marker key={b.sellerId} position={[b.point.lat, b.point.lng]} icon={baseIcon(b.color)} zIndexOffset={1000}>
+          <Marker key={b.sellerId} position={[b.point.lat, b.point.lng]} icon={baseIcon(b.color, baseComParada.has(b.sellerId))} zIndexOffset={1000}>
             <Popup>
               <div className="flex flex-col gap-0.5 text-[13px]">
                 <strong>{b.titulo}</strong>
@@ -160,6 +170,35 @@ export default function RouteMap({ bases, routes, sellerNames, dense, focusKey, 
       )}
     </MapContainer>
   );
+}
+
+/** No mês, o Leaflet desenha os pontos no canvas comum. Só a parada aberta monta o conteúdo do balão. */
+function PontosDensos({ route, sellerName, dimmed }: { route: MapRoute; sellerName: string; dimmed: boolean }) {
+  const map = useMap();
+  const [aberto, setAberto] = useState<{ stop: MapStop; alvo: HTMLDivElement } | null>(null);
+  useEffect(() => {
+    const grupo = L.layerGroup().addTo(map);
+    for (const stop of route.stops) {
+      const cor = stop.status === 'done' ? STATUS_FILL.done : stop.status === 'in_progress' ? STATUS_FILL.in_progress : route.color;
+      const ponto = L.circleMarker([stop.lat, stop.lng], {
+        radius: 5,
+        color: '#ffffff',
+        weight: 1.5,
+        fillColor: corResolvida(cor),
+        fillOpacity: dimmed ? 0.3 : 0.9,
+        opacity: dimmed ? 0.4 : 1,
+      }).addTo(grupo);
+      ponto.bindPopup(() => {
+        const alvo = document.createElement('div');
+        setAberto({ stop, alvo });
+        return alvo;
+      }).on('popupclose', () => setAberto(null));
+    }
+    return () => {
+      grupo.remove();
+    };
+  }, [map, route.stops, route.color, dimmed]);
+  return aberto ? createPortal(<StopPopup stop={aberto.stop} route={route} sellerName={sellerName} />, aberto.alvo) : null;
 }
 
 function FeatureRoute({
@@ -203,31 +242,16 @@ function FeatureRoute({
           </Popup>
         </Polyline>
       )}
-      {route.stops.map((s, i) =>
-        small ? (
-          <CircleMarker
-            key={s.id}
-            center={[s.lat, s.lng]}
-            radius={5}
-            pathOptions={{
-              color: '#ffffff',
-              weight: 1.5,
-              fillColor: corResolvida(s.status === 'done' ? STATUS_FILL.done : s.status === 'in_progress' ? STATUS_FILL.in_progress : route.color),
-              fillOpacity: dimmed ? 0.3 : 0.9,
-              opacity: dimmed ? 0.4 : 1,
-            }}
-          >
-            <Popup>
-              <StopPopup stop={s} route={route} sellerName={sellerName} />
-            </Popup>
-          </CircleMarker>
-        ) : (
+      {small ? (
+        <PontosDensos route={route} sellerName={sellerName} dimmed={dimmed} />
+      ) : (
+        route.stops.map((s, i) => (
           <Marker key={s.id} position={[s.lat, s.lng]} icon={icons[i]!} zIndexOffset={highlight ? 500 : 0} title={`${s.seq}. ${s.customer.trade_name}`}>
             <Popup>
               <StopPopup stop={s} route={route} sellerName={sellerName} />
             </Popup>
           </Marker>
-        ),
+        ))
       )}
     </>
   );

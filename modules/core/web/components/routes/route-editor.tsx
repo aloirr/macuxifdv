@@ -294,13 +294,12 @@ export function RouteEditor({ sellerId, sellerName, date, route, start, canEdit,
 
       {canEdit && issues.length > 0 && (
         <Notice tone="warning">
-          {issues.slice(0, 3).join(' ')}
-          {issues.length > 3 && ` (+${issues.length - 3})`} Use “Refazer horários” para acertar.
+          {issues.join(' ')} Use “Refazer horários” para acertar.
         </Notice>
       )}
 
       {canEdit && (
-        <div className="sticky bottom-0 -mx-4 flex flex-wrap gap-2 border-t border-line bg-surface px-4 pt-3 pb-1">
+        <div className="-mx-4 flex flex-wrap gap-2 border-t border-line bg-surface px-4 pt-3 pb-1">
           <Button variant="primary" disabled={!dirty || save.isPending || issues.some((x) => x.includes('inválido'))} onClick={() => (previa ? previa.onApply(draft) : save.mutate(draft))} data-testid="rota.salvar">
             {previa ? 'Aplicar' : save.isPending ? 'Salvando…' : route?.stops.length ? 'Salvar' : 'Criar rota'}
           </Button>

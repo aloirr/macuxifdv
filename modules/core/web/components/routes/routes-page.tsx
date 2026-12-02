@@ -2,26 +2,26 @@
 
 import dynamic from 'next/dynamic';
 import { usePode } from '@macuxi/platform-sdk/react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type { CSSProperties } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RouteDay, Seller } from '../../../contracts';
 import { resumoDaBase, ROTULO_TIPO_BASE } from '../../../domain';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { formatInt, IconCasa, IconChevronRight, IconPlus, Badge, Button, cx, ErrorBlock, FilterBar, KpiCard, KpiGrid, LoadingBlock, PageHeader, SelectField, SkeletonCards, useToast } from '@macuxi/ui/web';
+import { formatInt, IconCasa, Button, Dialog, RodapeCadastro, cx, ErrorBlock, FilterBar, KpiCard, KpiGrid, LoadingBlock, PageHeader, SelectField, SkeletonCards, useToast } from '@macuxi/ui/web';
 import { useMe, useRoutes, useSellersDeRota, useTeamsDeRota } from '../../lib/queries';
 import { diaDaPreviaParaRouteDay, pontoDaBase } from '../../lib/rotas-api';
 import { corpoDoLote, diaComRascunho, totaisDaPreviaAberta } from '../../lib/rotas-criar';
 import { usePrevia, useSalvarLote } from '../../lib/rotas-criar-api';
 import {
   buildMapRoutes,
+  draftFromRoute,
   type CalendarioDaTela,
   colorByFor,
   dayShortLabel,
   diaTracejado,
   diasDoCalendario,
   diasDaLegendaDoMapa,
-  formatKm,
+  isBusinessDay,
   isDense,
   isIsoDate,
   type MapStop,
@@ -43,11 +43,13 @@ import {
   WEEKDAY_COLORS,
   WEEKDAY_SHORT,
 } from '../../lib/routes';
+import { CopyDayDialog } from './copy-day-dialog';
 import { BaseDialog } from './base-dialog';
 import { ClientesForaLimite, ClientesForaSemCoordenada } from './clientes-fora-dialog';
 import { CriarRotaDialog, type PreviaCriada } from './criar-rota-dialog';
 import { PeriodNav, Segmented } from './periodo-controles';
 import { PreviaPanel } from './previa-panel';
+import { ListaDeRotas, type LinhaDeRota } from './routes-lista-erp';
 import { RouteEditor } from './route-editor';
 import type { BaseNoMapa } from './route-map';
 
@@ -55,15 +57,6 @@ const RouteMap = dynamic(() => import('./route-map'), {
   ssr: false,
   loading: () => <div className="flex h-full items-center justify-center bg-neutral-soft text-[13px] text-ink-2">Carregando mapa…</div>,
 });
-
-interface ListRow {
-  key: string;
-  sellerId: string;
-  date: string;
-  route: RouteDay | null;
-  /** dia da semana útil que é feriado e não tem rota (RN-CORE-76, D3) */
-  holiday?: boolean;
-}
 
 /** A prévia aberta (T-0191): a resposta do servidor, os dias já com as edições do editor e um id por dia para o lote ser idempotente. */
 interface PreviaAberta extends PreviaCriada {
@@ -104,8 +97,6 @@ function StatusLegend({ comBase }: { comBase: boolean }) {
 
 export function RoutesPage() {
   const params = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
   const toast = useToast();
   const me = useMe();
   const teams = useTeamsDeRota();
@@ -125,11 +116,18 @@ export function RoutesPage() {
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draftStops, setDraftStops] = useState<MapStop[] | null>(null);
+  const [mapaDaLinha, setMapaDaLinha] = useState<string | null>(null);
   const [linesOverride, setLinesOverride] = useState<boolean | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
 
   // criar rota por proximidade (T-0191)
-  const [criarOpen, setCriarOpen] = useState(false);
+  const [criarInicial, setCriarInicial] = useState<{ sellerId: string; mode: PeriodMode; anchor: string } | null>(null);
+  const [copiarDia, setCopiarDia] = useState<LinhaDeRota | null>(null);
+  const [mostrarMapa, setMostrarMapa] = useState(false);
+  const gatilho = useRef<HTMLElement | null>(null);
+  const guardarFoco = () => { gatilho.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
+  const devolverFoco = () => requestAnimationFrame(() => gatilho.current?.focus({ preventScroll: true }));
+
   const [previa, setPrevia] = useState<PreviaAberta | null>(null);
   const [baseOpen, setBaseOpen] = useState(false);
   const [foraAberto, setForaAberto] = useState<'sem_coordenada' | 'limite' | null>(null);
@@ -138,15 +136,10 @@ export function RoutesPage() {
   const refazer = usePrevia();
   const salvarLote = useSalvarLote();
 
-  /** última query pedida: dois filtros seguidos não podem se sobrescrever antes de a URL atualizar */
-  const latestQs = useRef(params.toString());
-  useEffect(() => {
-    latestQs.current = params.toString();
-  }, [params]);
-
   const set = (patch: Record<string, string | null>) => {
     if (!confirmLeave()) return;
-    const next = new URLSearchParams(latestQs.current);
+    const url = new URL(window.location.href);
+    const next = url.searchParams;
     for (const [k, v] of Object.entries(patch)) {
       if (v === null || v === '') next.delete(k);
       else next.set(k, v);
@@ -155,9 +148,15 @@ export function RoutesPage() {
     setEditingKey(null);
     setHighlightKey(null);
     setLinesOverride(null);
-    const qs = next.toString();
-    latestQs.current = qs;
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    setMapaDaLinha(null);
+    // São filtros locais lidos por useSearchParams. O Next sincroniza a History API sem buscar a página no servidor.
+    window.history.replaceState(null, '', url);
+  };
+
+  const moverPeriodo = (direcao: 1 | -1) => {
+    const atual = new URLSearchParams(window.location.search);
+    const data = atual.get('date');
+    set({ date: shiftAnchor(parseMode(atual.get('period')), isIsoDate(data) ? data : today, direcao, calendario) });
   };
 
   /* o calendário do tenant vem na resposta da lista; o período da lista, do diálogo e o rótulo usam o mesmo (o do tenant, ou o padrão até a 1ª resposta) */
@@ -186,10 +185,10 @@ export function RoutesPage() {
   const kpis = useMemo(() => routeKpis(routes), [routes]);
 
   /* linhas da lista: com um vendedor, todos os dias da semana útil do tenant (feriado marcado); no dia, os vendedores sem rota */
-  const rows: ListRow[] = useMemo(() => {
+  const rows: LinhaDeRota[] = useMemo(() => {
     if (!range.from) return [];
     const byKey = new Map(routes.map((r) => [routeKey(r.seller_id, r.date), r]));
-    const out: ListRow[] = [];
+    const out: LinhaDeRota[] = [];
     if (previa) {
       for (const r of routes) out.push({ key: routeKey(r.seller_id, r.date), sellerId: r.seller_id, date: r.date, route: r });
     } else if (single) {
@@ -260,17 +259,21 @@ export function RoutesPage() {
   }, [editingKey, editingRow, q.data, previa]);
 
   const openEditor = (key: string) => {
+    guardarFoco();
     if (key !== editingKey && !confirmLeave()) return;
     dirtyRef.current = key === editingKey ? dirtyRef.current : false;
     setEditingKey(key);
     setHighlightKey(key);
-    if (typeof window !== 'undefined' && window.innerWidth < 1280) setTimeout(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+
   };
   const closeEditor = () => {
     if (!confirmLeave()) return;
     dirtyRef.current = false;
     setEditingKey(null);
+    devolverFoco();
   };
+  const nomesDeEquipe = new Map(teams.data?.map((t) => [t.id, t.name]));
+  const equipesPorVendedor = Object.fromEntries(sellerList.map((v) => [v.id, nomesDeEquipe.get(v.team_id) ?? '—']));
   const highlightDay = (key: string | null) => {
     if (editingKey && editingKey !== key) {
       if (!confirmLeave()) return;
@@ -288,7 +291,7 @@ export function RoutesPage() {
     const dias = p.resposta.dias.map((d) => diaDaPreviaParaRouteDay(d, p.pedido.usuario_id, today));
     setPrevia({ ...p, dias, ids: Object.fromEntries(p.resposta.dias.map((d) => [d.data, crypto.randomUUID()])), editado: false });
     setErroSalvar(null);
-    setCriarOpen(false);
+    setCriarInicial(null);
   };
   const descartarPrevia = () => {
     if (previa?.editado && !window.confirm('Descartar a prévia? As alterações nos dias serão perdidas.')) return;
@@ -338,10 +341,13 @@ export function RoutesPage() {
     setEditingKey(null);
   };
 
+  const rotaSelecionada = mapaDaLinha ? rows.find((r) => r.key === mapaDaLinha)?.route : null;
+  const semPontosNoMapa = rotaSelecionada && !rotaSelecionada.stops.some(({ customer }) => Number.isFinite(customer.lat) && Number.isFinite(customer.lng));
   const legendSellers = useMemo(() => {
+    if (rotaSelecionada) return sellerList.filter((s) => s.id === rotaSelecionada.seller_id);
     const ids = new Set(routes.map((r) => r.seller_id));
     return sellerList.filter((s) => ids.has(s.id));
-  }, [routes, sellerList]);
+  }, [routes, sellerList, rotaSelecionada]);
   const singleDays = !previa && single && mode !== 'day' ? rows.filter((r) => r.route && r.route.stops.length) : [];
   const diasDaLegenda = useMemo(() => [...new Set(routes.filter((r) => r.stops.length > 0).map((r) => weekday(r.date)))].sort((a, b) => a - b), [routes]);
   const diasDaLegendaMapa = useMemo(() => diasDaLegendaDoMapa(routes, range, calendario), [routes, range, calendario]);
@@ -352,30 +358,15 @@ export function RoutesPage() {
   const temRota = routes.some((r) => r.stops.length > 0);
   return (
     <>
-      <PageHeader
-        title="Rotas"
-        actions={
-          <>
-            <Button onClick={() => void q.refetch()} disabled={q.isFetching} aria-label="Atualizar as rotas" data-testid="rotas.atualizar">
-              Atualizar
-            </Button>
-            {canEdit && !previa && (
-              <Button variant="primary" onClick={() => setCriarOpen(true)} data-testid="rotas.criar">
-                <IconPlus size={16} />
-                Criar rota
-              </Button>
-            )}
-          </>
-        }
-      />
+      <PageHeader title="Roteirização" />
 
       <fieldset disabled={!!previa} className="m-0 min-w-0 border-0 p-0">
         <FilterBar>
           <Segmented value={mode} onChange={(m) => set({ period: m === 'day' ? null : m })} />
           <PeriodNav
             label={periodLabel(mode, anchor, calendario)}
-            onPrev={() => set({ date: shiftAnchor(mode, anchor, -1, calendario) })}
-            onNext={() => set({ date: shiftAnchor(mode, anchor, 1, calendario) })}
+            onPrev={() => moverPeriodo(-1)}
+            onNext={() => moverPeriodo(1)}
             onToday={() => set({ date: null })}
             isToday={periodContains(mode, anchor, today, calendario) && (mode !== 'day' || anchor === today)}
           />
@@ -406,9 +397,13 @@ export function RoutesPage() {
         </FilterBar>
       </fieldset>
 
+      {!previa && <div role="group" aria-label="Visualização de rotas" className="flex gap-2">
+        <Button size="sm" className="min-h-11" aria-pressed={!mostrarMapa} variant={mostrarMapa ? 'secondary' : 'primary'} onClick={() => setMostrarMapa(false)}>Lista</Button>
+        <Button size="sm" className="min-h-11" aria-pressed={mostrarMapa} variant={mostrarMapa ? 'primary' : 'secondary'} onClick={() => { setMapaDaLinha(null); setMostrarMapa(true); }}>Mapa</Button>
+      </div>}
       {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
 
-      {previa ? null : !q.data ? (
+      {previa || !mostrarMapa || mapaDaLinha ? null : !q.data ? (
         q.isPending ? <SkeletonCards n={6} /> : null
       ) : (
         temRota && (
@@ -423,9 +418,12 @@ export function RoutesPage() {
         )
       )}
 
-      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className={cx("grid min-w-0 grid-cols-1 gap-3", previa && "lg:grid-cols-[minmax(240px,0.65fr)_minmax(0,1.35fr)]")}>
         {/* mapa */}
-        <section aria-label="Mapa das rotas" className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-line bg-surface p-3 xl:h-[calc(100dvh-190px)] xl:min-h-[520px]">
+        {!previa && mostrarMapa && semPontosNoMapa ? <section role="status" className="rounded-xl border border-line bg-surface p-4">
+          <h2 className="text-[17px] font-bold">Distância indisponível</h2>
+          <p className="text-ink-2">Nenhuma das {rotaSelecionada.stops.length} visitas tem localização disponível para o mapa.</p>
+        </section> : (previa || mostrarMapa) && <section aria-label="Mapa das rotas" className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-line bg-surface self-start p-3">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
             {previa ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-semibold text-ink-3" aria-label="Cor por dia da semana" data-testid="previa.legenda">
@@ -441,7 +439,7 @@ export function RoutesPage() {
                 {legendSellers.map((s) => (
                   <span key={s.id} className="flex items-center gap-1.5">
                     <span className="inline-block h-[4px] w-4 rounded" style={{ background: sellerColors[s.id] ?? OTHER_COLOR }} />
-                    {s.short_name}
+                    {s.name}
                   </span>
                 ))}
               </div>
@@ -493,18 +491,13 @@ export function RoutesPage() {
             </label>
           )}
 
-          <div className="relative isolate z-0 h-[360px] min-h-0 overflow-hidden rounded-xl border border-line-2 sm:h-[520px] xl:h-auto xl:flex-1" data-testid="route-map">
-            <RouteMap bases={baseMarkers} routes={mapRoutes} sellerNames={sellerNames} dense={dense} focusKey={effectiveHighlight} onSelectRoute={onMapSelect} />
+          <div className="relative isolate z-0 h-[148px] min-h-0 overflow-hidden rounded-xl border border-line-2 sm:h-[232px]" data-testid="route-map">
+            <RouteMap bases={mapaDaLinha && !previa ? baseMarkers.filter((b) => b.sellerId === rotaSelecionada?.seller_id) : baseMarkers} routes={mapaDaLinha && !previa ? mapRoutes.filter((r) => r.key === mapaDaLinha) : mapRoutes} sellerNames={sellerNames} dense={dense} focusKey={effectiveHighlight} onSelectRoute={onMapSelect} />
           </div>
-        </section>
+        </section>}
 
         {/* lista, prévia ou editor */}
-        <section
-          ref={editorRef}
-          aria-label={editingRow ? 'Editor da rota' : previa ? 'Prévia das rotas' : 'Rotas do período'}
-          className="flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-2xl border border-line bg-surface p-4 xl:h-[calc(100dvh-190px)] xl:min-h-[520px] xl:overflow-y-auto"
-        >
-          {editingRow ? (
+        {editingRow && <Dialog open title={canEdit ? 'Editar rota' : 'Consultar rota'} largura="janela-grande" onClose={closeEditor} footer={null}>
             <RouteEditor
               key={editingRow.key}
               sellerId={editingRow.sellerId}
@@ -520,7 +513,8 @@ export function RoutesPage() {
               onDirtyChange={onDirtyChange}
               previa={previa ? { onApply: (stops) => aplicarDia(editingRow.date, stops) } : undefined}
             />
-          ) : previa ? (
+        </Dialog>}
+        {previa ? <section ref={editorRef} aria-label="Prévia das rotas" className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface p-4 lg:max-h-[calc(100dvh-160px)]">
             <PreviaPanel
               base={previa.resposta.base}
               previa={previa.resposta}
@@ -535,23 +529,19 @@ export function RoutesPage() {
               onVerSemCoordenada={() => setForaAberto('sem_coordenada')}
               onVerForaLimite={() => setForaAberto('limite')}
             />
-          ) : (
-            <RouteList
-              rows={rows}
-              mode={mode}
-              single={single}
-              loading={q.isPending}
-              canEdit={canEdit}
-              highlightKey={highlightKey}
-              sellerNames={sellerFull}
-              colorOf={(r) => (colorBy === 'weekday' ? traceDoDia(r.date, 'vertical') : { background: sellerColors[r.sellerId] ?? OTHER_COLOR })}
-              onOpen={openEditor}
-            />
-          )}
-        </section>
+          </section> : <div hidden={mostrarMapa}>
+            <ListaDeRotas rows={rows} vendedores={sellerFull} equipes={equipesPorVendedor} base={startOf} carregando={q.isPending} podeEditar={canEdit}
+              podeCriarDia={(data) => data >= today && isBusinessDay(data, calendario)}
+              onEditar={openEditor} onCopiar={setCopiarDia} onSemana={(r) => set({ seller: r.sellerId, date: r.date, period: 'week' })} onCriar={(r) => { guardarFoco(); setCriarInicial({ sellerId: r.sellerId, mode: 'day', anchor: r.date }); }}
+              onMapa={(key) => { setHighlightKey(key); setMapaDaLinha(key); setMostrarMapa(true); }} />
+          </div>}
       </div>
 
-      {criarOpen && <CriarRotaDialog sellers={sellerList} calendario={calendario} inicial={{ sellerId, mode, anchor }} hoje={today} onClose={() => setCriarOpen(false)} onCriada={abrirPrevia} />}
+      {!previa && <RodapeCadastro testId="rotas.rodape" acoes={[{ id: 'atualizar', rotulo: 'Atualizar', desligada: q.isFetching, aoEscolher: () => void q.refetch(), testId: 'rotas.atualizar' }]}
+        novo={canEdit ? { testId: 'rotas.criar', aoClicar: () => { guardarFoco(); setCriarInicial({ sellerId, mode, anchor }); } } : undefined} />}
+      {copiarDia && canEdit && <CopyDayDialog sellerId={copiarDia.sellerId} sellerName={sellerFull[copiarDia.sellerId] ?? ''} date={copiarDia.date} today={today}
+        stops={draftFromRoute(copiarDia.route)} onClose={() => setCopiarDia(null)} />}
+      {criarInicial && <CriarRotaDialog sellers={sellerList} calendario={calendario} inicial={criarInicial} hoje={today} onClose={() => { setCriarInicial(null); devolverFoco(); }} onCriada={abrirPrevia} />}
       {baseOpen && previa && <BaseDialog usuarioId={previa.pedido.usuario_id} onClose={() => setBaseOpen(false)} onSalva={aposTrocarBase} />}
       {foraAberto === 'sem_coordenada' && previa && (
         <ClientesForaSemCoordenada
@@ -563,107 +553,6 @@ export function RoutesPage() {
         />
       )}
       {foraAberto === 'limite' && previa && <ClientesForaLimite itens={previa.resposta.fora_limite} onClose={() => setForaAberto(null)} />}
-    </>
-  );
-}
-
-function RouteList({
-  rows,
-  mode,
-  single,
-  loading,
-  canEdit,
-  highlightKey,
-  sellerNames,
-  colorOf,
-  onOpen,
-}: {
-  rows: ListRow[];
-  mode: PeriodMode;
-  single: boolean;
-  loading: boolean;
-  canEdit: boolean;
-  highlightKey: string | null;
-  sellerNames: Record<string, string>;
-  colorOf: (r: ListRow) => CSSProperties;
-  onOpen: (key: string) => void;
-}) {
-  const groupByDate = !single && mode !== 'day';
-  return (
-    <>
-      <h2 className="m-0 text-[17px] font-bold">Rotas do período</h2>
-      {loading && <LoadingBlock />}
-      {!loading && rows.length === 0 && <span className="text-[13px] text-ink-2">Nenhuma rota no período.</span>}
-      <ul className="m-0 flex list-none flex-col p-0" aria-label="Lista de rotas">
-        {rows.map((r, i) => {
-          const showHeader = groupByDate && (i === 0 || rows[i - 1]!.date !== r.date);
-          const stops = r.route?.stops ?? [];
-          const done = stops.filter((s) => s.status === 'done').length;
-          const inProg = stops.filter((s) => s.status === 'in_progress').length;
-          const pending = stops.length - done - inProg;
-          const empty = stops.length === 0;
-          const title = single ? dayShortLabel(r.date) : (sellerNames[r.sellerId] ?? '—');
-          const on = highlightKey === r.key;
-          return (
-            <li key={r.key}>
-              {showHeader && <div className="sticky top-[-16px] z-[1] -mx-1 bg-surface px-1 pt-3 pb-1 text-[12px] font-bold tracking-wide text-ink-2 uppercase">{dayShortLabel(r.date)}</div>}
-              {r.holiday ? (
-                <div className="flex min-h-[48px] items-center gap-2.5 border-b border-line-2 py-1.5 pl-1 text-ink-2" data-testid="route-feriado">
-                  <span className="inline-block h-6 w-1.5 shrink-0 rounded bg-line" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-[15px] font-semibold">{title}</span>
-                    <span className="text-[12px]">Feriado</span>
-                  </span>
-                </div>
-              ) : empty ? (
-                <div className="flex min-h-[48px] items-center justify-between gap-2 border-b border-line-2 py-1.5 pl-1">
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-block h-6 w-1.5 shrink-0 rounded bg-line" />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-[15px] font-semibold text-ink-2">{title}</span>
-                      <span className="text-[12px] text-ink-2">Sem rota</span>
-                    </span>
-                  </span>
-                  {canEdit ? (
-                    <Button size="sm" onClick={() => onOpen(r.key)} aria-label={`Criar rota: ${title}`}>
-                      <IconPlus size={14} />
-                      Criar rota
-                    </Button>
-                  ) : null}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onOpen(r.key)}
-                  aria-current={on ? 'true' : undefined}
-                  className={cx(
-                    'flex min-h-[52px] w-full items-center gap-2.5 border-b border-line-2 py-1.5 pr-1 pl-1 text-left hover:bg-ground',
-                    on && 'bg-accent-soft/60 hover:bg-accent-soft/60',
-                  )}
-                  data-testid="route-row"
-                >
-                  <span className="inline-block h-8 w-1.5 shrink-0 rounded" style={colorOf(r)} aria-hidden="true" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[15px] font-semibold">
-                      {title}
-                      {!single && mode === 'day' && <span className="font-normal text-ink-2"> · {r.route?.region}</span>}
-                    </span>
-                    <span className="text-[12px] text-ink-2 tabular-nums">
-                      {stops.length} visitas · {formatKm(r.route?.total_km ?? 0, 0)}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                    {done > 0 && <Badge tone="success">{done} feitas</Badge>}
-                    {inProg > 0 && <Badge tone="pending">{inProg} em atend.</Badge>}
-                    {pending > 0 && <Badge tone="neutral">{pending} pend.</Badge>}
-                  </span>
-                  <IconChevronRight size={15} className="shrink-0 text-ink-2" />
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
     </>
   );
 }
