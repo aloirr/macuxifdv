@@ -9,6 +9,7 @@
  * Genérico no tipo do componente (`C`): React (web) e React Native (app) usam o mesmo registro;
  * aqui não há React — os testes rodam em Node.
  */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import { ordenarPorDependencia, problemasDasConsultas, type Manifesto } from './manifesto';
 import type { AppId, ModuloId, Perfil } from './nomes';
 import { criarPermissoes, type Permissoes } from './permissoes';
@@ -47,8 +48,8 @@ export function linkInternoNavegavel(link: string | null | undefined, telaExiste
 
 /**
  * Grupos do menu do BKO (ADR 0050, revista pela ADR 0060; spec docs/design/menu-parametros/spec.md §2). O menu mostra
- * os grupos e os itens em ordem alfabética pelo rótulo (pt-BR, sem diferenciar acento e caixa), com o bloco de
- * administração (Empresa, Parâmetros e Acesso, T-0214) fixo no fim, nesta ordem (`GRUPOS_FIXOS_NO_FIM`, D1).
+ * os grupos e os itens em ordem alfabética pelo rótulo (pt-BR, sem diferenciar acento e caixa), com só o Início fixo
+ * no topo (`GRUPO_MENU_NO_TOPO`; T-0223, "Coloque em ordem alfabetica sempre", 30/11).
  */
 export const GRUPOS_MENU = [
   'acesso',
@@ -89,12 +90,13 @@ export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
 };
 
 /**
- * ADR 0060 (D1), revista pela T-0214: grupos fora da ordem alfabética, no fim do menu, nesta ordem. O bloco de
+ * @deprecated Compatibilidade com os shells anteriores à T-0223. ADR 0060 (D1), revista pela T-0214: grupos fora da ordem alfabética, no fim do menu, nesta ordem. O bloco de
  * administração é Empresa, Parâmetros e Acesso; 'sistema' (deprecado) fica depois dele enquanto existir.
  */
 export const GRUPOS_FIXOS_NO_FIM: readonly string[] = ['empresa', 'parametros', 'acesso', 'sistema'];
 
 /**
+ * @deprecated Para novos menus, use compararGrupoMenuAlfabetico.
  * Comparador dos grupos do menu do BKO (ADR 0060): alfabético pelo título (`compararRotuloMenu`), com os
  * `GRUPOS_FIXOS_NO_FIM` depois de todos. Aceita grupos do shell fora do SDK (ex.: "Mais").
  */
@@ -102,6 +104,20 @@ export function compararGrupoMenu(a: { id: string; titulo: string }, b: { id: st
   const fa = GRUPOS_FIXOS_NO_FIM.indexOf(a.id);
   const fb = GRUPOS_FIXOS_NO_FIM.indexOf(b.id);
   if (fa !== fb) return fa === -1 ? -1 : fb === -1 ? 1 : fa - fb;
+  return a.titulo.localeCompare(b.titulo, 'pt-BR', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+}
+
+/** T-0223: único grupo fora da ordem alfabética, sempre no topo do menu (o Início do shell). */
+export const GRUPO_MENU_NO_TOPO = 'inicio';
+
+/**
+ * Comparador dos grupos do menu do BKO (T-0223): alfabético pelo título (`compararRotuloMenu`, pt-BR), com só o
+ * `GRUPO_MENU_NO_TOPO` antes de todos. Aceita grupos do shell fora do SDK (ex.: "Mais").
+ */
+export function compararGrupoMenuAlfabetico(a: { id: string; titulo: string }, b: { id: string; titulo: string }): number {
+  const ta = a.id === GRUPO_MENU_NO_TOPO;
+  const tb = b.id === GRUPO_MENU_NO_TOPO;
+  if (ta !== tb) return ta ? -1 : 1;
   return compararRotuloMenu(a.titulo, b.titulo) || a.id.localeCompare(b.id);
 }
 
@@ -628,8 +644,8 @@ export interface VisaoShell<C> {
   perfil: Perfil | null;
   modulosAtivos: readonly ModuloId[];
   /**
-   * Itens de menu/aba, em ordem. Web (ADRs 0050 e 0060): grupos pelo `compararGrupoMenu` (alfabético, Empresa,
-   * Parâmetros e Acesso no fim) e itens pelo rótulo (pt-BR, sem acento e caixa), desempate por módulo e id; `ordem` não conta; inclui
+   * Itens de menu/aba, em ordem. Web (ADRs 0050 e 0060): grupos pelo `compararGrupoMenuAlfabetico` (alfabético, só o
+   * Início no topo) e itens pelo rótulo (pt-BR, sem acento e caixa), desempate por módulo e id; `ordem` não conta; inclui
    * os itens `bloqueado` dos módulos de vitrine não contratados. Página que virou painel de Parâmetros não entra. App:
    * grupo (posição em `GRUPOS_MENU`), `ordem`, ordem de dependência do módulo, id.
    */
@@ -657,8 +673,8 @@ export interface VisaoShell<C> {
   pendenciasParaAtualizar(ctx: Omit<ContextoPendenciasParaAtualizar, 'app'>): Promise<PendenciaParaAtualizarVisivel[]>;
 }
 
-/** Comparador dos rótulos do menu do BKO (pt-BR, sem diferenciar maiúsculas nem acentos; ADR 0050). */
-export const compararRotuloMenu = (a: string, b: string): number => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
+/** Comparador dos rótulos do menu do BKO (ADR 0050): delega à comparação única do pt-BR (`compararPtBr`, T-0223). */
+export const compararRotuloMenu = (a: string, b: string): number => compararPtBr(a, b);
 
 function montarVisao<C>(
   app: AppShell,
@@ -749,7 +765,7 @@ function montarVisao<C>(
   navegacao.sort(
     app === 'web'
       ? (a, b) =>
-          compararGrupoMenu({ id: a.grupoMenu, titulo: a.rotuloGrupo }, { id: b.grupoMenu, titulo: b.rotuloGrupo }) ||
+          compararGrupoMenuAlfabetico({ id: a.grupoMenu, titulo: a.rotuloGrupo }, { id: b.grupoMenu, titulo: b.rotuloGrupo }) ||
           compararRotuloMenu(a.rotulo, b.rotulo) ||
           a.modulo.localeCompare(b.modulo) ||
           a.id.localeCompare(b.id)

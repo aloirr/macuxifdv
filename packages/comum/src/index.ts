@@ -12,3 +12,4 @@ export * from './dado-pessoal';
 export * from './endereco';
 export * from './numeros';
 export * from './fonte';
+export * from './ordem';
