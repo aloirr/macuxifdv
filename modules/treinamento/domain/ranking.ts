@@ -6,6 +6,7 @@
  * (RN-TRE-03); 3) mais trilhas concluídas no período; 4) nome; 5) id.
  */
 import { exigirDataCivil, localDate } from '@macuxi/comum';
+import { compararPtBr } from '@macuxi/comum/ordem';
 import { somarDiasCivis } from '@macuxi/comum/relogio';
 import { instanteMs } from './numeros';
 import { PARAMETROS_PADRAO } from './parametros';
@@ -80,7 +81,7 @@ export interface EntradaRanking {
   fuso?: string;
 }
 
-const compararTexto = (a: string, b: string): number => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0);
+const compararTexto = (a: string, b: string): number => compararPtBr(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 
 export function calcularRanking(e: EntradaRanking): LinhaRanking[] {
   const intervalo = intervaloDoPeriodo(e.periodo, e.data_ref);
