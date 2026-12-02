@@ -7,6 +7,7 @@ import { api, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, Notice, Panel } from '@macuxi/ui/web';
 import { ClienteFilialPutSchema, FiliaisListaSchema } from '../../../contracts';
 import { filialEfetiva, podeEditarFilialDoCliente, rotuloDaFilial } from '../../../domain';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 
 /**
  * Filial do cliente (RN-CORE-39; T-0149): "Filial: 0002 · Boa Vista/RR". Sem filial informada vale a padrão. O BKO só troca a filial
@@ -41,9 +42,10 @@ export function FilialCliente({ clienteId, filialId, externalId }: { clienteId: 
         {editavel ? (
           <>
             <select value={valor} onChange={(e) => setEscolhida(e.target.value)} data-testid="cliente360.filial.escolha" className="min-h-[40px] rounded border border-line px-2">
-              {lista
-                .filter((f) => f.ativo || f.id === atual.id)
-                .map((f) => (
+              {ordenarPorRotulo(
+                lista.filter((f) => f.ativo || f.id === atual.id),
+                rotuloDaFilial,
+              ).map((f) => (
                   <option key={f.id} value={f.id}>
                     {rotuloDaFilial(f)}
                   </option>

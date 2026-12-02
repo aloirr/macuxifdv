@@ -22,6 +22,7 @@ import {
   type CriarTarefaResposta,
   type TarefaListaQuery,
 } from '../../../contracts/tarefa';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export type Chamar = typeof api;
 
@@ -113,7 +114,7 @@ export function criarApiTarefas(chamar: Chamar = api) {
       HierarquiaEquipeSchema.parse(await chamar<unknown>('/core/equipe/hierarquia'))
         .membros.filter((m) => m.ativo && (m.perfil === 'vendedor' || m.perfil === 'promotor'))
         .map((m) => ({ id: m.id, nome: m.nome }))
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+        .sort((a, b) => compararPtBr(a.nome, b.nome)),
     equipes: async (): Promise<EquipeOpcao[]> => EquipeListaRespostaSchema.parse(await chamar<unknown>('/core/equipes')).itens,
     /** Questionários publicados (consulta `pesquisa.questionarios_para_tarefa@1` pela API do Core). Falha = sem a Pesquisa. */
     questionarios: async (): Promise<QuestionarioParaTarefa[]> =>

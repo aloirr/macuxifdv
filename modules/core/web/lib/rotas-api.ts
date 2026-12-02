@@ -5,6 +5,7 @@
  */
 import type { CarteiraDoUsuarioItem, CustomerSummary, BaseNoMapa, DiaDaPrevia, MembroHierarquia, PutRota, RotasLista, RouteDay, RouteStop, Seller, Team } from '../../contracts';
 import { routeDistanceKm, type GeoPoint } from '../../domain';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Sem base não há ponto de saída: o km conta a partir do 1º cliente (RN-CORE-75). */
 export const SEM_BASE: GeoPoint = { lat: null, lng: null };
@@ -134,7 +135,7 @@ function montarEquipes(membros: readonly MembroHierarquia[], perfis: readonly st
       wallet_size: 0,
     };
   });
-  return { ativos, sellers: sellers.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), teams: [...teams.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')) };
+  return { ativos, sellers: sellers.sort((a, b) => compararPtBr(a.name, b.name)), teams: [...teams.values()].sort((a, b) => compararPtBr(a.name, b.name)) };
 }
 
 /** Equipe do BKO para os filtros: vendedores/promotores ativos; "equipe" = o superior direto (supervisor). */

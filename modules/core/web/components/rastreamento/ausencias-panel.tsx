@@ -9,6 +9,7 @@ import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 import { dataCivilBr } from '../../lib/rastreamento';
 import { useSellersDeCampo } from '../../lib/queries';
 import { CHAVE_AUSENCIAS, criarApiRastreamento, type ApiRastreamento } from './api';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 
 const P = 'rastreamento.ausencias';
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,7 +67,7 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
           Usuário
           <select value={usuario} onChange={(e) => setUsuario(e.target.value)} className={`${CLASSE_CAMPO_BKO} min-w-[220px]`} data-testid={`${P}.usuario`}>
             <option value="">Escolha o usuário</option>
-            {(equipe.data ?? []).map((s) => (
+            {ordenarPorRotulo(equipe.data ?? [], (s) => s.name).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
