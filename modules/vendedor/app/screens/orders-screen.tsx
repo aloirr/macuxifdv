@@ -440,6 +440,7 @@ export default function OrdersScreen() {
                       valor={vendedorAtivo}
                       onChange={setVendedorId}
                       placeholder="Todos os vendedores"
+                      ordem="recebida"
                       rotuloFechar="Fechar a lista"
                     />
                   ) : null}

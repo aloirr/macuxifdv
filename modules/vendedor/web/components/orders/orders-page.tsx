@@ -44,14 +44,14 @@ export function OrdersPage() {
     const m = new Map<string, string>();
     for (const o of pedidos) m.set(o.seller_id, o.seller_name);
     if (filtros.seller_id && !m.has(filtros.seller_id)) m.set(filtros.seller_id, 'Vendedor selecionado');
-    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    return [...m.entries()];
   }, [pedidos, filtros.seller_id]);
   // filiais para o filtro: as dos pedidos carregados (T-0149; o nome vem do retrato do pedido)
   const filiais = useMemo(() => {
     const m = new Map<string, string>();
     for (const o of pedidos) if (o.branch_id) m.set(o.branch_id, o.branch_name ?? 'Filial');
     if (filtros.branch_id && !m.has(filtros.branch_id)) m.set(filtros.branch_id, 'Filial selecionada');
-    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    return [...m.entries()];
   }, [pedidos, filtros.branch_id]);
   const set = <K extends keyof FiltrosPedidos>(k: K, v: FiltrosPedidos[K]) => mudar({ [k]: v } as Partial<FiltrosPedidos>);
 

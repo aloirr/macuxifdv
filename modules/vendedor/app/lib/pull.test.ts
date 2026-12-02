@@ -5,6 +5,7 @@ import { prepararPedido, montarPedido, aceitosComoPedidos, pedidosNaFila, rascun
 import { rotuloDaAba } from './lista-pedidos';
 import {
   condicoesDoCliente,
+  condicaoPadraoDoPedido,
   detalheDoPedido,
   ESTOQUE_NAO_CONTROLADO,
   LINHAS_VAZIAS,
@@ -208,7 +209,7 @@ describe('telas sobre o pull (T-0029 §8)', () => {
     const cond = (n: number, d: string, padrao = false, ativo = true): CondicaoPagamentoSync => ({ ...base, id: U(700 + n), codigo: `C${n}`, descricao: d, ativo, padrao });
     const cc = (cli: number, n: number): ClienteCondicaoSync => ({ ...base, id: U(800 + cli * 10 + n), cliente_id: U(cli), condicao_pagamento_id: U(700 + n) });
     const l = linhas({ condicoes: [cond(1, 'À vista', true), cond(2, '28 dias'), cond(3, '30/60', false, false)], condicoesDoCliente: [cc(100, 1), cc(100, 2), cc(100, 3)] });
-    expect(condicoesDoCliente(l, U(100)).map((c) => c.descricao)).toEqual(['À vista', '28 dias']);
+    expect(condicoesDoCliente(l, U(100)).map((c) => c.descricao)).toEqual(['28 dias', 'À vista']);
     expect(condicoesDoCliente(l, U(101)).map((c) => c.descricao)).toEqual(['À vista']);
   });
 
@@ -317,5 +318,19 @@ describe('RN-VEN-45 (T-0188): o detalhe do pull traz o % do prazo gravado', () =
     const l = linhas({ pedidos: [pedido({ id: U(33), ...grav } as Partial<PedidoSync> & { id: string }), pedido({ id: U(34), prazo_percentual_ajuste: 3 } as Partial<PedidoSync> & { id: string })], itens: [item(1, U(33), 1, 1, 100), item(2, U(34), 1, 1, 100)] });
     expect(detalheDoPedido(l, U(33), 'vendedor', {})!).not.toHaveProperty('prazo_percentual_ajuste');
     expect(detalheDoPedido(l, U(34), 'vendedor', {})!).not.toHaveProperty('prazo_percentual_ajuste');
+  });
+});
+
+describe('T-0223 RN-VEN-14: o pedido nasce com a condição padrão, não com a primeira da lista alfabética', () => {
+  const cond = (n: number, d: string, padrao = false): CondicaoPagamentoSync => ({ ...base, id: U(700 + n), codigo: `C${n}`, descricao: d, ativo: true, padrao });
+  const cc = (n: number): ClienteCondicaoSync => ({ ...base, id: U(800 + n), cliente_id: U(100), condicao_pagamento_id: U(700 + n) });
+  it('RN-VEN-14: com a padrão fora do topo alfabético, a lista segue alfabética e o pedido nasce com a padrão', () => {
+    const l = linhas({ condicoes: [cond(1, '14 dias'), cond(2, 'Zeta', true)], condicoesDoCliente: [cc(1), cc(2)] });
+    const lista = condicoesDoCliente(l, U(100));
+    expect(lista.map((c) => c.descricao)).toEqual(['14 dias', 'Zeta']);
+    expect(condicaoPadraoDoPedido(lista)!.descricao).toBe('Zeta');
+  });
+  it('RN-VEN-14: sem padrão marcada, a primeira', () => {
+    expect(condicaoPadraoDoPedido([{ padrao: false, id: 'a' }, { padrao: false, id: 'b' }])!.id).toBe('a');
   });
 });
