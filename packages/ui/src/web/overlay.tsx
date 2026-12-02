@@ -119,13 +119,14 @@ export function classesDoDialog(largura: LarguraDoDialog = 'padrao'): string {
 
 /**
  * Onde o cabeçalho está: `dialog` (Dialog; divisa só quando o corpo rola), `gaveta` (Drawer; divisa e fundo branco
- * sempre) ou `janela` (JanelaCadastro; branco no computador e Azul noite na tela cheia abaixo de 640 px, F13).
+ * sempre), `navegacao` (menu móvel; marca na faixa Azul noite) ou `janela` (JanelaCadastro; branco no computador e Azul noite na tela cheia abaixo de 640 px, F13).
  */
-export type VarianteDoCabecalho = 'dialog' | 'gaveta' | 'janela';
+export type VarianteDoCabecalho = 'dialog' | 'gaveta' | 'janela' | 'navegacao';
 
 const CAIXA_DO_CABECALHO: Record<VarianteDoCabecalho, string> = {
   dialog: 'px-5 pt-5 pb-3',
   gaveta: 'border-b border-line bg-surface px-5 py-4',
+  navegacao: 'h-16 bg-faixa pr-2.5 pl-4 text-white',
   janela: 'bg-surface px-6 pt-5 pb-3 max-sm:bg-faixa max-sm:px-4 max-sm:pt-4 max-sm:pb-3.5 max-sm:text-white',
 };
 
@@ -141,6 +142,7 @@ export function CabecalhoDoDialog({
   rola,
   fechar,
   variante = 'dialog',
+  marca,
 }: {
   id: string;
   title: ReactNode;
@@ -148,6 +150,7 @@ export function CabecalhoDoDialog({
   rola: boolean;
   fechar?: { aoFechar: () => void; rotulo?: string };
   variante?: VarianteDoCabecalho;
+  marca?: ReactNode;
 }) {
   const divisa = variante === 'dialog' && rola ? 'border-b border-line' : '';
   const caixa = cx(CAIXA_DO_CABECALHO[variante], divisa);
@@ -160,7 +163,7 @@ export function CabecalhoDoDialog({
     );
   }
   const h2 = (
-    <h2 id={id} className="m-0 text-[20px] font-bold">
+    <h2 id={id} className={variante === 'navegacao' ? 'sr-only' : 'm-0 text-[20px] font-bold'}>
       {title}
     </h2>
   );
@@ -175,11 +178,11 @@ export function CabecalhoDoDialog({
   const titulo = (
     <div className="flex min-w-0 flex-col gap-0.5">
       {h2}
-      {sub}
+      {variante === 'navegacao' ? marca : sub}
     </div>
   );
   return (
-    <div className={cx('flex shrink-0 items-start justify-between gap-3', caixa)}>
+    <div className={cx('flex shrink-0 justify-between gap-3', variante === 'navegacao' ? 'items-center' : 'items-start', caixa)}>
       {titulo}
       <button
         type="button"
@@ -188,7 +191,10 @@ export function CabecalhoDoDialog({
         onClick={fechar.aoFechar}
         aria-label={fechar.rotulo ?? 'Fechar'}
         className={cx(
-          `flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-field bg-surface text-ink hover:bg-ground ${FOCO_VISIVEL} max-sm:h-11 max-sm:w-11`,
+          'flex shrink-0 items-center justify-center rounded-[10px] border',
+          variante === 'navegacao'
+            ? 'h-11 w-11 border-faixa-texto bg-transparent text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light'
+            : `h-10 w-10 border-field bg-surface text-ink hover:bg-ground ${FOCO_VISIVEL} max-sm:h-11 max-sm:w-11`,
           janela && 'max-sm:border-faixa-texto max-sm:bg-transparent max-sm:text-white max-sm:hover:bg-white/10 max-sm:focus-visible:outline-accent-light',
         )}
       >
@@ -382,6 +388,7 @@ export function ConfirmarPerigo({
 export function Drawer({
   open,
   title,
+  navegacao,
   subtitle,
   children,
   onClose,
@@ -390,6 +397,8 @@ export function Drawer({
 }: {
   open: boolean;
   title: ReactNode;
+  /** Menu móvel à esquerda. A marca ocupa a faixa superior, e o título nomeia a janela. */
+  navegacao?: { id: string; marca: ReactNode };
   subtitle?: ReactNode;
   children: ReactNode;
   onClose: () => void;
@@ -406,18 +415,19 @@ export function Drawer({
   }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-ink/35" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={cx('fixed inset-0 flex bg-ink/35', navegacao ? 'z-50 justify-start' : 'z-40 justify-end')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside
+        id={navegacao?.id}
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        className="flex h-full w-full max-w-[560px] flex-col overflow-hidden bg-ground shadow-2xl outline-none"
+        className={cx('flex h-full flex-col overflow-hidden shadow-2xl outline-none', navegacao ? 'w-[min(320px,calc(100%_-_56px))] bg-ink text-white motion-safe:transition-transform motion-safe:duration-[280ms] motion-safe:ease-out motion-safe:starting:-translate-x-full' : 'w-full max-w-[560px] bg-ground')}
         {...obrigatorio.props}
       >
-        <CabecalhoDoDialog id={id} title={title} subtitle={subtitle} rola={false} variante="gaveta" fechar={{ aoFechar: onClose, rotulo: 'Fechar painel' }} />
-        <div data-corpo className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
+        <CabecalhoDoDialog id={id} title={title} subtitle={subtitle} rola={false} variante={navegacao ? 'navegacao' : 'gaveta'} marca={navegacao?.marca} fechar={{ aoFechar: onClose, rotulo: navegacao ? 'Fechar menu' : 'Fechar painel' }} />
+        <div data-corpo className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]', !navegacao && 'px-5 pt-4')}>{children}</div>
         {(rodape || rodapeInicio) && (
           <div data-rodape data-barra-fixa className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {obrigatorio.visivel && <AvisoObrigatorio />}
