@@ -208,3 +208,9 @@ O dono do produto pode pôr, no lugar dos hosts antigos, uma página estática "
 - Favoritos e e-mails antigos com `bko.` e `config.` param de abrir só no passo (f) do corte.
 - O doc 04 ("Domínio e endereços") é reescrito pelo dono dele: `fdv.` para o web e `api.` para a API, os antigos até o corte, e sai a reserva do `app.`.
 - O kit-piloto e os exemplos do Hub não mudam. Só o guia em PDF sai com versão nova (texto do portal sem host).
+
+## Nota de revisão (2026-12-01, T-0226)
+O dono do produto pediu um endereço só (01/12/2026 ~07h50). O portal deixa de ter entrada e prefixo próprios: `/config/entrar` vai
+(308) para `/login`, `/config/*` vai para `/plataforma/*`, e os hosts `bko.` e `config.` vão (308) para `fdv.` com o caminho traduzido.
+O §6 (CSP estrita, `noindex`, `no-store`, storage com prefixo) passa a valer em `/login` e `/plataforma/*`. A reescrita do host
+`config.` sai. Detalhes: Emenda 2 da [ADR 0031](0031-portal-so-email-e-senha.md) e [docs/desenho/login-unico.md](../desenho/login-unico.md).
