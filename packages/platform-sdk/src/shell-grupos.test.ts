@@ -6,10 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { defineModule } from './manifesto';
 import {
   compararGrupoMenu,
+  compararGrupoMenuAlfabetico,
+  GRUPOS_FIXOS_NO_FIM,
   compararRotuloMenu,
   criarShell,
   definirModuloShell,
   grupoDoMenu,
+  GRUPO_MENU_NO_TOPO,
   GRUPOS_MENU,
   ROTULO_GRUPO_MENU,
   ROTULO_SECAO_PARAMETROS,
@@ -52,25 +55,37 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
     ]);
   });
 
-  it('D1 (T-0214): alfabético com Empresa, Parâmetros e Acesso fixos no fim, nesta ordem, e Sistema depois (aceita "Mais")', () => {
-    const grupos = [...GRUPOS_MENU.map((id) => ({ id: id as string, titulo: ROTULO_GRUPO_MENU[id] })), { id: 'mais', titulo: 'Mais' }];
-    expect(grupos.sort(compararGrupoMenu).map((g) => g.titulo)).toEqual([
+  it('T-0223: totalmente alfabético, só o Início no topo (aceita o grupo "Mais" do shell)', () => {
+    const grupos = [
+      ...GRUPOS_MENU.map((id) => ({ id: id as string, titulo: ROTULO_GRUPO_MENU[id] })),
+      { id: 'mais', titulo: 'Mais' },
+      { id: GRUPO_MENU_NO_TOPO, titulo: 'Início' },
+    ];
+    expect(grupos.sort(compararGrupoMenuAlfabetico).map((g) => g.titulo)).toEqual([
+      'Início',
+      'Acesso',
       'Análise',
       'Cadastros',
       'Comercial',
       'Comunicação',
       'Conteúdo de campo',
+      'Empresa',
       'Mais',
       'Operação',
+      'Parâmetros',
       'Pesquisa',
       'Produtos',
+      'Sistema',
       'Trade',
       'Treinamento',
-      'Empresa',
-      'Parâmetros',
-      'Acesso',
-      'Sistema',
     ]);
+  });
+
+  it('mantém a divisa e a ordem pública dos shells anteriores à T-0223', () => {
+    expect(GRUPOS_FIXOS_NO_FIM).toEqual(['empresa', 'parametros', 'acesso', 'sistema']);
+    const grupos = [...GRUPOS_MENU.map((id) => ({ id, titulo: ROTULO_GRUPO_MENU[id] }))];
+    expect(grupos.sort(compararGrupoMenu).slice(-4).map((g) => g.id)).toEqual(GRUPOS_FIXOS_NO_FIM);
+    expect(compararGrupoMenu({ id: 'a', titulo: 'Grupo 10' }, { id: 'b', titulo: 'Grupo 2' })).toBeLessThan(0);
   });
 
   it('14 seções de Parâmetros: Carteira entra; Acesso vira Perfis de acesso e Integração vira De-para (T-0214)', () => {
@@ -162,15 +177,15 @@ describe('navegação do BKO em ordem alfabética (ADR 0050)', () => {
 
   it('grupos pelo rótulo e itens pelo rótulo (pt-BR, sem acento e caixa), ignorando `ordem`', () => {
     expect(web.navegacao.map((n) => `${n.rotuloGrupo}:${n.rotulo}`)).toEqual([
+      'Acesso:Usuários',
       'Análise:Indicadores',
       'Análise:metas',
       'Operação:Ácido',
       'Operação:Rotas',
-      'Acesso:Usuários',
     ]);
   });
 
-  it('T-0214: página com grupo empresa vai para o bloco de administração, antes de Acesso', () => {
+  it('T-0214/T-0223: página com grupo empresa vai para o grupo Empresa, na ordem alfabética dos grupos', () => {
     const empresa = definirModuloShell({
       manifesto: defineModule({ id: 'core', versao: '1.0.0', perfis: ['analista'], apps: { web: { menus: ['Dados cadastrais', 'Usuários', 'Rotas'] } } }),
       paginas: [
@@ -180,7 +195,7 @@ describe('navegação do BKO em ordem alfabética (ADR 0050)', () => {
       ],
     });
     const nav = criarShell('web', [empresa]).montar({ perfil: 'analista', modulosAtivos: ['core'] }).navegacao;
-    expect(nav.map((n) => `${n.rotuloGrupo}:${n.rotulo}`)).toEqual(['Operação:Rotas', 'Empresa:Dados cadastrais', 'Acesso:Usuários']);
+    expect(nav.map((n) => `${n.rotuloGrupo}:${n.rotulo}`)).toEqual(['Acesso:Usuários', 'Empresa:Dados cadastrais', 'Operação:Rotas']);
     expect(nav.find((n) => n.id === 'empresa-dados')).toMatchObject({ grupo: 'empresa', grupoMenu: 'empresa' });
   });
 

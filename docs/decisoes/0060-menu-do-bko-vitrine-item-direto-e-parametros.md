@@ -1,6 +1,6 @@
 # ADR 0060 — Menu do BKO: grupos de módulo sempre visíveis e desativados sem licença, item direto, Parâmetros fixo acima de Sistema
 
-- **Status**: proposta em 2026-11-15.
+- **Status**: proposta em 2026-11-15; **D1 (decisão 2, ordem) substituída** em 2026-11-30 pela decisão do Alexandre (T-0223, nota no fim).
 - **Data**: 2026-11-15
 - **Tarefa**: menu Parâmetros do BKO ([spec](../design/menu-parametros/spec.md), branch `nuvem/menu-parametros-designer-ux`, commit 3040e94; desenho para os donos em [docs/desenho/menu-parametros.md](../desenho/menu-parametros.md))
 - **Autor**: engenheiro-software
@@ -11,7 +11,7 @@ O menu do BKO (ADR 0050) tem 9 grupos em ordem alfabética e esconde tudo o que 
 
 ## Decisão
 1. **Grupos** (`packages/platform-sdk/src/shell.ts`): `GRUPOS_MENU` = `acesso`, `analise`, `cadastros`, `comunicacao`, `operacao`, `parametros`, `pesquisa`, `produtos`, `sistema`, `trade`, `treinamento` (rótulos em `ROTULO_GRUPO_MENU`: Parâmetros, Pesquisa, Trade, Treinamento para os novos). `comercial` e `conteudo_campo` continuam em `GRUPOS_MENU` (deprecados) até o shell web ligar o menu novo; nenhuma página cai neles com o menu novo.
-2. **Ordem** (D1): alfabética pelo rótulo (ADR 0050), com `GRUPOS_FIXOS_NO_FIM = ['parametros', 'sistema']` depois de todos, nesta ordem. Comparador único `compararGrupoMenu({ id, titulo }, …)`, usado pela `navegacao` do SDK e pelo `menu-bko.ts` do shell (aceita grupos do shell, como "Mais").
+2. **Ordem** (D1, **substituída em 30/11/2026, ver a nota no fim**): alfabética pelo rótulo (ADR 0050), com `GRUPOS_FIXOS_NO_FIM = ['parametros', 'sistema']` depois de todos, nesta ordem. Comparador único `compararGrupoMenu({ id, titulo }, …)`, usado pela `navegacao` do SDK e pelo `menu-bko.ts` do shell (aceita grupos do shell, como "Mais").
 3. **Item direto** (D9): grupo com um item só no menu montado (depois do perfil, da licença e dos itens da plataforma) aparece como item direto de 1º nível, com o rótulo do **grupo** (Pesquisa, Treinamento, Parâmetros) e o `href` do item; grupo que passa a ter 2 itens volta a ser sanfona. A regra é do shell (`montarGruposMenu`), porque só ele conhece "Mais" e Auditoria; o SDK não muda a `navegacao`.
 4. **Vitrine sem licença** (P3, R-20261115-113500):
    - `ContextoShell.modulosContratados?: readonly ModuloId[]` = módulos ativos no tenant (contratados pela empresa), sem o recorte do perfil. Ausente: nada fica desativado (compatível).
@@ -49,3 +49,12 @@ A RN-CORE-01 não muda de texto (o cálculo dos efetivos é o mesmo); só ganha 
 - Os testes do shell web que esperam Comercial e Conteúdo de campo (`apps/web/lib/menu-bko.test.ts`, `menu-formas-pagamento.test.ts`) e os e2e do BKO que clicam em `nav-core-perfis`, `nav-core-motivos`, `nav-core-plano-rv` e `nav-vendedor-alcadas` (`tests/e2e/bko/demo-bko.spec.ts`, `pedidos-bko.spec.ts`) mudam no PR do engenheiro-apps que liga o `menuParametros`; até lá o menu de antes segue igual. O testes ajusta os e2e nesse lote.
 - O cadeado depende de `modulos_contratados` na API; até lá, nada aparece desativado e o comportamento é o de hoje (some).
 - Parâmetros de Pesquisa, Trade e Treinamento ficam só leitura (P4) até cada módulo ter rota de gravação (lote futuro).
+
+## Nota de 30/11/2026 (T-0223): D1 substituída
+Decisão do Alexandre no chat de 30/11/2026, ~19h25 (Manaus), texto literal: "Coloque em ordem alfabetica sempre" e "O1 sim".
+- O novo menu do BKO ordena grupos e itens pelo rótulo em português do Brasil. Apenas o grupo Início fica no topo (`GRUPO_MENU_NO_TOPO`).
+- A navegação Web do SDK usa `compararGrupoMenuAlfabetico`. O novo shell usa esse mesmo comparador. A ordem pelo rótulo vem de `compararRotuloMenu` e `compararPtBr` de `@macuxi/comum`, com comparação numérica e sem distinção de acento ou caixa.
+- Para o shell das versões anteriores, o SDK mantém as exportações `compararGrupoMenu` e `GRUPOS_FIXOS_NO_FIM` com a ordem legada.
+- **O1**: seletores, tabelas e listas de escolha também em ordem alfabética pt-BR (`compararPtBr`, `ordenarPorRotulo`, `compararValores`); pedidos seguem ordenados pela data.
+- Um teste do SDK monta o menu com as páginas de todos os `modules/<m>/web/index.ts` e falha se um grupo ou item sair do alfabético.
+- O resto desta ADR (D2 a D11) não muda.
