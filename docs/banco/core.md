@@ -1706,3 +1706,7 @@ Mais as colunas padrão. Único `comunicado_leitura_uk (tenant_id, usuario_id, c
 `left join`. Grants: `macuxi_app` SELECT e INSERT (sem update nem delete); gravar de novo = `insert ... on conflict do nothing`.
 Consultas do painel (desenho T-0217 §6.1, dentro do `comTenant`): página por `(publicado_em, id) < cursor` em
 `comunicado_pagina_ix` e `left join` da leitura do usuário pelo único. Volume: dezenas de publicações por ano por empresa.
+
+### Indicador de inscrição estadual do destinatário (0119)
+
+`core.cliente.ind_ie_dest` guarda o indicador informado pelo ERP: `1` contribuinte, `2` isento e `9` não contribuinte. `NULL` identifica cadastro legado ou sem informação. A migração não preenche inscrições nem infere o indicador de clientes já cadastrados.
