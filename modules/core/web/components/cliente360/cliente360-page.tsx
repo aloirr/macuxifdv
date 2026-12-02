@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -37,6 +37,44 @@ function Cliente360Conteudo() {
     retry: false,
     staleTime: 5 * 60_000,
   });
+  const ultimoDestino = useRef('');
+  const fichaPronta = q.isSuccess;
+  useEffect(() => {
+    if (!fichaPronta) return;
+    let observador: MutationObserver | undefined;
+    let quadro = 0;
+    function irParaSecao() {
+      observador?.disconnect();
+      cancelAnimationFrame(quadro);
+      const hash = window.location.hash;
+      if (hash !== '#filial-cliente' && hash !== '#pagamento-cliente') return;
+      const chave = id + hash;
+      if (ultimoDestino.current === chave) return;
+      const painel = document.getElementById(hash.slice(1));
+      if (!painel) return;
+      const focarQuandoMontado = () => {
+        // A filial depende de uma segunda consulta e inicialmente não renderiza seu painel.
+        if (!painel.firstElementChild) return;
+        observador?.disconnect();
+        quadro = requestAnimationFrame(() => {
+          ultimoDestino.current = chave;
+          painel.focus({ preventScroll: true });
+          painel.scrollIntoView({ block: 'start' });
+        });
+      };
+      if (!painel.firstElementChild) {
+        observador = new MutationObserver(focarQuandoMontado);
+        observador.observe(painel, { childList: true });
+      } else focarQuandoMontado();
+    }
+    irParaSecao();
+    window.addEventListener('hashchange', irParaSecao);
+    return () => {
+      window.removeEventListener('hashchange', irParaSecao);
+      observador?.disconnect();
+      cancelAnimationFrame(quadro);
+    };
+  }, [id, fichaPronta]);
   if (!id) return <Notice tone="info">Abra um cliente pela Carteira ou pela lista de clientes.</Notice>;
   if (q.isPending) return <LoadingBlock label="Carregando o cliente…" />;
   if (q.isError) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
@@ -134,9 +172,9 @@ function Cliente360Conteudo() {
         </ul>
       </Panel>
 
-      <FilialCliente key={`filial-${cliente.id}`} clienteId={cliente.id} filialId={cliente.filial_id} externalId={cliente.external_id} />
+      <div id="filial-cliente" role="region" aria-label="Filial do cliente" tabIndex={-1} className="scroll-mt-20"><FilialCliente key={`filial-${cliente.id}`} clienteId={cliente.id} filialId={cliente.filial_id} externalId={cliente.external_id} /></div>
 
-      <PagamentoCliente key={cliente.id} clienteId={cliente.id} prazoMedioMaxDias={cliente.prazo_medio_max_dias ?? null} formas={cliente.formas_pagamento ?? []} formasDisponiveis={formasQ.data?.formas ?? null} />
+      <div id="pagamento-cliente" role="region" aria-label="Pagamento do cliente" tabIndex={-1} className="scroll-mt-20"><PagamentoCliente key={cliente.id} clienteId={cliente.id} prazoMedioMaxDias={cliente.prazo_medio_max_dias ?? null} formas={cliente.formas_pagamento ?? []} formasDisponiveis={formasQ.data?.formas ?? null} /></div>
 
       {/* RN-CORE-17: linha automática no topo, texto do ERP intacto abaixo */}
       <ObservacoesCliente automatica={observacaoComCadastro(null, cliente.cadastro_campos_faltantes ?? [])} texto={cliente.observacao ?? null} />
