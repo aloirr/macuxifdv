@@ -12,11 +12,12 @@
  * Segredo do JWT: `MACUXI_JWT_SEGREDO` (mín. 32 caracteres); sem ele o login responde 503 e ninguém autentica (falha fechada).
  */
 import { definirModuloApi, definirTarefa, type ModuloApi } from '@macuxi/platform-sdk';
-import { EscolherEmpresaPortalSchema, EsqueciSenhaRequestSchema, LoginPortalSchema, LoginSenhaRequestSchema, LogoutRequestSchema, RefreshRequestSchema, TrocarSenhaPortalSchema, TrocarSenhaRequestSchema } from '../contracts';
+import { EntrarRequestSchema, EscolherEmpresaPortalSchema, EsqueciSenhaRequestSchema, LoginPortalSchema, LoginSenhaRequestSchema, LogoutRequestSchema, RefreshRequestSchema, TrocarSenhaPortalSchema, TrocarSenhaRequestSchema } from '../contracts';
 import { REFRESH_DIAS } from '../domain/auth';
 import { normalizarEmail } from '../domain/usuarios';
 import { manifest } from '../manifest';
 import { criarAutenticacao, type DepsAutenticacao } from './autenticacao';
+import { entrarWeb } from './entrada-web';
 import { criarSuperAdmin, type DepsSuperAdmin } from './super-admin';
 import { carteiraDoUsuario } from './carteira';
 import { rotasDeClientes } from './clientes';
@@ -103,6 +104,13 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
     rotasPublicas: [
       // T-0219 (ADR 0086, RN-CORE-67): link fixo do APK, sem login nem tenant; 302 para a URL assinada ou a loja
       rotaLinkFixoApp,
+      {
+        metodo: 'POST', caminho: 'auth/entrar', conexao: 'app+portal',
+        cookieSessao: { papel: 'emitir', validadeSegundos: REFRESH_DIAS * 86_400 },
+        limite: { max: 10, janelaMs: CINCO_MINUTOS },
+        corpo: EntrarRequestSchema,
+        executar: (ctx) => entrarWeb(ctx, auth, sa),
+      },
       {
         metodo: 'POST',
         caminho: 'auth/login',

@@ -14,7 +14,7 @@
  *   `sa_revogar` e 401 `SESSAO_INATIVA`; teto (a claim `sti` distingue o token de 15 min vencido): 401 `SESSAO_TETO`.
  */
 import { pediuUso, type AcessoBanco, type AcessoPortalAutenticado, type ContextoPublico, type ExpiracoesSessao, type UsuarioDoPortal } from '@macuxi/platform-sdk';
-import { decidirAcessoDoLogin, expiracaoDoTokenPlataforma } from '../domain/super-admin';
+import { decidirAcessoDoLogin, expiracaoDoTokenPlataforma, type AcessoDecidido } from '../domain/super-admin';
 import { avaliarUsoDaSessao, expiracoesDaSessao, type QuandoMarcarUso, tetoDaSessaoWebHoras } from '../domain/sessao-inatividade';
 import { CODIGOS_PORTAL, MENSAGEM_PORTAL_SENHA_A_TROCAR, type EscolherEmpresaPortal, type LoginPortal, type SessaoPortal, type TrocarSenhaPortal } from '../contracts/plataforma';
 import { validarSenhaNova } from '../domain/acesso-senha';
@@ -154,10 +154,9 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     return { ...base, token: assinarTokenPlataforma({ sub: viva.usuario_id, sid, typ: 'cli', tid: empresa.id, sti }, agora, expiraEm, segredo), tipo: 'admin_cliente', empresa, empresas };
   }
 
-  async function login(ctx: Ctx<LoginPortal>): Promise<SessaoPortal> {
+  async function prepararLogin(ctx: Ctx<LoginPortal>, banco: Pick<AcessoBanco, 'semTenant'>, rota: string) {
     const segredo = config();
-    const repo = fabrica(ctx.banco);
-    const rota = '/v1/plataforma/auth/login';
+    const repo = fabrica(banco);
     const agora = ctx.agora();
     const chave = chaveDeTentativa(segredo, ctx.corpo.email);
 
@@ -168,45 +167,54 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
       await auditar(repo, ctx, 'sa.login.falha', 423, rota, ANONIMO, { motivo: 'bloqueado' });
     });
 
-    const contas = await repo.contasParaLogin(ctx.corpo.email);
-    // em paralelo: 0, 1 ou poucas contas custam o tempo de uma conferência
-    if (contas.length === 0) await gastar(ctx.corpo.senha);
-    const conferidas = await Promise.all(contas.map(async (c) => ({ ...c, conferiu: await conferir(ctx.corpo.senha, c.senha_hash) })));
-    const decidido = decidirAcessoDoLogin(conferidas);
+    async function conferirContas() {
+      const contas = await repo.contasParaLogin(ctx.corpo.email);
+      if (contas.length === 0) await gastar(ctx.corpo.senha);
+      const conferidas = await Promise.all(contas.map(async (c) => ({ ...c, conferiu: await conferir(ctx.corpo.senha, c.senha_hash) })));
+      return decidirAcessoDoLogin(conferidas);
+    }
 
-    if (decidido?.tipo === 'senha_a_trocar') {
-      // senha certa, mas só em conta com senha temporária (T-0094): a troca é no BKO; o portal não ganha tela de troca
-      await repo.tentativaSucesso(chave);
-      await auditar(repo, ctx, 'sa.login.falha', 403, rota, ANONIMO, { motivo: 'senha_a_trocar' });
+    async function abrir(decidido: Exclude<AcessoDecidido, null | { tipo: 'senha_a_trocar' }>) {
+      const aberta = await repo.abrirSessao(
+        decidido.tipo === 'super_admin'
+          ? { tipo: 'super_admin', super_admin_id: decidido.conta_id }
+          : { tipo: 'admin_cliente', empresas: decidido.empresas.map((e) => ({ tenant_id: e.tenant_id, usuario_id: e.usuario_id, sessao_versao: e.sessao_versao })) },
+      );
+      // o banco reconfere a conta; se ela deixou de valer entre a conferência e a abertura, é credencial inválida
+      if (!aberta) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
+      const viva = await repo.sessaoValida(aberta.sessao_id);
+      if (!viva) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
+      const sessao = await sessaoDoPortal(repo, aberta.sessao_id, viva, agora, segredo, ctx);
+      await auditar(
+        repo,
+        ctx,
+        'sa.login.ok',
+        200,
+        rota,
+        { super_admin_id: viva.super_admin_id, sessao_id: aberta.sessao_id, ator_tipo: viva.tipo, usuario_id: viva.tipo === 'admin_cliente' ? viva.usuario_id : null },
+        { empresas: decidido.tipo === 'admin_cliente' ? decidido.empresas.length : 0 },
+      );
+      return sessao;
+    }
+    return {
+      conferirContas, abrir,
+      sucesso: () => repo.tentativaSucesso(chave),
+      falhar: (mensagem: string) => contarFalhaDeSenha(() => repo.tentativaFalha(chave), agora, mensagem, (status, falhas) =>
+        auditar(repo, ctx, 'sa.login.falha', status, rota, ANONIMO, { motivo: 'credenciais', falhas })),
+      auditarTroca: () => auditar(repo, ctx, 'sa.login.falha', 403, rota, ANONIMO, { motivo: 'senha_a_trocar' }),
+    };
+  }
+
+  async function login(ctx: Ctx<LoginPortal>): Promise<SessaoPortal> {
+    const tentativa = await prepararLogin(ctx, ctx.banco, '/v1/plataforma/auth/login');
+    const decidido = await tentativa.conferirContas();
+    if (!decidido) return tentativa.falhar(MENSAGEM_CREDENCIAIS);
+    await tentativa.sucesso();
+    if (decidido.tipo === 'senha_a_trocar') {
+      await tentativa.auditarTroca();
       throw erroHttp(403, CODIGOS_PORTAL.senhaATrocar, MENSAGEM_PORTAL_SENHA_A_TROCAR);
     }
-    if (!decidido) {
-      return contarFalhaDeSenha(() => repo.tentativaFalha(chave), agora, MENSAGEM_CREDENCIAIS, (status, falhas) =>
-        auditar(repo, ctx, 'sa.login.falha', status, rota, ANONIMO, { motivo: 'credenciais', falhas }),
-      );
-    }
-
-    await repo.tentativaSucesso(chave);
-    const aberta = await repo.abrirSessao(
-      decidido.tipo === 'super_admin'
-        ? { tipo: 'super_admin', super_admin_id: decidido.conta_id }
-        : { tipo: 'admin_cliente', empresas: decidido.empresas.map((e) => ({ tenant_id: e.tenant_id, usuario_id: e.usuario_id, sessao_versao: e.sessao_versao })) },
-    );
-    // o banco reconfere a conta; se ela deixou de valer entre a conferência e a abertura, é credencial inválida
-    if (!aberta) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
-    const viva = await repo.sessaoValida(aberta.sessao_id);
-    if (!viva) throw erroHttp(401, CODIGOS_PORTAL.credenciais, MENSAGEM_CREDENCIAIS);
-    const sessao = await sessaoDoPortal(repo, aberta.sessao_id, viva, agora, segredo, ctx);
-    await auditar(
-      repo,
-      ctx,
-      'sa.login.ok',
-      200,
-      rota,
-      { super_admin_id: viva.super_admin_id, sessao_id: aberta.sessao_id, ator_tipo: viva.tipo, usuario_id: viva.tipo === 'admin_cliente' ? viva.usuario_id : null },
-      { empresas: decidido.tipo === 'admin_cliente' ? decidido.empresas.length : 0 },
-    );
-    return sessao;
+    return tentativa.abrir(decidido);
   }
 
   /**
@@ -372,7 +380,7 @@ export function criarSuperAdmin(deps: DepsSuperAdmin) {
     return { tipo: 'admin_cliente', sessao_id: claims.sid, sessao_web: expiracoes, empresa: { tenant_id: viva.tenant_id, usuario_id: viva.usuario_id, ...(viva.sem_filial === true ? { sem_filial: true } : {}) } };
   }
 
-  return { login, escolherEmpresa, renovar, continuar, sair, trocarSenha, autenticarPortal };
+  return { login, prepararLogin, escolherEmpresa, renovar, continuar, sair, trocarSenha, autenticarPortal };
 }
 
 export type SuperAdmin = ReturnType<typeof criarSuperAdmin>;

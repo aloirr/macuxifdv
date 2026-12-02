@@ -533,3 +533,5 @@ export * from './rastreamento-portao';
 export * from './equipe-codigos';
 export * from './cliente-pre-cadastro';
 export * from './link-fixo-app';
+
+export * from './entrada-web';

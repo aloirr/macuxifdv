@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ErroHttpModulo, type AcessoBanco, type ContextoPublico } from '@macuxi/platform-sdk';
-import { CODIGOS_PORTAL, EscolherEmpresaPortalSchema, LoginPortalSchema, SessaoPortalSchema, TrocarSenhaPortalSchema } from '../contracts';
+import { CODIGOS_PORTAL, EntrarRequestSchema, EntrarRespostaSchema, EscolherEmpresaPortalSchema, LoginPortalSchema, SessaoPortalSchema, TrocarSenhaPortalSchema } from '../contracts';
 import { decidirFalhaSuperAdmin } from '../domain/super-admin';
-import { bancoDeTeste, contextoPublico, logSilencioso } from './apoio-teste';
+import { bancoDeTeste, contextoPublico, estadoInicial, fabricaEmMemoria, logSilencioso, senhasDeTeste } from './apoio-teste';
 import { assinarTokenPlataforma, chaveDeTentativa, verificarTokenPlataforma } from './seguranca-plataforma';
+import { criarAutenticacao } from './autenticacao';
+import { entrarWeb } from './entrada-web';
 import { criarSuperAdmin } from './super-admin';
 import type { ContaParaLogin, EmpresaDaSessao, EntradaAbrirSessao, LinhaAuditoriaAuth, RepositorioSuperAdmin, SessaoViva } from './super-admin-repositorio';
 
@@ -722,5 +724,77 @@ describe('RN-CORE-82: a sessão do portal expira por inatividade (60 min) e por 
     expect(mem.sessoes.get(a.sid)!.revogada).toBe(true);
     expect(mem.sessoes.get(cb.sid)!.revogada).toBe(false);
     expect(await autenticarEm(cb, 70)).not.toBeNull(); // 40 min depois da marca de 30 min
+  });
+});
+
+describe('T-0226: login único com os dois repositórios, RN-CORE-33', () => {
+  async function preparar() {
+    const tenant = await estadoInicial();
+    const u = tenant.usuarios.get('u-vend')!;
+    u.perfil = 'admin';
+    const senhas = senhasDeTeste();
+    const auth = criarAutenticacao({ segredo: () => SEGREDO, repos: fabricaEmMemoria(tenant), senhas });
+    const entrar = (senha = 'Teste@1234', email = u.email) => entrarWeb({ ...ctx({ email, senha }), dbPortal: banco }, auth, sa());
+    return { tenant, u, senhas, entrar };
+  }
+
+  it('confere as duas origens e prioriza super sem abrir, registrar falha ou alterar o login do tenant bloqueado', async () => {
+    const { tenant, u, senhas, entrar } = await preparar();
+    u.bloqueado_em = relogio();
+    mem.contas.push({ email: u.email, tipo: 'super_admin', conta_id: SA_ID, tenant_id: null, tenant_codigo: null, tenant_nome: null, senha_hash: 'h:Teste@1234' });
+    const r = await entrar();
+    expect(r).toMatchObject({ destino: 'plataforma', sessao: { tipo: 'super_admin' } });
+    expect(EntrarRespostaSchema.safeParse(r).success).toBe(true);
+    expect(tenant.sessoes).toHaveLength(0);
+    expect(u.ultimo_login_em).toBeNull();
+    expect(senhas.contagem.verificar + senhas.contagem.gastar).toBe(2);
+    expect(conferencias).toBe(1);
+    expect(mem.auditoria).toContainEqual(expect.objectContaining({ acao: 'sa.login.ok', rota: '/v1/auth/entrar' }));
+  });
+
+  it('BKO: o portal auxiliar só recebe o usuário e a empresa que passaram pela conferência do tenant', async () => {
+    const { tenant, u, entrar } = await preparar();
+    mem.contas.push(contaAdmin(u.tenant_id, u.id, 'Alfa', 'Teste@1234', u.email), contaAdmin(TENANT_B, USU_B, 'Beta', 'Teste@1234', u.email));
+    const r = await entrar();
+    expect(r).toMatchObject({ destino: 'bko', sessao: { usuario: { id: u.id } }, portal: { empresa: { id: u.tenant_id }, empresas: [{ id: u.tenant_id }] } });
+    expect(tenant.sessoes).toHaveLength(1);
+    expect(mem.sessoes.size).toBe(1);
+    if (r.destino === 'bko') {
+      const { refresh_token, ...publica } = r.sessao;
+      expect(refresh_token).toBeTruthy();
+      expect(EntrarRespostaSchema.safeParse({ ...r, sessao: publica }).success).toBe(true);
+      expect(EntrarRespostaSchema.safeParse({ destino: 'plataforma', sessao: r.portal }).success).toBe(false);
+    }
+  });
+
+  it('senha errada: uma falha HMAC por chamada nas duas origens, inclusive para e-mail ausente', async () => {
+    const { tenant, u, senhas, entrar } = await preparar();
+    for (const email of [u.email, 'ausente@exemplo.invalid']) {
+      const e = await falha(entrar('incorreta', email));
+      expect([e.status, e.message]).toEqual([401, 'E-mail ou senha inválidos.']);
+      expect(mem.tentativas.get(chaveDeTentativa(SEGREDO, email))?.falhas).toBe(1);
+    }
+    expect(senhas.contagem.verificar + senhas.contagem.gastar).toBe(4);
+    expect(conferencias).toBe(2);
+    expect(u.tentativas_falhas).toBe(0);
+    expect(tenant.sessoes).toHaveLength(0);
+    expect(mem.sessoes.size).toBe(0);
+    for (let i = 2; i < 5; i++) expect((await falha(entrar('incorreta'))).status).toBe(401);
+    expect((await falha(entrar('incorreta'))).status).toBe(423);
+    expect((await falha(entrar())).status).toBe(423);
+  });
+
+  it('a senha certa mantém os erros de negócio do tenant; o endpoint só aceita a web', async () => {
+    const { u, entrar } = await preparar();
+    u.perfil = 'vendedor';
+    expect((await falha(entrar())).codigo).toBe('PERFIL_FORA_DO_APP');
+    u.perfil = 'admin';
+    u.bloqueado_em = relogio();
+    expect((await falha(entrar())).status).toBe(423);
+    u.bloqueado_em = null;
+    u.trocar_senha = true;
+    expect((await falha(entrar())).codigo).toBe('SENHA_A_TROCAR');
+    expect(EntrarRequestSchema.safeParse({ email: u.email, senha: 'x', app: 'campo' }).success).toBe(false);
+    expect(mem.sessoes.size).toBe(0);
   });
 });
