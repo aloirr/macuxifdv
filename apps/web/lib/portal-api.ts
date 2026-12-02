@@ -28,6 +28,7 @@ import {
   guardarAvisoPortal,
   guardarEmpresaIndisponivel,
   guardarExpiracoesDoPortal,
+  geracaoDaSessaoPortal,
   lerSessaoPortal,
   limparSessaoPortal,
   marcarSaidaPedida,
@@ -135,6 +136,7 @@ type Troca = { sessao: SessaoPortal | null; resultado: ResultadoDaSessao };
 async function trocarSessao(rota: string, uso: boolean): Promise<Troca> {
   const atual = lerSessaoPortal();
   if (!atual) return { sessao: null, resultado: { tipo: 'fim', fim: null } };
+  const geracao = geracaoDaSessaoPortal();
   const cabecalhos: Record<string, string> = { Authorization: `Bearer ${atual.token}` };
   if (uso) cabecalhos[CABECALHO_USO] = VALOR_USO;
   let res: Response;
@@ -143,14 +145,16 @@ async function trocarSessao(rota: string, uso: boolean): Promise<Troca> {
   } catch {
     return { sessao: null, resultado: { tipo: 'sem_conexao' } };
   }
+  const corpo = await lerCorpoJson(res);
+  if (geracao !== geracaoDaSessaoPortal()) return { sessao: null, resultado: { tipo: 'fim', fim: null } };
   if (!res.ok) {
-    const erro = lerErroDaApi(res.status, await lerCorpoJson(res));
+    const erro = lerErroDaApi(res.status, corpo);
     if (res.status !== 401 && res.status !== 403) return { sessao: null, resultado: { tipo: 'sem_conexao' } };
     const fim = fimDoErro(erro);
     encerrarSessaoPortal(fim);
     return { sessao: null, resultado: { tipo: 'fim', fim: fim ? { codigo: fim, mensagem: erro.message } : null } };
   }
-  const nova = SessaoPortalSchema.safeParse(await lerCorpoJson(res));
+  const nova = SessaoPortalSchema.safeParse(corpo);
   if (!nova.success) return { sessao: null, resultado: { tipo: 'sem_conexao' } };
   salvarSessaoPortal(nova.data, undefined, res.headers.get('date'));
   return { sessao: nova.data, resultado: { tipo: 'viva' } };
@@ -196,7 +200,7 @@ async function tokenDaSessao(): Promise<string> {
   if (estado === 'renovar') {
     const nova = await renovarSessaoPortal();
     if (nova) return nova.token;
-    if (estadoDaSessao(lerSessaoPortal(), Date.now()) === 'expirada') throw new ErroPortal(401, 'SESSAO_EXPIRADA', MENSAGEM_SESSAO_TERMINOU);
+    if (lerSessaoPortal()?.token !== s.token || estadoDaSessao(s, Date.now()) === 'expirada') throw new ErroPortal(401, 'SESSAO_EXPIRADA', MENSAGEM_SESSAO_TERMINOU);
   }
   return s.token;
 }
@@ -233,6 +237,7 @@ type OpcoesEnvio = { metodo: Metodo; corpo?: unknown; tenant?: string; query?: O
 
 async function enviar(caminho: string, o: OpcoesEnvio): Promise<Response> {
   const publica = ROTAS_PUBLICAS_PORTAL.includes(caminho);
+  const geracao = geracaoDaSessaoPortal();
   const cabecalhos: Record<string, string> = {};
   if (o.corpo !== undefined) cabecalhos['Content-Type'] = o.corpo instanceof Blob ? o.corpo.type || 'application/octet-stream' : 'application/json';
   if (!publica) {
@@ -246,13 +251,14 @@ async function enviar(caminho: string, o: OpcoesEnvio): Promise<Response> {
   } catch {
     throw new ErroPortal(0, 'sem_conexao', MENSAGEM_SEM_CONEXAO);
   }
+  if (!publica && geracao !== geracaoDaSessaoPortal()) throw new ErroPortal(401, 'SESSAO_EXPIRADA', MENSAGEM_SESSAO_TERMINOU);
   if (!publica) guardarExpiracoesDoPortal(lerExpiracoesDaResposta(res.headers, Date.now()));
   if (!res.ok) {
     const erro = lerErroDaApi(res.status, await lerCorpoJson(res));
     // a própria escolha (POST auth/empresa) trata o 403 na tela: só o 401 muda a sessão; na troca de senha (ADR
     // 0075), o 401 de senha atual errada é da gaveta e a sessão segue
     const senhaAtualErrada = caminho === ROTAS_PORTAL.trocarSenha && erro.codigo === CODIGO_SENHA_ATUAL_ERRADA;
-    if (!publica && !senhaAtualErrada) desviarPeloErro(erro, caminho === ROTAS_PORTAL.escolherEmpresa, o.tenant);
+    if (!publica && !senhaAtualErrada && geracao === geracaoDaSessaoPortal()) desviarPeloErro(erro, caminho === ROTAS_PORTAL.escolherEmpresa, o.tenant);
     throw erro;
   }
   return res;

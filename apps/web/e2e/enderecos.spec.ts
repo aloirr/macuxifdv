@@ -1,8 +1,4 @@
-/**
- * Endereços do web na v1.0.33 (ADR 0071), com os hosts antigos ainda de pé: no `fdv.` a raiz vai para o Início do BKO (`/bko`),
- * o `/login` do BKO abre e o portal abre por caminho (`/config/entrar`), com a CSP estrita e sem erro de CSP no console; no
- * `config.` antigo o portal segue na raiz, com a mesma CSP; no `bko.` antigo o `/config` dá 404.
- */
+/** Endereços canônicos, hidratação e CSP do login unificado (T-0226 etapa 4a). */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 const porta = () => (test.info().project.metadata as { porta?: string }).porta ?? '3311';
@@ -32,53 +28,53 @@ test('fdv.: a raiz vai para /bko e o /login do BKO abre', async ({ page, request
   await expect(page).toHaveURL(/\/(bko|login)(\?|$)/, { timeout: 60000 });
   const login = await page.goto(url('fdv.localhost', '/login'));
   expect(login?.status()).toBe(200);
-  expect(login?.headers()['content-security-policy']).toBeUndefined();
+  expect(login?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   await expect(page.getByRole('button', { name: /entrar/i }).first()).toBeVisible({ timeout: 60000 });
 });
 
-test('fdv.: /config/entrar abre o portal, sem 404 e sem erro de CSP', async ({ page }) => {
+test('fdv.: /config/entrar abre o login único, sem 404 e sem erro de CSP', async ({ page }) => {
   const erros = violacoesDeCsp(page);
   const r = await page.goto(url('fdv.localhost', '/config/entrar'));
   expect(r?.status()).toBe(200);
+  await expect(page).toHaveURL(url('fdv.localhost', '/login'));
   const csp = r?.headers()['content-security-policy'] ?? '';
   expect(csp).toMatch(/script-src 'self' 'nonce-[^']+'/);
   expect(csp).toContain("frame-ancestors 'none'");
   expect(r?.headers()['x-robots-tag']).toBe('noindex, nofollow');
   expect(r?.headers()['cache-control']).toBe('no-store');
-  await expect(page.getByTestId('entrar.email')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByTestId('login.email')).toBeVisible({ timeout: 60000 });
   // hidratado (os scripts do Next rodaram com o nonce): o "Mostrar senha" troca o campo, sem servidor (vale no next start, sem o
   // modo falso)
-  await page.getByTestId('entrar.senha').fill('certa-123');
+  await page.getByTestId('login.senha').fill('certa-123');
   await expect(async () => {
     await page.getByRole('button', { name: 'Mostrar senha' }).click();
-    await expect(page.getByTestId('entrar.senha')).toHaveAttribute('type', 'text', { timeout: 1000 });
+    await expect(page.getByTestId('login.senha')).toHaveAttribute('type', 'text', { timeout: 1000 });
   }).toPass({ timeout: 60000 });
   expect(erros).toEqual([]);
 });
 
-test('config. (antigo): o portal segue na raiz, com a CSP', async ({ page }) => {
+test('config. (antigo): a entrada vai ao login canônico com CSP', async ({ page }) => {
   const erros = violacoesDeCsp(page);
   const r = await page.goto(url('config.localhost', '/entrar'));
   expect(r?.status()).toBe(200);
+  await expect(page).toHaveURL(url('fdv.localhost', '/login'));
   expect(r?.headers()['content-security-policy'] ?? '').toMatch(/script-src 'self' 'nonce-/);
-  await expect(page.getByTestId('entrar.email')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByTestId('login.email')).toBeVisible({ timeout: 60000 });
   expect(erros).toEqual([]);
 });
 
-test('bko. (antigo): /config dá 404 e a raiz vai para /bko', async ({ request, page }) => {
-  expect((await pedir(request, 'bko.localhost', '/config/entrar')).status()).toBe(404);
-  const raiz = await pedir(request, 'bko.localhost', '/');
-  expect(raiz.status()).toBe(307);
-  expect(new URL(raiz.headers()['location'] ?? '', 'http://x').pathname).toBe('/bko');
-  // no navegador, com o host de verdade
-  expect((await page.goto(url('bko.localhost', '/config')))?.status()).toBe(404);
-});
-
-test('rotas que o workflow de produção confere depois do deploy respondem 200', async ({ request }) => {
-  for (const [host, caminho] of [
-    ['bko.localhost', '/login'],
-    ['config.localhost', '/login'],
+test('os favoritos e os endereços conferidos na publicação têm destino canônico', async ({ request }) => {
+  for (const [host, caminho, destino] of [
+    ['bko.localhost', '/config/entrar', '/login'],
+    ['config.localhost', '/login', '/login'],
+    ['bko.localhost', '/login', '/login'],
+    ['bko.localhost', '/', '/bko'],
+    ['config.localhost', '/empresas', '/config/empresas'],
+    ['config.localhost', '/privacidade', '/privacidade'],
   ] as const) {
-    expect((await pedir(request, host, caminho)).status(), `${host}${caminho}`).toBe(200);
+    const r = await pedir(request, host, caminho);
+    expect(r.status()).toBe(308);
+    expect(r.headers()['location']).toBe(url('fdv.localhost', destino));
   }
+  expect((await pedir(request, 'fdv.localhost', '/login')).status()).toBe(200);
 });

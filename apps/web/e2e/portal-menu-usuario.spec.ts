@@ -8,15 +8,17 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal } from './enderecos';
 
 const SENHA = 'Senha#Forte2026';
 
 async function entrar(page: Page, email: string) {
+  await simularEntrada(page);
   await page.goto(urlDoPortal('/entrar'));
-  await page.getByTestId('entrar.email').fill(email);
-  await page.getByTestId('entrar.senha').fill(SENHA);
-  await page.getByTestId('entrar.entrar').click();
+  await page.getByTestId('login.email').fill(email);
+  await page.getByTestId('login.senha').fill(SENHA);
+  await page.getByTestId('login.entrar').click();
   await expect(page.getByTestId('menu-usuario.botao')).toBeVisible({ timeout: 60000 });
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 }
@@ -59,7 +61,7 @@ async function trocarSenha(page: Page, prefixo: string) {
   await page.getByTestId('trocar-senha.atual').fill('Senha-atual-1');
   await page.getByTestId('trocar-senha.salvar').click();
   // a troca derruba a sessão do portal: a entrada abre com o aviso, sem o "Sua sessão terminou"
-  await expect(page.getByTestId('entrar.aviso')).toHaveText('Senha trocada. Entre de novo.', { timeout: 30000 });
+  await expect(page.getByTestId('login.aviso')).toHaveText('Senha trocada. Entre de novo.', { timeout: 30000 });
   await print(page, `${prefixo}-senha-trocada`);
 }
 
@@ -94,8 +96,8 @@ test('time Macuxi: o nome e "Time Macuxi" no botão; Trocar a senha e Sair (sem 
 
   await abrirMenu(page);
   await page.getByTestId('menu-usuario.sair').click();
-  await expect(page.getByTestId('entrar.email')).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId('entrar.aviso')).toHaveCount(0);
+  await expect(page.getByTestId('login.email')).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('login.aviso')).toHaveCount(0);
   await ctx.close();
 });
 

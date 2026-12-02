@@ -78,6 +78,12 @@ export function lerSessaoPortal(st: Storage | null = armazenamento()): SessaoPor
 
 const ouvintes = new Set<() => void>();
 let versao = 0;
+let geracao = 0;
+
+/** Muda ao sair ou trocar de conta. Renovar o token da mesma conta conserva esta geração. */
+export function geracaoDaSessaoPortal(): number {
+  return geracao;
+}
 /** "Sair" pedido pelo usuário (ver `marcarSaidaPedida`); declarado aqui porque o `salvarSessaoPortal` o zera. */
 let saidaPedida = false;
 
@@ -107,6 +113,7 @@ export function salvarSessaoPortal(s: SessaoPortal, st: Storage | null = armazen
 }
 
 export function limparSessaoPortal(st: Storage | null = armazenamento()) {
+  geracao++;
   try {
     st?.removeItem(CHAVE_SESSAO_PORTAL);
   } catch {

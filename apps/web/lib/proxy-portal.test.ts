@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 
 import nextConfig, { PROXY_GUIA_PDF_HUB, PROXY_OPENAPI_HUB } from '../next.config';
 import { config as configDoProxy, proxy } from '../proxy';
-import { destinoNoPortal } from './portal';
 import { caminhoDeRetornoSeguro } from './portal-sessao';
 
 const CONFIG = 'config.macuxifdv.com.br';
@@ -38,74 +37,61 @@ function confereCabecalhosDoPortal(r: Response, rotulo: string) {
   expect(cspDaRequisicao(r), rotulo).toBe(csp);
 }
 
-describe('proxy no host config. (antigo)', () => {
-  it('/ e /entrar abrem o portal; /login vai para a entrada; noindex, no-store e CSP', () => {
-    const raiz = proxy(pedido(CONFIG, '/'));
-    expect(reescritoPara(raiz)).toBe('/config');
-    confereCabecalhosDoPortal(raiz, 'config./');
-    expect(reescritoPara(proxy(pedido(CONFIG, '/entrar')))).toBe('/config/entrar');
-    expect(reescritoPara(proxy(pedido(CONFIG, '/login')))).toBe('/config/entrar');
-    // os links do portal já levam o /config: seguem sem reescrever, com os mesmos cabeçalhos
-    const comPrefixo = proxy(pedido(CONFIG, '/config/empresas'));
-    expect(reescritoPara(comPrefixo)).toBeNull();
-    expect(comPrefixo.status).toBe(200);
-    confereCabecalhosDoPortal(comPrefixo, 'config./config/empresas');
+describe('redirecionamentos e cabeçalhos da entrada única', () => {
+  it('redireciona os dois hosts antigos para a origem exata, mantendo os favoritos', () => {
+    for (const [host, caminho, destino] of [
+      [CONFIG, '/', '/config/empresas'], [CONFIG, '/empresas/abc?aba=x', '/config/empresas/abc?aba=x'],
+      [BKO, '/', '/bko'], [BKO, '/config/empresas', '/config/empresas'], [CONFIG, '/entrar', '/login'],
+      [BKO, '/login', '/login'], [CONFIG, '/termos', '/termos'], [BKO, '/privacidade', '/privacidade'],
+    ] as const) {
+      const r = proxy(pedido(host, caminho));
+      expect(r.status).toBe(308);
+      expect(r.headers.get('location')).toBe('https://' + FDV + destino);
+    }
+    for (const host of ['config.localhost', 'bko.localhost']) expect(proxy(pedido(host, '/login')).headers.get('location')).toBe('http://fdv.localhost:3100/login');
+    expect(proxy(pedido('config.fora.test', '/login')).headers.get('location')).toBeNull();
   });
-  it('nonce novo a cada requisição', () => {
-    const a = proxy(pedido(CONFIG, '/')).headers.get('content-security-policy');
-    const b = proxy(pedido(CONFIG, '/')).headers.get('content-security-policy');
-    expect(a).not.toBe(b);
-  });
-});
-
-describe('proxy no host bko. (antigo)', () => {
-  it('/config dá 404; nada reescrito; o BKO sem os cabeçalhos do portal', () => {
-    for (const host of [BKO, 'bko.localhost']) {
-      expect(proxy(pedido(host, '/config')).status).toBe(404);
-      expect(proxy(pedido(host, '/config/entrar')).status).toBe(404);
-      const login = proxy(pedido(host, '/login'));
-      expect(reescritoPara(login)).toBeNull();
-      expect(login.headers.get('x-robots-tag')).toBeNull();
-      expect(login.headers.get('content-security-policy')).toBeNull();
+  it('a antiga entrada leva só o retorno interno validado ao login', () => {
+    const acesso = (busca: string) => proxy(pedido(FDV, '/config/entrar?' + busca));
+    expect(acesso('next=%2Fconfig%2Fempresas&email=descartar').headers.get('location')).toBe('https://' + FDV + '/login?next=%2Fconfig%2Fempresas');
+    for (const next of ['https://fora.test', '//fora.test', '/login']) {
+      const r = acesso(new URLSearchParams({ next }).toString());
+      expect(r.status).toBe(308);
+      expect(r.headers.get('location')).toBe('https://' + FDV + '/login');
     }
   });
-  it('a raiz vai para /bko (307, mesmo host)', () => {
-    const r = proxy(pedido(BKO, '/'));
-    expect(r.status).toBe(307);
-    expect(new URL(r.headers.get('location') ?? '', 'http://x').pathname).toBe('/bko');
+  it('usa um nonce novo no login e no portal, na requisição e na resposta', () => {
+    for (const caminho of ['/login', '/config', '/config/empresas/abc']) {
+      const r = proxy(pedido(FDV, caminho));
+      expect(r.status).toBe(200);
+      expect(reescritoPara(r)).toBeNull();
+      confereCabecalhosDoPortal(r, caminho);
+      expect(cspDaRequisicao(proxy(pedido(FDV, caminho)))).not.toBe(cspDaRequisicao(r));
+    }
   });
-});
-
-describe('proxy no fdv. e nos outros hosts (por caminho)', () => {
-  it('a raiz vai para /bko (307); /bko e /login seguem sem reescrever', () => {
+  it('mantém a raiz do host atual e o BKO', () => {
     for (const host of [FDV, 'fdv.localhost', 'localhost', '127.0.0.1']) {
       const r = proxy(pedido(host, '/'));
-      expect(r.status, host).toBe(307);
-      expect(new URL(r.headers.get('location') ?? '', 'http://x').pathname).toBe('/bko');
-      for (const c of ['/bko', '/login', '/catalogo/marcas']) {
-        const s = proxy(pedido(host, c));
-        expect(s.status, `${host}${c}`).toBe(200);
-        expect(reescritoPara(s)).toBeNull();
-        expect(s.headers.get('content-security-policy')).toBeNull();
-        expect(s.headers.get('location')).toBeNull();
+      expect(r.status).toBe(307);
+      const origem = host === FDV ? 'https://' + FDV : host === 'fdv.localhost' ? 'http://fdv.localhost:3100' : 'http://bko:3100';
+      expect(r.headers.get('location')).toBe(origem + '/bko');
+      for (const c of ['/bko', '/catalogo/marcas']) {
+        const pagina = proxy(pedido(host, c));
+        expect(pagina.status).toBe(200);
+        expect(pagina.headers.get('location')).toBeNull();
+        expect(pagina.headers.get('content-security-policy')).toBeNull();
       }
     }
   });
-  it('/config e /config/* abrem o portal por caminho, com noindex, no-store e CSP', () => {
-    for (const host of [FDV, 'fdv.localhost', 'localhost']) {
-      for (const c of ['/config', '/config/entrar', '/config/empresas/abc']) {
-        const r = proxy(pedido(host, c));
-        expect(r.status, `${host}${c}`).toBe(200);
-        expect(reescritoPara(r)).toBeNull();
-        confereCabecalhosDoPortal(r, `${host}${c}`);
-      }
+  it('protege o token de convite no redirecionamento e na resposta final', () => {
+    for (const host of [CONFIG, BKO, FDV]) {
+      const r = proxy(pedido(host, '/convite/abc'));
+      expect(r.headers.get('location')).toBe(host === FDV ? null : 'https://' + FDV + '/convite/abc');
+      expect(r.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(r.headers.get('cache-control')).toBe('no-store');
+      expect(r.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      expect(r.headers.get('content-security-policy')).toBeNull();
     }
-  });
-  it('convite: no-referrer e noindex, sem a CSP do portal', () => {
-    const r = proxy(pedido(FDV, '/convite/abc'));
-    expect(r.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(r.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-    expect(r.headers.get('content-security-policy')).toBeNull();
   });
 });
 
@@ -118,7 +104,7 @@ describe('Hub e retorno depois do login', () => {
     for (const caminho of [PROXY_OPENAPI_HUB, PROXY_GUIA_PDF_HUB]) {
       expect(matcher.test(caminho)).toBe(false);
       for (const host of [CONFIG, FDV]) {
-        expect(destinoNoPortal(host, caminho)).toBeNull();
+        expect(proxy(pedido(host, caminho)).headers.get('location')).toBeNull();
         expect(reescritoPara(proxy(pedido(host, caminho)))).toBeNull();
       }
       // a regra não depende de host (sem `has`)
@@ -132,12 +118,12 @@ describe('Hub e retorno depois do login', () => {
     for (const c of aceitos) {
       expect(caminhoDeRetornoSeguro(c)).toBe(c);
       const semAba = c.split('#')[0] ?? c;
-      expect(reescritoPara(proxy(pedido(CONFIG, semAba))), `config.${semAba}`).toBeNull();
+      expect(proxy(pedido(CONFIG, semAba)).headers.get('location')).toBe('https://' + FDV + semAba);
       expect(proxy(pedido(FDV, semAba)).status, `fdv.${semAba}`).toBe(200);
     }
     // endereço reescrito de um favorito antigo do config. (`/empresas/...`) volta com o prefixo
     expect(caminhoDeRetornoSeguro('/empresas/abc#integracao')).toBe('/config/empresas/abc#integracao');
-    expect(reescritoPara(proxy(pedido(CONFIG, '/empresas/abc')))).toBe('/config/empresas/abc');
+    expect(proxy(pedido(CONFIG, '/empresas/abc')).headers.get('location')).toBe('https://' + FDV + '/config/empresas/abc');
     // a lista continua só de caminhos internos, qualquer que seja o host
     for (const ruim of ['https://fdv.macuxifdv.com.br/config/empresas', '//config.macuxifdv.com.br/empresas', '//bko.macuxifdv.com.br', '/config/config/empresas', '/bko']) {
       expect(caminhoDeRetornoSeguro(ruim)).toBeNull();
@@ -147,7 +133,7 @@ describe('Hub e retorno depois do login', () => {
 
 describe('T-0220: páginas legais públicas em todo host', () => {
   it('/termos e /privacidade seguem sem login, sem reescrita, sem redirecionamento e sem os cabeçalhos do portal', () => {
-    for (const host of [FDV, CONFIG, BKO, 'localhost']) {
+    for (const host of [FDV, 'localhost']) {
       for (const caminho of ['/termos', '/privacidade', '/termos/']) {
         const r = proxy(pedido(host, caminho));
         const rotulo = `${host}${caminho}`;

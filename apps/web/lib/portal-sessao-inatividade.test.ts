@@ -55,7 +55,7 @@ async function carregar() {
 }
 
 beforeAll(async () => {
-  await import('./portal-api');
+  await Promise.all([import('./portal-api'), import('./portal-falso')]);
 }, 120_000);
 
 beforeEach(() => {
@@ -160,6 +160,18 @@ describe('T-0211: portal, fim da sessão', () => {
     expect(await api.PORTA_DA_SESSAO_PORTAL.conferir()).toEqual({ tipo: 'fim', fim: { codigo: 'SESSAO_TETO', mensagem: 'Sua sessão chegou ao limite de tempo. Entre novamente.' } });
     expect(sessao.lerSessaoPortal()).toBeNull();
     expect(sessao.consumirFimDoPortal()?.mensagem).toBe('Sua sessão chegou ao limite de tempo. Entre novamente.');
+  });
+
+  it('T-0226: a renovação antiga não restabelece o token após a saída', async () => {
+    const { api, sessao } = await carregar();
+    sessao.salvarSessaoPortal(sessaoPortal());
+    let responder!: (res: Response) => void;
+    vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { responder = resolve; }));
+    const renovacao = api.renovarSessaoPortal();
+    sessao.limparSessaoPortal();
+    responder(json(200, sessaoPortal('token-renovado-antigo-abcdef')));
+    expect(await renovacao).toBeNull();
+    expect(sessao.lerSessaoPortal()).toBeNull();
   });
 
   it('401 sem motivo (sessão inválida): limpa sem mensagem de inatividade', async () => {

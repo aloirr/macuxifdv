@@ -2,19 +2,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  bloqueadoForaDoPortal,
-  destinoNoPortal,
+  caminhoCanonico,
   ehCaminhoDoPortal,
-  ehHostDoPortal,
-  ehPaginaDoPortal,
+  exigeCspDoPortal,
   ehPaginaLegal,
   ENTRADA_DO_PORTAL,
   hostDaRequisicao,
-  INICIO_DO_BKO,
   noPortal,
   politicaDoPortal,
-  redirecionamentoDaRaiz,
-  ROTA_DO_PORTAL,
   tipoDoHost,
 } from './portal';
 
@@ -39,81 +34,32 @@ describe('host da requisição', () => {
   it('lista explícita, sem curinga: parecidos e os hosts da demo (ADR 0051) não são hosts antigos', () => {
     for (const h of ['config-demo.macuxifdv.com.br', 'configx.macuxifdv.com.br', 'meuconfig.macuxifdv.com.br', 'bko-demo.macuxifdv.com.br', 'bkox.macuxifdv.com.br', 'config.', 'bko.']) {
       expect(tipoDoHost(h), h).toBe('caminho');
-      expect(ehHostDoPortal(h), h).toBe(false);
     }
   });
 });
 
-describe('host config. (antigo): reescreve para /config', () => {
-  it('raiz e qualquer caminho vão para /config; /login vai para a entrada', () => {
+describe('favoritos do host antigo e caminhos da etapa 4a', () => {
+  it('traduz favoritos do portal e conserva os recursos públicos', () => {
     for (const h of CONFIG) {
-      expect(destinoNoPortal(h, '/')).toBe(ROTA_DO_PORTAL);
-      expect(destinoNoPortal(h, '/empresas')).toBe('/config/empresas');
-      expect(destinoNoPortal(h, '/auditoria')).toBe('/config/auditoria');
-      expect(destinoNoPortal(h, '/loginx')).toBe('/config/loginx');
-      expect(destinoNoPortal(h, '/login')).toBe(ENTRADA_DO_PORTAL);
-      expect(destinoNoPortal(h, '/login/x')).toBe(ENTRADA_DO_PORTAL);
-      expect(destinoNoPortal(h, '/empresas/abc')).toBe('/config/empresas/abc');
+      expect(caminhoCanonico(h, '/')).toBe('/config/empresas');
+      for (const c of ['/entrar', '/login', '/login/x', '/escolher-empresa', '/config/entrar']) expect(caminhoCanonico(h, c)).toBe('/login');
+      for (const c of ['/empresas/abc', '/auditoria', '/loginx']) expect(caminhoCanonico(h, c)).toBe(noPortal(c));
+      for (const c of ['/config/empresas', '/termos', '/privacidade/', '/convite/abc', '/_next/static/a.js', '/api-proxy/v1/x', '/favicon.ico', '/marca/logo.svg', '/.well-known/x']) expect(caminhoCanonico(h, c)).toBe(c);
     }
   });
-  it('arquivos do Next, proxy da API, favicon e o próprio /config seguem sem reescrever', () => {
-    for (const c of ['/_next/static/chunks/a.js', '/api-proxy/plataforma/auth/login', '/config', '/config/empresas', '/favicon.ico']) {
-      expect(destinoNoPortal('config.macuxifdv.com.br', c), c).toBeNull();
+  it('preserva a área de gestão e o destino do BKO', () => {
+    for (const h of [...BKO, ...CAMINHO]) {
+      expect(caminhoCanonico(h, '/')).toBe('/bko');
+      expect(caminhoCanonico(h, '/config/entrar')).toBe('/login');
+      for (const c of ['/login', '/bko', '/config', '/config/empresas', '/vendedor/pedidos']) expect(caminhoCanonico(h, c)).toBe(c);
     }
   });
-  it('nada é bloqueado, a raiz não redireciona e tudo é página do portal', () => {
-    for (const c of ['/', '/config', '/config/entrar', '/empresas']) {
-      expect(bloqueadoForaDoPortal('config.macuxifdv.com.br', c)).toBe(false);
-      expect(ehPaginaDoPortal('config.macuxifdv.com.br', c)).toBe(true);
-    }
-    expect(redirecionamentoDaRaiz('config.macuxifdv.com.br', '/')).toBeNull();
-  });
-  it('T-0220: as páginas legais não são reescritas nem são página do portal', () => {
-    for (const c of ['/termos', '/privacidade', '/Termos', '/privacidade/']) {
-      expect(ehPaginaLegal(c), c).toBe(true);
-      expect(destinoNoPortal('config.macuxifdv.com.br', c), c).toBeNull();
-      expect(ehPaginaDoPortal('config.macuxifdv.com.br', c), c).toBe(false);
-    }
-    for (const c of ['/termos/x', '/termosx', '/config/termos', '/']) expect(ehPaginaLegal(c), c).toBe(false);
-  });
-});
-
-describe('host bko. (antigo): /config dá 404', () => {
-  it('/config e /config/* dão 404; o resto do BKO segue', () => {
-    for (const h of BKO) {
-      for (const c of ['/config', '/config/', '/config/entrar', '/config/empresas/1', '/CONFIG/escolher-empresa']) expect(bloqueadoForaDoPortal(h, c), `${h}${c}`).toBe(true);
-      for (const c of ['/', '/bko', '/login', '/configuracoes', '/config-x', '/vendedor/pedidos', '/api-proxy/config']) expect(bloqueadoForaDoPortal(h, c), `${h}${c}`).toBe(false);
-      expect(destinoNoPortal(h, '/')).toBeNull();
-      expect(destinoNoPortal(h, '/login')).toBeNull();
-    }
-  });
-  it('a raiz também vai para /bko (o mesmo Início, um endereço só)', () => {
-    for (const h of BKO) expect(redirecionamentoDaRaiz(h, '/')).toBe(INICIO_DO_BKO);
-  });
-});
-
-describe('fdv. e os outros hosts: tudo por caminho', () => {
-  it('/config abre, sem reescrita nem bloqueio', () => {
-    for (const h of CAMINHO) {
-      for (const c of ['/config', '/config/entrar', '/config/empresas/1', '/', '/login', '/catalogo']) {
-        expect(bloqueadoForaDoPortal(h, c), `${h}${c}`).toBe(false);
-        expect(destinoNoPortal(h, c), `${h}${c}`).toBeNull();
-      }
-    }
-  });
-  it('a raiz vai para /bko; os outros caminhos não redirecionam', () => {
-    for (const h of CAMINHO) {
-      expect(redirecionamentoDaRaiz(h, '/'), String(h)).toBe('/bko');
-      for (const c of ['/bko', '/login', '/config', '/catalogo/marcas']) expect(redirecionamentoDaRaiz(h, c)).toBeNull();
-    }
-  });
-  it('página do portal só em /config e /config/*', () => {
-    for (const h of [...CAMINHO, ...BKO]) {
-      expect(ehPaginaDoPortal(h, '/config')).toBe(true);
-      expect(ehPaginaDoPortal(h, '/config/empresas')).toBe(true);
-      for (const c of ['/', '/bko', '/login', '/configuracoes', '/config-x', '/convite/abc']) expect(ehPaginaDoPortal(h, c), `${h}${c}`).toBe(false);
-    }
+  it('protege só o login e a gestão com CSP de nonce', () => {
+    for (const c of ['/login', '/config', '/config/empresas']) expect(exigeCspDoPortal(c)).toBe(true);
+    for (const c of ['/configuracoes', '/bko', '/convite/abc', '/termos', '/privacidade']) expect(exigeCspDoPortal(c)).toBe(false);
     expect(ehCaminhoDoPortal('/CONFIG/x')).toBe(true);
+    for (const c of ['/termos', '/privacidade/', '/Termos']) expect(ehPaginaLegal(c)).toBe(true);
+    for (const c of ['/termos/x', '/config/termos', '/termosx']) expect(ehPaginaLegal(c)).toBe(false);
   });
 });
 
@@ -121,7 +67,7 @@ describe('links do portal e CSP', () => {
   it('noPortal põe o /config', () => {
     expect(noPortal('/empresas')).toBe('/config/empresas');
     expect(noPortal('/')).toBe('/config');
-    expect(ENTRADA_DO_PORTAL).toBe('/config/entrar');
+    expect(ENTRADA_DO_PORTAL).toBe('/login');
   });
   it('CSP estrita: script só da origem e com nonce, sem eval em produção, sem frame nem object', () => {
     const p = politicaDoPortal('abc123', false);

@@ -9,6 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal, pastaDosPrints } from './enderecos';
 
 /** Prints com `E2E_PRINTS=1` (ver `enderecos.ts`). */
@@ -17,10 +18,11 @@ const SEM_FORMA = ['filial', 'vendedor', 'catalogo_no', 'prazo_pagamento', 'prod
 
 /** Entra como o time da Macuxi, sem o indicador do next dev nos prints. */
 async function entrarComoTime(page: Page) {
+  await simularEntrada(page);
   await page.goto(urlDoPortal('/entrar'));
-  await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
-  await page.getByTestId('entrar.senha').fill('certa-123');
-  await page.getByTestId('entrar.entrar').click();
+  await page.getByTestId('login.email').fill('time@macuxi.com.br');
+  await page.getByTestId('login.senha').fill('certa-123');
+  await page.getByTestId('login.entrar').click();
   await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
 }
 /** Tabela "Credenciais" do lado da API. */
@@ -234,11 +236,14 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
   test(`copiar a chave no painel da credencial (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 768 : 844 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await simularEntrada(page);
     await page.goto(urlDoPortal('/entrar'));
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
-    await page.getByTestId('entrar.email').fill('admin@uma.com.br');
-    await page.getByTestId('entrar.senha').fill('certa-123');
-    await page.getByTestId('entrar.entrar').click();
+    await page.getByTestId('login.email').fill('admin@uma.com.br');
+    await page.getByTestId('login.senha').fill('certa-123');
+    await page.getByTestId('login.entrar').click();
+    await page.waitForURL(/\/bko$/);
+    await page.goto(urlDoPortal('/empresa/integracao'));
     await expect(page.getByTestId('integracao.aba')).toBeVisible({ timeout: 60000 });
     await semIndicador(page);
     const shot = (n: string) => page.screenshot({ path: `${prints()}/${n}${nome}.png` });
@@ -440,6 +445,7 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
   test(`Entrar: logo a 104 px com 14 px de folga (MC-0022) (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 800 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
+    await simularEntrada(page);
     await page.goto(urlDoPortal('/entrar'));
     await semIndicador(page);
     const logo = page.getByAltText('Macuxi Força de Vendas');

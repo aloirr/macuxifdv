@@ -65,7 +65,7 @@ export function TelaEscolherFilial(p: PropsTelaEscolherFilial) {
 
   if (p.estado === 'sem_permissao') {
     return (
-      <Moldura>
+      <Moldura area="Backoffice">
         <div data-testid="filial.tela" className="flex flex-col gap-5">
           <div data-testid="filial.sem-permissao" aria-live="polite">
             <Notice tone="danger">{MENSAGEM_USUARIO_SEM_FILIAL}</Notice>
@@ -77,7 +77,7 @@ export function TelaEscolherFilial(p: PropsTelaEscolherFilial) {
   }
 
   return (
-    <Moldura>
+    <Moldura area="Backoffice">
       <form
         data-testid="filial.tela"
         noValidate

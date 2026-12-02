@@ -5,7 +5,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { cabecalhosParaApi, ehChamadaDaApi } from './lib/cabecalho-app';
-import { bloqueadoForaDoPortal, destinoNoPortal, ehPaginaDeConvite, ehPaginaDoPortal, hostDaRequisicao, politicaDoPortal, redirecionamentoDaRaiz } from './lib/portal';
+import { caminhoInternoDoLogin } from './lib/destino-login';
+import { caminhoCanonico, ehPaginaDeConvite, ENTRADA_DO_PORTAL, exigeCspDoPortal, hostDaRequisicao, politicaDoPortal, tipoDoHost } from './lib/portal';
 
 /** Nonce de 128 bits, novo a cada requisição (Web Crypto: roda no proxy do Next e no vitest). */
 function novoNonce(): string {
@@ -26,43 +27,41 @@ export function proxy(request: NextRequest) {
   const caminho = request.nextUrl.pathname;
   // chamada à API (rewrite `/api-proxy` do next.config): só ganha o `x-macuxi-app` do web (v1.0.35, RN-VEN-25); nada do portal
   if (ehChamadaDaApi(caminho)) return NextResponse.next({ request: { headers: cabecalhosParaApi(request.headers) } });
-  if (bloqueadoForaDoPortal(host, caminho)) {
-    return new NextResponse('Página não encontrada.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-robots-tag': 'noindex' } });
+  const destino = caminhoCanonico(host, caminho);
+  const antigo = tipoDoHost(host) !== 'caminho';
+  if (antigo || destino !== caminho) {
+    let busca = request.nextUrl.search;
+    if (destino === ENTRADA_DO_PORTAL) {
+      const retorno = caminhoInternoDoLogin(request.nextUrl.searchParams.get('next'));
+      busca = retorno ? `?${new URLSearchParams({ next: retorno })}` : '';
+    }
+    let origem = request.nextUrl.origin;
+    if (antigo || host === 'fdv.macuxifdv.com.br' || host === 'fdv.localhost') {
+      origem = host?.endsWith('.localhost')
+        ? `${request.nextUrl.protocol}//fdv.localhost${request.nextUrl.port ? ':' + request.nextUrl.port : ''}`
+        : 'https://fdv.macuxifdv.com.br';
+    }
+    const resposta = NextResponse.redirect(origem + destino + busca, antigo || caminho !== '/' ? 308 : 307);
+    if (ehPaginaDeConvite(caminho)) protegerConvite(resposta);
+    return resposta;
   }
-  const raiz = redirecionamentoDaRaiz(host, caminho);
-  if (raiz) {
-    // no mesmo host: o Next devolve o Location relativo (`/bko`) quando o destino é da própria origem
-    const url = request.nextUrl.clone();
-    url.pathname = raiz;
-    url.search = '';
-    return NextResponse.redirect(url, 307);
-  }
-  const destino = destinoNoPortal(host, caminho);
-  // CSP do portal: o Next lê o nonce do cabeçalho da requisição e o aplica nos scripts dele (a página precisa ser dinâmica:
-  // `app/config/layout.tsx` espera a requisição)
-  const csp = ehPaginaDoPortal(host, caminho) ? politicaDoPortal(novoNonce(), process.env.NODE_ENV === 'development') : null;
-  const opc = csp ? { request: { headers: comCsp(request.headers, csp) } } : undefined;
-  let resposta: NextResponse;
-  if (destino) {
-    const url = request.nextUrl.clone(); // mantém a query
-    url.pathname = destino;
-    resposta = NextResponse.rewrite(url, opc);
-  } else {
-    resposta = NextResponse.next(opc);
-  }
+  const csp = exigeCspDoPortal(caminho) ? politicaDoPortal(novoNonce(), process.env.NODE_ENV === 'development') : null;
+  const resposta = NextResponse.next(csp ? { request: { headers: comCsp(request.headers, csp) } } : undefined);
   // o portal nunca entra em buscador nem em cache compartilhado
   if (csp) {
     resposta.headers.set('x-robots-tag', 'noindex, nofollow');
     resposta.headers.set('cache-control', 'no-store');
     resposta.headers.set('content-security-policy', csp);
   }
-  // convite de 1º acesso (T-0087 fatia E): o token está no endereço; nada de Referer, cache ou buscador
-  if (ehPaginaDeConvite(caminho)) {
-    resposta.headers.set('referrer-policy', 'no-referrer');
-    resposta.headers.set('x-robots-tag', 'noindex, nofollow');
-    resposta.headers.set('cache-control', 'no-store');
-  }
+  if (ehPaginaDeConvite(caminho)) protegerConvite(resposta);
   return resposta;
+}
+
+/** O endereço do convite contém o token de primeiro acesso. */
+function protegerConvite(resposta: NextResponse) {
+  resposta.headers.set('referrer-policy', 'no-referrer');
+  resposta.headers.set('x-robots-tag', 'noindex, nofollow');
+  resposta.headers.set('cache-control', 'no-store');
 }
 
 export const config = {

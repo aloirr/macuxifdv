@@ -89,18 +89,18 @@ afterEach(() => {
 });
 
 describe('T-0117: login e troca de senha no modo cookie', () => {
-  it('o login vai ao /api-proxy/auth/login com X-Macuxi-CSRF: 1 e a sessão aberta não deixa token no localStorage', async () => {
+  it('o login vai ao /api-proxy/auth/entrar com X-Macuxi-CSRF: 1 e a sessão aberta não deixa token no localStorage', async () => {
     const s = await carregar();
-    respostas.push(json(200, SESSAO_WEB));
-    const r = await s.pedirLogin(LOGIN);
+    respostas.push(json(200, { destino: 'bko', sessao: SESSAO_WEB }));
+    const r = await s.pedirEntrada(LOGIN);
     expect(chamadas).toHaveLength(1);
     const [c] = chamadas;
-    expect(c?.url).toBe(`${PROXY_BASE}/auth/login`);
+    expect(c?.url).toBe(`${PROXY_BASE}/auth/entrar`);
     expect(c?.init.method).toBe('POST');
     expect(cabecalhos(c!.init)[CABECALHO_CSRF]).toBe(VALOR_CSRF);
     expect(JSON.parse(String(c?.init.body))).toEqual(LOGIN);
 
-    s.salvarSessaoReal(r);
+    s.abrirSessaoDaEntrada(r);
     expect([...local.dados.keys()]).toEqual(['macuxi.web.user']);
     expect(tudoNoLocal()).not.toContain('acesso-jwt-1');
     expect(local.getItem('macuxi.web.refresh')).toBeNull();
@@ -112,8 +112,8 @@ describe('T-0117: login e troca de senha no modo cookie', () => {
 
   it('resposta com refresh_token no corpo (API fora do modo cookie) é recusada: o token nunca chega à sessão', async () => {
     const s = await carregar();
-    respostas.push(json(200, { ...SESSAO_WEB, refresh_token: 'AUT.refresh-que-nao-pode-ficar' }));
-    await expect(s.pedirLogin(LOGIN)).rejects.toMatchObject({ name: 'ZodError' });
+    respostas.push(json(200, { destino: 'bko', sessao: { ...SESSAO_WEB, refresh_token: 'AUT.refresh-que-nao-pode-ficar' } }));
+    await expect(s.pedirEntrada(LOGIN)).rejects.toMatchObject({ name: 'ZodError' });
     expect(tudoNoLocal()).not.toContain('refresh-que-nao-pode-ficar');
     expect(JSON.stringify([...sessao.dados.values()])).not.toContain('refresh-que-nao-pode-ficar');
   });
@@ -134,8 +134,8 @@ describe('T-0117: login e troca de senha no modo cookie', () => {
 
   it('troca voluntária (menu do usuário, semToken): sem Authorization; o 401 da senha atual errada não encerra a sessão aberta', async () => {
     const s = await carregar();
-    respostas.push(json(200, SESSAO_WEB));
-    s.salvarSessaoReal(await s.pedirLogin(LOGIN));
+    respostas.push(json(200, { destino: 'bko', sessao: SESSAO_WEB }));
+    s.abrirSessaoDaEntrada(await s.pedirEntrada(LOGIN));
     respostas.push(json(401, { codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'x' }));
     await expect(s.pedirTrocaDeSenha(TROCA, { semToken: true })).rejects.toMatchObject({ status: 401, code: 'CREDENCIAIS_INVALIDAS' });
     const c = chamadas.at(-1);
@@ -148,7 +148,7 @@ describe('T-0117: login e troca de senha no modo cookie', () => {
   it('erro do login (403 CSRF_RECUSADO) chega à tela com a frase da API e nada é guardado', async () => {
     const s = await carregar();
     respostas.push(json(403, { codigo: 'CSRF_RECUSADO', mensagem: 'Pedido recusado por segurança. Atualize a página e entre de novo.' }));
-    await expect(s.pedirLogin(LOGIN)).rejects.toMatchObject({ status: 403, code: 'CSRF_RECUSADO' });
+    await expect(s.pedirEntrada(LOGIN)).rejects.toMatchObject({ status: 403, code: 'CSRF_RECUSADO' });
     expect(local.dados.size).toBe(0);
     expect(sessao.dados.size).toBe(0);
   });
@@ -157,8 +157,8 @@ describe('T-0117: login e troca de senha no modo cookie', () => {
 describe('T-0117: sair', () => {
   it('limpa a sessão e chama o /api-proxy/auth/logout no modo cookie (corpo vazio, sem token)', async () => {
     const s = await carregar();
-    respostas.push(json(200, SESSAO_WEB));
-    s.salvarSessaoReal(await s.pedirLogin(LOGIN));
+    respostas.push(json(200, { destino: 'bko', sessao: SESSAO_WEB }));
+    s.abrirSessaoDaEntrada(await s.pedirEntrada(LOGIN));
     respostas.push(json(200, {}));
     await s.encerrarSessao();
     expect(local.dados.size).toBe(0);
@@ -174,8 +174,8 @@ describe('T-0117: sair', () => {
 
   it('sem rede, a sessão local sai do mesmo jeito', async () => {
     const s = await carregar();
-    respostas.push(json(200, SESSAO_WEB));
-    s.salvarSessaoReal(await s.pedirLogin(LOGIN));
+    respostas.push(json(200, { destino: 'bko', sessao: SESSAO_WEB }));
+    s.abrirSessaoDaEntrada(await s.pedirEntrada(LOGIN));
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('Failed to fetch');
     });
@@ -226,5 +226,68 @@ describe('T-0117: nenhuma tela do BKO guarda token no navegador', () => {
   it('nada vai ao localStorage (T-0209: nem o código da empresa)', () => {
     const gravacoes = arquivos.flatMap((a) => [...readFileSync(a, 'utf8').matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => `${path.relative(raiz, a)}: ${m[1]?.trim()}`));
     expect(gravacoes).toEqual([]);
+  });
+});
+
+describe('T-0226: sessão escolhida pelo servidor', () => {
+  const empresa = { id: SESSAO_WEB.tenant.id, nome: SESSAO_WEB.tenant.nome, codigo: SESSAO_WEB.tenant.codigo };
+  const plataforma = {
+    tipo: 'super_admin' as const, token: 'portal-da-plataforma-para-teste',
+    expira_em: '2030-12-01T12:00:00.000Z', sessao_expira_em: '2030-12-01T20:00:00.000Z', empresa: null, empresas: [],
+  };
+  const auxiliar = { ...plataforma, tipo: 'admin_cliente' as const, token: 'portal-auxiliar-para-teste', empresa, empresas: [empresa] };
+  const admin = { ...SESSAO_WEB, usuario: { ...SESSAO_WEB.usuario, perfil: 'admin' as const } };
+
+  it('trocar de BKO para Plataforma limpa o contexto anterior e persiste somente a sessão do portal na aba', async () => {
+    const s = await carregar();
+    s.abrirSessaoDaEntrada({ destino: 'bko', sessao: SESSAO_WEB });
+    respostas.push(json(200, { destino: 'plataforma', sessao: plataforma }));
+    s.abrirSessaoDaEntrada(await s.pedirEntrada(LOGIN));
+    expect(cabecalhos(chamadas[0]!.init).authorization).toBeUndefined();
+    expect(s.getToken()).toBeNull();
+    expect(local.dados.size).toBe(0);
+    expect(JSON.parse(sessao.getItem('macuxi.portal.sessao')!)).toMatchObject(plataforma);
+  });
+
+  it('login administrativo abre o par da mesma empresa; inatividade do BKO revoga o auxiliar', async () => {
+    const s = await carregar();
+    s.abrirSessaoDaEntrada({ destino: 'bko', sessao: admin, portal: auxiliar });
+    expect(s.getToken()).toBe(admin.access_token);
+    expect(tudoNoLocal()).not.toContain(auxiliar.token);
+    expect(JSON.parse(sessao.getItem('macuxi.portal.sessao')!).token).toBe(auxiliar.token);
+    s.PORTA_DA_SESSAO_BKO.encerrar(null);
+    expect(s.getToken()).toBeNull();
+    expect(sessao.getItem('macuxi.portal.sessao')).toBeNull();
+    expect(chamadas.at(-1)?.url).toBe(`${PROXY_BASE}/plataforma/auth/sair`);
+  });
+
+  it('senha temporária do admin: revoga a família da troca e só então pede a entrada com a senha nova', async () => {
+    const s = await carregar();
+    respostas.push(json(200, {}), json(200, { destino: 'bko', sessao: admin, portal: auxiliar }));
+    const resultado = await s.entradaAposTroca(admin, TROCA.senha_nova);
+    expect(chamadas.map(c => c.url)).toEqual([`${PROXY_BASE}/auth/logout`, `${PROXY_BASE}/auth/entrar`]);
+    expect(chamadas.every(c => cabecalhos(c.init)[CABECALHO_CSRF] === VALOR_CSRF)).toBe(true);
+    expect(JSON.parse(String(chamadas[1]?.init.body))).toEqual({ email: admin.usuario.email, senha: TROCA.senha_nova, app: 'web' });
+    expect(resultado).toMatchObject({ destino: 'bko', portal: auxiliar });
+    expect(tudoNoLocal()).not.toContain(TROCA.senha_nova);
+  });
+
+  it('senha trocada: falha ao encerrar impede segunda família; perfil sem sessão auxiliar usa a sessão recebida', async () => {
+    const s = await carregar();
+    respostas.push(json(503, { codigo: 'INDISPONIVEL', mensagem: 'Tente novamente.' }));
+    await expect(s.entradaAposTroca(admin, TROCA.senha_nova)).rejects.toMatchObject({ status: 503 });
+    expect(await s.entradaAposTroca(SESSAO_WEB, TROCA.senha_nova)).toEqual({ destino: 'bko', sessao: SESSAO_WEB });
+    expect(chamadas).toHaveLength(1);
+  });
+
+  it('recusa o auxiliar de outro tenant ou papel e conserva o contexto válido diante de login recusado', async () => {
+    const s = await carregar();
+    s.abrirSessaoDaEntrada({ destino: 'plataforma', sessao: plataforma });
+    expect(() => s.abrirSessaoDaEntrada({ destino: 'bko', sessao: admin, portal: plataforma })).toThrow();
+    expect(() => s.abrirSessaoDaEntrada({ destino: 'bko', sessao: SESSAO_WEB, portal: auxiliar })).toThrow();
+    expect(() => s.abrirSessaoDaEntrada({ destino: 'bko', sessao: admin, portal: { ...auxiliar, empresa: { ...empresa, id: 'outro' } } })).toThrow();
+    respostas.push(json(401, { codigo: 'CREDENCIAIS_INVALIDAS', mensagem: 'Credenciais inválidas.' }));
+    await expect(s.pedirEntrada(LOGIN)).rejects.toMatchObject({ status: 401 });
+    expect(JSON.parse(sessao.getItem('macuxi.portal.sessao')!).token).toBe(plataforma.token);
   });
 });

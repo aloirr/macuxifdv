@@ -10,6 +10,7 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal, pastaDosPrints } from './enderecos';
 
 /** Prints com `E2E_PRINTS=1` (ver `enderecos.ts`). */
@@ -19,10 +20,11 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
   test(`Zerar dados: menu, prévia, andamento e concluído (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
+    await simularEntrada(page);
     await page.goto(urlDoPortal('/entrar'));
-    await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
-    await page.getByTestId('entrar.senha').fill('certa-123');
-    await page.getByTestId('entrar.entrar').click();
+    await page.getByTestId('login.email').fill('time@macuxi.com.br');
+    await page.getByTestId('login.senha').fill('certa-123');
+    await page.getByTestId('login.entrar').click();
     await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
     // o primeiro clique pode chegar antes da hidratação: repete até o menu abrir
@@ -78,10 +80,11 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
   test(`Conectores no topo da Integração; aba Dados com Reprocessar e Zerar dados por entidade (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
+    await simularEntrada(page);
     await page.goto(urlDoPortal('/entrar'));
-    await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
-    await page.getByTestId('entrar.senha').fill('certa-123');
-    await page.getByTestId('entrar.entrar').click();
+    await page.getByTestId('login.email').fill('time@macuxi.com.br');
+    await page.getByTestId('login.senha').fill('certa-123');
+    await page.getByTestId('login.entrar').click();
     await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
     // T-0214: a ficha antiga leva a Empresa › Integração da empresa (com a tabela por entidade abaixo das conexões)
     await page.goto(urlDoPortal(`/empresas/${UMA}#dados`));
@@ -204,10 +207,11 @@ for (const largura of [1366, 390] as const) {
     const pasta = pastaDosPrints('t0215-visualizar-log');
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 900 : 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
+    await simularEntrada(page);
     await page.goto(urlDoPortal('/entrar'));
-    await page.getByTestId('entrar.email').fill('time@macuxi.com.br');
-    await page.getByTestId('entrar.senha').fill('certa-123');
-    await page.getByTestId('entrar.entrar').click();
+    await page.getByTestId('login.email').fill('time@macuxi.com.br');
+    await page.getByTestId('login.senha').fill('certa-123');
+    await page.getByTestId('login.entrar').click();
     await expect(page).toHaveURL(/\/empresas/, { timeout: 60000 });
     await page.goto(urlDoPortal(`/empresas/${UMA}`));
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });

@@ -12,6 +12,9 @@
  * o usuário vai ao `localStorage` (SDK). Sair = `encerrarSessaoWeb()` (revoga a família e apaga o cookie).
  */
 import {
+  EntrarRequestSchema,
+  EntrarRespostaSchema,
+  type EntrarResposta,
   ROTA_CONTINUAR_SESSAO,
   SessaoAtividadeSchema,
   SessaoWebRespostaSchema,
@@ -36,6 +39,8 @@ import {
 } from '@macuxi/platform-sdk/web';
 
 import { CAMINHO_TROCAR_SENHA } from './ciclo-senha';
+import { sairDoPortal } from './portal-api';
+import { lerSessaoPortal, salvarSessaoPortal } from './portal-sessao';
 import { semV1 } from './portal-rotas';
 import type { PortaDaSessao, ResultadoDaSessao } from './vigia-sessao';
 
@@ -62,9 +67,29 @@ export function salvarSessao(token: string, usuario: FakeUser) {
   saveSession(token, usuarioDaFaseM(usuario));
 }
 
-/** `POST /auth/login` no modo cookie: a API grava o cookie de renovação; o corpo traz o acesso, o usuário e o tenant. */
-export async function pedirLogin(corpo: LoginSenhaRequest): Promise<SessaoWebResposta> {
-  return SessaoWebRespostaSchema.parse(await api<unknown>('/auth/login', { method: 'POST', body: corpo, sessaoWeb: true }));
+/** Login público único: o token anterior da aba não autentica esta requisição. */
+export async function pedirEntrada(corpo: LoginSenhaRequest): Promise<EntrarResposta> {
+  return EntrarRespostaSchema.parse(await api<unknown>('/auth/entrar', {
+    method: 'POST', body: EntrarRequestSchema.parse(corpo), sessaoWeb: true, semToken: true,
+  }));
+}
+
+/** Troca o contexto da aba apenas após uma resposta válida; o host já atualizou o cookie HttpOnly. */
+export function abrirSessaoDaEntrada(entrada: EntrarResposta) {
+  const portal = entrada.destino === 'plataforma' ? entrada.sessao : entrada.portal;
+  if (entrada.destino === 'plataforma' && entrada.sessao.tipo !== 'super_admin') throw new Error('Sessão inválida.');
+  if (entrada.destino === 'bko' && portal && (entrada.sessao.usuario.perfil !== 'admin' ||
+    portal.tipo !== 'admin_cliente' || portal.empresa?.id !== entrada.sessao.tenant.id || portal.empresas.length !== 1)) {
+    throw new Error('Sessão inválida.');
+  }
+  if (lerSessaoPortal()) void sairDoPortal();
+  clearSession();
+  if (entrada.destino === 'bko') salvarSessaoReal(entrada.sessao);
+  if (portal) salvarSessaoPortal(portal);
+}
+
+export function encerrarPortalAuxiliar(): Promise<void> {
+  return lerSessaoPortal()?.tipo === 'admin_cliente' ? sairDoPortal() : Promise.resolve();
 }
 
 /**
@@ -75,6 +100,14 @@ export async function pedirTrocaDeSenha(corpo: TrocarSenhaRequest, opcoes: { sem
   return SessaoWebRespostaSchema.parse(await api<unknown>(CAMINHO_TROCAR_SENHA, { method: 'POST', body: corpo, sessaoWeb: true, ...(opcoes.semToken ? { semToken: true } : {}) }));
 }
 
+/** O caminho legado da troca abre só o BKO. O admin precisa também do portal transitório da mesma conta. */
+export async function entradaAposTroca(sessao: SessaoWebResposta, senhaNova: string): Promise<EntrarResposta> {
+  if (sessao.usuario.perfil !== 'admin') return { destino: 'bko', sessao };
+  // Uma falha ao revogar não pode disparar a emissão de outra família. A senha já mudou.
+  await apiFetch('/auth/logout', { method: 'POST', body: {}, sessaoWeb: true, semToken: true });
+  return pedirEntrada({ email: sessao.usuario.email, senha: senhaNova, app: 'web' });
+}
+
 /** Login real do Core: o acesso (na aba) e o usuário com a empresa. O token de renovação já está no cookie httpOnly. */
 export function salvarSessaoReal(s: SessaoWebResposta) {
   const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, empresa: s.tenant.nome, fuso: s.tenant.fuso };
@@ -83,7 +116,7 @@ export function salvarSessaoReal(s: SessaoWebResposta) {
 
 /** Sai: limpa o navegador (todas as abas) e, na API real, revoga a família do refresh e apaga o cookie (melhor esforço). */
 export function encerrarSessao(): Promise<void> {
-  return encerrarSessaoWeb();
+  return Promise.all([encerrarPortalAuxiliar(), encerrarSessaoWeb()]).then(() => undefined);
 }
 
 // ---------------------------------------------------------------------------------------------------------------- inatividade
@@ -124,7 +157,10 @@ export const PORTA_DA_SESSAO_BKO: PortaDaSessao = {
   assinar: assinarExpiracoesDaSessao,
   conferir: conferirSessaoBko,
   continuar: continuarSessaoBko,
-  encerrar: (fim) => clearSession(fim ?? undefined),
+  encerrar: (fim) => {
+    void encerrarPortalAuxiliar();
+    clearSession(fim ?? undefined);
+  },
 };
 
 /**
