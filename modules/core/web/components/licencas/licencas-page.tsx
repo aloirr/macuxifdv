@@ -34,7 +34,8 @@ function caminhoDaAlteracao(a: Alteracao): string {
  * ação `modulo.gerir_licencas` e a API revalida. Filtros (nível, perfil, usuário) ficam na URL. Desligar módulo com
  * dependentes mostra o aviso antes de confirmar; o `core` não aparece (`moduloListavel`). testIDs: docs/modulos/core/test-ids.md.
  */
-function LicencasConteudo() {
+function LicencasConteudo({ usuarioDaSessao }: { usuarioDaSessao?: string }) {
+  const chave = usuarioDaSessao ? [...CHAVE, usuarioDaSessao] : CHAVE;
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -50,7 +51,7 @@ function LicencasConteudo() {
   const [pendente, setPendente] = useState<Alteracao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
-  const q = useQuery({ queryKey: CHAVE, queryFn: async () => LicencasEstadoSchema.parse(await api<unknown>('/core/licencas')) });
+  const q = useQuery({ queryKey: chave, queryFn: async () => LicencasEstadoSchema.parse(await api<unknown>(usuarioDaSessao ? '/core/empresa/licencas/usuarios' : '/core/licencas')) });
   const estado: LicencasEstado | undefined = q.data;
   const usuarioId = estado?.usuarios.find((u) => u.id === usuarioParam)?.id ?? estado?.usuarios[0]?.id ?? null;
 
@@ -59,7 +60,7 @@ function LicencasConteudo() {
     onSuccess: async (_r, a) => {
       setPendente(null);
       setAviso(`${a.ativo ? 'Ativado' : 'Desativado'}: ${rotuloDoModulo(a.modulo)}.`);
-      await qc.invalidateQueries({ queryKey: CHAVE });
+      await qc.invalidateQueries({ queryKey: chave });
     },
     onError: (e) => {
       setPendente(null);
@@ -231,10 +232,10 @@ function LicencasConteudo() {
 }
 
 /** `useSearchParams` exige Suspense no Next. */
-export function LicencasPage() {
+export function LicencasPage({ usuarioDaSessao }: { usuarioDaSessao?: string } = {}) {
   return (
     <Suspense fallback={<LoadingBlock label="Carregando…" />}>
-      <LicencasConteudo />
+      <LicencasConteudo usuarioDaSessao={usuarioDaSessao} />
     </Suspense>
   );
 }

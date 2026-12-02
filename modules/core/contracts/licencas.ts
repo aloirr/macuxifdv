@@ -59,3 +59,11 @@ export const ModulosAlteradosSchema = z
   })
   .strict();
 export type ModulosAlterados = z.infer<typeof ModulosAlteradosSchema>;
+
+/** Resumo comercial da própria empresa. Sem assinatura no legado, os módulos continuam disponíveis. */
+export const LicencasDaEmpresaSchema = z.object({
+  plano: z.string().nullable(),
+  modulos: z.array(ModuloIdSchema),
+  em_uso: z.number().int().nonnegative().nullable(),
+  contratadas: z.number().int().nonnegative().nullable(),
+}).strict();

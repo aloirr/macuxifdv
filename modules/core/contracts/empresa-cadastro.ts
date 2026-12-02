@@ -48,3 +48,7 @@ export type EmpresaCadastroGravar = z.infer<typeof EmpresaCadastroGravarSchema>;
 
 export const EmpresaCadastroGravarRespostaSchema = EmpresaCadastroSchema.extend({ campos_alterados: z.array(z.string()) }).strict();
 export type EmpresaCadastroGravarResposta = z.infer<typeof EmpresaCadastroGravarRespostaSchema>;
+
+/** Leitura do BKO. A resposta legada de empresa/cadastro é mantida para seus consumidores. */
+export const EmpresaDadosSchema = EmpresaCadastroSchema.extend({ codigo: z.string(), fuso: z.string() });
+export type EmpresaDados = z.infer<typeof EmpresaDadosSchema>;
