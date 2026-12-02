@@ -87,6 +87,9 @@ function Perfil() {
   const [urlMsg, setUrlMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [diagnosticoAberto, setDiagnosticoAberto] = useState(false);
+  const [suporteAberto, setSuporteAberto] = useState(false);
+  const campo = varianteAtual() === 'campo';
+  const mostrarSuporte = !campo || suporteAberto;
   const diagnosticoNuvem = useDiagnosticoNuvem();
   const auto = useAtualizacaoAutomatica();
   const falha = app.falhaSync;
@@ -107,7 +110,7 @@ function Perfil() {
       vivo = false;
     };
   }, [diagnosticoAberto]);
-  // T-0008 P7: 7 toques seguidos na versão abrem o diagnóstico de carga (só no bundle de desenvolvimento)
+  // Sete toques na versão revelam o suporte. Diagnóstico de carga continua restrito aos builds permitidos.
   const toques = useRef(criarContadorToques());
   const comDiagnostico = diagnosticoDisponivel(perfilBuildAtual());
   // T-0109: a linha da versão é o nome do build (Campo-Oficial-v1.0.0), o mesmo nome do artefato do APK
@@ -121,6 +124,8 @@ function Perfil() {
   // ADR 0010 §4: fotos ainda não aceitas pelo servidor (as enviadas ficam 7 dias só para a tela offline)
   const fotos = estado.arquivos.filter((a) => a.situacao !== 'enviado');
 
+  const pendentes = fila.length + fotos.length;
+
   const saveUrl = async () => {
     const u = normalizeApiUrl(url);
     const res = await app.testApiUrl(u);
@@ -131,13 +136,50 @@ function Perfil() {
     }
   };
 
+  const modulos = (
+    <Button testID="abrir-meus-modulos" label="Meus módulos" icon="chevron" variant="outline" onPress={() => router.push('/m/meus-modulos')} />
+  );
+  const sair = (
+    <>
+      {confirmExit && pendentes > 0 ? (
+        <Text style={[t.small, { color: colors.warning }]}>
+          Há {pendentes} {pendentes === 1 ? 'item' : 'itens'} na fila. Eles ficam guardados neste aparelho e são enviados quando {sessao.user.name.split(' ')[0]} entrar de novo.
+        </Text>
+      ) : null}
+      <Button
+        testID="logout"
+        label={confirmExit && pendentes > 0 ? 'Sair mesmo assim' : campo ? 'Sair ou trocar usuário' : 'Sair / trocar usuário'}
+        icon="logout"
+        variant={campo && !confirmExit ? 'outline' : 'danger'}
+        onPress={() => {
+          if (pendentes > 0 && !confirmExit) {
+            setConfirmExit(true);
+            return;
+          }
+          void app.logout().then(() => router.replace('/login'));
+        }}
+      />
+    </>
+  );
   return (
-    <Screen testID="profile" refreshing={auto.puxando} onRefresh={auto.puxar} cabecalho={{ titulo: 'Perfil', voltar: { label: 'Início', fallback: '/' } }}>
+    <Screen
+      rodape={campo ? (
+        <View style={styles.rodape}>
+          <BotaoVerificarAtualizacao />
+          {modulos}
+          {sair}
+        </View>
+      ) : undefined}
+      testID="profile"
+      refreshing={!campo && auto.puxando}
+      onRefresh={auto.puxar}
+      cabecalho={{ titulo: 'Perfil', voltar: { label: 'Início', fallback: '/' } }}
+    >
       <View style={styles.who}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials(name)}</Text>
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={t.h1Small}>{name}</Text>
           <Text style={t.sub} testID="perfil-rotulo">
             {/* RD-0014: aqui o perfil é apresentado (cabeçalho do Perfil), então vai o nome longo do kit */}
@@ -173,12 +215,14 @@ function Perfil() {
       <View style={{ gap: 8 }}>
         <SectionHeader title="Sincronização" />
         <Card style={{ padding: 14, gap: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-            <Text style={t.sub}>Última sincronização</Text>
-            <Text style={t.bodyStrong} testID="last-sync">
-              {estado.sincronizado_em ? dateTimeLabel(estado.sincronizado_em, new Date(), tz) : 'nunca'}
-            </Text>
-          </View>
+          {!campo ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={t.sub}>Última sincronização</Text>
+              <Text style={t.bodyStrong} testID="last-sync">
+                {estado.sincronizado_em ? dateTimeLabel(estado.sincronizado_em, new Date(), tz) : 'nunca'}
+              </Text>
+            </View>
+          ) : null}
           {estado.sincronizando ? (
             <View style={{ gap: 6 }}>
               <Text style={t.small} testID="sync-andamento">
@@ -196,32 +240,44 @@ function Perfil() {
         </Card>
       </View>
 
-      <View style={{ gap: 8 }}>
-        <SectionHeader title="Modo sem sinal" />
-        <Card style={{ padding: 14, gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Icon name="wifiOff" size={20} color={offline ? colors.warning : colors.ink2} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={t.bodyStrong}>Simular aparelho sem sinal</Text>
+      {campo ? (
+        <Pressable accessibilityRole="button" testID="versao-app" style={styles.versao}
+          onPress={() => {
+            if (!toques.current.tocar(Date.now())) return;
+            setSuporteAberto((aberto) => !aberto);
+          }}>
+          <Text style={t.small}>{Constants.expoConfig?.version ? `Versão do Campo ${Constants.expoConfig.version}` : versaoDoBuild}</Text>
+        </Pressable>
+      ) : null}
+      {mostrarSuporte ? (
+        <View style={{ gap: 8 }}>
+          <SectionHeader title="Modo sem sinal" />
+          <Card style={{ padding: 14, gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Icon name="wifiOff" size={20} color={offline ? colors.warning : colors.ink2} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={t.bodyStrong}>Simular aparelho sem sinal</Text>
+              </View>
+              <Switch
+                testID="offline-switch"
+                value={offline}
+                onValueChange={(v) => void app.setOffline(v)}
+                trackColor={{ false: colors.lineStrong, true: colors.accentLight }}
+                thumbColor={offline ? colors.accent : '#FFFFFF'}
+                accessibilityLabel="Modo sem sinal"
+              />
             </View>
-            <Switch
-              testID="offline-switch"
-              value={offline}
-              onValueChange={(v) => void app.setOffline(v)}
-              trackColor={{ false: colors.lineStrong, true: colors.accentLight }}
-              thumbColor={offline ? colors.accent : '#FFFFFF'}
-              accessibilityLabel="Modo sem sinal"
-            />
-          </View>
-        </Card>
-      </View>
-
-      <View style={{ gap: 8 }}>
-        <SectionHeader title="Módulos" />
-        <Card style={{ padding: 14, gap: 8 }}>
-          <Button testID="abrir-meus-modulos" label="Meus módulos" icon="chevron" variant="outline" onPress={() => router.push('/m/meus-modulos')} />
-        </Card>
-      </View>
+          </Card>
+        </View>
+      ) : null}
+      {!campo ? (
+        <View style={{ gap: 8 }}>
+          <SectionHeader title="Módulos" />
+          <Card style={{ padding: 14, gap: 8 }}>
+            {modulos}
+          </Card>
+        </View>
+      ) : null}
 
       {/* Mc161 A: no Gestão, as páginas que não couberam na barra (Pedidos, Catálogo, Treinar…) ficam neste menu */}
       <ItensDoMenu paginas={abasDaVariante(visao.navegacao, varianteAtual()).perfil} />
@@ -239,19 +295,19 @@ function Perfil() {
       {estado.avisos.length > 0 ? (
         <Card testID="avisos-sync" style={{ padding: 14, gap: 6 }}>
           <Text style={t.bodyStrong}>Parte dos dados ainda não está disponível no servidor</Text>
-          <Pressable accessibilityRole="link" testID="avisos-sync-diagnostico" onPress={() => setDiagnosticoAberto(true)} hitSlop={8}>
+          {mostrarSuporte ? <Pressable accessibilityRole="link" testID="avisos-sync-diagnostico" onPress={() => setDiagnosticoAberto(true)} hitSlop={8}>
             <Text style={[t.small, { color: colors.accent }]}>Diagnóstico</Text>
-          </Pressable>
+          </Pressable> : null}
         </Card>
       ) : null}
 
-      <View style={{ gap: 8 }}>
+      {(!campo || pendentes > 0) && <View style={{ gap: 8 }}>
         <SectionHeader title="Fila do aparelho" right={fila.length === 0 ? undefined : `${fila.length} ${fila.length === 1 ? 'item' : 'itens'}`} />
         <Card testID="outbox-card">
-          {fila.length === 0 ? <Text style={[t.sub, { padding: 14 }]}>Nada pendente.</Text> : null}
+          {pendentes === 0 ? <Text style={[t.sub, { padding: 14 }]}>Nada pendente.</Text> : null}
           {fila.map((it, i) => (
             <View key={it.id} testID={`fila-${it.id}`} style={[styles.qRow, i < fila.length - 1 && styles.divider]}>
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Text style={t.bodyStrong} numberOfLines={1}>
                   {it.rotulo}
                 </Text>
@@ -276,7 +332,7 @@ function Perfil() {
             <Text style={t.bodyStrong}>Fotos pendentes: {fotos.length}</Text>
             {fotos.map((a) => (
               <View key={a.id} testID={`foto-${a.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={t.small} numberOfLines={1}>
                     {a.rotulo}
                   </Text>
@@ -293,126 +349,114 @@ function Perfil() {
             ))}
           </Card>
         ) : null}
-      </View>
+      </View>}
 
-      <View style={{ gap: 8 }}>
-        <SectionHeader title="Servidor" />
-        {!app.servidorEditavel ? (
-          <Card style={{ padding: 14, gap: 6 }}>
-            <Text testID="profile-server-fixo" selectable style={ENDERECO_SERVIDOR}>
-              {apiUrl}
-            </Text>
-            <Text style={t.small}>Endereço definido nesta versão do aplicativo.</Text>
-          </Card>
-        ) : (
-          <Card style={{ padding: 14, gap: 10 }}>
-            <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
-              <Button
-                label="Padrão"
-                variant="outline"
-                onPress={() => {
-                  setUrl(defaultApiUrl);
-                  setUrlMsg(null);
-                  void app.setApiUrl(null);
-                }}
-              />
-            </View>
-            <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
-            {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
-          </Card>
-        )}
-      </View>
+      {mostrarSuporte ? (
+        <>
+          <View style={{ gap: 8 }}>
+            <SectionHeader title="Servidor" />
+            {!app.servidorEditavel ? (
+              <Card style={{ padding: 14, gap: 6 }}>
+                <Text testID="profile-server-fixo" selectable style={ENDERECO_SERVIDOR}>
+                  {apiUrl}
+                </Text>
+                <Text style={t.small}>Endereço definido nesta versão do aplicativo.</Text>
+              </Card>
+            ) : (
+              <Card style={{ padding: 14, gap: 10 }}>
+                <TextInput testID="profile-server" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={ENTRADA_SERVIDOR} />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button label="Testar e salvar" variant="dark" style={{ flex: 1 }} onPress={() => void saveUrl()} />
+                  <Button
+                    label="Padrão"
+                    variant="outline"
+                    onPress={() => {
+                      setUrl(defaultApiUrl);
+                      setUrlMsg(null);
+                      void app.setApiUrl(null);
+                    }}
+                  />
+                </View>
+                <Text style={t.small}>{apiOverride ? `Personalizado. Padrão: ${defaultApiUrl}` : 'Usando o endereço padrão.'}</Text>
+                {urlMsg ? <Text style={[t.small, { color: urlMsg.ok ? colors.success : colors.danger }]}>{urlMsg.message}</Text> : null}
+              </Card>
+            )}
+          </View>
 
-      <View style={{ gap: 8 }}>
-        <SectionHeader
-          title="Diagnóstico"
-          right={diagnosticoAberto ? 'ocultar' : 'mostrar'}
-          onRightPress={() => setDiagnosticoAberto((v) => !v)}
-          rightTestID="diagnostico-alternar"
-        />
-        {/* T-0158 (v1.0.4, chave do build ou remota do /v1/saude): enviar o diagnóstico à nossa nuvem, com o protocolo e o histórico */}
-        {diagnosticoNuvem ? <EnviarDiagnostico usuarioId={sessao.user.id} tenantId={sessao.tenant?.id ?? null} tz={tz} /> : null}
-        {diagnosticoAberto ? (
-          <Card testID="diagnostico-sync" style={{ padding: 14, gap: 6 }}>
-            <Text style={t.small}>Informações técnicas para o suporte.</Text>
-            <Text selectable style={styles.mono}>
-              {falha
-                ? `Última falha da sincronização: ${dateTimeLabel(falha.quando, new Date(), tz)}${falha.etapa ? ` · etapa ${falha.etapa}` : ''}\n${falha.mensagem}`
-                : 'Nenhuma falha de sincronização registrada neste aparelho.'}
-            </Text>
-            <Text selectable style={styles.mono} testID="diagnostico-segundo-plano">
-              {segundoPlano
-                ? `Última sincronização em segundo plano: ${dateTimeLabel(segundoPlano.quando, new Date(), tz)} · ${textoDoResultado(segundoPlano)}`
-                : 'Nenhuma sincronização em segundo plano registrada neste aparelho.'}
-              {/* T-0140: versão + versionCode; a tarefa sem tela só roda depois de este build abrir com tela */}
-              {`\nBuild instalado: ${idDoBuildAtual()}`}
-            </Text>
-            <Text selectable style={styles.mono} testID="diagnostico-ultimo-erro">
-              {textoDoUltimoErro(ultimoErro, (iso) => dateTimeLabel(iso, new Date(), tz))}
-            </Text>
-            <Text selectable style={styles.mono} testID="diagnostico-saidas">
-              {linhasDasSaidas(saidas, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}
-            </Text>
-            {estado.avisos.length > 0 ? (
-              <Text selectable style={styles.mono}>
-                Sem provedor no servidor: {estado.avisos.map((a) => a.entidade).join(', ')}
-              </Text>
+          <View style={{ gap: 8 }}>
+            <SectionHeader
+              title="Diagnóstico"
+              right={diagnosticoAberto ? 'ocultar' : 'mostrar'}
+              onRightPress={() => setDiagnosticoAberto((v) => !v)}
+              rightTestID="diagnostico-alternar"
+            />
+            {/* T-0158 (v1.0.4, chave do build ou remota do /v1/saude): enviar o diagnóstico à nossa nuvem, com o protocolo e o histórico */}
+            {diagnosticoNuvem ? <EnviarDiagnostico usuarioId={sessao.user.id} tenantId={sessao.tenant?.id ?? null} tz={tz} /> : null}
+            {diagnosticoAberto ? (
+              <Card testID="diagnostico-sync" style={{ padding: 14, gap: 6 }}>
+                <Text style={t.small}>Informações técnicas para o suporte.</Text>
+                <Text selectable style={styles.mono}>
+                  {falha
+                    ? `Última falha da sincronização: ${dateTimeLabel(falha.quando, new Date(), tz)}${falha.etapa ? ` · etapa ${falha.etapa}` : ''}\n${falha.mensagem}`
+                    : 'Nenhuma falha de sincronização registrada neste aparelho.'}
+                </Text>
+                <Text selectable style={styles.mono} testID="diagnostico-segundo-plano">
+                  {segundoPlano
+                    ? `Última sincronização em segundo plano: ${dateTimeLabel(segundoPlano.quando, new Date(), tz)} · ${textoDoResultado(segundoPlano)}`
+                    : 'Nenhuma sincronização em segundo plano registrada neste aparelho.'}
+                  {/* T-0140: versão + versionCode; a tarefa sem tela só roda depois de este build abrir com tela */}
+                  {`\nBuild instalado: ${idDoBuildAtual()}`}
+                </Text>
+                <Text selectable style={styles.mono} testID="diagnostico-ultimo-erro">
+                  {textoDoUltimoErro(ultimoErro, (iso) => dateTimeLabel(iso, new Date(), tz))}
+                </Text>
+                <Text selectable style={styles.mono} testID="diagnostico-saidas">
+                  {linhasDasSaidas(saidas, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}
+                </Text>
+                {estado.avisos.length > 0 ? (
+                  <Text selectable style={styles.mono}>
+                    Sem provedor no servidor: {estado.avisos.map((a) => a.entidade).join(', ')}
+                  </Text>
+                ) : null}
+                {/* T-0088 (desenho §4): SQLite (arquivo e marcador da passagem) ou AsyncStorage (reserva) e o motivo */}
+                <Text selectable style={styles.mono} testID="diagnostico-armazenamento">
+                  {linhasDoArmazenamento(app.armazenamento, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}
+                </Text>
+                <Text selectable style={styles.mono}>
+                  Módulos ativos: {estado.modulosAtivos.join(', ') || 'nenhum'}
+                </Text>
+              </Card>
             ) : null}
-            {/* T-0088 (desenho §4): SQLite (arquivo e marcador da passagem) ou AsyncStorage (reserva) e o motivo */}
-            <Text selectable style={styles.mono} testID="diagnostico-armazenamento">
-              {linhasDoArmazenamento(app.armazenamento, (iso) => dateTimeLabel(iso, new Date(), tz)).join('\n')}
-            </Text>
-            <Text selectable style={styles.mono}>
-              Módulos ativos: {estado.modulosAtivos.join(', ') || 'nenhum'}
-            </Text>
-          </Card>
-        ) : null}
-      </View>
-
-      <View style={{ gap: 8, marginBottom: 12 }}>
-        {confirmExit && fila.length > 0 ? (
-          <Text style={[t.small, { color: colors.warning }]}>
-            Há {fila.length} {fila.length === 1 ? 'item' : 'itens'} na fila. Eles ficam guardados neste aparelho e são enviados quando {sessao.user.name.split(' ')[0]} entrar de novo.
-          </Text>
-        ) : null}
-        <Button
-          testID="logout"
-          label={confirmExit && fila.length > 0 ? 'Sair mesmo assim' : 'Sair / trocar usuário'}
-          icon="logout"
-          variant="danger"
-          onPress={() => {
-            if (fila.length > 0 && !confirmExit) {
-              setConfirmExit(true);
-              return;
-            }
-            void app.logout().then(() => router.replace('/login'));
-          }}
-        />
-      </View>
-
-      {comDiagnostico ? (
-        <Pressable testID="versao-app" onPress={() => (toques.current.tocar(Date.now()) ? router.push('/diagnostico-carga') : undefined)} style={styles.versao}>
-          <Text style={t.small}>{versaoDoBuild}</Text>
-        </Pressable>
-      ) : (
-        <Text testID="versao-app" style={[t.small, styles.versao]}>{versaoDoBuild}</Text>
-      )}
-      {/* item 19 (v1.0.17, RD-1324): logo abaixo da versão, nas duas variantes */}
-      <BotaoVerificarAtualizacao />
+          </View>
+          {campo && comDiagnostico ? <Button label="Diagnóstico de carga" variant="outline" onPress={() => router.push('/diagnostico-carga')} /> : null}
+        </>
+      ) : null}
+      {!campo ? (
+        <>
+          <View style={{ gap: 8, marginBottom: 12 }}>{sair}</View>
+          {comDiagnostico ? (
+            <Pressable testID="versao-app" onPress={() => (toques.current.tocar(Date.now()) ? router.push('/diagnostico-carga') : undefined)} style={styles.versao}>
+              <Text style={t.small}>{versaoDoBuild}</Text>
+            </Pressable>
+          ) : (
+            <Text testID="versao-app" style={[t.small, styles.versao]}>{versaoDoBuild}</Text>
+          )}
+          <BotaoVerificarAtualizacao />
+        </>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  rodape: { gap: 6, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface },
   who: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   avatarText: { ...fonte.bold, fontSize: 18, color: '#FFFFFF' },
   qRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   discard: { height: 44, justifyContent: 'center' },
-  versao: { alignSelf: 'center', paddingVertical: 8 },
+  versao: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   linhaConta: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
   mono: { ...fonte.mono, fontSize: 12, color: colors.ink2 },
 });

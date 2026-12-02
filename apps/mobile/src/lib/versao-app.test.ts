@@ -10,6 +10,7 @@ import { transporteV1 } from '@/services/transporte';
 
 import {
   appInstalado,
+  avisoDuranteUso,
   cabecalhoDoApp,
   cabecalhosDoApp,
   comCabecalhoDoApp,
@@ -179,4 +180,19 @@ describe('426 APP_DESATUALIZADO', () => {
     // push recusado com 426 não vira rejeição do item: sobe como retentável (o item fica pendente na fila)
     await expect(t.push([{ entidade: 'pedido', id: 'a', operacao: 'upsert', payload: {} }])).rejects.toMatchObject({ status: 426 });
   });
+});
+
+
+it('o aviso do Campo permanece no formulário e o Início apresenta o portão da fila', () => {
+  const v = guardadaDaResposta(RESPOSTA, 'campo', AGORA)!;
+  const bloqueada = {...v, bloqueada_pelo_servidor:true};
+  expect(avisoDuranteUso(v, '1.0.33', 'campo', '/', false)).toBe('nenhum');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/pedido', false)).toBe('aviso');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/', false)).toBe('bloqueio');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/rascunhos', true)).toBe('nenhum');
+  expect(avisoDuranteUso(bloqueada, bloqueada.versao, 'campo', '/', false)).toBe('nenhum');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/pedido', false, { bloqueioNaEntrada: true, rotaJaEmUso: true })).toBe('aviso');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/pedido', false, { bloqueioNaEntrada: true, rotaJaEmUso: false })).toBe('bloqueio');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'campo', '/', false, { bloqueioNaEntrada: true, rotaJaEmUso: true })).toBe('bloqueio');
+  expect(avisoDuranteUso(bloqueada, '1.0.33', 'gestao', '/', false)).toBe('nenhum');
 });
