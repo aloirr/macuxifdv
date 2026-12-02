@@ -98,3 +98,7 @@ A entrada do super-admin passa ao login único em `/login` (`POST /v1/auth/entra
 as Emendas da ADR 0031). As telas do portal saem de `/config/*` para `/plataforma/*`, na casca única do BKO (EQ1 da T-0224). O token
 continua no `sessionStorage` com o prefixo `macuxi.portal.*`, agora no host `fdv.`. Detalhes: Emenda 2 da
 [ADR 0031](0031-portal-so-email-e-senha.md) e [docs/desenho/login-unico.md](../desenho/login-unico.md).
+
+## Revisão T-0224 · EQ1
+
+A casca e o menu lateral compartilhados recebem os dados da sessão por propriedades. O portal continua usando o acesso de Plataforma, sem importar a sessão nem as consultas do BKO. O shell do BKO também não importa a sessão ou a API do portal.

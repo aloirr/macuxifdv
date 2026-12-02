@@ -10,6 +10,24 @@
 module.exports = {
   forbidden: [
     {
+      name: 'casca-neutra-sem-sessao',
+      severity: 'error',
+      from: { path: '^apps/web/components/(casca-bko|menu-lateral)\\.tsx$' },
+      to: { path: '^(apps/web/|@/)(lib/(session|queries)($|\\.tsx?$)|lib/portal-|components/app-shell($|\\.tsx?$)|components/portal/)' },
+    },
+    {
+      name: 'portal-sem-sessao-do-bko',
+      severity: 'error',
+      from: { path: '^apps/web/components/portal/' },
+      to: { path: '^(apps/web/|@/)(lib/(session|queries)|components/app-shell)($|\\.tsx?$)' },
+    },
+    {
+      name: 'bko-sem-sessao-do-portal',
+      severity: 'error',
+      from: { path: '^apps/web/components/app-shell\\.tsx$' },
+      to: { path: '^(apps/web/|@/)lib/portal-(sessao|api)($|\\.tsx?$)' },
+    },
+    {
       name: 'modulo-importa-interno-de-outro',
       severity: 'error',
       comment:

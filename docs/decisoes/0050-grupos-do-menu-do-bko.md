@@ -57,3 +57,7 @@ Ficam como estão: core `carteira`, `coordenadas-sugeridas`, `motivos`, `filiais
 - Nenhum módulo quebra: o BKO já mostra os grupos novos (pela tabela) assim que o `app-shell` usar `grupoMenu`/`rotuloGrupo`. Enquanto ele agrupar por `grupo`, os títulos são os antigos e os itens já saem em ordem alfabética do grupo novo.
 - Cada módulo troca o próprio `grupo` no seu PR, sem prazo comum; a linha da tabela deixa de valer sozinha.
 - Grupo novo no futuro: entra em `GRUPOS_MENU` e `ROTULO_GRUPO_MENU`, com ADR.
+
+## Revisão T-0224 · EQ1
+
+O SDK reserva o grupo Plataforma à equipe Macuxi. Manifestos de módulo ainda podem declarar o grupo legado Sistema, que aparece em Empresa para o tenant. Uma declaração de Plataforma por módulo é recusada na montagem do shell.

@@ -64,13 +64,19 @@ export const GRUPOS_MENU = [
   'operacao',
   'parametros',
   'pesquisa',
+  'plataforma',
   'produtos',
-  /** @deprecated T-0214: a Auditoria vai para 'acesso' e nenhuma página nova cai aqui; sai quando o shell web migrar. */
-  'sistema',
   'trade',
   'treinamento',
 ] as const;
 export type GrupoMenu = (typeof GRUPOS_MENU)[number];
+
+/** EQ1-B: grupos montados pelo portal, fora dos manifestos de tenant. */
+export const GRUPOS_SO_DA_PLATAFORMA = ['plataforma'] as const;
+
+function grupoSoDaPlataforma(valor: unknown): valor is (typeof GRUPOS_SO_DA_PLATAFORMA)[number] {
+  return GRUPOS_SO_DA_PLATAFORMA.some((grupo) => grupo === valor);
+}
 
 export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
   acesso: 'Acesso',
@@ -84,7 +90,7 @@ export const ROTULO_GRUPO_MENU: Record<GrupoMenu, string> = {
   parametros: 'Parâmetros',
   pesquisa: 'Pesquisa',
   produtos: 'Produtos',
-  sistema: 'Sistema',
+  plataforma: 'Plataforma',
   trade: 'Trade',
   treinamento: 'Treinamento',
 };
@@ -171,8 +177,8 @@ export const VITRINE_SEM_LICENCA: Readonly<Partial<Record<ModuloId, { grupo: Gru
   treinamento: { grupo: 'treinamento', secao: 'treinamento' },
 };
 
-/** Grupo aceito em `PaginaShell.grupo` durante a transição (ADR 0050 e 0060): os grupos de hoje e os que saíram. */
-export type GrupoDeclarado = GrupoMenu | 'administracao' | 'comercial' | 'conteudo_campo';
+/** Grupo aceito em `PaginaShell.grupo` durante a transição (ADR 0050 e 0060): os grupos do tenant e as entradas legadas 'administracao' e 'sistema'. */
+export type GrupoDeclarado = Exclude<GrupoMenu, (typeof GRUPOS_SO_DA_PLATAFORMA)[number]> | 'administracao' | 'sistema';
 
 interface Transicao {
   /** Grupos declarados que a linha reconhece (o de antes e o da ADR 0050). */
@@ -216,7 +222,7 @@ const TRANSICAO_GRUPO: Readonly<Record<string, Transicao>> = {
   'catalogo/catalogo': { de: ['cadastros'], para: 'produtos' },
   'catalogo/marcas': { de: ['cadastros'], para: 'produtos' },
   'catalogo/tabelas-preco': { de: ['cadastros'], para: 'produtos' },
-  'integracao/monitor': { de: ['administracao'], para: 'sistema' },
+  'integracao/monitor': { de: ['administracao'], para: 'empresa' },
 };
 
 /** Linha da transição que vale para a página (a página ainda declara um dos grupos de `de`), ou null. */
@@ -227,7 +233,7 @@ function transicaoDa(modulo: string, id: string, declarado: GrupoDeclarado): Tra
 
 /**
  * Grupo do menu do BKO da página (ADR 0050/0060): o declarado (padrão 'operacao'), passado pela tabela de transição
- * enquanto a página declarar o grupo de antes; fora da tabela, 'administracao' cai em 'sistema' e 'comercial' e
+ * enquanto a página declarar o grupo de antes; fora da tabela, 'administracao' e 'sistema' caem em 'empresa' e 'comercial' e
  * 'conteudo_campo' em 'cadastros'. Página que a transição leva para Parâmetros devolve 'parametros' (não vira item).
  */
 export function grupoDoMenu(modulo: string, pagina: { id: string; grupo?: GrupoDeclarado }): GrupoMenu {
@@ -264,23 +270,23 @@ const TRANSICAO_ANTERIOR: Readonly<Record<string, { de: GrupoDeclarado; para: Gr
   'catalogo/marcas': { de: 'cadastros', para: 'produtos' },
   'catalogo/tabelas-preco': { de: 'cadastros', para: 'produtos' },
   'core/produtos': { de: 'cadastros', para: 'produtos' },
-  'integracao/monitor': { de: 'administracao', para: 'sistema' },
+  'integracao/monitor': { de: 'administracao', para: 'empresa' },
 };
 
-/** 'administracao' (deprecado) cai em Sistema; os demais grupos ficam como declarados (menu de antes e abas do app). */
-function semAdministracao(declarado: GrupoDeclarado): GrupoMenu {
-  return declarado === 'administracao' ? 'sistema' : declarado;
+/** Compatibilidade de manifestos e proteção de chamadas JavaScript ao resolvedor (EQ1-B). */
+function grupoDoModulo(declarado: GrupoDeclarado | 'plataforma'): GrupoMenu {
+  return declarado === 'administracao' || declarado === 'sistema' || grupoSoDaPlataforma(declarado) ? 'empresa' : declarado;
 }
 
 function grupoAnterior(modulo: string, id: string, declarado: GrupoDeclarado): GrupoMenu {
   const t = TRANSICAO_ANTERIOR[`${modulo}/${id}`];
   if (t && t.de === declarado) return t.para;
-  return semAdministracao(declarado);
+  return grupoDoModulo(declarado);
 }
 
 function semTransicao(declarado: GrupoDeclarado): GrupoMenu {
   if (declarado === 'comercial' || declarado === 'conteudo_campo') return 'cadastros';
-  return semAdministracao(declarado);
+  return grupoDoModulo(declarado);
 }
 
 /**
@@ -321,7 +327,7 @@ export interface PaginaShell<C> {
   /**
    * Grupo no menu do BKO (padrão: 'operacao'; ADRs 0050 e 0060, `GRUPOS_MENU`).
    * 'administracao', 'comercial' e 'conteudo_campo' estão @deprecated (transição): viram o grupo final pela tabela do SDK
-   * (ou 'sistema'/'cadastros'). Parâmetro não é página: declare um `PainelParametros` em `ModuloShell.paineisParametros`.
+   * (ou 'empresa'/'cadastros'). Parâmetro não é página: declare um `PainelParametros` em `ModuloShell.paineisParametros`.
    */
   grupo?: GrupoDeclarado;
   /** Menor aparece primeiro na barra de abas do app (padrão 100). O BKO ignora: ordem alfabética (ADR 0050). */
@@ -515,6 +521,7 @@ export function criarShell<C>(app: AppShell, modulos: readonly ModuloShell<C>[])
     const declarados = app === 'web' ? (m.manifesto.apps.web?.menus ?? []) : (m.manifesto.apps[app]?.abas ?? []);
     for (const p of m.paginas ?? []) {
       if (p.apps && !p.apps.includes(app)) continue;
+      if (grupoSoDaPlataforma(p.grupo)) problemas.push(`${m.manifesto.id}/${p.id}: grupo 'plataforma' é só da equipe Macuxi`);
       const dono = caminhos.get(p.caminho);
       if (dono) problemas.push(`caminho ${p.caminho} usado por ${dono} e por ${m.manifesto.id}`);
       caminhos.set(p.caminho, m.manifesto.id);
@@ -753,7 +760,7 @@ function montarVisao<C>(
         continue;
       }
       visiveis.set(p.caminho, { ...p, modulo: id });
-      if (p.navegacao) navegacao.push(itemNavegacao(id, p, menuNovo ? grupoResolvido(id, p.id, grupo) : app === 'web' ? grupoAnterior(id, p.id, grupo) : semAdministracao(grupo), t?.rotulo ?? p.navegacao, false));
+      if (p.navegacao) navegacao.push(itemNavegacao(id, p, menuNovo ? grupoResolvido(id, p.id, grupo) : app === 'web' ? grupoAnterior(id, p.id, grupo) : grupoDoModulo(grupo), t?.rotulo ?? p.navegacao, false));
     }
     for (const pp of menuNovo ? (m.paineisParametros ?? []) : []) {
       if (pp.perfis && !pp.perfis.includes(ctx.perfil)) continue;

@@ -214,3 +214,7 @@ O dono do produto pediu um endereço só (01/12/2026 ~07h50). O portal deixa de 
 (308) para `/login`, `/config/*` vai para `/plataforma/*`, e os hosts `bko.` e `config.` vão (308) para `fdv.` com o caminho traduzido.
 O §6 (CSP estrita, `noindex`, `no-store`, storage com prefixo) passa a valer em `/login` e `/plataforma/*`. A reescrita do host
 `config.` sai. Detalhes: Emenda 2 da [ADR 0031](0031-portal-so-email-e-senha.md) e [docs/desenho/login-unico.md](../desenho/login-unico.md).
+
+## Revisão T-0224 · EQ1
+
+A casca compartilhada do BKO e do portal recebe a navegação e o contexto de quem a chama. A fronteira de dependências conserva separadas as fontes de sessão mesmo quando as páginas usam o mesmo host e os mesmos componentes visuais.
