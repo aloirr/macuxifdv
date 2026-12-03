@@ -9,6 +9,7 @@ import { EnviarNotificacaoRespostaSchema, HierarquiaEquipeSchema, NotificacaoSyn
 import { useMe } from '../../lib/queries';
 import { ACAO_RECADO_DO_DIA, agruparPorEnvio, mensagemDoRecadoDoDia, podeMarcarRecadoDoDia } from '../../lib/recado-do-dia';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /**
  * Tela "Recados" do BKO (RF-CORE-09): envia um recado a pessoas do seu escopo (ação `notificacao.enviar`; a API
@@ -81,7 +82,7 @@ export function RecadosPage() {
       else novo.add(id);
       return novo;
     });
-  const destinatarios = useMemo(() => (equipe.data ?? []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), [equipe.data]);
+  const destinatarios = useMemo(() => (equipe.data ?? []).slice().sort((a, b) => compararPtBr(a.nome, b.nome)), [equipe.data]);
 
   return (
     <div className="flex w-full max-w-[1000px] flex-col gap-5" data-testid="recados.tela">

@@ -34,8 +34,7 @@ export function criarApiMetasProdutividade(chamar: typeof api = api) {
     consultores: async (): Promise<ConsultorDaMeta[]> =>
       UsuarioListaRespostaSchema.parse(await chamar<unknown>('/core/usuarios', { query: { ativo: 'true' } }))
         .itens.filter((u) => u.perfil === 'vendedor' || u.perfil === 'promotor')
-        .map((u) => ({ id: u.id, nome: u.nome, equipe_id: u.equipe_id }))
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+        .map((u) => ({ id: u.id, nome: u.nome, equipe_id: u.equipe_id })),
   };
 }
 export type ApiMetasProdutividade = ReturnType<typeof criarApiMetasProdutividade>;

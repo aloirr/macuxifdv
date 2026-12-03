@@ -102,6 +102,18 @@ describe('folha da nova tarefa', () => {
     expect(comPesquisa).toContain('Pesquisa de preço');
   });
 
+  it('T-0223: equipes e questionários chegam fora de ordem e saem em ordem alfabética (pt-BR)', () => {
+    const eq = (id: string, nome: string) => ({ id, nome, equipe_pai_id: null, responsavel_id: null, responsavel_nome: null, superior_id: null, superior_nome: null });
+    const html = renderizar(
+      createElement(FormNovaTarefa, props({ form: { ...formTarefaVazio(HOJE), alvo: 'equipe', tipo: 'pesquisa' }, equipes: [eq(T2, 'Zona Sul'), eq(EQUIPE, 'Água Branca'), eq(T1, 'Centro')], questionarios: [{ questionario_id: T2, titulo: 'Preço' }, { questionario_id: T1, titulo: 'Abertura' }] })),
+      [],
+    );
+    const pos = (x: string) => html.indexOf(x);
+    expect(pos('Água Branca')).toBeLessThan(pos('Centro'));
+    expect(pos('Centro')).toBeLessThan(pos('Zona Sul'));
+    expect(pos('Abertura')).toBeLessThan(pos('Preço'));
+  });
+
   it('erro no campo: a mensagem fica junto do campo, ligada por aria-describedby', () => {
     const html = renderizar(createElement(FormNovaTarefa, props({ erros: { prazo: 'Escolha hoje ou uma data depois.', destino: 'Escolha ao menos uma pessoa.' } })), []);
     expect(html).toContain('aria-describedby="nova-tarefa.prazo.erro"');
