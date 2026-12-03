@@ -14,13 +14,15 @@ import {
   grupoDoMenu,
   GRUPO_MENU_NO_TOPO,
   GRUPOS_MENU,
+  GRUPOS_SO_DA_PLATAFORMA,
+  type GrupoDeclarado,
   ROTULO_GRUPO_MENU,
   ROTULO_SECAO_PARAMETROS,
   SECOES_PARAMETROS,
 } from './shell';
 
 describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
-  it('14 grupos, cada um com o rótulo; Comercial, Conteúdo de campo e Sistema deprecados até o shell migrar', () => {
+  it('14 grupos, cada um com o rótulo; Plataforma só no portal', () => {
     expect(GRUPOS_MENU).toEqual([
       'acesso',
       'analise',
@@ -32,8 +34,8 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
       'operacao',
       'parametros',
       'pesquisa',
+      'plataforma',
       'produtos',
-      'sistema',
       'trade',
       'treinamento',
     ]);
@@ -48,8 +50,8 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
       'Operação',
       'Parâmetros',
       'Pesquisa',
+      'Plataforma',
       'Produtos',
-      'Sistema',
       'Trade',
       'Treinamento',
     ]);
@@ -74,8 +76,8 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
       'Operação',
       'Parâmetros',
       'Pesquisa',
+      'Plataforma',
       'Produtos',
-      'Sistema',
       'Trade',
       'Treinamento',
     ]);
@@ -83,7 +85,7 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
 
   it('mantém a divisa e a ordem pública dos shells anteriores à T-0223', () => {
     expect(GRUPOS_FIXOS_NO_FIM).toEqual(['empresa', 'parametros', 'acesso', 'sistema']);
-    const grupos = [...GRUPOS_MENU.map((id) => ({ id, titulo: ROTULO_GRUPO_MENU[id] }))];
+    const grupos = [...GRUPOS_MENU.map((id) => ({ id, titulo: ROTULO_GRUPO_MENU[id] })), { id: 'sistema', titulo: 'Sistema' }];
     expect(grupos.sort(compararGrupoMenu).slice(-4).map((g) => g.id)).toEqual(GRUPOS_FIXOS_NO_FIM);
     expect(compararGrupoMenu({ id: 'a', titulo: 'Grupo 10' }, { id: 'b', titulo: 'Grupo 2' })).toBeLessThan(0);
   });
@@ -109,6 +111,19 @@ describe('GRUPOS_MENU e rótulos (ADR 0050 revista pela 0060)', () => {
 });
 
 describe('grupoDoMenu: grupo final com a transição dos grupos antigos', () => {
+  it('EQ1-B: só o portal monta Plataforma; manifestos inválidos são recusados no shell', () => {
+    expect(GRUPOS_SO_DA_PLATAFORMA).toEqual(['plataforma']);
+    // @ts-expect-error O grupo da plataforma não é uma entrada válida para módulos.
+    const grupo: GrupoDeclarado = 'plataforma';
+    const pagina = { id: 'interna', caminho: 'interna', titulo: 'Interna', navegacao: 'Interna', grupo, componente: 'X' };
+    expect(grupoDoMenu('core', pagina)).toBe('empresa');
+    const modulo = definirModuloShell({
+      manifesto: defineModule({ id: 'core', versao: '1.0.0', perfis: ['analista'], apps: { web: { menus: ['Interna'] } } }),
+      paginas: [pagina],
+    });
+    expect(() => criarShell('web', [modulo])).toThrow("grupo 'plataforma' é só da equipe Macuxi");
+  });
+
   it('grupo novo declarado vale como está; sem grupo = operacao', () => {
     expect(grupoDoMenu('gestor', { id: 'painel', grupo: 'analise' })).toBe('analise');
     expect(grupoDoMenu('vendedor', { id: 'pedidos' })).toBe('operacao');
@@ -130,7 +145,7 @@ describe('grupoDoMenu: grupo final com a transição dos grupos antigos', () => 
     expect(grupoDoMenu('promotor', { id: 'trade', grupo: 'analise' })).toBe('trade');
     expect(grupoDoMenu('pesquisa', { id: 'pesquisas', grupo: 'cadastros' })).toBe('pesquisa');
     expect(grupoDoMenu('treinamento', { id: 'trilhas', grupo: 'conteudo_campo' })).toBe('treinamento');
-    expect(grupoDoMenu('integracao', { id: 'monitor', grupo: 'administracao' })).toBe('sistema');
+    expect(grupoDoMenu('integracao', { id: 'monitor', grupo: 'administracao' })).toBe('empresa');
   });
 
   it('transição para Parâmetros: a página fica no grupo parametros (não vira item)', () => {
@@ -144,11 +159,11 @@ describe('grupoDoMenu: grupo final com a transição dos grupos antigos', () => 
     expect(grupoDoMenu('core', { id: 'clientes', grupo: 'cadastros' })).toBe('cadastros');
     expect(grupoDoMenu('core', { id: 'recados', grupo: 'comunicacao' })).toBe('comunicacao');
     // o módulo escolheu outro grupo que não um "de" da tabela: vale o declarado
-    expect(grupoDoMenu('core', { id: 'usuarios', grupo: 'sistema' })).toBe('sistema');
+    expect(grupoDoMenu('core', { id: 'usuarios', grupo: 'sistema' })).toBe('empresa');
   });
 
-  it("fora da tabela: 'administracao' cai em Sistema; 'comercial' e 'conteudo_campo' em Cadastros", () => {
-    expect(grupoDoMenu('gestor', { id: 'nova-config', grupo: 'administracao' })).toBe('sistema');
+  it("fora da tabela: 'administracao' cai em Empresa; 'comercial' e 'conteudo_campo' em Cadastros", () => {
+    expect(grupoDoMenu('gestor', { id: 'nova-config', grupo: 'administracao' })).toBe('empresa');
     expect(grupoDoMenu('gestor', { id: 'outra', grupo: 'comercial' })).toBe('cadastros');
     expect(grupoDoMenu('gestor', { id: 'outra', grupo: 'conteudo_campo' })).toBe('cadastros');
   });

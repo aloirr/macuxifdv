@@ -47,8 +47,19 @@ describe('regras de fronteira (dependency-cruiser)', () => {
   const violacao = cruzar('violacao');
   const ok = cruzar('ok');
   const ciclo = cruzar('ciclo');
+  const casca = cruzar('casca');
   const pares = violacao.violacoes.map((v) => `${v.rule.name}: ${v.from} → ${v.to}`);
   const regrasCiclo = ciclo.violacoes.map((v) => `${v.rule.severity} ${v.rule.name}: ${v.from} → ${v.to}`);
+
+  it('EQ1-D6.6: casca sem sessão e entradas independentes do BKO e do portal', () => {
+    const regras = casca.violacoes.map(({ rule }) => rule.name).sort();
+    expect(casca.status).toBe(8);
+    expect(regras).toEqual([
+      'bko-sem-sessao-do-portal', 'bko-sem-sessao-do-portal',
+      'casca-neutra-sem-sessao', 'casca-neutra-sem-sessao', 'casca-neutra-sem-sessao', 'casca-neutra-sem-sessao',
+      'portal-sem-sessao-do-bko', 'portal-sem-sessao-do-bko',
+    ]);
+  });
 
   it('fixture de violação faz o depcruise FALHAR (exit = nº de erros, 8)', () => {
     expect(violacao.status).toBe(8);

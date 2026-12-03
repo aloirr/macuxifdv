@@ -58,3 +58,7 @@ Decisão do Alexandre no chat de 30/11/2026, ~19h25 (Manaus), texto literal: "Co
 - **O1**: seletores, tabelas e listas de escolha também em ordem alfabética pt-BR (`compararPtBr`, `ordenarPorRotulo`, `compararValores`); pedidos seguem ordenados pela data.
 - Um teste do SDK monta o menu com as páginas de todos os `modules/<m>/web/index.ts` e falha se um grupo ou item sair do alfabético.
 - O resto desta ADR (D2 a D11) não muda.
+
+## Revisão T-0224 · EQ1
+
+Na transição do menu, o antigo grupo `'sistema'` (incluindo `integracao/monitor` e `administracao` sem regra própria) passa a resolver para Empresa (`'empresa'`) ([docs/desenho/T-0224.md](../desenho/T-0224.md) §12.3).
