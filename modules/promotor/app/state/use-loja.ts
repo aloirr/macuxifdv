@@ -5,6 +5,7 @@
  * Ordem na fila (o servidor depende dela): visita de loja → foto → coleta que usa a foto → checkout.
  * RN-PRO-01: nenhuma ação de pedido.
  */
+import { compararPtBr } from '@macuxi/comum/ordem';
 import type { ClienteSync, ProdutoSync, VisitaSync } from '@macuxi/core/contracts';
 import { DEFAULT_TZ, localIsoDate } from '@macuxi/comum/fuso';
 import { relogioReal } from '@macuxi/comum/relogio';
@@ -98,7 +99,7 @@ export function useLoja() {
       loja,
       visita,
       registros,
-      categorias: vivas(categorias).filter((c) => c.ativo).sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome)),
+      categorias: vivas(categorias).filter((c) => c.ativo).sort((a, b) => a.ordem - b.ordem || compararPtBr(a.nome, b.nome)),
       mix: loja ? cadastrosDaLoja(vivas(mixes), loja, hoje).map((m) => ({ mix: m, nome: nomes.get(m.produto_id) ?? 'Produto do mix' })) : [],
       checklist,
       progresso: checklist ? progressoChecklist(checklist.itens.map((i) => ({ id: i.id, rotulo: i.rotulo, obrigatoria: i.obrigatoria, concluida: feitas.has(i.id) }))) : null,

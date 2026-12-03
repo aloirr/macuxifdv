@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PARAMETROS_PADRAO } from '../../domain/parametros';
 import { camposDoPainel, type PainelParametroTrade } from './parametros-trade';
 import { BOM_CSV } from '@macuxi/comum/csv';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { paraCsv, rupturaCsv, shareCsv } from './csv';
 import { lerFiltrosTrade, paraBuscaTrade, paraQueryTrade } from './filtros';
 
@@ -64,5 +65,12 @@ describe('Parâmetros › Trade (ADR 0058, só leitura)', () => {
       ['validade_proxima_dias', '45 dias', 'Padrão: 30 dias'],
       ['peso_parcial_conformidade', '50%', 'Padrão: 0%'],
     ]);
+  });
+});
+
+describe("ordem dos seletores do cadastro de trade", () => {
+  it("T-0223: concorrentes e categorias em ordem alfabética pt-BR, sem distinguir acento", () => {
+    const nomes = ordenarPorRotulo([{ nome: "Zeta" }, { nome: "Água" }, { nome: "beta" }], (c) => c.nome).map((c) => c.nome);
+    expect(nomes).toEqual(["Água", "beta", "Zeta"]);
   });
 });
