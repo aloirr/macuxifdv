@@ -61,4 +61,4 @@ Decisão do Alexandre no chat de 30/11/2026, ~19h25 (Manaus), texto literal: "Co
 
 ## Revisão T-0224 · EQ1
 
-O grupo Plataforma pertence ao portal. A integração do tenant e as páginas remanescentes do antigo grupo Sistema ficam em Empresa. A regra de transição continua aceitando os manifestos antigos.
+Na transição do menu, o antigo grupo `'sistema'` (incluindo `integracao/monitor` e `administracao` sem regra própria) passa a resolver para Empresa (`'empresa'`) ([docs/desenho/T-0224.md](../desenho/T-0224.md) §12.3).

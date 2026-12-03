@@ -101,4 +101,4 @@ continua no `sessionStorage` com o prefixo `macuxi.portal.*`, agora no host `fdv
 
 ## Revisão T-0224 · EQ1
 
-A casca e o menu lateral compartilhados recebem os dados da sessão por propriedades. O portal continua usando o acesso de Plataforma, sem importar a sessão nem as consultas do BKO. O shell do BKO também não importa a sessão ou a API do portal.
+Na casca neutra compartilhada, os componentes recebem apenas navegação e contexto (sem sessão), preservando o isolamento da sessão de plataforma ([docs/desenho/T-0224.md](../desenho/T-0224.md) §6.1/D6.6).

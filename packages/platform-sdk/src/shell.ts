@@ -326,7 +326,7 @@ export interface PaginaShell<C> {
   icone?: string;
   /**
    * Grupo no menu do BKO (padrão: 'operacao'; ADRs 0050 e 0060, `GRUPOS_MENU`).
-   * 'administracao', 'comercial' e 'conteudo_campo' estão @deprecated (transição): viram o grupo final pela tabela do SDK
+   * 'administracao', 'comercial', 'conteudo_campo' e 'sistema' estão @deprecated (transição): viram o grupo final pela tabela do SDK
    * (ou 'empresa'/'cadastros'). Parâmetro não é página: declare um `PainelParametros` em `ModuloShell.paineisParametros`.
    */
   grupo?: GrupoDeclarado;

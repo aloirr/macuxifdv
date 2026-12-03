@@ -60,4 +60,4 @@ Ficam como estão: core `carteira`, `coordenadas-sugeridas`, `motivos`, `filiais
 
 ## Revisão T-0224 · EQ1
 
-O SDK reserva o grupo Plataforma à equipe Macuxi. Manifestos de módulo ainda podem declarar o grupo legado Sistema, que aparece em Empresa para o tenant. Uma declaração de Plataforma por módulo é recusada na montagem do shell.
+`GRUPOS_MENU` passa a incluir `'plataforma'` reservado ao portal, e `criarShell` recusa módulos que declarem esse grupo ([docs/desenho/T-0224.md](../desenho/T-0224.md) §12.3).

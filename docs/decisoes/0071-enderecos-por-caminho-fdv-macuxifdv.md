@@ -217,4 +217,4 @@ O §6 (CSP estrita, `noindex`, `no-store`, storage com prefixo) passa a valer em
 
 ## Revisão T-0224 · EQ1
 
-A casca compartilhada do BKO e do portal recebe a navegação e o contexto de quem a chama. A fronteira de dependências conserva separadas as fontes de sessão mesmo quando as páginas usam o mesmo host e os mesmos componentes visuais.
+O compartilhamento da moldura visual no mesmo host segue o desenho e a fronteira de sessão em [docs/desenho/T-0224.md](../desenho/T-0224.md) (§6.1/D6.6).
