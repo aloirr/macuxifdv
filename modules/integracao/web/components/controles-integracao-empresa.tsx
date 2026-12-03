@@ -1,17 +1,17 @@
 'use client';
 
-import { createContext, useContext, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConectorCriado, ConectorResumo, ENTIDADES, ORDEM_CARGA_ENTIDADES, type Entidade } from '../../contracts';
 import { chaveDoCacheIntegracao, useMonitorDetalhes } from '../lib/queries';
 import type { ClienteIntegracao } from '../lib/cliente';
 import type { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
-import { NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila } from '../lib/apresentacao-conectores';
+import { NOME_DA_BASE, textoFila, type AcaoConector } from '../lib/apresentacao-conectores';
 import { AreaIntegracaoEmpresa } from './area-integracao-empresa';
-import { PainelCredencialEmpresa } from './painel-credencial-empresa';
-import { Badge, Button, cx, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type ResultadoDaCopia, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { PainelCredencialEmpresa, SituacaoConector } from './painel-credencial-empresa';
+import { Button, CampoFormulario, CLASSE_CAMPO, cx, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type ResultadoDaCopia, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 
-export interface ControlesIntegracaoEmpresaProps {
+interface ControlesIntegracaoEmpresaProps {
   operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>;
   monitor: ClienteIntegracao;
   /** Chave pública da sessão composta pela origem, empresa e usuário; a mudança descarta segredos e edições da sessão anterior. */
@@ -24,10 +24,8 @@ export interface ControlesIntegracaoEmpresaProps {
   mensagemDoErro: (erro: unknown) => string;
   baixarConector: ReactNode;
   guia: ReactNode;
-  Campo: ComponentType<InputHTMLAttributes<HTMLInputElement> & { rotulo: string; testId: string }>;
 }
 const Contexto = createContext<ControlesIntegracaoEmpresaProps | null>(null);
-export const ProvedorControlesIntegracaoEmpresa = Contexto.Provider;
 
 function useAreaEmpresa() {
   const area = useContext(Contexto);
@@ -39,18 +37,17 @@ type Criado = ReturnType<typeof ConectorCriado.parse>;
 type ChaveNova = Criado['chave'];
 type Conector = ReturnType<typeof ConectorResumo.parse>;
 type Topologia = { ativo: boolean; entidades: readonly Entidade[]; conector_id: string };
-export type AcaoConector = 'chave' | 'desativar';
 /**
  * Bases que nenhum Conector ativo recebe, fora o `ignorar`: sem ele, as que a credencial nova pode levar; com ele, as que o diálogo
  * "Bases" daquele Conector lista (as dele mais as livres).
  */
-export function entidadesLivres(conectores: readonly Topologia[], ignorar?: string): Entidade[] {
+function entidadesLivres(conectores: readonly Topologia[], ignorar?: string): Entidade[] {
   const ocupadas = new Set(conectores.filter((c) => c.ativo && c.conector_id !== ignorar).flatMap((c) => c.entidades));
   return ENTIDADES.filter((e) => !ocupadas.has(e));
 }
 
 /** Outro Conector ou credencial ativa já envia os pedidos ao ERP (um só por empresa na v1, RN-INT-13; a API revalida). */
-export function outroRecebePedidos(conectores: readonly { ativo: boolean; recebe_pedidos: boolean; conector_id: string }[], ignorar: string): boolean {
+function outroRecebePedidos(conectores: readonly { ativo: boolean; recebe_pedidos: boolean; conector_id: string }[], ignorar: string): boolean {
   return conectores.some((c) => c.ativo && c.recebe_pedidos && c.conector_id !== ignorar);
 }
 
@@ -58,7 +55,7 @@ export function outroRecebePedidos(conectores: readonly { ativo: boolean; recebe
  * Aviso quando não sobra base livre, só com a ação que libera: "Bases" ou "Desativar" no Conector ou na credencial de API (os dois
  * ocupam bases); o Conector de arquivo só tem "Desativar".
  */
-export function mensagemSemBases(temArquivo: boolean): string {
+function mensagemSemBases(temArquivo: boolean): string {
   const inicio = 'Todas as bases já estão em outro Conector ou credencial.';
   return temArquivo ? `${inicio} Desative o Conector de arquivo.` : `${inicio} Tire bases dele em "Bases" ou desative-o.`;
 }
@@ -68,7 +65,7 @@ export function mensagemSemBases(temArquivo: boolean): string {
  * Conector ou credencial (RN-INT-13); a credencial de API passa a ser recusada; o do ERP para de enviar as bases e, só se recebe
  * pedidos, de buscá-los.
  */
-export function corpoDesativar(c: { tipo: string; recebe_pedidos: boolean }): string {
+function corpoDesativar(c: { tipo: string; recebe_pedidos: boolean }): string {
   if (c.tipo === 'arquivo') return 'As bases dele ficam livres para outro Conector ou credencial.';
   if (c.tipo === 'nuvem') return 'As chamadas com esta chave passam a ser recusadas.';
   return c.recebe_pedidos ? 'Ele para de enviar as bases e de buscar os pedidos.' : 'Ele para de enviar as bases.';
@@ -77,13 +74,13 @@ export function corpoDesativar(c: { tipo: string; recebe_pedidos: boolean }): st
 type CorpoCredencial = { conector_id: string; nome: string; tipo: 'conector' | 'nuvem'; recebe_pedidos: boolean; entidades: Entidade[] };
 
 /** Corpo do "Gerar credencial" (`ConectorCriar`), com identificador e nome aparados; `null` sem base (não envia). */
-export function corpoDaCredencial(p: { identificador: string; nome: string; tipo: 'conector' | 'nuvem'; recebePedidos: boolean; entidades: readonly Entidade[] }): CorpoCredencial | null {
+function corpoDaCredencial(p: { identificador: string; nome: string; tipo: 'conector' | 'nuvem'; recebePedidos: boolean; entidades: readonly Entidade[] }): CorpoCredencial | null {
   if (p.entidades.length === 0) return null;
   return { conector_id: p.identificador.trim(), nome: p.nome.trim(), tipo: p.tipo, recebe_pedidos: p.recebePedidos, entidades: [...p.entidades] };
 }
 
 /** Como o diálogo chama a linha: Conector (esquerda, `conector`/`arquivo`) ou credencial de API (direita, `nuvem`). */
-export const nomeDoAlvo = (c: { tipo: string; conector_id: string }) => (c.tipo === 'nuvem' ? `a credencial ${c.conector_id}` : `o Conector ${c.conector_id}`);
+const nomeDoAlvo = (c: { tipo: string; conector_id: string }) => (c.tipo === 'nuvem' ? `a credencial ${c.conector_id}` : `o Conector ${c.conector_id}`);
 
 const TEXTO_ACAO: Record<AcaoConector, { titulo: (c: Conector) => string; corpo: (c: Conector) => string; botao: string }> = {
   chave: {
@@ -94,7 +91,7 @@ const TEXTO_ACAO: Record<AcaoConector, { titulo: (c: Conector) => string; corpo:
   desativar: { titulo: (c) => `Desativar ${nomeDoAlvo(c)}?`, corpo: corpoDesativar, botao: 'Desativar' },
 };
 
-export function DialogoConector({ alvo, acao, enviando, aoFechar, aoConfirmar }: { alvo: Conector | null; acao: AcaoConector; enviando: boolean; aoFechar: () => void; aoConfirmar: () => void }) {
+function DialogoConector({ alvo, acao, enviando, aoFechar, aoConfirmar }: { alvo: Conector | null; acao: AcaoConector; enviando: boolean; aoFechar: () => void; aoConfirmar: () => void }) {
   const t = TEXTO_ACAO[acao];
   return (
     <Dialog
@@ -118,13 +115,13 @@ export function DialogoConector({ alvo, acao, enviando, aoFechar, aoConfirmar }:
 }
 
 /** Só a chave que o painel não copia depois (`chave_copiavel: false`, RN-INT-23) leva o aviso de copiar agora (RD-3827). */
-export const AVISO_SEM_COPIA = 'Copie a chave agora: ela não aparece de novo.';
+const AVISO_SEM_COPIA = 'Copie a chave agora: ela não aparece de novo.';
 
 /**
  * A chave em claro, na resposta da geração, com "Copiar"; `testId` separa a do Conector (`integracao.`) da de API (`integracao.api-`).
  * `copiavel` vem do `chave_copiavel` da linha: copiável, sem aviso (o "Copiar chave" do painel traz de volta); sem cópia, `AVISO_SEM_COPIA`.
  */
-export function Credencial({ c, copiavel, aoFechar, testId = 'integracao.' }: { c: ChaveNova; copiavel: boolean; aoFechar: () => void; testId?: string }) {
+function Credencial({ c, copiavel, aoFechar, testId = 'integracao.' }: { c: ChaveNova; copiavel: boolean; aoFechar: () => void; testId?: string }) {
   const toast = useToast();
   const [copiou, setCopiou] = useState(false);
   const copiar = async () => {
@@ -171,7 +168,7 @@ function useSelecaoDeBases(bases: readonly Entidade[], padrao: readonly Entidade
  * "Bases": as caixas das `bases`, na ordem de carga, num `fieldset` com a legenda "Bases" (formulário da API e diálogo "Bases").
  * `legendaOculta`: a legenda fica só para o leitor de tela (`sr-only`), quando o título do diálogo já diz "Bases".
  */
-export function ListaBases({ bases, marcadas, aoMudar, testId, legendaOculta = false }: { bases: readonly Entidade[]; marcadas: readonly Entidade[]; aoMudar: (e: Entidade, marcada: boolean) => void; testId: string; legendaOculta?: boolean }) {
+function ListaBases({ bases, marcadas, aoMudar, testId, legendaOculta = false }: { bases: readonly Entidade[]; marcadas: readonly Entidade[]; aoMudar: (e: Entidade, marcada: boolean) => void; testId: string; legendaOculta?: boolean }) {
   return (
     <fieldset data-testid={testId} className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
       <legend className={legendaOculta ? 'sr-only' : 'mb-1.5 p-0 text-[13px] font-semibold text-ink'}>Bases</legend>
@@ -227,7 +224,7 @@ function GerarCredencial({
   testId: string;
   aoCriar: () => void;
 }) {
-  const { Campo, operacoes, mensagemDoErro } = useAreaEmpresa();
+  const { operacoes, mensagemDoErro } = useAreaEmpresa();
   const [identificador, setIdentificador] = useState(inicial.identificador);
   const [nome, setNome] = useState(inicial.nome);
   const [recebePedidos, setRecebePedidos] = useState(inicial.recebePedidos);
@@ -269,8 +266,12 @@ function GerarCredencial({
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo rotulo="Identificador" testId={`${testId}identificador`} value={identificador} placeholder={inicial.exemplo?.identificador} spellCheck={false} onChange={(e) => setIdentificador(e.target.value.replace(/[^A-Za-z0-9._-]/g, ''))} />
-        <Campo rotulo="Nome" testId={`${testId}nome`} value={nome} placeholder={inicial.exemplo?.nome} onChange={(e) => setNome(e.target.value)} />
+        <CampoFormulario rotulo="Identificador">
+          <input data-testid={`${testId}identificador`} className={CLASSE_CAMPO} value={identificador} placeholder={inicial.exemplo?.identificador} spellCheck={false} onChange={(e) => setIdentificador(e.target.value.replace(/[^A-Za-z0-9._-]/g, ''))} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Nome">
+          <input data-testid={`${testId}nome`} className={CLASSE_CAMPO} value={nome} placeholder={inicial.exemplo?.nome} onChange={(e) => setNome(e.target.value)} />
+        </CampoFormulario>
       </div>
       {escolheBases &&
         !carregando &&
@@ -301,14 +302,14 @@ function GerarCredencial({
   );
 }
 
-export type ModoBases = 'bases' | 'reativar';
+type ModoBases = 'bases' | 'reativar';
 
 /**
  * Diálogo "Bases" (linha ativa) e "Reativar" (linha desativada): só as bases livres para ele (as dele mais as que nenhum outro ativo
  * recebe) e "Envia os pedidos aprovados ao ERP", bloqueada quando outro ativo já envia. "Bases" marca as dele; "Reativar" marca todas
  * as livres e devolve a chave nova. O botão pede ao menos uma base.
  */
-export function DialogoBases({ alvo, modo = 'bases', todos, aoFechar, aoGravar }: { alvo: Conector | null; modo?: ModoBases; todos: readonly Conector[]; aoFechar: () => void; aoGravar: (chave: ChaveNova | null) => void }) {
+function DialogoBases({ alvo, modo = 'bases', todos, aoFechar, aoGravar }: { alvo: Conector | null; modo?: ModoBases; todos: readonly Conector[]; aoFechar: () => void; aoGravar: (chave: ChaveNova | null) => void }) {
   const { operacoes, mensagemDoErro } = useAreaEmpresa();
   const reativar = modo === 'reativar';
   const bases = alvo ? entidadesLivres(todos, alvo.conector_id) : [];
@@ -389,7 +390,7 @@ type Consulta = { isPending: boolean; isError: boolean; error: unknown; refetch:
  * "⋯" das tabelas "Conectores" e "Credenciais", fora do de arquivo: "Bases" na linha ativa e "Reativar" na desativada. "Gerar nova
  * chave" e "Desativar" ficam só no painel da credencial (T-0212: uma ação, um lugar). Sem ação, a lista vazia esconde o menu.
  */
-export function acoesDoConector(c: Conector, agindo: boolean, aoBases: (c: Conector, modo: ModoBases) => void): AcaoDoMenu[] {
+function acoesDoConector(c: Conector, agindo: boolean, aoBases: (c: Conector, modo: ModoBases) => void): AcaoDoMenu[] {
   const id = c.conector_id;
   if (c.tipo === 'arquivo') return [];
   if (!c.ativo) return [{ id: 'reativar', rotulo: 'Reativar', desligada: agindo, aoEscolher: () => aoBases(c, 'reativar'), testId: `integracao.reativar-${id}` }];
@@ -400,7 +401,7 @@ export function acoesDoConector(c: Conector, agindo: boolean, aoBases: (c: Conec
  * `chave_copiavel` da chave nova (nova chave ou reativar): vale a linha da lista só depois que ela voltou do servidor com o prefixo da
  * chave nova; antes disso, nada a avisar (a linha ainda é da chave revogada).
  */
-export function copiavelDaChaveNova(linha: Pick<Conector, 'chave' | 'chave_copiavel'>, nova: Pick<ChaveNova, 'prefixo'>): boolean {
+function copiavelDaChaveNova(linha: Pick<Conector, 'chave' | 'chave_copiavel'>, nova: Pick<ChaveNova, 'prefixo'>): boolean {
   return linha.chave?.prefixo !== nova.prefixo || linha.chave_copiavel;
 }
 
@@ -439,13 +440,12 @@ const colunaPedidos: ColunaDaTabela<Conector> = { id: 'pedidos', titulo: 'Pedido
  * Situação (a saúde; desativado, "Desativado") · Versão · Último sinal · Fila (estas três só para o time da Macuxi; a fila vem do
  * detalhe do monitor) · Pedidos · "⋯".
  */
-export function TabelaConectores({ q, itens, ...acoes }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[] }) {
+function TabelaConectores({ q, itens, ...acoes }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[] }) {
   const { monitor: cliente, verDetalhesTecnicos: timeMacuxi, fuso } = useAreaEmpresa();
   const detalhes = useMonitorDetalhes(cliente);
   const sinal = (c: Conector) => detalhes.data?.conectores.find((x) => x.conector_id === c.conector_id)?.sinal ?? null;
-  const saude = (c: Conector) => SAUDE_DO_CONECTOR[c.ativo ? c.saude : 'desativado'];
 
-  const colunas: ColunaDaTabela<Conector>[] = [colunaIdentificador, { id: 'saude', titulo: 'Situação', largura: '170px', celula: (c) => <Badge tone={saude(c).tom}>{saude(c).rotulo}</Badge> }];
+  const colunas: ColunaDaTabela<Conector>[] = [colunaIdentificador, { id: 'saude', titulo: 'Situação', largura: '170px', celula: (c) => <SituacaoConector c={c} /> }];
   if (timeMacuxi)
     colunas.push(
       { id: 'versao', titulo: 'Versão', largura: '100px', prioridade: 3, celula: (c) => c.versao_conector ?? '—' },
@@ -462,10 +462,10 @@ export function TabelaConectores({ q, itens, ...acoes }: AcoesDaLinha & { q: Con
 }
 
 /** Tabela "Credenciais" (lado da API, tipo `nuvem`), na ordem dos Conectores: Identificador · Situação (Ativo ou Desativado) · Pedidos · "⋯". */
-export function TabelaCredenciais({ q, itens, ...acoes }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[] }) {
+function TabelaCredenciais({ q, itens, ...acoes }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[] }) {
   const colunas: ColunaDaTabela<Conector>[] = [
     colunaIdentificador,
-    { id: 'situacao', titulo: 'Situação', largura: '120px', celula: (c) => <Badge tone={c.ativo ? 'success' : 'neutral'}>{c.ativo ? 'Ativo' : 'Desativado'}</Badge> },
+    { id: 'situacao', titulo: 'Situação', largura: '120px', celula: (c) => <SituacaoConector c={c} /> },
     colunaPedidos,
   ];
   return (

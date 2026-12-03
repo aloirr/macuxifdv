@@ -38,27 +38,6 @@ export { type LinhaEntidade } from './lib/entidades';
 /** Desenho empresa-zerar §6.4: o detalhe por entidade e Conector do portal `config.` (aba Dados) e a chave do cache para atualizar depois de reprocessar ou zerar. */
 export { chaveDoCacheIntegracao, useMonitorDetalhes } from './lib/queries';
 
-export { AreaIntegracaoEmpresa, type AreaIntegracaoEmpresaProps } from './components/area-integracao-empresa';
-export { PainelCredencialEmpresa, type PainelCredencialEmpresaProps, testIdDaChave, textoDasBases } from './components/painel-credencial-empresa';
+export { AreaIntegracaoEmpresa } from './components/area-integracao-empresa';
+export { PainelCredencialEmpresa, testIdDaChave, textoDasBases } from './components/painel-credencial-empresa';
 export { NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila } from './lib/apresentacao-conectores';
-export {
-  AVISO_SEM_COPIA,
-  ControlesIntegracaoEmpresa,
-  Credencial,
-  DialogoBases,
-  DialogoConector,
-  ListaBases,
-  ProvedorControlesIntegracaoEmpresa,
-  TabelaConectores,
-  TabelaCredenciais,
-  acoesDoConector,
-  copiavelDaChaveNova,
-  corpoDaCredencial,
-  corpoDesativar,
-  entidadesLivres,
-  mensagemSemBases,
-  nomeDoAlvo,
-  outroRecebePedidos,
-  type AcaoConector, type ControlesIntegracaoEmpresaProps, type ModoBases,
-} from './components/controles-integracao-empresa';
-export { servicoIntegracaoDaEmpresa } from './lib/empresa-integracao';

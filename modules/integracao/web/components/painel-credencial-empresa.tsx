@@ -4,10 +4,9 @@ import { ORDEM_CARGA_ENTIDADES, type ConectorResumo } from '../../contracts';
 import { Badge, BotaoCopiarSegredo, Button, Drawer, estadoDoSegredo, useCopiarSegredo, VistaCampoSegredo, type ResultadoDaCopia } from '@macuxi/ui/web';
 import type { ReactNode } from 'react';
 
-import { NOME_DA_BASE, SAUDE_DO_CONECTOR } from '../lib/apresentacao-conectores';
+import { NOME_DA_BASE, situacaoDoConector, type AcaoConector } from '../lib/apresentacao-conectores';
 
 type Conector = ConectorResumo;
-type AcaoConector = 'chave' | 'desativar';
 
 /** Nomes das bases na ordem de carga ("Estoque, Preços"). */
 export const textoDasBases = (c: Pick<Conector, 'entidades'>): string => ORDEM_CARGA_ENTIDADES.filter((e) => c.entidades.includes(e)).map((e) => NOME_DA_BASE[e]).join(', ') || '—';
@@ -27,13 +26,12 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
-function Situacao({ c }: { c: Conector }) {
-  if (c.tipo === 'nuvem') return <Badge tone={c.ativo ? 'success' : 'neutral'}>{c.ativo ? 'Ativo' : 'Desativado'}</Badge>;
-  const s = SAUDE_DO_CONECTOR[c.ativo ? c.saude : 'desativado'];
+export function SituacaoConector({ c }: { c: Pick<Conector, 'tipo' | 'ativo' | 'saude'> }) {
+  const s = situacaoDoConector(c);
   return <Badge tone={s.tom}>{s.rotulo}</Badge>;
 }
 
-export interface PainelCredencialEmpresaProps {
+interface PainelCredencialEmpresaProps {
   /** A linha aberta (`null` = fechado); vem da lista do servidor, que se atualiza depois de cada ação. */
   alvo: Conector | null;
   aoCopiar: (id: string, senha: string) => Promise<ResultadoDaCopia>;
@@ -77,7 +75,7 @@ export function PainelCredencialEmpresa({ alvo, aoCopiar, podeCopiar, agindo, ao
       >
         <div data-testid="integracao.painel" className="flex flex-col gap-4">
           <Linha rotulo="Situação">
-            <Situacao c={alvo} />
+            <SituacaoConector c={alvo} />
           </Linha>
           <Linha rotulo="Bases">{textoDasBases(alvo)}</Linha>
           <Linha rotulo="Pedidos">{alvo.recebe_pedidos ? 'Sim' : 'Não'}</Linha>

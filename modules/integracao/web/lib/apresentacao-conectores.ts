@@ -31,6 +31,14 @@ export const SAUDE_DO_CONECTOR: Readonly<Record<ConectorDetalhe['saude'], { rotu
   desativado: { rotulo: 'Desativado', tom: 'neutral' },
 });
 
+export type AcaoConector = 'chave' | 'desativar';
+
+/** Selo único de situação: credencial de API (`nuvem`) usa Ativo/Desativado; Conector usa a saúde. */
+export function situacaoDoConector(c: Pick<ConectorDetalhe, 'tipo' | 'ativo' | 'saude'>): { rotulo: string; tom: BadgeTone } {
+  if (c.tipo === 'nuvem') return c.ativo ? { rotulo: 'Ativo', tom: 'success' } : { rotulo: 'Desativado', tom: 'neutral' };
+  return SAUDE_DO_CONECTOR[c.ativo ? c.saude : 'desativado'];
+}
+
 /** Fila do Conector no último sinal: "2 lotes · 380 linhas", "Vazia" ou "—" (sem sinal). */
 export function textoFila(sinal: ConectorDetalhe['sinal']): string {
   if (!sinal) return '—';

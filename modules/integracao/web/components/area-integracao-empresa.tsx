@@ -12,7 +12,7 @@ function Passo({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
-export interface AreaIntegracaoEmpresaProps {
+interface AreaIntegracaoEmpresaProps {
   conectores: ReactNode;
   baixarConector: ReactNode;
   gerarCredencialConector: ReactNode;

@@ -1,18 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { ApiRequestError, downloadBlob, filenameFromDisposition } from '@macuxi/platform-sdk/web';
+import { PROXY_BASE } from '@macuxi/platform-sdk';
+import { ApiRequestError, downloadBlob, errorMessage, filenameFromDisposition } from '@macuxi/platform-sdk/web';
 import { Button, formatTime, IconDownload, Panel, useToast } from '@macuxi/ui/web';
 import { CODIGO_CONECTOR_SEM_PACOTE, type LinkDownloadConector } from '../../contracts/conector-download';
 
 const textoIndisponivel = 'Ainda não disponível neste servidor.';
 
 export function mensagemDaIntegracao(erro: unknown): string {
-  if (erro instanceof ApiRequestError) {
-    if (erro.status === 404 && ['NAO_ENCONTRADO', 'http_404'].includes(erro.code)) return textoIndisponivel;
-    if (erro.message.trim() && !/^(\{|\[)|\n\s+at\s/.test(erro.message)) return erro.message;
-  }
-  return 'Algo deu errado. Tente de novo; se continuar, avise o suporte.';
+  if (erro instanceof ApiRequestError && erro.status === 404 && ['NAO_ENCONTRADO', 'http_404'].includes(erro.code)) return textoIndisponivel;
+  return errorMessage(erro);
 }
 
 export function BaixarConectorEmpresa({ baixar, fuso }: { baixar: () => Promise<LinkDownloadConector>; fuso?: string }) {
@@ -35,7 +33,7 @@ export function BaixarConectorEmpresa({ baixar, fuso }: { baixar: () => Promise<
       setGerando(false);
     }
   }
-  if (emBreve) return <span data-testid={testId}>Baixar o Conector: <span className="text-ink-2">em breve.</span></span>;
+  if (emBreve) return <span data-testid={testId} className="text-ink-2">Em breve.</span>;
   const bytes = link?.tamanho_bytes;
   const pacote = bytes && (bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(bytes / 1024)).toLocaleString('pt-BR') + ' KB');
   return (
@@ -58,8 +56,8 @@ export function BaixarConectorEmpresa({ baixar, fuso }: { baixar: () => Promise<
 }
 
 const documentos = {
-  guia: { caminho: '/api-proxy/_publico/integracao/v1/guia.pdf', nome: 'macuxi-guia-api-v1.pdf' },
-  openapi: { caminho: '/api-proxy/_publico/integracao/v1/openapi.json', nome: 'macuxi-openapi-hub-v1.json' },
+  guia: { caminho: `${PROXY_BASE}/_publico/integracao/v1/guia.pdf`, nome: 'macuxi-guia-api-v1.pdf' },
+  openapi: { caminho: `${PROXY_BASE}/_publico/integracao/v1/openapi.json`, nome: 'macuxi-openapi-hub-v1.json' },
 };
 
 export function GuiaEmpresa() {

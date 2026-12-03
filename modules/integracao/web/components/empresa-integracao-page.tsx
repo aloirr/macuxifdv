@@ -1,21 +1,13 @@
 'use client';
 
-import type { InputHTMLAttributes } from 'react';
+import { usePode } from '@macuxi/platform-sdk/react';
 import { api, ApiRequestError, getToken, useSession } from '@macuxi/platform-sdk/web';
-import { CLASSE_CAMPO_ACESSO, ErrorBlock, LoadingBlock, PageHeader, type ResultadoDaCopia } from '@macuxi/ui/web';
-import { perfilDaSessao, podeExecutar } from '../lib/apresentacao';
+import { ErrorBlock, LoadingBlock, PageHeader, type ResultadoDaCopia } from '@macuxi/ui/web';
 import { useClienteDoBko } from '../lib/cliente';
 import { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
 import { ControlesIntegracaoEmpresa } from './controles-integracao-empresa';
 import { BaixarConectorEmpresa, GuiaEmpresa, mensagemDaIntegracao } from './downloads-empresa';
-
-function CampoEmpresa({ rotulo, testId, ...props }: InputHTMLAttributes<HTMLInputElement> & { rotulo: string; testId: string }) {
-  return <label className="flex flex-col gap-1">
-    <span className="text-[13px] font-semibold text-ink">{rotulo}</span>
-    <input data-testid={testId} className={CLASSE_CAMPO_ACESSO} {...props} />
-  </label>;
-}
 
 async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, id: string, senha: string): Promise<ResultadoDaCopia> {
   try {
@@ -33,11 +25,12 @@ async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, 
 
 /** Área Empresa do BKO: o manifesto, a API e a sessão do tenant governam o acesso. */
 export function EmpresaIntegracaoPage() {
-  const s = useSession<{ id: string; tenant_id?: string; fuso?: string; perfil?: string }>();
+  const s = useSession<{ id: string; tenant_id?: string; fuso?: string }>();
   const cliente = useClienteDoBko();
+  const podeGerenciar = usePode('conector.gerenciar');
   if (s.status === 'loading') return <LoadingBlock />;
   const escopo = s.status === 'authenticated' && escopoDaEmpresa(s.user, s.token);
-  if (!escopo || !podeExecutar('conector.gerenciar', perfilDaSessao(s.user?.perfil))) {
+  if (!escopo || !podeGerenciar) {
     return <ErrorBlock message="A integração da empresa requer acesso de administrador na sessão da empresa." />;
   }
   const operacoes = servicoIntegracaoDaEmpresa(api, () => escopoDaEmpresa(s.user, getToken() ?? '') === escopo);
@@ -46,7 +39,7 @@ export function EmpresaIntegracaoPage() {
     <ControlesIntegracaoEmpresa
       escopo={escopo} operacoes={operacoes} monitor={{ ...cliente, ativo: false, escopo }} fuso={s.user?.fuso}
       verDetalhesTecnicos={false} podeCopiar aoCopiar={(id, senha) => copiar(operacoes, id, senha)} mensagemDoErro={mensagemDaIntegracao}
-      Campo={CampoEmpresa} baixarConector={<BaixarConectorEmpresa baixar={operacoes.baixarConector} fuso={s.user?.fuso} />} guia={<GuiaEmpresa />}
+      baixarConector={<BaixarConectorEmpresa baixar={operacoes.baixarConector} fuso={s.user?.fuso} />} guia={<GuiaEmpresa />}
     />
   </>;
 }
