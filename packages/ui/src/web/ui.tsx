@@ -2,10 +2,12 @@
 
 import { cloneElement, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { acusarPrefixoDeAviso } from '../comum/aviso';
+import type { OrdemDasOpcoes } from '../comum/ordem';
 import { CLASSES_DESTAQUE } from './cores';
 import { ehMensagemTecnica, MENSAGEM_ERRO_PADRAO, mensagemParaTela } from './erros';
 import { IconAlert, IconBusca, IconCheck, IconInfo } from './icons';
 import { ATRIBUTO_CAMPO_OBRIGATORIO, ATRIBUTO_ERRO_DO_CAMPO } from './obrigatorios';
+import { ordenarOpcoesDoSelect } from './select-ordem';
 import { estiloDaTabela, tabelaPronta } from './tabela';
 
 export function cx(...c: Array<string | false | null | undefined>): string {
@@ -69,14 +71,19 @@ export function FilterBar({ children }: { children: ReactNode }) {
 
 /**
  * Traço, cor, texto e foco de todo campo do kit (filtros, busca e formulário; RD-0368). Cada campo só acrescenta a altura,
- * a largura e o respiro.
+ * a largura e o respiro. O valor tem peso normal mesmo dentro do rótulo em 600 (MC-2110); desabilitado é o par da marca,
+ * Névoa #ECEEF1 com texto #5B6673 (5,03:1), sem transparência (MC-2111, como o botão desabilitado).
  */
 export const CLASSE_CAMPO_BASE = cx(
-  'rounded-[10px] border border-field bg-surface text-[15px] text-ink placeholder:text-ink-2 disabled:opacity-60',
+  'rounded-[10px] border border-field bg-surface text-[15px] font-normal text-ink placeholder:text-ink-2 disabled:cursor-not-allowed disabled:bg-neutral-soft disabled:text-texto-apoio',
   CLASSES_DESTAQUE.foco,
 );
 
-export function SelectField({ label, children, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
+/**
+ * Seletor do kit. T-0223: as `<option>` saem em ordem alfabética do pt-BR (a de valor vazio, "Todas", fica no topo);
+ * `ordem="recebida"` mantém a ordem do módulo quando ela tem sentido (períodos, níveis, dias da semana).
+ */
+export function SelectField({ label, children, className, ordem = 'alfabetica', ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; ordem?: OrdemDasOpcoes }) {
   return (
     <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
       {label}
@@ -84,7 +91,7 @@ export function SelectField({ label, children, className, ...rest }: SelectHTMLA
         className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
         {...rest}
       >
-        {children}
+        {ordenarOpcoesDoSelect(children, ordem)}
       </select>
     </label>
   );

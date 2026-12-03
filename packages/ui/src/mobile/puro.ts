@@ -12,6 +12,8 @@ export * from './cabecalho';
 export * from './entrada';
 export * from './movimento';
 export * from './selecao';
+// T-0223: ordem alfabética do pt-BR das listas de escolha (compararPtBr, opcoesNaOrdem)
+export * from '../comum/ordem';
 export * from './periodo';
 export * from './pendencias';
 export * from '../comum/cadastro';
