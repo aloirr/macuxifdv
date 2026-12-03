@@ -10,12 +10,14 @@ export type ChaveLinkLegal = 'termos' | 'privacidade';
 export type ParteDoRodapeLegal =
   | { tipo: 'marca'; texto: string }
   | { tipo: 'separador'; texto: string }
-  | { tipo: 'link'; chave: ChaveLinkLegal; texto: string; url: string };
+  | { tipo: 'link'; chave: ChaveLinkLegal; texto: string; url: string }
+  | { tipo: 'produto'; texto: string };
 
 export const TEXTOS_RODAPE_LEGAL = {
   marca: 'Macuxi',
   termos: 'Termos de uso',
   privacidade: 'Política de privacidade',
+  baixarApp: 'Baixar app oficial',
   separador: '·',
 } as const;
 
@@ -32,12 +34,32 @@ function urlPreenchida(url: string | null | undefined): string | null {
   return u ? u : null;
 }
 
-/** Partes do rodapé, na ordem da tela. Sem `termosUrl`/`privacidadeUrl`, o link (e o separador antes dele) não aparece. */
+function textoDoProduto(produto: string | null | undefined, versao: string | null | undefined): string | null {
+  const p = produto?.trim();
+  const v = versao?.trim().replace(/^v/i, '');
+  if (!p && !v) return null;
+  if (p && v) return `${p} v${v}`;
+  return p ? p : `v${v}`;
+}
+
+/**
+ * Partes do rodapé, na ordem da tela:
+ * "© <ano> Macuxi · Termos de uso · Política de privacidade · <produto> v<versão>".
+ * Link sem endereço ou produto/versão ausentes não aparecem (nem o separador deles).
+ */
 export function partesDoRodapeLegal({
   ano = anoDoRodapeLegal(),
   termosUrl,
   privacidadeUrl,
-}: { ano?: number; termosUrl?: string | null; privacidadeUrl?: string | null } = {}): ParteDoRodapeLegal[] {
+  produto,
+  versao,
+}: {
+  ano?: number;
+  termosUrl?: string | null;
+  privacidadeUrl?: string | null;
+  produto?: string | null;
+  versao?: string | null;
+} = {}): ParteDoRodapeLegal[] {
   const partes: ParteDoRodapeLegal[] = [{ tipo: 'marca', texto: `© ${ano} ${TEXTOS_RODAPE_LEGAL.marca}` }];
   const links: Array<{ chave: ChaveLinkLegal; url: string | null }> = [
     { chave: 'termos', url: urlPreenchida(termosUrl) },
@@ -47,6 +69,11 @@ export function partesDoRodapeLegal({
     if (!url) continue;
     partes.push({ tipo: 'separador', texto: TEXTOS_RODAPE_LEGAL.separador });
     partes.push({ tipo: 'link', chave, texto: TEXTOS_RODAPE_LEGAL[chave], url });
+  }
+  const prod = textoDoProduto(produto, versao);
+  if (prod) {
+    partes.push({ tipo: 'separador', texto: TEXTOS_RODAPE_LEGAL.separador });
+    partes.push({ tipo: 'produto', texto: prod });
   }
   return partes;
 }

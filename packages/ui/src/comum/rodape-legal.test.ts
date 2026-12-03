@@ -39,4 +39,19 @@ describe('partesDoRodapeLegal', () => {
   it('texto 12/16 e alvo do link com pelo menos 44', () => {
     expect(RODAPE_LEGAL).toEqual({ fonte: 12, linha: 16, alvoMinimo: 44 });
   });
+
+  it('produto e versão opcionais ao final (paridade ERP↔FDV)', () => {
+    const completo = partesDoRodapeLegal({
+      ano: 2026,
+      termosUrl: '/termos',
+      privacidadeUrl: '/privacidade',
+      produto: 'Macuxi FDV',
+      versao: '1.0.49',
+    });
+    expect(textoDoRodapeLegal(completo)).toBe('© 2026 Macuxi · Termos de uso · Política de privacidade · Macuxi FDV v1.0.49');
+    expect(completo.map((p) => p.tipo)).toEqual(['marca', 'separador', 'link', 'separador', 'link', 'separador', 'produto']);
+
+    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Macuxi FDV', versao: 'v1.0.49' }))).toBe('© 2026 Macuxi · Macuxi FDV v1.0.49');
+    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Macuxi FDV', versao: '  ' }))).toBe('© 2026 Macuxi · Macuxi FDV');
+  });
 });

@@ -20,8 +20,8 @@ export function classeDaPrioridade(prioridade: PrioridadeDaColuna = 1): string {
   return '';
 }
 
-/** Largura fixa da coluna do menu "⋯" (o botão de 36 px e o respiro da célula). */
-export const LARGURA_COLUNA_ACOES = 52;
+/** Largura fixa da coluna do botão explícito "Ações ▾" (botão compacto + respiro da célula; T-0224 item 14). */
+export const LARGURA_COLUNA_ACOES = 104;
 
 /**
  * Coluna da tabela de cadastro (T-0213; componentes.md §5.7): largura pelo conteúdo e texto que quebra por palavra, nunca no

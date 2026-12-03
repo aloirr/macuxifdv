@@ -28,7 +28,7 @@ import {
   type OrdemDaTabela,
   type PrioridadeDaColuna,
 } from './tabela-dados';
-import { cx, FOCO_VISIVEL, th, thNum, td, tdNum } from './ui';
+import { cx, FOCO_VISIVEL, td, tdNum, th, thNum, trZebra } from './ui';
 
 export interface ColunaDaTabela<T> {
   id: string;
@@ -54,12 +54,16 @@ export interface PropsTabelaDados<T> {
   chave: (linha: T) => string;
   /** Nome da tabela para leitor de tela (legenda escondida), ex.: "Usuários". */
   rotulo: string;
-  /** Menu "⋯" de antes (telas fora do padrão de cadastro). Ignorado quando há `acaoPrincipal` ou `acoesExtras`. */
+  /** Ações da linha em menu (telas fora do padrão de cadastro). Padrão visual: botão explícito "Ações ▾" (T-0224). */
   acoes?: (linha: T) => readonly AcaoDoMenu[];
+  /** Forma do menu de `acoes`: `'acoes'` (padrão, botão explícito "Ações ▾") ou `'icone'` (legado). */
+  varianteAcoes?: 'acoes' | 'icone';
   /** Cadastro: a ação principal da linha ("Editar" ou "Ver"); `null` deixa a célula vazia e a extra no mesmo lugar. */
   acaoPrincipal?: (linha: T) => AcaoDoMenu | null;
-  /** Cadastro: as outras ações; 1 aparece escrita, 2 ou mais no "Ações ▾" (perigo por último). */
+  /** Cadastro: as outras ações; 1 aparece escrita (ou no "Ações ▾" com `acoesSempreMenu`), 2 ou mais no "Ações ▾". */
   acoesExtras?: (linha: T) => readonly AcaoDoMenu[];
+  /** Quando `true`, garante o botão "Ações ▾" em `acoesExtras` mesmo com 1 ação (T-0224 item 14). */
+  acoesSempreMenu?: boolean;
   /** Cadastro: o que aparece embaixo do nome no quadro estreito (ex.: "10 FD · R$ 27,90" e o selo da exceção). */
   resumo?: (linha: T) => ReactNode;
   aoAbrir?: (linha: T) => void;
@@ -79,8 +83,10 @@ export function TabelaDados<T>({
   chave,
   rotulo,
   acoes,
+  varianteAcoes = 'acoes',
   acaoPrincipal,
   acoesExtras,
+  acoesSempreMenu = false,
   resumo,
   aoAbrir,
   vazio,
@@ -112,12 +118,11 @@ export function TabelaDados<T>({
         type="button"
         onClick={() => setOrdem((atual) => proximaOrdem(atual, c.id))}
         data-testid={`${testId ?? 'tabela'}.ordenar.${c.id}${classeAlternativa ? '.estreito' : ''}`}
-        className={cx(
-          'inline-flex max-w-full items-center gap-1 rounded-[6px] font-semibold hover:text-ink',
-          FOCO_VISIVEL,
-          ativa ? 'text-ink' : 'text-ink-2',
-          classeAlternativa,
-        )}
+        className={
+          classeAlternativa
+            ? cx('inline-flex max-w-full items-center gap-1 rounded-[6px] font-semibold hover:text-ink', FOCO_VISIVEL, ativa ? 'text-ink' : 'text-ink-2', classeAlternativa)
+            : cx('inline-flex max-w-full items-center gap-1 rounded-[6px] font-bold tracking-[0.04em] text-accent-ink uppercase hover:text-ink', FOCO_VISIVEL)
+        }
         aria-label={classeAlternativa ? `${c.titulo}, ${direcao}` : undefined}
       >
         <span className={cadastro ? undefined : 'truncate'}>{c.titulo}</span>
@@ -141,85 +146,87 @@ export function TabelaDados<T>({
           ))}
         </div>
       )}
-      <table className={cx('w-full border-collapse text-[15px]', cadastro ? 'table-auto' : 'table-fixed')} data-testid={testId}>
-        <caption className="sr-only">{rotulo}</caption>
-        <thead>
-          <tr>
-            {colunas.map((c, i) => (
-              <th
-                key={c.id}
-                scope="col"
-                aria-sort={c.ordenar ? ariaSortDaColuna(ordem, c.id) : undefined}
-                className={classeDaColuna(c, i, c.numero ? thNum : th)}
-                style={c.largura ? { width: c.largura } : undefined}
-              >
-                {c.ordenar ? botaoDeOrdem(c) : c.titulo}
-              </th>
-            ))}
-            {(temAcoes || colunasDeAcao > 0) && (
-              <th
-                scope="col"
-                colSpan={colunasDeAcao > 1 ? colunasDeAcao : undefined}
-                className={cx(th, cadastro && 'w-[1%]')}
-                style={temAcoes ? { width: LARGURA_COLUNA_ACOES } : undefined}
-              >
-                <span className="sr-only">{ROTULO_ACOES}</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {ordenadas.map((l) => {
-            const k = chave(l);
-            const nomeDaLinha = rotuloDaLinha(colunas, l);
-            const principal = acaoPrincipal?.(l) ?? null;
-            const sub = cadastro ? resumo?.(l) : null;
-            return (
-              <tr
-                key={k}
-                data-testid={linhaTestId?.(l)}
-                onClick={aoAbrir ? () => aoAbrir(l) : undefined}
-                className={cx('transition-colors hover:bg-ground', aoAbrir && 'cursor-pointer', esmaecida?.(l) && 'text-ink-2')}
-              >
-                {colunas.map((c, i) => (
-                  <td key={c.id} className={classeDaColuna(c, i, c.numero ? tdNum : td)} title={cadastro ? undefined : c.texto?.(l)}>
-                    {i === 0 && aoAbrir ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          aoAbrir(l);
-                        }}
-                        className={cx('block max-w-full text-left font-semibold text-ink hover:underline', FOCO_VISIVEL, !cadastro && 'truncate')}
-                      >
-                        {c.celula(l)}
-                      </button>
-                    ) : (
-                      c.celula(l)
-                    )}
-                    {i === 0 && sub ? <div className={CLASSE_RESUMO_DA_LINHA}>{sub}</div> : null}
-                  </td>
-                ))}
-                {temAcoes && (
-                  <td className={cx(td, 'py-1 text-right')} onClick={(e) => e.stopPropagation()}>
-                    <MenuAcoes acoes={acoes(l)} rotulo={`Ações de ${nomeDaLinha}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
-                  </td>
-                )}
-                {acaoPrincipal && (
-                  <td className={cx(td, 'w-[1%] py-1 pr-0 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                    {principal && <AcaoEscrita acao={principal} variante="linha" nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.${principal.id}.${k}`} />}
-                  </td>
-                )}
-                {acoesExtras && (
-                  <td className={cx(td, 'w-[1%] py-1 pl-1 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                    <MenuAcoes acoes={acoesExtras(l)} variante="linha" rotulo={`Ações de ${nomeDaLinha}`} nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto rounded-[10px] border border-line bg-surface">
+        <table className={cx('w-full border-collapse text-[15px]', cadastro ? 'table-auto' : 'table-fixed')} data-testid={testId}>
+          <caption className="sr-only">{rotulo}</caption>
+          <thead>
+            <tr>
+              {colunas.map((c, i) => (
+                <th
+                  key={c.id}
+                  scope="col"
+                  aria-sort={c.ordenar ? ariaSortDaColuna(ordem, c.id) : undefined}
+                  className={classeDaColuna(c, i, c.numero ? thNum : th)}
+                  style={c.largura ? { width: c.largura } : undefined}
+                >
+                  {c.ordenar ? botaoDeOrdem(c) : c.titulo}
+                </th>
+              ))}
+              {(temAcoes || colunasDeAcao > 0) && (
+                <th
+                  scope="col"
+                  colSpan={colunasDeAcao > 1 ? colunasDeAcao : undefined}
+                  className={cx(th, cadastro && 'w-[1%]')}
+                  style={temAcoes ? { width: LARGURA_COLUNA_ACOES } : undefined}
+                >
+                  <span className="sr-only">{ROTULO_ACOES}</span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {ordenadas.map((l) => {
+              const k = chave(l);
+              const nomeDaLinha = rotuloDaLinha(colunas, l);
+              const principal = acaoPrincipal?.(l) ?? null;
+              const sub = cadastro ? resumo?.(l) : null;
+              return (
+                <tr
+                  key={k}
+                  data-testid={linhaTestId?.(l)}
+                  onClick={aoAbrir ? () => aoAbrir(l) : undefined}
+                  className={cx(trZebra, aoAbrir && 'cursor-pointer', esmaecida?.(l) && 'text-ink-2')}
+                >
+                  {colunas.map((c, i) => (
+                    <td key={c.id} className={classeDaColuna(c, i, c.numero ? tdNum : td)} title={cadastro ? undefined : c.texto?.(l)}>
+                      {i === 0 && aoAbrir ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            aoAbrir(l);
+                          }}
+                          className={cx('block max-w-full text-left font-semibold text-ink hover:underline', FOCO_VISIVEL, !cadastro && 'truncate')}
+                        >
+                          {c.celula(l)}
+                        </button>
+                      ) : (
+                        c.celula(l)
+                      )}
+                      {i === 0 && sub ? <div className={CLASSE_RESUMO_DA_LINHA}>{sub}</div> : null}
+                    </td>
+                  ))}
+                  {temAcoes && (
+                    <td className={cx(td, 'py-1 text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                      <MenuAcoes acoes={acoes(l)} variante={varianteAcoes} rotulo={`Ações de ${nomeDaLinha}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                    </td>
+                  )}
+                  {acaoPrincipal && (
+                    <td className={cx(td, 'w-[1%] py-1 pr-0 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                      {principal && <AcaoEscrita acao={principal} variante="linha" nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.${principal.id}.${k}`} />}
+                    </td>
+                  )}
+                  {acoesExtras && (
+                    <td className={cx(td, 'w-[1%] py-1 pl-1 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                      <MenuAcoes acoes={acoesExtras(l)} variante="linha" sempreMenu={acoesSempreMenu} rotulo={`Ações de ${nomeDaLinha}`} nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

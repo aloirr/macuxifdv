@@ -59,6 +59,7 @@ export function MenuAcoes({
   rotulo = 'Mais ações',
   testId,
   variante = 'icone',
+  sempreMenu = false,
   nome,
 }: {
   acoes: readonly AcaoDoMenu[];
@@ -66,6 +67,8 @@ export function MenuAcoes({
   rotulo?: string;
   testId?: string;
   variante?: VarianteDoMenu;
+  /** Quando `true`, garante sempre o botão explícito "Ações ▾" mesmo com 1 ação (T-0224 item 14). */
+  sempreMenu?: boolean;
   /** O registro da linha, para o nome da ação escrita (`AcaoEscrita`). */
   nome?: string;
 }) {
@@ -106,10 +109,13 @@ export function MenuAcoes({
     };
   }, [aberto, fechar]);
 
-  const forma = formaDoMenu(itens.length, variante);
+  const varianteEfetiva: VarianteDoMenu = sempreMenu && variante === 'linha' ? 'acoes' : variante;
+  const forma = formaDoMenu(itens.length, varianteEfetiva);
   if (forma === 'nada') return null;
   const unica = itens[0];
-  if (forma === 'escrita' && unica && variante !== 'icone') return <AcaoEscrita acao={unica} variante={variante} nome={nome} testId={testId} />;
+  if (forma === 'escrita' && unica && varianteEfetiva !== 'icone' && varianteEfetiva !== 'acoes') {
+    return <AcaoEscrita acao={unica} variante={varianteEfetiva} nome={nome} testId={testId} />;
+  }
 
   const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' || e.key === 'Tab') {
@@ -132,7 +138,7 @@ export function MenuAcoes({
         ref={botao}
         type="button"
         aria-label={rotulo}
-        title={variante === 'icone' ? rotulo : undefined}
+        title={varianteEfetiva === 'icone' ? rotulo : undefined}
         aria-haspopup="menu"
         aria-expanded={aberto}
         aria-controls={aberto ? id : undefined}
@@ -142,15 +148,15 @@ export function MenuAcoes({
           setAberto((v) => !v);
         }}
         className={
-          variante === 'icone'
+          varianteEfetiva === 'icone'
             ? cx(
                 `inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-ground hover:text-ink ${FOCO_VISIVEL}`,
                 aberto && 'bg-ground text-ink',
               )
-            : classesDoBotaoAcoes(variante, aberto)
+            : classesDoBotaoAcoes(varianteEfetiva, aberto)
         }
       >
-        {variante === 'icone' ? (
+        {varianteEfetiva === 'icone' ? (
           <IconMais />
         ) : (
           <>

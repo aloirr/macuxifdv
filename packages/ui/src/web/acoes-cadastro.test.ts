@@ -1,13 +1,16 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { classesDaAcaoEscrita, classesDoBotaoAcoes, classesDoItemDoMenu, formaDoMenu } from './acoes-cadastro';
-import { AcaoEscrita } from './menu-acoes';
+import { AcaoEscrita, MenuAcoes } from './menu-acoes';
 
 const lista = (c: string) => c.split(/\s+/);
 
-// T-0213, F10 (manual da marca §4.3): "Ações ▾" só com 2 ações ou mais; com 1, a ação escrita.
+// T-0213, F10 (manual da marca §4.3) e T-0224 item 14 ("Ações ▾" explícito na variante 'acoes').
 describe('formaDoMenu', () => {
   it('sem ação, nada', () => {
     expect(formaDoMenu(0, 'linha')).toBe('nada');
+    expect(formaDoMenu(0, 'acoes')).toBe('nada');
     expect(formaDoMenu(0)).toBe('nada');
   });
   it('linha e rodapé: 1 ação escrita, 2 ou mais no menu', () => {
@@ -17,9 +20,28 @@ describe('formaDoMenu', () => {
       expect(formaDoMenu(5, v)).toBe('menu');
     }
   });
+  it('variante acoes (T-0224 item 14) é sempre menu mesmo com 1 ação', () => {
+    expect(formaDoMenu(1, 'acoes')).toBe('menu');
+    expect(formaDoMenu(2, 'acoes')).toBe('menu');
+  });
   it('o "⋯" de antes (icone, o padrão) continua menu mesmo com 1 ação: nada muda para quem já usa', () => {
     expect(formaDoMenu(1)).toBe('menu');
     expect(formaDoMenu(1, 'icone')).toBe('menu');
+  });
+});
+
+describe('MenuAcoes com variante explícita Ações ▾ (T-0224)', () => {
+  const umaAcao = [{ id: 'ver', rotulo: 'Visualizar log', aoEscolher: () => undefined }];
+  it('variante="acoes" e sempreMenu renderizam o botão explícito "Ações ▾" mesmo com 1 ação', () => {
+    const html = renderToStaticMarkup(createElement(MenuAcoes, { acoes: umaAcao, variante: 'acoes', rotulo: 'Ações de Clientes', testId: 'clientes.acoes' }));
+    expect(html).toContain('data-testid="clientes.acoes"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('>Ações</span>');
+    expect(html).toContain('<svg');
+
+    const sempre = renderToStaticMarkup(createElement(MenuAcoes, { acoes: umaAcao, variante: 'linha', sempreMenu: true, rotulo: 'Ações de Clientes' }));
+    expect(sempre).toContain('aria-haspopup="menu"');
+    expect(sempre).toContain('>Ações</span>');
   });
 });
 

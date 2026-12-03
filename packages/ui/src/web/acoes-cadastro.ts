@@ -10,21 +10,25 @@
 
 import { classesDoBotao, CONTORNO_SECUNDARIO, FOCO_VISIVEL, TAMANHO_BOTAO_MD } from './ui';
 
-export type VarianteDoMenu = 'icone' | 'linha' | 'rodape';
+export type VarianteDoMenu = 'icone' | 'linha' | 'rodape' | 'acoes';
 
 /** Texto escrito no botão do menu (a seta vem do ícone). */
 export const ROTULO_ACOES = 'Ações';
 
 export type FormaDoMenu = 'nada' | 'escrita' | 'menu';
 
-/** Como mostrar as ações: nenhuma, a única escrita ou o menu. O "⋯" (`icone`) é sempre menu, como antes. */
+/**
+ * Como mostrar as ações:
+ * - `'icone'` (`⋯`) e `'acoes'` (`Ações ▾` explícito da T-0224 item 14) sempre abrem menu com 1 ou mais ações;
+ * - `'linha'` e `'rodape'`: 1 ação escrita (F10), 2 ou mais no menu `Ações ▾`.
+ */
 export function formaDoMenu(quantidade: number, variante: VarianteDoMenu = 'icone'): FormaDoMenu {
   if (quantidade <= 0) return 'nada';
-  if (variante === 'icone' || quantidade >= 2) return 'menu';
+  if (variante === 'icone' || variante === 'acoes' || quantidade >= 2) return 'menu';
   return 'escrita';
 }
 
-/** Botão "Ações ▾": secundário, peso 500; a altura acompanha o lugar (linha 36 px, rodapé 42 px; 44 px abaixo de 768 px). */
+/** Botão "Ações ▾": secundário, peso 500; a altura acompanha o lugar (linha/acoes 36 px, rodapé 42 px; 44 px abaixo de 768 px). */
 export function classesDoBotaoAcoes(variante: Exclude<VarianteDoMenu, 'icone'>, aberto = false): string {
   const tamanho = variante === 'rodape' ? `${TAMANHO_BOTAO_MD} pr-3 pl-4` : 'h-9 rounded-[10px] pr-2.5 pl-3';
   return [

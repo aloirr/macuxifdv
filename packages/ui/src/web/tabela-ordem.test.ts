@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ariaSortDaColuna, ordemInicialDaTabela, ordenarLinhas, proximaOrdem, type ColunaOrdenavel } from './tabela-dados';
 import { colunasDaListaCadastro, ordemInicialDaListaCadastro } from './lista-cadastro';
 import { TabelaDados } from './tabela-dados-componente';
+import { TableScroll, td, th, thNum, trZebra } from './ui';
 
 interface Linha {
   nome: string;
@@ -138,5 +139,57 @@ describe('ListaCadastro: ordem', () => {
     const propria = (l: Linha) => l.total;
     const cols = colunasDaListaCadastro<Linha, ColunaCad>([{ id: 'nome', titulo: 'Nome', texto: (l) => l.nome, ordenar: propria }]);
     expect(cols[0]?.ordenar).toBe(propria);
+  });
+});
+
+describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, trZebra e TableScroll', () => {
+  it('th/thNum usam fundo Névoa, texto 12 px negrito caixa-alta Azul noite e borda inferior de 2 px Azul noite', () => {
+    for (const c of [th, thNum]) {
+      expect(c).toContain('bg-neutral-soft');
+      expect(c).toContain('text-[12px]');
+      expect(c).toContain('font-bold');
+      expect(c).toContain('uppercase');
+      expect(c).toContain('text-accent-ink');
+      expect(c).toContain('border-b-2 border-accent');
+    }
+    expect(td).toContain('border-b border-line');
+    expect(trZebra).toContain('even:bg-[#FBFAF8]');
+  });
+
+  it('TabelaDados aplica moldura #DFE2E6, zebra #FBFAF8, ordenação em Azul noite caixa-alta e botão explícito Ações ▾ em acoes', () => {
+    const html = renderToStaticMarkup(
+      createElement(TabelaDados<Linha>, {
+        rotulo: 'Pedidos',
+        testId: 'pedidos',
+        linhas,
+        chave: (l) => l.nome,
+        colunas: [
+          { id: 'nome', titulo: 'Nome', celula: (l) => l.nome, ordenar: (l) => l.nome },
+          { id: 'total', titulo: 'Total', numero: true, celula: (l) => String(l.total) },
+        ],
+        acoes: () => [{ id: 'ver', rotulo: 'Abrir', aoEscolher: () => undefined }],
+      }),
+    );
+    expect(html).toContain('border border-line bg-surface');
+    expect(html).toContain('bg-neutral-soft');
+    expect(html).toContain('border-b-2 border-accent');
+    expect(html).toContain('even:bg-[#FBFAF8]');
+    expect(html).toContain('text-accent-ink uppercase');
+    // botão de ações explícito mesmo com 1 ação, no lugar de "⋯"
+    expect(html).toContain('data-testid="pedidos.acoes.ana"');
+    expect(html).toContain('>Ações</span>');
+    expect(html).toContain('aria-haspopup="menu"');
+  });
+
+  it('TableScroll também aplica zebra #FBFAF8 às tabelas que usam th/td diretamente', () => {
+    const html = renderToStaticMarkup(
+      createElement(TableScroll, {
+        minWidth: 600,
+        children: [createElement('thead', { key: 'h' }), createElement('tbody', { key: 'b' })],
+      }),
+    );
+    expect(html).toContain('nth-child(even)]:bg-[#FBFAF8]');
+    expect(html).toContain('table]:border-line');
+    expect(html).toContain('table]:bg-surface');
   });
 });

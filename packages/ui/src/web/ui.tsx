@@ -249,7 +249,7 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
 export function TableScroll({ children, minWidth }: { children: ReactNode; minWidth: number }) {
   const pronta = tabelaPronta(children);
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
+    <div className="-mx-1 overflow-x-auto px-1 [&_table]:border [&_table]:border-line [&_table]:bg-surface [&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[#FBFAF8] [&_tbody>tr:hover]:bg-ground">
       {pronta ? (
         cloneElement(pronta, { style: estiloDaTabela(minWidth, pronta.props.style) })
       ) : (
@@ -261,10 +261,14 @@ export function TableScroll({ children, minWidth }: { children: ReactNode; minWi
   );
 }
 
-export const th = 'border-b border-line px-2.5 py-2 text-left text-[12px] font-semibold whitespace-nowrap text-ink-2';
+/** T-0224 (paridade ERP): cabeçalho Névoa #ECEEF1, 12 px negrito caixa-alta Azul noite #1E3350, linha azul de 2 px; células com borda 1 px #DFE2E6. */
+export const th =
+  'border-b-2 border-accent bg-neutral-soft px-3 py-2 text-left text-[12px] font-bold tracking-[0.04em] whitespace-nowrap text-accent-ink uppercase';
 export const thNum = `${th} text-right`;
-export const td = 'border-b border-line-2 p-2.5 align-middle text-[15px]';
+export const td = 'border-b border-line px-3 py-2.5 align-middle text-[15px]';
 export const tdNum = `${td} text-right tabular-nums`;
+/** Linha alternada (zebra #FBFAF8) e destaque de passagem na tabela padrão ERP. */
+export const trZebra = 'bg-surface transition-colors even:bg-[#FBFAF8] hover:bg-ground';
 
 /* ---------- badges e barras ---------- */
 

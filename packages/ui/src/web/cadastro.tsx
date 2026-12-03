@@ -31,8 +31,8 @@ export interface PropsRodapeFixo {
 
 /**
  * Barra de botões presa ao pé da página (generaliza as barras feitas à mão em Perfis, no construtor de Questionários e na
- * edição de Trilhas). Fundo branco, divisória em cima, sem sombra. No modo `fixo`, deixa a reserva da altura no fim do
- * conteúdo (a última linha nunca fica atrás) e sobe o aviso de salvo do `ToastProvider` acima dela.
+ * edição de Trilhas). Fundo branco, divisória em cima, sem sombra. Botões sempre embaixo e juntos, alinhados à esquerda.
+ * No modo `fixo`, deixa a reserva da altura no fim do conteúdo e sobe o aviso de salvo do `ToastProvider` acima dela.
  */
 export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO_RODAPE, testId = 'rodape-fixo' }: PropsRodapeFixo) {
   const fixo = posicao === 'fixo';
@@ -41,8 +41,8 @@ export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO
     <>
       {fixo && <div aria-hidden="true" className={CLASSE_RESERVA_DO_RODAPE} />}
       <footer aria-label={rotulo} data-testid={testId} className={classesDoRodapeFixo(posicao)}>
-        {inicio && <div className="mr-auto min-w-0 text-[13px] font-semibold">{inicio}</div>}
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>
+        <div className="flex shrink-0 flex-wrap items-center justify-start gap-2">{children}</div>
+        {inicio && <div className="ml-auto min-w-0 text-[13px] font-semibold">{inicio}</div>}
       </footer>
     </>
   );
@@ -51,22 +51,22 @@ export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO
 export interface PropsRodapeCadastro {
   /** Ações da página (Exportar CSV, Atualizar...): 1 escrita, 2 ou mais no "Ações ▾". */
   acoes?: readonly AcaoDoMenu[];
-  /** "+ Novo" (Azul noite, o único principal da tela). Sem `novo`, só as ações (ex.: Catálogo, o produto nasce no ERP). */
+  /** "+ Novo" (Azul noite, o único principal da tela, à esquerda). Sem `novo`, só as ações (ex.: Catálogo, o produto nasce no ERP). */
   novo?: { aoClicar: () => void; rotulo?: string; desligado?: boolean; testId?: string };
   testId?: string;
 }
 
-/** O rodapé fixo da lista de cadastro: "Ações ▾" (ou a ação escrita) e, à direita, o "+ Novo". */
+/** O rodapé fixo da lista de cadastro: "+ Novo" alinhado à esquerda e "Ações ▾" (ou a ação escrita) logo ao lado. */
 export function RodapeCadastro({ acoes = [], novo, testId = 'cadastro.rodape' }: PropsRodapeCadastro) {
   if (acoes.length === 0 && !novo) return null;
   return (
     <RodapeFixo testId={testId}>
-      <MenuAcoes acoes={acoes} variante="rodape" rotulo={ROTULO_ACOES} testId={`${testId}.acoes`} />
       {novo && (
         <Button variant="primary" onClick={novo.aoClicar} disabled={novo.desligado} data-testid={novo.testId ?? `${testId}.novo`} className="max-md:h-11">
           {novo.rotulo ?? ROTULO_NOVO}
         </Button>
       )}
+      <MenuAcoes acoes={acoes} variante="rodape" rotulo={ROTULO_ACOES} testId={`${testId}.acoes`} />
     </RodapeFixo>
   );
 }
