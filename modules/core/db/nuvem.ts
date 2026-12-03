@@ -130,6 +130,9 @@ export const usuario = core.table('usuario', {
   superior_id: uuid('superior_id'),
   /** "Acessa o sistema": false = só cadastro (não entra, não ocupa licença, fora do último admin e do portal). Padrão true. */
   acessa_sistema: boolean('acessa_sistema').notNull().default(true),
+  // --- 0120 (Paridade ERP ↔ FDV): empresa padrão do usuário ao entrar. ---
+  /** Empresa padrão ao entrar (FK -> plataforma.tenant(id) ON DELETE SET NULL; nulo = empresa única ou 1ª ativa pt-BR). */
+  empresa_padrao_id: uuid('empresa_padrao_id'),
 });
 
 /** Contador do Código FDV (0080, RN-CORE-59): uma linha por tenant, o maior número emitido; só o gatilho grava. Fora do sync. */

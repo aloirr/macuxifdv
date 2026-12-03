@@ -336,6 +336,8 @@ export const superAdmin = plataforma.table('super_admin', {
   falhas: integer('falhas').notNull().default(0),
   bloqueado_ate: timestamp('bloqueado_ate', { withTimezone: true }),
   ativo: boolean('ativo').notNull().default(true),
+  /** Última empresa acessada pelo super-admin no portal/BKO (0120; FK -> plataforma.tenant(id) ON DELETE SET NULL). */
+  ultima_empresa_id: uuid('ultima_empresa_id'),
   ...auditaveis(),
 });
 
