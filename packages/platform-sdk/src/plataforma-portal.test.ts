@@ -1,11 +1,14 @@
 /** Contratos do acesso ao portal só com e-mail e senha (T-0093; ADR 0031; RN-CORE-32/33/34). */
 import { describe, expect, it } from 'vitest';
 import {
+  AtualizarEmpresaAtualSchema,
   CriarEmpresaRespostaSchema,
   CriarEmpresaSchema,
+  EmpresaAtualRespostaSchema,
   EscolherEmpresaPortalSchema,
   LoginPortalSchema,
   MAX_EMPRESAS_LOGIN_PORTAL,
+  SessaoAtivaPortalSchema,
   SessaoPortalSchema,
 } from './plataforma';
 
@@ -22,9 +25,12 @@ describe('LoginPortalSchema', () => {
 });
 
 describe('SessaoPortalSchema', () => {
-  it('super-admin: sem empresa na sessão (a lista de todas vem de /v1/plataforma/empresas)', () => {
+  it('super-admin: aceita empresa nula (transição/sem empresa ativa) ou empresa inicial consistente', () => {
     expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'super_admin', empresa: null, empresas: [] }).success).toBe(true);
-    expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'super_admin', empresa: A, empresas: [A] }).success).toBe(false);
+    expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'super_admin', empresa: A, empresas: [] }).success).toBe(true);
+    expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'super_admin', empresa: A, empresas: [A, B] }).success).toBe(true);
+    const fora = { ...B, id: '33333333-3333-4333-8333-333333333333' };
+    expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'super_admin', empresa: fora, empresas: [A] }).success).toBe(false);
   });
 
   it('admin do cliente com uma empresa: já vem escolhida', () => {
@@ -32,7 +38,7 @@ describe('SessaoPortalSchema', () => {
     expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'admin_cliente', empresa: null, empresas: [A] }).success).toBe(false);
   });
 
-  it('admin do cliente com mais de uma: escolha pendente ou escolhida dentro da lista conferida', () => {
+  it('admin do cliente com mais de uma: escolhida dentro da lista conferida (ou pendente em transição)', () => {
     expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'admin_cliente', empresa: null, empresas: [A, B] }).success).toBe(true);
     expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'admin_cliente', empresa: B, empresas: [A, B] }).success).toBe(true);
     const fora = { ...B, id: '33333333-3333-4333-8333-333333333333' };
@@ -43,6 +49,12 @@ describe('SessaoPortalSchema', () => {
   it(`no máximo ${MAX_EMPRESAS_LOGIN_PORTAL} empresas`, () => {
     const muitas = Array.from({ length: MAX_EMPRESAS_LOGIN_PORTAL + 1 }, (_, i) => ({ ...A, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));
     expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'admin_cliente', empresa: null, empresas: muitas }).success).toBe(false);
+  });
+
+  it('valida contratos da sessão ativa e atualização de empresa atual do portal', () => {
+    expect(SessaoAtivaPortalSchema.parse({ tipo: 'super_admin', empresa: A, empresas: [A, B], usuario: null }).empresa).toEqual(A);
+    expect(AtualizarEmpresaAtualSchema.parse({ tenant_id: A.id })).toEqual({ tenant_id: A.id });
+    expect(EmpresaAtualRespostaSchema.parse({ empresa: B }).empresa).toEqual(B);
   });
 });
 

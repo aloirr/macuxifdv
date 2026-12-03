@@ -61,3 +61,4 @@ export * from './geocodificador';
 export * from './segredos-log';
 export * from './coleta-erp';
 export * from './fracao-porta';
+export * from './empresa-inicial';
