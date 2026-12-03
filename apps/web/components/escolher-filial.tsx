@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { MinhaFilialCadastro } from '@macuxi/core/contracts';
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { MENSAGEM_USUARIO_SEM_FILIAL } from '@macuxi/platform-sdk';
 import { api } from '@macuxi/platform-sdk/web';
 import { Button, CLASSE_CAMPO_ACESSO, ErrorBlock, Notice } from '@macuxi/ui/web';
@@ -117,7 +118,8 @@ export function TelaEscolherFilial(p: PropsTelaEscolherFilial) {
                 ) : (
                   <>
                     <option value="">{T.escolha}</option>
-                    {p.filiais.map((f) => (
+                    {/* T-0223: ordem alfabética sempre, pela comparação única do pt-BR */}
+                    {ordenarPorRotulo(p.filiais, (f) => f.nome).map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.nome}
                       </option>

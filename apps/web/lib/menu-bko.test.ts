@@ -1,7 +1,7 @@
 /**
  * Menu do BKO (R-20261114-192700; docs/design/telas/bko-revisao.md §M2–§M3; ADR 0060, spec docs/design/menu-parametros/spec.md
- * §2–§3; T-0214, spec docs/design/T-0214 §1–§3): ordem (alfabética, com o bloco Empresa, Parâmetros e Acesso fixo no fim, depois
- * da divisa), Empresa e Acesso na ordem de uso, todo grupo com seta (R-20261124-094002), Parâmetros com uma opção por seção,
+ * §2–§3; T-0214, spec docs/design/T-0214 §1–§3; T-0223): ordem (grupos e itens em ordem alfabética pt-BR, só Início no topo),
+ * todo grupo com seta (R-20261124-094002), Parâmetros com uma opção por seção,
  * vitrine sem licença (cadeado), Auditoria em Acesso, grupo "Mais", grupo vazio, tela atual pela rota mais longa, a altura que
  * decide entre "tudo aberto" e a sanfona e os endereços antigos (Parâmetros, Empresa e Parâmetros › Carteira).
  */
@@ -14,12 +14,10 @@ import {
   densidadeDoMenu,
   destinoComBusca,
   destinoDeEnderecoAntigo,
-  ESPACO_DA_DIVISA,
   existeNoShell,
   grupoDaTela,
   hrefAtivo,
   hrefsNavegaveis,
-  indiceDaDivisa,
   montarGruposMenu,
   piorSanfona,
   telaNovaDoEndereco,
@@ -119,11 +117,8 @@ const ASSISTENTE: EntradaNavegacao[] = [
 const ALTURA_1366X768 = 581;
 /** Notebook físico 1366×768: ~1366×650 úteis no navegador, ~470 px para a lista (v1.0.18). */
 const ALTURA_1366X650 = 470;
-/** A divisa ocupa 17 px no lugar dos 2 px entre grupos. */
-const DIVISA = ESPACO_DA_DIVISA - 2;
-
-const OPERACAO = ['Análise', 'Cadastros', 'Comunicação', 'Operação', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento'];
-const ADMINISTRACAO = ['Empresa', 'Parâmetros', 'Acesso'];
+/** Árvore do administrador (T-0223): grupos em ordem alfabética pt-BR. */
+const ARVORE = ['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Empresa', 'Operação', 'Parâmetros', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento'];
 
 const de = (grupos: readonly GrupoMenuBko[], id: string) => grupos.find((g) => g.id === id);
 const rotulos = (grupos: readonly GrupoMenuBko[], id: string) => de(grupos, id)?.itens.map((i) => i.label);
@@ -131,24 +126,24 @@ const rotulos = (grupos: readonly GrupoMenuBko[], id: string) => de(grupos, id)?
 describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
   const grupos = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES, existe: EXISTE });
 
-  it('11 entradas: as de operação em ordem alfabética e, no fim, Empresa, Parâmetros e Acesso; sem Sistema', () => {
-    expect(grupos.map((g) => g.titulo)).toEqual([...OPERACAO, ...ADMINISTRACAO]);
+  it('11 entradas em ordem alfabética, inclusive Empresa, Parâmetros e Acesso (T-0223); sem Sistema', () => {
+    expect(grupos.map((g) => g.titulo)).toEqual(ARVORE);
     expect(grupos.some((g) => g.id === 'sistema')).toBe(false);
     expect(grupos.flatMap((g) => g.itens)).toHaveLength(31);
   });
 
-  it('Empresa e Acesso na ordem de uso, não alfabética', () => {
-    expect(rotulos(grupos, 'empresa')).toEqual(['Dados cadastrais', 'Licenças', 'Integração']);
-    expect(rotulos(grupos, 'acesso')).toEqual(['Usuários', 'Aparelhos', 'Auditoria']);
+  it('Empresa e Acesso também em ordem alfabética (T-0223)', () => {
+    expect(rotulos(grupos, 'empresa')).toEqual(['Dados cadastrais', 'Integração', 'Licenças']);
+    expect(rotulos(grupos, 'acesso')).toEqual(['Aparelhos', 'Auditoria', 'Usuários']);
   });
 
   it('Auditoria fica em Acesso (mesma rota e testID), sem grupo "Plataforma"', () => {
-    expect(de(grupos, 'acesso')?.itens[2]).toEqual({ href: '/auditoria', label: 'Auditoria', testId: 'nav-plataforma-auditoria' });
+    expect(de(grupos, 'acesso')?.itens[1]).toEqual({ href: '/auditoria', label: 'Auditoria', testId: 'nav-plataforma-auditoria' });
     expect(grupos.some((g) => g.titulo === 'Plataforma')).toBe(false);
   });
 
   it('sem acesso ao BKO não há Auditoria: Acesso fica só com as páginas do Core; grupo sem item não aparece', () => {
-    expect(rotulos(montarGruposMenu({ navegacao: ADMIN, plataforma: false, existe: EXISTE }), 'acesso')).toEqual(['Usuários', 'Aparelhos']);
+    expect(rotulos(montarGruposMenu({ navegacao: ADMIN, plataforma: false, existe: EXISTE }), 'acesso')).toEqual(['Aparelhos', 'Usuários']);
     const sem = montarGruposMenu({ navegacao: ADMIN.filter((e) => e.grupoMenu !== 'acesso'), plataforma: false });
     expect(sem.some((g) => g.id === 'acesso')).toBe(false);
     expect(montarGruposMenu({ navegacao: [], plataforma: false })).toEqual([]);
@@ -190,7 +185,7 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
 
   it('página que ainda cai em Sistema entra em Empresa; sem as telas novas, Carteira e Integração ERP continuam no menu', () => {
     const antes = montarGruposMenu({ navegacao: ADMIN.filter((e) => e.grupoMenu !== 'empresa'), plataforma: true, existe: NADA });
-    expect(antes.map((g) => g.titulo).slice(-2)).toEqual(['Empresa', 'Acesso']);
+    expect(antes.map((g) => g.titulo).slice(0, 5)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Empresa']);
     expect(de(antes, 'empresa')?.itens).toEqual([{ href: '/integracao', label: 'Integração ERP', testId: 'nav-integracao-integracao' }]);
     expect(rotulos(antes, 'cadastros')).toContain('Carteira');
   });
@@ -201,14 +196,13 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
     expect(hrefs).not.toContain('/integracao');
   });
 
-  it('itens do slot menu.itens entram no grupo "Mais", na posição alfabética dele (antes do bloco de administração)', () => {
+  it('itens do slot menu.itens entram no grupo "Mais", na posição alfabética dele', () => {
     const extra = [
       { caminho: '/extra', rotulo: 'Extra', testID: 'nav-x-extra' },
       { caminho: 'outro', rotulo: 'Outro', testID: 'nav-x-outro' },
     ];
     const com = montarGruposMenu({ navegacao: ADMIN, mais: extra, plataforma: true, parametros: SECOES, existe: EXISTE });
-    expect(com.map((g) => g.titulo).slice(-5)).toEqual(['Trade', 'Treinamento', ...ADMINISTRACAO]);
-    expect(com.map((g) => g.titulo).indexOf('Mais')).toBe(3);
+    expect(com.map((g) => g.titulo)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Comunicação', 'Empresa', 'Mais', 'Operação', 'Parâmetros', 'Pesquisa', 'Produtos', 'Trade', 'Treinamento']);
     expect(de(com, 'mais')?.itens).toEqual([
       { href: '/extra', label: 'Extra', testId: 'nav-x-extra' },
       { href: '/outro', label: 'Outro', testId: 'nav-x-outro' },
@@ -220,29 +214,11 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
   });
 });
 
-describe('menu do BKO: divisa entre os blocos (spec T-0214 §1)', () => {
-  it('vem antes do 1º grupo do bloco de administração', () => {
-    const grupos = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES, existe: EXISTE });
-    expect(indiceDaDivisa(grupos)).toBe(8);
-    expect(grupos[8]?.id).toBe('empresa');
-    // sem Empresa (perfil sem a página), a divisa vem antes de Parâmetros
+describe('menu do BKO: sem divisa nem bloco fixo (T-0223)', () => {
+  it('assistente: Parâmetros e Acesso na posição alfabética', () => {
     const assistente = montarGruposMenu({ navegacao: ASSISTENTE, plataforma: true, parametros: SECOES });
-    expect(assistente.map((g) => g.titulo)).toEqual(['Análise', 'Cadastros', 'Operação', 'Produtos', 'Parâmetros', 'Acesso']);
-    expect(indiceDaDivisa(assistente)).toBe(4);
-  });
-
-  it('só aparece com os dois blocos', () => {
-    expect(indiceDaDivisa(montarGruposMenu({ navegacao: ASSISTENTE.filter((e) => e.grupoMenu === 'operacao'), plataforma: false }))).toBeNull();
-    const soAdministracao = montarGruposMenu({ navegacao: [n('acesso', 'usuarios', 'Usuários')], plataforma: true, parametros: SECOES });
-    expect(soAdministracao.map((g) => g.id)).toEqual(['parametros', 'acesso']);
-    expect(indiceDaDivisa(soAdministracao)).toBeNull();
-    expect(alturaDoMenu(soAdministracao, new Set())).toBe(2 * 30 + 2);
-    expect(indiceDaDivisa([])).toBeNull();
-  });
-
-  it('entra na conta da altura: 8 px + 1 px + 8 px no lugar dos 2 px entre grupos', () => {
-    const grupos = montarGruposMenu({ navegacao: ASSISTENTE, plataforma: true, parametros: SECOES });
-    expect(alturaDoMenu(grupos, new Set())).toBe(6 * 30 + 5 * 2 + 15);
+    expect(assistente.map((g) => g.titulo)).toEqual(['Acesso', 'Análise', 'Cadastros', 'Operação', 'Parâmetros', 'Produtos']);
+    expect(alturaDoMenu(assistente, new Set())).toBe(6 * 30 + 5 * 2);
   });
 });
 
@@ -256,7 +232,7 @@ describe('menu do BKO: vitrine sem licença (ADR 0060, spec §3)', () => {
 
   it('grupo com todos os itens bloqueados fica na posição dele, bloqueado; os outros não', () => {
     expect(grupos.filter((g) => g.bloqueado).map((g) => g.id)).toEqual(['pesquisa', 'treinamento']);
-    expect(grupos.map((g) => g.id).indexOf('pesquisa')).toBe(4);
+    expect(grupos.map((g) => g.id).indexOf('pesquisa')).toBe(7);
   });
 
   it('a tela atual nunca acende entrada bloqueada', () => {
@@ -283,13 +259,12 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
   const total = grupos.length;
   const QUEBRA = 20;
 
-  it('a árvore da spec T-0214 §1: operação em ordem alfabética, depois Empresa, Parâmetros e Acesso; sem Sistema', () => {
-    expect(grupos.map((g) => g.titulo)).toEqual([...OPERACAO, ...ADMINISTRACAO]);
-    expect(indiceDaDivisa(grupos)).toBe(OPERACAO.length);
+  it('a árvore (T-0214 e T-0223): 11 entradas em ordem alfabética pt-BR; sem Sistema', () => {
+    expect(grupos.map((g) => g.titulo)).toEqual(ARVORE);
   });
 
-  it('Acesso = Usuários · Aparelhos · Auditoria; Empresa recebe a Integração ERP enquanto ela cai em Sistema', () => {
-    expect(testIds('acesso')).toEqual(['nav-core-usuarios', 'nav-core-aparelhos', 'nav-plataforma-auditoria']);
+  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa recebe a Integração ERP enquanto ela cai em Sistema', () => {
+    expect(testIds('acesso')).toEqual(['nav-core-aparelhos', 'nav-plataforma-auditoria', 'nav-core-usuarios']);
     expect(testIds('empresa')).toEqual(['nav-integracao-monitor']);
   });
 
@@ -342,16 +317,16 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(r.secoes.some((s) => s.secao === 'pesquisa')).toBe(false);
   });
 
-  it('sem barra de rolagem em 1366×768 (spec §3 e §5): fora Parâmetros, o maior grupo aberto cabe com a divisa e um rótulo em 2 linhas', () => {
+  it('sem barra de rolagem em 1366×768 (spec §3 e §5): fora Parâmetros, o maior grupo aberto cabe com um rótulo em 2 linhas', () => {
     const maior = Math.max(...grupos.filter((g) => g.id !== 'parametros').map((g) => g.itens.length));
     const pior = piorSanfona(grupos);
-    expect(pior).toBe(total * 30 + maior * 32 + (total - 1) * 2 + DIVISA);
+    expect(pior).toBe(total * 30 + maior * 32 + (total - 1) * 2);
     expect(pior + QUEBRA).toBeLessThanOrEqual(ALTURA_1366X768);
   });
 
   it('Parâmetros aberto passa de 1366×768: é o grupo que rola a lista (spec §3, revisão de 24/11)', () => {
     const secoesNoMenu = de(grupos, 'parametros')?.itens.length ?? 0;
-    expect(alturaDoMenu(grupos, new Set(['parametros']))).toBe(total * 30 + secoesNoMenu * 32 + (total - 1) * 2 + DIVISA);
+    expect(alturaDoMenu(grupos, new Set(['parametros']))).toBe(total * 30 + secoesNoMenu * 32 + (total - 1) * 2);
     expect(alturaDoMenu(grupos, new Set(['parametros']))).toBeGreaterThan(ALTURA_1366X768);
   });
 
@@ -361,15 +336,15 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(densidadeDoMenu(grupos, pior)).toBe('normal');
   });
 
-  it('compacta em 1366×650: qualquer grupo aberto, fora Parâmetros, cabe em 470 com a divisa', () => {
+  it('compacta em 1366×650: qualquer grupo aberto, fora Parâmetros, cabe em 470', () => {
     expect(densidadeDoMenu(grupos, ALTURA_1366X650)).toBe('compacta');
     for (const g of grupos.filter((x) => x.id !== 'parametros')) expect(alturaDoMenu(grupos, new Set([g.id]), 'compacta')).toBeLessThanOrEqual(ALTURA_1366X650);
   });
 
-  it('"tudo aberto" continua medido em 30/32, com a divisa', () => {
+  it('"tudo aberto" continua medido em 30/32', () => {
     const itens = grupos.filter((g) => !g.bloqueado).reduce((soma, g) => soma + g.itens.length, 0);
     const tudo = alturaDoMenu(grupos, 'todos');
-    expect(tudo).toBe(total * 30 + itens * 32 + (total - 1) * 2 + DIVISA);
+    expect(tudo).toBe(total * 30 + itens * 32 + (total - 1) * 2);
     expect(cabeTudoAberto(grupos, tudo)).toBe(true);
     expect(cabeTudoAberto(grupos, tudo - 1)).toBe(false);
   });
@@ -390,10 +365,10 @@ describe('menu do BKO: Parâmetros com as 14 seções e Empresa com 3 itens (spe
   const grupos = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES_14, existe: EXISTE });
 
   it('Parâmetros aberto (14) passa de 1366×768 e é o único que rola; o pior dos outros (Cadastros, 5) cabe', () => {
-    expect(alturaDoMenu(grupos, new Set(['parametros']))).toBe(11 * 30 + 14 * 32 + 10 * 2 + DIVISA);
+    expect(alturaDoMenu(grupos, new Set(['parametros']))).toBe(11 * 30 + 14 * 32 + 10 * 2);
     expect(alturaDoMenu(grupos, new Set(['parametros']))).toBeGreaterThan(ALTURA_1366X768);
-    expect(piorSanfona(grupos)).toBe(11 * 30 + 5 * 32 + 10 * 2 + DIVISA);
-    expect(alturaDoMenu(grupos, new Set(['empresa']))).toBe(11 * 30 + 3 * 32 + 10 * 2 + DIVISA);
+    expect(piorSanfona(grupos)).toBe(11 * 30 + 5 * 32 + 10 * 2);
+    expect(alturaDoMenu(grupos, new Set(['empresa']))).toBe(11 * 30 + 3 * 32 + 10 * 2);
     expect(piorSanfona(grupos, 'compacta')).toBeLessThanOrEqual(ALTURA_1366X650);
   });
 });
@@ -426,10 +401,10 @@ describe('menu do BKO: tela atual (§M3 item 4)', () => {
 });
 
 describe('menu do BKO: altura e sanfona (§M3 itens 1–3)', () => {
-  it('altura = 30 por entrada + 32 por item aberto (entrada bloqueada não abre) + 2 entre entradas + a divisa', () => {
+  it('altura = 30 por entrada + 32 por item aberto (entrada bloqueada não abre) + 2 entre entradas', () => {
     const grupos = montarGruposMenu({ navegacao: ASSISTENTE, plataforma: true, parametros: SECOES });
-    expect(alturaDoMenu(grupos, 'todos')).toBe(6 * 30 + (2 + 4 + 3 + 1 + 2 + 1) * 32 + 5 * 2 + DIVISA);
-    expect(alturaDoMenu(grupos, new Set(['operacao', 'parametros']))).toBe(6 * 30 + (3 + 2) * 32 + 5 * 2 + DIVISA);
+    expect(alturaDoMenu(grupos, 'todos')).toBe(6 * 30 + (2 + 4 + 3 + 1 + 2 + 1) * 32 + 5 * 2);
+    expect(alturaDoMenu(grupos, new Set(['operacao', 'parametros']))).toBe(6 * 30 + (3 + 2) * 32 + 5 * 2);
     expect(alturaDoMenu([], 'todos')).toBe(0);
   });
 
@@ -439,7 +414,7 @@ describe('menu do BKO: altura e sanfona (§M3 itens 1–3)', () => {
 
   it('Administrador não cabe todo aberto: sanfona; com o maior grupo (Cadastros, 5) aberto cabe', () => {
     const grupos = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES, existe: EXISTE });
-    expect(alturaDoMenu(grupos, new Set())).toBe(11 * 30 + 10 * 2 + DIVISA);
+    expect(alturaDoMenu(grupos, new Set())).toBe(11 * 30 + 10 * 2);
     expect(cabeTudoAberto(grupos, ALTURA_1366X768)).toBe(false);
     expect(alturaDoMenu(grupos, new Set(['cadastros']))).toBeLessThanOrEqual(ALTURA_1366X768);
   });
