@@ -116,3 +116,19 @@ describe('Toasts: acima da barra fixa', () => {
     expect(c).toContain('sm:[body:has([data-barra-fixa])_&]:bottom-24');
   });
 });
+
+describe('T-0225: cabeçalho do menu móvel', () => {
+  it('mostra a marca na faixa de 64 px, com título acessível e X de 44 px', () => {
+    const no = CabecalhoDoDialog({
+      id: 'menu', title: 'Menu principal', rola: false, variante: 'navegacao',
+      marca: 'Marca da plataforma', fechar: { aoFechar: () => {}, rotulo: 'Fechar menu' },
+    }) as unknown as No;
+    expect(no.props.className?.split(' ')).toEqual(expect.arrayContaining(['bg-faixa', 'h-16']));
+    const [inicio, fechar] = filhos(no) as No[];
+    const [titulo, marca] = filhos(inicio!) as [No, string];
+    expect(titulo.props).toMatchObject({ id: 'menu', className: 'sr-only', children: 'Menu principal' });
+    expect(marca).toBe('Marca da plataforma');
+    expect(fechar!.props['aria-label']).toBe('Fechar menu');
+    expect(fechar!.props.className?.split(' ')).toEqual(expect.arrayContaining(['h-11', 'w-11']));
+  });
+});
