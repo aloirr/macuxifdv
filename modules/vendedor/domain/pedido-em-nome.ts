@@ -4,6 +4,7 @@
  * RN-VEN-10: o pedido feito pelo gestor usa a alçada do gestor. RN-PRO-01: o promotor nunca cria pedido.
  */
 import type { MembroEquipeEmNome } from '../contracts/extensoes';
+import { compararPtBr } from '@macuxi/comum/ordem';
 import type { Recusa } from './aprovacao';
 import type { DiscountPolicy } from './order';
 
@@ -121,7 +122,7 @@ export function opcoesEmNome(e: {
   const donos = new Set(e.carteira.filter((c) => c.cliente_id === e.clienteId).map((c) => c.usuario_id));
   return e.usuarios
     .map((u) => ({ id: u.id, nome: u.nome, da_carteira: donos.has(u.id), desligado: !u.ativo, motivo: u.ativo ? null : ('Saiu da equipe' as const), grupo: u.grupo ?? null }))
-    .sort((a, b) => (a.grupo ?? '').localeCompare(b.grupo ?? '', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+    .sort((a, b) => compararPtBr(a.grupo ?? '', b.grupo ?? '') || compararPtBr(a.nome, b.nome));
 }
 
 export const MSG_APROVACAO_DO_PROPRIO_PEDIDO = 'Você fez este pedido e não pode aprová-lo. Peça a decisão ao nível acima.';

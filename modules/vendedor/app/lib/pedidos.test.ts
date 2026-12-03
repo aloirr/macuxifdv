@@ -61,6 +61,11 @@ function serverOrder(id: string, receivedAt: string, status: Order['status'] = '
 }
 
 describe('outbox (pedidos)', () => {
+  it('T-0223: a lista abre pela data do pedido, a mais nova primeiro, mesmo com o servidor fora de ordem', () => {
+    const merged = mergeOrders([serverOrder('a', '2026-10-12T10:00:00.000Z'), serverOrder('c', '2026-10-12T16:00:00.000Z'), serverOrder('b', '2026-10-12T13:00:00.000Z')], [], seller);
+    expect(merged.map((o) => o.id)).toEqual(['c', 'b', 'a']);
+  });
+
   it('junta fila e servidor: fila primeiro como "Na fila"; se o servidor já tem o id, vale o do servidor', () => {
     const q = pedidosNaFila([itemFila('k1', 'o1'), itemFila('k2', 'o2', '2026-10-12T15:00:00.000Z')], { k1: display, k2: display });
     const merged = mergeOrders([serverOrder('o2', '2026-10-12T15:00:05.000Z'), serverOrder('o3', '2026-10-12T13:02:00.000Z')], q, seller);

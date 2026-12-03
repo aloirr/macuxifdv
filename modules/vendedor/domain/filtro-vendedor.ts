@@ -3,7 +3,7 @@
  * já entrega só a equipe do usuário (RN-CORE-04) e só vendedor cria pedido (RN-PRO-01), então nunca aparece promotor.
  * O filtro é aplicado antes da busca, do período, das contagens e do resumo. Funções puras.
  */
-import { normalizarTexto } from './busca-periodo';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export const TODOS_OS_VENDEDORES = 'todos';
 
@@ -24,7 +24,7 @@ export function opcoesDeVendedor(pedidos: readonly ComVendedor[]): OpcaoDeVended
     if (!porId.get(p.seller_id)) porId.set(p.seller_id, p.seller_name.trim());
   }
   const vendedores = [...porId].map(([id, nome]) => ({ id, nome: nome || 'Vendedor sem nome' }));
-  vendedores.sort((a, b) => normalizarTexto(a.nome).localeCompare(normalizarTexto(b.nome), 'pt-BR'));
+  vendedores.sort((a, b) => compararPtBr(a.nome, b.nome));
   return [{ id: TODOS_OS_VENDEDORES, nome: 'Todos os vendedores' }, ...vendedores];
 }
 
