@@ -1,14 +1,9 @@
 'use client';
 
 /**
- * Painel da credencial na aba "Integração" do portal (T-0212, RN-INT-23, ADR 0080 §9; spec docs/design/v1044-copiar-chave.md).
- * O identificador nas tabelas "Conectores" e "Credenciais" abre o `Drawer`: Situação · Bases · Pedidos · Chave (prefixo e máscara).
- * Barra fixa no pé (regra 12): "Copiar chave" (principal) à esquerda; "Gerar nova chave" e "Desativar" à direita. Uma ação, um
- * lugar: estas duas saíram do "⋯" da tabela, que fica com "Bases" e "Reativar".
- * - Só o administrador (admin do cliente ou time da Macuxi, `conector.gerenciar`) vê a barra; quem não é vê só o prefixo e a máscara.
- * - A cópia pede a senha (`useCopiarSegredo` do kit); a chave sai de `copiarChave` direto para a área de transferência e nunca vai
- *   para estado, cache, log, URL ou storage (a senha e a chave só trafegam no corpo do POST).
- * - Conector de arquivo: sem chave no portal, só "Desativar".
+ * Painel da credencial na aba "Integração" do portal (T-0212, RN-INT-23, ADR 0080 §9; spec docs/design/v1044-copiar-chave.md):
+ * adapta `PainelCredencialEmpresa` (`@macuxi/integracao/web`) para chamar `ROTAS_PORTAL.copiaChaveConector` via `chamarPortal` com
+ * o `tenant` selecionado, traduzindo `ErroPortal` para `RecusaDaCopia` e definindo quem copia (`podeCopiarChave`).
  */
 import { ChaveCopiada, type ConectorResumo } from '@macuxi/integracao/contracts';
 import { PainelCredencialEmpresa } from '@macuxi/integracao/web';
@@ -45,8 +40,6 @@ export async function copiarChave(tenant: string, id: string, senha: string, cha
     return { recusa: recusaDaCopia(x) };
   }
 }
-
-export { testIdDaChave, textoDasBases } from '@macuxi/integracao/web';
 
 export interface PainelCredencialProps {
   /** A linha aberta (`null` = fechado); vem da lista do servidor, que se atualiza depois de cada ação. */

@@ -9,6 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { json, tokenFalsoBko } from './bko-falso';
 import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal, pastaDosPrints } from './enderecos';
 
@@ -228,14 +229,133 @@ async function credencialApi(page: Page, id: string, fica: string, antesDeEscond
 }
 
 /**
+ * API do BKO para os testes do admin do cliente em `/empresa/integracao` (`EmpresaIntegracaoPage` via `servicoIntegracaoDaEmpresa`):
+ * mantém a lista de conectores em memória, gera chaves `mx_falso_<32hex>` (`antiga-api` nasce com `chave_copiavel: false`) e
+ * valida senha na cópia (`errada` → 422, `bloqueada` → 429, `certa-123` → 200 `{ chave, prefixo }`).
+ */
+async function mockBkoIntegracao(page: Page) {
+  type Item = {
+    id: string;
+    conector_id: string;
+    nome: string;
+    tipo: 'conector' | 'nuvem';
+    ativo: boolean;
+    recebe_pedidos: boolean;
+    aceita_cancelamento: boolean;
+    entidades: string[];
+    ips_permitidos: string[];
+    versao_conector: null;
+    situacao_versao: 'sem_politica';
+    ultimo_sinal_em: null;
+    saude: 'nunca_conectou';
+    chave: { prefixo: string; criada_em: string; anterior_prefixo: null; anterior_valida_ate: null; expira_em: null };
+    chave_copiavel: boolean;
+    criado_em: string;
+    chaveEmClaro: string;
+  };
+  let seq = 0;
+  const lista: Item[] = [];
+  const modulos = ['core', 'integracao'];
+  const novaChave = (conector_id: string) => {
+    seq += 1;
+    const hex = seq.toString(16).padStart(32, '0');
+    return {
+      conector_id,
+      escopo: 'integracao.v1' as const,
+      chave: `mx_falso_${hex}`,
+      prefixo: 'mx_falso',
+      criada_em: new Date().toISOString(),
+      anterior_valida_ate: null,
+    };
+  };
+  const resumo = ({ chaveEmClaro: _segredo, ...r }: Item) => r;
+
+  await page.route('**/api-proxy/**', async (route) => {
+    const req = route.request();
+    const caminho = new URL(req.url()).pathname.replace(/^\/api-proxy/, '');
+    const metodo = req.method();
+    if (caminho === '/auth/entrar') return route.fallback();
+    if (caminho === '/auth/refresh') return json(route, 200, { access_token: tokenFalsoBko(), token_type: 'Bearer', expires_in: 900 });
+    if (caminho === '/me/modulos') {
+      return json(route, 200, {
+        modulos: modulos.map((id) => ({ id, versao: '1.0.0', parametros: {} })),
+        versao_licencas: 'v1',
+        calculado_em: new Date().toISOString(),
+        modulos_contratados: modulos,
+      });
+    }
+    if (caminho === '/integracao/conectores' && metodo === 'GET') return json(route, 200, { itens: lista.map(resumo) });
+    if (caminho === '/integracao/conectores' && metodo === 'POST') {
+      const body = req.postDataJSON() as { conector_id: string; nome: string; tipo?: 'conector' | 'nuvem'; recebe_pedidos?: boolean; entidades?: string[] };
+      const agora = new Date().toISOString();
+      const ch = novaChave(body.conector_id);
+      const id = `0b6f1a52-5c1e-4c4e-9a43-${String(seq).padStart(12, '0')}`;
+      const item: Item = {
+        id,
+        conector_id: body.conector_id,
+        nome: body.nome,
+        tipo: body.tipo ?? 'conector',
+        ativo: true,
+        recebe_pedidos: body.recebe_pedidos ?? true,
+        aceita_cancelamento: false,
+        entidades: body.entidades ?? [],
+        ips_permitidos: [],
+        versao_conector: null,
+        situacao_versao: 'sem_politica',
+        ultimo_sinal_em: null,
+        saude: 'nunca_conectou',
+        chave: { prefixo: ch.prefixo, criada_em: agora, anterior_prefixo: null, anterior_valida_ate: null, expira_em: null },
+        chave_copiavel: body.conector_id !== 'antiga-api',
+        criado_em: agora,
+        chaveEmClaro: ch.chave,
+      };
+      lista.push(item);
+      return json(route, 201, { conector: resumo(item), chave: ch });
+    }
+    const mPatch = /^\/integracao\/conectores\/([^/]+)$/.exec(caminho);
+    if (mPatch && metodo === 'PATCH') {
+      const item = lista.find((x) => x.id === mPatch[1]);
+      if (!item) return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Conector não encontrado.' });
+      const body = req.postDataJSON() as { entidades?: string[]; recebe_pedidos?: boolean; ativo?: boolean };
+      if (body.entidades) item.entidades = body.entidades;
+      if (body.recebe_pedidos !== undefined) item.recebe_pedidos = body.recebe_pedidos;
+      if (body.ativo !== undefined) item.ativo = body.ativo;
+      return json(route, 200, resumo(item));
+    }
+    const mChave = /^\/integracao\/conectores\/([^/]+)\/chave$/.exec(caminho);
+    if (mChave && metodo === 'POST') {
+      const item = lista.find((x) => x.id === mChave[1]);
+      if (!item) return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Conector não encontrado.' });
+      const ch = novaChave(item.conector_id);
+      item.chaveEmClaro = ch.chave;
+      item.chave_copiavel = true;
+      item.chave = { prefixo: ch.prefixo, criada_em: ch.criada_em, anterior_prefixo: null, anterior_valida_ate: null, expira_em: null };
+      return json(route, 200, ch);
+    }
+    const mCopia = /^\/integracao\/conectores\/([^/]+)\/chave\/copia$/.exec(caminho);
+    if (mCopia && metodo === 'POST') {
+      const item = lista.find((x) => x.id === mCopia[1]);
+      if (!item) return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Conector não encontrado.' });
+      const { senha } = req.postDataJSON() as { senha: string };
+      if (senha === 'errada') return json(route, 422, { codigo: 'SENHA_INCORRETA', mensagem: 'Senha incorreta.' });
+      if (senha === 'bloqueada') return json(route, 429, { codigo: 'MUITAS_TENTATIVAS', mensagem: 'Muitas tentativas. Tente de novo em alguns minutos.' });
+      if (!item.chave_copiavel) return json(route, 409, { codigo: 'CHAVE_NAO_COPIAVEL', mensagem: 'Sem cifra.' });
+      return json(route, 200, { chave: item.chaveEmClaro, prefixo: item.chave.prefixo });
+    }
+    return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' });
+  });
+}
+
+/**
  * T-0212 (RN-INT-23; spec docs/design/v1044-copiar-chave.md): o painel da credencial com a barra [Copiar chave | Gerar nova chave,
- * Desativar], a senha errada, o bloqueio, a chave copiada (área de transferência) e a chave antiga sem cópia. Prints 1366 e 390
- * (escala 1) para conferir com os PNGs da spec.
+ * Desativar], a senha errada, o bloqueio, a chave copiada (área de transferência) e a chave antiga sem cópia — agora no BKO
+ * (`/empresa/integracao`) para `admin@uma.com.br`. Prints 1366 e 390 (escala 1).
  */
 for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
   test(`copiar a chave no painel da credencial (${largura} px)`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 768 : 844 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await mockBkoIntegracao(page);
     await simularEntrada(page);
     await page.goto(urlDoPortal('/entrar'));
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
@@ -244,6 +364,7 @@ for (const [nome, largura] of [['-1366', 1366], ['-390', 390]] as const) {
     await page.getByTestId('login.entrar').click();
     await page.waitForURL(/\/bko$/);
     await page.goto(urlDoPortal('/empresa/integracao'));
+    await expect(page).toHaveURL(/^(?!.*\/config).*\/empresa\/integracao$/, { timeout: 60000 });
     await expect(page.getByTestId('integracao.aba')).toBeVisible({ timeout: 60000 });
     await semIndicador(page);
     const shot = (n: string) => page.screenshot({ path: `${prints()}/${n}${nome}.png` });

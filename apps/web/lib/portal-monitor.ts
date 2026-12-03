@@ -1,7 +1,7 @@
 /**
  * Monitor da empresa no portal `config.` (desenho docs/desenho/empresa-zerar.md §6.4; só o time da Macuxi; R-20261124-090510): o
- * cliente HTTP das rotas `/v1/integracao/*` no portal, o texto das células do Conector (topo da aba Integração) e da tabela por
- * entidade da aba Dados (`MonitorDetalhes`). Funções puras; a regra (reprocessável, saúde, classe do erro) vem pronta da API.
+ * cliente HTTP das rotas `/v1/integracao/*` no portal e os textos da tabela por entidade da aba Dados (`MonitorDetalhes`).
+ * Funções puras; a regra (reprocessável, saúde, classe do erro) vem pronta da API.
  */
 import type { ClienteIntegracao } from '@macuxi/integracao/web';
 import type { EntidadeDetalhe } from '@macuxi/integracao/contracts';
@@ -85,5 +85,3 @@ export function situacaoDaEntidade(d: EntidadeDetalhe): { rotulo: string; tom: B
   if (!temDadosNoHub(d)) return { rotulo: TEXTO_SEM_DADOS, tom: 'neutral' };
   return d.ultimo_lote ? { rotulo: 'Em dia', tom: 'success' } : null;
 }
-
-export { SAUDE_DO_CONECTOR, textoFila } from '@macuxi/integracao/web';

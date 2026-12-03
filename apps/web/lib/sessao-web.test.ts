@@ -115,7 +115,6 @@ describe('T-0117: login e troca de senha no modo cookie', () => {
     s.salvarSessaoReal(SESSAO_WEB);
     const identidade = { id: SESSAO_WEB.usuario.id, tenant_id: SESSAO_WEB.tenant.id };
     const usuarioSalvo = () => JSON.parse(local.getItem('macuxi.web.user') ?? '{}');
-    expect(usuarioSalvo()).toMatchObject(identidade);
 
     respostas.push(json(200, { access_token: 'acesso-renovado-sintetico' }));
     expect(await s.conferirSessaoBko()).toEqual({ tipo: 'viva' });

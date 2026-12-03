@@ -6,6 +6,7 @@
  * - a chave nunca aparece na tela nem na URL; a senha vai só no corpo do POST.
  */
 import { ENTIDADES, type ConectorResumo } from '@macuxi/integracao/contracts';
+import { textoDasBases } from '@macuxi/integracao/web';
 import { destinoDaRecusa, TEXTOS_SEGREDO } from '@macuxi/ui/web';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +17,7 @@ import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import type { SessaoPortal } from '@/lib/portal-sessao';
 
 import { criarCredencial, gerarChaveNova, type Chamar } from './aba-integracao';
-import { copiarChave, PainelCredencial, podeCopiarChave, recusaDaCopia, textoDasBases } from './painel-credencial';
+import { copiarChave, PainelCredencial, podeCopiarChave, recusaDaCopia } from './painel-credencial';
 
 const TENANT = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
 const nada = () => {};

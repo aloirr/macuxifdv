@@ -20,13 +20,12 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConectorCriado, ConectorResumo, ENTIDADES, ORDEM_CARGA_ENTIDADES, type Entidade, type TipoConector } from '@macuxi/integracao/contracts';
-import { AreaIntegracaoEmpresa, chaveDoCacheIntegracao, useMonitorDetalhes } from '@macuxi/integracao/web';
+import { AreaIntegracaoEmpresa, chaveDoCacheIntegracao, NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila, useMonitorDetalhes } from '@macuxi/integracao/web';
 import { Badge, Button, cx, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 
 import { baixarDocumentoPublico, chamarPortal, ehRotaAusente, ErroPortal, mensagemDoErro, TEXTO_INDISPONIVEL, type OpcoesChamada } from '@/lib/portal-api';
-import { NOME_DA_BASE } from '@/lib/portal-bases';
 import { DOWNLOAD_CONECTOR } from '@/lib/conector-download';
-import { clienteDoPortal, SAUDE_DO_CONECTOR, textoFila } from '@/lib/portal-monitor';
+import { clienteDoPortal } from '@/lib/portal-monitor';
 import { GUIA_PDF_HUB, OPENAPI_HUB, ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
