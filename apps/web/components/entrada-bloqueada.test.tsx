@@ -3,17 +3,12 @@
  * "Contrate o módulo para usar" é `fixed` à direita do menu (não ocupa lugar na lista), escondido até o ponteiro, o foco, o
  * clique ou Enter/Espaço, e ligado à entrada por `aria-describedby`.
  */
-import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { GrupoMenuBko } from '@/lib/menu-bko';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => undefined }), usePathname: () => '/' }));
-vi.mock('next/link', () => ({ default: ({ children }: { children: ReactNode }) => children }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ clear: () => undefined }) }));
-
-const { EntradaBloqueada } = await import('./app-shell');
+const { EntradaBloqueada } = await import('./menu-lateral');
 const { TEXTO_SEM_LICENCA } = await import('@/lib/menu-bko');
 
 const ITEM = { href: '/trilhas', label: 'Trilhas', testId: 'nav-treinamento-trilhas' };

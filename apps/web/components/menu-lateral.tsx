@@ -11,12 +11,13 @@ import { ALTURA_ITEM, cabeTudoAberto, densidadeDoMenu, grupoDaTela, GRUPO_QUE_RO
 const FOCO = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
 
 /**
- * Item do menu. `lateral` (padrão): 32 px no mínimo, uma linha por padrão, com recuo sob o título do grupo (`recuo=false` no painel ao lado); tela
- * atual com a barra de 3 px em Sol claro à esquerda (§M3 item 4). Rótulo mais largo que o menu (ex.: "Formas de pagamento e
- * prazos" com a fonte do sistema) quebra a linha, como na simulação (spec menu-parametros §5: altura mínima 32 px, linha de
- * 20 px), em vez de vazar para o lado e abrir a barra de rolagem da lista. `compact`: chip da faixa de rolagem da tela estreita.
- * `densidade="compacta"` (sanfona em tela baixa, v1.0.18): 28 px (py-1, 15 px, linha de 20 px), uma linha só com reticências e
- * o nome completo no `title`; a barrinha da tela atual fica em top/bottom 6 px.
+ * Item do menu lateral (`gaveta = false`, padrão): 32 px no mínimo, uma linha por padrão, com recuo sob o título do grupo
+ * (`recuo = false` no painel ao lado); tela atual com a barra de 3 px em Sol claro à esquerda (§M3 item 4). Rótulo mais largo
+ * que o menu (ex.: "Formas de pagamento e prazos" com a fonte do sistema) quebra a linha, como na simulação (spec
+ * menu-parametros §5: altura mínima 32 px, linha de 20 px), em vez de vazar para o lado e abrir a barra de rolagem da lista.
+ * `densidade="compacta"` (sanfona em tela baixa, v1.0.18, só fora da gaveta): 28 px (`h-7 py-1`, 15 px, linha de 20 px), uma
+ * linha só com reticências e o nome completo no `title`; a barrinha da tela atual fica em top/bottom 6 px.
+ * `gaveta?: boolean`: no menu móvel usa alvo de toque de 44 px (`min-h-11 py-2`) e ignora a densidade compacta.
  */
 export function NavLink({
   item,

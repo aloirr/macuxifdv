@@ -9,7 +9,6 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => undefined }), usePathname: () => '/' }));
 vi.mock('next/link', () => ({
   default: ({ children, href, prefetch: _p, ...resto }: { children: ReactNode; href: string; prefetch?: boolean } & Record<string, unknown>) => (
     <a href={href} {...resto}>
@@ -17,9 +16,8 @@ vi.mock('next/link', () => ({
     </a>
   ),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ clear: () => undefined }) }));
 
-const { MenuLateral, NavLink } = await import('./app-shell');
+const { MenuLateral, NavLink } = await import('./menu-lateral');
 const { montarMenuAdmin } = await import('@/lib/menu-bko.fixture');
 
 const { grupos } = montarMenuAdmin();

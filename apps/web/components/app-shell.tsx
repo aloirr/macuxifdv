@@ -52,7 +52,6 @@ import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMar
 import { encerrarPortalAuxiliar, encerrarSessao, lembrarEmailDaSessao, pedirTrocaDeSenha, PORTA_DA_SESSAO_BKO, salvarSessaoReal, useSessao, type UsuarioSessao } from '@/lib/session';
 import { useUrlDoBlob } from '@/lib/url-do-blob';
 import { CascaBko, type FonteDaCasca } from './casca-bko';
-export { EntradaBloqueada, MenuLateral, NavLink } from './menu-lateral';
 import { CHAVE_MINHA_FILIAL, EscolherFilial } from './escolher-filial';
 import { SinoBko } from './notificacoes-bko';
 import { MenuUsuario, type PedidoDeTroca, type TrocaDeSenhaNoMenu } from './menu-usuario';
