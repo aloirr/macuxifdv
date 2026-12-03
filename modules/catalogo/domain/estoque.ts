@@ -6,6 +6,7 @@
  */
 import type { EstoqueVisivel, FaixaEstoque, StockByBranch } from '../contracts';
 import type { ParametrosCatalogo } from './parametros';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Nome da filial no estoque; sem nome conhecido, o código curto do id ("Filial 0f000000"). */
 export const nomeDaFilialOuCodigo = (id: string, nome?: string | null): string => nome || `Filial ${id.slice(0, 8)}`;
@@ -38,7 +39,7 @@ export function faixaDeEstoque(quantidade: number, baixoAte: number): FaixaEstoq
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Ordem alfabética (pt-BR) por nome, a única das listas de filial. */
-export const ordemPorNome = (a: { nome: string }, b: { nome: string }): number => a.nome.localeCompare(b.nome, 'pt-BR');
+export const ordemPorNome = (a: { nome: string }, b: { nome: string }): number => compararPtBr(a.nome, b.nome);
 
 export function estoqueVisivel(produtoId: string, saldos: readonly StockByBranch[], opcoes: OpcoesEstoque): EstoqueVisivel {
   const agora = Date.parse(opcoes.agora);

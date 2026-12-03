@@ -6,6 +6,7 @@
  */
 import type { ItemTabelaPreco } from '../contracts';
 import { precoVisivel } from './preco';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 export interface NoCatalogo {
   id: string;
@@ -30,7 +31,7 @@ export interface Arvore {
   filhos: ReadonlyMap<string | null, readonly NoCatalogo[]>;
 }
 
-const porOrdem = (a: NoCatalogo, b: NoCatalogo) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR');
+const porOrdem = (a: NoCatalogo, b: NoCatalogo) => a.ordem - b.ordem || compararPtBr(a.nome, b.nome);
 
 export function montarArvore(linhas: readonly NoCatalogo[]): Arvore {
   const vivos = new Map(linhas.filter((n) => n.ativo && !n.deleted_at).map((n) => [n.id, n]));

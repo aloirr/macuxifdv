@@ -5,6 +5,7 @@
  */
 import { FiltrosInterpretados } from '../contracts';
 import { chaveDeTermo, normalizarTexto, tokensDeBusca } from './texto';
+import { compararPtBr } from '@macuxi/comum/ordem';
 
 /** Vocabulário do tenant: só marcas e categorias cadastradas viram filtro (RN-CAT-01). */
 export interface VocabularioTenant {
@@ -151,7 +152,7 @@ function acharNoVocabulario(partes: readonly string[], usados: boolean[], vocabu
   const candidatos = vocabulario
     .map((original) => ({ original, palavras: chaveDeTermo(original).split(' ').filter(Boolean) }))
     .filter((c) => c.palavras.length > 0)
-    .sort((a, b) => b.palavras.length - a.palavras.length || a.original.localeCompare(b.original, 'pt-BR'));
+    .sort((a, b) => b.palavras.length - a.palavras.length || compararPtBr(a.original, b.original));
   for (let i = 0; i < partes.length; i++) {
     for (const c of candidatos) {
       const n = c.palavras.length;
