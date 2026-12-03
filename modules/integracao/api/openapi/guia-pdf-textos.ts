@@ -426,6 +426,8 @@ export const DESCRICAO_CAMPO: Record<string, string> = {
   longitude: 'Longitude em graus decimais.',
   limite_credito_cents: 'Limite de crédito, em centavos.',
   inscricao_estadual: 'Inscrição estadual.',
+  'ClientePayload.ind_ie_dest':
+    'Indicador da inscrição estadual do destinatário: `1` contribuinte, `2` isento ou `9` não contribuinte. Omitido: não altera.',
   bloqueado: 'Verdadeiro bloqueia a venda ao cliente.',
   canal: 'Canal de venda do cliente.',
   contatos: 'Pessoas de contato.',

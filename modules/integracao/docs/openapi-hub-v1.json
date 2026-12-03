@@ -3595,6 +3595,14 @@
               }
             ]
           },
+          "ind_ie_dest": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ]
+          },
           "observacao": {
             "anyOf": [
               {

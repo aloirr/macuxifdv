@@ -1912,6 +1912,24 @@
           "regra": {}
         },
         {
+          "campo": "ind_ie_dest",
+          "obrigatorio": false,
+          "tipo": "enum",
+          "tamanho_max": null,
+          "formato": "uma destas opções: 1, 2, 9",
+          "exemplo": "1",
+          "observacao": null,
+          "coluna": "ind_ie_dest",
+          "tipo_sql": "NVARCHAR(40) NULL",
+          "regra": {
+            "opcoes": [
+              "1",
+              "2",
+              "9"
+            ]
+          }
+        },
+        {
           "campo": "observacao",
           "obrigatorio": false,
           "tipo": "texto",
