@@ -248,6 +248,7 @@ CREATE TABLE dbo.tha_cliente (
     email NVARCHAR(160) NULL,
     limite_credito_cents DECIMAL(19, 0) NULL,
     inscricao_estadual NVARCHAR(20) NULL,
+    ind_ie_dest NVARCHAR(40) NULL,
     observacao NVARCHAR(1000) NULL,
     bloqueado TINYINT NULL,
     canal NVARCHAR(60) NULL,
