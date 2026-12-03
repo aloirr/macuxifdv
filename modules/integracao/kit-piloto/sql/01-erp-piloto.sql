@@ -121,7 +121,7 @@ SELECT CAST(c.codigo AS VARCHAR(200)) AS external_id, c.alterado_em, CASE WHEN c
        c.logradouro AS endereco_logradouro, c.numero AS endereco_numero, c.complemento AS endereco_complemento,
        c.bairro AS endereco_bairro, c.cidade AS endereco_cidade, UPPER(c.uf) AS endereco_uf, c.cep AS endereco_cep,
        CAST(NULL AS DECIMAL(9, 6)) AS latitude, CAST(NULL AS DECIMAL(9, 6)) AS longitude, c.telefone, c.email,
-       CAST(ROUND(c.limite_credito * 100, 0) AS DECIMAL(19, 0)) AS limite_credito_cents, c.inscricao_estadual, c.observacao,
+       CAST(ROUND(c.limite_credito * 100, 0) AS DECIMAL(19, 0)) AS limite_credito_cents, c.inscricao_estadual, CAST(NULL AS VARCHAR(1)) AS ind_ie_dest, c.observacao,
        CASE WHEN c.bloqueado = 'S' THEN 1 ELSE 0 END AS bloqueado, NULLIF(LTRIM(RTRIM(c.canal)), '') AS canal,
        CAST(NULL AS VARCHAR(1)) AS contatos, COALESCE(c.prazo_medio_max_dias, 365) AS prazo_medio_max_dias,
        COALESCE((SELECT '[' + STRING_AGG('"' + STRING_ESCAPE(x.codigo, 'json') + '"', ',') WITHIN GROUP (ORDER BY x.codigo) + ']'
