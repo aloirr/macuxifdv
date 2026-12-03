@@ -22,7 +22,7 @@ import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_GRAFITE } from '@/lib/logo
 const ALTURA_LOGO = 28;
 const LARGURA_LOGO = Math.round(ALTURA_LOGO * PROPORCAO_LOGO_HORIZONTAL);
 
-const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+export const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
 /** Minuto atual (ms ÷ 60 000), trocado na virada de cada minuto; `null` no servidor e na hidratação (sem divergência). */
 function assinarMinuto(ouvinte: () => void): () => void {
@@ -39,9 +39,17 @@ function assinarMinuto(ouvinte: () => void): () => void {
 const minutoAgora = () => Math.floor(Date.now() / 60_000);
 const semMinuto = () => null;
 
-export function MarcaDoCabecalho({ empresa, logoCliente = null }: { empresa: string; logoCliente?: string | null }) {
+export function MarcaDoCabecalho({
+  empresa,
+  logoCliente = null,
+  testIdLogo = 'menu-bko.logo-cliente',
+}: {
+  empresa: string;
+  logoCliente?: string | null;
+  testIdLogo?: string | null;
+}) {
   return logoCliente ? (
-    <span data-testid="menu-bko.logo-cliente" className="box-border flex h-10 max-w-[112px] shrink-0 items-center rounded-xl bg-surface px-2 py-1.5 sm:max-w-[200px]">
+    <span data-testid={testIdLogo ?? undefined} className="box-border flex h-10 max-w-[112px] shrink-0 items-center rounded-xl bg-surface px-2 py-1.5 sm:max-w-[200px]">
       <img src={logoCliente} alt={rotuloDaLogo(empresa)} className="block h-7 w-auto max-w-full object-contain" />
     </span>
   ) : (

@@ -3,10 +3,14 @@
 import Link from 'next/link';
 import { useEffect, type ReactNode } from 'react';
 import { Drawer } from '@macuxi/ui/web';
-import { MarcaDoCabecalho } from './cabecalho-bko';
-import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_HORIZONTAL } from '@/lib/logo-marca';
-
-const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+import { FOCO, MarcaDoCabecalho } from './cabecalho-bko';
+import {
+  ALTURA_SIMBOLO_NEGATIVO,
+  LARGURA_SIMBOLO_NEGATIVO,
+  PROPORCAO_LOGO_HORIZONTAL,
+  SRC_LOGO_NEGATIVO_HORIZONTAL,
+  SRC_SIMBOLO_NEGATIVO,
+} from '@/lib/logo-marca';
 
 export function BotaoMenuMovel({
   aberto,
@@ -25,7 +29,7 @@ export function BotaoMenuMovel({
       aria-controls={idGaveta}
       data-testid="cabecalho-bko.menu"
       onClick={aoAbrir}
-      className={`flex size-11 shrink-0 items-center justify-center rounded-xl border border-white/20 text-white md:hidden ${FOCO}`}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-xl border border-faixa-texto text-white md:hidden ${FOCO}`}
     >
       <span aria-hidden="true" className="text-[22px] leading-none">
         ☰
@@ -55,13 +59,17 @@ export function MarcaMenuMovel({
       className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm ${gaveta ? '' : 'px-4'} ${FOCO}`}
     >
       {logoCliente ? (
-        <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
+        <MarcaDoCabecalho
+          empresa={empresa}
+          logoCliente={logoCliente}
+          testIdLogo={gaveta ? 'menu-bko.gaveta-logo-cliente' : 'menu-bko.logo-cliente'}
+        />
       ) : (
         <img
           alt="Macuxi Força de Vendas"
-          src={gaveta ? SRC_LOGO_NEGATIVO_HORIZONTAL : '/marca/macuxi-simbolo-negativo.svg'}
-          width={gaveta ? Math.round(24 * PROPORCAO_LOGO_HORIZONTAL) : 31}
-          height={24}
+          src={gaveta ? SRC_LOGO_NEGATIVO_HORIZONTAL : SRC_SIMBOLO_NEGATIVO}
+          width={gaveta ? Math.round(ALTURA_SIMBOLO_NEGATIVO * PROPORCAO_LOGO_HORIZONTAL) : LARGURA_SIMBOLO_NEGATIVO}
+          height={ALTURA_SIMBOLO_NEGATIVO}
           className="block h-6 w-auto"
         />
       )}
@@ -121,7 +129,7 @@ export function GavetaMenuMovel({
         }}
       >
         {empresa && (
-          <p className="border-b border-white/10 px-4 py-3 text-[15px] font-semibold text-nav-text">
+          <p className="border-b border-nav-active px-4 py-3 text-[15px] font-semibold text-nav-text">
             {empresa}
           </p>
         )}
