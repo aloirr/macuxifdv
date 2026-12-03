@@ -5,10 +5,6 @@ import { novoQueryClient, renderizar } from '../tarefas/api-simulada';
 import { EmpresaDadosPage } from './empresa-dados';
 import { EmpresaLicencasPage } from './empresa-licencas';
 
-vi.mock('next/navigation', async (importar) => ({
-  ...(await importar<typeof import('next/navigation')>()),
-  useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock('@macuxi/platform-sdk/web', async (importar) => ({
   ...(await importar<typeof import('@macuxi/platform-sdk/web')>()),
   useSession: () => ({ user: { id: 'admin-a' } }),
@@ -17,8 +13,10 @@ vi.mock('@macuxi/platform-sdk/web', async (importar) => ({
 describe('T-0226: páginas de empresa do BKO', () => {
   const qc = novoQueryClient();
   qc.setQueryData(['core', 'empresa-dados', 'admin-a'], {
+    cnpj: '11222333000181',
     razao_social: 'Empresa da sessão',
     nome_fantasia: 'Empresa A',
+    email: `${'a'.repeat(170)}@exemplo.com`,
     codigo: 'AM001',
     fuso: 'America/Manaus',
   });
@@ -29,7 +27,7 @@ describe('T-0226: páginas de empresa do BKO', () => {
     contratadas: 10,
     modulos: ['core', 'vendedor'],
   });
-  qc.setQueryData(['core', 'empresa-licencas-usuarios', 'admin-a'], {
+  qc.setQueryData(['core', 'licencas', 'admin-a'], {
     modulos: ['core', 'vendedor'],
     dependencias: {},
     tenant: { vendedor: true },
@@ -46,22 +44,47 @@ describe('T-0226: páginas de empresa do BKO', () => {
     }
   });
 
-  it('a ficha mostra os dados desta sessão e o Editar, com autorização', () => {
+  it('a ficha usa RodapeFixo, oculta Logo sem imagem e abre Editar tolerante a e-mail legado', () => {
     const html = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qc);
     expect(html).toContain('Empresa da sessão');
+    expect(html).toContain('data-testid="empresa-dados.rodape"');
     expect(html).toContain('Editar');
+    expect(html).not.toContain('max-w-[440px]');
+    expect(html).not.toContain('Sem logo cadastrada.');
+    expect(html).not.toContain('Logo');
     expect(html).not.toContain('Outra empresa');
     expect(renderizar(<EmpresaDadosPage />, [], qc)).toBe('');
+
+    const edicao = renderizar(<EmpresaDadosPage editarInicial />, ['acesso.portal'], qc);
+    expect(edicao).toContain('Editar dados cadastrais');
+    expect(edicao).toContain('Buscar na Receita');
+    expect(edicao).toContain('h-[42px]');
+    expect(edicao).not.toContain('Consulta completada pelo CEP.');
+    expect(edicao.indexOf('Buscar na Receita')).toBeGreaterThan(edicao.indexOf('Inscrição estadual'));
+
+    const qcComLogo = novoQueryClient();
+    qcComLogo.setQueryData(['core', 'empresa-dados', 'admin-a'], {
+      razao_social: 'Empresa da sessão',
+      nome_fantasia: 'Empresa A',
+      codigo: 'AM001',
+      fuso: 'America/Manaus',
+    });
+    qcComLogo.setQueryData(['core', 'empresa-logo', 'admin-a'], 'blob:logo-a');
+    expect(renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo)).toContain('src="blob:logo-a"');
   });
 
-  it('ver o plano e a página oficial de apps não concede a gestão de módulos', () => {
+  it('ver o plano e a página oficial de apps não concede a gestão de módulos; sem pendência não reserva barra fixa', () => {
     const resumo = renderizar(<EmpresaLicencasPage />, ['acesso.portal'], qc);
     expect(resumo).toContain('Plano Exemplo');
     expect(resumo).toContain('7 de 10');
     expect(resumo).toContain('href="/apps"');
     expect(resumo).not.toContain('Pessoa autorizada');
+    expect(resumo).not.toContain('pb-[72px]');
+    expect(resumo).not.toContain('data-testid="empresa-licencas.rodape"');
     const gestao = renderizar(<EmpresaLicencasPage />, ['acesso.portal', 'modulo.gerir_licencas'], qc);
     expect(gestao).toContain('Pessoa autorizada');
     expect(gestao).toContain('type="checkbox"');
+    expect(gestao).not.toContain('pb-[72px]');
+    expect(gestao).not.toContain('data-testid="empresa-licencas.rodape"');
   });
 });

@@ -1,27 +1,25 @@
 'use client';
 
-import { Suspense, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ModuloId } from '@macuxi/platform-sdk';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage, useSession } from '@macuxi/platform-sdk/web';
 import {
   Badge,
-  BarraDeAcoes,
+  Button,
   ErrorBlock,
   LoadingBlock,
+  Notice,
   Panel,
-  RESERVA_DA_BARRA_WEB,
+  RodapeFixo,
   TableScroll,
   td,
   th,
 } from '@macuxi/ui/web';
 import { LicencasDaEmpresaSchema, LicencasEstadoSchema } from '../../../contracts';
-import { efetivosPelasDependencias } from '../../../domain/licencas';
 import { CAMINHO_APPS } from '../../lib/apps-macuxi';
-import { LicencasPage } from '../licencas/licencas-page';
-import { perfilDosModulos } from '../../lib/parametros-url';
+import { efetivosDoUsuario, linhasListaveisDoNivel } from '../../lib/licencas';
 import { rotuloDoModulo } from '../../lib/perfis';
 
 interface Alteracao {
@@ -31,29 +29,36 @@ interface Alteracao {
 }
 
 function ModulosPorUsuario({ usuario }: { usuario: string }) {
+  const qc = useQueryClient();
   const q = useQuery({
-    queryKey: ['core', 'empresa-licencas-usuarios', usuario],
+    queryKey: ['core', 'licencas', usuario],
     queryFn: async () => LicencasEstadoSchema.parse(await api('/core/empresa/licencas/usuarios')),
   });
   const [pendentes, setPendentes] = useState<Alteracao[]>([]);
   const gravar = useMutation({
-    mutationFn: async () => {
-      for (const troca of pendentes) {
+    mutationFn: async (trocas: readonly Alteracao[]) => {
+      for (const troca of trocas) {
         await api(`/core/licencas/usuarios/${troca.usuario}/${troca.modulo}`, {
           method: 'PUT',
           body: { ativo: troca.ativo },
         });
-        setPendentes((restantes) => restantes.filter((a) => a !== troca));
       }
     },
-    onSettled: () => q.refetch(),
+    onSuccess: async () => {
+      setPendentes([]);
+      await qc.invalidateQueries({ queryKey: ['core', 'licencas'] });
+      await qc.invalidateQueries({ queryKey: ['core', 'empresa-licencas', usuario] });
+    },
   });
   if (q.isError) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <LoadingBlock label="Carregando os módulos…" />;
   const estado = q.data;
-  const modulos = estado.modulos.filter((m) => m !== 'core' && estado.tenant[m]);
+  const modulos = linhasListaveisDoNivel(estado, 'tenant')
+    .filter((l) => l.ativo)
+    .map((l) => l.modulo);
   return (
     <Panel title="Módulos por usuário">
+      {gravar.isError && <Notice tone="danger">{errorMessage(gravar.error)}</Notice>}
       <TableScroll minWidth={500}>
         <table>
           <thead>
@@ -70,17 +75,15 @@ function ModulosPorUsuario({ usuario }: { usuario: string }) {
             {estado.usuarios.map((u) => {
               const doPerfil = estado.perfis[u.perfil_codigo] ?? [];
               const removidos = new Set(u.removidos);
-              for (const a of pendentes.filter((a) => a.usuario === u.id)) {
+              for (const a of pendentes) {
+                if (a.usuario !== u.id) continue;
                 if (a.ativo) removidos.delete(a.modulo);
                 else removidos.add(a.modulo);
               }
-              const efetivos = efetivosPelasDependencias({
-                modulos: estado.modulos,
-                dependencias: estado.dependencias,
-                ativosNoTenant: modulos,
-                doPerfil,
-                removidosDoUsuario: [...removidos],
-              });
+              const efetivos = efetivosDoUsuario(
+                { ...estado, usuarios: estado.usuarios.map((x) => (x.id === u.id ? { ...x, removidos: [...removidos] } : x)) },
+                u.id,
+              );
               return (
                 <tr key={u.id}>
                   <th scope="row" className={td}>
@@ -117,19 +120,18 @@ function ModulosPorUsuario({ usuario }: { usuario: string }) {
           </tbody>
         </table>
       </TableScroll>
-      {gravar.isError && <p role="alert">{errorMessage(gravar.error)}</p>}
       {pendentes.length > 0 && (
-        <BarraDeAcoes
-          acoes={[
-            {
-              id: 'salvar',
-              rotulo: 'Salvar',
-              papel: 'principal',
-              desabilitada: gravar.isPending,
-              aoAcionar: () => gravar.mutate(),
-            },
-          ]}
-        />
+        <RodapeFixo
+          testId="empresa-licencas.rodape"
+          inicio={<span className="text-warning">{pendentes.length === 1 ? '1 alteração não salva' : `${pendentes.length} alterações não salvas`}</span>}
+        >
+          <Button onClick={() => setPendentes([])} disabled={gravar.isPending}>
+            Cancelar
+          </Button>
+          <Button variant="primary" onClick={() => gravar.mutate([...pendentes])} disabled={gravar.isPending}>
+            {gravar.isPending ? 'Salvando…' : 'Salvar'}
+          </Button>
+        </RodapeFixo>
       )}
     </Panel>
   );
@@ -141,14 +143,12 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
     queryKey: ['core', 'empresa-licencas', usuario],
     queryFn: async () => LicencasDaEmpresaSchema.parse(await api('/core/empresa/licencas')),
   });
-  const busca = useSearchParams();
-  const filtroAnterior = !!(perfilDosModulos(busca) || busca.get('nivel') || busca.get('usuario'));
   if (plano.isError)
     return <ErrorBlock message={errorMessage(plano.error)} onRetry={() => void plano.refetch()} />;
   if (!plano.data) return <LoadingBlock label="Carregando as licenças…" />;
   const p = plano.data;
   return (
-    <div className={'grid gap-4 ' + RESERVA_DA_BARRA_WEB}>
+    <div className="grid gap-4">
       <Panel title={p.plano ? 'Plano ' + p.plano : 'Módulos licenciados'}>
         {p.em_uso !== null && (
           <p>
@@ -169,12 +169,7 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
           Baixar os apps
         </a>
       </Panel>
-      {gerir &&
-        (filtroAnterior ? (
-          <LicencasPage usuarioDaSessao={usuario} />
-        ) : (
-          <ModulosPorUsuario usuario={usuario} />
-        ))}
+      {gerir && <ModulosPorUsuario usuario={usuario} />}
     </div>
   );
 }
@@ -182,9 +177,5 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
 export function EmpresaLicencasPage() {
   const { user } = useSession<{ id: string }>();
   const pode = usePode('acesso.portal');
-  return user && pode ? (
-    <Suspense fallback={<LoadingBlock label="Carregando as licenças…" />}>
-      <LicencasDaSessao key={user.id} usuario={user.id} />
-    </Suspense>
-  ) : null;
+  return user && pode ? <LicencasDaSessao key={user.id} usuario={user.id} /> : null;
 }

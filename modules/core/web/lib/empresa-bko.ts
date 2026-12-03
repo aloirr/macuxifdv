@@ -1,11 +1,10 @@
-import type { ConsultaCnpjResposta } from '@macuxi/platform-sdk';
-import { EmpresaCadastroGravarSchema, type EmpresaCadastroGravar } from '../../contracts';
+import { GravarDadosCadastraisEmpresaSchema, type ConsultaCnpjResposta, type GravarDadosCadastraisEmpresa } from '@macuxi/platform-sdk';
 
-export function completarCadastro(
-  atual: EmpresaCadastroGravar,
+export function completarCadastro<T extends Record<keyof GravarDadosCadastraisEmpresa, string | null>>(
+  atual: T,
   r: ConsultaCnpjResposta,
-): EmpresaCadastroGravar {
-  const fonte = {
+): T {
+  const fonte: Record<keyof GravarDadosCadastraisEmpresa, string | null> = {
     ...r.endereco,
     razao_social: r.razao_social,
     municipio: r.municipio,
@@ -16,9 +15,9 @@ export function completarCadastro(
     inscricao_estadual: null,
   };
   const novo = { ...atual };
-  for (const campo of EmpresaCadastroGravarSchema.keyof().options) {
+  for (const campo of GravarDadosCadastraisEmpresaSchema.keyof().options) {
     const valor = fonte[campo];
-    if (!atual[campo]?.trim() && valor) novo[campo] = valor;
+    if (!atual[campo]?.trim() && valor) novo[campo] = valor as T[typeof campo];
   }
   return novo;
 }
