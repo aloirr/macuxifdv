@@ -4,6 +4,7 @@
  * analista/admin = tenant); aqui só se calcula.
  */
 import { localDate } from '@macuxi/comum';
+import { compararPtBr } from '@macuxi/comum/ordem';
 import type { QuizDef } from './atividade';
 import { adesaoDoMes, conclusaoDaTrilha, publicoDaTrilha, type AdesaoDoMes } from './adesao';
 import { arredondar, instanteMs } from './numeros';
@@ -125,7 +126,7 @@ export function painelDeAdesao(e: {
 
   const todosQuizzes = new Set(e.quizzes.map((q) => q.id));
   const pessoas = [...ativos]
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => compararPtBr(a.nome, b.nome) || (a.id < b.id ? -1 : 1))
     .map((u): PessoaDoPainel => {
       const minhas = e.conclusoes.filter((c) => c.usuario_id === u.id);
       const instantes = [...minhas.map((c) => c.concluida_em), ...e.tentativas.filter((t) => t.usuario_id === u.id).map((t) => t.realizada_em)];

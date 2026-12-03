@@ -1,5 +1,6 @@
 'use client';
 
+import { ordenarPorRotulo } from '@macuxi/comum/ordem';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoFormulario, CLASSE_CAMPO, CLASSE_CAMPO_BASE, cx, ErrorBlock, IconPlus, IconTrash, JanelaCadastro, LoadingBlock, Notice, PainelAba, Panel, textoDeSalvo, useToast } from '@macuxi/ui/web';
@@ -319,7 +320,7 @@ function EditorLicao({
         </CampoFormulario>
         <CampoFormulario rotulo="Tipo">
           <select className={CLASSE_CAMPO} value={l.tipo} onChange={(e) => alterar((x) => ({ ...x, tipo: e.target.value as LicaoForm['tipo'] }))}>
-            {TIPOS_DE_LICAO.map((t) => (
+            {ordenarPorRotulo(TIPOS_DE_LICAO, (t) => t.rotulo).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.rotulo}
               </option>
