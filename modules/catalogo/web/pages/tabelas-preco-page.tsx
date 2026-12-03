@@ -66,10 +66,9 @@ export function TabelasPrecoPage() {
     queryKey: ['catalogo', 'tabelas-preco', filtros.filial],
     queryFn: async () => ListaTabelasPreco.parse(await api<unknown>(`${BASE}/tabelas-preco${filtros.filial ? `?filial=${encodeURIComponent(filtros.filial)}` : ''}`)),
   });
-  // Ordem alfabética (T-0223) feita uma vez aqui; os seletores das duas abas só repetem a lista.
+  // Ordem alfabética (T-0223) das tabelas feita uma vez aqui (define a primeira e os seletores das duas abas repetem com ordem="recebida").
   const dados = tabelas.data;
   const tabelasOrdenadas = useMemo(() => ordenarPorRotulo(dados?.items ?? [], (t) => t.nome), [dados]);
-  const filiaisOrdenadas = useMemo(() => ordenarPorRotulo(dados?.filiais ?? [], (f) => f.nome), [dados]);
   const tabelaId = filtros.tabela || tabelasOrdenadas[0]?.id || '';
   return (
     <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="tabelas-preco.tela">
@@ -81,7 +80,7 @@ export function TabelasPrecoPage() {
       )}
       {tabelas.isError && <ErrorBlock message={errorMessage(tabelas.error)} onRetry={() => void tabelas.refetch()} />}
       {tabelas.isPending && <LoadingBlock label="Carregando as tabelas de preço…" />}
-      {tabelas.data && filtros.aba === 'precos' && <PrecosUnidade filtros={filtros} mudar={mudar} tabelas={tabelasOrdenadas} filiais={filiaisOrdenadas} filialId={tabelas.data.filial_id} tabelaId={tabelaId} />}
+      {tabelas.data && filtros.aba === 'precos' && <PrecosUnidade filtros={filtros} mudar={mudar} tabelas={tabelasOrdenadas} filiais={tabelas.data.filiais} filialId={tabelas.data.filial_id} tabelaId={tabelaId} />}
       {tabelas.data && filtros.aba === 'escalonada' && <Escalonada filtros={filtros} mudar={mudar} tabelas={tabelasOrdenadas} />}
     </div>
   );
@@ -142,7 +141,7 @@ function PrecosUnidade({ filtros, mudar, tabelas, filiais, filialId, tabelaId }:
         filtros={
           semTabelas ? undefined : (
             <>
-              <SelectField label="Tabela" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
+              <SelectField label="Tabela" ordem="recebida" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
                 {tabelas.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.nome}
@@ -294,7 +293,7 @@ function Escalonada({ filtros, mudar, tabelas }: { filtros: FiltrosTabelas; muda
         busca={buscaDaLista(busca, 'escalonada.filtro-q')}
         filtros={
           <>
-            <SelectField label="Tabela" value={filtros.tabela} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="escalonada.filtro-tabela">
+            <SelectField label="Tabela" ordem="recebida" value={filtros.tabela} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="escalonada.filtro-tabela">
               <option value="">Todas</option>
               {tabelas.map((t) => (
                 <option key={t.id} value={t.id}>

@@ -99,7 +99,7 @@ export interface ExtrasFicha {
  * mídias (ordem cadastrada, depois id) e o conteúdo do BKO (vazio quando nunca enriquecido).
  */
 export function montarFicha(p: ProdutoCatalogo, item: ItemVitrine, conteudo: ConteudoGuardado | null, midias: readonly MidiaProduto[], extras: ExtrasFicha = {}): FichaProduto {
-  const attributes: AtributoProduto[] = [...p.atributos].sort((a, b) => compararPtBr(a.name, b.name) || cmp(a.value, b.value));
+  const attributes: AtributoProduto[] = [...p.atributos].sort((a, b) => compararPtBr(a.name, b.name) || compararPtBr(a.value, b.value));
   const media = [...midias].sort((a, b) => a.order - b.order || cmp(a.id, b.id));
   const content: ConteudoProduto = conteudo ? { description: conteudo.description, selling_points: [...conteudo.selling_points], faq: [...conteudo.faq] } : { ...CONTEUDO_VAZIO };
   const catalogo: CatalogoDaFicha = {

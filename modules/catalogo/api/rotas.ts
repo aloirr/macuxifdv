@@ -738,7 +738,7 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
             };
           })
           .filter((l) => (vigente === undefined || l.vigente === vigente) && (termo === '' || chaveDeTermo(`${l.sku} ${l.nome}`).includes(termo)))
-          .sort((a, b) => compararPtBr(a.nome, b.nome) || (a.medida ?? '').localeCompare(b.medida ?? '') || a.quantidade_minima - b.quantidade_minima || a.id.localeCompare(b.id));
+          .sort((a, b) => compararPtBr(a.nome, b.nome) || compararPtBr(a.medida ?? '', b.medida ?? '') || a.quantidade_minima - b.quantidade_minima || a.id.localeCompare(b.id));
         const items = linhas.slice(offset, offset + limit);
         return { items, total: linhas.length, next_offset: offset + limit < linhas.length ? offset + limit : null };
       });

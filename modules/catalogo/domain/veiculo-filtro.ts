@@ -13,7 +13,6 @@ export const NIVEIS_VEICULO: readonly NivelVeiculo[] = ['montadora', 'modelo', '
 export const MAXIMO_BUSCA_VEICULO = 30;
 
 const chave = (s: string | null | undefined): string | null => (s === null || s === undefined || s.trim() === '' ? null : normalizarTexto(s));
-const ptBr = (a: string, b: string) => compararPtBr(a, b);
 
 interface Filtro {
   montadora: string | null;
@@ -48,17 +47,17 @@ function passaNosEscolhidos(f: Filtro, e: EntradaVeiculo, exceto?: NivelVeiculo)
 function opcoesDoNivel(i: IndiceVeiculos, nivel: NivelVeiculo, f: Filtro): string[] {
   switch (nivel) {
     case 'montadora':
-      return [...i.modelosDaMontadora].filter(([, m]) => m.length > 0).map(([k]) => k).sort((a, b) => ptBr(nomeDe(i, a), nomeDe(i, b)));
+      return [...i.modelosDaMontadora].filter(([, m]) => m.length > 0).map(([k]) => k).sort((a, b) => compararPtBr(nomeDe(i, a), nomeDe(i, b)));
     case 'modelo': {
       const modelos = f.montadora ? (i.modelosDaMontadora.get(f.montadora) ?? []) : [...i.doModelo.keys()];
-      return [...modelos].sort((a, b) => ptBr(nomeDe(i, a), nomeDe(i, b)));
+      return [...modelos].sort((a, b) => compararPtBr(nomeDe(i, a), nomeDe(i, b)));
     }
     case 'ano':
       return [...new Set(entradasDoModelo(i, f).filter((e) => passaNosEscolhidos(f, e, 'ano')).flatMap((e) => e.anos))].sort((a, b) => b - a).map(String);
     case 'motor':
       return [...new Set(entradasDoModelo(i, f).filter((e) => passaNosEscolhidos(f, e, 'motor')).flatMap((e) => e.motores))].sort((a, b) => Number(a) - Number(b));
     case 'versao':
-      return [...new Set(entradasDoModelo(i, f).filter((e) => passaNosEscolhidos(f, e, 'versao')).flatMap((e) => e.versoes))].sort((a, b) => ptBr(nomeDe(i, a), nomeDe(i, b)));
+      return [...new Set(entradasDoModelo(i, f).filter((e) => passaNosEscolhidos(f, e, 'versao')).flatMap((e) => e.versoes))].sort((a, b) => compararPtBr(nomeDe(i, a), nomeDe(i, b)));
   }
 }
 
@@ -91,10 +90,10 @@ function buscarNaCascata(i: IndiceVeiculos, texto: string, apelidos: ReadonlyMap
     const k = normalizarTexto(nomeCompleto);
     if (i.modelosDaMontadora.has(k) && (apelido === q || apelido.startsWith(q))) montadoras.add(k);
   }
-  const saida: OpcaoVeiculo[] = [...montadoras].sort((a, b) => ptBr(nomeDe(i, a), nomeDe(i, b))).map((k) => ({ valor: nomeDe(i, k), rotulo: nomeDe(i, k), apoio: null, nivel: 'montadora' as const }));
+  const saida: OpcaoVeiculo[] = [...montadoras].sort((a, b) => compararPtBr(nomeDe(i, a), nomeDe(i, b))).map((k) => ({ valor: nomeDe(i, k), rotulo: nomeDe(i, k), apoio: null, nivel: 'montadora' as const }));
   const montadoraDe = new Map<string, string | null>();
   for (const e of i.entradas) if (!montadoraDe.has(e.modelo)) montadoraDe.set(e.modelo, e.montadora);
-  const modelos = [...i.doModelo.keys()].filter(casa).sort((a, b) => ptBr(nomeDe(i, a), nomeDe(i, b)));
+  const modelos = [...i.doModelo.keys()].filter(casa).sort((a, b) => compararPtBr(nomeDe(i, a), nomeDe(i, b)));
   for (const m of modelos) {
     const mont = montadoraDe.get(m) ?? null;
     saida.push({ valor: nomeDe(i, m), rotulo: nomeDe(i, m), apoio: mont ? nomeDe(i, mont) : null, nivel: 'modelo' });
