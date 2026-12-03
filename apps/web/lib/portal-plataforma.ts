@@ -13,7 +13,7 @@ import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
-import { CAMINHO_EMPRESAS } from './portal-sessao';
+import { CAMINHO_EMPRESAS, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
 
 // ---------------------------------------------------------------------------------------------------------------- rotas
 
@@ -166,6 +166,17 @@ export function itemAtivoDaPlataforma(caminho: string | null): string | null {
     if (i) return i.href;
   }
   return null;
+}
+
+/** Fonte de navegação da moldura atual, consumida dentro da GuardaPortal. */
+export function navegacaoDaSessaoPortal(sessao: SessaoPortal | null | undefined, caminho: string | null) {
+  const time = ehTimeMacuxi(sessao);
+  return {
+    menu: menuDaSessao(time),
+    ativo: itemAtivoDaPlataforma(caminho),
+    inicio: sessao ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS,
+    exibeSeletor: time,
+  };
 }
 
 /** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */

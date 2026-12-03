@@ -22,13 +22,11 @@ import { ENTRADA_DO_PORTAL } from '@/lib/portal';
 import { sairDoPortal } from '@/lib/portal-api';
 import {
   grupoDaPlataforma,
-  itemAtivoDaPlataforma,
-  menuDaSessao,
+  navegacaoDaSessaoPortal,
   type GrupoMenuPlataforma,
   type ItemMenuPlataforma,
 } from '@/lib/portal-plataforma';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
-import { CAMINHO_EMPRESAS, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
 
 import { AvisoModoFalso, GuardaPortal, useSessaoPortal } from './base';
 import { SeletorEmpresa } from './seletor-empresa';
@@ -222,13 +220,11 @@ function Shell({
   titulo?: ReactNode;
   voltar?: { href: string; rotulo: string };
 }) {
-  const ativo = itemAtivoDaPlataforma(usePathname());
+  const caminho = usePathname();
   const telaLarga = useTelaLarga();
   const menuUsuario = useMenuDoUsuario();
   const sessao = useSessaoPortal();
-  const time = ehTimeMacuxi(sessao);
-  const menu = menuDaSessao(time);
-  const inicio = sessao && !time ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS;
+  const { ativo, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho);
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
@@ -242,7 +238,7 @@ function Shell({
           >
             <div className="flex shrink-0 flex-col items-start gap-[18px] px-2 pb-3">
               <Logo href={inicio} />
-              {time && <SeletorEmpresa />}
+              {exibeSeletor && <SeletorEmpresa />}
             </div>
             <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
               <MenuLateral ativo={ativo} menu={menu} />
@@ -256,7 +252,7 @@ function Shell({
           >
             <div className="flex items-center gap-4">
               <Logo href={inicio} />
-              {time && <SeletorEmpresa estreito />}
+              {exibeSeletor && <SeletorEmpresa estreito />}
               <div className="ml-auto">{menuUsuario}</div>
             </div>
             <MenuEstreito ativo={ativo} menu={menu} />
