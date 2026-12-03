@@ -418,7 +418,7 @@ SELECT external_id, alterado_em, ativo, deposito_external_id, deposito_nome, pro
 FROM dbo.tha_estoque;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente AS
-SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
+SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
 FROM dbo.tha_cliente;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente_endereco AS
