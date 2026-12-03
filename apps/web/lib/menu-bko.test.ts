@@ -142,6 +142,13 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
     expect(grupos.some((g) => g.titulo === 'Plataforma')).toBe(false);
   });
 
+  it('omite as páginas reservadas à Plataforma mesmo quando presentes na lista recebida da sessão do tenant', () => {
+    const reservado = n('plataforma', 'apenas-equipe', 'Apenas equipe');
+    const menu = montarGruposMenu({ navegacao: [...ADMIN, reservado], plataforma: true, existe: EXISTE });
+    expect(menu.some((g) => g.id === 'plataforma')).toBe(false);
+    expect(menu.flatMap((g) => g.itens.map((item) => item.href))).not.toContain('/apenas-equipe');
+  });
+
   it('sem acesso ao BKO não há Auditoria: Acesso fica só com as páginas do Core; grupo sem item não aparece', () => {
     expect(rotulos(montarGruposMenu({ navegacao: ADMIN, plataforma: false, existe: EXISTE }), 'acesso')).toEqual(['Aparelhos', 'Usuários']);
     const sem = montarGruposMenu({ navegacao: ADMIN.filter((e) => e.grupoMenu !== 'acesso'), plataforma: false });

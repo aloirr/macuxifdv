@@ -79,7 +79,7 @@ describe('shell web sem laranja cru em texto', () => {
     const css = readFileSync(join(RAIZ, 'app/globals.css'), 'utf8').toLowerCase();
     expect(css).toMatch(/--color-nav-grupo:\s*#f59a52/);
     expect(css).toMatch(/--color-nav-active:\s*#2b3743/);
-    const shell = fontes.find((x) => x.f.split(sep).join('/') === 'components/app-shell.tsx')?.texto ?? '';
+    const shell = fontes.find((x) => x.f.split(sep).join('/') === 'components/menu-lateral.tsx')?.texto ?? '';
     expect(shell).toContain('text-nav-grupo');
     expect(shell).toContain('before:bg-nav-grupo');
     expect(shell).not.toMatch(/accent-light/);

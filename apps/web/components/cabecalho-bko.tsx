@@ -22,7 +22,7 @@ import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_GRAFITE } from '@/lib/logo
 const ALTURA_LOGO = 28;
 const LARGURA_LOGO = Math.round(ALTURA_LOGO * PROPORCAO_LOGO_HORIZONTAL);
 
-const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+export const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
 /** Minuto atual (ms ÷ 60 000), trocado na virada de cada minuto; `null` no servidor e na hidratação (sem divergência). */
 function assinarMinuto(ouvinte: () => void): () => void {
@@ -39,9 +39,17 @@ function assinarMinuto(ouvinte: () => void): () => void {
 const minutoAgora = () => Math.floor(Date.now() / 60_000);
 const semMinuto = () => null;
 
-export function MarcaDoCabecalho({ empresa, logoCliente = null }: { empresa: string; logoCliente?: string | null }) {
+export function MarcaDoCabecalho({
+  empresa,
+  logoCliente = null,
+  testIdLogo = 'menu-bko.logo-cliente',
+}: {
+  empresa: string;
+  logoCliente?: string | null;
+  testIdLogo?: string | null;
+}) {
   return logoCliente ? (
-    <span data-testid="menu-bko.logo-cliente" className="box-border flex h-10 max-w-[112px] shrink-0 items-center rounded-xl bg-surface px-2 py-1.5 sm:max-w-[200px]">
+    <span data-testid={testIdLogo ?? undefined} className="box-border flex h-10 max-w-[112px] shrink-0 items-center rounded-xl bg-surface px-2 py-1.5 sm:max-w-[200px]">
       <img src={logoCliente} alt={rotuloDaLogo(empresa)} className="block h-7 w-auto max-w-full object-contain" />
     </span>
   ) : (
@@ -88,12 +96,18 @@ function Trilha({ niveis }: { niveis: readonly NivelDaTrilha[] }) {
 export function CabecalhoBko({
   empresa,
   logoCliente = null,
+  inicio,
+  acaoMenu,
+  marcaEstreita,
   fuso,
   trilha,
   menuUsuario,
   sino,
 }: {
   empresa: string;
+  inicio?: string;
+  acaoMenu?: ReactNode;
+  marcaEstreita?: ReactNode;
   logoCliente?: string | null;
   /** Fuso do tenant (IANA); vazio ou inválido = America/Manaus. */
   fuso?: string | null;
@@ -105,7 +119,13 @@ export function CabecalhoBko({
   const data = minuto === null ? null : dataHoraDoCabecalho(new Date(minuto * 60_000), fuso);
   return (
     <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-2 bg-faixa pr-2.5 pl-2 text-white sm:gap-3.5 sm:pr-4">
-      <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
+      {acaoMenu}
+      {marcaEstreita && !logoCliente && <div className="-mx-2 flex shrink-0 sm:hidden">{marcaEstreita}</div>}
+      {inicio ? (
+        <Link href={inicio} aria-label="Ir para o Início" className={cx('min-h-11 shrink-0 items-center rounded-sm', marcaEstreita && !logoCliente ? 'hidden sm:inline-flex' : 'inline-flex', FOCO)}>
+          <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
+        </Link>
+      ) : <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />}
       <div className="ml-1 flex min-w-0 flex-1 flex-col sm:ml-3.5">
         <p data-testid="cabecalho-bko.data" className="flex min-h-4 min-w-0 text-[13px] leading-4 font-semibold whitespace-pre sm:min-h-5 sm:text-[15px] sm:leading-5">
           {data && (

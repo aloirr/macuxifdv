@@ -9,7 +9,6 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => undefined }), usePathname: () => '/' }));
 vi.mock('next/link', () => ({
   default: ({ children, href, prefetch: _p, ...resto }: { children: ReactNode; href: string; prefetch?: boolean } & Record<string, unknown>) => (
     <a href={href} {...resto}>
@@ -17,9 +16,8 @@ vi.mock('next/link', () => ({
     </a>
   ),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ clear: () => undefined }) }));
 
-const { MenuEstreito, MenuLateral, NavLink } = await import('./app-shell');
+const { MenuLateral, NavLink } = await import('./menu-lateral');
 const { montarMenuAdmin } = await import('@/lib/menu-bko.fixture');
 
 const { grupos } = montarMenuAdmin();
@@ -81,10 +79,11 @@ describe('menu do BKO: ordem alfabética, sem divisa (T-0223)', () => {
     expect(ids.slice(0, 2)).toEqual(['acesso', 'analise']);
   });
 
-  it('390: a lista "Grupo do menu" na mesma ordem, sem <hr>', () => {
-    const html = renderToStaticMarkup(<MenuEstreito grupos={grupos} ativo="/usuarios" />);
+  it('390: a gaveta usa a mesma lista ordenada, com apenas o grupo ativo expandido', () => {
+    const html = renderToStaticMarkup(<MenuLateral grupos={grupos} ativo="/usuarios" gaveta />);
     expect(html).not.toContain('<hr');
-    expect([...html.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(grupos.map((g) => g.id));
+    expect([...html.matchAll(/data-menu-grupo="([^"]*)"/g)].map((m) => m[1])).toEqual(grupos.map((g) => g.id));
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
   });
 });
 

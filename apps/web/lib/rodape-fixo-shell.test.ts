@@ -35,14 +35,14 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
 
   it('largura do menu lateral: 0 fora do shell; 240 px a partir de 768 px no shell, no menu e no início do rodapé', () => {
     expect(estreito['--menu-lateral-largura']).toBe('0px');
-    const shell = de('components/app-shell.tsx');
+    const shell = de('components/casca-bko.tsx');
     expect(shell).toMatch(/md:\[--menu-lateral-largura:240px\]/);
     expect(shell).toMatch(/w-\(--menu-lateral-largura\)/);
     expect(shell).not.toMatch(/w-\[240px\]/);
   });
 
   it('página com rodapé fixo: o main fica sem o respiro de baixo (a reserva do kit é a única)', () => {
-    expect(de('components/app-shell.tsx')).toMatch(/<main className="[^"]*\bpb-10\b[^"]*\bhas-\[footer\.fixed\]:pb-0\b/);
+    expect(de('components/casca-bko.tsx')).toMatch(/<main className="[^"]*\bpb-10\b[^"]*\bhas-\[footer\.fixed\]:pb-0\b/);
   });
 
   it('teclado do celular encolhe a área da página (interactive-widget=resizes-content)', () => {
