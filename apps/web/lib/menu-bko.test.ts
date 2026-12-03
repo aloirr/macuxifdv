@@ -270,9 +270,16 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(grupos.map((g) => g.titulo)).toEqual(ARVORE);
   });
 
-  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa contém o monitor da Integração ERP', () => {
+  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa contém Dados cadastrais, Integração e Licenças (T-0226)', () => {
     expect(testIds('acesso')).toEqual(['nav-core-aparelhos', 'nav-plataforma-auditoria', 'nav-core-usuarios']);
-    expect(testIds('empresa')).toEqual(['nav-integracao-monitor']);
+    expect(testIds('empresa')).toEqual([
+      'nav-core-empresa-dados',
+      'nav-integracao-empresa-integracao',
+      'nav-core-empresa-licencas',
+    ]);
+    for (const caminho of ['empresa/dados', 'empresa/licencas', 'empresa/integracao']) {
+      expect(visao.pagina(caminho), caminho).not.toBeNull();
+    }
   });
 
   it('Alertas e Recados em Comunicação; Clientes, Formas de pagamento e Transportadoras em Cadastros; Trade com Cadastros e Indicadores', () => {
@@ -356,12 +363,14 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(cabeTudoAberto(grupos, tudo - 1)).toBe(false);
   });
 
-  it('sem as telas novas no shell, nenhum endereço antigo da T-0214 redireciona (nunca cai no 404)', () => {
+  it('com as telas de Empresa no shell e Carteira ainda fora, /integracao vai para /empresa/integracao e os demais ficam sem redirecionar', () => {
     expect(existe('integracao')).toBe(true);
-    expect(existe('empresa/integracao')).toBe(false);
+    expect(existe('empresa/dados')).toBe(true);
+    expect(existe('empresa/licencas')).toBe(true);
+    expect(existe('empresa/integracao')).toBe(true);
+    expect(destinoDeEnderecoAntigo('/integracao', '', visao, existe)).toBe('/empresa/integracao');
     for (const [caminho, hash] of [
       ['/carteira', ''],
-      ['/integracao', ''],
       ['/parametros/acesso', '#usuarios-e-modulos'],
     ] as const)
       expect(destinoDeEnderecoAntigo(caminho, hash, visao, existe)).toBeNull();

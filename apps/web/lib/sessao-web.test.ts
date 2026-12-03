@@ -110,6 +110,19 @@ describe('T-0117: login e troca de senha no modo cookie', () => {
     expect(JSON.parse(local.getItem('macuxi.web.user') ?? '{}')).toMatchObject({ name: 'Ana Souza', perfil: 'gerente', empresa: 'Distribuidora Teste', fuso: 'America/Manaus' });
   });
 
+  it('preserva a identidade da conta e da empresa quando a sessão renova o acesso', async () => {
+    const s = await carregar();
+    s.salvarSessaoReal(SESSAO_WEB);
+    const identidade = { id: SESSAO_WEB.usuario.id, tenant_id: SESSAO_WEB.tenant.id };
+    const usuarioSalvo = () => JSON.parse(local.getItem('macuxi.web.user') ?? '{}');
+    expect(usuarioSalvo()).toMatchObject(identidade);
+
+    respostas.push(json(200, { access_token: 'acesso-renovado-sintetico' }));
+    expect(await s.conferirSessaoBko()).toEqual({ tipo: 'viva' });
+    expect(s.getToken()).toBe('acesso-renovado-sintetico');
+    expect(usuarioSalvo()).toMatchObject(identidade);
+  });
+
   it('resposta com refresh_token no corpo (API fora do modo cookie) é recusada: o token nunca chega à sessão', async () => {
     const s = await carregar();
     respostas.push(json(200, { destino: 'bko', sessao: { ...SESSAO_WEB, refresh_token: 'AUT.refresh-que-nao-pode-ficar' } }));

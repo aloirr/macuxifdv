@@ -4,7 +4,7 @@
  * entidade da aba Dados (`MonitorDetalhes`). Funções puras; a regra (reprocessável, saúde, classe do erro) vem pronta da API.
  */
 import type { ClienteIntegracao } from '@macuxi/integracao/web';
-import type { ConectorDetalhe, EntidadeDetalhe } from '@macuxi/integracao/contracts';
+import type { EntidadeDetalhe } from '@macuxi/integracao/contracts';
 import { ENTIDADES_ZERAR, type EntidadeZerar } from '@macuxi/platform-sdk';
 import { formatDateTime, formatInt, type BadgeTone } from '@macuxi/ui/web';
 
@@ -86,21 +86,4 @@ export function situacaoDaEntidade(d: EntidadeDetalhe): { rotulo: string; tom: B
   return d.ultimo_lote ? { rotulo: 'Em dia', tom: 'success' } : null;
 }
 
-/** Saúde do Conector (`avaliarSaudeConector` da API): rótulo e tom do selo. */
-export const SAUDE_DO_CONECTOR: Readonly<Record<ConectorDetalhe['saude'], { rotulo: string; tom: BadgeTone }>> = Object.freeze({
-  ok: { rotulo: 'Em dia', tom: 'success' },
-  atrasado: { rotulo: 'Atrasado', tom: 'warning' },
-  sem_sinal: { rotulo: 'Sem sinal', tom: 'danger' },
-  parado_por_versao: { rotulo: 'Parado pela versão', tom: 'danger' },
-  nunca_conectou: { rotulo: 'Nunca conectou', tom: 'neutral' },
-  desativado: { rotulo: 'Desativado', tom: 'neutral' },
-});
-
-/** Fila do Conector no último sinal: "2 lotes · 380 linhas", "Vazia" ou "—" (sem sinal). */
-export function textoFila(sinal: ConectorDetalhe['sinal']): string {
-  if (!sinal) return '—';
-  const lotes = sinal.fila.reduce((a, f) => a + f.lotes, 0);
-  const linhas = sinal.fila.reduce((a, f) => a + f.linhas, 0);
-  if (lotes === 0) return 'Vazia';
-  return `${formatInt(lotes)} ${lotes === 1 ? 'lote' : 'lotes'} · ${formatInt(linhas)} ${linhas === 1 ? 'linha' : 'linhas'}`;
-}
+export { SAUDE_DO_CONECTOR, textoFila } from '@macuxi/integracao/web';
