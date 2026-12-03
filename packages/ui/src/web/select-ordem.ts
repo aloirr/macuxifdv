@@ -8,8 +8,9 @@ import { ordenarPorRotulo, type OrdemDasOpcoes } from '../comum/ordem';
 
 type PropsDaOpcao = { value?: unknown; label?: string; children?: ReactNode };
 
-/** Texto simples da `<option>` (string, número ou lista deles); null quando o filho é outro elemento. */
+/** Texto simples da `<option>` (string, número, vazio/booleano ignorados ou lista deles); null quando o filho é outro elemento. */
 function textoDaOpcao(filhos: ReactNode): string | null {
+  if (filhos === null || filhos === undefined || typeof filhos === 'boolean') return '';
   if (typeof filhos === 'string' || typeof filhos === 'number') return String(filhos);
   if (Array.isArray(filhos)) {
     const partes = filhos.map((f: ReactNode) => textoDaOpcao(f));

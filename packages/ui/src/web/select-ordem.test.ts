@@ -48,6 +48,17 @@ describe('T-0223: SelectField em ordem alfabética', () => {
     expect(valores(ordenarOpcoesDoSelect(nos))).toEqual(['x', 'a', 'z']);
   });
 
+  it('filhos booleanos, nulos ou indefinidos em array são ignorados sem tornar a opção opaca', () => {
+    const inativo = false;
+    const nos = [
+      opcao('z', ['Filial ', inativo, null, undefined, 'Zeta']),
+      opcao('b', ['Filial ', null, true, 'Beta']),
+      opcao('x', ['Filial ', inativo, createElement('span', null, 'X')]),
+      opcao('a', ['Filial ', undefined, 'Alfa']),
+    ];
+    expect(valores(ordenarOpcoesDoSelect(nos))).toEqual(['b', 'z', 'x', 'a']);
+  });
+
   it('mantém grupos e componentes opacos no lugar e ordena opções pelo label visível', () => {
     const grupo = createElement('optgroup', { key: 'grupo', label: 'Regiões', disabled: true }, [
       opcao('ns', 'Norte'),

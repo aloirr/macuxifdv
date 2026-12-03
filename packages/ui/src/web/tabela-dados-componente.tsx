@@ -13,7 +13,7 @@
  * Ordem (T-0223): a coluna com `ordenar` vira botão no título (`aria-sort`, Enter/Espaço); abre por Nome/Descrição (A→Z)
  * ou pela `ordemInicial` da tela (pedidos: data, a mais nova primeiro).
  */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ROTULO_ACOES } from './acoes-cadastro';
 import { AcaoEscrita, MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import {
@@ -89,12 +89,19 @@ export function TabelaDados<T>({
   esmaecida,
   ordemInicial,
 }: PropsTabelaDados<T>) {
+  const rotuloOrdemId = useId();
   const [ordem, setOrdem] = useState<OrdemDaTabela | null>(() => ordemInicialDaTabela(colunas, ordemInicial));
   if (linhas.length === 0 && vazio) return <>{vazio}</>;
   const ordenadas = ordenarLinhas(linhas, colunas, ordem);
   const cadastro = !!acaoPrincipal || !!acoesExtras;
   const temAcoes = !cadastro && !!acoes;
   const colunasDeAcao = cadastro ? (acaoPrincipal ? 1 : 0) + (acoesExtras ? 1 : 0) : 0;
+  const ocultasOrdenaveis = cadastro ? colunas.slice(1).filter((c) => c.ordenar) : [];
+  const maiorPrioridadeOculta: PrioridadeDaColuna = ocultasOrdenaveis.some((c) => c.prioridade === 3)
+    ? 3
+    : ocultasOrdenaveis.some((c) => c.prioridade === 2)
+      ? 2
+      : 1;
   const classeDaColuna = (c: ColunaDaTabela<T>, i: number, base: string) =>
     cadastro ? cx(base, classeDaColunaCadastro(i, c.prioridade, c.naoQuebra)) : cx(base, 'truncate', classeDaPrioridade(c.prioridade));
   function botaoDeOrdem(c: ColunaDaTabela<T>, classeAlternativa?: string) {
@@ -111,9 +118,9 @@ export function TabelaDados<T>({
           ativa ? 'text-ink' : 'text-ink-2',
           classeAlternativa,
         )}
-        aria-label={classeAlternativa ? `Ordenar por ${c.titulo}, ${direcao}` : undefined}
+        aria-label={classeAlternativa ? `${c.titulo}, ${direcao}` : undefined}
       >
-        <span className={cadastro ? undefined : 'truncate'}>{classeAlternativa ? `Ordenar por ${c.titulo}` : c.titulo}</span>
+        <span className={cadastro ? undefined : 'truncate'}>{c.titulo}</span>
         <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'opacity-40' : undefined}>
           {setaDaOrdem(ordem, c.id)}
         </span>
@@ -122,10 +129,13 @@ export function TabelaDados<T>({
   }
   return (
     <div className="@container/tabela w-full min-w-0">
-      {cadastro && (
-        <div className="flex flex-wrap gap-x-2">
-          {colunas.slice(1).filter((c) => c.ordenar).map((c) => (
-            <span key={c.id} className={c.prioridade === 3 ? '@5xl/tabela:hidden' : c.prioridade === 2 ? '@2xl/tabela:hidden' : '@lg/tabela:hidden'}>
+      {ocultasOrdenaveis.length > 0 && (
+        <div role="group" aria-labelledby={rotuloOrdemId} className={cx('flex flex-wrap items-center gap-x-2', classeOcultaOrdem(maiorPrioridadeOculta))}>
+          <span id={rotuloOrdemId} className="text-[13px] font-semibold text-ink-2">
+            Ordenar por
+          </span>
+          {ocultasOrdenaveis.map((c) => (
+            <span key={c.id} className={classeOcultaOrdem(c.prioridade)}>
               {botaoDeOrdem(c, 'min-h-11 px-2')}
             </span>
           ))}
@@ -224,4 +234,10 @@ function rotuloDaLinha<T>(colunas: ReadonlyArray<ColunaDaTabela<T>>, l: T): stri
 function setaDaOrdem(ordem: OrdemDaTabela | null, coluna: string): string {
   if (ordem?.coluna !== coluna) return '↕';
   return ordem.direcao === 'asc' ? '↑' : '↓';
+}
+
+function classeOcultaOrdem(prioridade?: PrioridadeDaColuna): string {
+  if (prioridade === 3) return '@5xl/tabela:hidden';
+  if (prioridade === 2) return '@2xl/tabela:hidden';
+  return '@lg/tabela:hidden';
 }

@@ -53,7 +53,7 @@ describe('T-0223: TabelaDados ordenada', () => {
     expect(proximaOrdem(desc, 'nome')).toEqual({ coluna: 'nome', direcao: 'asc' });
   });
 
-  it('oferece controle alternativo só quando a coluna ordenável de cadastro fica oculta', () => {
+  it('oferece controle alternativo com "Ordenar por" único só quando há coluna oculta ordenável no cadastro', () => {
     const html = renderToStaticMarkup(
       createElement(TabelaDados<Linha>, {
         rotulo: 'Clientes',
@@ -63,16 +63,43 @@ describe('T-0223: TabelaDados ordenada', () => {
         colunas: [
           { id: 'codigo', titulo: 'Código', celula: (linha) => linha.total, ordenar: (linha) => linha.total },
           { id: 'nome', titulo: 'Nome', celula: (linha) => linha.nome, ordenar: (linha) => linha.nome },
+          { id: 'total', titulo: 'Total', celula: (linha) => linha.total, ordenar: (linha) => linha.total, prioridade: 2 },
         ],
         acaoPrincipal: () => null,
       }),
     );
+    expect(html.match(/Ordenar por/g)).toHaveLength(1);
+    const grupo = html.match(/<div role="group" aria-labelledby="([^"]+)" class="flex flex-wrap items-center gap-x-2 @2xl\/tabela:hidden">/);
+    expect(grupo).not.toBeNull();
+    expect(html).toContain(`<span id="${grupo?.[1]}"`);
     expect(html).toContain('data-testid="clientes.ordenar.nome.estreito"');
-    expect(html).toContain('aria-label="Ordenar por Nome, crescente"');
+    expect(html).toContain('aria-label="Nome, crescente"');
+    expect(html).toContain('data-testid="clientes.ordenar.total.estreito"');
+    expect(html).toContain('aria-label="Total, sem ordenação"');
+    expect(html).not.toContain('Ordenar por Nome');
+    expect(html).not.toContain('Ordenar por Total');
     expect(html).toContain('@lg/tabela:hidden');
+    expect(html).toContain('@2xl/tabela:hidden');
     expect(html).toContain('@lg/tabela:table-cell');
     expect(html).toContain('aria-sort="ascending"');
     expect(html).not.toContain('clientes.ordenar.codigo.estreito');
+
+    const semOcultaOrdenavel = renderToStaticMarkup(
+      createElement(TabelaDados<Linha>, {
+        rotulo: 'Clientes',
+        testId: 'clientes-sem-oculta',
+        linhas,
+        chave: (linha) => linha.nome,
+        colunas: [
+          { id: 'nome', titulo: 'Nome', celula: (linha) => linha.nome, ordenar: (linha) => linha.nome },
+          { id: 'situacao', titulo: 'Situação', celula: () => 'Ativo' },
+        ],
+        acaoPrincipal: () => null,
+      }),
+    );
+    expect(semOcultaOrdenavel).not.toContain('Ordenar por');
+    expect(semOcultaOrdenavel).not.toContain('role="group"');
+    expect(semOcultaOrdenavel).not.toContain('flex-wrap');
   });
 
   it('aria-sort: a ordenada diz a direção, as outras none', () => {
