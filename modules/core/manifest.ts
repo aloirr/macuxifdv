@@ -13,7 +13,7 @@ export const manifest = defineModule({
   apps: {
     campo: { abas: ['Início', 'Rota', 'Clientes', 'Performance'] },
     gestao: { abas: ['Início', 'Rota', 'Clientes'] },
-    web: { menus: ['Clientes', 'Rotas', 'Visitas', 'Coordenadas sugeridas', 'Motivos', 'Preço e custo', 'Recados', 'Carteira', 'Metas', 'Plano de RV', 'Perfis de acesso', 'Usuários', 'Aparelhos', 'Filiais', 'Fotos do PDV', 'Indicadores', 'Tarefas'] },
+    web: { menus: ['Dados cadastrais', 'Licenças', 'Clientes', 'Rotas', 'Visitas', 'Coordenadas sugeridas', 'Motivos', 'Preço e custo', 'Recados', 'Carteira', 'Metas', 'Plano de RV', 'Perfis de acesso', 'Usuários', 'Aparelhos', 'Filiais', 'Fotos do PDV', 'Indicadores', 'Tarefas'] },
   },
   sync: ['cliente', 'cliente_contato', 'carteira', 'cliente_financeiro', 'titulo', 'historico_compra', 'rota', 'rota_parada', 'visita', 'visita_checkout', 'visita_etapa', 'motivo', 'parametro', 'meta', 'indicador_diario', 'notificacao', 'notificacao_leitura', 'produto', 'produto_unidade', 'medida', 'cliente_endereco', 'filial', 'foto_tipo', 'cliente_foto', 'usuario', 'usuario_hierarquia', 'cliente_visita_resumo', 'cliente_pre_cadastro', 'tarefa', 'tarefa_conclusao', 'frase_dia', 'usuario_avatar', 'meta_produtividade', 'deslocamento_dia', 'ponto_trajeto', 'ausencia_usuario'],
   publica: ['core.cliente.atualizado@1', 'core.visita.checkin@1', 'core.visita.checkout@1', 'core.usuario.modulos_alterados@1', 'core.carteira.transferida@1', 'core.usuario.hierarquia_alterada@1', 'core.notificacao.criada@1', 'core.meta.definida@1', 'core.tarefa.criada@1', 'core.tarefa.concluida@1', 'core.tarefa.cancelada@1', 'core.cliente.pre_cadastrado@1', 'core.cliente.pre_cadastro_revisado@1'],

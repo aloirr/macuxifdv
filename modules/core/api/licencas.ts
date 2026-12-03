@@ -7,9 +7,9 @@
  * - O `core` nunca desliga em nenhum nível (RN-CORE-01 → 422).
  * - Exceção do usuário só REMOVE (esclarecimento do doc 03).
  */
-import { MODULOS, PERFIS, ehModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoBase, type ModuloId, type Perfil, type RotaModulo } from '@macuxi/platform-sdk';
+import { MODULOS, PERFIS, TIPOS_LICENCA, ehModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoBase, type ModuloId, type Perfil, type RotaModulo } from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { AlterarLicencaRequestSchema, EVENTO_MODULOS_ALTERADOS, ModuloIdSchema, PerfilSchema, type LicencasEstado, type ModulosAlterados } from '../contracts';
+import { LicencasDaEmpresaSchema, AlterarLicencaRequestSchema, EVENTO_MODULOS_ALTERADOS, ModuloIdSchema, PerfilSchema, type LicencasEstado, type ModulosAlterados } from '../contracts';
 import { podeDesativarModulo } from '../domain';
 
 const modulosDe = (rows: readonly { modulo: string }[]): ModuloId[] => rows.map((r) => r.modulo).filter(ehModulo);
@@ -21,7 +21,7 @@ export function dependenciasDoContexto(ctx: ContextoBase): Record<string, Modulo
   return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, [...(v ?? [])]]));
 }
 
-export async function lerEstadoDeLicencas(db: ClienteBanco, dependencias: Record<string, ModuloId[]>): Promise<LicencasEstado> {
+export async function lerEstadoDeLicencas(db: ClienteBanco, dependencias: Record<string, ModuloId[]>, somenteComAcesso = false): Promise<LicencasEstado> {
   const tenant = await db.query<{ modulo: string; ativo: boolean }>('select modulo, ativo from plataforma.tenant_modulo where deleted_at is null');
   const perfis = await db.query<{ perfil: string; modulo: string }>('select perfil, modulo from plataforma.perfil_modulo where deleted_at is null');
   // O perfil da empresa do usuário pela mesma função que a API usa nos módulos efetivos (`plataforma.perfis_do_usuario`, já na
@@ -29,7 +29,7 @@ export async function lerEstadoDeLicencas(db: ClienteBanco, dependencias: Record
   const usuarios = await db.query<{ id: string; nome: string; email: string; perfil: Perfil; perfil_codigo: string }>(
     `select u.id, u.nome, u.email, u.perfil,
             coalesce((select p.codigo from plataforma.perfis_do_usuario(u.id) p limit 1), u.perfil) as perfil_codigo
-       from core.usuario u where u.deleted_at is null and u.ativo order by u.nome, u.id`,
+       from core.usuario u where u.deleted_at is null and u.ativo and (not $1::boolean or u.acessa_sistema) order by u.nome, u.id`, [somenteComAcesso],
   );
   const removidos = await db.query<{ usuario_id: string; modulo: string }>("select usuario_id, modulo from plataforma.usuario_modulo where efeito = 'remover' and deleted_at is null");
   const tenantMapa: Record<string, boolean> = {};
@@ -77,6 +77,37 @@ async function auditarEPublicar(
 }
 
 export const rotasDeLicencas: readonly RotaModulo[] = [
+  {
+    metodo: 'GET',
+    caminho: 'empresa/licencas',
+    superficie: 'bko',
+    acao: 'acesso.portal',
+    carteira: 'nao_se_aplica',
+    query: z.object({}).strict(),
+    executar: (ctx) => ctx.comTenant(async (db) => {
+      const plano = await db.query<{ nome: string }>(
+        'select p.nome from plataforma.assinatura a join plataforma.plano p on p.id = a.plano_id where a.tenant_id = plataforma.tenant_atual() and a.deleted_at is null',
+      );
+      const modulos = await db.query<{ modulo: string }>(
+        'select modulo from plataforma.tenant_modulo where tenant_id = plataforma.tenant_atual() and ativo and deleted_at is null order by modulo',
+      );
+      // Pesquisa e Treinamento são adicionais por usuário. Somá-los contaria a mesma pessoa duas vezes.
+      const { rows } = await db.query<{ em_uso: number | null; contratadas: number | null }>(
+        `select sum(em_uso)::int as em_uso, case when count(contratadas) = count(*) then sum(contratadas)::int end as contratadas
+           from plataforma.licencas_do_tenant() where item = any($1::text[])`, [[...TIPOS_LICENCA]],
+      );
+      return LicencasDaEmpresaSchema.parse({ plano: plano.rows[0]?.nome ?? null, modulos: modulosDe(modulos.rows), ...rows[0] });
+    }),
+  },
+  {
+    metodo: 'GET',
+    caminho: 'empresa/licencas/usuarios',
+    superficie: 'bko',
+    acao: 'modulo.gerir_licencas',
+    carteira: 'nao_se_aplica',
+    query: z.object({}).strict(),
+    executar: (ctx) => ctx.comTenant(db => lerEstadoDeLicencas(db, dependenciasDoContexto(ctx), true)),
+  },
   {
     metodo: 'GET',
     caminho: 'licencas',

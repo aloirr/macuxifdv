@@ -15,6 +15,8 @@ import { VisitasPage } from './components/visitas/visitas-page';
 import { FotosPdvPage } from './components/fotos-pdv/fotos-pdv-page';
 import { FiliaisPage } from './components/filiais/filiais-page';
 import { AparelhosPage } from './components/aparelhos/aparelhos-page';
+import { EmpresaLicencasPage } from './components/empresa/empresa-licencas';
+import { EmpresaDadosPage } from './components/empresa/empresa-dados';
 import { LicencasPage } from './components/licencas/licencas-page';
 import { UsuariosPage } from './components/usuarios/usuarios-page';
 import { PerfisPage } from './components/perfis/perfis-page';
@@ -85,6 +87,8 @@ export const moduloWeb = definirModuloShell<ComponentType>({
   ],
   // Perfis, Módulos, Motivos e Fotos do PDV vivem só nos painéis (ADR 0058); edição de perfil: ?editar_perfil=<codigo>, novo: ?novo=1; Módulos filtra por ?modulos_perfil=
   paginas: [
+    { id: 'empresa-dados', caminho: 'empresa/dados', titulo: 'Dados cadastrais', navegacao: 'Dados cadastrais', grupo: 'empresa', apps: ['web'], acao: 'acesso.portal', componente: EmpresaDadosPage },
+    { id: 'empresa-licencas', caminho: 'empresa/licencas', titulo: 'Licenças', navegacao: 'Licenças', grupo: 'empresa', apps: ['web'], acao: 'acesso.portal', componente: EmpresaLicencasPage },
     // v1.0.30: abas Farol | Pré-cadastros recusados (`?aba=pre-cadastros`, só com `cliente.pre_cadastro_recusados`)
     { id: 'clientes', caminho: 'clientes', titulo: 'Clientes', navegacao: 'Clientes', grupo: 'cadastros', ordem: 10, acao: 'farol.ver', componente: ClientesPage },
     { id: 'rotas', caminho: 'rotas', titulo: 'Rotas', navegacao: 'Rotas', grupo: 'operacao', ordem: 20, componente: RotasPagina },

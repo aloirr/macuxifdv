@@ -15,6 +15,7 @@ import {
   EmpresaCadastroGravarRespostaSchema,
   EmpresaCadastroGravarSchema,
   EmpresaCadastroSchema,
+  EmpresaDadosSchema,
   SuperioresPossiveisQuerySchema,
   SuperioresPossiveisRespostaSchema,
 } from '../contracts';
@@ -136,6 +137,22 @@ export const rotasDeUsuarioAcesso: readonly RotaModulo[] = [
         });
       });
     },
+  },
+  {
+    metodo: 'GET',
+    caminho: 'empresa/dados',
+    superficie: 'bko',
+    acao: 'acesso.portal',
+    carteira: 'nao_se_aplica',
+    query: z.object({}).strict(),
+    executar: (ctx) => ctx.comTenant(async (db) => {
+      const { rows } = await db.query<{ cadastro: unknown; codigo: string; fuso: string }>(
+        'select plataforma.dados_da_empresa_atual() as cadastro, codigo, fuso from plataforma.tenant where id = plataforma.tenant_atual()',
+      );
+      const empresa = rows[0];
+      if (!empresa) throw new ErroNaoEncontrado('EMPRESA_NAO_ENCONTRADA', 'Empresa indisponível.');
+      return EmpresaDadosSchema.parse({ ...EmpresaCadastroSchema.parse(empresa.cadastro), codigo: empresa.codigo, fuso: empresa.fuso });
+    }),
   },
   {
     metodo: 'GET',
