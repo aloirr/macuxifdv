@@ -51,6 +51,8 @@ export interface UsuarioSessao extends Partial<Omit<FakeUser, 'id' | 'name' | 'e
   perfil: Perfil | null;
   /** Nome e fuso do tenant (login real; na demo vêm de `GET /me`). */
   empresa?: string;
+  /** Identidade da empresa devolvida pela API no login real. Opcional nas sessões legadas e na demonstração. */
+  tenant_id?: string;
   fuso?: string;
 }
 
@@ -110,7 +112,7 @@ export async function entradaAposTroca(sessao: SessaoWebResposta, senhaNova: str
 
 /** Login real do Core: o acesso (na aba) e o usuário com a empresa. O token de renovação já está no cookie httpOnly. */
 export function salvarSessaoReal(s: SessaoWebResposta) {
-  const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, empresa: s.tenant.nome, fuso: s.tenant.fuso };
+  const usuario: UsuarioSessao = { id: s.usuario.id, name: s.usuario.nome, email: s.usuario.email, perfil: s.usuario.perfil, tenant_id: s.tenant.id, empresa: s.tenant.nome, fuso: s.tenant.fuso };
   saveSession(s.access_token, usuario);
 }
 

@@ -1,6 +1,6 @@
 /** Responde só a requisição de login dos E2E do portal. O mesmo simulador alimenta as páginas na aba. */
 import { expect, type Page } from '@playwright/test';
-import { TENANT, USUARIO } from './bko-falso';
+import { TENANT, tokenFalsoBko, USUARIO } from './bko-falso';
 
 export async function simularEntrada(page: Page, tetoMinutos = 480) {
   await page.route('**/api-proxy/auth/entrar', async route => {
@@ -28,7 +28,7 @@ export async function simularEntrada(page: Page, tetoMinutos = 480) {
     }, { time, tetoMinutos, tenant: { id: TENANT, nome: 'Distribuidora Uma', codigo: 'AM2808' } });
     if (portal.tipo === 'super_admin') return route.fulfill({ json: { destino: 'plataforma', sessao: portal } });
     const sessao = {
-      access_token: 'acesso-de-teste-do-tenant', token_type: 'Bearer', expires_in: 900,
+      access_token: tokenFalsoBko(USUARIO.id, TENANT), token_type: 'Bearer', expires_in: 900,
       usuario: { id: USUARIO.id, nome: USUARIO.name, nome_curto: 'Ana', perfil: 'admin', email },
       tenant: { id: TENANT, nome: USUARIO.empresa, codigo: USUARIO.codigoEmpresa, fuso: USUARIO.fuso },
     };

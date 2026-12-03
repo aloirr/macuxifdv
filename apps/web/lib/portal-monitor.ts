@@ -1,10 +1,10 @@
 /**
  * Monitor da empresa no portal `config.` (desenho docs/desenho/empresa-zerar.md §6.4; só o time da Macuxi; R-20261124-090510): o
- * cliente HTTP das rotas `/v1/integracao/*` no portal, o texto das células do Conector (topo da aba Integração) e da tabela por
- * entidade da aba Dados (`MonitorDetalhes`). Funções puras; a regra (reprocessável, saúde, classe do erro) vem pronta da API.
+ * cliente HTTP das rotas `/v1/integracao/*` no portal e os textos da tabela por entidade da aba Dados (`MonitorDetalhes`).
+ * Funções puras; a regra (reprocessável, saúde, classe do erro) vem pronta da API.
  */
 import type { ClienteIntegracao } from '@macuxi/integracao/web';
-import type { ConectorDetalhe, EntidadeDetalhe } from '@macuxi/integracao/contracts';
+import type { EntidadeDetalhe } from '@macuxi/integracao/contracts';
 import { ENTIDADES_ZERAR, type EntidadeZerar } from '@macuxi/platform-sdk';
 import { formatDateTime, formatInt, type BadgeTone } from '@macuxi/ui/web';
 
@@ -84,23 +84,4 @@ export function situacaoDaEntidade(d: EntidadeDetalhe): { rotulo: string; tom: B
   if (d.lotes_reprocessaveis.length > 0 || d.erros.some((e) => e.classe === 'corrigir_no_erp' && e.linhas > 0)) return { rotulo: 'Com falha', tom: 'danger' };
   if (!temDadosNoHub(d)) return { rotulo: TEXTO_SEM_DADOS, tom: 'neutral' };
   return d.ultimo_lote ? { rotulo: 'Em dia', tom: 'success' } : null;
-}
-
-/** Saúde do Conector (`avaliarSaudeConector` da API): rótulo e tom do selo. */
-export const SAUDE_DO_CONECTOR: Readonly<Record<ConectorDetalhe['saude'], { rotulo: string; tom: BadgeTone }>> = Object.freeze({
-  ok: { rotulo: 'Em dia', tom: 'success' },
-  atrasado: { rotulo: 'Atrasado', tom: 'warning' },
-  sem_sinal: { rotulo: 'Sem sinal', tom: 'danger' },
-  parado_por_versao: { rotulo: 'Parado pela versão', tom: 'danger' },
-  nunca_conectou: { rotulo: 'Nunca conectou', tom: 'neutral' },
-  desativado: { rotulo: 'Desativado', tom: 'neutral' },
-});
-
-/** Fila do Conector no último sinal: "2 lotes · 380 linhas", "Vazia" ou "—" (sem sinal). */
-export function textoFila(sinal: ConectorDetalhe['sinal']): string {
-  if (!sinal) return '—';
-  const lotes = sinal.fila.reduce((a, f) => a + f.lotes, 0);
-  const linhas = sinal.fila.reduce((a, f) => a + f.linhas, 0);
-  if (lotes === 0) return 'Vazia';
-  return `${formatInt(lotes)} ${lotes === 1 ? 'lote' : 'lotes'} · ${formatInt(linhas)} ${linhas === 1 ? 'linha' : 'linhas'}`;
 }

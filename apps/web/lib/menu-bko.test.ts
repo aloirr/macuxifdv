@@ -129,11 +129,11 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
   it('11 entradas em ordem alfabética, inclusive Empresa, Parâmetros e Acesso (T-0223); sem Sistema', () => {
     expect(grupos.map((g) => g.titulo)).toEqual(ARVORE);
     expect(grupos.some((g) => g.id === 'sistema')).toBe(false);
-    expect(grupos.flatMap((g) => g.itens)).toHaveLength(31);
+    expect(grupos.flatMap((g) => g.itens)).toHaveLength(32);
   });
 
   it('Empresa e Acesso também em ordem alfabética (T-0223)', () => {
-    expect(rotulos(grupos, 'empresa')).toEqual(['Dados cadastrais', 'Integração', 'Licenças']);
+    expect(rotulos(grupos, 'empresa')).toEqual(['Dados cadastrais', 'Integração', 'Integração ERP', 'Licenças']);
     expect(rotulos(grupos, 'acesso')).toEqual(['Aparelhos', 'Auditoria', 'Usuários']);
   });
 
@@ -197,10 +197,10 @@ describe('menu do BKO: entradas de 1º nível (spec T-0214 §1)', () => {
     expect(rotulos(antes, 'cadastros')).toContain('Carteira');
   });
 
-  it('com a tela nova no shell, o endereço antigo sai do menu (Carteira de Cadastros, Integração ERP)', () => {
+  it('com a tela nova no shell, Carteira sai do menu e o monitor /integracao segue ativo ao lado de empresa/integracao', () => {
     const hrefs = grupos.flatMap((g) => g.itens.map((i) => i.href));
     expect(hrefs).not.toContain('/carteira');
-    expect(hrefs).not.toContain('/integracao');
+    expect(hrefs).toContain('/integracao');
   });
 
   it('itens do slot menu.itens entram no grupo "Mais", na posição alfabética dele', () => {
@@ -270,9 +270,14 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(grupos.map((g) => g.titulo)).toEqual(ARVORE);
   });
 
-  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa contém o monitor da Integração ERP', () => {
+  it('Acesso = Aparelhos · Auditoria · Usuários; Empresa contém Dados cadastrais, Integração, Integração ERP e Licenças (T-0226)', () => {
     expect(testIds('acesso')).toEqual(['nav-core-aparelhos', 'nav-plataforma-auditoria', 'nav-core-usuarios']);
-    expect(testIds('empresa')).toEqual(['nav-integracao-monitor']);
+    expect(testIds('empresa')).toEqual([
+      'nav-core-empresa-dados',
+      'nav-integracao-empresa-integracao',
+      'nav-integracao-monitor',
+      'nav-core-empresa-licencas',
+    ]);
   });
 
   it('Alertas e Recados em Comunicação; Clientes, Formas de pagamento e Transportadoras em Cadastros; Trade com Cadastros e Indicadores', () => {
@@ -356,9 +361,9 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(cabeTudoAberto(grupos, tudo - 1)).toBe(false);
   });
 
-  it('sem as telas novas no shell, nenhum endereço antigo da T-0214 redireciona (nunca cai no 404)', () => {
+  it('com Empresa no shell e Carteira ainda fora, /integracao segue ativo (não redireciona para /empresa/integracao)', () => {
     expect(existe('integracao')).toBe(true);
-    expect(existe('empresa/integracao')).toBe(false);
+    expect(existe('empresa/integracao')).toBe(true);
     for (const [caminho, hash] of [
       ['/carteira', ''],
       ['/integracao', ''],
@@ -368,14 +373,14 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
   });
 });
 
-describe('menu do BKO: Parâmetros com as 14 seções e Empresa com 3 itens (spec T-0214 §1)', () => {
+describe('menu do BKO: Parâmetros com as 14 seções e Empresa com 4 itens (spec T-0214 §1)', () => {
   const grupos = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES_14, existe: EXISTE });
 
   it('Parâmetros aberto (14) passa de 1366×768 e é o único que rola; o pior dos outros (Cadastros, 5) cabe', () => {
     expect(alturaDoMenu(grupos, new Set(['parametros']))).toBe(11 * 30 + 14 * 32 + 10 * 2);
     expect(alturaDoMenu(grupos, new Set(['parametros']))).toBeGreaterThan(ALTURA_1366X768);
     expect(piorSanfona(grupos)).toBe(11 * 30 + 5 * 32 + 10 * 2);
-    expect(alturaDoMenu(grupos, new Set(['empresa']))).toBe(11 * 30 + 3 * 32 + 10 * 2);
+    expect(alturaDoMenu(grupos, new Set(['empresa']))).toBe(11 * 30 + 4 * 32 + 10 * 2);
     expect(piorSanfona(grupos, 'compacta')).toBeLessThanOrEqual(ALTURA_1366X650);
   });
 });
@@ -439,10 +444,10 @@ describe('endereços antigos (ADR 0060; T-0214 §3)', () => {
     expect(destinoComBusca('/empresa/licencas', '?modulos_perfil=promotor')).toBe('/empresa/licencas?modulos_perfil=promotor');
   });
 
-  it('com a tela nova no shell: Carteira, Integração ERP e Módulos vão para Parâmetros › Carteira e Empresa', () => {
+  it('com a tela nova no shell: Carteira e Módulos vão para Parâmetros › Carteira e Empresa; /integracao segue no monitor', () => {
     expect(telaNovaDoEndereco('/carteira', '', EXISTE)).toBe('/parametros/carteira');
     expect(telaNovaDoEndereco('/carteira/', '', EXISTE)).toBe('/parametros/carteira');
-    expect(telaNovaDoEndereco('/integracao', '', EXISTE)).toBe('/empresa/integracao');
+    expect(telaNovaDoEndereco('/integracao', '', EXISTE)).toBeNull();
     expect(telaNovaDoEndereco('/usuarios-e-modulos', '', EXISTE)).toBe('/empresa/licencas');
     expect(telaNovaDoEndereco('/parametros/acesso', '#usuarios-e-modulos', EXISTE)).toBe('/empresa/licencas');
     expect(telaNovaDoEndereco('/parametros/acesso', '#core-usuarios-e-modulos', EXISTE)).toBe('/empresa/licencas');

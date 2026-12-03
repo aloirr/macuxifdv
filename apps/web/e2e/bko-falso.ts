@@ -16,16 +16,22 @@ export const USUARIO = {
   codigoEmpresa: 'AM2808',
 };
 
+/** JWT sintético válido (header.payload.sig base64url) com `sub` e `tid` compatíveis com `escopoDaEmpresa`. */
+export function tokenFalsoBko(sub = USUARIO.id, tid = TENANT): string {
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub, tid })}.assinatura-falsa-e2e`;
+}
+
 export const json = (route: Route, status: number, corpo: unknown) => route.fulfill({ status, contentType: 'application/json', body: status === 204 ? '' : JSON.stringify(corpo) });
 
 /** Sessão como o `salvarSessaoReal` grava: usuário no `localStorage` e o acesso, com a cópia do usuário, no `sessionStorage`. */
-export async function comSessao(ctx: BrowserContext) {
-  await ctx.addInitScript((u) => {
+export async function comSessao(ctx: BrowserContext, token = 'acesso-e2e') {
+  await ctx.addInitScript(({ u, t }) => {
     if (sessionStorage.getItem('e2e.sessao-posta')) return;
     sessionStorage.setItem('e2e.sessao-posta', '1');
     const texto = JSON.stringify(u);
     localStorage.setItem('macuxi.web.user', texto);
-    sessionStorage.setItem('macuxi.web.token', 'acesso-e2e');
+    sessionStorage.setItem('macuxi.web.token', t);
     sessionStorage.setItem('macuxi.web.token.usuario', texto);
-  }, USUARIO);
+  }, { u: USUARIO, t: token });
 }

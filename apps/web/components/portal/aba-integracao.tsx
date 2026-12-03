@@ -17,16 +17,15 @@
  * A chave em claro vem na resposta da geração (uma vez) e, depois, só pelo "Copiar chave" do painel (RN-INT-23). Na v1 cada base vem de um único Conector por empresa
  * (RN-INT-13): a credencial nova leva só bases livres e a API revalida (409 `topologia_conflitante`). testIDs: integracao.*.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConectorCriado, ConectorResumo, ENTIDADES, ORDEM_CARGA_ENTIDADES, type Entidade, type TipoConector } from '@macuxi/integracao/contracts';
-import { chaveDoCacheIntegracao, useMonitorDetalhes } from '@macuxi/integracao/web';
+import { AreaIntegracaoEmpresa, chaveDoCacheIntegracao, NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila, useMonitorDetalhes } from '@macuxi/integracao/web';
 import { Badge, Button, cx, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 
 import { baixarDocumentoPublico, chamarPortal, ehRotaAusente, ErroPortal, mensagemDoErro, TEXTO_INDISPONIVEL, type OpcoesChamada } from '@/lib/portal-api';
-import { NOME_DA_BASE } from '@/lib/portal-bases';
 import { DOWNLOAD_CONECTOR } from '@/lib/conector-download';
-import { clienteDoPortal, SAUDE_DO_CONECTOR, textoFila } from '@/lib/portal-monitor';
+import { clienteDoPortal } from '@/lib/portal-monitor';
 import { GUIA_PDF_HUB, OPENAPI_HUB, ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
@@ -225,18 +224,6 @@ function CaixaPedidos({ testId, marcada, bloqueada = false, aoMudar }: { testId:
       <input type="checkbox" data-testid={testId} className="h-4 w-4 accent-accent" disabled={bloqueada} checked={marcada && !bloqueada} onChange={(e) => aoMudar(e.target.checked)} />
       Envia os pedidos aprovados ao ERP
     </label>
-  );
-}
-
-/** Título do passo com o número num círculo Azul noite, texto branco (MC-0024). */
-function Passo({ n, children }: { n: number; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span aria-hidden="true" className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-semibold text-white">
-        {n}
-      </span>
-      {children}
-    </span>
   );
 }
 
@@ -599,9 +586,8 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
   };
 
   return (
-    <div data-testid="integracao.aba" className="grid md:grid-cols-2">
-      {/* no topo (R-20261124-090510): ocupa as duas colunas e se separa dos dois lados pelo filete de 1 px */}
-      <div data-testid="integracao.topo" className="mb-6 min-w-0 border-b border-line pb-6 md:col-span-2">
+    <AreaIntegracaoEmpresa
+      conectores={
         <TabelaConectores
           tenant={tenant}
           fuso={fuso}
@@ -610,73 +596,53 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
           itens={todos.filter((c) => c.tipo !== 'nuvem')}
           {...acoes}
         />
-      </div>
-      {/* divisória: filete de 1 px (`line`) no meio, da altura do lado mais alto, 24 px de folga; abaixo de 768 px, horizontal */}
-      <section aria-labelledby="integracao-conector" className="flex min-w-0 flex-col gap-4 border-b border-line pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
-        <h2 id="integracao-conector" className="m-0 text-[20px] font-bold">
-          Integração via Conector
-        </h2>
-        <Panel title={<Passo n={1}>Baixar o Conector</Passo>}>
-          <BaixarPacote produto={DOWNLOAD_CONECTOR} tenant={tenant} fuso={fuso} />
-        </Panel>
-        <Panel title={<Passo n={2}>Gerar a credencial</Passo>}>
-          <GerarCredencial tenant={tenant} tipo="conector" todos={todos} carregando={q.isPending} principal escolheBases={false} inicial={{ identificador: 'erp', nome: 'Conector do ERP', recebePedidos: true }} testId="integracao." aoCriar={aoMudar} />
-        </Panel>
-        <Panel title={<Passo n={3}>Instalar o Conector</Passo>}>
-          <ol className="m-0 list-decimal space-y-0.5 pl-5 text-[15px]">
-            <li>Instale o Conector no servidor do ERP.</li>
-            <li>Cole o identificador e a chave na configuração.</li>
-            <li>Inicie o serviço.</li>
-          </ol>
-        </Panel>
-      </section>
-
-      <section aria-labelledby="integracao-api" className="flex min-w-0 flex-col gap-4 pt-6 md:pt-0 md:pl-6">
-        <h2 id="integracao-api" className="m-0 text-[20px] font-bold">
-          Integração via API
-        </h2>
-        <Panel title="Gerar a credencial">
-          <GerarCredencial
+      }
+      baixarConector={<BaixarPacote produto={DOWNLOAD_CONECTOR} tenant={tenant} fuso={fuso} />}
+      gerarCredencialConector={<GerarCredencial tenant={tenant} tipo="conector" todos={todos} carregando={q.isPending} principal escolheBases={false} inicial={{ identificador: 'erp', nome: 'Conector do ERP', recebePedidos: true }} testId="integracao." aoCriar={aoMudar} />}
+      gerarCredencialApi={
+        <GerarCredencial
+          tenant={tenant}
+          tipo="nuvem"
+          todos={todos}
+          carregando={q.isPending}
+          principal={false}
+          escolheBases
+          inicial={{ identificador: '', nome: '', recebePedidos: false, exemplo: { identificador: 'ex.: erp-api', nome: 'ex.: ERP do cliente' } }}
+          testId="integracao.api-"
+          aoCriar={aoMudar}
+        />
+      }
+      guia={<CartaoGuia />}
+      credenciais={<TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />}
+      dialogos={
+        <>
+          <PainelCredencial
+            alvo={todos.find((c) => c.id === aberto) ?? null}
             tenant={tenant}
-            tipo="nuvem"
-            todos={todos}
-            carregando={q.isPending}
-            principal={false}
-            escolheBases
-            inicial={{ identificador: '', nome: '', recebePedidos: false, exemplo: { identificador: 'ex.: erp-api', nome: 'ex.: ERP do cliente' } }}
-            testId="integracao.api-"
-            aoCriar={aoMudar}
+            podeCopiar={podeCopiarChave(sessao)}
+            agindo={agindo}
+            aoAgir={(c, acao) => setAlvo({ conector: c, acao })}
+            aoFechar={() => setAberto(null)}
           />
-        </Panel>
-        <CartaoGuia />
-        <TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />
-      </section>
-
-      <PainelCredencial
-        alvo={todos.find((c) => c.id === aberto) ?? null}
-        tenant={tenant}
-        podeCopiar={podeCopiarChave(sessao)}
-        agindo={agindo}
-        aoAgir={(c, acao) => setAlvo({ conector: c, acao })}
-        aoFechar={() => setAberto(null)}
-      />
-      <DialogoConector alvo={alvo?.conector ?? null} acao={alvo?.acao ?? 'chave'} enviando={agindo} aoFechar={() => setAlvo(null)} aoConfirmar={() => void confirmarAcao()} />
-      <DialogoBases
-        alvo={bases?.conector ?? null}
-        modo={bases?.modo}
-        todos={todos}
-        tenant={tenant}
-        aoFechar={() => {
-          // o "Reativar" pode ter reativado sem trazer a chave: a lista volta do servidor
-          setBases(null);
-          aoMudar();
-        }}
-        aoGravar={(nova) => {
-          if (bases && nova) setNovaChave({ id: bases.conector.id, chave: nova });
-          setBases(null);
-          aoMudar();
-        }}
-      />
-    </div>
+          <DialogoConector alvo={alvo?.conector ?? null} acao={alvo?.acao ?? 'chave'} enviando={agindo} aoFechar={() => setAlvo(null)} aoConfirmar={() => void confirmarAcao()} />
+          <DialogoBases
+            alvo={bases?.conector ?? null}
+            modo={bases?.modo}
+            todos={todos}
+            tenant={tenant}
+            aoFechar={() => {
+              // o "Reativar" pode ter reativado sem trazer a chave: a lista volta do servidor
+              setBases(null);
+              aoMudar();
+            }}
+            aoGravar={(nova) => {
+              if (bases && nova) setNovaChave({ id: bases.conector.id, chave: nova });
+              setBases(null);
+              aoMudar();
+            }}
+          />
+        </>
+      }
+    />
   );
 }

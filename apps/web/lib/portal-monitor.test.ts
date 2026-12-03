@@ -10,7 +10,7 @@ import {
   type ConectorResumo,
   type EntidadeDetalhe,
 } from '@macuxi/integracao/contracts';
-import { reprocessarEntidadeNoPortal } from '@macuxi/integracao/web';
+import { reprocessarEntidadeNoPortal, SAUDE_DO_CONECTOR, textoFila } from '@macuxi/integracao/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErroPortal, mensagemDoErro } from './portal-api';
@@ -20,12 +20,10 @@ import {
   celulasDaEntidade,
   clienteDoPortal,
   INTERVALO_MONITOR_PORTAL_MS,
-  SAUDE_DO_CONECTOR,
   situacaoDaEntidade,
   temDadosNoHub,
   textoCorrigirNoErp,
   textoCursor,
-  textoFila,
   textoRegistros,
 } from './portal-monitor';
 
