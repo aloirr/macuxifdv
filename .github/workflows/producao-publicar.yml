@@ -115,9 +115,9 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          VERSAO_APP="${TAG#v}"
-          if ! [[ "$VERSAO_APP" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::tag fora do formato vX.Y.Z para build do APK: $TAG"; exit 1
+          VERSAO_APP="$(node --input-type=module -e "import { versaoValida } from './apps/mobile/src/lib/nome-build.ts'; const v = (process.env.TAG || '').replace(/^v/, ''); console.log(versaoValida(v) ? v : '');")"
+          if [ -z "$VERSAO_APP" ]; then
+            echo "::warning::tag fora do formato vX.Y.Z: build/publicação automática dos APKs ignorada ($TAG)"
           fi
           echo "versao=$VERSAO_APP" >> "$GITHUB_OUTPUT"
 
@@ -406,6 +406,7 @@ jobs:
   apk_build:
     name: build dos APKs Android (Campo e Gestão)
     needs: conferir
+    if: needs.conferir.outputs.versao_app != ''
     permissions:
       contents: read
     uses: ./.github/workflows/android-build.yml
@@ -418,6 +419,7 @@ jobs:
   apk_publicar:
     name: publicar APKs no bucket (macuxi-prod)
     needs: [conferir, deploy, apk_build]
+    if: needs.conferir.outputs.versao_app != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: PRODUCAO
@@ -431,54 +433,35 @@ jobs:
           ref: ${{ needs.conferir.outputs.sha }}
           persist-credentials: false
 
-      - name: secrets do bucket presentes (só os nomes)
-        env:
-          PROD_S3_KEY_ID: ${{ secrets.PROD_S3_KEY_ID }}
-          PROD_S3_SECRET: ${{ secrets.PROD_S3_SECRET }}
-        run: |
-          falta=()
-          [ -n "$PROD_S3_KEY_ID" ] || falta+=(PROD_S3_KEY_ID)
-          [ -n "$PROD_S3_SECRET" ] || falta+=(PROD_S3_SECRET)
-          [ ${#falta[@]} -eq 0 ] || { echo "::error::faltam secrets no environment PRODUCAO: ${falta[*]}"; exit 1; }
-
-      - name: baixar APK Campo
+      - name: baixar APKs gerados
         uses: actions/download-artifact@v4
         with:
-          name: Campo-Oficial-v${{ needs.conferir.outputs.versao_app }}
-          path: ${{ runner.temp }}/apk/campo
-
-      - name: baixar APK Gestão
-        uses: actions/download-artifact@v4
-        with:
-          name: Gestao-Oficial-v${{ needs.conferir.outputs.versao_app }}
-          path: ${{ runner.temp }}/apk/gestao
-
-      - name: conferir os APKs (todos antes de publicar qualquer um)
-        run: |
-          for VARIANTE in campo gestao; do
-            case "$VARIANTE" in campo) ROTULO=Campo ;; gestao) ROTULO=Gestao ;; esac
-            NOME="$ROTULO-Oficial-v$VERSAO"
-            DIR="$RUNNER_TEMP/apk/$VARIANTE"
-            if [ ! -s "$DIR/$NOME.apk" ]; then echo "::error::$NOME.apk não veio no artefato"; ls -la "$DIR" || true; exit 1; fi
-            echo "$NOME.apk  sha256 $(sha256sum "$DIR/$NOME.apk" | cut -d' ' -f1)  ($(du -h "$DIR/$NOME.apk" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
-            echo "$DIR/$NOME.apk" > "$DIR/caminho"
-          done
+          pattern: '*-Oficial-v*'
+          path: ${{ runner.temp }}/apk
 
       - uses: ./.github/actions/preparar
 
-      - name: publicar no bucket (macuxi-prod)
+      - name: conferir e publicar APKs no bucket (macuxi-prod)
         env:
-          MACUXI_ARQUIVOS_DRIVER: s3
           MACUXI_S3_ENDPOINT: https://br-se1.magaluobjects.com
           MACUXI_S3_REGIAO: br-se1
           MACUXI_S3_BUCKET: macuxi-prod
-          MACUXI_S3_PREFIXO: arquivos/
           MACUXI_PACOTES_PREFIXO: pacotes/
           MACUXI_S3_CHAVE_ID: ${{ secrets.PROD_S3_KEY_ID }}
           MACUXI_S3_SEGREDO: ${{ secrets.PROD_S3_SECRET }}
         run: |
-          for VARIANTE in campo gestao; do
-            APK=$(cat "$RUNNER_TEMP/apk/$VARIANTE/caminho")
+          set -o pipefail
+          mapfile -t APKS < <(node --input-type=module -e "import { readFileSync } from 'node:fs'; import { planoDoBuild, VARIANTES } from './scripts/ci/android-build.mjs'; const easJson = JSON.parse(readFileSync('apps/mobile/eas.json', 'utf8')); for (const v of VARIANTES) { const { nome } = planoDoBuild({ easJson, variante: v, versao: process.env.VERSAO, perfil: 'producao' }); console.log(v + ' ' + nome); }")
+          [ ${#APKS[@]} -eq 2 ] || { echo "::error::lista de APKs inválida"; exit 1; }
+          # trava: exige os 2 .apk presentes e não vazios antes de publicar qualquer um no S3
+          for LINHA in "${APKS[@]}"; do
+            read -r VARIANTE NOME <<< "$LINHA"
+            APK="$RUNNER_TEMP/apk/$NOME/$NOME.apk"
+            [ -s "$APK" ] || { echo "::error::$NOME.apk não veio no artefato"; ls -la "$RUNNER_TEMP/apk" || true; exit 1; }
+          done
+          for LINHA in "${APKS[@]}"; do
+            read -r VARIANTE NOME <<< "$LINHA"
+            APK="$RUNNER_TEMP/apk/$NOME/$NOME.apk"
             # uma linha JSON (produto, versão, arquivo, tamanho, sha256); nunca credencial nem URL assinada
             pnpm --filter api publicar-pacote "$VARIANTE" "$APK" --versao "$VERSAO" | tee -a "$GITHUB_STEP_SUMMARY"
           done
