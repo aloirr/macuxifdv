@@ -23,8 +23,26 @@ export function ordenarPorRotulo<T>(itens: ReadonlyArray<T>, rotulo: (item: T) =
 /** Direção da ordem de uma coluna. */
 export type DirecaoDaOrdem = 'asc' | 'desc';
 
+/** Converte o instante com fuso explícito numa chave UTC. Rótulos e datas civis não passam pelo fuso da máquina. */
+function chaveDoInstante(valor: string): string | null {
+  const iso = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})$/i.exec(valor);
+  if (!iso) return null;
+  const [, minuto, segundo = '00', fracao = '', fuso] = iso;
+  const instante = Date.parse(`${minuto}:${segundo}${fuso}`);
+  if (!Number.isFinite(instante)) return null;
+  // Date guarda só milissegundos. Conserve os dígitos recebidos para ordenar também microssegundos do banco.
+  return `${new Date(instante).toISOString().split('.')[0]}.${fracao.replace(/0+$/, '')}`;
+}
+
+function compararTextoOuInstante(a: string, b: string): number {
+  const chaveA = chaveDoInstante(a);
+  const chaveB = chaveDoInstante(b);
+  if (chaveA !== null && chaveB !== null) return chaveA < chaveB ? -1 : chaveA > chaveB ? 1 : 0;
+  return compararPtBr(chaveA ?? a, chaveB ?? b);
+}
+
 /**
- * Compara dois valores de ordenação (texto, número ou vazio): texto pela `compararPtBr`, número pelo valor; o vazio (null,
+ * Compara dois valores de ordenação (texto, número ou vazio): texto pela `compararPtBr`, instante com fuso em ordem cronológica, número pelo valor; o vazio (null,
  * undefined, '') fica sempre no fim, nas duas direções.
  */
 export function compararValores(
@@ -35,6 +53,6 @@ export function compararValores(
   const vazioA = a === null || a === undefined || a === '';
   const vazioB = b === null || b === undefined || b === '';
   if (vazioA || vazioB) return vazioA === vazioB ? 0 : vazioA ? 1 : -1;
-  const base = typeof a === 'number' && typeof b === 'number' ? a - b : compararPtBr(String(a), String(b));
+  const base = typeof a === 'number' && typeof b === 'number' ? a - b : compararTextoOuInstante(String(a), String(b));
   return direcao === 'desc' ? -base : base;
 }
