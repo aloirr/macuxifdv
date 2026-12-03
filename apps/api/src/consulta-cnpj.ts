@@ -17,6 +17,7 @@ import {
   CONSULTAS_CNPJ_POR_MINUTO,
   ConsultaCnpjPedidoSchema,
   ConsultaCnpjRespostaSchema,
+  ErroHttpModulo,
   ROTA_PORTAL_CNPJ,
   type AcessoPortalAutenticado,
   type CampoPeloCep,
@@ -28,7 +29,7 @@ import {
 } from '@macuxi/platform-sdk';
 import { cnpjValido, somenteDigitos } from '@macuxi/comum/documento';
 import { ehUf } from '@macuxi/comum/endereco';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as apiDoCore from '@macuxi/core/api';
 import { z } from 'zod';
 import { ErroHttp } from './erros';
@@ -404,6 +405,18 @@ export interface DepsRotaConsultaCnpj {
   limitador?: Limitador;
 }
 
+const MENSAGEM_LIMITE_CNPJ = 'Muitas consultas de CNPJ seguidas. Espere um minuto e tente de novo.';
+
+function exigirLimiteCnpj(limitador: Limitador, chave: string, reply?: Pick<FastifyReply, 'header'>): void {
+  if (limitador.tentar(chave)) return;
+  const espera = Math.max(1, limitador.esperaSegundos(chave));
+  if (reply) {
+    reply.header('retry-after', String(espera));
+    throw new ErroHttp(429, CODIGOS_CNPJ.limite, MENSAGEM_LIMITE_CNPJ);
+  }
+  throw new ErroHttpModulo(429, CODIGOS_CNPJ.limite, MENSAGEM_LIMITE_CNPJ, { retry_after_s: espera });
+}
+
 /** `POST /v1/plataforma/cnpj`: super-admin ou admin do cliente. */
 export function registrarRotaConsultaCnpj(app: FastifyInstance, dep: DepsRotaConsultaCnpj): void {
   const limitador = dep.limitador ?? criarLimitador(CONSULTAS_CNPJ_POR_MINUTO, 60_000);
@@ -411,10 +424,7 @@ export function registrarRotaConsultaCnpj(app: FastifyInstance, dep: DepsRotaCon
     const quem = await dep.autenticar(req);
     if (!quem) throw new ErroHttp(401, 'NAO_AUTENTICADO', 'Entre no portal para continuar.');
     marcarPortal(req, { quem, tenantId: quem.tipo === 'admin_cliente' ? (quem.empresa?.tenant_id ?? null) : null });
-    if (!limitador.tentar(quem.sessao_id)) {
-      reply.header('retry-after', String(Math.max(1, limitador.esperaSegundos(quem.sessao_id))));
-      throw new ErroHttp(429, CODIGOS_CNPJ.limite, 'Muitas consultas de CNPJ seguidas. Espere um minuto e tente de novo.');
-    }
+    exigirLimiteCnpj(limitador, quem.sessao_id, reply);
     // só o dígito errado vira CNPJ_INVALIDO; corpo fora do formato (campo extra, sem cnpj) é VALIDACAO
     const p = ConsultaCnpjPedidoSchema.safeParse(req.body);
     if (!p.success && p.error.issues.every((i) => i.code === 'custom')) {
@@ -449,8 +459,7 @@ export function rotaConsultaCnpjDoTenant(consulta: ConsultaCnpj): RotaModulo {
     metodo: 'POST', caminho: 'empresa/cadastro/receita', superficie: 'bko', acao: 'acesso.portal',
     carteira: 'nao_se_aplica', semCache: true, corpo: vazio.optional(), query: vazio,
     executar: async (ctx) => {
-      if (!limitador.tentar(`${ctx.usuario.tenant_id}:${ctx.usuario.id}`))
-        throw new ErroHttp(429, CODIGOS_CNPJ.limite, 'Muitas consultas de CNPJ seguidas. Espere um minuto e tente de novo.');
+      exigirLimiteCnpj(limitador, `${ctx.usuario.tenant_id}:${ctx.usuario.id}`);
       const cnpj = await ctx.comTenant(async (db) => {
         const { rows } = await db.query<{ cnpj: string | null }>("select plataforma.dados_da_empresa_atual()->>'cnpj' as cnpj");
         return rows[0]?.cnpj;
