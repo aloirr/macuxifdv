@@ -1,7 +1,7 @@
 name: android build
 
-# Build do APK no próprio GitHub Actions (R-20261114-224500-alexandre). Só manual:
-# Actions → "android build" → Run workflow. Passo a passo do dono do produto: apps/mobile/docs/build-android.md.
+# Build do APK no próprio GitHub Actions (R-20261114-224500-alexandre). Manual (workflow_dispatch) ou chamado pelo
+# producao-publicar.yml via workflow_call. Passo a passo do dono do produto: apps/mobile/docs/build-android.md.
 # Reproduz o perfil do eas.json (<variante>-<perfil>): env do perfil (APP_VARIANT, EXPO_PUBLIC_API_URL,
 # EXPO_PUBLIC_PERFIL_BUILD), Node do perfil, pnpm do packageManager e APK. O plano sai de scripts/ci/android-build.mjs
 # (nome do build pelas regras de apps/mobile/src/lib/nome-build.ts: Campo-Oficial-v1.0.8).
@@ -33,6 +33,27 @@ on:
         description: 'perfil do eas.json (<variante>-producao = canal Oficial)'
         type: choice
         options: [producao]
+        default: producao
+      version_code:
+        description: 'versionCode do Android (vazio = derivado da versão: 1.0.8 → 1000008)'
+        type: string
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      variante:
+        description: 'campo, gestao ou ambas'
+        type: string
+        required: false
+        default: ambas
+      versao:
+        description: 'versão do app (X.Y.Z, por exemplo 1.0.8)'
+        type: string
+        required: true
+      perfil:
+        description: 'perfil do eas.json (<variante>-producao = canal Oficial)'
+        type: string
+        required: false
         default: producao
       version_code:
         description: 'versionCode do Android (vazio = derivado da versão: 1.0.8 → 1000008)'

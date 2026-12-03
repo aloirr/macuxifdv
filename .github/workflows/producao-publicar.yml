@@ -15,7 +15,12 @@ name: producao — publicar
 #      isolado também os usa), roda o preparar-vm.sh (idempotente; timers do backup e do alerta), grava os segredos em /opt/macuxi (modo 600, pelo stdin do ssh), faz login no GHCR NA VM com o token deste
 #      run, roda o implantar.sh (pull, banco-dbaas.sh: papéis B0, vector, migrações com o admin herdando o
 #      macuxi_manutencao da 0031; up; /v1/saude com banco ok e a versão da tag; VOLTA ATRÁS sozinho se falhar), sai do
-#      GHCR e confere pelo domínio.
+#      GHCR e confere pelo domínio;
+#   4. apk_build (sem segredo de produção): chama android-build.yml via workflow_call para gerar os APKs Campo e Gestão
+#      (variante: ambas, perfil: producao, versão da tag sem o prefixo v) em paralelo ao BKO e ao deploy, sem bloquear o
+#      deploy do servidor caso o APK falhe;
+#   5. apk_publicar (environment PRODUCAO; needs: [conferir, deploy, apk_build]): baixa os 2 APKs gerados no próprio run
+#      e publica no bucket macuxi-prod + ultimo.json via pnpm --filter api publicar-pacote (PROD_S3_KEY_ID / PROD_S3_SECRET).
 # Gatilho: SÓ tag v*: push da tag ou disparo manual NA tag (workflow_dispatch com --ref v*; branch é recusada no conferir
 # e pelo environment PRODUCAO, que só aceita ref de tag). TRAVA (ADR 0046): o PRODUCAO não para (sem "Required
 # reviewers" no plano), então a tag só publica com a issue "Aprovar deploy <tag>" aprovada (scripts/ci/producao-trava.mjs
@@ -58,6 +63,7 @@ jobs:
     outputs:
       sha: ${{ steps.alvo.outputs.sha }}
       versao: ${{ steps.alvo.outputs.versao }}
+      versao_app: ${{ steps.versao_app.outputs.versao }}
       dono: ${{ steps.alvo.outputs.dono }}
       api: ${{ steps.alvo.outputs.api }}
     steps:
@@ -103,6 +109,17 @@ jobs:
           VERSAO: ${{ github.ref_name }}
           DONO: ${{ github.repository_owner }}
         run: node scripts/ci/producao-conferir.mjs conferir
+
+      - name: versão do app (sem o prefixo v)
+        id: versao_app
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSAO_APP="$(node --input-type=module -e "import { versaoValida } from './apps/mobile/src/lib/nome-build.ts'; const v = (process.env.TAG || '').replace(/^v/, ''); console.log(versaoValida(v) ? v : '');")"
+          if [ -z "$VERSAO_APP" ]; then
+            echo "::warning::tag fora do formato vX.Y.Z: build/publicação automática dos APKs ignorada ($TAG)"
+          fi
+          echo "versao=$VERSAO_APP" >> "$GITHUB_OUTPUT"
 
   bko:
     name: BKO de produção do mesmo commit
@@ -385,3 +402,66 @@ jobs:
       - name: limpar a chave do runner
         if: ${{ always() }}
         run: rm -f ~/.ssh/prod ~/.ssh/config ~/.ssh/known_hosts
+
+  apk_build:
+    name: build dos APKs Android (Campo e Gestão)
+    needs: conferir
+    if: needs.conferir.outputs.versao_app != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-build.yml
+    with:
+      variante: ambas
+      versao: ${{ needs.conferir.outputs.versao_app }}
+      perfil: producao
+    secrets: inherit
+
+  apk_publicar:
+    name: publicar APKs no bucket (macuxi-prod)
+    needs: [conferir, deploy, apk_build]
+    if: needs.conferir.outputs.versao_app != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: PRODUCAO
+    permissions:
+      contents: read
+    env:
+      VERSAO: ${{ needs.conferir.outputs.versao_app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.conferir.outputs.sha }}
+          persist-credentials: false
+
+      - name: baixar APKs gerados
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-Oficial-v*'
+          path: ${{ runner.temp }}/apk
+
+      - uses: ./.github/actions/preparar
+
+      - name: conferir e publicar APKs no bucket (macuxi-prod)
+        env:
+          MACUXI_S3_ENDPOINT: https://br-se1.magaluobjects.com
+          MACUXI_S3_REGIAO: br-se1
+          MACUXI_S3_BUCKET: macuxi-prod
+          MACUXI_PACOTES_PREFIXO: pacotes/
+          MACUXI_S3_CHAVE_ID: ${{ secrets.PROD_S3_KEY_ID }}
+          MACUXI_S3_SEGREDO: ${{ secrets.PROD_S3_SECRET }}
+        run: |
+          set -o pipefail
+          mapfile -t APKS < <(node --input-type=module -e "import { readFileSync } from 'node:fs'; import { planoDoBuild, VARIANTES } from './scripts/ci/android-build.mjs'; const easJson = JSON.parse(readFileSync('apps/mobile/eas.json', 'utf8')); for (const v of VARIANTES) { const { nome } = planoDoBuild({ easJson, variante: v, versao: process.env.VERSAO, perfil: 'producao' }); console.log(v + ' ' + nome); }")
+          [ ${#APKS[@]} -eq 2 ] || { echo "::error::lista de APKs inválida"; exit 1; }
+          # trava: exige os 2 .apk presentes e não vazios antes de publicar qualquer um no S3
+          for LINHA in "${APKS[@]}"; do
+            read -r VARIANTE NOME <<< "$LINHA"
+            APK="$RUNNER_TEMP/apk/$NOME/$NOME.apk"
+            [ -s "$APK" ] || { echo "::error::$NOME.apk não veio no artefato"; ls -la "$RUNNER_TEMP/apk" || true; exit 1; }
+          done
+          for LINHA in "${APKS[@]}"; do
+            read -r VARIANTE NOME <<< "$LINHA"
+            APK="$RUNNER_TEMP/apk/$NOME/$NOME.apk"
+            # uma linha JSON (produto, versão, arquivo, tamanho, sha256); nunca credencial nem URL assinada
+            pnpm --filter api publicar-pacote "$VARIANTE" "$APK" --versao "$VERSAO" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
