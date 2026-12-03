@@ -1,3 +1,4 @@
+import type { MetodoHttp } from '../ambiente';
 import { CABECALHO_CSRF, VALOR_CSRF } from '../cookie-sessao';
 import { PROXY_BASE } from '../proxy-base';
 import { CABECALHO_USO, ehFimDeSessao, expiracoesNoRelogioLocal, lerExpiracoesDaResposta, VALOR_USO } from '../sessao-inatividade';
@@ -52,7 +53,7 @@ export class ApiRequestError extends Error {
 type Query = Record<string, string | number | undefined | null>;
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: MetodoHttp;
   body?: unknown;
   query?: Query;
   signal?: AbortSignal;

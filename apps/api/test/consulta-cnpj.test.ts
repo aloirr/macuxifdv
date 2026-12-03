@@ -514,3 +514,72 @@ describe('CLI uf-do-cnpj (uso único: UF das empresas sem código UF+4)', () => 
     expect((await rodar([], ok, ok)).codigo).toBe(2);
   });
 });
+
+describe('POST /v1/core/empresa/cadastro/receita', () => {
+  const tenantA = '0a000000-0000-4000-8000-000000000011';
+  const tenantB = '0a000000-0000-4000-8000-000000000012';
+  const usuario = '0b000000-0000-4000-8000-000000000001';
+  const url = '/v1/core/empresa/cadastro/receita';
+
+  const montarRotaTenant = (consultados: string[] = []) => {
+    const banco = bancoFalso().banco;
+    return createApp(opcoesDeTeste(undefined, {
+      banco: {
+        ...banco,
+        comTenant: (tenantId, fn) => banco.comTenant(tenantId, (db) => fn({
+          query: <R>(sql: string, args?: unknown[]) => sql.includes('dados_da_empresa_atual()')
+            ? Promise.resolve({ rows: [{ cnpj: tenantId === tenantA ? BB : OUTRO }] as R[], rowCount: 1 })
+            : db.query<R>(sql, args),
+        })),
+      },
+      autenticar: async (h) => {
+        if (!h['x-teste-conta']) return null;
+        return { tenant_id: h['x-teste-conta'] === 'b' ? tenantB : tenantA, id: usuario, perfil: h['x-teste-conta'] === 'restrita' ? 'vendedor' : 'admin' };
+      },
+      consultaCnpj: { consultar: async (cnpj) => {
+        consultados.push(cnpj);
+        return { resultado: 'ok', dados: daBrasilApi(cnpj, { ...BRASILAPI_BB, cnpj }), cache: false, tentativas: [] };
+      } },
+    }));
+  };
+
+  it('consulta só o cadastro do tenant autenticado e recusa número informado ou sessão sem permissão', async () => {
+    const consultados: string[] = [];
+    const app = montarRotaTenant(consultados);
+    try {
+      expect((await app.inject({ method: 'POST', url })).statusCode).toBe(401);
+      expect((await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'restrita' } })).statusCode).toBe(403);
+      const a = { 'x-teste-conta': 'a', 'x-macuxi-tenant': tenantB };
+      expect((await app.inject({ method: 'POST', url, headers: a, payload: { cnpj: OUTRO } })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'POST', url: `${url}?tenant_id=${tenantB}`, headers: a })).statusCode).toBe(400);
+      expect(consultados).toEqual([]);
+      const primeiro = await app.inject({ method: 'POST', url, headers: a });
+      expect(primeiro.statusCode).toBe(200);
+      expect(primeiro.json().cnpj).toBe(BB);
+      expect(primeiro.headers['cache-control']).toContain('no-store');
+      const segundo = await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'b' } });
+      expect(segundo.json().cnpj).toBe(OUTRO);
+      expect(consultados).toEqual([BB, OUTRO]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('limite por tenant e usuário: a 21ª consulta no minuto = 429 CNPJ_LIMITE com Retry-After; outro tenant segue', async () => {
+    const app = montarRotaTenant();
+    try {
+      for (let i = 0; i < 20; i++) {
+        const r = await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'a' } });
+        expect(r.statusCode).toBe(200);
+      }
+      const bloqueado = await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'a' } });
+      expect(bloqueado.statusCode).toBe(429);
+      expect(bloqueado.json()).toMatchObject({ codigo: 'CNPJ_LIMITE', detalhes: { retry_after_s: expect.any(Number) } });
+      expect(Number(bloqueado.headers['retry-after'])).toBeGreaterThan(0);
+      const outro = await app.inject({ method: 'POST', url, headers: { 'x-teste-conta': 'b' } });
+      expect(outro.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+});

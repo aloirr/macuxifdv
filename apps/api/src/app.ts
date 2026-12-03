@@ -129,7 +129,7 @@ import { registrarRotasComunicados, type FonteComunicados } from './comunicados'
 import { registrarRotasCadastroEmpresa, type FonteCadastroEmpresa } from './empresa-cadastro';
 import { registrarRotasMarcaEmpresa, type FonteMarcaEmpresa } from './empresa-logo';
 import { criarFonteVersoesApp, portaVersaoApp, registrarBloqueioVersaoApp, registrarRotaAppVersao, urlApiPublicaDoAmbiente, versoesAppDoAmbiente, type VersoesApp } from './app-versao';
-import { consultaCnpjPadrao, registrarRotaConsultaCnpj, type ConsultaCnpj } from './consulta-cnpj';
+import { consultaCnpjPadrao, registrarRotaConsultaCnpj, rotaConsultaCnpjDoTenant, type ConsultaCnpj } from './consulta-cnpj';
 import { registrarRotasPlanosPortal, type FontePlanosPortal } from './planos-portal';
 import { acoesDasEmpresas, registrarRotasAcoesEmpresa, type FonteAcoesEmpresa } from './empresa-acoes-portal';
 import { registrarRotasZerarEmpresa, type FonteZerarEmpresa } from './empresa-zerar-portal';
@@ -857,6 +857,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     validar,
     consulta: consultaCnpj,
   });
+  if (core) montarRota(app, plataforma, permissoes, core.manifesto, rotaConsultaCnpjDoTenant(consultaCnpj));
   // ADR 0047: planos e licenças no portal, no banco do portal; desligado por padrão
   if (op.planosPortal) {
     registrarRotasPlanosPortal(app, {
