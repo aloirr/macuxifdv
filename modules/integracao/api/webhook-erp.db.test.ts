@@ -43,7 +43,10 @@ const SEGREDO_INICIAL = 'whsec_inicial_fase3_0123456789abcdef';
 describe.skipIf(semBanco())('T-0227 Fase 3: Receptor e Processador de Webhooks Macuxi ERP × Postgres (RN-INT-30)', () => {
   let pool: pg.Pool;
   let admin: pg.Client;
-  const rotasConexao = criarRotasConexaoErp({ chaves: CHAVES });
+  const rotasConexao = criarRotasConexaoErp({
+    chaves: CHAVES,
+    lerCodigoTenant: async (_db, tenantId) => (tenantId === A.tenantId ? A.codigo : B.codigo),
+  });
   const rotaConexao = (metodo: string, caminho: string) =>
     rotasConexao.find((r) => r.metodo === metodo && r.caminho === caminho)!;
   const receptor = criarReceptorWebhookErp({ chaves: CHAVES });
