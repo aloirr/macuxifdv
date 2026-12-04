@@ -14,9 +14,11 @@ import {
   ROTA_PORTAL_EMPRESA_ATUAL,
   ROTA_PORTAL_EMPRESA_COM_PLANO,
   ROTA_PORTAL_FRASES_CARGA,
+  ROTA_PORTAL_PERFIS,
   ROTA_PORTAL_PLANOS,
   ROTA_PORTAL_SESSAO,
   ROTA_PORTAL_TROCAR_SENHA,
+  type PerfilPlataformaEditavel,
 } from '@macuxi/platform-sdk';
 
 import { CAMINHO_ESQUECI_SENHA } from './ciclo-senha';
@@ -28,6 +30,8 @@ export const semV1 = (caminho: string) => caminho.replace(/^\/v1(?=\/)/, '');
 const FRASES_CARGA = semV1(ROTA_PORTAL_FRASES_CARGA);
 /** T-0217: comunicados do sino do BKO (rota do SDK, com o `/v1`). */
 const COMUNICADOS = semV1(ROTA_PORTAL_COMUNICADOS);
+/** P1: perfis da plataforma (rota do SDK, com o `/v1`). */
+const PERFIS_PLATAFORMA_ROTA = semV1(ROTA_PORTAL_PERFIS);
 
 export const ROTAS_PORTAL = {
   // Core: acesso ao portal só com e-mail e senha (T-0093; ADR 0031). `login` é pública; `empresa`, `renovar` e `sair` levam o token.
@@ -42,6 +46,9 @@ export const ROTAS_PORTAL = {
   sessao: semV1(ROTA_PORTAL_SESSAO),
   /** v1.0.49 (PR2 #1026): persiste `ultima_empresa_id` ao trocar a empresa ativa no seletor do super-admin. */
   empresaAtual: semV1(ROTA_PORTAL_EMPRESA_ATUAL),
+  /** v1.0.49 (P1): perfis da plataforma (GET lista contagens + matrizes; PUT /:perfil edita; só Master). */
+  perfis: PERFIS_PLATAFORMA_ROTA,
+  perfil: (perfil: PerfilPlataformaEditavel) => `${PERFIS_PLATAFORMA_ROTA}/${encodeURIComponent(perfil)}`,
   /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
   esqueciSenha: CAMINHO_ESQUECI_SENHA,
   /**

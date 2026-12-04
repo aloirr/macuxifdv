@@ -12,6 +12,7 @@
 import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
+import { CAMINHO_PERFIS } from './portal-perfis';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
 import { CAMINHO_EMPRESAS, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
 
@@ -153,14 +154,27 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
   },
 ];
 
-/** Menu da sessão: o time Macuxi vê os dois grupos; o admin do cliente, só Empresa (Plataforma é do time Macuxi). */
-export const menuDaSessao = (timeMacuxi: boolean): readonly GrupoMenuPlataforma[] =>
-  timeMacuxi ? MENU_PLATAFORMA : MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
+/** Item Perfis da plataforma (P1): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
+export const ITEM_MENU_PERFIS_PLATAFORMA: ItemMenuPlataforma = {
+  href: CAMINHO_PERFIS,
+  rotulo: 'Perfis',
+  testId: 'portal.menu.perfis',
+};
+
+/** Menu da sessão: o time Macuxi vê os dois grupos (e Perfis só quando Master); o admin do cliente vê só Empresa. */
+export const menuDaSessao = (timeMacuxi: boolean, ehMaster = false): readonly GrupoMenuPlataforma[] => {
+  if (!timeMacuxi) return MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
+  if (!ehMaster) return MENU_PLATAFORMA;
+  return MENU_PLATAFORMA.map((g) =>
+    g.id === 'plataforma' ? { ...g, itens: [...g.itens, ITEM_MENU_PERFIS_PLATAFORMA] } : g,
+  );
+};
 
 /** Item ativo pelo caminho (`/config/x` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
 export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  if (c === CAMINHO_PERFIS || c.startsWith(`${CAMINHO_PERFIS}/`)) return CAMINHO_PERFIS;
   for (const g of MENU_PLATAFORMA) {
     const i = g.itens.find((x) => c === x.href || c.startsWith(`${x.href}/`));
     if (i) return i.href;
@@ -169,10 +183,14 @@ export function itemAtivoDaPlataforma(caminho: string | null): string | null {
 }
 
 /** Fonte de navegação da moldura atual, consumida dentro da GuardaPortal. */
-export function navegacaoDaSessaoPortal(sessao: SessaoPortal | null | undefined, caminho: string | null) {
+export function navegacaoDaSessaoPortal(
+  sessao: SessaoPortal | null | undefined,
+  caminho: string | null,
+  ehMaster = false,
+) {
   const time = ehTimeMacuxi(sessao);
   return {
-    menu: menuDaSessao(time),
+    menu: menuDaSessao(time, ehMaster),
     ativo: itemAtivoDaPlataforma(caminho),
     inicio: sessao ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS,
     exibeSeletor: time,
@@ -181,6 +199,7 @@ export function navegacaoDaSessaoPortal(sessao: SessaoPortal | null | undefined,
 
 /** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */
 export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id'] {
+  if (ativo === CAMINHO_PERFIS) return 'plataforma';
   return MENU_PLATAFORMA.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? 'plataforma';
 }
 
