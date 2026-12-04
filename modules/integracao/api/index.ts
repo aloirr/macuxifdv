@@ -23,12 +23,14 @@ import { criarRotasConectores, type ReautenticarAdmin } from './bko-conectores';
 import { rotaDownloadConector } from './conector-download';
 import { rotaMonitor, rotaMonitorDetalhes } from './bko-monitor';
 import { rotaAlterarModo, rotaLerModo } from './bko-modo';
+import { criarRotasConexaoErp, type OpcoesConexaoErp } from './bko-conexao-erp';
 import { documentoOpenApiPublico } from './openapi/publico';
 import { rotaGuiaPdf } from './guia-pdf-rota';
 import { rotaGravarPolitica, rotaLerPolitica } from './bko-politica';
 import { consultarCursor, consultarLote, enviarLote, enviarReconciliacao } from './rotas-lotes';
 import { clientesPendentes, retornoCliente } from './rotas-clientes';
 import { pedidosPendentes, retornoPedido, sinalDeVida } from './rotas-pedidos';
+import type { PortaHttpErp } from './cliente-http-erp';
 
 export { gerarOpenApiHub, openApiHub, type DocumentoOpenApi } from './openapi/gerar';
 export { documentoOpenApiRestFdv, gerarOpenApiRestFdv, openApiRestFdv, resumoExtensaoRestFdv } from './openapi/rest-v1';
@@ -36,6 +38,47 @@ export { documentoOpenApiPublico } from './openapi/publico';
 export { exigirEscopoRest } from './autenticacao';
 export { exigirHubPermitidoPorModo, lerModoEmpresa } from './empresa-modo';
 export { executarComIdempotenciaApi, hashCorpoIdempotenciaApi, type EntradaExecucaoIdempotenciaApi, type ResultadoExecucaoIdempotenciaApi } from './idempotencia-api';
+export { criarRotasConexaoErp, type OpcoesConexaoErp } from './bko-conexao-erp';
+export {
+  carregarChavesConexaoErp,
+  cifrarSegredoConexaoErp,
+  decifrarSegredoConexaoErp,
+  gerarSegredoWebhookErp,
+  HKDF_ERP_REST_CHAVE_API,
+  HKDF_ERP_REST_WEBHOOK_SEGREDO,
+  type FinalidadeHkdfErpRest,
+  type SegredoConexaoCifrado,
+} from './cifra-conexao-erp';
+export {
+  chamarApiErp,
+  criarPortaHttpErpPadrao,
+  type PortaHttpErp,
+  type RequisicaoHttpErp,
+  type RespostaHttpErp,
+  type ResultadoChamadaApiErp,
+} from './cliente-http-erp';
+export {
+  CAMINHO_WEBHOOK_ERP,
+  criarReceptorWebhookErp,
+  type BancoReceptorWebhookErp,
+  type EntradaReceptorWebhookErp,
+  type OpcoesReceptorWebhookErp,
+  type ReceptorWebhookErp,
+  type ResultadoHttpWebhookErp,
+} from './webhook-erp';
+export {
+  criarConsumidorErp,
+  IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP,
+  type ConsumidorErp,
+  type ContextoConsumidorErp,
+  type OpcoesConsumidorErp,
+  type ResultadoConsultaRetornoPedido,
+  type ResultadoConsultaRetornoPreCadastro,
+  type ResultadoDeltaRecursoErp,
+  type ResultadoEnvioPedidosErp,
+  type ResultadoEnvioPreCadastrosErp,
+  type ResultadoProcessamentoWebhooks,
+} from './consumidor-erp';
 export type { VerificadorSenha } from './bko-lotes-acoes';
 export type { ReautenticarAdmin, ResultadoReautenticacao } from './bko-conectores';
 
@@ -53,7 +96,14 @@ function doContrato(id: string): { id: string; metodo: 'GET' | 'POST'; caminho: 
 const rota = (r: unknown) => r as RotaConector<ConectorHub>;
 
 /** `verificarSenha`: conferência da senha do autorizador do reprocessamento (RN-INT-16); sem ela, a autorização por senha responde 503. */
-export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; cifra?: () => string | undefined; reautenticar?: ReautenticarAdmin; verificarSenha?: VerificadorSenha }): ModuloApi {
+export function criarModuloApiIntegracao(o: {
+  pepper: () => string | undefined;
+  cifra?: () => string | undefined;
+  envSegredos?: OpcoesConexaoErp['envSegredos'];
+  portaHttpErp?: PortaHttpErp;
+  reautenticar?: ReautenticarAdmin;
+  verificarSenha?: VerificadorSenha;
+}): ModuloApi {
   const auth = criarAutenticacaoHub(o);
   const rotasConector: RotaConector<ConectorHub>[] = [
     // sem `corpo` e com cabeçalhos base: o envelope e a Idempotency-Key são validados no módulo (400 chave_idempotencia_invalida /
@@ -75,7 +125,28 @@ export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; 
     // A7 (aplica o lote recebido) e A8 (pedido aprovado entra na fila do ERP; saída de aprovado a retira): ADR 0007, hub-api.md §7/§11
     consumidores: [consumidorLoteRecebido, consumidorPedidoAprovado, consumidorPedidoStatusAlterado, consumidorPedidoCancelado, consumidorMarcaDesconhecida, consumidorClientePreCadastrado, consumidorClientePreCadastroRevisado],
     consultas: [consultaCancelamentoErp],
-    rotas: [rotaMonitor, rotaMonitorDetalhes, ...criarRotasConectores(o), rotaLerModo, rotaAlterarModo, rotaLerPolitica, rotaGravarPolitica, rotaDecidirInativacao, rotaListarMapeamentos, rotaGravarMapeamento, rotaApagarMapeamento, rotaReprocessarRetidos, rotaCodigosMacuxi, rotaListarAutorizadores, rotaCancelarLote, criarRotaReprocessarLote({ verificarSenha: o.verificarSenha ?? verificadorSenhaIndisponivel, limite: criarLimiteTentativas() }), rotaLote, rotaErrosLote, rotaDownloadConector],
+    rotas: [
+      rotaMonitor,
+      rotaMonitorDetalhes,
+      ...criarRotasConectores(o),
+      rotaLerModo,
+      rotaAlterarModo,
+      ...criarRotasConexaoErp({ envSegredos: o.envSegredos, portaHttp: o.portaHttpErp }),
+      rotaLerPolitica,
+      rotaGravarPolitica,
+      rotaDecidirInativacao,
+      rotaListarMapeamentos,
+      rotaGravarMapeamento,
+      rotaApagarMapeamento,
+      rotaReprocessarRetidos,
+      rotaCodigosMacuxi,
+      rotaListarAutorizadores,
+      rotaCancelarLote,
+      criarRotaReprocessarLote({ verificarSenha: o.verificarSenha ?? verificadorSenhaIndisponivel, limite: criarLimiteTentativas() }),
+      rotaLote,
+      rotaErrosLote,
+      rotaDownloadConector,
+    ],
     // T-0092: especificação e guia em PDF públicos (sem token); ETag, 304 e Cache-Control são da plataforma
     rotasPublicas: [{ metodo: 'GET', caminho: 'openapi.json', limite: { max: 60, janelaMs: 60_000 }, cache: { maxAgeSegundos: 3600 }, executar: async () => documentoOpenApiPublico() }, rotaGuiaPdf],
     conector: definirApiConector<ConectorHub>({ autenticar: auth.autenticar, antes: auth.antes, rotas: rotasConector }),
@@ -84,3 +155,4 @@ export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; 
 
 export const moduloApi: ModuloApi = criarModuloApiIntegracao({ pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER, cifra: () => process.env.MACUXI_HUB_CHAVE_CIFRA });
 export default moduloApi;
+

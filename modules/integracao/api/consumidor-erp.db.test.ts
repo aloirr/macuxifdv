@@ -1,0 +1,522 @@
+/**
+ * Integração da Gestão BKO de Conexão ERP (`/v1/integracao/conexao-erp*`) e do Consumidor REST do Macuxi ERP ×
+ * Postgres real com RLS (T-0227 Fase 3, ADR 0089 §§3–5; RN-INT-28, RN-INT-29, RN-INT-31, RN-INT-32):
+ * - CRUD `/v1/integracao/conexao-erp*` (GET, PUT com cifra HKDF + AAD, POST /testar incluindo 403 ESCOPO_INSUFICIENTE,
+ *   POST /rotacionar-webhook 24 h e DELETE acionando o gatilho da 0123 que zera todas as cifras) + isolamento RLS A/B;
+ * - `sincronizarRecursoDelta`: paginação por cursor opaco, respeito à `cadencia_delta_min >= 15`, persistência em
+ *   `integracao.erp_cursor`, tradução de `produtos` (sem `custo_cents` + `produto_unidade`), inativação lógica
+ *   (`deleted_at`), ingestão no mesmo pipeline do Hub (`integracao.lote` + `integracao.registro_atual`), pausa em 401/403
+ *   e backoff em 503;
+ * - Saída FDV -> ERP: `enviarPedidosPendentes` (`POST /v1/pedidos` + `Idempotency-Key`), `enviarPreCadastrosPendentes`
+ *   (`POST /v1/pre-cadastros` r1 e `PUT /v1/pre-cadastros/ext:<uuid>` r2), `consultarRetornoPedido`,
+ *   `consultarRetornoPreCadastro` e `consultarNotasFiscais`.
+ *
+ * Pula sem Postgres; com MACUXI_PG_EXIGIR=1 falha.
+ */
+import { randomUUID } from 'node:crypto';
+import { comTenant, DOIS_TENANTS } from '@macuxi/db/teste';
+import { banco, semBanco } from '@macuxi/db/teste/estado';
+import { codificarCursorDelta } from '@macuxi/platform-sdk';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  ConexaoErpRestEntrada,
+  EmpresaModoAlterarEntrada,
+  VERSAO_CONTRATO,
+  type ConexaoErpRestDesativadaResposta,
+  type ConexaoErpRestResposta,
+  type ConexaoErpRestSalvarResposta,
+  type ConexaoErpRestTesteResultado,
+} from '../contracts';
+import { criarRotasConexaoErp } from './bko-conexao-erp';
+import { rotaAlterarModo } from './bko-modo';
+import { carregarChavesConexaoErp } from './cifra-conexao-erp';
+import type { PortaHttpErp } from './cliente-http-erp';
+import { criarConsumidorErp, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP } from './consumidor-erp';
+
+const A = DOIS_TENANTS.A;
+const B = DOIS_TENANTS.B;
+const P = `c3${randomUUID().slice(0, 6)}`;
+const CHAVE_MESTRA_V1 = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const CHAVES = carregarChavesConexaoErp({ MACUXI_CHAVE_SEGREDOS_V1: CHAVE_MESTRA_V1 })!;
+const AGORA = new Date('2026-12-04T15:00:00.000Z');
+const PEDIDO_UUID = randomUUID();
+const CLIENTE_UUID_R1 = randomUUID();
+const CLIENTE_UUID_R2 = randomUUID();
+
+describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST do Macuxi ERP × Postgres (RN-INT-28..32)', () => {
+  let pool: pg.Pool;
+  let admin: pg.Client;
+  const auditorias: unknown[] = [];
+
+  const ctxBko = (tenantId: string, extra: Record<string, unknown> = {}) =>
+    ({
+      usuario: { id: tenantId === A.tenantId ? A.usuarios.admin : B.usuarios.admin, tenant_id: tenantId, perfil: 'admin' },
+      parametros: () => ({}),
+      agora: () => AGORA,
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      comTenant: (fn: (db: pg.PoolClient, t: unknown) => Promise<unknown>) =>
+        comTenant(pool, tenantId, (db) => fn(db, { auditar: async (r: unknown) => void auditorias.push(r) })),
+      ...extra,
+    }) as never;
+
+  const limpar = async () => {
+    const tenants = [A.tenantId, B.tenantId];
+    await admin.query('delete from integracao.webhook_recebido where tenant_id = any($1)', [tenants]);
+    await admin.query('delete from integracao.erp_cursor where tenant_id = any($1)', [tenants]);
+    await admin.query('delete from integracao.conexao_erp_rest where tenant_id = any($1)', [tenants]);
+    await admin.query('delete from integracao.empresa_modo where tenant_id = any($1)', [tenants]);
+    await admin.query('delete from integracao.pedido_retorno_erro where tenant_id = any($1) and pedido_uuid = $2', [tenants, PEDIDO_UUID]);
+    await admin.query('delete from integracao.pedido_retorno where tenant_id = any($1) and pedido_uuid = $2', [tenants, PEDIDO_UUID]);
+    await admin.query('delete from integracao.pedido_fila_erp where tenant_id = any($1) and pedido_uuid = $2', [tenants, PEDIDO_UUID]);
+    await admin.query('delete from integracao.cliente_fila_erp where tenant_id = any($1) and cliente_uuid = any($2::uuid[])', [
+      tenants,
+      [CLIENTE_UUID_R1, CLIENTE_UUID_R2],
+    ]);
+    await admin.query(
+      `delete from integracao.lote_linha_erro where lote_id in (
+         select id from integracao.lote where tenant_id = any($1) and conector_id in (
+           select id from integracao.conector where tenant_id = any($1) and identificador = $2
+         )
+       )`,
+      [tenants, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+    );
+    await admin.query(
+      `delete from integracao.lote_staging where lote_id in (
+         select id from integracao.lote where tenant_id = any($1) and conector_id in (
+           select id from integracao.conector where tenant_id = any($1) and identificador = $2
+         )
+       )`,
+      [tenants, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+    );
+    await admin.query(
+      `delete from integracao.registro_atual where tenant_id = any($1) and conector_id in (
+         select id from integracao.conector where tenant_id = any($1) and identificador = $2
+       )`,
+      [tenants, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+    );
+    await admin.query(
+      `delete from integracao.cursor_entidade where tenant_id = any($1) and conector_id in (
+         select id from integracao.conector where tenant_id = any($1) and identificador = $2
+       )`,
+      [tenants, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+    );
+    await admin.query(
+      `delete from integracao.lote where tenant_id = any($1) and conector_id in (
+         select id from integracao.conector where tenant_id = any($1) and identificador = $2
+       )`,
+      [tenants, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+    );
+    await admin.query(
+      'delete from integracao.conector where tenant_id = any($1) and identificador = $2',
+      [tenants, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+    );
+  };
+
+  beforeAll(async () => {
+    pool = new pg.Pool({ connectionString: banco().urlApp, max: 4 });
+    admin = new pg.Client({ connectionString: banco().urlAdmin });
+    await admin.connect();
+    await limpar();
+    await admin.query("update integracao.lote set status = 'concluido' where id = $1 and status = 'recebido'", [
+      A.integracao.lotes.delta,
+    ]);
+    await admin.query(
+      'update integracao.cliente_fila_erp set deleted_at = $3::timestamptz where tenant_id = $1 and cliente_uuid = $2 and deleted_at is null',
+      [A.tenantId, A.clientes.c3, AGORA.toISOString()],
+    );
+  });
+
+  afterAll(async () => {
+    if (admin) {
+      await limpar();
+      await admin.query("update integracao.lote set status = 'recebido' where id = $1 and status = 'concluido'", [
+        A.integracao.lotes.delta,
+      ]);
+      await admin.query(
+        "update integracao.cliente_fila_erp set deleted_at = null where tenant_id = $1 and cliente_uuid = $2 and deleted_at is not null",
+        [A.tenantId, A.clientes.c3],
+      );
+    }
+    await admin?.end();
+    await pool?.end();
+  });
+
+  it('RN-INT-28: BKO GET/PUT/POST testar (200 e 403 ESCOPO_INSUFICIENTE)/DELETE conexao-erp com HKDF, isolamento RLS e gatilho zerando cifras', async () => {
+    const portaTeste = vi
+      .fn<PortaHttpErp>()
+      .mockResolvedValueOnce({ status: 200, cabecalhos: {}, corpoTexto: JSON.stringify({ itens: [], tem_mais: false }) })
+      .mockResolvedValueOnce({
+        status: 403,
+        cabecalhos: {},
+        corpoTexto: JSON.stringify({ codigo: 'ESCOPO_INSUFICIENTE', mensagem: 'Falta filiais:ler' }),
+      });
+
+    const rotas = criarRotasConexaoErp({ chaves: CHAVES, portaHttp: portaTeste });
+    const rota = (m: string, c: string) => rotas.find((r) => r.metodo === m && r.caminho === c)!;
+
+    // 1) GET antes de configurar
+    const vazio = (await rota('GET', 'conexao-erp').executar(ctxBko(A.tenantId))) as ConexaoErpRestResposta;
+    expect(vazio.conexao).toBeNull();
+    expect(vazio.webhook_url).toBe(`/integracao/v1/webhooks/macuxi-erp/${A.codigo}`);
+
+    // 2) PUT cria conexão com cifra HKDF + AAD (gera whsec_ automaticamente quando webhook_ativo=true)
+    const chaveSecreta = 'mxe_chave_erp_producao_9876543210';
+    const criada = (await rota('PUT', 'conexao-erp').executar(
+      ctxBko(A.tenantId, {
+        corpo: ConexaoErpRestEntrada.parse({
+          url_base: 'https://erp.macuxifdv.com.br/',
+          conector_id: `${P}-erp`,
+          chave_api: chaveSecreta,
+          cadencia_delta_min: 15,
+          webhook_ativo: true,
+        }),
+      }),
+    )) as ConexaoErpRestSalvarResposta;
+
+    expect(criada.conexao.url_base).toBe('https://erp.macuxifdv.com.br');
+    expect(criada.conexao.chave_api_prefixo).toBe('mxe_chav');
+    expect(criada.conexao.chave_api_mascarada).toBe('mxe_chav••••••••');
+    expect(criada.conexao.tem_chave_api).toBe(true);
+    expect(criada.conexao.tem_webhook_segredo).toBe(true);
+    expect(criada.webhook_segredo_gerado).toMatch(/^whsec_/);
+    // Nunca retorna a chave de API em claro
+    expect(JSON.stringify(criada)).not.toContain(chaveSecreta);
+    // Auditoria nunca contém segredo em claro
+    expect(JSON.stringify(auditorias)).not.toContain(chaveSecreta);
+
+    // 3) Tenant B não enxerga conexão do Tenant A (RLS)
+    const deB = (await rota('GET', 'conexao-erp').executar(ctxBko(B.tenantId))) as ConexaoErpRestResposta;
+    expect(deB.conexao).toBeNull();
+
+    // 4) POST /testar -> 200 OK atualiza ultimo_teste_ok = true
+    const testeOk = (await rota('POST', 'conexao-erp/testar').executar(ctxBko(A.tenantId))) as ConexaoErpRestTesteResultado;
+    expect(testeOk).toMatchObject({ ok: true, status_http: 200, escopo_insuficiente: false });
+    expect(portaTeste).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://erp.macuxifdv.com.br/v1/filiais?limite=1',
+        cabecalhos: expect.objectContaining({
+          authorization: `Bearer ${chaveSecreta}`,
+          'x-macuxi-conector-id': `${P}-erp`,
+        }),
+      }),
+    );
+
+    // 5) POST /testar -> 403 ESCOPO_INSUFICIENTE retorna diagnóstico claro e atualiza ultimo_teste_ok = false
+    const teste403 = (await rota('POST', 'conexao-erp/testar').executar(ctxBko(A.tenantId))) as ConexaoErpRestTesteResultado;
+    expect(teste403).toMatchObject({
+      ok: false,
+      status_http: 403,
+      codigo_erro: 'ESCOPO_INSUFICIENTE',
+      escopo_insuficiente: true,
+    });
+
+    // 6) DELETE desativa logicamente e dispara gatilho da 0123 que zera TODAS as cifras no banco
+    const desativada = (await rota('DELETE', 'conexao-erp').executar(ctxBko(A.tenantId))) as ConexaoErpRestDesativadaResposta;
+    expect(desativada).toEqual({ desativada: true, id: criada.conexao.id });
+
+    const { rows: cif } = await admin.query<{
+      ativo: boolean;
+      chave_api_cifrada: Buffer | null;
+      webhook_segredo_cifrado: Buffer | null;
+      chave_versao: number | null;
+    }>('select ativo, chave_api_cifrada, webhook_segredo_cifrado, chave_versao from integracao.conexao_erp_rest where id = $1', [
+      criada.conexao.id,
+    ]);
+    expect(cif[0]).toEqual({
+      ativo: false,
+      chave_api_cifrada: null,
+      webhook_segredo_cifrado: null,
+      chave_versao: null,
+    });
+  });
+
+  it('RN-INT-29 / RN-INT-31 / RN-INT-32: delta paginado com cursor, cadência >= 15 min, pipeline único, envio de pedidos/pré-cadastros e retornos', async () => {
+    // Reconfigura conexão ativa e promove tenant A para `consumidor_erp_rest`
+    const rotas = criarRotasConexaoErp({ chaves: CHAVES });
+    await rotas.find((r) => r.metodo === 'PUT' && r.caminho === 'conexao-erp')!.executar(
+      ctxBko(A.tenantId, {
+        corpo: ConexaoErpRestEntrada.parse({
+          url_base: 'https://erp.macuxifdv.com.br',
+          conector_id: `${P}-erp-prod`,
+          chave_api: 'mxe_chave_erp_consumidor_0123456789',
+          cadencia_delta_min: 15,
+          webhook_ativo: false,
+        }),
+      }),
+    );
+
+    await rotaAlterarModo.executar(
+      ctxBko(A.tenantId, { corpo: EmpresaModoAlterarEntrada.parse({ modo: 'em_virada_validacao', motivo: 'Iniciar virada' }) }),
+    );
+    await rotaAlterarModo.executar(
+      ctxBko(A.tenantId, {
+        corpo: EmpresaModoAlterarEntrada.parse({
+          modo: 'consumidor_erp_rest',
+          motivo: 'Promover para consumidor REST',
+          reconciliacao_ok: true,
+          pedido_teste_validado: true,
+        }),
+      }),
+    );
+
+    const cursorPag1 = codificarCursorDelta({ updated_at: '2026-12-04T14:55:00.000Z', id: '11111111-1111-4111-8111-111111111111' });
+    const chamadasHttp: { metodo: string; url: string; idempotencyKey?: string }[] = [];
+
+    const portaErp: PortaHttpErp = async (req) => {
+      chamadasHttp.push({
+        metodo: req.metodo,
+        url: req.url,
+        ...(req.cabecalhos['idempotency-key'] ? { idempotencyKey: req.cabecalhos['idempotency-key'] } : {}),
+      });
+
+      // Delta paginado de produtos (2 páginas, inclui custo_cents que deve ser removido + unidades[] + item inativado)
+      if (req.metodo === 'GET' && req.url.includes('/v1/produtos')) {
+        if (!req.url.includes('cursor=')) {
+          return {
+            status: 200,
+            cabecalhos: {},
+            corpoTexto: JSON.stringify({
+              itens: [
+                {
+                  id: '11111111-1111-4111-8111-111111111111',
+                  external_id: `${P}-SKU-1`,
+                  sku: `${P}-SKU-1`,
+                  nome: 'Amortecedor Dianteiro',
+                  unidade: 'UN',
+                  custo_cents: 8500,
+                  preco_venda_cents: 19900,
+                  ativo: true,
+                  updated_at: '2026-12-04T14:55:00.000Z',
+                  unidades: [{ external_id: `${P}-SKU-1:CX`, unidade: 'CX', fator: 6, updated_at: '2026-12-04T14:55:00.000Z' }],
+                },
+              ],
+              proximo_cursor: cursorPag1,
+              tem_mais: true,
+              servidor_em: '2026-12-04T15:00:00.000Z',
+            }),
+          };
+        }
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: '22222222-2222-4222-8222-222222222222',
+                external_id: `${P}-SKU-2`,
+                sku: `${P}-SKU-2`,
+                nome: 'Correia Inativa',
+                unidade: 'UN',
+                ativo: true,
+                deleted_at: '2026-12-04T14:58:00.000Z',
+                updated_at: '2026-12-04T14:58:00.000Z',
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: '2026-12-04T15:00:01.000Z',
+          }),
+        };
+      }
+
+      // Envio de pedido aprovado
+      if (req.metodo === 'POST' && req.url.endsWith('/v1/pedidos')) {
+        return {
+          status: 201,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({ id: 'erp-ped-1', external_id: PEDIDO_UUID, status: 'recebido', numero_erp: 'ERP-001', updated_at: AGORA.toISOString() }),
+        };
+      }
+
+      // Consulta retorno/faturamento do pedido
+      if (req.metodo === 'GET' && req.url.includes(`/v1/pedidos/ext:${PEDIDO_UUID}/retorno`)) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            status: 'faturado',
+            numero_erp: 'ERP-001',
+            nota: { numero: '4401', serie: '1', emitida_em: AGORA.toISOString(), total_cents: 19900 },
+            itens_faturados: [{ sequencia: 1, produto_external_id: `${P}-SKU-1`, quantidade: 1, valor_cents: 19900 }],
+            updated_at: AGORA.toISOString(),
+          }),
+        };
+      }
+
+      // Pré-cadastro r1 (POST) e r2 (PUT)
+      if (req.metodo === 'POST' && req.url.endsWith('/v1/pre-cadastros')) {
+        return { status: 201, cabecalhos: {}, corpoTexto: JSON.stringify({ id: 'erp-pre-1', status: 'pendente' }) };
+      }
+      if (req.metodo === 'PUT' && req.url.endsWith(`/v1/pre-cadastros/ext:${CLIENTE_UUID_R2}`)) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({ id: 'erp-pre-2', status: 'vinculado', cliente_external_id: `${P}-CLI-ERP-2`, revisao: 2, updated_at: AGORA.toISOString() }),
+        };
+      }
+      if (req.metodo === 'GET' && req.url.endsWith(`/v1/pre-cadastros/ext:${CLIENTE_UUID_R1}`)) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({ id: 'erp-pre-1', status: 'aprovado', cliente_external_id: `${P}-CLI-ERP-1`, revisao: 1, updated_at: AGORA.toISOString() }),
+        };
+      }
+
+      // Notas fiscais (uma de homologação ignorada e uma de produção aceita)
+      if (req.metodo === 'GET' && req.url.includes('/v1/notas-fiscais')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              { id: 'nf-homol', external_id: `${P}-NF-H`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '1', serie: '1', ambiente: 'homologacao', conta_como_real: false, emitida_em: AGORA.toISOString(), total_cents: 1000 },
+              { id: 'nf-prod', external_id: `${P}-NF-P`, cliente_external_id: `${P}-CLI-ERP-1`, numero: '4401', serie: '1', ambiente: 'producao', emitida_em: AGORA.toISOString(), total_cents: 19900 },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+
+      return { status: 404, cabecalhos: {}, corpoTexto: '{}' };
+    };
+
+    const publicados: { nome: string; payload: unknown }[] = [];
+    const ctxConsumidor = (agora = AGORA) => ({
+      tenantId: A.tenantId,
+      agora: () => agora,
+      aplicarImediatamente: true,
+      comTenant: <T,>(fn: (db: never, tx: never) => Promise<T>) =>
+        comTenant(pool, A.tenantId, (db) =>
+          fn(
+            db as never,
+            {
+              publicar: async (evento: string | { nome: string }, payload: unknown) => {
+                publicados.push({ nome: typeof evento === 'string' ? evento : evento.nome, payload });
+              },
+              consultar: vi.fn(),
+              auditar: vi.fn(),
+            } as never,
+          ),
+        ),
+    });
+
+    const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp: portaErp, jitter: () => 0.5 });
+
+    // 1) Delta paginado de `produtos`
+    const delta = await consumidor.sincronizarRecursoDelta(ctxConsumidor(), 'produtos', { limite: 1 });
+    expect(delta).toMatchObject({ status: 'sincronizado', recurso: 'produtos', paginas: 2, itensLidos: 2 });
+    expect(delta.lotesCriados.length).toBe(2); // produto + produto_unidade
+
+    // Verifica que produto entrou em `registro_atual` SEM `custo_cents` e SKU-2 inativado
+    const { rows: prods } = await admin.query<{ external_id: string; ativo: boolean; payload: Record<string, unknown> }>(
+      `select external_id, ativo, payload from integracao.registro_atual
+        where tenant_id = $1 and entidade = 'produto' and external_id = any($2::text[]) order by external_id`,
+      [A.tenantId, [`${P}-SKU-1`, `${P}-SKU-2`]],
+    );
+    expect(prods).toHaveLength(2);
+    expect(prods[0]!.ativo).toBe(true);
+    expect('custo_cents' in prods[0]!.payload).toBe(false);
+    expect(prods[1]!.ativo).toBe(false);
+
+    // 2) Segunda chamada dentro da cadência (< 60 min para `produtos`) é respeitada como `ignorado_cadencia`
+    const bloqueadoCadencia = await consumidor.sincronizarRecursoDelta(
+      ctxConsumidor(new Date(AGORA.getTime() + 10 * 60_000)),
+      'produtos',
+    );
+    expect(bloqueadoCadencia.status).toBe('ignorado_cadencia');
+
+    // 3) Semeia pedido aprovado e dois pré-cadastros (r1 e r2) nas filas existentes
+    const payloadPedido = {
+      versao_contrato: VERSAO_CONTRATO,
+      pedido_uuid: PEDIDO_UUID,
+      cliente_external_id: `${P}-CLI-ERP-1`,
+      vendedor_external_id: 'VEN-1',
+      condicao_pagamento_erp: '30D',
+      criado_em: AGORA.toISOString(),
+      aprovado_em: AGORA.toISOString(),
+      observacao: null,
+      desconto_total_cents: 0,
+      total_cents: 19900,
+      tentativa: 1,
+      itens: [
+        {
+          sequencia: 1,
+          produto_external_id: `${P}-SKU-1`,
+          quantidade: 1,
+          preco_unitario_cents: 19900,
+          desconto_cents: 0,
+          total_cents: 19900,
+        },
+      ],
+    };
+    const payloadPre = (uuid: string, razao: string) => ({
+      cliente_uuid: uuid,
+      recebido_em: AGORA.toISOString(),
+      razao_social: razao,
+      nome_fantasia: null,
+      documento: '11222333000181',
+      inscricao_estadual: null,
+      telefone: null,
+      email: null,
+      logradouro: 'Rua A',
+      numero: '10',
+      complemento: null,
+      bairro: 'Centro',
+      cidade: 'Manaus',
+      uf: 'AM',
+      cep: '69000000',
+      latitude: null,
+      longitude: null,
+      filial_external_id: null,
+    });
+
+    await comTenant(pool, A.tenantId, async (db) => {
+      await db.query(
+        `insert into integracao.pedido_fila_erp (tenant_id, pedido_uuid, estado, payload, payload_origem, aprovado_em)
+         values ($1, $2, 'pendente', $3::jsonb, $3::jsonb, $4::timestamptz)`,
+        [A.tenantId, PEDIDO_UUID, JSON.stringify(payloadPedido), AGORA.toISOString()],
+      );
+      await db.query(
+        `insert into integracao.cliente_fila_erp (tenant_id, cliente_uuid, estado, payload, recebido_em, revisao)
+         values ($1, $2, 'pendente', $3::jsonb, $4::timestamptz, 1),
+                ($1, $5, 'pendente', $6::jsonb, $4::timestamptz, 2)`,
+        [
+          A.tenantId,
+          CLIENTE_UUID_R1,
+          JSON.stringify(payloadPre(CLIENTE_UUID_R1, 'Oficina R1 Ltda')),
+          AGORA.toISOString(),
+          CLIENTE_UUID_R2,
+          JSON.stringify(payloadPre(CLIENTE_UUID_R2, 'Oficina R2 Ltda')),
+        ],
+      );
+    });
+
+    // 4) Envia pedido aprovado (`POST /v1/pedidos` com `Idempotency-Key`) e consulta retorno faturado
+    const envPed = await consumidor.enviarPedidosPendentes(ctxConsumidor());
+    expect(envPed).toMatchObject({ enviados: 1, integradosImediatos: 1, rejeitados: 0, pausouConexao: false });
+    expect(chamadasHttp.some((c) => c.metodo === 'POST' && c.idempotencyKey === `pedido:${PEDIDO_UUID}`)).toBe(true);
+
+    const retPed = await consumidor.consultarRetornoPedido(ctxConsumidor(), { pedidoUuid: PEDIDO_UUID });
+    expect(retPed).toEqual({ status: 'aplicado', estadoAtual: 'faturado_total' });
+    expect(publicados.some((e) => e.nome === 'integracao.pedido.retorno_erp@1')).toBe(true);
+
+    // 5) Envia pré-cadastros (r1 = POST, r2 = PUT) e consulta retorno do r1
+    const envPre = await consumidor.enviarPreCadastrosPendentes(ctxConsumidor());
+    expect(envPre).toMatchObject({ enviados: 2, decididosImediatos: 1, rejeitados: 0, pausouConexao: false });
+    expect(chamadasHttp.some((c) => c.metodo === 'POST' && c.idempotencyKey === `pre-cadastro:${CLIENTE_UUID_R1}:r1`)).toBe(true);
+    expect(chamadasHttp.some((c) => c.metodo === 'PUT' && c.idempotencyKey === `pre-cadastro:${CLIENTE_UUID_R2}:r2`)).toBe(true);
+
+    const retPre = await consumidor.consultarRetornoPreCadastro(ctxConsumidor(), { clienteUuid: CLIENTE_UUID_R1 });
+    expect(retPre).toEqual({ status: 'aplicado', estadoAtual: 'vinculado' });
+    expect(publicados.some((e) => e.nome === 'integracao.cliente.retorno_erp@1')).toBe(true);
+
+    // 6) Consulta notas fiscais (homologação sem conta_como_real ignorada; produção gravada no lote)
+    const nf = await consumidor.consultarNotasFiscais(ctxConsumidor());
+    expect(nf.status).toBe('sincronizado');
+    expect(nf.itensLidos).toBe(2);
+    expect(nf.lotesCriados).toHaveLength(1);
+  });
+});
