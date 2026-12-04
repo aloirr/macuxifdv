@@ -12,6 +12,8 @@ import { BaixarConectorEmpresa, GuiaEmpresa, mensagemDaIntegracao } from './down
 import { situacaoDoConector } from '../lib/apresentacao-conectores';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
 
+import { qk } from '../lib/queries';
+
 vi.mock('@macuxi/platform-sdk/web', async (original) => ({
   ...(await original<typeof import('@macuxi/platform-sdk/web')>()), useSession: vi.fn(),
 }));
@@ -23,7 +25,16 @@ const matriz = matrizDeFabrica([manifest]);
 function tela(perfil: Perfil, { tenantId = tenant, perfis }: { tenantId?: string; perfis?: readonly PerfilDaRequisicao[] } = {}) {
   vi.mocked(useSession).mockReturnValue({ status: 'authenticated', token, user: { id, tenant_id: tenantId, perfil } });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(['integracao', escopoDaEmpresa({ id }, token), 'conectores'], []);
+  const escopo = escopoDaEmpresa({ id }, token);
+  if (escopo) {
+    qc.setQueryData(['integracao', escopo, 'conectores'], []);
+    qc.setQueryData(qk.monitor(escopo), {
+      conectores: [],
+      lotes_recentes: [],
+      reconciliacoes_pendentes: [],
+      fila_pedidos_erp: { pendentes: 0, entregues: 0, confirmados: 0, falhas: 0 },
+    });
+  }
   const resolvidos = perfis ?? [resolverPerfil(perfilDeFabrica(perfil), matriz)];
   const visao: VisaoShell<unknown> = {
     app: 'web',
@@ -45,39 +56,48 @@ function tela(perfil: Perfil, { tenantId = tenant, perfis }: { tenantId?: string
   );
 }
 
-describe('página de Integração da empresa no BKO', () => {
-  it('registra uma página distinta do monitor, usando a permissão administrativa do manifesto', () => {
+describe('página de Integração da empresa no BKO (R5 unificada)', () => {
+  it('registra empresa/integracao com acao monitor.ver (admin e analista) mantendo o monitor legado', () => {
     const paginas = moduloWeb.paginas ?? [];
-    expect(paginas.find((p) => p.caminho === 'empresa/integracao')).toMatchObject({ grupo: 'empresa', acao: 'conector.gerenciar', componente: EmpresaIntegracaoPage });
+    expect(paginas.find((p) => p.caminho === 'empresa/integracao')).toMatchObject({ grupo: 'empresa', acao: 'monitor.ver', componente: EmpresaIntegracaoPage });
     expect(paginas.find((p) => p.caminho === 'integracao')?.acao).toBe('monitor.ver');
   });
 
-  it('mostra os controles aprovados do admin na sua empresa via CampoFormulario, sem seletor e sem comandos de plataforma', () => {
+  it('mostra os controles aprovados e o monitor de cargas para o admin, sem seletor e sem comandos de plataforma', () => {
     const html = tela('admin');
-    for (const tid of ['integracao.topo', 'integracao.baixar-conector-gerar', 'integracao.identificador', 'integracao.api-identificador', 'integracao.guia', 'integracao.openapi']) {
+    for (const tid of ['integracao.topo', 'integracao.baixar-conector-gerar', 'integracao.identificador', 'integracao.api-identificador', 'integracao.guia', 'integracao.openapi', 'empresa-integracao.monitor', 'pagina-integracao-monitor-conteudo', 'empresa-integracao.acoes']) {
       expect(html).toContain(tid);
     }
     expect(html).toContain(ATRIBUTO_CAMPO_OBRIGATORIO);
     expect(html).toContain('Nenhum Conector');
+    expect(html).toContain('Monitor de cargas');
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
   });
 
-  it('respeita usePode (ADR 0073): recusa analista sem concessão e aceita analista com concessão explícita de conector.gerenciar', () => {
-    const semPermissao = tela('analista');
-    expect(semPermissao).toContain('requer acesso de administrador');
-    expect(semPermissao).not.toContain('integracao.aba');
+  it('respeita usePode (ADR 0073, R5): analista vê só o monitor; com concessão explícita de conector.gerenciar vê controles e monitor; vendedor é recusado', () => {
+    const analista = tela('analista');
+    expect(analista).toContain('empresa-integracao.monitor');
+    expect(analista).toContain('Monitor de cargas');
+    expect(analista).not.toContain('integracao.aba');
+    expect(analista).not.toContain('requer acesso à integração');
 
     const comConcessao = tela('analista', {
-      perfis: [{ codigo: 'analista-integracao', base: 'analista', permissoes: { 'conector.gerenciar': {} } }],
+      perfis: [{ codigo: 'analista-integracao', base: 'analista', permissoes: { 'conector.gerenciar': {}, 'monitor.ver': {} } }],
     });
     expect(comConcessao).toContain('integracao.aba');
-    expect(comConcessao).not.toContain('requer acesso de administrador');
+    expect(comConcessao).toContain('empresa-integracao.monitor');
+
+    const semPermissao = tela('vendedor');
+    expect(semPermissao).toContain('requer acesso à integração');
+    expect(semPermissao).not.toContain('integracao.aba');
+    expect(semPermissao).not.toContain('empresa-integracao.monitor');
   });
 
   it('recusa usuário local que diverge da empresa da sessão', () => {
     const html = tela('admin', { tenantId: id });
-    expect(html).toContain('requer acesso de administrador');
+    expect(html).toContain('requer acesso à integração');
     expect(html).not.toContain('integracao.aba');
+    expect(html).not.toContain('empresa-integracao.monitor');
   });
 
   it('unifica o selo de situação e reutiliza errorMessage e PROXY_BASE nos downloads', () => {
