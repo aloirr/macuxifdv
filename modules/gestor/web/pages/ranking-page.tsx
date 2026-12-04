@@ -28,6 +28,7 @@ function Conteudo() {
         badge={r ? <span className="text-[13px] font-medium text-ink-2">{r.inicio === r.fim ? r.inicio : `${r.inicio} a ${r.fim}`}{baseDoRanking(r) ? ` · ${BASE_APURACAO_ROTULO[baseDoRanking(r)!]}` : ''}</span> : undefined}
         actions={
           <MenuAcoes
+            variante="acoes"
             acoes={[
               {
                 id: 'csv',
