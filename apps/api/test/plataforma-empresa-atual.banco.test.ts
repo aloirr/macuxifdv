@@ -120,7 +120,7 @@ describe.skipIf(semBanco() || !banco().urlPortal)('API × Postgres: sessão ativ
         });
         expect([negado.statusCode, negado.json().codigo, negado.json().mensagem]).toEqual([
           403,
-          'EMPRESA_NAO_PERMITIDA',
+          'PERFIL_SEM_ACESSO',
           'Use a troca de empresa da sessão para alternar de empresa.',
         ]);
       }

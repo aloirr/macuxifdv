@@ -748,7 +748,7 @@ describe('super-admin redefine a senha do admin do cliente pelo portal (T-0094 f
   });
 });
 
-describe('sessão ativa e troca de empresa ativa do portal (Paridade ERP ↔ FDV)', () => {
+describe('sessão ativa e troca de empresa ativa do portal (T-0226, RN-CORE-98, Paridade ERP ↔ FDV)', () => {
   const EMPRESA_Z = { id: TENANT, codigo: 'AM0002', razao_social: 'Zebra Comércio Ltda', cnpj: null, fuso: 'America/Manaus', status: 'ativo', criada_em: '2026-11-01T00:00:00Z', modulos: [] };
   const EMPRESA_A = { id: OUTRO_TENANT, codigo: 'AM0001', razao_social: 'Águia Distribuidora', cnpj: null, fuso: 'America/Manaus', status: 'ativo', criada_em: '2026-11-01T00:00:00Z', modulos: [] };
   const EMPRESA_SUSPENSA = { id: '0a000000-0000-4000-8000-0000000000ee', codigo: 'AM0003', razao_social: 'Abaeté Suspensa', cnpj: null, fuso: 'America/Manaus', status: 'suspenso', criada_em: '2026-11-01T00:00:00Z', modulos: [] };
@@ -870,7 +870,7 @@ describe('sessão ativa e troca de empresa ativa do portal (Paridade ERP ↔ FDV
       const negado = await app.inject({ method: 'PATCH', url: ROTA_PORTAL_EMPRESA_ATUAL, headers: { 'x-teste-cli': 'com' }, payload: { tenant_id: tenantId } });
       expect([negado.statusCode, negado.json().codigo, negado.json().mensagem]).toEqual([
         403,
-        'EMPRESA_NAO_PERMITIDA',
+        'PERFIL_SEM_ACESSO',
         'Use a troca de empresa da sessão para alternar de empresa.',
       ]);
     }

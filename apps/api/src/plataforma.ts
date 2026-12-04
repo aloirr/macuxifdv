@@ -494,7 +494,7 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
     let empresa: { id: string; codigo: string; nome: string } | null = null;
     if (quem.tipo === 'super_admin') {
       const ultimaEmpresaId = (await dep.fonte.ultimaEmpresa?.(quem, dep.acesso)) ?? null;
-      empresa = escolherEmpresaInicial({ tipo: 'super_admin', empresas: itens, ultimaEmpresaId });
+      empresa = escolherEmpresaInicial({ empresas: ativasOrdenadas, ultimaEmpresaId, jaOrdenadas: true });
     } else if (quem.empresa) {
       const alvo = quem.empresa.tenant_id.toLowerCase();
       empresa = ativasOrdenadas.find((e) => e.id.toLowerCase() === alvo) ?? null;
@@ -519,7 +519,7 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
   app.patch(ROTA_PORTAL_EMPRESA_ATUAL, async (req, reply) => {
     const quem = await exigir(req);
     if (quem.tipo !== 'super_admin') {
-      throw new ErroHttp(403, 'EMPRESA_NAO_PERMITIDA', 'Use a troca de empresa da sessão para alternar de empresa.');
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Use a troca de empresa da sessão para alternar de empresa.');
     }
     const { tenant_id } = dep.validar(EscolherEmpresaPortalSchema, req.body, 'corpo') as z.output<typeof EscolherEmpresaPortalSchema>;
     const itens = await listarDoBanco(quem);
