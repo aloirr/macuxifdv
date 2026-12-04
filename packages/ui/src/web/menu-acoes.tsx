@@ -109,7 +109,9 @@ export function MenuAcoes({
   const forma = formaDoMenu(itens.length, variante);
   if (forma === 'nada') return null;
   const unica = itens[0];
-  if (forma === 'escrita' && unica && variante !== 'icone') return <AcaoEscrita acao={unica} variante={variante} nome={nome} testId={testId} />;
+  if (forma === 'escrita' && unica && variante !== 'icone' && variante !== 'acoes') {
+    return <AcaoEscrita acao={unica} variante={variante} nome={nome} testId={testId} />;
+  }
 
   const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' || e.key === 'Tab') {
