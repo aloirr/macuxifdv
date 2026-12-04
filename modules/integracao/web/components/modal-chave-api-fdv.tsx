@@ -11,8 +11,8 @@ import {
   escoposEfetivosDaCredencial,
   gerarSlugConectorFdv,
   mapearEscoposParaTopologiaHub,
+  montarPayloadEdicaoChaveFdv,
   nomeSoftwareDaCredencial,
-  validarEdicaoChaveFdv,
   validarNovaChaveFdv,
 } from '../lib/api-rest-fdv';
 import { MatrizEscoposFdv } from './matriz-escopos-fdv';
@@ -24,7 +24,7 @@ export type ModoModalChaveApiFdv = 'criar' | 'editar' | 'endpoints';
  * - Zero campo "Sentido";
  * - Nome do software obrigatório + Código identificador (slug automático na criação; somente leitura na edição);
  * - Matriz dos 17 recursos oficiais do FDV com presets da ADR 0089;
- * - Barra única de botões no rodapé.
+ * - Barra única de botões no rodapé (com "Copiar chave" em Endpoints, alinhado ao ERP Fase 4).
  */
 export function ModalChaveApiFdv({
   modo,
@@ -32,6 +32,7 @@ export function ModalChaveApiFdv({
   entidadesLivres,
   aoCriar,
   aoEditar,
+  aoCopiarChave,
   aoFechar,
   mensagemDoErro,
 }: {
@@ -53,8 +54,11 @@ export function ModalChaveApiFdv({
       nome: string;
       nome_credencial: string;
       escopos: EscopoApiRestFdv[];
+      entidades: Entidade[];
+      recebe_pedidos: boolean;
     },
   ) => Promise<ConectorResumo>;
+  aoCopiarChave?: (() => void) | null;
   aoFechar: () => void;
   mensagemDoErro: (erro: unknown) => string;
 }) {
@@ -91,18 +95,14 @@ export function ModalChaveApiFdv({
     setErroGeral(null);
 
     if (editando && conectorInicial && aoEditar) {
-      const v = validarEdicaoChaveFdv({ nome, escopos });
+      const v = montarPayloadEdicaoChaveFdv({ nome, escopos }, entidadesLivres);
       if (!v.ok) {
         setCampos(v.campos);
         return;
       }
       setEnviando(true);
       try {
-        await aoEditar(conectorInicial.id, {
-          nome: v.dados.nome,
-          nome_credencial: v.dados.nome,
-          escopos: v.dados.escopos,
-        });
+        await aoEditar(conectorInicial.id, v.dados);
       } catch (erro) {
         setErroGeral(mensagemDoErro(erro));
       } finally {
@@ -174,6 +174,17 @@ export function ModalChaveApiFdv({
               disabled={enviando}
             >
               {rotuloBotao}
+            </button>
+          )}
+          {modo === 'endpoints' && conectorInicial && aoCopiarChave && !somenteLeitura && (
+            <button
+              type="button"
+              className="mx-botao-secundario"
+              data-testid={`integracao.copiar-chave.${conectorInicial.conector_id}`}
+              disabled={enviando}
+              onClick={aoCopiarChave}
+            >
+              Copiar chave
             </button>
           )}
           <button

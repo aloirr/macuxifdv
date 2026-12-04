@@ -18,6 +18,7 @@ import {
   RECURSOS_ALINHADOS_ADR_0027,
   RECURSOS_EXCLUSIVOS_FDV,
   expandirEscopoLegadoConector,
+  mascararPrefixoSegredo,
   montarEscopoRestFdv,
   type AcaoEscopoRestFdv,
   type EscopoApiRestFdv,
@@ -39,7 +40,7 @@ import {
 /** URL base canônica da API REST própria do Macuxi FDV (ADR 0089 §2.2, sem colisão). */
 export const URL_BASE_API_REST_FDV = 'https://api.macuxifdv.com.br/integracao/v1' as const;
 /** Origem canônica da API do Macuxi FDV para compor a URL completa do receptor de webhooks. */
-export const ORIGEM_API_FDV = 'https://api.macuxifdv.com.br' as const;
+const ORIGEM_API_FDV = 'https://api.macuxifdv.com.br' as const;
 /** Caminhos públicos same-origin (proxy Next.js) para OpenAPI 3.1 e Guia PDF do FDV. */
 export const CAMINHO_OPENAPI_FDV = `${PROXY_BASE}/_publico/integracao/v1/openapi.json` as const;
 export const CAMINHO_GUIA_PDF_FDV = `${PROXY_BASE}/_publico/integracao/v1/guia.pdf` as const;
@@ -50,7 +51,7 @@ export const URL_ERP_HOMOLOGACAO = 'https://homolog-erp.macuxifdv.com.br' as con
 export const PLACEHOLDER_NOME_SOFTWARE_FDV = 'Ex.: WinThor, Protheus, Sankhya, Conector' as const;
 export const PLACEHOLDER_CODIGO_CONECTOR_FDV = 'Ex.: erp-conector-matriz' as const;
 
-export const ACOES_MATRIZ_FDV: readonly AcaoEscopoRestFdv[] = Object.freeze(['ler', 'escrever', 'lote', 'webhook']);
+const ACOES_MATRIZ_FDV: readonly AcaoEscopoRestFdv[] = Object.freeze(['ler', 'escrever', 'lote', 'webhook']);
 
 export const ROTULO_ACAO_ESCOPO_FDV: Readonly<Record<AcaoEscopoRestFdv, string>> = Object.freeze({
   ler: 'Ler',
@@ -79,7 +80,7 @@ const ROTULO_RECURSO_FDV: Readonly<Record<RecursoApiRestFdv, string>> = Object.f
   rotas: 'Rotas',
 });
 
-export type GrupoRecursoFdv = 'cadastros' | 'operacionais' | 'exclusivos_fdv';
+type GrupoRecursoFdv = 'cadastros' | 'operacionais' | 'exclusivos_fdv';
 
 export interface ItemMatrizRecursoFdv {
   readonly recurso: RecursoApiRestFdv;
@@ -136,7 +137,7 @@ export const RECURSOS_MATRIZ_EXCLUSIVOS_FDV: readonly ItemMatrizRecursoFdv[] = O
 
 export type PresetMatrizFdvId = PresetEscoposRestFdvId | 'limpar';
 
-export interface OpcaoPresetMatrizFdv {
+interface OpcaoPresetMatrizFdv {
   readonly id: PresetMatrizFdvId;
   readonly rotulo: string;
 }
@@ -248,16 +249,14 @@ export function gerarSlugConectorFdv(nome: string): string {
     .slice(0, 64);
 }
 
-/** Exibe somente o prefixo público mascarado (nunca a chave completa). */
+/** Exibe somente o prefixo público mascarado (nunca a chave completa), delegando a `mascararPrefixoSegredo`. */
 export function mascararChaveFdv(prefixo: string | null | undefined): string {
-  const limpo = prefixo?.trim() ?? '';
-  if (!limpo) return 'Sem chave ativa';
-  return `${limpo}••••••••`;
+  return mascararPrefixoSegredo(prefixo ?? '') || 'Sem chave ativa';
 }
 
-export type SituacaoChaveFdv = 'ativa' | 'em_rotacao' | 'sem_chave' | 'inativa';
+type SituacaoChaveFdv = 'ativa' | 'em_rotacao' | 'sem_chave' | 'inativa';
 
-export interface InfoSituacaoChaveFdv {
+interface InfoSituacaoChaveFdv {
   readonly codigo: SituacaoChaveFdv;
   readonly rotulo: string;
   /** Selo somente na exceção (manual §4.3 / simulação r2: chave ativa normal não leva selo). */
@@ -340,9 +339,24 @@ export function contarChavesFdvTexto(visiveis: readonly Pick<ConectorResumo, 'at
   return `${total} ${total === 1 ? 'chave' : 'chaves'} · ${ativas} ${ativas === 1 ? 'ativa' : 'ativas'}`;
 }
 
-export type ValidacaoFormularioFdv<T> =
+type ValidacaoFormularioFdv<T> =
   | { readonly ok: true; readonly dados: T }
   | { readonly ok: false; readonly campos: Record<string, string> };
+
+function validarNomeEEscoposChaveFdv(
+  entrada: { nome: string; escopos: readonly EscopoApiRestFdv[] },
+  campos: Record<string, string>,
+): { nome: string; escopos: EscopoApiRestFdv[] } {
+  const nome = entrada.nome.trim();
+  if (!nome) campos.nome = 'Informe o nome do software.';
+  else if (!NomeCredencialFdv.safeParse(nome).success) {
+    campos.nome = 'Informe um nome válido (até 120 caracteres).';
+  }
+  if (entrada.escopos.length === 0) {
+    campos.escopos = 'Selecione pelo menos uma permissão na matriz.';
+  }
+  return { nome, escopos: [...entrada.escopos] };
+}
 
 /** Valida criação de nova chave de API do FDV: Nome do software obrigatório, Código obrigatório e >= 1 escopo. */
 export function validarNovaChaveFdv(entrada: {
@@ -351,25 +365,16 @@ export function validarNovaChaveFdv(entrada: {
   escopos: readonly EscopoApiRestFdv[];
 }): ValidacaoFormularioFdv<{ nome: string; conector_id: string; escopos: EscopoApiRestFdv[] }> {
   const campos: Record<string, string> = {};
-  const nome = entrada.nome.trim();
+  const base = validarNomeEEscoposChaveFdv(entrada, campos);
   const conectorId = entrada.conector_id.trim();
-
-  if (!nome) campos.nome = 'Informe o nome do software.';
-  else if (!NomeCredencialFdv.safeParse(nome).success) {
-    campos.nome = 'Informe um nome válido (até 120 caracteres).';
-  }
 
   if (!conectorId) campos.conector_id = 'Informe o código identificador.';
   else if (!ConectorIdentificador.safeParse(conectorId).success) {
     campos.conector_id = 'Use letras, números, ponto, hífen ou sublinhado (até 100 caracteres).';
   }
 
-  if (entrada.escopos.length === 0) {
-    campos.escopos = 'Selecione pelo menos uma permissão na matriz.';
-  }
-
   if (Object.keys(campos).length > 0) return { ok: false, campos };
-  return { ok: true, dados: { nome, conector_id: conectorId, escopos: [...entrada.escopos] } };
+  return { ok: true, dados: { nome: base.nome, conector_id: conectorId, escopos: base.escopos } };
 }
 
 /** Valida edição de nome e escopos de chave de API do FDV existente. */
@@ -378,19 +383,39 @@ export function validarEdicaoChaveFdv(entrada: {
   escopos: readonly EscopoApiRestFdv[];
 }): ValidacaoFormularioFdv<{ nome: string; escopos: EscopoApiRestFdv[] }> {
   const campos: Record<string, string> = {};
-  const nome = entrada.nome.trim();
-
-  if (!nome) campos.nome = 'Informe o nome do software.';
-  else if (!NomeCredencialFdv.safeParse(nome).success) {
-    campos.nome = 'Informe um nome válido (até 120 caracteres).';
-  }
-
-  if (entrada.escopos.length === 0) {
-    campos.escopos = 'Selecione pelo menos uma permissão na matriz.';
-  }
+  const base = validarNomeEEscoposChaveFdv(entrada, campos);
 
   if (Object.keys(campos).length > 0) return { ok: false, campos };
-  return { ok: true, dados: { nome, escopos: [...entrada.escopos] } };
+  return { ok: true, dados: base };
+}
+
+/**
+ * Valida a edição da chave/endpoints e recalcula a topologia legada do Hub (`entidades` e `recebe_pedidos`)
+ * mantendo coerência 100% entre os escopos exibidos e os validados pelo Hub em `PATCH /v1/integracao/conectores/:id`.
+ */
+export function montarPayloadEdicaoChaveFdv(
+  entrada: { nome: string; escopos: readonly EscopoApiRestFdv[] },
+  entidadesLivresDisponiveis: readonly Entidade[],
+): ValidacaoFormularioFdv<{
+  nome: string;
+  nome_credencial: string;
+  escopos: EscopoApiRestFdv[];
+  entidades: Entidade[];
+  recebe_pedidos: boolean;
+}> {
+  const validado = validarEdicaoChaveFdv(entrada);
+  if (!validado.ok) return validado;
+  const topologia = mapearEscoposParaTopologiaHub(validado.dados.escopos, entidadesLivresDisponiveis);
+  return {
+    ok: true,
+    dados: {
+      nome: validado.dados.nome,
+      nome_credencial: validado.dados.nome,
+      escopos: validado.dados.escopos,
+      entidades: topologia.entidades,
+      recebe_pedidos: topologia.recebe_pedidos,
+    },
+  };
 }
 
 /** Valida configuração da conexão ao Macuxi ERP (`PUT /v1/integracao/conexao-erp`). */
@@ -475,7 +500,7 @@ export function montarUrlCompletaWebhookFdv(
   return `${base}${caminho}`;
 }
 
-export interface DiagnosticoTesteErpFormatado {
+interface DiagnosticoTesteErpFormatado {
   readonly tom: 'sucesso' | 'escopo_insuficiente' | 'erro';
   readonly titulo: string;
   readonly detalhe: string;
@@ -506,21 +531,38 @@ export function formatarResultadoTesteErp(resultado: ConexaoErpRestTesteResultad
   };
 }
 
-/** Rótulo legível do modo de integração da empresa (`integracao.empresa_modo`). */
-export function rotuloModoIntegracao(modo: ModoIntegracaoEmpresa): string {
-  switch (modo) {
-    case 'hub_proprio':
-      return 'API REST do Macuxi FDV (FDV gera a chave)';
-    case 'em_virada_validacao':
-      return 'Em virada de validação para o Macuxi ERP';
-    case 'consumidor_erp_rest':
-      return 'Conectar ao Macuxi ERP (usa chave gerada no ERP)';
-  }
-}
-
 /** Indica qual aba/modo principal do seletor de 2 opções corresponde ao estado do servidor. */
 export function modoVisualDoSeletor(modo: ModoIntegracaoEmpresa): 'api' | 'erp' {
   return modo === 'hub_proprio' ? 'api' : 'erp';
+}
+
+const OPCOES_CADENCIA_PADRAO_MIN = [15, 30, 60, 120, 240] as const;
+
+/** Monta as opções de cadência delta do `<select>`, incluindo `cadenciaAtual` se for válida e fora do conjunto padrão. */
+export function opcoesCadenciaDeltaFdv(cadenciaAtual?: number | null): number[] {
+  const lista: number[] = [...OPCOES_CADENCIA_PADRAO_MIN];
+  if (
+    typeof cadenciaAtual === 'number' &&
+    Number.isInteger(cadenciaAtual) &&
+    cadenciaAtual >= CADENCIA_DELTA_MIN_MINUTOS &&
+    cadenciaAtual <= 1440 &&
+    !lista.includes(cadenciaAtual)
+  ) {
+    lista.push(cadenciaAtual);
+    lista.sort((a, b) => a - b);
+  }
+  return lista;
+}
+
+/** Copia texto para a área de transferência do navegador; devolve `false` quando indisponível ou recusado. */
+export async function copiarTextoParaAreaTransferencia(texto: string): Promise<boolean> {
+  if (!texto) return false;
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Exemplo de cabeçalhos REST para o modal pós-criação/rotação da chave do FDV. */

@@ -81,7 +81,6 @@ export function EmpresaIntegracaoPage() {
           operacoes={operacoes}
           monitor={{ ...cliente, ativo: false, escopo }}
           fuso={s.user?.fuso ?? sessao.fuso}
-          verDetalhesTecnicos={false}
           podeCopiar
           aoCopiar={(id, senha) => copiar(operacoes, id, senha)}
           mensagemDoErro={mensagemDaIntegracao}

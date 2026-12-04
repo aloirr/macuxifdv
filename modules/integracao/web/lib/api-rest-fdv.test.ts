@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   OPCOES_PRESET_MATRIZ_FDV,
   RECURSOS_MATRIZ_CADASTROS_FDV,
@@ -7,6 +7,7 @@ import {
   alternarEscopoMatrizFdv,
   aplicarPresetEscoposFdv,
   contarChavesFdvTexto,
+  copiarTextoParaAreaTransferencia,
   escoposEfetivosDaCredencial,
   filtrarChavesFdv,
   formatarResultadoTesteErp,
@@ -14,8 +15,10 @@ import {
   mapearEscoposParaTopologiaHub,
   mascararChaveFdv,
   modoVisualDoSeletor,
+  montarPayloadEdicaoChaveFdv,
   montarUrlCompletaWebhookFdv,
   nomeSoftwareDaCredencial,
+  opcoesCadenciaDeltaFdv,
   resumirEscoposFdv,
   situacaoChaveFdv,
   validarConexaoErpRest,
@@ -97,6 +100,51 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(topo.recebe_pedidos).toBe(true);
   });
 
+  it('recalcula entidades e recebe_pedidos na edição de chave/endpoints mantendo coerência com o Hub (r2)', () => {
+    const semPedidos = montarPayloadEdicaoChaveFdv(
+      {
+        nome: '  ERP Atualizado  ',
+        escopos: ['produtos:ler', 'produtos:escrever', 'clientes:ler'],
+      },
+      ['filial', 'produto', 'produto_unidade', 'cliente'],
+    );
+    expect(semPedidos).toEqual({
+      ok: true,
+      dados: {
+        nome: 'ERP Atualizado',
+        nome_credencial: 'ERP Atualizado',
+        escopos: ['produtos:ler', 'produtos:escrever', 'clientes:ler'],
+        entidades: ['produto', 'produto_unidade', 'cliente'],
+        recebe_pedidos: false,
+      },
+    });
+
+    const comPedidos = montarPayloadEdicaoChaveFdv(
+      {
+        nome: 'ERP Pedidos',
+        escopos: ['filiais:ler', 'pedidos:ler', 'pedidos:escrever'],
+      },
+      ['filial', 'cliente'],
+    );
+    expect(comPedidos).toEqual({
+      ok: true,
+      dados: {
+        nome: 'ERP Pedidos',
+        nome_credencial: 'ERP Pedidos',
+        escopos: ['filiais:ler', 'pedidos:ler', 'pedidos:escrever'],
+        entidades: ['filial'],
+        recebe_pedidos: true,
+      },
+    });
+
+    const invalido = montarPayloadEdicaoChaveFdv({ nome: ' ', escopos: [] }, ['filial']);
+    expect(invalido.ok).toBe(false);
+    if (!invalido.ok) {
+      expect(invalido.campos.nome).toBe('Informe o nome do software.');
+      expect(invalido.campos.escopos).toContain('Selecione pelo menos uma permissão');
+    }
+  });
+
   it('exige Nome do software obrigatório na criação e edição de chave de API (sem campo Sentido)', () => {
     const semNome = validarNovaChaveFdv({
       nome: '   ',
@@ -172,6 +220,15 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     });
   });
 
+  it('inclui cadência personalizada válida nas opções do select de cadência delta (r2)', () => {
+    expect(opcoesCadenciaDeltaFdv(null)).toEqual([15, 30, 60, 120, 240]);
+    expect(opcoesCadenciaDeltaFdv(60)).toEqual([15, 30, 60, 120, 240]);
+    expect(opcoesCadenciaDeltaFdv(45)).toEqual([15, 30, 45, 60, 120, 240]);
+    expect(opcoesCadenciaDeltaFdv(360)).toEqual([15, 30, 60, 120, 240, 360]);
+    expect(opcoesCadenciaDeltaFdv(5)).toEqual([15, 30, 60, 120, 240]);
+    expect(opcoesCadenciaDeltaFdv(2000)).toEqual([15, 30, 60, 120, 240]);
+  });
+
   it('formata diagnóstico de teste do Macuxi ERP para 200 e alerta acionável para 403 ESCOPO_INSUFICIENTE', () => {
     const sucesso = formatarResultadoTesteErp({
       ok: true,
@@ -201,7 +258,7 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(escopoInsuficiente.detalhe).toContain('Macuxi FDV');
   });
 
-  it('exibe selo apenas na exceção, gera slug, filtra, mascara e compõe URL de webhook corretamente', () => {
+  it('exibe selo apenas na exceção, gera slug, filtra, mascara via SDK e compõe URL de webhook corretamente', async () => {
     // hora-fixa-ok: testa comparação determinística com anterior_valida_ate
     const agoraMs = Date.parse('2026-12-04T12:00:00.000Z');
     const chaveBase = {
@@ -232,6 +289,8 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
 
     expect(gerarSlugConectorFdv('ERP Conector Matriz — Norte')).toBe('erp-conector-matriz-norte');
     expect(mascararChaveFdv('mxf_1234')).toBe('mxf_1234••••••••');
+    expect(mascararChaveFdv('mxf_1234_segredo_completo')).toBe('mxf_1234••••••••');
+    expect(mascararChaveFdv('   ')).toBe('Sem chave ativa');
     expect(mascararChaveFdv(null)).toBe('Sem chave ativa');
     expect(resumirEscoposFdv(['produtos:ler', 'clientes:ler', 'clientes:escrever'])).toBe('2 recursos · Ler, Escrever');
     expect(montarUrlCompletaWebhookFdv('/integracao/v1/webhooks/macuxi-erp/norte-ap')).toBe(
@@ -249,5 +308,12 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(filtrarChavesFdv(itens, 'matriz', 'todos')).toHaveLength(1);
     expect(filtrarChavesFdv(itens, '', 'inativa')).toHaveLength(1);
     expect(contarChavesFdvTexto(itens)).toBe('2 chaves · 1 ativa');
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    await expect(copiarTextoParaAreaTransferencia('https://api.macuxifdv.com.br/x')).resolves.toBe(true);
+    expect(writeText).toHaveBeenCalledWith('https://api.macuxifdv.com.br/x');
+    await expect(copiarTextoParaAreaTransferencia('')).resolves.toBe(false);
+    vi.unstubAllGlobals();
   });
 });

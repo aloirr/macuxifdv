@@ -75,9 +75,17 @@ export function servicoIntegracaoDaEmpresa(transportar: Chamar, mesmaSessao: () 
     },
     atualizar,
     gerarChave,
-    async reativar(id: string, bases: Required<Pick<ConectorAtualizar, 'entidades' | 'recebe_pedidos'>>) {
-      await atualizar(id, { ...bases, ativo: true });
-      return gerarChave(id);
+    async reativar(
+      id: string,
+      entrada: Required<Pick<ConectorAtualizar, 'entidades' | 'recebe_pedidos'>> &
+        Pick<RotacionarChaveEntrada, 'escopos' | 'nome'>,
+    ) {
+      const { entidades, recebe_pedidos, escopos, nome } = entrada;
+      await atualizar(id, { entidades, recebe_pedidos, ativo: true });
+      const opcoesChave: RotacionarChaveEntrada = {};
+      if (escopos !== undefined) opcoesChave.escopos = escopos;
+      if (nome !== undefined) opcoesChave.nome = nome;
+      return gerarChave(id, Object.keys(opcoesChave).length > 0 ? opcoesChave : undefined);
     },
     async copiarChave(id: string, senha: string) {
       const body = CopiarChaveEntrada.parse({ senha });

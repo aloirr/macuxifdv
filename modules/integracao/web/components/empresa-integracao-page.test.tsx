@@ -18,11 +18,12 @@ import type { ConectorResumo, ConexaoErpRestResposta, EmpresaModoResumo } from '
 import { manifest } from '../../manifest';
 import { moduloWeb } from '../index';
 import { EmpresaIntegracaoPage } from './empresa-integracao-page';
-import { BaixarConectorEmpresa, GuiaEmpresa, mensagemDaIntegracao } from './downloads-empresa';
+import { BaixarConectorEmpresa, mensagemDaIntegracao } from './downloads-empresa';
 import { ModalChaveApiFdv } from './modal-chave-api-fdv';
 import { ModalChaveGeradaFdv } from './modal-chave-gerada-fdv';
 import { ModalConexaoErpFdv } from './modal-conexao-erp-fdv';
 import { PainelConexaoErpFdv } from './painel-conexao-erp-fdv';
+import { CAMINHO_GUIA_PDF_FDV, CAMINHO_OPENAPI_FDV } from '../lib/api-rest-fdv';
 import { situacaoDoConector } from '../lib/apresentacao-conectores';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
 import { qk } from '../lib/queries';
@@ -220,7 +221,6 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
       'integracao.endpoints.erp-conector-matriz',
       'integracao.editar.erp-conector-matriz',
       'integracao.trocar-chave.erp-conector-matriz',
-      'integracao.copiar-chave.erp-conector-matriz',
       'integracao.revogar.erp-conector-matriz',
       'integracao.reativar.bi-comercial',
       'integracao.nova-chave',
@@ -232,6 +232,12 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     ]) {
       expect(html).toContain(tid);
     }
+
+    // UX-2: footer fixo sinaliza CascaBko (`footer.fixed`) e ToastProvider (`data-barra-fixa`)
+    expect(html).toContain('class="fixed rodape-pagina-fdv"');
+    expect(html).toContain('data-barra-fixa=""');
+    // UX-3: Copiar chave fica no modal Endpoints (alinhado ao ERP Fase 4), deixando o cartão com 4 botões em 1 linha
+    expect(html).not.toContain('integracao.copiar-chave.erp-conector-matriz');
 
     expect(html).toContain('Monitor de sincronização');
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
@@ -269,7 +275,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     }
   });
 
-  it('renderiza os modais Nova chave (17 recursos, sem Sentido), Chave gerada única e Configurar conexão ERP', () => {
+  it('renderiza os modais Nova chave (17 recursos, sem Sentido), Endpoints com Copiar chave, Chave gerada (com/sem rotação) e Conexão ERP (com cadência personalizada)', () => {
     const htmlNovaChave = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="criar"
@@ -290,6 +296,20 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlNovaChave).toContain('BI somente leitura');
     expect(htmlNovaChave).not.toContain('Sentido');
 
+    const htmlEndpoints = renderToStaticMarkup(
+      <ModalChaveApiFdv
+        modo="endpoints"
+        conectorInicial={conectorAtivo}
+        entidadesLivres={['filial', 'produto', 'cliente']}
+        aoCopiarChave={() => undefined}
+        mensagemDoErro={mensagemDaIntegracao}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlEndpoints).toContain('Endpoints e permissões');
+    expect(htmlEndpoints).toContain('integracao.copiar-chave.erp-conector-matriz');
+    expect(htmlEndpoints).toContain('Copiar chave');
+
     const htmlChaveGerada = renderToStaticMarkup(
       <ModalChaveGeradaFdv
         dados={{
@@ -307,6 +327,42 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlChaveGerada).toContain('mxf_live_exemplo_unico_1234567890abcdef');
     expect(htmlChaveGerada).toContain('X-Macuxi-Conector-Id: winthor-matriz');
 
+    // Eng 4: geração inicial de segredo webhook (sem rotacaoExpiraEm) NÃO menciona janela dupla 24 h
+    const htmlWebhookInicial = renderToStaticMarkup(
+      <ModalChaveGeradaFdv
+        dados={{
+          tipo: 'webhook_segredo',
+          software: 'Macuxi ERP',
+          codigo: 'macuxi-fdv-norte',
+          chave: 'whsec_inicial_exemplo_1234567890',
+          urlWebhook: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+        }}
+        fuso="America/Manaus"
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlWebhookInicial).toContain('Ele não será exibido novamente.');
+    expect(htmlWebhookInicial).not.toContain('janela dupla');
+    expect(htmlWebhookInicial).not.toContain('24 h');
+
+    // Eng 4: rotação de segredo webhook (com rotacaoExpiraEm) exibe janela dupla 24 h e data/hora formatada no fuso
+    const htmlWebhookRotacao = renderToStaticMarkup(
+      <ModalChaveGeradaFdv
+        dados={{
+          tipo: 'webhook_segredo',
+          software: 'Macuxi ERP',
+          codigo: 'macuxi-fdv-norte',
+          chave: 'whsec_rotacionado_exemplo_1234567890',
+          urlWebhook: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+          rotacaoExpiraEm: '2026-12-05T15:30:00.000Z',
+        }}
+        fuso="America/Manaus"
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlWebhookRotacao).toContain('janela dupla');
+    expect(htmlWebhookRotacao).toContain('05/12/2026 11:30');
+
     const htmlModalErp = renderToStaticMarkup(
       <ModalConexaoErpFdv
         conexaoInicial={null}
@@ -321,6 +377,18 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlModalErp).toContain('A cada 15 min (padrão)');
     expect(htmlModalErp).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp/norte-ap');
     expect(htmlModalErp).toContain('integracao.erp-modal-copiar-webhook');
+
+    // Eng 3: cadência personalizada fora de [15, 30, 60, 120, 240] entra no <select>
+    const htmlModalErpCadenciaCustom = renderToStaticMarkup(
+      <ModalConexaoErpFdv
+        conexaoInicial={{ ...conexaoErpExemplo.conexao!, cadencia_delta_min: 45 }}
+        webhookUrlCaminho="/integracao/v1/webhooks/macuxi-erp/norte-ap"
+        mensagemDoErro={mensagemDaIntegracao}
+        aoSalvar={async () => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlModalErpCadenciaCustom).toContain('A cada 45 min');
   });
 
   it('exibe resultado 200 e alerta claro de 403 ESCOPO_INSUFICIENTE no PainelConexaoErpFdv', () => {
@@ -405,7 +473,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html).not.toContain('empresa-integracao.monitor');
   });
 
-  it('unifica o selo de situação e reutiliza errorMessage e PROXY_BASE nos downloads', () => {
+  it('unifica o selo de situação e reutiliza errorMessage e PROXY_BASE nos downloads e caminhos públicos', () => {
     expect(situacaoDoConector({ tipo: 'nuvem', ativo: true, saude: 'sem_sinal' })).toEqual({ rotulo: 'Ativo', tom: 'success' });
     expect(situacaoDoConector({ tipo: 'nuvem', ativo: false, saude: 'ok' })).toEqual({ rotulo: 'Desativado', tom: 'neutral' });
     expect(situacaoDoConector({ tipo: 'conector', ativo: true, saude: 'ok' })).toEqual({ rotulo: 'Em dia', tom: 'success' });
@@ -415,9 +483,9 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(mensagemDaIntegracao(new ApiRequestError(422, 'VALIDACAO', '{"erro":1}'))).toBe('Algo deu errado. Tente de novo.');
     expect(mensagemDaIntegracao(new ApiRequestError(409, 'topologia_conflitante', 'Base ocupada.'))).toBe('Base ocupada.');
 
-    const guia = renderToStaticMarkup(<ToastProvider><GuiaEmpresa /></ToastProvider>);
-    expect(guia).toContain('Baixar o guia (PDF)');
     expect(PROXY_BASE).toBe('/api-proxy');
+    expect(CAMINHO_OPENAPI_FDV).toBe(`${PROXY_BASE}/_publico/integracao/v1/openapi.json`);
+    expect(CAMINHO_GUIA_PDF_FDV).toBe(`${PROXY_BASE}/_publico/integracao/v1/guia.pdf`);
     const baixar = renderToStaticMarkup(<ToastProvider><BaixarConectorEmpresa baixar={async () => { throw new Error('x'); }} /></ToastProvider>);
     expect(baixar).toContain('integracao.baixar-conector-gerar');
   });

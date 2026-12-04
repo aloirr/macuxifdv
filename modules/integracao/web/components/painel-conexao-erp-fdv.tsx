@@ -9,10 +9,43 @@ import type {
   EmpresaModoResumo,
 } from '../../contracts';
 import {
+  copiarTextoParaAreaTransferencia,
   formatarInstanteFdv,
   formatarResultadoTesteErp,
   montarUrlCompletaWebhookFdv,
 } from '../lib/api-rest-fdv';
+
+function CampoUrlWebhookFdv({
+  url,
+  statusCopia,
+  aoCopiar,
+}: {
+  url: string;
+  statusCopia: string;
+  aoCopiar: () => void;
+}) {
+  return (
+    <div className="erp-c12 campo-largo-mob">
+      <dt>URL de Webhook do FDV</dt>
+      <dd className="valor-com-copia-fdv">
+        <code data-testid="integracao.erp-webhook-url">{url}</code>
+        <button
+          type="button"
+          className="link-atalho"
+          data-testid="integracao.erp-copiar-webhook"
+          onClick={aoCopiar}
+        >
+          Copiar
+        </button>
+        {statusCopia && (
+          <span className="status-copia-inline-fdv" role="status" aria-live="polite">
+            {statusCopia}
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
 
 /**
  * Painel do Modo 2 — "Conectar ao Macuxi ERP (usa chave gerada no ERP)" (T-0227 Fase 4):
@@ -47,8 +80,17 @@ export function PainelConexaoErpFdv({
   aoAlterarModo: (entrada: EmpresaModoAlterarEntrada) => Promise<void>;
 }) {
   const [statusCopiaWebhook, setStatusCopiaWebhook] = useState('');
-  const [reconciliacaoConfirmada, setReconciliacaoConfirmada] = useState(modoInfo.reconciliacao_ok);
-  const [pedidoTesteConfirmado, setPedidoTesteConfirmado] = useState(false);
+  const chaveVirada = `${modoInfo.modo}|${modoInfo.virada_iniciada_em ?? ''}|${modoInfo.reconciliacao_ok ? '1' : '0'}`;
+  const [checklistVirada, setChecklistVirada] = useState(() => ({
+    chave: chaveVirada,
+    reconciliacao: modoInfo.reconciliacao_ok,
+    pedidoTeste: false,
+  }));
+  const reconciliacaoConfirmada =
+    checklistVirada.chave === chaveVirada ? checklistVirada.reconciliacao : modoInfo.reconciliacao_ok;
+  const pedidoTesteConfirmado =
+    checklistVirada.chave === chaveVirada ? checklistVirada.pedidoTeste : false;
+
   const [confirmarDesativar, setConfirmarDesativar] = useState(false);
   const [confirmarRotacaoWebhook, setConfirmarRotacaoWebhook] = useState(false);
   const [confirmarReverterModo, setConfirmarReverterModo] = useState(false);
@@ -61,12 +103,8 @@ export function PainelConexaoErpFdv({
 
   const copiarWebhookUrl = async () => {
     if (!webhookUrlCompleta) return;
-    try {
-      await navigator.clipboard.writeText(webhookUrlCompleta);
-      setStatusCopiaWebhook('URL copiada!');
-    } catch {
-      setStatusCopiaWebhook('Selecione e copie a URL acima.');
-    }
+    const copiado = await copiarTextoParaAreaTransferencia(webhookUrlCompleta);
+    setStatusCopiaWebhook(copiado ? 'URL copiada!' : 'Selecione e copie a URL acima.');
   };
 
   return (
@@ -111,7 +149,13 @@ export function PainelConexaoErpFdv({
                 data-testid="integracao.virada-check-reconciliacao"
                 checked={reconciliacaoConfirmada}
                 disabled={agindo}
-                onChange={(ev) => setReconciliacaoConfirmada(ev.target.checked)}
+                onChange={(ev) =>
+                  setChecklistVirada({
+                    chave: chaveVirada,
+                    reconciliacao: ev.target.checked,
+                    pedidoTeste: pedidoTesteConfirmado,
+                  })
+                }
               />
               <span>Reconciliação de paridade concluída sem divergências entre o ERP e o FDV (RN-INT-33).</span>
             </label>
@@ -122,7 +166,13 @@ export function PainelConexaoErpFdv({
                 data-testid="integracao.virada-check-pedido-teste"
                 checked={pedidoTesteConfirmado}
                 disabled={agindo}
-                onChange={(ev) => setPedidoTesteConfirmado(ev.target.checked)}
+                onChange={(ev) =>
+                  setChecklistVirada({
+                    chave: chaveVirada,
+                    reconciliacao: reconciliacaoConfirmada,
+                    pedidoTeste: ev.target.checked,
+                  })
+                }
               />
               <span>Ciclo completo de pedido teste enviado ao Macuxi ERP e retorno validado (RN-INT-33).</span>
             </label>
@@ -186,25 +236,11 @@ export function PainelConexaoErpFdv({
             </p>
             {webhookUrlCompleta && (
               <dl className="ficha-erp-fdv">
-                <div className="erp-c12 campo-largo-mob">
-                  <dt>URL de Webhook do FDV</dt>
-                  <dd className="valor-com-copia-fdv">
-                    <code data-testid="integracao.erp-webhook-url">{webhookUrlCompleta}</code>
-                    <button
-                      type="button"
-                      className="link-atalho"
-                      data-testid="integracao.erp-copiar-webhook"
-                      onClick={() => void copiarWebhookUrl()}
-                    >
-                      Copiar
-                    </button>
-                    {statusCopiaWebhook && (
-                      <span className="status-copia-inline-fdv" role="status" aria-live="polite">
-                        {statusCopiaWebhook}
-                      </span>
-                    )}
-                  </dd>
-                </div>
+                <CampoUrlWebhookFdv
+                  url={webhookUrlCompleta}
+                  statusCopia={statusCopiaWebhook}
+                  aoCopiar={() => void copiarWebhookUrl()}
+                />
               </dl>
             )}
             <div className="barra-bloco-rest">
@@ -281,25 +317,11 @@ export function PainelConexaoErpFdv({
               )}
 
               {webhookUrlCompleta && (
-                <div className="erp-c12 campo-largo-mob">
-                  <dt>URL de Webhook do FDV</dt>
-                  <dd className="valor-com-copia-fdv">
-                    <code data-testid="integracao.erp-webhook-url">{webhookUrlCompleta}</code>
-                    <button
-                      type="button"
-                      className="link-atalho"
-                      data-testid="integracao.erp-copiar-webhook"
-                      onClick={() => void copiarWebhookUrl()}
-                    >
-                      Copiar
-                    </button>
-                    {statusCopiaWebhook && (
-                      <span className="status-copia-inline-fdv" role="status" aria-live="polite">
-                        {statusCopiaWebhook}
-                      </span>
-                    )}
-                  </dd>
-                </div>
+                <CampoUrlWebhookFdv
+                  url={webhookUrlCompleta}
+                  statusCopia={statusCopiaWebhook}
+                  aoCopiar={() => void copiarWebhookUrl()}
+                />
               )}
             </dl>
 

@@ -280,11 +280,6 @@
   color: var(--mx-cor-aviso-texto);
 }
 
-.selo-erro {
-  background: var(--mx-cor-erro-fundo);
-  color: var(--mx-cor-erro-texto);
-}
-
 /* Ficha interna do cartão (Modo 1: Código, Último contato, Chave, Escopos — sem Nome repetido nem Sentido) */
 .ficha-integracao-rest {
   display: grid;
@@ -359,10 +354,6 @@
 
 .ficha-erp-fdv .erp-c4 {
   grid-column: span 4;
-}
-
-.ficha-erp-fdv .erp-c6 {
-  grid-column: span 6;
 }
 
 .ficha-erp-fdv .erp-c12 {
@@ -587,7 +578,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  padding: 12px 28px max(12px, env(safe-area-inset-bottom));
+  padding: 12px 32px max(12px, env(safe-area-inset-bottom));
   background: var(--mx-cor-perola);
   border-top: 1px solid var(--mx-cor-borda-tabela);
 }
@@ -617,6 +608,10 @@
   justify-content: flex-start;
   gap: 8px;
   width: 100%;
+}
+
+.mx-rest-rodape .botao-direita {
+  margin-left: auto;
 }
 
 .formulario-rest {
@@ -708,12 +703,6 @@
   font-weight: var(--mx-peso-medio);
 }
 
-.dica-campo-rest {
-  margin: 0;
-  font-size: var(--mx-tamanho-micro);
-  color: var(--mx-cor-texto-apoio);
-}
-
 .col-rest-3 {
   grid-column: span 3;
 }
@@ -732,10 +721,6 @@
 
 .col-rest-7 {
   grid-column: span 7;
-}
-
-.col-rest-8 {
-  grid-column: span 8;
 }
 
 .col-rest-12 {
@@ -1065,8 +1050,7 @@ table.tabela-permissoes {
   }
   .ficha-erp-fdv .erp-c2,
   .ficha-erp-fdv .erp-c3,
-  .ficha-erp-fdv .erp-c4,
-  .ficha-erp-fdv .erp-c6 {
+  .ficha-erp-fdv .erp-c4 {
     grid-column: span 1;
   }
   .ficha-erp-fdv > div.campo-largo-mob {
@@ -1085,7 +1069,6 @@ table.tabela-permissoes {
     margin-left: 0;
   }
   .rodape-pagina-fdv {
-    left: 0;
     padding: 12px 16px max(12px, env(safe-area-inset-bottom));
   }
   .rodape-pagina-nota {
@@ -1103,7 +1086,6 @@ table.tabela-permissoes {
   .col-rest-5,
   .col-rest-6,
   .col-rest-7,
-  .col-rest-8,
   .col-rest-12 {
     grid-column: 1 / -1;
   }
@@ -1117,6 +1099,13 @@ table.tabela-permissoes {
   .mx-rest-rodape .mx-botao-destrutivo {
     min-height: 44px;
     flex: 1 1 100%;
+  }
+  .mx-rest-rodape .botao-direita {
+    margin-left: 0;
+  }
+  .link-atalho {
+    padding: 8px 4px;
+    min-height: 36px;
   }
   .tabela-permissoes-wrap {
     border: 0;

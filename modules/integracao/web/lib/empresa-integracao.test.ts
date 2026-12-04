@@ -69,6 +69,96 @@ describe('Integração da empresa na sessão BKO', () => {
     expect(chamar.mock.calls).toEqual([['/integracao/conectores/' + id, { method: 'PATCH', body: { ...corpo, ativo: true } }]]);
   });
 
+  it('repassa escopos e nome da credencial ao gerarChave durante a reativação para não rebaixar ao legado (r2)', async () => {
+    const conectorReativado = {
+      id,
+      conector_id: 'bi-comercial',
+      nome: 'BI Comercial',
+      tipo: 'nuvem' as const,
+      ativo: true,
+      recebe_pedidos: false,
+      aceita_cancelamento: false,
+      entidades: ['produto' as const, 'cliente' as const],
+      ips_permitidos: [],
+      versao_conector: null,
+      situacao_versao: 'sem_politica' as const,
+      ultimo_sinal_em: null,
+      saude: 'nunca_conectou' as const,
+      chave: null,
+      chave_copiavel: false,
+      criado_em: '2026-12-01T10:00:00.000Z',
+    };
+    const chaveReativada = {
+      conector_id: 'bi-comercial',
+      escopo: 'integracao.v1' as const,
+      prefixo: 'mxf_bi02',
+      chave: 'mxf_bi02_chave_sintetica_reativada_123456',
+      escopos: ['produtos:ler', 'clientes:ler'],
+      nome: 'BI Comercial',
+      criada_em: '2026-12-04T16:00:00.000Z',
+      anterior_valida_ate: null,
+    };
+    const chamar = vi
+      .fn()
+      .mockResolvedValueOnce(conectorReativado)
+      .mockResolvedValueOnce(chaveReativada);
+
+    const servico = servicoIntegracaoDaEmpresa(chamar);
+    await expect(
+      servico.reativar(id, {
+        entidades: ['produto', 'cliente'],
+        recebe_pedidos: false,
+        escopos: ['produtos:ler', 'clientes:ler'],
+        nome: 'BI Comercial',
+      }),
+    ).resolves.toEqual(chaveReativada);
+
+    expect(chamar).toHaveBeenNthCalledWith(1, '/integracao/conectores/' + id, {
+      method: 'PATCH',
+      body: { entidades: ['produto', 'cliente'], recebe_pedidos: false, ativo: true },
+    });
+    expect(chamar).toHaveBeenNthCalledWith(2, '/integracao/conectores/' + id + '/chave', {
+      method: 'POST',
+      body: { escopos: ['produtos:ler', 'clientes:ler'], nome: 'BI Comercial' },
+    });
+  });
+
+  it('envia entidades e recebe_pedidos junto com nome, nome_credencial e escopos no PATCH de edição (r2)', async () => {
+    const conectorAtualizado = {
+      id,
+      conector_id: 'erp-matriz',
+      nome: 'ERP Matriz',
+      tipo: 'conector' as const,
+      ativo: true,
+      recebe_pedidos: true,
+      aceita_cancelamento: false,
+      entidades: ['produto' as const, 'produto_unidade' as const],
+      ips_permitidos: [],
+      versao_conector: '1.2.0',
+      situacao_versao: 'em_dia' as const,
+      ultimo_sinal_em: null,
+      saude: 'ok' as const,
+      chave: null,
+      chave_copiavel: true,
+      criado_em: '2026-12-01T10:00:00.000Z',
+    };
+    const chamar = vi.fn().mockResolvedValueOnce(conectorAtualizado);
+    const servico = servicoIntegracaoDaEmpresa(chamar);
+    const payload = {
+      nome: 'ERP Matriz',
+      nome_credencial: 'ERP Matriz',
+      escopos: ['produtos:ler' as const, 'pedidos:ler' as const],
+      entidades: ['produto' as const, 'produto_unidade' as const],
+      recebe_pedidos: true,
+    };
+
+    await expect(servico.atualizar(id, payload)).resolves.toEqual(conectorAtualizado);
+    expect(chamar).toHaveBeenCalledWith('/integracao/conectores/' + id, {
+      method: 'PATCH',
+      body: payload,
+    });
+  });
+
   it('copia somente após reautenticação pela rota da sessão, com a senha no corpo', async () => {
     const resposta = { chave: 'x'.repeat(32), prefixo: 'demo' };
     const chamar = vi.fn().mockResolvedValue(resposta);

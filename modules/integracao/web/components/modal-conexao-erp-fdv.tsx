@@ -7,11 +7,11 @@ import type { ConexaoErpRestEntrada, ConexaoErpRestResumo } from '../../contract
 import {
   URL_ERP_HOMOLOGACAO,
   URL_ERP_PRODUCAO,
+  copiarTextoParaAreaTransferencia,
   montarUrlCompletaWebhookFdv,
+  opcoesCadenciaDeltaFdv,
   validarConexaoErpRest,
 } from '../lib/api-rest-fdv';
-
-const OPCOES_CADENCIA_MIN = [15, 30, 60, 120, 240] as const;
 
 /**
  * Modal "Configurar conexão com o Macuxi ERP" (960 px, `largura="janela-grande"`):
@@ -39,6 +39,7 @@ export function ModalConexaoErpFdv({
 
   const urlInicial = conexaoInicial?.url_base ?? URL_ERP_PRODUCAO;
   const ambienteInicial = urlInicial.includes('homolog') ? 'homologacao' : 'producao';
+  const opcoesCadencia = opcoesCadenciaDeltaFdv(conexaoInicial?.cadencia_delta_min);
 
   const [ambiente, setAmbiente] = useState<'producao' | 'homologacao'>(ambienteInicial);
   const [urlBase, setUrlBase] = useState(urlInicial);
@@ -63,12 +64,8 @@ export function ModalConexaoErpFdv({
 
   const copiarUrlWebhook = async () => {
     if (!webhookUrlCompleta) return;
-    try {
-      await navigator.clipboard.writeText(webhookUrlCompleta);
-      setStatusCopiaUrl('URL copiada!');
-    } catch {
-      setStatusCopiaUrl('Selecione e copie a URL abaixo.');
-    }
+    const copiado = await copiarTextoParaAreaTransferencia(webhookUrlCompleta);
+    setStatusCopiaUrl(copiado ? 'URL copiada!' : 'Selecione e copie a URL abaixo.');
   };
 
   const submeter = async (testarAposSalvar: boolean) => {
@@ -269,7 +266,7 @@ export function ModalConexaoErpFdv({
               aria-invalid={campos.cadencia_delta_min ? true : undefined}
               onChange={(ev) => setCadenciaMin(Number(ev.target.value))}
             >
-              {OPCOES_CADENCIA_MIN.map((m) => (
+              {opcoesCadencia.map((m) => (
                 <option key={m} value={String(m)}>
                   {m === 15 ? 'A cada 15 min (padrão)' : `A cada ${m} min`}
                 </option>

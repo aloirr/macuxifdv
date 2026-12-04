@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, Notice } from '@macuxi/ui/web';
-import { exemploCabecalhosFdv, resumirEscoposFdv } from '../lib/api-rest-fdv';
+import {
+  copiarTextoParaAreaTransferencia,
+  exemploCabecalhosFdv,
+  formatarInstanteFdv,
+  resumirEscoposFdv,
+} from '../lib/api-rest-fdv';
 
 export interface DadosChaveUnicaFdv {
   readonly tipo: 'chave_criada' | 'chave_rotacionada' | 'webhook_segredo';
@@ -22,9 +27,11 @@ export interface DadosChaveUnicaFdv {
  */
 export function ModalChaveGeradaFdv({
   dados,
+  fuso = 'America/Manaus',
   aoFechar,
 }: {
   dados: DadosChaveUnicaFdv;
+  fuso?: string;
   aoFechar: () => void;
 }) {
   const [copiada, setCopiada] = useState<'sim' | 'falhou' | null>(null);
@@ -42,17 +49,18 @@ export function ModalChaveGeradaFdv({
       ? 'Nova chave gerada — exibida uma única vez'
       : 'Chave gerada — exibida uma única vez';
 
+  const rotacaoFormatada = dados.rotacaoExpiraEm ? formatarInstanteFdv(dados.rotacaoExpiraEm, fuso) : null;
   const aviso = ehWebhook
-    ? 'Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla).'
+    ? dados.rotacaoExpiraEm
+      ? rotacaoFormatada && rotacaoFormatada !== '—'
+        ? `Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla até ${rotacaoFormatada}).`
+        : 'Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla).'
+      : 'Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente.'
     : 'Copie esta chave agora. Ela só é exibida uma única vez; cópias posteriores (RN-INT-23) exigem confirmação da sua senha e ficam em auditoria.';
 
   const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(dados.chave);
-      setCopiada('sim');
-    } catch {
-      setCopiada('falhou');
-    }
+    const ok = await copiarTextoParaAreaTransferencia(dados.chave);
+    setCopiada(ok ? 'sim' : 'falhou');
   };
 
   const tentarFechar = () => {

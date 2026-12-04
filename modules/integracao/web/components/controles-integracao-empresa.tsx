@@ -54,12 +54,10 @@ export interface ControlesIntegracaoEmpresaProps {
   escopo: string;
   chaveConsulta?: readonly string[];
   fuso?: string;
-  verDetalhesTecnicos: boolean;
   podeCopiar: boolean;
   aoCopiar: (id: string, senha: string) => Promise<ResultadoDaCopia>;
   mensagemDoErro: (erro: unknown) => string;
   baixarConector: ReactNode;
-  guia?: ReactNode;
   /** Seção preservada do Monitor de sincronização (R5), renderizada acima do rodapé fixo da página. */
   secaoMonitor?: ReactNode;
 }
@@ -211,18 +209,22 @@ function ConteudoIntegracaoEmpresa({
     if (agindo) return;
     setAgindo(true);
     try {
+      const escopos = escoposEfetivosDaCredencial(alvo);
+      const nome = nomeSoftwareDaCredencial(alvo);
       const livres = entidadesLivres(todos, alvo.id);
-      const topologia = mapearEscoposParaTopologiaHub(escoposEfetivosDaCredencial(alvo), livres);
+      const topologia = mapearEscoposParaTopologiaHub(escopos, livres);
       const nova = await operacoes.reativar(alvo.id, {
         entidades: topologia.entidades,
         recebe_pedidos: topologia.recebe_pedidos,
+        escopos,
+        nome,
       });
       setChaveUnica({
         tipo: 'chave_rotacionada',
-        software: nomeSoftwareDaCredencial(alvo),
+        software: nome,
         codigo: nova.conector_id,
         chave: nova.chave,
-        escopos: nova.escopos ?? escoposEfetivosDaCredencial(alvo),
+        escopos: nova.escopos ?? escopos,
       });
       invalidarTudo();
     } catch (erro) {
@@ -431,7 +433,6 @@ function ConteudoIntegracaoEmpresa({
                 const st = situacaoChaveFdv(c);
                 const nomeSoftware = nomeSoftwareDaCredencial(c);
                 const retorno = retornosCartao[c.id];
-                const podeCopiarEste = podeCopiar && c.ativo && c.chave_copiavel && Boolean(c.chave);
                 return (
                   <article
                     key={c.id}
@@ -503,17 +504,6 @@ function ConteudoIntegracaoEmpresa({
                           >
                             Trocar chave
                           </button>
-                          {podeCopiarEste && (
-                            <button
-                              type="button"
-                              className="mx-botao-secundario"
-                              data-testid={`integracao.copiar-chave.${c.conector_id}`}
-                              disabled={agindo}
-                              onClick={() => abrirCopiaChave(c)}
-                            >
-                              Copiar chave
-                            </button>
-                          )}
                           <button
                             type="button"
                             className="mx-botao-destrutivo botao-direita"
@@ -584,7 +574,13 @@ function ConteudoIntegracaoEmpresa({
       <div className="reserva-rodape-fdv" aria-hidden="true" />
 
       {/* Barra fixa no rodapé da página (Regra 12: botões da página sempre embaixo e juntos) */}
-      <footer className="rodape-pagina-fdv" role="region" aria-label="Ações da página" data-testid="integracao.rodape-pagina">
+      <footer
+        className="fixed rodape-pagina-fdv"
+        data-barra-fixa=""
+        role="region"
+        aria-label="Ações da página"
+        data-testid="integracao.rodape-pagina"
+      >
         {modoAtivoVisual === 'api' ? (
           <>
             <button
@@ -646,10 +642,21 @@ function ConteudoIntegracaoEmpresa({
       {/* Modal Nova chave / Editar / Endpoints (Modo 1) */}
       {modalChave && (
         <ModalChaveApiFdv
+          key={`${modalChave.modo}:${modalChave.alvo?.id ?? 'novo'}`}
           modo={modalChave.modo}
           conectorInicial={modalChave.alvo}
           entidadesLivres={entidadesLivres(todos, modalChave.alvo?.id)}
           mensagemDoErro={mensagemDoErro}
+          aoCopiarChave={
+            modalChave.modo === 'endpoints' &&
+            modalChave.alvo &&
+            podeCopiar &&
+            modalChave.alvo.ativo &&
+            modalChave.alvo.chave_copiavel &&
+            Boolean(modalChave.alvo.chave)
+              ? () => abrirCopiaChave(modalChave.alvo!)
+              : null
+          }
           aoCriar={async (entrada) => {
             const criado = await operacoes.criar(entrada);
             setModalChave(null);
@@ -663,7 +670,16 @@ function ConteudoIntegracaoEmpresa({
             invalidarTudo();
             return criado;
           }}
-          aoEditar={async (id, entrada: { nome: string; nome_credencial: string; escopos: EscopoApiRestFdv[] }) => {
+          aoEditar={async (
+            id,
+            entrada: {
+              nome: string;
+              nome_credencial: string;
+              escopos: EscopoApiRestFdv[];
+              entidades: Entidade[];
+              recebe_pedidos: boolean;
+            },
+          ) => {
             const atualizado = await operacoes.atualizar(id, entrada);
             setModalChave(null);
             toast('success', 'Chave atualizada.');
@@ -675,7 +691,9 @@ function ConteudoIntegracaoEmpresa({
       )}
 
       {/* Modal Chave gerada — exibida uma única vez */}
-      {chaveUnica && <ModalChaveGeradaFdv dados={chaveUnica} aoFechar={() => setChaveUnica(null)} />}
+      {chaveUnica && (
+        <ModalChaveGeradaFdv key={chaveUnica.chave} dados={chaveUnica} fuso={fuso} aoFechar={() => setChaveUnica(null)} />
+      )}
 
       {/* Modal Configurar / Editar conexão com o Macuxi ERP (Modo 2) */}
       {modalConexaoErpAberto && (
