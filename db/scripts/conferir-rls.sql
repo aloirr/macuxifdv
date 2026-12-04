@@ -63,7 +63,8 @@ sem_tenant_id (nome) as (
          ('plataforma.zerar_empresa'),
          ('plataforma.limpeza_copia'),
          ('plataforma.zerar_previa'),
-         ('plataforma.modelo_permissao')
+         ('plataforma.modelo_permissao'),
+         ('plataforma.super_admin_perfil_permissao')
 ),
 so_por_funcao (nome) as (
   values ('plataforma.super_admin'),
@@ -81,7 +82,8 @@ so_por_funcao (nome) as (
          ('plataforma.frase_carga'),
          ('plataforma.zerar_empresa'),
          ('plataforma.limpeza_copia'),
-         ('plataforma.zerar_previa')
+         ('plataforma.zerar_previa'),
+         ('plataforma.super_admin_perfil_permissao')
 ),
 sem_leitura (nome) as (
   values ('core.ponto_trajeto'),
