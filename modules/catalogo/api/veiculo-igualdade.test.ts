@@ -44,7 +44,6 @@ function api(opcoes: { semProdutoBusca?: boolean } = {}) {
       }
       if (/count\(\*\)/.test(sql)) return { rows: [{ n: semBusca ? '0' : String(LINHAS.length), ate: semBusca ? '' : '2026-10-01', cn: String(LINHAS.length), cate: '2026-10-01' }] };
       if (/select b\.nome/.test(sql)) return { rows: semBusca ? [] : LINHAS.map((l) => ({ produto_id: l.id, nome: l.nome, aplicacao: l.aplicacao || null, descricao: null })) };
-      if (/select b\.produto_id, b\.aplicacao/.test(sql)) return { rows: semBusca ? [] : LINHAS.map((l) => ({ produto_id: l.id, aplicacao: l.aplicacao || null })) };
       if (/produto_busca/.test(sql)) {
         if (semBusca) return { rows: [] };
         const filtro = Array.isArray(valores?.[0]) ? new Set(valores[0] as string[]) : null;
@@ -54,7 +53,7 @@ function api(opcoes: { semProdutoBusca?: boolean } = {}) {
           ),
         };
       }
-      if (/select distinct produto_id from/.test(sql)) return { rows: LINHAS.map((l) => ({ produto_id: l.id })) };
+      if (/union/.test(sql)) return { rows: LINHAS.map((l) => ({ produto_id: l.id })) };
       if (/from catalogo\.produto_conteudo/.test(sql)) {
         const filtro = Array.isArray(valores?.[0]) ? new Set(valores[0] as string[]) : null;
         return {

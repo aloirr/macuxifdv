@@ -159,7 +159,7 @@ describe('RN-CAT-06 e RN-CAT-22: escopo de cliente_id e fallback sem produto_bus
         }
         if (/count\(\*\)/.test(sql)) return { rows: [{ n: '0', ate: '', cn: versaoConteudo.cn, cate: versaoConteudo.cate }] };
         if (/produto_busca/.test(sql)) return { rows: [] };
-        if (/select distinct produto_id from/.test(sql)) {
+        if (/union/.test(sql)) {
           const ids = new Set<string>([...conteudos.map((c) => c.produto_id), ...vendaveis, ...(o.referencias ?? []).map((r) => r.produto_id), ...(o.atributos ?? []).map((a) => a.produto_id)]);
           return { rows: [...ids].map((produto_id) => ({ produto_id })) };
         }
