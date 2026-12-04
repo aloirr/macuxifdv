@@ -17,11 +17,11 @@ describe('BKO > Pedidos: tabela simples (R-20261116-143000, R-20261118-214740)',
     expect(COLUNAS_DA_TABELA.filter((c) => c.baixa).map((c) => c.titulo)).toEqual(['Motivo', 'Observação do pedido']);
     expect(colunasVisiveis([pedido({ status: 'received' })]).map((c) => c.id)).not.toContain('acoes');
     expect(colunasVisiveis([pedido()]).map((c) => c.id)).toContain('acoes');
-    expect(COLUNAS_DA_TABELA.find((c) => c.id === 'acoes')?.largura).toBe(52);
+    expect(COLUNAS_DA_TABELA.find((c) => c.id === 'acoes')?.largura).toBe(110);
     expect(COLUNAS_DA_TABELA.find((c) => c.id === 'valor')?.largura).toBe(112);
     expect(COLUNAS_DA_TABELA.find((c) => c.id === 'situacao')?.largura).toBeGreaterThanOrEqual(166);
     const semBaixas = (ps: Parameters<typeof colunasVisiveis>[0]) => colunasVisiveis(ps).filter((c) => !c.baixa).reduce((t, c) => t + c.largura, 0);
-    expect(semBaixas([pedido()])).toBeLessThanOrEqual(1060);
+    expect(semBaixas([pedido()])).toBeLessThanOrEqual(1120);
     expect(semBaixas([pedido({ status: 'received' })])).toBeLessThanOrEqual(1060);
   });
   it('largura menor: Código e Cliente fixos à esquerda; Ações e Situação fixos à direita', () => {

@@ -32,7 +32,7 @@ function Vazio({ texto }: { texto: string }) {
   return texto === SEM_VALOR ? <span className="text-ink-2">{SEM_VALOR}</span> : <>{texto}</>;
 }
 
-/** Menu "⋯" da linha (Aprovar, Rejeitar, Devolver ao vendedor); só no pedido aguardando aprovação. Usa o `MenuAcoes` do pacote de UI. */
+/** Menu "Ações ▾" da linha (Aprovar, Rejeitar, Devolver ao vendedor); só no pedido aguardando aprovação. Usa o `MenuAcoes` do pacote de UI. */
 function AcoesDoPendente({ pedido, onFeito }: { pedido: Order; onFeito: (tom: NoticeTone, texto: string) => void }) {
   const { aprovar, rejeitar } = useDecidir(onFeito);
   const [pedindoMotivo, setPedindoMotivo] = useState<'devolver' | 'recusar' | null>(null);
@@ -44,8 +44,9 @@ function AcoesDoPendente({ pedido, onFeito }: { pedido: Order; onFeito: (tom: No
     else setPedindoMotivo(a.decisao);
   };
   return (
-    <div className="flex items-center justify-center">
+    <div className="flex items-center justify-end">
       <MenuAcoes
+        variante="acoes"
         rotulo={`Ações do pedido ${pedido.number}`}
         testId={`pedido.acao.${pedido.number}`}
         acoes={acoes.map((a) => ({ id: a.id, rotulo: a.rotulo, desligada: ocupado, aoEscolher: () => escolher(a), testId: `pedido.acao.${pedido.number}.${a.id}` }))}
@@ -64,7 +65,7 @@ function AcoesDoPendente({ pedido, onFeito }: { pedido: Order; onFeito: (tom: No
 }
 
 /**
- * Tabela simples de Pedidos (prancha 04): até 13 colunas (Motivo e Observação só em tela larga, Ações só com ação, num botão "⋯" de 48 px), rolagem horizontal só em tela estreita com Código e Cliente fixos à
+ * Tabela simples de Pedidos (prancha 04): até 13 colunas (Motivo e Observação só em tela larga, Ações só com ação, num botão "Ações ▾"), rolagem horizontal só em tela estreita com Código e Cliente fixos à
  * esquerda e Ações e Situação fixas à direita. Nada com reticências: cliente e observação quebram a linha.
  */
 export function TabelaPedidos({ pedidos, tz, dataCurta, onAbrir, onFeito }: { pedidos: Order[]; tz: string; dataCurta: (iso: string, tz: string) => string; onAbrir: (o: Order) => void; onFeito: (tom: NoticeTone, texto: string) => void }) {
@@ -99,7 +100,7 @@ export function TabelaPedidos({ pedidos, tz, dataCurta, onAbrir, onFeito }: { pe
         <thead>
           <tr>
             {colunas.map((c) => (
-              <th key={c.id} scope="col" style={estiloDaColuna(c, colunas)} className={`border-b border-line bg-surface px-2 py-2.5 align-bottom text-[12px] leading-4 font-semibold text-ink-2 ${c.numero ? 'text-right' : 'text-left'} ${sombraDaColuna(c)}${classeBaixa(c)}`}>
+              <th key={c.id} scope="col" style={estiloDaColuna(c, colunas)} className={`border-b border-line bg-surface px-2 py-2.5 align-bottom text-[12px] leading-4 font-semibold text-ink-2 ${c.numero || c.id === 'acoes' ? 'text-right' : 'text-left'} ${sombraDaColuna(c)}${classeBaixa(c)}`}>
                 {c.titulo}
               </th>
             ))}

@@ -39,7 +39,7 @@ export const COLUNAS_DA_TABELA: readonly ColunaPedido[] = [
   { id: 'motivo', titulo: 'Motivo', largura: 116, baixa: true },
   { id: 'observacao', titulo: 'Observação do pedido', largura: 170, baixa: true },
   { id: 'situacao', titulo: 'Situação', fixa: 'direita', largura: 168 },
-  { id: 'acoes', titulo: 'Ações', fixa: 'direita', largura: 52 },
+  { id: 'acoes', titulo: 'Ações', fixa: 'direita', largura: 110 },
 ];
 
 /** A coluna Ações só existe quando algum pedido da lista tem ação (largura justa, sem faixa vazia). */
