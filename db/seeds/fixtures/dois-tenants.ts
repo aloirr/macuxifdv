@@ -2388,6 +2388,17 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
       if (tabela === 'core.cliente_foto' && (await temColuna(admin, 'cliente_foto', 'vigente'))) linhas = linhas.map((f) => ({ ...f, vigente: true }));
       // 0115 (T-0214): banco migrado só até antes da 0115 (testes de migração antiga) não tem o histórico da carteira
       if (tabela === 'core.carteira_movimento' && !(await temColuna(admin, 'carteira_movimento', 'id'))) continue;
+      // 0123 (T-0227, ADR 0089): bancos parados antes da 0123 (ex.: teste up/down da 0109) não têm as tabelas da API REST / conexão ERP
+      if (
+        (tabela === 'integracao.empresa_modo' ||
+          tabela === 'integracao.idempotencia_api' ||
+          tabela === 'integracao.conexao_erp_rest' ||
+          tabela === 'integracao.erp_cursor' ||
+          tabela === 'integracao.webhook_recebido') &&
+        !(await temTabela(admin, tabela))
+      ) {
+        continue;
+      }
       const preservar =
         tabela === 'core.usuario'
           ? comCodigoFdv ? ['senha_hash', 'codigo_fdv'] : ['senha_hash']
