@@ -1,8 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { RodapeLegal } from '@macuxi/ui/web';
-import { ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
+import { RodapeLegalDasPaginas } from './legal/rodape-legal-paginas';
 import type { NivelDaTrilha } from '@/lib/cabecalho-bko';
 import type { GrupoMenuBko } from '@/lib/menu-bko';
 import { CabecalhoBko } from './cabecalho-bko';
@@ -37,7 +36,7 @@ export function CascaBko({ fonte, children }: { fonte: FonteDaCasca; children: R
           marcaEstreita={<MarcaMenuMovel local="cabecalho" empresa={empresa} inicio={inicio} logoCliente={logoCliente} />}
         />
         {!aberta && (
-          <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 mt-16 hidden h-[calc(100vh-4rem)] w-(--menu-lateral-largura) shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
+          <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 mt-16 hidden max-h-[calc(100vh-4rem)] w-(--menu-lateral-largura) shrink-0 flex-col bg-ink px-3 pt-3.5 pb-3 text-white md:flex">
             <NavLink item={home} active={ativo === inicio} recuo={false} />
             <MenuLateral grupos={grupos} ativo={ativo} />
           </nav>
@@ -49,11 +48,11 @@ export function CascaBko({ fonte, children }: { fonte: FonteDaCasca; children: R
           </nav>
         </GavetaMenuMovel>
         {/* T-0213: com o rodapé fixo da página (`RodapeFixo` do kit), a reserva dele no fim do conteúdo é o respiro de baixo */}
-        <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer.fixed]:pb-0 mt-16 md:px-8 md:pt-6">
+        <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer.fixed]:pb-24 mt-16 md:px-8 md:pt-6">
           {children}
         </main>
       </div>
-      <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />
+      <RodapeLegalDasPaginas comBaixarApp className="relative z-40" />
     </div>
   );
 }

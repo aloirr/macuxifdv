@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB, RodapeLegal } from '@macuxi/ui/web';
+import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB } from '@macuxi/ui/web';
 
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
@@ -19,7 +19,8 @@ import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } fro
 import { MODO_PORTAL_FALSO, PORTA_DA_SESSAO_PORTAL, rastreadorDoPortal, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
 import { CAMINHO_DIAGNOSTICOS } from '@/lib/portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from '@/lib/portal-frases-carga';
-import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
+import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal } from '@/lib/portal';
+import { RodapeLegalDasPaginas } from '@/components/legal/rodape-legal-paginas';
 import {
   assinarSessaoPortal,
   CAMINHO_EMPRESAS,
@@ -108,7 +109,7 @@ export function AvisoModoFalso() {
 
 /**
  * Tela estreita (entrar, escolha a empresa). T-0204: `rodapeLegal` só no Entrar (T-0220: links de `/termos` e `/privacidade`); a moldura ocupa a altura da tela e o rodapé
- * fica no pé (`mt-auto`). Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
+ * fica no pé da moldura. Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
  * (`RESERVA_DA_BARRA_WEB`), fora do cartão.
  */
 export function MolduraEstreita({
@@ -133,7 +134,7 @@ export function MolduraEstreita({
           <div className="rounded-2xl border border-line bg-surface p-5">{children}</div>
         </div>
       </div>
-      {rodapeLegal && <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />}
+      {rodapeLegal && <RodapeLegalDasPaginas />}
     </div>
   );
 }
@@ -332,7 +333,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
           {titulo}
           {children}
         </main>
-        <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />
+        <RodapeLegalDasPaginas />
       </div>
     </GuardaPortal>
   );
