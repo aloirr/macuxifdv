@@ -172,10 +172,8 @@ describe.skipIf(semBanco())('T-0193 — filtro de veículo: aparelho × API sobr
     expect(await iguais('B', 'veiculos', { busca: 'gol' })).toMatchObject({ disponivel: false, busca: null });
     expect((await iguais('B', 'busca', { q: '', veiculo: GOL_2018, limite: 100 })).itens).toEqual([]);
   });
-  // DEFEITO (modulo-catalogo): nenhum código grava catalogo.produto_busca, que é o que a API lê (modules/catalogo/api/consultas-texto.ts,
-  // indiceDaBase e consultaBuscaProdutos); o produto que chega pelo Hub (core.produto + produto_conteudo) aparece no aparelho e não na API.
-  // Corrigido, este caso passa e vira `it`.
-  it.fails('produto do Hub sem linha em produto_busca: aparelho e API dão o mesmo resultado', async () => {
+  // Corrigido no PR #1044 (consultas-texto.ts completa via core.cadastro_resumo@1 + produto_conteudo).
+  it('produto do Hub sem linha em produto_busca: aparelho e API dão o mesmo resultado', async () => {
     const id = uuid(99);
     await api.admin.query("insert into core.produto (id, tenant_id, sku, nome, marca, categoria, unidade, ativo) values ($1, $2, 'T193-99', 'Coxim do câmbio', 'BAP', 'Linha', 'UN', true)", [id, A.tenantId]);
     await api.admin.query('insert into catalogo.produto_conteudo (tenant_id, produto_id, aplicacoes) values ($1, $2, $3)', [A.tenantId, id, 'VW Gol 2018 1.0']);
