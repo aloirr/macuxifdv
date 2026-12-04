@@ -338,6 +338,18 @@ export const superAdmin = plataforma.table('super_admin', {
   ativo: boolean('ativo').notNull().default(true),
   /** Última empresa acessada pelo super-admin no portal/BKO (0120; FK -> plataforma.tenant(id) ON DELETE SET NULL). */
   ultima_empresa_id: uuid('ultima_empresa_id'),
+  /** Perfil da plataforma (0122, P1): superadmin (Master), administrador ou consulta_equipe (Analista). */
+  perfil_plataforma: text('perfil_plataforma', { enum: ['superadmin', 'administrador', 'consulta_equipe'] }).notNull().default('superadmin'),
+  ...auditaveis(),
+});
+
+/** Matriz de permissões dos perfis da plataforma (0122, P1): 48 linhas (2 perfis editáveis × 6 assuntos × 4 verbos), só por função. */
+export const superAdminPerfilPermissao = plataforma.table('super_admin_perfil_permissao', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  perfil_plataforma: text('perfil_plataforma', { enum: ['administrador', 'consulta_equipe'] }).notNull(),
+  assunto: text('assunto', { enum: ['empresas', 'usuarios_plataforma', 'usuarios_clientes', 'integracao', 'auditoria', 'notificacoes'] }).notNull(),
+  verbo: text('verbo', { enum: ['ver', 'criar', 'editar', 'inativar'] }).notNull(),
+  permitido: boolean('permitido').notNull(),
   ...auditaveis(),
 });
 

@@ -271,14 +271,24 @@ export const FUNCOES_SA_0121 = [
 ] as const;
 
 /**
+ * As 3 sa_* da 0122 (P1, Perfis da plataforma): leitura do perfil/matriz da sessão ativa, leitura das matrizes
+ * de Administrador e Analista (só Master) e edição parcial da matriz com trava D3 (só Master). EXECUTE só ao macuxi_portal.
+ */
+export const FUNCOES_SA_0122 = [
+  'plataforma.sa_perfil_da_sessao(uuid)',
+  'plataforma.sa_perfis_ler(uuid)',
+  'plataforma.sa_perfis_editar(uuid, text, jsonb)',
+] as const;
+
+/**
  * As sa_* públicas do banco migrado até a ÚLTIMA: as até a 0080 (FUNCOES_SA_ATE_0080) + uma constante por lote da v1.0.14
  * (FUNCOES_SA_CARGA, FUNCOES_SA_LOGO, FUNCOES_SA_PLANOS), a da v1.0.17 (FUNCOES_SA_OCULTAR_MARCA), as do zerar da v1.0.31 (FUNCOES_SA_ZERAR),
- * as da 0102 (FUNCOES_SA_0102), as da 0103 (FUNCOES_SA_0103), a da 0113 (FUNCOES_SA_0113), as da 0117 (FUNCOES_SA_COMUNICADO)
- * e as da 0121 (FUNCOES_SA_0121): 56.
+ * as da 0102 (FUNCOES_SA_0102), as da 0103 (FUNCOES_SA_0103), a da 0113 (FUNCOES_SA_0113), as da 0117 (FUNCOES_SA_COMUNICADO),
+ * as da 0121 (FUNCOES_SA_0121) e as da 0122 (FUNCOES_SA_0122): 59.
  * Use esta lista nas conferências pelo catálogo do banco migrado até o fim; a FUNCOES_SA continua sendo a do banco parado na 0039,
  * 0040 ou 0041.
  */
-export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113, ...FUNCOES_SA_COMUNICADO, ...FUNCOES_SA_0121] as const;
+export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113, ...FUNCOES_SA_COMUNICADO, ...FUNCOES_SA_0121, ...FUNCOES_SA_0122] as const;
 
 /** Interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono), chamada de dentro das sa_*: assinatura da 0039. */
 export const SA_INTERNA = 'plataforma.sa_registrar_auditoria(text, uuid, uuid, uuid, uuid, text, jsonb)';

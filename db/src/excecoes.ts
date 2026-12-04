@@ -44,6 +44,8 @@ export const TABELAS_SEM_TENANT_ID = {
   'plataforma.zerar_previa': 'prévia do zerar dados da empresa, contada pelo worker, vale 1 hora (ADR 0068); só por função',
   /** Modelos de perfil (0105, ADR 0073 §2.3): cópia do SDK, igual para todos os tenants; o macuxi_app só lê as linhas vivas. */
   'plataforma.modelo_permissao': 'os 7 modelos de perfil por versão do catálogo, cópia do SDK (ADR 0073); o app só lê',
+  /** Perfis da plataforma (0122, P1): matriz dos perfis Administrador e Analista do portal; fora dos tenants, só por função sa_*. */
+  'plataforma.super_admin_perfil_permissao': 'matriz de permissões dos perfis da plataforma (0122, P1), fora dos tenants; só por função',
 } as const;
 
 /**
@@ -73,6 +75,8 @@ export const TABELAS_SO_POR_FUNCAO = [
   'plataforma.zerar_empresa',
   'plataforma.limpeza_copia',
   'plataforma.zerar_previa',
+  /** 0122 (P1): matriz de permissões dos perfis da plataforma; lida e editada só pelas sa_perfil* do portal. */
+  'plataforma.super_admin_perfil_permissao',
 ] as const;
 
 /**
