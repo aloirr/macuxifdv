@@ -1,11 +1,14 @@
 'use client';
 
 /**
- * Empresa › Licenças (simulação aprovada 01_fdv_licencas_rodape_azul_1366.png e 02_fdv_modal_usuarios_1366.png):
- * tabela limpa por módulo com selo do plano no topo, "Regular" sem selo (selo só na exceção), menu "Ações ▾"
- * para gerenciar os usuários do módulo no modal "Usuários · <módulo>", sem o painel redundante "Apps" (agora no rodapé azul).
+ * Empresa › Licenças (paridade visual v2.2 com prints 01, 02 e 05 sobre o contrato atual /core/empresa/licencas*):
+ * PageHeader com <h1>Licenças</h1> e selo do plano, tabela desktop (CLASSE_MOLDURA_TABELA) e cartões empilhados em
+ * 390 px, "Regular" sem selo (selo só na exceção), menu "Ações ▾" abrindo modal "Usuários · <módulo>" com Nome,
+ * E-mail, Perfil (rótulo amigável) e Acesso, e sem painel redundante "Apps" (movido para o rodapé azul).
+ * Obs.: controles de contratação por módulo (stepper Contratadas, No limite/Excedida, + Adicionar módulo) dependem
+ * de evolução futura de contrato/API e não fazem parte deste PR de UI.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ModuloId } from '@macuxi/platform-sdk';
 import { usePode } from '@macuxi/platform-sdk/react';
@@ -13,12 +16,15 @@ import { api, errorMessage, useSession } from '@macuxi/platform-sdk/web';
 import {
   Badge,
   Button,
+  CLASSE_MOLDURA_TABELA,
   Dialog,
   ErrorBlock,
   LoadingBlock,
   MenuAcoes,
   Notice,
+  PageHeader,
   RodapeFixo,
+  rotuloDoPerfil,
   TableScroll,
   td,
   th,
@@ -37,10 +43,40 @@ function textoUsuarios(n: number): string {
   return n === 1 ? '1 usuário' : `${n} usuários`;
 }
 
+/** Calcula os módulos efetivos de cada usuário considerando as alterações pendentes, uma única vez por render. */
+function calcularEfetivosPorUsuario(
+  estado: LicencasEstado,
+  pendentes: readonly Alteracao[],
+): Map<string, readonly ModuloId[]> {
+  const porUsuario = new Map<string, readonly ModuloId[]>();
+  const pendentesPorUsuario = new Map<string, Alteracao[]>();
+  for (const a of pendentes) {
+    const lista = pendentesPorUsuario.get(a.usuario);
+    if (lista) lista.push(a);
+    else pendentesPorUsuario.set(a.usuario, [a]);
+  }
+  const usuariosAjustados = estado.usuarios.map((u) => {
+    const trocas = pendentesPorUsuario.get(u.id);
+    if (!trocas || trocas.length === 0) return u;
+    const removidos = new Set(u.removidos);
+    for (const a of trocas) {
+      if (a.ativo) removidos.delete(a.modulo);
+      else removidos.add(a.modulo);
+    }
+    return { ...u, removidos: [...removidos] };
+  });
+  const estadoAjustado: LicencasEstado = { ...estado, usuarios: usuariosAjustados };
+  for (const u of usuariosAjustados) {
+    porUsuario.set(u.id, efetivosDoUsuario(estadoAjustado, u.id));
+  }
+  return porUsuario;
+}
+
 function ModalUsuariosModulo({
   modulo,
   estado,
-  pendentes,
+  efetivosPorUsuario,
+  pendentesDoModulo,
   gravando,
   erro,
   onAlternar,
@@ -49,7 +85,8 @@ function ModalUsuariosModulo({
 }: {
   modulo: ModuloId;
   estado: LicencasEstado;
-  pendentes: readonly Alteracao[];
+  efetivosPorUsuario: ReadonlyMap<string, readonly ModuloId[]>;
+  pendentesDoModulo: readonly Alteracao[];
   gravando: boolean;
   erro: string | null;
   onAlternar: (usuarioId: string, ativo: boolean, original: boolean) => void;
@@ -57,7 +94,6 @@ function ModalUsuariosModulo({
   onFechar: () => void;
 }) {
   const titulo = `Usuários · ${rotuloDoModulo(modulo)}`;
-  const pendentesDoModulo = pendentes.filter((a) => a.modulo === modulo);
   const usuariosElegiveis = estado.usuarios.filter((u) => (estado.perfis[u.perfil_codigo] ?? []).includes(modulo));
 
   return (
@@ -84,34 +120,27 @@ function ModalUsuariosModulo({
         {usuariosElegiveis.length === 0 ? (
           <p className="m-0 text-[14px] text-ink-2">Nenhum usuário com perfil elegível para este módulo.</p>
         ) : (
-          <TableScroll minWidth={420}>
-            <table>
+          <TableScroll minWidth={520}>
+            <table className="w-full">
               <thead>
                 <tr>
                   <th className={th}>Nome</th>
+                  <th className={th}>E-mail</th>
                   <th className={th}>Perfil</th>
                   <th className={th}>Acesso</th>
                 </tr>
               </thead>
               <tbody>
                 {usuariosElegiveis.map((u) => {
-                  const removidos = new Set(u.removidos);
-                  for (const a of pendentes) {
-                    if (a.usuario !== u.id) continue;
-                    if (a.ativo) removidos.delete(a.modulo);
-                    else removidos.add(a.modulo);
-                  }
-                  const efetivos = efetivosDoUsuario(
-                    { ...estado, usuarios: estado.usuarios.map((x) => (x.id === u.id ? { ...x, removidos: [...removidos] } : x)) },
-                    u.id,
-                  );
+                  const efetivos = efetivosPorUsuario.get(u.id) ?? [];
                   const dependeOk = (estado.dependencias[modulo] ?? []).every((d) => d === modulo || efetivos.includes(d));
                   const original = !u.removidos.includes(modulo);
                   const ativo = efetivos.includes(modulo);
                   return (
                     <tr key={u.id}>
-                      <th scope="row" className={td}>{u.nome}</th>
-                      <td className={td}>{u.perfil_codigo}</td>
+                      <th scope="row" className={`${td} text-left font-semibold`}>{u.nome}</th>
+                      <td className={`${td} break-all text-ink-2`}>{u.email || '—'}</td>
+                      <td className={td}>{rotuloDoPerfil(u.perfil_codigo)}</td>
                       <td className={td}>
                         <input
                           type="checkbox"
@@ -133,11 +162,17 @@ function ModalUsuariosModulo({
   );
 }
 
-function LicencasDaSessao({ usuario }: { usuario: string }) {
+function LicencasDaSessao({
+  usuario,
+  moduloModalInicial = null,
+}: {
+  usuario: string;
+  moduloModalInicial?: ModuloId | null;
+}) {
   const qc = useQueryClient();
   const gerir = usePode('modulo.gerir_licencas');
   const [pendentes, setPendentes] = useState<Alteracao[]>([]);
-  const [moduloModal, setModuloModal] = useState<ModuloId | null>(null);
+  const [moduloModal, setModuloModal] = useState<ModuloId | null>(moduloModalInicial);
 
   const plano = useQuery({
     queryKey: ['core', 'empresa-licencas', usuario],
@@ -151,47 +186,59 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
 
   const gravar = useMutation({
     mutationFn: async (trocas: readonly Alteracao[]) => {
-      for (const troca of trocas) {
-        await api(`/core/licencas/usuarios/${troca.usuario}/${troca.modulo}`, {
-          method: 'PUT',
-          body: { ativo: troca.ativo },
-        });
+      const concluidas: Alteracao[] = [];
+      try {
+        for (const troca of trocas) {
+          await api(`/core/licencas/usuarios/${troca.usuario}/${troca.modulo}`, {
+            method: 'PUT',
+            body: { ativo: troca.ativo },
+          });
+          concluidas.push(troca);
+        }
+        return concluidas;
+      } catch (err) {
+        if (concluidas.length > 0) {
+          setPendentes((atual) =>
+            atual.filter((a) => !concluidas.some((c) => c.usuario === a.usuario && c.modulo === a.modulo)),
+          );
+          void qc.invalidateQueries({ queryKey: ['core', 'licencas'] });
+          void qc.invalidateQueries({ queryKey: ['core', 'empresa-licencas', usuario] });
+        }
+        throw err;
       }
     },
-    onSuccess: async () => {
-      setPendentes([]);
+    onSuccess: async (concluidas) => {
+      setPendentes((atual) =>
+        atual.filter((a) => !concluidas.some((c) => c.usuario === a.usuario && c.modulo === a.modulo)),
+      );
       await qc.invalidateQueries({ queryKey: ['core', 'licencas'] });
       await qc.invalidateQueries({ queryKey: ['core', 'empresa-licencas', usuario] });
     },
   });
 
+  const estado = usuariosQ.data;
+  const efetivosPorUsuario = useMemo(
+    () => (estado ? calcularEfetivosPorUsuario(estado, pendentes) : new Map<string, readonly ModuloId[]>()),
+    [estado, pendentes],
+  );
+  const contagemPorModulo = useMemo(() => {
+    const mapa = new Map<ModuloId, number>();
+    if (!estado) return mapa;
+    for (const efetivos of efetivosPorUsuario.values()) {
+      for (const m of efetivos) {
+        mapa.set(m, (mapa.get(m) ?? 0) + 1);
+      }
+    }
+    return mapa;
+  }, [estado, efetivosPorUsuario]);
+
   if (plano.isError) return <ErrorBlock message={errorMessage(plano.error)} onRetry={() => void plano.refetch()} />;
   if (!plano.data) return <LoadingBlock label="Carregando as licenças…" />;
 
   const p = plano.data;
-  const estado = usuariosQ.data;
   const modulosDaTabela: readonly ModuloId[] = estado
     ? linhasListaveisDoNivel(estado, 'tenant').map((l) => l.modulo)
     : p.modulos;
-
-  const contarUsuariosModulo = (m: ModuloId): number | null => {
-    if (!estado) return null;
-    let n = 0;
-    for (const u of estado.usuarios) {
-      const removidos = new Set(u.removidos);
-      for (const a of pendentes) {
-        if (a.usuario !== u.id) continue;
-        if (a.ativo) removidos.delete(a.modulo);
-        else removidos.add(a.modulo);
-      }
-      const efetivos = efetivosDoUsuario(
-        { ...estado, usuarios: estado.usuarios.map((x) => (x.id === u.id ? { ...x, removidos: [...removidos] } : x)) },
-        u.id,
-      );
-      if (efetivos.includes(m)) n += 1;
-    }
-    return n;
-  };
 
   const alternar = (usuarioId: string, modulo: ModuloId, ativo: boolean, original: boolean) => {
     setPendentes((atual) => {
@@ -200,25 +247,76 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
     });
   };
 
+  const abrirModal = (m: ModuloId) => {
+    gravar.reset();
+    setModuloModal(m);
+  };
+  const fecharModal = () => {
+    gravar.reset();
+    setModuloModal(null);
+  };
+  const cancelarPendentes = () => {
+    gravar.reset();
+    setPendentes([]);
+  };
+
+  const pendentesDoModal = moduloModal ? pendentes.filter((a) => a.modulo === moduloModal) : [];
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {p.plano && <Badge tone="neutral">{`Plano ${p.plano}`}</Badge>}
-          {p.em_uso !== null && (
-            <span className="text-[13px] text-ink-2 tabular-nums">
-              {`Licenças em uso: ${p.em_uso}${p.contratadas === null ? ' (sem limite)' : ` de ${p.contratadas}`}`}
-            </span>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title="Licenças"
+        badge={p.plano ? <Badge tone="neutral">{`Plano ${p.plano}`}</Badge> : undefined}
+        subtitle={
+          p.em_uso !== null
+            ? `Licenças em uso: ${p.em_uso}${p.contratadas === null ? ' (sem limite)' : ` de ${p.contratadas}`}`
+            : undefined
+        }
+      />
 
-      {gravar.isError && <Notice tone="danger">{errorMessage(gravar.error)}</Notice>}
+      {!moduloModal && gravar.isError && <Notice tone="danger">{errorMessage(gravar.error)}</Notice>}
       {gerir && usuariosQ.isError && (
         <ErrorBlock message={errorMessage(usuariosQ.error)} onRetry={() => void usuariosQ.refetch()} />
       )}
 
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      {/* Celular (<640 px): cartões empilhados em largura cheia sem scroll horizontal (print 05) */}
+      <div className="flex flex-col gap-3 sm:hidden">
+        {modulosDaTabela.map((m) => {
+          const ativoNoTenant = estado ? Boolean(estado.tenant[m]) : p.modulos.includes(m);
+          const qtd = estado ? (contagemPorModulo.get(m) ?? 0) : null;
+          return (
+            <div key={m} className={`${CLASSE_MOLDURA_TABELA} flex flex-col gap-2 p-3.5`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-ink">{rotuloDoModulo(m)}</div>
+                  <div className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
+                    {gerir && qtd !== null ? `${textoUsuarios(qtd)} · ` : ''}
+                    {ativoNoTenant ? 'Regular' : <Badge tone="neutral">Inativa</Badge>}
+                  </div>
+                </div>
+                {gerir && estado && ativoNoTenant && (
+                  <MenuAcoes
+                    variante="acoes"
+                    rotulo={`Ações de ${rotuloDoModulo(m)}`}
+                    testId={`empresa-licencas.acoes-mobile.${m}`}
+                    acoes={[
+                      {
+                        id: 'usuarios',
+                        rotulo: 'Ver usuários',
+                        aoEscolher: () => abrirModal(m),
+                        testId: `empresa-licencas.usuarios-mobile.${m}`,
+                      },
+                    ]}
+                  />
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop (>=640 px): tabela limpa por módulo com moldura oficial (print 01) */}
+      <div className={`${CLASSE_MOLDURA_TABELA} hidden sm:block`}>
         <TableScroll minWidth={520}>
           <table className="w-full">
             <thead>
@@ -232,12 +330,12 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
             <tbody>
               {modulosDaTabela.map((m) => {
                 const ativoNoTenant = estado ? Boolean(estado.tenant[m]) : p.modulos.includes(m);
-                const qtd = contarUsuariosModulo(m);
+                const qtd = estado ? (contagemPorModulo.get(m) ?? 0) : null;
                 return (
                   <tr key={m}>
-                    <th scope="row" className={td}>{rotuloDoModulo(m)}</th>
+                    <th scope="row" className={`${td} text-left font-semibold`}>{rotuloDoModulo(m)}</th>
                     {gerir && (
-                      <td className={td}>
+                      <td className={`${td} tabular-nums`}>
                         {qtd === null ? '—' : textoUsuarios(qtd)}
                       </td>
                     )}
@@ -259,7 +357,7 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
                               {
                                 id: 'usuarios',
                                 rotulo: 'Ver usuários',
-                                aoEscolher: () => setModuloModal(m),
+                                aoEscolher: () => abrirModal(m),
                                 testId: `empresa-licencas.usuarios.${m}`,
                               },
                             ]}
@@ -279,12 +377,13 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
         <ModalUsuariosModulo
           modulo={moduloModal}
           estado={estado}
-          pendentes={pendentes}
+          efetivosPorUsuario={efetivosPorUsuario}
+          pendentesDoModulo={pendentesDoModal}
           gravando={gravar.isPending}
           erro={gravar.isError ? errorMessage(gravar.error) : null}
           onAlternar={(uId, ativo, original) => alternar(uId, moduloModal, ativo, original)}
-          onSalvar={() => gravar.mutate([...pendentes])}
-          onFechar={() => setModuloModal(null)}
+          onSalvar={() => gravar.mutate([...pendentesDoModal])}
+          onFechar={fecharModal}
         />
       )}
 
@@ -300,7 +399,7 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
           <Button variant="primary" onClick={() => gravar.mutate([...pendentes])} disabled={gravar.isPending}>
             {gravar.isPending ? 'Salvando…' : 'Salvar'}
           </Button>
-          <Button onClick={() => setPendentes([])} disabled={gravar.isPending}>
+          <Button onClick={cancelarPendentes} disabled={gravar.isPending}>
             Cancelar
           </Button>
         </RodapeFixo>
@@ -309,8 +408,10 @@ function LicencasDaSessao({ usuario }: { usuario: string }) {
   );
 }
 
-export function EmpresaLicencasPage() {
+export function EmpresaLicencasPage({ moduloModalInicial = null }: { moduloModalInicial?: ModuloId | null } = {}) {
   const { user } = useSession<{ id: string }>();
   const pode = usePode('acesso.portal');
-  return user && pode ? <LicencasDaSessao key={user.id} usuario={user.id} /> : null;
+  return user && pode ? (
+    <LicencasDaSessao key={user.id} usuario={user.id} moduloModalInicial={moduloModalInicial} />
+  ) : null;
 }

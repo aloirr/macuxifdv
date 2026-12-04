@@ -132,7 +132,7 @@ function ListaDePerfis() {
               <th className={th}>Perfil</th>
               <th className={th}>Cargo</th>
               <th className={thNum}>Usuários</th>
-              <th className={`${th} w-[56px]`}>
+              <th className={th}>
                 <span className="sr-only">Ações</span>
               </th>
             </tr>

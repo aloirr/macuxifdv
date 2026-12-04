@@ -51,12 +51,12 @@ const rotulos = {
 const campos = GravarDadosCadastraisEmpresaSchema.keyof().options;
 const COLUNAS_CAMPO: Readonly<Record<CampoEmpresa, string>> = {
   razao_social: 'sm:col-span-12',
-  logradouro: 'sm:col-span-8',
+  logradouro: 'sm:col-span-7',
   numero: 'sm:col-span-2',
+  complemento: 'sm:col-span-3',
+  bairro: 'sm:col-span-5',
+  municipio: 'sm:col-span-5',
   uf: 'sm:col-span-2',
-  complemento: 'sm:col-span-4',
-  bairro: 'sm:col-span-4',
-  municipio: 'sm:col-span-4',
   cep: 'sm:col-span-3',
   telefone: 'sm:col-span-3',
   email: 'sm:col-span-4',
@@ -228,9 +228,9 @@ function DadosDaSessao({ usuario, editarInicial = false }: { usuario: string; ed
       <Panel title="Dados da empresa">
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-12">
           {linhas.map(([rotulo, valor, col]) => (
-            <div key={rotulo} className={col}>
+            <div key={rotulo} className={cx('min-w-0', col)}>
               <dt className="text-ink-2">{rotulo}</dt>
-              <dd className={rotulo === 'Código' ? 'font-mono' : 'tabular-nums'}>{valor || '—'}</dd>
+              <dd className={rotulo === 'Código' ? 'font-mono break-words' : 'tabular-nums break-words'}>{valor || '—'}</dd>
             </div>
           ))}
         </dl>
