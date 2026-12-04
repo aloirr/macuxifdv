@@ -111,6 +111,7 @@ export function MedidasPanel({ onAviso }: { onAviso: (texto: string) => void }) 
                   <td className={td}>{m.em_uso === 0 ? <span className="text-ink-2">sem uso</span> : `${m.em_uso} em uso`}</td>
                   <td className={td}>
                     <MenuAcoes
+                      variante="acoes"
                       rotulo={`Ações da medida ${m.sigla}`}
                       testId={`medidas.acoes.${m.sigla}`}
                       acoes={[

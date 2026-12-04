@@ -73,17 +73,19 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo)).toContain('src="blob:logo-a"');
   });
 
-  it('ver o plano e a página oficial de apps não concede a gestão de módulos; sem pendência não reserva barra fixa', () => {
+  it('ver o plano não concede a gestão de módulos; sem painel Apps redundante e sem barra fixa sem pendência', () => {
     const resumo = renderizar(<EmpresaLicencasPage />, ['acesso.portal'], qc);
     expect(resumo).toContain('Plano Exemplo');
     expect(resumo).toContain('7 de 10');
-    expect(resumo).toContain('href="/apps"');
-    expect(resumo).not.toContain('Pessoa autorizada');
+    expect(resumo).toContain('Regular');
+    expect(resumo).not.toContain('href="/apps"');
+    expect(resumo).not.toContain('empresa-licencas.acoes.vendedor');
     expect(resumo).not.toContain('pb-[72px]');
     expect(resumo).not.toContain('data-testid="empresa-licencas.rodape"');
     const gestao = renderizar(<EmpresaLicencasPage />, ['acesso.portal', 'modulo.gerir_licencas'], qc);
-    expect(gestao).toContain('Pessoa autorizada');
-    expect(gestao).toContain('type="checkbox"');
+    expect(gestao).toContain('1 usuário');
+    expect(gestao).toContain('empresa-licencas.acoes.vendedor');
+    expect(gestao).toContain('Ações');
     expect(gestao).not.toContain('pb-[72px]');
     expect(gestao).not.toContain('data-testid="empresa-licencas.rodape"');
   });

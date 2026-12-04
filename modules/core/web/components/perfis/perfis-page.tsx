@@ -160,6 +160,7 @@ function ListaDePerfis() {
                 </td>
                 <td className={`${td} text-right`}>
                   <MenuAcoes
+                    variante="acoes"
                     rotulo={`Ações de ${p.nome}`}
                     testId={`perfis.menu.${p.codigo}`}
                     acoes={[

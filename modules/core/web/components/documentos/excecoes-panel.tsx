@@ -99,6 +99,7 @@ export function DocumentosExcecoesPanel() {
                 <td className={`${td} truncate`}>{quemVeDaExcecao(colunas, x.perfis)}</td>
                 <td className={`${td} text-center`}>
                   <MenuAcoes
+                    variante="acoes"
                     rotulo={`Ações de ${x.documento_nome}`}
                     acoes={[
                       { id: 'editar', rotulo: 'Mudar quem vê', aoEscolher: () => setRascunho({ documento_id: x.documento_id, titulo: `${x.documento_nome} · ${x.cliente_nome}`, quemVe: perfisQueVeem(colunas, x.perfis), nova: false }) },
