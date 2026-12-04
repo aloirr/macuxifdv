@@ -65,7 +65,7 @@ export function FormasPagamentoPage() {
 
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="formas-pagamento.tela">
-      <PageHeader title="Formas de pagamento e prazos" actions={<MenuAcoes acoes={acoesDaPagina} />} />
+      <PageHeader title="Formas de pagamento e prazos" actions={<MenuAcoes variante="acoes" acoes={acoesDaPagina} />} />
 
       <FilterBar>
         <CampoBusca rotulo="Buscar prazo ou forma" value={busca} maxLength={60} onChange={(e) => setBusca(e.target.value)} data-testid="formas-pagamento.filtro-busca" />

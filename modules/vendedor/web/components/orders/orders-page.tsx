@@ -24,7 +24,7 @@ function dataCurta(iso: string, tz: string): string {
 /**
  * Pedidos no BKO (RF-VEN-04/09, T-0029 §8; tabela simples R-20261118-214740, prancha 04): título com a contagem do
  * filtro inteiro (vem da API), busca com lupa, filtros na URL e uma tabela só: o pedido aguardando aprovação fica
- * na lista, com o botão "⋯" de Ações na linha (sem quadro à parte). Atualiza ao abrir, ao focar a janela e depois
+ * na lista, com o botão "Ações ▾" na linha (sem quadro à parte). Atualiza ao abrir, ao focar a janela e depois
  * de decidir (RN-CORE-23, sem consulta periódica própria). A proteção real é na API (escopo, perfil, alçada).
  */
 export function OrdersPage() {
@@ -76,7 +76,7 @@ export function OrdersPage() {
     <>
       <PageHeader
         title={titulo}
-        actions={<MenuAcoes acoes={acoesDaPagina} rotulo="Mais ações" testId="pedidos.mais-acoes" />}
+        actions={<MenuAcoes variante="acoes" acoes={acoesDaPagina} rotulo="Mais ações" testId="pedidos.mais-acoes" />}
       />
 
       <CardsPedidosErp />
