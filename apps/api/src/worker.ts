@@ -29,6 +29,9 @@
  * `MACUXI_TRABALHOS_TMP` (pasta dos temporários do ZIP; padrão o temporário do sistema; precisa de ~600 MB livres por lote).
  * T-0200 (`expurgo-arquivos.ts`): remove da guarda os bytes dos arquivos descartados (a 4ª foto do item, RN-CORE-81), a cada
  * `MACUXI_EXPURGO_ARQUIVOS_MS` (padrão 600000; 0 desliga). Liga só com `plataforma.arquivos_descartados` (0110) no banco.
+ * T-0227 (ADR 0089; `consumidor-erp-agendador.ts`): laço periódico do consumidor REST do Macuxi ERP (webhooks recebidos,
+ * deltas na ordem canônica `ORDEM_DELTA_RECURSOS_ERP` e filas de saída). Variável: `MACUXI_CONSUMIDOR_ERP_INTERVALO_MS`
+ * (padrão 30000; 0 desliga). Fica inativo sem `MACUXI_CHAVE_SEGREDOS_V*` ou sem a migração 0123 no banco.
  */
 import { lerConfigApp, urlApp, urlWorker } from '@macuxi/db';
 import pg from 'pg';
@@ -37,6 +40,7 @@ import { criarAgendador } from './agendador';
 import type { ArmazenamentoArquivos } from './arquivos';
 import { lerArmazenamentoDoAmbiente } from './armazenamento-s3';
 import { CAMINHOS_REDIGIDOS_LOG, diagnosticosLigados, lerConfigSyncPacotes, syncPacotesLigados, urlPortalDiagnosticos } from './config';
+import { criarAgendadorConsumidorErp, lerIntervaloConsumidorErpMs, SQL_EXISTE_CONSUMIDOR_ERP } from './consumidor-erp-agendador';
 import { criarWorkerDiagnosticos, SQL_EXISTE_0058 } from './diagnosticos-worker';
 import { criarBancoApp } from './banco';
 import { criarDespachante, LOTE_PADRAO, MAX_TENTATIVAS_PADRAO, verificarPapelWorker } from './despachante';
@@ -93,6 +97,7 @@ async function principal(): Promise<void> {
   const timerMetricas = intervaloMetricas > 0 ? setInterval(() => void registrarMetricas(), intervaloMetricas) : undefined;
   timerMetricas?.unref();
   const agendamento = await iniciarAgendador();
+  const consumidorErp = await iniciarConsumidorErp();
   const envioEmail = iniciarEmail();
   const diagnosticos = await iniciarDiagnosticos();
   const pacotesSync = await iniciarPacotesSync();
@@ -106,6 +111,7 @@ async function principal(): Promise<void> {
     await zerar.parar();
     if (timerMetricas) clearInterval(timerMetricas);
     await trabalhos?.parar();
+    await consumidorErp?.parar();
     await agendamento?.parar();
     await envioEmail?.parar();
     await diagnosticos?.parar();
@@ -253,6 +259,41 @@ async function iniciarAgendador(): Promise<{ parar(): Promise<void> } | undefine
     return undefined;
   }
   log.info({ tarefas: agendador.tarefas() }, 'agendador no ar');
+  return agendador.iniciar();
+}
+
+/**
+ * T-0227 (ADR 0089): liga o laço periódico do consumidor REST do Macuxi ERP. Fica inativo se `MACUXI_CONSUMIDOR_ERP_INTERVALO_MS=0`,
+ * se `MACUXI_CHAVE_SEGREDOS_V*` estiver ausente/inválida ou se a migração 0123 ainda não tiver sido aplicada.
+ */
+async function iniciarConsumidorErp(): Promise<{ parar(): Promise<void> } | undefined> {
+  const intervaloMs = lerIntervaloConsumidorErpMs(process.env);
+  if (intervaloMs === 0) {
+    log.info({ tipo: 'consumidor_erp' }, 'consumidor REST do Macuxi ERP desligado por MACUXI_CONSUMIDOR_ERP_INTERVALO_MS=0');
+    return undefined;
+  }
+  const agendador = criarAgendadorConsumidorErp({
+    app,
+    modulos: MODULOS_API,
+    tenantsAtivos: async () => (await poolWorker.query<{ id: string }>('select id from plataforma.tenants_ativos()')).rows.map((r) => r.id),
+    envSegredos: () => process.env,
+    intervaloMs,
+    log: {
+      info: (o, msg) => log.info(o, msg),
+      warn: (o, msg) => log.warn(o, msg),
+      error: (o, msg) => log.error(o, msg),
+    },
+  });
+  if (!agendador.ativo()) {
+    log.info({ tipo: 'consumidor_erp' }, 'consumidor REST do Macuxi ERP inativo: MACUXI_CHAVE_SEGREDOS_V* não definida ou inválida');
+    return undefined;
+  }
+  const existe = await poolWorker.query<{ ok: boolean }>(SQL_EXISTE_CONSUMIDOR_ERP);
+  if (!existe.rows[0]?.ok) {
+    log.warn({ tipo: 'consumidor_erp' }, 'consumidor REST do Macuxi ERP desligado: falta migração 0027/0123 no banco');
+    return undefined;
+  }
+  log.info({ tipo: 'consumidor_erp', intervalo_ms: intervaloMs }, 'consumidor REST do Macuxi ERP no ar');
   return agendador.iniciar();
 }
 

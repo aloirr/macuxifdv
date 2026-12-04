@@ -26,8 +26,12 @@
  * responde 503 `BANCO_OCUPADO` com `Retry-After` em vez de ficar na fila sem prazo (`banco.ts`, `esperaDoPoolMs`).
  * T-0219 (ADR 0086, PS3): `MACUXI_APP_DESTINO_CAMPO` e `MACUXI_APP_DESTINO_GESTAO` (na VM, do `/opt/macuxi/app-destino.env`):
  * destino do link fixo de cada app, `apk` (padrão, ausente ou vazio) ou a página da app na Play Store; inválido = não sobe.
+ * T-0227 (ADR 0089, RN-INT-28/30): `MACUXI_CHAVE_SEGREDOS_V<n>` (cofre AES-256-GCM + HKDF) alimenta as rotas
+ * `/v1/integracao/conexao-erp*` e o receptor de webhooks `POST /integracao/v1/webhooks/macuxi-erp/:tenant_codigo`. Ausente,
+ * a API sobe normalmente com aviso e apenas essas rotas respondem 503.
  */
 import { lerConfigApp, urlApp, urlPortal } from '@macuxi/db';
+import { carregarChavesConexaoErp } from '@macuxi/integracao/api';
 import pg from 'pg';
 import { createApp } from './app';
 import { destinosAppDoAmbiente } from './app-versao';
@@ -84,6 +88,8 @@ const poolPortal = cfg.portalSenha
     })
   : null;
 
+const chavesConexaoErp = carregarChavesConexaoErp(process.env);
+
 const app = createApp({
   banco: criarBancoApp(pool),
   bancoPortal: poolPortal ? criarBancoPortal(poolPortal) : null,
@@ -106,12 +112,16 @@ const app = createApp({
   // ADR 0052: ações da empresa no portal só com MACUXI_EMPRESA_ACOES=1; backup só com bucket S3 e chave de cifra
   empresaAcoesPortal: empresaAcoesLigadas(process.env),
   backupEmpresaDisponivel: backupEmpresaDisponivel(process.env),
+  // T-0227 (ADR 0089): chaves do cofre `MACUXI_CHAVE_SEGREDOS_V*` para `/v1/integracao/conexao-erp*` e webhooks do Macuxi ERP
+  envSegredos: () => process.env,
+  ...(chavesConexaoErp ? { chavesConexaoErp } : {}),
   // sem dado pessoal em log (CLAUDE.md regra 8): nada de cabeçalhos, IP, query string ou corpo; chave do Conector redigida
   logger: opcoesLogger(process.env.MACUXI_API_LOG ?? 'info'),
 });
 
 if (!segredoJwt.ok) app.log.warn(segredoJwt.mensagem);
 if (!poolPortal) app.log.warn('MACUXI_PG_PORTAL_SENHA não definida: o portal de implantação responde 503; os tenants seguem normais (T-0091).');
+if (!chavesConexaoErp) app.log.warn('MACUXI_CHAVE_SEGREDOS_V* não definida ou inválida: rotas de conexão e webhook do Macuxi ERP respondem 503 (T-0227).');
 app.log.info({ armazenamento: arquivos.descricao, pacotes: pacotes.descricao }, 'armazenamento de arquivos');
 app.log.info({ geocodificador: geocodificador.descricao }, 'geocodificação do cliente (T-0191)');
 
