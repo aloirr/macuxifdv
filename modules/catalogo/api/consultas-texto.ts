@@ -100,15 +100,13 @@ async function produtosForaDeBusca(
     : (
         (
           await db.query(
-            `select distinct produto_id from (
-               select produto_id from catalogo.produto_conteudo where deleted_at is null
-               union
-               select produto_id from catalogo.tabela_preco_item where deleted_at is null
-               union
-               select produto_id from catalogo.produto_referencia where deleted_at is null
-               union
-               select produto_id from catalogo.produto_atributo where deleted_at is null
-             ) x`,
+            `select produto_id from catalogo.produto_conteudo where deleted_at is null
+             union
+             select produto_id from catalogo.tabela_preco_item where deleted_at is null
+             union
+             select produto_id from catalogo.produto_referencia where deleted_at is null
+             union
+             select produto_id from catalogo.produto_atributo where deleted_at is null`,
           )
         ).rows as Array<{ produto_id: string }>
       ).map((x) => x.produto_id);
@@ -189,9 +187,16 @@ async function versaoDaCarga(db: Db): Promise<string> {
   return `${linha.n ?? ''}|${linha.ate ?? ''}|${linha.cn ?? ''}|${linha.cate ?? ''}`;
 }
 
-async function veiculosDaBase(db: Db, tenant: string | undefined, versao: string, consultar: Consultar | undefined): Promise<NomesDeVeiculo> {
-  const guardado = tenant ? VEICULOS_DO_TENANT.get(tenant) : undefined;
-  if (guardado && guardado.versao === versao) return guardado.veiculos;
+function guardarEmMemoria<T>(mapa: Map<string, T>, tenant: string | undefined, valor: T): void {
+  if (!tenant) return;
+  mapa.delete(tenant);
+  mapa.set(tenant, valor);
+  if (mapa.size > MAXIMO_TENANTS_EM_MEMORIA) mapa.delete(mapa.keys().next().value!);
+}
+
+type LinhaAtivaVeiculo = { id: string; nome: string; aplicacao: string | null; descricao: string | null };
+
+async function linhasAtivasDeVeiculos(db: Db, consultar: Consultar | undefined): Promise<LinhaAtivaVeiculo[]> {
   const r = await db.query(
     `select b.nome, b.aplicacao, c.descricao, b.produto_id, c.produto_id as conteudo_id, c.aplicacoes as conteudo_aplicacao
        from catalogo.produto_busca b
@@ -200,35 +205,41 @@ async function veiculosDaBase(db: Db, tenant: string | undefined, versao: string
   );
   const linhasBusca = r.rows as Array<{
     produto_id?: string;
-    nome: string;
+    nome?: string;
     aplicacao: string | null;
-    descricao: string | null;
+    descricao?: string | null;
     conteudo_id?: string | null;
     conteudo_aplicacao?: string | null;
   }>;
-  const fontes: Array<{ nome: string; aplicacao: string | null; descricao: string | null }> = linhasBusca.map((x) => ({
-    nome: x.nome,
+  const saida: LinhaAtivaVeiculo[] = linhasBusca.map((x) => ({
+    id: x.produto_id ?? '',
+    nome: x.nome ?? '',
     aplicacao: aplicacaoEfetiva(x.conteudo_id, x.conteudo_aplicacao, x.aplicacao),
-    descricao: x.descricao,
+    descricao: x.descricao ?? null,
   }));
   if (consultar) {
     const emProdutoBusca = new Set(linhasBusca.map((x) => x.produto_id).filter((id): id is string => Boolean(id)));
     const co = await db.query('select produto_id, aplicacoes as aplicacao, descricao from catalogo.produto_conteudo where deleted_at is null');
-    const extras = (co.rows as Array<{ produto_id: string; aplicacao: string | null; descricao: string | null }>).filter((x) => !emProdutoBusca.has(x.produto_id));
-    if (extras.length > 0) {
-      const porId = new Map(extras.map((x) => [x.produto_id, x]));
+    const porId = new Map<string, { aplicacao: string | null; descricao: string | null }>();
+    for (const x of co.rows as Array<{ produto_id: string; aplicacao: string | null; descricao: string | null }>) {
+      if (!emProdutoBusca.has(x.produto_id)) porId.set(x.produto_id, x);
+    }
+    if (porId.size > 0) {
       for (const p of await produtosAtivosDoCore(consultar, [...porId.keys()])) {
         const c = porId.get(p.id);
-        fontes.push({ nome: p.nome, aplicacao: c?.aplicacao ?? null, descricao: c?.descricao ?? null });
+        saida.push({ id: p.id, nome: p.nome, aplicacao: c?.aplicacao ?? null, descricao: c?.descricao ?? null });
       }
     }
   }
-  const veiculos = nomesDeVeiculo(fontes.map(fonteDoProduto));
-  if (tenant) {
-    VEICULOS_DO_TENANT.delete(tenant);
-    VEICULOS_DO_TENANT.set(tenant, { versao, veiculos });
-    if (VEICULOS_DO_TENANT.size > MAXIMO_TENANTS_EM_MEMORIA) VEICULOS_DO_TENANT.delete(VEICULOS_DO_TENANT.keys().next().value!);
-  }
+  return saida;
+}
+
+async function veiculosDaBase(db: Db, tenant: string | undefined, versao: string, consultar: Consultar | undefined): Promise<NomesDeVeiculo> {
+  const guardado = tenant ? VEICULOS_DO_TENANT.get(tenant) : undefined;
+  if (guardado && guardado.versao === versao) return guardado.veiculos;
+  const linhas = await linhasAtivasDeVeiculos(db, consultar);
+  const veiculos = nomesDeVeiculo(linhas.map(fonteDoProduto));
+  guardarEmMemoria(VEICULOS_DO_TENANT, tenant, { versao, veiculos });
   return veiculos;
 }
 
@@ -241,50 +252,30 @@ export function esquecerMemoriaConsultasTexto(): void {
 }
 
 /** RN-CAT-22: o índice de veículos da base ativa do tenant, pela "versão da carga" (lida uma vez pelo chamador) e pelo ano civil (a faixa aberta "2015+" muda com ele). */
-async function indiceDaBase(
+async function veiculosEIndiceDaBase(
   db: Db,
   tenant: string | undefined,
   anoAtual: number,
   versao: string,
   consultar: Consultar | undefined,
-  veiculosCalculados?: NomesDeVeiculo,
-): Promise<IndiceVeiculos> {
-  const guardado = tenant ? INDICE_DO_TENANT.get(tenant) : undefined;
-  if (guardado && guardado.versao === versao && guardado.anoAtual === anoAtual) return guardado.indice;
-  const r = await db.query(
-    `select b.produto_id, b.aplicacao, c.produto_id as conteudo_id, c.aplicacoes as conteudo_aplicacao
-       from catalogo.produto_busca b
-       left join catalogo.produto_conteudo c on c.produto_id = b.produto_id and c.deleted_at is null
-      where b.deleted_at is null and b.ativo`,
-  );
-  const linhasBusca = r.rows as Array<{ produto_id: string; aplicacao: string | null; conteudo_id?: string | null; conteudo_aplicacao?: string | null }>;
-  const entradas: Array<{ id: string; aplicacao: string | null }> = linhasBusca.map((x) => ({
-    id: x.produto_id,
-    aplicacao: aplicacaoEfetiva(x.conteudo_id, x.conteudo_aplicacao, x.aplicacao),
-  }));
-  if (consultar) {
-    const emProdutoBusca = new Set(linhasBusca.map((x) => x.produto_id));
-    const co = await db.query(
-      "select produto_id, aplicacoes as aplicacao from catalogo.produto_conteudo where deleted_at is null and aplicacoes is not null and btrim(aplicacoes) <> ''",
-    );
-    const extras = (co.rows as Array<{ produto_id: string; aplicacao: string | null }>).filter((x) => !emProdutoBusca.has(x.produto_id));
-    if (extras.length > 0) {
-      const ativos = new Set((await produtosAtivosDoCore(consultar, idsFaltantesParaCore(extras.map((x) => x.produto_id), emProdutoBusca))).map((p) => p.id));
-      for (const x of extras) if (ativos.has(x.produto_id)) entradas.push({ id: x.produto_id, aplicacao: x.aplicacao });
-    }
+): Promise<{ veiculos: NomesDeVeiculo; indice: IndiceVeiculos }> {
+  const veicGuardado = tenant ? VEICULOS_DO_TENANT.get(tenant) : undefined;
+  const indGuardado = tenant ? INDICE_DO_TENANT.get(tenant) : undefined;
+  if (veicGuardado && veicGuardado.versao === versao && indGuardado && indGuardado.versao === versao && indGuardado.anoAtual === anoAtual) {
+    return { veiculos: veicGuardado.veiculos, indice: indGuardado.indice };
   }
-  const indice = construirIndiceVeiculos(entradas, { anoAtual, veiculos: veiculosCalculados ?? (await veiculosDaBase(db, tenant, versao, consultar)) });
-  if (tenant) {
-    INDICE_DO_TENANT.delete(tenant);
-    INDICE_DO_TENANT.set(tenant, { versao, anoAtual, indice });
-    if (INDICE_DO_TENANT.size > MAXIMO_TENANTS_EM_MEMORIA) INDICE_DO_TENANT.delete(INDICE_DO_TENANT.keys().next().value!);
-  }
-  return indice;
+  const linhas = await linhasAtivasDeVeiculos(db, consultar);
+  const veiculos = veicGuardado && veicGuardado.versao === versao ? veicGuardado.veiculos : nomesDeVeiculo(linhas.map(fonteDoProduto));
+  guardarEmMemoria(VEICULOS_DO_TENANT, tenant, { versao, veiculos });
+  const entradas = linhas.filter((x) => Boolean(x.id) && Boolean(x.aplicacao?.trim())).map((x) => ({ id: x.id, aplicacao: x.aplicacao }));
+  const indice = construirIndiceVeiculos(entradas, { anoAtual, veiculos });
+  guardarEmMemoria(INDICE_DO_TENANT, tenant, { versao, anoAtual, indice });
+  return { veiculos, indice };
 }
 
 /** `catalogo.veiculos@1` na API: a mesma cascata do aparelho, sem Recentes (`[]`). Sem preço nem estoque: responde a todo perfil. */
 export const consultaVeiculos = implementarConsulta(CONSULTA_VEICULOS, async (entrada, ctx): Promise<VeiculosSaida> => {
-  const todo = await indiceDaBase(ctx.db, ctx.usuario?.tenant_id, anoCivilNoFuso(ctx.agora(), ctx.fuso?.()), await versaoDaCarga(ctx.db), ctx.consultar);
+  const { indice: todo } = await veiculosEIndiceDaBase(ctx.db, ctx.usuario?.tenant_id, anoCivilNoFuso(ctx.agora(), ctx.fuso?.()), await versaoDaCarga(ctx.db), ctx.consultar);
   // RN-CAT-22: com escopo (`produto_ids` ou `cliente_id`), só o que se pode vender conta; as mesmas funções do aparelho
   const escopo = await escopoDaApi(ctx, entrada);
   return saidaDaCascata(escopo ? restringirIndice(todo, escopo) : todo, entrada, []);
@@ -332,18 +323,19 @@ export const consultaBuscaProdutos = implementarConsulta(CONSULTA_BUSCA_PRODUTOS
   const anoAtual = anoCivilNoFuso(ctx.agora(), ctx.fuso?.());
   const q = textoDaBuscaComVeiculo(entrada.q, entrada.veiculo);
   const versao = await versaoDaCarga(ctx.db);
-  const veiculos = await veiculosDaBase(ctx.db, ctx.usuario?.tenant_id, versao, ctx.consultar);
-  const indiceVeiculos = entrada.veiculo ? await indiceDaBase(ctx.db, ctx.usuario?.tenant_id, anoAtual, versao, ctx.consultar, veiculos) : undefined;
+  const base = entrada.veiculo
+    ? await veiculosEIndiceDaBase(ctx.db, ctx.usuario?.tenant_id, anoAtual, versao, ctx.consultar)
+    : { veiculos: await veiculosDaBase(ctx.db, ctx.usuario?.tenant_id, versao, ctx.consultar), indice: undefined };
   const { itens } = buscarComTotal({
     produtos,
     q,
     produtoIds: idsEscopo,
     limite: entrada.lista_completa ? TETO_RANKING_BUSCA : entrada.limite,
     sinonimos,
-    veiculos,
+    veiculos: base.veiculos,
     parametros: parametrosDoTenant(ctx.parametros()),
     anoAtual,
-    ...(entrada.veiculo && indiceVeiculos ? { veiculo: entrada.veiculo, indiceVeiculos } : {}),
+    ...(entrada.veiculo && base.indice ? { veiculo: entrada.veiculo, indiceVeiculos: base.indice } : {}),
   });
   return { itens: itens.map(({ aplicacao: _aplicacao, ...resto }) => resto) };
 });
