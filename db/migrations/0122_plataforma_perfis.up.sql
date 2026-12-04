@@ -135,9 +135,9 @@ begin
   end if;
 
   select jsonb_build_object(
-    'superadmin', coalesce(count(*) filter (where s.perfil_plataforma = 'superadmin'), 0),
-    'administrador', coalesce(count(*) filter (where s.perfil_plataforma = 'administrador'), 0),
-    'consulta_equipe', coalesce(count(*) filter (where s.perfil_plataforma = 'consulta_equipe'), 0)
+    'superadmin', count(*) filter (where s.perfil_plataforma = 'superadmin'),
+    'administrador', count(*) filter (where s.perfil_plataforma = 'administrador'),
+    'consulta_equipe', count(*) filter (where s.perfil_plataforma = 'consulta_equipe')
   )
     into v_contagens
     from plataforma.super_admin s
@@ -146,7 +146,7 @@ begin
   select jsonb_agg(
     jsonb_build_object(
       'perfil', p.perfil_plataforma,
-      'permissoes', (
+      'permissoes', coalesce((
         select jsonb_object_agg(sub.assunto, sub.verbos)
           from (
             select pp.assunto, jsonb_object_agg(pp.verbo, pp.permitido) as verbos
@@ -154,7 +154,7 @@ begin
              where pp.perfil_plataforma = p.perfil_plataforma and pp.deleted_at is null
              group by pp.assunto
           ) sub
-      ),
+      ), '{}'::jsonb),
       'travados', case
         when p.perfil_plataforma = 'consulta_equipe' then jsonb_build_array(
           'usuarios_plataforma.criar',
@@ -207,7 +207,7 @@ begin
   if v_perfil_ator is distinct from 'superadmin' then
     raise exception 'sa_perfis_editar: só o Master edita Perfis' using errcode = '42501';
   end if;
-  if p_perfil not in ('administrador', 'consulta_equipe') then
+  if p_perfil is null or p_perfil not in ('administrador', 'consulta_equipe') then
     raise exception 'sa_perfis_editar: perfil inválido' using errcode = '22023';
   end if;
   if p_permissoes is null or jsonb_typeof(p_permissoes) <> 'object' then
@@ -250,7 +250,7 @@ begin
     );
   end if;
 
-  select jsonb_object_agg(sub.assunto, sub.verbos)
+  select coalesce(jsonb_object_agg(sub.assunto, sub.verbos), '{}'::jsonb)
     into v_matriz
     from (
       select pp.assunto, jsonb_object_agg(pp.verbo, pp.permitido) as verbos

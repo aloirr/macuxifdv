@@ -149,6 +149,33 @@ describe.skipIf(semBanco())('0122 execução real como macuxi_portal, trava D3 e
       const eAnalistaLer = await erroDe(comoPapel(admin, 'macuxi_portal', 'select plataforma.sa_perfis_ler($1)', [sidAnalista]));
       expect(eAnalistaLer?.code).toBe('42501');
 
+      const eAnalistaEditar = await erroDe(
+        comoPapel(admin, 'macuxi_portal', 'select plataforma.sa_perfis_editar($1, $2, $3::jsonb)', [
+          sidAnalista,
+          'consulta_equipe',
+          JSON.stringify({ empresas: { criar: true } }),
+        ]),
+      );
+      expect(eAnalistaEditar?.code).toBe('42501');
+
+      // p_perfil NULL ou 'superadmin' → 22023 (sem auditoria falsa)
+      const eNull = await erroDe(
+        comoPapel(admin, 'macuxi_portal', 'select plataforma.sa_perfis_editar($1, null, $2::jsonb)', [
+          sidMaster,
+          JSON.stringify({ empresas: { criar: true } }),
+        ]),
+      );
+      expect(eNull?.code).toBe('22023');
+
+      const eSuper = await erroDe(
+        comoPapel(admin, 'macuxi_portal', 'select plataforma.sa_perfis_editar($1, $2, $3::jsonb)', [
+          sidMaster,
+          'superadmin',
+          JSON.stringify({ empresas: { criar: false } }),
+        ]),
+      );
+      expect(eSuper?.code).toBe('22023');
+
       // Master lê os 2 perfis editáveis e as contagens
       const lido = (
         await comoPapel<{ r: { contagens: Record<string, number>; perfis: { perfil: string; travados: string[] }[] } }>(
@@ -175,7 +202,7 @@ describe.skipIf(semBanco())('0122 execução real como macuxi_portal, trava D3 e
       );
       expect(eD3?.code).toBe('23514');
 
-      // Master edita um par permitido e audita sa.perfil.editar
+      // Master edita um par permitido e audita sa.perfil.editar; repetir mesmo valor (no-op) não duplica auditoria
       const editado = (
         await comoPapel<{ r: { perfil: string; permissoes: Record<string, Record<string, boolean>> } }>(
           admin,
@@ -185,6 +212,12 @@ describe.skipIf(semBanco())('0122 execução real como macuxi_portal, trava D3 e
         )
       ).rows[0]!.r;
       expect(editado.permissoes.empresas?.criar).toBe(true);
+
+      await comoPapel(admin, 'macuxi_portal', 'select plataforma.sa_perfis_editar($1, $2, $3::jsonb)', [
+        sidMaster,
+        'consulta_equipe',
+        JSON.stringify({ empresas: { criar: true } }),
+      ]);
 
       const aud = await admin.query<{ acao: string }>(
         `select acao from plataforma.auditoria_plataforma where acao = 'sa.perfil.editar' and super_admin_id = $1`,
