@@ -64,3 +64,25 @@ O mapeamento para a NF-e é do ERP (orientação ao cliente): CIF → `modFrete`
 
 ## Conector Macuxi
 Node + TypeScript empacotado como executável e serviço Windows; configuração por arquivo + tela local simples; drivers SQL Server, PostgreSQL, Oracle, MySQL e Firebird (prioridade pela base de clientes); atualização automática; logs locais por 30 dias.
+
+## Evolução REST do FDV e Consumidor Nativo do Macuxi ERP (ADR 0089 · ADR 0027 r2)
+> Aprovado pelo Alexandre em **04/12/2026, 07h08 (Manaus)** (`FDV-REST aprovado`; T-0227; RF-INT-07 a RF-INT-12; RN-INT-24 a RN-INT-33). Desenho arquitetural completo em `docs/decisoes/0089-api-rest-fdv-e-consumidor-macuxi-erp.md`, alinhado 1:1 com a **ADR 0027 r2** do Macuxi ERP (`aloirr/macuxierp`, `docs/decisoes/0027-api-rest-central-erp.md`).
+
+### Dois modos mutuamente exclusivos por empresa
+No portal `config.` (`Empresa › Integração`), seguindo a **Regra de Paridade** com `Plataforma › Integração` do Macuxi ERP (sem campo "Sentido", sem redundância de "Nome", **MENOS É MAIS** e **Botões sempre embaixo e juntos**), cada empresa opera em exatamente um modo:
+
+1. **`API REST do Macuxi FDV` (`hub_proprio` — venda independente):** voltado a clientes que usam o FDV com **outros ERPs** (WinThor, Protheus, Sankhya, Senior, ERPs locais ou via **Conector Macuxi on-premise**). O FDV é o servidor, gera a chave com matriz de escopos `<recurso>:<acao>` (preservando 100% de compatibilidade com chaves legadas `integracao.v1` e todas as rotas clássicas do Conector) e expõe OpenAPI 3.1 determinístico.
+2. **`Conectar ao Macuxi ERP` (`consumidor_erp_rest` — ecossistema nativo Macuxi):** voltado a clientes que usam **Macuxi ERP + Macuxi FDV**. O FDV é o consumidor: guarda cifradas em `integracao.conexao_erp_rest` (AES-256-GCM + HKDF sobre `MACUXI_CHAVE_SEGREDOS_V<n>`) a Chave de API e o segredo HMAC gerados no Macuxi ERP, consome os 14 recursos da ADR 0027 por REST delta (`GET /v1/<recurso>`) e Webhooks assinados (`POST /integracao/v1/webhooks/macuxi-erp/:tenant_codigo`, HMAC-SHA256, anti-replay ±5 min, janela dupla de 24 h), envia pedidos (`POST /v1/pedidos`) e pré-cadastros (`POST/PUT /v1/pre-cadastros`) em tempo real e injeta os dados recebidos **exatamente no mesmo pipeline interno do `modules/integracao`** (`aplicar-lote.ts`, guarda monotônica, `registro_atual` e eventos `integracao.<entidade>.atualizado@1`, respeitando estritamente a Regra 1 de fronteiras).
+
+### Os 17 recursos REST sob `/integracao/v1` (e alias `/v1`)
+A API REST própria do FDV adota o mesmo padrão da ADR 0027 (paginação delta por cursor opaco, resolução determinística por UUID ou `ext:<external_id>`, CRUD unitário idempotente por `Idempotency-Key`, `DELETE` lógico, lotes de até 5.000 registros / 8 MiB / trava de 30% e OpenAPI 3.1) para **17 recursos**:
+- **14 recursos alinhados 1:1 à ADR 0027 do Macuxi ERP:** `filiais`, `vendedores`, `catalogo`, `formas-pagamento`, `prazos-pagamento`, `produtos` (com `unidades`), `precos`, `estoque`, `clientes`, `enderecos`, `pedidos`, `pre-cadastros`, `titulos` e `notas-fiscais`.
+- **3 recursos exclusivos do FDV:** `transportadoras`, `tabelas-escalonadas` e `rotas`.
+- **Alias curto `/v1/<recurso>` sem colisão:** 16 recursos atendem diretamente em `/v1/<recurso>` (autenticação exclusiva de máquina `Bearer` + `X-Macuxi-Conector-Id`), e `catalogo` atende no alias curto em **`/v1/catalogo-nos`** para preservar intactas as rotas JWT existentes de `/v1/catalogo/*` do BKO e dos apps (no prefixo canônico `/integracao/v1/catalogo` o nome segue idêntico à ADR 0027).
+
+### Trava anti-duplicidade (`409 Conflict`) e virada controlada
+Para eliminar estruturalmente qualquer corrida ou dupla gravação entre o empurre legado do Macuxi ERP e o consumidor REST do FDV, a tabela `integracao.empresa_modo` (uma linha viva por `tenant_id`, transições sob `pg_advisory_xact_lock`) controla a máquina de estados **`hub_proprio` → `em_virada_validacao` → `consumidor_erp_rest`**:
+- Em `em_virada_validacao` ou `consumidor_erp_rest`, toda chamada de escrita recebida pelo Hub (`/integracao/v1` ou `/v1`) nas 14 entidades geridas pelo Macuxi ERP é recusada imediatamente com **HTTP `409 Conflict`** (`EM_VIRADA_VALIDACAO` ou `MODO_CONSUMIDOR_ERP_ATIVO`, RN-INT-24).
+- Os 3 recursos exclusivos do FDV (`transportadoras`, `tabelas-escalonadas`, `rotas`) permanecem editáveis normalmente pelo BKO (ou credencial segregada).
+- A virada segue o protocolo seguro da RN-INT-33 (pausa no legado do ERP → validação e reconciliação por `external_id` com divergência 0 → ciclo completo de pedido e retorno → promoção auditada), com rollback controlado em menos de 3 minutos (pausa o worker consumidor antes de reabrir o Hub).
+
