@@ -2,8 +2,8 @@
  * Sessão ativa e troca de empresa do portal (`GET /v1/plataforma/sessao` e `PATCH /v1/plataforma/empresa-atual`) × Postgres real.
  * Prova que:
  * - `super_admin` lê empresas via `macuxi_portal` (`sa_listar_tenants` + `sa_quem_sou`) e aplica fallback em ordem alfabética pt-BR;
- * - `admin_cliente` fica estritamente limitado às empresas autorizadas na sessão (tentativa em outro tenant = 403 EMPRESA_NAO_PERMITIDA);
- * - `super_admin` não acessa tabela diretamente via `macuxi_portal` (sem a `sa_*` de persistência responde 503 limpo, nunca 42501).
+ * - `admin_cliente` fica estritamente limitado às empresas autorizadas na sessão e recebe 403 `PERFIL_SEM_ACESSO` no PATCH;
+ * - `super_admin` persiste `ultima_empresa_id` via `sa_definir_ultima_empresa` (0121) e relê em `GET /v1/plataforma/sessao`.
  */
 import { randomUUID } from 'node:crypto';
 import { DOIS_TENANTS } from '@macuxi/db/teste';
@@ -23,7 +23,7 @@ const HASH = '$argon2id$v=19$m=1,t=1,p=1$b3V0cm8$b3V0cm9oYXNo';
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
 
-describe.skipIf(semBanco() || !banco().urlPortal)('API × Postgres: sessão ativa e empresa atual do portal', () => {
+describe.skipIf(semBanco() || !banco().urlPortal)('T-0226 / RN-CORE-98 — API × Postgres: sessão ativa e empresa atual do portal', () => {
   let app: pg.Pool;
   let admin: pg.Pool;
   let portal: pg.Pool;
@@ -125,14 +125,19 @@ describe.skipIf(semBanco() || !banco().urlPortal)('API × Postgres: sessão ativ
         ]);
       }
 
-      // super_admin sem sa_definir_ultima_empresa migrada responde 503 limpo (sem tentar SQL direto proibido no macuxi_portal)
+      // super_admin persiste ultima_empresa_id via sa_definir_ultima_empresa (0121) e relê no GET /sessao
       const saPatch = await api.inject({
         method: 'PATCH',
         url: ROTA_PORTAL_EMPRESA_ATUAL,
         headers: { 'x-quem': 'sa' },
         payload: { tenant_id: B.tenantId },
       });
-      expect([saPatch.statusCode, saPatch.json().codigo]).toEqual([503, 'PORTAL_INDISPONIVEL']);
+      expect(saPatch.statusCode, saPatch.body).toBe(200);
+      expect(saPatch.json().empresa.id).toBe(B.tenantId);
+
+      const rSaDepois = await api.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-quem': 'sa' } });
+      expect(rSaDepois.statusCode, rSaDepois.body).toBe(200);
+      expect(SessaoAtivaPortalSchema.parse(rSaDepois.json()).empresa?.id).toBe(B.tenantId);
     } finally {
       await api.close();
     }
