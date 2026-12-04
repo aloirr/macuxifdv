@@ -97,7 +97,7 @@ export function TradePage() {
 
   return (
     <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="trade.tela">
-      <PageHeader title="Trade marketing" actions={<MenuAcoes rotulo="Mais ações" acoes={maisAcoes} testId="trade.mais-acoes" />} />
+      <PageHeader title="Trade marketing" actions={<MenuAcoes variante="acoes" rotulo="Mais ações" acoes={maisAcoes} testId="trade.mais-acoes" />} />
       <FilterBar>
         <TextField label="De" type="date" data-testid="trade.filtro.de" value={filtros.de ?? ''} onChange={(e) => setFiltros({ ...filtros, de: e.target.value || undefined })} />
         <TextField label="Até" type="date" data-testid="trade.filtro.ate" value={filtros.ate ?? ''} onChange={(e) => setFiltros({ ...filtros, ate: e.target.value || undefined })} />
