@@ -93,7 +93,8 @@ describe('T-0209, T-0204 e T-0220: entrada só com e-mail e senha, com o rodapé
     expect(html).not.toContain('Vendedores e promotores');
     expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('data-testid="login.tela"'));
     // T-0220: os dois links levam às páginas legais públicas
-    expect(html).toMatch(/© \d{4} Macuxi/);
+    expect(html).toMatch(/© \d{4}/);
+    expect(html).toContain('Macuxi FDV');
     expect(html).toMatch(/data-testid="rodape-legal-termos"[^>]*>Termos de uso</);
     expect(html).toMatch(/href="\/termos"[^>]*data-testid="rodape-legal-termos"/);
     expect(html).toMatch(/href="\/privacidade"[^>]*data-testid="rodape-legal-privacidade"/);

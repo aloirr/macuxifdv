@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB, RodapeLegal } from '@macuxi/ui/web';
+import { cx, formatTime, LoadingBlock, Panel, RESERVA_DA_BARRA_WEB } from '@macuxi/ui/web';
 
 import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
@@ -19,7 +19,8 @@ import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } fro
 import { MODO_PORTAL_FALSO, PORTA_DA_SESSAO_PORTAL, rastreadorDoPortal, renovarSessaoPortal, sairDoPortal } from '@/lib/portal-api';
 import { CAMINHO_DIAGNOSTICOS } from '@/lib/portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from '@/lib/portal-frases-carga';
-import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
+import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal } from '@/lib/portal';
+import { RodapeLegalDasPaginas } from '@/components/legal/rodape-legal-paginas';
 import {
   assinarSessaoPortal,
   CAMINHO_EMPRESAS,
@@ -108,7 +109,7 @@ export function AvisoModoFalso() {
 
 /**
  * Tela estreita (entrar, escolha a empresa). T-0204: `rodapeLegal` só no Entrar (T-0220: links de `/termos` e `/privacidade`); a moldura ocupa a altura da tela e o rodapé
- * fica no pé (`mt-auto`). Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
+ * fica no pé da moldura. Regra 12: `comBarraDeAcoes` reserva no pé da página o espaço da `BarraDeAcoes` fixa
  * (`RESERVA_DA_BARRA_WEB`), fora do cartão.
  */
 export function MolduraEstreita({
@@ -122,18 +123,18 @@ export function MolduraEstreita({
   rodapeLegal?: boolean;
   comBarraDeAcoes?: boolean;
 }) {
-  const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16';
+  const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : 'pb-10 sm:pb-16';
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
-      <div data-testid={testId} className={cx('flex flex-col items-center px-4 pt-10 sm:pt-16', fim, rodapeLegal && 'flex-1')}>
+      <div data-testid={testId} className={cx('flex flex-1 flex-col items-center px-4 pt-10 sm:pt-16', fim)}>
         <div className="flex w-full max-w-[440px] flex-col gap-5">
           <Marca />
           {/* cartão branco: hierarquia e contraste dos links (accent sobre o fundo dá 4,2:1; sobre branco, 4,6:1; R-20261106-023316 🟡 9) */}
           <div className="rounded-2xl border border-line bg-surface p-5">{children}</div>
         </div>
-        {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
       </div>
+      {rodapeLegal && <RodapeLegalDasPaginas />}
     </div>
   );
 }
@@ -277,7 +278,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
 
   return (
     <GuardaPortal>
-      <div className="min-h-screen bg-ground">
+      <div className="flex min-h-screen flex-col bg-ground">
         <AvisoModoFalso />
         <header className="bg-faixa">
           {/* < 768 px (spec §10.2): logo e o menu do usuário (no lugar do "Sair") na 1ª linha; abas e "Sessão até" na de baixo. A partir de 768 px, tudo numa linha. */}
@@ -319,7 +320,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
             </div>
           </div>
         </header>
-        <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 px-4 py-6">
+        <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 py-6">
           {voltarVisivel && (
             <Link
               href={voltarVisivel.href}
@@ -332,6 +333,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
           {titulo}
           {children}
         </main>
+        <RodapeLegalDasPaginas />
       </div>
     </GuardaPortal>
   );

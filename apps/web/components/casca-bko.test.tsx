@@ -31,5 +31,7 @@ it('desenha os grupos, a trilha, o destino e as ações recebidos da fonte', () 
     expect(html).toContain('Conta de teste');
     expect(html).toContain('Notificações de teste');
     expect(html).toContain('Conteúdo da fonte');
+    expect(html).toContain('data-testid="rodape-legal"');
+    expect(html).toContain('href="/apps"');
   }
 });

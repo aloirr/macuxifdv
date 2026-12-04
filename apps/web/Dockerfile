@@ -69,9 +69,10 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 WORKDIR /app
 # .next/standalone espelha o monorepo (rastreio a partir da raiz): o servidor fica em apps/web/server.js.
-# Os arquivos estáticos (.next/static) não entram no standalone: copiados à parte. O BKO não tem pasta public/.
+# Os arquivos estáticos (.next/static e public/) não entram no standalone: copiados à parte.
 COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=node:node /app/apps/web/public ./apps/web/public
 USER node
 EXPOSE 3100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

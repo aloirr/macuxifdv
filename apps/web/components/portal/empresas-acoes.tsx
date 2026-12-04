@@ -224,7 +224,7 @@ export function CelulaBackup({ empresa, pedindo }: { empresa: Empresa; pedindo: 
 }
 
 export function MenuDaEmpresa({ acoes, empresa }: { acoes: AcaoDoMenu[]; empresa: Empresa }) {
-  return <MenuAcoes acoes={acoes} rotulo={`Ações de ${empresa.razao_social}`} testId={`empresas.acoes-${empresa.codigo}`} />;
+  return <MenuAcoes acoes={acoes} variante="acoes" rotulo={`Ações de ${empresa.razao_social}`} testId={`empresas.acoes-${empresa.codigo}`} />;
 }
 
 /** Inativar (§15.2): título com o nome, uma linha de corpo, "Inativar" em perigo. Corpo `{}` (a tela não pede motivo). */

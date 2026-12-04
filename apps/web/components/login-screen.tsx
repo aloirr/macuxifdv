@@ -41,7 +41,8 @@ import {
 } from '@macuxi/core/contracts';
 import { entraEm, mensagemDoFimDeSessao, mensagemPerfilForaDoApp, perfisDeFabricaQueEntram, type Perfil } from '@macuxi/platform-sdk';
 import { api, apiFetch, descartarFimDaSessao, errorMessage, fimDaSessao, MODO_API } from '@macuxi/platform-sdk/web';
-import { Button, CampoSenha, cx, ErrorBlock, IconChevronRight, LoadingBlock, Notice, RodapeLegal, rotuloDoPerfil, useToast } from '@macuxi/ui/web';
+import { Button, CampoSenha, ErrorBlock, IconChevronRight, LoadingBlock, Notice, rotuloDoPerfil, useToast } from '@macuxi/ui/web';
+import { RodapeLegalDasPaginas } from '@/components/legal/rodape-legal-paginas';
 import { Campo } from '@/components/campo-acesso';
 import { CrieSuaSenha, EsqueciSenha } from '@/components/ciclo-senha';
 import { MarcaNaFaixa } from '@/components/marca-faixa';
@@ -50,7 +51,6 @@ import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
 import { safeNext } from '@/lib/destino-login';
 import { MENSAGEM_SESSAO_TERMINOU } from '@/lib/portal-api';
 import { consumirAvisoPortal, consumirFimDoPortal, consumirRetornoPortal, guardarRetornoPortal, lerRetornoPortal } from '@/lib/portal-sessao';
-import { ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
 import { abrirSessaoDaEntrada, encerrarPortalAuxiliar, encerrarSessao, entradaAposTroca, lembrarEmailDaSessao, pedirEntrada, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
@@ -301,16 +301,18 @@ function LoginReal() {
 
 /**
  * Moldura do login (marca + coluna estreita), igual nas três etapas e na "Escolha a sua filial" (T-0176, spec §5).
- * T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé fica no pé (`mt-auto`).
+ * T-0204: `rodapeLegal` só no Entrar; a moldura ocupa a altura da tela e o rodapé fica no pé da moldura.
  */
 export function Moldura({ children, rodapeLegal = false, area }: { children: ReactNode; rodapeLegal?: boolean; area?: string }) {
   return (
-    <div className={cx('flex min-h-screen flex-col items-center bg-ground px-4 pt-10 sm:pt-16', rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16')}>
-      <div className="flex w-full max-w-[400px] flex-col gap-5">
-        <MarcaNaFaixa area={area} />
-        {children}
+    <div className="flex min-h-screen flex-col bg-ground">
+      <div className="flex flex-1 flex-col items-center px-4 pt-10 pb-10 sm:pt-16 sm:pb-16">
+        <div className="flex w-full max-w-[400px] flex-col gap-5">
+          <MarcaNaFaixa area={area} />
+          {children}
+        </div>
       </div>
-      {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
+      {rodapeLegal && <RodapeLegalDasPaginas />}
     </div>
   );
 }
