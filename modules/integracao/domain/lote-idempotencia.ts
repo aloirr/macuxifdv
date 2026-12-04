@@ -4,16 +4,14 @@
  *
  * O hash do conteúdo é calculado pela API (SHA-256 de `conteudoCanonicoLote`, `node:crypto`); aqui só a parte pura.
  */
-import type { EstadoLote } from '../contracts';
+import { REGEX_CHAVE_IDEMPOTENCIA, type EstadoLote } from '../contracts';
 import { jsonCanonico } from './idempotencia';
-
-const REGEX_CHAVE = /^[A-Za-z0-9._:-]{16,128}$/;
 
 export type ResultadoChaveIdempotencia = { ok: true; chave: string } | { ok: false; codigo: 'chave_idempotencia_invalida'; mensagem: string };
 
 /** RN-INT-12 (proposta): 16 a 128 caracteres seguros (o Conector envia SHA-256 hex, 64). Nada de espaço, quebra de linha ou `/`. */
 export function validarChaveIdempotencia(chave: unknown): ResultadoChaveIdempotencia {
-  if (typeof chave === 'string' && REGEX_CHAVE.test(chave)) return { ok: true, chave };
+  if (typeof chave === 'string' && REGEX_CHAVE_IDEMPOTENCIA.test(chave)) return { ok: true, chave };
   return {
     ok: false,
     codigo: 'chave_idempotencia_invalida',

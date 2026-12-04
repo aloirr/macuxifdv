@@ -20,7 +20,8 @@ import {
 } from '../contracts';
 import { aplicarCancelamentoRecusado, aplicarRetornoPedido, avaliarFracaoRetorno, conectorAtendePedido, selecionarCancelamentos, selecionarPendentes, versaoInformada, type PedidoNaFila } from '../domain';
 import { COLUNAS_CANCELAMENTO, paraCancelar } from './consumidores-pedido';
-import type { ConectorHub } from './autenticacao';
+import { exigirEscopoRest, type ConectorHub } from './autenticacao';
+import { exigirHubPermitidoPorModo } from './empresa-modo';
 import { EVENTO_PEDIDO_CANCELAMENTO_RECUSADO, EVENTO_PEDIDO_RETORNO_ERP } from './eventos';
 import { lerParametrosHub } from './parametros';
 import { exigirFracaoLiberada } from './trava-fracao';
@@ -66,6 +67,7 @@ const acessoNegadoSemPedidos = () =>
 
 export async function pedidosPendentes(ctx: Ctx<unknown, ReturnType<typeof QueryPedidosPendentes.parse>>): Promise<PedidosPendentes> {
   if (!ctx.conector.recebe_pedidos) throw acessoNegadoSemPedidos();
+  exigirEscopoRest(ctx, 'pedidos', 'ler');
   const parametros = lerParametrosHub(ctx.parametros(), ctx.log);
   const limite = Math.min(ctx.query.limite, parametros.pedidosPorConsulta);
   const agora = ctx.agora().toISOString();
@@ -131,6 +133,7 @@ export async function retornoPedido(ctx: Ctx<RetornoErp, unknown, ReturnType<typ
     });
   }
   if (!ctx.conector.recebe_pedidos) throw acessoNegadoSemPedidos();
+  exigirEscopoRest(ctx, 'pedidos', 'escrever');
 
   if (ehCancelamentoRecusado(retorno)) return cancelamentoRecusado(ctx, retorno);
 
@@ -138,6 +141,8 @@ export async function retornoPedido(ctx: Ctx<RetornoErp, unknown, ReturnType<typ
   await exigirFracaoLiberada(ctx, (liberada) => avaliarFracaoRetorno(retorno.itens_faturados, liberada));
 
   return ctx.comTenant(async (db, tx) => {
+    // RN-INT-24: trava anti-duplicidade 409 quando a empresa está em `em_virada_validacao` ou `consumidor_erp_rest`
+    await exigirHubPermitidoPorModo(db, ctx.tenantId, 'pedidos');
     const { rows } = await db.query<LinhaFila>(
       `select pedido_uuid, estado, payload, enviado_em, tentativas, numero_erp, motivo, notas_aplicadas, itens_faturados_acumulados, retencao_codigo, deleted_at
          from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
@@ -256,6 +261,7 @@ export async function retornoPedido(ctx: Ctx<RetornoErp, unknown, ReturnType<typ
  */
 async function cancelamentoRecusado(ctx: Ctx<RetornoErp, unknown, ReturnType<typeof ParamsPedido.parse>>, retorno: RetornoErp): Promise<RetornoAceito> {
   return ctx.comTenant(async (db, tx) => {
+    await exigirHubPermitidoPorModo(db, ctx.tenantId, 'pedidos');
     const { rows } = await db.query<Parameters<typeof paraCancelar>[0] & { cancelamento_recusa_motivo: string | null; estado: PedidoNaFila['estado'] }>(
       `select ${COLUNAS_CANCELAMENTO}, cancelamento_recusa_motivo from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
       [ctx.tenantId, retorno.pedido_uuid],

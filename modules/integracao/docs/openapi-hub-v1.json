@@ -4071,22 +4071,22 @@
       "Entidade": {
         "type": "string",
         "enum": [
+          "filial",
           "vendedor",
-          "cliente",
-          "produto",
-          "preco",
-          "estoque",
-          "titulo",
-          "nota",
-          "rota",
           "catalogo_no",
-          "produto_unidade",
-          "cliente_endereco",
-          "transportadora",
           "forma_pagamento",
           "prazo_pagamento",
+          "produto",
+          "produto_unidade",
+          "preco",
+          "estoque",
+          "cliente",
+          "cliente_endereco",
+          "titulo",
+          "nota",
+          "transportadora",
           "tabela_escalonada",
-          "filial"
+          "rota"
         ]
       },
       "ErroCampoRetornoCliente": {
@@ -4944,7 +4944,7 @@
           "entidade": {
             "type": "string",
             "minLength": 1,
-            "description": "Entidade do lote: vendedor, cliente, produto, preco, estoque, titulo, nota, rota, catalogo_no, produto_unidade, cliente_endereco, transportadora, forma_pagamento, prazo_pagamento, tabela_escalonada, filial."
+            "description": "Entidade do lote: filial, vendedor, catalogo_no, forma_pagamento, prazo_pagamento, produto, produto_unidade, preco, estoque, cliente, cliente_endereco, titulo, nota, transportadora, tabela_escalonada, rota."
           },
           "modo": {
             "$ref": "#/components/schemas/ModoCarga",
@@ -5040,40 +5040,13 @@
             "items": {
               "anyOf": [
                 {
+                  "$ref": "#/components/schemas/FilialPayload"
+                },
+                {
                   "$ref": "#/components/schemas/VendedorPayload"
                 },
                 {
-                  "$ref": "#/components/schemas/ClientePayload"
-                },
-                {
-                  "$ref": "#/components/schemas/ProdutoPayload"
-                },
-                {
-                  "$ref": "#/components/schemas/PrecoPayload"
-                },
-                {
-                  "$ref": "#/components/schemas/EstoquePayload"
-                },
-                {
-                  "$ref": "#/components/schemas/TituloPayload"
-                },
-                {
-                  "$ref": "#/components/schemas/NotaPayload"
-                },
-                {
-                  "$ref": "#/components/schemas/RotaPayload"
-                },
-                {
                   "$ref": "#/components/schemas/CatalogoNoPayload"
-                },
-                {
-                  "$ref": "#/components/schemas/ProdutoUnidadePayload"
-                },
-                {
-                  "$ref": "#/components/schemas/ClienteEnderecoPayload"
-                },
-                {
-                  "$ref": "#/components/schemas/TransportadoraPayload"
                 },
                 {
                   "$ref": "#/components/schemas/FormaPagamentoPayload"
@@ -5082,10 +5055,37 @@
                   "$ref": "#/components/schemas/PrazoPagamentoPayload"
                 },
                 {
+                  "$ref": "#/components/schemas/ProdutoPayload"
+                },
+                {
+                  "$ref": "#/components/schemas/ProdutoUnidadePayload"
+                },
+                {
+                  "$ref": "#/components/schemas/PrecoPayload"
+                },
+                {
+                  "$ref": "#/components/schemas/EstoquePayload"
+                },
+                {
+                  "$ref": "#/components/schemas/ClientePayload"
+                },
+                {
+                  "$ref": "#/components/schemas/ClienteEnderecoPayload"
+                },
+                {
+                  "$ref": "#/components/schemas/TituloPayload"
+                },
+                {
+                  "$ref": "#/components/schemas/NotaPayload"
+                },
+                {
+                  "$ref": "#/components/schemas/TransportadoraPayload"
+                },
+                {
                   "$ref": "#/components/schemas/TabelaEscalonadaPayload"
                 },
                 {
-                  "$ref": "#/components/schemas/FilialPayload"
+                  "$ref": "#/components/schemas/RotaPayload"
                 }
               ]
             },
@@ -5102,41 +5102,14 @@
           "$ref": "#/components/schemas/PrazoPagamentoPayloadV2"
         },
         "x-macuxi-registro-por-entidade": {
+          "filial": {
+            "$ref": "#/components/schemas/FilialPayload"
+          },
           "vendedor": {
             "$ref": "#/components/schemas/VendedorPayload"
           },
-          "cliente": {
-            "$ref": "#/components/schemas/ClientePayload"
-          },
-          "produto": {
-            "$ref": "#/components/schemas/ProdutoPayload"
-          },
-          "preco": {
-            "$ref": "#/components/schemas/PrecoPayload"
-          },
-          "estoque": {
-            "$ref": "#/components/schemas/EstoquePayload"
-          },
-          "titulo": {
-            "$ref": "#/components/schemas/TituloPayload"
-          },
-          "nota": {
-            "$ref": "#/components/schemas/NotaPayload"
-          },
-          "rota": {
-            "$ref": "#/components/schemas/RotaPayload"
-          },
           "catalogo_no": {
             "$ref": "#/components/schemas/CatalogoNoPayload"
-          },
-          "produto_unidade": {
-            "$ref": "#/components/schemas/ProdutoUnidadePayload"
-          },
-          "cliente_endereco": {
-            "$ref": "#/components/schemas/ClienteEnderecoPayload"
-          },
-          "transportadora": {
-            "$ref": "#/components/schemas/TransportadoraPayload"
           },
           "forma_pagamento": {
             "$ref": "#/components/schemas/FormaPagamentoPayload"
@@ -5144,11 +5117,38 @@
           "prazo_pagamento": {
             "$ref": "#/components/schemas/PrazoPagamentoPayload"
           },
+          "produto": {
+            "$ref": "#/components/schemas/ProdutoPayload"
+          },
+          "produto_unidade": {
+            "$ref": "#/components/schemas/ProdutoUnidadePayload"
+          },
+          "preco": {
+            "$ref": "#/components/schemas/PrecoPayload"
+          },
+          "estoque": {
+            "$ref": "#/components/schemas/EstoquePayload"
+          },
+          "cliente": {
+            "$ref": "#/components/schemas/ClientePayload"
+          },
+          "cliente_endereco": {
+            "$ref": "#/components/schemas/ClienteEnderecoPayload"
+          },
+          "titulo": {
+            "$ref": "#/components/schemas/TituloPayload"
+          },
+          "nota": {
+            "$ref": "#/components/schemas/NotaPayload"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/TransportadoraPayload"
+          },
           "tabela_escalonada": {
             "$ref": "#/components/schemas/TabelaEscalonadaPayload"
           },
-          "filial": {
-            "$ref": "#/components/schemas/FilialPayload"
+          "rota": {
+            "$ref": "#/components/schemas/RotaPayload"
           }
         }
       },
@@ -7636,6 +7636,406 @@
           "nome"
         ]
       }
+    }
+  },
+  "x-macuxi-api-rest-v1": {
+    "adr": "0089",
+    "versao": "v1",
+    "prefixo_canonico": "/integracao/v1",
+    "prefixo_alias_v1": "/v1",
+    "autenticacao": {
+      "esquema": "Bearer",
+      "cabecalho_conector": "X-Macuxi-Conector-Id",
+      "escopo_legado_compativel": "integracao.v1",
+      "formato_escopo": "<recurso>:<acao>"
+    },
+    "idempotencia": {
+      "cabecalho": "Idempotency-Key",
+      "cabecalho_replay": "Idempotency-Replayed",
+      "padrao": "^[A-Za-z0-9._:-]{16,128}$",
+      "retencao_horas": 24
+    },
+    "paginacao_delta": {
+      "parametros": [
+        "cursor",
+        "alterado_desde",
+        "incluir_inativos",
+        "limite"
+      ],
+      "limite_min": 1,
+      "limite_padrao": 100,
+      "limite_max": 500,
+      "ordem_delta_erp": [
+        "filiais",
+        "vendedores",
+        "catalogo",
+        "formas-pagamento",
+        "prazos-pagamento",
+        "produtos",
+        "precos",
+        "estoque",
+        "clientes",
+        "enderecos",
+        "titulos",
+        "notas-fiscais"
+      ]
+    },
+    "modos_integracao": {
+      "estados": [
+        "hub_proprio",
+        "em_virada_validacao",
+        "consumidor_erp_rest"
+      ],
+      "padrao": "hub_proprio",
+      "bloqueio_escrita_hub_status": 409,
+      "bloqueio_escrita_hub_codigos": [
+        "MODO_CONSUMIDOR_ERP_ATIVO",
+        "EM_VIRADA_VALIDACAO"
+      ]
+    },
+    "recursos": [
+      {
+        "recurso": "filiais",
+        "caminho_canonico": "/integracao/v1/filiais",
+        "caminho_alias_v1": "/v1/filiais",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "filial"
+      },
+      {
+        "recurso": "vendedores",
+        "caminho_canonico": "/integracao/v1/vendedores",
+        "caminho_alias_v1": "/v1/vendedores",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "vendedor"
+      },
+      {
+        "recurso": "catalogo",
+        "caminho_canonico": "/integracao/v1/catalogo",
+        "caminho_alias_v1": "/v1/catalogo-nos",
+        "origem": "alinhado_adr_0027",
+        "modulo": "catalogo",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "catalogo_no"
+      },
+      {
+        "recurso": "formas-pagamento",
+        "caminho_canonico": "/integracao/v1/formas-pagamento",
+        "caminho_alias_v1": "/v1/formas-pagamento",
+        "origem": "alinhado_adr_0027",
+        "modulo": "vendedor",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "forma_pagamento"
+      },
+      {
+        "recurso": "prazos-pagamento",
+        "caminho_canonico": "/integracao/v1/prazos-pagamento",
+        "caminho_alias_v1": "/v1/prazos-pagamento",
+        "origem": "alinhado_adr_0027",
+        "modulo": "vendedor",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "prazo_pagamento"
+      },
+      {
+        "recurso": "produtos",
+        "caminho_canonico": "/integracao/v1/produtos",
+        "caminho_alias_v1": "/v1/produtos",
+        "origem": "alinhado_adr_0027",
+        "modulo": "catalogo",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "produto"
+      },
+      {
+        "recurso": "precos",
+        "caminho_canonico": "/integracao/v1/precos",
+        "caminho_alias_v1": "/v1/precos",
+        "origem": "alinhado_adr_0027",
+        "modulo": "catalogo",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "preco"
+      },
+      {
+        "recurso": "estoque",
+        "caminho_canonico": "/integracao/v1/estoque",
+        "caminho_alias_v1": "/v1/estoque",
+        "origem": "alinhado_adr_0027",
+        "modulo": "catalogo",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "estoque"
+      },
+      {
+        "recurso": "clientes",
+        "caminho_canonico": "/integracao/v1/clientes",
+        "caminho_alias_v1": "/v1/clientes",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "cliente"
+      },
+      {
+        "recurso": "enderecos",
+        "caminho_canonico": "/integracao/v1/enderecos",
+        "caminho_alias_v1": "/v1/enderecos",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "cliente_endereco"
+      },
+      {
+        "recurso": "pedidos",
+        "caminho_canonico": "/integracao/v1/pedidos",
+        "caminho_alias_v1": "/v1/pedidos",
+        "origem": "alinhado_adr_0027",
+        "modulo": "vendedor",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "webhook"
+        ]
+      },
+      {
+        "recurso": "pre-cadastros",
+        "caminho_canonico": "/integracao/v1/pre-cadastros",
+        "caminho_alias_v1": "/v1/pre-cadastros",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "webhook"
+        ]
+      },
+      {
+        "recurso": "titulos",
+        "caminho_canonico": "/integracao/v1/titulos",
+        "caminho_alias_v1": "/v1/titulos",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "titulo"
+      },
+      {
+        "recurso": "notas-fiscais",
+        "caminho_canonico": "/integracao/v1/notas-fiscais",
+        "caminho_alias_v1": "/v1/notas-fiscais",
+        "origem": "alinhado_adr_0027",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "nota"
+      },
+      {
+        "recurso": "transportadoras",
+        "caminho_canonico": "/integracao/v1/transportadoras",
+        "caminho_alias_v1": "/v1/transportadoras",
+        "origem": "exclusivo_fdv",
+        "modulo": "vendedor",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "transportadora"
+      },
+      {
+        "recurso": "tabelas-escalonadas",
+        "caminho_canonico": "/integracao/v1/tabelas-escalonadas",
+        "caminho_alias_v1": "/v1/tabelas-escalonadas",
+        "origem": "exclusivo_fdv",
+        "modulo": "vendedor",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "tabela_escalonada"
+      },
+      {
+        "recurso": "rotas",
+        "caminho_canonico": "/integracao/v1/rotas",
+        "caminho_alias_v1": "/v1/rotas",
+        "origem": "exclusivo_fdv",
+        "modulo": "core",
+        "acoes_permitidas": [
+          "ler",
+          "escrever",
+          "lote",
+          "webhook"
+        ],
+        "entidade_legada": "rota"
+      }
+    ],
+    "escopos_validos": [
+      "filiais:ler",
+      "filiais:escrever",
+      "filiais:lote",
+      "filiais:webhook",
+      "vendedores:ler",
+      "vendedores:escrever",
+      "vendedores:lote",
+      "vendedores:webhook",
+      "catalogo:ler",
+      "catalogo:escrever",
+      "catalogo:lote",
+      "catalogo:webhook",
+      "formas-pagamento:ler",
+      "formas-pagamento:escrever",
+      "formas-pagamento:lote",
+      "formas-pagamento:webhook",
+      "prazos-pagamento:ler",
+      "prazos-pagamento:escrever",
+      "prazos-pagamento:lote",
+      "prazos-pagamento:webhook",
+      "produtos:ler",
+      "produtos:escrever",
+      "produtos:lote",
+      "produtos:webhook",
+      "precos:ler",
+      "precos:escrever",
+      "precos:lote",
+      "precos:webhook",
+      "estoque:ler",
+      "estoque:escrever",
+      "estoque:lote",
+      "estoque:webhook",
+      "clientes:ler",
+      "clientes:escrever",
+      "clientes:lote",
+      "clientes:webhook",
+      "enderecos:ler",
+      "enderecos:escrever",
+      "enderecos:lote",
+      "enderecos:webhook",
+      "pedidos:ler",
+      "pedidos:escrever",
+      "pedidos:webhook",
+      "pre-cadastros:ler",
+      "pre-cadastros:escrever",
+      "pre-cadastros:webhook",
+      "titulos:ler",
+      "titulos:escrever",
+      "titulos:lote",
+      "titulos:webhook",
+      "notas-fiscais:ler",
+      "notas-fiscais:escrever",
+      "notas-fiscais:lote",
+      "notas-fiscais:webhook",
+      "transportadoras:ler",
+      "transportadoras:escrever",
+      "transportadoras:lote",
+      "transportadoras:webhook",
+      "tabelas-escalonadas:ler",
+      "tabelas-escalonadas:escrever",
+      "tabelas-escalonadas:lote",
+      "tabelas-escalonadas:webhook",
+      "rotas:ler",
+      "rotas:escrever",
+      "rotas:lote",
+      "rotas:webhook"
+    ],
+    "presets_escopos": [
+      {
+        "id": "conector_erp_local",
+        "rotulo": "Conector / ERP local",
+        "descricao": "Leitura, escrita e lotes nos cadastros, exclusivos FDV, títulos e notas; leitura e retorno de pedidos e pré-cadastros.",
+        "total_escopos": 49
+      },
+      {
+        "id": "erp_nuvem_rest",
+        "rotulo": "ERP Nuvem (REST)",
+        "descricao": "Todos os escopos válidos (leitura, escrita, lote onde permitido e webhook) nos 17 recursos do FDV.",
+        "total_escopos": 66
+      },
+      {
+        "id": "bi_somente_leitura",
+        "rotulo": "BI somente leitura",
+        "descricao": "Somente leitura em todos os 17 recursos licenciados do FDV.",
+        "total_escopos": 17
+      }
+    ],
+    "webhooks_macuxi_erp": {
+      "caminho_receptor": "/integracao/v1/webhooks/macuxi-erp/{codigo_empresa}",
+      "algoritmo": "HMAC-SHA256",
+      "janela_anti_replay_s": 300,
+      "rotacao_dupla_h": 24,
+      "cadencia_delta_min_minutos": 15,
+      "cadencias_padrao_minutos": {
+        "precos": 15,
+        "estoque": 15,
+        "pedidos": 15,
+        "notas-fiscais": 15,
+        "demais": 60
+      },
+      "cabecalhos": [
+        "X-Macuxi-Webhook-Id",
+        "X-Macuxi-Webhook-Event",
+        "X-Macuxi-Webhook-Timestamp",
+        "X-Macuxi-Webhook-Signature"
+      ]
     }
   }
 }

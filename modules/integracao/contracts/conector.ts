@@ -9,6 +9,7 @@
  * - Tudo aqui é adição de campos/rota opcionais: compatível com `v1` (RN-INT-09).
  */
 import { z } from 'zod';
+import { ESCOPO_LEGADO_CONECTOR, EscopoCredencialFdvSchema } from '@macuxi/platform-sdk';
 import { DataHoraUtc, Uuid } from './base';
 
 /** Cabeçalhos que o Conector envia em toda chamada ao Hub. */
@@ -104,15 +105,36 @@ export const RespostaSinal = z.object({
 });
 export type RespostaSinal = z.infer<typeof RespostaSinal>;
 
+export type EscopoCredencialFdv = z.infer<typeof EscopoCredencialFdvSchema>;
+
+/** Nome amigável da credencial em `integracao.credencial.nome` (`1..120` chars, alinhado à migração 0123). */
+export const NomeCredencialFdv = z
+  .string()
+  .trim()
+  .min(1, 'informe o nome da credencial')
+  .max(120, 'nome da credencial aceita até 120 caracteres');
+export type NomeCredencialFdv = z.infer<typeof NomeCredencialFdv>;
+
+/** Lista de escopos granulares `<recurso>:<acao>` (ou legado `integracao.v1`), sem repetição (RN-INT-26). */
+export const ListaEscoposCredencialFdv = z
+  .array(EscopoCredencialFdvSchema)
+  .min(1, 'escolha ao menos um escopo para a credencial')
+  .refine((l) => new Set(l).size === l.length, 'escopo repetido na lista da credencial');
+export type ListaEscoposCredencialFdv = z.infer<typeof ListaEscoposCredencialFdv>;
+
 /**
  * Cadastro/rotação de chave por Conector (lado do Hub, BKO). A chave em claro só aparece na criação/rotação, nunca mais.
- * Escopo fixo `integracao.v1`: a chave não abre nenhuma outra rota da API.
+ * Escopo legado `integracao.v1` mantido em 100% de compatibilidade; credenciais da API REST podem portar `escopos[]` e `nome` (RN-INT-26/27).
  */
-export const ESCOPO_CHAVE_CONECTOR = 'integracao.v1' as const;
+export const ESCOPO_CHAVE_CONECTOR = ESCOPO_LEGADO_CONECTOR;
 export const ChaveConectorCriada = z.object({
   conector_id: z.string().min(1).max(100),
   tenant_id: Uuid,
   escopo: z.literal(ESCOPO_CHAVE_CONECTOR),
+  /** RN-INT-26 (aditivo): escopos granulares `<recurso>:<acao>` ou legado `['integracao.v1']`. */
+  escopos: ListaEscoposCredencialFdv.optional(),
+  /** RN-INT-27 (aditivo): nome amigável opcional da credencial. */
+  nome: NomeCredencialFdv.nullish(),
   /** Mostrada uma única vez. */
   chave: z.string().min(32),
   /** Prefixo não secreto para identificar a chave no BKO e nos logs do Hub. */

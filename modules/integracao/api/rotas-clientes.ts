@@ -10,8 +10,9 @@
 import { ErroConector, type ContextoConector } from '@macuxi/platform-sdk';
 import { type ClientesPendentes, type ErroCampoRetornoCliente, ParamsCliente, type QueryClientesPendentes, type RetornoCliente, type RetornoClienteAceito } from '../contracts';
 import { aplicarRetornoCliente, selecionarClientesPendentes, type ClienteNaFila } from '../domain';
-import type { ConectorHub } from './autenticacao';
+import { exigirEscopoRest, type ConectorHub } from './autenticacao';
 import { iso } from './bko-comum';
+import { exigirHubPermitidoPorModo } from './empresa-modo';
 import { EVENTO_CLIENTE_RETORNO_ERP } from './eventos';
 import { lerParametrosHub } from './parametros';
 
@@ -54,6 +55,7 @@ const acessoNegado = () =>
 
 export async function clientesPendentes(ctx: Ctx<unknown, QueryClientesPendentes>): Promise<ClientesPendentes> {
   if (!ctx.conector.recebe_pedidos) throw acessoNegado();
+  exigirEscopoRest(ctx, 'pre-cadastros', 'ler');
   const parametros = lerParametrosHub(ctx.parametros(), ctx.log);
   const limite = Math.min(ctx.query.limite, parametros.pedidosPorConsulta);
   const agora = ctx.agora().toISOString();
@@ -90,8 +92,11 @@ export async function retornoCliente(ctx: Ctx<RetornoCliente, unknown, ReturnTyp
     });
   }
   if (!ctx.conector.recebe_pedidos) throw acessoNegado();
+  exigirEscopoRest(ctx, 'pre-cadastros', 'escrever');
 
   return ctx.comTenant(async (db, tx) => {
+    // RN-INT-24: trava anti-duplicidade 409 quando a empresa está em `em_virada_validacao` ou `consumidor_erp_rest`
+    await exigirHubPermitidoPorModo(db, ctx.tenantId, 'pre-cadastros');
     const { rows } = await db.query<LinhaClienteFila>(`select ${COLUNAS} from integracao.cliente_fila_erp where tenant_id = $1 and cliente_uuid = $2 for update`, [ctx.tenantId, retorno.cliente_uuid]);
     const linha = rows[0] ? clienteNaFila(rows[0]) : null;
     const r = aplicarRetornoCliente(linha, retorno);

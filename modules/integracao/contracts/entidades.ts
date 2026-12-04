@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { cnpjValido } from '@macuxi/comum/documento';
-import { FatorDecimalSchema } from '@macuxi/platform-sdk';
+import { ENTIDADES_LEGADAS_HUB_FDV, FatorDecimalSchema } from '@macuxi/platform-sdk';
 import { CAMPOS_OBRIGATORIOS_FILIAL, IndicadorIeDest, LIMITES_FILIAL } from '@macuxi/core/contracts';
 import {
   Centavos,
@@ -23,10 +23,10 @@ import {
 } from './base';
 
 /**
- * As 8 primeiras são as originais; as 4 seguintes entraram aditivas no v1 (ADR 0016, desenho T-0061 §4.4) e as 3 últimas na T-0089
- * (forma de pagamento, prazo e tabela escalonada; desenho T-0089 §4.2) e `filial` na T-0149 (RN-CORE-39, ADR 0040). No Hub o nome fica no singular, como nas demais.
+ * As 16 entidades do Hub de Integração, unificadas com `ENTIDADES_LEGADAS_HUB_FDV` de `@macuxi/platform-sdk` (ADR 0089, T-0227).
+ * No Hub o nome fica no singular; o mapeamento para os 17 recursos REST fica em `MAPA_ENTIDADE_LEGADA_PARA_RECURSO_FDV`.
  */
-export const ENTIDADES = ['vendedor', 'cliente', 'produto', 'preco', 'estoque', 'titulo', 'nota', 'rota', 'catalogo_no', 'produto_unidade', 'cliente_endereco', 'transportadora', 'forma_pagamento', 'prazo_pagamento', 'tabela_escalonada', 'filial'] as const;
+export const ENTIDADES = ENTIDADES_LEGADAS_HUB_FDV;
 /**
  * Ordem de carga das 16 entidades (RN-INT-04), a ÚNICA lista: o portal e o Conector a usam. Cada entidade vem depois de tudo de que depende
  * (`DEPENDENCIAS`, domain/ordem.ts; o teste em domain/ordem.test.ts confere). Filial antes de vendedor (RN-CORE-39).

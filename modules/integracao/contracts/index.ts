@@ -14,3 +14,4 @@ export * from './monitor-detalhes';
 export * from './eventos';
 export * from './consulta-cancelamento';
 export * from './conector-download';
+export * from './api-rest';

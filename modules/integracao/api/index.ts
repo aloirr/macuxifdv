@@ -22,6 +22,7 @@ import { criarLimiteTentativas, criarRotaReprocessarLote, rotaCancelarLote, rota
 import { criarRotasConectores, type ReautenticarAdmin } from './bko-conectores';
 import { rotaDownloadConector } from './conector-download';
 import { rotaMonitor, rotaMonitorDetalhes } from './bko-monitor';
+import { rotaAlterarModo, rotaLerModo } from './bko-modo';
 import { documentoOpenApiPublico } from './openapi/publico';
 import { rotaGuiaPdf } from './guia-pdf-rota';
 import { rotaGravarPolitica, rotaLerPolitica } from './bko-politica';
@@ -30,7 +31,11 @@ import { clientesPendentes, retornoCliente } from './rotas-clientes';
 import { pedidosPendentes, retornoPedido, sinalDeVida } from './rotas-pedidos';
 
 export { gerarOpenApiHub, openApiHub, type DocumentoOpenApi } from './openapi/gerar';
+export { documentoOpenApiRestFdv, gerarOpenApiRestFdv, openApiRestFdv, resumoExtensaoRestFdv } from './openapi/rest-v1';
 export { documentoOpenApiPublico } from './openapi/publico';
+export { exigirEscopoRest } from './autenticacao';
+export { exigirHubPermitidoPorModo, lerModoEmpresa } from './empresa-modo';
+export { executarComIdempotenciaApi, hashCorpoIdempotenciaApi, type EntradaExecucaoIdempotenciaApi, type ResultadoExecucaoIdempotenciaApi } from './idempotencia-api';
 export type { VerificadorSenha } from './bko-lotes-acoes';
 export type { ReautenticarAdmin, ResultadoReautenticacao } from './bko-conectores';
 
@@ -70,7 +75,7 @@ export function criarModuloApiIntegracao(o: { pepper: () => string | undefined; 
     // A7 (aplica o lote recebido) e A8 (pedido aprovado entra na fila do ERP; saída de aprovado a retira): ADR 0007, hub-api.md §7/§11
     consumidores: [consumidorLoteRecebido, consumidorPedidoAprovado, consumidorPedidoStatusAlterado, consumidorPedidoCancelado, consumidorMarcaDesconhecida, consumidorClientePreCadastrado, consumidorClientePreCadastroRevisado],
     consultas: [consultaCancelamentoErp],
-    rotas: [rotaMonitor, rotaMonitorDetalhes, ...criarRotasConectores(o), rotaLerPolitica, rotaGravarPolitica, rotaDecidirInativacao, rotaListarMapeamentos, rotaGravarMapeamento, rotaApagarMapeamento, rotaReprocessarRetidos, rotaCodigosMacuxi, rotaListarAutorizadores, rotaCancelarLote, criarRotaReprocessarLote({ verificarSenha: o.verificarSenha ?? verificadorSenhaIndisponivel, limite: criarLimiteTentativas() }), rotaLote, rotaErrosLote, rotaDownloadConector],
+    rotas: [rotaMonitor, rotaMonitorDetalhes, ...criarRotasConectores(o), rotaLerModo, rotaAlterarModo, rotaLerPolitica, rotaGravarPolitica, rotaDecidirInativacao, rotaListarMapeamentos, rotaGravarMapeamento, rotaApagarMapeamento, rotaReprocessarRetidos, rotaCodigosMacuxi, rotaListarAutorizadores, rotaCancelarLote, criarRotaReprocessarLote({ verificarSenha: o.verificarSenha ?? verificadorSenhaIndisponivel, limite: criarLimiteTentativas() }), rotaLote, rotaErrosLote, rotaDownloadConector],
     // T-0092: especificação e guia em PDF públicos (sem token); ETag, 304 e Cache-Control são da plataforma
     rotasPublicas: [{ metodo: 'GET', caminho: 'openapi.json', limite: { max: 60, janelaMs: 60_000 }, cache: { maxAgeSegundos: 3600 }, executar: async () => documentoOpenApiPublico() }, rotaGuiaPdf],
     conector: definirApiConector<ConectorHub>({ autenticar: auth.autenticar, antes: auth.antes, rotas: rotasConector }),

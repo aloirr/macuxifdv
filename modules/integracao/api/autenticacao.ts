@@ -6,16 +6,19 @@
  */
 import {
   ErroConector,
+  type AcaoEscopoRestFdv,
   type ConectorAutenticado,
   type ConectorDaChave,
   type ContextoConector,
   type EntradaAutenticacaoConector,
+  type RecursoApiRestFdv,
   type RecusaConector,
   type RotaConector,
 } from '@macuxi/platform-sdk';
 import { CABECALHO_CONECTOR_VERSAO, CabecalhosConector, type Entidade, type PoliticaVersaoConector } from '../contracts';
 import {
   avaliarChaveConector,
+  avaliarEscopoCredencial,
   avaliarVersaoConector,
   politicaEfetiva,
   classeDaRota,
@@ -35,6 +38,35 @@ export interface ConectorHub extends ConectorDaChave {
   recebe_pedidos: boolean;
   credencial_id: string;
   situacao_chave: 'ativa' | 'em_convivencia';
+  /** RN-INT-26 (aditivo): escopos granulares `<recurso>:<acao>` ou legado `['integracao.v1']`. */
+  escopos?: string[];
+}
+
+/**
+ * Exige permissão granular `<recurso>:<acao>` na credencial do Conector, com compatibilidade 100% para chaves
+ * legadas `integracao.v1` (`RN-INT-26`). Recusa com `403 ESCOPO_INSUFICIENTE` sem vazar outros escopos.
+ */
+export function exigirEscopoRest(
+  ctx: Pick<ContextoConector<ConectorHub>, 'conector'>,
+  recurso: RecursoApiRestFdv,
+  acao: AcaoEscopoRestFdv,
+): void {
+  const decisao = avaliarEscopoCredencial({
+    escopos: ctx.conector.escopos,
+    recurso,
+    acao,
+    contextoLegado: {
+      entidades: ctx.conector.entidades,
+      recebePedidos: ctx.conector.recebe_pedidos,
+    },
+  });
+  if (!decisao.permitido) {
+    throw new ErroConector(decisao.status, {
+      codigo: decisao.codigo,
+      mensagem: decisao.mensagem,
+      erros: [{ codigo: decisao.codigo, campo: null, mensagem: decisao.mensagem }],
+    });
+  }
 }
 
 interface LinhaChave {
@@ -42,6 +74,8 @@ interface LinhaChave {
   tenant_id: string;
   conector_id: string;
   escopo: string;
+  escopos?: string[] | null;
+  nome?: string | null;
   papel: 'atual' | 'anterior';
   criada_em: Date | string;
   expira_em: Date | string | null;
@@ -57,7 +91,7 @@ interface LinhaChave {
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : new Date(v).toISOString());
 
-const SQL_CHAVE = `select credencial_id, tenant_id, conector_id, escopo, papel, criada_em, expira_em, anterior_valida_ate, revogada_em,
+const SQL_CHAVE = `select credencial_id, tenant_id, conector_id, escopo, escopos, nome, papel, criada_em, expira_em, anterior_valida_ate, revogada_em,
          ultimo_uso_em, conector_identificador, conector_ativo, ips_permitidos::text[] as ips_permitidos, recebe_pedidos, entidades
     from integracao.autenticar_chave($1)`;
 
@@ -98,6 +132,8 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
     const hash = hashDaChave(pepper, chaveClara);
     const { rows } = await e.semTenant((db) => db.query<LinhaChave>(SQL_CHAVE, [hash]));
     const linha = rows[0] ?? null;
+    // 0124 devolve `escopos` reais em `integracao.autenticar_chave($1)`; fallback defensivo apenas para mocks unitários que não devolvem `escopos`.
+    const temEscoposDaLinha = linha !== null && Array.isArray(linha.escopos);
     const armazenada: ChaveArmazenada | null =
       linha === null
         ? null
@@ -105,6 +141,7 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
             conector_id: linha.conector_identificador,
             conector_ativo: linha.conector_ativo,
             escopo: linha.escopo,
+            ...(temEscoposDaLinha ? { escopos: linha.escopos as string[] } : {}),
             papel: linha.papel,
             criada_em: iso(linha.criada_em) as string,
             expira_em: iso(linha.expira_em),
@@ -132,6 +169,7 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
         recebe_pedidos: l.recebe_pedidos,
         credencial_id: l.credencial_id,
         situacao_chave: r.situacao,
+        escopos: Array.isArray(l.escopos) && l.escopos.length > 0 ? l.escopos : [l.escopo],
       },
     };
   }
@@ -158,7 +196,7 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
       throw new ErroConector(413, { codigo: tamanho.codigo, mensagem: tamanho.mensagem, detalhes: { limite_bytes: tamanho.limite_bytes }, erros: [{ codigo: tamanho.codigo, campo: null, mensagem: tamanho.mensagem }] });
     }
 
-    // política de versão do tenant (RN-INT-11): abaixo da mínima só o sinal de vida passa
+    // política de versão do tenant (RN-INT-11)
     const politicaGravada = await ctx.comTenant(async (db) => {
       const { rows } = await db.query<{ versao_minima: string; versao_recomendada: string; mensagem: string | null; pacote: PoliticaVersaoConector['pacote'] | null }>(
         'select versao_minima, versao_recomendada, mensagem, pacote from integracao.politica_versao where tenant_id = $1 and deleted_at is null',

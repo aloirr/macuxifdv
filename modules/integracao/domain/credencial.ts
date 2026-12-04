@@ -7,6 +7,7 @@
  * que achou para `avaliarChaveConector`. A recusa pública é genérica (não revela se a chave existe, foi revogada ou é de outro
  * Conector); o motivo exato só vai para o log e para o monitor.
  */
+import { EscopoCredencialFdvSchema } from '@macuxi/platform-sdk';
 import { ESCOPO_CHAVE_CONECTOR } from '../contracts';
 import { PARAMETROS_PADRAO } from './parametros';
 
@@ -15,6 +16,8 @@ export interface ChaveArmazenada {
   conector_id: string;
   conector_ativo: boolean;
   escopo: string;
+  /** RN-INT-26 (aditivo): escopos granulares `<recurso>:<acao>` ou `['integracao.v1']`. */
+  escopos?: readonly string[];
   /** `atual` = a vigente; `anterior` = substituída por uma rotação, válida só até `anterior_valida_ate`. */
   papel: 'atual' | 'anterior';
   criada_em: string;
@@ -57,6 +60,13 @@ export interface EntradaChave {
   moduloAtivo?: boolean;
 }
 
+function escoposValidos(chave: Pick<ChaveArmazenada, 'escopo' | 'escopos'>): boolean {
+  if (chave.escopos !== undefined) {
+    return chave.escopos.length > 0 && chave.escopos.every((e) => EscopoCredencialFdvSchema.safeParse(e).success);
+  }
+  return chave.escopo === ESCOPO_CHAVE_CONECTOR;
+}
+
 /** Ordem: existência → identificador → revogação → validade/convivência (401 genérico) e depois escopo, Conector, IP e licença (403). */
 export function avaliarChaveConector(e: EntradaChave): ResultadoChave {
   const c = e.chave;
@@ -71,7 +81,7 @@ export function avaliarChaveConector(e: EntradaChave): ResultadoChave {
     if (c.anterior_valida_ate === null || agora >= Date.parse(c.anterior_valida_ate)) return nega401('fora_da_convivencia');
     validaAte = c.anterior_valida_ate;
   }
-  if (c.escopo !== ESCOPO_CHAVE_CONECTOR) return nega403('escopo_invalido');
+  if (!escoposValidos(c)) return nega403('escopo_invalido');
   if (!c.conector_ativo) return nega403('conector_inativo');
   if (e.ipPermitido === false) return nega403('ip_nao_permitido');
   if (e.moduloAtivo === false) {

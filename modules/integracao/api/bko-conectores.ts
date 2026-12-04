@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { ConectorAtualizar, ConectorCriar, ConectoresQuery, CopiarChaveEntrada, RotacionarChaveEntrada, type ChaveCopiada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
+import { ConectorAtualizar, ConectorCriar, ConectoresQuery, CopiarChaveEntrada, ESCOPO_CHAVE_CONECTOR, RotacionarChaveEntrada, type ChaveCopiada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
 import { avaliarCopiaChave, limiteTentativasAutorizacao, MSG_COPIA_INDISPONIVEL, MSG_MUITAS_TENTATIVAS, MSG_SENHA_INCORRETA, rotacionarChaves, verificarTopologiaConectores, type ChaveRef, type ConectorTopologia } from '../domain';
 import { COLUNAS_CONECTOR, lerChaves, lerPolitica, montarResumo, type LinhaConector } from './bko-comum';
 import { lerParametrosHub } from './parametros';
@@ -88,16 +88,34 @@ function colunasCifra(o: OpcoesConectores, ctx: Pick<ContextoRota<unknown>, 'log
   return cifrarChave(segredos, tenantId, credencialId, chave);
 }
 
-/** Insere a credencial `atual` com o hash e, quando há segredo, a cifra na mesma linha. */
-async function inserirCredencial(db: ClienteBanco, o: OpcoesConectores, ctx: Pick<ContextoRota<unknown>, 'log'>, c: { id: string; tenantId: string; conectorId: string; chave: { chave: string; prefixo: string }; hash: string }): Promise<void> {
+/** Insere a credencial `atual` com hash, `escopos[]`, `nome` opcional e, quando há segredo, a cifra na mesma linha. */
+async function inserirCredencial(
+  db: ClienteBanco,
+  o: OpcoesConectores,
+  ctx: Pick<ContextoRota<unknown>, 'log'>,
+  c: {
+    id: string;
+    tenantId: string;
+    conectorId: string;
+    chave: { chave: string; prefixo: string };
+    hash: string;
+    escopos: readonly string[];
+    nome: string | null;
+  },
+): Promise<void> {
   const cifra = colunasCifra(o, ctx, c.tenantId, c.id, c.chave.chave);
   if (!cifra) {
-    await db.query(`insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel) values ($1, $2, $3, $4, $5, 'atual')`, [c.id, c.tenantId, c.conectorId, c.chave.prefixo, c.hash]);
+    await db.query(
+      `insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel, escopos, nome)
+       values ($1, $2, $3, $4, $5, 'atual', $6::text[], $7)`,
+      [c.id, c.tenantId, c.conectorId, c.chave.prefixo, c.hash, [...c.escopos], c.nome],
+    );
     return;
   }
   await db.query(
-    `insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel, chave_cifrada, chave_nonce, versao_cifra) values ($1, $2, $3, $4, $5, 'atual', $6, $7, $8)`,
-    [c.id, c.tenantId, c.conectorId, c.chave.prefixo, c.hash, cifra.cifrada, cifra.nonce, cifra.versao],
+    `insert into integracao.credencial (id, tenant_id, conector_id, prefixo, hash_chave, papel, chave_cifrada, chave_nonce, versao_cifra, escopos, nome)
+     values ($1, $2, $3, $4, $5, 'atual', $6, $7, $8, $9::text[], $10)`,
+    [c.id, c.tenantId, c.conectorId, c.chave.prefixo, c.hash, cifra.cifrada, cifra.nonce, cifra.versao, [...c.escopos], c.nome],
   );
 }
 
@@ -140,6 +158,8 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
       conferirIps(c.ips_permitidos);
       const tenantId = ctx.usuario.tenant_id;
       const agora = ctx.agora().toISOString();
+      const escopos = c.escopos && c.escopos.length > 0 ? c.escopos : ([ESCOPO_CHAVE_CONECTOR] as const);
+      const nomeCredencial = c.nome_credencial ?? null;
       return ctx.comTenant(async (db, tx) => {
         await travarTopologia(db, tenantId);
         const { rows: existentes } = await db.query<LinhaConector>(`select ${COLUNAS_CONECTOR} from integracao.conector where tenant_id = $1 and deleted_at is null`, [tenantId]);
@@ -156,14 +176,19 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
           [id, tenantId, c.conector_id, c.nome, c.tipo, c.recebe_pedidos, c.entidades, c.ips_permitidos, c.aceita_cancelamento],
         );
         const k = gerarChave();
-        await inserirCredencial(db, o, ctx, { id: randomUUID(), tenantId, conectorId: id, chave: k, hash: hashDaChave(pepper, k.chave) });
-        await tx.auditar({ acao: 'conector.criar', entidade: 'conector', entidade_id: id, depois: { identificador: c.conector_id, entidades: c.entidades, recebe_pedidos: c.recebe_pedidos, aceita_cancelamento: c.aceita_cancelamento } });
+        await inserirCredencial(db, o, ctx, { id: randomUUID(), tenantId, conectorId: id, chave: k, hash: hashDaChave(pepper, k.chave), escopos, nome: nomeCredencial });
+        await tx.auditar({
+          acao: 'conector.criar',
+          entidade: 'conector',
+          entidade_id: id,
+          depois: { identificador: c.conector_id, entidades: c.entidades, recebe_pedidos: c.recebe_pedidos, aceita_cancelamento: c.aceita_cancelamento, escopos: [...escopos], nome_credencial: nomeCredencial },
+        });
         const linha = rows[0] as LinhaConector;
         const chaves = await lerChaves(db, tenantId, [id]);
         const politica = await lerPolitica(db, tenantId);
         return {
           conector: montarResumo(linha, chaves.get(id), politica, agora),
-          chave: { conector_id: c.conector_id, escopo: 'integracao.v1', chave: k.chave, prefixo: k.prefixo, criada_em: agora, anterior_valida_ate: null },
+          chave: { conector_id: c.conector_id, escopo: ESCOPO_CHAVE_CONECTOR, escopos: [...escopos], nome: nomeCredencial, chave: k.chave, prefixo: k.prefixo, criada_em: agora, anterior_valida_ate: null },
         };
       });
     },
@@ -212,13 +237,29 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
               where tenant_id = $1 and conector_id = $2 and revogada_em is null`,
             [tenantId, atual.id, agora, ctx.superAdmin ? null : ctx.usuario.id],
           );
+        } else if (c.escopos !== undefined || c.nome_credencial !== undefined) {
+          // RN-INT-26 / RN-INT-27: atualiza escopos[] e/ou nome na credencial ativa atual sem rotacionar a chave
+          await db.query(
+            `update integracao.credencial
+                set escopos = coalesce($3::text[], escopos),
+                    nome = case when $4::boolean then $5 else nome end
+              where tenant_id = $1 and conector_id = $2 and papel = 'atual' and revogada_em is null and deleted_at is null`,
+            [tenantId, atual.id, c.escopos ?? null, c.nome_credencial !== undefined, c.nome_credencial ?? null],
+          );
         }
         await tx.auditar({
           acao: 'conector.atualizar',
           entidade: 'conector',
           entidade_id: atual.id,
           antes: { ativo: atual.ativo, recebe_pedidos: atual.recebe_pedidos, aceita_cancelamento: atual.aceita_cancelamento, entidades: atual.entidades },
-          depois: { ativo: novo.ativo, recebe_pedidos: novo.recebe_pedidos, aceita_cancelamento: novo.aceita_cancelamento, entidades: novo.entidades },
+          depois: {
+            ativo: novo.ativo,
+            recebe_pedidos: novo.recebe_pedidos,
+            aceita_cancelamento: novo.aceita_cancelamento,
+            entidades: novo.entidades,
+            ...(c.escopos !== undefined ? { escopos: c.escopos } : {}),
+            ...(c.nome_credencial !== undefined ? { nome_credencial: c.nome_credencial } : {}),
+          },
         });
         const chaves = await lerChaves(db, tenantId, [atual.id]);
         const politica = await lerPolitica(db, tenantId);
@@ -252,14 +293,18 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         if (!conector.ativo) {
           throw new ErroHttpModulo(409, 'conector_inativo', `O Conector "${conector.identificador}" está desativado. Reative o Conector antes de gerar uma chave nova.`);
         }
-        const { rows } = await db.query<{ id: string; papel: 'atual' | 'anterior'; prefixo: string; created_at: Date; expira_em: Date | null; anterior_valida_ate: Date | null }>(
-          `select id, papel, prefixo, created_at, expira_em, anterior_valida_ate from integracao.credencial
+        const { rows } = await db.query<{ id: string; papel: 'atual' | 'anterior'; prefixo: string; nome: string | null; escopos: string[] | null; created_at: Date; expira_em: Date | null; anterior_valida_ate: Date | null }>(
+          `select id, papel, prefixo, nome, escopos, created_at, expira_em, anterior_valida_ate from integracao.credencial
             where tenant_id = $1 and conector_id = $2 and revogada_em is null and deleted_at is null for update`,
           [tenantId, conector.id],
         );
         const ref = (r: (typeof rows)[number] | undefined): ChaveRef | null =>
           r ? { id: r.id, prefixo: r.prefixo, criada_em: r.created_at.toISOString(), expira_em: r.expira_em?.toISOString() ?? null, revogada_em: null, anterior_valida_ate: r.anterior_valida_ate?.toISOString() ?? null } : null;
         const atualAntiga = rows.find((x) => x.papel === 'atual');
+        const escopos =
+          ctx.corpo?.escopos
+          ?? (Array.isArray(atualAntiga?.escopos) && atualAntiga.escopos.length > 0 ? atualAntiga.escopos : [ESCOPO_CHAVE_CONECTOR]);
+        const nomeCredencial = ctx.corpo?.nome !== undefined ? (ctx.corpo.nome ?? null) : (atualAntiga?.nome ?? null);
         const k = gerarChave();
         const idNova = randomUUID();
         const r = rotacionarChaves(
@@ -276,15 +321,24 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         if (atualAntiga) {
           await db.query(`update integracao.credencial set papel = 'anterior', anterior_valida_ate = $3 where tenant_id = $1 and id = $2`, [tenantId, atualAntiga.id, r.chaves.anterior?.anterior_valida_ate ?? agora]);
         }
-        await inserirCredencial(db, o, ctx, { id: idNova, tenantId, conectorId: conector.id, chave: k, hash: hashDaChave(pepper, k.chave) });
-        // a auditoria leva só conector, prefixo e prazo; nunca a chave
+        await inserirCredencial(db, o, ctx, { id: idNova, tenantId, conectorId: conector.id, chave: k, hash: hashDaChave(pepper, k.chave), escopos, nome: nomeCredencial });
+        // a auditoria leva só conector, prefixo, escopos, nome e prazo; nunca a chave
         await tx.auditar({
           acao: 'conector.chave_gerar',
           entidade: 'conector',
           entidade_id: conector.id,
-          depois: { identificador: conector.identificador, prefixo: k.prefixo, anterior_valida_ate: r.anterior_valida_ate },
+          depois: { identificador: conector.identificador, prefixo: k.prefixo, escopos: [...escopos], nome_credencial: nomeCredencial, anterior_valida_ate: r.anterior_valida_ate },
         });
-        return { conector_id: conector.identificador, escopo: 'integracao.v1', chave: k.chave, prefixo: k.prefixo, criada_em: agora, anterior_valida_ate: r.anterior_valida_ate };
+        return {
+          conector_id: conector.identificador,
+          escopo: ESCOPO_CHAVE_CONECTOR,
+          escopos: [...escopos] as ChaveNovaConector['escopos'],
+          nome: nomeCredencial,
+          chave: k.chave,
+          prefixo: k.prefixo,
+          criada_em: agora,
+          anterior_valida_ate: r.anterior_valida_ate,
+        };
       });
     },
   };
