@@ -305,12 +305,14 @@ function LoginReal() {
  */
 export function Moldura({ children, rodapeLegal = false, area }: { children: ReactNode; rodapeLegal?: boolean; area?: string }) {
   return (
-    <div className={cx('flex min-h-screen flex-col items-center bg-ground px-4 pt-10 sm:pt-16', rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16')}>
-      <div className="flex w-full max-w-[400px] flex-col gap-5">
-        <MarcaNaFaixa area={area} />
-        {children}
+    <div className="flex min-h-screen flex-col bg-ground">
+      <div className="flex flex-1 flex-col items-center px-4 pt-10 pb-10 sm:pt-16 sm:pb-16">
+        <div className="flex w-full max-w-[400px] flex-col gap-5">
+          <MarcaNaFaixa area={area} />
+          {children}
+        </div>
       </div>
-      {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
+      {rodapeLegal && <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />}
     </div>
   );
 }

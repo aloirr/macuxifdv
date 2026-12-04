@@ -122,18 +122,18 @@ export function MolduraEstreita({
   rodapeLegal?: boolean;
   comBarraDeAcoes?: boolean;
 }) {
-  const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : rodapeLegal ? 'pb-3' : 'pb-10 sm:pb-16';
+  const fim = comBarraDeAcoes ? RESERVA_DA_BARRA_WEB : 'pb-10 sm:pb-16';
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
-      <div data-testid={testId} className={cx('flex flex-col items-center px-4 pt-10 sm:pt-16', fim, rodapeLegal && 'flex-1')}>
+      <div data-testid={testId} className={cx('flex flex-1 flex-col items-center px-4 pt-10 sm:pt-16', fim)}>
         <div className="flex w-full max-w-[440px] flex-col gap-5">
           <Marca />
           {/* cartão branco: hierarquia e contraste dos links (accent sobre o fundo dá 4,2:1; sobre branco, 4,6:1; R-20261106-023316 🟡 9) */}
           <div className="rounded-2xl border border-line bg-surface p-5">{children}</div>
         </div>
-        {rodapeLegal && <RodapeLegal className="mt-auto w-full pt-6" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />}
       </div>
+      {rodapeLegal && <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />}
     </div>
   );
 }
@@ -277,7 +277,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
 
   return (
     <GuardaPortal>
-      <div className="min-h-screen bg-ground">
+      <div className="flex min-h-screen flex-col bg-ground">
         <AvisoModoFalso />
         <header className="bg-faixa">
           {/* < 768 px (spec §10.2): logo e o menu do usuário (no lugar do "Sair") na 1ª linha; abas e "Sessão até" na de baixo. A partir de 768 px, tudo numa linha. */}
@@ -319,7 +319,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
             </div>
           </div>
         </header>
-        <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 px-4 py-6">
+        <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 py-6">
           {voltarVisivel && (
             <Link
               href={voltarVisivel.href}
@@ -332,6 +332,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
           {titulo}
           {children}
         </main>
+        <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />
       </div>
     </GuardaPortal>
   );

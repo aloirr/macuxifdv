@@ -7,8 +7,6 @@ import { ROTA_PRIVACIDADE, ROTA_TERMOS } from '@/lib/portal';
 
 export function RodapeLegalDasPaginas() {
   return (
-    <div className="border-t border-line px-4">
-      <RodapeLegal termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} />
-    </div>
+    <RodapeLegal variante="faixa" termosUrl={ROTA_TERMOS} privacidadeUrl={ROTA_PRIVACIDADE} baixarAppHref="/apps" />
   );
 }
