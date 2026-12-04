@@ -13,19 +13,22 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { cx } from '@macuxi/ui/web';
 
 import { MenuUsuario, type TrocaDeSenhaNoMenu } from '@/components/menu-usuario';
 import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_GRAFITE } from '@/lib/logo-marca';
 import { identidadeDoPortal } from '@/lib/menu-usuario';
 import { ENTRADA_DO_PORTAL } from '@/lib/portal';
-import { sairDoPortal } from '@/lib/portal-api';
+import { sairDoPortal, sessaoAtivaPortal } from '@/lib/portal-api';
+import { ehMasterNaSessao } from '@/lib/portal-perfis';
 import {
   grupoDaPlataforma,
   navegacaoDaSessaoPortal,
   type GrupoMenuPlataforma,
   type ItemMenuPlataforma,
 } from '@/lib/portal-plataforma';
+import { ehTimeMacuxi } from '@/lib/portal-sessao';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
 
 import { AvisoModoFalso, GuardaPortal, useSessaoPortal } from './base';
@@ -224,7 +227,16 @@ function Shell({
   const telaLarga = useTelaLarga();
   const menuUsuario = useMenuDoUsuario();
   const sessao = useSessaoPortal();
-  const { ativo, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho);
+  const timeMacuxi = ehTimeMacuxi(sessao);
+  const sessaoAtiva = useQuery({
+    queryKey: ['portal', 'sessao-ativa', sessao?.tipo ?? '', sessao?.usuario?.nome ?? ''],
+    queryFn: sessaoAtivaPortal,
+    enabled: timeMacuxi,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const ehMaster = ehMasterNaSessao(sessaoAtiva.data);
+  const { ativo, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho, ehMaster);
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <AvisoModoFalso />
