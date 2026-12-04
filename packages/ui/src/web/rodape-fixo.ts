@@ -21,10 +21,10 @@ export const ROTULO_NOVO = '+ Novo';
 /** Nome da barra para o leitor de tela. */
 export const ROTULO_RODAPE = 'Ações da página';
 
-/** Classes da barra. `fixo`: presa ao pé da janela, depois do menu lateral; `colado`: `sticky` no pé do conteúdo. */
+/** Classes da barra. `fixo`: presa ao pé da janela, depois do menu lateral; `colado`: `sticky` no pé do conteúdo. Botões sempre embaixo e juntos, alinhados à esquerda. */
 export function classesDoRodapeFixo(posicao: PosicaoDoRodape = 'fixo'): string {
   const lugar = posicao === 'fixo' ? 'fixed inset-x-0 bottom-0 z-30 px-4 md:left-[240px] md:px-8' : 'sticky bottom-0 z-10';
-  return `${lugar} flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line bg-surface py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`;
+  return `${lugar} flex flex-wrap items-center justify-start gap-x-3 gap-y-2 border-t border-line bg-surface py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`;
 }
 
 /** Reserva no fim do conteúdo (só no modo `fixo`): a última linha da lista nunca fica atrás do rodapé (67/69 + 16). */

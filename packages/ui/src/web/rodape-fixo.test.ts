@@ -1,9 +1,12 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { RodapeCadastro } from './cadastro';
 import { ALTURA_RODAPE_FIXO, bordaDoAviso, CLASSE_RESERVA_DO_RODAPE, classesDaPilhaDeAvisos, classesDoRodapeFixo, RESPIRO_ACIMA_DO_RODAPE } from './rodape-fixo';
 
 const lista = (c: string) => c.split(/\s+/);
 
-// T-0213 (componentes.md §5.7): rodapé fixo da página de cadastro.
+// T-0213 / T-0224: rodapé fixo da página de cadastro com botões sempre embaixo e juntos, alinhados à esquerda.
 describe('RodapeFixo', () => {
   it('fixo: preso ao pé, depois do menu lateral de 240 px a partir de 768 px', () => {
     const c = lista(classesDoRodapeFixo());
@@ -15,12 +18,27 @@ describe('RodapeFixo', () => {
     expect(c).toEqual(expect.arrayContaining(['sticky', 'bottom-0']));
     expect(c).not.toContain('fixed');
   });
-  it('branco, divisória line em cima, botões à direita, sem sombra', () => {
+  it('branco, divisória line em cima, botões à esquerda, sem sombra', () => {
     for (const p of ['fixo', 'colado'] as const) {
       const c = lista(classesDoRodapeFixo(p));
-      expect(c).toEqual(expect.arrayContaining(['bg-surface', 'border-t', 'border-line', 'justify-end']));
+      expect(c).toEqual(expect.arrayContaining(['bg-surface', 'border-t', 'border-line', 'justify-start']));
+      expect(c).not.toContain('justify-end');
       expect(c.some((x) => x.startsWith('shadow'))).toBe(false);
     }
+  });
+  it('RodapeCadastro coloca "+ Novo" à esquerda e ações logo ao lado, dentro de barra alinhada à esquerda', () => {
+    const html = renderToStaticMarkup(
+      createElement(RodapeCadastro, {
+        novo: { aoClicar: () => undefined },
+        acoes: [
+          { id: 'csv', rotulo: 'Exportar CSV', aoEscolher: () => undefined },
+          { id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => undefined },
+        ],
+      }),
+    );
+    expect(html).toContain('justify-start');
+    expect(html).not.toContain('justify-end');
+    expect(html.indexOf('data-testid="cadastro.rodape.novo"')).toBeLessThan(html.indexOf('data-testid="cadastro.rodape.acoes"'));
   });
   it('altura: 1 + 12 + 42 + 12 = 67 px; 69 px com o botão de 44 px', () => {
     expect(ALTURA_RODAPE_FIXO).toEqual({ largo: 67, estreito: 69 });

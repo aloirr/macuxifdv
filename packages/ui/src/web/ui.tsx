@@ -246,10 +246,17 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
  * Tabela que rola na horizontal dentro do próprio quadro. Aceita o miolo (`<thead>`/`<tbody>`), que vai no `<table>` do
  * kit, ou um `<table>` pronto da tela (com `data-testid`), que só ganha a largura mínima: nunca tabela dentro de tabela.
  */
+/** Zebra e destaque de passagem do padrão ERP nas linhas de `<tbody>` (`MARCA.linhaAlternada`). */
+export const CLASSE_ZEBRA_TABELA =
+  '[&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[var(--color-linha-alternada,#FBFAF8)] [&_tbody>tr:hover]:bg-ground';
+
+/** Moldura opcional de tabela solta (fora de `Panel`/`section` que já possui borda própria). */
+export const CLASSE_MOLDURA_TABELA = 'rounded-[10px] border border-line bg-surface';
+
 export function TableScroll({ children, minWidth }: { children: ReactNode; minWidth: number }) {
   const pronta = tabelaPronta(children);
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
+    <div className={cx('-mx-1 overflow-x-auto px-1', CLASSE_ZEBRA_TABELA)}>
       {pronta ? (
         cloneElement(pronta, { style: estiloDaTabela(minWidth, pronta.props.style) })
       ) : (
@@ -261,9 +268,11 @@ export function TableScroll({ children, minWidth }: { children: ReactNode; minWi
   );
 }
 
-export const th = 'border-b border-line px-2.5 py-2 text-left text-[12px] font-semibold whitespace-nowrap text-ink-2';
+/** T-0224 (paridade ERP): cabeçalho Névoa #ECEEF1, 12 px negrito caixa-alta Azul noite #1E3350, linha azul de 2 px; células com borda 1 px #DFE2E6. */
+export const th =
+  'border-b-2 border-accent bg-neutral-soft px-3 py-2 text-left text-[12px] font-bold tracking-[0.04em] whitespace-nowrap text-accent-ink uppercase';
 export const thNum = `${th} text-right`;
-export const td = 'border-b border-line-2 p-2.5 align-middle text-[15px]';
+export const td = 'border-b border-line px-3 py-2.5 align-middle text-[15px]';
 export const tdNum = `${td} text-right tabular-nums`;
 
 /* ---------- badges e barras ---------- */

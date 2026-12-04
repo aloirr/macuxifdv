@@ -42,7 +42,7 @@ export function RodapeLegal({
           );
         }
         return (
-          <Text key={`${p.tipo}-${i}`} style={p.tipo === 'marca' ? styles.marca : styles.separador} accessibilityElementsHidden={p.tipo === 'separador'} importantForAccessibility={p.tipo === 'separador' ? 'no' : 'auto'}>
+          <Text key={`${p.tipo}-${i}`} style={p.tipo === 'marca' || p.tipo === 'produto' ? styles.marca : styles.separador} accessibilityElementsHidden={p.tipo === 'separador'} importantForAccessibility={p.tipo === 'separador' ? 'no' : 'auto'}>
             {p.texto}
           </Text>
         );
