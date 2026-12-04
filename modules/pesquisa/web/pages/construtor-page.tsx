@@ -140,6 +140,7 @@ export function ConstrutorPage() {
             ) : null}
             {podeArquivar && !arquivado ? (
               <MenuAcoes
+                variante="acoes"
                 rotulo="Mais ações"
                 testId="construtor.mais-acoes"
                 acoes={[{ id: 'inativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setConfirmaInativar(true), testId: 'construtor.inativar' }]}
