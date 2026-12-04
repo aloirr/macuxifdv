@@ -1,9 +1,9 @@
 /**
- * T-0173 e v1.0.19 — Integração ERP no BKO (Playwright), com a API SIMULADA por `page.route` (não precisa da demo nem de banco).
+ * T-0173, v1.0.19 e R5 — Empresa › Integração no BKO (Playwright), com a API SIMULADA por `page.route` (não precisa da demo nem de banco).
  *
- * v1.0.19 (monitor refeito: UMA LINHA POR ENTIDADE; matriz em docs/testes/v1019-monitor-entidade.md). Confere, pela tela, valor × regra
+ * v1.0.19 / R5 (monitor unificado em `/empresa/integracao`, UMA LINHA POR ENTIDADE; matriz em docs/testes/v1019-monitor-entidade.md). Confere, pela tela, valor × regra
  * (RF-INT-04, RN-INT-15, RN-INT-16):
- *  - cabeçalho "‹conector› · v‹versão› · última carga recebida dd/mm às hh:mm" (versão de `MonitorResumo.conectores`);
+ *  - redirecionamento de `/integracao` para `/empresa/integracao`, título "Integração", menu de ações ("Atualizar monitor") e seção "Monitor de cargas";
  *  - colunas exatas; uma linha por entidade, as com falha primeiro e depois a carga mais recente;
  *  - "Última carga" `dd/mm às hh:mm · falhou hh:mm` ou `· n lotes`, no fuso do tenant (America/Manaus), inclusive virada de dia e de mês;
  *  - chip "Com falha" / "Em dia"; "x de y" pt-BR (lote que falhou não integrou nada; em andamento e cancelado, vazio); "Reprocessar"
@@ -382,25 +382,37 @@ interface Chamadas {
   tentados: string[];
 }
 
+/** JWT sintético válido (header.payload.sig base64url) com `sub` e `tid` compatíveis com `escopoDaEmpresa`. */
+function tokenFalsoBko(sub: string, tid: string): string {
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub, tid })}.assinatura-falsa-e2e`;
+}
+
 /** Sessão fictícia no navegador + a API simulada (contratos Zod de integracao/vendedor/core). Devolve as chamadas feitas. */
 async function preparar(page: Page, c: Cenario = {}): Promise<Chamadas> {
   const chamadas: Chamadas = { urls: [], reprocessados: [], tentados: [] };
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.clock.setFixedTime(new Date(AGORA));
+  const tenantId = uuid(998);
   const usuario = {
     id: uuid(999),
+    tenant_id: tenantId,
     name: 'Teste Admin',
     email: 'teste@exemplo.invalid',
     perfil: c.perfil ?? 'admin',
     empresa: 'Distribuidora Fictícia',
     fuso: FUSO,
   };
-  await page.addInitScript((u) => {
-    const j = JSON.stringify(u);
-    localStorage.setItem('macuxi.web.user', j);
-    sessionStorage.setItem('macuxi.web.token', 'token-ficticio');
-    sessionStorage.setItem('macuxi.web.token.usuario', j);
-  }, usuario);
+  const token = tokenFalsoBko(usuario.id, tenantId);
+  await page.addInitScript(
+    ({ u, t }) => {
+      const j = JSON.stringify(u);
+      localStorage.setItem('macuxi.web.user', j);
+      sessionStorage.setItem('macuxi.web.token', t);
+      sessionStorage.setItem('macuxi.web.token.usuario', j);
+    },
+    { u: usuario, t: token },
+  );
   let tentativas = 0;
   let limiteDado = false;
   await page.route('**/api-proxy/**', async (route) => {
@@ -416,6 +428,7 @@ async function preparar(page: Page, c: Cenario = {}): Promise<Chamadas> {
         versao_licencas: 'v1',
         calculado_em: AGORA,
       });
+    if (p === '/integracao/conectores' && req.method() === 'GET') return json(200, { itens: [] });
     if (p === '/integracao/monitor') {
       if ((c.monitorStatus ?? 200) !== 200)
         return json(c.monitorStatus!, { codigo: 'MODULO_INATIVO', mensagem: 'Módulo não contratado.' });
@@ -519,6 +532,7 @@ const avisos = (page: Page) => page.locator('div[aria-live="polite"].fixed');
 async function abrirMonitor(page: Page) {
   await page.goto('/integracao');
   await expect(page.getByTestId('integracao.entidades')).toBeVisible({ timeout: 120_000 });
+  await expect(page).toHaveURL(/\/empresa\/integracao(?:\?.*)?$/);
 }
 
 const celulas = async (page: Page, testId: string) =>
@@ -548,18 +562,18 @@ async function itemDoMenu(page: Page, acao: 'reprocessar' | 'historico', entidad
   return page.getByTestId(`integracao.entidade.${acao}.${entidade}`);
 }
 
-test.describe('T-0173 e v1.0.19 — Integração ERP (API simulada)', () => {
-  test('RF-INT-04: cabeçalho com conector, versão e última carga; uma linha por entidade com Última carga, Situação, "x de y" e ações', async ({
+test.describe('T-0173, v1.0.19 e R5 — Empresa › Integração (API simulada)', () => {
+  test('RF-INT-04: /integracao redireciona para /empresa/integracao com menu de ações e Monitor de cargas; uma linha por entidade com Última carga, Situação, "x de y" e ações', async ({
     page,
   }) => {
     await preparar(page);
     await abrirMonitor(page);
-    await expect(page.locator('h1').first()).toHaveText('Integração ERP');
-    await expect(page.getByTestId('integracao.monitor.atualizar')).toHaveText('Atualizar');
-    // cabeçalho: conector e versão do lote mais recente (rota, 18:39:50Z = 14:39 em Manaus)
-    await expect(page.locator('main')).toContainText(
-      'erp-matriz · v1.4.2 · última carga recebida 15/11 às 14:39',
-    );
+    await expect(page.locator('h1').first()).toHaveText('Integração');
+    await expect(page.getByTestId('empresa-integracao.monitor')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Monitor de cargas' })).toBeVisible();
+    await page.getByTestId('empresa-integracao.acoes').click();
+    await expect(page.getByTestId('empresa-integracao.atualizar')).toHaveText('Atualizar monitor');
+    await page.keyboard.press('Escape');
 
     const cab = (await page.locator('[data-testid="integracao.entidades"] thead th').allTextContents()).map(
       (t) => t.trim(),
