@@ -14,6 +14,7 @@ import { cepValido, ehUf, UFS_BRASIL, type Uf } from '@macuxi/comum/endereco';
 import { z } from 'zod';
 import { AcoesDaEmpresaSchema } from './empresa-acoes';
 import { MODULOS } from './nomes';
+import { MatrizPerfisPlataformaSchema, PERFIS_PLATAFORMA } from './perfis-plataforma';
 import type { ExpiracoesSessao } from './sessao-inatividade';
 
 /** Cabeçalho com o tenant em que o super-admin age (UUID). Sem ele, a rota de módulo com `superAdmin` responde 400. */
@@ -143,6 +144,10 @@ export const SessaoAtivaPortalSchema = SessaoPortalBaseSchema.pick({
   empresa: true,
   empresas: true,
   usuario: true,
+}).extend({
+  /** P1 (0122, aditivo): perfil e matriz do super-admin na plataforma; `null` para admin_cliente ou ausente em API anterior. */
+  perfil_plataforma: z.enum(PERFIS_PLATAFORMA).nullable().optional(),
+  matriz_plataforma: MatrizPerfisPlataformaSchema.nullable().optional(),
 });
 export type SessaoAtivaPortal = z.output<typeof SessaoAtivaPortalSchema>;
 

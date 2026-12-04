@@ -24,12 +24,18 @@ import {
   CargaEmailSchema,
   cnpjComDigitosValidos,
   CODIGOS_CNPJ,
+  EditarPerfilPlataformaEntradaSchema,
+  EditarPerfilPlataformaRespostaSchema,
   EmpresaAtualRespostaSchema,
   empresaAtivaParaSelecao,
   EscolherEmpresaPortalSchema,
   escolherEmpresaInicial,
+  ListaPerfisPlataformaSchema,
   ordenarEmpresasPtBr,
+  PERFIS_PLATAFORMA_EDITAVEIS,
+  PerfilPlataformaSessaoSchema,
   ROTA_PORTAL_EMPRESA_ATUAL,
+  ROTA_PORTAL_PERFIS,
   ROTA_PORTAL_SESSAO,
   SessaoAtivaPortalSchema,
   situacaoCriaEmpresa,
@@ -52,8 +58,11 @@ import {
   type AcessoBanco,
   type AcessoPortalAutenticado,
   type AcoesDaEmpresa,
+  type EditarPerfilPlataformaEntrada,
   type Manifesto,
   type ModuloId,
+  type PerfilPlataformaEditavel,
+  type PerfilPlataformaSessao,
   type TipoAcessoPortal,
   type UsuarioDoPortal,
 } from '@macuxi/platform-sdk';
@@ -168,6 +177,17 @@ export interface FontePlataforma {
   definirUltimaEmpresa?(quem: AcessoPortalAutenticado, tenantId: string, banco: AcessoBanco): Promise<void>;
   /** Dados mínimos do usuário logado no portal (`sa_quem_sou`). */
   quemSou?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<UsuarioDoPortal | null>;
+  /** Perfil e matriz de permissões do super-admin logado (`sa_perfil_da_sessao`, 0122). */
+  perfilDaSessao?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<PerfilPlataformaSessao | null>;
+  /** Lista dos perfis editáveis e contagens de usuários da plataforma (`sa_perfis_ler`, 0122; só Master). */
+  lerPerfis?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<unknown>;
+  /** Atualiza matriz de permissões de um perfil editável (`sa_perfis_editar`, 0122; só Master, respeitando trava D3). */
+  editarPerfil?(
+    quem: AcessoPortalAutenticado,
+    perfil: PerfilPlataformaEditavel,
+    permissoes: EditarPerfilPlataformaEntrada['permissoes'],
+    banco: AcessoBanco,
+  ): Promise<unknown>;
 }
 
 /** Entrada da `sa_redefinir_senha_admin` (0042): só o hash e a carga já cifrada; nunca a senha. */
@@ -261,6 +281,48 @@ export const fontePlataformaNoBanco: FontePlataforma = {
         return r?.nome ? UsuarioDoPortalSchema.parse({ nome: r.nome, perfil: r.perfil ?? null, cargo: r.cargo ?? null }) : null;
       }),
     ),
+  perfilDaSessao: (quem, banco) =>
+    comSessaoViva(async () => {
+      try {
+        const bruto = await banco.semTenant(
+          async (db) => (await db.query<{ r: unknown }>('select plataforma.sa_perfil_da_sessao($1) as r', [quem.sessao_id])).rows[0]?.r ?? null,
+        );
+        if (bruto === null) return null;
+        return PerfilPlataformaSessaoSchema.parse(bruto);
+      } catch (e) {
+        if (codigoPg(e) === '42883') return null;
+        throw e;
+      }
+    }),
+  lerPerfis: (quem, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) => (await db.query<{ r: unknown }>('select plataforma.sa_perfis_ler($1) as r', [quem.sessao_id])).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Perfis da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o Master acessa os perfis da plataforma.');
+        throw e;
+      }
+    }),
+  editarPerfil: (quem, perfil, permissoes, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (await db.query<{ r: unknown }>('select plataforma.sa_perfis_editar($1, $2, $3::jsonb) as r', [quem.sessao_id, perfil, JSON.stringify(permissoes)])).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Perfis da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o Master edita os perfis da plataforma.');
+        if (c === '23514') throw new ErroHttp(422, 'PAR_TRAVADO', 'Esta permissão é fixa e não pode ser alterada.');
+        if (c === '22023') throw new ErroHttp(400, 'VALIDACAO', 'Dados de perfil ou permissão inválidos.');
+        throw e;
+      }
+    }),
 };
 
 /** `set local` do prazo da `sa_provisionar_tenant` (desenho T-0091 §3 item 5; o valor é constante, não entrada). */
@@ -509,10 +571,62 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
         usuario = null;
       }
     }
+    let perfilPlataforma: PerfilPlataformaSessao | null = null;
+    if (quem.tipo === 'super_admin' && dep.fonte.perfilDaSessao) {
+      try {
+        perfilPlataforma = await dep.fonte.perfilDaSessao(quem, dep.acesso);
+      } catch (e) {
+        if (e instanceof ErroHttp) throw e;
+        req.log.warn({ err: e }, 'perfilDaSessao falhou ao ler perfil da plataforma na sessão');
+        perfilPlataforma = null;
+      }
+    }
     marcarPortal(req, { quem, tenantId: empresa?.id ?? null });
-    return reply
-      .header('cache-control', 'private, no-store')
-      .send(SessaoAtivaPortalSchema.parse({ tipo: quem.tipo, empresa, empresas: ativasOrdenadas, usuario }));
+    return reply.header('cache-control', 'private, no-store').send(
+      SessaoAtivaPortalSchema.parse({
+        tipo: quem.tipo,
+        empresa,
+        empresas: ativasOrdenadas,
+        usuario,
+        ...(perfilPlataforma ? { perfil_plataforma: perfilPlataforma.perfil, matriz_plataforma: perfilPlataforma.matriz } : { perfil_plataforma: null, matriz_plataforma: null }),
+      }),
+    );
+  });
+
+  // Perfis da plataforma (P1, 0122): só o Master lê e edita (403 para Administrador, Analista e admin_cliente).
+  app.get(ROTA_PORTAL_PERFIS, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o Master acessa os perfis da plataforma.');
+    }
+    if (!dep.fonte.lerPerfis) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Perfis da plataforma indisponíveis neste servidor.');
+    }
+    const bruto = await dep.fonte.lerPerfis(quem, dep.acesso);
+    const parsed = ListaPerfisPlataformaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_perfis_ler devolveu formato diferente do combinado (P1 / 0122)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.header('cache-control', 'private, no-store').send(parsed.data);
+  });
+
+  app.put<{ Params: { perfil: string } }>(`${ROTA_PORTAL_PERFIS}/:perfil`, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o Master edita os perfis da plataforma.');
+    }
+    const perfil = req.params.perfil;
+    if (!(PERFIS_PLATAFORMA_EDITAVEIS as readonly string[]).includes(perfil)) {
+      throw new ErroHttp(422, 'PERFIL_NAO_EDITAVEL', 'Apenas os perfis Administrador e Analista podem ser editados.');
+    }
+    const corpo = dep.validar(EditarPerfilPlataformaEntradaSchema, req.body, 'corpo') as z.output<typeof EditarPerfilPlataformaEntradaSchema>;
+    if (!dep.fonte.editarPerfil) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Perfis da plataforma indisponíveis neste servidor.');
+    }
+    const bruto = await dep.fonte.editarPerfil(quem, perfil as PerfilPlataformaEditavel, corpo.permissoes, dep.acesso);
+    const parsed = EditarPerfilPlataformaRespostaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_perfis_editar devolveu formato diferente do combinado (P1 / 0122)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.header('cache-control', 'private, no-store').send(parsed.data);
   });
 
   // Troca de empresa ativa no portal (exclusivo super_admin: persiste ultima_empresa_id; admin_cliente usa /v1/plataforma/auth/empresa).
