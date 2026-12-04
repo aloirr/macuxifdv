@@ -1,8 +1,8 @@
 /**
- * RODAPE aprovado (simulação v2.2; paridade ERP↔FDV): rodapé Azul noite (`bg-accent`, texto `text-faixa-texto` #C9CED5,
- * links brancos sublinhados com `max-sm:min-h-[44px]`, produto/versão e botão `Baixar app oficial` à direita em
- * `h-[34px]` desktop / `h-[44px]` largura total mobile e contorno `border-faixa-texto`), além da variante `'claro'`
- * para telas fora do shell (login sobre fundo Pérola).
+ * RODAPE aprovado (simulação v2.2; paridade ERP↔FDV):
+ * - padrão `'claro'` (login e páginas fora do shell sobre fundo Pérola);
+ * - variante `'faixa'` Azul noite (`bg-accent`, `text-faixa-texto` #C9CED5, links brancos sublinhados com `max-sm:min-h-[44px]`,
+ *   safe-area inferior, `© <ano>` sem repetir "Macuxi" quando `produto` já contém "Macuxi", e botão `Baixar app oficial` à direita).
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -10,7 +10,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { CLASSE_BOTAO_RODAPE_FAIXA, RodapeLegal } from './rodape-legal';
 
 describe('RodapeLegal web (RODAPE aprovado)', () => {
-  it('padrão faixa Azul noite com produto, versão e links brancos sublinhados com alvo mobile 44 px', () => {
+  it('padrão sem variante mantém desenho claro sobre fundo Pérola (retrocompatível com login e portal)', () => {
+    const html = renderToStaticMarkup(
+      createElement(RodapeLegal, {
+        ano: 2026,
+        termosUrl: '/termos',
+        privacidadeUrl: '/privacidade',
+        className: 'mt-auto w-full pt-6',
+      }),
+    );
+    expect(html).toContain('data-testid="rodape-legal"');
+    expect(html).toContain('data-variante="claro"');
+    expect(html).not.toContain('bg-accent');
+    expect(html).toContain('© 2026 Macuxi');
+    expect(html).toContain('text-ink-2');
+    expect(html).toContain('text-ink-3');
+    expect(html).toContain('text-accent-ink underline underline-offset-2');
+    expect(html).toContain('min-h-[44px]');
+  });
+
+  it('variante faixa Azul noite inclui safe-area inferior, evita repetir Macuxi com produto e usa links brancos', () => {
     const html = renderToStaticMarkup(
       createElement(RodapeLegal, {
         ano: 2026,
@@ -18,13 +37,15 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
         privacidadeUrl: '/privacidade',
         produto: 'Macuxi FDV',
         versao: '1.0.49',
+        variante: 'faixa',
       }),
     );
-    expect(html).toContain('data-testid="rodape-legal"');
     expect(html).toContain('data-variante="faixa"');
     expect(html).toContain('bg-accent');
     expect(html).toContain('text-faixa-texto');
-    expect(html).toContain('© 2026 Macuxi');
+    expect(html).toContain('pb-[max(0.75rem,env(safe-area-inset-bottom))]');
+    expect(html).toContain('>© 2026</span>');
+    expect(html).not.toContain('© 2026 Macuxi');
     expect(html).toContain('Macuxi FDV v1.0.49');
     expect(html).toMatch(/href="\/termos"[^>]*data-testid="rodape-legal-termos"/);
     expect(html).toMatch(/href="\/privacidade"[^>]*data-testid="rodape-legal-privacidade"/);
@@ -42,6 +63,7 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
         produto: 'Macuxi FDV',
         versao: '1.0.49',
         baixarAppHref: '/baixar-app',
+        variante: 'faixa',
       }),
     );
     expect(interno).toContain('data-testid="rodape-legal-baixar-app"');
@@ -61,6 +83,7 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
       createElement(RodapeLegal, {
         ano: 2026,
         baixarAppHref: 'https://macuxifdv.com.br/app',
+        variante: 'faixa',
       }),
     );
     expect(externo).toContain('target="_blank"');
@@ -74,6 +97,7 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
         ano: 2026,
         produto: 'Macuxi FDV',
         onBaixarApp,
+        variante: 'faixa',
       }),
     );
     expect(comBotao).toContain('<button type="button" data-testid="rodape-legal-baixar-app"');
@@ -82,28 +106,11 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
     const comCustom = renderToStaticMarkup(
       createElement(RodapeLegal, {
         ano: 2026,
+        variante: 'faixa',
         acaoDireita: createElement('span', { 'data-testid': 'acao-extra' }, 'Extra'),
       }),
     );
     expect(comCustom).toContain('data-testid="acao-extra"');
     expect(comCustom).not.toContain('rodape-legal-baixar-app');
-  });
-
-  it('variante claro mantém o desenho discreto sobre fundo Pérola para telas fora do shell', () => {
-    const html = renderToStaticMarkup(
-      createElement(RodapeLegal, {
-        ano: 2026,
-        termosUrl: '/termos',
-        privacidadeUrl: '/privacidade',
-        variante: 'claro',
-        className: 'mt-auto w-full pt-6',
-      }),
-    );
-    expect(html).toContain('data-variante="claro"');
-    expect(html).not.toContain('bg-accent');
-    expect(html).toContain('text-ink-2');
-    expect(html).toContain('text-ink-3');
-    expect(html).toContain('text-accent-ink underline underline-offset-2');
-    expect(html).toContain('min-h-[44px]');
   });
 });

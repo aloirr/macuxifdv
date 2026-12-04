@@ -63,6 +63,8 @@ export const MARCA = {
   claroNaFaixa: '#C9CED5',
   /** borda dos campos e controles (WCAG 1.4.11: ≥ 3:1 no branco, no Pérola e na Névoa) */
   campo: '#7A8593',
+  /** fundo alternado (zebra) das linhas pares das tabelas (padrão ERP) */
+  linhaAlternada: '#FBFAF8',
   /** azul sobre o grafite (menu do BKO) */
   azulClaro: '#9AA3B0',
 } as const;

@@ -4,7 +4,7 @@
  * - Nada de rolagem lateral: a tabela ocupa a largura do quadro (`table-fixed`) e corta o texto longo com reticências.
  * - Prioridade da coluna: 1 = sempre; 2 = aparece com o quadro a partir de 672 px; 3 = a partir de 1024 px. A medida é a do
  *   quadro (consulta de contêiner `@container/tabela`), não a da janela: o mesmo componente serve na página, na gaveta e no diálogo.
- * - Ações da linha num menu "⋯" (`MenuAcoes`): a última coluna tem largura fixa e nunca corta o rótulo.
+ * - Ações da linha via `MenuAcoes` ("Ações ▾"): a última coluna tem largura fixa e nunca corta o rótulo.
  * - Navegação do menu pelo teclado: setas para baixo/cima, Home e End (reaproveita `indiceDaTecla` das abas).
  * - Ordem (T-0223): abre por Nome/Descrição (A→Z) ou pela `ordemInicial` da tela; o título da coluna ordenável troca a ordem.
  */
@@ -20,8 +20,8 @@ export function classeDaPrioridade(prioridade: PrioridadeDaColuna = 1): string {
   return '';
 }
 
-/** Largura fixa da coluna do botão explícito "Ações ▾" (botão compacto + respiro da célula; T-0224 item 14). */
-export const LARGURA_COLUNA_ACOES = 104;
+/** Largura fixa da coluna do botão explícito "Ações ▾" (120 - 24 = 96 px úteis em `table-fixed`; T-0224 item 14). */
+export const LARGURA_COLUNA_ACOES = 120;
 
 /**
  * Coluna da tabela de cadastro (T-0213; componentes.md §5.7): largura pelo conteúdo e texto que quebra por palavra, nunca no
@@ -59,7 +59,7 @@ export function nomeLegivel(nome: string): string {
     .join(' ');
 }
 
-/** Tecla no menu "⋯": seta para baixo/cima anda (com volta nas pontas), Home e End vão às pontas; pula itens desligados. */
+/** Tecla no `MenuAcoes`: seta para baixo/cima anda (com volta nas pontas), Home e End vão às pontas; pula itens desligados. */
 const TECLA_DO_MENU: Readonly<Record<string, string>> = { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft', Home: 'Home', End: 'End' };
 
 export function indiceNoMenu(tecla: string, atual: number, desligadas: ReadonlyArray<boolean>): number | null {
@@ -74,7 +74,7 @@ export interface PosicaoDoMenu {
 }
 
 /**
- * Onde abrir o menu "⋯" (posição `fixed`, para nenhum quadro cortar): alinhado à direita do botão, abaixo dele; se não
+ * Onde abrir o `MenuAcoes` (posição `fixed`, para nenhum quadro cortar): alinhado à direita do botão, abaixo dele; se não
  * cabe embaixo e cabe em cima, abre para cima.
  */
 export function posicaoDoMenu(botao: { top: number; bottom: number; right: number }, janela: { largura: number; altura: number }, alturaDoMenu: number): PosicaoDoMenu {

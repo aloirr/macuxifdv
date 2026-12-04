@@ -32,16 +32,12 @@ describe('formaDoMenu', () => {
 
 describe('MenuAcoes com variante explícita Ações ▾ (T-0224)', () => {
   const umaAcao = [{ id: 'ver', rotulo: 'Visualizar log', aoEscolher: () => undefined }];
-  it('variante="acoes" e sempreMenu renderizam o botão explícito "Ações ▾" mesmo com 1 ação', () => {
+  it('variante="acoes" renderiza o botão explícito "Ações ▾" mesmo com 1 ação', () => {
     const html = renderToStaticMarkup(createElement(MenuAcoes, { acoes: umaAcao, variante: 'acoes', rotulo: 'Ações de Clientes', testId: 'clientes.acoes' }));
     expect(html).toContain('data-testid="clientes.acoes"');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('>Ações</span>');
     expect(html).toContain('<svg');
-
-    const sempre = renderToStaticMarkup(createElement(MenuAcoes, { acoes: umaAcao, variante: 'linha', sempreMenu: true, rotulo: 'Ações de Clientes' }));
-    expect(sempre).toContain('aria-haspopup="menu"');
-    expect(sempre).toContain('>Ações</span>');
   });
 });
 

@@ -246,10 +246,17 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
  * Tabela que rola na horizontal dentro do próprio quadro. Aceita o miolo (`<thead>`/`<tbody>`), que vai no `<table>` do
  * kit, ou um `<table>` pronto da tela (com `data-testid`), que só ganha a largura mínima: nunca tabela dentro de tabela.
  */
+/** Zebra e destaque de passagem do padrão ERP nas linhas de `<tbody>` (`MARCA.linhaAlternada`). */
+export const CLASSE_ZEBRA_TABELA =
+  '[&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[var(--color-linha-alternada,#FBFAF8)] [&_tbody>tr:hover]:bg-ground';
+
+/** Moldura opcional de tabela solta (fora de `Panel`/`section` que já possui borda própria). */
+export const CLASSE_MOLDURA_TABELA = 'rounded-[10px] border border-line bg-surface';
+
 export function TableScroll({ children, minWidth }: { children: ReactNode; minWidth: number }) {
   const pronta = tabelaPronta(children);
   return (
-    <div className="-mx-1 overflow-x-auto px-1 [&_table]:border [&_table]:border-line [&_table]:bg-surface [&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[#FBFAF8] [&_tbody>tr:hover]:bg-ground">
+    <div className={cx('-mx-1 overflow-x-auto px-1', CLASSE_ZEBRA_TABELA)}>
       {pronta ? (
         cloneElement(pronta, { style: estiloDaTabela(minWidth, pronta.props.style) })
       ) : (
@@ -267,8 +274,6 @@ export const th =
 export const thNum = `${th} text-right`;
 export const td = 'border-b border-line px-3 py-2.5 align-middle text-[15px]';
 export const tdNum = `${td} text-right tabular-nums`;
-/** Linha alternada (zebra #FBFAF8) e destaque de passagem na tabela padrão ERP. */
-export const trZebra = 'bg-surface transition-colors even:bg-[#FBFAF8] hover:bg-ground';
 
 /* ---------- badges e barras ---------- */
 

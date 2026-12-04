@@ -40,7 +40,7 @@ describe('partesDoRodapeLegal', () => {
     expect(RODAPE_LEGAL).toEqual({ fonte: 12, linha: 16, alvoMinimo: 44 });
   });
 
-  it('produto e versão opcionais ao final (paridade ERP↔FDV)', () => {
+  it('produto e versão opcionais ao final, sem repetir "Macuxi" quando o produto já contém a marca', () => {
     const completo = partesDoRodapeLegal({
       ano: 2026,
       termosUrl: '/termos',
@@ -48,10 +48,11 @@ describe('partesDoRodapeLegal', () => {
       produto: 'Macuxi FDV',
       versao: '1.0.49',
     });
-    expect(textoDoRodapeLegal(completo)).toBe('© 2026 Macuxi · Termos de uso · Política de privacidade · Macuxi FDV v1.0.49');
+    expect(textoDoRodapeLegal(completo)).toBe('© 2026 · Termos de uso · Política de privacidade · Macuxi FDV v1.0.49');
     expect(completo.map((p) => p.tipo)).toEqual(['marca', 'separador', 'link', 'separador', 'link', 'separador', 'produto']);
 
-    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Macuxi FDV', versao: 'v1.0.49' }))).toBe('© 2026 Macuxi · Macuxi FDV v1.0.49');
-    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Macuxi FDV', versao: '  ' }))).toBe('© 2026 Macuxi · Macuxi FDV');
+    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Macuxi FDV', versao: 'v1.0.49' }))).toBe('© 2026 · Macuxi FDV v1.0.49');
+    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Macuxi FDV', versao: '  ' }))).toBe('© 2026 · Macuxi FDV');
+    expect(textoDoRodapeLegal(partesDoRodapeLegal({ ano: 2026, produto: 'Campo', versao: '1.0.49' }))).toBe('© 2026 Macuxi · Campo v1.0.49');
   });
 });

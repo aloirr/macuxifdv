@@ -28,7 +28,7 @@ import {
   type OrdemDaTabela,
   type PrioridadeDaColuna,
 } from './tabela-dados';
-import { cx, FOCO_VISIVEL, td, tdNum, th, thNum, trZebra } from './ui';
+import { CLASSE_MOLDURA_TABELA, CLASSE_ZEBRA_TABELA, cx, FOCO_VISIVEL, td, tdNum, th, thNum } from './ui';
 
 export interface ColunaDaTabela<T> {
   id: string;
@@ -60,10 +60,12 @@ export interface PropsTabelaDados<T> {
   varianteAcoes?: 'acoes' | 'icone';
   /** Cadastro: a ação principal da linha ("Editar" ou "Ver"); `null` deixa a célula vazia e a extra no mesmo lugar. */
   acaoPrincipal?: (linha: T) => AcaoDoMenu | null;
-  /** Cadastro: as outras ações; 1 aparece escrita (ou no "Ações ▾" com `acoesSempreMenu`), 2 ou mais no "Ações ▾". */
+  /** Cadastro: as outras ações; com `'linha'` (padrão), 1 aparece escrita e 2+ no "Ações ▾"; com `'acoes'`, sempre "Ações ▾". */
   acoesExtras?: (linha: T) => readonly AcaoDoMenu[];
-  /** Quando `true`, garante o botão "Ações ▾" em `acoesExtras` mesmo com 1 ação (T-0224 item 14). */
-  acoesSempreMenu?: boolean;
+  /** Forma do menu de `acoesExtras`: `'linha'` (padrão F10) ou `'acoes'` (sempre botão "Ações ▾", T-0224 item 14). */
+  varianteAcoesExtras?: 'linha' | 'acoes';
+  /** Aplica moldura externa (`border border-line`) quando a tabela está solta fora de `Panel`/`section` (padrão: `false`). */
+  comMoldura?: boolean;
   /** Cadastro: o que aparece embaixo do nome no quadro estreito (ex.: "10 FD · R$ 27,90" e o selo da exceção). */
   resumo?: (linha: T) => ReactNode;
   aoAbrir?: (linha: T) => void;
@@ -86,7 +88,8 @@ export function TabelaDados<T>({
   varianteAcoes = 'acoes',
   acaoPrincipal,
   acoesExtras,
-  acoesSempreMenu = false,
+  varianteAcoesExtras = 'linha',
+  comMoldura = false,
   resumo,
   aoAbrir,
   vazio,
@@ -146,7 +149,7 @@ export function TabelaDados<T>({
           ))}
         </div>
       )}
-      <div className="overflow-x-auto rounded-[10px] border border-line bg-surface">
+      <div className={cx('overflow-x-auto', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
         <table className={cx('w-full border-collapse text-[15px]', cadastro ? 'table-auto' : 'table-fixed')} data-testid={testId}>
           <caption className="sr-only">{rotulo}</caption>
           <thead>
@@ -185,7 +188,7 @@ export function TabelaDados<T>({
                   key={k}
                   data-testid={linhaTestId?.(l)}
                   onClick={aoAbrir ? () => aoAbrir(l) : undefined}
-                  className={cx(trZebra, aoAbrir && 'cursor-pointer', esmaecida?.(l) && 'text-ink-2')}
+                  className={cx(aoAbrir && 'cursor-pointer', esmaecida?.(l) && 'text-ink-2')}
                 >
                   {colunas.map((c, i) => (
                     <td key={c.id} className={classeDaColuna(c, i, c.numero ? tdNum : td)} title={cadastro ? undefined : c.texto?.(l)}>
@@ -218,7 +221,7 @@ export function TabelaDados<T>({
                   )}
                   {acoesExtras && (
                     <td className={cx(td, 'w-[1%] py-1 pl-1 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                      <MenuAcoes acoes={acoesExtras(l)} variante="linha" sempreMenu={acoesSempreMenu} rotulo={`Ações de ${nomeDaLinha}`} nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                      <MenuAcoes acoes={acoesExtras(l)} variante={varianteAcoesExtras} rotulo={`Ações de ${nomeDaLinha}`} nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
                     </td>
                   )}
                 </tr>

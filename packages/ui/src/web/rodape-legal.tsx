@@ -1,8 +1,9 @@
 /**
- * RODAPE aprovado (paridade ERP↔FDV, simulação v2.2): rodapé Azul noite `#1E3350` igual ao cabeçalho (`variante="faixa"`, padrão)
- * com "© <ano> Macuxi · Termos de uso · Política de privacidade · <produto> v<versão>" em `#C9CED5` (`text-faixa-texto`),
- * links brancos sublinhados (`min-h-[44px]` no mobile) e botão opcional "Baixar app oficial" à direita.
- * Mantém `variante="claro"` para uso fora do shell (telas de login sobre fundo Pérola).
+ * RODAPE aprovado (simulação v2.2; paridade ERP↔FDV):
+ * - `variante="claro"` (padrão): linha discreta sobre fundo Pérola para telas fora do shell (login, páginas legais).
+ * - `variante="faixa"`: rodapé Azul noite `#1E3350` igual ao cabeçalho, com texto `#C9CED5` (`text-faixa-texto`),
+ *   links brancos sublinhados (`max-sm:min-h-[44px]` no mobile), safe-area inferior, `produto`/`versao` e botão opcional
+ *   "Baixar app oficial" à direita.
  * Partes e textos em `../comum/rodape-legal` (pura).
  */
 import type { ReactNode } from 'react';
@@ -30,7 +31,7 @@ export interface RodapeLegalProps {
   rotuloBaixarApp?: string;
   /** Elemento opcional à direita do rodapé (sobrescreve o botão padrão quando informado). */
   acaoDireita?: ReactNode;
-  /** `'faixa'` (padrão, Azul noite `#1E3350` igual ao cabeçalho) ou `'claro'` (login sobre fundo Pérola). */
+  /** `'claro'` (padrão, telas fora do shell sobre Pérola) ou `'faixa'` (Azul noite `#1E3350` igual ao cabeçalho). */
   variante?: VarianteRodapeLegal;
   className?: string;
 }
@@ -53,7 +54,7 @@ export function RodapeLegal({
   onBaixarApp,
   rotuloBaixarApp = TEXTOS_RODAPE_LEGAL.baixarApp,
   acaoDireita,
-  variante = 'faixa',
+  variante = 'claro',
   className,
 }: RodapeLegalProps) {
   const partes = partesDoRodapeLegal({ ano, termosUrl, privacidadeUrl, produto, versao });
@@ -123,7 +124,7 @@ export function RodapeLegal({
       data-testid="rodape-legal"
       data-variante="faixa"
       className={cx(
-        'flex w-full flex-col gap-3 bg-accent px-4 py-3 text-[12px] leading-4 text-faixa-texto sm:flex-row sm:items-center md:px-8',
+        'flex w-full flex-col gap-3 bg-accent px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[12px] leading-4 text-faixa-texto sm:flex-row sm:items-center md:px-8',
         direita ? 'sm:justify-between' : 'sm:justify-center',
         className,
       )}

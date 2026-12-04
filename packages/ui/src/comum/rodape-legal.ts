@@ -44,7 +44,8 @@ function textoDoProduto(produto: string | null | undefined, versao: string | nul
 
 /**
  * Partes do rodapé, na ordem da tela:
- * "© <ano> Macuxi · Termos de uso · Política de privacidade · <produto> v<versão>".
+ * - Sem `produto` (ou quando `produto` não contém "Macuxi"): "© <ano> Macuxi · Termos de uso · Política de privacidade"
+ * - Com `produto` contendo "Macuxi" (ex.: "Macuxi FDV"): "© <ano> · Termos de uso · Política de privacidade · Macuxi FDV v<versão>" (evita repetir "Macuxi").
  * Link sem endereço ou produto/versão ausentes não aparecem (nem o separador deles).
  */
 export function partesDoRodapeLegal({
@@ -60,7 +61,10 @@ export function partesDoRodapeLegal({
   produto?: string | null;
   versao?: string | null;
 } = {}): ParteDoRodapeLegal[] {
-  const partes: ParteDoRodapeLegal[] = [{ tipo: 'marca', texto: `© ${ano} ${TEXTOS_RODAPE_LEGAL.marca}` }];
+  const prod = textoDoProduto(produto, versao);
+  const prodContemMarca = Boolean(prod && prod.toLocaleLowerCase('pt-BR').includes(TEXTOS_RODAPE_LEGAL.marca.toLocaleLowerCase('pt-BR')));
+  const textoMarca = prodContemMarca ? `© ${ano}` : `© ${ano} ${TEXTOS_RODAPE_LEGAL.marca}`;
+  const partes: ParteDoRodapeLegal[] = [{ tipo: 'marca', texto: textoMarca }];
   const links: Array<{ chave: ChaveLinkLegal; url: string | null }> = [
     { chave: 'termos', url: urlPreenchida(termosUrl) },
     { chave: 'privacidade', url: urlPreenchida(privacidadeUrl) },
@@ -70,7 +74,6 @@ export function partesDoRodapeLegal({
     partes.push({ tipo: 'separador', texto: TEXTOS_RODAPE_LEGAL.separador });
     partes.push({ tipo: 'link', chave, texto: TEXTOS_RODAPE_LEGAL[chave], url });
   }
-  const prod = textoDoProduto(produto, versao);
   if (prod) {
     partes.push({ tipo: 'separador', texto: TEXTOS_RODAPE_LEGAL.separador });
     partes.push({ tipo: 'produto', texto: prod });

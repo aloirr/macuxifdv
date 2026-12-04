@@ -1,10 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ariaSortDaColuna, ordemInicialDaTabela, ordenarLinhas, proximaOrdem, type ColunaOrdenavel } from './tabela-dados';
+import { LARGURA_COLUNA_ACOES, ariaSortDaColuna, ordemInicialDaTabela, ordenarLinhas, proximaOrdem, type ColunaOrdenavel } from './tabela-dados';
 import { colunasDaListaCadastro, ordemInicialDaListaCadastro } from './lista-cadastro';
 import { TabelaDados } from './tabela-dados-componente';
-import { TableScroll, td, th, thNum, trZebra } from './ui';
+import { CLASSE_MOLDURA_TABELA, CLASSE_ZEBRA_TABELA, TableScroll, td, th, thNum } from './ui';
 
 interface Linha {
   nome: string;
@@ -142,7 +142,7 @@ describe('ListaCadastro: ordem', () => {
   });
 });
 
-describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, trZebra e TableScroll', () => {
+describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, CLASSE_ZEBRA_TABELA e TableScroll', () => {
   it('th/thNum usam fundo Névoa, texto 12 px negrito caixa-alta Azul noite e borda inferior de 2 px Azul noite', () => {
     for (const c of [th, thNum]) {
       expect(c).toContain('bg-neutral-soft');
@@ -153,10 +153,11 @@ describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, trZebra e TableS
       expect(c).toContain('border-b-2 border-accent');
     }
     expect(td).toContain('border-b border-line');
-    expect(trZebra).toContain('even:bg-[#FBFAF8]');
+    expect(CLASSE_ZEBRA_TABELA).toContain('var(--color-linha-alternada,#FBFAF8)');
+    expect(LARGURA_COLUNA_ACOES).toBe(120);
   });
 
-  it('TabelaDados aplica moldura #DFE2E6, zebra #FBFAF8, ordenação em Azul noite caixa-alta e botão explícito Ações ▾ em acoes', () => {
+  it('TabelaDados aplica zebra centralizada, ordenação em Azul noite caixa-alta, Ações ▾ em acoes e sem borda dupla por padrão', () => {
     const html = renderToStaticMarkup(
       createElement(TabelaDados<Linha>, {
         rotulo: 'Pedidos',
@@ -170,26 +171,46 @@ describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, trZebra e TableS
         acoes: () => [{ id: 'ver', rotulo: 'Abrir', aoEscolher: () => undefined }],
       }),
     );
-    expect(html).toContain('border border-line bg-surface');
+    expect(html).not.toContain(CLASSE_MOLDURA_TABELA);
     expect(html).toContain('bg-neutral-soft');
     expect(html).toContain('border-b-2 border-accent');
-    expect(html).toContain('even:bg-[#FBFAF8]');
+    expect(html).toContain('bg-[var(--color-linha-alternada,#FBFAF8)]');
     expect(html).toContain('text-accent-ink uppercase');
+    expect(html).toContain('width:120px');
     // botão de ações explícito mesmo com 1 ação, no lugar de "⋯"
     expect(html).toContain('data-testid="pedidos.acoes.ana"');
     expect(html).toContain('>Ações</span>');
     expect(html).toContain('aria-haspopup="menu"');
   });
 
-  it('TableScroll também aplica zebra #FBFAF8 às tabelas que usam th/td diretamente', () => {
+  it('TabelaDados aceita comMoldura e varianteAcoesExtras="acoes" sem duplicar API', () => {
+    const html = renderToStaticMarkup(
+      createElement(TabelaDados<Linha>, {
+        rotulo: 'Clientes',
+        testId: 'clientes',
+        linhas,
+        chave: (l) => l.nome,
+        comMoldura: true,
+        colunas: [{ id: 'nome', titulo: 'Nome', celula: (l) => l.nome }],
+        acaoPrincipal: () => ({ id: 'editar', rotulo: 'Editar', aoEscolher: () => undefined }),
+        acoesExtras: () => [{ id: 'excluir', rotulo: 'Excluir', aoEscolher: () => undefined }],
+        varianteAcoesExtras: 'acoes',
+      }),
+    );
+    expect(html).toContain(CLASSE_MOLDURA_TABELA);
+    expect(html).toContain('data-testid="clientes.acoes.ana"');
+    expect(html).toContain('>Ações</span>');
+    expect(html).toContain('aria-haspopup="menu"');
+  });
+
+  it('TableScroll reutiliza a mesma zebra sem borda externa extra', () => {
     const html = renderToStaticMarkup(
       createElement(TableScroll, {
         minWidth: 600,
         children: [createElement('thead', { key: 'h' }), createElement('tbody', { key: 'b' })],
       }),
     );
-    expect(html).toContain('nth-child(even)]:bg-[#FBFAF8]');
-    expect(html).toContain('table]:border-line');
-    expect(html).toContain('table]:bg-surface');
+    expect(html).toContain('bg-[var(--color-linha-alternada,#FBFAF8)]');
+    expect(html).not.toContain('border-line');
   });
 });
