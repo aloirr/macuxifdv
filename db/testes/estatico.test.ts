@@ -56,6 +56,8 @@ const TABELAS_INTEGRACAO = [
   'integracao.conector_api', 'integracao.credencial_erp', 'integracao.implantacao', 'integracao.implantacao_dia', 'integracao.coleta_execucao',
   // 0096 (v1.0.27, RF-CORE-10): cliente-fila-erp.db.test.ts
   'integracao.cliente_fila_erp',
+  // 0123 (T-0227, ADR 0089): integracao-api-rest-e-consumidor-erp.db.test.ts
+  'integracao.empresa_modo', 'integracao.idempotencia_api', 'integracao.conexao_erp_rest', 'integracao.erp_cursor', 'integracao.webhook_recebido',
 ] as const;
 /** Tabelas do schema promotor (0015, T-0056): 9 cadastros de trade (pull) e 11 coletas (push). */
 const TABELAS_PROMOTOR = [
@@ -275,6 +277,7 @@ describe('migrações (estático)', () => {
     expect(nomes[115]).toBe('0116_vendedor_pedido_fotografia_e_empresa_no_bko'); // T-0214 (ADR 0081, RN-CORE-88, H3): supervisor_id e gerente_id em vendedor.pedido (sem FK) e core.nota_erp (cópia do pedido); dados da Empresa no BKO (hierarquia-superior.db.test.ts)
     expect(nomes[116]).toBe('0117_core_comunicado'); // T-0217 (ADR 0084, RN-CORE-93 a 96): core.comunicado e core.comunicado_leitura (fora do sync), 4 sa_* do portal e a interna comunicado_portal_json (t0217-comunicado.db.test.ts)
     expect(nomes[117]).toBe('0118_core_carteira_editar_supervisor_gerente'); // T-0214 H5 (RN-CORE-90): carteira.editar nos modelos v2 supervisor e gerente (440 linhas), concessão nos de fábrica dos tenants em concessao e sobreposição negada nos personalizados do legado (t0214-carteira-editar.db.test.ts)
+    expect(nomes[122]).toBe('0123_integracao_api_rest_e_consumidor_erp'); // T-0227 Fase 1C (ADR 0089, RN-INT-24 a 33): empresa_modo, credencial.escopos/nome, idempotencia_api, conexao_erp_rest (sem macuxi_leitura), erp_cursor, webhook_recebido e índice delta em registro_atual (integracao-api-rest-e-consumidor-erp.db.test.ts)
     expect(nomes[61]).toBe('0062_core_catalogo_erp_ordem'); // T-0095 (RN-INT-02/04): erp_alterado_em em mais 9 tabelas do Core e do Catálogo, desligado_no_bko_em em filial e tabela_preco, gatilhos <tabela>_versao_erp e <tabela>_desligado_no_bko e 5 índices da maior versão (erp-ordem.test.ts)
     expect(nomes[60]).toBe('0061_vendedor_reserva_filial'); // T-0149 (RN-VEN-20): vendedor.pedido_item.filial_id derivada do pedido por gatilho e índice da reserva por (tenant, produto, filial) (reserva-filial.test.ts)
     expect(nomes[59]).toBe('0060_vendedor_pedido_item_marca'); // T-0159: vendedor.pedido_item.marca, retrato nulo 1..100 da marca do produto (pedido-item-marca.test.ts)

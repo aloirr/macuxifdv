@@ -259,6 +259,12 @@ const G = {
   // 0117 (T-0217, ADR 0084): comunicados do sino do BKO e o lido por usuário
   comunicado: 0x9a,
   comunicado_leitura: 0x9b,
+  // 0123 (T-0227, ADR 0089): API REST própria do FDV e consumidor nativo do Macuxi ERP
+  empresa_modo: 0x9c,
+  idempotencia_api: 0x9d,
+  conexao_erp_rest: 0x9e,
+  erp_cursor: 0x9f,
+  webhook_recebido: 0xa0,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -739,6 +745,12 @@ const ORDEM_T0032 = [
   'integracao.coleta_execucao',
   // 0096 (v1.0.27, RF-CORE-10)
   'integracao.cliente_fila_erp',
+  // 0123 (T-0227, ADR 0089): conexao_erp_rest antes de erp_cursor e webhook_recebido (FKs compostas)
+  'integracao.empresa_modo',
+  'integracao.idempotencia_api',
+  'integracao.conexao_erp_rest',
+  'integracao.erp_cursor',
+  'integracao.webhook_recebido',
 ] as const;
 type TabelaT0032 = (typeof ORDEM_T0032)[number];
 
@@ -2068,6 +2080,41 @@ function dadosT0032(hojeA: string): Pick<DadosFixture, TabelaT0032> {
     'integracao.cliente_fila_erp': [
       { id: a('cliente_fila_erp', 1), tenant_id: tA, cliente_uuid: A.clientes.c3, payload: { nome: 'Cliente pré-cadastrado A' }, recebido_em: T('12:00:00'), estado: 'pendente', enviado_em: null, tentativas: 0, conector_id: null, motivo: null, ...comuns },
       { id: b('cliente_fila_erp', 1), tenant_id: tB, cliente_uuid: B.clientes.c1, payload: { nome: 'Cliente pré-cadastrado B' }, recebido_em: T('11:00:00'), estado: 'rejeitado', enviado_em: T('11:05:00'), tentativas: 1, conector_id: IB.conector, motivo: 'CNPJ já cadastrado no ERP.', ...comuns },
+    ],
+    // 0123 (T-0227, ADR 0089): ambos em hub_proprio (preserva 100% dos testes legados do Hub); cifras fictícias no formato GCM.
+    'integracao.empresa_modo': [
+      { id: a('empresa_modo', 1), tenant_id: tA, modo: 'hub_proprio', alterado_por_usuario_id: A.usuarios.admin, alterado_em: T('08:00:00'), motivo: 'Modo inicial da empresa Alfa', virada_iniciada_em: null, virada_concluida_em: null, ultima_reconciliacao_em: null, reconciliacao_ok: false, ...comuns },
+      { id: b('empresa_modo', 1), tenant_id: tB, modo: 'hub_proprio', alterado_por_usuario_id: B.usuarios.admin, alterado_em: T('08:00:00'), motivo: 'Modo inicial da empresa Beta', virada_iniciada_em: null, virada_concluida_em: null, ultima_reconciliacao_em: null, reconciliacao_ok: false, ...comuns },
+    ],
+    'integracao.idempotencia_api': [
+      { id: a('idempotencia_api', 1), tenant_id: tA, conector_id: IA.conector, chave: 'idem-alfa-0000000001', metodo: 'POST', caminho: '/integracao/v1/produtos', hash_corpo: 'a'.repeat(64), status_http: 201, resposta_json: { ok: true }, expira_em: '2099-12-31T00:00:00Z', ...comuns },
+      { id: b('idempotencia_api', 1), tenant_id: tB, conector_id: IB.conector, chave: 'idem-beta-0000000001', metodo: 'PUT', caminho: '/integracao/v1/clientes/ext:CLI-1', hash_corpo: 'b'.repeat(64), status_http: 200, resposta_json: { ok: true }, expira_em: '2099-12-31T00:00:00Z', ...comuns },
+    ],
+    'integracao.conexao_erp_rest': [
+      {
+        id: a('conexao_erp_rest', 1), tenant_id: tA, url_base: 'https://erp.macuxifdv.com.br', conector_id: 'fdv-alfa-rest',
+        chave_api_prefixo: 'mk_live_', chave_api_cifrada: Buffer.from('fixture-chave-erp-alfa'), chave_api_iv: Buffer.alloc(12, 0xc1), chave_api_tag: Buffer.alloc(16, 0xc2), chave_versao: 1,
+        webhook_segredo_prefixo: 'whsec_al', webhook_segredo_cifrado: Buffer.from('fixture-wh-erp-alfa'), webhook_segredo_iv: Buffer.alloc(12, 0xc3), webhook_segredo_tag: Buffer.alloc(16, 0xc4),
+        webhook_segredo_anterior_cifrado: null, webhook_segredo_anterior_iv: null, webhook_segredo_anterior_tag: null, webhook_segredo_anterior_expira_em: null, webhook_chave_versao: 1,
+        cadencia_delta_min: 15, webhook_ativo: true, ultimo_sincronismo_em: T('12:00:00'), ultimo_status: 'ok', ultimo_teste_em: T('11:55:00'), ultimo_teste_ok: true,
+        pausado_em: null, motivo_pausa: null, ativo: true, ...comuns,
+      },
+      {
+        id: b('conexao_erp_rest', 1), tenant_id: tB, url_base: 'https://erp.macuxifdv.com.br', conector_id: 'fdv-beta-rest',
+        chave_api_prefixo: 'mk_live_', chave_api_cifrada: Buffer.from('fixture-chave-erp-beta'), chave_api_iv: Buffer.alloc(12, 0xd1), chave_api_tag: Buffer.alloc(16, 0xd2), chave_versao: 1,
+        webhook_segredo_prefixo: 'whsec_be', webhook_segredo_cifrado: Buffer.from('fixture-wh-erp-beta'), webhook_segredo_iv: Buffer.alloc(12, 0xd3), webhook_segredo_tag: Buffer.alloc(16, 0xd4),
+        webhook_segredo_anterior_cifrado: null, webhook_segredo_anterior_iv: null, webhook_segredo_anterior_tag: null, webhook_segredo_anterior_expira_em: null, webhook_chave_versao: 1,
+        cadencia_delta_min: 30, webhook_ativo: false, ultimo_sincronismo_em: null, ultimo_status: null, ultimo_teste_em: null, ultimo_teste_ok: null,
+        pausado_em: null, motivo_pausa: null, ativo: true, ...comuns,
+      },
+    ],
+    'integracao.erp_cursor': [
+      { id: a('erp_cursor', 1), tenant_id: tA, conexao_id: a('conexao_erp_rest', 1), recurso: 'produtos', cursor_opaco: 'cur_alfa_001', servidor_em: '2026-10-30T10:00:00.123Z', ultimo_sucesso_em: T('12:00:00'), ultimo_erro_codigo: null, tentativas_falha: 0, proxima_tentativa_em: null, ...comuns },
+      { id: b('erp_cursor', 1), tenant_id: tB, conexao_id: b('conexao_erp_rest', 1), recurso: 'clientes', cursor_opaco: 'cur_beta_001', servidor_em: '2026-10-30T10:00:00.456Z', ultimo_sucesso_em: T('11:30:00'), ultimo_erro_codigo: null, tentativas_falha: 0, proxima_tentativa_em: null, ...comuns },
+    ],
+    'integracao.webhook_recebido': [
+      { id: a('webhook_recebido', 1), tenant_id: tA, conexao_id: a('conexao_erp_rest', 1), webhook_id: 'wh_alfa_0001', evento_nome: 'cadastros.produto.alterado@v1', timestamp_s: 1761825600, status: 'concluido', payload: null, tentativas: 1, recebido_em: T('12:00:00'), processado_em: T('12:00:01'), erro: null, ...comuns },
+      { id: b('webhook_recebido', 1), tenant_id: tB, conexao_id: b('conexao_erp_rest', 1), webhook_id: 'wh_beta_0001', evento_nome: 'cadastros.cliente.alterado@v1', timestamp_s: 1761825660, status: 'recebido', payload: { id: 'cli-b-1' }, tentativas: 0, recebido_em: T('12:01:00'), processado_em: null, erro: null, ...comuns },
     ],
   };
 }

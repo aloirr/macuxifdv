@@ -90,6 +90,8 @@ export const TABELAS_SEM_LEITURA = [
   'core.ausencia_usuario',
   /** Cofre da credencial do ERP (0094, integração por ERP F2, desenho §2.2): só o macuxi_app lê; nem diagnóstico nem suporte. */
   'integracao.credencial_erp',
+  /** Conexão e segredos cifrados do modo consumidor Macuxi ERP (0123, T-0227, ADR 0089, RN-INT-28): só o macuxi_app lê. */
+  'integracao.conexao_erp_rest',
 ] as const;
 
 /** Tabelas sem o índice de sync (tenant_id, updated_at, id): não são puxadas pelo app. */
@@ -187,6 +189,12 @@ export const TABELAS_FORA_DO_SYNC = [
   'integracao.coleta_execucao',
   /** 0096 (v1.0.27, RF-CORE-10): fila do pré-cadastro recebido para o ERP; só a API. */
   'integracao.cliente_fila_erp',
+  /** 0123 (T-0227, ADR 0089): modo de integração, idempotência REST, consumidor Macuxi ERP, cursor e webhooks; só servidor. */
+  'integracao.empresa_modo',
+  'integracao.idempotencia_api',
+  'integracao.conexao_erp_rest',
+  'integracao.erp_cursor',
+  'integracao.webhook_recebido',
   /** 0115 (T-0214, ADR 0081, RN-CORE-87): histórico da carteira, só acréscimo; o aparelho recebe a carteira por core.carteira. */
   'core.carteira_movimento',
 ] as const;

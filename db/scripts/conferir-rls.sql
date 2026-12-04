@@ -88,7 +88,8 @@ so_por_funcao (nome) as (
 sem_leitura (nome) as (
   values ('core.ponto_trajeto'),
          ('core.ausencia_usuario'),
-         ('integracao.credencial_erp')
+         ('integracao.credencial_erp'),
+         ('integracao.conexao_erp_rest')
 ),
 problemas as (
   select t.nome, 'RLS desligado' as problema from tabelas t where not t.rls
