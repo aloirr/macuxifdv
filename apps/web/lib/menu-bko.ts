@@ -189,11 +189,12 @@ export function destinoComBusca(destino: string, busca: string): string {
  * - T-0214 (spec docs/design/T-0214 §3–§4; desenho §8.2): endereços antigos sem `caminhosAntigos` no SDK → tela nova. A linha
  *   só vale com a tela nova já no shell (`existe`): sem ela, o endereço antigo continua abrindo (nunca cai no 404). Com
  *   `seAinda`, também não vale enquanto o painel antigo continuar lá.
- * - T-0226: `/integracao` (Monitor da Integração ERP) segue ativo para o `admin` ao lado de `empresa/integracao` enquanto
- *   `EmpresaIntegracaoPage` roda com `monitor.ativo = false`.
+ * - R5 (v1.0.49): `EmpresaIntegracaoPage` unifica Conector/API e o Monitor de cargas (aberta para `monitor.ver`, preservando
+ *   o `analista`), então `/integracao` sai do menu e redireciona para `/empresa/integracao`.
  */
 const ENDERECOS_ANTIGOS: readonly { de: string; ancoras?: readonly string[]; para: string; seAinda?: string }[] = [
   { de: '/carteira', para: 'parametros/carteira' },
+  { de: '/integracao', para: 'empresa/integracao' },
   { de: '/usuarios-e-modulos', para: 'empresa/licencas' },
   { de: '/parametros/acesso', ancoras: ['#usuarios-e-modulos', '#core-usuarios-e-modulos'], para: 'empresa/licencas', seAinda: 'parametros/acesso#core-usuarios-e-modulos' },
 ];

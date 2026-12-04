@@ -57,6 +57,14 @@ async function simularBkoEmpresa(page: Page) {
       });
     }
     if (caminho === '/integracao/conectores') return json(route, 200, { itens: [] });
+    if (caminho === '/integracao/monitor') {
+      return json(route, 200, {
+        conectores: [],
+        lotes_recentes: [],
+        reconciliacoes_pendentes: [],
+        fila_pedidos_erp: { pendentes: 0, entregues: 0, confirmados: 0, falhas: 0 },
+      });
+    }
     return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' });
   });
 }
