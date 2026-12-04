@@ -8,12 +8,13 @@ import {
   ESCOPOS_API_REST_FDV_VALIDOS,
   ESCOPO_LEGADO_CONECTOR,
   EXTERNAL_ID_REST_MAX,
+  EscopoApiRestFdvSchema,
+  EscopoCredencialFdvSchema,
   FINALIDADES_HKDF_ERP_REST,
   HKDF_ERP_REST_CHAVE_API,
   HKDF_ERP_REST_WEBHOOK_SEGREDO,
   JANELA_ANTI_REPLAY_WEBHOOK_S,
   JANELA_ROTACAO_SEGREDO_WEBHOOK_H,
-  MAPA_ALIAS_V1_POR_RECURSO,
   MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO,
   METADADOS_RECURSOS_REST_FDV,
   MODOS_INTEGRACAO_EMPRESA,
@@ -42,6 +43,7 @@ import {
   resolverRecursoRestFdv,
   transicaoModoIntegracaoPermitida,
   verificarAssinaturaWebhookErp,
+  type EscopoApiRestFdv,
 } from './api-rest-v1';
 
 const UUID_EXEMPLO = '0193c9a4-7b2e-7000-8000-1a2b3c4d5e6f';
@@ -150,7 +152,6 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
     // Colisão de /v1/catalogo resolvida com /v1/catalogo-nos
     expect(METADADOS_RECURSOS_REST_FDV.catalogo.caminhoCanonico).toBe('/integracao/v1/catalogo');
     expect(METADADOS_RECURSOS_REST_FDV.catalogo.caminhoAliasV1).toBe('/v1/catalogo-nos');
-    expect(MAPA_ALIAS_V1_POR_RECURSO.catalogo).toBe('/v1/catalogo-nos');
     expect(MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO['catalogo-nos']).toBe('catalogo');
     expect(MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO['catalogo']).toBeUndefined();
 
@@ -158,7 +159,7 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
     for (const r of RECURSOS_API_REST_FDV) {
       expect(METADADOS_RECURSOS_REST_FDV[r].caminhoCanonico).toBe(`/integracao/v1/${r}`);
       if (r !== 'catalogo') {
-        expect(MAPA_ALIAS_V1_POR_RECURSO[r]).toBe(`/v1/${r}`);
+        expect(METADADOS_RECURSOS_REST_FDV[r].caminhoAliasV1).toBe(`/v1/${r}`);
       }
       const origemEsperada = (RECURSOS_EXCLUSIVOS_FDV as readonly string[]).includes(r) ? 'exclusivo_fdv' : 'alinhado_adr_0027';
       expect(METADADOS_RECURSOS_REST_FDV[r].origem).toBe(origemEsperada);
@@ -178,7 +179,7 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
     expect(ehRecursoExclusivoFdv('clientes')).toBe(false);
   });
 
-  it('RN-INT-25: analisarIdentificadorRest distingue UUID de ext:<external_id> sem fallback silencioso', () => {
+  it('RN-INT-25: analisarIdentificadorRest distingue UUID de ext:<external_id> sem fallback silencioso e previne double-decoding', () => {
     expect(analisarIdentificadorRest(UUID_EXEMPLO.toUpperCase())).toEqual({
       ok: true,
       identificador: { tipo: 'uuid', id: UUID_EXEMPLO },
@@ -190,6 +191,27 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
     expect(analisarIdentificadorRest('ext:SKU%2F1020')).toEqual({
       ok: true,
       identificador: { tipo: 'external_id', externalId: 'SKU/1020' },
+    });
+    expect(analisarIdentificadorRest('ext:DESC-100%25')).toEqual({
+      ok: true,
+      identificador: { tipo: 'external_id', externalId: 'DESC-100%' },
+    });
+    // Com jaDecodificado: true (ex.: request.params.id do Fastify) evita double-decoding e aceita % literal
+    expect(analisarIdentificadorRest('ext:DESC-100%', { jaDecodificado: true })).toEqual({
+      ok: true,
+      identificador: { tipo: 'external_id', externalId: 'DESC-100%' },
+    });
+    expect(analisarIdentificadorRest('ext:DESC-100%25', { jaDecodificado: true })).toEqual({
+      ok: true,
+      identificador: { tipo: 'external_id', externalId: 'DESC-100%25' },
+    });
+    expect(analisarIdentificadorRest('ext:SKU%2F1020', { jaDecodificado: true })).toEqual({
+      ok: true,
+      identificador: { tipo: 'external_id', externalId: 'SKU%2F1020' },
+    });
+    expect(analisarIdentificadorRest('ext:CLI\x0001', { jaDecodificado: true })).toEqual({
+      ok: false,
+      motivo: 'external_id_invalido',
     });
     // UUID com prefixo ext: resolve estritamente como external_id
     expect(analisarIdentificadorRest(`ext:${UUID_EXEMPLO}`)).toEqual({
@@ -209,32 +231,41 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
     expect(analisarIdentificadorRest('ext:CLI%0001')).toEqual({ ok: false, motivo: 'external_id_invalido' });
   });
 
-  it('RN-INT-25: codificarCursorDelta e decodificarCursorDelta são compatíveis byte-a-byte com o ERP (base64url)', () => {
+  it('RN-INT-25: codificarCursorDelta e decodificarCursorDelta são compatíveis byte-a-byte com o ERP e rejeitam datas impossíveis ou com offset', () => {
     const token = codificarCursorDelta({ updated_at: INSTANTE_EXEMPLO, id: UUID_EXEMPLO.toUpperCase() });
     const esperadoNode = Buffer.from(JSON.stringify({ u: INSTANTE_EXEMPLO, i: UUID_EXEMPLO }), 'utf8').toString('base64url');
     expect(token).toBe(esperadoNode);
     expect(decodificarCursorDelta(token)).toEqual({ updated_at: INSTANTE_EXEMPLO, id: UUID_EXEMPLO });
 
     // Validação de QueryListaDeltaFdv
-    expect(QueryListaDeltaFdv.parse({ cursor: token, incluir_inativos: 'true', limite: '250' })).toEqual({
+    expect(QueryListaDeltaFdv.parse({ cursor: token, alterado_desde: INSTANTE_EXEMPLO, incluir_inativos: 'true', limite: '250' })).toEqual({
       cursor: token,
+      alterado_desde: INSTANTE_EXEMPLO,
       incluir_inativos: true,
       limite: 250,
     });
     expect(QueryListaDeltaFdv.safeParse({ limite: '501' }).success).toBe(false);
     expect(QueryListaDeltaFdv.safeParse({ cursor: 'invalido' }).success).toBe(false);
+    // Data inexistente no calendário (30/02) e offset diferente de Z são rejeitados (paridade 1:1 com ERP)
+    expect(QueryListaDeltaFdv.safeParse({ alterado_desde: '2026-02-30T00:00:00Z' }).success).toBe(false);
+    expect(QueryListaDeltaFdv.safeParse({ alterado_desde: '2026-12-04T09:55:12-04:00' }).success).toBe(false);
+    expect(QueryListaDeltaFdv.safeParse({ alterado_desde: '2026-12-04T09:55:12+00:00' }).success).toBe(false);
 
-    // Tokens inválidos ou com campos extras nunca lançam e retornam null
+    // Tokens inválidos, com campos extras ou data impossível nunca lançam e retornam null
     expect(decodificarCursorDelta('')).toBeNull();
     expect(decodificarCursorDelta('nao+base64url=')).toBeNull();
     const comExtra = Buffer.from(JSON.stringify({ u: INSTANTE_EXEMPLO, i: UUID_EXEMPLO, extra: 1 }), 'utf8').toString('base64url');
     expect(decodificarCursorDelta(comExtra)).toBeNull();
+    const comDataImpossivel = Buffer.from(JSON.stringify({ u: '2026-02-30T00:00:00Z', i: UUID_EXEMPLO }), 'utf8').toString('base64url');
+    expect(decodificarCursorDelta(comDataImpossivel)).toBeNull();
     expect(() => codificarCursorDelta({ updated_at: '2026-12-04', id: UUID_EXEMPLO })).toThrow(RangeError);
+    expect(() => codificarCursorDelta({ updated_at: '2026-02-30T00:00:00Z', id: UUID_EXEMPLO })).toThrow(RangeError);
+    expect(() => codificarCursorDelta({ updated_at: '2026-12-04T09:55:12-04:00', id: UUID_EXEMPLO })).toThrow(RangeError);
   });
 });
 
 describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integracao.v1 e Presets (RN-INT-26)', () => {
-  it('RN-INT-26: matriz de escopos bloqueia ações não permitidas (pedidos:lote, pre-cadastros:lote) e autoriza escopo explícito', () => {
+  it('RN-INT-26: matriz de escopos e schemas Zod bloqueiam ações não permitidas (pedidos:lote, pre-cadastros:lote) e autorizam escopo explícito', () => {
     // 15 recursos * 4 ações + 2 filas * 3 ações = 66 escopos válidos
     expect(ESCOPOS_API_REST_FDV_VALIDOS).toHaveLength(66);
     expect(montarEscopoRestFdv('pedidos', 'lote')).toBeNull();
@@ -245,9 +276,22 @@ describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integra
     expect(escopoRestPermitido(['produtos:ler'], 'produtos', 'escrever')).toBe(false);
     // Mesmo que injetado manualmente na lista, ação fora da matriz é sempre bloqueada
     expect(escopoRestPermitido(['pedidos:lote'], 'pedidos', 'lote')).toBe(false);
+
+    // Validação pelos schemas Zod de escopo granular e de credencial
+    expect(EscopoApiRestFdvSchema.safeParse('produtos:lote').success).toBe(true);
+    expect(EscopoApiRestFdvSchema.safeParse('pedidos:escrever').success).toBe(true);
+    expect(EscopoApiRestFdvSchema.safeParse('pedidos:lote').success).toBe(false);
+    expect(EscopoApiRestFdvSchema.safeParse('pre-cadastros:lote').success).toBe(false);
+    expect(EscopoApiRestFdvSchema.safeParse(ESCOPO_LEGADO_CONECTOR).success).toBe(false);
+    expect(EscopoApiRestFdvSchema.safeParse('recurso-invalido:ler').success).toBe(false);
+
+    expect(EscopoCredencialFdvSchema.safeParse(ESCOPO_LEGADO_CONECTOR).success).toBe(true);
+    expect(EscopoCredencialFdvSchema.safeParse('clientes:webhook').success).toBe(true);
+    expect(EscopoCredencialFdvSchema.safeParse('pedidos:lote').success).toBe(false);
+    expect(EscopoCredencialFdvSchema.safeParse('integracao.v2').success).toBe(false);
   });
 
-  it('RN-INT-26: chave legada integracao.v1 preserva 100% de compatibilidade com Conectores on-premise', () => {
+  it('RN-INT-26: chave legada integracao.v1 preserva 100% de compatibilidade com Conectores on-premise (incluindo lista vazia e duplicados)', () => {
     const legada = [ESCOPO_LEGADO_CONECTOR];
     // Sem contexto restritivo: cobre todos os 15 recursos de carga + pedidos/pre-cadastros (ler/escrever), sem webhook
     expect(escopoRestPermitido(legada, 'clientes', 'ler')).toBe(true);
@@ -275,6 +319,23 @@ describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integra
       'pre-cadastros:ler',
       'pre-cadastros:escrever',
     ]);
+
+    // Lista vazia de entidades
+    expect(expandirEscopoLegadoConector({ entidades: [], recebePedidos: false })).toEqual([]);
+    expect(expandirEscopoLegadoConector({ entidades: [], recebePedidos: true })).toEqual([
+      'pedidos:ler',
+      'pedidos:escrever',
+      'pre-cadastros:ler',
+      'pre-cadastros:escrever',
+    ]);
+
+    // Entidades duplicadas, aliases mapeando para o mesmo recurso e itens sem lote/inexistentes
+    expect(
+      expandirEscopoLegadoConector({
+        entidades: ['produto', 'produto_unidade', 'produtos', 'produto', 'pedidos', 'inexistente'],
+        recebePedidos: false,
+      }),
+    ).toEqual(['produtos:ler', 'produtos:escrever', 'produtos:lote']);
   });
 
   it('RN-INT-26: presets oficiais (Conector / ERP local, ERP Nuvem (REST), BI somente leitura) e filtro por licenças', () => {
@@ -297,6 +358,19 @@ describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integra
     expect(filtrados).toContain('rotas:ler');
     expect(filtrados).not.toContain('produtos:ler');
     expect(filtrados).not.toContain('pedidos:ler');
+
+    // Deduplica entradas repetidas e descarta escopos inválidos ou chaves de protótipo
+    const comRuido: EscopoApiRestFdv[] = [
+      'clientes:ler',
+      'clientes:ler',
+      'rotas:escrever',
+      'pedidos:lote' as EscopoApiRestFdv,
+      'toString:ler' as EscopoApiRestFdv,
+      '__proto__:ler' as EscopoApiRestFdv,
+      'invalido' as EscopoApiRestFdv,
+      'rotas:escrever',
+    ];
+    expect(filtrarEscoposRestFdvPorLicencas(comRuido, ['core', 'vendedor'])).toEqual(['clientes:ler', 'rotas:escrever']);
   });
 });
 
@@ -346,7 +420,7 @@ describe('API REST v1 do Macuxi FDV — Verificação HMAC-SHA256 de Webhooks do
     expect(res).toEqual({ ok: true, timestampS: TIMESTAMP_BASE_S, usouSegredoAnterior: false });
   });
 
-  it('RN-INT-30: aplica janela anti-replay de ±5 min (300 s) e retorna 401 ASSINATURA_EXPIRADA fora dela', () => {
+  it('RN-INT-30: aplica janela anti-replay de ±5 min (300 s) e falha fechado para agoraS/janela inválidos', () => {
     expect(JANELA_ANTI_REPLAY_WEBHOOK_S).toBe(300);
     const cabecalho = assinarWebhookErp({ segredo: SEGREDO_ATUAL, timestampS: TIMESTAMP_BASE_S, corpoUtf8: CORPO });
 
@@ -359,15 +433,57 @@ describe('API REST v1 do Macuxi FDV — Verificação HMAC-SHA256 de Webhooks do
     ).toEqual({ ok: true, timestampS: TIMESTAMP_BASE_S, usouSegredoAnterior: false });
 
     // ±301 s falham com 401 ASSINATURA_EXPIRADA
+    const esperadoExpirado = {
+      ok: false,
+      status: 401,
+      codigo: 'ASSINATURA_EXPIRADA',
+      motivo: 'timestamp_fora_da_janela',
+      timestampS: TIMESTAMP_BASE_S,
+    };
     expect(
       verificarAssinaturaWebhookErp({ assinaturaCabecalho: cabecalho, segredoAtual: SEGREDO_ATUAL, corpoUtf8: CORPO, agoraS: TIMESTAMP_BASE_S + 301 }),
-    ).toEqual({ ok: false, status: 401, codigo: 'ASSINATURA_EXPIRADA', motivo: 'timestamp_fora_da_janela', timestampS: TIMESTAMP_BASE_S });
+    ).toEqual(esperadoExpirado);
     expect(
       verificarAssinaturaWebhookErp({ assinaturaCabecalho: cabecalho, segredoAtual: SEGREDO_ATUAL, corpoUtf8: CORPO, agoraS: TIMESTAMP_BASE_S - 301 }),
-    ).toEqual({ ok: false, status: 401, codigo: 'ASSINATURA_EXPIRADA', motivo: 'timestamp_fora_da_janela', timestampS: TIMESTAMP_BASE_S });
+    ).toEqual(esperadoExpirado);
+
+    // Fail-closed para agoraS ou janelaSegundos não finitos / negativos
+    expect(
+      verificarAssinaturaWebhookErp({ assinaturaCabecalho: cabecalho, segredoAtual: SEGREDO_ATUAL, corpoUtf8: CORPO, agoraS: Number.NaN }),
+    ).toEqual(esperadoExpirado);
+    expect(
+      verificarAssinaturaWebhookErp({ assinaturaCabecalho: cabecalho, segredoAtual: SEGREDO_ATUAL, corpoUtf8: CORPO, agoraS: Number.POSITIVE_INFINITY }),
+    ).toEqual(esperadoExpirado);
+    expect(
+      verificarAssinaturaWebhookErp({
+        assinaturaCabecalho: cabecalho,
+        segredoAtual: SEGREDO_ATUAL,
+        corpoUtf8: CORPO,
+        agoraS: TIMESTAMP_BASE_S,
+        janelaSegundos: Number.NaN,
+      }),
+    ).toEqual(esperadoExpirado);
+    expect(
+      verificarAssinaturaWebhookErp({
+        assinaturaCabecalho: cabecalho,
+        segredoAtual: SEGREDO_ATUAL,
+        corpoUtf8: CORPO,
+        agoraS: TIMESTAMP_BASE_S,
+        janelaSegundos: -1,
+      }),
+    ).toEqual(esperadoExpirado);
+    expect(
+      verificarAssinaturaWebhookErp({
+        assinaturaCabecalho: cabecalho,
+        segredoAtual: SEGREDO_ATUAL,
+        corpoUtf8: CORPO,
+        agoraS: TIMESTAMP_BASE_S,
+        janelaSegundos: Number.POSITIVE_INFINITY,
+      }),
+    ).toEqual(esperadoExpirado);
   });
 
-  it('RN-INT-30: suporta janela dupla de rotação de 24 h (segredo anterior e múltiplos v1) e recusa após expiração da rotação', () => {
+  it('RN-INT-30: suporta janela dupla de rotação de 24 h (segredo anterior e múltiplos v1) e falha fechado sem rotacaoAte válida', () => {
     expect(JANELA_ROTACAO_SEGREDO_WEBHOOK_H).toBe(24);
     const rotacaoAteS = TIMESTAMP_BASE_S + JANELA_ROTACAO_SEGREDO_WEBHOOK_H * 3600;
 
@@ -378,16 +494,40 @@ describe('API REST v1 do Macuxi FDV — Verificação HMAC-SHA256 de Webhooks do
       .digest('hex');
     expect(assinadoAnterior).toBe(`t=${TIMESTAMP_BASE_S},v1=${hexAnteriorNode}`);
 
-    expect(
-      verificarAssinaturaWebhookErp({
-        assinaturaCabecalho: assinadoAnterior,
-        segredoAtual: SEGREDO_ATUAL,
-        segredoAnterior: SEGREDO_ANTERIOR,
-        rotacaoAte: rotacaoAteS,
-        corpoUtf8: CORPO,
-        agoraS: TIMESTAMP_BASE_S + 60,
-      }),
-    ).toEqual({ ok: true, timestampS: TIMESTAMP_BASE_S, usouSegredoAnterior: true });
+    // Aceita rotacaoAte como epoch numérico, Date ou ISO-8601 UTC dentro da janela
+    for (const rotacaoValida of [rotacaoAteS, new Date(rotacaoAteS * 1000), new Date(rotacaoAteS * 1000).toISOString()]) {
+      expect(
+        verificarAssinaturaWebhookErp({
+          assinaturaCabecalho: assinadoAnterior,
+          segredoAtual: SEGREDO_ATUAL,
+          segredoAnterior: SEGREDO_ANTERIOR,
+          rotacaoAte: rotacaoValida,
+          corpoUtf8: CORPO,
+          agoraS: TIMESTAMP_BASE_S + 60,
+        }),
+      ).toEqual({ ok: true, timestampS: TIMESTAMP_BASE_S, usouSegredoAnterior: true });
+    }
+
+    // Fail-closed: segredo anterior NUNCA é aceito quando rotacaoAte está ausente, null ou inválido
+    const esperadoInvalido = {
+      ok: false,
+      status: 401,
+      codigo: 'ASSINATURA_INVALIDA',
+      motivo: 'assinatura_invalida',
+      timestampS: TIMESTAMP_BASE_S,
+    };
+    for (const rotacaoInvalida of [undefined, null, new Date('invalido'), 'data-invalida', Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(
+        verificarAssinaturaWebhookErp({
+          assinaturaCabecalho: assinadoAnterior,
+          segredoAtual: SEGREDO_ATUAL,
+          segredoAnterior: SEGREDO_ANTERIOR,
+          rotacaoAte: rotacaoInvalida,
+          corpoUtf8: CORPO,
+          agoraS: TIMESTAMP_BASE_S + 60,
+        }),
+      ).toEqual(esperadoInvalido);
+    }
 
     // Emissor enviando assinatura dupla t=<ts>,v1=<novo>,v1=<anterior>
     const assinaturaDupla = assinarWebhookErp({
@@ -420,7 +560,7 @@ describe('API REST v1 do Macuxi FDV — Verificação HMAC-SHA256 de Webhooks do
     ).toEqual({ ok: false, status: 401, codigo: 'ASSINATURA_INVALIDA', motivo: 'assinatura_invalida', timestampS: tsAposRotacao });
   });
 
-  it('RN-INT-30: rejeita corpo adulterado, cabeçalho malformado, timestamp divergente e segredo ausente', () => {
+  it('RN-INT-30: rejeita corpo adulterado, cabeçalho malformado, timestamp divergente, segredo ausente e entradas inválidas ao assinar', () => {
     const cabecalho = assinarWebhookErp({ segredo: SEGREDO_ATUAL, timestampS: TIMESTAMP_BASE_S, corpoUtf8: CORPO });
 
     expect(
@@ -459,6 +599,10 @@ describe('API REST v1 do Macuxi FDV — Verificação HMAC-SHA256 de Webhooks do
         agoraS: TIMESTAMP_BASE_S,
       }),
     ).toEqual({ ok: false, status: 401, codigo: 'SEGREDO_AUSENTE', motivo: 'segredo_ausente' });
+
+    expect(() => assinarWebhookErp({ segredo: '  ', timestampS: TIMESTAMP_BASE_S, corpoUtf8: CORPO })).toThrow(RangeError);
+    expect(() => assinarWebhookErp({ segredo: SEGREDO_ATUAL, timestampS: -1, corpoUtf8: CORPO })).toThrow(RangeError);
+    expect(() => assinarWebhookErp({ segredo: SEGREDO_ATUAL, timestampS: 1.5, corpoUtf8: CORPO })).toThrow(RangeError);
   });
 });
 

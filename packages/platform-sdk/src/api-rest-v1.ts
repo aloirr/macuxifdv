@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { FREQUENCIA_MINIMA_COLETA_MIN } from './coleta-erp';
 import type { ModuloId } from './nomes';
-import { hmacSha256Bytes, timingSafeEqualBytes, utf8Bytes } from './sha256';
+import { hmacSha256Bytes, hmacSha256Hex, timingSafeEqualBytes, utf8Bytes } from './sha256';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 1. Prefixos, cabeçalhos, constantes HKDF e cadência delta (RN-INT-25, RN-INT-28, RN-INT-30, RN-INT-32)
@@ -62,7 +62,7 @@ export const JANELA_ROTACAO_SEGREDO_WEBHOOK_H = 24;
 /** Limite máximo de caracteres do `external_id` alinhado à ADR 0019 / ADR 0027. */
 export const EXTERNAL_ID_REST_MAX = 200;
 
-/** Limites de paginação delta alinhados à ADR 0027 §3.4 (RN-INT-25). */
+/** Limites de paginação delta alinhados à ADR 0027 §4 (RN-INT-25). */
 export const LIMITE_LISTA_DELTA_MIN = 1;
 export const LIMITE_LISTA_DELTA_PADRAO = 100;
 export const LIMITE_LISTA_DELTA_MAX = 500;
@@ -181,8 +181,6 @@ export type EntidadeLegadaHubFdv = (typeof ENTIDADES_LEGADAS_HUB_FDV)[number];
 
 export interface MetadadosRecursoRestFdv {
   readonly recurso: RecursoApiRestFdv;
-  /** Segmento usado sob `/integracao/v1/<segmento>` (sempre igual a `recurso`). */
-  readonly segmentoCanonico: RecursoApiRestFdv;
   /** Segmento usado sob `/v1/<segmento>` (`catalogo-nos` para `catalogo`, evitando colisão com `/v1/catalogo/*`). */
   readonly segmentoAliasV1: string;
   readonly caminhoCanonico: string;
@@ -207,7 +205,6 @@ function defRecurso(
 ): MetadadosRecursoRestFdv {
   return Object.freeze({
     recurso,
-    segmentoCanonico: recurso,
     segmentoAliasV1,
     caminhoCanonico: `${PREFIXO_API_REST_CANONICO}/${recurso}`,
     caminhoAliasV1: `${PREFIXO_API_REST_ALIAS}/${segmentoAliasV1}`,
@@ -238,13 +235,6 @@ export const METADADOS_RECURSOS_REST_FDV: Readonly<Record<RecursoApiRestFdv, Met
   'tabelas-escalonadas': defRecurso('tabelas-escalonadas', 'exclusivo_fdv', 'vendedor', ACOES_COM_LOTE, 'tabela_escalonada'),
   rotas: defRecurso('rotas', 'exclusivo_fdv', 'core', ACOES_COM_LOTE, 'rota'),
 });
-
-/** Mapa `recurso canônico -> caminho alias /v1/<segmento>` (com `/v1/catalogo-nos` evitando colisão com `/v1/catalogo/*`). */
-export const MAPA_ALIAS_V1_POR_RECURSO: Readonly<Record<RecursoApiRestFdv, string>> = Object.freeze(
-  Object.fromEntries(
-    RECURSOS_API_REST_FDV.map((r) => [r, METADADOS_RECURSOS_REST_FDV[r].caminhoAliasV1]),
-  ) as Record<RecursoApiRestFdv, string>,
-);
 
 /** Mapa `segmento alias /v1/ -> recurso canônico` (ex.: `'catalogo-nos' -> 'catalogo'`). */
 export const MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO: Readonly<Record<string, RecursoApiRestFdv>> = Object.freeze(
@@ -580,19 +570,27 @@ export const PRESETS_ESCOPOS_REST_FDV: Readonly<Record<PresetEscoposRestFdvId, P
   }),
 });
 
-/** Filtra escopos preservando apenas recursos cujos módulos estão licenciados para a empresa. */
+/** Filtra escopos preservando apenas escopos válidos da matriz cujos módulos estão licenciados para a empresa (sem duplicatas). */
 export function filtrarEscoposRestFdvPorLicencas(
   escopos: readonly EscopoApiRestFdv[],
   modulosLicenciados: readonly ModuloId[],
 ): EscopoApiRestFdv[] {
   const permitidos = new Set<ModuloId>(modulosLicenciados);
-  return escopos.filter((escopo) => {
+  const vistos = new Set<EscopoApiRestFdv>();
+  const saida: EscopoApiRestFdv[] = [];
+  for (const escopo of escopos) {
+    if (vistos.has(escopo) || !CONJUNTO_ESCOPOS_VALIDOS_FDV.has(escopo)) continue;
     const sep = escopo.indexOf(':');
-    if (sep <= 0) return false;
-    const recurso = escopo.slice(0, sep) as RecursoApiRestFdv;
-    const meta = METADADOS_RECURSOS_REST_FDV[recurso];
-    return Boolean(meta && permitidos.has(meta.modulo));
-  });
+    if (sep <= 0) continue;
+    const recurso = escopo.slice(0, sep);
+    if (!Object.prototype.hasOwnProperty.call(METADADOS_RECURSOS_REST_FDV, recurso)) continue;
+    const meta = METADADOS_RECURSOS_REST_FDV[recurso as RecursoApiRestFdv];
+    if (permitidos.has(meta.modulo)) {
+      vistos.add(escopo);
+      saida.push(escopo);
+    }
+  }
+  return saida;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -621,11 +619,15 @@ export type ResultadoAnaliseIdentificadorRest =
 
 /**
  * Desambigua o parâmetro `:id` das rotas `/integracao/v1/<recurso>/:id` e `/v1/<recurso>/:id` (`RN-INT-25` / ADR 0027):
- * - Com prefixo `ext:` → decodifica URL e resolve estritamente como `external_id` (`1..200` chars, sem controle ASCII),
- *   mesmo quando o valor externo tiver formato de UUID;
+ * - Com prefixo `ext:` → resolve exclusivamente como `external_id` (`1..200` chars, sem controle ASCII),
+ *   mesmo quando o valor externo tiver formato de UUID. Por padrão decodifica URL; informe `{ jaDecodificado: true }`
+ *   quando o parâmetro já vier decodificado pelo roteador (ex.: `request.params.id` do Fastify) para evitar *double-decoding*;
  * - Sem prefixo → exige UUID canônico (chave primária `id`), nunca fazendo fallback silencioso para `external_id`.
  */
-export function analisarIdentificadorRest(bruto: string): ResultadoAnaliseIdentificadorRest {
+export function analisarIdentificadorRest(
+  bruto: string,
+  opcoes?: { readonly jaDecodificado?: boolean },
+): ResultadoAnaliseIdentificadorRest {
   if (!bruto || bruto.trim().length === 0) {
     return { ok: false, motivo: 'vazio' };
   }
@@ -635,10 +637,14 @@ export function analisarIdentificadorRest(bruto: string): ResultadoAnaliseIdenti
       return { ok: false, motivo: 'external_id_invalido' };
     }
     let decodificado: string;
-    try {
-      decodificado = decodeURIComponent(trecho);
-    } catch {
-      return { ok: false, motivo: 'percent_encoding_invalido' };
+    if (opcoes?.jaDecodificado) {
+      decodificado = trecho;
+    } else {
+      try {
+        decodificado = decodeURIComponent(trecho);
+      } catch {
+        return { ok: false, motivo: 'percent_encoding_invalido' };
+      }
     }
     if (
       decodificado.length === 0
@@ -662,12 +668,8 @@ export function analisarIdentificadorRest(bruto: string): ResultadoAnaliseIdenti
 
 const CURSOR_DELTA_MAX_CHARS = 512;
 const BASE64URL_ESTRITO = /^[A-Za-z0-9_-]+$/;
-const PADRAO_INSTANTE_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
-const InstanteUtcRest = z
-  .string()
-  .regex(PADRAO_INSTANTE_UTC, 'Instante deve estar em ISO-8601 UTC com Z')
-  .refine((v) => !Number.isNaN(Date.parse(v)), 'Instante ISO-8601 inválido');
+const InstanteUtcRest = z.string().datetime({ message: 'Instante deve estar em ISO-8601 UTC com Z' });
 
 const UuidRestSchema = z.string().regex(PADRAO_UUID_REST, 'UUID inválido');
 
@@ -831,12 +833,6 @@ function hexParaBytes32(hex: string): Uint8Array {
   return out;
 }
 
-function bytesParaHex(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) out += bytes[i]!.toString(16).padStart(2, '0');
-  return out;
-}
-
 function calcularHmacWebhookBytes(segredo: string, timestampS: number, corpoUtf8: string): Uint8Array {
   return hmacSha256Bytes(utf8Bytes(segredo), utf8Bytes(`${timestampS}.${corpoUtf8}`));
 }
@@ -856,12 +852,13 @@ export function assinarWebhookErp(entrada: {
   if (!Number.isInteger(entrada.timestampS) || entrada.timestampS < 0) {
     throw new RangeError('assinarWebhookErp: timestampS deve ser inteiro não-negativo em segundos');
   }
+  const mensagem = `${entrada.timestampS}.${entrada.corpoUtf8}`;
   const partes = [
     `t=${entrada.timestampS}`,
-    `v1=${bytesParaHex(calcularHmacWebhookBytes(entrada.segredo, entrada.timestampS, entrada.corpoUtf8))}`,
+    `v1=${hmacSha256Hex(entrada.segredo, mensagem)}`,
   ];
   if (entrada.segredoAnterior && entrada.segredoAnterior.trim().length > 0) {
-    partes.push(`v1=${bytesParaHex(calcularHmacWebhookBytes(entrada.segredoAnterior, entrada.timestampS, entrada.corpoUtf8))}`);
+    partes.push(`v1=${hmacSha256Hex(entrada.segredoAnterior, mensagem)}`);
   }
   return partes.join(',');
 }
@@ -954,7 +951,7 @@ export function verificarAssinaturaWebhookErp(entrada: {
 
   const agoraS = entrada.agoraS ?? Math.floor(Date.now() / 1000);
   const janela = entrada.janelaSegundos ?? JANELA_ANTI_REPLAY_WEBHOOK_S;
-  if (Math.abs(agoraS - timestampS) > janela) {
+  if (!Number.isFinite(agoraS) || !Number.isFinite(janela) || janela < 0 || Math.abs(agoraS - timestampS) > janela) {
     return { ok: false, status: 401, codigo: 'ASSINATURA_EXPIRADA', motivo: 'timestamp_fora_da_janela', timestampS };
   }
 
@@ -987,11 +984,11 @@ export function verificarAssinaturaWebhookErp(entrada: {
 }
 
 function dentroDaJanelaRotacao(rotacaoAte: number | Date | string | null | undefined, agoraS: number): boolean {
-  if (rotacaoAte === undefined || rotacaoAte === null) return true;
+  if (rotacaoAte === undefined || rotacaoAte === null) return false;
   if (typeof rotacaoAte === 'number') {
     return Number.isFinite(rotacaoAte) && agoraS <= rotacaoAte;
   }
   const ms = rotacaoAte instanceof Date ? rotacaoAte.getTime() : Date.parse(rotacaoAte);
-  if (Number.isNaN(ms)) return false;
+  if (!Number.isFinite(ms)) return false;
   return agoraS <= Math.floor(ms / 1000);
 }
