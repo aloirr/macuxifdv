@@ -14,7 +14,7 @@
  * - Modo falso (`NEXT_PUBLIC_PORTAL_FALSO=1`, só fora de produção): as mesmas chamadas respondidas no navegador por
  *   `lib/portal-falso.ts`, contra os mesmos schemas, para navegar o fluxo antes de as rotas reais chegarem.
  */
-import { CABECALHO_TENANT_PLATAFORMA, CABECALHO_USO, ehFimDeSessao, lerExpiracoesDaResposta, PROXY_BASE, SessaoPortalSchema, VALOR_USO } from '@macuxi/platform-sdk';
+import { CABECALHO_TENANT_PLATAFORMA, CABECALHO_USO, ehFimDeSessao, lerExpiracoesDaResposta, PROXY_BASE, ROTA_PORTAL_EMPRESA_ATUAL, SessaoPortalSchema, VALOR_USO } from '@macuxi/platform-sdk';
 import { criarRastreadorDeUso, downloadBlob, filenameFromDisposition } from '@macuxi/platform-sdk/web';
 
 import { ROTAS_PORTAL, ROTAS_PUBLICAS_PORTAL } from './portal-rotas';
@@ -299,6 +299,16 @@ export async function chamarPortal<T = unknown>(caminho: string, o: OpcoesChamad
   const res = await enviar(caminho, { metodo: o.metodo ?? 'GET', corpo: o.corpo, tenant: o.tenant, query: o.query, uso: o.uso });
   if (res.status === 204) return undefined as T;
   return lerResposta(res, o.schema);
+}
+
+/** v1.0.49 (PR2 #1026): persiste `ultima_empresa_id` do super-admin no servidor; no modo falso é no-op. */
+export async function atualizarEmpresaAtualPortal(tenantId: string): Promise<void> {
+  if (MODO_PORTAL_FALSO) return;
+  await chamarPortal<unknown>(ROTA_PORTAL_EMPRESA_ATUAL, {
+    metodo: 'PATCH',
+    corpo: { tenant_id: tenantId },
+    uso: true,
+  });
 }
 
 /** Corpo JSON da resposta, conferido pelo schema quando houver. */

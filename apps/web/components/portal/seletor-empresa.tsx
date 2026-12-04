@@ -26,6 +26,7 @@ import {
   lerEmpresaAtual,
 } from '@/lib/portal-plataforma';
 
+import { atualizarEmpresaAtualPortal } from '@/lib/portal-api';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
 import { useSessaoPortal } from './base';
@@ -39,8 +40,9 @@ function lerEscolha(): string | null {
 }
 
 /**
- * Empresa do seletor: a do endereço (`?empresa=`), senão a guardada na aba, senão a primeira da lista. O `?empresa=` é guardado e
- * sai do endereço (daí em diante, o seletor manda). O admin do cliente, sem seletor: sempre a empresa da sessão (`empresaDaTela`).
+ * Empresa do seletor: a do endereço (`?empresa=`), senão a guardada na aba, senão a última escolhida salva no servidor
+ * (`sessao.empresa.id`, PR2 #1026), senão a primeira da lista. O `?empresa=` é guardado e sai do endereço (daí em diante,
+ * o seletor manda). O admin do cliente, sem seletor: sempre a empresa da sessão (`empresaDaTela`).
  */
 export function useEmpresaDoPortal() {
   const empresas = useEmpresas();
@@ -58,14 +60,15 @@ export function useEmpresaDoPortal() {
     );
   }, []);
   const timeMacuxi = ehTimeMacuxi(sessao);
+  const empresaInicial = escolhida ?? sessao?.empresa?.id ?? null;
   const empresa: EmpresaResumo | null = empresas.data
-    ? empresaDaTela(empresas.data, escolhida, { timeMacuxi, empresa: sessao?.empresa?.id ?? null })
+    ? empresaDaTela(empresas.data, empresaInicial, { timeMacuxi, empresa: sessao?.empresa?.id ?? null })
     : null;
   return { empresas, empresa, timeMacuxi };
 }
 
 export function SeletorEmpresa({ estreito = false }: { estreito?: boolean }) {
-  const { empresas, empresa } = useEmpresaDoPortal();
+  const { empresas, empresa, timeMacuxi } = useEmpresaDoPortal();
   const router = useRouter();
   const ativo = itemAtivoDaPlataforma(usePathname());
   const [aberto, setAberto] = useState(false);
@@ -93,6 +96,9 @@ export function SeletorEmpresa({ estreito = false }: { estreito?: boolean }) {
     setAberto(false);
     setBusca('');
     guardarEmpresaAtual(id);
+    if (timeMacuxi) {
+      void atualizarEmpresaAtualPortal(id).catch(() => undefined);
+    }
     if (!ehTelaDaEmpresa(ativo)) router.push(CAMINHO_EMPRESA_DADOS);
   };
 
