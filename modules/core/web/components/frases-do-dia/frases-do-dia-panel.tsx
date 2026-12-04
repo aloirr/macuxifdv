@@ -151,6 +151,7 @@ export function FrasesDoDiaPanel({ cliente, hoje }: { cliente?: ApiFrases; hoje?
                         </span>
                       )}
                       <MenuAcoes
+                        variante="acoes"
                         rotulo={`Ações da frase ${i + 1}`}
                         testId={`frases.acoes.${f.id}`}
                         acoes={[

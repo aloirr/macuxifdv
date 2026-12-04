@@ -49,7 +49,19 @@ const rotulos = {
   inscricao_estadual: 'Inscrição estadual',
 } satisfies Record<CampoEmpresa, string>;
 const campos = GravarDadosCadastraisEmpresaSchema.keyof().options;
-const LARGOS = new Set<CampoEmpresa>(['razao_social', 'logradouro']);
+const COLUNAS_CAMPO: Readonly<Record<CampoEmpresa, string>> = {
+  razao_social: 'sm:col-span-12',
+  logradouro: 'sm:col-span-7',
+  numero: 'sm:col-span-2',
+  complemento: 'sm:col-span-3',
+  bairro: 'sm:col-span-5',
+  municipio: 'sm:col-span-5',
+  uf: 'sm:col-span-2',
+  cep: 'sm:col-span-3',
+  telefone: 'sm:col-span-3',
+  email: 'sm:col-span-4',
+  inscricao_estadual: 'sm:col-span-2',
+};
 
 const formInicial = (dados: EmpresaDados): FormEmpresa => ({
   razao_social: dados.razao_social ?? '',
@@ -102,7 +114,7 @@ function Editar({ dados, fechar, salvo }: { dados: EmpresaDados; fechar: () => v
   return (
     <JanelaCadastro
       open
-      tamanho="media"
+      tamanho="grande"
       titulo="Editar dados cadastrais"
       alterado={alterado}
       salvando={gravar.isPending}
@@ -114,11 +126,11 @@ function Editar({ dados, fechar, salvo }: { dados: EmpresaDados; fechar: () => v
       <div className="flex flex-col gap-4">
         {receita.isError && <Notice tone="warning">{errorMessage(receita.error)}</Notice>}
         {gravar.isError && <Notice tone="danger">{errorMessage(gravar.error)}</Notice>}
-        <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-          <CampoFormulario rotulo="CNPJ">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <CampoFormulario rotulo="CNPJ" className="sm:col-span-4">
             <input value={formatarDocumento(dados.cnpj)} disabled readOnly className={CLASSE_CAMPO} />
           </CampoFormulario>
-          <CampoFormulario rotulo="Nome fantasia">
+          <CampoFormulario rotulo="Nome fantasia" className="sm:col-span-8">
             <input value={dados.nome_fantasia ?? ''} disabled readOnly className={CLASSE_CAMPO} />
           </CampoFormulario>
           {campos.map((campo) => (
@@ -127,7 +139,7 @@ function Editar({ dados, fechar, salvo }: { dados: EmpresaDados; fechar: () => v
               rotulo={rotulos[campo]}
               opcional={campo !== 'razao_social'}
               erro={erros[campo]}
-              className={cx(LARGOS.has(campo) && 'col-span-2 max-sm:col-span-1')}
+              className={cx(COLUNAS_CAMPO[campo])}
             >
               {campo === 'uf' ? (
                 <select
@@ -200,25 +212,25 @@ function DadosDaSessao({ usuario, editarInicial = false }: { usuario: string; ed
   ]
     .filter(Boolean)
     .join(', ');
-  const linhas = [
-    ['Razão social', dados.razao_social],
-    ['Nome fantasia', dados.nome_fantasia],
-    ['CNPJ', formatarDocumento(dados.cnpj)],
-    ['Inscrição estadual', dados.inscricao_estadual],
-    ['Endereço', endereco],
-    ['Telefone', dados.telefone],
-    ['E-mail', dados.email],
-    ['Fuso horário', dados.fuso],
-    ['Código', dados.codigo],
+  const linhas: readonly [string, string | null | undefined, string][] = [
+    ['Razão social', dados.razao_social, 'sm:col-span-6'],
+    ['Nome fantasia', dados.nome_fantasia, 'sm:col-span-6'],
+    ['CNPJ', formatarDocumento(dados.cnpj), 'sm:col-span-4'],
+    ['Inscrição estadual', dados.inscricao_estadual, 'sm:col-span-4'],
+    ['Código', dados.codigo, 'sm:col-span-2'],
+    ['Fuso horário', dados.fuso, 'sm:col-span-2'],
+    ['Endereço', endereco, 'sm:col-span-6'],
+    ['Telefone', dados.telefone, 'sm:col-span-3'],
+    ['E-mail', dados.email, 'sm:col-span-3'],
   ];
   return (
     <div className="flex flex-col gap-5">
       <Panel title="Dados da empresa">
-        <dl className="grid gap-4 sm:grid-cols-2">
-          {linhas.map(([rotulo, valor]) => (
-            <div key={rotulo}>
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+          {linhas.map(([rotulo, valor, col]) => (
+            <div key={rotulo} className={cx('min-w-0', col)}>
               <dt className="text-ink-2">{rotulo}</dt>
-              <dd className={rotulo === 'Código' ? 'font-mono' : 'tabular-nums'}>{valor}</dd>
+              <dd className={rotulo === 'Código' ? 'font-mono break-words' : 'tabular-nums break-words'}>{valor || '—'}</dd>
             </div>
           ))}
         </dl>

@@ -83,7 +83,7 @@ export function DocumentosExcecoesPanel() {
               <th className={th} style={{ width: '30%' }}>Documento</th>
               <th className={th} style={{ width: '30%' }}>Cliente</th>
               <th className={th}>Quem vê</th>
-              <th className={th} style={{ width: 52 }}><span className="sr-only">Ações</span></th>
+              <th className={th} style={{ width: 124 }}><span className="sr-only">Ações</span></th>
             </tr>
           </thead>
           <tbody>
@@ -97,8 +97,9 @@ export function DocumentosExcecoesPanel() {
                 <td className={`${td} truncate font-semibold`}>{x.documento_nome}</td>
                 <td className={`${td} truncate`}>{x.cliente_nome}</td>
                 <td className={`${td} truncate`}>{quemVeDaExcecao(colunas, x.perfis)}</td>
-                <td className={`${td} text-center`}>
+                <td className={`${td} text-right`}>
                   <MenuAcoes
+                    variante="acoes"
                     rotulo={`Ações de ${x.documento_nome}`}
                     acoes={[
                       { id: 'editar', rotulo: 'Mudar quem vê', aoEscolher: () => setRascunho({ documento_id: x.documento_id, titulo: `${x.documento_nome} · ${x.cliente_nome}`, quemVe: perfisQueVeem(colunas, x.perfis), nova: false }) },

@@ -28,11 +28,13 @@ describe('T-0226: páginas de empresa do BKO', () => {
     modulos: ['core', 'vendedor'],
   });
   qc.setQueryData(['core', 'licencas', 'admin-a'], {
-    modulos: ['core', 'vendedor'],
+    modulos: ['core', 'vendedor', 'promotor'],
     dependencias: {},
-    tenant: { vendedor: true },
+    tenant: { vendedor: true, promotor: false },
     perfis: { vendedor: ['vendedor'] },
-    usuarios: [{ id: 'u', nome: 'Pessoa autorizada', perfil_codigo: 'vendedor', removidos: [] }],
+    usuarios: [
+      { id: '11111111-1111-4111-8111-111111111111', nome: 'Pessoa autorizada', email: 'pessoa@exemplo.com', perfil: 'vendedor', perfil_codigo: 'vendedor', removidos: [] },
+    ],
   });
   qc.setQueryData(['core', 'empresa-dados', 'outra-conta'], { razao_social: 'Outra empresa' });
 
@@ -73,18 +75,35 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo)).toContain('src="blob:logo-a"');
   });
 
-  it('ver o plano e a página oficial de apps não concede a gestão de módulos; sem pendência não reserva barra fixa', () => {
+  it('ver o plano não concede a gestão de módulos; exibe h1 Licenças, selo só na exceção e modal com E-mail e rótulo do perfil', () => {
     const resumo = renderizar(<EmpresaLicencasPage />, ['acesso.portal'], qc);
+    expect(resumo).toContain('<h1');
+    expect(resumo).toContain('Licenças');
     expect(resumo).toContain('Plano Exemplo');
     expect(resumo).toContain('7 de 10');
-    expect(resumo).toContain('href="/apps"');
-    expect(resumo).not.toContain('Pessoa autorizada');
+    expect(resumo).toContain('Regular');
+    expect(resumo).not.toContain('href="/apps"');
+    expect(resumo).not.toContain('empresa-licencas.acoes.vendedor');
     expect(resumo).not.toContain('pb-[72px]');
     expect(resumo).not.toContain('data-testid="empresa-licencas.rodape"');
+
     const gestao = renderizar(<EmpresaLicencasPage />, ['acesso.portal', 'modulo.gerir_licencas'], qc);
-    expect(gestao).toContain('Pessoa autorizada');
-    expect(gestao).toContain('type="checkbox"');
+    expect(gestao).toContain('1 usuário');
+    expect(gestao).toContain('0 usuários');
+    expect(gestao).toContain('Inativa');
+    expect(gestao).toContain('empresa-licencas.acoes.vendedor');
+    expect(gestao).toContain('Ações');
     expect(gestao).not.toContain('pb-[72px]');
     expect(gestao).not.toContain('data-testid="empresa-licencas.rodape"');
+
+    const modal = renderizar(
+      <EmpresaLicencasPage moduloModalInicial="vendedor" />,
+      ['acesso.portal', 'modulo.gerir_licencas'],
+      qc,
+    );
+    expect(modal).toContain('Usuários ·');
+    expect(modal).toContain('Pessoa autorizada');
+    expect(modal).toContain('pessoa@exemplo.com');
+    expect(modal).toContain('Vendedor');
   });
 });

@@ -132,7 +132,7 @@ function ListaDePerfis() {
               <th className={th}>Perfil</th>
               <th className={th}>Cargo</th>
               <th className={thNum}>Usuários</th>
-              <th className={`${th} w-[56px]`}>
+              <th className={th}>
                 <span className="sr-only">Ações</span>
               </th>
             </tr>
@@ -160,6 +160,7 @@ function ListaDePerfis() {
                 </td>
                 <td className={`${td} text-right`}>
                   <MenuAcoes
+                    variante="acoes"
                     rotulo={`Ações de ${p.nome}`}
                     testId={`perfis.menu.${p.codigo}`}
                     acoes={[

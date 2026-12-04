@@ -98,7 +98,7 @@ export function MedidasPanel({ onAviso }: { onAviso: (texto: string) => void }) 
                 <th className={th}>Sigla</th>
                 <th className={th}>Descrição</th>
                 <th className={th}>Produtos</th>
-                <th className={th}>Ações</th>
+                <th className={th}><span className="sr-only">Ações</span></th>
               </tr>
             </thead>
             <tbody>
@@ -109,8 +109,9 @@ export function MedidasPanel({ onAviso }: { onAviso: (texto: string) => void }) 
                   </td>
                   <td className={td}>{m.descricao}</td>
                   <td className={td}>{m.em_uso === 0 ? <span className="text-ink-2">sem uso</span> : `${m.em_uso} em uso`}</td>
-                  <td className={td}>
+                  <td className={`${td} text-right`}>
                     <MenuAcoes
+                      variante="acoes"
                       rotulo={`Ações da medida ${m.sigla}`}
                       testId={`medidas.acoes.${m.sigla}`}
                       acoes={[
