@@ -54,6 +54,13 @@ const COERENCIA_DA_FK: Record<string, string> = {
 /** Acertos de FK cuja migração ainda pode não estar no banco (toleradas se ausentes; depois do merge, tirar daqui). */
 const FK_DE_MIGRACAO_PENDENTE = new Set(['produto_embalagem_medida_fk', 'foto_lote_duplicado_de_fk']);
 
+/**
+ * FKs revisadas de tabela de tenant para `plataforma.tenant` cuja coluna não é `tenant_id`:
+ * - `usuario_empresa_padrao_fk` (0120, paridade ERP ↔ FDV): `core.usuario.empresa_padrao_id -> plataforma.tenant(id) ON DELETE SET NULL`,
+ *   preferência opcional de empresa padrão para usuário multiempresa; `core.usuario.tenant_id` continua com sua própria FK e RLS WITH CHECK.
+ */
+const FK_PREFERENCIA_TENANT_REVISADAS = new Set(['usuario_empresa_padrao_fk']);
+
 interface Fk {
   nome: string;
   filha: string;
@@ -176,9 +183,14 @@ describe.skipIf(semBanco())('S0-025 escrita cruzada entre tenants (papel macuxi_
       expect(entreTenants.length, 'esperava FKs entre tabelas de tenant (ex.: core.carteira -> core.cliente)').toBeGreaterThan(0);
       const simples = entreTenants.filter((f) => f.colunasFilha[0] !== 'tenant_id' || f.colunasMae[0] !== 'tenant_id').map((f) => `${f.nome} (${f.filha} -> ${f.mae})`);
       expect(simples).toEqual([]);
-      // as que apontam para plataforma.tenant usam a própria coluna tenant_id (protegida pelo WITH CHECK)
+      // as que apontam para plataforma.tenant usam a própria coluna tenant_id (protegida pelo WITH CHECK), salvo exceções revisadas
       const paraTenant = fks.filter((f) => comTenant.has(f.filha) && f.mae === 'plataforma.tenant');
-      expect(paraTenant.filter((f) => f.colunasFilha.join() !== 'tenant_id').map((f) => f.nome)).toEqual([]);
+      expect(
+        paraTenant
+          .filter((f) => f.colunasFilha.join() !== 'tenant_id' && !FK_PREFERENCIA_TENANT_REVISADAS.has(f.nome))
+          .map((f) => f.nome),
+      ).toEqual([]);
+      expect([...FK_PREFERENCIA_TENANT_REVISADAS].filter((n) => !paraTenant.some((f) => f.nome === n))).toEqual([]);
     });
 
     it('em cada FK composta, apontar uma linha de A para a linha-mãe de B é recusado (23503)', async () => {
