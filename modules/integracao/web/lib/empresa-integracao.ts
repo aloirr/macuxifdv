@@ -1,6 +1,26 @@
 import { z } from 'zod';
+import {
+  ConexaoErpRestDesativadaResposta,
+  ConexaoErpRestEntrada,
+  ConexaoErpRestResposta,
+  ConexaoErpRestRotacaoWebhookResposta,
+  ConexaoErpRestRotacionarWebhookEntrada,
+  ConexaoErpRestSalvarResposta,
+  ConexaoErpRestTesteResultado,
+  EmpresaModoAlterarEntrada,
+  EmpresaModoResumo,
+} from '../../contracts/api-rest';
 import { Uuid } from '../../contracts/base';
-import { ChaveCopiada, ChaveNovaConector, ConectorAtualizar, ConectorCriado, ConectorCriar, ConectorResumo, CopiarChaveEntrada } from '../../contracts/bko';
+import {
+  ChaveCopiada,
+  ChaveNovaConector,
+  ConectorAtualizar,
+  ConectorCriado,
+  ConectorCriar,
+  ConectorResumo,
+  CopiarChaveEntrada,
+  RotacionarChaveEntrada,
+} from '../../contracts/bko';
 import { LinkDownloadConectorSchema } from '../../contracts/conector-download';
 
 // O servidor aplica os padrões da criação. No transporte, omissão e valor explícito precisam continuar distintos.
@@ -13,10 +33,16 @@ const corpoDaCriacao = ConectorCriar.partial({
 });
 
 const colecao = '/integracao/conectores';
+const rotaModo = '/integracao/modo';
+const rotaConexaoErp = '/integracao/conexao-erp';
 const lista = z.object({ itens: ConectorResumo.array() });
 const caminho = (id: string) => colecao + '/' + Uuid.parse(id);
 
-type Chamar = (rota: string, opcoes?: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; signal?: AbortSignal }) => Promise<unknown>;
+type MetodoHttpIntegracao = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+type Chamar = (
+  rota: string,
+  opcoes?: { method?: MetodoHttpIntegracao; body?: unknown; signal?: AbortSignal },
+) => Promise<unknown>;
 
 /** As rotas usam a empresa da sessão autenticada. A interface não recebe tenant nem seletor de plataforma. */
 export function servicoIntegracaoDaEmpresa(transportar: Chamar, mesmaSessao: () => boolean = () => true) {
@@ -35,10 +61,10 @@ export function servicoIntegracaoDaEmpresa(transportar: Chamar, mesmaSessao: () 
     return ConectorResumo.parse(await chamar(caminho(id), { method: 'PATCH', body: ConectorAtualizar.parse(entrada) }));
   }
 
-  async function gerarChave(id: string) {
-    return ChaveNovaConector.parse(await chamar(caminho(id) + '/chave', { method: 'POST', body: {} }));
+  async function gerarChave(id: string, entrada?: RotacionarChaveEntrada) {
+    const body = entrada ? RotacionarChaveEntrada.parse(entrada) : {};
+    return ChaveNovaConector.parse(await chamar(caminho(id) + '/chave', { method: 'POST', body }));
   }
-
 
   return {
     async listar(signal?: AbortSignal) {
@@ -59,6 +85,34 @@ export function servicoIntegracaoDaEmpresa(transportar: Chamar, mesmaSessao: () 
     },
     async baixarConector() {
       return LinkDownloadConectorSchema.parse(await chamar('/integracao/conector/download', { method: 'POST', body: {} }));
+    },
+    // T-0227 Fase 4: gestão do modo de integração (`/v1/integracao/modo`, RN-INT-24, RN-INT-33)
+    async lerModo(signal?: AbortSignal) {
+      return EmpresaModoResumo.parse(await chamar(rotaModo, { signal }));
+    },
+    async alterarModo(entrada: z.input<typeof EmpresaModoAlterarEntrada>) {
+      const body = EmpresaModoAlterarEntrada.parse(entrada);
+      return EmpresaModoResumo.parse(await chamar(rotaModo, { method: 'PUT', body }));
+    },
+    // T-0227 Fase 4: gestão da conexão nativa ao Macuxi ERP (`/v1/integracao/conexao-erp*`, RN-INT-28..32)
+    async lerConexaoErp(signal?: AbortSignal) {
+      return ConexaoErpRestResposta.parse(await chamar(rotaConexaoErp, { signal }));
+    },
+    async salvarConexaoErp(entrada: z.input<typeof ConexaoErpRestEntrada>) {
+      const body = ConexaoErpRestEntrada.parse(entrada);
+      return ConexaoErpRestSalvarResposta.parse(await chamar(rotaConexaoErp, { method: 'PUT', body }));
+    },
+    async testarConexaoErp() {
+      return ConexaoErpRestTesteResultado.parse(await chamar(rotaConexaoErp + '/testar', { method: 'POST', body: {} }));
+    },
+    async rotacionarWebhookErp(entrada?: z.input<typeof ConexaoErpRestRotacionarWebhookEntrada>) {
+      const body = entrada ? ConexaoErpRestRotacionarWebhookEntrada.parse(entrada) : {};
+      return ConexaoErpRestRotacaoWebhookResposta.parse(
+        await chamar(rotaConexaoErp + '/rotacionar-webhook', { method: 'POST', body }),
+      );
+    },
+    async desativarConexaoErp() {
+      return ConexaoErpRestDesativadaResposta.parse(await chamar(rotaConexaoErp, { method: 'DELETE' }));
     },
   };
 }

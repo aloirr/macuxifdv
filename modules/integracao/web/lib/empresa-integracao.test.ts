@@ -2,6 +2,32 @@ import { describe, expect, it, vi } from 'vitest';
 import { servicoIntegracaoDaEmpresa } from './empresa-integracao';
 
 const id = 'f0aeb133-7829-4580-86ee-eecff59f557b';
+const conexaoId = '7b3e302a-b5ad-4b2c-9478-e6f33fd8c3aa';
+
+const resumoConexaoBase = {
+  id: conexaoId,
+  url_base: 'https://erp.macuxifdv.com.br',
+  conector_id: 'macuxi-fdv-norte',
+  chave_api_prefixo: 'mk_live_',
+  chave_api_mascarada: 'mk_live_••••••••',
+  tem_chave_api: true,
+  webhook_segredo_prefixo: 'whsec_ab',
+  webhook_segredo_mascarado: 'whsec_ab••••••••',
+  tem_webhook_segredo: true,
+  webhook_rotacao_ativa: false,
+  webhook_rotacao_expira_em: null,
+  webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+  cadencia_delta_min: 15,
+  webhook_ativo: true,
+  ultimo_sincronismo_em: null,
+  ultimo_status: null,
+  ultimo_teste_em: null,
+  ultimo_teste_ok: null,
+  pausado_em: null,
+  motivo_pausa: null,
+  ativo: true,
+  atualizado_em: '2026-12-04T15:00:00.000Z',
+};
 
 describe('Integração da empresa na sessão BKO', () => {
   it('lista pelo escopo da sessão e propaga o cancelamento da consulta', async () => {
@@ -73,5 +99,139 @@ describe('Integração da empresa na sessão BKO', () => {
     await expect(servico.listar()).rejects.toThrow();
     await expect(servico.baixarConector()).rejects.toThrow();
     expect(chamar).toHaveBeenLastCalledWith('/integracao/conector/download', { method: 'POST', body: {} });
+  });
+
+  it('consulta e altera o modo de integração via GET/PUT /integracao/modo (fluxo hub_proprio -> em_virada_validacao -> consumidor_erp_rest)', async () => {
+    const modoInicial = {
+      modo: 'hub_proprio' as const,
+      origem: 'padrao' as const,
+      alterado_em: null,
+      alterado_por_usuario_id: null,
+      motivo: null,
+      virada_iniciada_em: null,
+      virada_concluida_em: null,
+      ultima_reconciliacao_em: null,
+      reconciliacao_ok: false,
+      transicoes_permitidas: ['em_virada_validacao' as const],
+    };
+    const modoVirada = {
+      ...modoInicial,
+      modo: 'em_virada_validacao' as const,
+      origem: 'configurado' as const,
+      alterado_em: '2026-12-04T15:00:00.000Z',
+      virada_iniciada_em: '2026-12-04T15:00:00.000Z',
+      transicoes_permitidas: ['consumidor_erp_rest' as const, 'hub_proprio' as const],
+    };
+    const modoConsumidor = {
+      ...modoVirada,
+      modo: 'consumidor_erp_rest' as const,
+      reconciliacao_ok: true,
+      virada_concluida_em: '2026-12-04T15:10:00.000Z',
+      transicoes_permitidas: ['hub_proprio' as const],
+    };
+
+    const chamar = vi
+      .fn()
+      .mockResolvedValueOnce(modoInicial)
+      .mockResolvedValueOnce(modoVirada)
+      .mockResolvedValueOnce(modoConsumidor);
+    const servico = servicoIntegracaoDaEmpresa(chamar);
+    const sinal = new AbortController().signal;
+
+    await expect(servico.lerModo(sinal)).resolves.toEqual(modoInicial);
+    expect(chamar).toHaveBeenNthCalledWith(1, '/integracao/modo', { signal: sinal });
+
+    await expect(servico.alterarModo({ modo: 'em_virada_validacao', motivo: 'Início' })).resolves.toEqual(modoVirada);
+    expect(chamar).toHaveBeenNthCalledWith(2, '/integracao/modo', {
+      method: 'PUT',
+      body: { modo: 'em_virada_validacao', motivo: 'Início' },
+    });
+
+    await expect(
+      servico.alterarModo({ modo: 'consumidor_erp_rest', reconciliacao_ok: true, pedido_teste_validado: true }),
+    ).resolves.toEqual(modoConsumidor);
+    expect(chamar).toHaveBeenNthCalledWith(3, '/integracao/modo', {
+      method: 'PUT',
+      body: { modo: 'consumidor_erp_rest', reconciliacao_ok: true, pedido_teste_validado: true },
+    });
+  });
+
+  it('gerencia a conexão com o Macuxi ERP via GET/PUT/DELETE /integracao/conexao-erp, /testar e /rotacionar-webhook', async () => {
+    const testeOk = {
+      ok: true,
+      status_http: 200,
+      codigo_erro: null,
+      mensagem: 'Conexão com o Macuxi ERP validada com sucesso.',
+      latencia_ms: 85,
+      testado_em: '2026-12-04T15:01:00.000Z',
+      escopo_insuficiente: false,
+    };
+    const teste403 = {
+      ok: false,
+      status_http: 403,
+      codigo_erro: 'ESCOPO_INSUFICIENTE',
+      mensagem: 'Chave sem escopo necessário.',
+      latencia_ms: 95,
+      testado_em: '2026-12-04T15:02:00.000Z',
+      escopo_insuficiente: true,
+    };
+    const rotacao = {
+      conexao: { ...resumoConexaoBase, webhook_rotacao_ativa: true, webhook_rotacao_expira_em: '2026-12-05T15:03:00.000Z' },
+      webhook_segredo_gerado: 'whsec_gerado_sintetico_123456',
+      rotacao_expira_em: '2026-12-05T15:03:00.000Z',
+    };
+
+    const chamar = vi
+      .fn()
+      .mockResolvedValueOnce({ conexao: resumoConexaoBase, webhook_url: resumoConexaoBase.webhook_url })
+      .mockResolvedValueOnce({ conexao: resumoConexaoBase, webhook_segredo_gerado: 'whsec_gerado_sintetico_000001' })
+      .mockResolvedValueOnce(testeOk)
+      .mockResolvedValueOnce(teste403)
+      .mockResolvedValueOnce(rotacao)
+      .mockResolvedValueOnce({ desativada: true, id: conexaoId });
+
+    const servico = servicoIntegracaoDaEmpresa(chamar);
+
+    await expect(servico.lerConexaoErp()).resolves.toEqual({
+      conexao: resumoConexaoBase,
+      webhook_url: resumoConexaoBase.webhook_url,
+    });
+    expect(chamar).toHaveBeenNthCalledWith(1, '/integracao/conexao-erp', { signal: undefined });
+
+    await expect(
+      servico.salvarConexaoErp({
+        url_base: 'https://erp.macuxifdv.com.br',
+        conector_id: 'macuxi-fdv-norte',
+        chave_api: 'mk_live_sintetica_1234567890',
+        cadencia_delta_min: 15,
+        webhook_ativo: true,
+      }),
+    ).resolves.toMatchObject({
+      conexao: resumoConexaoBase,
+      webhook_segredo_gerado: 'whsec_gerado_sintetico_000001',
+    });
+    expect(chamar).toHaveBeenNthCalledWith(2, '/integracao/conexao-erp', {
+      method: 'PUT',
+      body: {
+        url_base: 'https://erp.macuxifdv.com.br',
+        conector_id: 'macuxi-fdv-norte',
+        chave_api: 'mk_live_sintetica_1234567890',
+        cadencia_delta_min: 15,
+        webhook_ativo: true,
+        ativo: true,
+      },
+    });
+
+    await expect(servico.testarConexaoErp()).resolves.toEqual(testeOk);
+    expect(chamar).toHaveBeenNthCalledWith(3, '/integracao/conexao-erp/testar', { method: 'POST', body: {} });
+
+    await expect(servico.testarConexaoErp()).resolves.toEqual(teste403);
+    expect(chamar).toHaveBeenNthCalledWith(4, '/integracao/conexao-erp/testar', { method: 'POST', body: {} });
+
+    await expect(servico.rotacionarWebhookErp()).resolves.toEqual(rotacao);
+    expect(chamar).toHaveBeenNthCalledWith(5, '/integracao/conexao-erp/rotacionar-webhook', { method: 'POST', body: {} });
+
+    await expect(servico.desativarConexaoErp()).resolves.toEqual({ desativada: true, id: conexaoId });
+    expect(chamar).toHaveBeenNthCalledWith(6, '/integracao/conexao-erp', { method: 'DELETE' });
   });
 });
