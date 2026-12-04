@@ -1,7 +1,6 @@
 /** Contratos do acesso ao portal só com e-mail e senha (T-0093; ADR 0031; RN-CORE-32/33/34). */
 import { describe, expect, it } from 'vitest';
 import {
-  AtualizarEmpresaAtualSchema,
   CriarEmpresaRespostaSchema,
   CriarEmpresaSchema,
   EmpresaAtualRespostaSchema,
@@ -51,9 +50,15 @@ describe('SessaoPortalSchema', () => {
     expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'admin_cliente', empresa: null, empresas: muitas }).success).toBe(false);
   });
 
+  it('compara UUID de forma case-insensitive entre empresa e empresas', () => {
+    const maiuscula = { ...A, id: A.id.toUpperCase() };
+    expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'admin_cliente', empresa: maiuscula, empresas: [A, B] }).success).toBe(true);
+    expect(SessaoPortalSchema.safeParse({ ...tempo, tipo: 'super_admin', empresa: maiuscula, empresas: [A, B] }).success).toBe(true);
+  });
+
   it('valida contratos da sessão ativa e atualização de empresa atual do portal', () => {
     expect(SessaoAtivaPortalSchema.parse({ tipo: 'super_admin', empresa: A, empresas: [A, B], usuario: null }).empresa).toEqual(A);
-    expect(AtualizarEmpresaAtualSchema.parse({ tenant_id: A.id })).toEqual({ tenant_id: A.id });
+    expect(EscolherEmpresaPortalSchema.parse({ tenant_id: A.id })).toEqual({ tenant_id: A.id });
     expect(EmpresaAtualRespostaSchema.parse({ empresa: B }).empresa).toEqual(B);
   });
 });

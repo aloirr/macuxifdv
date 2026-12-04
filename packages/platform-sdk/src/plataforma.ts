@@ -59,7 +59,7 @@ export type TipoAcessoPortal = (typeof TIPOS_ACESSO_PORTAL)[number];
  *   empresa ele é outro usuário); `null` = ainda não escolheu (o token só serve para escolher, renovar, sair e listar).
  */
 export type AcessoPortalAutenticado =
-  | { tipo: 'super_admin'; id: string; sessao_id: string; empresa_ativa_id?: string | null; sessao_web?: ExpiracoesSessao }
+  | { tipo: 'super_admin'; id: string; sessao_id: string; sessao_web?: ExpiracoesSessao }
   | {
       tipo: 'admin_cliente';
       sessao_id: string;
@@ -99,34 +99,38 @@ export type UsuarioDoPortal = z.output<typeof UsuarioDoPortalSchema>;
  * - `admin_cliente`: `empresas` = as conferidas e autorizadas (1 a 20); `empresa` deve pertencer a `empresas` quando preenchida
  *   e vem preenchida quando há 1 empresa (ou pela `empresa_padrao_id` / fallback pt-BR com 2+).
  */
-export const SessaoPortalSchema = z
-  .object({
-    token: z.string().min(20),
-    expira_em: Instante,
-    sessao_expira_em: Instante,
-    /** ADR 0079 D5 (aditivo): fim da sessão por inatividade (60 min sem uso). Ausente = API anterior à v1.0.44. O teto é o `sessao_expira_em`. */
-    expira_inatividade_em: Instante.optional(),
-    tipo: z.enum(TIPOS_ACESSO_PORTAL),
-    empresa: EmpresaDoAcessoSchema.nullable(),
-    empresas: z.array(EmpresaDoAcessoSchema).max(MAX_EMPRESAS_LOGIN_PORTAL),
-    /** ADR 0075 (aditivo): quem entrou. Ausente = API anterior à 0102; `null` = sem o nome (o portal mostra sem ele). */
-    usuario: UsuarioDoPortalSchema.nullable().optional(),
-  })
-  .superRefine((s, ctx) => {
-    const problema =
-      s.tipo === 'super_admin'
-        ? s.empresas.length > 0 && s.empresa !== null && !s.empresas.some((e) => e.id === s.empresa?.id)
+const SessaoPortalBaseSchema = z.object({
+  token: z.string().min(20),
+  expira_em: Instante,
+  sessao_expira_em: Instante,
+  /** ADR 0079 D5 (aditivo): fim da sessão por inatividade (60 min sem uso). Ausente = API anterior à v1.0.44. O teto é o `sessao_expira_em`. */
+  expira_inatividade_em: Instante.optional(),
+  tipo: z.enum(TIPOS_ACESSO_PORTAL),
+  empresa: EmpresaDoAcessoSchema.nullable(),
+  empresas: z.array(EmpresaDoAcessoSchema),
+  /** ADR 0075 (aditivo): quem entrou. Ausente = API anterior à 0102; `null` = sem o nome (o portal mostra sem ele). */
+  usuario: UsuarioDoPortalSchema.nullable().optional(),
+});
+
+export const SessaoPortalSchema = SessaoPortalBaseSchema.extend({
+  empresas: z.array(EmpresaDoAcessoSchema).max(MAX_EMPRESAS_LOGIN_PORTAL),
+}).superRefine((s, ctx) => {
+  const empresaId = s.empresa?.id.toLowerCase();
+  const naLista = empresaId !== undefined && s.empresas.some((e) => e.id.toLowerCase() === empresaId);
+  const problema =
+    s.tipo === 'super_admin'
+      ? s.empresas.length > 0 && s.empresa !== null && !naLista
+        ? 'empresa fora da lista conferida'
+        : null
+      : s.empresas.length === 0
+        ? 'admin_cliente sem empresa'
+        : s.empresa !== null && !naLista
           ? 'empresa fora da lista conferida'
-          : null
-        : s.empresas.length === 0
-          ? 'admin_cliente sem empresa'
-          : s.empresa !== null && !s.empresas.some((e) => e.id === s.empresa?.id)
-            ? 'empresa fora da lista conferida'
-            : s.empresas.length === 1 && s.empresa === null
-              ? 'com uma empresa só, ela já vem escolhida'
-              : null;
-    if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema, path: ['empresa'] });
-  });
+          : s.empresas.length === 1 && s.empresa === null
+            ? 'com uma empresa só, ela já vem escolhida'
+            : null;
+  if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema, path: ['empresa'] });
+});
 /** `POST /v1/plataforma/auth/empresa` (e `PATCH /v1/plataforma/empresa-atual`): escolhe ou troca de empresa. */
 export const EscolherEmpresaPortalSchema = z.object({ tenant_id: Uuid }).strict();
 
@@ -134,15 +138,14 @@ export const EscolherEmpresaPortalSchema = z.object({ tenant_id: Uuid }).strict(
 export const ROTA_PORTAL_SESSAO = '/v1/plataforma/sessao';
 export const ROTA_PORTAL_EMPRESA_ATUAL = '/v1/plataforma/empresa-atual';
 
-export const SessaoAtivaPortalSchema = z.object({
-  tipo: z.enum(TIPOS_ACESSO_PORTAL),
-  empresa: EmpresaDoAcessoSchema.nullable(),
-  empresas: z.array(EmpresaDoAcessoSchema),
-  usuario: UsuarioDoPortalSchema.nullable().optional(),
+export const SessaoAtivaPortalSchema = SessaoPortalBaseSchema.pick({
+  tipo: true,
+  empresa: true,
+  empresas: true,
+  usuario: true,
 });
 export type SessaoAtivaPortal = z.output<typeof SessaoAtivaPortalSchema>;
 
-export const AtualizarEmpresaAtualSchema = EscolherEmpresaPortalSchema;
 export const EmpresaAtualRespostaSchema = z.object({ empresa: EmpresaDoAcessoSchema.nullable() });
 export type EmpresaAtualResposta = z.output<typeof EmpresaAtualRespostaSchema>;
 /**

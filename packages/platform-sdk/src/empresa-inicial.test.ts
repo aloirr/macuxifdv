@@ -80,10 +80,14 @@ describe('empresa-inicial (pt-BR e autorização explícita)', () => {
   it('validarEmpresaPadraoParaUsuario exige autorização explícita ao gravar empresa_padrao_id', () => {
     const autorizadas = [EMPRESAS[0]!, EMPRESAS[2]!];
     expect(empresaAutorizadaNoAcesso(ID_1, autorizadas)).toBe(true);
+    expect(empresaAutorizadaNoAcesso(ID_1.toUpperCase(), autorizadas)).toBe(true);
+    expect(empresaAutorizadaNoAcesso('nao-eh-uuid', autorizadas)).toBe(false);
     expect(empresaAutorizadaNoAcesso(ID_3, autorizadas)).toBe(false);
     expect(empresaAutorizadaNoAcesso(ID_OUTRO, autorizadas)).toBe(false);
     expect(validarEmpresaPadraoParaUsuario(null, autorizadas)).toEqual({ ok: true, empresaPadraoId: null });
     expect(validarEmpresaPadraoParaUsuario(ID_1, autorizadas)).toEqual({ ok: true, empresaPadraoId: ID_1 });
+    expect(validarEmpresaPadraoParaUsuario(ID_1.toUpperCase(), autorizadas)).toEqual({ ok: true, empresaPadraoId: ID_1 });
+    expect(validarEmpresaPadraoParaUsuario('invalido', autorizadas)).toMatchObject({ ok: false, codigo: 'EMPRESA_NAO_PERMITIDA' });
     expect(validarEmpresaPadraoParaUsuario(ID_OUTRO, autorizadas)).toMatchObject({ ok: false, codigo: 'EMPRESA_NAO_PERMITIDA' });
     expect(validarEmpresaPadraoParaUsuario(ID_3, autorizadas)).toMatchObject({ ok: false, codigo: 'EMPRESA_NAO_PERMITIDA' });
   });

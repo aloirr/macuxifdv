@@ -21,13 +21,12 @@ import { CODIGOS_USUARIO, faltasNaSenha, MENSAGEM_EMAIL_EM_OUTRA_EMPRESA } from 
 import { hashSenha } from '@macuxi/db';
 import {
   APPS_COM_LOGIN,
-  AtualizarEmpresaAtualSchema,
   CargaEmailSchema,
   cnpjComDigitosValidos,
   CODIGOS_CNPJ,
   EmpresaAtualRespostaSchema,
   empresaAtivaParaSelecao,
-  empresaAutorizadaNoAcesso,
+  EscolherEmpresaPortalSchema,
   escolherEmpresaInicial,
   ordenarEmpresasPtBr,
   ROTA_PORTAL_EMPRESA_ATUAL,
@@ -167,8 +166,6 @@ export interface FontePlataforma {
   ultimaEmpresa?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<string | null>;
   /** Persiste `plataforma.super_admin.ultima_empresa_id` ao trocar empresa ativa. */
   definirUltimaEmpresa?(quem: AcessoPortalAutenticado, tenantId: string, banco: AcessoBanco): Promise<void>;
-  /** Troca empresa autorizada do admin_cliente (`sa_escolher_empresa`). */
-  escolherEmpresaCliente?(quem: AcessoPortalAutenticado, tenantId: string, banco: AcessoBanco): Promise<{ id: string; codigo: string; nome: string } | null>;
   /** Dados mínimos do usuário logado no portal (`sa_quem_sou`). */
   quemSou?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<UsuarioDoPortal | null>;
 }
@@ -252,23 +249,11 @@ export const fontePlataformaNoBanco: FontePlataforma = {
       } catch (e) {
         const c = codigoPg(e);
         if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Preferência de empresa do super-admin indisponível neste servidor.');
-        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu acesso não permite gravar a empresa padrão do super-admin.');
-        if (c === 'P0002') throw new ErroHttp(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada ou inativa.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu acesso não permite gravar a última empresa.');
+        if (c === 'P0002') throw new ErroHttp(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada.');
         throw e;
       }
     }),
-  escolherEmpresaCliente: (quem, tenantId, banco) =>
-    comSessaoViva(() =>
-      banco.semTenant(async (db) => {
-        const r = (
-          await db.query<{ tenant_id: string; codigo: string; nome: string }>(
-            'select tenant_id, codigo, nome from plataforma.sa_escolher_empresa($1, $2)',
-            [quem.sessao_id, tenantId],
-          )
-        ).rows[0];
-        return r ? { id: r.tenant_id, codigo: r.codigo, nome: r.nome } : null;
-      }),
-    ),
   quemSou: (quem, banco) =>
     comSessaoViva(() =>
       banco.semTenant(async (db) => {
@@ -497,7 +482,7 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
     return r.data.itens;
   };
 
-  // Sessão ativa do portal com empresa inicial resolvida (ultima_empresa_id no super_admin ou autorizada + fallback pt-BR).
+  // Sessão ativa do portal: super_admin resolve ultima_empresa_id + fallback pt-BR; admin_cliente reflete a sessão viva.
   app.get(ROTA_PORTAL_SESSAO, async (req, reply) => {
     const quem = await exigir(req);
     const itens = await listarDoBanco(quem);
@@ -506,53 +491,51 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
       codigo: e.codigo,
       nome: e.razao_social,
     }));
-    const ultimaEmpresaId = quem.tipo === 'super_admin' ? ((await dep.fonte.ultimaEmpresa?.(quem, dep.acesso)) ?? null) : null;
-    const empresa =
-      quem.tipo === 'super_admin'
-        ? escolherEmpresaInicial({ tipo: 'super_admin', empresas: itens, ultimaEmpresaId })
-        : escolherEmpresaInicial({
-            tipo: 'admin_cliente',
-            empresas: itens,
-            empresaPadraoId: empresaAutorizadaNoAcesso(quem.empresa?.tenant_id, itens) ? (quem.empresa?.tenant_id ?? null) : null,
-          });
-    const usuario = await dep.fonte.quemSou?.(quem, dep.acesso).catch(() => null);
+    let empresa: { id: string; codigo: string; nome: string } | null = null;
+    if (quem.tipo === 'super_admin') {
+      const ultimaEmpresaId = (await dep.fonte.ultimaEmpresa?.(quem, dep.acesso)) ?? null;
+      empresa = escolherEmpresaInicial({ tipo: 'super_admin', empresas: itens, ultimaEmpresaId });
+    } else if (quem.empresa) {
+      const alvo = quem.empresa.tenant_id.toLowerCase();
+      empresa = ativasOrdenadas.find((e) => e.id.toLowerCase() === alvo) ?? null;
+    }
+    let usuario: UsuarioDoPortal | null = null;
+    if (dep.fonte.quemSou) {
+      try {
+        usuario = await dep.fonte.quemSou(quem, dep.acesso);
+      } catch (e) {
+        if (e instanceof ErroHttp) throw e;
+        req.log.warn({ err: e }, 'quemSou falhou ao ler usuário da sessão do portal');
+        usuario = null;
+      }
+    }
     marcarPortal(req, { quem, tenantId: empresa?.id ?? null });
     return reply
       .header('cache-control', 'private, no-store')
-      .send(SessaoAtivaPortalSchema.parse({ tipo: quem.tipo, empresa, empresas: ativasOrdenadas, usuario: usuario ?? null }));
+      .send(SessaoAtivaPortalSchema.parse({ tipo: quem.tipo, empresa, empresas: ativasOrdenadas, usuario }));
   });
 
-  // Troca de empresa ativa no portal (super_admin persiste ultima_empresa_id; admin_cliente valida autorização explícita).
+  // Troca de empresa ativa no portal (exclusivo super_admin: persiste ultima_empresa_id; admin_cliente usa /v1/plataforma/auth/empresa).
   app.patch(ROTA_PORTAL_EMPRESA_ATUAL, async (req, reply) => {
     const quem = await exigir(req);
-    const { tenant_id } = dep.validar(AtualizarEmpresaAtualSchema, req.body, 'corpo') as z.output<typeof AtualizarEmpresaAtualSchema>;
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'EMPRESA_NAO_PERMITIDA', 'Use a troca de empresa da sessão para alternar de empresa.');
+    }
+    const { tenant_id } = dep.validar(EscolherEmpresaPortalSchema, req.body, 'corpo') as z.output<typeof EscolherEmpresaPortalSchema>;
     const itens = await listarDoBanco(quem);
     const encontrada = itens.find((e) => e.id.toLowerCase() === tenant_id.toLowerCase());
-    if (quem.tipo === 'super_admin') {
-      if (!encontrada) throw new ErroHttp(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada ou inativa.');
-      if (!empresaAtivaParaSelecao(encontrada)) {
-        throw new ErroHttp(422, 'EMPRESA_INATIVA', 'Somente empresas ativas podem ser selecionadas.');
-      }
-      if (!dep.fonte.definirUltimaEmpresa) {
-        throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Preferência de empresa do super-admin indisponível neste servidor.');
-      }
-      await dep.fonte.definirUltimaEmpresa(quem, encontrada.id, dep.acesso);
-      marcarPortal(req, { quem, tenantId: encontrada.id });
-      return reply
-        .header('cache-control', 'private, no-store')
-        .send(EmpresaAtualRespostaSchema.parse({ empresa: { id: encontrada.id, codigo: encontrada.codigo, nome: encontrada.razao_social } }));
+    if (!encontrada) throw new ErroHttp(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada.');
+    if (!empresaAtivaParaSelecao(encontrada)) {
+      throw new ErroHttp(422, 'EMPRESA_INATIVA', 'Somente empresas ativas podem ser selecionadas.');
     }
-    if (!empresaAutorizadaNoAcesso(tenant_id, itens) || !encontrada) {
-      throw new ErroHttp(403, 'EMPRESA_NAO_PERMITIDA', 'Você não tem acesso a esta empresa. Escolha uma da lista.');
+    if (!dep.fonte.definirUltimaEmpresa) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Preferência de empresa do super-admin indisponível neste servidor.');
     }
-    const escolhida = dep.fonte.escolherEmpresaCliente
-      ? await dep.fonte.escolherEmpresaCliente(quem, encontrada.id, dep.acesso)
-      : { id: encontrada.id, codigo: encontrada.codigo, nome: encontrada.razao_social };
-    if (!escolhida) {
-      throw new ErroHttp(403, 'EMPRESA_NAO_PERMITIDA', 'Você não tem acesso a esta empresa. Escolha uma da lista.');
-    }
-    marcarPortal(req, { quem, tenantId: escolhida.id });
-    return reply.header('cache-control', 'private, no-store').send(EmpresaAtualRespostaSchema.parse({ empresa: escolhida }));
+    await dep.fonte.definirUltimaEmpresa(quem, encontrada.id, dep.acesso);
+    marcarPortal(req, { quem, tenantId: encontrada.id });
+    return reply
+      .header('cache-control', 'private, no-store')
+      .send(EmpresaAtualRespostaSchema.parse({ empresa: { id: encontrada.id, codigo: encontrada.codigo, nome: encontrada.razao_social } }));
   });
 
   // os dois tipos (T-0093 §4): a função filtra; o admin do cliente vê só as empresas da sessão, também antes de escolher

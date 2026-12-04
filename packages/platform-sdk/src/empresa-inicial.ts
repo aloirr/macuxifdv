@@ -11,10 +11,7 @@
 import { compararPtBr } from '@macuxi/comum/ordem';
 import { z } from 'zod';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const EmpresaPadraoIdSchema = z.string().uuid().nullable();
-export const UltimaEmpresaIdSchema = z.string().uuid().nullable();
+const UuidSchema = z.string().uuid();
 
 export interface EmpresaParaSelecao {
   id: string;
@@ -50,14 +47,21 @@ export function ordenarEmpresasPtBr<T extends EmpresaParaSelecao>(empresas: read
   );
 }
 
+function buscarEmpresaAutorizada<T extends EmpresaParaSelecao>(
+  tenantId: string | null | undefined,
+  empresasAutorizadas: readonly T[],
+): T | undefined {
+  if (!tenantId || !UuidSchema.safeParse(tenantId).success) return undefined;
+  const alvo = tenantId.toLowerCase();
+  return empresasAutorizadas.find((e) => e.id.toLowerCase() === alvo && empresaAtivaParaSelecao(e));
+}
+
 /**
  * Validação explícita de autorização: confirma que `tenantId` é um UUID válido presente na lista de empresas autorizadas
- * e ativas do usuário (observação do revisor no PR #1024: nunca confiar cegamente em `empresa_padrao_id`).
+ * e ativas do usuário (nunca confiar em `empresa_padrao_id` sem conferir o vínculo ativo).
  */
 export function empresaAutorizadaNoAcesso(tenantId: string | null | undefined, empresasAutorizadas: readonly EmpresaParaSelecao[]): boolean {
-  if (!tenantId || !UUID_RE.test(tenantId)) return false;
-  const alvo = tenantId.toLowerCase();
-  return empresasAutorizadas.some((e) => e.id.toLowerCase() === alvo && empresaAtivaParaSelecao(e));
+  return buscarEmpresaAutorizada(tenantId, empresasAutorizadas) !== undefined;
 }
 
 export type ResultadoValidacaoEmpresaPadrao =
@@ -73,14 +77,14 @@ export function validarEmpresaPadraoParaUsuario(
   empresasAutorizadas: readonly EmpresaParaSelecao[],
 ): ResultadoValidacaoEmpresaPadrao {
   if (empresaPadraoId === null || empresaPadraoId === undefined) return { ok: true, empresaPadraoId: null };
-  if (!empresaAutorizadaNoAcesso(empresaPadraoId, empresasAutorizadas)) {
+  const encontrada = buscarEmpresaAutorizada(empresaPadraoId, empresasAutorizadas);
+  if (!encontrada) {
     return {
       ok: false,
       codigo: 'EMPRESA_NAO_PERMITIDA',
       mensagem: 'Você não tem acesso a esta empresa para defini-la como padrão.',
     };
   }
-  const encontrada = empresasAutorizadas.find((e) => e.id.toLowerCase() === empresaPadraoId.toLowerCase())!;
   return { ok: true, empresaPadraoId: encontrada.id };
 }
 
@@ -103,11 +107,8 @@ export function escolherEmpresaInicial<T extends EmpresaParaSelecao>(entrada: En
   if (ativasOrdenadas.length === 0) return null;
 
   const preferida = entrada.tipo === 'super_admin' ? entrada.ultimaEmpresaId : entrada.empresaPadraoId;
-  if (preferida && empresaAutorizadaNoAcesso(preferida, ativasOrdenadas)) {
-    const alvo = preferida.toLowerCase();
-    const achada = ativasOrdenadas.find((e) => e.id.toLowerCase() === alvo);
-    if (achada) return { id: achada.id, codigo: achada.codigo, nome: nomeDaEmpresa(achada) };
-  }
+  const achada = buscarEmpresaAutorizada(preferida, ativasOrdenadas);
+  if (achada) return { id: achada.id, codigo: achada.codigo, nome: nomeDaEmpresa(achada) };
 
   const primeira = ativasOrdenadas[0]!;
   return { id: primeira.id, codigo: primeira.codigo, nome: nomeDaEmpresa(primeira) };
