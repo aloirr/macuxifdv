@@ -304,6 +304,9 @@ export async function consultarLote(ctx: Ctx<unknown, ReturnType<typeof QueryCon
   return ctx.comTenant(async (db) => {
     const r = await lerResultadoLote(db, ctx.tenantId, ctx.params.id, { conectorId: ctx.conector.id, limiteErros: ctx.query.limite_erros });
     if (!r) throw new ErroConector(404, { codigo: 'lote_nao_encontrado', mensagem: 'Lote não encontrado para este Conector. Se o envio foi interrompido, reenvie o lote com a mesma Idempotency-Key.' });
+    // RN-INT-26: valida escopo granular `<recurso>:ler` (100% compatível com legado `integracao.v1`)
+    const recurso = resolverRecursoRestFdv(r.entidade);
+    if (recurso) exigirEscopoRest(ctx, recurso, 'ler');
     // Hub v1 compatível: o Conector instalado valida com `LoteResultado`, que não tem `cancelado` (só o BKO expõe)
     return { ...r, status: estadoLoteNoHubV1(r.status) };
   });

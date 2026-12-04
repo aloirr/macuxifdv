@@ -10,21 +10,22 @@ import { avisoVendedorSemFilial } from './vendedor-filial';
 import { avisoPrazoMedioDivergente, descricaoPrazoGerada, prazoMedioCalculado } from './pagamento';
 import { sha256Hex } from '@macuxi/platform-sdk/sha256';
 
-/** JSON com chaves ordenadas; `null`/`undefined` em objeto equivalem a campo ausente; `-0` vira `0`. */
-export function jsonCanonico(valor: unknown): string {
+/** JSON com chaves ordenadas; por padrão `null`/`undefined` em objeto equivalem a campo ausente (com `preservarNulos: true`, preserva `null` para diferenciar `{ campo: null }` de `{}` em PATCH); `-0` vira `0`. */
+export function jsonCanonico(valor: unknown, opcoes?: { preservarNulos?: boolean }): string {
   if (valor === null || valor === undefined) return 'null';
   if (typeof valor === 'number') {
     if (!Number.isFinite(valor)) throw new Error('Número não finito não entra em registro canônico.');
     return JSON.stringify(valor === 0 ? 0 : valor);
   }
   if (typeof valor === 'string' || typeof valor === 'boolean') return JSON.stringify(valor);
-  if (Array.isArray(valor)) return `[${valor.map(jsonCanonico).join(',')}]`;
+  if (Array.isArray(valor)) return `[${valor.map((item) => jsonCanonico(item, opcoes)).join(',')}]`;
   if (typeof valor === 'object') {
     const o = valor as Record<string, unknown>;
+    const preservarNulos = opcoes?.preservarNulos === true;
     const partes = Object.keys(o)
-      .filter((k) => o[k] !== null && o[k] !== undefined)
+      .filter((k) => o[k] !== undefined && (preservarNulos || o[k] !== null))
       .sort()
-      .map((k) => `${JSON.stringify(k)}:${jsonCanonico(o[k])}`);
+      .map((k) => `${JSON.stringify(k)}:${jsonCanonico(o[k], opcoes)}`);
     return `{${partes.join(',')}}`;
   }
   throw new Error('Tipo não suportado em registro canônico.');

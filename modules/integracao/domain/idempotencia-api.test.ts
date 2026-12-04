@@ -1,6 +1,7 @@
 /**
  * Testes unitários da regra de `Idempotency-Key` com retenção de 24 h (ADR 0089 §2.2, RN-INT-25).
  */
+import { sha256Hex } from '@macuxi/platform-sdk/sha256';
 import { describe, expect, it } from 'vitest';
 import {
   calcularExpiracaoIdempotenciaApi,
@@ -26,10 +27,21 @@ describe('RN-INT-25: Idempotency-Key 24 h para rotas REST unitárias', () => {
     }
   });
 
-  it('RN-INT-25: calcula expiração exata de 24 horas e serializa corpo de forma canônica', () => {
+  it('RN-INT-25: calcula expiração exata de 24 horas e serializa corpo de forma canônica preservando null para PATCH', () => {
     expect(RETENCAO_IDEMPOTENCIA_API_HORAS).toBe(24);
     expect(calcularExpiracaoIdempotenciaApi(AGORA)).toBe(EXPIRA_FUTURO);
     expect(conteudoCanonicoIdempotenciaApi({ b: 2, a: 1 })).toBe(conteudoCanonicoIdempotenciaApi({ a: 1, b: 2 }));
+    // PATCH: `{ campo: null }` (limpar campo) deve produzir representação e hash distintos de `{}` (não tocar)
+    const comNulo = conteudoCanonicoIdempotenciaApi({ campo: null });
+    const vazio = conteudoCanonicoIdempotenciaApi({});
+    expect(comNulo).toBe('{"campo":null}');
+    expect(vazio).toBe('{}');
+    expect(comNulo).not.toBe(vazio);
+    expect(sha256Hex(comNulo)).not.toBe(sha256Hex(vazio));
+    // Preserva null também em objetos aninhados e itens de arrays, ignorando apenas `undefined`
+    expect(conteudoCanonicoIdempotenciaApi({ a: undefined, nested: { x: null }, lista: [{ y: null }] })).toBe(
+      '{"lista":[{"y":null}],"nested":{"x":null}}',
+    );
   });
 
   it('RN-INT-25: chave nova -> executar; repetição idêntica dentro de 24 h -> repetir; divergência -> 409 CONFLITO; expirada -> expirada', () => {

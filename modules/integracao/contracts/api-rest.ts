@@ -7,102 +7,37 @@
  */
 import { z } from 'zod';
 import {
-  ACOES_ESCOPO_REST_FDV,
-  AcaoEscopoRestFdv,
-  BACKOFF_CONSUMIDOR_ERP_MINUTOS,
-  CABECALHOS_API_REST_FDV,
   CADENCIA_DELTA_MIN_MINUTOS,
-  CADENCIA_DELTA_PADRAO_MINUTOS,
-  CursorDeltaDados,
-  ENTIDADES_LEGADAS_HUB_FDV,
-  ESCOPO_LEGADO_CONECTOR,
-  ESCOPOS_API_REST_FDV_VALIDOS,
-  EscopoApiRestFdvSchema,
-  EscopoCredencialFdvSchema,
-  EXTERNAL_ID_REST_MAX,
-  IDS_PRESET_ESCOPOS_REST_FDV,
-  JANELA_ANTI_REPLAY_WEBHOOK_S,
-  JANELA_ROTACAO_SEGREDO_WEBHOOK_H,
-  LIMITE_LISTA_DELTA_MAX,
-  LIMITE_LISTA_DELTA_MIN,
-  LIMITE_LISTA_DELTA_PADRAO,
-  MAPA_ENTIDADE_LEGADA_PARA_RECURSO_FDV,
-  MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO,
-  METADADOS_RECURSOS_REST_FDV,
-  MODO_INTEGRACAO_PADRAO,
-  MODOS_INTEGRACAO_EMPRESA,
   ModoIntegracaoEmpresa,
-  ORDEM_DELTA_RECURSOS_ERP,
-  PREFIXO_API_REST_ALIAS,
-  PREFIXO_API_REST_CANONICO,
-  PRESETS_ESCOPOS_REST_FDV,
-  QueryListaDeltaFdv,
-  RECURSOS_ALINHADOS_ADR_0027,
-  RECURSOS_API_REST_FDV,
-  RECURSOS_EXCLUSIVOS_FDV,
-  RecursoApiRestFdv,
   TAMANHO_PREFIXO_SEGREDO,
-  TRANSICOES_MODO_INTEGRACAO,
   mascararPrefixoSegredo,
-  type CodigoBloqueioHubPorModo,
-  type ContextoLegadoConector,
-  type EntidadeLegadaHubFdv,
-  type EscopoApiRestFdv,
-  type IdentificadorRest,
-  type MetadadosRecursoRestFdv,
-  type MotivoTransicaoModoInvalida,
-  type OrigemRecursoRestFdv,
-  type PresetEscoposRestFdv,
-  type PresetEscoposRestFdvId,
-  type RecursoAlinhadoErp,
-  type RecursoExclusivoFdv,
-  type ResultadoBloqueioHubPorModo,
-  type ResultadoTransicaoModo,
 } from '@macuxi/platform-sdk';
 import { DataHoraUtc, Uuid } from './base';
 import { ConectorIdentificador } from './hub';
 
 export {
-  ACOES_ESCOPO_REST_FDV,
   AcaoEscopoRestFdv,
-  BACKOFF_CONSUMIDOR_ERP_MINUTOS,
   CABECALHOS_API_REST_FDV,
   CADENCIA_DELTA_MIN_MINUTOS,
   CADENCIA_DELTA_PADRAO_MINUTOS,
   CursorDeltaDados,
-  ENTIDADES_LEGADAS_HUB_FDV,
   ESCOPO_LEGADO_CONECTOR,
   ESCOPOS_API_REST_FDV_VALIDOS,
   EscopoApiRestFdvSchema,
   EscopoCredencialFdvSchema,
-  EXTERNAL_ID_REST_MAX,
-  IDS_PRESET_ESCOPOS_REST_FDV,
-  JANELA_ANTI_REPLAY_WEBHOOK_S,
-  JANELA_ROTACAO_SEGREDO_WEBHOOK_H,
-  LIMITE_LISTA_DELTA_MAX,
-  LIMITE_LISTA_DELTA_MIN,
-  LIMITE_LISTA_DELTA_PADRAO,
-  MAPA_ENTIDADE_LEGADA_PARA_RECURSO_FDV,
-  MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO,
   METADADOS_RECURSOS_REST_FDV,
   MODO_INTEGRACAO_PADRAO,
   MODOS_INTEGRACAO_EMPRESA,
   ModoIntegracaoEmpresa,
-  ORDEM_DELTA_RECURSOS_ERP,
-  PREFIXO_API_REST_ALIAS,
-  PREFIXO_API_REST_CANONICO,
   PRESETS_ESCOPOS_REST_FDV,
   QueryListaDeltaFdv,
   RECURSOS_ALINHADOS_ADR_0027,
   RECURSOS_API_REST_FDV,
   RECURSOS_EXCLUSIVOS_FDV,
   RecursoApiRestFdv,
-  TAMANHO_PREFIXO_SEGREDO,
   TRANSICOES_MODO_INTEGRACAO,
-  mascararPrefixoSegredo,
   type CodigoBloqueioHubPorModo,
   type ContextoLegadoConector,
-  type EntidadeLegadaHubFdv,
   type EscopoApiRestFdv,
   type IdentificadorRest,
   type MetadadosRecursoRestFdv,
@@ -110,17 +45,17 @@ export {
   type OrigemRecursoRestFdv,
   type PresetEscoposRestFdv,
   type PresetEscoposRestFdvId,
-  type RecursoAlinhadoErp,
-  type RecursoExclusivoFdv,
   type ResultadoBloqueioHubPorModo,
   type ResultadoTransicaoModo,
-};
-
-export type EscopoCredencialFdv = z.infer<typeof EscopoCredencialFdvSchema>;
+} from '@macuxi/platform-sdk';
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 1. Trava anti-duplicidade 409 e gestão do modo de integração da empresa (RN-INT-24, RN-INT-33)
+// 1. Métodos de idempotência, trava anti-duplicidade 409 e gestão do modo de integração (RN-INT-24, RN-INT-25, RN-INT-33)
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** Métodos HTTP protegidos por `Idempotency-Key` 24 h nas rotas REST unitárias (`integracao.idempotencia_api`, RN-INT-25). */
+export const METODOS_IDEMPOTENCIA_API = ['POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export type MetodoIdempotenciaApi = (typeof METODOS_IDEMPOTENCIA_API)[number];
 
 export const CODIGOS_BLOQUEIO_HUB_MODO = ['MODO_CONSUMIDOR_ERP_ATIVO', 'EM_VIRADA_VALIDACAO'] as const;
 export const CodigoBloqueioHubModoSchema = z.enum(CODIGOS_BLOQUEIO_HUB_MODO);
@@ -176,35 +111,7 @@ export const EmpresaModoAlterarEntrada = z.object({
 export type EmpresaModoAlterarEntrada = z.infer<typeof EmpresaModoAlterarEntrada>;
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 2. Gestão de credenciais com `nome` e `escopos[]` (RN-INT-26, RN-INT-27)
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** Nome amigável da credencial em `integracao.credencial.nome` (`1..120` chars, alinhado à migração 0123). */
-export const NomeCredencialFdv = z
-  .string()
-  .trim()
-  .min(1, 'informe o nome da credencial')
-  .max(120, 'nome da credencial aceita até 120 caracteres');
-export type NomeCredencialFdv = z.infer<typeof NomeCredencialFdv>;
-
-/** Lista de escopos granulares `<recurso>:<acao>` (ou legado `integracao.v1`), sem repetição (RN-INT-26). */
-export const ListaEscoposCredencialFdv = z
-  .array(EscopoCredencialFdvSchema)
-  .min(1, 'escolha ao menos um escopo para a credencial')
-  .refine((l) => new Set(l).size === l.length, 'escopo repetido na lista da credencial');
-export type ListaEscoposCredencialFdv = z.infer<typeof ListaEscoposCredencialFdv>;
-
-/** Atualização de metadados (`nome` e/ou `escopos[]`) da credencial ativa de um Conector/Integração (RN-INT-26, RN-INT-27). */
-export const CredencialAtualizarEntrada = z
-  .object({
-    nome: NomeCredencialFdv.nullish(),
-    escopos: ListaEscoposCredencialFdv.optional(),
-  })
-  .refine((v) => v.nome !== undefined || v.escopos !== undefined, 'informe nome ou escopos para atualizar a credencial');
-export type CredencialAtualizarEntrada = z.infer<typeof CredencialAtualizarEntrada>;
-
-// ---------------------------------------------------------------------------------------------------------------------
-// 3. Configuração da conexão com o Macuxi ERP (integracao.conexao_erp_rest — RN-INT-28, RN-INT-32)
+// 2. Configuração da conexão com o Macuxi ERP (integracao.conexao_erp_rest — RN-INT-28, RN-INT-32)
 // ---------------------------------------------------------------------------------------------------------------------
 
 const REGEX_URL_HTTPS_ERP = /^https:\/\/[A-Za-z0-9.:[\]-]+(\/[^\s?#@]*)?$/;

@@ -5,21 +5,20 @@
  * Sem I/O: valida o formato da chave, calcula a expiração (24 h) e decide entre executar, repetir resposta gravada
  * (`Idempotency-Replayed: true`), descartar registro expirado ou recusar conflito (`409 CONFLITO`).
  */
+import { METODOS_IDEMPOTENCIA_API, REGEX_CHAVE_IDEMPOTENCIA, type MetodoIdempotenciaApi } from '../contracts';
 import { jsonCanonico } from './idempotencia';
 
-export const RETENCAO_IDEMPOTENCIA_API_HORAS = 24;
-export const METODOS_IDEMPOTENCIA_API = ['POST', 'PUT', 'PATCH', 'DELETE'] as const;
-export type MetodoIdempotenciaApi = (typeof METODOS_IDEMPOTENCIA_API)[number];
+export { METODOS_IDEMPOTENCIA_API, type MetodoIdempotenciaApi };
 
-const REGEX_CHAVE_IDEMPOTENCIA_API = /^[A-Za-z0-9._:-]{16,128}$/;
+export const RETENCAO_IDEMPOTENCIA_API_HORAS = 24;
 
 export type ResultadoChaveIdempotenciaApi =
   | { readonly ok: true; readonly chave: string }
   | { readonly ok: false; readonly status: 400; readonly codigo: 'CHAVE_IDEMPOTENCIA_INVALIDA'; readonly mensagem: string };
 
-/** Valida `Idempotency-Key` conforme o CHECK da migração 0123 e a RN-INT-25 (`^[A-Za-z0-9._:-]{16,128}$`). */
+/** Valida `Idempotency-Key` conforme o CHECK da migração 0123 e a RN-INT-25 (`REGEX_CHAVE_IDEMPOTENCIA`). */
 export function validarChaveIdempotenciaApi(chave: unknown): ResultadoChaveIdempotenciaApi {
-  if (typeof chave === 'string' && REGEX_CHAVE_IDEMPOTENCIA_API.test(chave)) {
+  if (typeof chave === 'string' && REGEX_CHAVE_IDEMPOTENCIA.test(chave)) {
     return { ok: true, chave };
   }
   return {
@@ -31,9 +30,9 @@ export function validarChaveIdempotenciaApi(chave: unknown): ResultadoChaveIdemp
   };
 }
 
-/** Representação canônica estável do corpo da requisição para cálculo do SHA-256 (independente da ordem das chaves). */
+/** Representação canônica estável do corpo da requisição para cálculo do SHA-256 (independente da ordem das chaves e preservando propriedades `null` para diferenciar `{ campo: null }` de `{}` em `PATCH`). */
 export function conteudoCanonicoIdempotenciaApi(corpo: unknown): string {
-  return jsonCanonico(corpo === undefined ? null : corpo);
+  return jsonCanonico(corpo === undefined ? null : corpo, { preservarNulos: true });
 }
 
 /** Calcula o instante `expira_em` (ISO-8601 UTC) somando a janela de retenção (padrão 24 h, RN-INT-25). */

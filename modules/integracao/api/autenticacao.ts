@@ -75,6 +75,7 @@ interface LinhaChave {
   conector_id: string;
   escopo: string;
   escopos?: string[] | null;
+  nome?: string | null;
   papel: 'atual' | 'anterior';
   criada_em: Date | string;
   expira_em: Date | string | null;
@@ -90,7 +91,7 @@ interface LinhaChave {
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : new Date(v).toISOString());
 
-const SQL_CHAVE = `select credencial_id, tenant_id, conector_id, escopo, papel, criada_em, expira_em, anterior_valida_ate, revogada_em,
+const SQL_CHAVE = `select credencial_id, tenant_id, conector_id, escopo, escopos, nome, papel, criada_em, expira_em, anterior_valida_ate, revogada_em,
          ultimo_uso_em, conector_identificador, conector_ativo, ips_permitidos::text[] as ips_permitidos, recebe_pedidos, entidades
     from integracao.autenticar_chave($1)`;
 
@@ -131,6 +132,8 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
     const hash = hashDaChave(pepper, chaveClara);
     const { rows } = await e.semTenant((db) => db.query<LinhaChave>(SQL_CHAVE, [hash]));
     const linha = rows[0] ?? null;
+    // 0124 devolve `escopos` reais em `integracao.autenticar_chave($1)`; fallback defensivo apenas para mocks unitários que não devolvem `escopos`.
+    const temEscoposDaLinha = linha !== null && Array.isArray(linha.escopos);
     const armazenada: ChaveArmazenada | null =
       linha === null
         ? null
@@ -138,7 +141,7 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
             conector_id: linha.conector_identificador,
             conector_ativo: linha.conector_ativo,
             escopo: linha.escopo,
-            ...(Array.isArray(linha.escopos) && linha.escopos.length > 0 ? { escopos: linha.escopos } : {}),
+            ...(temEscoposDaLinha ? { escopos: linha.escopos as string[] } : {}),
             papel: linha.papel,
             criada_em: iso(linha.criada_em) as string,
             expira_em: iso(linha.expira_em),
@@ -193,22 +196,12 @@ export function criarAutenticacaoHub(o: { pepper: () => string | undefined }): A
       throw new ErroConector(413, { codigo: tamanho.codigo, mensagem: tamanho.mensagem, detalhes: { limite_bytes: tamanho.limite_bytes }, erros: [{ codigo: tamanho.codigo, campo: null, mensagem: tamanho.mensagem }] });
     }
 
-    // política de versão do tenant (RN-INT-11) e escopos granulares da credencial (RN-INT-26)
+    // política de versão do tenant (RN-INT-11)
     const politicaGravada = await ctx.comTenant(async (db) => {
       const { rows } = await db.query<{ versao_minima: string; versao_recomendada: string; mensagem: string | null; pacote: PoliticaVersaoConector['pacote'] | null }>(
         'select versao_minima, versao_recomendada, mensagem, pacote from integracao.politica_versao where tenant_id = $1 and deleted_at is null',
         [ctx.tenantId],
       );
-      if (ctx.conector.credencial_id) {
-        const { rows: credRows } = await db.query<{ escopos?: unknown }>(
-          'select escopos from integracao.credencial where tenant_id = $1 and id = $2 and deleted_at is null',
-          [ctx.tenantId, ctx.conector.credencial_id],
-        );
-        const escoposLinha = credRows[0]?.escopos;
-        if (Array.isArray(escoposLinha) && escoposLinha.length > 0 && escoposLinha.every((x) => typeof x === 'string')) {
-          ctx.conector.escopos = escoposLinha;
-        }
-      }
       const p = rows[0];
       return p ? ({ versao_minima: p.versao_minima, versao_recomendada: p.versao_recomendada, mensagem: p.mensagem, pacote: p.pacote } satisfies PoliticaVersaoConector) : null;
     });

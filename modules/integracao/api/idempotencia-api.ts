@@ -128,6 +128,13 @@ export async function executarComIdempotenciaApi<T>(
     return decisao.acao === 'expirada' ? 'expirada' : null;
   };
 
+  // Serializa requisições simultâneas com a mesma (tenant_id, conector_id, chave) na transação atual
+  // antes da leitura e do efeito colateral (evita execução dupla em corrida concorrente, RN-INT-25).
+  await db.query(
+    `select pg_advisory_xact_lock(hashtextextended('integracao.idempotencia_api:' || $1::text || ':' || $2::text || ':' || $3::text, 0))`,
+    [entrada.tenantId, entrada.conectorId, chave],
+  );
+
   const primeira = avaliarExistente(await lerRegistro(db, entrada.tenantId, entrada.conectorId, chave));
   if (primeira && primeira !== 'expirada') return primeira;
 

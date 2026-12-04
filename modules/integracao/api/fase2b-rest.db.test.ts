@@ -20,6 +20,7 @@ import {
   ConectorAtualizar,
   ConectorCriar,
   EmpresaModoAlterarEntrada,
+  QueryConsultaLote,
   ReconciliacaoEnvio,
   RetornoCliente,
   RetornoErp,
@@ -29,11 +30,12 @@ import {
   type ConectorResumo,
   type EmpresaModoResumo,
 } from '../contracts';
+import { criarAutenticacaoHub } from './autenticacao';
 import { criarRotasConectores } from './bko-conectores';
 import { rotaAlterarModo, rotaLerModo } from './bko-modo';
 import { executarComIdempotenciaApi } from './idempotencia-api';
 import { retornoCliente } from './rotas-clientes';
-import { enviarLote, enviarReconciliacao } from './rotas-lotes';
+import { consultarLote, enviarLote, enviarReconciliacao } from './rotas-lotes';
 import { retornoPedido, sinalDeVida } from './rotas-pedidos';
 
 const A = DOIS_TENANTS.A;
@@ -429,5 +431,152 @@ describe.skipIf(semBanco())('T-0227 Fase 2B × Postgres (RN-INT-24, RN-INT-25, R
     );
     expect(r4).toEqual({ repetido: false, status: 200, resposta: { id: 'prod-1', renovado: true }, cabecalhos: {} });
     expect(execucoes).toBe(2);
+  });
+
+  it('RN-INT-26 (0124): autenticar() lê escopos e nome direto de integracao.autenticar_chave($1) no Postgres real', async () => {
+    const auth = criarAutenticacaoHub({ pepper: () => PEPPER });
+    const semTenant = async <T>(fn: (db: pg.PoolClient) => Promise<T>): Promise<T> => {
+      const cli = await pool.connect();
+      try {
+        return await fn(cli);
+      } finally {
+        cli.release();
+      }
+    };
+
+    const resGranular = await auth.autenticar({
+      cabecalhos: {
+        authorization: `Bearer ${conectorGranular.chave.chave}`,
+        'x-macuxi-conector-id': conectorGranular.conector.conector_id,
+      },
+      ip: '198.51.100.10',
+      rota: 'enviar_lote',
+      agora: () => AGORA,
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      semTenant: semTenant as never,
+    });
+    expect(resGranular).toMatchObject({
+      ok: true,
+      tenantId: A.tenantId,
+      conector: {
+        id: conectorGranular.conector.id,
+        escopos: ['produtos:ler', 'produtos:lote', 'clientes:ler'],
+      },
+    });
+
+    const resLegado = await auth.autenticar({
+      cabecalhos: {
+        authorization: `Bearer ${conectorLegado.chave.chave}`,
+        'x-macuxi-conector-id': conectorLegado.conector.conector_id,
+      },
+      ip: '198.51.100.10',
+      rota: 'enviar_lote',
+      agora: () => AGORA,
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      semTenant: semTenant as never,
+    });
+    expect(resLegado).toMatchObject({
+      ok: true,
+      tenantId: A.tenantId,
+      conector: {
+        id: conectorLegado.conector.id,
+        escopos: ['integracao.v1'],
+      },
+    });
+  });
+
+  it('RN-INT-26: consultarLote exige <recurso>:ler para credencial granular (403 ESCOPO_INSUFICIENTE) e libera com escopo ou legado', async () => {
+    const envelopeProduto = {
+      versao_contrato: VERSAO_CONTRATO,
+      entidade: 'produto',
+      modo: 'delta',
+      enviado_em: AGORA.toISOString(),
+      registros: [{ external_id: `${P}-PROD-1`, alterado_em: AGORA.toISOString(), nome: 'Filtro de Ar', sku: `${P}-SKU-1`, unidade_padrao: 'UN' }],
+    };
+
+    // Envia lote de produto com credencial que possui `produtos:lote`
+    const aceito = await enviarLote(
+      ctxHub(
+        A.tenantId,
+        { id: conectorGranular.conector.id, identificador: conectorGranular.conector.conector_id, entidades: ['produto', 'cliente'], recebe_pedidos: false, escopos: ['produtos:lote'] },
+        { corpo: envelopeProduto },
+      ),
+    );
+    const loteId = (aceito.corpo as { lote_id: string }).lote_id;
+    const query = QueryConsultaLote.parse({});
+
+    // Credencial granular com apenas `produtos:lote` (sem `produtos:ler`) -> 403 ESCOPO_INSUFICIENTE
+    await expect(
+      consultarLote(
+        ctxHub(
+          A.tenantId,
+          { id: conectorGranular.conector.id, identificador: conectorGranular.conector.conector_id, entidades: ['produto', 'cliente'], recebe_pedidos: false, escopos: ['produtos:lote'] },
+          { params: { id: loteId }, query },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 403, corpo: { codigo: 'ESCOPO_INSUFICIENTE' } });
+
+    // Com `produtos:ler` -> 200 OK
+    const rGranular = await consultarLote(
+      ctxHub(
+        A.tenantId,
+        { id: conectorGranular.conector.id, identificador: conectorGranular.conector.conector_id, entidades: ['produto', 'cliente'], recebe_pedidos: false, escopos: ['produtos:ler'] },
+        { params: { id: loteId }, query },
+      ),
+    );
+    expect(rGranular.lote_id).toBe(loteId);
+    expect(rGranular.entidade).toBe('produto');
+
+    // Com legado `['integracao.v1']` -> 200 OK (compatibilidade 100%)
+    const rLegado = await consultarLote(
+      ctxHub(
+        A.tenantId,
+        { id: conectorGranular.conector.id, identificador: conectorGranular.conector.conector_id, entidades: ['produto', 'cliente'], recebe_pedidos: false, escopos: ['integracao.v1'] },
+        { params: { id: loteId }, query },
+      ),
+    );
+    expect(rLegado.lote_id).toBe(loteId);
+  });
+
+  it('RN-INT-25: corrida simultânea em executarComIdempotenciaApi serializa por advisory lock, executa efeito colateral 1 vez e devolve Idempotency-Replayed: true', async () => {
+    const chaveConcorrente = `${P}-idemp-concorrente-0001`;
+    let execucoes = 0;
+
+    const disparar = () =>
+      comTenant(pool, A.tenantId, (db) =>
+        executarComIdempotenciaApi(db, {
+          tenantId: A.tenantId,
+          conectorId: conectorGranular.conector.id,
+          chave: chaveConcorrente,
+          metodo: 'POST',
+          caminho: '/integracao/v1/produtos',
+          corpo: { external_id: 'SKU-CONC', nome: 'Pastilha de Freio' },
+          agora: AGORA,
+          executar: async () => {
+            execucoes += 1;
+            await new Promise((resolve) => setTimeout(resolve, 80));
+            return { status: 201, resposta: { id: 'prod-conc-1', chamada: execucoes } };
+          },
+        }),
+      );
+
+    const [a, b] = await Promise.all([disparar(), disparar()]);
+    expect(execucoes).toBe(1);
+
+    const resultados = [a, b];
+    const original = resultados.find((r) => !r.repetido);
+    const replay = resultados.find((r) => r.repetido);
+    expect(original).toEqual({
+      repetido: false,
+      status: 201,
+      resposta: { id: 'prod-conc-1', chamada: 1 },
+      cabecalhos: {},
+    });
+    expect(replay).toEqual({
+      repetido: true,
+      status: 201,
+      resposta: { id: 'prod-conc-1', chamada: 1 },
+      cabecalhos: { 'idempotency-replayed': 'true' },
+    });
   });
 });

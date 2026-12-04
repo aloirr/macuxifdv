@@ -13,19 +13,21 @@ import {
 } from '@macuxi/platform-sdk';
 import {
   API_PREFIX_INTEGRACAO,
+  ChaveConectorCriada,
   ChaveResumo,
   ConectorAtualizar,
   ConectorCriar,
   ConexaoErpRestEntrada,
   ConexaoErpRestResumo,
-  CredencialAtualizarEntrada,
   EmpresaModoAlterarEntrada,
   EmpresaModoResumo,
   ENTIDADES,
   ESCOPO_CHAVE_CONECTOR,
   EXTERNAL_ID_MAX,
+  METODOS_IDEMPOTENCIA_API,
   montarResumoConexaoErpRest,
   RecusaBloqueioHubModo,
+  REGEX_CHAVE_IDEMPOTENCIA,
   RotacionarChaveEntrada,
 } from './index';
 
@@ -33,12 +35,14 @@ const UUID = '11111111-1111-4111-8111-111111111111';
 const AGORA = '2026-12-04T12:00:00.000Z';
 
 describe('T-0227 Fase 2B: unificação de contratos com @macuxi/platform-sdk (zero duplicidade)', () => {
-  it('RN-INT-25/RN-INT-26: constantes base reutilizam diretamente a fonte única do SDK', () => {
+  it('RN-INT-25/RN-INT-26: constantes base reutilizam diretamente a fonte única do SDK e contratos', () => {
     expect(ESCOPO_CHAVE_CONECTOR).toBe(ESCOPO_LEGADO_CONECTOR);
     expect(ENTIDADES).toBe(ENTIDADES_LEGADAS_HUB_FDV);
     expect(API_PREFIX_INTEGRACAO).toBe(PREFIXO_API_REST_CANONICO);
     expect(EXTERNAL_ID_MAX).toBe(EXTERNAL_ID_REST_MAX);
     expect(MODOS_INTEGRACAO_EMPRESA).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest']);
+    expect(METODOS_IDEMPOTENCIA_API).toEqual(['POST', 'PUT', 'PATCH', 'DELETE']);
+    expect(REGEX_CHAVE_IDEMPOTENCIA.source).toBe('^[A-Za-z0-9._:-]{16,128}$');
   });
 });
 
@@ -96,7 +100,7 @@ describe('RN-INT-24 / RN-INT-33: schemas do modo de integração e trava 409', (
 });
 
 describe('RN-INT-26 / RN-INT-27: credenciais com nome e escopos[] mantendo compatibilidade legada', () => {
-  it('RN-INT-26: ConectorCriar, ConectorAtualizar e RotacionarChaveEntrada aceitam escopos granulares, legado e omissão', () => {
+  it('RN-INT-26: ConectorCriar, ConectorAtualizar, ChaveConectorCriada e RotacionarChaveEntrada aceitam escopos granulares, legado e omissão', () => {
     // Legado sem escopos/nome_credencial segue 100% válido
     expect(ConectorCriar.safeParse({ conector_id: 'erp-matriz', nome: 'ERP Matriz' }).success).toBe(true);
     // Novo com escopos granulares + nome_credencial
@@ -114,8 +118,18 @@ describe('RN-INT-26 / RN-INT-27: credenciais com nome e escopos[] mantendo compa
     expect(ConectorCriar.safeParse({ conector_id: 'erp-x', nome: 'X', escopos: ['produtos:ler', 'produtos:ler'] }).success).toBe(false);
     expect(ConectorAtualizar.safeParse({ escopos: ['integracao.v1'], nome_credencial: null }).success).toBe(true);
     expect(RotacionarChaveEntrada.safeParse({ convivencia_min: 60, escopos: ['clientes:ler'], nome: 'Rotação Q4' }).success).toBe(true);
-    expect(CredencialAtualizarEntrada.safeParse({}).success).toBe(false);
-    expect(CredencialAtualizarEntrada.safeParse({ nome: 'BI Leitura', escopos: ['produtos:ler'] }).success).toBe(true);
+    expect(
+      ChaveConectorCriada.safeParse({
+        conector_id: 'erp-rest',
+        tenant_id: UUID,
+        escopo: ESCOPO_CHAVE_CONECTOR,
+        escopos: ['produtos:ler', 'produtos:ler'],
+        nome: 'Chave Principal',
+        chave: 'mxc_12345678901234567890123456789012',
+        prefixo: 'mxc_1234',
+        criada_em: AGORA,
+      }).success,
+    ).toBe(false);
     expect(
       ChaveResumo.safeParse({
         prefixo: 'mxc_1234',

@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo, type TransacaoTenant } from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { ConectorAtualizar, ConectorCriar, ConectoresQuery, CopiarChaveEntrada, RotacionarChaveEntrada, type ChaveCopiada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
+import { ConectorAtualizar, ConectorCriar, ConectoresQuery, CopiarChaveEntrada, ESCOPO_CHAVE_CONECTOR, RotacionarChaveEntrada, type ChaveCopiada, type ChaveNovaConector, type ConectorCriado, type ConectorResumo, type Entidade } from '../contracts';
 import { avaliarCopiaChave, limiteTentativasAutorizacao, MSG_COPIA_INDISPONIVEL, MSG_MUITAS_TENTATIVAS, MSG_SENHA_INCORRETA, rotacionarChaves, verificarTopologiaConectores, type ChaveRef, type ConectorTopologia } from '../domain';
 import { COLUNAS_CONECTOR, lerChaves, lerPolitica, montarResumo, type LinhaConector } from './bko-comum';
 import { lerParametrosHub } from './parametros';
@@ -158,7 +158,7 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
       conferirIps(c.ips_permitidos);
       const tenantId = ctx.usuario.tenant_id;
       const agora = ctx.agora().toISOString();
-      const escopos = c.escopos && c.escopos.length > 0 ? c.escopos : (['integracao.v1'] as const);
+      const escopos = c.escopos && c.escopos.length > 0 ? c.escopos : ([ESCOPO_CHAVE_CONECTOR] as const);
       const nomeCredencial = c.nome_credencial ?? null;
       return ctx.comTenant(async (db, tx) => {
         await travarTopologia(db, tenantId);
@@ -188,7 +188,7 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         const politica = await lerPolitica(db, tenantId);
         return {
           conector: montarResumo(linha, chaves.get(id), politica, agora),
-          chave: { conector_id: c.conector_id, escopo: 'integracao.v1', escopos: [...escopos], nome: nomeCredencial, chave: k.chave, prefixo: k.prefixo, criada_em: agora, anterior_valida_ate: null },
+          chave: { conector_id: c.conector_id, escopo: ESCOPO_CHAVE_CONECTOR, escopos: [...escopos], nome: nomeCredencial, chave: k.chave, prefixo: k.prefixo, criada_em: agora, anterior_valida_ate: null },
         };
       });
     },
@@ -303,7 +303,7 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         const atualAntiga = rows.find((x) => x.papel === 'atual');
         const escopos =
           ctx.corpo?.escopos
-          ?? (Array.isArray(atualAntiga?.escopos) && atualAntiga.escopos.length > 0 ? atualAntiga.escopos : ['integracao.v1']);
+          ?? (Array.isArray(atualAntiga?.escopos) && atualAntiga.escopos.length > 0 ? atualAntiga.escopos : [ESCOPO_CHAVE_CONECTOR]);
         const nomeCredencial = ctx.corpo?.nome !== undefined ? (ctx.corpo.nome ?? null) : (atualAntiga?.nome ?? null);
         const k = gerarChave();
         const idNova = randomUUID();
@@ -331,7 +331,7 @@ export function criarRotasConectores(o: OpcoesConectores): RotaModulo[] {
         });
         return {
           conector_id: conector.identificador,
-          escopo: 'integracao.v1',
+          escopo: ESCOPO_CHAVE_CONECTOR,
           escopos: [...escopos] as ChaveNovaConector['escopos'],
           nome: nomeCredencial,
           chave: k.chave,

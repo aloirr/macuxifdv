@@ -7,9 +7,8 @@
  */
 import { z } from 'zod';
 import { EscopoCredencialFdvSchema } from '@macuxi/platform-sdk';
-import { ListaEscoposCredencialFdv, NomeCredencialFdv } from './api-rest';
 import { DataHoraUtc, Uuid } from './base';
-import { AtualizacaoConector, ChaveConectorCriada, PoliticaVersaoConector } from './conector';
+import { AtualizacaoConector, ChaveConectorCriada, ListaEscoposCredencialFdv, NomeCredencialFdv, PoliticaVersaoConector } from './conector';
 import { ConectorIdentificador } from './hub';
 import { ENTIDADES, Entidade } from './entidades';
 import { ESTADOS_LOTE, LinhaErro, LoteResultado } from './lote';

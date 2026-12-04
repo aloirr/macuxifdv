@@ -25,10 +25,13 @@ export const ConectorIdentificador = z
   .regex(/^[A-Za-z0-9._-]+$/, 'o identificador aceita letras, números, ponto, hífen e sublinhado');
 export type ConectorIdentificador = z.infer<typeof ConectorIdentificador>;
 
+/** Padrão oficial da `Idempotency-Key` (lotes e rotas REST unitárias, 16..128 chars seguros; alinhado ao CHECK do banco). */
+export const REGEX_CHAVE_IDEMPOTENCIA = /^[A-Za-z0-9._:-]{16,128}$/;
+
 /** Chave de idempotência do lote: o Conector envia o SHA-256 hex (64); o Hub aceita 16 a 128 caracteres seguros. */
 export const ChaveIdempotencia = z
   .string()
-  .regex(/^[A-Za-z0-9._:-]{16,128}$/, 'Idempotency-Key deve ter de 16 a 128 caracteres (letras, números, ponto, hífen, sublinhado e dois-pontos)');
+  .regex(REGEX_CHAVE_IDEMPOTENCIA, 'Idempotency-Key deve ter de 16 a 128 caracteres (letras, números, ponto, hífen, sublinhado e dois-pontos)');
 export type ChaveIdempotencia = z.infer<typeof ChaveIdempotencia>;
 
 /** Limites de tamanho do cabeçalho `Authorization: Bearer <chave>` (a chave tem de 16 a 512 caracteres, sem espaço). */

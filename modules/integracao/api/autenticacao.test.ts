@@ -135,7 +135,7 @@ describe('RN-INT-12/RN-INT-11: antes das rotas (taxa, tamanho e versão)', () =>
     await expect(a.antes(ctxDe({ parametros, agora: new Date(T0.getTime() + 2000) }), lote)).resolves.toBeUndefined();
   });
 
-  it('RN-INT-10: ultimo_uso_em é gravado no máximo 1 vez por minuto por credencial', async () => {
+  it('RN-INT-10: ultimo_uso_em é gravado no máximo 1 vez por minuto por credencial e antes() não consulta escopos novamente', async () => {
     const a = criarAutenticacaoHub({ pepper: () => PEPPER });
     const consultas: string[] = [];
     const r = rota('sinal', 'POST', '/sinal');
@@ -143,5 +143,18 @@ describe('RN-INT-12/RN-INT-11: antes das rotas (taxa, tamanho e versão)', () =>
     await a.antes(ctxDe({ consultas, agora: new Date(T0.getTime() + 10_000) }), r);
     await a.antes(ctxDe({ consultas, agora: new Date(T0.getTime() + 61_000) }), r);
     expect(consultas.filter((c) => c.startsWith('update integracao.credencial'))).toHaveLength(2);
+    expect(consultas.filter((c) => c.startsWith('select escopos from'))).toHaveLength(0);
+  });
+
+  it('RN-INT-26 (0124): autenticar() passa os escopos reais de integracao.autenticar_chave para avaliarChaveConector e recusa escopo inválido com 403', async () => {
+    const a = criarAutenticacaoHub({ pepper: () => PEPPER });
+    const okGranular = await a.autenticar(entrada({ linhas: [linha({ escopos: ['produtos:ler', 'produtos:lote'], nome: 'Chave ERP' })] }));
+    expect(okGranular).toMatchObject({ ok: true, conector: { escopos: ['produtos:ler', 'produtos:lote'] } });
+
+    const invalido = await a.autenticar(entrada({ linhas: [linha({ escopos: ['recurso_inexistente:ler'] })] }));
+    expect(invalido).toMatchObject({ ok: false, status: 403, codigo: 'acesso_negado', motivo: 'escopo_invalido' });
+
+    const vazio = await a.autenticar(entrada({ linhas: [linha({ escopos: [] })] }));
+    expect(vazio).toMatchObject({ ok: false, status: 403, codigo: 'acesso_negado', motivo: 'escopo_invalido' });
   });
 });

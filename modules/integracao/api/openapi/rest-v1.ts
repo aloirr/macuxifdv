@@ -21,6 +21,7 @@ import {
   LIMITE_LISTA_DELTA_MIN,
   LIMITE_LISTA_DELTA_PADRAO,
   METADADOS_RECURSOS_REST_FDV,
+  MODO_INTEGRACAO_PADRAO,
   MODOS_INTEGRACAO_EMPRESA,
   ORDEM_DELTA_RECURSOS_ERP,
   PREFIXO_API_REST_ALIAS,
@@ -47,6 +48,7 @@ import {
   LoteAceito,
   LoteResultado,
   RecusaBloqueioHubModo,
+  REGEX_CHAVE_IDEMPOTENCIA,
   RespostaSinal,
   RetornoAceito,
   RetornoCliente,
@@ -60,15 +62,22 @@ import { RETENCAO_IDEMPOTENCIA_API_HORAS } from '../../domain';
 import type { DocumentoOpenApi } from './gerar';
 import { ConversorZod, type JsonSchema } from './zod-json-schema';
 
-const PADRAO_IDEMPOTENCIA = '^[A-Za-z0-9._:-]{16,128}$';
-const CABECALHO_REPLAY_REST = 'Idempotency-Replayed';
-const CABECALHO_CONFIRMAR_INATIVACAO = 'X-Macuxi-Confirmar-Inativacao';
-const CABECALHO_WEBHOOK_ID = 'X-Macuxi-Webhook-Id';
-const CABECALHO_WEBHOOK_EVENT = 'X-Macuxi-Webhook-Event';
-const CABECALHO_WEBHOOK_TIMESTAMP = 'X-Macuxi-Webhook-Timestamp';
-const CABECALHO_WEBHOOK_SIGNATURE = 'X-Macuxi-Webhook-Signature';
+const cabecalhoTitleCase = (nome: string): string =>
+  nome
+    .split('-')
+    .map((parte) => (parte.length > 0 ? parte[0]!.toUpperCase() + parte.slice(1) : parte))
+    .join('-');
 
-const CABECALHOS_PADRAO_RESP = { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } };
+const PADRAO_IDEMPOTENCIA = REGEX_CHAVE_IDEMPOTENCIA.source;
+const CABECALHO_REQUEST_ID = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.requestId);
+const CABECALHO_REPLAY_REST = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.idempotenciaReplayed);
+const CABECALHO_CONFIRMAR_INATIVACAO = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.confirmarInativacao);
+const CABECALHO_WEBHOOK_ID = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.webhookId);
+const CABECALHO_WEBHOOK_EVENT = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.webhookEvent);
+const CABECALHO_WEBHOOK_TIMESTAMP = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.webhookTimestamp);
+const CABECALHO_WEBHOOK_SIGNATURE = cabecalhoTitleCase(CABECALHOS_API_REST_FDV.webhookSignature);
+
+const CABECALHOS_PADRAO_RESP = { [CABECALHO_REQUEST_ID]: { $ref: '#/components/headers/XRequestId' } };
 const CABECALHOS_ESCRITA_RESP = {
   ...CABECALHOS_PADRAO_RESP,
   [CABECALHO_REPLAY_REST]: { $ref: '#/components/headers/IdempotencyReplayed' },
@@ -343,7 +352,7 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
     },
     modos_integracao: {
       estados: [...MODOS_INTEGRACAO_EMPRESA],
-      padrao: 'hub_proprio',
+      padrao: MODO_INTEGRACAO_PADRAO,
       bloqueio_escrita_hub_status: 409,
       bloqueio_escrita_hub_codigos: [...CODIGOS_BLOQUEIO_HUB_MODO],
     },

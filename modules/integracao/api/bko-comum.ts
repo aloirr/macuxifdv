@@ -3,7 +3,7 @@
  * versão do tenant e conversões de linha do Postgres. SQL só no schema `integracao`.
  */
 import type { ClienteBanco } from '@macuxi/platform-sdk';
-import type { ConectorResumo, Entidade, PoliticaVersaoConector } from '../contracts';
+import { ESCOPO_CHAVE_CONECTOR, type ConectorResumo, type Entidade, type PoliticaVersaoConector } from '../contracts';
 import { atualizacaoDoSinal, avaliarSaudeConector, avaliarVersaoConector, chaveCopiavel, politicaEfetiva } from '../domain';
 
 /** `atualizacao` só entra no resumo quando o Conector informou (aditivo: resposta de quem não informa não muda). */
@@ -112,7 +112,7 @@ export function montarResumo(
       ? {
           prefixo: atual.prefixo,
           nome: atual.nome ?? null,
-          escopos: (Array.isArray(atual.escopos) && atual.escopos.length > 0 ? atual.escopos : ['integracao.v1']) as NonNullable<ConectorResumo['chave']>['escopos'],
+          escopos: (Array.isArray(atual.escopos) && atual.escopos.length > 0 ? atual.escopos : [ESCOPO_CHAVE_CONECTOR]) as NonNullable<ConectorResumo['chave']>['escopos'],
           criada_em: iso(atual.created_at) as string,
           anterior_prefixo: anterior?.prefixo ?? null,
           anterior_valida_ate: iso(anterior?.anterior_valida_ate),
