@@ -141,8 +141,28 @@ export const ConexaoErpRestEntrada = z.object({
     .default(CADENCIA_DELTA_MIN_MINUTOS),
   webhook_ativo: z.boolean().default(false),
   ativo: z.boolean().default(true),
+}).superRefine((v, ctx) => {
+  if (v.webhook_segredo === null && v.webhook_ativo) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['webhook_segredo'],
+      message: 'Não é possível remover o segredo do webhook mantendo webhook_ativo = true. Desative o webhook ou informe um novo segredo.',
+    });
+  }
 });
 export type ConexaoErpRestEntrada = z.infer<typeof ConexaoErpRestEntrada>;
+
+/** Prefixo da rota canônica do receptor de webhooks do Macuxi ERP no FDV (ADR 0089 §3.3, RN-INT-30). */
+export const CAMINHO_BASE_WEBHOOK_ERP = '/integracao/v1/webhooks/macuxi-erp' as const;
+
+/** Monta o caminho canônico do receptor de webhooks do Macuxi ERP para a empresa (`/integracao/v1/webhooks/macuxi-erp/:tenant_codigo`). */
+export function montarCaminhoWebhookErp(tenantCodigo: string): string {
+  const limpo = tenantCodigo.trim();
+  if (!limpo) {
+    throw new RangeError('montarCaminhoWebhookErp: tenantCodigo é obrigatório');
+  }
+  return `${CAMINHO_BASE_WEBHOOK_ERP}/${encodeURIComponent(limpo)}`;
+}
 
 /**
  * Saída pública de `integracao.conexao_erp_rest` (`.strict()` — RN-INT-28):
@@ -161,6 +181,8 @@ export const ConexaoErpRestResumo = z
     tem_webhook_segredo: z.boolean(),
     webhook_rotacao_ativa: z.boolean(),
     webhook_rotacao_expira_em: DataHoraUtc.nullable(),
+    /** URL canônica do receptor de webhooks do tenant (`/integracao/v1/webhooks/macuxi-erp/:tenant_codigo`). */
+    webhook_url: z.string().min(1).max(300).nullable().optional(),
     cadencia_delta_min: z.number().int().min(CADENCIA_DELTA_MIN_MINUTOS).max(1440),
     webhook_ativo: z.boolean(),
     ultimo_sincronismo_em: DataHoraUtc.nullable(),
@@ -179,9 +201,59 @@ export type ConexaoErpRestResumo = z.infer<typeof ConexaoErpRestResumo>;
 export const ConexaoErpRestResposta = z
   .object({
     conexao: ConexaoErpRestResumo.nullable(),
+    /** Caminho canônico do receptor de webhooks da empresa (mesmo antes de salvar a conexão). */
+    webhook_url: z.string().min(1).max(300).nullable().optional(),
   })
   .strict();
 export type ConexaoErpRestResposta = z.infer<typeof ConexaoErpRestResposta>;
+
+/** Resposta de `PUT /v1/integracao/conexao-erp` (expõe `webhook_segredo_gerado` uma única vez só quando gerado pelo FDV). */
+export const ConexaoErpRestSalvarResposta = z
+  .object({
+    conexao: ConexaoErpRestResumo,
+    webhook_segredo_gerado: z.string().min(16).max(512).optional(),
+  })
+  .strict();
+export type ConexaoErpRestSalvarResposta = z.infer<typeof ConexaoErpRestSalvarResposta>;
+
+/** Diagnóstico de `POST /v1/integracao/conexao-erp/testar` (sem chave, cabeçalho nem corpo bruto do ERP). */
+export const ConexaoErpRestTesteResultado = z
+  .object({
+    ok: z.boolean(),
+    status_http: z.number().int().min(100).max(599).nullable(),
+    codigo_erro: z.string().max(80).nullable(),
+    mensagem: z.string().min(1).max(300),
+    latencia_ms: z.number().int().nonnegative(),
+    testado_em: DataHoraUtc,
+    escopo_insuficiente: z.boolean(),
+  })
+  .strict();
+export type ConexaoErpRestTesteResultado = z.infer<typeof ConexaoErpRestTesteResultado>;
+
+/** Entrada de `POST /v1/integracao/conexao-erp/rotacionar-webhook` (omitido = gera `whsec_...` com 24 h de convivência). */
+export const ConexaoErpRestRotacionarWebhookEntrada = z.object({
+  webhook_segredo: z.string().trim().min(16, 'webhook_segredo deve ter ao menos 16 caracteres').max(512).optional(),
+});
+export type ConexaoErpRestRotacionarWebhookEntrada = z.infer<typeof ConexaoErpRestRotacionarWebhookEntrada>;
+
+/** Resposta de `POST /v1/integracao/conexao-erp/rotacionar-webhook`. */
+export const ConexaoErpRestRotacaoWebhookResposta = z
+  .object({
+    conexao: ConexaoErpRestResumo,
+    webhook_segredo_gerado: z.string().min(16).max(512).optional(),
+    rotacao_expira_em: DataHoraUtc.nullable(),
+  })
+  .strict();
+export type ConexaoErpRestRotacaoWebhookResposta = z.infer<typeof ConexaoErpRestRotacaoWebhookResposta>;
+
+/** Resposta de `DELETE /v1/integracao/conexao-erp` (desativação lógica; gatilho do banco zera todas as cifras). */
+export const ConexaoErpRestDesativadaResposta = z
+  .object({
+    desativada: z.boolean(),
+    id: Uuid,
+  })
+  .strict();
+export type ConexaoErpRestDesativadaResposta = z.infer<typeof ConexaoErpRestDesativadaResposta>;
 
 /** Monta `ConexaoErpRestResumo` mascarando prefixos e descartando qualquer campo sensível (RN-INT-28). */
 export function montarResumoConexaoErpRest(entrada: {
@@ -193,6 +265,7 @@ export function montarResumoConexaoErpRest(entrada: {
   webhook_segredo_prefixo: string | null;
   tem_webhook_segredo: boolean;
   webhook_rotacao_expira_em: string | null;
+  webhook_url?: string | null;
   cadencia_delta_min: number;
   webhook_ativo: boolean;
   ultimo_sincronismo_em: string | null;
@@ -222,6 +295,7 @@ export function montarResumoConexaoErpRest(entrada: {
     tem_webhook_segredo: entrada.tem_webhook_segredo,
     webhook_rotacao_ativa: webhookRotacaoAtiva,
     webhook_rotacao_expira_em: entrada.webhook_rotacao_expira_em,
+    ...(entrada.webhook_url !== undefined ? { webhook_url: entrada.webhook_url } : {}),
     cadencia_delta_min: entrada.cadencia_delta_min,
     webhook_ativo: entrada.webhook_ativo,
     ultimo_sincronismo_em: entrada.ultimo_sincronismo_em,
@@ -234,3 +308,68 @@ export function montarResumoConexaoErpRest(entrada: {
     atualizado_em: entrada.atualizado_em,
   });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3. Webhooks do Macuxi ERP e Consumidor REST Delta (ADR 0089 §3.2–§3.3, ADR 0027 §4/§7; RN-INT-29..32)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Estados da fila `integracao.webhook_recebido` (espelhando o CHECK da migração 0123). */
+export const ESTADOS_WEBHOOK_RECEBIDO_ERP = ['recebido', 'processando', 'concluido', 'falhou'] as const;
+export const EstadoWebhookRecebidoErp = z.enum(ESTADOS_WEBHOOK_RECEBIDO_ERP);
+export type EstadoWebhookRecebidoErp = z.infer<typeof EstadoWebhookRecebidoErp>;
+
+/** Catálogo oficial dos eventos públicos de webhook emitidos pelo Macuxi ERP (ADR 0027 §7.1). */
+export const EVENTOS_WEBHOOK_ERP_CONHECIDOS = [
+  'cadastros.filial.alterada@v1',
+  'cadastros.vendedor.alterado@v1',
+  'cadastros.catalogo_no.alterado@v1',
+  'cadastros.condicao_pagamento.alterada@v1',
+  'cadastros.produto.alterado@v1',
+  'cadastros.preco.alterado@v1',
+  'cadastros.estoque.alterado@v1',
+  'cadastros.cliente.alterado@v1',
+  'cadastros.cliente_endereco.alterado@v1',
+  'cadastros.pre_cadastro.decidido@v1',
+  'pedido.pedido.recebido@v1',
+  'pedido.pedido.aprovado@v1',
+  'pedido.pedido.recusado@v1',
+  'pedido.pedido.cancelado@v1',
+  'pedido.pedido.faturado@v1',
+  'faturamento.titulo.gerado@v1',
+  'faturamento.titulo.baixado@v1',
+  'faturamento.nota.autorizada@v1',
+  'faturamento.nota.cancelada@v1',
+  'plataforma.webhook.teste@v1',
+] as const;
+export type EventoWebhookErpConhecido = (typeof EVENTOS_WEBHOOK_ERP_CONHECIDOS)[number];
+
+/** Envelope JSON enviado pelo despachante de webhooks do Macuxi ERP (ADR 0027 §7.2). */
+export const WebhookErpEnvelope = z.object({
+  id: z.string().trim().min(1).max(128).optional(),
+  evento: z.string().trim().min(1).max(120).optional(),
+  tenant_codigo: z.string().trim().min(1).max(100).optional(),
+  ocorrido_em: z.string().datetime({ offset: true }).optional(),
+  dados: z.record(z.unknown()).optional(),
+});
+export type WebhookErpEnvelope = z.infer<typeof WebhookErpEnvelope>;
+
+/** Resposta 202 Accepted do receptor `POST /integracao/v1/webhooks/macuxi-erp/:tenant_codigo` (RN-INT-30). */
+export const WebhookErpAceitoResposta = z
+  .object({
+    aceito: z.literal(true),
+    webhook_id: z.string().min(1).max(128),
+    duplicado: z.boolean(),
+    status: z.enum(['recebido', 'ja_recebido']),
+  })
+  .strict();
+export type WebhookErpAceitoResposta = z.infer<typeof WebhookErpAceitoResposta>;
+
+/** Envelope paginado padrão de `GET /v1/<recurso>` da ADR 0027 §4 (RN-INT-32). */
+export const RespostaListaDeltaErp = z.object({
+  itens: z.array(z.record(z.unknown())),
+  proximo_cursor: z.string().min(1).max(2048).nullable(),
+  tem_mais: z.boolean(),
+  servidor_em: z.string().datetime({ offset: true }),
+});
+export type RespostaListaDeltaErp = z.infer<typeof RespostaListaDeltaErp>;
+

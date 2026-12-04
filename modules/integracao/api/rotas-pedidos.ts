@@ -18,47 +18,21 @@ import {
   type RetornoAceito,
   type SinalConector,
 } from '../contracts';
-import { aplicarCancelamentoRecusado, aplicarRetornoPedido, avaliarFracaoRetorno, conectorAtendePedido, selecionarCancelamentos, selecionarPendentes, versaoInformada, type PedidoNaFila } from '../domain';
-import { COLUNAS_CANCELAMENTO, paraCancelar } from './consumidores-pedido';
+import { avaliarFracaoRetorno, conectorAtendePedido, selecionarCancelamentos, selecionarPendentes, versaoInformada } from '../domain';
 import { exigirEscopoRest, type ConectorHub } from './autenticacao';
 import { exigirHubPermitidoPorModo } from './empresa-modo';
-import { EVENTO_PEDIDO_CANCELAMENTO_RECUSADO, EVENTO_PEDIDO_RETORNO_ERP } from './eventos';
+import {
+  COLUNAS_CANCELAMENTO,
+  executarRetornoPedidoTx,
+  naFila,
+  paraCancelar,
+  type LinhaCancelamento,
+  type LinhaFila,
+} from './motor-retornos';
 import { lerParametrosHub } from './parametros';
 import { exigirFracaoLiberada } from './trava-fracao';
 
 type Ctx<C = unknown, Q = unknown, P = unknown> = ContextoConector<ConectorHub, C, Q, P>;
-
-const iso = (v: Date | string | null | undefined): string | null => (v === null || v === undefined ? null : v instanceof Date ? v.toISOString() : new Date(v).toISOString());
-
-export interface LinhaFila {
-  pedido_uuid: string;
-  estado: PedidoNaFila['estado'];
-  payload: PedidoNaFila['payload'];
-  enviado_em: Date | null;
-  tentativas: number;
-  numero_erp: string | null;
-  motivo: string | null;
-  notas_aplicadas: PedidoNaFila['notas_aplicadas'];
-  itens_faturados_acumulados: PedidoNaFila['itens_faturados_acumulados'];
-  retencao_codigo: PedidoNaFila['retencao_codigo'];
-  retencao_mensagem?: string | null;
-  deleted_at: Date | null;
-}
-
-export const naFila = (l: LinhaFila): PedidoNaFila => ({
-  pedido_uuid: l.pedido_uuid,
-  estado: l.estado,
-  payload: l.payload,
-  retencao_codigo: l.retencao_codigo,
-  ...(l.retencao_mensagem !== undefined ? { retencao_mensagem: l.retencao_mensagem } : {}),
-  enviado_em: iso(l.enviado_em),
-  tentativas: l.tentativas,
-  numero_erp: l.numero_erp,
-  motivo: l.motivo,
-  notas_aplicadas: l.notas_aplicadas ?? [],
-  itens_faturados_acumulados: l.itens_faturados_acumulados ?? {},
-  removido_em: iso(l.deleted_at),
-});
 
 const acessoNegadoSemPedidos = () =>
   new ErroConector(403, { codigo: 'acesso_negado', mensagem: 'Este Conector não recebe pedidos (na v1 só um Conector por empresa recebe os pedidos aprovados). Ajuste em Integração ERP > Conectores.' });
@@ -103,7 +77,7 @@ export async function pedidosPendentes(ctx: Ctx<unknown, ReturnType<typeof Query
     // T-0114: cancelamentos so para o Conector que aceita (nada muda para os demais; o campo nem aparece)
     const { rows: cfg } = await db.query<{ aceita_cancelamento: boolean }>('select aceita_cancelamento from integracao.conector where tenant_id = $1 and id = $2', [ctx.tenantId, ctx.conector.id]);
     if (cfg[0]?.aceita_cancelamento !== true) return { pedidos: sel.entregar };
-    const { rows: pend } = await db.query<Parameters<typeof paraCancelar>[0]>(
+    const { rows: pend } = await db.query<LinhaCancelamento>(
       `select ${COLUNAS_CANCELAMENTO} from integracao.pedido_fila_erp
         where tenant_id = $1 and deleted_at is null and estado <> 'cancelado' and cancelamento_estado in ('pendente', 'enviado')
         order by cancelamento_solicitado_em, pedido_uuid limit $2 for update skip locked`,
@@ -135,150 +109,34 @@ export async function retornoPedido(ctx: Ctx<RetornoErp, unknown, ReturnType<typ
   if (!ctx.conector.recebe_pedidos) throw acessoNegadoSemPedidos();
   exigirEscopoRest(ctx, 'pedidos', 'escrever');
 
-  if (ehCancelamentoRecusado(retorno)) return cancelamentoRecusado(ctx, retorno);
-
-  // ADR 0076 D6: quantidade faturada com casas decimais só com a trava aberta; mais de 4 casas é sempre inválido (422)
-  await exigirFracaoLiberada(ctx, (liberada) => avaliarFracaoRetorno(retorno.itens_faturados, liberada));
+  if (!ehCancelamentoRecusado(retorno)) {
+    // ADR 0076 D6: quantidade faturada com casas decimais só com a trava aberta; mais de 4 casas é sempre inválido (422)
+    await exigirFracaoLiberada(ctx, (liberada) => avaliarFracaoRetorno(retorno.itens_faturados, liberada));
+  }
 
   return ctx.comTenant(async (db, tx) => {
     // RN-INT-24: trava anti-duplicidade 409 quando a empresa está em `em_virada_validacao` ou `consumidor_erp_rest`
     await exigirHubPermitidoPorModo(db, ctx.tenantId, 'pedidos');
-    const { rows } = await db.query<LinhaFila>(
-      `select pedido_uuid, estado, payload, enviado_em, tentativas, numero_erp, motivo, notas_aplicadas, itens_faturados_acumulados, retencao_codigo, deleted_at
-         from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
-      [ctx.tenantId, retorno.pedido_uuid],
-    );
-    const r = aplicarRetornoPedido(rows[0] ? naFila(rows[0]) : null, retorno);
+    const r = await executarRetornoPedidoTx(db, tx, {
+      tenantId: ctx.tenantId,
+      conectorId: ctx.conector.id,
+      retorno,
+    });
     if (!r.ok) {
-      throw new ErroConector(422, { codigo: r.codigo, mensagem: r.mensagem, erros: r.erros });
+      throw new ErroConector(422, { codigo: r.codigo, mensagem: r.mensagem, erros: [...r.erros] });
     }
-    const nota = retorno.nota ?? null;
-    const notaNumero = nota?.numero.trim() ?? null;
-    const notaSerie = nota?.serie?.trim() || null;
-
-    if (!r.repetido) {
-      const a = r.atualizacao;
-      await db.query(
-        `update integracao.pedido_fila_erp set
-           cancelamento_estado = case when $3 = 'cancelado' and cancelamento_estado is not null then 'confirmado' else cancelamento_estado end,
-           estado = $3, numero_erp = $4, motivo = $5, notas_aplicadas = $6::jsonb, itens_faturados_acumulados = $7::jsonb,
-           ultimo_retorno_em = $8, conector_id = $9,
-           nota_numero = case when $10::boolean then $11 else nota_numero end,
-           nota_serie = case when $10::boolean then $12 else nota_serie end,
-           nota_emitida_em = case when $10::boolean then $13::timestamptz else nota_emitida_em end,
-           nota_total_cents = case when $10::boolean then $14::bigint else nota_total_cents end
-         where tenant_id = $1 and pedido_uuid = $2`,
-        [
-          ctx.tenantId,
-          retorno.pedido_uuid,
-          a.estado,
-          a.numero_erp,
-          a.motivo,
-          JSON.stringify(a.notas_aplicadas),
-          JSON.stringify(a.itens_faturados_acumulados),
-          a.ultimo_retorno_em,
-          ctx.conector.id,
-          nota !== null,
-          notaNumero,
-          notaSerie,
-          nota?.emitida_em ?? null,
-          nota?.total_cents ?? null,
-        ],
-      );
+    if (r.cancelamentoRecusado && !r.repetido) {
+      ctx.log.warn({ pedido_uuid: retorno.pedido_uuid }, 'o ERP recusou o cancelamento do pedido');
+    } else if (r.itensDescartados.length > 0) {
+      ctx.log.warn({ pedido_uuid: retorno.pedido_uuid, descartados: r.itensDescartados.length }, 'retorno aceito com itens faturados descartados');
     }
-
-    // trilha do retorno (segunda guarda da idempotência: único por pedido, status e nota) — só se não repetido
-    let retornoId: string | null = null;
-    if (!r.repetido) {
-      const { rows: t } = await db.query<{ id: string }>(
-        `insert into integracao.pedido_retorno
-           (tenant_id, pedido_uuid, status, numero_erp, motivo, nota_numero, nota_serie, nota_emitida_em, nota_total_cents, itens_faturados, ocorrido_em, conector_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)
-         on conflict do nothing
-         returning id`,
-        [
-          ctx.tenantId,
-          retorno.pedido_uuid,
-          retorno.status,
-          r.atualizacao.numero_erp,
-          retorno.motivo?.trim() || null,
-          notaNumero,
-          notaSerie,
-          nota?.emitida_em ?? null,
-          nota?.total_cents ?? null,
-          r.evento.itens_faturados ? JSON.stringify(r.evento.itens_faturados) : null,
-          retorno.ocorrido_em,
-          ctx.conector.id,
-        ],
-      );
-      retornoId = t[0]?.id ?? null;
-    }
-
-    // P-4: um erro por item descartado (monitor e alerta das últimas 24 h)
-    for (const e of r.erros_monitor) {
-      await db.query(
-        `insert into integracao.pedido_retorno_erro
-           (tenant_id, pedido_uuid, pedido_retorno_id, status, numero_erp, nota_numero, nota_serie, ocorrido_em, indice, sequencia,
-            produto_external_id, quantidade, codigo, codigos, campo, motivo, conector_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::text[], $15, $16, $17)`,
-        [
-          ctx.tenantId,
-          e.pedido_uuid,
-          retornoId,
-          e.status,
-          e.numero_erp,
-          e.nota_numero,
-          e.nota_serie,
-          e.ocorrido_em,
-          e.indice,
-          e.sequencia,
-          e.produto_external_id,
-          e.quantidade,
-          e.codigo,
-          e.codigos,
-          e.campo.slice(0, 200),
-          e.motivo.slice(0, 1000),
-          ctx.conector.id,
-        ],
-      );
-    }
-
-    if (r.publicar) await tx.publicar(EVENTO_PEDIDO_RETORNO_ERP, r.evento, retorno.pedido_uuid);
-    if (r.itens_descartados.length > 0) ctx.log.warn({ pedido_uuid: retorno.pedido_uuid, descartados: r.itens_descartados.length }, 'retorno aceito com itens faturados descartados');
 
     return {
       pedido_uuid: retorno.pedido_uuid,
-      status: r.atualizacao.estado,
+      status: r.estadoAtual,
       repetido: r.repetido,
-      ...(r.itens_descartados.length > 0 ? { itens_descartados: r.itens_descartados } : {}),
+      ...(r.itensDescartados.length > 0 ? { itens_descartados: [...r.itensDescartados] } : {}),
     } as RetornoAceito;
-  });
-}
-
-/**
- * T-0114: `cancelamento_recusado` — o ERP recusou o cancelamento pedido. Não muda o estado do pedido nem entra em `pedido_retorno`
- * nem no evento `retorno_erp@1`: grava a recusa na linha da fila e publica `integracao.pedido.cancelamento_recusado@1` na mesma transação.
- */
-async function cancelamentoRecusado(ctx: Ctx<RetornoErp, unknown, ReturnType<typeof ParamsPedido.parse>>, retorno: RetornoErp): Promise<RetornoAceito> {
-  return ctx.comTenant(async (db, tx) => {
-    await exigirHubPermitidoPorModo(db, ctx.tenantId, 'pedidos');
-    const { rows } = await db.query<Parameters<typeof paraCancelar>[0] & { cancelamento_recusa_motivo: string | null; estado: PedidoNaFila['estado'] }>(
-      `select ${COLUNAS_CANCELAMENTO}, cancelamento_recusa_motivo from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
-      [ctx.tenantId, retorno.pedido_uuid],
-    );
-    const linha = rows[0];
-    const r = aplicarCancelamentoRecusado(linha ? { ...paraCancelar(linha), cancelamento_recusa_motivo: linha.cancelamento_recusa_motivo } : null, { motivo: retorno.motivo, ocorrido_em: retorno.ocorrido_em });
-    if (!r.ok) throw new ErroConector(422, { codigo: r.codigo, mensagem: r.mensagem, erros: [{ codigo: r.codigo, campo: null, mensagem: r.mensagem }] });
-    if (!r.repetido) {
-      await db.query(
-        `update integracao.pedido_fila_erp set cancelamento_estado = 'recusado', cancelamento_recusa_motivo = $3, cancelamento_recusado_em = $4::timestamptz, conector_id = $5
-          where tenant_id = $1 and pedido_uuid = $2`,
-        [ctx.tenantId, retorno.pedido_uuid, r.atualizacao.cancelamento_recusa_motivo, r.atualizacao.cancelamento_recusado_em, ctx.conector.id],
-      );
-      await tx.publicar(EVENTO_PEDIDO_CANCELAMENTO_RECUSADO, r.evento, retorno.pedido_uuid);
-      ctx.log.warn({ pedido_uuid: retorno.pedido_uuid }, 'o ERP recusou o cancelamento do pedido');
-    }
-    return { pedido_uuid: retorno.pedido_uuid, status: linha?.estado ?? 'integrado', repetido: r.repetido } as RetornoAceito;
   });
 }
 

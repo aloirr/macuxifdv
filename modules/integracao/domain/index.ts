@@ -43,3 +43,6 @@ export * from './cliente-fila';
 export * from './fracao';
 export * from './modo-integracao';
 export * from './idempotencia-api';
+export * from './webhook-erp';
+export * from './consumidor-erp';
+

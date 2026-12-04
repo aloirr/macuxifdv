@@ -8,14 +8,20 @@ import type { ResultadoFracao } from '../domain';
 
 type ContextoComVersao = Pick<ContextoConector, 'agora' | 'versaoApp'>;
 
-export async function exigirFracaoLiberada(ctx: ContextoComVersao, avaliar: (liberada: boolean) => ResultadoFracao): Promise<void> {
+export async function avaliarFracaoComPorta(
+  ctx: ContextoComVersao,
+  avaliar: (liberada: boolean) => ResultadoFracao,
+): Promise<ResultadoFracao> {
   // só consulta as versões publicadas quando há fração válida de verdade (o caminho comum, sem fração, não paga a consulta)
-  let r = avaliar(true);
-  if (r.ok) {
-    const fechada = avaliar(false);
-    if (fechada.ok) return;
-    if (await fracaoLiberadaNaPorta(ctx.versaoApp, ctx.agora())) return;
-    r = fechada;
-  }
+  const aberta = avaliar(true);
+  if (!aberta.ok) return aberta;
+  const fechada = avaliar(false);
+  if (fechada.ok) return fechada;
+  if (await fracaoLiberadaNaPorta(ctx.versaoApp, ctx.agora())) return aberta;
+  return fechada;
+}
+
+export async function exigirFracaoLiberada(ctx: ContextoComVersao, avaliar: (liberada: boolean) => ResultadoFracao): Promise<void> {
+  const r = await avaliarFracaoComPorta(ctx, avaliar);
   if (!r.ok) throw new ErroConector(422, { codigo: r.codigo, mensagem: r.mensagem, erros: r.erros });
 }

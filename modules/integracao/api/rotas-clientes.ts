@@ -8,47 +8,19 @@
  *    nunca vão a log.
  */
 import { ErroConector, type ContextoConector } from '@macuxi/platform-sdk';
-import { type ClientesPendentes, type ErroCampoRetornoCliente, ParamsCliente, type QueryClientesPendentes, type RetornoCliente, type RetornoClienteAceito } from '../contracts';
-import { aplicarRetornoCliente, selecionarClientesPendentes, type ClienteNaFila } from '../domain';
+import { type ClientesPendentes, ParamsCliente, type QueryClientesPendentes, type RetornoCliente, type RetornoClienteAceito } from '../contracts';
+import { selecionarClientesPendentes } from '../domain';
 import { exigirEscopoRest, type ConectorHub } from './autenticacao';
-import { iso } from './bko-comum';
 import { exigirHubPermitidoPorModo } from './empresa-modo';
-import { EVENTO_CLIENTE_RETORNO_ERP } from './eventos';
+import {
+  clienteNaFila,
+  COLUNAS_CLIENTE_FILA,
+  executarRetornoClienteTx,
+  type LinhaClienteFila,
+} from './motor-retornos';
 import { lerParametrosHub } from './parametros';
 
 type Ctx<C = unknown, Q = unknown, P = unknown> = ContextoConector<ConectorHub, C, Q, P>;
-
-export interface LinhaClienteFila {
-  cliente_uuid: string;
-  estado: ClienteNaFila['estado'];
-  payload: Record<string, unknown>;
-  recebido_em: Date | string;
-  enviado_em: Date | string | null;
-  tentativas: number;
-  external_id: string | null;
-  motivo: string | null;
-  deleted_at: Date | string | null;
-  revisao: number;
-  hash: string | null;
-  erros: ErroCampoRetornoCliente[] | null;
-}
-
-export const clienteNaFila = (l: LinhaClienteFila): ClienteNaFila => ({
-  cliente_uuid: l.cliente_uuid,
-  estado: l.estado,
-  payload: l.payload,
-  recebido_em: iso(l.recebido_em)!,
-  enviado_em: iso(l.enviado_em),
-  tentativas: l.tentativas,
-  external_id: l.external_id,
-  motivo: l.motivo,
-  removido_em: iso(l.deleted_at),
-  revisao: l.revisao,
-  hash: l.hash,
-  erros: l.erros,
-});
-
-const COLUNAS = 'cliente_uuid, estado, payload, recebido_em, enviado_em, tentativas, external_id, motivo, deleted_at, revisao, hash, erros';
 
 const acessoNegado = () =>
   new ErroConector(403, { codigo: 'acesso_negado', mensagem: 'Este Conector não recebe clientes novos (na v1 só o Conector que recebe os pedidos aprovados também recebe os clientes). Ajuste em Integração ERP > Conectores.' });
@@ -62,7 +34,7 @@ export async function clientesPendentes(ctx: Ctx<unknown, QueryClientesPendentes
   return ctx.comTenant(async (db) => {
     // pendentes + enviados vencidos (reentrega por timeout); quem outra consulta já travou fica de fora (skip locked)
     const { rows } = await db.query<LinhaClienteFila>(
-      `select ${COLUNAS} from integracao.cliente_fila_erp
+      `select ${COLUNAS_CLIENTE_FILA} from integracao.cliente_fila_erp
         where tenant_id = $1 and deleted_at is null
           and (estado = 'pendente' or (estado = 'enviado' and enviado_em <= $2::timestamptz - ($3::float8 * interval '1 minute')))
         order by recebido_em, cliente_uuid
@@ -97,22 +69,17 @@ export async function retornoCliente(ctx: Ctx<RetornoCliente, unknown, ReturnTyp
   return ctx.comTenant(async (db, tx) => {
     // RN-INT-24: trava anti-duplicidade 409 quando a empresa está em `em_virada_validacao` ou `consumidor_erp_rest`
     await exigirHubPermitidoPorModo(db, ctx.tenantId, 'pre-cadastros');
-    const { rows } = await db.query<LinhaClienteFila>(`select ${COLUNAS} from integracao.cliente_fila_erp where tenant_id = $1 and cliente_uuid = $2 for update`, [ctx.tenantId, retorno.cliente_uuid]);
-    const linha = rows[0] ? clienteNaFila(rows[0]) : null;
-    const r = aplicarRetornoCliente(linha, retorno);
-    if (!r.ok) throw new ErroConector(422, { codigo: r.codigo, mensagem: r.mensagem, erros: r.erros });
-    if (r.gravar) {
-      await db.query(
-        'update integracao.cliente_fila_erp set estado = $3, external_id = $4, motivo = $5, erros = $6::jsonb, conector_id = $7 where tenant_id = $1 and cliente_uuid = $2',
-        [ctx.tenantId, retorno.cliente_uuid, r.atualizacao.estado, r.atualizacao.external_id, r.atualizacao.motivo, r.atualizacao.erros ? JSON.stringify(r.atualizacao.erros) : null, ctx.conector.id],
-      );
-    }
-    if (r.publicar) await tx.publicar(EVENTO_CLIENTE_RETORNO_ERP, r.evento, retorno.cliente_uuid);
+    const r = await executarRetornoClienteTx(db, tx, {
+      tenantId: ctx.tenantId,
+      conectorId: ctx.conector.id,
+      retorno,
+    });
+    if (!r.ok) throw new ErroConector(422, { codigo: r.codigo, mensagem: r.mensagem, erros: [...r.erros] });
     // sem motivo, erros nem hash (regra 8)
-    ctx.log.info({ cliente_uuid: retorno.cliente_uuid, revisao: r.evento.revisao, status: retorno.status, repetido: r.repetido, obsoleto: r.obsoleto }, 'retorno do cliente aplicado');
+    ctx.log.info({ cliente_uuid: retorno.cliente_uuid, revisao: r.eventoRevisao, status: retorno.status, repetido: r.repetido, obsoleto: r.obsoleto }, 'retorno do cliente aplicado');
     return {
       cliente_uuid: retorno.cliente_uuid,
-      estado: r.gravar ? r.atualizacao.estado : linha!.estado,
+      estado: r.estadoAtual,
       repetido: r.repetido,
       revisao: r.revisao,
       ...(r.obsoleto ? { obsoleto: true as const } : {}),
