@@ -14,7 +14,7 @@ const K = new Uint32Array([
 ]);
 
 /** UTF-8 do texto (par substituto vira 4 bytes; substituto solto vira U+FFFD, como o TextEncoder). */
-function utf8(s: string): number[] {
+export function utf8Bytes(s: string): Uint8Array {
   const b: number[] = [];
   for (let i = 0; i < s.length; i++) {
     let c = s.charCodeAt(i);
@@ -31,16 +31,16 @@ function utf8(s: string): number[] {
     else if (c < 0x10000) b.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
     else b.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
   }
-  return b;
+  return new Uint8Array(b);
 }
 
-/** SHA-256 do texto (UTF-8) em hexadecimal minúsculo. */
-export function sha256Hex(texto: string): string {
-  const m = utf8(texto);
+/** SHA-256 (FIPS 180-4) sobre bytes crus, devolvendo 32 bytes. */
+export function sha256Bytes(entrada: Uint8Array): Uint8Array {
+  const m = Array.from(entrada);
   const bits = m.length * 8;
   m.push(0x80);
   while (m.length % 64 !== 56) m.push(0);
-  // comprimento em 64 bits big-endian (ids curtos: os 32 bits altos vêm de Math.floor)
+  // comprimento em 64 bits big-endian (os 32 bits altos vêm de Math.floor)
   const alto = Math.floor(bits / 0x100000000);
   m.push((alto >>> 24) & 255, (alto >>> 16) & 255, (alto >>> 8) & 255, alto & 255);
   m.push((bits >>> 24) & 255, (bits >>> 16) & 255, (bits >>> 8) & 255, bits & 255);
@@ -78,5 +78,55 @@ export function sha256Hex(texto: string): string {
     h[6] = (h[6]! + g) >>> 0;
     h[7] = (h[7]! + hh) >>> 0;
   }
-  return [...h].map((x) => x.toString(16).padStart(8, '0')).join('');
+  const saida = new Uint8Array(32);
+  for (let i = 0; i < 8; i++) {
+    const v = h[i]!;
+    saida[4 * i] = (v >>> 24) & 255;
+    saida[4 * i + 1] = (v >>> 16) & 255;
+    saida[4 * i + 2] = (v >>> 8) & 255;
+    saida[4 * i + 3] = v & 255;
+  }
+  return saida;
+}
+
+function bytesParaHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += bytes[i]!.toString(16).padStart(2, '0');
+  return out;
+}
+
+/** SHA-256 do texto (UTF-8) em hexadecimal minúsculo. */
+export function sha256Hex(texto: string): string {
+  return bytesParaHex(sha256Bytes(utf8Bytes(texto)));
+}
+
+const BLOCO_HMAC_SHA256 = 64;
+
+/** HMAC-SHA256 (RFC 2104) sobre bytes crus, devolvendo 32 bytes. */
+export function hmacSha256Bytes(chave: Uint8Array, mensagem: Uint8Array): Uint8Array {
+  const k = chave.length > BLOCO_HMAC_SHA256 ? sha256Bytes(chave) : chave;
+  const bloco = new Uint8Array(BLOCO_HMAC_SHA256);
+  bloco.set(k);
+  const ipad = new Uint8Array(BLOCO_HMAC_SHA256 + mensagem.length);
+  const opad = new Uint8Array(BLOCO_HMAC_SHA256 + 32);
+  for (let i = 0; i < BLOCO_HMAC_SHA256; i++) {
+    ipad[i] = bloco[i]! ^ 0x36;
+    opad[i] = bloco[i]! ^ 0x5c;
+  }
+  ipad.set(mensagem, BLOCO_HMAC_SHA256);
+  opad.set(sha256Bytes(ipad), BLOCO_HMAC_SHA256);
+  return sha256Bytes(opad);
+}
+
+/** HMAC-SHA256 (RFC 2104) de texto UTF-8 com segredo UTF-8 em hexadecimal minúsculo. */
+export function hmacSha256Hex(segredo: string, mensagem: string): string {
+  return bytesParaHex(hmacSha256Bytes(utf8Bytes(segredo), utf8Bytes(mensagem)));
+}
+
+/** Comparação em tempo constante (sem curto-circuito por conteúdo) entre dois buffers de bytes do mesmo tamanho. */
+export function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  return diff === 0;
 }
