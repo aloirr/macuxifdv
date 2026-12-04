@@ -6,7 +6,6 @@ drop index if exists integracao.registro_atual_delta_ix;
 
 drop table if exists integracao.webhook_recebido;
 drop table if exists integracao.erp_cursor;
-drop trigger if exists conexao_erp_rest_apagar_cifra on integracao.conexao_erp_rest;
 drop table if exists integracao.conexao_erp_rest;
 drop function if exists integracao.conexao_erp_rest_apagar_cifra();
 drop table if exists integracao.idempotencia_api;

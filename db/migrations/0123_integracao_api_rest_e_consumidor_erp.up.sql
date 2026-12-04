@@ -151,21 +151,26 @@ create table integracao.conexao_erp_rest (
   constraint conexao_erp_rest_conector_formato check (conector_id ~ '^[A-Za-z0-9._-]{1,100}$'),
   constraint conexao_erp_rest_chave_prefixo_formato check (char_length(chave_api_prefixo) between 4 and 16),
   constraint conexao_erp_rest_chave_iv_tag check (
-    (chave_api_iv is null) = (chave_api_tag is null)
-    and (chave_api_iv is null or (chave_api_cifrada is not null and octet_length(chave_api_iv) = 12 and octet_length(chave_api_tag) = 16))),
+    (chave_api_cifrada is null) = (chave_api_iv is null)
+    and (chave_api_iv is null) = (chave_api_tag is null)
+    and (chave_api_cifrada is null or (chave_versao is not null and octet_length(chave_api_iv) = 12 and octet_length(chave_api_tag) = 16))),
   constraint conexao_erp_rest_chave_formato check (
     (chave_api_cifrada is null or octet_length(chave_api_cifrada) between 1 and 8192)
     and (chave_versao is null or chave_versao >= 1)),
   constraint conexao_erp_rest_webhook_prefixo_formato check (webhook_segredo_prefixo is null or char_length(webhook_segredo_prefixo) between 4 and 16),
   constraint conexao_erp_rest_webhook_iv_tag check (
-    (webhook_segredo_iv is null) = (webhook_segredo_tag is null)
-    and (webhook_segredo_iv is null or (webhook_segredo_cifrado is not null and octet_length(webhook_segredo_iv) = 12 and octet_length(webhook_segredo_tag) = 16))),
+    (webhook_segredo_cifrado is null) = (webhook_segredo_iv is null)
+    and (webhook_segredo_iv is null) = (webhook_segredo_tag is null)
+    and (webhook_segredo_cifrado is null or (webhook_chave_versao is not null and octet_length(webhook_segredo_iv) = 12 and octet_length(webhook_segredo_tag) = 16))),
   constraint conexao_erp_rest_webhook_formato check (
     (webhook_segredo_cifrado is null or octet_length(webhook_segredo_cifrado) between 1 and 8192)
     and (webhook_chave_versao is null or webhook_chave_versao >= 1)),
   constraint conexao_erp_rest_webhook_ant_iv_tag check (
-    (webhook_segredo_anterior_iv is null) = (webhook_segredo_anterior_tag is null)
-    and (webhook_segredo_anterior_iv is null or (webhook_segredo_anterior_cifrado is not null and octet_length(webhook_segredo_anterior_iv) = 12 and octet_length(webhook_segredo_anterior_tag) = 16))),
+    (webhook_segredo_anterior_cifrado is null) = (webhook_segredo_anterior_iv is null)
+    and (webhook_segredo_anterior_iv is null) = (webhook_segredo_anterior_tag is null)
+    and (webhook_segredo_anterior_cifrado is null or (
+      webhook_segredo_anterior_expira_em is not null and webhook_chave_versao is not null
+      and octet_length(webhook_segredo_anterior_iv) = 12 and octet_length(webhook_segredo_anterior_tag) = 16))),
   constraint conexao_erp_rest_webhook_ant_formato check (
     webhook_segredo_anterior_cifrado is null or octet_length(webhook_segredo_anterior_cifrado) between 1 and 8192),
   constraint conexao_erp_rest_cadencia_min check (cadencia_delta_min between 15 and 1440),

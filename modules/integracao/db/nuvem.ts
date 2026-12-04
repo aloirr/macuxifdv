@@ -17,6 +17,7 @@
  *  - poll de pedidos: `for update skip locked`; retorno: `select ... for update` na linha da fila.
  * bigint lido como number; no `pg` cru o int8 e o numeric chegam como string (converta no repositório).
  */
+import { sql } from 'drizzle-orm';
 import { bigint, boolean, customType, date, inet, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import {
   CODIGOS_ERRO_LINHA,
@@ -622,7 +623,7 @@ export const idempotenciaApi = integracao.table('idempotencia_api', {
   hash_corpo: text('hash_corpo').notNull(),
   status_http: smallint('status_http').notNull(),
   resposta_json: jsonb('resposta_json'),
-  expira_em: quando('expira_em').notNull(),
+  expira_em: quando('expira_em').notNull().default(sql`now() + interval '24 hours'`),
 });
 
 /** Configuração e segredos cifrados (AES-256-GCM + HKDF) do modo consumidor Macuxi ERP (RN-INT-28, RN-INT-32); sem macuxi_leitura. */

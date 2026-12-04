@@ -44,6 +44,10 @@ const TABELAS_NOVAS = [
   'integracao.webhook_recebido',
 ] as const;
 
+const lista = (trecho: string) => [...trecho.matchAll(/'([A-Za-z0-9_-]+)'/g)].map((x) => x[1]!);
+const valoresDoCheck = (nome: string, coluna: string) =>
+  lista(new RegExp(`constraint ${nome} check \\((?:${coluna} is null or )?${coluna} in \\(([^)]*)\\)\\)`).exec(umaLinha)?.[1] ?? '');
+
 const IV = Buffer.alloc(12, 0x11);
 const TAG = Buffer.alloc(16, 0x22);
 const CIFRA = Buffer.from('segredo-cifrado-teste-0123');
@@ -73,10 +77,14 @@ describe('0123 API REST do FDV e consumidor Macuxi ERP (estático)', () => {
     expect(down).toContain('drop index if exists integracao.registro_atual_delta_ix;');
   });
 
-  it('espelho Drizzle alinhado com a 0123 (credencial.escopos/nome + 5 tabelas novas)', () => {
+  it('espelho Drizzle alinhado com a 0123 (credencial.escopos/nome + CHECKs literais x constantes Drizzle)', () => {
     const colsCred = getTableConfig(nuvemIntegracao.credencial).columns;
     expect(colsCred.find((c) => c.name === 'escopos')?.notNull).toBe(true);
     expect(colsCred.find((c) => c.name === 'nome')?.notNull).toBe(false);
+    expect(valoresDoCheck('empresa_modo_valido', 'modo')).toEqual([...nuvemIntegracao.MODOS_INTEGRACAO_EMPRESA]);
+    expect(valoresDoCheck('idempotencia_api_metodo_valido', 'metodo')).toEqual([...nuvemIntegracao.METODOS_IDEMPOTENCIA_API]);
+    expect(valoresDoCheck('erp_cursor_recurso_valido', 'recurso')).toEqual([...nuvemIntegracao.RECURSOS_ERP_REST]);
+    expect(valoresDoCheck('webhook_recebido_status_valido', 'status')).toEqual([...nuvemIntegracao.ESTADOS_WEBHOOK_RECEBIDO]);
     expect(nuvemIntegracao.empresaModo.modo.enumValues).toEqual([...nuvemIntegracao.MODOS_INTEGRACAO_EMPRESA]);
     expect(nuvemIntegracao.idempotenciaApi.metodo.enumValues).toEqual([...nuvemIntegracao.METODOS_IDEMPOTENCIA_API]);
     expect(nuvemIntegracao.erpCursor.recurso.enumValues).toEqual([...nuvemIntegracao.RECURSOS_ERP_REST]);
@@ -160,7 +168,22 @@ describe.skipIf(semBanco())('0123 API REST do FDV e consumidor Macuxi ERP (banco
     });
   });
 
-  it('conexao_erp_rest: cadencia_delta_min >= 15 (RN-INT-32), gatilho zera cifras ao desativar/deletar (RN-INT-28) e macuxi_leitura bloqueado', async () => {
+  it('conexao_erp_rest: cadencia_delta_min >= 15 (RN-INT-32), cifra tudo-ou-nada, gatilho ao desativar/deletar (RN-INT-28), sem DELETE app e sem macuxi_leitura', async () => {
+    const CIFRAS_ZERADAS = {
+      chave_api_cifrada: null,
+      chave_api_iv: null,
+      chave_api_tag: null,
+      chave_versao: null,
+      webhook_segredo_cifrado: null,
+      webhook_segredo_iv: null,
+      webhook_segredo_tag: null,
+      webhook_segredo_anterior_cifrado: null,
+      webhook_segredo_anterior_iv: null,
+      webhook_segredo_anterior_tag: null,
+      webhook_segredo_anterior_expira_em: null,
+      webhook_chave_versao: null,
+    };
+
     await emTransacao(admin, null, async () => {
       const idA = (await app<{ id: string }>('select id from integracao.conexao_erp_rest limit 1')).rows[0]!.id;
 
@@ -171,6 +194,43 @@ describe.skipIf(semBanco())('0123 API REST do FDV e consumidor Macuxi ERP (banco
       // url http (não https) -> 23514
       const eHttp = await erroNoSavepoint(admin, "update integracao.conexao_erp_rest set url_base = 'http://erp.exemplo.com' where id = $1", [idA]);
       expect(eHttp?.code).toBe('23514');
+
+      // cifra parcial (tudo-ou-nada AES-GCM) -> 23514
+      const eChaveSemIvTag = await erroNoSavepoint(
+        admin,
+        'update integracao.conexao_erp_rest set chave_api_iv = null, chave_api_tag = null where id = $1',
+        [idA],
+      );
+      expect(eChaveSemIvTag?.code).toBe('23514');
+      const eChaveSemVersao = await erroNoSavepoint(
+        admin,
+        'update integracao.conexao_erp_rest set chave_versao = null where id = $1',
+        [idA],
+      );
+      expect(eChaveSemVersao?.code).toBe('23514');
+      const eWhSemIvTag = await erroNoSavepoint(
+        admin,
+        'update integracao.conexao_erp_rest set webhook_segredo_iv = null, webhook_segredo_tag = null where id = $1',
+        [idA],
+      );
+      expect(eWhSemIvTag?.code).toBe('23514');
+      const eWhSemVersao = await erroNoSavepoint(
+        admin,
+        'update integracao.conexao_erp_rest set webhook_chave_versao = null where id = $1',
+        [idA],
+      );
+      expect(eWhSemVersao?.code).toBe('23514');
+      const eWhAntSemExpira = await erroNoSavepoint(
+        admin,
+        `update integracao.conexao_erp_rest
+            set webhook_segredo_anterior_cifrado = $2,
+                webhook_segredo_anterior_iv = $3,
+                webhook_segredo_anterior_tag = $4,
+                webhook_segredo_anterior_expira_em = null
+          where id = $1`,
+        [idA, CIFRA, IV, TAG],
+      );
+      expect(eWhAntSemExpira?.code).toBe('23514');
 
       // grava segredo anterior de rotação, depois desativa (ativo = false) -> gatilho zera TODAS as cifras na mesma transação
       await app(
@@ -191,25 +251,40 @@ describe.skipIf(semBanco())('0123 API REST do FDV e consumidor Macuxi ERP (banco
            from integracao.conexao_erp_rest where id = $1`,
         [idA],
       );
-      expect(zerada.rows[0]).toEqual({
-        ativo: false,
-        chave_api_cifrada: null,
-        chave_api_iv: null,
-        chave_api_tag: null,
-        chave_versao: null,
-        webhook_segredo_cifrado: null,
-        webhook_segredo_iv: null,
-        webhook_segredo_tag: null,
-        webhook_segredo_anterior_cifrado: null,
-        webhook_segredo_anterior_iv: null,
-        webhook_segredo_anterior_tag: null,
-        webhook_segredo_anterior_expira_em: null,
-        webhook_chave_versao: null,
-      });
+      expect(zerada.rows[0]).toEqual({ ativo: false, ...CIFRAS_ZERADAS });
+
+      // macuxi_app não tem DELETE em conexao_erp_rest (42501)
+      const eDel = await erroDe(app('delete from integracao.conexao_erp_rest where id = $1', [idA]));
+      expect(eDel?.code).toBe('42501');
 
       // macuxi_leitura não tem acesso à conexao_erp_rest (42501)
       const eLeit = await erroDe(leitura('select id from integracao.conexao_erp_rest'));
       expect(eLeit?.code).toBe('42501');
+    });
+
+    // caminho deleted_at = now() mantendo ativo = true -> gatilho zera TODAS as cifras na mesma transação
+    await emTransacao(admin, null, async () => {
+      const idA = (await app<{ id: string }>('select id from integracao.conexao_erp_rest limit 1')).rows[0]!.id;
+      await app(
+        `update integracao.conexao_erp_rest
+            set webhook_segredo_anterior_cifrado = $2,
+                webhook_segredo_anterior_iv = $3,
+                webhook_segredo_anterior_tag = $4,
+                webhook_segredo_anterior_expira_em = now() + interval '24 hours'
+          where id = $1`,
+        [idA, CIFRA, IV, TAG],
+      );
+      await app('update integracao.conexao_erp_rest set deleted_at = now() where id = $1', [idA]);
+      const apagada = await app<Record<string, unknown>>(
+        `select ativo, deleted_at is not null as deletada,
+                chave_api_cifrada, chave_api_iv, chave_api_tag, chave_versao,
+                webhook_segredo_cifrado, webhook_segredo_iv, webhook_segredo_tag,
+                webhook_segredo_anterior_cifrado, webhook_segredo_anterior_iv, webhook_segredo_anterior_tag,
+                webhook_segredo_anterior_expira_em, webhook_chave_versao
+           from integracao.conexao_erp_rest where id = $1`,
+        [idA],
+      );
+      expect(apagada.rows[0]).toEqual({ ativo: true, deletada: true, ...CIFRAS_ZERADAS });
     });
   });
 
