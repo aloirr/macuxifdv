@@ -1,6 +1,53 @@
 {
   "versoes": [
     {
+      "versao": "1.0.49",
+      "data": "2026-12-04",
+      "apps": ["campo", "gestao"],
+      "destaque": {
+        "titulo": "Aplicativos sempre atualizados",
+        "texto": "Os aplicativos Android passam a acompanhar automaticamente cada nova versão do sistema."
+      },
+      "novidades": [
+        "Publicação automática dos aplicativos Android a cada nova atualização do sistema.",
+        "Atalho \"Baixar app oficial\" no rodapé do sistema web para acessar e baixar os aplicativos."
+      ]
+    },
+    {
+      "versao": "1.0.48",
+      "data": "2026-12-03",
+      "apps": ["campo", "gestao"],
+      "destaque": {
+        "titulo": "Perfil reorganizado e listas em ordem",
+        "texto": "Tela de Perfil mais limpa no Campo e listas do aplicativo organizadas em ordem alfabética."
+      },
+      "novidades": [
+        "Perfil do Macuxi Campo reorganizado com os botões principais reunidos no rodapé.",
+        "Aviso de atualização mostra a versão instalada e a versão disponível.",
+        "Listas de clientes, filiais, produtos e equipe organizadas em ordem alfabética."
+      ],
+      "correcoes": [
+        "Rodapé das telas ajustado para não ficar sobre os botões do aparelho.",
+        "Sincronização mais estável em conexões lentas, sem interromper respostas demoradas."
+      ]
+    },
+    {
+      "versao": "1.0.46",
+      "data": "2026-12-01",
+      "apps": ["campo", "gestao"],
+      "destaque": {
+        "titulo": "Galeria de fotos no catálogo",
+        "texto": "Veja todas as fotos do produto em tela cheia direto no aplicativo."
+      },
+      "novidades": [
+        "Catálogo de produtos com galeria e visor de fotos em tela cheia.",
+        "Aviso claro antes de pedir permissão de localização em segundo plano."
+      ],
+      "correcoes": [
+        "Ajuste na troca de superior em carteiras acompanhadas por supervisores."
+      ]
+    },
+    {
       "versao": "1.0.44",
       "data": "2026-11-30",
       "apps": ["campo", "gestao"],
