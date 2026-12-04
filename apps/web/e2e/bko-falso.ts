@@ -35,3 +35,22 @@ export async function comSessao(ctx: BrowserContext, token = 'acesso-e2e') {
     sessionStorage.setItem('macuxi.web.token.usuario', texto);
   }, { u: USUARIO, t: token });
 }
+
+/** Resposta vazia válida no contrato `MonitorResumo` para mocks de `GET /integracao/monitor` nos e2e do BKO. */
+export function monitorVazioBko() {
+  return {
+    gerado_em: new Date().toISOString(),
+    lotes_recentes: [],
+    conectores: [],
+    resumo_pedidos: {
+      na_fila: 0,
+      entregue_ao_conector: 0,
+      rejeitado_pelo_erp: 0,
+      presos_sem_retorno: 0,
+      retidos_sem_mapeamento: 0,
+      parados_desde: null,
+    },
+    ultima_carga_por_entidade: [],
+  };
+}
+

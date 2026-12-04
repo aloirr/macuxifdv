@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { json, tokenFalsoBko } from './bko-falso';
+import { json, monitorVazioBko, tokenFalsoBko } from './bko-falso';
 import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal, pastaDosPrints } from './enderecos';
 
@@ -285,6 +285,7 @@ async function mockBkoIntegracao(page: Page) {
       });
     }
     if (caminho === '/integracao/conectores' && metodo === 'GET') return json(route, 200, { itens: lista.map(resumo) });
+    if (caminho === '/integracao/monitor' && metodo === 'GET') return json(route, 200, monitorVazioBko());
     if (caminho === '/integracao/conectores' && metodo === 'POST') {
       const body = req.postDataJSON() as { conector_id: string; nome: string; tipo?: 'conector' | 'nuvem'; recebe_pedidos?: boolean; entidades?: string[] };
       const agora = new Date().toISOString();

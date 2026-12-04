@@ -10,7 +10,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { json, TENANT, tokenFalsoBko } from './bko-falso';
+import { json, monitorVazioBko, TENANT, tokenFalsoBko } from './bko-falso';
 import { simularEntrada } from './entrada-falsa';
 import { urlDoPortal } from './enderecos';
 
@@ -57,6 +57,7 @@ async function simularBkoEmpresa(page: Page) {
       });
     }
     if (caminho === '/integracao/conectores') return json(route, 200, { itens: [] });
+    if (caminho === '/integracao/monitor') return json(route, 200, monitorVazioBko());
     return json(route, 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' });
   });
 }
