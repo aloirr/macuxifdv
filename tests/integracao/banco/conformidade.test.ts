@@ -76,6 +76,9 @@ const DEFINER_REVISADAS: Record<string, string> = {
   'plataforma.gravar_dados_da_empresa_atual(p jsonb)':
     'BKO Empresa: só o tenant do contexto (sem contexto 42501); 11 chaves exatas (22023), btrim e vazio = null, CHECKs 23514; ' +
     'CNPJ, logo e nome fantasia nunca gravados; nada mudou = não grava; devolve campos_alterados (só nomes) para a auditoria da API',
+  // T-0227 (0124, ADR 0089 §3.3, RN-INT-30): receptor de webhooks do Macuxi ERP; leitura sem tenant por tenant_codigo
+  'integracao.autenticar_webhook_erp(p_tenant_codigo text)':
+    'Receptor de webhooks do Macuxi ERP (0124, ADR 0089 §3.3, RN-INT-30): leitura sem tenant por tenant_codigo (case-insensitive, btrim); exige tenant ativo, modo em_virada_validacao ou consumidor_erp_rest e conexao_erp_rest ativa com webhook_ativo e segredo cifrado; no máximo 1 linha, só campos de validação HMAC/AAD (nunca chave_api_*)',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do
