@@ -3,22 +3,19 @@
  * 1. Valida cabeçalhos `X-Macuxi-Webhook-Id`, `X-Macuxi-Webhook-Event`, `X-Macuxi-Webhook-Timestamp` e
  *    `X-Macuxi-Webhook-Signature` (`t=<ts>,v1=<hex>`);
  * 2. Localiza a configuração ativa por `integracao.autenticar_webhook_erp(tenant_codigo)` (`0124`, `SECURITY DEFINER`);
- *    se ausente/inativo, responde `404` neutro; se pausado, `403` neutro (sem vazar detalhes internos);
+ *    se ausente/inativo, responde `404` neutro;
  * 3. Decifra `webhook_segredo_cifrado` (e `webhook_segredo_anterior_cifrado` na janela de 24 h) usando HKDF
  *    `erp_rest.webhook_segredo@v1` + AAD `montarAadConexaoErp(tenant_id, conexao_id)`;
  * 4. Verifica janela anti-replay ±5 min e HMAC-SHA256 em tempo constante (`verificarAssinaturaWebhookErp`);
- * 5. Grava de forma idempotente em `integracao.webhook_recebido` (`ON CONFLICT (tenant_id, webhook_id) DO NOTHING`),
- *    respondendo `202 Accepted` sem duplicar efeito em reenvios.
+ *    só após assinatura válida informa `403 WEBHOOK_PAUSADO` caso a conexão esteja pausada (evita enumeração);
+ * 5. Valida o corpo JSON com `WebhookErpEnvelope` e grava de forma idempotente em `integracao.webhook_recebido`
+ *    (`ON CONFLICT (tenant_id, webhook_id) DO NOTHING`), respondendo `202 Accepted` sem duplicar efeito em reenvios.
  */
-import type { ClienteBanco, LogRota } from '@macuxi/platform-sdk';
+import { HKDF_ERP_REST_WEBHOOK_SEGREDO, type ClienteBanco, type LogRota } from '@macuxi/platform-sdk';
 import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
-import { CAMINHO_BASE_WEBHOOK_ERP, type WebhookErpAceitoResposta } from '../contracts';
+import { CAMINHO_BASE_WEBHOOK_ERP, WebhookErpEnvelope, type WebhookErpAceitoResposta } from '../contracts';
 import { extrairCabecalhosWebhookErp, validarRequisicaoWebhookErp } from '../domain';
-import {
-  carregarChavesConexaoErp,
-  decifrarSegredoConexaoErp,
-  HKDF_ERP_REST_WEBHOOK_SEGREDO,
-} from './cifra-conexao-erp';
+import { carregarChavesConexaoErp, decifrarSegredoConexaoErp } from './cifra-conexao-erp';
 
 /** Caminho Fastify canônico do receptor de webhooks do Macuxi ERP. */
 export const CAMINHO_WEBHOOK_ERP = `${CAMINHO_BASE_WEBHOOK_ERP}/:tenant_codigo` as const;
@@ -103,12 +100,6 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
           corpo: { codigo: 'NAO_ENCONTRADO', mensagem: 'Endpoint de webhook indisponível.' },
         };
       }
-      if (auth.pausado_em !== null) {
-        return {
-          status: 403,
-          corpo: { codigo: 'WEBHOOK_PAUSADO', mensagem: 'Recepção de webhook pausada para esta empresa.' },
-        };
-      }
 
       // 3) Decifra segredo atual (e anterior, se houver) usando HKDF `erp_rest.webhook_segredo@v1` + AAD
       const chaves = opcoes.chaves ?? carregarChavesConexaoErp(opcoes.envSegredos ? opcoes.envSegredos() : process.env);
@@ -178,7 +169,15 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
         };
       }
 
-      // 5) Parse JSON do corpo (após autenticar assinatura)
+      // Só informa estado pausado a emissor autenticado por HMAC válido (evita enumeração de estado)
+      if (auth.pausado_em !== null) {
+        return {
+          status: 403,
+          corpo: { codigo: 'WEBHOOK_PAUSADO', mensagem: 'Recepção de webhook pausada para esta empresa.' },
+        };
+      }
+
+      // 5) Parse e validação do envelope JSON do corpo (após autenticar assinatura)
       let payloadJson: unknown;
       try {
         payloadJson = JSON.parse(entrada.corpoBrutoUtf8) as unknown;
@@ -188,10 +187,11 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
           corpo: { codigo: 'VALIDACAO', mensagem: 'Corpo JSON do webhook inválido.' },
         };
       }
-      if (!payloadJson || typeof payloadJson !== 'object' || Array.isArray(payloadJson)) {
+      const envelope = WebhookErpEnvelope.passthrough().safeParse(payloadJson);
+      if (!envelope.success) {
         return {
           status: 400,
-          corpo: { codigo: 'VALIDACAO', mensagem: 'Corpo do webhook deve ser um objeto JSON.' },
+          corpo: { codigo: 'VALIDACAO', mensagem: 'Corpo JSON do webhook fora do contrato esperado.' },
         };
       }
 
@@ -209,7 +209,7 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
             validacao.webhookId,
             validacao.eventoNome,
             validacao.timestampS,
-            JSON.stringify(payloadJson),
+            JSON.stringify(envelope.data),
             agora.toISOString(),
           ],
         );

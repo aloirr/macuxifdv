@@ -10,15 +10,8 @@
  * - Nenhuma função ou erro expõe a chave-mestra, subchave, texto claro ou bytes cifrados.
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
-import {
-  HKDF_ERP_REST_CHAVE_API,
-  HKDF_ERP_REST_WEBHOOK_SEGREDO,
-  montarAadConexaoErp,
-  type FinalidadeHkdfErpRest,
-} from '@macuxi/platform-sdk';
+import { montarAadConexaoErp, type FinalidadeHkdfErpRest } from '@macuxi/platform-sdk';
 import { carregarChavesSegredos, ErroCofre, type ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
-
-export { HKDF_ERP_REST_CHAVE_API, HKDF_ERP_REST_WEBHOOK_SEGREDO, type FinalidadeHkdfErpRest };
 
 const ALGORITMO = 'aes-256-gcm';
 const TAM_SUBCHAVE = 32;
@@ -77,17 +70,21 @@ export function cifrarSegredoConexaoErp(
     throw new ErroCofre('COFRE_VERSAO_AUSENTE', `Chave-mestra v${chaves.atual} indisponível no cofre.`);
   }
   const subchave = derivarSubchaveHkdf(mestra, entrada.finalidade);
-  const aad = Buffer.from(montarAadConexaoErp(entrada.tenantId, entrada.conexaoId), 'utf8');
-  const iv = randomBytes(TAM_IV);
-  const cipher = createCipheriv(ALGORITMO, subchave, iv, { authTagLength: TAM_TAG });
-  cipher.setAAD(aad);
-  const cifrado = Buffer.concat([cipher.update(segredo, 'utf8'), cipher.final()]);
-  return {
-    cifrado,
-    iv,
-    tag: cipher.getAuthTag(),
-    versao: chaves.atual,
-  };
+  try {
+    const aad = Buffer.from(montarAadConexaoErp(entrada.tenantId, entrada.conexaoId), 'utf8');
+    const iv = randomBytes(TAM_IV);
+    const cipher = createCipheriv(ALGORITMO, subchave, iv, { authTagLength: TAM_TAG });
+    cipher.setAAD(aad);
+    const cifrado = Buffer.concat([cipher.update(segredo, 'utf8'), cipher.final()]);
+    return {
+      cifrado,
+      iv,
+      tag: cipher.getAuthTag(),
+      versao: chaves.atual,
+    };
+  } finally {
+    subchave.fill(0);
+  }
 }
 
 /**
@@ -112,8 +109,8 @@ export function decifrarSegredoConexaoErp(
   const tag = Buffer.from(entrada.tag);
   const cifrado = Buffer.from(entrada.cifrado);
   if (iv.length !== TAM_IV || tag.length !== TAM_TAG || cifrado.length === 0) return null;
+  const subchave = derivarSubchaveHkdf(mestra, entrada.finalidade);
   try {
-    const subchave = derivarSubchaveHkdf(mestra, entrada.finalidade);
     const aad = Buffer.from(montarAadConexaoErp(entrada.tenantId, entrada.conexaoId), 'utf8');
     const decipher = createDecipheriv(ALGORITMO, subchave, iv, { authTagLength: TAM_TAG });
     decipher.setAAD(aad);
@@ -121,5 +118,7 @@ export function decifrarSegredoConexaoErp(
     return Buffer.concat([decipher.update(cifrado), decipher.final()]).toString('utf8');
   } catch {
     return null;
+  } finally {
+    subchave.fill(0);
   }
 }

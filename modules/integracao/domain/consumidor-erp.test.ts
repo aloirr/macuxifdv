@@ -19,20 +19,13 @@ import {
   traduzirRegistroErpRestParaHub,
   traduzirRetornoPedidoRestParaHub,
   traduzirRetornoPreCadastroRestParaHub,
-  validarRotuloConexaoErp,
 } from './consumidor-erp';
 
 const AGORA_ISO = '2026-12-04T15:00:00.000Z';
 const PEDIDO_UUID = '11111111-1111-4111-8111-111111111111';
 const CLIENTE_UUID = '22222222-2222-4222-8222-222222222222';
 
-describe('RN-INT-27 / RN-INT-28: validação de rótulo e normalização de URL base da conexão ERP', () => {
-  it('RN-INT-27: valida nome da integração entre 1 e 80 chars sem campo Sentido', () => {
-    expect(validarRotuloConexaoErp('  Macuxi ERP Matriz  ')).toEqual({ ok: true, valor: 'Macuxi ERP Matriz' });
-    expect(validarRotuloConexaoErp('   ').ok).toBe(false);
-    expect(validarRotuloConexaoErp('x'.repeat(81)).ok).toBe(false);
-  });
-
+describe('RN-INT-28: normalização de URL base da conexão ERP', () => {
   it('RN-INT-28: normaliza URL base HTTPS removendo barras finais redundantes', () => {
     expect(normalizarUrlBaseErp('https://erp.macuxifdv.com.br///')).toBe('https://erp.macuxifdv.com.br');
     expect(normalizarUrlBaseErp('  https://erp.macuxifdv.com.br/api/  ')).toBe('https://erp.macuxifdv.com.br/api');
@@ -121,6 +114,21 @@ describe('RN-INT-29: tradutor canônico ERP REST (ADR 0027) -> pipeline único d
       AGORA_ISO,
     );
     expect(homolIgnorada).toEqual([]);
+
+    const homolAcentuadaIgnorada = traduzirRegistroErpRestParaHub(
+      'notas-fiscais',
+      {
+        id: 'nf-homol-acento',
+        cliente_external_id: 'CLI-1',
+        numero: '102',
+        serie: '1',
+        ambiente: 'Homologação',
+        emitida_em: AGORA_ISO,
+        total_cents: 5000,
+      },
+      AGORA_ISO,
+    );
+    expect(homolAcentuadaIgnorada).toEqual([]);
 
     const homolReal = traduzirRegistroErpRestParaHub(
       'notas-fiscais',
@@ -287,6 +295,68 @@ describe('RN-INT-31: envio ativo FDV -> Macuxi ERP e tradução de retornos', ()
 
     expect(traduzirRetornoPreCadastroRestParaHub(CLIENTE_UUID, { status: 'pendente' }, AGORA_ISO)).toBeNull();
   });
+
+  it('RN-INT-31: retorna null via safeParse quando retorno de pedido ou pré-cadastro viola contrato Zod', () => {
+    // faturado_total sem nota viola superRefine de RetornoErp
+    expect(
+      traduzirRetornoPedidoRestParaHub(PEDIDO_UUID, { status: 'faturado', numero_erp: 'PED-901' }, AGORA_ISO),
+    ).toBeNull();
+
+    // itens_faturados malformado (sem produto_external_id / quantidade negativa) viola ItemFaturado
+    expect(
+      traduzirRetornoPedidoRestParaHub(
+        PEDIDO_UUID,
+        {
+          status: 'faturado_parcial',
+          numero_erp: 'PED-902',
+          nota: { numero: '552', serie: '1', emitida_em: AGORA_ISO, total_cents: 5000 },
+          itens_faturados: [{ sequencia: 1, quantidade: -2 }],
+        },
+        AGORA_ISO,
+      ),
+    ).toBeNull();
+
+    // itens_faturados em status `integrado` viola superRefine de RetornoErp
+    expect(
+      traduzirRetornoPedidoRestParaHub(
+        PEDIDO_UUID,
+        {
+          status: 'integrado',
+          numero_erp: 'PED-903',
+          itens_faturados: [{ sequencia: 1, produto_external_id: 'SKU-1', quantidade: 1, valor_cents: 1000 }],
+        },
+        AGORA_ISO,
+      ),
+    ).toBeNull();
+
+    // pedido_uuid que não é UUID ou chave_acesso malformada -> null
+    expect(
+      traduzirRetornoPedidoRestParaHub('nao-eh-uuid', { status: 'integrado', numero_erp: 'PED-904' }, AGORA_ISO),
+    ).toBeNull();
+    expect(
+      traduzirRetornoPedidoRestParaHub(
+        PEDIDO_UUID,
+        {
+          status: 'faturado_total',
+          numero_erp: 'PED-905',
+          nota: { numero: '553', emitida_em: AGORA_ISO, total_cents: 1000, chave_acesso: '12345' },
+        },
+        AGORA_ISO,
+      ),
+    ).toBeNull();
+
+    // RetornoCliente com cliente_uuid inválido ou erros[] malformados -> null
+    expect(
+      traduzirRetornoPreCadastroRestParaHub('nao-eh-uuid', { status: 'vinculado', cliente_external_id: 'CLI-1' }, AGORA_ISO),
+    ).toBeNull();
+    expect(
+      traduzirRetornoPreCadastroRestParaHub(
+        CLIENTE_UUID,
+        { status: 'rejeitado', motivo: 'Dados inválidos', erros: [{ campo: '', mensagem: '' }] },
+        AGORA_ISO,
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('RN-INT-32: cadência delta >= 15 min, elegibilidade, backoff com jitter, erros HTTP e watermark', () => {
@@ -298,7 +368,7 @@ describe('RN-INT-32: cadência delta >= 15 min, elegibilidade, backoff com jitte
     expect(cadenciaEfetivaRecursoErp('produtos', 90)).toBe(90);
   });
 
-  it('RN-INT-32: respeita janela de cadência e backoff, mas libera com forcar=true (webhook)', () => {
+  it('RN-INT-32: respeita janela de cadência e backoff, libera continuação de cursor_opaco pendente e libera com forcar=true', () => {
     const recente = avaliarElegibilidadeDeltaErp({
       recurso: 'precos',
       cadenciaConfigMin: 15,
@@ -309,6 +379,36 @@ describe('RN-INT-32: cadência delta >= 15 min, elegibilidade, backoff com jitte
       executar: false,
       motivo: 'aguardando_cadencia',
       aguardarAte: '2026-12-04T15:05:00.000Z',
+    });
+
+    // Paginação parcial (`cursor_opaco` pendente) libera continuação imediata mesmo com `ultimo_sucesso_em` recente
+    const continuacao = avaliarElegibilidadeDeltaErp({
+      recurso: 'produtos',
+      cadenciaConfigMin: 60,
+      cursor: {
+        cursor_opaco: 'eyJ1IjoiMjAyNi0xMi0wNFQxNDo1NTowMC4wMDBaIiwiaSI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSJ9',
+        ultimo_sucesso_em: '2026-12-04T14:59:00.000Z',
+        proxima_tentativa_em: null,
+      },
+      agoraIso: AGORA_ISO,
+    });
+    expect(continuacao).toEqual({ executar: true, motivo: 'continuacao_paginacao' });
+
+    // Mesmo com `cursor_opaco` pendente, respeita backoff (`proxima_tentativa_em` no futuro)
+    const continuacaoEmBackoff = avaliarElegibilidadeDeltaErp({
+      recurso: 'produtos',
+      cadenciaConfigMin: 60,
+      cursor: {
+        cursor_opaco: 'cursor-pendente',
+        ultimo_sucesso_em: null,
+        proxima_tentativa_em: '2026-12-04T15:03:00.000Z',
+      },
+      agoraIso: AGORA_ISO,
+    });
+    expect(continuacaoEmBackoff).toEqual({
+      executar: false,
+      motivo: 'em_backoff',
+      aguardarAte: '2026-12-04T15:03:00.000Z',
     });
 
     const vencida = avaliarElegibilidadeDeltaErp({

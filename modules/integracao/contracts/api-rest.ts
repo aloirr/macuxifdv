@@ -141,6 +141,14 @@ export const ConexaoErpRestEntrada = z.object({
     .default(CADENCIA_DELTA_MIN_MINUTOS),
   webhook_ativo: z.boolean().default(false),
   ativo: z.boolean().default(true),
+}).superRefine((v, ctx) => {
+  if (v.webhook_segredo === null && v.webhook_ativo) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['webhook_segredo'],
+      message: 'Não é possível remover o segredo do webhook mantendo webhook_ativo = true. Desative o webhook ou informe um novo segredo.',
+    });
+  }
 });
 export type ConexaoErpRestEntrada = z.infer<typeof ConexaoErpRestEntrada>;
 

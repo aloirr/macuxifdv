@@ -17,6 +17,8 @@ import {
   ErroHttpModulo,
   ErroNaoEncontrado,
   ErroRegraNegocio,
+  HKDF_ERP_REST_CHAVE_API,
+  HKDF_ERP_REST_WEBHOOK_SEGREDO,
   TAMANHO_PREFIXO_SEGREDO,
   type ClienteBanco,
   type ContextoRota,
@@ -42,8 +44,6 @@ import {
   cifrarSegredoConexaoErp,
   decifrarSegredoConexaoErp,
   gerarSegredoWebhookErp,
-  HKDF_ERP_REST_CHAVE_API,
-  HKDF_ERP_REST_WEBHOOK_SEGREDO,
 } from './cifra-conexao-erp';
 import { chamarApiErp, criarPortaHttpErpPadrao, type PortaHttpErp } from './cliente-http-erp';
 
@@ -160,7 +160,8 @@ function prefixoDe(segredo: string): string {
 
 /** Cria as 5 rotas BKO de gestão da conexão com o Macuxi ERP (`/v1/integracao/conexao-erp*`). */
 export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[] {
-  const obterPorta = (): PortaHttpErp => opcoes.portaHttp ?? criarPortaHttpErpPadrao();
+  let portaPadrao: PortaHttpErp | null = null;
+  const obterPorta = (): PortaHttpErp => opcoes.portaHttp ?? (portaPadrao ??= criarPortaHttpErpPadrao());
 
   // 1) GET /v1/integracao/conexao-erp
   const rotaLer: RotaModulo = {
@@ -195,6 +196,13 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
       const agoraIso = ctx.agora().toISOString();
       const entrada = ctx.corpo;
       const urlBase = normalizarUrlBaseErp(entrada.url_base);
+
+      if (entrada.webhook_segredo === null && entrada.webhook_ativo) {
+        throw new ErroRegraNegocio(
+          'RN-INT-30',
+          'Não é possível remover o segredo do webhook mantendo webhook_ativo = true. Desative o webhook ou informe um novo segredo.',
+        );
+      }
 
       return ctx.comTenant(async (db, tx) => {
         await travarConexaoEmpresa(db, tenantId);

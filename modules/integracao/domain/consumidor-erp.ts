@@ -14,43 +14,30 @@ import {
   BACKOFF_CONSUMIDOR_ERP_MINUTOS,
   CADENCIA_DELTA_MIN_MINUTOS,
   CADENCIA_DELTA_PADRAO_MINUTOS,
-  ORDEM_DELTA_RECURSOS_ERP,
   type RecursoAlinhadoErp,
 } from '@macuxi/platform-sdk';
 import {
+  RetornoCliente,
+  RetornoErp,
   VERSAO_CONTRATO,
   type ClienteParaErp,
   type Entidade,
   type PedidoParaErp,
-  type RetornoCliente,
-  type RetornoErp,
 } from '../contracts';
-
-export { ORDEM_DELTA_RECURSOS_ERP };
+import { textoLimpo } from './texto-erp';
 
 /** Recursos de leitura delta ERP → FDV (os 12 recursos de carga da ADR 0027; pedidos e pré-cadastros têm fila própria). */
 export type RecursoDeltaCargaErp = Exclude<RecursoAlinhadoErp, 'pedidos' | 'pre-cadastros'>;
 
 /** Sobreposição de segurança do watermark quando derivado de `updated_at` (2 segundos — RN-INT-32). */
-export const SOBREPOSICAO_WATERMARK_ERP_MS = 2_000;
+const SOBREPOSICAO_WATERMARK_ERP_MS = 2_000;
 
 /** Teto do `Retry-After` respeitado no consumidor (1 hora — alinhado à ADR 0027 §7.3). */
-export const RETRY_AFTER_MAX_SEGUNDOS = 3_600;
+const RETRY_AFTER_MAX_SEGUNDOS = 3_600;
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 1. Paridade e cadência delta / elegibilidade / backoff / watermark (RN-INT-27, RN-INT-28, RN-INT-32)
+// 1. Paridade e cadência delta / elegibilidade / backoff / watermark (RN-INT-28, RN-INT-32)
 // ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Valida que o identificador/nome de integração cumpre a RN-INT-27 (sem campo "Sentido", 1..80 chars).
- */
-export function validarRotuloConexaoErp(nome: string): { ok: true; valor: string } | { ok: false; mensagem: string } {
-  const limpo = nome.trim();
-  if (limpo.length < 1 || limpo.length > 80) {
-    return { ok: false, mensagem: 'O nome da integração deve ter entre 1 e 80 caracteres (RN-INT-27).' };
-  }
-  return { ok: true, valor: limpo };
-}
 
 /**
  * Normaliza a URL base HTTPS do Macuxi ERP removendo barras finais redundantes (`RN-INT-28`).
@@ -74,16 +61,19 @@ export function cadenciaEfetivaRecursoErp(recurso: RecursoAlinhadoErp, cadenciaC
 }
 
 export interface EstadoCursorElegibilidade {
+  readonly cursor_opaco?: string | null;
   readonly ultimo_sucesso_em: string | null;
   readonly proxima_tentativa_em: string | null;
 }
 
 export type DecisaoElegibilidadeDelta =
-  | { readonly executar: true; readonly motivo: 'forcar' | 'primeira_execucao' | 'cadencia_vencida' }
+  | { readonly executar: true; readonly motivo: 'forcar' | 'primeira_execucao' | 'continuacao_paginacao' | 'cadencia_vencida' }
   | { readonly executar: false; readonly motivo: 'em_backoff' | 'aguardando_cadencia'; readonly aguardarAte: string };
 
 /**
  * Decide se um recurso pode executar um novo ciclo delta agora, respeitando backoff e cadência >= 15 min (`RN-INT-32`).
+ * Quando há `cursor_opaco` pendente de paginação parcial (`tem_mais === true`), libera continuação imediata
+ * desde que o recurso não esteja em backoff (`proxima_tentativa_em`).
  */
 export function avaliarElegibilidadeDeltaErp(entrada: {
   recurso: RecursoAlinhadoErp;
@@ -102,6 +92,9 @@ export function avaliarElegibilidadeDeltaErp(entrada: {
       return { executar: false, motivo: 'em_backoff', aguardarAte: new Date(proxMs).toISOString() };
     }
   }
+  if (textoLimpo(entrada.cursor?.cursor_opaco) !== null) {
+    return { executar: true, motivo: 'continuacao_paginacao' };
+  }
   if (!entrada.cursor?.ultimo_sucesso_em) {
     return { executar: true, motivo: 'primeira_execucao' };
   }
@@ -118,10 +111,9 @@ export function avaliarElegibilidadeDeltaErp(entrada: {
 }
 
 /** Interpreta o cabeçalho `Retry-After` (segundos inteiros ou data HTTP), limitado a `RETRY_AFTER_MAX_SEGUNDOS`. */
-export function analisarRetryAfterSegundos(valor: string | string[] | undefined, agoraMs: number): number | null {
+function analisarRetryAfterSegundos(valor: string | string[] | undefined, agoraMs: number): number | null {
   const bruto = Array.isArray(valor) ? valor[0] : valor;
-  if (typeof bruto !== 'string') return null;
-  const limpo = bruto.trim();
+  const limpo = textoLimpo(bruto);
   if (!limpo) return null;
   if (/^\d+$/.test(limpo)) {
     const s = Number(limpo);
@@ -275,12 +267,6 @@ export interface RegistroTraduzidoHub {
   readonly registro: Record<string, unknown>;
 }
 
-function strOuNull(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  const t = v.trim();
-  return t.length > 0 ? t : null;
-}
-
 function numOuNull(v: unknown): number | null {
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
@@ -288,7 +274,7 @@ function numOuNull(v: unknown): number | null {
 }
 
 function isoOuPadrao(v: unknown, padrao: string): string {
-  const s = strOuNull(v);
+  const s = textoLimpo(v);
   if (s && Number.isFinite(Date.parse(s))) {
     return new Date(Date.parse(s)).toISOString();
   }
@@ -332,7 +318,7 @@ export function traduzirRegistroErpRestParaHub(
   item: Readonly<Record<string, unknown>>,
   agoraIso: string,
 ): RegistroTraduzidoHub[] {
-  const externalId = strOuNull(item.external_id) ?? strOuNull(item.id);
+  const externalId = textoLimpo(item.external_id) ?? textoLimpo(item.id);
   if (!externalId) return [];
 
   const excluido = item.deleted_at !== undefined && item.deleted_at !== null;
@@ -455,8 +441,8 @@ export function traduzirRegistroErpRestParaHub(
         for (const uBruta of item.unidades) {
           if (!uBruta || typeof uBruta !== 'object' || Array.isArray(uBruta)) continue;
           const u = uBruta as Record<string, unknown>;
-          const uUnidade = strOuNull(u.unidade);
-          const uExtId = strOuNull(u.external_id) ?? strOuNull(u.id) ?? (uUnidade ? `${externalId}:${uUnidade.toUpperCase()}` : null);
+          const uUnidade = textoLimpo(u.unidade);
+          const uExtId = textoLimpo(u.external_id) ?? textoLimpo(u.id) ?? (uUnidade ? `${externalId}:${uUnidade.toUpperCase()}` : null);
           if (!uExtId || !uUnidade) continue;
           const uExcluida = u.deleted_at !== undefined && u.deleted_at !== null;
           saida.push({
@@ -564,7 +550,7 @@ export function traduzirRegistroErpRestParaHub(
       ];
 
     case 'titulos': {
-      const situacaoBruta = strOuNull(item.situacao ?? item.status)?.toLowerCase() ?? 'aberto';
+      const situacaoBruta = textoLimpo(item.situacao ?? item.status)?.toLowerCase() ?? 'aberto';
       const situacao =
         situacaoBruta === 'baixado' || situacaoBruta === 'pago' || situacaoBruta === 'liquidado'
           ? 'baixado'
@@ -595,11 +581,14 @@ export function traduzirRegistroErpRestParaHub(
 
     case 'notas-fiscais': {
       // ADR 0089 §3.2 / RN-INF-19: ignora notas de homologação sem `conta_como_real === true`
-      const ambiente = strOuNull(item.ambiente)?.toLowerCase();
+      const ambiente = textoLimpo(item.ambiente)
+        ?.normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
       if (ambiente === 'homologacao' && item.conta_como_real !== true) {
         return [];
       }
-      const statusNota = strOuNull(item.status)?.toLowerCase();
+      const statusNota = textoLimpo(item.status)?.toLowerCase();
       const cancelada = item.cancelada === true || statusNota === 'cancelada';
       return [
         {
@@ -739,7 +728,7 @@ export function traduzirRetornoPedidoRestParaHub(
   respostaErp: Readonly<Record<string, unknown>>,
   agoraIso: string,
 ): RetornoErp | null {
-  const statusBruto = strOuNull(respostaErp.status)?.toLowerCase();
+  const statusBruto = textoLimpo(respostaErp.status)?.toLowerCase();
   if (!statusBruto) return null;
 
   let status: RetornoErp['status'] | null = null;
@@ -759,40 +748,32 @@ export function traduzirRetornoPedidoRestParaHub(
 
   if (!status) return null;
 
-  const numeroErp = strOuNull(respostaErp.numero_erp ?? respostaErp.numero);
-  const motivo = strOuNull(respostaErp.motivo ?? respostaErp.motivo_codigo);
+  const numeroErp = textoLimpo(respostaErp.numero_erp ?? respostaErp.numero);
+  const motivoInformado = textoLimpo(respostaErp.motivo ?? respostaErp.motivo_codigo);
+  const motivo =
+    (status === 'rejeitado_erp' || status === 'cancelamento_recusado') && !motivoInformado
+      ? 'Recusado pelo Macuxi ERP.'
+      : motivoInformado;
   const ocorridoEm = isoOuPadrao(respostaErp.ocorrido_em ?? respostaErp.updated_at, agoraIso);
 
   const notaBruta = respostaErp.nota && typeof respostaErp.nota === 'object' && !Array.isArray(respostaErp.nota)
     ? (respostaErp.nota as Record<string, unknown>)
     : null;
-  const nota = notaBruta && strOuNull(notaBruta.numero)
+  const notaNumero = notaBruta ? textoLimpo(notaBruta.numero) : null;
+  const notaChave = notaBruta ? textoLimpo(notaBruta.chave_acesso ?? notaBruta.chave) : null;
+  const nota = notaBruta && notaNumero
     ? {
-        numero: strOuNull(notaBruta.numero)!,
-        serie: strOuNull(notaBruta.serie),
+        numero: notaNumero,
+        serie: textoLimpo(notaBruta.serie),
         emitida_em: isoOuPadrao(notaBruta.emitida_em, ocorridoEm),
         total_cents: numOuNull(notaBruta.total_cents) ?? 0,
-        ...(strOuNull(notaBruta.chave_acesso ?? notaBruta.chave) ? { chave_acesso: strOuNull(notaBruta.chave_acesso ?? notaBruta.chave) } : {}),
+        ...(notaChave ? { chave_acesso: notaChave } : {}),
       }
     : undefined;
 
   const itensFaturados = Array.isArray(respostaErp.itens_faturados) ? respostaErp.itens_faturados : undefined;
 
-  if ((status === 'integrado' || status === 'faturado_parcial' || status === 'faturado_total') && !numeroErp) {
-    return null;
-  }
-  if ((status === 'rejeitado_erp' || status === 'cancelamento_recusado') && !motivo) {
-    return {
-      versao_contrato: VERSAO_CONTRATO,
-      pedido_uuid: pedidoUuid,
-      status,
-      ...(numeroErp ? { numero_erp: numeroErp } : {}),
-      motivo: 'Recusado pelo Macuxi ERP.',
-      ocorrido_em: ocorridoEm,
-    } as RetornoErp;
-  }
-
-  return removerIndefinidos({
+  const candidato = removerIndefinidos({
     versao_contrato: VERSAO_CONTRATO,
     pedido_uuid: pedidoUuid,
     status,
@@ -801,20 +782,23 @@ export function traduzirRetornoPedidoRestParaHub(
     nota,
     itens_faturados: itensFaturados,
     ocorrido_em: ocorridoEm,
-  }) as RetornoErp;
+  });
+
+  const validado = RetornoErp.safeParse(candidato);
+  return validado.success ? validado.data : null;
 }
 
 /**
  * Traduz a resposta de `GET /v1/pre-cadastros/ext:<uuid>` do Macuxi ERP para `RetornoCliente`
  * do pipeline interno (`aplicarRetornoCliente`, `RN-INT-31`, `RN-INT-22`).
- * Retorna `null` se o pré-cadastro ainda estiver `pendente`.
+ * Retorna `null` se o pré-cadastro ainda estiver `pendente` ou fora do contrato `RetornoCliente`.
  */
 export function traduzirRetornoPreCadastroRestParaHub(
   clienteUuid: string,
   respostaErp: Readonly<Record<string, unknown>>,
   agoraIso: string,
 ): RetornoCliente | null {
-  const statusBruto = strOuNull(respostaErp.status)?.toLowerCase();
+  const statusBruto = textoLimpo(respostaErp.status)?.toLowerCase();
   if (!statusBruto || statusBruto === 'pendente' || statusBruto === 'recebido' || statusBruto === 'reenviado') {
     return null;
   }
@@ -822,23 +806,22 @@ export function traduzirRetornoPreCadastroRestParaHub(
   const ocorridoEm = isoOuPadrao(respostaErp.decidido_em ?? respostaErp.ocorrido_em ?? respostaErp.updated_at, agoraIso);
   const revisao = numOuNull(respostaErp.revisao);
 
+  let candidato: Record<string, unknown> | null = null;
   if (statusBruto === 'vinculado' || statusBruto === 'aprovado' || statusBruto === 'aceito') {
-    const extId = strOuNull(respostaErp.cliente_external_id ?? respostaErp.cliente_id ?? respostaErp.external_id_erp);
+    const extId = textoLimpo(respostaErp.cliente_external_id ?? respostaErp.cliente_id ?? respostaErp.external_id_erp);
     if (!extId) return null;
-    return removerIndefinidos({
+    candidato = removerIndefinidos({
       versao_contrato: VERSAO_CONTRATO,
       cliente_uuid: clienteUuid,
       status: 'vinculado',
       external_id: extId,
       revisao: revisao !== null && revisao >= 1 ? Math.trunc(revisao) : undefined,
       ocorrido_em: ocorridoEm,
-    }) as RetornoCliente;
-  }
-
-  if (statusBruto === 'recusado' || statusBruto === 'rejeitado' || statusBruto === 'rejeitado_erp') {
-    const motivo = strOuNull(respostaErp.motivo ?? respostaErp.motivo_codigo) ?? 'Pré-cadastro recusado pelo Macuxi ERP.';
+    });
+  } else if (statusBruto === 'recusado' || statusBruto === 'rejeitado' || statusBruto === 'rejeitado_erp') {
+    const motivo = textoLimpo(respostaErp.motivo ?? respostaErp.motivo_codigo) ?? 'Pré-cadastro recusado pelo Macuxi ERP.';
     const erros = Array.isArray(respostaErp.erros) && respostaErp.erros.length > 0 ? respostaErp.erros : undefined;
-    return removerIndefinidos({
+    candidato = removerIndefinidos({
       versao_contrato: VERSAO_CONTRATO,
       cliente_uuid: clienteUuid,
       status: 'rejeitado_erp',
@@ -846,8 +829,10 @@ export function traduzirRetornoPreCadastroRestParaHub(
       revisao: revisao !== null && revisao >= 1 ? Math.trunc(revisao) : undefined,
       erros,
       ocorrido_em: ocorridoEm,
-    }) as RetornoCliente;
+    });
   }
 
-  return null;
+  if (!candidato) return null;
+  const validado = RetornoCliente.safeParse(candidato);
+  return validado.success ? validado.data : null;
 }

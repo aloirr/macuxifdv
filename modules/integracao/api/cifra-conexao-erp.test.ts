@@ -3,14 +3,13 @@
  * e do cliente HTTP autenticado (`chamarApiErp`, sem rede real).
  */
 import { describe, expect, it, vi } from 'vitest';
+import { HKDF_ERP_REST_CHAVE_API, HKDF_ERP_REST_WEBHOOK_SEGREDO } from '@macuxi/platform-sdk';
 import { ErroHttpSaida } from '@macuxi/platform-sdk/http-saida';
 import {
   carregarChavesConexaoErp,
   cifrarSegredoConexaoErp,
   decifrarSegredoConexaoErp,
   gerarSegredoWebhookErp,
-  HKDF_ERP_REST_CHAVE_API,
-  HKDF_ERP_REST_WEBHOOK_SEGREDO,
 } from './cifra-conexao-erp';
 import { chamarApiErp, type PortaHttpErp } from './cliente-http-erp';
 

@@ -3,10 +3,10 @@
  */
 import { assinarWebhookErp } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
+import { montarCaminhoWebhookErp } from '../contracts';
 import {
   calcularExpiracaoRotacaoWebhook,
   extrairCabecalhosWebhookErp,
-  montarCaminhoWebhookErp,
   normalizarNomeEventoWebhookErp,
   resolverAcaoWebhookErp,
   sanitizarErroWebhookErp,
@@ -188,10 +188,28 @@ describe('RN-INT-30: mapeamento de eventos da ADR 0027 §7.1 e máquina de estad
       clienteUuid: '33333333-3333-4333-8333-333333333333',
     });
 
-    expect(resolverAcaoWebhookErp('faturamento.nota.autorizada@v1')).toMatchObject({
+    expect(resolverAcaoWebhookErp('faturamento.nota.autorizada@v1')).toEqual({
       tipo: 'sincronizar_recurso',
       recurso: 'notas-fiscais',
       thin: false,
+      registroId: null,
+      externalId: null,
+    });
+
+    expect(
+      resolverAcaoWebhookErp('faturamento.nota.autorizada@v1', {
+        dados: { id: 'nf-1', pedido_id: 'erp-ped-9', pedido_uuid: '44444444-4444-4444-8444-444444444444' },
+      }),
+    ).toEqual({
+      tipo: 'sincronizar_recurso',
+      recurso: 'notas-fiscais',
+      thin: false,
+      registroId: 'nf-1',
+      externalId: null,
+      pedidoRetorno: {
+        pedidoId: 'erp-ped-9',
+        pedidoUuid: '44444444-4444-4444-8444-444444444444',
+      },
     });
 
     expect(resolverAcaoWebhookErp('plataforma.webhook.teste@v1')).toEqual({ tipo: 'teste' });

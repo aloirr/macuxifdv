@@ -44,9 +44,6 @@ export {
   cifrarSegredoConexaoErp,
   decifrarSegredoConexaoErp,
   gerarSegredoWebhookErp,
-  HKDF_ERP_REST_CHAVE_API,
-  HKDF_ERP_REST_WEBHOOK_SEGREDO,
-  type FinalidadeHkdfErpRest,
   type SegredoConexaoCifrado,
 } from './cifra-conexao-erp';
 export {

@@ -4,16 +4,20 @@
  *
  * Princípios inegociáveis:
  * - Zero duplicação de regras: toda ingestão ERP → FDV passa pelo tradutor canônico (`traduzirRegistroErpRestParaHub`)
- *   e entra no MESMO pipeline interno do Hub (`gravarLote` / `aplicarLote`), e todo retorno de pedido/pré-cadastro entra
- *   no MESMO motor (`aplicarRetornoPedido` / `aplicarRetornoCliente`), sem nunca ler/gravar tabelas de outros schemas;
- * - Toda chamada HTTP de saída usa `PortaHttpErp` (por padrão `@macuxi/platform-sdk/http-saida`, anti-SSRF);
+ *   e entra no MESMO pipeline interno do Hub (`gravarLote` / `aplicarLote`, fatiado em até `LIMITE_REGISTROS_LOTE`), e
+ *   todo retorno de pedido/pré-cadastro entra no MESMO motor transacional (`motor-retornos.ts`), sem nunca ler/gravar
+ *   tabelas de outros schemas;
+ * - Toda chamada HTTP de saída usa `PortaHttpErp` memoizada (por padrão `@macuxi/platform-sdk/http-saida`, anti-SSRF);
  * - Só executa para empresas fora de `hub_proprio` (`em_virada_validacao` ou `consumidor_erp_rest`) com conexão ativa.
  */
 import { randomUUID } from 'node:crypto';
 import {
   ConsultaIndisponivel,
+  ehRecursoExclusivoFdv,
+  HKDF_ERP_REST_CHAVE_API,
   LIMITE_LISTA_DELTA_MAX,
   type ClienteBanco,
+  type ContextoConector,
   type ContextoConsumo,
   type LogRota,
   type ModoIntegracaoEmpresa,
@@ -22,21 +26,22 @@ import {
 } from '@macuxi/platform-sdk';
 import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
 import {
+  ehCancelamentoRecusado,
+  LIMITE_REGISTROS_LOTE,
   ORDEM_CARGA_ENTIDADES,
   RespostaListaDeltaErp,
+  RetornoCliente,
+  RetornoErp,
   VERSAO_CONTRATO,
   type ClienteParaErp,
   type Entidade,
+  type EstadoWebhookRecebidoErp,
   type LoteEnvelopeValido,
   type PedidoParaErp,
-  type RetornoCliente,
-  type RetornoErp,
 } from '../contracts';
 import {
-  aplicarCancelamentoRecusado,
-  aplicarRetornoCliente,
-  aplicarRetornoPedido,
   avaliarElegibilidadeDeltaErp,
+  avaliarFracaoRetorno,
   calcularBackoffConsumidorErp,
   calcularProximoWatermarkErp,
   classificarErroHttpErp,
@@ -50,40 +55,28 @@ import {
   traduzirRegistroErpRestParaHub,
   traduzirRetornoPedidoRestParaHub,
   traduzirRetornoPreCadastroRestParaHub,
+  transicaoEstadoWebhookPermitida,
   type RecursoDeltaCargaErp,
 } from '../domain';
 import { aplicarLote } from './aplicar-lote';
 import { iso } from './bko-comum';
-import {
-  carregarChavesConexaoErp,
-  decifrarSegredoConexaoErp,
-  HKDF_ERP_REST_CHAVE_API,
-} from './cifra-conexao-erp';
+import { carregarChavesConexaoErp, decifrarSegredoConexaoErp } from './cifra-conexao-erp';
 import { chamarApiErp, criarPortaHttpErpPadrao, type PortaHttpErp } from './cliente-http-erp';
 import { lerModoEmpresa } from './empresa-modo';
-import { EVENTO_CLIENTE_RETORNO_ERP, EVENTO_PEDIDO_CANCELAMENTO_RECUSADO, EVENTO_PEDIDO_RETORNO_ERP } from './eventos';
-import { clienteNaFila, type LinhaClienteFila } from './rotas-clientes';
+import { executarRetornoClienteTx, executarRetornoPedidoTx } from './motor-retornos';
 import { gravarLote } from './rotas-lotes';
-import { naFila, type LinhaFila } from './rotas-pedidos';
+import { avaliarFracaoComPorta } from './trava-fracao';
 
 /** Identificador do conector técnico interno em `integracao.conector` (ativo=false, recebe_pedidos=false: zero conflito com topologia). */
 export const IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP = 'macuxi-erp-rest' as const;
 
-const ENTIDADES_CONECTOR_CONSUMIDOR_ERP: readonly Entidade[] = [
-  'filial',
-  'vendedor',
-  'catalogo_no',
-  'forma_pagamento',
-  'prazo_pagamento',
-  'produto',
-  'produto_unidade',
-  'preco',
-  'estoque',
-  'cliente',
-  'cliente_endereco',
-  'titulo',
-  'nota',
-];
+/** Fonte única (RD-5): todas as entidades de carga do Hub exceto os 3 recursos exclusivos do FDV. */
+const ENTIDADES_CONECTOR_CONSUMIDOR_ERP: readonly Entidade[] = Object.freeze(
+  ORDEM_CARGA_ENTIDADES.filter((e) => !ehRecursoExclusivoFdv(e)),
+);
+
+/** Duração do lease em voo ao reivindicar filas de saída sem prender conexão PG durante chamadas HTTP. */
+const LEASE_ENVIO_EM_VOO_MIN = 5;
 
 export interface OpcoesConsumidorErp {
   readonly envSegredos?: () => Readonly<Record<string, string | undefined>>;
@@ -106,6 +99,8 @@ export interface ContextoConsumidorErp {
   readonly aplicarImediatamente?: boolean;
   readonly consultar?: ContextoConsumo['consultar'];
   readonly parametros?: () => Record<string, unknown>;
+  /** Porta opcional de versões publicadas do app para avaliar a trava de quantidade fracionária (ADR 0076 D6). */
+  readonly versaoApp?: ContextoConector['versaoApp'];
 }
 
 interface ConexaoDecifrada {
@@ -141,6 +136,7 @@ interface LinhaWebhookFila {
   id: string;
   webhook_id: string;
   evento_nome: string;
+  status: EstadoWebhookRecebidoErp;
   payload: unknown;
   tentativas: number;
 }
@@ -196,6 +192,42 @@ const LOG_NULO: Pick<LogRota, 'info' | 'warn' | 'error'> = {
   error: () => undefined,
 };
 
+function lerCabecalhoCaseInsensitive(
+  cabecalhos: Readonly<Record<string, string | string[] | undefined>>,
+  nomeLower: string,
+): string | string[] | undefined {
+  return Object.entries(cabecalhos).find(([k]) => k.toLowerCase() === nomeLower)?.[1];
+}
+
+async function lerCursorRecursoErp(
+  db: ClienteBanco,
+  tenantId: string,
+  recurso: RecursoAlinhadoErp,
+): Promise<LinhaErpCursor | null> {
+  const { rows } = await db.query<LinhaErpCursor>(
+    `select cursor_opaco, servidor_em, ultimo_sucesso_em, tentativas_falha, proxima_tentativa_em
+       from integracao.erp_cursor
+      where tenant_id = $1 and recurso = $2 and deleted_at is null limit 1`,
+    [tenantId, recurso],
+  );
+  return rows[0] ?? null;
+}
+
+function cursorEmBackoff(cursor: LinhaErpCursor | null, agoraMs: number): boolean {
+  const proxIso = iso(cursor?.proxima_tentativa_em);
+  if (!proxIso) return false;
+  const proxMs = Date.parse(proxIso);
+  return Number.isFinite(proxMs) && proxMs > agoraMs;
+}
+
+async function tentarLockReivindicacaoSaida(db: ClienteBanco, tenantId: string, chaveFila: string): Promise<boolean> {
+  const { rows } = await db.query<{ obtido: boolean }>(
+    `select pg_try_advisory_xact_lock(hashtextextended('integracao.erp_saida:' || $1::text || ':' || $2::text, 0)) as obtido`,
+    [tenantId, chaveFila],
+  );
+  return rows[0]?.obtido === true;
+}
+
 async function garantirConectorConsumidorErp(
   db: ClienteBanco,
   tenantId: string,
@@ -223,7 +255,6 @@ async function injetarRegistrosNoPipelineHub(
   tx: TransacaoTenant,
   ctx: ContextoConsumidorErp,
   entrada: {
-    recurso: string;
     agora: Date;
     registrosPorEntidade: Map<Entidade, Record<string, unknown>[]>;
     chavePrefixo: string;
@@ -241,69 +272,74 @@ async function injetarRegistrosNoPipelineHub(
   for (const [entidade, registros] of entidadesOrdenadas) {
     if (registros.length === 0) continue;
     const versaoContrato = entidade === 'prazo_pagamento' ? 'v2' : VERSAO_CONTRATO;
-    const env: LoteEnvelopeValido = {
-      versao_contrato: versaoContrato,
-      entidade,
-      modo: 'delta',
-      enviado_em: entrada.agora.toISOString(),
-      registros,
-      linhas_invalidas: [],
-      linhas_invalidas_omitidas: 0,
-    };
-    const jsonCorpo = JSON.stringify(env);
-    const hashConteudo = sha256Hex(conteudoCanonicoLote(env));
-    const chave = `${entrada.chavePrefixo}:${entidade}:${randomUUID().replaceAll('-', '').slice(0, 16)}`.slice(0, 128);
 
-    const gravado = await gravarLote(db, tx, {
-      tenantId: ctx.tenantId,
-      conector,
-      env,
-      chave,
-      hashConteudo,
-      recebidas: registros.length,
-      versaoConector: 'consumidor-erp-rest/1.0',
-      bytes: Buffer.byteLength(jsonCorpo, 'utf8'),
-      agora: entrada.agora,
-      log,
-    });
-    if (gravado.tipo === 'aceito') {
-      lotesCriados.push(gravado.lote.lote_id);
-      if (ctx.aplicarImediatamente && !gravado.repetido) {
-        const consumoCtx: ContextoConsumo = {
-          db,
-          envelope: {
-            evento_id: randomUUID(),
-            nome: 'integracao.lote.recebido@1',
-            origem: 'integracao',
-            tenant_id: ctx.tenantId,
-            usuario_id: null,
-            request_id: null,
-            ocorrido_em: entrada.agora.toISOString(),
-            payload: {},
-          },
-          publicar: (nome, payload, agregadoId) => tx.publicar(nome, payload, agregadoId),
-          consultar:
-            ctx.consultar
-            ?? ((async (def: { nome?: string }) => {
-              throw new ConsultaIndisponivel(def?.nome ?? 'consulta', 'core');
-            }) as ContextoConsumo['consultar']),
-          agora: () => entrada.agora,
-          fuso: () => 'America/Manaus',
-          parametros: ctx.parametros ?? (() => ({})),
-          aposConfirmar: () => undefined,
-          log: log as LogRota,
-        };
-        await aplicarLote(
-          {
-            lote_id: gravado.lote.lote_id,
-            conector_id: conector.identificador,
-            entidade,
-            modo: 'delta',
-            recebidas: registros.length,
-            recebido_em: entrada.agora.toISOString(),
-          },
-          consumoCtx,
-        );
+    // Fatiamento obrigatório em chunks de até LIMITE_REGISTROS_LOTE (5.000) para respeitar o teto do pipeline do Hub
+    for (let inicio = 0; inicio < registros.length; inicio += LIMITE_REGISTROS_LOTE) {
+      const fatia = registros.slice(inicio, inicio + LIMITE_REGISTROS_LOTE);
+      const env: LoteEnvelopeValido = {
+        versao_contrato: versaoContrato,
+        entidade,
+        modo: 'delta',
+        enviado_em: entrada.agora.toISOString(),
+        registros: fatia,
+        linhas_invalidas: [],
+        linhas_invalidas_omitidas: 0,
+      };
+      const jsonCorpo = JSON.stringify(env);
+      const hashConteudo = sha256Hex(conteudoCanonicoLote(env));
+      const chave = `${entrada.chavePrefixo}:${entidade}:${randomUUID().replaceAll('-', '').slice(0, 16)}`.slice(0, 128);
+
+      const gravado = await gravarLote(db, tx, {
+        tenantId: ctx.tenantId,
+        conector,
+        env,
+        chave,
+        hashConteudo,
+        recebidas: fatia.length,
+        versaoConector: 'consumidor-erp-rest/1.0',
+        bytes: Buffer.byteLength(jsonCorpo, 'utf8'),
+        agora: entrada.agora,
+        log,
+      });
+      if (gravado.tipo === 'aceito') {
+        lotesCriados.push(gravado.lote.lote_id);
+        if (ctx.aplicarImediatamente && !gravado.repetido) {
+          const consumoCtx: ContextoConsumo = {
+            db,
+            envelope: {
+              evento_id: randomUUID(),
+              nome: 'integracao.lote.recebido@1',
+              origem: 'integracao',
+              tenant_id: ctx.tenantId,
+              usuario_id: null,
+              request_id: null,
+              ocorrido_em: entrada.agora.toISOString(),
+              payload: {},
+            },
+            publicar: (nome, payload, agregadoId) => tx.publicar(nome, payload, agregadoId),
+            consultar:
+              ctx.consultar
+              ?? ((async (def: { nome?: string }) => {
+                throw new ConsultaIndisponivel(def?.nome ?? 'consulta', 'core');
+              }) as ContextoConsumo['consultar']),
+            agora: () => entrada.agora,
+            fuso: () => 'America/Manaus',
+            parametros: ctx.parametros ?? (() => ({})),
+            aposConfirmar: () => undefined,
+            log: log as LogRota,
+          };
+          await aplicarLote(
+            {
+              lote_id: gravado.lote.lote_id,
+              conector_id: conector.identificador,
+              entidade,
+              modo: 'delta',
+              recebidas: fatia.length,
+              recebido_em: entrada.agora.toISOString(),
+            },
+            consumoCtx,
+          );
+        }
       }
     }
   }
@@ -314,145 +350,29 @@ async function injetarRegistrosNoPipelineHub(
 async function aplicarRetornoPedidoNoMotor(
   db: ClienteBanco,
   tx: TransacaoTenant,
-  tenantId: string,
+  ctx: ContextoConsumidorErp,
+  agora: Date,
   conectorId: string,
   retorno: RetornoErp,
 ): Promise<ResultadoConsultaRetornoPedido> {
-  if (retorno.status === 'cancelamento_recusado') {
-    const { rows } = await db.query<{
-      pedido_uuid: string;
-      estado: LinhaFila['estado'];
-      cancelamento_estado: 'pendente' | 'enviado' | 'confirmado' | 'recusado' | null;
-      cancelamento_recusa_motivo: string | null;
-      numero_erp: string | null;
-      deleted_at: Date | null;
-    }>(
-      `select pedido_uuid, estado, cancelamento_estado, cancelamento_recusa_motivo, numero_erp, deleted_at
-         from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
-      [tenantId, retorno.pedido_uuid],
+  if (!ehCancelamentoRecusado(retorno)) {
+    // ADR 0076 D6: mesma trava de quantidade fracionária aplicada na rota `/pedidos/{uuid}/retorno`
+    const fracao = await avaliarFracaoComPorta(
+      { agora: () => agora, versaoApp: ctx.versaoApp },
+      (liberada) => avaliarFracaoRetorno(retorno.itens_faturados, liberada),
     );
-    const linha = rows[0];
-    const r = aplicarCancelamentoRecusado(
-      linha
-        ? {
-            pedido_uuid: linha.pedido_uuid,
-            cancelamento_estado: linha.cancelamento_estado,
-            cancelamento_recusa_motivo: linha.cancelamento_recusa_motivo,
-            numero_erp: linha.numero_erp,
-            removido_em: iso(linha.deleted_at),
-          }
-        : null,
-      retorno as Extract<RetornoErp, { status: 'cancelamento_recusado' }>,
-    );
-    if (!r.ok) return { status: 'erro', codigoErro: r.codigo };
-    if (!r.repetido) {
-      await db.query(
-        `update integracao.pedido_fila_erp
-            set cancelamento_estado = 'recusado', cancelamento_recusado_em = $3::timestamptz, cancelamento_recusa_motivo = $4
-          where tenant_id = $1 and pedido_uuid = $2`,
-        [tenantId, retorno.pedido_uuid, r.atualizacao.cancelamento_recusado_em, r.atualizacao.cancelamento_recusa_motivo],
-      );
-      await tx.publicar(EVENTO_PEDIDO_CANCELAMENTO_RECUSADO, r.evento, retorno.pedido_uuid);
+    if (!fracao.ok) {
+      return { status: 'erro', codigoErro: fracao.codigo };
     }
-    return { status: r.repetido ? 'repetido' : 'aplicado', estadoAtual: linha?.estado };
   }
 
-  const { rows } = await db.query<LinhaFila>(
-    `select pedido_uuid, estado, payload, enviado_em, tentativas, numero_erp, motivo, notas_aplicadas, itens_faturados_acumulados, retencao_codigo, deleted_at
-       from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
-    [tenantId, retorno.pedido_uuid],
-  );
-  const r = aplicarRetornoPedido(rows[0] ? naFila(rows[0]) : null, retorno);
+  const r = await executarRetornoPedidoTx(db, tx, {
+    tenantId: ctx.tenantId,
+    conectorId,
+    retorno,
+  });
   if (!r.ok) return { status: 'erro', codigoErro: r.codigo };
-
-  const nota = retorno.nota ?? null;
-  const notaNumero = nota?.numero.trim() ?? null;
-  const notaSerie = nota?.serie?.trim() || null;
-
-  if (!r.repetido) {
-    const a = r.atualizacao;
-    await db.query(
-      `update integracao.pedido_fila_erp set
-         cancelamento_estado = case when $3 = 'cancelado' and cancelamento_estado is not null then 'confirmado' else cancelamento_estado end,
-         estado = $3, numero_erp = $4, motivo = $5, notas_aplicadas = $6::jsonb, itens_faturados_acumulados = $7::jsonb,
-         ultimo_retorno_em = $8, conector_id = $9,
-         nota_numero = case when $10::boolean then $11 else nota_numero end,
-         nota_serie = case when $10::boolean then $12 else nota_serie end,
-         nota_emitida_em = case when $10::boolean then $13::timestamptz else nota_emitida_em end,
-         nota_total_cents = case when $10::boolean then $14::bigint else nota_total_cents end
-       where tenant_id = $1 and pedido_uuid = $2`,
-      [
-        tenantId,
-        retorno.pedido_uuid,
-        a.estado,
-        a.numero_erp,
-        a.motivo,
-        JSON.stringify(a.notas_aplicadas),
-        JSON.stringify(a.itens_faturados_acumulados),
-        a.ultimo_retorno_em,
-        conectorId,
-        nota !== null,
-        notaNumero,
-        notaSerie,
-        nota?.emitida_em ?? null,
-        nota?.total_cents ?? null,
-      ],
-    );
-
-    const { rows: trilha } = await db.query<{ id: string }>(
-      `insert into integracao.pedido_retorno
-         (tenant_id, pedido_uuid, status, numero_erp, motivo, nota_numero, nota_serie, nota_emitida_em, nota_total_cents, itens_faturados, ocorrido_em, conector_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)
-       on conflict do nothing
-       returning id`,
-      [
-        tenantId,
-        retorno.pedido_uuid,
-        retorno.status,
-        a.numero_erp,
-        retorno.motivo?.trim() || null,
-        notaNumero,
-        notaSerie,
-        nota?.emitida_em ?? null,
-        nota?.total_cents ?? null,
-        r.evento.itens_faturados ? JSON.stringify(r.evento.itens_faturados) : null,
-        retorno.ocorrido_em,
-        conectorId,
-      ],
-    );
-    const retornoId = trilha[0]?.id ?? null;
-
-    for (const e of r.erros_monitor) {
-      await db.query(
-        `insert into integracao.pedido_retorno_erro
-           (tenant_id, pedido_uuid, pedido_retorno_id, status, numero_erp, nota_numero, nota_serie, ocorrido_em, indice, sequencia,
-            produto_external_id, quantidade, codigo, codigos, campo, motivo, conector_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::text[], $15, $16, $17)`,
-        [
-          tenantId,
-          e.pedido_uuid,
-          retornoId,
-          e.status,
-          e.numero_erp,
-          e.nota_numero,
-          e.nota_serie,
-          e.ocorrido_em,
-          e.indice,
-          e.sequencia,
-          e.produto_external_id,
-          e.quantidade,
-          e.codigo,
-          e.codigos,
-          e.campo.slice(0, 200),
-          e.motivo.slice(0, 1000),
-          conectorId,
-        ],
-      );
-    }
-  }
-
-  if (r.publicar) await tx.publicar(EVENTO_PEDIDO_RETORNO_ERP, r.evento, retorno.pedido_uuid);
-  return { status: r.repetido ? 'repetido' : 'aplicado', estadoAtual: r.atualizacao.estado };
+  return { status: r.repetido ? 'repetido' : 'aplicado', estadoAtual: r.estadoAtual };
 }
 
 async function aplicarRetornoPreCadastroNoMotor(
@@ -462,36 +382,11 @@ async function aplicarRetornoPreCadastroNoMotor(
   conectorId: string,
   retorno: RetornoCliente,
 ): Promise<ResultadoConsultaRetornoPreCadastro> {
-  const { rows } = await db.query<LinhaClienteFila>(
-    `select cliente_uuid, estado, payload, recebido_em, enviado_em, tentativas, external_id, motivo, deleted_at, revisao, hash, erros
-       from integracao.cliente_fila_erp where tenant_id = $1 and cliente_uuid = $2 for update`,
-    [tenantId, retorno.cliente_uuid],
-  );
-  const linha = rows[0] ? clienteNaFila(rows[0]) : null;
-  const r = aplicarRetornoCliente(linha, retorno);
+  const r = await executarRetornoClienteTx(db, tx, { tenantId, conectorId, retorno });
   if (!r.ok) return { status: 'erro', codigoErro: r.codigo };
-
-  if (r.gravar) {
-    await db.query(
-      `update integracao.cliente_fila_erp
-          set estado = $3, external_id = $4, motivo = $5, erros = $6::jsonb, conector_id = $7
-        where tenant_id = $1 and cliente_uuid = $2`,
-      [
-        tenantId,
-        retorno.cliente_uuid,
-        r.atualizacao.estado,
-        r.atualizacao.external_id,
-        r.atualizacao.motivo,
-        r.atualizacao.erros ? JSON.stringify(r.atualizacao.erros) : null,
-        conectorId,
-      ],
-    );
-  }
-  if (r.publicar) await tx.publicar(EVENTO_CLIENTE_RETORNO_ERP, r.evento, retorno.cliente_uuid);
-
   return {
     status: r.obsoleto ? 'obsoleto' : r.repetido ? 'repetido' : 'aplicado',
-    estadoAtual: r.gravar ? r.atualizacao.estado : linha?.estado,
+    estadoAtual: r.estadoAtual,
   };
 }
 
@@ -536,9 +431,10 @@ export interface ConsumidorErp {
   ): Promise<ResultadoDeltaRecursoErp>;
 }
 
-/** Cria o consumidor REST completo do Macuxi ERP com porta HTTP e cofre injetáveis. */
+/** Cria o consumidor REST completo do Macuxi ERP com porta HTTP memoizada e cofre injetáveis. */
 export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): ConsumidorErp {
-  const obterPorta = (): PortaHttpErp => opcoes.portaHttp ?? criarPortaHttpErpPadrao();
+  let portaPadrao: PortaHttpErp | null = null;
+  const obterPorta = (): PortaHttpErp => opcoes.portaHttp ?? (portaPadrao ??= criarPortaHttpErpPadrao());
   const obterJitter = (): number => (opcoes.jitter ? opcoes.jitter() : Math.random());
 
   async function carregarConexaoAtiva(ctx: ContextoConsumidorErp): Promise<
@@ -649,6 +545,27 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     });
   }
 
+  async function limparBackoffCursorSaida(
+    db: ClienteBanco,
+    tenantId: string,
+    conexaoId: string,
+    recurso: 'pedidos' | 'pre-cadastros',
+    agoraIso: string,
+  ): Promise<void> {
+    await db.query(
+      `insert into integracao.erp_cursor
+         (tenant_id, conexao_id, recurso, ultimo_sucesso_em, ultimo_erro_codigo, tentativas_falha, proxima_tentativa_em)
+       values ($1, $2, $3, $4::timestamptz, null, 0, null)
+       on conflict (tenant_id, recurso) where deleted_at is null do update set
+         conexao_id = excluded.conexao_id,
+         ultimo_sucesso_em = excluded.ultimo_sucesso_em,
+         ultimo_erro_codigo = null,
+         tentativas_falha = 0,
+         proxima_tentativa_em = null`,
+      [tenantId, conexaoId, recurso, agoraIso],
+    );
+  }
+
   const sincronizarRecursoDelta: ConsumidorErp['sincronizarRecursoDelta'] = async (ctx, recurso, opts = {}) => {
     const agora = ctx.agora ? ctx.agora() : new Date();
     const agoraIso = agora.toISOString();
@@ -666,22 +583,15 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     }
     const { conexao } = carregada;
 
-    // 1) Lê cursor atual e checa elegibilidade de cadência >= 15 min / backoff (RN-INT-32)
-    const cursorAtual = await ctx.comTenant(async (db) => {
-      const { rows } = await db.query<LinhaErpCursor>(
-        `select cursor_opaco, servidor_em, ultimo_sucesso_em, tentativas_falha, proxima_tentativa_em
-           from integracao.erp_cursor
-          where tenant_id = $1 and recurso = $2 and deleted_at is null limit 1`,
-        [ctx.tenantId, recurso],
-      );
-      return rows[0] ?? null;
-    });
+    // 1) Lê cursor atual e checa elegibilidade de cadência >= 15 min / continuação de paginação / backoff (RN-INT-32)
+    const cursorAtual = await ctx.comTenant((db) => lerCursorRecursoErp(db, ctx.tenantId, recurso));
 
     const elegibilidade = avaliarElegibilidadeDeltaErp({
       recurso,
       cadenciaConfigMin: conexao.cadenciaDeltaMin,
       cursor: cursorAtual
         ? {
+            cursor_opaco: cursorAtual.cursor_opaco,
             ultimo_sucesso_em: iso(cursorAtual.ultimo_sucesso_em),
             proxima_tentativa_em: iso(cursorAtual.proxima_tentativa_em),
           }
@@ -754,7 +664,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
           recurso,
           Number(cursorAtual?.tentativas_falha ?? 0),
           falha.codigo,
-          res.cabecalhos['retry-after'],
+          lerCabecalhoCaseInsensitive(res.cabecalhos, 'retry-after'),
           agoraIso,
         );
         return {
@@ -809,8 +719,8 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
         }
       }
 
-      cursorAtualPaginacao = pagina.proximo_cursor;
-      if (!pagina.tem_mais || !pagina.proximo_cursor) {
+      cursorAtualPaginacao = pagina.tem_mais && pagina.proximo_cursor ? pagina.proximo_cursor : null;
+      if (cursorAtualPaginacao === null) {
         break;
       }
     }
@@ -820,11 +730,12 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
       ultimoUpdatedAt,
       watermarkAtual: iso(cursorAtual?.servidor_em),
     });
+    // Só marca ciclo concluído (`ultimo_sucesso_em = agoraIso`) quando toda a paginação terminou (`cursorAtualPaginacao === null`)
+    const ultimoSucessoNovo = cursorAtualPaginacao === null ? agoraIso : null;
 
     // Injeta os registros traduzidos no mesmo pipeline interno do Hub e salva cursor atomicamente
     const lotesCriados = await ctx.comTenant(async (db, tx) => {
       const lotes = await injetarRegistrosNoPipelineHub(db, tx, ctx, {
-        recurso,
         agora,
         registrosPorEntidade,
         chavePrefixo: `erp-delta:${recurso}`,
@@ -838,11 +749,11 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
            conexao_id = excluded.conexao_id,
            cursor_opaco = excluded.cursor_opaco,
            servidor_em = coalesce(excluded.servidor_em, integracao.erp_cursor.servidor_em),
-           ultimo_sucesso_em = excluded.ultimo_sucesso_em,
+           ultimo_sucesso_em = coalesce(excluded.ultimo_sucesso_em, integracao.erp_cursor.ultimo_sucesso_em),
            ultimo_erro_codigo = null,
            tentativas_falha = 0,
            proxima_tentativa_em = null`,
-        [ctx.tenantId, conexao.id, recurso, cursorAtualPaginacao, watermarkFinal, agoraIso],
+        [ctx.tenantId, conexao.id, recurso, cursorAtualPaginacao, watermarkFinal, ultimoSucessoNovo],
       );
 
       await db.query(
@@ -919,7 +830,6 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
     const lotesCriados = await ctx.comTenant(async (db, tx) =>
       injetarRegistrosNoPipelineHub(db, tx, ctx, {
-        recurso,
         agora,
         registrosPorEntidade: porEntidade,
         chavePrefixo: `erp-wh:${recurso}`,
@@ -965,7 +875,7 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
 
     return ctx.comTenant(async (db, tx) => {
       const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-      return aplicarRetornoPedidoNoMotor(db, tx, ctx.tenantId, conector.id, retorno);
+      return aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retorno);
     });
   };
 
@@ -1014,10 +924,10 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     const agoraIso = agora.toISOString();
     const limite = Math.min(100, Math.max(1, Math.trunc(opts.limite ?? 20)));
 
-    // 1) Reivindica webhooks com status 'recebido' -> 'processando' (for update skip locked)
+    // 1) Reivindica webhooks com status 'recebido' -> 'processando' (for update skip locked + guarda de máquina de estados)
     const pendentes = await ctx.comTenant(async (db) => {
       const { rows } = await db.query<LinhaWebhookFila>(
-        `select id, webhook_id, evento_nome, payload, tentativas
+        `select id, webhook_id, evento_nome, status, payload, tentativas
            from integracao.webhook_recebido
           where tenant_id = $1 and status = 'recebido' and deleted_at is null
           order by recebido_em asc, id asc
@@ -1025,15 +935,18 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
           for update skip locked`,
         [ctx.tenantId, limite],
       );
+      const reivindicados: LinhaWebhookFila[] = [];
       for (const w of rows) {
+        if (!transicaoEstadoWebhookPermitida(w.status, 'processando')) continue;
         await db.query(
           `update integracao.webhook_recebido
               set status = 'processando', tentativas = tentativas + 1, erro = null
-            where tenant_id = $1 and id = $2`,
+            where tenant_id = $1 and id = $2 and status = 'recebido'`,
           [ctx.tenantId, w.id],
         );
+        reivindicados.push(w);
       }
-      return rows;
+      return reivindicados;
     });
 
     let concluidos = 0;
@@ -1063,6 +976,15 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
               const r = await sincronizarRecursoDelta(ctx, acao.recurso, { forcar: true });
               sucesso = r.status === 'sincronizado';
               if (!sucesso) erroTexto = sanitizarErroWebhookErp(r.codigoErro ?? r.status.toUpperCase());
+            }
+            // RN-INT-31: quando `faturamento.nota.autorizada@v1` informar `pedido_uuid`, consulta também o retorno do pedido
+            if (sucesso && acao.pedidoRetorno) {
+              const rPed = await consultarRetornoPedido(ctx, {
+                pedidoUuid: acao.pedidoRetorno.pedidoUuid,
+                pedidoErpId: acao.pedidoRetorno.pedidoId,
+              });
+              sucesso = rPed.status !== 'erro';
+              if (!sucesso) erroTexto = sanitizarErroWebhookErp(rPed.codigoErro ?? 'FALHA_RETORNO_PEDIDO');
             }
             break;
 
@@ -1108,14 +1030,17 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
         erroTexto = sanitizarErroWebhookErp('ERRO_INTERNO_WEBHOOK', e instanceof Error ? e.name : null);
       }
 
-      await ctx.comTenant(async (db) => {
-        await db.query(
-          `update integracao.webhook_recebido
-              set status = $3, processado_em = $4::timestamptz, erro = $5
-            where tenant_id = $1 and id = $2`,
-          [ctx.tenantId, wh.id, sucesso ? 'concluido' : 'falhou', agoraIso, sucesso ? null : erroTexto],
-        );
-      });
+      const destino: EstadoWebhookRecebidoErp = sucesso ? 'concluido' : 'falhou';
+      if (transicaoEstadoWebhookPermitida('processando', destino)) {
+        await ctx.comTenant(async (db) => {
+          await db.query(
+            `update integracao.webhook_recebido
+                set status = $3, processado_em = $4::timestamptz, erro = $5
+              where tenant_id = $1 and id = $2 and status = 'processando'`,
+            [ctx.tenantId, wh.id, destino, agoraIso, sucesso ? null : erroTexto],
+          );
+        });
+      }
 
       if (sucesso) concluidos += 1;
       else falharam += 1;
@@ -1137,19 +1062,56 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     }
 
     const limite = Math.min(100, Math.max(1, Math.trunc(opts.limite ?? 20)));
-    const pendentes = await ctx.comTenant(async (db) => {
+    // Reivindicação atômica: advisory lock + checagem de backoff em erp_cursor('pedidos') + lease de 5 min em `enviado_em`
+    // (mantendo `estado = 'pendente'` para não prender conexão PG durante chamadas HTTP nem permitir envio duplicado).
+    const reivindicacao = await ctx.comTenant(async (db) => {
+      const obtido = await tentarLockReivindicacaoSaida(db, ctx.tenantId, 'pedidos:envio');
+      if (!obtido) return { itens: [] as { pedido_uuid: string; payload: PedidoParaErp; tentativas: number }[], tentativasCursor: 0, tinhaBackoff: false };
+
+      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pedidos');
+      if (cursorEmBackoff(cursorSaida, agora.getTime())) {
+        return { itens: [] as { pedido_uuid: string; payload: PedidoParaErp; tentativas: number }[], tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0), tinhaBackoff: true };
+      }
+
       const { rows } = await db.query<{ pedido_uuid: string; payload: PedidoParaErp; tentativas: number }>(
         `select pedido_uuid, payload, tentativas
            from integracao.pedido_fila_erp
           where tenant_id = $1 and deleted_at is null and retencao_codigo is null and payload is not null
             and estado = 'pendente'
+            and (enviado_em is null or enviado_em <= $3::timestamptz - ($4::int * interval '1 minute'))
           order by aprovado_em asc, pedido_uuid asc
           limit $2
           for update skip locked`,
-        [ctx.tenantId, limite],
+        [ctx.tenantId, limite, agoraIso, LEASE_ENVIO_EM_VOO_MIN],
       );
-      return rows;
+      if (rows.length > 0) {
+        await db.query(
+          `update integracao.pedido_fila_erp
+              set enviado_em = $3::timestamptz
+            where tenant_id = $1 and pedido_uuid = any($2::uuid[]) and estado = 'pendente'`,
+          [ctx.tenantId, rows.map((r) => r.pedido_uuid), agoraIso],
+        );
+      }
+      return {
+        itens: rows,
+        tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0),
+        tinhaBackoff: Number(cursorSaida?.tentativas_falha ?? 0) > 0 || cursorSaida?.proxima_tentativa_em !== null,
+      };
     });
+
+    const pendentes = reivindicacao.itens;
+    const naoFinalizados = new Set(pendentes.map((p) => p.pedido_uuid));
+    const liberarLeases = async (uuids: string[]) => {
+      if (uuids.length === 0) return;
+      await ctx.comTenant(async (db) => {
+        await db.query(
+          `update integracao.pedido_fila_erp
+              set enviado_em = null
+            where tenant_id = $1 and pedido_uuid = any($2::uuid[]) and estado = 'pendente'`,
+          [ctx.tenantId, uuids],
+        );
+      });
+    };
 
     const porta = obterPorta();
     let enviados = 0;
@@ -1157,79 +1119,104 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     let rejeitados = 0;
     let errosTransitorios = 0;
     let pausouConexao = false;
+    let limpouBackoff = false;
 
-    for (const item of pendentes) {
-      const req = montarRequisicaoEnvioPedidoErp({
-        ...item.payload,
-        pedido_uuid: item.payload?.pedido_uuid ?? item.pedido_uuid,
-      });
-      const res = await chamarApiErp(porta, {
-        urlBase: conexao.urlBase,
-        caminho: req.caminho,
-        metodo: req.metodo,
-        chaveApi: conexao.chaveApi,
-        conectorId: conexao.conectorIdErp,
-        idempotencyKey: req.idempotencyKey,
-        corpo: req.corpo,
-        chaveLimite: `${ctx.tenantId}:${conexao.conectorIdErp}`,
-      });
-
-      if (res.ok) {
-        await ctx.comTenant(async (db, tx) => {
-          const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-          await db.query(
-            `update integracao.pedido_fila_erp
-                set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
-              where tenant_id = $1 and pedido_uuid = $2 and estado = 'pendente'`,
-            [ctx.tenantId, item.pedido_uuid, agoraIso, conector.id],
-          );
-          if (res.json && typeof res.json === 'object' && !Array.isArray(res.json)) {
-            const ret = traduzirRetornoPedidoRestParaHub(item.pedido_uuid, res.json as Record<string, unknown>, agoraIso);
-            if (ret) {
-              const aplicado = await aplicarRetornoPedidoNoMotor(db, tx, ctx.tenantId, conector.id, ret);
-              if (aplicado.status === 'aplicado') integradosImediatos += 1;
-            }
-          }
+    try {
+      for (const item of pendentes) {
+        const req = montarRequisicaoEnvioPedidoErp({
+          ...item.payload,
+          pedido_uuid: item.payload?.pedido_uuid ?? item.pedido_uuid,
         });
-        enviados += 1;
-        continue;
-      }
+        const res = await chamarApiErp(porta, {
+          urlBase: conexao.urlBase,
+          caminho: req.caminho,
+          metodo: req.metodo,
+          chaveApi: conexao.chaveApi,
+          conectorId: conexao.conectorIdErp,
+          idempotencyKey: req.idempotencyKey,
+          corpo: req.corpo,
+          chaveLimite: `${ctx.tenantId}:${conexao.conectorIdErp}`,
+        });
 
-      const falha = classificarErroHttpErp({ status: res.status, codigoErp: res.codigoErroErp, codigoRede: res.codigoErroRede });
-      if (falha.acao === 'pausar_conexao') {
-        await pausarConexaoPorAuth(ctx, conexao.id, 'pedidos', falha.codigo, falha.mensagem, agoraIso);
-        pausouConexao = true;
-        break;
-      }
-      if (falha.acao === 'rejeitar_sem_retry') {
-        // RN-INT-32: 409/422 registra rejeição sem loop infinito usando o mesmo motor do Hub
-        await ctx.comTenant(async (db, tx) => {
-          const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-          await db.query(
-            `update integracao.pedido_fila_erp
-                set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
-              where tenant_id = $1 and pedido_uuid = $2 and estado = 'pendente'`,
-            [ctx.tenantId, item.pedido_uuid, agoraIso, conector.id],
-          );
-          await aplicarRetornoPedidoNoMotor(db, tx, ctx.tenantId, conector.id, {
+        if (res.ok) {
+          await ctx.comTenant(async (db, tx) => {
+            const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
+            await db.query(
+              `update integracao.pedido_fila_erp
+                  set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
+                where tenant_id = $1 and pedido_uuid = $2 and estado = 'pendente'`,
+              [ctx.tenantId, item.pedido_uuid, agoraIso, conector.id],
+            );
+            if (reivindicacao.tinhaBackoff && !limpouBackoff) {
+              await limparBackoffCursorSaida(db, ctx.tenantId, conexao.id, 'pedidos', agoraIso);
+              limpouBackoff = true;
+            }
+            if (res.json && typeof res.json === 'object' && !Array.isArray(res.json)) {
+              const ret = traduzirRetornoPedidoRestParaHub(item.pedido_uuid, res.json as Record<string, unknown>, agoraIso);
+              if (ret) {
+                const aplicado = await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, ret);
+                if (aplicado.status === 'aplicado') integradosImediatos += 1;
+              }
+            }
+          });
+          naoFinalizados.delete(item.pedido_uuid);
+          enviados += 1;
+          continue;
+        }
+
+        const falha = classificarErroHttpErp({ status: res.status, codigoErp: res.codigoErroErp, codigoRede: res.codigoErroRede });
+        if (falha.acao === 'pausar_conexao') {
+          await pausarConexaoPorAuth(ctx, conexao.id, 'pedidos', falha.codigo, falha.mensagem, agoraIso);
+          pausouConexao = true;
+          break;
+        }
+        if (falha.acao === 'rejeitar_sem_retry') {
+          // RN-INT-32: 409/422 registra rejeição sem loop infinito usando o mesmo motor do Hub
+          const retornoRejeicao = RetornoErp.parse({
             versao_contrato: VERSAO_CONTRATO,
             pedido_uuid: item.pedido_uuid,
             status: 'rejeitado_erp',
-            motivo: `${falha.codigo}: ${falha.mensagem}`.slice(0, 500),
+            motivo: `${falha.codigo}: ${falha.mensagem}`.slice(0, 300),
             ocorrido_em: agoraIso,
-          } as RetornoErp);
-        });
-        rejeitados += 1;
-        continue;
-      }
+          });
+          await ctx.comTenant(async (db, tx) => {
+            const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
+            await db.query(
+              `update integracao.pedido_fila_erp
+                  set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
+                where tenant_id = $1 and pedido_uuid = $2 and estado = 'pendente'`,
+              [ctx.tenantId, item.pedido_uuid, agoraIso, conector.id],
+            );
+            await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retornoRejeicao);
+          });
+          naoFinalizados.delete(item.pedido_uuid);
+          rejeitados += 1;
+          continue;
+        }
 
-      errosTransitorios += 1;
-      await ctx.comTenant(async (db) => {
-        await db.query(
-          `update integracao.pedido_fila_erp set tentativas = tentativas + 1 where tenant_id = $1 and pedido_uuid = $2`,
-          [ctx.tenantId, item.pedido_uuid],
+        errosTransitorios += 1;
+        await ctx.comTenant(async (db) => {
+          await db.query(
+            `update integracao.pedido_fila_erp
+                set tentativas = tentativas + 1, enviado_em = null
+              where tenant_id = $1 and pedido_uuid = $2 and estado = 'pendente'`,
+            [ctx.tenantId, item.pedido_uuid],
+          );
+        });
+        naoFinalizados.delete(item.pedido_uuid);
+        await registrarBackoffCursor(
+          ctx,
+          conexao.id,
+          'pedidos',
+          reivindicacao.tentativasCursor,
+          falha.codigo,
+          lerCabecalhoCaseInsensitive(res.cabecalhos, 'retry-after'),
+          agoraIso,
         );
-      });
+        break;
+      }
+    } finally {
+      await liberarLeases([...naoFinalizados]);
     }
 
     return { enviados, integradosImediatos, rejeitados, errosTransitorios, pausouConexao };
@@ -1246,83 +1233,151 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     }
 
     const limite = Math.min(100, Math.max(1, Math.trunc(opts.limite ?? 20)));
-    const pendentes = await ctx.comTenant(async (db) => {
+    const reivindicacao = await ctx.comTenant(async (db) => {
+      const obtido = await tentarLockReivindicacaoSaida(db, ctx.tenantId, 'pedidos:cancelamentos');
+      if (!obtido) return { itens: [] as { pedido_uuid: string; cancelamento_motivo: string | null }[], tentativasCursor: 0, tinhaBackoff: false };
+
+      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pedidos');
+      if (cursorEmBackoff(cursorSaida, agora.getTime())) {
+        return { itens: [] as { pedido_uuid: string; cancelamento_motivo: string | null }[], tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0), tinhaBackoff: true };
+      }
+
       const { rows } = await db.query<{ pedido_uuid: string; cancelamento_motivo: string | null }>(
         `select pedido_uuid, cancelamento_motivo
            from integracao.pedido_fila_erp
           where tenant_id = $1 and deleted_at is null and estado <> 'cancelado' and cancelamento_estado = 'pendente'
+            and (cancelamento_enviado_em is null or cancelamento_enviado_em <= $3::timestamptz - ($4::int * interval '1 minute'))
           order by cancelamento_solicitado_em asc, pedido_uuid asc
           limit $2
           for update skip locked`,
-        [ctx.tenantId, limite],
+        [ctx.tenantId, limite, agoraIso, LEASE_ENVIO_EM_VOO_MIN],
       );
-      return rows;
+      if (rows.length > 0) {
+        await db.query(
+          `update integracao.pedido_fila_erp
+              set cancelamento_enviado_em = $3::timestamptz
+            where tenant_id = $1 and pedido_uuid = any($2::uuid[]) and cancelamento_estado = 'pendente'`,
+          [ctx.tenantId, rows.map((r) => r.pedido_uuid), agoraIso],
+        );
+      }
+      return {
+        itens: rows,
+        tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0),
+        tinhaBackoff: Number(cursorSaida?.tentativas_falha ?? 0) > 0 || cursorSaida?.proxima_tentativa_em !== null,
+      };
     });
+
+    const pendentes = reivindicacao.itens;
+    const naoFinalizados = new Set(pendentes.map((p) => p.pedido_uuid));
+    const liberarLeases = async (uuids: string[]) => {
+      if (uuids.length === 0) return;
+      await ctx.comTenant(async (db) => {
+        await db.query(
+          `update integracao.pedido_fila_erp
+              set cancelamento_enviado_em = null
+            where tenant_id = $1 and pedido_uuid = any($2::uuid[]) and cancelamento_estado = 'pendente'`,
+          [ctx.tenantId, uuids],
+        );
+      });
+    };
 
     const porta = obterPorta();
     let enviados = 0;
     let recusados = 0;
     let errosTransitorios = 0;
+    let limpouBackoff = false;
 
-    for (const item of pendentes) {
-      const res = await chamarApiErp(porta, {
-        urlBase: conexao.urlBase,
-        caminho: `/v1/pedidos/ext:${encodeURIComponent(item.pedido_uuid)}/cancelar`,
-        metodo: 'POST',
-        chaveApi: conexao.chaveApi,
-        conectorId: conexao.conectorIdErp,
-        idempotencyKey: montarIdempotencyKeyCancelarPedidoErp(item.pedido_uuid),
-        corpo: { motivo: item.cancelamento_motivo ?? 'Cancelado no Macuxi FDV' },
-        chaveLimite: `${ctx.tenantId}:${conexao.conectorIdErp}`,
-      });
+    try {
+      for (const item of pendentes) {
+        const res = await chamarApiErp(porta, {
+          urlBase: conexao.urlBase,
+          caminho: `/v1/pedidos/ext:${encodeURIComponent(item.pedido_uuid)}/cancelar`,
+          metodo: 'POST',
+          chaveApi: conexao.chaveApi,
+          conectorId: conexao.conectorIdErp,
+          idempotencyKey: montarIdempotencyKeyCancelarPedidoErp(item.pedido_uuid),
+          corpo: { motivo: item.cancelamento_motivo ?? 'Cancelado no Macuxi FDV' },
+          chaveLimite: `${ctx.tenantId}:${conexao.conectorIdErp}`,
+        });
 
-      if (res.ok) {
-        await ctx.comTenant(async (db, tx) => {
-          const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-          await db.query(
-            `update integracao.pedido_fila_erp
-                set cancelamento_estado = 'enviado', cancelamento_enviado_em = $3::timestamptz, cancelamento_tentativas = cancelamento_tentativas + 1
-              where tenant_id = $1 and pedido_uuid = $2`,
-            [ctx.tenantId, item.pedido_uuid, agoraIso],
-          );
-          await aplicarRetornoPedidoNoMotor(db, tx, ctx.tenantId, conector.id, {
+        if (res.ok) {
+          const retornoCancelado = RetornoErp.parse({
             versao_contrato: VERSAO_CONTRATO,
             pedido_uuid: item.pedido_uuid,
             status: 'cancelado',
-            motivo: item.cancelamento_motivo ?? undefined,
+            motivo: item.cancelamento_motivo?.slice(0, 300) || undefined,
             ocorrido_em: agoraIso,
-          } as RetornoErp);
-        });
-        enviados += 1;
-        continue;
-      }
+          });
+          await ctx.comTenant(async (db, tx) => {
+            const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
+            await db.query(
+              `update integracao.pedido_fila_erp
+                  set cancelamento_estado = 'enviado', cancelamento_enviado_em = $3::timestamptz, cancelamento_tentativas = cancelamento_tentativas + 1
+                where tenant_id = $1 and pedido_uuid = $2`,
+              [ctx.tenantId, item.pedido_uuid, agoraIso],
+            );
+            if (reivindicacao.tinhaBackoff && !limpouBackoff) {
+              await limparBackoffCursorSaida(db, ctx.tenantId, conexao.id, 'pedidos', agoraIso);
+              limpouBackoff = true;
+            }
+            await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retornoCancelado);
+          });
+          naoFinalizados.delete(item.pedido_uuid);
+          enviados += 1;
+          continue;
+        }
 
-      const falha = classificarErroHttpErp({ status: res.status, codigoErp: res.codigoErroErp, codigoRede: res.codigoErroRede });
-      if (falha.acao === 'pausar_conexao') {
-        await pausarConexaoPorAuth(ctx, conexao.id, 'pedidos', falha.codigo, falha.mensagem, agoraIso);
-        break;
-      }
-      if (falha.acao === 'rejeitar_sem_retry') {
-        await ctx.comTenant(async (db, tx) => {
-          const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-          await db.query(
-            `update integracao.pedido_fila_erp
-                set cancelamento_estado = 'enviado', cancelamento_enviado_em = $3::timestamptz, cancelamento_tentativas = cancelamento_tentativas + 1
-              where tenant_id = $1 and pedido_uuid = $2`,
-            [ctx.tenantId, item.pedido_uuid, agoraIso],
-          );
-          await aplicarRetornoPedidoNoMotor(db, tx, ctx.tenantId, conector.id, {
+        const falha = classificarErroHttpErp({ status: res.status, codigoErp: res.codigoErroErp, codigoRede: res.codigoErroRede });
+        if (falha.acao === 'pausar_conexao') {
+          await pausarConexaoPorAuth(ctx, conexao.id, 'pedidos', falha.codigo, falha.mensagem, agoraIso);
+          break;
+        }
+        if (falha.acao === 'rejeitar_sem_retry') {
+          const retornoRecusado = RetornoErp.parse({
             versao_contrato: VERSAO_CONTRATO,
             pedido_uuid: item.pedido_uuid,
             status: 'cancelamento_recusado',
             motivo: `${falha.codigo}: ${falha.mensagem}`.slice(0, 300),
             ocorrido_em: agoraIso,
-          } as RetornoErp);
+          });
+          await ctx.comTenant(async (db, tx) => {
+            const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
+            await db.query(
+              `update integracao.pedido_fila_erp
+                  set cancelamento_estado = 'enviado', cancelamento_enviado_em = $3::timestamptz, cancelamento_tentativas = cancelamento_tentativas + 1
+                where tenant_id = $1 and pedido_uuid = $2`,
+              [ctx.tenantId, item.pedido_uuid, agoraIso],
+            );
+            await aplicarRetornoPedidoNoMotor(db, tx, ctx, agora, conector.id, retornoRecusado);
+          });
+          naoFinalizados.delete(item.pedido_uuid);
+          recusados += 1;
+          continue;
+        }
+
+        errosTransitorios += 1;
+        await ctx.comTenant(async (db) => {
+          await db.query(
+            `update integracao.pedido_fila_erp
+                set cancelamento_tentativas = cancelamento_tentativas + 1, cancelamento_enviado_em = null
+              where tenant_id = $1 and pedido_uuid = $2 and cancelamento_estado = 'pendente'`,
+            [ctx.tenantId, item.pedido_uuid],
+          );
         });
-        recusados += 1;
-        continue;
+        naoFinalizados.delete(item.pedido_uuid);
+        await registrarBackoffCursor(
+          ctx,
+          conexao.id,
+          'pedidos',
+          reivindicacao.tentativasCursor,
+          falha.codigo,
+          lerCabecalhoCaseInsensitive(res.cabecalhos, 'retry-after'),
+          agoraIso,
+        );
+        break;
       }
-      errosTransitorios += 1;
+    } finally {
+      await liberarLeases([...naoFinalizados]);
     }
 
     return { enviados, recusados, errosTransitorios };
@@ -1341,18 +1396,53 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     }
 
     const limite = Math.min(100, Math.max(1, Math.trunc(opts.limite ?? 20)));
-    const pendentes = await ctx.comTenant(async (db) => {
+    const reivindicacao = await ctx.comTenant(async (db) => {
+      const obtido = await tentarLockReivindicacaoSaida(db, ctx.tenantId, 'pre-cadastros:envio');
+      if (!obtido) return { itens: [] as { cliente_uuid: string; payload: ClienteParaErp; revisao: number }[], tentativasCursor: 0, tinhaBackoff: false };
+
+      const cursorSaida = await lerCursorRecursoErp(db, ctx.tenantId, 'pre-cadastros');
+      if (cursorEmBackoff(cursorSaida, agora.getTime())) {
+        return { itens: [] as { cliente_uuid: string; payload: ClienteParaErp; revisao: number }[], tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0), tinhaBackoff: true };
+      }
+
       const { rows } = await db.query<{ cliente_uuid: string; payload: ClienteParaErp; revisao: number }>(
         `select cliente_uuid, payload, revisao
            from integracao.cliente_fila_erp
           where tenant_id = $1 and deleted_at is null and estado = 'pendente'
+            and (enviado_em is null or enviado_em <= $3::timestamptz - ($4::int * interval '1 minute'))
           order by recebido_em asc, cliente_uuid asc
           limit $2
           for update skip locked`,
-        [ctx.tenantId, limite],
+        [ctx.tenantId, limite, agoraIso, LEASE_ENVIO_EM_VOO_MIN],
       );
-      return rows;
+      if (rows.length > 0) {
+        await db.query(
+          `update integracao.cliente_fila_erp
+              set enviado_em = $3::timestamptz
+            where tenant_id = $1 and cliente_uuid = any($2::uuid[]) and estado = 'pendente'`,
+          [ctx.tenantId, rows.map((r) => r.cliente_uuid), agoraIso],
+        );
+      }
+      return {
+        itens: rows,
+        tentativasCursor: Number(cursorSaida?.tentativas_falha ?? 0),
+        tinhaBackoff: Number(cursorSaida?.tentativas_falha ?? 0) > 0 || cursorSaida?.proxima_tentativa_em !== null,
+      };
     });
+
+    const pendentes = reivindicacao.itens;
+    const naoFinalizados = new Set(pendentes.map((p) => p.cliente_uuid));
+    const liberarLeases = async (uuids: string[]) => {
+      if (uuids.length === 0) return;
+      await ctx.comTenant(async (db) => {
+        await db.query(
+          `update integracao.cliente_fila_erp
+              set enviado_em = null
+            where tenant_id = $1 and cliente_uuid = any($2::uuid[]) and estado = 'pendente'`,
+          [ctx.tenantId, uuids],
+        );
+      });
+    };
 
     const porta = obterPorta();
     let enviados = 0;
@@ -1360,79 +1450,104 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
     let rejeitados = 0;
     let errosTransitorios = 0;
     let pausouConexao = false;
+    let limpouBackoff = false;
 
-    for (const item of pendentes) {
-      const req = montarRequisicaoEnvioPreCadastroErp(
-        { ...item.payload, cliente_uuid: item.payload?.cliente_uuid ?? item.cliente_uuid },
-        Number(item.revisao),
-      );
-      const res = await chamarApiErp(porta, {
-        urlBase: conexao.urlBase,
-        caminho: req.caminho,
-        metodo: req.metodo,
-        chaveApi: conexao.chaveApi,
-        conectorId: conexao.conectorIdErp,
-        idempotencyKey: req.idempotencyKey,
-        corpo: req.corpo,
-        chaveLimite: `${ctx.tenantId}:${conexao.conectorIdErp}`,
-      });
-
-      if (res.ok) {
-        await ctx.comTenant(async (db, tx) => {
-          const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-          await db.query(
-            `update integracao.cliente_fila_erp
-                set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
-              where tenant_id = $1 and cliente_uuid = $2 and estado = 'pendente'`,
-            [ctx.tenantId, item.cliente_uuid, agoraIso, conector.id],
-          );
-          if (res.json && typeof res.json === 'object' && !Array.isArray(res.json)) {
-            const ret = traduzirRetornoPreCadastroRestParaHub(item.cliente_uuid, res.json as Record<string, unknown>, agoraIso);
-            if (ret) {
-              const aplicado = await aplicarRetornoPreCadastroNoMotor(db, tx, ctx.tenantId, conector.id, ret);
-              if (aplicado.status === 'aplicado') decididosImediatos += 1;
-            }
-          }
+    try {
+      for (const item of pendentes) {
+        const req = montarRequisicaoEnvioPreCadastroErp(
+          { ...item.payload, cliente_uuid: item.payload?.cliente_uuid ?? item.cliente_uuid },
+          Number(item.revisao),
+        );
+        const res = await chamarApiErp(porta, {
+          urlBase: conexao.urlBase,
+          caminho: req.caminho,
+          metodo: req.metodo,
+          chaveApi: conexao.chaveApi,
+          conectorId: conexao.conectorIdErp,
+          idempotencyKey: req.idempotencyKey,
+          corpo: req.corpo,
+          chaveLimite: `${ctx.tenantId}:${conexao.conectorIdErp}`,
         });
-        enviados += 1;
-        continue;
-      }
 
-      const falha = classificarErroHttpErp({ status: res.status, codigoErp: res.codigoErroErp, codigoRede: res.codigoErroRede });
-      if (falha.acao === 'pausar_conexao') {
-        await pausarConexaoPorAuth(ctx, conexao.id, 'pre-cadastros', falha.codigo, falha.mensagem, agoraIso);
-        pausouConexao = true;
-        break;
-      }
-      if (falha.acao === 'rejeitar_sem_retry') {
-        await ctx.comTenant(async (db, tx) => {
-          const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
-          await db.query(
-            `update integracao.cliente_fila_erp
-                set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
-              where tenant_id = $1 and cliente_uuid = $2 and estado = 'pendente'`,
-            [ctx.tenantId, item.cliente_uuid, agoraIso, conector.id],
-          );
-          await aplicarRetornoPreCadastroNoMotor(db, tx, ctx.tenantId, conector.id, {
+        if (res.ok) {
+          await ctx.comTenant(async (db, tx) => {
+            const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
+            await db.query(
+              `update integracao.cliente_fila_erp
+                  set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
+                where tenant_id = $1 and cliente_uuid = $2 and estado = 'pendente'`,
+              [ctx.tenantId, item.cliente_uuid, agoraIso, conector.id],
+            );
+            if (reivindicacao.tinhaBackoff && !limpouBackoff) {
+              await limparBackoffCursorSaida(db, ctx.tenantId, conexao.id, 'pre-cadastros', agoraIso);
+              limpouBackoff = true;
+            }
+            if (res.json && typeof res.json === 'object' && !Array.isArray(res.json)) {
+              const ret = traduzirRetornoPreCadastroRestParaHub(item.cliente_uuid, res.json as Record<string, unknown>, agoraIso);
+              if (ret) {
+                const aplicado = await aplicarRetornoPreCadastroNoMotor(db, tx, ctx.tenantId, conector.id, ret);
+                if (aplicado.status === 'aplicado') decididosImediatos += 1;
+              }
+            }
+          });
+          naoFinalizados.delete(item.cliente_uuid);
+          enviados += 1;
+          continue;
+        }
+
+        const falha = classificarErroHttpErp({ status: res.status, codigoErp: res.codigoErroErp, codigoRede: res.codigoErroRede });
+        if (falha.acao === 'pausar_conexao') {
+          await pausarConexaoPorAuth(ctx, conexao.id, 'pre-cadastros', falha.codigo, falha.mensagem, agoraIso);
+          pausouConexao = true;
+          break;
+        }
+        if (falha.acao === 'rejeitar_sem_retry') {
+          const retornoRejeicao = RetornoCliente.parse({
             versao_contrato: VERSAO_CONTRATO,
             cliente_uuid: item.cliente_uuid,
             status: 'rejeitado_erp',
             motivo: `${falha.codigo}: ${falha.mensagem}`.slice(0, 1000),
             revisao: Number(item.revisao),
             ocorrido_em: agoraIso,
-          } as RetornoCliente);
-        });
-        rejeitados += 1;
-        continue;
-      }
+          });
+          await ctx.comTenant(async (db, tx) => {
+            const conector = await garantirConectorConsumidorErp(db, ctx.tenantId);
+            await db.query(
+              `update integracao.cliente_fila_erp
+                  set estado = 'enviado', enviado_em = $3::timestamptz, tentativas = tentativas + 1, conector_id = $4
+                where tenant_id = $1 and cliente_uuid = $2 and estado = 'pendente'`,
+              [ctx.tenantId, item.cliente_uuid, agoraIso, conector.id],
+            );
+            await aplicarRetornoPreCadastroNoMotor(db, tx, ctx.tenantId, conector.id, retornoRejeicao);
+          });
+          naoFinalizados.delete(item.cliente_uuid);
+          rejeitados += 1;
+          continue;
+        }
 
-      errosTransitorios += 1;
-      await ctx.comTenant(async (db) => {
-        await db.query(
-          `update integracao.cliente_fila_erp set tentativas = tentativas + 1 where tenant_id = $1 and cliente_uuid = $2`,
-          [ctx.tenantId, item.cliente_uuid],
+        errosTransitorios += 1;
+        await ctx.comTenant(async (db) => {
+          await db.query(
+            `update integracao.cliente_fila_erp
+                set tentativas = tentativas + 1, enviado_em = null
+              where tenant_id = $1 and cliente_uuid = $2 and estado = 'pendente'`,
+            [ctx.tenantId, item.cliente_uuid],
+          );
+        });
+        naoFinalizados.delete(item.cliente_uuid);
+        await registrarBackoffCursor(
+          ctx,
+          conexao.id,
+          'pre-cadastros',
+          reivindicacao.tentativasCursor,
+          falha.codigo,
+          lerCabecalhoCaseInsensitive(res.cabecalhos, 'retry-after'),
+          agoraIso,
         );
-      });
+        break;
+      }
+    } finally {
+      await liberarLeases([...naoFinalizados]);
     }
 
     return { enviados, decididosImediatos, rejeitados, errosTransitorios, pausouConexao };

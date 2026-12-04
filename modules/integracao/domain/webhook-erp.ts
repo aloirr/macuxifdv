@@ -13,16 +13,13 @@ import {
   type RecursoAlinhadoErp,
   type ResultadoVerificacaoWebhookErp,
 } from '@macuxi/platform-sdk';
-import { montarCaminhoWebhookErp, type EstadoWebhookRecebidoErp } from '../contracts';
+import type { EstadoWebhookRecebidoErp, EventoWebhookErpConhecido } from '../contracts';
+import { limparControlesAscii, temControleAscii, textoLimpo } from './texto-erp';
 
 const MAX_WEBHOOK_ID = 128;
 const MAX_EVENTO_NOME = 120;
+const MAX_TIMESTAMP_CHARS = 12;
 const MAX_ERRO_WEBHOOK = 500;
-// eslint-disable-next-line no-control-regex
-const CONTROLE_ASCII = /[\x00-\x1f\x7f]/;
-const PADRAO_TIMESTAMP_S = /^\d{1,12}$/;
-
-export { montarCaminhoWebhookErp };
 
 /** Calcula `agora + 24 h` em ISO-8601 UTC para a janela dupla de rotação de segredo HMAC (`RN-INT-30`). */
 export function calcularExpiracaoRotacaoWebhook(agoraIso: string): string {
@@ -36,7 +33,7 @@ export function calcularExpiracaoRotacaoWebhook(agoraIso: string): string {
 export interface CabecalhosWebhookErpValidados {
   readonly webhookId: string;
   readonly eventoNome: string;
-  readonly timestampS: number;
+  readonly timestampBruto: string;
   readonly assinatura: string;
 }
 
@@ -48,22 +45,22 @@ function lerCabecalho(mapa: Readonly<Record<string, string | string[] | undefine
   for (const [k, v] of Object.entries(mapa)) {
     if (k.toLowerCase() !== nomeLower) continue;
     const valor = Array.isArray(v) ? v[0] : v;
-    if (typeof valor !== 'string') return null;
-    const limpo = valor.trim();
-    return limpo.length > 0 ? limpo : null;
+    return textoLimpo(valor);
   }
   return null;
 }
 
 /**
- * Extrai e valida os 4 cabeçalhos obrigatórios do webhook do Macuxi ERP (`RN-INT-30`):
+ * Extrai e pré-valida os 4 cabeçalhos obrigatórios do webhook do Macuxi ERP (`RN-INT-30`):
  * `X-Macuxi-Webhook-Id`, `X-Macuxi-Webhook-Event`, `X-Macuxi-Webhook-Timestamp` e `X-Macuxi-Webhook-Signature`.
+ * O formato numérico e a coerência de `X-Macuxi-Webhook-Timestamp` com `t=` são validados na fonte única do SDK
+ * (`verificarAssinaturaWebhookErp`).
  */
 export function extrairCabecalhosWebhookErp(
   cabecalhos: Readonly<Record<string, string | string[] | undefined>>,
 ): ResultadoExtracaoCabecalhosWebhook {
   const webhookId = lerCabecalho(cabecalhos, CABECALHOS_API_REST_FDV.webhookId);
-  if (!webhookId || webhookId.length > MAX_WEBHOOK_ID || CONTROLE_ASCII.test(webhookId)) {
+  if (!webhookId || webhookId.length > MAX_WEBHOOK_ID || temControleAscii(webhookId)) {
     return {
       ok: false,
       status: 401,
@@ -74,7 +71,7 @@ export function extrairCabecalhosWebhookErp(
   }
 
   const eventoNome = lerCabecalho(cabecalhos, CABECALHOS_API_REST_FDV.webhookEvent);
-  if (!eventoNome || eventoNome.length > MAX_EVENTO_NOME || CONTROLE_ASCII.test(eventoNome)) {
+  if (!eventoNome || eventoNome.length > MAX_EVENTO_NOME || temControleAscii(eventoNome)) {
     return {
       ok: false,
       status: 401,
@@ -84,8 +81,8 @@ export function extrairCabecalhosWebhookErp(
     };
   }
 
-  const tsBruto = lerCabecalho(cabecalhos, CABECALHOS_API_REST_FDV.webhookTimestamp);
-  if (!tsBruto || !PADRAO_TIMESTAMP_S.test(tsBruto)) {
+  const timestampBruto = lerCabecalho(cabecalhos, CABECALHOS_API_REST_FDV.webhookTimestamp);
+  if (!timestampBruto || timestampBruto.length > MAX_TIMESTAMP_CHARS || temControleAscii(timestampBruto)) {
     return {
       ok: false,
       status: 401,
@@ -96,7 +93,7 @@ export function extrairCabecalhosWebhookErp(
   }
 
   const assinatura = lerCabecalho(cabecalhos, CABECALHOS_API_REST_FDV.webhookSignature);
-  if (!assinatura || CONTROLE_ASCII.test(assinatura)) {
+  if (!assinatura || temControleAscii(assinatura)) {
     return {
       ok: false,
       status: 401,
@@ -111,7 +108,7 @@ export function extrairCabecalhosWebhookErp(
     cabecalhos: {
       webhookId,
       eventoNome,
-      timestampS: Number(tsBruto),
+      timestampBruto,
       assinatura,
     },
   };
@@ -152,7 +149,7 @@ export function validarRequisicaoWebhookErp(entrada: {
 
   const verificacao = verificarAssinaturaWebhookErp({
     assinaturaCabecalho: extraidos.cabecalhos.assinatura,
-    timestampCabecalho: extraidos.cabecalhos.timestampS,
+    timestampCabecalho: extraidos.cabecalhos.timestampBruto,
     corpoUtf8: entrada.corpoUtf8,
     segredoAtual: entrada.segredoAtual,
     segredoAnterior: entrada.segredoAnterior,
@@ -192,6 +189,8 @@ export type AcaoWebhookErp =
       readonly thin: boolean;
       readonly registroId: string | null;
       readonly externalId: string | null;
+      /** Quando `faturamento.nota.autorizada@v1` informar `pedido_uuid`, consulta também o retorno do pedido (`RN-INT-31`). */
+      readonly pedidoRetorno?: { readonly pedidoId: string | null; readonly pedidoUuid: string };
     }
   | { readonly tipo: 'sincronizar_condicoes'; readonly recursos: readonly ['formas-pagamento', 'prazos-pagamento'] }
   | { readonly tipo: 'sincronizar_pedido_retorno'; readonly pedidoId: string | null; readonly pedidoUuid: string | null }
@@ -202,9 +201,10 @@ interface DefinicaoEventoWebhook {
   readonly tipo: 'teste' | 'recurso' | 'condicoes' | 'pedido' | 'pre_cadastro';
   readonly recurso?: Exclude<RecursoAlinhadoErp, 'pedidos' | 'pre-cadastros'>;
   readonly thin?: boolean;
+  readonly consultarPedidoSeVinculado?: boolean;
 }
 
-const CATALOGO_EVENTOS: Readonly<Record<string, DefinicaoEventoWebhook>> = Object.freeze({
+const CATALOGO_EVENTOS: Readonly<Record<EventoWebhookErpConhecido, DefinicaoEventoWebhook>> = Object.freeze({
   'cadastros.filial.alterada@v1': { tipo: 'recurso', recurso: 'filiais', thin: false },
   'cadastros.vendedor.alterado@v1': { tipo: 'recurso', recurso: 'vendedores', thin: false },
   'cadastros.catalogo_no.alterado@v1': { tipo: 'recurso', recurso: 'catalogo', thin: false },
@@ -222,7 +222,12 @@ const CATALOGO_EVENTOS: Readonly<Record<string, DefinicaoEventoWebhook>> = Objec
   'pedido.pedido.faturado@v1': { tipo: 'pedido' },
   'faturamento.titulo.gerado@v1': { tipo: 'recurso', recurso: 'titulos', thin: false },
   'faturamento.titulo.baixado@v1': { tipo: 'recurso', recurso: 'titulos', thin: false },
-  'faturamento.nota.autorizada@v1': { tipo: 'recurso', recurso: 'notas-fiscais', thin: false },
+  'faturamento.nota.autorizada@v1': {
+    tipo: 'recurso',
+    recurso: 'notas-fiscais',
+    thin: false,
+    consultarPedidoSeVinculado: true,
+  },
   'faturamento.nota.cancelada@v1': { tipo: 'recurso', recurso: 'notas-fiscais', thin: false },
   'plataforma.webhook.teste@v1': { tipo: 'teste' },
 });
@@ -241,18 +246,14 @@ function extrairDados(payload: unknown): Record<string, unknown> {
   return obj;
 }
 
-function textoLimpo(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  const t = v.trim();
-  return t.length > 0 ? t : null;
-}
-
 /**
  * Resolve qual sincronização incremental o consumidor do Macuxi ERP deve executar para um webhook recebido (`RN-INT-30`).
  */
 export function resolverAcaoWebhookErp(eventoNome: string, payload?: unknown): AcaoWebhookErp {
   const normalizado = normalizarNomeEventoWebhookErp(eventoNome);
-  const def = CATALOGO_EVENTOS[normalizado];
+  const def = Object.prototype.hasOwnProperty.call(CATALOGO_EVENTOS, normalizado)
+    ? CATALOGO_EVENTOS[normalizado as EventoWebhookErpConhecido]
+    : undefined;
   if (!def) {
     return { tipo: 'ignorar_desconhecido', eventoNormalizado: normalizado };
   }
@@ -277,14 +278,19 @@ export function resolverAcaoWebhookErp(eventoNome: string, payload?: unknown): A
         preCadastroId: id,
         clienteUuid: externalId ?? textoLimpo(dados.cliente_uuid),
       };
-    case 'recurso':
+    case 'recurso': {
+      const pedidoUuid = def.consultarPedidoSeVinculado
+        ? (textoLimpo(dados.pedido_uuid) ?? textoLimpo(dados.pedido_external_id))
+        : null;
       return {
         tipo: 'sincronizar_recurso',
         recurso: def.recurso!,
         thin: def.thin === true,
         registroId: id,
         externalId,
+        ...(pedidoUuid ? { pedidoRetorno: { pedidoId: textoLimpo(dados.pedido_id), pedidoUuid } } : {}),
       };
+    }
   }
 }
 
@@ -307,7 +313,6 @@ export function transicaoEstadoWebhookPermitida(de: EstadoWebhookRecebidoErp, pa
 /** Sanitiza a mensagem de erro gravada em `integracao.webhook_recebido.erro` (sem controle ASCII, limite 500 chars). */
 export function sanitizarErroWebhookErp(codigo: string, detalhe?: string | null): string {
   const base = detalhe ? `${codigo}: ${detalhe}` : codigo;
-  // eslint-disable-next-line no-control-regex
-  const limpo = base.replace(/[\r\n\t]+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '').trim();
+  const limpo = limparControlesAscii(base);
   return (limpo.length > 0 ? limpo : 'ERRO_PROCESSAMENTO_WEBHOOK').slice(0, MAX_ERRO_WEBHOOK);
 }
