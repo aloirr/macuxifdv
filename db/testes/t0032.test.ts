@@ -389,7 +389,10 @@ describe.skipIf(semBanco())('T-0032: regras garantidas pelo banco no schema inte
           return { x, sobra: sobra.rows[0] };
         },
       );
-      expect(r.x).toEqual({ lote: 1, credencial: 1, 'lote_linha_erro.payload': 0, 'lote_staging.corpo': 1, sessao_carga_recebido: 1, 'registro_atual.payload': 1 });
+      expect(r.x).toEqual({
+        lote: 1, credencial: 1, 'lote_linha_erro.payload': 0, 'lote_staging.corpo': 1, sessao_carga_recebido: 1, 'registro_atual.payload': 1,
+        idempotencia_api: 0, 'webhook_recebido.payload': 0,
+      });
       expect(r.sobra).toEqual({ lote: 0, erros: 0, corpos_a: 0, cred_b: 0, receb_b: 0, sem_payload: 1 });
     });
 

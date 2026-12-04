@@ -17,6 +17,7 @@
  *  - poll de pedidos: `for update skip locked`; retorno: `select ... for update` na linha da fila.
  * bigint lido como number; no `pg` cru o int8 e o numeric chegam como string (converta no repositório).
  */
+import { ESCOPO_LEGADO_CONECTOR, MODOS_INTEGRACAO_EMPRESA, RECURSOS_ALINHADOS_ADR_0027 } from '@macuxi/platform-sdk';
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, customType, date, inet, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import {
@@ -60,7 +61,7 @@ export const ESTADOS_CLIENTE_ERP_BANCO = ['pendente', 'enviado', 'vinculado', 'r
 export const PERFIS_DECISAO_INATIVACAO = ['admin', 'analista'] as const;
 export const SITUACOES_SESSAO_CARGA = ['aberta', 'completa', 'expirada'] as const;
 export const MOTIVOS_RECONCILIACAO = ['contagem_divergente', 'soma_divergente', 'soma_ausente'] as const;
-export const ESCOPO_CHAVE_PADRAO = 'integracao.v1';
+export const ESCOPO_CHAVE_PADRAO = ESCOPO_LEGADO_CONECTOR;
 
 /** Campos comuns obrigatórios (CLAUDE.md regra 5). */
 const comuns = () => ({
@@ -134,7 +135,7 @@ export const credencial = integracao.table('credencial', {
   nome: text('nome'),
 });
 
-/** Linha devolvida por `integracao.autenticar_chave(hash)` (no máximo 1; nunca traz o hash). */
+/** Linha devolvida por `integracao.autenticar_chave(hash)` (no máximo 1; nunca traz o hash nem a chave cifrada). */
 export interface CredencialAutenticada {
   credencial_id: string;
   tenant_id: string;
@@ -156,6 +157,10 @@ export interface CredencialAutenticada {
   recebe_pedidos: boolean;
   /** `text[]` chega do `pg` cru como array de string. */
   entidades: (typeof ENTIDADES)[number][];
+  /** 0124 (T-0227, ADR 0089, RN-INT-26): escopos granulares `<recurso>:<acao>` ou legado `'integracao.v1'`. */
+  escopos: string[];
+  /** 0124 (T-0227, ADR 0089, RN-INT-27): rótulo opcional da credencial. */
+  nome: string | null;
 }
 
 /** Política de versão do Conector por tenant (RN-INT-11); uma viva por tenant. Semver nos dois campos. */
@@ -589,15 +594,13 @@ export const coletaExecucao = integracao.table('coleta_execucao', {
 });
 
 // ---------------------------------------------------------------------------------------------
-// 0123 — T-0227 Fase 1C (ADR 0089, RN-INT-24 a RN-INT-33): API REST própria do FDV e modo
-// consumidor nativo do Macuxi ERP. Listas abaixo = CHECKs do SQL.
+// 0123 / 0124 — T-0227 (ADR 0089, RN-INT-24 a RN-INT-33): API REST própria do FDV e modo
+// consumidor nativo do Macuxi ERP. Fonte única de modos e recursos ADR 0027 vem de @macuxi/platform-sdk.
 // ---------------------------------------------------------------------------------------------
-export const MODOS_INTEGRACAO_EMPRESA = ['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest'] as const;
+export { MODOS_INTEGRACAO_EMPRESA };
 export const METODOS_IDEMPOTENCIA_API = ['POST', 'PUT', 'PATCH', 'DELETE'] as const;
-export const RECURSOS_ERP_REST = [
-  'filiais', 'vendedores', 'catalogo', 'formas-pagamento', 'prazos-pagamento', 'produtos', 'precos',
-  'estoque', 'clientes', 'enderecos', 'pedidos', 'pre-cadastros', 'titulos', 'notas-fiscais',
-] as const;
+/** Os 14 recursos alinhados 1:1 com a ADR 0027 (fonte única em @macuxi/platform-sdk). */
+export const RECURSOS_ERP_REST = RECURSOS_ALINHADOS_ADR_0027;
 export const ESTADOS_WEBHOOK_RECEBIDO = ['recebido', 'processando', 'concluido', 'falhou'] as const;
 
 /** Trava de exclusividade de modo de integração por empresa (RN-INT-24, RN-INT-33); ausência de linha = hub_proprio. */
@@ -655,6 +658,22 @@ export const conexaoErpRest = integracao.table('conexao_erp_rest', {
   motivo_pausa: text('motivo_pausa'),
   ativo: boolean('ativo').notNull().default(true),
 });
+
+/** Linha devolvida por `integracao.autenticar_webhook_erp(p_tenant_codigo)` (0124, ADR 0089 §3.3.2, RN-INT-30; nunca traz `chave_api_*`). */
+export interface WebhookErpAutenticacao {
+  tenant_id: string;
+  conexao_id: string;
+  modo: 'em_virada_validacao' | 'consumidor_erp_rest';
+  pausado_em: Date | null;
+  webhook_segredo_cifrado: Buffer;
+  webhook_segredo_iv: Buffer;
+  webhook_segredo_tag: Buffer;
+  webhook_segredo_anterior_cifrado: Buffer | null;
+  webhook_segredo_anterior_iv: Buffer | null;
+  webhook_segredo_anterior_tag: Buffer | null;
+  webhook_segredo_anterior_expira_em: Date | null;
+  webhook_chave_versao: number;
+}
 
 /** Cursor delta por (tenant_id, recurso) para os 14 recursos da ADR 0027 (RN-INT-32). */
 export const erpCursor = integracao.table('erp_cursor', {
