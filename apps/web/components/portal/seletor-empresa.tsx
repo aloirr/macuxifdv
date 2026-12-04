@@ -9,6 +9,7 @@
  */
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { CampoBusca, cx, IconChevronDown } from '@macuxi/ui/web';
 
 import type { EmpresaResumo } from '@/lib/portal-empresa-acoes';
@@ -26,7 +27,7 @@ import {
   lerEmpresaAtual,
 } from '@/lib/portal-plataforma';
 
-import { atualizarEmpresaAtualPortal } from '@/lib/portal-api';
+import { atualizarEmpresaAtualPortal, sessaoAtivaPortal } from '@/lib/portal-api';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
 import { useSessaoPortal } from './base';
@@ -41,8 +42,8 @@ function lerEscolha(): string | null {
 
 /**
  * Empresa do seletor: a do endereço (`?empresa=`), senão a guardada na aba, senão a última escolhida salva no servidor
- * (`sessao.empresa.id`, PR2 #1026), senão a primeira da lista. O `?empresa=` é guardado e sai do endereço (daí em diante,
- * o seletor manda). O admin do cliente, sem seletor: sempre a empresa da sessão (`empresaDaTela`).
+ * (`GET /v1/plataforma/sessao`, PR2 #1026), senão a primeira da lista. O `?empresa=` é guardado e sai do endereço (daí em
+ * diante, o seletor manda). O admin do cliente, sem seletor: sempre a empresa da sessão (`empresaDaTela`).
  */
 export function useEmpresaDoPortal() {
   const empresas = useEmpresas();
@@ -60,7 +61,14 @@ export function useEmpresaDoPortal() {
     );
   }, []);
   const timeMacuxi = ehTimeMacuxi(sessao);
-  const empresaInicial = escolhida ?? sessao?.empresa?.id ?? null;
+  const sessaoServidor = useQuery({
+    queryKey: ['portal', 'sessao-ativa', sessao?.tipo ?? '', sessao?.usuario?.nome ?? ''],
+    queryFn: sessaoAtivaPortal,
+    enabled: timeMacuxi && escolhida === null,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const empresaInicial = escolhida ?? sessaoServidor.data?.empresa?.id ?? sessao?.empresa?.id ?? null;
   const empresa: EmpresaResumo | null = empresas.data
     ? empresaDaTela(empresas.data, empresaInicial, { timeMacuxi, empresa: sessao?.empresa?.id ?? null })
     : null;
