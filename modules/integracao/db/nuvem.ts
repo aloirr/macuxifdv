@@ -17,6 +17,7 @@
  *  - poll de pedidos: `for update skip locked`; retorno: `select ... for update` na linha da fila.
  * bigint lido como number; no `pg` cru o int8 e o numeric chegam como string (converta no repositório).
  */
+import { sql } from 'drizzle-orm';
 import { bigint, boolean, customType, date, inet, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import {
   CODIGOS_ERRO_LINHA,
@@ -128,6 +129,9 @@ export const credencial = integracao.table('credencial', {
   chave_cifrada: bytea('chave_cifrada'),
   chave_nonce: bytea('chave_nonce'),
   versao_cifra: smallint('versao_cifra'),
+  /** 0123 (T-0227, ADR 0089, RN-INT-26/27): escopos granulares <recurso>:<acao> (default legado integracao.v1) e nome opcional. */
+  escopos: text('escopos').array().notNull().default([ESCOPO_CHAVE_PADRAO]),
+  nome: text('nome'),
 });
 
 /** Linha devolvida por `integracao.autenticar_chave(hash)` (no máximo 1; nunca traz o hash). */
@@ -582,4 +586,100 @@ export const coletaExecucao = integracao.table('coleta_execucao', {
   concluida_em: quando('concluida_em'),
   proxima_tentativa_em: quando('proxima_tentativa_em'),
   trabalho_id: uuid('trabalho_id'),
+});
+
+// ---------------------------------------------------------------------------------------------
+// 0123 — T-0227 Fase 1C (ADR 0089, RN-INT-24 a RN-INT-33): API REST própria do FDV e modo
+// consumidor nativo do Macuxi ERP. Listas abaixo = CHECKs do SQL.
+// ---------------------------------------------------------------------------------------------
+export const MODOS_INTEGRACAO_EMPRESA = ['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest'] as const;
+export const METODOS_IDEMPOTENCIA_API = ['POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export const RECURSOS_ERP_REST = [
+  'filiais', 'vendedores', 'catalogo', 'formas-pagamento', 'prazos-pagamento', 'produtos', 'precos',
+  'estoque', 'clientes', 'enderecos', 'pedidos', 'pre-cadastros', 'titulos', 'notas-fiscais',
+] as const;
+export const ESTADOS_WEBHOOK_RECEBIDO = ['recebido', 'processando', 'concluido', 'falhou'] as const;
+
+/** Trava de exclusividade de modo de integração por empresa (RN-INT-24, RN-INT-33); ausência de linha = hub_proprio. */
+export const empresaModo = integracao.table('empresa_modo', {
+  ...comuns(),
+  modo: text('modo', { enum: MODOS_INTEGRACAO_EMPRESA }).notNull().default('hub_proprio'),
+  alterado_por_usuario_id: uuid('alterado_por_usuario_id'),
+  alterado_em: quando('alterado_em').notNull().defaultNow(),
+  motivo: text('motivo'),
+  virada_iniciada_em: quando('virada_iniciada_em'),
+  virada_concluida_em: quando('virada_concluida_em'),
+  ultima_reconciliacao_em: quando('ultima_reconciliacao_em'),
+  reconciliacao_ok: boolean('reconciliacao_ok').notNull().default(false),
+});
+
+/** Retenção de 24 h para Idempotency-Key das rotas REST unitárias do FDV (RN-INT-25). */
+export const idempotenciaApi = integracao.table('idempotencia_api', {
+  ...comuns(),
+  conector_id: uuid('conector_id').notNull(),
+  chave: text('chave').notNull(),
+  metodo: text('metodo', { enum: METODOS_IDEMPOTENCIA_API }).notNull(),
+  caminho: text('caminho').notNull(),
+  hash_corpo: text('hash_corpo').notNull(),
+  status_http: smallint('status_http').notNull(),
+  resposta_json: jsonb('resposta_json'),
+  expira_em: quando('expira_em').notNull().default(sql`now() + interval '24 hours'`),
+});
+
+/** Configuração e segredos cifrados (AES-256-GCM + HKDF) do modo consumidor Macuxi ERP (RN-INT-28, RN-INT-32); sem macuxi_leitura. */
+export const conexaoErpRest = integracao.table('conexao_erp_rest', {
+  ...comuns(),
+  url_base: text('url_base').notNull(),
+  conector_id: text('conector_id').notNull(),
+  chave_api_prefixo: text('chave_api_prefixo').notNull(),
+  chave_api_cifrada: bytea('chave_api_cifrada'),
+  chave_api_iv: bytea('chave_api_iv'),
+  chave_api_tag: bytea('chave_api_tag'),
+  chave_versao: smallint('chave_versao'),
+  webhook_segredo_prefixo: text('webhook_segredo_prefixo'),
+  webhook_segredo_cifrado: bytea('webhook_segredo_cifrado'),
+  webhook_segredo_iv: bytea('webhook_segredo_iv'),
+  webhook_segredo_tag: bytea('webhook_segredo_tag'),
+  webhook_segredo_anterior_cifrado: bytea('webhook_segredo_anterior_cifrado'),
+  webhook_segredo_anterior_iv: bytea('webhook_segredo_anterior_iv'),
+  webhook_segredo_anterior_tag: bytea('webhook_segredo_anterior_tag'),
+  webhook_segredo_anterior_expira_em: quando('webhook_segredo_anterior_expira_em'),
+  webhook_chave_versao: smallint('webhook_chave_versao'),
+  cadencia_delta_min: smallint('cadencia_delta_min').notNull().default(15),
+  webhook_ativo: boolean('webhook_ativo').notNull().default(false),
+  ultimo_sincronismo_em: quando('ultimo_sincronismo_em'),
+  ultimo_status: text('ultimo_status'),
+  ultimo_teste_em: quando('ultimo_teste_em'),
+  ultimo_teste_ok: boolean('ultimo_teste_ok'),
+  pausado_em: quando('pausado_em'),
+  motivo_pausa: text('motivo_pausa'),
+  ativo: boolean('ativo').notNull().default(true),
+});
+
+/** Cursor delta por (tenant_id, recurso) para os 14 recursos da ADR 0027 (RN-INT-32). */
+export const erpCursor = integracao.table('erp_cursor', {
+  ...comuns(),
+  conexao_id: uuid('conexao_id'),
+  recurso: text('recurso', { enum: RECURSOS_ERP_REST }).notNull(),
+  cursor_opaco: text('cursor_opaco'),
+  servidor_em: quandoMs('servidor_em'),
+  ultimo_sucesso_em: quando('ultimo_sucesso_em'),
+  ultimo_erro_codigo: text('ultimo_erro_codigo'),
+  tentativas_falha: smallint('tentativas_falha').notNull().default(0),
+  proxima_tentativa_em: quando('proxima_tentativa_em'),
+});
+
+/** Idempotência por (tenant_id, webhook_id) e fila de webhooks recebidos do Macuxi ERP (RN-INT-30). */
+export const webhookRecebido = integracao.table('webhook_recebido', {
+  ...comuns(),
+  conexao_id: uuid('conexao_id'),
+  webhook_id: text('webhook_id').notNull(),
+  evento_nome: text('evento_nome').notNull(),
+  timestamp_s: bigint('timestamp_s', { mode: 'number' }),
+  status: text('status', { enum: ESTADOS_WEBHOOK_RECEBIDO }).notNull().default('recebido'),
+  payload: jsonb('payload'),
+  tentativas: smallint('tentativas').notNull().default(0),
+  recebido_em: quando('recebido_em').notNull().defaultNow(),
+  processado_em: quando('processado_em'),
+  erro: text('erro'),
 });
