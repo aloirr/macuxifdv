@@ -1,6 +1,35 @@
 {
   "versoes": [
     {
+      "versao": "1.0.48",
+      "data": "2026-12-03",
+      "apps": ["campo", "gestao"],
+      "destaque": {
+        "titulo": "Perfil reorganizado no Campo",
+        "texto": "Os botões principais do Perfil agora ficam reunidos no rodapé."
+      },
+      "novidades": [
+        "Aviso de atualização mostra a versão instalada e a versão disponível.",
+        "Listas de clientes, filiais, produtos e equipe em ordem alfabética."
+      ],
+      "correcoes": [
+        "Rodapé das telas ajustado para não ficar sobre os botões do aparelho.",
+        "Sincronização mais estável em conexões lentas."
+      ]
+    },
+    {
+      "versao": "1.0.46",
+      "data": "2026-12-01",
+      "apps": ["campo", "gestao"],
+      "destaque": {
+        "titulo": "Galeria de fotos no catálogo",
+        "texto": "Veja todas as fotos do produto em tela cheia direto no aplicativo."
+      },
+      "novidades": [
+        "Aviso antes de pedir permissão de localização em segundo plano."
+      ]
+    },
+    {
       "versao": "1.0.44",
       "data": "2026-11-30",
       "apps": ["campo", "gestao"],

@@ -96,4 +96,24 @@ describe('T-0218: GET apps/novidades (RN-CORE-67)', () => {
       expect(r.apps.map((x) => x.link)).toEqual([null, null]);
     }
   });
+
+  it('RN-CORE-67: versões 1.0.46 e 1.0.48 aparecem quando iguais ou anteriores à versão vigente; versão vigente sem entrada (1.0.49) lista as anteriores sem selo', async () => {
+    const r48 = await chamar(
+      ctx('admin', ['core', 'vendedor', 'gestor'], {
+        campo: { versao: '1.0.48', publicada_em: '2026-12-03T18:08:00Z' },
+        gestao: { versao: '1.0.48', publicada_em: '2026-12-03T18:08:00Z' },
+      }),
+    );
+    expect(r48.versoes.map((v) => v.versao)).toEqual(['1.0.48', '1.0.46', '1.0.44', '1.0.43']);
+    expect(r48.versoes[0]).toMatchObject({ versao: '1.0.48', vigente_em: ['campo', 'gestao'] });
+
+    const r49 = await chamar(
+      ctx('admin', ['core', 'vendedor', 'gestor'], {
+        campo: { versao: '1.0.49', publicada_em: '2026-12-04T12:00:00Z' },
+        gestao: { versao: '1.0.49', publicada_em: '2026-12-04T12:00:00Z' },
+      }),
+    );
+    expect(r49.versoes.map((v) => v.versao)).toEqual(['1.0.48', '1.0.46', '1.0.44', '1.0.43']);
+    expect(r49.versoes[0]).toMatchObject({ versao: '1.0.48', vigente_em: [] });
+  });
 });
