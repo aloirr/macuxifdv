@@ -152,7 +152,11 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
         corpoTexto: JSON.stringify({ codigo: 'ESCOPO_INSUFICIENTE', mensagem: 'Falta filiais:ler' }),
       });
 
-    const rotas = criarRotasConexaoErp({ chaves: CHAVES, portaHttp: portaTeste });
+    const rotas = criarRotasConexaoErp({
+      chaves: CHAVES,
+      portaHttp: portaTeste,
+      lerCodigoTenant: async (_db, tenantId) => (tenantId === A.tenantId ? A.codigo : B.codigo),
+    });
     const rota = (m: string, c: string) => rotas.find((r) => r.metodo === m && r.caminho === c)!;
 
     // 1) GET antes de configurar

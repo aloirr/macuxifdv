@@ -54,6 +54,8 @@ export interface OpcoesConexaoErp {
   readonly chaves?: ChavesSegredos;
   /** Porta HTTP injetável (padrão em produção: `criarPortaHttpErpPadrao()`, anti-SSRF). */
   readonly portaHttp?: PortaHttpErp;
+  /** Porta da plataforma para ler o código do tenant sem cruzar fronteira de schema (`plataforma.tenant` fica em `apps/api`). */
+  readonly lerCodigoTenant?: (db: ClienteBanco, tenantId: string) => Promise<string | null>;
 }
 
 interface LinhaConexaoErp {
@@ -107,12 +109,13 @@ async function lerConexaoAtiva(db: ClienteBanco, tenantId: string): Promise<Linh
   return rows[0] ?? null;
 }
 
-async function lerWebhookUrlDoTenant(db: ClienteBanco, tenantId: string): Promise<string | null> {
-  const { rows } = await db.query<{ codigo: string }>(
-    'select codigo from plataforma.tenant where id = $1 and deleted_at is null limit 1',
-    [tenantId],
-  );
-  const codigo = rows[0]?.codigo?.trim();
+async function lerWebhookUrlDoTenant(
+  opcoes: OpcoesConexaoErp,
+  db: ClienteBanco,
+  tenantId: string,
+): Promise<string | null> {
+  if (!opcoes.lerCodigoTenant) return null;
+  const codigo = (await opcoes.lerCodigoTenant(db, tenantId))?.trim();
   return codigo ? montarCaminhoWebhookErp(codigo) : null;
 }
 
@@ -174,7 +177,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
       const tenantId = ctx.usuario.tenant_id;
       const agoraIso = ctx.agora().toISOString();
       return ctx.comTenant(async (db) => {
-        const [linha, webhookUrl] = await Promise.all([lerConexaoAtiva(db, tenantId), lerWebhookUrlDoTenant(db, tenantId)]);
+        const [linha, webhookUrl] = await Promise.all([lerConexaoAtiva(db, tenantId), lerWebhookUrlDoTenant(opcoes, db, tenantId)]);
         return {
           conexao: linha ? resumirConexao(linha, webhookUrl, agoraIso) : null,
           webhook_url: webhookUrl,
@@ -207,7 +210,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
       return ctx.comTenant(async (db, tx) => {
         await travarConexaoEmpresa(db, tenantId);
         const atual = await lerConexaoAtiva(db, tenantId);
-        const webhookUrl = await lerWebhookUrlDoTenant(db, tenantId);
+        const webhookUrl = await lerWebhookUrlDoTenant(opcoes, db, tenantId);
 
         if (!atual && !entrada.chave_api) {
           throw new ErroRegraNegocio(
@@ -503,7 +506,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
             'Configure a conexão com o Macuxi ERP antes de rotacionar o segredo de webhook.',
           );
         }
-        const webhookUrl = await lerWebhookUrlDoTenant(db, tenantId);
+        const webhookUrl = await lerWebhookUrlDoTenant(opcoes, db, tenantId);
 
         const informado = ctx.corpo?.webhook_segredo;
         const novoSegredo = informado ?? gerarSegredoWebhookErp();

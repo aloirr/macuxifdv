@@ -98,6 +98,7 @@ export function criarModuloApiIntegracao(o: {
   cifra?: () => string | undefined;
   envSegredos?: OpcoesConexaoErp['envSegredos'];
   portaHttpErp?: PortaHttpErp;
+  lerCodigoTenant?: OpcoesConexaoErp['lerCodigoTenant'];
   reautenticar?: ReautenticarAdmin;
   verificarSenha?: VerificadorSenha;
 }): ModuloApi {
@@ -128,7 +129,7 @@ export function criarModuloApiIntegracao(o: {
       ...criarRotasConectores(o),
       rotaLerModo,
       rotaAlterarModo,
-      ...criarRotasConexaoErp({ envSegredos: o.envSegredos, portaHttp: o.portaHttpErp }),
+      ...criarRotasConexaoErp({ envSegredos: o.envSegredos, portaHttp: o.portaHttpErp, lerCodigoTenant: o.lerCodigoTenant }),
       rotaLerPolitica,
       rotaGravarPolitica,
       rotaDecidirInativacao,
