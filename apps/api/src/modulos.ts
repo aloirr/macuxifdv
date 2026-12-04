@@ -54,6 +54,13 @@ function moduloIntegracao(dep: DepsReautenticarAdmin & Pick<OpcoesModulosApi, 'e
       cifra: () => process.env.MACUXI_HUB_CHAVE_CIFRA,
       envSegredos: dep.envSegredos ?? (() => process.env),
       ...(dep.portaHttpErp ? { portaHttpErp: dep.portaHttpErp } : {}),
+      lerCodigoTenant: async (db, tenantId) => {
+        const { rows } = await db.query<{ codigo: string }>(
+          'select codigo from plataforma.tenant where id = $1 and deleted_at is null limit 1',
+          [tenantId],
+        );
+        return rows[0]?.codigo ?? null;
+      },
       reautenticar: criarReautenticarAdmin(dep),
       verificarSenha: verificarSenhaAutorizador,
     }),
