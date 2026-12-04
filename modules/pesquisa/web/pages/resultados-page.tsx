@@ -134,6 +134,7 @@ export function ResultadosPage() {
         actions={
           podeExportar ? (
             <MenuAcoes
+              variante="acoes"
               rotulo="Mais ações"
               testId="resultado.mais-acoes"
               acoes={[{ id: 'exportar', rotulo: exportando ? 'Exportando…' : 'Exportar CSV', desligada: exportando, aoEscolher: () => void exportar(), testId: 'resultado.exportar' }]}
