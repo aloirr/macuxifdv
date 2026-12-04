@@ -11,9 +11,11 @@ import {
   rotaPortalAssinatura,
   ROTA_PORTAL_CNPJ,
   ROTA_PORTAL_COMUNICADOS,
+  ROTA_PORTAL_EMPRESA_ATUAL,
   ROTA_PORTAL_EMPRESA_COM_PLANO,
   ROTA_PORTAL_FRASES_CARGA,
   ROTA_PORTAL_PLANOS,
+  ROTA_PORTAL_SESSAO,
   ROTA_PORTAL_TROCAR_SENHA,
 } from '@macuxi/platform-sdk';
 
@@ -36,6 +38,10 @@ export const ROTAS_PORTAL = {
   /** T-0211 (ADR 0079 D5): o "Continuar" do aviso "Sua sessão vai expirar"; conta como uso e devolve a sessão com o token novo. */
   continuar: '/plataforma/auth/continuar',
   sair: '/plataforma/auth/sair',
+  /** v1.0.49 (PR2 #1026): leitura da sessão ativa (resolve `ultima_empresa_id` + fallback pt-BR para super-admin). */
+  sessao: semV1(ROTA_PORTAL_SESSAO),
+  /** v1.0.49 (PR2 #1026): persiste `ultima_empresa_id` ao trocar a empresa ativa no seletor do super-admin. */
+  empresaAtual: semV1(ROTA_PORTAL_EMPRESA_ATUAL),
   /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
   esqueciSenha: CAMINHO_ESQUECI_SENHA,
   /**
