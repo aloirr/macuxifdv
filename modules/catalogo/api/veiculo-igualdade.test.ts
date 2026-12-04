@@ -8,7 +8,7 @@ import type { ContextoConsultaAparelho } from '@macuxi/platform-sdk';
 import { esquecerMemoriaLocal, type LeitorLocal } from '../app/lib/local';
 import { esquecerMemoriaTextos, consultaBuscaProdutosAparelho } from '../app/texto-consultas';
 import { consultaVeiculosAparelho, esquecerVeiculosRecentes, indiceVeiculosLocal } from '../app/veiculos-consulta';
-import { consultaBuscaProdutos, consultaVeiculos } from './consultas-texto';
+import { consultaBuscaProdutos, consultaVeiculos, esquecerMemoriaConsultasTexto } from './consultas-texto';
 import type { VeiculoEscolhido } from '../contracts';
 import { ESCOLHAS, GOL_2018, LINHAS, VENDAVEIS, uuid } from '../fixtures/veiculo-massa';
 
@@ -34,31 +34,59 @@ function aparelho(escopo = false) {
   return { linhas: async (e: string) => tabelas[e] ?? [], versaoLinhas: () => 1, agora: () => new Date('2026-11-06T12:00:00Z'), usuario: () => (escopo ? { perfil: 'vendedor', fuso: 'America/Manaus' } : null), parametros: () => ({}) } as unknown as ContextoConsultaAparelho;
 }
 
-function api() {
+function api(opcoes: { semProdutoBusca?: boolean } = {}) {
+  const semBusca = opcoes.semProdutoBusca === true;
   const db = {
-    query: async (sql: string) => {
+    query: async (sql: string, valores?: unknown[]) => {
       if (/from catalogo\.cliente_tabela_preco/.test(sql)) return { rows: [{ tabela_preco_id: TABELA }] };
-      if (/from catalogo\.tabela_preco_item/.test(sql)) return { rows: VENDAVEIS.map((produto_id) => ({ produto_id, preco_cents: 1000, vigencia_inicio: null, vigencia_fim: null })) };
-      if (/count\(\*\)/.test(sql)) return { rows: [{ n: String(LINHAS.length), ate: '2026-10-01' }] };
-      if (/select b\.nome/.test(sql)) return { rows: LINHAS.map((l) => ({ nome: l.nome, aplicacao: l.aplicacao || null, descricao: null })) };
-      if (/select produto_id, aplicacao from/.test(sql)) return { rows: LINHAS.map((l) => ({ produto_id: l.id, aplicacao: l.aplicacao || null })) };
-      if (/produto_busca/.test(sql)) return { rows: LINHAS.map((l, i) => ({ produto_id: l.id, sku: `SK-${i + 1}`, ean: null, nome: l.nome, marca: 'BAP', categoria: 'Linha', atributos: null, aplicacao: l.aplicacao || null, ativo: true })) };
+      if (/from catalogo\.tabela_preco_item/.test(sql) && !/union/.test(sql)) {
+        return { rows: VENDAVEIS.map((produto_id) => ({ produto_id, preco_cents: 1000, vigencia_inicio: null, vigencia_fim: null })) };
+      }
+      if (/count\(\*\)/.test(sql)) return { rows: [{ n: semBusca ? '0' : String(LINHAS.length), ate: semBusca ? '' : '2026-10-01', cn: String(LINHAS.length), cate: '2026-10-01' }] };
+      if (/select b\.nome/.test(sql)) return { rows: semBusca ? [] : LINHAS.map((l) => ({ produto_id: l.id, nome: l.nome, aplicacao: l.aplicacao || null, descricao: null })) };
+      if (/produto_busca/.test(sql)) {
+        if (semBusca) return { rows: [] };
+        const filtro = Array.isArray(valores?.[0]) ? new Set(valores[0] as string[]) : null;
+        return {
+          rows: LINHAS.map((l, i) => ({ produto_id: l.id, sku: `SK-${i + 1}`, ean: null, nome: l.nome, marca: 'BAP', categoria: 'Linha', atributos: null, aplicacao: l.aplicacao || null, ativo: true })).filter(
+            (x) => !filtro || filtro.has(x.produto_id),
+          ),
+        };
+      }
+      if (/union/.test(sql)) return { rows: LINHAS.map((l) => ({ produto_id: l.id })) };
+      if (/from catalogo\.produto_conteudo/.test(sql)) {
+        const filtro = Array.isArray(valores?.[0]) ? new Set(valores[0] as string[]) : null;
+        return {
+          rows: LINHAS.map((l) => ({ produto_id: l.id, aplicacao: l.aplicacao || null, descricao: null })).filter((x) => !filtro || filtro.has(x.produto_id)),
+        };
+      }
       return { rows: [] };
     },
   };
-  const consultar = async () => ({ padrao_id: uuid(9), filiais: [], clientes: [] });
+  const consultar = async (def: { nome: string }, entrada: { produto_ids?: string[] }) => {
+    if (def.nome === 'core.cadastro_resumo@1') {
+      const pedidos = new Set(entrada.produto_ids ?? []);
+      return {
+        clientes: [],
+        usuarios: [],
+        enderecos: [],
+        produtos: LINHAS.map((l, i) => ({ id: l.id, sku: `SK-${i + 1}`, ean: null, nome: l.nome, marca: 'BAP', categoria: 'Linha', unidade: 'UN', ativo: true })).filter((p) => pedidos.has(p.id)),
+      };
+    }
+    return { padrao_id: uuid(9), filiais: [], clientes: [] };
+  };
   return { db, consultar, usuario: { perfil: 'vendedor' }, parametros: () => ({}), agora: () => new Date('2026-11-06T12:00:00Z'), fuso: () => 'America/Manaus' };
 }
 
 type Item = { produto_id: string; aplicacao?: unknown } & Record<string, unknown>;
 type Saida = { itens: Item[]; total: number; disponivel: boolean; recentes: { veiculo: unknown; rotulos: { curto: string } }[] } & Record<string, unknown>;
 type Exec = { executar(e: unknown, c: unknown): Promise<Saida> };
-const buscaAparelho = (e: unknown) => (consultaBuscaProdutosAparelho as unknown as Exec).executar(e, aparelho());
-const buscaApi = (e: unknown) => (consultaBuscaProdutos as unknown as Exec).executar(e, api());
+const buscaAparelho = (e: unknown, escopo = false) => (consultaBuscaProdutosAparelho as unknown as Exec).executar(e, aparelho(escopo));
+const buscaApi = (e: unknown, opcoes?: { semProdutoBusca?: boolean }) => (consultaBuscaProdutos as unknown as Exec).executar(e, api(opcoes));
 const executarVeiculosAparelho = (e: unknown, ctx: ContextoConsultaAparelho) => (consultaVeiculosAparelho as unknown as Exec).executar(e, ctx);
 /** A consulta do aparelho espera a montagem do índice e já responde a cascata na 1ª chamada. */
 const cascataAparelho = (e: unknown, escopo = false): Promise<Saida> => executarVeiculosAparelho(e, aparelho(escopo));
-const cascataApi = (e: unknown) => (consultaVeiculos as unknown as Exec).executar(e, api());
+const cascataApi = (e: unknown, opcoes?: { semProdutoBusca?: boolean }) => (consultaVeiculos as unknown as Exec).executar(e, api(opcoes));
 const itens = (r: Saida) => r.itens.map(({ aplicacao: _a, ...x }) => x);
 
 describe('RN-CAT-22 / P4: aparelho e API dão o mesmo resultado com veículo', () => {
@@ -66,6 +94,7 @@ describe('RN-CAT-22 / P4: aparelho e API dão o mesmo resultado com veículo', (
     esquecerMemoriaLocal();
     esquecerMemoriaTextos();
     esquecerVeiculosRecentes();
+    esquecerMemoriaConsultasTexto();
   });
 
   it.each(ESCOLHAS.map((v, i) => [i, v] as const))('busca_produtos sem texto, veículo #%i: mesmos itens e mesma ordem', async (_i, veiculo) => {
@@ -188,6 +217,27 @@ describe('RN-CAT-22 / P4: aparelho e API dão o mesmo resultado com veículo', (
     it('RN-CAT-22: produto_ids vale mais que cliente_id (a mesma regra de catalogo.busca_produtos@1)', async () => {
       const a = sem(await cascataAparelho({ ...POR_IDS, ...POR_CLIENTE }, true));
       expect(a).toEqual(sem(await cascataAparelho(POR_IDS, true)));
+    });
+
+    it('RN-CAT-06 e RN-CAT-22: busca_produtos@1 com cliente_id dá os mesmos itens no aparelho e na API (inclusive com produto_busca vazia)', async () => {
+      const entradas = [
+        { q: '', veiculo: GOL_2018, ...POR_CLIENTE, limite: 100 },
+        { q: 'amortecedor', ...POR_CLIENTE, limite: 100 },
+        { q: '', veiculo: { montadora: 'Ford', modelo: 'EcoSport', ano: 2014, motor: null, versao: null }, ...POR_CLIENTE, limite: 100 },
+        { q: '', veiculo: GOL_2018, ...POR_IDS, ...POR_CLIENTE, limite: 100 },
+      ];
+      for (const entrada of entradas) {
+        const a = itens(await buscaAparelho(entrada, true));
+        expect(itens(await buscaApi(entrada))).toEqual(a);
+        expect(itens(await buscaApi(entrada, { semProdutoBusca: true }))).toEqual(a);
+      }
+      // Ford fora da tabela do cliente some nos dois
+      expect(itens(await buscaApi({ q: '', veiculo: { montadora: 'Ford', modelo: 'EcoSport', ano: 2014, motor: null, versao: null }, ...POR_CLIENTE, limite: 100 }))).toEqual([]);
+    });
+
+    it('RN-CAT-22: com produto_busca vazia na API, busca_produtos@1 e veiculos@1 dão o mesmo resultado do aparelho', async () => {
+      expect(itens(await buscaApi({ q: '', veiculo: GOL_2018, limite: 100 }, { semProdutoBusca: true }))).toEqual(itens(await buscaAparelho({ q: '', veiculo: GOL_2018, limite: 100 })));
+      expect(sem(await cascataApi({ escolha: { montadora: 'Volkswagen' } }, { semProdutoBusca: true }))).toEqual(sem(await cascataAparelho({ escolha: { montadora: 'Volkswagen' } })));
     });
   });
 });
