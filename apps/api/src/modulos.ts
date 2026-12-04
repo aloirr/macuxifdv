@@ -11,7 +11,7 @@ import * as apiCore from '@macuxi/core/api';
 import { manifest as core } from '@macuxi/core/manifest';
 import * as apiGestor from '@macuxi/gestor/api';
 import { manifest as gestor } from '@macuxi/gestor/manifest';
-import { criarModuloApiIntegracao } from '@macuxi/integracao/api';
+import { criarModuloApiIntegracao, type OpcoesConexaoErp, type PortaHttpErp } from '@macuxi/integracao/api';
 import { manifest as integracao } from '@macuxi/integracao/manifest';
 import * as apiPesquisa from '@macuxi/pesquisa/api';
 import { manifest as pesquisa } from '@macuxi/pesquisa/manifest';
@@ -33,16 +33,27 @@ export function registroApi(manifesto: Manifesto, exportado: unknown): ModuloApi
   return m ?? definirModuloApi({ manifesto });
 }
 
+export interface OpcoesModulosApi extends Omit<DepsReautenticarAdmin, 'segredoPlataforma'> {
+  /** Fonte de `MACUXI_CHAVE_SEGREDOS_V<n>` para cifrar/decifrar credenciais do Macuxi ERP (padrão: `() => process.env`). */
+  envSegredos?: OpcoesConexaoErp['envSegredos'];
+  /** Porta HTTP injetável para testes da conexão com o Macuxi ERP (padrão: anti-SSRF em `@macuxi/integracao/api`). */
+  portaHttpErp?: PortaHttpErp;
+}
+
 /**
- * Integração com as portas do `apps/api` (T-0173 e T-0212): a senha do autorizador do reprocessamento (RN-INT-16) e a
- * reautenticação de quem copia a chave de API (RN-INT-23, ADR 0080), que no super-admin usa o banco do portal. O segredo da
- * cópia (`MACUXI_HUB_CHAVE_CIFRA`) é lido a cada chamada; sem ele, gerar chave continua e a chave sai não copiável.
+ * Integração com as portas do `apps/api` (T-0173, T-0212 e T-0227): a senha do autorizador do reprocessamento (RN-INT-16),
+ * a reautenticação de quem copia a chave de API (RN-INT-23, ADR 0080) — que no super-admin usa o banco do portal — e o cofre
+ * `MACUXI_CHAVE_SEGREDOS_V*` das rotas `/v1/integracao/conexao-erp*` (RN-INT-28, ADR 0089). O segredo da cópia
+ * (`MACUXI_HUB_CHAVE_CIFRA`) e as chaves do cofre são lidos a cada chamada; ausentes, a API sobe normalmente e só as rotas
+ * dependentes respondem 503.
  */
-function moduloIntegracao(dep: DepsReautenticarAdmin): ModuloApi {
+function moduloIntegracao(dep: DepsReautenticarAdmin & Pick<OpcoesModulosApi, 'envSegredos' | 'portaHttpErp'>): ModuloApi {
   return registroApi(integracao, {
     moduloApi: criarModuloApiIntegracao({
       pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER,
       cifra: () => process.env.MACUXI_HUB_CHAVE_CIFRA,
+      envSegredos: dep.envSegredos ?? (() => process.env),
+      ...(dep.portaHttpErp ? { portaHttpErp: dep.portaHttpErp } : {}),
       reautenticar: criarReautenticarAdmin(dep),
       verificarSenha: verificarSenhaAutorizador,
     }),
@@ -52,10 +63,10 @@ function moduloIntegracao(dep: DepsReautenticarAdmin): ModuloApi {
 const segredoPlataforma = () => process.env.MACUXI_JWT_SEGREDO_PLATAFORMA;
 
 /**
- * Os módulos com o banco do portal ligado à reautenticação do super-admin (a `createApp` chama com o seu). Só a integração muda;
- * os outros são os mesmos objetos de `MODULOS_API`.
+ * Os módulos com o banco do portal ligado à reautenticação do super-admin e as portas da integração (a `createApp` chama com o
+ * seu). Só a integração muda; os outros são os mesmos objetos de `MODULOS_API`.
  */
-export function criarModulosApi(dep: Omit<DepsReautenticarAdmin, 'segredoPlataforma'>): readonly ModuloApi[] {
+export function criarModulosApi(dep: OpcoesModulosApi): readonly ModuloApi[] {
   const integracaoComPortal = moduloIntegracao({ segredoPlataforma, ...dep });
   return MODULOS_API.map((m) => (m.manifesto.id === integracao.id ? integracaoComPortal : m));
 }

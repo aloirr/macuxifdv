@@ -241,6 +241,14 @@ export const CAMINHOS_REDIGIDOS_LOG: readonly string[] = [
   '*.login',
   'dados.login',
   '*.dados.login',
+  // T-0227 (ADR 0089, RN-INT-28/30): assinatura HMAC do webhook e segredos da conexão Macuxi ERP
+  'headers["x-macuxi-webhook-signature"]',
+  'cabecalhos["x-macuxi-webhook-signature"]',
+  'req.headers["x-macuxi-webhook-signature"]',
+  'chave_api',
+  '*.chave_api',
+  'webhook_segredo',
+  '*.webhook_segredo',
   // ADR 0061 decisão 8 (RN-CORE-13): nenhuma coordenada no log (`latitude`, `longitude`, `lat`, `lng`, `lon`, `coords`)
   ...CAMINHOS_COORDENADA_LOG,
   // ADR 0066 (RN-INT-18 proposta): senha, token, chave, authorization, cookie e set-cookie (inclusive os do ERP) vêm do SDK

@@ -107,6 +107,8 @@ import {
   type UsuarioAutenticado,
   type UsuarioDaRequisicao,
 } from '@macuxi/platform-sdk';
+import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
+import type { OpcoesConexaoErp, PortaHttpErp, ReceptorWebhookErp } from '@macuxi/integracao/api';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { ZodError, type ZodTypeAny } from 'zod';
 import { esperaDoPoolEsgotada, RETRY_AFTER_BANCO_OCUPADO_S, type BancoApp, type BancoPortal } from './banco';
@@ -116,6 +118,7 @@ import { criarLimitador, recusarPorLimite } from './limitador';
 import { prepararSessaoWeb, SESSAO_WEB_PADRAO, type OpcoesSessaoWeb } from './sessao-web';
 import { registrarExpiracoesDaSessao } from './sessao-expiracao';
 import { registrarConector, ehRotaConector } from './conector';
+import { ehRotaWebhookErp, registrarWebhookErp } from './webhook-erp';
 import { licencasDoBanco, licencasDoTenantNoBanco, motorDoTenant, type FonteLicencas, type FonteLicencasTenant, type LicencasUsuario } from './licencas';
 import { criarModulosApi } from './modulos';
 import { motorPermissoesDe, registroDeConsultas, transacaoTenant } from './outbox';
@@ -278,6 +281,21 @@ export interface OpcoesApp {
   fonteMarca?: FonteMarcaEmpresa;
   /** ADR 0075: fonte das funções do cadastro da empresa (padrão: `fonteCadastroNoBanco`). Testes injetam a sua. */
   fonteCadastro?: FonteCadastroEmpresa;
+  /**
+   * T-0227 (ADR 0089, RN-INT-28): fonte de variáveis `MACUXI_CHAVE_SEGREDOS_V<n>` usada nas rotas `/v1/integracao/conexao-erp*`
+   * e no receptor de webhooks do Macuxi ERP (padrão: `() => process.env`). Ausente = o servidor sobe normalmente e as rotas
+   * que cifram/decifram respondem 503.
+   */
+  envSegredos?: OpcoesConexaoErp['envSegredos'];
+  /**
+   * T-0227 (ADR 0089, RN-INT-28/30): chaves já carregadas do cofre para o receptor de webhooks (atalho de teste; `null`
+   * força ambiente sem chave mesmo se `process.env` tiver a variável).
+   */
+  chavesConexaoErp?: ChavesSegredos | null;
+  /** T-0227: porta HTTP injetável para testes das rotas `/v1/integracao/conexao-erp*` (padrão: anti-SSRF). */
+  portaHttpErp?: PortaHttpErp;
+  /** T-0227: receptor de webhooks do Macuxi ERP injetável em testes (padrão: `criarReceptorWebhookErp`). */
+  receptorWebhookErp?: ReceptorWebhookErp;
 }
 
 /** Cache da sonda de dependências do `/v1/saude` (a rota é pública: não vira amplificador de consultas no banco). */
@@ -326,11 +344,15 @@ function validar<S extends ZodTypeAny>(schema: S | undefined, valor: unknown, on
 }
 
 export function createApp(op: OpcoesApp = {}): FastifyInstance {
+  // T-0227: fonte das chaves `MACUXI_CHAVE_SEGREDOS_V*` usada pelo módulo Integração e pelo receptor de webhooks
+  const envSegredos = op.envSegredos ?? (op.chavesConexaoErp === null ? () => ({}) : () => process.env);
   // T-0212 (ADR 0080): a reautenticação do super-admin na cópia da chave de API usa o banco do portal desta API
   const modulos =
     op.modulos ??
     criarModulosApi({
       portal: op.bancoPortal ?? null,
+      envSegredos,
+      ...(op.portaHttpErp ? { portaHttpErp: op.portaHttpErp } : {}),
       ...(op.fonteAcoesEmpresa ? { fonte: op.fonteAcoesEmpresa } : {}),
       ...(op.relogio ? { relogio: op.relogio } : {}),
     });
@@ -452,9 +474,11 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   if (bancoPortal) app.addHook('onReady', () => bancoPortal.verificar());
 
   // antes de qualquer schema Zod (rotas de módulo, públicas e de sync): corpo com coleções gigantes é recusado.
-  // As rotas de Conector (ADR 0013) têm teto próprio por rota e o 413 com o código do Hub (`conector.ts`).
+  // As rotas de Conector (ADR 0013) e o receptor de webhooks do Macuxi ERP (ADR 0089) têm teto e tratamento próprios.
   app.addHook('preValidation', async (req) => {
-    if (!ehRotaConector(req) && excedeElementos(req.body)) throw new ErroHttp(413, 'CORPO_GRANDE_DEMAIS', 'Envio grande demais. Divida em partes menores.');
+    if (!ehRotaConector(req) && !ehRotaWebhookErp(req) && excedeElementos(req.body)) {
+      throw new ErroHttp(413, 'CORPO_GRANDE_DEMAIS', 'Envio grande demais. Divida em partes menores.');
+    }
   });
 
   app.setErrorHandler((erro, req, reply) => {
@@ -885,6 +909,16 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       montarRotaPublica(app, m.manifesto.id, rota.conexao === 'portal' ? (bancoPortal ?? null) : acesso, relogio, rota, email, sessaoWeb, redirecionamento, rota.conexao === 'app+portal' ? bancoPortal : null);
     // ADR 0013: rotas do Conector em /<modulo>/v1 (chave de API, licença do tenant da chave)
     if (m.conector) registrarConector(app, m, { manifestos, acesso, relogio, licencasTenant: op.licencasTenant ?? licencasDoTenantNoBanco, versoesApp: fonteVersoesApp });
+  }
+
+  // T-0227 (ADR 0089 §3.3, RN-INT-30): receptor público de webhooks HMAC do Macuxi ERP com raw body exato
+  if (porId.has('integracao')) {
+    registrarWebhookErp(app, {
+      acesso,
+      relogio,
+      ...(op.receptorWebhookErp ? { receptor: op.receptorWebhookErp } : {}),
+      opcoesReceptor: op.chavesConexaoErp ? { chaves: op.chavesConexaoErp } : { envSegredos },
+    });
   }
 
   return app;
