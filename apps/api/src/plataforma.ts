@@ -24,11 +24,20 @@ import {
   CargaEmailSchema,
   cnpjComDigitosValidos,
   CODIGOS_CNPJ,
+  EmpresaAtualRespostaSchema,
+  empresaAtivaParaSelecao,
+  EscolherEmpresaPortalSchema,
+  escolherEmpresaInicial,
+  ordenarEmpresasPtBr,
+  ROTA_PORTAL_EMPRESA_ATUAL,
+  ROTA_PORTAL_SESSAO,
+  SessaoAtivaPortalSchema,
   situacaoCriaEmpresa,
   ListaAdminsDaEmpresaSchema,
   perfilUsaApp,
   RedefinirSenhaAdminRespostaSchema,
   RedefinirSenhaAdminSchema,
+  UsuarioDoPortalSchema,
   VALIDADE_SENHA_PROVISORIA_HORAS,
   type CargaEmail,
   type CriarEmpresa,
@@ -46,6 +55,7 @@ import {
   type Manifesto,
   type ModuloId,
   type TipoAcessoPortal,
+  type UsuarioDoPortal,
 } from '@macuxi/platform-sdk';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -152,6 +162,12 @@ export interface FontePlataforma {
   adminsDaEmpresa(quem: AcessoPortalAutenticado, tenantId: string, banco: AcessoBanco): Promise<unknown[]>;
   /** `sa_redefinir_senha_admin` (0042): senha, sessões e e-mail na mesma transação; idempotente por `email_id`. */
   redefinirSenhaAdmin(quem: AcessoPortalAutenticado, e: EntradaRedefinirSenhaAdmin, banco: AcessoBanco): Promise<unknown>;
+  /** `plataforma.super_admin.ultima_empresa_id` do super-admin (0120); ausente = fallback pt-BR. */
+  ultimaEmpresa?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<string | null>;
+  /** Persiste `plataforma.super_admin.ultima_empresa_id` ao trocar empresa ativa. */
+  definirUltimaEmpresa?(quem: AcessoPortalAutenticado, tenantId: string, banco: AcessoBanco): Promise<void>;
+  /** Dados mínimos do usuário logado no portal (`sa_quem_sou`). */
+  quemSou?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<UsuarioDoPortal | null>;
 }
 
 /** Entrada da `sa_redefinir_senha_admin` (0042): só o hash e a carga já cifrada; nunca a senha. */
@@ -214,6 +230,36 @@ export const fontePlataformaNoBanco: FontePlataforma = {
             ])
           ).rows[0],
       ),
+    ),
+  ultimaEmpresa: (quem, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) => (await db.query<{ id: string | null }>('select plataforma.sa_ultima_empresa_super_admin($1) as id', [quem.sessao_id])).rows[0]?.id ?? null,
+        );
+      } catch (e) {
+        if (codigoPg(e) === '42883') return null;
+        throw e;
+      }
+    }),
+  definirUltimaEmpresa: (quem, tenantId, banco) =>
+    comSessaoViva(async () => {
+      try {
+        await banco.semTenant((db) => db.query('select plataforma.sa_definir_ultima_empresa($1, $2)', [quem.sessao_id, tenantId]));
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Preferência de empresa do super-admin indisponível neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu acesso não permite gravar a última empresa.');
+        if (c === 'P0002') throw new ErroHttp(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada.');
+        throw e;
+      }
+    }),
+  quemSou: (quem, banco) =>
+    comSessaoViva(() =>
+      banco.semTenant(async (db) => {
+        const r = (await db.query<{ nome: string | null; perfil: string | null; cargo: string | null }>('select nome, perfil, cargo from plataforma.sa_quem_sou($1)', [quem.sessao_id])).rows[0];
+        return r?.nome ? UsuarioDoPortalSchema.parse({ nome: r.nome, perfil: r.perfil ?? null, cargo: r.cargo ?? null }) : null;
+      }),
     ),
 };
 
@@ -430,14 +476,75 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
     return quem;
   };
 
+  const listarDoBanco = async (quem: AcessoPortalAutenticado) => {
+    const r = ListaEmpresasDoBancoSchema.safeParse(await dep.fonte.listarEmpresas(quem, dep.acesso));
+    if (!r.success) throw new Error('sa_listar_tenants devolveu formato diferente do combinado (desenho T-0087 §4)');
+    return r.data.itens;
+  };
+
+  // Sessão ativa do portal: super_admin resolve ultima_empresa_id + fallback pt-BR; admin_cliente reflete a sessão viva.
+  app.get(ROTA_PORTAL_SESSAO, async (req, reply) => {
+    const quem = await exigir(req);
+    const itens = await listarDoBanco(quem);
+    const ativasOrdenadas = ordenarEmpresasPtBr(itens.filter(empresaAtivaParaSelecao)).map((e) => ({
+      id: e.id,
+      codigo: e.codigo,
+      nome: e.razao_social,
+    }));
+    let empresa: { id: string; codigo: string; nome: string } | null = null;
+    if (quem.tipo === 'super_admin') {
+      const ultimaEmpresaId = (await dep.fonte.ultimaEmpresa?.(quem, dep.acesso)) ?? null;
+      empresa = escolherEmpresaInicial({ empresas: ativasOrdenadas, ultimaEmpresaId, jaOrdenadas: true });
+    } else if (quem.empresa) {
+      const alvo = quem.empresa.tenant_id.toLowerCase();
+      empresa = ativasOrdenadas.find((e) => e.id.toLowerCase() === alvo) ?? null;
+    }
+    let usuario: UsuarioDoPortal | null = null;
+    if (dep.fonte.quemSou) {
+      try {
+        usuario = await dep.fonte.quemSou(quem, dep.acesso);
+      } catch (e) {
+        if (e instanceof ErroHttp) throw e;
+        req.log.warn({ err: e }, 'quemSou falhou ao ler usuário da sessão do portal');
+        usuario = null;
+      }
+    }
+    marcarPortal(req, { quem, tenantId: empresa?.id ?? null });
+    return reply
+      .header('cache-control', 'private, no-store')
+      .send(SessaoAtivaPortalSchema.parse({ tipo: quem.tipo, empresa, empresas: ativasOrdenadas, usuario }));
+  });
+
+  // Troca de empresa ativa no portal (exclusivo super_admin: persiste ultima_empresa_id; admin_cliente usa /v1/plataforma/auth/empresa).
+  app.patch(ROTA_PORTAL_EMPRESA_ATUAL, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Use a troca de empresa da sessão para alternar de empresa.');
+    }
+    const { tenant_id } = dep.validar(EscolherEmpresaPortalSchema, req.body, 'corpo') as z.output<typeof EscolherEmpresaPortalSchema>;
+    const itens = await listarDoBanco(quem);
+    const encontrada = itens.find((e) => e.id.toLowerCase() === tenant_id.toLowerCase());
+    if (!encontrada) throw new ErroHttp(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada.');
+    if (!empresaAtivaParaSelecao(encontrada)) {
+      throw new ErroHttp(422, 'EMPRESA_INATIVA', 'Somente empresas ativas podem ser selecionadas.');
+    }
+    if (!dep.fonte.definirUltimaEmpresa) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Preferência de empresa do super-admin indisponível neste servidor.');
+    }
+    await dep.fonte.definirUltimaEmpresa(quem, encontrada.id, dep.acesso);
+    marcarPortal(req, { quem, tenantId: encontrada.id });
+    return reply
+      .header('cache-control', 'private, no-store')
+      .send(EmpresaAtualRespostaSchema.parse({ empresa: { id: encontrada.id, codigo: encontrada.codigo, nome: encontrada.razao_social } }));
+  });
+
   // os dois tipos (T-0093 §4): a função filtra; o admin do cliente vê só as empresas da sessão, também antes de escolher
   app.get('/v1/plataforma/empresas', async (req) => {
     const quem = await exigir(req);
-    const r = ListaEmpresasDoBancoSchema.safeParse(await dep.fonte.listarEmpresas(quem, dep.acesso));
-    if (!r.success) throw new Error('sa_listar_tenants devolveu formato diferente do combinado (desenho T-0087 §4)');
+    const bruto = await listarDoBanco(quem);
     // 0071: `em_teste` no fuso de cada empresa; o `paga` fica aqui (a tela não usa). Banco sem a 0071 = itens sem os 3 campos.
     const agora = (dep.agora ?? (() => new Date()))();
-    const itens = r.data.itens.map(({ paga, ...e }) =>
+    const itens = bruto.map(({ paga, ...e }) =>
       e.teste_ate === undefined ? e : { ...e, em_teste: empresaEmTeste({ teste_ate: e.teste_ate, paga }, localIsoDate(agora, fusoDoTenantOuPadrao(e.fuso))) },
     );
     if (!dep.acoesDasEmpresas || quem.tipo !== 'super_admin') return { itens };

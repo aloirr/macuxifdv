@@ -17,6 +17,9 @@ import {
   definirModuloApi,
   RedefinirSenhaAdminRespostaSchema,
   renderizarEmail,
+  ROTA_PORTAL_EMPRESA_ATUAL,
+  ROTA_PORTAL_SESSAO,
+  SessaoAtivaPortalSchema,
   SITUACOES_CADASTRAIS,
   type AcessoBanco,
   type AcessoPortalAutenticado,
@@ -34,6 +37,7 @@ import { Writable } from 'node:stream';
 import type pg from 'pg';
 import { createApp } from '../src/app';
 import { opcoesLogger } from '../src/config';
+import { ErroHttp } from '../src/erros';
 import { criarBancoPortal, ErroPapelBanco, MARGEM_HORIZONTE_PADRAO_MS, PAPEL_PORTAL, PRAZO_PROVISIONAR_PORTAL_MS } from '../src/banco';
 import type { LicencasTenant } from '../src/licencas';
 import { MODULOS_API } from '../src/modulos';
@@ -741,5 +745,149 @@ describe('super-admin redefine a senha do admin do cliente pelo portal (T-0094 f
     const r = await mudou.app.inject({ method: 'POST', url, headers: saPortal, payload: { email_id: EMAIL_ID } });
     expect([r.statusCode, r.json().codigo]).toEqual([409, 'ADMIN_ALTERADO']);
     expect((await app.inject({ method: 'POST', url, headers: saPortal, payload: {} })).statusCode).toBe(400);
+  });
+});
+
+describe('sessão ativa e troca de empresa ativa do portal (T-0226, RN-CORE-98, Paridade ERP ↔ FDV)', () => {
+  const EMPRESA_Z = { id: TENANT, codigo: 'AM0002', razao_social: 'Zebra Comércio Ltda', cnpj: null, fuso: 'America/Manaus', status: 'ativo', criada_em: '2026-11-01T00:00:00Z', modulos: [] };
+  const EMPRESA_A = { id: OUTRO_TENANT, codigo: 'AM0001', razao_social: 'Águia Distribuidora', cnpj: null, fuso: 'America/Manaus', status: 'ativo', criada_em: '2026-11-01T00:00:00Z', modulos: [] };
+  const EMPRESA_SUSPENSA = { id: '0a000000-0000-4000-8000-0000000000ee', codigo: 'AM0003', razao_social: 'Abaeté Suspensa', cnpj: null, fuso: 'America/Manaus', status: 'suspenso', criada_em: '2026-11-01T00:00:00Z', modulos: [] };
+  const EMPRESA_FORA = '0a000000-0000-4000-8000-0000000000dd';
+
+  function montarComEmpresas(
+    ultimaInicial: string | null = null,
+    op: {
+      lista?: (typeof EMPRESA_Z)[];
+      listaCliente?: (typeof EMPRESA_Z)[];
+      quemSouErro?: unknown;
+      logger?: FastifyServerOptions['logger'];
+    } = {},
+  ) {
+    let ultimaEmpresaId = ultimaInicial;
+    const lista = op.lista ?? [EMPRESA_Z, EMPRESA_SUSPENSA, EMPRESA_A];
+    const listaCliente = op.listaCliente ?? [EMPRESA_Z, EMPRESA_A];
+    const portal = bancoPortalFalso();
+    const app_ = bancoFalso();
+    const auditoria: LinhaAuditoriaPlataforma[] = [];
+    const fonte: FontePlataforma = {
+      tenantAtivo: async () => true,
+      listarEmpresas: async (quem) => ({
+        itens: quem.tipo === 'super_admin' ? lista : listaCliente,
+      }),
+      adminsDaEmpresa: async () => [],
+      redefinirSenhaAdmin: async () => ({}),
+      provisionar: async () => ({}),
+      auditar: async (l) => {
+        auditoria.push(l);
+      },
+      ultimaEmpresa: async () => ultimaEmpresaId,
+      definirUltimaEmpresa: async (_quem, tenantId) => {
+        ultimaEmpresaId = tenantId;
+      },
+      quemSou: async (quem) => {
+        if (op.quemSouErro) throw op.quemSouErro;
+        return { nome: quem.tipo === 'super_admin' ? 'Chefe Macuxi' : 'Admin X', perfil: quem.tipo === 'super_admin' ? null : 'admin', cargo: null };
+      },
+    };
+    const app = createApp(
+      opcoesDeTeste(LIC_COM_ADMIN, {
+        modulos: modulosDeTeste(),
+        banco: app_.banco,
+        bancoPortal: portal.banco,
+        ...(op.logger ? { logger: op.logger } : {}),
+        autenticarPortal: async (h) => {
+          if (h['x-teste-sa'] === '1') return SA;
+          if (h['x-teste-cli'] === 'com') return CLI_COM_EMPRESA;
+          if (h['x-teste-cli'] === 'sem') return CLI_SEM_EMPRESA;
+          return null;
+        },
+        plataforma: fonte,
+      }),
+    );
+    return { app, auditoria, getUltima: () => ultimaEmpresaId };
+  }
+
+  it('GET /v1/plataforma/sessao: super-admin sem ultima_empresa_id (ou suspensa) cai para a 1ª ativa pt-BR e lista em pt-BR', async () => {
+    const { app } = montarComEmpresas(EMPRESA_SUSPENSA.id);
+    const r = await app.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-teste-sa': '1' } });
+    expect(r.statusCode, r.body).toBe(200);
+    const s = SessaoAtivaPortalSchema.parse(r.json());
+    expect(s.tipo).toBe('super_admin');
+    expect(s.empresa).toEqual({ id: EMPRESA_A.id, codigo: EMPRESA_A.codigo, nome: EMPRESA_A.razao_social });
+    expect(s.empresas.map((e) => e.nome)).toEqual([EMPRESA_A.razao_social, EMPRESA_Z.razao_social]);
+  });
+
+  it('GET /v1/plataforma/sessao: admin_cliente com empresa === null retorna empresa: null (nunca inventa em memória) e lista pt-BR', async () => {
+    const { app } = montarComEmpresas(null);
+    const sem = await app.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-teste-cli': 'sem' } });
+    expect(sem.statusCode, sem.body).toBe(200);
+    const sSem = SessaoAtivaPortalSchema.parse(sem.json());
+    expect(sSem.tipo).toBe('admin_cliente');
+    expect(sSem.empresa).toBeNull();
+    expect(sSem.empresas.map((e) => e.nome)).toEqual([EMPRESA_A.razao_social, EMPRESA_Z.razao_social]);
+
+    const com = await app.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-teste-cli': 'com' } });
+    expect(com.statusCode, com.body).toBe(200);
+    const sCom = SessaoAtivaPortalSchema.parse(com.json());
+    expect(sCom.empresa).toEqual({ id: EMPRESA_Z.id, codigo: EMPRESA_Z.codigo, nome: EMPRESA_Z.razao_social });
+  });
+
+  it('GET /v1/plataforma/sessao: quemSou propaga ErroHttp (401 NAO_AUTENTICADO) e loga warn em erro inesperado', async () => {
+    const com401 = montarComEmpresas(null, { quemSouErro: new ErroHttp(401, 'NAO_AUTENTICADO', 'Sua sessão do portal expirou. Entre de novo.') });
+    const r401 = await com401.app.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-teste-sa': '1' } });
+    expect([r401.statusCode, r401.json().codigo]).toEqual([401, 'NAO_AUTENTICADO']);
+
+    const linhas: string[] = [];
+    const stream = new Writable({ write: (c: Buffer, _e, feito) => { linhas.push(c.toString()); feito(); } });
+    const comErro = montarComEmpresas(null, { quemSouErro: new Error('falha transitória'), logger: { ...opcoesLogger('warn'), stream } });
+    const rOk = await comErro.app.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-teste-sa': '1' } });
+    expect(rOk.statusCode, rOk.body).toBe(200);
+    expect(rOk.json().usuario).toBeNull();
+    expect(linhas.join('')).toContain('quemSou falhou');
+  });
+
+  it('PATCH /v1/plataforma/empresa-atual: super-admin persiste ultima_empresa_id e recusa suspensa/inexistente', async () => {
+    const { app, getUltima, auditoria } = montarComEmpresas(null);
+    const ok = await app.inject({ method: 'PATCH', url: ROTA_PORTAL_EMPRESA_ATUAL, headers: { 'x-teste-sa': '1' }, payload: { tenant_id: EMPRESA_Z.id } });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json()).toEqual({ empresa: { id: EMPRESA_Z.id, codigo: EMPRESA_Z.codigo, nome: EMPRESA_Z.razao_social } });
+    expect(getUltima()).toBe(EMPRESA_Z.id);
+    expect(auditoria.at(-1)).toMatchObject({ tenant_id: EMPRESA_Z.id, status: 200, rota: ROTA_PORTAL_EMPRESA_ATUAL });
+
+    const depois = await app.inject({ method: 'GET', url: ROTA_PORTAL_SESSAO, headers: { 'x-teste-sa': '1' } });
+    expect(depois.json().empresa.id).toBe(EMPRESA_Z.id);
+
+    const suspensa = await app.inject({ method: 'PATCH', url: ROTA_PORTAL_EMPRESA_ATUAL, headers: { 'x-teste-sa': '1' }, payload: { tenant_id: EMPRESA_SUSPENSA.id } });
+    expect([suspensa.statusCode, suspensa.json().codigo]).toEqual([422, 'EMPRESA_INATIVA']);
+
+    const inexistente = await app.inject({ method: 'PATCH', url: ROTA_PORTAL_EMPRESA_ATUAL, headers: { 'x-teste-sa': '1' }, payload: { tenant_id: EMPRESA_FORA } });
+    expect([inexistente.statusCode, inexistente.json().codigo, inexistente.json().mensagem]).toEqual([404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada.']);
+  });
+
+  it('PATCH /v1/plataforma/empresa-atual: admin_cliente sempre é recusado com 403 EMPRESA_NAO_PERMITIDA', async () => {
+    const { app } = montarComEmpresas(null);
+    for (const tenantId of [EMPRESA_A.id, EMPRESA_Z.id]) {
+      const negado = await app.inject({ method: 'PATCH', url: ROTA_PORTAL_EMPRESA_ATUAL, headers: { 'x-teste-cli': 'com' }, payload: { tenant_id: tenantId } });
+      expect([negado.statusCode, negado.json().codigo, negado.json().mensagem]).toEqual([
+        403,
+        'PERFIL_SEM_ACESSO',
+        'Use a troca de empresa da sessão para alternar de empresa.',
+      ]);
+    }
+  });
+
+  it('fontePlataformaNoBanco.definirUltimaEmpresa traduz 42501 e P0002 com mensagens exatas', async () => {
+    const bancoComCodigo = (code: string) =>
+      ({ semTenant: async () => Promise.reject(Object.assign(new Error('pg'), { code })) }) as unknown as AcessoBanco;
+    await expect(fontePlataformaNoBanco.definirUltimaEmpresa!(SA, TENANT, bancoComCodigo('42501'))).rejects.toMatchObject({
+      status: 403,
+      codigo: 'PERFIL_SEM_ACESSO',
+      message: 'Seu acesso não permite gravar a última empresa.',
+    });
+    await expect(fontePlataformaNoBanco.definirUltimaEmpresa!(SA, TENANT, bancoComCodigo('P0002'))).rejects.toMatchObject({
+      status: 404,
+      codigo: 'TENANT_NAO_ENCONTRADO',
+      message: 'Empresa não encontrada.',
+    });
   });
 });

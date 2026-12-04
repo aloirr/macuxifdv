@@ -94,40 +94,60 @@ export const UsuarioDoPortalSchema = z.object({
 export type UsuarioDoPortal = z.output<typeof UsuarioDoPortalSchema>;
 /**
  * Resposta do login, da escolha de empresa e do renovar. Token de 2 h, teto de 8 h (`SESSAO_PLATAFORMA`).
- * - `super_admin`: `empresa` nula e `empresas` vazia (a lista de todas vem de `GET /v1/plataforma/empresas`);
- * - `admin_cliente`: `empresas` = as que conferiram (1 a 20); com uma só, `empresa` já vem escolhida; com mais, `empresa`
- *   nula até `POST /v1/plataforma/auth/empresa`. O token sem empresa só vale para escolher, renovar, sair e listar.
+ * - `super_admin`: `empresa` opcional/inicial (vinda de `ultima_empresa_id` ou 1ª ativa em pt-BR; `null` sem empresa ativa ou
+ *   API anterior); `empresas` = vazia (a lista completa vem de `GET /v1/plataforma/empresas`) ou lista enviada pela API;
+ * - `admin_cliente`: `empresas` = as conferidas e autorizadas (1 a 20); `empresa` deve pertencer a `empresas` quando preenchida
+ *   e vem preenchida quando há 1 empresa (ou pela `empresa_padrao_id` / fallback pt-BR com 2+).
  */
-export const SessaoPortalSchema = z
-  .object({
-    token: z.string().min(20),
-    expira_em: Instante,
-    sessao_expira_em: Instante,
-    /** ADR 0079 D5 (aditivo): fim da sessão por inatividade (60 min sem uso). Ausente = API anterior à v1.0.44. O teto é o `sessao_expira_em`. */
-    expira_inatividade_em: Instante.optional(),
-    tipo: z.enum(TIPOS_ACESSO_PORTAL),
-    empresa: EmpresaDoAcessoSchema.nullable(),
-    empresas: z.array(EmpresaDoAcessoSchema).max(MAX_EMPRESAS_LOGIN_PORTAL),
-    /** ADR 0075 (aditivo): quem entrou. Ausente = API anterior à 0102; `null` = sem o nome (o portal mostra sem ele). */
-    usuario: UsuarioDoPortalSchema.nullable().optional(),
-  })
-  .superRefine((s, ctx) => {
-    const problema =
-      s.tipo === 'super_admin'
-        ? s.empresa !== null || s.empresas.length > 0
-          ? 'super_admin não tem empresa na sessão'
-          : null
-        : s.empresas.length === 0
-          ? 'admin_cliente sem empresa'
-          : s.empresa !== null && !s.empresas.some((e) => e.id === s.empresa?.id)
-            ? 'empresa fora da lista conferida'
-            : s.empresas.length === 1 && s.empresa === null
-              ? 'com uma empresa só, ela já vem escolhida'
-              : null;
-    if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema, path: ['empresa'] });
-  });
-/** `POST /v1/plataforma/auth/empresa` (token do admin do cliente): escolhe ou troca de empresa; devolve um token novo. */
+const SessaoPortalBaseSchema = z.object({
+  token: z.string().min(20),
+  expira_em: Instante,
+  sessao_expira_em: Instante,
+  /** ADR 0079 D5 (aditivo): fim da sessão por inatividade (60 min sem uso). Ausente = API anterior à v1.0.44. O teto é o `sessao_expira_em`. */
+  expira_inatividade_em: Instante.optional(),
+  tipo: z.enum(TIPOS_ACESSO_PORTAL),
+  empresa: EmpresaDoAcessoSchema.nullable(),
+  empresas: z.array(EmpresaDoAcessoSchema),
+  /** ADR 0075 (aditivo): quem entrou. Ausente = API anterior à 0102; `null` = sem o nome (o portal mostra sem ele). */
+  usuario: UsuarioDoPortalSchema.nullable().optional(),
+});
+
+export const SessaoPortalSchema = SessaoPortalBaseSchema.extend({
+  empresas: z.array(EmpresaDoAcessoSchema).max(MAX_EMPRESAS_LOGIN_PORTAL),
+}).superRefine((s, ctx) => {
+  const empresaId = s.empresa?.id.toLowerCase();
+  const naLista = empresaId !== undefined && s.empresas.some((e) => e.id.toLowerCase() === empresaId);
+  const problema =
+    s.tipo === 'super_admin'
+      ? s.empresas.length > 0 && s.empresa !== null && !naLista
+        ? 'empresa fora da lista conferida'
+        : null
+      : s.empresas.length === 0
+        ? 'admin_cliente sem empresa'
+        : s.empresa !== null && !naLista
+          ? 'empresa fora da lista conferida'
+          : s.empresas.length === 1 && s.empresa === null
+            ? 'com uma empresa só, ela já vem escolhida'
+            : null;
+  if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema, path: ['empresa'] });
+});
+/** `POST /v1/plataforma/auth/empresa` (e `PATCH /v1/plataforma/empresa-atual`): escolhe ou troca de empresa. */
 export const EscolherEmpresaPortalSchema = z.object({ tenant_id: Uuid }).strict();
+
+/** Rotas canônicas de leitura da sessão do portal e troca da empresa ativa (Paridade ERP ↔ FDV). */
+export const ROTA_PORTAL_SESSAO = '/v1/plataforma/sessao';
+export const ROTA_PORTAL_EMPRESA_ATUAL = '/v1/plataforma/empresa-atual';
+
+export const SessaoAtivaPortalSchema = SessaoPortalBaseSchema.pick({
+  tipo: true,
+  empresa: true,
+  empresas: true,
+  usuario: true,
+});
+export type SessaoAtivaPortal = z.output<typeof SessaoAtivaPortalSchema>;
+
+export const EmpresaAtualRespostaSchema = z.object({ empresa: EmpresaDoAcessoSchema.nullable() });
+export type EmpresaAtualResposta = z.output<typeof EmpresaAtualRespostaSchema>;
 /**
  * Troca da própria senha no portal (ADR 0075): `POST /v1/plataforma/auth/senha` com o token do portal. A senha nova segue a
  * RN-CORE-32, conferida pela API com a regra do Core (o SDK não importa módulo). O super-admin troca sem segundo fator (o TOTP
