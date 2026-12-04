@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { PROXY_BASE } from '@macuxi/platform-sdk';
-import { ApiRequestError, downloadBlob, errorMessage, filenameFromDisposition } from '@macuxi/platform-sdk/web';
-import { Button, formatTime, IconDownload, Panel, useToast } from '@macuxi/ui/web';
+import { ApiRequestError, errorMessage } from '@macuxi/platform-sdk/web';
+import { Button, formatTime, IconDownload, useToast } from '@macuxi/ui/web';
 import { CODIGO_CONECTOR_SEM_PACOTE, type LinkDownloadConector } from '../../contracts/conector-download';
 
 const textoIndisponivel = 'Ainda não disponível neste servidor.';
@@ -53,31 +52,4 @@ export function BaixarConectorEmpresa({ baixar, fuso }: { baixar: () => Promise<
       )}
     </div>
   );
-}
-
-const documentos = {
-  guia: { caminho: `${PROXY_BASE}/_publico/integracao/v1/guia.pdf`, nome: 'macuxi-guia-api-v1.pdf' },
-  openapi: { caminho: `${PROXY_BASE}/_publico/integracao/v1/openapi.json`, nome: 'macuxi-openapi-hub-v1.json' },
-};
-
-export function GuiaEmpresa() {
-  const toast = useToast();
-  const [indisponivel, setIndisponivel] = useState(false);
-  async function baixar(arquivo: keyof typeof documentos) {
-    const doc = documentos[arquivo];
-    try {
-      const res = await fetch(doc.caminho, { method: 'GET', cache: 'no-store', credentials: 'omit' });
-      if (res.status === 404) return setIndisponivel(true);
-      if (res.status === 429) return toast('warning', 'Muitos downloads seguidos deste endereço. Espere um minuto e tente de novo.');
-      if (!res.ok) throw new Error();
-      downloadBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), doc.nome));
-    } catch {
-      toast('danger', 'Não foi possível baixar o documento. Tente de novo.');
-    }
-  }
-  return <Panel title="Guia"><div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-    <Button data-testid="integracao.guia" onClick={() => void baixar('guia')}>Baixar o guia (PDF)</Button>
-    <Button variant="link" data-testid="integracao.openapi" onClick={() => void baixar('openapi')}>Documentação (OpenAPI 3.1)</Button>
-    {indisponivel && <span className="text-[12px] text-ink-2">{textoIndisponivel}</span>}
-  </div></Panel>;
 }

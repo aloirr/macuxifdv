@@ -1,33 +1,167 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { matrizDeFabrica, perfilDeFabrica, pode, PROXY_BASE, resolverPerfil, type Perfil, type PerfilDaRequisicao, type VisaoShell } from '@macuxi/platform-sdk';
+import {
+  matrizDeFabrica,
+  perfilDeFabrica,
+  pode,
+  PROXY_BASE,
+  resolverPerfil,
+  type Perfil,
+  type PerfilDaRequisicao,
+  type VisaoShell,
+} from '@macuxi/platform-sdk';
 import { ShellProvider } from '@macuxi/platform-sdk/react';
 import { ApiRequestError, useSession } from '@macuxi/platform-sdk/web';
-import { ATRIBUTO_CAMPO_OBRIGATORIO, ToastProvider } from '@macuxi/ui/web';
+import { ToastProvider } from '@macuxi/ui/web';
+import type { ConectorResumo, ConexaoErpRestResposta, EmpresaModoResumo } from '../../contracts';
 import { manifest } from '../../manifest';
 import { moduloWeb } from '../index';
 import { EmpresaIntegracaoPage } from './empresa-integracao-page';
-import { BaixarConectorEmpresa, GuiaEmpresa, mensagemDaIntegracao } from './downloads-empresa';
+import { BaixarConectorEmpresa, mensagemDaIntegracao } from './downloads-empresa';
+import { ModalChaveApiFdv } from './modal-chave-api-fdv';
+import { ModalChaveGeradaFdv } from './modal-chave-gerada-fdv';
+import { ModalConexaoErpFdv } from './modal-conexao-erp-fdv';
+import { PainelConexaoErpFdv } from './painel-conexao-erp-fdv';
+import { CAMINHO_GUIA_PDF_FDV, CAMINHO_OPENAPI_FDV } from '../lib/api-rest-fdv';
 import { situacaoDoConector } from '../lib/apresentacao-conectores';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
-
 import { qk } from '../lib/queries';
 
 vi.mock('@macuxi/platform-sdk/web', async (original) => ({
-  ...(await original<typeof import('@macuxi/platform-sdk/web')>()), useSession: vi.fn(),
+  ...(await original<typeof import('@macuxi/platform-sdk/web')>()),
+  useSession: vi.fn(),
 }));
+
 const id = 'f1f72096-7594-4fe4-94c4-ece5494d0131';
 const tenant = 'ba671944-8576-447d-a78a-ba904e629339';
 const token = 's.' + btoa(JSON.stringify({ sub: id, tid: tenant })) + '.s';
 const matriz = matrizDeFabrica([manifest]);
 
-function tela(perfil: Perfil, { tenantId = tenant, perfis }: { tenantId?: string; perfis?: readonly PerfilDaRequisicao[] } = {}) {
+const conectorAtivo: ConectorResumo = {
+  id: '2f295d62-9756-4849-8383-10283344a001',
+  conector_id: 'erp-conector-matriz',
+  nome: 'ERP Conector Matriz',
+  tipo: 'conector',
+  ativo: true,
+  recebe_pedidos: true,
+  aceita_cancelamento: false,
+  entidades: ['filial', 'produto', 'cliente'],
+  ips_permitidos: [],
+  versao_conector: '1.2.0',
+  situacao_versao: 'em_dia',
+  ultimo_sinal_em: '2026-12-04T10:18:00.000Z',
+  saude: 'ok',
+  chave: {
+    prefixo: 'mxf_live',
+    nome: 'ERP Conector Matriz',
+    escopos: ['filiais:ler', 'produtos:ler', 'produtos:escrever', 'produtos:lote', 'clientes:ler'],
+    criada_em: '2026-12-01T10:00:00.000Z',
+    anterior_prefixo: null,
+    anterior_valida_ate: null,
+    expira_em: null,
+  },
+  chave_copiavel: true,
+  criado_em: '2026-12-01T10:00:00.000Z',
+};
+
+const conectorInativo: ConectorResumo = {
+  ...conectorAtivo,
+  id: '2f295d62-9756-4849-8383-10283344a002',
+  conector_id: 'bi-comercial',
+  nome: 'BI Comercial',
+  tipo: 'nuvem',
+  ativo: false,
+  chave: {
+    ...conectorAtivo.chave!,
+    prefixo: 'mxf_bi01',
+    nome: 'BI Comercial',
+    escopos: ['produtos:ler', 'clientes:ler'],
+  },
+  chave_copiavel: false,
+};
+
+const modoHubProprio: EmpresaModoResumo = {
+  modo: 'hub_proprio',
+  origem: 'padrao',
+  alterado_em: null,
+  alterado_por_usuario_id: null,
+  motivo: null,
+  virada_iniciada_em: null,
+  virada_concluida_em: null,
+  ultima_reconciliacao_em: null,
+  reconciliacao_ok: false,
+  transicoes_permitidas: ['em_virada_validacao'],
+};
+
+const modoEmVirada: EmpresaModoResumo = {
+  ...modoHubProprio,
+  modo: 'em_virada_validacao',
+  origem: 'configurado',
+  alterado_em: '2026-12-04T10:00:00.000Z',
+  virada_iniciada_em: '2026-12-04T10:00:00.000Z',
+  transicoes_permitidas: ['consumidor_erp_rest', 'hub_proprio'],
+};
+
+const modoConsumidorErp: EmpresaModoResumo = {
+  ...modoEmVirada,
+  modo: 'consumidor_erp_rest',
+  reconciliacao_ok: true,
+  virada_concluida_em: '2026-12-04T10:30:00.000Z',
+  transicoes_permitidas: ['hub_proprio'],
+};
+
+const conexaoErpExemplo: ConexaoErpRestResposta = {
+  webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+  conexao: {
+    id: '7b3e302a-b5ad-4b2c-9478-e6f33fd8c3aa',
+    url_base: 'https://erp.macuxifdv.com.br',
+    conector_id: 'macuxi-fdv-norte',
+    chave_api_prefixo: 'mk_live_',
+    chave_api_mascarada: 'mk_live_••••••••',
+    tem_chave_api: true,
+    webhook_segredo_prefixo: 'whsec_ab',
+    webhook_segredo_mascarado: 'whsec_ab••••••••',
+    tem_webhook_segredo: true,
+    webhook_rotacao_ativa: false,
+    webhook_rotacao_expira_em: null,
+    webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+    cadencia_delta_min: 15,
+    webhook_ativo: true,
+    ultimo_sincronismo_em: '2026-12-04T10:30:00.000Z',
+    ultimo_status: 'teste_ok',
+    ultimo_teste_em: '2026-12-04T10:30:00.000Z',
+    ultimo_teste_ok: true,
+    pausado_em: null,
+    motivo_pausa: null,
+    ativo: true,
+    atualizado_em: '2026-12-04T10:30:00.000Z',
+  },
+};
+
+function tela(
+  perfil: Perfil,
+  {
+    tenantId = tenant,
+    perfis,
+    conectores = [conectorAtivo, conectorInativo],
+    modo = modoHubProprio,
+    conexaoErp = { conexao: null, webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap' },
+  }: {
+    tenantId?: string;
+    perfis?: readonly PerfilDaRequisicao[];
+    conectores?: readonly ConectorResumo[];
+    modo?: EmpresaModoResumo;
+    conexaoErp?: ConexaoErpRestResposta;
+  } = {},
+) {
   vi.mocked(useSession).mockReturnValue({ status: 'authenticated', token, user: { id, tenant_id: tenantId, perfil } });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const escopo = escopoDaEmpresa({ id }, token);
   if (escopo) {
-    qc.setQueryData(['integracao', escopo, 'conectores'], []);
+    qc.setQueryData(['integracao', escopo, 'conectores'], conectores);
+    qc.setQueryData(['integracao', escopo, 'modo'], modo);
+    qc.setQueryData(['integracao', escopo, 'conexao-erp'], conexaoErp);
     qc.setQueryData(qk.monitor(escopo), {
       conectores: [],
       lotes_recentes: [],
@@ -56,28 +190,267 @@ function tela(perfil: Perfil, { tenantId = tenant, perfis }: { tenantId?: string
   );
 }
 
-describe('página de Integração da empresa no BKO (R5 unificada)', () => {
+describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade ERP ↔ FDV)', () => {
   it('registra empresa/integracao com acao monitor.ver (admin e analista) mantendo o monitor legado', () => {
     const paginas = moduloWeb.paginas ?? [];
-    expect(paginas.find((p) => p.caminho === 'empresa/integracao')).toMatchObject({ grupo: 'empresa', acao: 'monitor.ver', componente: EmpresaIntegracaoPage });
+    expect(paginas.find((p) => p.caminho === 'empresa/integracao')).toMatchObject({
+      grupo: 'empresa',
+      acao: 'monitor.ver',
+      componente: EmpresaIntegracaoPage,
+    });
     expect(paginas.find((p) => p.caminho === 'integracao')?.acao).toBe('monitor.ver');
   });
 
-  it('mostra os controles aprovados e o monitor de cargas para o admin, sem seletor e sem comandos de plataforma', () => {
+  it('renderiza o Modo 1 (API REST do Macuxi FDV) sem campo Sentido, sem duplicar Nome e com barra única de botões', () => {
     const html = tela('admin');
-    for (const tid of ['integracao.topo', 'integracao.baixar-conector-gerar', 'integracao.identificador', 'integracao.api-identificador', 'integracao.guia', 'integracao.openapi', 'empresa-integracao.monitor', 'pagina-integracao-monitor-conteudo', 'empresa-integracao.acoes']) {
+    expect(html).toContain('API REST do Macuxi FDV (FDV gera a chave)');
+    expect(html).toContain('Conectar ao Macuxi ERP (usa chave gerada no ERP)');
+    expect(html).toContain('ERP Conector Matriz');
+    expect(html).toContain('erp-conector-matriz');
+    expect(html).toContain('mxf_live••••••••');
+    expect(html).toContain('BI Comercial');
+    expect(html).toContain('Inativa');
+    expect(html).not.toContain('>Ativa<');
+    expect(html).not.toContain('Sentido');
+
+    for (const tid of [
+      'integracao.seletor-modo',
+      'integracao.modo-api',
+      'integracao.modo-erp',
+      'integracao.painel-modo-api',
+      'integracao.endpoints.erp-conector-matriz',
+      'integracao.editar.erp-conector-matriz',
+      'integracao.trocar-chave.erp-conector-matriz',
+      'integracao.revogar.erp-conector-matriz',
+      'integracao.reativar.bi-comercial',
+      'integracao.nova-chave',
+      'integracao.abrir-baixar-conector',
+      'integracao.openapi',
+      'integracao.guia',
+      'empresa-integracao.monitor',
+      'pagina-integracao-monitor-conteudo',
+    ]) {
       expect(html).toContain(tid);
     }
-    expect(html).toContain(ATRIBUTO_CAMPO_OBRIGATORIO);
-    expect(html).toContain('Nenhum Conector');
-    expect(html).toContain('Monitor de cargas');
+
+    // UX-2: footer fixo sinaliza CascaBko (`footer.fixed`) e ToastProvider (`data-barra-fixa`)
+    expect(html).toContain('class="fixed rodape-pagina-fdv"');
+    expect(html).toContain('data-barra-fixa=""');
+    // UX-3: Copiar chave fica no modal Endpoints (alinhado ao ERP Fase 4), deixando o cartão com 4 botões em 1 linha
+    expect(html).not.toContain('integracao.copiar-chave.erp-conector-matriz');
+
+    expect(html).toContain('Monitor de sincronização');
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
+  });
+
+  it('renderiza a transição em_virada_validacao com checklist de reconciliação, pedido teste e trava HTTP 409', () => {
+    const html = tela('admin', { modo: modoEmVirada, conexaoErp: conexaoErpExemplo });
+    expect(html).toContain('integracao.bloco-virada');
+    expect(html).toContain('EM_VIRADA_VALIDACAO');
+    expect(html).toContain('integracao.virada-check-reconciliacao');
+    expect(html).toContain('integracao.virada-check-pedido-teste');
+    expect(html).toContain('Concluir virada para Macuxi ERP');
+    expect(html).toContain('Cancelar virada');
+  });
+
+  it('renderiza o Modo 2 (consumidor_erp_rest) com proteção 409, URL webhook copiável e barra única de botões', () => {
+    const html = tela('admin', { modo: modoConsumidorErp, conexaoErp: conexaoErpExemplo });
+    expect(html).toContain('integracao.painel-modo-erp');
+    expect(html).toContain('integracao.faixa-trava-409');
+    expect(html).toContain('https://erp.macuxifdv.com.br');
+    expect(html).toContain('macuxi-fdv-norte');
+    expect(html).toContain('mk_live_••••••••');
+    expect(html).toContain('whsec_ab••••••••');
+    expect(html).toContain('Webhook + Cursor delta a cada 15 min');
+    expect(html).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp/norte-ap');
+
+    for (const tid of [
+      'integracao.erp-testar',
+      'integracao.erp-editar',
+      'integracao.erp-rotacionar-segredo',
+      'integracao.erp-desativar',
+      'integracao.erp-copiar-webhook',
+    ]) {
+      expect(html).toContain(tid);
+    }
+  });
+
+  it('renderiza os modais Nova chave (17 recursos, sem Sentido), Endpoints com Copiar chave, Chave gerada (com/sem rotação) e Conexão ERP (com cadência personalizada)', () => {
+    const htmlNovaChave = renderToStaticMarkup(
+      <ModalChaveApiFdv
+        modo="criar"
+        entidadesLivres={['filial', 'produto', 'cliente']}
+        mensagemDoErro={mensagemDaIntegracao}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlNovaChave).toContain('Nova chave de API');
+    expect(htmlNovaChave).toContain('Nome do software *');
+    expect(htmlNovaChave).toContain('Código identificador *');
+    expect(htmlNovaChave).toContain('Recursos e permissões (17 recursos)');
+    expect(htmlNovaChave).toContain('/integracao/v1/transportadoras');
+    expect(htmlNovaChave).toContain('/integracao/v1/tabelas-escalonadas');
+    expect(htmlNovaChave).toContain('/integracao/v1/rotas');
+    expect(htmlNovaChave).toContain('Conector / ERP local');
+    expect(htmlNovaChave).toContain('ERP Nuvem (REST)');
+    expect(htmlNovaChave).toContain('BI somente leitura');
+    expect(htmlNovaChave).not.toContain('Sentido');
+
+    const htmlEndpoints = renderToStaticMarkup(
+      <ModalChaveApiFdv
+        modo="endpoints"
+        conectorInicial={conectorAtivo}
+        entidadesLivres={['filial', 'produto', 'cliente']}
+        aoCopiarChave={() => undefined}
+        mensagemDoErro={mensagemDaIntegracao}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlEndpoints).toContain('Endpoints e permissões');
+    expect(htmlEndpoints).toContain('integracao.copiar-chave.erp-conector-matriz');
+    expect(htmlEndpoints).toContain('Copiar chave');
+
+    const htmlChaveGerada = renderToStaticMarkup(
+      <ModalChaveGeradaFdv
+        dados={{
+          tipo: 'chave_criada',
+          software: 'WinThor Matriz',
+          codigo: 'winthor-matriz',
+          chave: 'mxf_live_exemplo_unico_1234567890abcdef',
+          escopos: ['produtos:ler', 'clientes:ler'],
+        }}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlChaveGerada).toContain('Chave gerada — exibida uma única vez');
+    expect(htmlChaveGerada).toContain('Copiar chave');
+    expect(htmlChaveGerada).toContain('mxf_live_exemplo_unico_1234567890abcdef');
+    expect(htmlChaveGerada).toContain('X-Macuxi-Conector-Id: winthor-matriz');
+
+    // Eng 4: geração inicial de segredo webhook (sem rotacaoExpiraEm) NÃO menciona janela dupla 24 h
+    const htmlWebhookInicial = renderToStaticMarkup(
+      <ModalChaveGeradaFdv
+        dados={{
+          tipo: 'webhook_segredo',
+          software: 'Macuxi ERP',
+          codigo: 'macuxi-fdv-norte',
+          chave: 'whsec_inicial_exemplo_1234567890',
+          urlWebhook: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+        }}
+        fuso="America/Manaus"
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlWebhookInicial).toContain('Ele não será exibido novamente.');
+    expect(htmlWebhookInicial).not.toContain('janela dupla');
+    expect(htmlWebhookInicial).not.toContain('24 h');
+
+    // Eng 4: rotação de segredo webhook (com rotacaoExpiraEm) exibe janela dupla 24 h e data/hora formatada no fuso
+    const htmlWebhookRotacao = renderToStaticMarkup(
+      <ModalChaveGeradaFdv
+        dados={{
+          tipo: 'webhook_segredo',
+          software: 'Macuxi ERP',
+          codigo: 'macuxi-fdv-norte',
+          chave: 'whsec_rotacionado_exemplo_1234567890',
+          urlWebhook: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+          rotacaoExpiraEm: '2026-12-05T15:30:00.000Z',
+        }}
+        fuso="America/Manaus"
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlWebhookRotacao).toContain('janela dupla');
+    expect(htmlWebhookRotacao).toContain('05/12/2026 11:30');
+
+    const htmlModalErp = renderToStaticMarkup(
+      <ModalConexaoErpFdv
+        conexaoInicial={null}
+        webhookUrlCaminho="/integracao/v1/webhooks/macuxi-erp/norte-ap"
+        mensagemDoErro={mensagemDaIntegracao}
+        aoSalvar={async () => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlModalErp).toContain('Configurar conexão com o Macuxi ERP');
+    expect(htmlModalErp).toContain('type="password"');
+    expect(htmlModalErp).toContain('A cada 15 min (padrão)');
+    expect(htmlModalErp).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp/norte-ap');
+    expect(htmlModalErp).toContain('integracao.erp-modal-copiar-webhook');
+
+    // Eng 3: cadência personalizada fora de [15, 30, 60, 120, 240] entra no <select>
+    const htmlModalErpCadenciaCustom = renderToStaticMarkup(
+      <ModalConexaoErpFdv
+        conexaoInicial={{ ...conexaoErpExemplo.conexao!, cadencia_delta_min: 45 }}
+        webhookUrlCaminho="/integracao/v1/webhooks/macuxi-erp/norte-ap"
+        mensagemDoErro={mensagemDaIntegracao}
+        aoSalvar={async () => undefined}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlModalErpCadenciaCustom).toContain('A cada 45 min');
+  });
+
+  it('exibe resultado 200 e alerta claro de 403 ESCOPO_INSUFICIENTE no PainelConexaoErpFdv', () => {
+    const html200 = renderToStaticMarkup(
+      <PainelConexaoErpFdv
+        modoInfo={modoConsumidorErp}
+        conexao={conexaoErpExemplo.conexao}
+        webhookUrlCaminho={conexaoErpExemplo.webhook_url ?? null}
+        fuso="America/Manaus"
+        resultadoTeste={{
+          ok: true,
+          status_http: 200,
+          codigo_erro: null,
+          mensagem: 'Conexão com o Macuxi ERP validada com sucesso.',
+          latencia_ms: 102,
+          testado_em: '2026-12-04T15:00:00.000Z',
+          escopo_insuficiente: false,
+        }}
+        agindo={false}
+        aoAbrirConfigurar={() => undefined}
+        aoTestar={async () => undefined}
+        aoRotacionarWebhook={async () => undefined}
+        aoDesativar={async () => undefined}
+        aoAlterarModo={async () => undefined}
+      />,
+    );
+    expect(html200).toContain('integracao.erp-resultado-teste');
+    expect(html200).toContain('Macuxi ERP respondeu 200 (102 ms).');
+
+    const html403 = renderToStaticMarkup(
+      <PainelConexaoErpFdv
+        modoInfo={modoConsumidorErp}
+        conexao={conexaoErpExemplo.conexao}
+        webhookUrlCaminho={conexaoErpExemplo.webhook_url ?? null}
+        fuso="America/Manaus"
+        resultadoTeste={{
+          ok: false,
+          status_http: 403,
+          codigo_erro: 'ESCOPO_INSUFICIENTE',
+          mensagem: 'A chave não possui o escopo filiais:ler.',
+          latencia_ms: 115,
+          testado_em: '2026-12-04T15:01:00.000Z',
+          escopo_insuficiente: true,
+        }}
+        agindo={false}
+        aoAbrirConfigurar={() => undefined}
+        aoTestar={async () => undefined}
+        aoRotacionarWebhook={async () => undefined}
+        aoDesativar={async () => undefined}
+        aoAlterarModo={async () => undefined}
+      />,
+    );
+    expect(html403).toContain('integracao.erp-alerta-escopo-insuficiente');
+    expect(html403).toContain('403');
+    expect(html403).toContain('ESCOPO_INSUFICIENTE');
+    expect(html403).toContain('preset Macuxi FDV');
   });
 
   it('respeita usePode (ADR 0073, R5): analista vê só o monitor; com concessão explícita de conector.gerenciar vê controles e monitor; vendedor é recusado', () => {
     const analista = tela('analista');
     expect(analista).toContain('empresa-integracao.monitor');
-    expect(analista).toContain('Monitor de cargas');
+    expect(analista).toContain('Monitor de sincronização');
     expect(analista).not.toContain('integracao.aba');
     expect(analista).not.toContain('requer acesso à integração');
 
@@ -100,7 +473,7 @@ describe('página de Integração da empresa no BKO (R5 unificada)', () => {
     expect(html).not.toContain('empresa-integracao.monitor');
   });
 
-  it('unifica o selo de situação e reutiliza errorMessage e PROXY_BASE nos downloads', () => {
+  it('unifica o selo de situação e reutiliza errorMessage e PROXY_BASE nos downloads e caminhos públicos', () => {
     expect(situacaoDoConector({ tipo: 'nuvem', ativo: true, saude: 'sem_sinal' })).toEqual({ rotulo: 'Ativo', tom: 'success' });
     expect(situacaoDoConector({ tipo: 'nuvem', ativo: false, saude: 'ok' })).toEqual({ rotulo: 'Desativado', tom: 'neutral' });
     expect(situacaoDoConector({ tipo: 'conector', ativo: true, saude: 'ok' })).toEqual({ rotulo: 'Em dia', tom: 'success' });
@@ -110,9 +483,9 @@ describe('página de Integração da empresa no BKO (R5 unificada)', () => {
     expect(mensagemDaIntegracao(new ApiRequestError(422, 'VALIDACAO', '{"erro":1}'))).toBe('Algo deu errado. Tente de novo.');
     expect(mensagemDaIntegracao(new ApiRequestError(409, 'topologia_conflitante', 'Base ocupada.'))).toBe('Base ocupada.');
 
-    const guia = renderToStaticMarkup(<ToastProvider><GuiaEmpresa /></ToastProvider>);
-    expect(guia).toContain('Baixar o guia (PDF)');
     expect(PROXY_BASE).toBe('/api-proxy');
+    expect(CAMINHO_OPENAPI_FDV).toBe(`${PROXY_BASE}/_publico/integracao/v1/openapi.json`);
+    expect(CAMINHO_GUIA_PDF_FDV).toBe(`${PROXY_BASE}/_publico/integracao/v1/guia.pdf`);
     const baixar = renderToStaticMarkup(<ToastProvider><BaixarConectorEmpresa baixar={async () => { throw new Error('x'); }} /></ToastProvider>);
     expect(baixar).toContain('integracao.baixar-conector-gerar');
   });

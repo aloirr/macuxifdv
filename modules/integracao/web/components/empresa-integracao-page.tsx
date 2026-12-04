@@ -3,13 +3,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, ApiRequestError, getToken, useSession } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, LoadingBlock, MenuAcoes, PageHeader, type ResultadoDaCopia } from '@macuxi/ui/web';
+import { ErrorBlock, LoadingBlock, PageHeader, type ResultadoDaCopia } from '@macuxi/ui/web';
 import { useClienteDoBko } from '../lib/cliente';
 import { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
 import { qk, useSessaoDoBko } from '../lib/queries';
 import { ControlesIntegracaoEmpresa } from './controles-integracao-empresa';
-import { BaixarConectorEmpresa, GuiaEmpresa, mensagemDaIntegracao } from './downloads-empresa';
+import { BaixarConectorEmpresa, mensagemDaIntegracao } from './downloads-empresa';
 import { MonitorPainel } from './monitor-painel';
 
 async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, id: string, senha: string): Promise<ResultadoDaCopia> {
@@ -27,9 +27,11 @@ async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, 
 }
 
 /**
- * Área Empresa › Integração unificada no BKO (R5, T-0226):
- * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê os controles de Conector e API;
- * - quem tem `monitor.ver` (admin e analista) vê o monitor de cargas (`MonitorPainel`), preservando o acesso do analista.
+ * Área Empresa › Integração unificada no BKO (R5, T-0226, T-0227 Fase 4):
+ * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê a nova tela de 2 modos
+ *   (API REST do Macuxi FDV e Conectar ao Macuxi ERP) com paridade 1:1 com a Fase 4 do Macuxi ERP;
+ * - quem tem `monitor.ver` (admin e analista) vê o Monitor de sincronização (`MonitorPainel`),
+ *   preservando integralmente o acesso do analista.
  */
 export function EmpresaIntegracaoPage() {
   const s = useSession<{ id: string; tenant_id?: string; fuso?: string }>();
@@ -44,41 +46,50 @@ export function EmpresaIntegracaoPage() {
     return <ErrorBlock message="A integração da empresa requer acesso à integração na sessão da empresa." />;
   }
   const operacoes = servicoIntegracaoDaEmpresa(api, () => escopoDaEmpresa(s.user, getToken() ?? '') === escopo);
+
+  const secaoMonitor = podeMonitor ? (
+    <section
+      aria-labelledby="integracao-monitor"
+      className="secao-monitor-fdv"
+      data-testid="empresa-integracao.monitor"
+    >
+      <div className="secao-monitor-cab-fdv">
+        <h2 id="integracao-monitor" className="secao-monitor-titulo-fdv">
+          Monitor de sincronização
+        </h2>
+        <div className="secao-monitor-origem-fdv">
+          <button
+            type="button"
+            className="link-atalho"
+            data-testid="empresa-integracao.atualizar"
+            onClick={() => void qc.invalidateQueries({ queryKey: qk.monitor(escopo) })}
+          >
+            Atualizar
+          </button>
+        </div>
+      </div>
+      <MonitorPainel cliente={{ ...cliente, ativo: true, escopo }} tz={sessao.fuso} perfil={sessao.perfil} />
+    </section>
+  ) : null;
+
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Integração"
-        actions={
-          podeMonitor ? (
-            <MenuAcoes
-              variante="acoes"
-              rotulo="Ações da integração"
-              testId="empresa-integracao.acoes"
-              acoes={[
-                {
-                  id: 'atualizar',
-                  rotulo: 'Atualizar monitor',
-                  aoEscolher: () => void qc.invalidateQueries({ queryKey: qk.monitor(escopo) }),
-                  testId: 'empresa-integracao.atualizar',
-                },
-              ]}
-            />
-          ) : undefined
-        }
-      />
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Integração" />
       {podeGerenciar ? (
         <ControlesIntegracaoEmpresa
-          escopo={escopo} operacoes={operacoes} monitor={{ ...cliente, ativo: false, escopo }} fuso={s.user?.fuso}
-          verDetalhesTecnicos={false} podeCopiar aoCopiar={(id, senha) => copiar(operacoes, id, senha)} mensagemDoErro={mensagemDaIntegracao}
-          baixarConector={<BaixarConectorEmpresa baixar={operacoes.baixarConector} fuso={s.user?.fuso} />} guia={<GuiaEmpresa />}
+          escopo={escopo}
+          operacoes={operacoes}
+          monitor={{ ...cliente, ativo: false, escopo }}
+          fuso={s.user?.fuso ?? sessao.fuso}
+          podeCopiar
+          aoCopiar={(id, senha) => copiar(operacoes, id, senha)}
+          mensagemDoErro={mensagemDaIntegracao}
+          baixarConector={<BaixarConectorEmpresa baixar={operacoes.baixarConector} fuso={s.user?.fuso ?? sessao.fuso} />}
+          secaoMonitor={secaoMonitor}
         />
-      ) : null}
-      {podeMonitor ? (
-        <section aria-labelledby="integracao-monitor" className="flex flex-col gap-3" data-testid="empresa-integracao.monitor">
-          <h2 id="integracao-monitor" className="m-0 text-[20px] font-bold">Monitor de cargas</h2>
-          <MonitorPainel cliente={{ ...cliente, ativo: true, escopo }} tz={sessao.fuso} perfil={sessao.perfil} />
-        </section>
-      ) : null}
+      ) : (
+        secaoMonitor
+      )}
     </div>
   );
 }
