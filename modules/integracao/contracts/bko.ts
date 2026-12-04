@@ -6,6 +6,8 @@
  * perfil por ação do manifesto, licença do módulo e `tenant_id` do token (ADR 0004/0006).
  */
 import { z } from 'zod';
+import { EscopoCredencialFdvSchema } from '@macuxi/platform-sdk';
+import { ListaEscoposCredencialFdv, NomeCredencialFdv } from './api-rest';
 import { DataHoraUtc, Uuid } from './base';
 import { AtualizacaoConector, ChaveConectorCriada, PoliticaVersaoConector } from './conector';
 import { ConectorIdentificador } from './hub';
@@ -56,13 +58,17 @@ export const ConectorCriar = z.object({
   /** T-0114: o ERP deste Conector aceita cancelamento vindo do Macuxi (padrão desligado; sem isso nada é escrito no ERP, RN-INT-08). */
   aceita_cancelamento: z.boolean().default(false),
   /**
-   * Entidades que ESTE Conector alimenta (T-0027, P-6/RN-INT-13: um Conector por entidade por empresa na v1). Padrão: as 8.
+   * Entidades que ESTE Conector alimenta (T-0027, P-6/RN-INT-13: um Conector por entidade por empresa na v1). Padrão: as 16.
    * O Hub recusa o cadastro que repete entidade de outro Conector ativo (`verificarTopologiaConectores`) e o lote de entidade
    * que não é dele (`entidade_de_outro_conector`). Filial com ERP próprio vira outra empresa (outro tenant).
    */
   entidades: ListaEntidadesConector.default([...ENTIDADES]),
   /** Lista de IPs/CIDRs de saída permitidos (opcional; vazio = qualquer IP com chave válida). */
   ips_permitidos: z.array(z.string().trim().min(2).max(60)).max(20).default([]),
+  /** RN-INT-26 (aditivo): escopos granulares `<recurso>:<acao>` ou `['integracao.v1']`. Ausente = legado `['integracao.v1']`. */
+  escopos: ListaEscoposCredencialFdv.optional(),
+  /** RN-INT-27 (aditivo): nome amigável opcional da credencial gerada. */
+  nome_credencial: NomeCredencialFdv.nullish(),
 });
 export type ConectorCriar = z.infer<typeof ConectorCriar>;
 
@@ -103,11 +109,19 @@ export const ConectorAtualizar = z.object({
   entidades: ListaEntidadesConector.optional(),
   /** `false` desativa o Conector e revoga as chaves (RN-INT-10). */
   ativo: z.boolean().optional(),
+  /** RN-INT-26 (aditivo): atualiza `escopos[]` da credencial atual ativa do Conector. */
+  escopos: ListaEscoposCredencialFdv.optional(),
+  /** RN-INT-27 (aditivo): atualiza `nome` da credencial atual ativa do Conector (`null` limpa). */
+  nome_credencial: NomeCredencialFdv.nullish(),
 });
 export type ConectorAtualizar = z.infer<typeof ConectorAtualizar>;
 
 export const ChaveResumo = z.object({
   prefixo: z.string(),
+  /** RN-INT-27 (aditivo): nome amigável da credencial atual, quando informado. */
+  nome: z.string().nullable().optional(),
+  /** RN-INT-26 (aditivo): escopos da credencial atual (`['integracao.v1']` ou granulares `<recurso>:<acao>`). */
+  escopos: z.array(EscopoCredencialFdvSchema).optional(),
   criada_em: DataHoraUtc,
   /** Chave anterior ainda aceita durante a convivência da rotação. */
   anterior_prefixo: z.string().nullable(),
@@ -165,6 +179,10 @@ export type ConectorCriado = z.infer<typeof ConectorCriado>;
 export const RotacionarChaveEntrada = z.object({
   /** Minutos em que a chave anterior continua valendo (0 = revoga na hora). Padrão: 1440 (24 h); máximo 10080 (7 dias). */
   convivencia_min: z.number().int().min(0).max(10_080).optional(),
+  /** RN-INT-26 (aditivo): escopos da nova chave; omitido = herda da chave atual anterior (ou `['integracao.v1']`). */
+  escopos: ListaEscoposCredencialFdv.optional(),
+  /** RN-INT-27 (aditivo): nome da nova chave; omitido = herda da chave atual anterior. */
+  nome: NomeCredencialFdv.nullish(),
 });
 export type RotacionarChaveEntrada = z.infer<typeof RotacionarChaveEntrada>;
 

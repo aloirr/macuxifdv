@@ -41,3 +41,5 @@ export * from './status-lote';
 export * from './resumo-pedidos-erp';
 export * from './cliente-fila';
 export * from './fracao';
+export * from './modo-integracao';
+export * from './idempotencia-api';

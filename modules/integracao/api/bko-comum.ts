@@ -57,6 +57,8 @@ interface LinhaChave {
   conector_id: string;
   papel: 'atual' | 'anterior';
   prefixo: string;
+  nome?: string | null;
+  escopos?: string[] | null;
   created_at: Date;
   expira_em: Date | null;
   anterior_valida_ate: Date | null;
@@ -69,7 +71,7 @@ export async function lerChaves(db: ClienteBanco, tenantId: string, conectores: 
   const mapa = new Map<string, { atual?: LinhaChave; anterior?: LinhaChave }>();
   if (conectores.length === 0) return mapa;
   const { rows } = await db.query<LinhaChave>(
-    `select conector_id, papel, prefixo, created_at, expira_em, anterior_valida_ate, (chave_cifrada is not null) as copiavel
+    `select conector_id, papel, prefixo, nome, escopos, created_at, expira_em, anterior_valida_ate, (chave_cifrada is not null) as copiavel
        from integracao.credencial where tenant_id = $1 and conector_id = any($2::uuid[]) and revogada_em is null and deleted_at is null`,
     [tenantId, conectores],
   );
@@ -109,6 +111,8 @@ export function montarResumo(
     chave: atual
       ? {
           prefixo: atual.prefixo,
+          nome: atual.nome ?? null,
+          escopos: (Array.isArray(atual.escopos) && atual.escopos.length > 0 ? atual.escopos : ['integracao.v1']) as NonNullable<ConectorResumo['chave']>['escopos'],
           criada_em: iso(atual.created_at) as string,
           anterior_prefixo: anterior?.prefixo ?? null,
           anterior_valida_ate: iso(anterior?.anterior_valida_ate),

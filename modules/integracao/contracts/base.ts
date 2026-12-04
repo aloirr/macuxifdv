@@ -8,11 +8,12 @@
  * Os objetos NÃO são `strict`: campo desconhecido é ignorado (compatibilidade para frente).
  */
 import { z } from 'zod';
+import { EXTERNAL_ID_REST_MAX, PREFIXO_API_REST_CANONICO } from '@macuxi/platform-sdk';
 
 export const VERSAO_CONTRATO = 'v1' as const;
 /** ADR 0072: versões aceitas na ENTRADA (`POST /lotes`); a saída (pedidos/clientes pendentes) segue com `VERSAO_CONTRATO`. */
 export const VERSOES_CONTRATO_ENTRADA = ['v1', 'v2'] as const;
-export const API_PREFIX_INTEGRACAO = '/integracao/v1';
+export const API_PREFIX_INTEGRACAO = PREFIXO_API_REST_CANONICO;
 
 /** Limite padrão de registros por lote (RN-INT-01); o tenant pode parametrizar. */
 export const LIMITE_REGISTROS_LOTE = 5000;
@@ -21,7 +22,7 @@ export const LIMITE_REGISTROS_LOTE = 5000;
  * (registro, cursor e linha inválida do Conector), igual à coluna `lote_linha_erro.external_id`. Subir o máximo é compatível
  * com `v1` (RN-INT-09): o que valia continua valendo.
  */
-export const EXTERNAL_ID_MAX = 200;
+export const EXTERNAL_ID_MAX = EXTERNAL_ID_REST_MAX;
 /** Paradas por rota (cabe no registro sem estourar o corpo do lote). */
 export const PARADAS_MAX = 500;
 /** Contatos por cliente. */

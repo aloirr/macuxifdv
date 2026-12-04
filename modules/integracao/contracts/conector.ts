@@ -9,6 +9,7 @@
  * - Tudo aqui é adição de campos/rota opcionais: compatível com `v1` (RN-INT-09).
  */
 import { z } from 'zod';
+import { ESCOPO_LEGADO_CONECTOR, EscopoCredencialFdvSchema } from '@macuxi/platform-sdk';
 import { DataHoraUtc, Uuid } from './base';
 
 /** Cabeçalhos que o Conector envia em toda chamada ao Hub. */
@@ -106,13 +107,17 @@ export type RespostaSinal = z.infer<typeof RespostaSinal>;
 
 /**
  * Cadastro/rotação de chave por Conector (lado do Hub, BKO). A chave em claro só aparece na criação/rotação, nunca mais.
- * Escopo fixo `integracao.v1`: a chave não abre nenhuma outra rota da API.
+ * Escopo legado `integracao.v1` mantido em 100% de compatibilidade; credenciais da API REST podem portar `escopos[]` e `nome` (RN-INT-26/27).
  */
-export const ESCOPO_CHAVE_CONECTOR = 'integracao.v1' as const;
+export const ESCOPO_CHAVE_CONECTOR = ESCOPO_LEGADO_CONECTOR;
 export const ChaveConectorCriada = z.object({
   conector_id: z.string().min(1).max(100),
   tenant_id: Uuid,
   escopo: z.literal(ESCOPO_CHAVE_CONECTOR),
+  /** RN-INT-26 (aditivo): escopos granulares `<recurso>:<acao>` ou legado `['integracao.v1']`. */
+  escopos: z.array(EscopoCredencialFdvSchema).min(1).optional(),
+  /** RN-INT-27 (aditivo): nome amigável opcional da credencial. */
+  nome: z.string().trim().min(1).max(120).nullish(),
   /** Mostrada uma única vez. */
   chave: z.string().min(32),
   /** Prefixo não secreto para identificar a chave no BKO e nos logs do Hub. */

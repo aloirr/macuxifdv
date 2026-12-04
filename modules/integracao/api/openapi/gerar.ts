@@ -55,6 +55,8 @@ import {
   type Exemplo,
 } from './exemplos';
 
+import { resumoExtensaoRestFdv } from './rest-v1';
+
 export interface DocumentoOpenApi {
   openapi: '3.1.0';
   info: Record<string, unknown>;
@@ -69,6 +71,7 @@ export interface DocumentoOpenApi {
     responses: Record<string, unknown>;
     schemas: Record<string, JsonSchema>;
   };
+  'x-macuxi-api-rest-v1'?: Record<string, unknown>;
 }
 
 /** Exemplos de corpo por rota (`POST`). */
@@ -438,6 +441,7 @@ export function gerarOpenApiHub(): DocumentoOpenApi {
       responses: documento.respostas,
       schemas,
     },
+    'x-macuxi-api-rest-v1': resumoExtensaoRestFdv(),
   };
 }
 

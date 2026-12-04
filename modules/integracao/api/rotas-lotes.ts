@@ -7,7 +7,7 @@
  * Toda gravação usa `ctx.comTenant` (tenant DA CHAVE, RLS); evento por `tx.publicar` na mesma transação do fato.
  */
 import { createHash } from 'node:crypto';
-import { ErroConector, RespostaConector, type ContextoConector } from '@macuxi/platform-sdk';
+import { ErroConector, RespostaConector, resolverRecursoRestFdv, type ContextoConector } from '@macuxi/platform-sdk';
 import {
   CAMPO_SOMA_CONTROLE,
   Entidade,
@@ -33,7 +33,8 @@ import {
   validarChaveIdempotencia,
   validarEnvelope,
 } from '../domain';
-import type { ConectorHub } from './autenticacao';
+import { exigirEscopoRest, type ConectorHub } from './autenticacao';
+import { exigirHubPermitidoPorModo } from './empresa-modo';
 import { EVENTO_LOTE_RECEBIDO, EVENTO_RECONCILIACAO_DIVERGENTE } from './eventos';
 import { lerParametrosHub } from './parametros';
 import { exigirFracaoLiberada } from './trava-fracao';
@@ -195,6 +196,9 @@ export async function enviarLote(ctx: Ctx): Promise<RespostaConector> {
     throw new ErroConector(status, { codigo: primeiro.codigo, mensagem: primeiro.mensagem, erros: validado.erros });
   }
   const env: LoteEnvelopeValido = validado.envelope;
+  // RN-INT-26: valida escopo granular `<recurso>:lote` (100% compatível com legado `integracao.v1`)
+  const recurso = resolverRecursoRestFdv(env.entidade);
+  if (recurso) exigirEscopoRest(ctx, recurso, 'lote');
   // ADR 0076 D6: fator fracionário de produto_unidade só com a trava aberta; mais de 4 casas é sempre inválido (422)
   await exigirFracaoLiberada(ctx, (liberada) => avaliarFracaoLote(env.entidade, env.registros, liberada));
   const hashConteudo = createHash('sha256').update(conteudoCanonicoLote(ctx.corpo), 'utf8').digest('hex');
@@ -202,6 +206,8 @@ export async function enviarLote(ctx: Ctx): Promise<RespostaConector> {
   const versaoConector = (env.versao_conector ?? ctx.cabecalhos['x-macuxi-conector-versao'] ?? null)?.slice(0, 40) ?? null;
 
   return ctx.comTenant(async (db, tx) => {
+    // RN-INT-24: trava anti-duplicidade 409 quando a empresa está em `em_virada_validacao` ou `consumidor_erp_rest`
+    await exigirHubPermitidoPorModo(db, ctx.tenantId, env.entidade);
     const r = await gravarLote(db, tx, {
       tenantId: ctx.tenantId,
       conector: { id: ctx.conector.id, identificador: ctx.conector.identificador },
@@ -322,6 +328,8 @@ export async function consultarCursor(ctx: Ctx<unknown, unknown, { entidade?: st
   if (!entidade.success) {
     throw new ErroConector(404, { codigo: 'entidade_desconhecida', mensagem: `Entidade desconhecida. Use uma de: ${Entidade.options.join(', ')}.` });
   }
+  const recurso = resolverRecursoRestFdv(entidade.data);
+  if (recurso) exigirEscopoRest(ctx, recurso, 'ler');
   return ctx.comTenant(async (db) => {
     const { rows } = await db.query<{ cursor_alterado_em: Date | null; cursor_external_id: string | null; atualizado_em: Date }>(
       `select cursor_alterado_em, cursor_external_id, atualizado_em from integracao.cursor_entidade
@@ -343,10 +351,14 @@ export async function enviarReconciliacao(ctx: Ctx<ReturnType<typeof Reconciliac
   const corpo = ctx.corpo;
   const outro = erroEntidadeDeOutroConector(corpo.entidade, ctx.conector.entidades);
   if (outro) throw new ErroConector(422, { codigo: outro.codigo, mensagem: outro.mensagem, erros: [outro] });
+  const recurso = resolverRecursoRestFdv(corpo.entidade);
+  if (recurso) exigirEscopoRest(ctx, recurso, 'escrever');
   const parametros = lerParametrosHub(ctx.parametros(), ctx.log);
   const temSoma = CAMPO_SOMA_CONTROLE[corpo.entidade] !== null;
 
   return ctx.comTenant(async (db, tx) => {
+    // RN-INT-24: trava anti-duplicidade 409 quando a empresa está em `em_virada_validacao` ou `consumidor_erp_rest`
+    await exigirHubPermitidoPorModo(db, ctx.tenantId, corpo.entidade);
     const { rows: m } = await db.query<{ contagem: string; soma: string | null }>(
       `select count(*)::text as contagem, sum(valor_controle)::text as soma from integracao.registro_atual
         where tenant_id = $1 and entidade = $2 and conector_id = $3 and ativo and deleted_at is null`,
