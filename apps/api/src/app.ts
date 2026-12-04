@@ -917,12 +917,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       acesso,
       relogio,
       ...(op.receptorWebhookErp ? { receptor: op.receptorWebhookErp } : {}),
-      opcoesReceptor:
-        op.chavesConexaoErp === null
-          ? { envSegredos: () => ({}) }
-          : op.chavesConexaoErp
-            ? { chaves: op.chavesConexaoErp }
-            : { envSegredos },
+      opcoesReceptor: op.chavesConexaoErp ? { chaves: op.chavesConexaoErp } : { envSegredos },
     });
   }
 

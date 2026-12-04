@@ -62,7 +62,7 @@ export interface DependenciasConector {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Erros de conexão/disponibilidade do Postgres e do pool (o resto é 500). */
-function bancoFora(e: unknown): boolean {
+export function bancoFora(e: unknown): boolean {
   const codigo = String((e as { code?: unknown })?.code ?? '');
   if (/^08/.test(codigo) || ['57P01', '57P02', '57P03', '53300', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(codigo)) return true;
   const msg = e instanceof Error ? e.message : '';

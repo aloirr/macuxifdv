@@ -113,7 +113,6 @@ const app = createApp({
   empresaAcoesPortal: empresaAcoesLigadas(process.env),
   backupEmpresaDisponivel: backupEmpresaDisponivel(process.env),
   // T-0227 (ADR 0089): chaves do cofre `MACUXI_CHAVE_SEGREDOS_V*` para `/v1/integracao/conexao-erp*` e webhooks do Macuxi ERP
-  envSegredos: () => process.env,
   ...(chavesConexaoErp ? { chavesConexaoErp } : {}),
   // sem dado pessoal em log (CLAUDE.md regra 8): nada de cabeçalhos, IP, query string ou corpo; chave do Conector redigida
   logger: opcoesLogger(process.env.MACUXI_API_LOG ?? 'info'),

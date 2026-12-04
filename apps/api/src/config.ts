@@ -247,10 +247,8 @@ export const CAMINHOS_REDIGIDOS_LOG: readonly string[] = [
   'req.headers["x-macuxi-webhook-signature"]',
   'chave_api',
   '*.chave_api',
-  'corpo.chave_api',
   'webhook_segredo',
   '*.webhook_segredo',
-  'corpo.webhook_segredo',
   // ADR 0061 decisão 8 (RN-CORE-13): nenhuma coordenada no log (`latitude`, `longitude`, `lat`, `lng`, `lon`, `coords`)
   ...CAMINHOS_COORDENADA_LOG,
   // ADR 0066 (RN-INT-18 proposta): senha, token, chave, authorization, cookie e set-cookie (inclusive os do ERP) vêm do SDK

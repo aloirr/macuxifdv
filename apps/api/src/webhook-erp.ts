@@ -21,13 +21,11 @@ import { CAMINHO_BASE_WEBHOOK_ERP } from '@macuxi/integracao/contracts';
 import { erroCorpoGrande, LIMITE_CORPO_ROTA_PADRAO, type AcessoBanco } from '@macuxi/platform-sdk';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { esperaDoPoolEsgotada } from './banco';
+import { bancoFora, RETRY_AFTER_INDISPONIVEL_S } from './conector';
 import { ErroHttp } from './erros';
 
 /** Limite máximo de bytes do corpo bruto do webhook do Macuxi ERP (1 MiB). */
 export const LIMITE_CORPO_WEBHOOK_ERP = LIMITE_CORPO_ROTA_PADRAO;
-
-/** `Retry-After` (segundos) em indisponibilidade transitória (banco ou cofre). */
-const RETRY_AFTER_WEBHOOK_INDISPONIVEL_S = 30;
 
 /** Marca da rota de webhook do Macuxi ERP em `routeOptions.config`. */
 export interface ConfigRotaWebhookErp {
@@ -48,16 +46,6 @@ export interface DependenciasWebhookErp {
   opcoesReceptor?: OpcoesReceptorWebhookErp;
 }
 
-/** Erros transitórios de disponibilidade do Postgres/rede (o resto é 500). */
-function bancoIndisponivel(e: unknown): boolean {
-  const codigo = String((e as { code?: unknown })?.code ?? '');
-  if (/^08/.test(codigo) || ['57P01', '57P02', '57P03', '53300', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(codigo)) {
-    return true;
-  }
-  const msg = e instanceof Error ? e.message : '';
-  return /timeout exceeded when trying to connect|Connection terminated/i.test(msg);
-}
-
 /** Monta `POST /integracao/v1/webhooks/macuxi-erp/:tenant_codigo` com preservação de raw body UTF-8 exato. */
 export function registrarWebhookErp(app: FastifyInstance, dep: DependenciasWebhookErp): void {
   const receptor = dep.receptor ?? criarReceptorWebhookErp(dep.opcoesReceptor);
@@ -67,12 +55,17 @@ export function registrarWebhookErp(app: FastifyInstance, dep: DependenciasWebho
   };
 
   // Garante em tempo de carga que o prefixo e o sufixo formam exatamente o caminho canônico do módulo
-  const sufixo = CAMINHO_WEBHOOK_ERP.startsWith(`${CAMINHO_BASE_WEBHOOK_ERP}/`)
-    ? CAMINHO_WEBHOOK_ERP.slice(CAMINHO_BASE_WEBHOOK_ERP.length)
-    : '/:tenant_codigo';
+  if (!CAMINHO_WEBHOOK_ERP.startsWith(`${CAMINHO_BASE_WEBHOOK_ERP}/`)) {
+    throw new Error(`Caminho canônico inválido para webhook do Macuxi ERP: ${CAMINHO_WEBHOOK_ERP}`);
+  }
+  const sufixo = CAMINHO_WEBHOOK_ERP.slice(CAMINHO_BASE_WEBHOOK_ERP.length);
 
   void app.register(
     async (inst) => {
+      inst.addHook('onRequest', async (_req, reply) => {
+        reply.header('cache-control', 'no-store');
+      });
+
       // Apenas `application/json` (inclui `application/json; charset=utf-8`), preservando os bytes exatos para HMAC-SHA256
       inst.removeAllContentTypeParsers();
       inst.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, corpo, done) => {
@@ -90,9 +83,9 @@ export function registrarWebhookErp(app: FastifyInstance, dep: DependenciasWebho
             mensagem: 'Envie o webhook com Content-Type application/json.',
           });
         }
-        if ((erro instanceof ErroHttp && erro.status === 503) || esperaDoPoolEsgotada(erro) || bancoIndisponivel(erro)) {
+        if ((erro instanceof ErroHttp && erro.status === 503) || esperaDoPoolEsgotada(erro) || bancoFora(erro)) {
           req.log.warn({ modulo: 'integracao', rota: 'webhook_erp', codigo: 'SERVICO_INDISPONIVEL' }, 'serviço indisponível ao receber webhook do Macuxi ERP');
-          reply.header('retry-after', String(RETRY_AFTER_WEBHOOK_INDISPONIVEL_S));
+          reply.header('retry-after', String(RETRY_AFTER_INDISPONIVEL_S));
           return reply.code(503).send({
             codigo: 'SERVICO_INDISPONIVEL',
             mensagem: 'Serviço temporariamente indisponível.',
@@ -125,7 +118,6 @@ export function registrarWebhookErp(app: FastifyInstance, dep: DependenciasWebho
         bodyLimit: LIMITE_CORPO_WEBHOOK_ERP,
         config: { macuxiWebhookErp: true } satisfies ConfigRotaWebhookErp,
         handler: async (req: FastifyRequest, reply: FastifyReply) => {
-          reply.header('cache-control', 'no-store');
           const tenantCodigo = String((req.params as { tenant_codigo?: unknown } | undefined)?.tenant_codigo ?? '');
           const corpoBrutoUtf8 = typeof req.body === 'string' ? req.body : '';
           const log = req.log.child({ modulo: 'integracao', rota: 'webhook_erp', request_id: req.id });
@@ -138,7 +130,7 @@ export function registrarWebhookErp(app: FastifyInstance, dep: DependenciasWebho
             log,
           });
           if (resultado.status === 503) {
-            reply.header('retry-after', String(RETRY_AFTER_WEBHOOK_INDISPONIVEL_S));
+            reply.header('retry-after', String(RETRY_AFTER_INDISPONIVEL_S));
           }
           return reply.code(resultado.status).send(resultado.corpo);
         },

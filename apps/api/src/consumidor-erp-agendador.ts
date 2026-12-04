@@ -55,7 +55,7 @@ export const SQL_EXISTE_CONSUMIDOR_ERP = `
 `;
 
 /** Confere no escopo RLS do tenant se há modo consumidor/virada e conexão REST ativa não pausada. */
-export const SQL_TENANT_CONSUMIDOR_ELEGIVEL = `
+const SQL_TENANT_CONSUMIDOR_ELEGIVEL = `
   select m.modo
     from integracao.empresa_modo m
     join integracao.conexao_erp_rest c
