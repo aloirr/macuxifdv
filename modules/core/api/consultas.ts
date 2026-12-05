@@ -50,7 +50,7 @@ export const consultaCadastroResumo = implementarConsulta(CONSULTA_CADASTRO_RESU
       ? []
       : (
           await ctx.db.query(
-            'select id, sku, nome, unidade, ativo, external_id, marca, categoria, ean, preco_venda_cents::float8 as preco_venda_cents, desconto_maximo_pct::float8 as desconto_maximo_pct from core.produto where deleted_at is null and (id = any($1::uuid[]) or external_id = any($2::text[])) order by id',
+            'select id, sku, nome, unidade, ativo, external_id, marca, categoria, ean, caixa_master_unidade, caixa_master_quantidade::float8 as caixa_master_quantidade, caixa_master_ean, preco_venda_cents::float8 as preco_venda_cents, desconto_maximo_pct::float8 as desconto_maximo_pct from core.produto where deleted_at is null and (id = any($1::uuid[]) or external_id = any($2::text[])) order by id',
             [entrada.produto_ids, entrada.produto_external_ids],
           )
         ).rows
@@ -69,7 +69,15 @@ export const consultaCadastroResumo = implementarConsulta(CONSULTA_CADASTRO_RESU
     );
     for (const p of produtos) {
       // ADR 0076: `fator` é numeric no banco (texto no node-pg); sai como número, com até 4 casas
-      p.unidades = unidades.filter((u) => u.produto_id === p.id).map(({ produto_id: _p, ...u }) => ({ ...u, fator: quantidadeDoBanco(u.fator as string | number) })) as NonNullable<typeof p.unidades>;
+      const listaUn = unidades.filter((u) => u.produto_id === p.id).map(({ produto_id: _p, ...u }) => ({ ...u, fator: quantidadeDoBanco(u.fator as string | number) })) as NonNullable<typeof p.unidades>;
+      // Frente B (0127): se o produto tem Caixa Master em core.produto e ainda não há linha equivalente, expõe-na também em unidades
+      if (p.caixa_master_unidade && p.caixa_master_quantidade && p.caixa_master_quantidade > 0 && !listaUn.some((u) => u.unidade === p.caixa_master_unidade)) {
+        if (!listaUn.some((u) => u.unidade === p.unidade)) {
+          listaUn.unshift({ unidade: p.unidade, fator: 1, padrao: true, ativo: true, external_id: null });
+        }
+        listaUn.push({ unidade: p.caixa_master_unidade, fator: p.caixa_master_quantidade, padrao: false, ativo: true, external_id: null });
+      }
+      p.unidades = listaUn;
     }
   }
   const usuarios = await lista(entrada.usuario_ids, 'select id, nome, perfil, external_id, desconto_limita_item, desconto_limita_pedido, desconto_maximo_pedido_permil from core.usuario where deleted_at is null and id = any($1::uuid[]) order by id');
@@ -79,7 +87,7 @@ export const consultaCadastroResumo = implementarConsulta(CONSULTA_CADASTRO_RESU
       ? []
       : (
           await ctx.db.query(
-            `select id, cliente_id, tipo, logradouro, numero, complemento, bairro, cidade, uf, cep, principal, ativo, external_id
+            `select id, cliente_id, tipo, logradouro, numero, complemento, bairro, cidade, uf, codigo_uf, codigo_municipio, cep, principal, ativo, external_id
                from core.cliente_endereco
               where deleted_at is null and (id = any($1::uuid[]) or (principal and cliente_id = any($2::uuid[])))
               order by cliente_id, id`,

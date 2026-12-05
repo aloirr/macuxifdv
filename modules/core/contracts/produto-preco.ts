@@ -13,8 +13,13 @@ export const ProdutoPrecoSchema = z.object({
   nome: z.string(),
   /** Medida da unidade (sigla de `core.medida`, RN-CORE-19) e embalagem opcional (medida + quantidade de unidades). */
   unidade: z.string(),
+  ean: z.string().nullable().optional(),
   embalagem_medida: z.string().nullable().optional(),
   embalagem_quantidade: z.number().int().min(EMBALAGEM_QUANTIDADE_MIN).max(EMBALAGEM_QUANTIDADE_MAX).nullable().optional(),
+  /** Frente B (0127): Caixa Master diretamente em core.produto. */
+  caixa_master_unidade: z.string().nullable().optional(),
+  caixa_master_quantidade: z.number().positive().nullable().optional(),
+  caixa_master_ean: z.string().nullable().optional(),
   ativo: z.boolean(),
   custo_cents: z.number().int().nonnegative().nullable(),
   preco_venda_cents: z.number().int().nonnegative().nullable(),

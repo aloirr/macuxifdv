@@ -55,9 +55,22 @@ export const consumidorProdutoDoErp: ConsumidorEvento = definirConsumidor({
 
     if (l.embalagem_descartada) ctx.log.warn({ external_id: l.external_id }, 'embalagem do produto do ERP descartada: informe medida e quantidade inteira de 2 a 9999, com medida diferente da unidade');
 
+    const brutoReg = (p.registro ?? {}) as {
+      caixa_master_unidade?: string | null;
+      caixa_master_quantidade?: number | null;
+      caixa_master_ean?: string | null;
+    };
+    const cmUnidadeRaw = brutoReg.caixa_master_unidade?.trim().toUpperCase() || null;
+    const cmQtdRaw = typeof brutoReg.caixa_master_quantidade === 'number' && Number.isFinite(brutoReg.caixa_master_quantidade) && brutoReg.caixa_master_quantidade > 0 ? brutoReg.caixa_master_quantidade : null;
+    const cmEanRaw = brutoReg.caixa_master_ean?.trim().replace(/\D/g, '') || null;
+    const cmValida = cmUnidadeRaw !== null && /^[A-Z0-9]{1,10}$/.test(cmUnidadeRaw) && cmQtdRaw !== null && cmUnidadeRaw !== unidade;
+    const cmUnidade = cmValida ? cmUnidadeRaw : embalagemMedida;
+    const cmQtd = cmValida ? cmQtdRaw : embalagemQuantidade;
+    const cmEan = cmValida && cmEanRaw && /^[0-9]{8,14}$/.test(cmEanRaw) ? cmEanRaw : null;
+
     const gravado = await comMedidaAusente(() => ctx.db.query<{ id: string; embalagem_medida: string | null; embalagem_quantidade: number | null }>(
-      `insert into core.produto (tenant_id, external_id, sku, ean, nome, marca, categoria, unidade, ativo, embalagem_medida, embalagem_quantidade, erp_alterado_em)
-       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz)
+      `insert into core.produto (tenant_id, external_id, sku, ean, nome, marca, categoria, unidade, ativo, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, erp_alterado_em)
+       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::timestamptz)
        on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null
        do update set sku = excluded.sku, ean = excluded.ean, nome = excluded.nome, marca = excluded.marca,
                      categoria = excluded.categoria, unidade = excluded.unidade, ativo = excluded.ativo, erp_alterado_em = excluded.erp_alterado_em,
@@ -68,9 +81,18 @@ export const consumidorProdutoDoErp: ConsumidorEvento = definirConsumidor({
                                              else core.produto.embalagem_medida end,
                      embalagem_quantidade = case when excluded.embalagem_medida is not null then excluded.embalagem_quantidade
                                                  when core.produto.embalagem_medida = excluded.unidade then null
-                                                 else core.produto.embalagem_quantidade end
+                                                 else core.produto.embalagem_quantidade end,
+                     caixa_master_unidade = case when excluded.caixa_master_unidade is not null then excluded.caixa_master_unidade
+                                                 when core.produto.caixa_master_unidade = excluded.unidade then null
+                                                 else core.produto.caixa_master_unidade end,
+                     caixa_master_quantidade = case when excluded.caixa_master_unidade is not null then excluded.caixa_master_quantidade
+                                                    when core.produto.caixa_master_unidade = excluded.unidade then null
+                                                    else core.produto.caixa_master_quantidade end,
+                     caixa_master_ean = case when excluded.caixa_master_unidade is not null then excluded.caixa_master_ean
+                                             when core.produto.caixa_master_unidade = excluded.unidade then null
+                                             else core.produto.caixa_master_ean end
        returning id, embalagem_medida, embalagem_quantidade`,
-      [l.external_id, l.sku, l.ean, l.nome, l.marca, l.categoria, unidade, l.ativo, embalagemMedida, embalagemQuantidade, l.alterado_em],
+      [l.external_id, l.sku, l.ean, l.nome, l.marca, l.categoria, unidade, l.ativo, embalagemMedida, embalagemQuantidade, cmUnidade, cmQtd, cmEan, l.alterado_em],
     ));
 
     // RN-VEN-15: o ERP prevalece sobre a embalagem do produto quando a mesma sigla existe como unidade de venda viva.

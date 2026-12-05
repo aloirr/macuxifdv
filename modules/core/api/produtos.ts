@@ -31,15 +31,22 @@ interface Linha {
   sku: string;
   nome: string;
   unidade: string;
+  ean?: string | null;
   embalagem_medida?: string | null;
   embalagem_quantidade?: number | null;
+  caixa_master_unidade?: string | null;
+  caixa_master_quantidade?: number | null;
+  caixa_master_ean?: string | null;
   ativo: boolean;
   custo_cents: number | null;
   preco_venda_cents: number | null;
   desconto_maximo_pct: number | null;
 }
 
-const COLUNAS = 'id, sku, nome, unidade, embalagem_medida, embalagem_quantidade, ativo, custo_cents::float8 as custo_cents, preco_venda_cents::float8 as preco_venda_cents, desconto_maximo_pct::float8 as desconto_maximo_pct';
+const COLUNAS = 'id, sku, nome, unidade, ean, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade::float8 as caixa_master_quantidade, caixa_master_ean, ativo, custo_cents::float8 as custo_cents, preco_venda_cents::float8 as preco_venda_cents, desconto_maximo_pct::float8 as desconto_maximo_pct';
+
+const REGEX_CAIXA_MASTER_UNIDADE = /^[A-Z0-9]{1,10}$/;
+const REGEX_EAN = /^[0-9]{8,14}$/;
 
 export async function padraoDeDesconto(db: ClienteBanco): Promise<number> {
   const r = await db.query<{ valor: unknown }>("select valor from plataforma.parametro where modulo = 'core' and chave = $1 and deleted_at is null limit 1", [CHAVE]);
@@ -49,9 +56,19 @@ export async function padraoDeDesconto(db: ClienteBanco): Promise<number> {
 
 /**
  * Unidades de venda ativas do produto (RN-VEN-15) para o BKO: a padrão marcada primeiro, rótulo "UN" / "CX c/ 12".
- * Produto sem unidade cadastrada mostra a unidade base (fator 1) como padrão.
+ * Deriva da unidade base + Caixa Master em `core.produto` (0127), complementada por `core.produto_unidade` quando houver.
  */
-export async function unidadesDosProdutos(db: ClienteBanco, produtos: ReadonlyArray<{ id: string; unidade: string }>): Promise<Map<string, UnidadeProdutoResumo[]>> {
+export async function unidadesDosProdutos(
+  db: ClienteBanco,
+  produtos: ReadonlyArray<{
+    id: string;
+    unidade: string;
+    ean?: string | null;
+    caixa_master_unidade?: string | null;
+    caixa_master_quantidade?: number | null;
+    caixa_master_ean?: string | null;
+  }>,
+): Promise<Map<string, UnidadeProdutoResumo[]>> {
   const mapa = new Map<string, UnidadeProdutoResumo[]>();
   if (produtos.length === 0) return mapa;
   const r = await db.query<UnidadeLinha & { ean: string | null }>(
@@ -61,11 +78,19 @@ export async function unidadesDosProdutos(db: ClienteBanco, produtos: ReadonlyAr
   const porProduto = new Map<string, Array<UnidadeLinha & { ean: string | null }>>();
   for (const u of r.rows) porProduto.set(u.produto_id, [...(porProduto.get(u.produto_id) ?? []), { ...u, fator: quantidadeDoBanco(u.fator) }]);
   for (const p of produtos) {
-    const linhas = porProduto.get(p.id) ?? [];
+    const linhas = [...(porProduto.get(p.id) ?? [])];
+    if (p.caixa_master_unidade && p.caixa_master_quantidade && p.caixa_master_quantidade > 0) {
+      if (!linhas.some((u) => u.unidade === p.unidade)) {
+        linhas.push({ id: `base:${p.id}`, produto_id: p.id, unidade: p.unidade, fator: 1, ean: p.ean ?? null, padrao: linhas.length === 0, ativo: true, deleted_at: null });
+      }
+      if (!linhas.some((u) => u.unidade === p.caixa_master_unidade)) {
+        linhas.push({ id: `cm:${p.id}`, produto_id: p.id, unidade: p.caixa_master_unidade, fator: p.caixa_master_quantidade, ean: p.caixa_master_ean ?? null, padrao: false, ativo: true, deleted_at: null });
+      }
+    }
     const ean = new Map(linhas.map((u) => [`${u.unidade}|${u.fator}`, u.ean]));
     mapa.set(
       p.id,
-      unidadesDoProduto(linhas, p.id, p.unidade).map((u) => ({ unidade: u.unidade, fator: u.fator, padrao: u.padrao, ativo: u.ativo, ean: ean.get(`${u.unidade}|${u.fator}`) ?? null, rotulo: u.rotulo })),
+      unidadesDoProduto(linhas, p.id, p.unidade).map((u) => ({ unidade: u.unidade, fator: u.fator, padrao: u.padrao, ativo: u.ativo, ean: ean.get(`${u.unidade}|${u.fator}`) ?? (u.unidade === p.unidade ? (p.ean ?? null) : null), rotulo: u.rotulo })),
     );
   }
   return mapa;
@@ -135,7 +160,7 @@ export const rotasDeProdutos: RotaModulo[] = [
       }),
   },
   {
-    // RN-CORE-19: medida da unidade (obrigatória) e embalagem opcional; só medida cadastrada e ativa do tenant.
+    // RN-CORE-19 + Frente B (0127): unidade base (+ EAN opcional) e Caixa Master opcional (unidade + quantidade > 0 + EAN opcional).
     metodo: 'PUT',
     caminho: 'produtos/:id/medidas',
     acao: 'medida.gerenciar',
@@ -149,22 +174,99 @@ export const rotasDeProdutos: RotaModulo[] = [
         const antes = (await db.query<Linha>(`select ${COLUNAS} from core.produto where id = $1 and deleted_at is null`, [id])).rows[0];
         if (!antes) throw new ErroNaoEncontrado('PRODUTO_NAO_ENCONTRADO', 'Produto não encontrado. Atualize a lista e tente de novo.');
         // RN-VEN-15: unidades de venda vivas do ERP (sigla -> fator); se a sigla da embalagem está aí, a quantidade tem de ser o fator.
-        // ADR 0076: `fator` é numeric (texto no node-pg), lido por quantidadeDoBanco
         const vendas = (await db.query<{ unidade: string; fator: string | number }>('select unidade, fator from core.produto_unidade where produto_id = $1 and deleted_at is null', [id])).rows;
         const v = validarMedidasDoProduto(c, await medidasDoTenant(db), antes, new Map(vendas.map((u) => [u.unidade, quantidadeDoBanco(u.fator)])));
         if (!v.ok) throw new ErroRegraNegocio(v.codigo, v.mensagem);
         const m = v.valor;
-        if (m.unidade !== antes.unidade || m.embalagem_medida !== (antes.embalagem_medida ?? null) || m.embalagem_quantidade !== (antes.embalagem_quantidade ?? null)) {
-          await comErroDeMedida(() => db.query('update core.produto set unidade = $2, embalagem_medida = $3, embalagem_quantidade = $4 where id = $1', [id, m.unidade, m.embalagem_medida, m.embalagem_quantidade]));
+
+        // EAN da unidade base (quando informado no payload)
+        const eanInformado = c.ean !== undefined;
+        const eanLimpo = eanInformado ? (c.ean?.trim().replace(/\D/g, '') || null) : (antes.ean ?? null);
+        if (eanLimpo !== null && !REGEX_EAN.test(eanLimpo)) {
+          throw new ErroRegraNegocio('EAN_INVALIDO', 'O EAN da unidade base deve ter entre 8 e 14 dígitos.');
+        }
+
+        // Caixa Master (unidade + quantidade > 0 + EAN opcional); se o chamador não enviou caixa_master_*, sincroniza com embalagem_*
+        const temCaixaNoPayload = c.caixa_master_unidade !== undefined || c.caixa_master_quantidade !== undefined || c.caixa_master_ean !== undefined;
+        let cmUnidade = temCaixaNoPayload ? (c.caixa_master_unidade?.trim().toUpperCase() || null) : (m.embalagem_medida ?? antes.caixa_master_unidade ?? null);
+        let cmQtd = temCaixaNoPayload ? (c.caixa_master_quantidade ?? null) : (m.embalagem_quantidade ?? antes.caixa_master_quantidade ?? null);
+        let cmEan = temCaixaNoPayload ? (c.caixa_master_ean?.trim().replace(/\D/g, '') || null) : (antes.caixa_master_ean ?? null);
+        if (!temCaixaNoPayload && m.embalagem_medida === null && c.embalagem_medida === null) {
+          cmUnidade = null;
+          cmQtd = null;
+          cmEan = null;
+        }
+        if ((cmUnidade === null) !== (cmQtd === null)) {
+          throw new ErroRegraNegocio('CAIXA_MASTER_INCOMPLETA', 'Informe a unidade e a quantidade da Caixa Master juntas.');
+        }
+        if (cmUnidade !== null) {
+          if (!REGEX_CAIXA_MASTER_UNIDADE.test(cmUnidade)) {
+            throw new ErroRegraNegocio('CAIXA_MASTER_INVALIDA', 'A unidade da Caixa Master deve ter de 1 a 10 letras ou números (ex.: CX, CAIXA, FD, FARDO).');
+          }
+          if (cmUnidade === m.unidade) {
+            throw new ErroRegraNegocio('CAIXA_MASTER_INVALIDA', 'A unidade da Caixa Master deve ser diferente da unidade base.');
+          }
+          if (cmQtd === null || !Number.isFinite(cmQtd) || cmQtd <= 0) {
+            throw new ErroRegraNegocio('CAIXA_MASTER_INVALIDA', 'A quantidade por Caixa Master deve ser maior que zero.');
+          }
+          if (cmEan !== null && !REGEX_EAN.test(cmEan)) {
+            throw new ErroRegraNegocio('EAN_INVALIDO', 'O EAN da Caixa Master deve ter entre 8 e 14 dígitos.');
+          }
+        } else {
+          cmEan = null;
+        }
+
+        const mudou =
+          m.unidade !== antes.unidade ||
+          eanLimpo !== (antes.ean ?? null) ||
+          m.embalagem_medida !== (antes.embalagem_medida ?? null) ||
+          m.embalagem_quantidade !== (antes.embalagem_quantidade ?? null) ||
+          cmUnidade !== (antes.caixa_master_unidade ?? null) ||
+          cmQtd !== (antes.caixa_master_quantidade ?? null) ||
+          cmEan !== (antes.caixa_master_ean ?? null);
+
+        if (mudou) {
+          await comErroDeMedida(() =>
+            db.query(
+              `update core.produto
+                  set unidade = $2, ean = $3, embalagem_medida = $4, embalagem_quantidade = $5,
+                      caixa_master_unidade = $6, caixa_master_quantidade = $7, caixa_master_ean = $8
+                where id = $1`,
+              [id, m.unidade, eanLimpo, m.embalagem_medida, m.embalagem_quantidade, cmUnidade, cmQtd, cmEan],
+            ),
+          );
           await auditar(db, ctx, {
             acao: 'produto.editar_medida',
             entidade: 'produto',
             entidadeId: id,
-            antes: { unidade: antes.unidade, embalagem_medida: antes.embalagem_medida ?? null, embalagem_quantidade: antes.embalagem_quantidade ?? null },
-            depois: m,
+            antes: {
+              unidade: antes.unidade,
+              ean: antes.ean ?? null,
+              embalagem_medida: antes.embalagem_medida ?? null,
+              embalagem_quantidade: antes.embalagem_quantidade ?? null,
+              caixa_master_unidade: antes.caixa_master_unidade ?? null,
+              caixa_master_quantidade: antes.caixa_master_quantidade ?? null,
+              caixa_master_ean: antes.caixa_master_ean ?? null,
+            },
+            depois: {
+              ...m,
+              ean: eanLimpo,
+              caixa_master_unidade: cmUnidade,
+              caixa_master_quantidade: cmQtd,
+              caixa_master_ean: cmEan,
+            },
           });
         }
-        return montarProdutoPreco({ ...antes, ...m }, await padraoDeDesconto(db));
+        const atualizado: Linha = {
+          ...antes,
+          ...m,
+          ean: eanLimpo,
+          caixa_master_unidade: cmUnidade,
+          caixa_master_quantidade: cmQtd,
+          caixa_master_ean: cmEan,
+        };
+        const unidades = await unidadesDosProdutos(db, [atualizado]);
+        return montarProdutoPreco(atualizado, await padraoDeDesconto(db), unidades.get(id));
       }),
   },
   {

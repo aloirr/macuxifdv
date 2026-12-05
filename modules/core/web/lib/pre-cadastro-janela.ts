@@ -49,8 +49,12 @@ export function acoesDaLinhaDoPreCadastro(situacao: SituacaoRecusado, pode: { po
 }
 
 /** Corpo do `POST /v1/core/clientes/pre-cadastro` feito no BKO: o id nasce na tela (idempotente) e a origem é `bko`. */
-export function corpoDoNovoPreCadastro(id: string, valores: ValoresPreCadastro): PreCadastroCliente {
-  return PreCadastroClienteSchema.parse({ id, origem: 'bko', ...dadosDoFormulario(valores) });
+export function corpoDoNovoPreCadastro(
+  id: string,
+  valores: ValoresPreCadastro,
+  extras?: Partial<Pick<PreCadastroCliente, 'codigo_uf' | 'codigo_municipio' | 'endereco_principal' | 'endereco_cobranca' | 'endereco_entrega'>>,
+): PreCadastroCliente {
+  return PreCadastroClienteSchema.parse({ id, origem: 'bko', ...dadosDoFormulario(valores), ...(extras ?? {}) });
 }
 
 export const TEXTO_PRE_CADASTRO_SALVO = textoDeSalvo('Pré-cadastro', 'm');

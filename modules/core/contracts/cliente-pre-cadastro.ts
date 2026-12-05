@@ -11,6 +11,7 @@
 import { definirEvento, definirConsulta, PorteEmpresaOpcional, PorteEmpresaSchema } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { CAMPOS_CADASTRO_FIXOS } from './cadastro';
+import { EnderecoClienteIbgeSchema } from './ibge';
 
 /** Situação do pré-cadastro (o ERP aprova; v1.0.28, RN-CORE-78): fonte única do app, da API e do sync. */
 export const StatusCadastroSchema = z.enum(['pendente', 'aprovado', 'recusado']);
@@ -196,6 +197,12 @@ export const ClientePreCadastroParaErpSchema = z.object({
   vendedor_external_id: Texto.optional(),
   /** T-0237 (aditivo): porte da empresa cliente PJ (MEI, ME, EPP, DEMAIS). Fora do hash v1. */
   porte: PorteEmpresaSchema.nullable().optional(),
+  /** Frente B (0127, aditivo): códigos IBGE e os 3 endereços (principal, cobrança, entrega). */
+  codigo_uf: Texto.optional(),
+  codigo_municipio: Texto.optional(),
+  endereco_principal: EnderecoClienteIbgeSchema.nullable().optional(),
+  endereco_cobranca: EnderecoClienteIbgeSchema.nullable().optional(),
+  endereco_entrega: EnderecoClienteIbgeSchema.nullable().optional(),
 });
 export type ClientePreCadastroParaErp = z.infer<typeof ClientePreCadastroParaErpSchema>;
 
@@ -210,7 +217,7 @@ export const CONSULTA_CLIENTES_PRE_CADASTRO_SEM_ERP = definirConsulta({
   saida: ClientesPreCadastroSemErpSaidaSchema,
 });
 
-/** Pré-cadastro (campo ou BKO): o `id` nasce no aparelho/tela e torna a escrita idempotente. Sem `complemento`: o cliente não tem a coluna. */
+/** Pré-cadastro (campo ou BKO): o `id` nasce no aparelho/tela e torna a escrita idempotente. */
 const TextoOpc = z.string().trim().max(200).nullish();
 export const PreCadastroClienteSchema = z
   .object({
@@ -234,7 +241,13 @@ export const PreCadastroClienteSchema = z
     bairro: TextoOpc,
     cidade: TextoOpc,
     uf: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Informe a UF com 2 letras.').nullish(),
+    codigo_uf: z.string().trim().regex(/^[0-9]{2}$/, 'Código UF IBGE inválido.').nullish(),
+    codigo_municipio: z.string().trim().regex(/^[0-9]{7}$/, 'Código Município IBGE inválido.').nullish(),
     cep: TextoOpc,
+    /** Frente B (0127, RN-CORE-97): os 3 endereços oficiais com IBGE (Principal Receita Federal, Cobrança e Entrega). */
+    endereco_principal: EnderecoClienteIbgeSchema.nullish(),
+    endereco_cobranca: EnderecoClienteIbgeSchema.nullish(),
+    endereco_entrega: EnderecoClienteIbgeSchema.nullish(),
     latitude: z.number().min(-90).max(90).nullish(),
     longitude: z.number().min(-180).max(180).nullish(),
     filial_id: Uuid.nullish(),

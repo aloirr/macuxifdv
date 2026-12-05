@@ -33,14 +33,24 @@ export interface BaseDaCorrecao {
   longitude: number | null;
 }
 
+export type ExtrasEnderecosPreCadastro = Partial<
+  Pick<PreCadastroCliente, 'codigo_uf' | 'codigo_municipio' | 'endereco_principal' | 'endereco_cobranca' | 'endereco_entrega'>
+>;
+
 /** Monta e valida o payload com o schema do contrato (o documento vai só com dígitos); sem sucesso, a mensagem do schema por campo. */
-export function montarPreCadastro(id: string, valores: ValoresPreCadastro, base?: BaseDaCorrecao | null): { ok: true; payload: PreCadastroCliente } | { ok: false; erros: Record<string, string> } {
+export function montarPreCadastro(
+  id: string,
+  valores: ValoresPreCadastro,
+  base?: BaseDaCorrecao | null,
+  extras?: ExtrasEnderecosPreCadastro,
+): { ok: true; payload: PreCadastroCliente } | { ok: false; erros: Record<string, string> } {
   const r = PreCadastroClienteSchema.safeParse({
     id,
     origem: 'campo',
     ...dadosDoFormulario(valores),
     ...(base?.latitude != null && base.longitude != null ? { latitude: base.latitude, longitude: base.longitude } : {}),
     ...(base?.revisao_base != null ? { revisao_base: base.revisao_base } : {}),
+    ...(extras ?? {}),
   });
   if (r.success) return { ok: true, payload: r.data };
   const erros: Record<string, string> = {};
@@ -56,11 +66,18 @@ export type ResultadoSalvarPreCadastro = { ok: true; id: string } | { ok: false;
  */
 export async function salvarPreCadastro(
   motor: Pick<MotorSync, 'enfileirar' | 'alterar' | 'pendentes' | 'enviar'>,
-  entrada: { id: string; valores: ValoresPreCadastro; obrigatorios: readonly CampoCadastroCliente[]; online: boolean; base?: BaseDaCorrecao | null },
+  entrada: {
+    id: string;
+    valores: ValoresPreCadastro;
+    obrigatorios: readonly CampoCadastroCliente[];
+    online: boolean;
+    base?: BaseDaCorrecao | null;
+    extras?: ExtrasEnderecosPreCadastro;
+  },
 ): Promise<ResultadoSalvarPreCadastro> {
   const v = validarPreCadastro(entrada.valores, entrada.obrigatorios);
   if (!v.ok) return { ok: false, erros: v.erros };
-  const m = montarPreCadastro(entrada.id, entrada.valores, entrada.base);
+  const m = montarPreCadastro(entrada.id, entrada.valores, entrada.base, entrada.extras);
   if (!m.ok) return m;
   const { payload } = m;
   const nome = payload.nome_fantasia?.trim() || payload.razao_social;

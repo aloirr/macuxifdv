@@ -55,6 +55,7 @@ import {
   decidirReenvioPreCadastro,
   idDoPayloadConfere,
   recusarCodigoFdvNoCorpo,
+  resolverTresEnderecosDoCliente,
   validarPreCadastro,
   type DadosPreCadastro,
 } from '../domain';
@@ -69,13 +70,41 @@ export type EntradaPreCadastro = Omit<PreCadastroCliente, 'origem' | 'codigo_fdv
 
 type Contexto = Pick<ContextoBase, 'usuario' | 'requestId' | 'carteira'>;
 
-/** Colunas gravadas em `core.cliente` (15 do hash v1 + `porte` aditivo da 0125, fora do hash v1). */
-const COLUNAS_DADOS = [...COLUNAS_DADOS_PRE_CADASTRO, 'porte'] as const;
+/** Colunas gravadas em `core.cliente` (15 do hash v1 + `porte` da 0125 + `codigo_uf`/`codigo_municipio` da 0127, fora do hash v1). */
+const COLUNAS_DADOS = [...COLUNAS_DADOS_PRE_CADASTRO, 'porte', 'codigo_uf', 'codigo_municipio'] as const;
 /** Leitura das colunas de dados (coordenadas em float8, como o canônico as compara). */
 export const SELECT_DADOS = COLUNAS_DADOS.map((k) => (k === 'latitude' || k === 'longitude' ? `${k}::float8 as ${k}` : k)).join(', ');
 /** Coordenadas como o banco as gravou (`numeric(9, 6)`), para o hash da tentativa. */
 const RETURNING_COORDENADAS = 'latitude::float8 as latitude, longitude::float8 as longitude';
 type CoordenadasGravadas = { latitude: number | null; longitude: number | null };
+
+/** Upsert dos até 3 endereços oficiais (principal, cobranca, entrega) em `core.cliente_endereco` (RN-CORE-97). */
+export async function gravarTresEnderecosDoCliente(
+  db: ClienteBanco,
+  clienteId: string,
+  entrada: Parameters<typeof resolverTresEnderecosDoCliente>[0],
+): Promise<void> {
+  const enderecos = resolverTresEnderecosDoCliente(entrada);
+  for (const e of enderecos) {
+    if (e.principal) {
+      await db.query(
+        'update core.cliente_endereco set principal = false where cliente_id = $1 and principal and deleted_at is null and tipo <> $2',
+        [clienteId, e.tipo],
+      );
+    }
+    await db.query(
+      `insert into core.cliente_endereco
+         (tenant_id, cliente_id, tipo, logradouro, numero, complemento, bairro, cidade, uf, codigo_uf, codigo_municipio, cep, principal, ativo)
+       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true)
+       on conflict (tenant_id, cliente_id, tipo) where deleted_at is null
+       do update set logradouro = excluded.logradouro, numero = excluded.numero, complemento = excluded.complemento,
+                     bairro = excluded.bairro, cidade = excluded.cidade, uf = excluded.uf,
+                     codigo_uf = excluded.codigo_uf, codigo_municipio = excluded.codigo_municipio,
+                     cep = excluded.cep, principal = excluded.principal, ativo = true`,
+      [clienteId, e.tipo, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf, e.codigo_uf, e.codigo_municipio, e.cep, e.principal],
+    );
+  }
+}
 
 /** sha256 do canônico v1 (ADR 0069 §2), hexadecimal minúsculo. Nunca vai a log. */
 export function hashPreCadastro(dados: DadosPreCadastro): string {
@@ -111,6 +140,12 @@ async function exigirObrigatorios(db: ClienteBanco, dados: DadosPreCadastro): Pr
 const ORIGEM_COORDENADA_DIGITADA = `case when $${COLUNAS_DADOS.indexOf('latitude') + 2}::numeric is not null then 'manual' end`;
 
 const valoresDados = (c: EntradaPreCadastro): unknown[] => COLUNAS_DADOS.map((k) => c[k] ?? null);
+
+/** Extrai apenas as colunas escalares do pré-cadastro (sem os objetos de 3 endereços) para validação e hash v1. */
+function dadosPlanos(c: EntradaPreCadastro & { filial_id?: string | null; latitude?: number | null; longitude?: number | null }): DadosPreCadastro {
+  const { endereco_principal: _ep, endereco_cobranca: _ec, endereco_entrega: _ee, ...resto } = c;
+  return resto as unknown as DadosPreCadastro;
+}
 
 function camposAlteradosComPorte(antes: DadosPreCadastro, depois: DadosPreCadastro): string[] {
   const base = camposAlteradosPreCadastro(antes, depois);
@@ -189,7 +224,7 @@ async function criarPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: Cont
   if (existente) {
     return jaExistia(db, ctx, c.id, existente);
   }
-  const faltantes = await exigirObrigatorios(db, c);
+  const faltantes = await exigirObrigatorios(db, dadosPlanos(c));
   const iguais = (await db.query<LinhaCliente & { id: string }>(`select id, ${SELECT_SITUACAO} from core.cliente where documento = $1 and deleted_at is null`, [c.documento])).rows;
   // Escrita idempotente: o mesmo id gravado por um pedido simultâneo entre a leitura acima e esta é "já existia", nunca DOCUMENTO_JA_CADASTRADO.
   const mesmoId = iguais.find((l) => l.id === c.id);
@@ -248,7 +283,8 @@ async function criarPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: Cont
   if (ctx.usuario.perfil === 'vendedor' && ctx.usuario.id) {
     await db.query("insert into core.carteira (tenant_id, cliente_id, usuario_id, papel) values (plataforma.tenant_atual(), $1, $2, 'vendedor')", [c.id, ctx.usuario.id]);
   }
-  const gravados = { ...c, filial_id: filialGravada, ...coordenadas };
+  await gravarTresEnderecosDoCliente(db, c.id, c);
+  const gravados = dadosPlanos({ ...c, filial_id: filialGravada, ...coordenadas });
   const camposAlterados = antes ? camposAlteradosComPorte(antes, gravados) : [];
   await gravarTentativa(db, ctx, { clienteId: c.id, revisao, hash: hashPreCadastro(gravados), origem: c.origem, camposAlterados });
   await auditar(db, ctx, { acao: 'cliente.pre_cadastrar', entidade: 'cliente', entidadeId: c.id, antes: null, depois: { origem: c.origem, status_cadastro: 'pendente', revisao } });
@@ -266,17 +302,18 @@ async function corrigirPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: C
   ).rows[0];
   // RN-CORE-39: sem filial no pedido, fica a do cliente (o banco nunca a deixa nula); hash e campos alterados sobre os dados que ficam
   const c: EntradaPreCadastro = { ...pedido, filial_id: pedido.filial_id ?? (atual?.filial_id as string | null | undefined) ?? null };
-  const hash = hashPreCadastro(c);
+  const cPlano = dadosPlanos(c);
+  const hash = hashPreCadastro(cPlano);
   const hashAtual = atual
     ? ((await db.query<{ hash: string | null }>('select hash from core.cliente_pre_cadastro_tentativa where cliente_id = $1 and revisao = $2', [c.id, atual.revisao_cadastro])).rows[0]?.hash ?? null)
     : null;
   const d = decidirReenvioPreCadastro(atual ? { status_cadastro: atual.status_cadastro, revisao_cadastro: atual.revisao_cadastro!, hash_atual: hashAtual } : null, { revisao_base: revisaoBase, hash });
   if (d.acao === 'recusar') throw erroPreCadastro(d.codigo);
   if (d.acao === 'repetido') return saida(c.id, atual!.status_cadastro, atual!.revisao_cadastro, true, atual!.codigo_fdv);
-  const faltantes = await exigirObrigatorios(db, c);
+  const faltantes = await exigirObrigatorios(db, cPlano);
   const outro = (await db.query('select 1 from core.cliente where documento = $1 and id <> $2 and deleted_at is null limit 1', [c.documento, c.id])).rows[0];
   if (outro) throw erroPreCadastro('DOCUMENTO_JA_CADASTRADO');
-  const camposAlterados = camposAlteradosComPorte(atual!, c);
+  const camposAlterados = camposAlteradosComPorte(atual!, cPlano);
   let coordenadas: CoordenadasGravadas;
   await db.query('savepoint pre_cadastro_correcao');
   try {
@@ -297,8 +334,9 @@ async function corrigirPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: C
     await db.query('rollback to savepoint pre_cadastro_correcao');
     throw erroPreCadastro('DOCUMENTO_JA_CADASTRADO');
   }
+  await gravarTresEnderecosDoCliente(db, c.id, c);
   // ADR 0069 §2: o hash da tentativa é o dos dados como o banco gravou (o mesmo que a consulta do Hub calcula)
-  await gravarTentativa(db, ctx, { clienteId: c.id, revisao: d.revisao, hash: hashPreCadastro({ ...c, ...coordenadas }), origem: c.origem, camposAlterados });
+  await gravarTentativa(db, ctx, { clienteId: c.id, revisao: d.revisao, hash: hashPreCadastro(dadosPlanos({ ...c, ...coordenadas })), origem: c.origem, camposAlterados });
   await auditar(db, ctx, { acao: 'cliente.pre_cadastro_corrigir', entidade: 'cliente', entidadeId: c.id, antes: null, depois: { revisao: d.revisao, campos_alterados: camposAlterados, origem: c.origem } });
   const revisadoEm = (await db.query<{ agora: Date | string }>('select now() as agora')).rows[0]!.agora;
   await tx.publicar(EVENTO_CLIENTE_PRE_CADASTRO_REVISADO, { cliente_id: c.id, revisao: d.revisao, origem: c.origem, revisado_em: new Date(revisadoEm).toISOString() }, c.id);

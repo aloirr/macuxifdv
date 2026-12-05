@@ -63,6 +63,10 @@ export const CadastroResumoSaidaSchema = z.object({
       marca: Texto.optional(),
       categoria: Texto.optional(),
       ean: Texto.optional(),
+      /** Frente B (0127, aditivo): Caixa Master diretamente em core.produto. */
+      caixa_master_unidade: Texto.optional(),
+      caixa_master_quantidade: z.number().positive().nullable().optional(),
+      caixa_master_ean: Texto.optional(),
       /** T-0071 / RN-VEN-11 (aditivo): preço de venda em centavos; null = não informado (sem preço mínimo). Ausente = emissor antigo. */
       preco_venda_cents: z.number().int().nonnegative().nullable().optional(),
       /** T-0071 / RN-VEN-11 (aditivo): desconto máximo EFETIVO em % (próprio ?? parâmetro core.desconto_maximo_produto_pct do tenant ?? 15). */
@@ -85,6 +89,8 @@ export const CadastroResumoSaidaSchema = z.object({
         bairro: Texto,
         cidade: z.string(),
         uf: z.string(),
+        codigo_uf: Texto.optional(),
+        codigo_municipio: Texto.optional(),
         cep: Texto,
         principal: z.boolean(),
         ativo: z.boolean(),

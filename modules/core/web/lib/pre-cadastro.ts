@@ -206,12 +206,17 @@ export function buscaDoQDaUrl(q: string, ultimoEnviado: string): string | null {
 }
 
 /** Corpo do `PUT` da correção: o formulário, a localização e a filial já gravadas e a revisão em que a edição se baseou. */
-export function corpoDaCorrecao(atual: PreCadastroAtual, valores: ValoresPreCadastro): CorrecaoPreCadastro {
+export function corpoDaCorrecao(
+  atual: PreCadastroAtual,
+  valores: ValoresPreCadastro,
+  extras?: Partial<Pick<CorrecaoPreCadastro, 'codigo_uf' | 'codigo_municipio' | 'endereco_principal' | 'endereco_cobranca' | 'endereco_entrega'>>,
+): CorrecaoPreCadastro {
   return {
     ...dadosDoFormulario(valores),
     latitude: atual.latitude ?? null,
     longitude: atual.longitude ?? null,
     filial_id: atual.filial_id ?? null,
     revisao_base: atual.revisao,
+    ...(extras ?? {}),
   };
 }

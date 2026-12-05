@@ -6,14 +6,25 @@
  */
 import { AvisoRodape, Botao, CabecalhoTela, CampoEscolha, CampoTexto, colors, Folha, Icon, RotuloSecao, faltaVisivel, type as t, useAvisoRodape, type FaltaDoCampo } from '@macuxi/ui/mobile';
 import { somenteDigitos } from '@macuxi/comum';
-import { UFS_BRASIL } from '@macuxi/comum/endereco';
 import { useBloquearSaida, useMotorSync } from '@macuxi/platform-sdk/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
 
 import type { ClienteSync, ParametroSync } from '../../contracts';
-import { FALTA_OBRIGATORIO_PRE_CADASTRO, motivoSoDeCamposFaltantes, podePreCadastrarCliente, situacaoDoPreCadastro, validarPreCadastro } from '../../domain';
+import {
+  copiarEnderecoPrincipal,
+  ENDERECO_IBGE_VAZIO,
+  FALTA_OBRIGATORIO_PRE_CADASTRO,
+  motivoSoDeCamposFaltantes,
+  payloadDoEnderecoIbge,
+  podePreCadastrarCliente,
+  ROTULO_TIPO_ENDERECO,
+  situacaoDoPreCadastro,
+  validarPreCadastro,
+  type EnderecoFormularioIbge,
+} from '../../domain';
+import { BlocoEnderecoIbgeMobile, useIbgeMobile } from '../components/bloco-endereco-ibge-mobile';
 import { abrirCliente, PARAM_CLIENTE_ID, ROTA_CLIENTES } from '../lib/navegacao';
 import {
   avisarClienteSalvo,
@@ -60,6 +71,13 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
   const [errosRecusa, setErrosRecusa] = useState<Partial<Record<Coluna, string>>>({});
   const [erroVendedor, setErroVendedor] = useState<string | null>(null);
   const [valores, setValores] = useState<ValoresPreCadastro>(vazioDoFormulario);
+  const [codigoUf, setCodigoUf] = useState('');
+  const [codigoMunicipio, setCodigoMunicipio] = useState('');
+  const [complementoPrincipal, setComplementoPrincipal] = useState('');
+  const [cobrancaMesmo, setCobrancaMesmo] = useState(true);
+  const [cobranca, setCobranca] = useState<EnderecoFormularioIbge>({ ...ENDERECO_IBGE_VAZIO });
+  const [entregaMesmo, setEntregaMesmo] = useState(true);
+  const [entrega, setEntrega] = useState<EnderecoFormularioIbge>({ ...ENDERECO_IBGE_VAZIO });
   const [alterado, setAlterado] = useState(false);
   const [tentou, setTentou] = useState(false);
   const [saiu, setSaiu] = useState<ReadonlySet<string>>(new Set());
@@ -74,6 +92,7 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
   const [errosSalvar, setErrosSalvar] = useState<Record<string, string>>({});
   const rolagem = useRef<ScrollView>(null);
   const posicoes = useRef<Partial<Record<Coluna, number>>>({});
+  const ibgePrincipal = useIbgeMobile(valores.uf ?? '', codigoMunicipio);
 
   // parâmetro e carteira lidos do aparelho (offline); a correção preenche o formulário uma vez
   useEffect(() => {
@@ -94,6 +113,8 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
         setErroVendedor(correcao.erro_vendedor);
         setMotivo(situacaoDoPreCadastro(atual).motivo);
         setCodigoFdv(atual.codigo_fdv ?? null);
+        if (atual.codigo_uf) setCodigoUf(atual.codigo_uf);
+        if (atual.codigo_municipio) setCodigoMunicipio(atual.codigo_municipio);
       } else if (clienteId) {
         // o cliente não está no aparelho (nem no pull nem na fila): não há o que corrigir, volta à lista (spec §4)
         salvo.current = true;
@@ -128,6 +149,20 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
     setErrosRecusa((e) => (e[c] ? { ...e, [c]: undefined } : e));
     setValores((v) => ({ ...v, [c]: texto }));
   };
+  const principalForm = useMemo<EnderecoFormularioIbge>(
+    () => ({
+      codigo_uf: codigoUf,
+      uf: (valores.uf ?? '').trim().toUpperCase(),
+      codigo_municipio: codigoMunicipio,
+      municipio: (valores.cidade ?? '').trim(),
+      bairro: (valores.bairro ?? '').trim(),
+      cep: (valores.cep ?? '').trim(),
+      logradouro: (valores.logradouro ?? '').trim(),
+      numero: (valores.numero ?? '').trim(),
+      complemento: complementoPrincipal.trim(),
+    }),
+    [codigoUf, codigoMunicipio, complementoPrincipal, valores.uf, valores.cidade, valores.bairro, valores.cep, valores.logradouro, valores.numero],
+  );
   const sair = () => (router.canGoBack() ? router.back() : router.replace(ROTA_CLIENTES as never));
   // RN-VEN-38: a folha "Descartar o cadastro?" vale no Voltar do cabeçalho, no Voltar do Android e na barra inferior;
   // `destino` é o que acontece se o usuário descartar (sair da tela, ou seguir para o cliente existente)
@@ -182,7 +217,14 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
     setTentou(true);
     if (rolarAtePrimeira(faltas) || !motor) return;
     setSalvando(true);
-    const r = await salvarPreCadastro(motor, { id, valores, obrigatorios, online: motor.ambiente.online(), base }).catch(() => null);
+    const extras = {
+      codigo_uf: codigoUf || null,
+      codigo_municipio: codigoMunicipio || null,
+      endereco_principal: payloadDoEnderecoIbge(principalForm),
+      endereco_cobranca: payloadDoEnderecoIbge(cobrancaMesmo ? principalForm : cobranca, cobrancaMesmo),
+      endereco_entrega: payloadDoEnderecoIbge(entregaMesmo ? principalForm : entrega, entregaMesmo),
+    };
+    const r = await salvarPreCadastro(motor, { id, valores, obrigatorios, online: motor.ambiente.online(), extras, base }).catch(() => null);
     setSalvando(false);
     if (!r) return aviso.mostrar({ texto: 'Não foi possível salvar. Toque em Salvar de novo.', tom: 'erro' });
     if (!r.ok) {
@@ -227,22 +269,17 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
         <RotuloSecao texto="Contato" />
         {campoTexto('telefone', { mascara: 'telefone' })}
         {campoTexto('email', { keyboardType: 'email-address', autoCapitalize: 'none' })}
-        <RotuloSecao texto="Endereço" />
-        {campoTexto('cep', { mascara: 'cep' })}
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={{ flex: 2 }}>{campoTexto('logradouro', { autoCapitalize: 'words' })}</View>
-          <View style={{ flex: 1 }}>{campoTexto('numero', { keyboardType: 'number-pad' })}</View>
-        </View>
-        {campoTexto('bairro', { autoCapitalize: 'words' })}
-        {/* cadeia do "Próximo": ... Bairro > Cidade; a Cidade fecha o teclado ("Concluir"), a UF abre por toque e a Inscrição é o último campo */}
-        {campoTexto('cidade', { autoCapitalize: 'words', returnKeyType: 'done' })}
+        <RotuloSecao texto={ROTULO_TIPO_ENDERECO.principal} />
         <CampoEscolha
           testID="novo-cliente-uf"
           rotulo={rotuloDoCampo('uf')}
           titulo={rotuloDoCampo('uf')}
-          opcoes={UFS_BRASIL.map((uf) => ({ id: uf, rotulo: uf }))}
+          opcoes={ibgePrincipal.opcoesUf}
           valor={valores.uf ?? null}
           onEscolher={(o: { id: string }) => {
+            const achada = ibgePrincipal.ufs.find((u) => u.sigla === o.id);
+            setCodigoUf(achada?.codigo ?? '');
+            setCodigoMunicipio('');
             mudar('uf')(o.id);
             marcarSaida('uf')();
           }}
@@ -250,6 +287,111 @@ function Formulario({ clienteId }: PropsTelaNovoClientePreCadastro) {
           placeholderBusca="Buscar"
           rotuloFechar="Fechar"
           falta={falta('uf')}
+        />
+        {ibgePrincipal.municipios.length > 0 ? (
+          <CampoEscolha
+            testID="novo-cliente-municipio-ibge"
+            rotulo="Cidade (IBGE)"
+            titulo="Escolher cidade"
+            opcoes={ibgePrincipal.municipios.map((m) => ({ id: m.codigo, rotulo: `${m.nome} (${m.codigo})` }))}
+            valor={codigoMunicipio || null}
+            onEscolher={(o: { id: string }) => {
+              const m = ibgePrincipal.municipios.find((item) => item.codigo === o.id);
+              if (!m) return;
+              setCodigoMunicipio(m.codigo);
+              setCodigoUf(m.codigo_uf);
+              mudar('cidade')(m.nome);
+              marcarSaida('cidade')();
+            }}
+            placeholder="Escolher cidade"
+            placeholderBusca="Buscar cidade"
+            rotuloFechar="Fechar"
+          />
+        ) : null}
+        {/* cadeia do "Próximo": ... Bairro > Cidade; a Cidade fecha o teclado ("Concluir"), a UF abre por toque e a Inscrição é o último campo */}
+        {campoTexto('cidade', { autoCapitalize: 'words', returnKeyType: 'done' })}
+        {ibgePrincipal.temMalhaBairros && ibgePrincipal.bairros.length > 0 ? (
+          <CampoEscolha
+            testID="novo-cliente-bairro-ibge"
+            rotulo="Bairro (IBGE)"
+            titulo="Escolher bairro"
+            opcoes={ibgePrincipal.bairros.map((b) => ({ id: b.nome, rotulo: b.nome }))}
+            valor={valores.bairro || null}
+            onEscolher={(o: { id: string }) => {
+              mudar('bairro')(o.id);
+              marcarSaida('bairro')();
+            }}
+            placeholder="Escolher bairro"
+            placeholderBusca="Buscar bairro"
+            rotuloFechar="Fechar"
+          />
+        ) : null}
+        {campoTexto('bairro', { autoCapitalize: 'words' })}
+        {codigoUf || codigoMunicipio ? (
+          <Text style={[t.sub, { color: colors.ink2 }]} testID="novo-cliente-ibge-codigos">
+            {[
+              codigoUf ? `Cód. UF IBGE: ${codigoUf}` : null,
+              codigoMunicipio ? `Cód. Município IBGE: ${codigoMunicipio}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        ) : null}
+        {campoTexto('cep', { mascara: 'cep' })}
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ flex: 2 }}>{campoTexto('logradouro', { autoCapitalize: 'words' })}</View>
+          <View style={{ flex: 1 }}>{campoTexto('numero', { keyboardType: 'number-pad' })}</View>
+        </View>
+        <CampoTexto
+          testID="novo-cliente-complemento"
+          rotulo="Complemento"
+          valor={complementoPrincipal}
+          aoMudar={(texto) => {
+            setAlterado(true);
+            setComplementoPrincipal(texto);
+          }}
+          autoCapitalize="words"
+          opcional
+        />
+        <BlocoEnderecoIbgeMobile
+          titulo={ROTULO_TIPO_ENDERECO.cobranca}
+          testIDPrefixo="novo-cliente-cobranca"
+          valor={cobranca}
+          aoMudar={(proximo) => {
+            setAlterado(true);
+            setCobranca(proximo);
+          }}
+          mesmoQuePrincipal={cobrancaMesmo}
+          aoAlternarMesmo={(marcado) => {
+            setAlterado(true);
+            setCobrancaMesmo(marcado);
+            if (!marcado && !cobranca.logradouro) setCobranca(copiarEnderecoPrincipal(principalForm));
+          }}
+          aoCopiarDoPrincipal={() => {
+            setAlterado(true);
+            setCobrancaMesmo(false);
+            setCobranca(copiarEnderecoPrincipal(principalForm));
+          }}
+        />
+        <BlocoEnderecoIbgeMobile
+          titulo={ROTULO_TIPO_ENDERECO.entrega}
+          testIDPrefixo="novo-cliente-entrega"
+          valor={entrega}
+          aoMudar={(proximo) => {
+            setAlterado(true);
+            setEntrega(proximo);
+          }}
+          mesmoQuePrincipal={entregaMesmo}
+          aoAlternarMesmo={(marcado) => {
+            setAlterado(true);
+            setEntregaMesmo(marcado);
+            if (!marcado && !entrega.logradouro) setEntrega(copiarEnderecoPrincipal(principalForm));
+          }}
+          aoCopiarDoPrincipal={() => {
+            setAlterado(true);
+            setEntregaMesmo(false);
+            setEntrega(copiarEnderecoPrincipal(principalForm));
+          }}
         />
         <RotuloSecao texto="Outros" />
         {campoTexto('inscricao_estadual', { returnKeyType: 'done' })}

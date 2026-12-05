@@ -64,6 +64,9 @@ export const ClienteSyncSchema = z
     erros_recusa: ErrosCampoCadastroSchema.nullable().optional(),
     /** v1.0.30 / RN-CORE-78 (ADR 0069 item 10, aditivo): Código FDV, em todo cliente, inclusive o do ERP (decisão 1 B; ausente = emissor antigo). O Código ERP é o `external_id`. */
     codigo_fdv: CodigoFdvClienteSchema.nullish(),
+    /** Frente B (0127, aditivo): códigos IBGE do endereço principal. */
+    codigo_uf: z.string().nullable().optional(),
+    codigo_municipio: z.string().nullable().optional(),
   })
   .strict();
 export type ClienteSync = z.infer<typeof ClienteSyncSchema>;
@@ -135,6 +138,10 @@ export const ProdutoSyncSchema = z
     /** Embalagem opcional (RN-CORE-19): medida + quantidade de unidades. Opcionais: compatível com o pull anterior. */
     embalagem_medida: z.string().nullable().optional(),
     embalagem_quantidade: z.number().int().min(EMBALAGEM_QUANTIDADE_MIN).max(EMBALAGEM_QUANTIDADE_MAX).nullable().optional(),
+    /** Frente B (0127, aditivo): Caixa Master diretamente em core.produto. */
+    caixa_master_unidade: z.string().nullable().optional(),
+    caixa_master_quantidade: z.number().positive().nullable().optional(),
+    caixa_master_ean: z.string().nullable().optional(),
     /** T-0151 / RN-VEN-11 (aditivo): preço de venda em centavos; nulo = sem preço de venda. Ausente em pull antigo. */
     preco_venda_cents: z.number().int().min(0).nullable().optional(),
     /** T-0151 / RN-VEN-11 (aditivo): desconto máximo EFETIVO em % (próprio do produto, senão parâmetro do tenant, senão 15). */
@@ -199,6 +206,9 @@ export const ClienteEnderecoSyncSchema = z
     bairro: z.string().nullable(),
     cidade: z.string(),
     uf: z.string(),
+    /** Frente B (0127, aditivo): códigos oficiais IBGE (2 dígitos UF, 7 dígitos município). */
+    codigo_uf: z.string().nullable().optional(),
+    codigo_municipio: z.string().nullable().optional(),
     cep: z.string().nullable(),
     latitude: z.union([z.string(), z.number()]).nullable(),
     longitude: z.union([z.string(), z.number()]).nullable(),
