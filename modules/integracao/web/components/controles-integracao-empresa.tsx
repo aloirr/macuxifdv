@@ -23,6 +23,7 @@ import {
   type Entidade,
 } from '../../contracts';
 import {
+  CAMINHO_GUIA_CONECTOR_PDF_FDV,
   CAMINHO_GUIA_PDF_FDV,
   CAMINHO_OPENAPI_FDV,
   URL_BASE_API_REST_FDV,
@@ -58,8 +59,15 @@ export interface ControlesIntegracaoEmpresaProps {
   aoCopiar: (id: string, senha: string) => Promise<ResultadoDaCopia>;
   mensagemDoErro: (erro: unknown) => string;
   baixarConector: ReactNode;
-  /** Seção preservada do Monitor de sincronização (R5), renderizada acima do rodapé fixo da página. */
+  /** Seção preservada do Monitor de sincronização (opcional; na T-0236 entidades ficam dentro do modal Endpoints via `conteudoEntidades`). */
   secaoMonitor?: ReactNode;
+  /** T-0236: Entidades e cargas exibidas DENTRO do modal Endpoints de cada chave de API (paridade 1:1 com o Macuxi ERP). */
+  conteudoEntidades?: ReactNode | ((conector: ConectorResumo) => ReactNode);
+  /** T-0236: ação customizada para baixar o Guia do Conector (PDF com o link temporário real do instalador); fallback = link público. */
+  acaoGuiaConector?: ReactNode;
+  /** T-0236: handlers opcionais para download de Guia da API (PDF) e OpenAPI 3.1 (ex.: modo falso do portal). */
+  aoBaixarGuiaApi?: () => void;
+  aoBaixarOpenApi?: () => void;
 }
 
 const MODO_PADRAO_RESUMO: EmpresaModoResumo = {
@@ -95,6 +103,10 @@ function ConteudoIntegracaoEmpresa({
   mensagemDoErro,
   baixarConector,
   secaoMonitor,
+  conteudoEntidades,
+  acaoGuiaConector,
+  aoBaixarGuiaApi,
+  aoBaixarOpenApi,
 }: ControlesIntegracaoEmpresaProps) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -596,39 +608,72 @@ function ConteudoIntegracaoEmpresa({
             >
               Baixar Conector
             </button>
-            <a
-              href={CAMINHO_OPENAPI_FDV}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mx-botao-secundario"
-              data-testid="integracao.openapi"
-            >
-              Documentação OpenAPI 3.1
-            </a>
-            <a
-              href={CAMINHO_GUIA_PDF_FDV}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mx-botao-secundario"
-              data-testid="integracao.guia"
-            >
-              Guia da API (PDF)
-            </a>
+            {aoBaixarGuiaApi ? (
+              <button
+                type="button"
+                className="mx-botao-secundario"
+                data-testid="integracao.guia"
+                onClick={aoBaixarGuiaApi}
+              >
+                Baixar o guia (PDF)
+              </button>
+            ) : (
+              <a
+                href={CAMINHO_GUIA_PDF_FDV}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-botao-secundario"
+                data-testid="integracao.guia"
+              >
+                Baixar o guia (PDF)
+              </a>
+            )}
+            {aoBaixarOpenApi ? (
+              <button
+                type="button"
+                className="mx-botao-secundario"
+                data-testid="integracao.openapi"
+                onClick={aoBaixarOpenApi}
+              >
+                Documentação (OpenAPI 3.1)
+              </button>
+            ) : (
+              <a
+                href={CAMINHO_OPENAPI_FDV}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-botao-secundario"
+                data-testid="integracao.openapi"
+              >
+                Documentação (OpenAPI 3.1)
+              </a>
+            )}
             <span className="rodape-pagina-nota">
               Base REST: <code className="mono-rest">{URL_BASE_API_REST_FDV}</code>
             </span>
           </>
         ) : (
           <>
-            <a
-              href={CAMINHO_OPENAPI_FDV}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mx-botao-secundario"
-              data-testid="integracao.openapi-erp"
-            >
-              Documentação OpenAPI 3.1
-            </a>
+            {aoBaixarOpenApi ? (
+              <button
+                type="button"
+                className="mx-botao-secundario"
+                data-testid="integracao.openapi-erp"
+                onClick={aoBaixarOpenApi}
+              >
+                Documentação (OpenAPI 3.1)
+              </button>
+            ) : (
+              <a
+                href={CAMINHO_OPENAPI_FDV}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-botao-secundario"
+                data-testid="integracao.openapi-erp"
+              >
+                Documentação (OpenAPI 3.1)
+              </a>
+            )}
             <span className="rodape-pagina-nota">
               ERP conectado: <code className="mono-rest">{urlErpRodape}</code>
             </span>
@@ -643,6 +688,13 @@ function ConteudoIntegracaoEmpresa({
           modo={modalChave.modo}
           conectorInicial={modalChave.alvo}
           entidadesLivres={entidadesLivres(todos, modalChave.alvo?.id)}
+          conteudoEntidades={
+            modalChave.modo === 'endpoints' && modalChave.alvo
+              ? typeof conteudoEntidades === 'function'
+                ? conteudoEntidades(modalChave.alvo)
+                : conteudoEntidades
+              : undefined
+          }
           mensagemDoErro={mensagemDoErro}
           aoCopiarChave={
             modalChave.modo === 'endpoints' &&
@@ -775,7 +827,7 @@ function ConteudoIntegracaoEmpresa({
         </div>
       </Dialog>
 
-      {/* Modal Baixar Conector local (preserva fluxo de download de forma limpa) */}
+      {/* Modal Baixar Conector local (preserva fluxo de download + Guia do Conector em PDF com link real) */}
       <Dialog
         open={modalConectorAberto}
         title="Baixar o Conector local"
@@ -791,6 +843,19 @@ function ConteudoIntegracaoEmpresa({
       >
         <div className="mx-rest-modal" data-testid="integracao.modal-baixar-conector">
           {baixarConector}
+          <div className="flex flex-wrap items-center gap-2">
+            {acaoGuiaConector ?? (
+              <a
+                href={CAMINHO_GUIA_CONECTOR_PDF_FDV}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-botao-secundario"
+                data-testid="integracao.guia-conector"
+              >
+                Baixar o guia do Conector (PDF)
+              </a>
+            )}
+          </div>
           <ol className="m-0 list-decimal space-y-1 pl-5 text-[13px] text-ink-2">
             <li>Instale o Conector no servidor do ERP local.</li>
             <li>Crie uma chave de API com o preset Conector / ERP local.</li>

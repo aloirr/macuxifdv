@@ -44,6 +44,7 @@ const ORIGEM_API_FDV = 'https://api.macuxifdv.com.br' as const;
 /** Caminhos públicos same-origin (proxy Next.js) para OpenAPI 3.1 e Guia PDF do FDV. */
 export const CAMINHO_OPENAPI_FDV = `${PROXY_BASE}/_publico/integracao/v1/openapi.json` as const;
 export const CAMINHO_GUIA_PDF_FDV = `${PROXY_BASE}/_publico/integracao/v1/guia.pdf` as const;
+export const CAMINHO_GUIA_CONECTOR_PDF_FDV = `${PROXY_BASE}/_publico/integracao/v1/guia-conector.pdf` as const;
 
 export const URL_ERP_PRODUCAO = 'https://erp.macuxifdv.com.br' as const;
 export const URL_ERP_HOMOLOGACAO = 'https://homolog-erp.macuxifdv.com.br' as const;
