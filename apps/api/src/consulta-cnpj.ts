@@ -81,6 +81,18 @@ function cnae(codigo: unknown, descricao: unknown): ConsultaCnpjResposta['cnae_p
   if (!d || d.length > 7 || !desc) return null;
   return { codigo: d.padStart(7, '0'), descricao: desc };
 }
+function dataIso(v: unknown): string | null {
+  const t = texto(v);
+  if (!t) return null;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(t);
+  return m ? m[1]! : null;
+}
+function regimeDaReceita(mei: unknown, simples: unknown): 'mei' | 'simples' | 'normal' | null {
+  if (mei === true) return 'mei';
+  if (simples === true) return 'simples';
+  if (simples === false) return 'normal';
+  return null;
+}
 function situacao(codigo: unknown): SituacaoCadastral {
   const s = SITUACAO_POR_CODIGO[Number(codigo)];
   if (!s) throw new FonteCnpjFora('situação cadastral desconhecida');
@@ -119,6 +131,19 @@ export function daBrasilApi(cnpj: string, corpo: unknown): ConsultaCnpjResposta 
   // o tipo ("RUA") vem à parte; não repete quando o logradouro já começa por ele
   const logradouro = lograd && tipo && !lograd.toUpperCase().startsWith(`${tipo.toUpperCase()} `) ? `${tipo} ${lograd}` : lograd;
   const porte = normalizarPorteEmpresa(b.porte ?? b.codigo_porte, b.opcao_pelo_mei === true);
+  const regime = regimeDaReceita(b.opcao_pelo_mei, b.opcao_pelo_simples);
+  const municipioIbge = digitos(b.codigo_municipio_ibge, [7]);
+  const cnaesSec = Array.isArray(b.cnaes_secundarios)
+    ? b.cnaes_secundarios
+        .map((item) => {
+          const parsed = Objeto.safeParse(item);
+          return parsed.success ? cnae(parsed.data.codigo, parsed.data.descricao) : null;
+        })
+        .filter((x): x is { codigo: string; descricao: string } => x !== null)
+    : [];
+  const dataSituacao = dataIso(b.data_situacao_cadastral);
+  const dataAbertura = dataIso(b.data_inicio_atividade);
+  const naturezaJuridica = texto(b.natureza_juridica);
   return conferir({
     cnpj,
     razao_social: razao,
@@ -133,6 +158,12 @@ export function daBrasilApi(cnpj: string, corpo: unknown): ConsultaCnpjResposta 
     email: email(b.email),
     fonte: 'brasilapi',
     ...(porte ? { porte } : {}),
+    ...(regime ? { regime_tributario: regime } : {}),
+    ...(municipioIbge ? { municipio_ibge: municipioIbge } : {}),
+    ...(cnaesSec.length > 0 ? { cnae_secundarios: cnaesSec } : {}),
+    ...(dataSituacao ? { situacao_cadastral_data: dataSituacao } : {}),
+    ...(dataAbertura ? { data_abertura: dataAbertura } : {}),
+    ...(naturezaJuridica ? { natureza_juridica: naturezaJuridica } : {}),
   });
 }
 
@@ -159,7 +190,16 @@ export function daCnpja(cnpj: string, corpo: unknown): ConsultaCnpjResposta {
   const atividade = sub(c.mainActivity);
   const size = sub(company.size);
   const simei = sub(company.simei);
+  const simples = sub(company.simples);
   const porte = normalizarPorteEmpresa(size.acronym ?? size.text ?? size.id, simei.optant === true);
+  const regime = regimeDaReceita(simei.optant, simples.optant);
+  const municipioIbge = digitos(end.municipality, [7]);
+  const cnaesSec = lista(c.sideActivities)
+    .map((a) => cnae(a.id, a.text))
+    .filter((x): x is { codigo: string; descricao: string } => x !== null);
+  const dataSituacao = dataIso(c.statusDate);
+  const dataAbertura = dataIso(c.founded);
+  const naturezaJuridica = texto(sub(company.nature).text);
   return conferir({
     cnpj,
     razao_social: razao,
@@ -174,6 +214,12 @@ export function daCnpja(cnpj: string, corpo: unknown): ConsultaCnpjResposta {
     email: mail ?? null,
     fonte: 'cnpja',
     ...(porte ? { porte } : {}),
+    ...(regime ? { regime_tributario: regime } : {}),
+    ...(municipioIbge ? { municipio_ibge: municipioIbge } : {}),
+    ...(cnaesSec.length > 0 ? { cnae_secundarios: cnaesSec } : {}),
+    ...(dataSituacao ? { situacao_cadastral_data: dataSituacao } : {}),
+    ...(dataAbertura ? { data_abertura: dataAbertura } : {}),
+    ...(naturezaJuridica ? { natureza_juridica: naturezaJuridica } : {}),
   });
 }
 

@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { AcoesDaEmpresaSchema } from './empresa-acoes';
 import { MODULOS } from './nomes';
 import { MatrizPerfisPlataformaSchema, PERFIS_PLATAFORMA } from './perfis-plataforma';
-import { PorteEmpresaOpcional, PorteEmpresaSchema } from './porte';
+import { PorteEmpresaOpcional, PorteEmpresaSchema, RegimeTributarioOpcional, RegimeTributarioSchema } from './porte';
 import type { ExpiracoesSessao } from './sessao-inatividade';
 
 /** Cabeçalho com o tenant em que o super-admin age (UUID). Sem ele, a rota de módulo com `superAdmin` responde 400. */
@@ -499,6 +499,39 @@ const InscricaoEstadualOpcional = z
     return d;
   });
 
+/** Data civil ISO (AAAA-MM-DD) ou DD/MM/AAAA; vazio vira null. */
+const DataCivilOpcional = z
+  .string()
+  .max(20)
+  .nullable()
+  .transform((s, ctx) => {
+    const t = (s ?? '').trim();
+    if (!t) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+    if (br) {
+      const iso = `${br[3]}-${br[2]!.padStart(2, '0')}-${br[1]!.padStart(2, '0')}`;
+      const d = new Date(`${iso}T00:00:00Z`);
+      if (!Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso)) return iso;
+    }
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Data inválida. Use dd/mm/aaaa.' });
+    return z.NEVER;
+  });
+
+const InstanteOpcional = z
+  .string()
+  .max(40)
+  .nullable()
+  .transform((s, ctx) => {
+    const t = (s ?? '').trim();
+    if (!t) return null;
+    if (!Instante.safeParse(t).success) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Data/hora inválida.' });
+      return z.NEVER;
+    }
+    return t;
+  });
+
 /**
  * Resposta das duas rotas: o cadastro como o banco guarda. CNPJ com os 14 dígitos (`null` só na empresa antiga sem CNPJ, que
  * segue sem ele: o portal não o grava); a razão social sempre existe; o resto pode faltar.
@@ -514,6 +547,7 @@ export const DadosCadastraisEmpresaSchema = z.object({
   complemento: z.string().nullable(),
   bairro: z.string().nullable(),
   municipio: z.string().nullable(),
+  municipio_ibge: z.string().regex(/^\d{7}$/).nullable().optional(),
   uf: UfSchema.nullable(),
   cep: z.string().regex(/^\d{8}$/).nullable(),
   telefone: z.string().regex(/^\d{10,11}$/).nullable(),
@@ -521,15 +555,26 @@ export const DadosCadastraisEmpresaSchema = z.object({
   inscricao_estadual: z.string().nullable(),
   /** Porte da empresa (MEI, ME, EPP, DEMAIS); opcional para retrocompatibilidade com servidores sem a 0125. */
   porte: PorteEmpresaSchema.nullable().optional(),
+  /** Campos da Ficha da Receita (migração 0126 — paridade com o Macuxi ERP); opcionais para retrocompatibilidade. */
+  regime_tributario: RegimeTributarioSchema.nullable().optional(),
+  cnae_principal: z.string().regex(/^\d{7}$/).nullable().optional(),
+  cnae_principal_descricao: z.string().nullable().optional(),
+  cnae_secundarios: z.string().nullable().optional(),
+  situacao_cadastral: z.string().nullable().optional(),
+  situacao_cadastral_data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  data_abertura: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  natureza_juridica: z.string().nullable().optional(),
+  receita_consultada_em: Instante.nullable().optional(),
   /** Última gravação da linha da empresa (UTC). */
   atualizado_em: Instante,
 });
 export type DadosCadastraisEmpresa = z.output<typeof DadosCadastraisEmpresaSchema>;
 
 /**
- * Corpo do PUT: as 11 chaves obrigatórias + `porte` opcional (T-0237), que a `sa_gravar_dados_da_empresa` recebe,
- * nenhuma a mais (CNPJ e nome fantasia não entram). Normaliza (apara, vazio = `null`, só dígitos em CEP, telefone e
- * inscrição, UF e porte em maiúsculas) e confere o formato. A razão social é obrigatória.
+ * Corpo do PUT: as 11 chaves obrigatórias + campos opcionais da 0125/0126 (`porte`, `regime_tributario`, `municipio_ibge`,
+ * `cnae_*`, `situacao_cadastral*`, `data_abertura`, `natureza_juridica`, `receita_consultada_em`), que a
+ * `sa_gravar_dados_da_empresa` recebe. Normaliza (apara, vazio = `null`, só dígitos em CEP, telefone, IBGE, CNAE e inscrição)
+ * e confere o formato. A razão social é obrigatória.
  */
 export const GravarDadosCadastraisEmpresaSchema = z
   .object({
@@ -539,12 +584,22 @@ export const GravarDadosCadastraisEmpresaSchema = z
     complemento: TextoOpcional(LIMITES_CADASTRO_EMPRESA.complemento),
     bairro: TextoOpcional(LIMITES_CADASTRO_EMPRESA.bairro),
     municipio: TextoOpcional(LIMITES_CADASTRO_EMPRESA.municipio),
+    municipio_ibge: DigitosOpcionais((d) => d.length === 7, 'Código IBGE inválido: use os 7 números.').optional(),
     uf: UfOpcional,
     cep: DigitosOpcionais(cepValido, 'CEP inválido: use os 8 números.'),
     telefone: DigitosOpcionais((d) => d.length === 10 || d.length === 11, 'Telefone inválido: use o DDD e o número.'),
     email: EmailOpcional,
     inscricao_estadual: InscricaoEstadualOpcional,
     porte: PorteEmpresaOpcional.optional(),
+    regime_tributario: RegimeTributarioOpcional.optional(),
+    cnae_principal: DigitosOpcionais((d) => d.length === 7, 'CNAE principal inválido: use os 7 números.').optional(),
+    cnae_principal_descricao: TextoOpcional(300).optional(),
+    cnae_secundarios: TextoOpcional(2000).optional(),
+    situacao_cadastral: TextoOpcional(60).optional(),
+    situacao_cadastral_data: DataCivilOpcional.optional(),
+    data_abertura: DataCivilOpcional.optional(),
+    natureza_juridica: TextoOpcional(200).optional(),
+    receita_consultada_em: InstanteOpcional.optional(),
   })
   .strict();
 export type GravarDadosCadastraisEmpresa = z.output<typeof GravarDadosCadastraisEmpresaSchema>;

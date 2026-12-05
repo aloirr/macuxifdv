@@ -136,6 +136,44 @@ describe('mapeamento das fontes (ADR 0048)', () => {
     expect(daCnpja(OUTRO, { ...CNPJA_OUTRO, company: { ...CNPJA_OUTRO.company, size: { id: 3, acronym: 'EPP', text: 'Empresa de Pequeno Porte' } } }).porte).toBe('EPP');
     expect(daCnpja(OUTRO, { ...CNPJA_OUTRO, company: { ...CNPJA_OUTRO.company, size: { id: 5, text: 'Demais' } } }).porte).toBe('DEMAIS');
   });
+
+  it('Paridade FDV=ERP: extrai regime_tributario, municipio_ibge, cnae_secundarios, situacao_cadastral_data, data_abertura e natureza_juridica', () => {
+    const br = daBrasilApi(BB, {
+      ...BRASILAPI_BB,
+      opcao_pelo_mei: true,
+      opcao_pelo_simples: true,
+      codigo_municipio_ibge: 1302603,
+      cnaes_secundarios: [{ codigo: 4721102, descricao: 'Padaria e confeitaria' }],
+      data_situacao_cadastral: '2025-11-02',
+      data_inicio_atividade: '2025-11-02',
+      natureza_juridica: 'Empresário (Individual)',
+    });
+    expect(br).toMatchObject({
+      porte: 'MEI',
+      regime_tributario: 'mei',
+      municipio_ibge: '1302603',
+      cnae_secundarios: [{ codigo: '4721102', descricao: 'Padaria e confeitaria' }],
+      situacao_cadastral_data: '2025-11-02',
+      data_abertura: '2025-11-02',
+      natureza_juridica: 'Empresário (Individual)',
+    });
+    const cn = daCnpja(OUTRO, {
+      ...CNPJA_OUTRO,
+      company: { ...CNPJA_OUTRO.company, simples: { optant: true }, nature: { id: 2062, text: 'Sociedade Empresária Limitada' } },
+      address: { ...CNPJA_OUTRO.address, municipality: 4319505 },
+      sideActivities: [{ id: 8599604, text: 'Treinamento em desenvolvimento profissional' }],
+      statusDate: '2024-03-10',
+      founded: '2020-01-15',
+    });
+    expect(cn).toMatchObject({
+      regime_tributario: 'simples',
+      municipio_ibge: '4319505',
+      cnae_secundarios: [{ codigo: '8599604', descricao: 'Treinamento em desenvolvimento profissional' }],
+      situacao_cadastral_data: '2024-03-10',
+      data_abertura: '2020-01-15',
+      natureza_juridica: 'Sociedade Empresária Limitada',
+    });
+  });
 });
 
 describe('criarConsultaCnpj: ordem, prazo e cache', () => {
