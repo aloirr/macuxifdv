@@ -20,7 +20,10 @@ const estado = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: estado.replace }), usePathname: () => '/pedidos' }));
 vi.mock('next/link', () => ({ default: ({ children }: { children: ReactNode }) => children }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ clear: () => undefined }) }));
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: undefined, isError: false }),
+  useQueryClient: () => ({ clear: () => undefined }),
+}));
 vi.mock('@/lib/queries', () => ({
   useMe: () => ({ data: undefined, isError: false }),
   useModulosEfetivos: () => ({ data: undefined, isError: false }),

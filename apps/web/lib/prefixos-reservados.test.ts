@@ -37,6 +37,6 @@ describe('prefixos reservados na raiz (ADR 0071)', () => {
     const { existsSync } = await import('node:fs');
     const { fileURLToPath } = await import('node:url');
     const app = (c: string) => fileURLToPath(new URL(`../app/${c}`, import.meta.url));
-    for (const c of ['(bko)/bko/page.tsx', 'config/layout.tsx', 'login/page.tsx', 'convite/page.tsx', '(bko)/auditoria/page.tsx', '(bko)/parametros', 'termos/page.tsx', 'privacidade/page.tsx']) expect(existsSync(app(c)), c).toBe(true);
+    for (const c of ['(bko)/bko/page.tsx', '(bko)/perfil/page.tsx', 'config/layout.tsx', 'login/page.tsx', 'convite/page.tsx', '(bko)/auditoria/page.tsx', '(bko)/parametros', 'termos/page.tsx', 'privacidade/page.tsx']) expect(existsSync(app(c)), c).toBe(true);
   });
 });

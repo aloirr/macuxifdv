@@ -57,8 +57,117 @@
 }
 
 @layer base {
+  /* T-0231: paridade 100% com os tokens do Macuxi ERP (`packages/ui/src/tokens.css`).
+     `@theme inline` do Tailwind v4 não emite variáveis `--color-*` no `:root`; expô-las aqui garante que CSS puro
+     (ex.: tela Integração) resolva `--color-surface` e `--mx-*` sem cair em texto escuro sobre fundo Azul noite. */
   :root {
     color-scheme: light;
+
+    --color-ground: #f8f6f1;
+    --color-surface: #ffffff;
+    --color-linha-alternada: #fbfaf8;
+    --color-ink: #16202a;
+    --color-ink-2: #4a5562;
+    --color-ink-3: #34404d;
+    --color-line: #dfe2e6;
+    --color-line-2: #eceef1;
+    --color-field: #7a8593;
+    --color-accent: #1e3350;
+    --color-accent-light: #f59a52;
+    --color-accent-ink: #1e3350;
+    --color-accent-soft: #dfe2e6;
+    --color-on-accent: #ffffff;
+    --color-grafico: #c2540a;
+    --color-grafico-escuro: #f59a52;
+    --color-faixa: #1e3350;
+    --color-faixa-texto: #c9ced5;
+    --color-success: #1d6b4f;
+    --color-success-soft: #e2f1ea;
+    --color-warning: #7a4f00;
+    --color-warning-soft: #fff1d6;
+    --color-danger: #a8261b;
+    --color-danger-soft: #fde8e6;
+    --color-neutral-soft: #eceef1;
+    --color-nav-active: #2b3743;
+    --color-nav-text: #c9ced5;
+    --color-nav-grupo: #f59a52;
+    --color-disabled: #8b96a3;
+    --color-texto-apoio: #5b6673;
+
+    --font-sans: system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif;
+    --font-mono: ui-monospace, 'Cascadia Mono', 'Roboto Mono', monospace;
+
+    --mx-cor-azul-noite: #1e3350;
+    --mx-cor-perola: #f8f6f1;
+    --mx-cor-branco: #ffffff;
+    --mx-cor-azul-claro: #9aa3b0;
+    --mx-cor-azul-medio: #5b7fa6;
+    --mx-cor-sol-laranja: #c2540a;
+    --mx-cor-sol-claro: #f59a52;
+    --mx-cor-grafite: #16202a;
+    --mx-cor-grafite-menu: #2b3743;
+    --mx-cor-texto-secundario: #4a5562;
+    --mx-cor-texto-apoio: #5b6673;
+    --mx-cor-nevoa: #eceef1;
+    --mx-cor-borda-cinza: #c9ced5;
+    --mx-cor-borda-campo: #7a8593;
+    --mx-cor-borda-tabela: #dfe2e6;
+    --mx-cor-verde-sucesso: #1d6b4f;
+    --mx-cor-grafico-outros: #8b96a3;
+    --mx-cor-ativo-fundo: #e2f1ea;
+    --mx-cor-erro-texto: #a8261b;
+    --mx-cor-erro-fundo: #fde8e6;
+    --mx-cor-aviso-texto: #7a4f00;
+    --mx-cor-aviso-fundo: #fff1d6;
+    --mx-cor-linha-alternada: #fbfaf8;
+    --mx-cor-ativo-texto: var(--mx-cor-verde-sucesso);
+    --mx-cor-inativo-fundo: var(--mx-cor-nevoa);
+    --mx-cor-linha-suave: var(--mx-cor-nevoa);
+    --mx-cor-grafico-serie-cinza: var(--mx-cor-texto-secundario);
+    --mx-cor-rotulo-destaque: var(--mx-cor-azul-noite);
+    --mx-cor-claro-na-faixa: var(--mx-cor-borda-cinza);
+    --mx-fonte-texto: system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif;
+    --mx-fonte-codigo: ui-monospace, 'Cascadia Mono', 'Roboto Mono', monospace;
+    --mx-fonte-numeros: tabular-nums;
+    --mx-tamanho-micro: 12px;
+    --mx-tamanho-pequeno: 13px;
+    --mx-tamanho-base: 15px;
+    --mx-tamanho-medio: 17px;
+    --mx-tamanho-grande: 20px;
+    --mx-tamanho-titulo: 24px;
+    --mx-tamanho-titulo-cartao: var(--mx-tamanho-pequeno);
+    --mx-tamanho-titulo-dialogo: var(--mx-tamanho-grande);
+    --mx-tamanho-h1: var(--mx-tamanho-grande);
+    --mx-tamanho-texto: var(--mx-tamanho-pequeno);
+    --mx-tamanho-rotulo-menu: var(--mx-tamanho-micro);
+    --mx-tamanho-titulo-grupo: var(--mx-tamanho-micro);
+    --mx-tamanho-selo: var(--mx-tamanho-micro);
+    --mx-tamanho-rotulo-dado: var(--mx-tamanho-micro);
+    --mx-peso-normal: 400;
+    --mx-peso-medio: 500;
+    --mx-peso-cabecalho-tabela: 700;
+    --mx-peso-rotulo-campo: 600;
+    --mx-peso-botao-principal: 600;
+    --mx-peso-numero-card: 600;
+    --mx-peso-aba-ativa: 600;
+    --mx-peso-rotulo-pequeno: 600;
+    --mx-peso-rotulo-dado: 600;
+    --mx-peso-titulo: 700;
+    --mx-grade-cartao-minimo: 280px;
+    --mx-medida-altura-campo: 34px;
+    --mx-medida-altura-linha-tabela: 36px;
+    --mx-medida-canto-cartao: 8px;
+    --mx-medida-canto-controle: 6px;
+    --mx-letras-caixa-alta: 0.04em;
+    --mx-janela-media: 640px;
+    --mx-janela-grande: 960px;
+    --mx-cor-veu: rgba(22, 32, 42, 0.45);
+    --mx-cor-menu-hover: rgba(43, 55, 67, 0.45);
+    --mx-menu-hover-decoracao: underline;
+    --mx-sombra-janela: 0 12px 40px rgba(22, 32, 42, 0.35);
+    --mx-sombra-flutuante: 0 6px 16px rgba(22, 32, 42, 0.18);
+    --mx-sombra-rodape: 0 -4px 12px rgba(22, 32, 42, 0.06);
+    --mx-cor-sinal-rolagem: rgba(22, 32, 42, 0.22);
   }
 
   html,

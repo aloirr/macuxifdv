@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, type ReactNode } from 'react';
 import { Drawer } from '@macuxi/ui/web';
 import { FOCO, MarcaDoCabecalho } from './cabecalho-bko';
+import { SeletorEmpresaLateral } from './seletor-empresa-lateral';
 import {
   ALTURA_SIMBOLO_NEGATIVO,
   LARGURA_SIMBOLO_NEGATIVO,
@@ -83,6 +84,7 @@ export function GavetaMenuMovel({
   idGaveta,
   aoFechar,
   empresa,
+  codigoEmpresa,
   inicio,
   logoCliente,
   children,
@@ -90,6 +92,7 @@ export function GavetaMenuMovel({
   aberta: boolean;
   idGaveta: string;
   aoFechar: () => void;
+  codigoEmpresa?: string | null;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -129,9 +132,9 @@ export function GavetaMenuMovel({
         }}
       >
         {empresa && (
-          <p className="border-b border-nav-active px-4 py-3 text-[15px] font-semibold text-nav-text">
-            {empresa}
-          </p>
+          <div className="px-3 pt-3">
+            <SeletorEmpresaLateral empresa={empresa} codigo={codigoEmpresa} />
+          </div>
         )}
         {children}
       </Drawer>

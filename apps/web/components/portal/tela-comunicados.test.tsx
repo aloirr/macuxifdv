@@ -123,20 +123,21 @@ describe('tela', () => {
     sessaoSim.tipo = 'super_admin';
   });
 
-  it('título, "Publicar comunicado" e a tabela com tipo, título, texto, destino, "Editar" e "Retirar"', () => {
+  it('título, "Publicar comunicado" e a tabela com tipo, título, texto, destino e botão único "Ações" (T-0233)', () => {
     const html = renderizar([comunicado(37), comunicado(38, { tipo: 'aviso', texto: '', titulo: 'Manutenção programada' })]);
     const t = texto(html);
     expect(t).toContain('Comunicados Publicar comunicado');
     expect(html).toContain('data-testid="comunicados.lista"');
     expect(t).toContain('Publicado Tipo Comunicado Destino');
-    expect(t).toContain('30/11 14:05 Nova versão Macuxi ERP 0.3.37 no ar Cabeçalho com data e trilha. Todas · 3 empresas Editar Retirar');
+    expect(t).toContain('30/11 14:05 Nova versão Macuxi ERP 0.3.37 no ar Cabeçalho com data e trilha. Todas · 3 empresas Ações');
     expect(t).toContain('Aviso Manutenção programada Todas · 3 empresas');
+    expect(html).toContain(`data-testid="comunicados.acoes-${comunicado(37).id}"`);
   });
 
-  it('abaixo de 640 px, um cartão por comunicado (título, tipo, hora · destino, ações); o link não aparece na lista', () => {
+  it('abaixo de 640 px, um cartão por comunicado (título, tipo, hora · destino, Ações); o link não aparece na lista', () => {
     const html = renderizar([comunicado(37, { link: 'https://macuxi.com.br/novidades' })]);
     const cartoes = html.slice(html.indexOf('data-testid="comunicados.cartoes"'), html.indexOf('data-testid="comunicados.lista"'));
-    expect(texto(`<${cartoes}`)).toContain('Macuxi ERP 0.3.37 no ar Nova versão Cabeçalho com data e trilha. 30/11 14:05 · Todas · 3 empresas Editar Retirar');
+    expect(texto(`<${cartoes}`)).toContain('Macuxi ERP 0.3.37 no ar Nova versão Cabeçalho com data e trilha. 30/11 14:05 · Todas · 3 empresas Ações');
     expect(html).not.toContain('macuxi.com.br/novidades');
   });
 

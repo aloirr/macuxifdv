@@ -34,5 +34,9 @@ it('desenha os grupos, a trilha, o destino e as ações recebidos da fonte', () 
     expect(html).toContain('data-testid="rodape-legal"');
     expect(html).toContain('data-testid="rodape-legal-baixar-app"');
     expect(html).toContain('Baixar app oficial');
+    expect(html).toContain('data-testid="trilha-bko"');
+    if (!equipe) expect(html).toContain('data-testid="menu-bko.empresa"');
+    expect(html.indexOf('data-testid="trilha-bko"')).toBeGreaterThan(html.indexOf('<main'));
+    expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('</main>'));
   }
 });

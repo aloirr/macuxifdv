@@ -26,14 +26,15 @@ describe('MenuUsuario', () => {
     expect(html).not.toContain('Distribuidora Uma');
   });
 
-  it('BKO no cabeçalho (T-0216, `mostraEmpresa`): 3 linhas, nome, empresa e perfil, sem e-mail nem cargo; a empresa no rótulo', () => {
-    const html = renderToStaticMarkup(<MenuUsuario identidade={bko} onSair={nada} mostraEmpresa />);
-    expect(html).toContain('aria-label="Menu do usuário: Ana Souza, Distribuidora Uma, Admin"');
+  it('BKO no cabeçalho (T-0229, `soPerfil`): 2 linhas, nome e papel, sem empresa nem cargo; com foto quando fornecida', () => {
+    const html = renderToStaticMarkup(<MenuUsuario identidade={bko} onSair={nada} soPerfil fotoUrl="blob:foto-ana" />);
+    expect(html).toContain('aria-label="Menu do usuário: Ana Souza, Admin"');
     expect(html).toMatch(/data-testid="menu-usuario.titulo"[^>]*>Ana Souza</);
-    expect(html).toMatch(/data-testid="menu-usuario.empresa"[^>]*>Distribuidora Uma</);
+    expect(html).not.toContain('menu-usuario.empresa');
+    expect(html).not.toContain('Distribuidora Uma');
     expect(html).toMatch(/data-testid="menu-usuario.detalhe"[^>]*>Admin</);
     expect(html).not.toContain('Administrativo');
-    expect(html).not.toContain('ana@uma.com.br');
+    expect(html).toContain('src="blob:foto-ana"');
   });
 
   it('portal, time Macuxi: o nome e, embaixo, "Time Macuxi" (ADR 0075); sem o nome (API anterior), só "Time Macuxi"', () => {
@@ -48,16 +49,17 @@ describe('MenuUsuario', () => {
 });
 
 describe('gavetas', () => {
-  it('Dados cadastrais: nome, e-mail, perfil, cargo e empresa, só leitura', () => {
+  it('Ver perfil (gaveta legada do portal): nome, e-mail, perfil, cargo e empresa, só leitura', () => {
     const html = renderToStaticMarkup(<GavetaDadosCadastrais aberta identidade={bko} onFechar={nada} />);
-    expect(html).toContain('Dados cadastrais');
+    expect(html).toContain('Ver perfil');
     for (const v of ['Ana Souza', 'ana@uma.com.br', 'Admin', 'Administrativo', 'Distribuidora Uma']) expect(html).toContain(v);
     expect(html).not.toContain('<input');
   });
 
-  it('Trocar a senha (BKO e portal): senha atual, nova e repetição, a lista de regras, Cancelar e Salvar senha; sem e-mail nem código', () => {
+  it('Alterar senha (BKO e portal): senha atual, nova e repetição, a lista de regras, Cancelar e Salvar senha; sem e-mail nem código', () => {
     const html = renderToStaticMarkup(<GavetaTrocarSenha aberta troca={{ enviar: async () => true }} onFechar={nada} onTrocada={nada} />);
     for (const t of ['trocar-senha.atual', 'trocar-senha.nova', 'trocar-senha.repita', 'trocar-senha.regras', 'trocar-senha.cancelar', 'trocar-senha.salvar']) expect(html).toContain(`data-testid="${t}"`);
+    expect(html).toContain('Alterar senha');
     expect(html).toContain('Senha atual');
     expect(html).toContain('Salvar senha');
     expect(html).not.toContain('trocar-senha.email');

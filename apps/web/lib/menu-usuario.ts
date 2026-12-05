@@ -8,8 +8,8 @@ import { rotuloDoPerfil } from '@macuxi/ui/web';
 
 export const TEXTOS_MENU_USUARIO = Object.freeze({
   rotulo: 'Menu do usuário',
-  dadosCadastrais: 'Dados cadastrais',
-  trocarSenha: 'Trocar a senha',
+  dadosCadastrais: 'Ver perfil',
+  trocarSenha: 'Alterar senha',
   sair: 'Sair',
   nome: 'Nome',
   email: 'E-mail',
@@ -76,19 +76,28 @@ export function identidadeDoPortal(s: {
   };
 }
 
-/** `comEmpresa` (BKO, T-0216): o botão mostra também a empresa, que saiu do menu lateral para o cabeçalho. */
+/**
+ * Opções de exibição do botão do usuário:
+ * - `soPerfil` (T-0229, BKO igual ao ERP): Avatar + Nome + Papel (sem empresa e sem cargo repetido; a empresa fica acima do menu lateral).
+ * - `comEmpresa` (legado): inclui a empresa no botão.
+ */
 export interface OpcoesDoBotao {
   comEmpresa?: boolean;
+  soPerfil?: boolean;
 }
 
 /**
- * O que o botão do menu mostra: o nome (sem ele, o perfil) e, embaixo, o perfil e o cargo — o cargo igual ao perfil
- * ("Supervisor · Supervisor") aparece uma vez. No portal a empresa não entra no botão (o título da página da empresa já a mostra;
- * uma informação, um lugar). No BKO (`comEmpresa`, cabeçalho da T-0216, igual ao ERP) são 3 linhas: o nome, a empresa e o perfil
- * (a função), sem o cargo; o cargo e o e-mail ficam nos "Dados cadastrais".
+ * O que o botão do menu mostra:
+ * - BKO (`soPerfil`, T-0229, igual ao ERP): 2 linhas — nome e perfil/papel (sem empresa e sem cargo).
+ * - Legado (`comEmpresa`): nome, empresa e perfil.
+ * - Padrão (portal): nome e perfil · cargo (sem repetir quando iguais).
  */
 export function identificacaoDoBotao(id: IdentidadeDoUsuario, opcoes: OpcoesDoBotao = {}): { titulo: string; detalhe: string | null; empresa?: string } {
   const titulo = id.nome ?? id.perfil;
+  if (opcoes.soPerfil) {
+    const funcao = id.nome && id.perfil && id.perfil !== titulo ? id.perfil : null;
+    return { titulo, detalhe: funcao };
+  }
   if (opcoes.comEmpresa) {
     const funcao = id.nome && id.perfil && id.perfil !== titulo ? id.perfil : null;
     return { titulo, detalhe: funcao, ...(id.empresa ? { empresa: id.empresa } : {}) };

@@ -13,7 +13,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FraseCargaSchema, FrasesCargaListaSchema, ordenarFrasesDoPortal, type FraseCarga } from '@macuxi/platform-sdk';
-import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, Dialog, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { chamarPortal, ErroPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
@@ -117,13 +117,13 @@ function ListaFrases({
       ) : (
         <Panel>
           <TableScroll minWidth={720}>
-            <table data-testid="frases.lista" className="w-full border-collapse text-[15px]">
+            <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px]">
               <thead>
                 <tr>
-                  <th className={cx(th, 'w-12')}>Nº</th>
+                  <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Nº</th>
                   <th className={th}>Frase</th>
-                  <th className={cx(th, 'w-28')}>Situação</th>
-                  <th className={cx(th, 'w-40')}>
+                  <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Situação</th>
+                  <th className={cx(th, 'w-[1%] whitespace-nowrap text-right')}>
                     <span className="sr-only">Ações</span>
                   </th>
                 </tr>
@@ -133,33 +133,32 @@ function ListaFrases({
                   const s = situacaoDaFrase(f.ativa);
                   return (
                     <tr key={f.id} data-testid={`frases.linha-${f.numero}`}>
-                      <td className={cx(td, 'tabular-nums text-ink-2')}>{f.numero}</td>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{f.numero}</td>
                       <td className={td}>{f.texto}</td>
-                      <td className={td}>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
                         <Badge tone={s.tom}>{s.rotulo}</Badge>
                       </td>
-                      <td className={cx(td, 'whitespace-nowrap text-right')}>
-                        <span className="inline-flex gap-3">
-                          <Button
-                            variant="link"
-                            data-testid={`frases.editar-${f.numero}`}
-                            aria-label={`${T.editar} a frase ${f.numero}`}
-                            className="font-semibold"
-                            onClick={() => setDialogo({ frase: f })}
-                          >
-                            {T.editar}
-                          </Button>
-                          <Button
-                            variant="link"
-                            data-testid={`frases.situacao-${f.numero}`}
-                            aria-label={`${acaoDaSituacao(f.ativa)} a frase ${f.numero}`}
-                            className="font-semibold"
-                            disabled={mudando === f.id}
-                            onClick={() => void alternar(f)}
-                          >
-                            {acaoDaSituacao(f.ativa)}
-                          </Button>
-                        </span>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap text-right')}>
+                        <MenuAcoes
+                          variante="acoes"
+                          rotulo={`Ações da frase ${f.numero}`}
+                          testId={`frases.acoes-${f.numero}`}
+                          acoes={[
+                            {
+                              id: 'editar',
+                              rotulo: T.editar,
+                              testId: `frases.editar-${f.numero}`,
+                              aoEscolher: () => setDialogo({ frase: f }),
+                            },
+                            {
+                              id: 'situacao',
+                              rotulo: acaoDaSituacao(f.ativa),
+                              testId: `frases.situacao-${f.numero}`,
+                              desligada: mudando === f.id,
+                              aoEscolher: () => void alternar(f),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

@@ -57,42 +57,6 @@ export function MarcaDoCabecalho({
   );
 }
 
-/** Trilha da tela: níveis anteriores com link (alvo de 44 px de altura), o último em branco e negrito, sem link. */
-function Trilha({ niveis }: { niveis: readonly NivelDaTrilha[] }) {
-  return (
-    <nav aria-label="Trilha da tela" data-testid="cabecalho-bko.trilha" className="min-w-0">
-      <ol className="flex min-w-0 items-center text-[13px] leading-5 whitespace-nowrap text-faixa-texto">
-        {niveis.map((n, i) => {
-          const ultimo = i === niveis.length - 1;
-          return (
-            <li key={`${i}-${n.rotulo}`} className={cx('items-center', ultimo ? 'flex min-w-0' : 'hidden shrink-0 sm:flex')}>
-              {i > 0 && (
-                <span aria-hidden className="hidden px-1 sm:inline">
-                  ›
-                </span>
-              )}
-              {ultimo ? (
-                <span aria-current="page" className="truncate font-semibold text-white">
-                  {n.rotulo}
-                </span>
-              ) : n.href ? (
-                <Link
-                  href={n.href}
-                  className={cx("relative rounded-sm text-faixa-texto no-underline before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:text-white hover:underline", FOCO)}
-                >
-                  {n.rotulo}
-                </Link>
-              ) : (
-                <span>{n.rotulo}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
 export function CabecalhoBko({
   empresa,
   logoCliente = null,
@@ -100,7 +64,6 @@ export function CabecalhoBko({
   acaoMenu,
   marcaEstreita,
   fuso,
-  trilha,
   menuUsuario,
   sino,
 }: {
@@ -111,7 +74,8 @@ export function CabecalhoBko({
   logoCliente?: string | null;
   /** Fuso do tenant (IANA); vazio ou inválido = America/Manaus. */
   fuso?: string | null;
-  trilha: readonly NivelDaTrilha[];
+  /** @deprecated T-0230: a trilha saiu da barra superior e agora fica em `TrilhaBko` no topo do `<main>`. */
+  trilha?: readonly NivelDaTrilha[];
   menuUsuario: ReactNode;
   sino?: ReactNode;
 }) {
@@ -126,7 +90,7 @@ export function CabecalhoBko({
           <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
         </Link>
       ) : <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />}
-      <div className="ml-1 flex min-w-0 flex-1 flex-col sm:ml-3.5">
+      <div className="ml-1 flex min-w-0 flex-1 items-center sm:ml-3.5">
         <p data-testid="cabecalho-bko.data" className="flex min-h-4 min-w-0 text-[13px] leading-4 font-semibold whitespace-pre sm:min-h-5 sm:text-[15px] sm:leading-5">
           {data && (
             <>
@@ -136,7 +100,6 @@ export function CabecalhoBko({
             </>
           )}
         </p>
-        {trilha.length > 0 && <Trilha niveis={trilha} />}
       </div>
       {/* sino (T-0217): sem sessão fica vazio e não ocupa largura */}
       <div data-testid="cabecalho-bko.sino" className="shrink-0 empty:hidden">

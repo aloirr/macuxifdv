@@ -25,6 +25,7 @@ import {
   ErrorBlock,
   formatDataHoraCurta,
   LoadingBlock,
+  MenuAcoes,
   Notice,
   PageHeader,
   Panel,
@@ -144,14 +145,14 @@ function ListaComunicados({ dialogo, setDialogo }: { dialogo: Dialogo | null; se
           </ul>
           <div className="hidden sm:block">
             <TableScroll minWidth={820}>
-              <table data-testid="comunicados.lista" className="w-full border-collapse text-[15px]">
+              <table data-testid="comunicados.lista" className="w-full table-auto border-collapse text-[13px]">
                 <thead>
                   <tr>
-                    <th className={cx(th, 'w-28')}>Publicado</th>
-                    <th className={cx(th, 'w-32')}>{T.tipo}</th>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Publicado</th>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>{T.tipo}</th>
                     <th className={th}>Comunicado</th>
-                    <th className={cx(th, 'w-48')}>Destino</th>
-                    <th className={cx(th, 'w-40')}>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Destino</th>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap text-right')}>
                       <span className="sr-only">Ações</span>
                     </th>
                   </tr>
@@ -159,16 +160,16 @@ function ListaComunicados({ dialogo, setDialogo }: { dialogo: Dialogo | null; se
                 <tbody>
                   {lista.map((c) => (
                     <tr key={c.id} data-testid={`comunicados.linha-${c.id}`}>
-                      <td className={cx(td, 'whitespace-nowrap tabular-nums text-ink-2')}>{formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)}</td>
-                      <td className={td}>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)}</td>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
                         <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
                       </td>
                       <td className={td}>
                         <span className="block font-semibold">{c.titulo}</span>
                         {c.texto !== '' && <span className="block text-[13px] text-ink-2">{c.texto}</span>}
                       </td>
-                      <td className={td}>{destinoDoComunicado(c, nomes)}</td>
-                      <td className={cx(td, 'whitespace-nowrap text-right')}>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap')}>{destinoDoComunicado(c, nomes)}</td>
+                      <td className={cx(td, 'w-[1%] whitespace-nowrap text-right')}>
                         <AcoesDoComunicado c={c} setDialogo={setDialogo} />
                       </td>
                     </tr>
@@ -186,18 +187,29 @@ function ListaComunicados({ dialogo, setDialogo }: { dialogo: Dialogo | null; se
   );
 }
 
-/** "Editar" e "Retirar" da linha (e do cartão), com alvo de 44 px. */
+/** T-0233: botão único `Ações ▾` na linha e no cartão, agrupando Editar e Retirar. */
 function AcoesDoComunicado({ c, setDialogo }: { c: ComunicadoPortal; setDialogo: (d: Dialogo) => void }) {
-  const acao = 'min-h-11 min-w-11';
   return (
-    <span className="inline-flex gap-3">
-      <Button variant="link" data-testid="comunicados.editar" aria-label={`${T.editar} "${c.titulo}"`} className={acao} onClick={() => setDialogo({ tipo: 'editar', c })}>
-        {T.editar}
-      </Button>
-      <Button variant="link" data-testid="comunicados.retirar" aria-label={`${T.retirar} "${c.titulo}"`} className={acao} onClick={() => setDialogo({ tipo: 'retirar', c })}>
-        {T.retirar}
-      </Button>
-    </span>
+    <MenuAcoes
+      variante="acoes"
+      rotulo={`Ações de "${c.titulo}"`}
+      testId={`comunicados.acoes-${c.id}`}
+      acoes={[
+        {
+          id: 'editar',
+          rotulo: T.editar,
+          testId: 'comunicados.editar',
+          aoEscolher: () => setDialogo({ tipo: 'editar', c }),
+        },
+        {
+          id: 'retirar',
+          rotulo: T.retirar,
+          perigo: true,
+          testId: 'comunicados.retirar',
+          aoEscolher: () => setDialogo({ tipo: 'retirar', c }),
+        },
+      ]}
+    />
   );
 }
 

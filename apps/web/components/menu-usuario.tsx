@@ -58,9 +58,15 @@ export interface TrocaDeSenhaNoMenu {
 export interface PropsMenuUsuario {
   identidade: IdentidadeDoUsuario;
   onSair: () => void;
-  /** Sem a prop, o menu não tem "Trocar a senha" (ex.: BKO da demonstração, sem a rota). */
+  /** Sem a prop, o menu não tem "Alterar senha" (ex.: BKO da demonstração, sem a rota). */
   trocarSenha?: TrocaDeSenhaNoMenu;
-  /** BKO (T-0216): a empresa no botão, entre o nome e o perfil (ela saiu do menu lateral). */
+  /** BKO (T-0229): abre a tela dedicada "Meu perfil" (`/perfil`) ao clicar em "Ver perfil". */
+  onAbrirPerfil?: () => void;
+  /** Foto de perfil carregada (object URL ou data URL). Sem foto, exibe as iniciais. */
+  fotoUrl?: string | null;
+  /** BKO (T-0229, igual ao ERP): Avatar + Nome + Papel no botão (sem empresa nem cargo). */
+  soPerfil?: boolean;
+  /** Legado: mostra a empresa no botão. */
   mostraEmpresa?: boolean;
   className?: string;
 }
@@ -69,7 +75,7 @@ type Acao = { id: 'dados' | 'trocar-senha' | 'sair'; rotulo: string };
 const ALTURA_ITEM = 44;
 type Gaveta = 'dados' | 'trocar-senha' | null;
 
-export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = false, className }: PropsMenuUsuario) {
+export function MenuUsuario({ identidade, onSair, trocarSenha, onAbrirPerfil, fotoUrl = null, soPerfil = false, mostraEmpresa = false, className }: PropsMenuUsuario) {
   const [aberto, setAberto] = useState(false);
   const [gaveta, setGaveta] = useState<Gaveta>(null);
   const [estilo, setEstilo] = useState<CSSProperties>({});
@@ -77,10 +83,11 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = f
   const lista = useRef<HTMLDivElement>(null);
   const id = useId();
   const avisar = useToast();
-  const opcoes = { comEmpresa: mostraEmpresa };
+  const opcoes = { comEmpresa: mostraEmpresa, soPerfil };
   const { titulo, detalhe, empresa } = identificacaoDoBotao(identidade, opcoes);
+  const mostraVerPerfil = Boolean(onAbrirPerfil) || temDadosAlemDoBotao(identidade, opcoes);
   const acoes: Acao[] = [
-    ...(temDadosAlemDoBotao(identidade, opcoes) ? [{ id: 'dados' as const, rotulo: T.dadosCadastrais }] : []),
+    ...(mostraVerPerfil ? [{ id: 'dados' as const, rotulo: T.dadosCadastrais }] : []),
     ...(trocarSenha ? [{ id: 'trocar-senha' as const, rotulo: T.trocarSenha }] : []),
     { id: 'sair', rotulo: T.sair },
   ];
@@ -130,8 +137,9 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = f
   };
 
   const escolher = (a: Acao) => {
-    fechar(a.id === 'sair' ? false : true);
+    fechar(a.id === 'sair' || (a.id === 'dados' && Boolean(onAbrirPerfil)) ? false : true);
     if (a.id === 'sair') onSair();
+    else if (a.id === 'dados' && onAbrirPerfil) onAbrirPerfil();
     else setGaveta(a.id);
   };
 
@@ -166,10 +174,10 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = f
           aberto && 'bg-white/10',
         )}
       >
-        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[13px] font-bold text-ink">
-          {iniciais(titulo)}
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[13px] font-bold text-ink">
+          {fotoUrl ? <img src={fotoUrl} alt="" className="h-full w-full object-cover" /> : iniciais(titulo)}
         </span>
-        {/* abaixo de 640 px só o círculo com as iniciais (o nome, a empresa, o perfil e o cargo vão no rótulo do botão e nos Dados cadastrais) */}
+        {/* abaixo de 640 px só o círculo com foto ou iniciais (nome e papel vão no rótulo do botão e em Ver perfil) */}
         <span className="hidden min-w-0 flex-col sm:flex">
           <span data-testid="menu-usuario.titulo" className="truncate text-[15px] leading-5 font-semibold">
             {titulo}
@@ -208,8 +216,11 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = f
               data-testid={`menu-usuario.${a.id}`}
               onClick={() => escolher(a)}
               className={cx(
-                'flex h-11 items-center px-4 text-left text-[15px] font-medium whitespace-nowrap text-ink hover:bg-ground focus-visible:bg-accent-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-                a.id === 'sair' && acoes.length > 1 && 'mt-1 border-t border-line-2',
+                'flex h-11 items-center px-4 text-left text-[15px] font-medium whitespace-nowrap focus-visible:bg-accent-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                a.id === 'sair'
+                  ? 'text-danger hover:bg-danger-soft'
+                  : 'text-ink hover:bg-ground',
+                a.id === 'sair' && acoes.length > 1 && 'mt-1 border-t border-line',
               )}
             >
               {a.rotulo}
@@ -217,7 +228,7 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, mostraEmpresa = f
           ))}
         </div>
       )}
-      <GavetaDadosCadastrais aberta={gaveta === 'dados'} identidade={identidade} onFechar={fecharGaveta} />
+      {!onAbrirPerfil && <GavetaDadosCadastrais aberta={gaveta === 'dados'} identidade={identidade} onFechar={fecharGaveta} />}
       {trocarSenha && (
         <GavetaTrocarSenha
           aberta={gaveta === 'trocar-senha'}

@@ -108,26 +108,26 @@ describe('tela', () => {
     sessaoSim.tipo = 'super_admin';
   });
 
-  it('título, "Incluir frase" e a tabela Nº · Frase · Situação com "Editar" e "Desativar"/"Ativar"; sem excluir e sem "Para"', () => {
+  it('título, "Incluir frase" e a tabela Nº · Frase · Situação com botão único "Ações" por linha (T-0233); sem excluir e sem "Para"', () => {
     const html = renderizar([frase(2, false), frase(1)]);
     const t = texto(html);
     expect(t).toContain('Frases da carga');
     expect(html).toContain('data-testid="frases.incluir"');
     expect(t).toMatch(/Nº Frase Situação/);
     expect(html.indexOf('frases.linha-1')).toBeLessThan(html.indexOf('frases.linha-2'));
-    expect(t).toContain('1 Frase 1. Ativa Editar Desativar');
-    expect(t).toContain('2 Frase 2. Inativa Editar Ativar');
+    expect(t).toContain('1 Frase 1. Ativa Ações');
+    expect(t).toContain('2 Frase 2. Inativa Ações');
+    expect(html).toContain('data-testid="frases.acoes-1"');
+    expect(html).toContain('data-testid="frases.acoes-2"');
     expect(t).not.toMatch(/Excluir|Para\b/);
   });
 
-  it('links Editar, Desativar e Ativar na cor de link do kit (sem grafite por cima; MC-0087)', () => {
+  it('T-0233: cada linha usa botão único MenuAcoes ("Ações ▾"), sem links soltos Editar/Desativar', () => {
     const html = renderizar([frase(2, false), frase(1)]);
-    const links = [...html.matchAll(/<button[^>]*>(Editar|Desativar|Ativar)<\/button>/g)].map((m) => m[0]);
-    expect(links).toHaveLength(4);
-    for (const l of links) {
-      expect(l).toContain('text-accent-ink');
-      expect(l).not.toMatch(/\btext-ink\b/);
-    }
+    const gatilhos = [...html.matchAll(/data-testid="frases\.acoes-\d+"/g)];
+    expect(gatilhos).toHaveLength(2);
+    expect(html).not.toMatch(/>Editar<\/button>/);
+    expect(html).not.toMatch(/>Desativar<\/button>/);
   });
 
   it('admin do cliente: "Esta área é só do time Macuxi.", sem a lista', () => {
