@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
 import { CopiarMetasRespostaSchema, EquipeListaRespostaSchema, MetaEquipeRespostaSchema, PainelMetasBkoSchema, type LinhaMetaBko } from '../../../contracts';
 import { BASE_APURACAO_ROTULO, INDICADORES_META, ROTULO_INDICADOR_META } from '../../../contracts';
 import { avisoDaCopia, avisoDoLote, mesAnterior, CABECALHO_METAS, celulasDaLinha, corpoDaMeta, csvDeMetas, filtrarPorIndicador, ROTULO_TIPO, textoDeEdicao, totalEditavel, UNIDADE_DO_CAMPO } from '../../lib/metas';
@@ -117,31 +117,9 @@ function MetasConteudo() {
   const alvoVenda = modal?.tipo === 'linha' ? modal.linha.indicador === 'venda_cents' : indEquipe === 'venda_cents';
   const campoRotulo = modal?.tipo === 'linha' ? modal.linha.indicador : indEquipe;
   return (
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="metas.tela">
-      <PageHeader
-        title="Metas e RV"
-        subtitle="Meta × realizado por pessoa e indicador, com a mesma apuração do aplicativo. Defina a meta de cada pessoa ou de uma equipe inteira."
-        actions={
-          <>
-            <Button onClick={() => void painel.refetch()} disabled={painel.isFetching} aria-label="Atualizar as metas" data-testid="metas.atualizar">
-              Atualizar
-            </Button>
-            <Button onClick={() => d && downloadBlob(new Blob([csvDeMetas(linhas)], { type: 'text/csv;charset=utf-8' }), `metas_${mes}.csv`)} disabled={linhas.length === 0} data-testid="metas.exportar-csv">
-              Exportar CSV
-            </Button>
-            {pode && (
-              <Button onClick={() => copiar.mutate()} disabled={!d || totalEditavel(d.linhas) === 0 || copiar.isPending} data-testid="metas.copiar-anterior">
-                {copiar.isPending ? 'Copiando…' : 'Copiar do mês anterior'}
-              </Button>
-            )}
-            {pode && (
-              <Button variant="primary" onClick={abrirEquipe} disabled={!d || totalEditavel(d.linhas) === 0} data-testid="metas.meta-equipe">
-                Meta da equipe
-              </Button>
-            )}
-          </>
-        }
-      />
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="metas.tela">
+      <PageHeader title="Metas e RV" />
       <FilterBar>
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
           Mês
@@ -172,7 +150,7 @@ function MetasConteudo() {
       {d && (
         <Panel
           title={`${linhas.length} linha${linhas.length === 1 ? '' : 's'} · ${BASE_APURACAO_ROTULO[d.base_apuracao]}`}
-          aside={<Badge tone={d.situacao === 'fechado' ? 'success' : 'warning'}>{d.situacao === 'fechado' ? 'Mês fechado' : `Parcial${d.fechamento_em ? ` até ${d.fechamento_em.split('-').reverse().join('/')}` : ''}`}</Badge>}
+          aside={<Badge tone={d.situacao === 'fechado' ? 'neutral' : 'warning'}>{d.situacao === 'fechado' ? 'Mês fechado' : `Parcial${d.fechamento_em ? ` até ${d.fechamento_em.split('-').reverse().join('/')}` : ''}`}</Badge>}
         >
           <TableScroll minWidth={960}>
             <table className="w-full border-collapse text-[13px]">
@@ -233,11 +211,11 @@ function MetasConteudo() {
         onClose={fechar}
         footer={
           <>
-            <Button onClick={fechar} data-testid="metas.cancelar">
-              Cancelar
-            </Button>
             <Button variant="primary" disabled={salvar.isPending} onClick={() => salvar.mutate()} data-testid="metas.salvar">
               {salvar.isPending ? 'Salvando…' : 'Salvar'}
+            </Button>
+            <Button onClick={fechar} data-testid="metas.cancelar">
+              Cancelar
             </Button>
           </>
         }
@@ -284,6 +262,29 @@ function MetasConteudo() {
         </div>
       </Dialog>
     </div>
+    <RodapeFixo testId="metas.rodape" rotulo="Ações de metas">
+      {pode && (
+        <Button variant="primary" disabled={(equipes.data ?? []).length === 0} onClick={abrirEquipe} data-testid="metas.lote">
+          Meta da equipe
+        </Button>
+      )}
+      {pode && (
+        <Button onClick={() => copiar.mutate()} disabled={copiar.isPending || totalEditavel(d?.linhas ?? []) === 0} data-testid="metas.copiar">
+          Copiar do mês anterior
+        </Button>
+      )}
+      <Button
+        onClick={() => d && downloadBlob(new Blob([csvDeMetas(linhas)], { type: 'text/csv;charset=utf-8' }), `metas_${mes}.csv`)}
+        disabled={linhas.length === 0}
+        data-testid="metas.exportar-csv"
+      >
+        Exportar CSV
+      </Button>
+      <Button onClick={() => void painel.refetch()} data-testid="metas.atualizar">
+        Atualizar
+      </Button>
+    </RodapeFixo>
+    </>
   );
 }
 

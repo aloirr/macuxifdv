@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, ErrorBlock, LoadingBlock, Notice } from '@macuxi/ui/web';
+import { Button, ErrorBlock, LoadingBlock, MenuAcoes, Notice } from '@macuxi/ui/web';
 import type { AusenciaUsuario } from '../../../contracts';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 import { dataCivilBr } from '../../lib/rastreamento';
@@ -61,7 +61,7 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
           <span data-testid={`${P}.aviso`}>{aviso.texto}</span>
         </Notice>
       )}
-      <div className="flex flex-wrap items-end gap-4 text-[15px]">
+      <div className="flex flex-wrap items-end gap-4 text-[13px]">
         <label className="flex flex-col gap-1 font-semibold text-ink">
           Usuário
           <select value={usuario} onChange={(e) => setUsuario(e.target.value)} className={`${CLASSE_CAMPO_BKO} min-w-[220px]`} data-testid={`${P}.usuario`}>
@@ -87,7 +87,7 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
       </div>
       {q.isPending && <LoadingBlock label="Carregando as ausências…" />}
       {q.data && q.data.length > 0 && (
-        <table className="w-full border-collapse text-left text-[15px]" data-testid={`${P}.lista`}>
+        <table className="w-full border-collapse text-left text-[13px]" data-testid={`${P}.lista`}>
           <caption className="sr-only">Ausências cadastradas</caption>
           <thead>
             <tr className="text-[12px] font-semibold text-ink-2">
@@ -103,10 +103,22 @@ export function AusenciasPanel({ cliente }: { cliente?: ApiRastreamento }) {
                 <td className="py-2">{nomes.get(a.usuario_id) ?? 'Usuário'}</td>
                 <td>{dataCivilBr(a.de)}</td>
                 <td>{dataCivilBr(a.ate)}</td>
-                <td className="text-right">
-                  <Button size="sm" onClick={() => cancelar.mutate(a.id)} disabled={cancelar.isPending} data-testid={`${P}.cancelar.${a.id}`}>
-                    Cancelar
-                  </Button>
+                <td className="w-[1%] text-right whitespace-nowrap">
+                  <MenuAcoes
+                    variante="acoes"
+                    rotulo={`Ações da ausência de ${nomes.get(a.usuario_id) ?? 'usuário'}`}
+                    testId={`${P}.acoes.${a.id}`}
+                    acoes={[
+                      {
+                        id: 'cancelar',
+                        rotulo: 'Excluir',
+                        perigo: true,
+                        desligada: cancelar.isPending,
+                        aoEscolher: () => cancelar.mutate(a.id),
+                        testId: `${P}.cancelar.${a.id}`,
+                      },
+                    ]}
+                  />
                 </td>
               </tr>
             ))}

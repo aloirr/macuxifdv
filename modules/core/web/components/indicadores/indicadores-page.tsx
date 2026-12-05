@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, Notice, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll, type NoticeTone } from '@macuxi/ui/web';
+import { Button, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll, type NoticeTone } from '@macuxi/ui/web';
 import { BASE_APURACAO_ROTULO, IndicadoresListaSchema, ROTULO_INDICADOR_META } from '../../../contracts';
 import { CABECALHO, celulasDoUsuario, centavosDoTexto, csvDeIndicadores } from '../../lib/indicadores';
 import { useHojeDoTenant, useSellersDeCampo } from '../../lib/queries';
@@ -57,21 +57,9 @@ function IndicadoresConteudo() {
 
   const d = lista.data;
   return (
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="indicadores.tela">
-      <PageHeader
-        title="Indicadores"
-        subtitle="Visitados, cobertura de rota, positivação e meta × realizado por pessoa."
-        actions={
-          <>
-          <Button onClick={() => void lista.refetch()} disabled={lista.isFetching} aria-label="Atualizar os indicadores" data-testid="indicadores.atualizar">
-            Atualizar
-          </Button>
-          <Button onClick={() => d && downloadBlob(new Blob([csvDeIndicadores(d)], { type: 'text/csv;charset=utf-8' }), `indicadores_${periodo}.csv`)} disabled={!d || d.itens.length === 0} data-testid="indicadores.exportar-csv">
-            Exportar CSV
-          </Button>
-          </>
-        }
-      />
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="indicadores.tela">
+      <PageHeader title="Indicadores" />
       <FilterBar>
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
           Mês
@@ -142,13 +130,22 @@ function IndicadoresConteudo() {
               Meta de venda (R$)
               <input inputMode="decimal" value={editar.valor} onChange={(e) => setEditar({ ...editar, valor: e.target.value })} placeholder="25.000,00" data-testid="indicadores.meta-valor" className={CLASSE_CAMPO_BKO} />
             </label>
-            <Button onClick={() => salvar.mutate()} disabled={salvar.isPending} data-testid="indicadores.meta-salvar">
+            <Button variant="primary" onClick={() => salvar.mutate()} disabled={salvar.isPending} data-testid="indicadores.meta-salvar">
               Salvar meta
             </Button>
           </FilterBar>
         </Panel>
       )}
     </div>
+    <RodapeFixo testId="indicadores.rodape" rotulo="Ações de indicadores">
+      <Button onClick={() => void lista.refetch()} disabled={lista.isFetching} aria-label="Atualizar os indicadores" data-testid="indicadores.atualizar">
+        Atualizar
+      </Button>
+      <Button onClick={() => d && downloadBlob(new Blob([csvDeIndicadores(d)], { type: 'text/csv;charset=utf-8' }), `indicadores_${periodo}.csv`)} disabled={!d || d.itens.length === 0} data-testid="indicadores.exportar-csv">
+        Exportar CSV
+      </Button>
+    </RodapeFixo>
+    </>
   );
 }
 

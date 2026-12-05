@@ -55,7 +55,7 @@ function StopBubble({ n, status, color }: { n: number; status: DraftStop['status
   return (
     <span
       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-[2.5px] text-[12px] font-bold tabular-nums"
-      style={{ background: filled ?? '#fff', color: filled ? '#fff' : '#16202a', borderColor: filled ?? color }}
+      style={{ background: filled ?? 'var(--color-surface)', color: filled ? 'var(--color-surface)' : 'var(--color-ink)', borderColor: filled ?? color }}
       aria-hidden="true"
     >
       {n}

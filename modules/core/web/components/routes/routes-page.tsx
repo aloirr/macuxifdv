@@ -111,7 +111,27 @@ export function RoutesPage() {
   const sellerId = params.get('seller') ?? '';
 
   const dirtyRef = useRef(false);
-  const confirmLeave = useCallback(() => !dirtyRef.current || window.confirm('Há alterações não salvas nesta rota. Descartar?'), []);
+  const [confirmacaoDialog, setConfirmacaoDialog] = useState<{
+    titulo: string;
+    mensagem: string;
+    rotuloConfirmar: string;
+    aoConfirmar: () => void;
+  } | null>(null);
+  const executarComConfirmacaoSaida = useCallback((acao: () => void) => {
+    if (!dirtyRef.current) {
+      acao();
+      return;
+    }
+    setConfirmacaoDialog({
+      titulo: 'Descartar alterações?',
+      mensagem: 'Há alterações não salvas nesta rota. Descartar?',
+      rotuloConfirmar: 'Descartar',
+      aoConfirmar: () => {
+        dirtyRef.current = false;
+        acao();
+      },
+    });
+  }, []);
 
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
@@ -136,8 +156,7 @@ export function RoutesPage() {
   const refazer = usePrevia();
   const salvarLote = useSalvarLote();
 
-  const set = (patch: Record<string, string | null>) => {
-    if (!confirmLeave()) return;
+  const aplicarFiltros = (patch: Record<string, string | null>) => {
     const url = new URL(window.location.href);
     const next = url.searchParams;
     for (const [k, v] of Object.entries(patch)) {
@@ -151,6 +170,10 @@ export function RoutesPage() {
     setMapaDaLinha(null);
     // São filtros locais lidos por useSearchParams. O Next sincroniza a History API sem buscar a página no servidor.
     window.history.replaceState(null, '', url);
+  };
+
+  const set = (patch: Record<string, string | null>) => {
+    executarComConfirmacaoSaida(() => aplicarFiltros(patch));
   };
 
   const moverPeriodo = (direcao: 1 | -1) => {
@@ -260,25 +283,34 @@ export function RoutesPage() {
 
   const openEditor = (key: string) => {
     guardarFoco();
-    if (key !== editingKey && !confirmLeave()) return;
-    dirtyRef.current = key === editingKey ? dirtyRef.current : false;
-    setEditingKey(key);
-    setHighlightKey(key);
-
+    if (key === editingKey) {
+      setEditingKey(key);
+      setHighlightKey(key);
+      return;
+    }
+    executarComConfirmacaoSaida(() => {
+      dirtyRef.current = false;
+      setEditingKey(key);
+      setHighlightKey(key);
+    });
   };
   const closeEditor = () => {
-    if (!confirmLeave()) return;
-    dirtyRef.current = false;
-    setEditingKey(null);
-    devolverFoco();
+    executarComConfirmacaoSaida(() => {
+      dirtyRef.current = false;
+      setEditingKey(null);
+      devolverFoco();
+    });
   };
   const nomesDeEquipe = new Map(teams.data?.map((t) => [t.id, t.name]));
   const equipesPorVendedor = Object.fromEntries(sellerList.map((v) => [v.id, nomesDeEquipe.get(v.team_id) ?? '—']));
   const highlightDay = (key: string | null) => {
     if (editingKey && editingKey !== key) {
-      if (!confirmLeave()) return;
-      dirtyRef.current = false;
-      setEditingKey(null);
+      executarComConfirmacaoSaida(() => {
+        dirtyRef.current = false;
+        setEditingKey(null);
+        setHighlightKey(key);
+      });
+      return;
     }
     setHighlightKey(key);
   };
@@ -287,19 +319,30 @@ export function RoutesPage() {
   /* ---- prévia (T-0191) ---- */
   const abrirPrevia = (p: PreviaCriada) => {
     const novoModo = p.mode;
-    set({ period: novoModo === 'day' ? null : novoModo, date: p.anchor === today ? null : p.anchor, seller: p.pedido.usuario_id });
+    aplicarFiltros({ period: novoModo === 'day' ? null : novoModo, date: p.anchor === today ? null : p.anchor, seller: p.pedido.usuario_id });
     const dias = p.resposta.dias.map((d) => diaDaPreviaParaRouteDay(d, p.pedido.usuario_id, today));
     setPrevia({ ...p, dias, ids: Object.fromEntries(p.resposta.dias.map((d) => [d.data, crypto.randomUUID()])), editado: false });
     setErroSalvar(null);
     setCriarInicial(null);
   };
-  const descartarPrevia = () => {
-    if (previa?.editado && !window.confirm('Descartar a prévia? As alterações nos dias serão perdidas.')) return;
+  const limparPrevia = () => {
     dirtyRef.current = false;
     setPrevia(null);
     setEditingKey(null);
     setHighlightKey(null);
     setErroSalvar(null);
+  };
+  const descartarPrevia = () => {
+    if (previa?.editado) {
+      setConfirmacaoDialog({
+        titulo: 'Descartar prévia?',
+        mensagem: 'Descartar a prévia? As alterações nos dias serão perdidas.',
+        rotuloConfirmar: 'Descartar',
+        aoConfirmar: limparPrevia,
+      });
+      return;
+    }
+    limparPrevia();
   };
   const salvarPrevia = () => {
     if (!previa) return;
@@ -327,7 +370,15 @@ export function RoutesPage() {
     });
   };
   const aposTrocarBase = () => {
-    if (previa?.editado && !window.confirm('Há dias editados na prévia. Refazer com a nova base descarta as edições. Continuar?')) return;
+    if (previa?.editado) {
+      setConfirmacaoDialog({
+        titulo: 'Refazer prévia?',
+        mensagem: 'Há dias editados na prévia. Refazer com a nova base descarta as edições. Continuar?',
+        rotuloConfirmar: 'Refazer',
+        aoConfirmar: refazerPrevia,
+      });
+      return;
+    }
     refazerPrevia();
   };
   const fecharForaSemCoordenada = () => {
@@ -553,6 +604,31 @@ export function RoutesPage() {
         />
       )}
       {foraAberto === 'limite' && previa && <ClientesForaLimite itens={previa.resposta.fora_limite} onClose={() => setForaAberto(null)} />}
+      <Dialog
+        open={confirmacaoDialog !== null}
+        title={confirmacaoDialog?.titulo ?? ''}
+        onClose={() => setConfirmacaoDialog(null)}
+        footer={
+          <>
+            <Button
+              variant="primary"
+              data-testid="rotas.confirmar-dialogo"
+              onClick={() => {
+                const acao = confirmacaoDialog?.aoConfirmar;
+                setConfirmacaoDialog(null);
+                acao?.();
+              }}
+            >
+              {confirmacaoDialog?.rotuloConfirmar ?? 'Confirmar'}
+            </Button>
+            <Button data-testid="rotas.cancelar-dialogo" onClick={() => setConfirmacaoDialog(null)}>
+              Cancelar
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-[13px] text-ink">{confirmacaoDialog?.mensagem}</p>
+      </Dialog>
     </>
   );
 }

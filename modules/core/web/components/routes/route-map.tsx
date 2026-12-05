@@ -34,13 +34,13 @@ export interface RouteMapProps {
 /** Bolinha numerada: feita = verde, em atendimento = laranja, pendente = branca com contorno na cor da rota. */
 function stopIcon(seq: number, status: MapStop['status'], color: string, dimmed: boolean): L.DivIcon {
   const filled = status === 'done' ? STATUS_FILL.done : status === 'in_progress' ? STATUS_FILL.in_progress : null;
-  const bg = filled ?? '#ffffff';
-  const fg = filled ? '#ffffff' : '#16202a';
-  const ring = filled ? '#ffffff' : color;
+  const bg = filled ?? 'var(--color-surface)';
+  const fg = filled ? 'var(--color-surface)' : 'var(--color-ink)';
+  const ring = filled ? 'var(--color-surface)' : color;
   const size = seq > 9 ? 26 : 24;
   return L.divIcon({
     className: 'fv-stop-icon',
-    html: `<span class="fv-stop${dimmed ? ' fv-stop--dim' : ''}" style="width:${size}px;height:${size}px;background:${bg};color:${fg};border-color:${ring};box-shadow:0 0 0 2px ${filled ? color : '#ffffff'}">${seq}</span>`,
+    html: `<span class="fv-stop${dimmed ? ' fv-stop--dim' : ''}" style="width:${size}px;height:${size}px;background:${bg};color:${fg};border-color:${ring};box-shadow:0 0 0 2px ${filled ? color : 'var(--color-surface)'}">${seq}</span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
@@ -182,7 +182,7 @@ function PontosDensos({ route, sellerName, dimmed }: { route: MapRoute; sellerNa
       const cor = stop.status === 'done' ? STATUS_FILL.done : stop.status === 'in_progress' ? STATUS_FILL.in_progress : route.color;
       const ponto = L.circleMarker([stop.lat, stop.lng], {
         radius: 5,
-        color: '#ffffff',
+        color: corResolvida('var(--color-surface)'),
         weight: 1.5,
         fillColor: corResolvida(cor),
         fillOpacity: dimmed ? 0.3 : 0.9,

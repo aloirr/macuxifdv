@@ -17,7 +17,6 @@ import { FiliaisPage } from './components/filiais/filiais-page';
 import { AparelhosPage } from './components/aparelhos/aparelhos-page';
 import { EmpresaLicencasPage } from './components/empresa/empresa-licencas';
 import { EmpresaDadosPage } from './components/empresa/empresa-dados';
-import { LicencasPage } from './components/licencas/licencas-page';
 import { UsuariosPage } from './components/usuarios/usuarios-page';
 import { PerfisPage } from './components/perfis/perfis-page';
 import { MetasPage } from './components/metas/metas-page';
@@ -55,7 +54,6 @@ const RotasPagina: ComponentType = () => createElement(Suspense, null, createEle
 /**
  * Páginas do Core no BKO (ADR 0003; desenho T-0001 §5 e §14). Os rótulos de `navegacao` são os de
  * `manifest.apps.web.menus`. O shell só mostra se o módulo estiver efetivo e o perfil puder.
- * "Módulos" (licenças por tenant, perfil e usuário, só admin) é o painel de licenças da T-0003.
  * "Usuários" (T-0067) é a gestão de usuários: lista para supervisor/gerente/admin (recortada pelo escopo), escrita só do admin.
  */
 export const moduloWeb = definirModuloShell<ComponentType>({
@@ -63,7 +61,6 @@ export const moduloWeb = definirModuloShell<ComponentType>({
   // ADR 0058: página única de Parâmetros; o shell dá a caixa e o título de cada painel; cada painel mantém a ação de antes (a API revalida)
   paineisParametros: [
     { id: 'perfis', secao: 'acesso', titulo: 'Perfis de acesso', ordem: 10, acao: 'perfil.gerir', caminhosAntigos: ['perfis'], componente: PerfisPage },
-    { id: 'usuarios-e-modulos', secao: 'acesso', titulo: 'Módulos', ordem: 20, acao: 'modulo.gerir_licencas', caminhosAntigos: ['usuarios-e-modulos'], componente: LicencasPage },
     { id: 'motivos', secao: 'visitas', titulo: 'Motivos de não venda', ordem: 10, acao: 'motivo.editar', caminhosAntigos: ['motivos'], componente: MotivosPage },
     { id: 'fotos-pdv', secao: 'visitas', titulo: 'Fotos do PDV', ordem: 20, acao: 'foto_tipo.editar', caminhosAntigos: ['fotos-pdv'], componente: FotosPdvPage },
     { id: 'farol', secao: 'clientes', titulo: 'Farol', ordem: 10, acao: 'parametro.farol', componente: FarolParametrosPanel },

@@ -17,7 +17,7 @@ export interface PontoNoMapaProps {
 /** Pino grafite (`--color-ink`), borda branca de 2,5 px e furo branco; nunca o ícone padrão do Leaflet (spec §5). */
 const PINO = L.divIcon({
   className: 'fv-stop-icon',
-  html: '<svg width="30" height="38" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 36C15 36 3 23.5 3 14.5a12 12 0 1 1 24 0C27 23.5 15 36 15 36Z" fill="var(--color-ink)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="15" cy="14.5" r="4.5" fill="#ffffff"/></svg>',
+  html: '<svg width="30" height="38" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 36C15 36 3 23.5 3 14.5a12 12 0 1 1 24 0C27 23.5 15 36 15 36Z" fill="var(--color-ink)" stroke="var(--color-surface)" stroke-width="2.5" stroke-linejoin="round"/><circle cx="15" cy="14.5" r="4.5" fill="var(--color-surface)"/></svg>',
   iconSize: [30, 38],
   iconAnchor: [15, 36],
 });

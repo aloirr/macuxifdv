@@ -224,11 +224,11 @@ export function FormNovaTarefa({
         )}
         <Erro campo="destino" erros={erros} />
       </fieldset>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onCancelar}>Cancelar</Button>
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" disabled={enviando} data-testid="nova-tarefa.criar">
           Criar tarefa
         </Button>
+        <Button onClick={onCancelar}>Cancelar</Button>
       </div>
     </form>
   );

@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
 import { formatBRL } from '@macuxi/comum';
-import { Badge, ErrorBlock, KpiCard, KpiGrid, LoadingBlock, Notice, ObservacoesCliente, PageHeader, Panel, td, th, tdNum, thNum, TableScroll } from '@macuxi/ui/web';
+import { Badge, classesDoBotao, ErrorBlock, KpiCard, KpiGrid, LoadingBlock, Notice, ObservacoesCliente, PageHeader, Panel, RodapeFixo, td, th, tdNum, thNum, TableScroll } from '@macuxi/ui/web';
 import { Cliente360Schema, FormasPagamentoDisponiveisSchema } from '../../../contracts';
 import { dataLocal, listarEnderecosDoCliente, linksDeContato, mesNaJanela12, observacaoComCadastro, resumoSemCompras, situacaoTitulo } from '../../../domain';
 import { CodigosDoCliente } from '../codigos-cliente';
@@ -88,7 +88,8 @@ function Cliente360Conteudo() {
   // RF-CORE-12 / RN-VEN-17: a API já manda o padrão primeiro; a mesma função pura do app marca o padrão e monta a linha
   const listaEnderecos = listarEnderecosDoCliente(enderecos, cliente.id);
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="cliente360.tela">
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="cliente360.tela">
       <PageHeader
         title={nome}
         subtitle={<CodigosDoCliente cliente={cliente} forma="linha" depois={identificacao} testId="cliente360.codigos" />}
@@ -96,11 +97,6 @@ function Cliente360Conteudo() {
           fin?.bloqueado ? (
             <Badge tone="danger">Bloqueado</Badge>
           ) : undefined
-        }
-        actions={
-          <Link href="/carteira" className="text-[13px] font-semibold text-accent-ink no-underline hover:underline">
-            Voltar à carteira
-          </Link>
         }
       />
       {/* RN-CORE-81: até 3 fotos por item, logo abaixo do cabeçalho; o tipo que o perfil não abre não aparece */}
@@ -163,7 +159,7 @@ function Cliente360Conteudo() {
         <ul className="flex flex-col gap-2">
           {listaEnderecos.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-2 text-[13px]" data-testid={`cliente360.endereco.${e.id}`}>
-              {e.padrao ? <Badge tone="success">Padrão</Badge> : null}
+              {e.padrao ? <Badge tone="neutral">Padrão</Badge> : null}
               {e.tipo === 'cobranca' ? <Badge tone="neutral">Cobrança</Badge> : null}
               {e.descricao ? <span className="font-semibold">{e.descricao}</span> : null}
               <span className={e.padrao ? 'font-semibold' : undefined}>{e.resumo}</span>
@@ -268,6 +264,12 @@ function Cliente360Conteudo() {
       </Panel>
       {!financeiro && <Notice tone="info">O financeiro deste cliente ainda não veio do ERP.</Notice>}
     </div>
+    <RodapeFixo testId="cliente360.rodape" rotulo="Ações do cliente">
+      <Link href="/carteira" className={classesDoBotao('secondary')}>
+        Voltar à carteira
+      </Link>
+    </RodapeFixo>
+    </>
   );
 }
 

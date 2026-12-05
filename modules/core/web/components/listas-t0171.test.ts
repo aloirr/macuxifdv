@@ -28,7 +28,8 @@ describe('T-0171: listas do BKO com uma informação por linha', () => {
     expect(farol).toContain("testId: 'farol.ir-parametros'");
     expect(farol).toContain("testId: 'farol.atualizar'");
     expect(farol).toContain("testId: 'farol.exportar-csv'");
-    expect(farol).toContain('actions={rodape ? undefined');
+    expect(farol).not.toContain('actions=');
+    expect(farol).toContain('rodape ? rodape(acoes) : <RodapeCadastro acoes={acoes}');
     const clientes = ler('clientes/clientes-page.tsx');
     expect(clientes).toContain('<FarolConteudo abas={abas} rodape={rodapeCom} />');
   });

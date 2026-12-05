@@ -117,7 +117,7 @@ export function MedidasPanel({ onAviso }: { onAviso: (texto: string) => void }) 
                       acoes={[
                         { id: 'editar', rotulo: 'Editar', desligada: !pode, aoEscolher: () => setRascunho({ id: m.id, existente: true, sigla: m.sigla, descricao: m.descricao, siglaTravada: m.em_uso > 0 }), testId: `medidas.editar.${m.sigla}` },
                         { id: 'alternar', rotulo: m.ativo ? 'Inativar' : 'Reativar', desligada: !pode || alternar.isPending, aoEscolher: () => alternar.mutate(m), testId: `medidas.alternar.${m.sigla}` },
-                        { id: 'apagar', rotulo: m.em_uso > 0 ? 'Remover (em uso: inative)' : 'Remover', perigo: true, desligada: !pode || apagar.isPending || m.em_uso > 0, aoEscolher: () => apagar.mutate(m), testId: `medidas.apagar.${m.sigla}` },
+                        { id: 'apagar', rotulo: m.em_uso > 0 ? 'Excluir (em uso: inative)' : 'Excluir', perigo: true, desligada: !pode || apagar.isPending || m.em_uso > 0, aoEscolher: () => apagar.mutate(m), testId: `medidas.apagar.${m.sigla}` },
                       ]}
                     />
                   </td>
@@ -134,10 +134,10 @@ export function MedidasPanel({ onAviso }: { onAviso: (texto: string) => void }) 
           onClose={() => setRascunho(null)}
           footer={
             <>
-              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
               <Button variant="primary" disabled={salvar.isPending || erroForm !== null} onClick={() => salvar.mutate(rascunho)} data-testid="medidas.salvar">
                 Salvar
               </Button>
+              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
             </>
           }
         >

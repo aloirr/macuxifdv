@@ -8,7 +8,9 @@ import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import {
   Badge,
+  Button,
   ConfirmarExclusao,
+  Dialog,
   ErrorBlock,
   FilterBar,
   formatDateTimeFull,
@@ -326,6 +328,12 @@ function PlanoRvConteudo() {
   const [sujo, setSujo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [falhaAoExcluir, setFalhaAoExcluir] = useState<string | null>(null);
+  const [confirmacaoPendente, setConfirmacaoPendente] = useState<{
+    titulo: string;
+    mensagem: string;
+    rotuloConfirmar: string;
+    aoConfirmar: () => void;
+  } | null>(null);
   const [busca, setBusca] = useState(filtros.params.get('busca') ?? '');
   const planos = useQuery({
     queryKey: CHAVE_PLANOS,
@@ -344,7 +352,7 @@ function PlanoRvConteudo() {
   }, [edicao, planos.dataUpdatedAt]);
 
   // Janela com alterações não salvas: fechar a aba/atualizar pede confirmação do navegador, e clicar em qualquer link da própria
-  // página (menu, voltar) pergunta antes de descartar (a navegação interna do Next não dispara o beforeunload).
+  // página (menu, voltar) abre diálogo do kit antes de descartar (a navegação interna do Next não dispara o beforeunload).
   useEffect(() => {
     if (!sujo) return;
     const aoSair = (e: BeforeUnloadEvent) => {
@@ -354,10 +362,19 @@ function PlanoRvConteudo() {
     const aoClicar = (e: MouseEvent) => {
       const link = (e.target as HTMLElement | null)?.closest?.('a[href]');
       if (!link || link.getAttribute('target') === '_blank') return;
-      if (!window.confirm(TEXTO_DESCARTAR)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      const destino = (link as HTMLAnchorElement).href;
+      e.preventDefault();
+      e.stopPropagation();
+      setConfirmacaoPendente({
+        titulo: 'Descartar alterações?',
+        mensagem: TEXTO_DESCARTAR,
+        rotuloConfirmar: 'Descartar',
+        aoConfirmar: () => {
+          setSujo(false);
+          setEdicao(null);
+          window.location.assign(destino);
+        },
+      });
     };
     window.addEventListener('beforeunload', aoSair);
     document.addEventListener('click', aoClicar, true);
@@ -473,7 +490,7 @@ function PlanoRvConteudo() {
       ]
     : [];
   return (
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="plano-rv.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="plano-rv.tela">
       <ListaCadastro<PlanoRvDto>
         testId="plano-rv.cadastro"
         titulo="Plano de RV"
@@ -547,10 +564,22 @@ function PlanoRvConteudo() {
             voltarFoco.current = true;
           }}
           aoSalvar={(corpo) => {
+            const idAlvo = edicao.tipo === 'novo' ? edicao.id : edicao.plano.id;
             const confirmacao = avisoDoPrimeiroPlanoNoPassado(corpo.vigencia_inicio, hoje(), d?.planos.length ?? 0);
-            if (confirmacao && !window.confirm(confirmacao)) return;
+            if (confirmacao) {
+              setConfirmacaoPendente({
+                titulo: 'Confirmar vigência',
+                mensagem: confirmacao,
+                rotuloConfirmar: 'Salvar',
+                aoConfirmar: () => {
+                  setErro(null);
+                  gravar.mutate({ id: idAlvo, corpo });
+                },
+              });
+              return;
+            }
             setErro(null);
-            gravar.mutate({ id: edicao.tipo === 'novo' ? edicao.id : edicao.plano.id, corpo });
+            gravar.mutate({ id: idAlvo, corpo });
           }}
         />
       )}
@@ -565,6 +594,32 @@ function PlanoRvConteudo() {
         executando={excluir.isPending}
         testId="plano-rv.excluir"
       />
+
+      <Dialog
+        open={confirmacaoPendente !== null}
+        title={confirmacaoPendente?.titulo ?? ''}
+        onClose={() => setConfirmacaoPendente(null)}
+        footer={
+          <>
+            <Button
+              variant="primary"
+              data-testid="plano-rv.confirmar-dialogo"
+              onClick={() => {
+                const acao = confirmacaoPendente?.aoConfirmar;
+                setConfirmacaoPendente(null);
+                acao?.();
+              }}
+            >
+              {confirmacaoPendente?.rotuloConfirmar ?? 'Confirmar'}
+            </Button>
+            <Button data-testid="plano-rv.cancelar-dialogo" onClick={() => setConfirmacaoPendente(null)}>
+              Cancelar
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-[13px] text-ink">{confirmacaoPendente?.mensagem}</p>
+      </Dialog>
     </div>
   );
 }
