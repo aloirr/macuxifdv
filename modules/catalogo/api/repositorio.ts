@@ -87,10 +87,14 @@ export interface RepositorioCatalogo {
    * `validarCadastroCatalogo`). Grava `codigo_compacto` com `codigoCompacto` do domain.
    */
   salvarCadastroCatalogo(produtoId: string, c: SalvarCadastroCatalogo, em: string): Promise<{ criado: boolean }>;
-  /** T-0089 (BKO Tabelas de preço): tabelas vivas com a contagem de itens da unidade base. */
+  /** T-0089 / Frente B: tabelas vivas com a contagem de itens por unidade. */
   tabelasPreco(filialId: string): Promise<TabelaPrecoBko[]>;
-  /** Preço da UNIDADE BASE (item sem unidade) de cada produto da tabela, na filial pedida (RN-VEN-15 nova, RN-CORE-39). */
+  /** Preços cadastrados (unidade base e Caixa Master) da tabela na filial pedida (RN-CAT-20 / RN-VEN-15, RN-CORE-39). */
   precosUnidade(tabelaId: string, filialId: string): Promise<PrecoUnidadeGuardado[]>;
+  /** RN-CAT-20 / RN-VEN-15: grava preço próprio para (tabela, filial, produto, unidade). */
+  salvarPrecoItem(tabelaId: string, filialId: string, dados: { produto_id: string; unidade: string; preco_cents: number }): Promise<{ id: string; criado: boolean }>;
+  /** RN-CAT-20 / RN-VEN-15: remove preço próprio de uma unidade (ex.: Caixa Master voltando ao cálculo automático). */
+  removerPrecoItem(tabelaId: string, filialId: string, produtoId: string, unidade: string): Promise<boolean>;
   /** RN-CORE-39: filial padrão e filiais do tenant (`core.filiais@1`), para a tela escolher a filial dos preços. */
   filiaisDaTela(): Promise<{ padraoId: string; filiais: { id: string; nome: string; padrao: boolean }[] }>;
   /** RN-VEN-23: todas as faixas vivas (qualquer vigência, ativas ou não). */
@@ -120,6 +124,7 @@ export interface TabelaPrecoBko {
 }
 export interface PrecoUnidadeGuardado {
   produto_id: string;
+  unidade?: string | null;
   preco_cents: number;
   vigencia_inicio: string | null;
   vigencia_fim: string | null;
@@ -313,13 +318,46 @@ export function criarRepositorioMemoria(porTenant: Record<string, DadosTenantMem
       async tabelasPreco(filialId) {
         const padrao = (d.filiaisDaTela?.padraoId ?? FILIAL_PADRAO_MEMORIA) === filialId;
         const daFilial = (i: ItemTabelaPreco) => (i.filial_id ?? (d.filiaisDaTela?.padraoId ?? FILIAL_PADRAO_MEMORIA)) === filialId || (padrao && i.filial_id === undefined);
-        return (d.tabelas ?? []).map((t) => ({ ...t, itens: (d.itensPreco ?? []).filter((i) => i.price_table_id === t.id && i.unit == null && daFilial(i)).length }));
+        return (d.tabelas ?? []).map((t) => ({ ...t, itens: (d.itensPreco ?? []).filter((i) => i.price_table_id === t.id && daFilial(i)).length }));
       },
       async precosUnidade(tabelaId, filialId) {
         const padraoId = d.filiaisDaTela?.padraoId ?? FILIAL_PADRAO_MEMORIA;
         return (d.itensPreco ?? [])
-          .filter((i) => i.price_table_id === tabelaId && i.unit == null && (i.filial_id ?? padraoId) === filialId)
-          .map((i) => ({ produto_id: i.product_id, preco_cents: i.price_cents, vigencia_inicio: i.valid_from ?? null, vigencia_fim: i.valid_to ?? null }));
+          .filter((i) => i.price_table_id === tabelaId && (i.filial_id ?? padraoId) === filialId)
+          .map((i) => ({ produto_id: i.product_id, unidade: i.unit ?? null, preco_cents: i.price_cents, vigencia_inicio: i.valid_from ?? null, vigencia_fim: i.valid_to ?? null }));
+      },
+      async salvarPrecoItem(tabelaId, filialId, dados) {
+        const lista = (d.itensPreco ??= []);
+        const padraoId = d.filiaisDaTela?.padraoId ?? FILIAL_PADRAO_MEMORIA;
+        const u = dados.unidade.trim().toUpperCase();
+        const idx = lista.findIndex(
+          (i) =>
+            i.price_table_id === tabelaId &&
+            (i.filial_id ?? padraoId) === filialId &&
+            i.product_id === dados.produto_id &&
+            (i.unit ?? 'UN').trim().toUpperCase() === u,
+        );
+        if (idx >= 0) {
+          lista[idx] = { ...lista[idx]!, unit: u, price_cents: dados.preco_cents };
+          return { id: `${tabelaId}:${dados.produto_id}:${u}`, criado: false };
+        }
+        lista.push({ price_table_id: tabelaId, filial_id: filialId, product_id: dados.produto_id, unit: u, price_cents: dados.preco_cents, valid_from: null, valid_to: null });
+        return { id: `${tabelaId}:${dados.produto_id}:${u}`, criado: true };
+      },
+      async removerPrecoItem(tabelaId, filialId, produtoId, unidade) {
+        const lista = d.itensPreco ?? [];
+        const padraoId = d.filiaisDaTela?.padraoId ?? FILIAL_PADRAO_MEMORIA;
+        const u = unidade.trim().toUpperCase();
+        const idx = lista.findIndex(
+          (i) =>
+            i.price_table_id === tabelaId &&
+            (i.filial_id ?? padraoId) === filialId &&
+            i.product_id === produtoId &&
+            (i.unit ?? 'UN').trim().toUpperCase() === u,
+        );
+        if (idx < 0) return false;
+        lista.splice(idx, 1);
+        return true;
       },
       async faixas() {
         return copia(d.faixas ?? []);

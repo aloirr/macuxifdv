@@ -68,7 +68,7 @@ describe.skipIf(semBanco())('Catálogo × Postgres: produto_relacao e catalogo.s
     await comTenant(pool, A.tenantId, async (c) => {
       await c.query("insert into catalogo.tabela_preco (id, tenant_id, codigo, nome) values ($1, $2, 'T71-TAB', 'T71')", [TAB, A.tenantId]);
       await c.query('insert into catalogo.cliente_tabela_preco (id, tenant_id, cliente_id, tabela_preco_id) values ($1, $2, $3, $4)', [id(2), A.tenantId, CL, TAB]);
-      const item = (n: number, produto: string, cents: number, unidade: string | null = null) =>
+      const item = (n: number, produto: string, cents: number, unidade = 'UN') =>
         c.query('insert into catalogo.tabela_preco_item (id, tenant_id, tabela_preco_id, produto_id, preco_cents, unidade) values ($1, $2, $3, $4, $5, $6)', [id(n), A.tenantId, TAB, produto, cents, unidade]);
       await item(3, ACUCAR, 499);
       await item(4, ACUCAR, 5000, 'CX');

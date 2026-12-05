@@ -40,6 +40,17 @@ export interface EntradaPrecosCliente {
   fuso?: string | null;
   /** RN-CORE-39: filial usada no preço (`filialDoPreco`); os `itens` já vêm só dela. Ausente = chamador sem filial (saída sem os campos de filial). */
   filial?: FilialDoPreco | null;
+  /** Unidade base cadastrada de cada produto (`produto_id -> unidade`, ex.: 'UN', 'L', 'KG'); ausente = assume 'UN' ou unidade nula legada. */
+  unidadesBase?: ReadonlyMap<string, string>;
+}
+
+const unidadeNormalizada = (u: string | null | undefined): string => (u ?? '').trim().toUpperCase();
+
+function ehLinhaUnidadeBase(item: ItemTabelaPreco, unidadeBaseConhecida?: string): boolean {
+  const u = unidadeNormalizada(item.unit);
+  if (u === '') return true;
+  if (unidadeBaseConhecida) return u === unidadeNormalizada(unidadeBaseConhecida);
+  return u === 'UN';
 }
 
 export function precosDoCliente(e: EntradaPrecosCliente): PrecosClienteSaida {
@@ -52,19 +63,39 @@ export function precosDoCliente(e: EntradaPrecosCliente): PrecosClienteSaida {
   }
   const tabelaId = e.tabelaId;
   const quando = dataDoPreco(e.em, e.agora);
-  // RN-VEN-15 (nova): preco_cents é só da unidade base (unit nula); a linha de embalagem do ERP (ex.: CX) é ignorada, a embalagem vale UN × quantidade
-  const itens = e.itens.filter((i) => i.price_table_id === e.tabelaId && i.unit == null);
+  const itensDaTabela = e.itens.filter((i) => i.price_table_id === e.tabelaId);
   const hoje = dataCivilNoFuso(quando, e.fuso);
   return {
     tabela_preco_id: e.tabelaId,
     ...(e.filial ? { filial_id: e.filial.filialId, filial_origem: e.filial.origem } : {}),
     ...(e.tabelaNome ? { tabela_preco_nome: e.tabelaNome } : {}),
     itens: ids.map((produto_id) => {
-      const p = precoVisivel(produto_id, itens, [], { agora: quando, tabela_cliente_id: e.tabelaId });
+      const unidadeBase = e.unidadesBase?.get(produto_id);
+      const itensProduto = itensDaTabela.filter((i) => i.product_id === produto_id);
+      const itensBase = itensProduto.filter((i) => ehLinhaUnidadeBase(i, unidadeBase));
+      const p = precoVisivel(produto_id, itensBase, [], { agora: quando, tabela_cliente_id: e.tabelaId });
       if (p.sellable && p.price_cents !== null) {
         // RN-VEN-23: só item vendável leva faixas, e só as vigentes (tabela do cliente vence a geral)
         const faixas = faixasDoProduto(e.faixas ?? [], { produtoId: produto_id, tabelaId, hoje, filialId: e.filial?.filialId ?? null });
-        return faixas.length > 0 ? { produto_id, preco_cents: p.price_cents, motivo_sem_preco: null, faixas } : { produto_id, preco_cents: p.price_cents, motivo_sem_preco: null };
+        // RN-CAT-20 / RN-VEN-15: preços próprios vigentes de embalagens (ex.: Caixa Master CX/FD) acompanham em `embalagens`
+        const unidadesExtras = [...new Set(itensProduto.filter((i) => !ehLinhaUnidadeBase(i, unidadeBase)).map((i) => unidadeNormalizada(i.unit)).filter(Boolean))].sort();
+        const embalagens: { unidade: string; preco_cents: number }[] = [];
+        for (const u of unidadesExtras) {
+          const pu = precoVisivel(
+            produto_id,
+            itensProduto.filter((i) => unidadeNormalizada(i.unit) === u),
+            [],
+            { agora: quando, tabela_cliente_id: e.tabelaId },
+          );
+          if (pu.sellable && pu.price_cents !== null) embalagens.push({ unidade: u, preco_cents: pu.price_cents });
+        }
+        return {
+          produto_id,
+          preco_cents: p.price_cents,
+          motivo_sem_preco: null,
+          ...(embalagens.length > 0 ? { embalagens } : {}),
+          ...(faixas.length > 0 ? { faixas } : {}),
+        };
       }
       return { produto_id, preco_cents: null, motivo_sem_preco: p.notice ?? MENSAGEM_SEM_PRECO_CLIENTE };
     }),

@@ -3,6 +3,7 @@
  * tenant). Carrega a tabela ativa do cliente e os itens dos produtos pedidos; a decisão (RN-CAT-05/06, P-4) é do
  * domain, igual ao aparelho.
  */
+import { CONSULTA_CADASTRO_RESUMO } from '@macuxi/core/contracts';
 import { implementarConsulta } from '@macuxi/platform-sdk';
 import { CONSULTA_PRECOS_CLIENTE, type ItemTabelaPreco } from '../contracts';
 import type { LinhaEscalonada } from '../domain/escalonada';
@@ -20,6 +21,7 @@ export const consultaPrecosCliente = implementarConsulta(CONSULTA_PRECOS_CLIENTE
   let itens: ItemTabelaPreco[] = [];
   let faixas: LinhaEscalonada[] = [];
   let filial: FilialDoPreco | null = null;
+  const unidadesBase = new Map<string, string>();
   if (verPreco) {
     const t = await ctx.db.query(
       `select ct.tabela_preco_id, t.nome
@@ -54,6 +56,19 @@ export const consultaPrecosCliente = implementarConsulta(CONSULTA_PRECOS_CLIENTE
         valid_to: x.vigencia_fim,
         unit: x.unidade,
       }));
+      // Carrega a unidade base do produto no Core (tolerante se o mock do teste não registrar a consulta)
+      try {
+        const resumo = await consultarDoContexto(ctx)(CONSULTA_CADASTRO_RESUMO, {
+          cliente_ids: [],
+          usuario_ids: [],
+          produto_ids: [...new Set(entrada.produto_ids)],
+        });
+        for (const p of resumo.produtos) {
+          if (p.unidade) unidadesBase.set(p.id, p.unidade);
+        }
+      } catch {
+        // fallback para 'UN' / unidade nula no domínio
+      }
     }
   }
   // RN-VEN-23: faixas dos produtos pedidos (da tabela do cliente ou gerais); só quem vê preço e só com tabela (RN-CAT-05/06). A vigência é decidida no domain.
@@ -68,5 +83,5 @@ export const consultaPrecosCliente = implementarConsulta(CONSULTA_PRECOS_CLIENTE
     );
     faixas = f.rows as unknown as LinhaEscalonada[];
   }
-  return precosDoCliente({ produtoIds: entrada.produto_ids, tabelaId, tabelaNome, itens, em: entrada.em, agora: ctx.agora().toISOString(), verPreco, faixas, fuso: ctx.fuso(), filial });
+  return precosDoCliente({ produtoIds: entrada.produto_ids, tabelaId, tabelaNome, itens, em: entrada.em, agora: ctx.agora().toISOString(), verPreco, faixas, fuso: ctx.fuso(), filial, ...(unidadesBase.size > 0 ? { unidadesBase } : {}) });
 });

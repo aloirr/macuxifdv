@@ -66,29 +66,45 @@ describe('catalogo.precos_cliente@1 (domain)', () => {
   });
 });
 
-describe('catalogo.precos_cliente@1: a linha de embalagem não vira preço (RN-VEN-15 nova, T-0089)', () => {
-  it('RN-VEN-15: preco_cents vem só da linha sem unidade; a linha CX do ERP é ignorada (embalagens deixou de ser preenchido)', () => {
-    const itens = [item(P1, 1890, { unit: null }), item(P1, 21546, { unit: 'CX' })];
+describe('catalogo.precos_cliente@1: preço por unidade base e Caixa Master (RN-CAT-20 / RN-VEN-15)', () => {
+  it('RN-CAT-20 / RN-VEN-15: preco_cents vem da unidade base (UN ou unidade cadastrada) e preço próprio de Caixa Master sai em embalagens', () => {
+    const itens = [item(P1, 1890, { unit: 'UN' }), item(P1, 21546, { unit: 'CX' })];
     const r = precosDoCliente({ ...base, itens, produtoIds: [P1] });
-    expect(r.itens[0]).toEqual({ produto_id: P1, preco_cents: 1890, motivo_sem_preco: null });
+    expect(r.itens[0]).toEqual({
+      produto_id: P1,
+      preco_cents: 1890,
+      motivo_sem_preco: null,
+      embalagens: [{ unidade: 'CX', preco_cents: 21546 }],
+    });
   });
 
-  it('RN-VEN-15: linha CX mais cara ou mais nova não vira o preço da UN (correção da 🟡)', () => {
-    const itens = [item(P1, 1890, { valid_from: '2026-01-01T00:00:00.000Z' }), item(P1, 30000, { unit: 'CX', valid_from: '2026-10-01T00:00:00.000Z' })];
+  it('RN-CAT-20: respeita unidade base diferente de UN (ex.: L ou BALDE) informada em unidadesBase', () => {
+    const itens = [item(P1, 3500, { unit: 'L' }), item(P1, 40000, { unit: 'CX' })];
+    const r = precosDoCliente({ ...base, itens, produtoIds: [P1], unidadesBase: new Map([[P1, 'L']]) });
+    expect(r.itens[0]).toEqual({
+      produto_id: P1,
+      preco_cents: 3500,
+      motivo_sem_preco: null,
+      embalagens: [{ unidade: 'CX', preco_cents: 40000 }],
+    });
+  });
+
+  it('RN-VEN-15: linha CX mais cara ou mais nova não substitui o preço da unidade base', () => {
+    const itens = [item(P1, 1890, { unit: 'UN', valid_from: '2026-01-01T00:00:00.000Z' }), item(P1, 30000, { unit: 'CX', valid_from: '2026-10-01T00:00:00.000Z' })];
     expect(precosDoCliente({ ...base, itens, produtoIds: [P1] }).itens[0]!.preco_cents).toBe(1890);
   });
 
-  it('RN-VEN-15: só linha com unidade, sem linha base = sem preço (não vendável)', () => {
+  it('RN-VEN-15: só linha de embalagem CX, sem unidade base = sem preço (não vendável)', () => {
     const r = precosDoCliente({ ...base, itens: [item(P1, 21546, { unit: 'CX' })], produtoIds: [P1] });
     expect(r.itens[0]).toEqual({ produto_id: P1, preco_cents: null, motivo_sem_preco: MENSAGEM_SEM_PRECO_CLIENTE });
   });
 
-  it('RN-VEN-15: embalagem de vigência futura também não aparece', () => {
-    const itens = [item(P1, 1890), item(P1, 21546, { unit: 'CX', valid_from: '2026-12-01T00:00:00.000Z' })];
+  it('RN-VEN-15: embalagem de vigência futura não aparece em embalagens', () => {
+    const itens = [item(P1, 1890, { unit: 'UN' }), item(P1, 21546, { unit: 'CX', valid_from: '2026-12-01T00:00:00.000Z' })];
     expect(precosDoCliente({ ...base, itens, produtoIds: [P1] }).itens[0]).not.toHaveProperty('embalagens');
   });
 
-  it('compatibilidade: sem preço de embalagem a saída é a do consumidor antigo e passa no schema @1', () => {
+  it('compatibilidade: sem preço próprio de embalagem a saída omite embalagens e passa no schema @1', () => {
     const r = precosDoCliente({ ...base, produtoIds: [P1] });
     expect(r.itens[0]).toEqual({ produto_id: P1, preco_cents: 1000, motivo_sem_preco: null });
     expect(PrecosClienteSaidaSchema.parse(r)).toEqual(r);
@@ -96,8 +112,8 @@ describe('catalogo.precos_cliente@1: a linha de embalagem não vira preço (RN-V
 
   it('compatibilidade: o consumidor antigo (schema sem embalagens e sem faixas) ainda lê a saída nova', () => {
     const antigo = z.object({ tabela_preco_id: z.string().nullable(), itens: z.array(z.object({ produto_id: z.string(), preco_cents: z.number().nullable(), motivo_sem_preco: z.string().nullable() })) });
-    const r = precosDoCliente({ ...base, itens: [item(P1, 1890), item(P1, 21546, { unit: 'CX' })], produtoIds: [P1] });
+    const r = precosDoCliente({ ...base, itens: [item(P1, 1890, { unit: 'UN' }), item(P1, 21546, { unit: 'CX' })], produtoIds: [P1] });
     expect(antigo.parse(r).itens[0]).toEqual({ produto_id: P1, preco_cents: 1890, motivo_sem_preco: null });
-    expect(PrecosClienteSaidaSchema.parse(r).itens[0]).not.toHaveProperty('embalagens');
+    expect(PrecosClienteSaidaSchema.parse(r).itens[0]?.embalagens).toEqual([{ unidade: 'CX', preco_cents: 21546 }]);
   });
 });

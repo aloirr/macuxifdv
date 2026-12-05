@@ -362,24 +362,60 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       return { padraoId: r.filialPadrao, filiais: [...r.filiais.values()].filter((f) => f.ativo).map((f) => ({ id: f.id, nome: f.nome, padrao: f.id === r.filialPadrao })) };
     },
     async tabelasPreco(filialId) {
-      // RN-CORE-39: a contagem é dos itens da filial escolhida (a mesma tabela tem itens por filial; sem filtro duplicava)
+      // RN-CORE-39 / RN-CAT-20: contagem dos itens vivos (por produto + unidade) na filial escolhida
       const r = await db.query<{ id: string; codigo: string; nome: string; ativo: boolean; itens: string }>(
         `select t.id, t.codigo, t.nome, t.ativo,
-                (select count(*) from catalogo.tabela_preco_item i where i.tabela_preco_id = t.id and i.filial_id = $1::uuid and i.unidade is null and i.deleted_at is null) as itens
+                (select count(*) from catalogo.tabela_preco_item i where i.tabela_preco_id = t.id and i.filial_id = $1::uuid and i.deleted_at is null) as itens
            from catalogo.tabela_preco t where t.deleted_at is null order by lower(t.nome), t.id`,
         [filialId],
       );
       return r.rows.map((x) => ({ id: x.id, codigo: x.codigo, nome: x.nome, ativo: x.ativo, itens: Number(x.itens) }));
     },
     async precosUnidade(tabelaId, filialId) {
-      // RN-VEN-15 (nova): só o preço da unidade base; a linha de embalagem antiga (unidade não nula) não aparece
-      const r = await db.query<{ produto_id: string; preco_cents: number; vigencia_inicio: string | null; vigencia_fim: string | null }>(
-        `select produto_id, preco_cents::float8 as preco_cents,
+      // RN-CAT-20 / RN-VEN-15: devolve todos os preços cadastrados (unidade base e Caixa Master) da tabela na filial
+      const r = await db.query<{ produto_id: string; unidade: string; preco_cents: number; vigencia_inicio: string | null; vigencia_fim: string | null }>(
+        `select produto_id, unidade, preco_cents::float8 as preco_cents,
                 to_char(vigencia_inicio at time zone 'UTC', ${UTC}) as vigencia_inicio, to_char(vigencia_fim at time zone 'UTC', ${UTC}) as vigencia_fim
-           from catalogo.tabela_preco_item where tabela_preco_id = $1::uuid and filial_id = $2::uuid and unidade is null and deleted_at is null order by produto_id`,
+           from catalogo.tabela_preco_item where tabela_preco_id = $1::uuid and filial_id = $2::uuid and deleted_at is null order by produto_id, unidade`,
         [tabelaId, filialId],
       );
       return r.rows;
+    },
+    async salvarPrecoItem(tabelaId, filialId, dados) {
+      esquecerRetratoCatalogo(ctx.usuario.tenant_id);
+      const unidade = dados.unidade.trim().toUpperCase();
+      const existente = await db.query<{ id: string }>(
+        `select id from catalogo.tabela_preco_item
+          where tabela_preco_id = $1::uuid and filial_id = $2::uuid and produto_id = $3::uuid
+            and upper(unidade) = $4 and deleted_at is null
+          order by vigencia_inicio desc nulls last, id
+          limit 1`,
+        [tabelaId, filialId, dados.produto_id, unidade],
+      );
+      if (existente.rows[0]) {
+        await db.query(
+          `update catalogo.tabela_preco_item set preco_cents = $2::bigint, unidade = $3 where id = $1::uuid`,
+          [existente.rows[0].id, dados.preco_cents, unidade],
+        );
+        return { id: existente.rows[0].id, criado: false };
+      }
+      const novo = await db.query<{ id: string }>(
+        `insert into catalogo.tabela_preco_item (tenant_id, tabela_preco_id, filial_id, produto_id, unidade, preco_cents)
+         values (plataforma.tenant_atual(), $1::uuid, $2::uuid, $3::uuid, $4, $5::bigint)
+         returning id`,
+        [tabelaId, filialId, dados.produto_id, unidade, dados.preco_cents],
+      );
+      return { id: novo.rows[0]!.id, criado: true };
+    },
+    async removerPrecoItem(tabelaId, filialId, produtoId, unidade) {
+      esquecerRetratoCatalogo(ctx.usuario.tenant_id);
+      const r = await db.query(
+        `update catalogo.tabela_preco_item set deleted_at = now()
+          where tabela_preco_id = $1::uuid and filial_id = $2::uuid and produto_id = $3::uuid
+            and upper(unidade) = $4 and deleted_at is null`,
+        [tabelaId, filialId, produtoId, unidade.trim().toUpperCase()],
+      );
+      return (r.rowCount ?? 0) > 0;
     },
     async faixas() {
       const r = await db.query<{ id: string; external_id: string | null; produto_id: string; medida: string | null; quantidade_minima: number; preco_unidade_cents: number; vigencia_inicio: string; vigencia_fim: string | null; tabela_preco_id: string | null; ativo: boolean }>(

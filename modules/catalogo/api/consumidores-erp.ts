@@ -13,7 +13,7 @@ import { definirConsumidor, eventoTolerante, type ClienteBanco, type ConsumidorE
 import { z } from 'zod';
 import { EVENTO_REFERENCIA_MARCA_DESCONHECIDA } from '../contracts';
 import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, EstoquePayload, EVENTO_ERP_CATALOGO_NO_ATUALIZADO, EVENTO_ERP_ESTOQUE_ATUALIZADO, EVENTO_ERP_PRECO_ATUALIZADO, EVENTO_ERP_PRODUTO_ATUALIZADO, EVENTO_ERP_TABELA_ESCALONADA_ATUALIZADO, PrecoPayload, ProdutoPayload, TabelaEscalonadaPayload } from '../../integracao/contracts';
-import { codigoCompacto, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, precoDoErpEhDaBase, type EventoErpBase, type MarcaDoCadastro } from '../domain';
+import { codigoCompacto, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro } from '../domain';
 
 export class ReferenciaAusenteErp extends Error {
   constructor(
@@ -53,8 +53,12 @@ export const resolverFilialPelaConsulta: ResolverFilial = async (ctx, externalId
 export type ResolverUnidadeBase = (ctx: ContextoConsumo, externalId: string) => Promise<string | null>;
 
 export const resolverUnidadeBasePelaConsulta: ResolverUnidadeBase = async (ctx, externalId) => {
-  const saida = await ctx.consultar(CONSULTA_CADASTRO_RESUMO, { cliente_ids: [], usuario_ids: [], produto_ids: [], produto_external_ids: [externalId] });
-  return saida.produtos.find((p) => p.external_id === externalId)?.unidade ?? null;
+  try {
+    const saida = await ctx.consultar(CONSULTA_CADASTRO_RESUMO, { cliente_ids: [], usuario_ids: [], produto_ids: [], produto_external_ids: [externalId] });
+    return saida?.produtos?.find((p) => p.external_id === externalId)?.unidade ?? null;
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -124,13 +128,8 @@ export function criarConsumidorPrecoDoErp(resolver: ResolverProdutos = resolverP
       }
       const l = plano.linha;
       const produto = await produtoId(ctx, resolver, l.produto_external_id);
-      // RN-VEN-15 (nova, T-0089): preço de outra medida (ex.: CX) não vira o preço da UN. Aviso no monitor (log), sem recusar a linha;
-      // a embalagem vale UN × quantidade. Se já havia uma linha desse external_id, ela deixa de valer (soft delete).
-      if (l.unidade && !precoDoErpEhDaBase(l.unidade, await unidadeBase(ctx, l.produto_external_id))) {
-        ctx.log.warn({ external_id: l.external_id, unidade: l.unidade }, 'preço do ERP com unidade diferente da base do produto ignorado (a embalagem vale unidade base × quantidade, RN-VEN-15)');
-        await ctx.db.query('update catalogo.tabela_preco_item set deleted_at = now() where external_id = $1 and deleted_at is null', [l.external_id]);
-        return;
-      }
+      // RN-CAT-20 / RN-VEN-15 (Frente B): preço obrigatório por Produto + Unidade (base e Caixa Master convivem na mesma tabela).
+      const unidadeResolvida = (l.unidade?.trim() || (await unidadeBase(ctx, l.produto_external_id)) || 'UN').toUpperCase();
       const tabela = await tabelaId(ctx.db, l.tabela_external_id, l.tabela_nome);
       const filial = await resolverFilial(ctx, l.filial_external_id);
       // RN-CORE-39 (T-0149): o item que muda de filial pelo mesmo external_id vira tombstone NA FILIAL ANTIGA (o pull filtra por filial, então
@@ -138,12 +137,13 @@ export function criarConsumidorPrecoDoErp(resolver: ResolverProdutos = resolverP
       await ctx.db.query('update catalogo.tabela_preco_item set deleted_at = now() where external_id = $1 and deleted_at is null and filial_id is distinct from $2::uuid', [l.external_id, filial]);
       // Fim da vigência do ERP é inclusivo (data civil); no Catálogo o fim é exclusivo: dia seguinte à meia-noite UTC.
       await ctx.db.query(
-        `insert into catalogo.tabela_preco_item (tenant_id, tabela_preco_id, produto_id, preco_cents, vigencia_inicio, vigencia_fim, external_id, filial_id)
-         values (plataforma.tenant_atual(), $1, $2, $3, $4::date::timestamptz, case when $5::date is null then null else ($5::date + 1)::timestamptz end, $6, $7::uuid)
+        `insert into catalogo.tabela_preco_item (tenant_id, tabela_preco_id, produto_id, unidade, preco_cents, vigencia_inicio, vigencia_fim, external_id, filial_id)
+         values (plataforma.tenant_atual(), $1, $2, $3, $4, $5::date::timestamptz, case when $6::date is null then null else ($6::date + 1)::timestamptz end, $7, $8::uuid)
          on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null
-         do update set tabela_preco_id = excluded.tabela_preco_id, produto_id = excluded.produto_id, preco_cents = excluded.preco_cents,
-                       vigencia_inicio = excluded.vigencia_inicio, vigencia_fim = excluded.vigencia_fim, filial_id = excluded.filial_id`,
-        [tabela, produto, l.preco_cents, l.vigencia_inicio, l.vigencia_fim, l.external_id, filial],
+         do update set tabela_preco_id = excluded.tabela_preco_id, produto_id = excluded.produto_id, unidade = excluded.unidade,
+                       preco_cents = excluded.preco_cents, vigencia_inicio = excluded.vigencia_inicio,
+                       vigencia_fim = excluded.vigencia_fim, filial_id = excluded.filial_id`,
+        [tabela, produto, unidadeResolvida, l.preco_cents, l.vigencia_inicio, l.vigencia_fim, l.external_id, filial],
       );
     },
   });

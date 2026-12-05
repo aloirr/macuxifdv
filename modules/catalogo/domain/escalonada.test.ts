@@ -119,10 +119,10 @@ describe('catalogo.precos_cliente@1: faixas[] (RN-VEN-23, RN-CAT-05, RN-CAT-06)'
     expect(precosDoCliente({ ...base, tabelaId: null }).itens[0]).not.toHaveProperty('faixas');
   });
 
-  it('compatibilidade: sem faixas na entrada a saída é a do consumidor antigo, e `embalagens` nunca é preenchido (RN-VEN-15 nova)', () => {
+  it('compatibilidade: sem faixas na entrada omite faixas e devolve embalagens quando há preço próprio de Caixa Master (RN-CAT-20 / RN-VEN-15)', () => {
     const { faixas: _f, ...semFaixas } = base;
     const r = precosDoCliente({ ...semFaixas, itens: [...itens, { price_table_id: T, product_id: P1, price_cents: 11000, unit: 'CX' }] });
-    expect(r.itens[0]).toEqual({ produto_id: P1, preco_cents: 1000, motivo_sem_preco: null });
+    expect(r.itens[0]).toEqual({ produto_id: P1, preco_cents: 1000, motivo_sem_preco: null, embalagens: [{ unidade: 'CX', preco_cents: 11000 }] });
   });
 });
 
