@@ -246,17 +246,17 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
  * Tabela que rola na horizontal dentro do próprio quadro. Aceita o miolo (`<thead>`/`<tbody>`), que ele embrulha no próprio `<table>`,
  * ou um `<table>` pronto da tela (com `data-testid`), que só ganha a largura mínima: nunca tabela dentro de tabela.
  */
-/** Zebra e destaque de passagem do padrão ERP nas linhas de `<tbody>` (`MARCA.linhaAlternada`). */
+/** Zebra suave e destaque de passagem com filete lateral Sol (T-0235, Modelo 1 — Corporativo Denso). */
 export const CLASSE_ZEBRA_TABELA =
-  '[&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[var(--color-linha-alternada,#FBFAF8)] [&_tbody>tr:hover]:bg-ground';
+  '[&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[var(--color-linha-alternada,#FBFAF8)] [&_tbody>tr:hover]:bg-ground [&_tbody>tr:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--color-grafico)]';
 
 /** Moldura opcional de tabela solta (fora de `Panel`/`section` que já possui borda própria). */
-export const CLASSE_MOLDURA_TABELA = 'rounded-[10px] border border-line bg-surface';
+export const CLASSE_MOLDURA_TABELA = 'overflow-hidden rounded-[10px] border border-line bg-surface';
 
 export function TableScroll({ children, minWidth }: { children: ReactNode; minWidth: number }) {
   const pronta = tabelaPronta(children);
   return (
-    <div className={cx('-mx-1 overflow-x-auto px-1', CLASSE_ZEBRA_TABELA)}>
+    <div className={cx('-mx-1 overflow-x-auto rounded-[10px] px-1', CLASSE_ZEBRA_TABELA)}>
       {pronta ? (
         cloneElement(pronta, { style: estiloDaTabela(minWidth, pronta.props.style) })
       ) : (
@@ -268,11 +268,11 @@ export function TableScroll({ children, minWidth }: { children: ReactNode; minWi
   );
 }
 
-/** T-0224 / T-0231 (paridade ERP): cabeçalho Névoa #ECEEF1, 12 px negrito caixa-alta Azul noite #1E3350, linha azul de 2 px; células 13 px com borda 1 px #DFE2E6. */
+/** T-0235 (Tabela Modelo 1 — Corporativo Denso): cabeçalho sólido Azul noite #1E3350, 12 px negrito caixa-alta branco; células 13 px com borda 1 px #DFE2E6. */
 export const th =
-  'border-b-2 border-accent bg-neutral-soft px-3 py-2 text-left text-[12px] font-bold tracking-[0.04em] whitespace-nowrap text-accent-ink uppercase';
+  'bg-accent px-3.5 py-2.5 text-left text-[12px] font-bold tracking-[0.05em] whitespace-nowrap text-white uppercase';
 export const thNum = `${th} text-right`;
-export const td = 'border-b border-line px-3 py-2 align-middle text-[13px]';
+export const td = 'border-b border-line px-3.5 py-2.5 align-middle text-[13px]';
 export const tdNum = `${td} text-right tabular-nums`;
 
 /* ---------- badges e barras ---------- */
@@ -287,8 +287,21 @@ const BADGE: Record<BadgeTone, string> = {
   warning: 'text-warning bg-warning-soft',
 };
 
+const BADGE_PONTO: Record<BadgeTone, string> = {
+  pending: 'bg-accent',
+  success: 'bg-success',
+  danger: 'bg-danger',
+  neutral: 'bg-ink-3',
+  warning: 'bg-warning',
+};
+
 export function Badge({ tone, children, className }: { tone: BadgeTone; children: ReactNode; className?: string }) {
-  return <span className={cx('inline-block rounded-lg px-2 py-[3px] text-[12px] font-medium whitespace-nowrap', BADGE[tone], className)}>{children}</span>;
+  return (
+    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-[12px] font-medium whitespace-nowrap', BADGE[tone], className)}>
+      <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', BADGE_PONTO[tone])} />
+      {children}
+    </span>
+  );
 }
 
 /** Um selo da Situação. A tela monta a lista do mais importante para o menos. */

@@ -137,12 +137,12 @@ export function TabelaDados<T>({
         className={
           classeAlternativa
             ? cx('inline-flex max-w-full items-center gap-1 rounded-[6px] font-semibold hover:text-ink', FOCO_VISIVEL, ativa ? 'text-ink' : 'text-ink-2', classeAlternativa)
-            : cx('inline-flex max-w-full items-center gap-1 rounded-[6px] font-bold tracking-[0.04em] text-accent-ink uppercase hover:text-ink', FOCO_VISIVEL)
+            : 'inline-flex max-w-full items-center gap-1 rounded-[6px] text-[12px] font-bold tracking-[0.05em] text-white uppercase hover:text-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
         }
         aria-label={classeAlternativa ? `${c.titulo}, ${direcao}` : undefined}
       >
         <span>{c.titulo}</span>
-        <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'opacity-40' : undefined}>
+        <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'opacity-65' : undefined}>
           {setaDaOrdem(ordem, c.id)}
         </span>
       </button>
@@ -162,7 +162,7 @@ export function TabelaDados<T>({
           ))}
         </div>
       )}
-      <div className={cx('overflow-x-auto', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
+      <div className={cx('overflow-x-auto rounded-[10px]', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
         <table className="w-full table-auto border-collapse text-[13px]" data-testid={testId}>
           <caption className="sr-only">{rotulo}</caption>
           <thead>
@@ -218,7 +218,7 @@ export function TabelaDados<T>({
                     </td>
                   ))}
                   {temColunaAcoes && (
-                    <td className={cx(td, 'w-[1%] py-1 text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                    <td className={cx(td, 'w-[1%] py-1.5 text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
                       <MenuAcoes
                         acoes={listaAcoes}
                         variante={cadastro ? 'acoes' : varianteAcoes}

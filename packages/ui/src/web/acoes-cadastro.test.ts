@@ -75,8 +75,8 @@ describe('botão "Ações ▾" (componentes.md §5.7)', () => {
     expect(c).toEqual(expect.arrayContaining(['bg-surface', 'text-ink', 'border', 'border-field', 'font-medium']));
     expect(c).not.toContain('font-semibold');
   });
-  it('linha 36 px; rodapé 42 px, a altura do "+ Novo"; abaixo de 768 px, 44 px nos dois', () => {
-    expect(lista(classesDoBotaoAcoes('linha'))).toContain('h-9');
+  it('linha compacto (h-7 px-2.5 text-[12px]); rodapé 42 px, a altura do "+ Novo"; abaixo de 768 px, 44 px nos dois', () => {
+    expect(lista(classesDoBotaoAcoes('linha'))).toEqual(expect.arrayContaining(['h-7', 'px-2.5', 'text-[12px]', 'whitespace-nowrap']));
     expect(lista(classesDoBotaoAcoes('rodape'))).toContain('h-[42px]');
     for (const v of ['linha', 'rodape'] as const) expect(lista(classesDoBotaoAcoes(v))).toContain('max-md:h-11');
   });

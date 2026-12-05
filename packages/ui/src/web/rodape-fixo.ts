@@ -29,8 +29,8 @@ export const ROTULO_RODAPE = 'Ações da página';
 export function classesDoRodapeFixo(posicao: PosicaoDoRodape = 'fixo'): string {
   const lugar =
     posicao === 'fixo'
-      ? 'sticky bottom-0 z-20 mt-auto -mx-4 px-4 md:-mx-8 md:px-8'
-      : 'sticky bottom-0 z-10';
+      ? 'sticky bottom-[var(--faixa-rodape-altura,0px)] z-20 mt-auto -mx-4 px-4 md:-mx-8 md:px-8'
+      : 'sticky bottom-[var(--faixa-rodape-altura,0px)] z-10';
   return `${lugar} flex flex-wrap items-center justify-start gap-x-3 gap-y-2 border-t border-line bg-surface py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`;
 }
 

@@ -41,6 +41,9 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
       }),
     );
     expect(html).toContain('data-variante="faixa"');
+    expect(html).toContain('sticky bottom-0 z-30');
+    expect(html).toContain('border-t border-white/10');
+    expect(html).toContain('shadow-[0_-4px_14px_rgba(22,32,42,0.14)]');
     expect(html).toContain('bg-accent');
     expect(html).toContain('text-faixa-texto');
     expect(html).toContain('pb-[max(0.75rem,env(safe-area-inset-bottom))]');

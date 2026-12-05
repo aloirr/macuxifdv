@@ -157,7 +157,7 @@ export function MenuAcoes({
         ) : (
           <>
             <span aria-hidden="true">{ROTULO_ACOES}</span>
-            <IconChevronDown size={14} />
+            <IconChevronDown size={variante === 'rodape' ? 14 : 12} />
           </>
         )}
       </button>

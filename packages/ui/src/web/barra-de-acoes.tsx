@@ -55,7 +55,7 @@ export function BarraDeAcoes({
       data-testid={testId}
       data-barra-fixa={fixa ? '' : undefined}
       className={cx(
-        fixa && 'sticky bottom-0 z-20 mt-auto w-full',
+        fixa && 'sticky bottom-[var(--faixa-rodape-altura,0px)] z-20 mt-auto w-full',
         'border-t border-line bg-surface px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
         className,
       )}

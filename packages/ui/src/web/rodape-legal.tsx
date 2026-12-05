@@ -124,7 +124,7 @@ export function RodapeLegal({
       data-testid="rodape-legal"
       data-variante="faixa"
       className={cx(
-        'flex w-full flex-col gap-3 bg-accent px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[12px] leading-4 text-faixa-texto sm:flex-row sm:items-center md:px-8',
+        'sticky bottom-0 z-30 flex w-full flex-col gap-3 border-t border-white/10 bg-accent px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[12px] leading-4 text-faixa-texto shadow-[0_-4px_14px_rgba(22,32,42,0.14)] sm:flex-row sm:items-center md:px-8',
         direita ? 'sm:justify-between' : 'sm:justify-center',
         className,
       )}
