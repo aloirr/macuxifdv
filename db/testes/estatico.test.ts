@@ -156,6 +156,8 @@ const TABELAS_0103 = ['plataforma.modelo_permissao', 'plataforma.perfil_concessa
 const TABELAS_0115 = ['core.carteira_movimento'] as const;
 /** Tabelas novas da 0117 (T-0217, ADR 0084: comunicados do sino do BKO e o lido por usuário; fora do sync; t0217-comunicado.db.test.ts). */
 const TABELAS_0117 = ['core.comunicado', 'core.comunicado_leitura'] as const;
+/** Tabelas novas da 0127 (Frente B: tabelas oficiais IBGE — globais sem tenant_id, fora do sync, somente leitura). */
+const TABELAS_0127 = ['core.uf_ibge', 'core.municipio_ibge', 'core.bairro_ibge'] as const;
 /** Funções SECURITY DEFINER dos gatilhos de espelho da 0107 (ADR 0073, janela de transição). */
 const ESPELHO_0105 = ['plataforma.perfil_permissao_espelho', 'plataforma.perfil_espelho', 'plataforma.parametro_espelho', 'plataforma.tenant_semear_concessoes'];
 const migracoes = lerMigracoes();
@@ -281,6 +283,7 @@ describe('migrações (estático)', () => {
     expect(nomes[123]).toBe('0124_integracao_funcoes_rest_e_webhook'); // T-0227 Fase 2A (ADR 0089 §3.3.2, §4.2): autenticar_chave (+escopos/nome), autenticar_webhook_erp (SECURITY DEFINER, só macuxi_app) e expurgar_retencao (+idempotencia_api e webhook_recebido.payload) (integracao-funcoes-rest-0124.db.test.ts)
     expect(nomes[124]).toBe('0125_porte_empresa_e_cliente'); // T-0237: porte (MEI/ME/EPP/DEMAIS) em plataforma.tenant e core.cliente e nas funções de dados cadastrais da empresa (porte-empresa-cliente.db.test.ts)
     expect(nomes[125]).toBe('0126_empresa_ficha_receita'); // Paridade FDV=ERP: ficha completa da Receita em plataforma.tenant e funções de dados da empresa (empresa-ficha-receita.db.test.ts)
+    expect(nomes[126]).toBe('0127_ibge_enderecos_caixa_master_preco_unidade'); // Frente B: IBGE completo (uf/municipio/bairro), codigo_uf/codigo_municipio + 3 endereços únicos, Caixa Master em core.produto e unidade NOT NULL em tabela_preco_item
     expect(nomes[61]).toBe('0062_core_catalogo_erp_ordem'); // T-0095 (RN-INT-02/04): erp_alterado_em em mais 9 tabelas do Core e do Catálogo, desligado_no_bko_em em filial e tabela_preco, gatilhos <tabela>_versao_erp e <tabela>_desligado_no_bko e 5 índices da maior versão (erp-ordem.test.ts)
     expect(nomes[60]).toBe('0061_vendedor_reserva_filial'); // T-0149 (RN-VEN-20): vendedor.pedido_item.filial_id derivada do pedido por gatilho e índice da reserva por (tenant, produto, filial) (reserva-filial.test.ts)
     expect(nomes[59]).toBe('0060_vendedor_pedido_item_marca'); // T-0159: vendedor.pedido_item.marca, retrato nulo 1..100 da marca do produto (pedido-item-marca.test.ts)
@@ -353,6 +356,7 @@ describe('migrações (estático)', () => {
         ...TABELAS_0103,
         ...TABELAS_0115,
         ...TABELAS_0117,
+        ...TABELAS_0127,
         'plataforma.super_admin_perfil_permissao',
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,
@@ -1130,7 +1134,8 @@ describe('fixture dois-tenants (estático)', () => {
     // super-admin (0035, ADR 0029): fora dos tenants e só por função; não é dado de tenant (super-admin.test.ts cria as linhas)
     // catálogo de planos (0070; o app lê o do próprio tenant desde a 0086): fora dos tenants, gravado antes por planosDaFixture
     // modelos de perfil (0105, ADR 0073): cópia do SDK, fora dos tenants, gravada pela própria migração
-    const deTenant = [...tabelasCriadas().keys()].filter((t) => !(TABELAS_SO_POR_FUNCAO as readonly string[]).includes(t) && t !== 'plataforma.plano' && t !== 'plataforma.modelo_permissao');
+    // tabelas IBGE (0127, Frente B): referência nacional compartilhada, fora dos tenants, gravada pela própria migração
+    const deTenant = [...tabelasCriadas().keys()].filter((t) => !(TABELAS_SO_POR_FUNCAO as readonly string[]).includes(t) && t !== 'plataforma.plano' && t !== 'plataforma.modelo_permissao' && !(TABELAS_0127 as readonly string[]).includes(t));
     expect([...ORDEM_TABELAS, ...TABELAS_PESQUISA_DO_GATILHO, ...ORDEM_TREINAMENTO].sort()).toEqual(deTenant.sort());
     for (const t of comTenant.filter((x) => !(TABELAS_PESQUISA_DO_GATILHO as readonly string[]).includes(x))) {
       const linhas = dados[t as keyof typeof dados];

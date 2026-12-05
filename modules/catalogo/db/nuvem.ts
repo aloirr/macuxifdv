@@ -51,8 +51,8 @@ export const tabelaPrecoItem = catalogo.table('tabela_preco_item', {
   preco_cents: bigint('preco_cents', { mode: 'number' }).notNull(),
   vigencia_inicio: timestamp('vigencia_inicio', { withTimezone: true }),
   vigencia_fim: timestamp('vigencia_fim', { withTimezone: true }),
-  /** 0013 (RN-VEN-15): nulo = unidade base; 'CX' = preço próprio da caixa. */
-  unidade: text('unidade'),
+  /** 0013/0127 (RN-VEN-15): sigla da unidade vendida (ex.: 'UN', 'CX', 'CAIXA'); NOT NULL desde a 0127. */
+  unidade: text('unidade').notNull().default('UN'),
   /**
    * 0056 (T-0149, RN-CORE-39, ADR 0040): filial do preço (id de core.filial, SEM FK; validado por core.filiais@1). Nulo na
    * escrita vira a padrão (gatilho). Único vivo: (tabela, filial, produto, unidade, início).
