@@ -618,3 +618,12 @@ Referência: `docs/produto/referencias/R-20261103-130003-alexandre-novo-pedido.h
     imagem aprovada em `docs/design/telas/` (ordem, tamanhos, textos). Tela fora da spec ou com cara de rascunho (valores em
     frase corrida, frase explicativa sobrando, alinhamento solto) é 🔴 e não passa.
 11. Seletores e tabelas em ordem alfabética pela §4.11 (pedidos pela data, a mais nova primeiro); `ordem="recebida"` só com motivo.
+12. **Zero sugestão de filtro ou escolha sem autorização (§8.1):** qualquer botão, link ou chip de preset/atalho pronto de filtro, permissão, escopo ou papel sem autorização expressa do Alexandre é 🔴 e reprova a entrega.
+
+### 8.1 Proibido criar sugestão de filtro ou escolha sem autorização (05/12/2026)
+> Regra permanente obrigatória para todo o Macuxi FDV (app Campo, app Gestão, BKO e Portal), definida pelo Alexandre em 05/12/2026: *"Porcaria desnecessaria. Adicione nas regras do design para nao criar nenhuma sugestao de filtro ou escolha sem minna autorizacao. Ja audite tudo e retire. Erp e fdv"*.
+
+- **Proibido adicionar presets, sugestões ou atalhos prontos** (botões, links ou chips de preenchimento rápido) para permissões, escopos, papéis ou filtros — por exemplo: *"Conector / ERP local"*, *"ERP Nuvem (REST)"*, *"BI somente leitura"*, *"Últimos 7 dias"*, *"Hoje"*, *"Sugestões"*, etc. — **sem pedido expresso do Alexandre**.
+- **Apenas os controles reais que o usuário precisa:** manter somente os controles diretos da tela (campo de busca, `<select>` de filtro de situação/vendedor/campo, inputs de data de/até e checkboxes reais de recursos e permissões), sem pré-preencher presets nem adicionar barras de atalhos de sugestão.
+- **Revisão obrigatória:** o `designer-ux` e o `corretor-redundancias` reprovam (🔴) qualquer tela, modal, painel ou simulação que inclua sugestão de filtro ou escolha não autorizada.
+
