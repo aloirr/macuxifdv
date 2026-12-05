@@ -35,7 +35,7 @@ export function EntidadesPanel({
   const colunas: ReadonlyArray<ColunaDaTabela<LinhaEntidade>> = [
     { id: 'entidade', titulo: 'Entidade', celula: (l) => ROTULO_ENTIDADE[l.entidade], texto: (l) => ROTULO_ENTIDADE[l.entidade] },
     { id: 'ultima', titulo: 'Última carga', naoQuebra: true, prioridade: 3, celula: (l) => textoUltimaCarga(l, tz), texto: (l) => textoUltimaCarga(l, tz) },
-    { id: 'situacao', titulo: 'Situação', naoQuebra: true, celula: (l) => (l.comFalha ? <Badge tone="danger">Com falha</Badge> : <Badge tone="success">Em dia</Badge>) },
+    { id: 'situacao', titulo: 'Situação', naoQuebra: true, celula: (l) => (l.comFalha ? <Badge tone="danger">Com falha</Badge> : <span className="text-ink">Em dia</span>) },
     { id: 'linhas', titulo: 'Linhas integradas', numero: true, naoQuebra: true, prioridade: 2, celula: (l) => textoLinhas(l.lotes[0]!.status, l.lotes[0]!.recebidas, l.lotes[0]!.com_erro) },
   ];
 
