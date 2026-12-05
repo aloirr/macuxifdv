@@ -30,7 +30,7 @@ export function BotaoMenuMovel({
       aria-controls={idGaveta}
       data-testid="cabecalho-bko.menu"
       onClick={aoAbrir}
-      className={`flex size-11 shrink-0 items-center justify-center rounded-xl border border-faixa-texto text-white md:hidden ${FOCO}`}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-md border border-faixa-texto text-white md:hidden ${FOCO}`}
     >
       <span aria-hidden="true" className="text-[22px] leading-none">
         ☰

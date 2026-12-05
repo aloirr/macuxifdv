@@ -63,6 +63,7 @@ export function CabecalhoBko({
   inicio,
   acaoMenu,
   marcaEstreita,
+  selo,
   fuso,
   menuUsuario,
   sino,
@@ -71,6 +72,8 @@ export function CabecalhoBko({
   inicio?: string;
   acaoMenu?: ReactNode;
   marcaEstreita?: ReactNode;
+  /** Selo opcional logo após a marca (ex.: pílula `Plataforma` no portal Superadmin, paridade com o ERP). */
+  selo?: ReactNode;
   logoCliente?: string | null;
   /** Fuso do tenant (IANA); vazio ou inválido = America/Manaus. */
   fuso?: string | null;
@@ -82,7 +85,7 @@ export function CabecalhoBko({
   const minuto = useSyncExternalStore(assinarMinuto, minutoAgora, semMinuto);
   const data = minuto === null ? null : dataHoraDoCabecalho(new Date(minuto * 60_000), fuso);
   return (
-    <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 box-border flex h-16 w-full max-w-full items-center gap-1.5 overflow-x-clip bg-faixa pr-3 pl-2 text-white sm:gap-3.5 sm:pr-4">
+    <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 box-border flex h-16 w-full max-w-full items-center gap-2 overflow-x-clip bg-faixa pr-3 pl-2 text-white sm:gap-3.5 sm:pr-4">
       {acaoMenu}
       {marcaEstreita && !logoCliente && <div className="flex shrink-0 sm:hidden">{marcaEstreita}</div>}
       {inicio ? (
@@ -90,15 +93,10 @@ export function CabecalhoBko({
           <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
         </Link>
       ) : <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />}
+      {selo && <div className="flex shrink-0 items-center">{selo}</div>}
       <div className="ml-0.5 flex min-w-0 flex-1 items-center overflow-hidden sm:ml-3.5">
-        <p data-testid="cabecalho-bko.data" className="flex min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre sm:min-h-5 sm:text-[15px] sm:leading-5">
-          {data && (
-            <>
-              <span className="hidden min-w-0 truncate sm:block">{data.longa}</span>
-              <span className="min-w-0 truncate sm:hidden">{data.diaCurto}</span>
-              <span className="shrink-0 sm:hidden">{` - ${data.hora}`}</span>
-            </>
-          )}
+        <p data-testid="cabecalho-bko.data" className="hidden min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre sm:flex sm:min-h-5 sm:text-[15px] sm:leading-5">
+          {data && <span className="min-w-0 truncate">{data.longa}</span>}
         </p>
       </div>
       {/* sino (T-0217): sem sessão fica vazio e não ocupa largura */}

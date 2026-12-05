@@ -95,6 +95,8 @@ export function IntegracaoDoPortal({
       escopo={escopo}
       operacoes={operacoes}
       monitor={monitor}
+      empresaNome={empresa.razao_social}
+      empresaCodigo={empresa.codigo}
       fuso={empresa.fuso}
       podeCopiar={podeCopiarChave(sessao)}
       aoCopiar={(id, senha) => copiarChaveNoPortal(operacoes, id, senha)}

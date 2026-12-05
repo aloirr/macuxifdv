@@ -14,21 +14,50 @@ import type { CepEncontrado } from '@macuxi/core/contracts';
 import {
   CODIGOS_CADASTRO_EMPRESA,
   ehInscricaoEstadualIsenta,
-  GravarDadosCadastraisEmpresaSchema,
+  formatarCnae,
+  GravarFichaCadastralEmpresaSchema,
   rotuloPorteEmpresa,
+  rotuloRegimeTributario,
   type ConsultaCnpjResposta,
   type DadosCadastraisEmpresa,
-  type GravarDadosCadastraisEmpresa,
+  type GravarFichaCadastralEmpresa,
 } from '@macuxi/platform-sdk';
 
 import { ehRotaAusente, ErroPortal } from './portal-api';
 import { formatarTelefone, mascararCnpj } from './portal-formato';
 
-/** As 12 chaves que o administrador edita, na ordem da tela (11 da 0102 + `porte` da 0125). */
-export const CAMPOS_CADASTRO = ['razao_social', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email', 'inscricao_estadual', 'porte'] as const;
+/** As 22 chaves que o administrador edita/persiste (11 da 0102 + `porte` da 0125 + 10 da ficha da Receita 0126). */
+export const CAMPOS_CADASTRO = [
+  'razao_social',
+  'logradouro',
+  'numero',
+  'complemento',
+  'bairro',
+  'municipio',
+  'municipio_ibge',
+  'uf',
+  'cep',
+  'telefone',
+  'email',
+  'inscricao_estadual',
+  'porte',
+  'regime_tributario',
+  'cnae_principal',
+  'cnae_principal_descricao',
+  'cnae_secundarios',
+  'situacao_cadastral',
+  'situacao_cadastral_data',
+  'data_abertura',
+  'natureza_juridica',
+  'receita_consultada_em',
+] as const;
 export type CampoCadastro = (typeof CAMPOS_CADASTRO)[number];
 /** O que o formulário edita: texto como digitado (vazio = não preenchido). */
 export type FormularioCadastro = Record<CampoCadastro, string>;
+
+const CAMPOS_CONTADOS_ALTERACAO: readonly CampoCadastro[] = CAMPOS_CADASTRO.filter(
+  (c) => c !== 'cnae_principal_descricao' && c !== 'receita_consultada_em',
+);
 
 export const TEXTOS_CADASTRO = Object.freeze({
   titulo: 'Dados da empresa',
@@ -58,12 +87,22 @@ export const ROTULOS_CADASTRO: Readonly<Record<CampoCadastro | 'cnpj' | 'nome_fa
   complemento: 'Complemento',
   bairro: 'Bairro',
   municipio: 'Município',
+  municipio_ibge: 'Código IBGE',
   uf: 'UF',
   cep: 'CEP',
   telefone: 'Telefone',
   email: 'E-mail',
   inscricao_estadual: 'Inscrição estadual',
-  porte: 'Tipo de empresa (Porte)',
+  porte: 'Porte',
+  regime_tributario: 'Regime tributário',
+  cnae_principal: 'Principal',
+  cnae_principal_descricao: 'Descrição do CNAE principal',
+  cnae_secundarios: 'Secundários',
+  situacao_cadastral: 'Situação',
+  situacao_cadastral_data: 'Data da situação',
+  data_abertura: 'Abertura',
+  natureza_juridica: 'Natureza jurídica',
+  receita_consultada_em: 'Última consulta',
 });
 
 export const ROTULO_ENDERECO = 'Endereço';
@@ -71,12 +110,56 @@ export const ROTULO_ENDERECO = 'Endereço';
 /** Campos que ocupam a linha toda no cartão e na gaveta (o resto vai em pares). */
 export const CAMPOS_LARGOS: ReadonlySet<string> = new Set(['razao_social', 'nome_fantasia', 'endereco', 'email']);
 
+function rotuloSituacaoCadastral(s: string | null | undefined): string | null {
+  const t = s?.trim() ?? '';
+  if (!t) return null;
+  return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1).toLocaleLowerCase('pt-BR');
+}
+
+/** Converte data civil ISO (`YYYY-MM-DD`) para `DD/MM/AAAA`; mantém valores já formatados ou retorna `''`. */
+export function formatarDataCivilBrPortal(iso: string | null | undefined): string {
+  const t = iso?.trim() ?? '';
+  if (!t) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : t;
+}
+
+/** Formata o instante ISO da última consulta na Receita no fuso da empresa (`Consultada em DD/MM/AAAA HH:MM`). */
+export function formatarUltimaConsultaPortal(iso: string | null | undefined, fuso?: string | null): string {
+  const t = iso?.trim() ?? '';
+  if (!t) return '';
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    const fmt = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: fuso?.trim() || 'America/Manaus',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    return `Consultada em ${fmt.format(d).replace(',', '')}`;
+  } catch {
+    return `Consultada em ${t.slice(0, 10).split('-').reverse().join('/')}`;
+  }
+}
+
+/** Sincroniza Porte × Regime tributário exatamente como o Macuxi ERP (`ficha-receita.tsx`). */
+export function sincronizarPorteERegimePortal(atual: FormularioCadastro, novoPorte: string): FormularioCadastro {
+  if (novoPorte === 'MEI') return { ...atual, porte: novoPorte, regime_tributario: 'mei' };
+  const proximoRegime =
+    atual.regime_tributario === 'mei' ? (novoPorte ? 'simples' : '') : atual.regime_tributario;
+  return { ...atual, porte: novoPorte, regime_tributario: proximoRegime };
+}
+
 /**
  * Linhas do cadastro, na ordem da tela (a gaveta; o cartão junta o endereço em `linhasDaLeitura`): CNPJ, inscrição estadual,
- * tipo de empresa (porte), razão social, nome fantasia, endereço, telefone e e-mail. `valor` vazio = não preenchido.
+ * porte, regime tributário, razão social, nome fantasia, endereço, telefone e e-mail. `valor` vazio = não preenchido.
  */
 export function linhasDoCadastro(d: DadosCadastraisEmpresa): { campo: keyof typeof ROTULOS_CADASTRO; rotulo: string; valor: string }[] {
-  const valores: Record<keyof typeof ROTULOS_CADASTRO, string> = {
+  const valores: Partial<Record<keyof typeof ROTULOS_CADASTRO, string>> = {
     cnpj: d.cnpj ? mascararCnpj(d.cnpj) : '',
     razao_social: d.razao_social,
     nome_fantasia: d.nome_fantasia ?? '',
@@ -91,9 +174,10 @@ export function linhasDoCadastro(d: DadosCadastraisEmpresa): { campo: keyof type
     email: d.email ?? '',
     inscricao_estadual: d.inscricao_estadual ?? '',
     porte: rotuloPorteEmpresa(d.porte),
+    regime_tributario: rotuloRegimeTributario(d.regime_tributario),
   };
   const ordem = ['cnpj', 'inscricao_estadual', 'porte', 'razao_social', 'nome_fantasia', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email'] as const;
-  return ordem.map((campo) => ({ campo, rotulo: ROTULOS_CADASTRO[campo], valor: valores[campo] }));
+  return ordem.map((campo) => ({ campo, rotulo: ROTULOS_CADASTRO[campo], valor: valores[campo] ?? '' }));
 }
 
 /**
@@ -120,7 +204,7 @@ export function linhasDaLeitura(d: DadosCadastraisEmpresa): LinhaDaLeitura[] {
   });
 }
 
-/** Formulário a partir do cadastro lido (CEP e telefone já com a máscara). */
+/** Formulário a partir do cadastro lido (CEP, telefone e CNAE já com a máscara). */
 export function formularioDoCadastro(d: DadosCadastraisEmpresa): FormularioCadastro {
   return {
     razao_social: d.razao_social,
@@ -129,12 +213,22 @@ export function formularioDoCadastro(d: DadosCadastraisEmpresa): FormularioCadas
     complemento: d.complemento ?? '',
     bairro: d.bairro ?? '',
     municipio: d.municipio ?? '',
+    municipio_ibge: d.municipio_ibge ?? '',
     uf: d.uf ?? '',
     cep: d.cep ? formatarCep(d.cep) : '',
     telefone: d.telefone ? formatarTelefone(d.telefone) : '',
     email: d.email ?? '',
     inscricao_estadual: d.inscricao_estadual ?? '',
     porte: d.porte ?? '',
+    regime_tributario: d.porte === 'MEI' ? 'mei' : (d.regime_tributario ?? ''),
+    cnae_principal: d.cnae_principal ? formatarCnae(d.cnae_principal) : '',
+    cnae_principal_descricao: d.cnae_principal_descricao ?? '',
+    cnae_secundarios: d.cnae_secundarios ?? '',
+    situacao_cadastral: d.situacao_cadastral ?? '',
+    situacao_cadastral_data: d.situacao_cadastral_data ?? '',
+    data_abertura: d.data_abertura ?? '',
+    natureza_juridica: d.natureza_juridica ?? '',
+    receita_consultada_em: d.receita_consultada_em ?? '',
   };
 }
 
@@ -157,7 +251,12 @@ export function alternarIsentoInscricaoEstadualPortal(
 }
 
 /** O que a Receita devolve, campo a campo (`null` = a Receita não tem). A inscrição estadual não vem da Receita. */
-function daReceita(r: ConsultaCnpjResposta): Record<CampoCadastro, string | null> {
+function daReceita(r: ConsultaCnpjResposta, consultadoEm?: string): Record<CampoCadastro, string | null> {
+  const cnaeSecundariosTexto = r.cnae_secundarios?.length
+    ? r.cnae_secundarios
+        .map((c) => (c.descricao ? `${formatarCnae(c.codigo)} — ${c.descricao}` : formatarCnae(c.codigo)))
+        .join('\n')
+    : null;
   return {
     razao_social: r.razao_social,
     logradouro: r.endereco.logradouro,
@@ -165,12 +264,22 @@ function daReceita(r: ConsultaCnpjResposta): Record<CampoCadastro, string | null
     complemento: r.endereco.complemento,
     bairro: r.endereco.bairro,
     municipio: r.municipio,
+    municipio_ibge: r.municipio_ibge ?? null,
     uf: r.uf,
     cep: r.cep ? formatarCep(r.cep) : null,
     telefone: r.telefone ? formatarTelefone(r.telefone) : null,
     email: r.email,
     inscricao_estadual: null,
     porte: r.porte ?? null,
+    regime_tributario: r.regime_tributario ?? (r.porte === 'MEI' ? 'mei' : null),
+    cnae_principal: r.cnae_principal ? formatarCnae(r.cnae_principal.codigo) : null,
+    cnae_principal_descricao: r.cnae_principal?.descricao?.trim() || null,
+    cnae_secundarios: cnaeSecundariosTexto,
+    situacao_cadastral: rotuloSituacaoCadastral(r.situacao_cadastral),
+    situacao_cadastral_data: r.situacao_cadastral_data ?? null,
+    data_abertura: r.data_abertura ?? null,
+    natureza_juridica: r.natureza_juridica ?? null,
+    receita_consultada_em: consultadoEm ?? new Date().toISOString(),
   };
 }
 
@@ -180,24 +289,33 @@ function daReceita(r: ConsultaCnpjResposta): Record<CampoCadastro, string | null
  * preenchido veio do CEP (`r.pelo_cep`, T-0213; pesquisa de CEP da RN-CORE-75), não da
  * Receita; o aviso diz "Endereço completado pelo CEP".
  */
-export function preencherVazios(atual: FormularioCadastro, r: ConsultaCnpjResposta): { formulario: FormularioCadastro; preenchidos: CampoCadastro[]; peloCep: boolean } {
-  const receita = daReceita(r);
+export function preencherVazios(
+  atual: FormularioCadastro,
+  r: ConsultaCnpjResposta,
+  consultadoEm?: string,
+): { formulario: FormularioCadastro; preenchidos: CampoCadastro[]; peloCep: boolean } {
+  const receita = daReceita(r, consultadoEm);
   const formulario = { ...atual };
   const preenchidos: CampoCadastro[] = [];
   for (const c of CAMPOS_CADASTRO) {
     const valor = receita[c]?.trim();
-    if (atual[c].trim() === '' && valor) {
+    if (c === 'receita_consultada_em') {
+      if (valor) formulario[c] = valor;
+      continue;
+    }
+    if ((atual[c] ?? '').trim() === '' && valor) {
       formulario[c] = valor;
-      preenchidos.push(c);
+      if (c !== 'cnae_principal_descricao') preenchidos.push(c);
     }
   }
+  if (formulario.porte === 'MEI') formulario.regime_tributario = 'mei';
   const doCep: readonly string[] = r.pelo_cep ?? [];
   return { formulario, preenchidos, peloCep: preenchidos.some((c) => doCep.includes(c)) };
 }
 
 /** O formulário mudou em relação ao que foi lido (sem contar espaços nas pontas). */
 export function formularioMudou(f: FormularioCadastro, lido: FormularioCadastro): boolean {
-  return CAMPOS_CADASTRO.some((c) => f[c].trim() !== lido[c].trim());
+  return CAMPOS_CADASTRO.some((c) => (f[c] ?? '').trim() !== (lido[c] ?? '').trim());
 }
 
 /**
@@ -220,15 +338,15 @@ export function aplicarCepNoFormulario(atual: FormularioCadastro, cep: CepEncont
   };
 }
 
-/** Total de campos alterados (11 chaves do cadastro + nome fantasia quando editável e modificado). */
+/** Total de campos alterados (campos visíveis do cadastro + nome fantasia quando editável e modificado). */
 export function contarCamposAlterados(
   f: FormularioCadastro,
   lido: FormularioCadastro,
   nomeFantasiaMudou = false,
 ): number {
   let n = nomeFantasiaMudou ? 1 : 0;
-  for (const c of CAMPOS_CADASTRO) {
-    if (f[c].trim() !== lido[c].trim()) n += 1;
+  for (const c of CAMPOS_CONTADOS_ALTERACAO) {
+    if ((f[c] ?? '').trim() !== (lido[c] ?? '').trim()) n += 1;
   }
   return n;
 }
@@ -251,11 +369,11 @@ function errosDosProblemas(problemas: readonly { caminho: string; mensagem: stri
 }
 
 /**
- * Confere o formulário com o schema do SDK antes de enviar (a API revalida): o corpo do `PUT` (11 chaves, normalizado) ou os
+ * Confere o formulário com o schema do SDK antes de enviar (a API revalida): o corpo do `PUT` (normalizado) ou os
  * erros por campo.
  */
-export function corpoDoCadastro(f: FormularioCadastro): { ok: true; corpo: GravarDadosCadastraisEmpresa } | { ok: false; erros: ErrosDoCadastro } {
-  const p = GravarDadosCadastraisEmpresaSchema.safeParse(f);
+export function corpoDoCadastro(f: FormularioCadastro): { ok: true; corpo: GravarFichaCadastralEmpresa } | { ok: false; erros: ErrosDoCadastro } {
+  const p = GravarFichaCadastralEmpresaSchema.safeParse(f);
   if (p.success) return { ok: true, corpo: p.data };
   return { ok: false, erros: errosDosProblemas(p.error.issues.map((i) => ({ caminho: i.path.join('.'), mensagem: i.message }))) };
 }

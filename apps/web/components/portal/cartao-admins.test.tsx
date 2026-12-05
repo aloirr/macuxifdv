@@ -47,8 +47,11 @@ const linha = (html: string, n: number) => {
 };
 
 describe('cartão Administradores: quem não entra no portal', () => {
-  it('admin + vendedor: etiqueta "Entra só pelo app" com a dica, e o "Redefinir senha" continua', () => {
+  it('admin + vendedor: etiqueta "Entra só pelo app" com a dica, e-mail sem quebra feia e MenuAcoes (Ações)', () => {
     const html = renderizar([admin(1, 'Ana Souza', { entra_no_portal: true }), admin(7, 'Marcos Reis', { entra_no_portal: false })]);
+    expect(html).not.toContain('break-all');
+    expect(html).toContain('whitespace-nowrap');
+    expect(html).toContain('>Ações<');
     const marcos = linha(html, 7);
     expect(marcos).toContain(TEXTOS_ADMINS.soPeloApp);
     expect(marcos).toContain(`title="${TEXTOS_ADMINS.soPeloAppDica}"`);

@@ -169,12 +169,12 @@ export function MenuUsuario({ identidade, onSair, trocarSenha, onAbrirPerfil, fo
           }
         }}
         className={cx(
-          'flex min-h-11 max-w-[min(320px,60vw)] items-center gap-2.5 rounded-xl p-[3px] text-left sm:py-1 sm:pr-2 sm:pl-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2',
+          'flex min-h-11 max-w-[min(320px,60vw)] items-center gap-2.5 rounded-full p-[3px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-md sm:py-1 sm:pr-2 sm:pl-1',
           'border border-white/40 text-white hover:bg-white/10 focus-visible:outline-white',
           aberto && 'bg-white/10',
         )}
       >
-        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[13px] font-bold text-ink">
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-soft text-[13px] font-bold text-accent-ink">
           {fotoUrl ? <img src={fotoUrl} alt="" className="h-full w-full object-cover" /> : iniciais(titulo)}
         </span>
         {/* abaixo de 640 px só o círculo com foto ou iniciais (nome e papel vão no rótulo do botão e em Ver perfil) */}
