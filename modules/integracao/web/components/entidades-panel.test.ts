@@ -51,4 +51,22 @@ describe('entidades-panel e monitor-painel: colunas, menu "⋯" e sem título pr
     expect(css).toMatch(/\.tabela-integracoes-fdv tbody tr:hover \{[^}]*background: var\(--mx-cor-linha-hover\);/s);
     expect(css).not.toContain('#ffffff');
   });
+
+  it('Modal Endpoints responsivo: URL base + Copiar em 1 linha no desktop, .link-atalho limpo e tabela-permissoes sem corte em WEBHOOK', () => {
+    const css = readFileSync(new URL('./integracoes-rest.css', import.meta.url), 'utf8');
+    expect(css).toMatch(
+      /\.faixa-resumo-modal-rest \{[^}]*grid-template-columns: minmax\(110px, max-content\) minmax\(150px, max-content\) minmax\(0, 1fr\);[^}]*gap: 8px 24px;/s,
+    );
+    expect(css).toMatch(/\.base-rest-linha \{[^}]*flex-wrap: nowrap;[^}]*min-width: 0;/s);
+    expect(css).toMatch(/\.base-rest-linha \.mono-rest \{[^}]*white-space: nowrap;[^}]*overflow-wrap: normal;[^}]*word-break: normal;/s);
+    expect(css).toMatch(/\.link-atalho \{[^}]*border: 0;[^}]*background: transparent;/s);
+    expect(css).toMatch(/\.link-atalho:focus:not\(:focus-visible\) \{[^}]*outline: 0;/s);
+    expect(css).toMatch(/\.link-atalho:focus-visible \{[^}]*outline: 2px solid var\(--mx-cor-azul-noite\);/s);
+    expect(css).toMatch(/table\.tabela-permissoes \{[^}]*width: 100%;[^}]*table-layout: fixed;/s);
+    expect(css).toMatch(/\.tabela-permissoes thead th \{[^}]*padding: 0 4px;[^}]*box-sizing: border-box;/s);
+    expect(css).toMatch(/\.tabela-permissoes thead th:first-child \{[^}]*width: auto;/s);
+    expect(css).toMatch(/\.tabela-permissoes thead th:nth-child\(5\) \{[^}]*padding-right: 8px;/s);
+    expect(css).toMatch(/\.tabela-permissoes tbody tr\.linha-recurso td:first-child \{[^}]*overflow-wrap: anywhere;/s);
+    expect(css).toMatch(/@media \(max-width: 760px\) \{[^}]*\.faixa-resumo-modal-rest \{[^}]*grid-template-columns: minmax\(0, 1fr\);/s);
+  });
 });
