@@ -201,6 +201,8 @@ export const cliente = core.table('cliente', {
   /** IE ou 'ISENTO' (só PJ). */
   inscricao_estadual: text('inscricao_estadual'),
   ind_ie_dest: text('ind_ie_dest'),
+  /** 0125 (T-0237): porte da empresa cliente PJ (MEI, ME, EPP, DEMAIS); CHECK cliente_porte_formato. */
+  porte: text('porte'),
   /** Observações vindas do ERP; a linha automática "Cadastro incompleto: falta ..." é montada na exibição. */
   observacao: text('observacao'),
   /** CHECK: cadastro_incompleto = (cadastro_campos_faltantes não vazio). Calculado pelo domain do Core. */

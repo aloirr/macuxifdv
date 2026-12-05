@@ -37,7 +37,7 @@ const ADMIN_B = DOIS_TENANTS.B.usuarios.admin;
 const SEM_SESSAO = '00000000-0000-4000-8000-000000000102';
 const COLUNAS = ['logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email', 'inscricao_estadual'] as const;
 const CHAVES_GRAVAR = ['razao_social', ...COLUNAS];
-const CHAVES_LER = ['tenant_id', 'cnpj', 'razao_social', 'nome_fantasia', ...COLUNAS, 'atualizado_em'];
+const CHAVES_LER = ['tenant_id', 'cnpj', 'razao_social', 'nome_fantasia', ...COLUNAS, 'porte', 'atualizado_em'];
 const HASH_NOVO = '$argon2id$v=19$m=1,t=1,p=1$bm92bw$bm92b2hhc2g';
 
 describe('0102 dados da empresa (estático)', () => {
