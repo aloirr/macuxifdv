@@ -23,7 +23,6 @@
 set -euo pipefail
 
 PASTA="${MACUXI_DIR:-/opt/macuxi}"
-BANCO=macuxi
 log() { echo "[banco-dbaas] $(date -u +%H:%M:%S) $*"; }
 erro() { echo "[banco-dbaas] ERRO: $2" >&2; exit "$1"; }
 
@@ -33,6 +32,10 @@ for f in .env banco.env admin.env imagens.env; do
 done
 dc() { docker compose --env-file .env --env-file imagens.env --profile ferramentas "$@"; }
 psqlc() { dc run --rm --no-deps -T pgcliente psql -X -v ON_ERROR_STOP=1 -At -F '|' "$@"; }
+
+BANCO="$(sed -n 's/^MACUXI_PG_BANCO=//p' banco.env | tail -n 1)"
+BANCO="${BANCO:-macuxi}"
+[[ "$BANCO" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || erro 2 "MACUXI_PG_BANCO inválido em banco.env: $BANCO"
 
 HOST="$(sed -n 's/^MACUXI_PG_HOST=//p' banco.env | tail -n 1)"
 [[ "$HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || erro 2 "MACUXI_PG_HOST ausente ou inválido em banco.env (secret PROD_PG_HOST)"

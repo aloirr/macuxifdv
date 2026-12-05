@@ -33,6 +33,7 @@
 import { lerConfigApp, urlApp, urlPortal } from '@macuxi/db';
 import { carregarChavesConexaoErp } from '@macuxi/integracao/api';
 import pg from 'pg';
+import { criarClienteDbctlSocket } from './banco-dados-cliente';
 import { createApp } from './app';
 import { destinosAppDoAmbiente } from './app-versao';
 import { lerArmazenamentoDoAmbiente } from './armazenamento-s3';
@@ -114,6 +115,13 @@ const app = createApp({
   backupEmpresaDisponivel: backupEmpresaDisponivel(process.env),
   // T-0227 (ADR 0089): chaves do cofre `MACUXI_CHAVE_SEGREDOS_V*` para `/v1/integracao/conexao-erp*` e webhooks do Macuxi ERP
   ...(chavesConexaoErp ? { chavesConexaoErp } : {}),
+  // ADR 0091: controlador local seguro macuxi-dbctl (Unix socket, sem docker.sock) e metadados do banco atual
+  clienteDbctl: criarClienteDbctlSocket(process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-dbctl/fdv.sock'),
+  bancoDadosPortal: {
+    hostPadrao: cfg.host,
+    portaPadrao: cfg.porta,
+    bancoPadrao: cfg.banco,
+  },
   // sem dado pessoal em log (CLAUDE.md regra 8): nada de cabeçalhos, IP, query string ou corpo; chave do Conector redigida
   logger: opcoesLogger(process.env.MACUXI_API_LOG ?? 'info'),
 });
