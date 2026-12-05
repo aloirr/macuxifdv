@@ -46,23 +46,29 @@ describe('T-0226: páginas de empresa do BKO', () => {
     }
   });
 
-  it('a ficha usa RodapeFixo, oculta Logo sem imagem e abre Editar tolerante a e-mail legado', () => {
+  it('T-0236: exibe formulário editável direto em 12 colunas (Identificação, Endereço com Buscar CEP, Contato + Logo) e RodapeFixo', () => {
     const html = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qc);
-    expect(html).toContain('Empresa da sessão');
+    expect(html).toContain('Dados cadastrais');
+    expect(html).toContain('Identificação');
+    expect(html).toContain('Endereço');
+    expect(html).toContain('Contato');
+    expect(html).toContain('data-testid="empresa-dados.formulario"');
+    expect(html).toContain('value="Empresa da sessão"');
+    expect(html).toMatch(/data-testid="empresa-dados\.campo-cnpj"[^>]*disabled/);
+    expect(html).toMatch(/data-testid="empresa-dados\.campo-nome_fantasia"[^>]*disabled/);
+    expect(html).toContain('data-testid="empresa-dados.campo-cep"');
+    expect(html).toContain('data-testid="empresa-dados.buscar-cep"');
+    expect(html).toContain('>Buscar CEP<');
     expect(html).toContain('data-testid="empresa-dados.rodape"');
-    expect(html).toContain('Editar');
+    expect(html).toMatch(/data-testid="empresa-dados\.salvar"[^>]*disabled/);
+    expect(html).toContain('data-testid="empresa-dados.receita"');
+    expect(html).toContain('Atualizar pela Receita');
+    expect(html).not.toContain('Editar dados cadastrais');
     expect(html).not.toContain('max-w-[440px]');
     expect(html).not.toContain('Sem logo cadastrada.');
-    expect(html).not.toContain('Logo');
+    expect(html).not.toContain('>Logo<');
     expect(html).not.toContain('Outra empresa');
     expect(renderizar(<EmpresaDadosPage />, [], qc)).toBe('');
-
-    const edicao = renderizar(<EmpresaDadosPage editarInicial />, ['acesso.portal'], qc);
-    expect(edicao).toContain('Editar dados cadastrais');
-    expect(edicao).toContain('Buscar na Receita');
-    expect(edicao).toContain('h-[42px]');
-    expect(edicao).not.toContain('Consulta completada pelo CEP.');
-    expect(edicao.indexOf('Buscar na Receita')).toBeGreaterThan(edicao.indexOf('Inscrição estadual'));
 
     const qcComLogo = novoQueryClient();
     qcComLogo.setQueryData(['core', 'empresa-dados', 'admin-a'], {
@@ -72,7 +78,12 @@ describe('T-0226: páginas de empresa do BKO', () => {
       fuso: 'America/Manaus',
     });
     qcComLogo.setQueryData(['core', 'empresa-logo', 'admin-a'], 'blob:logo-a');
-    expect(renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo)).toContain('src="blob:logo-a"');
+    const comLogo = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo);
+    expect(comLogo).toContain('src="blob:logo-a"');
+    expect(comLogo).toContain('lg:col-span-8');
+    expect(comLogo).toContain('lg:col-span-4');
+    // Empresa sem CNPJ não exibe botão "Atualizar pela Receita"
+    expect(comLogo).not.toContain('Atualizar pela Receita');
   });
 
   it('ver o plano não concede a gestão de módulos; exibe h1 Licenças, selo só na exceção e modal com E-mail e rótulo do perfil', () => {
