@@ -45,7 +45,7 @@ import { type AlvoDaJanela, TrilhaJanela } from './trilha-janela';
 
 const ROTULO_ABA: Record<Aba, string> = { adesao: 'Adesão', pessoas: 'Pessoas', trilhas: 'Trilhas' };
 const ID_BASE_ABAS = 'treinamento';
-const TOM_STATUS: Record<string, BadgeTone> = { rascunho: 'neutral', publicada: 'success', arquivada: 'warning' };
+const TOM_STATUS: Record<string, BadgeTone> = { rascunho: 'neutral', publicada: 'neutral', arquivada: 'warning' };
 const pctOuTraco = (n: number | null) => (n === null ? '—' : formatPct(n, 0));
 const dataBr = (iso: string) => iso.split('-').reverse().join('/');
 const baixarCsv = (conteudo: string, arquivo: string) => downloadBlob(new Blob([conteudo], { type: 'text/csv;charset=utf-8' }), arquivo);
@@ -117,14 +117,14 @@ export function TrilhasPage() {
 
   if (aba === null)
     return (
-      <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="treinamento.trilhas">
+      <div className="flex w-full flex-col gap-5" data-testid="treinamento.trilhas">
         <PageHeader title="Treinamento" />
         <Notice tone="info">Seu perfil não tem acesso ao painel nem ao cadastro de trilhas.</Notice>
       </div>
     );
 
   return (
-    <div className="w-full max-w-[1180px]" data-testid="treinamento.trilhas">
+    <div className="w-full" data-testid="treinamento.trilhas">
       {aba === 'trilhas' ? (
         <ListaDeTrilhas q={trilhas} f={f} topo={abas} filtros={filtros} acoes={acoes} idBase={ID_BASE_ABAS} />
       ) : (
@@ -133,7 +133,7 @@ export function TrilhasPage() {
           {abas}
           <PainelAba idBase={ID_BASE_ABAS} id={aba} ativo className="flex flex-col gap-5">
             <FilterBar>{filtros}</FilterBar>
-            {aba === 'adesao' && <AbaAdesao q={adesao} />}
+            {aba === 'adesao' && <AbaAdesao q={adesao} aoVerTrilha={podeTrilhas ? (titulo) => mudar({ aba: 'trilhas', busca: titulo }) : undefined} />}
             {aba === 'pessoas' && <AbaPessoas q={pessoas} />}
           </PainelAba>
           <RodapeCadastro acoes={acoes} testId="treinamento.rodape" />
@@ -186,7 +186,7 @@ const COLUNAS_ADESAO: ColunaDaTabela<AdesaoResposta['trilhas'][number]>[] = [
   { id: 'nota', titulo: 'Nota média', prioridade: 2, numero: true, largura: '100px', celula: (t) => pctOuTraco(t.nota_media_pct) },
 ];
 
-function AbaAdesao({ q }: { q: Consulta<AdesaoResposta> }) {
+function AbaAdesao({ q, aoVerTrilha }: { q: Consulta<AdesaoResposta>; aoVerTrilha?: (titulo: string) => void }) {
   const d = q.data;
   return (
     <>
@@ -210,6 +210,7 @@ function AbaAdesao({ q }: { q: Consulta<AdesaoResposta> }) {
             colunas={COLUNAS_ADESAO}
             linhas={d.trilhas}
             chave={(t) => t.trilha_id}
+            acoes={aoVerTrilha ? (t) => [{ id: 'ver', rotulo: 'Ver trilha', aoEscolher: () => aoVerTrilha(t.titulo) }] : undefined}
             vazio={<EstadoVazio titulo="Nenhuma trilha publicada ainda." />}
           />
         </>

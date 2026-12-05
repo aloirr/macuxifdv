@@ -246,7 +246,7 @@ function Conteudo({ estado, erros, mudar, somenteLeitura }: { estado: EditorTril
                 <Button size="sm" onClick={() => mudar((x) => ({ ...x, modulos: mover(x.modulos, mi, 1) }))} disabled={mi === estado.modulos.length - 1} aria-label={`Descer módulo ${mi + 1}`}>
                   ↓
                 </Button>
-                <Button size="sm" onClick={() => mudar((x) => ({ ...x, modulos: remover(x.modulos, mi) }))} aria-label={`Remover módulo ${mi + 1}`}>
+                <Button size="sm" onClick={() => mudar((x) => ({ ...x, modulos: remover(x.modulos, mi) }))} aria-label={`Excluir módulo ${mi + 1}`}>
                   <IconTrash size={14} />
                 </Button>
               </div>
@@ -297,7 +297,7 @@ function EditorLicao({
   const alterar = (fn: (x: LicaoForm) => LicaoForm) => mudar((e) => alterarLicao(e, mi, li, fn));
   const prefixo = `treinamento.licao-${mi}-${li}`;
   return (
-    <div className="rounded-xl border border-line p-3" data-testid={prefixo}>
+    <div className="rounded-lg border border-line p-3" data-testid={prefixo}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-semibold text-ink-2">Lição {li + 1}</span>
         {!somenteLeitura && (
@@ -308,7 +308,7 @@ function EditorLicao({
             <Button size="sm" onClick={() => mudar((e) => alterarModulo(e, mi, (m) => ({ ...m, licoes: mover(m.licoes, li, 1) })))} disabled={li === total - 1} aria-label={`Descer lição ${li + 1}`}>
               ↓
             </Button>
-            <Button size="sm" onClick={() => mudar((e) => alterarModulo(e, mi, (m) => ({ ...m, licoes: remover(m.licoes, li) })))} aria-label={`Remover lição ${li + 1}`}>
+            <Button size="sm" onClick={() => mudar((e) => alterarModulo(e, mi, (m) => ({ ...m, licoes: remover(m.licoes, li) })))} aria-label={`Excluir lição ${li + 1}`}>
               <IconTrash size={14} />
             </Button>
           </div>
@@ -339,7 +339,7 @@ function EditorLicao({
       <CampoFormulario rotulo={l.tipo === 'texto' ? 'Texto da lição' : 'Resumo'} opcional={l.tipo !== 'texto'} erro={erros[`${caminho}.texto`]} className="mt-3">
         <textarea className={AREA_TEXTO} aria-invalid={!!erros[`${caminho}.texto`]} rows={l.tipo === 'texto' ? 5 : 2} value={l.texto} onChange={(e) => alterar((x) => ({ ...x, texto: e.target.value }))} data-testid={`${prefixo}-texto`} />
       </CampoFormulario>
-      <label className="mt-2 flex min-h-[44px] items-center gap-2 text-[15px]">
+      <label className="mt-2 flex min-h-[44px] items-center gap-2 text-[13px]">
         <input type="checkbox" className="h-5 w-5" checked={l.quiz !== null} onChange={() => mudar((e) => alternarQuiz(e, mi, li, gerarId))} data-testid={`${prefixo}-quiz`} />
         Quiz no fim da lição
       </label>
@@ -352,7 +352,7 @@ function EditorLicao({
                   <input className={CLASSE_CAMPO} aria-invalid={!!erros[`${caminho}.quiz.questoes.${qi}.enunciado`]} value={q.enunciado} maxLength={1000} onChange={(e) => mudar((x) => alterarQuestao(x, mi, li, qi, (qq) => ({ ...qq, enunciado: e.target.value })))} />
                 </CampoFormulario>
                 {!somenteLeitura && (
-                  <Button size="sm" onClick={() => mudar((x) => removerQuestao(x, mi, li, qi))} aria-label={`Remover questão ${qi + 1}`}>
+                  <Button size="sm" onClick={() => mudar((x) => removerQuestao(x, mi, li, qi))} aria-label={`Excluir questão ${qi + 1}`}>
                     <IconTrash size={14} />
                   </Button>
                 )}
@@ -373,7 +373,7 @@ function EditorLicao({
                     onChange={(e) => mudar((x) => alterarQuestao(x, mi, li, qi, (qq) => ({ ...qq, alternativas: qq.alternativas.map((aa, k) => (k === ai ? { ...aa, texto: e.target.value } : aa)) })))}
                   />
                   {!somenteLeitura && (
-                    <Button size="sm" onClick={() => mudar((x) => alterarQuestao(x, mi, li, qi, (qq) => ({ ...qq, alternativas: remover(qq.alternativas, ai) })))} aria-label={`Remover alternativa ${ai + 1}`}>
+                    <Button size="sm" onClick={() => mudar((x) => alterarQuestao(x, mi, li, qi, (qq) => ({ ...qq, alternativas: remover(qq.alternativas, ai) })))} aria-label={`Excluir alternativa ${ai + 1}`}>
                       <IconTrash size={14} />
                     </Button>
                   )}
