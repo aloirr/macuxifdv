@@ -59,11 +59,12 @@ describe('cabeçalho do BKO', () => {
     expect(render({ sino: <button type="button">sino</button> })).toContain('<div data-testid="cabecalho-bko.sino" class="shrink-0 empty:hidden"><button type="button">sino</button></div>');
   });
 
-  it('T-0224, 390 px: nada passa da borda (data numa linha com reticências; sino e menu inteiros)', () => {
+  it('T-0224 / T-0236, 390 px: nada passa da borda (overflow-x-clip, pr-3, data numa linha com reticências; sino e menu inteiros)', () => {
     const html = render();
     const classes = (testId: string) => new RegExp(`data-testid="${testId.replace('.', '\\.')}" class="([^"]*)"`).exec(html)?.[1]?.split(' ') ?? [];
-    expect(classes('cabecalho-bko.data')).toEqual(expect.arrayContaining(['flex', 'min-w-0', 'whitespace-pre']));
-    expect(html).toMatch(/<div class="ml-1 flex min-w-0 flex-1 items-center sm:ml-3\.5">/);
+    expect(classes('cabecalho-bko')).toEqual(expect.arrayContaining(['overflow-x-clip', 'pr-3', 'w-full', 'max-w-full']));
+    expect(classes('cabecalho-bko.data')).toEqual(expect.arrayContaining(['flex', 'min-w-0', 'max-w-full', 'overflow-hidden', 'whitespace-pre']));
+    expect(html).toMatch(/<div class="ml-0\.5 flex min-w-0 flex-1 items-center overflow-hidden sm:ml-3\.5">/);
     expect(classes('cabecalho-bko.sino')).toContain('shrink-0');
   });
 });

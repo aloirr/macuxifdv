@@ -174,7 +174,7 @@ function Shell({
   const { ativo, trilha, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho, ehMaster);
 
   return (
-    <div className="flex min-h-screen flex-col bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:106px] md:[--menu-lateral-largura:240px]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
       <AvisoModoFalso />
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         <CabecalhoBko

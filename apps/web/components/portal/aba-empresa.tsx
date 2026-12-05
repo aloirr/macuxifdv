@@ -77,12 +77,13 @@ export function EmpresaDados({
   timeMacuxi?: boolean;
 }) {
   return (
-    <div data-testid="empresa-pagina.dados" className="grid items-start gap-4 md:grid-cols-[1.25fr_1fr]">
-      <div className="flex min-w-0 flex-col gap-4">
-        <CartaoDadosCadastrais tenant={tenant} podeEditarNomeFantasia={timeMacuxi} />
-        {timeMacuxi && <CartaoAdmins tenant={tenant} fuso={fuso} />}
-      </div>
-      <div className="flex min-w-0 flex-col gap-4">{marca}</div>
+    <div data-testid="empresa-pagina.dados" className="flex min-w-0 flex-1 flex-col gap-4">
+      <CartaoDadosCadastrais
+        tenant={tenant}
+        podeEditarNomeFantasia={timeMacuxi}
+        marca={marca}
+        administradores={timeMacuxi ? <CartaoAdmins tenant={tenant} fuso={fuso} /> : undefined}
+      />
     </div>
   );
 }

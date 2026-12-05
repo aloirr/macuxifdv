@@ -57,7 +57,7 @@ export function MarcaMenuMovel({
     <Link
       href={inicio}
       aria-label="Ir para o Início"
-      className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm ${gaveta ? '' : 'px-4'} ${FOCO}`}
+      className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm ${gaveta ? '' : 'px-1.5'} ${FOCO}`}
     >
       {logoCliente ? (
         <MarcaDoCabecalho

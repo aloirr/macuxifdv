@@ -1,8 +1,7 @@
 /**
- * ADR 0075 e R-20261124-090942 item 04 — cartão "Dados da empresa" da aba Empresa, renderizado com `react-dom/server` e o cadastro
- * no cache do React Query: "Editar" e o modo só leitura (os valores ficam em `lib/portal-cadastro.test.ts`); a gaveta com o CNPJ só
- * leitura, o nome fantasia editável só para o time da Macuxi, as 11 chaves editáveis, "Trazer dados da Receita Federal" e o rodapé Cancelar/Salvar
- * (Salvar só com mudança).
+ * T-0236 (ADR 0075; paridade 1:1 com o Macuxi ERP): Superadmin `Empresa › Dados cadastrais` em formulário editável
+ * direto na tela em grade de 12 colunas (`Identificação`, `Endereço` com botão `Buscar CEP`, `Contato` + `Logo` lado
+ * a lado, `Administradores` na largura toda abaixo) e barra fixa `RodapeFixo` (`Salvar`, `Descartar`, `Atualizar pela Receita`).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -12,7 +11,7 @@ import type { DadosCadastraisEmpresa } from '@macuxi/platform-sdk';
 
 import { CAMPOS_CADASTRO } from '@/lib/portal-cadastro';
 
-import { CartaoDadosCadastrais, chaveDoCadastro, GavetaDoCadastro } from './cartao-dados-cadastrais';
+import { CartaoDadosCadastrais, chaveDoCadastro, FormularioDoCadastro } from './cartao-dados-cadastrais';
 
 const TENANT = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
 const DADOS: DadosCadastraisEmpresa = {
@@ -39,44 +38,65 @@ function renderizar(no: ReactNode, dados: DadosCadastraisEmpresa | null = DADOS)
   return renderToStaticMarkup(<QueryClientProvider client={qc}>{no}</QueryClientProvider>);
 }
 
-describe('CartaoDadosCadastrais', () => {
-  it('"Editar" no título; só leitura (sem formulário nem campo), com o endereço numa linha só', () => {
-    const html = renderizar(<CartaoDadosCadastrais tenant={TENANT} podeEditarNomeFantasia={false} />);
-    expect(html).toContain('>Dados da empresa<');
-    expect(html).toContain('data-testid="empresa-cadastro.editar"');
+describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', () => {
+  it('renderiza formulário editável direto na página (sem botão Editar nem gaveta), com Identificação, Endereço + Buscar CEP, Contato + Logo, Administradores e RodapeFixo', () => {
+    const html = renderizar(
+      <CartaoDadosCadastrais
+        tenant={TENANT}
+        podeEditarNomeFantasia
+        marca={<div data-testid="slot-logo">Cartão Logo</div>}
+        administradores={<div data-testid="slot-admins">Cartão Admins</div>}
+      />,
+    );
+    expect(html).toContain('Identificação');
+    expect(html).toContain('Endereço');
+    expect(html).toContain('Contato');
+    expect(html).toContain('data-testid="empresa-cadastro.formulario"');
+    expect(html).not.toContain('empresa-cadastro.editar');
+    expect(html).toContain('data-testid="empresa-cadastro.buscar-cep"');
+    expect(html).toContain('>Buscar CEP<');
+    expect(html).toContain('data-testid="slot-logo"');
+    expect(html).toContain('data-testid="slot-admins"');
+    expect(html).toContain('data-testid="empresa-cadastro.rodape"');
+    expect(html).toMatch(/data-testid="empresa-cadastro\.salvar"[^>]*disabled/);
+    expect(html).toContain('data-testid="empresa-cadastro.receita"');
+    expect(html).toContain('Atualizar pela Receita');
+    expect(html).toContain('data-testid="empresa-cadastro.alterados"');
+    // sem alteração inicial, Descartar não aparece
+    expect(html).not.toContain('empresa-cadastro.descartar');
+  });
+
+  it('carregando: exibe indicador de carregamento sem o formulário nem o rodapé', () => {
+    const html = renderizar(<CartaoDadosCadastrais tenant={TENANT} podeEditarNomeFantasia />, null);
     expect(html).not.toContain('empresa-cadastro.formulario');
-    expect(html).not.toMatch(/<input|<select/);
-    expect(html).toContain('data-testid="empresa-cadastro.endereco"');
-    expect(html).not.toContain('data-testid="empresa-cadastro.logradouro"');
+    expect(html).not.toContain('empresa-cadastro.salvar');
   });
 
-  it('carregando: sem "Editar"', () => {
-    expect(renderizar(<CartaoDadosCadastrais tenant={TENANT} podeEditarNomeFantasia />, null)).not.toContain('empresa-cadastro.editar');
-  });
-
-  it('gaveta do admin do cliente: CNPJ e nome fantasia desabilitados; as 11 chaves; Receita; Salvar desabilitado sem mudança', () => {
-    const html = renderizar(<GavetaDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia={false} onFechar={() => undefined} />);
+  it('admin do cliente: CNPJ e nome fantasia desabilitados; as 11 chaves editáveis; Buscar CEP; Receita; Salvar desabilitado sem mudança', () => {
+    const html = renderizar(<FormularioDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia={false} />);
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-cnpj"[^>]*disabled/);
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-nome_fantasia"[^>]*disabled/);
     for (const c of CAMPOS_CADASTRO) expect(html).toContain(`data-testid="empresa-cadastro.campo-${c}"`);
-    expect(html).toContain('Trazer dados da Receita Federal');
+    expect(html).toContain('Buscar CEP');
+    expect(html).toContain('Atualizar pela Receita');
     expect(html).toMatch(/data-testid="empresa-cadastro\.salvar"[^>]*disabled/);
-    expect(html).toContain('data-testid="empresa-cadastro.cancelar"');
-    // a razão social é o único obrigatório; os outros dizem "(opcional)"
+    // a razão social é o único obrigatório; os outros 10 campos do cadastro dizem "(opcional)"
     expect(html.match(/\(opcional\)/g)).toHaveLength(10);
   });
 
-  it('gaveta do time da Macuxi: o nome fantasia editável (opcional), com o valor salvo; o CNPJ segue só leitura', () => {
-    const html = renderizar(<GavetaDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia onFechar={() => undefined} />);
+  it('time da Macuxi: nome fantasia editável (opcional), com o valor salvo; CNPJ segue só leitura', () => {
+    const html = renderizar(<FormularioDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia />);
     const campo = html.match(/<input[^>]*data-testid="empresa-cadastro\.campo-nome_fantasia"[^>]*>/)?.[0] ?? '';
     expect(campo).toContain('value="Uma"');
-    // o atributo, não a classe `disabled:opacity-60`
     expect(campo).not.toMatch(/\sdisabled(=""|\s|>|\/)/);
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-cnpj"[^>]*disabled/);
     expect(html.match(/\(opcional\)/g)).toHaveLength(11);
   });
 
-  it('empresa sem CNPJ: sem o botão da Receita', () => {
-    expect(renderizar(<GavetaDoCadastro tenant={TENANT} dados={{ ...DADOS, cnpj: null }} podeEditarNomeFantasia={false} onFechar={() => undefined} />)).not.toContain('Trazer dados da Receita Federal');
+  it('empresa sem CNPJ: sem o botão Atualizar pela Receita', () => {
+    const html = renderizar(
+      <FormularioDoCadastro tenant={TENANT} dados={{ ...DADOS, cnpj: null }} podeEditarNomeFantasia={false} />,
+    );
+    expect(html).not.toContain('Atualizar pela Receita');
   });
 });

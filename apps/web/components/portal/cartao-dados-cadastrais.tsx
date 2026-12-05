@@ -1,40 +1,62 @@
 'use client';
 
 /**
- * Cartão "Dados da empresa" da aba Empresa do portal (ADR 0075; R-20261124-090942 item 04), no topo da coluna da direita.
- * - Só leitura no cartão: CNPJ, inscrição estadual, razão social, nome fantasia, endereço (numa linha só), telefone e e-mail; o
- *   que não está preenchido fica em branco. "Editar" (time da Macuxi e admin do cliente da própria empresa) abre a gaveta do kit.
- * - Gaveta: CNPJ só leitura; as 11 chaves do `GravarDadosCadastraisEmpresaSchema`, conferidas antes de enviar; o nome fantasia
- *   (uma informação, um lugar: só neste cartão) editável só para o time da Macuxi e gravado à parte, pela rota da marca (T-0182,
- *   `PUT .../marca`), só quando mudou; para o admin do cliente, só leitura; "Trazer dados da Receita Federal" consulta o CNPJ da empresa
- *   e preenche SÓ os campos vazios (`preencherVazios`; o aviso diz quando o endereço veio do CEP); nada grava sem o "Salvar". 422 com o erro embaixo de cada campo; outro erro
- *   no aviso do topo, que recebe o foco (e a rolagem).
- * Regras e textos em `lib/portal-cadastro.ts`. testIDs: empresa-cadastro.*.
+ * Superadmin `Empresa › Dados cadastrais` (T-0236 — paridade 1:1 com o Macuxi ERP e regra MENOS É MAIS):
+ * - Formulário editável direto na página em grade de 12 colunas (sem gaveta lateral / Drawer):
+ *   1) Cartão `Identificação`: CNPJ (só leitura), Razão social, Nome fantasia (editável para time Macuxi via rota da marca),
+ *      Inscrição estadual.
+ *   2) Cartão `Endereço`: CEP + botão `Buscar CEP` (`GET /api-proxy/portal/cep?cep=`, BrasilAPI + fallback ViaCEP, preenche
+ *      Logradouro, Bairro, Município e UF sem gravar), Logradouro, Número, Complemento, Bairro, Município e UF.
+ *   3) Cartão `Contato` (Telefone · E-mail) lado a lado com `Logo` (`marca`, quando fornecido).
+ *   4) Cartão `Administradores` (`administradores`) na largura toda abaixo, quando fornecido (`timeMacuxi`).
+ * - Barra fixa no rodapé da página (`RodapeFixo`): `Salvar`, `Descartar`, `Atualizar pela Receita` (quando há CNPJ) e
+ *   contador discreto de campos alterados (`1 campo alterado` / `N campos alterados`).
+ * Regras puras em `lib/portal-cadastro.ts`. testIDs: empresa-cadastro.*.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UFS_BRASIL } from '@macuxi/comum/endereco';
-import { ConsultaCnpjRespostaSchema, DadosCadastraisEmpresaSchema, MarcaEmpresaSchema, MAX_NOME_FANTASIA, type DadosCadastraisEmpresa } from '@macuxi/platform-sdk';
-import { Button, CampoFormulario, CLASSE_CAMPO, cx, Drawer, ErrorBlock, LoadingBlock, Notice, Panel, useToast, type NoticeTone } from '@macuxi/ui/web';
+import { formatarCep, normalizarCep, UFS_BRASIL } from '@macuxi/comum/endereco';
+import { CepEncontradoSchema, cepTemOitoDigitos, ERRO_CEP_INVALIDO } from '@macuxi/core/contracts';
+import {
+  ConsultaCnpjRespostaSchema,
+  DadosCadastraisEmpresaSchema,
+  MarcaEmpresaSchema,
+  MAX_NOME_FANTASIA,
+  type DadosCadastraisEmpresa,
+} from '@macuxi/platform-sdk';
+import {
+  Button,
+  CampoFormulario,
+  CLASSE_CAMPO,
+  cx,
+  ErrorBlock,
+  LoadingBlock,
+  Notice,
+  Panel,
+  RodapeFixo,
+  useToast,
+  type NoticeTone,
+} from '@macuxi/ui/web';
 
 import { chamarPortal, mensagemDoErro, TEXTO_INDISPONIVEL } from '@/lib/portal-api';
 import {
+  aplicarCepNoFormulario,
   cadastroIndisponivel,
-  CAMPOS_LARGOS,
+  contarCamposAlterados,
   corpoDoCadastro,
   errosDaApi,
   formularioDoCadastro,
   formularioMudou,
-  linhasDaLeitura,
-  linhasDoCadastro,
   preencherVazios,
   ROTULOS_CADASTRO,
+  textoCamposAlterados,
   TEXTOS_CADASTRO as T,
   type CampoCadastro,
   type ErrosDoCadastro,
   type FormularioCadastro,
 } from '@/lib/portal-cadastro';
 import { estadoDoErroCnpj, textoDoEstadoCnpj } from '@/lib/portal-cnpj';
+import { mascararCnpj } from '@/lib/portal-formato';
 import { erroDaGravacao, nomeMudou } from '@/lib/portal-logo';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 
@@ -44,89 +66,111 @@ import { CHAVE_EMPRESAS } from './tela-empresas';
 export const chaveDoCadastro = (tenant: string) => ['portal', tenant, 'cadastro'] as const;
 
 /** Limite de caracteres por campo de texto (o schema do SDK confere; aqui só segura a digitação). */
-const MAXIMO: Partial<Record<CampoCadastro, number>> = { razao_social: 200, logradouro: 200, numero: 20, complemento: 100, bairro: 100, municipio: 100, cep: 9, telefone: 16, email: 254, inscricao_estadual: 20 };
-const TIPO: Partial<Record<CampoCadastro, string>> = { email: 'email', telefone: 'tel' };
-const MODO: Partial<Record<CampoCadastro, 'numeric' | 'tel' | 'email'>> = { cep: 'numeric', telefone: 'tel', email: 'email' };
+const MAXIMO: Partial<Record<CampoCadastro, number>> = {
+  razao_social: 200,
+  logradouro: 200,
+  numero: 20,
+  complemento: 100,
+  bairro: 100,
+  municipio: 100,
+  cep: 9,
+  telefone: 16,
+  email: 254,
+  inscricao_estadual: 20,
+};
+
+type Aviso = { texto: string; tom: NoticeTone } | null;
 
 /** `podeEditarNomeFantasia`: só o time da Macuxi grava o nome fantasia (T-0182, RN-CORE-33); o admin do cliente o vê só leitura. */
-export function CartaoDadosCadastrais({ tenant, podeEditarNomeFantasia }: { tenant: string; podeEditarNomeFantasia: boolean }) {
+export function CartaoDadosCadastrais({
+  tenant,
+  podeEditarNomeFantasia,
+  marca,
+  administradores,
+}: {
+  tenant: string;
+  podeEditarNomeFantasia: boolean;
+  /** Cartão Logo exibido lado a lado com o cartão Contato. */
+  marca?: ReactNode;
+  /** Cartão Administradores exibido na largura toda abaixo (quando `timeMacuxi`). */
+  administradores?: ReactNode;
+}) {
   const q = useQuery({
     queryKey: chaveDoCadastro(tenant),
     queryFn: () => chamarPortal(ROTAS_PORTAL.cadastroDaEmpresa(tenant), { schema: DadosCadastraisEmpresaSchema }),
     retry: (n, e) => !cadastroIndisponivel(e) && n < 2,
   });
-  const [editando, setEditando] = useState(false);
-  return (
-    <Panel
-      title={T.titulo}
-      label={T.titulo}
-      aside={
-        q.data && (
-          <Button size="sm" data-testid="empresa-cadastro.editar" onClick={() => setEditando(true)}>
-            {T.editar}
-          </Button>
-        )
-      }
-    >
-      <div data-testid="empresa-cadastro" className="flex flex-col">
-        {q.isPending && <LoadingBlock label={T.buscandoDados} />}
-        {q.isError &&
-          (cadastroIndisponivel(q.error) ? (
+
+  if (q.isPending) {
+    return (
+      <div data-testid="empresa-cadastro" className="flex min-w-0 flex-1 flex-col gap-4">
+        <Panel title={T.titulo} label={T.titulo}>
+          <LoadingBlock label={T.buscandoDados} />
+        </Panel>
+      </div>
+    );
+  }
+
+  if (q.isError) {
+    return (
+      <div data-testid="empresa-cadastro" className="flex min-w-0 flex-1 flex-col gap-4">
+        <Panel title={T.titulo} label={T.titulo}>
+          {cadastroIndisponivel(q.error) ? (
             <span data-testid="empresa-cadastro.indisponivel" className="text-[14px] text-ink-2">
               {TEXTO_INDISPONIVEL}
             </span>
           ) : (
             <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
-          ))}
-        {q.data && <LeituraDoCadastro dados={q.data} />}
+          )}
+        </Panel>
+        {marca}
+        {administradores}
       </div>
-      {/* monta a cada abertura: o formulário começa do que foi lido */}
-      {q.data && editando && <GavetaDoCadastro tenant={tenant} dados={q.data} podeEditarNomeFantasia={podeEditarNomeFantasia} onFechar={() => setEditando(false)} />}
-    </Panel>
-  );
-}
+    );
+  }
 
-/** Pares de rótulo e valor; vazio = em branco (sem traço nem "não informado"); o endereço numa linha só. */
-function LeituraDoCadastro({ dados }: { dados: DadosCadastraisEmpresa }) {
   return (
-    <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3">
-      {linhasDaLeitura(dados).map((l) => (
-        <div key={l.campo} className={cx('flex min-w-0 flex-col gap-0.5', CAMPOS_LARGOS.has(l.campo) && 'col-span-2')}>
-          <dt className="text-[13px] font-semibold text-ink-2">{l.rotulo}</dt>
-          <dd data-testid={`empresa-cadastro.${l.campo}`} className="m-0 min-h-5 text-[15px] break-words text-ink">
-            {l.valor}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <FormularioDoCadastro
+      key={`${tenant}:${q.data.atualizado_em ?? ''}:${q.data.nome_fantasia ?? ''}`}
+      tenant={tenant}
+      dados={q.data}
+      podeEditarNomeFantasia={podeEditarNomeFantasia}
+      marca={marca}
+      administradores={administradores}
+    />
   );
 }
 
-type Aviso = { texto: string; tom: NoticeTone } | null;
-
-/** Gaveta "Dados da empresa" (montada só enquanto aberta: começa do que foi lido). */
-export function GavetaDoCadastro({
+/** Formulário editável direto na tela (grade 12 colunas: Identificação, Endereço + CEP, Contato + Logo, Administradores + RodapeFixo). */
+export function FormularioDoCadastro({
   tenant,
   dados,
   podeEditarNomeFantasia,
-  onFechar,
+  marca,
+  administradores,
 }: {
   tenant: string;
   dados: DadosCadastraisEmpresa;
   podeEditarNomeFantasia: boolean;
-  onFechar: () => void;
+  marca?: ReactNode;
+  administradores?: ReactNode;
 }) {
+  const idForm = useId();
   const qc = useQueryClient();
   const toast = useToast();
-  const lido = formularioDoCadastro(dados);
+
+  const [lido, setLido] = useState<FormularioCadastro>(() => formularioDoCadastro(dados));
   const [form, setForm] = useState<FormularioCadastro>(lido);
   const [erros, setErros] = useState<ErrosDoCadastro>({});
+  const [nomeSalvo, setNomeSalvo] = useState(dados.nome_fantasia ?? '');
   const [nome, setNome] = useState(dados.nome_fantasia ?? '');
   const [erroNome, setErroNome] = useState<string | null>(null);
   const [aviso, setAviso] = useState<Aviso>(null);
-  const [buscando, setBuscando] = useState(false);
+  const [avisoCep, setAvisoCep] = useState<Aviso>(null);
+  const [buscandoReceita, setBuscandoReceita] = useState(false);
+  const [buscandoCep, setBuscandoCep] = useState(false);
   const [salvando, setSalvando] = useState(false);
-  // erro do Salvar: o aviso fica no topo da gaveta; o foco (e a rolagem) vai até ele
+
   const refAviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (aviso?.tom !== 'danger') return;
@@ -135,29 +179,84 @@ export function GavetaDoCadastro({
   }, [aviso]);
 
   const mudar = (c: CampoCadastro, v: string) => {
-    setForm((f) => ({ ...f, [c]: v }));
+    const proximo = c === 'cep' && v.replace(/\D/g, '').length === 8 ? formatarCep(v) : v;
+    setForm((f) => ({ ...f, [c]: proximo }));
     setErros((x) => ({ ...x, [c]: undefined }));
+    if (c === 'cep') setAvisoCep(null);
   };
 
-  const trazerDaReceita = async () => {
-    if (buscando || !dados.cnpj) return;
-    setBuscando(true);
+  const buscarCep = async () => {
+    if (buscandoCep || salvando || buscandoReceita) return;
+    setAvisoCep(null);
+    if (!cepTemOitoDigitos(form.cep)) {
+      setErros((x) => ({ ...x, cep: ERRO_CEP_INVALIDO }));
+      return;
+    }
+    setErros((x) => ({ ...x, cep: undefined }));
+    setBuscandoCep(true);
+    try {
+      const encontrado = await chamarPortal(ROTAS_PORTAL.cep, {
+        query: { cep: normalizarCep(form.cep) },
+        schema: CepEncontradoSchema,
+      });
+      setForm((atual) => aplicarCepNoFormulario(atual, encontrado));
+      setErros((x) => ({
+        ...x,
+        cep: undefined,
+        logradouro: undefined,
+        bairro: undefined,
+        municipio: undefined,
+        uf: undefined,
+      }));
+      setAvisoCep({ texto: T.cepPreenchido, tom: 'success' });
+    } catch (x) {
+      setAvisoCep({ texto: mensagemDoErro(x), tom: 'warning' });
+    } finally {
+      setBuscandoCep(false);
+    }
+  };
+
+  const atualizarPelaReceita = async () => {
+    if (buscandoReceita || salvando || !dados.cnpj) return;
+    setBuscandoReceita(true);
     setAviso(null);
     try {
-      const r = await chamarPortal(ROTAS_PORTAL.cnpj, { metodo: 'POST', corpo: { cnpj: dados.cnpj }, schema: ConsultaCnpjRespostaSchema });
+      const r = await chamarPortal(ROTAS_PORTAL.cnpj, {
+        metodo: 'POST',
+        corpo: { cnpj: dados.cnpj },
+        schema: ConsultaCnpjRespostaSchema,
+      });
       const p = preencherVazios(form, r);
       setForm(p.formulario);
-      setAviso(p.preenchidos.length > 0 ? { texto: T.preenchidos(p.preenchidos.length, p.peloCep), tom: 'success' } : { texto: T.nadaVazio, tom: 'info' });
+      setErros({});
+      setAviso(
+        p.preenchidos.length > 0
+          ? { texto: T.preenchidos(p.preenchidos.length, p.peloCep), tom: 'success' }
+          : { texto: T.nadaVazio, tom: 'info' },
+      );
     } catch (x) {
       const estado = estadoDoErroCnpj(x);
       setAviso({ texto: (estado && textoDoEstadoCnpj(estado, null)) || mensagemDoErro(x), tom: 'warning' });
     } finally {
-      setBuscando(false);
+      setBuscandoReceita(false);
     }
   };
 
+  const mudouNome = podeEditarNomeFantasia && nomeMudou(nome, nomeSalvo);
+  const totalAlterados = contarCamposAlterados(form, lido, mudouNome);
+  const bloqueado = salvando || buscandoReceita;
+
+  const descartar = () => {
+    setForm(lido);
+    setNome(nomeSalvo);
+    setErros({});
+    setErroNome(null);
+    setAviso(null);
+    setAvisoCep(null);
+  };
+
   const salvar = async () => {
-    if (salvando) return;
+    if (bloqueado || totalAlterados === 0) return;
     setAviso(null);
     const c = corpoDoCadastro(form);
     if (!c.ok) {
@@ -165,23 +264,43 @@ export function GavetaDoCadastro({
       return;
     }
     setSalvando(true);
-    // duas rotas: o cadastro (11 chaves) e, só quando mudou, o nome fantasia (rota da marca, T-0182)
     let etapa: 'cadastro' | 'nome' = 'cadastro';
     try {
+      let proximoLido = lido;
+      let proximoNome = nomeSalvo;
       if (formularioMudou(form, lido)) {
-        const novo = await chamarPortal(ROTAS_PORTAL.cadastroDaEmpresa(tenant), { metodo: 'PUT', corpo: c.corpo, schema: DadosCadastraisEmpresaSchema });
+        const novo = await chamarPortal(ROTAS_PORTAL.cadastroDaEmpresa(tenant), {
+          metodo: 'PUT',
+          corpo: c.corpo,
+          schema: DadosCadastraisEmpresaSchema,
+        });
         qc.setQueryData(chaveDoCadastro(tenant), novo);
-        // a razão social é o título da página da empresa
-        if (novo.razao_social !== dados.razao_social) void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS });
+        proximoLido = formularioDoCadastro(novo);
+        if (novo.razao_social !== dados.razao_social) {
+          void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS });
+        }
       }
       if (mudouNome) {
         etapa = 'nome';
-        const m = await chamarPortal(ROTAS_PORTAL.marcaDaEmpresa(tenant), { metodo: 'PUT', corpo: { nome_fantasia: nome }, schema: MarcaEmpresaSchema });
+        const m = await chamarPortal(ROTAS_PORTAL.marcaDaEmpresa(tenant), {
+          metodo: 'PUT',
+          corpo: { nome_fantasia: nome },
+          schema: MarcaEmpresaSchema,
+        });
         qc.setQueryData(chaveMarca(tenant), m);
-        qc.setQueryData<DadosCadastraisEmpresa>(chaveDoCadastro(tenant), (d) => (d ? { ...d, nome_fantasia: m.nome_fantasia } : d));
+        qc.setQueryData<DadosCadastraisEmpresa>(chaveDoCadastro(tenant), (d) =>
+          d ? { ...d, nome_fantasia: m.nome_fantasia } : d,
+        );
+        proximoNome = m.nome_fantasia ?? '';
       }
+      setLido(proximoLido);
+      setForm(proximoLido);
+      setNomeSalvo(proximoNome);
+      setNome(proximoNome);
+      setErros({});
+      setErroNome(null);
+      setAvisoCep(null);
       toast('success', T.salvos);
-      onFechar();
     } catch (x) {
       if (etapa === 'nome') {
         setErroNome(erroDaGravacao(x).mensagem);
@@ -195,97 +314,341 @@ export function GavetaDoCadastro({
     }
   };
 
-  const mudouNome = podeEditarNomeFantasia && nomeMudou(nome, dados.nome_fantasia);
-  const rodape = (
-    <>
-      <Button data-testid="empresa-cadastro.cancelar" onClick={onFechar}>
-        {T.cancelar}
-      </Button>
-      <Button variant="primary" data-testid="empresa-cadastro.salvar" disabled={salvando || (!formularioMudou(form, lido) && !mudouNome)} onClick={() => void salvar()}>
-        {salvando ? T.salvando : T.salvar}
-      </Button>
-    </>
-  );
+  const cnpjFormatado = dados.cnpj ? mascararCnpj(dados.cnpj) : '';
 
   return (
-    <Drawer open title={T.titulo} onClose={onFechar} rodape={rodape}>
+    <div data-testid="empresa-cadastro" className="flex min-w-0 flex-1 flex-col gap-4">
+      {aviso && (
+        <div ref={refAviso} tabIndex={-1} data-testid="empresa-cadastro.aviso" aria-live="polite">
+          <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
+            {aviso.texto}
+          </Notice>
+        </div>
+      )}
+
       <form
+        id={idForm}
         data-testid="empresa-cadastro.formulario"
         noValidate
-        className="flex flex-col gap-4"
+        className="flex min-w-0 flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           void salvar();
         }}
       >
-        {dados.cnpj && (
-          <Button size="sm" className="self-start" data-testid="empresa-cadastro.receita" data-salvar="false" disabled={buscando} onClick={() => void trazerDaReceita()}>
-            {buscando ? T.buscando : T.receita}
-          </Button>
-        )}
-        {aviso && (
-          <div ref={refAviso} tabIndex={-1} data-testid="empresa-cadastro.aviso" aria-live="polite">
-            <Notice tone={aviso.tom}>{aviso.texto}</Notice>
+        {/* Cartão Identificação (grade 12 colunas) */}
+        <Panel title="Identificação" label="Identificação">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+            <CampoFormulario rotulo={ROTULOS_CADASTRO.cnpj} className="sm:col-span-3">
+              <input
+                data-testid="empresa-cadastro.campo-cnpj"
+                className={CLASSE_CAMPO}
+                value={cnpjFormatado}
+                disabled
+                readOnly
+              />
+            </CampoFormulario>
+
+            <CampoFormulario rotulo={ROTULOS_CADASTRO.razao_social} erro={erros.razao_social} className="sm:col-span-4">
+              <input
+                data-testid="empresa-cadastro.campo-razao_social"
+                className={CLASSE_CAMPO}
+                maxLength={MAXIMO.razao_social}
+                required
+                disabled={bloqueado}
+                aria-invalid={erros.razao_social ? true : undefined}
+                value={form.razao_social}
+                onChange={(e) => mudar('razao_social', e.target.value)}
+              />
+            </CampoFormulario>
+
+            {podeEditarNomeFantasia ? (
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.nome_fantasia}
+                opcional
+                erro={erroNome ?? undefined}
+                className="sm:col-span-3"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-nome_fantasia"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAX_NOME_FANTASIA}
+                  disabled={bloqueado}
+                  aria-invalid={erroNome ? true : undefined}
+                  value={nome}
+                  onChange={(e) => {
+                    setNome(e.target.value);
+                    setErroNome(null);
+                  }}
+                />
+              </CampoFormulario>
+            ) : (
+              <CampoFormulario rotulo={ROTULOS_CADASTRO.nome_fantasia} className="sm:col-span-3">
+                <input
+                  data-testid="empresa-cadastro.campo-nome_fantasia"
+                  className={CLASSE_CAMPO}
+                  value={dados.nome_fantasia ?? ''}
+                  disabled
+                  readOnly
+                />
+              </CampoFormulario>
+            )}
+
+            <CampoFormulario
+              rotulo={ROTULOS_CADASTRO.inscricao_estadual}
+              opcional
+              erro={erros.inscricao_estadual}
+              className="sm:col-span-2"
+            >
+              <input
+                data-testid="empresa-cadastro.campo-inscricao_estadual"
+                className={CLASSE_CAMPO}
+                maxLength={MAXIMO.inscricao_estadual}
+                disabled={bloqueado}
+                aria-invalid={erros.inscricao_estadual ? true : undefined}
+                value={form.inscricao_estadual}
+                onChange={(e) => mudar('inscricao_estadual', e.target.value)}
+              />
+            </CampoFormulario>
           </div>
-        )}
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-          {linhasDoCadastro(dados).map((l) => {
-            const largo = CAMPOS_LARGOS.has(l.campo);
-            if (l.campo === 'nome_fantasia' && podeEditarNomeFantasia) {
-              return (
-                <CampoFormulario key={l.campo} rotulo={l.rotulo} opcional erro={erroNome ?? undefined} className={cx(largo && 'col-span-2')}>
+        </Panel>
+
+        {/* Cartão Endereço (grade 12 colunas com CEP + botão Buscar CEP) */}
+        <Panel title="Endereço" label="Endereço">
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+              <div className="flex items-end gap-2 sm:col-span-4">
+                <CampoFormulario rotulo={ROTULOS_CADASTRO.cep} opcional erro={erros.cep} className="min-w-0 flex-1">
                   <input
-                    data-testid="empresa-cadastro.campo-nome_fantasia"
+                    data-testid="empresa-cadastro.campo-cep"
                     className={CLASSE_CAMPO}
-                    maxLength={MAX_NOME_FANTASIA}
-                    aria-invalid={erroNome ? true : undefined}
-                    value={nome}
-                    onChange={(e) => {
-                      setNome(e.target.value);
-                      setErroNome(null);
+                    inputMode="numeric"
+                    maxLength={MAXIMO.cep}
+                    disabled={bloqueado || buscandoCep}
+                    aria-invalid={erros.cep ? true : undefined}
+                    value={form.cep}
+                    onChange={(e) => mudar('cep', e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      void buscarCep();
                     }}
                   />
                 </CampoFormulario>
-              );
-            }
-            if (l.campo === 'cnpj' || l.campo === 'nome_fantasia') {
-              return (
-                <CampoFormulario key={l.campo} rotulo={l.rotulo} className={cx(largo && 'col-span-2')}>
-                  <input data-testid={`empresa-cadastro.campo-${l.campo}`} className={CLASSE_CAMPO} value={l.valor} disabled readOnly />
-                </CampoFormulario>
-              );
-            }
-            const c = l.campo;
-            return (
-              <CampoFormulario key={c} rotulo={ROTULOS_CADASTRO[c]} opcional={c !== 'razao_social'} erro={erros[c]} className={cx(largo && 'col-span-2')}>
-                {c === 'uf' ? (
-                  <select data-testid="empresa-cadastro.campo-uf" className={CLASSE_CAMPO} value={form.uf} aria-invalid={erros.uf ? true : undefined} onChange={(e) => mudar('uf', e.target.value)}>
-                    <option value="" />
-                    {UFS_BRASIL.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    data-testid={`empresa-cadastro.campo-${c}`}
-                    className={CLASSE_CAMPO}
-                    type={TIPO[c] ?? 'text'}
-                    inputMode={MODO[c]}
-                    maxLength={MAXIMO[c]}
-                    required={c === 'razao_social'}
-                    aria-invalid={erros[c] ? true : undefined}
-                    value={form[c]}
-                    onChange={(e) => mudar(c, e.target.value)}
-                  />
-                )}
+                <Button
+                  type="button"
+                  data-testid="empresa-cadastro.buscar-cep"
+                  data-salvar="false"
+                  className="shrink-0 whitespace-nowrap"
+                  disabled={bloqueado || buscandoCep}
+                  onClick={() => void buscarCep()}
+                >
+                  {buscandoCep ? T.buscandoCep : T.buscarCep}
+                </Button>
+              </div>
+
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.logradouro}
+                opcional
+                erro={erros.logradouro}
+                className="sm:col-span-6"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-logradouro"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAXIMO.logradouro}
+                  disabled={bloqueado}
+                  aria-invalid={erros.logradouro ? true : undefined}
+                  value={form.logradouro}
+                  onChange={(e) => mudar('logradouro', e.target.value)}
+                />
               </CampoFormulario>
-            );
-          })}
+
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.numero}
+                opcional
+                erro={erros.numero}
+                className="sm:col-span-2"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-numero"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAXIMO.numero}
+                  disabled={bloqueado}
+                  aria-invalid={erros.numero ? true : undefined}
+                  value={form.numero}
+                  onChange={(e) => mudar('numero', e.target.value)}
+                />
+              </CampoFormulario>
+
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.complemento}
+                opcional
+                erro={erros.complemento}
+                className="sm:col-span-3"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-complemento"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAXIMO.complemento}
+                  disabled={bloqueado}
+                  aria-invalid={erros.complemento ? true : undefined}
+                  value={form.complemento}
+                  onChange={(e) => mudar('complemento', e.target.value)}
+                />
+              </CampoFormulario>
+
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.bairro}
+                opcional
+                erro={erros.bairro}
+                className="sm:col-span-4"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-bairro"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAXIMO.bairro}
+                  disabled={bloqueado}
+                  aria-invalid={erros.bairro ? true : undefined}
+                  value={form.bairro}
+                  onChange={(e) => mudar('bairro', e.target.value)}
+                />
+              </CampoFormulario>
+
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.municipio}
+                opcional
+                erro={erros.municipio}
+                className="sm:col-span-3"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-municipio"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAXIMO.municipio}
+                  disabled={bloqueado}
+                  aria-invalid={erros.municipio ? true : undefined}
+                  value={form.municipio}
+                  onChange={(e) => mudar('municipio', e.target.value)}
+                />
+              </CampoFormulario>
+
+              <CampoFormulario rotulo={ROTULOS_CADASTRO.uf} opcional erro={erros.uf} className="sm:col-span-2">
+                <select
+                  data-testid="empresa-cadastro.campo-uf"
+                  className={CLASSE_CAMPO}
+                  disabled={bloqueado}
+                  aria-invalid={erros.uf ? true : undefined}
+                  value={form.uf}
+                  onChange={(e) => mudar('uf', e.target.value)}
+                >
+                  <option value="" />
+                  {UFS_BRASIL.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </CampoFormulario>
+            </div>
+
+            {avisoCep && (
+              <div data-testid="empresa-cadastro.aviso-cep" aria-live="polite">
+                <Notice tone={avisoCep.tom} onClose={() => setAvisoCep(null)}>
+                  {avisoCep.texto}
+                </Notice>
+              </div>
+            )}
+          </div>
+        </Panel>
+
+        {/* Cartão Contato lado a lado com o cartão Logo (quando fornecido; senão Contato preenche 12 colunas) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className={cx('min-w-0', marca ? 'lg:col-span-7' : 'lg:col-span-12')}>
+            <Panel title="Contato" label="Contato" className="h-full">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                <CampoFormulario
+                  rotulo={ROTULOS_CADASTRO.telefone}
+                  opcional
+                  erro={erros.telefone}
+                  className="sm:col-span-5"
+                >
+                  <input
+                    data-testid="empresa-cadastro.campo-telefone"
+                    className={CLASSE_CAMPO}
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={MAXIMO.telefone}
+                    disabled={bloqueado}
+                    aria-invalid={erros.telefone ? true : undefined}
+                    value={form.telefone}
+                    onChange={(e) => mudar('telefone', e.target.value)}
+                  />
+                </CampoFormulario>
+
+                <CampoFormulario
+                  rotulo={ROTULOS_CADASTRO.email}
+                  opcional
+                  erro={erros.email}
+                  className="sm:col-span-7"
+                >
+                  <input
+                    data-testid="empresa-cadastro.campo-email"
+                    className={CLASSE_CAMPO}
+                    type="email"
+                    inputMode="email"
+                    maxLength={MAXIMO.email}
+                    disabled={bloqueado}
+                    aria-invalid={erros.email ? true : undefined}
+                    value={form.email}
+                    onChange={(e) => mudar('email', e.target.value)}
+                  />
+                </CampoFormulario>
+              </div>
+            </Panel>
+          </div>
+          {marca && <div className="min-w-0 lg:col-span-5">{marca}</div>}
         </div>
-        <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
-    </Drawer>
+
+      {/* Cartão Administradores na largura toda abaixo (quando timeMacuxi) */}
+      {administradores}
+
+      {/* Barra de ações fixa no rodapé da página (paridade 1:1 com o ERP) */}
+      <RodapeFixo testId="empresa-cadastro.rodape">
+        <Button
+          type="submit"
+          form={idForm}
+          variant={totalAlterados > 0 ? 'primary' : 'secondary'}
+          data-testid="empresa-cadastro.salvar"
+          disabled={bloqueado || totalAlterados === 0}
+        >
+          {salvando ? T.salvando : T.salvar}
+        </Button>
+        {totalAlterados > 0 && (
+          <Button
+            type="button"
+            data-testid="empresa-cadastro.descartar"
+            disabled={bloqueado}
+            onClick={descartar}
+          >
+            {T.descartar}
+          </Button>
+        )}
+        {dados.cnpj && (
+          <Button
+            type="button"
+            data-testid="empresa-cadastro.receita"
+            data-salvar="false"
+            disabled={bloqueado}
+            onClick={() => void atualizarPelaReceita()}
+          >
+            {buscandoReceita ? T.buscando : T.receita}
+          </Button>
+        )}
+        <span data-testid="empresa-cadastro.alterados" role="status" className="text-[13px] text-ink-2">
+          {textoCamposAlterados(totalAlterados)}
+        </span>
+      </RodapeFixo>
+    </div>
   );
 }

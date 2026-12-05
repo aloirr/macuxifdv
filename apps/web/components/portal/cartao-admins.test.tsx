@@ -38,11 +38,11 @@ function renderizar(lista: AdminDaEmpresa[]): string {
   );
 }
 
-/** Trecho da linha do admin `n` (do `<li>` dele até o próximo). */
+/** Trecho da linha do admin `n` (do `<tr>` dele até o fim da linha). */
 const linha = (html: string, n: number) => {
   const inicio = html.indexOf(`data-testid="empresa-admins.item-5d1e2c0a-7b3f-4a51-8c2d-0000000000${String(n).padStart(2, '0')}"`);
   if (inicio < 0) throw new Error(`sem a linha ${n}`);
-  const fim = html.indexOf('</li>', inicio);
+  const fim = html.indexOf('</tr>', inicio);
   return html.slice(inicio, fim);
 };
 
