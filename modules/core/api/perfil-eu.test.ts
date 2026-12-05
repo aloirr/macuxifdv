@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClienteBanco, ContextoRota } from '@macuxi/platform-sdk';
+import { moduloApi } from './index';
 import { rotasDeMeuPerfil } from './perfil-eu';
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
@@ -124,5 +125,10 @@ describe('GET /v1/core/eu/perfil e PUT /v1/core/eu/avatar (T-0229)', () => {
     expect(registrarArquivo).toHaveBeenCalledWith(
       expect.objectContaining({ id: ARQUIVO_ID, finalidade: 'avatar', entidade: 'usuario_avatar', tipo: 'image/jpeg' }),
     );
+  });
+
+  it('registra PUT /v1/core/eu/avatar com acao acesso.bko no moduloApi (ADR 0004)', () => {
+    const put = moduloApi.rotas?.find((r) => r.metodo === 'PUT' && r.caminho === 'eu/avatar');
+    expect(put).toMatchObject({ acao: 'acesso.bko', superficie: 'bko', carteira: 'nao_se_aplica' });
   });
 });
