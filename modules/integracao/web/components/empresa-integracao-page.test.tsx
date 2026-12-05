@@ -191,14 +191,14 @@ function tela(
 }
 
 describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade ERP ↔ FDV)', () => {
-  it('registra empresa/integracao com acao monitor.ver (admin e analista) mantendo o monitor legado', () => {
+  it('registra empresa/integracao com acao monitor.ver (admin e analista) sem duplicar o monitor legado', () => {
     const paginas = moduloWeb.paginas ?? [];
     expect(paginas.find((p) => p.caminho === 'empresa/integracao')).toMatchObject({
       grupo: 'empresa',
       acao: 'monitor.ver',
       componente: EmpresaIntegracaoPage,
     });
-    expect(paginas.find((p) => p.caminho === 'integracao')?.acao).toBe('monitor.ver');
+    expect(paginas.find((p) => p.caminho === 'integracao')).toBeUndefined();
   });
 
   it('Simulação Enxuta v4: tela limpa e agnóstica (zero Macuxi ERP, zero OpenAPI, zero Guia PDF solto), tabela Modelo 1, selo só na exceção e Ações ▾', () => {
