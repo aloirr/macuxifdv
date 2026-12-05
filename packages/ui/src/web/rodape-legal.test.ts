@@ -46,14 +46,16 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
     expect(html).toContain('shadow-[0_-4px_14px_rgba(22,32,42,0.14)]');
     expect(html).toContain('bg-accent');
     expect(html).toContain('text-faixa-texto');
-    expect(html).toContain('pb-[max(0.75rem,env(safe-area-inset-bottom))]');
+    expect(html).toContain('gap-1.5');
+    expect(html).toContain('py-2');
+    expect(html).toContain('pb-[max(0.5rem,env(safe-area-inset-bottom))]');
     expect(html).toContain('>© 2026</span>');
     expect(html).not.toContain('© 2026 Macuxi');
     expect(html).toContain('Macuxi FDV v1.0.49');
     expect(html).toMatch(/href="\/termos"[^>]*data-testid="rodape-legal-termos"/);
     expect(html).toMatch(/href="\/privacidade"[^>]*data-testid="rodape-legal-privacidade"/);
     expect(html).toContain('text-white underline underline-offset-2');
-    expect(html).toContain('max-sm:min-h-[44px]');
+    expect(html).not.toContain('max-sm:min-h-[44px]');
     expect(html).not.toContain('rodape-legal-baixar-app');
   });
 
@@ -74,7 +76,7 @@ describe('RodapeLegal web (RODAPE aprovado)', () => {
     expect(interno).toContain('href="/baixar-app"');
     expect(interno).toContain(CLASSE_BOTAO_RODAPE_FAIXA);
     expect(interno).toContain('border-faixa-texto');
-    expect(interno).toContain('h-[44px] w-full');
+    expect(interno).toContain('h-9 w-full');
     expect(interno).toContain('sm:h-[34px] sm:w-auto');
     expect(interno).toContain('hover:bg-white/10');
     expect(interno).toContain('sm:justify-between');
