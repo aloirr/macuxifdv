@@ -124,8 +124,7 @@ export function Interruptor({
         aria-hidden="true"
         className={cx(
           'relative inline-block h-6 w-10 rounded-full transition-colors motion-reduce:transition-none',
-          marcado ? 'bg-ink' : misto ? 'bg-ink-2' : 'bg-disabled',
-          desabilitado && 'opacity-50',
+          desabilitado ? 'border border-line bg-neutral-soft' : marcado ? 'bg-ink' : misto ? 'bg-ink-2' : 'bg-disabled',
         )}
       >
         <span
@@ -142,7 +141,7 @@ export function Interruptor({
           </span>
         )
       ) : (
-        <span aria-hidden="true" className={cx('min-w-[52px] text-left text-[13px] font-semibold', desabilitado ? 'text-ink-2' : 'text-ink')}>
+        <span aria-hidden="true" className={cx('min-w-[52px] text-left text-[13px] font-semibold', desabilitado ? 'text-ink-3' : 'text-ink')}>
           {texto}
         </span>
       )}
@@ -194,7 +193,10 @@ export function SeletorDeNivel({
         aria-label={rotuloId ? undefined : rotulo}
         aria-describedby={descricaoId}
         aria-disabled={desabilitado || undefined}
-        className={cx('inline-flex flex-wrap justify-end rounded-[12px] border border-field bg-surface p-[2px]', desabilitado && 'opacity-60')}
+        className={cx(
+          'inline-flex flex-wrap justify-end rounded-lg border p-[2px]',
+          desabilitado ? 'border-line bg-neutral-soft text-ink-3' : 'border-field bg-surface',
+        )}
         data-testid={testId}
       >
         {opcoes.map((o) => {

@@ -43,10 +43,10 @@ describe('BarraDeAcoes (web)', () => {
     expect(classes(a)).toEqual(expect.arrayContaining(['flex-1', 'sm:flex-none', `sm:min-w-[${BARRA_DE_ACOES.larguraMinimaNoWeb}px]`]));
   });
 
-  it('MC-2100: abaixo de 640 px o botão tem 44 de altura; a partir de 640 px, os 42 do botão', () => {
+  it('MC-2100: abaixo de 640 px o botão tem 44 de altura; a partir de 640 px, os 34 da densidade corporativa', () => {
     const [a] = filhos(barra) as [No];
     expect(classes(a)).toContain('max-sm:h-11');
-    expect(classesDoBotao('primary')).toContain('h-[42px]');
+    expect(classesDoBotao('primary')).toContain('h-[34px]');
   });
 
   it('destrutiva vai para a ponta direita', () => {

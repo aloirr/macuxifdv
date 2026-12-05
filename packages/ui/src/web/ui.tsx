@@ -75,7 +75,7 @@ export function FilterBar({ children }: { children: ReactNode }) {
  * Névoa #ECEEF1 com texto #5B6673 (5,03:1), sem transparência (MC-2111, como o botão desabilitado).
  */
 export const CLASSE_CAMPO_BASE = cx(
-  'rounded-[10px] border border-field bg-surface text-[15px] font-normal text-ink placeholder:text-ink-2 disabled:cursor-not-allowed disabled:bg-neutral-soft disabled:text-texto-apoio',
+  'rounded-md border border-field bg-surface text-[13px] font-normal text-ink placeholder:text-ink-2 disabled:cursor-not-allowed disabled:border-line disabled:bg-neutral-soft disabled:text-ink-3',
   CLASSES_DESTAQUE.foco,
 );
 
@@ -88,7 +88,7 @@ export function SelectField({ label, children, className, ordem = 'alfabetica', 
     <label className="flex flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
       {label}
       <select
-        className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
+        className={cx(CLASSE_CAMPO_BASE, 'h-[34px] max-sm:min-h-[44px] min-w-[120px] px-2.5', className)}
         {...rest}
       >
         {ordenarOpcoesDoSelect(children, ordem)}
@@ -103,7 +103,7 @@ export function TextField({ label, className, ...rest }: InputHTMLAttributes<HTM
     <label className="flex min-w-0 flex-col gap-[3px] text-[12px] font-semibold text-ink-2">
       {label}
       <input
-        className={cx(CLASSE_CAMPO_BASE, 'h-[38px] min-w-[120px] px-2.5', className)}
+        className={cx(CLASSE_CAMPO_BASE, 'h-[34px] max-sm:min-h-[44px] min-w-[120px] px-2.5', className)}
         {...rest}
       />
     </label>
@@ -122,7 +122,7 @@ export function CampoBusca({ rotulo, className, ...rest }: Omit<InputHTMLAttribu
         type="search"
         aria-label={rotulo}
         placeholder={rotulo}
-        className={cx(CLASSE_CAMPO_BASE, 'h-[38px] w-full pr-2.5 pl-9')}
+        className={cx(CLASSE_CAMPO_BASE, 'h-[34px] max-sm:min-h-[44px] w-full pr-2.5 pl-9')}
         {...rest}
       />
     </div>
@@ -161,8 +161,8 @@ export function CampoFormulario({ rotulo, opcional, erro, children, className }:
 export const CLASSE_CAMPO_ACESSO =
   'h-11 w-full rounded-xl border border-field bg-surface px-3 text-[15px] text-ink outline-none focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-[invalid=true]:border-danger disabled:bg-ground disabled:text-ink-2';
 
-/** Classe do controle dentro do `CampoFormulario`: 42 px, a mesma altura do botão `md`. */
-export const CLASSE_CAMPO = cx(CLASSE_CAMPO_BASE, 'h-[42px] w-full px-3 aria-[invalid=true]:border-danger');
+/** Classe do controle dentro do `CampoFormulario`: 34 px no desktop (44 px no celular), mesma altura do botão `md`. */
+export const CLASSE_CAMPO = cx(CLASSE_CAMPO_BASE, 'h-[34px] max-sm:min-h-[44px] w-full px-3 aria-[invalid=true]:border-danger');
 
 /**
  * Título de quadro com a contagem (revisão do BKO §P6: o número aparece num lugar só). "Pedidos · 12", "Pedidos · 50+"
@@ -192,7 +192,7 @@ export type PropsKpiCard = {
 export function KpiCard({ label, value, sub, valueClass, dark, extra, onClick, selecionado, testid }: PropsKpiCard) {
   const escuro = dark && !selecionado;
   const classe = cx(
-    'flex flex-col gap-1 rounded-[14px] px-4 py-3.5',
+    'flex flex-col gap-1 rounded-lg px-4 py-3.5',
     escuro ? 'bg-ink text-white' : selecionado ? 'border border-accent ring-1 ring-inset ring-accent bg-accent-soft' : 'border border-line bg-surface',
     onClick && cx('min-h-11 w-full cursor-pointer text-left text-ink', CLASSES_DESTAQUE.foco),
   );
@@ -230,7 +230,7 @@ export function KpiGrid({ children, min = 180 }: { children: ReactNode; min?: nu
 
 export function Panel({ title, aside, children, className, label }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; label?: string }) {
   return (
-    <section aria-label={label} className={cx('flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4', className)}>
+    <section aria-label={label} className={cx('flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4', className)}>
       {(title || aside) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {title && <h2 className="m-0 text-[15px] font-bold text-accent-ink">{title}</h2>}
@@ -251,16 +251,16 @@ export const CLASSE_ZEBRA_TABELA =
   '[&_tbody>tr]:bg-surface [&_tbody>tr]:transition-colors [&_tbody>tr:nth-child(even)]:bg-[var(--color-linha-alternada,#FBFAF8)] [&_tbody>tr:hover]:bg-ground [&_tbody>tr:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--color-grafico)]';
 
 /** Moldura opcional de tabela solta (fora de `Panel`/`section` que já possui borda própria). */
-export const CLASSE_MOLDURA_TABELA = 'overflow-hidden rounded-[10px] border border-line bg-surface';
+export const CLASSE_MOLDURA_TABELA = 'overflow-hidden rounded-lg border border-line bg-surface';
 
 export function TableScroll({ children, minWidth }: { children: ReactNode; minWidth: number }) {
   const pronta = tabelaPronta(children);
   return (
-    <div className={cx('-mx-1 overflow-x-auto rounded-[10px] px-1', CLASSE_ZEBRA_TABELA)}>
+    <div className={cx('-mx-1 overflow-x-auto rounded-lg px-1', CLASSE_ZEBRA_TABELA)}>
       {pronta ? (
         cloneElement(pronta, { style: estiloDaTabela(minWidth, pronta.props.style) })
       ) : (
-        <table className="w-full border-collapse text-[15px]" style={{ minWidth }}>
+        <table className="w-full border-collapse text-[13px]" style={{ minWidth }}>
           {children}
         </table>
       )}
@@ -330,7 +330,7 @@ export function EstadoVazio({ titulo, acao, testId, semBorda = false }: { titulo
   return (
     <div
       data-testid={testId}
-      className={cx('flex flex-col items-center gap-3 px-6 py-10 text-center', !semBorda && 'rounded-2xl border border-dashed border-line')}
+      className={cx('flex flex-col items-center gap-3 px-6 py-10 text-center', !semBorda && 'rounded-lg border border-dashed border-line')}
     >
       <span className="text-[15px] font-semibold text-ink-2">{titulo}</span>
       {acao}
@@ -356,7 +356,7 @@ type Variant = 'primary' | 'secondary' | 'link' | 'danger';
  * (`neutral-soft`, #ECEEF1) com texto de apoio (`texto-apoio`, #5B6673, 5,03:1), sem transparência, cursor not-allowed.
  * Sai o `bg-disabled` (#8B96A3) com texto branco (3,00:1). O link desabilitado só troca a cor do texto (5,84:1 no branco).
  */
-const DESABILITADO_CHEIO = 'disabled:border-transparent disabled:bg-neutral-soft disabled:text-texto-apoio';
+const DESABILITADO_CHEIO = 'disabled:border-line disabled:bg-neutral-soft disabled:text-texto-apoio';
 
 /** Anel de foco do teclado: 2 px Azul noite, afastado 2 px (botões, links e o X dos popups). */
 export const FOCO_VISIVEL = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
@@ -364,13 +364,13 @@ export const FOCO_VISIVEL = 'focus-visible:outline-2 focus-visible:outline-offse
 /** Borda e texto do botão secundário; o fundo e o hover ficam com quem usa (o "Ações ▾" aberto fica em Névoa). */
 export const CONTORNO_SECUNDARIO = 'border border-field text-ink';
 
-/** Altura e canto do botão `md` (42 px). */
-export const TAMANHO_BOTAO_MD = 'h-[42px] rounded-xl';
+/** Altura e canto do botão `md` (34 px no desktop; 44 px no celular). */
+export const TAMANHO_BOTAO_MD = 'h-[34px] max-sm:min-h-[44px] rounded-md';
 
 /** Classes do botão do kit web, sem hooks (testável sem DOM). */
 export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md' = 'md'): string {
   const base = `inline-flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed ${FOCO_VISIVEL}`;
-  const sizes = size === 'sm' ? 'h-[38px] rounded-[10px] px-3 text-[15px]' : `${TAMANHO_BOTAO_MD} px-4 text-[15px]`;
+  const sizes = size === 'sm' ? 'h-[30px] max-sm:min-h-[44px] rounded-md px-3 text-[13px]' : `${TAMANHO_BOTAO_MD} px-4 text-[13px]`;
   const variants: Record<Variant, string> = {
     // T-0172 (marca v1): o principal é Azul noite (accent), texto branco 12,77:1
     primary: `font-semibold bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
@@ -380,7 +380,7 @@ export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md'
     // Link em accent-ink (Azul noite, 11,82:1 no Pérola). Hover: sublinhado.
     link: 'h-auto px-0 font-semibold text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
   };
-  return cx(base, variant === 'link' ? 'text-[15px]' : sizes, variants[variant]);
+  return cx(base, variant === 'link' ? 'text-[13px]' : sizes, variants[variant]);
 }
 
 export function Button({ variant = 'secondary', className, size = 'md', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' }) {
@@ -411,7 +411,7 @@ export function Notice({ tone, children, onClose, className }: { tone: NoticeTon
   acusarPrefixoDeAviso(children, 'Notice');
   const Icon = tone === 'success' ? IconCheck : tone === 'info' || tone === 'destaque' ? IconInfo : IconAlert;
   return (
-    <div role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} className={cx('flex items-start gap-2 rounded-[10px] px-3 py-2.5 text-[15px]', NOTICE[tone], className)}>
+    <div role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} className={cx('flex items-start gap-2 rounded-lg px-3 py-2.5 text-[13px]', NOTICE[tone], className)}>
       <Icon size={15} className="mt-[2px] shrink-0" />
       <span className="min-w-0 flex-1">{children}</span>
       {onClose && (
@@ -463,7 +463,7 @@ export function SkeletonCards({ n = 4 }: { n?: number }) {
   return (
     <KpiGrid>
       {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="h-[92px] animate-pulse rounded-[14px] border border-line bg-surface" />
+        <div key={i} className="h-[92px] animate-pulse rounded-lg border border-line bg-surface" />
       ))}
     </KpiGrid>
   );

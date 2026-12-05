@@ -142,7 +142,7 @@ export function TabelaDados<T>({
         aria-label={classeAlternativa ? `${c.titulo}, ${direcao}` : undefined}
       >
         <span>{c.titulo}</span>
-        <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'opacity-65' : undefined}>
+        <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'text-nav-text' : undefined}>
           {setaDaOrdem(ordem, c.id)}
         </span>
       </button>

@@ -75,9 +75,9 @@ describe('botão "Ações ▾" (componentes.md §5.7)', () => {
     expect(c).toEqual(expect.arrayContaining(['bg-surface', 'text-ink', 'border', 'border-field', 'font-medium']));
     expect(c).not.toContain('font-semibold');
   });
-  it('linha compacto (h-7 px-2.5 text-[12px]); rodapé 42 px, a altura do "+ Novo"; abaixo de 768 px, 44 px nos dois', () => {
+  it('linha compacto (h-7 px-2.5 text-[12px]); rodapé 34 px (44 px no celular), a altura do "+ Novo"; abaixo de 768 px, 44 px nos dois', () => {
     expect(lista(classesDoBotaoAcoes('linha'))).toEqual(expect.arrayContaining(['h-7', 'px-2.5', 'text-[12px]', 'whitespace-nowrap']));
-    expect(lista(classesDoBotaoAcoes('rodape'))).toContain('h-[42px]');
+    expect(lista(classesDoBotaoAcoes('rodape'))).toContain('h-[34px]');
     for (const v of ['linha', 'rodape'] as const) expect(lista(classesDoBotaoAcoes(v))).toContain('max-md:h-11');
   });
   it('aberto: fundo Névoa', () => {
@@ -94,9 +94,9 @@ describe('ação escrita no lugar do menu', () => {
     expect(p).toContain('text-danger');
     expect(p).not.toContain('text-accent-ink');
   });
-  it('no rodapé: botão secundário de 42 px (44 px abaixo de 768 px)', () => {
+  it('no rodapé: botão secundário de 34 px (44 px abaixo de 768 px)', () => {
     const c = lista(classesDaAcaoEscrita('rodape'));
-    expect(c).toEqual(expect.arrayContaining(['h-[42px]', 'max-md:h-11', 'border-field', 'bg-surface', 'text-ink']));
+    expect(c).toEqual(expect.arrayContaining(['h-[34px]', 'max-md:h-11', 'border-field', 'bg-surface', 'text-ink']));
     const p = lista(classesDaAcaoEscrita('rodape', true));
     expect(p).toContain('text-danger');
     expect(p).not.toContain('text-ink');

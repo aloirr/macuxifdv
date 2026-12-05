@@ -183,7 +183,7 @@ describe('T-0235: Tabela Padrão Modelo 1 — Corporativo Denso em TabelaDados, 
     expect(html).toContain('w-[1%] text-right whitespace-nowrap');
     // botão de ações explícito e compacto mesmo com 1 ação, no lugar de "⋯"
     expect(html).toContain('data-testid="pedidos.acoes.ana"');
-    expect(html).toContain('h-7 rounded-lg px-2.5 text-[12px]');
+    expect(html).toContain('h-7 rounded-md px-2.5 text-[12px]');
     expect(html).toContain('>Ações</span>');
     expect(html).toContain('aria-haspopup="menu"');
   });

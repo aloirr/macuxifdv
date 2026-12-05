@@ -30,7 +30,7 @@ export function formaDoMenu(quantidade: number, variante: VarianteDoMenu = 'icon
 
 /** Botão "Ações ▾": secundário, peso 500; compacto nas linhas (h-7 px-2.5 text-[12px], T-0235) e 42 px no rodapé; 44 px abaixo de 768 px. */
 export function classesDoBotaoAcoes(variante: Exclude<VarianteDoMenu, 'icone'>, aberto = false): string {
-  const tamanho = variante === 'rodape' ? `${TAMANHO_BOTAO_MD} pr-3 pl-4 text-[15px]` : 'h-7 rounded-lg px-2.5 text-[12px]';
+  const tamanho = variante === 'rodape' ? `${TAMANHO_BOTAO_MD} pr-3 pl-4 text-[13px]` : 'h-7 rounded-md px-2.5 text-[12px]';
   return [
     `inline-flex shrink-0 items-center justify-center gap-1 ${CONTORNO_SECUNDARIO} font-medium whitespace-nowrap transition-colors max-md:h-11 hover:bg-neutral-soft`,
     tamanho,
