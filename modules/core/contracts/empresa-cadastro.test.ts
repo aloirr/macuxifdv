@@ -41,6 +41,37 @@ describe('Empresa › Dados cadastrais (ADR 0075, T-0214, T-0237)', () => {
       fuso: 'America/Manaus',
     };
     expect(EmpresaDadosSchema.safeParse(leitura).success).toBe(true);
+    expect(
+      EmpresaDadosSchema.safeParse({
+        ...leitura,
+        regime_tributario: 'simples',
+        municipio_ibge: '1302603',
+        cnae_principal: '4530703',
+        cnae_principal_descricao: 'Comércio a varejo de peças e acessórios novos para veículos automotores',
+        cnae_secundarios: '4530-7/01 — Comércio por atacado',
+        situacao_cadastral: 'Ativa',
+        situacao_cadastral_data: '2020-05-10',
+        data_abertura: '2018-01-15',
+        natureza_juridica: '206-2 - Sociedade Empresária Limitada',
+        receita_consultada_em: '2026-12-05T14:00:00.000Z',
+      }).success,
+    ).toBe(true);
     expect(EmpresaDadosSchema.safeParse({ ...leitura, extra: 'x' }).success).toBe(false);
+    expect(
+      EmpresaCadastroGravarSchema.parse({
+        ...completo,
+        regime_tributario: 'simples',
+        municipio_ibge: '1302603',
+        cnae_principal: '4530-7/03',
+        situacao_cadastral_data: '10/05/2020',
+        data_abertura: '15/01/2018',
+      }),
+    ).toMatchObject({
+      regime_tributario: 'simples',
+      municipio_ibge: '1302603',
+      cnae_principal: '4530703',
+      situacao_cadastral_data: '2020-05-10',
+      data_abertura: '2018-01-15',
+    });
   });
 });

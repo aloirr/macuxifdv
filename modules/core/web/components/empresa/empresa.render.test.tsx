@@ -46,12 +46,14 @@ describe('T-0226: páginas de empresa do BKO', () => {
     }
   });
 
-  it('Simulação Enxuta v4: zero cartão aninhado, títulos fora do cartão, grade 12 col enxuta, IE+Isento com —, Porte sem selo Veio da Receita e sem (opcional)', () => {
+  it('Paridade absoluta FDV=ERP: CNPJ texto puro, caixa Isento, Regime tributário, IBGE, Atividades (CNAE), Dados da Receita dt/dd e ordem Salvar · Atualizar pela Receita · Descartar', () => {
     const html = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qc);
     expect(html).toContain('Dados cadastrais');
     expect(html).toContain('Identificação');
     expect(html).toContain('Endereço');
+    expect(html).toContain('Atividades (CNAE)');
     expect(html).toContain('Contato');
+    expect(html).toContain('Dados da Receita');
     expect(html).toContain('data-testid="empresa-dados.formulario"');
     expect(html).toContain('value="Empresa da sessão"');
     expect(html).toContain('sm:col-span-6');
@@ -59,16 +61,22 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).toContain('sm:col-span-2');
     expect(html).toContain('sm:col-span-7');
     expect(html).toContain('sm:col-span-3');
-    // CNPJ em texto leitura com tabular-nums, sem font-mono
-    expect(html).toMatch(/data-testid="empresa-dados\.campo-cnpj"[^>]*disabled/);
+    // CNPJ em texto puro de leitura (<p>), sem input cinza desabilitado
+    expect(html).toMatch(/<p[^>]*data-testid="empresa-dados\.campo-cnpj"[^>]*>11\.222\.333\/0001-81<\/p>/);
+    expect(html).not.toMatch(/<input[^>]*data-testid="empresa-dados\.campo-cnpj"/);
     expect(html).toContain('tabular-nums');
     expect(html).not.toContain('font-mono');
     expect(html).toMatch(/data-testid="empresa-dados\.campo-nome_fantasia"[^>]*disabled/);
     expect(html).toContain('data-testid="empresa-dados.campo-inscricao_estadual"');
     expect(html).toContain('data-testid="empresa-dados.campo-inscricao_estadual_isento"');
+    expect(html).toContain('border-field bg-ground');
     expect(html).toContain('Isento');
     expect(html).toContain('data-testid="empresa-dados.campo-porte"');
     expect(html).toContain('>Porte<');
+    expect(html).toContain('data-testid="empresa-dados.campo-regime_tributario"');
+    expect(html).toContain('>Regime tributário<');
+    expect(html).toContain('Simples Nacional');
+    expect(html).toContain('Regime Normal');
     expect(html).not.toContain('Veio da Receita');
     expect(html).not.toContain('(opcional)');
     expect(html).toContain('MEI — Microempreendedor Individual');
@@ -76,9 +84,22 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).toContain('data-testid="empresa-dados.campo-cep"');
     expect(html).toContain('data-testid="empresa-dados.buscar-cep"');
     expect(html).toContain('>Buscar CEP<');
+    expect(html).toContain('data-testid="empresa-dados.campo-municipio_ibge"');
+    expect(html).toContain('Código IBGE');
+    expect(html).toContain('data-testid="empresa-dados.campo-cnae_principal"');
+    expect(html).toContain('data-testid="empresa-dados.campo-cnae_secundarios"');
+    expect(html).toContain('data-testid="empresa-dados.receita-leitura"');
+    expect(html).toContain('Situação');
+    expect(html).toContain('Data da situação');
+    expect(html).toContain('Abertura');
+    expect(html).toContain('Natureza jurídica');
+    expect(html).toContain('Última consulta');
     expect(html).toContain('data-testid="empresa-dados.rodape"');
     expect(html).toMatch(/data-testid="empresa-dados\.salvar"[^>]*disabled/);
     expect(html).toContain('data-testid="empresa-dados.receita"');
+    expect(html).toMatch(/data-testid="empresa-dados\.descartar"[^>]*disabled/);
+    expect(html.indexOf('data-testid="empresa-dados.salvar"')).toBeLessThan(html.indexOf('data-testid="empresa-dados.receita"'));
+    expect(html.indexOf('data-testid="empresa-dados.receita"')).toBeLessThan(html.indexOf('data-testid="empresa-dados.descartar"'));
     expect(html).toContain('Atualizar pela Receita');
     expect(html).not.toContain('Editar dados cadastrais');
     expect(html).not.toContain('max-w-[440px]');
@@ -93,6 +114,9 @@ describe('T-0226: páginas de empresa do BKO', () => {
       nome_fantasia: 'Empresa A',
       inscricao_estadual: 'ISENTO',
       porte: 'EPP',
+      regime_tributario: 'simples',
+      situacao_cadastral: 'Ativa',
+      data_abertura: '2018-01-15',
       codigo: 'AM001',
       fuso: 'America/Manaus',
     });
@@ -100,15 +124,17 @@ describe('T-0226: páginas de empresa do BKO', () => {
     const comLogo = renderizar(<EmpresaDadosPage />, ['acesso.portal'], qcComLogo);
     expect(comLogo).toContain('Logo da empresa');
     expect(comLogo).toContain('src="blob:logo-a"');
-    expect(comLogo).toContain('lg:col-span-8');
+    expect(comLogo).toContain('lg:col-span-5');
     expect(comLogo).toContain('lg:col-span-4');
-    // IE igual a ISENTO inicia checkbox marcado e input desabilitado exibindo '—' (sem repetir ISENTO duas vezes)
+    expect(comLogo).toContain('lg:col-span-3');
+    // IE igual a ISENTO inicia checkbox marcado e input desabilitado com placeholder '—' (sem repetir ISENTO duas vezes)
     const inputIe = comLogo.match(/<input[^>]*data-testid="empresa-dados\.campo-inscricao_estadual"[^>]*>/)?.[0] ?? '';
-    expect(inputIe).toContain('value="—"');
+    expect(inputIe).toContain('placeholder="—"');
     expect(inputIe).toContain('disabled');
     expect(comLogo).not.toContain('value="ISENTO"');
     expect(comLogo).toMatch(/data-testid="empresa-dados\.campo-inscricao_estadual_isento"[^>]*checked/);
     expect(comLogo).toMatch(/<option[^>]*value="EPP"[^>]*selected/);
+    expect(comLogo).toContain('15/01/2018');
     // Empresa sem CNPJ não exibe botão "Atualizar pela Receita"
     expect(comLogo).not.toContain('Atualizar pela Receita');
   });
