@@ -16,7 +16,7 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { rotuloDaLogo } from '@macuxi/platform-sdk';
 import { cx } from '@macuxi/ui/web';
 import { dataHoraDoCabecalho, msAteOProximoMinuto, type NivelDaTrilha } from '@/lib/cabecalho-bko';
-import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_GRAFITE } from '@/lib/logo-marca';
+import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_HORIZONTAL } from '@/lib/logo-marca';
 
 /** Logo A a 28 px de altura (viewBox 514,41 × 110,85 → ≈ 130 px); 24 px abaixo de 768 px. */
 const ALTURA_LOGO = 28;
@@ -53,7 +53,7 @@ export function MarcaDoCabecalho({
       <img src={logoCliente} alt={rotuloDaLogo(empresa)} className="block h-7 w-auto max-w-full object-contain" />
     </span>
   ) : (
-    <img src={SRC_LOGO_NEGATIVO_GRAFITE} alt="Macuxi Força de Vendas" width={LARGURA_LOGO} height={ALTURA_LOGO} className="block h-6 w-auto shrink-0 md:h-7" />
+    <img src={SRC_LOGO_NEGATIVO_HORIZONTAL} alt="Macuxi Força de Vendas" width={LARGURA_LOGO} height={ALTURA_LOGO} className="block h-6 w-auto shrink-0 md:h-7" />
   );
 }
 

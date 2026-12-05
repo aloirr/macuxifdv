@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { SRC_LOGO_NEGATIVO_HORIZONTAL, SRC_SIMBOLO_NEGATIVO } from '@/lib/logo-marca';
+import { SRC_LOGO_NEGATIVO_GRAFITE, SRC_SIMBOLO_NEGATIVO } from '@/lib/logo-marca';
 import { CabecalhoBko } from './cabecalho-bko';
 import { BotaoMenuMovel, GavetaMenuMovel, MarcaMenuMovel } from './menu-movel';
 
@@ -18,13 +18,13 @@ it('liga o acionador de 44 px à gaveta com nome, estado, ícone decorativo e to
   }
 });
 
-it('usa símbolo centralizado no cabeçalho e marca horizontal na gaveta, respeitando a marca própria sem duplicar testId', () => {
+it('usa símbolo centralizado no cabeçalho e marca grafite na gaveta (SYS-01), respeitando a marca própria sem duplicar testId', () => {
   for (const local of ['cabecalho', 'gaveta'] as const) {
     const props = { local, empresa: 'Empresa de teste', inicio: '/config/empresas' };
     const shell = renderToStaticMarkup(<MarcaMenuMovel {...props} />);
     expect(shell).toContain('href="/config/empresas"');
-    expect(shell).toContain(local === 'cabecalho' ? SRC_SIMBOLO_NEGATIVO : SRC_LOGO_NEGATIVO_HORIZONTAL);
-    expect(shell).not.toContain(local === 'cabecalho' ? SRC_LOGO_NEGATIVO_HORIZONTAL : SRC_SIMBOLO_NEGATIVO);
+    expect(shell).toContain(local === 'cabecalho' ? SRC_SIMBOLO_NEGATIVO : SRC_LOGO_NEGATIVO_GRAFITE);
+    expect(shell).not.toContain(local === 'cabecalho' ? SRC_LOGO_NEGATIVO_GRAFITE : SRC_SIMBOLO_NEGATIVO);
     const cliente = renderToStaticMarkup(<MarcaMenuMovel {...props} logoCliente="/logo-cliente.png" />);
     expect(cliente).toContain('src="/logo-cliente.png"');
     expect(cliente).toContain(`data-testid="${local === 'gaveta' ? 'menu-bko.gaveta-logo-cliente' : 'menu-bko.logo-cliente'}"`);

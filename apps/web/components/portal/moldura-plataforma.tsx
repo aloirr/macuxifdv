@@ -174,7 +174,7 @@ function Shell({
   const { ativo, trilha, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho, ehMaster);
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
       <AvisoModoFalso />
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         <CabecalhoBko
@@ -212,7 +212,7 @@ function Shell({
           </nav>
         </GavetaMenuMovel>
 
-        <main className="mt-16 flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer]:pb-0 md:px-8 md:pt-6">
+        <main className="mt-16 flex w-full max-w-full min-w-0 flex-1 flex-col gap-5 overflow-x-clip px-4 pt-5 pb-10 has-[footer]:pb-0 md:px-8 md:pt-6">
           <TrilhaBko niveis={trilha} />
           {voltar && (
             <Link
