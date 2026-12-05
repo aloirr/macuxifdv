@@ -9,7 +9,7 @@ import {
   ALTURA_SIMBOLO_NEGATIVO,
   LARGURA_SIMBOLO_NEGATIVO,
   PROPORCAO_LOGO_HORIZONTAL,
-  SRC_LOGO_NEGATIVO_HORIZONTAL,
+  SRC_LOGO_NEGATIVO_GRAFITE,
   SRC_SIMBOLO_NEGATIVO,
 } from '@/lib/logo-marca';
 
@@ -68,7 +68,7 @@ export function MarcaMenuMovel({
       ) : (
         <img
           alt="Macuxi Força de Vendas"
-          src={gaveta ? SRC_LOGO_NEGATIVO_HORIZONTAL : SRC_SIMBOLO_NEGATIVO}
+          src={gaveta ? SRC_LOGO_NEGATIVO_GRAFITE : SRC_SIMBOLO_NEGATIVO}
           width={gaveta ? Math.round(ALTURA_SIMBOLO_NEGATIVO * PROPORCAO_LOGO_HORIZONTAL) : LARGURA_SIMBOLO_NEGATIVO}
           height={ALTURA_SIMBOLO_NEGATIVO}
           className="block h-6 w-auto"

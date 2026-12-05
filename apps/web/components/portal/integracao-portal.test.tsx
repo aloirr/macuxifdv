@@ -89,19 +89,26 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     expect(html).toContain('data-testid="integracao.aba"');
     expect(html).toContain('data-testid="integracao.busca"');
     expect(html).toContain('data-testid="integracao.filtro-situacao"');
+    expect(html).toContain('data-testid="integracao.tabela"');
     expect(html).toContain('ERP Matriz');
+    expect(html).toContain('Conector local');
     expect(html).toContain('erp-matriz');
     expect(html).toContain('mxf_live••••••••');
+    expect(html).toContain('situacao-ativa-texto">Ativa<');
     expect(html).toContain('data-testid="integracao.endpoints.erp-matriz"');
-    expect(html).toContain('data-testid="integracao.editar.erp-matriz"');
-    expect(html).toContain('data-testid="integracao.trocar-chave.erp-matriz"');
-    expect(html).toContain('data-testid="integracao.revogar.erp-matriz"');
+    expect(html).toContain('data-testid="integracao.acoes.erp-matriz"');
+    expect(html).not.toContain('data-testid="integracao.editar.erp-matriz"');
+    expect(html).not.toContain('data-testid="integracao.trocar-chave.erp-matriz"');
+    expect(html).not.toContain('data-testid="integracao.revogar.erp-matriz"');
     expect(html).toContain('data-testid="integracao.nova-chave"');
+    expect(html).toContain('+ Nova integração');
     expect(html).toContain('data-testid="integracao.abrir-baixar-conector"');
-    expect(html).toContain('data-testid="integracao.guia"');
-    expect(html).toContain('Baixar o guia (PDF)');
-    expect(html).toContain('data-testid="integracao.openapi"');
-    expect(html).toContain('Documentação (OpenAPI 3.1)');
+    expect(html).toContain('Baixar Conector');
+    expect(html).not.toContain('Macuxi ERP');
+    expect(html).not.toContain('Documentação (OpenAPI 3.1)');
+    expect(html).not.toContain('data-testid="integracao.openapi"');
+    expect(html).not.toContain('Baixar o guia (PDF)');
+    expect(html).not.toContain('Base REST:');
 
     // Entidades NÃO podem aparecer soltas na página principal (ficam dentro do modal Endpoints)
     expect(html).not.toContain('data-testid="dados.aba"');

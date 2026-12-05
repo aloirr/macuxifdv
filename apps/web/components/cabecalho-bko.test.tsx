@@ -17,6 +17,7 @@ vi.mock('next/link', () => ({
 
 const { CabecalhoBko } = await import('./cabecalho-bko');
 const { TrilhaBko } = await import('./trilha-bko');
+const { SRC_LOGO_NEGATIVO_GRAFITE, SRC_LOGO_NEGATIVO_HORIZONTAL } = await import('@/lib/logo-marca');
 
 const render = (props: Partial<Parameters<typeof CabecalhoBko>[0]> = {}) =>
   renderToStaticMarkup(<CabecalhoBko empresa="Distribuidora Uma" menuUsuario={<span data-testid="menu" />} {...props} />);
@@ -28,9 +29,11 @@ describe('cabeçalho do BKO', () => {
     expect(render()).toMatch(/^<header /);
   });
 
-  it('logo A a 28 px (24 px abaixo de 768 px), encostado na borda', () => {
+  it('logo A a 28 px (24 px abaixo de 768 px), encostado na borda, usando SRC_LOGO_NEGATIVO_HORIZONTAL na faixa Azul noite (SYS-01)', () => {
     const html = render();
     expect(html).toMatch(/<img src="data:image\/svg\+xml[^"]*" alt="Macuxi Força de Vendas" width="130" height="28" class="block h-6 w-auto shrink-0 md:h-7"/);
+    expect(html).toContain(SRC_LOGO_NEGATIVO_HORIZONTAL);
+    expect(html).not.toContain(SRC_LOGO_NEGATIVO_GRAFITE);
     expect(/data-testid="cabecalho-bko" class="([^"]*)"/.exec(html)?.[1]).toContain('pl-2');
   });
 

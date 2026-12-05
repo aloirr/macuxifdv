@@ -96,9 +96,11 @@ describe('shell web sem laranja cru em texto', () => {
     expect(contraste(apoio, '#f8f6f1')).toBeGreaterThanOrEqual(4.5);
     const cab = fontes.find((x) => x.f.split(sep).join('/') === 'components/cabecalho-bko.tsx')?.texto ?? '';
     expect(cab).toContain('bg-faixa ');
-    expect(cab).toContain('SRC_LOGO_NEGATIVO_GRAFITE');
+    expect(cab).toContain('SRC_LOGO_NEGATIVO_HORIZONTAL');
     expect(cab).toContain('focus-visible:outline-white');
     expect(cab).not.toContain('Macuxi FDV');
+    const menuMovel = fontes.find((x) => x.f.split(sep).join('/') === 'components/menu-movel.tsx')?.texto ?? '';
+    expect(menuMovel).toContain('SRC_LOGO_NEGATIVO_GRAFITE');
     const trilha = fontes.find((x) => x.f.split(sep).join('/') === 'components/trilha-bko.tsx')?.texto ?? '';
     expect(trilha).toContain('text-texto-apoio');
     expect(trilha).toContain('text-accent-ink');

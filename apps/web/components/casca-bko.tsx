@@ -31,7 +31,7 @@ export function CascaBko({ fonte, children }: { fonte: FonteDaCasca; children: R
   const home = { href: inicio, label: 'Início', testId: 'nav-shell-inicio' };
   return (
     // T-0228 / T-0235 / T-0236: o rodapé legal azul escuro é sempre fixo na base da janela; `--faixa-rodape-altura` garante que `RodapeFixo` e o menu fiquem sempre acima dele.
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         {/* T-0216 / T-0230: cabeçalho fixo (64 px) com marca, data/hora, sino e menu do usuário; a trilha fica no topo do `<main>` */}
         <CabecalhoBko empresa={empresa} logoCliente={logoCliente} fuso={fuso} inicio={inicio} sino={sino} menuUsuario={menuUsuario}
@@ -54,7 +54,7 @@ export function CascaBko({ fonte, children }: { fonte: FonteDaCasca; children: R
           </nav>
         </GavetaMenuMovel>
         {/* T-0228: com `RodapeFixo` sticky no fim do `<main>`, o `pb-10` zera para a barra encostar rente acima do rodapé azul */}
-        <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-10 has-[footer]:pb-0 mt-16 md:px-8 md:pt-6">
+        <main className="mt-16 flex w-full max-w-full min-w-0 flex-1 flex-col gap-5 overflow-x-clip px-4 pt-5 pb-10 has-[footer]:pb-0 md:px-8 md:pt-6">
           <TrilhaBko niveis={trilha} />
           {children}
         </main>
