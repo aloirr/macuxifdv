@@ -14,6 +14,7 @@ import {
   ROTA_PORTAL_EMPRESA_ATUAL,
   ROTA_PORTAL_EMPRESA_COM_PLANO,
   ROTA_PORTAL_FRASES_CARGA,
+  ROTA_PORTAL_IA,
   ROTA_PORTAL_PERFIS,
   ROTA_PORTAL_PLANOS,
   ROTA_PORTAL_SESSAO,
@@ -33,6 +34,8 @@ const FRASES_CARGA = semV1(ROTA_PORTAL_FRASES_CARGA);
 const COMUNICADOS = semV1(ROTA_PORTAL_COMUNICADOS);
 /** P1: perfis da plataforma (rota do SDK, com o `/v1`). */
 const PERFIS_PLATAFORMA_ROTA = semV1(ROTA_PORTAL_PERFIS);
+/** ADR 0090: Assistente IA no portal Plataforma (rota do SDK, com o `/v1`). */
+const IA_PORTAL = semV1(ROTA_PORTAL_IA);
 
 export const ROTAS_PORTAL = {
   // Core: acesso ao portal só com e-mail e senha (T-0093; ADR 0031). `login` é pública; `empresa`, `renovar` e `sair` levam o token.
@@ -50,6 +53,17 @@ export const ROTAS_PORTAL = {
   /** v1.0.49 (P1): perfis da plataforma (GET lista contagens + matrizes; PUT /:perfil edita; só Master). */
   perfis: PERFIS_PLATAFORMA_ROTA,
   perfil: (perfil: PerfilPlataformaEditavel) => `${PERFIS_PLATAFORMA_ROTA}/${encodeURIComponent(perfil)}`,
+  /** ADR 0090 (Frente C): Assistente IA multi-provedor, travas financeiras, cotas e monitoramento LGPD. */
+  iaConfig: `${IA_PORTAL}/config`,
+  iaProvedores: `${IA_PORTAL}/provedores`,
+  iaProvedorTestar: `${IA_PORTAL}/provedores/testar`,
+  iaProvedorRevogar: `${IA_PORTAL}/provedores/revogar`,
+  iaTravas: `${IA_PORTAL}/travas`,
+  iaEmpresa: (tenantId: string) => `${IA_PORTAL}/empresas/${encodeURIComponent(tenantId)}`,
+  iaUsuarioCota: (tenantId: string, usuarioId: string) =>
+    `${IA_PORTAL}/empresas/${encodeURIComponent(tenantId)}/usuarios/${encodeURIComponent(usuarioId)}`,
+  iaMonitoramento: `${IA_PORTAL}/monitoramento`,
+  iaResumoExecutivo: `${IA_PORTAL}/resumo-executivo`,
   /** ADR 0091 (Frente D): Banco de Dados no Superadmin (exclusivo Master). */
   bancoStatus: semV1(ROTAS_BANCO_DADOS.status),
   bancoTestar: semV1(ROTAS_BANCO_DADOS.testar),

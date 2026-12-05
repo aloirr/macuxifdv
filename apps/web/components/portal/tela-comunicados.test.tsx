@@ -60,7 +60,7 @@ const comunicado = (n: number, extra: Partial<ComunicadoPortal> = {}): Comunicad
 
 describe('regras da tela', () => {
   it('menu: "Comunicados" depois de "Frases da carga"; item ativo pelo caminho', () => {
-    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
+    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Assistente IA', 'Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
     expect(itemAtivoDaPlataforma('/comunicados')).toBe('/config/comunicados');
     expect(itemAtivoDaPlataforma('/config/comunicados')).toBe('/config/comunicados');
   });

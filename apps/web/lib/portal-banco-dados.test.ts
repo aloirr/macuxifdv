@@ -31,10 +31,17 @@ import {
 describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
   it('exibe Banco de Dados em ordem alfabética no grupo Plataforma apenas para o Master', () => {
     const naoMaster = menuDaSessao(true, false).find((g) => g.id === 'plataforma');
-    expect(naoMaster?.itens.map((i) => i.rotulo)).toEqual(['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
+    expect(naoMaster?.itens.map((i) => i.rotulo)).toEqual([
+      'Assistente IA',
+      'Comunicados',
+      'Diagnósticos',
+      'Empresas',
+      'Frases da carga',
+    ]);
 
     const master = menuDaSessao(true, true).find((g) => g.id === 'plataforma');
     expect(master?.itens.map((i) => i.rotulo)).toEqual([
+      'Assistente IA',
       'Banco de Dados',
       'Comunicados',
       'Diagnósticos',
@@ -42,7 +49,7 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
       'Frases da carga',
       'Perfis',
     ]);
-    expect(master?.itens[0]).toEqual(ITEM_MENU_BANCO_DADOS);
+    expect(master?.itens[1]).toEqual(ITEM_MENU_BANCO_DADOS);
   });
 
   it('reconhece /config/banco e /config/banco-dados como ativos e gera a trilha Plataforma › Banco de Dados', () => {
