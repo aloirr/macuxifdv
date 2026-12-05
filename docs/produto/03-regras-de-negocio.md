@@ -596,6 +596,26 @@ Cada regra mora no `domain` do módulo dono, como função pura testada, e roda 
 - **RN-GES-07** Analista e admin veem os painéis do tenant em modo leitura no BKO.
 - **RN-GES-08** Comentário obrigatório só na rejeição; aprovar continua em 1 toque.
 
+## 12. Banco de Dados Gerenciado (Superadmin)
+> ADR 0091 (paridade 1:1 com a ADR 0028 do Macuxi ERP; simulações aprovadas em 05/12/2026).
+
+- **RN-BD-01 (Exclusividade Master):** o acesso a `/config › Banco de Dados` e às rotas `/v1/plataforma/banco/*` pertence exclusivamente ao perfil Master (`tipo = 'super_admin'` e `perfil_plataforma = 'superadmin'`). Contas `admin_cliente`, `administrador` e `consulta_equipe` recebem `403 PERFIL_SEM_ACESSO`.
+- **RN-BD-02 (Zero `root` e zero Docker socket na API):** o contêiner `api` mantém execução sem privilégios e nunca recebe `/var/run/docker.sock` nem `sudo`. Toda ação de host passa exclusivamente pelo socket Unix dedicado do controlador `macuxi-dbctl`.
+- **RN-BD-03 (Isolamento por produto no controlador):** `/run/macuxi-dbctl/fdv.sock` (`0660`, montado exclusivamente em `api`) opera apenas em `/etc/macuxi/fdv/` e `/opt/macuxi/`, com `AAD = "macuxi-dbctl:fdv:v1"`, nunca lendo nem alterando a configuração do Macuxi ERP.
+- **RN-BD-04 (Protocolo JSON fechado):** o `macuxi-dbctl` aceita exclusivamente os 7 verbos `status`, `testar`, `preparar`, `copiar`, `operacao`, `ativar` e `reverter` sobre JSON validado (limite 128 KiB). Shell livre, caminhos arbitrários e flags extras são proibidos.
+- **RN-BD-05 (Validação estrita de destino e anti-SSRF):** `host` deve ser IP privado ou FQDN válido, bloqueando `localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`, `169.254.0.0/16`, `fe80::` e rotas por `docker*`/`br-*`/`veth*`/`lo`; `porta` entre `1024` e `65535`; `banco` e `admin_usuario` em `^[a-z_][a-z0-9_]{0,62}$`; `volume_gib` entre `5` e `65536`; `ca_pem` validado como certificado PEM (máx. 64 KiB, recusando `PRIVATE KEY`).
+- **RN-BD-06 (TLS obrigatório):** conexão sem TLS (`pg_stat_ssl.ssl <> true`) é recusada em `testar`, `preparar`, `copiar`, `ativar` e `reverter`. Com CA PEM válido usa `verify-full`; sem CA PEM usa `require`/`no-verify`. Modo `disable` nunca existe.
+- **RN-BD-07 (Pré-requisitos PostgreSQL 16 + `pgvector`):** exige PostgreSQL `16.x`, privilégios `CREATEDB` e `CREATEROLE` (compatível com DBaaS sem `SUPERUSER`), e extensão `vector >= 0.8`.
+- **RN-BD-08 (Amarração por `operacao_id` e validade de 30 min):** `testar` emite `operacao_id` vinculado ao hash SHA-256 canônico dos parâmetros do destino (TTL 30 min). Alterar qualquer campo invalida o `operacao_id` (`409 OPERACAO_DIVERGENTE`) e exige novo teste.
+- **RN-BD-09 (Trava pré-ativação):** `ativar` só é permitido após `testar`, `preparar` ou `copiar` concluído com sucesso para os mesmos parâmetros; caso contrário retorna `409 PRE_VALIDACAO_OBRIGATORIA`.
+- **RN-BD-10 (Exclusão mútua na VM):** `preparar`, `copiar`, `ativar`, `reverter` e `implantar.sh` compartilham a trava exclusiva `/var/lock/macuxi-producao-vm.lock`. Conflito retorna `409 OPERACAO_EM_ANDAMENTO`.
+- **RN-BD-11 (Rollback automático ≤ 30 s):** `ativar` cria snapshot atômico em `/etc/macuxi/fdv/banco-anterior/` antes de alterar o banco ativo. Se a recriação de `api`/`worker` ou `/v1/saude` (`banco=ok`) falharem em até 30 s, o controlador restaura automaticamente o banco anterior, sobe os serviços, audita `rollback` e retorna `503 ROLLBACK_EXECUTADO`.
+- **RN-BD-12 (Prevalência sobre Secrets do GitHub):** existindo `/etc/macuxi/fdv/banco-gerenciado.env.enc` (`0600`, AES-256-GCM), deploys futuros preservam o banco configurado pelo Superadmin e materializam `/opt/macuxi/{banco,admin}.env` e `certs/dbaas-ca.pem` a partir do cofre cifrado.
+- **RN-BD-13 (Zero vazamento de segredos — Regra 8):** senhas, `ca_pem`, chave mestra e URLs `postgres://...` nunca saem em respostas HTTP, mensagens de erro, logs do pino nem arquivos de auditoria. Todas as rotas respondem com `Cache-Control: private, no-store`.
+- **RN-BD-14 (Confirmação forte de identidade):** `copiar`, `ativar`, `reverter` e `preparar` (modo completo) exigem revalidação da senha atual do Master (Argon2id sob o limite de tentativas RN-CORE-31) e, quando 2FA/TOTP estiver ativo na conta, código TOTP RFC 6238 de 6 dígitos (janela ±1, sem reuso de passo).
+- **RN-BD-15 (Cópia segura em 4 etapas e proteção contra sobrescrita):** se o destino já possuir dados, exige `confirmar_sobrescrita: true` (`409 SOBRESCRITA_NAO_CONFIRMADA`). A cópia valida espaço livre ≥ tamanho atual, pausa temporariamente o worker, prepara `vector`/papéis SCRAM e copia via `pg_dump --no-owner --no-privileges` / `pg_restore`, confere contagens origem × destino, última migração, papéis e RLS = 0; em qualquer falha, retoma o worker no banco atual mantendo-o 100% intacto.
+- **RN-BD-16 (Reversão controlada):** `reverter` só prossegue se existir snapshot `banco-anterior/` e o banco anterior responder à sonda TLS + PostgreSQL 16; caso contrário retorna `409 BANCO_ANTERIOR_INDISPONIVEL`.
+
 ## Parâmetros do tenant (padrões)
 | Parâmetro | Padrão |
 |---|---|
