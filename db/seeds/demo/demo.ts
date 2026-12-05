@@ -924,14 +924,14 @@ export function dadosDemo(senhaHash: string | ((u: ChaveUsuario) => string), opc
     id: idTabela(t), tenant_id: T, codigo: TABELAS_PRECO_DEMO[t].codigo, nome: TABELAS_PRECO_DEMO[t].nome, ativo: true, ...comuns,
   }));
   const itensTabela: Linha[] = (Object.keys(TABELAS_PRECO_DEMO) as ChaveTabela[]).flatMap((t) =>
-    PRODUTOS.flatMap(([sku]) => {
+    PRODUTOS.flatMap(([sku, , , , unidade]) => {
       const preco = precoNaTabela(t, sku);
       return preco === null
         ? []
-        : [{ id: id(`tabela_preco_item:${t}:${sku}`), tenant_id: T, tabela_preco_id: idTabela(t), produto_id: id(`produto:${sku}`), preco_cents: preco, vigencia_inicio: inicioVigencia, vigencia_fim: null, unidade: null, ...comuns }];
+        : [{ id: id(`tabela_preco_item:${t}:${sku}`), tenant_id: T, tabela_preco_id: idTabela(t), produto_id: id(`produto:${sku}`), preco_cents: preco, vigencia_inicio: inicioVigencia, vigencia_fim: null, unidade, ...comuns }];
     }),
   );
-  // RN-VEN-15 (T-0089): só o preço da UN (unidade nula); a CX vale UN × fator, sem linha própria
+  // RN-VEN-15 / Frente B (0127): cada item grava a unidade base do produto (NOT NULL); CX sem preço próprio usa fallback UN × fator
   const clienteTabela: Linha[] = CLIENTES.map((_, n) => ({ id: id(`cliente_tabela_preco:${n}`), tenant_id: T, cliente_id: c(n), tabela_preco_id: idTabela(tabelaDoCliente(n)), ...comuns }));
   /** RN-VEN-14: com título vencido só À vista e 28 dias; os demais 3 ou 4 condições. */
   const condicoesDoCliente = (n: number): CodigoCondicao[] =>

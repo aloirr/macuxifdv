@@ -95,7 +95,7 @@ export function dadosDemoFilial(p: {
   ];
   const itensBoaVista: Linha[] = p.dados['catalogo.tabela_preco_item'].map((i) => ({
     id: id(`tabela_preco_item:bvb:${String(i.id)}`), tenant_id: T, tabela_preco_id: i.tabela_preco_id, produto_id: i.produto_id,
-    preco_cents: precoBoaVistaDemo(Number(i.preco_cents)), vigencia_inicio: i.vigencia_inicio, vigencia_fim: i.vigencia_fim, unidade: i.unidade ?? null,
+    preco_cents: precoBoaVistaDemo(Number(i.preco_cents)), vigencia_inicio: i.vigencia_inicio, vigencia_fim: i.vigencia_fim, unidade: i.unidade ?? 'UN',
     filial_id: boaVista, ...comuns, external_id: null,
   }));
   const deposito: Linha = {
