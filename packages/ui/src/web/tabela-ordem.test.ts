@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { LARGURA_COLUNA_ACOES, ariaSortDaColuna, ordemInicialDaTabela, ordenarLinhas, proximaOrdem, type ColunaOrdenavel } from './tabela-dados';
 import { colunasDaListaCadastro, ordemInicialDaListaCadastro } from './lista-cadastro';
 import { TabelaDados } from './tabela-dados-componente';
-import { CLASSE_MOLDURA_TABELA, CLASSE_ZEBRA_TABELA, TableScroll, td, th, thNum } from './ui';
+import { Badge, CLASSE_MOLDURA_TABELA, CLASSE_ZEBRA_TABELA, TableScroll, td, th, thNum } from './ui';
 
 interface Linha {
   nome: string;
@@ -142,22 +142,25 @@ describe('ListaCadastro: ordem', () => {
   });
 });
 
-describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, CLASSE_ZEBRA_TABELA e TableScroll', () => {
-  it('th/thNum usam fundo Névoa, texto 12 px negrito caixa-alta Azul noite e borda inferior de 2 px Azul noite', () => {
+describe('T-0235: Tabela Padrão Modelo 1 — Corporativo Denso em TabelaDados, th, td, CLASSE_ZEBRA_TABELA e TableScroll', () => {
+  it('th/thNum usam cabeçalho sólido Azul noite, 12 px negrito caixa-alta branco e células com padding equilibrado', () => {
     for (const c of [th, thNum]) {
-      expect(c).toContain('bg-neutral-soft');
+      expect(c).toContain('bg-accent');
+      expect(c).toContain('text-white');
       expect(c).toContain('text-[12px]');
       expect(c).toContain('font-bold');
+      expect(c).toContain('tracking-[0.05em]');
       expect(c).toContain('uppercase');
-      expect(c).toContain('text-accent-ink');
-      expect(c).toContain('border-b-2 border-accent');
+      expect(c).toContain('px-3.5 py-2.5');
     }
     expect(td).toContain('border-b border-line');
+    expect(td).toContain('px-3.5 py-2.5');
     expect(CLASSE_ZEBRA_TABELA).toContain('var(--color-linha-alternada,#FBFAF8)');
+    expect(CLASSE_ZEBRA_TABELA).toContain('shadow-[inset_3px_0_0_0_var(--color-grafico)]');
     expect(LARGURA_COLUNA_ACOES).toBe(120);
   });
 
-  it('TabelaDados aplica zebra centralizada, ordenação em Azul noite caixa-alta, Ações ▾ em acoes e sem borda dupla por padrão', () => {
+  it('TabelaDados aplica zebra centralizada, ordenação em branco sobre Azul noite, Ações ▾ compacto e sem borda dupla por padrão', () => {
     const html = renderToStaticMarkup(
       createElement(TabelaDados<Linha>, {
         rotulo: 'Pedidos',
@@ -172,14 +175,15 @@ describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, CLASSE_ZEBRA_TAB
       }),
     );
     expect(html).not.toContain(CLASSE_MOLDURA_TABELA);
-    expect(html).toContain('bg-neutral-soft');
-    expect(html).toContain('border-b-2 border-accent');
+    expect(html).toContain('bg-accent');
+    expect(html).toContain('text-white uppercase hover:text-white/85');
     expect(html).toContain('bg-[var(--color-linha-alternada,#FBFAF8)]');
-    expect(html).toContain('text-accent-ink uppercase');
+    expect(html).toContain('shadow-[inset_3px_0_0_0_var(--color-grafico)]');
     expect(html).toContain('table-auto');
     expect(html).toContain('w-[1%] text-right whitespace-nowrap');
-    // botão de ações explícito mesmo com 1 ação, no lugar de "⋯"
+    // botão de ações explícito e compacto mesmo com 1 ação, no lugar de "⋯"
     expect(html).toContain('data-testid="pedidos.acoes.ana"');
+    expect(html).toContain('h-7 rounded-lg px-2.5 text-[12px]');
     expect(html).toContain('>Ações</span>');
     expect(html).toContain('aria-haspopup="menu"');
   });
@@ -213,5 +217,13 @@ describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, CLASSE_ZEBRA_TAB
     );
     expect(html).toContain('bg-[var(--color-linha-alternada,#FBFAF8)]');
     expect(html).not.toContain('border-line');
+  });
+
+  it('Badge renderiza em pílula limpa (rounded-full) com ponto indicador decorativo sem alterar o texto', () => {
+    const html = renderToStaticMarkup(createElement(Badge, { tone: 'success', children: 'Ativo' }));
+    expect(html).toContain('rounded-full');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('bg-success');
+    expect(html.replace(/<[^>]+>/g, '')).toBe('Ativo');
   });
 });
