@@ -137,7 +137,7 @@ export function CampoBusca({ rotulo, className, ...rest }: Omit<InputHTMLAttribu
 export function CampoFormulario({ rotulo, opcional, erro, children, className }: { rotulo: string; opcional?: boolean; erro?: string; children: ReactNode; className?: string }) {
   return (
     // As marcas `data-*` deixam a gaveta (`Drawer`) achar obrigatório vazio com erro e mostrar o aviso do rodapé (R-20261124-092046).
-    <label className={cx('flex min-w-0 flex-col gap-1 text-[13px] font-semibold text-ink', className)} {...(opcional ? {} : { [ATRIBUTO_CAMPO_OBRIGATORIO]: '' })}>
+    <label className={cx('flex min-w-0 flex-col gap-1 text-[12px] font-semibold text-accent-ink', className)} {...(opcional ? {} : { [ATRIBUTO_CAMPO_OBRIGATORIO]: '' })}>
       <span>
         {rotulo}
         {opcional && <span className="font-normal text-ink-2"> (opcional)</span>}
@@ -150,6 +150,21 @@ export function CampoFormulario({ rotulo, opcional, erro, children, className }:
         </span>
       )}
     </label>
+  );
+}
+
+/** Selo "Plataforma" no cabeçalho superior Azul Noite (paridade 1:1 com SeloPlataforma do Macuxi ERP). */
+export function SeloPlataforma({ className }: { className?: string }) {
+  return (
+    <span
+      data-testid="selo-plataforma"
+      className={cx(
+        'inline-flex shrink-0 items-center rounded-[10px] border border-[#9AA3B0] bg-transparent px-[7px] py-[1px] text-[12px] leading-4 font-semibold whitespace-nowrap text-white',
+        className,
+      )}
+    >
+      Plataforma
+    </span>
   );
 }
 
@@ -370,7 +385,7 @@ export const TAMANHO_BOTAO_MD = 'h-[34px] max-sm:min-h-[44px] rounded-md';
 /** Classes do botão do kit web, sem hooks (testável sem DOM). */
 export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md' = 'md'): string {
   const base = `inline-flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed ${FOCO_VISIVEL}`;
-  const sizes = size === 'sm' ? 'h-[30px] max-sm:min-h-[44px] rounded-md px-3 text-[13px]' : `${TAMANHO_BOTAO_MD} px-4 text-[13px]`;
+  const sizes = size === 'sm' ? 'h-[30px] max-sm:min-h-[44px] rounded-md px-3 text-[13px]' : `${TAMANHO_BOTAO_MD} px-3.5 text-[13px]`;
   const variants: Record<Variant, string> = {
     // T-0172 (marca v1): o principal é Azul noite (accent), texto branco 12,77:1
     primary: `font-semibold bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
