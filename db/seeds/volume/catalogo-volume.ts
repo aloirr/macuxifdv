@@ -172,7 +172,7 @@ export function gerarCatalogoVolume(opcoes: OpcoesCatalogoVolume): MassaCatalogo
       const n = i + 1;
       precos.push({
         id: id(`preco:${codigo}:${n}`), ...comuns, tabela_preco_id: tabelaId, produto_id: produtos[i]!.id as string, filial_id: filialId,
-        preco_cents: Math.max(1, Math.round(precoVenda[i]! * fator)), unidade: null, vigencia_inicio: null, vigencia_fim: null,
+        preco_cents: Math.max(1, Math.round(precoVenda[i]! * fator)), unidade: (produtos[i]!.unidade as string) || 'UN', vigencia_inicio: null, vigencia_fim: null,
         erp_alterado_em: agora, external_id: `${codigo}:${n}`,
       });
     }

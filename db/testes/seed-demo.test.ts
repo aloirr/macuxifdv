@@ -214,9 +214,10 @@ describe('base de demo (estático)', () => {
       const folhas = new Set(nos.filter((n) => !pais.has(n.id)).map((n) => n.id));
       expect(d['catalogo.produto_no']).toHaveLength(d['core.produto'].length);
       expect(d['catalogo.produto_no'].every((x) => folhas.has(x.no_id))).toBe(true);
-      // RN-VEN-15 (T-0089): sem preço próprio da embalagem; toda linha de preço é da UN (unidade nula)
+      // RN-VEN-15 / 0127: sem preço próprio da embalagem; toda linha de preço traz a unidade base do produto (NOT NULL)
       expect(PRECO_PROPRIO_CX_LIGADO).toBe(false);
-      expect(d['catalogo.tabela_preco_item'].filter((i) => i.unidade !== null)).toEqual([]);
+      const unidadeBasePorProduto = new Map(d['core.produto'].map((p) => [p.id, p.unidade]));
+      expect(d['catalogo.tabela_preco_item'].filter((i) => i.unidade !== unidadeBasePorProduto.get(i.produto_id))).toEqual([]);
     });
 
     it('RN-VEN-16/17: 2 transportadoras; pedidos com frete (FOB só com transportadora, sem valor de frete) e endereço de entrega principal', () => {
@@ -378,9 +379,12 @@ describe('base de demo (estático)', () => {
 
   describe('T-0071: referência do novo pedido (Mini Box Japiim, preços e embalagens, relacionados, clientes parecidos, alçada)', () => {
     const porSku = new Map(d['core.produto'].map((p) => [String(p.sku), String(p.id)]));
+    const unidadeBasePorSku = new Map(d['core.produto'].map((p) => [String(p.sku), String(p.unidade)]));
     const varejo = d['catalogo.tabela_preco'].find((t) => t.codigo === 'VAREJO')!.id;
-    const precoVarejo = (sku: string, unidade: string | null = null) =>
-      d['catalogo.tabela_preco_item'].find((i) => i.tabela_preco_id === varejo && i.produto_id === porSku.get(sku) && i.unidade === unidade)?.preco_cents as number | undefined;
+    const precoVarejo = (sku: string, unidade: string | null = null) => {
+      const alvo = unidade ?? unidadeBasePorSku.get(sku);
+      return d['catalogo.tabela_preco_item'].find((i) => i.tabela_preco_id === varejo && i.produto_id === porSku.get(sku) && i.unidade === alvo)?.preco_cents as number | undefined;
+    };
     const unidadesDe = (sku: string) => d['core.produto_unidade'].filter((u) => u.produto_id === porSku.get(sku)).map((u) => [u.unidade, u.fator, u.padrao]);
     const miniBox = idClienteDemo(CLIENTE_REFERENCIA_DEMO);
 
@@ -462,9 +466,10 @@ describe('base de demo (estático)', () => {
     const tabelaDoCliente = new Map(d['catalogo.cliente_tabela_preco'].map((x) => [x.cliente_id, x.tabela_preco_id]));
     const tabelaPorCodigo = new Map(d['catalogo.tabela_preco'].map((t) => [t.codigo, t.id]));
     const produtoPorSku = new Map(d['core.produto'].map((p) => [p.sku, p.id]));
-    /** Preço na unidade base (RN-VEN-15: não há linha com unidade; o filtro só protege bases antigas). */
+    const unidadePorProduto = new Map(d['core.produto'].map((p) => [p.id, p.unidade]));
+    /** Preço na unidade base (RN-VEN-15 / 0127: unidade NOT NULL = unidade base do produto). */
     const precoDe = (tabela: unknown, produto: unknown) =>
-      d['catalogo.tabela_preco_item'].find((i) => i.tabela_preco_id === tabela && i.produto_id === produto && i.unidade === null)?.preco_cents as number | undefined;
+      d['catalogo.tabela_preco_item'].find((i) => i.tabela_preco_id === tabela && i.produto_id === produto && i.unidade === unidadePorProduto.get(produto))?.preco_cents as number | undefined;
 
     it('licenças: Vendedor e Catálogo para vendedor, supervisor, gerente, analista, assistente e admin; promotor sem Vendedor (RN-PRO-01)', () => {
       const pm = (perfil: string) => d['plataforma.perfil_modulo'].filter((p) => p.perfil === perfil).map((p) => p.modulo);
@@ -482,8 +487,8 @@ describe('base de demo (estático)', () => {
     it('preço: Varejo com todos os produtos, Atacado ~7% menor sem 3 produtos; cada cliente com uma tabela, vigente desde o 1º dia do mês anterior', () => {
       const varejo = tabelaPorCodigo.get('VAREJO');
       const atacado = tabelaPorCodigo.get('ATACADO');
-      expect(d['catalogo.tabela_preco_item'].filter((i) => i.tabela_preco_id === varejo && i.unidade === null)).toHaveLength(d['core.produto'].length);
-      expect(d['catalogo.tabela_preco_item'].filter((i) => i.tabela_preco_id === atacado && i.unidade === null)).toHaveLength(d['core.produto'].length - 3);
+      expect(d['catalogo.tabela_preco_item'].filter((i) => i.tabela_preco_id === varejo && i.unidade === unidadePorProduto.get(i.produto_id))).toHaveLength(d['core.produto'].length);
+      expect(d['catalogo.tabela_preco_item'].filter((i) => i.tabela_preco_id === atacado && i.unidade === unidadePorProduto.get(i.produto_id))).toHaveLength(d['core.produto'].length - 3);
       for (const sku of SEM_PRECO_NO_ATACADO) expect(precoDe(atacado, produtoPorSku.get(sku)), sku).toBeUndefined();
       const cafe = produtoPorSku.get('CAF-500');
       expect(precoDe(atacado, cafe)! / precoDe(varejo, cafe)!).toBeCloseTo(0.93, 2);
@@ -826,7 +831,7 @@ describe('base de demo T-0089 (0037): formas e prazos, prazo médio do cliente, 
       [bis.id, 'CX', 20, 529, null, '2026-10-01', null, true],
     ]);
     expect(FAIXAS_DEMO).toHaveLength(3);
-    const varejo = d['catalogo.tabela_preco_item'].find((i) => i.produto_id === bis.id && i.unidade === null && i.tabela_preco_id === d['catalogo.tabela_preco'].find((t) => t.codigo === 'VAREJO')!.id);
+    const varejo = d['catalogo.tabela_preco_item'].find((i) => i.produto_id === bis.id && i.unidade === bis.unidade && i.tabela_preco_id === d['catalogo.tabela_preco'].find((t) => t.codigo === 'VAREJO')!.id);
     expect(varejo?.preco_cents).toBe(589);
     for (const f of p.faixas) expect(Number(f.preco_unidade_cents)).toBeLessThan(589);
   });
