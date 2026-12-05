@@ -10,6 +10,7 @@
  * - 422 `CADASTRO_EMPRESA_INVALIDO`: a frase de cada campo (`detalhes.problemas`, caminho `corpo.<campo>`), embaixo do campo.
  */
 import { formatarCep } from '@macuxi/comum/endereco';
+import type { CepEncontrado } from '@macuxi/core/contracts';
 import { CODIGOS_CADASTRO_EMPRESA, GravarDadosCadastraisEmpresaSchema, type ConsultaCnpjResposta, type DadosCadastraisEmpresa, type GravarDadosCadastraisEmpresa } from '@macuxi/platform-sdk';
 
 import { ehRotaAusente, ErroPortal } from './portal-api';
@@ -18,7 +19,7 @@ import { formatarTelefone, mascararCnpj } from './portal-formato';
 /** As 11 chaves que o administrador edita, na ordem da tela. */
 export const CAMPOS_CADASTRO = ['razao_social', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email', 'inscricao_estadual'] as const;
 export type CampoCadastro = (typeof CAMPOS_CADASTRO)[number];
-/** O que a gaveta edita: texto como digitado (vazio = não preenchido). */
+/** O que o formulário edita: texto como digitado (vazio = não preenchido). */
 export type FormularioCadastro = Record<CampoCadastro, string>;
 
 export const TEXTOS_CADASTRO = Object.freeze({
@@ -27,9 +28,13 @@ export const TEXTOS_CADASTRO = Object.freeze({
   salvar: 'Salvar',
   salvando: 'Salvando…',
   cancelar: 'Cancelar',
+  descartar: 'Descartar',
   salvos: 'Dados da empresa salvos.',
-  receita: 'Trazer dados da Receita Federal',
-  buscando: 'Buscando na Receita…',
+  receita: 'Atualizar pela Receita',
+  buscando: 'Consultando a Receita…',
+  buscarCep: 'Buscar CEP',
+  buscandoCep: 'Buscando…',
+  cepPreenchido: 'Endereço preenchido pelo CEP. Confira e salve.',
   preenchidos: (n: number, peloCep = false) =>
     `${n === 1 ? '1 campo preenchido' : `${n} campos preenchidos`} com os dados da Receita.${peloCep ? ' Endereço completado pelo CEP.' : ''} Confira e salve.`,
   nadaVazio: 'A Receita não tem dado para os campos vazios.',
@@ -163,6 +168,44 @@ export function preencherVazios(atual: FormularioCadastro, r: ConsultaCnpjRespos
 /** O formulário mudou em relação ao que foi lido (sem contar espaços nas pontas). */
 export function formularioMudou(f: FormularioCadastro, lido: FormularioCadastro): boolean {
   return CAMPOS_CADASTRO.some((c) => f[c].trim() !== lido[c].trim());
+}
+
+/**
+ * Aplica o endereço devolvido por `GET /api-proxy/portal/cep?cep=` no formulário sem gravar:
+ * preenche Logradouro, Bairro, Município e UF (preservando logradouro/bairro anteriores quando o CEP único de cidade vem vazio)
+ * e formata o CEP no padrão `00000-000`.
+ */
+export function aplicarCepNoFormulario(atual: FormularioCadastro, cep: CepEncontrado): FormularioCadastro {
+  const logradouro = cep.logradouro.trim();
+  const bairro = cep.bairro.trim();
+  const municipio = cep.cidade.trim();
+  const uf = cep.uf.trim().toUpperCase();
+  return {
+    ...atual,
+    cep: atual.cep.replace(/\D/g, '').length === 8 ? formatarCep(atual.cep) : atual.cep,
+    logradouro: logradouro || atual.logradouro,
+    bairro: bairro || atual.bairro,
+    municipio: municipio || atual.municipio,
+    uf: uf || atual.uf,
+  };
+}
+
+/** Total de campos alterados (11 chaves do cadastro + nome fantasia quando editável e modificado). */
+export function contarCamposAlterados(
+  f: FormularioCadastro,
+  lido: FormularioCadastro,
+  nomeFantasiaMudou = false,
+): number {
+  let n = nomeFantasiaMudou ? 1 : 0;
+  for (const c of CAMPOS_CADASTRO) {
+    if (f[c].trim() !== lido[c].trim()) n += 1;
+  }
+  return n;
+}
+
+export function textoCamposAlterados(n: number): string {
+  if (n <= 0) return '';
+  return n === 1 ? '1 campo alterado' : `${n} campos alterados`;
 }
 
 export type ErrosDoCadastro = Partial<Record<CampoCadastro, string>>;

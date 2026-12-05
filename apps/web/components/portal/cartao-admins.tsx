@@ -14,7 +14,17 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListaAdminsDaEmpresaSchema, RedefinirSenhaAdminRespostaSchema, type AdminDaEmpresa } from '@macuxi/platform-sdk';
-import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
+import {
+  Badge,
+  Button,
+  Dialog,
+  ErrorBlock,
+  LoadingBlock,
+  Notice,
+  Panel,
+  TabelaDados,
+  type ColunaDaTabela,
+} from '@macuxi/ui/web';
 
 import {
   acaoDoErro,
@@ -78,6 +88,47 @@ export function CartaoAdmins({ tenant, fuso }: { tenant: string; fuso: string })
     }
   };
 
+  const colunas: readonly ColunaDaTabela<AdminDaEmpresa>[] = [
+    {
+      id: 'nome',
+      titulo: 'Administrador',
+      texto: (a) => a.nome,
+      celula: (a) => (
+        <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+          <span>{a.nome}</span>
+          {etiquetasDoAdmin(a, Date.now(), fuso).map((e) => (
+            <span key={e.texto} title={e.dica}>
+              <Badge tone={e.tom}>{e.texto}</Badge>
+            </span>
+          ))}
+        </span>
+      ),
+    },
+    {
+      id: 'email',
+      titulo: 'E-mail',
+      texto: (a) => a.email,
+      celula: (a) => <span className="break-all text-ink-2">{a.email}</span>,
+    },
+    {
+      id: 'acao',
+      titulo: 'Acesso',
+      celula: (a) =>
+        podeRedefinir(a) ? (
+          <Button
+            size="sm"
+            data-testid="empresa-admins.redefinir"
+            aria-label={`${TEXTOS_ADMINS.botao} de ${a.nome}`}
+            onClick={() => abrir(a)}
+          >
+            {TEXTOS_ADMINS.botao}
+          </Button>
+        ) : (
+          <span className="text-[13px] text-ink-2">—</span>
+        ),
+    },
+  ];
+
   return (
     <Panel title={TEXTOS_ADMINS.titulo} label={TEXTOS_ADMINS.titulo}>
       <div data-testid="empresa-admins" className="flex flex-col gap-3">
@@ -97,31 +148,16 @@ export function CartaoAdmins({ tenant, fuso }: { tenant: string; fuso: string })
           ) : (
             <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
           ))}
-        {q.isSuccess && q.data.length === 0 && <span className="text-[13px] text-ink-2">{TEXTOS_ADMINS.vazio}</span>}
-        {q.isSuccess && q.data.length > 0 && (
-          <ul data-testid="empresa-admins.lista" className="m-0 flex list-none flex-col p-0">
-            {q.data.map((a) => (
-              <li key={a.usuario_id} data-testid={`empresa-admins.item-${a.usuario_id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line-2 py-2 last:border-b-0">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  {/* selo ao lado do nome (spec portal-config-enxuto §8): sem coluna solta no meio da linha */}
-                  <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
-                    {a.nome}
-                    {etiquetasDoAdmin(a, Date.now(), fuso).map((e) => (
-                      <span key={e.texto} title={e.dica}>
-                        <Badge tone={e.tom}>{e.texto}</Badge>
-                      </span>
-                    ))}
-                  </span>
-                  <span className="break-all text-[13px] text-ink-2">{a.email}</span>
-                </div>
-                {podeRedefinir(a) && (
-                  <Button size="sm" data-testid="empresa-admins.redefinir" aria-label={`${TEXTOS_ADMINS.botao} de ${a.nome}`} onClick={() => abrir(a)}>
-                    {TEXTOS_ADMINS.botao}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+        {q.isSuccess && (
+          <TabelaDados
+            colunas={colunas}
+            linhas={q.data}
+            chave={(a) => a.usuario_id}
+            rotulo={TEXTOS_ADMINS.titulo}
+            vazio={<span className="text-[13px] text-ink-2">{TEXTOS_ADMINS.vazio}</span>}
+            testId="empresa-admins.lista"
+            linhaTestId={(a) => `empresa-admins.item-${a.usuario_id}`}
+          />
         )}
       </div>
       <Dialog

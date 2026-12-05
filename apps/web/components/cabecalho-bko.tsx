@@ -82,16 +82,16 @@ export function CabecalhoBko({
   const minuto = useSyncExternalStore(assinarMinuto, minutoAgora, semMinuto);
   const data = minuto === null ? null : dataHoraDoCabecalho(new Date(minuto * 60_000), fuso);
   return (
-    <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-2 bg-faixa pr-2.5 pl-2 text-white sm:gap-3.5 sm:pr-4">
+    <header data-testid="cabecalho-bko" className="fixed inset-x-0 top-0 z-40 box-border flex h-16 w-full max-w-full items-center gap-1.5 overflow-x-clip bg-faixa pr-3 pl-2 text-white sm:gap-3.5 sm:pr-4">
       {acaoMenu}
-      {marcaEstreita && !logoCliente && <div className="-mx-2 flex shrink-0 sm:hidden">{marcaEstreita}</div>}
+      {marcaEstreita && !logoCliente && <div className="flex shrink-0 sm:hidden">{marcaEstreita}</div>}
       {inicio ? (
         <Link href={inicio} aria-label="Ir para o Início" className={cx('min-h-11 shrink-0 items-center rounded-sm', marcaEstreita && !logoCliente ? 'hidden sm:inline-flex' : 'inline-flex', FOCO)}>
           <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />
         </Link>
       ) : <MarcaDoCabecalho empresa={empresa} logoCliente={logoCliente} />}
-      <div className="ml-1 flex min-w-0 flex-1 items-center sm:ml-3.5">
-        <p data-testid="cabecalho-bko.data" className="flex min-h-4 min-w-0 text-[13px] leading-4 font-semibold whitespace-pre sm:min-h-5 sm:text-[15px] sm:leading-5">
+      <div className="ml-0.5 flex min-w-0 flex-1 items-center overflow-hidden sm:ml-3.5">
+        <p data-testid="cabecalho-bko.data" className="flex min-h-4 max-w-full min-w-0 items-center overflow-hidden text-[13px] leading-4 font-semibold whitespace-pre sm:min-h-5 sm:text-[15px] sm:leading-5">
           {data && (
             <>
               <span className="hidden min-w-0 truncate sm:block">{data.longa}</span>

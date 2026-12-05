@@ -8,8 +8,10 @@ import { type ConsultaCnpjResposta, type DadosCadastraisEmpresa } from '@macuxi/
 
 import { ErroPortal, lerErroDaApi } from './portal-api';
 import {
+  aplicarCepNoFormulario,
   cadastroIndisponivel,
   CAMPOS_CADASTRO,
+  contarCamposAlterados,
   corpoDoCadastro,
   errosDaApi,
   formularioDoCadastro,
@@ -18,6 +20,7 @@ import {
   linhasDaLeitura,
   linhasDoCadastro,
   preencherVazios,
+  textoCamposAlterados,
   TEXTOS_CADASTRO,
 } from './portal-cadastro';
 import { responderFalso, zerarModoFalso } from './portal-falso';
@@ -230,5 +233,33 @@ describe('modo falso (como a API)', () => {
     expect((await pedir(s, 'PUT', TENANT, ok.corpo)).status).toBe(200);
     const lista = (await (await responderFalso('GET', ROTAS_PORTAL.empresas, undefined, { Authorization: `Bearer ${s.token}` })).json()) as { itens: { id: string; razao_social: string }[] };
     expect(lista.itens.find((x) => x.id === TENANT)?.razao_social).toBe('Distribuidora Uma S.A.');
+  });
+
+  it('T-0236: GET /portal/cep no modo falso valida 8 dígitos, trata 404/503 e aplica CEP no formulário sem gravar', async () => {
+    const s = await entrar('time@macuxi.com.br');
+    const auth = { Authorization: `Bearer ${s.token}` };
+    expect((await responderFalso('GET', `${ROTAS_PORTAL.cep}?cep=123`, undefined, auth)).status).toBe(422);
+    expect((await responderFalso('GET', `${ROTAS_PORTAL.cep}?cep=00000000`, undefined, auth)).status).toBe(404);
+    expect((await responderFalso('GET', `${ROTAS_PORTAL.cep}?cep=99999999`, undefined, auth)).status).toBe(503);
+
+    const ok = await responderFalso('GET', `${ROTAS_PORTAL.cep}?cep=69053000`, undefined, auth);
+    expect(ok.status).toBe(200);
+    const cepDados = (await ok.json()) as { logradouro: string; bairro: string; cidade: string; uf: string };
+    expect(cepDados).toEqual({ logradouro: 'Avenida Constantino Nery', bairro: 'Chapada', cidade: 'Manaus', uf: 'AM' });
+
+    const inicial = { ...formularioDoCadastro(dados()), cep: '69053000' };
+    const preenchido = aplicarCepNoFormulario(inicial, cepDados);
+    expect(preenchido).toMatchObject({
+      cep: '69053-000',
+      logradouro: 'Avenida Constantino Nery',
+      bairro: 'Chapada',
+      municipio: 'Manaus',
+      uf: 'AM',
+    });
+    expect(contarCamposAlterados(preenchido, formularioDoCadastro(dados()), false)).toBe(5);
+    expect(contarCamposAlterados(preenchido, formularioDoCadastro(dados()), true)).toBe(6);
+    expect(textoCamposAlterados(0)).toBe('');
+    expect(textoCamposAlterados(1)).toBe('1 campo alterado');
+    expect(textoCamposAlterados(5)).toBe('5 campos alterados');
   });
 });

@@ -17,10 +17,9 @@ import { ErrorBlock, LoadingBlock, Notice, PageHeader } from '@macuxi/ui/web';
 import { mensagemDoErro } from '@/lib/portal-api';
 import type { EmpresaResumo } from '@/lib/portal-empresa-acoes';
 
-import { AbaDados } from './aba-dados';
 import { AvisoEmpresaCriada, EmpresaDados, EmpresaLicencas } from './aba-empresa';
-import { AbaIntegracao } from './aba-integracao';
 import { CartaoMarca } from './cartao-logo';
+import { IntegracaoDoPortal } from './integracao-portal';
 import { MolduraPlataforma } from './moldura-plataforma';
 import { PassoEmpresa } from './passo-empresa-legado';
 import { useEmpresaDoPortal } from './seletor-empresa';
@@ -55,7 +54,7 @@ function ConteudoDaEmpresa({
     return <ErrorBlock message={mensagemDoErro(empresas.error)} onRetry={() => void empresas.refetch()} />;
   if (!empresa) return <Notice tone="info">Nenhuma empresa ainda.</Notice>;
   return (
-    <div key={empresa.id} data-testid={testId} data-empresa={empresa.codigo} className="flex flex-col gap-4">
+    <div key={empresa.id} data-testid={testId} data-empresa={empresa.codigo} className="flex min-w-0 flex-1 flex-col gap-4">
       {children(empresa, timeMacuxi)}
     </div>
   );
@@ -111,12 +110,7 @@ export function TelaEmpresaLicencas() {
 export function TelaEmpresaIntegracao() {
   return (
     <TelaDaEmpresa titulo="Integração" testId="plataforma.empresa-integracao">
-      {(e, time) => (
-        <>
-          <AbaIntegracao tenant={e.id} fuso={e.fuso} />
-          {time && <AbaDados empresa={e} />}
-        </>
-      )}
+      {(e, time) => <IntegracaoDoPortal empresa={e} timeMacuxi={time} />}
     </TelaDaEmpresa>
   );
 }

@@ -96,6 +96,8 @@ export const ROTAS_PORTAL = {
   cadastroDaEmpresa: (tenantId: string) => semV1(rotaCadastroEmpresa(encodeURIComponent(tenantId))),
   /** ADR 0048: `POST { cnpj }` → dados da Receita (`ConsultaCnpjRespostaSchema`). */
   cnpj: semV1(ROTA_PORTAL_CNPJ),
+  /** T-0236: `GET /api-proxy/portal/cep?cep=` → consulta de CEP (BrasilAPI com fallback ViaCEP) para o formulário do portal. */
+  cep: '/portal/cep',
   // Integração (com `x-macuxi-tenant`)
   /** Conector (tipo `conector`) e credencial de API (tipo `nuvem`): `GET` lista os dois, `POST` cria com o `tipo` (`ConectorCriar`). */
   conectores: '/integracao/conectores',

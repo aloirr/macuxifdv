@@ -119,10 +119,12 @@ describe('Empresa › Licenças e Dados cadastrais do portal (T-0214)', () => {
     expect(html).not.toContain('so-sem-plano');
     expect(html).not.toContain('data-testid="empresa-cadastro"');
   });
-  it('Dados cadastrais: Dados da empresa e Administradores; a marca à direita; sem Plano nem Apps', () => {
+  it('Dados cadastrais (T-0236): formulário editável direto em 12 colunas com Logo ao lado de Contato e Administradores abaixo; sem Plano nem Apps', () => {
     const html = renderizar(<EmpresaDados tenant={TENANT} fuso="America/Manaus" marca={<p data-testid="extra">extra</p>} />);
-    expect(naOrdem(html, 'empresa-pagina.dados', 'empresa-cadastro', 'empresa-admins', 'extra')).toBe(true);
-    expect(html).toContain('data-testid="empresa-cadastro.editar"');
+    expect(naOrdem(html, 'empresa-pagina.dados', 'empresa-cadastro', 'extra', 'empresa-admins', 'empresa-cadastro.rodape')).toBe(true);
+    expect(html).toContain('data-testid="empresa-cadastro.formulario"');
+    expect(html).toContain('data-testid="empresa-cadastro.buscar-cep"');
+    expect(html).not.toContain('data-testid="empresa-cadastro.editar"');
     expect(html).not.toContain('empresa-plano.cartao');
     expect(html).not.toContain('empresa-pagina.apps');
   });

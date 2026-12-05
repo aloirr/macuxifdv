@@ -85,6 +85,8 @@ import {
   mensagemDoFimDeSessao,
   pediuUso,
   SESSAO_WEB,
+  MODO_INTEGRACAO_PADRAO,
+  TRANSICOES_MODO_INTEGRACAO,
   type AdminDaEmpresa,
   type EmpresaLogo,
   type MarcaEmpresa,
@@ -95,7 +97,17 @@ import { ConectorAtualizar, ConectorCriar, type ConectorResumo, type Entidade } 
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { TEXTOS_SEGREDO } from '@macuxi/ui/web';
 
-import { CODIGOS_PORTAL, faltasNaSenha, mensagemBloqueioPorTentativas, mensagemDaSenha, MENSAGEM_CREDENCIAIS, MENSAGEM_PORTAL_SENHA_A_TROCAR } from '@macuxi/core/contracts';
+import {
+  cepTemOitoDigitos,
+  CODIGOS_CEP,
+  CODIGOS_PORTAL,
+  ERRO_CEP_INVALIDO,
+  faltasNaSenha,
+  mensagemBloqueioPorTentativas,
+  mensagemDaSenha,
+  MENSAGEM_CREDENCIAIS,
+  MENSAGEM_PORTAL_SENHA_A_TROCAR,
+} from '@macuxi/core/contracts';
 
 import { CADASTRO_FALSO_M, responderCadastroFalso, zerarCadastroFalso } from './portal-falso-cadastro';
 import { COMUNICADO_FALSO_M, responderComunicadosFalsos, zerarComunicadosFalsos } from './portal-falso-comunicados';
@@ -980,6 +992,14 @@ async function responderRota(metodo: string, caminhoComQuery: string, corpo: unk
   }
   const marcaM = MARCA_M.exec(caminho);
   if (marcaM) return responderMarca(metodo, decodeURIComponent(marcaM[1] ?? ''), marcaM[2] === 'logo' ? 'logo' : marcaM[2] === 'marca' ? 'marca' : 'ocultar', sessao, e, corpo);
+  if (rota === `GET ${ROTAS_PORTAL.cep}`) {
+    const cep = new URLSearchParams(caminhoComQuery.split('?')[1] ?? '').get('cep') ?? '';
+    if (!cepTemOitoDigitos(cep)) return erro(422, CODIGOS_CEP.invalido, ERRO_CEP_INVALIDO);
+    const digitos = cep.replace(/\D/g, '');
+    if (digitos === '00000000') return erro(404, CODIGOS_CEP.naoEncontrado, 'CEP não encontrado. Confira o número ou preencha à mão.');
+    if (digitos === '99999999') return erro(503, CODIGOS_CEP.indisponivel, 'Não foi possível pesquisar agora. Tente de novo ou preencha à mão.');
+    return json(200, { logradouro: 'Avenida Constantino Nery', bairro: 'Chapada', cidade: 'Manaus', uf: 'AM' });
+  }
 
   // ---------- rotas de módulo (com tenant): o admin do cliente só na empresa escolhida (desenho T-0093 §4)
   if (sessao.tipo === 'admin_cliente') {
@@ -988,6 +1008,27 @@ async function responderRota(metodo: string, caminhoComQuery: string, corpo: unk
   }
   if (!tenant || !e.empresas.some((x) => x.id === tenant)) return erro(404, 'TENANT_NAO_ENCONTRADO', 'Empresa não encontrada ou inativa.');
   if (MONITOR_FALSO_M.test(caminho)) return responderMonitorFalso(metodo, caminhoComQuery, tenant, sessao.tipo === 'super_admin', e.conectores[tenant] ?? []);
+  if (rota === 'GET /integracao/modo') {
+    return json(200, {
+      modo: MODO_INTEGRACAO_PADRAO,
+      origem: 'padrao',
+      alterado_em: null,
+      alterado_por_usuario_id: null,
+      motivo: null,
+      virada_iniciada_em: null,
+      virada_concluida_em: null,
+      ultima_reconciliacao_em: null,
+      reconciliacao_ok: false,
+      transicoes_permitidas: [...TRANSICOES_MODO_INTEGRACAO[MODO_INTEGRACAO_PADRAO]],
+    });
+  }
+  if (rota === 'GET /integracao/conexao-erp') {
+    const empresa = e.empresas.find((x) => x.id === tenant);
+    return json(200, {
+      conexao: null,
+      webhook_url: `/integracao/v1/webhooks/macuxi-erp/${(empresa?.codigo ?? 'empresa').toLowerCase()}`,
+    });
+  }
   if (rota === `GET ${ROTAS_PORTAL.conectores}`) {
     // `?tipo=` (desenho config-credencial-api): `conector` à esquerda e `nuvem` (credencial de API) à direita da aba Integração
     const tipo = new URLSearchParams(caminhoComQuery.split('?')[1] ?? '').get('tipo');

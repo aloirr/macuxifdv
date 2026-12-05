@@ -56,8 +56,11 @@ export function acoesDaEntidade(x: EntidadeDetalhe): Array<'log' | 'reprocessar'
 
 export function AbaDados({
   empresa,
+  semPainel = false,
 }: {
   empresa: { id: string; codigo: string; razao_social: string; fuso: string };
+  /** Quando exibida dentro do modal Endpoints da API, evita borda de Panel duplicada. */
+  semPainel?: boolean;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -167,8 +170,8 @@ export function AbaDados({
       {detalhes.isError && (
         <ErrorBlock message={mensagemDoErro(detalhes.error)} onRetry={() => void detalhes.refetch()} />
       )}
-      {d && (
-        <Panel label="Dados por entidade">
+      {d &&
+        (semPainel ? (
           <TabelaDados
             colunas={colunas}
             linhas={d.entidades}
@@ -179,8 +182,20 @@ export function AbaDados({
             testId="dados.entidades"
             linhaTestId={(x) => `dados.entidade.${x.entidade}`}
           />
-        </Panel>
-      )}
+        ) : (
+          <Panel label="Dados por entidade">
+            <TabelaDados
+              colunas={colunas}
+              linhas={d.entidades}
+              chave={(x) => x.entidade}
+              rotulo="Dados por entidade"
+              acoes={acoesDaLinha}
+              vazio="Nenhuma entidade no Hub."
+              testId="dados.entidades"
+              linhaTestId={(x) => `dados.entidade.${x.entidade}`}
+            />
+          </Panel>
+        ))}
       {log && (
         <LogDaEntidade
           cliente={cliente}
