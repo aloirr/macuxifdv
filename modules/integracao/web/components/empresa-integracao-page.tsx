@@ -27,11 +27,11 @@ async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, 
 }
 
 /**
- * Área Empresa › Integração unificada no BKO (R5, T-0226, T-0227 Fase 4):
- * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê a nova tela de 2 modos
- *   (API REST do Macuxi FDV e Conectar ao Macuxi ERP) com paridade 1:1 com a Fase 4 do Macuxi ERP;
- * - quem tem `monitor.ver` (admin e analista) vê o Monitor de sincronização (`MonitorPainel`),
- *   preservando integralmente o acesso do analista.
+ * Área Empresa › Integração unificada no BKO (R5, T-0226, T-0227 Fase 4, T-0236):
+ * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê a tela de 2 modos
+ *   (API REST do Macuxi FDV e Conectar ao Macuxi ERP) com paridade 1:1 com o Macuxi ERP;
+ *   o Monitor de sincronização / entidades vai DENTRO do modal Endpoints (`conteudoEntidades`), sem ficar solto embaixo;
+ * - quem tem `monitor.ver` sem `conector.gerenciar` (analista) preserva o acesso somente leitura ao Monitor de sincronização.
  */
 export function EmpresaIntegracaoPage() {
   const s = useSession<{ id: string; tenant_id?: string; fuso?: string }>();
@@ -85,7 +85,7 @@ export function EmpresaIntegracaoPage() {
           aoCopiar={(id, senha) => copiar(operacoes, id, senha)}
           mensagemDoErro={mensagemDaIntegracao}
           baixarConector={<BaixarConectorEmpresa baixar={operacoes.baixarConector} fuso={s.user?.fuso ?? sessao.fuso} />}
-          secaoMonitor={secaoMonitor}
+          conteudoEntidades={secaoMonitor}
         />
       ) : (
         secaoMonitor

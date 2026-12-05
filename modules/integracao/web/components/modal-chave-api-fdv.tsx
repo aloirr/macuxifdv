@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { EscopoApiRestFdv } from '@macuxi/platform-sdk';
 import { Dialog, Notice } from '@macuxi/ui/web';
 import type { ConectorCriado, ConectorResumo, Entidade } from '../../contracts';
@@ -21,15 +21,17 @@ export type ModoModalChaveApiFdv = 'criar' | 'editar' | 'endpoints';
 
 /**
  * Modal "Nova chave de API", "Editar chave de API" e "Endpoints e permissões" (960 px, `largura="janela-grande"`):
- * - Zero campo "Sentido";
+ * - Zero campo "Sentido" e zero checkbox de envio de pedidos (envio automático);
  * - Nome do software obrigatório + Código identificador (slug automático na criação; somente leitura na edição);
  * - Matriz dos 17 recursos oficiais do FDV com presets da ADR 0089;
+ * - Em `modo="endpoints"`, pode renderizar a seção "Entidades e cargas" (`conteudoEntidades`) dentro do modal da API;
  * - Barra única de botões no rodapé (com "Copiar chave" em Endpoints, alinhado ao ERP Fase 4).
  */
 export function ModalChaveApiFdv({
   modo,
   conectorInicial,
   entidadesLivres,
+  conteudoEntidades,
   aoCriar,
   aoEditar,
   aoCopiarChave,
@@ -39,6 +41,8 @@ export function ModalChaveApiFdv({
   modo: ModoModalChaveApiFdv;
   conectorInicial?: ConectorResumo | null;
   entidadesLivres: readonly Entidade[];
+  /** T-0236: seção "Entidades e cargas" exibida dentro do modal Endpoints (em vez de solta na página). */
+  conteudoEntidades?: ReactNode;
   aoCriar?: (entrada: {
     conector_id: string;
     nome: string;
@@ -270,6 +274,19 @@ export function ModalChaveApiFdv({
             erro={campos.escopos}
           />
         </div>
+
+        {modo === 'endpoints' && conteudoEntidades && (
+          <section
+            className="secao-divisoria-rest flex min-w-0 flex-col gap-3"
+            aria-labelledby={`${idForm}-entidades`}
+            data-testid="integracao.modal-chave-entidades"
+          >
+            <h3 id={`${idForm}-entidades`} className="matriz-titulo">
+              Entidades e cargas
+            </h3>
+            {conteudoEntidades}
+          </section>
+        )}
 
         {erroGeral && (
           <div data-testid="integracao.modal-chave-erro">

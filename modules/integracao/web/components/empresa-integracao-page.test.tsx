@@ -227,8 +227,6 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
       'integracao.abrir-baixar-conector',
       'integracao.openapi',
       'integracao.guia',
-      'empresa-integracao.monitor',
-      'pagina-integracao-monitor-conteudo',
     ]) {
       expect(html).toContain(tid);
     }
@@ -237,10 +235,15 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html).toContain('class="rodape-pagina-fdv"');
     expect(html).not.toContain('class="fixed rodape-pagina-fdv"');
     expect(html).toContain('data-barra-fixa=""');
+    expect(html).toContain('Baixar o guia (PDF)');
+    expect(html).toContain('Documentação (OpenAPI 3.1)');
     // UX-3: Copiar chave fica no modal Endpoints (alinhado ao ERP Fase 4), deixando o cartão com 4 botões em 1 linha
     expect(html).not.toContain('integracao.copiar-chave.erp-conector-matriz');
 
-    expect(html).toContain('Monitor de sincronização');
+    // T-0236: entidades/monitor ficam DENTRO do modal Endpoints, nunca soltos embaixo na página principal do admin
+    expect(html).not.toContain('empresa-integracao.monitor');
+    expect(html).not.toContain('pagina-integracao-monitor-conteudo');
+    expect(html).not.toContain('Monitor de sincronização');
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
   });
 
@@ -276,11 +279,12 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     }
   });
 
-  it('renderiza os modais Nova chave (17 recursos, sem Sentido), Endpoints com Copiar chave, Chave gerada (com/sem rotação) e Conexão ERP (com cadência personalizada)', () => {
+  it('renderiza os modais Nova chave (17 recursos, sem Sentido), Endpoints com Copiar chave e Entidades, Chave gerada (com/sem rotação) e Conexão ERP (com cadência personalizada)', () => {
     const htmlNovaChave = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="criar"
         entidadesLivres={['filial', 'produto', 'cliente']}
+        conteudoEntidades={<div data-testid="entidades-teste">Tabela entidades</div>}
         mensagemDoErro={mensagemDaIntegracao}
         aoFechar={() => undefined}
       />,
@@ -296,12 +300,16 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlNovaChave).toContain('ERP Nuvem (REST)');
     expect(htmlNovaChave).toContain('BI somente leitura');
     expect(htmlNovaChave).not.toContain('Sentido');
+    expect(htmlNovaChave).not.toContain('Envia os pedidos aprovados ao ERP');
+    // No modo criar não renderiza a seção Entidades e cargas
+    expect(htmlNovaChave).not.toContain('integracao.modal-chave-entidades');
 
     const htmlEndpoints = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="endpoints"
         conectorInicial={conectorAtivo}
         entidadesLivres={['filial', 'produto', 'cliente']}
+        conteudoEntidades={<div data-testid="entidades-teste">Tabela entidades</div>}
         aoCopiarChave={() => undefined}
         mensagemDoErro={mensagemDaIntegracao}
         aoFechar={() => undefined}
@@ -310,6 +318,9 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlEndpoints).toContain('Endpoints e permissões');
     expect(htmlEndpoints).toContain('integracao.copiar-chave.erp-conector-matriz');
     expect(htmlEndpoints).toContain('Copiar chave');
+    expect(htmlEndpoints).toContain('integracao.modal-chave-entidades');
+    expect(htmlEndpoints).toContain('Entidades e cargas');
+    expect(htmlEndpoints).toContain('data-testid="entidades-teste"');
 
     const htmlChaveGerada = renderToStaticMarkup(
       <ModalChaveGeradaFdv
@@ -448,7 +459,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html403).toContain('preset Macuxi FDV');
   });
 
-  it('respeita usePode (ADR 0073, R5): analista vê só o monitor; com concessão explícita de conector.gerenciar vê controles e monitor; vendedor é recusado', () => {
+  it('respeita usePode (ADR 0073, R5, T-0236): analista vê só o monitor; com concessão explícita de conector.gerenciar vê controles (com monitor dentro do modal Endpoints, não solto); vendedor é recusado', () => {
     const analista = tela('analista');
     expect(analista).toContain('empresa-integracao.monitor');
     expect(analista).toContain('Monitor de sincronização');
@@ -459,7 +470,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
       perfis: [{ codigo: 'analista-integracao', base: 'analista', permissoes: { 'conector.gerenciar': {}, 'monitor.ver': {} } }],
     });
     expect(comConcessao).toContain('integracao.aba');
-    expect(comConcessao).toContain('empresa-integracao.monitor');
+    expect(comConcessao).not.toContain('empresa-integracao.monitor');
 
     const semPermissao = tela('vendedor');
     expect(semPermissao).toContain('requer acesso à integração');
