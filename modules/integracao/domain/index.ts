@@ -45,4 +45,5 @@ export * from './modo-integracao';
 export * from './idempotencia-api';
 export * from './webhook-erp';
 export * from './consumidor-erp';
+export * from './guia-conector-pdf';
 

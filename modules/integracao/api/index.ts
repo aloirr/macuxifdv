@@ -25,6 +25,7 @@ import { rotaMonitor, rotaMonitorDetalhes } from './bko-monitor';
 import { rotaAlterarModo, rotaLerModo } from './bko-modo';
 import { criarRotasConexaoErp, type OpcoesConexaoErp } from './bko-conexao-erp';
 import { documentoOpenApiPublico } from './openapi/publico';
+import { rotaGuiaConectorPdf } from './guia-conector-pdf-rota';
 import { rotaGuiaPdf } from './guia-pdf-rota';
 import { rotaGravarPolitica, rotaLerPolitica } from './bko-politica';
 import { consultarCursor, consultarLote, enviarLote, enviarReconciliacao } from './rotas-lotes';
@@ -145,8 +146,8 @@ export function criarModuloApiIntegracao(o: {
       rotaErrosLote,
       rotaDownloadConector,
     ],
-    // T-0092: especificação e guia em PDF públicos (sem token); ETag, 304 e Cache-Control são da plataforma
-    rotasPublicas: [{ metodo: 'GET', caminho: 'openapi.json', limite: { max: 60, janelaMs: 60_000 }, cache: { maxAgeSegundos: 3600 }, executar: async () => documentoOpenApiPublico() }, rotaGuiaPdf],
+    // T-0092 / T-0235: especificação e guias em PDF públicos (sem token); ETag, 304 e Cache-Control são da plataforma
+    rotasPublicas: [{ metodo: 'GET', caminho: 'openapi.json', limite: { max: 60, janelaMs: 60_000 }, cache: { maxAgeSegundos: 3600 }, executar: async () => documentoOpenApiPublico() }, rotaGuiaPdf, rotaGuiaConectorPdf],
     conector: definirApiConector<ConectorHub>({ autenticar: auth.autenticar, antes: auth.antes, rotas: rotasConector }),
   });
 }
