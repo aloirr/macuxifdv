@@ -1,16 +1,16 @@
 /**
- * Paridade absoluta FDV = Macuxi ERP no RodapeLegal:
+ * Paridade absoluta FDV = Macuxi ERP no RodapeLegal + particularidade FDV "Baixar app oficial":
  * - padrão `'claro'` (login e páginas fora do shell sobre fundo Pérola);
  * - variante `'faixa'` Azul noite (`bg-accent`, `text-faixa-texto` #C9CED5, links brancos sublinhados primeiro,
- *   seguido por `© <ano> · Macuxi FDV v<versão>`, alinhado à esquerda no mobile em 2 linhas compactas e em 1 linha
- *   no desktop, SEM o botão `Baixar app oficial`).
+ *   seguido por `© <ano> · Macuxi FDV v<versão>`, alinhado à esquerda no mobile e no desktop, preservando o botão
+ *   opcional `Baixar app oficial` à direita / abaixo no mobile).
  */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { RodapeLegal } from './rodape-legal';
 
-describe('RodapeLegal web (paridade absoluta FDV = Macuxi ERP)', () => {
+describe('RodapeLegal web (paridade absoluta FDV = Macuxi ERP + Baixar app oficial)', () => {
   it('padrão sem variante mantém desenho claro sobre fundo Pérola (retrocompatível com login)', () => {
     const html = renderToStaticMarkup(
       createElement(RodapeLegal, {
@@ -30,7 +30,7 @@ describe('RodapeLegal web (paridade absoluta FDV = Macuxi ERP)', () => {
     expect(html).toContain('min-h-[44px]');
   });
 
-  it('variante faixa Azul noite segue 100% o ERP: links primeiro, alinhado à esquerda, 2 linhas compactas no mobile, 44px no desktop e sem botão Baixar app oficial', () => {
+  it('variante faixa Azul noite segue estética do ERP: links primeiro, alinhado à esquerda, 2 linhas compactas no mobile e 44px no desktop', () => {
     const html = renderToStaticMarkup(
       createElement(RodapeLegal, {
         ano: 2026,
@@ -58,11 +58,10 @@ describe('RodapeLegal web (paridade absoluta FDV = Macuxi ERP)', () => {
     expect(html.indexOf('rodape-legal-termos')).toBeLessThan(html.indexOf('© 2026'));
     expect(html.indexOf('rodape-legal-privacidade')).toBeLessThan(html.indexOf('© 2026'));
     expect(html).not.toContain('rodape-legal-baixar-app');
-    expect(html).not.toContain('Baixar app oficial');
   });
 
-  it('ignora props legadas baixarAppHref/onBaixarApp na faixa Azul noite para manter paridade com o ERP', () => {
-    const html = renderToStaticMarkup(
+  it('mantém o botão Baixar app oficial na faixa Azul noite quando baixarAppHref ou onBaixarApp é informado', () => {
+    const comLink = renderToStaticMarkup(
       createElement(RodapeLegal, {
         ano: 2026,
         termosUrl: '/termos',
@@ -70,23 +69,40 @@ describe('RodapeLegal web (paridade absoluta FDV = Macuxi ERP)', () => {
         produto: 'Macuxi FDV',
         versao: '1.0.55',
         baixarAppHref: '/baixar-app',
+        variante: 'faixa',
+      }),
+    );
+    expect(comLink).toContain('data-testid="rodape-legal-baixar-app"');
+    expect(comLink).toContain('href="/baixar-app"');
+    expect(comLink).toContain('Baixar app oficial');
+    expect(comLink).toContain('rounded-md');
+    expect(comLink).toContain('sm:justify-between');
+
+    const comBotao = renderToStaticMarkup(
+      createElement(RodapeLegal, {
+        ano: 2026,
+        produto: 'Macuxi FDV',
+        versao: '1.0.55',
         onBaixarApp: vi.fn(),
         variante: 'faixa',
       }),
     );
-    expect(html).not.toContain('rodape-legal-baixar-app');
-    expect(html).not.toContain('Baixar app oficial');
+    expect(comBotao).toContain('<button type="button"');
+    expect(comBotao).toContain('data-testid="rodape-legal-baixar-app"');
+    expect(comBotao).toContain('Baixar app oficial');
   });
 
-  it('aceita acaoDireita customizada quando informada explicitamente', () => {
+  it('aceita acaoDireita customizada sobrescrevendo o botão padrão quando informada', () => {
     const comCustom = renderToStaticMarkup(
       createElement(RodapeLegal, {
         ano: 2026,
         variante: 'faixa',
+        baixarAppHref: '/baixar-app',
         acaoDireita: createElement('span', { 'data-testid': 'acao-extra' }, 'Extra'),
       }),
     );
     expect(comCustom).toContain('data-testid="acao-extra"');
+    expect(comCustom).not.toContain('rodape-legal-baixar-app');
     expect(comCustom).toContain('sm:justify-between');
   });
 });
