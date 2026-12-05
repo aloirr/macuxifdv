@@ -364,6 +364,43 @@ export async function baixarDocumentoPublico(viaProxy: string, nomePadrao: strin
   downloadBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), nomePadrao));
 }
 
+/**
+ * Baixa o Guia do Conector em PDF com o link real de download embutido (T-0235):
+ * - Em produção, chama o proxy autenticado do portal (`ROTAS_PORTAL.guiaConectorPdf`), que busca o link temporário
+ *   na API (`POST /v1/integracao/conector/download`) e monta o PDF server-side com o link clicável + passo a passo.
+ * - No modo falso, consulta `ROTAS_PORTAL.conectorDownload` pelo `responderFalso` e gera o mesmo PDF no navegador.
+ */
+export async function baixarGuiaConectorPdf(tenant: string, fuso?: string): Promise<void> {
+  if (MODO_PORTAL_FALSO) {
+    const [{ LinkDownloadConectorSchema }, { gerarPdfGuiaConector, NOME_ARQUIVO_GUIA_CONECTOR }] = await Promise.all([
+      import('@macuxi/integracao/contracts'),
+      import('@macuxi/integracao/web'),
+    ]);
+    let link = null;
+    try {
+      link = await chamarPortal(ROTAS_PORTAL.conectorDownload, {
+        metodo: 'POST',
+        tenant,
+        corpo: {},
+        schema: LinkDownloadConectorSchema,
+      });
+    } catch (e) {
+      if (!(e instanceof ErroPortal && (e.status === 404 || e.status === 501 || e.status === 503))) throw e;
+    }
+    const bytes = gerarPdfGuiaConector({ link, fuso });
+    const copia = new Uint8Array(bytes.byteLength);
+    copia.set(bytes);
+    downloadBlob(new Blob([copia.buffer], { type: 'application/pdf' }), NOME_ARQUIVO_GUIA_CONECTOR);
+    return;
+  }
+  const res = await enviar(ROTAS_PORTAL.guiaConectorPdf, {
+    metodo: 'GET',
+    tenant,
+    query: fuso ? { fuso } : undefined,
+  });
+  downloadBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), 'macuxi-guia-conector-v1.pdf'));
+}
+
 /** O que a tela mostra, ao lado do controle, quando a rota ainda não existe neste servidor (RD-0288: um texto só). */
 export const TEXTO_INDISPONIVEL = 'Ainda não disponível neste servidor.';
 

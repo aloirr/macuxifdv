@@ -6,7 +6,7 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 
-import nextConfig, { PROXY_GUIA_PDF_HUB, PROXY_OPENAPI_HUB } from '../next.config';
+import nextConfig, { PROXY_GUIA_CONECTOR_PDF_HUB, PROXY_GUIA_PDF_HUB, PROXY_OPENAPI_HUB } from '../next.config';
 import { config as configDoProxy, proxy } from '../proxy';
 import { caminhoDeRetornoSeguro } from './portal-sessao';
 
@@ -101,7 +101,7 @@ describe('Hub e retorno depois do login', () => {
     expect(matcher.test('/entrar')).toBe(true);
     expect(matcher.test('/config/entrar')).toBe(true);
     const rewrites = await (nextConfig.rewrites as () => Promise<{ source: string; destination: string }[]>)();
-    for (const caminho of [PROXY_OPENAPI_HUB, PROXY_GUIA_PDF_HUB]) {
+    for (const caminho of [PROXY_OPENAPI_HUB, PROXY_GUIA_PDF_HUB, PROXY_GUIA_CONECTOR_PDF_HUB]) {
       expect(matcher.test(caminho)).toBe(false);
       for (const host of [CONFIG, FDV]) {
         expect(proxy(pedido(host, caminho)).headers.get('location')).toBeNull();

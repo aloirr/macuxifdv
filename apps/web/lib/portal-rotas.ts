@@ -107,6 +107,8 @@ export const ROTAS_PORTAL = {
   copiaChaveConector: (id: string) => `/integracao/conectores/${encodeURIComponent(id)}/chave/copia`,
   /** T-0098: link temporário (presign) do pacote do Conector on-premise; auditado na API. Ausente = 'em breve'. */
   conectorDownload: '/integracao/conector/download',
+  /** T-0235: PDF do Guia do Conector servido pelo proxy do portal com o link real temporário de download + passo a passo. */
+  guiaConectorPdf: '/portal/integracao/guia-conector.pdf',
 } as const;
 
 /**
@@ -120,6 +122,15 @@ export const OPENAPI_HUB = Object.freeze({ rotaNaApi: '/integracao/v1/openapi.js
  * OpenAPI (R-20261121-235000); o navegador baixa pelo caminho same-origin que o `next.config.ts` (`PROXY_GUIA_PDF_HUB`) repassa à API.
  */
 export const GUIA_PDF_HUB = Object.freeze({ rotaNaApi: '/integracao/v1/guia.pdf', viaProxy: '/api-proxy/_publico/integracao/v1/guia.pdf' });
+
+/**
+ * Guia do Conector em PDF (T-0235): rota pública `GET /integracao/v1/guia-conector.pdf` pelo mesmo caminho same-origin.
+ * Quando baixado pelo portal autenticado (`ROTAS_PORTAL.guiaConectorPdf`), o proxy injeta o link temporário real do instalador.
+ */
+export const GUIA_CONECTOR_PDF_HUB = Object.freeze({
+  rotaNaApi: '/integracao/v1/guia-conector.pdf',
+  viaProxy: '/api-proxy/_publico/integracao/v1/guia-conector.pdf',
+});
 
 /** Rotas públicas (sem token): a entrada com e-mail e senha (T-0093: sem primeiro acesso, convite nem 2º passo) e o Esqueci (T-0209). */
 export const ROTAS_PUBLICAS_PORTAL: readonly string[] = [ROTAS_PORTAL.login, ROTAS_PORTAL.esqueciSenha];

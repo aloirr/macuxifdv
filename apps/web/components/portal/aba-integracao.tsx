@@ -1,35 +1,37 @@
 'use client';
 
 /**
- * Aba "Integração" do portal (T-0087; spec docs/design/telas/portal-config-enxuto.md §10.2; R-20261114-132000 e R-20261114-170200).
- * No topo, a tabela "Conectores" (R-20261124-090510, RD-3550; colunas no JSDoc de `TabelaConectores`). Abaixo, ou é Conector, ou é API, em
- * dois lados com a mesma largura e uma divisória de 1 px no meio (`line`), 24 px de folga para cada lado; abaixo de 768 px,
- * empilhados (Conector primeiro) com a divisória na horizontal, 24 px antes da API.
- * - "Integração via Conector": passos numerados (1 Baixar o Conector, 2 Gerar a credencial, 3 Instalar o Conector).
- * - "Integração via API": "Gerar a credencial" (botão neutro) pela mesma rota com `tipo: 'nuvem'`, escolhendo entre as bases livres e
- *   se envia os pedidos; o cartão "Guia" (botão do PDF pela rota pública `GUIA_PDF_HUB`; link do OpenAPI 3.1) e a tabela "Credenciais".
- * - O identificador nas duas tabelas abre o painel da credencial (`PainelCredencial`, T-0212): a chave (prefixo e máscara) e a
- *   barra fixa no pé, com "Copiar chave" à esquerda e "Gerar nova chave" (`POST ROTAS_PORTAL.chaveConector`, fora do de arquivo) e
- *   "Desativar" (`PATCH { ativo: false }`) à direita; nova chave e desativar com confirmação, no texto do tipo (Conector ou credencial de API).
- * - "⋯" das duas tabelas (`acoesDoConector`), na linha ativa: "Bases" (`PATCH { entidades, recebe_pedidos }`, só as bases livres
- *   para ele), fora do de arquivo. Linha desativada: "Reativar" fora do de arquivo, no mesmo diálogo "Bases" (`PATCH
- *   { ativo: true, entidades, recebe_pedidos }` e a chave nova, porque desativar revogou as chaves, RN-INT-10).
- * A chave em claro vem na resposta da geração (uma vez) e, depois, só pelo "Copiar chave" do painel (RN-INT-23). Na v1 cada base vem de um único Conector por empresa
- * (RN-INT-13): a credencial nova leva só bases livres e a API revalida (409 `topologia_conflitante`). testIDs: integracao.*.
+ * Aba "Integração" do portal (T-0087 → T-0235): grade simétrica 2 colunas × 4 linhas alinhadas em desktop (`md:`),
+ * sem card solto no topo e sem passos numerados redundantes:
+ * - Linha 1: "Integração via Conector" | "Integração via API"
+ * - Linha 2: tabela "Conectores" (compacta: Identificador com versão/lotes, Situação, Último sinal, Ações ▾) | tabela "Credenciais"
+ * - Linha 3: cartão "Gerar a credencial" do Conector | cartão "Gerar a credencial" da API (mesma altura, botão alinhado no rodapé)
+ * - Linha 4: cartão "Guia" do Conector ("Baixar o guia (PDF)" com link real + passo a passo) | cartão "Guia" da API (PDF + OpenAPI)
+ *
+ * O envio de pedidos aprovados ao ERP é automático (sem checkbox na tela e sem coluna redundante "Pedidos" nas tabelas):
+ * ao criar, editar bases ou reativar, ativa automaticamente quando nenhum outro Conector ou credencial ativa já envia pedidos (RN-INT-13).
+ * testIDs: integracao.*.
  */
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConectorCriado, ConectorResumo, ENTIDADES, ORDEM_CARGA_ENTIDADES, type Entidade, type TipoConector } from '@macuxi/integracao/contracts';
 import { AreaIntegracaoEmpresa, chaveDoCacheIntegracao, NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila, useMonitorDetalhes } from '@macuxi/integracao/web';
-import { Badge, Button, cx, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 
-import { baixarDocumentoPublico, chamarPortal, ehRotaAusente, ErroPortal, mensagemDoErro, TEXTO_INDISPONIVEL, type OpcoesChamada } from '@/lib/portal-api';
-import { DOWNLOAD_CONECTOR } from '@/lib/conector-download';
+import {
+  baixarDocumentoPublico,
+  baixarGuiaConectorPdf,
+  chamarPortal,
+  ehRotaAusente,
+  ErroPortal,
+  mensagemDoErro,
+  TEXTO_INDISPONIVEL,
+  type OpcoesChamada,
+} from '@/lib/portal-api';
 import { clienteDoPortal } from '@/lib/portal-monitor';
 import { GUIA_PDF_HUB, OPENAPI_HUB, ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
-import { BaixarPacote } from './baixar-conector';
 import { useSessaoPortal } from './base';
 import { PainelCredencial, podeCopiarChave } from './painel-credencial';
 import { Campo } from '@/components/campo-acesso';
@@ -217,26 +219,15 @@ export function ListaBases({ bases, marcadas, aoMudar, testId, legendaOculta = f
   );
 }
 
-/** "Envia os pedidos aprovados ao ERP" (formulário e diálogo "Bases"); `bloqueada` quando outro ativo já envia. */
-function CaixaPedidos({ testId, marcada, bloqueada = false, aoMudar }: { testId: string; marcada: boolean; bloqueada?: boolean; aoMudar: (v: boolean) => void }) {
-  return (
-    <label className={cx('flex items-center gap-2.5 text-[15px]', bloqueada ? 'text-ink-2' : 'cursor-pointer')}>
-      <input type="checkbox" data-testid={testId} className="h-4 w-4 accent-accent" disabled={bloqueada} checked={marcada && !bloqueada} onChange={(e) => aoMudar(e.target.checked)} />
-      Envia os pedidos aprovados ao ERP
-    </label>
-  );
-}
-
 interface InicialCredencial {
   identificador: string;
   nome: string;
-  recebePedidos: boolean;
   exemplo?: { identificador: string; nome: string };
 }
 
 /**
- * "Gerar a credencial": Identificador · Nome · [bases livres, só no lado da API] · "Envia os pedidos aprovados ao ERP" · "Gerar
- * credencial". O Conector leva todas as bases livres; a API escolhe entre elas (todas marcadas no começo, ao menos uma).
+ * "Gerar a credencial": Identificador · Nome · [bases livres, só no lado da API] · "Gerar credencial" alinhado no rodapé.
+ * O envio de pedidos aprovados ao ERP é automático (`!outroRecebePedidos(todos, '')`), sem checkbox na tela (T-0235).
  */
 function GerarCredencial({
   tenant,
@@ -261,7 +252,6 @@ function GerarCredencial({
 }) {
   const [identificador, setIdentificador] = useState(inicial.identificador);
   const [nome, setNome] = useState(inicial.nome);
-  const [recebePedidos, setRecebePedidos] = useState(inicial.recebePedidos);
   const [criado, setCriado] = useState<Criado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -275,6 +265,7 @@ function GerarCredencial({
   const gerar = async () => {
     if (enviando) return;
     setErro(null);
+    const recebePedidos = !outroRecebePedidos(todos, '');
     const corpo = corpoDaCredencial({ identificador, nome, tipo, recebePedidos, entidades: escolhidas });
     if (!corpo) return setErro(semBases);
     setEnviando(true);
@@ -292,7 +283,7 @@ function GerarCredencial({
   if (criado) return <Credencial c={criado.chave} copiavel={criado.conector.chave_copiavel} testId={testId} aoFechar={() => setCriado(null)} />;
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex flex-1 flex-col gap-3"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -312,13 +303,12 @@ function GerarCredencial({
         ) : (
           <ListaBases bases={livres} marcadas={escolhidas} testId={`${testId}bases`} aoMudar={selecao.mudar} />
         ))}
-      <CaixaPedidos testId={`${testId}recebe-pedidos`} marcada={recebePedidos} aoMudar={setRecebePedidos} />
       {erro && (
         <div data-testid={`${testId}erro`}>
           <Notice tone="danger">{erro}</Notice>
         </div>
       )}
-      <div>
+      <div className="mt-auto pt-1">
         <Button
           data-testid={`${testId}gerar`}
           type="submit"
@@ -336,21 +326,17 @@ export type ModoBases = 'bases' | 'reativar';
 
 /**
  * Diálogo "Bases" (linha ativa) e "Reativar" (linha desativada): só as bases livres para ele (as dele mais as que nenhum outro ativo
- * recebe) e "Envia os pedidos aprovados ao ERP", bloqueada quando outro ativo já envia. "Bases" marca as dele; "Reativar" marca todas
- * as livres e devolve a chave nova. O botão pede ao menos uma base.
+ * recebe). O envio de pedidos aprovados ao ERP é automático (`!outroRecebePedidos(todos, alvo.conector_id)`), sem checkbox (T-0235).
  */
 export function DialogoBases({ alvo, modo = 'bases', todos, tenant, aoFechar, aoGravar }: { alvo: Conector | null; modo?: ModoBases; todos: readonly Conector[]; tenant: string; aoFechar: () => void; aoGravar: (chave: ChaveNova | null) => void }) {
   const reativar = modo === 'reativar';
   const bases = alvo ? entidadesLivres(todos, alvo.conector_id) : [];
   const selecao = useSelecaoDeBases(bases, reativar ? bases : (alvo?.entidades ?? []));
-  const bloqueada = alvo ? outroRecebePedidos(todos, alvo.conector_id) : false;
-  const [pedidos, setPedidos] = useState<boolean | null>(null);
-  const recebe = !bloqueada && (pedidos ?? alvo?.recebe_pedidos ?? false);
+  const recebe = alvo ? !outroRecebePedidos(todos, alvo.conector_id) : false;
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
   const limpar = () => {
     selecao.limpar();
-    setPedidos(null);
     setErro(null);
   };
   const fechar = () => {
@@ -400,7 +386,6 @@ export function DialogoBases({ alvo, modo = 'bases', todos, tenant, aoFechar, ao
         ) : (
           <ListaBases bases={bases} marcadas={selecao.marcadas} testId="integracao.bases" aoMudar={selecao.mudar} legendaOculta={!reativar} />
         )}
-        <CaixaPedidos testId="integracao.bases-recebe-pedidos" marcada={recebe} bloqueada={bloqueada} aoMudar={setPedidos} />
         {erro && (
           <div data-testid="integracao.bases-erro">
             <Notice tone="danger">{erro}</Notice>
@@ -414,7 +399,7 @@ export function DialogoBases({ alvo, modo = 'bases', todos, tenant, aoFechar, ao
 type Consulta = { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
 
 /**
- * "⋯" das tabelas "Conectores" e "Credenciais", fora do de arquivo: "Bases" na linha ativa e "Reativar" na desativada. "Gerar nova
+ * "Ações ▾" das tabelas "Conectores" e "Credenciais", fora do de arquivo: "Bases" na linha ativa e "Reativar" na desativada. "Gerar nova
  * chave" e "Desativar" ficam só no painel da credencial (T-0212: uma ação, um lugar). Sem ação, a lista vazia esconde o menu.
  */
 export function acoesDoConector(c: Conector, agindo: boolean, aoBases: (c: Conector, modo: ModoBases) => void): AcaoDoMenu[] {
@@ -434,7 +419,7 @@ export function copiavelDaChaveNova(linha: Pick<Conector, 'chave' | 'chave_copia
 
 type AcoesDaLinha = { novaChave: { id: string; chave: ChaveNova } | null; agindo: boolean; aoBases: (c: Conector, modo: ModoBases) => void; aoAbrir: (c: Conector) => void; aoFecharChave: () => void };
 
-/** Corpo das tabelas "Conectores" e "Credenciais": carregando, erro ou a `TabelaDados` com o "⋯"; a chave nova abaixo, uma vez. */
+/** Corpo das tabelas "Conectores" e "Credenciais": carregando, erro ou a `TabelaDados` com "Ações ▾"; a chave nova abaixo, uma vez. */
 function CorpoDaTabela({ q, itens, colunas, rotulo, vazio, testId, linhaTestId, novaChave, agindo, aoBases, aoAbrir, aoFecharChave }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[]; colunas: ColunaDaTabela<Conector>[]; rotulo: string; vazio: string; testId: string; linhaTestId: string }) {
   if (q.isPending) return <LoadingBlock label="Buscando…" />;
   if (q.isError) return <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />;
@@ -459,12 +444,18 @@ function CorpoDaTabela({ q, itens, colunas, rotulo, vazio, testId, linhaTestId, 
 }
 
 const colunaIdentificador: ColunaDaTabela<Conector> = { id: 'conector', titulo: 'Identificador', celula: (c) => <span className="font-mono">{c.conector_id}</span>, texto: (c) => c.conector_id };
-const colunaPedidos: ColunaDaTabela<Conector> = { id: 'pedidos', titulo: 'Pedidos', largura: '90px', celula: (c) => (c.recebe_pedidos ? 'Sim' : 'Não') };
+
+/** Sublinha compacta do identificador na meia coluna (versão e fila de lotes, só para o time da Macuxi). */
+function subtextoDoConector(versao: string | null, fila: string): string | null {
+  const partes: string[] = [];
+  if (versao) partes.push(`v${versao}`);
+  if (fila && fila !== '—') partes.push(fila);
+  return partes.length > 0 ? partes.join(' · ') : null;
+}
 
 /**
- * Tabela "Conectores" no topo da aba (R-20261124-090510, RD-3550), uma linha por Conector (`conector` e `arquivo`): Identificador ·
- * Situação (a saúde; desativado, "Desativado") · Versão · Último sinal · Fila (estas três só para o time da Macuxi; a fila vem do
- * detalhe do monitor) · Pedidos · "⋯".
+ * Tabela "Conectores" na coluna esquerda da aba Integração (T-0235), compacta para caber sem overflow na meia coluna:
+ * Identificador (com versão e fila em sublinha discreta para o time Macuxi) · Situação · Último sinal (time Macuxi) · Ações ▾.
  */
 export function TabelaConectores({ tenant, fuso, timeMacuxi, q, itens, ...acoes }: AcoesDaLinha & { tenant: string; fuso?: string; timeMacuxi: boolean; q: Consulta; itens: readonly Conector[] }) {
   const cliente = useMemo(() => clienteDoPortal(tenant, timeMacuxi), [tenant, timeMacuxi]);
@@ -472,31 +463,50 @@ export function TabelaConectores({ tenant, fuso, timeMacuxi, q, itens, ...acoes 
   const sinal = (c: Conector) => detalhes.data?.conectores.find((x) => x.conector_id === c.conector_id)?.sinal ?? null;
   const saude = (c: Conector) => SAUDE_DO_CONECTOR[c.ativo ? c.saude : 'desativado'];
 
-  const colunas: ColunaDaTabela<Conector>[] = [colunaIdentificador, { id: 'saude', titulo: 'Situação', largura: '170px', celula: (c) => <Badge tone={saude(c).tom}>{saude(c).rotulo}</Badge> }];
-  if (timeMacuxi)
-    colunas.push(
-      { id: 'versao', titulo: 'Versão', largura: '100px', prioridade: 3, celula: (c) => c.versao_conector ?? '—' },
-      { id: 'sinal', titulo: 'Último sinal', largura: '150px', numero: true, prioridade: 2, celula: (c) => formatDateTime(c.ultimo_sinal_em, fuso) },
-      { id: 'fila', titulo: 'Fila', largura: '170px', numero: true, prioridade: 3, celula: (c) => textoFila(sinal(c)) },
-    );
-  colunas.push({ ...colunaPedidos, prioridade: 2 });
+  const colunaIdCompacta: ColunaDaTabela<Conector> = {
+    id: 'conector',
+    titulo: 'Identificador',
+    texto: (c) => c.conector_id,
+    celula: (c) => {
+      const sub = timeMacuxi ? subtextoDoConector(c.versao_conector, textoFila(sinal(c))) : null;
+      return (
+        <span className="flex min-w-0 flex-col">
+          <span className="font-mono">{c.conector_id}</span>
+          {sub && <span className="text-[12px] font-normal text-ink-2">{sub}</span>}
+        </span>
+      );
+    },
+  };
+
+  const colunas: ColunaDaTabela<Conector>[] = [
+    colunaIdCompacta,
+    { id: 'saude', titulo: 'Situação', celula: (c) => <Badge tone={saude(c).tom}>{saude(c).rotulo}</Badge> },
+  ];
+  if (timeMacuxi) {
+    colunas.push({
+      id: 'sinal',
+      titulo: 'Último sinal',
+      numero: true,
+      prioridade: 2,
+      celula: (c) => formatDateTime(c.ultimo_sinal_em, fuso),
+    });
+  }
 
   return (
-    <Panel title="Conectores">
+    <Panel title="Conectores" className="h-full flex-1">
       <CorpoDaTabela q={q} itens={itens} colunas={colunas} rotulo="Conectores" vazio="Nenhum Conector." testId="integracao.conectores" linhaTestId="integracao.conector." {...acoes} />
     </Panel>
   );
 }
 
-/** Tabela "Credenciais" (lado da API, tipo `nuvem`), na ordem dos Conectores: Identificador · Situação (Ativo ou Desativado) · Pedidos · "⋯". */
+/** Tabela "Credenciais" (lado da API, tipo `nuvem`): Identificador · Situação (Ativo ou Desativado) · Ações ▾. */
 export function TabelaCredenciais({ q, itens, ...acoes }: AcoesDaLinha & { q: Consulta; itens: readonly Conector[] }) {
   const colunas: ColunaDaTabela<Conector>[] = [
     colunaIdentificador,
-    { id: 'situacao', titulo: 'Situação', largura: '120px', celula: (c) => <Badge tone={c.ativo ? 'success' : 'neutral'}>{c.ativo ? 'Ativo' : 'Desativado'}</Badge> },
-    colunaPedidos,
+    { id: 'situacao', titulo: 'Situação', celula: (c) => <Badge tone={c.ativo ? 'success' : 'neutral'}>{c.ativo ? 'Ativo' : 'Desativado'}</Badge> },
   ];
   return (
-    <Panel title="Credenciais">
+    <Panel title="Credenciais" className="h-full flex-1">
       <CorpoDaTabela q={q} itens={itens} colunas={colunas} rotulo="Credenciais" vazio="Nenhuma credencial." testId="integracao.api-credenciais" linhaTestId="integracao.api-credencial." {...acoes} />
     </Panel>
   );
@@ -509,7 +519,37 @@ export function erroDoGuia(x: unknown): { indisponivel: true } | { tom: 'warning
   return { tom: 'danger', mensagem: mensagemDoErro(x) };
 }
 
-/** Cartão "Guia": o botão do PDF e o link do OpenAPI 3.1 (rotas públicas, sem sessão). */
+/** Cartão "Guia" do Conector (T-0235): mesmo visual do Guia da API; baixa o PDF com o link real de download + passo a passo. */
+export function CartaoGuiaConector({ tenant, fuso }: { tenant: string; fuso?: string }) {
+  const toast = useToast();
+  const [baixando, setBaixando] = useState(false);
+  const [indisponivel, setIndisponivel] = useState(false);
+  const baixar = async () => {
+    if (baixando) return;
+    setBaixando(true);
+    try {
+      await baixarGuiaConectorPdf(tenant, fuso);
+    } catch (x) {
+      const r = erroDoGuia(x);
+      if ('indisponivel' in r) setIndisponivel(true);
+      else toast(r.tom, r.mensagem);
+    } finally {
+      setBaixando(false);
+    }
+  };
+  return (
+    <Panel title="Guia" className="h-full flex-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button data-testid="integracao.conector-guia" disabled={baixando} onClick={() => void baixar()}>
+          {baixando ? 'Gerando o guia…' : 'Baixar o guia (PDF)'}
+        </Button>
+        {indisponivel && <span className="text-[12px] text-ink-2">{TEXTO_INDISPONIVEL}</span>}
+      </div>
+    </Panel>
+  );
+}
+
+/** Cartão "Guia" da API: o botão do PDF e o link do OpenAPI 3.1 (rotas públicas, sem sessão). */
 export function CartaoGuia() {
   const toast = useToast();
   const [indisponivel, setIndisponivel] = useState(false);
@@ -524,7 +564,7 @@ export function CartaoGuia() {
     }
   };
   return (
-    <Panel title="Guia">
+    <Panel title="Guia" className="h-full flex-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button data-testid="integracao.guia" onClick={() => void baixar(GUIA_PDF_HUB.viaProxy, 'macuxi-guia-api-v1.pdf')}>
           Baixar o guia (PDF)
@@ -597,8 +637,21 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
           {...acoes}
         />
       }
-      baixarConector={<BaixarPacote produto={DOWNLOAD_CONECTOR} tenant={tenant} fuso={fuso} />}
-      gerarCredencialConector={<GerarCredencial tenant={tenant} tipo="conector" todos={todos} carregando={q.isPending} principal escolheBases={false} inicial={{ identificador: 'erp', nome: 'Conector do ERP', recebePedidos: true }} testId="integracao." aoCriar={aoMudar} />}
+      gerarCredencialConector={
+        <GerarCredencial
+          tenant={tenant}
+          tipo="conector"
+          todos={todos}
+          carregando={q.isPending}
+          principal
+          escolheBases={false}
+          inicial={{ identificador: 'erp', nome: 'Conector do ERP' }}
+          testId="integracao."
+          aoCriar={aoMudar}
+        />
+      }
+      guiaConector={<CartaoGuiaConector tenant={tenant} fuso={fuso} />}
+      credenciais={<TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />}
       gerarCredencialApi={
         <GerarCredencial
           tenant={tenant}
@@ -607,13 +660,12 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
           carregando={q.isPending}
           principal={false}
           escolheBases
-          inicial={{ identificador: '', nome: '', recebePedidos: false, exemplo: { identificador: 'ex.: erp-api', nome: 'ex.: ERP do cliente' } }}
+          inicial={{ identificador: '', nome: '', exemplo: { identificador: 'ex.: erp-api', nome: 'ex.: ERP do cliente' } }}
           testId="integracao.api-"
           aoCriar={aoMudar}
         />
       }
       guia={<CartaoGuia />}
-      credenciais={<TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />}
       dialogos={
         <>
           <PainelCredencial

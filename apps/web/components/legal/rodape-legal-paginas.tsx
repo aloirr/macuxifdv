@@ -29,6 +29,23 @@ export function RodapeLegalDasPaginas({
     };
   }, []);
 
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('[data-testid="rodape-legal"][data-variante="faixa"]');
+    if (!el) return;
+    const atualizar = () => {
+      const altura = Math.ceil(el.getBoundingClientRect().height);
+      if (altura > 0) document.documentElement.style.setProperty('--faixa-rodape-altura', `${altura}px`);
+    };
+    atualizar();
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(atualizar);
+    obs.observe(el);
+    return () => {
+      obs.disconnect();
+      document.documentElement.style.removeProperty('--faixa-rodape-altura');
+    };
+  }, []);
+
   return (
     <>
       <RodapeLegal

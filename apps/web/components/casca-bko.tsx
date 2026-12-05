@@ -30,8 +30,8 @@ export function CascaBko({ fonte, children }: { fonte: FonteDaCasca; children: R
   const idGaveta = useId();
   const home = { href: inicio, label: 'Início', testId: 'nav-shell-inicio' };
   return (
-    // T-0228: o rodapé legal azul escuro é SEMPRE o último elemento da tela; `RodapeFixo` fica sticky dentro do `<main>` acima dele.
-    <div className="flex min-h-screen flex-col bg-ground md:[--menu-lateral-largura:240px]">
+    // T-0228 / T-0235: o rodapé legal azul escuro é sempre fixo na base da janela; `--faixa-rodape-altura` garante que `RodapeFixo` e o menu fiquem sempre acima dele.
+    <div className="flex min-h-screen flex-col bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:106px] md:[--menu-lateral-largura:240px]">
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         {/* T-0216 / T-0230: cabeçalho fixo (64 px) com marca, data/hora, sino e menu do usuário; a trilha fica no topo do `<main>` */}
         <CabecalhoBko empresa={empresa} logoCliente={logoCliente} fuso={fuso} inicio={inicio} sino={sino} menuUsuario={menuUsuario}
@@ -40,7 +40,7 @@ export function CascaBko({ fonte, children }: { fonte: FonteDaCasca; children: R
         />
         {!aberta && (
           <div className="hidden w-(--menu-lateral-largura) shrink-0 bg-ink pt-16 md:block">
-            <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 flex max-h-[calc(100vh-4rem)] flex-col overflow-y-auto px-3 pt-3.5 pb-3 text-white">
+            <nav aria-label="Menu do backoffice" data-testid="menu-bko" className="sticky top-16 flex max-h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))] flex-col overflow-y-auto px-3 pt-3.5 pb-3 text-white">
               <SeletorEmpresaLateral empresa={empresa} codigo={codigoEmpresa} />
               <NavLink item={home} active={ativo === inicio} recuo={false} />
               <MenuLateral grupos={grupos} ativo={ativo} />
