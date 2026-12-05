@@ -85,7 +85,7 @@ export function politicaDoPortal(nonce: string, dev: boolean): string {
  * BKO cujo 1º segmento seja um destes (`prefixos-reservados.test.ts`). Exceção: as páginas do grupo Parâmetros em
  * `parametros/<secao>`, que são seções da página Parâmetros do shell. `marca`: os ícones dos apps em `public/marca/` (T-0218).
  */
-export const PREFIXOS_RESERVADOS = ['api-proxy', 'bko', 'config', 'login', 'convite', '_next', 'parametros', 'auditoria', '.well-known', 'marca', 'termos', 'privacidade'] as const;
+export const PREFIXOS_RESERVADOS = ['api-proxy', 'bko', 'config', 'login', 'convite', '_next', 'parametros', 'auditoria', 'perfil', '.well-known', 'marca', 'termos', 'privacidade'] as const;
 
 /** Caminho público do convite de 1º acesso no BKO (T-0087 fatia E; o `caminho` que a API devolve: `/convite/<token>`). */
 export const PREFIXO_CONVITE = '/convite';

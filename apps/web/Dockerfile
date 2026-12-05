@@ -53,8 +53,10 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 COPY . .
 ARG NEXT_PUBLIC_API_URL=http://api:8100/v1
 ARG MACUXI_BKO_ORIGEM=https://fdv.macuxifdv.com.br
+ARG NEXT_PUBLIC_VERSAO=""
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     MACUXI_BKO_ORIGEM=$MACUXI_BKO_ORIGEM \
+    NEXT_PUBLIC_VERSAO=$NEXT_PUBLIC_VERSAO \
     MACUXI_NEXT_STANDALONE=1 \
     NODE_ENV=production
 RUN pnpm --filter web exec next build

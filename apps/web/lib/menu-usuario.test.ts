@@ -47,7 +47,14 @@ describe('identificação de quem entrou', () => {
     expect(identificacaoDoBotao(identidadeDoBko(usuario(null), null))).toEqual({ titulo: 'Ana Souza', detalhe: null });
   });
 
-  it('BKO com a empresa no botão (T-0216, cabeçalho): nome, empresa e perfil, sem o cargo; o cargo e o e-mail ficam nos Dados', () => {
+  it('BKO no cabeçalho (T-0229, `soPerfil`): só nome e papel, sem empresa nem cargo', () => {
+    const ana = identidadeDoBko(usuario('admin'), 'Distribuidora Uma');
+    expect(identificacaoDoBotao(ana, { soPerfil: true })).toEqual({ titulo: 'Ana Souza', detalhe: 'Admin' });
+    expect(identificacaoDoBotao(identidadeDoBko(usuario('supervisor'), null), { soPerfil: true })).toEqual({ titulo: 'Ana Souza', detalhe: 'Supervisor' });
+    expect(temDadosAlemDoBotao(ana, { soPerfil: true })).toBe(true);
+  });
+
+  it('BKO com a empresa no botão (legado, `comEmpresa`): nome, empresa e perfil, sem o cargo; o cargo e o e-mail ficam nos Dados', () => {
     const ana = identidadeDoBko(usuario('admin'), 'Distribuidora Uma');
     expect(identificacaoDoBotao(ana, { comEmpresa: true })).toEqual({ titulo: 'Ana Souza', empresa: 'Distribuidora Uma', detalhe: 'Admin' });
     expect(identificacaoDoBotao(identidadeDoBko(usuario('supervisor'), null), { comEmpresa: true })).toEqual({ titulo: 'Ana Souza', detalhe: 'Supervisor' });

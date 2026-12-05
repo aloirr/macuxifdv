@@ -67,8 +67,9 @@ describe('trilhaDoMenu', () => {
     expect(trilhaDoMenu(GRUPOS, '/clientes', '/clientes/123')).toEqual([{ rotulo: 'Cadastros' }, { rotulo: 'Clientes' }]);
   });
 
-  it('Início do BKO e Notificações (fora do menu) = 1 nível', () => {
+  it('Início do BKO, Meu perfil e Notificações (fora do menu)', () => {
     expect(trilhaDoMenu(GRUPOS, null, '/bko')).toEqual([{ rotulo: 'Início' }]);
+    expect(trilhaDoMenu(GRUPOS, null, '/perfil')).toEqual([{ rotulo: 'Início', href: '/bko' }, { rotulo: 'Meu perfil' }]);
     expect(trilhaDoMenu(GRUPOS, null, '/bko/notificacoes')).toEqual([{ rotulo: 'Notificações' }]);
   });
 

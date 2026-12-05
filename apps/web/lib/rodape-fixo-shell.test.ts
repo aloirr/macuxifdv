@@ -41,8 +41,10 @@ describe('rodapé fixo da página no shell do BKO (T-0213)', () => {
     expect(shell).not.toMatch(/w-\[240px\]/);
   });
 
-  it('página com rodapé fixo: o main fica sem o respiro de baixo (a reserva do kit é a única)', () => {
-    expect(de('components/casca-bko.tsx')).toMatch(/<main className="[^"]*\bpb-10\b[^"]*\bhas-\[footer\.fixed\]:pb-0\b/);
+  it('T-0228: barra de ações fica dentro do main acima do rodapé azul (main zera pb-10 quando tem footer e nunca reserva abaixo do rodapé azul)', () => {
+    const shell = de('components/casca-bko.tsx');
+    expect(shell).toMatch(/<main className="[^"]*\bpb-10\b[^"]*\bhas-\[footer\]:pb-0\b/);
+    expect(shell).not.toMatch(/has-\[footer\.fixed\]:pb-\(--rodape-fixo-altura\)/);
   });
 
   it('teclado do celular encolhe a área da página (interactive-widget=resizes-content)', () => {

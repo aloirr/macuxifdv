@@ -46,6 +46,7 @@ import { esquecerCodigoDaEmpresa } from '@/lib/login';
 import { identidadeDoBko } from '@/lib/menu-usuario';
 import { SHELL_WEB } from '@/lib/modulos';
 import { secoesParametros } from '@/lib/parametros';
+import { ROTA_MEU_PERFIL, useFotoPerfilBlob, useMeuPerfil } from '@/lib/perfil-eu';
 import { INICIO_DO_BKO } from '@/lib/portal';
 import { aoSemFilial } from '@/lib/sem-filial';
 import { consultaLogoDaEmpresa, consultaMeusModulos, qk, useLogoQueSubstituiAMarca, useMe, useModulosContratados, useModulosEfetivos, useParametrosDosModulos } from '@/lib/queries';
@@ -75,6 +76,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const contratados = useModulosContratados(perfil);
   // item 15: a logo do cliente no lugar da do Macuxi (chave ligada no portal e a logo da empresa)
   const logoCliente = useUrlDoBlob(useLogoQueSubstituiAMarca(perfil));
+  // T-0229: foto de perfil e código da empresa ativa (compartilhados em cache com `/perfil`)
+  const meuPerfil = useMeuPerfil();
+  const fotoPerfilUrl = useUrlDoBlob(useFotoPerfilBlob(meuPerfil.data?.avatar.tipo === 'foto' ? meuPerfil.data.avatar.arquivo_id : null));
 
   // T-0117 (G2): só `anonymous` (401/423 ou sem usuário) vai ao login; `sem_conexao` fica na aba com o aviso
   const estadoSessao = estadoDaSessao(session.status);
@@ -191,14 +195,30 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  // R-20261124-083005/083110/083356: nome, perfil e cargo só no menu do usuário, no canto superior direito
+  // T-0229: caixa de perfil no canto superior direito igual ao ERP (Avatar + Nome + Papel, sem empresa; empresa acima do menu lateral)
   const menuUsuario = user ? (
-    <MenuUsuario identidade={identidadeDoBko(user, company || null)} onSair={sair} trocarSenha={trocaDeSenhaDoBko(user)} mostraEmpresa className="shrink-0" />
+    <MenuUsuario
+      identidade={identidadeDoBko(user, company || null)}
+      onSair={sair}
+      trocarSenha={trocaDeSenhaDoBko(user)}
+      onAbrirPerfil={() => router.push(ROTA_MEU_PERFIL)}
+      fotoUrl={fotoPerfilUrl}
+      soPerfil
+      className="shrink-0"
+    />
   ) : null;
 
   const fonte: FonteDaCasca = {
-    grupos, ativo: pathname === INICIO_DO_BKO ? INICIO_DO_BKO : ativo, trilha: trilhaDoMenu(grupos, ativo, pathname), inicio: INICIO_DO_BKO,
-    empresa: company, logoCliente, fuso, sino: user ? <SinoBko fuso={fuso} /> : null, menuUsuario,
+    grupos,
+    ativo: pathname === INICIO_DO_BKO ? INICIO_DO_BKO : ativo,
+    trilha: trilhaDoMenu(grupos, ativo, pathname),
+    inicio: INICIO_DO_BKO,
+    empresa: company,
+    codigoEmpresa: meuPerfil.data?.empresa.codigo ?? null,
+    logoCliente,
+    fuso,
+    sino: user ? <SinoBko fuso={fuso} /> : null,
+    menuUsuario,
   };
   return (
     <>
@@ -225,10 +245,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Trocar a senha" do BKO (só na API real; a demonstração não tem a rota): vai o e-mail da sessão (T-0209: a empresa vem do
+ * "Alterar senha" do BKO (só na API real; a demonstração não tem a rota): vai o e-mail da sessão (T-0209: a empresa vem do
  * usuário) e a sessão nova substitui a atual (a troca revoga as antigas).
  */
-function trocaDeSenhaDoBko(u: UsuarioSessao): TrocaDeSenhaNoMenu | undefined {
+export function trocaDeSenhaDoBko(u: UsuarioSessao): TrocaDeSenhaNoMenu | undefined {
   if (MODO_API !== 'v1') return undefined;
   return {
     enviar: async (p: PedidoDeTroca) => {

@@ -45,7 +45,10 @@ it('associa o ID controlado ao diálogo e só mostra a empresa quando fornecida 
     expect(html).toContain('aria-label="Fechar menu"');
     expect(html).toContain('aria-label="Menu do shell"');
     expect(html.includes('Empresa de teste')).toBe(Boolean(empresa));
-    if (empresa) expect(html).toContain('border-nav-active');
+    if (empresa) {
+      expect(html).toContain('data-testid="menu-bko.empresa"');
+      expect(html).toContain('bg-nav-active');
+    }
   }
 });
 
