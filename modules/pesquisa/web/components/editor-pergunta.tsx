@@ -100,7 +100,7 @@ export function EditorPergunta({ pergunta: p, indice, perguntas, regras, somente
               ↓
             </Button>
             <Button size="sm" variant="link" onClick={onRemover}>
-              Remover
+              Excluir
             </Button>
           </div>
         ) : null}
@@ -124,7 +124,7 @@ export function EditorPergunta({ pergunta: p, indice, perguntas, regras, somente
                     const r = removerOpcao(p, regras, o.id);
                     onChange(r.pergunta, r.regras);
                   }}>
-                  Remover
+                  Excluir
                 </Button>
               ) : null}
             </div>
@@ -254,7 +254,7 @@ export function EditorPergunta({ pergunta: p, indice, perguntas, regras, somente
                 <ValorDaRegra origem={origem} regra={r} disabled={ro} onChange={(valor) => trocarRegra(r.id, { ...r, ...(valor === undefined ? {} : { valor }) })} />
                 {!ro ? (
                   <Button size="sm" variant="link" onClick={() => onRegras(regras.filter((x) => x.id !== r.id))}>
-                    Remover regra
+                    Excluir regra
                   </Button>
                 ) : null}
               </div>
