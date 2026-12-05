@@ -390,6 +390,8 @@ export interface RevalidarEntrada {
   percentual_mudou?: boolean;
   /** T-0187 (P4 A, RN-GES-04): perfil do autor no pedido em nome; o motivo que cairia no nível dele sobe um nível. Ausente = pedido do próprio vendedor. */
   autor_perfil?: string;
+  /** RN-CAT-20 / RN-VEN-15 (Frente B): preços próprios vigentes por produto e unidade da Caixa Master (`produto_id -> unidade -> preco_cents`). */
+  precos_embalagens?: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
 export interface ItemRevalidado {
@@ -504,16 +506,23 @@ export function revalidarPedido(e: RevalidarEntrada): RevalidarResultado {
         ? { sentido: 'desconto', em: 'valor', cents: i.desconto_unitario_cents! }
         : { sentido: 'acrescimo', em: 'valor', cents: i.acrescimo_unitario_cents! }
       : undefined;
-    return {
-      preco_tabela_unidade_cents: precoBaseDoItem({
-        preco_tabela_unidade_cents: e.precos[i.product_id] as number,
-        faixas: e.faixas?.[i.product_id],
-        medida: medidaDaFaixa(i.unidade ?? '', i.fator ?? 1),
-        fator: i.fator ?? 1,
-        quantidade: i.quantity,
-      }).base_unidade_cents,
+    const fatorItem = i.fator ?? 1;
+    const base = precoBaseDoItem({
+      preco_tabela_unidade_cents: e.precos[i.product_id] as number,
+      faixas: e.faixas?.[i.product_id],
+      medida: medidaDaFaixa(i.unidade ?? '', fatorItem),
+      fator: fatorItem,
       quantidade: i.quantity,
-      fator: i.fator ?? 1,
+    });
+    const siglaEmb = i.unidade?.trim().toUpperCase() ?? '';
+    const proprioBruto = fatorItem > 1 && siglaEmb ? (e.precos_embalagens?.[i.product_id]?.[siglaEmb] ?? null) : null;
+    // RN-CAT-20 / RN-VEN-15 / RN-VEN-23: preço próprio da Caixa Master vale quando não há faixa escalonada mais barata.
+    const precoProprio = proprioBruto != null && (!base.faixa || proprioBruto <= base.base_medida_cents) ? proprioBruto : null;
+    return {
+      preco_tabela_unidade_cents: base.base_unidade_cents,
+      ...(precoProprio !== null ? { preco_proprio_embalagem_cents: precoProprio } : {}),
+      quantidade: i.quantity,
+      fator: fatorItem,
       percentual_ajuste_bp: i.percentual_ajuste_bp ?? e.percentual_ajuste_bp ?? 0,
       desconto_pct: pct2(i.desconto_pct ?? 0),
       acrescimo_pct: pct2(i.acrescimo_pct ?? 0),

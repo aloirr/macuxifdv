@@ -205,14 +205,24 @@ export async function calcularDocumento(
   if (!alvo.ok) return rejeitado(itemId, alvo.codigo, MSG_ENDERECO_INVALIDO);
   const enderecoRetrato = alvo.retrato;
 
-  // 5) preço na tabela do cliente, na data do pedido (RN-VEN-01, P-4; RN-CAT-06)
+  // 5) preço na tabela do cliente, na data do pedido (RN-VEN-01, P-4; RN-CAT-06; RN-CAT-20 / RN-VEN-15)
   const em = dataDoPreco(p.created_offline_at, agora);
   const precos = await tx.consultar(CONSULTA_PRECOS_CLIENTE, { cliente_id: p.customer_id, produto_ids: produtoIds, em });
   const mapaPreco: Record<string, number | null> = {};
   const mapaFaixas: Record<string, FaixaEscalonada[]> = {};
+  const mapaEmbalagens: Record<string, Record<string, number>> = {};
   for (const i of precos.itens) {
     mapaPreco[i.produto_id] = i.preco_cents;
-    // RN-VEN-15 (nova, T-0089): a embalagem é sempre UN × fator; `embalagens[]` do Catálogo é ignorado.
+    // RN-CAT-20 / RN-VEN-15 (Frente B): preço próprio da Caixa Master quando cadastrado na tabela; ausente = fallback automático UN × fator.
+    const embLista = (i as { embalagens?: ReadonlyArray<{ unidade: string; preco_cents: number }> }).embalagens;
+    if (Array.isArray(embLista) && embLista.length > 0) {
+      const porUnidade: Record<string, number> = {};
+      for (const u of embLista) {
+        const sigla = u.unidade?.trim().toUpperCase();
+        if (sigla && Number.isInteger(u.preco_cents) && u.preco_cents > 0) porUnidade[sigla] = u.preco_cents;
+      }
+      if (Object.keys(porUnidade).length > 0) mapaEmbalagens[i.produto_id] = porUnidade;
+    }
     // RN-VEN-23: faixas vigentes da tabela escalonada (o Catálogo publica `faixas?`; ausente = sem faixa)
     const faixas = faixasDaConsulta(i);
     if (faixas.length > 0) mapaFaixas[i.produto_id] = faixas;
@@ -230,6 +240,7 @@ export async function calcularDocumento(
     if (!e.congelado) continue;
     mapaPreco[pid] = e.preco_unidade_cents;
     delete mapaFaixas[pid];
+    delete mapaEmbalagens[pid];
   }
   const pagamento = pg.pagamento;
   let condicao: CondicaoLinha | null = null;
@@ -285,6 +296,7 @@ export async function calcularDocumento(
     }),
     percentual_ajuste_bp: pg.percentual_ajuste_bp,
     precos: mapaPreco,
+    precos_embalagens: mapaEmbalagens,
     faixas: mapaFaixas,
     financeiro: financeiro?.para_aprovacao,
     prazo_medio_dias: pagamento?.prazo.prazo_medio_dias,
