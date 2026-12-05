@@ -267,7 +267,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     }
   });
 
-  it('renderiza os modais Nova integração (17 recursos, sem Sentido), Endpoints unificado (com Nome do software editável, URL base + Copiar, Salvar, Baixar Guia da API (PDF) e Entidades), e Chave gerada', () => {
+  it('renderiza os modais Nova integração (16 recursos, sem Sentido), Endpoints unificado (com Nome do software editável, URL base + Copiar, Salvar, Baixar Guia da API (PDF) e Entidades), e Chave gerada', () => {
     const htmlNovaChave = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="criar"
@@ -280,7 +280,8 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlNovaChave).toContain('Nova integração');
     expect(htmlNovaChave).toContain('Nome do software *');
     expect(htmlNovaChave).toContain('Código identificador *');
-    expect(htmlNovaChave).toContain('Recursos e permissões (17 recursos)');
+    expect(htmlNovaChave).toContain('Recursos e permissões (16 recursos)');
+    expect(htmlNovaChave).not.toContain('/integracao/v1/enderecos');
     expect(htmlNovaChave).toContain('/integracao/v1/transportadoras');
     expect(htmlNovaChave).toContain('/integracao/v1/tabelas-escalonadas');
     expect(htmlNovaChave).toContain('/integracao/v1/rotas');

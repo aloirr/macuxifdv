@@ -58,17 +58,16 @@ export const ROTULO_ACAO_ESCOPO_FDV: Readonly<Record<AcaoEscopoRestFdv, string>>
   webhook: 'Webhook',
 });
 
-const ROTULO_RECURSO_FDV: Readonly<Record<RecursoApiRestFdv, string>> = Object.freeze({
+const ROTULO_RECURSO_FDV: Readonly<Partial<Record<RecursoApiRestFdv, string>>> = Object.freeze({
   filiais: 'Filiais',
   vendedores: 'Vendedores',
   catalogo: 'Catálogo',
   'formas-pagamento': 'Formas de pagamento',
   'prazos-pagamento': 'Prazos de pagamento',
-  produtos: 'Produtos e unidades',
+  produtos: 'Produtos',
   precos: 'Tabelas de preço',
   estoque: 'Estoque por filial',
   clientes: 'Clientes',
-  enderecos: 'Endereços',
   pedidos: 'Pedidos',
   'pre-cadastros': 'Pré-cadastros',
   titulos: 'Títulos',
@@ -101,7 +100,7 @@ const RECURSOS_OPERACIONAIS_FDV: readonly RecursoApiRestFdv[] = Object.freeze([
 const CONJUNTO_OPERACIONAIS_FDV = new Set<string>(RECURSOS_OPERACIONAIS_FDV);
 
 const RECURSOS_CADASTROS_FDV: readonly RecursoApiRestFdv[] = Object.freeze(
-  RECURSOS_ALINHADOS_ADR_0027.filter((r) => !CONJUNTO_OPERACIONAIS_FDV.has(r)),
+  RECURSOS_ALINHADOS_ADR_0027.filter((r) => !CONJUNTO_OPERACIONAIS_FDV.has(r) && (r as string) !== 'enderecos'),
 );
 
 function montarItemMatrizFdv(recurso: RecursoApiRestFdv, grupo: GrupoRecursoFdv): ItemMatrizRecursoFdv {
@@ -109,7 +108,7 @@ function montarItemMatrizFdv(recurso: RecursoApiRestFdv, grupo: GrupoRecursoFdv)
   return Object.freeze({
     recurso,
     rota: `/integracao/v1/${recurso}` as const,
-    nome: ROTULO_RECURSO_FDV[recurso],
+    nome: ROTULO_RECURSO_FDV[recurso] ?? recurso,
     grupo,
     podeLer: meta.acoesPermitidas.includes('ler'),
     podeEscrever: meta.acoesPermitidas.includes('escrever'),
@@ -118,7 +117,7 @@ function montarItemMatrizFdv(recurso: RecursoApiRestFdv, grupo: GrupoRecursoFdv)
   });
 }
 
-/** 10 recursos de Cadastros alinhados à ADR 0027. */
+/** 9 recursos de Cadastros alinhados à ADR 0027 (endereços embutidos em clientes e Caixa Master em produtos — Frente B). */
 export const RECURSOS_MATRIZ_CADASTROS_FDV: readonly ItemMatrizRecursoFdv[] = Object.freeze(
   RECURSOS_CADASTROS_FDV.map((r) => montarItemMatrizFdv(r, 'cadastros')),
 );

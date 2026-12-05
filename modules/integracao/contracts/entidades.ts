@@ -84,6 +84,10 @@ export const Endereco = z.object({
   bairro: TextoOpcional(80),
   cidade: TextoOpcional(80),
   uf: z.string().trim().length(2, 'UF deve ter 2 letras').toUpperCase().nullish(),
+  /** Código IBGE da UF (2 dígitos, ex.: 13 = AM). Opcional e aditivo (Frente B). */
+  codigo_uf: z.string().trim().regex(/^\d{2}$/, 'codigo_uf deve ter 2 dígitos IBGE').nullish(),
+  /** Código IBGE do município (7 dígitos, ex.: 1302603 = Manaus). Opcional e aditivo (Frente B). */
+  codigo_municipio: z.string().trim().regex(/^\d{7}$/, 'codigo_municipio deve ter 7 dígitos IBGE').nullish(),
   cep: TextoOpcional(9),
 });
 export type Endereco = z.infer<typeof Endereco>;
@@ -103,6 +107,10 @@ export const ClientePayload = RegistroBase.extend({
   /** Carteira: vendedor responsável no ERP (referência, RN-INT-04). */
   vendedor_external_id: ExternalId.nullish(),
   endereco: Endereco.nullish(),
+  /** 3 endereços embutidos do cliente com códigos IBGE (Frente B — RN-CORE-97): principal, cobrança e entrega. */
+  endereco_principal: Endereco.nullish(),
+  endereco_cobranca: Endereco.nullish(),
+  endereco_entrega: Endereco.nullish(),
   latitude: z.number().min(-90).max(90).nullish(),
   longitude: z.number().min(-180).max(180).nullish(),
   telefone: TextoOpcional(30),
@@ -189,6 +197,18 @@ const ProdutoBase = RegistroBase.extend({
     .min(2, 'embalagem_quantidade deve ser no mínimo 2')
     .max(EMBALAGEM_QUANTIDADE_MAX, `embalagem_quantidade deve ser no máximo ${EMBALAGEM_QUANTIDADE_MAX}`)
     .nullish(),
+  /** Caixa Master do produto (Frente B — RN-CORE-19 / RN-CAT-20): unidade da caixa (ex.: CX, FD), quantidade e EAN opcionais. */
+  caixa_master_unidade: TextoOpcional(10),
+  caixa_master_quantidade: z
+    .number()
+    .positive('caixa_master_quantidade deve ser maior que zero')
+    .max(EMBALAGEM_QUANTIDADE_MAX, `caixa_master_quantidade deve ser no máximo ${EMBALAGEM_QUANTIDADE_MAX}`)
+    .nullish(),
+  caixa_master_ean: z
+    .string()
+    .trim()
+    .regex(/^\d{8}$|^\d{12,14}$/, 'EAN da Caixa Master deve ter 8, 12, 13 ou 14 dígitos')
+    .nullish(),
   /** Nó da árvore do catálogo; referência FRACA: nó ausente vira aviso e o produto entra sem nó. */
   catalogo_no_external_id: ExternalId.nullish(),
   /** RN-CORE-18 / RN-VEN-11: custo, preço de venda e desconto máximo próprio (o Core aplica). */
@@ -214,6 +234,25 @@ export const ProdutoPayload = ProdutoBase.superRefine((r, ctx) => {
       message: 'embalagem_medida e embalagem_quantidade devem ser informadas juntas',
     });
   }
+  if (tem(r.caixa_master_unidade) !== tem(r.caixa_master_quantidade)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [tem(r.caixa_master_unidade) ? 'caixa_master_quantidade' : 'caixa_master_unidade'],
+      message: 'caixa_master_unidade e caixa_master_quantidade devem ser informadas juntas',
+    });
+  }
+  if (
+    typeof r.caixa_master_unidade === 'string'
+    && typeof r.unidade === 'string'
+    && r.caixa_master_unidade.trim() !== ''
+    && r.caixa_master_unidade.trim().toUpperCase() === r.unidade.trim().toUpperCase()
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['caixa_master_unidade'],
+      message: 'caixa_master_unidade deve ser diferente da unidade base do produto',
+    });
+  }
 });
 export type ProdutoPayload = z.infer<typeof ProdutoPayload>;
 
@@ -225,8 +264,8 @@ export const PrecoPayload = RegistroBase.extend({
   vigencia_fim: DataCivil.nullish(),
   produto_external_id: ExternalId,
   preco_cents: CentavosNaoNegativos,
-  /** Sigla da medida a que o preço se refere (fila de corte); ausente = unidade base do produto. */
-  unidade: TextoOpcional(6),
+  /** Sigla da unidade do preço (unidade base do produto ou Caixa Master — Frente B / RN-CAT-20); ausente = unidade base. */
+  unidade: TextoOpcional(10),
   /** T-0149 (RN-CORE-39, aditivo): filial do item de tabela. Ausente ou `null` = filial padrão. */
   filial_external_id: ExternalId.nullish(),
 }).superRefine((r, ctx) => {

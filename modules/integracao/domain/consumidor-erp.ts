@@ -427,6 +427,9 @@ export function traduzirRegistroErpRestParaHub(
         unidade: item.unidade ?? item.unidade_base,
         embalagem_medida: item.embalagem_medida,
         embalagem_quantidade: item.embalagem_quantidade,
+        caixa_master_unidade: item.caixa_master_unidade,
+        caixa_master_quantidade: numOuNull(item.caixa_master_quantidade),
+        caixa_master_ean: item.caixa_master_ean,
         catalogo_no_external_id: item.catalogo_no_external_id ?? item.catalogo_no_id,
         preco_venda_cents: item.preco_venda_cents,
         desconto_maximo_pct: item.desconto_maximo_pct,
@@ -496,7 +499,30 @@ export function traduzirRegistroErpRestParaHub(
         },
       ];
 
-    case 'clientes':
+    case 'clientes': {
+      const listaEnderecos = Array.isArray(item.enderecos) ? item.enderecos : [];
+      const normalizarEnd = (raw: unknown) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+        const e = raw as Record<string, unknown>;
+        return removerIndefinidos({
+          logradouro: e.logradouro,
+          numero: e.numero,
+          complemento: e.complemento,
+          bairro: e.bairro,
+          cidade: e.cidade ?? e.municipio ?? e.municipio_nome,
+          uf: e.uf,
+          codigo_uf: e.codigo_uf ?? e.uf_ibge,
+          codigo_municipio: e.codigo_municipio ?? e.municipio_ibge,
+          cep: e.cep,
+        });
+      };
+      const acharPorTipo = (tipo: string) =>
+        listaEnderecos.find(
+          (e) => e && typeof e === 'object' && !Array.isArray(e) && textoLimpo((e as Record<string, unknown>).tipo)?.toLowerCase() === tipo,
+        );
+      const enderecoPrincipal = normalizarEnd(item.endereco_principal ?? acharPorTipo('principal'));
+      const enderecoCobranca = normalizarEnd(item.endereco_cobranca ?? acharPorTipo('cobranca'));
+      const enderecoEntrega = normalizarEnd(item.endereco_entrega ?? acharPorTipo('entrega'));
       return [
         {
           entidade: 'cliente',
@@ -506,7 +532,10 @@ export function traduzirRegistroErpRestParaHub(
             nome_fantasia: item.nome_fantasia,
             documento: item.documento ?? item.cnpj_cpf,
             vendedor_external_id: item.vendedor_external_id ?? item.vendedor_id,
-            endereco: item.endereco,
+            endereco: item.endereco ?? enderecoPrincipal,
+            endereco_principal: enderecoPrincipal,
+            endereco_cobranca: enderecoCobranca,
+            endereco_entrega: enderecoEntrega,
             latitude: item.latitude,
             longitude: item.longitude,
             telefone: item.telefone,
@@ -525,29 +554,7 @@ export function traduzirRegistroErpRestParaHub(
           }),
         },
       ];
-
-    case 'enderecos':
-      return [
-        {
-          entidade: 'cliente_endereco',
-          registro: removerIndefinidos({
-            ...base,
-            cliente_external_id: item.cliente_external_id ?? item.cliente_id,
-            tipo: item.tipo ?? 'entrega',
-            descricao: item.descricao,
-            logradouro: item.logradouro,
-            numero: item.numero,
-            complemento: item.complemento,
-            bairro: item.bairro,
-            cidade: item.cidade ?? item.municipio,
-            uf: item.uf,
-            cep: item.cep,
-            latitude: item.latitude,
-            longitude: item.longitude,
-            principal: item.principal === true,
-          }),
-        },
-      ];
+    }
 
     case 'titulos': {
       const situacaoBruta = textoLimpo(item.situacao ?? item.status)?.toLowerCase() ?? 'aberto';
@@ -612,6 +619,9 @@ export function traduzirRegistroErpRestParaHub(
         },
       ];
     }
+
+    default:
+      return [];
   }
 }
 

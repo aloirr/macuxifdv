@@ -25,8 +25,9 @@ import {
 } from './api-rest-fdv';
 
 describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
-  it('expõe exatamente os 17 recursos oficiais do FDV (10 Cadastros + 4 Operacionais + 3 Exclusivos FDV)', () => {
-    expect(RECURSOS_MATRIZ_CADASTROS_FDV).toHaveLength(10);
+  it('expõe exatamente os 16 recursos oficiais do FDV (9 Cadastros + 4 Operacionais + 3 Exclusivos FDV)', () => {
+    expect(RECURSOS_MATRIZ_CADASTROS_FDV).toHaveLength(9);
+    expect(RECURSOS_MATRIZ_CADASTROS_FDV.some((r) => (r.recurso as string) === 'enderecos')).toBe(false);
     expect(RECURSOS_MATRIZ_OPERACIONAIS_FDV).toHaveLength(4);
     expect(RECURSOS_MATRIZ_EXCLUSIVOS_FDV).toHaveLength(3);
     expect(RECURSOS_MATRIZ_EXCLUSIVOS_FDV.map((r) => r.recurso)).toEqual([
