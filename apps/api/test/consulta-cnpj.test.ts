@@ -126,6 +126,16 @@ describe('mapeamento das fontes (ADR 0048)', () => {
     expect(ConsultaCnpjRespostaSchema.safeParse(r).success).toBe(true);
     expect(JSON.stringify(r)).not.toContain('SOCIA');
   });
+
+  it('T-0237: BrasilAPI e CNPJá extraem e normalizam porte (MEI, ME, EPP, DEMAIS)', () => {
+    expect(daBrasilApi(BB, { ...BRASILAPI_BB, porte: 'MICRO EMPRESA', opcao_pelo_mei: true }).porte).toBe('MEI');
+    expect(daBrasilApi(BB, { ...BRASILAPI_BB, porte: 'MICRO EMPRESA' }).porte).toBe('ME');
+    expect(daBrasilApi(BB, { ...BRASILAPI_BB, codigo_porte: 3 }).porte).toBe('EPP');
+    expect(daBrasilApi(BB, { ...BRASILAPI_BB, porte: 'DEMAIS' }).porte).toBe('DEMAIS');
+    expect(daCnpja(OUTRO, { ...CNPJA_OUTRO, company: { ...CNPJA_OUTRO.company, simei: { optant: true }, size: { id: 1, acronym: 'ME' } } }).porte).toBe('MEI');
+    expect(daCnpja(OUTRO, { ...CNPJA_OUTRO, company: { ...CNPJA_OUTRO.company, size: { id: 3, acronym: 'EPP', text: 'Empresa de Pequeno Porte' } } }).porte).toBe('EPP');
+    expect(daCnpja(OUTRO, { ...CNPJA_OUTRO, company: { ...CNPJA_OUTRO.company, size: { id: 5, text: 'Demais' } } }).porte).toBe('DEMAIS');
+  });
 });
 
 describe('criarConsultaCnpj: ordem, prazo e cache', () => {

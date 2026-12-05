@@ -518,6 +518,8 @@ export const DadosCadastraisEmpresaSchema = z.object({
   telefone: z.string().regex(/^\d{10,11}$/).nullable(),
   email: z.string().nullable(),
   inscricao_estadual: z.string().nullable(),
+  /** Porte da empresa (MEI, ME, EPP, DEMAIS); opcional para retrocompatibilidade com servidores sem a 0125. */
+  porte: z.enum(['MEI', 'ME', 'EPP', 'DEMAIS']).nullable().optional(),
   /** Última gravação da linha da empresa (UTC). */
   atualizado_em: Instante,
 });

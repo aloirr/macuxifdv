@@ -18,6 +18,7 @@ import {
   ConsultaCnpjPedidoSchema,
   ConsultaCnpjRespostaSchema,
   ErroHttpModulo,
+  normalizarPorteEmpresa,
   ROTA_PORTAL_CNPJ,
   type AcessoPortalAutenticado,
   type CampoPeloCep,
@@ -117,6 +118,7 @@ export function daBrasilApi(cnpj: string, corpo: unknown): ConsultaCnpjResposta 
   const lograd = texto(b.logradouro);
   // o tipo ("RUA") vem à parte; não repete quando o logradouro já começa por ele
   const logradouro = lograd && tipo && !lograd.toUpperCase().startsWith(`${tipo.toUpperCase()} `) ? `${tipo} ${lograd}` : lograd;
+  const porte = normalizarPorteEmpresa(b.porte ?? b.codigo_porte, b.opcao_pelo_mei === true);
   return conferir({
     cnpj,
     razao_social: razao,
@@ -130,6 +132,7 @@ export function daBrasilApi(cnpj: string, corpo: unknown): ConsultaCnpjResposta 
     telefone: digitos(b.ddd_telefone_1, [10, 11]) ?? digitos(b.ddd_telefone_2, [10, 11]),
     email: email(b.email),
     fonte: 'brasilapi',
+    ...(porte ? { porte } : {}),
   });
 }
 
@@ -143,7 +146,8 @@ export function daCnpja(cnpj: string, corpo: unknown): ConsultaCnpjResposta {
     return r.success ? r.data : {};
   };
   const lista = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(sub) : []);
-  const razao = texto(sub(c.company).name);
+  const company = sub(c.company);
+  const razao = texto(company.name);
   if (!razao) throw new FonteCnpjFora('sem razão social');
   const end = sub(c.address);
   const fone = lista(c.phones)
@@ -153,6 +157,9 @@ export function daCnpja(cnpj: string, corpo: unknown): ConsultaCnpjResposta {
     .map((e) => email(e.address))
     .find((e) => e !== null);
   const atividade = sub(c.mainActivity);
+  const size = sub(company.size);
+  const simei = sub(company.simei);
+  const porte = normalizarPorteEmpresa(size.acronym ?? size.text ?? size.id, simei.optant === true);
   return conferir({
     cnpj,
     razao_social: razao,
@@ -166,6 +173,7 @@ export function daCnpja(cnpj: string, corpo: unknown): ConsultaCnpjResposta {
     telefone: fone ?? null,
     email: mail ?? null,
     fonte: 'cnpja',
+    ...(porte ? { porte } : {}),
   });
 }
 
