@@ -117,12 +117,13 @@ describe('Ícones num lugar só (RD-0367)', () => {
 describe('Classe de campo num lugar só (RD-0368)', () => {
   it('o traço, a cor e o foco dos campos estão escritos uma vez em ui.tsx', () => {
     const ui = fonte('./ui.tsx');
-    expect(ui.match(/rounded-\[10px\] border border-field bg-surface/g)).toHaveLength(1);
+    expect(ui.match(/rounded-md border border-field bg-surface/g)).toHaveLength(1);
     expect(ui.match(/placeholder:text-ink-2/g)).toHaveLength(1);
   });
   it('o campo do formulário parte da classe-base', () => {
     for (const c of CLASSE_CAMPO_BASE.split(' ')) expect(CLASSE_CAMPO.split(' ')).toContain(c);
-    expect(CLASSE_CAMPO).toContain('h-[42px]');
+    expect(CLASSE_CAMPO).toContain('h-[34px]');
+    expect(CLASSE_CAMPO).toContain('max-sm:min-h-[44px]');
   });
 });
 
@@ -131,7 +132,7 @@ describe('EstadoVazio: semBorda dentro do cartão (manual da marca §4, cartão;
   const titulo = (semBorda?: boolean) => EstadoVazio({ titulo: 'Nenhum registro.', semBorda }).props.children[0].props.className as string;
   it('padrão: borda tracejada e cantos próprios, solto no fundo', () => {
     expect(classe()).toMatch(/\bborder-dashed\b/);
-    expect(classe()).toMatch(/\brounded-2xl\b/);
+    expect(classe()).toMatch(/\brounded-lg\b/);
   });
   it('semBorda: sem borda, sem cantos e sem fundo próprios (o cartão já tem)', () => {
     expect(classe(true)).not.toMatch(/\bborder\b|border-dashed|border-field|rounded|\bbg-/);
