@@ -263,11 +263,11 @@ function DialogoComunicado({
       onClose={sair}
       footer={
         <>
-          <Button data-testid="comunicados.cancelar" disabled={enviando} onClick={sair}>
-            {T.cancelar}
-          </Button>
           <Button variant="primary" data-testid="comunicados.enviar" disabled={enviando} onClick={() => void enviar()}>
             {rotuloEnviar}
+          </Button>
+          <Button data-testid="comunicados.cancelar" disabled={enviando} onClick={sair}>
+            {T.cancelar}
           </Button>
         </>
       }

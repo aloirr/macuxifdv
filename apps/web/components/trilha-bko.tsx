@@ -2,9 +2,9 @@
 
 /**
  * T-0230: trilha da tela ("Empresa › Licenças", "Empresa › Dados cadastrais", "Início › Meu perfil"…) no topo interno
- * da área de conteúdo (`<main>`, sobre o fundo Pérola `#F8F6F1`), igual ao Macuxi ERP (`TrilhaTela`).
- * Níveis ancestrais são links clicáveis sublinhados em Texto de apoio (`#5B6673`, contraste >= 5,4:1 no Pérola);
- * o nível atual fica sem link, em negrito e Azul noite (`#1E3350`), com `aria-current="page"`.
+ * da área de conteúdo (`<main>`, sobre o fundo Pérola `bg-ground`), igual ao Macuxi ERP (`TrilhaTela`).
+ * Níveis ancestrais são links clicáveis sublinhados em Texto de apoio (`text-texto-apoio`, contraste >= 5,4:1 no Pérola);
+ * o nível atual fica sem link, em negrito e Azul noite (`text-accent-ink`), com `aria-current="page"`.
  */
 import Link from 'next/link';
 import type { NivelDaTrilha } from '@/lib/cabecalho-bko';

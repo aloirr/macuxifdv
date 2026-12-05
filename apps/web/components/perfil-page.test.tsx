@@ -58,7 +58,7 @@ const DADOS: MeuPerfilResposta = {
 const nada = () => undefined;
 
 describe('tela Meu perfil (T-0229)', () => {
-  it('avatar 60 px com iniciais, zero redundâncias, e-mail folgado (2.2fr 1.2fr 1fr), tabela Filiais vinculadas e RodapeFixo', () => {
+  it('avatar 60 px com iniciais, zero duplicidades (sem Perfil/Empresa/câmera/Início), tabela Filiais vinculadas e RodapeFixo', () => {
     const html = renderToStaticMarkup(
       <ConteudoMeuPerfil
         dados={DADOS}
@@ -80,15 +80,13 @@ describe('tela Meu perfil (T-0229)', () => {
     expect(html.match(/Alexandre Oliveira/g)).toHaveLength(1);
     expect(html).not.toContain('Conta ativa');
     expect(html).not.toMatch(/>Ativo</);
-    // grade larga para e-mail não espremer
-    expect(html).toContain('md:grid-cols-[2.2fr_1.2fr_1fr]');
+    expect(html).not.toContain('meu-perfil.avatar-botao');
+    expect(html).not.toContain('Perfil de acesso');
+    expect(html).not.toContain('Empresa ativa');
+    expect(html).not.toContain('meu-perfil.voltar-inicio');
     expect(html).toContain('E-mail de acesso');
     expect(html).toContain('alexandre.oliveira@distribuidorauma.com.br');
-    expect(html).toContain('Perfil de acesso');
-    expect(html).toContain('Administrador');
     expect(html).toContain('Último acesso');
-    expect(html).toContain('Empresa ativa');
-    expect(html).toContain('Distribuidora Uma Ltda (UMA01)');
     // tabela Filiais vinculadas
     expect(html).toContain('Filiais vinculadas · 2');
     expect(html).toContain('12.345.678/0001-99');
@@ -100,7 +98,6 @@ describe('tela Meu perfil (T-0229)', () => {
     expect(html).toContain('data-testid="meu-perfil.rodape"');
     expect(html).toContain('Alterar foto');
     expect(html).toContain('Alterar senha');
-    expect(html).toContain('Voltar ao início');
     // sem foto atual: botão Remover foto não aparece
     expect(html).not.toContain('meu-perfil.remover-foto');
   });

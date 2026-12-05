@@ -5,8 +5,9 @@
 @source '../../../packages/ui/src/web/**/*.{ts,tsx}';
 @source '../../../modules/*/web/**/*.{ts,tsx}';
 
-/* Tokens do backoffice (docs/07-web-bko.md e mockups Bko*.dc.html). */
-@theme inline {
+/* Tokens do backoffice (docs/07-web-bko.md e mockups Bko*.dc.html).
+   `@theme` (sem `inline`) emite automaticamente as variáveis `--color-*` no `:root`, evitando duplicação. */
+@theme {
   --color-ground: #f8f6f1;
   --color-surface: #ffffff;
   --color-linha-alternada: #fbfaf8;
@@ -57,77 +58,41 @@
 }
 
 @layer base {
-  /* T-0231: paridade 100% com os tokens do Macuxi ERP (`packages/ui/src/tokens.css`).
-     `@theme inline` do Tailwind v4 não emite variáveis `--color-*` no `:root`; expô-las aqui garante que CSS puro
-     (ex.: tela Integração) resolva `--color-surface` e `--mx-*` sem cair em texto escuro sobre fundo Azul noite. */
+  /* T-0231: paridade 100% com os tokens do Macuxi ERP (`packages/ui/src/tokens.css`), derivados de `--color-*` sem repetir hexes. */
   :root {
     color-scheme: light;
 
-    --color-ground: #f8f6f1;
-    --color-surface: #ffffff;
-    --color-linha-alternada: #fbfaf8;
-    --color-ink: #16202a;
-    --color-ink-2: #4a5562;
-    --color-ink-3: #34404d;
-    --color-line: #dfe2e6;
-    --color-line-2: #eceef1;
-    --color-field: #7a8593;
-    --color-accent: #1e3350;
-    --color-accent-light: #f59a52;
-    --color-accent-ink: #1e3350;
-    --color-accent-soft: #dfe2e6;
-    --color-on-accent: #ffffff;
-    --color-grafico: #c2540a;
-    --color-grafico-escuro: #f59a52;
-    --color-faixa: #1e3350;
-    --color-faixa-texto: #c9ced5;
-    --color-success: #1d6b4f;
-    --color-success-soft: #e2f1ea;
-    --color-warning: #7a4f00;
-    --color-warning-soft: #fff1d6;
-    --color-danger: #a8261b;
-    --color-danger-soft: #fde8e6;
-    --color-neutral-soft: #eceef1;
-    --color-nav-active: #2b3743;
-    --color-nav-text: #c9ced5;
-    --color-nav-grupo: #f59a52;
-    --color-disabled: #8b96a3;
-    --color-texto-apoio: #5b6673;
-
-    --font-sans: system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif;
-    --font-mono: ui-monospace, 'Cascadia Mono', 'Roboto Mono', monospace;
-
-    --mx-cor-azul-noite: #1e3350;
-    --mx-cor-perola: #f8f6f1;
-    --mx-cor-branco: #ffffff;
+    --mx-cor-azul-noite: var(--color-accent);
+    --mx-cor-perola: var(--color-ground);
+    --mx-cor-branco: var(--color-surface);
     --mx-cor-azul-claro: #9aa3b0;
     --mx-cor-azul-medio: #5b7fa6;
-    --mx-cor-sol-laranja: #c2540a;
-    --mx-cor-sol-claro: #f59a52;
-    --mx-cor-grafite: #16202a;
-    --mx-cor-grafite-menu: #2b3743;
-    --mx-cor-texto-secundario: #4a5562;
-    --mx-cor-texto-apoio: #5b6673;
-    --mx-cor-nevoa: #eceef1;
-    --mx-cor-borda-cinza: #c9ced5;
-    --mx-cor-borda-campo: #7a8593;
-    --mx-cor-borda-tabela: #dfe2e6;
-    --mx-cor-verde-sucesso: #1d6b4f;
-    --mx-cor-grafico-outros: #8b96a3;
-    --mx-cor-ativo-fundo: #e2f1ea;
-    --mx-cor-erro-texto: #a8261b;
-    --mx-cor-erro-fundo: #fde8e6;
-    --mx-cor-aviso-texto: #7a4f00;
-    --mx-cor-aviso-fundo: #fff1d6;
-    --mx-cor-linha-alternada: #fbfaf8;
+    --mx-cor-sol-laranja: var(--color-grafico);
+    --mx-cor-sol-claro: var(--color-grafico-escuro);
+    --mx-cor-grafite: var(--color-ink);
+    --mx-cor-grafite-menu: var(--color-nav-active);
+    --mx-cor-texto-secundario: var(--color-ink-2);
+    --mx-cor-texto-apoio: var(--color-texto-apoio);
+    --mx-cor-nevoa: var(--color-neutral-soft);
+    --mx-cor-borda-cinza: var(--color-nav-text);
+    --mx-cor-borda-campo: var(--color-field);
+    --mx-cor-borda-tabela: var(--color-line);
+    --mx-cor-verde-sucesso: var(--color-success);
+    --mx-cor-grafico-outros: var(--color-disabled);
+    --mx-cor-ativo-fundo: var(--color-success-soft);
+    --mx-cor-erro-texto: var(--color-danger);
+    --mx-cor-erro-fundo: var(--color-danger-soft);
+    --mx-cor-aviso-texto: var(--color-warning);
+    --mx-cor-aviso-fundo: var(--color-warning-soft);
+    --mx-cor-linha-alternada: var(--color-linha-alternada);
     --mx-cor-ativo-texto: var(--mx-cor-verde-sucesso);
     --mx-cor-inativo-fundo: var(--mx-cor-nevoa);
     --mx-cor-linha-suave: var(--mx-cor-nevoa);
     --mx-cor-grafico-serie-cinza: var(--mx-cor-texto-secundario);
     --mx-cor-rotulo-destaque: var(--mx-cor-azul-noite);
     --mx-cor-claro-na-faixa: var(--mx-cor-borda-cinza);
-    --mx-fonte-texto: system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif;
-    --mx-fonte-codigo: ui-monospace, 'Cascadia Mono', 'Roboto Mono', monospace;
+    --mx-fonte-texto: var(--font-sans);
+    --mx-fonte-codigo: var(--font-mono);
     --mx-fonte-numeros: tabular-nums;
     --mx-tamanho-micro: 12px;
     --mx-tamanho-pequeno: 13px;
@@ -251,7 +216,7 @@
 /* ---------- mapa de rotas (Leaflet) ---------- */
 .fv-map.leaflet-container {
   /* fundo neutro: o mapa continua útil se os tiles não carregarem */
-  background: #eceef1;
+  background: var(--color-neutral-soft);
   font-family: var(--font-sans);
 }
 
@@ -282,10 +247,10 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: 3px solid #ffffff;
+  border: 3px solid var(--color-surface);
   border-radius: 9px;
   background: var(--color-ink);
-  color: #ffffff;
+  color: var(--color-surface);
   font: 700 12px/1 var(--font-sans);
   box-shadow: 0 1px 4px rgb(22 32 42 / 0.45);
 }

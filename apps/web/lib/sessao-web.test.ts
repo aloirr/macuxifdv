@@ -208,7 +208,12 @@ describe('T-0117: o caminho do cookie passa pelo rewrite sem mexer', () => {
     // sem condição nem regra de cabeçalho: `Cookie` e `Set-Cookie` vão e voltam como a API mandou
     expect(geral?.has).toBeUndefined();
     expect(geral?.missing).toBeUndefined();
-    expect(nextConfig.headers).toBeUndefined();
+    expect(nextConfig.poweredByHeader).toBe(false);
+    const cabecalhos = await nextConfig.headers!();
+    const chaves = cabecalhos.flatMap((r) => r.headers.map((h) => h.key.toLowerCase()));
+    expect(chaves).toEqual(expect.arrayContaining(['x-frame-options', 'x-content-type-options', 'referrer-policy']));
+    expect(chaves).not.toContain('set-cookie');
+    expect(chaves).not.toContain('cookie');
   });
 
   it('o proxy.ts (antigo middleware) não passa pelas rotas de sessão', () => {

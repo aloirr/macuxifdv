@@ -282,7 +282,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
         <AvisoModoFalso />
         <header className="bg-faixa">
           {/* < 768 px (spec §10.2): logo e o menu do usuário (no lugar do "Sair") na 1ª linha; abas e "Sessão até" na de baixo. A partir de 768 px, tudo numa linha. */}
-          <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-3 px-4">
+          <div className="flex w-full flex-wrap items-center gap-x-3 px-4 md:px-8">
             <Link href={inicio} className="order-1 py-3 no-underline md:py-0" data-testid="portal.marca">
               <Marca naBarra />
             </Link>
@@ -320,7 +320,7 @@ export function MolduraPortal({ children, titulo, voltar }: { children: ReactNod
             </div>
           </div>
         </header>
-        <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 py-6">
+        <main className="flex w-full flex-1 flex-col gap-5 px-4 py-6 md:px-8">
           {voltarVisivel && (
             <Link
               href={voltarVisivel.href}

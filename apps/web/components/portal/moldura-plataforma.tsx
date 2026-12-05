@@ -133,15 +133,13 @@ function useMenuDoUsuario() {
 export function MolduraPlataforma({
   children,
   titulo,
-  voltar,
 }: {
   children: ReactNode;
   titulo?: ReactNode;
-  voltar?: { href: string; rotulo: string };
 }) {
   return (
     <GuardaPortal>
-      <Shell titulo={titulo} voltar={voltar}>
+      <Shell titulo={titulo}>
         {children}
       </Shell>
     </GuardaPortal>
@@ -151,11 +149,9 @@ export function MolduraPlataforma({
 function Shell({
   children,
   titulo,
-  voltar,
 }: {
   children: ReactNode;
   titulo?: ReactNode;
-  voltar?: { href: string; rotulo: string };
 }) {
   const caminho = usePathname();
   const [aberta, setAberta] = useState(false);
@@ -214,15 +210,6 @@ function Shell({
 
         <main className="mt-16 flex w-full max-w-full min-w-0 flex-1 flex-col gap-5 overflow-x-clip px-4 pt-5 pb-10 has-[footer]:pb-0 md:px-8 md:pt-6">
           <TrilhaBko niveis={trilha} />
-          {voltar && (
-            <Link
-              href={voltar.href}
-              data-testid="portal.voltar"
-              className="w-fit text-[13px] font-semibold text-accent-ink no-underline hover:underline"
-            >
-              ← {voltar.rotulo}
-            </Link>
-          )}
           {titulo}
           {children}
         </main>

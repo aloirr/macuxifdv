@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent, type SelectHTMLAttributes } from 'react';
 import { UFS_BRASIL, ehUf } from '@macuxi/comum/endereco';
 import { faltasNaSenha } from '@macuxi/core/contracts';
-import { ConsultaCnpjRespostaSchema, CriarEmpresaComPlanoRespostaSchema, type SituacaoCadastral } from '@macuxi/platform-sdk';
+import { ConsultaCnpjRespostaSchema, CriarEmpresaComPlanoRespostaSchema, rotuloPorteEmpresa, type PorteEmpresa, type SituacaoCadastral } from '@macuxi/platform-sdk';
 import { Button, CLASSE_CAMPO_ACESSO, cx, IconCheck, IconChevronDown, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
 
 import { Campo } from '@/components/campo-acesso';
@@ -99,6 +99,7 @@ function NovaEmpresaComPlano({ aoGravar }: { aoGravar?: () => void }) {
   const [campos, setCampos] = useState<CamposDaReceita>(CAMPOS_VAZIOS);
   const [editados, setEditados] = useState<ReadonlySet<keyof CamposDaReceita>>(new Set());
   const [cnae, setCnae] = useState('');
+  const [porte, setPorte] = useState<PorteEmpresa | null>(null);
   const [fuso, setFuso] = useState('America/Manaus');
   const [escolha, setEscolha] = useState<EscolhaDaTela>(ESCOLHA_VAZIA);
   const [admin, setAdminForm] = useState<AdminDoForm>({ nome: '', email: '', senha: '' });
@@ -123,6 +124,7 @@ function NovaEmpresaComPlano({ aoGravar }: { aoGravar?: () => void }) {
       if (n !== busca.current) return;
       setCampos((atuais) => preencherCampos(atuais, camposDaConsulta(r), editados));
       setCnae(cnaeDaConsulta(r));
+      setPorte(r.porte ?? null);
       setSituacao(r.situacao_cadastral);
       if (r.uf && !editados.has('uf')) setFuso(FUSO_DA_UF[r.uf]);
       setErros((e) => semChaves(e, 'cnpj', 'razao_social', 'uf'));
@@ -139,6 +141,7 @@ function NovaEmpresaComPlano({ aoGravar }: { aoGravar?: () => void }) {
     setEstado('vazio');
     setSituacao(null);
     setCnae('');
+    setPorte(null);
   };
   const setCampo = (k: keyof CamposDaReceita, v: string) => {
     setCampos((c) => ({ ...c, [k]: v }));
@@ -278,11 +281,21 @@ function NovaEmpresaComPlano({ aoGravar }: { aoGravar?: () => void }) {
             <Campo rotulo="Telefone" testId="empresa.telefone" inputMode="tel" value={campos.telefone} onChange={(e) => setCampo('telefone', e.target.value)} />
             <Campo rotulo="E-mail" testId="empresa.email" type="email" value={campos.email} onChange={(e) => setCampo('email', e.target.value)} />
           </div>
-          {/* CNAE só leitura (fundo cinza, sem borda): vem da Receita e não muda no portal (§11.2) */}
-          <label className="flex flex-col gap-1">
-            <span className="text-[13px] font-semibold text-ink">CNAE</span>
-            <input data-testid="empresa.cnae" readOnly tabIndex={-1} value={cnae} className="h-11 w-full rounded-xl bg-neutral-soft px-3 text-[15px] text-ink outline-none" />
-          </label>
+          {/* CNAE e Porte somente leitura (vêm da Receita e não mudam no portal) */}
+          <dl className="m-0 grid grid-cols-1 gap-4 rounded-lg border border-line-2 bg-ground p-3 sm:grid-cols-[2fr_1fr]">
+            <div className="min-w-0">
+              <dt className="mb-0.5 text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">CNAE</dt>
+              <dd data-testid="empresa.cnae" className="m-0 text-[13px] font-medium text-ink">
+                {cnae || '—'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="mb-0.5 text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Porte</dt>
+              <dd data-testid="empresa.porte" className="m-0 text-[13px] font-medium text-ink">
+                {porte ? rotuloPorteEmpresa(porte) : '—'}
+              </dd>
+            </div>
+          </dl>
         </div>
       </Panel>
 

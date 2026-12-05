@@ -23,7 +23,7 @@ import { TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { CAMINHO_EMPRESA_DADOS, comEmpresa, filtrarEmpresas } from '@/lib/portal-plataforma';
-import { CAMINHO_EMPRESAS, CAMINHO_NOVA_EMPRESA, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
+import { CAMINHO_NOVA_EMPRESA, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
 import { LinkBotao, useSessaoPortal } from './base';
 import { MolduraPlataforma } from './moldura-plataforma';
 import { CelulaBackup, MenuDaEmpresa, useAcoesDasEmpresas } from './empresas-acoes';
@@ -190,7 +190,6 @@ export function TelaNovaEmpresa() {
   const pode = useSoTimeMacuxi();
   return (
     <MolduraPlataforma
-      voltar={{ href: CAMINHO_EMPRESAS, rotulo: 'Empresas' }}
       titulo={pode ? <PageHeader title={TEXTOS_NOVA_EMPRESA.titulo} /> : undefined}
     >
       {/* A lista em cache ainda não tem a empresa nova: invalida antes de ir à página dela (sem o aviso "não encontrada"). */}

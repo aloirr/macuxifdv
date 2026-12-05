@@ -11,7 +11,7 @@ import { cx } from '@macuxi/ui/web';
 import { PROPORCAO_LOGO_HORIZONTAL, SRC_LOGO_NEGATIVO_HORIZONTAL } from '@/lib/logo-marca';
 
 export function MarcaNaFaixa({ area, naBarra }: { area?: string; naBarra?: boolean }) {
-  const largura = 104;
+  const largura = 156;
   return (
     <div className={cx('flex items-center gap-3.5', naBarra ? 'py-3.5' : 'rounded-xl bg-faixa p-3.5')}>
       {/* data URI do SVG da marca: sem a otimização do Next (não há o que otimizar num vetor) */}
@@ -20,7 +20,7 @@ export function MarcaNaFaixa({ area, naBarra }: { area?: string; naBarra?: boole
         alt="Macuxi Força de Vendas"
         width={largura}
         height={Math.round(largura / PROPORCAO_LOGO_HORIZONTAL)}
-        className="block h-auto w-[104px]"
+        className="block h-auto w-[156px]"
       />
       {area && <>
         <span aria-hidden="true" className="h-6 w-px bg-faixa-texto/40" />

@@ -15,7 +15,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { DiagnosticoDetalheSchema, DiagnosticoListaSchema, ORIGENS_DIAGNOSTICO, type DiagnosticoDetalhe } from '@macuxi/platform-sdk';
-import { Badge, Button, CLASSE_CAMPO_BASE, cx, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel, rotuloDoPerfil, SelectField, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO_BASE, cx, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, rotuloDoPerfil, SelectField, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { blobDoPortal, chamarPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
@@ -144,6 +144,9 @@ function ListaDiagnosticos() {
                       <th className={th}>Origem</th>
                       <th className={th}>Motivo</th>
                       <th className={th}>Print</th>
+                      <th className={cx(th, 'w-[1%] text-right whitespace-nowrap')}>
+                        <span className="sr-only">Ações</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -171,6 +174,20 @@ function ListaDiagnosticos() {
                           </td>
                           <td className={td}>{d.origem === 'botao' ? '—' : rotuloDoMotivo(d.motivo)}</td>
                           <td className={td}>{d.tem_print ? 'Sim' : '—'}</td>
+                          <td className={cx(td, 'w-[1%] text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                            <MenuAcoes
+                              variante="acoes"
+                              rotulo={`Ações do diagnóstico ${numeroDoDiagnostico(d.protocolo)}`}
+                              testId={`diagnosticos.acoes-${d.protocolo}`}
+                              acoes={[
+                                {
+                                  id: 'abrir',
+                                  rotulo: 'Abrir',
+                                  aoEscolher: abrir,
+                                },
+                              ]}
+                            />
+                          </td>
                         </tr>
                       );
                     })}
@@ -217,7 +234,7 @@ function Filtros({ filtros, versoes, agora, ir }: { filtros: FiltrosDaTela; vers
   const opcoesVersao = filtros.versao && !versoes.includes(filtros.versao) ? [filtros.versao, ...versoes] : versoes;
 
   return (
-    <div data-testid="diagnosticos.filtros" className="flex flex-wrap items-end gap-2.5 rounded-2xl border border-line bg-surface p-3">
+    <div data-testid="diagnosticos.filtros" className="flex flex-wrap items-end gap-2.5 rounded-lg border border-line bg-surface p-3">
       <SelectField label="Versão" data-testid="diagnosticos.filtro-versao" value={filtros.versao} onChange={mudar('versao')}>
         <option value="">Todas</option>
         {opcoesVersao.map((v) => (
@@ -239,7 +256,7 @@ function Filtros({ filtros, versoes, agora, ir }: { filtros: FiltrosDaTela; vers
           onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
             if (e.key === 'Enter') aplicarModelo();
           }}
-          className={cx(CLASSE_CAMPO_BASE, 'h-[38px] w-[170px] px-2.5')}
+          className={cx(CLASSE_CAMPO_BASE, 'h-[34px] max-sm:min-h-[44px] w-[170px] px-2.5')}
         />
       </label>
       <SelectField label="Empresa" data-testid="diagnosticos.filtro-empresa" value={filtros.empresa} onChange={mudar('empresa')} className="min-w-[200px]">
@@ -283,7 +300,7 @@ function Filtros({ filtros, versoes, agora, ir }: { filtros: FiltrosDaTela; vers
           type="button"
           data-testid="diagnosticos.limpar"
           onClick={() => ir(FILTROS_VAZIOS)}
-          className="h-[38px] px-2 text-[13px] font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+          className="h-[34px] max-sm:min-h-[44px] px-2 text-[13px] font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-accent"
         >
           {T.limpar}
         </button>
@@ -310,9 +327,6 @@ function DetalheDiagnostico({ id }: { id: string }) {
   });
   return (
     <div className="flex flex-col gap-4">
-      <Link href={CAMINHO_DIAGNOSTICOS} data-testid="diagnosticos.voltar" className="text-[13px] font-semibold text-accent-ink no-underline hover:underline">
-        ‹ {T.titulo}
-      </Link>
       {q.isPending ? (
         <LoadingBlock label="Abrindo o diagnóstico…" />
       ) : q.isError ? (
@@ -397,12 +411,14 @@ function Detalhe({ d }: { d: DiagnosticoDetalhe }) {
 
 function Bloco({ titulo, testId, copiar, children }: { titulo: string; testId: string; copiar?: string; children: ReactNode }) {
   return (
-    <section data-testid={testId} aria-label={titulo} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="m-0 text-[12px] font-semibold tracking-[0.08em] text-ink-2 uppercase">{titulo}</h2>
-        {copiar !== undefined && <Copiar texto={copiar} rotulo={`${T.copiar} ${titulo.toLowerCase()}`} />}
-      </div>
+    <section data-testid={testId} aria-label={titulo} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      <h2 className="m-0 text-[12px] font-semibold tracking-[0.08em] text-ink-2 uppercase">{titulo}</h2>
       {children}
+      {copiar !== undefined && (
+        <div className="flex items-center gap-2 border-t border-line-2 pt-2.5">
+          <Copiar texto={copiar} rotulo={`${T.copiar} ${titulo.toLowerCase()}`} />
+        </div>
+      )}
     </section>
   );
 }
