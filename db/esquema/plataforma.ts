@@ -90,6 +90,8 @@ export const tenant = plataforma.table('tenant', {
   telefone: text('telefone'),
   email: text('email'),
   inscricao_estadual: text('inscricao_estadual'),
+  /** 0125 (T-0237): porte da empresa (MEI, ME, EPP, DEMAIS); CHECK tenant_porte_formato. */
+  porte: text('porte'),
   ...auditaveis(),
 });
 
