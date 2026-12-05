@@ -71,7 +71,7 @@ export function TabelasPrecoPage() {
   const tabelasOrdenadas = useMemo(() => ordenarPorRotulo(dados?.items ?? [], (t) => t.nome), [dados]);
   const tabelaId = filtros.tabela || tabelasOrdenadas[0]?.id || '';
   return (
-    <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="tabelas-preco.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="tabelas-preco.tela">
       {!tabelas.data && (
         <>
           <PageHeader title="Tabelas de preço" />

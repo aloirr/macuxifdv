@@ -8,7 +8,7 @@
  */
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, apiFetch, ApiRequestError, baseDaChamada, buildUrl, downloadBlob, errorMessage, getToken, renovarAcesso, useSession } from '@macuxi/platform-sdk/web';
-import { Button, DEFAULT_TZ, Dialog, ErrorBlock, EstadoVazio, IconDownload, KpiCard, KpiGrid, LoadingBlock, Notice, PageHeader, Panel, Progresso, SeloSituacao, TabelaDados, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Button, DEFAULT_TZ, Dialog, ErrorBlock, EstadoVazio, IconDownload, KpiCard, KpiGrid, LoadingBlock, Notice, PageHeader, Panel, Progresso, RodapeFixo, SeloSituacao, TabelaDados, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -187,7 +187,7 @@ function PaginaDeEnvio() {
   ];
 
   return (
-    <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="fotos-lote.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="fotos-lote.tela">
       <PageHeader title="Fotos em lote" />
       {aviso && <Notice tone="danger">{aviso}</Notice>}
       {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
@@ -347,7 +347,8 @@ function PaginaDoLote({ id }: { id: string }) {
     ) : null;
 
   return (
-    <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="fotos-lote.lote">
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="fotos-lote.lote">
       <PageHeader
         eyebrow={
           <button type="button" className="rounded-sm font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" onClick={() => ir({ lote: null, cartao: null, repetido: false })} data-testid="fotos-lote.voltar">
@@ -356,21 +357,6 @@ function PaginaDoLote({ id }: { id: string }) {
         }
         title={lote.nome_arquivo}
         badge={<SeloSituacao selos={[seloDoLote(fase)]} />}
-        actions={
-          <>
-            {acoes.cancelarEnvio && (
-              <Button onClick={() => setConfirmaCancelar(true)} data-testid="fotos-lote.cancelar">
-                Cancelar envio
-              </Button>
-            )}
-            {acoes.baixarCsv && <BotaoBaixarCsv id={lote.id} />}
-            {acoes.enviarOutro && (
-              <Button variant="primary" onClick={() => ir({ lote: null, cartao: null, repetido: false })} data-testid="fotos-lote.enviar-outro">
-                Enviar outro ZIP
-              </Button>
-            )}
-          </>
-        }
       />
       {aviso}
       <Andamento lote={lote} fase={fase} envio={envio} tamanho={daAba?.arquivo.size ?? lote.tamanho_bytes} />
@@ -392,6 +378,22 @@ function PaginaDoLote({ id }: { id: string }) {
         {null}
       </Dialog>
     </div>
+    {(acoes.enviarOutro || acoes.baixarCsv || acoes.cancelarEnvio) && (
+      <RodapeFixo testId="fotos-lote.rodape" rotulo="Ações do lote">
+        {acoes.enviarOutro && (
+          <Button variant="primary" onClick={() => ir({ lote: null, cartao: null, repetido: false })} data-testid="fotos-lote.enviar-outro">
+            Enviar outro ZIP
+          </Button>
+        )}
+        {acoes.baixarCsv && <BotaoBaixarCsv id={lote.id} />}
+        {acoes.cancelarEnvio && (
+          <Button onClick={() => setConfirmaCancelar(true)} data-testid="fotos-lote.cancelar">
+            Cancelar envio
+          </Button>
+        )}
+      </RodapeFixo>
+    )}
+    </>
   );
 }
 

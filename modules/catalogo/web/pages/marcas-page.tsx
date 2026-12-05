@@ -133,7 +133,7 @@ export function MarcasPage() {
   const avisoInativar = aInativar ? mensagemInativarMarca(aInativar.referencias) : null;
 
   return (
-    <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="marcas.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="marcas.tela">
       {lista.isError ? (
         <>
           <PageHeader title="Marcas concorrentes" />

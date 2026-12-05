@@ -93,7 +93,7 @@ export function CatalogoPage() {
   const aba = abas.find((a) => a.id === filtros.aba)?.id ?? 'produtos';
 
   return (
-    <div className="flex w-full max-w-[1062px] flex-col gap-5" data-testid="catalogo.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="catalogo.tela">
       {aba === 'produtos' && <Produtos filtros={filtros} mudar={mudar} podeConteudo={podeConteudo} abas={abas} />}
       {aba === 'sinonimos' && <Sinonimos mudar={mudar} abas={abas} />}
       {aba === 'sem-resultado' && <SemResultado mudar={mudar} abas={abas} />}
@@ -152,6 +152,7 @@ function HierarquiaNiveis({ hierarquia, abrir }: { hierarquia: RespostaHierarqui
         chave={(n) => n.id}
         colunas={colunas}
         aoAbrir={(n) => abrir(n.id)}
+        acaoPrincipal={(n) => ({ id: 'abrir', rotulo: 'Abrir', aoEscolher: () => abrir(n.id) })}
         linhaTestId={(n) => `catalogo.nivel.${n.codigo}`}
         vazio={<EstadoVazio testId="catalogo.hierarquia.vazio" titulo="Nenhum produto no catálogo." />}
       />
@@ -476,48 +477,89 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
       {form && (
         <>
           <PainelAba idBase={ID_ABAS_PRODUTO} id="aplicacao" ativo={aba === 'aplicacao'} testid="catalogo.cadastro">
-            <div className="grid grid-cols-1 gap-4">
-              <CampoFormulario rotulo="Aplicação" opcional={!somenteLeitura}>
-                <textarea rows={4} readOnly={somenteLeitura} className={CAMPO_TEXTO} placeholder="Fiat Uno 1.0/1.4 2010–2014" value={form.aplicacao} onChange={(e) => setForm({ ...form, aplicacao: e.target.value })} data-testid="catalogo.cadastro.aplicacao" />
-                <span className={`self-end font-normal ${contador.excede ? 'text-danger' : 'text-ink-2'}`} data-testid="catalogo.cadastro.contador">
-                  {contador.texto}
-                </span>
-              </CampoFormulario>
-              <CampoFormulario rotulo={`Etiquetas (até ${LIMITES_CADASTRO_CATALOGO.etiquetas}, separadas por vírgula)`} opcional={!somenteLeitura}>
-                <input className={CLASSE_CAMPO} readOnly={somenteLeitura} placeholder="Dianteira, Novo" value={form.etiquetas} onChange={(e) => setForm({ ...form, etiquetas: e.target.value })} data-testid="catalogo.cadastro.etiquetas" />
-              </CampoFormulario>
-            </div>
-          </PainelAba>
-          <PainelAba idBase={ID_ABAS_PRODUTO} id="referencias" ativo={aba === 'referencias'}>
-          <fieldset className="flex flex-col gap-3" aria-label="Referência cruzada" data-testid="catalogo.cadastro.referencias">
-            <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.referencias} marcas</legend>
-            {marcas.isError && <Notice tone="warning">A lista de marcas concorrentes não carregou. Atualize a página e tente de novo.</Notice>}
-            {!somenteLeitura && marcas.data && marcas.data.length === 0 && (
-              <span className="text-[13px] text-ink-2">
-                Nenhuma marca cadastrada.{' '}
-                <a className="font-semibold text-accent-ink underline" href="/catalogo/marcas" data-testid="catalogo.cadastrar-marca">
-                  Cadastrar marcas concorrentes
-                </a>
-              </span>
-            )}
-            {form.referencias.map((r, i) => (
-              <div key={i} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <CampoFormulario rotulo={`Marca ${i + 1}`}>
-                  <select className={CLASSE_CAMPO} disabled={somenteLeitura} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
-                    <option value="">Sem marca</option>
-                    {marcas.data?.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nome}
-                      </option>
-                    ))}
-                  </select>
+            {somenteLeitura ? (
+              <dl className="m-0 grid grid-cols-1 gap-4 rounded-lg border border-line bg-neutral-soft p-3.5 text-[13px]">
+                <div>
+                  <dt className="text-[12px] font-semibold text-ink-2">Aplicação</dt>
+                  <dd className="m-0 mt-1 whitespace-pre-wrap text-ink" data-testid="catalogo.cadastro.aplicacao">
+                    {form.aplicacao.trim() || '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[12px] font-semibold text-ink-2">Etiquetas</dt>
+                  <dd className="m-0 mt-1 text-ink" data-testid="catalogo.cadastro.etiquetas">
+                    {form.etiquetas.trim() || '—'}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <div className="grid grid-cols-1 gap-4">
+                <CampoFormulario rotulo="Aplicação" opcional>
+                  <textarea rows={4} className={CAMPO_TEXTO} placeholder="Fiat Uno 1.0/1.4 2010–2014" value={form.aplicacao} onChange={(e) => setForm({ ...form, aplicacao: e.target.value })} data-testid="catalogo.cadastro.aplicacao" />
+                  <span className={`self-end font-normal ${contador.excede ? 'text-danger' : 'text-ink-2'}`} data-testid="catalogo.cadastro.contador">
+                    {contador.texto}
+                  </span>
                 </CampoFormulario>
-                <CampoFormulario rotulo={`Código ${i + 1}`}>
-                  <input className={CLASSE_CAMPO} readOnly={somenteLeitura} maxLength={LIMITES_CADASTRO_CATALOGO.codigo} value={r.codigo} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, codigo: e.target.value } : x)) })} data-testid={`catalogo.cadastro.codigo.${i}`} />
+                <CampoFormulario rotulo={`Etiquetas (até ${LIMITES_CADASTRO_CATALOGO.etiquetas}, separadas por vírgula)`} opcional>
+                  <input className={CLASSE_CAMPO} placeholder="Dianteira, Novo" value={form.etiquetas} onChange={(e) => setForm({ ...form, etiquetas: e.target.value })} data-testid="catalogo.cadastro.etiquetas" />
                 </CampoFormulario>
               </div>
-            ))}
-          </fieldset>
+            )}
+          </PainelAba>
+          <PainelAba idBase={ID_ABAS_PRODUTO} id="referencias" ativo={aba === 'referencias'}>
+            {somenteLeitura ? (
+              <dl className="m-0 grid grid-cols-1 gap-3 rounded-lg border border-line bg-neutral-soft p-3.5 text-[13px] sm:grid-cols-2" data-testid="catalogo.cadastro.referencias">
+                {form.referencias.some((r) => r.marca_id || r.codigo.trim()) ? (
+                  form.referencias
+                    .filter((r) => r.marca_id || r.codigo.trim())
+                    .map((r, i) => (
+                      <div key={i}>
+                        <dt className="text-[12px] font-semibold text-ink-2">
+                          {marcas.data?.find((m) => m.id === r.marca_id)?.nome ?? `Marca ${i + 1}`}
+                        </dt>
+                        <dd className="m-0 mt-0.5 font-mono text-ink" data-testid={`catalogo.cadastro.codigo.${i}`}>
+                          {r.codigo.trim() || '—'}
+                        </dd>
+                      </div>
+                    ))
+                ) : (
+                  <div className="sm:col-span-2">
+                    <dt className="text-[12px] font-semibold text-ink-2">Referência cruzada</dt>
+                    <dd className="m-0 mt-0.5 text-ink-2">Nenhuma referência cadastrada.</dd>
+                  </div>
+                )}
+              </dl>
+            ) : (
+              <fieldset className="flex flex-col gap-3" aria-label="Referência cruzada" data-testid="catalogo.cadastro.referencias">
+                <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.referencias} marcas</legend>
+                {marcas.isError && <Notice tone="warning">A lista de marcas concorrentes não carregou. Atualize a página e tente de novo.</Notice>}
+                {marcas.data && marcas.data.length === 0 && (
+                  <span className="text-[13px] text-ink-2">
+                    Nenhuma marca cadastrada.{' '}
+                    <a className="font-semibold text-accent-ink underline" href="/catalogo/marcas" data-testid="catalogo.cadastrar-marca">
+                      Cadastrar marcas concorrentes
+                    </a>
+                  </span>
+                )}
+                {form.referencias.map((r, i) => (
+                  <div key={i} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <CampoFormulario rotulo={`Marca ${i + 1}`}>
+                      <select className={CLASSE_CAMPO} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
+                        <option value="">Sem marca</option>
+                        {marcas.data?.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.nome}
+                          </option>
+                        ))}
+                      </select>
+                    </CampoFormulario>
+                    <CampoFormulario rotulo={`Código ${i + 1}`}>
+                      <input className={CLASSE_CAMPO} maxLength={LIMITES_CADASTRO_CATALOGO.codigo} value={r.codigo} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, codigo: e.target.value } : x)) })} data-testid={`catalogo.cadastro.codigo.${i}`} />
+                    </CampoFormulario>
+                  </div>
+                ))}
+              </fieldset>
+            )}
           </PainelAba>
           <PainelAba idBase={ID_ABAS_PRODUTO} id="oferece-junto" ativo={aba === 'oferece-junto'}>
           <fieldset className="flex flex-col gap-2" aria-label="Oferece junto" data-testid="catalogo.cadastro.oferece-junto">
