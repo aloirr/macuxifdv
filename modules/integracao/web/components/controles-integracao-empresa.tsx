@@ -378,7 +378,7 @@ function ConteudoIntegracaoEmpresa({
 
       {/* MODO 1 — API REST DO MACUXI FDV (FDV GERA A CHAVE) */}
       {modoAtivoVisual === 'api' && (
-        <section className="flex flex-col gap-4" aria-label="Chaves de API REST do Macuxi FDV" data-testid="integracao.painel-modo-api">
+        <section className="flex min-w-0 flex-col gap-4" aria-label="Chaves de API REST do Macuxi FDV" data-testid="integracao.painel-modo-api">
           {modoInfo.modo !== 'hub_proprio' && (
             <div className="faixa-protecao-fdv" role="status" data-testid="integracao.aviso-hub-bloqueado">
               <span>
@@ -570,12 +570,9 @@ function ConteudoIntegracaoEmpresa({
       {/* Seção preservada: Monitor de sincronização (R5) */}
       {secaoMonitor}
 
-      {/* Reserva de altura para o rodapé fixo da página */}
-      <div className="reserva-rodape-fdv" aria-hidden="true" />
-
-      {/* Barra fixa no rodapé da página (Regra 12: botões da página sempre embaixo e juntos) */}
+      {/* Barra de ações no rodapé da área útil (T-0228: sticky bottom-0, SEMPRE acima do rodapé azul escuro) */}
       <footer
-        className="fixed rodape-pagina-fdv"
+        className="rodape-pagina-fdv"
         data-barra-fixa=""
         role="region"
         aria-label="Ações da página"

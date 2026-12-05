@@ -73,7 +73,7 @@ export function EmpresaIntegracaoPage() {
   ) : null;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-1 flex-col gap-5">
       <PageHeader title="Integração" />
       {podeGerenciar ? (
         <ControlesIntegracaoEmpresa

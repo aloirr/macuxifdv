@@ -43,7 +43,7 @@ function ConteudoDoMonitor({ tz, perfil }: Omit<MonitorPainelProps, 'cliente'>) 
       {monitor.isPending && <LoadingBlock />}
 
       {m && (
-        <div className="flex flex-col gap-4" data-testid="pagina-integracao-monitor-conteudo">
+        <div className="flex min-w-0 flex-col gap-4" data-testid="pagina-integracao-monitor-conteudo">
           <EntidadesPanel lotes={m.lotes_recentes} filtros={filtros} mudar={mudar} tz={tz} perfil={perfil} />
         </div>
       )}

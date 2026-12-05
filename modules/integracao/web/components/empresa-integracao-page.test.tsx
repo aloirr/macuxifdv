@@ -233,8 +233,9 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
       expect(html).toContain(tid);
     }
 
-    // UX-2: footer fixo sinaliza CascaBko (`footer.fixed`) e ToastProvider (`data-barra-fixa`)
-    expect(html).toContain('class="fixed rodape-pagina-fdv"');
+    // T-0228: barra de ações sticky dentro da área útil (sem fixed abaixo do rodapé azul escuro) e sinaliza ToastProvider (`data-barra-fixa`)
+    expect(html).toContain('class="rodape-pagina-fdv"');
+    expect(html).not.toContain('class="fixed rodape-pagina-fdv"');
     expect(html).toContain('data-barra-fixa=""');
     // UX-3: Copiar chave fica no modal Endpoints (alinhado ao ERP Fase 4), deixando o cartão com 4 botões em 1 linha
     expect(html).not.toContain('integracao.copiar-chave.erp-conector-matriz');
