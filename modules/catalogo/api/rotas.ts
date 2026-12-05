@@ -62,9 +62,11 @@ import {
   ConsultaTabelasPrecoQuery,
   ParamsFaixa,
   ParamsTabelaPreco,
+  RemoverPrecoItemQuery,
   SalvarDestaque,
   SalvarFotoPrincipal,
   SalvarFaixa,
+  SalvarPrecoItem,
   SalvarSinonimo,
   type FaixaCadastrada,
   type ListaTabelasPreco,
@@ -89,6 +91,7 @@ import { montarExportacao } from '../domain/exportacao';
 import { montarArvore, produtosDoNo } from '../domain/arvore';
 import { idsAtivos, navegarHierarquia } from '../domain/hierarquia';
 import { filialDaTelaDePreco } from '../domain/preco-filial';
+import { montarLinhasTabelaPreco, normalizarUnidadePreco } from '../domain/preco-unidade';
 import { textoPareceCodigo } from '../domain/codigo-busca';
 import { conflitoDeFaixa, dataCivilNoFuso, faixaMaisCaraQueATabela, faixaVigente, validarFaixa } from '../domain/escalonada';
 import { conflitoDeSinonimo, montarFicha, normalizarSinonimo, termoDeBusca } from '../domain/conteudo';
@@ -684,14 +687,66 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
       return comRepo(ctx, async (repo) => {
         const { filialId } = await filialDaTela(repo, ctx.query.filial);
         const [precos, produtos] = await Promise.all([repo.precosUnidade(ctx.params.id, filialId), repo.produtos()]);
-        const porId = new Map(produtos.map((p) => [p.id, p]));
         const termo = q ? chaveDeTermo(q) : '';
-        const linhas = precos
-          .map((p) => ({ produto_id: p.produto_id, sku: porId.get(p.produto_id)?.sku ?? '', nome: porId.get(p.produto_id)?.nome ?? '', preco_cents: p.preco_cents, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim }))
-          .filter((l) => termo === '' || chaveDeTermo(`${l.sku} ${l.nome}`).includes(termo))
-          .sort((a, b) => compararPtBr(a.nome, b.nome) || a.produto_id.localeCompare(b.produto_id));
+        const linhas = montarLinhasTabelaPreco(produtos, precos).filter(
+          (l) => termo === '' || chaveDeTermo(`${l.sku} ${l.nome} ${l.unidade}`).includes(termo),
+        );
         const items = linhas.slice(offset, offset + limit);
         return { filial_id: filialId, items, total: linhas.length, next_offset: offset + limit < linhas.length ? offset + limit : null };
+      });
+    },
+  };
+
+  const salvarPrecoTabela: RotaModulo = {
+    metodo: 'PUT',
+    caminho: ROTAS_CATALOGO.precosTabela,
+    acao: 'tabela_preco.gerenciar',
+    carteira: 'nao_se_aplica',
+    params: ParamsTabelaPreco,
+    corpo: SalvarPrecoItem,
+    async executar(ctx: Ctx<SalvarPrecoItem, unknown, ParamsTabelaPreco>): Promise<RespostaEscrita> {
+      return comTenantGravando(ctx, async (db, tx) => {
+        const repo = umaLeituraPorRequisicao(dep.repositorio(ctx, db, tx));
+        const { filialId } = await filialDaTela(repo, ctx.corpo.filial_id);
+        const produto = await produtoOu404(repo, ctx.corpo.produto_id);
+        const unidade = normalizarUnidadePreco(ctx.corpo.unidade, produto.unidade);
+        const { id, criado } = await repo.salvarPrecoItem(ctx.params.id, filialId, {
+          produto_id: produto.id,
+          unidade,
+          preco_cents: ctx.corpo.preco_cents,
+        });
+        await tx.auditar({
+          acao: 'tabela_preco.gerenciar',
+          entidade: 'tabela_preco_item',
+          entidade_id: id,
+          depois: { tabela_preco_id: ctx.params.id, filial_id: filialId, produto_id: produto.id, unidade, preco_cents: ctx.corpo.preco_cents },
+        });
+        return { id, criado };
+      });
+    },
+  };
+
+  const removerPrecoTabela: RotaModulo = {
+    metodo: 'DELETE',
+    caminho: ROTAS_CATALOGO.precosTabela,
+    acao: 'tabela_preco.gerenciar',
+    carteira: 'nao_se_aplica',
+    params: ParamsTabelaPreco,
+    query: RemoverPrecoItemQuery,
+    status: 204,
+    async executar(ctx: Ctx<unknown, RemoverPrecoItemQuery, ParamsTabelaPreco>): Promise<void> {
+      await comTenantGravando(ctx, async (db, tx) => {
+        const repo = umaLeituraPorRequisicao(dep.repositorio(ctx, db, tx));
+        const { filialId } = await filialDaTela(repo, ctx.query.filial);
+        const unidade = normalizarUnidadePreco(ctx.query.unidade);
+        if (await repo.removerPrecoItem(ctx.params.id, filialId, ctx.query.produto_id, unidade)) {
+          await tx.auditar({
+            acao: 'tabela_preco.gerenciar',
+            entidade: 'tabela_preco_item',
+            entidade_id: ctx.query.produto_id,
+            antes: { tabela_preco_id: ctx.params.id, filial_id: filialId, produto_id: ctx.query.produto_id, unidade },
+          });
+        }
       });
     },
   };
@@ -710,9 +765,16 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         const [faixas, tabelas, produtos] = await Promise.all([repo.faixas(), repo.tabelasPreco(filialPadrao), repo.produtos()]);
         const porId = new Map(produtos.map((p) => [p.id, p]));
         const nomeTabela = new Map(tabelas.map((t) => [t.id, t.nome]));
-        // P4: compara com o preço da UN na tabela (só das tabelas citadas pelas faixas; a geral compara com a menor tabela)
+        // P4: compara com o preço da unidade base na tabela (só das tabelas citadas pelas faixas)
         const precoDaTabela = new Map<string, number>();
-        for (const t of new Set(faixas.map((f) => f.tabela_preco_id).filter((x): x is string => x !== null))) for (const p of await repo.precosUnidade(t, filialPadrao)) precoDaTabela.set(`${t}|${p.produto_id}`, p.preco_cents);
+        for (const t of new Set(faixas.map((f) => f.tabela_preco_id).filter((x): x is string => x !== null))) {
+          for (const p of await repo.precosUnidade(t, filialPadrao)) {
+            const baseUnidade = normalizarUnidadePreco(porId.get(p.produto_id)?.unidade, 'UN');
+            if (!p.unidade || normalizarUnidadePreco(p.unidade, baseUnidade) === baseUnidade) {
+              precoDaTabela.set(`${t}|${p.produto_id}`, p.preco_cents);
+            }
+          }
+        }
         const termo = q ? chaveDeTermo(q) : '';
         const linhas: FaixaCadastrada[] = faixas
           .filter((f) => !tabela_preco_id || f.tabela_preco_id === tabela_preco_id)
@@ -807,5 +869,5 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
     },
   };
 
-  return [...criarRotasFotosLote(), ...criarRotasGaleria(dep), busca, vitrine, hierarquia, ficha, filtros, listarSinonimos, salvarSinonimo, removerSinonimo, destaque, conteudo, fotoPrincipal, cadastroCatalogo, lerLimiteAplicacao, gravarLimiteAplicacao, marcasConcorrentes, listarMarcas, criarMarca, alterarMarca, exportacao, termos, tabelasPreco, precosTabela, listarEscalonada, salvarFaixa, removerFaixa];
+  return [...criarRotasFotosLote(), ...criarRotasGaleria(dep), busca, vitrine, hierarquia, ficha, filtros, listarSinonimos, salvarSinonimo, removerSinonimo, destaque, conteudo, fotoPrincipal, cadastroCatalogo, lerLimiteAplicacao, gravarLimiteAplicacao, marcasConcorrentes, listarMarcas, criarMarca, alterarMarca, exportacao, termos, tabelasPreco, precosTabela, salvarPrecoTabela, removerPrecoTabela, listarEscalonada, salvarFaixa, removerFaixa];
 }

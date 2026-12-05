@@ -148,8 +148,16 @@ export function faixasParaCsv(faixas: readonly FaixaCadastrada[]): string {
   ]);
 }
 
-/** CSV do preço da UN da tabela (instantes viram a data AAAA-MM-DD). */
+/** Formata a quantidade na embalagem sem zeros desnecessários (1 -> "1", 12 -> "12", 1.5 -> "1,5"). */
+export function formatarQtdEmbalagem(qtd: number): string {
+  if (Number.isInteger(qtd)) return String(qtd);
+  return String(Number(qtd.toFixed(4))).replace('.', ',');
+}
+
+/** CSV dos preços por Produto + Unidade da tabela (padrão Excel brasileiro: `;`, CRLF e BOM). */
 export function precosParaCsv(linhas: readonly PrecoUnidadeLinha[]): string {
-  const dia = (v: string | null) => (v ? v.slice(0, 10) : '');
-  return csv([['Código', 'Produto', 'Preço da unidade (R$)', 'Início', 'Fim'], ...linhas.map((l) => [l.sku, l.nome, textoDosCentavos(l.preco_cents), dia(l.vigencia_inicio), dia(l.vigencia_fim)])]);
+  return csv([
+    ['Código', 'Produto', 'Unidade', 'Qtd. na Emb.', 'Preço unitário (R$)'],
+    ...linhas.map((l) => [l.sku, l.nome, l.unidade, formatarQtdEmbalagem(l.quantidade_embalagem), textoDosCentavos(l.preco_cents)]),
+  ]);
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buscaDosFiltrosTabelas, centavosDoTexto, filtrosTabelasLigados, seloDaFaixa, textoVigencia, faixaDoForm, FORM_FAIXA_VAZIO, formDaFaixa, faixasParaCsv, lerFiltrosTabelas, textoDosCentavos, precosParaCsv } from './tabelas-preco';
 
@@ -69,11 +70,54 @@ describe('BKO Tabelas de preço: preço da UN e aba Escalonada (RN-VEN-23, RN-VE
     expect(linhas[2]).toBe('P-1;"Pastilha; ""dianteira""";Unidade;10;15,90;Atacado;2026-11-01;2026-12-31;Inativa;ERP');
   });
 
-  it('CSV do preço da UN: uma linha por produto', () => {
-    const csv = precosParaCsv([{ produto_id: P1, sku: 'P-1', nome: 'Pastilha', preco_cents: 1890, vigencia_inicio: null, vigencia_fim: '2026-12-31T00:00:00.000000Z' }]);
-    expect(csv.replace(/^\uFEFF/, '').split('\r\n').slice(0, 2)).toEqual(['Código;Produto;Preço da unidade (R$);Início;Fim', 'P-1;Pastilha;18,90;;2026-12-31']);
-    const formula = precosParaCsv([{ produto_id: P1, sku: '=P-1', nome: 'Pastilha', preco_cents: 1890, vigencia_inicio: null, vigencia_fim: null }]);
-    expect(formula.split('\r\n')[1]).toBe("'=P-1;Pastilha;18,90;;");
+  it('CSV dos preços por unidade: uma linha por Produto + Unidade, sem coluna Origem do preço', () => {
+    const csv = precosParaCsv([
+      {
+        produto_id: P1,
+        sku: 'P-1',
+        nome: 'Pastilha',
+        unidade: 'UN',
+        quantidade_embalagem: 1,
+        preco_cents: 1890,
+        eh_caixa_master: false,
+        tem_preco_proprio: true,
+        vigencia_inicio: null,
+        vigencia_fim: '2026-12-31T00:00:00.000000Z',
+      },
+      {
+        produto_id: P1,
+        sku: 'P-1',
+        nome: 'Pastilha',
+        unidade: 'CX',
+        quantidade_embalagem: 12,
+        preco_cents: 22680,
+        eh_caixa_master: true,
+        tem_preco_proprio: false,
+        vigencia_inicio: null,
+        vigencia_fim: null,
+      },
+    ]);
+    expect(csv.replace(/^\uFEFF/, '').split('\r\n').slice(0, 3)).toEqual([
+      'Código;Produto;Unidade;Qtd. na Emb.;Preço unitário (R$)',
+      'P-1;Pastilha;UN;1;18,90',
+      'P-1;Pastilha;CX;12;226,80',
+    ]);
+    expect(csv).not.toContain('Origem do preço');
+    const formula = precosParaCsv([
+      {
+        produto_id: P1,
+        sku: '=P-1',
+        nome: 'Pastilha',
+        unidade: 'UN',
+        quantidade_embalagem: 1,
+        preco_cents: 1890,
+        eh_caixa_master: false,
+        tem_preco_proprio: true,
+        vigencia_inicio: null,
+        vigencia_fim: null,
+      },
+    ]);
+    expect(formula.split('\r\n')[1]).toBe("'=P-1;Pastilha;UN;1;18,90");
   });
 
   it('RN-VEN-23: a vigência cabe numa célula (com fim, sem fim, sem início) e aceita instante ISO', () => {
@@ -100,5 +144,17 @@ describe('BKO Tabelas de preço: preço da UN e aba Escalonada (RN-VEN-23, RN-VE
     expect(filtrosTabelasLigados({ ...f, aba: 'escalonada' })).toBe(false);
     expect(filtrosTabelasLigados({ ...f, aba: 'escalonada', tabela: 't1' })).toBe(true);
     expect(filtrosTabelasLigados({ ...f, aba: 'escalonada', vigente: true })).toBe(true);
+  });
+
+  it('RN-CAT-20: tela de Tabela de Preços usa Modelo 1 com Código | Produto | Unidade | Qtd. na Emb. | Preço unitário | Ações, Definir preço próprio e SEM Origem do preço', () => {
+    const fonte = readFileSync(new URL('../pages/tabelas-preco-page.tsx', import.meta.url), 'utf8');
+    const blocoPrecos = fonte.slice(fonte.indexOf('function PrecosUnidade'), fonte.indexOf('function Escalonada'));
+    for (const titulo of ["titulo: 'Código'", "titulo: 'Produto'", "titulo: 'Unidade'", "titulo: 'Qtd. na Emb.'", "titulo: 'Preço unitário'"]) {
+      expect(blocoPrecos).toContain(titulo);
+    }
+    expect(blocoPrecos).toContain('Definir preço próprio');
+    expect(blocoPrecos).toContain('acoes: acoesDaLinha');
+    expect(blocoPrecos).not.toMatch(/Origem do pre/i);
+    expect(blocoPrecos).not.toMatch(/#[0-9a-fA-F]{3,6}/);
   });
 });

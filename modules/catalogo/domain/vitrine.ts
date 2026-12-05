@@ -28,6 +28,10 @@ export interface ProdutoCatalogo {
   marca: string;
   categoria: string;
   unidade: string;
+  /** Caixa Master cadastrada diretamente no produto (Frente B — paridade 1:1 com Macuxi ERP). */
+  caixa_master_unidade?: string | null;
+  caixa_master_quantidade?: number | null;
+  caixa_master_ean?: string | null;
   ativo: boolean;
   /** Atributos técnicos (BKO/ERP); entram na busca com o menor peso. */
   atributos: readonly AtributoProduto[];

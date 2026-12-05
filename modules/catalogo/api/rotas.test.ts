@@ -833,18 +833,52 @@ describe('BKO Tabelas de preço e Escalonada (RN-VEN-23, RN-VEN-15; T-0089: anal
     }
   });
 
-  it('RN-VEN-15: a lista de preços da tabela mostra só o preço da unidade (a linha de embalagem não aparece)', async () => {
+  it('RN-CAT-20 / RN-VEN-15: a lista de preços mostra unidade base e Caixa Master (preço próprio ou fallback automático) e permite PUT/DELETE de preço próprio', async () => {
     semear();
+    memoria.estado(TENANT_A).dados.produtos = memoria.estado(TENANT_A).dados.produtos.map((p) =>
+      p.id === produto.id ? { ...p, unidade: 'UN', caixa_master_unidade: 'CX', caixa_master_quantidade: 12 } : p,
+    );
     memoria.estado(TENANT_A).dados.itensPreco = [
-      { price_table_id: TABELA_ATACADO_DEMO, product_id: produto.id, price_cents: 1890 },
+      { price_table_id: TABELA_ATACADO_DEMO, product_id: produto.id, price_cents: 1890, unit: 'UN' },
       { price_table_id: TABELA_ATACADO_DEMO, product_id: produto.id, price_cents: 21546, unit: 'CX' },
     ];
     const { rota } = montar();
     const tabelas = await chamar<{ items: { id: string; itens: number }[] }>(rota('GET', 'tabelas-preco'), usuario('analista'));
-    expect(tabelas.corpo.items).toEqual([expect.objectContaining({ id: TABELA_ATACADO_DEMO, itens: 1 })]);
-    const r = await chamar<{ items: { preco_cents: number; sku: string }[]; total: number }>(rota('GET', 'tabelas-preco/:id/precos'), usuario('admin'), { params: { id: TABELA_ATACADO_DEMO } });
-    expect(r.corpo.items).toEqual([expect.objectContaining({ preco_cents: 1890, sku: produto.sku })]);
-    expect(r.corpo.total).toBe(1);
+    expect(tabelas.corpo.items).toEqual([expect.objectContaining({ id: TABELA_ATACADO_DEMO, itens: 2 })]);
+    const r = await chamar<{ items: { preco_cents: number; sku: string; unidade: string; quantidade_embalagem: number; tem_preco_proprio: boolean }[]; total: number }>(
+      rota('GET', 'tabelas-preco/:id/precos'),
+      usuario('admin'),
+      { params: { id: TABELA_ATACADO_DEMO } },
+    );
+    expect(r.corpo.total).toBe(2);
+    expect(r.corpo.items).toEqual([
+      expect.objectContaining({ sku: produto.sku, unidade: 'UN', quantidade_embalagem: 1, preco_cents: 1890, tem_preco_proprio: true }),
+      expect.objectContaining({ sku: produto.sku, unidade: 'CX', quantidade_embalagem: 12, preco_cents: 21546, tem_preco_proprio: true }),
+    ]);
+
+    // Remove o preço próprio da Caixa Master → volta ao cálculo automático (1890 * 12 = 22680)
+    await chamar(rota('DELETE', 'tabelas-preco/:id/precos'), usuario('admin'), {
+      params: { id: TABELA_ATACADO_DEMO },
+      query: { produto_id: produto.id, unidade: 'CX' },
+    });
+    const auto = await chamar<{ items: { unidade: string; preco_cents: number; tem_preco_proprio: boolean }[] }>(
+      rota('GET', 'tabelas-preco/:id/precos'),
+      usuario('admin'),
+      { params: { id: TABELA_ATACADO_DEMO } },
+    );
+    expect(auto.corpo.items[1]).toMatchObject({ unidade: 'CX', preco_cents: 22680, tem_preco_proprio: false });
+
+    // Define preço próprio novamente via PUT
+    await chamar(rota('PUT', 'tabelas-preco/:id/precos'), usuario('admin'), {
+      params: { id: TABELA_ATACADO_DEMO },
+      corpo: { produto_id: produto.id, unidade: 'CX', preco_cents: 20000 },
+    });
+    const proprio = await chamar<{ items: { unidade: string; preco_cents: number; tem_preco_proprio: boolean }[] }>(
+      rota('GET', 'tabelas-preco/:id/precos'),
+      usuario('admin'),
+      { params: { id: TABELA_ATACADO_DEMO } },
+    );
+    expect(proprio.corpo.items[1]).toMatchObject({ unidade: 'CX', preco_cents: 20000, tem_preco_proprio: true });
   });
 
   it('RN-CORE-39: Tabelas de preço mostra uma filial por vez (a padrão por omissão), sem duplicar o produto', async () => {

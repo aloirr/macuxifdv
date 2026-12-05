@@ -11,6 +11,9 @@ export interface ProdutoDoCore {
   sku: string;
   nome: string;
   unidade: string;
+  caixa_master_unidade?: string | null;
+  caixa_master_quantidade?: number | null;
+  caixa_master_ean?: string | null;
   ativo: boolean;
   marca?: string | null;
   categoria?: string | null;
@@ -22,6 +25,8 @@ const texto = (v: string | null | undefined): string => (v ?? '').trim();
 
 export function produtoDoCadastroCore(p: ProdutoDoCore): ProdutoCatalogo {
   const ean = texto(p.ean);
+  const cxUnidade = texto(p.caixa_master_unidade).toUpperCase();
+  const cxEan = texto(p.caixa_master_ean);
   return {
     id: p.id,
     sku: p.sku,
@@ -31,6 +36,9 @@ export function produtoDoCadastroCore(p: ProdutoDoCore): ProdutoCatalogo {
     marca: texto(p.marca),
     categoria: texto(p.categoria),
     unidade: p.unidade,
+    caixa_master_unidade: cxUnidade === '' ? null : cxUnidade,
+    caixa_master_quantidade: p.caixa_master_quantidade ?? null,
+    caixa_master_ean: cxEan === '' ? null : cxEan,
     ativo: p.ativo,
     atributos: [],
     thumbnail_url: null,

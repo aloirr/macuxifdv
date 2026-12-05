@@ -392,16 +392,35 @@ export type ConsultaTabelasPrecoQuery = z.infer<typeof ConsultaTabelasPrecoQuery
 export const ParamsTabelaPreco = z.object({ id: Id });
 export type ParamsTabelaPreco = z.infer<typeof ParamsTabelaPreco>;
 
-/** Preço da UNIDADE BASE do produto numa tabela (RN-VEN-15 nova: não há preço de caixa; a embalagem é UN × quantidade). */
+/** Preço por Produto + Unidade (base e Caixa Master com fallback automático, RN-CAT-20 / RN-VEN-15). */
 export const PrecoUnidadeLinha = z.object({
   produto_id: Id,
   sku: z.string(),
   nome: z.string(),
+  unidade: z.string().default('UN'),
+  quantidade_embalagem: z.number().positive().default(1),
   preco_cents: Cents,
+  eh_caixa_master: z.boolean().default(false),
+  tem_preco_proprio: z.boolean().default(true),
   vigencia_inicio: InstanteUtc.nullable(),
   vigencia_fim: InstanteUtc.nullable(),
 });
 export type PrecoUnidadeLinha = z.infer<typeof PrecoUnidadeLinha>;
+
+export const SalvarPrecoItem = z.object({
+  produto_id: Id,
+  filial_id: Id.optional(),
+  unidade: z.string().trim().min(1).max(10).transform((s) => s.toUpperCase()),
+  preco_cents: Cents.refine((n) => n > 0, 'Informe um preço maior que zero.'),
+});
+export type SalvarPrecoItem = z.infer<typeof SalvarPrecoItem>;
+
+export const RemoverPrecoItemQuery = z.object({
+  produto_id: Id,
+  filial: Id.optional(),
+  unidade: z.string().trim().min(1).max(10).transform((s) => s.toUpperCase()),
+});
+export type RemoverPrecoItemQuery = z.infer<typeof RemoverPrecoItemQuery>;
 
 export const ConsultaPrecosTabelaQuery = z.object({
   q: z.string().trim().max(80).optional(),

@@ -15,7 +15,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { ListaTabelasPreco, PaginaEscalonada, PaginaPrecosTabela, RespostaBusca, type FaixaCadastrada, type PrecoUnidadeLinha } from '../../contracts';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
-import { buscaDosFiltrosTabelas, faixaDoForm, faixasParaCsv, filtrosTabelasLigados, FORM_FAIXA_VAZIO, formDaFaixa, lerFiltrosTabelas, precosParaCsv, seloDaFaixa, textoVigencia, type AbaTabelas, type FiltrosTabelas, type FormFaixa } from '../lib/tabelas-preco';
+import { buscaDosFiltrosTabelas, centavosDoTexto, faixaDoForm, faixasParaCsv, filtrosTabelasLigados, FORM_FAIXA_VAZIO, formatarQtdEmbalagem, formDaFaixa, lerFiltrosTabelas, precosParaCsv, seloDaFaixa, textoDosCentavos, textoVigencia, type AbaTabelas, type FiltrosTabelas, type FormFaixa } from '../lib/tabelas-preco';
 import { acoesDaFaixa, formAlterado, formDuplicado, janelaDaUrl, nomeDaFaixa, tituloDaJanela } from '../lib/tabelas-preco-cadastro';
 
 const BASE = '/catalogo';
@@ -42,7 +42,7 @@ type Tabelas = ListaTabelasPreco['items'];
 type Mudar = (p: Partial<FiltrosTabelas>) => void;
 
 const ABAS = [
-  ['precos', 'Preço da UN'],
+  ['precos', 'Preços por unidade'],
   ['escalonada', 'Escalonada'],
 ] as const;
 
@@ -103,6 +103,8 @@ function BotaoCarregarMais({ tem, carregando, aoClicar }: { tem: boolean; carreg
 }
 
 function PrecosUnidade({ filtros, mudar, tabelas, filiais, filialId, tabelaId }: { filtros: FiltrosTabelas; mudar: Mudar; tabelas: Tabelas; filiais: ListaTabelasPreco['filiais']; filialId: string; tabelaId: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
   const busca = useBuscaComEspera(filtros.q, (q) => mudar({ q }));
   const lista = useInfiniteQuery({
     queryKey: ['catalogo', 'precos-tabela', tabelaId, filialId, filtros.q],
@@ -111,63 +113,183 @@ function PrecosUnidade({ filtros, mudar, tabelas, filiais, filialId, tabelaId }:
     initialPageParam: 0,
     getNextPageParam: (u) => u.next_offset ?? undefined,
   });
+  const [editando, setEditando] = useState<PrecoUnidadeLinha | null>(null);
+  const [precoTexto, setPrecoTexto] = useState('');
+  const [erroPreco, setErroPreco] = useState<string | null>(null);
+
+  const invalidarPrecos = () => {
+    void qc.invalidateQueries({ queryKey: ['catalogo', 'precos-tabela', tabelaId, filialId] });
+    void qc.invalidateQueries({ queryKey: ['catalogo', 'tabelas-preco'] });
+  };
+
+  const salvarPreco = useMutation({
+    mutationFn: (dados: { produto_id: string; unidade: string; preco_cents: number }) =>
+      api(`${BASE}/tabelas-preco/${tabelaId}/precos`, {
+        method: 'PUT',
+        body: { produto_id: dados.produto_id, filial_id: filialId, unidade: dados.unidade, preco_cents: dados.preco_cents },
+      }),
+    onSuccess: () => {
+      invalidarPrecos();
+      setEditando(null);
+      toast('success', 'Preço salvo com sucesso.');
+    },
+  });
+
+  const removerPrecoProprio = useMutation({
+    mutationFn: (linha: PrecoUnidadeLinha) =>
+      api(
+        `${BASE}/tabelas-preco/${tabelaId}/precos?produto_id=${encodeURIComponent(linha.produto_id)}&unidade=${encodeURIComponent(linha.unidade)}&filial=${encodeURIComponent(filialId)}`,
+        { method: 'DELETE' },
+      ),
+    onSuccess: () => {
+      invalidarPrecos();
+      toast('success', 'Preço da Caixa Master voltou ao cálculo automático.');
+    },
+    onError: (err) => toast('danger', errorMessage(err)),
+  });
+
+  function abrirEdicao(linha: PrecoUnidadeLinha) {
+    setEditando(linha);
+    setPrecoTexto(textoDosCentavos(linha.preco_cents));
+    setErroPreco(null);
+    salvarPreco.reset();
+  }
+
+  function confirmarPreco() {
+    if (!editando) return;
+    const cents = centavosDoTexto(precoTexto);
+    if (cents === null || cents < 1) {
+      setErroPreco('Informe o preço em reais com até 2 casas (ex.: 42,50).');
+      return;
+    }
+    setErroPreco(null);
+    salvarPreco.mutate({ produto_id: editando.produto_id, unidade: editando.unidade, preco_cents: cents });
+  }
+
   const itens = useMemo(() => lista.data?.pages.flatMap((p) => p.items) ?? [], [lista.data]);
   const total = lista.data?.pages[0]?.total ?? 0;
   const ligados = filtrosTabelasLigados(filtros);
   const semTabelas = tabelas.length === 0;
+  // Tabela Padrão Modelo 1 única (desktop e mobile com rolagem horizontal limpa, cabeçalho Azul Noite via @macuxi/ui, <MenuAcoes> na última coluna)
+  // Colunas aprovadas (05/12/2026): Código | Produto | Unidade | Qtd. na Emb. | Preço unitário | Ações
   const colunas: ColunaDaTabela<PrecoUnidadeLinha>[] = [
-    { id: 'produto', titulo: 'Produto', celula: (p) => nomeLegivel(p.nome), texto: (p) => p.nome },
-    { id: 'codigo', titulo: 'Código', prioridade: 2, largura: '120px', celula: (p) => p.sku, texto: (p) => p.sku },
-    { id: 'preco', titulo: 'Preço da unidade', numero: true, largura: '140px', celula: (p) => formatBRL(p.preco_cents) },
-    { id: 'vigencia', titulo: 'Vigência', prioridade: 3, largura: '200px', celula: (p) => textoVigencia(p.vigencia_inicio?.slice(0, 10) ?? null, p.vigencia_fim?.slice(0, 10) ?? null) },
+    { id: 'codigo', titulo: 'Código', prioridade: 1, naoQuebra: true, largura: '120px', celula: (p) => p.sku, texto: (p) => p.sku },
+    { id: 'produto', titulo: 'Produto', prioridade: 1, celula: (p) => nomeLegivel(p.nome), texto: (p) => p.nome },
+    { id: 'unidade', titulo: 'Unidade', prioridade: 1, naoQuebra: true, largura: '110px', celula: (p) => p.unidade, texto: (p) => p.unidade },
+    { id: 'qtd_emb', titulo: 'Qtd. na Emb.', prioridade: 1, numero: true, largura: '120px', celula: (p) => formatarQtdEmbalagem(p.quantidade_embalagem) },
+    { id: 'preco', titulo: 'Preço unitário', prioridade: 1, numero: true, largura: '150px', celula: (p) => formatBRL(p.preco_cents) },
   ];
-  // Aba só de consulta: o rodapé tem as ações da página e nenhum "+ Novo".
+  const acoesDaLinha = (p: PrecoUnidadeLinha): AcaoDoMenu[] => {
+    const listaAcoes: AcaoDoMenu[] = [
+      {
+        id: 'definir-preco',
+        rotulo: p.eh_caixa_master && !p.tem_preco_proprio ? 'Definir preço próprio' : 'Editar preço',
+        aoEscolher: () => abrirEdicao(p),
+        testId: `tabelas-preco.acao.preco.${p.produto_id}.${p.unidade}`,
+      },
+    ];
+    if (p.eh_caixa_master && p.tem_preco_proprio) {
+      listaAcoes.push({
+        id: 'voltar-automatico',
+        rotulo: 'Voltar ao cálculo automático',
+        aoEscolher: () => removerPrecoProprio.mutate(p),
+        testId: `tabelas-preco.acao.auto.${p.produto_id}.${p.unidade}`,
+      });
+    }
+    return listaAcoes;
+  };
   const acoesDaPagina: AcaoDoMenu[] = [
-    { id: 'csv', rotulo: 'Exportar CSV', desligada: itens.length === 0, aoEscolher: () => downloadBlob(new Blob([precosParaCsv(itens)], { type: 'text/csv;charset=utf-8' }), 'precos-da-unidade.csv'), testId: 'tabelas-preco.csv' },
+    { id: 'csv', rotulo: 'Exportar CSV', desligada: itens.length === 0, aoEscolher: () => downloadBlob(new Blob([precosParaCsv(itens)], { type: 'text/csv;charset=utf-8' }), 'precos-por-unidade.csv'), testId: 'tabelas-preco.csv' },
     { id: 'atualizar', rotulo: 'Atualizar', desligada: lista.isFetching || tabelaId === '', aoEscolher: () => void lista.refetch() },
   ];
   return (
     <>
-      <ListaCadastro
-        testId="tabelas-preco"
-        titulo="Tabelas de preço"
-        topo={
-          <>
-            <AbasDaPagina filtros={filtros} mudar={mudar} total={semTabelas ? undefined : total} />
-            {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
-          </>
-        }
-        busca={semTabelas ? undefined : buscaDaLista(busca, 'tabelas-preco.q')}
-        filtros={
-          semTabelas ? undefined : (
+      <div className="w-full overflow-x-auto">
+        <ListaCadastro
+          testId="tabelas-preco"
+          titulo="Tabelas de preço"
+          topo={
             <>
-              <SelectField label="Tabela" ordem="recebida" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
-                {tabelas.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nome}
-                  </option>
-                ))}
-              </SelectField>
-              <SelectField label="Filial" value={filialId} onChange={(e) => mudar({ filial: e.target.value })} data-testid="tabelas-preco.filial">
-                {filiais.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.nome}
-                    {f.padrao ? ' (padrão)' : ''}
-                  </option>
-                ))}
-              </SelectField>
-              <LimparFiltros ligado={ligados} onLimpar={() => mudar({ q: '' })} testId="tabelas-preco.limpar" />
+              <AbasDaPagina filtros={filtros} mudar={mudar} total={semTabelas ? undefined : total} />
+              {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
             </>
-          )
-        }
-        tabela={{ rotulo: 'Preço da unidade por tabela', testId: 'tabelas-preco.precos', linhas: semTabelas ? [] : itens, chave: (p) => p.produto_id, colunas }}
-        vazio={semTabelas ? 'Nenhuma tabela de preço cadastrada.' : 'Nenhum preço nesta tabela.'}
-        vazioComFiltro="Nenhum preço com esses filtros."
-        filtrado={ligados}
-        carregando={!semTabelas && lista.isPending && tabelaId !== ''}
-      />
+          }
+          busca={semTabelas ? undefined : buscaDaLista(busca, 'tabelas-preco.q')}
+          filtros={
+            semTabelas ? undefined : (
+              <>
+                <SelectField label="Tabela" ordem="recebida" value={tabelaId} onChange={(e) => mudar({ tabela: e.target.value })} data-testid="tabelas-preco.tabela">
+                  {tabelas.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nome}
+                    </option>
+                  ))}
+                </SelectField>
+                <SelectField label="Filial" value={filialId} onChange={(e) => mudar({ filial: e.target.value })} data-testid="tabelas-preco.filial">
+                  {filiais.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome}
+                      {f.padrao ? ' (padrão)' : ''}
+                    </option>
+                  ))}
+                </SelectField>
+                <LimparFiltros ligado={ligados} onLimpar={() => mudar({ q: '' })} testId="tabelas-preco.limpar" />
+              </>
+            )
+          }
+          tabela={{
+            rotulo: 'Preços por produto e unidade',
+            testId: 'tabelas-preco.precos',
+            linhas: semTabelas ? [] : itens,
+            chave: (p) => `${p.produto_id}:${p.unidade}`,
+            colunas,
+            acoes: acoesDaLinha,
+          }}
+          vazio={semTabelas ? 'Nenhuma tabela de preço cadastrada.' : 'Nenhum preço nesta tabela.'}
+          vazioComFiltro="Nenhum preço com esses filtros."
+          filtrado={ligados}
+          carregando={!semTabelas && lista.isPending && tabelaId !== ''}
+        />
+      </div>
       <BotaoCarregarMais tem={!!lista.hasNextPage} carregando={lista.isFetchingNextPage} aoClicar={() => void lista.fetchNextPage()} />
       <RodapeCadastro acoes={acoesDaPagina} testId="tabelas-preco.rodape" />
+      <JanelaCadastro
+        open={editando !== null}
+        titulo={editando?.eh_caixa_master && !editando.tem_preco_proprio ? 'Definir preço próprio' : 'Editar preço'}
+        subtitulo={editando ? `${editando.sku} · ${nomeLegivel(editando.nome)} (${editando.unidade})` : undefined}
+        tamanho="media"
+        salvando={salvarPreco.isPending}
+        aoSalvar={confirmarPreco}
+        onClose={() => setEditando(null)}
+        testId="tabelas-preco.janela-preco"
+      >
+        <div className="grid grid-cols-12 gap-4">
+          {erroPreco && <div className="col-span-12"><Notice tone="danger">{erroPreco}</Notice></div>}
+          {salvarPreco.isError && <div className="col-span-12"><Notice tone="danger">{errorMessage(salvarPreco.error)}</Notice></div>}
+          <div className="col-span-12 sm:col-span-4">
+            <CampoFormulario rotulo="Unidade">
+              <input className={CLASSE_CAMPO} value={editando?.unidade ?? ''} readOnly disabled />
+            </CampoFormulario>
+          </div>
+          <div className="col-span-12 sm:col-span-4">
+            <CampoFormulario rotulo="Qtd. na Emb.">
+              <input className={CLASSE_CAMPO} value={editando ? formatarQtdEmbalagem(editando.quantidade_embalagem) : ''} readOnly disabled />
+            </CampoFormulario>
+          </div>
+          <div className="col-span-12 sm:col-span-4">
+            <CampoFormulario rotulo="Preço unitário (R$)">
+              <input
+                className={CLASSE_CAMPO}
+                inputMode="decimal"
+                placeholder="Ex.: 42,50"
+                value={precoTexto}
+                onChange={(e) => setPrecoTexto(e.target.value)}
+                data-testid="tabelas-preco.preco-valor"
+              />
+            </CampoFormulario>
+          </div>
+        </div>
+      </JanelaCadastro>
     </>
   );
 }
