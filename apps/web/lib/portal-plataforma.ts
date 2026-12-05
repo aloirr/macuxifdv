@@ -9,6 +9,7 @@
  *   vem de um link ("Abrir" na lista de Empresas e a ficha antiga `/config/empresas/<id>`).
  * Tudo puro (o armazenamento recebe o `Storage` por parâmetro), para teste.
  */
+import { CAMINHO_ASSISTENTE_IA } from './portal-assistente-ia';
 import { CAMINHO_BANCO_DADOS, CAMINHO_BANCO_DADOS_ALIAS } from './portal-banco-dados';
 import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
@@ -132,6 +133,13 @@ export interface GrupoMenuPlataforma {
   itens: readonly ItemMenuPlataforma[];
 }
 
+/** Item Assistente IA da plataforma (ADR 0090): primeiro item alfabético do grupo Plataforma. */
+export const ITEM_MENU_ASSISTENTE_IA: ItemMenuPlataforma = {
+  href: CAMINHO_ASSISTENTE_IA,
+  rotulo: 'Assistente IA',
+  testId: 'portal.menu.assistente-ia',
+};
+
 /** Menu do portal em ordem alfabética (T-0234, paridade 1:1 com o Macuxi ERP): dois grupos; Empresa vale para a empresa do seletor. */
 export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
   {
@@ -147,6 +155,7 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
     id: 'plataforma',
     titulo: 'Plataforma',
     itens: [
+      ITEM_MENU_ASSISTENTE_IA,
       { href: CAMINHO_COMUNICADOS, rotulo: 'Comunicados', testId: 'portal.menu.comunicados' },
       { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
       { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
@@ -174,7 +183,14 @@ export const menuDaSessao = (timeMacuxi: boolean, ehMaster = false): readonly Gr
   if (!timeMacuxi) return MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
   if (!ehMaster) return MENU_PLATAFORMA;
   return MENU_PLATAFORMA.map((g) =>
-    g.id === 'plataforma' ? { ...g, itens: [ITEM_MENU_BANCO_DADOS, ...g.itens, ITEM_MENU_PERFIS_PLATAFORMA] } : g,
+    g.id === 'plataforma'
+      ? {
+          ...g,
+          itens: [...g.itens, ITEM_MENU_BANCO_DADOS, ITEM_MENU_PERFIS_PLATAFORMA].sort((a, b) =>
+            a.rotulo.localeCompare(b.rotulo, 'pt-BR'),
+          ),
+        }
+      : g,
   );
 };
 

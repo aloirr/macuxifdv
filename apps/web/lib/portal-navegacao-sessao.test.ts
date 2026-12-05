@@ -10,10 +10,10 @@ const equipe: SessaoPortal = {
 const empresa = { id: '00000000-0000-4000-a000-000000000001', codigo: 'teste', nome: 'Empresa de teste' };
 const cliente: SessaoPortal = { ...equipe, tipo: 'admin_cliente', empresas: [empresa], empresa };
 const rotasEmpresa = ['/config/empresa/dados', '/config/empresa/integracao', '/config/empresa/licencas'];
-const rotasPlataforma = ['/config/comunicados', '/config/diagnosticos', '/config/empresas', '/config/frases-carga'];
+const rotasPlataforma = ['/config/ia', '/config/comunicados', '/config/diagnosticos', '/config/empresas', '/config/frases-carga'];
 
 describe('fonte de navegação do portal atual', () => {
-  it('preserva os sete destinos, o seletor e a marca da equipe sem empresa selecionada', () => {
+  it('preserva os oito destinos, o seletor e a marca da equipe sem empresa selecionada', () => {
     const fonte = navegacaoDaSessaoPortal(equipe, '/config/diagnosticos/exemplo');
     expect(fonte.menu.map((g) => g.id)).toEqual(['empresa', 'plataforma']);
     expect(fonte.menu.flatMap((g) => g.itens.map((i) => i.href))).toEqual([...rotasEmpresa, ...rotasPlataforma]);

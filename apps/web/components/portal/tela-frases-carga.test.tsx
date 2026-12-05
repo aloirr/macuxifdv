@@ -51,7 +51,7 @@ const frase = (numero: number, ativa = true, texto = `Frase ${numero}.`): FraseC
 
 describe('regras da tela', () => {
   it('menu: "Frases da carga" em Plataforma (ordem alfabética, T-0234); item ativo pelo caminho', () => {
-    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
+    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Assistente IA', 'Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
     expect(itemAtivoDaPlataforma('/frases-carga')).toBe('/config/frases-carga');
     expect(itemAtivoDaPlataforma('/config/frases-carga')).toBe('/config/frases-carga');
   });

@@ -172,10 +172,10 @@ describe('ficha antiga do time Macuxi', () => {
 });
 
 describe('menu do portal (T-0234: ordem alfabética + trilha em paridade com ERP)', () => {
-  it('Empresa (Dados cadastrais · Integração · Licenças) e Plataforma (Comunicados · Diagnósticos · Empresas · Frases da carga)', () => {
+  it('Empresa (Dados cadastrais · Integração · Licenças) e Plataforma (Assistente IA · Comunicados · Diagnósticos · Empresas · Frases da carga)', () => {
     expect(MENU_PLATAFORMA.map((g) => [g.titulo, g.itens.map((i) => i.rotulo)])).toEqual([
       ['Empresa', ['Dados cadastrais', 'Integração', 'Licenças']],
-      ['Plataforma', ['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']],
+      ['Plataforma', ['Assistente IA', 'Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']],
     ]);
     expect(MENU_PLATAFORMA[0]?.itens.map((i) => i.href)).toEqual([
       '/config/empresa/dados',
