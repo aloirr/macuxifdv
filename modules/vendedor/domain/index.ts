@@ -40,3 +40,4 @@ export * from './reserva-filial';
 export * from './credito-pedido';
 export * from './tabela-vencida';
 export * from './fotografia-pedido';
+export * from './assistente-ia';

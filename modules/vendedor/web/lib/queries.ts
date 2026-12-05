@@ -6,7 +6,14 @@ import { lerDetalheDoPedido } from './detalhe-pedido';
  * Fase M. A sessão vem de `useSession` (perfil e fuso do login do Core).
  */
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { AuditoriaRespostaSchema, ROTA_AUDITORIA } from '@macuxi/platform-sdk';
+import {
+  AuditoriaRespostaSchema,
+  type GerarOrcamentoIaEntrada,
+  type MarcarConversaoIaEntrada,
+  RascunhoOrcamentoIaRespostaSchema,
+  ROTA_AUDITORIA,
+  StatusIaUsuarioRespostaSchema,
+} from '@macuxi/platform-sdk';
 import { api, useSession } from '@macuxi/platform-sdk/web';
 import { DEFAULT_TZ } from '@macuxi/ui/web';
 import { DiscountPolicy, FormasEPrazosResposta, FreteParametros, PedidosPage, Transportadora } from '../../contracts';
@@ -30,6 +37,7 @@ export const qk = {
   digitadas: ['vendedor', 'transportadoras', 'digitadas'] as const,
   frete: ['vendedor', 'frete', 'parametros'] as const,
   formasEPrazos: ['vendedor', 'formas-pagamento'] as const,
+  iaStatus: ['vendedor', 'ia', 'status'] as const,
 };
 
 const ListaTransportadoras = z.object({ itens: z.array(Transportadora) });
@@ -132,5 +140,38 @@ export function usePedidosNoErp() {
     queryFn: async ({ signal }) => MonitorPedidos.parse(await api<unknown>(ROTA_MONITOR, { signal })).resumo_pedidos,
     enabled,
     retry: false,
+  });
+}
+
+/**
+ * Disponibilidade e cota mensal do Assistente IA para o usuário autenticado (ADR 0090, RF-IA-06).
+ * Promotor recebe `disponivel: false` (RN-IA-06 / Regra 7) e o botão nunca é exibido.
+ */
+export function useStatusIa() {
+  const enabled = useAuthed();
+  return useQuery({
+    queryKey: qk.iaStatus,
+    queryFn: async ({ signal }) =>
+      StatusIaUsuarioRespostaSchema.parse(await api<unknown>('/vendedor/orcamentos/ia/status', { signal })),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Gera rascunho estruturado de orçamento com IA usando apenas as 5 ferramentas fechadas da API (RN-IA-05). */
+export async function gerarOrcamentoIa(entrada: GerarOrcamentoIaEntrada) {
+  return RascunhoOrcamentoIaRespostaSchema.parse(
+    await api<unknown>('/vendedor/orcamentos/gerar-ia', {
+      method: 'POST',
+      body: entrada,
+    }),
+  );
+}
+
+/** Registra telemetria anonimizada de conversão do rascunho IA (RN-IA-07). */
+export async function marcarConversaoIa(entrada: MarcarConversaoIaEntrada) {
+  return api<{ ok: boolean }>('/vendedor/orcamentos/ia/conversao', {
+    method: 'POST',
+    body: entrada,
   });
 }

@@ -1,17 +1,20 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { formatBRL } from '@macuxi/comum';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, type NoticeTone, PageHeader, RodapeCadastro, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
 import { ORDER_STATUS_LABEL, ORDER_STATUSES, type Order } from '../../../contracts';
+import { podeExibirBotaoOrcamentoIa } from '../../../domain/assistente-ia';
 import { ordersToCsv } from '../../lib/csv';
 import { type FiltrosPedidos, temFiltro } from '../../lib/filtros-url';
-import { usePedidos, useSessaoDoBko } from '../../lib/queries';
+import { gerarOrcamentoIa, marcarConversaoIa, usePedidos, useSessaoDoBko, useStatusIa } from '../../lib/queries';
 import { useFiltrosNaUrl } from '../../lib/use-filtros';
 import { CardsPedidosErp } from './cards-pedidos-erp';
 import { DecisoesAlcada } from './decisoes-alcada';
 import { AvisoDeDecisao, useAtualizarPedidos } from './decisao';
+import { ModalOrcamentoIa } from './modal-orcamento-ia';
 import { OrderDrawer } from './order-drawer';
 import { TabelaPedidos } from './tabela-pedidos';
 
@@ -32,10 +35,17 @@ export function OrdersPage() {
   const toast = useToast();
   const [filtros, mudar] = useFiltrosNaUrl();
   const [aberto, setAberto] = useState<Order | null>(null);
+  const [iaAberta, setIaAberta] = useState(false);
   const lista = usePedidos(filtros);
+  const statusIa = useStatusIa();
   const [aviso, setAviso] = useState<{ tom: NoticeTone; texto: string } | null>(null);
   const atualizar = useAtualizarPedidos();
   const tz = sessao.fuso;
+  const mostrarBotaoIa = podeExibirBotaoOrcamentoIa({
+    perfil: sessao.perfil,
+    disponivel: Boolean(statusIa.data?.disponivel),
+    podeCriar: sessao.perfil.trim().toLowerCase() !== 'promotor',
+  });
 
   const pedidos = useMemo(() => lista.data?.pages.flatMap((p) => p.itens) ?? [], [lista.data]);
   const totalDoFiltro = lista.data?.pages[0]?.total_filtro;
@@ -142,7 +152,36 @@ export function OrdersPage() {
         </>
       )}
 
-      <RodapeCadastro acoes={acoesDaPagina} testId="pedidos.rodape" />
+      <RodapeCadastro
+        novo={
+          mostrarBotaoIa
+            ? {
+                rotulo: 'Gerar orçamento com IA',
+                aoClicar: () => setIaAberta(true),
+                testId: 'pedidos.gerar-ia',
+              }
+            : undefined
+        }
+        acoes={acoesDaPagina}
+        testId="pedidos.rodape"
+      />
+
+      {mostrarBotaoIa && (
+        <ModalOrcamentoIa
+          aberto={iaAberta}
+          usadoMes={statusIa.data?.usado_mes ?? 0}
+          limiteMes={statusIa.data?.limite_mes ?? 300}
+          onFechar={() => setIaAberta(false)}
+          onGerar={(entrada) => gerarOrcamentoIa({ ...entrada, origem_app: 'bko' })}
+          onAbrirRevisao={async (rascunho) => {
+            await marcarConversaoIa({ telemetria_id: rascunho.telemetria_id, tipo: 'orcamento' }).catch(() => undefined);
+            void statusIa.refetch();
+            const texto = `Rascunho de orçamento para ${rascunho.cliente.nome} pronto (${rascunho.itens.length} ${rascunho.itens.length === 1 ? 'item' : 'itens'} · ${formatBRL(rascunho.total_cents)}).`;
+            setAviso({ tom: 'success', texto });
+            toast('success', texto);
+          }}
+        />
+      )}
 
       <OrderDrawer order={aberto} tz={tz} onClose={() => setAberto(null)} />
     </>

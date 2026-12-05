@@ -1,0 +1,379 @@
+/**
+ * Folha "Gerar orçamento com IA" no App Android Macuxi Campo › Pedidos
+ * (ADR 0090, RF-IA-06..08, RN-IA-06..12, RN-VEN-15, RN-VEN-38/39, RN-VEN-42).
+ *
+ * Enxugamento obrigatório aplicado (Parecer 05/12/2026, item 4):
+ * - Online: exibe SOMENTE a cota discreta (`X / Y no mês`), ZERO banner explicando que precisa de internet;
+ * - Offline: exibe o aviso curto (`AVISO_OFFLINE_ASSISTENTE_IA`) e desabilita só o botão `Gerar orçamento`,
+ *   sem afetar a criação manual offline;
+ * - Apenas os 3 atalhos rápidos expressamente autorizados;
+ * - Alertas exclusivamente na barra `Alertas:` no topo da prévia (`RN-VEN-42`), nunca duplicados na linha;
+ * - Botões sempre embaixo e juntos em barra única no rodapé da folha.
+ */
+import { useEffect, useState } from 'react';
+import { formatBRL } from '@macuxi/comum';
+import type { AtalhoRapidoIa, RascunhoOrcamentoIaResposta } from '@macuxi/platform-sdk';
+import { Botao, colors, radius, type as t } from '@macuxi/ui/mobile';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import {
+  ATALHOS_RAPIDOS_ORCAMENTO_IA,
+  avisoOfflineAssistenteIa,
+  rotuloCotaMesIa,
+} from '../../domain/assistente-ia';
+import { errorMessage } from '../lib/erros';
+import { BottomSheet } from './order-sheets';
+
+export interface PropsModalOrcamentoIaMobile {
+  visivel: boolean;
+  offline: boolean;
+  usadoMes: number;
+  limiteMes: number;
+  onFechar: () => void;
+  onGerar: (entrada: {
+    solicitacao: string;
+    canal: 'texto' | 'voz';
+    atalho_rapido?: AtalhoRapidoIa;
+  }) => Promise<RascunhoOrcamentoIaResposta>;
+  onAbrirRevisao: (rascunho: RascunhoOrcamentoIaResposta) => Promise<void> | void;
+}
+
+export function ModalOrcamentoIaMobile({
+  visivel,
+  offline,
+  usadoMes,
+  limiteMes,
+  onFechar,
+  onGerar,
+  onAbrirRevisao,
+}: PropsModalOrcamentoIaMobile) {
+  const [solicitacao, setSolicitacao] = useState('');
+  const [atalho, setAtalho] = useState<AtalhoRapidoIa | undefined>(undefined);
+  const [canal, setCanal] = useState<'texto' | 'voz'>('texto');
+  const [gerando, setGerando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [rascunho, setRascunho] = useState<RascunhoOrcamentoIaResposta | null>(null);
+  const [cotaAtual, setCotaAtual] = useState({ usado: usadoMes, limite: limiteMes });
+
+  useEffect(() => {
+    setCotaAtual({ usado: usadoMes, limite: limiteMes });
+  }, [usadoMes, limiteMes]);
+
+  const avisoOffline = avisoOfflineAssistenteIa(offline);
+
+  const limparEFechar = () => {
+    setSolicitacao('');
+    setAtalho(undefined);
+    setCanal('texto');
+    setErro(null);
+    setRascunho(null);
+    onFechar();
+  };
+
+  const gerar = async () => {
+    if (offline) {
+      setErro(avisoOffline);
+      return;
+    }
+    const texto = solicitacao.trim();
+    if (texto.length < 3) {
+      setErro('Descreva os itens, o veículo ou o valor alvo para montar o orçamento.');
+      return;
+    }
+    setGerando(true);
+    setErro(null);
+    try {
+      const res = await onGerar({
+        solicitacao: texto,
+        canal,
+        ...(atalho ? { atalho_rapido: atalho } : {}),
+      });
+      setRascunho(res);
+      setCotaAtual({ usado: res.cota_usuario.usado_mes, limite: res.cota_usuario.limite_mes });
+    } catch (e) {
+      setErro(errorMessage(e));
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  const abrirRevisao = async () => {
+    if (!rascunho || salvando) return;
+    setSalvando(true);
+    try {
+      await onAbrirRevisao(rascunho);
+      limparEFechar();
+    } catch (e) {
+      setErro(errorMessage(e));
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <BottomSheet
+      visible={visivel}
+      onClose={limparEFechar}
+      label="Gerar orçamento com IA"
+      testID="ia-orcamento-mobile-sheet"
+    >
+      <View style={styles.topo}>
+        <Text style={t.h1Small}>Gerar orçamento com IA</Text>
+        <Text style={t.small} testID="ia-orcamento-mobile-cota">
+          {rotuloCotaMesIa(cotaAtual.usado, cotaAtual.limite, true)}
+        </Text>
+      </View>
+
+      {/* Parecer item 4: aviso de internet exibido SOMENTE quando offline */}
+      {avisoOffline ? (
+        <View style={styles.caixaAviso} testID="ia-orcamento-mobile-offline">
+          <Text style={styles.textoAviso}>{avisoOffline}</Text>
+        </View>
+      ) : null}
+
+      {erro ? (
+        <View style={styles.caixaErro} testID="ia-orcamento-mobile-erro">
+          <Text style={styles.textoErro}>{erro}</Text>
+        </View>
+      ) : null}
+
+      <ScrollView style={styles.corpo} contentContainerStyle={styles.corpoConteudo} keyboardShouldPersistTaps="handled">
+        {!rascunho ? (
+          <>
+            <View style={styles.atalhos} testID="ia-orcamento-mobile-atalhos">
+              {ATALHOS_RAPIDOS_ORCAMENTO_IA.map((a) => {
+                const ativo = atalho === a.codigo;
+                return (
+                  <Pressable
+                    key={a.codigo}
+                    testID={`ia-orcamento-mobile-atalho-${a.codigo}`}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setAtalho(a.codigo);
+                      setSolicitacao(a.modeloPrompt);
+                      setCanal('texto');
+                    }}
+                    style={[styles.atalho, ativo && styles.atalhoAtivo]}
+                  >
+                    <Text style={[styles.atalhoTexto, ativo && styles.atalhoTextoAtivo]}>{a.rotulo}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.blocoCampo}>
+              <View style={styles.linhaLabel}>
+                <Text style={t.label}>Descreva o orçamento</Text>
+                <Pressable
+                  testID="ia-orcamento-mobile-voz"
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setCanal('voz');
+                    setErro('Use o microfone do teclado do aparelho para ditar o pedido no campo abaixo.');
+                  }}
+                >
+                  <Text style={styles.linkVoz}>{canal === 'voz' ? 'Ditado ativo' : 'Ditar por voz'}</Text>
+                </Pressable>
+              </View>
+              <TextInput
+                testID="ia-orcamento-mobile-campo"
+                multiline
+                numberOfLines={4}
+                maxLength={1500}
+                value={solicitacao}
+                onChangeText={(txt) => setSolicitacao(txt)}
+                placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux"
+                placeholderTextColor={colors.ink3}
+                style={styles.input}
+                textAlignVertical="top"
+                accessibilityLabel="Descrição do orçamento para a IA"
+              />
+            </View>
+          </>
+        ) : (
+          <View style={styles.previa} testID="ia-orcamento-mobile-previa">
+            <View style={styles.cabecalhoCliente}>
+              <Text style={t.bodyStrong}>{rascunho.cliente.nome}</Text>
+              <Text style={t.small}>
+                {rascunho.cliente.tabela_preco_nome} · {rascunho.frete_tipo}
+                {rascunho.forma_pagamento_nome ? ` · ${rascunho.forma_pagamento_nome}` : ''}
+              </Text>
+            </View>
+
+            {/* RN-VEN-42: alertas exclusivamente na barra Alertas:, nunca repetidos na linha */}
+            {rascunho.alertas.length > 0 ? (
+              <View style={styles.caixaAviso} testID="ia-orcamento-mobile-alertas">
+                <Text style={styles.textoAviso}>
+                  <Text style={{ fontWeight: '700' }}>Alertas: </Text>
+                  {rascunho.alertas.map((a) => a.mensagem).join(' · ')}
+                </Text>
+              </View>
+            ) : null}
+
+            <View style={styles.listaItens}>
+              {rascunho.itens.map((it) => (
+                <View key={`${it.product_id}-${it.unidade}`} style={styles.linhaItem} testID={`ia-orcamento-mobile-item-${it.sku}`}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={t.bodyStrong} numberOfLines={1}>
+                      {it.nome}
+                    </Text>
+                    <Text style={t.small}>
+                      {it.sku} · {it.quantidade} × {it.embalagem_rotulo} · {formatBRL(it.preco_embalagem_cents)}
+                    </Text>
+                  </View>
+                  <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]}>
+                    {formatBRL(it.subtotal_cents)}
+                  </Text>
+                </View>
+              ))}
+              <View style={styles.linhaTotal}>
+                <Text style={t.bodyStrong}>Total</Text>
+                <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]} testID="ia-orcamento-mobile-total">
+                  {formatBRL(rascunho.total_cents)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Botões sempre embaixo e juntos em barra única no rodapé */}
+      <View style={styles.rodapeBotoes} testID="ia-orcamento-mobile-rodape">
+        {rascunho ? (
+          <>
+            <Botao
+              testID="ia-orcamento-mobile-abrir-revisao"
+              nivel="principal"
+              rotulo={salvando ? 'Abrindo…' : 'Abrir rascunho para revisão'}
+              ocupado={salvando}
+              desligado={salvando}
+              onPress={() => void abrirRevisao()}
+            />
+            <View style={styles.linhaSecundarios}>
+              <View style={{ flex: 1 }}>
+                <Botao
+                  testID="ia-orcamento-mobile-refazer"
+                  rotulo="Refazer"
+                  desligado={salvando}
+                  onPress={() => setRascunho(null)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Botao
+                  testID="ia-orcamento-mobile-fechar"
+                  nivel="perigo"
+                  rotulo="Descartar"
+                  desligado={salvando}
+                  onPress={limparEFechar}
+                />
+              </View>
+            </View>
+          </>
+        ) : (
+          <View style={styles.linhaSecundarios}>
+            <View style={{ flex: 1 }}>
+              <Botao
+                testID="ia-orcamento-mobile-gerar"
+                nivel="principal"
+                rotulo={gerando ? 'Montando…' : 'Gerar orçamento'}
+                ocupado={gerando}
+                desligado={offline || gerando || solicitacao.trim().length < 3}
+                onPress={() => void gerar()}
+              />
+            </View>
+            <Botao
+              testID="ia-orcamento-mobile-cancelar"
+              rotulo="Fechar"
+              alto
+              desligado={gerando}
+              onPress={limparEFechar}
+            />
+          </View>
+        )}
+      </View>
+    </BottomSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  topo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  corpo: { maxHeight: 340 },
+  corpoConteudo: { gap: 12 },
+  atalhos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  atalho: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  atalhoAtivo: {
+    borderColor: colors.accent,
+    backgroundColor: colors.accent,
+  },
+  atalhoTexto: { fontSize: 12, color: colors.ink, fontWeight: '500' },
+  atalhoTextoAtivo: { color: '#FFFFFF' },
+  blocoCampo: { gap: 6 },
+  linhaLabel: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  linkVoz: { fontSize: 12, fontWeight: '600', color: colors.accentInk },
+  input: {
+    minHeight: 88,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    padding: 10,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  caixaAviso: {
+    backgroundColor: colors.warningBg,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  textoAviso: { fontSize: 12, color: colors.warning },
+  caixaErro: {
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  textoErro: { fontSize: 12, color: colors.danger },
+  previa: { gap: 10 },
+  cabecalhoCliente: {
+    backgroundColor: colors.ground,
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 2,
+  },
+  listaItens: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.cartao,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  linhaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.lineSoft,
+  },
+  linhaTotal: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.ground,
+  },
+  rodapeBotoes: { gap: 8, paddingTop: 4 },
+  linhaSecundarios: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+});
