@@ -11,7 +11,7 @@ import {
   type StatusCadastro,
 } from '../contracts/cliente-pre-cadastro';
 
-export type DadosPreCadastro = Readonly<Record<string, string | number | null | undefined>>;
+export type DadosPreCadastro = Readonly<Record<string, unknown>>;
 
 /** Motivo da recusa do ERP guardado até 500 caracteres (RN-CORE-78); vazio vira nulo. */
 export const MOTIVO_RECUSA_MAX = 500;
