@@ -130,7 +130,8 @@ export const rotasDeMeuPerfil: RotaModulo[] = [
   {
     metodo: 'PUT',
     caminho: 'eu/avatar',
-    perfis: [...TODOS_PERFIS],
+    superficie: 'bko',
+    acao: 'acesso.bko',
     carteira: 'nao_se_aplica',
     corpo: UsuarioAvatarPushSchema,
     executar: async (ctx) => {
