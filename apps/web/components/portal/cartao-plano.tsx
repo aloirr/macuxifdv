@@ -115,21 +115,17 @@ export function CartaoPlano({ tenant, podeTrocar }: { tenant: string; podeTrocar
                 <h2 data-testid="empresa-plano.nome" className="m-0 text-[20px] font-bold text-ink">
                   {titulo}
                 </h2>
-                {podeTrocar ? (
-                  <Button variant="primary" data-testid="empresa-plano.trocar" className="ml-auto" onClick={() => setAberto(true)}>
-                    {TEXTOS_PLANO.trocar}
-                  </Button>
-                ) : (
-                  <ValorETeste ficha={q.data} />
-                )}
+                <ValorETeste ficha={q.data} />
               </div>
-              {podeTrocar && (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <ValorETeste ficha={q.data} />
-                </div>
-              )}
             </div>
             <BlocosDeLicencas ficha={q.data} />
+            {podeTrocar && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <Button variant="primary" data-testid="empresa-plano.trocar" onClick={() => setAberto(true)}>
+                  {TEXTOS_PLANO.trocar}
+                </Button>
+              </div>
+            )}
             {podeTrocar && aberto && (
               <DialogoTrocarPlano
                 tenant={tenant}
@@ -231,7 +227,7 @@ function useDialogoPlano({
   return { qc, planos, lista, escolha, mudar, plano, erros, total, enviando, erroApi, fechar, podeBase, enviar };
 }
 
-/** Rodapé comum: Total à esquerda, "Cancelar" e o principal do diálogo. */
+/** Rodapé comum: Total à esquerda, ação principal e "Cancelar" à direita ([Primário] [Secundário]). */
 function RodapeDialogoPlano({
   total,
   enviando,
@@ -256,11 +252,11 @@ function RodapeDialogoPlano({
           {total}
         </span>
       )}
-      <Button data-testid="empresa-plano.cancelar" onClick={fechar} disabled={enviando}>
-        {TEXTOS_PLANO.cancelar}
-      </Button>
       <Button variant="primary" data-testid={testId} disabled={!pode} onClick={aoConfirmar}>
         {rotulo}
+      </Button>
+      <Button data-testid="empresa-plano.cancelar" onClick={fechar} disabled={enviando}>
+        {TEXTOS_PLANO.cancelar}
       </Button>
     </>
   );

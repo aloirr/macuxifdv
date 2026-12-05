@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 import { actionLabel, autorDaAuditoria, ENTITY_LABEL, entityLabel, summarizeChange } from '@/lib/audit';
-import { Button, DEFAULT_TZ, ErrorBlock, FilterBar, formatDateTime, LoadingBlock, PageHeader, Panel, SelectField, TableScroll, td, th } from '@macuxi/ui/web';
+import { Button, DEFAULT_TZ, ErrorBlock, FilterBar, formatDateTime, LoadingBlock, PageHeader, Panel, RodapeFixo, SelectField, TableScroll, td, th } from '@macuxi/ui/web';
 import { useAuditoria, useMe } from '@/lib/queries';
 import { useSessao } from '@/lib/session';
 
@@ -26,7 +26,7 @@ export function AuditPage() {
 
   return (
     <>
-      <PageHeader title="Auditoria" subtitle="Quem alterou o quê e quando · toda gravação do sistema entra aqui" />
+      <PageHeader title="Auditoria" />
       <FilterBar>
         <SelectField label="Entidade" value={entity} onChange={(e) => setEntity(e.target.value)}>
           <option value="">Todas</option>
@@ -36,11 +36,7 @@ export function AuditPage() {
             </option>
           ))}
         </SelectField>
-        {q.data && <span className="pb-2.5 text-[12px] text-ink-2">{rows.length} registros mais recentes</span>}
-        {/* RN-CORE-23 item 6: sem consulta periódica curta; atualiza a cada sync_auto_min ou por este botão */}
-        <Button type="button" size="sm" onClick={() => void q.refetch()} disabled={q.isFetching} aria-label="Atualizar a trilha de auditoria">
-          Atualizar
-        </Button>
+        {q.data && <span className="pb-2 text-[12px] text-ink-2">{rows.length} registros mais recentes</span>}
       </FilterBar>
       {q.isError && <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingBlock />}
@@ -71,6 +67,12 @@ export function AuditPage() {
           {rows.length === 0 && <span className="text-[13px] text-ink-2">Nada registrado para esta entidade.</span>}
         </Panel>
       )}
+      {/* RN-CORE-23 item 6: sem consulta periódica curta; atualiza a cada sync_auto_min ou por este botão */}
+      <RodapeFixo testId="auditoria.rodape" rotulo="Ações da auditoria">
+        <Button type="button" onClick={() => void q.refetch()} disabled={q.isFetching} aria-label="Atualizar a trilha de auditoria">
+          Atualizar
+        </Button>
+      </RodapeFixo>
     </>
   );
 }

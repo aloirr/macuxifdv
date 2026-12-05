@@ -24,7 +24,6 @@ import {
   type PerfilPlataformaEditavelItem,
 } from '@macuxi/platform-sdk';
 import {
-  Badge,
   Button,
   CLASSE_MOLDURA_TABELA,
   cx,
@@ -43,7 +42,6 @@ import {
 import { chamarPortal, ErroPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
   alternarPermissaoPlataforma,
-  assuntoComFixoPlataforma,
   clonarMatrizPlataforma,
   diferencaMatrizPlataforma,
   LINHAS_MATRIZ_PLATAFORMA,
@@ -76,21 +74,7 @@ export function TelaPerfis() {
 
   return (
     <MolduraPlataforma
-      titulo={
-        pode ? (
-          <div className="flex flex-col gap-1">
-            <nav aria-label="Trilha" className="text-[13px] text-ink-2">
-              <span>{T.trilhaGrupo}</span>
-              <span aria-hidden="true" className="mx-1.5">›</span>
-              <span aria-current="page" className="text-ink">{T.trilhaPagina}</span>
-            </nav>
-            <PageHeader
-              title={T.titulo}
-              actions={q.data ? <span className="text-[13px] text-ink-2">{T.contagemFixa}</span> : undefined}
-            />
-          </div>
-        ) : undefined
-      }
+      titulo={pode ? <PageHeader title={T.titulo} /> : undefined}
     >
       {pode === null ? (
         <LoadingBlock label={T.carregando} />
@@ -354,34 +338,13 @@ export function ModalEditarPerfil({
                 </tr>
               </thead>
               <tbody>
-                {LINHAS_MATRIZ_PLATAFORMA.map((linha) => {
-                  const fixoLinha = linha.tipo === 'assunto' && assuntoComFixoPlataforma(item, linha.assunto);
+                {LINHAS_MATRIZ_PLATAFORMA.filter((linha): linha is Extract<typeof linha, { tipo: 'assunto' }> => linha.tipo === 'assunto').map((linha) => {
                   return (
                     <tr key={linha.rotulo}>
                       <th scope="row" className={TD_MATRIZ_ASSUNTO}>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>{linha.rotulo}</span>
-                          {linha.tipo === 'perfis' && <Badge tone="neutral">{T.seloMaster}</Badge>}
-                          {fixoLinha && <Badge tone="neutral">{T.seloFixo}</Badge>}
-                        </div>
+                        <span>{linha.rotulo}</span>
                       </th>
                       {VERBOS_PLATAFORMA.map((v) => {
-                        if (linha.tipo === 'perfis') {
-                          return (
-                            <td key={v} className={TD_MATRIZ_CELULA}>
-                              <span className="inline-flex h-10 w-10 items-center justify-center">
-                                <input
-                                  type="checkbox"
-                                  checked={false}
-                                  disabled
-                                  readOnly
-                                  aria-label={`${linha.rotulo}: ${ROTULO_VERBO_PLATAFORMA[v]}, só o Master`}
-                                  className="h-5 w-5 cursor-not-allowed accent-accent opacity-45"
-                                />
-                              </span>
-                            </td>
-                          );
-                        }
                         if (!verboPlataformaSeAplica(linha.assunto, v)) {
                           return (
                             <td key={v} className={cx(TD_MATRIZ_CELULA, 'text-ink-2')}>
@@ -407,7 +370,7 @@ export function ModalEditarPerfil({
                                 }
                                 className={cx(
                                   'h-5 w-5 accent-accent',
-                                  travado ? 'cursor-not-allowed opacity-55' : 'cursor-pointer',
+                                  travado ? 'cursor-not-allowed' : 'cursor-pointer',
                                 )}
                               />
                             </label>

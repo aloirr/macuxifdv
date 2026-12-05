@@ -226,7 +226,7 @@ const ROTULO_DO_BOTAO: Record<BotaoLogo, string> = {
 
 /**
  * Miolo do cartão "Logo", sem estado nem rede (o teste desenha os estados daqui): a caixa da pré-visualização (240 × 96, branca,
- * borda #DFE2E6, raio 12, folga 12, `contain`; vazia: tracejada na mesma cor, sobre o Pérola), os botões e a linha de baixo.
+ * borda `border-line`, raio 8/12, folga 12, `contain`; vazia: tracejada na mesma cor, sobre o Pérola), os botões e a linha de baixo.
  */
 export function VistaCartaoLogo({
   estado,

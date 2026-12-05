@@ -228,11 +228,11 @@ function DialogoFrase({
       onClose={sair}
       footer={
         <>
-          <Button data-testid="frases.cancelar" disabled={enviando} onClick={sair}>
-            {T.cancelar}
-          </Button>
           <Button variant="primary" data-testid="frases.salvar" disabled={enviando} onClick={() => void salvar()}>
             {enviando ? T.salvando : T.salvar}
+          </Button>
+          <Button data-testid="frases.cancelar" disabled={enviando} onClick={sair}>
+            {T.cancelar}
           </Button>
         </>
       }

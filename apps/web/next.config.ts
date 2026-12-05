@@ -82,6 +82,7 @@ const nextConfig: NextConfig = {
     '@macuxi/integracao',
   ],
   reactStrictMode: true,
+  poweredByHeader: false,
   ...opcoesStandalone(process.env.MACUXI_NEXT_STANDALONE),
   // BKO atrás do túnel (T-0038): origem permitida no `next dev` e nas Server Actions
   allowedDevOrigins: HOSTS,
@@ -89,6 +90,18 @@ const nextConfig: NextConfig = {
   // não gerar AGENTS.md no `next dev`
   agentRules: false,
   devIndicators: false,
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'same-origin' },
+        ],
+      },
+    ];
+  },
   /** Proxy same-origin: todas as chamadas da API real e os métodos que o CORS da demo não libere (baseDaChamada). */
   async rewrites() {
     return [

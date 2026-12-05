@@ -25,21 +25,29 @@ function ConteudoSecao({ secao }: { secao: Secao }) {
     return (
       <section
         data-testid="parametros-sem-licenca"
-        className="flex min-w-0 flex-col items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-14 text-center text-ink-3"
+        className="flex min-w-0 flex-col items-center justify-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-14 text-center text-ink-3 lg:col-span-12"
       >
         <IconLock size={28} strokeWidth={2.2} aria-hidden />
         <span className="text-[17px] font-semibold text-ink">{TEXTO_SEM_LICENCA}</span>
       </section>
     );
   }
+  const paineisSimples = secao.paineis.filter((p) => p.origem === 'painel');
+  const ultimoSimples = paineisSimples.length % 2 === 1 ? paineisSimples[paineisSimples.length - 1]?.ancora : null;
   return (
     <>
       {secao.paineis.map((p) => {
         const Componente = p.componente;
+        const larguraCheia = p.origem !== 'painel' || paineisSimples.length === 1 || p.ancora === ultimoSimples;
         return (
-          <div key={p.ancora} id={p.ancora} data-testid={p.testID} className="flex min-w-0 scroll-mt-6 flex-col gap-5">
+          <div
+            key={p.ancora}
+            id={p.ancora}
+            data-testid={p.testID}
+            className={`flex min-w-0 scroll-mt-6 flex-col gap-4 ${larguraCheia ? 'lg:col-span-12' : 'lg:col-span-6'}`}
+          >
             {p.origem === 'painel' ? (
-              <Panel title={p.titulo}>
+              <Panel title={p.titulo} className="h-full">
                 <Componente />
               </Panel>
             ) : (
@@ -76,7 +84,10 @@ export function PaginaParametros({ segmentos }: { segmentos: readonly string[] }
   return (
     <div data-testid="pagina-parametros" className="contents">
       <PageHeader title="Parâmetros" />
-      <div data-testid={`parametros-conteudo-${atual.secao}`} className="flex min-w-0 flex-col gap-5">
+      <div
+        data-testid={`parametros-conteudo-${atual.secao}`}
+        className="grid min-w-0 grid-cols-1 items-stretch gap-4 lg:grid-cols-12"
+      >
         <ConteudoSecao secao={atual} />
       </div>
     </div>

@@ -10,7 +10,6 @@
  * - Barra única de ações embaixo via `RodapeFixo` (sempre acima do rodapé institucional azul escuro):
  *   `Alterar foto` (primário), `Alterar senha` e `Voltar ao início` à esquerda; `Remover foto` (destrutivo) à direita.
  */
-import Link from 'next/link';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { TEXTOS_TROCAR_SENHA, type MeuPerfilResposta } from '@macuxi/core/contracts';
@@ -47,7 +46,6 @@ import {
   useMeuPerfil,
   validarArquivoFotoPerfil,
 } from '@/lib/perfil-eu';
-import { INICIO_DO_BKO } from '@/lib/portal';
 import { useMe } from '@/lib/queries';
 import { useSessao } from '@/lib/session';
 import { useUrlDoBlob } from '@/lib/url-do-blob';
@@ -81,7 +79,6 @@ export function ConteudoMeuPerfil({
   const inputRef = useRef<HTMLInputElement>(null);
   const perfilRotulo = dados.perfil_nome?.trim() || (dados.perfil ? rotuloDoPerfil(dados.perfil as Parameters<typeof rotuloDoPerfil>[0]) : '—');
   const ultimoAcessoTexto = dados.ultimo_acesso_em ? formatDateTimeFull(dados.ultimo_acesso_em, fuso) : '—';
-  const empresaTexto = dados.empresa.codigo ? `${dados.empresa.nome} (${dados.empresa.codigo})` : dados.empresa.nome;
   const temFoto = Boolean(fotoUrl) || dados.avatar.tipo === 'foto';
 
   return (
@@ -112,22 +109,6 @@ export function ConteudoMeuPerfil({
                   iniciais(dados.nome || perfilRotulo)
                 )}
               </span>
-              {podeTrocarFoto && (
-                <button
-                  type="button"
-                  data-testid="meu-perfil.avatar-botao"
-                  disabled={salvandoFoto}
-                  aria-label="Alterar foto de perfil"
-                  title="Alterar foto de perfil"
-                  onClick={() => inputRef.current?.click()}
-                  className="absolute -right-1 -bottom-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-accent-ink shadow-sm hover:bg-ground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
-                >
-                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M2.5 7.5A1.5 1.5 0 0 1 4 6h1.6l1.1-1.5A1.5 1.5 0 0 1 7.9 4h4.2a1.5 1.5 0 0 1 1.2.5L14.4 6H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-7Z" />
-                    <circle cx="10" cy="11" r="2.75" />
-                  </svg>
-                </button>
-              )}
               <input
                 ref={inputRef}
                 type="file"
@@ -145,8 +126,8 @@ export function ConteudoMeuPerfil({
             </div>
           </div>
 
-          {/* Grade com E-mail de acesso folgado (2.2fr 1.2fr 1fr) + Empresa ativa abaixo */}
-          <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[2.2fr_1.2fr_1fr]">
+          {/* Dados do usuário que não se repetem no cabeçalho (sem duplicar Perfil nem Empresa) */}
+          <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
             <div className="min-w-0">
               <dt className="mb-1 text-[12px] font-semibold tracking-[0.04em] text-accent-ink uppercase">E-mail de acesso</dt>
               <dd data-testid="meu-perfil.email" className="m-0 break-words text-[15px] font-medium text-ink">
@@ -154,21 +135,9 @@ export function ConteudoMeuPerfil({
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="mb-1 text-[12px] font-semibold tracking-[0.04em] text-accent-ink uppercase">Perfil de acesso</dt>
-              <dd data-testid="meu-perfil.perfil" className="m-0 text-[15px] font-medium text-ink">
-                {perfilRotulo}
-              </dd>
-            </div>
-            <div className="min-w-0">
               <dt className="mb-1 text-[12px] font-semibold tracking-[0.04em] text-accent-ink uppercase">Último acesso</dt>
               <dd data-testid="meu-perfil.ultimo-acesso" className="m-0 text-[15px] font-medium text-ink tabular-nums">
                 {ultimoAcessoTexto}
-              </dd>
-            </div>
-            <div className="min-w-0 md:col-span-3">
-              <dt className="mb-1 text-[12px] font-semibold tracking-[0.04em] text-accent-ink uppercase">Empresa ativa</dt>
-              <dd data-testid="meu-perfil.empresa" className="m-0 text-[15px] font-medium text-ink">
-                {empresaTexto || '—'}
               </dd>
             </div>
           </dl>
@@ -227,13 +196,6 @@ export function ConteudoMeuPerfil({
               Alterar senha
             </Button>
           )}
-          <Link
-            href={INICIO_DO_BKO}
-            data-testid="meu-perfil.voltar-inicio"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-4 text-[15px] font-semibold text-ink no-underline transition-colors hover:bg-ground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-[42px]"
-          >
-            Voltar ao início
-          </Link>
           {podeTrocarFoto && temFoto && (
             <Button
               variant="danger"

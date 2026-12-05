@@ -2,10 +2,10 @@
 
 /**
  * Seletor de empresa do portal Plataforma (T-0214; spec docs/design/T-0214/README.md §1, "Seletor de empresa"): abaixo da logo no
- * menu lateral (a 390 px, no topo, entre a logo e o avatar). Botão de 44 px, fundo transparente e contorno `#C9CED5` (`#2B3743` só
- * no hover), nome e código em mono. Abre a lista (320 px; a 390 px, a largura da tela menos 8 px de cada lado) com a busca
- * "Buscar empresa ou código" e uma linha de 44 px por empresa; a atual com fundo `#ECEEF1`. Escolher troca a empresa: nas telas de
- * Empresa a tela atual recarrega na outra empresa; nas de Plataforma, abre Dados cadastrais. testIDs: seletor-empresa.*.
+ * menu lateral (a 390 px, no topo, entre a logo e o avatar). Botão de 44 px, fundo transparente e contorno `border-nav-text`
+ * (`bg-nav-active` no hover), nome e código em mono. Abre a lista (320 px; a 390 px, a largura da tela menos 8 px de cada lado)
+ * com a busca "Buscar empresa ou código" e uma linha de 44 px por empresa; a atual com fundo `bg-line-2`. Escolher troca a empresa:
+ * nas telas de Empresa a tela atual recarrega na outra empresa; nas de Plataforma, abre Dados cadastrais. testIDs: seletor-empresa.*.
  */
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';

@@ -71,7 +71,8 @@ describe('P1-3: TelaPerfis e ModalEditarPerfil (Plataforma › Perfis, prints 01
     );
 
     expect(html).toContain('Perfis da plataforma');
-    expect(html).toContain('3 perfis');
+    expect(html).not.toContain('aria-label="Trilha"');
+    expect(html).not.toContain('3 perfis');
     expect(html).toContain('Master');
     expect(html).toContain('Tudo, sempre');
     expect(html).toContain('Somente leitura');
@@ -91,7 +92,7 @@ describe('P1-3: TelaPerfis e ModalEditarPerfil (Plataforma › Perfis, prints 01
     expect(html).not.toContain('Status');
   });
 
-  it('renderiza ModalEditarPerfil do Analista com 7 linhas, selos Só o Master e Fixo, travas D3 desabilitadas e rodapé à esquerda (Salvar + Cancelar)', () => {
+  it('renderiza ModalEditarPerfil do Analista com os 6 assuntos editáveis, sem linha Só o Master/selo Fixo, travas D3 desabilitadas e rodapé [Salvar] [Cancelar]', () => {
     const html = renderToStaticMarkup(
       <ModalEditarPerfil
         item={DADOS.perfis[1]!}
@@ -101,15 +102,16 @@ describe('P1-3: TelaPerfis e ModalEditarPerfil (Plataforma › Perfis, prints 01
     );
 
     expect(html).toContain('Editar perfil · Analista');
-    for (const rotulo of ['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Perfis', 'Usuários da plataforma', 'Usuários dos clientes']) {
+    for (const rotulo of ['Auditoria', 'Empresas', 'Integração', 'Notificações', 'Usuários da plataforma', 'Usuários dos clientes']) {
       expect(html, rotulo).toContain(rotulo);
     }
-    expect(html).toContain('Só o Master');
-    expect(html).toContain('Fixo');
+    expect(html).not.toContain('Só o Master');
+    expect(html).not.toContain('>Fixo<');
     expect(html).toContain('Não se aplica');
     expect(html).toContain('justify-start');
     expect(html).toContain('perfis.modal.salvar');
     expect(html).toContain('perfis.modal.cancelar');
+    expect(html.indexOf('perfis.modal.salvar')).toBeLessThan(html.indexOf('perfis.modal.cancelar'));
     expect(html).not.toContain('text-muted');
     expect(html).toMatch(/disabled=""[^>]*data-testid="perfis\.check\.usuarios_plataforma\.criar"/);
   });
