@@ -46,6 +46,10 @@ export const TABELAS_SEM_TENANT_ID = {
   'plataforma.modelo_permissao': 'os 7 modelos de perfil por versão do catálogo, cópia do SDK (ADR 0073); o app só lê',
   /** Perfis da plataforma (0122, P1): matriz dos perfis Administrador e Analista do portal; fora dos tenants, só por função sa_*. */
   'plataforma.super_admin_perfil_permissao': 'matriz de permissões dos perfis da plataforma (0122, P1), fora dos tenants; só por função',
+  /** Tabelas oficiais IBGE (0127, Frente B): referência nacional somente leitura para macuxi_app. */
+  'core.uf_ibge': '27 UFs oficiais IBGE, referência nacional compartilhada; o app só lê (0127)',
+  'core.municipio_ibge': 'municípios oficiais IBGE, referência nacional compartilhada; o app só lê (0127)',
+  'core.bairro_ibge': 'bairros oficiais IBGE (Censo), referência nacional compartilhada; o app só lê (0127)',
 } as const;
 
 /**
@@ -197,6 +201,10 @@ export const TABELAS_FORA_DO_SYNC = [
   'integracao.webhook_recebido',
   /** 0115 (T-0214, ADR 0081, RN-CORE-87): histórico da carteira, só acréscimo; o aparelho recebe a carteira por core.carteira. */
   'core.carteira_movimento',
+  /** 0127 (Frente B): tabelas oficiais IBGE, referência nacional consultada via API; fora do sync por tenant. */
+  'core.uf_ibge',
+  'core.municipio_ibge',
+  'core.bairro_ibge',
 ] as const;
 
 /**

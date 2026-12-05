@@ -176,6 +176,10 @@ export const produto = core.table('produto', {
   // juntas ou nenhuma, medida <> unidade.
   embalagem_medida: text('embalagem_medida'),
   embalagem_quantidade: integer('embalagem_quantidade'),
+  /** 0127 (Frente B): Caixa Master diretamente em core.produto (paridade FDV=ERP). */
+  caixa_master_unidade: text('caixa_master_unidade'),
+  caixa_master_quantidade: numeric('caixa_master_quantidade', { precision: 12, scale: 4, mode: 'number' }),
+  caixa_master_ean: text('caixa_master_ean'),
   /** T-0095 (seção da 0039): último `alterado_em` do ERP aplicado (timestamptz(3)); nulo = nunca veio do ERP. Fora do pull. */
   erp_alterado_em: timestamp('erp_alterado_em', { withTimezone: true, precision: 3 }),
 });
@@ -193,6 +197,9 @@ export const cliente = core.table('cliente', {
   bairro: text('bairro'),
   cidade: text('cidade'),
   uf: text('uf'),
+  /** 0127 (Frente B): códigos oficiais IBGE (2 e 7 dígitos) do endereço principal. */
+  codigo_uf: text('codigo_uf'),
+  codigo_municipio: text('codigo_municipio'),
   cep: text('cep'),
   latitude: numeric('latitude', { precision: 9, scale: 6 }),
   longitude: numeric('longitude', { precision: 9, scale: 6 }),
@@ -403,6 +410,9 @@ export const clienteEndereco = core.table('cliente_endereco', {
   bairro: text('bairro'),
   cidade: text('cidade').notNull(),
   uf: text('uf').notNull(),
+  /** 0127 (Frente B): códigos oficiais IBGE (2 dígitos UF, 7 dígitos município). */
+  codigo_uf: text('codigo_uf'),
+  codigo_municipio: text('codigo_municipio'),
   cep: text('cep'),
   latitude: numeric('latitude', { precision: 9, scale: 6 }),
   longitude: numeric('longitude', { precision: 9, scale: 6 }),
@@ -1098,3 +1108,39 @@ export const comunicadoLeitura = core.table('comunicado_leitura', {
   comunicado_id: uuid('comunicado_id').notNull(),
   lida_em: timestamp('lida_em', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Campos comuns de tabelas globais sem tenant_id (0127, Frente B: referência nacional IBGE). */
+const comunsSemTenant = () => ({
+  id: uuid('id').primaryKey(),
+  created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  deleted_at: timestamp('deleted_at', { withTimezone: true }),
+  external_id: text('external_id'),
+});
+
+/** 0127 (Frente B): 27 UFs oficiais do IBGE (somente leitura para macuxi_app; fora do sync). */
+export const ufIbge = core.table('uf_ibge', {
+  ...comunsSemTenant(),
+  codigo: text('codigo').notNull(),
+  sigla: text('sigla').notNull(),
+  nome: text('nome').notNull(),
+});
+
+/** 0127 (Frente B): municípios oficiais do IBGE (somente leitura para macuxi_app; fora do sync). */
+export const municipioIbge = core.table('municipio_ibge', {
+  ...comunsSemTenant(),
+  codigo: text('codigo').notNull(),
+  codigo_uf: text('codigo_uf').notNull(),
+  uf: text('uf').notNull(),
+  nome: text('nome').notNull(),
+  tem_malha_bairros: boolean('tem_malha_bairros').notNull().default(false),
+});
+
+/** 0127 (Frente B): bairros oficiais do Censo IBGE (somente leitura para macuxi_app; fora do sync). */
+export const bairroIbge = core.table('bairro_ibge', {
+  ...comunsSemTenant(),
+  codigo: text('codigo').notNull(),
+  codigo_municipio: text('codigo_municipio').notNull(),
+  nome: text('nome').notNull(),
+});
+

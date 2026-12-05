@@ -64,7 +64,10 @@ sem_tenant_id (nome) as (
          ('plataforma.limpeza_copia'),
          ('plataforma.zerar_previa'),
          ('plataforma.modelo_permissao'),
-         ('plataforma.super_admin_perfil_permissao')
+         ('plataforma.super_admin_perfil_permissao'),
+         ('core.uf_ibge'),
+         ('core.municipio_ibge'),
+         ('core.bairro_ibge')
 ),
 so_por_funcao (nome) as (
   values ('plataforma.super_admin'),
