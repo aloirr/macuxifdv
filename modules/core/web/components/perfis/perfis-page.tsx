@@ -19,6 +19,7 @@ import {
   LoadingBlock,
   MenuAcoes,
   Notice,
+  RodapeFixo,
   ROTULO_ALVO_TODOS,
   resumoDosAlvos,
   rotuloDoPerfil,
@@ -428,14 +429,18 @@ function EdicaoDoPerfil({ codigo }: { codigo: string }) {
           </button>
         </Notice>
       )}
-      <div className="fixed inset-x-0 bottom-0 md:left-[240px] z-30 flex items-center justify-between gap-3 border-t border-line bg-surface px-6 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
-        <span className="text-[13px] font-semibold" role="status" aria-live="polite" data-testid="perfil.contagem">
-          {contagemNaoSalva(mudancas)}
-        </span>
+      <RodapeFixo
+        testId="perfil.rodape"
+        inicio={
+          <span className="text-[13px] font-semibold" role="status" aria-live="polite" data-testid="perfil.contagem">
+            {contagemNaoSalva(mudancas)}
+          </span>
+        }
+      >
         <Button variant="primary" disabled={!sujo || semAlvo || nomeVazio || ident.cargo === '' || salvar.isPending} onClick={() => { setRecusa(null); salvar.mutate(); }} data-testid="perfil.salvar">
           {salvar.isPending ? 'Salvando…' : 'Salvar'}
         </Button>
-      </div>
+      </RodapeFixo>
 
       {alvoDaTela && (
         <Dialog open title={alvoDaTela.rotulo} onClose={() => setAlvosDe(null)} footer={<Button variant="primary" onClick={() => setAlvosDe(null)}>Pronto</Button>}>

@@ -58,6 +58,7 @@ import { rotasDeParametrosAlertas } from './parametros-alertas';
 import { rotasDeParametrosJornada } from './parametros-jornada';
 import { rotasDeParametrosCurvaAbc } from './parametros-curvas-abc';
 import { rotasDeAvatar } from './avatar';
+import { rotasDeMeuPerfil } from './perfil-eu';
 import { rotasDeFrases } from './frases';
 import { rotasDeMetasProdutividade } from './metas-produtividade';
 import { rotasDePerformance } from './performance';
@@ -93,7 +94,7 @@ export function criarModuloApiCore(deps: DepsAutenticacao, plataforma: DepsSuper
   return definirModuloApi({
     manifesto: manifest,
     guardaArquivo: guardaArquivoDocumento,
-    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeLicencas, ...rotasDeNovidadesApps, ...rotasDeAppAtualizacao, ...rotasDeUsuarioAcesso, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeCarteiraMovimentos, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeNotificacoesBko, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
+    rotas: [...rotasDeFilialDoProprioUsuario, ...rotasDeMeuPerfil, ...rotasDeLicencas, ...rotasDeNovidadesApps, ...rotasDeAppAtualizacao, ...rotasDeUsuarioAcesso, ...rotasDeUsuarios, ...rotasDeCep, ...rotasDeVinculoErp, ...rotasDePerfisV2, ...rotasDeClientes, ...rotasDeCarteiraMovimentos, ...rotasDeClienteCadastro, ...rotasDePreCadastroBko, ...rotasDeParametrosCamposObrigatorios, ...rotasDeDispositivos, ...rotasDeRotasEVisitas, ...rotasDeCriarRotaEBase, ...rotasDeMetas, ...rotasDeInicio, ...rotasDeInicioBko, ...rotasDeParametrosHorarioCarga, ...rotasDeProdutos, ...rotasDeMedidas, ...rotasDeFiliais, ...rotasDeFotosPdv, ...rotasDeCliente360V2, ...rotasDeCarteiraDoCliente, ...rotasDePromotorPedidos, ...rotasDeParametrosInicio, ...rotasDeParametrosAlertas, ...rotasDeParametrosJornada, ...rotasDeParametrosCurvaAbc, ...rotasDeFarol, ...rotasDePlanoRv, ...rotasDePendenciaCheckout, ...rotasDeNotificacoes, ...rotasDeNotificacoesBko, ...rotasDeTarefas, ...rotasDeFrases, ...rotasDeAvatar, ...rotasDeMetasProdutividade, ...rotasDePerformance, ...rotasDeTrajeto, ...rotasDeRastreamento],
     sync: [...provedoresSyncCore, ...provedoresDeNotificacao, ...provedoresSyncT0170, ...provedoresSyncTrajeto],
     consumidores: [consumidorPushNotificacao, ...consumidoresDePedido, consumidorBaixaPorResposta, consumidorMetaDefinida, ...consumidoresDoErp],
     // ADR 0022: varredura do alerta de pendência de etapa do checkout (RN-CORE-12); período múltiplo de 15 min (RN-CORE-23).

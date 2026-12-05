@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, Notice, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, td, th, TableScroll } from '@macuxi/ui/web';
 import { MotivoSyncSchema, type MotivoPut, type MotivoSync } from '../../../contracts';
 import { novoId } from '../../lib/visitas';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
@@ -97,16 +97,30 @@ export function MotivosPage() {
                   <td className={td}>
                     <Badge tone={m.sistema ? 'neutral' : m.ativo ? 'success' : 'warning'}>{m.sistema ? 'Sistema' : m.ativo ? 'Ativo' : 'Desativado'}</Badge>
                   </td>
-                  <td className={td}>
+                  <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
                     {m.sistema ? null : (
-                      <div className="flex gap-2">
-                        <Button disabled={!pode} onClick={() => setRascunho({ id: m.id, existente: true, tipo: m.tipo, codigo: m.codigo, descricao: m.descricao, ativo: m.ativo, ordem: m.ordem })} data-testid={`motivos.editar.${m.codigo}`}>
-                          Editar
-                        </Button>
-                        <Button disabled={!pode || remover.isPending} onClick={() => remover.mutate(m.id)} data-testid={`motivos.remover.${m.codigo}`}>
-                          Remover
-                        </Button>
-                      </div>
+                      <MenuAcoes
+                        variante="acoes"
+                        rotulo={`Ações de ${m.descricao}`}
+                        testId={`motivos.acoes.${m.codigo}`}
+                        acoes={[
+                          {
+                            id: 'editar',
+                            rotulo: 'Editar',
+                            desligada: !pode,
+                            aoEscolher: () => setRascunho({ id: m.id, existente: true, tipo: m.tipo, codigo: m.codigo, descricao: m.descricao, ativo: m.ativo, ordem: m.ordem }),
+                            testId: `motivos.editar.${m.codigo}`,
+                          },
+                          {
+                            id: 'remover',
+                            rotulo: 'Remover',
+                            perigo: true,
+                            desligada: !pode || remover.isPending,
+                            aoEscolher: () => remover.mutate(m.id),
+                            testId: `motivos.remover.${m.codigo}`,
+                          },
+                        ]}
+                      />
                     )}
                   </td>
                 </tr>

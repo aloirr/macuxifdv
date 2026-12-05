@@ -535,3 +535,4 @@ export * from './cliente-pre-cadastro';
 export * from './link-fixo-app';
 
 export * from './entrada-web';
+export * from './perfil-eu';

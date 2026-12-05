@@ -224,7 +224,7 @@ function DadosDaSessao({ usuario, editarInicial = false }: { usuario: string; ed
     ['E-mail', dados.email, 'sm:col-span-3'],
   ];
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-1 flex-col gap-5">
       <Panel title="Dados da empresa">
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-12">
           {linhas.map(([rotulo, valor, col]) => (
