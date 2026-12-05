@@ -153,6 +153,8 @@ export interface EntradaCalculo {
   limite?: Partial<LimiteDesconto> | null;
   /** RN-VEN-23: faixas vigentes da tabela escalonada por produto (de `catalogo.precos_cliente@1` faixas[]); ausente = sem faixa */
   faixas?: Record<string, readonly FaixaEscalonada[] | undefined>;
+  /** RN-CAT-20 / RN-VEN-15 (Frente B): preços próprios vigentes da Caixa Master (`produto_id -> unidade -> preco_cents`). */
+  precos_embalagens?: Record<string, Record<string, number> | undefined>;
   /** T-0134 (RN-VEN-18): produto → preço de tabela por unidade já gravado no orçamento em edição; esses itens não são reprecificados */
   congelados?: Record<string, number>;
   /** % (bp) do prazo em que os `congelados` foram gravados (RN-VEN-44) */
@@ -239,6 +241,23 @@ export function faixasPorProduto(itens: ReadonlyArray<{ produto_id: string }>): 
   return out;
 }
 
+/** RN-CAT-20 / RN-VEN-15 (Frente B): preços próprios vigentes da Caixa Master (`produto_id -> unidade -> preco_cents`). */
+export function embalagensPorProduto(
+  itens: ReadonlyArray<{ produto_id: string; embalagens?: ReadonlyArray<{ unidade: string; preco_cents: number }> }>,
+): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const i of itens) {
+    if (!Array.isArray(i.embalagens) || i.embalagens.length === 0) continue;
+    const porUnidade: Record<string, number> = {};
+    for (const u of i.embalagens) {
+      const sigla = u.unidade?.trim().toUpperCase();
+      if (sigla && Number.isInteger(u.preco_cents) && u.preco_cents > 0) porUnidade[sigla] = u.preco_cents;
+    }
+    if (Object.keys(porUnidade).length > 0) out[i.produto_id] = porUnidade;
+  }
+  return out;
+}
+
 export function calcularPedido(e: EntradaCalculo): CalculoPedido {
   const porId = new Map(e.catalogo.map((p) => [p.id, p]));
   const limite = limiteDoUsuario(e.limite);
@@ -273,11 +292,23 @@ export function calcularPedido(e: EntradaCalculo): CalculoPedido {
     }
     const desconto_pct = aj.em === 'valor' ? 0 : pct2(aj.desconto_pct);
     const acrescimo_pct = aj.em === 'valor' ? 0 : pct2(aj.acrescimo_pct);
-    // RN-VEN-15/23: a base é o menor entre a tabela e a faixa da quantidade; a embalagem é sempre UN × fator
+    // RN-CAT-20 / RN-VEN-15/23: usa preço próprio da Caixa Master quando cadastrado (e menor/igual à faixa), ou fallback automático UN × fator
     const base = precoBaseDoItem({ preco_tabela_unidade_cents: escolhido.preco_unidade_cents, faixas: escolhido.faixas, medida: medidaDaFaixa(medida.unidade, medida.fator), fator: medida.fator, quantidade: quantity });
+    const siglaEmb = medida.unidade.trim().toUpperCase();
+    const proprioBruto = !escolhido.congelado && medida.fator > 1 ? (e.precos_embalagens?.[product_id]?.[siglaEmb] ?? null) : null;
+    const precoProprio = proprioBruto != null && (!base.faixa || proprioBruto <= base.base_medida_cents) ? proprioBruto : null;
     let preco;
     try {
-      preco = precoDoItem({ preco_tabela_unidade_cents: base.base_unidade_cents, quantidade: quantity, fator: medida.fator, desconto_pct, acrescimo_pct, ajuste: r.ajuste, percentual_ajuste_bp: bp });
+      preco = precoDoItem({
+        preco_tabela_unidade_cents: base.base_unidade_cents,
+        ...(precoProprio !== null ? { preco_proprio_embalagem_cents: precoProprio } : {}),
+        quantidade: quantity,
+        fator: medida.fator,
+        desconto_pct,
+        acrescimo_pct,
+        ajuste: r.ajuste,
+        percentual_ajuste_bp: bp,
+      });
     } catch {
       pendencias.push({ codigo: 'desconto_acima_tabela', alvo: { item: nome }, mensagem: `${nome}: o desconto em R$ passa do preço de tabela. Reduza o desconto do item.` });
       continue;
@@ -286,7 +317,20 @@ export function calcularPedido(e: EntradaCalculo): CalculoPedido {
     // RN-VEN-43: o mínimo parte da tabela ajustada pelo prazo
     const minimoBase = minimoDoProdutoNoPrazo(produto as ProdutoComMinimo, bp);
     const minimo = minimoDoItem(minimoBase, limite);
-    if (!itemRespeitaPrecoMinimo({ preco_tabela_unidade_cents: base.base_unidade_cents, quantidade: quantity, fator: medida.fator, desconto_pct, acrescimo_pct, ajuste: r.ajuste, preco_minimo_base_cents: minimo, percentual_ajuste_bp: bp }) && !acimaDoMaximo.includes(produto.erp_code)) acimaDoMaximo.push(produto.erp_code);
+    if (
+      !itemRespeitaPrecoMinimo({
+        preco_tabela_unidade_cents: base.base_unidade_cents,
+        ...(precoProprio !== null ? { preco_proprio_embalagem_cents: precoProprio } : {}),
+        quantidade: quantity,
+        fator: medida.fator,
+        desconto_pct,
+        acrescimo_pct,
+        ajuste: r.ajuste,
+        preco_minimo_base_cents: minimo,
+        percentual_ajuste_bp: bp,
+      })
+      && !acimaDoMaximo.includes(produto.erp_code)
+    ) acimaDoMaximo.push(produto.erp_code);
     // T-0084 (RN-VEN-19): retrato no momento do pedido; o retrato já gravado (edição) vale até a caixa ser refeita
     const aplicacaoDaLinha = e.aplicacao ? retratoAplicacao(aj.aplicacao_retrato ?? produto.applications, aplicacaoMarcada(aj, e.aplicacao.padrao), e.aplicacao.max) : null;
     const eq = r.ajuste ? equivalenteDoAjuste(preco.preco_tabela_cents, r.ajuste) : null;

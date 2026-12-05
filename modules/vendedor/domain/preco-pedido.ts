@@ -187,10 +187,12 @@ export interface ItemParaPreco {
   preco_minimo_base_cents?: number | null;
   /** RN-VEN-43: % do prazo em bp; a tabela da unidade base é ajustada antes do fator e do desconto. Ausente = 0. */
   percentual_ajuste_bp?: number;
+  /** RN-CAT-20 / RN-VEN-15 (Frente B): preço próprio da Caixa Master/embalagem na tabela. Ausente/nulo = fallback automático UN × fator. */
+  preco_proprio_embalagem_cents?: number | null;
 }
 
 export interface PrecoDoItem {
-  /** preço de tabela da unidade vendida (UN, ou CX = UN × fator) */
+  /** preço de tabela da unidade vendida (UN, preço próprio da Caixa Master ou fallback automático UN × fator) */
   preco_tabela_cents: number;
   /** preço final da unidade vendida (total do item ÷ quantidade, arredondado) */
   preco_unitario_cents: number;
@@ -200,10 +202,20 @@ export interface PrecoDoItem {
   preco_minimo_cents: number | null;
 }
 
-/** Preço de tabela da unidade vendida (RN-VEN-15 nova, T-0089): sempre preço da unidade × quantidade da embalagem, sem preço de caixa. */
-export function precoTabelaDaUnidade(i: Pick<ItemParaPreco, 'preco_tabela_unidade_cents' | 'fator' | 'percentual_ajuste_bp'>): number {
+/**
+ * Preço de tabela da unidade vendida (RN-CAT-20 / RN-VEN-15 — Frente B):
+ * - Quando há preço próprio cadastrado para a embalagem/Caixa Master (`fator > 1` e `preco_proprio_embalagem_cents > 0`),
+ *   usa o preço próprio ajustado pelo prazo (`RN-VEN-43`).
+ * - Sem preço próprio (ou na unidade base), aplica o fallback automático `UN ajustada × fator`.
+ */
+export function precoTabelaDaUnidade(
+  i: Pick<ItemParaPreco, 'preco_tabela_unidade_cents' | 'fator' | 'percentual_ajuste_bp' | 'preco_proprio_embalagem_cents'>,
+): number {
   exigirFator(i.fator);
-  // RN-VEN-43: a unidade base é ajustada pelo prazo antes do fator (a caixa é sempre a unidade ajustada × fator)
+  if (i.fator > 1 && i.preco_proprio_embalagem_cents != null && i.preco_proprio_embalagem_cents > 0) {
+    return tabelaAjustadaCents(i.preco_proprio_embalagem_cents, i.percentual_ajuste_bp ?? 0);
+  }
+  // RN-VEN-43: a unidade base é ajustada pelo prazo antes do fator (fallback automático UN × fator)
   return totalDaLinhaCents(tabelaAjustadaCents(i.preco_tabela_unidade_cents, i.percentual_ajuste_bp ?? 0), i.fator);
 }
 
@@ -433,13 +445,27 @@ export type ResultadoUnidade = { ok: true; unidade: string; fator: number } | { 
 
 /**
  * Medida vendida do item. O `fator` vem do cadastro do Core, nunca do aparelho: sem escolha vale a unidade base (APK antigo);
- * com escolha, ela tem de ser a base ou uma embalagem ATIVA do produto (`unidade_invalida`).
+ * com escolha, ela tem de ser a base, a Caixa Master do produto ou uma embalagem ATIVA em `unidades` (`unidade_invalida`).
  */
-export function resolverUnidadeDoItem(escolhida: string | null | undefined, produto: { unidade: string; unidades?: readonly UnidadeDeVendaDoProduto[] | null }): ResultadoUnidade {
+export function resolverUnidadeDoItem(
+  escolhida: string | null | undefined,
+  produto: {
+    unidade: string;
+    unidades?: readonly UnidadeDeVendaDoProduto[] | null;
+    caixa_master_unidade?: string | null;
+    caixa_master_quantidade?: number | null;
+  },
+): ResultadoUnidade {
   const lista = (produto.unidades ?? []).filter((u) => u.ativo);
   if (!escolhida) return { ok: true, unidade: produto.unidade, fator: 1 };
-  const achada = lista.find((u) => u.unidade === escolhida);
+  const normalizada = escolhida.trim().toUpperCase();
+  const achada = lista.find((u) => u.unidade.trim().toUpperCase() === normalizada);
   if (achada) return { ok: true, unidade: achada.unidade, fator: achada.fator };
-  if (escolhida === produto.unidade) return { ok: true, unidade: escolhida, fator: 1 };
+  if (normalizada === produto.unidade.trim().toUpperCase()) return { ok: true, unidade: produto.unidade, fator: 1 };
+  const cmUnidade = produto.caixa_master_unidade?.trim().toUpperCase() || null;
+  const cmQtd = produto.caixa_master_quantidade;
+  if (cmUnidade && cmQtd != null && Number.isFinite(cmQtd) && cmQtd > 0 && normalizada === cmUnidade) {
+    return { ok: true, unidade: cmUnidade, fator: cmQtd };
+  }
   return { ok: false, codigo: 'unidade_invalida' };
 }

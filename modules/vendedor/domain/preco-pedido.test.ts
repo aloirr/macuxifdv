@@ -289,4 +289,35 @@ describe('RN-VEN-15: unidade vendida vem do cadastro do Core', () => {
     expect(resolverUnidadeDoItem('UN', { unidade: 'UN' })).toEqual({ ok: true, unidade: 'UN', fator: 1 });
     expect(resolverUnidadeDoItem('CX', { unidade: 'UN' })).toEqual({ ok: false, codigo: 'unidade_invalida' });
   });
+  it('RN-VEN-15 / RN-CAT-20 (Frente B): resolve Caixa Master diretamente de caixa_master_unidade + caixa_master_quantidade', () => {
+    const prodCm = { unidade: 'UN', caixa_master_unidade: 'CX', caixa_master_quantidade: 12 };
+    expect(resolverUnidadeDoItem('cx', prodCm)).toEqual({ ok: true, unidade: 'CX', fator: 12 });
+    expect(resolverUnidadeDoItem('FD', prodCm)).toEqual({ ok: false, codigo: 'unidade_invalida' });
+  });
+  it('RN-VEN-15 / RN-CAT-20 (Frente B): preço próprio da Caixa Master vence sobre UN × fator; sem preço próprio usa fallback automático', () => {
+    // Fallback automático: UN 1000 × 12 = 12000
+    expect(precoDoItem({ preco_tabela_unidade_cents: 1000, quantidade: 2, fator: 12, desconto_pct: 0, acrescimo_pct: 0 })).toMatchObject({
+      preco_tabela_cents: 12_000,
+      preco_unitario_cents: 12_000,
+      total_cents: 24_000,
+      quantidade_base: 24,
+    });
+    // Preço próprio da Caixa Master: 11200 (vence sobre 1000 × 12 = 12000), com ajuste de prazo +5% (500 bp) -> 11760
+    expect(
+      precoDoItem({
+        preco_tabela_unidade_cents: 1000,
+        preco_proprio_embalagem_cents: 11_200,
+        quantidade: 2,
+        fator: 12,
+        desconto_pct: 0,
+        acrescimo_pct: 0,
+        percentual_ajuste_bp: 500,
+      }),
+    ).toMatchObject({
+      preco_tabela_cents: 11_760,
+      preco_unitario_cents: 11_760,
+      total_cents: 23_520,
+      quantidade_base: 24,
+    });
+  });
 });
