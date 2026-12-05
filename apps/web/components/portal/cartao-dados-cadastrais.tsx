@@ -20,11 +20,14 @@ import { CepEncontradoSchema, cepTemOitoDigitos, ERRO_CEP_INVALIDO } from '@macu
 import {
   ConsultaCnpjRespostaSchema,
   DadosCadastraisEmpresaSchema,
+  ehInscricaoEstadualIsenta,
   MarcaEmpresaSchema,
   MAX_NOME_FANTASIA,
+  OPCOES_PORTE_EMPRESA,
   type DadosCadastraisEmpresa,
 } from '@macuxi/platform-sdk';
 import {
+  Badge,
   Button,
   CampoFormulario,
   CLASSE_CAMPO,
@@ -40,6 +43,7 @@ import {
 
 import { chamarPortal, mensagemDoErro, TEXTO_INDISPONIVEL } from '@/lib/portal-api';
 import {
+  alternarIsentoInscricaoEstadualPortal,
   aplicarCepNoFormulario,
   cadastroIndisponivel,
   contarCamposAlterados,
@@ -170,7 +174,9 @@ export function FormularioDoCadastro({
   const [buscandoReceita, setBuscandoReceita] = useState(false);
   const [buscandoCep, setBuscandoCep] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [porteVeioDaReceita, setPorteVeioDaReceita] = useState(false);
 
+  const ieAnteriorRef = useRef(ehInscricaoEstadualIsenta(dados.inscricao_estadual) ? '' : (dados.inscricao_estadual ?? ''));
   const refAviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (aviso?.tom !== 'danger') return;
@@ -183,6 +189,12 @@ export function FormularioDoCadastro({
     setForm((f) => ({ ...f, [c]: proximo }));
     setErros((x) => ({ ...x, [c]: undefined }));
     if (c === 'cep') setAvisoCep(null);
+  };
+
+  const alternarIsentoIe = (marcar: boolean) => {
+    const r = alternarIsentoInscricaoEstadualPortal(form.inscricao_estadual, ieAnteriorRef.current, marcar);
+    ieAnteriorRef.current = r.ultimoNumerico;
+    mudar('inscricao_estadual', r.inscricao_estadual);
   };
 
   const buscarCep = async () => {
@@ -227,6 +239,9 @@ export function FormularioDoCadastro({
         schema: ConsultaCnpjRespostaSchema,
       });
       const p = preencherVazios(form, r);
+      if (form.porte.trim() === '' && r.porte) {
+        setPorteVeioDaReceita(true);
+      }
       setForm(p.formulario);
       setErros({});
       setAviso(
@@ -245,14 +260,17 @@ export function FormularioDoCadastro({
   const mudouNome = podeEditarNomeFantasia && nomeMudou(nome, nomeSalvo);
   const totalAlterados = contarCamposAlterados(form, lido, mudouNome);
   const bloqueado = salvando || buscandoReceita;
+  const isentoIe = ehInscricaoEstadualIsenta(form.inscricao_estadual);
 
   const descartar = () => {
+    ieAnteriorRef.current = ehInscricaoEstadualIsenta(lido.inscricao_estadual) ? '' : lido.inscricao_estadual;
     setForm(lido);
     setNome(nomeSalvo);
     setErros({});
     setErroNome(null);
     setAviso(null);
     setAvisoCep(null);
+    setPorteVeioDaReceita(false);
   };
 
   const salvar = async () => {
@@ -293,6 +311,7 @@ export function FormularioDoCadastro({
         );
         proximoNome = m.nome_fantasia ?? '';
       }
+      ieAnteriorRef.current = ehInscricaoEstadualIsenta(proximoLido.inscricao_estadual) ? '' : proximoLido.inscricao_estadual;
       setLido(proximoLido);
       setForm(proximoLido);
       setNomeSalvo(proximoNome);
@@ -300,6 +319,7 @@ export function FormularioDoCadastro({
       setErros({});
       setErroNome(null);
       setAvisoCep(null);
+      setPorteVeioDaReceita(false);
       toast('success', T.salvos);
     } catch (x) {
       if (etapa === 'nome') {
@@ -336,7 +356,7 @@ export function FormularioDoCadastro({
           void salvar();
         }}
       >
-        {/* Cartão Identificação (grade 12 colunas) */}
+        {/* Cartão Identificação (grade 12 colunas — MENOS É MAIS) */}
         <Panel title="Identificação" label="Identificação">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
             <CampoFormulario rotulo={ROTULOS_CADASTRO.cnpj} className="sm:col-span-3">
@@ -349,7 +369,7 @@ export function FormularioDoCadastro({
               />
             </CampoFormulario>
 
-            <CampoFormulario rotulo={ROTULOS_CADASTRO.razao_social} erro={erros.razao_social} className="sm:col-span-4">
+            <CampoFormulario rotulo={ROTULOS_CADASTRO.razao_social} erro={erros.razao_social} className="sm:col-span-5">
               <input
                 data-testid="empresa-cadastro.campo-razao_social"
                 className={CLASSE_CAMPO}
@@ -367,7 +387,7 @@ export function FormularioDoCadastro({
                 rotulo={ROTULOS_CADASTRO.nome_fantasia}
                 opcional
                 erro={erroNome ?? undefined}
-                className="sm:col-span-3"
+                className="sm:col-span-4"
               >
                 <input
                   data-testid="empresa-cadastro.campo-nome_fantasia"
@@ -383,7 +403,7 @@ export function FormularioDoCadastro({
                 />
               </CampoFormulario>
             ) : (
-              <CampoFormulario rotulo={ROTULOS_CADASTRO.nome_fantasia} className="sm:col-span-3">
+              <CampoFormulario rotulo={ROTULOS_CADASTRO.nome_fantasia} className="sm:col-span-4">
                 <input
                   data-testid="empresa-cadastro.campo-nome_fantasia"
                   className={CLASSE_CAMPO}
@@ -394,22 +414,70 @@ export function FormularioDoCadastro({
               </CampoFormulario>
             )}
 
-            <CampoFormulario
-              rotulo={ROTULOS_CADASTRO.inscricao_estadual}
-              opcional
-              erro={erros.inscricao_estadual}
-              className="sm:col-span-2"
-            >
-              <input
-                data-testid="empresa-cadastro.campo-inscricao_estadual"
-                className={CLASSE_CAMPO}
-                maxLength={MAXIMO.inscricao_estadual}
-                disabled={bloqueado}
-                aria-invalid={erros.inscricao_estadual ? true : undefined}
-                value={form.inscricao_estadual}
-                onChange={(e) => mudar('inscricao_estadual', e.target.value)}
-              />
-            </CampoFormulario>
+            <div className="flex min-w-0 items-start gap-3 sm:col-span-5">
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.inscricao_estadual}
+                opcional
+                erro={erros.inscricao_estadual}
+                className="min-w-0 flex-1"
+              >
+                <input
+                  data-testid="empresa-cadastro.campo-inscricao_estadual"
+                  className={CLASSE_CAMPO}
+                  maxLength={MAXIMO.inscricao_estadual}
+                  disabled={bloqueado || isentoIe}
+                  aria-invalid={erros.inscricao_estadual ? true : undefined}
+                  value={form.inscricao_estadual}
+                  onChange={(e) => {
+                    ieAnteriorRef.current = e.target.value;
+                    mudar('inscricao_estadual', e.target.value);
+                  }}
+                />
+              </CampoFormulario>
+              <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  data-testid="empresa-cadastro.campo-inscricao_estadual_isento"
+                  checked={isentoIe}
+                  disabled={bloqueado}
+                  onChange={(e) => alternarIsentoIe(e.target.checked)}
+                  className="h-4 w-4 cursor-pointer rounded border-field accent-accent disabled:cursor-not-allowed"
+                />
+                Isento
+              </label>
+            </div>
+
+            <div className="flex min-w-0 items-start gap-2 sm:col-span-7">
+              <CampoFormulario
+                rotulo={ROTULOS_CADASTRO.porte}
+                opcional
+                erro={erros.porte}
+                className="min-w-0 flex-1"
+              >
+                <select
+                  data-testid="empresa-cadastro.campo-porte"
+                  className={CLASSE_CAMPO}
+                  disabled={bloqueado}
+                  aria-invalid={erros.porte ? true : undefined}
+                  value={form.porte}
+                  onChange={(e) => {
+                    setPorteVeioDaReceita(false);
+                    mudar('porte', e.target.value);
+                  }}
+                >
+                  {OPCOES_PORTE_EMPRESA.map((op) => (
+                    <option key={op.valor} value={op.valor}>
+                      {op.rotulo}
+                    </option>
+                  ))}
+                </select>
+              </CampoFormulario>
+              {porteVeioDaReceita && (
+                <div className="mt-[23px] flex h-[42px] shrink-0 items-center" data-testid="empresa-cadastro.selo-porte-receita">
+                  <Badge tone="success">Veio da Receita</Badge>
+                </div>
+              )}
+            </div>
           </div>
         </Panel>
 
