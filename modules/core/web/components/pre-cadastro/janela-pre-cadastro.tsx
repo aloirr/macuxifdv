@@ -211,7 +211,7 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
                         className={CLASSE_CAMPO}
                         maxLength={20}
                         disabled={isentoIe}
-                        value={valores.inscricao_estadual ?? ''}
+                        value={isentoIe ? '—' : (valores.inscricao_estadual ?? '')}
                         aria-invalid={Boolean(erroDe(coluna))}
                         onChange={(e) => {
                           ieAnteriorRef.current = e.target.value;

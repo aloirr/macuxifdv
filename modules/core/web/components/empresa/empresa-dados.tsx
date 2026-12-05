@@ -1,14 +1,16 @@
 'use client';
 
 /**
- * BKO `Empresa › Dados cadastrais` (T-0236 — paridade 1:1 com o Macuxi ERP e regra MENOS É MAIS):
- * - Formulário editável direto na tela em grade de 12 colunas (sem gaveta lateral / Drawer):
- *   1) Cartão `Identificação`: CNPJ (só leitura), Razão social, Nome fantasia (só leitura no BKO), Inscrição estadual.
- *   2) Cartão `Endereço`: CEP + botão `Buscar CEP` (`GET /core/cep?cep=`, BrasilAPI + fallback ViaCEP, preenche Logradouro,
- *      Bairro, Município e UF sem gravar), Logradouro, Número, Complemento, Bairro, Município e UF.
- *   3) Cartão `Contato` (Telefone · E-mail) lado a lado com `Logo` (quando a empresa tem logo cadastrada).
- * - Barra fixa no rodapé da página (`RodapeFixo`): `Salvar`, `Descartar`, `Atualizar pela Receita` (quando há CNPJ)
- *   e contador discreto de campos alterados.
+ * BKO `Empresa › Dados cadastrais` (Simulação Enxuta v4 — paridade 100% com o Macuxi ERP e regra MENOS É MAIS):
+ * - Zero cartão dentro de cartão: títulos de seção em caixa alta fora/acima de cada cartão (`IDENTIFICAÇÃO`,
+ *   `ENDEREÇO`, `CONTATO`, `LOGO DA EMPRESA`).
+ * - `IDENTIFICAÇÃO` (grade 12 col):
+ *   - Linha 1: `Razão social` (6 col) · `Nome fantasia` (4 col) · `CNPJ` (2 col, leitura com `tabular-nums`, sem `font-mono`).
+ *   - Linha 2: `Inscrição estadual` + checkbox `Isento` (exibe `—` no input desabilitado quando `Isento` marcado,
+ *     preservando `'ISENTO'` no envio à API) (6 col) · `Porte` (sem selo verde `Veio da Receita`) (6 col).
+ * - `ENDEREÇO` (grade 12 col): `CEP` + `Buscar CEP` (3 col) · `Logradouro` (7 col) · `Número` (2 col) /
+ *   `Complemento` (3 col) · `Bairro` (3 col) · `Município` (4 col) · `UF` (2 col). Feedback do CEP só por toast/erro.
+ * - Rótulos limpos (sem `(opcional)` repetido), bordas retangulares limpas (`rounded-md`) e `RodapeFixo` estático no mobile.
  */
 import { useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +25,6 @@ import {
 import { useAmbiente, usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage, useSession } from '@macuxi/platform-sdk/web';
 import {
-  Badge,
   Button,
   CampoFormulario,
   CLASSE_CAMPO,
@@ -32,7 +33,6 @@ import {
   LoadingBlock,
   Notice,
   PageHeader,
-  Panel,
   RodapeFixo,
   useToast,
   type NoticeTone,
@@ -72,6 +72,10 @@ const MAXIMO: Partial<Record<CampoEmpresaCadastro, number>> = {
   inscricao_estadual: 20,
 };
 
+const CLASSE_TITULO_SECAO = 'm-0 text-[12px] font-bold tracking-[0.05em] uppercase text-accent-ink';
+const CLASSE_CARTAO_SECAO = 'rounded-lg border border-line bg-surface p-4 sm:p-5';
+const CLASSE_CAMPO_ENXUTO = cx(CLASSE_CAMPO, 'rounded-md');
+
 function formInicial(dados: EmpresaDados): FormEmpresaCadastro {
   return {
     razao_social: dados.razao_social ?? '',
@@ -110,9 +114,7 @@ function FormularioEmpresaDados({
   const [form, setForm] = useState<FormEmpresaCadastro>(salvo);
   const [erros, setErros] = useState<Partial<Record<CampoEmpresaCadastro, string>>>({});
   const [aviso, setAviso] = useState<Aviso>(null);
-  const [avisoCep, setAvisoCep] = useState<Aviso>(null);
   const [buscandoCep, setBuscandoCep] = useState(false);
-  const [porteVeioDaReceita, setPorteVeioDaReceita] = useState(false);
 
   const ieAnteriorRef = useRef(ehInscricaoEstadualIsenta(dados.inscricao_estadual) ? '' : (dados.inscricao_estadual ?? ''));
   const formAtualRef = useRef(form);
@@ -127,9 +129,6 @@ function FormularioEmpresaDados({
       const preenchidos = CAMPOS_EMPRESA_CADASTRO.filter(
         (c) => atual[c].trim() === '' && proximo[c].trim() !== '',
       ).length;
-      if (atual.porte.trim() === '' && r.porte) {
-        setPorteVeioDaReceita(true);
-      }
       setForm(proximo);
       setErros({});
       setAviso(
@@ -171,8 +170,6 @@ function FormularioEmpresaDados({
       setForm(normalizado);
       setErros({});
       setAviso(null);
-      setAvisoCep(null);
-      setPorteVeioDaReceita(false);
       toast('success', 'Dados da empresa salvos.');
       aoSalvarSucesso();
     },
@@ -190,7 +187,6 @@ function FormularioEmpresaDados({
       campo === 'cep' && valor.replace(/\D/g, '').length === 8 ? formatarCep(valor) : valor;
     setForm((atual) => ({ ...atual, [campo]: proximoValor }));
     if (erros[campo]) setErros((atual) => ({ ...atual, [campo]: undefined }));
-    if (campo === 'cep') setAvisoCep(null);
   };
 
   const alternarIsentoIe = (marcar: boolean) => {
@@ -201,7 +197,6 @@ function FormularioEmpresaDados({
 
   const buscarCep = async () => {
     if (buscandoCep || bloqueado) return;
-    setAvisoCep(null);
     if (!cepTemOitoDigitos(form.cep)) {
       setErros((atual) => ({ ...atual, cep: ERRO_CEP_INVALIDO }));
       return;
@@ -219,12 +214,9 @@ function FormularioEmpresaDados({
         municipio: undefined,
         uf: undefined,
       }));
-      setAvisoCep({
-        tom: 'success',
-        texto: 'Endereço preenchido pelo CEP. Confira e salve.',
-      });
+      toast('success', 'Endereço preenchido pelo CEP. Confira e salve.');
     } catch (erro) {
-      setAvisoCep({ tom: 'warning', texto: errorMessage(erro) });
+      toast('warning', errorMessage(erro));
     } finally {
       setBuscandoCep(false);
     }
@@ -252,8 +244,6 @@ function FormularioEmpresaDados({
     setForm(salvo);
     setErros({});
     setAviso(null);
-    setAvisoCep(null);
-    setPorteVeioDaReceita(false);
   };
 
   const temLogo = Boolean(logoErro || logoUrl);
@@ -274,94 +264,92 @@ function FormularioEmpresaDados({
         id={idForm}
         data-testid="empresa-dados.formulario"
         noValidate
-        className="flex min-w-0 flex-col gap-4"
+        className="flex min-w-0 flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           salvar();
         }}
       >
-        {/* Cartão Identificação (grade 12 colunas — MENOS É MAIS) */}
-        <Panel title="Identificação" label="Identificação">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-            <CampoFormulario rotulo="CNPJ" className="sm:col-span-3">
-              <input
-                data-testid="empresa-dados.campo-cnpj"
-                value={formatarDocumento(dados.cnpj)}
-                disabled
-                readOnly
-                className={CLASSE_CAMPO}
-              />
-            </CampoFormulario>
-            <CampoFormulario rotulo="Razão social" erro={erros.razao_social} className="sm:col-span-5">
-              <input
-                data-testid="empresa-dados.campo-razao_social"
-                value={form.razao_social}
-                maxLength={MAXIMO.razao_social}
-                required
-                disabled={bloqueado}
-                aria-invalid={!!erros.razao_social || undefined}
-                onChange={(e) => mudar('razao_social', e.target.value)}
-                className={CLASSE_CAMPO}
-              />
-            </CampoFormulario>
-            <CampoFormulario rotulo="Nome fantasia" className="sm:col-span-4">
-              <input
-                data-testid="empresa-dados.campo-nome_fantasia"
-                value={dados.nome_fantasia ?? ''}
-                disabled
-                readOnly
-                className={CLASSE_CAMPO}
-              />
-            </CampoFormulario>
-            <div className="flex min-w-0 items-start gap-3 sm:col-span-5">
-              <CampoFormulario
-                rotulo="Inscrição estadual"
-                opcional
-                erro={erros.inscricao_estadual}
-                className="min-w-0 flex-1"
-              >
+        {/* IDENTIFICAÇÃO — título em caixa alta fora/acima do cartão (zero cartão aninhado) */}
+        <section aria-labelledby={`${idForm}-identificacao`} className="flex min-w-0 flex-col gap-2">
+          <h2 id={`${idForm}-identificacao`} className={CLASSE_TITULO_SECAO}>
+            Identificação
+          </h2>
+          <div className={CLASSE_CARTAO_SECAO}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+              <CampoFormulario rotulo="Razão social" erro={erros.razao_social} className="sm:col-span-6">
                 <input
-                  data-testid="empresa-dados.campo-inscricao_estadual"
-                  value={form.inscricao_estadual}
-                  maxLength={MAXIMO.inscricao_estadual}
-                  disabled={bloqueado || isentoIe}
-                  aria-invalid={!!erros.inscricao_estadual || undefined}
-                  onChange={(e) => {
-                    ieAnteriorRef.current = e.target.value;
-                    mudar('inscricao_estadual', e.target.value);
-                  }}
-                  className={CLASSE_CAMPO}
+                  data-testid="empresa-dados.campo-razao_social"
+                  value={form.razao_social}
+                  maxLength={MAXIMO.razao_social}
+                  required
+                  disabled={bloqueado}
+                  aria-invalid={!!erros.razao_social || undefined}
+                  onChange={(e) => mudar('razao_social', e.target.value)}
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
               </CampoFormulario>
-              <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
+
+              <CampoFormulario rotulo="Nome fantasia" className="sm:col-span-4">
                 <input
-                  type="checkbox"
-                  data-testid="empresa-dados.campo-inscricao_estadual_isento"
-                  checked={isentoIe}
-                  disabled={bloqueado}
-                  onChange={(e) => alternarIsentoIe(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer rounded border-field accent-accent disabled:cursor-not-allowed"
+                  data-testid="empresa-dados.campo-nome_fantasia"
+                  value={dados.nome_fantasia ?? ''}
+                  disabled
+                  readOnly
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
-                Isento
-              </label>
-            </div>
-            <div className="flex min-w-0 items-start gap-2 sm:col-span-7">
-              <CampoFormulario
-                rotulo="Tipo de empresa (Porte)"
-                opcional
-                erro={erros.porte}
-                className="min-w-0 flex-1"
-              >
+              </CampoFormulario>
+
+              <CampoFormulario rotulo="CNPJ" className="sm:col-span-2">
+                <input
+                  data-testid="empresa-dados.campo-cnpj"
+                  value={dados.cnpj ? formatarDocumento(dados.cnpj) : '—'}
+                  disabled
+                  readOnly
+                  className={cx(CLASSE_CAMPO_ENXUTO, 'px-2.5 text-[14px] tabular-nums')}
+                />
+              </CampoFormulario>
+
+              <div className="flex min-w-0 items-start gap-3 sm:col-span-6">
+                <CampoFormulario
+                  rotulo="Inscrição estadual"
+                  erro={erros.inscricao_estadual}
+                  className="min-w-0 flex-1"
+                >
+                  <input
+                    data-testid="empresa-dados.campo-inscricao_estadual"
+                    value={isentoIe ? '—' : form.inscricao_estadual}
+                    maxLength={MAXIMO.inscricao_estadual}
+                    disabled={bloqueado || isentoIe}
+                    aria-invalid={!!erros.inscricao_estadual || undefined}
+                    onChange={(e) => {
+                      ieAnteriorRef.current = e.target.value;
+                      mudar('inscricao_estadual', e.target.value);
+                    }}
+                    className={CLASSE_CAMPO_ENXUTO}
+                  />
+                </CampoFormulario>
+                <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    data-testid="empresa-dados.campo-inscricao_estadual_isento"
+                    checked={isentoIe}
+                    disabled={bloqueado}
+                    onChange={(e) => alternarIsentoIe(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer rounded border-field accent-accent disabled:cursor-not-allowed"
+                  />
+                  Isento
+                </label>
+              </div>
+
+              <CampoFormulario rotulo="Porte" erro={erros.porte} className="sm:col-span-6">
                 <select
                   data-testid="empresa-dados.campo-porte"
                   value={form.porte}
                   disabled={bloqueado}
                   aria-invalid={!!erros.porte || undefined}
-                  onChange={(e) => {
-                    setPorteVeioDaReceita(false);
-                    mudar('porte', e.target.value);
-                  }}
-                  className={CLASSE_CAMPO}
+                  onChange={(e) => mudar('porte', e.target.value)}
+                  className={CLASSE_CAMPO_ENXUTO}
                 >
                   {OPCOES_PORTE_EMPRESA.map((op) => (
                     <option key={op.valor} value={op.valor}>
@@ -370,21 +358,19 @@ function FormularioEmpresaDados({
                   ))}
                 </select>
               </CampoFormulario>
-              {porteVeioDaReceita && (
-                <div className="mt-[23px] flex h-[42px] shrink-0 items-center" data-testid="empresa-dados.selo-porte-receita">
-                  <Badge tone="success">Veio da Receita</Badge>
-                </div>
-              )}
             </div>
           </div>
-        </Panel>
+        </section>
 
-        {/* Cartão Endereço (grade 12 colunas com CEP + botão Buscar CEP) */}
-        <Panel title="Endereço" label="Endereço">
-          <div className="flex flex-col gap-4">
+        {/* ENDEREÇO — grade 12 colunas em 2 linhas cheias */}
+        <section aria-labelledby={`${idForm}-endereco`} className="flex min-w-0 flex-col gap-2">
+          <h2 id={`${idForm}-endereco`} className={CLASSE_TITULO_SECAO}>
+            Endereço
+          </h2>
+          <div className={CLASSE_CARTAO_SECAO}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-              <div className="flex items-end gap-2 sm:col-span-4">
-                <CampoFormulario rotulo="CEP" opcional erro={erros.cep} className="min-w-0 flex-1">
+              <div className="flex items-end gap-2 sm:col-span-3">
+                <CampoFormulario rotulo="CEP" erro={erros.cep} className="min-w-0 flex-1">
                   <input
                     data-testid="empresa-dados.campo-cep"
                     value={form.cep}
@@ -398,21 +384,22 @@ function FormularioEmpresaDados({
                       e.preventDefault();
                       void buscarCep();
                     }}
-                    className={CLASSE_CAMPO}
+                    className={cx(CLASSE_CAMPO_ENXUTO, 'tabular-nums')}
                   />
                 </CampoFormulario>
                 <Button
                   type="button"
                   data-testid="empresa-dados.buscar-cep"
                   data-salvar="false"
-                  className="shrink-0 whitespace-nowrap"
+                  className="shrink-0 rounded-md px-2.5 text-[13px] whitespace-nowrap"
                   disabled={bloqueado || buscandoCep}
                   onClick={() => void buscarCep()}
                 >
                   {buscandoCep ? 'Buscando…' : 'Buscar CEP'}
                 </Button>
               </div>
-              <CampoFormulario rotulo="Logradouro" opcional erro={erros.logradouro} className="sm:col-span-6">
+
+              <CampoFormulario rotulo="Logradouro" erro={erros.logradouro} className="sm:col-span-7">
                 <input
                   data-testid="empresa-dados.campo-logradouro"
                   value={form.logradouro}
@@ -420,10 +407,11 @@ function FormularioEmpresaDados({
                   disabled={bloqueado}
                   aria-invalid={!!erros.logradouro || undefined}
                   onChange={(e) => mudar('logradouro', e.target.value)}
-                  className={CLASSE_CAMPO}
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
               </CampoFormulario>
-              <CampoFormulario rotulo="Número" opcional erro={erros.numero} className="sm:col-span-2">
+
+              <CampoFormulario rotulo="Número" erro={erros.numero} className="sm:col-span-2">
                 <input
                   data-testid="empresa-dados.campo-numero"
                   value={form.numero}
@@ -431,10 +419,11 @@ function FormularioEmpresaDados({
                   disabled={bloqueado}
                   aria-invalid={!!erros.numero || undefined}
                   onChange={(e) => mudar('numero', e.target.value)}
-                  className={CLASSE_CAMPO}
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
               </CampoFormulario>
-              <CampoFormulario rotulo="Complemento" opcional erro={erros.complemento} className="sm:col-span-3">
+
+              <CampoFormulario rotulo="Complemento" erro={erros.complemento} className="sm:col-span-3">
                 <input
                   data-testid="empresa-dados.campo-complemento"
                   value={form.complemento}
@@ -442,10 +431,11 @@ function FormularioEmpresaDados({
                   disabled={bloqueado}
                   aria-invalid={!!erros.complemento || undefined}
                   onChange={(e) => mudar('complemento', e.target.value)}
-                  className={CLASSE_CAMPO}
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
               </CampoFormulario>
-              <CampoFormulario rotulo="Bairro" opcional erro={erros.bairro} className="sm:col-span-4">
+
+              <CampoFormulario rotulo="Bairro" erro={erros.bairro} className="sm:col-span-3">
                 <input
                   data-testid="empresa-dados.campo-bairro"
                   value={form.bairro}
@@ -453,10 +443,11 @@ function FormularioEmpresaDados({
                   disabled={bloqueado}
                   aria-invalid={!!erros.bairro || undefined}
                   onChange={(e) => mudar('bairro', e.target.value)}
-                  className={CLASSE_CAMPO}
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
               </CampoFormulario>
-              <CampoFormulario rotulo="Município" opcional erro={erros.municipio} className="sm:col-span-3">
+
+              <CampoFormulario rotulo="Município" erro={erros.municipio} className="sm:col-span-4">
                 <input
                   data-testid="empresa-dados.campo-municipio"
                   value={form.municipio}
@@ -464,17 +455,18 @@ function FormularioEmpresaDados({
                   disabled={bloqueado}
                   aria-invalid={!!erros.municipio || undefined}
                   onChange={(e) => mudar('municipio', e.target.value)}
-                  className={CLASSE_CAMPO}
+                  className={CLASSE_CAMPO_ENXUTO}
                 />
               </CampoFormulario>
-              <CampoFormulario rotulo="UF" opcional erro={erros.uf} className="sm:col-span-2">
+
+              <CampoFormulario rotulo="UF" erro={erros.uf} className="sm:col-span-2">
                 <select
                   data-testid="empresa-dados.campo-uf"
                   value={form.uf}
                   disabled={bloqueado}
                   aria-invalid={!!erros.uf || undefined}
                   onChange={(e) => mudar('uf', e.target.value)}
-                  className={CLASSE_CAMPO}
+                  className={CLASSE_CAMPO_ENXUTO}
                 >
                   <option value="" />
                   {UFS_BRASIL.map((uf) => (
@@ -485,22 +477,21 @@ function FormularioEmpresaDados({
                 </select>
               </CampoFormulario>
             </div>
-            {avisoCep && (
-              <div data-testid="empresa-dados.aviso-cep" aria-live="polite">
-                <Notice tone={avisoCep.tom} onClose={() => setAvisoCep(null)}>
-                  {avisoCep.texto}
-                </Notice>
-              </div>
-            )}
           </div>
-        </Panel>
+        </section>
 
-        {/* Cartão Contato lado a lado com Logo (quando existir; senão Contato preenche 12 colunas) */}
+        {/* CONTATO lado a lado com LOGO DA EMPRESA (quando existir; senão CONTATO ocupa 12 colunas) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className={cx('min-w-0', temLogo ? 'lg:col-span-8' : 'lg:col-span-12')}>
-            <Panel title="Contato" label="Contato" className="h-full">
+          <section
+            aria-labelledby={`${idForm}-contato`}
+            className={cx('flex min-w-0 flex-col gap-2', temLogo ? 'lg:col-span-8' : 'lg:col-span-12')}
+          >
+            <h2 id={`${idForm}-contato`} className={CLASSE_TITULO_SECAO}>
+              Contato
+            </h2>
+            <div className={cx(CLASSE_CARTAO_SECAO, 'flex-1')}>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-                <CampoFormulario rotulo="Telefone" opcional erro={erros.telefone} className="sm:col-span-5">
+                <CampoFormulario rotulo="Telefone" erro={erros.telefone} className="sm:col-span-5">
                   <input
                     data-testid="empresa-dados.campo-telefone"
                     type="tel"
@@ -510,10 +501,10 @@ function FormularioEmpresaDados({
                     disabled={bloqueado}
                     aria-invalid={!!erros.telefone || undefined}
                     onChange={(e) => mudar('telefone', e.target.value)}
-                    className={CLASSE_CAMPO}
+                    className={cx(CLASSE_CAMPO_ENXUTO, 'tabular-nums')}
                   />
                 </CampoFormulario>
-                <CampoFormulario rotulo="E-mail" opcional erro={erros.email} className="sm:col-span-7">
+                <CampoFormulario rotulo="E-mail" erro={erros.email} className="sm:col-span-7">
                   <input
                     data-testid="empresa-dados.campo-email"
                     type="email"
@@ -523,29 +514,30 @@ function FormularioEmpresaDados({
                     disabled={bloqueado}
                     aria-invalid={!!erros.email || undefined}
                     onChange={(e) => mudar('email', e.target.value)}
-                    className={CLASSE_CAMPO}
+                    className={CLASSE_CAMPO_ENXUTO}
                   />
                 </CampoFormulario>
               </div>
-            </Panel>
-          </div>
+            </div>
+          </section>
 
           {temLogo && (
-            <div className="min-w-0 lg:col-span-4">
-              {logoErro ? (
-                <Panel title="Logo" label="Logo" className="h-full">
+            <section aria-labelledby={`${idForm}-logo`} className="flex min-w-0 flex-col gap-2 lg:col-span-4">
+              <h2 id={`${idForm}-logo`} className={CLASSE_TITULO_SECAO}>
+                Logo da empresa
+              </h2>
+              <div className={cx(CLASSE_CARTAO_SECAO, 'flex flex-1 items-center')}>
+                {logoErro ? (
                   <ErrorBlock message={logoErro} onRetry={aoTentarLogo} />
-                </Panel>
-              ) : logoUrl ? (
-                <Panel title="Logo" label="Logo" className="h-full">
+                ) : logoUrl ? (
                   <img
                     src={logoUrl}
                     alt={rotuloDaLogo(dados.razao_social)}
                     className="max-h-20 max-w-full object-contain"
                   />
-                </Panel>
-              ) : null}
-            </div>
+                ) : null}
+              </div>
+            </section>
           )}
         </div>
       </form>
