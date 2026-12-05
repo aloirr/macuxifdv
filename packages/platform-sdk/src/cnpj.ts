@@ -8,7 +8,7 @@
 import { cnpjValido, somenteDigitos } from '@macuxi/comum/documento';
 import { UFS_BRASIL } from '@macuxi/comum/endereco';
 import { z } from 'zod';
-import { PorteEmpresaSchema } from './porte';
+import { PorteEmpresaSchema, RegimeTributarioSchema } from './porte';
 
 export const ROTA_PORTAL_CNPJ = '/v1/plataforma/cnpj';
 
@@ -91,6 +91,20 @@ export const ConsultaCnpjRespostaSchema = z
       .optional(),
     /** Porte da empresa vindo da Receita (MEI, ME, EPP, DEMAIS); ausente ou nulo quando a fonte não informa. */
     porte: PorteEmpresaSchema.nullable().optional(),
+    /** Regime tributário inferido pela Receita (mei, simples, normal). */
+    regime_tributario: RegimeTributarioSchema.nullable().optional(),
+    /** Código IBGE do município (7 dígitos). */
+    municipio_ibge: z.string().regex(/^\d{7}$/).nullable().optional(),
+    /** Atividades secundárias (CNAE 7 dígitos + descrição). */
+    cnae_secundarios: z
+      .array(z.object({ codigo: z.string().regex(/^\d{7}$/), descricao: Texto }).strict())
+      .optional(),
+    /** Data da situação cadastral (AAAA-MM-DD). */
+    situacao_cadastral_data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    /** Data de abertura (AAAA-MM-DD). */
+    data_abertura: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    /** Natureza jurídica (ex.: Empresário (Individual)). */
+    natureza_juridica: TextoOuNulo.optional(),
   })
   .strict();
 export type ConsultaCnpjResposta = z.output<typeof ConsultaCnpjRespostaSchema>;

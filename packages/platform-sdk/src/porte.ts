@@ -79,3 +79,53 @@ export function rotuloPorteEmpresa(valor: string | null | undefined): string {
   if (!normalizado) return '';
   return OPCOES_PORTE_EMPRESA.find((o) => o.valor === normalizado)?.rotulo ?? '';
 }
+
+/** Regime tributário (paridade exata com o Macuxi ERP: mei | simples | normal). */
+export const REGIMES_TRIBUTARIOS = ['mei', 'simples', 'normal'] as const;
+export type RegimeTributario = (typeof REGIMES_TRIBUTARIOS)[number];
+
+export interface OpcaoRegimeTributario {
+  readonly valor: '' | RegimeTributario;
+  readonly rotulo: string;
+}
+
+export const OPCOES_REGIME_TRIBUTARIO: readonly OpcaoRegimeTributario[] = Object.freeze([
+  { valor: '', rotulo: 'Selecione...' },
+  { valor: 'mei', rotulo: 'Simples Nacional (SIMEI)' },
+  { valor: 'simples', rotulo: 'Simples Nacional' },
+  { valor: 'normal', rotulo: 'Regime Normal' },
+]);
+
+export const RegimeTributarioSchema = z.enum(REGIMES_TRIBUTARIOS);
+
+export const RegimeTributarioOpcional = z
+  .string()
+  .max(40)
+  .nullable()
+  .transform((s, ctx) => {
+    const t = (s ?? '').trim().toLowerCase();
+    if (!t) return null;
+    if ((REGIMES_TRIBUTARIOS as readonly string[]).includes(t)) return t as RegimeTributario;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Regime tributário inválido.' });
+    return z.NEVER;
+  });
+
+export function rotuloRegimeTributario(valor: string | null | undefined): string {
+  const normalizado = (valor ?? '').trim().toLowerCase();
+  if (!normalizado) return '';
+  return OPCOES_REGIME_TRIBUTARIO.find((o) => o.valor === normalizado)?.rotulo ?? '';
+}
+
+/** Formata CNAE de 7 dígitos no padrão oficial `0000-0/00`; fora disso, devolve como veio. */
+export function formatarCnae(valor: string | null | undefined): string {
+  const d = (valor ?? '').replace(/\D/g, '');
+  if (d.length !== 7) return (valor ?? '').trim();
+  return `${d.slice(0, 4)}-${d[4]}/${d.slice(5)}`;
+}
+
+/** Formata data civil ISO (`AAAA-MM-DD`) em `DD/MM/AAAA`; fora do formato, devolve como veio. */
+export function formatarDataCivil(valor: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((valor ?? '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (valor ?? '').trim();
+}
+

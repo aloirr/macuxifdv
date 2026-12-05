@@ -2,12 +2,12 @@
 import {
   CODIGOS_CADASTRO_EMPRESA,
   DadosCadastraisEmpresaSchema,
-  GravarDadosCadastraisEmpresaSchema,
+  GravarFichaCadastralEmpresaSchema,
   ROTA_PORTAL_CADASTRO_EMPRESA,
   type AcessoBanco,
   type AcessoPortalAutenticado,
   type DadosCadastraisEmpresa,
-  type GravarDadosCadastraisEmpresa,
+  type GravarFichaCadastralEmpresa,
 } from '@macuxi/platform-sdk';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -17,7 +17,7 @@ import { conferirRetorno, exigirPortal, traduzirErroSa, type AutenticarPortal } 
 /** Acesso às funções do banco (testes injetam a sua). As `sa_*` devolvem o jsonb cru; a rota confere pelo contrato. */
 export interface FonteCadastroEmpresa {
   ler(sid: string, tenantId: string, banco: AcessoBanco): Promise<unknown>;
-  gravar(sid: string, tenantId: string, dados: GravarDadosCadastraisEmpresa, banco: AcessoBanco): Promise<unknown>;
+  gravar(sid: string, tenantId: string, dados: GravarFichaCadastralEmpresa, banco: AcessoBanco): Promise<unknown>;
 }
 
 const primeira = async (banco: AcessoBanco, sql: string, params: unknown[]): Promise<unknown> =>
@@ -82,7 +82,7 @@ export function registrarRotasCadastroEmpresa(app: FastifyInstance, dep: DepsCad
 
   app.put(ROTA_PORTAL_CADASTRO_EMPRESA, async (req, reply) => {
     const { quem, tenantId } = await exigirAcesso(req);
-    const r = GravarDadosCadastraisEmpresaSchema.safeParse(req.body);
+    const r = GravarFichaCadastralEmpresaSchema.safeParse(req.body);
     if (!r.success) throw invalido({ problemas: r.error.issues.slice(0, 20).map((i) => ({ caminho: ['corpo', ...i.path].join('.'), mensagem: i.message })) });
     const d = await chamar(() => fonte.gravar(quem.sessao_id, tenantId, r.data, dep.acessoPortal), 'sa_gravar_dados_da_empresa', tenantId);
     req.log.info({ tenant_id: tenantId }, 'cadastro da empresa gravado');
