@@ -571,10 +571,8 @@ export const DadosCadastraisEmpresaSchema = z.object({
 export type DadosCadastraisEmpresa = z.output<typeof DadosCadastraisEmpresaSchema>;
 
 /**
- * Corpo do PUT: as 11 chaves obrigatórias + campos opcionais da 0125/0126 (`porte`, `regime_tributario`, `municipio_ibge`,
- * `cnae_*`, `situacao_cadastral*`, `data_abertura`, `natureza_juridica`, `receita_consultada_em`), que a
- * `sa_gravar_dados_da_empresa` recebe. Normaliza (apara, vazio = `null`, só dígitos em CEP, telefone, IBGE, CNAE e inscrição)
- * e confere o formato. A razão social é obrigatória.
+ * Corpo base do PUT: as 11 chaves obrigatórias + `porte` opcional (0125). Normaliza (apara, vazio = `null`, só dígitos
+ * em CEP, telefone e inscrição) e confere o formato. A razão social é obrigatória.
  */
 export const GravarDadosCadastraisEmpresaSchema = z
   .object({
@@ -584,22 +582,30 @@ export const GravarDadosCadastraisEmpresaSchema = z
     complemento: TextoOpcional(LIMITES_CADASTRO_EMPRESA.complemento),
     bairro: TextoOpcional(LIMITES_CADASTRO_EMPRESA.bairro),
     municipio: TextoOpcional(LIMITES_CADASTRO_EMPRESA.municipio),
-    municipio_ibge: DigitosOpcionais((d) => d.length === 7, 'Código IBGE inválido: use os 7 números.').optional(),
     uf: UfOpcional,
     cep: DigitosOpcionais(cepValido, 'CEP inválido: use os 8 números.'),
     telefone: DigitosOpcionais((d) => d.length === 10 || d.length === 11, 'Telefone inválido: use o DDD e o número.'),
     email: EmailOpcional,
     inscricao_estadual: InscricaoEstadualOpcional,
     porte: PorteEmpresaOpcional.optional(),
-    regime_tributario: RegimeTributarioOpcional.optional(),
-    cnae_principal: DigitosOpcionais((d) => d.length === 7, 'CNAE principal inválido: use os 7 números.').optional(),
-    cnae_principal_descricao: TextoOpcional(300).optional(),
-    cnae_secundarios: TextoOpcional(2000).optional(),
-    situacao_cadastral: TextoOpcional(60).optional(),
-    situacao_cadastral_data: DataCivilOpcional.optional(),
-    data_abertura: DataCivilOpcional.optional(),
-    natureza_juridica: TextoOpcional(200).optional(),
-    receita_consultada_em: InstanteOpcional.optional(),
   })
   .strict();
 export type GravarDadosCadastraisEmpresa = z.output<typeof GravarDadosCadastraisEmpresaSchema>;
+
+/**
+ * Corpo completo do PUT (migração 0126 — paridade com a ficha cadastral do Macuxi ERP): estende
+ * `GravarDadosCadastraisEmpresaSchema` com os 10 campos opcionais de regime tributário, IBGE, CNAE e dados da Receita.
+ */
+export const GravarFichaCadastralEmpresaSchema = GravarDadosCadastraisEmpresaSchema.extend({
+  municipio_ibge: DigitosOpcionais((d) => d.length === 7, 'Código IBGE inválido: use os 7 números.').optional(),
+  regime_tributario: RegimeTributarioOpcional.optional(),
+  cnae_principal: DigitosOpcionais((d) => d.length === 7, 'CNAE principal inválido: use os 7 números.').optional(),
+  cnae_principal_descricao: TextoOpcional(300).optional(),
+  cnae_secundarios: TextoOpcional(2000).optional(),
+  situacao_cadastral: TextoOpcional(60).optional(),
+  situacao_cadastral_data: DataCivilOpcional.optional(),
+  data_abertura: DataCivilOpcional.optional(),
+  natureza_juridica: TextoOpcional(200).optional(),
+  receita_consultada_em: InstanteOpcional.optional(),
+}).strict();
+export type GravarFichaCadastralEmpresa = z.output<typeof GravarFichaCadastralEmpresaSchema>;
