@@ -144,20 +144,23 @@ describe('Perfis de acesso — contagem de usuários por perfil × lista de Usu�
 
 // ------------------------------------------------------------------------------------------------ rota por URL
 
-describe('"Usuários e módulos" — o link antigo segue por URL (vai para Parâmetros, ADR 0060); fora do menu', () => {
+describe('"Usuários e módulos" — substituído por Empresa › Licenças (Onda 1); links antigos redirecionam no shell', () => {
   const web = ler('modules/core/web/index.ts');
-  const bloco = /\{\s*id: 'usuarios-e-modulos',[\s\S]*?componente: \w+,?\s*\}/.exec(web)?.[0] ?? '';
+  const menuBko = ler('apps/web/lib/menu-bko.ts');
+  const blocoPainelAntigo = /\{\s*id: 'usuarios-e-modulos',[\s\S]*?componente: \w+,?\s*\}/.exec(web)?.[0] ?? '';
+  const blocoLicencas = /\{\s*id: 'empresa-licencas',[\s\S]*?componente: \w+,?\s*\}/.exec(web)?.[0] ?? '';
 
-  // ADR 0060 (#457): a página virou o painel "Módulos" de /parametros/acesso; o shell redireciona /usuarios-e-modulos pelos `caminhosAntigos`
-  it('o painel segue registrado (id `usuarios-e-modulos`, seção acesso, caminho antigo `usuarios-e-modulos`, ação modulo.gerir_licencas)', () => {
-    expect(bloco, 'modules/core/web/index.ts: painel usuarios-e-modulos').not.toBe('');
-    expect(bloco).toMatch(/secao: 'acesso'/);
-    expect(bloco).toMatch(/caminhosAntigos: \[[^\]]*'usuarios-e-modulos'[^\]]*\]/);
-    expect(bloco).toMatch(/acao: 'modulo\.gerir_licencas'/);
+  it('o painel duplicado saiu de Parâmetros › Acesso e Empresa › Licenças concentra a gestão com acesso.portal', () => {
+    expect(blocoPainelAntigo).toBe('');
+    expect(blocoLicencas, 'modules/core/web/index.ts: página empresa-licencas').not.toBe('');
+    expect(blocoLicencas).toMatch(/caminho: 'empresa\/licencas'/);
+    expect(blocoLicencas).toMatch(/acao: 'acesso\.portal'/);
+    expect(menuBko).toMatch(/de: '\/usuarios-e-modulos', para: 'empresa\/licencas'/);
+    expect(menuBko).toMatch(/de: '\/parametros\/acesso', ancoras: \['#usuarios-e-modulos'/);
   });
 
-  it('menu × manifesto: o item existe nos dois ou em nenhum; no estado novo, em nenhum', () => {
-    const noMenu = /^\s*navegacao: 'Usuários e módulos'/m.test(bloco);
+  it('menu × manifesto: o item "Usuários e módulos" não aparece em nenhum dos dois', () => {
+    const noMenu = /^\s*navegacao: 'Usuários e módulos'/m.test(web);
     const noManifesto = core.apps.web?.menus?.includes('Usuários e módulos') ?? false;
     expect(noMenu).toBe(noManifesto);
     if (ESTADO_NOVO) expect([noMenu, noManifesto]).toEqual([false, false]);
@@ -165,7 +168,7 @@ describe('"Usuários e módulos" — o link antigo segue por URL (vai para Parâ
     expect(core.apps.web?.menus).toEqual(expect.arrayContaining(['Usuários', 'Perfis de acesso']));
   });
 
-  it('sem página paralela em `usuarios-e-modulos` (uma informação, um lugar: o painel Módulos)', () => {
+  it('sem página paralela em `usuarios-e-modulos` (uma informação, um lugar: Empresa › Licenças)', () => {
     const paginas = /\bpaginas: \[[\s\S]*?\n {2}\],/.exec(web)?.[0] ?? '';
     expect(paginas, 'modules/core/web/index.ts: bloco paginas').not.toBe('');
     expect(paginas).not.toMatch(/caminho: 'usuarios-e-modulos'/);
