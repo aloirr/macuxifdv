@@ -82,13 +82,14 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(page.getByTestId('integracao.api-sem-bases')).toBeVisible();
     await expect(page.getByTestId('integracao.api-gerar')).toBeDisabled();
 
-    // Guia: o PDF (rota pública, sem sessão) ao lado do OpenAPI
+    // Guia do Conector e Guia da API: ambos com botão "Baixar o guia (PDF)"
+    await expect(page.getByTestId('integracao.conector-guia')).toHaveText('Baixar o guia (PDF)');
     await expect(page.getByTestId('integracao.guia')).toHaveText('Baixar o guia (PDF)');
     const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByTestId('integracao.guia').click()]);
     expect(pdf.suggestedFilename()).toBe('macuxi-guia-api-v1.pdf');
     await expect(page.getByTestId('integracao.openapi')).toBeVisible();
 
-    // Conector > Bases > desmarca Formas de pagamento > Gravar
+    // Conector > Bases > desmarca Formas de pagamento > Gravar (sem checkbox manual de pedidos)
     await (await acaoDoConector(page, 'erp', 'bases')).click();
     const dialogo = page.getByRole('dialog', { name: 'Bases do Conector erp' });
     await expect(dialogo).toBeVisible();
@@ -96,18 +97,16 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(marcadas).toHaveCount(16);
     await dialogo.getByTestId('integracao.bases.forma_pagamento').uncheck();
     await expect(marcadas).toHaveCount(15);
-    await expect(dialogo.getByTestId('integracao.bases-recebe-pedidos')).toBeChecked();
-    await expect(dialogo.getByTestId('integracao.bases-recebe-pedidos')).toBeEnabled();
-    await expect(dialogo).toContainText('Envia os pedidos aprovados ao ERP');
+    await expect(dialogo.getByTestId('integracao.bases-recebe-pedidos')).toHaveCount(0);
     await page.screenshot({ path: `${prints()}/05c-dialogo-bases${nome}.png` });
     await dialogo.getByTestId('integracao.bases-gravar').click();
     await expect(dialogo).toBeHidden();
 
-    // lado da API: só "Formas de pagamento", marcada; pedidos desmarcados
+    // lado da API: só "Formas de pagamento", marcada; sem checkbox de pedidos
     const bases = page.locator('[data-testid^="integracao.api-bases."]');
     await expect(bases).toHaveCount(1);
     await expect(page.getByTestId('integracao.api-bases.forma_pagamento')).toBeChecked();
-    await expect(page.getByTestId('integracao.api-recebe-pedidos')).not.toBeChecked();
+    await expect(page.getByTestId('integracao.api-recebe-pedidos')).toHaveCount(0);
     await expect(page.locator('fieldset[data-testid="integracao.api-bases"] > legend')).toHaveText('Bases');
 
     // no diálogo de novo: Formas de pagamento desmarcada; Gravar sem nenhuma base fica desabilitado
@@ -133,7 +132,7 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     ]);
 
     // lado da API: nenhum texto do Conector; nova chave e desativar no texto da credencial
-    const api = page.locator('section[aria-labelledby="integracao-api"]');
+    const api = page.getByTestId('integracao.coluna-api.credenciais');
     for (const velho of ['Conector instalado', 'arquivo de configuração', 'Credencial da API do Conector', 'Conector do ERP']) await expect(api).not.toContainText(velho);
     await expect(page.locator('legend', { hasText: 'Bases' })).toHaveCount(0);
     await page.getByTestId('integracao.api-ja-copiei').click();
@@ -160,21 +159,6 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     const dialogoApi = page.getByRole('dialog', { name: 'Bases da credencial erp-api' });
     await expect(dialogoApi.locator('[data-testid^="integracao.bases."]')).toHaveCount(1);
     await expect(dialogoApi.getByTestId('integracao.bases.forma_pagamento')).toBeChecked();
-    // os pedidos já vão pelo erp: a caixa da credencial fica bloqueada
-    await expect(dialogoApi.getByTestId('integracao.bases-recebe-pedidos')).toBeDisabled();
-    await dialogoApi.getByTestId('integracao.bases-cancelar').click();
-
-    // "Envia os pedidos" editável no diálogo: o erp deixa de enviar (PATCH { entidades, recebe_pedidos }) e a caixa da credencial abre
-    await (await acaoDoConector(page, 'erp', 'bases')).click();
-    await dialogo.getByTestId('integracao.bases-recebe-pedidos').uncheck();
-    await dialogo.getByTestId('integracao.bases-gravar').click();
-    await expect(dialogo).toBeHidden();
-    expect(await estado(page)).toEqual([
-      ['erp', 'conector', false, SEM_FORMA],
-      ['erp-api', 'nuvem', false, ['forma_pagamento']],
-    ]);
-    await (await acaoDoConector(page, 'erp-api', 'bases', API)).click();
-    await expect(dialogoApi.getByTestId('integracao.bases-recebe-pedidos')).toBeEnabled();
     await dialogoApi.getByTestId('integracao.bases-cancelar').click();
 
     // Desativar o erp: a linha fica só com "Reativar"
@@ -188,13 +172,12 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await page.keyboard.press('Escape');
     await page.screenshot({ path: `${prints()}/05b-integracao${nome}.png`, fullPage: true });
 
-    // Reativar (caso da thathyany): as livres marcadas (sem Formas de pagamento, da erp-api); o erp volta enviando os pedidos; a chave nova uma vez
+    // Reativar: as livres marcadas (sem Formas de pagamento, da erp-api); o erp volta enviando os pedidos automaticamente; a chave nova uma vez
     await (await acaoDoConector(page, 'erp', 'reativar')).click();
     const reativar = page.getByRole('dialog', { name: 'Reativar o Conector erp?' });
     await expect(reativar.locator('[data-testid^="integracao.bases."]:checked')).toHaveCount(15);
     await expect(reativar.getByTestId('integracao.bases.forma_pagamento')).toHaveCount(0);
-    await expect(reativar.getByTestId('integracao.bases-recebe-pedidos')).not.toBeChecked();
-    await reativar.getByTestId('integracao.bases-recebe-pedidos').check();
+    await expect(reativar.getByTestId('integracao.bases-recebe-pedidos')).toHaveCount(0);
     await expect(reativar.getByTestId('integracao.bases-gravar')).toHaveText('Reativar');
     await reativar.getByTestId('integracao.bases-gravar').click();
     await expect(reativar).toBeHidden();

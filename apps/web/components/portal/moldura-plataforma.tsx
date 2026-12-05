@@ -174,7 +174,7 @@ function Shell({
   const { ativo, trilha, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho, ehMaster);
 
   return (
-    <div className="flex min-h-screen flex-col bg-ground md:[--menu-lateral-largura:240px]">
+    <div className="flex min-h-screen flex-col bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:106px] md:[--menu-lateral-largura:240px]">
       <AvisoModoFalso />
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
         <CabecalhoBko
@@ -191,7 +191,7 @@ function Shell({
             <nav
               aria-label="Menu do portal"
               data-testid="portal.menu"
-              className="sticky top-16 flex max-h-[calc(100vh-4rem)] flex-col gap-3 overflow-y-auto px-3 pt-3.5 pb-3 text-white"
+              className="sticky top-16 flex max-h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))] flex-col gap-3 overflow-y-auto px-3 pt-3.5 pb-3 text-white"
             >
               {exibeSeletor && <SeletorEmpresa />}
               <MenuLateral ativo={ativo} menu={menu} />

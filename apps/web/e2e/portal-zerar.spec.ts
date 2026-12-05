@@ -91,23 +91,21 @@ for (const [nome, largura] of [['', 1280], ['-celular', 390]] as const) {
     await expect(page).toHaveURL(/\/empresa\/integracao$/, { timeout: 60000 });
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
 
-    // Integração: "Conectores" no topo, antes das seções Conector e API, uma tabela só (RD-3550); nada por entidade nesta aba
+    // Integração (T-0235): "Conectores" na coluna esquerda logo abaixo de "Integração via Conector", sem topo solto
     const integracao = page.getByTestId('integracao.aba');
-    const topo = integracao.getByTestId('integracao.topo');
-    await expect(topo.getByText('Nenhum Conector.')).toBeVisible({ timeout: 60000 });
+    const blocoConectores = integracao.getByTestId('integracao.coluna-conector.conectores');
+    await expect(blocoConectores.getByText('Nenhum Conector.')).toBeVisible({ timeout: 60000 });
     await page.getByTestId('integracao.gerar').click();
     await page.getByTestId('integracao.ja-copiei').click();
-    const erp = topo.getByTestId('integracao.conector.erp');
+    const erp = blocoConectores.getByTestId('integracao.conector.erp');
     await expect(erp).toContainText('Nunca conectou');
-    const yTopo = (await topo.boundingBox())!.y;
-    const yConector = (await page.locator('#integracao-conector').boundingBox())!.y;
-    expect(yTopo).toBeLessThan(yConector);
+    const yTitulo = (await page.locator('#integracao-conector').boundingBox())!.y;
+    const yConectores = (await blocoConectores.boundingBox())!.y;
+    expect(yTitulo).toBeLessThan(yConectores);
     await expect(integracao.locator('table[data-testid="integracao.conectores"]')).toHaveCount(1);
-    // o time da Macuxi vê o Último sinal (prioridade 2: some no quadro estreito); "Monitor" não aparece mais
-    await expect(topo.getByText('Último sinal', { exact: true })).toBeVisible({ visible: largura > 500 });
     for (const fora of ['Monitor', 'Cargas recentes', 'Dados no Hub']) await expect(integracao.getByText(fora, { exact: true })).toHaveCount(0);
     await expect(integracao.getByTestId('dados.entidades')).toHaveCount(0);
-    await topo.screenshot({ animations: 'disabled', path: `${prints()}/05-conectores${nome}.png` });
+    await blocoConectores.screenshot({ animations: 'disabled', path: `${prints()}/05-conectores${nome}.png` });
 
     // Dados por entidade: uma tabela só, abaixo das conexões, na mesma tela
     await expect(page.getByTestId('dados.entidades')).toBeVisible({ timeout: 60000 });

@@ -59,7 +59,7 @@ import { MolduraPlataforma } from './moldura-plataforma';
 export const CHAVE_PERFIS = ['portal', 'perfis'] as const;
 
 /** Classes dedicadas à matriz do modal sem `px-3`/`text-left` conflitantes (evita cascata sobre `px-1.5` e `text-center` em 390 px). */
-const TH_MATRIZ_BASE = 'border-b-2 border-accent bg-neutral-soft py-2.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-ink-2';
+const TH_MATRIZ_BASE = 'bg-accent py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] text-white';
 const TH_MATRIZ_ASSUNTO = cx(TH_MATRIZ_BASE, 'px-2 text-left sm:px-3');
 const TH_MATRIZ_VERBO = cx(TH_MATRIZ_BASE, 'px-1.5 text-center sm:px-3');
 const TD_MATRIZ_ASSUNTO = 'border-b border-line px-2 py-2.5 text-left text-[15px] font-semibold text-ink sm:px-3';

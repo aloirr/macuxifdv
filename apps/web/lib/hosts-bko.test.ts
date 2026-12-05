@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import nextConfig, { hostDaOrigem, hostsDoBko, origemDaApi, PROXY_GUIA_PDF_HUB, PROXY_OPENAPI_HUB } from '../next.config';
-import { GUIA_PDF_HUB, OPENAPI_HUB } from './portal-rotas';
+import nextConfig, { hostDaOrigem, hostsDoBko, origemDaApi, PROXY_GUIA_CONECTOR_PDF_HUB, PROXY_GUIA_PDF_HUB, PROXY_OPENAPI_HUB } from '../next.config';
+import { GUIA_CONECTOR_PDF_HUB, GUIA_PDF_HUB, OPENAPI_HUB } from './portal-rotas';
 
 const FIXOS = ['fdv.macuxifdv.com.br', 'bko.macuxifdv.com.br', 'config.macuxifdv.com.br'];
 
@@ -52,6 +52,13 @@ describe('hosts do BKO atrás do túnel (T-0038, T-0086, ADR 0071)', () => {
     expect(GUIA_PDF_HUB.viaProxy).toBe(PROXY_GUIA_PDF_HUB);
     expect(rewrites[guia]?.destination).toMatch(/:\d+\/integracao\/v1\/guia\.pdf$/);
     expect(rewrites[guia]?.destination.endsWith(GUIA_PDF_HUB.rotaNaApi)).toBe(true);
+    // T-0235: o guia do Conector em PDF, também antes da regra geral
+    const guiaConector = rewrites.findIndex((r) => r.source === PROXY_GUIA_CONECTOR_PDF_HUB);
+    expect(guiaConector).toBeGreaterThanOrEqual(0);
+    expect(guiaConector).toBeLessThan(rewrites.findIndex((r) => r.source === '/api-proxy/:path*'));
+    expect(GUIA_CONECTOR_PDF_HUB.viaProxy).toBe(PROXY_GUIA_CONECTOR_PDF_HUB);
+    expect(rewrites[guiaConector]?.destination).toMatch(/:\d+\/integracao\/v1\/guia-conector\.pdf$/);
+    expect(rewrites[guiaConector]?.destination.endsWith(GUIA_CONECTOR_PDF_HUB.rotaNaApi)).toBe(true);
   });
   it('origem da API sem o /v1 (rotas públicas de módulo)', () => {
     expect(origemDaApi('http://api:8100/v1')).toBe('http://api:8100');

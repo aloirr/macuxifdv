@@ -24,6 +24,7 @@ import {
   AbaIntegracao,
   acoesDoConector,
   CartaoGuia,
+  CartaoGuiaConector,
   corpoDaCredencial,
   AVISO_SEM_COPIA,
   copiavelDaChaveNova,
@@ -109,46 +110,56 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('aba Integração em dois lados', () => {
+describe('aba Integração em grade simétrica 2×4 (T-0235)', () => {
   const lista = [conector(1, 'erp'), conector(2, 'implantacao-csv', { tipo: 'arquivo', recebe_pedidos: false, entidades: [] }), conector(3, 'erp-api', { tipo: 'nuvem', recebe_pedidos: false, entidades: [] }), conector(4, 'velho', { ativo: false }), conector(5, 'csv-velho', { tipo: 'arquivo', ativo: false, recebe_pedidos: false, entidades: [] })];
   const html = aba(lista);
   const t = texto(html);
 
-  it('2 colunas ≥ 768 px com a divisória de 1 px; abaixo, Conector primeiro e a divisória antes da API', () => {
-    expect(html).toContain('data-testid="integracao.aba" class="grid md:grid-cols-2"');
-    expect(html).toMatch(/aria-labelledby="integracao-conector" class="[^"]*border-b border-line pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0/);
-    expect(html).toMatch(/aria-labelledby="integracao-api" class="[^"]*pt-6 md:pt-0 md:pl-6/);
+  it('2 colunas × 4 linhas alinhadas em desktop; no mobile empilha Conector → divisória → API, sem topo solto nem passos numerados', () => {
+    expect(html).toContain('data-testid="integracao.aba" class="grid grid-cols-1 md:grid-cols-2"');
+    expect(html).not.toContain('data-testid="integracao.topo"');
+    expect(html).not.toContain('Baixar o Conector');
+    expect(html).not.toContain('Instalar o Conector');
+    expect(html).toContain('md:col-start-1 md:row-start-1');
+    expect(html).toContain('md:col-start-1 md:row-start-2');
+    expect(html).toContain('md:col-start-1 md:row-start-3');
+    expect(html).toContain('md:col-start-1 md:row-start-4');
+    expect(html).toContain('md:col-start-2 md:row-start-1');
+    expect(html).toContain('md:col-start-2 md:row-start-2');
+    expect(html).toContain('md:col-start-2 md:row-start-3');
+    expect(html).toContain('md:col-start-2 md:row-start-4');
     expect(t.indexOf('Integração via Conector')).toBeLessThan(t.indexOf('Integração via API'));
   });
 
-  it('"Conectores" no topo, antes dos dois lados, com o do ERP e o de arquivo; Conector: passos 1 a 3 na ordem e botão principal no passo 2', () => {
-    const ordem = ['Conectores', 'Integração via Conector', '1 Baixar o Conector', '2 Gerar a credencial', '3 Instalar o Conector'].map((x) => t.indexOf(x));
+  it('Conector: Título → Conectores → Gerar a credencial (botão principal no rodapé) → Guia (PDF), sem checkbox de pedidos nem coluna Pedidos', () => {
+    const ordem = ['Integração via Conector', 'Conectores', 'Gerar a credencial', 'Guia', 'Integração via API'].map((x) => t.indexOf(x));
     expect(ordem.every((i) => i >= 0)).toBe(true);
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
-    expect(t).toContain('Instale o Conector no servidor do ERP. Cole o identificador e a chave na configuração. Inicie o serviço.');
     expect(html).toMatch(/class="[^"]*bg-accent text-white[^"]*" data-testid="integracao\.gerar"/);
-    const conectores = html.slice(html.indexOf('data-testid="integracao.conectores"'), html.indexOf('integracao-conector"'));
-    expect(conectores).toContain('>erp<');
-    expect(conectores).toContain('>implantacao-csv<');
-    expect(conectores).not.toContain('erp-api');
-    // RD-3550: um título só ("Conectores"), sem "Monitor" e sem a lista repetida no lado do Conector
+    expect(html).toMatch(/data-testid="integracao\.conector-guia"[^>]*>Baixar o guia \(PDF\)</);
+    expect(html).not.toContain('integracao.recebe-pedidos');
+    expect(html).not.toContain('Envia os pedidos aprovados ao ERP');
+    const blocoConector = html.slice(html.indexOf('integracao-conector"'), html.indexOf('integracao-api"'));
+    expect(blocoConector).toContain('>erp<');
+    expect(blocoConector).toContain('>implantacao-csv<');
+    expect(blocoConector).not.toContain('erp-api');
     expect(html.replace(/<caption[^>]*>[^<]*<\/caption>/g, '').split('>Conectores<')).toHaveLength(2);
     expect(html).not.toContain('Monitor');
-    expect(html.slice(html.indexOf('integracao-conector"'))).not.toContain('integracao.conectores');
   });
 
-  it('API: bases livres marcadas, "Envia os pedidos" desmarcada, botão neutro, Guia com o PDF e o OpenAPI e "Credenciais" com as de tipo nuvem', () => {
-    expect(html).toMatch(/data-testid="integracao\.api-recebe-pedidos"(?![^>]*checked)/);
-    expect(html).toMatch(/data-testid="integracao\.recebe-pedidos"[^>]*checked/);
+  it('API: Título → Credenciais (nuvem, sem coluna Pedidos) → Gerar a credencial (botão neutro, sem checkbox de pedidos) → Guia (PDF + OpenAPI)', () => {
+    expect(html).not.toContain('integracao.api-recebe-pedidos');
     expect(html).not.toMatch(/bg-accent text-white[^"]*" data-testid="integracao\.api-gerar"/);
     expect(html).toContain('data-testid="integracao.openapi"');
     expect(html).toMatch(/data-testid="integracao\.guia"[^>]*>Baixar o guia \(PDF\)</);
-    const credenciais = html.slice(html.indexOf('data-testid="integracao.api-credenciais"'));
+    const blocoApi = html.slice(html.indexOf('integracao-api"'));
+    const credenciais = blocoApi.slice(blocoApi.indexOf('data-testid="integracao.api-credenciais"'));
     expect(credenciais).toContain('>erp-api<');
     expect(credenciais).not.toMatch(/>erp<|velho|implantacao-csv/);
+    expect(credenciais).not.toContain('>Pedidos<');
   });
 
-  it('T-0212: o "⋯" fica com "Bases" (linha ativa) e "Reativar" (desativada), fora do de arquivo; nova chave e desativar só no painel', () => {
+  it('T-0212: o menu "Ações ▾" fica com "Bases" (linha ativa) e "Reativar" (desativada), fora do de arquivo; nova chave e desativar só no painel', () => {
     const ids = (c: ConectorResumo) => acoesDoConector(c, false, () => {}).map((a) => a.testId);
     const [erp, csv, api, velho, csvVelho] = lista as [ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo, ConectorResumo];
     expect(ids(erp)).toEqual(['integracao.bases-erp']);
@@ -160,17 +171,16 @@ describe('aba Integração em dois lados', () => {
     // o identificador abre o painel (botão na primeira coluna)
     expect(html).toMatch(/data-testid="integracao\.conector\.erp"[^>]*>\s*<td[^>]*><button type="button"/);
     expect(html).toContain('data-testid="integracao.conectores.acoes.erp"');
-    // RD-3562: a credencial de API no mesmo "⋯", sem botões repetidos na linha
     expect(html).toContain('data-testid="integracao.api-credenciais.acoes.erp-api"');
     expect(html).not.toContain('data-testid="integracao.bases-erp-api"');
     expect(html).not.toContain('data-testid="integracao.chave"');
   });
 
-  it('Situação pela saúde ("Desativado" na desativada); fora do time da Macuxi, sem Versão, Último sinal e Fila', () => {
-    const topo = texto(html.slice(html.indexOf('data-testid="integracao.conectores"'), html.indexOf('integracao-conector"')));
-    expect(topo).toMatch(/erp Nunca conectou Sim/);
-    expect(topo).toMatch(/velho Desativado Sim/);
-    for (const fora of ['Versão', 'Último sinal', 'Fila', 'Ativo']) expect(topo, fora).not.toContain(fora);
+  it('Situação pela saúde ("Desativado" na desativada); fora do time da Macuxi, sem Último sinal nem coluna Pedidos', () => {
+    const blocoConectores = texto(html.slice(html.indexOf('data-testid="integracao.conectores"'), html.indexOf('data-testid="integracao.coluna-conector.gerar"')));
+    expect(blocoConectores).toMatch(/erp\s+Nunca conectou/);
+    expect(blocoConectores).toMatch(/velho\s+Desativado/);
+    for (const fora of ['Versão', 'Último sinal', 'Fila', 'Pedidos', 'Ativo']) expect(blocoConectores, fora).not.toContain(fora);
   });
 
   it('sem a aba Bases, sem o diálogo de passar as bases (RD-2608) e sem seletor de Tipo: o tipo é fixo por lado', () => {
@@ -183,16 +193,19 @@ describe('aba Integração em dois lados', () => {
     for (const velho of ['Conector instalado', 'arquivo de configuração', 'Credencial da API do Conector', 'Conector do ERP']) expect(api, velho).not.toContain(velho);
   });
 
-  it('Guia: o botão do PDF sempre; 404 mostra TEXTO_INDISPONIVEL', () => {
-    const guia = renderToStaticMarkup(<CartaoGuia />);
-    expect(guia).toMatch(/data-testid="integracao\.guia"[^>]*>Baixar o guia \(PDF\)</);
-    expect(guia).not.toContain(TEXTO_INDISPONIVEL);
+  it('Guias (Conector e API): botão "Baixar o guia (PDF)" nos dois lados; 404 mostra TEXTO_INDISPONIVEL', () => {
+    const guiaApi = renderToStaticMarkup(<CartaoGuia />);
+    expect(guiaApi).toMatch(/data-testid="integracao\.guia"[^>]*>Baixar o guia \(PDF\)</);
+    expect(guiaApi).not.toContain(TEXTO_INDISPONIVEL);
+    const guiaConector = renderToStaticMarkup(<CartaoGuiaConector tenant={TENANT} fuso="America/Manaus" />);
+    expect(guiaConector).toMatch(/data-testid="integracao\.conector-guia"[^>]*>Baixar o guia \(PDF\)</);
+    expect(guiaConector).not.toContain(TEXTO_INDISPONIVEL);
     expect(erroDoGuia(lerErroDaApi(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }))).toEqual({ indisponivel: true });
   });
 });
 
-describe('Conectores para o time da Macuxi', () => {
-  it('Identificador · Situação · Versão · Último sinal · Fila · Pedidos; a fila vem do detalhe do monitor do mesmo Conector', async () => {
+describe('Conectores compacto para o time da Macuxi', () => {
+  it('Identificador (com versão e fila em sublinha compacta) · Situação · Último sinal, sem coluna Pedidos', async () => {
     const erp = conector(1, 'erp', { saude: 'ok', versao_conector: '1.4.0', ultimo_sinal_em: '2026-11-25T11:57:00.000Z' });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } } });
     const det = await responderMonitorFalso('GET', '/integracao/monitor/detalhes', TENANT, true, [erp]).json();
@@ -204,8 +217,9 @@ describe('Conectores para o time da Macuxi', () => {
       </QueryClientProvider>,
     );
     const t = texto(html);
-    expect(t).toMatch(/Identificador Situação Versão Último sinal Fila Pedidos/);
-    expect(t).toMatch(/erp Em dia 1\.4\.0 25\/11\S* às 07:57 2 lotes · 380 linhas Sim/);
+    expect(t).toMatch(/Identificador\s+Situação\s+Último sinal/);
+    expect(t).not.toContain('Pedidos');
+    expect(t).toMatch(/erp\s+v1\.4\.0 · 2 lotes · 380 linhas\s+Em dia\s+25\/11\S* às 07:57/);
   });
 });
 
@@ -371,9 +385,8 @@ describe('Bases', () => {
   });
 });
 
-describe('"Envia os pedidos" no diálogo e "Reativar"', () => {
+describe('Pedidos automáticos no diálogo e "Reativar"', () => {
   const dialogo = (alvo: ConectorResumo, todos: ConectorResumo[], modo?: 'reativar') => renderToStaticMarkup(<DialogoBases alvo={alvo} modo={modo} todos={todos} tenant={TENANT} aoFechar={() => {}} aoGravar={() => {}} />);
-  const PEDIDOS = /data-testid="integracao\.bases-recebe-pedidos"[^>]*>/;
   // caso da thathyany: macuxierp (API) só com Formas de pagamento e sem pedidos; o kit desativado volta com as outras bases e os pedidos
   const erp = conector(1, 'macuxierp', { tipo: 'nuvem', recebe_pedidos: false, entidades: ['forma_pagamento'] });
   const kit = conector(2, 'kit', { ativo: false });
@@ -385,26 +398,22 @@ describe('"Envia os pedidos" no diálogo e "Reativar"', () => {
     expect(outroRecebePedidos([{ ...kit, ativo: true }], 'kit')).toBe(false);
   });
 
-  it('Bases: a caixa dos pedidos como está no Conector; bloqueada e desmarcada quando outro ativo envia', () => {
+  it('Bases: sem checkbox manual de pedidos (o envio de pedidos aprovados é automático)', () => {
     const ativo = { ...kit, ativo: true, entidades: SEM_FORMA };
-    expect(dialogo(ativo, [erp, ativo]).match(PEDIDOS)?.[0]).toMatch(/checked=""/);
-    expect(dialogo(ativo, [erp, ativo]).match(PEDIDOS)?.[0]).not.toContain('disabled');
-    const bloqueada = dialogo(erp, [erp, ativo]).match(PEDIDOS)?.[0];
-    expect(bloqueada).toContain('disabled=""');
-    expect(bloqueada).not.toContain('checked');
-    expect(texto(dialogo(erp, [erp, ativo]))).toContain('Envia os pedidos aprovados ao ERP');
+    const html = dialogo(ativo, [erp, ativo]);
+    expect(html).not.toContain('integracao.bases-recebe-pedidos');
+    expect(texto(html)).not.toContain('Envia os pedidos aprovados ao ERP');
   });
 
-  it('Reativar: título pelo tipo, todas as livres marcadas, legenda visível, pedidos conforme o Conector e o botão "Reativar"', () => {
+  it('Reativar: título pelo tipo, todas as livres marcadas, legenda visível, sem checkbox manual de pedidos e botão "Reativar"', () => {
     const html = dialogo(kit, [erp, kit], 'reativar');
     expect(html).toContain('Reativar o Conector kit?');
     expect(html).not.toContain('integracao.bases.forma_pagamento');
     expect(html.match(/data-testid="integracao\.bases\.[a-z_]+"[^>]*checked=""/g)).toHaveLength(ENTIDADES.length - 1);
     expect(html).toMatch(/<legend class="(?!sr-only)[^"]*">Bases<\/legend>/);
-    expect(html.match(PEDIDOS)?.[0]).toMatch(/checked=""/);
+    expect(html).not.toContain('integracao.bases-recebe-pedidos');
     expect(html).toMatch(/data-testid="integracao\.bases-gravar"[^>]*>Reativar</);
     expect(dialogo({ ...erp, ativo: false }, [kit], 'reativar')).toContain('Reativar a credencial macuxierp?');
-    expect(dialogo(kit, [{ ...erp, recebe_pedidos: true }, kit], 'reativar').match(PEDIDOS)?.[0]).toContain('disabled=""');
   });
 
   it('Reativar sem base livre: o aviso no lugar da lista e o botão desabilitado', () => {
@@ -444,10 +453,10 @@ describe('"Envia os pedidos" no diálogo e "Reativar"', () => {
 });
 
 describe('caso real: o ERP passa "Formas de pagamento" do Conector à API', () => {
-  it('Conector > Bases > desmarca Formas de pagamento > Gravar; API > Gerar a credencial só com ela e sem pedidos', async () => {
+  it('Conector > Bases > desmarca Formas de pagamento > Gravar; API > Gerar a credencial só com ela e pedidos automáticos', async () => {
     const f = await portalFalso();
-    // começo: o Conector com todas as bases e os pedidos (o passo 2 do lado do Conector)
-    const erp = await criarCredencial(TENANT, { conector_id: 'erp', nome: 'Conector do ERP', tipo: 'conector', recebe_pedidos: true, entidades: entidadesLivres([]) }, f.chamar);
+    // começo: o Conector com todas as bases e os pedidos (automático por estar livre)
+    const erp = await criarCredencial(TENANT, { conector_id: 'erp', nome: 'Conector do ERP', tipo: 'conector', recebe_pedidos: !outroRecebePedidos([], ''), entidades: entidadesLivres([]) }, f.chamar);
     expect(erp.conector.entidades).toHaveLength(ENTIDADES.length);
     let lista = await f.listar();
     expect(aba(lista)).toContain('data-testid="integracao.api-sem-bases"');
@@ -457,12 +466,12 @@ describe('caso real: o ERP passa "Formas de pagamento" do Conector à API', () =
     lista = await f.listar();
     expect(entidadesLivres(lista)).toEqual<Entidade[]>(['forma_pagamento']);
 
-    // lado da API: só "Formas de pagamento", marcada; pedidos desmarcados
+    // lado da API: só "Formas de pagamento", marcada; sem checkbox de pedidos
     const html = aba(lista);
     expect(html.match(/data-testid="integracao\.api-bases\.[a-z_]+"/g)).toEqual(['data-testid="integracao.api-bases.forma_pagamento"']);
     expect(html).toMatch(/data-testid="integracao\.api-bases\.forma_pagamento"[^>]*checked/);
-    expect(html).toMatch(/data-testid="integracao\.api-recebe-pedidos"(?![^>]*checked)/);
-    const api = await criarCredencial(TENANT, { conector_id: 'erp-api', nome: 'ERP pela API', tipo: 'nuvem', recebe_pedidos: false, entidades: entidadesLivres(lista) }, f.chamar);
+    expect(html).not.toContain('integracao.api-recebe-pedidos');
+    const api = await criarCredencial(TENANT, { conector_id: 'erp-api', nome: 'ERP pela API', tipo: 'nuvem', recebe_pedidos: !outroRecebePedidos(lista, ''), entidades: entidadesLivres(lista) }, f.chamar);
     expect(api.chave.chave).toMatch(/^mx_falso_/);
 
     // os corpos das duas chamadas
@@ -480,7 +489,7 @@ describe('caso real: o ERP passa "Formas de pagamento" do Conector à API', () =
     const fim = aba(lista);
     expect(fim.slice(fim.indexOf('data-testid="integracao.conectores"'), fim.indexOf('integracao-api"'))).toContain('>erp<');
     expect(fim.slice(fim.indexOf('data-testid="integracao.api-credenciais"'))).toContain('>erp-api<');
-    expect(texto(fim)).toMatch(/erp-api Ativo Não/);
+    expect(texto(fim)).toMatch(/erp-api\s+Ativo/);
     expect(fim).toContain('data-testid="integracao.api-sem-bases"');
   });
 });

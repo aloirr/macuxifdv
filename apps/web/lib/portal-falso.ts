@@ -102,7 +102,7 @@ import { COMUNICADO_FALSO_M, responderComunicadosFalsos, zerarComunicadosFalsos 
 import { MONITOR_FALSO_M, responderMonitorFalso } from './portal-falso-monitor';
 import { responderZerarFalso, ZERAR_FALSO_M } from './portal-falso-zerar';
 import { fichaExemplo, PLANOS_EXEMPLO } from './portal-planos.fixture';
-import { GUIA_PDF_HUB, OPENAPI_HUB, ROTAS_PORTAL } from './portal-rotas';
+import { GUIA_CONECTOR_PDF_HUB, GUIA_PDF_HUB, OPENAPI_HUB, ROTAS_PORTAL } from './portal-rotas';
 
 const CHAVE = 'macuxi.portal.falso';
 
@@ -1078,6 +1078,9 @@ function pdfDeExemplo(texto: string): string {
 export function documentoPublicoFalso(viaProxy: string): Response {
   if (viaProxy === GUIA_PDF_HUB.viaProxy) {
     return new Response(pdfDeExemplo('Macuxi - Guia da API do Hub (modo falso)'), { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="macuxi-guia-api-v1.pdf"' } });
+  }
+  if (viaProxy === GUIA_CONECTOR_PDF_HUB.viaProxy) {
+    return new Response(pdfDeExemplo('Macuxi - Guia do Conector (modo falso)'), { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="macuxi-guia-conector-v1.pdf"' } });
   }
   if (viaProxy === OPENAPI_HUB.viaProxy) {
     const doc = { openapi: '3.1.0', info: { title: 'Macuxi Hub de Integração (modo falso)', version: '1' }, paths: {} };
