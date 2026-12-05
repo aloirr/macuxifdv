@@ -255,26 +255,29 @@ export function mascararChaveFdv(prefixo: string | null | undefined): string {
   return mascararPrefixoSegredo(prefixo ?? '') || 'Sem chave ativa';
 }
 
-type SituacaoChaveFdv = 'ativa' | 'em_rotacao' | 'sem_chave' | 'inativa';
+type SituacaoChaveFdv = 'ativa' | 'em_rotacao' | 'sem_chave' | 'inativa' | 'erro';
 
 interface InfoSituacaoChaveFdv {
   readonly codigo: SituacaoChaveFdv;
   readonly rotulo: string;
-  /** Selo somente na exceção (manual §4.3 / simulação r2: chave ativa normal não leva selo). */
+  /** Selo somente na exceção (manual §4.3 / Simulação Enxuta v4: linha ativa aparece limpa em texto "Ativa"). */
   readonly mostrarSelo: boolean;
-  readonly classeSelo: 'selo-inativo' | 'selo-aviso' | null;
+  readonly classeSelo: 'selo-perigo' | 'selo-aviso' | null;
 }
 
-/** Calcula a situação real da chave no Modo 1 (selo só na exceção: Inativa / Em rotação / Sem chave). */
+/** Calcula a situação real da integração (selo vermelho para Inativa / Sem chave / Com erro; aviso para Em rotação; texto limpo "Ativa"). */
 export function situacaoChaveFdv(
-  conector: Pick<ConectorResumo, 'ativo' | 'chave'>,
+  conector: Pick<ConectorResumo, 'ativo' | 'chave'> & { saude?: ConectorResumo['saude'] },
   agoraMs: number = Date.now(),
 ): InfoSituacaoChaveFdv {
   if (!conector.ativo) {
-    return { codigo: 'inativa', rotulo: 'Inativa', mostrarSelo: true, classeSelo: 'selo-inativo' };
+    return { codigo: 'inativa', rotulo: 'Inativa', mostrarSelo: true, classeSelo: 'selo-perigo' };
   }
   if (!conector.chave) {
-    return { codigo: 'sem_chave', rotulo: 'Sem chave', mostrarSelo: true, classeSelo: 'selo-aviso' };
+    return { codigo: 'sem_chave', rotulo: 'Sem chave', mostrarSelo: true, classeSelo: 'selo-perigo' };
+  }
+  if (conector.saude === 'parado_por_versao') {
+    return { codigo: 'erro', rotulo: 'Com erro', mostrarSelo: true, classeSelo: 'selo-perigo' };
   }
   if (conector.chave.anterior_valida_ate) {
     const expira = Date.parse(conector.chave.anterior_valida_ate);
@@ -283,6 +286,19 @@ export function situacaoChaveFdv(
     }
   }
   return { codigo: 'ativa', rotulo: 'Ativa', mostrarSelo: false, classeSelo: null };
+}
+
+/** Rótulo enxuto da coluna Tipo na tabela Modelo 1 (paridade com o Macuxi ERP). */
+export function tipoIntegracaoFdv(
+  conector: Pick<ConectorResumo, 'tipo' | 'entidades' | 'recebe_pedidos' | 'chave'>,
+): string {
+  if (conector.tipo === 'conector') return 'Conector local';
+  const escopos = escoposEfetivosDaCredencial(conector);
+  const temWebhook = escopos.some((e) => e.endsWith(':webhook'));
+  const temEscrita = escopos.some((e) => e.endsWith(':escrever') || e.endsWith(':lote'));
+  if (temWebhook) return 'REST + Webhook';
+  if (escopos.length > 0 && !temEscrita) return 'Somente leitura';
+  return 'API REST';
 }
 
 /** Resumo enxuto de escopos no cartão e no modal de chave gerada: ex. `"17 recursos · Ler, Escrever, Lote"`. */
@@ -316,7 +332,7 @@ export function resumirEscoposFdv(
 
 export type FiltroSituacaoFdv = 'todos' | 'ativa' | 'inativa';
 
-/** Filtra chaves do Modo 1 por busca (nome do software ou código) e situação. */
+/** Filtra integrações por busca (nome do software ou código) e situação. */
 export function filtrarChavesFdv<T extends Pick<ConectorResumo, 'nome' | 'conector_id' | 'ativo' | 'chave'>>(
   itens: readonly T[],
   busca: string,
@@ -338,6 +354,13 @@ export function contarChavesFdvTexto(visiveis: readonly Pick<ConectorResumo, 'at
   const total = visiveis.length;
   const ativas = visiveis.filter((c) => c.ativo).length;
   return `${total} ${total === 1 ? 'chave' : 'chaves'} · ${ativas} ${ativas === 1 ? 'ativa' : 'ativas'}`;
+}
+
+/** Contador enxuto da barra de filtros em paridade com o ERP: ex. `"3 integrações · 2 ativas"`. */
+export function contarIntegracoesFdvTexto(visiveis: readonly Pick<ConectorResumo, 'ativo'>[]): string {
+  const total = visiveis.length;
+  const ativas = visiveis.filter((c) => c.ativo).length;
+  return `${total} ${total === 1 ? 'integração' : 'integrações'} · ${ativas} ${ativas === 1 ? 'ativa' : 'ativas'}`;
 }
 
 type ValidacaoFormularioFdv<T> =

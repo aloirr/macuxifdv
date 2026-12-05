@@ -201,85 +201,71 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(paginas.find((p) => p.caminho === 'integracao')?.acao).toBe('monitor.ver');
   });
 
-  it('renderiza o Modo 1 (API REST do Macuxi FDV) sem campo Sentido, sem duplicar Nome e com barra única de botões', () => {
+  it('Simulação Enxuta v4: tela limpa e agnóstica (zero Macuxi ERP, zero OpenAPI, zero Guia PDF solto), tabela Modelo 1, selo só na exceção e Ações ▾', () => {
     const html = tela('admin');
-    expect(html).toContain('API REST do Macuxi FDV (FDV gera a chave)');
-    expect(html).toContain('Conectar ao Macuxi ERP (usa chave gerada no ERP)');
+    // 100% sem vínculo visual com Macuxi ERP
+    expect(html).not.toContain('Macuxi ERP');
+    expect(html).not.toContain('integracao.seletor-modo');
+    expect(html).not.toContain('integracao.modo-api');
+    expect(html).not.toContain('integracao.modo-erp');
+    expect(html).not.toContain('integracao.aviso-hub-bloqueado');
+    expect(html).not.toContain('ERP conectado');
+
+    // Tabela Padrão Modelo 1 (7 colunas puras)
+    expect(html).toContain('data-testid="integracao.tabela"');
+    for (const col of ['Sistema', 'Tipo', 'Código', 'Chave', 'Último contato', 'Situação', 'Ações']) {
+      expect(html).toContain(`>${col}<`);
+    }
     expect(html).toContain('ERP Conector Matriz');
+    expect(html).toContain('Conector local');
     expect(html).toContain('erp-conector-matriz');
     expect(html).toContain('mxf_live••••••••');
     expect(html).toContain('BI Comercial');
-    expect(html).toContain('Inativa');
-    expect(html).not.toContain('>Ativa<');
+    expect(html).toContain('Somente leitura');
+    // Selo vermelho só na exceção; linha ativa em texto limpo "Ativa"
+    expect(html).toContain('situacao-ativa-texto">Ativa<');
+    expect(html).toContain('selo-rest selo-perigo">Inativa<');
     expect(html).not.toContain('Sentido');
 
-    for (const tid of [
-      'integracao.seletor-modo',
-      'integracao.modo-api',
-      'integracao.modo-erp',
-      'integracao.painel-modo-api',
-      'integracao.endpoints.erp-conector-matriz',
-      'integracao.editar.erp-conector-matriz',
-      'integracao.trocar-chave.erp-conector-matriz',
-      'integracao.revogar.erp-conector-matriz',
-      'integracao.reativar.bi-comercial',
-      'integracao.nova-chave',
-      'integracao.abrir-baixar-conector',
-      'integracao.openapi',
-      'integracao.guia',
-    ]) {
-      expect(html).toContain(tid);
-    }
+    // Coluna Ações: Endpoints (secundário) + Ações ▾ (MenuAcoes), sem parede de 4 botões soltos
+    expect(html).toContain('integracao.endpoints.erp-conector-matriz');
+    expect(html).toContain('integracao.acoes.erp-conector-matriz');
+    expect(html).toContain('integracao.endpoints.bi-comercial');
+    expect(html).toContain('integracao.acoes.bi-comercial');
+    expect(html).not.toContain('integracao.editar.erp-conector-matriz');
+    expect(html).not.toContain('integracao.trocar-chave.erp-conector-matriz');
+    expect(html).not.toContain('integracao.revogar.erp-conector-matriz');
 
-    // T-0228: barra de ações sticky dentro da área útil (sem fixed abaixo do rodapé azul escuro) e sinaliza ToastProvider (`data-barra-fixa`)
+    // Barra inferior enxuta: apenas + Nova integração e Baixar Conector (zero OpenAPI, zero Guia PDF solto, zero Base REST solta)
     expect(html).toContain('class="rodape-pagina-fdv"');
-    expect(html).not.toContain('class="fixed rodape-pagina-fdv"');
     expect(html).toContain('data-barra-fixa=""');
-    expect(html).toContain('Baixar o guia (PDF)');
-    expect(html).toContain('Documentação (OpenAPI 3.1)');
-    // UX-3: Copiar chave fica no modal Endpoints (alinhado ao ERP Fase 4), deixando o cartão com 4 botões em 1 linha
-    expect(html).not.toContain('integracao.copiar-chave.erp-conector-matriz');
+    expect(html).toContain('integracao.nova-chave');
+    expect(html).toContain('+ Nova integração');
+    expect(html).toContain('integracao.abrir-baixar-conector');
+    expect(html).toContain('Baixar Conector');
+    expect(html).not.toContain('Documentação (OpenAPI 3.1)');
+    expect(html).not.toContain('integracao.openapi');
+    expect(html).not.toContain('Baixar o guia (PDF)');
+    expect(html).not.toContain('Base REST:');
 
-    // T-0236: entidades/monitor ficam DENTRO do modal Endpoints, nunca soltos embaixo na página principal do admin
+    // Entidades/monitor ficam dentro do modal Endpoints, nunca soltos na página principal do admin
     expect(html).not.toContain('empresa-integracao.monitor');
     expect(html).not.toContain('pagina-integracao-monitor-conteudo');
     expect(html).not.toContain('Monitor de sincronização');
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
   });
 
-  it('renderiza a transição em_virada_validacao com checklist de reconciliação, pedido teste e trava HTTP 409', () => {
-    const html = tela('admin', { modo: modoEmVirada, conexaoErp: conexaoErpExemplo });
-    expect(html).toContain('integracao.bloco-virada');
-    expect(html).toContain('EM_VIRADA_VALIDACAO');
-    expect(html).toContain('integracao.virada-check-reconciliacao');
-    expect(html).toContain('integracao.virada-check-pedido-teste');
-    expect(html).toContain('Concluir virada para Macuxi ERP');
-    expect(html).toContain('Cancelar virada');
-  });
-
-  it('renderiza o Modo 2 (consumidor_erp_rest) com proteção 409, URL webhook copiável e barra única de botões', () => {
-    const html = tela('admin', { modo: modoConsumidorErp, conexaoErp: conexaoErpExemplo });
-    expect(html).toContain('integracao.painel-modo-erp');
-    expect(html).toContain('integracao.faixa-trava-409');
-    expect(html).toContain('https://erp.macuxifdv.com.br');
-    expect(html).toContain('macuxi-fdv-norte');
-    expect(html).toContain('mk_live_••••••••');
-    expect(html).toContain('whsec_ab••••••••');
-    expect(html).toContain('Webhook + Cursor delta a cada 15 min');
-    expect(html).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp/norte-ap');
-
-    for (const tid of [
-      'integracao.erp-testar',
-      'integracao.erp-editar',
-      'integracao.erp-rotacionar-segredo',
-      'integracao.erp-desativar',
-      'integracao.erp-copiar-webhook',
-    ]) {
-      expect(html).toContain(tid);
+  it('mantém visão única agnóstica mesmo quando a empresa tem modo legado em_virada_validacao ou consumidor_erp_rest no servidor', () => {
+    for (const modo of [modoEmVirada, modoConsumidorErp]) {
+      const html = tela('admin', { modo, conexaoErp: conexaoErpExemplo });
+      expect(html).toContain('data-testid="integracao.tabela"');
+      expect(html).not.toContain('Macuxi ERP');
+      expect(html).not.toContain('integracao.bloco-virada');
+      expect(html).not.toContain('integracao.painel-modo-erp');
     }
   });
 
-  it('renderiza os modais Nova chave (17 recursos, sem Sentido), Endpoints com Copiar chave e Entidades, Chave gerada (com/sem rotação) e Conexão ERP (com cadência personalizada)', () => {
+  it('renderiza os modais Nova integração (17 recursos, sem Sentido), Endpoints com URL base + Copiar + Baixar Guia da API (PDF) + Entidades, e Chave gerada', () => {
     const htmlNovaChave = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="criar"
@@ -289,7 +275,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
         aoFechar={() => undefined}
       />,
     );
-    expect(htmlNovaChave).toContain('Nova chave de API');
+    expect(htmlNovaChave).toContain('Nova integração');
     expect(htmlNovaChave).toContain('Nome do software *');
     expect(htmlNovaChave).toContain('Código identificador *');
     expect(htmlNovaChave).toContain('Recursos e permissões (17 recursos)');
@@ -301,7 +287,6 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlNovaChave).toContain('BI somente leitura');
     expect(htmlNovaChave).not.toContain('Sentido');
     expect(htmlNovaChave).not.toContain('Envia os pedidos aprovados ao ERP');
-    // No modo criar não renderiza a seção Entidades e cargas
     expect(htmlNovaChave).not.toContain('integracao.modal-chave-entidades');
 
     const htmlEndpoints = renderToStaticMarkup(
@@ -316,8 +301,14 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
       />,
     );
     expect(htmlEndpoints).toContain('Endpoints e permissões');
+    expect(htmlEndpoints).toContain('URL base');
+    expect(htmlEndpoints).toContain('https://api.macuxifdv.com.br/integracao/v1');
+    expect(htmlEndpoints).toContain('integracao.endpoints-copiar-url');
+    expect(htmlEndpoints).toContain('Baixar Guia da API (PDF)');
+    expect(htmlEndpoints).toContain('integracao.guia');
     expect(htmlEndpoints).toContain('integracao.copiar-chave.erp-conector-matriz');
     expect(htmlEndpoints).toContain('Copiar chave');
+    expect(htmlEndpoints).toContain('Fechar');
     expect(htmlEndpoints).toContain('integracao.modal-chave-entidades');
     expect(htmlEndpoints).toContain('Entidades e cargas');
     expect(htmlEndpoints).toContain('data-testid="entidades-teste"');

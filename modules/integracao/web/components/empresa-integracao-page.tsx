@@ -9,7 +9,7 @@ import { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
 import { qk, useSessaoDoBko } from '../lib/queries';
 import { ControlesIntegracaoEmpresa } from './controles-integracao-empresa';
-import { BaixarConectorEmpresa, mensagemDaIntegracao } from './downloads-empresa';
+import { mensagemDaIntegracao } from './downloads-empresa';
 import { MonitorPainel } from './monitor-painel';
 
 async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, id: string, senha: string): Promise<ResultadoDaCopia> {
@@ -27,10 +27,9 @@ async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, 
 }
 
 /**
- * Área Empresa › Integração unificada no BKO (R5, T-0226, T-0227 Fase 4, T-0236):
- * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê a tela de 2 modos
- *   (API REST do Macuxi FDV e Conectar ao Macuxi ERP) com paridade 1:1 com o Macuxi ERP;
- *   o Monitor de sincronização / entidades vai DENTRO do modal Endpoints (`conteudoEntidades`), sem ficar solto embaixo;
+ * Área Empresa › Integração unificada no BKO (R5, T-0226, T-0236, Simulação Enxuta v4):
+ * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê a tela limpa e agnóstica em Tabela Modelo 1;
+ *   o Monitor de sincronização / entidades vai dentro do modal Endpoints (`conteudoEntidades`), sem ficar solto embaixo;
  * - quem tem `monitor.ver` sem `conector.gerenciar` (analista) preserva o acesso somente leitura ao Monitor de sincronização.
  */
 export function EmpresaIntegracaoPage() {
@@ -84,7 +83,6 @@ export function EmpresaIntegracaoPage() {
           podeCopiar
           aoCopiar={(id, senha) => copiar(operacoes, id, senha)}
           mensagemDoErro={mensagemDaIntegracao}
-          baixarConector={<BaixarConectorEmpresa baixar={operacoes.baixarConector} fuso={s.user?.fuso ?? sessao.fuso} />}
           conteudoEntidades={secaoMonitor}
         />
       ) : (

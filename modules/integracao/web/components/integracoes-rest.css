@@ -218,7 +218,118 @@
   font-variant-numeric: var(--mx-fonte-numeros);
 }
 
-/* Grade de cartões das chaves REST (MENOS É MAIS: 2 colunas, última linha ímpar estica 100%) */
+/* Tabela Padrão Modelo 1 — Corporativo Denso (desktop > 768 px) e cartões limpos no mobile (<= 768 px) */
+.lista-integracoes-desktop {
+  display: block;
+}
+
+.lista-integracoes-mobile {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cartao-tabela-fdv {
+  background: var(--mx-cor-branco);
+  border: 1px solid var(--mx-cor-borda-tabela);
+  border-radius: var(--mx-medida-canto-cartao);
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tabela-rolavel-fdv {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+table.tabela-integracoes-fdv {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--mx-cor-branco);
+  font-size: var(--mx-tamanho-pequeno);
+}
+
+.tabela-integracoes-fdv thead th {
+  height: 36px;
+  padding: 0 12px;
+  background: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
+  font-size: var(--mx-tamanho-micro);
+  font-weight: var(--mx-peso-cabecalho-tabela);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabela-integracoes-fdv thead th:last-child,
+.tabela-integracoes-fdv tbody td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tabela-integracoes-fdv tbody td {
+  height: 44px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--mx-cor-linha-suave);
+  color: var(--mx-cor-grafite);
+  vertical-align: middle;
+}
+
+.tabela-integracoes-fdv tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tabela-integracoes-fdv tbody tr:nth-child(even) {
+  background: var(--mx-cor-linha-alternada);
+}
+
+.tabela-integracoes-fdv tbody tr:hover {
+  background: var(--mx-cor-nevoa);
+}
+
+.tabela-integracoes-fdv tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);
+}
+
+.sistema-nome-rest {
+  font-weight: var(--mx-peso-rotulo-campo);
+  color: var(--mx-cor-azul-noite);
+}
+
+.situacao-ativa-texto {
+  color: var(--mx-cor-grafite);
+  white-space: nowrap;
+}
+
+.sem-quebra {
+  white-space: nowrap;
+}
+
+.acoes-linha-rest {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.botao-linha-rest {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--mx-tamanho-micro);
+  line-height: 26px;
+}
+
+.base-rest-linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Grade de cartões das chaves REST (mobile / fallback) */
 .grade-integracoes-rest {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -262,7 +373,7 @@
   white-space: nowrap;
 }
 
-/* Selos oficiais — usados SOMENTE na exceção (Inativa, Em rotação, Sem chave, Em virada) */
+/* Selos oficiais — usados SOMENTE na exceção (Inativa / Revogada / Sem chave / Com erro / Em rotação) */
 .selo-rest {
   display: inline-flex;
   align-items: center;
@@ -273,6 +384,11 @@
   font-weight: var(--mx-peso-rotulo-pequeno);
   line-height: 1.4;
   flex: none;
+}
+
+.selo-perigo {
+  background: var(--mx-cor-erro-fundo);
+  color: var(--mx-cor-erro-texto);
 }
 
 .selo-inativo {
@@ -1100,7 +1216,22 @@ table.tabela-permissoes {
   }
 }
 
+@media (max-width: 768px) {
+  .lista-integracoes-desktop {
+    display: none;
+  }
+  .lista-integracoes-mobile {
+    display: flex;
+  }
+}
+
 @media (max-width: 640px) {
+  .rodape-pagina-fdv {
+    position: static;
+    margin: 0;
+    max-width: 100%;
+    padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  }
   .col-rest-3,
   .col-rest-4,
   .col-rest-5,
