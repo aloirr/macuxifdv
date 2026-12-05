@@ -324,8 +324,23 @@ jobs:
           FCM_PROJETO: ${{ secrets.PROD_FCM_PROJECT_ID }}
         run: |
           grava() { ssh -l "$USUARIO" prod "umask 077; cat > '/opt/macuxi/$1.tmp' && mv -f '/opt/macuxi/$1.tmp' '/opt/macuxi/$1'"; }
-          printf 'MACUXI_PG_HOST=%s\nMACUXI_PG_PORTA=%s\n' "$PG_HOST" "${PG_PORTA:-5432}" | grava banco.env
-          printf 'MACUXI_PG_ADMIN_USUARIO=%s\nMACUXI_PG_ADMIN_SENHA=%s\n' "$PG_ADMIN" "$PG_ADMIN_SENHA" | grava admin.env
+          # ADR 0091 (RN-BD-12): se o Superadmin gerenciou o banco pela tela /config/banco,
+          # o cofre /etc/macuxi/fdv/banco-gerenciado.env.enc prevalece sobre os secrets PROD_PG_*.
+          if ssh -l "$USUARIO" prod 'test -s /etc/macuxi/fdv/banco-gerenciado.env.enc'; then
+            echo "::notice::banco do FDV gerenciado pelo Superadmin (/etc/macuxi/fdv/banco-gerenciado.env.enc): secrets PROD_PG_* preservados sem sobrescrita"
+            ssh -l "$USUARIO" prod '/opt/macuxi-dbctl/materializar.sh fdv'
+          else
+            printf 'MACUXI_PG_HOST=%s\nMACUXI_PG_PORTA=%s\nMACUXI_PG_BANCO=macuxi\n' "$PG_HOST" "${PG_PORTA:-5432}" | grava banco.env
+            printf 'MACUXI_PG_ADMIN_USUARIO=%s\nMACUXI_PG_ADMIN_SENHA=%s\n' "$PG_ADMIN" "$PG_ADMIN_SENHA" | grava admin.env
+            if [ -n "$PG_CA" ]; then
+              printf '%s\n' "$PG_CA" | tr -d '\r' | grava certs/dbaas-ca.pem
+              # a CA não é segredo: 644, para o usuário node dos contêineres ler pelo volume ./certs
+              ssh -l "$USUARIO" prod 'chmod 644 /opt/macuxi/certs/dbaas-ca.pem'
+              echo "CA do DBaaS gravada: TLS verify-full"
+            else
+              ssh -l "$USUARIO" prod 'rm -f /opt/macuxi/certs/dbaas-ca.pem'
+            fi
+          fi
           # T-0093/ADR 0031: sem convite do super-admin (ele nasce pelo workflow "producao — super-admin")
           printf 'MACUXI_S3_CHAVE_ID=%s\nMACUXI_S3_SEGREDO=%s\n' "$S3_ID" "$S3_SEGREDO" | grava segredos.env
           printf 'TUNNEL_TOKEN=%s\n' "$TUNEL" | grava tunel.env
@@ -350,14 +365,6 @@ jobs:
             printf 'MACUXI_ALERTA_WEBHOOK=%s\n' "$WEBHOOK" | grava alerta.env
           else
             echo "::notice::sem PROD_ALERTA_WEBHOOK: o alerta de saúde avisa só no journal da VM (journalctl -t macuxi-alerta)"
-          fi
-          if [ -n "$PG_CA" ]; then
-            printf '%s\n' "$PG_CA" | tr -d '\r' | grava certs/dbaas-ca.pem
-            # a CA não é segredo: 644, para o usuário node dos contêineres ler pelo volume ./certs
-            ssh -l "$USUARIO" prod 'chmod 644 /opt/macuxi/certs/dbaas-ca.pem'
-            echo "CA do DBaaS gravada: TLS verify-full"
-          else
-            ssh -l "$USUARIO" prod 'rm -f /opt/macuxi/certs/dbaas-ca.pem'
           fi
 
       - name: publicar (login no GHCR na VM, banco, compose up, conferência, volta atrás se falhar)
