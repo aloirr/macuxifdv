@@ -20,7 +20,7 @@
  * do SQL é comparado com eles em db/testes/estatico.test.ts e db/testes/cargo-hierarquia.db.test.ts.
  */
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, customType, date, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, customType, date, integer, jsonb, pgSchema, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { CARGOS, ETAPAS_EXCLUSAO, MOTIVOS_INATIVACAO, NIVEIS_ALCADA, NIVEIS_ESCOPO, PERFIS, SITUACOES_BACKUP, SITUACOES_EXCLUSAO } from '@macuxi/platform-sdk';
 
 export const plataforma = pgSchema('plataforma');
@@ -859,5 +859,102 @@ export const fraseCarga = plataforma.table('frase_carga', {
   texto: text('texto').notNull(),
   ativa: boolean('ativa').notNull().default(true),
   ordem: integer('ordem').notNull(),
+  ...auditaveis(),
+});
+
+/** 0128 (ADR 0090): provedores IA (claude | chatgpt | gemini) e cofre cifrado AES-256-GCM + HKDF; global, só por função. */
+export const iaProvedorConfig = plataforma.table('ia_provedor_config', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  provedor: text('provedor').notNull(),
+  ativo: boolean('ativo').notNull().default(false),
+  modelo_padrao: text('modelo_padrao').notNull(),
+  modelo_complexo: text('modelo_complexo').notNull(),
+  modelo_customizado_id: text('modelo_customizado_id'),
+  chave_api_prefixo: text('chave_api_prefixo'),
+  chave_api_cifrada: bytea('chave_api_cifrada'),
+  chave_api_iv: bytea('chave_api_iv'),
+  chave_api_tag: bytea('chave_api_tag'),
+  chave_versao: smallint('chave_versao'),
+  chave_revogada_em: timestamp('chave_revogada_em', { withTimezone: true }),
+  ultimo_teste_em: timestamp('ultimo_teste_em', { withTimezone: true }),
+  ultimo_teste_ok: boolean('ultimo_teste_ok'),
+  ultimo_teste_latencia_ms: integer('ultimo_teste_latencia_ms'),
+  ultimo_teste_erro_codigo: text('ultimo_teste_erro_codigo'),
+  alterado_por_sa_id: uuid('alterado_por_sa_id'),
+  ...auditaveis(),
+});
+
+/** 0128 (ADR 0090): travas financeiras globais do Assistente IA (singleton); global, só por função. */
+export const iaTravaGlobal = plataforma.table('ia_trava_global', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  singleton: boolean('singleton').notNull().default(true),
+  teto_mensal_usd_cents: integer('teto_mensal_usd_cents').notNull().default(50000),
+  cambio_usd_brl_milesimos: integer('cambio_usd_brl_milesimos').notNull().default(5800),
+  alerta_percentual: smallint('alerta_percentual').notNull().default(80),
+  pausar_automaticamente_100: boolean('pausar_automaticamente_100').notNull().default(true),
+  cota_mensal_usuario_padrao: integer('cota_mensal_usuario_padrao').notNull().default(300),
+  alterado_por_sa_id: uuid('alterado_por_sa_id'),
+  ...auditaveis(),
+});
+
+/** 0128 (ADR 0090): habilitação e cotas customizadas do Assistente IA por empresa (Regra 5 + RLS). */
+export const iaEmpresaConfig = plataforma.table('ia_empresa_config', {
+  ...comuns(),
+  habilitado: boolean('habilitado').notNull().default(false),
+  cota_mensal_empresa: integer('cota_mensal_empresa'),
+  cota_mensal_usuario_padrao: integer('cota_mensal_usuario_padrao'),
+  pausado_em: timestamp('pausado_em', { withTimezone: true }),
+  motivo_pausa: text('motivo_pausa'),
+  alterado_por_sa_id: uuid('alterado_por_sa_id'),
+});
+
+/** 0128 (ADR 0090): exceção de cota mensal por usuário no tenant (Regra 5 + RLS). */
+export const iaUsuarioCota = plataforma.table('ia_usuario_cota', {
+  ...comuns(),
+  usuario_id: uuid('usuario_id').notNull(),
+  cota_mensal: integer('cota_mensal').notNull(),
+  bloqueado: boolean('bloqueado').notNull().default(false),
+  alterado_por_sa_id: uuid('alterado_por_sa_id'),
+});
+
+/** 0128 (ADR 0090): telemetria 100% anonimizada LGPD (zero prompt bruto, zero áudio, zero PII; Regra 5 + RLS). */
+export const iaTelemetriaExecucao = plataforma.table('ia_telemetria_execucao', {
+  ...comuns(),
+  usuario_id: uuid('usuario_id').notNull(),
+  origem_app: text('origem_app').notNull(),
+  canal: text('canal').notNull(),
+  atalho_utilizado: text('atalho_utilizado').notNull().default('livre'),
+  intencao_principal: text('intencao_principal').notNull(),
+  termos_tecnicos: text('termos_tecnicos').array().notNull().default(sql`'{}'::text[]`),
+  provedor: text('provedor').notNull(),
+  modelo: text('modelo').notNull(),
+  perfil_modelo: text('perfil_modelo').notNull(),
+  tokens_entrada: integer('tokens_entrada').notNull().default(0),
+  tokens_cache_leitura: integer('tokens_cache_leitura').notNull().default(0),
+  tokens_saida: integer('tokens_saida').notNull().default(0),
+  custo_estimado_micro_usd: bigint('custo_estimado_micro_usd', { mode: 'number' }).notNull().default(0),
+  duracao_ms: integer('duracao_ms').notNull().default(0),
+  qtd_chamadas_ferramenta: smallint('qtd_chamadas_ferramenta').notNull().default(0),
+  qtd_itens_sugeridos: smallint('qtd_itens_sugeridos').notNull().default(0),
+  resultado: text('resultado').notNull(),
+  motivo_atrito: text('motivo_atrito'),
+  convertido_em_orcamento: boolean('convertido_em_orcamento').notNull().default(false),
+  convertido_em_pedido: boolean('convertido_em_pedido').notNull().default(false),
+  executado_em: timestamp('executado_em', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0128 (ADR 0090): resumos executivos gerados sobre contadores agregados anônimos; global, só por função. */
+export const iaResumoExecutivo = plataforma.table('ia_resumo_executivo', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  periodo_codigo: text('periodo_codigo').notNull(),
+  periodo_inicio: timestamp('periodo_inicio', { withTimezone: true }).notNull(),
+  periodo_fim: timestamp('periodo_fim', { withTimezone: true }).notNull(),
+  provedor: text('provedor').notNull(),
+  modelo: text('modelo').notNull(),
+  tokens_entrada: integer('tokens_entrada').notNull().default(0),
+  tokens_saida: integer('tokens_saida').notNull().default(0),
+  custo_estimado_micro_usd: bigint('custo_estimado_micro_usd', { mode: 'number' }).notNull().default(0),
+  resumo_markdown: text('resumo_markdown').notNull(),
+  gerado_por_sa_id: uuid('gerado_por_sa_id').notNull(),
   ...auditaveis(),
 });
