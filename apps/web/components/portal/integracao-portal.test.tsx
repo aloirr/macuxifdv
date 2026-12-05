@@ -98,7 +98,7 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     expect(html).toContain('data-testid="integracao.contexto-empresa"');
     expect(html).toContain('Mercantil Rio Branco Ltda');
     expect(html).toContain('AM2290');
-    expect(html).not.toContain('data-testid="integracao.endpoints.erp-matriz"');
+    expect(html).toContain('data-testid="integracao.endpoints.erp-matriz"');
     expect(html).toContain('data-testid="integracao.acoes.erp-matriz"');
     expect(html).not.toContain('data-testid="integracao.editar.erp-matriz"');
     expect(html).not.toContain('data-testid="integracao.trocar-chave.erp-matriz"');

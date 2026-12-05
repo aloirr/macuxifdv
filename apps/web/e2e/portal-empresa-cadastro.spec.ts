@@ -31,7 +31,7 @@ async function abrirEmpresa(page: Page, tela: 'dados' | 'licencas') {
   await page.goto(urlDoPortal(`/empresa/${tela}?empresa=${UMA}`));
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   await expect(page.getByTestId('seletor-empresa.botao')).toContainText('Distribuidora Uma Ltda', { timeout: 60000 });
-  await expect(page.getByTestId(tela === 'dados' ? 'empresa-cadastro.editar' : 'empresa-plano.cartao')).toBeVisible({ timeout: 60000 });
+  await expect(page.getByTestId(tela === 'dados' ? 'empresa-cadastro.editar' : 'empresa-licencas.tabela')).toBeVisible({ timeout: 60000 });
 }
 
 /** Caixa do elemento (falha se não estiver na tela). */
@@ -51,8 +51,8 @@ test('Dados cadastrais: Dados da empresa e Administradores à esquerda, Logo à 
   expect(Math.abs(admins.x - cadastro.x)).toBeLessThan(40);
   expect(admins.y).toBeGreaterThan(cadastro.y + cadastro.height);
   expect(logo.x).toBeGreaterThan(cadastro.x + cadastro.width);
-  // o Plano fica em Licenças
-  await expect(page.getByTestId('empresa-plano.cartao')).toHaveCount(0);
+  // a tabela de Licenças fica em Licenças
+  await expect(page.getByTestId('empresa-licencas.tabela')).toHaveCount(0);
   await expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);
   // em branco no que não está preenchido; o que já está gravado aparece com máscara
   await expect(page.getByTestId('empresa-cadastro.cnpj')).toHaveText('11.222.333/0001-81');
@@ -68,11 +68,11 @@ test('Dados cadastrais: Dados da empresa e Administradores à esquerda, Logo à 
   await ctx.close();
 });
 
-test('Licenças: só o Plano; o download dos apps saiu do portal (T-0218)', async ({ browser }) => {
+test('Licenças: Tela Nova de Licenças (Tabela Modelo 1 + RodapeFixo); o download dos apps saiu do portal (T-0218)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   await abrirEmpresa(page, 'licencas');
-  await caixa(page, 'empresa-plano.cartao');
+  await caixa(page, 'empresa-licencas.tabela');
   await expect(page.getByTestId('empresa-cadastro')).toHaveCount(0);
   // o time Macuxi não tem sessão do BKO na empresa: sem o link "Baixar os apps" e sem o cartão Apps
   await expect(page.getByTestId('empresa-pagina.apps')).toHaveCount(0);

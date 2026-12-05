@@ -20,7 +20,6 @@ import { fichaExemplo, PLANOS_EXEMPLO } from '@/lib/portal-planos.fixture';
 import { EmpresaDados, EmpresaLicencas } from './aba-empresa';
 import { CartaoPlano, chaveDaFicha, DialogoEscolherPlano, DialogoTrocarPlano } from './cartao-plano';
 import { NovaEmpresa } from './passo-empresa';
-import { PassoEmpresa } from './passo-empresa-legado';
 import { CHAVE_PLANOS } from './seletor-plano';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, replace: () => undefined }) }));
@@ -102,23 +101,100 @@ describe('cartão Plano da aba Empresa (§11.4)', () => {
   });
 });
 
-describe('Empresa › Licenças e Dados cadastrais do portal (T-0214)', () => {
+const EMPRESA_EXEMPLO = {
+  id: TENANT,
+  codigo: 'EX0104',
+  razao_social: 'Distribuidora Uma Ltda',
+  cnpj: '11222333000181',
+  fuso: 'America/Manaus',
+  modulos: MODULOS,
+};
+
+describe('Empresa › Licenças (Tela Nova) e Dados cadastrais do portal (T-0214)', () => {
   /** Os testIDs estão todos no HTML, nesta ordem. */
   const naOrdem = (html: string, ...ids: string[]) => {
     const pos = ids.map((id) => html.indexOf(`data-testid="${id}"`));
     return pos.every((p, i) => p > (i === 0 ? -1 : (pos[i - 1] ?? Infinity)));
   };
 
-  it('Licenças: Plano com "Trocar de plano", sem o link Baixar os apps (T-0218); sem Dados da empresa', () => {
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} semPlano={() => <p data-testid="so-sem-plano" />} />);
-    expect(html).toContain('md:grid-cols-[1.25fr_1fr]');
-    expect(naOrdem(html, 'empresa-pagina.licencas', 'empresa-plano.cartao')).toBe(true);
+  const linhaTabela = (html: string, item: string) => {
+    const inicio = html.indexOf(`data-testid="empresa-licencas.linha-${item}"`);
+    if (inicio < 0) throw new Error(`sem a linha ${item}`);
+    return html.slice(inicio, html.indexOf('</tr>', inicio));
+  };
+
+  it('Licenças com plano: PageHeader (h1 + selo plano + contexto), Tabela Modelo 1, selo só na exceção, steppers, MenuAcoes e RodapeFixo (Salvar · Trocar plano · + Adicionar módulo)', () => {
+    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />);
+    expect(html).toContain('<h1');
+    expect(html).toContain('>Licenças<');
+    expect(html).toContain('Plano PME');
+    expect(html).toContain('Teste até 27/11/2026');
+    expect(html).toContain('Distribuidora Uma Ltda');
+    expect(html).toContain('EX0104');
+    expect(html).toContain('data-testid="empresa-licencas.tabela"');
+    expect(html).toContain('bg-accent');
+    expect(html).toContain('text-[12px]');
+    expect(html).not.toContain('empresa-plano.cartao');
     expect(html).not.toContain('empresa-pagina.apps');
-    expect(html).toContain('data-testid="empresa-plano.trocar"');
-    expect(html).not.toContain('empresa-pagina.modulos');
-    expect(html).not.toContain('so-sem-plano');
     expect(html).not.toContain('data-testid="empresa-cadastro"');
+
+    // Colunas oficiais
+    for (const col of ['Módulo', 'Usuários', 'Contratadas', 'Situação']) {
+      expect(html).toContain(`>${col}<`);
+    }
+
+    // Selo só na exceção: Regular em texto limpo; No limite (warning) e Inativa (neutral) com selo
+    const linVendedor = linhaTabela(html, 'vendedor');
+    expect(linVendedor).toContain('14 usuários');
+    expect(linVendedor).toContain('>20<');
+    expect(linVendedor).toContain('<span class="text-ink-2">Regular</span>');
+    expect(linVendedor).not.toContain('bg-success-soft');
+    expect(linVendedor).toContain('empresa-licencas.acoes.vendedor');
+
+    const linGestor = linhaTabela(html, 'gestor');
+    expect(linGestor).toContain('2 usuários');
+    expect(linGestor).toContain('No limite');
+    expect(linGestor).toContain('bg-warning-soft');
+
+    const linPromotor = linhaTabela(html, 'promotor');
+    expect(linPromotor).toContain('Promotor Avulso');
+    expect(linPromotor).toContain('3 usuários');
+    expect(linPromotor).toContain('empresa-licencas.menos-promotor');
+    expect(linPromotor).toContain('empresa-licencas.mais-promotor');
+    expect(linPromotor).toContain('No limite');
+
+    const linTreinamento = linhaTabela(html, 'treinamento');
+    expect(linTreinamento).toContain('0 usuários');
+    expect(linTreinamento).toContain('Inativa');
+    expect(linTreinamento).toContain('bg-neutral-soft');
+
+    // Rodapé único com Salvar (desabilitado sem alterações), Trocar plano e + Adicionar módulo (Treinamento inativo)
+    expect(naOrdem(html, 'empresa-pagina.licencas', 'empresa-licencas.tabela', 'empresa-licencas.rodape')).toBe(true);
+    expect(html).toMatch(/data-testid="empresa-licencas\.salvar"[^>]*disabled/);
+    expect(html).toContain('data-testid="empresa-plano.trocar"');
+    expect(html).toContain('>Trocar plano<');
+    expect(html).toContain('data-testid="empresa-licencas.adicionar-modulo"');
+    expect(html).toContain('>+ Adicionar módulo<');
   });
+
+  it('Licenças com plano excedido: exibe selo danger "Excedida" somente na linha excedida', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
+    qc.setQueryData(
+      chaveDaFicha(TENANT),
+      fichaExemplo({ tenant_id: TENANT, emUso: { vendedor: 25, gestor: 1, bko: 1, promotor: 2, pesquisa: 4 } }),
+    );
+    qc.setQueryData(CHAVE_PLANOS, PLANOS_EXEMPLO);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />
+      </QueryClientProvider>,
+    );
+    const linVendedor = linhaTabela(html, 'vendedor');
+    expect(linVendedor).toContain('Excedida');
+    expect(linVendedor).toContain('bg-danger-soft');
+    expect(linhaTabela(html, 'gestor')).toContain('<span class="text-ink-2">Regular</span>');
+  });
+
   it('Dados cadastrais (T-0236): formulário editável direto em 12 colunas com Logo ao lado de Contato e Administradores abaixo; sem Plano nem Apps', () => {
     const html = renderizar(<EmpresaDados tenant={TENANT} fuso="America/Manaus" marca={<p data-testid="extra">extra</p>} />);
     expect(naOrdem(html, 'empresa-pagina.dados', 'empresa-cadastro', 'extra', 'empresa-admins', 'empresa-cadastro.rodape')).toBe(true);
@@ -128,92 +204,83 @@ describe('Empresa › Licenças e Dados cadastrais do portal (T-0214)', () => {
     expect(html).not.toContain('empresa-plano.cartao');
     expect(html).not.toContain('empresa-pagina.apps');
   });
-  it('admin do cliente (sem a página no BKO, fica no portal): Licenças e Dados cadastrais só para ver', () => {
-    const lic = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} timeMacuxi={false} semPlano={() => <p data-testid="so-sem-plano" />} />);
-    expect(naOrdem(lic, 'empresa-pagina.licencas', 'empresa-plano.cartao', 'empresa-pagina.apps')).toBe(true);
+
+  it('admin do cliente (somente leitura no portal): Licenças sem steppers/Salvar/Trocar/Escolher e com link Baixar os apps; Dados cadastrais sem Administradores', () => {
+    const lic = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} timeMacuxi={false} />);
+    expect(naOrdem(lic, 'empresa-pagina.licencas', 'empresa-licencas.tabela', 'empresa-pagina.apps')).toBe(true);
     expect(lic).toMatch(/<a data-testid="empresa-pagina.apps" href="\/apps"[^>]*>.*Baixar os apps<\/a>/);
-    expect(lic).not.toContain('empresa-pagina.baixar-');
+    expect(lic).not.toContain('empresa-licencas.salvar');
     expect(lic).not.toContain('empresa-plano.trocar');
-    const sem = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} timeMacuxi={false} semPlano={() => <p data-testid="so-sem-plano" />} />, { erroFicha: SEM_ASSINATURA });
-    expect(sem).toContain('Módulos licenciados');
+    expect(lic).not.toContain('empresa-licencas.menos-promotor');
+    expect(lic).not.toContain('empresa-licencas.acoes.vendedor');
+
+    const sem = renderizar(
+      <EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} timeMacuxi={false} />,
+      { erroFicha: SEM_ASSINATURA },
+    );
+    expect(sem).toContain('data-testid="empresa-licencas.tabela"');
     expect(sem).not.toContain('empresa-plano.escolher');
-    expect(sem).not.toContain('so-sem-plano');
+    expect(sem).not.toContain('empresa-licencas.salvar');
+
     const dados = renderizar(<EmpresaDados tenant={TENANT} fuso="America/Manaus" timeMacuxi={false} />);
     expect(dados).toContain('data-testid="empresa-cadastro"');
     expect(dados).not.toContain('empresa-admins');
   });
-  it('empresa sem plano (GET assinatura 404 SEM_ASSINATURA): "Módulos licenciados", sem "Trocar de plano"', () => {
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} semPlano={() => <p data-testid="so-sem-plano" />} />, {
-      erroFicha: SEM_ASSINATURA,
-    });
-    expect(html).toContain('Módulos licenciados');
-    expect(html).toContain('data-testid="empresa-pagina.modulos"');
-    expect(html).toContain('Vendedor · 12 licenças');
+
+  it('empresa sem plano (GET assinatura 404 SEM_ASSINATURA): Tabela Modelo 1 com módulos do portal (sem Core/Integração), Escolher plano e + Adicionar módulo no RodapeFixo', () => {
+    const html = renderizar(
+      <EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />,
+      { erroFicha: SEM_ASSINATURA },
+    );
+    expect(html).toContain('data-sem-plano="sim"');
+    expect(html).toContain('data-testid="empresa-licencas.tabela"');
+    expect(linhaTabela(html, 'vendedor')).toContain('>12<');
+    expect(linhaTabela(html, 'vendedor')).toContain('<span class="text-ink-2">Regular</span>');
+    expect(linhaTabela(html, 'gestor')).toContain('>0<');
+    expect(linhaTabela(html, 'gestor')).toContain('Inativa');
+    expect(html).not.toContain('empresa-licencas.linha-core');
+    expect(html).not.toContain('empresa-licencas.linha-integracao');
     expect(html).not.toContain('empresa-plano.trocar');
-    expect(html).not.toContain('empresa-plano.cartao');
-    // o "Acrescentar módulos" fica dentro do cartão "Módulos licenciados" (RD-2613)
-    expect(html.indexOf('data-testid="so-sem-plano"')).toBeGreaterThan(html.indexOf('data-testid="empresa-pagina.modulos"'));
-    // nome do mapa único do kit, sem Core e Integração (RD-2617)
-    expect(html).not.toContain('>Core<');
-    expect(html).not.toContain('Integração com o ERP');
-  });
-  it('empresa sem plano, passo antigo: só as caixas dos módulos não licenciados e "Acrescentar módulos" (RD-2613)', () => {
-    const existente = { id: TENANT, codigo: 'am2808', razao_social: 'Distribuidora Dois', cnpj: '11222333000181', fuso: 'America/Manaus', modulos: [...MODULOS, { modulo: 'catalogo' as const, licencas: null }] };
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={existente.modulos} semPlano={(comEscolher) => <PassoEmpresa existente={existente} secundario={comEscolher} />} />, { erroFicha: SEM_ASSINATURA });
-    for (const m of ['gestor', 'pesquisa', 'promotor', 'treinamento']) expect(html).toContain(`data-testid="empresa.modulo-${m}"`);
-    // o Catálogo já licenciado aparece no cartão e não se acrescenta de novo; Core e Integração nunca aparecem (RD-2617)
-    for (const m of ['vendedor', 'core', 'catalogo', 'integracao']) expect(html).not.toContain(`data-testid="empresa.modulo-${m}"`);
-    expect(html).toContain('>Catálogo<');
-    for (const t of ['empresa.razao-social', 'empresa.cnpj', 'empresa.codigo', 'empresa.fuso', 'empresa.admin', 'empresa.conferir']) expect(html).not.toContain(`data-testid="${t}"`);
-    expect(html).not.toMatch(/Módulos e licenças|Administrador da empresa|Conferir sem gravar/);
-    expect(html).toContain('>Acrescentar módulos<');
-    expect(html.match(/>Vendedor/g)).toHaveLength(1);
-  });
-  it('com "Escolher plano" no cartão, "Acrescentar módulos" é secundário: um principal por cartão (marca)', () => {
-    const existente = { id: TENANT, codigo: 'am2808', razao_social: 'Distribuidora Dois', cnpj: null, fuso: 'America/Manaus', modulos: MODULOS };
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} semPlano={(comEscolher) => <PassoEmpresa existente={existente} secundario={comEscolher} />} />, { erroFicha: SEM_ASSINATURA });
+    expect(html).toContain('data-testid="empresa-licencas.salvar"');
     expect(html).toContain('data-testid="empresa-plano.escolher"');
-    expect(html.match(/<button[^>]*bg-accent text-white/g)).toHaveLength(1);
-    expect(html.match(/<button[^>]*data-testid="empresa\.gravar"[^>]*>/)?.[0]).toContain('border-field');
+    expect(html).toContain('data-testid="empresa-licencas.adicionar-modulo"');
   });
-  it('empresa sem plano e sem o Catálogo: o Catálogo entra no "Acrescentar módulos", desmarcado (RD-2617)', () => {
-    const existente = { id: TENANT, codigo: 'am2808', razao_social: 'Distribuidora Dois', cnpj: '11222333000181', fuso: 'America/Manaus', modulos: MODULOS };
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} semPlano={(comEscolher) => <PassoEmpresa existente={existente} secundario={comEscolher} />} />, { erroFicha: SEM_ASSINATURA });
-    expect(html).toMatch(/<input type="checkbox" data-testid="empresa\.modulo-catalogo"(?![^>]*checked)/);
-    for (const m of ['core', 'integracao']) expect(html).not.toContain(`data-testid="empresa.modulo-${m}"`);
-  });
-  it('empresa sem plano com tudo licenciado: só os selos, sem o formulário', () => {
+
+  it('empresa sem plano com tudo licenciado: Escolher plano como único botão primário no rodapé, sem Salvar nem + Adicionar módulo', () => {
     const todos = (['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'pesquisa', 'treinamento', 'integracao'] as const).map((modulo) => ({ modulo, licencas: null }));
-    const existente = { id: TENANT, codigo: 'am2808', razao_social: 'Distribuidora Dois', cnpj: null, fuso: 'America/Manaus', modulos: todos };
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={todos} semPlano={(comEscolher) => <PassoEmpresa existente={existente} secundario={comEscolher} />} />, { erroFicha: SEM_ASSINATURA });
-    expect(html).not.toContain('empresa.form');
-    expect(html).toContain('>Treinamento<');
-    expect(html).toContain('>Catálogo<');
-    expect(html).not.toContain('>Core<');
-  });
-  it('empresa sem plano com tudo licenciado (caso thathyany, v1.0.27 c): o time da Macuxi ainda tem uma ação, "Escolher plano"', () => {
-    const todos = (['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'pesquisa', 'treinamento', 'integracao'] as const).map((modulo) => ({ modulo, licencas: null }));
-    const existente = { id: TENANT, codigo: 'thathyany', razao_social: 'Distribuidora Três', cnpj: null, fuso: 'America/Manaus', modulos: todos };
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={todos} semPlano={(comEscolher) => <PassoEmpresa existente={existente} secundario={comEscolher} />} />, { erroFicha: SEM_ASSINATURA });
+    const empresaTodos = { ...EMPRESA_EXEMPLO, modulos: todos };
+    const html = renderizar(
+      <EmpresaLicencas tenant={TENANT} modulos={todos} empresa={empresaTodos} />,
+      { erroFicha: SEM_ASSINATURA },
+    );
     expect(html).toContain('data-testid="empresa-plano.escolher"');
     expect(html).toContain('>Escolher plano<');
-    // no cabeçalho do cartão "Módulos licenciados", antes dos selos
-    expect(html.indexOf('empresa-plano.escolher')).toBeLessThan(html.indexOf('data-testid="empresa-pagina.modulos"'));
+    expect(html).not.toContain('data-testid="empresa-licencas.salvar"');
+    expect(html).not.toContain('data-testid="empresa-licencas.adicionar-modulo"');
+    expect(html).toContain('>Treinamento<');
+    expect(html).toContain('>Catálogo<');
+    expect(html).not.toContain('empresa-licencas.linha-core');
   });
-  it('"Escolher plano" só com os planos ligados', () => {
-    const semPlanos = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} />, { erroFicha: ROTA_AUSENTE });
-    expect(semPlanos).not.toContain('empresa-plano.escolher');
-  });
-  it('servidor sem planos (MACUXI_PLANOS desligado, 404 de rota): o cartão "Módulos licenciados"', () => {
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} />, { erroFicha: ROTA_AUSENTE });
-    expect(html).toContain('Módulos licenciados');
+
+  it('"Escolher plano" só com os planos ligados (MACUXI_PLANOS desligado = 404 de rota sem botão Escolher plano)', () => {
+    const html = renderizar(
+      <EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />,
+      { erroFicha: ROTA_AUSENTE },
+    );
+    expect(html).toContain('data-testid="empresa-licencas.tabela"');
+    expect(html).not.toContain('empresa-plano.escolher');
     expect(html).not.toContain('empresa-plano.trocar');
     expect(html).not.toContain('Ainda não disponível');
   });
-  it('outro erro da ficha: o erro com "Tentar de novo", não os Módulos licenciados', () => {
-    const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} />, { erroFicha: new ErroPortal(500, 'ERRO', 'Falhou.') });
-    expect(html).not.toContain('empresa-pagina.modulos');
-    expect(html).toContain('empresa-plano.cartao');
+
+  it('outro erro da ficha (500): exibe ErrorBlock com Tentar de novo, não a tabela sem plano', () => {
+    const html = renderizar(
+      <EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />,
+      { erroFicha: new ErroPortal(500, 'ERRO', 'Falhou.') },
+    );
+    expect(html).not.toContain('data-testid="empresa-licencas.tabela"');
+    expect(html).toContain('Falhou.');
+    expect(html).toContain('Tentar de novo');
   });
 });
 

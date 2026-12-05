@@ -97,7 +97,8 @@ export function AbaDados({
       largura: '12%',
       celula: (d) => {
         const s = situacaoDaEntidade(d);
-        return s && <Badge tone={s.tom}>{s.rotulo}</Badge>;
+        if (!s) return null;
+        return s.tom ? <Badge tone={s.tom}>{s.rotulo}</Badge> : <span className="text-ink">{s.rotulo}</span>;
       },
     },
     {
@@ -173,6 +174,7 @@ export function AbaDados({
       {d &&
         (semPainel ? (
           <TabelaDados
+            comMoldura
             colunas={colunas}
             linhas={d.entidades}
             chave={(x) => x.entidade}

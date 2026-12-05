@@ -77,11 +77,11 @@ export function celulasDaEntidade(d: EntidadeDetalhe, tz: string): { carga: stri
 }
 
 /**
- * Selo da Situação: "Com falha" com lote a reprocessar (a API manda a lista, RN-INT-15) ou com erro a corrigir no ERP; "Sem dados"
- * (neutro) sem nada no Hub; "Em dia" com lote; com dados e sem lote, sem selo.
+ * Situação da entidade (Selo só na exceção): "Com falha" (danger) com lote a reprocessar (RN-INT-15) ou erro a corrigir no ERP;
+ * "Sem dados" (neutral) sem nada no Hub; "Em dia" em texto limpo (`tom: null`) com lote; com dados e sem lote, vazio.
  */
-export function situacaoDaEntidade(d: EntidadeDetalhe): { rotulo: string; tom: BadgeTone } | null {
+export function situacaoDaEntidade(d: EntidadeDetalhe): { rotulo: string; tom: BadgeTone | null } | null {
   if (d.lotes_reprocessaveis.length > 0 || d.erros.some((e) => e.classe === 'corrigir_no_erp' && e.linhas > 0)) return { rotulo: 'Com falha', tom: 'danger' };
   if (!temDadosNoHub(d)) return { rotulo: TEXTO_SEM_DADOS, tom: 'neutral' };
-  return d.ultimo_lote ? { rotulo: 'Em dia', tom: 'success' } : null;
+  return d.ultimo_lote ? { rotulo: 'Em dia', tom: null } : null;
 }

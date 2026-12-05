@@ -63,10 +63,13 @@ describe('aba Dados', () => {
     ])
       expect(html).not.toContain(fora);
   });
-  it('Produtos com falha: selo "Com falha", registros e "Corrigir no ERP" na mesma linha', async () => {
+  it('Produtos com falha: selo "Com falha", registros e "Corrigir no ERP" na mesma linha; "Em dia" em texto limpo sem selo verde', async () => {
     const html = await montar();
     expect(linha(html, 'produto')).toMatch(/Com falha.*820 ativos · 40 inativos.*3 · campo_obrigatorio/);
-    expect(linha(html, 'cliente')).toContain('Em dia');
+    expect(linha(html, 'produto')).toContain('bg-danger-soft');
+    const cliente = linha(html, 'cliente');
+    expect(cliente).toContain('<span class="text-ink">Em dia</span>');
+    expect(cliente).not.toContain('bg-success-soft');
   });
   it('"⋯" em toda entidade com lote a reprocessar ou dados no Hub, e em nenhuma sem', async () => {
     const html = await montar();
