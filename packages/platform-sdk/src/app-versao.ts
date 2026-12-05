@@ -149,8 +149,9 @@ export type VarianteCliente = VarianteApp | typeof VARIANTE_WEB;
  * (`apps/web/package.json` fica em 0.1.0): esta constante diz até que versão do sistema o web já segue as regras por versão do
  * cliente. Sobe (no SDK, pelo engenheiro-software) quando o web passa a cumprir uma regra nova condicionada à versão; nunca desce.
  * v1.0.35: o web aplica o teto de prazo médio do cliente (RN-VEN-25, a partir da 1.0.34).
+ * v1.0.50 (T-0228): atualizado para a linha vigente (o rodapé também lê a versão viva de `/v1/saude`).
  */
-export const VERSAO_WEB = '1.0.35';
+export const VERSAO_WEB = '1.0.50';
 
 /** O app que chamou, lido do `CABECALHO_APP`. `variante: 'web'` = BKO / Gestor web (use `ehAppAndroid` antes de olhar o APK). */
 export interface AppDoCabecalho {
