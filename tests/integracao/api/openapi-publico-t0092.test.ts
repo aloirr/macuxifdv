@@ -49,13 +49,18 @@ function subir(o: { integracaoNoTenant: boolean }) {
 }
 
 describe('T-0092 critério 1 — GET /integracao/v1/openapi.json público na API montada com o módulo real', () => {
-  it('a Integração declara as rotas públicas (openapi.json e guia.pdf) e o createApp as monta no prefixo do Hub (não no /v1 autenticado)', async () => {
+  it('a Integração declara as rotas públicas (openapi.json, guia.pdf e guia-conector.pdf) e o createApp as monta no prefixo do Hub (não no /v1 autenticado)', async () => {
     const integracao = MODULOS_API.find((m) => m.manifesto.id === 'integracao');
     const publicas = integracao?.rotasPublicas?.map((r) => `${r.metodo} ${r.caminho}`) ?? [];
-    expect([...publicas].sort()).toEqual(['GET guia.pdf', 'GET openapi.json']);
+    expect([...publicas].sort()).toEqual(['GET guia-conector.pdf', 'GET guia.pdf', 'GET openapi.json']);
     const app = subir({ integracaoNoTenant: false });
     expect((await app.inject({ method: 'GET', url: '/v1/integracao/openapi.json', remoteAddress: novoIp() })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/v1/openapi.json', remoteAddress: novoIp() })).statusCode).toBe(404);
+    const guiaConector = await app.inject({ method: 'GET', url: '/integracao/v1/guia-conector.pdf', remoteAddress: novoIp() });
+    expect(guiaConector.statusCode).toBe(200);
+    expect(guiaConector.headers['content-type']).toBe('application/pdf');
+    expect(guiaConector.headers['content-disposition']).toContain('macuxi-guia-conector-v1.pdf');
+    expect(guiaConector.rawPayload.toString('latin1').startsWith('%PDF-1.4\n')).toBe(true);
     await app.close();
   });
 
