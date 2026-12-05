@@ -92,6 +92,17 @@ export const tenant = plataforma.table('tenant', {
   inscricao_estadual: text('inscricao_estadual'),
   /** 0125 (T-0237): porte da empresa (MEI, ME, EPP, DEMAIS); CHECK tenant_porte_formato. */
   porte: text('porte'),
+  /** 0126: ficha da Receita em plataforma.tenant (paridade com o Macuxi ERP). */
+  regime_tributario: text('regime_tributario'),
+  municipio_ibge: text('municipio_ibge'),
+  cnae_principal: text('cnae_principal'),
+  cnae_principal_descricao: text('cnae_principal_descricao'),
+  cnae_secundarios: text('cnae_secundarios'),
+  situacao_cadastral: text('situacao_cadastral'),
+  situacao_cadastral_data: text('situacao_cadastral_data'),
+  data_abertura: text('data_abertura'),
+  natureza_juridica: text('natureza_juridica'),
+  receita_consultada_em: timestamp('receita_consultada_em', { withTimezone: true }),
   ...auditaveis(),
 });
 
