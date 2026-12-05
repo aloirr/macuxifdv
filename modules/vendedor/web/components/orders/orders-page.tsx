@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, MenuAcoes, type NoticeTone, PageHeader, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
+import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, type NoticeTone, PageHeader, RodapeCadastro, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
 import { ORDER_STATUS_LABEL, ORDER_STATUSES, type Order } from '../../../contracts';
 import { ordersToCsv } from '../../lib/csv';
 import { type FiltrosPedidos, temFiltro } from '../../lib/filtros-url';
@@ -74,10 +74,7 @@ export function OrdersPage() {
 
   return (
     <>
-      <PageHeader
-        title={titulo}
-        actions={<MenuAcoes variante="acoes" acoes={acoesDaPagina} rotulo="Mais ações" testId="pedidos.mais-acoes" />}
-      />
+      <PageHeader title={titulo} />
 
       <CardsPedidosErp />
 
@@ -109,10 +106,10 @@ export function OrdersPage() {
         </SelectField>
         <fieldset className="m-0 flex min-w-0 flex-col gap-[3px] border-0 p-0">
           <legend className="float-left mb-[3px] p-0 text-[12px] font-semibold text-ink-2">Período</legend>
-          <div className={`${CLASSE_CAMPO_BASE} clear-both flex h-[38px] items-center gap-1 px-2`}>
-            <input type="date" aria-label="Período: de" className="w-[128px] bg-transparent text-[15px] outline-none" value={filtros.from} max={filtros.to || undefined} onChange={(e) => set('from', e.target.value)} data-testid="pedidos.filtro-de" />
+          <div className={`${CLASSE_CAMPO_BASE} clear-both flex h-[34px] max-sm:min-h-[44px] items-center gap-1 px-2`}>
+            <input type="date" aria-label="Período: de" className="w-[120px] bg-transparent text-[13px] outline-none" value={filtros.from} max={filtros.to || undefined} onChange={(e) => set('from', e.target.value)} data-testid="pedidos.filtro-de" />
             <span aria-hidden="true" className="text-ink-2">a</span>
-            <input type="date" aria-label="Período: até" className="w-[128px] bg-transparent text-[15px] outline-none" value={filtros.to} min={filtros.from || undefined} onChange={(e) => set('to', e.target.value)} data-testid="pedidos.filtro-ate" />
+            <input type="date" aria-label="Período: até" className="w-[120px] bg-transparent text-[13px] outline-none" value={filtros.to} min={filtros.from || undefined} onChange={(e) => set('to', e.target.value)} data-testid="pedidos.filtro-ate" />
           </div>
         </fieldset>
         {temFiltro(filtros) && (
@@ -130,7 +127,7 @@ export function OrdersPage() {
         <>
           <AvisoDeDecisao aviso={aviso} onClose={() => setAviso(null)} />
 
-          <section aria-label="Pedidos" className={pedidos.length === 0 ? '' : 'overflow-hidden rounded-2xl border border-line bg-surface'}>
+          <section aria-label="Pedidos" className={pedidos.length === 0 ? '' : 'overflow-hidden rounded-lg border border-line bg-surface'}>
             {pedidos.length === 0 ? vazio : <TabelaPedidos pedidos={pedidos} tz={tz} dataCurta={dataCurta} onAbrir={setAberto} onFeito={(tom, texto) => setAviso({ tom, texto })} />}
             {lista.hasNextPage && (
               <div className="flex justify-center p-3">
@@ -144,6 +141,8 @@ export function OrdersPage() {
           <DecisoesAlcada />
         </>
       )}
+
+      <RodapeCadastro acoes={acoesDaPagina} testId="pedidos.rodape" />
 
       <OrderDrawer order={aberto} tz={tz} onClose={() => setAberto(null)} />
     </>

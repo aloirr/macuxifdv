@@ -170,7 +170,7 @@ export function TransportadorasPage() {
   ];
 
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="transportadoras.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="transportadoras.tela">
       <ListaCadastro<Transportadora>
         testId="transportadoras.lista"
         titulo={lista.data ? rotuloComContagem('Transportadoras e frete', itens.length) : 'Transportadoras e frete'}
