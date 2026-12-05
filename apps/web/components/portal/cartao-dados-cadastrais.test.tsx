@@ -72,16 +72,34 @@ describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', 
     expect(html).not.toContain('empresa-cadastro.salvar');
   });
 
-  it('admin do cliente: CNPJ e nome fantasia desabilitados; as 11 chaves editáveis; Buscar CEP; Receita; Salvar desabilitado sem mudança', () => {
+  it('admin do cliente: CNPJ e nome fantasia desabilitados; as 12 chaves editáveis (com IE Isento e Porte); Buscar CEP; Receita; Salvar desabilitado sem mudança', () => {
     const html = renderizar(<FormularioDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia={false} />);
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-cnpj"[^>]*disabled/);
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-nome_fantasia"[^>]*disabled/);
     for (const c of CAMPOS_CADASTRO) expect(html).toContain(`data-testid="empresa-cadastro.campo-${c}"`);
+    expect(html).toContain('data-testid="empresa-cadastro.campo-inscricao_estadual_isento"');
+    expect(html).toContain('Isento');
+    expect(html).toContain('Tipo de empresa (Porte)');
+    expect(html).toContain('MEI — Microempreendedor Individual');
+    expect(html).toContain('Demais (Médio / Grande porte)');
     expect(html).toContain('Buscar CEP');
     expect(html).toContain('Atualizar pela Receita');
     expect(html).toMatch(/data-testid="empresa-cadastro\.salvar"[^>]*disabled/);
-    // a razão social é o único obrigatório; os outros 10 campos do cadastro dizem "(opcional)"
-    expect(html.match(/\(opcional\)/g)).toHaveLength(10);
+    // a razão social é o único obrigatório; os outros 11 campos do cadastro dizem "(opcional)"
+    expect(html.match(/\(opcional\)/g)).toHaveLength(11);
+  });
+
+  it('T-0237: quando IE é ISENTO (case-insensitive) e porte está salvo, checkbox já inicia marcado, input IE desabilitado e porte selecionado', () => {
+    const html = renderizar(
+      <FormularioDoCadastro
+        tenant={TENANT}
+        dados={{ ...DADOS, inscricao_estadual: 'ISENTO', porte: 'MEI' }}
+        podeEditarNomeFantasia
+      />,
+    );
+    expect(html).toMatch(/data-testid="empresa-cadastro\.campo-inscricao_estadual"[^>]*disabled/);
+    expect(html).toMatch(/data-testid="empresa-cadastro\.campo-inscricao_estadual_isento"[^>]*checked/);
+    expect(html).toMatch(/<option[^>]*value="MEI"[^>]*selected/);
   });
 
   it('time da Macuxi: nome fantasia editável (opcional), com o valor salvo; CNPJ segue só leitura', () => {
@@ -90,7 +108,7 @@ describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', 
     expect(campo).toContain('value="Uma"');
     expect(campo).not.toMatch(/\sdisabled(=""|\s|>|\/)/);
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-cnpj"[^>]*disabled/);
-    expect(html.match(/\(opcional\)/g)).toHaveLength(11);
+    expect(html.match(/\(opcional\)/g)).toHaveLength(12);
   });
 
   it('empresa sem CNPJ: sem o botão Atualizar pela Receita', () => {

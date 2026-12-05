@@ -11,13 +11,21 @@
  */
 import { formatarCep } from '@macuxi/comum/endereco';
 import type { CepEncontrado } from '@macuxi/core/contracts';
-import { CODIGOS_CADASTRO_EMPRESA, GravarDadosCadastraisEmpresaSchema, type ConsultaCnpjResposta, type DadosCadastraisEmpresa, type GravarDadosCadastraisEmpresa } from '@macuxi/platform-sdk';
+import {
+  CODIGOS_CADASTRO_EMPRESA,
+  ehInscricaoEstadualIsenta,
+  GravarDadosCadastraisEmpresaSchema,
+  rotuloPorteEmpresa,
+  type ConsultaCnpjResposta,
+  type DadosCadastraisEmpresa,
+  type GravarDadosCadastraisEmpresa,
+} from '@macuxi/platform-sdk';
 
 import { ehRotaAusente, ErroPortal } from './portal-api';
 import { formatarTelefone, mascararCnpj } from './portal-formato';
 
-/** As 11 chaves que o administrador edita, na ordem da tela. */
-export const CAMPOS_CADASTRO = ['razao_social', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email', 'inscricao_estadual'] as const;
+/** As 12 chaves que o administrador edita, na ordem da tela (11 da 0102 + `porte` da 0125). */
+export const CAMPOS_CADASTRO = ['razao_social', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email', 'inscricao_estadual', 'porte'] as const;
 export type CampoCadastro = (typeof CAMPOS_CADASTRO)[number];
 /** O que o formulário edita: texto como digitado (vazio = não preenchido). */
 export type FormularioCadastro = Record<CampoCadastro, string>;
@@ -55,6 +63,7 @@ export const ROTULOS_CADASTRO: Readonly<Record<CampoCadastro | 'cnpj' | 'nome_fa
   telefone: 'Telefone',
   email: 'E-mail',
   inscricao_estadual: 'Inscrição estadual',
+  porte: 'Tipo de empresa (Porte)',
 });
 
 export const ROTULO_ENDERECO = 'Endereço';
@@ -63,8 +72,8 @@ export const ROTULO_ENDERECO = 'Endereço';
 export const CAMPOS_LARGOS: ReadonlySet<string> = new Set(['razao_social', 'nome_fantasia', 'endereco', 'email']);
 
 /**
- * Linhas do cadastro, na ordem da tela (a gaveta; o cartão junta o endereço em `linhasDaLeitura`): CNPJ e inscrição estadual, razão social, nome fantasia, endereço, telefone e
- * e-mail. `valor` vazio = não preenchido (fica em branco).
+ * Linhas do cadastro, na ordem da tela (a gaveta; o cartão junta o endereço em `linhasDaLeitura`): CNPJ, inscrição estadual,
+ * tipo de empresa (porte), razão social, nome fantasia, endereço, telefone e e-mail. `valor` vazio = não preenchido.
  */
 export function linhasDoCadastro(d: DadosCadastraisEmpresa): { campo: keyof typeof ROTULOS_CADASTRO; rotulo: string; valor: string }[] {
   const valores: Record<keyof typeof ROTULOS_CADASTRO, string> = {
@@ -81,8 +90,9 @@ export function linhasDoCadastro(d: DadosCadastraisEmpresa): { campo: keyof type
     telefone: d.telefone ? formatarTelefone(d.telefone) : '',
     email: d.email ?? '',
     inscricao_estadual: d.inscricao_estadual ?? '',
+    porte: rotuloPorteEmpresa(d.porte),
   };
-  const ordem = ['cnpj', 'inscricao_estadual', 'razao_social', 'nome_fantasia', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email'] as const;
+  const ordem = ['cnpj', 'inscricao_estadual', 'porte', 'razao_social', 'nome_fantasia', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'uf', 'cep', 'telefone', 'email'] as const;
   return ordem.map((campo) => ({ campo, rotulo: ROTULOS_CADASTRO[campo], valor: valores[campo] }));
 }
 
@@ -124,7 +134,26 @@ export function formularioDoCadastro(d: DadosCadastraisEmpresa): FormularioCadas
     telefone: d.telefone ? formatarTelefone(d.telefone) : '',
     email: d.email ?? '',
     inscricao_estadual: d.inscricao_estadual ?? '',
+    porte: d.porte ?? '',
   };
+}
+
+/**
+ * Alterna o checkbox `Isento` da Inscrição estadual no Superadmin:
+ * - Ao marcar: preserva o valor numérico anterior (se houver) e preenche `'ISENTO'`.
+ * - Ao desmarcar: limpa `'ISENTO'` restaurando o valor numérico anterior (ou `''`).
+ */
+export function alternarIsentoInscricaoEstadualPortal(
+  atual: string,
+  ultimoNumerico: string,
+  marcar: boolean,
+): { inscricao_estadual: string; ultimoNumerico: string } {
+  if (marcar) {
+    const preservado = ehInscricaoEstadualIsenta(atual) ? ultimoNumerico : atual;
+    return { inscricao_estadual: 'ISENTO', ultimoNumerico: preservado };
+  }
+  const restaurado = ehInscricaoEstadualIsenta(ultimoNumerico) ? '' : ultimoNumerico;
+  return { inscricao_estadual: restaurado, ultimoNumerico: restaurado };
 }
 
 /** O que a Receita devolve, campo a campo (`null` = a Receita não tem). A inscrição estadual não vem da Receita. */
@@ -141,6 +170,7 @@ function daReceita(r: ConsultaCnpjResposta): Record<CampoCadastro, string | null
     telefone: r.telefone ? formatarTelefone(r.telefone) : null,
     email: r.email,
     inscricao_estadual: null,
+    porte: r.porte ?? null,
   };
 }
 

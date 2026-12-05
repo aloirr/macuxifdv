@@ -8,6 +8,7 @@ import { type ConsultaCnpjResposta, type DadosCadastraisEmpresa } from '@macuxi/
 
 import { ErroPortal, lerErroDaApi } from './portal-api';
 import {
+  alternarIsentoInscricaoEstadualPortal,
   aplicarCepNoFormulario,
   cadastroIndisponivel,
   CAMPOS_CADASTRO,
@@ -44,6 +45,7 @@ const dados = (x: Partial<DadosCadastraisEmpresa> = {}): DadosCadastraisEmpresa 
   telefone: '9236330000',
   email: null,
   inscricao_estadual: null,
+  porte: null,
   atualizado_em: '2026-11-01T12:00:00.000Z',
   ...x,
 });
@@ -64,17 +66,17 @@ const receita: ConsultaCnpjResposta = {
 };
 
 describe('cartão (só leitura)', () => {
-  it('as 13 linhas na ordem da tela; o que não está preenchido fica em branco; CNPJ, CEP e telefone com máscara', () => {
-    const l = linhasDoCadastro(dados({ cep: '69050010' }));
-    expect(l.map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Razão social', 'Nome fantasia', 'Logradouro', 'Número', 'Complemento', 'Bairro', 'Município', 'UF', 'CEP', 'Telefone', 'E-mail']);
+  it('as 14 linhas na ordem da tela; o que não está preenchido fica em branco; CNPJ, CEP e telefone com máscara', () => {
+    const l = linhasDoCadastro(dados({ cep: '69050010', porte: 'EPP' }));
+    expect(l.map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Tipo de empresa (Porte)', 'Razão social', 'Nome fantasia', 'Logradouro', 'Número', 'Complemento', 'Bairro', 'Município', 'UF', 'CEP', 'Telefone', 'E-mail']);
     const v = Object.fromEntries(l.map((x) => [x.campo, x.valor]));
-    expect(v).toMatchObject({ cnpj: '11.222.333/0001-81', cep: '69050-010', telefone: '(92) 3633-0000', logradouro: '', email: '', inscricao_estadual: '' });
+    expect(v).toMatchObject({ cnpj: '11.222.333/0001-81', cep: '69050-010', telefone: '(92) 3633-0000', logradouro: '', email: '', inscricao_estadual: '', porte: 'EPP — Empresa de Pequeno Porte' });
   });
   it('empresa antiga sem CNPJ: a linha fica em branco', () => {
     expect(linhasDoCadastro(dados({ cnpj: null }))[0]).toEqual({ campo: 'cnpj', rotulo: 'CNPJ', valor: '' });
   });
   it('no cartão, o endereço numa linha só, no lugar do logradouro; os 7 campos saem', () => {
-    expect(linhasDaLeitura(dados()).map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Razão social', 'Nome fantasia', 'Endereço', 'Telefone', 'E-mail']);
+    expect(linhasDaLeitura(dados()).map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Tipo de empresa (Porte)', 'Razão social', 'Nome fantasia', 'Endereço', 'Telefone', 'E-mail']);
   });
   it('linhaDoEndereco: "Rua, nº · complemento · bairro · município/UF · CEP"; o que falta sai; tudo vazio = em branco', () => {
     const cheio = { logradouro: 'Rua X', numero: '100', complemento: 'Sala 2', bairro: 'Chapada', municipio: 'Manaus', uf: 'AM' as const, cep: '69000000' };
@@ -85,9 +87,9 @@ describe('cartão (só leitura)', () => {
 });
 
 describe('preencherVazios (Receita Federal, ADR 0075 §5)', () => {
-  it('preenche só os vazios (ou só com espaços); o que já está digitado fica; a inscrição estadual não vem da Receita', () => {
+  it('preenche só os vazios (ou só com espaços); o que já está digitado fica; a inscrição estadual não vem da Receita e o porte entra quando informado', () => {
     const atual = { ...formularioDoCadastro(dados()), numero: '  ', bairro: 'Centro', email: 'eu@uma.com.br' };
-    const r = preencherVazios(atual, receita);
+    const r = preencherVazios(atual, { ...receita, porte: 'MEI' });
     expect(r.formulario).toEqual({
       razao_social: 'Distribuidora Uma Ltda',
       logradouro: 'Av. Djalma Batista',
@@ -100,8 +102,9 @@ describe('preencherVazios (Receita Federal, ADR 0075 §5)', () => {
       telefone: '(92) 3633-0000',
       email: 'eu@uma.com.br',
       inscricao_estadual: '',
+      porte: 'MEI',
     });
-    expect(r.preenchidos).toEqual(['logradouro', 'numero', 'municipio', 'uf', 'cep']);
+    expect(r.preenchidos).toEqual(['logradouro', 'numero', 'municipio', 'uf', 'cep', 'porte']);
     expect(atual.logradouro).toBe('');
   });
   it('nada vazio que a Receita tenha: nenhum campo muda', () => {
@@ -109,6 +112,16 @@ describe('preencherVazios (Receita Federal, ADR 0075 §5)', () => {
     expect(preencherVazios(cheio, receita)).toEqual({ formulario: cheio, preenchidos: [], peloCep: false });
     expect(TEXTOS_CADASTRO.preenchidos(1)).toBe('1 campo preenchido com os dados da Receita. Confira e salve.');
     expect(TEXTOS_CADASTRO.preenchidos(5)).toBe('5 campos preenchidos com os dados da Receita. Confira e salve.');
+  });
+});
+
+describe('T-0237: checkbox Isento da Inscrição estadual no Superadmin', () => {
+  it('marca ISENTO preservando o número anterior e restaura ao desmarcar', () => {
+    const m = alternarIsentoInscricaoEstadualPortal('04.123.456-7', '', true);
+    expect(m).toEqual({ inscricao_estadual: 'ISENTO', ultimoNumerico: '04.123.456-7' });
+    const d = alternarIsentoInscricaoEstadualPortal(m.inscricao_estadual, m.ultimoNumerico, false);
+    expect(d).toEqual({ inscricao_estadual: '04.123.456-7', ultimoNumerico: '04.123.456-7' });
+    expect(alternarIsentoInscricaoEstadualPortal('isento', '', false)).toEqual({ inscricao_estadual: '', ultimoNumerico: '' });
   });
 });
 
@@ -143,13 +156,13 @@ describe('endereço completado pelo CEP (T-0213; ADR 0075 §5; pesquisa de CEP d
 });
 
 describe('gravar', () => {
-  it('corpo do PUT: exatamente as 11 chaves, normalizadas (vazio = null, só dígitos, UF maiúscula)', () => {
-    const f = { ...formularioDoCadastro(dados()), cep: '69050-010', uf: 'am', email: ' Contato@Uma.com.br ', inscricao_estadual: '04.123.456-7' };
+  it('corpo do PUT: as 12 chaves (11 + porte), normalizadas (vazio = null, só dígitos, UF e porte maiúsculas)', () => {
+    const f = { ...formularioDoCadastro(dados()), cep: '69050-010', uf: 'am', email: ' Contato@Uma.com.br ', inscricao_estadual: '04.123.456-7', porte: 'epp' };
     const c = corpoDoCadastro(f);
     expect(c.ok).toBe(true);
     if (!c.ok) return;
     expect(Object.keys(c.corpo).sort()).toEqual([...CAMPOS_CADASTRO].sort());
-    expect(c.corpo).toMatchObject({ cep: '69050010', uf: 'AM', telefone: '9236330000', email: 'contato@uma.com.br', inscricao_estadual: '041234567', logradouro: null });
+    expect(c.corpo).toMatchObject({ cep: '69050010', uf: 'AM', telefone: '9236330000', email: 'contato@uma.com.br', inscricao_estadual: '041234567', porte: 'EPP', logradouro: null });
   });
   it('formato inválido: a frase embaixo de cada campo, antes de enviar', () => {
     const c = corpoDoCadastro({ ...formularioDoCadastro(dados()), razao_social: '', cep: '123', email: 'sem-arroba' });

@@ -18,7 +18,7 @@ export interface EmpresaDoCadastro {
 }
 
 type Campos = Omit<DadosCadastraisEmpresa, 'tenant_id' | 'cnpj' | 'razao_social' | 'nome_fantasia' | 'atualizado_em'>;
-const SEM_CAMPOS: Campos = { logradouro: null, numero: null, complemento: null, bairro: null, municipio: null, uf: null, cep: null, telefone: null, email: null, inscricao_estadual: null };
+const SEM_CAMPOS: Campos = { logradouro: null, numero: null, complemento: null, bairro: null, municipio: null, uf: null, cep: null, telefone: null, email: null, inscricao_estadual: null, porte: null };
 
 /** A Distribuidora Uma começa com parte do cadastro (telefone e e-mail): o "Trazer dados da Receita" preenche só o resto. */
 const INICIAIS: Readonly<Record<string, Partial<Campos>>> = {
@@ -53,8 +53,9 @@ export function responderCadastroFalso(metodo: string, empresa: EmpresaDoCadastr
     const problemas = p.error.issues.slice(0, 20).map((i) => ({ caminho: ['corpo', ...i.path].join('.'), mensagem: i.message }));
     return erro(422, CODIGOS_CADASTRO_EMPRESA.invalido, 'Confira os dados cadastrais.', { problemas });
   }
-  const { razao_social, ...campos } = p.data;
+  const { razao_social, ...camposEntrada } = p.data;
   const antes = atual(empresa);
+  const campos: Campos = { ...camposEntrada, porte: 'porte' in camposEntrada ? (camposEntrada.porte ?? null) : (antes.campos.porte ?? null) };
   // sem mudança, não grava (idempotente, como a `sa_gravar_dados_da_empresa`)
   if (razao_social === empresa.razao_social && JSON.stringify(campos) === JSON.stringify(antes.campos)) return json(200, dados(empresa));
   cadastros.set(empresa.id, { campos, atualizado_em: new Date().toISOString() });
