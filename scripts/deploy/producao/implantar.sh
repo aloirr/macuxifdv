@@ -39,6 +39,22 @@ ORIGEM="$(cd "$(dirname "$0")" && pwd)"
 PASTA=/opt/macuxi
 log() { echo "[implantar] $(date -u +%H:%M:%S) $*"; }
 
+# ADR 0091 / RN-BD-10: trava global da VM compartilhada com o ERP e com o macuxi-dbctl
+LOCK_VM="${MACUXI_VM_LOCK:-/var/lock/macuxi-producao-vm.lock}"
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$LOCK_VM"
+  if ! flock -n 9; then
+    log "aguardando trava da VM ($LOCK_VM)..."
+    flock 9
+  fi
+fi
+
+# ADR 0091 / RN-BD-12: se o banco for gerenciado pelo Superadmin, garante materialização antes de subir
+if [ -s /etc/macuxi/fdv/banco-gerenciado.env.enc ] && [ -x /opt/macuxi-dbctl/materializar.sh ]; then
+  log "banco gerenciado pelo Superadmin detectado (/etc/macuxi/fdv/banco-gerenciado.env.enc): materializando env"
+  /opt/macuxi-dbctl/materializar.sh fdv
+fi
+
 for f in .env portal.env banco.env admin.env tunel.env; do
   [ -s "$PASTA/$f" ] || { echo "[implantar] $PASTA/$f ausente: preparar-vm.sh (.env, portal.env) e workflow (banco/admin/tunel.env) gravam antes" >&2; exit 1; }
 done

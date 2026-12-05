@@ -1,0 +1,248 @@
+/**
+ * Testes unitários dos contratos e validadores de `/config › Banco de Dados` (ADR 0091; RN-BD-05/06/08/13/14).
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  AtivarBancoEntradaSchema,
+  calcularHashParametrosDestino,
+  CopiarBancoEntradaSchema,
+  DestinoBancoSchema,
+  PrepararBancoEntradaSchema,
+  ProgressoOperacaoBancoSchema,
+  redigirSegredosBanco,
+  resumirDestinoSeguro,
+  ReverterBancoEntradaSchema,
+  StatusBancoRespostaSchema,
+  TestarBancoEntradaSchema,
+  validarCaPem,
+  validarHostBancoDestino,
+} from './banco-dados';
+
+const DESTINO_VALIDO = {
+  host: '10.42.0.15',
+  porta: 5432,
+  banco: 'macuxi',
+  volume_gib: 100,
+  admin_usuario: 'pgadmin',
+  admin_senha: 'SuperSecretPassword!2026',
+};
+
+const CA_PEM_VALIDO = '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END CERTIFICATE-----';
+
+describe('RN-BD-05: validação de host, porta, identificadores e CA PEM', () => {
+  it('aceita IPv4 privado, IPv6 privado e FQDN válidos', () => {
+    expect(validarHostBancoDestino('10.42.0.15')).toBeNull();
+    expect(validarHostBancoDestino('172.18.3.212')).toBeNull();
+    expect(validarHostBancoDestino('db-prod-01.vpc.magalu.internal')).toBeNull();
+    expect(validarHostBancoDestino('fd00::10')).toBeNull();
+  });
+
+  it('bloqueia localhost, loopback, metadata cloud e entradas com caracteres de shell/URL', () => {
+    for (const host of [
+      'localhost',
+      'sub.localhost',
+      '127.0.0.1',
+      '127.10.20.30',
+      '0.0.0.0',
+      '::1',
+      '169.254.169.254',
+      'fe80::1',
+      'metadata.google.internal',
+      '10.0.0.1; rm -rf /',
+      'postgres://10.0.0.1:5432/macuxi',
+      'host..invalido',
+    ]) {
+      expect(validarHostBancoDestino(host)).not.toBeNull();
+      expect(DestinoBancoSchema.safeParse({ ...DESTINO_VALIDO, host }).success).toBe(false);
+    }
+  });
+
+  it('rejeita porta fora de 1024..65535 e identificadores PG inválidos', () => {
+    expect(DestinoBancoSchema.safeParse({ ...DESTINO_VALIDO, porta: 80 }).success).toBe(false);
+    expect(DestinoBancoSchema.safeParse({ ...DESTINO_VALIDO, porta: 70000 }).success).toBe(false);
+    expect(DestinoBancoSchema.safeParse({ ...DESTINO_VALIDO, banco: 'macuxi;drop' }).success).toBe(false);
+    expect(DestinoBancoSchema.safeParse({ ...DESTINO_VALIDO, banco: 'MacuxiMaiusculo' }).success).toBe(false);
+    expect(DestinoBancoSchema.safeParse({ ...DESTINO_VALIDO, admin_usuario: '1admin' }).success).toBe(false);
+  });
+
+  it('aceita certificado PEM válido e recusa chave privada ou lixo', () => {
+    expect(validarCaPem(CA_PEM_VALIDO)).toBeNull();
+    expect(validarCaPem('-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----')).toMatch(/Chave privada/i);
+    expect(validarCaPem('-----BEGIN RSA PRIVATE KEY-----\nABC\n-----END RSA PRIVATE KEY-----')).toMatch(/Chave privada/i);
+    expect(validarCaPem('nao e um pem')).toMatch(/Certificado CA inválido/i);
+    expect(validarCaPem(`${CA_PEM_VALIDO}${'A'.repeat(70_000)}`)).toMatch(/64 KiB/i);
+  });
+});
+
+describe('RN-BD-08 e RN-BD-13: resumo seguro, hash canônico e redação de segredos', () => {
+  it('resumirDestinoSeguro remove admin_senha e ca_pem e calcula tls_modo corretamente', () => {
+    const semCa = resumirDestinoSeguro(DESTINO_VALIDO);
+    expect(semCa).not.toHaveProperty('admin_senha');
+    expect(semCa).not.toHaveProperty('ca_pem');
+    expect(semCa.tls_modo).toBe('require');
+    expect(semCa.ca_sha256).toBeNull();
+
+    const comCa = resumirDestinoSeguro({ ...DESTINO_VALIDO, ca_pem: CA_PEM_VALIDO });
+    expect(comCa.tls_modo).toBe('verify-full');
+    expect(comCa.ca_sha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('calcularHashParametrosDestino muda ao alterar qualquer parâmetro de conexão', () => {
+    const base = calcularHashParametrosDestino(DESTINO_VALIDO);
+    expect(calcularHashParametrosDestino({ ...DESTINO_VALIDO, host: '10.42.0.16' })).not.toBe(base);
+    expect(calcularHashParametrosDestino({ ...DESTINO_VALIDO, porta: 5433 })).not.toBe(base);
+    expect(calcularHashParametrosDestino({ ...DESTINO_VALIDO, banco: 'macuxi_novo' })).not.toBe(base);
+    expect(calcularHashParametrosDestino({ ...DESTINO_VALIDO, ca_pem: CA_PEM_VALIDO })).not.toBe(base);
+  });
+
+  it('redigirSegredosBanco mascara URLs postgres://, PGPASSWORD, PEM e segredos extras', () => {
+    const bruto = `Falha em postgresql://pgadmin:SenhaTop@10.42.0.15:5432/macuxi PGPASSWORD=OutraSenha ${DESTINO_VALIDO.admin_senha} ${CA_PEM_VALIDO}`;
+    const limpo = redigirSegredosBanco(bruto, [DESTINO_VALIDO.admin_senha]);
+    expect(limpo).not.toContain('SenhaTop');
+    expect(limpo).not.toContain('OutraSenha');
+    expect(limpo).not.toContain(DESTINO_VALIDO.admin_senha);
+    expect(limpo).not.toContain('MIIBIjAN');
+    expect(limpo).toContain('postgresql://[REDIGIDO]');
+  });
+});
+
+describe('Contratos Zod dos 7 verbos de Banco de Dados', () => {
+  const OP_ID = '11111111-1111-4111-8111-111111111111';
+
+  it('valida TestarBancoEntrada, PrepararBancoEntrada, CopiarBancoEntrada, AtivarBancoEntrada e ReverterBancoEntrada', () => {
+    expect(TestarBancoEntradaSchema.parse({ destino: DESTINO_VALIDO }).modo_preparo).toBe('completo');
+    expect(PrepararBancoEntradaSchema.parse({ operacao_id: OP_ID, destino: DESTINO_VALIDO }).modo_preparo).toBe('superadmin');
+    expect(
+      CopiarBancoEntradaSchema.parse({
+        operacao_id: OP_ID,
+        destino: DESTINO_VALIDO,
+        confirmar_sobrescrita: true,
+        senha_superadmin: 'Master#2026',
+        codigo_totp: '123456',
+      }).confirmar_sobrescrita,
+    ).toBe(true);
+    expect(
+      AtivarBancoEntradaSchema.parse({
+        operacao_id: OP_ID,
+        destino: DESTINO_VALIDO,
+        senha_superadmin: 'Master#2026',
+      }).operacao_id,
+    ).toBe(OP_ID);
+    expect(
+      ReverterBancoEntradaSchema.parse({
+        senha_superadmin: 'Master#2026',
+        motivo: 'Voltar para instância anterior',
+      }).motivo,
+    ).toBe('Voltar para instância anterior');
+  });
+
+  it('rejeita código TOTP fora de 6 dígitos e campos extras em modo strict', () => {
+    expect(
+      AtivarBancoEntradaSchema.safeParse({
+        operacao_id: OP_ID,
+        destino: DESTINO_VALIDO,
+        senha_superadmin: 'Master#2026',
+        codigo_totp: '12345',
+      }).success,
+    ).toBe(false);
+    expect(
+      CopiarBancoEntradaSchema.safeParse({
+        destino: DESTINO_VALIDO,
+        senha_superadmin: 'Master#2026',
+        comando_shell: 'ls',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('valida StatusBancoResposta e ProgressoOperacaoBanco com campos específicos do FDV (vector, RLS, timer)', () => {
+    const status = StatusBancoRespostaSchema.parse({
+      conectado: true,
+      latencia_ms: 4,
+      origem: 'secrets_github',
+      controlador_disponivel: true,
+      servidor: {
+        host: '172.18.3.212',
+        porta: 5432,
+        banco: 'macuxi',
+        versao_pg: '16.6',
+        tls_ativo: true,
+        tls_modo: 'verify-full',
+        tls_versao: 'TLSv1.3',
+        vector_versao: '0.8.0',
+      },
+      vector_versao: '0.8.0',
+      recursos: {
+        uso_bytes: 1_073_741_824,
+        volume_gib: 100,
+        uso_pct: 1,
+        conexoes_ativas: 3,
+        conexoes_totais: 12,
+        conexoes_max: 100,
+      },
+      migracoes: { ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade', total_aplicadas: 127 },
+      rls_violacoes: 0,
+      tabelas_protegidas_rls: 74,
+      ultimo_backup_timer: {
+        timer_ativo: true,
+        ultimo_em_utc: '2026-12-05T06:15:00.000Z',
+        proximo_em_utc: '2026-12-06T06:15:00.000Z',
+        situacao: 'ok',
+        detalhe: 'macuxi-backup.timer ativo',
+      },
+      maiores_tabelas: [{ schema: 'catalogo', tabela: 'produto', tamanho_bytes: 2048000, linhas_estimadas: 12000 }],
+      papeis: [
+        {
+          nome: 'macuxi_app',
+          ativo: true,
+          login: true,
+          superuser: false,
+          bypassrls: false,
+          createdb: false,
+          createrole: false,
+          membro_manutencao: false,
+          grants_tabela: 0,
+          conforme: true,
+          motivo_desvio: null,
+        },
+      ],
+      pode_reverter: false,
+      banco_anterior: null,
+      totp_ativo_conta: false,
+      atualizado_em_utc: '2026-12-05T22:00:00.000Z',
+    });
+    expect(status.vector_versao).toBe('0.8.0');
+    expect(status.rls_violacoes).toBe(0);
+
+    const progresso = ProgressoOperacaoBancoSchema.parse({
+      operacao_id: OP_ID,
+      tipo: 'copiar',
+      status: 'concluida',
+      etapa_atual: 4,
+      progresso_pct: 100,
+      etapas: [
+        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:00Z', concluida_em_utc: '2026-12-05T22:00:02Z', detalhe: null },
+        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar worker', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:02Z', concluida_em_utc: '2026-12-05T22:00:03Z', detalhe: null },
+        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Preparar e copiar dados', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:03Z', concluida_em_utc: '2026-12-05T22:00:25Z', detalhe: null },
+        { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência pós-cópia', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:25Z', concluida_em_utc: '2026-12-05T22:00:28Z', detalhe: null },
+      ],
+      conferencia_pos_copia: {
+        tabelas_conferidas: [{ tabela: 'plataforma.tenant', origem: 4, destino: 4, igual: true }],
+        divergencias: 0,
+        ultima_migracao_origem: '0127_ibge_enderecos_caixa_master_preco_unidade',
+        ultima_migracao_destino: '0127_ibge_enderecos_caixa_master_preco_unidade',
+        migracoes_iguais: true,
+        papeis_ok: true,
+        rls_violacoes: 0,
+        vector_versao: '0.8.0',
+      },
+      pronto_para_ativar: true,
+      worker_retomado: true,
+      erro_codigo: null,
+      erro_mensagem: null,
+      iniciada_em_utc: '2026-12-05T22:00:00Z',
+      atualizada_em_utc: '2026-12-05T22:00:28Z',
+      concluida_em_utc: '2026-12-05T22:00:28Z',
+    });
+    expect(progresso.pronto_para_ativar).toBe(true);
+  });
+});
