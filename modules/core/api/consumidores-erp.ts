@@ -17,6 +17,7 @@ import { aplicarCarteiraDoErp, aplicarContatosDoErp, aplicarFinanceiroDoErp } fr
 import { consumidorClienteRetornoErp } from './consumidores-erp-cliente-retorno';
 import type { IndicadorIeDest } from '../contracts/cadastro';
 import { consumidorClienteEnderecoDoErp } from './consumidores-erp-cliente-endereco';
+import { gravarTresEnderecosDoCliente } from './pre-cadastro-receber';
 import { ReferenciaAusenteErp } from './erp-apoio';
 import { consumidorFilialDoErp } from './consumidores-erp-filial';
 import { consumidorProdutoDoErp } from './consumidores-erp-produto';
@@ -115,6 +116,27 @@ export const consumidorClienteDoErp: ConsumidorEvento = definirConsumidor({
       await aplicarCanalDoErp(ctx.db, id, bruto as { canal?: string | null });
       await aplicarFilialDoErp(ctx.db, id, bruto as { filial_external_id?: string | null });
       await aplicarFinanceiroDoErp(ctx.db, id, l.external_id, bruto.limite_credito_cents, bruto.bloqueado, bruto.alterado_em);
+      const brutoEnd = bruto as {
+        endereco_principal?: Parameters<typeof gravarTresEnderecosDoCliente>[2]['endereco_principal'];
+        endereco_cobranca?: Parameters<typeof gravarTresEnderecosDoCliente>[2]['endereco_cobranca'];
+        endereco_entrega?: Parameters<typeof gravarTresEnderecosDoCliente>[2]['endereco_entrega'];
+        endereco?: { codigo_uf?: string | null; codigo_municipio?: string | null } | null;
+      };
+      if (brutoEnd.endereco_principal || brutoEnd.endereco_cobranca || brutoEnd.endereco_entrega) {
+        await gravarTresEnderecosDoCliente(ctx.db, id, {
+          endereco_principal: brutoEnd.endereco_principal ?? null,
+          endereco_cobranca: brutoEnd.endereco_cobranca ?? null,
+          endereco_entrega: brutoEnd.endereco_entrega ?? null,
+        });
+      }
+      const codMun = brutoEnd.endereco_principal?.codigo_municipio ?? brutoEnd.endereco?.codigo_municipio ?? null;
+      const codUf = brutoEnd.endereco_principal?.codigo_uf ?? brutoEnd.endereco?.codigo_uf ?? (codMun && /^[0-9]{7}$/.test(codMun) ? codMun.slice(0, 2) : null);
+      if ((codUf && /^[0-9]{2}$/.test(codUf)) || (codMun && /^[0-9]{7}$/.test(codMun))) {
+        await ctx.db.query(
+          'update core.cliente set codigo_uf = coalesce($2, codigo_uf), codigo_municipio = coalesce($3, codigo_municipio) where id = $1',
+          [id, codUf && /^[0-9]{2}$/.test(codUf) ? codUf : null, codMun && /^[0-9]{7}$/.test(codMun) ? codMun : null],
+        );
+      }
     }
     await ctx.publicar(
       EVENTO_CLIENTE_ATUALIZADO,

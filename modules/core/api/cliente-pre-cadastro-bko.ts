@@ -153,7 +153,47 @@ async function lerPreCadastroAtual(db: ClienteBanco, id: string): Promise<PreCad
     )
   ).rows[0] as (Record<string, unknown> & { erros: unknown }) | undefined;
   if (!l) throw naoEncontrado();
-  return PreCadastroAtualSchema.parse({ ...l, erros: errosRecusaSeguros(l.erros) });
+  const ends = (
+    await db.query<{
+      tipo: 'principal' | 'cobranca' | 'entrega';
+      codigo_uf: string | null;
+      uf: string;
+      codigo_municipio: string | null;
+      cidade: string;
+      bairro: string | null;
+      cep: string | null;
+      logradouro: string;
+      numero: string | null;
+      complemento: string | null;
+    }>(
+      'select tipo, codigo_uf, uf, codigo_municipio, cidade, bairro, cep, logradouro, numero, complemento from core.cliente_endereco where cliente_id = $1 and deleted_at is null and ativo',
+      [id],
+    )
+  ).rows;
+  const porTipo = new Map(
+    ends.map((e) => [
+      e.tipo,
+      {
+        codigo_uf: e.codigo_uf,
+        uf: e.uf,
+        codigo_municipio: e.codigo_municipio,
+        municipio: e.cidade,
+        cidade: e.cidade,
+        bairro: e.bairro,
+        cep: e.cep,
+        logradouro: e.logradouro,
+        numero: e.numero,
+        complemento: e.complemento,
+      },
+    ]),
+  );
+  return PreCadastroAtualSchema.parse({
+    ...l,
+    erros: errosRecusaSeguros(l.erros),
+    ...(porTipo.has('principal') ? { endereco_principal: porTipo.get('principal') } : {}),
+    ...(porTipo.has('cobranca') ? { endereco_cobranca: porTipo.get('cobranca') } : {}),
+    ...(porTipo.has('entrega') ? { endereco_entrega: porTipo.get('entrega') } : {}),
+  });
 }
 
 interface LinhaTentativa {

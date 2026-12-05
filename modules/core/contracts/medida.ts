@@ -62,8 +62,13 @@ export const MedidaIdParamSchema = z.object({ id: z.string().uuid() });
  */
 export const ProdutoMedidasPutSchema = z.object({
   unidade: z.string().max(40),
+  ean: z.string().max(20).nullable().optional(),
   embalagem_medida: z.string().max(40).nullable().optional(),
   // Tolerante de propósito (como os demais textos): quem recusa fora de 2 a 9999 é o domínio, com 422 EMBALAGEM_INVALIDA.
   embalagem_quantidade: z.number().nullable().optional(),
+  /** Frente B (0127): Caixa Master diretamente em core.produto (unidade, quantidade > 0 e EAN opcional). */
+  caixa_master_unidade: z.string().max(40).nullable().optional(),
+  caixa_master_quantidade: z.number().nullable().optional(),
+  caixa_master_ean: z.string().max(20).nullable().optional(),
 });
 export type ProdutoMedidasPut = z.infer<typeof ProdutoMedidasPutSchema>;

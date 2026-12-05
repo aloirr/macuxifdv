@@ -94,7 +94,7 @@ export const TABELAS_SYNC = {
   cliente: {
     tabela: 'core.cliente',
     colunas:
-      'documento, razao_social, nome_fantasia, segmento, telefone, email, logradouro, numero, bairro, cidade, uf, cep, latitude::text as latitude, longitude::text as longitude, ativo, inscricao_estadual, ind_ie_dest, observacao, cadastro_incompleto, cadastro_campos_faltantes, prazo_medio_max_dias, formas_pagamento, canal, filial_id, status_cadastro, motivo_recusa, revisao_cadastro, erros_recusa, codigo_fdv',
+      'documento, razao_social, nome_fantasia, segmento, telefone, email, logradouro, numero, bairro, cidade, uf, codigo_uf, codigo_municipio, cep, latitude::text as latitude, longitude::text as longitude, ativo, inscricao_estadual, ind_ie_dest, observacao, cadastro_incompleto, cadastro_campos_faltantes, prazo_medio_max_dias, formas_pagamento, canal, filial_id, status_cadastro, motivo_recusa, revisao_cadastro, erros_recusa, codigo_fdv',
     colunaCliente: 'id',
   },
   carteira: {
@@ -105,7 +105,7 @@ export const TABELAS_SYNC = {
     // vigentes e encerradas há ≤ 40 dias
     janela: "(fim is null or fim >= {{hoje}} - 40)",
   },
-  produto: { tabela: 'core.produto', colunas: 'sku, ean, nome, marca, categoria, unidade, embalagem_medida, embalagem_quantidade, preco_venda_cents::float8 as preco_venda_cents, desconto_maximo_pct::float8 as desconto_maximo_pct, ativo', colunaCliente: null },
+  produto: { tabela: 'core.produto', colunas: 'sku, ean, nome, marca, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade::float8 as caixa_master_quantidade, caixa_master_ean, preco_venda_cents::float8 as preco_venda_cents, desconto_maximo_pct::float8 as desconto_maximo_pct, ativo', colunaCliente: null },
   // RN-VEN-11a (T-0168): a linha do próprio usuário (e da equipe visível) com as colunas de limite de desconto; sem nome, e-mail nem telefone.
   usuario: {
     // T-0176 / RN-CORE-39: `filial_cadastro_id`, `filial_venda_ids` e `sem_filial` (sem cadastro, qualquer perfil); o `updated_at` acompanha a troca de filiais (cadastro ou venda)
@@ -147,7 +147,7 @@ export const TABELAS_SYNC = {
   produto_unidade: { tabela: 'core.produto_unidade', colunas: 'produto_id, unidade, fator, ean, padrao, ativo', colunaCliente: null },
   cliente_endereco: {
     tabela: 'core.cliente_endereco',
-    colunas: 'cliente_id, tipo, descricao, logradouro, numero, complemento, bairro, cidade, uf, cep, latitude::text as latitude, longitude::text as longitude, principal, ativo',
+    colunas: 'cliente_id, tipo, descricao, logradouro, numero, complemento, bairro, cidade, uf, codigo_uf, codigo_municipio, cep, latitude::text as latitude, longitude::text as longitude, principal, ativo',
     colunaCliente: 'cliente_id',
   },
   cliente_contato: {

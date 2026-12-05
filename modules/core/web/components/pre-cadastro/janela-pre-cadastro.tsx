@@ -5,10 +5,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ehInscricaoEstadualIsenta, OPCOES_PORTE_EMPRESA } from '@macuxi/platform-sdk';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 import { somenteDigitos } from '@macuxi/comum';
-import { UFS_BRASIL } from '@macuxi/comum/endereco';
 import { aplicarMascara, CampoFormulario, CLASSE_CAMPO, JanelaCadastro, Notice, PainelAba, propsDoInputComMascara, useToast } from '@macuxi/ui/web';
 import type { PreCadastroAtual } from '../../../contracts';
-import { FALTA_OBRIGATORIO_PRE_CADASTRO, obrigatoriosDoPreCadastro, validarPreCadastro } from '../../../domain';
+import {
+  copiarEnderecoPrincipal,
+  ENDERECO_IBGE_VAZIO,
+  enderecosIguais,
+  FALTA_OBRIGATORIO_PRE_CADASTRO,
+  formularioDoEnderecoIbge,
+  obrigatoriosDoPreCadastro,
+  payloadDoEnderecoIbge,
+  ROTULO_TIPO_ENDERECO,
+  validarPreCadastro,
+  type EnderecoFormularioIbge,
+} from '../../../domain';
 import {
   CAMPO_VENDEDOR,
   colunaExigida,
@@ -33,6 +43,7 @@ import {
   type JanelaDaUrl,
 } from '../../lib/pre-cadastro-janela';
 import { CodigosDoCliente } from '../codigos-cliente';
+import { BlocoEnderecoIbge } from '../endereco/bloco-endereco-ibge';
 import { CHAVE_CAMPOS_OBRIGATORIOS, CHAVE_RECUSADOS, criarApiCamposObrigatorios, type ApiRecusados } from './api';
 
 const P = 'core.pre_cadastros';
@@ -48,9 +59,10 @@ export interface PropsJanelaPreCadastro {
 }
 
 /**
- * Janela do pré-cadastro do BKO (T-0213; T-0237; RN-CORE-78 e RN-CORE-79; ADR 0069): "+ Novo" (`POST`, origem `bko`, id gerado na tela) e "Editar"
- * do recusado (`PUT`, revisão nova do mesmo cliente), na `JanelaCadastro` grande com as abas Dados e Endereço em grade de 12 colunas.
- * Inscrição estadual encurtada com checkbox `Isento` na mesma linha e `Tipo de empresa (Porte)` (`MEI / ME / EPP / Demais`).
+ * Janela do pré-cadastro do BKO (T-0213; T-0237; Frente B 0127; RN-CORE-78, RN-CORE-79 e RN-CORE-97; ADR 0069):
+ * "+ Novo" (`POST`, origem `bko`) e "Editar" do recusado (`PUT`), com as abas Dados e Endereço em grade de 12 colunas.
+ * Aba Endereço traz os 3 blocos oficiais (Principal Receita Federal, Cobrança e Entrega) com cascata UF → Cidade → Bairro (IBGE),
+ * códigos UF e Município IBGE, opção `Mesmo endereço principal` e botão `Copiar do endereço principal`.
  */
 export function JanelaPreCadastro({ modo, api, fuso, aoFechar }: PropsJanelaPreCadastro) {
   const apiCampos = useMemo(() => criarApiCamposObrigatorios(), []);
@@ -90,12 +102,43 @@ interface PropsFormulario {
   aoFechar: () => void;
 }
 
+function principalInicial(atual: PreCadastroAtual | null): EnderecoFormularioIbge {
+  if (!atual) return { ...ENDERECO_IBGE_VAZIO };
+  if (atual.endereco_principal) return formularioDoEnderecoIbge(atual.endereco_principal);
+  return formularioDoEnderecoIbge({
+    codigo_uf: atual.codigo_uf ?? null,
+    uf: atual.uf ?? null,
+    codigo_municipio: atual.codigo_municipio ?? null,
+    municipio: atual.cidade ?? null,
+    cidade: atual.cidade ?? null,
+    bairro: atual.bairro ?? null,
+    cep: atual.cep ?? null,
+    logradouro: atual.logradouro ?? null,
+    numero: atual.numero ?? null,
+    complemento: null,
+  });
+}
+
 function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
   const qc = useQueryClient();
   const toast = useToast();
   // o id do cliente novo nasce na tela: repetir o envio devolve o mesmo cadastro (idempotente)
   const idDoNovo = useMemo(() => crypto.randomUUID(), []);
   const [valores, setValores] = useState<ValoresPreCadastro>(() => (atual ? valoresDosDados(atual) : COLUNAS_VAZIAS));
+  const [endPrincipal, setEndPrincipal] = useState<EnderecoFormularioIbge>(() => principalInicial(atual));
+  const [endCobranca, setEndCobranca] = useState<EnderecoFormularioIbge>(() =>
+    atual?.endereco_cobranca ? formularioDoEnderecoIbge(atual.endereco_cobranca) : principalInicial(atual),
+  );
+  const [endEntrega, setEndEntrega] = useState<EnderecoFormularioIbge>(() =>
+    atual?.endereco_entrega ? formularioDoEnderecoIbge(atual.endereco_entrega) : principalInicial(atual),
+  );
+  const [cobrancaIgualPrincipal, setCobrancaIgualPrincipal] = useState<boolean>(() =>
+    atual?.endereco_cobranca ? enderecosIguais(formularioDoEnderecoIbge(atual.endereco_cobranca), principalInicial(atual)) : true,
+  );
+  const [entregaIgualPrincipal, setEntregaIgualPrincipal] = useState<boolean>(() =>
+    atual?.endereco_entrega ? enderecosIguais(formularioDoEnderecoIbge(atual.endereco_entrega), principalInicial(atual)) : true,
+  );
+
   // erros por campo da última recusa: abrem marcados; a marca sai quando o valor do campo muda (spec §4)
   const [marcas, setMarcas] = useState(() => errosDaRecusaPorColuna(atual?.erros));
   const [tentou, setTentou] = useState(false);
@@ -125,8 +168,24 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
     return (visivel ? v : undefined) ?? marcas[c];
   };
 
+  const montarExtrasEnderecos = () => {
+    const principalPayload = payloadDoEnderecoIbge(endPrincipal);
+    const cobrancaEfetivo = cobrancaIgualPrincipal ? copiarEnderecoPrincipal(endPrincipal) : endCobranca;
+    const entregaEfetivo = entregaIgualPrincipal ? copiarEnderecoPrincipal(endPrincipal) : endEntrega;
+    return {
+      codigo_uf: principalPayload.codigo_uf ?? null,
+      codigo_municipio: principalPayload.codigo_municipio ?? null,
+      endereco_principal: principalPayload,
+      endereco_cobranca: payloadDoEnderecoIbge(cobrancaEfetivo, cobrancaIgualPrincipal),
+      endereco_entrega: payloadDoEnderecoIbge(entregaEfetivo, entregaIgualPrincipal),
+    };
+  };
+
   const salvar = useMutation({
-    mutationFn: () => (atual ? api.reenviar(atual.id, corpoDaCorrecao(atual, valores)) : api.criar(corpoDoNovoPreCadastro(idDoNovo, valores))),
+    mutationFn: () => {
+      const extras = montarExtrasEnderecos();
+      return atual ? api.reenviar(atual.id, corpoDaCorrecao(atual, valores, extras)) : api.criar(corpoDoNovoPreCadastro(idDoNovo, valores, extras));
+    },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: CHAVE_RECUSADOS });
       toast('success', TEXTO_PRE_CADASTRO_SALVO);
@@ -158,6 +217,31 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
     setValores((v) => ({ ...v, [c]: texto }));
   };
 
+  const atualizarPrincipal = (proximo: EnderecoFormularioIbge) => {
+    setAlterado(true);
+    setEndPrincipal(proximo);
+    setMarcas((m) => ({
+      ...m,
+      ...(proximo.cep !== endPrincipal.cep ? { cep: undefined } : {}),
+      ...(proximo.logradouro !== endPrincipal.logradouro ? { logradouro: undefined } : {}),
+      ...(proximo.numero !== endPrincipal.numero ? { numero: undefined } : {}),
+      ...(proximo.bairro !== endPrincipal.bairro ? { bairro: undefined } : {}),
+      ...(proximo.municipio !== endPrincipal.municipio ? { cidade: undefined } : {}),
+      ...(proximo.uf !== endPrincipal.uf ? { uf: undefined } : {}),
+    }));
+    setValores((v) => ({
+      ...v,
+      cep: proximo.cep,
+      logradouro: proximo.logradouro,
+      numero: proximo.numero,
+      bairro: proximo.bairro,
+      cidade: proximo.municipio,
+      uf: proximo.uf,
+    }));
+    if (cobrancaIgualPrincipal) setEndCobranca(copiarEnderecoPrincipal(proximo));
+    if (entregaIgualPrincipal) setEndEntrega(copiarEnderecoPrincipal(proximo));
+  };
+
   const alternarIsentoIe = (marcar: boolean) => {
     const r = alternarIsentoInscricaoEstadual(valores.inscricao_estadual ?? '', ieAnteriorRef.current, marcar);
     ieAnteriorRef.current = r.ultimoNumerico;
@@ -170,6 +254,8 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
     if (primeira) return irAoCampo(primeira);
     salvar.mutate();
   };
+
+  const enderecoObrigatorio = colunaExigida(valores, lista, 'logradouro');
 
   return (
     <JanelaCadastro<AbaPreCadastro>
@@ -195,94 +281,144 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
             <span data-testid={`${P}.form.campo.vendedor`}>{`${rotuloDoCampo(CAMPO_VENDEDOR)}: ${erroVendedor}`}</span>
           </Notice>
         )}
-        {ABAS_DA_JANELA.map((a) => (
-          <PainelAba key={a.id} idBase={ID_BASE} id={a.id} ativo={aba === a.id} className="grid grid-cols-12 gap-x-4 gap-y-3 max-sm:grid-cols-1">
-            {GRADE_DA_CORRECAO.filter((g) => a.colunas.includes(g.coluna)).map(({ coluna, largura, mascara }) => (
-              <div key={coluna} className={`${largura} max-sm:col-span-1`}>
-                {coluna === 'inscricao_estadual' ? (
-                  <div className="flex min-w-0 items-start gap-3">
-                    <CampoFormulario
-                      rotulo={rotuloDoCampo(coluna)}
-                      opcional={!colunaExigida(valores, lista, coluna)}
-                      erro={erroDe(coluna)}
-                      className="min-w-0 flex-1"
-                    >
-                      <input
-                        className={CLASSE_CAMPO}
-                        maxLength={20}
-                        disabled={isentoIe}
-                        value={isentoIe ? '—' : (valores.inscricao_estadual ?? '')}
-                        aria-invalid={Boolean(erroDe(coluna))}
-                        onChange={(e) => {
-                          ieAnteriorRef.current = e.target.value;
-                          mudar(coluna, e.target.value);
-                        }}
-                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
-                        data-testid={`${P}.form.campo.${coluna}`}
-                      />
-                    </CampoFormulario>
-                    <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
-                      <input
-                        type="checkbox"
-                        data-testid={`${P}.form.campo.inscricao_estadual_isento`}
-                        checked={isentoIe}
-                        onChange={(e) => alternarIsentoIe(e.target.checked)}
-                        className="h-4 w-4 cursor-pointer rounded border-field accent-accent"
-                      />
-                      Isento
-                    </label>
-                  </div>
-                ) : (
-                  <CampoFormulario rotulo={coluna === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(coluna)} opcional={!colunaExigida(valores, lista, coluna)} erro={erroDe(coluna)}>
-                    {coluna === 'uf' ? (
-                      <select
-                        className={CLASSE_CAMPO}
-                        value={valores.uf ?? ''}
-                        aria-invalid={Boolean(erroDe(coluna))}
-                        onChange={(e) => mudar(coluna, e.target.value)}
-                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
-                        data-testid={`${P}.form.campo.${coluna}`}
-                      >
-                        <option value="">Escolher</option>
-                        {UFS_BRASIL.map((uf) => (
-                          <option key={uf} value={uf}>
-                            {uf}
-                          </option>
-                        ))}
-                      </select>
-                    ) : coluna === 'porte' ? (
-                      <select
-                        className={CLASSE_CAMPO}
-                        value={valores.porte ?? ''}
-                        aria-invalid={Boolean(erroDe(coluna))}
-                        onChange={(e) => mudar(coluna, e.target.value)}
-                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
-                        data-testid={`${P}.form.campo.${coluna}`}
-                      >
-                        {OPCOES_PORTE_EMPRESA.map((op) => (
-                          <option key={op.valor} value={op.valor}>
-                            {op.rotulo}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        className={CLASSE_CAMPO}
-                        {...(mascara ? propsDoInputComMascara(mascara) : { maxLength: 200, inputMode: coluna === 'email' ? ('email' as const) : undefined })}
-                        value={mascara ? aplicarMascara(mascara, valores[coluna]) : (valores[coluna] ?? '')}
-                        aria-invalid={Boolean(erroDe(coluna))}
-                        // com máscara, o valor guardado é só de dígitos (o envio vai sem pontuação)
-                        onChange={(e) => mudar(coluna, mascara ? somenteDigitos(aplicarMascara(mascara, e.target.value)) : e.target.value)}
-                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
-                        data-testid={`${P}.form.campo.${coluna}`}
-                      />
-                    )}
+
+        {/* Aba Dados (grade de 12 colunas) */}
+        <PainelAba idBase={ID_BASE} id="dados" ativo={aba === 'dados'} className="grid grid-cols-12 gap-x-4 gap-y-3 max-sm:grid-cols-1">
+          {GRADE_DA_CORRECAO.filter((g) => ABAS_DA_JANELA[0]!.colunas.includes(g.coluna)).map(({ coluna, largura, mascara }) => (
+            <div key={coluna} className={`${largura} max-sm:col-span-1`}>
+              {coluna === 'inscricao_estadual' ? (
+                <div className="flex min-w-0 items-start gap-3">
+                  <CampoFormulario
+                    rotulo={rotuloDoCampo(coluna)}
+                    opcional={!colunaExigida(valores, lista, coluna)}
+                    erro={erroDe(coluna)}
+                    className="min-w-0 flex-1"
+                  >
+                    <input
+                      className={CLASSE_CAMPO}
+                      maxLength={20}
+                      disabled={isentoIe}
+                      value={isentoIe ? '—' : (valores.inscricao_estadual ?? '')}
+                      aria-invalid={Boolean(erroDe(coluna))}
+                      onChange={(e) => {
+                        ieAnteriorRef.current = e.target.value;
+                        mudar(coluna, e.target.value);
+                      }}
+                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                      data-testid={`${P}.form.campo.${coluna}`}
+                    />
                   </CampoFormulario>
-                )}
-              </div>
-            ))}
-          </PainelAba>
-        ))}
+                  <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      data-testid={`${P}.form.campo.inscricao_estadual_isento`}
+                      checked={isentoIe}
+                      onChange={(e) => alternarIsentoIe(e.target.checked)}
+                      className="h-4 w-4 cursor-pointer rounded border-field accent-accent"
+                    />
+                    Isento
+                  </label>
+                </div>
+              ) : (
+                <CampoFormulario rotulo={coluna === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(coluna)} opcional={!colunaExigida(valores, lista, coluna)} erro={erroDe(coluna)}>
+                  {coluna === 'porte' ? (
+                    <select
+                      className={CLASSE_CAMPO}
+                      value={valores.porte ?? ''}
+                      aria-invalid={Boolean(erroDe(coluna))}
+                      onChange={(e) => mudar(coluna, e.target.value)}
+                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                      data-testid={`${P}.form.campo.${coluna}`}
+                    >
+                      {OPCOES_PORTE_EMPRESA.map((op) => (
+                        <option key={op.valor} value={op.valor}>
+                          {op.rotulo}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className={CLASSE_CAMPO}
+                      {...(mascara ? propsDoInputComMascara(mascara) : { maxLength: 200, inputMode: coluna === 'email' ? ('email' as const) : undefined })}
+                      value={mascara ? aplicarMascara(mascara, valores[coluna]) : (valores[coluna] ?? '')}
+                      aria-invalid={Boolean(erroDe(coluna))}
+                      // com máscara, o valor guardado é só de dígitos (o envio vai sem pontuação)
+                      onChange={(e) => mudar(coluna, mascara ? somenteDigitos(aplicarMascara(mascara, e.target.value)) : e.target.value)}
+                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                      data-testid={`${P}.form.campo.${coluna}`}
+                    />
+                  )}
+                </CampoFormulario>
+              )}
+            </div>
+          ))}
+        </PainelAba>
+
+        {/* Aba Endereço: 3 blocos (Principal Receita Federal, Cobrança e Entrega) com cascata IBGE */}
+        <PainelAba idBase={ID_BASE} id="endereco" ativo={aba === 'endereco'} className="flex flex-col gap-4">
+          <BlocoEnderecoIbge
+            tipo="principal"
+            titulo={ROTULO_TIPO_ENDERECO.principal}
+            valor={endPrincipal}
+            aoMudar={atualizarPrincipal}
+            testIdPrefixo={`${P}.endereco.principal`}
+            testIdCampo={(c) => `${P}.form.campo.${c}`}
+            erros={{
+              cep: erroDe('cep'),
+              logradouro: erroDe('logradouro'),
+              numero: erroDe('numero'),
+              bairro: erroDe('bairro'),
+              cidade: erroDe('cidade'),
+              uf: erroDe('uf'),
+            }}
+            aoSairCampo={(c) => setSaiu((s) => new Set(s).add(c))}
+            opcional={!enderecoObrigatorio}
+          />
+
+          <BlocoEnderecoIbge
+            tipo="cobranca"
+            titulo={ROTULO_TIPO_ENDERECO.cobranca}
+            valor={cobrancaIgualPrincipal ? endPrincipal : endCobranca}
+            aoMudar={(p) => {
+              setAlterado(true);
+              setEndCobranca(p);
+            }}
+            testIdPrefixo={`${P}.endereco.cobranca`}
+            opcional
+            mesmoQuePrincipal={cobrancaIgualPrincipal}
+            aoAlternarMesmoQuePrincipal={(marcado) => {
+              setAlterado(true);
+              setCobrancaIgualPrincipal(marcado);
+              if (marcado) setEndCobranca(copiarEnderecoPrincipal(endPrincipal));
+            }}
+            aoCopiarDoPrincipal={() => {
+              setAlterado(true);
+              setEndCobranca(copiarEnderecoPrincipal(endPrincipal));
+            }}
+          />
+
+          <BlocoEnderecoIbge
+            tipo="entrega"
+            titulo={ROTULO_TIPO_ENDERECO.entrega}
+            valor={entregaIgualPrincipal ? endPrincipal : endEntrega}
+            aoMudar={(p) => {
+              setAlterado(true);
+              setEndEntrega(p);
+            }}
+            testIdPrefixo={`${P}.endereco.entrega`}
+            opcional
+            mesmoQuePrincipal={entregaIgualPrincipal}
+            aoAlternarMesmoQuePrincipal={(marcado) => {
+              setAlterado(true);
+              setEntregaIgualPrincipal(marcado);
+              if (marcado) setEndEntrega(copiarEnderecoPrincipal(endPrincipal));
+            }}
+            aoCopiarDoPrincipal={() => {
+              setAlterado(true);
+              setEndEntrega(copiarEnderecoPrincipal(endPrincipal));
+            }}
+          />
+        </PainelAba>
       </div>
     </JanelaCadastro>
   );
