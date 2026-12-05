@@ -16,16 +16,26 @@ const FORM_VAZIO: FormEmpresaCadastro = {
   complemento: '',
   bairro: '',
   municipio: '',
+  municipio_ibge: '',
   uf: '',
   cep: '69053000',
   telefone: '',
   email: '',
   inscricao_estadual: '',
   porte: '',
+  regime_tributario: '',
+  cnae_principal: '',
+  cnae_principal_descricao: '',
+  cnae_secundarios: '',
+  situacao_cadastral: '',
+  situacao_cadastral_data: '',
+  data_abertura: '',
+  natureza_juridica: '',
+  receita_consultada_em: '',
 };
 
 describe('ADR 0075: a Receita completa só o rascunho', () => {
-  it('preserva o que já foi digitado, preenche porte quando vazio e ignora CNPJ e nome fantasia', () => {
+  it('preserva o que já foi digitado, preenche porte e campos da Receita quando vazios e ignora CNPJ e nome fantasia', () => {
     const form = {
       razao_social: 'Razão digitada',
       logradouro: 'Rua digitada',
@@ -33,12 +43,22 @@ describe('ADR 0075: a Receita completa só o rascunho', () => {
       complemento: null,
       bairro: null,
       municipio: null,
+      municipio_ibge: null,
       uf: null,
       cep: null,
       telefone: null,
       email: 'antes@example.test',
       inscricao_estadual: 'IE digitada',
       porte: null,
+      regime_tributario: null,
+      cnae_principal: null,
+      cnae_principal_descricao: null,
+      cnae_secundarios: null,
+      situacao_cadastral: null,
+      situacao_cadastral_data: null,
+      data_abertura: null,
+      natureza_juridica: null,
+      receita_consultada_em: null,
     };
     const consulta: ConsultaCnpjResposta = {
       cnpj: '11222333000181',
@@ -46,27 +66,44 @@ describe('ADR 0075: a Receita completa só o rascunho', () => {
       nome_fantasia: 'Marca da consulta',
       endereco: { logradouro: 'Outra rua', numero: '45', complemento: null, bairro: 'Centro' },
       municipio: 'Manaus',
+      municipio_ibge: '1302603',
       uf: 'AM',
       cep: '69000000',
       telefone: null,
       email: 'outro@example.test',
       fonte: 'brasilapi',
       situacao_cadastral: 'ativa',
-      cnae_principal: null,
+      situacao_cadastral_data: '2020-05-10',
+      data_abertura: '2018-01-15',
+      natureza_juridica: '206-2 - Sociedade Empresária Limitada',
+      cnae_principal: { codigo: '4530703', descricao: 'Comércio a varejo de peças' },
+      cnae_secundarios: [{ codigo: '4530701', descricao: 'Comércio por atacado' }],
       porte: 'EPP',
+      regime_tributario: 'simples',
     };
-    const novo = completarCadastro(form, consulta);
+    const consultadoEm = '2026-12-05T14:00:00.000Z';
+    const novo = completarCadastro(form, consulta, consultadoEm);
     expect(novo).toEqual({
       ...form,
       numero: '45',
       bairro: 'Centro',
       municipio: 'Manaus',
+      municipio_ibge: '1302603',
       uf: 'AM',
-      cep: '69000000',
+      cep: '69000-000',
       porte: 'EPP',
+      regime_tributario: 'simples',
+      cnae_principal: '4530-7/03',
+      cnae_principal_descricao: 'Comércio a varejo de peças',
+      cnae_secundarios: '4530-7/01 — Comércio por atacado',
+      situacao_cadastral: 'Ativa',
+      situacao_cadastral_data: '2020-05-10',
+      data_abertura: '2018-01-15',
+      natureza_juridica: '206-2 - Sociedade Empresária Limitada',
+      receita_consultada_em: consultadoEm,
     });
     expect(form.numero).toBeNull();
-    expect(completarCadastro(novo, consulta)).toEqual(novo);
+    expect(completarCadastro(novo, consulta, consultadoEm)).toEqual(novo);
   });
 });
 
