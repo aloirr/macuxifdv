@@ -10,10 +10,10 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListaEmpresasSchema } from '@macuxi/platform-sdk';
-import { Badge, ErrorBlock, LoadingBlock, PageHeader, Panel, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, CLASSE_CAMPO_BASE, ErrorBlock, LoadingBlock, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { chamarPortal, mensagemDoErro } from '@/lib/portal-api';
 import { ACOMPANHAR_ACAO_MS, rotuloDoStatus, TEXTOS_EMPRESA_ACOES, tomDoStatus, type EmpresaResumo } from '@/lib/portal-empresa-acoes';
@@ -22,7 +22,7 @@ import { usoDaConsulta } from '@/lib/vigia-sessao';
 import { TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
-import { CAMINHO_EMPRESA_DADOS, comEmpresa } from '@/lib/portal-plataforma';
+import { CAMINHO_EMPRESA_DADOS, comEmpresa, filtrarEmpresas } from '@/lib/portal-plataforma';
 import { CAMINHO_EMPRESAS, CAMINHO_NOVA_EMPRESA, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
 import { LinkBotao, useSessaoPortal } from './base';
 import { MolduraPlataforma } from './moldura-plataforma';
@@ -80,21 +80,19 @@ function AbrindoAEmpresa() {
 export function TelaEmpresas() {
   const pode = useSoTimeMacuxi();
   return (
-    <MolduraPlataforma
-      titulo={
-        pode ? (
-          <PageHeader
-            title="Empresas"
-            actions={
-              <LinkBotao href={CAMINHO_NOVA_EMPRESA} testId="empresas.nova" primario>
-                {TEXTOS_NOVA_EMPRESA.titulo}
-              </LinkBotao>
-            }
-          />
-        ) : undefined
-      }
-    >
-      {pode ? <ListaEmpresas /> : <AbrindoAEmpresa />}
+    <MolduraPlataforma>
+      {pode ? (
+        <>
+          <ListaEmpresas />
+          <RodapeFixo>
+            <LinkBotao href={CAMINHO_NOVA_EMPRESA} testId="empresas.nova" primario>
+              + {TEXTOS_NOVA_EMPRESA.titulo}
+            </LinkBotao>
+          </RodapeFixo>
+        </>
+      ) : (
+        <AbrindoAEmpresa />
+      )}
     </MolduraPlataforma>
   );
 }
@@ -102,68 +100,86 @@ export function TelaEmpresas() {
 export function ListaEmpresas() {
   const q = useEmpresas();
   const acoes = useAcoesDasEmpresas(CHAVE_EMPRESAS);
+  const [busca, setBusca] = useState('');
   if (q.isPending) return <LoadingBlock label="Buscando as empresas…" />;
   if (q.isError) return <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />;
-  if (q.data.length === 0) {
-    return (
-      <div className="flex flex-col gap-3">
-        {acoes.topo}
+
+  const visiveis = filtrarEmpresas(q.data, busca);
+  const comAcoes = q.data.some((e) => e.acoes);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeader
+          title={
+            <>
+              Empresas <span className="text-[18px] font-medium text-ink-2">· {visiveis.length}</span>
+            </>
+          }
+        />
+        <input
+          type="search"
+          value={busca}
+          onChange={(ev) => setBusca(ev.target.value)}
+          placeholder="Buscar por código ou nome"
+          aria-label="Buscar por código ou nome"
+          data-testid="empresas.busca"
+          className={`${CLASSE_CAMPO_BASE} w-full sm:w-80`}
+        />
+      </div>
+      {acoes.topo}
+      {visiveis.length === 0 ? (
         <Panel>
           <span data-testid="empresas.vazio" className="py-4 text-[15px] text-ink-2">
-            Nenhuma empresa ainda.
+            {q.data.length === 0 ? 'Nenhuma empresa ainda.' : 'Nenhuma empresa encontrada para a busca.'}
           </span>
         </Panel>
-      </div>
-    );
-  }
-  const comAcoes = q.data.some((e) => e.acoes);
-  return (
-    <div className="flex flex-col gap-3">
-      {acoes.topo}
-      <Panel>
-        <TableScroll minWidth={comAcoes ? 1040 : 760}>
-          <table data-testid="empresas.lista" className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr>
-                <th className={th}>Empresa</th>
-                <th className={th}>Código</th>
-                <th className={th}>CNPJ</th>
-                <th className={th}>Plano</th>
-                <th className={th}>Situação</th>
-                <th className={th}>Criada em</th>
-                {comAcoes && <th className={th}>{TEXTOS_EMPRESA_ACOES.colunaBackup}</th>}
-                {comAcoes && <th className={th} aria-label={TEXTOS_EMPRESA_ACOES.colunaAcoes} />}
-              </tr>
-            </thead>
-            <tbody>
-              {q.data.map((e) => (
-                <tr key={e.id} data-testid={`empresas.linha-${e.codigo}`} className="hover:bg-ground">
-                  <td className={`${td} whitespace-nowrap`}>
-                    <Link href={comEmpresa(CAMINHO_EMPRESA_DADOS, e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
-                      {e.razao_social}
-                    </Link>
-                  </td>
-                  <td className={`${td} font-mono whitespace-nowrap`}>{codigoDaLicenca(e.codigo)}</td>
-                  <td className={`${td} whitespace-nowrap tabular-nums`}>{e.cnpj ? mascararCnpj(e.cnpj) : '—'}</td>
-                  <td className={td}>
-                    <CelulaPlano empresa={e} />
-                  </td>
-                  <td className={td} data-testid={`empresas.situacao-${e.codigo}`}>
-                    <Badge tone={tomDoStatus(e.status)}>{rotuloDoStatus(e.status)}</Badge>
-                  </td>
-                  <td className={`${td} tabular-nums`}>{data(e.criada_em)}</td>
-                  {comAcoes && <td className={td}>{e.acoes ? <CelulaBackup empresa={{ ...e, acoes: e.acoes }} pedindo={acoes.pedindoBackup.has(e.id)} /> : '—'}</td>}
-                  {comAcoes && (
-                    <td className={`${td} w-12 text-right`}>
-                      {e.acoes && <MenuDaEmpresa empresa={{ ...e, acoes: e.acoes }} acoes={acoes.menu({ ...e, acoes: e.acoes })} />}
-                    </td>
-                  )}
+      ) : (
+        <Panel>
+          <TableScroll minWidth={comAcoes ? 920 : 680}>
+            <table data-testid="empresas.lista" className="w-full table-auto border-collapse text-[14px]">
+              <thead>
+                <tr>
+                  <th className={th}>Empresa</th>
+                  <th className={`${th} w-[1%] whitespace-nowrap`}>Código</th>
+                  <th className={`${th} w-[1%] whitespace-nowrap`}>CNPJ</th>
+                  <th className={`${th} w-[1%] whitespace-nowrap`}>Plano</th>
+                  <th className={`${th} w-[1%] whitespace-nowrap`}>Situação</th>
+                  <th className={`${th} w-[1%] whitespace-nowrap`}>Criada em</th>
+                  {comAcoes && <th className={`${th} w-[1%] whitespace-nowrap`}>{TEXTOS_EMPRESA_ACOES.colunaBackup}</th>}
+                  {comAcoes && <th className={`${th} w-[1%] text-right whitespace-nowrap`}>{TEXTOS_EMPRESA_ACOES.colunaAcoes}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableScroll>
-      </Panel>
+              </thead>
+              <tbody>
+                {visiveis.map((e) => (
+                  <tr key={e.id} data-testid={`empresas.linha-${e.codigo}`} className="hover:bg-ground">
+                    <td className={td}>
+                      <Link href={comEmpresa(CAMINHO_EMPRESA_DADOS, e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
+                        {e.razao_social}
+                      </Link>
+                    </td>
+                    <td className={`${td} w-[1%] font-mono whitespace-nowrap`}>{codigoDaLicenca(e.codigo)}</td>
+                    <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>{e.cnpj ? mascararCnpj(e.cnpj) : '—'}</td>
+                    <td className={`${td} w-[1%] whitespace-nowrap`}>
+                      <CelulaPlano empresa={e} />
+                    </td>
+                    <td className={`${td} w-[1%] whitespace-nowrap`} data-testid={`empresas.situacao-${e.codigo}`}>
+                      <Badge tone={tomDoStatus(e.status)}>{rotuloDoStatus(e.status)}</Badge>
+                    </td>
+                    <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>{data(e.criada_em)}</td>
+                    {comAcoes && <td className={`${td} w-[1%] whitespace-nowrap`}>{e.acoes ? <CelulaBackup empresa={{ ...e, acoes: e.acoes }} pedindo={acoes.pedindoBackup.has(e.id)} /> : '—'}</td>}
+                    {comAcoes && (
+                      <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                        {e.acoes && <MenuDaEmpresa empresa={{ ...e, acoes: e.acoes }} acoes={acoes.menu({ ...e, acoes: e.acoes })} />}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        </Panel>
+      )}
       {acoes.fundo}
     </div>
   );

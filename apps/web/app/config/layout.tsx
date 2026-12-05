@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { ClienteVaiAoBko } from '@/components/portal/cliente-no-bko';
 
-export const metadata: Metadata = { title: { default: 'Portal de implantação', template: '%s · Portal de implantação Macuxi' }, robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { default: 'Plataforma — Macuxi FDV', template: '%s · Plataforma — Macuxi FDV' }, robots: { index: false, follow: false } };
 
 /**
  * Portal de implantação (`fdv.macuxifdv.com.br/config`, ADR 0071; antes `config.macuxifdv.com.br`, T-0087, ADR 0029), fora do

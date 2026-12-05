@@ -13,7 +13,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FraseCargaSchema, FrasesCargaListaSchema, ordenarFrasesDoPortal, type FraseCarga } from '@macuxi/platform-sdk';
-import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { chamarPortal, ErroPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
@@ -37,24 +37,18 @@ export function TelaFrasesCarga() {
   // o diálogo: `null` fechado; `{ frase: null }` incluir; `{ frase }` editar
   const [dialogo, setDialogo] = useState<{ frase: FraseCarga | null } | null>(null);
   return (
-    <MolduraPlataforma
-      titulo={
-        pode ? (
-          <PageHeader
-            title={T.titulo}
-            actions={
-              <Button variant="primary" data-testid="frases.incluir" onClick={() => setDialogo({ frase: null })}>
-                {T.incluir}
-              </Button>
-            }
-          />
-        ) : undefined
-      }
-    >
+    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
       {pode === null ? (
         <LoadingBlock label={T.carregando} />
       ) : pode ? (
-        <ListaFrases dialogo={dialogo} setDialogo={setDialogo} />
+        <>
+          <ListaFrases dialogo={dialogo} setDialogo={setDialogo} />
+          <RodapeFixo>
+            <Button variant="primary" data-testid="frases.incluir" onClick={() => setDialogo({ frase: null })}>
+              {T.incluir}
+            </Button>
+          </RodapeFixo>
+        </>
       ) : (
         <SemAcessoTimeMacuxi testId="frases.sem-acesso" />
       )}

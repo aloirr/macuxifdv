@@ -21,6 +21,7 @@ import {
   MENU_PLATAFORMA,
   menuDaSessao,
   paginaNoRegistro,
+  trilhaDaPlataforma,
 } from './portal-plataforma';
 import { paginaDoBkoExiste } from './portal-paginas-bko';
 
@@ -170,19 +171,19 @@ describe('ficha antiga do time Macuxi', () => {
   });
 });
 
-describe('menu do portal (spec §1 e §8)', () => {
-  it('Empresa (Dados cadastrais · Licenças · Integração) e Plataforma (Empresas · Diagnósticos · Frases da carga · Comunicados)', () => {
+describe('menu do portal (T-0234: ordem alfabética + trilha em paridade com ERP)', () => {
+  it('Empresa (Dados cadastrais · Integração · Licenças) e Plataforma (Comunicados · Diagnósticos · Empresas · Frases da carga)', () => {
     expect(MENU_PLATAFORMA.map((g) => [g.titulo, g.itens.map((i) => i.rotulo)])).toEqual([
-      ['Empresa', ['Dados cadastrais', 'Licenças', 'Integração']],
-      ['Plataforma', ['Empresas', 'Diagnósticos', 'Frases da carga', 'Comunicados']],
+      ['Empresa', ['Dados cadastrais', 'Integração', 'Licenças']],
+      ['Plataforma', ['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']],
     ]);
     expect(MENU_PLATAFORMA[0]?.itens.map((i) => i.href)).toEqual([
       '/config/empresa/dados',
-      '/config/empresa/licencas',
       '/config/empresa/integracao',
+      '/config/empresa/licencas',
     ]);
   });
-  it('item ativo e grupo pelo caminho; Empresas não confunde com Empresa', () => {
+  it('item ativo, grupo e trilha pelo caminho; Empresas não confunde com Empresa', () => {
     expect(itemAtivoDaPlataforma('/config/empresa/licencas')).toBe('/config/empresa/licencas');
     expect(itemAtivoDaPlataforma('/empresa/integracao')).toBe('/config/empresa/integracao');
     expect(itemAtivoDaPlataforma('/config/empresas')).toBe('/config/empresas');
@@ -193,6 +194,19 @@ describe('menu do portal (spec §1 e §8)', () => {
     expect(grupoDaPlataforma(null)).toBe('plataforma');
     expect(ehTelaDaEmpresa('/config/empresa/dados')).toBe(true);
     expect(ehTelaDaEmpresa('/config/empresas')).toBe(false);
+    expect(trilhaDaPlataforma('/config/empresas', '/config/empresas')).toEqual([
+      { rotulo: 'Plataforma', href: '/config/empresas' },
+      { rotulo: 'Empresas' },
+    ]);
+    expect(trilhaDaPlataforma('/config/empresas', '/config/empresas/nova')).toEqual([
+      { rotulo: 'Plataforma', href: '/config/empresas' },
+      { rotulo: 'Empresas', href: '/config/empresas' },
+      { rotulo: 'Nova empresa' },
+    ]);
+    expect(trilhaDaPlataforma('/config/perfis', '/config/perfis')).toEqual([
+      { rotulo: 'Plataforma', href: '/config/empresas' },
+      { rotulo: 'Perfis' },
+    ]);
   });
 });
 
