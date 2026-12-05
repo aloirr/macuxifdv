@@ -176,7 +176,8 @@ describe('T-0224: padrão de tabela ERP em TabelaDados, th, td, CLASSE_ZEBRA_TAB
     expect(html).toContain('border-b-2 border-accent');
     expect(html).toContain('bg-[var(--color-linha-alternada,#FBFAF8)]');
     expect(html).toContain('text-accent-ink uppercase');
-    expect(html).toContain('width:120px');
+    expect(html).toContain('table-auto');
+    expect(html).toContain('w-[1%] text-right whitespace-nowrap');
     // botão de ações explícito mesmo com 1 ação, no lugar de "⋯"
     expect(html).toContain('data-testid="pedidos.acoes.ana"');
     expect(html).toContain('>Ações</span>');

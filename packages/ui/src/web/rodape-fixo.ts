@@ -21,13 +21,20 @@ export const ROTULO_NOVO = '+ Novo';
 /** Nome da barra para o leitor de tela. */
 export const ROTULO_RODAPE = 'Ações da página';
 
-/** Classes da barra. `fixo`: presa ao pé da janela, depois do menu lateral; `colado`: `sticky` no pé do conteúdo. Botões sempre embaixo e juntos, alinhados à esquerda. */
+/**
+ * Classes da barra de ações da página (T-0228): sempre `sticky bottom-0` dentro da área útil (`<main>`),
+ * com `mt-auto` para permanecer colada ao fundo do conteúdo e SEMPRE acima do rodapé institucional azul escuro.
+ * Botões sempre embaixo e juntos, alinhados à esquerda.
+ */
 export function classesDoRodapeFixo(posicao: PosicaoDoRodape = 'fixo'): string {
-  const lugar = posicao === 'fixo' ? 'fixed inset-x-0 bottom-0 z-30 px-4 md:left-[240px] md:px-8' : 'sticky bottom-0 z-10';
+  const lugar =
+    posicao === 'fixo'
+      ? 'sticky bottom-0 z-20 mt-auto -mx-4 px-4 md:-mx-8 md:px-8'
+      : 'sticky bottom-0 z-10';
   return `${lugar} flex flex-wrap items-center justify-start gap-x-3 gap-y-2 border-t border-line bg-surface py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`;
 }
 
-/** Reserva no fim do conteúdo (só no modo `fixo`): a última linha da lista nunca fica atrás do rodapé (67/69 + 16). */
+/** Reserva no fim do conteúdo: mantida como constante para compatibilidade de testes/consumidores. */
 export const CLASSE_RESERVA_DO_RODAPE = 'h-[85px] shrink-0 md:h-[83px]';
 
 /** Pilha dos avisos flutuantes: acima do rodapé fixo quando ele existe (67/69 + 16), senão a 16 px do pé. */

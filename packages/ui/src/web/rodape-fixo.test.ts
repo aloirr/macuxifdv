@@ -8,9 +8,10 @@ const lista = (c: string) => c.split(/\s+/);
 
 // T-0213 / T-0224: rodapé fixo da página de cadastro com botões sempre embaixo e juntos, alinhados à esquerda.
 describe('RodapeFixo', () => {
-  it('fixo: preso ao pé, depois do menu lateral de 240 px a partir de 768 px', () => {
+  it('fixo (T-0228): sticky bottom-0 mt-auto dentro do conteúdo, nunca fixed abaixo do rodapé azul escuro', () => {
     const c = lista(classesDoRodapeFixo());
-    expect(c).toEqual(expect.arrayContaining(['fixed', 'inset-x-0', 'bottom-0', 'md:left-[240px]', 'z-30']));
+    expect(c).toEqual(expect.arrayContaining(['sticky', 'bottom-0', 'mt-auto', 'z-20', '-mx-4', 'md:-mx-8']));
+    expect(c).not.toContain('fixed');
     expect(classesDoRodapeFixo('fixo')).toBe(classesDoRodapeFixo());
   });
   it('colado: sticky no pé do conteúdo (construtor, edição de trilha)', () => {

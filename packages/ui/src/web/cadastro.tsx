@@ -12,7 +12,7 @@ import { colunasDaListaCadastro, ordemInicialDaListaCadastro, tituloDoVazio } fr
 import { ROTULO_ACOES } from './acoes-cadastro';
 import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import { ConfirmarPerigo, useAvisoAcimaDoRodape } from './overlay';
-import { CLASSE_RESERVA_DO_RODAPE, classesDoRodapeFixo, ROTULO_NOVO, ROTULO_RODAPE, type PosicaoDoRodape } from './rodape-fixo';
+import { classesDoRodapeFixo, ROTULO_NOVO, ROTULO_RODAPE, type PosicaoDoRodape } from './rodape-fixo';
 import { TabelaDados, type ColunaDaTabela, type PropsTabelaDados } from './tabela-dados-componente';
 import { Button, CampoBusca, EstadoVazio, FilterBar, LoadingBlock, PageHeader } from './ui';
 
@@ -23,7 +23,7 @@ export interface PropsRodapeFixo {
   children: ReactNode;
   /** À esquerda: estado curto ("3 alterações não salvas", "Alterações não salvas"). */
   inicio?: ReactNode;
-  /** `fixo` (padrão): preso ao pé da janela, depois do menu lateral, com reserva no fim do conteúdo; `colado`: sticky. */
+  /** `fixo` (padrão): preso ao pé da área útil (`sticky bottom-0`), sempre acima do rodapé institucional; `colado`: sticky. */
   posicao?: PosicaoDoRodape;
   rotulo?: string;
   testId?: string;
@@ -32,19 +32,16 @@ export interface PropsRodapeFixo {
 /**
  * Barra de botões presa ao pé da página (generaliza as barras feitas à mão em Perfis, no construtor de Questionários e na
  * edição de Trilhas). Fundo branco, divisória em cima, sem sombra. Botões sempre embaixo e juntos, alinhados à esquerda.
- * No modo `fixo`, deixa a reserva da altura no fim do conteúdo e sobe o aviso de salvo do `ToastProvider` acima dela.
+ * No modo `fixo`, fica `sticky bottom-0` dentro da área útil (acima do rodapé institucional azul escuro) e sobe o aviso de salvo do `ToastProvider` acima dela.
  */
 export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO_RODAPE, testId = 'rodape-fixo' }: PropsRodapeFixo) {
   const fixo = posicao === 'fixo';
   useAvisoAcimaDoRodape(fixo);
   return (
-    <>
-      {fixo && <div aria-hidden="true" className={CLASSE_RESERVA_DO_RODAPE} />}
-      <footer aria-label={rotulo} data-testid={testId} className={classesDoRodapeFixo(posicao)}>
-        <div className="flex shrink-0 flex-wrap items-center justify-start gap-2">{children}</div>
-        {inicio && <div className="ml-auto min-w-0 text-[13px] font-semibold">{inicio}</div>}
-      </footer>
-    </>
+    <footer aria-label={rotulo} data-testid={testId} className={classesDoRodapeFixo(posicao)}>
+      <div className="flex shrink-0 flex-wrap items-center justify-start gap-2">{children}</div>
+      {inicio && <div className="ml-auto min-w-0 text-[13px] font-semibold">{inicio}</div>}
+    </footer>
   );
 }
 
@@ -101,7 +98,7 @@ export function ListaCadastro<T>({ titulo, subtitulo, topo, busca, filtros, tabe
   // T-0223: abre pela coluna Nome/Descrição (A→Z) e o título dela troca a ordem.
   const colunas = colunasDaListaCadastro<T, ColunaDaTabela<T>>(tabela.colunas);
   return (
-    <div className="flex flex-col gap-5" data-testid={testId}>
+    <div className="flex min-w-0 flex-1 flex-col gap-5" data-testid={testId}>
       <PageHeader title={titulo} subtitle={subtitulo} />
       {topo}
       {(busca || filtros) && (
