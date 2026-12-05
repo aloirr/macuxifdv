@@ -8,6 +8,7 @@
 import { cnpjValido, somenteDigitos } from '@macuxi/comum/documento';
 import { UFS_BRASIL } from '@macuxi/comum/endereco';
 import { z } from 'zod';
+import { PorteEmpresaSchema } from './porte';
 
 export const ROTA_PORTAL_CNPJ = '/v1/plataforma/cnpj';
 
@@ -88,6 +89,8 @@ export const ConsultaCnpjRespostaSchema = z
       .array(z.enum(CAMPOS_PELO_CEP))
       .refine((l) => new Set(l).size === l.length, 'campo repetido')
       .optional(),
+    /** Porte da empresa vindo da Receita (MEI, ME, EPP, DEMAIS); ausente ou nulo quando a fonte não informa. */
+    porte: PorteEmpresaSchema.nullable().optional(),
   })
   .strict();
 export type ConsultaCnpjResposta = z.output<typeof ConsultaCnpjRespostaSchema>;

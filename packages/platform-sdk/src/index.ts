@@ -64,3 +64,4 @@ export * from './fracao-porta';
 export * from './empresa-inicial';
 export * from './perfis-plataforma';
 export * from './api-rest-v1';
+export * from './porte';
