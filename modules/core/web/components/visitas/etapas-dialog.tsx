@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, Notice, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, MenuAcoes, Notice, td, th, TableScroll } from '@macuxi/ui/web';
 import {
   caminhoDispensa,
   dataOuTraco,
@@ -111,23 +111,27 @@ export function EtapasDialog({
                     <td className={td}>{dataOuTraco(e.pendente_desde, fuso)}</td>
                     <td className={td}>{dataOuTraco(e.alertada_em, fuso)}</td>
                     {pode && (
-                      <td className={td}>
+                      <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
                         {e.situacao === 'pendente' ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAlvo(e);
-                              setTexto('');
-                              setErro(null);
-                              setErroApi(null);
-                              setAviso(null);
-                            }}
-                            aria-label={`Dispensar a etapa ${e.rotulo ?? e.etapa}`}
-                            data-testid={`visitas.etapas.dispensar.${chave}`}
-                            className="h-[44px] min-w-[88px] rounded-xl border border-field bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-ground"
-                          >
-                            Dispensar
-                          </button>
+                          <MenuAcoes
+                            variante="acoes"
+                            rotulo={`Ações da etapa ${e.rotulo ?? e.etapa}`}
+                            testId={`visitas.etapas.acoes.${chave}`}
+                            acoes={[
+                              {
+                                id: 'dispensar',
+                                rotulo: 'Dispensar',
+                                aoEscolher: () => {
+                                  setAlvo(e);
+                                  setTexto('');
+                                  setErro(null);
+                                  setErroApi(null);
+                                  setAviso(null);
+                                },
+                                testId: `visitas.etapas.dispensar.${chave}`,
+                              },
+                            ]}
+                          />
                         ) : null}
                       </td>
                     )}

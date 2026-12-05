@@ -136,8 +136,9 @@ export function TabelaFeriados({ linhas, ocupado, onRemover }: { linhas: readonl
                   <Badge tone="neutral">Nacional</Badge>
                 ) : (
                   <MenuAcoes
-                    variante="linha"
+                    variante="acoes"
                     nome={f.nome}
+                    rotulo={`Ações de ${f.nome}`}
                     testId={`calendario.remover.${f.data}`}
                     acoes={[{ id: 'remover', rotulo: 'Remover', perigo: true, desligada: ocupado, aoEscolher: () => onRemover(f.data) }]}
                   />

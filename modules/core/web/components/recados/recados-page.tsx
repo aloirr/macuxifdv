@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, ErrorBlock, formatDataHoraCurta, LoadingBlock, Notice, PageHeader, Panel, SelectField } from '@macuxi/ui/web';
+import { Badge, Button, ErrorBlock, formatDataHoraCurta, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, SelectField } from '@macuxi/ui/web';
 import { EnviarNotificacaoRespostaSchema, HierarquiaEquipeSchema, NotificacaoSyncSchema, RecadoDoDiaDesmarcadoSchema, RecadoDoDiaMarcadoSchema, RecadosEnviadosRespostaSchema, type NotificacaoSync } from '../../../contracts';
 import { useMe } from '../../lib/queries';
 import { ACAO_RECADO_DO_DIA, agruparPorEnvio, mensagemDoRecadoDoDia, podeMarcarRecadoDoDia } from '../../lib/recado-do-dia';
@@ -171,17 +171,22 @@ export function RecadosPage() {
                       {e.lidas} de {e.destinatarios}
                     </td>
                     {podeRecadoDoDia && (
-                      <td className="py-1">
+                      <td className="w-[1%] py-1 text-right whitespace-nowrap">
                         {podeMarcarRecadoDoDia(podeRecadoDoDia, e) && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            disabled={marcar.isPending}
-                            onClick={() => marcar.mutate({ envioId: e.envio_id, marcar: !e.recado_do_dia_hoje })}
-                            data-testid={`recados.recado-do-dia.${e.envio_id}`}
-                          >
-                            {e.recado_do_dia_hoje ? 'Tirar recado do dia' : 'Marcar como recado do dia'}
-                          </Button>
+                          <MenuAcoes
+                            variante="acoes"
+                            rotulo={`Ações de ${e.titulo}`}
+                            testId={`recados.acoes.${e.envio_id}`}
+                            acoes={[
+                              {
+                                id: 'recado-do-dia',
+                                rotulo: e.recado_do_dia_hoje ? 'Tirar recado do dia' : 'Marcar como recado do dia',
+                                desligada: marcar.isPending,
+                                aoEscolher: () => marcar.mutate({ envioId: e.envio_id, marcar: !e.recado_do_dia_hoje }),
+                                testId: `recados.recado-do-dia.${e.envio_id}`,
+                              },
+                            ]}
+                          />
                         )}
                       </td>
                     )}

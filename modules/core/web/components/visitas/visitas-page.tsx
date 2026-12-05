@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, MenuAcoes, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
 import type { VisitaBko } from '../../../contracts';
 import { filtrarPorEtapas, filtroEtapasDaUrl, rotuloAcessivelSelo, rotuloSeloEtapas, VisitasComEtapasListaSchema, type VisitaComEtapas } from '../../lib/etapas-visita';
 import { EtapasDialog } from './etapas-dialog';
@@ -187,11 +187,21 @@ function VisitasConteudo() {
                           </span>
                         ) : null}
                       </td>
-                      <td className={td}>
+                      <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
                         {v.foto_fachada_id ? (
-                          <button type="button" onClick={() => setFoto(v)} data-testid={`visitas.ver-foto.${v.id}`} className="h-[44px] min-w-[88px] rounded-xl border border-field bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-ground">
-                            Ver foto
-                          </button>
+                          <MenuAcoes
+                            variante="acoes"
+                            rotulo={`Ações da visita em ${v.cliente_nome}`}
+                            testId={`visitas.acoes.${v.id}`}
+                            acoes={[
+                              {
+                                id: 'ver-foto',
+                                rotulo: 'Ver foto',
+                                aoEscolher: () => setFoto(v),
+                                testId: `visitas.ver-foto.${v.id}`,
+                              },
+                            ]}
+                          />
                         ) : null}
                       </td>
                     </tr>

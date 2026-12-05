@@ -5,13 +5,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, Notice, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
 import { CopiarMetasRespostaSchema, EquipeListaRespostaSchema, MetaEquipeRespostaSchema, PainelMetasBkoSchema, type LinhaMetaBko } from '../../../contracts';
 import { BASE_APURACAO_ROTULO, INDICADORES_META, ROTULO_INDICADOR_META } from '../../../contracts';
 import { avisoDaCopia, avisoDoLote, mesAnterior, CABECALHO_METAS, celulasDaLinha, corpoDaMeta, csvDeMetas, filtrarPorIndicador, ROTULO_TIPO, textoDeEdicao, totalEditavel, UNIDADE_DO_CAMPO } from '../../lib/metas';
 import { useHojeDoTenant } from '../../lib/queries';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
-const BOTAO_LINHA = 'h-[44px] min-w-[88px] rounded-xl border border-field bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-ground disabled:cursor-not-allowed disabled:text-disabled';
 
 type Indicador = LinhaMetaBko['indicador'];
 type Modal = { tipo: 'linha'; linha: LinhaMetaBko } | { tipo: 'equipe' } | null;
@@ -203,10 +202,21 @@ function MetasConteudo() {
                       </td>
                     ))}
                     {pode && (
-                      <td className={td}>
-                        <button type="button" className={BOTAO_LINHA} disabled={!l.editavel} onClick={() => abrirLinha(l)} aria-label={`${l.meta === 0 ? 'Definir' : 'Editar'} meta de ${ROTULO_INDICADOR_META[l.indicador]} de ${l.usuario_nome}`} data-testid={`metas.editar.${l.usuario_id}.${l.indicador}`}>
-                          {l.meta === 0 ? 'Definir' : 'Editar'}
-                        </button>
+                      <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                        <MenuAcoes
+                          variante="acoes"
+                          rotulo={`Ações de ${ROTULO_INDICADOR_META[l.indicador]} de ${l.usuario_nome}`}
+                          testId={`metas.acoes.${l.usuario_id}.${l.indicador}`}
+                          acoes={[
+                            {
+                              id: 'editar',
+                              rotulo: l.meta === 0 ? 'Definir' : 'Editar',
+                              desligada: !l.editavel,
+                              aoEscolher: () => abrirLinha(l),
+                              testId: `metas.editar.${l.usuario_id}.${l.indicador}`,
+                            },
+                          ]}
+                        />
                       </td>
                     )}
                   </tr>

@@ -263,7 +263,7 @@ function LicencasDaSessao({
   const pendentesDoModal = moduloModal ? pendentes.filter((a) => a.modulo === moduloModal) : [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHeader
         title="Licenças"
         badge={p.plano ? <Badge tone="neutral">{`Plano ${p.plano}`}</Badge> : undefined}
@@ -315,16 +315,16 @@ function LicencasDaSessao({
         })}
       </div>
 
-      {/* Desktop (>=640 px): tabela limpa por módulo com moldura oficial (print 01) */}
+      {/* Desktop (>=640 px): tabela limpa por módulo com moldura oficial e colunas proporcionais (T-0232) */}
       <div className={`${CLASSE_MOLDURA_TABELA} hidden sm:block`}>
         <TableScroll minWidth={520}>
-          <table className="w-full">
+          <table className="w-full table-auto border-collapse">
             <thead>
               <tr>
                 <th className={th}>Módulo</th>
-                {gerir && <th className={th}>Usuários</th>}
-                <th className={th}>Situação</th>
-                {gerir && <th className={th}><span className="sr-only">Ações</span></th>}
+                {gerir && <th className={`${th} w-[1%] whitespace-nowrap`}>Usuários</th>}
+                <th className={`${th} w-[1%] whitespace-nowrap`}>Situação</th>
+                {gerir && <th className={`${th} w-[1%] text-right whitespace-nowrap`}><span className="sr-only">Ações</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -335,11 +335,11 @@ function LicencasDaSessao({
                   <tr key={m}>
                     <th scope="row" className={`${td} text-left font-semibold`}>{rotuloDoModulo(m)}</th>
                     {gerir && (
-                      <td className={`${td} tabular-nums`}>
+                      <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>
                         {qtd === null ? '—' : textoUsuarios(qtd)}
                       </td>
                     )}
-                    <td className={td}>
+                    <td className={`${td} w-[1%] whitespace-nowrap`}>
                       {ativoNoTenant ? (
                         <span className="text-ink-2">Regular</span>
                       ) : (
@@ -347,7 +347,7 @@ function LicencasDaSessao({
                       )}
                     </td>
                     {gerir && (
-                      <td className={`${td} text-right`}>
+                      <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
                         {estado && ativoNoTenant && (
                           <MenuAcoes
                             variante="acoes"

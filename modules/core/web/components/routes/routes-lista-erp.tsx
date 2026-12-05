@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, LoadingBlock, MenuAcoes, SelectField } from '@macuxi/ui/web';
+import { LoadingBlock, MenuAcoes, SelectField } from '@macuxi/ui/web';
 import type { RouteDay } from '../../../contracts';
 import { routeDistanceKm, type GeoPoint } from '../../../domain';
 import { dayLabel, formatKm } from '../../lib/routes';
@@ -138,54 +138,53 @@ export function ListaDeRotas({
                     <Celula titulo="Visitas">{visitas || '—'}</Celula>
                     <Celula titulo="Situação">{situacao(r)}</Celula>
                     <Celula titulo="Distância estimada">{distanciaDaLinha(r.route, base(r.sellerId))}</Celula>
-                    <td className="col-span-2 px-2 py-2 sm:px-3">
-                      <div className="flex flex-wrap justify-end gap-2 sm:justify-start">
+                    <td className="col-span-2 px-2 py-2 text-right whitespace-nowrap sm:w-[1%] sm:px-3">
+                      <div className="flex justify-end">
                         {visitas ? (
-                          <>
-                            <Button
-                              className="min-h-11"
-                              size="sm"
-                              aria-label={`${acao} rota de ${nome} em ${data}`}
-                              onClick={() => onEditar(r.key)}
-                            >
-                              {acao}
-                            </Button>
-                            <MenuAcoes
-                              variante="linha"
-                              nome={nome}
-                              rotulo={`Ações da rota de ${nome} em ${data}`}
-                              acoes={[
-                                {
-                                  id: 'mapa',
-                                  rotulo: `Ver rota de ${nome} em ${data}`,
-                                  aoEscolher: () => onMapa(r.key),
-                                },
-                                podeEditar
-                                  ? {
-                                      id: 'copiar',
-                                      rotulo: 'Copiar este dia para…',
-                                      aoEscolher: () => onCopiar(r),
-                                    }
-                                  : {
-                                      id: 'semana',
-                                      rotulo: 'Ver semana do vendedor',
-                                      aoEscolher: () => onSemana(r),
-                                    },
-                              ]}
-                            />
-                          </>
+                          <MenuAcoes
+                            variante="acoes"
+                            nome={nome}
+                            rotulo={`Ações da rota de ${nome} em ${data}`}
+                            acoes={[
+                              {
+                                id: 'editar',
+                                rotulo: acao,
+                                aoEscolher: () => onEditar(r.key),
+                              },
+                              {
+                                id: 'mapa',
+                                rotulo: `Ver rota de ${nome} em ${data}`,
+                                aoEscolher: () => onMapa(r.key),
+                              },
+                              podeEditar
+                                ? {
+                                    id: 'copiar',
+                                    rotulo: 'Copiar este dia para…',
+                                    aoEscolher: () => onCopiar(r),
+                                  }
+                                : {
+                                    id: 'semana',
+                                    rotulo: 'Ver semana do vendedor',
+                                    aoEscolher: () => onSemana(r),
+                                  },
+                            ]}
+                          />
                         ) : (
                           podeEditar &&
                           !r.holiday &&
                           podeCriarDia(r.date) && (
-                            <Button
-                              className="min-h-11"
-                              size="sm"
-                              aria-label={`Criar rota de ${nome} em ${data}`}
-                              onClick={() => onCriar(r)}
-                            >
-                              Criar rota
-                            </Button>
+                            <MenuAcoes
+                              variante="acoes"
+                              nome={nome}
+                              rotulo={`Ações da rota de ${nome} em ${data}`}
+                              acoes={[
+                                {
+                                  id: 'criar',
+                                  rotulo: 'Criar rota',
+                                  aoEscolher: () => onCriar(r),
+                                },
+                              ]}
+                            />
                           )
                         )}
                       </div>
