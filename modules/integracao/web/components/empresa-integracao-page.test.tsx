@@ -227,11 +227,12 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html).toContain('selo-rest selo-perigo">Inativa<');
     expect(html).not.toContain('Sentido');
 
-    // Coluna Ações: Endpoints (secundário) + Ações ▾ (MenuAcoes), sem parede de 4 botões soltos
-    expect(html).toContain('integracao.endpoints.erp-conector-matriz');
+    // Coluna Ações: somente MenuAcoes (Ações ▾, com Endpoints dentro do menu), sem cartões mobile nem parede de botões
     expect(html).toContain('integracao.acoes.erp-conector-matriz');
-    expect(html).toContain('integracao.endpoints.bi-comercial');
     expect(html).toContain('integracao.acoes.bi-comercial');
+    expect(html).not.toContain('lista-integracoes-mobile');
+    expect(html).not.toContain('integracao.cartao.');
+    expect(html).not.toContain('integracao.endpoints.erp-conector-matriz');
     expect(html).not.toContain('integracao.editar.erp-conector-matriz');
     expect(html).not.toContain('integracao.trocar-chave.erp-conector-matriz');
     expect(html).not.toContain('integracao.revogar.erp-conector-matriz');

@@ -33,7 +33,15 @@ async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, 
  * - quem tem `monitor.ver` sem `conector.gerenciar` (analista) preserva o acesso somente leitura ao Monitor de sincronização.
  */
 export function EmpresaIntegracaoPage() {
-  const s = useSession<{ id: string; tenant_id?: string; fuso?: string }>();
+  const s = useSession<{
+    id: string;
+    tenant_id?: string;
+    fuso?: string;
+    empresa_nome?: string | null;
+    empresa_codigo?: string | null;
+    tenant_nome?: string | null;
+    tenant_codigo?: string | null;
+  }>();
   const sessao = useSessaoDoBko();
   const cliente = useClienteDoBko();
   const qc = useQueryClient();
@@ -45,6 +53,8 @@ export function EmpresaIntegracaoPage() {
     return <ErrorBlock message="A integração da empresa requer acesso à integração na sessão da empresa." />;
   }
   const operacoes = servicoIntegracaoDaEmpresa(api, () => escopoDaEmpresa(s.user, getToken() ?? '') === escopo);
+  const empresaNome = s.user?.empresa_nome ?? s.user?.tenant_nome ?? null;
+  const empresaCodigo = s.user?.empresa_codigo ?? s.user?.tenant_codigo ?? null;
 
   const secaoMonitor = podeMonitor ? (
     <section
@@ -80,6 +90,8 @@ export function EmpresaIntegracaoPage() {
           operacoes={operacoes}
           monitor={{ ...cliente, ativo: false, escopo }}
           fuso={s.user?.fuso ?? sessao.fuso}
+          empresaNome={empresaNome}
+          empresaCodigo={empresaCodigo}
           podeCopiar
           aoCopiar={(id, senha) => copiar(operacoes, id, senha)}
           mensagemDoErro={mensagemDaIntegracao}

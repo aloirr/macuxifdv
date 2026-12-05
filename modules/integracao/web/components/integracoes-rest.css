@@ -186,6 +186,13 @@
   font-weight: var(--mx-peso-rotulo-campo);
 }
 
+.contexto-empresa-rest {
+  margin: -8px 0 0;
+  font-size: var(--mx-tamanho-pequeno);
+  color: var(--mx-cor-texto-secundario);
+  line-height: 1.4;
+}
+
 /* Barra de busca e filtro (fora da barra de botões: Regra 12) */
 .barra-filtros-rest {
   display: grid;
@@ -218,17 +225,7 @@
   font-variant-numeric: var(--mx-fonte-numeros);
 }
 
-/* Tabela Padrão Modelo 1 — Corporativo Denso (desktop > 768 px) e cartões limpos no mobile (<= 768 px) */
-.lista-integracoes-desktop {
-  display: block;
-}
-
-.lista-integracoes-mobile {
-  display: none;
-  flex-direction: column;
-  gap: 12px;
-}
-
+/* Tabela Padrão Modelo 1 — Corporativo Denso em todas as larguras (desktop e mobile, paridade 1:1 com Macuxi ERP) */
 .cartao-tabela-fdv {
   background: var(--mx-cor-branco);
   border: 1px solid var(--mx-cor-borda-tabela);
@@ -240,6 +237,7 @@
 
 .tabela-rolavel-fdv {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   max-width: 100%;
 }
 
@@ -690,10 +688,10 @@ table.tabela-integracoes-fdv {
   color: var(--mx-cor-texto-apoio);
 }
 
-/* Barra de ações no rodapé da área útil (T-0228: sticky bottom-0 mt-auto, SEMPRE acima do rodapé azul escuro) */
+/* Barra de ações no rodapé da área útil (paridade 1:1 com Macuxi ERP: sticky acima do rodapé legal, estática no mobile) */
 .rodape-pagina-fdv {
   position: sticky;
-  bottom: var(--faixa-rodape-altura, 0px);
+  bottom: var(--faixa-rodape-altura, 44px);
   z-index: 20;
   margin-top: auto;
   margin-left: -1rem;
@@ -704,7 +702,7 @@ table.tabela-integracoes-fdv {
   justify-content: flex-start;
   gap: 8px;
   padding: 12px 16px max(12px, env(safe-area-inset-bottom));
-  background: var(--mx-cor-branco);
+  background: var(--mx-cor-perola);
   border-top: 1px solid var(--mx-cor-borda-tabela);
   box-sizing: border-box;
   max-width: calc(100% + 2rem);
@@ -1216,21 +1214,24 @@ table.tabela-permissoes {
   }
 }
 
-@media (max-width: 768px) {
-  .lista-integracoes-desktop {
-    display: none;
-  }
-  .lista-integracoes-mobile {
-    display: flex;
-  }
-}
-
 @media (max-width: 640px) {
+  .campo-inline-rest {
+    min-height: 44px;
+    height: auto;
+  }
   .rodape-pagina-fdv {
     position: static;
+    flex-direction: column;
+    align-items: stretch;
     margin: 0;
     max-width: 100%;
     padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  }
+  .rodape-pagina-fdv .mx-botao,
+  .rodape-pagina-fdv .mx-botao-secundario,
+  .rodape-pagina-fdv .mx-botao-destrutivo {
+    width: 100%;
+    min-height: 44px;
   }
   .col-rest-3,
   .col-rest-4,

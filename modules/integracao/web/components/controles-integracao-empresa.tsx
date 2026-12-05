@@ -45,6 +45,10 @@ export interface ControlesIntegracaoEmpresaProps {
   podeCopiar: boolean;
   aoCopiar: (id: string, senha: string) => Promise<ResultadoDaCopia>;
   mensagemDoErro: (erro: unknown) => string;
+  /** Nome da empresa exibido abaixo do título (paridade 1:1 com o Macuxi ERP). */
+  empresaNome?: string | null;
+  /** Código da empresa exibido ao lado do nome (`Nome · CÓDIGO`). */
+  empresaCodigo?: string | null;
   /** @deprecated O link temporário do instalador vai dentro do próprio Guia do Conector (PDF). Mantido opcional para compatibilidade entre PRs. */
   baixarConector?: ReactNode;
   /** Seção preservada do Monitor de sincronização (opcional; entidades ficam dentro do modal Endpoints via `conteudoEntidades`). */
@@ -88,6 +92,8 @@ function ConteudoIntegracaoEmpresa({
   podeCopiar,
   aoCopiar,
   mensagemDoErro,
+  empresaNome,
+  empresaCodigo,
   secaoMonitor,
   conteudoEntidades,
   acaoGuiaConector,
@@ -207,9 +213,18 @@ function ConteudoIntegracaoEmpresa({
     }
   };
 
+  /** Paridade 1:1 com o Macuxi ERP: somente `<MenuAcoes>` (`Ações ▾`) com `Endpoints` como primeira opção do menu. */
   const acoesDaLinha = (c: ConectorResumo): AcaoDoMenu[] => {
+    const endpoints: AcaoDoMenu = {
+      id: 'endpoints',
+      rotulo: 'Endpoints',
+      desligada: agindo,
+      testId: `integracao.endpoints.${c.conector_id}`,
+      aoEscolher: () => setModalChave({ modo: 'endpoints', alvo: c }),
+    };
     if (!c.ativo) {
       return [
+        endpoints,
         {
           id: 'reativar',
           rotulo: 'Reativar',
@@ -220,6 +235,7 @@ function ConteudoIntegracaoEmpresa({
       ];
     }
     return [
+      endpoints,
       {
         id: 'editar',
         rotulo: 'Editar',
@@ -257,6 +273,18 @@ function ConteudoIntegracaoEmpresa({
   return (
     <div className="integracao-fdv-rest" data-testid="integracao.aba">
       <section className="flex min-w-0 flex-col gap-4" aria-label="Integrações configuradas" data-testid="integracao.painel-modo-api">
+        {empresaNome && (
+          <p className="contexto-empresa-rest" data-testid="integracao.contexto-empresa">
+            {empresaNome}
+            {empresaCodigo ? (
+              <>
+                {' · '}
+                <span className="mono-rest">{empresaCodigo}</span>
+              </>
+            ) : null}
+          </p>
+        )}
+
         {erroInline && (
           <Notice tone="danger" onClose={() => setErroInline(null)}>
             {erroInline}
@@ -303,8 +331,8 @@ function ConteudoIntegracaoEmpresa({
           </div>
         ) : (
           <div data-testid="integracao.lista-chaves" className="min-w-0">
-            {/* Desktop: Tabela Padrão Modelo 1 — Corporativo Denso */}
-            <div className="lista-integracoes-desktop cartao-tabela-fdv">
+            {/* Tabela Padrão Modelo 1 — Corporativo Denso em todas as larguras (desktop e mobile, igual ao Macuxi ERP) */}
+            <div className="cartao-tabela-fdv">
               <div className="tabela-rolavel-fdv">
                 <table className="tabela-integracoes-fdv" data-testid="integracao.tabela">
                   <caption className="sr-only">Integrações configuradas</caption>
@@ -332,28 +360,18 @@ function ConteudoIntegracaoEmpresa({
                             <span className="sistema-nome-rest">{nomeSoftware}</span>
                           </td>
                           <td className="sem-quebra">{tipoIntegracaoFdv(c)}</td>
-                          <td className="mono-rest">{c.conector_id}</td>
+                          <td className="mono-rest sem-quebra">{c.conector_id}</td>
                           <td className="mono-rest sem-quebra">{mascararChaveFdv(c.chave?.prefixo)}</td>
                           <td className="num-rest sem-quebra">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</td>
                           <td className="sem-quebra">{renderSituacao(c)}</td>
                           <td>
-                            <span className="acoes-linha-rest">
-                              <button
-                                type="button"
-                                className="mx-botao-secundario botao-linha-rest"
-                                data-testid={`integracao.endpoints.${c.conector_id}`}
-                                onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
-                              >
-                                Endpoints
-                              </button>
-                              <MenuAcoes
-                                variante="linha"
-                                rotulo={`Ações de ${nomeSoftware}`}
-                                nome={nomeSoftware}
-                                testId={`integracao.acoes.${c.conector_id}`}
-                                acoes={acoesDaLinha(c)}
-                              />
-                            </span>
+                            <MenuAcoes
+                              variante="linha"
+                              rotulo={`Ações de ${nomeSoftware}`}
+                              nome={nomeSoftware}
+                              testId={`integracao.acoes.${c.conector_id}`}
+                              acoes={acoesDaLinha(c)}
+                            />
                           </td>
                         </tr>
                       );
@@ -361,61 +379,6 @@ function ConteudoIntegracaoEmpresa({
                   </tbody>
                 </table>
               </div>
-            </div>
-
-            {/* Mobile (<= 768 px): cartões limpos sem parede de botões */}
-            <div className="lista-integracoes-mobile">
-              {visiveis.map((c) => {
-                const nomeSoftware = nomeSoftwareDaCredencial(c);
-                return (
-                  <article
-                    key={c.id}
-                    className="cartao-integracao-rest"
-                    data-testid={`integracao.cartao.${c.conector_id}`}
-                    data-codigo={c.conector_id}
-                  >
-                    <div className="cartao-integracao-cabeca">
-                      <h2 className="cartao-integracao-titulo">{nomeSoftware}</h2>
-                      {renderSituacao(c)}
-                    </div>
-
-                    <dl className="ficha-integracao-rest">
-                      <div>
-                        <dt>Tipo</dt>
-                        <dd>{tipoIntegracaoFdv(c)}</dd>
-                      </div>
-                      <div>
-                        <dt>Código</dt>
-                        <dd className="mono-rest">{c.conector_id}</dd>
-                      </div>
-                      <div>
-                        <dt>Chave</dt>
-                        <dd className="mono-rest">{mascararChaveFdv(c.chave?.prefixo)}</dd>
-                      </div>
-                      <div>
-                        <dt>Último contato</dt>
-                        <dd className="num-rest">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</dd>
-                      </div>
-                    </dl>
-
-                    <div className="barra-bloco-rest">
-                      <button
-                        type="button"
-                        className="mx-botao-secundario"
-                        onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
-                      >
-                        Endpoints
-                      </button>
-                      <MenuAcoes
-                        variante="linha"
-                        rotulo={`Ações de ${nomeSoftware}`}
-                        nome={nomeSoftware}
-                        acoes={acoesDaLinha(c)}
-                      />
-                    </div>
-                  </article>
-                );
-              })}
             </div>
           </div>
         )}
