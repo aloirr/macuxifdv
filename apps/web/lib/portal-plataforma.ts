@@ -9,6 +9,7 @@
  *   vem de um link ("Abrir" na lista de Empresas e a ficha antiga `/config/empresas/<id>`).
  * Tudo puro (o armazenamento recebe o `Storage` por parâmetro), para teste.
  */
+import { CAMINHO_BANCO_DADOS, CAMINHO_BANCO_DADOS_ALIAS } from './portal-banco-dados';
 import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
@@ -154,6 +155,13 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
   },
 ];
 
+/** Item Banco de Dados da plataforma (ADR 0091): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
+export const ITEM_MENU_BANCO_DADOS: ItemMenuPlataforma = {
+  href: CAMINHO_BANCO_DADOS,
+  rotulo: 'Banco de Dados',
+  testId: 'portal.menu.banco-dados',
+};
+
 /** Item Perfis da plataforma (P1): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
 export const ITEM_MENU_PERFIS_PLATAFORMA: ItemMenuPlataforma = {
   href: CAMINHO_PERFIS,
@@ -161,12 +169,12 @@ export const ITEM_MENU_PERFIS_PLATAFORMA: ItemMenuPlataforma = {
   testId: 'portal.menu.perfis',
 };
 
-/** Menu da sessão: o time Macuxi vê os dois grupos (e Perfis só quando Master); o admin do cliente vê só Empresa. */
+/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + Perfis só quando Master, em ordem alfabética); o admin do cliente vê só Empresa. */
 export const menuDaSessao = (timeMacuxi: boolean, ehMaster = false): readonly GrupoMenuPlataforma[] => {
   if (!timeMacuxi) return MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
   if (!ehMaster) return MENU_PLATAFORMA;
   return MENU_PLATAFORMA.map((g) =>
-    g.id === 'plataforma' ? { ...g, itens: [...g.itens, ITEM_MENU_PERFIS_PLATAFORMA] } : g,
+    g.id === 'plataforma' ? { ...g, itens: [ITEM_MENU_BANCO_DADOS, ...g.itens, ITEM_MENU_PERFIS_PLATAFORMA] } : g,
   );
 };
 
@@ -174,6 +182,14 @@ export const menuDaSessao = (timeMacuxi: boolean, ehMaster = false): readonly Gr
 export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  if (
+    c === CAMINHO_BANCO_DADOS ||
+    c.startsWith(`${CAMINHO_BANCO_DADOS}/`) ||
+    c === CAMINHO_BANCO_DADOS_ALIAS ||
+    c.startsWith(`${CAMINHO_BANCO_DADOS_ALIAS}/`)
+  ) {
+    return CAMINHO_BANCO_DADOS;
+  }
   if (c === CAMINHO_PERFIS || c.startsWith(`${CAMINHO_PERFIS}/`)) return CAMINHO_PERFIS;
   for (const g of MENU_PLATAFORMA) {
     const i = g.itens.find((x) => c === x.href || c.startsWith(`${x.href}/`));
@@ -189,6 +205,9 @@ export function trilhaDaPlataforma(
 ): readonly { rotulo: string; href?: string }[] {
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  if (ativo === CAMINHO_BANCO_DADOS) {
+    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_BANCO_DADOS.rotulo }];
+  }
   if (ativo === CAMINHO_PERFIS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_PERFIS_PLATAFORMA.rotulo }];
   }

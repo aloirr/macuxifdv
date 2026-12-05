@@ -18,6 +18,7 @@ import {
   ROTA_PORTAL_PLANOS,
   ROTA_PORTAL_SESSAO,
   ROTA_PORTAL_TROCAR_SENHA,
+  ROTAS_BANCO_DADOS,
   type PerfilPlataformaEditavel,
 } from '@macuxi/platform-sdk';
 
@@ -49,6 +50,14 @@ export const ROTAS_PORTAL = {
   /** v1.0.49 (P1): perfis da plataforma (GET lista contagens + matrizes; PUT /:perfil edita; só Master). */
   perfis: PERFIS_PLATAFORMA_ROTA,
   perfil: (perfil: PerfilPlataformaEditavel) => `${PERFIS_PLATAFORMA_ROTA}/${encodeURIComponent(perfil)}`,
+  /** ADR 0091 (Frente D): Banco de Dados no Superadmin (exclusivo Master). */
+  bancoStatus: semV1(ROTAS_BANCO_DADOS.status),
+  bancoTestar: semV1(ROTAS_BANCO_DADOS.testar),
+  bancoPreparar: semV1(ROTAS_BANCO_DADOS.preparar),
+  bancoCopiar: semV1(ROTAS_BANCO_DADOS.copiar),
+  bancoOperacao: (id: string) => `${semV1(ROTAS_BANCO_DADOS.operacao).replace('/:id', '')}/${encodeURIComponent(id)}`,
+  bancoAtivar: semV1(ROTAS_BANCO_DADOS.ativar),
+  bancoReverter: semV1(ROTAS_BANCO_DADOS.reverter),
   /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
   esqueciSenha: CAMINHO_ESQUECI_SENHA,
   /**
