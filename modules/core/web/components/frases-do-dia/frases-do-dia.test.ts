@@ -94,7 +94,7 @@ describe('adicionar, editar, desativar, reordenar e remover pelas rotas da N-B',
     const depois = await tela(api);
     expect(trecho(depois, `frases.linha.${id(7)}`, '</li>')).toContain('frases.hoje');
     const primeira = trecho(depois, `frases.linha.${id(1)}`, '</li>');
-    expect(primeira).toContain('Desativada');
+    expect(primeira).toContain('Inativa');
     expect(primeira).toContain(`frases.acoes.${id(1)}`);
   });
 

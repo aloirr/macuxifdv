@@ -214,7 +214,7 @@ function CarteiraConteudo() {
   const naCarteira = (id: string) => itens.some((i) => i.id === id);
 
   return (
-    <div className="w-full max-w-[1180px]">
+    <div className="w-full">
       <ListaCadastro<ClienteDaCarteira>
         testId="carteira.tela"
         titulo={usuario && lista.data ? rotuloComContagem('Carteira', itens.length) : 'Carteira'}

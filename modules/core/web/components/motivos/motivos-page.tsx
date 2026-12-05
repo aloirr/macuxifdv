@@ -57,14 +57,8 @@ export function MotivosPage() {
 
   const itens = lista.data ?? [];
   const novo = (): Rascunho => ({ id: novoId(), existente: false, tipo: 'nao_venda', codigo: '', descricao: '', ativo: true, ordem: (itens.at(-1)?.ordem ?? 0) + 10 });
-  const acao = (
-    <Button variant="primary" disabled={!pode} onClick={() => setRascunho(novo())} data-testid="motivos.novo">
-      Novo motivo
-    </Button>
-  );
   return (
     <div className="flex w-full flex-col gap-4" data-testid="motivos.tela">
-      <div className="flex justify-end">{acao}</div>
       {aviso && (
         <Notice tone="info" onClose={() => setAviso(null)}>
           {aviso}
@@ -95,7 +89,7 @@ export function MotivosPage() {
                     {m.exige_foto ? <span className="block text-ink-2">exige foto da fachada</span> : null}
                   </td>
                   <td className={td}>
-                    <Badge tone={m.sistema ? 'neutral' : m.ativo ? 'success' : 'warning'}>{m.sistema ? 'Sistema' : m.ativo ? 'Ativo' : 'Desativado'}</Badge>
+                    {m.sistema ? <Badge tone="neutral">Sistema</Badge> : m.ativo ? <span className="text-ink-2">Ativo</span> : <Badge tone="warning">Inativo</Badge>}
                   </td>
                   <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
                     {m.sistema ? null : (
@@ -113,7 +107,7 @@ export function MotivosPage() {
                           },
                           {
                             id: 'remover',
-                            rotulo: 'Remover',
+                            rotulo: 'Excluir',
                             perigo: true,
                             desligada: !pode || remover.isPending,
                             aoEscolher: () => remover.mutate(m.id),
@@ -129,6 +123,11 @@ export function MotivosPage() {
           </table>
         </TableScroll>
       )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={!pode} onClick={() => setRascunho(novo())} data-testid="motivos.novo">
+          Novo motivo
+        </Button>
+      </div>
       {rascunho && (
         <Dialog
           open
@@ -136,10 +135,10 @@ export function MotivosPage() {
           onClose={() => setRascunho(null)}
           footer={
             <>
-              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
               <Button variant="primary" disabled={salvar.isPending || rascunho.descricao.trim().length < 2 || rascunho.codigo.length < 1} onClick={() => salvar.mutate(rascunho)} data-testid="motivos.salvar">
                 Salvar
               </Button>
+              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
             </>
           }
         >

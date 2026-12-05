@@ -144,7 +144,7 @@ export function FrasesDoDiaPanel({ cliente, hoje }: { cliente?: ApiFrases; hoje?
                   ) : (
                     <>
                       <span className={`min-w-[240px] flex-1 text-[15px] ${f.ativa ? 'text-ink' : 'text-ink-2'}`}>{f.texto}</span>
-                      {!f.ativa && <Badge tone="neutral">Desativada</Badge>}
+                      {!f.ativa && <Badge tone="neutral">Inativa</Badge>}
                       {deHoje?.id === f.id && (
                         <span data-testid="frases.hoje">
                           <Badge tone="pending">Hoje</Badge>
@@ -158,8 +158,8 @@ export function FrasesDoDiaPanel({ cliente, hoje }: { cliente?: ApiFrases; hoje?
                           { id: 'subir', rotulo: 'Subir', desligada: ocupado || i === 0, aoEscolher: () => mover(f.id, -1), testId: `frases.subir.${f.id}` },
                           { id: 'descer', rotulo: 'Descer', desligada: ocupado || i === frases.length - 1, aoEscolher: () => mover(f.id, 1), testId: `frases.descer.${f.id}` },
                           { id: 'editar', rotulo: 'Editar', desligada: ocupado, aoEscolher: () => setEdicao({ id: f.id, texto: f.texto, erro: null }), testId: `frases.editar.${f.id}` },
-                          { id: 'ativa', rotulo: f.ativa ? 'Desativar' : 'Ativar', desligada: ocupado, aoEscolher: () => gravar.mutate({ tipo: 'ativa', id: f.id, ativa: !f.ativa }), testId: `frases.ativa.${f.id}` },
-                          { id: 'remover', rotulo: 'Remover', perigo: true, desligada: ocupado, aoEscolher: () => setRemover(f), testId: `frases.remover.${f.id}` },
+                          { id: 'ativa', rotulo: f.ativa ? 'Inativar' : 'Reativar', desligada: ocupado, aoEscolher: () => gravar.mutate({ tipo: 'ativa', id: f.id, ativa: !f.ativa }), testId: `frases.ativa.${f.id}` },
+                          { id: 'remover', rotulo: 'Excluir', perigo: true, desligada: ocupado, aoEscolher: () => setRemover(f), testId: `frases.remover.${f.id}` },
                         ]}
                       />
                     </>
@@ -173,19 +173,19 @@ export function FrasesDoDiaPanel({ cliente, hoje }: { cliente?: ApiFrases; hoje?
       {remover && (
         <Dialog
           open
-          title="Remover a frase?"
+          title="Excluir a frase?"
           onClose={() => setRemover(null)}
           footer={
             <>
               <Button onClick={() => setRemover(null)}>Voltar</Button>
               <Button variant="danger" disabled={ocupado} onClick={() => gravar.mutate({ tipo: 'remover', id: remover.id })} data-testid="frases.remover.confirmar">
-                Remover
+                Excluir
               </Button>
             </>
           }
         >
           <p className="m-0">{remover.texto}</p>
-          {remover.padrao_codigo && <p className="mb-0 mt-2 text-ink-2">Frase padrão removida não volta. Para só tirar do rodízio, use Desativar.</p>}
+          {remover.padrao_codigo && <p className="mb-0 mt-2 text-ink-2">Frase padrão excluída não volta. Para só tirar do rodízio, use Inativar.</p>}
         </Dialog>
       )}
     </>

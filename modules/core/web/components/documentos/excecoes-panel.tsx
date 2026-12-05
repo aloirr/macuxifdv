@@ -103,7 +103,7 @@ export function DocumentosExcecoesPanel() {
                     rotulo={`Ações de ${x.documento_nome}`}
                     acoes={[
                       { id: 'editar', rotulo: 'Mudar quem vê', aoEscolher: () => setRascunho({ documento_id: x.documento_id, titulo: `${x.documento_nome} · ${x.cliente_nome}`, quemVe: perfisQueVeem(colunas, x.perfis), nova: false }) },
-                      { id: 'remover', rotulo: 'Remover exceção', perigo: true, aoEscolher: () => gravar.mutate({ documento_id: x.documento_id, quemVe: colunas.map((c) => c.codigo) }) },
+                      { id: 'remover', rotulo: 'Excluir exceção', perigo: true, aoEscolher: () => gravar.mutate({ documento_id: x.documento_id, quemVe: colunas.map((c) => c.codigo) }) },
                     ]}
                   />
                 </td>
@@ -119,7 +119,6 @@ export function DocumentosExcecoesPanel() {
           onClose={fechar}
           footer={
             <>
-              <Button onClick={fechar}>Cancelar</Button>
               <Button
                 variant="primary"
                 disabled={gravar.isPending || !(rascunho.nova ? documentoId : rascunho.documento_id) || perfisSemAcesso(colunas, rascunho.quemVe).length === 0}
@@ -128,6 +127,7 @@ export function DocumentosExcecoesPanel() {
               >
                 {gravar.isPending ? 'Salvando…' : 'Salvar exceção'}
               </Button>
+              <Button onClick={fechar}>Cancelar</Button>
             </>
           }
         >

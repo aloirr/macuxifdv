@@ -85,14 +85,14 @@ export function RecadosPage() {
   const destinatarios = useMemo(() => (equipe.data ?? []).slice().sort((a, b) => compararPtBr(a.nome, b.nome)), [equipe.data]);
 
   return (
-    <div className="flex w-full max-w-[1000px] flex-col gap-5" data-testid="recados.tela">
-      <PageHeader title="Recados" subtitle="Envie um aviso para quem está na sua equipe. Ele aparece na caixa de notificações do app." />
+    <div className="flex w-full flex-col gap-5" data-testid="recados.tela">
+      <PageHeader title="Recados" />
       {aviso && (
         <Notice tone={aviso.tom} onClose={() => setAviso(null)}>
           {aviso.texto}
         </Notice>
       )}
-      {pode ? (
+      {pode && (
         <Panel title="Novo recado">
           <form
             className="flex flex-col gap-3"
@@ -107,7 +107,7 @@ export function RecadosPage() {
             </label>
             <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
               Mensagem
-              <textarea value={corpo} maxLength={1000} rows={4} onChange={(e) => setCorpo(e.target.value)} data-testid="recados.corpo" className="rounded-xl border border-field bg-surface px-3 py-2 text-[15px]" />
+              <textarea value={corpo} maxLength={1000} rows={4} onChange={(e) => setCorpo(e.target.value)} data-testid="recados.corpo" className="rounded-md border border-field bg-surface px-3 py-2 text-[13px]" />
             </label>
             <SelectField label="Prioridade" value={prioridade} onChange={(e) => setPrioridade(e.target.value as 'normal' | 'alta')} data-testid="recados.prioridade">
               <option value="normal">Normal</option>
@@ -120,22 +120,20 @@ export function RecadosPage() {
               {equipe.data && destinatarios.length === 0 && <p className="m-0 text-[13px]">Você não tem ninguém na equipe para receber recados.</p>}
               <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                 {destinatarios.map((m) => (
-                  <label key={m.id} className="flex min-h-[44px] items-center gap-2 text-[15px]">
+                  <label key={m.id} className="flex min-h-[44px] items-center gap-2 text-[13px]">
                     <input type="checkbox" checked={escolhidos.has(m.id)} onChange={() => alternar(m.id)} data-testid={`recados.destino.${m.id}`} className="h-5 w-5" />
                     {m.nome} <span className="text-ink-2">({m.perfil})</span>
                   </label>
                 ))}
               </div>
             </fieldset>
-            <div>
+            <div className="flex items-center gap-2 border-t border-line pt-3">
               <Button type="submit" variant="primary" disabled={!valido || enviar.isPending} data-testid="recados.enviar">
                 {enviar.isPending ? 'Enviando…' : 'Enviar recado'}
               </Button>
             </div>
           </form>
         </Panel>
-      ) : (
-        <Notice tone="info">Só supervisor, gerente, analista e administrador enviam recados. Você pode ler os seus abaixo.</Notice>
       )}
 
       {pode && (
@@ -224,9 +222,9 @@ export function RecadosPage() {
         {caixa.isPending && <LoadingBlock label="Carregando…" />}
         {caixa.isError && <ErrorBlock message={errorMessage(caixa.error)} onRetry={() => void caixa.refetch()} />}
         {caixa.data && caixa.data.length === 0 && <p className="m-0 text-[13px]">Nenhum aviso por enquanto.</p>}
-        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="recados.caixa">
+        <ul className="m-0 flex list-none flex-col divide-y divide-line p-0" data-testid="recados.caixa">
           {(caixa.data ?? []).map((n) => (
-            <li key={n.id} className="rounded-xl border border-line px-3 py-2 text-[13px]" data-testid={`recados.item.${n.id}`}>
+            <li key={n.id} className="py-2.5 text-[13px] first:pt-0 last:pb-0" data-testid={`recados.item.${n.id}`}>
               <strong>{n.titulo}</strong> {n.lida_em ? <span className="text-ink-2">· lida</span> : <span className="font-semibold text-accent-ink">· não lida</span>}
               <div>{n.corpo}</div>
             </li>

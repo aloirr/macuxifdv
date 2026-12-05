@@ -544,7 +544,7 @@ export function UsuariosConteudo() {
     : null;
 
   return (
-    <div className="w-full max-w-[1180px]">
+    <div className="w-full">
       <ListaCadastro
         testId="usuarios.tela"
         titulo="Usuários"

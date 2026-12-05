@@ -78,7 +78,7 @@ function ClientesConteudo() {
 
   if (aba === 'lista') {
     return <>
-      <div className="flex w-full max-w-[1280px] flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <PageHeader title="Clientes" />
         {abas}
         <PainelAba idBase="clientes" id="lista" ativo><ClientesDaCarteira /></PainelAba>
@@ -97,7 +97,7 @@ function ClientesConteudo() {
   }
   return (
     <>
-      <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="clientes.tela">
+      <div className="flex w-full flex-col gap-5" data-testid="clientes.tela">
         <PageHeader title="Clientes" />
         {abas}
         <PainelAba idBase="clientes" id={ABA_PRE_CADASTROS} ativo>

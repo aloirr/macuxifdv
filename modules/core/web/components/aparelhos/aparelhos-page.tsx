@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, FilterBar, LoadingBlock, Notice, PageHeader, Panel, SelectField, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, FilterBar, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, SelectField, td, th, TableScroll } from '@macuxi/ui/web';
 import { DispositivoItemSchema, type DispositivoItem } from '../../../contracts';
 import { csvDeAparelhos, quandoEmPortugues } from '../../lib/aparelhos';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
@@ -67,17 +67,9 @@ function AparelhosConteudo() {
 
   const itens = lista.data ?? [];
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="aparelhos.tela">
-      <PageHeader
-        title="Aparelhos"
-        subtitle="Bloqueie um aparelho perdido, roubado ou de quem saiu da empresa. O bloqueio vale para todos os usuários da empresa naquele aparelho."
-        actions={
-          <Button onClick={() => downloadBlob(new Blob([csvDeAparelhos(itens, FUSO_PADRAO)], { type: 'text/csv;charset=utf-8' }), 'aparelhos.csv')} disabled={itens.length === 0} data-testid="aparelhos.exportar-csv">
-            Exportar CSV
-          </Button>
-        }
-      />
-      {!pode && <Notice tone="info">Só administrador e analista bloqueiam aparelhos. Você pode consultar.</Notice>}
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="aparelhos.tela">
+      <PageHeader title="Aparelhos" />
       {aviso && (
         <Notice tone="info" onClose={() => setAviso(null)}>
           {aviso}
@@ -114,7 +106,9 @@ function AparelhosConteudo() {
                   <th className={th}>Usuário</th>
                   <th className={th}>Último acesso</th>
                   <th className={th}>Situação</th>
-                  <th className={th}>Ação</th>
+                  <th className={`${th} w-[1%] text-right whitespace-nowrap`}>
+                    <span className="sr-only">Ações</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -131,21 +125,28 @@ function AparelhosConteudo() {
                     <td className={td}>{d.usuario_nome}</td>
                     <td className={td}>{quandoEmPortugues(d.ultimo_acesso_em, FUSO_PADRAO)}</td>
                     <td className={td}>
-                      <Badge tone={d.bloqueado_em ? 'danger' : 'success'}>{d.bloqueado_em ? 'Bloqueado' : 'Liberado'}</Badge>
+                      {d.bloqueado_em ? <Badge tone="danger">Bloqueado</Badge> : <span className="text-ink-2">Liberado</span>}
                     </td>
-                    <td className={td}>
-                      <button
-                        type="button"
-                        disabled={!pode}
-                        data-testid={`aparelhos.alternar.${d.id}`}
-                        onClick={() => {
-                          setAviso(null);
-                          setPendente(d);
-                        }}
-                        className="h-[44px] min-w-[112px] rounded-xl border border-field bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-ground disabled:cursor-not-allowed disabled:text-disabled"
-                      >
-                        {d.bloqueado_em ? 'Liberar' : 'Bloquear'}
-                      </button>
+                    <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                      {pode && (
+                        <MenuAcoes
+                          variante="acoes"
+                          rotulo={`Ações de ${d.nome ?? d.id.slice(0, 8)}`}
+                          testId={`aparelhos.acoes.${d.id}`}
+                          acoes={[
+                            {
+                              id: 'alternar',
+                              rotulo: d.bloqueado_em ? 'Liberar' : 'Bloquear',
+                              perigo: !d.bloqueado_em,
+                              testId: `aparelhos.alternar.${d.id}`,
+                              aoEscolher: () => {
+                                setAviso(null);
+                                setPendente(d);
+                              },
+                            },
+                          ]}
+                        />
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -160,14 +161,25 @@ function AparelhosConteudo() {
         title={pendente?.bloqueado_em ? 'Liberar este aparelho?' : 'Bloquear este aparelho?'}
         onClose={() => setPendente(null)}
         footer={
-          <>
-            <Button onClick={() => setPendente(null)} data-testid="aparelhos.cancelar">
-              Cancelar
-            </Button>
-            <Button variant={pendente?.bloqueado_em ? 'primary' : 'danger'} disabled={alterar.isPending} onClick={() => pendente && alterar.mutate(pendente)} data-testid="aparelhos.confirmar">
-              {alterar.isPending ? 'Salvando…' : 'Confirmar'}
-            </Button>
-          </>
+          pendente?.bloqueado_em ? (
+            <>
+              <Button variant="primary" disabled={alterar.isPending} onClick={() => pendente && alterar.mutate(pendente)} data-testid="aparelhos.confirmar">
+                {alterar.isPending ? 'Salvando…' : 'Confirmar'}
+              </Button>
+              <Button onClick={() => setPendente(null)} data-testid="aparelhos.cancelar">
+                Cancelar
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => setPendente(null)} data-testid="aparelhos.cancelar">
+                Cancelar
+              </Button>
+              <Button variant="danger" disabled={alterar.isPending} onClick={() => pendente && alterar.mutate(pendente)} data-testid="aparelhos.confirmar">
+                {alterar.isPending ? 'Salvando…' : 'Confirmar'}
+              </Button>
+            </>
+          )
         }
       >
         {pendente && (
@@ -179,6 +191,12 @@ function AparelhosConteudo() {
         )}
       </Dialog>
     </div>
+    <RodapeFixo testId="aparelhos.rodape" rotulo="Ações de aparelhos">
+      <Button onClick={() => downloadBlob(new Blob([csvDeAparelhos(itens, FUSO_PADRAO)], { type: 'text/csv;charset=utf-8' }), 'aparelhos.csv')} disabled={itens.length === 0} data-testid="aparelhos.exportar-csv">
+        Exportar CSV
+      </Button>
+    </RodapeFixo>
+    </>
   );
 }
 

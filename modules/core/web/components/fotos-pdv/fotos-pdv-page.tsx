@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, Notice, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, td, th, TableScroll } from '@macuxi/ui/web';
 import { FotoTipoCriarSchema, FotoTipoEditarSchema, FotoTiposListaSchema } from '../../../contracts';
 import { novoId } from '../../lib/visitas';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
@@ -51,21 +51,15 @@ export function FotosPdvPage() {
   const apagar = useMutation({
     mutationFn: (id: string) => api(`/core/fotos-tipos/${id}`, { method: 'DELETE' }),
     onSuccess: async () => {
-      setAviso('Tipo de foto apagado.');
+      setAviso('Tipo de foto excluído.');
       await atualizar();
     },
     onError: (e) => setAviso(errorMessage(e)),
   });
 
   const itens = lista.data ?? [];
-  const acao = (
-    <Button variant="primary" disabled={!pode} onClick={() => setRascunho(vazio())} data-testid="fotos-pdv.novo">
-      Novo tipo
-    </Button>
-  );
   return (
     <div className="flex w-full flex-col gap-4" data-testid="fotos-pdv.tela">
-      <div className="flex justify-end">{acao}</div>
       {aviso && (
         <Notice tone="info" onClose={() => setAviso(null)}>
           {aviso}
@@ -96,19 +90,35 @@ export function FotosPdvPage() {
                     </div>
                   </td>
                   <td className={td}>
-                    <Badge tone={t.ativo ? 'success' : 'warning'}>{t.ativo ? 'Ativo' : 'Inativo'}</Badge>
+                    {t.ativo ? <span className="text-ink-2">Ativo</span> : <Badge tone="warning">Inativo</Badge>}
                   </td>
-                  <td className={td}>
-                    <div className="flex gap-2">
-                      <Button disabled={!pode} onClick={() => setRascunho({ id: t.id, existente: true, fachada: t.fachada, nome: t.nome, obrigatorio: t.obrigatorio, sensivel: t.sensivel, ativo: t.ativo })} data-testid={`fotos-pdv.editar.${t.id}`}>
-                        Editar
-                      </Button>
-                      {!t.fachada ? (
-                        <Button disabled={!pode || apagar.isPending} onClick={() => apagar.mutate(t.id)} data-testid={`fotos-pdv.apagar.${t.id}`}>
-                          Remover
-                        </Button>
-                      ) : null}
-                    </div>
+                  <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                    <MenuAcoes
+                      variante="acoes"
+                      rotulo={`Ações de ${t.nome}`}
+                      testId={`fotos-pdv.acoes.${t.id}`}
+                      acoes={[
+                        {
+                          id: 'editar',
+                          rotulo: 'Editar',
+                          desligada: !pode,
+                          aoEscolher: () => setRascunho({ id: t.id, existente: true, fachada: t.fachada, nome: t.nome, obrigatorio: t.obrigatorio, sensivel: t.sensivel, ativo: t.ativo }),
+                          testId: `fotos-pdv.editar.${t.id}`,
+                        },
+                        ...(!t.fachada
+                          ? [
+                              {
+                                id: 'excluir',
+                                rotulo: 'Excluir',
+                                perigo: true,
+                                desligada: !pode || apagar.isPending,
+                                aoEscolher: () => apagar.mutate(t.id),
+                                testId: `fotos-pdv.apagar.${t.id}`,
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -116,6 +126,11 @@ export function FotosPdvPage() {
           </table>
         </TableScroll>
       )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={!pode} onClick={() => setRascunho(vazio())} data-testid="fotos-pdv.novo">
+          Novo tipo
+        </Button>
+      </div>
       {rascunho && (
         <Dialog
           open
@@ -123,10 +138,10 @@ export function FotosPdvPage() {
           onClose={() => setRascunho(null)}
           footer={
             <>
-              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
               <Button variant="primary" disabled={salvar.isPending || !rascunho.nome.trim()} onClick={() => salvar.mutate(rascunho)} data-testid="fotos-pdv.salvar">
                 Salvar
               </Button>
+              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
             </>
           }
         >

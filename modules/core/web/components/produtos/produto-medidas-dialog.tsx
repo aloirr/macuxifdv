@@ -37,10 +37,10 @@ export function ProdutoMedidasDialog({ produto, medidas, onFechar, onSalvo }: { 
       onClose={onFechar}
       footer={
         <>
-          <Button onClick={onFechar}>Cancelar</Button>
           <Button variant="primary" disabled={salvar.isPending || !conferido.ok} onClick={() => conferido.ok && salvar.mutate(conferido.corpo)} data-testid="produtos.medidas-salvar">
             Salvar
           </Button>
+          <Button onClick={onFechar}>Cancelar</Button>
         </>
       }
     >

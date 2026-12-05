@@ -185,7 +185,7 @@ function FiliaisConteudo() {
   const erros = rascunho ? errosVisiveisDaFilial(rascunho, tentou) : {};
 
   return (
-    <div className="w-full max-w-[1180px]">
+    <div className="w-full">
       <ListaCadastro<FilialListaItem>
         testId="filiais.tela"
         titulo={lista.data ? rotuloComContagem('Filiais', itens.length) : 'Filiais'}
@@ -326,7 +326,7 @@ function FiliaisConteudo() {
 function selos(f: FilialListaItem) {
   return (
     <span className="inline-flex flex-wrap gap-1 align-middle">
-      {f.padrao ? <Badge tone="success">Padrão</Badge> : null}
+      {f.padrao ? <Badge tone="neutral">Padrão</Badge> : null}
       {f.incompleta ? <Badge tone="warning">Incompleta</Badge> : null}
       {!f.ativo ? <Badge tone="neutral">Inativa</Badge> : null}
     </span>

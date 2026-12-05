@@ -36,9 +36,8 @@ export function CoordenadasPage() {
 
   const itens = lista.data ?? [];
   return (
-    <div className="flex w-full max-w-[1080px] flex-col gap-5" data-testid="coordenadas.tela">
-      <PageHeader title="Coordenadas sugeridas" subtitle="Clientes sem coordenada que já receberam um check-in. Confira no mapa e aprove a posição correta." />
-      {!pode && <Notice tone="info">Só analista e administrador aprovam coordenadas. Você pode consultar.</Notice>}
+    <div className="flex w-full flex-col gap-5" data-testid="coordenadas.tela">
+      <PageHeader title="Coordenadas sugeridas" />
       {aviso && (
         <Notice tone="info" onClose={() => setAviso(null)}>
           {aviso}

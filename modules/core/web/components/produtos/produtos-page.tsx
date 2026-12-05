@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
 import { formatBRL, formatPct } from '@macuxi/comum';
-import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, td, th, TableScroll } from '@macuxi/ui/web';
 import { ProdutosPrecoListaSchema, type ProdutoPreco } from '../../../contracts';
 import { rotuloMedidaDoProduto } from '../../lib/medidas';
 import { useMedidas } from './medidas-panel';
@@ -83,8 +83,8 @@ export function ProdutosPage() {
   const abrir = (p: ProdutoPreco) => setRascunho({ id: p.id, nome: p.nome, custo: emReais(p.custo_cents), preco: emReais(p.preco_venda_cents), desconto: p.desconto_maximo_pct === null ? '' : String(p.desconto_maximo_pct).replace('.', ',') });
 
   return (
-    <div className="flex w-full max-w-[1100px] flex-col gap-5" data-testid="produtos.tela">
-      <PageHeader title="Preço e custo dos produtos" subtitle="Custo, preço de venda e desconto máximo. O custo é interno: nunca aparece no app nem no PDF do cliente." />
+    <div className="flex w-full flex-col gap-5" data-testid="produtos.tela">
+      <PageHeader title="Preço e custo dos produtos" />
       {aviso && (
         <Notice tone="info" onClose={() => setAviso(null)}>
           {aviso}
@@ -97,7 +97,7 @@ export function ProdutosPage() {
         placeholder="Buscar por código ou nome"
         aria-label="Buscar produto"
         data-testid="produtos.busca"
-        className="h-[44px] max-w-[360px] rounded-xl border border-field bg-surface px-3 text-[15px]"
+        className={`${CLASSE_CAMPO_BKO} max-w-[360px]`}
       />
       {lista.isError && <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />}
       {lista.isPending && <LoadingBlock label="Carregando os produtos…" />}
@@ -136,7 +136,7 @@ export function ProdutosPage() {
                       {/* RN-VEN-15: UN/CX e fator vindos do ERP; a padrão marcada. Sem cadastro, só a unidade base. */}
                       <div className="flex flex-wrap gap-1">
                         {(p.unidades ?? []).map((u) => (
-                          <Badge key={`${u.unidade}-${u.fator}`} tone={u.padrao ? 'success' : 'neutral'}>
+                          <Badge key={`${u.unidade}-${u.fator}`} tone="neutral">
                             {u.rotulo}
                             {u.padrao ? ' · padrão' : ''}
                           </Badge>
@@ -154,17 +154,31 @@ export function ProdutosPage() {
                     </td>
                     <td className={td}>{brl(p.preco_minimo_cents)}</td>
                     <td className={td}>{pct(p.margem_no_minimo_pct)}</td>
-                    <td className={td}>
-                      <div className="flex flex-wrap gap-2">
-                        <Button onClick={() => abrir(p)} data-testid={`produtos.editar.${p.sku}`}>
-                          Editar
-                        </Button>
-                        {podeMedidas && (
-                          <Button onClick={() => setMedidasDe(p)} disabled={!medidas.data} data-testid={`produtos.medidas.${p.sku}`}>
-                            Medidas
-                          </Button>
-                        )}
-                      </div>
+                    <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                      <MenuAcoes
+                        variante="acoes"
+                        rotulo={`Ações de ${p.nome}`}
+                        testId={`produtos.acoes.${p.sku}`}
+                        acoes={[
+                          {
+                            id: 'editar',
+                            rotulo: 'Editar',
+                            aoEscolher: () => abrir(p),
+                            testId: `produtos.editar.${p.sku}`,
+                          },
+                          ...(podeMedidas
+                            ? [
+                                {
+                                  id: 'medidas',
+                                  rotulo: 'Medidas',
+                                  desligada: !medidas.data,
+                                  aoEscolher: () => setMedidasDe(p),
+                                  testId: `produtos.medidas.${p.sku}`,
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -193,7 +207,6 @@ export function ProdutosPage() {
           onClose={() => setRascunho(null)}
           footer={
             <>
-              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
               <Button
                 variant="primary"
                 disabled={salvar.isPending || !valido}
@@ -202,6 +215,7 @@ export function ProdutosPage() {
               >
                 Salvar
               </Button>
+              <Button onClick={() => setRascunho(null)}>Cancelar</Button>
             </>
           }
         >

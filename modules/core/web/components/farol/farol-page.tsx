@@ -15,10 +15,12 @@ import {
   FilterBar,
   intervaloSyncAutoMs,
   LoadingBlock,
+  MenuAcoes,
   Notice,
   PageHeader,
   PainelAba,
   Panel,
+  RodapeCadastro,
   SelectField,
   SYNC_AUTO_PADRAO_MIN,
   td,
@@ -223,12 +225,8 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
 
   return (
     <>
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="farol.tela">
-      <PageHeader title="Clientes" actions={rodape ? undefined : <>{acoes.map((a) => (
-        <Button key={a.id} onClick={a.aoEscolher} disabled={a.desligada} data-testid={a.testId}>
-          {a.rotulo}
-        </Button>
-      ))}</>} />
+    <div className="flex w-full flex-col gap-5" data-testid="farol.tela">
+      <PageHeader title="Clientes" />
 
       {abas}
       <PainelDoFarol comAbas={Boolean(abas)}>
@@ -408,6 +406,9 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
                       <th className={thNum}>Dias sem compra</th>
                       <th className={th}>Positivado no mês</th>
                       <th className={th}>Farol</th>
+                      <th className={`${th} w-[1%] text-right whitespace-nowrap`}>
+                        <span className="sr-only">Ações</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -432,6 +433,20 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
                         <td className={td}>
                           <Cor cor={c.cor} />
                         </td>
+                        <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                          <MenuAcoes
+                            variante="acoes"
+                            rotulo={`Ações de ${c.nome}`}
+                            testId={`farol.acoes.${c.cliente_id}.${c.usuario_id}`}
+                            acoes={[
+                              {
+                                id: 'abrir',
+                                rotulo: 'Abrir cliente',
+                                aoEscolher: () => router.push(`/cliente?id=${c.cliente_id}`),
+                              },
+                            ]}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -454,7 +469,7 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
       )}
       </PainelDoFarol>
     </div>
-    {rodape?.(acoes)}
+    {rodape ? rodape(acoes) : <RodapeCadastro acoes={acoes} testId="farol.rodape" />}
     </>
   );
 }

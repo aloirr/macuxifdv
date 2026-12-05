@@ -166,7 +166,7 @@ function ListaDePerfis() {
                     testId={`perfis.menu.${p.codigo}`}
                     acoes={[
                       { id: 'editar', rotulo: 'Editar', aoEscolher: () => abrir(p.codigo), testId: `perfis.editar.${p.codigo}` },
-                      ...(p.ativo ? [{ id: 'desativar', rotulo: 'Desativar', perigo: true, aoEscolher: () => setAcao({ tipo: 'desativar', perfil: p }), testId: `perfis.desativar.${p.codigo}` }] : []),
+                      ...(p.ativo ? [{ id: 'desativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setAcao({ tipo: 'desativar', perfil: p }), testId: `perfis.desativar.${p.codigo}` }] : []),
                       ...(!p.ativo ? [{ id: 'reativar', rotulo: 'Reativar', aoEscolher: () => setAcao({ tipo: 'reativar', perfil: p }), testId: `perfis.reativar.${p.codigo}` }] : []),
                     ]}
                   />
@@ -178,35 +178,46 @@ function ListaDePerfis() {
       {acao && (
         <Dialog
           open
-          title={acao.tipo === 'desativar' ? 'Desativar este perfil?' : 'Reativar este perfil?'}
+          title={acao.tipo === 'desativar' ? 'Inativar este perfil?' : 'Reativar este perfil?'}
           onClose={() => setAcao(null)}
           footer={
             acao.tipo === 'desativar' && usuariosDe(acao.perfil) > 0 ? (
               <>
-                <Button onClick={() => setAcao(null)}>Fechar</Button>
                 <Button variant="primary" onClick={() => router.push(`/usuarios?perfil=${encodeURIComponent(acao.perfil.codigo)}`)}>
                   Ver os usuários
+                </Button>
+                <Button onClick={() => setAcao(null)}>Fechar</Button>
+              </>
+            ) : acao.tipo === 'desativar' ? (
+              <>
+                <Button onClick={() => setAcao(null)}>Cancelar</Button>
+                <Button
+                  variant="danger"
+                  disabled={mudarSituacao.isPending}
+                  onClick={() => mudarSituacao.mutate({ perfil: acao.perfil, ativo: false })}
+                >
+                  Inativar
                 </Button>
               </>
             ) : (
               <>
-                <Button onClick={() => setAcao(null)}>Cancelar</Button>
                 <Button
-                  variant={acao.tipo === 'desativar' ? 'danger' : 'primary'}
+                  variant="primary"
                   disabled={mudarSituacao.isPending}
-                  onClick={() => mudarSituacao.mutate({ perfil: acao.perfil, ativo: acao.tipo === 'reativar' })}
+                  onClick={() => mudarSituacao.mutate({ perfil: acao.perfil, ativo: true })}
                 >
-                  {acao.tipo === 'desativar' ? 'Desativar' : 'Reativar'}
+                  Reativar
                 </Button>
+                <Button onClick={() => setAcao(null)}>Cancelar</Button>
               </>
             )
           }
         >
-          <p className="m-0 text-[15px]">
+          <p className="m-0 text-[13px]">
             {acao.tipo === 'reativar'
               ? `${acao.perfil.nome} volta a aparecer no cadastro de usuários.`
               : usuariosDe(acao.perfil) > 0
-                ? `${acao.perfil.nome} tem ${usuariosDe(acao.perfil)} ${usuariosDe(acao.perfil) === 1 ? 'usuário' : 'usuários'}. Troque o perfil deles em Usuários antes de desativar.`
+                ? `${acao.perfil.nome} tem ${usuariosDe(acao.perfil)} ${usuariosDe(acao.perfil) === 1 ? 'usuário' : 'usuários'}. Troque o perfil deles em Usuários antes de inativar.`
                 : `${acao.perfil.nome} deixa de aparecer no cadastro de usuários. Dá para reativar depois.`}
           </p>
           {mudarSituacao.isError && <Notice tone="danger">{ehSemConexao(mudarSituacao.error) ? SEM_CONEXAO : errorMessage(mudarSituacao.error)}</Notice>}
@@ -506,10 +517,10 @@ function CopiarPermissoes({ perfis, onClose, onCopiar }: { perfis: PerfilResumoV
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancelar</Button>
           <Button variant="primary" disabled={!origem || copiar.isPending} onClick={() => copiar.mutate()} data-testid="perfil.copiar.confirmar">
             Copiar
           </Button>
+          <Button onClick={onClose}>Cancelar</Button>
         </>
       }
     >

@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, api, downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, MenuAcoes, PageHeader, Panel, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, FilterBar, intervaloSyncAutoMs, LoadingBlock, MenuAcoes, PageHeader, Panel, RodapeFixo, SelectField, SYNC_AUTO_PADRAO_MIN, td, th, TableScroll } from '@macuxi/ui/web';
 import type { VisitaBko } from '../../../contracts';
 import { filtrarPorEtapas, filtroEtapasDaUrl, rotuloAcessivelSelo, rotuloSeloEtapas, VisitasComEtapasListaSchema, type VisitaComEtapas } from '../../lib/etapas-visita';
 import { EtapasDialog } from './etapas-dialog';
@@ -80,21 +80,9 @@ function VisitasConteudo() {
   const visitaEtapas: VisitaComEtapas | null = (lista.data ?? []).find((v) => v.id === etapasId) ?? null;
   const foraDoRaio = itens.filter((v) => v.fora_do_raio).length;
   return (
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="visitas.tela">
-      <PageHeader
-        title="Visitas"
-        subtitle="Check-ins e checkouts da equipe. As fora do raio do cliente ficam sinalizadas com a justificativa do vendedor."
-        actions={
-          <>
-          <Button onClick={() => void lista.refetch()} disabled={lista.isFetching} aria-label="Atualizar as visitas" data-testid="visitas.atualizar">
-            Atualizar
-          </Button>
-          <Button onClick={() => downloadBlob(new Blob([csvDeVisitas(itens, fuso)], { type: 'text/csv;charset=utf-8' }), `visitas_${de}_${ate}.csv`)} disabled={itens.length === 0} data-testid="visitas.exportar-csv">
-            Exportar CSV
-          </Button>
-          </>
-        }
-      />
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="visitas.tela">
+      <PageHeader title="Visitas" />
       <FilterBar>
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
           De
@@ -175,7 +163,7 @@ function VisitasConteudo() {
                               onClick={() => setEtapasId(v.id)}
                               aria-label={rotuloAcessivelSelo(v.cliente_nome)}
                               data-testid={`visitas.ver-etapas.${v.id}`}
-                              className="h-[44px] rounded-xl border border-field bg-surface px-2 hover:bg-ground"
+                              className="h-[34px] max-sm:min-h-[44px] rounded-md border border-field bg-surface px-2 hover:bg-ground"
                             >
                               <Badge tone="warning">{rotuloSeloEtapas(v.etapas_pendentes)}</Badge>
                             </button>
@@ -215,6 +203,15 @@ function VisitasConteudo() {
       {visitaEtapas && <EtapasDialog visita={visitaEtapas} fuso={fuso} onClose={() => setEtapasId(null)} />}
       {foto?.foto_fachada_id && <FotoFachada id={foto.foto_fachada_id} cliente={foto.cliente_nome} onClose={() => setFoto(null)} />}
     </div>
+    <RodapeFixo testId="visitas.rodape" rotulo="Ações de visitas">
+      <Button onClick={() => void lista.refetch()} disabled={lista.isFetching} aria-label="Atualizar as visitas" data-testid="visitas.atualizar">
+        Atualizar
+      </Button>
+      <Button onClick={() => downloadBlob(new Blob([csvDeVisitas(itens, fuso)], { type: 'text/csv;charset=utf-8' }), `visitas_${de}_${ate}.csv`)} disabled={itens.length === 0} data-testid="visitas.exportar-csv">
+        Exportar CSV
+      </Button>
+    </RodapeFixo>
+    </>
   );
 }
 

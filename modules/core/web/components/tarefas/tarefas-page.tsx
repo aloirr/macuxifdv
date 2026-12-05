@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, ErrorBlock, FilterBar, LoadingBlock, Notice, PageHeader, Panel, SelectField, TableScroll, formatDayMonthLong, td, tdNum, th, thNum } from '@macuxi/ui/web';
+import { Badge, Button, ErrorBlock, FilterBar, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, SelectField, TableScroll, formatDayMonthLong, td, tdNum, th, thNum } from '@macuxi/ui/web';
 import type { EquipeOpcao } from '../../../contracts';
 import { useHojeDoTenant, useMe } from '../../lib/queries';
 import {
@@ -54,17 +54,9 @@ export function TarefasPage({ cliente }: { cliente?: ApiTarefas }) {
   const set = (patch: Partial<FiltrosTarefas>) => setFiltros((f) => ({ ...f, ...patch }));
   const atual = visao === 'tarefas' ? lista : porConsultor;
   return (
-    <div className="flex w-full max-w-[1100px] flex-col gap-5" data-testid="tarefas.tela">
-      <PageHeader
-        title="Tarefas"
-        actions={
-          podeCriar ? (
-            <Button variant="primary" onClick={() => setNova(true)} data-testid="tarefas.nova">
-              Nova tarefa
-            </Button>
-          ) : null
-        }
-      />
+    <>
+    <div className="flex w-full flex-col gap-5" data-testid="tarefas.tela">
+      <PageHeader title="Tarefas" />
       {aviso && (
         <Notice tone="success" onClose={() => setAviso(null)}>
           {aviso}
@@ -102,6 +94,14 @@ export function TarefasPage({ cliente }: { cliente?: ApiTarefas }) {
         />
       )}
     </div>
+    {podeCriar && (
+      <RodapeFixo testId="tarefas.rodape" rotulo="Ações de tarefas">
+        <Button variant="primary" onClick={() => setNova(true)} data-testid="tarefas.nova">
+          Nova tarefa
+        </Button>
+      </RodapeFixo>
+    )}
+    </>
   );
 }
 
