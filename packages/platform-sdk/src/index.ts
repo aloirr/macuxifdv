@@ -66,3 +66,4 @@ export * from './perfis-plataforma';
 export * from './api-rest-v1';
 export * from './porte';
 export * from './banco-dados';
+export * from './assistente-ia';
