@@ -18,13 +18,13 @@ export const ROTULO_ACOES = 'Ações';
 export type FormaDoMenu = 'nada' | 'escrita' | 'menu';
 
 /**
- * Como mostrar as ações:
- * - `'icone'` (`⋯`) e `'acoes'` (`Ações ▾` explícito da T-0224 item 14) sempre abrem menu com 1 ou mais ações;
- * - `'linha'` e `'rodape'`: 1 ação escrita (F10), 2 ou mais no menu `Ações ▾`.
+ * Como mostrar as ações (T-0233):
+ * - Em linhas de tabela (`'linha'`, `'acoes'` e `'icone'`): sempre abre o menu `Ações ▾` mesmo com 1 ação;
+ * - No rodapé da página (`'rodape'`): 1 ação escrita (botão secundário), 2 ou mais no menu `Ações ▾`.
  */
 export function formaDoMenu(quantidade: number, variante: VarianteDoMenu = 'icone'): FormaDoMenu {
   if (quantidade <= 0) return 'nada';
-  if (variante === 'icone' || variante === 'acoes' || quantidade >= 2) return 'menu';
+  if (variante !== 'rodape' || quantidade >= 2) return 'menu';
   return 'escrita';
 }
 

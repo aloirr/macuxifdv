@@ -45,7 +45,7 @@ export function PageHeader({
       <div className="flex min-w-0 flex-col gap-0.5">
         {eyebrow && <span className="text-[13px] text-ink-2">{eyebrow}</span>}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="m-0 text-[24px] leading-tight font-bold">{title}</h1>
+          <h1 className="m-0 text-[20px] leading-tight font-bold text-accent-ink">{title}</h1>
           {badge}
         </div>
         {subtitle && <span className="text-[13px] text-ink-2">{subtitle}</span>}
@@ -233,7 +233,7 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
     <section aria-label={label} className={cx('flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4', className)}>
       {(title || aside) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          {title && <h2 className="m-0 text-[17px] font-bold">{title}</h2>}
+          {title && <h2 className="m-0 text-[15px] font-bold text-accent-ink">{title}</h2>}
           {aside}
         </div>
       )}
@@ -243,8 +243,8 @@ export function Panel({ title, aside, children, className, label }: { title?: Re
 }
 
 /**
- * Tabela que rola na horizontal dentro do próprio quadro. Aceita o miolo (`<thead>`/`<tbody>`), que vai no `<table>` do
- * kit, ou um `<table>` pronto da tela (com `data-testid`), que só ganha a largura mínima: nunca tabela dentro de tabela.
+ * Tabela que rola na horizontal dentro do próprio quadro. Aceita o miolo (`<thead>`/`<tbody>`), que ele embrulha no próprio `<table>`,
+ * ou um `<table>` pronto da tela (com `data-testid`), que só ganha a largura mínima: nunca tabela dentro de tabela.
  */
 /** Zebra e destaque de passagem do padrão ERP nas linhas de `<tbody>` (`MARCA.linhaAlternada`). */
 export const CLASSE_ZEBRA_TABELA =
@@ -268,11 +268,11 @@ export function TableScroll({ children, minWidth }: { children: ReactNode; minWi
   );
 }
 
-/** T-0224 (paridade ERP): cabeçalho Névoa #ECEEF1, 12 px negrito caixa-alta Azul noite #1E3350, linha azul de 2 px; células com borda 1 px #DFE2E6. */
+/** T-0224 / T-0231 (paridade ERP): cabeçalho Névoa #ECEEF1, 12 px negrito caixa-alta Azul noite #1E3350, linha azul de 2 px; células 13 px com borda 1 px #DFE2E6. */
 export const th =
   'border-b-2 border-accent bg-neutral-soft px-3 py-2 text-left text-[12px] font-bold tracking-[0.04em] whitespace-nowrap text-accent-ink uppercase';
 export const thNum = `${th} text-right`;
-export const td = 'border-b border-line px-3 py-2.5 align-middle text-[15px]';
+export const td = 'border-b border-line px-3 py-2 align-middle text-[13px]';
 export const tdNum = `${td} text-right tabular-nums`;
 
 /* ---------- badges e barras ---------- */

@@ -15,13 +15,12 @@
  */
 import { useId, useState, type ReactNode } from 'react';
 import { ROTULO_ACOES } from './acoes-cadastro';
-import { AcaoEscrita, MenuAcoes, type AcaoDoMenu } from './menu-acoes';
+import { MenuAcoes, type AcaoDoMenu } from './menu-acoes';
 import {
   ariaSortDaColuna,
   classeDaColunaCadastro,
   classeDaPrioridade,
   CLASSE_RESUMO_DA_LINHA,
-  LARGURA_COLUNA_ACOES,
   ordemInicialDaTabela,
   ordenarLinhas,
   proximaOrdem,
@@ -54,15 +53,15 @@ export interface PropsTabelaDados<T> {
   chave: (linha: T) => string;
   /** Nome da tabela para leitor de tela (legenda escondida), ex.: "Usuários". */
   rotulo: string;
-  /** Ações da linha em menu (telas fora do padrão de cadastro). Padrão visual: botão explícito "Ações ▾" (T-0224). */
+  /** Ações da linha em menu (telas fora do padrão de cadastro). Padrão visual: botão explícito "Ações ▾" (T-0224/T-0233). */
   acoes?: (linha: T) => readonly AcaoDoMenu[];
   /** Forma do menu de `acoes`: `'acoes'` (padrão, botão explícito "Ações ▾") ou `'icone'` (legado). */
   varianteAcoes?: 'acoes' | 'icone';
-  /** Cadastro: a ação principal da linha ("Editar" ou "Ver"); `null` deixa a célula vazia e a extra no mesmo lugar. */
+  /** Cadastro: a ação principal da linha ("Editar" ou "Ver"), unificada dentro do menu "Ações ▾" (T-0233). */
   acaoPrincipal?: (linha: T) => AcaoDoMenu | null;
-  /** Cadastro: as outras ações; com `'linha'` (padrão), 1 aparece escrita e 2+ no "Ações ▾"; com `'acoes'`, sempre "Ações ▾". */
+  /** Cadastro: as outras ações, unificadas dentro do mesmo menu "Ações ▾" (T-0233). */
   acoesExtras?: (linha: T) => readonly AcaoDoMenu[];
-  /** Forma do menu de `acoesExtras`: `'linha'` (padrão F10) ou `'acoes'` (sempre botão "Ações ▾", T-0224 item 14). */
+  /** Forma do menu de `acoesExtras`: mantida por compatibilidade; na linha sempre renderiza "Ações ▾" (T-0233). */
   varianteAcoesExtras?: 'linha' | 'acoes';
   /** Aplica moldura externa (`border border-line`) quando a tabela está solta fora de `Panel`/`section` (padrão: `false`). */
   comMoldura?: boolean;
@@ -88,7 +87,6 @@ export function TabelaDados<T>({
   varianteAcoes = 'acoes',
   acaoPrincipal,
   acoesExtras,
-  varianteAcoesExtras = 'linha',
   comMoldura = false,
   resumo,
   aoAbrir,
@@ -103,16 +101,31 @@ export function TabelaDados<T>({
   if (linhas.length === 0 && vazio) return <>{vazio}</>;
   const ordenadas = ordenarLinhas(linhas, colunas, ordem);
   const cadastro = !!acaoPrincipal || !!acoesExtras;
-  const temAcoes = !cadastro && !!acoes;
-  const colunasDeAcao = cadastro ? (acaoPrincipal ? 1 : 0) + (acoesExtras ? 1 : 0) : 0;
+  const temColunaAcoes = cadastro || !!acoes;
   const ocultasOrdenaveis = cadastro ? colunas.slice(1).filter((c) => c.ordenar) : [];
   const maiorPrioridadeOculta: PrioridadeDaColuna = ocultasOrdenaveis.some((c) => c.prioridade === 3)
     ? 3
     : ocultasOrdenaveis.some((c) => c.prioridade === 2)
       ? 2
       : 1;
-  const classeDaColuna = (c: ColunaDaTabela<T>, i: number, base: string) =>
-    cadastro ? cx(base, classeDaColunaCadastro(i, c.prioridade, c.naoQuebra)) : cx(base, 'truncate', classeDaPrioridade(c.prioridade));
+  const classeCabecalho = (c: ColunaDaTabela<T>, i: number, base: string) => {
+    const compacta = c.numero || c.naoQuebra ? 'w-[1%] whitespace-nowrap' : undefined;
+    return cadastro
+      ? cx(base, classeDaColunaCadastro(i, c.prioridade, true), compacta)
+      : cx(base, classeDaPrioridade(c.prioridade), compacta);
+  };
+  const classeCelula = (c: ColunaDaTabela<T>, i: number, base: string) => {
+    const compacta = c.numero || c.naoQuebra ? 'w-[1%] whitespace-nowrap' : undefined;
+    return cadastro
+      ? cx(base, classeDaColunaCadastro(i, c.prioridade, c.naoQuebra || c.numero), compacta)
+      : cx(base, classeDaPrioridade(c.prioridade), compacta ?? 'whitespace-normal break-words');
+  };
+  const acoesUnificadas = (l: T): readonly AcaoDoMenu[] => {
+    if (!cadastro) return acoes ? acoes(l) : [];
+    const principal = acaoPrincipal?.(l) ?? null;
+    const extras = acoesExtras ? acoesExtras(l) : [];
+    return principal ? [principal, ...extras] : extras;
+  };
   function botaoDeOrdem(c: ColunaDaTabela<T>, classeAlternativa?: string) {
     const ativa = ordem?.coluna === c.id;
     const direcao = ativa ? (ordem.direcao === 'asc' ? 'crescente' : 'decrescente') : 'sem ordenação';
@@ -128,7 +141,7 @@ export function TabelaDados<T>({
         }
         aria-label={classeAlternativa ? `${c.titulo}, ${direcao}` : undefined}
       >
-        <span className={cadastro ? undefined : 'truncate'}>{c.titulo}</span>
+        <span>{c.titulo}</span>
         <span aria-hidden="true" className={!ativa && !classeAlternativa ? 'opacity-40' : undefined}>
           {setaDaOrdem(ordem, c.id)}
         </span>
@@ -150,7 +163,7 @@ export function TabelaDados<T>({
         </div>
       )}
       <div className={cx('overflow-x-auto', CLASSE_ZEBRA_TABELA, comMoldura && CLASSE_MOLDURA_TABELA)}>
-        <table className={cx('w-full border-collapse text-[15px]', cadastro ? 'table-auto' : 'table-fixed')} data-testid={testId}>
+        <table className="w-full table-auto border-collapse text-[13px]" data-testid={testId}>
           <caption className="sr-only">{rotulo}</caption>
           <thead>
             <tr>
@@ -159,19 +172,14 @@ export function TabelaDados<T>({
                   key={c.id}
                   scope="col"
                   aria-sort={c.ordenar ? ariaSortDaColuna(ordem, c.id) : undefined}
-                  className={classeDaColuna(c, i, c.numero ? thNum : th)}
+                  className={classeCabecalho(c, i, c.numero ? thNum : th)}
                   style={c.largura ? { width: c.largura } : undefined}
                 >
                   {c.ordenar ? botaoDeOrdem(c) : c.titulo}
                 </th>
               ))}
-              {(temAcoes || colunasDeAcao > 0) && (
-                <th
-                  scope="col"
-                  colSpan={colunasDeAcao > 1 ? colunasDeAcao : undefined}
-                  className={cx(th, cadastro && 'w-[1%]')}
-                  style={temAcoes ? { width: LARGURA_COLUNA_ACOES } : undefined}
-                >
+              {temColunaAcoes && (
+                <th scope="col" className={cx(th, 'w-[1%] text-right whitespace-nowrap')}>
                   <span className="sr-only">{ROTULO_ACOES}</span>
                 </th>
               )}
@@ -181,7 +189,7 @@ export function TabelaDados<T>({
             {ordenadas.map((l) => {
               const k = chave(l);
               const nomeDaLinha = rotuloDaLinha(colunas, l);
-              const principal = acaoPrincipal?.(l) ?? null;
+              const listaAcoes = temColunaAcoes ? acoesUnificadas(l) : [];
               const sub = cadastro ? resumo?.(l) : null;
               return (
                 <tr
@@ -191,7 +199,7 @@ export function TabelaDados<T>({
                   className={cx(aoAbrir && 'cursor-pointer', esmaecida?.(l) && 'text-ink-2')}
                 >
                   {colunas.map((c, i) => (
-                    <td key={c.id} className={classeDaColuna(c, i, c.numero ? tdNum : td)} title={cadastro ? undefined : c.texto?.(l)}>
+                    <td key={c.id} className={classeCelula(c, i, c.numero ? tdNum : td)} title={cadastro ? undefined : c.texto?.(l)}>
                       {i === 0 && aoAbrir ? (
                         <button
                           type="button"
@@ -199,7 +207,7 @@ export function TabelaDados<T>({
                             e.stopPropagation();
                             aoAbrir(l);
                           }}
-                          className={cx('block max-w-full text-left font-semibold text-ink hover:underline', FOCO_VISIVEL, !cadastro && 'truncate')}
+                          className={cx('block max-w-full text-left font-semibold text-ink hover:underline', FOCO_VISIVEL)}
                         >
                           {c.celula(l)}
                         </button>
@@ -209,19 +217,15 @@ export function TabelaDados<T>({
                       {i === 0 && sub ? <div className={CLASSE_RESUMO_DA_LINHA}>{sub}</div> : null}
                     </td>
                   ))}
-                  {temAcoes && (
-                    <td className={cx(td, 'py-1 text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                      <MenuAcoes acoes={acoes(l)} variante={varianteAcoes} rotulo={`Ações de ${nomeDaLinha}`} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
-                    </td>
-                  )}
-                  {acaoPrincipal && (
-                    <td className={cx(td, 'w-[1%] py-1 pr-0 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                      {principal && <AcaoEscrita acao={principal} variante="linha" nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.${principal.id}.${k}`} />}
-                    </td>
-                  )}
-                  {acoesExtras && (
-                    <td className={cx(td, 'w-[1%] py-1 pl-1 whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                      <MenuAcoes acoes={acoesExtras(l)} variante={varianteAcoesExtras} rotulo={`Ações de ${nomeDaLinha}`} nome={nomeDaLinha} testId={`${testId ?? 'tabela'}.acoes.${k}`} />
+                  {temColunaAcoes && (
+                    <td className={cx(td, 'w-[1%] py-1 text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                      <MenuAcoes
+                        acoes={listaAcoes}
+                        variante={cadastro ? 'acoes' : varianteAcoes}
+                        rotulo={`Ações de ${nomeDaLinha}`}
+                        nome={nomeDaLinha}
+                        testId={`${testId ?? 'tabela'}.acoes.${k}`}
+                      />
                     </td>
                   )}
                 </tr>
