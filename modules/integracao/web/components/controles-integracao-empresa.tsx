@@ -581,7 +581,7 @@ function ConteudoIntegracaoEmpresa({
         <div className="mx-rest-modal" data-testid="integracao.modal-baixar-conector">
           <ol className="m-0 list-decimal space-y-2 pl-5 text-[13px] text-ink-2">
             <li>Baixe o Guia do Conector (PDF) abaixo — o link temporário do instalador já vai dentro do próprio PDF.</li>
-            <li>Instale o Conector no servidor local e crie uma integração com o preset Conector / ERP local.</li>
+            <li>Instale o Conector no servidor local e crie uma integração marcando as permissões necessárias.</li>
             <li>Informe o código identificador e a chave na configuração do Conector e inicie o serviço.</li>
           </ol>
         </div>

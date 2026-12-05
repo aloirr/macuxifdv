@@ -283,9 +283,12 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlNovaChave).toContain('/integracao/v1/transportadoras');
     expect(htmlNovaChave).toContain('/integracao/v1/tabelas-escalonadas');
     expect(htmlNovaChave).toContain('/integracao/v1/rotas');
-    expect(htmlNovaChave).toContain('Conector / ERP local');
-    expect(htmlNovaChave).toContain('ERP Nuvem (REST)');
-    expect(htmlNovaChave).toContain('BI somente leitura');
+    expect(htmlNovaChave).not.toContain('Conector / ERP local');
+    expect(htmlNovaChave).not.toContain('ERP Nuvem (REST)');
+    expect(htmlNovaChave).not.toContain('BI somente leitura');
+    expect(htmlNovaChave).not.toContain('integracao.preset-');
+    expect(htmlNovaChave).not.toContain('atalhos-selecao');
+    expect(htmlNovaChave).not.toContain('checked=""');
     expect(htmlNovaChave).not.toContain('Sentido');
     expect(htmlNovaChave).not.toContain('Envia os pedidos aprovados ao ERP');
     expect(htmlNovaChave).not.toContain('integracao.modal-chave-entidades');
@@ -448,7 +451,8 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html403).toContain('integracao.erp-alerta-escopo-insuficiente');
     expect(html403).toContain('403');
     expect(html403).toContain('ESCOPO_INSUFICIENTE');
-    expect(html403).toContain('preset Macuxi FDV');
+    expect(html403).toContain('marque as permissões necessárias');
+    expect(html403).not.toContain('preset');
   });
 
   it('respeita usePode (ADR 0073, R5, T-0236): analista vê só o monitor; com concessão explícita de conector.gerenciar vê controles (com monitor dentro do modal Endpoints, não solto); vendedor é recusado', () => {
