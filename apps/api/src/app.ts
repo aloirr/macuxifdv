@@ -129,6 +129,11 @@ import { registrarRotasDiagnosticosPortal, type FonteDiagnosticosPortal } from '
 import { registrarRotasDadosLegais, type FonteDadosLegais } from './dados-legais';
 import { registrarRotasFrasesCarga, type FonteFrasesCarga } from './frases-carga';
 import { registrarRotasComunicados, type FonteComunicados } from './comunicados';
+import { carregarChavesCofreIa } from './ia/cofre';
+import type { FonteDadosFerramentasIa } from './ia/ferramentas';
+import type { MapaAdaptadoresIa } from './ia/provedores';
+import { registrarRotasPortalIa, type FontePortalIa } from './ia/rotas-portal';
+import { registrarRotasVendedorIa, type FonteExecucaoIa } from './ia/rotas-vendedor';
 import { registrarRotasCadastroEmpresa, type FonteCadastroEmpresa } from './empresa-cadastro';
 import { registrarRotasMarcaEmpresa, type FonteMarcaEmpresa } from './empresa-logo';
 import { criarFonteVersoesApp, portaVersaoApp, registrarBloqueioVersaoApp, registrarRotaAppVersao, urlApiPublicaDoAmbiente, versoesAppDoAmbiente, type VersoesApp } from './app-versao';
@@ -292,6 +297,13 @@ export interface OpcoesApp {
    * força ambiente sem chave mesmo se `process.env` tiver a variável).
    */
   chavesConexaoErp?: ChavesSegredos | null;
+  /** ADR 0090 (Assistente IA): chaves do cofre, adaptadores e fontes injetáveis para testes (zero chamada paga no CI). */
+  chavesIa?: ChavesSegredos | null;
+  adaptadoresIa?: MapaAdaptadoresIa;
+  fontePortalIa?: FontePortalIa;
+  fonteExecucaoIa?: FonteExecucaoIa;
+  fonteFerramentasIa?: FonteDadosFerramentasIa;
+  verificarSenhaIa?: (hash: string, senha: string) => Promise<boolean>;
   /** T-0227: porta HTTP injetável para testes das rotas `/v1/integracao/conexao-erp*` (padrão: anti-SSRF). */
   portaHttpErp?: PortaHttpErp;
   /** T-0227: receptor de webhooks do Macuxi ERP injetável em testes (padrão: `criarReceptorWebhookErp`). */
@@ -854,6 +866,28 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     ...(op.fonteComunicados ? { fonte: op.fonteComunicados } : {}),
     autenticar: autenticarDoPortal,
     validar,
+  });
+
+  // ADR 0090 (Frente C): Assistente IA — painel multi-provedor (/v1/plataforma/ia/*) e geração de orçamento (/v1/vendedor/orcamentos/gerar-ia)
+  const chavesIa =
+    op.chavesIa !== undefined
+      ? op.chavesIa
+      : (op.chavesConexaoErp ?? carregarChavesCofreIa(op.envSegredos ? op.envSegredos() : process.env));
+  registrarRotasPortalIa(app, {
+    acessoPortal,
+    autenticar: autenticarDoPortal,
+    validar,
+    chavesSegredos: chavesIa,
+    ...(op.fontePortalIa ? { fonte: op.fontePortalIa } : {}),
+    ...(op.adaptadoresIa ? { adaptadores: op.adaptadoresIa } : {}),
+    ...(op.verificarSenhaIa ? { verificarSenhaFn: op.verificarSenhaIa } : {}),
+  });
+  registrarRotasVendedorIa(app, plataforma, {
+    validar,
+    chavesSegredos: chavesIa,
+    ...(op.adaptadoresIa ? { adaptadores: op.adaptadoresIa } : {}),
+    ...(op.fonteExecucaoIa ? { fonteExecucao: op.fonteExecucaoIa } : {}),
+    ...(op.fonteFerramentasIa ? { fonteFerramentas: op.fonteFerramentasIa } : {}),
   });
 
   // T-0182: logo do cliente e nome fantasia (portal: grava só o super-admin; `GET /v1/me/empresa/logo/:sha256` para o app e o BKO)

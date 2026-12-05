@@ -33,7 +33,9 @@ export const CAMPOS_SEGREDO_LOG: readonly string[] = [
   'client_secret',
   'access_token',
   'api_key',
+  'chave_api',
   'x-api-key',
+  'x-goog-api-key',
 ];
 
 const caminho = (prefixo: string, chave: string) => (/^[A-Za-z_$][\w$]*$/.test(chave) ? `${prefixo}${prefixo ? '.' : ''}${chave}` : `${prefixo}["${chave}"]`);
