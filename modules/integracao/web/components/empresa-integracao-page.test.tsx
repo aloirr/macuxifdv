@@ -227,12 +227,13 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html).toContain('selo-rest selo-perigo">Inativa<');
     expect(html).not.toContain('Sentido');
 
-    // Coluna Ações: somente MenuAcoes (Ações ▾, com Endpoints dentro do menu), sem cartões mobile nem parede de botões
+    // Coluna Ações: botão secundário Endpoints à vista + MenuAcoes (Ações ▾ com Trocar chave e Revogar, sem Editar redundante)
+    expect(html).toContain('integracao.endpoints.erp-conector-matriz');
+    expect(html).toContain('integracao.endpoints.bi-comercial');
     expect(html).toContain('integracao.acoes.erp-conector-matriz');
     expect(html).toContain('integracao.acoes.bi-comercial');
     expect(html).not.toContain('lista-integracoes-mobile');
     expect(html).not.toContain('integracao.cartao.');
-    expect(html).not.toContain('integracao.endpoints.erp-conector-matriz');
     expect(html).not.toContain('integracao.editar.erp-conector-matriz');
     expect(html).not.toContain('integracao.trocar-chave.erp-conector-matriz');
     expect(html).not.toContain('integracao.revogar.erp-conector-matriz');
@@ -266,7 +267,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     }
   });
 
-  it('renderiza os modais Nova integração (17 recursos, sem Sentido), Endpoints com URL base + Copiar + Baixar Guia da API (PDF) + Entidades, e Chave gerada', () => {
+  it('renderiza os modais Nova integração (17 recursos, sem Sentido), Endpoints unificado (com Nome do software editável, URL base + Copiar, Salvar, Baixar Guia da API (PDF) e Entidades), e Chave gerada', () => {
     const htmlNovaChave = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="criar"
@@ -304,10 +305,16 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
         aoFechar={() => undefined}
       />,
     );
-    expect(htmlEndpoints).toContain('Endpoints e permissões');
+    expect(htmlEndpoints).toContain('Endpoints · ERP Conector Matriz');
+    expect(htmlEndpoints).toContain('Nome do software *');
+    expect(htmlEndpoints).toContain('data-testid="integracao.modal-chave-nome"');
+    expect(htmlEndpoints).toContain('value="ERP Conector Matriz"');
+    expect(htmlEndpoints).not.toContain('data-testid="integracao.modal-chave-codigo"');
     expect(htmlEndpoints).toContain('URL base');
     expect(htmlEndpoints).toContain('https://api.macuxifdv.com.br/integracao/v1');
     expect(htmlEndpoints).toContain('integracao.endpoints-copiar-url');
+    expect(htmlEndpoints).toContain('>Salvar<');
+    expect(htmlEndpoints).not.toContain('Salvar permissões');
     expect(htmlEndpoints).toContain('Baixar Guia da API (PDF)');
     expect(htmlEndpoints).toContain('integracao.guia');
     expect(htmlEndpoints).toContain('integracao.copiar-chave.erp-conector-matriz');

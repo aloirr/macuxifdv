@@ -39,4 +39,16 @@ describe('entidades-panel e monitor-painel: colunas, menu "⋯" e sem título pr
     expect(coluna('linhas')).not.toMatch(/largura:/);
     expect(coluna('situacao')).not.toMatch(/largura:/);
   });
+
+  it('Paridade ERP: selo só na exceção em Entidades (Em dia sem Badge success) e Tabela Modelo 1 / tokens em integracoes-rest.css', () => {
+    expect(painel).toContain('<Badge tone="danger">Com falha</Badge>');
+    expect(painel).not.toContain('tone="success"');
+    expect(painel).toContain('>Em dia<');
+
+    const css = readFileSync(new URL('./integracoes-rest.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.tabela-permissoes thead th \{[^}]*background: var\(--mx-cor-azul-noite\);[^}]*color: var\(--mx-cor-branco\);/s);
+    expect(css).not.toMatch(/\.tabela-permissoes thead th \{[^}]*var\(--mx-cor-nevoa\)/s);
+    expect(css).toMatch(/\.tabela-integracoes-fdv tbody tr:hover \{[^}]*background: var\(--mx-cor-linha-hover\);/s);
+    expect(css).not.toContain('#ffffff');
+  });
 });

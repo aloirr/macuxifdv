@@ -28,6 +28,7 @@
   --mx-cor-aviso-texto: var(--color-warning, #7A4F00);
   --mx-cor-aviso-fundo: var(--color-warning-soft, #FFF1D6);
   --mx-cor-linha-alternada: var(--color-linha-alternada, #FBFAF8);
+  --mx-cor-linha-hover: var(--color-linha-hover, rgba(30, 51, 80, 0.05));
   --mx-cor-linha-suave: var(--color-line-2, #ECEEF1);
   --mx-cor-rotulo-destaque: var(--color-accent-ink, #1E3350);
   --mx-fonte-texto: var(--font-sans, system-ui, "Segoe UI", Roboto, -apple-system, sans-serif);
@@ -284,7 +285,7 @@ table.tabela-integracoes-fdv {
 }
 
 .tabela-integracoes-fdv tbody tr:hover {
-  background: var(--mx-cor-nevoa);
+  background: var(--mx-cor-linha-hover);
 }
 
 .tabela-integracoes-fdv tbody tr:hover td:first-child {
@@ -528,13 +529,13 @@ table.tabela-integracoes-fdv {
 
 .mx-botao {
   font-weight: var(--mx-peso-botao-principal);
-  color: #ffffff;
+  color: var(--mx-cor-branco);
   background: var(--mx-cor-azul-noite);
   border: 1px solid var(--mx-cor-azul-noite);
 }
 
 .mx-botao:hover:not(:disabled) {
-  color: #ffffff;
+  color: var(--mx-cor-branco);
   background: var(--mx-cor-grafite);
   border-color: var(--mx-cor-grafite);
 }
@@ -552,7 +553,7 @@ table.tabela-integracoes-fdv {
 
 .mx-botao-destrutivo {
   font-weight: var(--mx-peso-botao-principal);
-  color: #ffffff;
+  color: var(--mx-cor-branco);
   background: var(--mx-cor-erro-texto);
   border: 1px solid var(--mx-cor-erro-texto);
 }
@@ -977,13 +978,12 @@ table.tabela-permissoes {
 .tabela-permissoes thead th {
   height: 30px;
   padding: 0 8px;
-  background: var(--mx-cor-nevoa);
-  color: var(--mx-cor-rotulo-destaque);
+  background: var(--mx-cor-azul-noite);
+  color: var(--mx-cor-branco);
   font-size: var(--mx-tamanho-micro);
   font-weight: var(--mx-peso-cabecalho-tabela);
   text-transform: uppercase;
   letter-spacing: var(--mx-letras-caixa-alta);
-  border-bottom: 2px solid var(--mx-cor-azul-noite);
   text-align: center;
   white-space: nowrap;
 }
@@ -1034,6 +1034,14 @@ table.tabela-permissoes {
 
 .tabela-permissoes tbody tr.linha-recurso:nth-child(even) {
   background: var(--mx-cor-linha-alternada);
+}
+
+.tabela-permissoes tbody tr.linha-recurso:hover {
+  background: var(--mx-cor-linha-hover);
+}
+
+.tabela-permissoes tbody tr.linha-recurso:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--mx-cor-sol-laranja);
 }
 
 .tabela-permissoes td.col-check {

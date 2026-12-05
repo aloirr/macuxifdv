@@ -75,7 +75,7 @@ function entidadesLivres(conectores: readonly ConectorResumo[], ignorarId?: stri
  * - Tabela Padrão Modelo 1 (Corporativo Denso) no desktop e cartões limpos no mobile (`390 px`):
  *   `SISTEMA | TIPO | CÓDIGO | CHAVE | ÚLTIMO CONTATO | SITUAÇÃO | AÇÕES`;
  * - Selo apenas na exceção (linha ativa aparece limpa em texto `Ativa`; selo vermelho para `Inativa` / `Sem chave` / `Com erro`);
- * - Coluna Ações (`botao-acoes.md`): `Endpoints` (secundário) + `Ações ▾` (`MenuAcoes` com `Editar`, `Trocar chave` e `Revogar` em vermelho);
+ * - Coluna Ações (`botao-acoes.md`): `Endpoints` (botão secundário principal à vista) + `Ações ▾` (`MenuAcoes` com `Trocar chave` e `Revogar` em vermelho, sem `Editar` redundante);
  * - Rodapé da página (`sticky` no desktop, estático `<= 640 px`): apenas `+ Nova integração` e `Baixar Conector`;
  * - Os 2 Guias em PDF moram exclusivamente dentro dos modais `Endpoints` e `Conector local`.
  */
@@ -213,18 +213,10 @@ function ConteudoIntegracaoEmpresa({
     }
   };
 
-  /** Paridade 1:1 com o Macuxi ERP: somente `<MenuAcoes>` (`Ações ▾`) com `Endpoints` como primeira opção do menu. */
+  /** Paridade 1:1 com o Macuxi ERP: botão secundário `Endpoints` à vista + `<MenuAcoes>` (`Ações ▾`) sem `Editar` redundante. */
   const acoesDaLinha = (c: ConectorResumo): AcaoDoMenu[] => {
-    const endpoints: AcaoDoMenu = {
-      id: 'endpoints',
-      rotulo: 'Endpoints',
-      desligada: agindo,
-      testId: `integracao.endpoints.${c.conector_id}`,
-      aoEscolher: () => setModalChave({ modo: 'endpoints', alvo: c }),
-    };
     if (!c.ativo) {
       return [
-        endpoints,
         {
           id: 'reativar',
           rotulo: 'Reativar',
@@ -235,14 +227,6 @@ function ConteudoIntegracaoEmpresa({
       ];
     }
     return [
-      endpoints,
-      {
-        id: 'editar',
-        rotulo: 'Editar',
-        desligada: agindo,
-        testId: `integracao.editar.${c.conector_id}`,
-        aoEscolher: () => setModalChave({ modo: 'editar', alvo: c }),
-      },
       {
         id: 'trocar-chave',
         rotulo: 'Trocar chave',
@@ -365,13 +349,24 @@ function ConteudoIntegracaoEmpresa({
                           <td className="num-rest sem-quebra">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</td>
                           <td className="sem-quebra">{renderSituacao(c)}</td>
                           <td>
-                            <MenuAcoes
-                              variante="linha"
-                              rotulo={`Ações de ${nomeSoftware}`}
-                              nome={nomeSoftware}
-                              testId={`integracao.acoes.${c.conector_id}`}
-                              acoes={acoesDaLinha(c)}
-                            />
+                            <div className="acoes-linha-rest">
+                              <button
+                                type="button"
+                                className="mx-botao-secundario botao-linha-rest"
+                                data-testid={`integracao.endpoints.${c.conector_id}`}
+                                disabled={agindo}
+                                onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
+                              >
+                                Endpoints
+                              </button>
+                              <MenuAcoes
+                                variante="linha"
+                                rotulo={`Ações de ${nomeSoftware}`}
+                                nome={nomeSoftware}
+                                testId={`integracao.acoes.${c.conector_id}`}
+                                acoes={acoesDaLinha(c)}
+                              />
+                            </div>
                           </td>
                         </tr>
                       );
