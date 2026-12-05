@@ -203,7 +203,7 @@ describe('detalhe', () => {
 
 describe('menu do portal (Plataforma)', () => {
   it('Empresas e Diagnósticos; o item ativo pelo caminho, com ou sem o prefixo /config', () => {
-    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga', 'Comunicados']);
+    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
     expect(itemAtivoDaPlataforma('/diagnosticos')).toBe('/config/diagnosticos');
     expect(itemAtivoDaPlataforma(`/config/diagnosticos/${ID}`)).toBe('/config/diagnosticos');
     expect(itemAtivoDaPlataforma('/empresas/nova')).toBe('/config/empresas');

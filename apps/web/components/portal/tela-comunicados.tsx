@@ -29,6 +29,7 @@ import {
   Notice,
   PageHeader,
   Panel,
+  RodapeFixo,
   ROTULO_DO_TIPO,
   TableScroll,
   td,
@@ -66,24 +67,18 @@ export function TelaComunicados() {
   const pode = useTimeMacuxi();
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
   return (
-    <MolduraPlataforma
-      titulo={
-        pode ? (
-          <PageHeader
-            title={T.titulo}
-            actions={
-              <Button variant="primary" data-testid="comunicados.publicar" onClick={() => setDialogo({ tipo: 'publicar' })}>
-                {T.publicar}
-              </Button>
-            }
-          />
-        ) : undefined
-      }
-    >
+    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
       {pode === null ? (
         <LoadingBlock label={T.carregando} />
       ) : pode ? (
-        <ListaComunicados dialogo={dialogo} setDialogo={setDialogo} />
+        <>
+          <ListaComunicados dialogo={dialogo} setDialogo={setDialogo} />
+          <RodapeFixo>
+            <Button variant="primary" data-testid="comunicados.publicar" onClick={() => setDialogo({ tipo: 'publicar' })}>
+              {T.publicar}
+            </Button>
+          </RodapeFixo>
+        </>
       ) : (
         <SemAcessoTimeMacuxi testId="comunicados.sem-acesso" />
       )}

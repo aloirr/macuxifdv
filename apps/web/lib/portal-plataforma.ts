@@ -131,25 +131,25 @@ export interface GrupoMenuPlataforma {
   itens: readonly ItemMenuPlataforma[];
 }
 
-/** Menu do portal (spec §1 e §8): dois grupos, sem divisa; Empresa vale para a empresa do seletor. */
+/** Menu do portal em ordem alfabética (T-0234, paridade 1:1 com o Macuxi ERP): dois grupos; Empresa vale para a empresa do seletor. */
 export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
   {
     id: 'empresa',
     titulo: 'Empresa',
     itens: [
       { href: CAMINHO_EMPRESA_DADOS, rotulo: 'Dados cadastrais', testId: 'portal.menu.empresa-dados' },
-      { href: CAMINHO_EMPRESA_LICENCAS, rotulo: 'Licenças', testId: 'portal.menu.empresa-licencas' },
       { href: CAMINHO_EMPRESA_INTEGRACAO, rotulo: 'Integração', testId: 'portal.menu.empresa-integracao' },
+      { href: CAMINHO_EMPRESA_LICENCAS, rotulo: 'Licenças', testId: 'portal.menu.empresa-licencas' },
     ],
   },
   {
     id: 'plataforma',
     titulo: 'Plataforma',
     itens: [
-      { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
-      { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
-      { href: CAMINHO_FRASES_CARGA, rotulo: 'Frases da carga', testId: 'portal.menu.frases-carga' },
       { href: CAMINHO_COMUNICADOS, rotulo: 'Comunicados', testId: 'portal.menu.comunicados' },
+      { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
+      { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
+      { href: CAMINHO_FRASES_CARGA, rotulo: 'Frases da carga', testId: 'portal.menu.frases-carga' },
     ],
   },
 ];
@@ -182,6 +182,32 @@ export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   return null;
 }
 
+/** Trilha exibida no topo do conteúdo sobre o fundo Pérola (T-0234, paridade com BKO e ERP). */
+export function trilhaDaPlataforma(
+  ativo: string | null,
+  caminho: string | null,
+): readonly { rotulo: string; href?: string }[] {
+  const bruto = caminho || '/';
+  const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  if (ativo === CAMINHO_PERFIS) {
+    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_PERFIS_PLATAFORMA.rotulo }];
+  }
+  for (const g of MENU_PLATAFORMA) {
+    const item = g.itens.find((i) => i.href === ativo);
+    if (!item) continue;
+    const primeiroHref = g.id === 'plataforma' ? CAMINHO_EMPRESAS : g.itens[0]?.href;
+    if (item.href === CAMINHO_EMPRESAS && c.startsWith(`${CAMINHO_EMPRESAS}/nova`)) {
+      return [
+        { rotulo: g.titulo, href: primeiroHref },
+        { rotulo: item.rotulo, href: item.href },
+        { rotulo: 'Nova empresa' },
+      ];
+    }
+    return [{ rotulo: g.titulo, href: primeiroHref }, { rotulo: item.rotulo }];
+  }
+  return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }];
+}
+
 /** Fonte de navegação da moldura atual, consumida dentro da GuardaPortal. */
 export function navegacaoDaSessaoPortal(
   sessao: SessaoPortal | null | undefined,
@@ -189,9 +215,11 @@ export function navegacaoDaSessaoPortal(
   ehMaster = false,
 ) {
   const time = ehTimeMacuxi(sessao);
+  const ativo = itemAtivoDaPlataforma(caminho);
   return {
     menu: menuDaSessao(time, ehMaster),
-    ativo: itemAtivoDaPlataforma(caminho),
+    ativo,
+    trilha: trilhaDaPlataforma(ativo, caminho),
     inicio: sessao ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS,
     exibeSeletor: time,
   };

@@ -9,8 +9,8 @@ const equipe: SessaoPortal = {
 };
 const empresa = { id: '00000000-0000-4000-a000-000000000001', codigo: 'teste', nome: 'Empresa de teste' };
 const cliente: SessaoPortal = { ...equipe, tipo: 'admin_cliente', empresas: [empresa], empresa };
-const rotasEmpresa = ['/config/empresa/dados', '/config/empresa/licencas', '/config/empresa/integracao'];
-const rotasPlataforma = ['/config/empresas', '/config/diagnosticos', '/config/frases-carga', '/config/comunicados'];
+const rotasEmpresa = ['/config/empresa/dados', '/config/empresa/integracao', '/config/empresa/licencas'];
+const rotasPlataforma = ['/config/comunicados', '/config/diagnosticos', '/config/empresas', '/config/frases-carga'];
 
 describe('fonte de navegação do portal atual', () => {
   it('preserva os sete destinos, o seletor e a marca da equipe sem empresa selecionada', () => {
@@ -18,7 +18,7 @@ describe('fonte de navegação do portal atual', () => {
     expect(fonte.menu.map((g) => g.id)).toEqual(['empresa', 'plataforma']);
     expect(fonte.menu.flatMap((g) => g.itens.map((i) => i.href))).toEqual([...rotasEmpresa, ...rotasPlataforma]);
     expect(fonte).toMatchObject({ inicio: '/config/empresas', ativo: '/config/diagnosticos', exibeSeletor: true });
-    expect(Object.keys(fonte).sort()).toEqual(['ativo', 'exibeSeletor', 'inicio', 'menu']);
+    expect(Object.keys(fonte).sort()).toEqual(['ativo', 'exibeSeletor', 'inicio', 'menu', 'trilha']);
   });
 
   it.each([cliente, { ...cliente, empresa: null }, null, undefined])(

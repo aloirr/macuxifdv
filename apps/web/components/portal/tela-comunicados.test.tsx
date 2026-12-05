@@ -60,7 +60,7 @@ const comunicado = (n: number, extra: Partial<ComunicadoPortal> = {}): Comunicad
 
 describe('regras da tela', () => {
   it('menu: "Comunicados" depois de "Frases da carga"; item ativo pelo caminho', () => {
-    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Empresas', 'Diagnósticos', 'Frases da carga', 'Comunicados']);
+    expect(MENU_PLATAFORMA.find((g) => g.id === 'plataforma')?.itens.map((i) => i.rotulo)).toEqual(['Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']);
     expect(itemAtivoDaPlataforma('/comunicados')).toBe('/config/comunicados');
     expect(itemAtivoDaPlataforma('/config/comunicados')).toBe('/config/comunicados');
   });
@@ -126,7 +126,8 @@ describe('tela', () => {
   it('título, "Publicar comunicado" e a tabela com tipo, título, texto, destino e botão único "Ações" (T-0233)', () => {
     const html = renderizar([comunicado(37), comunicado(38, { tipo: 'aviso', texto: '', titulo: 'Manutenção programada' })]);
     const t = texto(html);
-    expect(t).toContain('Comunicados Publicar comunicado');
+    expect(t).toContain('Comunicados');
+    expect(t).toContain('Publicar comunicado');
     expect(html).toContain('data-testid="comunicados.lista"');
     expect(t).toContain('Publicado Tipo Comunicado Destino');
     expect(t).toContain('30/11 14:05 Nova versão Macuxi ERP 0.3.37 no ar Cabeçalho com data e trilha. Todas · 3 empresas Ações');
