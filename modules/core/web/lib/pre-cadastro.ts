@@ -169,22 +169,23 @@ export function erroDoReenvio(e: unknown): { revisaoDesatualizada: boolean; erro
 // ------------------------------------------------------------ Editar e reenviar (formulário)
 
 /**
- * Grade do formulário do BKO (spec §4): ordem, largura (de 6 colunas) e máscara ao digitar (a do Campo). As colunas, os rótulos,
- * os valores e o corpo enviado são os do formulário do Campo (`app/lib/pre-cadastro-formulario.ts`, fonte única); aqui só a ordem
- * e o desenho da grade.
+ * Grade do formulário do BKO (T-0237 — grade de 12 colunas, MENOS É MAIS): ordem, largura e máscara ao digitar. As colunas,
+ * os rótulos, os valores e o corpo enviado são os do formulário único (`app/lib/pre-cadastro-formulario.ts`); aqui só a
+ * ordem e o desenho da grade.
  */
 export const GRADE_DA_CORRECAO: readonly { coluna: ColunaFormulario; largura: string; mascara?: MascaraCampo }[] = [
-  { coluna: 'documento', largura: 'col-span-3', mascara: 'documento' },
-  { coluna: 'inscricao_estadual', largura: 'col-span-3' },
-  { coluna: 'razao_social', largura: 'col-span-6' },
-  { coluna: 'nome_fantasia', largura: 'col-span-6' },
-  { coluna: 'telefone', largura: 'col-span-3', mascara: 'telefone' },
-  { coluna: 'email', largura: 'col-span-3' },
-  { coluna: 'cep', largura: 'col-span-3', mascara: 'cep' },
-  { coluna: 'bairro', largura: 'col-span-3' },
-  { coluna: 'logradouro', largura: 'col-span-4' },
+  { coluna: 'documento', largura: 'col-span-4', mascara: 'documento' },
+  { coluna: 'inscricao_estadual', largura: 'col-span-4' },
+  { coluna: 'porte', largura: 'col-span-4' },
+  { coluna: 'razao_social', largura: 'col-span-7' },
+  { coluna: 'nome_fantasia', largura: 'col-span-5' },
+  { coluna: 'telefone', largura: 'col-span-5', mascara: 'telefone' },
+  { coluna: 'email', largura: 'col-span-7' },
+  { coluna: 'cep', largura: 'col-span-4', mascara: 'cep' },
+  { coluna: 'logradouro', largura: 'col-span-6' },
   { coluna: 'numero', largura: 'col-span-2' },
-  { coluna: 'cidade', largura: 'col-span-4' },
+  { coluna: 'bairro', largura: 'col-span-5' },
+  { coluna: 'cidade', largura: 'col-span-5' },
   { coluna: 'uf', largura: 'col-span-2' },
 ];
 

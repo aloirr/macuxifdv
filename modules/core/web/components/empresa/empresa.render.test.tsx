@@ -56,6 +56,13 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(html).toContain('value="Empresa da sessão"');
     expect(html).toMatch(/data-testid="empresa-dados\.campo-cnpj"[^>]*disabled/);
     expect(html).toMatch(/data-testid="empresa-dados\.campo-nome_fantasia"[^>]*disabled/);
+    expect(html).toContain('data-testid="empresa-dados.campo-inscricao_estadual"');
+    expect(html).toContain('data-testid="empresa-dados.campo-inscricao_estadual_isento"');
+    expect(html).toContain('Isento');
+    expect(html).toContain('data-testid="empresa-dados.campo-porte"');
+    expect(html).toContain('Tipo de empresa (Porte)');
+    expect(html).toContain('MEI — Microempreendedor Individual');
+    expect(html).toContain('Demais (Médio / Grande porte)');
     expect(html).toContain('data-testid="empresa-dados.campo-cep"');
     expect(html).toContain('data-testid="empresa-dados.buscar-cep"');
     expect(html).toContain('>Buscar CEP<');
@@ -74,6 +81,8 @@ describe('T-0226: páginas de empresa do BKO', () => {
     qcComLogo.setQueryData(['core', 'empresa-dados', 'admin-a'], {
       razao_social: 'Empresa da sessão',
       nome_fantasia: 'Empresa A',
+      inscricao_estadual: 'ISENTO',
+      porte: 'EPP',
       codigo: 'AM001',
       fuso: 'America/Manaus',
     });
@@ -82,6 +91,10 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(comLogo).toContain('src="blob:logo-a"');
     expect(comLogo).toContain('lg:col-span-8');
     expect(comLogo).toContain('lg:col-span-4');
+    // IE igual a ISENTO inicia checkbox marcado e input desabilitado
+    expect(comLogo).toMatch(/data-testid="empresa-dados\.campo-inscricao_estadual"[^>]*disabled/);
+    expect(comLogo).toMatch(/data-testid="empresa-dados\.campo-inscricao_estadual_isento"[^>]*checked/);
+    expect(comLogo).toMatch(/<option[^>]*value="EPP"[^>]*selected/);
     // Empresa sem CNPJ não exibe botão "Atualizar pela Receita"
     expect(comLogo).not.toContain('Atualizar pela Receita');
   });

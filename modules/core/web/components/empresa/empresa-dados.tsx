@@ -16,13 +16,14 @@ import { formatarDocumento } from '@macuxi/comum/documento';
 import { formatarCep, UFS_BRASIL } from '@macuxi/comum/endereco';
 import {
   ConsultaCnpjRespostaSchema,
-  GravarDadosCadastraisEmpresaSchema,
+  ehInscricaoEstadualIsenta,
+  OPCOES_PORTE_EMPRESA,
   rotuloDaLogo,
-  type GravarDadosCadastraisEmpresa,
 } from '@macuxi/platform-sdk';
 import { useAmbiente, usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage, useSession } from '@macuxi/platform-sdk/web';
 import {
+  Badge,
   Button,
   CampoFormulario,
   CLASSE_CAMPO,
@@ -39,12 +40,15 @@ import {
 import {
   cepTemOitoDigitos,
   EmpresaCadastroGravarRespostaSchema,
+  EmpresaCadastroGravarSchema,
   EmpresaDadosSchema,
   ERRO_CEP_INVALIDO,
+  type EmpresaCadastroGravar,
   type EmpresaDados,
 } from '../../../contracts';
 
 import {
+  alternarIsentoInscricaoEstadual,
   aplicarCepNoCadastro,
   CAMPOS_EMPRESA_CADASTRO,
   completarCadastro,
@@ -81,6 +85,7 @@ function formInicial(dados: EmpresaDados): FormEmpresaCadastro {
     telefone: dados.telefone ?? '',
     email: dados.email ?? '',
     inscricao_estadual: dados.inscricao_estadual ?? '',
+    porte: dados.porte ?? '',
   };
 }
 
@@ -107,7 +112,9 @@ function FormularioEmpresaDados({
   const [aviso, setAviso] = useState<Aviso>(null);
   const [avisoCep, setAvisoCep] = useState<Aviso>(null);
   const [buscandoCep, setBuscandoCep] = useState(false);
+  const [porteVeioDaReceita, setPorteVeioDaReceita] = useState(false);
 
+  const ieAnteriorRef = useRef(ehInscricaoEstadualIsenta(dados.inscricao_estadual) ? '' : (dados.inscricao_estadual ?? ''));
   const formAtualRef = useRef(form);
   formAtualRef.current = form;
 
@@ -120,6 +127,9 @@ function FormularioEmpresaDados({
       const preenchidos = CAMPOS_EMPRESA_CADASTRO.filter(
         (c) => atual[c].trim() === '' && proximo[c].trim() !== '',
       ).length;
+      if (atual.porte.trim() === '' && r.porte) {
+        setPorteVeioDaReceita(true);
+      }
       setForm(proximo);
       setErros({});
       setAviso(
@@ -137,7 +147,7 @@ function FormularioEmpresaDados({
   });
 
   const gravar = useMutation({
-    mutationFn: async (corpo: GravarDadosCadastraisEmpresa) =>
+    mutationFn: async (corpo: EmpresaCadastroGravar) =>
       EmpresaCadastroGravarRespostaSchema.parse(
         await api('/core/empresa/cadastro', { method: 'PUT', body: corpo }),
       ),
@@ -154,12 +164,15 @@ function FormularioEmpresaDados({
         telefone: corpo.telefone ?? '',
         email: corpo.email ?? '',
         inscricao_estadual: corpo.inscricao_estadual ?? '',
+        porte: corpo.porte ?? '',
       };
+      ieAnteriorRef.current = ehInscricaoEstadualIsenta(normalizado.inscricao_estadual) ? '' : normalizado.inscricao_estadual;
       setSalvo(normalizado);
       setForm(normalizado);
       setErros({});
       setAviso(null);
       setAvisoCep(null);
+      setPorteVeioDaReceita(false);
       toast('success', 'Dados da empresa salvos.');
       aoSalvarSucesso();
     },
@@ -170,6 +183,7 @@ function FormularioEmpresaDados({
 
   const alterados = contarCamposAlteradosCadastro(form, salvo);
   const bloqueado = gravar.isPending || receita.isPending;
+  const isentoIe = ehInscricaoEstadualIsenta(form.inscricao_estadual);
 
   const mudar = (campo: CampoEmpresaCadastro, valor: string) => {
     const proximoValor =
@@ -177,6 +191,12 @@ function FormularioEmpresaDados({
     setForm((atual) => ({ ...atual, [campo]: proximoValor }));
     if (erros[campo]) setErros((atual) => ({ ...atual, [campo]: undefined }));
     if (campo === 'cep') setAvisoCep(null);
+  };
+
+  const alternarIsentoIe = (marcar: boolean) => {
+    const r = alternarIsentoInscricaoEstadual(form.inscricao_estadual, ieAnteriorRef.current, marcar);
+    ieAnteriorRef.current = r.ultimoNumerico;
+    mudar('inscricao_estadual', r.inscricao_estadual);
   };
 
   const buscarCep = async () => {
@@ -213,7 +233,7 @@ function FormularioEmpresaDados({
   const salvar = () => {
     if (bloqueado || alterados === 0) return;
     setAviso(null);
-    const corpo = GravarDadosCadastraisEmpresaSchema.safeParse(form);
+    const corpo = EmpresaCadastroGravarSchema.safeParse(form);
     if (!corpo.success) {
       const mapa: Partial<Record<CampoEmpresaCadastro, string>> = {};
       for (const issue of corpo.error.issues) {
@@ -228,10 +248,12 @@ function FormularioEmpresaDados({
   };
 
   const descartar = () => {
+    ieAnteriorRef.current = ehInscricaoEstadualIsenta(salvo.inscricao_estadual) ? '' : salvo.inscricao_estadual;
     setForm(salvo);
     setErros({});
     setAviso(null);
     setAvisoCep(null);
+    setPorteVeioDaReceita(false);
   };
 
   const temLogo = Boolean(logoErro || logoUrl);
@@ -258,7 +280,7 @@ function FormularioEmpresaDados({
           salvar();
         }}
       >
-        {/* Cartão Identificação (grade 12 colunas) */}
+        {/* Cartão Identificação (grade 12 colunas — MENOS É MAIS) */}
         <Panel title="Identificação" label="Identificação">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
             <CampoFormulario rotulo="CNPJ" className="sm:col-span-3">
@@ -270,7 +292,7 @@ function FormularioEmpresaDados({
                 className={CLASSE_CAMPO}
               />
             </CampoFormulario>
-            <CampoFormulario rotulo="Razão social" erro={erros.razao_social} className="sm:col-span-4">
+            <CampoFormulario rotulo="Razão social" erro={erros.razao_social} className="sm:col-span-5">
               <input
                 data-testid="empresa-dados.campo-razao_social"
                 value={form.razao_social}
@@ -282,7 +304,7 @@ function FormularioEmpresaDados({
                 className={CLASSE_CAMPO}
               />
             </CampoFormulario>
-            <CampoFormulario rotulo="Nome fantasia" className="sm:col-span-3">
+            <CampoFormulario rotulo="Nome fantasia" className="sm:col-span-4">
               <input
                 data-testid="empresa-dados.campo-nome_fantasia"
                 value={dados.nome_fantasia ?? ''}
@@ -291,22 +313,69 @@ function FormularioEmpresaDados({
                 className={CLASSE_CAMPO}
               />
             </CampoFormulario>
-            <CampoFormulario
-              rotulo="Inscrição estadual"
-              opcional
-              erro={erros.inscricao_estadual}
-              className="sm:col-span-2"
-            >
-              <input
-                data-testid="empresa-dados.campo-inscricao_estadual"
-                value={form.inscricao_estadual}
-                maxLength={MAXIMO.inscricao_estadual}
-                disabled={bloqueado}
-                aria-invalid={!!erros.inscricao_estadual || undefined}
-                onChange={(e) => mudar('inscricao_estadual', e.target.value)}
-                className={CLASSE_CAMPO}
-              />
-            </CampoFormulario>
+            <div className="flex min-w-0 items-start gap-3 sm:col-span-5">
+              <CampoFormulario
+                rotulo="Inscrição estadual"
+                opcional
+                erro={erros.inscricao_estadual}
+                className="min-w-0 flex-1"
+              >
+                <input
+                  data-testid="empresa-dados.campo-inscricao_estadual"
+                  value={form.inscricao_estadual}
+                  maxLength={MAXIMO.inscricao_estadual}
+                  disabled={bloqueado || isentoIe}
+                  aria-invalid={!!erros.inscricao_estadual || undefined}
+                  onChange={(e) => {
+                    ieAnteriorRef.current = e.target.value;
+                    mudar('inscricao_estadual', e.target.value);
+                  }}
+                  className={CLASSE_CAMPO}
+                />
+              </CampoFormulario>
+              <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  data-testid="empresa-dados.campo-inscricao_estadual_isento"
+                  checked={isentoIe}
+                  disabled={bloqueado}
+                  onChange={(e) => alternarIsentoIe(e.target.checked)}
+                  className="h-4 w-4 cursor-pointer rounded border-field accent-accent disabled:cursor-not-allowed"
+                />
+                Isento
+              </label>
+            </div>
+            <div className="flex min-w-0 items-start gap-2 sm:col-span-7">
+              <CampoFormulario
+                rotulo="Tipo de empresa (Porte)"
+                opcional
+                erro={erros.porte}
+                className="min-w-0 flex-1"
+              >
+                <select
+                  data-testid="empresa-dados.campo-porte"
+                  value={form.porte}
+                  disabled={bloqueado}
+                  aria-invalid={!!erros.porte || undefined}
+                  onChange={(e) => {
+                    setPorteVeioDaReceita(false);
+                    mudar('porte', e.target.value);
+                  }}
+                  className={CLASSE_CAMPO}
+                >
+                  {OPCOES_PORTE_EMPRESA.map((op) => (
+                    <option key={op.valor} value={op.valor}>
+                      {op.rotulo}
+                    </option>
+                  ))}
+                </select>
+              </CampoFormulario>
+              {porteVeioDaReceita && (
+                <div className="mt-[23px] flex h-[42px] shrink-0 items-center" data-testid="empresa-dados.selo-porte-receita">
+                  <Badge tone="success">Veio da Receita</Badge>
+                </div>
+              )}
+            </div>
           </div>
         </Panel>
 

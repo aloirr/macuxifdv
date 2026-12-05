@@ -11,9 +11,9 @@ import { ORDEM_DA_GRADE } from './pre-cadastro';
 
 export type AbaPreCadastro = 'dados' | 'endereco';
 
-/** Abas só com 2 grupos de 6 campos ou mais (Dados: 6; Endereço: 6). */
+/** Abas só com 2 grupos de 6 campos ou mais (Dados: 7; Endereço: 6). */
 export const ABAS_DA_JANELA: readonly { id: AbaPreCadastro; rotulo: string; colunas: readonly ColunaFormulario[] }[] = [
-  { id: 'dados', rotulo: 'Dados', colunas: ['documento', 'inscricao_estadual', 'razao_social', 'nome_fantasia', 'telefone', 'email'] },
+  { id: 'dados', rotulo: 'Dados', colunas: ['documento', 'inscricao_estadual', 'porte', 'razao_social', 'nome_fantasia', 'telefone', 'email'] },
   { id: 'endereco', rotulo: 'Endereço', colunas: ['cep', 'logradouro', 'numero', 'bairro', 'cidade', 'uf'] },
 ];
 

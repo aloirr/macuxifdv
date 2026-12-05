@@ -1,6 +1,7 @@
 import type { ConsultaCnpjResposta } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import {
+  alternarIsentoInscricaoEstadual,
   aplicarCepNoCadastro,
   completarCadastro,
   contarCamposAlteradosCadastro,
@@ -20,10 +21,11 @@ const FORM_VAZIO: FormEmpresaCadastro = {
   telefone: '',
   email: '',
   inscricao_estadual: '',
+  porte: '',
 };
 
 describe('ADR 0075: a Receita completa só o rascunho', () => {
-  it('preserva o que já foi digitado e ignora CNPJ e nome fantasia', () => {
+  it('preserva o que já foi digitado, preenche porte quando vazio e ignora CNPJ e nome fantasia', () => {
     const form = {
       razao_social: 'Razão digitada',
       logradouro: 'Rua digitada',
@@ -36,6 +38,7 @@ describe('ADR 0075: a Receita completa só o rascunho', () => {
       telefone: null,
       email: 'antes@example.test',
       inscricao_estadual: 'IE digitada',
+      porte: null,
     };
     const consulta: ConsultaCnpjResposta = {
       cnpj: '11222333000181',
@@ -50,6 +53,7 @@ describe('ADR 0075: a Receita completa só o rascunho', () => {
       fonte: 'brasilapi',
       situacao_cadastral: 'ativa',
       cnae_principal: null,
+      porte: 'EPP',
     };
     const novo = completarCadastro(form, consulta);
     expect(novo).toEqual({
@@ -59,9 +63,21 @@ describe('ADR 0075: a Receita completa só o rascunho', () => {
       municipio: 'Manaus',
       uf: 'AM',
       cep: '69000000',
+      porte: 'EPP',
     });
     expect(form.numero).toBeNull();
     expect(completarCadastro(novo, consulta)).toEqual(novo);
+  });
+});
+
+describe('T-0237: alternância do checkbox Isento da Inscrição estadual', () => {
+  it('marca ISENTO preservando valor numérico anterior e restaura ao desmarcar', () => {
+    const marcado = alternarIsentoInscricaoEstadual('041234567', '', true);
+    expect(marcado).toEqual({ inscricao_estadual: 'ISENTO', ultimoNumerico: '041234567' });
+    const desmarcado = alternarIsentoInscricaoEstadual(marcado.inscricao_estadual, marcado.ultimoNumerico, false);
+    expect(desmarcado).toEqual({ inscricao_estadual: '041234567', ultimoNumerico: '041234567' });
+    // quando já carregou como ISENTO sem valor numérico anterior, desmarcar limpa para vazio
+    expect(alternarIsentoInscricaoEstadual('ISENTO', '', false)).toEqual({ inscricao_estadual: '', ultimoNumerico: '' });
   });
 });
 
@@ -104,7 +120,7 @@ describe('T-0236: CEP e contador de alterações em Empresa › Dados cadastrais
     const um = { ...FORM_VAZIO, bairro: 'Centro' };
     expect(contarCamposAlteradosCadastro(um, FORM_VAZIO)).toBe(1);
     expect(textoCamposAlteradosCadastro(1)).toBe('1 campo alterado');
-    const dois = { ...um, uf: 'AM' };
+    const dois = { ...um, porte: 'ME' };
     expect(contarCamposAlteradosCadastro(dois, FORM_VAZIO)).toBe(2);
     expect(textoCamposAlteradosCadastro(2)).toBe('2 campos alterados');
   });

@@ -18,14 +18,15 @@ const url = (qs: string) => new URLSearchParams(qs);
 const TUDO = { podeNovo: true, podeEditar: true } as const;
 
 describe('RN-CORE-78: janela do pré-cadastro do BKO (T-0213)', () => {
-  it('RN-CORE-78: abas Dados e Endereço, 6 campos cada, e cobrem as 12 colunas do formulário sem repetir', () => {
-    expect(ABAS_DA_JANELA.map((a) => [a.id, a.rotulo, a.colunas.length])).toEqual([['dados', 'Dados', 6], ['endereco', 'Endereço', 6]]);
+  it('RN-CORE-78 / T-0237: abas Dados (7) e Endereço (6) cobrem as 13 colunas do formulário sem repetir', () => {
+    expect(ABAS_DA_JANELA.map((a) => [a.id, a.rotulo, a.colunas.length])).toEqual([['dados', 'Dados', 7], ['endereco', 'Endereço', 6]]);
     const todas = ABAS_DA_JANELA.flatMap((a) => a.colunas);
     expect([...todas].sort()).toEqual([...COLUNAS_FORMULARIO].sort());
   });
 
   it('RN-CORE-78: a coluna marcada leva à aba dela e o primeiro erro escolhe a aba a abrir', () => {
     expect(abaDaColuna('razao_social')).toBe('dados');
+    expect(abaDaColuna('porte')).toBe('dados');
     expect(abaDaColuna('uf')).toBe('endereco');
     expect(abaDoPrimeiroErro({ cep: 'Obrigatório' })).toBe('endereco');
     // a primeira coluna marcada na ordem da grade manda: documento (Dados) vem antes do CEP
@@ -65,9 +66,9 @@ describe('RN-CORE-78: janela do pré-cadastro do BKO (T-0213)', () => {
     expect(podeEditarOPreCadastro('aprovado')).toBe(false);
   });
 
-  it('RN-CORE-78: o corpo do novo vai com origem bko, o id do cliente e o documento só com dígitos, e passa pelo contrato', () => {
-    const corpo = corpoDoNovoPreCadastro(ID, { razao_social: 'Mercado Bom Preço', documento: '11.222.333/0001-81', telefone: '(95) 99999-0000', cep: '69301-000', uf: 'rr' });
-    expect(corpo).toMatchObject({ id: ID, origem: 'bko', razao_social: 'Mercado Bom Preço', documento: '11222333000181', telefone: '95999990000', cep: '69301000' });
+  it('RN-CORE-78 / T-0237: o corpo do novo vai com origem bko, IE ISENTO, porte e o documento só com dígitos, e passa pelo contrato', () => {
+    const corpo = corpoDoNovoPreCadastro(ID, { razao_social: 'Mercado Bom Preço', documento: '11.222.333/0001-81', inscricao_estadual: 'ISENTO', porte: 'MEI', telefone: '(95) 99999-0000', cep: '69301-000', uf: 'rr' });
+    expect(corpo).toMatchObject({ id: ID, origem: 'bko', razao_social: 'Mercado Bom Preço', documento: '11222333000181', inscricao_estadual: 'ISENTO', porte: 'MEI', telefone: '95999990000', cep: '69301000' });
     expect(corpo).not.toHaveProperty('revisao_base');
     expect(PreCadastroClienteSchema.safeParse(corpo).success).toBe(true);
   });

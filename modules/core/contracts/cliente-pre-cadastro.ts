@@ -8,7 +8,7 @@
  *    de recusados do BKO e o evento `core.cliente.pre_cadastro_revisado@1`. Os obrigatórios passam a vir da lista única de Parâmetros ›
  *    Clientes (`cliente.campos_obrigatorios`, RN-CORE-16); a chave antiga fica só como espelho para o APK v1.0.28.
  */
-import { definirEvento, definirConsulta } from '@macuxi/platform-sdk';
+import { definirEvento, definirConsulta, PorteEmpresaOpcional, PorteEmpresaSchema } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { CAMPOS_CADASTRO_FIXOS } from './cadastro';
 
@@ -194,6 +194,8 @@ export const ClientePreCadastroParaErpSchema = z.object({
   codigo_fdv: CodigoFdvClienteSchema.nullish(),
   /** v1.0.34 (aditivo): código no ERP do vendedor que fez o pré-cadastro: o autor da primeira tentativa (`corrigido_por`, perfil vendedor), não a carteira atual; nulo se o autor não for vendedor ou não tiver código. Fora do hash. */
   vendedor_external_id: Texto.optional(),
+  /** T-0237 (aditivo): porte da empresa cliente PJ (MEI, ME, EPP, DEMAIS). Fora do hash v1. */
+  porte: PorteEmpresaSchema.nullable().optional(),
 });
 export type ClientePreCadastroParaErp = z.infer<typeof ClientePreCadastroParaErpSchema>;
 
@@ -223,6 +225,8 @@ export const PreCadastroClienteSchema = z
       .transform((v) => (v ?? '').replace(/\D/g, '') || null)
       .pipe(z.string().regex(/^(\d{11}|\d{14})$/, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).').nullable()),
     inscricao_estadual: TextoOpc,
+    /** T-0237: tipo de empresa (Porte) do cliente PJ (MEI, ME, EPP, DEMAIS). Opcional; vazio vira nulo. */
+    porte: PorteEmpresaOpcional.optional(),
     telefone: TextoOpc,
     email: TextoOpc,
     logradouro: TextoOpc,
