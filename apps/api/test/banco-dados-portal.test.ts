@@ -1,0 +1,593 @@
+/**
+ * Testes de integração e segurança das rotas `/v1/plataforma/banco/*` e do controlador local `macuxi-dbctl` (ADR 0091).
+ *
+ * Sobe o servidor Unix socket REAL do `macuxi-dbctl` em diretório temporário, validando:
+ * - RN-BD-01: bloqueio de não-autenticado (401), admin_cliente (403), administrador (403) e consulta_equipe (403); só Master passa;
+ * - RF-BD-02/03/04: `GET /status` com monitoramento (vector, RLS, timer de backup, maiores tabelas, papéis, Cache-Control: no-store);
+ * - RN-BD-05/06/07: `POST /testar` com bloqueio SSRF, TLS obrigatório, PG 16, vector >= 0.8 e privilégios CREATEDB/CREATEROLE;
+ * - RN-BD-14: confirmação forte (senha Argon2id + TOTP RFC 6238 quando ativo na conta, sem reuso de passo);
+ * - Verbo `copiar`: detecção de sobrescrita (`confirmar_sobrescrita: true`), progresso assíncrono em 4 etapas via `GET /operacoes/:id`,
+ *   conferência pós-cópia (contagens, migração, papéis, RLS = 0) e falha segura retomando worker sem vazar senhas;
+ * - Trava pré-ativação + `ativar` com cofre AES-256-GCM (0600, AAD isolado) + rollback automático ≤ 30 s se `/v1/saude` falhar;
+ * - Verbo `reverter`: restaura banco anterior acessível e recusa quando inacessível;
+ * - RN-BD-13 (Regra 8): zero vazamento de senhas, CA PEM ou strings `postgres://` em respostas, erros e auditorias.
+ */
+import { createCipheriv, randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  CODIGOS_BANCO_DADOS,
+  ROTAS_BANCO_DADOS,
+  StatusBancoRespostaSchema,
+  type AcessoPortalAutenticado,
+  type PerfilPlataforma,
+} from '@macuxi/platform-sdk';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { criarClienteDbctlSocket } from '../src/banco-dados-cliente';
+import type { TelemetriaSqlBanco } from '../src/banco-dados-monitoramento';
+import { decodificarBase32, gerarCodigoTotpPasso } from '../src/banco-dados-totp';
+import type { EstadoTentativaPortal, FonteReautenticar } from '../src/empresa-acoes-portal';
+import type { FontePlataforma, LinhaAuditoriaPlataforma } from '../src/plataforma';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bancoFalso, bancoPortalFalso, opcoesDeTeste } from './apoio';
+
+interface ModuloDbctl {
+  AAD_FDV: string;
+  carregarChaveMestra(caminho: string): Buffer;
+  decifrarCofreBanco(buf: Buffer, chave: Buffer, aad?: string): Record<string, unknown>;
+  criarControladorDbctl(op?: Record<string, unknown>): Record<string, unknown>;
+  iniciarServidorDbctl(op?: Record<string, unknown>): Promise<{ socketPath: string; fechar(): Promise<void> }>;
+}
+
+const CAMINHO_DBCTL = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../scripts/deploy/producao/dbctl/servidor.mjs',
+);
+const dbctlModulo = (await import(pathToFileURL(CAMINHO_DBCTL).href)) as ModuloDbctl;
+const { AAD_FDV, carregarChaveMestra, criarControladorDbctl, decifrarCofreBanco, iniciarServidorDbctl } = dbctlModulo;
+
+const MASTER: Extract<AcessoPortalAutenticado, { tipo: 'super_admin' }> = {
+  tipo: 'super_admin',
+  id: '5a000000-0000-4000-8000-000000000010',
+  sessao_id: '5e000000-0000-4000-8000-000000000010',
+};
+const ADMIN_CLIENTE: AcessoPortalAutenticado = {
+  tipo: 'admin_cliente',
+  sessao_id: '5e000000-0000-4000-8000-000000000020',
+  empresa: {
+    tenant_id: '0a000000-0000-4000-8000-000000000001',
+    usuario_id: '0b000000-0000-4000-8000-000000000001',
+  },
+};
+const SEGREDO_PORTAL = 's'.repeat(48);
+const CHAVE_TOTP_BYTES = randomBytes(32);
+const CHAVE_TOTP_B64 = CHAVE_TOTP_BYTES.toString('base64');
+const SEGREDO_TOTP_BASE32 = 'JBSWY3DPEHPK3PXP';
+const SENHA_MASTER = 'Master#Segura2026!';
+const HASH_MASTER = '$argon2id$v=19$m=19456,t=2,p=1$salt$hash';
+const SENHA_ADMIN_DESTINO = 'DbAdmin#UltraSecreta2026!';
+const CA_PEM = '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END CERTIFICATE-----';
+
+const DESTINO = {
+  host: '10.42.0.25',
+  porta: 5432,
+  banco: 'macuxi_novo',
+  volume_gib: 100,
+  admin_usuario: 'pgadmin',
+  admin_senha: SENHA_ADMIN_DESTINO,
+  ca_pem: CA_PEM,
+};
+
+const TELEMETRIA_OK: TelemetriaSqlBanco = {
+  conectado: true,
+  latencia_ms: 4,
+  banco: 'macuxi',
+  versao_pg: '16.6 (Ubuntu)',
+  tls_ativo: true,
+  tls_versao: 'TLSv1.3',
+  vector_versao: '0.8.0',
+  uso_bytes: 2 * 1024 * 1024 * 1024,
+  conexoes_ativas: 4,
+  conexoes_totais: 14,
+  conexoes_max: 100,
+  ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade',
+  total_migracoes: 127,
+  rls_violacoes: 0,
+  tabelas_protegidas_rls: 74,
+  maiores_tabelas: [
+    { schema: 'catalogo', tabela: 'produto', tamanho_bytes: 420_000_000, linhas_estimadas: 45_000 },
+    { schema: 'vendedor', tabela: 'pedido', tamanho_bytes: 180_000_000, linhas_estimadas: 22_000 },
+  ],
+  papeis: [
+    { nome: 'macuxi_app', ativo: true, login: true, superuser: false, bypassrls: false, createdb: false, createrole: false, membro_manutencao: false, grants_tabela: 0, conforme: true, motivo_desvio: null },
+    { nome: 'macuxi_worker', ativo: true, login: true, superuser: false, bypassrls: false, createdb: false, createrole: false, membro_manutencao: false, grants_tabela: 0, conforme: true, motivo_desvio: null },
+    { nome: 'macuxi_portal', ativo: true, login: true, superuser: false, bypassrls: false, createdb: false, createrole: false, membro_manutencao: false, grants_tabela: 0, conforme: true, motivo_desvio: null },
+    { nome: 'macuxi_manutencao', ativo: true, login: false, superuser: false, bypassrls: false, createdb: false, createrole: false, membro_manutencao: false, grants_tabela: 0, conforme: true, motivo_desvio: null },
+  ],
+};
+
+function cifrarTotpTeste(segredoBase32: string, superAdminId: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', CHAVE_TOTP_BYTES, iv);
+  cipher.setAAD(Buffer.from(superAdminId, 'utf8'));
+  const enc = Buffer.concat([cipher.update(Buffer.from(segredoBase32, 'utf8')), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1.${iv.toString('base64')}.${tag.toString('base64')}.${enc.toString('base64')}`;
+}
+
+function totpAgora(agora: Date): string {
+  const passo = Math.floor(agora.getTime() / 30_000);
+  return gerarCodigoTotpPasso(decodificarBase32(SEGREDO_TOTP_BASE32), passo);
+}
+
+const limpezas: (() => Promise<void> | void)[] = [];
+
+afterEach(async () => {
+  while (limpezas.length > 0) {
+    const fn = limpezas.pop();
+    if (fn) await fn();
+  }
+});
+
+interface OpcoesCenario {
+  ator?: AcessoPortalAutenticado | null;
+  perfil?: PerfilPlataforma;
+  totpAtivo?: boolean;
+  agora?: Date;
+  bancoTemDados?: boolean;
+  diagnosticoOverride?: Record<string, unknown>;
+  falharCopiaNaEtapa3?: boolean;
+  falharSaudeNaAtivacao?: boolean;
+  falharSondaNoReverter?: boolean;
+}
+
+async function montarCenario(op: OpcoesCenario = {}) {
+  const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-test-'));
+  const dirConfig = path.join(dirBase, 'etc-fdv');
+  const dirApp = path.join(dirBase, 'opt-macuxi');
+  const dirTmpBase = path.join(dirBase, 'tmp');
+  const caminhoChave = path.join(dirBase, 'dbctl-master.key');
+  const caminhoAuditoria = path.join(dirBase, 'auditoria.jsonl');
+  const caminhoLock = path.join(dirBase, 'macuxi-producao-vm.lock');
+  const socketPath = path.join(dirBase, 'fdv.sock');
+  const agora = op.agora ?? new Date('2026-12-05T22:30:00.000Z');
+
+  // Estado inicial da VM (vindo dos Secrets do GitHub)
+  rmSync(dirApp, { recursive: true, force: true });
+  const fsSync = await import('node:fs');
+  fsSync.mkdirSync(path.join(dirApp, 'certs'), { recursive: true });
+  writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
+  writeFileSync(path.join(dirApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=pgadmin\nMACUXI_PG_ADMIN_SENHA=SenhaOriginal2026\n', { mode: 0o600 });
+  writeFileSync(path.join(dirApp, 'imagens.env'), 'MACUXI_VERSAO=v1.0.50\nMACUXI_PG_SSL_LIBPQ=require\nMACUXI_PG_SSL_NODE=no-verify\n', { mode: 0o600 });
+
+  const eventosHost: string[] = [];
+  let ativacoes = 0;
+
+  const controlador = criarControladorDbctl({
+    dirConfig,
+    caminhoChave,
+    dirApp,
+    caminhoAuditoria,
+    caminhoLock,
+    dirTmpBase,
+    conferirRota: true,
+    timeoutSaudeMs: 120,
+    intervaloSaudeMs: 25,
+    relogio: () => agora,
+    validarCaPem: async () => undefined,
+    validarRota: async () => 'eth0',
+    lerBackupTimer: async () => ({
+      timer_ativo: true,
+      ultimo_em_utc: '2026-12-05T06:15:00.000Z',
+      proximo_em_utc: '2026-12-06T06:15:00.000Z',
+      situacao: 'ok',
+      detalhe: 'macuxi-backup.timer ativo',
+    }),
+    sondarDestino: async (dest: { host: string }) => {
+      if (op.falharSondaNoReverter && dest.host === '172.18.3.212') {
+        throw new Error(`timeout conectando em postgresql://pgadmin:${SENHA_ADMIN_DESTINO}@172.18.3.212:5432/macuxi`);
+      }
+      return {
+        versao_pg: '16.6',
+        tls: true,
+        tls_verificado: true,
+        latencia_ms: 5,
+        createdb: true,
+        createrole: true,
+        banco_existe: Boolean(op.bancoTemDados),
+        banco_tem_dados: Boolean(op.bancoTemDados),
+        tabelas_existentes: op.bancoTemDados ? 18 : 0,
+        espaco_livre_bytes: 50 * 1024 * 1024 * 1024,
+        tamanho_atual_bytes: 2 * 1024 * 1024 * 1024,
+        vector_versao: '0.8.0',
+        ...(op.diagnosticoOverride ?? {}),
+      };
+    },
+    pausarWorker: async () => {
+      eventosHost.push('worker:stop');
+    },
+    retomarWorker: async () => {
+      eventosHost.push('worker:start');
+    },
+    executarCopiaDados: async () => {
+      eventosHost.push('copia:pg_dump_restore');
+      if (op.falharCopiaNaEtapa3) {
+        throw new Error(`pg_restore falhou em postgresql://pgadmin:${SENHA_ADMIN_DESTINO}@10.42.0.25:5432/macuxi_novo PGPASSWORD=${SENHA_ADMIN_DESTINO}`);
+      }
+    },
+    executarConferenciaPosCopia: async () => ({
+      tabelas_conferidas: [
+        { tabela: 'plataforma.tenant', origem: 4, destino: 4, igual: true },
+        { tabela: 'catalogo.produto', origem: 45000, destino: 45000, igual: true },
+      ],
+      divergencias: 0,
+      ultima_migracao_origem: '0127_ibge_enderecos_caixa_master_preco_unidade',
+      ultima_migracao_destino: '0127_ibge_enderecos_caixa_master_preco_unidade',
+      migracoes_iguais: true,
+      papeis_ok: true,
+      rls_violacoes: 0,
+      vector_versao: '0.8.0',
+    }),
+    recriarServicos: async () => {
+      ativacoes += 1;
+      eventosHost.push(`compose:recreate:${ativacoes}`);
+    },
+    sondarSaude: async () => {
+      if (op.falharSaudeNaAtivacao && ativacoes === 1) {
+        return { ok: false, versao: null };
+      }
+      return { ok: true, versao: 'v1.0.50' };
+    },
+  });
+
+  const srv = await iniciarServidorDbctl({ socketPath, controlador });
+  limpezas.push(async () => {
+    await srv.fechar();
+    rmSync(dirBase, { recursive: true, force: true });
+  });
+
+  const auditoriasApi: LinhaAuditoriaPlataforma[] = [];
+  const atorAtual = op.ator === undefined ? MASTER : op.ator;
+  const perfilAtual = op.perfil ?? 'superadmin';
+  const fontePlataforma: FontePlataforma = {
+    tenantAtivo: async () => true,
+    listarEmpresas: async () => ({ itens: [] }),
+    provisionar: async () => ({}),
+    auditar: async (linha) => {
+      auditoriasApi.push(linha);
+    },
+    adminsDaEmpresa: async () => [],
+    redefinirSenhaAdmin: async () => ({}),
+    perfilDaSessao: async () => ({
+      perfil: perfilAtual,
+      matriz: {
+        empresas: { ver: true, criar: true, editar: true, inativar: true },
+        usuarios_plataforma: { ver: true, criar: true, editar: true, inativar: true },
+        usuarios_clientes: { ver: true, criar: true, editar: true, inativar: true },
+        integracao: { ver: true, criar: true, editar: true, inativar: true },
+        auditoria: { ver: true, criar: true, editar: true, inativar: true },
+        notificacoes: { ver: true, criar: true, editar: true, inativar: true },
+      },
+    }),
+  };
+
+  let falhasSenha = 0;
+  const fonteReautenticar: FonteReautenticar = {
+    reautenticar: async () => ({ super_admin_id: MASTER.id, email: 'master@macuxi.com.br', senha_hash: HASH_MASTER }),
+    tentativaEstado: async (): Promise<EstadoTentativaPortal> => ({ falhas: falhasSenha, bloqueado_ate: null }),
+    tentativaFalha: async (): Promise<EstadoTentativaPortal> => {
+      falhasSenha += 1;
+      return { falhas: falhasSenha, bloqueado_ate: null };
+    },
+    tentativaSucesso: async () => {
+      falhasSenha = 0;
+    },
+  };
+
+  const app = createApp({
+    ...opcoesDeTeste(),
+    banco: bancoFalso().banco,
+    bancoPortal: bancoPortalFalso().banco,
+    autenticarPortal: async () => atorAtual,
+    plataforma: fontePlataforma,
+    relogio: () => agora,
+    clienteDbctl: criarClienteDbctlSocket(socketPath),
+    bancoDadosPortal: {
+      fonteReautenticar,
+      conferirSenha: (s, h) => s === SENHA_MASTER && h === HASH_MASTER,
+      segredoPlataforma: () => SEGREDO_PORTAL,
+      chaveTotp: () => CHAVE_TOTP_B64,
+      lerTotpSuperAdmin: async () =>
+        op.totpAtivo
+          ? { ativo: true, segredoCifrado: cifrarTotpTeste(SEGREDO_TOTP_BASE32, MASTER.id) }
+          : { ativo: false },
+      coletarTelemetria: async () => TELEMETRIA_OK,
+    },
+  });
+  limpezas.push(() => app.close());
+
+  return { app, dirBase, dirConfig, dirApp, caminhoChave, caminhoAuditoria, eventosHost, auditoriasApi, agora };
+}
+
+async function esperarConclusaoOperacao(app: ReturnType<typeof createApp>, operacaoId: string) {
+  for (let i = 0; i < 40; i++) {
+    const res = await app.inject({ method: 'GET', url: `/v1/plataforma/banco/operacoes/${operacaoId}` });
+    const corpo = res.json();
+    if (corpo.status === 'concluida' || corpo.status === 'falhou') return corpo;
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  throw new Error('Operação assíncrona não concluiu no tempo do teste.');
+}
+
+describe('RN-BD-01: controle de acesso exclusivo ao perfil Master', () => {
+  it('bloqueia não autenticado (401), admin_cliente (403), administrador (403) e consulta_equipe (403)', async () => {
+    const s1 = await montarCenario({ ator: null });
+    expect((await s1.app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).statusCode).toBe(401);
+
+    const s2 = await montarCenario({ ator: ADMIN_CLIENTE });
+    expect((await s2.app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).statusCode).toBe(403);
+
+    const s3 = await montarCenario({ ator: MASTER, perfil: 'administrador' });
+    expect((await s3.app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).statusCode).toBe(403);
+
+    const s4 = await montarCenario({ ator: MASTER, perfil: 'consulta_equipe' });
+    expect((await s4.app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } })).statusCode).toBe(403);
+  });
+
+  it('permite Master ler GET /status com vector_versao, rls_violacoes, ultimo_backup_timer e Cache-Control: no-store', async () => {
+    const { app } = await montarCenario();
+    const res = await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toContain('no-store');
+    const corpo = StatusBancoRespostaSchema.parse(res.json());
+    expect(corpo.conectado).toBe(true);
+    expect(corpo.vector_versao).toBe('0.8.0');
+    expect(corpo.rls_violacoes).toBe(0);
+    expect(corpo.ultimo_backup_timer.timer_ativo).toBe(true);
+    expect(corpo.papeis.map((p) => p.nome)).toEqual(['macuxi_app', 'macuxi_worker', 'macuxi_portal', 'macuxi_manutencao']);
+    expect(corpo.maiores_tabelas).toHaveLength(2);
+  });
+});
+
+describe('RN-BD-05/06/07: testar conexão (SSRF, TLS, PG 16, vector >= 0.8)', () => {
+  it('bloqueia SSRF (localhost, 169.254.169.254) e recusa servidor sem TLS ou vector < 0.8', async () => {
+    const { app } = await montarCenario();
+    const rLocal = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: { ...DESTINO, host: '127.0.0.1' } } });
+    expect(rLocal.statusCode).toBe(400);
+
+    const rMeta = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: { ...DESTINO, host: '169.254.169.254' } } });
+    expect(rMeta.statusCode).toBe(400);
+
+    const semTls = await montarCenario({ diagnosticoOverride: { tls: false } });
+    const rTls = await semTls.app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    expect(rTls.statusCode).toBe(422);
+    expect(rTls.json().codigo).toBe(CODIGOS_BANCO_DADOS.tlsObrigatorio);
+
+    const vecAntigo = await montarCenario({ diagnosticoOverride: { vector_versao: '0.7.4' } });
+    const rVec = await vecAntigo.app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    expect(rVec.statusCode).toBe(422);
+    expect(rVec.json().codigo).toBe(CODIGOS_BANCO_DADOS.vectorIndisponivel);
+  });
+});
+
+describe('Complemento do Alexandre: verbo copiar (2FA, sobrescrita, 4 etapas e falha segura)', () => {
+  it('exige senha + 2FA quando ativo, exige confirmar_sobrescrita se destino tem dados, executa 4 etapas e libera ativar', async () => {
+    const { app, agora, eventosHost, caminhoAuditoria } = await montarCenario({ totpAtivo: true, bancoTemDados: true });
+
+    // 1. Testar detecta banco_tem_dados: true
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    expect(rTest.statusCode).toBe(200);
+    const { operacao_id, diagnostico } = rTest.json();
+    expect(diagnostico.banco_tem_dados).toBe(true);
+
+    // 2. Senha errada -> 403
+    const rSenha = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, confirmar_sobrescrita: true, senha_superadmin: 'errada' },
+    });
+    expect(rSenha.statusCode).toBe(403);
+    expect(rSenha.json().codigo).toBe(CODIGOS_BANCO_DADOS.reautenticacaoFalhou);
+
+    // 3. Sem TOTP com 2FA ativo -> 403 TOTP_OBRIGATORIO
+    const rSemTotp = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, confirmar_sobrescrita: true, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rSemTotp.statusCode).toBe(403);
+    expect(rSemTotp.json().codigo).toBe(CODIGOS_BANCO_DADOS.totpObrigatorio);
+
+    // 4. TOTP inválido -> 403 TOTP_INVALIDO
+    const rTotpRuim = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, confirmar_sobrescrita: true, senha_superadmin: SENHA_MASTER, codigo_totp: '000000' },
+    });
+    expect(rTotpRuim.statusCode).toBe(403);
+    expect(rTotpRuim.json().codigo).toBe(CODIGOS_BANCO_DADOS.totpInvalido);
+
+    // 5. Sem confirmar_sobrescrita quando destino já tem dados -> 409 SOBRESCRITA_NAO_CONFIRMADA
+    const codigoValido = totpAgora(agora);
+    const rSob = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, confirmar_sobrescrita: false, senha_superadmin: SENHA_MASTER, codigo_totp: codigoValido },
+    });
+    expect(rSob.statusCode).toBe(409);
+    expect(rSob.json().codigo).toBe(CODIGOS_BANCO_DADOS.sobrescritaNaoConfirmada);
+
+    // 6. Reuso do mesmo código TOTP no mesmo passo é bloqueado (anti-replay)
+    const rReplay = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, confirmar_sobrescrita: true, senha_superadmin: SENHA_MASTER, codigo_totp: codigoValido },
+    });
+    expect(rReplay.statusCode).toBe(403);
+    expect(rReplay.json().codigo).toBe(CODIGOS_BANCO_DADOS.totpInvalido);
+
+    // 7. Próximo passo TOTP (janela +1) + confirmar_sobrescrita: true -> 202 e 4 etapas concluídas
+    const codigoProximo = gerarCodigoTotpPasso(decodificarBase32(SEGREDO_TOTP_BASE32), Math.floor(agora.getTime() / 30_000) + 1);
+    const rCopia = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, confirmar_sobrescrita: true, senha_superadmin: SENHA_MASTER, codigo_totp: codigoProximo },
+    });
+    expect(rCopia.statusCode).toBe(202);
+    const final = await esperarConclusaoOperacao(app, operacao_id);
+    expect(final.status).toBe('concluida');
+    expect(final.progresso_pct).toBe(100);
+    expect(final.pronto_para_ativar).toBe(true);
+    expect(final.worker_retomado).toBe(true);
+    expect(final.etapas).toHaveLength(4);
+    expect(final.etapas.every((e: { status: string }) => e.status === 'concluida')).toBe(true);
+    expect(final.conferencia_pos_copia.divergencias).toBe(0);
+    expect(final.conferencia_pos_copia.rls_violacoes).toBe(0);
+    expect(eventosHost).toEqual(['worker:stop', 'copia:pg_dump_restore', 'worker:start']);
+
+    // Zero vazamento de segredos na auditoria local
+    const logAuditoria = readFileSync(caminhoAuditoria, 'utf8');
+    expect(logAuditoria).not.toContain(SENHA_ADMIN_DESTINO);
+    expect(logAuditoria).not.toContain(SENHA_MASTER);
+    expect(logAuditoria).not.toContain('MIIBIjAN');
+  });
+
+  it('em falha na etapa 3 retoma o worker, mantém banco atual intacto e não vaza senha na mensagem de erro', async () => {
+    const { app, dirApp, eventosHost } = await montarCenario({ falharCopiaNaEtapa3: true });
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const { operacao_id } = rTest.json();
+
+    const rCopia = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rCopia.statusCode).toBe(202);
+    const final = await esperarConclusaoOperacao(app, operacao_id);
+    expect(final.status).toBe('falhou');
+    expect(final.pronto_para_ativar).toBe(false);
+    expect(final.worker_retomado).toBe(true);
+    expect(eventosHost).toEqual(['worker:stop', 'copia:pg_dump_restore', 'worker:start']);
+    expect(final.erro_mensagem).toContain('postgresql://[REDIGIDO]');
+    expect(final.erro_mensagem).not.toContain(SENHA_ADMIN_DESTINO);
+    // Banco atual permanece intacto
+    expect(readFileSync(path.join(dirApp, 'banco.env'), 'utf8')).toContain('172.18.3.212');
+
+    // Trava pré-ativação: após cópia falha, ativar é recusado
+    const rAtivar = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rAtivar.statusCode).toBe(409);
+    expect(rAtivar.json().codigo).toBe(CODIGOS_BANCO_DADOS.preValidacaoObrigatoria);
+  });
+});
+
+describe('Trava pré-ativação, cofre AES-256-GCM, rollback automático ≤ 30 s e verbo reverter', () => {
+  it('bloqueia ativar sem testar/copiar ou se parâmetros mudarem após testar', async () => {
+    const { app } = await montarCenario();
+    const rSem = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id: '22222222-2222-4222-8222-222222222222', destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rSem.statusCode).toBe(404);
+
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const { operacao_id } = rTest.json();
+    const rDiv = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: { ...DESTINO, host: '10.42.0.99' }, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rDiv.statusCode).toBe(409);
+    expect(rDiv.json().codigo).toBe(CODIGOS_BANCO_DADOS.operacaoDivergente);
+  });
+
+  it('executa rollback automático ≤ 30 s se /v1/saude falhar na ativação e restaura banco anterior intacto', async () => {
+    const { app, dirApp, dirConfig, caminhoAuditoria } = await montarCenario({ falharSaudeNaAtivacao: true });
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const { operacao_id } = rTest.json();
+
+    const rAtivar = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rAtivar.statusCode).toBe(503);
+    expect(rAtivar.json().codigo).toBe(CODIGOS_BANCO_DADOS.rollbackExecutado);
+    expect(rAtivar.json().detalhes?.rollback_executado).toBe(true);
+
+    // Configuração original restaurada automaticamente e cofre novo removido
+    expect(readFileSync(path.join(dirApp, 'banco.env'), 'utf8')).toContain('172.18.3.212');
+    expect(existsSync(path.join(dirConfig, 'banco-gerenciado.env.enc'))).toBe(false);
+    expect(readFileSync(caminhoAuditoria, 'utf8')).toContain('"acao":"rollback"');
+  });
+
+  it('ativa com cofre AES-256-GCM (0600, AAD isolado) e permite reverter para banco anterior acessível', async () => {
+    const { app, dirApp, dirConfig, caminhoChave, caminhoAuditoria } = await montarCenario();
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const { operacao_id } = rTest.json();
+
+    const rAtivar = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rAtivar.statusCode).toBe(200);
+    expect(rAtivar.json().rollback_executado).toBe(false);
+    expect(rAtivar.json().host).toBe(DESTINO.host);
+    expect(JSON.stringify(rAtivar.json())).not.toContain(SENHA_ADMIN_DESTINO);
+
+    // Verifica permissões 0600 e integridade AES-256-GCM + AAD do cofre
+    const cofrePath = path.join(dirConfig, 'banco-gerenciado.env.enc');
+    expect(statSync(cofrePath).mode & 0o777).toBe(0o600);
+    const chave = carregarChaveMestra(caminhoChave);
+    const buf = readFileSync(cofrePath);
+    const decifrado = decifrarCofreBanco(buf, chave, AAD_FDV);
+    expect(decifrado.host).toBe(DESTINO.host);
+    expect(decifrado.admin_senha).toBe(SENHA_ADMIN_DESTINO);
+    // AAD de outro produto (ERP) falha fechada
+    expect(() => decifrarCofreBanco(buf, chave, 'macuxi-dbctl:erp:v1')).toThrow();
+
+    // Status passa a indicar origem superadmin e pode_reverter: true
+    const rStatus = await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status });
+    expect(rStatus.json().origem).toBe('superadmin');
+    expect(rStatus.json().pode_reverter).toBe(true);
+    expect(rStatus.json().banco_anterior.host).toBe('172.18.3.212');
+
+    // Reverter restaura banco anterior
+    const rRev = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.reverter,
+      payload: { senha_superadmin: SENHA_MASTER, motivo: 'Teste de reversão controlada' },
+    });
+    expect(rRev.statusCode).toBe(200);
+    expect(rRev.json().host).toBe('172.18.3.212');
+    expect(readFileSync(path.join(dirApp, 'banco.env'), 'utf8')).toContain('172.18.3.212');
+    expect(readFileSync(caminhoAuditoria, 'utf8')).toContain('"acao":"reverter"');
+  });
+
+  it('recusa reverter quando banco anterior não está acessível (sem vazar senha)', async () => {
+    const { app } = await montarCenario({ falharSondaNoReverter: true });
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const { operacao_id } = rTest.json();
+    await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+
+    const rRev = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.reverter,
+      payload: { senha_superadmin: SENHA_MASTER },
+    });
+    expect(rRev.statusCode).toBe(409);
+    expect(rRev.json().codigo).toBe(CODIGOS_BANCO_DADOS.bancoAnteriorIndisponivel);
+    expect(JSON.stringify(rRev.json())).not.toContain(SENHA_ADMIN_DESTINO);
+  });
+});

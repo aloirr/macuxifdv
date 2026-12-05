@@ -34,6 +34,12 @@ export const CAMPOS_SEGREDO_LOG: readonly string[] = [
   'access_token',
   'api_key',
   'x-api-key',
+  'admin_senha',
+  'senha_superadmin',
+  'codigo_totp',
+  'ca_pem',
+  'connection_string',
+  'connectionString',
 ];
 
 const caminho = (prefixo: string, chave: string) => (/^[A-Za-z_$][\w$]*$/.test(chave) ? `${prefixo}${prefixo ? '.' : ''}${chave}` : `${prefixo}["${chave}"]`);

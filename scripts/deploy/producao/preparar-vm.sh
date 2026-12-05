@@ -288,4 +288,61 @@ WantedBy=timers.target" && mudou=1
 [ "$mudou" = 1 ] && { systemctl daemon-reload || echo "::warning::systemctl daemon-reload falhou"; log "alerta: unidades gravadas"; }
 ligar_timer macuxi-alerta.timer "$mudou"
 
+# ---------- 9. controlador local macuxi-dbctl (ADR 0091 / RN-BD-02/03) ----------
+install -d -m 750 -o "$USUARIO" -g "$USUARIO" /etc/macuxi /etc/macuxi/fdv /var/log/macuxi-dbctl /opt/macuxi-dbctl
+CHAVE_DBCTL=/etc/macuxi/dbctl-master.key
+if [ ! -s "$CHAVE_DBCTL" ]; then
+  umask 077
+  openssl rand 32 > "$CHAVE_DBCTL"
+  chown "$USUARIO:$USUARIO" "$CHAVE_DBCTL"
+  chmod 600 "$CHAVE_DBCTL"
+  log "dbctl: chave mestra gerada em $CHAVE_DBCTL (0600)"
+fi
+if [ -f "$ORIGEM/dbctl/servidor.mjs" ]; then
+  install -m 755 -o root -g root "$ORIGEM/dbctl/servidor.mjs" /opt/macuxi-dbctl/servidor.mjs
+fi
+if [ -f "$ORIGEM/dbctl/materializar.sh" ]; then
+  install -m 755 -o root -g root "$ORIGEM/dbctl/materializar.sh" /opt/macuxi-dbctl/materializar.sh
+fi
+mudou=0
+gravar_unidade /etc/systemd/system/macuxi-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh (ADR 0091). Não edite à mão.
+[Unit]
+Description=Macuxi FDV: controlador local seguro de banco de dados (macuxi-dbctl, sem TCP)
+After=network-online.target docker.service
+Requires=docker.service
+ConditionPathExists=/opt/macuxi-dbctl/servidor.mjs
+
+[Service]
+Type=simple
+User=$USUARIO
+Group=$USUARIO
+SupplementaryGroups=docker
+RuntimeDirectory=macuxi-dbctl
+RuntimeDirectoryMode=0750
+Environment=MACUXI_DBCTL_SOCKET=/run/macuxi-dbctl/fdv.sock
+Environment=MACUXI_DBCTL_CONFIG_DIR=/etc/macuxi/fdv
+Environment=MACUXI_DBCTL_MASTER_KEY=/etc/macuxi/dbctl-master.key
+Environment=MACUXI_DIR=$PASTA
+Environment=MACUXI_DBCTL_AUDIT_LOG=/var/log/macuxi-dbctl/auditoria.jsonl
+Environment=MACUXI_DBCTL_LOCK=/var/lock/macuxi-producao-vm.lock
+ExecStart=/usr/bin/node /opt/macuxi-dbctl/servidor.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/etc/macuxi $PASTA /var/lock/macuxi-producao-vm.lock /var/log/macuxi-dbctl /run/macuxi-dbctl
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target" && mudou=1
+if [ "$mudou" = 1 ]; then
+  systemctl daemon-reload || echo "::warning::systemctl daemon-reload falhou (dbctl)"
+  log "dbctl: unidade macuxi-dbctl.service gravada"
+fi
+if [ -x /usr/bin/node ] && [ -f /opt/macuxi-dbctl/servidor.mjs ]; then
+  systemctl enable --now macuxi-dbctl.service >/dev/null 2>&1 || echo "::warning::não consegui ligar macuxi-dbctl.service"
+fi
+
 log "pronto: docker $(docker --version | awk '{print $3}' | tr -d ,), compose $(docker compose version --short), fuso $(timedatectl show -p Timezone --value)"

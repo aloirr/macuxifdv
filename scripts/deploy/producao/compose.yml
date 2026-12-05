@@ -52,7 +52,7 @@ x-env-app: &env-app
 x-ambiente-api: &ambiente-api
   NODE_ENV: production
   TZ: UTC
-  MACUXI_PG_BANCO: macuxi
+  MACUXI_PG_BANCO: ${MACUXI_PG_BANCO:-macuxi}
   # TLS sempre (o DBaaS aceita TLS 1.3): o node-postgres lê o PGSSLMODE quando a URL não traz sslmode.
   #   verify-full = confere a cadeia (CA em NODE_EXTRA_CA_CERTS) e o nome/IP; no-verify = cifra sem conferir o certificado.
   # O implantar.sh escolhe: verify-full se houver certs/dbaas-ca.pem, senão no-verify (com aviso). Nunca "disable".
@@ -97,10 +97,13 @@ services:
       # ADR 0052: Inativar/Reativar, Backup e Excluir empresa no portal ligados na v1.0.27 (migração 0072; ordem do dono do
       # produto, 22/11/2026). Só a api lê o flag; o Backup responde 503 sem MACUXI_BACKUP_EMPRESA_CHAVE (segredos.env)
       MACUXI_EMPRESA_ACOES: '1'
+      # ADR 0091: socket Unix exclusivo do controlador local macuxi-dbctl (sem docker.sock e sem root)
+      MACUXI_DBCTL_SOCKET: /run/macuxi-dbctl/fdv.sock
     ports:
       - '127.0.0.1:8100:8100'
     volumes:
       - ./certs:/certs:ro
+      - /run/macuxi-dbctl:/run/macuxi-dbctl
     networks: [macuxi]
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8100/v1/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -254,7 +257,7 @@ services:
     environment:
       TZ: UTC
       PGTZ: UTC
-      PGDATABASE: macuxi
+      PGDATABASE: ${MACUXI_PG_BANCO:-macuxi}
       PGSSLMODE: ${MACUXI_PG_SSL_LIBPQ:-require}
       PGSSLROOTCERT: /certs/dbaas-ca.pem
       PGCONNECT_TIMEOUT: '10'

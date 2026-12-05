@@ -136,6 +136,8 @@ import { consultaCnpjPadrao, registrarRotaConsultaCnpj, rotaConsultaCnpjDoTenant
 import { registrarRotasPlanosPortal, type FontePlanosPortal } from './planos-portal';
 import { acoesDasEmpresas, registrarRotasAcoesEmpresa, type FonteAcoesEmpresa } from './empresa-acoes-portal';
 import { registrarRotasZerarEmpresa, type FonteZerarEmpresa } from './empresa-zerar-portal';
+import { criarClienteDbctlSocket, type ClienteDbctl } from './banco-dados-cliente';
+import { registrarRotasBancoDados, type DepsBancoDadosPortal } from './banco-dados-portal';
 import { registrarSync } from './sync';
 import { registrarSyncPacotes, syncPacotesDoAmbiente, type OpcoesSyncPacotes } from './sync-pacotes';
 import { MAX_TENTATIVAS_PADRAO, nomesConsumidos } from './despachante';
@@ -296,6 +298,15 @@ export interface OpcoesApp {
   portaHttpErp?: PortaHttpErp;
   /** T-0227: receptor de webhooks do Macuxi ERP injetável em testes (padrão: `criarReceptorWebhookErp`). */
   receptorWebhookErp?: ReceptorWebhookErp;
+  /** ADR 0091: cliente Unix socket do controlador local macuxi-dbctl (padrão: `MACUXI_DBCTL_SOCKET`). */
+  clienteDbctl?: ClienteDbctl | null;
+  /** ADR 0091: dependências extras/injetáveis das rotas `/v1/plataforma/banco/*` (telemetria, TOTP, reautenticação). */
+  bancoDadosPortal?: Partial<
+    Pick<
+      DepsBancoDadosPortal,
+      'fonteReautenticar' | 'conferirSenha' | 'lerTotpSuperAdmin' | 'registrarPassoTotp' | 'coletarTelemetria' | 'hostPadrao' | 'portaPadrao' | 'bancoPadrao' | 'segredoPlataforma' | 'chaveTotp'
+    >
+  >;
 }
 
 /** Cache da sonda de dependências do `/v1/saude` (a rota é pública: não vira amplificador de consultas no banco). */
@@ -817,6 +828,27 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     });
     registrarRotasZerarEmpresa(app, { acesso: acessoPortal, ...(op.fonteZerarEmpresa ? { fonte: op.fonteZerarEmpresa } : {}), ...(op.fonteAcoesEmpresa ? { reautenticacao: op.fonteAcoesEmpresa } : {}), autenticar: autenticarDoPortal, validar, segredoPlataforma: () => process.env.MACUXI_JWT_SEGREDO_PLATAFORMA, relogio }); // ADR 0068
   }
+
+  // ADR 0091: /config › Banco de Dados (só Master / superadmin; comunicação via Unix socket macuxi-dbctl)
+  const clienteDbctl =
+    op.clienteDbctl !== undefined
+      ? op.clienteDbctl
+      : process.env.MACUXI_DBCTL_SOCKET
+        ? criarClienteDbctlSocket(process.env.MACUXI_DBCTL_SOCKET)
+        : null;
+  registrarRotasBancoDados(app, {
+    autenticar: autenticarDoPortal,
+    acessoApp: banco,
+    acessoPortal,
+    fontePlataforma,
+    ...(op.fonteAcoesEmpresa ? { fonteReautenticar: op.fonteAcoesEmpresa } : {}),
+    validar,
+    clienteDbctl,
+    segredoPlataforma: () => process.env.MACUXI_JWT_SEGREDO_PLATAFORMA,
+    chaveTotp: () => process.env.MACUXI_CHAVE_TOTP,
+    relogio,
+    ...op.bancoDadosPortal,
+  });
 
   // T-0158 (ADR 0043): Portal › Diagnósticos, só super-admin, no banco do portal; desligado por padrão
   if (op.diagnosticosPortal) {
