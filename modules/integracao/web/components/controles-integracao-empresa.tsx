@@ -3,41 +3,30 @@
 import './integracoes-rest.css';
 import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MODO_INTEGRACAO_PADRAO, TRANSICOES_MODO_INTEGRACAO, type EscopoApiRestFdv } from '@macuxi/platform-sdk';
+import type { EscopoApiRestFdv } from '@macuxi/platform-sdk';
 import {
   Dialog,
   ErrorBlock,
   LoadingBlock,
+  MenuAcoes,
   Notice,
   useCopiarSegredo,
   useToast,
+  type AcaoDoMenu,
   type ResultadoDaCopia,
 } from '@macuxi/ui/web';
-import {
-  ENTIDADES,
-  type ConectorResumo,
-  type ConexaoErpRestEntrada,
-  type ConexaoErpRestTesteResultado,
-  type EmpresaModoAlterarEntrada,
-  type EmpresaModoResumo,
-  type Entidade,
-} from '../../contracts';
+import { ENTIDADES, type ConectorResumo, type Entidade } from '../../contracts';
 import {
   CAMINHO_GUIA_CONECTOR_PDF_FDV,
-  CAMINHO_GUIA_PDF_FDV,
-  CAMINHO_OPENAPI_FDV,
-  URL_BASE_API_REST_FDV,
-  URL_ERP_PRODUCAO,
-  contarChavesFdvTexto,
+  contarIntegracoesFdvTexto,
   escoposEfetivosDaCredencial,
   filtrarChavesFdv,
   formatarInstanteFdv,
   mapearEscoposParaTopologiaHub,
   mascararChaveFdv,
-  modoVisualDoSeletor,
   nomeSoftwareDaCredencial,
-  resumirEscoposFdv,
   situacaoChaveFdv,
+  tipoIntegracaoFdv,
   type FiltroSituacaoFdv,
 } from '../lib/api-rest-fdv';
 import type { ClienteIntegracao } from '../lib/cliente';
@@ -45,8 +34,6 @@ import type { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { chaveDoCacheIntegracao } from '../lib/queries';
 import { ModalChaveApiFdv, type ModoModalChaveApiFdv } from './modal-chave-api-fdv';
 import { ModalChaveGeradaFdv, type DadosChaveUnicaFdv } from './modal-chave-gerada-fdv';
-import { ModalConexaoErpFdv } from './modal-conexao-erp-fdv';
-import { PainelConexaoErpFdv } from './painel-conexao-erp-fdv';
 
 export interface ControlesIntegracaoEmpresaProps {
   operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>;
@@ -58,36 +45,36 @@ export interface ControlesIntegracaoEmpresaProps {
   podeCopiar: boolean;
   aoCopiar: (id: string, senha: string) => Promise<ResultadoDaCopia>;
   mensagemDoErro: (erro: unknown) => string;
-  baixarConector: ReactNode;
-  /** Seção preservada do Monitor de sincronização (opcional; na T-0236 entidades ficam dentro do modal Endpoints via `conteudoEntidades`). */
+  /** @deprecated O link temporário do instalador vai dentro do próprio Guia do Conector (PDF). Mantido opcional para compatibilidade entre PRs. */
+  baixarConector?: ReactNode;
+  /** Seção preservada do Monitor de sincronização (opcional; entidades ficam dentro do modal Endpoints via `conteudoEntidades`). */
   secaoMonitor?: ReactNode;
-  /** T-0236: Entidades e cargas exibidas DENTRO do modal Endpoints de cada chave de API (paridade 1:1 com o Macuxi ERP). */
+  /** Entidades e cargas exibidas dentro do modal Endpoints de cada integração (paridade 1:1 com o Macuxi ERP). */
   conteudoEntidades?: ReactNode | ((conector: ConectorResumo) => ReactNode);
-  /** T-0236: ação customizada para baixar o Guia do Conector (PDF com o link temporário real do instalador); fallback = link público. */
+  /** Ação customizada para baixar o Guia do Conector (PDF com o link temporário real do instalador); fallback = link público. */
   acaoGuiaConector?: ReactNode;
-  /** T-0236: handlers opcionais para download de Guia da API (PDF) e OpenAPI 3.1 (ex.: modo falso do portal). */
+  /** Handler opcional para download do Guia da API (PDF) dentro do modal Endpoints. */
   aoBaixarGuiaApi?: () => void;
+  /** @deprecated Removido da interface (Simulação Enxuta v4 — cliente usa apenas o Guia da API em PDF dentro do modal Endpoints). */
   aoBaixarOpenApi?: () => void;
 }
-
-const MODO_PADRAO_RESUMO: EmpresaModoResumo = {
-  modo: MODO_INTEGRACAO_PADRAO,
-  origem: 'padrao',
-  alterado_em: null,
-  alterado_por_usuario_id: null,
-  motivo: null,
-  virada_iniciada_em: null,
-  virada_concluida_em: null,
-  ultima_reconciliacao_em: null,
-  reconciliacao_ok: false,
-  transicoes_permitidas: [...TRANSICOES_MODO_INTEGRACAO[MODO_INTEGRACAO_PADRAO]],
-};
 
 function entidadesLivres(conectores: readonly ConectorResumo[], ignorarId?: string): Entidade[] {
   const ocupadas = new Set(conectores.filter((c) => c.ativo && c.id !== ignorarId).flatMap((c) => c.entidades));
   return ENTIDADES.filter((e) => !ocupadas.has(e));
 }
 
+/**
+ * Tela `Empresa › Integração` enxuta e agnóstica (Simulação Enxuta v4 — paridade 100% com o Macuxi ERP):
+ * - Visão única pronta para conectar qualquer ERP ou sistema externo (API REST ou Conector local), sem vínculo visual
+ *   a nenhum ERP específico;
+ * - Tabela Padrão Modelo 1 (Corporativo Denso) no desktop e cartões limpos no mobile (`390 px`):
+ *   `SISTEMA | TIPO | CÓDIGO | CHAVE | ÚLTIMO CONTATO | SITUAÇÃO | AÇÕES`;
+ * - Selo apenas na exceção (linha ativa aparece limpa em texto `Ativa`; selo vermelho para `Inativa` / `Sem chave` / `Com erro`);
+ * - Coluna Ações (`botao-acoes.md`): `Endpoints` (secundário) + `Ações ▾` (`MenuAcoes` com `Editar`, `Trocar chave` e `Revogar` em vermelho);
+ * - Rodapé da página (`sticky` no desktop, estático `<= 640 px`): apenas `+ Nova integração` e `Baixar Conector`;
+ * - Os 2 Guias em PDF moram exclusivamente dentro dos modais `Endpoints` e `Conector local`.
+ */
 export function ControlesIntegracaoEmpresa(props: ControlesIntegracaoEmpresaProps) {
   return <ConteudoIntegracaoEmpresa key={props.escopo} {...props} />;
 }
@@ -101,48 +88,29 @@ function ConteudoIntegracaoEmpresa({
   podeCopiar,
   aoCopiar,
   mensagemDoErro,
-  baixarConector,
   secaoMonitor,
   conteudoEntidades,
   acaoGuiaConector,
   aoBaixarGuiaApi,
-  aoBaixarOpenApi,
 }: ControlesIntegracaoEmpresaProps) {
   const qc = useQueryClient();
   const toast = useToast();
 
   const chaveConectores = chaveConsulta ?? (['integracao', escopo, 'conectores'] as const);
-  const chaveModo = ['integracao', escopo, 'modo'] as const;
-  const chaveConexaoErp = ['integracao', escopo, 'conexao-erp'] as const;
 
   const qConectores = useQuery({
     queryKey: chaveConectores,
     queryFn: ({ signal }) => operacoes.listar(signal),
   });
-  const qModo = useQuery({
-    queryKey: chaveModo,
-    queryFn: ({ signal }) => operacoes.lerModo(signal),
-  });
-  const qConexaoErp = useQuery({
-    queryKey: chaveConexaoErp,
-    queryFn: ({ signal }) => operacoes.lerConexaoErp(signal),
-  });
-
-  const modoInfo = qModo.data ?? MODO_PADRAO_RESUMO;
-  const modoServidorVisual = modoVisualDoSeletor(modoInfo.modo);
-  const [modoSelecionadoManual, setModoSelecionadoManual] = useState<'api' | 'erp' | null>(null);
-  const modoAtivoVisual = modoSelecionadoManual ?? modoServidorVisual;
 
   const [busca, setBusca] = useState('');
   const [situacaoFiltro, setSituacaoFiltro] = useState<FiltroSituacaoFdv>('todos');
-  const [retornosCartao, setRetornosCartao] = useState<Record<string, { ok: boolean; texto: string }>>({});
+  const [erroInline, setErroInline] = useState<string | null>(null);
   const [modalChave, setModalChave] = useState<{ modo: ModoModalChaveApiFdv; alvo: ConectorResumo | null } | null>(null);
   const [chaveUnica, setChaveUnica] = useState<DadosChaveUnicaFdv | null>(null);
   const [rotacionarAlvo, setRotacionarAlvo] = useState<ConectorResumo | null>(null);
   const [revogarAlvo, setRevogarAlvo] = useState<ConectorResumo | null>(null);
   const [modalConectorAberto, setModalConectorAberto] = useState(false);
-  const [modalConexaoErpAberto, setModalConexaoErpAberto] = useState(false);
-  const [resultadoTesteErp, setResultadoTesteErp] = useState<ConexaoErpRestTesteResultado | null>(null);
   const [agindo, setAgindo] = useState(false);
 
   const copiarAlvoRef = useRef<ConectorResumo | null>(null);
@@ -156,13 +124,9 @@ function ConteudoIntegracaoEmpresa({
 
   const todos = qConectores.data ?? [];
   const visiveis = filtrarChavesFdv(todos, busca, situacaoFiltro);
-  const conexaoErp = qConexaoErp.data?.conexao ?? null;
-  const webhookUrlCaminho = qConexaoErp.data?.webhook_url ?? conexaoErp?.webhook_url ?? null;
 
   const invalidarTudo = () => {
     void qc.invalidateQueries({ queryKey: chaveConectores });
-    void qc.invalidateQueries({ queryKey: chaveModo });
-    void qc.invalidateQueries({ queryKey: chaveConexaoErp });
     void qc.invalidateQueries({ queryKey: chaveDoCacheIntegracao(monitor.escopo) });
   };
 
@@ -175,6 +139,7 @@ function ConteudoIntegracaoEmpresa({
     if (!rotacionarAlvo || agindo) return;
     const alvo = rotacionarAlvo;
     setAgindo(true);
+    setErroInline(null);
     try {
       const nova = await operacoes.gerarChave(alvo.id);
       setRotacionarAlvo(null);
@@ -188,10 +153,7 @@ function ConteudoIntegracaoEmpresa({
       invalidarTudo();
     } catch (erro) {
       setRotacionarAlvo(null);
-      setRetornosCartao((prev) => ({
-        ...prev,
-        [alvo.id]: { ok: false, texto: mensagemDoErro(erro) },
-      }));
+      setErroInline(`${nomeSoftwareDaCredencial(alvo)}: ${mensagemDoErro(erro)}`);
     } finally {
       setAgindo(false);
     }
@@ -201,17 +163,15 @@ function ConteudoIntegracaoEmpresa({
     if (!revogarAlvo || agindo) return;
     const alvo = revogarAlvo;
     setAgindo(true);
+    setErroInline(null);
     try {
       await operacoes.atualizar(alvo.id, { ativo: false });
       setRevogarAlvo(null);
-      toast('success', 'Chave revogada.');
+      toast('success', 'Integração revogada.');
       invalidarTudo();
     } catch (erro) {
       setRevogarAlvo(null);
-      setRetornosCartao((prev) => ({
-        ...prev,
-        [alvo.id]: { ok: false, texto: mensagemDoErro(erro) },
-      }));
+      setErroInline(`${nomeSoftwareDaCredencial(alvo)}: ${mensagemDoErro(erro)}`);
     } finally {
       setAgindo(false);
     }
@@ -220,6 +180,7 @@ function ConteudoIntegracaoEmpresa({
   const reativarChave = async (alvo: ConectorResumo) => {
     if (agindo) return;
     setAgindo(true);
+    setErroInline(null);
     try {
       const escopos = escoposEfetivosDaCredencial(alvo);
       const nome = nomeSoftwareDaCredencial(alvo);
@@ -240,211 +201,172 @@ function ConteudoIntegracaoEmpresa({
       });
       invalidarTudo();
     } catch (erro) {
-      setRetornosCartao((prev) => ({
-        ...prev,
-        [alvo.id]: { ok: false, texto: mensagemDoErro(erro) },
-      }));
+      setErroInline(`${nomeSoftwareDaCredencial(alvo)}: ${mensagemDoErro(erro)}`);
     } finally {
       setAgindo(false);
     }
   };
 
-  const salvarConexaoErp = async (entrada: ConexaoErpRestEntrada, opcoes: { testarAposSalvar: boolean }) => {
-    const salvo = await operacoes.salvarConexaoErp(entrada);
-    setModalConexaoErpAberto(false);
-    invalidarTudo();
-
-    if (salvo.webhook_segredo_gerado) {
-      setChaveUnica({
-        tipo: 'webhook_segredo',
-        software: 'Macuxi ERP',
-        codigo: salvo.conexao.conector_id,
-        chave: salvo.webhook_segredo_gerado,
-        urlWebhook: salvo.conexao.webhook_url ?? webhookUrlCaminho,
-      });
+  const acoesDaLinha = (c: ConectorResumo): AcaoDoMenu[] => {
+    if (!c.ativo) {
+      return [
+        {
+          id: 'reativar',
+          rotulo: 'Reativar',
+          desligada: agindo,
+          testId: `integracao.reativar.${c.conector_id}`,
+          aoEscolher: () => void reativarChave(c),
+        },
+      ];
     }
-
-    if (opcoes.testarAposSalvar) {
-      try {
-        const teste = await operacoes.testarConexaoErp();
-        setResultadoTesteErp(teste);
-        invalidarTudo();
-      } catch (erro) {
-        toast('danger', mensagemDoErro(erro));
-      }
-    } else {
-      toast('success', 'Conexão com o Macuxi ERP salva.');
-    }
+    return [
+      {
+        id: 'editar',
+        rotulo: 'Editar',
+        desligada: agindo,
+        testId: `integracao.editar.${c.conector_id}`,
+        aoEscolher: () => setModalChave({ modo: 'editar', alvo: c }),
+      },
+      {
+        id: 'trocar-chave',
+        rotulo: 'Trocar chave',
+        desligada: agindo,
+        testId: `integracao.trocar-chave.${c.conector_id}`,
+        aoEscolher: () => setRotacionarAlvo(c),
+      },
+      {
+        id: 'revogar',
+        rotulo: 'Revogar',
+        perigo: true,
+        desligada: agindo,
+        testId: `integracao.revogar.${c.conector_id}`,
+        aoEscolher: () => setRevogarAlvo(c),
+      },
+    ];
   };
 
-  const testarConexaoErp = async () => {
-    if (agindo) return;
-    setAgindo(true);
-    try {
-      const resultado = await operacoes.testarConexaoErp();
-      setResultadoTesteErp(resultado);
-      invalidarTudo();
-    } catch (erro) {
-      toast('danger', mensagemDoErro(erro));
-    } finally {
-      setAgindo(false);
-    }
+  const renderSituacao = (c: ConectorResumo) => {
+    const st = situacaoChaveFdv(c);
+    return st.mostrarSelo && st.classeSelo ? (
+      <span className={`selo-rest ${st.classeSelo}`}>{st.rotulo}</span>
+    ) : (
+      <span className="situacao-ativa-texto">{st.rotulo}</span>
+    );
   };
-
-  const rotacionarWebhookErp = async () => {
-    if (agindo) return;
-    setAgindo(true);
-    try {
-      const resp = await operacoes.rotacionarWebhookErp();
-      invalidarTudo();
-      if (resp.webhook_segredo_gerado) {
-        setChaveUnica({
-          tipo: 'webhook_segredo',
-          software: 'Macuxi ERP',
-          codigo: resp.conexao.conector_id,
-          chave: resp.webhook_segredo_gerado,
-          urlWebhook: resp.conexao.webhook_url ?? webhookUrlCaminho,
-          rotacaoExpiraEm: resp.rotacao_expira_em,
-        });
-      } else {
-        toast('success', 'Segredo de webhook rotacionado.');
-      }
-    } catch (erro) {
-      toast('danger', mensagemDoErro(erro));
-    } finally {
-      setAgindo(false);
-    }
-  };
-
-  const desativarConexaoErp = async () => {
-    if (agindo) return;
-    setAgindo(true);
-    try {
-      await operacoes.desativarConexaoErp();
-      setResultadoTesteErp(null);
-      toast('success', 'Conexão com o Macuxi ERP desativada.');
-      invalidarTudo();
-    } catch (erro) {
-      toast('danger', mensagemDoErro(erro));
-    } finally {
-      setAgindo(false);
-    }
-  };
-
-  const alterarModoIntegracao = async (entrada: EmpresaModoAlterarEntrada) => {
-    if (agindo) return;
-    setAgindo(true);
-    try {
-      const atualizado = await operacoes.alterarModo(entrada);
-      setModoSelecionadoManual(modoVisualDoSeletor(atualizado.modo));
-      toast('success', 'Modo de integração atualizado.');
-      invalidarTudo();
-    } catch (erro) {
-      toast('danger', mensagemDoErro(erro));
-    } finally {
-      setAgindo(false);
-    }
-  };
-
-  const urlErpRodape = `${(conexaoErp?.url_base ?? URL_ERP_PRODUCAO).replace(/\/+$/, '')}/v1`;
 
   return (
     <div className="integracao-fdv-rest" data-testid="integracao.aba">
-      {/* Seletor claro dos 2 modos de integração (paridade 1:1 com a simulação aprovada FDV-REST) */}
-      <div className="seletor-modo-fdv" role="group" aria-label="Modo de integração da empresa" data-testid="integracao.seletor-modo">
-        <button
-          type="button"
-          className="modo-opcao-fdv"
-          data-testid="integracao.modo-api"
-          aria-pressed={modoAtivoVisual === 'api'}
-          onClick={() => setModoSelecionadoManual('api')}
-        >
-          <span className="modo-radio-fdv" aria-hidden="true" />
-          <span className="modo-texto-fdv">
-            <span className="modo-titulo-linha-fdv">
-              <span className="modo-titulo-fdv">API REST do Macuxi FDV (FDV gera a chave)</span>
-            </span>
-            <span className="modo-subtitulo-fdv">Conector local, ERPs de terceiros e BI</span>
+      <section className="flex min-w-0 flex-col gap-4" aria-label="Integrações configuradas" data-testid="integracao.painel-modo-api">
+        {erroInline && (
+          <Notice tone="danger" onClose={() => setErroInline(null)}>
+            {erroInline}
+          </Notice>
+        )}
+
+        <div className="barra-filtros-rest" role="search">
+          <input
+            type="search"
+            className="campo-inline-rest"
+            data-testid="integracao.busca"
+            value={busca}
+            placeholder="Buscar por nome do software ou código..."
+            aria-label="Buscar integração"
+            onChange={(ev) => setBusca(ev.target.value)}
+          />
+          <select
+            className="campo-inline-rest"
+            data-testid="integracao.filtro-situacao"
+            value={situacaoFiltro}
+            aria-label="Filtrar por situação"
+            onChange={(ev) => setSituacaoFiltro(ev.target.value as FiltroSituacaoFdv)}
+          >
+            <option value="todos">Todas as situações</option>
+            <option value="ativa">Somente ativas</option>
+            <option value="inativa">Somente inativas</option>
+          </select>
+          <span className="contador-lista-rest" data-testid="integracao.contador">
+            {contarIntegracoesFdvTexto(visiveis)}
           </span>
-        </button>
+        </div>
 
-        <button
-          type="button"
-          className="modo-opcao-fdv"
-          data-testid="integracao.modo-erp"
-          aria-pressed={modoAtivoVisual === 'erp'}
-          onClick={() => setModoSelecionadoManual('erp')}
-        >
-          <span className="modo-radio-fdv" aria-hidden="true" />
-          <span className="modo-texto-fdv">
-            <span className="modo-titulo-linha-fdv">
-              <span className="modo-titulo-fdv">Conectar ao Macuxi ERP (usa chave gerada no ERP)</span>
-              {modoInfo.modo === 'em_virada_validacao' && (
-                <span className="selo-rest selo-aviso">Em virada</span>
-              )}
-            </span>
-            <span className="modo-subtitulo-fdv">Sincronização nativa com o Macuxi ERP</span>
-          </span>
-        </button>
-      </div>
-
-      {/* MODO 1 — API REST DO MACUXI FDV (FDV GERA A CHAVE) */}
-      {modoAtivoVisual === 'api' && (
-        <section className="flex min-w-0 flex-col gap-4" aria-label="Chaves de API REST do Macuxi FDV" data-testid="integracao.painel-modo-api">
-          {modoInfo.modo !== 'hub_proprio' && (
-            <div className="faixa-protecao-fdv" role="status" data-testid="integracao.aviso-hub-bloqueado">
-              <span>
-                {modoInfo.modo === 'em_virada_validacao'
-                  ? 'A empresa está em virada de validação para o Macuxi ERP: escritas pelo Hub legado retornam HTTP 409 até a conclusão ou cancelamento.'
-                  : 'A empresa está conectada ao Macuxi ERP: escritas pelo Hub legado retornam HTTP 409 para evitar duplicidade.'}
-              </span>
-            </div>
-          )}
-
-          <div className="barra-filtros-rest" role="search">
-            <input
-              type="search"
-              className="campo-inline-rest"
-              data-testid="integracao.busca"
-              value={busca}
-              placeholder="Buscar por nome do software ou código..."
-              aria-label="Buscar chave de API"
-              onChange={(ev) => setBusca(ev.target.value)}
-            />
-            <select
-              className="campo-inline-rest"
-              data-testid="integracao.filtro-situacao"
-              value={situacaoFiltro}
-              aria-label="Filtrar por situação"
-              onChange={(ev) => setSituacaoFiltro(ev.target.value as FiltroSituacaoFdv)}
-            >
-              <option value="todos">Todas as situações</option>
-              <option value="ativa">Somente ativas</option>
-              <option value="inativa">Somente inativas</option>
-            </select>
-            <span className="contador-lista-rest" data-testid="integracao.contador">
-              {contarChavesFdvTexto(visiveis)}
-            </span>
+        {qConectores.isPending ? (
+          <LoadingBlock label="Buscando integrações…" />
+        ) : qConectores.isError ? (
+          <ErrorBlock message={mensagemDoErro(qConectores.error)} onRetry={() => void qConectores.refetch()} />
+        ) : visiveis.length === 0 ? (
+          <div className="vazio-integracoes-rest" data-testid="integracao.vazio">
+            <p>
+              {todos.length === 0
+                ? 'Nenhuma integração configurada ainda. Clique em "+ Nova integração" no rodapé para começar.'
+                : 'Nenhuma integração encontrada com este filtro.'}
+            </p>
           </div>
-
-          {qConectores.isPending ? (
-            <LoadingBlock label="Buscando chaves de API…" />
-          ) : qConectores.isError ? (
-            <ErrorBlock message={mensagemDoErro(qConectores.error)} onRetry={() => void qConectores.refetch()} />
-          ) : visiveis.length === 0 ? (
-            <div className="vazio-integracoes-rest" data-testid="integracao.vazio">
-              <p>
-                {todos.length === 0
-                  ? 'Nenhuma chave de API configurada ainda. Clique em "+ Nova chave de API" no rodapé para começar.'
-                  : 'Nenhuma chave encontrada com este filtro.'}
-              </p>
+        ) : (
+          <div data-testid="integracao.lista-chaves" className="min-w-0">
+            {/* Desktop: Tabela Padrão Modelo 1 — Corporativo Denso */}
+            <div className="lista-integracoes-desktop cartao-tabela-fdv">
+              <div className="tabela-rolavel-fdv">
+                <table className="tabela-integracoes-fdv" data-testid="integracao.tabela">
+                  <caption className="sr-only">Integrações configuradas</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Sistema</th>
+                      <th scope="col">Tipo</th>
+                      <th scope="col">Código</th>
+                      <th scope="col">Chave</th>
+                      <th scope="col">Último contato</th>
+                      <th scope="col">Situação</th>
+                      <th scope="col">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visiveis.map((c) => {
+                      const nomeSoftware = nomeSoftwareDaCredencial(c);
+                      return (
+                        <tr
+                          key={c.id}
+                          data-testid={`integracao.linha.${c.conector_id}`}
+                          data-codigo={c.conector_id}
+                        >
+                          <td>
+                            <span className="sistema-nome-rest">{nomeSoftware}</span>
+                          </td>
+                          <td className="sem-quebra">{tipoIntegracaoFdv(c)}</td>
+                          <td className="mono-rest">{c.conector_id}</td>
+                          <td className="mono-rest sem-quebra">{mascararChaveFdv(c.chave?.prefixo)}</td>
+                          <td className="num-rest sem-quebra">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</td>
+                          <td className="sem-quebra">{renderSituacao(c)}</td>
+                          <td>
+                            <span className="acoes-linha-rest">
+                              <button
+                                type="button"
+                                className="mx-botao-secundario botao-linha-rest"
+                                data-testid={`integracao.endpoints.${c.conector_id}`}
+                                onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
+                              >
+                                Endpoints
+                              </button>
+                              <MenuAcoes
+                                variante="linha"
+                                rotulo={`Ações de ${nomeSoftware}`}
+                                nome={nomeSoftware}
+                                testId={`integracao.acoes.${c.conector_id}`}
+                                acoes={acoesDaLinha(c)}
+                              />
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          ) : (
-            <div className="grade-integracoes-rest" data-testid="integracao.lista-chaves">
+
+            {/* Mobile (<= 768 px): cartões limpos sem parede de botões */}
+            <div className="lista-integracoes-mobile">
               {visiveis.map((c) => {
-                const st = situacaoChaveFdv(c);
                 const nomeSoftware = nomeSoftwareDaCredencial(c);
-                const retorno = retornosCartao[c.id];
                 return (
                   <article
                     key={c.id}
@@ -454,135 +376,55 @@ function ConteudoIntegracaoEmpresa({
                   >
                     <div className="cartao-integracao-cabeca">
                       <h2 className="cartao-integracao-titulo">{nomeSoftware}</h2>
-                      {st.mostrarSelo && st.classeSelo && (
-                        <span className={`selo-rest ${st.classeSelo}`}>{st.rotulo}</span>
-                      )}
+                      {renderSituacao(c)}
                     </div>
 
                     <dl className="ficha-integracao-rest">
+                      <div>
+                        <dt>Tipo</dt>
+                        <dd>{tipoIntegracaoFdv(c)}</dd>
+                      </div>
                       <div>
                         <dt>Código</dt>
                         <dd className="mono-rest">{c.conector_id}</dd>
                       </div>
                       <div>
-                        <dt>Último contato</dt>
-                        <dd className="num-rest">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</dd>
-                      </div>
-                      <div className="campo-largo-mob">
                         <dt>Chave</dt>
                         <dd className="mono-rest">{mascararChaveFdv(c.chave?.prefixo)}</dd>
                       </div>
-                      <div className="campo-largo-mob">
-                        <dt>Escopos</dt>
-                        <dd>{resumirEscoposFdv(c.chave?.escopos ?? [], c)}</dd>
+                      <div>
+                        <dt>Último contato</dt>
+                        <dd className="num-rest">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</dd>
                       </div>
                     </dl>
 
-                    {retorno && (
-                      <p
-                        className={retorno.ok ? 'retorno-inline-rest' : 'retorno-erro-rest'}
-                        role={retorno.ok ? 'status' : 'alert'}
-                      >
-                        {retorno.texto}
-                      </p>
-                    )}
-
                     <div className="barra-bloco-rest">
-                      {c.ativo ? (
-                        <>
-                          <button
-                            type="button"
-                            className="mx-botao"
-                            data-testid={`integracao.endpoints.${c.conector_id}`}
-                            onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
-                          >
-                            Endpoints
-                          </button>
-                          <button
-                            type="button"
-                            className="mx-botao-secundario"
-                            data-testid={`integracao.editar.${c.conector_id}`}
-                            disabled={agindo}
-                            onClick={() => setModalChave({ modo: 'editar', alvo: c })}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            className="mx-botao-secundario"
-                            data-testid={`integracao.trocar-chave.${c.conector_id}`}
-                            disabled={agindo}
-                            onClick={() => setRotacionarAlvo(c)}
-                          >
-                            Trocar chave
-                          </button>
-                          <button
-                            type="button"
-                            className="mx-botao-destrutivo botao-direita"
-                            data-testid={`integracao.revogar.${c.conector_id}`}
-                            disabled={agindo}
-                            onClick={() => setRevogarAlvo(c)}
-                          >
-                            Revogar
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="mx-botao"
-                            data-testid={`integracao.reativar.${c.conector_id}`}
-                            disabled={agindo}
-                            onClick={() => void reativarChave(c)}
-                          >
-                            Reativar
-                          </button>
-                          <button
-                            type="button"
-                            className="mx-botao-secundario"
-                            data-testid={`integracao.endpoints.${c.conector_id}`}
-                            onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
-                          >
-                            Endpoints
-                          </button>
-                        </>
-                      )}
+                      <button
+                        type="button"
+                        className="mx-botao-secundario"
+                        onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
+                      >
+                        Endpoints
+                      </button>
+                      <MenuAcoes
+                        variante="linha"
+                        rotulo={`Ações de ${nomeSoftware}`}
+                        nome={nomeSoftware}
+                        acoes={acoesDaLinha(c)}
+                      />
                     </div>
                   </article>
                 );
               })}
             </div>
-          )}
-        </section>
-      )}
-
-      {/* MODO 2 — CONECTAR AO MACUXI ERP (USA CHAVE GERADA NO ERP) */}
-      {modoAtivoVisual === 'erp' && (
-        qConexaoErp.isPending && !qConexaoErp.data ? (
-          <LoadingBlock label="Carregando conexão com o Macuxi ERP…" />
-        ) : qConexaoErp.isError && !qConexaoErp.data ? (
-          <ErrorBlock message={mensagemDoErro(qConexaoErp.error)} onRetry={() => void qConexaoErp.refetch()} />
-        ) : (
-          <PainelConexaoErpFdv
-            modoInfo={modoInfo}
-            conexao={conexaoErp}
-            webhookUrlCaminho={webhookUrlCaminho}
-            fuso={fuso}
-            resultadoTeste={resultadoTesteErp}
-            agindo={agindo}
-            aoAbrirConfigurar={() => setModalConexaoErpAberto(true)}
-            aoTestar={testarConexaoErp}
-            aoRotacionarWebhook={rotacionarWebhookErp}
-            aoDesativar={desativarConexaoErp}
-            aoAlterarModo={alterarModoIntegracao}
-          />
-        )
-      )}
+          </div>
+        )}
+      </section>
 
       {/* Seção preservada: Monitor de sincronização (R5) */}
       {secaoMonitor}
 
-      {/* Barra de ações no rodapé da área útil (T-0228: sticky bottom-0, SEMPRE acima do rodapé azul escuro) */}
+      {/* Barra única no rodapé da área útil (sticky no desktop, estática <= 640 px) */}
       <footer
         className="rodape-pagina-fdv"
         data-barra-fixa=""
@@ -590,98 +432,25 @@ function ConteudoIntegracaoEmpresa({
         aria-label="Ações da página"
         data-testid="integracao.rodape-pagina"
       >
-        {modoAtivoVisual === 'api' ? (
-          <>
-            <button
-              type="button"
-              className="mx-botao"
-              data-testid="integracao.nova-chave"
-              onClick={() => setModalChave({ modo: 'criar', alvo: null })}
-            >
-              + Nova chave de API
-            </button>
-            <button
-              type="button"
-              className="mx-botao-secundario"
-              data-testid="integracao.abrir-baixar-conector"
-              onClick={() => setModalConectorAberto(true)}
-            >
-              Baixar Conector
-            </button>
-            {aoBaixarGuiaApi ? (
-              <button
-                type="button"
-                className="mx-botao-secundario"
-                data-testid="integracao.guia"
-                onClick={aoBaixarGuiaApi}
-              >
-                Baixar o guia (PDF)
-              </button>
-            ) : (
-              <a
-                href={CAMINHO_GUIA_PDF_FDV}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-botao-secundario"
-                data-testid="integracao.guia"
-              >
-                Baixar o guia (PDF)
-              </a>
-            )}
-            {aoBaixarOpenApi ? (
-              <button
-                type="button"
-                className="mx-botao-secundario"
-                data-testid="integracao.openapi"
-                onClick={aoBaixarOpenApi}
-              >
-                Documentação (OpenAPI 3.1)
-              </button>
-            ) : (
-              <a
-                href={CAMINHO_OPENAPI_FDV}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-botao-secundario"
-                data-testid="integracao.openapi"
-              >
-                Documentação (OpenAPI 3.1)
-              </a>
-            )}
-            <span className="rodape-pagina-nota">
-              Base REST: <code className="mono-rest">{URL_BASE_API_REST_FDV}</code>
-            </span>
-          </>
-        ) : (
-          <>
-            {aoBaixarOpenApi ? (
-              <button
-                type="button"
-                className="mx-botao-secundario"
-                data-testid="integracao.openapi-erp"
-                onClick={aoBaixarOpenApi}
-              >
-                Documentação (OpenAPI 3.1)
-              </button>
-            ) : (
-              <a
-                href={CAMINHO_OPENAPI_FDV}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-botao-secundario"
-                data-testid="integracao.openapi-erp"
-              >
-                Documentação (OpenAPI 3.1)
-              </a>
-            )}
-            <span className="rodape-pagina-nota">
-              ERP conectado: <code className="mono-rest">{urlErpRodape}</code>
-            </span>
-          </>
-        )}
+        <button
+          type="button"
+          className="mx-botao"
+          data-testid="integracao.nova-chave"
+          onClick={() => setModalChave({ modo: 'criar', alvo: null })}
+        >
+          + Nova integração
+        </button>
+        <button
+          type="button"
+          className="mx-botao-secundario"
+          data-testid="integracao.abrir-baixar-conector"
+          onClick={() => setModalConectorAberto(true)}
+        >
+          Baixar Conector
+        </button>
       </footer>
 
-      {/* Modal Nova chave / Editar / Endpoints (Modo 1) */}
+      {/* Modal Nova integração / Editar / Endpoints */}
       {modalChave && (
         <ModalChaveApiFdv
           key={`${modalChave.modo}:${modalChave.alvo?.id ?? 'novo'}`}
@@ -695,6 +464,7 @@ function ConteudoIntegracaoEmpresa({
                 : conteudoEntidades
               : undefined
           }
+          aoBaixarGuiaApi={aoBaixarGuiaApi}
           mensagemDoErro={mensagemDoErro}
           aoCopiarChave={
             modalChave.modo === 'endpoints' &&
@@ -731,7 +501,7 @@ function ConteudoIntegracaoEmpresa({
           ) => {
             const atualizado = await operacoes.atualizar(id, entrada);
             setModalChave(null);
-            toast('success', 'Chave atualizada.');
+            toast('success', 'Integração atualizada.');
             invalidarTudo();
             return atualizado;
           }}
@@ -744,18 +514,7 @@ function ConteudoIntegracaoEmpresa({
         <ModalChaveGeradaFdv key={chaveUnica.chave} dados={chaveUnica} fuso={fuso} aoFechar={() => setChaveUnica(null)} />
       )}
 
-      {/* Modal Configurar / Editar conexão com o Macuxi ERP (Modo 2) */}
-      {modalConexaoErpAberto && (
-        <ModalConexaoErpFdv
-          conexaoInicial={conexaoErp}
-          webhookUrlCaminho={webhookUrlCaminho}
-          mensagemDoErro={mensagemDoErro}
-          aoSalvar={salvarConexaoErp}
-          aoFechar={() => setModalConexaoErpAberto(false)}
-        />
-      )}
-
-      {/* Confirmação de Trocar chave (Modo 1) */}
+      {/* Confirmação de Trocar chave */}
       <Dialog
         open={rotacionarAlvo !== null}
         title={rotacionarAlvo ? `Trocar chave · ${nomeSoftwareDaCredencial(rotacionarAlvo)}` : ''}
@@ -774,7 +533,7 @@ function ConteudoIntegracaoEmpresa({
             </button>
             <button
               type="button"
-              className="mx-botao-secundario"
+              className="mx-botao-secundario botao-direita"
               disabled={agindo}
               onClick={() => setRotacionarAlvo(null)}
             >
@@ -791,10 +550,10 @@ function ConteudoIntegracaoEmpresa({
         </div>
       </Dialog>
 
-      {/* Confirmação de Revogar chave (Modo 1) */}
+      {/* Confirmação de Revogar integração */}
       <Dialog
         open={revogarAlvo !== null}
-        title={revogarAlvo ? `Revogar chave · ${nomeSoftwareDaCredencial(revogarAlvo)}` : ''}
+        title={revogarAlvo ? `Revogar integração · ${nomeSoftwareDaCredencial(revogarAlvo)}` : ''}
         largura="padrao"
         onClose={() => !agindo && setRevogarAlvo(null)}
         footer={
@@ -827,39 +586,40 @@ function ConteudoIntegracaoEmpresa({
         </div>
       </Dialog>
 
-      {/* Modal Baixar Conector local (preserva fluxo de download + Guia do Conector em PDF com link real) */}
+      {/* Modal Conector local — link temporário do instalador vai dentro do próprio PDF */}
       <Dialog
         open={modalConectorAberto}
-        title="Baixar o Conector local"
+        title="Conector local"
         largura="media"
         onClose={() => setModalConectorAberto(false)}
         footer={
           <div className="mx-rest-rodape">
-            <button type="button" className="mx-botao-secundario" onClick={() => setModalConectorAberto(false)}>
+            {acaoGuiaConector ?? (
+              <a
+                href={CAMINHO_GUIA_CONECTOR_PDF_FDV}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-botao"
+                data-testid="integracao.guia-conector"
+              >
+                Baixar Guia do Conector (PDF)
+              </a>
+            )}
+            <button
+              type="button"
+              className="mx-botao-secundario botao-direita"
+              onClick={() => setModalConectorAberto(false)}
+            >
               Fechar
             </button>
           </div>
         }
       >
         <div className="mx-rest-modal" data-testid="integracao.modal-baixar-conector">
-          {baixarConector}
-          <div className="flex flex-wrap items-center gap-2">
-            {acaoGuiaConector ?? (
-              <a
-                href={CAMINHO_GUIA_CONECTOR_PDF_FDV}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-botao-secundario"
-                data-testid="integracao.guia-conector"
-              >
-                Baixar o guia do Conector (PDF)
-              </a>
-            )}
-          </div>
-          <ol className="m-0 list-decimal space-y-1 pl-5 text-[13px] text-ink-2">
-            <li>Instale o Conector no servidor do ERP local.</li>
-            <li>Crie uma chave de API com o preset Conector / ERP local.</li>
-            <li>Cole o código identificador e a chave na configuração do Conector e inicie o serviço.</li>
+          <ol className="m-0 list-decimal space-y-2 pl-5 text-[13px] text-ink-2">
+            <li>Baixe o Guia do Conector (PDF) abaixo — o link temporário do instalador já vai dentro do próprio PDF.</li>
+            <li>Instale o Conector no servidor local e crie uma integração com o preset Conector / ERP local.</li>
+            <li>Informe o código identificador e a chave na configuração do Conector e inicie o serviço.</li>
           </ol>
         </div>
       </Dialog>

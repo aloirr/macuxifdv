@@ -5,14 +5,19 @@ import type { EscopoApiRestFdv } from '@macuxi/platform-sdk';
 import { Dialog, Notice } from '@macuxi/ui/web';
 import type { ConectorCriado, ConectorResumo, Entidade } from '../../contracts';
 import {
+  CAMINHO_GUIA_PDF_FDV,
   PLACEHOLDER_CODIGO_CONECTOR_FDV,
   PLACEHOLDER_NOME_SOFTWARE_FDV,
+  URL_BASE_API_REST_FDV,
   aplicarPresetEscoposFdv,
+  copiarTextoParaAreaTransferencia,
   escoposEfetivosDaCredencial,
   gerarSlugConectorFdv,
   mapearEscoposParaTopologiaHub,
+  mascararChaveFdv,
   montarPayloadEdicaoChaveFdv,
   nomeSoftwareDaCredencial,
+  situacaoChaveFdv,
   validarNovaChaveFdv,
 } from '../lib/api-rest-fdv';
 import { MatrizEscoposFdv } from './matriz-escopos-fdv';
@@ -20,12 +25,11 @@ import { MatrizEscoposFdv } from './matriz-escopos-fdv';
 export type ModoModalChaveApiFdv = 'criar' | 'editar' | 'endpoints';
 
 /**
- * Modal "Nova chave de API", "Editar chave de API" e "Endpoints e permissões" (960 px, `largura="janela-grande"`):
+ * Modal "Nova integração", "Editar integração" e "Endpoints" (960 px, `largura="janela-grande"`):
  * - Zero campo "Sentido" e zero checkbox de envio de pedidos (envio automático);
- * - Nome do software obrigatório + Código identificador (slug automático na criação; somente leitura na edição);
- * - Matriz dos 17 recursos oficiais do FDV com presets da ADR 0089;
- * - Em `modo="endpoints"`, pode renderizar a seção "Entidades e cargas" (`conteudoEntidades`) dentro do modal da API;
- * - Barra única de botões no rodapé (com "Copiar chave" em Endpoints, alinhado ao ERP Fase 4).
+ * - No modo `endpoints`: faixa superior com Código, Chave e `URL base` + `Copiar`, matriz dos 17 recursos,
+ *   seção "Entidades e cargas" (`conteudoEntidades`) e rodapé com `Salvar permissões`, `Baixar Guia da API (PDF)`,
+ *   `Copiar chave` (quando permitido) à esquerda e `Fechar` à direita.
  */
 export function ModalChaveApiFdv({
   modo,
@@ -35,6 +39,7 @@ export function ModalChaveApiFdv({
   aoCriar,
   aoEditar,
   aoCopiarChave,
+  aoBaixarGuiaApi,
   aoFechar,
   mensagemDoErro,
 }: {
@@ -63,6 +68,7 @@ export function ModalChaveApiFdv({
     },
   ) => Promise<ConectorResumo>;
   aoCopiarChave?: (() => void) | null;
+  aoBaixarGuiaApi?: () => void;
   aoFechar: () => void;
   mensagemDoErro: (erro: unknown) => string;
 }) {
@@ -79,6 +85,16 @@ export function ModalChaveApiFdv({
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [urlCopiada, setUrlCopiada] = useState(false);
+
+  const copiarUrlBase = async () => {
+    const ok = await copiarTextoParaAreaTransferencia(URL_BASE_API_REST_FDV);
+    if (ok) {
+      setUrlCopiada(true);
+    } else {
+      setErroGeral('Não foi possível copiar automaticamente. Selecione a URL base manualmente.');
+    }
+  };
 
   const alterarNome = (valor: string) => {
     setNome(valor);
@@ -148,8 +164,8 @@ export function ModalChaveApiFdv({
     modo === 'endpoints' && conectorInicial
       ? `Endpoints e permissões · ${nomeSoftwareDaCredencial(conectorInicial)}`
       : editando && conectorInicial
-        ? `Editar chave de API · ${nomeSoftwareDaCredencial(conectorInicial)}`
-        : 'Nova chave de API';
+        ? `Editar integração · ${nomeSoftwareDaCredencial(conectorInicial)}`
+        : 'Nova integração';
 
   const rotuloBotao = editando
     ? enviando
@@ -160,6 +176,8 @@ export function ModalChaveApiFdv({
     : enviando
       ? 'Gerando chave…'
       : 'Gerar chave';
+
+  const situacao = conectorInicial ? situacaoChaveFdv(conectorInicial) : null;
 
   return (
     <Dialog
@@ -180,6 +198,29 @@ export function ModalChaveApiFdv({
               {rotuloBotao}
             </button>
           )}
+          {modo === 'endpoints' && (
+            aoBaixarGuiaApi ? (
+              <button
+                type="button"
+                className="mx-botao-secundario"
+                data-testid="integracao.guia"
+                disabled={enviando}
+                onClick={aoBaixarGuiaApi}
+              >
+                Baixar Guia da API (PDF)
+              </button>
+            ) : (
+              <a
+                href={CAMINHO_GUIA_PDF_FDV}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-botao-secundario"
+                data-testid="integracao.guia"
+              >
+                Baixar Guia da API (PDF)
+              </a>
+            )
+          )}
           {modo === 'endpoints' && conectorInicial && aoCopiarChave && !somenteLeitura && (
             <button
               type="button"
@@ -193,17 +234,49 @@ export function ModalChaveApiFdv({
           )}
           <button
             type="button"
-            className="mx-botao-secundario"
+            className="mx-botao-secundario botao-direita"
             data-testid="integracao.modal-chave-cancelar"
             disabled={enviando}
             onClick={aoFechar}
           >
-            {somenteLeitura ? 'Fechar' : 'Cancelar'}
+            {modo === 'endpoints' || somenteLeitura ? 'Fechar' : 'Cancelar'}
           </button>
         </div>
       }
     >
       <div className="mx-rest-modal" data-testid="integracao.modal-chave-api">
+        {modo === 'endpoints' && conectorInicial && (
+          <dl className="faixa-resumo-modal-rest" data-testid="integracao.endpoints-resumo">
+            <div>
+              <dt>Código</dt>
+              <dd className="mono-rest">{conectorInicial.conector_id}</dd>
+            </div>
+            <div>
+              <dt>Chave</dt>
+              <dd className="mono-rest">
+                {mascararChaveFdv(conectorInicial.chave?.prefixo)}{' '}
+                {situacao?.mostrarSelo && situacao.classeSelo && (
+                  <span className={`selo-rest ${situacao.classeSelo}`}>{situacao.rotulo}</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>URL base</dt>
+              <dd className="base-rest-linha">
+                <code className="mono-rest" data-testid="integracao.endpoints-url-base">{URL_BASE_API_REST_FDV}</code>
+                <button
+                  type="button"
+                  className="link-atalho"
+                  data-testid="integracao.endpoints-copiar-url"
+                  onClick={() => void copiarUrlBase()}
+                >
+                  {urlCopiada ? 'Copiada' : 'Copiar'}
+                </button>
+              </dd>
+            </div>
+          </dl>
+        )}
+
         <form
           id={idForm}
           noValidate
@@ -213,59 +286,63 @@ export function ModalChaveApiFdv({
             void enviar();
           }}
         >
-          <label className="campo-rest col-rest-7">
-            <span className="rotulo-rest">Nome do software *</span>
-            <input
-              name="nome"
-              type="text"
-              data-testid="integracao.modal-chave-nome"
-              value={nome}
-              disabled={somenteLeitura || enviando}
-              placeholder={PLACEHOLDER_NOME_SOFTWARE_FDV}
-              maxLength={120}
-              autoComplete="off"
-              aria-invalid={campos.nome ? true : undefined}
-              onChange={(ev) => alterarNome(ev.target.value)}
-            />
-            {campos.nome && (
-              <p className="erro-campo-rest" role="alert">
-                {campos.nome}
-              </p>
-            )}
-          </label>
+          {modo !== 'endpoints' && (
+            <>
+              <label className="campo-rest col-rest-7">
+                <span className="rotulo-rest">Nome do software *</span>
+                <input
+                  name="nome"
+                  type="text"
+                  data-testid="integracao.modal-chave-nome"
+                  value={nome}
+                  disabled={somenteLeitura || enviando}
+                  placeholder={PLACEHOLDER_NOME_SOFTWARE_FDV}
+                  maxLength={120}
+                  autoComplete="off"
+                  aria-invalid={campos.nome ? true : undefined}
+                  onChange={(ev) => alterarNome(ev.target.value)}
+                />
+                {campos.nome && (
+                  <p className="erro-campo-rest" role="alert">
+                    {campos.nome}
+                  </p>
+                )}
+              </label>
 
-          {editando ? (
-            <div className="campo-rest col-rest-5">
-              <span className="rotulo-rest">Código identificador</span>
-              <p className="valor-leitura-rest mono-rest">{codigo}</p>
-            </div>
-          ) : (
-            <label className="campo-rest col-rest-5">
-              <span className="rotulo-rest">Código identificador *</span>
-              <input
-                name="conector_id"
-                type="text"
-                className="mono-rest"
-                data-testid="integracao.modal-chave-codigo"
-                value={codigo}
-                disabled={enviando}
-                placeholder={PLACEHOLDER_CODIGO_CONECTOR_FDV}
-                maxLength={100}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={campos.conector_id ? true : undefined}
-                onChange={(ev) => alterarCodigo(ev.target.value)}
-              />
-              {campos.conector_id && (
-                <p className="erro-campo-rest" role="alert">
-                  {campos.conector_id}
-                </p>
+              {editando ? (
+                <div className="campo-rest col-rest-5">
+                  <span className="rotulo-rest">Código identificador</span>
+                  <p className="valor-leitura-rest mono-rest">{codigo}</p>
+                </div>
+              ) : (
+                <label className="campo-rest col-rest-5">
+                  <span className="rotulo-rest">Código identificador *</span>
+                  <input
+                    name="conector_id"
+                    type="text"
+                    className="mono-rest"
+                    data-testid="integracao.modal-chave-codigo"
+                    value={codigo}
+                    disabled={enviando}
+                    placeholder={PLACEHOLDER_CODIGO_CONECTOR_FDV}
+                    maxLength={100}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={campos.conector_id ? true : undefined}
+                    onChange={(ev) => alterarCodigo(ev.target.value)}
+                  />
+                  {campos.conector_id && (
+                    <p className="erro-campo-rest" role="alert">
+                      {campos.conector_id}
+                    </p>
+                  )}
+                </label>
               )}
-            </label>
+            </>
           )}
         </form>
 
-        <div className="secao-divisoria-rest">
+        <div className={modo === 'endpoints' ? undefined : 'secao-divisoria-rest'}>
           <MatrizEscoposFdv
             prefixo={editando ? 'editar-fdv' : 'nova-fdv'}
             escopos={escopos}

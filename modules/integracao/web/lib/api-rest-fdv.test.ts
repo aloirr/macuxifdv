@@ -278,7 +278,13 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(situacaoChaveFdv({ ativo: false, chave: null }, agoraMs)).toMatchObject({
       codigo: 'inativa',
       mostrarSelo: true,
-      classeSelo: 'selo-inativo',
+      classeSelo: 'selo-perigo',
+    });
+    expect(situacaoChaveFdv({ ativo: true, chave: chaveBase, saude: 'parado_por_versao' }, agoraMs)).toMatchObject({
+      codigo: 'erro',
+      rotulo: 'Com erro',
+      mostrarSelo: true,
+      classeSelo: 'selo-perigo',
     });
     expect(
       situacaoChaveFdv(
