@@ -69,8 +69,8 @@ export type EntradaPreCadastro = Omit<PreCadastroCliente, 'origem' | 'codigo_fdv
 
 type Contexto = Pick<ContextoBase, 'usuario' | 'requestId' | 'carteira'>;
 
-/** Colunas de dados gravadas em `core.cliente` (as do canônico, domain; o documento já vem só com dígitos do contrato). */
-const COLUNAS_DADOS = COLUNAS_DADOS_PRE_CADASTRO;
+/** Colunas gravadas em `core.cliente` (15 do hash v1 + `porte` aditivo da 0125, fora do hash v1). */
+const COLUNAS_DADOS = [...COLUNAS_DADOS_PRE_CADASTRO, 'porte'] as const;
 /** Leitura das colunas de dados (coordenadas em float8, como o canônico as compara). */
 export const SELECT_DADOS = COLUNAS_DADOS.map((k) => (k === 'latitude' || k === 'longitude' ? `${k}::float8 as ${k}` : k)).join(', ');
 /** Coordenadas como o banco as gravou (`numeric(9, 6)`), para o hash da tentativa. */
@@ -111,6 +111,13 @@ async function exigirObrigatorios(db: ClienteBanco, dados: DadosPreCadastro): Pr
 const ORIGEM_COORDENADA_DIGITADA = `case when $${COLUNAS_DADOS.indexOf('latitude') + 2}::numeric is not null then 'manual' end`;
 
 const valoresDados = (c: EntradaPreCadastro): unknown[] => COLUNAS_DADOS.map((k) => c[k] ?? null);
+
+function camposAlteradosComPorte(antes: DadosPreCadastro, depois: DadosPreCadastro): string[] {
+  const base = camposAlteradosPreCadastro(antes, depois);
+  const porteAntes = (typeof antes.porte === 'string' ? antes.porte.trim().toUpperCase() : '') || null;
+  const porteDepois = (typeof depois.porte === 'string' ? depois.porte.trim().toUpperCase() : '') || null;
+  return porteAntes !== porteDepois ? [...base, 'porte'] : base;
+}
 
 const foraDaCarteira = () => new ErroHttpModulo(403, 'FORA_DA_CARTEIRA', MENSAGEM_FORA_DA_CARTEIRA);
 
@@ -242,7 +249,7 @@ async function criarPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: Cont
     await db.query("insert into core.carteira (tenant_id, cliente_id, usuario_id, papel) values (plataforma.tenant_atual(), $1, $2, 'vendedor')", [c.id, ctx.usuario.id]);
   }
   const gravados = { ...c, filial_id: filialGravada, ...coordenadas };
-  const camposAlterados = antes ? camposAlteradosPreCadastro(antes, gravados) : [];
+  const camposAlterados = antes ? camposAlteradosComPorte(antes, gravados) : [];
   await gravarTentativa(db, ctx, { clienteId: c.id, revisao, hash: hashPreCadastro(gravados), origem: c.origem, camposAlterados });
   await auditar(db, ctx, { acao: 'cliente.pre_cadastrar', entidade: 'cliente', entidadeId: c.id, antes: null, depois: { origem: c.origem, status_cadastro: 'pendente', revisao } });
   await tx.publicar(EVENTO_CLIENTE_PRE_CADASTRADO, { cliente_id: c.id, recebido_em: new Date(recebidoEm).toISOString() }, c.id);
@@ -269,7 +276,7 @@ async function corrigirPreCadastro(db: ClienteBanco, tx: TransacaoTenant, ctx: C
   const faltantes = await exigirObrigatorios(db, c);
   const outro = (await db.query('select 1 from core.cliente where documento = $1 and id <> $2 and deleted_at is null limit 1', [c.documento, c.id])).rows[0];
   if (outro) throw erroPreCadastro('DOCUMENTO_JA_CADASTRADO');
-  const camposAlterados = camposAlteradosPreCadastro(atual!, c);
+  const camposAlterados = camposAlteradosComPorte(atual!, c);
   let coordenadas: CoordenadasGravadas;
   await db.query('savepoint pre_cadastro_correcao');
   try {

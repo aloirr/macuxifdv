@@ -39,16 +39,17 @@ describe('formulário do pré-cadastro (RN-CORE-78, RN-CORE-79)', () => {
 
   it('RN-CORE-78: rótulo da coluna e do campo do erro vem do contrato e do endereço; campo desconhecido aparece com o nome que veio', () => {
     expect(rotuloDoCampo('documento')).toBe('CPF/CNPJ');
+    expect(rotuloDoCampo('porte')).toBe('Tipo de empresa (Porte)');
     expect(rotuloDoCampo('cep')).toBe('CEP');
     expect(rotuloDoCampo('numero')).toBe('Número');
     expect(rotuloDoCampo('regime')).toBe('regime');
   });
 
   it('RN-CORE-79: os dados vão ao contrato da correção sem máscara (documento, telefone e CEP só com dígitos) e o vazio vira nulo', () => {
-    const v = valoresDosDados({ documento: '11.222.333/0001-81', razao_social: 'Mercado', telefone: '(92) 99999-0000', cep: '69000-000', email: ' ', uf: 'am' });
+    const v = valoresDosDados({ documento: '11.222.333/0001-81', razao_social: 'Mercado', inscricao_estadual: 'ISENTO', porte: 'EPP', telefone: '(92) 99999-0000', cep: '69000-000', email: ' ', uf: 'am' });
     expect(v.nome_fantasia).toBe('');
     const corpo = CorrecaoPreCadastroSchema.parse({ ...dadosDoFormulario(v), revisao_base: 2 });
-    expect(corpo).toMatchObject({ documento: '11222333000181', telefone: '92999990000', cep: '69000000', email: null, uf: 'AM', nome_fantasia: null, revisao_base: 2 });
+    expect(corpo).toMatchObject({ documento: '11222333000181', inscricao_estadual: 'ISENTO', porte: 'EPP', telefone: '92999990000', cep: '69000000', email: null, uf: 'AM', nome_fantasia: null, revisao_base: 2 });
   });
 
   it('RN-CORE-16: a IE só é exigida com CNPJ válido, como na cadastroCompleto do domain; o que a lista não pede é opcional', () => {

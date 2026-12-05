@@ -1,15 +1,26 @@
 import { formatarCep } from '@macuxi/comum/endereco';
 import {
-  GravarDadosCadastraisEmpresaSchema,
+  ehInscricaoEstadualIsenta,
   type ConsultaCnpjResposta,
-  type GravarDadosCadastraisEmpresa,
 } from '@macuxi/platform-sdk';
 import type { CepEncontrado } from '../../contracts';
 
-export type CampoEmpresaCadastro = keyof GravarDadosCadastraisEmpresa;
+export const CAMPOS_EMPRESA_CADASTRO = [
+  'razao_social',
+  'logradouro',
+  'numero',
+  'complemento',
+  'bairro',
+  'municipio',
+  'uf',
+  'cep',
+  'telefone',
+  'email',
+  'inscricao_estadual',
+  'porte',
+] as const;
+export type CampoEmpresaCadastro = (typeof CAMPOS_EMPRESA_CADASTRO)[number];
 export type FormEmpresaCadastro = Record<CampoEmpresaCadastro, string>;
-
-export const CAMPOS_EMPRESA_CADASTRO = GravarDadosCadastraisEmpresaSchema.keyof().options;
 
 export function completarCadastro<T extends Record<CampoEmpresaCadastro, string | null>>(
   atual: T,
@@ -24,6 +35,7 @@ export function completarCadastro<T extends Record<CampoEmpresaCadastro, string 
     telefone: r.telefone,
     email: r.email,
     inscricao_estadual: null,
+    porte: r.porte ?? null,
   };
   const novo = { ...atual };
   for (const campo of CAMPOS_EMPRESA_CADASTRO) {
@@ -31,6 +43,24 @@ export function completarCadastro<T extends Record<CampoEmpresaCadastro, string 
     if (!atual[campo]?.trim() && valor) novo[campo] = valor as T[typeof campo];
   }
   return novo;
+}
+
+/**
+ * Alterna o checkbox `Isento` da Inscrição estadual:
+ * - Ao marcar: preserva o valor numérico anterior (se houver) e preenche `'ISENTO'`.
+ * - Ao desmarcar: limpa `'ISENTO'` restaurando o valor numérico anterior (ou `''`).
+ */
+export function alternarIsentoInscricaoEstadual(
+  atual: string,
+  ultimoNumerico: string,
+  marcar: boolean,
+): { inscricao_estadual: string; ultimoNumerico: string } {
+  if (marcar) {
+    const preservado = ehInscricaoEstadualIsenta(atual) ? ultimoNumerico : atual;
+    return { inscricao_estadual: 'ISENTO', ultimoNumerico: preservado };
+  }
+  const restaurado = ehInscricaoEstadualIsenta(ultimoNumerico) ? '' : ultimoNumerico;
+  return { inscricao_estadual: restaurado, ultimoNumerico: restaurado };
 }
 
 /**

@@ -4,11 +4,12 @@
  * do formulário do Campo (`telas/novo-cliente.tsx`) e do "Editar e reenviar" do BKO (`web/lib/pre-cadastro.ts`).
  */
 import { somenteDigitos } from '@macuxi/comum';
+import { normalizarPorteEmpresa, type PorteEmpresa } from '@macuxi/platform-sdk';
 import { ROTULOS_CAMPOS_PRE_CADASTRO, type CampoPreCadastro, type ErroCampoCadastro } from '../../contracts';
 import { FALTA_OBRIGATORIO_PRE_CADASTRO, validarPreCadastro } from '../../domain';
 
 /** Colunas do formulário, na ordem do Campo (spec `campo-cliente-pre-cadastro.md` §2); são também os nomes canônicos do cadastro. */
-export const COLUNAS_FORMULARIO = ['documento', 'razao_social', 'nome_fantasia', 'telefone', 'email', 'cep', 'logradouro', 'numero', 'bairro', 'cidade', 'uf', 'inscricao_estadual'] as const;
+export const COLUNAS_FORMULARIO = ['documento', 'razao_social', 'nome_fantasia', 'telefone', 'email', 'cep', 'logradouro', 'numero', 'bairro', 'cidade', 'uf', 'inscricao_estadual', 'porte'] as const;
 export type ColunaFormulario = (typeof COLUNAS_FORMULARIO)[number];
 
 /** Texto digitado em cada coluna (a máscara é só da tela; o valor vai sem pontuação onde o contrato pede). */
@@ -22,12 +23,15 @@ export const CAMPO_VENDEDOR = 'vendedor_external_id';
 
 /** Rótulo de uma coluna ou do campo citado no erro (os do contrato e os do endereço); campo que o formulário não tem aparece com o nome que veio. */
 export function rotuloDoCampo(campo: string): string {
-  if (campo.trim() === CAMPO_VENDEDOR) return 'Vendedor';
-  return ROTULOS_CAMPOS_PRE_CADASTRO[campo as CampoPreCadastro] ?? ROTULOS_ENDERECO[campo as keyof typeof ROTULOS_ENDERECO] ?? campo;
+  const c = campo.trim();
+  if (c === CAMPO_VENDEDOR) return 'Vendedor';
+  if (c === 'porte') return 'Tipo de empresa (Porte)';
+  return ROTULOS_CAMPOS_PRE_CADASTRO[c as CampoPreCadastro] ?? ROTULOS_ENDERECO[c as keyof typeof ROTULOS_ENDERECO] ?? campo;
 }
 
 const ouNulo = (v: string | undefined): string | null => (v && v.trim() !== '' ? v.trim() : null);
 const somenteDigitosOuNulo = (v: string | undefined): string | null => (ouNulo(v) === null ? null : somenteDigitos(v));
+const porteOuNulo = (v: string | undefined): PorteEmpresa | null => normalizarPorteEmpresa(v) || null;
 
 /** Dados do cliente para o contrato (`PreCadastroClienteSchema` / `CorrecaoPreCadastroSchema`), sem id, origem nem revisão: CPF/CNPJ, telefone e CEP só com dígitos; vazio = nulo. */
 export function dadosDoFormulario(v: ValoresPreCadastro) {
@@ -36,6 +40,7 @@ export function dadosDoFormulario(v: ValoresPreCadastro) {
     nome_fantasia: ouNulo(v.nome_fantasia),
     documento: somenteDigitosOuNulo(v.documento),
     inscricao_estadual: ouNulo(v.inscricao_estadual),
+    porte: porteOuNulo(v.porte),
     telefone: somenteDigitosOuNulo(v.telefone),
     email: ouNulo(v.email),
     logradouro: ouNulo(v.logradouro),

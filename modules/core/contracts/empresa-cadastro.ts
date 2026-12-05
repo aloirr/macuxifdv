@@ -3,7 +3,11 @@
  * CNPJ imutável; logo e nome fantasia continuam só no portal do time Macuxi. Textos aparados; vazio vira nulo (as validações finais
  * são as da função do banco `plataforma.gravar_dados_da_empresa_atual`, 0117).
  */
-import { GravarDadosCadastraisEmpresaSchema, type GravarDadosCadastraisEmpresa } from '@macuxi/platform-sdk';
+import {
+  GravarDadosCadastraisEmpresaSchema,
+  PorteEmpresaOpcional,
+  PorteEmpresaSchema,
+} from '@macuxi/platform-sdk';
 import { z } from 'zod';
 
 export const EmpresaCadastroSchema = z
@@ -22,14 +26,17 @@ export const EmpresaCadastroSchema = z
     telefone: z.string().nullable(),
     email: z.string().nullable(),
     inscricao_estadual: z.string().nullable(),
+    porte: PorteEmpresaSchema.nullable().optional(),
     atualizado_em: z.string().nullable(),
   })
   .strict();
 export type EmpresaCadastro = z.infer<typeof EmpresaCadastroSchema>;
 
-/** Exatamente os 11 campos editáveis (mesmo contrato e limites de `GravarDadosCadastraisEmpresaSchema` do SDK). */
-export const EmpresaCadastroGravarSchema = GravarDadosCadastraisEmpresaSchema;
-export type EmpresaCadastroGravar = GravarDadosCadastraisEmpresa;
+/** Os 11 campos editáveis do SDK + porte opcional (T-0237). */
+export const EmpresaCadastroGravarSchema = GravarDadosCadastraisEmpresaSchema.extend({
+  porte: PorteEmpresaOpcional.optional(),
+}).strict();
+export type EmpresaCadastroGravar = z.output<typeof EmpresaCadastroGravarSchema>;
 
 export const EmpresaCadastroGravarRespostaSchema = EmpresaCadastroSchema.extend({ campos_alterados: z.array(z.string()) }).strict();
 export type EmpresaCadastroGravarResposta = z.infer<typeof EmpresaCadastroGravarRespostaSchema>;

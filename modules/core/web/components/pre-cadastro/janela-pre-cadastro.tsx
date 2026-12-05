@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ehInscricaoEstadualIsenta, OPCOES_PORTE_EMPRESA } from '@macuxi/platform-sdk';
 import { errorMessage } from '@macuxi/platform-sdk/web';
 import { somenteDigitos } from '@macuxi/comum';
 import { UFS_BRASIL } from '@macuxi/comum/endereco';
@@ -19,6 +20,7 @@ import {
   type ColunaFormulario,
   type ValoresPreCadastro,
 } from '../../../app/lib/pre-cadastro-formulario';
+import { alternarIsentoInscricaoEstadual } from '../../lib/empresa-bko';
 import { corpoDaCorrecao, erroDoReenvio, GRADE_DA_CORRECAO, ORDEM_DA_GRADE, textoDeQuemCorrigiuAntes } from '../../lib/pre-cadastro';
 import {
   ABAS_DA_JANELA,
@@ -46,10 +48,9 @@ export interface PropsJanelaPreCadastro {
 }
 
 /**
- * Janela do pré-cadastro do BKO (T-0213; RN-CORE-78 e RN-CORE-79; ADR 0069): "+ Novo" (`POST`, origem `bko`, id gerado na tela) e "Editar"
- * do recusado (`PUT`, revisão nova do mesmo cliente), na `JanelaCadastro` grande com as abas Dados e Endereço. Criar exige
- * `cliente.pre_cadastrar`; corrigir, `cliente.pre_cadastro_corrigir`; a API revalida. Link direto com id inexistente ou que não é mais
- * recusado: sem janela, só o aviso.
+ * Janela do pré-cadastro do BKO (T-0213; T-0237; RN-CORE-78 e RN-CORE-79; ADR 0069): "+ Novo" (`POST`, origem `bko`, id gerado na tela) e "Editar"
+ * do recusado (`PUT`, revisão nova do mesmo cliente), na `JanelaCadastro` grande com as abas Dados e Endereço em grade de 12 colunas.
+ * Inscrição estadual encurtada com checkbox `Isento` na mesma linha e `Tipo de empresa (Porte)` (`MEI / ME / EPP / Demais`).
  */
 export function JanelaPreCadastro({ modo, api, fuso, aoFechar }: PropsJanelaPreCadastro) {
   const apiCampos = useMemo(() => criarApiCamposObrigatorios(), []);
@@ -103,6 +104,7 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
   const [alterado, setAlterado] = useState(false);
   const [aba, setAba] = useState<AbaPreCadastro>(() => abaDoPrimeiroErro(errosDaRecusaPorColuna(atual?.erros)) ?? 'dados');
   const raiz = useRef<HTMLDivElement>(null);
+  const ieAnteriorRef = useRef(ehInscricaoEstadualIsenta(atual?.inscricao_estadual) ? '' : (atual?.inscricao_estadual ?? ''));
   const erroVendedor = erroDoVendedor(atual?.erros);
 
   const irAoCampo = (c: ColunaFormulario) => {
@@ -116,6 +118,7 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
   const validacao = validarPreCadastro(valores, lista).erros as Partial<Record<ColunaFormulario, string>>;
   // só o rótulo: até 11 dígitos é pessoa física ("Nome"); a exigência da IE é a do domain (`colunaExigida`)
   const pessoaFisica = somenteDigitos(valores.documento).length <= 11;
+  const isentoIe = ehInscricaoEstadualIsenta(valores.inscricao_estadual);
   const erroDe = (c: ColunaFormulario): string | undefined => {
     const v = validacao[c];
     const visivel = v && (v === FALTA_OBRIGATORIO_PRE_CADASTRO ? tentou : tentou || saiu.has(c));
@@ -155,6 +158,12 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
     setValores((v) => ({ ...v, [c]: texto }));
   };
 
+  const alternarIsentoIe = (marcar: boolean) => {
+    const r = alternarIsentoInscricaoEstadual(valores.inscricao_estadual ?? '', ieAnteriorRef.current, marcar);
+    ieAnteriorRef.current = r.ultimoNumerico;
+    mudar('inscricao_estadual', r.inscricao_estadual);
+  };
+
   const aoSalvar = () => {
     setTentou(true);
     const primeira = primeiraColunaMarcada(validacao, ORDEM_DA_GRADE);
@@ -187,39 +196,89 @@ function Formulario({ api, fuso, atual, exigidos, aoFechar }: PropsFormulario) {
           </Notice>
         )}
         {ABAS_DA_JANELA.map((a) => (
-          <PainelAba key={a.id} idBase={ID_BASE} id={a.id} ativo={aba === a.id} className="grid grid-cols-6 gap-x-4 gap-y-3 max-sm:grid-cols-1">
+          <PainelAba key={a.id} idBase={ID_BASE} id={a.id} ativo={aba === a.id} className="grid grid-cols-12 gap-x-4 gap-y-3 max-sm:grid-cols-1">
             {GRADE_DA_CORRECAO.filter((g) => a.colunas.includes(g.coluna)).map(({ coluna, largura, mascara }) => (
               <div key={coluna} className={`${largura} max-sm:col-span-1`}>
-                <CampoFormulario rotulo={coluna === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(coluna)} opcional={!colunaExigida(valores, lista, coluna)} erro={erroDe(coluna)}>
-                  {coluna === 'uf' ? (
-                    <select
-                      className={CLASSE_CAMPO}
-                      value={valores.uf ?? ''}
-                      aria-invalid={Boolean(erroDe(coluna))}
-                      onChange={(e) => mudar(coluna, e.target.value)}
-                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
-                      data-testid={`${P}.form.campo.${coluna}`}
+                {coluna === 'inscricao_estadual' ? (
+                  <div className="flex min-w-0 items-start gap-3">
+                    <CampoFormulario
+                      rotulo={rotuloDoCampo(coluna)}
+                      opcional={!colunaExigida(valores, lista, coluna)}
+                      erro={erroDe(coluna)}
+                      className="min-w-0 flex-1"
                     >
-                      <option value="">Escolher</option>
-                      {UFS_BRASIL.map((uf) => (
-                        <option key={uf} value={uf}>
-                          {uf}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      className={CLASSE_CAMPO}
-                      {...(mascara ? propsDoInputComMascara(mascara) : { maxLength: 200, inputMode: coluna === 'email' ? ('email' as const) : undefined })}
-                      value={mascara ? aplicarMascara(mascara, valores[coluna]) : (valores[coluna] ?? '')}
-                      aria-invalid={Boolean(erroDe(coluna))}
-                      // com máscara, o valor guardado é só de dígitos (o envio vai sem pontuação)
-                      onChange={(e) => mudar(coluna, mascara ? somenteDigitos(aplicarMascara(mascara, e.target.value)) : e.target.value)}
-                      onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
-                      data-testid={`${P}.form.campo.${coluna}`}
-                    />
-                  )}
-                </CampoFormulario>
+                      <input
+                        className={CLASSE_CAMPO}
+                        maxLength={20}
+                        disabled={isentoIe}
+                        value={valores.inscricao_estadual ?? ''}
+                        aria-invalid={Boolean(erroDe(coluna))}
+                        onChange={(e) => {
+                          ieAnteriorRef.current = e.target.value;
+                          mudar(coluna, e.target.value);
+                        }}
+                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                        data-testid={`${P}.form.campo.${coluna}`}
+                      />
+                    </CampoFormulario>
+                    <label className="mt-[23px] inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink select-none whitespace-nowrap">
+                      <input
+                        type="checkbox"
+                        data-testid={`${P}.form.campo.inscricao_estadual_isento`}
+                        checked={isentoIe}
+                        onChange={(e) => alternarIsentoIe(e.target.checked)}
+                        className="h-4 w-4 cursor-pointer rounded border-field accent-accent"
+                      />
+                      Isento
+                    </label>
+                  </div>
+                ) : (
+                  <CampoFormulario rotulo={coluna === 'razao_social' && pessoaFisica ? 'Nome' : rotuloDoCampo(coluna)} opcional={!colunaExigida(valores, lista, coluna)} erro={erroDe(coluna)}>
+                    {coluna === 'uf' ? (
+                      <select
+                        className={CLASSE_CAMPO}
+                        value={valores.uf ?? ''}
+                        aria-invalid={Boolean(erroDe(coluna))}
+                        onChange={(e) => mudar(coluna, e.target.value)}
+                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                        data-testid={`${P}.form.campo.${coluna}`}
+                      >
+                        <option value="">Escolher</option>
+                        {UFS_BRASIL.map((uf) => (
+                          <option key={uf} value={uf}>
+                            {uf}
+                          </option>
+                        ))}
+                      </select>
+                    ) : coluna === 'porte' ? (
+                      <select
+                        className={CLASSE_CAMPO}
+                        value={valores.porte ?? ''}
+                        aria-invalid={Boolean(erroDe(coluna))}
+                        onChange={(e) => mudar(coluna, e.target.value)}
+                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                        data-testid={`${P}.form.campo.${coluna}`}
+                      >
+                        {OPCOES_PORTE_EMPRESA.map((op) => (
+                          <option key={op.valor} value={op.valor}>
+                            {op.rotulo}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        className={CLASSE_CAMPO}
+                        {...(mascara ? propsDoInputComMascara(mascara) : { maxLength: 200, inputMode: coluna === 'email' ? ('email' as const) : undefined })}
+                        value={mascara ? aplicarMascara(mascara, valores[coluna]) : (valores[coluna] ?? '')}
+                        aria-invalid={Boolean(erroDe(coluna))}
+                        // com máscara, o valor guardado é só de dígitos (o envio vai sem pontuação)
+                        onChange={(e) => mudar(coluna, mascara ? somenteDigitos(aplicarMascara(mascara, e.target.value)) : e.target.value)}
+                        onBlur={() => setSaiu((s) => new Set(s).add(coluna))}
+                        data-testid={`${P}.form.campo.${coluna}`}
+                      />
+                    )}
+                  </CampoFormulario>
+                )}
               </div>
             ))}
           </PainelAba>
