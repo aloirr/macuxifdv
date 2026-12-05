@@ -8,7 +8,7 @@ import { Suspense, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, EstadoVazio, FilterBar, formatDateTime, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, type BadgeTone, type Selo } from '@macuxi/ui/web';
+import { Button, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, rotuloComContagem, SelectField, SeloSituacao, TabelaDados, type BadgeTone, type Selo } from '@macuxi/ui/web';
 import { STATUS_ALERTA, type Severidade } from '../../contracts';
 import { TIPO_ALERTA_ROTULO } from '../../app/lib/apresentacao';
 import { lerFiltrosAlertas, paraQuery } from '../lib/filtros';
@@ -36,55 +36,59 @@ function Conteudo() {
   const nomes = new Map((useVisaoEquipe({ data: null }).data?.membros ?? []).map((m) => [m.membro.id, m.membro.nome]));
   const responsavel = (id: string | null) => (id ? (nomes.get(id) ?? 'Equipe') : '—');
   return (
-    <div className="flex flex-col gap-4" data-testid="gestor.alertas">
-      <PageHeader
-        title={rotuloComContagem('Alertas da equipe', q.data?.itens.length ?? 0)}
-        actions={<MenuAcoes variante="acoes" acoes={[{ id: 'atualizar', rotulo: 'Atualizar', desligada: q.isFetching, aoEscolher: () => void q.refetch() }]} />}
-      />
-      <FilterBar>
-        <SelectField label="Situação" value={f.status ?? ''} onChange={(e) => router.replace(`${pathname}?${new URLSearchParams(paraQuery({ status: e.target.value || null }))}`)}>
-          <option value="">Ativos</option>
-          {STATUS_ALERTA.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_ROTULO[s]}
-            </option>
-          ))}
-        </SelectField>
-      </FilterBar>
-      {erro ? (
-        <Notice tone="danger" onClose={() => setErro(null)}>
-          {erro}
-        </Notice>
-      ) : null}
-      {q.isLoading ? <LoadingBlock label="Carregando os alertas…" /> : null}
-      {q.isError ? <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : null}
-      {q.data ? (
-        q.data.itens.length === 0 ? (
-          <EstadoVazio titulo={f.status ? 'Nenhum alerta com esses filtros.' : 'Nenhum alerta.'} testId="gestor.alertas.vazio" />
-        ) : (
-          <Panel>
-            <TabelaDados
-              rotulo="Alertas da equipe"
-              testId="gestor.alertas.tabela"
-              linhas={q.data.itens}
-              chave={(a) => a.id}
-              colunas={[
-                { id: 'tipo', titulo: 'Tipo', largura: '200px', celula: (a) => TIPO_ALERTA_ROTULO[a.tipo], texto: (a) => TIPO_ALERTA_ROTULO[a.tipo] },
-                { id: 'mensagem', titulo: 'Mensagem', celula: (a) => a.mensagem, texto: (a) => a.mensagem },
-                { id: 'responsavel', titulo: 'Responsável', prioridade: 2, largura: '160px', celula: (a) => responsavel(a.responsavel_id), texto: (a) => responsavel(a.responsavel_id) },
-                { id: 'desde', titulo: 'Desde', prioridade: 3, largura: '150px', celula: (a) => formatDateTime(a.aberto_em, tz), texto: (a) => formatDateTime(a.aberto_em, tz) },
-                { id: 'situacao', titulo: 'Situação', largura: '130px', celula: (a) => <SeloSituacao selos={[selo(a.status, a.severidade)]} /> },
-              ]}
-              acoes={(a) =>
-                podeDispensar && a.status === 'aberto'
-                  ? [{ id: 'dispensar', rotulo: 'Dispensar', desligada: dispensar.isPending, aoEscolher: () => dispensar.mutate(a.id, { onError: (e) => setErro(errorMessage(e)) }) }]
-                  : []
-              }
-            />
-          </Panel>
-        )
-      ) : null}
-    </div>
+    <>
+      <div className="flex flex-col gap-4" data-testid="gestor.alertas">
+        <PageHeader title={rotuloComContagem('Alertas da equipe', q.data?.itens.length ?? 0)} />
+        <FilterBar>
+          <SelectField label="Situação" value={f.status ?? ''} onChange={(e) => router.replace(`${pathname}?${new URLSearchParams(paraQuery({ status: e.target.value || null }))}`)}>
+            <option value="">Ativos</option>
+            {STATUS_ALERTA.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_ROTULO[s]}
+              </option>
+            ))}
+          </SelectField>
+        </FilterBar>
+        {erro ? (
+          <Notice tone="danger" onClose={() => setErro(null)}>
+            {erro}
+          </Notice>
+        ) : null}
+        {q.isLoading ? <LoadingBlock label="Carregando os alertas…" /> : null}
+        {q.isError ? <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : null}
+        {q.data ? (
+          q.data.itens.length === 0 ? (
+            <EstadoVazio titulo={f.status ? 'Nenhum alerta com esses filtros.' : 'Nenhum alerta.'} testId="gestor.alertas.vazio" />
+          ) : (
+            <Panel>
+              <TabelaDados
+                rotulo="Alertas da equipe"
+                testId="gestor.alertas.tabela"
+                linhas={q.data.itens}
+                chave={(a) => a.id}
+                colunas={[
+                  { id: 'tipo', titulo: 'Tipo', largura: '200px', celula: (a) => TIPO_ALERTA_ROTULO[a.tipo], texto: (a) => TIPO_ALERTA_ROTULO[a.tipo] },
+                  { id: 'mensagem', titulo: 'Mensagem', celula: (a) => a.mensagem, texto: (a) => a.mensagem },
+                  { id: 'responsavel', titulo: 'Responsável', prioridade: 2, largura: '160px', celula: (a) => responsavel(a.responsavel_id), texto: (a) => responsavel(a.responsavel_id) },
+                  { id: 'desde', titulo: 'Desde', prioridade: 3, largura: '150px', celula: (a) => formatDateTime(a.aberto_em, tz), texto: (a) => formatDateTime(a.aberto_em, tz) },
+                  { id: 'situacao', titulo: 'Situação', largura: '130px', celula: (a) => <SeloSituacao selos={[selo(a.status, a.severidade)]} /> },
+                ]}
+                acoes={(a) =>
+                  podeDispensar && a.status === 'aberto'
+                    ? [{ id: 'dispensar', rotulo: 'Dispensar', desligada: dispensar.isPending, aoEscolher: () => dispensar.mutate(a.id, { onError: (e) => setErro(errorMessage(e)) }) }]
+                    : []
+                }
+              />
+            </Panel>
+          )
+        ) : null}
+      </div>
+      <RodapeFixo testId="gestor.alertas.rodape" rotulo="Ações de alertas">
+        <Button onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="gestor.alertas.atualizar">
+          Atualizar
+        </Button>
+      </RodapeFixo>
+    </>
   );
 }
 
