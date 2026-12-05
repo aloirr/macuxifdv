@@ -8,7 +8,7 @@
 import { useRouter } from 'next/navigation';
 import { formatBRL, formatPct } from '@macuxi/comum';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, EstadoVazio, LoadingBlock, MenuAcoes, PageHeader, Panel, rotuloComContagem, SeloSituacao, TabelaDados } from '@macuxi/ui/web';
+import { Button, ErrorBlock, EstadoVazio, LoadingBlock, PageHeader, Panel, RodapeFixo, rotuloComContagem, SeloSituacao, TabelaDados } from '@macuxi/ui/web';
 import type { ItemFilaAprovacao } from '../../contracts';
 import { linhaDeMotivos, selosDoPrazo } from '../../app/lib/apresentacao';
 import { larguraDaColuna } from '../lib/colunas-aprovacoes';
@@ -24,18 +24,15 @@ export function AprovacoesPage() {
   const motivoDe = (i: ItemFilaAprovacao) =>
     linhaDeMotivos(i.motivos, i.desconto_efetivo_pct, formatPct, i.credito ? formatBRL(i.credito.disponivel_cents) : undefined, i.inadimplencia?.maior_atraso_dias ?? null);
   return (
-    <div className="flex flex-col gap-4" data-testid="gestor.aprovacoes">
-      <PageHeader
-        title={rotuloComContagem('Aprovações da equipe', fila?.resumo.total ?? 0)}
-        actions={<MenuAcoes variante="acoes" acoes={[{ id: 'atualizar', rotulo: 'Atualizar', desligada: q.isFetching, aoEscolher: () => void q.refetch() }]} />}
-      />
-      {q.isLoading ? <LoadingBlock label="Carregando a fila…" /> : null}
-      {q.isError ? <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : null}
-      {fila ? (
-        fila.itens.length === 0 ? (
-          <EstadoVazio titulo="Nada aguardando aprovação." testId="gestor.aprovacoes.vazio" />
-        ) : (
-          <>
+    <>
+      <div className="flex flex-col gap-4" data-testid="gestor.aprovacoes">
+        <PageHeader title={rotuloComContagem('Aprovações da equipe', fila?.resumo.total ?? 0)} />
+        {q.isLoading ? <LoadingBlock label="Carregando a fila…" /> : null}
+        {q.isError ? <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : null}
+        {fila ? (
+          fila.itens.length === 0 ? (
+            <EstadoVazio titulo="Nada aguardando aprovação." testId="gestor.aprovacoes.vazio" />
+          ) : (
             <Panel>
               <TabelaDados
                 rotulo="Fila de aprovações"
@@ -66,9 +63,14 @@ export function AprovacoesPage() {
                 }
               />
             </Panel>
-          </>
-        )
-      ) : null}
-    </div>
+          )
+        ) : null}
+      </div>
+      <RodapeFixo testId="gestor.aprovacoes.rodape" rotulo="Ações de aprovações">
+        <Button onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="gestor.aprovacoes.atualizar">
+          Atualizar
+        </Button>
+      </RodapeFixo>
+    </>
   );
 }
