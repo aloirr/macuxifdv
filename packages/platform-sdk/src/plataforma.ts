@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { AcoesDaEmpresaSchema } from './empresa-acoes';
 import { MODULOS } from './nomes';
 import { MatrizPerfisPlataformaSchema, PERFIS_PLATAFORMA } from './perfis-plataforma';
+import { PorteEmpresaOpcional, PorteEmpresaSchema } from './porte';
 import type { ExpiracoesSessao } from './sessao-inatividade';
 
 /** Cabeçalho com o tenant em que o super-admin age (UUID). Sem ele, a rota de módulo com `superAdmin` responde 400. */
@@ -519,16 +520,16 @@ export const DadosCadastraisEmpresaSchema = z.object({
   email: z.string().nullable(),
   inscricao_estadual: z.string().nullable(),
   /** Porte da empresa (MEI, ME, EPP, DEMAIS); opcional para retrocompatibilidade com servidores sem a 0125. */
-  porte: z.enum(['MEI', 'ME', 'EPP', 'DEMAIS']).nullable().optional(),
+  porte: PorteEmpresaSchema.nullable().optional(),
   /** Última gravação da linha da empresa (UTC). */
   atualizado_em: Instante,
 });
 export type DadosCadastraisEmpresa = z.output<typeof DadosCadastraisEmpresaSchema>;
 
 /**
- * Corpo do PUT: exatamente as 11 chaves que a `sa_gravar_dados_da_empresa` recebe, nenhuma a mais (CNPJ e nome fantasia não
- * entram). Normaliza (apara, vazio = `null`, só dígitos em CEP, telefone e inscrição, UF em maiúsculas) e confere o formato.
- * A razão social é obrigatória.
+ * Corpo do PUT: as 11 chaves obrigatórias + `porte` opcional (T-0237), que a `sa_gravar_dados_da_empresa` recebe,
+ * nenhuma a mais (CNPJ e nome fantasia não entram). Normaliza (apara, vazio = `null`, só dígitos em CEP, telefone e
+ * inscrição, UF e porte em maiúsculas) e confere o formato. A razão social é obrigatória.
  */
 export const GravarDadosCadastraisEmpresaSchema = z
   .object({
@@ -543,6 +544,7 @@ export const GravarDadosCadastraisEmpresaSchema = z
     telefone: DigitosOpcionais((d) => d.length === 10 || d.length === 11, 'Telefone inválido: use o DDD e o número.'),
     email: EmailOpcional,
     inscricao_estadual: InscricaoEstadualOpcional,
+    porte: PorteEmpresaOpcional.optional(),
   })
   .strict();
 export type GravarDadosCadastraisEmpresa = z.output<typeof GravarDadosCadastraisEmpresaSchema>;

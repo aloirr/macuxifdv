@@ -56,9 +56,11 @@ describe('GravarDadosCadastraisEmpresaSchema', () => {
       inscricao_estadual: '041234567',
     });
     expect(GravarDadosCadastraisEmpresaSchema.parse({ ...vazio, inscricao_estadual: 'isento' }).inscricao_estadual).toBe('ISENTO');
+    expect(GravarDadosCadastraisEmpresaSchema.parse({ ...vazio, porte: 'mei' }).porte).toBe('MEI');
+    expect(GravarDadosCadastraisEmpresaSchema.parse({ ...vazio, porte: '  ' }).porte).toBeNull();
   });
 
-  it('exige as 11 chaves e nenhuma a mais: CNPJ e nome fantasia não entram', () => {
+  it('exige as 11 chaves obrigatórias (+ porte opcional) e nenhuma a mais: CNPJ e nome fantasia não entram', () => {
     expect(GravarDadosCadastraisEmpresaSchema.safeParse(vazio).success).toBe(true);
     const { uf: _uf, ...semUf } = vazio;
     expect(GravarDadosCadastraisEmpresaSchema.safeParse(semUf).success).toBe(false);
@@ -75,6 +77,7 @@ describe('GravarDadosCadastraisEmpresaSchema', () => {
     ['e-mail sem domínio', { email: 'contato@' }],
     ['IE com letra', { inscricao_estadual: '12AB' }],
     ['número longo demais', { numero: '1'.repeat(21) }],
+    ['porte fora da lista', { porte: 'LTDA' }],
   ])('recusa %s', (_caso, campo) => {
     expect(GravarDadosCadastraisEmpresaSchema.safeParse({ ...vazio, ...campo }).success).toBe(false);
   });
