@@ -39,7 +39,7 @@ function renderizar(no: ReactNode, dados: DadosCadastraisEmpresa | null = DADOS)
 }
 
 describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', () => {
-  it('renderiza formulário editável direto na página (sem botão Editar nem gaveta), com Identificação, Endereço + Buscar CEP, Contato + Logo, Administradores e RodapeFixo', () => {
+  it('renderiza formulário editável direto na página (sem botão Editar nem gaveta), com Identificação, Endereço + IBGE, Atividades (CNAE), Contato + Logo, Dados da Receita, Administradores e RodapeFixo na ordem ERP', () => {
     const html = renderizar(
       <CartaoDadosCadastrais
         tenant={TENANT}
@@ -50,20 +50,24 @@ describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', 
     );
     expect(html).toContain('Identificação');
     expect(html).toContain('Endereço');
+    expect(html).toContain('Atividades (CNAE)');
     expect(html).toContain('Contato');
+    expect(html).toContain('Dados da Receita');
     expect(html).toContain('data-testid="empresa-cadastro.formulario"');
     expect(html).not.toContain('empresa-cadastro.editar');
     expect(html).toContain('data-testid="empresa-cadastro.buscar-cep"');
     expect(html).toContain('>Buscar CEP<');
     expect(html).toContain('data-testid="slot-logo"');
     expect(html).toContain('data-testid="slot-admins"');
+    expect(html).toContain('data-testid="empresa-cadastro.receita-leitura"');
     expect(html).toContain('data-testid="empresa-cadastro.rodape"');
     expect(html).toMatch(/data-testid="empresa-cadastro\.salvar"[^>]*disabled/);
     expect(html).toContain('data-testid="empresa-cadastro.receita"');
+    expect(html).toMatch(/data-testid="empresa-cadastro\.descartar"[^>]*disabled/);
+    expect(html.indexOf('data-testid="empresa-cadastro.salvar"')).toBeLessThan(html.indexOf('data-testid="empresa-cadastro.receita"'));
+    expect(html.indexOf('data-testid="empresa-cadastro.receita"')).toBeLessThan(html.indexOf('data-testid="empresa-cadastro.descartar"'));
     expect(html).toContain('Atualizar pela Receita');
     expect(html).toContain('data-testid="empresa-cadastro.alterados"');
-    // sem alteração inicial, Descartar não aparece
-    expect(html).not.toContain('empresa-cadastro.descartar');
   });
 
   it('carregando: exibe indicador de carregamento sem o formulário nem o rodapé', () => {
@@ -72,16 +76,30 @@ describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', 
     expect(html).not.toContain('empresa-cadastro.salvar');
   });
 
-  it('admin do cliente: CNPJ e nome fantasia desabilitados; as 12 chaves editáveis (com IE Isento e Porte); Buscar CEP; Receita; zero (opcional) e sem font-mono no CNPJ', () => {
+  it('admin do cliente: CNPJ em texto puro de leitura (<p>), caixa Isento, Porte + Regime tributário, IBGE, CNAE e Dados da Receita', () => {
     const html = renderizar(<FormularioDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia={false} />);
-    expect(html).toMatch(/data-testid="empresa-cadastro\.campo-cnpj"[^>]*disabled/);
+    expect(html).toMatch(/<p[^>]*data-testid="empresa-cadastro\.campo-cnpj"[^>]*>11\.222\.333\/0001-81<\/p>/);
+    expect(html).not.toMatch(/<input[^>]*data-testid="empresa-cadastro\.campo-cnpj"/);
     expect(html).toContain('tabular-nums');
     expect(html).not.toContain('font-mono');
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-nome_fantasia"[^>]*disabled/);
-    for (const c of CAMPOS_CADASTRO) expect(html).toContain(`data-testid="empresa-cadastro.campo-${c}"`);
+    const editaveisVisiveis = CAMPOS_CADASTRO.filter(
+      (c) =>
+        ![
+          'cnae_principal_descricao',
+          'situacao_cadastral',
+          'situacao_cadastral_data',
+          'data_abertura',
+          'natureza_juridica',
+          'receita_consultada_em',
+        ].includes(c),
+    );
+    for (const c of editaveisVisiveis) expect(html).toContain(`data-testid="empresa-cadastro.campo-${c}"`);
     expect(html).toContain('data-testid="empresa-cadastro.campo-inscricao_estadual_isento"');
+    expect(html).toContain('border-field bg-ground');
     expect(html).toContain('Isento');
     expect(html).toContain('>Porte<');
+    expect(html).toContain('>Regime tributário<');
     expect(html).not.toContain('Veio da Receita');
     expect(html).not.toContain('(opcional)');
     expect(html).toContain('MEI — Microempreendedor Individual');
@@ -91,28 +109,32 @@ describe('CartaoDadosCadastrais (T-0236 — formulário direto em 12 colunas)', 
     expect(html).toMatch(/data-testid="empresa-cadastro\.salvar"[^>]*disabled/);
   });
 
-  it('Simulação Enxuta v4: quando IE é ISENTO e porte está salvo, checkbox inicia marcado, input IE desabilitado exibindo — (sem repetir ISENTO) e porte selecionado', () => {
+  it('Paridade ERP: IE ISENTO exibe placeholder — na entrada desabilitada e Porte MEI trava Regime tributário em SIMEI', () => {
     const html = renderizar(
       <FormularioDoCadastro
         tenant={TENANT}
-        dados={{ ...DADOS, inscricao_estadual: 'ISENTO', porte: 'MEI' }}
+        dados={{ ...DADOS, inscricao_estadual: 'ISENTO', porte: 'MEI', data_abertura: '2019-06-10', situacao_cadastral: 'Ativa' }}
         podeEditarNomeFantasia
       />,
     );
     const inputIe = html.match(/<input[^>]*data-testid="empresa-cadastro\.campo-inscricao_estadual"[^>]*>/)?.[0] ?? '';
     expect(inputIe).toContain('disabled');
-    expect(inputIe).toContain('value="—"');
+    expect(inputIe).toContain('placeholder="—"');
     expect(html).not.toContain('value="ISENTO"');
     expect(html).toMatch(/data-testid="empresa-cadastro\.campo-inscricao_estadual_isento"[^>]*checked/);
     expect(html).toMatch(/<option[^>]*value="MEI"[^>]*selected/);
+    expect(html).toMatch(/<select[^>]*data-testid="empresa-cadastro\.campo-regime_tributario"[^>]*disabled/);
+    expect(html).toMatch(/<option[^>]*value="mei"[^>]*selected/);
+    expect(html).toContain('10/06/2019');
+    expect(html).toContain('Ativa');
   });
 
-  it('time da Macuxi: nome fantasia editável, com o valor salvo; CNPJ segue só leitura; sem (opcional) repetido', () => {
+  it('time da Macuxi: nome fantasia editável, com o valor salvo; CNPJ segue texto puro de leitura; sem (opcional) repetido', () => {
     const html = renderizar(<FormularioDoCadastro tenant={TENANT} dados={DADOS} podeEditarNomeFantasia />);
     const campo = html.match(/<input[^>]*data-testid="empresa-cadastro\.campo-nome_fantasia"[^>]*>/)?.[0] ?? '';
     expect(campo).toContain('value="Uma"');
     expect(campo).not.toMatch(/\sdisabled(=""|\s|>|\/)/);
-    expect(html).toMatch(/data-testid="empresa-cadastro\.campo-cnpj"[^>]*disabled/);
+    expect(html).toMatch(/<p[^>]*data-testid="empresa-cadastro\.campo-cnpj"[^>]*>11\.222\.333\/0001-81<\/p>/);
     expect(html).not.toContain('(opcional)');
   });
 

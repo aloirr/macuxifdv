@@ -20,6 +20,7 @@ import {
   Dialog,
   ErrorBlock,
   LoadingBlock,
+  MenuAcoes,
   Notice,
   Panel,
   TabelaDados,
@@ -94,7 +95,7 @@ export function CartaoAdmins({ tenant, fuso }: { tenant: string; fuso: string })
       titulo: 'Administrador',
       texto: (a) => a.nome,
       celula: (a) => (
-        <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+        <span className="flex flex-wrap items-center gap-2 font-semibold whitespace-nowrap text-ink">
           <span>{a.nome}</span>
           {etiquetasDoAdmin(a, Date.now(), fuso).map((e) => (
             <span key={e.texto} title={e.dica}>
@@ -107,22 +108,28 @@ export function CartaoAdmins({ tenant, fuso }: { tenant: string; fuso: string })
     {
       id: 'email',
       titulo: 'E-mail',
+      naoQuebra: true,
       texto: (a) => a.email,
-      celula: (a) => <span className="break-all text-ink-2">{a.email}</span>,
+      celula: (a) => <span className="whitespace-nowrap text-ink-2">{a.email}</span>,
     },
     {
       id: 'acao',
-      titulo: 'Acesso',
+      titulo: 'Ações',
+      naoQuebra: true,
       celula: (a) =>
         podeRedefinir(a) ? (
-          <Button
-            size="sm"
-            data-testid="empresa-admins.redefinir"
-            aria-label={`${TEXTOS_ADMINS.botao} de ${a.nome}`}
-            onClick={() => abrir(a)}
-          >
-            {TEXTOS_ADMINS.botao}
-          </Button>
+          <MenuAcoes
+            variante="linha"
+            rotulo={`Ações de ${a.nome}`}
+            testId="empresa-admins.redefinir"
+            acoes={[
+              {
+                id: 'redefinir-senha',
+                rotulo: TEXTOS_ADMINS.botao,
+                aoEscolher: () => abrir(a),
+              },
+            ]}
+          />
         ) : (
           <span className="text-[13px] text-ink-2">—</span>
         ),

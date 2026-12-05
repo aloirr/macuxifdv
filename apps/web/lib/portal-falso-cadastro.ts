@@ -4,7 +4,7 @@
  * O `PUT` recebe as 11 chaves (`GravarDadosCadastraisEmpresaSchema`, `.strict()`); formato inválido = 422
  * `CADASTRO_EMPRESA_INVALIDO` com `detalhes.problemas` (caminho `corpo.<campo>` e a frase), como a API. Estado só na memória da aba.
  */
-import { CODIGOS_CADASTRO_EMPRESA, DadosCadastraisEmpresaSchema, GravarDadosCadastraisEmpresaSchema, type DadosCadastraisEmpresa } from '@macuxi/platform-sdk';
+import { CODIGOS_CADASTRO_EMPRESA, DadosCadastraisEmpresaSchema, GravarFichaCadastralEmpresaSchema, type DadosCadastraisEmpresa } from '@macuxi/platform-sdk';
 
 /** `/plataforma/empresas/:id/cadastro` (caminho relativo ao `/v1`). */
 export const CADASTRO_FALSO_M = /^\/plataforma\/empresas\/([^/]+)\/cadastro$/;
@@ -18,7 +18,29 @@ export interface EmpresaDoCadastro {
 }
 
 type Campos = Omit<DadosCadastraisEmpresa, 'tenant_id' | 'cnpj' | 'razao_social' | 'nome_fantasia' | 'atualizado_em'>;
-const SEM_CAMPOS: Campos = { logradouro: null, numero: null, complemento: null, bairro: null, municipio: null, uf: null, cep: null, telefone: null, email: null, inscricao_estadual: null, porte: null };
+const SEM_CAMPOS: Campos = {
+  logradouro: null,
+  numero: null,
+  complemento: null,
+  bairro: null,
+  municipio: null,
+  municipio_ibge: null,
+  uf: null,
+  cep: null,
+  telefone: null,
+  email: null,
+  inscricao_estadual: null,
+  porte: null,
+  regime_tributario: null,
+  cnae_principal: null,
+  cnae_principal_descricao: null,
+  cnae_secundarios: null,
+  situacao_cadastral: null,
+  situacao_cadastral_data: null,
+  data_abertura: null,
+  natureza_juridica: null,
+  receita_consultada_em: null,
+};
 
 /** A Distribuidora Uma começa com parte do cadastro (telefone e e-mail): o "Trazer dados da Receita" preenche só o resto. */
 const INICIAIS: Readonly<Record<string, Partial<Campos>>> = {
@@ -48,14 +70,28 @@ export function responderCadastroFalso(metodo: string, empresa: EmpresaDoCadastr
   if (!podeVer) return erro(403, 'PERFIL_SEM_ACESSO', 'Você não tem acesso a esta empresa.');
   if (metodo === 'GET') return json(200, dados(empresa));
   if (metodo !== 'PUT') return erro(405, 'METODO_NAO_PERMITIDO', 'Método não permitido.');
-  const p = GravarDadosCadastraisEmpresaSchema.safeParse(corpo);
+  const p = GravarFichaCadastralEmpresaSchema.safeParse(corpo);
   if (!p.success) {
     const problemas = p.error.issues.slice(0, 20).map((i) => ({ caminho: ['corpo', ...i.path].join('.'), mensagem: i.message }));
     return erro(422, CODIGOS_CADASTRO_EMPRESA.invalido, 'Confira os dados cadastrais.', { problemas });
   }
   const { razao_social, ...camposEntrada } = p.data;
   const antes = atual(empresa);
-  const campos: Campos = { ...camposEntrada, porte: 'porte' in camposEntrada ? (camposEntrada.porte ?? null) : (antes.campos.porte ?? null) };
+  const campos: Campos = {
+    ...antes.campos,
+    ...camposEntrada,
+    porte: 'porte' in camposEntrada ? (camposEntrada.porte ?? null) : (antes.campos.porte ?? null),
+    municipio_ibge: 'municipio_ibge' in camposEntrada ? (camposEntrada.municipio_ibge ?? null) : (antes.campos.municipio_ibge ?? null),
+    regime_tributario: 'regime_tributario' in camposEntrada ? (camposEntrada.regime_tributario ?? null) : (antes.campos.regime_tributario ?? null),
+    cnae_principal: 'cnae_principal' in camposEntrada ? (camposEntrada.cnae_principal ?? null) : (antes.campos.cnae_principal ?? null),
+    cnae_principal_descricao: 'cnae_principal_descricao' in camposEntrada ? (camposEntrada.cnae_principal_descricao ?? null) : (antes.campos.cnae_principal_descricao ?? null),
+    cnae_secundarios: 'cnae_secundarios' in camposEntrada ? (camposEntrada.cnae_secundarios ?? null) : (antes.campos.cnae_secundarios ?? null),
+    situacao_cadastral: 'situacao_cadastral' in camposEntrada ? (camposEntrada.situacao_cadastral ?? null) : (antes.campos.situacao_cadastral ?? null),
+    situacao_cadastral_data: 'situacao_cadastral_data' in camposEntrada ? (camposEntrada.situacao_cadastral_data ?? null) : (antes.campos.situacao_cadastral_data ?? null),
+    data_abertura: 'data_abertura' in camposEntrada ? (camposEntrada.data_abertura ?? null) : (antes.campos.data_abertura ?? null),
+    natureza_juridica: 'natureza_juridica' in camposEntrada ? (camposEntrada.natureza_juridica ?? null) : (antes.campos.natureza_juridica ?? null),
+    receita_consultada_em: 'receita_consultada_em' in camposEntrada ? (camposEntrada.receita_consultada_em ?? null) : (antes.campos.receita_consultada_em ?? null),
+  };
   // sem mudança, não grava (idempotente, como a `sa_gravar_dados_da_empresa`)
   if (razao_social === empresa.razao_social && JSON.stringify(campos) === JSON.stringify(antes.campos)) return json(200, dados(empresa));
   cadastros.set(empresa.id, { campos, atualizado_em: new Date().toISOString() });

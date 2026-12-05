@@ -180,6 +180,14 @@ function Shell({
           menuUsuario={menuUsuario}
           acaoMenu={<BotaoMenuMovel aberto={aberta} idGaveta={idGaveta} aoAbrir={() => setAberta(true)} />}
           marcaEstreita={<MarcaMenuMovel local="cabecalho" empresa="Plataforma" inicio={inicio} />}
+          selo={
+            <span
+              data-testid="portal.selo-plataforma"
+              className="inline-flex shrink-0 items-center rounded-[10px] border border-[var(--mx-cor-azul-claro)] bg-transparent px-[7px] py-[1px] text-[12px] leading-4 font-semibold text-white"
+            >
+              Plataforma
+            </span>
+          }
         />
 
         {!aberta && (

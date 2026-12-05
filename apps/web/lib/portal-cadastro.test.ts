@@ -68,7 +68,7 @@ const receita: ConsultaCnpjResposta = {
 describe('cartão (só leitura)', () => {
   it('as 14 linhas na ordem da tela; o que não está preenchido fica em branco; CNPJ, CEP e telefone com máscara', () => {
     const l = linhasDoCadastro(dados({ cep: '69050010', porte: 'EPP' }));
-    expect(l.map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Tipo de empresa (Porte)', 'Razão social', 'Nome fantasia', 'Logradouro', 'Número', 'Complemento', 'Bairro', 'Município', 'UF', 'CEP', 'Telefone', 'E-mail']);
+    expect(l.map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Porte', 'Razão social', 'Nome fantasia', 'Logradouro', 'Número', 'Complemento', 'Bairro', 'Município', 'UF', 'CEP', 'Telefone', 'E-mail']);
     const v = Object.fromEntries(l.map((x) => [x.campo, x.valor]));
     expect(v).toMatchObject({ cnpj: '11.222.333/0001-81', cep: '69050-010', telefone: '(92) 3633-0000', logradouro: '', email: '', inscricao_estadual: '', porte: 'EPP — Empresa de Pequeno Porte' });
   });
@@ -76,7 +76,7 @@ describe('cartão (só leitura)', () => {
     expect(linhasDoCadastro(dados({ cnpj: null }))[0]).toEqual({ campo: 'cnpj', rotulo: 'CNPJ', valor: '' });
   });
   it('no cartão, o endereço numa linha só, no lugar do logradouro; os 7 campos saem', () => {
-    expect(linhasDaLeitura(dados()).map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Tipo de empresa (Porte)', 'Razão social', 'Nome fantasia', 'Endereço', 'Telefone', 'E-mail']);
+    expect(linhasDaLeitura(dados()).map((x) => x.rotulo)).toEqual(['CNPJ', 'Inscrição estadual', 'Porte', 'Razão social', 'Nome fantasia', 'Endereço', 'Telefone', 'E-mail']);
   });
   it('linhaDoEndereco: "Rua, nº · complemento · bairro · município/UF · CEP"; o que falta sai; tudo vazio = em branco', () => {
     const cheio = { logradouro: 'Rua X', numero: '100', complemento: 'Sala 2', bairro: 'Chapada', municipio: 'Manaus', uf: 'AM' as const, cep: '69000000' };
@@ -87,9 +87,10 @@ describe('cartão (só leitura)', () => {
 });
 
 describe('preencherVazios (Receita Federal, ADR 0075 §5)', () => {
-  it('preenche só os vazios (ou só com espaços); o que já está digitado fica; a inscrição estadual não vem da Receita e o porte entra quando informado', () => {
+  it('preenche só os vazios (ou só com espaços); o que já está digitado fica; a inscrição estadual não vem da Receita e o porte MEI trava regime SIMEI', () => {
     const atual = { ...formularioDoCadastro(dados()), numero: '  ', bairro: 'Centro', email: 'eu@uma.com.br' };
-    const r = preencherVazios(atual, { ...receita, porte: 'MEI' });
+    const consultadoEm = '2026-12-05T14:00:00.000Z';
+    const r = preencherVazios(atual, { ...receita, porte: 'MEI' }, consultadoEm);
     expect(r.formulario).toEqual({
       razao_social: 'Distribuidora Uma Ltda',
       logradouro: 'Av. Djalma Batista',
@@ -97,19 +98,30 @@ describe('preencherVazios (Receita Federal, ADR 0075 §5)', () => {
       complemento: '',
       bairro: 'Centro',
       municipio: 'Manaus',
+      municipio_ibge: '',
       uf: 'AM',
       cep: '69050-010',
       telefone: '(92) 3633-0000',
       email: 'eu@uma.com.br',
       inscricao_estadual: '',
       porte: 'MEI',
+      regime_tributario: 'mei',
+      cnae_principal: '',
+      cnae_principal_descricao: '',
+      cnae_secundarios: '',
+      situacao_cadastral: 'Ativa',
+      situacao_cadastral_data: '',
+      data_abertura: '',
+      natureza_juridica: '',
+      receita_consultada_em: consultadoEm,
     });
-    expect(r.preenchidos).toEqual(['logradouro', 'numero', 'municipio', 'uf', 'cep', 'porte']);
+    expect(r.preenchidos).toEqual(['logradouro', 'numero', 'municipio', 'uf', 'cep', 'porte', 'regime_tributario', 'situacao_cadastral']);
     expect(atual.logradouro).toBe('');
   });
   it('nada vazio que a Receita tenha: nenhum campo muda', () => {
-    const cheio = preencherVazios(formularioDoCadastro(dados()), receita).formulario;
-    expect(preencherVazios(cheio, receita)).toEqual({ formulario: cheio, preenchidos: [], peloCep: false });
+    const consultadoEm = '2026-12-05T14:00:00.000Z';
+    const cheio = preencherVazios(formularioDoCadastro(dados()), receita, consultadoEm).formulario;
+    expect(preencherVazios(cheio, receita, consultadoEm)).toEqual({ formulario: cheio, preenchidos: [], peloCep: false });
     expect(TEXTOS_CADASTRO.preenchidos(1)).toBe('1 campo preenchido com os dados da Receita. Confira e salve.');
     expect(TEXTOS_CADASTRO.preenchidos(5)).toBe('5 campos preenchidos com os dados da Receita. Confira e salve.');
   });
@@ -132,7 +144,7 @@ describe('endereço completado pelo CEP (T-0213; ADR 0075 §5; pesquisa de CEP d
     const p = preencherVazios(formularioDoCadastro(dados()), comCep);
     expect(p.formulario).toMatchObject({ logradouro: 'Rua Fictícia do CEP', bairro: 'Bairro Fictício' });
     expect(p.peloCep).toBe(true);
-    expect(TEXTOS_CADASTRO.preenchidos(p.preenchidos.length, p.peloCep)).toBe('7 campos preenchidos com os dados da Receita. Endereço completado pelo CEP. Confira e salve.');
+    expect(TEXTOS_CADASTRO.preenchidos(p.preenchidos.length, p.peloCep)).toBe('8 campos preenchidos com os dados da Receita. Endereço completado pelo CEP. Confira e salve.');
     expect(TEXTOS_CADASTRO.preenchidos(1, true)).toBe('1 campo preenchido com os dados da Receita. Endereço completado pelo CEP. Confira e salve.');
   });
   it('sem `pelo_cep` (ou vazio): o aviso como antes', () => {

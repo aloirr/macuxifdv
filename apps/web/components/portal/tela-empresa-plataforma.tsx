@@ -62,19 +62,22 @@ function ConteudoDaEmpresa({
 
 export function TelaEmpresaDados() {
   return (
-    <TelaDaEmpresa titulo="Dados cadastrais" testId="plataforma.empresa-dados">
-      {(e, time) => (
-        <>
-          <AvisoEmpresaCriada tenant={e.id} />
-          <EmpresaDados
-            tenant={e.id}
-            fuso={e.fuso}
-            timeMacuxi={time}
-            marca={<CartaoMarca tenant={e.id} podeGravar={time} />}
-          />
-        </>
-      )}
-    </TelaDaEmpresa>
+    <MolduraPlataforma>
+      <ConteudoDaEmpresa testId="plataforma.empresa-dados">
+        {(e, time) => (
+          <>
+            <PageHeader title={e.razao_social} />
+            <AvisoEmpresaCriada tenant={e.id} />
+            <EmpresaDados
+              tenant={e.id}
+              fuso={e.fuso}
+              timeMacuxi={time}
+              marca={<CartaoMarca tenant={e.id} podeGravar={time} />}
+            />
+          </>
+        )}
+      </ConteudoDaEmpresa>
+    </MolduraPlataforma>
   );
 }
 
