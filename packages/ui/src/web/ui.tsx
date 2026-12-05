@@ -376,7 +376,7 @@ export function classesDoBotao(variant: Variant = 'secondary', size: 'sm' | 'md'
     primary: `font-semibold bg-accent text-white hover:bg-accent/90 ${DESABILITADO_CHEIO}`,
     // MC-2099 (manual §5.2): o secundário é 500 (ênfase leve); o 600 fica com o principal, o perigo e o link
     secondary: `font-medium ${CONTORNO_SECUNDARIO} bg-surface hover:bg-ground ${DESABILITADO_CHEIO}`,
-    danger: `font-semibold bg-danger text-white hover:bg-[#8d1f16] ${DESABILITADO_CHEIO}`,
+    danger: `font-semibold bg-danger text-white hover:bg-danger/90 ${DESABILITADO_CHEIO}`,
     // Link em accent-ink (Azul noite, 11,82:1 no Pérola). Hover: sublinhado.
     link: 'h-auto px-0 font-semibold text-accent-ink underline-offset-2 hover:underline disabled:text-texto-apoio disabled:no-underline',
   };

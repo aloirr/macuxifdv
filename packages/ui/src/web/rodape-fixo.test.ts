@@ -8,15 +8,15 @@ const lista = (c: string) => c.split(/\s+/);
 
 // T-0213 / T-0224: rodapé fixo da página de cadastro com botões sempre embaixo e juntos, alinhados à esquerda.
 describe('RodapeFixo', () => {
-  it('fixo (T-0228 / T-0235): sticky acima do rodapé legal azul escuro via --faixa-rodape-altura, nunca fixed', () => {
+  it('fixo (T-0228 / T-0235): sticky acima do rodapé legal azul escuro via --faixa-rodape-altura, estático no mobile (max-sm:static), nunca fixed', () => {
     const c = lista(classesDoRodapeFixo());
-    expect(c).toEqual(expect.arrayContaining(['sticky', 'bottom-[var(--faixa-rodape-altura,0px)]', 'mt-auto', 'z-20', '-mx-4', 'md:-mx-8']));
+    expect(c).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,0px)]', 'mt-auto', 'z-20', '-mx-4', 'md:-mx-8']));
     expect(c).not.toContain('fixed');
     expect(classesDoRodapeFixo('fixo')).toBe(classesDoRodapeFixo());
   });
-  it('colado: sticky no pé do conteúdo acima do rodapé legal (construtor, edição de trilha)', () => {
+  it('colado: sticky no pé do conteúdo acima do rodapé legal e estático no mobile (max-sm:static)', () => {
     const c = lista(classesDoRodapeFixo('colado'));
-    expect(c).toEqual(expect.arrayContaining(['sticky', 'bottom-[var(--faixa-rodape-altura,0px)]']));
+    expect(c).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,0px)]']));
     expect(c).not.toContain('fixed');
   });
   it('branco, divisória line em cima, botões à esquerda, sem sombra', () => {

@@ -21,6 +21,11 @@ describe('Button: desabilitado', () => {
   it('habilitado continua igual (principal Azul noite com texto branco)', () => {
     expect(classes('primary')).toEqual(expect.arrayContaining(['bg-accent', 'text-white']));
   });
+  it('danger usa apenas tokens da paleta oficial (sem hex inventado)', () => {
+    const c = classes('danger');
+    expect(c).toEqual(expect.arrayContaining(['bg-danger', 'text-white', 'hover:bg-danger/90']));
+    expect(classesDoBotao('danger')).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+  });
   it('disabled e aria-disabled andam juntos', () => {
     const des = Button({ variant: 'primary', disabled: true, children: 'Gravar' }) as unknown as No;
     expect(des.props.disabled).toBe(true);
