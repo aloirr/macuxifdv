@@ -139,13 +139,19 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(comLogo).not.toContain('Atualizar pela Receita');
   });
 
-  it('ver o plano não concede a gestão de módulos; exibe h1 Licenças, selo só na exceção e modal com E-mail e rótulo do perfil', () => {
+  it('ver o plano não concede a gestão de módulos; exibe h1 Licenças, Tabela Padrão Modelo 1 única (desktop e mobile), selo só na exceção e modal com E-mail e rótulo do perfil', () => {
     const resumo = renderizar(<EmpresaLicencasPage />, ['acesso.portal'], qc);
     expect(resumo).toContain('<h1');
     expect(resumo).toContain('Licenças');
     expect(resumo).toContain('Plano Exemplo');
     expect(resumo).toContain('7 de 10');
-    expect(resumo).toContain('Regular');
+    expect(resumo).toContain('data-testid="empresa-licencas.tabela"');
+    expect(resumo).toContain('bg-accent');
+    expect(resumo).toContain('text-[12px]');
+    expect(resumo).toContain('<span class="text-ink-2">Regular</span>');
+    expect(resumo).not.toContain('sm:hidden');
+    expect(resumo).not.toContain('hidden sm:block');
+    expect(resumo).not.toContain('acoes-mobile');
     expect(resumo).not.toContain('href="/apps"');
     expect(resumo).not.toContain('empresa-licencas.acoes.vendedor');
     expect(resumo).not.toContain('pb-[72px]');
@@ -157,6 +163,7 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(gestao).toContain('Inativa');
     expect(gestao).toContain('empresa-licencas.acoes.vendedor');
     expect(gestao).toContain('Ações');
+    expect(gestao).not.toContain('acoes-mobile');
     expect(gestao).not.toContain('pb-[72px]');
     expect(gestao).not.toContain('data-testid="empresa-licencas.rodape"');
 

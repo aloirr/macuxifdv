@@ -1,12 +1,11 @@
 'use client';
 
 /**
- * Empresa › Licenças (paridade visual v2.2 com prints 01, 02 e 05 sobre o contrato atual /core/empresa/licencas*):
- * PageHeader com <h1>Licenças</h1> e selo do plano, tabela desktop (CLASSE_MOLDURA_TABELA) e cartões empilhados em
- * 390 px, "Regular" sem selo (selo só na exceção), menu "Ações ▾" abrindo modal "Usuários · <módulo>" com Nome,
- * E-mail, Perfil (rótulo amigável) e Acesso, e sem painel redundante "Apps" (movido para o rodapé azul).
- * Obs.: controles de contratação por módulo (stepper Contratadas, No limite/Excedida, + Adicionar módulo) dependem
- * de evolução futura de contrato/API e não fazem parte deste PR de UI.
+ * Empresa › Licenças (paridade 100% com Superadmin e Macuxi ERP sobre o contrato /core/empresa/licencas*):
+ * PageHeader com <h1>Licenças</h1> e selo do plano, Tabela Padrão Modelo 1 única no desktop e no mobile com rolagem
+ * horizontal limpa (`CLASSE_MOLDURA_TABELA` + `TableScroll`, cabeçalho Azul noite `#1E3350`, `th 12 px`), "Regular"
+ * em texto limpo (selo só na exceção), menu "Ações ▾" abrindo modal "Usuários · <módulo>" com Nome, E-mail, Perfil
+ * (rótulo amigável) e Acesso, e `<RodapeFixo>` empilhado `w-full` no mobile (`≤ 640 px`).
  */
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -120,42 +119,44 @@ function ModalUsuariosModulo({
         {usuariosElegiveis.length === 0 ? (
           <p className="m-0 text-[14px] text-ink-2">Nenhum usuário com perfil elegível para este módulo.</p>
         ) : (
-          <TableScroll minWidth={520}>
-            <table className="w-full">
-              <thead>
-                <tr>
-                  <th className={th}>Nome</th>
-                  <th className={th}>E-mail</th>
-                  <th className={th}>Perfil</th>
-                  <th className={th}>Acesso</th>
-                </tr>
-              </thead>
-              <tbody>
-                {usuariosElegiveis.map((u) => {
-                  const efetivos = efetivosPorUsuario.get(u.id) ?? [];
-                  const dependeOk = (estado.dependencias[modulo] ?? []).every((d) => d === modulo || efetivos.includes(d));
-                  const original = !u.removidos.includes(modulo);
-                  const ativo = efetivos.includes(modulo);
-                  return (
-                    <tr key={u.id}>
-                      <th scope="row" className={`${td} text-left font-semibold`}>{u.nome}</th>
-                      <td className={`${td} break-all text-ink-2`}>{u.email || '—'}</td>
-                      <td className={td}>{rotuloDoPerfil(u.perfil_codigo)}</td>
-                      <td className={td}>
-                        <input
-                          type="checkbox"
-                          aria-label={`${rotuloDoModulo(modulo)} — ${u.nome}`}
-                          checked={ativo}
-                          disabled={!dependeOk || gravando}
-                          onChange={(e) => onAlternar(u.id, e.target.checked, original)}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
+          <div className={CLASSE_MOLDURA_TABELA}>
+            <TableScroll minWidth={520}>
+              <table className="w-full table-auto border-collapse">
+                <thead>
+                  <tr>
+                    <th className={th}>Nome</th>
+                    <th className={th}>E-mail</th>
+                    <th className={th}>Perfil</th>
+                    <th className={th}>Acesso</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usuariosElegiveis.map((u) => {
+                    const efetivos = efetivosPorUsuario.get(u.id) ?? [];
+                    const dependeOk = (estado.dependencias[modulo] ?? []).every((d) => d === modulo || efetivos.includes(d));
+                    const original = !u.removidos.includes(modulo);
+                    const ativo = efetivos.includes(modulo);
+                    return (
+                      <tr key={u.id}>
+                        <th scope="row" className={`${td} text-left font-semibold`}>{u.nome}</th>
+                        <td className={`${td} break-all text-ink-2`}>{u.email || '—'}</td>
+                        <td className={td}>{rotuloDoPerfil(u.perfil_codigo)}</td>
+                        <td className={td}>
+                          <input
+                            type="checkbox"
+                            aria-label={`${rotuloDoModulo(modulo)} — ${u.nome}`}
+                            checked={ativo}
+                            disabled={!dependeOk || gravando}
+                            onChange={(e) => onAlternar(u.id, e.target.checked, original)}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          </div>
         )}
       </div>
     </Dialog>
@@ -279,44 +280,8 @@ function LicencasDaSessao({
         <ErrorBlock message={errorMessage(usuariosQ.error)} onRetry={() => void usuariosQ.refetch()} />
       )}
 
-      {/* Celular (<640 px): cartões empilhados em largura cheia sem scroll horizontal (print 05) */}
-      <div className="flex flex-col gap-3 sm:hidden">
-        {modulosDaTabela.map((m) => {
-          const ativoNoTenant = estado ? Boolean(estado.tenant[m]) : p.modulos.includes(m);
-          const qtd = estado ? (contagemPorModulo.get(m) ?? 0) : null;
-          return (
-            <div key={m} className={`${CLASSE_MOLDURA_TABELA} flex flex-col gap-2 p-3.5`}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[15px] font-semibold text-ink">{rotuloDoModulo(m)}</div>
-                  <div className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
-                    {gerir && qtd !== null ? `${textoUsuarios(qtd)} · ` : ''}
-                    {ativoNoTenant ? 'Regular' : <Badge tone="neutral">Inativa</Badge>}
-                  </div>
-                </div>
-                {gerir && estado && ativoNoTenant && (
-                  <MenuAcoes
-                    variante="acoes"
-                    rotulo={`Ações de ${rotuloDoModulo(m)}`}
-                    testId={`empresa-licencas.acoes-mobile.${m}`}
-                    acoes={[
-                      {
-                        id: 'usuarios',
-                        rotulo: 'Ver usuários',
-                        aoEscolher: () => abrirModal(m),
-                        testId: `empresa-licencas.usuarios-mobile.${m}`,
-                      },
-                    ]}
-                  />
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Desktop (>=640 px): tabela limpa por módulo com moldura oficial e colunas proporcionais (T-0232) */}
-      <div className={`${CLASSE_MOLDURA_TABELA} hidden sm:block`}>
+      {/* Tabela Padrão Modelo 1 única (desktop e mobile com rolagem horizontal limpa, paridade com Superadmin e ERP) */}
+      <div className={CLASSE_MOLDURA_TABELA} data-testid="empresa-licencas.tabela">
         <TableScroll minWidth={520}>
           <table className="w-full table-auto border-collapse">
             <thead>
