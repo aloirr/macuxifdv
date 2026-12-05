@@ -2,8 +2,7 @@
  * Lógica pura da tela `Empresa › Integração` (T-0227 Fase 4 — API REST do Macuxi FDV e Conexão ao Macuxi ERP, ADR 0089).
  *
  * 100% browser-safe (sem `node:*`), em paridade 1:1 com `apps/web/src/lib/config/api-rest.ts` do Macuxi ERP:
- * - Matriz canônica dos 17 recursos REST do FDV (10 Cadastros + 4 Operacionais + 3 Exclusivos FDV);
- * - Presets unificados com a ADR 0089 (`Conector / ERP local`, `ERP Nuvem (REST)`, `BI somente leitura`, `Limpar`);
+ * - Matriz canônica dos 17 recursos REST do FDV (10 Cadastros + 4 Operacionais + 3 Exclusivos FDV), sem sugestões ou presets prontos;
  * - Validações de formulário para chaves REST (Nome do software obrigatório, zero campo "Sentido") e Conexão Macuxi ERP;
  * - Diagnóstico seguro de `POST /v1/integracao/conexao-erp/testar`, com tratamento explícito de `403 ESCOPO_INSUFICIENTE`;
  * - Máquina de estados de exibição para `hub_proprio`, `em_virada_validacao` e `consumidor_erp_rest`.
@@ -13,7 +12,6 @@ import {
   ESCOPOS_API_REST_FDV_VALIDOS,
   ESCOPO_LEGADO_CONECTOR,
   METADADOS_RECURSOS_REST_FDV,
-  PRESETS_ESCOPOS_REST_FDV,
   PROXY_BASE,
   RECURSOS_ALINHADOS_ADR_0027,
   RECURSOS_EXCLUSIVOS_FDV,
@@ -23,7 +21,6 @@ import {
   type AcaoEscopoRestFdv,
   type EscopoApiRestFdv,
   type ModoIntegracaoEmpresa,
-  type PresetEscoposRestFdvId,
   type RecursoApiRestFdv,
 } from '@macuxi/platform-sdk';
 import {
@@ -135,31 +132,6 @@ export const RECURSOS_MATRIZ_OPERACIONAIS_FDV: readonly ItemMatrizRecursoFdv[] =
 export const RECURSOS_MATRIZ_EXCLUSIVOS_FDV: readonly ItemMatrizRecursoFdv[] = Object.freeze(
   RECURSOS_EXCLUSIVOS_FDV.map((r) => montarItemMatrizFdv(r, 'exclusivos_fdv')),
 );
-
-export type PresetMatrizFdvId = PresetEscoposRestFdvId | 'limpar';
-
-interface OpcaoPresetMatrizFdv {
-  readonly id: PresetMatrizFdvId;
-  readonly rotulo: string;
-}
-
-const PRESETS_OFICIAIS_FDV: readonly PresetEscoposRestFdvId[] = [
-  'conector_erp_local',
-  'erp_nuvem_rest',
-  'bi_somente_leitura',
-];
-
-/** Atalhos oficiais da matriz de escopos no Modo 1 (unificados com a ADR 0089 §3.1.3). */
-export const OPCOES_PRESET_MATRIZ_FDV: readonly OpcaoPresetMatrizFdv[] = Object.freeze([
-  ...PRESETS_OFICIAIS_FDV.map((id) => ({ id, rotulo: PRESETS_ESCOPOS_REST_FDV[id].rotulo })),
-  { id: 'limpar', rotulo: 'Limpar' },
-]);
-
-/** Devolve os escopos válidos para o atalho escolhido (ex.: `pedidos:lote` nunca entra). */
-export function aplicarPresetEscoposFdv(preset: PresetMatrizFdvId): EscopoApiRestFdv[] {
-  if (preset === 'limpar') return [];
-  return [...PRESETS_ESCOPOS_REST_FDV[preset].escopos];
-}
 
 /** Alterna `(recurso, acao)` mantendo a ordem canônica da matriz; ignora combinações proibidas (ex.: `pedidos:lote`). */
 export function alternarEscopoMatrizFdv(
@@ -544,7 +516,7 @@ export function formatarResultadoTesteErp(resultado: ConexaoErpRestTesteResultad
       tom: 'escopo_insuficiente',
       titulo: `Permissão insuficiente no Macuxi ERP (HTTP ${resultado.status_http ?? 403} · ESCOPO_INSUFICIENTE).`,
       detalhe:
-        'A chave informada autenticou no Macuxi ERP, mas faltam escopos obrigatórios para a sincronização. Abra Plataforma › Integração no Macuxi ERP, clique em Endpoints na chave do FDV e aplique o preset Macuxi FDV.',
+        'A chave informada autenticou no Macuxi ERP, mas faltam escopos obrigatórios para a sincronização. Abra Plataforma › Integração no Macuxi ERP, clique em Endpoints na chave do FDV e marque as permissões necessárias.',
     };
   }
   const sufixoHttp = resultado.status_http ? ` (HTTP ${resultado.status_http}, ${resultado.latencia_ms} ms)` : ` (${resultado.latencia_ms} ms)`;

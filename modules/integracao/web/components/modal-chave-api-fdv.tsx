@@ -9,7 +9,6 @@ import {
   PLACEHOLDER_CODIGO_CONECTOR_FDV,
   PLACEHOLDER_NOME_SOFTWARE_FDV,
   URL_BASE_API_REST_FDV,
-  aplicarPresetEscoposFdv,
   copiarTextoParaAreaTransferencia,
   escoposEfetivosDaCredencial,
   gerarSlugConectorFdv,
@@ -80,7 +79,7 @@ export function ModalChaveApiFdv({
   const [codigo, setCodigo] = useState(conectorInicial?.conector_id ?? '');
   const [codigoEditado, setCodigoEditado] = useState(editando);
   const [escopos, setEscopos] = useState<EscopoApiRestFdv[]>(
-    conectorInicial ? escoposEfetivosDaCredencial(conectorInicial) : aplicarPresetEscoposFdv('conector_erp_local'),
+    conectorInicial ? escoposEfetivosDaCredencial(conectorInicial) : [],
   );
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);

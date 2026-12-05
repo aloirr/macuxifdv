@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  OPCOES_PRESET_MATRIZ_FDV,
   RECURSOS_MATRIZ_CADASTROS_FDV,
   RECURSOS_MATRIZ_EXCLUSIVOS_FDV,
   RECURSOS_MATRIZ_OPERACIONAIS_FDV,
   alternarEscopoMatrizFdv,
-  aplicarPresetEscoposFdv,
   contarChavesFdvTexto,
   copiarTextoParaAreaTransferencia,
   escoposEfetivosDaCredencial,
@@ -48,30 +46,21 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(titulos).toMatchObject({ podeLer: true, podeEscrever: true, podeLote: true, podeWebhook: true });
   });
 
-  it('aplica os presets oficiais da ADR 0089 e impede combinações fora da matriz (ex.: pedidos:lote)', () => {
-    expect(OPCOES_PRESET_MATRIZ_FDV.map((o) => o.id)).toEqual([
-      'conector_erp_local',
-      'erp_nuvem_rest',
-      'bi_somente_leitura',
-      'limpar',
-    ]);
+  it('alterna escopos diretamente na matriz e impede combinações fora da matriz (ex.: pedidos:lote e pre-cadastros:lote)', () => {
+    const inicial = alternarEscopoMatrizFdv([], 'produtos', 'ler', true);
+    expect(inicial).toEqual(['produtos:ler']);
 
-    const bi = aplicarPresetEscoposFdv('bi_somente_leitura');
-    expect(bi).toHaveLength(17);
-    expect(bi.every((e) => e.endsWith(':ler'))).toBe(true);
+    const semPedidosLote = alternarEscopoMatrizFdv(inicial, 'pedidos', 'lote', true);
+    expect(semPedidosLote).toEqual(['produtos:ler']);
 
-    const rest = aplicarPresetEscoposFdv('erp_nuvem_rest');
-    expect(rest).toHaveLength(66);
-    expect(rest).not.toContain('pedidos:lote');
-    expect(rest).not.toContain('pre-cadastros:lote');
+    const semPreCadastrosLote = alternarEscopoMatrizFdv(inicial, 'pre-cadastros', 'lote', true);
+    expect(semPreCadastrosLote).toEqual(['produtos:ler']);
 
-    expect(aplicarPresetEscoposFdv('limpar')).toEqual([]);
+    const comEscrita = alternarEscopoMatrizFdv(inicial, 'produtos', 'escrever', true);
+    expect(comEscrita).toEqual(['produtos:ler', 'produtos:escrever']);
 
-    const semLote = alternarEscopoMatrizFdv(bi, 'pedidos', 'lote', true);
-    expect(semLote).toEqual(bi);
-
-    const comEscrita = alternarEscopoMatrizFdv(bi, 'produtos', 'escrever', true);
-    expect(comEscrita).toContain('produtos:escrever');
+    const removido = alternarEscopoMatrizFdv(comEscrita, 'produtos', 'ler', false);
+    expect(removido).toEqual(['produtos:escrever']);
   });
 
   it('expande credencial legada integracao.v1 para os escopos granulares equivalentes e mapeia topologia do Hub', () => {
@@ -255,7 +244,8 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(escopoInsuficiente.titulo).toContain('403');
     expect(escopoInsuficiente.titulo).toContain('ESCOPO_INSUFICIENTE');
     expect(escopoInsuficiente.detalhe).toContain('Endpoints');
-    expect(escopoInsuficiente.detalhe).toContain('Macuxi FDV');
+    expect(escopoInsuficiente.detalhe).toContain('marque as permissões necessárias');
+    expect(escopoInsuficiente.detalhe).not.toContain('preset');
   });
 
   it('exibe selo apenas na exceção, gera slug, filtra, mascara via SDK e compõe URL de webhook corretamente', async () => {

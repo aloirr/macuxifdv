@@ -3,15 +3,12 @@
 import { Fragment } from 'react';
 import { montarEscopoRestFdv, type AcaoEscopoRestFdv, type EscopoApiRestFdv } from '@macuxi/platform-sdk';
 import {
-  OPCOES_PRESET_MATRIZ_FDV,
   RECURSOS_MATRIZ_CADASTROS_FDV,
   RECURSOS_MATRIZ_EXCLUSIVOS_FDV,
   RECURSOS_MATRIZ_OPERACIONAIS_FDV,
   ROTULO_ACAO_ESCOPO_FDV,
   alternarEscopoMatrizFdv,
-  aplicarPresetEscoposFdv,
   type ItemMatrizRecursoFdv,
-  type PresetMatrizFdvId,
 } from '../lib/api-rest-fdv';
 
 interface SecaoMatrizFdv {
@@ -141,11 +138,6 @@ export function MatrizEscoposFdv({
     { titulo: 'Exclusivos FDV (3 recursos)', itens: RECURSOS_MATRIZ_EXCLUSIVOS_FDV },
   ];
 
-  const aplicar = (preset: PresetMatrizFdvId) => {
-    if (desabilitado) return;
-    aoAlterar(aplicarPresetEscoposFdv(preset));
-  };
-
   const alternar = (recurso: ItemMatrizRecursoFdv['recurso'], acao: AcaoEscopoRestFdv, marcado: boolean) => {
     if (desabilitado) return;
     aoAlterar(alternarEscopoMatrizFdv(escopos, recurso, acao, marcado));
@@ -155,21 +147,6 @@ export function MatrizEscoposFdv({
     <div data-testid="integracao.matriz-escopos">
       <div className="matriz-cab">
         <h3 className="matriz-titulo">{titulo}</h3>
-        {!desabilitado && (
-          <div className="atalhos-selecao">
-            {OPCOES_PRESET_MATRIZ_FDV.map((op) => (
-              <button
-                key={op.id}
-                type="button"
-                className="link-atalho"
-                data-testid={`integracao.preset-${op.id}`}
-                onClick={() => aplicar(op.id)}
-              >
-                {op.rotulo}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="grade-modal-horizontal">
