@@ -50,6 +50,10 @@ export const TABELAS_SEM_TENANT_ID = {
   'core.uf_ibge': '27 UFs oficiais IBGE, referência nacional compartilhada; o app só lê (0127)',
   'core.municipio_ibge': 'municípios oficiais IBGE, referência nacional compartilhada; o app só lê (0127)',
   'core.bairro_ibge': 'bairros oficiais IBGE (Censo), referência nacional compartilhada; o app só lê (0127)',
+  /** Assistente IA (0128, ADR 0090): cofre cifrado dos provedores, travas globais e resumos executivos; fora dos tenants, só por função. */
+  'plataforma.ia_provedor_config': 'cofre cifrado dos provedores IA (0128, ADR 0090), fora dos tenants; só por função',
+  'plataforma.ia_trava_global': 'travas financeiras globais do Assistente IA (0128, ADR 0090), fora dos tenants; só por função',
+  'plataforma.ia_resumo_executivo': 'resumos executivos anônimos do Assistente IA (0128, ADR 0090), fora dos tenants; só por função',
 } as const;
 
 /**
@@ -81,6 +85,10 @@ export const TABELAS_SO_POR_FUNCAO = [
   'plataforma.zerar_previa',
   /** 0122 (P1): matriz de permissões dos perfis da plataforma; lida e editada só pelas sa_perfil* do portal. */
   'plataforma.super_admin_perfil_permissao',
+  /** 0128 (ADR 0090): cofre cifrado dos provedores IA, travas globais e resumos executivos; acesso só por funções SECURITY DEFINER. */
+  'plataforma.ia_provedor_config',
+  'plataforma.ia_trava_global',
+  'plataforma.ia_resumo_executivo',
 ] as const;
 
 /**
@@ -205,6 +213,10 @@ export const TABELAS_FORA_DO_SYNC = [
   'core.uf_ibge',
   'core.municipio_ibge',
   'core.bairro_ibge',
+  /** 0128 (ADR 0090): Assistente IA por empresa, cotas de usuário e telemetria anônima LGPD; só servidor/portal. */
+  'plataforma.ia_empresa_config',
+  'plataforma.ia_usuario_cota',
+  'plataforma.ia_telemetria_execucao',
 ] as const;
 
 /**

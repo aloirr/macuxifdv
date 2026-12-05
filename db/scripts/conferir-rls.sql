@@ -67,7 +67,10 @@ sem_tenant_id (nome) as (
          ('plataforma.super_admin_perfil_permissao'),
          ('core.uf_ibge'),
          ('core.municipio_ibge'),
-         ('core.bairro_ibge')
+         ('core.bairro_ibge'),
+         ('plataforma.ia_provedor_config'),
+         ('plataforma.ia_trava_global'),
+         ('plataforma.ia_resumo_executivo')
 ),
 so_por_funcao (nome) as (
   values ('plataforma.super_admin'),
@@ -86,7 +89,10 @@ so_por_funcao (nome) as (
          ('plataforma.zerar_empresa'),
          ('plataforma.limpeza_copia'),
          ('plataforma.zerar_previa'),
-         ('plataforma.super_admin_perfil_permissao')
+         ('plataforma.super_admin_perfil_permissao'),
+         ('plataforma.ia_provedor_config'),
+         ('plataforma.ia_trava_global'),
+         ('plataforma.ia_resumo_executivo')
 ),
 sem_leitura (nome) as (
   values ('core.ponto_trajeto'),

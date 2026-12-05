@@ -265,6 +265,10 @@ const G = {
   conexao_erp_rest: 0x9e,
   erp_cursor: 0x9f,
   webhook_recebido: 0xa0,
+  // 0128 (ADR 0090): Assistente IA por empresa, cotas de usuário e telemetria LGPD
+  ia_empresa_config: 0xa1,
+  ia_usuario_cota: 0xa2,
+  ia_telemetria_execucao: 0xa3,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -883,6 +887,10 @@ export const ORDEM_TABELAS = [
   // 0117 (T-0217): comunicados do BKO e o lido (FKs -> core.comunicado e core.usuario)
   'core.comunicado',
   'core.comunicado_leitura',
+  // 0128 (ADR 0090): Assistente IA por empresa, cotas de usuário e telemetria LGPD
+  'plataforma.ia_empresa_config',
+  'plataforma.ia_usuario_cota',
+  'plataforma.ia_telemetria_execucao',
   // T-0055 (0014, schema gestor): seeds/fixtures/gestor.ts
   ...ORDEM_GESTOR,
   // 0015 (T-0056): schema promotor — linhas de A e B em ./promotor.ts
@@ -1134,6 +1142,38 @@ function dadosComunicados(): Pick<DadosFixture, 'core.comunicado' | 'core.comuni
       texto: 'Veja o que mudou.', link: null, publicado_em: DATA_FIXA_ACESSO, publicado_por: F.superAdmin, ...comum,
     })),
     'core.comunicado_leitura': lados.map((l) => ({ id: l.f.leitura, tenant_id: l.t, usuario_id: l.u, comunicado_id: l.f.comunicado, lida_em: DATA_FIXA_ACESSO, ...comum })),
+  };
+}
+
+function dadosAssistenteIa(): Pick<DadosFixture, 'plataforma.ia_empresa_config' | 'plataforma.ia_usuario_cota' | 'plataforma.ia_telemetria_execucao'> {
+  const comum = { deleted_at: null, external_id: null };
+  const A = DOIS_TENANTS.A;
+  const B = DOIS_TENANTS.B;
+  return {
+    'plataforma.ia_empresa_config': [
+      { id: a('ia_empresa_config', 1), tenant_id: A.tenantId, habilitado: true, cota_mensal_empresa: 1000, cota_mensal_usuario_padrao: 300, pausado_em: null, motivo_pausa: null, alterado_por_sa_id: null, ...comum },
+      { id: b('ia_empresa_config', 1), tenant_id: B.tenantId, habilitado: false, cota_mensal_empresa: null, cota_mensal_usuario_padrao: null, pausado_em: null, motivo_pausa: null, alterado_por_sa_id: null, ...comum },
+    ],
+    'plataforma.ia_usuario_cota': [
+      { id: a('ia_usuario_cota', 1), tenant_id: A.tenantId, usuario_id: A.usuarios.vendedor1, cota_mensal: 300, bloqueado: false, alterado_por_sa_id: null, ...comum },
+      { id: b('ia_usuario_cota', 1), tenant_id: B.tenantId, usuario_id: B.usuarios.admin, cota_mensal: 200, bloqueado: false, alterado_por_sa_id: null, ...comum },
+    ],
+    'plataforma.ia_telemetria_execucao': [
+      {
+        id: a('ia_telemetria_execucao', 1), tenant_id: A.tenantId, usuario_id: A.usuarios.vendedor1, origem_app: 'bko', canal: 'texto',
+        atalho_utilizado: 'cross_sell_ultima_compra', intencao_principal: 'cross_sell_ultima_compra', termos_tecnicos: arrayDeTextoLivre(['filtro oleo', 'hilux']),
+        provedor: 'claude', modelo: 'claude-haiku-5-5', perfil_modelo: 'padrao', tokens_entrada: 1200, tokens_cache_leitura: 600, tokens_saida: 320,
+        custo_estimado_micro_usd: 2400, duracao_ms: 1450, qtd_chamadas_ferramenta: 3, qtd_itens_sugeridos: 4, resultado: 'rascunho_gerado',
+        motivo_atrito: null, convertido_em_orcamento: true, convertido_em_pedido: false, executado_em: DATA_FIXA_ACESSO, ...comum,
+      },
+      {
+        id: b('ia_telemetria_execucao', 1), tenant_id: B.tenantId, usuario_id: B.usuarios.admin, origem_app: 'campo', canal: 'voz',
+        atalho_utilizado: 'veiculo_peca', intencao_principal: 'busca_veiculo_peca', termos_tecnicos: arrayDeTextoLivre(['pastilha freio']),
+        provedor: 'chatgpt', modelo: 'gpt-4.1-mini', perfil_modelo: 'padrao', tokens_entrada: 900, tokens_cache_leitura: 0, tokens_saida: 250,
+        custo_estimado_micro_usd: 1500, duracao_ms: 1120, qtd_chamadas_ferramenta: 2, qtd_itens_sugeridos: 2, resultado: 'rascunho_gerado',
+        motivo_atrito: null, convertido_em_orcamento: false, convertido_em_pedido: false, executado_em: DATA_FIXA_ACESSO, ...comum,
+      },
+    ],
   };
 }
 
@@ -1459,6 +1499,7 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
     ...dadosFotoLote(),
     ...dadosDocumentos(),
     ...dadosComunicados(),
+    ...dadosAssistenteIa(),
     'core.cliente_pre_cadastro_tentativa': dadosTentativasPreCadastro(),
     'core.usuario_contato': [
       { id: USUARIO_CONTATO_FIXTURE.A.vendedor2, tenant_id: tA, usuario_id: A.usuarios.vendedor2, contato_em: DATA_FIXA_ACESSO, deleted_at: null, external_id: null },
@@ -2394,7 +2435,10 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
           tabela === 'integracao.idempotencia_api' ||
           tabela === 'integracao.conexao_erp_rest' ||
           tabela === 'integracao.erp_cursor' ||
-          tabela === 'integracao.webhook_recebido') &&
+          tabela === 'integracao.webhook_recebido' ||
+          tabela === 'plataforma.ia_empresa_config' ||
+          tabela === 'plataforma.ia_usuario_cota' ||
+          tabela === 'plataforma.ia_telemetria_execucao') &&
         !(await temTabela(admin, tabela))
       ) {
         continue;
