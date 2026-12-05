@@ -7,7 +7,7 @@
  * só aparece para supervisor, gerente, analista e admin (shell). RN-PRO-01: nada de pedido.
  */
 import { api, downloadBlob, errorMessage, useSession } from '@macuxi/platform-sdk/web';
-import { Button, DEFAULT_TZ, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, KpiCard, KpiGrid, LoadingBlock, MenuAcoes, PageHeader, Panel, rotuloComContagem, SeloSituacao, TabelaDados, TextField, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Button, DEFAULT_TZ, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, KpiCard, KpiGrid, LoadingBlock, PageHeader, Panel, RodapeCadastro, rotuloComContagem, SeloSituacao, TabelaDados, TextField, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useCallback, useEffect, useState } from 'react';
 import { RelatorioRupturaApi, RelatorioShareApi, type RelatorioRupturaApi as RelatorioRuptura, type RelatorioShareApi as RelatorioShare } from '../../contracts';
 import { ROTULO_COLUNA_RUPTURA } from '../../domain/ruptura';
@@ -96,56 +96,61 @@ export function TradePage() {
   ];
 
   return (
-    <div className="flex w-full max-w-[1280px] flex-col gap-5" data-testid="trade.tela">
-      <PageHeader title="Trade marketing" actions={<MenuAcoes variante="acoes" rotulo="Mais ações" acoes={maisAcoes} testId="trade.mais-acoes" />} />
-      <FilterBar>
-        <TextField label="De" type="date" data-testid="trade.filtro.de" value={filtros.de ?? ''} onChange={(e) => setFiltros({ ...filtros, de: e.target.value || undefined })} />
-        <TextField label="Até" type="date" data-testid="trade.filtro.ate" value={filtros.ate ?? ''} onChange={(e) => setFiltros({ ...filtros, ate: e.target.value || undefined })} />
-        {comFiltro && (
-          <Button type="button" size="sm" onClick={() => setFiltros({})}>
-            Limpar filtros
-          </Button>
-        )}
-      </FilterBar>
+    <>
+      <div className="flex w-full flex-col gap-5" data-testid="trade.tela">
+        <PageHeader title="Trade marketing" />
+        <FilterBar>
+          <TextField label="De" type="date" data-testid="trade.filtro.de" value={filtros.de ?? ''} onChange={(e) => setFiltros({ ...filtros, de: e.target.value || undefined })} />
+          <TextField label="Até" type="date" data-testid="trade.filtro.ate" value={filtros.ate ?? ''} onChange={(e) => setFiltros({ ...filtros, ate: e.target.value || undefined })} />
+          {comFiltro && (
+            <Button type="button" size="sm" onClick={() => setFiltros({})}>
+              Limpar filtros
+            </Button>
+          )}
+        </FilterBar>
 
-      <Panel label="Share × meta" title={rotuloComContagem('Share de gôndola × meta', linhasShare.length)}>
-        {share.situacao === 'carregando' && <LoadingBlock label="Carregando o share…" />}
-        {share.situacao === 'erro' && <ErrorBlock message={share.mensagem} onRetry={recarregarShare} />}
-        {share.situacao === 'ok' && (
-          <>
-            <KpiGrid>
-              <KpiCard label="Share médio" value={pct(share.dados.resumo.share_medio_pct)} />
-              <KpiCard label="Meta média" value={pct(share.dados.resumo.meta_media_pct)} />
-              <KpiCard label="Atingimento" value={pct(share.dados.resumo.atingimento_pct)} dark />
-            </KpiGrid>
+        <Panel label="Share × meta" title={rotuloComContagem('Share de gôndola × meta', linhasShare.length)}>
+          {share.situacao === 'carregando' && <LoadingBlock label="Carregando o share…" />}
+          {share.situacao === 'erro' && <ErrorBlock message={share.mensagem} onRetry={recarregarShare} />}
+          {share.situacao === 'ok' && (
+            <>
+              <KpiGrid>
+                <KpiCard label="Share médio" value={pct(share.dados.resumo.share_medio_pct)} />
+                <KpiCard label="Meta média" value={pct(share.dados.resumo.meta_media_pct)} />
+                <KpiCard label="Atingimento" value={pct(share.dados.resumo.atingimento_pct)} dark />
+              </KpiGrid>
+              <TabelaDados
+                rotulo="Share de gôndola × meta"
+                testId="trade.share.tabela"
+                colunas={colunasShare}
+                linhas={linhasShare}
+                chave={(l) => `${l.cliente_id}-${l.categoria_gondola_id}`}
+                aoAbrir={(l) => setFiltros({ ...filtros, cliente_id: l.cliente_id })}
+                acoes={(l) => [{ id: 'filtrar', rotulo: 'Filtrar loja', aoEscolher: () => setFiltros({ ...filtros, cliente_id: l.cliente_id }) }]}
+                vazio={<EstadoVazio titulo="Nenhuma medição de share no período." />}
+              />
+            </>
+          )}
+        </Panel>
+
+        <Panel label="Ruptura por loja" title={rotuloComContagem('Ruptura do mix por loja', linhasRuptura.length)}>
+          {ruptura.situacao === 'carregando' && <LoadingBlock label="Carregando a ruptura…" />}
+          {ruptura.situacao === 'erro' && <ErrorBlock message={ruptura.mensagem} onRetry={recarregarRuptura} />}
+          {ruptura.situacao === 'ok' && (
             <TabelaDados
-              rotulo="Share de gôndola × meta"
-              testId="trade.share.tabela"
-              colunas={colunasShare}
-              linhas={linhasShare}
-              chave={(l) => `${l.cliente_id}-${l.categoria_gondola_id}`}
-              aoAbrir={(l) => setFiltros({ ...filtros, cliente_id: l.cliente_id })}
-              vazio={<EstadoVazio titulo="Nenhuma medição de share no período." />}
+              rotulo="Ruptura do mix por loja"
+              testId="trade.ruptura.tabela"
+              colunas={colunasRuptura}
+              linhas={linhasRuptura}
+              chave={(l) => l.cliente_id}
+              acoes={(l) => [{ id: 'filtrar', rotulo: 'Filtrar loja', aoEscolher: () => setFiltros({ ...filtros, cliente_id: l.cliente_id }) }]}
+              vazio={<EstadoVazio titulo="Nenhuma conferência do mix no período." />}
             />
-          </>
-        )}
-      </Panel>
-
-      <Panel label="Ruptura por loja" title={rotuloComContagem('Ruptura do mix por loja', linhasRuptura.length)}>
-        {ruptura.situacao === 'carregando' && <LoadingBlock label="Carregando a ruptura…" />}
-        {ruptura.situacao === 'erro' && <ErrorBlock message={ruptura.mensagem} onRetry={recarregarRuptura} />}
-        {ruptura.situacao === 'ok' && (
-          <TabelaDados
-            rotulo="Ruptura do mix por loja"
-            testId="trade.ruptura.tabela"
-            colunas={colunasRuptura}
-            linhas={linhasRuptura}
-            chave={(l) => l.cliente_id}
-            vazio={<EstadoVazio titulo="Nenhuma conferência do mix no período." />}
-          />
-        )}
-      </Panel>
-    </div>
+          )}
+        </Panel>
+      </div>
+      <RodapeCadastro acoes={maisAcoes} testId="trade.rodape" />
+    </>
   );
 }
 

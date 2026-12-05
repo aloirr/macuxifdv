@@ -156,7 +156,7 @@ export function CadastrosTradePage() {
   const erroDaAcao = desativar.isError ? desativar.error : reativar.isError && !editando ? reativar.error : null;
 
   return (
-    <div className="w-full max-w-[1180px]" data-testid="cadastros-trade.tela">
+    <div className="w-full" data-testid="cadastros-trade.tela">
       <ListaCadastro<LinhaDoCadastro>
         testId="cadastros-trade.lista"
         titulo="Cadastros de trade"
