@@ -8,26 +8,38 @@ const lista = (c: string) => c.split(/\s+/);
 
 // T-0213 / T-0224: rodapé fixo da página de cadastro com botões sempre embaixo e juntos, alinhados à esquerda.
 describe('RodapeFixo', () => {
-  it('fixo (T-0228 / T-0235): sticky acima do rodapé legal azul escuro via --faixa-rodape-altura, estático no mobile (max-sm:static), nunca fixed', () => {
+  it('fixo (paridade FDV = ERP): sticky acima do rodapé legal azul escuro (44 px), estático empilhado no mobile (max-sm:static flex-col), nunca fixed', () => {
     const c = lista(classesDoRodapeFixo());
-    expect(c).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,0px)]', 'mt-auto', 'z-20', '-mx-4', 'md:-mx-8']));
+    expect(c).toEqual(
+      expect.arrayContaining([
+        'sticky',
+        'max-sm:static',
+        'bottom-[var(--faixa-rodape-altura,44px)]',
+        'mt-auto',
+        'z-20',
+        '-mx-4',
+        'md:-mx-8',
+        'max-sm:flex-col',
+        'max-sm:items-stretch',
+      ]),
+    );
     expect(c).not.toContain('fixed');
     expect(classesDoRodapeFixo('fixo')).toBe(classesDoRodapeFixo());
   });
   it('colado: sticky no pé do conteúdo acima do rodapé legal e estático no mobile (max-sm:static)', () => {
     const c = lista(classesDoRodapeFixo('colado'));
-    expect(c).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,0px)]']));
+    expect(c).toEqual(expect.arrayContaining(['sticky', 'max-sm:static', 'bottom-[var(--faixa-rodape-altura,44px)]', 'max-sm:flex-col']));
     expect(c).not.toContain('fixed');
   });
-  it('branco, divisória line em cima, botões à esquerda, sem sombra', () => {
+  it('fundo Pérola (bg-ground), divisória line em cima, botões à esquerda, sem sombra', () => {
     for (const p of ['fixo', 'colado'] as const) {
       const c = lista(classesDoRodapeFixo(p));
-      expect(c).toEqual(expect.arrayContaining(['bg-surface', 'border-t', 'border-line', 'justify-start']));
+      expect(c).toEqual(expect.arrayContaining(['bg-ground', 'border-t', 'border-line', 'justify-start']));
       expect(c).not.toContain('justify-end');
       expect(c.some((x) => x.startsWith('shadow'))).toBe(false);
     }
   });
-  it('RodapeCadastro coloca "+ Novo" à esquerda e ações logo ao lado, dentro de barra alinhada à esquerda', () => {
+  it('RodapeCadastro coloca "+ Novo" à esquerda e ações logo ao lado, empilhando em w-full no mobile sem shrink-0', () => {
     const html = renderToStaticMarkup(
       createElement(RodapeCadastro, {
         novo: { aoClicar: () => undefined },
@@ -39,6 +51,8 @@ describe('RodapeFixo', () => {
     );
     expect(html).toContain('justify-start');
     expect(html).not.toContain('justify-end');
+    expect(html).toContain('max-sm:flex-col');
+    expect(html).toContain('max-sm:[&amp;&gt;button]:w-full');
     expect(html.indexOf('data-testid="cadastro.rodape.novo"')).toBeLessThan(html.indexOf('data-testid="cadastro.rodape.acoes"'));
   });
   it('altura: 1 + 12 + 42 + 12 = 67 px; 69 px com o botão de 44 px', () => {

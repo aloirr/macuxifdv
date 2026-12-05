@@ -39,8 +39,10 @@ export function RodapeFixo({ children, inicio, posicao = 'fixo', rotulo = ROTULO
   useAvisoAcimaDoRodape(fixo);
   return (
     <footer aria-label={rotulo} data-testid={testId} className={classesDoRodapeFixo(posicao)}>
-      <div className="flex shrink-0 flex-wrap items-center justify-start gap-2">{children}</div>
-      {inicio && <div className="ml-auto min-w-0 text-[13px] font-semibold">{inicio}</div>}
+      <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch max-sm:[&>a]:min-h-[44px] max-sm:[&>a]:w-full max-sm:[&>button]:min-h-[44px] max-sm:[&>button]:w-full">
+        {children}
+      </div>
+      {inicio && <div className="ml-auto min-w-0 text-[13px] font-normal text-ink-2 max-sm:ml-0 max-sm:w-full">{inicio}</div>}
     </footer>
   );
 }
