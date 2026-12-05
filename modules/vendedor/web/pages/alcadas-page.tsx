@@ -55,7 +55,7 @@ export function AlcadasPage() {
   ];
 
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="alcadas.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="alcadas.tela">
       {alcadas.isError && <ErrorBlock message={errorMessage(alcadas.error)} onRetry={() => void alcadas.refetch()} />}
       {alcadas.isPending && <LoadingBlock label="Carregando as alçadas…" />}
       {p && (
@@ -71,13 +71,13 @@ export function AlcadasPage() {
                 ['estoque', 'Quem aprova estoque'],
               ] as const
             ).map(([campo, rotulo]) => (
-              <div key={campo} className="grid min-h-14 grid-cols-[minmax(0,1fr)_300px] items-center gap-4">
-                <label htmlFor={`alcadas-aprovador-${campo}`} className="text-[15px] font-semibold">
+              <div key={campo} className="grid min-h-12 grid-cols-[minmax(0,1fr)_300px] items-center gap-4">
+                <label htmlFor={`alcadas-aprovador-${campo}`} className="text-[13px] font-semibold">
                   {rotulo}
                 </label>
                 <select
                   id={`alcadas-aprovador-${campo}`}
-                  className={`${CLASSE_CAMPO_BASE} h-11 w-[300px] px-3 text-[15px]`}
+                  className={`${CLASSE_CAMPO_BASE} h-[34px] max-sm:min-h-[44px] w-[300px] px-3 text-[13px]`}
                   value={form[campo]}
                   disabled={!podeGerenciar}
                   onChange={(e) => setForm({ ...form, [campo]: e.target.value as NivelAprovacao })}
@@ -93,12 +93,12 @@ export function AlcadasPage() {
             ))}
           </div>
           {podeGerenciar && (
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" disabled={!houveMudanca(form, atual)} onClick={() => setForm(atual)} data-testid="alcadas.aprovadores-descartar">
-                Descartar
-              </Button>
+            <div className="flex gap-2">
               <Button variant="primary" disabled={!houveMudanca(form, atual) || salvar.isPending} onClick={() => salvar.mutate(form)} data-testid="alcadas.aprovadores-salvar">
                 Salvar
+              </Button>
+              <Button variant="secondary" disabled={!houveMudanca(form, atual)} onClick={() => setForm(atual)} data-testid="alcadas.aprovadores-descartar">
+                Descartar
               </Button>
             </div>
           )}

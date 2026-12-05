@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, CampoBusca, type ColunaDaTabela, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, MenuAcoes, PageHeader, SelectField, TabelaDados, useToast } from '@macuxi/ui/web';
+import { Button, CampoBusca, type ColunaDaTabela, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, PageHeader, RodapeCadastro, SelectField, TabelaDados, useToast } from '@macuxi/ui/web';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import {
   buscaDosFiltrosFormas,
@@ -64,52 +64,55 @@ export function FormasPagamentoPage() {
   ];
 
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="formas-pagamento.tela">
-      <PageHeader title="Formas de pagamento e prazos" actions={<MenuAcoes variante="acoes" acoes={acoesDaPagina} />} />
+    <>
+      <div className="flex w-full flex-col gap-5" data-testid="formas-pagamento.tela">
+        <PageHeader title="Formas de pagamento e prazos" />
 
-      <FilterBar>
-        <CampoBusca rotulo="Buscar prazo ou forma" value={busca} maxLength={60} onChange={(e) => setBusca(e.target.value)} data-testid="formas-pagamento.filtro-busca" />
-        <SelectField label="Forma" value={filtros.forma} onChange={(e) => mudar({ forma: e.target.value })} data-testid="formas-pagamento.filtro-forma">
-          <option value="">Todas</option>
-          {formas.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.nome}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Situação" value={filtros.ativas} onChange={(e) => mudar({ ativas: e.target.value === '1' ? '1' : '' })} data-testid="formas-pagamento.filtro-situacao">
-          <option value="">Todas</option>
-          <option value="1">Só ativos</option>
-        </SelectField>
-        {temBusca && (
-          <Button
-            size="sm"
-            onClick={() => {
-              setBusca('');
-              mudar(FILTROS_FORMAS_VAZIOS);
-            }}
-            data-testid="formas-pagamento.limpar-filtros"
-          >
-            Limpar filtros
-          </Button>
+        <FilterBar>
+          <CampoBusca rotulo="Buscar prazo ou forma" value={busca} maxLength={60} onChange={(e) => setBusca(e.target.value)} data-testid="formas-pagamento.filtro-busca" />
+          <SelectField label="Forma" value={filtros.forma} onChange={(e) => mudar({ forma: e.target.value })} data-testid="formas-pagamento.filtro-forma">
+            <option value="">Todas</option>
+            {formas.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.nome}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField label="Situação" value={filtros.ativas} onChange={(e) => mudar({ ativas: e.target.value === '1' ? '1' : '' })} data-testid="formas-pagamento.filtro-situacao">
+            <option value="">Todas</option>
+            <option value="1">Só ativos</option>
+          </SelectField>
+          {temBusca && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setBusca('');
+                mudar(FILTROS_FORMAS_VAZIOS);
+              }}
+              data-testid="formas-pagamento.limpar-filtros"
+            >
+              Limpar filtros
+            </Button>
+          )}
+        </FilterBar>
+
+        {dados.isError && <ErrorBlock message={errorMessage(dados.error)} onRetry={() => void dados.refetch()} />}
+        {dados.isPending && <LoadingBlock label="Carregando as formas de pagamento…" />}
+        {dados.data && (
+          <div className={linhas.length === 0 ? '' : 'rounded-lg border border-line bg-surface p-4'}>
+            <TabelaDados
+              rotulo="Prazos de pagamento"
+              colunas={colunas}
+              linhas={linhas}
+              chave={(l) => l.prazo.id}
+              testId="formas-pagamento.tabela"
+              vazio={<EstadoVazio testId="formas-pagamento.vazio-prazos" titulo={temBusca ? 'Nenhum prazo com essa busca.' : 'Nenhum prazo recebido do ERP.'} />}
+              esmaecida={(l) => !prazoEfetivamenteAtivo(l)}
+            />
+          </div>
         )}
-      </FilterBar>
-
-      {dados.isError && <ErrorBlock message={errorMessage(dados.error)} onRetry={() => void dados.refetch()} />}
-      {dados.isPending && <LoadingBlock label="Carregando as formas de pagamento…" />}
-      {dados.data && (
-        <div className={linhas.length === 0 ? '' : 'rounded-2xl border border-line bg-surface p-4'}>
-          <TabelaDados
-            rotulo="Prazos de pagamento"
-            colunas={colunas}
-            linhas={linhas}
-            chave={(l) => l.prazo.id}
-            testId="formas-pagamento.tabela"
-            vazio={<EstadoVazio testId="formas-pagamento.vazio-prazos" titulo={temBusca ? 'Nenhum prazo com essa busca.' : 'Nenhum prazo recebido do ERP.'} />}
-            esmaecida={(l) => !prazoEfetivamenteAtivo(l)}
-          />
-        </div>
-      )}
-    </div>
+      </div>
+      <RodapeCadastro acoes={acoesDaPagina} testId="formas-pagamento.rodape" />
+    </>
   );
 }
