@@ -659,6 +659,34 @@ export function useVendedor() {
     [repo, garantirProdutos, recarregar, detalhe, clientes, v1, unidadesTransportadoras, prazos, ambiente],
   );
 
+  /**
+   * ADR 0090 (`RN-IA-11`, `RN-VEN-38/39`): persiste no SQLite do aparelho o rascunho gerado pela IA,
+   * permitindo revisar, ajustar e finalizar mesmo se o aparelho perder sinal depois da geração.
+   */
+  const salvarRascunhoIa = useCallback(
+    async (rascunhoIa: import('@macuxi/platform-sdk').RascunhoOrcamentoIaResposta): Promise<{ customerId: string; chave: string }> => {
+      if (!repo) throw new Error(MSG_APP_CARREGANDO);
+      const { converterRascunhoIaParaLinhasLocais } = await import('../../domain/assistente-ia');
+      const chave = `ia:${ambiente.novoId()}`;
+      await repo.guardarRascunho(chave, {
+        customer_id: rascunhoIa.cliente.id,
+        lines: converterRascunhoIaParaLinhasLocais(rascunhoIa),
+        discount_pct: 0,
+        payment_terms: rascunhoIa.prazo_pagamento_nome ?? '',
+        forma_pagamento_id: rascunhoIa.forma_pagamento_id,
+        prazo_pagamento_id: rascunhoIa.prazo_pagamento_id,
+        frete: { modalidade: rascunhoIa.frete_tipo },
+        visit_id: null,
+        route_stop_id: null,
+        updated_at: new Date().toISOString(),
+        tipo: 'orcamento',
+      });
+      await recarregar();
+      return { customerId: rascunhoIa.cliente.id, chave };
+    },
+    [repo, ambiente, recarregar],
+  );
+
   /** Salva a edição. P-2: só o pedido que ainda está na fila do aparelho (funciona sem sinal); o servidor não edita pedido aceito. */
   const salvarEdicao = useCallback(
     async (orderId: string, rascunho: Rascunho, cliente: CustomerSummary, catalogo: Product[]): Promise<ResultadoAlteracao> => {
@@ -1128,6 +1156,7 @@ export function useVendedor() {
     referenciasDeProdutos,
     preVendaLigada,
     prepararRascunhoDoPedido,
+    salvarRascunhoIa,
     salvarEdicao,
     orcamentosParaAdicionar,
     adicionarProdutoAoOrcamento,

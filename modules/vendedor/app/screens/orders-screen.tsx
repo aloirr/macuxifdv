@@ -60,6 +60,9 @@ import { AVISO_NA_FILA_SEM_SINAL, AVISO_PEDIDO_ENVIADO } from '../lib/salvar-na-
 import { PERGUNTA_DA_ALCADA } from '../../domain/botoes-resumo';
 import { errorMessage } from '../lib/erros';
 import type { AcaoDaLista } from '../../domain/acoes-da-lista';
+import { RascunhoOrcamentoIaRespostaSchema, StatusIaUsuarioRespostaSchema, type StatusIaUsuarioResposta } from '@macuxi/platform-sdk';
+import { podeExibirBotaoOrcamentoIa } from '../../domain/assistente-ia';
+import { ModalOrcamentoIaMobile } from '../components/modal-orcamento-ia';
 import { useVendedor } from '../state/use-vendedor';
 
 type Situacao = SituacaoDaLista | 'decide' | 'a_faturar' | 'card_orc' | 'card_env';
@@ -77,6 +80,28 @@ export default function OrdersScreen() {
   const podeEditar = usePode('pedido.editar');
   const podeCancelar = usePode('pedido.cancelar');
   const pode = useMemo(() => ({ criar: podeCriar, editar: podeEditar, cancelar: podeCancelar }), [podeCriar, podeEditar, podeCancelar]);
+  const [statusIa, setStatusIa] = useState<StatusIaUsuarioResposta | null>(null);
+  const [iaAberta, setIaAberta] = useState(false);
+  const mostrarBotaoIa = podeExibirBotaoOrcamentoIa({
+    perfil: app.perfil,
+    disponivel: Boolean(statusIa?.disponivel),
+    podeCriar: podeCriar && !gestao,
+  });
+  useEffect(() => {
+    if (!app.v1 || !podeCriar || gestao || offline || !ambiente.online()) return;
+    let cancelado = false;
+    void ambiente.http
+      .requisitar<unknown>('GET', '/vendedor/orcamentos/ia/status')
+      .then((res) => {
+        if (!cancelado) setStatusIa(StatusIaUsuarioRespostaSchema.parse(res));
+      })
+      .catch(() => {
+        // Sem IA habilitada ou sem sinal: o botão permanece oculto sem afetar o fluxo offline
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [app.v1, podeCriar, gestao, offline, ambiente]);
   const [acoesDe, setAcoesDe] = useState<PedidoDaLista | null>(null);
   // a folha fica montada para a animação de saída: segura o último item enquanto fecha
   const ultimoDaFolha = useRef<PedidoDaLista | null>(null);
@@ -520,6 +545,51 @@ export default function OrdersScreen() {
       {excluirDe ? (
         <DeleteOrderSheet visible title={tituloDaFolhaDeAcoes(excluirDe)} queued={excluirDe.local || excluirDe.status === 'draft'} ehOrcamento={excluirDe.tipo === 'orcamento'} busy={excluindo} error={erroExcluir} onClose={() => setExcluirDe(null)} onConfirm={(r) => void confirmarExclusao(r)} />
       ) : null}
+      {mostrarBotaoIa ? (
+        <View style={styles.barraRodapeIa} testID="orders-rodape-ia">
+          <Botao
+            testID="orders-gerar-ia"
+            nivel="principal"
+            rotulo="Gerar orçamento com IA"
+            onPress={() => setIaAberta(true)}
+          />
+        </View>
+      ) : null}
+      {mostrarBotaoIa ? (
+        <ModalOrcamentoIaMobile
+          visivel={iaAberta}
+          offline={semSinal}
+          usadoMes={statusIa?.usado_mes ?? 0}
+          limiteMes={statusIa?.limite_mes ?? 300}
+          onFechar={() => setIaAberta(false)}
+          onGerar={async (entrada) => {
+            const bruto = await ambiente.http.requisitar<unknown>('POST', '/vendedor/orcamentos/gerar-ia', {
+              body: { ...entrada, origem_app: 'campo' },
+            });
+            const parsed = RascunhoOrcamentoIaRespostaSchema.parse(bruto);
+            setStatusIa((atual) =>
+              atual
+                ? {
+                    ...atual,
+                    usado_mes: parsed.cota_usuario.usado_mes,
+                    limite_mes: parsed.cota_usuario.limite_mes,
+                    restante_mes: Math.max(0, parsed.cota_usuario.limite_mes - parsed.cota_usuario.usado_mes),
+                  }
+                : atual,
+            );
+            return parsed;
+          }}
+          onAbrirRevisao={async (rascunho) => {
+            const salvo = await app.salvarRascunhoIa(rascunho);
+            void ambiente.http
+              .requisitar('POST', '/vendedor/orcamentos/ia/conversao', {
+                body: { telemetria_id: rascunho.telemetria_id, tipo: 'orcamento' },
+              })
+              .catch(() => undefined);
+            irParaNovoPedido({ customerId: salvo.customerId, rascunhoId: salvo.chave });
+          }}
+        />
+      ) : null}
       <AvisoRapido aviso={avisos.aviso} />
     </View>
   );
@@ -632,4 +702,11 @@ const styles = StyleSheet.create({
   acoes: { alignItems: 'flex-end', paddingHorizontal: 14, paddingBottom: 10 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   cancelledTotal: { color: colors.ink3, textDecorationLine: 'line-through' },
+  barraRodapeIa: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
 });
