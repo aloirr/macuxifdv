@@ -3,16 +3,15 @@ import { definirModuloShell } from '@macuxi/platform-sdk';
 import { manifest } from '../manifest';
 import { DeParaPage } from './components/de-para-page';
 import { EmpresaIntegracaoPage } from './components/empresa-integracao-page';
-import { MonitorPage } from './components/monitor-page';
 
 /**
  * Páginas da Integração no BKO (ADR 0003; T-0051). O shell só monta se o módulo estiver efetivo (licença), o perfil for do módulo
  * (admin, analista) e a ação `monitor.ver` permitir; a API revalida tudo. O rótulo do menu é o de `manifest.apps.web.menus`.
+ * O endereço antigo `/integracao` redireciona no shell (`apps/web/lib/menu-bko.ts`) para `/empresa/integracao`.
  */
 export const moduloWeb = definirModuloShell<ComponentType>({
   manifesto: manifest,
   paginas: [
-    { id: 'monitor', caminho: 'integracao', titulo: 'Integração ERP', navegacao: 'Integração ERP', grupo: 'administracao', ordem: 30, acao: 'monitor.ver', componente: MonitorPage },
     { id: 'empresa-integracao', caminho: 'empresa/integracao', titulo: 'Integração', navegacao: 'Integração', grupo: 'empresa', ordem: 30, acao: 'monitor.ver', componente: EmpresaIntegracaoPage },
     // T-0173: o de-para sai do monitor e vai para Parâmetros > Integração (grupo 'parametros' do SDK).
     { id: 'de-para', caminho: 'parametros/integracao', titulo: 'Integração', navegacao: 'Integração', grupo: 'parametros', ordem: 32, acao: 'mapeamento.editar', componente: DeParaPage },

@@ -2,14 +2,36 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, ConfirmarExclusao, ErrorBlock, JanelaCadastro, ListaCadastro, PageHeader, Panel, SelectField, TextField, textoDeSalvo, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import {
+  Badge,
+  Button,
+  CampoBusca,
+  colunasDaListaCadastro,
+  ConfirmarExclusao,
+  ErrorBlock,
+  EstadoVazio,
+  FilterBar,
+  JanelaCadastro,
+  LoadingBlock,
+  ordemInicialDaListaCadastro,
+  Panel,
+  RodapeCadastro,
+  SelectField,
+  TabelaDados,
+  TextField,
+  textoDeSalvo,
+  tituloDoVazio,
+  useToast,
+  type AcaoDoMenu,
+  type ColunaDaTabela,
+} from '@macuxi/ui/web';
 import { TIPOS_MAPEAMENTO, type Mapeamento, type MapeamentoItem, type TipoMapeamento } from '../../contracts';
 import { ROTULO_TIPO_MAPEAMENTO, mostrarFiltrosDePara, podeExecutar } from '../lib/apresentacao';
 import { alteradoDePara, avisoDeParaSalvo, filtrarMapeamentos, itemParaRascunho, parAtivoDoMacuxi, rascunhoDeDuplicar, rascunhoNovo, type RotaDePara } from '../lib/de-para-rota';
 import { useApagarMapeamento, useCodigosMacuxi, useGravarMapeamento, useMapeamentos, useSessaoDoBko } from '../lib/queries';
 import { useRotaDePara } from '../lib/use-rota-de-para';
 
-const campo = 'h-11 w-full rounded-xl border border-field bg-surface px-3 text-[15px] text-ink';
+const campo = 'h-[34px] max-sm:min-h-[44px] w-full rounded-md border border-field bg-surface px-3 text-[13px] text-ink';
 
 /** ` · nome` depois do código (vazio sem nome): a mesma montagem no texto e na célula. */
 const sufixoNome = (nome: string | null | undefined) => (nome ? ` · ${nome}` : '');
@@ -79,89 +101,88 @@ export function DeParaPage() {
   ];
 
   if (!podeExecutar('monitor.ver', sessao.perfil)) {
-    return (
-      <>
-        <PageHeader title="De-para de códigos" />
-        <ErrorBlock message="Seu perfil não acessa a Integração. Peça acesso ao administrador do Macuxi." />
-      </>
-    );
+    return <ErrorBlock message="Seu perfil não acessa a Integração. Peça acesso ao administrador do Macuxi." />;
   }
 
   if (q.isError && !q.data) {
-    return (
-      <>
-        <PageHeader title="De-para de códigos" />
-        <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
-      </>
-    );
+    return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   }
 
   const comFiltros = mostrarFiltrosDePara(todos.length);
+  const filtrado = entidade !== '' || busca.trim() !== '';
+  const colunasOrdenadas = colunasDaListaCadastro<MapeamentoItem, ColunaDaTabela<MapeamentoItem>>(colunas);
   const janelaAberta = pode && !!q.data && rota.modo !== 'lista' && (rota.modo === 'novo' ? !rota.de || !!alvo : !!alvo);
 
   return (
     <>
-      <ListaCadastro
-        testId="pagina-integracao-de-para"
-        titulo="De-para de códigos"
-        carregando={q.isPending}
-        topo={
-          retidos.length > 0 && (
-            <Panel title="Alertas">
-              <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="integracao.mapeamento.faltando">
-                {retidos.map((f) => (
-                  <li key={f.codigo_macuxi} className="flex items-center justify-between gap-3 text-[15px]">
-                    <span>
-                      {f.pedidos} {f.pedidos === 1 ? 'pedido retido' : 'pedidos retidos'}: condição <span className="font-mono">{f.codigo_macuxi}</span> sem código do ERP
-                    </span>
-                    {pode && (
-                      <Button onClick={() => abrir({ modo: 'novo', id: '', de: '', macuxi: f.codigo_macuxi })} data-testid={`integracao.mapeamento.preencher.${f.codigo_macuxi}`}>
-                        Cadastrar
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )
-        }
-        busca={comFiltros ? { rotulo: 'Buscar', valor: busca, aoMudar: setBusca, testId: 'integracao.mapeamento.busca' } : undefined}
-        filtros={
-          comFiltros && (
-            <SelectField label="Entidade" value={entidade} onChange={(e) => setEntidade(e.target.value)} data-testid="integracao.mapeamento.filtro-entidade">
-              <option value="">Todas</option>
-              {TIPOS_MAPEAMENTO.map((t) => (
-                <option key={t} value={t}>
-                  {ROTULO_TIPO_MAPEAMENTO[t]}
-                </option>
+      <div className="flex min-w-0 flex-1 flex-col gap-5" data-testid="pagina-integracao-de-para">
+        {retidos.length > 0 && (
+          <Panel title="Alertas">
+            <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="integracao.mapeamento.faltando">
+              {retidos.map((f) => (
+                <li key={f.codigo_macuxi} className="flex items-center justify-between gap-3 text-[13px]">
+                  <span>
+                    {f.pedidos} {f.pedidos === 1 ? 'pedido retido' : 'pedidos retidos'}: condição <span className="font-mono">{f.codigo_macuxi}</span> sem código do ERP
+                  </span>
+                  {pode && (
+                    <Button onClick={() => abrir({ modo: 'novo', id: '', de: '', macuxi: f.codigo_macuxi })} data-testid={`integracao.mapeamento.preencher.${f.codigo_macuxi}`}>
+                      Cadastrar
+                    </Button>
+                  )}
+                </li>
               ))}
-            </SelectField>
-          )
-        }
-        tabela={{
-          colunas,
-          linhas: itens,
-          chave: (m) => m.id,
-          rotulo: 'De-para de códigos',
-          testId: 'integracao.mapeamentos',
-          linhaTestId: (m) => `integracao.mapeamento.${m.id}`,
-          esmaecida: (m) => !m.ativo,
-          acaoPrincipal: pode ? editar : undefined,
-          acoesExtras: pode ? extras : undefined,
-          resumo: (m) => (
-            <>
-              <span>
-                {ROTULO_TIPO_MAPEAMENTO[m.tipo]} · ERP <span className="font-mono tabular-nums">{m.codigo_erp}</span>
-              </span>
-              {!m.ativo && <Badge tone="neutral">Inativo</Badge>}
-            </>
-          ),
-        }}
-        vazio="Nenhum de-para ainda."
-        vazioComFiltro="Nenhum de-para com esses filtros."
-        filtrado={entidade !== '' || busca.trim() !== ''}
-        rodape={pode ? { novo: { aoClicar: () => abrir({ modo: 'novo', id: '', de: '', macuxi: '' }), testId: 'integracao.mapeamento.novo' } } : undefined}
-      />
+            </ul>
+          </Panel>
+        )}
+        <Panel title="De-para de códigos">
+          <div className="flex flex-col gap-4">
+            {comFiltros && (
+              <FilterBar>
+                <CampoBusca rotulo="Buscar" value={busca} onChange={(e) => setBusca(e.target.value)} data-testid="integracao.mapeamento.busca" />
+                <SelectField label="Entidade" value={entidade} onChange={(e) => setEntidade(e.target.value)} data-testid="integracao.mapeamento.filtro-entidade">
+                  <option value="">Todas</option>
+                  {TIPOS_MAPEAMENTO.map((t) => (
+                    <option key={t} value={t}>
+                      {ROTULO_TIPO_MAPEAMENTO[t]}
+                    </option>
+                  ))}
+                </SelectField>
+              </FilterBar>
+            )}
+            {q.isPending ? (
+              <LoadingBlock />
+            ) : (
+              <TabelaDados<MapeamentoItem>
+                colunas={colunasOrdenadas}
+                linhas={itens}
+                chave={(m) => m.id}
+                rotulo="De-para de códigos"
+                testId="integracao.mapeamentos"
+                linhaTestId={(m) => `integracao.mapeamento.${m.id}`}
+                esmaecida={(m) => !m.ativo}
+                acaoPrincipal={pode ? editar : undefined}
+                acoesExtras={pode ? extras : undefined}
+                ordemInicial={ordemInicialDaListaCadastro(colunasOrdenadas)}
+                resumo={(m) => (
+                  <>
+                    <span>
+                      {ROTULO_TIPO_MAPEAMENTO[m.tipo]} · ERP <span className="font-mono tabular-nums">{m.codigo_erp}</span>
+                    </span>
+                    {!m.ativo && <Badge tone="neutral">Inativo</Badge>}
+                  </>
+                )}
+                vazio={<EstadoVazio titulo={tituloDoVazio(filtrado, 'Nenhum de-para ainda.', 'Nenhum de-para com esses filtros.')} testId="pagina-integracao-de-para.vazio" />}
+              />
+            )}
+          </div>
+        </Panel>
+        {pode && (
+          <RodapeCadastro
+            novo={{ aoClicar: () => abrir({ modo: 'novo', id: '', de: '', macuxi: '' }), testId: 'integracao.mapeamento.novo' }}
+            testId="pagina-integracao-de-para.rodape"
+          />
+        )}
+      </div>
 
       {janelaAberta && (
         <JanelaDePara
@@ -295,13 +316,28 @@ function FormularioDePara({
       }}
       data-testid="integracao.mapeamento.form"
     >
-      <SelectField label="Entidade" value={v.tipo} disabled={editando} onChange={(e) => setV({ ...v, tipo: e.target.value as TipoMapeamento, codigo_macuxi: '' })} className="h-11 w-full">
-        {TIPOS_MAPEAMENTO.map((t) => (
-          <option key={t} value={t}>
-            {ROTULO_TIPO_MAPEAMENTO[t]}
-          </option>
-        ))}
-      </SelectField>
+      {editando ? (
+        <dl className="m-0 grid grid-cols-1 gap-2 rounded-lg border border-line bg-neutral-soft px-3 py-2.5 sm:grid-cols-2">
+          <div>
+            <dt className="text-[12px] font-semibold text-ink-2">Entidade</dt>
+            <dd className="m-0 text-[13px] font-medium text-ink">{ROTULO_TIPO_MAPEAMENTO[v.tipo]}</dd>
+          </div>
+          <div>
+            <dt className="text-[12px] font-semibold text-ink-2">No ERP</dt>
+            <dd className="m-0 font-mono text-[13px] tabular-nums text-ink" data-testid="integracao.mapeamento.codigo-erp">
+              {v.codigo_erp}
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <SelectField label="Entidade" value={v.tipo} onChange={(e) => setV({ ...v, tipo: e.target.value as TipoMapeamento, codigo_macuxi: '' })} className="w-full">
+          {TIPOS_MAPEAMENTO.map((t) => (
+            <option key={t} value={t}>
+              {ROTULO_TIPO_MAPEAMENTO[t]}
+            </option>
+          ))}
+        </SelectField>
+      )}
 
       <div className="flex flex-col gap-1">
         <label htmlFor="integracao-depara-macuxi" className="text-[12px] font-semibold text-ink-2">
@@ -322,14 +358,14 @@ function FormularioDePara({
               data-testid="integracao.mapeamento.codigo-macuxi"
             />
             {!v.codigo_macuxi && (
-              <ul className="m-0 max-h-56 list-none overflow-auto rounded-xl border border-field bg-surface p-1" role="listbox" aria-label="Códigos do Macuxi">
+              <ul className="m-0 max-h-56 list-none overflow-auto rounded-lg border border-field bg-surface p-1" role="listbox" aria-label="Códigos do Macuxi">
                 {codigos.isPending && <li className="px-3 py-2 text-[13px] text-ink-2">Carregando…</li>}
                 {lista.map((i) => {
                   const outro = jaTem(i.codigo);
                   const n = retidos.find((r) => r.codigo_macuxi === i.codigo)?.pedidos;
                   return (
                     <li key={i.codigo}>
-                      <button type="button" role="option" aria-selected={false} disabled={!!outro} onClick={() => setV({ ...v, codigo_macuxi: i.codigo })} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-[15px] hover:bg-ground disabled:text-disabled disabled:hover:bg-transparent">
+                      <button type="button" role="option" aria-selected={false} disabled={!!outro} onClick={() => setV({ ...v, codigo_macuxi: i.codigo })} className="flex min-h-[34px] max-sm:min-h-[44px] w-full items-center justify-between gap-2 rounded-md px-3 text-left text-[13px] hover:bg-ground disabled:text-disabled disabled:hover:bg-transparent">
                         <span>
                           <CodigoENome codigo={i.codigo} nome={i.nome} />
                         </span>
@@ -344,8 +380,10 @@ function FormularioDePara({
         )}
       </div>
 
-      <TextField label="No ERP" required value={v.codigo_erp} maxLength={60} readOnly={editando} onChange={(e) => setV({ ...v, codigo_erp: e.target.value })} className="h-11 w-full" data-testid="integracao.mapeamento.codigo-erp" />
-      <TextField label="Descrição (opcional)" value={v.descricao ?? ''} maxLength={200} onChange={(e) => setV({ ...v, descricao: e.target.value })} className="h-11 w-full" />
+      {!editando && (
+        <TextField label="No ERP" required value={v.codigo_erp} maxLength={60} onChange={(e) => setV({ ...v, codigo_erp: e.target.value })} className="w-full" data-testid="integracao.mapeamento.codigo-erp" />
+      )}
+      <TextField label="Descrição (opcional)" value={v.descricao ?? ''} maxLength={200} onChange={(e) => setV({ ...v, descricao: e.target.value })} className="w-full" />
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
     </form>
   );
