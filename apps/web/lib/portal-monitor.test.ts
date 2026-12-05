@@ -131,7 +131,7 @@ describe('detalhe por entidade e Conector', () => {
     });
     expect(situacaoDaEntidade(detalhe({ ultimo_lote: { ...lote, status: 'concluido' } }))).toEqual({
       rotulo: 'Em dia',
-      tom: 'success',
+      tom: null,
     });
     const corrigir = { codigo: 'campo_obrigatorio' as const, classe: 'corrigir_no_erp' as const, linhas: 3 };
     expect(

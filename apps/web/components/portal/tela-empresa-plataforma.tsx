@@ -21,7 +21,6 @@ import { AvisoEmpresaCriada, EmpresaDados, EmpresaLicencas } from './aba-empresa
 import { CartaoMarca } from './cartao-logo';
 import { IntegracaoDoPortal } from './integracao-portal';
 import { MolduraPlataforma } from './moldura-plataforma';
-import { PassoEmpresa } from './passo-empresa-legado';
 import { useEmpresaDoPortal } from './seletor-empresa';
 import { CHAVE_EMPRESAS } from './tela-empresas';
 
@@ -84,29 +83,26 @@ export function TelaEmpresaDados() {
 export function TelaEmpresaLicencas() {
   const qc = useQueryClient();
   return (
-    <TelaDaEmpresa titulo="Licenças" testId="plataforma.empresa-licencas">
-      {(e, time) => (
-        <EmpresaLicencas
-          tenant={e.id}
-          modulos={e.modulos}
-          timeMacuxi={time}
-          semPlano={(comEscolher) => (
-            <PassoEmpresa
-              existente={{
-                id: e.id,
-                codigo: e.codigo,
-                razao_social: e.razao_social,
-                cnpj: e.cnpj,
-                fuso: e.fuso,
-                modulos: e.modulos,
-              }}
-              secundario={comEscolher}
-              aoGravar={() => void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS })}
-            />
-          )}
-        />
-      )}
-    </TelaDaEmpresa>
+    <MolduraPlataforma>
+      <ConteudoDaEmpresa testId="plataforma.empresa-licencas">
+        {(e, time) => (
+          <EmpresaLicencas
+            tenant={e.id}
+            modulos={e.modulos}
+            empresa={{
+              id: e.id,
+              codigo: e.codigo,
+              razao_social: e.razao_social,
+              cnpj: e.cnpj,
+              fuso: e.fuso,
+              modulos: e.modulos,
+            }}
+            timeMacuxi={time}
+            aoAtualizarEmpresa={() => void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS })}
+          />
+        )}
+      </ConteudoDaEmpresa>
+    </MolduraPlataforma>
   );
 }
 

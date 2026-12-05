@@ -15,52 +15,36 @@
  * testIDs: empresa-pagina.licencas, empresa-pagina.apps, empresa-pagina.dados, empresa-pagina.criada.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { CAMINHO_APPS } from '@macuxi/core/web';
-import { classesDoBotao, cx, IconDownload, Notice } from '@macuxi/ui/web';
+import { Notice } from '@macuxi/ui/web';
 
-import { ehRotaAusente } from '@/lib/portal-api';
 import type { EmpresaResumo } from '@/lib/portal-empresa-acoes';
 import { retirarEmpresaCriada, TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
-import { fichaSemPlano } from '@/lib/portal-planos';
 
 import { CartaoAdmins } from './cartao-admins';
 import { CartaoDadosCadastrais } from './cartao-dados-cadastrais';
-import { CartaoModulosLicenciados } from './cartao-modulos-licenciados';
-import { CartaoPlano, EscolherPlano, useFicha } from './cartao-plano';
+import { TelaLicencasPortal, type EmpresaParaLicencas } from './tela-licencas-portal';
 
 export interface PropsEmpresaLicencas {
   tenant: string;
-  /** Módulos da empresa (lista de empresas), para o cartão "Módulos licenciados" da empresa sem plano. */
+  /** Módulos da empresa (lista de empresas), usados na empresa sem plano. */
   modulos: EmpresaResumo['modulos'];
-  /** Só na empresa sem plano: dentro do cartão "Módulos licenciados" (RD-2613); com "Escolher plano" no cartão, a ação dele é secundária. */
-  semPlano?: (comEscolher: boolean) => ReactNode;
-  /** Falso para o admin do cliente: só vê (sem "Trocar de plano", "Escolher plano" nem `semPlano`). */
+  /** Dados da empresa (contexto `Nome · CÓDIGO` e gravação de módulos em empresa sem plano). */
+  empresa?: EmpresaParaLicencas;
+  /** Falso para o admin do cliente: somente leitura (RN-CORE-33). */
   timeMacuxi?: boolean;
+  /** Chamado após gravar novos módulos na empresa sem plano para atualizar a lista de empresas. */
+  aoAtualizarEmpresa?: () => void;
 }
 
-export function EmpresaLicencas({ tenant, modulos, semPlano, timeMacuxi = true }: PropsEmpresaLicencas) {
-  const ficha = useFicha(tenant);
-  const sem = ficha.isError && fichaSemPlano(ficha.error);
-  // "Escolher plano" só com os planos ligados: o 404 de rota (`MACUXI_PLANOS` desligado) não tem catálogo
-  const podeEscolher = sem && timeMacuxi && !ehRotaAusente(ficha.error);
-  const principal = sem ? (
-    <CartaoModulosLicenciados modulos={modulos} acao={podeEscolher ? <EscolherPlano tenant={tenant} /> : undefined}>
-      {timeMacuxi && semPlano?.(podeEscolher)}
-    </CartaoModulosLicenciados>
-  ) : (
-    <CartaoPlano tenant={tenant} podeTrocar={timeMacuxi} />
-  );
+export function EmpresaLicencas({ tenant, modulos, empresa, timeMacuxi = true, aoAtualizarEmpresa }: PropsEmpresaLicencas) {
   return (
-    <div data-testid="empresa-pagina.licencas" data-sem-plano={sem ? 'sim' : undefined} className="grid items-start gap-4 md:grid-cols-[1.25fr_1fr]">
-      <div className="flex min-w-0 flex-col gap-4">
-        {principal}
-        {!timeMacuxi && (
-          <a data-testid="empresa-pagina.apps" href={CAMINHO_APPS} className={cx(classesDoBotao('secondary'), 'min-h-11 self-start no-underline')}>
-            <IconDownload size={16} /> Baixar os apps
-          </a>
-        )}
-      </div>
-    </div>
+    <TelaLicencasPortal
+      tenant={tenant}
+      modulos={modulos}
+      empresa={empresa}
+      timeMacuxi={timeMacuxi}
+      aoAtualizarEmpresa={aoAtualizarEmpresa}
+    />
   );
 }
 

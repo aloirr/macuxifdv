@@ -85,6 +85,7 @@
     --mx-cor-aviso-texto: var(--color-warning);
     --mx-cor-aviso-fundo: var(--color-warning-soft);
     --mx-cor-linha-alternada: var(--color-linha-alternada);
+    --mx-cor-linha-hover: rgba(30, 51, 80, 0.05);
     --mx-cor-ativo-texto: var(--mx-cor-verde-sucesso);
     --mx-cor-inativo-fundo: var(--mx-cor-nevoa);
     --mx-cor-linha-suave: var(--mx-cor-nevoa);
