@@ -41,3 +41,4 @@ export { chaveDoCacheIntegracao, useMonitorDetalhes } from './lib/queries';
 export { AreaIntegracaoEmpresa } from './components/area-integracao-empresa';
 export { PainelCredencialEmpresa, testIdDaChave, textoDasBases } from './components/painel-credencial-empresa';
 export { NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila } from './lib/apresentacao-conectores';
+export { gerarPdfGuiaConector, NOME_ARQUIVO_GUIA_CONECTOR, type OpcoesGuiaConectorPdf } from '../domain/guia-conector-pdf';

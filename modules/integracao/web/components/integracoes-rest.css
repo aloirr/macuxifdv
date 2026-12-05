@@ -577,7 +577,7 @@
 /* Barra de ações no rodapé da área útil (T-0228: sticky bottom-0 mt-auto, SEMPRE acima do rodapé azul escuro) */
 .rodape-pagina-fdv {
   position: sticky;
-  bottom: 0;
+  bottom: var(--faixa-rodape-altura, 0px);
   z-index: 20;
   margin-top: auto;
   margin-left: -1rem;

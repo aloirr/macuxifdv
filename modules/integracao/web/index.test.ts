@@ -6,10 +6,12 @@ describe('web/index: API pública enxuta (RD-0964)', () => {
     expect(Object.keys(web).sort()).toEqual([
       'AreaIntegracaoEmpresa',
       'LogDaEntidade',
+      'NOME_ARQUIVO_GUIA_CONECTOR',
       'NOME_DA_BASE',
       'PainelCredencialEmpresa',
       'SAUDE_DO_CONECTOR',
       'chaveDoCacheIntegracao',
+      'gerarPdfGuiaConector',
       'loteEmAndamento',
       'moduloWeb',
       'reprocessarEntidadeNoPortal',

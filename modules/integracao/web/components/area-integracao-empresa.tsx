@@ -1,65 +1,106 @@
 import type { ReactNode } from 'react';
 import { Panel } from '@macuxi/ui/web';
 
-function Passo({ n, children }: { n: number; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span aria-hidden="true" className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-semibold text-white">
-        {n}
-      </span>
-      {children}
-    </span>
-  );
-}
-
-interface AreaIntegracaoEmpresaProps {
+export interface AreaIntegracaoEmpresaProps {
   conectores: ReactNode;
-  baixarConector: ReactNode;
+  /** @deprecated Substituído por `guiaConector`; mantido opcional para transição retrocompatível entre PRs. */
+  baixarConector?: ReactNode;
   gerarCredencialConector: ReactNode;
   gerarCredencialApi: ReactNode;
+  guiaConector?: ReactNode;
   guia: ReactNode;
   credenciais: ReactNode;
   dialogos: ReactNode;
 }
 
-/** Conteúdo da área Empresa aprovado na T-0215; a sessão de cada origem fornece os controles. */
-export function AreaIntegracaoEmpresa({ conectores, baixarConector, gerarCredencialConector, gerarCredencialApi, guia, credenciais, dialogos }: AreaIntegracaoEmpresaProps) {
+/**
+ * Nova tela Integração (T-0235): grade simétrica 2 colunas × 4 linhas alinhadas em desktop (`md:`),
+ * sem card solto no topo e sem passos numerados redundantes:
+ * - Linha 1: Integração via Conector | Integração via API
+ * - Linha 2: tabela Conectores       | tabela Credenciais
+ * - Linha 3: Gerar a credencial      | Gerar a credencial (alturas igualadas)
+ * - Linha 4: Guia do Conector        | Guia da API (alturas igualadas)
+ * No mobile (`< md`), a ordem natural do DOM empilha todo o bloco Conector, uma divisória horizontal e todo o bloco API.
+ */
+export function AreaIntegracaoEmpresa({
+  conectores,
+  baixarConector,
+  gerarCredencialConector,
+  gerarCredencialApi,
+  guiaConector,
+  guia,
+  credenciais,
+  dialogos,
+}: AreaIntegracaoEmpresaProps) {
+  const blocoGuiaConector =
+    guiaConector ??
+    (baixarConector ? (
+      <Panel title="Guia" className="h-full flex-1">
+        {baixarConector}
+      </Panel>
+    ) : null);
+
   return (
-    <div data-testid="integracao.aba" className="grid md:grid-cols-2">
-      {/* no topo (R-20261124-090510): ocupa as duas colunas e se separa dos dois lados pelo filete de 1 px */}
-      <div data-testid="integracao.topo" className="mb-6 min-w-0 border-b border-line pb-6 md:col-span-2">
-        {conectores}
-      </div>
-      {/* divisória: filete de 1 px (`line`) no meio, da altura do lado mais alto, 24 px de folga; abaixo de 768 px, horizontal */}
-      <section aria-labelledby="integracao-conector" className="flex min-w-0 flex-col gap-4 border-b border-line pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
-        <h2 id="integracao-conector" className="m-0 text-[20px] font-bold">
+    <div data-testid="integracao.aba" className="grid grid-cols-1 md:grid-cols-2">
+      {/* Coluna 1 — Integração via Conector (no mobile, vem primeiro na ordem natural do DOM) */}
+      <div className="min-w-0 pb-4 md:col-start-1 md:row-start-1 md:border-r md:border-line md:pr-6">
+        <h2 id="integracao-conector" className="m-0 text-[20px] font-bold text-accent-ink">
           Integração via Conector
         </h2>
-        <Panel title={<Passo n={1}>Baixar o Conector</Passo>}>
-          {baixarConector}
-        </Panel>
-        <Panel title={<Passo n={2}>Gerar a credencial</Passo>}>
+      </div>
+
+      <div
+        data-testid="integracao.coluna-conector.conectores"
+        className="flex min-w-0 flex-col pb-4 md:col-start-1 md:row-start-2 md:border-r md:border-line md:pr-6"
+      >
+        {conectores}
+      </div>
+
+      <div
+        data-testid="integracao.coluna-conector.gerar"
+        className="flex min-w-0 flex-col pb-4 md:col-start-1 md:row-start-3 md:border-r md:border-line md:pr-6"
+      >
+        <Panel title="Gerar a credencial" className="h-full flex-1">
           {gerarCredencialConector}
         </Panel>
-        <Panel title={<Passo n={3}>Instalar o Conector</Passo>}>
-          <ol className="m-0 list-decimal space-y-0.5 pl-5 text-[15px]">
-            <li>Instale o Conector no servidor do ERP.</li>
-            <li>Cole o identificador e a chave na configuração.</li>
-            <li>Inicie o serviço.</li>
-          </ol>
-        </Panel>
-      </section>
+      </div>
 
-      <section aria-labelledby="integracao-api" className="flex min-w-0 flex-col gap-4 pt-6 md:pt-0 md:pl-6">
-        <h2 id="integracao-api" className="m-0 text-[20px] font-bold">
+      <div
+        data-testid="integracao.coluna-conector.guia"
+        className="flex min-w-0 flex-col pb-6 md:col-start-1 md:row-start-4 md:border-r md:border-line md:pr-6 md:pb-0"
+      >
+        {blocoGuiaConector}
+      </div>
+
+      {/* Divisória horizontal no mobile entre Conector e API */}
+      <hr aria-hidden="true" className="my-0 border-0 border-t border-line md:hidden" />
+
+      {/* Coluna 2 — Integração via API (alinhada linha a linha com a Coluna 1 em desktop) */}
+      <div className="min-w-0 pt-6 pb-4 md:col-start-2 md:row-start-1 md:pt-0 md:pl-6">
+        <h2 id="integracao-api" className="m-0 text-[20px] font-bold text-accent-ink">
           Integração via API
         </h2>
-        <Panel title="Gerar a credencial">
+      </div>
+
+      <div
+        data-testid="integracao.coluna-api.credenciais"
+        className="flex min-w-0 flex-col pb-4 md:col-start-2 md:row-start-2 md:pl-6"
+      >
+        {credenciais}
+      </div>
+
+      <div
+        data-testid="integracao.coluna-api.gerar"
+        className="flex min-w-0 flex-col pb-4 md:col-start-2 md:row-start-3 md:pl-6"
+      >
+        <Panel title="Gerar a credencial" className="h-full flex-1">
           {gerarCredencialApi}
         </Panel>
+      </div>
+
+      <div data-testid="integracao.coluna-api.guia" className="flex min-w-0 flex-col md:col-start-2 md:row-start-4 md:pl-6">
         {guia}
-        {credenciais}
-      </section>
+      </div>
 
       {dialogos}
     </div>
