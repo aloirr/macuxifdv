@@ -43,7 +43,7 @@ interface ModuloDbctl {
 
 const CAMINHO_DBCTL = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../../scripts/deploy/producao/dbctl/servidor.mjs',
+  '../../../scripts/deploy/producao/dbctl-servidor.mjs',
 );
 const dbctlModulo = (await import(pathToFileURL(CAMINHO_DBCTL).href)) as ModuloDbctl;
 const { AAD_FDV, carregarChaveMestra, criarControladorDbctl, decifrarCofreBanco, iniciarServidorDbctl } = dbctlModulo;

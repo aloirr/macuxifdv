@@ -298,11 +298,11 @@ if [ ! -s "$CHAVE_DBCTL" ]; then
   chmod 600 "$CHAVE_DBCTL"
   log "dbctl: chave mestra gerada em $CHAVE_DBCTL (0600)"
 fi
-if [ -f "$ORIGEM/dbctl/servidor.mjs" ]; then
-  install -m 755 -o root -g root "$ORIGEM/dbctl/servidor.mjs" /opt/macuxi-dbctl/servidor.mjs
+if [ -f "$ORIGEM/dbctl-servidor.mjs" ]; then
+  install -m 755 -o root -g root "$ORIGEM/dbctl-servidor.mjs" /opt/macuxi-dbctl/servidor.mjs
 fi
-if [ -f "$ORIGEM/dbctl/materializar.sh" ]; then
-  install -m 755 -o root -g root "$ORIGEM/dbctl/materializar.sh" /opt/macuxi-dbctl/materializar.sh
+if [ -f "$ORIGEM/dbctl-materializar.sh" ]; then
+  install -m 755 -o root -g root "$ORIGEM/dbctl-materializar.sh" /opt/macuxi-dbctl/materializar.sh
 fi
 mudou=0
 gravar_unidade /etc/systemd/system/macuxi-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh (ADR 0091). Não edite à mão.

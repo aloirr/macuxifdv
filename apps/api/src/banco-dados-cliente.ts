@@ -6,6 +6,7 @@
  * - Redige qualquer segredo em mensagens de erro (RN-BD-13 / Regra 8).
  */
 import net from 'node:net';
+import { clearTimeout, setTimeout } from 'node:timers';
 import { CODIGOS_BANCO_DADOS, redigirSegredosBanco } from '@macuxi/platform-sdk';
 import { ErroHttp } from './erros';
 
@@ -59,7 +60,9 @@ export function criarClienteDbctlSocket(socketPath: string): ClienteDbctl {
         const timer = setTimeout(() => {
           finalizarErro(504, CODIGOS_BANCO_DADOS.controladorIndisponivel, 'Tempo esgotado aguardando o controlador de banco da VM.');
         }, timeoutMs);
-        timer.unref?.();
+        if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
+          (timer as { unref: () => void }).unref();
+        }
 
         sock.setEncoding('utf8');
 
