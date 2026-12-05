@@ -8,7 +8,7 @@
  */
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Bar, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, KpiCard, KpiGrid, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, rotuloComContagem, SelectField, TabelaDados, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Bar, Button, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, KpiCard, KpiGrid, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, rotuloComContagem, SelectField, TabelaDados, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useCallback, useEffect, useState } from 'react';
 import type { ResultadoPergunta } from '../../contracts';
 import { lerFiltrosResultado, paraBusca, type FiltrosResultado } from '../lib/filtros-url';
@@ -127,32 +127,23 @@ export function ResultadosPage() {
   ];
 
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="resultado.tela">
-      <PageHeader
-        eyebrow={<a href="/pesquisas" className="text-accent-ink">‹ Pesquisas</a>}
-        title={`Resultados · ${titulo}`}
-        actions={
-          podeExportar ? (
-            <MenuAcoes
-              variante="acoes"
-              rotulo="Mais ações"
-              testId="resultado.mais-acoes"
-              acoes={[{ id: 'exportar', rotulo: exportando ? 'Exportando…' : 'Exportar CSV', desligada: exportando, aoEscolher: () => void exportar(), testId: 'resultado.exportar' }]}
-            />
-          ) : null
-        }
-      />
-      {erroExportar ? <Notice tone="danger">{erroExportar}</Notice> : null}
+    <>
+      <div className="flex w-full flex-col gap-5" data-testid="resultado.tela">
+        <PageHeader
+          eyebrow={<a href="/pesquisas" className="text-accent-ink">‹ Pesquisas</a>}
+          title={`Resultados · ${titulo}`}
+        />
+        {erroExportar ? <Notice tone="danger">{erroExportar}</Notice> : null}
 
-      <FilterBar>
-        <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-2">
-          De
-          <input type="date" className="h-[38px] rounded-[10px] border border-field px-3 text-[15px]" value={f.de ?? ''} onChange={(e) => mudar({ de: e.target.value || undefined })} data-testid="resultado.de" />
-        </label>
-        <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-2">
-          Até
-          <input type="date" className="h-[38px] rounded-[10px] border border-field px-3 text-[15px]" value={f.ate ?? ''} min={f.de} onChange={(e) => mudar({ ate: e.target.value || undefined })} data-testid="resultado.ate" />
-        </label>
+        <FilterBar>
+          <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-2">
+            De
+            <input type="date" className="h-[34px] max-sm:min-h-[44px] rounded-md border border-field bg-surface px-3 text-[13px] text-ink" value={f.de ?? ''} onChange={(e) => mudar({ de: e.target.value || undefined })} data-testid="resultado.de" />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-2">
+            Até
+            <input type="date" className="h-[34px] max-sm:min-h-[44px] rounded-md border border-field bg-surface px-3 text-[13px] text-ink" value={f.ate ?? ''} min={f.de} onChange={(e) => mudar({ ate: e.target.value || undefined })} data-testid="resultado.ate" />
+          </label>
         <SelectField label="Versão" value={f.versao ?? ''} onChange={(e) => mudar({ versao: e.target.value || undefined })} data-testid="resultado.versao">
           <option value="">Todas (consolidado)</option>
           {publicadas.map((v) => (
@@ -208,6 +199,14 @@ export function ResultadosPage() {
           ) : null}
         </>
       ) : null}
-    </div>
+      </div>
+      {podeExportar ? (
+        <RodapeFixo testId="resultado.rodape" rotulo="Ações dos resultados">
+          <Button disabled={exportando} onClick={() => void exportar()} data-testid="resultado.exportar">
+            {exportando ? 'Exportando…' : 'Exportar CSV'}
+          </Button>
+        </RodapeFixo>
+      ) : null}
+    </>
   );
 }

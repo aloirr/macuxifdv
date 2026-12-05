@@ -116,7 +116,7 @@ export function QuestionariosPage() {
 
   if (lista.isError && !lista.data) {
     return (
-      <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="pesquisa.lista">
+      <div className="flex w-full flex-col gap-5" data-testid="pesquisa.lista">
         <PageHeader title="Pesquisas" />
         <ErrorBlock message={errorMessage(lista.error)} onRetry={() => void lista.refetch()} />
       </div>
@@ -124,7 +124,7 @@ export function QuestionariosPage() {
   }
 
   return (
-    <div className="w-full max-w-[1180px]">
+    <div className="w-full">
       <ListaCadastro<QuestionarioResumo>
         testId="pesquisa.lista"
         titulo={rotuloComContagem('Pesquisas', itens.length)}

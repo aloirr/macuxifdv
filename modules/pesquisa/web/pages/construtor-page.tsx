@@ -8,7 +8,7 @@
 import { ROTULO_PERFIL } from '@macuxi/platform-sdk';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, CampoFormulario, CLASSE_CAMPO, ConfirmarExclusao, cx, ErrorBlock, EstadoVazio, formatDateTime, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, rotuloComContagem } from '@macuxi/ui/web';
+import { Badge, Button, CampoFormulario, CLASSE_CAMPO, classesDoBotao, ConfirmarExclusao, cx, ErrorBlock, EstadoVazio, formatDateTime, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, rotuloComContagem } from '@macuxi/ui/web';
 import { useEffect, useMemo, useState } from 'react';
 import { FREQUENCIAS, PERFIS_QUE_RESPONDEM, TIPOS_PERGUNTA, type QuestionarioVersao, type TipoPergunta } from '../../contracts';
 import { versaoVigente } from '../../domain';
@@ -121,33 +121,11 @@ export function ConstrutorPage() {
   const adicionar = (tipo: TipoPergunta) => mudar({ perguntas: [...form.perguntas, novaPergunta(tipo, novoId)] });
 
   return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-5" data-testid="construtor.tela">
+    <div className="flex w-full flex-col gap-5" data-testid="construtor.tela">
       <PageHeader
         eyebrow={<a href="/pesquisas" className="text-accent-ink">‹ Pesquisas</a>}
         title={form.titulo || 'Questionário'}
-        badge={arquivado ? <Badge tone="neutral">Inativo</Badge> : rascunho ? <Badge tone="pending">Rascunho v{rascunho.numero}</Badge> : <Badge tone="success">Publicada v{exibida.numero}</Badge>}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {podeResultados && vigente ? (
-              <a href={`/pesquisa-resultados?id=${id}`} className="inline-flex h-[42px] items-center rounded-xl border border-field px-4 text-[15px] font-semibold text-ink" data-testid="construtor.resultados">
-                Resultados
-              </a>
-            ) : null}
-            {podeEditar && !rascunho && !arquivado ? (
-              <Button variant="primary" onClick={() => void abrirEdicao()} disabled={acoes.salvar.isPending} data-testid="construtor.editar">
-                Editar
-              </Button>
-            ) : null}
-            {podeArquivar && !arquivado ? (
-              <MenuAcoes
-                variante="acoes"
-                rotulo="Mais ações"
-                testId="construtor.mais-acoes"
-                acoes={[{ id: 'inativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setConfirmaInativar(true), testId: 'construtor.inativar' }]}
-              />
-            ) : null}
-          </div>
-        }
+        badge={arquivado ? <Badge tone="neutral">Inativo</Badge> : rascunho ? <Badge tone="pending">Rascunho v{rascunho.numero}</Badge> : <Badge tone="neutral">Publicada v{exibida.numero}</Badge>}
       />
       <ConfirmarExclusao
         open={confirmaInativar}
@@ -288,16 +266,31 @@ export function ConstrutorPage() {
         </ul>
       </Panel>
 
-      {!ro || (podePublicar && rascunho && !arquivado) ? (
+      {!ro || (podePublicar && rascunho && !arquivado) || (podeEditar && !rascunho && !arquivado) || (podeResultados && vigente) || (podeArquivar && !arquivado) ? (
         <RodapeFixo posicao="colado" testId="construtor.barra" inicio={sujo ? <span className="text-warning">Alterações não salvas</span> : undefined}>
+          {podePublicar && rascunho && !arquivado ? (
+            <Button variant="primary" onClick={() => void publicar()} disabled={acoes.publicar.isPending || acoes.salvar.isPending} data-testid="construtor.publicar">
+              Publicar versão {rascunho.numero}
+            </Button>
+          ) : null}
+          {podeEditar && !rascunho && !arquivado ? (
+            <Button variant="primary" onClick={() => void abrirEdicao()} disabled={acoes.salvar.isPending} data-testid="construtor.editar">
+              Editar
+            </Button>
+          ) : null}
           {!ro ? (
-            <Button onClick={() => void salvar()} disabled={acoes.salvar.isPending || !form.titulo.trim() || !form.inicio} data-testid="construtor.salvar" className="max-md:h-11">
+            <Button onClick={() => void salvar()} disabled={acoes.salvar.isPending || !form.titulo.trim() || !form.inicio} data-testid="construtor.salvar">
               {acoes.salvar.isPending ? 'Salvando…' : 'Salvar rascunho'}
             </Button>
           ) : null}
-          {podePublicar && rascunho && !arquivado ? (
-            <Button variant="primary" onClick={() => void publicar()} disabled={acoes.publicar.isPending || acoes.salvar.isPending} data-testid="construtor.publicar" className="max-md:h-11">
-              Publicar versão {rascunho.numero}
+          {podeResultados && vigente ? (
+            <a href={`/pesquisa-resultados?id=${id}`} className={classesDoBotao('secondary')} data-testid="construtor.resultados">
+              Resultados
+            </a>
+          ) : null}
+          {podeArquivar && !arquivado ? (
+            <Button variant="danger" onClick={() => setConfirmaInativar(true)} data-testid="construtor.inativar">
+              Inativar
             </Button>
           ) : null}
         </RodapeFixo>
