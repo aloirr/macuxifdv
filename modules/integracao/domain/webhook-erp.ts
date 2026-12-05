@@ -213,7 +213,7 @@ const CATALOGO_EVENTOS: Readonly<Record<EventoWebhookErpConhecido, DefinicaoEven
   'cadastros.preco.alterado@v1': { tipo: 'recurso', recurso: 'precos', thin: false },
   'cadastros.estoque.alterado@v1': { tipo: 'recurso', recurso: 'estoque', thin: false },
   'cadastros.cliente.alterado@v1': { tipo: 'recurso', recurso: 'clientes', thin: true },
-  'cadastros.cliente_endereco.alterado@v1': { tipo: 'recurso', recurso: 'enderecos', thin: true },
+  'cadastros.cliente_endereco.alterado@v1': { tipo: 'recurso', recurso: 'clientes', thin: true },
   'cadastros.pre_cadastro.decidido@v1': { tipo: 'pre_cadastro', thin: true },
   'pedido.pedido.recebido@v1': { tipo: 'pedido' },
   'pedido.pedido.aprovado@v1': { tipo: 'pedido' },
