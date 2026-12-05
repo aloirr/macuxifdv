@@ -145,7 +145,7 @@ describe('admin do cliente só vai ao BKO quando a página existe no registro (�
   });
   it('o registro real do BKO é o dos módulos instalados (as páginas deles entram sem mudar o portal)', () => {
     expect(paginaDoBkoExiste('clientes')).toBe(true);
-    expect(paginaDoBkoExiste('integracao')).toBe(true);
+    expect(paginaDoBkoExiste('empresa/integracao')).toBe(true);
     expect(paginaDoBkoExiste('nao-existe')).toBe(false);
   });
   it('no portal, o admin do cliente vê só o grupo Empresa e só a empresa da sessão', () => {

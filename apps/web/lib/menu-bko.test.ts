@@ -361,15 +361,12 @@ describe('menu do BKO: registro real dos 8 módulos com menuParametros (ADRs 005
     expect(cabeTudoAberto(grupos, tudo - 1)).toBe(false);
   });
 
-  it('com Empresa no shell e Carteira ainda fora, /integracao redireciona para /empresa/integracao (R5)', () => {
-    expect(existe('integracao')).toBe(true);
+  it('com Empresa no shell e Carteira ainda fora, /integracao e #usuarios-e-modulos redirecionam para Empresa (R5 / Onda 1)', () => {
+    expect(existe('integracao')).toBe(false);
     expect(existe('empresa/integracao')).toBe(true);
     expect(destinoDeEnderecoAntigo('/integracao', '', visao, existe)).toBe('/empresa/integracao');
-    for (const [caminho, hash] of [
-      ['/carteira', ''],
-      ['/parametros/acesso', '#usuarios-e-modulos'],
-    ] as const)
-      expect(destinoDeEnderecoAntigo(caminho, hash, visao, existe)).toBeNull();
+    expect(destinoDeEnderecoAntigo('/parametros/acesso', '#usuarios-e-modulos', visao, existe)).toBe('/empresa/licencas');
+    expect(destinoDeEnderecoAntigo('/carteira', '', visao, existe)).toBeNull();
   });
 });
 
