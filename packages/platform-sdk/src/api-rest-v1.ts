@@ -293,6 +293,7 @@ export const MODOS_INTEGRACAO_EMPRESA = [
   'hub_proprio',
   'em_virada_validacao',
   'consumidor_erp_rest',
+  'compatibilidade_maxpedido',
 ] as const;
 export const ModoIntegracaoEmpresa = z.enum(MODOS_INTEGRACAO_EMPRESA);
 export type ModoIntegracaoEmpresa = z.infer<typeof ModoIntegracaoEmpresa>;
@@ -300,11 +301,12 @@ export type ModoIntegracaoEmpresa = z.infer<typeof ModoIntegracaoEmpresa>;
 /** Padrão de toda empresa nova ou sem linha em `integracao.empresa_modo`. */
 export const MODO_INTEGRACAO_PADRAO: ModoIntegracaoEmpresa = 'hub_proprio';
 
-/** Transições permitidas na máquina de estados `integracao.empresa_modo` (RN-INT-33). */
+/** Transições permitidas na máquina de estados `integracao.empresa_modo` (RN-INT-33, RN-INT-35). */
 export const TRANSICOES_MODO_INTEGRACAO: Readonly<Record<ModoIntegracaoEmpresa, readonly ModoIntegracaoEmpresa[]>> = Object.freeze({
-  hub_proprio: Object.freeze(['em_virada_validacao'] as const),
+  hub_proprio: Object.freeze(['em_virada_validacao', 'compatibilidade_maxpedido'] as const),
   em_virada_validacao: Object.freeze(['consumidor_erp_rest', 'hub_proprio'] as const),
   consumidor_erp_rest: Object.freeze(['hub_proprio'] as const),
+  compatibilidade_maxpedido: Object.freeze(['hub_proprio'] as const),
 });
 
 export type MotivoTransicaoModoInvalida =
@@ -318,16 +320,17 @@ export type ResultadoTransicaoModo =
   | { readonly ok: true; readonly de: ModoIntegracaoEmpresa; readonly para: ModoIntegracaoEmpresa }
   | { readonly ok: false; readonly motivo: MotivoTransicaoModoInvalida; readonly mensagem: string };
 
-/** Verifica se o arco `de -> para` existe na máquina de estados `integracao.empresa_modo` (RN-INT-33). */
+/** Verifica se o arco `de -> para` existe na máquina de estados `integracao.empresa_modo` (RN-INT-33, RN-INT-35). */
 export function transicaoModoIntegracaoPermitida(de: ModoIntegracaoEmpresa, para: ModoIntegracaoEmpresa): boolean {
   return TRANSICOES_MODO_INTEGRACAO[de].includes(para);
 }
 
 /**
- * Avalia uma transição de `integracao.empresa_modo` com pré-condições da RN-INT-33:
+ * Avalia uma transição de `integracao.empresa_modo` com pré-condições da RN-INT-33 e RN-INT-35:
  * - `hub_proprio -> consumidor_erp_rest` direto é proibido (precisa passar por `em_virada_validacao`);
  * - `em_virada_validacao -> consumidor_erp_rest` exige `reconciliacaoOk === true` e `pedidoTesteValidado === true`;
- * - `consumidor_erp_rest -> hub_proprio` (rollback) exige `workerErpPausado === true` antes de liberar o Hub.
+ * - `consumidor_erp_rest -> hub_proprio` (rollback) exige `workerErpPausado === true` antes de liberar o Hub;
+ * - `hub_proprio <-> compatibilidade_maxpedido` ativa/desativa o Modo 3 (sem salto direto para `consumidor_erp_rest`).
  */
 export function avaliarTransicaoModoIntegracao(entrada: {
   de: ModoIntegracaoEmpresa;
@@ -373,7 +376,10 @@ export function avaliarTransicaoModoIntegracao(entrada: {
   return { ok: true, de, para };
 }
 
-export type CodigoBloqueioHubPorModo = 'MODO_CONSUMIDOR_ERP_ATIVO' | 'EM_VIRADA_VALIDACAO';
+export type CodigoBloqueioHubPorModo =
+  | 'MODO_CONSUMIDOR_ERP_ATIVO'
+  | 'EM_VIRADA_VALIDACAO'
+  | 'MODO_COMPAT_MAXPEDIDO_ATIVO';
 
 export type ResultadoBloqueioHubPorModo =
   | { readonly bloqueado: false }
@@ -389,12 +395,13 @@ export type ResultadoBloqueioHubPorModo =
     };
 
 /**
- * Trava anti-duplicidade do Hub FDV (`RN-INT-24`):
+ * Trava anti-duplicidade do Hub FDV (`RN-INT-24`, `RN-INT-35`):
  * - Leituras (`GET`, `sinal`) são sempre permitidas;
  * - Em `hub_proprio`, escritas são permitidas;
- * - Os 3 recursos exclusivos do FDV (`transportadoras`, `tabelas-escalonadas`, `rotas`) permanecem permitidos;
- * - Em `consumidor_erp_rest` → bloqueia escrita nas 14 entidades alinhadas ao ERP com HTTP `409 MODO_CONSUMIDOR_ERP_ATIVO`;
- * - Em `em_virada_validacao` → bloqueia escrita nas 14 entidades alinhadas ao ERP com HTTP `409 EM_VIRADA_VALIDACAO`.
+ * - Em `compatibilidade_maxpedido` → bloqueia TODAS as escritas no Hub (inclusive transportadoras, tabelas-escalonadas
+ *   e rotas, pois o Modo 3 ingere esses dados) com HTTP `409 MODO_COMPAT_MAXPEDIDO_ATIVO`;
+ * - Em `consumidor_erp_rest` e `em_virada_validacao`, os 3 recursos exclusivos do FDV permanecem permitidos e os 14
+ *   alinhados ao ERP são bloqueados com HTTP `409`.
  */
 export function bloqueioHubPorModo(entrada: {
   modo: ModoIntegracaoEmpresa;
@@ -404,6 +411,19 @@ export function bloqueioHubPorModo(entrada: {
   const operacao = entrada.operacao ?? 'escrita';
   if (operacao === 'leitura' || entrada.modo === 'hub_proprio') {
     return { bloqueado: false };
+  }
+  if (entrada.modo === 'compatibilidade_maxpedido') {
+    return {
+      bloqueado: true,
+      status: 409,
+      codigo: 'MODO_COMPAT_MAXPEDIDO_ATIVO',
+      mensagem:
+        'Esta empresa está operando no modo de compatibilidade Plug-and-Play. Envios de escrita pelo Hub estão bloqueados para evitar duplicidade.',
+      detalhes: {
+        modo_atual: 'compatibilidade_maxpedido',
+        entidade: entrada.recursoOuEntidade,
+      },
+    };
   }
   if (ehRecursoExclusivoFdv(entrada.recursoOuEntidade)) {
     return { bloqueado: false };
@@ -432,6 +452,50 @@ export function bloqueioHubPorModo(entrada: {
       entidade: entrada.recursoOuEntidade,
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3.1 Isolamento criptográfico e de escopo do JWT do Modo 3 (ADR 0092, RN-INT-36)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const FINALIDADE_HKDF_COMPAT_JWT = 'compat_maxpedido.jwt@v1' as const;
+export const ISS_JWT_COMPAT_MAXPEDIDO = 'macuxi-fdv-compat' as const;
+export const AUD_JWT_COMPAT_MAXPEDIDO = 'macuxi-compat-maxpedido' as const;
+export const TYP_JWT_COMPAT_MAXPEDIDO = 'compat_jwt' as const;
+
+function decodificarParteBase64Url(parte: string): Record<string, unknown> | null {
+  try {
+    const norm = parte.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = norm.length % 4 === 0 ? '' : '='.repeat(4 - (norm.length % 4));
+    const json =
+      typeof Buffer !== 'undefined'
+        ? Buffer.from(norm + pad, 'base64').toString('utf8')
+        : atob(norm + pad);
+    const parsed: unknown = JSON.parse(json);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Barreira defensiva (ADR 0092 §4.2, RN-INT-36): identifica se um cabeçalho `Authorization: Bearer <jwt>`
+ * pertence ao escopo fechado do Modo 3 (`typ === 'compat_jwt'` ou `aud === 'macuxi-compat-maxpedido'`),
+ * garantindo recusa imediata em BKO, Portal e App antes de qualquer verificação de usuário.
+ */
+export function ehTokenJwtCompat(authorizationHeader: string | undefined): boolean {
+  if (!authorizationHeader) return false;
+  const m = /^Bearer\s+([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/i.exec(authorizationHeader.trim());
+  if (!m) return false;
+  const header = decodificarParteBase64Url(m[1]!);
+  const payload = decodificarParteBase64Url(m[2]!);
+  if (header?.typ === TYP_JWT_COMPAT_MAXPEDIDO) return true;
+  if (payload?.typ === TYP_JWT_COMPAT_MAXPEDIDO) return true;
+  if (payload?.aud === AUD_JWT_COMPAT_MAXPEDIDO) return true;
+  if (Array.isArray(payload?.aud) && payload.aud.includes(AUD_JWT_COMPAT_MAXPEDIDO)) return true;
+  return false;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

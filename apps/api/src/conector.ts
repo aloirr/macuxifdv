@@ -149,7 +149,8 @@ export function registrarConector(app: FastifyInstance, modulo: ModuloApi, dep: 
           return Readable.from([descomprimido]);
         } catch (e) {
           if (e instanceof ErroDescompressaoCorpo) {
-            throw new ErroConector(e.statusCode, { codigo: e.codigo, mensagem: e.message });
+            const status = e.statusCode === 408 ? 400 : e.statusCode;
+            throw new ErroConector(status, { codigo: e.codigo, mensagem: e.message });
           }
           throw e;
         }

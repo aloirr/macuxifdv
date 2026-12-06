@@ -15,6 +15,12 @@ const brotliCompressAsync = promisify(brotliCompress);
 
 /** Teto estrito pós-descompressão para rotas de integração e lotes: 8 MiB (T-0241). */
 export const TETO_DESCOMPRESSAO_BYTES = 8 * 1024 * 1024;
+/** Teto estrito pós-descompressão para compatibilidade maxPedido: 10 MiB exatos (10.485.760 bytes — ADR 0092, RN-INT-37). */
+export const TETO_DESCOMPRESSAO_COMPAT_BYTES = 10 * 1024 * 1024;
+/** Teto de corpo comprimido (wire) para compatibilidade maxPedido: 2 MiB (ADR 0092, RN-INT-37). */
+export const TETO_CORPO_COMPRIMIDO_COMPAT_BYTES = 2 * 1024 * 1024;
+/** Timeout máximo de descompressão no Modo 3 (slowloris / stream stall — ADR 0092, RN-INT-37). */
+export const TIMEOUT_DESCOMPRESSAO_COMPAT_MS = 5_000;
 /** Limiar mínimo de bytes para comprimir resposta (evita overhead em payloads minúsculos). */
 export const LIMIAR_COMPRESSAO_RESPOSTA_BYTES = 256;
 
@@ -23,7 +29,7 @@ export type EncodingResposta = 'br' | 'gzip';
 
 export class ErroDescompressaoCorpo extends Error {
   constructor(
-    readonly statusCode: 400 | 413 | 415,
+    readonly statusCode: 400 | 408 | 413 | 415,
     readonly codigo: string,
     message: string,
   ) {
@@ -78,31 +84,58 @@ export function negociarEncodingResposta(acceptEncoding: string | string[] | und
   return efetivoBr >= efetivoGzip ? 'br' : 'gzip';
 }
 
+export interface OpcoesDescompressao {
+  /** Teto superior absoluto permitido para `limiteBytes` (padrão: `TETO_DESCOMPRESSAO_BYTES` = 8 MiB). */
+  tetoMaximoBytes?: number;
+  /** Timeout de leitura/descompressão em milissegundos (quando excedido, falha com 408). */
+  timeoutMs?: number;
+}
+
 /**
  * Descomprime um stream `gzip` ou `br` impondo teto estrito de bytes APÓS descompressão (`limiteBytes`, limitado a
- * `TETO_DESCOMPRESSAO_BYTES` = 8 MiB). Aborta imediatamente ao cruzar o teto sem acumular a zip-bomb em memória.
+ * `opcoes.tetoMaximoBytes ?? TETO_DESCOMPRESSAO_BYTES`). Aborta imediatamente ao cruzar o teto sem acumular a zip-bomb em memória.
  */
 export function descomprimirStreamComTeto(
   entrada: Readable,
   encoding: 'gzip' | 'br',
   limiteBytes: number = TETO_DESCOMPRESSAO_BYTES,
+  opcoes?: OpcoesDescompressao,
 ): Promise<Buffer> {
-  const teto = Math.max(1, Math.min(limiteBytes, TETO_DESCOMPRESSAO_BYTES));
+  const maximo = Math.max(1, opcoes?.tetoMaximoBytes ?? TETO_DESCOMPRESSAO_BYTES);
+  const teto = Math.max(1, Math.min(limiteBytes, maximo));
   const decomp = encoding === 'br' ? createBrotliDecompress() : createGunzip();
 
   return new Promise<Buffer>((resolve, reject) => {
     const partes: Buffer[] = [];
     let total = 0;
     let encerrado = false;
+    let temporizador: ReturnType<typeof setTimeout> | null = null;
+
+    const limparTimer = () => {
+      if (temporizador !== null) {
+        clearTimeout(temporizador);
+        temporizador = null;
+      }
+    };
 
     const falhar = (err: ErroDescompressaoCorpo) => {
       if (encerrado) return;
       encerrado = true;
+      limparTimer();
       entrada.unpipe(decomp);
       entrada.destroy();
       decomp.destroy();
       reject(err);
     };
+
+    if (opcoes?.timeoutMs && opcoes.timeoutMs > 0) {
+      temporizador = setTimeout(() => {
+        falhar(new ErroDescompressaoCorpo(408, 'tempo_esgotado', 'Tempo limite de descompressão excedido.'));
+      }, opcoes.timeoutMs);
+      if (typeof temporizador === 'object' && temporizador !== null && 'unref' in temporizador) {
+        (temporizador as { unref(): void }).unref();
+      }
+    }
 
     decomp.on('data', (chunk: Buffer) => {
       if (encerrado) return;
@@ -123,6 +156,7 @@ export function descomprimirStreamComTeto(
     decomp.on('end', () => {
       if (encerrado) return;
       encerrado = true;
+      limparTimer();
       resolve(Buffer.concat(partes));
     });
 

@@ -37,6 +37,15 @@ module.exports = {
       to: { path: '^modules/', pathNot: ['^modules/$1/', '^modules/[^/]+/contracts/'] },
     },
     {
+      name: 'compat-maxpedido-isolado',
+      severity: 'error',
+      comment:
+        'ADR 0092 (Regra 1, RN-INT-34): a camada de compatibilidade maxPedido fica isolada exclusivamente em modules/integracao/compat/. ' +
+        'Nenhum outro módulo ou pacote pode importar nada dessa pasta.',
+      from: { path: '^(modules|packages)/', pathNot: '^modules/integracao/' },
+      to: { path: '^modules/integracao/compat/' },
+    },
+    {
       name: 'modulo-importa-caminho-nao-exportado',
       severity: 'error',
       comment:

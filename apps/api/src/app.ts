@@ -59,6 +59,7 @@ import {
   CODIGO_USUARIO_SEM_FILIAL,
   MENSAGEM_USUARIO_SEM_FILIAL,
   dependenciasDosManifestos,
+  ehTokenJwtCompat,
   erroCorpoGrande,
   ErroHttpModulo,
   escopoDoPerfil,
@@ -537,9 +538,18 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
 
   const cabecalhos = (req: FastifyRequest): Record<string, string | undefined> =>
     Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
-  // quem entrou (BKO/app e portal), com as expirações da sessão web guardadas para os cabeçalhos da resposta (ADR 0079)
-  const autenticarDoTenant = async (req: FastifyRequest) => expiracoes.guardar(req, await autenticar(cabecalhos(req), acesso));
-  const autenticarNoPortal = async (req: FastifyRequest) => expiracoes.guardar(req, await autenticarPortal(cabecalhos(req), acessoPortal));
+  // quem entrou (BKO/app e portal), com as expirações da sessão web guardadas para os cabeçalhos da resposta (ADR 0079).
+  // ADR 0092 (RN-INT-36): JWT do Modo 3 (typ='compat_jwt' ou aud='macuxi-compat-maxpedido') é sempre recusado em BKO/Portal/App.
+  const autenticarDoTenant = async (req: FastifyRequest) => {
+    const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+    if (ehTokenJwtCompat(auth)) return null;
+    return expiracoes.guardar(req, await autenticar(cabecalhos(req), acesso));
+  };
+  const autenticarNoPortal = async (req: FastifyRequest) => {
+    const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+    if (ehTokenJwtCompat(auth)) return null;
+    return expiracoes.guardar(req, await autenticarPortal(cabecalhos(req), acessoPortal));
+  };
 
   /**
    * ADR 0029 §5: só nas rotas com `superAdmin`, o token do portal vale.
