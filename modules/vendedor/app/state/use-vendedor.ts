@@ -1163,6 +1163,9 @@ export function useVendedor() {
     excluirPedido,
     decidirPedido,
     acoesDe,
+    filiais: linhas.filiais ?? [],
+    saldosEstoque: linhas.saldos ?? [],
+    similaresCatalogo: linhas.similares ?? [],
   };
 }
 

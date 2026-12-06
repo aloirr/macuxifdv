@@ -16,6 +16,7 @@ import { DecisoesAlcada } from './decisoes-alcada';
 import { AvisoDeDecisao, useAtualizarPedidos } from './decisao';
 import { ModalOrcamentoIa } from './modal-orcamento-ia';
 import { OrderDrawer } from './order-drawer';
+import { PainelRepetirFase2 } from './painel-repetir-fase2';
 import { TabelaPedidos } from './tabela-pedidos';
 
 /** "14/11 09:12" no fuso do tenant: cabe na coluna de 116 px sem reticências (o `title` traz a data completa). */
@@ -87,6 +88,8 @@ export function OrdersPage() {
       <PageHeader title={titulo} />
 
       <CardsPedidosErp />
+
+      <PainelRepetirFase2 />
 
       <FilterBar>
         <CampoBusca rotulo="Buscar cliente ou nº do pedido" value={filtros.q} maxLength={100} onChange={(e) => set('q', e.target.value)} data-testid="pedidos.filtro-busca" />

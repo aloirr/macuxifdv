@@ -58,6 +58,9 @@ import { hrefPedido, hrefPedidos, irParaPedidos } from '../rotas';
 import { adicionarSugestao, aplicarTrocaDeEmbalagem, SUGESTOES_VAZIAS, type SugestoesDaTela } from '../lib/sugestoes-pedido';
 import { pendenciasDePreenchimento, type AbaDoPedido } from '../../domain/pendencias-preenchimento';
 import { destinoDoSalvarDaSaida, opcoesDaSaida, opcoesDaSaidaEdicao, pedidoAlterado } from '../../domain/sair-do-pedido';
+import { avaliarGatilhoCifFilial } from '../../domain/cif-filial';
+import { simularImpostosPedidoLocal } from '../../domain/impostos';
+import { aplicarItensRepetidosNoRascunho, trocarProdutoPorSimilarNoRascunho, type DadosPrevisaoChegada, type ItemRepeticaoEntrada, type SimilarCandidato } from '../../domain/similares-previsao';
 import { FolhaSaidaDoPedido } from '../components/saida-do-pedido';
 import { FolhaDeOpcoes } from '../components/folha-de-opcoes';
 import { useBloquearSaida } from '../lib/bloquear-saida';
@@ -72,7 +75,7 @@ function chavesDasLinhas(lines: Record<string, number>): string[] {
 }
 
 export default function NewOrderScreen() {
-  const { customerId, editId, rascunhoId, visitId, stopId, vendedorId, vendedorNome, emNome } = useLocalSearchParams<{ customerId?: string; editId?: string; rascunhoId?: string; visitId?: string; stopId?: string; vendedorId?: string; vendedorNome?: string; emNome?: string }>();
+  const { customerId, editId, rascunhoId, visitId, stopId, vendedorId, vendedorNome, emNome, repetirItens } = useLocalSearchParams<{ customerId?: string; editId?: string; rascunhoId?: string; visitId?: string; stopId?: string; vendedorId?: string; vendedorNome?: string; emNome?: string; repetirItens?: string }>();
   // T-0187: aberto pela ficha do cliente no Gestão (`emNome=1`): o vendedor sai do campo "Em nome de" da aba Venda
   const emNomeLivre = emNome === '1' && !vendedorId && !editId;
   const { carregado, dados } = useVendedor();
@@ -80,7 +83,7 @@ export default function NewOrderScreen() {
   // RN-VEN-35: o gestor faz o pedido pelo vendedor e não tem carteira de vendedor (`me`) no aparelho
   if ((!dados.me && !vendedorId && !emNomeLivre) || !dados.politica) return <AvisoDaTela titulo="Faltam dados no aparelho" texto="Abra a tela Sincronizar, com sinal, e tente de novo." />;
   if (!customerId) return <CustomerPicker />;
-  return <OrderEditor key={`${customerId}:${editId ?? ''}:${rascunhoId ?? ''}:${vendedorId ?? ''}:${emNomeLivre ? 'livre' : ''}`} customerId={customerId} editId={editId || null} rascunhoId={editId ? null : rascunhoId || null} visitId={visitId || null} stopId={stopId || null} vendedorEmNomeId={editId ? null : vendedorId || null} vendedorEmNomeNome={editId ? null : vendedorNome || null} emNomeLivre={emNomeLivre} />;
+  return <OrderEditor key={`${customerId}:${editId ?? ''}:${rascunhoId ?? ''}:${vendedorId ?? ''}:${emNomeLivre ? 'livre' : ''}`} customerId={customerId} editId={editId || null} rascunhoId={editId ? null : rascunhoId || null} visitId={visitId || null} stopId={stopId || null} vendedorEmNomeId={editId ? null : vendedorId || null} vendedorEmNomeNome={editId ? null : vendedorNome || null} emNomeLivre={emNomeLivre} repetirItens={editId ? null : repetirItens || null} />;
 }
 
 /** Mensagem dentro de Screen (área segura) e com caminho de volta para Pedidos. */
@@ -173,7 +176,7 @@ function usarSemMembros(): MembroEquipeEmNome[] {
   return SEM_MEMBROS;
 }
 
-function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedorEmNomeId: vendedorEmNomeIdDaRota, vendedorEmNomeNome: vendedorEmNomeNomeDaRota, emNomeLivre }: { customerId: string; editId: string | null; rascunhoId: string | null; visitId: string | null; stopId: string | null; vendedorEmNomeId: string | null; vendedorEmNomeNome: string | null; emNomeLivre: boolean }) {
+function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedorEmNomeId: vendedorEmNomeIdDaRota, vendedorEmNomeNome: vendedorEmNomeNomeDaRota, emNomeLivre, repetirItens }: { customerId: string; editId: string | null; rascunhoId: string | null; visitId: string | null; stopId: string | null; vendedorEmNomeId: string | null; vendedorEmNomeNome: string | null; emNomeLivre: boolean; repetirItens: string | null }) {
   const app = useVendedor();
   const avisoRodape = useAvisoRodape();
   const [chaveDaRemocao, setChaveDaRemocao] = useState(0);
@@ -581,6 +584,31 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
     fn?.();
   }, [rodadaDeConfirmar]);
 
+  // T-0244: aplica itens selecionados em Cliente 360 › Notas fiscais e itens assim que o catálogo carregar (uma vez por abertura)
+  const repeticaoAplicada = useRef(false);
+  useEffect(() => {
+    if (!repetirItens || editId || repeticaoAplicada.current || catalog.length === 0) return;
+    try {
+      const parsed = JSON.parse(repetirItens) as unknown;
+      if (!Array.isArray(parsed) || parsed.length === 0) return;
+      const itensValidos: ItemRepeticaoEntrada[] = parsed
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x) => ({
+          produto_id: typeof x.produto_id === 'string' ? x.produto_id : null,
+          produto_codigo: typeof x.produto_codigo === 'string' ? x.produto_codigo : null,
+          quantidade: Number(x.quantidade ?? 0),
+          unidade: typeof x.unidade === 'string' ? x.unidade : null,
+        }));
+      repeticaoAplicada.current = true;
+      updateDraft(customerId, (d) => {
+        const res = aplicarItensRepetidosNoRascunho(d.lines, itensValidos, catalog);
+        return res.adicionados > 0 ? { ...d, lines: res.lines, aba: 'itens' } : d;
+      });
+    } catch {
+      repeticaoAplicada.current = true;
+    }
+  }, [repetirItens, editId, catalog, customerId]);
+
   // o `useVendedor` daqui é outra instância (começa vazia): até ler o aparelho, carregando — não "Cliente não encontrado"
   if (!app.carregado) return <Loading />;
 
@@ -840,6 +868,68 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
     } else salvarPelaSaida();
   };
 
+  // T-0247: regra da filial e gatilho Frete CIF grátis (offline-first, a partir das filiais sincronizadas no aparelho)
+  const filialAtiva =
+    app.filiais.find((f) => dados.me?.seller?.branch_id && f.id === dados.me.seller.branch_id) ??
+    app.filiais.find((f) => typeof f.minimo_cif_cents === 'number' && f.minimo_cif_cents > 0) ??
+    null;
+  const cifFilial = filialAtiva
+    ? avaliarGatilhoCifFilial({
+        valorPedidoCents: calculo.total_cents,
+        minimoCifCents: filialAtiva.minimo_cif_cents ?? null,
+        minimoFaturamentoCents: filialAtiva.minimo_faturamento_cents ?? null,
+        modalidadePadrao: filialAtiva.modalidade_frete_padrao ?? null,
+      })
+    : null;
+
+  // T-0246: simulação fiscal offline-first (ST / IPI / SUFRAMA em centavos inteiros)
+  const resumoImpostos = simularImpostosPedidoLocal({
+    itens: calculo.linhas.map((l, idx) => ({
+      sequencia: idx + 1,
+      produto_id: l.product_id,
+      subtotal_cents: l.total_cents,
+    })),
+  });
+
+  // T-0245: previsão de chegada e produtos similares em estoque para o item aberto no popup (offline-first)
+  const popupProduto = popupId ? byId.get(popupId) ?? null : null;
+  const previsaoDoPopup: DadosPrevisaoChegada | null = (() => {
+    if (!popupProduto) return null;
+    const saldosComPrev = app.saldosEstoque
+      .filter((s) => s.produto_id === popupProduto.id && (s.previsao_chegada_em || s.oc_numero || s.oc_quantidade_escala4))
+      .sort((a, b) => (a.previsao_chegada_em ?? '9999-99-99').localeCompare(b.previsao_chegada_em ?? '9999-99-99'));
+    const primeiro = saldosComPrev[0];
+    return primeiro
+      ? {
+          previsao_chegada_em: primeiro.previsao_chegada_em ?? null,
+          oc_numero: primeiro.oc_numero ?? null,
+          oc_quantidade_escala4: primeiro.oc_quantidade_escala4 ?? null,
+          unidade: popupProduto.unit,
+        }
+      : null;
+  })();
+  const similaresDoPopup: SimilarCandidato[] = (() => {
+    if (!popupProduto) return [];
+    const vinculos = app.similaresCatalogo.filter((s) => s.produto_id === popupProduto.id && s.ativo);
+    const candidatos: SimilarCandidato[] = [];
+    for (const v of vinculos) {
+      const prod = byId.get(v.similar_produto_id);
+      if (!prod) continue;
+      candidatos.push({
+        produto_id: prod.id,
+        sku: prod.erp_code,
+        nome: prod.description,
+        marca: prod.brand ?? null,
+        unidade: prod.unit,
+        quantidade_base: prod.stock_total ?? 0,
+        preco_cents: prod.price_cents,
+        ordem: v.ordem,
+        motivo: v.motivo ?? null,
+      });
+    }
+    return candidatos;
+  })();
+
   return (
     <View style={styles.root}>
       <CabecalhoTela
@@ -985,6 +1075,8 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
             onCancelar={() => (editId ? pedirSaidaDaEdicao() : alterado ? pedirSaida(sairDoPedido) : void descartar())}
             salvando={sending}
             somenteLeitura={Boolean(sent)}
+            cifFilial={cifFilial}
+            resumoImpostos={resumoImpostos}
           />
         ) : null}
 
@@ -994,28 +1086,35 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
             irParaAba(proximaAbaDoPedido(aba));
           }} />
         ) : null}
-        {popupId && byId.get(popupId) && !sent ? (
+        {popupId && popupProduto && !sent ? (
           <FolhaDoItem
             key={popupId}
-            produto={byId.get(popupId)!}
-            medidas={unidadesDoProduto(popupId, app.unidades, byId.get(popupId)!.unit)}
+            produto={popupProduto}
+            medidas={unidadesDoProduto(popupId, app.unidades, popupProduto.unit)}
             lines={draft.lines}
             ajustes={draft.ajustes ?? {}}
             geral={geralAplicado}
             percentualAjusteBp={percentualAjusteBp}
+            previsaoChegada={previsaoDoPopup}
+            similares={similaresDoPopup}
+            onTrocarSimilar={(similarId) => {
+              const proximas = trocarProdutoPorSimilarNoRascunho(draft.lines, popupId, similarId);
+              setLinhas(proximas, comGeral(proximas, draft.ajustes ?? {}));
+              setPopupId(similarId);
+            }}
             previa={(lines, ajustes) =>
               politica
                 ? calcularPedido({ ...baseDoCalculo(draft), lines, ajustes, desconto_pct: 0, acrescimo_pct: 0, politica })
                 : null
             }
             onConfirmar={(estado) => {
-              const r = aplicarItemNoRascunho(draft.lines, draft.ajustes ?? {}, popupId, unidadesDoProduto(popupId, app.unidades, byId.get(popupId)!.unit), estado, ambiente.fracaoLiberada());
+              const r = aplicarItemNoRascunho(draft.lines, draft.ajustes ?? {}, popupId, unidadesDoProduto(popupId, app.unidades, popupProduto.unit), estado, ambiente.fracaoLiberada());
               setLinhas(r.lines, r.ajustes);
               setPopupId(null);
             }}
             onRemover={() => {
               const antes = { lines: draft.lines, ajustes: draft.ajustes ?? {} };
-              const r = aplicarItemNoRascunho(draft.lines, draft.ajustes ?? {}, popupId, unidadesDoProduto(popupId, app.unidades, byId.get(popupId)!.unit), null);
+              const r = aplicarItemNoRascunho(draft.lines, draft.ajustes ?? {}, popupId, unidadesDoProduto(popupId, app.unidades, popupProduto.unit), null);
               setLinhas(r.lines, r.ajustes);
               setPopupId(null);
               // §5.8: sem pergunta; Desfazer por 5 s devolve o item com a embalagem, a quantidade e o ajuste

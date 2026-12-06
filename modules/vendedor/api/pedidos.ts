@@ -25,6 +25,8 @@ import {
   EVENTO_PEDIDO_STATUS_ALTERADO,
   OrderListQuery,
   ROTA_DA_DECISAO,
+  SimularImpostosVendedorEntradaSchema,
+  SimularImpostosVendedorSaidaSchema,
   type AprovarPedidoRequest,
   type DecisaoAprovacaoResposta,
   type RejeitarPedidoRequest,
@@ -32,7 +34,7 @@ import {
   type Order,
   type OrderDetail,
 } from '../contracts';
-import { decidirAprovacao, type DecisaoAprovador, maiorNivel, niveisDosParametros, politicaDosParametros, situacaoDoOrcamento, enviadoAoErp, statusDoContrato, verificarCancelamento, type NivelAprovacao } from '../domain';
+import { decidirAprovacao, type DecisaoAprovador, maiorNivel, niveisDosParametros, politicaDosParametros, simularImpostosPedidoLocal, situacaoDoOrcamento, enviadoAoErp, statusDoContrato, verificarCancelamento, type NivelAprovacao } from '../domain';
 import { ORDER_STATUSES, type OrderStatus } from '../domain/order';
 import { payloadAprovado } from './aprovado-erp';
 import { aprovacoesComNomes, comNomesDosDecisores, gravarAprovacoes, gravarDecisoes, lerAprovacoes, nomesDosDecisores } from './aprovacoes';
@@ -83,7 +85,9 @@ const COLUNAS_BASE = `p.id, p.numero, p.vendedor_id, p.autor_id, p.vendedor_nome
   p.desconto_valor_cents::float8 as desconto_valor_cents, p.acrescimo_valor_cents::float8 as acrescimo_valor_cents, p.ajuste_em,
   p.forma_pagamento_id, p.forma_pagamento_nome, p.prazo_pagamento_id, p.prazo_descricao, p.prazo_parcelas_dias, p.prazo_medio_dias,
   round(p.prazo_percentual_ajuste, 2)::float8 as prazo_percentual_ajuste,
-  p.filial_id, p.filial, p.posicao_operacional, p.criticas_erp, p.itens_cortados_erp`;
+  p.filial_id, p.filial, p.posicao_operacional, p.criticas_erp, p.itens_cortados_erp,
+  p.v_icms_st_cents::float8 as v_icms_st_cents, p.v_ipi_cents::float8 as v_ipi_cents,
+  p.v_desconto_suframa_cents::float8 as v_desconto_suframa_cents, p.impostos_origem`;
 const COLUNAS = `${COLUNAS_BASE}${FATURAMENTO_LIGADO ? COLUNAS_FATURAMENTO : ''}`;
 const JUNCAO_ITENS = `left join lateral (select count(*)::int as itens, coalesce(sum(i.quantidade), 0) as unidades
     from vendedor.pedido_item i where i.tenant_id = p.tenant_id and i.pedido_id = p.id and i.deleted_at is null) x on true`;
@@ -118,7 +122,8 @@ async function carregarDetalhe(ctx: ContextoBase, db: ClienteBanco, tx: Transaca
     await db.query<LinhaItem>(
       `select id, produto_id, produto_sku, produto_nome, quantidade, preco_tabela_cents::float8 as preco_tabela_cents, desconto_pct::float8 as desconto_pct,
               total_cents::float8 as total_cents, unidade, fator, acrescimo_pct::float8 as acrescimo_pct,
-              desconto_unitario_cents::float8 as desconto_unitario_cents, acrescimo_unitario_cents::float8 as acrescimo_unitario_cents, ajuste_em, aplicacao, marca${FATURAMENTO_LIGADO ? ', quantidade_faturada, quantidade_base' : ''}
+              desconto_unitario_cents::float8 as desconto_unitario_cents, acrescimo_unitario_cents::float8 as acrescimo_unitario_cents, ajuste_em, aplicacao, marca,
+              v_icms_st_cents::float8 as v_icms_st_cents, v_ipi_cents::float8 as v_ipi_cents, v_desconto_suframa_cents::float8 as v_desconto_suframa_cents${FATURAMENTO_LIGADO ? ', quantidade_faturada, quantidade_base' : ''}
          from vendedor.pedido_item where pedido_id = $1 and deleted_at is null order by sequencia`,
       [id],
     )
@@ -448,5 +453,25 @@ export const rotaCancelarPedido: RotaModulo = {
       );
       return { id, status: 'cancelled' };
     });
+  },
+};
+
+/**
+ * T-0246 (RN-VEN-49): POST /v1/vendedor/pedidos/simular-impostos — `pedido.criar` (Promotor recebe 403, Regra 7).
+ * Executa a simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA) em centavos inteiros.
+ */
+export const rotaSimularImpostosPedido: RotaModulo = {
+  metodo: 'POST',
+  caminho: 'pedidos/simular-impostos',
+  acao: 'pedido.criar',
+  carteira: 'nao_se_aplica',
+  corpo: SimularImpostosVendedorEntradaSchema,
+  async executar(ctx) {
+    if (promotorNaRequisicao(ctx.usuario)) {
+      throw new ErroHttpModulo(403, 'PROMOTOR_SEM_PEDIDO', 'Promotor não tem acesso à simulação fiscal de pedidos.');
+    }
+    const corpo = ctx.corpo as z.infer<typeof SimularImpostosVendedorEntradaSchema>;
+    const resultado = simularImpostosPedidoLocal({ itens: corpo.itens, origem: 'local' });
+    return SimularImpostosVendedorSaidaSchema.parse(resultado);
   },
 };

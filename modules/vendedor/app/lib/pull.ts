@@ -6,8 +6,8 @@
  */
 import { type LinhaSync } from '@macuxi/platform-sdk';
 import { compararPtBr } from '@macuxi/comum/ordem';
-import type { LimiteDesconto, UsuarioSync, CarteiraSync, ClienteEnderecoSync, ClienteFinanceiroSync, ClienteSync, CustomerSummary, Me, ProdutoSync, ProdutoUnidadeSync } from '@macuxi/core/contracts';
-import type { ClienteTabelaPrecoSync, DepositoSync, EstoqueSaldoSync, Product, TabelaPrecoSync } from '@macuxi/catalogo/contracts';
+import type { LimiteDesconto, UsuarioSync, CarteiraSync, ClienteEnderecoSync, ClienteFinanceiroSync, ClienteSync, CustomerSummary, FilialSync, Me, ProdutoSync, ProdutoUnidadeSync } from '@macuxi/core/contracts';
+import type { ClienteTabelaPrecoSync, DepositoSync, EstoqueSaldoSync, Product, ProdutoSimilarSync, TabelaPrecoSync } from '@macuxi/catalogo/contracts';
 import type { DiscountPolicy as AlcadaApi, Order, OrderDetail, OrderItem } from '../../contracts';
 import type { CondicaoPagamentoSync, ClienteCondicaoSync, FormaPagamentoSync, PedidoEventoSync, PedidoItemSync, PedidoSync, PrazoPagamentoSync } from '../../contracts/sync';
 import type { FormaDePagamento, PrazoDePagamento } from '../../domain/pagamento';
@@ -50,9 +50,13 @@ export interface LinhasVendedor {
   carteiras?: CarteiraSync[];
   /** RN-VEN-11a (T-0168): funções e limite de desconto do usuário (entidade `usuario` do Core); ausente = padrão */
   usuarios?: UsuarioSync[];
+  /** T-0245: produtos similares sincronizados (catálogo) para troca offline-first quando saldo <= 0 */
+  similares?: ProdutoSimilarSync[];
+  /** T-0247: filiais do tenant (core) com regras de mínimo CIF / faturamento e modalidade padrão */
+  filiais?: FilialSync[];
 }
 
-export const LINHAS_VAZIAS: LinhasVendedor = { pedidos: [], itens: [], eventos: [], clientes: [], produtos: [], tabelasDoCliente: [], condicoes: [], condicoesDoCliente: [], unidades: [], enderecos: [], transportadoras: [], tabelasPreco: [], financeiros: [], saldos: [], depositos: [], formas: [], prazos: [], carteiras: [], usuarios: [] };
+export const LINHAS_VAZIAS: LinhasVendedor = { pedidos: [], itens: [], eventos: [], clientes: [], produtos: [], tabelasDoCliente: [], condicoes: [], condicoesDoCliente: [], unidades: [], enderecos: [], transportadoras: [], tabelasPreco: [], financeiros: [], saldos: [], depositos: [], formas: [], prazos: [], carteiras: [], usuarios: [], similares: [], filiais: [] };
 
 /** O que o motor oferece para ler as linhas locais (subconjunto estrutural de `MotorSync`). */
 export interface LeitorDeLinhas {
@@ -63,7 +67,14 @@ const vivas = <T extends { deleted_at: string | null }>(l: T[]): T[] => l.filter
 
 export async function lerLinhas(motor: LeitorDeLinhas): Promise<LinhasVendedor> {
   const ler = async <T extends LinhaSync>(e: string): Promise<T[]> => vivas(await motor.linhas<T>(e));
-  const [pedidos, itens, eventos, clientes, produtos, tabelasDoCliente, condicoes, condicoesDoCliente, unidades, enderecos, transportadoras, tabelasPreco, financeiros, saldos, depositos, formas, prazos, carteiras, usuarios] = await Promise.all([
+  const lerOpcional = async <T extends LinhaSync>(e: string): Promise<T[]> => {
+    try {
+      return vivas(await motor.linhas<T>(e));
+    } catch {
+      return [];
+    }
+  };
+  const [pedidos, itens, eventos, clientes, produtos, tabelasDoCliente, condicoes, condicoesDoCliente, unidades, enderecos, transportadoras, tabelasPreco, financeiros, saldos, depositos, formas, prazos, carteiras, usuarios, similares, filiais] = await Promise.all([
     ler<PedidoSync>('pedido'),
     ler<PedidoItemSync>('pedido_item'),
     ler<PedidoEventoSync>('pedido_evento'),
@@ -83,8 +94,10 @@ export async function lerLinhas(motor: LeitorDeLinhas): Promise<LinhasVendedor> 
     ler<PrazoPagamentoSync>('prazo_pagamento'),
     ler<CarteiraSync>('carteira'),
     ler<UsuarioSync>('usuario'),
+    lerOpcional<ProdutoSimilarSync>('produto_similar'),
+    lerOpcional<FilialSync>('filial'),
   ]);
-  return { pedidos, itens, eventos, clientes, produtos, tabelasDoCliente, condicoes, condicoesDoCliente, unidades, enderecos, transportadoras, tabelasPreco, financeiros, saldos, depositos, formas, prazos, carteiras, usuarios };
+  return { pedidos, itens, eventos, clientes, produtos, tabelasDoCliente, condicoes, condicoesDoCliente, unidades, enderecos, transportadoras, tabelasPreco, financeiros, saldos, depositos, formas, prazos, carteiras, usuarios, similares, filiais };
 }
 
 /** RN-VEN-11a (T-0168): o limite da linha do usuário da sessão; sem linha (antes do 1º sync, servidor antigo) = padrão. */

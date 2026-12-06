@@ -30,6 +30,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { MSG_SEM_VENDEDORES_EM_NOME, type OpcaoEmNome } from '../../domain/pedido-em-nome';
 import { ROTULOS_DO_SALVAR_NOVO, type BotoesDaEdicao, type BotoesDoSalvarNovo } from '../../domain/botoes-resumo';
+import type { ResultadoGatilhoCifFilial } from '../../domain/cif-filial';
+import type { ResultadoSimulacaoImpostos } from '../../domain/impostos';
 import type { FormaDePagamento, PrazoDePagamento } from '../../domain/pagamento';
 import type { ModeloDoCredito } from '../lib/credito-cliente';
 import { comForma, comPrazo, opcoesDeForma, opcoesDePrazo, TEXTO_ESCOLHA_A_FORMA, textoDasParcelas, type LimitesDoCliente } from '../lib/pagamento-pedido';
@@ -411,6 +413,8 @@ export function AbaResumo({
   onCancelar,
   salvando,
   somenteLeitura,
+  cifFilial,
+  resumoImpostos,
 }: {
   /** T-0187: nome do vendedor de "Em nome de"; presente, o bloco vira "Venda" e começa com a linha "Em nome de" */
   emNomeDe?: string | null;
@@ -443,6 +447,10 @@ export function AbaResumo({
   onCancelar: () => void;
   salvando: boolean;
   somenteLeitura: boolean;
+  /** T-0247: gatilho de Frete CIF grátis da filial (texto limpo, zero badge verde) */
+  cifFilial?: ResultadoGatilhoCifFilial | null;
+  /** T-0246: simulação fiscal offline-first (impostos por fora: ST, IPI, SUFRAMA) */
+  resumoImpostos?: ResultadoSimulacaoImpostos | null;
 }) {
   const frete = r.frete ?? { modalidade: fretePadrao };
   const pagamentoEPrazo = dividirPagamentoPrazo(prazo);
@@ -491,6 +499,41 @@ export function AbaResumo({
         <RotuloSecao texto="Totais" />
         <CartaoDeTotais linhas={linhasDosTotais({ subtotal_cents: calculo.total_tabela_cents, total_cents: calculo.total_cents }, { fixas: true })} total={formatBRL(calculo.total_cents)} testIDTotal="totais-pedido-total" />
       </View>
+      {/* T-0247: Regra da filial e Frete CIF grátis (texto limpo, zero badge verde) */}
+      {cifFilial?.configurado ? (
+        <Cartao gap={6} testID="resumo-cif-filial">
+          <RotuloSecao texto="Regra da filial e Frete CIF grátis" />
+          <Text style={t.bodyStrong}>{cifFilial.textoStatus}</Text>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' }}>
+            <View style={{ height: '100%', width: `${cifFilial.progressoPct}%`, backgroundColor: colors.accent }} />
+          </View>
+          {cifFilial.abaixoMinimoFaturamento ? (
+            <Text style={[t.small, { ...fonte.semibold, color: colors.warning }]}>
+              {`Faltam ${formatBRL(cifFilial.faltaFaturamentoCents)} para o mínimo de faturamento`}
+            </Text>
+          ) : null}
+        </Cartao>
+      ) : null}
+      {/* T-0246: Simulação fiscal offline-first (impostos por fora: ST, IPI, SUFRAMA) */}
+      {resumoImpostos && calculo.linhas.length > 0 ? (
+        <View style={{ gap: 6 }} testID="resumo-simulacao-fiscal">
+          <RotuloSecao texto="Resumo fiscal (impostos por fora)" />
+          <TabelaRotuloValor
+            {...TABELA_DO_PEDIDO}
+            testID="resumo-simulacao-fiscal-tabela"
+            linhas={[
+              { rotulo: 'Subtotal', valor: formatBRL(resumoImpostos.subtotal_mercadorias_cents) },
+              { rotulo: 'ICMS-ST', valor: formatBRL(resumoImpostos.v_icms_st_cents) },
+              { rotulo: 'IPI', valor: formatBRL(resumoImpostos.v_ipi_cents) },
+              {
+                rotulo: 'Desconto SUFRAMA (ZFM)',
+                valor: resumoImpostos.v_desconto_suframa_cents > 0 ? `− ${formatBRL(resumoImpostos.v_desconto_suframa_cents)}` : formatBRL(0),
+              },
+              { rotulo: 'Total estimado com impostos', valor: formatBRL(resumoImpostos.total_com_impostos_cents) },
+            ]}
+          />
+        </View>
+      ) : null}
       {somenteLeitura ? null : (
         <BotoesDoResumoView botoesNovo={botoesNovo} botoesEdicao={botoesEdicao} salvando={salvando} onSalvar={onSalvar} onSalvarAlteracoes={onSalvarAlteracoes} onSalvarOrcamento={onSalvarOrcamento} onTransformar={onTransformar} onCancelar={onCancelar} />
       )}

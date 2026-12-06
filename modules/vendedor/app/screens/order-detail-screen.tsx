@@ -45,6 +45,8 @@ import { referenciaNoOrcamento } from '../../domain/aplicacao';
 import { soOrcamentoPorAlertas } from '../../domain/alertas-pedido';
 import { enviadoAoErp } from '../../domain/order';
 import { chaveAcessoAgrupada, ROTULO_COPIAR_CHAVE, rotuloAcessivelCopiarChave, textoItemFaturado } from '../../domain/retorno-erp';
+import { avaliarGatilhoCifFilial } from '../../domain/cif-filial';
+import { corteDoItemNoPedido, etapasOperacionaisDoPedido } from '../../domain/operacional-ui';
 import { vendedorDoPdf } from '../../domain/pedido-em-nome';
 import { AreaAlertas } from '../components/area-alertas';
 import { AvisoRapido, useAviso } from '../components/aviso';
@@ -553,6 +555,42 @@ export default function OrderDetailScreen() {
   const tabelaBase = [...tabelaPagamento.map((l) => (l.rotulo === 'Entrega' && enderecoEditado ? { ...l, complemento: TEXTOS_ENDERECO.editadoNestePedido, testIDComplemento: 'order-delivery-editado' } : l)), ...linhasExtras];
   const tabelaGestao = !ehVendedor && vendedorNome ? [{ rotulo: 'Vendedor', valor: vendedorNome }, ...tabelaBase] : tabelaBase;
   const { visiveis, rotuloVerTodos } = itensVisiveis(lines, mostrarTodosItens);
+  // T-0242: estágio operacional, críticas estruturadas e cortes por item (sempre 100% aditivo; zero badge verde)
+  const criticasErp = !queued ? (base?.criticas_erp ?? []) : [];
+  const itensCortadosErp = !queued ? (base?.itens_cortados_erp ?? []) : [];
+  const mostrarStepperOperacional =
+    !queued &&
+    !ehOrc &&
+    Boolean(
+      base?.posicao_operacional ||
+        criticasErp.length > 0 ||
+        itensCortadosErp.length > 0 ||
+        status === 'integrated' ||
+        status === 'invoiced_partial' ||
+        status === 'invoiced',
+    );
+  const etapasOperacionais = mostrarStepperOperacional
+    ? etapasOperacionaisDoPedido({
+        posicao_operacional: base?.posicao_operacional ?? null,
+        status,
+        temCorte: itensCortadosErp.length > 0,
+      })
+    : [];
+  // T-0247: gatilho Frete CIF grátis da filial (texto limpo, zero badge verde)
+  const cifFilial = !queued && detail?.filial?.minimo_cif_cents
+    ? avaliarGatilhoCifFilial({
+        valorPedidoCents: total,
+        minimoCifCents: detail.filial.minimo_cif_cents,
+        minimoFaturamentoCents: detail.filial.minimo_faturamento_cents ?? null,
+        modalidadePadrao: detail.filial.modalidade_frete_padrao ?? null,
+      })
+    : null;
+  // T-0246: resumo fiscal por fora (ICMS-ST, IPI, SUFRAMA) quando presente no pedido
+  const vIcmsSt = !queued ? (base?.v_icms_st_cents ?? 0) : 0;
+  const vIpi = !queued ? (base?.v_ipi_cents ?? 0) : 0;
+  const vSuframa = !queued ? (base?.v_desconto_suframa_cents ?? 0) : 0;
+  const temImpostosPorFora = vIcmsSt > 0 || vIpi > 0 || vSuframa > 0;
+  const totalComImpostos = Math.max(0, total + vIcmsSt + vIpi - vSuframa);
   // RN-CORE-23: a fila envia sozinha; o pedido na fila não tem botão "Enviar agora"
   const principalDoRodape = principal;
   // T-0150 🔴 3: quem decide (Gestão) vê Aprovar e Rejeitar no rodapé; sem sinal ficam desligados ("Aprovar exige internet")
@@ -594,23 +632,88 @@ export default function OrderDetailScreen() {
 
         {/* RN-VEN-42: área Alertas logo abaixo do cliente; sem selo de situação (a situação é a última etapa do Histórico) */}
         <AreaAlertas alertas={alertasDaTela} aoTocar={ehOrc && acoesOrc?.pode_editar ? () => void startDraft('edit') : undefined} />
-        <TabelaRotuloValor {...TABELA_DO_PEDIDO} linhas={tabelaGestao} testID="detalhe-pagamento-entrega" />
 
+        {/* T-0242: stepper operacional (4 estágios, zero badge verde; selo só em exceção) */}
+        {etapasOperacionais.length > 0 ? (
+          <Card style={{ padding: 12, gap: 8 }} testID="pedido-stepper-operacional">
+            <RotuloSecao texto="Andamento operacional" />
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {etapasOperacionais.map((etapa) => (
+                <View
+                  key={etapa.id}
+                  style={{
+                    flex: 1,
+                    borderWidth: 1,
+                    borderColor: etapa.estado === 'atual' ? colors.accent : colors.line,
+                    backgroundColor: etapa.estado === 'atual' ? colors.ground : colors.surface,
+                    borderRadius: 8,
+                    padding: 8,
+                    gap: 2,
+                  }}
+                >
+                  <Text style={[t.small, { ...fonte.semibold, color: etapa.estado === 'pendente' ? colors.ink3 : colors.ink }]}>
+                    {`${etapa.numero}. ${etapa.titulo}`}
+                  </Text>
+                  <Text style={[t.small, { fontSize: 11, color: colors.ink2 }]} numberOfLines={1}>
+                    {etapa.subtitulo}
+                  </Text>
+                  {etapa.seloExcecao ? (
+                    <Text
+                      style={[
+                        t.small,
+                        {
+                          fontSize: 11,
+                          ...fonte.semibold,
+                          color: etapa.seloExcecao.tom === 'danger' ? colors.danger : colors.warning,
+                        },
+                      ]}
+                    >
+                      {etapa.seloExcecao.texto}
+                    </Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        {/* T-0242: críticas estruturadas do pedido (renderizado SOMENTE quando houver críticas) */}
+        {criticasErp.length > 0 ? (
+          <Card style={{ padding: 12, gap: 6, borderColor: colors.warning }} testID="pedido-criticas-erp">
+            <RotuloSecao texto={`Críticas do pedido (${criticasErp.length})`} />
+            {criticasErp.map((c, idx) => (
+              <View key={`${c.codigo}-${idx}`} style={{ gap: 2 }}>
+                <Text style={[t.bodyStrong, { color: c.severidade === 'erro' ? colors.danger : colors.warning }]}>
+                  {`${c.codigo} · ${c.mensagem}`}
+                </Text>
+                {c.sequencia_item !== undefined ? <Text style={t.small}>{`Item #${c.sequencia_item}`}</Text> : null}
+              </View>
+            ))}
+          </Card>
+        ) : null}
+
+        <TabelaRotuloValor {...TABELA_DO_PEDIDO} linhas={tabelaGestao} testID="detalhe-pagamento-entrega" />
 
         {/* 2. itens em tabela (RN-VEN-42: "ITENS (n)" com a contagem, não há aba) */}
         <View style={{ gap: 8 }} testID={ehOrc ? 'orcamento-resumo' : 'order-items'}>
           <RotuloSecao texto={`Itens (${lines.length})`} />
           {lines.length === 0 ? <Text style={t.sub}>{TEXTO_SEM_ITENS}</Text> : <TabelaDeItens itens={visiveis.map((l) => ({ key: l.key, ...linhaDeItemEmTabela(l) }))} />}
-          {visiveis.map((l) => {
+          {visiveis.map((l, idx) => {
             const faturado = textoItemFaturado(l.quantity_base ?? l.quantity, l.quantity_invoiced);
-            return l.application || faturado ? (
+            const corte = corteDoItemNoPedido(l, idx + 1, itensCortadosErp);
+            return l.application || faturado || corte.cortado ? (
               <View key={`${l.key}-extra`} style={{ gap: 1 }}>
                 {l.application ? (
                   <Text style={t.small} testID={`aplicacao-${l.erp_code}`}>
                     {`${l.erp_code} · Aplicação: ${l.application}`}
                   </Text>
                 ) : null}
-                {faturado ? <Text style={[t.small, { color: colors.accentInk }]}>{`${l.erp_code} · ${faturado}`}</Text> : null}
+                {corte.cortado ? (
+                  <Text style={[t.small, { ...fonte.semibold, color: colors.warning }]} testID={`corte-${l.erp_code}`}>
+                    {`${l.erp_code} · Corte parcial · Pedida ${corte.qtdPedida} · Atendida ${corte.qtdAtendida} · Corte ${corte.qtdCortada}${corte.motivo ? ` (${corte.motivo})` : ''}`}
+                  </Text>
+                ) : null}
+                {faturado && !corte.cortado ? <Text style={[t.small, { color: colors.accentInk }]}>{`${l.erp_code} · ${faturado}`}</Text> : null}
               </View>
             ) : null;
           })}
@@ -621,6 +724,31 @@ export default function OrderDetailScreen() {
         <View style={{ gap: 4 }}>
           <CartaoDeTotais linhas={linhasTotais} total={formatBRL(total)} testIDTotal={ehOrc ? 'orcamento-total' : 'order-total'} />
         </View>
+
+        {/* T-0247: Frete CIF grátis da filial (texto limpo, zero badge verde) */}
+        {cifFilial?.configurado ? (
+          <Card style={{ padding: 12, gap: 6 }} testID="pedido-cif-filial">
+            <RotuloSecao texto="Regra da filial e Frete CIF grátis" />
+            <Text style={t.bodyStrong}>{cifFilial.textoStatus}</Text>
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' }}>
+              <View style={{ height: '100%', width: `${cifFilial.progressoPct}%`, backgroundColor: colors.accent }} />
+            </View>
+          </Card>
+        ) : null}
+
+        {/* T-0246: resumo fiscal (impostos por fora) */}
+        {temImpostosPorFora ? (
+          <View style={{ gap: 8 }} testID="pedido-resumo-fiscal">
+            <RotuloSecao texto="Resumo fiscal (impostos por fora)" />
+            <Card style={{ padding: 14, gap: 6 }}>
+              <Row label="Subtotal" value={formatBRL(total)} />
+              <Row label="ICMS-ST" value={formatBRL(vIcmsSt)} />
+              <Row label="IPI" value={formatBRL(vIpi)} />
+              <Row label="Desconto SUFRAMA (ZFM)" value={vSuframa > 0 ? `− ${formatBRL(vSuframa)}` : formatBRL(0)} />
+              <Row label="Total estimado com impostos" value={formatBRL(totalComImpostos)} strong />
+            </Card>
+          </View>
+        ) : null}
 
         {notasFaturamento.length > 0 || devolucoes.length > 0 ? (
           <View style={{ gap: 8 }} testID="order-invoicing">
