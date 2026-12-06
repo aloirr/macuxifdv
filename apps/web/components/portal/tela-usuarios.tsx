@@ -57,6 +57,7 @@ import {
 } from '@/lib/portal-usuarios';
 
 import { SemAcessoTimeMacuxi, useSessaoPortal, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_USUARIOS_PLATAFORMA = ['portal', 'usuarios-plataforma'] as const;
@@ -98,6 +99,7 @@ export function ConteudoUsuarios({
   consulta: {
     data: ListaUsuariosPlataforma | undefined;
     isPending: boolean;
+    isFetching?: boolean;
     isError: boolean;
     error: unknown;
     refetch: () => Promise<unknown>;
@@ -359,8 +361,8 @@ export function ConteudoUsuarios({
       </div>
 
       {/* Botões sempre embaixo e juntos */}
-      {podeCriar && (
-        <RodapeFixo testId="usuarios-plataforma.rodape">
+      <RodapeFixo testId="usuarios-plataforma.rodape">
+        {podeCriar && (
           <Button
             variant="primary"
             data-testid="usuarios-plataforma.novo"
@@ -371,8 +373,13 @@ export function ConteudoUsuarios({
           >
             + {T.novoUsuario}
           </Button>
-        </RodapeFixo>
-      )}
+        )}
+        <BotaoAtualizar
+          testId="usuarios-plataforma.atualizar"
+          atualizando={Boolean(consulta.isFetching)}
+          aoAtualizar={() => consulta.refetch()}
+        />
+      </RodapeFixo>
 
       {(criando || editando) && (
         <ModalUsuarioPlataforma

@@ -10,7 +10,7 @@
  * - Sublinhado de aba Azul Noite via `Abas` do `@macuxi/ui/web` (zero cor literal);
  * - Tabela Modelo 1 única com coluna `Situação` unificada (sem coluna vazia `EXCEÇÃO`; selo só na exceção; zero badge verde);
  * - 4 períodos autorizados (`Hoje`, `7 dias`, `Mês atual`, `Mês anterior`);
- * - Botões sempre embaixo e juntos (`RodapeFixo`): aba Consumo mantém apenas `Gerar resumo executivo do período`;
+ * - Botões sempre embaixo e juntos (`RodapeFixo`): aba Provedores com ações + `Atualizar` + `Revogar chave`; aba Consumo com `Gerar resumo executivo do período` + `Atualizar`;
  * - Preservação do botão `Baixar app oficial` no rodapé legal via `MolduraPlataforma`.
  */
 import { useEffect, useState } from 'react';
@@ -82,6 +82,7 @@ import {
 } from '@/lib/portal-assistente-ia';
 
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_IA_CONFIG = ['portal', 'ia', 'config'] as const;
@@ -605,6 +606,11 @@ export function ConteudoAssistenteIa({
           >
             {salvandoTravas ? 'Salvando…' : T.btnSalvarTravas}
           </Button>
+          <BotaoAtualizar
+            testId="ia.btn.atualizar"
+            atualizando={Boolean(consultaConfig.isFetching)}
+            aoAtualizar={() => consultaConfig.refetch()}
+          />
           <button
             type="button"
             data-testid="ia.btn.revogar"
@@ -626,6 +632,13 @@ export function ConteudoAssistenteIa({
           >
             {gerandoResumo ? 'Gerando…' : T.btnGerarResumo}
           </Button>
+          <BotaoAtualizar
+            testId="ia.btn.atualizar"
+            atualizando={Boolean(consultaMon.isFetching || consultaConfig.isFetching)}
+            aoAtualizar={async () => {
+              await Promise.all([consultaMon.refetch(), consultaConfig.refetch()]);
+            }}
+          />
         </RodapeFixo>
       )}
 

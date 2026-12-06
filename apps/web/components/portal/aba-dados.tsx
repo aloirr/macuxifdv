@@ -24,6 +24,7 @@ import {
   ErrorBlock,
   LoadingBlock,
   Panel,
+  RodapeFixo,
   TabelaDados,
   useToast,
   type AcaoDoMenu,
@@ -40,6 +41,7 @@ import {
   temDadosNoHub,
 } from '@/lib/portal-monitor';
 
+import { BotaoAtualizar } from './botao-atualizar';
 import { DialogoZerar } from './dialogo-zerar';
 
 /**
@@ -166,27 +168,16 @@ export function AbaDados({
 
   const d = detalhes.data;
   return (
-    <div data-testid="dados.aba" className="flex min-w-0 flex-col gap-4">
-      {detalhes.isPending && <LoadingBlock />}
-      {detalhes.isError && (
-        <ErrorBlock message={mensagemDoErro(detalhes.error)} onRetry={() => void detalhes.refetch()} />
-      )}
-      {d &&
-        (semPainel ? (
-          <TabelaDados
-            comMoldura
-            colunas={colunas}
-            linhas={d.entidades}
-            chave={(x) => x.entidade}
-            rotulo="Dados por entidade"
-            acoes={acoesDaLinha}
-            vazio="Nenhuma entidade no Hub."
-            testId="dados.entidades"
-            linhaTestId={(x) => `dados.entidade.${x.entidade}`}
-          />
-        ) : (
-          <Panel label="Dados por entidade">
+    <>
+      <div data-testid="dados.aba" className="flex min-w-0 flex-col gap-4">
+        {detalhes.isPending && <LoadingBlock />}
+        {detalhes.isError && (
+          <ErrorBlock message={mensagemDoErro(detalhes.error)} onRetry={() => void detalhes.refetch()} />
+        )}
+        {d &&
+          (semPainel ? (
             <TabelaDados
+              comMoldura
               colunas={colunas}
               linhas={d.entidades}
               chave={(x) => x.entidade}
@@ -196,28 +187,50 @@ export function AbaDados({
               testId="dados.entidades"
               linhaTestId={(x) => `dados.entidade.${x.entidade}`}
             />
-          </Panel>
-        ))}
-      {log && (
-        <LogDaEntidade
-          cliente={cliente}
-          entidade={log}
-          tz={tz}
-          perfil="admin"
-          aoFechar={() => {
-            setLog(null);
-            atualizar();
-          }}
-        />
+          ) : (
+            <Panel label="Dados por entidade">
+              <TabelaDados
+                colunas={colunas}
+                linhas={d.entidades}
+                chave={(x) => x.entidade}
+                rotulo="Dados por entidade"
+                acoes={acoesDaLinha}
+                vazio="Nenhuma entidade no Hub."
+                testId="dados.entidades"
+                linhaTestId={(x) => `dados.entidade.${x.entidade}`}
+              />
+            </Panel>
+          ))}
+        {log && (
+          <LogDaEntidade
+            cliente={cliente}
+            entidade={log}
+            tz={tz}
+            perfil="admin"
+            aoFechar={() => {
+              setLog(null);
+              atualizar();
+            }}
+          />
+        )}
+        {zerar && (
+          <DialogoZerar
+            empresa={empresa}
+            entidades={[zerar]}
+            aoFechar={() => setZerar(null)}
+            aoTerminar={atualizar}
+          />
+        )}
+      </div>
+      {!semPainel && (
+        <RodapeFixo>
+          <BotaoAtualizar
+            testId="dados.atualizar"
+            atualizando={detalhes.isFetching}
+            aoAtualizar={() => detalhes.refetch()}
+          />
+        </RodapeFixo>
       )}
-      {zerar && (
-        <DialogoZerar
-          empresa={empresa}
-          entidades={[zerar]}
-          aoFechar={() => setZerar(null)}
-          aoTerminar={atualizar}
-        />
-      )}
-    </div>
+    </>
   );
 }

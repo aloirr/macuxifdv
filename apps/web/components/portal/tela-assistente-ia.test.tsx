@@ -215,7 +215,16 @@ describe('Frente C: TelaAssistenteIa (/config › Assistente IA)', () => {
     expect(html).toContain('Salvar provedor');
     expect(html).toContain('Testar conexão');
     expect(html).toContain('Salvar travas');
+    expect(html).toContain('data-testid="ia.btn.atualizar"');
     expect(html).toContain('Revogar chave');
+    // Atualizar exclusivamente dentro de rodape-fixo, antes de Revogar chave e sem duplicação
+    const rodapeProv = html.slice(html.indexOf('data-testid="rodape-fixo"'));
+    const foraProv = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodapeProv).toContain('data-testid="ia.btn.atualizar"');
+    expect(rodapeProv.indexOf('ia.btn.salvar-travas')).toBeLessThan(rodapeProv.indexOf('ia.btn.atualizar'));
+    expect(rodapeProv.indexOf('ia.btn.atualizar')).toBeLessThan(rodapeProv.indexOf('ia.btn.revogar'));
+    expect([...rodapeProv.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...foraProv.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
     // Apenas 1 campo de chave (nunca Chave atual no cofre + Trocar chave de API)
     expect(html).not.toContain('Chave atual no cofre');
     expect(html).not.toContain('Trocar chave de API');
@@ -223,18 +232,18 @@ describe('Frente C: TelaAssistenteIa (/config › Assistente IA)', () => {
     expect(html).not.toContain('bg-success-soft');
   });
 
-  it('renderiza Aba Consumo e Pesquisas com 4 períodos, 6 KPIs, Situação unificada (sem coluna EXCEÇÃO) e sem Exportar CSV', () => {
+  it('renderiza Aba Consumo e Pesquisas com 4 períodos, 6 KPIs, Situação unificada (sem coluna EXCEÇÃO), Atualizar no RodapeFixo preservando filtros e sem Exportar CSV', () => {
     const qc = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoAssistenteIa
           abaInicial="consumo"
-          periodo="mes_atual"
+          periodo="7d"
           onMudarPeriodo={() => undefined}
-          tenantFiltro=""
+          tenantFiltro="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
           onMudarTenantFiltro={() => undefined}
-          consultaConfig={{ data: CONFIG_OK, isPending: false, isError: false, error: null, refetch: async () => undefined }}
-          consultaMon={{ data: MON_OK, isPending: false, isError: false, error: null, refetch: async () => undefined }}
+          consultaConfig={{ data: CONFIG_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
+          consultaMon={{ data: MON_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
         />
       </QueryClientProvider>,
     );
@@ -256,6 +265,32 @@ describe('Frente C: TelaAssistenteIa (/config › Assistente IA)', () => {
     expect(html).toContain('Sem estoque na filial');
     expect(html).toContain('Resumo executivo do período');
     expect(html).toContain('Gerar resumo executivo do período');
+    // Atualizar junto com Gerar resumo no rodape-fixo, sem duplicação
+    const rodapeConsumo = html.slice(html.indexOf('data-testid="rodape-fixo"'));
+    const foraConsumo = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodapeConsumo).toContain('data-testid="ia.btn.gerar-resumo"');
+    expect(rodapeConsumo).toContain('data-testid="ia.btn.atualizar"');
+    expect(rodapeConsumo.indexOf('ia.btn.gerar-resumo')).toBeLessThan(rodapeConsumo.indexOf('ia.btn.atualizar'));
+    expect([...rodapeConsumo.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...foraConsumo.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
+    // Enquanto busca (isFetching=true), exibe Atualizando… desabilitado e preserva filtros Período + Empresa
+    const htmlFetching = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoAssistenteIa
+          abaInicial="consumo"
+          periodo="7d"
+          onMudarPeriodo={() => undefined}
+          tenantFiltro="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+          onMudarTenantFiltro={() => undefined}
+          consultaConfig={{ data: CONFIG_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
+          consultaMon={{ data: MON_OK, isPending: false, isFetching: true, isError: false, error: null, refetch: async () => undefined }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(htmlFetching).toMatch(/data-testid="ia\.btn\.atualizar"[^>]*disabled=""|disabled=""[^>]*data-testid="ia\.btn\.atualizar"/);
+    expect(htmlFetching).toContain('>Atualizando…</button>');
+    expect(htmlFetching).toContain('option value="7d" selected=""');
+    expect(htmlFetching).toContain('option value="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" selected=""');
     // Cortes obrigatórios do parecer de enxugamento
     expect(html).not.toContain('EXCEÇÃO');
     expect(html).not.toContain('Exportar CSV');

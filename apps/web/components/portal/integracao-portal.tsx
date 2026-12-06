@@ -9,8 +9,9 @@
  * - As entidades (`AbaDados`) vão dentro do modal `Endpoints` (`conteudoEntidades`), nunca soltas na página.
  */
 import { useMemo, useState } from 'react';
-import { ControlesIntegracaoEmpresa } from '@macuxi/integracao/web';
-import { Button, useToast } from '@macuxi/ui/web';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
+import { chaveDoCacheIntegracao, ControlesIntegracaoEmpresa } from '@macuxi/integracao/web';
+import { Button, RodapeFixo, useToast } from '@macuxi/ui/web';
 
 import {
   baixarDocumentoPublico,
@@ -28,6 +29,7 @@ import { GUIA_PDF_HUB } from '@/lib/portal-rotas';
 import { AbaDados } from './aba-dados';
 import { erroDoGuia } from './aba-integracao';
 import { useSessaoPortal } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { podeCopiarChave } from './painel-credencial';
 
 export interface EmpresaIntegracaoPortalInfo {
@@ -75,11 +77,14 @@ export function IntegracaoDoPortal({
   empresa: EmpresaIntegracaoPortalInfo;
   timeMacuxi: boolean;
 }) {
+  const qc = useQueryClient();
   const sessao = useSessaoPortal();
   const toast = useToast();
   const escopo = escopoDoPortal(empresa.id);
   const operacoes = useMemo(() => servicoIntegracaoDoPortal(empresa.id), [empresa.id]);
   const monitor = useMemo(() => clienteDoPortal(empresa.id, false), [empresa.id]);
+  const chaveCache = chaveDoCacheIntegracao(escopo);
+  const buscando = useIsFetching({ queryKey: chaveCache });
 
   const baixarPublico = async (viaProxy: string, nomePadrao: string) => {
     try {
@@ -102,20 +107,29 @@ export function IntegracaoDoPortal({
   };
 
   return (
-    <ControlesIntegracaoEmpresa
-      escopo={escopo}
-      operacoes={operacoes}
-      monitor={monitor}
-      empresaNome={empresa.razao_social}
-      empresaCodigo={empresa.codigo}
-      fuso={empresa.fuso}
-      podeCopiar={podeCopiarChave(sessao)}
-      aoCopiar={(id, senha) => copiarChaveNoPortal(operacoes, id, senha)}
-      mensagemDoErro={mensagemErroIntegracaoPortal}
-      acaoGuiaConector={<BotaoGuiaConectorPortal tenant={empresa.id} fuso={empresa.fuso} />}
-      aoBaixarGuiaApi={() => void baixarPublico(GUIA_PDF_HUB.viaProxy, 'macuxi-guia-api-v1.pdf')}
-      aoBaixarViewsWinthor={() => void baixarViewsWinthor()}
-      conteudoEntidades={timeMacuxi ? <AbaDados empresa={empresa} semPainel /> : undefined}
-    />
+    <>
+      <ControlesIntegracaoEmpresa
+        escopo={escopo}
+        operacoes={operacoes}
+        monitor={monitor}
+        empresaNome={empresa.razao_social}
+        empresaCodigo={empresa.codigo}
+        fuso={empresa.fuso}
+        podeCopiar={podeCopiarChave(sessao)}
+        aoCopiar={(id, senha) => copiarChaveNoPortal(operacoes, id, senha)}
+        mensagemDoErro={mensagemErroIntegracaoPortal}
+        acaoGuiaConector={<BotaoGuiaConectorPortal tenant={empresa.id} fuso={empresa.fuso} />}
+        aoBaixarGuiaApi={() => void baixarPublico(GUIA_PDF_HUB.viaProxy, 'macuxi-guia-api-v1.pdf')}
+        aoBaixarViewsWinthor={() => void baixarViewsWinthor()}
+        conteudoEntidades={timeMacuxi ? <AbaDados empresa={empresa} semPainel /> : undefined}
+      />
+      <RodapeFixo>
+        <BotaoAtualizar
+          testId="integracao.portal.atualizar"
+          atualizando={buscando > 0}
+          aoAtualizar={() => qc.refetchQueries({ queryKey: chaveCache })}
+        />
+      </RodapeFixo>
+    </>
   );
 }

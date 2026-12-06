@@ -202,6 +202,16 @@ describe('aba Integração em grade simétrica 2×4 (T-0235)', () => {
     expect(guiaConector).not.toContain(TEXTO_INDISPONIVEL);
     expect(erroDoGuia(lerErroDaApi(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }))).toEqual({ indisponivel: true });
   });
+
+  it('botão Atualizar exclusivo no RodapeFixo, sem duplicação e sem botão solto no topo', () => {
+    const idx = html.indexOf('data-testid="rodape-fixo"');
+    expect(idx).toBeGreaterThan(-1);
+    const rodape = html.slice(idx);
+    const fora = html.slice(0, idx);
+    expect(rodape).toContain('data-testid="integracao.atualizar"');
+    expect([...rodape.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...fora.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
+  });
 });
 
 describe('Conectores compacto para o time da Macuxi', () => {

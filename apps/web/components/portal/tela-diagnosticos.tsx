@@ -15,7 +15,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { DiagnosticoDetalheSchema, DiagnosticoListaSchema, ORIGENS_DIAGNOSTICO, type DiagnosticoDetalhe } from '@macuxi/platform-sdk';
-import { Badge, Button, CLASSE_CAMPO_BASE, cx, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, rotuloDoPerfil, SelectField, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO_BASE, cx, ErrorBlock, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, rotuloDoPerfil, SelectField, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { blobDoPortal, chamarPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
@@ -55,6 +55,7 @@ import {
 } from '@/lib/portal-diagnosticos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 import { useEmpresas } from './tela-empresas';
 
@@ -101,111 +102,124 @@ function ListaDiagnosticos() {
 
   const ir = (f: FiltrosDaTela) => router.replace(`${CAMINHO_DIAGNOSTICOS}${enderecoDosFiltros(f)}`, { scroll: false });
 
+  const desligado = q.isError && erroDaListaDeDiagnosticos(q.error).desligado;
+
   return (
-    <div className="flex flex-col gap-3">
-      {/* servidor com os diagnósticos desligados: só o aviso, sem filtros */}
-      {!(q.isError && erroDaListaDeDiagnosticos(q.error).desligado) && <Filtros filtros={filtros} versoes={versoes} agora={agora} ir={ir} />}
-      {q.isPending ? (
-        <LoadingBlock label={T.carregando} />
-      ) : q.isError ? (
-        <ErroDaLista erro={q.error} aoTentar={() => void q.refetch()} />
-      ) : (
-        <>
-          {/* a contagem só com 1 ou mais; no vazio fica só a frase (spec portal-config-enxuto §9, RD-0294) */}
-          {itens.length > 0 && (
-            <span data-testid="diagnosticos.contagem" className="text-[13px] text-ink-2">
-              {itens.length}
-              {q.hasNextPage ? '+' : ''} {itens.length === 1 ? 'diagnóstico' : 'diagnósticos'}
-            </span>
-          )}
-          {itens.length === 0 ? (
-            <Panel>
-              <div data-testid="diagnosticos.vazio" className="flex flex-col items-start gap-3 py-4">
-                <span className="text-[15px] font-semibold">{temFiltro(filtros) ? T.vazioFiltro : T.vazio}</span>
-                {temFiltro(filtros) && (
-                  <Button size="sm" onClick={() => ir(FILTROS_VAZIOS)}>
-                    {T.limpar}
-                  </Button>
-                )}
-              </div>
-            </Panel>
-          ) : (
-            <Panel>
-              <TableScroll minWidth={980}>
-                <table data-testid="diagnosticos.lista" className="w-full border-collapse text-[13px]">
-                  <thead>
-                    <tr>
-                      <th className={th}>Nº</th>
-                      <th className={th}>Recebido</th>
-                      <th className={th}>Empresa</th>
-                      <th className={th}>App</th>
-                      <th className={th}>Aparelho</th>
-                      <th className={th}>Android</th>
-                      <th className={th}>Origem</th>
-                      <th className={th}>Motivo</th>
-                      <th className={th}>Print</th>
-                      <th className={cx(th, 'w-[1%] text-right whitespace-nowrap')}>
-                        <span className="sr-only">Ações</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {itens.map((d) => {
-                      const abrir = () => router.push(caminhoDoDiagnostico(d.id));
-                      return (
-                        <tr key={d.id} data-testid={`diagnosticos.linha-${d.protocolo}`} onClick={abrir} className="cursor-pointer hover:bg-accent-soft/40">
-                          <td className={cx(td, 'font-bold tabular-nums')}>
-                            <Link
-                              href={caminhoDoDiagnostico(d.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              aria-label={`Diagnóstico ${numeroDoDiagnostico(d.protocolo)}`}
-                              className="text-ink no-underline hover:underline"
-                            >
-                              {numeroDoDiagnostico(d.protocolo).replace('nº ', '')}
-                            </Link>
-                          </td>
-                          <td className={cx(td, 'tabular-nums whitespace-nowrap')}>{dataDaLista(d.recebido_em)}</td>
-                          <td className={td}>{d.tenant_nome ?? idCurto(d.tenant_id)}</td>
-                          <td className={cx(td, 'whitespace-nowrap')}>{appEVersao(d.app, d.versao_app)}</td>
-                          <td className={td}>{d.aparelho_modelo ?? '—'}</td>
-                          <td className={cx(td, 'tabular-nums')}>{d.android ?? '—'}</td>
-                          <td className={td}>
-                            <OrigemBadge origem={d.origem} />
-                          </td>
-                          <td className={td}>{d.origem === 'botao' ? '—' : rotuloDoMotivo(d.motivo)}</td>
-                          <td className={td}>{d.tem_print ? 'Sim' : '—'}</td>
-                          <td className={cx(td, 'w-[1%] text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
-                            <MenuAcoes
-                              variante="acoes"
-                              rotulo={`Ações do diagnóstico ${numeroDoDiagnostico(d.protocolo)}`}
-                              testId={`diagnosticos.acoes-${d.protocolo}`}
-                              acoes={[
-                                {
-                                  id: 'abrir',
-                                  rotulo: 'Abrir',
-                                  aoEscolher: abrir,
-                                },
-                              ]}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </TableScroll>
-              {q.hasNextPage && (
-                <div className="flex justify-center pt-1">
-                  <Button data-testid="diagnosticos.mais" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-                    {q.isFetchingNextPage ? 'Buscando…' : T.mais}
-                  </Button>
+    <>
+      <div className="flex flex-col gap-3">
+        {/* servidor com os diagnósticos desligados: só o aviso, sem filtros */}
+        {!desligado && <Filtros filtros={filtros} versoes={versoes} agora={agora} ir={ir} />}
+        {q.isPending ? (
+          <LoadingBlock label={T.carregando} />
+        ) : q.isError ? (
+          <ErroDaLista erro={q.error} aoTentar={() => void q.refetch()} />
+        ) : (
+          <>
+            {/* a contagem só com 1 ou mais; no vazio fica só a frase (spec portal-config-enxuto §9, RD-0294) */}
+            {itens.length > 0 && (
+              <span data-testid="diagnosticos.contagem" className="text-[13px] text-ink-2">
+                {itens.length}
+                {q.hasNextPage ? '+' : ''} {itens.length === 1 ? 'diagnóstico' : 'diagnósticos'}
+              </span>
+            )}
+            {itens.length === 0 ? (
+              <Panel>
+                <div data-testid="diagnosticos.vazio" className="flex flex-col items-start gap-3 py-4">
+                  <span className="text-[15px] font-semibold">{temFiltro(filtros) ? T.vazioFiltro : T.vazio}</span>
+                  {temFiltro(filtros) && (
+                    <Button size="sm" onClick={() => ir(FILTROS_VAZIOS)}>
+                      {T.limpar}
+                    </Button>
+                  )}
                 </div>
-              )}
-            </Panel>
-          )}
-        </>
+              </Panel>
+            ) : (
+              <Panel>
+                <TableScroll minWidth={980}>
+                  <table data-testid="diagnosticos.lista" className="w-full border-collapse text-[13px]">
+                    <thead>
+                      <tr>
+                        <th className={th}>Nº</th>
+                        <th className={th}>Recebido</th>
+                        <th className={th}>Empresa</th>
+                        <th className={th}>App</th>
+                        <th className={th}>Aparelho</th>
+                        <th className={th}>Android</th>
+                        <th className={th}>Origem</th>
+                        <th className={th}>Motivo</th>
+                        <th className={th}>Print</th>
+                        <th className={cx(th, 'w-[1%] text-right whitespace-nowrap')}>
+                          <span className="sr-only">Ações</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {itens.map((d) => {
+                        const abrir = () => router.push(caminhoDoDiagnostico(d.id));
+                        return (
+                          <tr key={d.id} data-testid={`diagnosticos.linha-${d.protocolo}`} onClick={abrir} className="cursor-pointer hover:bg-accent-soft/40">
+                            <td className={cx(td, 'font-bold tabular-nums')}>
+                              <Link
+                                href={caminhoDoDiagnostico(d.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={`Diagnóstico ${numeroDoDiagnostico(d.protocolo)}`}
+                                className="text-ink no-underline hover:underline"
+                              >
+                                {numeroDoDiagnostico(d.protocolo).replace('nº ', '')}
+                              </Link>
+                            </td>
+                            <td className={cx(td, 'tabular-nums whitespace-nowrap')}>{dataDaLista(d.recebido_em)}</td>
+                            <td className={td}>{d.tenant_nome ?? idCurto(d.tenant_id)}</td>
+                            <td className={cx(td, 'whitespace-nowrap')}>{appEVersao(d.app, d.versao_app)}</td>
+                            <td className={td}>{d.aparelho_modelo ?? '—'}</td>
+                            <td className={cx(td, 'tabular-nums')}>{d.android ?? '—'}</td>
+                            <td className={td}>
+                              <OrigemBadge origem={d.origem} />
+                            </td>
+                            <td className={td}>{d.origem === 'botao' ? '—' : rotuloDoMotivo(d.motivo)}</td>
+                            <td className={td}>{d.tem_print ? 'Sim' : '—'}</td>
+                            <td className={cx(td, 'w-[1%] text-right whitespace-nowrap')} onClick={(e) => e.stopPropagation()}>
+                              <MenuAcoes
+                                variante="acoes"
+                                rotulo={`Ações do diagnóstico ${numeroDoDiagnostico(d.protocolo)}`}
+                                testId={`diagnosticos.acoes-${d.protocolo}`}
+                                acoes={[
+                                  {
+                                    id: 'abrir',
+                                    rotulo: 'Abrir',
+                                    aoEscolher: abrir,
+                                  },
+                                ]}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </TableScroll>
+                {q.hasNextPage && (
+                  <div className="flex justify-center pt-1">
+                    <Button data-testid="diagnosticos.mais" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+                      {q.isFetchingNextPage ? 'Buscando…' : T.mais}
+                    </Button>
+                  </div>
+                )}
+              </Panel>
+            )}
+          </>
+        )}
+      </div>
+      {!desligado && (
+        <RodapeFixo>
+          <BotaoAtualizar
+            testId="diagnosticos.atualizar"
+            atualizando={q.isFetching && !q.isFetchingNextPage}
+            aoAtualizar={() => q.refetch()}
+          />
+        </RodapeFixo>
       )}
-    </div>
+    </>
   );
 }
 
@@ -326,15 +340,26 @@ function DetalheDiagnostico({ id }: { id: string }) {
     queryFn: () => chamarPortal(ROTAS_PORTAL.diagnostico(id), { schema: DiagnosticoDetalheSchema }),
   });
   return (
-    <div className="flex flex-col gap-4">
-      {q.isPending ? (
-        <LoadingBlock label="Abrindo o diagnóstico…" />
-      ) : q.isError ? (
-        <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
-      ) : (
-        <Detalhe d={q.data} />
+    <>
+      <div className="flex flex-col gap-4">
+        {q.isPending ? (
+          <LoadingBlock label="Abrindo o diagnóstico…" />
+        ) : q.isError ? (
+          <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
+        ) : (
+          <Detalhe d={q.data} />
+        )}
+      </div>
+      {q.data && (
+        <RodapeFixo>
+          <BotaoAtualizar
+            testId="diagnosticos.detalhe.atualizar"
+            atualizando={q.isFetching}
+            aoAtualizar={() => q.refetch()}
+          />
+        </RodapeFixo>
       )}
-    </div>
+    </>
   );
 }
 
