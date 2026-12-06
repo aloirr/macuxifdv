@@ -36,17 +36,15 @@ revoke all on function plataforma.licencas_adicionais_validas(jsonb) from public
 grant execute on function plataforma.licencas_adicionais_validas(jsonb) to macuxi_app, macuxi_portal, macuxi_leitura;
 
 -- 2. Colunas aditivas em assinatura e assinatura_historico -------------------------------------------------------------------
-alter table plataforma.assinatura
-  add column licencas_adicionais jsonb not null default '{}'::jsonb,
-  add constraint assinatura_licencas_adicionais_valido check (plataforma.licencas_adicionais_validas(licencas_adicionais));
+alter table plataforma.assinatura add column licencas_adicionais jsonb not null default '{}'::jsonb;
+alter table plataforma.assinatura add constraint assinatura_licencas_adicionais_valido check (plataforma.licencas_adicionais_validas(licencas_adicionais));
 
-alter table plataforma.assinatura_historico
-  add column licencas_adicionais_anteriores jsonb not null default '{}'::jsonb,
-  add column licencas_adicionais jsonb not null default '{}'::jsonb,
-  add constraint assinatura_historico_licencas_adicionais_valido check (
-    plataforma.licencas_adicionais_validas(licencas_adicionais_anteriores)
-    and plataforma.licencas_adicionais_validas(licencas_adicionais)
-  );
+alter table plataforma.assinatura_historico add column licencas_adicionais_anteriores jsonb not null default '{}'::jsonb;
+alter table plataforma.assinatura_historico add column licencas_adicionais jsonb not null default '{}'::jsonb;
+alter table plataforma.assinatura_historico add constraint assinatura_historico_licencas_adicionais_valido check (
+  plataforma.licencas_adicionais_validas(licencas_adicionais_anteriores)
+  and plataforma.licencas_adicionais_validas(licencas_adicionais)
+);
 
 -- 3. contratadas_do_plano e situacao_das_licencas com licencas_adicionais ----------------------------------------------------
 create function plataforma.contratadas_do_plano(
