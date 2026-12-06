@@ -199,6 +199,10 @@ export const pedido = vendedor.table('pedido', {
   v_icms_st_cents: bigint('v_icms_st_cents', { mode: 'number' }),
   /** Total do IPI do ERP, >= 0 (CHECK); mesma regra do v_icms_st_cents. */
   v_ipi_cents: bigint('v_ipi_cents', { mode: 'number' }),
+  // --- 0129 (T-0242): estágio operacional, críticas estruturadas e cortes devolvidos pelo ERP (100% aditivo) ---
+  posicao_operacional: text('posicao_operacional', { enum: ['pendente', 'bloqueado_credito', 'bloqueado_comercial', 'liberado', 'em_separacao', 'faturado_parcial', 'faturado', 'cancelado'] }),
+  criticas_erp: jsonb('criticas_erp').$type<Array<{ codigo: string; severidade: 'info' | 'aviso' | 'erro'; mensagem: string; sequencia_item?: number; registrado_em: string }>>(),
+  itens_cortados_erp: jsonb('itens_cortados_erp').$type<Array<{ sequencia: number; produto_external_id: string; quantidade_pedida: number; quantidade_atendida: number; quantidade_cortada: number; motivo: string }>>(),
 });
 
 /**

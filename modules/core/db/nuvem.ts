@@ -538,13 +538,15 @@ export const clienteContato = core.table('cliente_contato', {
   principal: boolean('principal').notNull().default(false),
 });
 
-/** Financeiro do cliente: um vivo por cliente. credito_disponivel_cents nulo = domínio calcula limite − saldo. */
+/** Financeiro do cliente: um vivo por cliente. credito_disponivel_cents nulo = domínio calcula limite − saldo; credito_devolucao_cents = NCC separado (0129, T-0240). */
 export const clienteFinanceiro = core.table('cliente_financeiro', {
   ...comuns(),
   cliente_id: uuid('cliente_id').notNull(),
   limite_cents: bigint('limite_cents', { mode: 'number' }).notNull().default(0),
   saldo_aberto_cents: bigint('saldo_aberto_cents', { mode: 'number' }).notNull().default(0),
   credito_disponivel_cents: bigint('credito_disponivel_cents', { mode: 'number' }),
+  /** 0129 (T-0240): crédito de devolução / NCC separado do limite, >= 0. */
+  credito_devolucao_cents: bigint('credito_devolucao_cents', { mode: 'number' }).notNull().default(0),
   bloqueado: boolean('bloqueado').notNull().default(false),
   motivo_bloqueio: text('motivo_bloqueio'),
   atualizado_erp_em: timestamp('atualizado_erp_em', { withTimezone: true }),
