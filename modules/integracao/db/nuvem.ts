@@ -424,6 +424,10 @@ export const pedidoFilaErp = integracao.table('pedido_fila_erp', {
   cancelamento_recusado_em: quando('cancelamento_recusado_em'),
   /** 1..300, sem só espaços; texto do ERP mascarado pelo Conector, nunca em log. */
   cancelamento_recusa_motivo: text('cancelamento_recusa_motivo'),
+  /** 0129 (T-0242): estágio operacional do pedido no ERP, críticas estruturadas e itens cortados (100% aditivo). */
+  posicao_operacional: text('posicao_operacional', { enum: ['pendente', 'bloqueado_credito', 'bloqueado_comercial', 'liberado', 'em_separacao', 'faturado_parcial', 'faturado', 'cancelado'] }),
+  criticas: jsonb('criticas').$type<Array<{ codigo: string; severidade: 'info' | 'aviso' | 'erro'; mensagem: string; sequencia_item?: number; registrado_em: string }>>(),
+  itens_cortados: jsonb('itens_cortados').$type<Array<{ sequencia: number; produto_external_id: string; quantidade_pedida: number; quantidade_atendida: number; quantidade_cortada: number; motivo: string }>>(),
 });
 
 /**
@@ -465,6 +469,10 @@ export const pedidoRetorno = integracao.table('pedido_retorno', {
   nota_emitida_em: quando('nota_emitida_em'),
   nota_total_cents: bigint('nota_total_cents', { mode: 'number' }),
   itens_faturados: jsonb('itens_faturados'),
+  /** 0129 (T-0242): estágio operacional, críticas estruturadas e itens cortados registrados no retorno. */
+  posicao_operacional: text('posicao_operacional', { enum: ['pendente', 'bloqueado_credito', 'bloqueado_comercial', 'liberado', 'em_separacao', 'faturado_parcial', 'faturado', 'cancelado'] }),
+  criticas: jsonb('criticas').$type<Array<{ codigo: string; severidade: 'info' | 'aviso' | 'erro'; mensagem: string; sequencia_item?: number; registrado_em: string }>>(),
+  itens_cortados: jsonb('itens_cortados').$type<Array<{ sequencia: number; produto_external_id: string; quantidade_pedida: number; quantidade_atendida: number; quantidade_cortada: number; motivo: string }>>(),
   ocorrido_em: quando('ocorrido_em').notNull(),
   conector_id: uuid('conector_id').notNull(),
 });
