@@ -87,8 +87,10 @@ import {
   SESSAO_WEB,
   MODO_INTEGRACAO_PADRAO,
   TRANSICOES_MODO_INTEGRACAO,
+  compactarLicencasAdicionais,
   type AdminDaEmpresa,
   type EmpresaLogo,
+  type LicencasAdicionais,
   type MarcaEmpresa,
   type RedefinirSenhaAdminResposta,
   type UsuarioDoPortal,
@@ -142,6 +144,7 @@ interface AssinaturaFalsa {
   plano: string;
   ciclo: Ciclo;
   adicionais: AdicionalContratado[];
+  licencas_adicionais?: LicencasAdicionais;
   teste_ate: string | null;
   paga: boolean;
   em_uso: Partial<Record<ItemContado, number>>;
@@ -557,7 +560,16 @@ function recusarPlano(problemas: readonly ProblemaDePlano[]): Response {
 /** Ficha como a API monta (`fichaExemplo`: licenças na ordem de `ITENS_CONTADOS`, valor pelo `valorDaAssinatura`). */
 function fichaDaEmpresa(x: EmpresaFalsa, a: AssinaturaFalsa): FichaAssinatura {
   return {
-    ...fichaExemplo({ tenant_id: x.id, plano: a.plano, ciclo: a.ciclo, adicionais: a.adicionais, emUso: a.em_uso, teste_ate: a.teste_ate, paga: a.paga }),
+    ...fichaExemplo({
+      tenant_id: x.id,
+      plano: a.plano,
+      ciclo: a.ciclo,
+      adicionais: a.adicionais,
+      licencasAdicionais: a.licencas_adicionais,
+      emUso: a.em_uso,
+      teste_ate: a.teste_ate,
+      paga: a.paga,
+    }),
     desde: a.desde,
     atualizada_em: a.atualizada_em,
   };
@@ -575,8 +587,18 @@ function atribuirPlano(x: EmpresaFalsa, e: Estado, corpo: unknown): Response {
   const plano = PLANOS_EXEMPLO.find((p) => p.codigo === c.plano);
   if (!plano) return PLANO_DESCONHECIDO();
   const testeAte = c.com_teste ? fimDoTeste(localIsoDate(new Date(), x.fuso), plano.dias_teste) : null;
-  const nova = assinaturaFalsa(plano.codigo, { ciclo: c.ciclo, adicionais: c.adicionais, teste_ate: testeAte, paga: testeAte === null, desde: agoraIso(), atualizada_em: agoraIso(), pedido_id: c.pedido_id });
-  const problemas = conferirTrocaDePlano(plano, c.adicionais, usoPorItem(fichaDaEmpresa(x, nova).licencas).emUso);
+  const licencasAdicionais = compactarLicencasAdicionais(c.licencas_adicionais);
+  const nova = assinaturaFalsa(plano.codigo, {
+    ciclo: c.ciclo,
+    adicionais: c.adicionais,
+    licencas_adicionais: licencasAdicionais,
+    teste_ate: testeAte,
+    paga: testeAte === null,
+    desde: agoraIso(),
+    atualizada_em: agoraIso(),
+    pedido_id: c.pedido_id,
+  });
+  const problemas = conferirTrocaDePlano(plano, c.adicionais, usoPorItem(fichaDaEmpresa(x, nova).licencas).emUso, licencasAdicionais);
   if (problemas.length > 0) return recusarPlano(problemas);
   gravar({ ...e, empresas: e.empresas.map((y) => (y.id === x.id ? { ...y, assinatura: nova } : y)) });
   return json(201, fichaDaEmpresa(x, nova));
@@ -599,10 +621,19 @@ function responderAssinatura(metodo: string, tenant: string, sessao: SessaoFalsa
   if (atual.pedido_id === t.pedido_id) return json(200, fichaDaEmpresa(x, atual));
   const novo = PLANOS_EXEMPLO.find((p) => p.codigo === t.plano);
   if (!novo) return PLANO_DESCONHECIDO();
+  const licencasAdicionais = compactarLicencasAdicionais(t.licencas_adicionais);
   // RN-PLA-05 pela regra do SDK, a mesma da API (ex.: Light com 14 vendedores em uso = PLANO_ABAIXO_DO_USO)
-  const problemas = conferirTrocaDePlano(novo, t.adicionais, usoPorItem(fichaDaEmpresa(x, atual).licencas).emUso);
+  const problemas = conferirTrocaDePlano(novo, t.adicionais, usoPorItem(fichaDaEmpresa(x, atual).licencas).emUso, licencasAdicionais);
   if (problemas.length > 0) return recusarPlano(problemas);
-  const nova: AssinaturaFalsa = { ...atual, plano: novo.codigo, ciclo: t.ciclo, adicionais: t.adicionais, atualizada_em: agoraIso(), pedido_id: t.pedido_id };
+  const nova: AssinaturaFalsa = {
+    ...atual,
+    plano: novo.codigo,
+    ciclo: t.ciclo,
+    adicionais: t.adicionais,
+    licencas_adicionais: licencasAdicionais,
+    atualizada_em: agoraIso(),
+    pedido_id: t.pedido_id,
+  };
   const modulos = modulosDaAssinatura(novo, t.adicionais).map((modulo) => ({ modulo, licencas: null }));
   gravar({ ...e, empresas: e.empresas.map((y) => (y.id === tenant ? { ...y, assinatura: nova, modulos } : y)) });
   return json(200, fichaDaEmpresa(x, nova));

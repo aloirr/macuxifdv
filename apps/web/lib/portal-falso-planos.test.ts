@@ -116,6 +116,26 @@ describe('modo falso: planos e CNPJ', () => {
     const lida = FichaAssinaturaSchema.parse(await (await chamar('GET', ROTAS_PORTAL.assinatura(UMA), null, time)).json());
     expect(lida.plano.codigo).toBe('enterprise');
     expect((await chamar('PUT', ROTAS_PORTAL.assinatura(CARACARAI), { plano: 'pme', pedido_id: PEDIDO }, time)).status).toBe(404);
+
+    // Ajuste com licenças adicionais (+15%) mantendo o plano PME sem trocar plano
+    const comExtras = await chamar(
+      'PUT',
+      ROTAS_PORTAL.assinatura(UMA),
+      {
+        plano: 'pme',
+        ciclo: 'mensal',
+        adicionais: [{ adicional: 'promotor', quantidade: 3 }, { adicional: 'pesquisa', quantidade: 10 }],
+        licencas_adicionais: { vendedor: 2, gestor: 1 },
+        pedido_id: '9a0c1e52-5c1e-4c4e-9a43-0000000000aa',
+      },
+      time,
+    );
+    expect(comExtras.status).toBe(200);
+    const fExtras = FichaAssinaturaSchema.parse(await comExtras.json());
+    expect(fExtras.plano.codigo).toBe('pme');
+    expect(fExtras.licencas.find((l) => l.item === 'vendedor')?.contratadas).toBe(22);
+    expect(fExtras.licencas.find((l) => l.item === 'gestor')?.contratadas).toBe(3);
+    expect(fExtras.valor.mensal_centavos).toBe(119700 + 2 * 5463 + 7648 + 3 * 8000 + 10 * 1000);
   });
 
   it('POST assinatura (empresa sem plano): 201 com a ficha; mesmo pedido = 200; já tem plano = 409; admin do cliente = 403', async () => {

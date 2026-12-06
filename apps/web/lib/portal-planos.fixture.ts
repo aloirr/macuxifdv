@@ -3,7 +3,17 @@
  * Light, PME, Enterprise e Corporate, com os números da tabela da spec. Só para teste e para o modo falso; a tela lê sempre o
  * `GET ROTA_PORTAL_PLANOS`. Ficha de exemplo: Distribuidora Uma, PME em teste, Promotor 3 e Pesquisa 10 (simulação 03-aba-empresa).
  */
-import { ITENS_CONTADOS, licencasContratadas, PlanoSchema, valorDaAssinatura, type AdicionalContratado, type FichaAssinatura, type ItemContado, type Plano } from '@macuxi/platform-sdk';
+import {
+  ITENS_CONTADOS,
+  licencasContratadas,
+  PlanoSchema,
+  valorDaAssinatura,
+  type AdicionalContratado,
+  type FichaAssinatura,
+  type ItemContado,
+  type LicencasAdicionais,
+  type Plano,
+} from '@macuxi/platform-sdk';
 
 const ADICIONAIS_DO_PLANO = [
   { adicional: 'promotor' as const, preco_unitario_centavos: 8_000, incluidos: 0 },
@@ -45,6 +55,7 @@ export function fichaExemplo(o: {
   plano?: string;
   ciclo?: 'mensal' | 'anual';
   adicionais?: AdicionalContratado[];
+  licencasAdicionais?: LicencasAdicionais;
   emUso?: Partial<Record<ItemContado, number>>;
   teste_ate?: string | null;
   paga?: boolean;
@@ -55,7 +66,7 @@ export function fichaExemplo(o: {
     { adicional: 'pesquisa', quantidade: 10 },
   ];
   const ciclo = o.ciclo ?? 'mensal';
-  const contratadas = licencasContratadas(p, adicionais);
+  const contratadas = licencasContratadas(p, adicionais, o.licencasAdicionais);
   const emUso = o.emUso ?? { vendedor: 14, gestor: 2, bko: 1, promotor: 3, pesquisa: 6 };
   return {
     tenant_id: o.tenant_id,
@@ -65,7 +76,7 @@ export function fichaExemplo(o: {
     teste_ate: o.teste_ate === undefined ? '2026-11-27' : o.teste_ate,
     paga: o.paga ?? false,
     licencas: ITENS_CONTADOS.map((item) => ({ item, contratadas: contratadas[item], em_uso: emUso[item] ?? 0 })),
-    valor: valorDaAssinatura(p, adicionais, ciclo),
+    valor: valorDaAssinatura(p, adicionais, ciclo, o.licencasAdicionais),
     desde: '2026-11-14T12:00:00.000Z',
     atualizada_em: '2026-11-14T12:00:00.000Z',
   };
