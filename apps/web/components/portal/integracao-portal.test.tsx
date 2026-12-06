@@ -118,12 +118,13 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     expect(html).not.toContain('data-testid="dados.entidades"');
     expect(html).not.toContain('Envia os pedidos aprovados ao ERP');
 
-    // 1 único Atualizar dentro do RodapeFixo, sem duplicação com o painel filho
-    const idxRodape = html.indexOf('data-testid="rodape-fixo"');
+    // 1 único RodapeFixo com 1 único Atualizar vindo de ControlesIntegracaoEmpresa, sem duplicação
+    expect([...html.matchAll(/data-testid="integracao\.rodape-pagina"/g)]).toHaveLength(1);
+    expect([...html.matchAll(/data-testid="rodape-fixo"/g)]).toHaveLength(0);
+    const idxRodape = html.indexOf('data-testid="integracao.rodape-pagina"');
     expect(idxRodape).toBeGreaterThan(-1);
     const rodape = html.slice(idxRodape);
     const fora = html.slice(0, idxRodape);
-    expect(rodape).toContain('data-testid="integracao.portal.atualizar"');
     expect([...rodape.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
     expect([...fora.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
   });
