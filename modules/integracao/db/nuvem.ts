@@ -710,3 +710,104 @@ export const webhookRecebido = integracao.table('webhook_recebido', {
   processado_em: quando('processado_em'),
   erro: text('erro'),
 });
+
+// ---------------------------------------------------------------------------------------------
+// 0130 — Frente F (ADR 0092, RN-INT-34 a RN-INT-41): Modo 3 — Compatibilidade Plug-and-Play maxPedido
+// ---------------------------------------------------------------------------------------------
+export const MODOS_TRATAMENTO_COMPAT = ['ativo', 'passivo'] as const;
+export const DIRECOES_COMPAT = ['entrada', 'saida_retorno'] as const;
+export const TIPOS_SEQUENCIA_COMPAT = ['pedido', 'cliente'] as const;
+export const TIPOS_ORIGEM_COMPAT_STAGING = [
+  'supervisor',
+  'gerente',
+  'marca',
+  'embalagem',
+  'produto_filial',
+  'agregado',
+  'similar',
+  'praca',
+  'regiao',
+  'tabela_preco',
+  'tabela_preco_cliente',
+  'desconto',
+  'promocao',
+  'plano_cliente',
+  'cobranca_cliente',
+  'cobranca_plano',
+  'cliente_base',
+  'cliente_endereco',
+  'cliente_vendedor',
+  'cliente_credito',
+  'contato',
+  'cidade_ibge',
+] as const;
+
+/** Credencial Argon2id exclusiva do Modo 3 (RN-INT-36); SEM macuxi_leitura (TABELAS_SEM_LEITURA). */
+export const compatCredencial = integracao.table('compat_credencial', {
+  ...comuns(),
+  login: text('login').notNull(),
+  senha_hash: text('senha_hash'),
+  versao_senha: integer('versao_senha').notNull().default(1),
+  versao_pepper: smallint('versao_pepper').notNull().default(1),
+  ativo: boolean('ativo').notNull().default(true),
+  ultimo_login_em: quando('ultimo_login_em'),
+  revogada_em: quando('revogada_em'),
+});
+
+/** Telemetria sem PII dos endpoints do Modo 3 para o Monitor de Compatibilidade (RN-INT-39). */
+export const compatEndpointMetrica = integracao.table('compat_endpoint_metrica', {
+  ...comuns(),
+  endpoint: text('endpoint').notNull(),
+  modo_tratamento: text('modo_tratamento', { enum: MODOS_TRATAMENTO_COMPAT }).notNull(),
+  direcao: text('direcao', { enum: DIRECOES_COMPAT }).notNull().default('entrada'),
+  ultima_chamada_em: quando('ultima_chamada_em').notNull().defaultNow(),
+  total_chamadas: bigint('total_chamadas', { mode: 'number' }).notNull().default(0),
+  total_registros: bigint('total_registros', { mode: 'number' }).notNull().default(0),
+  ultimo_lote_registros: integer('ultimo_lote_registros').notNull().default(0),
+  ultimo_status_http: smallint('ultimo_status_http').notNull().default(200),
+});
+
+/** Contador monotônico isolado por (tenant_id, tipo) para IDs inteiros de saída (RN-INT-40). */
+export const compatSequencia = integracao.table('compat_sequencia', {
+  ...comuns(),
+  tipo: text('tipo', { enum: TIPOS_SEQUENCIA_COMPAT }).notNull(),
+  ultimo_numero: bigint('ultimo_numero', { mode: 'number' }).notNull().default(100000),
+});
+
+/** Mapa BIGINT <-> UUID de pedidos por tenant para StatusPedidos / StatusCriticas (RN-INT-40). */
+export const compatPedidoMapa = integracao.table('compat_pedido_mapa', {
+  ...comuns(),
+  id_pedido: bigint('id_pedido', { mode: 'number' }).notNull(),
+  pedido_uuid: uuid('pedido_uuid').notNull(),
+});
+
+/** Mapa BIGINT <-> UUID de pré-cadastros de clientes por tenant para StatusClientes (RN-INT-40). */
+export const compatClienteMapa = integracao.table('compat_cliente_mapa', {
+  ...comuns(),
+  id_cliente: bigint('id_cliente', { mode: 'number' }).notNull(),
+  pre_cadastro_uuid: uuid('pre_cadastro_uuid').notNull(),
+});
+
+/** Staging isolado de resolução do Modo 3 (preço, IBGE, Caixa Master, hierarquia, pagamentos); SEM macuxi_leitura. */
+export const compatStaging = integracao.table('compat_staging', {
+  ...comuns(),
+  tipo_origem: text('tipo_origem', { enum: TIPOS_ORIGEM_COMPAT_STAGING }).notNull(),
+  chave_origem: text('chave_origem').notNull(),
+  chave_pai: text('chave_pai'),
+  dados: jsonb('dados').$type<Record<string, unknown>>().notNull(),
+  hash_dados: text('hash_dados').notNull(),
+  ativo: boolean('ativo').notNull().default(true),
+});
+
+/** Linha devolvida por `integracao.autenticar_compat_login(p_login)` (0130, ADR 0092, RN-INT-36). */
+export interface CompatLoginAutenticacao {
+  credencial_id: string;
+  tenant_id: string;
+  tenant_codigo: string;
+  tenant_fuso: string;
+  login: string;
+  senha_hash: string;
+  versao_senha: number;
+  versao_pepper: number;
+}
+

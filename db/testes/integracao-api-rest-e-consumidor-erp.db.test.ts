@@ -81,7 +81,7 @@ describe('0123 API REST do FDV e consumidor Macuxi ERP (estático)', () => {
     const colsCred = getTableConfig(nuvemIntegracao.credencial).columns;
     expect(colsCred.find((c) => c.name === 'escopos')?.notNull).toBe(true);
     expect(colsCred.find((c) => c.name === 'nome')?.notNull).toBe(false);
-    expect(valoresDoCheck('empresa_modo_valido', 'modo')).toEqual([...nuvemIntegracao.MODOS_INTEGRACAO_EMPRESA]);
+    expect(valoresDoCheck('empresa_modo_valido', 'modo')).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest']);
     expect(valoresDoCheck('idempotencia_api_metodo_valido', 'metodo')).toEqual([...nuvemIntegracao.METODOS_IDEMPOTENCIA_API]);
     expect(valoresDoCheck('erp_cursor_recurso_valido', 'recurso')).toEqual([...nuvemIntegracao.RECURSOS_ERP_REST]);
     expect(valoresDoCheck('webhook_recebido_status_valido', 'status')).toEqual([...nuvemIntegracao.ESTADOS_WEBHOOK_RECEBIDO]);

@@ -104,6 +104,9 @@ export const TABELAS_SEM_LEITURA = [
   'integracao.credencial_erp',
   /** Conexão e segredos cifrados do modo consumidor Macuxi ERP (0123, T-0227, ADR 0089, RN-INT-28): só o macuxi_app lê. */
   'integracao.conexao_erp_rest',
+  /** Modo 3 Compatibilidade maxPedido (0130, ADR 0092, RN-INT-36/38): credencial Argon2id e staging com dados brutos; só o macuxi_app lê. */
+  'integracao.compat_credencial',
+  'integracao.compat_staging',
 ] as const;
 
 /** Tabelas sem o índice de sync (tenant_id, updated_at, id): não são puxadas pelo app. */
@@ -217,6 +220,13 @@ export const TABELAS_FORA_DO_SYNC = [
   'plataforma.ia_empresa_config',
   'plataforma.ia_usuario_cota',
   'plataforma.ia_telemetria_execucao',
+  /** 0130 (Frente F, ADR 0092): Modo 3 Compatibilidade maxPedido; só servidor. */
+  'integracao.compat_credencial',
+  'integracao.compat_endpoint_metrica',
+  'integracao.compat_sequencia',
+  'integracao.compat_pedido_mapa',
+  'integracao.compat_cliente_mapa',
+  'integracao.compat_staging',
 ] as const;
 
 /**
