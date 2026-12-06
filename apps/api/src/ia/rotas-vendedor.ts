@@ -45,6 +45,7 @@ import {
 } from './ferramentas';
 import {
   criarAdaptadoresIaPadrao,
+  ErroProvedorIa,
   type MapaAdaptadoresIa,
   type MensagemCicloIa,
 } from './provedores';
@@ -470,7 +471,7 @@ export function registrarRotasVendedorIa(app: FastifyInstance, p: Plataforma, de
 
           if (rascunhoFinal) break;
         }
-      } catch {
+      } catch (err) {
         // RN-IA-05: falha técnica do provedor não consome cota do usuário (resultado = erro_provedor)
         const duracaoMs = Math.max(1, Date.now() - inicio);
         await fonteExec.registrarTelemetria(db, {
@@ -495,7 +496,14 @@ export function registrarRotasVendedorIa(app: FastifyInstance, p: Plataforma, de
           resultado: 'erro_provedor',
           motivo_atrito: 'timeout_provedor',
         });
-        throw new ErroHttp(502, 'IA_ERRO_PROVEDOR', 'Não foi possível consultar o provedor de IA agora. Tente novamente ou monte manualmente.');
+        if (err instanceof ErroProvedorIa && (err.statusHttp === 404 || err.statusHttp === 400)) {
+          throw new ErroHttp(
+            422,
+            'IA_MODELO_INDISPONIVEL',
+            'O modelo de IA configurado não está disponível para esta chave de API. Revise o modelo em Configurações › Assistente IA ou monte o orçamento manualmente.',
+          );
+        }
+        throw new ErroHttp(503, 'IA_ERRO_PROVEDOR', 'Não foi possível consultar o provedor de IA agora. Tente novamente ou monte manualmente.');
       }
 
       const duracaoMs = Math.max(1, Date.now() - inicio);

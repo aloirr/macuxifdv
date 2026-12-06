@@ -25,7 +25,9 @@ describe('Assistente IA — Contratos, LGPD, Custos e Catálogo Oficial (ADR 009
     const chatgpt = CATALOGO_PROVEDORES_IA.find((p) => p.codigo === 'chatgpt')!;
     expect(chatgpt.modelosOficiais).toEqual(['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-5-mini']);
     const gemini = CATALOGO_PROVEDORES_IA.find((p) => p.codigo === 'gemini')!;
-    expect(gemini.modelosOficiais).toEqual(['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.1-pro']);
+    expect(gemini.modelosOficiais).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-2.5-flash-lite']);
+    expect(gemini.modeloPadraoSugerido).toBe('gemini-3.5-flash-lite');
+    expect(gemini.modeloComplexoSugerido).toBe('gemini-3.8-flash');
   });
 
   it('RN-IA-02/03: AAD canônico, contexto HKDF fechado, máscara de prefixo e allowlist HTTPS oficial', () => {
@@ -45,6 +47,9 @@ describe('Assistente IA — Contratos, LGPD, Custos e Catálogo Oficial (ADR 009
     // 1.000.000 entrada a US$ 0.80 + 1.000.000 cache a US$ 0.08 + 1.000.000 saída a US$ 4.00 = US$ 4.88 = 4.880.000 micro_usd
     expect(calcularCustoEstimadoMicroUsd('claude-haiku-5-5', 1_000_000, 1_000_000, 1_000_000)).toBe(4_880_000);
     expect(calcularCustoEstimadoMicroUsd('gpt-4.1-mini', 1000, 500, 200)).toBe(Math.round(1000 * 0.4 + 500 * 0.1 + 200 * 1.6));
+    expect(calcularCustoEstimadoMicroUsd('gemini-3.5-flash-lite', 1_000_000, 1_000_000, 1_000_000)).toBe(2_875_000);
+    expect(calcularCustoEstimadoMicroUsd('gemini-3.8-flash', 1_000_000, 1_000_000, 1_000_000)).toBe(4_687_500);
+    expect(calcularCustoEstimadoMicroUsd('gemini-4-argon', 1_000_000, 1_000_000, 1_000_000)).toBe(24_400_000);
     expect(calcularCustoEstimadoMicroUsd('modelo-custom-desconhecido', 100, 0, 100)).toBe(600);
   });
 
