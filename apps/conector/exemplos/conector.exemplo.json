@@ -197,6 +197,10 @@
           "coluna": "percentual_ajuste",
           "transformar": "numero"
         },
+        "valor_minimo_cents": {
+          "coluna": "valor_minimo_cents",
+          "transformar": "inteiro"
+        },
         "ordem": {
           "coluna": "ordem",
           "transformar": "inteiro"
@@ -209,7 +213,7 @@
     "produto": {
       "ativa": true,
       "periodicidadeSegundos": 3600,
-      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, referencias, oferece_junto, etiquetas, similares FROM dbo.vw_macuxi_produto WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
+      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, referencias, oferece_junto, etiquetas, similares, fotos FROM dbo.vw_macuxi_produto WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
       "campos": {
         "external_id": "external_id",
         "alterado_em": "alterado_em",
@@ -264,6 +268,10 @@
         "similares": {
           "coluna": "similares",
           "transformar": "json"
+        },
+        "fotos": {
+          "coluna": "fotos",
+          "transformar": "json"
         }
       },
       "reconciliacao": {
@@ -300,7 +308,7 @@
     "cliente": {
       "ativa": true,
       "periodicidadeSegundos": 3600,
-      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, credito_disponivel_cents, credito_devolucao_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id FROM dbo.vw_macuxi_cliente WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
+      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, credito_disponivel_cents, credito_devolucao_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id, restringir_categorias, categorias_liberadas FROM dbo.vw_macuxi_cliente WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
       "campos": {
         "external_id": "external_id",
         "alterado_em": "alterado_em",
@@ -393,7 +401,15 @@
         },
         "tabela_preco_external_id": "tabela_preco_external_id",
         "canal": "canal",
-        "filial_external_id": "filial_external_id"
+        "filial_external_id": "filial_external_id",
+        "restringir_categorias": {
+          "coluna": "restringir_categorias",
+          "transformar": "booleano"
+        },
+        "categorias_liberadas": {
+          "coluna": "categorias_liberadas",
+          "transformar": "json"
+        }
       },
       "reconciliacao": {
         "consulta": "SELECT COUNT(*) AS contagem, NULL AS soma FROM dbo.vw_macuxi_cliente WHERE ativo = 1"

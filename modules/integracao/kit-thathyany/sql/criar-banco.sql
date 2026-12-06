@@ -102,9 +102,12 @@ CREATE TABLE dbo.tha_prazo_pagamento (
     alterado_em DATETIME2(3) NOT NULL,
     ativo TINYINT NOT NULL CONSTRAINT df_tha_prazo_pagamento_ativo DEFAULT 1,
     percentual_ajuste DECIMAL(18, 6) NULL,
+    valor_minimo_cents DECIMAL(19, 0) NULL,
     ordem INT NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_prazo_pagamento PRIMARY KEY (external_id));
+GO
+IF COL_LENGTH('dbo.tha_prazo_pagamento', 'valor_minimo_cents') IS NULL ALTER TABLE dbo.tha_prazo_pagamento ADD valor_minimo_cents DECIMAL(19, 0) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_tha_prazo_pagamento_alterado' AND object_id = OBJECT_ID('dbo.tha_prazo_pagamento'))
 CREATE INDEX ix_tha_prazo_pagamento_alterado ON dbo.tha_prazo_pagamento (alterado_em, external_id);
@@ -143,6 +146,7 @@ CREATE TABLE dbo.tha_produto (
     oferece_junto NVARCHAR(MAX) NULL,
     etiquetas NVARCHAR(MAX) NULL,
     similares NVARCHAR(MAX) NULL,
+    fotos NVARCHAR(MAX) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_produto PRIMARY KEY (external_id));
 GO
@@ -315,7 +319,9 @@ CREATE TABLE dbo.tha_cliente (
     formas_pagamento NVARCHAR(MAX) NULL,
     tabela_preco_external_id NVARCHAR(200) NULL,
     filial_external_id NVARCHAR(200) NULL,
+    restringir_categorias TINYINT NULL,
     contatos NVARCHAR(MAX) NULL,
+    categorias_liberadas NVARCHAR(MAX) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_cliente PRIMARY KEY (external_id));
 GO
@@ -380,6 +386,8 @@ GO
 IF COL_LENGTH('dbo.tha_cliente', 'credito_disponivel_cents') IS NULL ALTER TABLE dbo.tha_cliente ADD credito_disponivel_cents DECIMAL(19, 0) NULL;
 GO
 IF COL_LENGTH('dbo.tha_cliente', 'credito_devolucao_cents') IS NULL ALTER TABLE dbo.tha_cliente ADD credito_devolucao_cents DECIMAL(19, 0) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'restringir_categorias') IS NULL ALTER TABLE dbo.tha_cliente ADD restringir_categorias TINYINT NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_tha_cliente_alterado' AND object_id = OBJECT_ID('dbo.tha_cliente'))
 CREATE INDEX ix_tha_cliente_alterado ON dbo.tha_cliente (alterado_em, external_id);
@@ -516,11 +524,11 @@ SELECT external_id, alterado_em, ativo, codigo, nome, ordem
 FROM dbo.tha_forma_pagamento;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_prazo_pagamento AS
-SELECT external_id, forma_external_id, codigo, descricao, parcelas_dias, prazo_medio_dias, alterado_em, ativo, percentual_ajuste, ordem
+SELECT external_id, forma_external_id, codigo, descricao, parcelas_dias, prazo_medio_dias, alterado_em, ativo, percentual_ajuste, valor_minimo_cents, ordem
 FROM dbo.tha_prazo_pagamento;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_produto AS
-SELECT external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, CASE WHEN referencia_1 IS NULL AND referencia_2 IS NULL AND referencia_3 IS NULL THEN NULL ELSE (SELECT r.marca_external_id, r.marca_nome, r.codigo FROM (VALUES (marca_referencia_codigo_1, marca_referencia_1, referencia_1), (marca_referencia_codigo_2, marca_referencia_2, referencia_2), (marca_referencia_codigo_3, marca_referencia_3, referencia_3)) AS r(marca_external_id, marca_nome, codigo) WHERE r.codigo IS NOT NULL FOR JSON PATH) END AS referencias, oferece_junto, etiquetas, similares
+SELECT external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, CASE WHEN referencia_1 IS NULL AND referencia_2 IS NULL AND referencia_3 IS NULL THEN NULL ELSE (SELECT r.marca_external_id, r.marca_nome, r.codigo FROM (VALUES (marca_referencia_codigo_1, marca_referencia_1, referencia_1), (marca_referencia_codigo_2, marca_referencia_2, referencia_2), (marca_referencia_codigo_3, marca_referencia_3, referencia_3)) AS r(marca_external_id, marca_nome, codigo) WHERE r.codigo IS NOT NULL FOR JSON PATH) END AS referencias, oferece_junto, etiquetas, similares, fotos
 FROM dbo.tha_produto;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_produto_unidade AS
@@ -540,7 +548,7 @@ SELECT external_id, alterado_em, ativo, deposito_external_id, deposito_nome, pro
 FROM dbo.tha_estoque;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente AS
-SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, credito_disponivel_cents, credito_devolucao_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
+SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, credito_disponivel_cents, credito_devolucao_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id, restringir_categorias, categorias_liberadas
 FROM dbo.tha_cliente;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente_endereco AS
