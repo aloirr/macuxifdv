@@ -313,4 +313,35 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     await expect(copiarTextoParaAreaTransferencia('')).resolves.toBe(false);
     vi.unstubAllGlobals();
   });
+
+  it('selecionar todos da linha e selecionar todos os endpoints no FDV respeitam combinações válidas', async () => {
+    const {
+      TODOS_ESCOPOS_MATRIZ_FDV,
+      alternarLinhaMatrizFdv,
+      alternarTodosEscoposMatrizFdv,
+      escoposDoRecursoMatrizFdv,
+      estadoSelecaoEscoposFdv,
+    } = await import('./api-rest-fdv');
+
+    const linhaFiliais = alternarLinhaMatrizFdv([], 'filiais', true);
+    expect(linhaFiliais).toEqual(['filiais:ler', 'filiais:escrever', 'filiais:lote', 'filiais:webhook']);
+    expect(alternarLinhaMatrizFdv(linhaFiliais, 'filiais', false)).toEqual([]);
+
+    const linhaPedidos = alternarLinhaMatrizFdv([], 'pedidos', true);
+    expect(linhaPedidos).not.toContain('pedidos:lote');
+    expect(linhaPedidos.length).toBeGreaterThan(0);
+
+    const todos = alternarTodosEscoposMatrizFdv(true);
+    expect(todos).toEqual([...TODOS_ESCOPOS_MATRIZ_FDV]);
+    expect(alternarTodosEscoposMatrizFdv(false)).toEqual([]);
+
+    expect(estadoSelecaoEscoposFdv(new Set(todos), TODOS_ESCOPOS_MATRIZ_FDV)).toEqual({
+      todos: true,
+      parcial: false,
+    });
+    expect(estadoSelecaoEscoposFdv(new Set(['filiais:ler']), escoposDoRecursoMatrizFdv('filiais'))).toEqual({
+      todos: false,
+      parcial: true,
+    });
+  });
 });
