@@ -182,6 +182,11 @@ acrescentar MACUXI_HUB_CHAVE_CIFRA "1:$(openssl rand -base64 32)"
 # do backlog). O super-admin nasce pelo workflow "producao — super-admin".
 acrescentar MACUXI_JWT_SEGREDO_PLATAFORMA "$(openssl rand -hex 48)"
 acrescentar MACUXI_CHAVE_TOTP "$(openssl rand -base64 32)"
+# T-0227/ADR 0089/ADR 0090: chave-mestra do cofre de segredos (Assistente IA e integração ERP Modo 2; 32 bytes base64).
+# Nunca regenerar: trocar sem manter a versão anterior impede decifrar credenciais já gravadas no banco.
+acrescentar MACUXI_CHAVE_SEGREDOS_V1 "$(openssl rand -base64 32)"
+# ADR 0052: chave AES-256-GCM (32 bytes base64) do backup de empresa sob demanda no portal. Nunca regenerar.
+acrescentar MACUXI_BACKUP_EMPRESA_CHAVE "$(openssl rand -base64 32)"
 chown "$USUARIO:$USUARIO" "$ENV"
 chmod 600 "$ENV"
 # T-0091 (condição da ADR 0029): senha do papel macuxi_portal (o único com EXECUTE nas plataforma.sa_*) num arquivo
