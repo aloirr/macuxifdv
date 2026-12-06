@@ -52,7 +52,19 @@ const COLUNAS_DERIVADAS: Record<string, Record<string, string>> = { produto: { r
 
 /** Campos do Hub acrescentados depois da 1.0.4: o banco já criado ganha a coluna por `ALTER TABLE` (a tabela só nasce uma vez). */
 const COLUNAS_ACRESCENTADAS: Record<string, string[]> = {
-  produto: ['marca_codigo'],
+  produto: ['marca_codigo', 'caixa_master_unidade', 'caixa_master_quantidade', 'caixa_master_ean'],
+  cliente: [
+    'endereco.codigo_uf', 'endereco.codigo_municipio',
+    'endereco_principal.logradouro', 'endereco_principal.numero', 'endereco_principal.complemento',
+    'endereco_principal.bairro', 'endereco_principal.cidade', 'endereco_principal.uf',
+    'endereco_principal.codigo_uf', 'endereco_principal.codigo_municipio', 'endereco_principal.cep',
+    'endereco_cobranca.logradouro', 'endereco_cobranca.numero', 'endereco_cobranca.complemento',
+    'endereco_cobranca.bairro', 'endereco_cobranca.cidade', 'endereco_cobranca.uf',
+    'endereco_cobranca.codigo_uf', 'endereco_cobranca.codigo_municipio', 'endereco_cobranca.cep',
+    'endereco_entrega.logradouro', 'endereco_entrega.numero', 'endereco_entrega.complemento',
+    'endereco_entrega.bairro', 'endereco_entrega.cidade', 'endereco_entrega.uf',
+    'endereco_entrega.codigo_uf', 'endereco_entrega.codigo_municipio', 'endereco_entrega.cep',
+  ],
   vendedor: ['filial_external_id'],
   titulo: ['nf_numero', 'nf_serie', 'forma_pagamento'],
   nota: ['forma_pagamento', 'nf_origem_numero', 'nf_origem_serie'],
@@ -95,6 +107,8 @@ export const REGRA_EXTRA_DO_CAMPO: Record<string, Partial<Regra>> = {
   'tabela_escalonada.preco_unidade_cents': { min: 1 },
   // ADR 0076 (RN-VEN-15): fator > 0 (exclusivo), até 4 casas, ≤ 9999 (FatorDecimalSchema, platform-sdk)
   'produto_unidade.fator': { min: 0, min_exclusivo: true, casas: 4 },
+  // Frente B (RN-CORE-19 / RN-CAT-20): caixa_master_quantidade > 0 (exclusivo)
+  'produto.caixa_master_quantidade': { min: 0, min_exclusivo: true },
 };
 
 /** Regras entre campos da mesma linha (todas em superRefine do Zod). */
@@ -163,6 +177,8 @@ export function regraDoCampo(c: CampoDicionario): Regra {
   if (f.startsWith('centavos inteiros')) return f.includes('negativo') ? { inteiro: true } : { inteiro: true, min: 0 };
   if (f === '8, 12, 13 ou 14 dígitos') return { digitos: [8, 12, 13, 14] };
   if (f === '14 dígitos') return { digitos: [14] };
+  if (f === '2 dígitos' || f === 'padrão ^\\d{2}$') return { digitos: [2] };
+  if (f === '7 dígitos' || f === 'padrão ^\\d{7}$') return { digitos: [7] };
   if (f === '1 a 4 letras maiúsculas') return { letras: [1, 4] };
   if (f.startsWith('UUID')) return { uuid: true };
   if (f.startsWith('uma destas opções: ')) return { opcoes: f.slice('uma destas opções: '.length).split(', ') };

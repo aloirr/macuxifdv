@@ -101,8 +101,6 @@ const EXEMPLOS: Record<string, Exemplo> = {
   'cliente.nome_fantasia': ['Mercadinho Boa Vista', 'Pão Quente'],
   'cliente.documento': ['11222333000181', '44555666000172'],
   'cliente.limite_credito_cents': ['500000', '250000'],
-  'cliente.credito_disponivel_cents': ['450000', '200000'],
-  'cliente.credito_devolucao_cents': ['5000', '0'],
   'cliente.observacao': ['', 'Entregar após as 14h'],
   'cliente.bloqueado': ['não', 'não'],
   'produto.external_id': ['PRO-001', 'PRO-002'],
@@ -116,7 +114,7 @@ const EXEMPLOS: Record<string, Exemplo> = {
   'produto.embalagem_quantidade': ['12', ''],
   'produto.caixa_master_unidade': ['CX', ''],
   'produto.caixa_master_quantidade': ['12', ''],
-  'produto.caixa_master_ean': ['7891234567895', ''],
+  'produto.caixa_master_ean': ['17891234567892', ''],
   'produto.catalogo_no_external_id': ['CAT-001', 'CAT-002'],
   'produto.custo_cents': ['850', '120'],
   'produto.preco_venda_cents': ['1290', '250'],
@@ -219,6 +217,8 @@ EXEMPLOS['external_id'] = ['REG-001', 'REG-002'];
 const OBSERVACOES: Record<string, string> = {
   'produto.embalagem_medida': 'Informe junto com embalagem_quantidade (as duas preenchidas ou as duas vazias).',
   'produto.embalagem_quantidade': 'Informe junto com embalagem_medida (as duas preenchidas ou as duas vazias).',
+  'produto.caixa_master_unidade': 'Informe junto com caixa_master_quantidade (diferente da unidade base; as duas preenchidas ou as duas vazias).',
+  'produto.caixa_master_quantidade': 'Informe junto com caixa_master_unidade (maior que zero; as duas preenchidas ou as duas vazias).',
   'preco.vigencia_fim': 'Não pode ser anterior a vigencia_inicio. Vazio = sem data de fim.',
   alterado_em: 'Pode ficar de fora ou vazia: vale o instante do envio.',
   'cliente.formas_pagamento': 'Códigos das formas de pagamento permitidas (as do modelo forma_pagamento), separados por /. Vazio = não altera.',
@@ -256,6 +256,8 @@ const FONTE_DATA_CIVIL = '^\\d{4}-\\d{2}-\\d{2}$';
 const REGEX_CONHECIDAS: Record<string, string> = {
   '^\\d{8}$|^\\d{12,14}$': '8, 12, 13 ou 14 dígitos',
   '^\\d{14}$': '14 dígitos',
+  '^\\d{2}$': '2 dígitos',
+  '^\\d{7}$': '7 dígitos',
   '^[A-Z]{1,4}$': '1 a 4 letras maiúsculas',
 };
 

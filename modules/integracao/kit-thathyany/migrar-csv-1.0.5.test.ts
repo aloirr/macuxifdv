@@ -36,10 +36,17 @@ describe('conversor dos CSVs 1.0.5 para o modelo atual', () => {
     const { convertido, resumo } = converterCsv('produto.csv', PRODUTO_105, cabecalho('produto.csv'));
     const [cab, l1, l2] = convertido.csv.replace(BOM_CSV, '').split('\r\n');
     expect(cab).toBe(cabecalho('produto.csv').join(';'));
-    expect(convertido.colunasNovas).toEqual(['marca_referencia_codigo_1', 'marca_referencia_codigo_2', 'marca_referencia_codigo_3']);
+    expect(convertido.colunasNovas).toEqual([
+      'caixa_master_unidade',
+      'caixa_master_quantidade',
+      'caixa_master_ean',
+      'marca_referencia_codigo_1',
+      'marca_referencia_codigo_2',
+      'marca_referencia_codigo_3',
+    ]);
     // Marca Beta tem código no ERP (981, do produto PRO-002): a referência usa esse; Marca Gama não tem, ganha o gerado
-    expect(l1).toBe('PRO-001;SKU-001;Refrigerante Cola 2L;UN;2026-11-01T12:00:00Z;sim;7891234567895;Marca Alfa;980;Bebidas;CX;12;CAT-001;850;1290;10;;PAF-0503;981;Marca Beta;;;;;;');
-    expect(l2).toBe(`PRO-002;SKU-002;Suco 1L;UN;2026-11-01T12:00:00Z;sim;;Marca Beta;981;Bebidas;;;;;;;"usa; com aspas ""x""";R-2;${codigoMarcaPeloNome('Marca Gama')};Marca Gama;R-3;981;marca beta;R-4;;`);
+    expect(l1).toBe('PRO-001;SKU-001;Refrigerante Cola 2L;UN;2026-11-01T12:00:00Z;sim;7891234567895;Marca Alfa;980;Bebidas;CX;12;;;;CAT-001;850;1290;10;;PAF-0503;981;Marca Beta;;;;;;');
+    expect(l2).toBe(`PRO-002;SKU-002;Suco 1L;UN;2026-11-01T12:00:00Z;sim;;Marca Beta;981;Bebidas;;;;;;;;;;"usa; com aspas ""x""";R-2;${codigoMarcaPeloNome('Marca Gama')};Marca Gama;R-3;981;marca beta;R-4;;`);
     expect(resumo).toEqual({ codigosGerados: 1, codigosDoErp: 1, celulasPreenchidas: 3 });
   });
 
