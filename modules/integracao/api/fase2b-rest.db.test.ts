@@ -207,7 +207,11 @@ describe.skipIf(semBanco())('T-0227 Fase 2B × Postgres (RN-INT-24, RN-INT-25, R
   it('RN-INT-24 / RN-INT-33: gestão do modo da empresa + trava anti-duplicidade 409 nas escritas do Hub mantendo exclusivos FDV e /sinal liberados', async () => {
     // Sem linha em integracao.empresa_modo => hub_proprio (retrocompatível)
     const inicialA = await lerModo(A.tenantId);
-    expect(inicialA).toMatchObject({ modo: 'hub_proprio', origem: 'padrao', transicoes_permitidas: ['em_virada_validacao'] });
+    expect(inicialA).toMatchObject({
+      modo: 'hub_proprio',
+      origem: 'padrao',
+      transicoes_permitidas: ['em_virada_validacao', 'compatibilidade_maxpedido'],
+    });
 
     // Salto direto hub_proprio -> consumidor_erp_rest recusado com 409
     await expect(alterarModo(A.tenantId, { modo: 'consumidor_erp_rest' })).rejects.toMatchObject({

@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import {
+  CompatCredencialGeradaResposta,
+  CompatModoDesativadoResposta,
+  CompatModoStatusResposta,
   ConexaoErpRestDesativadaResposta,
   ConexaoErpRestEntrada,
   ConexaoErpRestResposta,
@@ -35,6 +38,8 @@ const corpoDaCriacao = ConectorCriar.partial({
 const colecao = '/integracao/conectores';
 const rotaModo = '/integracao/modo';
 const rotaConexaoErp = '/integracao/conexao-erp';
+const rotaCompat = '/integracao/compat';
+export const CAMINHO_VIEWS_WINTHOR_SQL = '/api-proxy/v1/integracao/compat/views-winthor.sql';
 const lista = z.object({ itens: ConectorResumo.array() });
 const caminho = (id: string) => colecao + '/' + Uuid.parse(id);
 
@@ -121,6 +126,19 @@ export function servicoIntegracaoDaEmpresa(transportar: Chamar, mesmaSessao: () 
     },
     async desativarConexaoErp() {
       return ConexaoErpRestDesativadaResposta.parse(await chamar(rotaConexaoErp, { method: 'DELETE' }));
+    },
+    // Frente F (ADR 0092): gestão do Modo 3 — Compatibilidade Plug-and-Play (`/v1/integracao/compat/*`)
+    async lerCompatStatus(signal?: AbortSignal) {
+      return CompatModoStatusResposta.parse(await chamar(rotaCompat + '/status', { signal }));
+    },
+    async ativarCompat() {
+      return CompatCredencialGeradaResposta.parse(await chamar(rotaCompat + '/ativar', { method: 'POST', body: {} }));
+    },
+    async rotacionarSenhaCompat() {
+      return CompatCredencialGeradaResposta.parse(await chamar(rotaCompat + '/rotacionar-senha', { method: 'POST', body: {} }));
+    },
+    async desativarCompat() {
+      return CompatModoDesativadoResposta.parse(await chamar(rotaCompat + '/desativar', { method: 'POST', body: {} }));
     },
   };
 }

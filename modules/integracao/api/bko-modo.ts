@@ -144,6 +144,17 @@ export const rotaAlterarModo: RotaModulo = {
         );
       }
 
+      // ADR 0092 (RN-INT-35): ao sair de compatibilidade_maxpedido para hub_proprio, revoga credenciais ativas na mesma transação
+      if (modoAtual === 'compatibilidade_maxpedido' && decisao.estado.modo === 'hub_proprio') {
+        await db.query(
+          `update integracao.compat_credencial
+              set ativo = false,
+                  revogada_em = coalesce(revogada_em, $2::timestamptz)
+            where tenant_id = $1 and ativo and deleted_at is null`,
+          [tenantId, agoraIso],
+        );
+      }
+
       const { rows } = await db.query<LinhaEmpresaModo>(
         `insert into integracao.empresa_modo
            (tenant_id, modo, alterado_por_usuario_id, alterado_em, motivo, virada_iniciada_em, virada_concluida_em, ultima_reconciliacao_em, reconciliacao_ok)
