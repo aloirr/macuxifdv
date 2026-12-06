@@ -1258,6 +1258,39 @@
       }
     },
     {
+      "_id": "req_simular_impostos_simulacao_zfm",
+      "_type": "request",
+      "parentId": "fld_pedidos",
+      "name": "Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246) — simulacao_zfm",
+      "description": "**POST /pedidos/simular-impostos** — Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246).\n\nSimulação fiscal por fora (`ICMS-ST`, `IPI` e `Desconto SUFRAMA ZFM`) em centavos inteiros e basis points (`bps`), sem gravar pedido nem alterar estoque. 100% aditiva na `v1`.\n\nExemplo do OpenAPI: `simulacao_zfm` (Simulação com ICMS-ST, IPI e Desconto SUFRAMA (ZFM)).",
+      "method": "POST",
+      "url": "{{ _.base_url }}/pedidos/simular-impostos",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "X-Macuxi-Conector-Id",
+          "value": "{{ _.conector_id }}"
+        },
+        {
+          "name": "X-Macuxi-Conector-Versao",
+          "value": "{{ _.conector_versao }}",
+          "disabled": true
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.chave_conector }}"
+      },
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"cliente_external_id\": \"CLI-1042\",\n  \"filial_external_id\": \"FIL-01\",\n  \"uf_destino\": \"AM\",\n  \"suframa_habilitado\": true,\n  \"itens\": [\n    {\n      \"sequencia\": 1,\n      \"produto_external_id\": \"PAST-4410\",\n      \"quantidade\": 10,\n      \"preco_unitario_cents\": 11850,\n      \"desconto_cents\": 0,\n      \"ncm\": \"87083019\",\n      \"aliquota_icms_st_bps\": 800,\n      \"aliquota_ipi_bps\": 300,\n      \"desconto_suframa_bps\": 700\n    }\n  ]\n}"
+      }
+    },
+    {
       "_id": "fld_conector",
       "_type": "request_group",
       "parentId": "wrk_macuxi_hub_v1",

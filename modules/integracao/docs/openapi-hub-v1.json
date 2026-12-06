@@ -2110,6 +2110,183 @@
         "x-macuxi-obrigatorio-mvp": true
       }
     },
+    "/pedidos/simular-impostos": {
+      "post": {
+        "operationId": "simular_impostos",
+        "summary": "Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246).",
+        "description": "Simulação fiscal por fora (`ICMS-ST`, `IPI` e `Desconto SUFRAMA ZFM`) em centavos inteiros e basis points (`bps`), sem gravar pedido nem alterar estoque. 100% aditiva na `v1`.",
+        "tags": [
+          "Pedidos"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConectorId"
+          },
+          {
+            "$ref": "#/components/parameters/ConectorVersao"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimularImpostosEntrada"
+              },
+              "examples": {
+                "simulacao_zfm": {
+                  "summary": "Simulação com ICMS-ST, IPI e Desconto SUFRAMA (ZFM)",
+                  "value": {
+                    "cliente_external_id": "CLI-1042",
+                    "filial_external_id": "FIL-01",
+                    "uf_destino": "AM",
+                    "suframa_habilitado": true,
+                    "itens": [
+                      {
+                        "sequencia": 1,
+                        "produto_external_id": "PAST-4410",
+                        "quantidade": 10,
+                        "preco_unitario_cents": 11850,
+                        "desconto_cents": 0,
+                        "ncm": "87083019",
+                        "aliquota_icms_st_bps": 800,
+                        "aliquota_ipi_bps": 300,
+                        "desconto_suframa_bps": 700
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulação fiscal por fora calculada em centavos inteiros.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimularImpostosResposta"
+                },
+                "examples": {
+                  "simulacao_zfm_ok": {
+                    "summary": "Totais por fora calculados em centavos inteiros",
+                    "value": {
+                      "origem": "local",
+                      "subtotal_cents": 118500,
+                      "v_icms_st_cents": 9480,
+                      "v_ipi_cents": 3555,
+                      "v_desconto_suframa_cents": 8295,
+                      "total_com_impostos_cents": 123240,
+                      "itens": [
+                        {
+                          "sequencia": 1,
+                          "produto_external_id": "PAST-4410",
+                          "subtotal_cents": 118500,
+                          "v_icms_st_cents": 9480,
+                          "v_ipi_cents": 3555,
+                          "v_desconto_suframa_cents": 8295,
+                          "total_com_impostos_cents": 123240
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do contrato. Recusa definitiva: corrija e envie de novo (repetir igual dá o mesmo erro).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroHub"
+                },
+                "examples": {
+                  "requisicao_invalida": {
+                    "summary": "Corpo fora do contrato",
+                    "value": {
+                      "codigo": "requisicao_invalida",
+                      "mensagem": "Dados inválidos em corpo.",
+                      "detalhes": {
+                        "problemas": [
+                          {
+                            "caminho": "corpo.data_referencia",
+                            "mensagem": "data deve estar no formato AAAA-MM-DD"
+                          }
+                        ]
+                      },
+                      "requisicao_id": "req-7f3a9c2e41d8"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/AcessoNegado"
+          },
+          "426": {
+            "description": "Conector abaixo da versão mínima exigida. Atualize o Conector; `detalhes.versao_minima` traz a mínima. Só `POST /sinal` continua liberado.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaLote"
+                },
+                "examples": {
+                  "versao_conector_nao_suportada": {
+                    "summary": "Conector abaixo da versão mínima",
+                    "value": {
+                      "codigo": "versao_conector_nao_suportada",
+                      "mensagem": "A versão do Conector está abaixo da mínima exigida (1.2.1). Atualize o Conector.",
+                      "erros": [
+                        {
+                          "codigo": "versao_conector_nao_suportada",
+                          "campo": null,
+                          "mensagem": "A versão do Conector está abaixo da mínima exigida (1.2.1). Atualize o Conector."
+                        }
+                      ],
+                      "detalhes": {
+                        "versao_minima": "1.2.1"
+                      },
+                      "requisicao_id": "req-7f3a9c2e41d8"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/LimiteDeTaxa"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServicoIndisponivel"
+          }
+        },
+        "x-macuxi-obrigatorio-mvp": false
+      }
+    },
     "/clientes/pendentes": {
       "get": {
         "operationId": "clientes_pendentes",
@@ -4354,6 +4531,39 @@
                 "type": "null"
               }
             ]
+          },
+          "previsao_chegada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "oc_numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "oc_quantidade_escala4": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4485,6 +4695,42 @@
               {
                 "type": "string",
                 "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minimo_cif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minimo_faturamento_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modalidade_frete_padrao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cif",
+                  "fob"
+                ]
               },
               {
                 "type": "null"
@@ -5442,6 +5688,92 @@
           "delta"
         ]
       },
+      "NotaItemPayload": {
+        "type": "object",
+        "properties": {
+          "sequencia": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "produto_external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "produto_codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "produto_nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fator": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 9999
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantidade": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "preco_unitario_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sequencia",
+          "produto_codigo",
+          "produto_nome",
+          "quantidade",
+          "preco_unitario_cents",
+          "total_cents"
+        ]
+      },
       "NotaPayload": {
         "type": "object",
         "properties": {
@@ -5556,6 +5888,20 @@
               {
                 "type": "string",
                 "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itens": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NotaItemPayload"
+                },
+                "maxItems": 2000
               },
               {
                 "type": "null"
@@ -6477,6 +6823,54 @@
                 "type": "null"
               }
             ]
+          },
+          "similares": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "produto_external_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "ordem": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "motivo": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "produto_external_id"
+                      ]
+                    }
+                  ]
+                },
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -7283,6 +7677,227 @@
           "erro"
         ]
       },
+      "SimularImpostosEntrada": {
+        "type": "object",
+        "properties": {
+          "cliente_external_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "filial_external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uf_destino": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suframa_habilitado": {
+            "type": "boolean",
+            "default": false
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimularImpostosItemEntrada"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "cliente_external_id",
+          "itens"
+        ]
+      },
+      "SimularImpostosItemEntrada": {
+        "type": "object",
+        "properties": {
+          "sequencia": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "produto_external_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "quantidade": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999.9999
+          },
+          "preco_unitario_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "desconto_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "ncm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aliquota_icms_st_bps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aliquota_ipi_bps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "desconto_suframa_bps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sequencia",
+          "produto_external_id",
+          "quantidade",
+          "preco_unitario_cents"
+        ]
+      },
+      "SimularImpostosItemResposta": {
+        "type": "object",
+        "properties": {
+          "sequencia": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "produto_external_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "subtotal_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "v_icms_st_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "v_ipi_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "v_desconto_suframa_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_com_impostos_cents": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "sequencia",
+          "produto_external_id",
+          "subtotal_cents",
+          "v_icms_st_cents",
+          "v_ipi_cents",
+          "v_desconto_suframa_cents",
+          "total_com_impostos_cents"
+        ]
+      },
+      "SimularImpostosResposta": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "local",
+              "erp_simulacao"
+            ]
+          },
+          "subtotal_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "v_icms_st_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "v_ipi_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "v_desconto_suframa_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_com_impostos_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimularImpostosItemResposta"
+            }
+          }
+        },
+        "required": [
+          "origem",
+          "subtotal_cents",
+          "v_icms_st_cents",
+          "v_ipi_cents",
+          "v_desconto_suframa_cents",
+          "total_com_impostos_cents",
+          "itens"
+        ]
+      },
       "SinalConector": {
         "type": "object",
         "properties": {
@@ -7949,7 +8564,8 @@
       "estados": [
         "hub_proprio",
         "em_virada_validacao",
-        "consumidor_erp_rest"
+        "consumidor_erp_rest",
+        "compatibilidade_maxpedido"
       ],
       "padrao": "hub_proprio",
       "bloqueio_escrita_hub_status": 409,

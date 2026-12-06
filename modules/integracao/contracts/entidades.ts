@@ -175,6 +175,17 @@ export const ReferenciaCruzada = z.object({
 export const LIMITES_REFERENCIA = { codigo: 30, marcaNome: 120, etiqueta: 20 } as const;
 export type ReferenciaCruzada = z.infer<typeof ReferenciaCruzada>;
 
+/** T-0245 (aditivo no v1): produto similar (substituto direto em ruptura). Aceita external_id puro ou objeto detalhado. */
+export const SimilarProdutoPayload = z.union([
+  ExternalId,
+  z.object({
+    produto_external_id: ExternalId,
+    ordem: z.number().int('ordem deve ser inteira').min(0, 'ordem não pode ser negativa').optional(),
+    motivo: TextoOpcional(120),
+  }),
+]);
+export type SimilarProdutoPayload = z.infer<typeof SimilarProdutoPayload>;
+
 const ProdutoBase = RegistroBase.extend({
   sku: Texto(60),
   ean: z
@@ -228,6 +239,8 @@ const ProdutoBase = RegistroBase.extend({
   referencias: z.array(ReferenciaCruzada).max(10, 'referencias aceita até 10 itens').nullish(),
   oferece_junto: z.array(ExternalId).max(20, 'oferece_junto aceita até 20 itens').nullish(),
   etiquetas: z.array(z.string()).max(10, 'etiquetas aceita até 10 itens').nullish(),
+  /** T-0245 (aditivo no v1): produtos similares para troca direta quando sem estoque. Ausente = não altera; `null`/`[]` = limpa. */
+  similares: z.array(SimilarProdutoPayload).max(50, 'similares aceita até 50 itens').nullish(),
 });
 export const ProdutoPayload = ProdutoBase.superRefine((r, ctx) => {
   const tem = (v: unknown) => v !== undefined && v !== null && v !== '';
@@ -287,6 +300,14 @@ export const EstoquePayload = RegistroBase.extend({
   saldo: Quantidade,
   /** T-0149 (RN-CORE-39, aditivo): filial do depósito. Ausente em depósito novo = filial padrão; em depósito já conhecido = não altera. */
   filial_external_id: ExternalId.nullish(),
+  /** T-0245 (aditivo no v1): previsão de chegada de reposição (OC), data civil `AAAA-MM-DD`, número da OC e quantidade em escala 10^4. */
+  previsao_chegada_em: DataCivil.nullish(),
+  oc_numero: TextoOpcional(60),
+  oc_quantidade_escala4: z
+    .number()
+    .int('oc_quantidade_escala4 deve ser inteiro')
+    .nonnegative('oc_quantidade_escala4 não pode ser negativo')
+    .nullish(),
 });
 export type EstoquePayload = z.infer<typeof EstoquePayload>;
 
@@ -313,6 +334,22 @@ export type TituloPayload = z.infer<typeof TituloPayload>;
 
 // ---------- nota / histórico (faturamento e devolução) ----------
 export const TipoNota = z.enum(['faturamento', 'devolucao']);
+
+/** T-0244 (aditivo no v1): item da NF-e para consulta no Cliente 360 › Notas fiscais e itens e repetição no pedido. */
+export const NotaItemPayload = z.object({
+  sequencia: z.number().int('sequencia deve ser inteira').positive('sequencia deve ser maior que zero'),
+  produto_external_id: ExternalId.nullish(),
+  produto_codigo: Texto(60),
+  produto_nome: Texto(200),
+  unidade: TextoOpcional(10),
+  fator: FatorDecimalSchema.nullish(),
+  quantidade: z.number().finite('quantidade deve ser finita').positive('quantidade deve ser maior que zero'),
+  preco_unitario_cents: CentavosNaoNegativos,
+  total_cents: CentavosNaoNegativos,
+  external_id: ExternalId.nullish(),
+});
+export type NotaItemPayload = z.infer<typeof NotaItemPayload>;
+
 export const NotaPayload = RegistroBase.extend({
   cliente_external_id: ExternalId,
   vendedor_external_id: ExternalId.nullish(),
@@ -331,6 +368,8 @@ export const NotaPayload = RegistroBase.extend({
   nf_origem_numero: TextoOpcional(40),
   /** T-0186 (aditivo): na devolução, série da NF de origem. */
   nf_origem_serie: TextoOpcional(10),
+  /** T-0244 (aditivo no v1): linhas/itens da NF-e (`nota_itens`); ausente = não altera itens existentes. */
+  itens: z.array(NotaItemPayload).max(2000, 'itens aceita até 2000 linhas por nota').nullish(),
 }).superRefine((r, ctx) => {
   // mesmo motivo do CHECK nota_erp_nf_origem_so_devolucao (migração 0090): NF de origem só existe na devolução
   if (r.tipo !== 'devolucao') {
@@ -528,6 +567,10 @@ export const FilialPayload = RegistroBase.extend({
   bairro: TextoOpcional(LIMITES_FILIAL.bairro),
   cep: TextoOpcional(LIMITES_FILIAL.cep),
   telefone: TextoOpcional(LIMITES_FILIAL.telefone),
+  /** T-0247 (aditivo no v1): regras comerciais da filial e gatilho de Frete CIF grátis; ausente = não altera. */
+  minimo_cif_cents: CentavosNaoNegativos.nullish(),
+  minimo_faturamento_cents: CentavosNaoNegativos.nullish(),
+  modalidade_frete_padrao: z.enum(['cif', 'fob']).nullish(),
 }).superRefine((r, ctx) => {
   const falta = (campo: string, mensagem: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [campo], message: mensagem });
   if (!r.cnpj) falta('cnpj', 'CNPJ da filial é obrigatório');

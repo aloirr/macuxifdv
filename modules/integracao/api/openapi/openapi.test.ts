@@ -135,8 +135,8 @@ describe('OpenAPI do Hub: validade (schema oficial do OpenAPI 3.1)', () => {
 });
 
 describe('OpenAPI do Hub: cobertura das rotas do contrato', () => {
-  it('as 9 rotas de ROTAS_HUB viram operações com operationId, resumo, status de sucesso e de erro', () => {
-    expect(ROTAS_HUB).toHaveLength(9);
+  it('as 10 rotas de ROTAS_HUB viram operações com operationId, resumo, status de sucesso e de erro', () => {
+    expect(ROTAS_HUB).toHaveLength(10);
     for (const rota of ROTAS_HUB) {
       const op = doc.paths[rota.caminho]?.[rota.metodo.toLowerCase()] as Json | undefined;
       expect(op, `${rota.metodo} ${rota.caminho}`).toBeDefined();
@@ -147,7 +147,7 @@ describe('OpenAPI do Hub: cobertura das rotas do contrato', () => {
       for (const s of [...rota.erros, ...STATUS_ERRO_COMUM]) expect(status, `${rota.id}: ${s}`).toContain(s);
       expect(Boolean(op?.requestBody)).toBe(Boolean(rota.corpo));
     }
-    expect(Object.values(doc.paths).flatMap((p) => Object.keys(p))).toHaveLength(9);
+    expect(Object.values(doc.paths).flatMap((p) => Object.keys(p))).toHaveLength(10);
   });
 
   it('autenticação: Bearer em securityScheme global; Authorization não vira parâmetro; os outros cabeçalhos usam o nome canônico', () => {

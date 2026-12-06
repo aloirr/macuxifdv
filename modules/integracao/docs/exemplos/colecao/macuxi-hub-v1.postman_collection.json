@@ -3535,6 +3535,198 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "POST /pedidos/simular-impostos",
+          "description": "Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246).\n\nSimulação fiscal por fora (`ICMS-ST`, `IPI` e `Desconto SUFRAMA ZFM`) em centavos inteiros e basis points (`bps`), sem gravar pedido nem alterar estoque. 100% aditiva na `v1`.",
+          "item": [
+            {
+              "name": "Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246) — simulacao_zfm",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Macuxi-Conector-Id",
+                    "value": "{{conector_id}}"
+                  },
+                  {
+                    "key": "X-Macuxi-Conector-Versao",
+                    "value": "{{conector_versao}}",
+                    "disabled": true,
+                    "description": "Opcional (ligue só com versão ≥ a mínima da empresa)."
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cliente_external_id\": \"CLI-1042\",\n  \"filial_external_id\": \"FIL-01\",\n  \"uf_destino\": \"AM\",\n  \"suframa_habilitado\": true,\n  \"itens\": [\n    {\n      \"sequencia\": 1,\n      \"produto_external_id\": \"PAST-4410\",\n      \"quantidade\": 10,\n      \"preco_unitario_cents\": 11850,\n      \"desconto_cents\": 0,\n      \"ncm\": \"87083019\",\n      \"aliquota_icms_st_bps\": 800,\n      \"aliquota_ipi_bps\": 300,\n      \"desconto_suframa_bps\": 700\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/pedidos/simular-impostos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "pedidos",
+                    "simular-impostos"
+                  ]
+                },
+                "description": "**POST /pedidos/simular-impostos** — Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246).\n\nSimulação fiscal por fora (`ICMS-ST`, `IPI` e `Desconto SUFRAMA ZFM`) em centavos inteiros e basis points (`bps`), sem gravar pedido nem alterar estoque. 100% aditiva na `v1`.\n\nExemplo do OpenAPI: `simulacao_zfm` (Simulação com ICMS-ST, IPI e Desconto SUFRAMA (ZFM))."
+              },
+              "response": [
+                {
+                  "name": "200 — simulacao_zfm_ok: Totais por fora calculados em centavos inteiros",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"origem\": \"local\",\n  \"subtotal_cents\": 118500,\n  \"v_icms_st_cents\": 9480,\n  \"v_ipi_cents\": 3555,\n  \"v_desconto_suframa_cents\": 8295,\n  \"total_com_impostos_cents\": 123240,\n  \"itens\": [\n    {\n      \"sequencia\": 1,\n      \"produto_external_id\": \"PAST-4410\",\n      \"subtotal_cents\": 118500,\n      \"v_icms_st_cents\": 9480,\n      \"v_ipi_cents\": 3555,\n      \"v_desconto_suframa_cents\": 8295,\n      \"total_com_impostos_cents\": 123240\n    }\n  ]\n}"
+                },
+                {
+                  "name": "400 — requisicao_invalida: Corpo fora do contrato",
+                  "status": "Erro",
+                  "code": 400,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"requisicao_invalida\",\n  \"mensagem\": \"Dados inválidos em corpo.\",\n  \"detalhes\": {\n    \"problemas\": [\n      {\n        \"caminho\": \"corpo.data_referencia\",\n        \"mensagem\": \"data deve estar no formato AAAA-MM-DD\"\n      }\n    ]\n  },\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "401 — credencial_invalida: Chave desconhecida, revogada, expirada ou de outro Conector (a mensagem é genérica de propósito)",
+                  "status": "Erro",
+                  "code": 401,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"credencial_invalida\",\n  \"mensagem\": \"Credencial inválida. Confira a chave de API e o identificador do Conector.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "403 — acesso_negado: Conector desativado, IP fora da lista ou sem permissão para a rota",
+                  "status": "Erro",
+                  "code": 403,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"acesso_negado\",\n  \"mensagem\": \"Acesso negado para este Conector.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "403 — modulo_inativo: A empresa não tem o módulo Integração ativo",
+                  "status": "Erro",
+                  "code": 403,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"modulo_inativo\",\n  \"mensagem\": \"O módulo Integração não está ativo para esta empresa.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "426 — versao_conector_nao_suportada: Conector abaixo da versão mínima",
+                  "status": "Erro",
+                  "code": 426,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"versao_conector_nao_suportada\",\n  \"mensagem\": \"A versão do Conector está abaixo da mínima exigida (1.2.1). Atualize o Conector.\",\n  \"erros\": [\n    {\n      \"codigo\": \"versao_conector_nao_suportada\",\n      \"campo\": null,\n      \"mensagem\": \"A versão do Conector está abaixo da mínima exigida (1.2.1). Atualize o Conector.\"\n    }\n  ],\n  \"detalhes\": {\n    \"versao_minima\": \"1.2.1\"\n  },\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "429 — limite_de_taxa: Balde de chamadas do Conector vazio: espere Retry-After segundos",
+                  "status": "Erro",
+                  "code": 429,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Retry-After",
+                      "value": "30"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"limite_de_taxa\",\n  \"mensagem\": \"O Conector chamou o Hub mais vezes do que o permitido. Aguarde um instante; o Conector retoma sozinho.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "429 — falhas_de_autenticacao: Muitas falhas de autenticação do mesmo IP (20 por minuto)",
+                  "status": "Erro",
+                  "code": 429,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Retry-After",
+                      "value": "30"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"limite_de_taxa\",\n  \"mensagem\": \"Muitas falhas de autenticação deste endereço. Aguarde e confira a chave do Conector.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "500 — erro_interno: Erro inesperado no Hub; informe o requisicao_id ao suporte",
+                  "status": "Erro",
+                  "code": 500,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"erro_interno\",\n  \"mensagem\": \"Erro interno no Hub. O Conector tenta de novo; se continuar, avise o suporte.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                },
+                {
+                  "name": "503 — servico_indisponivel: Banco ou fila indisponível; repita com backoff",
+                  "status": "Erro",
+                  "code": 503,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    },
+                    {
+                      "key": "Retry-After",
+                      "value": "30"
+                    }
+                  ],
+                  "body": "{\n  \"codigo\": \"servico_indisponivel\",\n  \"mensagem\": \"O Hub está indisponível no momento. O Conector tenta de novo sozinho.\",\n  \"requisicao_id\": \"req-7f3a9c2e41d8\"\n}"
+                }
+              ]
+            }
+          ]
         }
       ]
     },

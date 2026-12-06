@@ -10,7 +10,7 @@ import { CABECALHO_CONECTOR_ID, CABECALHO_CONECTOR_VERSAO, RespostaSinal, SinalC
 import { LIMITE_PEDIDOS_POLL_MAX, LIMITE_PEDIDOS_POLL_PADRAO, Uuid } from './base';
 import { Entidade } from './entidades';
 import { CursorEntidade, LoteAceito, LoteEnvelope, LoteResultado, ReconciliacaoEnvio } from './lote';
-import { PedidosPendentes, RetornoAceito, RetornoErp } from './pedido';
+import { PedidosPendentes, RetornoAceito, RetornoErp, SimularImpostosEntrada, SimularImpostosResposta } from './pedido';
 import { ClientesPendentes, ParamsCliente, QueryClientesPendentes, RetornoCliente, RetornoClienteAceito } from './cliente-erp';
 
 export const CABECALHO_IDEMPOTENCIA = 'Idempotency-Key';
@@ -252,6 +252,16 @@ export const ROTAS_HUB: readonly RotaHub[] = [
     corpo: RetornoErp,
     sucesso: { status: 200, schema: RetornoAceito },
     erros: [400, 422, 426],
+  },
+  {
+    id: 'simular_impostos',
+    metodo: 'POST',
+    caminho: '/pedidos/simular-impostos',
+    resumo: 'Simulação fiscal por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros (T-0246).',
+    cabecalhos: CabecalhosConector,
+    corpo: SimularImpostosEntrada,
+    sucesso: { status: 200, schema: SimularImpostosResposta },
+    erros: [400, 426],
   },
   {
     id: 'clientes_pendentes',

@@ -340,3 +340,51 @@ export const PedidoAprovadoParaFila = z.object({
   ...CamposPedidoAmpliado,
 });
 export type PedidoAprovadoParaFila = z.infer<typeof PedidoAprovadoParaFila>;
+
+/**
+ * T-0246 (aditivo na v1): contrato da rota `POST /integracao/v1/pedidos/simular-impostos` para cálculo
+ * determinístico por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM), sempre em centavos inteiros e `bps`.
+ */
+export const SimularImpostosItemEntrada = z.object({
+  sequencia: z.number().int('sequencia deve ser inteira').positive('sequencia deve ser maior que zero'),
+  produto_external_id: ExternalId,
+  quantidade: QuantidadePositivaSchema,
+  preco_unitario_cents: CentavosNaoNegativos,
+  desconto_cents: CentavosNaoNegativos.default(0),
+  ncm: TextoOpcional(12),
+  aliquota_icms_st_bps: z.number().int().min(0).max(100_000).nullish(),
+  aliquota_ipi_bps: z.number().int().min(0).max(100_000).nullish(),
+  desconto_suframa_bps: z.number().int().min(0).max(10_000).nullish(),
+});
+export type SimularImpostosItemEntrada = z.infer<typeof SimularImpostosItemEntrada>;
+
+export const SimularImpostosEntrada = z.object({
+  cliente_external_id: ExternalId,
+  filial_external_id: ExternalId.nullish(),
+  uf_destino: z.string().trim().length(2, 'uf_destino deve ter 2 letras').toUpperCase().nullish(),
+  suframa_habilitado: z.boolean().default(false),
+  itens: z.array(SimularImpostosItemEntrada).min(1, 'informe ao menos um item para simular').max(500, 'itens aceita até 500 linhas'),
+});
+export type SimularImpostosEntrada = z.infer<typeof SimularImpostosEntrada>;
+
+export const SimularImpostosItemResposta = z.object({
+  sequencia: z.number().int().positive(),
+  produto_external_id: ExternalId,
+  subtotal_cents: CentavosNaoNegativos,
+  v_icms_st_cents: CentavosNaoNegativos,
+  v_ipi_cents: CentavosNaoNegativos,
+  v_desconto_suframa_cents: CentavosNaoNegativos,
+  total_com_impostos_cents: CentavosNaoNegativos,
+});
+export type SimularImpostosItemResposta = z.infer<typeof SimularImpostosItemResposta>;
+
+export const SimularImpostosResposta = z.object({
+  origem: z.enum(['local', 'erp_simulacao']),
+  subtotal_cents: CentavosNaoNegativos,
+  v_icms_st_cents: CentavosNaoNegativos,
+  v_ipi_cents: CentavosNaoNegativos,
+  v_desconto_suframa_cents: CentavosNaoNegativos,
+  total_com_impostos_cents: CentavosNaoNegativos,
+  itens: z.array(SimularImpostosItemResposta),
+});
+export type SimularImpostosResposta = z.infer<typeof SimularImpostosResposta>;

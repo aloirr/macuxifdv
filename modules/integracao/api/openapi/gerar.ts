@@ -48,6 +48,8 @@ import {
   EXEMPLOS_RESPOSTA_SINAL,
   EXEMPLOS_RETORNO,
   EXEMPLOS_RETORNO_ACEITO,
+  EXEMPLOS_SIMULAR_IMPOSTOS,
+  EXEMPLOS_SIMULAR_IMPOSTOS_RESPOSTA,
   EXEMPLOS_SINAL,
   LOTE_ID_EXEMPLO,
   PEDIDO_UUID_EXEMPLO,
@@ -80,6 +82,7 @@ const EXEMPLOS_CORPO: Record<string, readonly Exemplo[]> = {
   enviar_lote: EXEMPLOS_LOTE,
   enviar_reconciliacao: EXEMPLOS_RECONCILIACAO,
   retorno_pedido: EXEMPLOS_RETORNO,
+  simular_impostos: EXEMPLOS_SIMULAR_IMPOSTOS,
   retorno_cliente: EXEMPLOS_RETORNO_CLIENTE,
   sinal: EXEMPLOS_SINAL,
 };
@@ -92,6 +95,7 @@ const EXEMPLOS_SUCESSO: Record<string, readonly Exemplo[]> = {
   enviar_reconciliacao: EXEMPLOS_RECONCILIACAO_RESPOSTA,
   pedidos_pendentes: EXEMPLOS_PEDIDOS_PENDENTES,
   retorno_pedido: EXEMPLOS_RETORNO_ACEITO,
+  simular_impostos: EXEMPLOS_SIMULAR_IMPOSTOS_RESPOSTA,
   clientes_pendentes: EXEMPLOS_CLIENTES_PENDENTES,
   retorno_cliente: EXEMPLOS_RETORNO_CLIENTE_ACEITO,
   sinal: EXEMPLOS_RESPOSTA_SINAL,
@@ -119,6 +123,7 @@ const TAG_DA_ROTA: Record<string, string> = {
   enviar_reconciliacao: 'Lotes',
   pedidos_pendentes: 'Pedidos',
   retorno_pedido: 'Pedidos',
+  simular_impostos: 'Pedidos',
   clientes_pendentes: 'Clientes novos',
   retorno_cliente: 'Clientes novos',
   sinal: 'Conector',
@@ -138,6 +143,8 @@ const DESCRICAO_ROTA: Record<string, string> = {
   retorno_pedido:
     'Retorno do ERP para um pedido entregue. `numero_erp` é obrigatório em `integrado` e `faturado_*`; `motivo`, em `rejeitado_erp`; `nota`, em `faturado_*`; `itens_faturados` só vale em `faturado_*`. ' +
     'Idempotente: o mesmo retorno de novo devolve `repetido: true`. Item faturado que não bate com o pedido enviado é descartado e listado em `itens_descartados` (o retorno vale). O Macuxi nunca escreve cancelamento no ERP; `cancelado` só vem do ERP.',
+  simular_impostos:
+    'Simulação fiscal por fora (`ICMS-ST`, `IPI` e `Desconto SUFRAMA ZFM`) em centavos inteiros e basis points (`bps`), sem gravar pedido nem alterar estoque. 100% aditiva na `v1`.',
   clientes_pendentes: 'Clientes novos (pré-cadastro) recebidos, ainda sem código, para criar no ERP. O Hub marca como `enviado` o que entrega; sem retorno em 10 minutos o cliente volta a `pendente` e sai de novo com `tentativa + 1`. Crie no ERP de forma idempotente pelo `cliente_uuid`. Cada cliente traz o `codigo_fdv` (Código FDV, referência do Macuxi para guardar no ERP), `revisao` e `hash`: quando o cadastro recusado é corrigido, o mesmo `cliente_uuid` volta com `revisao` maior. Só o Conector que recebe pedidos usa esta rota (os demais recebem 403).',
   retorno_cliente: 'Retorno do ERP para um cliente entregue: `vinculado` com o código do ERP em `external_id`, ou `rejeitado_erp` com o `motivo` e, opcionalmente, os `erros` por campo. Informe a `revisao` recebida (ausente = a atual): recusa de revisão anterior volta `obsoleto: true` sem mudar nada; o código do ERP vale sempre, mesmo de revisão anterior ou depois de uma recusa. Idempotente: o mesmo retorno de novo devolve `repetido: true`; outra recusa na mesma revisão (motivo ou erros diferentes) é aplicada. Se o Macuxi recusar o código (já usado por outro cliente), o ERP não precisa reenviar.',
   sinal: 'Sinal de vida (1 por minuto). Responde com a política de versão vigente. É a única rota liberada para o Conector abaixo da versão mínima.',
@@ -150,6 +157,7 @@ const DESCRICAO_SUCESSO: Record<string, string> = {
   enviar_reconciliacao: 'Reconciliação recebida (`situacao: pendente` = ainda há lote da entidade em aberto; a comparação definitiva sai quando ele terminar).',
   pedidos_pendentes: 'Pedidos para gravar no ERP (a lista vazia é normal).',
   retorno_pedido: 'Retorno aplicado (ou repetido).',
+  simular_impostos: 'Simulação fiscal por fora calculada em centavos inteiros.',
   clientes_pendentes: 'Clientes novos para criar no ERP (a lista vazia é normal).',
   retorno_cliente: 'Retorno aplicado (ou repetido, ou obsoleto).',
   sinal: 'Sinal recebido; traz a política de versão.',

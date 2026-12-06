@@ -16,9 +16,11 @@ import {
   type PoliticaVersaoConector,
   type RespostaSinal,
   type RetornoAceito,
+  type SimularImpostosEntrada,
+  type SimularImpostosResposta,
   type SinalConector,
 } from '../contracts';
-import { avaliarFracaoRetorno, conectorAtendePedido, selecionarCancelamentos, selecionarPendentes, versaoInformada } from '../domain';
+import { avaliarFracaoRetorno, conectorAtendePedido, selecionarCancelamentos, selecionarPendentes, simularImpostosPorForaHub, versaoInformada } from '../domain';
 import { exigirEscopoRest, type ConectorHub } from './autenticacao';
 import { exigirHubPermitidoPorModo } from './empresa-modo';
 import {
@@ -169,4 +171,12 @@ export async function sinalDeVida(ctx: Ctx<SinalConector>, politica: PoliticaVer
     conector_id: ctx.conector.identificador,
     recebido_em: agora.toISOString(),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------- POST /pedidos/simular-impostos
+
+/** T-0246: simulação fiscal determinística por fora (ICMS-ST, IPI e Desconto SUFRAMA ZFM) em centavos inteiros. */
+export async function simularImpostosPedido(ctx: Ctx<SimularImpostosEntrada>): Promise<SimularImpostosResposta> {
+  exigirEscopoRest(ctx, 'pedidos', 'ler');
+  return simularImpostosPorForaHub(ctx.corpo, 'local');
 }

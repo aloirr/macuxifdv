@@ -347,6 +347,9 @@ export function traduzirRegistroErpRestParaHub(
             uf: item.uf,
             cep: item.cep,
             telefone: item.telefone,
+            minimo_cif_cents: item.minimo_cif_cents,
+            minimo_faturamento_cents: item.minimo_faturamento_cents,
+            modalidade_frete_padrao: item.modalidade_frete_padrao,
           }),
         },
       ];
@@ -437,6 +440,7 @@ export function traduzirRegistroErpRestParaHub(
         referencias: item.referencias,
         oferece_junto: item.oferece_junto,
         etiquetas: item.etiquetas,
+        similares: Array.isArray(item.similares) ? item.similares : item.similares === null ? null : undefined,
       });
 
       const saida: RegistroTraduzidoHub[] = [{ entidade: 'produto', registro: produtoRegistro }];
@@ -484,7 +488,13 @@ export function traduzirRegistroErpRestParaHub(
         },
       ];
 
-    case 'estoque':
+    case 'estoque': {
+      const ocQtdEscala4 =
+        item.oc_quantidade_escala4 !== undefined
+          ? numOuNull(item.oc_quantidade_escala4)
+          : item.oc_quantidade !== undefined && item.oc_quantidade !== null
+            ? Math.round(Number(item.oc_quantidade) * 10_000)
+            : undefined;
       return [
         {
           entidade: 'estoque',
@@ -495,9 +505,13 @@ export function traduzirRegistroErpRestParaHub(
             produto_external_id: item.produto_external_id ?? item.produto_id,
             saldo: numOuNull(item.saldo),
             filial_external_id: item.filial_external_id ?? item.filial_id,
+            previsao_chegada_em: item.previsao_chegada_em,
+            oc_numero: item.oc_numero,
+            oc_quantidade_escala4: ocQtdEscala4,
           }),
         },
       ];
+    }
 
     case 'clientes': {
       const listaEnderecos = Array.isArray(item.enderecos) ? item.enderecos : [];
@@ -599,6 +613,23 @@ export function traduzirRegistroErpRestParaHub(
       }
       const statusNota = textoLimpo(item.status)?.toLowerCase();
       const cancelada = item.cancelada === true || statusNota === 'cancelada';
+      const itensBrutos = Array.isArray(item.itens) ? item.itens : Array.isArray(item.nota_itens) ? item.nota_itens : undefined;
+      const itensNormalizados = itensBrutos
+        ?.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && !Array.isArray(x)))
+        .map((it, idx) =>
+          removerIndefinidos({
+            sequencia: numOuNull(it.sequencia) ?? idx + 1,
+            produto_external_id: textoLimpo(it.produto_external_id ?? it.produto_id),
+            produto_codigo: textoLimpo(it.produto_codigo ?? it.codigo ?? it.sku) ?? '',
+            produto_nome: textoLimpo(it.produto_nome ?? it.descricao ?? it.nome) ?? '',
+            unidade: textoLimpo(it.unidade),
+            fator: numOuNull(it.fator),
+            quantidade: numOuNull(it.quantidade) ?? 0,
+            preco_unitario_cents: numOuNull(it.preco_unitario_cents ?? it.valor_unitario_cents) ?? 0,
+            total_cents: numOuNull(it.total_cents ?? it.valor_total_cents) ?? 0,
+            external_id: textoLimpo(it.external_id ?? it.id),
+          }),
+        );
       return [
         {
           entidade: 'nota',
@@ -611,12 +642,13 @@ export function traduzirRegistroErpRestParaHub(
             serie: item.serie !== undefined && item.serie !== null ? String(item.serie) : null,
             emitida_em: isoOuPadrao(item.emitida_em ?? item.autorizada_em, alteradoEm),
             total_cents: numOuNull(item.total_cents),
-            quantidade_itens: item.quantidade_itens,
+            quantidade_itens: item.quantidade_itens ?? (itensNormalizados ? itensNormalizados.length : undefined),
             pedido_uuid: item.pedido_uuid ?? item.pedido_external_id,
             cancelada,
             forma_pagamento: item.forma_pagamento,
             nf_origem_numero: item.nf_origem_numero,
             nf_origem_serie: item.nf_origem_serie,
+            itens: itensNormalizados,
           }),
         },
       ];
