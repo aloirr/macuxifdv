@@ -2,7 +2,7 @@
  * Forma de pagamento e prazo do pedido (T-0089; RN-VEN-24 e RN-VEN-25), título vencido (RN-VEN-13) e crédito do cliente
  * (RN-VEN-12). Funções puras: o app e a API usam as mesmas, e a API sempre revalida.
  */
-import { haVersaoNova, versaoAppValida } from '@macuxi/platform-sdk';
+import { haVersaoNova, versaoAppValida, type ElegibilidadePrazoValorMinimo } from '@macuxi/platform-sdk';
 
 export interface FormaDePagamento {
   id: string;
@@ -22,6 +22,8 @@ export interface PrazoDePagamento {
   prazo_medio_dias: number;
   /** RN-VEN-43: "Desc./Acrésc. (%)" do prazo, vindo do ERP (-99,99 a +99,99); ausente = 0 */
   percentual_ajuste?: number;
+  /** RN-VEN-48 (Benchmark Mercos, 0134): valor mínimo do pedido em centavos (base sem ST/IPI); ausente/0 = sem mínimo. */
+  valor_minimo_cents?: number;
   ordem: number;
   ativo: boolean;
 }
@@ -94,18 +96,61 @@ export function pagamentoPadrao(
   return null;
 }
 
-export type CodigoRecusaPagamento = 'RN-VEN-24' | 'RN-VEN-25';
-/** `motivo` (RD-0037): código estável da recusa; a tela decide a pendência por ele, nunca pela mensagem. */
-export type MotivoRecusaPagamento = 'forma_indisponivel' | 'prazo_indisponivel' | 'forma_nao_aceita' | 'prazo_acima_do_cliente';
-export type ResultadoPagamento = { ok: true } | { ok: false; codigo: CodigoRecusaPagamento; motivo: MotivoRecusaPagamento; mensagem: string };
+/**
+ * RN-VEN-48 (Benchmark Mercos, 0134): valida se o valor base do pedido (sem ST/IPI) atinge o `valor_minimo_cents`
+ * do prazo de pagamento, retornando elegibilidade e diferença faltante em centavos.
+ */
+export function validarValorMinimoPrazo(
+  prazo: Pick<PrazoDePagamento, 'id' | 'valor_minimo_cents'>,
+  valorBasePedidoCents: number,
+): ElegibilidadePrazoValorMinimo {
+  const valorMinimo = Math.max(0, Math.trunc(Number.isFinite(prazo.valor_minimo_cents) ? (prazo.valor_minimo_cents ?? 0) : 0));
+  const valorBase = Math.max(0, Math.trunc(Number.isFinite(valorBasePedidoCents) ? valorBasePedidoCents : 0));
+  const elegivel = valorBase >= valorMinimo;
+  return {
+    prazo_id: prazo.id,
+    elegivel,
+    valor_base_pedido_cents: valorBase,
+    valor_minimo_cents: valorMinimo,
+    faltante_cents: elegivel ? 0 : valorMinimo - valorBase,
+  };
+}
 
-/** RN-VEN-24 (forma/prazo existem, ativos, prazo da forma) e RN-VEN-25 (forma aceita pelo cliente). */
+/**
+ * RN-VEN-48: avalia todos os prazos informados sobre o valor base do pedido (sem ST/IPI),
+ * indicando para cada prazo se está liberado e quanto falta para liberar prazos mais longos.
+ */
+export function avaliarElegibilidadePrazosPorValor<T extends Pick<PrazoDePagamento, 'id' | 'valor_minimo_cents'>>(
+  prazos: readonly T[],
+  valorBasePedidoCents: number,
+): Array<ElegibilidadePrazoValorMinimo & { prazo: T }> {
+  return prazos.map((prazo) => ({
+    prazo,
+    ...validarValorMinimoPrazo(prazo, valorBasePedidoCents),
+  }));
+}
+
+export type CodigoRecusaPagamento = 'RN-VEN-24' | 'RN-VEN-25' | 'RN-VEN-48';
+/** `motivo` (RD-0037): código estável da recusa; a tela decide a pendência por ele, nunca pela mensagem. */
+export type MotivoRecusaPagamento =
+  | 'forma_indisponivel'
+  | 'prazo_indisponivel'
+  | 'forma_nao_aceita'
+  | 'prazo_acima_do_cliente'
+  | 'valor_abaixo_do_minimo_do_prazo';
+export type ResultadoPagamento =
+  | { ok: true }
+  | { ok: false; codigo: CodigoRecusaPagamento; motivo: MotivoRecusaPagamento; mensagem: string; faltante_cents?: number };
+
+/** RN-VEN-24 (forma/prazo existem, ativos, prazo da forma), RN-VEN-25 (forma/teto do cliente) e RN-VEN-48 (valor mínimo do prazo sobre base sem ST/IPI). */
 export function validarPagamento(i: {
   forma: FormaDePagamento | undefined | null;
   prazo: PrazoDePagamento | undefined | null;
   cliente: LimitePagamentoDoCliente;
+  /** Opcional (RN-VEN-48): valor base do pedido sem ST/IPI em centavos. Quando informado, valida `prazo.valor_minimo_cents`. */
+  valor_base_pedido_cents?: number | null;
 }): ResultadoPagamento {
-  const { forma, prazo, cliente } = i;
+  const { forma, prazo, cliente, valor_base_pedido_cents: valorBase } = i;
   if (!forma || !forma.ativo) return { ok: false, codigo: 'RN-VEN-24', motivo: 'forma_indisponivel', mensagem: 'Forma de pagamento indisponível. Escolha outra forma na lista.' };
   if (!prazo || !prazo.ativo || prazo.forma_pagamento_id !== forma.id) {
     return { ok: false, codigo: 'RN-VEN-24', motivo: 'prazo_indisponivel', mensagem: 'Prazo indisponível para esta forma. Escolha outro prazo na lista.' };
@@ -116,6 +161,18 @@ export function validarPagamento(i: {
   }
   if (!prazoDentroDoTeto(prazo, cliente.prazo_medio_max_dias)) {
     return { ok: false, codigo: 'RN-VEN-25', motivo: 'prazo_acima_do_cliente', mensagem: 'Este prazo passa do prazo médio do cliente. Escolha um prazo menor.' };
+  }
+  if (valorBase !== null && valorBase !== undefined) {
+    const eleg = validarValorMinimoPrazo(prazo, valorBase);
+    if (!eleg.elegivel) {
+      return {
+        ok: false,
+        codigo: 'RN-VEN-48',
+        motivo: 'valor_abaixo_do_minimo_do_prazo',
+        mensagem: 'O valor base do pedido (sem ST/IPI) está abaixo do mínimo exigido para este prazo.',
+        faltante_cents: eleg.faltante_cents,
+      };
+    }
   }
   return { ok: true };
 }

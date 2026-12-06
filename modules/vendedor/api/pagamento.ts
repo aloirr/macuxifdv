@@ -27,6 +27,8 @@ interface PrazoLinha {
   ordem: number;
   /** RN-VEN-43 */
   percentual_ajuste?: number | null;
+  /** RN-VEN-48 (Benchmark Mercos, 0134): valor mínimo do pedido em centavos (base sem ST/IPI). */
+  valor_minimo_cents?: number | null;
   atualizado_em?: string | null;
 }
 
@@ -34,6 +36,7 @@ interface PrazoLinha {
 export const COLUNA_PERCENTUAL_AJUSTE = 'round(percentual_ajuste, 2)::float8 as percentual_ajuste';
 const SELECT_PRAZO =
   `select id, forma_pagamento_id, codigo, descricao, parcelas_dias, prazo_medio_dias, ativo, ordem, ${COLUNA_PERCENTUAL_AJUSTE},
+          coalesce(valor_minimo_cents, 0)::float8 as valor_minimo_cents,
           to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as atualizado_em
      from vendedor.prazo_pagamento where id = $1 and deleted_at is null`;
 
@@ -46,7 +49,7 @@ export interface PagamentoResolvido {
 
 export type ResultadoPagamento =
   | { ok: true; pagamento: PagamentoResolvido | null; percentual_ajuste_bp: number; percentual_ajuste: number; percentual_mudou: boolean }
-  | { ok: false; codigo: 'RN-VEN-24' | 'RN-VEN-25' | 'RN-VEN-45'; mensagem: string };
+  | { ok: false; codigo: 'RN-VEN-24' | 'RN-VEN-25' | 'RN-VEN-45' | 'RN-VEN-48'; mensagem: string; faltante_cents?: number };
 
 export const textoDoPagamento = (forma: { nome: string }, prazo: { descricao: string }): string => `${forma.nome} · ${prazo.descricao}`;
 
