@@ -93,14 +93,16 @@ const RETRATO_675 = `
 6 integracao.sessao_carga_recebido fisico 1 | 7 integracao.sessao_carga fisico 4 | 8 integracao.registro_atual fisico 8
 9 integracao.cursor_entidade fisico 3 | 10 integracao.reconciliacao fisico 1 | 11 integracao.coleta_execucao fisico 1
 12 gestor.projecao_fato fisico 2 | 13 integracao.cliente_fila_erp fisico 6 | 14 integracao.pedido_retorno_erro fisico 1
-15 integracao.pedido_retorno fisico 1 | 16 integracao.pedido_fila_erp fisico 1 | 100 catalogo.busca_log soft 1
+15 integracao.pedido_retorno fisico 1 | 16 integracao.pedido_fila_erp fisico 1
+17 integracao.compat_cliente_mapa fisico 1 | 18 integracao.compat_pedido_mapa fisico 1
+19 integracao.compat_staging fisico 1 | 20 integracao.compat_endpoint_metrica fisico 1 | 100 catalogo.busca_log soft 1
 100 catalogo.catalogo_no soft 2 | 100 catalogo.deposito soft 2 | 100 catalogo.estoque_saldo soft 7
 100 catalogo.produto_atributo soft 1 | 100 catalogo.produto_busca soft 1 | 100 catalogo.produto_conteudo soft 1
 100 catalogo.produto_midia soft 1 | 100 catalogo.produto_no soft 1 | 100 catalogo.produto_referencia soft 2
-100 catalogo.produto_relacao soft 3 | 100 catalogo.tabela_escalonada soft 3 | 100 catalogo.tabela_preco soft 2
+100 catalogo.produto_relacao soft 3 | 100 catalogo.produto_similar soft 1 | 100 catalogo.tabela_escalonada soft 3 | 100 catalogo.tabela_preco soft 2
 100 catalogo.tabela_preco_item soft 7 | 100 catalogo.uso_ia soft 1 | 100 core.ausencia_usuario soft 1
 100 core.carteira soft 10 | 100 core.carteira_movimento soft 1 | 100 core.cliente soft 6 | 100 core.cliente_endereco soft 6 | 100 core.deslocamento_dia soft 1
-100 core.dispositivo soft 2 | 100 core.indicador_diario soft 1 | 100 core.meta soft 6 | 100 core.nota_erp soft 3
+100 core.dispositivo soft 2 | 100 core.indicador_diario soft 1 | 100 core.meta soft 6 | 100 core.nota_erp soft 3 | 100 core.nota_fiscal_item soft 1
 100 core.notificacao soft 8 | 100 core.ponto_trajeto soft 1 | 100 core.produto soft 7 | 100 core.produto_unidade soft 8
 100 core.rota soft 3 | 100 core.rota_parada soft 4 | 100 core.sessao soft 2 | 100 core.tarefa_destinatario soft 1
 100 core.titulo soft 6 | 100 core.usuario soft 7 | 100 core.usuario_avatar soft 1 | 100 core.usuario_contato soft 1

@@ -249,6 +249,7 @@ describe.skipIf(semBanco())('0130 Modo 3 Compatibilidade maxPedido (banco real, 
 
   it('RN-INT-35/36: empresa_modo aceita compatibilidade_maxpedido, autenticar_compat_login exige modo ativo e gatilho limpa senha_hash', async () => {
     await emTransacao(admin, null, async () => {
+      await admin.query('delete from integracao.compat_credencial where tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]]);
       await app('update integracao.empresa_modo set modo = $2 where tenant_id = $1', [A.tenantId, 'compatibilidade_maxpedido']);
 
       const ins = await app<{ id: string }>(
@@ -293,6 +294,11 @@ describe.skipIf(semBanco())('0130 Modo 3 Compatibilidade maxPedido (banco real, 
 
   it('RN-INT-39/40: telemetria, sequência, mapas BIGINT <-> UUID e staging com isolamento RLS entre tenants', async () => {
     await emTransacao(admin, null, async () => {
+      await admin.query('delete from integracao.compat_endpoint_metrica where tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]]);
+      await admin.query('delete from integracao.compat_sequencia where tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]]);
+      await admin.query('delete from integracao.compat_pedido_mapa where tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]]);
+      await admin.query('delete from integracao.compat_cliente_mapa where tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]]);
+      await admin.query('delete from integracao.compat_staging where tenant_id = any($1::uuid[])', [[A.tenantId, B.tenantId]]);
       await app(
         `insert into integracao.compat_endpoint_metrica (tenant_id, endpoint, modo_tratamento, direcao, total_chamadas, total_registros, ultimo_lote_registros)
          values ($1, 'Produtos', 'ativo', 'entrada', 3, 14280, 500)`,

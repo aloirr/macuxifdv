@@ -2495,13 +2495,21 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
       if (tabela === 'core.cliente_foto' && (await temColuna(admin, 'cliente_foto', 'vigente'))) linhas = linhas.map((f) => ({ ...f, vigente: true }));
       // 0115 (T-0214): banco migrado só até antes da 0115 (testes de migração antiga) não tem o histórico da carteira
       if (tabela === 'core.carteira_movimento' && !(await temColuna(admin, 'carteira_movimento', 'id'))) continue;
-      // 0123 (T-0227, ADR 0089): bancos parados antes da 0123 (ex.: teste up/down da 0109) não têm as tabelas da API REST / conexão ERP
+      // 0123/0128/0130: bancos parados antes dessas migrações (ex.: teste up/down da 0109) não têm essas tabelas
       if (
         (tabela === 'integracao.empresa_modo' ||
           tabela === 'integracao.idempotencia_api' ||
           tabela === 'integracao.conexao_erp_rest' ||
           tabela === 'integracao.erp_cursor' ||
           tabela === 'integracao.webhook_recebido' ||
+          tabela === 'integracao.compat_credencial' ||
+          tabela === 'integracao.compat_endpoint_metrica' ||
+          tabela === 'integracao.compat_sequencia' ||
+          tabela === 'integracao.compat_pedido_mapa' ||
+          tabela === 'integracao.compat_cliente_mapa' ||
+          tabela === 'integracao.compat_staging' ||
+          tabela === 'core.nota_fiscal_item' ||
+          tabela === 'catalogo.produto_similar' ||
           tabela === 'plataforma.ia_empresa_config' ||
           tabela === 'plataforma.ia_usuario_cota' ||
           tabela === 'plataforma.ia_telemetria_execucao') &&
