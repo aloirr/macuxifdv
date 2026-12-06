@@ -69,11 +69,20 @@ function Conteudo() {
       </div>
       <RodapeFixo testId="gestor.ranking.rodape" rotulo="Ações do ranking">
         <Button
+          variant="secondary"
           disabled={!r}
           onClick={() => r && downloadBlob(new Blob([csvDoRanking(r)], { type: 'text/csv;charset=utf-8' }), `ranking-${r.indicador}-${r.inicio}.csv`)}
           data-testid="gestor.ranking.exportar-csv"
         >
           Exportar CSV
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={q.isFetching}
+          onClick={() => void q.refetch()}
+          data-testid="gestor.ranking.atualizar"
+        >
+          {q.isFetching ? 'Atualizando…' : 'Atualizar'}
         </Button>
       </RodapeFixo>
     </>

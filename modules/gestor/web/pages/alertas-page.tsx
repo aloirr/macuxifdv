@@ -84,8 +84,8 @@ function Conteudo() {
         ) : null}
       </div>
       <RodapeFixo testId="gestor.alertas.rodape" rotulo="Ações de alertas">
-        <Button onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="gestor.alertas.atualizar">
-          Atualizar
+        <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="gestor.alertas.atualizar">
+          {q.isFetching ? 'Atualizando…' : 'Atualizar'}
         </Button>
       </RodapeFixo>
     </>
