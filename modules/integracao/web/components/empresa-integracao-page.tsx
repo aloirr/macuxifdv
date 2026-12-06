@@ -1,9 +1,10 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, ApiRequestError, getToken, useSession } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, LoadingBlock, PageHeader, type ResultadoDaCopia } from '@macuxi/ui/web';
+import { Button, ErrorBlock, LoadingBlock, PageHeader, RodapeFixo, type ResultadoDaCopia } from '@macuxi/ui/web';
 import { useClienteDoBko } from '../lib/cliente';
 import { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { escopoDaEmpresa } from '../lib/escopo-empresa';
@@ -30,7 +31,8 @@ async function copiar(operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>, 
  * Área Empresa › Integração unificada no BKO (R5, T-0226, T-0236, Simulação Enxuta v4):
  * - quem tem `conector.gerenciar` (admin ou concessão explícita) vê a tela limpa e agnóstica em Tabela Modelo 1;
  *   o Monitor de sincronização / entidades vai dentro do modal Endpoints (`conteudoEntidades`), sem ficar solto embaixo;
- * - quem tem `monitor.ver` sem `conector.gerenciar` (analista) preserva o acesso somente leitura ao Monitor de sincronização.
+ * - quem tem `monitor.ver` sem `conector.gerenciar` (analista) preserva o acesso somente leitura ao Monitor de sincronização
+ *   com o botão padrão "Atualizar" consolidado no `RodapeFixo`.
  */
 export function EmpresaIntegracaoPage() {
   const s = useSession<{
@@ -47,14 +49,22 @@ export function EmpresaIntegracaoPage() {
   const qc = useQueryClient();
   const podeGerenciar = usePode('conector.gerenciar');
   const podeMonitor = usePode('monitor.ver');
+  const escopo = s.status === 'authenticated' ? escopoDaEmpresa(s.user, s.token) : null;
+  const [atualizandoMonitor, setAtualizandoMonitor] = useState(false);
+  const buscandoMonitor = useIsFetching({ queryKey: qk.monitor(escopo || '') }) > 0;
   if (s.status === 'loading') return <LoadingBlock />;
-  const escopo = s.status === 'authenticated' && escopoDaEmpresa(s.user, s.token);
   if (!escopo || (!podeGerenciar && !podeMonitor)) {
     return <ErrorBlock message="A integração da empresa requer acesso à integração na sessão da empresa." />;
   }
   const operacoes = servicoIntegracaoDaEmpresa(api, () => escopoDaEmpresa(s.user, getToken() ?? '') === escopo);
   const empresaNome = s.user?.empresa_nome ?? s.user?.tenant_nome ?? null;
   const empresaCodigo = s.user?.empresa_codigo ?? s.user?.tenant_codigo ?? null;
+  const monitorCarregando = atualizandoMonitor || buscandoMonitor;
+
+  const atualizarMonitor = () => {
+    setAtualizandoMonitor(true);
+    void qc.refetchQueries({ queryKey: qk.monitor(escopo), type: 'active' }).finally(() => setAtualizandoMonitor(false));
+  };
 
   const secaoMonitor = podeMonitor ? (
     <section
@@ -66,16 +76,6 @@ export function EmpresaIntegracaoPage() {
         <h2 id="integracao-monitor" className="secao-monitor-titulo-fdv">
           Monitor de sincronização
         </h2>
-        <div className="secao-monitor-origem-fdv">
-          <button
-            type="button"
-            className="link-atalho"
-            data-testid="empresa-integracao.atualizar"
-            onClick={() => void qc.invalidateQueries({ queryKey: qk.monitor(escopo) })}
-          >
-            Atualizar
-          </button>
-        </div>
       </div>
       <MonitorPainel cliente={{ ...cliente, ativo: true, escopo }} tz={sessao.fuso} perfil={sessao.perfil} />
     </section>
@@ -98,7 +98,19 @@ export function EmpresaIntegracaoPage() {
           conteudoEntidades={secaoMonitor}
         />
       ) : (
-        secaoMonitor
+        <>
+          {secaoMonitor}
+          <RodapeFixo testId="empresa-integracao.rodape" rotulo="Ações da integração">
+            <Button
+              variant="secondary"
+              disabled={monitorCarregando}
+              data-testid="empresa-integracao.atualizar"
+              onClick={atualizarMonitor}
+            >
+              {monitorCarregando ? 'Atualizando…' : 'Atualizar'}
+            </Button>
+          </RodapeFixo>
+        </>
       )}
     </div>
   );
