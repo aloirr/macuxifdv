@@ -55,7 +55,7 @@ import {
   type Exemplo,
 } from './exemplos';
 
-import { resumoExtensaoRestFdv } from './rest-v1';
+import { ENTIDADES_MVP_DIA_1, resumoExtensaoRestFdv, resumoIntegracaoMinimaDia1, ROTAS_HUB_MVP_DIA_1 } from './rest-v1';
 
 export interface DocumentoOpenApi {
   openapi: '3.1.0';
@@ -72,6 +72,7 @@ export interface DocumentoOpenApi {
     schemas: Record<string, JsonSchema>;
   };
   'x-macuxi-api-rest-v1'?: Record<string, unknown>;
+  'x-macuxi-integracao-minima-dia-1'?: Record<string, unknown>;
 }
 
 /** Exemplos de corpo por rota (`POST`). */
@@ -347,6 +348,7 @@ function montarOperacao(conversor: ConversorZod, rota: RotaHub, parametrosCompon
     op.requestBody = { required: true, content: conteudoJson(conversor.converter(rota.corpo, 'entrada'), exemplos) };
   }
   op.responses = respostas;
+  op['x-macuxi-obrigatorio-mvp'] = ROTAS_HUB_MVP_DIA_1.has(rota.id);
   if (rota.liberadaAbaixoDaMinima) op['x-macuxi-liberada-abaixo-da-versao-minima'] = true;
   return op;
 }
@@ -393,6 +395,18 @@ export function gerarOpenApiHub(): DocumentoOpenApi {
 
   const { documento, schemas } = conversor.finalizar({ paths, respostas, parametros: parametrosComponentes });
 
+  // T-0243: demarca x-macuxi-obrigatorio-mvp (Dia 1 vs avançado) em cada schema de entidade (usando os $ref já resolvidos após finalizar)
+  const porEntidadeResolvido = (schemas['LoteEnvelope'] as Record<string, unknown> | undefined)?.[
+    'x-macuxi-registro-por-entidade'
+  ] as Record<string, { $ref?: string }> | undefined;
+  for (const e of REGISTROS_POR_ENTIDADE) {
+    const ref = porEntidadeResolvido?.[e];
+    const nomeSchema = ref?.$ref?.split('/').pop();
+    if (nomeSchema && schemas[nomeSchema]) {
+      schemas[nomeSchema]['x-macuxi-obrigatorio-mvp'] = ENTIDADES_MVP_DIA_1.has(e);
+    }
+  }
+
   return {
     openapi: '3.1.0',
     info: {
@@ -403,7 +417,8 @@ export function gerarOpenApiHub(): DocumentoOpenApi {
         'Contrato `v1` do Hub `/integracao/v1`, usado pelo Conector Macuxi e por integradores que enviam os dados do ERP direto à API. ' +
         'Autenticação por chave de API gerada no portal de configuração (aba Integração, lado "Integração via API"); a empresa vem da chave, nunca do corpo. ' +
         'Dinheiro em centavos inteiros; datas-hora em UTC com `Z`; datas civis `AAAA-MM-DD`. Campo novo opcional é compatível com `v1`. ' +
-        'Guia em PDF para o TI do cliente (ordem de carga, idempotência, limites, erros e devolução de pedidos): `GET /integracao/v1/guia.pdf`.',
+        'Suporta compressão HTTP (`Content-Encoding: gzip|br` com teto de 8 MiB pós-descompressão; `Accept-Encoding: br, gzip`). ' +
+        'Guia em PDF para o TI do cliente (Integração Mínima Dia 1, ordem de carga, idempotência, limites, erros e devolução de pedidos): `GET /integracao/v1/guia.pdf`.',
     },
     servers: [
       {
@@ -415,7 +430,7 @@ export function gerarOpenApiHub(): DocumentoOpenApi {
     tags: [
       { name: 'Lotes', description: 'Envio de dados do ERP (lotes completos e delta), consulta do resultado, cursor e reconciliação diária.' },
       { name: 'Clientes novos', description: 'Pré-cadastros de cliente recebidos, ainda sem código, para criar no ERP e retorno do código do ERP (RN-INT-22).' },
-      { name: 'Pedidos', description: 'Devolução de pedidos aprovados ao ERP e retorno do ERP (número, rejeição, faturamento, cancelamento).' },
+      { name: 'Pedidos', description: 'Devolução de pedidos aprovados ao ERP e retorno do ERP (número, rejeição, faturamento, cancelamento, estágios operacionais, críticas e cortes).' },
       { name: 'Conector', description: 'Sinal de vida e política de versão.' },
     ],
     security: [{ chaveConector: [] }],
@@ -442,6 +457,7 @@ export function gerarOpenApiHub(): DocumentoOpenApi {
       schemas,
     },
     'x-macuxi-api-rest-v1': resumoExtensaoRestFdv(),
+    'x-macuxi-integracao-minima-dia-1': resumoIntegracaoMinimaDia1(),
   };
 }
 

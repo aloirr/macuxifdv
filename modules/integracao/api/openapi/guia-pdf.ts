@@ -473,9 +473,19 @@ function secoesTexto(ctx: Contexto): SecaoGuia[] {
     '<h3>Antes de começar</h3>',
     ul([
       `Endereço base: \`${servidor}\`. Em produção, o servidor é \`api.macuxifdv.com.br\`.`,
-      'Só HTTPS. Corpo em JSON UTF-8.',
-      'Especificação OpenAPI 3.1 para gerar clientes e coleções: `openapi.json`.',
+      'Só HTTPS. Corpo em JSON UTF-8. Aceita `Content-Encoding: gzip` ou `br` (limite de 8 MiB após descompressão) e responde comprimido conforme `Accept-Encoding: br, gzip`.',
+      'Especificação OpenAPI 3.1 para gerar clientes e coleções: `openapi.json` (com `x-macuxi-obrigatorio-mvp: true/false` por rota/recurso).',
     ]),
+    '<h3>Integração Mínima (Dia 1) × Recursos Avançados</h3>',
+    p('Para entrar em produção rapidamente, comece apenas pelos itens marcados com `x-macuxi-obrigatorio-mvp: true` no OpenAPI 3.1 e ative os recursos avançados depois, sem quebrar o contrato `v1`:'),
+    tabela(
+      ['Escopo', 'Entidades e fluxos', 'Campos principais'],
+      [
+        ['<strong>Dia 1 (MVP)</strong>', md('`filial`, `vendedor`, `forma_pagamento`, `prazo_pagamento`, `produto`, `preco`, `estoque`, `cliente` + `GET /pedidos/pendentes` e `POST /pedidos/{uuid}/retorno`'), md('`external_id`, `alterado_em`, `razao_social`, `sku`, `nome`, `unidade`, `preco_cents`, `saldo`, `status` e `numero_erp`')],
+        ['<strong>Avançado (opcional)</strong>', md('`catalogo_no`, `produto_unidade`, `tabela_escalonada`, `cliente_endereco`, `transportadora`, `rota`, `titulo`, `nota`, pré-cadastros e `POST /reconciliacoes`'), md('`credito_disponivel_cents`, `credito_devolucao_cents` (NCC), `etiquetas`, `referencias`, `oferece_junto`, `posicao_operacional`, `criticas` e `itens_cortados`')],
+      ],
+      'compacta',
+    ),
   ].join('\n');
 
   const passo = [

@@ -9,7 +9,7 @@ import { DataHoraUtc, Uuid } from './base';
 import { ENTIDADES, SCHEMA_REGISTRO, type Entidade } from './entidades';
 import { ErroCampoRetornoCliente, RevisaoCliente, StatusRetornoCliente } from './cliente-erp';
 import { EstadoLote, ModoCarga } from './lote';
-import { EstadoPedidoErp, ItemFaturado, NotaRetorno } from './pedido';
+import { CriticaRetornoPedido, EstadoPedidoErp, ItemCortadoRetornoPedido, ItemFaturado, NotaRetorno, PosicaoOperacionalPedido } from './pedido';
 
 export const AcaoRegistro = z.enum(['criado', 'atualizado', 'inativado']);
 export type AcaoRegistro = z.infer<typeof AcaoRegistro>;
@@ -61,6 +61,10 @@ export const PedidoRetornoErpEvento = z.object({
   nota: NotaRetorno.nullable(),
   /** Itens faturados nesta nota (campo opcional novo, compatível com @1; RN-INT-08). */
   itens_faturados: z.array(ItemFaturado).nullish(),
+  /** T-0242 (aditivo e opcional na @1): estágio operacional, críticas estruturadas e cortes do ERP. */
+  posicao_operacional: PosicaoOperacionalPedido.nullish(),
+  criticas: z.array(CriticaRetornoPedido).nullish(),
+  itens_cortados: z.array(ItemCortadoRetornoPedido).nullish(),
   ocorrido_em: DataHoraUtc,
 });
 export type PedidoRetornoErpEvento = z.infer<typeof PedidoRetornoErpEvento>;

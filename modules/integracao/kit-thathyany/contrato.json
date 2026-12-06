@@ -2342,6 +2342,36 @@
           }
         },
         {
+          "campo": "credito_disponivel_cents",
+          "obrigatorio": false,
+          "tipo": "centavos",
+          "tamanho_max": null,
+          "formato": "centavos inteiros, sem separador (R$ 15,00 = 1500)",
+          "exemplo": "1",
+          "observacao": null,
+          "coluna": "credito_disponivel_cents",
+          "tipo_sql": "DECIMAL(19, 0) NULL",
+          "regra": {
+            "inteiro": true,
+            "min": 0
+          }
+        },
+        {
+          "campo": "credito_devolucao_cents",
+          "obrigatorio": false,
+          "tipo": "centavos",
+          "tamanho_max": null,
+          "formato": "centavos inteiros, sem separador (R$ 15,00 = 1500); 0 ou mais",
+          "exemplo": "0",
+          "observacao": null,
+          "coluna": "credito_devolucao_cents",
+          "tipo_sql": "DECIMAL(19, 0) NULL",
+          "regra": {
+            "inteiro": true,
+            "min": 0
+          }
+        },
+        {
           "campo": "inscricao_estadual",
           "obrigatorio": false,
           "tipo": "texto",

@@ -541,6 +541,8 @@ export function traduzirRegistroErpRestParaHub(
             telefone: item.telefone,
             email: item.email,
             limite_credito_cents: item.limite_credito_cents,
+            credito_disponivel_cents: item.credito_disponivel_cents,
+            credito_devolucao_cents: item.credito_devolucao_cents,
             inscricao_estadual: item.inscricao_estadual,
             ind_ie_dest: item.ind_ie_dest,
             observacao: item.observacao,
@@ -782,6 +784,9 @@ export function traduzirRetornoPedidoRestParaHub(
     : undefined;
 
   const itensFaturados = Array.isArray(respostaErp.itens_faturados) ? respostaErp.itens_faturados : undefined;
+  const posicaoOperacional = textoLimpo(respostaErp.posicao_operacional) ?? undefined;
+  const criticas = Array.isArray(respostaErp.criticas) ? respostaErp.criticas : undefined;
+  const itensCortados = Array.isArray(respostaErp.itens_cortados) ? respostaErp.itens_cortados : undefined;
 
   const candidato = removerIndefinidos({
     versao_contrato: VERSAO_CONTRATO,
@@ -791,6 +796,9 @@ export function traduzirRetornoPedidoRestParaHub(
     motivo,
     nota,
     itens_faturados: itensFaturados,
+    posicao_operacional: posicaoOperacional,
+    criticas,
+    itens_cortados: itensCortados,
     ocorrido_em: ocorridoEm,
   });
 

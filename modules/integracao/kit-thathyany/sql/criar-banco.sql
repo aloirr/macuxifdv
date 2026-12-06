@@ -285,6 +285,8 @@ CREATE TABLE dbo.tha_cliente (
     telefone NVARCHAR(30) NULL,
     email NVARCHAR(160) NULL,
     limite_credito_cents DECIMAL(19, 0) NULL,
+    credito_disponivel_cents DECIMAL(19, 0) NULL,
+    credito_devolucao_cents DECIMAL(19, 0) NULL,
     inscricao_estadual NVARCHAR(20) NULL,
     ind_ie_dest NVARCHAR(40) NULL,
     observacao NVARCHAR(1000) NULL,

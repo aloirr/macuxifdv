@@ -167,11 +167,14 @@ export function regraDoCampo(c: CampoDicionario): Regra {
   let m: RegExpExecArray | null;
   if (f === 'padrão ^[A-Z]{2}$') return { uf: true };
   if (f === 'exatamente 2 caracteres') return { uf: true };
+  if (f === 'padrão ^\\d{2}$') return { digitos: [2] };
+  if (f === 'padrão ^\\d{7}$') return { digitos: [7] };
   if ((m = /^inteiro de (-?\d+) a (-?\d+)$/.exec(f))) return { inteiro: true, min: Number(m[1]), max: Number(m[2]) };
   if ((m = /^inteiro maior ou igual a (\d+)$/.exec(f))) return { inteiro: true, min: Number(m[1]) };
   if (f === 'inteiro') return { inteiro: true };
   if ((m = /^número de (-?\d+(?:\.\d+)?) a (-?\d+(?:\.\d+)?)$/.exec(f))) return { inteiro: false, min: Number(m[1]), max: Number(m[2]) };
-  if (f.startsWith('centavos inteiros')) return { inteiro: true, min: 0 };
+  if ((m = /^número maior que (\d+(?:\.\d+)?) até (\d+(?:\.\d+)?)$/.exec(f))) return { inteiro: false, min: Number(m[1]), min_exclusivo: true, max: Number(m[2]) };
+  if (f.startsWith('centavos inteiros')) return f.includes('negativo') ? { inteiro: true } : { inteiro: true, min: 0 };
   if (f === '8, 12, 13 ou 14 dígitos') return { digitos: [8, 12, 13, 14] };
   if (f === '14 dígitos') return { digitos: [14] };
   if (f === '2 dígitos' || f === 'padrão ^\\d{2}$') return { digitos: [2] };

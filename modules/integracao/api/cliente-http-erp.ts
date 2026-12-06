@@ -7,6 +7,7 @@
  *
  * Nunca loga nem inclui chave de API, cabeçalhos sensíveis ou corpo bruto de erro nas mensagens.
  */
+import { gzipSync } from 'node:zlib';
 import { CABECALHOS_API_REST_FDV } from '@macuxi/platform-sdk';
 import {
   criarClienteHttpSaida,
@@ -20,7 +21,7 @@ export interface RequisicaoHttpErp {
   readonly metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly url: string;
   readonly cabecalhos: Readonly<Record<string, string>>;
-  readonly corpo?: string;
+  readonly corpo?: string | Uint8Array;
   readonly chaveLimite?: string;
 }
 
@@ -82,7 +83,8 @@ function tentarParseJson(texto: string): unknown {
 
 /**
  * Executa uma chamada autenticada (`Authorization: Bearer` + `X-Macuxi-Conector-Id`) contra a API REST do Macuxi ERP,
- * sem vazar chave ou corpo bruto em erros (`RN-INT-28`).
+ * sem vazar chave ou corpo bruto em erros (`RN-INT-28`). Suporta resposta comprimida (`Accept-Encoding: gzip, br`) e
+ * envio comprimido (`Content-Encoding: gzip`) em lotes ou quando `comprimirCorpo: true` (T-0241).
  */
 export async function chamarApiErp(
   porta: PortaHttpErp,
@@ -95,6 +97,7 @@ export async function chamarApiErp(
     conectorId: string;
     idempotencyKey?: string;
     corpo?: unknown;
+    comprimirCorpo?: boolean;
     chaveLimite?: string;
   },
 ): Promise<ResultadoChamadaApiErp> {
@@ -114,11 +117,19 @@ export async function chamarApiErp(
     [CABECALHOS_API_REST_FDV.autorizacao]: `Bearer ${entrada.chaveApi}`,
     [CABECALHOS_API_REST_FDV.conectorId]: entrada.conectorId,
     accept: 'application/json',
+    'accept-encoding': 'gzip, br',
   };
-  let corpoTexto: string | undefined;
+  let corpoEnvio: string | Uint8Array | undefined;
   if (entrada.corpo !== undefined) {
     cabecalhos['content-type'] = 'application/json; charset=utf-8';
-    corpoTexto = JSON.stringify(entrada.corpo);
+    const jsonTexto = JSON.stringify(entrada.corpo);
+    const comprimir = entrada.comprimirCorpo ?? caminhoLimpo.endsWith('/lotes');
+    if (comprimir) {
+      cabecalhos['content-encoding'] = 'gzip';
+      corpoEnvio = gzipSync(Buffer.from(jsonTexto, 'utf8'));
+    } else {
+      corpoEnvio = jsonTexto;
+    }
   }
   if (entrada.idempotencyKey) {
     cabecalhos[CABECALHOS_API_REST_FDV.idempotencia] = entrada.idempotencyKey;
@@ -129,7 +140,7 @@ export async function chamarApiErp(
       metodo: entrada.metodo,
       url,
       cabecalhos,
-      ...(corpoTexto !== undefined ? { corpo: corpoTexto } : {}),
+      ...(corpoEnvio !== undefined ? { corpo: corpoEnvio } : {}),
       chaveLimite: entrada.chaveLimite ?? entrada.conectorId,
     });
     const json = tentarParseJson(res.corpoTexto);

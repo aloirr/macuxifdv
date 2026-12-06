@@ -112,6 +112,79 @@ function respostasComuns(inclui409Modo: boolean, inclui409Idempotencia: boolean,
   return resp;
 }
 
+/** Recursos REST obrigatórios para operar no Dia 1 (MVP — T-0243). Os demais são recursos avançados/opcionais. */
+export const RECURSOS_MVP_DIA_1 = new Set<string>([
+  'filiais',
+  'vendedores',
+  'formas-pagamento',
+  'prazos-pagamento',
+  'produtos',
+  'precos',
+  'estoque',
+  'clientes',
+  'pedidos',
+]);
+
+/** Entidades legadas do Hub `/integracao/v1/lotes` obrigatórias no Dia 1 (MVP — T-0243). */
+export const ENTIDADES_MVP_DIA_1 = new Set<string>([
+  'filial',
+  'vendedor',
+  'forma_pagamento',
+  'prazo_pagamento',
+  'produto',
+  'preco',
+  'estoque',
+  'cliente',
+]);
+
+/** Rotas do Hub `/integracao/v1` obrigatórias no Dia 1 (MVP — T-0243). */
+export const ROTAS_HUB_MVP_DIA_1 = new Set<string>([
+  'enviar_lote',
+  'consultar_lote',
+  'consultar_cursor',
+  'pedidos_pendentes',
+  'retorno_pedido',
+  'sinal',
+]);
+
+export function ehRecursoObrigatorioMvp(recurso: string): boolean {
+  return RECURSOS_MVP_DIA_1.has(recurso);
+}
+
+/** Guia estruturado "Integração Mínima (Dia 1)" incorporado como `x-macuxi-integracao-minima-dia-1` no OpenAPI 3.1 (T-0243). */
+export function resumoIntegracaoMinimaDia1(): Record<string, unknown> {
+  return {
+    titulo: 'Integração Mínima (Dia 1) — MVP vs Recursos Avançados',
+    resumo:
+      'Para entrar em produção no Dia 1 basta integrar os 9 recursos/entidades marcados com `x-macuxi-obrigatorio-mvp: true` ' +
+      '(cadastros base, preço, estoque, clientes e fila/retorno de pedidos). Recursos avançados podem ser ativados gradualmente sem alterar o contrato v1.',
+    compressao_http: {
+      entrada_suportada: ['gzip', 'br'],
+      saida_suportada: ['br', 'gzip'],
+      teto_pos_descompressao_bytes: 8 * 1024 * 1024,
+      observacao: 'Envie lotes com Content-Encoding: gzip e negocie resposta com Accept-Encoding: gzip, br. Corpos acima de 8 MiB após descompressão retornam HTTP 413.',
+    },
+    recursos_dia_1: RECURSOS_API_REST_FDV.filter((r) => RECURSOS_MVP_DIA_1.has(r)),
+    recursos_avancados: RECURSOS_API_REST_FDV.filter((r) => !RECURSOS_MVP_DIA_1.has(r)),
+    entidades_hub_dia_1: [...ENTIDADES_MVP_DIA_1],
+    rotas_hub_dia_1: [...ROTAS_HUB_MVP_DIA_1],
+    campos_minimos_vs_avancados: {
+      cliente: {
+        dia_1: ['external_id', 'alterado_em', 'razao_social', 'documento', 'vendedor_external_id', 'limite_credito_cents', 'bloqueado'],
+        avancados: ['credito_disponivel_cents', 'credito_devolucao_cents', 'endereco_principal', 'endereco_cobranca', 'endereco_entrega', 'contatos', 'tabela_preco_external_id', 'prazo_medio_max_dias', 'formas_pagamento', 'canal'],
+      },
+      produto: {
+        dia_1: ['external_id', 'alterado_em', 'sku', 'nome', 'unidade'],
+        avancados: ['ean', 'marca', 'marca_codigo', 'categoria', 'embalagem_medida', 'embalagem_quantidade', 'caixa_master_unidade', 'caixa_master_quantidade', 'desconto_maximo_pct', 'aplicacao', 'referencias', 'oferece_junto', 'etiquetas'],
+      },
+      retorno_pedido: {
+        dia_1: ['versao_contrato', 'pedido_uuid', 'status', 'numero_erp', 'motivo', 'nota', 'ocorrido_em'],
+        avancados: ['itens_faturados', 'posicao_operacional', 'criticas', 'itens_cortados'],
+      },
+    },
+  };
+}
+
 function tagDoRecurso(meta: MetadadosRecursoRestFdv): string {
   if (meta.origem === 'exclusivo_fdv') return 'Recursos Exclusivos FDV';
   if (meta.recurso === 'pedidos' || meta.recurso === 'pre-cadastros') return 'Fila FDV → ERP';
@@ -135,6 +208,7 @@ function montarOperacoesRecurso(
   const itemSchema = schemaItemDoRecurso(conversor, meta);
   const alinhadoErp = meta.origem === 'alinhado_adr_0027';
   const ehFila = meta.recurso === 'pedidos' || meta.recurso === 'pre-cadastros';
+  const obrigatorioMvp = ehRecursoObrigatorioMvp(meta.recurso);
   const basePath = `/${meta.recurso}`;
   const itemPath = `/${meta.recurso}/{id}`;
   const extensao = (acao: AcaoEscopoRestFdv) => ({
@@ -144,6 +218,7 @@ function montarOperacoesRecurso(
     'x-macuxi-origem': meta.origem,
     'x-macuxi-modulo': meta.modulo,
     'x-macuxi-alias-v1': meta.caminhoAliasV1,
+    'x-macuxi-obrigatorio-mvp': obrigatorioMvp,
     ...(meta.entidadeLegada ? { 'x-macuxi-entidade-legada': meta.entidadeLegada } : {}),
   });
 
@@ -364,6 +439,7 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
         caminho_alias_v1: m.caminhoAliasV1,
         origem: m.origem,
         modulo: m.modulo,
+        obrigatorio_mvp: ehRecursoObrigatorioMvp(m.recurso),
         acoes_permitidas: [...m.acoesPermitidas],
         ...(m.entidadeLegada ? { entidade_legada: m.entidadeLegada } : {}),
       };
@@ -424,6 +500,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
         '200': { description: 'Resultado do lote.', headers: CABECALHOS_PADRAO_RESP, content: jsonMedia(conversor.ref(LoteResultado, 'saida')) },
         ...respostasComuns(false, false, true),
       },
+      'x-macuxi-obrigatorio-mvp': true,
     },
   };
 
@@ -438,6 +515,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
         '200': { description: 'Política de versão vigente.', headers: CABECALHOS_PADRAO_RESP, content: jsonMedia(conversor.ref(RespostaSinal, 'saida')) },
         ...respostasComuns(false, false),
       },
+      'x-macuxi-obrigatorio-mvp': true,
     },
   };
 
@@ -480,6 +558,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
         '429': refResp('LimiteDeTaxa'),
         '500': refResp('ErroInterno'),
       },
+      'x-macuxi-obrigatorio-mvp': false,
     },
   };
 
@@ -652,7 +731,10 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
       responses: documento.respostas,
       schemas,
     },
-    ...({ 'x-macuxi-api-rest-v1': resumoExtensaoRestFdv() } as Record<string, unknown>),
+    ...({
+      'x-macuxi-api-rest-v1': resumoExtensaoRestFdv(),
+      'x-macuxi-integracao-minima-dia-1': resumoIntegracaoMinimaDia1(),
+    } as Record<string, unknown>),
   };
 }
 

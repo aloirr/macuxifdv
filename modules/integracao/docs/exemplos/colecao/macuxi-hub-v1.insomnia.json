@@ -9,7 +9,7 @@
       "_type": "workspace",
       "parentId": null,
       "name": "Macuxi FDV — Hub de Integração v1",
-      "description": "Contrato `v1` do Hub `/integracao/v1`, usado pelo Conector Macuxi e por integradores que enviam os dados do ERP direto à API. Autenticação por chave de API gerada no portal de configuração (aba Integração, lado \"Integração via API\"); a empresa vem da chave, nunca do corpo. Dinheiro em centavos inteiros; datas-hora em UTC com `Z`; datas civis `AAAA-MM-DD`. Campo novo opcional é compatível com `v1`. Guia em PDF para o TI do cliente (ordem de carga, idempotência, limites, erros e devolução de pedidos): `GET /integracao/v1/guia.pdf`.\n\nGerado de openapi-hub-v1.json por docs/exemplos/colecao/gerar-colecao.mjs. Não edite à mão.",
+      "description": "Contrato `v1` do Hub `/integracao/v1`, usado pelo Conector Macuxi e por integradores que enviam os dados do ERP direto à API. Autenticação por chave de API gerada no portal de configuração (aba Integração, lado \"Integração via API\"); a empresa vem da chave, nunca do corpo. Dinheiro em centavos inteiros; datas-hora em UTC com `Z`; datas civis `AAAA-MM-DD`. Campo novo opcional é compatível com `v1`. Suporta compressão HTTP (`Content-Encoding: gzip|br` com teto de 8 MiB pós-descompressão; `Accept-Encoding: br, gzip`). Guia em PDF para o TI do cliente (Integração Mínima Dia 1, ordem de carga, idempotência, limites, erros e devolução de pedidos): `GET /integracao/v1/guia.pdf`.\n\nGerado de openapi-hub-v1.json por docs/exemplos/colecao/gerar-colecao.mjs. Não edite à mão.",
       "scope": "collection"
     },
     {
@@ -1057,7 +1057,7 @@
       "_type": "request_group",
       "parentId": "wrk_macuxi_hub_v1",
       "name": "Pedidos",
-      "description": "Devolução de pedidos aprovados ao ERP e retorno do ERP (número, rejeição, faturamento, cancelamento)."
+      "description": "Devolução de pedidos aprovados ao ERP e retorno do ERP (número, rejeição, faturamento, cancelamento, estágios operacionais, críticas e cortes)."
     },
     {
       "_id": "req_pedidos_pendentes",
