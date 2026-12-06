@@ -109,6 +109,53 @@ describe('RN-VEN-30 / RN-INT-08: retorno do ERP → status do pedido', () => {
       }
     }
   });
+
+  it('T-0242: evolução operacional (posicao_operacional, criticas, itens_cortados) funciona no mesmo status e é idempotente', () => {
+    const criticas = [{ codigo: 'CRED_01', severidade: 'aviso' as const, mensagem: 'Limite em análise', registrado_em: '2026-12-06T10:00:00.000Z' }];
+    const cortes = [{ sequencia: 1, produto_external_id: 'SKU-1', quantidade_pedida: 10, quantidade_atendida: 4, quantidade_cortada: 6, motivo: 'Sem saldo' }];
+
+    // Transição inicial com estágio operacional
+    const p1 = planejarRetornoErp('sent_to_erp', ret('integrado', { posicao_operacional: 'bloqueado_credito', criticas }));
+    expect(p1).toMatchObject({
+      acao: 'aplicar',
+      para: 'integrated',
+      muda_status: true,
+      atualiza_operacional: true,
+      posicao_operacional: 'bloqueado_credito',
+      criticas_erp: criticas,
+    });
+
+    // Reenvio idêntico no mesmo status (mesmo com ordem de chaves diferente no JSON) → ignorar
+    const criticasReordenadas = [{ registrado_em: '2026-12-06T10:00:00.000Z', mensagem: 'Limite em análise', severidade: 'aviso' as const, codigo: 'CRED_01' }];
+    const pDup = planejarRetornoErp(
+      'integrated',
+      ret('integrado', { posicao_operacional: 'bloqueado_credito', criticas: criticasReordenadas }),
+      { posicao_operacional: 'bloqueado_credito', criticas_erp: criticas, itens_cortados_erp: null },
+    );
+    expect(pDup).toEqual({ acao: 'ignorar', motivo: 'repetido_ou_atrasado' });
+
+    // Evolução no mesmo status (bloqueado_credito -> em_separacao + cortes) → aplica sem mudar status
+    const p2 = planejarRetornoErp(
+      'integrated',
+      ret('integrado', { posicao_operacional: 'em_separacao', criticas: [], itens_cortados: cortes }),
+      { posicao_operacional: 'bloqueado_credito', criticas_erp: criticas, itens_cortados_erp: null },
+    );
+    expect(p2).toMatchObject({
+      acao: 'aplicar',
+      de: 'integrated',
+      para: 'integrated',
+      muda_status: false,
+      faturar: false,
+      atualiza_operacional: true,
+      registra_historico_operacional: true,
+      posicao_operacional: 'em_separacao',
+      criticas_erp: [],
+      itens_cortados_erp: cortes,
+    });
+
+    // Retorno legado (sem campos operacionais) continua ignorando repetido e sem setar atualiza_operacional
+    expect(planejarRetornoErp('integrated', ret('integrado'))).toEqual({ acao: 'ignorar', motivo: 'repetido_ou_atrasado' });
+  });
 });
 
 describe('itensDoFaturamento — sequência → produto, limitado ao saldo (RN-INT-08, RN-TRE-08)', () => {

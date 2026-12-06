@@ -83,7 +83,7 @@ const COLUNAS_BASE = `p.id, p.numero, p.vendedor_id, p.autor_id, p.vendedor_nome
   p.desconto_valor_cents::float8 as desconto_valor_cents, p.acrescimo_valor_cents::float8 as acrescimo_valor_cents, p.ajuste_em,
   p.forma_pagamento_id, p.forma_pagamento_nome, p.prazo_pagamento_id, p.prazo_descricao, p.prazo_parcelas_dias, p.prazo_medio_dias,
   round(p.prazo_percentual_ajuste, 2)::float8 as prazo_percentual_ajuste,
-  p.filial_id, p.filial`;
+  p.filial_id, p.filial, p.posicao_operacional, p.criticas_erp, p.itens_cortados_erp`;
 const COLUNAS = `${COLUNAS_BASE}${FATURAMENTO_LIGADO ? COLUNAS_FATURAMENTO : ''}`;
 const JUNCAO_ITENS = `left join lateral (select count(*)::int as itens, coalesce(sum(i.quantidade), 0) as unidades
     from vendedor.pedido_item i where i.tenant_id = p.tenant_id and i.pedido_id = p.id and i.deleted_at is null) x on true`;

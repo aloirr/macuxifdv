@@ -212,6 +212,36 @@ export const Order = z.object({
   prazo_medio_dias: z.number().int().min(0).max(365).nullable().optional(),
   /** RN-VEN-45 (T-0188, aditivo): o % do prazo gravado no documento; ausente = servidor anterior ou sem prazo (vale o vigente). */
   prazo_percentual_ajuste: PercentualAjuste.nullable().optional(),
+  // --- T-0242 (aditivo): estágio operacional, críticas estruturadas e cortes devolvidos pelo ERP ---
+  posicao_operacional: z
+    .enum(['pendente', 'bloqueado_credito', 'bloqueado_comercial', 'liberado', 'em_separacao', 'faturado_parcial', 'faturado', 'cancelado'])
+    .nullable()
+    .optional(),
+  criticas_erp: z
+    .array(
+      z.object({
+        codigo: z.string(),
+        severidade: z.enum(['info', 'aviso', 'erro']),
+        mensagem: z.string(),
+        sequencia_item: z.number().int().positive().optional(),
+        registrado_em: IsoDateTime,
+      }),
+    )
+    .nullable()
+    .optional(),
+  itens_cortados_erp: z
+    .array(
+      z.object({
+        sequencia: z.number().int().positive(),
+        produto_external_id: z.string(),
+        quantidade_pedida: z.number().finite().positive(),
+        quantidade_atendida: z.number().finite().nonnegative(),
+        quantidade_cortada: z.number().finite().positive(),
+        motivo: z.string(),
+      }),
+    )
+    .nullable()
+    .optional(),
 });
 export type Order = z.infer<typeof Order>;
 

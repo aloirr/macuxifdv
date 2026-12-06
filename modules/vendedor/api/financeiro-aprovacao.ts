@@ -12,7 +12,7 @@ export interface FinanceiroDoCliente {
   /** `undefined` = consulta indisponível */
   para_aprovacao: FinanceiroParaAprovacao | undefined;
   /** retrato do crédito para o evento; `null` = sem linha financeira ou consulta indisponível */
-  credito: { limite_cents: number; saldo_aberto_cents: number; disponivel_cents: number } | null;
+  credito: { limite_cents: number; saldo_aberto_cents: number; disponivel_cents: number; credito_devolucao_cents: number } | null;
   vencidos_cents: number;
 }
 
@@ -35,7 +35,7 @@ export async function financeiroDoCliente(ctx: ContextoBase, db: ClienteBanco, t
   const c = creditoDisponivel({ financeiro: f, pedidos: pedidos.map((p) => ({ status: p.status, total_cents: Number(p.total_cents) })) });
   return {
     para_aprovacao: { limite_informado: limiteInformadoPeloErp(f), disponivel_cents: c.disponivel_cents, maior_atraso_dias: f.maior_atraso_dias, limite_dias },
-    credito: { limite_cents: f.limite_cents, saldo_aberto_cents: f.saldo_aberto_cents, disponivel_cents: c.disponivel_cents },
+    credito: { limite_cents: f.limite_cents, saldo_aberto_cents: f.saldo_aberto_cents, disponivel_cents: c.disponivel_cents, credito_devolucao_cents: c.credito_devolucao_cents },
     vencidos_cents: f.vencidos_cents,
   };
 }
