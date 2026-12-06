@@ -45,3 +45,4 @@ export * from './impostos';
 export * from './cif-filial';
 export * from './similares-previsao';
 export * from './operacional-ui';
+export * from './estorno-faturamento';
