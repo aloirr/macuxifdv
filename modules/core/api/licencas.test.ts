@@ -119,12 +119,101 @@ describe('RF-CORE-02: administração de licenças (tenant → perfil → usuár
     for (const r of rotasDeLicencas.filter((x) => x.metodo !== 'GET')) expect(r.acao).toBe('modulo.gerir_licencas');
     expect(rota('GET', 'licencas').acao).toBe('modulo.gerir_licencas');
     expect(rota('GET', 'empresa/licencas/usuarios').acao).toBe('modulo.gerir_licencas');
+    expect(rota('GET', 'empresa/licencas/planos').acao).toBe('modulo.gerir_licencas');
+    expect(rota('PUT', 'empresa/licencas/assinatura').acao).toBe('modulo.gerir_licencas');
     expect(rota('GET', 'empresa/licencas').acao).toBe('acesso.portal');
   });
 
   it('o erro de regra do core é ErroRegraNegocio (422 na API)', async () => {
     const { db } = fakeDb();
     await expect(executar(rota('PUT', 'licencas/tenant/:modulo'), contexto(db), { params: { modulo: 'core' }, corpo: { ativo: false } })).rejects.toBeInstanceOf(ErroRegraNegocio);
+  });
+
+  it('PUT empresa/licencas/assinatura: aceita licencas_adicionais mantendo o plano PME e recusa abaixo do uso (RN-PLA-05)', async () => {
+    const pme = {
+      id: '00830000-0000-4000-8000-000000000002',
+      codigo: 'pme',
+      nome: 'PME',
+      ordem: 2,
+      preco_mensal_centavos: 119700,
+      licencas: { vendedor: 20, gestor: 2, bko: 3, promotor: 0 },
+      modulos: ['core', 'catalogo', 'vendedor', 'gestor', 'integracao'],
+      adicionais: [
+        { adicional: 'promotor', preco_unitario_centavos: 8000, incluidos: 0 },
+        { adicional: 'pesquisa', preco_unitario_centavos: 1000, incluidos: 0 },
+        { adicional: 'treinamento', preco_unitario_centavos: 1000, incluidos: 0 },
+      ],
+      meses_gratis_anual: 2,
+      dias_teste: 14,
+      ativo: true,
+    };
+    const linhaAssinatura = {
+      tenant_id: ADMIN.tenant_id,
+      ciclo: 'mensal',
+      adicionais: [{ adicional: 'promotor', quantidade: 2 }],
+      teste_ate: null,
+      paga: true,
+      desde: '2026-11-15T12:00:00.000Z',
+      atualizada_em: '2026-11-15T12:00:00.000Z',
+      plano_id: pme.id,
+      codigo: pme.codigo,
+      nome: pme.nome,
+      ordem: pme.ordem,
+      preco_mensal_centavos: pme.preco_mensal_centavos,
+      licenca_vendedor: 20,
+      licenca_gestor: 2,
+      licenca_bko: 3,
+      licenca_promotor: 0,
+      modulos: pme.modulos,
+      plano_adicionais: pme.adicionais,
+      meses_gratis_anual: 2,
+      dias_teste: 14,
+      ativo: true,
+    };
+    const licencasAtuais = [
+      { item: 'vendedor', contratadas: 22, em_uso: 21 },
+      { item: 'gestor', contratadas: 3, em_uso: 3 },
+      { item: 'bko', contratadas: 3, em_uso: 2 },
+      { item: 'promotor', contratadas: 2, em_uso: 1 },
+      { item: 'pesquisa', contratadas: 0, em_uso: 0 },
+      { item: 'treinamento', contratadas: 0, em_uso: 0 },
+    ];
+    const respostas: Array<[RegExp, unknown[]]> = [
+      [/from plataforma\.assinatura a/, [linhaAssinatura]],
+      [/from plataforma\.licencas_do_tenant\(\)/, licencasAtuais],
+      [/plataforma\.planos_ativos_bko\(\)/, [{ r: { itens: [pme] } }]],
+      [/plataforma\.atualizar_assinatura_bko/, [{ r: { resultado: 'trocada', modulos_ligados: [] } }]],
+    ];
+    // Abaixo do uso (21 vendedores em uso, 0 extras -> 20 contratadas) recusa com PLANO_ABAIXO_DO_USO
+    const f1 = fakeDb(respostas);
+    await expect(
+      executar(rota('PUT', 'empresa/licencas/assinatura'), contexto(f1.db), {
+        corpo: {
+          plano: 'pme',
+          ciclo: 'mensal',
+          adicionais: [{ adicional: 'promotor', quantidade: 2 }],
+          licencas_adicionais: {},
+          pedido_id: '9b000000-0000-4000-8000-000000000001',
+        },
+      }),
+    ).rejects.toMatchObject({ codigo: 'PLANO_ABAIXO_DO_USO' });
+
+    // Com +2 vendedores e +1 gestor cobre o uso 21 e 3 e chama atualizar_assinatura_bko
+    const f2 = fakeDb(respostas);
+    const resp = await executar(rota('PUT', 'empresa/licencas/assinatura'), contexto(f2.db), {
+      corpo: {
+        plano: 'pme',
+        ciclo: 'mensal',
+        adicionais: [{ adicional: 'promotor', quantidade: 2 }],
+        licencas_adicionais: { vendedor: 2, gestor: 1 },
+        pedido_id: '9b000000-0000-4000-8000-000000000002',
+      },
+    });
+    expect(resp).toMatchObject({
+      plano: { codigo: 'pme' },
+      valor: { mensal_centavos: 119700 + 2 * 5463 + 7648 + 2 * 8000, ciclo: 'mensal' },
+    });
+    expect(f2.chamadas.some((c) => /plataforma\.atualizar_assinatura_bko/.test(c.sql))).toBe(true);
   });
 });
 

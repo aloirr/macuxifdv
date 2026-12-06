@@ -177,4 +177,99 @@ describe('T-0226: páginas de empresa do BKO', () => {
     expect(modal).toContain('pessoa@exemplo.com');
     expect(modal).toContain('Vendedor');
   });
+
+  it('Nova Tela de Licenças com assinatura PME: steppers em TODAS as 6 linhas, preços +15%, alerta de excedida, 4 KPIs horizontais e barra única no rodapé (zero Macuxi ERP, zero badge verde)', () => {
+    const qcAssinatura = novoQueryClient();
+    qcAssinatura.setQueryData(['core', 'empresa-licencas', 'admin-a'], {
+      plano: 'PME',
+      em_uso: 27,
+      contratadas: 30,
+      modulos: ['core', 'catalogo', 'vendedor', 'gestor', 'promotor', 'pesquisa', 'integracao'],
+      assinatura: {
+        tenant_id: '0a000000-0000-4000-8000-000000000001',
+        plano: {
+          id: '00830000-0000-4000-8000-000000000002',
+          codigo: 'pme',
+          nome: 'PME',
+          ordem: 2,
+          preco_mensal_centavos: 119700,
+          licencas: { vendedor: 20, gestor: 2, bko: 3, promotor: 0 },
+          modulos: ['core', 'catalogo', 'vendedor', 'gestor', 'integracao'],
+          adicionais: [
+            { adicional: 'promotor', preco_unitario_centavos: 8000, incluidos: 0 },
+            { adicional: 'pesquisa', preco_unitario_centavos: 1000, incluidos: 0 },
+            { adicional: 'treinamento', preco_unitario_centavos: 1000, incluidos: 0 },
+          ],
+          meses_gratis_anual: 2,
+          dias_teste: 14,
+          ativo: true,
+        },
+        ciclo: 'mensal',
+        adicionais: [
+          { adicional: 'promotor', quantidade: 2 },
+          { adicional: 'pesquisa', quantidade: 3 },
+        ],
+        teste_ate: null,
+        paga: true,
+        licencas: [
+          { item: 'vendedor', contratadas: 22, em_uso: 21 },
+          { item: 'gestor', contratadas: 3, em_uso: 3 },
+          { item: 'bko', contratadas: 3, em_uso: 2 },
+          { item: 'promotor', contratadas: 2, em_uso: 1 },
+          { item: 'pesquisa', contratadas: 3, em_uso: 4 },
+          { item: 'treinamento', contratadas: 0, em_uso: 0 },
+        ],
+        valor: { mensal_centavos: 157274, por_ciclo_centavos: 157274, ciclo: 'mensal' },
+        desde: '2026-11-15T12:00:00.000Z',
+        atualizada_em: '2026-11-15T12:00:00.000Z',
+      },
+    });
+    qcAssinatura.setQueryData(['core', 'licencas', 'admin-a'], {
+      modulos: ['core', 'catalogo', 'vendedor', 'gestor', 'promotor', 'pesquisa', 'treinamento', 'integracao'],
+      dependencias: {},
+      tenant: { core: true, catalogo: true, vendedor: true, gestor: true, promotor: true, pesquisa: true, treinamento: false, integracao: true },
+      perfis: { vendedor: ['vendedor', 'pesquisa'] },
+      usuarios: [],
+    });
+
+    const html = renderizar(<EmpresaLicencasPage />, ['acesso.portal', 'modulo.gerir_licencas'], qcAssinatura);
+    expect(html).toContain('data-testid="empresa-licencas.com-assinatura"');
+    expect(html).toContain('Plano PME · R$ 1.197,00/mês');
+    expect(html).toContain('Ciclo mensal · Anual com 2 meses grátis');
+    // Bloco de exceção (Pesquisa: 4 em uso para 3 contratadas)
+    expect(html).toContain('data-testid="empresa-licencas.excecoes"');
+    expect(html).toContain('LICENCA_EXCEDIDA');
+    expect(html).toContain('Ajuste necessário antes de salvar (1)');
+    expect(html).toContain('Inative 1 usuário em Ações ▾ → Gerenciar usuários.');
+    // Stepper − / + em TODAS as 6 linhas
+    for (const item of ['vendedor', 'gestor', 'bko', 'promotor', 'pesquisa', 'treinamento']) {
+      expect(html).toContain(`data-testid="empresa-licencas.menos-${item}"`);
+      expect(html).toContain(`data-testid="empresa-licencas.mais-${item}"`);
+      expect(html).toContain(`data-testid="empresa-licencas.contratadas-${item}"`);
+    }
+    // Preços unitários e subtotais exatos
+    expect(html).toContain('No plano: 20 un · R$ 47,50/un');
+    expect(html).toContain('R$ 54,63');
+    expect(html).toContain('R$ 76,48');
+    expect(html).toContain('R$ 43,70');
+    expect(html).toContain('Incluso no plano');
+    // 4 KPIs horizontais com totais exatos
+    expect(html).toContain('data-testid="empresa-licencas.kpis"');
+    expect(html).toContain('R$ 185,74/mês');
+    expect(html).toContain('R$ 190,00/mês');
+    expect(html).toContain('R$ 1.572,74/mês');
+    // Situações sem badge verde em Regular
+    expect(html).toContain('<span class="text-ink-2">Regular</span>');
+    expect(html).toContain('No limite');
+    expect(html).toContain('Excedida');
+    expect(html).toContain('Inativa');
+    expect(html).not.toContain('bg-success');
+    // Barra única inferior
+    expect(html).toContain('data-testid="empresa-licencas.salvar"');
+    expect(html).toContain('Salvar alterações');
+    expect(html).toContain('Trocar plano');
+    expect(html).toContain('+ Adicionar módulo');
+    // Independência de marca
+    expect(html).not.toContain('Macuxi ERP');
+  });
 });

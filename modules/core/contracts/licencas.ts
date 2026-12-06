@@ -9,6 +9,7 @@
  * - `GET /v1/core/licencas/usuarios/:id/efetivos` — módulos efetivos do usuário, para a lista de conferência.
  * O `core` nunca desliga (422 `RN-CORE-01`). Cada mudança publica `core.usuario.modulos_alterados@1`.
  */
+import { FichaAssinaturaSchema, ListaPlanosSchema, TrocarPlanoSchema } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { PerfilSchema } from './auth';
 import { ModuloIdSchema } from './modulos';
@@ -66,4 +67,10 @@ export const LicencasDaEmpresaSchema = z.object({
   modulos: z.array(ModuloIdSchema),
   em_uso: z.number().int().nonnegative().nullable(),
   contratadas: z.number().int().nonnegative().nullable(),
+  /** Ficha completa da assinatura ativa (plano, ciclo, adicionais, licenças e valor em centavos), quando a empresa tem plano. */
+  assinatura: FichaAssinaturaSchema.nullable().optional(),
 }).strict();
+export type LicencasDaEmpresa = z.infer<typeof LicencasDaEmpresaSchema>;
+
+export const PlanosEmpresaRespostaSchema = ListaPlanosSchema;
+export const AtualizarAssinaturaEmpresaSchema = TrocarPlanoSchema;
