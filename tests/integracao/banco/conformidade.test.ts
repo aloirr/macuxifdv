@@ -87,6 +87,11 @@ const DEFINER_REVISADAS: Record<string, string> = {
   // Frente F (0130, ADR 0092, RN-INT-35): autenticação POST /compat/maxpedido/Login antes de conhecer o tenant
   'integracao.autenticar_compat_login(p_login text)':
     'Modo 3 Compatibilidade maxPedido (0130, ADR 0092, RN-INT-35): leitura sem tenant pelo login gerado pelo servidor (case-insensitive, btrim); exige tenant ativo, empresa_modo = compatibilidade_maxpedido e credencial ativa não revogada; devolve no máximo 1 linha para verificação Argon2id; search_path fixo; só macuxi_app',
+  // Frente H (0133, RN-PLA-01/05/06): gestão de licenças adicionais (+15%) e troca de plano pelo BKO sob tenant_atual()
+  'plataforma.planos_ativos_bko()':
+    'BKO Licenças (0133): exige plataforma.tenant_atual() (42501 sem contexto); devolve catálogo de planos ativos e o plano atual do tenant via plataforma.plano_json; search_path fixo; só macuxi_app',
+  'plataforma.atualizar_assinatura_bko(p_usuario uuid, p jsonb, p_request_id text DEFAULT NULL::text)':
+    'BKO Licenças (0133, RN-PLA-05): exige plataforma.tenant_atual() (42501 sem contexto); idempotente por pedido_id; revalida licenças adicionais (+15%) e piso de uso no próprio tenant; grava histórico e auditoria; search_path fixo; só macuxi_app',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do
