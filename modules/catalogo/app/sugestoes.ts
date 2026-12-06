@@ -14,7 +14,7 @@ import {
   type TabelaPrecoItemSync,
   type TabelaPrecoSync,
 } from '../contracts';
-import type { ClienteSync, FilialSync } from '@macuxi/core/contracts';
+import type { ClienteSync, FilialSync, ProdutoSync } from '@macuxi/core/contracts';
 import { filialDoClienteLocal, filialDoPreco } from '../domain/preco-filial';
 import { precosDoCliente } from '../domain/precos-cliente';
 import { sugestoesDoPedido, vendaveisDe } from '../domain/sugestoes';
@@ -48,7 +48,12 @@ export const consultaSugestoesPedidoAparelho = implementarConsultaAparelho(CONSU
   const itens: ItemTabelaPreco[] = daTabela
     .filter((l) => alvo.has(l.produto_id) && (filial === null || l.filial_id === undefined || l.filial_id === filial.filialId))
     .map((l) => ({ price_table_id: tabelaId, product_id: l.produto_id, price_cents: l.preco_cents, valid_from: l.vigencia_inicio, valid_to: l.vigencia_fim, unit: l.unidade ?? null }));
-  const precos = precosDoCliente({ produtoIds: candidatos, tabelaId, itens, em: entrada.em, agora: ctx.agora().toISOString(), verPreco });
+  const unidadesBase = new Map<string, string>();
+  const prodsLocais = await ctx.linhasPorIds<ProdutoSync>('produto', candidatos).catch(() => [] as ProdutoSync[]);
+  for (const p of prodsLocais) {
+    if (p?.unidade) unidadesBase.set(p.id, p.unidade);
+  }
+  const precos = precosDoCliente({ produtoIds: candidatos, tabelaId, itens, em: entrada.em, agora: ctx.agora().toISOString(), verPreco, ...(unidadesBase.size > 0 ? { unidadesBase } : {}) });
 
   const saldos = new Map<string, number>();
   // sem a entidade `deposito` no aparelho (carga antiga), não filtra por filial em vez de falhar (RN-CORE-39)
