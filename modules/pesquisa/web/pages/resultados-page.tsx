@@ -126,6 +126,11 @@ export function ResultadosPage() {
     { id: 'quando', titulo: 'Quando', prioridade: 2, numero: true, largura: '150px', celula: (x) => formatDateTime(x.em, fuso) },
   ];
 
+  const atualizando = q.isFetching || r.isFetching || respostas.isFetching || galeria.isFetching;
+  const atualizar = () => {
+    void Promise.all([q.refetch(), r.refetch(), respostas.refetch(), galeria.refetch()]);
+  };
+
   return (
     <>
       <div className="flex w-full flex-col gap-5" data-testid="resultado.tela">
@@ -200,13 +205,16 @@ export function ResultadosPage() {
         </>
       ) : null}
       </div>
-      {podeExportar ? (
-        <RodapeFixo testId="resultado.rodape" rotulo="Ações dos resultados">
-          <Button disabled={exportando} onClick={() => void exportar()} data-testid="resultado.exportar">
+      <RodapeFixo testId="resultado.rodape" rotulo="Ações dos resultados">
+        {podeExportar ? (
+          <Button variant="secondary" disabled={exportando} onClick={() => void exportar()} data-testid="resultado.exportar">
             {exportando ? 'Exportando…' : 'Exportar CSV'}
           </Button>
-        </RodapeFixo>
-      ) : null}
+        ) : null}
+        <Button variant="secondary" disabled={atualizando} onClick={atualizar} data-testid="resultado.atualizar">
+          {atualizando ? 'Atualizando…' : 'Atualizar'}
+        </Button>
+      </RodapeFixo>
     </>
   );
 }
