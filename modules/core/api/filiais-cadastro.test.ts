@@ -52,7 +52,7 @@ describe('RN-CORE-39 (T-0159): core.filiais@1 e cadastro com CNPJ e endereço', 
     await expect(rota('POST', 'filiais').executar(ctxRota(db, FilialCriarSchema.parse({ ...base, cnpj: errado })))).rejects.toMatchObject({ codigo: 'FILIAL_INVALIDA' });
     await rota('POST', 'filiais').executar(ctxRota(db, FilialCriarSchema.parse(base)));
     const ins = chamadas.find((c) => /insert into core\.filial/.test(c.sql))!;
-    expect(ins.params).toEqual([ID, '0004', 'Santarém', 'Santarém', 'PA', CNPJ, 'Rua A', '10', null, 'Centro', '68005000', null]);
+    expect(ins.params).toEqual([ID, '0004', 'Santarém', 'Santarém', 'PA', CNPJ, 'Rua A', '10', null, 'Centro', '68005000', null, null, null, null]);
   });
   it('RN-CORE-39: editar a filial padrão antiga só trocando a situação não exige o cadastro; editar o nome exige', async () => {
     const { db } = banco([filialBanco({ id: ID, padrao: false })]);
@@ -81,14 +81,14 @@ describe('RN-CORE-39 (T-0159): consumidor integracao.filial.atualizado@1 grava C
     const { ctx, chamadas } = contexto(false);
     await consumidorFilialDoErp.executar(evento({ cidade: 'Santarém', uf: 'PA', cnpj: CNPJ, logradouro: 'Rua A', numero: '10', bairro: 'Centro', cep: '68005-000', telefone: '9330000000' }), ctx);
     const ins = chamadas.find((c) => /insert into core\.filial/.test(c.sql))!;
-    expect(ins.params).toEqual(['ERP-ST', '0004', 'Santarém', 'Santarém', 'PA', CNPJ, 'Rua A', '10', null, 'Centro', '68005000', '9330000000']);
+    expect(ins.params).toEqual(['ERP-ST', '0004', 'Santarém', 'Santarém', 'PA', CNPJ, 'Rua A', '10', null, 'Centro', '68005000', '9330000000', null, null, null]);
   });
   it('RN-CORE-39: filial já existente é atualizada sem apagar o que o ERP não mandou; CNPJ inválido é ignorado com aviso', async () => {
     const { ctx, chamadas, avisos } = contexto(true);
     await consumidorFilialDoErp.executar(evento({ cnpj: '123', logradouro: 'Rua B' }), ctx);
     const up = chamadas.find((c) => /update core\.filial set external_id/.test(c.sql))!;
     expect(up.sql).toContain('coalesce($7, cnpj)');
-    expect(up.params.slice(6)).toEqual([null, 'Rua B', null, null, null, null, null]);
+    expect(up.params.slice(6)).toEqual([null, 'Rua B', null, null, null, null, null, false, null, false, null, false, null]);
     expect(avisos).toHaveLength(1);
   });
 });
