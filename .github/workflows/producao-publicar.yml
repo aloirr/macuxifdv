@@ -328,7 +328,7 @@ jobs:
           # o cofre /etc/macuxi/fdv/banco-gerenciado.env.enc prevalece sobre os secrets PROD_PG_*.
           if ssh -l "$USUARIO" prod 'test -s /etc/macuxi/fdv/banco-gerenciado.env.enc'; then
             echo "::notice::banco do FDV gerenciado pelo Superadmin (/etc/macuxi/fdv/banco-gerenciado.env.enc): secrets PROD_PG_* preservados sem sobrescrita"
-            ssh -l "$USUARIO" prod '/opt/macuxi-dbctl/materializar.sh fdv'
+            ssh -l "$USUARIO" prod '/opt/macuxi-fdv-dbctl/materializar.sh fdv'
           else
             printf 'MACUXI_PG_HOST=%s\nMACUXI_PG_PORTA=%s\nMACUXI_PG_BANCO=macuxi\n' "$PG_HOST" "${PG_PORTA:-5432}" | grava banco.env
             printf 'MACUXI_PG_ADMIN_USUARIO=%s\nMACUXI_PG_ADMIN_SENHA=%s\n' "$PG_ADMIN" "$PG_ADMIN_SENHA" | grava admin.env
