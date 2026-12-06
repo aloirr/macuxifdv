@@ -87,7 +87,8 @@ CREATE OR ALTER VIEW dbo.vw_macuxi_filial AS
 SELECT CAST(f.codigo AS VARCHAR(200)) AS external_id, f.alterado_em, CASE WHEN f.ativo = 'S' THEN 1 ELSE 0 END AS ativo,
        f.codigo, f.nome, f.cidade, UPPER(f.uf) AS uf,
        REPLACE(REPLACE(REPLACE(f.cnpj, '.', ''), '/', ''), '-', '') AS cnpj,
-       f.logradouro, f.numero, f.complemento, f.bairro, REPLACE(REPLACE(f.cep, '-', ''), '.', '') AS cep, f.telefone
+       f.logradouro, f.numero, f.complemento, f.bairro, REPLACE(REPLACE(f.cep, '-', ''), '.', '') AS cep, f.telefone,
+       CAST(NULL AS BIGINT) AS minimo_cif_cents, CAST(NULL AS BIGINT) AS minimo_faturamento_cents, CAST(NULL AS VARCHAR(10)) AS modalidade_frete_padrao
 FROM dbo.piloto_filial f;
 GO
 
@@ -112,7 +113,8 @@ SELECT CAST(p.codigo AS VARCHAR(200)) AS external_id, p.alterado_em, CASE WHEN p
        CAST(NULL AS VARCHAR(200)) AS catalogo_no_external_id,
        CAST(ROUND(p.custo * 100, 0) AS DECIMAL(19, 0)) AS custo_cents,
        CAST(ROUND(p.preco_venda * 100, 0) AS DECIMAL(19, 0)) AS preco_venda_cents,
-       p.desconto_maximo_pct, p.aplicacao, '[]' AS referencias, '[]' AS oferece_junto, CAST(NULL AS VARCHAR(1)) AS etiquetas
+       p.desconto_maximo_pct, p.aplicacao, '[]' AS referencias, '[]' AS oferece_junto, CAST(NULL AS VARCHAR(1)) AS etiquetas,
+       '[]' AS similares
 FROM dbo.piloto_produto p;
 GO
 
@@ -133,7 +135,9 @@ SELECT CAST(c.codigo AS VARCHAR(200)) AS external_id, c.alterado_em, CASE WHEN c
        CAST(NULL AS NVARCHAR(80)) AS endereco_entrega_bairro, CAST(NULL AS NVARCHAR(80)) AS endereco_entrega_cidade, CAST(NULL AS CHAR(2)) AS endereco_entrega_uf,
        CAST(NULL AS CHAR(2)) AS endereco_entrega_codigo_uf, CAST(NULL AS CHAR(7)) AS endereco_entrega_codigo_municipio, CAST(NULL AS NVARCHAR(9)) AS endereco_entrega_cep,
        CAST(NULL AS DECIMAL(9, 6)) AS latitude, CAST(NULL AS DECIMAL(9, 6)) AS longitude, c.telefone, c.email,
-       CAST(ROUND(c.limite_credito * 100, 0) AS DECIMAL(19, 0)) AS limite_credito_cents, c.inscricao_estadual, CAST(NULL AS VARCHAR(1)) AS ind_ie_dest, c.observacao,
+       CAST(ROUND(c.limite_credito * 100, 0) AS DECIMAL(19, 0)) AS limite_credito_cents,
+       CAST(NULL AS DECIMAL(19, 0)) AS credito_disponivel_cents, CAST(NULL AS DECIMAL(19, 0)) AS credito_devolucao_cents,
+       c.inscricao_estadual, CAST(NULL AS VARCHAR(1)) AS ind_ie_dest, c.observacao,
        CASE WHEN c.bloqueado = 'S' THEN 1 ELSE 0 END AS bloqueado, NULLIF(LTRIM(RTRIM(c.canal)), '') AS canal,
        CAST(NULL AS VARCHAR(1)) AS contatos, COALESCE(c.prazo_medio_max_dias, 365) AS prazo_medio_max_dias,
        COALESCE((SELECT '[' + STRING_AGG('"' + STRING_ESCAPE(x.codigo, 'json') + '"', ',') WITHIN GROUP (ORDER BY x.codigo) + ']'
@@ -155,7 +159,8 @@ GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_estoque AS
 SELECT CONCAT(s.deposito_codigo, ':', s.produto_codigo) AS external_id, s.alterado_em, CASE WHEN s.ativo = 'S' THEN 1 ELSE 0 END AS ativo,
        CAST(s.deposito_codigo AS VARCHAR(200)) AS deposito_external_id, s.deposito_nome,
-       CAST(s.produto_codigo AS VARCHAR(200)) AS produto_external_id, s.saldo, CAST(s.filial_codigo AS VARCHAR(200)) AS filial_external_id
+       CAST(s.produto_codigo AS VARCHAR(200)) AS produto_external_id, s.saldo, CAST(s.filial_codigo AS VARCHAR(200)) AS filial_external_id,
+       CAST(NULL AS VARCHAR(10)) AS previsao_chegada_em, CAST(NULL AS VARCHAR(60)) AS oc_numero, CAST(NULL AS BIGINT) AS oc_quantidade_escala4
 FROM dbo.piloto_estoque s;
 GO
 
