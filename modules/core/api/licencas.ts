@@ -7,12 +7,130 @@
  * - O `core` nunca desliga em nenhum nível (RN-CORE-01 → 422).
  * - Exceção do usuário só REMOVE (esclarecimento do doc 03).
  */
-import { MODULOS, PERFIS, TIPOS_LICENCA, ehModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoBase, type ModuloId, type Perfil, type RotaModulo } from '@macuxi/platform-sdk';
+import {
+  compactarLicencasAdicionais,
+  conferirTrocaDePlano,
+  ehModulo,
+  ErroNaoEncontrado,
+  ErroRegraNegocio,
+  FichaAssinaturaSchema,
+  ITENS_CONTADOS,
+  licencasAdicionaisDaFicha,
+  ListaPlanosSchema,
+  MODULOS,
+  modulosDaAssinatura,
+  PERFIS,
+  PlanoSchema,
+  TIPOS_LICENCA,
+  UsoDeLicencaSchema,
+  usoPorItem,
+  valorDaAssinatura,
+  type AdicionalContratado,
+  type Ciclo,
+  type ClienteBanco,
+  type ContextoBase,
+  type FichaAssinatura,
+  type ModuloId,
+  type Perfil,
+  type RotaModulo,
+} from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { LicencasDaEmpresaSchema, AlterarLicencaRequestSchema, EVENTO_MODULOS_ALTERADOS, ModuloIdSchema, PerfilSchema, type LicencasEstado, type ModulosAlterados } from '../contracts';
+import {
+  AlterarLicencaRequestSchema,
+  AtualizarAssinaturaEmpresaSchema,
+  EVENTO_MODULOS_ALTERADOS,
+  LicencasDaEmpresaSchema,
+  ModuloIdSchema,
+  PerfilSchema,
+  PlanosEmpresaRespostaSchema,
+  type LicencasEstado,
+  type ModulosAlterados,
+} from '../contracts';
 import { podeDesativarModulo } from '../domain';
 
 const modulosDe = (rows: readonly { modulo: string }[]): ModuloId[] => rows.map((r) => r.modulo).filter(ehModulo);
+
+interface LinhaAssinaturaTenant {
+  tenant_id: string;
+  ciclo: Ciclo;
+  adicionais: AdicionalContratado[];
+  teste_ate: string | null;
+  paga: boolean;
+  desde: string;
+  atualizada_em: string;
+  plano_id: string;
+  codigo: string;
+  nome: string;
+  ordem: number;
+  preco_mensal_centavos: string | number;
+  licenca_vendedor: number | null;
+  licenca_gestor: number | null;
+  licenca_bko: number | null;
+  licenca_promotor: number | null;
+  modulos: string[];
+  plano_adicionais: unknown;
+  meses_gratis_anual: number;
+  dias_teste: number;
+  ativo: boolean;
+}
+
+/** Monta a ficha completa da assinatura do tenant atual sob RLS do `macuxi_app` (null se empresa legada sem assinatura). */
+async function lerFichaAssinaturaTenant(db: ClienteBanco): Promise<FichaAssinatura | null> {
+  const assinatura = await db.query<LinhaAssinaturaTenant>(
+    `select a.tenant_id, a.ciclo, a.adicionais,
+            to_char(a.teste_ate, 'YYYY-MM-DD') as teste_ate,
+            a.paga,
+            to_char(a.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as desde,
+            to_char(a.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as atualizada_em,
+            p.id as plano_id, p.codigo, p.nome, p.ordem, p.preco_mensal_centavos,
+            p.licenca_vendedor, p.licenca_gestor, p.licenca_bko, p.licenca_promotor,
+            p.modulos, p.adicionais as plano_adicionais, p.meses_gratis_anual, p.dias_teste, p.ativo
+       from plataforma.assinatura a
+       join plataforma.plano p on p.id = a.plano_id
+      where a.tenant_id = plataforma.tenant_atual() and a.deleted_at is null`,
+  );
+  const row = assinatura.rows[0];
+  if (!row) return null;
+  const licencasRows = await db.query<{ item: string; contratadas: number | null; em_uso: number }>(
+    'select item, contratadas, em_uso from plataforma.licencas_do_tenant()',
+  );
+  if (licencasRows.rows.length !== ITENS_CONTADOS.length) return null;
+  const plano = PlanoSchema.parse({
+    id: row.plano_id,
+    codigo: row.codigo,
+    nome: row.nome,
+    ordem: row.ordem,
+    preco_mensal_centavos: Number(row.preco_mensal_centavos),
+    licencas: {
+      vendedor: row.licenca_vendedor,
+      gestor: row.licenca_gestor,
+      bko: row.licenca_bko,
+      promotor: row.licenca_promotor,
+    },
+    modulos: row.modulos,
+    adicionais: row.plano_adicionais,
+    meses_gratis_anual: row.meses_gratis_anual,
+    dias_teste: row.dias_teste,
+    ativo: row.ativo,
+  });
+  const ordem = (i: string) => (ITENS_CONTADOS as readonly string[]).indexOf(i);
+  const licencas = licencasRows.rows
+    .map((l) => UsoDeLicencaSchema.parse(l))
+    .sort((a, b) => ordem(a.item) - ordem(b.item));
+  const extras = licencasAdicionaisDaFicha(plano, licencas);
+  return FichaAssinaturaSchema.parse({
+    tenant_id: row.tenant_id,
+    plano,
+    ciclo: row.ciclo,
+    adicionais: row.adicionais,
+    teste_ate: row.teste_ate,
+    paga: row.paga,
+    licencas,
+    valor: valorDaAssinatura(plano, row.adicionais, row.ciclo, extras),
+    desde: row.desde,
+    atualizada_em: row.atualizada_em,
+  });
+}
 
 /** Dependências entre módulos (RN-CORE-03), quando a plataforma as fornece no contexto (`ctx.dependencias`). */
 export function dependenciasDoContexto(ctx: ContextoBase): Record<string, ModuloId[]> {
@@ -85,18 +203,90 @@ export const rotasDeLicencas: readonly RotaModulo[] = [
     carteira: 'nao_se_aplica',
     query: z.object({}).strict(),
     executar: (ctx) => ctx.comTenant(async (db) => {
-      const plano = await db.query<{ nome: string }>(
-        'select p.nome from plataforma.assinatura a join plataforma.plano p on p.id = a.plano_id where a.tenant_id = plataforma.tenant_atual() and a.deleted_at is null',
-      );
+      const ficha = await lerFichaAssinaturaTenant(db);
       const modulos = await db.query<{ modulo: string }>(
         'select modulo from plataforma.tenant_modulo where tenant_id = plataforma.tenant_atual() and ativo and deleted_at is null order by modulo',
       );
-      // Pesquisa e Treinamento são adicionais por usuário. Somá-los contaria a mesma pessoa duas vezes.
+      if (ficha) {
+        const deTipos = ficha.licencas.filter((l) => (TIPOS_LICENCA as readonly string[]).includes(l.item));
+        const emUsoTotal = deTipos.reduce((acc, l) => acc + l.em_uso, 0);
+        const todasLimitadas = deTipos.every((l) => l.contratadas !== null);
+        const contratadasTotal = todasLimitadas ? deTipos.reduce((acc, l) => acc + (l.contratadas ?? 0), 0) : null;
+        return LicencasDaEmpresaSchema.parse({
+          plano: ficha.plano.nome,
+          modulos: modulosDe(modulos.rows),
+          em_uso: emUsoTotal,
+          contratadas: contratadasTotal,
+          assinatura: ficha,
+        });
+      }
       const { rows } = await db.query<{ em_uso: number | null; contratadas: number | null }>(
         `select sum(em_uso)::int as em_uso, case when count(contratadas) = count(*) then sum(contratadas)::int end as contratadas
            from plataforma.licencas_do_tenant() where item = any($1::text[])`, [[...TIPOS_LICENCA]],
       );
-      return LicencasDaEmpresaSchema.parse({ plano: plano.rows[0]?.nome ?? null, modulos: modulosDe(modulos.rows), ...rows[0] });
+      return LicencasDaEmpresaSchema.parse({ plano: null, modulos: modulosDe(modulos.rows), em_uso: rows[0]?.em_uso ?? null, contratadas: rows[0]?.contratadas ?? null, assinatura: null });
+    }),
+  },
+  {
+    metodo: 'GET',
+    caminho: 'empresa/licencas/planos',
+    superficie: 'bko',
+    acao: 'modulo.gerir_licencas',
+    carteira: 'nao_se_aplica',
+    query: z.object({}).strict(),
+    executar: (ctx) => ctx.comTenant(async (db) => {
+      const r = await db.query<{ r: unknown }>('select plataforma.planos_ativos_bko() as r');
+      const parsed = PlanosEmpresaRespostaSchema.parse(r.rows[0]?.r ?? { itens: [] });
+      return { itens: [...parsed.itens].sort((a, b) => a.ordem - b.ordem) };
+    }),
+  },
+  {
+    metodo: 'PUT',
+    caminho: 'empresa/licencas/assinatura',
+    superficie: 'bko',
+    acao: 'modulo.gerir_licencas',
+    carteira: 'nao_se_aplica',
+    corpo: AtualizarAssinaturaEmpresaSchema,
+    executar: (ctx) => ctx.comTenant(async (db) => {
+      const corpo = ctx.corpo;
+      const atual = await lerFichaAssinaturaTenant(db);
+      if (!atual) throw new ErroNaoEncontrado('SEM_ASSINATURA', 'Esta empresa ainda não tem plano.');
+      const planosRaw = (await db.query<{ r: unknown }>('select plataforma.planos_ativos_bko() as r')).rows[0]?.r;
+      const listaPlanos = ListaPlanosSchema.parse(planosRaw ?? { itens: [] }).itens;
+      const novo = listaPlanos.find((p) => p.codigo === corpo.plano);
+      if (!novo) throw new ErroRegraNegocio('PLANO_DESCONHECIDO', 'Plano não encontrado no catálogo.');
+      const licencasAdicionais = compactarLicencasAdicionais(corpo.licencas_adicionais);
+      const problemas = conferirTrocaDePlano(novo, corpo.adicionais, usoPorItem(atual.licencas).emUso, licencasAdicionais)
+        .filter((p) => !(p.codigo === 'PLANO_INATIVO' && novo.id === atual.plano.id));
+      if (problemas.length > 0) {
+        throw new ErroRegraNegocio(problemas[0]!.codigo, problemas[0]!.mensagem);
+      }
+      const payload = {
+        plano: novo.codigo,
+        ciclo: corpo.ciclo,
+        adicionais: corpo.adicionais,
+        ...(Object.keys(licencasAdicionais).length > 0 ? { licencas_adicionais: licencasAdicionais } : {}),
+        pedido_id: corpo.pedido_id,
+        modulos: modulosDaAssinatura(novo, corpo.adicionais),
+      };
+      try {
+        await db.query('select plataforma.atualizar_assinatura_bko($1, $2::jsonb, $3) as r', [
+          ctx.usuario.id,
+          JSON.stringify(payload),
+          ctx.requestId,
+        ]);
+      } catch (e) {
+        const x = e as { code?: unknown; hint?: unknown };
+        if (x?.code === 'P0002') throw new ErroNaoEncontrado('SEM_ASSINATURA', 'Esta empresa ainda não tem plano.');
+        if (x?.code === '22023') {
+          const codigo = typeof x.hint === 'string' && /^[A-Z][A-Z0-9_-]{2,40}$/.test(x.hint) ? x.hint : 'VALIDACAO';
+          throw new ErroRegraNegocio(codigo, 'O plano não cobre o uso atual da empresa. Confira as licenças em uso.');
+        }
+        throw e;
+      }
+      const atualizada = await lerFichaAssinaturaTenant(db);
+      if (!atualizada) throw new ErroNaoEncontrado('SEM_ASSINATURA', 'Esta empresa ainda não tem plano.');
+      return atualizada;
     }),
   },
   {
