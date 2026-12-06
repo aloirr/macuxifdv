@@ -21,6 +21,42 @@ import type { OrderStatus } from './order';
 import { quantidadeDoPdf } from './pdf-pedido';
 import { somarQuantidades, subtrairQuantidades } from '@macuxi/comum/quantidade';
 
+/** T-0242: estágios operacionais do pedido no ERP (estrutural, sem importar do módulo de integração). */
+export const POSICOES_OPERACIONAIS_PEDIDO_VENDEDOR = [
+  'pendente',
+  'bloqueado_credito',
+  'bloqueado_comercial',
+  'liberado',
+  'em_separacao',
+  'faturado_parcial',
+  'faturado',
+  'cancelado',
+] as const;
+export type PosicaoOperacionalPedidoVendedor = (typeof POSICOES_OPERACIONAIS_PEDIDO_VENDEDOR)[number];
+
+export interface CriticaErpPedido {
+  codigo: string;
+  severidade: 'info' | 'aviso' | 'erro';
+  mensagem: string;
+  sequencia_item?: number;
+  registrado_em: string;
+}
+
+export interface ItemCortadoErpPedido {
+  sequencia: number;
+  produto_external_id: string;
+  quantidade_pedida: number;
+  quantidade_atendida: number;
+  quantidade_cortada: number;
+  motivo: string;
+}
+
+export interface EstadoOperacionalPedido {
+  posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
+  criticas_erp?: ReadonlyArray<CriticaErpPedido> | null;
+  itens_cortados_erp?: ReadonlyArray<ItemCortadoErpPedido> | null;
+}
+
 /** Retorno do ERP como o Vendedor precisa (subconjunto de `integracao.pedido.retorno_erp@1`). */
 export interface RetornoErpEntrada {
   status: string;
@@ -28,6 +64,10 @@ export interface RetornoErpEntrada {
   motivo: string | null;
   ocorrido_em: string;
   itens_faturados?: ReadonlyArray<{ sequencia: number; quantidade: number }> | null;
+  /** T-0242 (opcionais, 100% aditivos): estágio operacional, críticas estruturadas e cortes. */
+  posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
+  criticas?: ReadonlyArray<CriticaErpPedido> | null;
+  itens_cortados?: ReadonlyArray<ItemCortadoErpPedido> | null;
 }
 
 export type MotivoIgnorar = 'status_do_hub' | 'status_desconhecido' | 'pedido_nao_enviado' | 'repetido_ou_atrasado';
@@ -38,7 +78,7 @@ export type PlanoRetornoErp =
       acao: 'aplicar';
       de: OrderStatus;
       para: OrderStatus;
-      /** `false` na 2ª nota parcial: fatura (evento) sem mudar o status nem gravar transição. */
+      /** `false` na 2ª nota parcial ou na evolução operacional no mesmo status: grava sem mudar o status. */
       muda_status: boolean;
       numero_erp: string | null;
       texto_historico: string;
@@ -46,6 +86,13 @@ export type PlanoRetornoErp =
       motivo_cancelamento: string | null;
       /** publica `vendedor.pedido.faturado@1` */
       faturar: boolean;
+      /** T-0242: `true` quando o retorno traz dados operacionais a gravar nas colunas de `vendedor.pedido`. */
+      atualiza_operacional?: boolean;
+      /** T-0242: `true` quando `posicao_operacional` mudou e deve registrar marco na linha do tempo. */
+      registra_historico_operacional?: boolean;
+      posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
+      criticas_erp?: CriticaErpPedido[] | null;
+      itens_cortados_erp?: ItemCortadoErpPedido[] | null;
     };
 
 /** Posição na esteira do ERP; fora dela = o pedido nunca foi para a fila (RN-INT-08: só `aprovado` entra). */
@@ -53,13 +100,56 @@ const ESTEIRA: Partial<Record<OrderStatus, number>> = { approved: 0, sent_to_erp
 
 const texto = (s: string | null | undefined) => (s ?? '').trim();
 
+const ROTULO_POSICAO: Record<PosicaoOperacionalPedidoVendedor, string> = {
+  pendente: 'Pendente no ERP',
+  bloqueado_credito: 'Bloqueado por crédito no ERP',
+  bloqueado_comercial: 'Bloqueado comercialmente no ERP',
+  liberado: 'Liberado no ERP',
+  em_separacao: 'Em separação no ERP',
+  faturado_parcial: 'Faturado parcialmente no ERP',
+  faturado: 'Faturado no ERP',
+  cancelado: 'Cancelado no ERP',
+};
+
+function canonico(v: unknown): string {
+  if (v === null || v === undefined || typeof v !== 'object') return JSON.stringify(v ?? null);
+  if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
+  const obj = v as Record<string, unknown>;
+  const chaves = Object.keys(obj).filter((k) => obj[k] !== undefined).sort();
+  return `{${chaves.map((k) => `${JSON.stringify(k)}:${canonico(obj[k])}`).join(',')}}`;
+}
+
 /**
  * Plano do retorno do ERP (puro). `atual` = status gravado do pedido; nada aqui lê banco nem relógio.
+ * `opAtual` = retrato operacional atual (T-0242), opcional; payloads legados sem campos operacionais mantêm 100% o comportamento anterior.
  */
-export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada): PlanoRetornoErp {
+export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada, opAtual?: EstadoOperacionalPedido): PlanoRetornoErp {
   const pos = ESTEIRA[atual];
   const numero = texto(r.numero_erp) || null;
   const motivoErp = texto(r.motivo);
+  const veioOperacional =
+    r.posicao_operacional !== undefined || r.criticas !== undefined || r.itens_cortados !== undefined;
+  const posAtual = opAtual?.posicao_operacional ?? null;
+  const critAtual = opAtual?.criticas_erp ?? null;
+  const cortesAtual = opAtual?.itens_cortados_erp ?? null;
+  const posNova = r.posicao_operacional !== undefined ? r.posicao_operacional : posAtual;
+  const critNovas = r.criticas !== undefined ? (r.criticas === null ? null : [...r.criticas]) : critAtual === null ? null : [...critAtual];
+  const cortesNovos =
+    r.itens_cortados !== undefined ? (r.itens_cortados === null ? null : [...r.itens_cortados]) : cortesAtual === null ? null : [...cortesAtual];
+  const mudouPosicao = veioOperacional && posNova !== posAtual;
+  const mudouOperacional =
+    veioOperacional &&
+    (mudouPosicao || canonico(critNovas) !== canonico(critAtual) || canonico(cortesNovos) !== canonico(cortesAtual));
+  const extraOp = veioOperacional
+    ? {
+        atualiza_operacional: true,
+        registra_historico_operacional: mudouPosicao && posNova !== null,
+        posicao_operacional: posNova,
+        criticas_erp: critNovas,
+        itens_cortados_erp: cortesNovos,
+      }
+    : {};
+
   const aplicar = (para: OrderStatus, historico: string, extra: Partial<Extract<PlanoRetornoErp, { acao: 'aplicar' }>> = {}): PlanoRetornoErp => ({
     acao: 'aplicar',
     de: atual,
@@ -70,32 +160,50 @@ export function planejarRetornoErp(atual: OrderStatus, r: RetornoErpEntrada): Pl
     motivo_rejeicao: null,
     motivo_cancelamento: null,
     faturar: false,
+    ...extraOp,
     ...extra,
   });
-  const avanca = (alvo: number) => (pos === undefined ? ({ acao: 'ignorar', motivo: 'pedido_nao_enviado' } as const) : pos >= alvo ? ({ acao: 'ignorar', motivo: 'repetido_ou_atrasado' } as const) : null);
+  const avanca = (alvo: number, statusMesmo: OrderStatus) => {
+    if (pos === undefined) return { acao: 'ignorar', motivo: 'pedido_nao_enviado' } as const;
+    if (pos === alvo && atual === statusMesmo && mudouOperacional) {
+      const hist = posNova ? ROTULO_POSICAO[posNova] : 'Retorno operacional atualizado pelo ERP';
+      return aplicar(atual, hist, { muda_status: false, faturar: false });
+    }
+    return pos >= alvo ? ({ acao: 'ignorar', motivo: 'repetido_ou_atrasado' } as const) : null;
+  };
   const comNumero = (base: string) => (numero ? `${base} (nº ${numero})` : base);
 
   switch (r.status) {
     case 'pendente':
       return { acao: 'ignorar', motivo: 'status_do_hub' };
     case 'enviado':
-      return avanca(1) ?? aplicar('sent_to_erp', 'Entregue ao ERP');
+      return avanca(1, 'sent_to_erp') ?? aplicar('sent_to_erp', 'Entregue ao ERP');
     case 'integrado':
-      return avanca(2) ?? aplicar('integrated', comNumero('Integrado ao ERP'));
+      return avanca(2, 'integrated') ?? aplicar('integrated', comNumero('Integrado ao ERP'));
     case 'faturado_parcial':
       if (atual === 'invoiced_partial') return aplicar('invoiced_partial', comNumero('Nova nota parcial do ERP'), { faturar: true });
-      return avanca(3) ?? aplicar('invoiced_partial', comNumero('Faturado parcialmente no ERP'), { faturar: true });
+      return avanca(3, 'invoiced_partial') ?? aplicar('invoiced_partial', comNumero('Faturado parcialmente no ERP'), { faturar: true });
     case 'faturado_total':
-      return avanca(4) ?? aplicar('invoiced', comNumero('Faturado no ERP'), { faturar: true });
+      return avanca(4, 'invoiced') ?? aplicar('invoiced', comNumero('Faturado no ERP'), { faturar: true });
     case 'rejeitado_erp': {
-      if (atual === 'rejected') return { acao: 'ignorar', motivo: 'repetido_ou_atrasado' };
-      const b = avanca(2);
+      if (atual === 'rejected') {
+        if (mudouOperacional) {
+          return aplicar('rejected', posNova ? ROTULO_POSICAO[posNova] : 'Retorno operacional atualizado pelo ERP', { muda_status: false });
+        }
+        return { acao: 'ignorar', motivo: 'repetido_ou_atrasado' };
+      }
+      const b = avanca(2, 'integrated');
       if (b) return b;
       const motivo = `Recusado pelo ERP: ${motivoErp || 'sem motivo informado'}`;
       return aplicar('rejected', motivo, { motivo_rejeicao: motivo });
     }
     case 'cancelado': {
-      if (atual === 'cancelled') return { acao: 'ignorar', motivo: 'repetido_ou_atrasado' };
+      if (atual === 'cancelled') {
+        if (mudouOperacional) {
+          return aplicar('cancelled', posNova ? ROTULO_POSICAO[posNova] : 'Retorno operacional atualizado pelo ERP', { muda_status: false });
+        }
+        return { acao: 'ignorar', motivo: 'repetido_ou_atrasado' };
+      }
       if (pos === undefined && atual !== 'rejected') return { acao: 'ignorar', motivo: 'pedido_nao_enviado' };
       const motivo = motivoErp ? `Cancelado no ERP: ${motivoErp}` : 'Cancelado no ERP';
       return aplicar('cancelled', motivo, { motivo_cancelamento: motivo });

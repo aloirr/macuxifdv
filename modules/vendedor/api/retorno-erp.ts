@@ -26,8 +26,11 @@ import {
   planejarRetornoErp,
   resumoFaturamento,
   statusDoContrato,
+  type CriticaErpPedido,
   type FaturamentoRegistrado,
+  type ItemCortadoErpPedido,
   type ItemFaturadoNoPedido,
+  type PosicaoOperacionalPedidoVendedor,
   type ResumoFaturamento,
 } from '../domain';
 import type { OrderStatus } from '../domain/order';
@@ -50,6 +53,10 @@ export interface PedidoParaRetorno {
   numero_erp: string | null;
   /** número do pedido no Macuxi (texto da notificação) */
   numero?: string | null;
+  /** T-0242: estado operacional atual gravado em `vendedor.pedido`. */
+  posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
+  criticas_erp?: CriticaErpPedido[] | null;
+  itens_cortados_erp?: ItemCortadoErpPedido[] | null;
   itens: Array<{ sequencia: number; product_id: string; quantity: number; total_cents: number }>;
 }
 export interface FaturamentoParaGravar {
@@ -80,6 +87,10 @@ export interface AtualizacaoDoPedido {
   numero_erp: string | null;
   motivo_rejeicao: string | null;
   motivo_cancelamento: string | null;
+  atualiza_operacional?: boolean;
+  posicao_operacional?: PosicaoOperacionalPedidoVendedor | null;
+  criticas_erp?: CriticaErpPedido[] | null;
+  itens_cortados_erp?: ItemCortadoErpPedido[] | null;
 }
 export interface LinhaDoTempo {
   de: OrderStatus;
@@ -123,8 +134,11 @@ async function recalcularResumo(repo: RepositorioRetornoErp, pedido: PedidoParaR
 }
 
 // ---------------------------------------------------------------------------------------------------- retorno do ERP
-/** O retorno como o Vendedor lê (`RetornoErpConsumido`, T-0053; o `nota` traz número, série, emissão e total). */
-export type RetornoRecebido = Pick<RetornoErpConsumido, 'pedido_uuid' | 'status' | 'numero_erp' | 'motivo' | 'nota' | 'itens_faturados' | 'ocorrido_em'>;
+/** O retorno como o Vendedor lê (`RetornoErpConsumido`, T-0053 + T-0242). */
+export type RetornoRecebido = Pick<
+  RetornoErpConsumido,
+  'pedido_uuid' | 'status' | 'numero_erp' | 'motivo' | 'nota' | 'itens_faturados' | 'posicao_operacional' | 'criticas' | 'itens_cortados' | 'ocorrido_em'
+>;
 
 export type ResultadoRetorno =
   | { aplicado: false; motivo: string }
@@ -138,7 +152,11 @@ export async function aplicarRetornoErp(repo: RepositorioRetornoErp, r: RetornoR
     ctx.log.warn({ pedido_id: r.pedido_uuid, codigo: 'pedido_inexistente', status_erp: r.status }, 'retorno do ERP de pedido desconhecido: ignorado');
     return { aplicado: false, motivo: 'pedido_inexistente' };
   }
-  const plano = planejarRetornoErp(pedido.status, r);
+  const plano = planejarRetornoErp(pedido.status, r, {
+    posicao_operacional: pedido.posicao_operacional ?? null,
+    criticas_erp: pedido.criticas_erp ?? null,
+    itens_cortados_erp: pedido.itens_cortados_erp ?? null,
+  });
   if (plano.acao === 'ignorar') {
     ctx.log.info({ pedido_id: pedido.id, codigo: plano.motivo, status_erp: r.status, status: pedido.status }, 'retorno do ERP ignorado');
     return { aplicado: false, motivo: plano.motivo };
@@ -149,6 +167,14 @@ export async function aplicarRetornoErp(repo: RepositorioRetornoErp, r: RetornoR
     numero_erp: plano.numero_erp ?? pedido.numero_erp,
     motivo_rejeicao: plano.motivo_rejeicao,
     motivo_cancelamento: plano.motivo_cancelamento,
+    ...(plano.atualiza_operacional
+      ? {
+          atualiza_operacional: true,
+          posicao_operacional: plano.posicao_operacional ?? null,
+          criticas_erp: plano.criticas_erp ?? null,
+          itens_cortados_erp: plano.itens_cortados_erp ?? null,
+        }
+      : {}),
   });
   if (plano.muda_status) {
     await repo.registrarLinhaDoTempo(pedido.id, { de: plano.de, para: plano.para, motivo: plano.texto_historico, ocorrido_em: r.ocorrido_em });
@@ -247,8 +273,17 @@ export function repositorioRetornoErpPg(db: ClienteBanco, opcoes: { faturamento?
   return {
     async pedidoParaRetorno(id) {
       const p = (
-        await db.query<{ id: string; vendedor_id: string; status: OrderStatus; numero_erp: string | null; numero: string | null }>(
-          'select id, vendedor_id, status, numero_erp, numero from vendedor.pedido where id = $1 and deleted_at is null for update',
+        await db.query<{
+          id: string;
+          vendedor_id: string;
+          status: OrderStatus;
+          numero_erp: string | null;
+          numero: string | null;
+          posicao_operacional: PosicaoOperacionalPedidoVendedor | null;
+          criticas_erp: CriticaErpPedido[] | null;
+          itens_cortados_erp: ItemCortadoErpPedido[] | null;
+        }>(
+          'select id, vendedor_id, status, numero_erp, numero, posicao_operacional, criticas_erp, itens_cortados_erp from vendedor.pedido where id = $1 and deleted_at is null for update',
           [id],
         )
       ).rows[0];
@@ -289,13 +324,27 @@ export function repositorioRetornoErpPg(db: ClienteBanco, opcoes: { faturamento?
       return rows.map((r) => ({ external_id: r.external_id, total_cents: num(r.total_cents) }));
     },
     async atualizarPedido(id, a) {
+      const atualizaOp = a.atualiza_operacional === true;
       await db.query(
         `update vendedor.pedido
             set status = $2, numero_erp = $3,
                 motivo_rejeicao = coalesce($4, motivo_rejeicao),
-                motivo_cancelamento = coalesce($5, motivo_cancelamento)
+                motivo_cancelamento = coalesce($5, motivo_cancelamento),
+                posicao_operacional = case when $6::boolean then $7 else posicao_operacional end,
+                criticas_erp = case when $6::boolean then $8::jsonb else criticas_erp end,
+                itens_cortados_erp = case when $6::boolean then $9::jsonb else itens_cortados_erp end
           where id = $1`,
-        [id, a.status, a.numero_erp, a.motivo_rejeicao, a.motivo_cancelamento],
+        [
+          id,
+          a.status,
+          a.numero_erp,
+          a.motivo_rejeicao,
+          a.motivo_cancelamento,
+          atualizaOp,
+          atualizaOp ? (a.posicao_operacional ?? null) : null,
+          atualizaOp && a.criticas_erp != null ? JSON.stringify(a.criticas_erp) : null,
+          atualizaOp && a.itens_cortados_erp != null ? JSON.stringify(a.itens_cortados_erp) : null,
+        ],
       );
     },
     async registrarLinhaDoTempo(id, l) {

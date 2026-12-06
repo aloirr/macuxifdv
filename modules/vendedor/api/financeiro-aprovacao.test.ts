@@ -17,7 +17,13 @@ describe('RN-VEN-12 e RN-VEN-13 (T-0184): o financeiro do cliente que o servidor
   it('RN-VEN-12: disponível = limite − saldo − pedidos aprovados ainda não faturados', async () => {
     const r = await financeiroDoCliente(ctx(), db([{ status: 'approved', total_cents: 10_000 }]), tx(fin), 'c1');
     expect(r.para_aprovacao).toEqual({ limite_informado: true, disponivel_cents: 60_000, maior_atraso_dias: 0, limite_dias: 5 });
-    expect(r.credito).toEqual({ limite_cents: 100_000, saldo_aberto_cents: 30_000, disponivel_cents: 60_000 });
+    expect(r.credito).toEqual({ limite_cents: 100_000, saldo_aberto_cents: 30_000, disponivel_cents: 60_000, credito_devolucao_cents: 0 });
+  });
+  it('RN-VEN-12 (T-0240): soma credito_devolucao_cents (NCC) ao disponível sem alterar limite_cents', async () => {
+    const finComNcc = { ...fin, credito_disponivel_erp_cents: 50_000, credito_devolucao_cents: 25_000 };
+    const r = await financeiroDoCliente(ctx(), db([{ status: 'approved', total_cents: 10_000 }, { status: 'integrated', total_cents: 5_000 }]), tx(finComNcc as typeof fin), 'c1');
+    expect(r.para_aprovacao?.disponivel_cents).toBe(65_000);
+    expect(r.credito).toEqual({ limite_cents: 100_000, saldo_aberto_cents: 30_000, disponivel_cents: 65_000, credito_devolucao_cents: 25_000 });
   });
   it('RN-VEN-12: com o disponível do ERP só desconta o que o ERP ainda não viu (integrado não desconta de novo)', async () => {
     const r = await financeiroDoCliente(ctx(), db([{ status: 'approved', total_cents: 10_000 }, { status: 'integrated', total_cents: 5_000 }]), tx({ ...fin, credito_disponivel_erp_cents: 50_000 }), 'c1');

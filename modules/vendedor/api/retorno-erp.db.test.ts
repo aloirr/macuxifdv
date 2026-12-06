@@ -202,4 +202,105 @@ describe.skipIf(semBanco())('Vendedor × Postgres: retorno do ERP, faturamento e
     });
     expect(itens.map((i) => PedidoItemSyncSchema.parse(i)).sort((a, b) => a.sequencia - b.sequencia).map((i) => [i.quantidade_faturada, i.quantidade_base, i.fator])).toEqual([[10, 10, 1], [4, 4, 1]]);
   });
+
+  it('T-0242: persiste e evolui posicao_operacional, criticas_erp e itens_cortados_erp no Postgres com idempotência e compatibilidade com legado', async () => {
+    const PED_OP = '0f540000-0000-4000-8000-000000000242';
+    await noTenant(A.tenantId, async (db) => {
+      await db.query(
+        `insert into vendedor.pedido (id, tenant_id, cliente_id, vendedor_id, autor_id, status, total_tabela_cents, total_cents, numero)
+         values ($1, plataforma.tenant_atual(), $2, $3, $3, 'sent_to_erp', 10000, 10000, 'T242-OP')`,
+        [PED_OP, A.clientes.c1, A.usuarios.vendedor1],
+      );
+      await db.query(
+        `insert into vendedor.pedido_item (tenant_id, pedido_id, sequencia, produto_id, quantidade, preco_tabela_cents, preco_unitario_cents, total_cents)
+         values (plataforma.tenant_atual(), $1, 1, $2, 10, 1000, 1000, 10000)`,
+        [PED_OP, P1],
+      );
+    });
+    try {
+      const reg1: Registro = { publicados: [] };
+      const r1 = {
+        pedido_uuid: PED_OP,
+        status: 'integrado' as const,
+        numero_erp: 'ERP-OP-242',
+        motivo: null,
+        nota: null,
+        posicao_operacional: 'bloqueado_credito' as const,
+        criticas: [
+          {
+            codigo: 'CRED_LIMITE',
+            severidade: 'aviso' as const,
+            mensagem: 'Acima do limite comercial',
+            registrado_em: EM(-4),
+          },
+        ],
+        ocorrido_em: EM(-4),
+      };
+      expect(await noTenant(A.tenantId, (db) => aplicarRetornoErp(repositorioRetornoErpPg(db), r1, ctx('0f540000-0000-4000-8000-0000000002a1', reg1)))).toEqual({
+        aplicado: true,
+        de: 'sent_to_erp',
+        para: 'integrated',
+        faturado_publicado: false,
+      });
+
+      // Reenvio idêntico no mesmo status é ignorado (idempotente mesmo com JSONB reordenado)
+      const regDup: Registro = { publicados: [] };
+      expect(await noTenant(A.tenantId, (db) => aplicarRetornoErp(repositorioRetornoErpPg(db), r1, ctx('0f540000-0000-4000-8000-0000000002a2', regDup)))).toEqual({
+        aplicado: false,
+        motivo: 'repetido_ou_atrasado',
+      });
+
+      // Evolução operacional no mesmo status: em_separacao + itens cortados
+      const reg2: Registro = { publicados: [] };
+      const r2 = {
+        ...r1,
+        posicao_operacional: 'em_separacao' as const,
+        criticas: [],
+        itens_cortados: [
+          {
+            sequencia: 1,
+            produto_external_id: 'E1',
+            quantidade_pedida: 10,
+            quantidade_atendida: 7,
+            quantidade_cortada: 3,
+            motivo: 'Saldo insuficiente no estoque',
+          },
+        ],
+        ocorrido_em: EM(-2),
+      };
+      expect(await noTenant(A.tenantId, (db) => aplicarRetornoErp(repositorioRetornoErpPg(db), r2, ctx('0f540000-0000-4000-8000-0000000002a3', reg2)))).toEqual({
+        aplicado: true,
+        de: 'integrated',
+        para: 'integrated',
+        faturado_publicado: false,
+      });
+
+      const salvo = (
+        await admin.query('select status, posicao_operacional, criticas_erp, itens_cortados_erp from vendedor.pedido where id = $1', [PED_OP])
+      ).rows[0];
+      expect(salvo).toEqual({
+        status: 'integrated',
+        posicao_operacional: 'em_separacao',
+        criticas_erp: [],
+        itens_cortados_erp: [
+          {
+            sequencia: 1,
+            produto_external_id: 'E1',
+            quantidade_pedida: 10,
+            quantidade_atendida: 7,
+            quantidade_cortada: 3,
+            motivo: 'Saldo insuficiente no estoque',
+          },
+        ],
+      });
+
+      const eventos = (await admin.query('select de, para, motivo from vendedor.pedido_evento where pedido_id = $1 order by ocorrido_em', [PED_OP])).rows;
+      expect(eventos).toHaveLength(1);
+      expect(eventos[0]).toMatchObject({ de: 'sent_to_erp', para: 'integrated' });
+    } finally {
+      await admin.query('delete from vendedor.pedido_evento where pedido_id = $1', [PED_OP]);
+      await admin.query('delete from vendedor.pedido_item where pedido_id = $1', [PED_OP]);
+      await admin.query('delete from vendedor.pedido where id = $1', [PED_OP]);
+    }
+  });
 });
