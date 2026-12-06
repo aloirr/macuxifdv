@@ -15,6 +15,7 @@ import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
+import { CAMINHO_USUARIOS } from './portal-usuarios';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
 import { CAMINHO_EMPRESAS, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
 
@@ -178,17 +179,32 @@ export const ITEM_MENU_PERFIS_PLATAFORMA: ItemMenuPlataforma = {
   testId: 'portal.menu.perfis',
 };
 
-/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + Perfis só quando Master, em ordem alfabética); o admin do cliente vê só Empresa. */
-export const menuDaSessao = (timeMacuxi: boolean, ehMaster = false): readonly GrupoMenuPlataforma[] => {
+/** Item Usuários da plataforma (T-0161): visível para Master e perfis com `usuarios_plataforma.ver`. */
+export const ITEM_MENU_USUARIOS_PLATAFORMA: ItemMenuPlataforma = {
+  href: CAMINHO_USUARIOS,
+  rotulo: 'Usuários',
+  testId: 'portal.menu.usuarios',
+};
+
+/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + Perfis só quando Master; Usuários quando Master ou autorizado, em ordem alfabética); o admin do cliente vê só Empresa. */
+export const menuDaSessao = (
+  timeMacuxi: boolean,
+  ehMaster = false,
+  podeVerUsuarios = false,
+): readonly GrupoMenuPlataforma[] => {
   if (!timeMacuxi) return MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
-  if (!ehMaster) return MENU_PLATAFORMA;
+  const extras: ItemMenuPlataforma[] = [];
+  if (ehMaster) {
+    extras.push(ITEM_MENU_BANCO_DADOS, ITEM_MENU_PERFIS_PLATAFORMA, ITEM_MENU_USUARIOS_PLATAFORMA);
+  } else if (podeVerUsuarios) {
+    extras.push(ITEM_MENU_USUARIOS_PLATAFORMA);
+  }
+  if (extras.length === 0) return MENU_PLATAFORMA;
   return MENU_PLATAFORMA.map((g) =>
     g.id === 'plataforma'
       ? {
           ...g,
-          itens: [...g.itens, ITEM_MENU_BANCO_DADOS, ITEM_MENU_PERFIS_PLATAFORMA].sort((a, b) =>
-            a.rotulo.localeCompare(b.rotulo, 'pt-BR'),
-          ),
+          itens: [...g.itens, ...extras].sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
         }
       : g,
   );
@@ -207,6 +223,7 @@ export function itemAtivoDaPlataforma(caminho: string | null): string | null {
     return CAMINHO_BANCO_DADOS;
   }
   if (c === CAMINHO_PERFIS || c.startsWith(`${CAMINHO_PERFIS}/`)) return CAMINHO_PERFIS;
+  if (c === CAMINHO_USUARIOS || c.startsWith(`${CAMINHO_USUARIOS}/`)) return CAMINHO_USUARIOS;
   for (const g of MENU_PLATAFORMA) {
     const i = g.itens.find((x) => c === x.href || c.startsWith(`${x.href}/`));
     if (i) return i.href;
@@ -226,6 +243,9 @@ export function trilhaDaPlataforma(
   }
   if (ativo === CAMINHO_PERFIS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_PERFIS_PLATAFORMA.rotulo }];
+  }
+  if (ativo === CAMINHO_USUARIOS) {
+    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_USUARIOS_PLATAFORMA.rotulo }];
   }
   for (const g of MENU_PLATAFORMA) {
     const item = g.itens.find((i) => i.href === ativo);
@@ -248,11 +268,12 @@ export function navegacaoDaSessaoPortal(
   sessao: SessaoPortal | null | undefined,
   caminho: string | null,
   ehMaster = false,
+  podeVerUsuarios = false,
 ) {
   const time = ehTimeMacuxi(sessao);
   const ativo = itemAtivoDaPlataforma(caminho);
   return {
-    menu: menuDaSessao(time, ehMaster),
+    menu: menuDaSessao(time, ehMaster, podeVerUsuarios),
     ativo,
     trilha: trilhaDaPlataforma(ativo, caminho),
     inicio: sessao ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS,
@@ -262,7 +283,7 @@ export function navegacaoDaSessaoPortal(
 
 /** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */
 export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id'] {
-  if (ativo === CAMINHO_PERFIS) return 'plataforma';
+  if (ativo === CAMINHO_PERFIS || ativo === CAMINHO_USUARIOS) return 'plataforma';
   return MENU_PLATAFORMA.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? 'plataforma';
 }
 
