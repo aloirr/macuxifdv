@@ -105,7 +105,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3B: POST /integracao/v1/webhooks/macuxi
       },
     });
     expect(rSalvar.statusCode, rSalvar.body).toBe(200);
-    expect(rSalvar.json().conexao.webhook_url).toBe(`/integracao/v1/webhooks/macuxi-erp/${A.codigo}`);
+    expect(rSalvar.json().conexao.webhook_url).toBe(`/integracao/v1/webhooks/erp/${A.codigo}`);
 
     // JSON não-compacto (espaços extras e ordem customizada): prova preservação de raw body exato no Fastify
     const corpoBruto = `{\n  "dados":  { "origem": "erp", "obs": "Ação nº 1" },\n  "id": "${P}-wh-1",\n  "evento": "plataforma.webhook.teste@v1",\n  "tenant_codigo": "${A.codigo}",\n  "ocorrido_em": "${AGORA.toISOString()}"\n}`;
@@ -113,7 +113,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3B: POST /integracao/v1/webhooks/macuxi
     // 2) Empresa A ainda em `hub_proprio` → 404 neutro
     const rHubA = await app.inject({
       method: 'POST',
-      url: `/integracao/v1/webhooks/macuxi-erp/${encodeURIComponent(A.codigo)}`,
+      url: `/integracao/v1/webhooks/erp/${encodeURIComponent(A.codigo)}`,
       headers: cabecalhosWebhook(corpoBruto),
       payload: corpoBruto,
     });
@@ -144,7 +144,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3B: POST /integracao/v1/webhooks/macuxi
     // 4) Assinatura HMAC inválida → 401 ASSINATURA_INVALIDA e zero linhas gravadas
     const rInvalido = await app.inject({
       method: 'POST',
-      url: `/integracao/v1/webhooks/macuxi-erp/${encodeURIComponent(A.codigo)}`,
+      url: `/integracao/v1/webhooks/erp/${encodeURIComponent(A.codigo)}`,
       headers: cabecalhosWebhook(corpoBruto, { segredo: 'whsec_invalido_000000000000000000000000' }),
       payload: corpoBruto,
     });
@@ -154,7 +154,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3B: POST /integracao/v1/webhooks/macuxi
     // 5) Assinatura HMAC válida sobre o raw body exato → 202 Accepted + gravação em `integracao.webhook_recebido`
     const rOk = await app.inject({
       method: 'POST',
-      url: `/integracao/v1/webhooks/macuxi-erp/${encodeURIComponent(A.codigo)}`,
+      url: `/integracao/v1/webhooks/erp/${encodeURIComponent(A.codigo)}`,
       headers: cabecalhosWebhook(corpoBruto),
       payload: corpoBruto,
     });

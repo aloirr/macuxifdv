@@ -1494,6 +1494,7 @@ export function criarControladorDbctl(op = {}) {
 /** Sobe o servidor Unix socket do `macuxi-fdv-dbctl` (sem TCP, modo 0660). */
 export async function iniciarServidorDbctl(op = {}) {
   const socketPath = op.socketPath ?? process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-fdv-dbctl/fdv.sock';
+  const timeoutLeituraMs = op.timeoutLeituraMs ?? 15_000;
   const controlador = op.controlador ?? criarControladorDbctl(op);
   mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o750 });
   if (existsSync(socketPath)) {
@@ -1504,7 +1505,7 @@ export async function iniciarServidorDbctl(op = {}) {
   const servidor = net.createServer((conn) => {
     let buffer = '';
     conn.setEncoding('utf8');
-    conn.setTimeout(15_000, () => conn.destroy());
+    conn.setTimeout(timeoutLeituraMs, () => conn.destroy());
 
     conn.on('data', (chunk) => {
       buffer += chunk;
@@ -1514,6 +1515,8 @@ export async function iniciarServidorDbctl(op = {}) {
       }
       const nl = buffer.indexOf('\n');
       if (nl === -1) return;
+      // Linha JSON completa recebida: desliga timeout de leitura para não derrubar operações preparar/ativar > 15 s
+      conn.setTimeout(0);
       const linha = buffer.slice(0, nl).trim();
       buffer = '';
       void (async () => {

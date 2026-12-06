@@ -151,7 +151,7 @@ describe('T-0227 Fase 3B: receptor POST /integracao/v1/webhooks/macuxi-erp/:tena
     expect(recebidos[0]!.corpoBrutoUtf8).toBe(corpoBrutoExato);
   });
 
-  it('RN-INT-30: assinatura HMAC válida sobre JSON não-compacto responde 202 Accepted e persiste idempotente', async () => {
+  it('RN-INT-30: assinatura HMAC válida sobre JSON não-compacto responde 202 Accepted tanto na rota canônica /webhooks/erp quanto no alias legado /webhooks/macuxi-erp', async () => {
     const { banco, inserts } = bancoWebhookFake();
     const app = registrar(
       createApp({
@@ -162,21 +162,36 @@ describe('T-0227 Fase 3B: receptor POST /integracao/v1/webhooks/macuxi-erp/:tena
     );
 
     const corpoBruto = '{  "recurso": "pedidos",   "id": "0f000000-0000-4000-8000-000000000099",  "evento": "pedido.integrado"  }';
-    const res = await app.inject({
+    const resCanonico = await app.inject({
+      method: 'POST',
+      url: '/integracao/v1/webhooks/erp/empresa-a',
+      headers: cabecalhosAssinados(corpoBruto, { webhookId: 'wh_202_erp' }),
+      payload: corpoBruto,
+    });
+
+    expect(resCanonico.statusCode, resCanonico.body).toBe(202);
+    expect(resCanonico.json()).toEqual({
+      aceito: true,
+      webhook_id: 'wh_202_erp',
+      duplicado: false,
+      status: 'recebido',
+    });
+
+    const resLegado = await app.inject({
       method: 'POST',
       url: '/integracao/v1/webhooks/macuxi-erp/empresa-a',
       headers: cabecalhosAssinados(corpoBruto, { webhookId: 'wh_202_ok' }),
       payload: corpoBruto,
     });
 
-    expect(res.statusCode, res.body).toBe(202);
-    expect(res.json()).toEqual({
+    expect(resLegado.statusCode, resLegado.body).toBe(202);
+    expect(resLegado.json()).toEqual({
       aceito: true,
       webhook_id: 'wh_202_ok',
       duplicado: false,
       status: 'recebido',
     });
-    expect(inserts).toHaveLength(1);
+    expect(inserts).toHaveLength(2);
   });
 
   it('RN-INT-30: assinatura HMAC inválida responde 401 sem gravar webhook', async () => {
