@@ -220,12 +220,26 @@ const SA_PORTAL_0128: Record<string, string> = {
     `${SA}; só super-admin (28000/42501); salva resumo executivo gerado apenas sobre agregados anônimos do período; audita`,
 };
 
+// 0137 (T-0161): gestão de operadores da plataforma (/config/usuarios), em paridade com /plataforma/acesso do ERP.
+const SA_PORTAL_0137: Record<string, string> = {
+  'plataforma.sa_usuarios_listar(p_sid uuid)':
+    `${SA}; só super-admin (28000/42501); lista operadores ativos e inativos da plataforma com perfil, sem hash`,
+  'plataforma.sa_usuario_criar(p_sid uuid, p_nome text, p_email text, p_perfil text, p_senha_hash text)':
+    `${SA}; só super-admin (28000/42501); cria operador da plataforma com perfil válido e e-mail único; audita`,
+  'plataforma.sa_usuario_editar(p_sid uuid, p_alvo_id uuid, p_nome text, p_email text, p_perfil text)':
+    `${SA}; só super-admin (28000/42501); edita nome, e-mail e perfil do operador da plataforma (protege último dono ativo); audita`,
+  'plataforma.sa_usuario_situacao(p_sid uuid, p_alvo_id uuid, p_ativo boolean)':
+    `${SA}; só super-admin (28000/42501); ativa/inativa operador da plataforma e revoga sessões ao inativar; audita`,
+  'plataforma.sa_usuario_redefinir_senha(p_sid uuid, p_alvo_id uuid, p_senha_hash text)':
+    `${SA}; só super-admin (28000/42501); redefine senha do operador da plataforma e revoga sessões vivas; audita`,
+};
+
 /**
- * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 69 plataforma.sa_* — as 12 da 0039
+ * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 74 plataforma.sa_* — as 12 da 0039
  * (T-0093, ADR 0031: portal só com e-mail e senha; contrato R-20261107-150432-banco-dados), as 2 da 0042 (T-0094: o super-admin
  * redefine a senha do admin do cliente; R-20261108-001804-banco-dados), as 2 da 0058 (T-0158), a 1 da 0070 (ADR 0047), as 8 da 0072
  * (ADR 0052), as 2 da 0073 (rodapé legal), as 3 da 0081 (T-0181, SA_PORTAL_CARGA) e as 4 da 0083 (T-0182, SA_PORTAL_LOGO), as 3 da 0086
- * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados), as 4 da 0102 (ADR 0075, SA_PORTAL_0102), as 3 da 0103 (v1.0.35, SA_PORTAL_0103), a 1 da 0113 (T-0211, SA_PORTAL_0113), as 4 da 0117 (T-0217, SA_PORTAL_0117), as 2 da 0121 (v1.0.49, SA_PORTAL_0121), as 3 da 0122 (v1.0.49, SA_PORTAL_0122) e as 10 da 0128 (v1.0.59, ADR 0090, SA_PORTAL_0128) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
+ * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados), as 4 da 0102 (ADR 0075, SA_PORTAL_0102), as 3 da 0103 (v1.0.35, SA_PORTAL_0103), a 1 da 0113 (T-0211, SA_PORTAL_0113), as 4 da 0117 (T-0217, SA_PORTAL_0117), as 2 da 0121 (v1.0.49, SA_PORTAL_0121), as 3 da 0122 (v1.0.49, SA_PORTAL_0122), as 10 da 0128 (v1.0.59, ADR 0090, SA_PORTAL_0128) e as 5 da 0137 (v1.0.63, T-0161, SA_PORTAL_0137) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
  * o caso do papel deles reprova; se sair ou entrar uma sa_* sem revisão, este reprova.
  */
 const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
@@ -290,6 +304,7 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
   ...SA_PORTAL_0121,
   ...SA_PORTAL_0122,
   ...SA_PORTAL_0128,
+  ...SA_PORTAL_0137,
   // ADR 0047 (0086_plataforma_planos_troca_licencas; planos e licenças, telas 2 a 6 do portal; R-20261115-123000, item 1).
   // A licencas_do_tenant() é SECURITY INVOKER (só o macuxi_app, sob RLS): não entra aqui; se virar DEFINER, o caso do papel
   // da aplicação reprova.
