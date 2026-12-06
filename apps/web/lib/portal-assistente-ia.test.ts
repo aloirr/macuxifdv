@@ -56,6 +56,7 @@ describe('ADR 0090: menu PLATAFORMA › Assistente IA, ordem alfabética e trilh
       'Empresas',
       'Frases da carga',
       'Perfis',
+      'Usuários',
     ]);
     expect(master?.itens[0]).toEqual(ITEM_MENU_ASSISTENTE_IA);
   });

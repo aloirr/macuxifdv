@@ -48,6 +48,7 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
       'Empresas',
       'Frases da carga',
       'Perfis',
+      'Usuários',
     ]);
     expect(master?.itens[1]).toEqual(ITEM_MENU_BANCO_DADOS);
   });
