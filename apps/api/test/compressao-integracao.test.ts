@@ -2,13 +2,14 @@
  * T-0241 — Compressão HTTP GZIP / Brotli ponta a ponta nas rotas `/integracao/v1/*` com trava anti-zip-bomb
  * estrita de 8 MiB (`8 * 1024 * 1024` bytes) APÓS descompressão.
  */
+import { Readable } from 'node:stream';
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import { manifest as integracao } from '@macuxi/integracao/manifest';
-import { definirApiConector, definirModuloApi, type ApiConector, type ModuloApi } from '@macuxi/platform-sdk';
+import { AUD_JWT_COMPAT_MAXPEDIDO, definirApiConector, definirModuloApi, TYP_JWT_COMPAT_MAXPEDIDO, type ApiConector, type ModuloApi } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../src/app';
-import { negociarEncodingResposta, TETO_DESCOMPRESSAO_BYTES } from '../src/compressao';
+import { descomprimirStreamComTeto, negociarEncodingResposta, TETO_DESCOMPRESSAO_BYTES, TETO_DESCOMPRESSAO_COMPAT_BYTES } from '../src/compressao';
 import { modulosDeTeste } from './apoio';
 
 const TENANT_A = '0a000000-0000-4000-8000-0000000000a1';
@@ -219,6 +220,51 @@ describe('T-0241: compressão GZIP / Brotli ponta a ponta + anti-zip-bomb (8 MiB
     expect(resPlain.headers['content-encoding']).toBeUndefined();
     expect((resPlain.json() as { itens: unknown[] }).itens).toHaveLength(40);
 
+    await app.close();
+  });
+
+  it('RN-INT-37 (ADR 0092): descomprimirStreamComTeto suporta teto de 10 MiB para compatibilidade e rejeita 10 MiB + 1 byte com 413', async () => {
+    const ok10Mb = gzipSync(Buffer.alloc(TETO_DESCOMPRESSAO_COMPAT_BYTES, 0x41));
+    const bufOk = await descomprimirStreamComTeto(Readable.from([ok10Mb]), 'gzip', TETO_DESCOMPRESSAO_COMPAT_BYTES, {
+      tetoMaximoBytes: TETO_DESCOMPRESSAO_COMPAT_BYTES,
+      timeoutMs: 5_000,
+    });
+    expect(bufOk.length).toBe(TETO_DESCOMPRESSAO_COMPAT_BYTES);
+
+    const bomba10MbMais1 = gzipSync(Buffer.alloc(TETO_DESCOMPRESSAO_COMPAT_BYTES + 1, 0x41));
+    await expect(
+      descomprimirStreamComTeto(Readable.from([bomba10MbMais1]), 'gzip', TETO_DESCOMPRESSAO_COMPAT_BYTES, {
+        tetoMaximoBytes: TETO_DESCOMPRESSAO_COMPAT_BYTES,
+        timeoutMs: 5_000,
+      }),
+    ).rejects.toMatchObject({ statusCode: 413, codigo: 'corpo_grande' });
+  });
+
+  it('RN-INT-37 (ADR 0092): descomprimirStreamComTeto aborta com 408 quando excede timeoutMs', async () => {
+    const lento = new Readable({ read() {} });
+    await expect(
+      descomprimirStreamComTeto(lento, 'gzip', 1024, { timeoutMs: 30 }),
+    ).rejects.toMatchObject({ statusCode: 408, codigo: 'tempo_esgotado' });
+  });
+
+  it('RN-INT-36 (ADR 0092): token JWT do Modo 3 (compat_jwt / aud macuxi-compat-maxpedido) é sempre rejeitado em rotas de usuário (401)', async () => {
+    let autenticadorChamado = false;
+    const app = createApp({
+      modulos: modulosDeTeste(),
+      autenticar: async () => {
+        autenticadorChamado = true;
+        return { id: '00000000-0000-4000-8000-000000000001', tenant_id: TENANT_A, perfil: 'admin' };
+      },
+    });
+    const b64 = (obj: Record<string, unknown>) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const jwtCompat = `${b64({ alg: 'HS256', typ: TYP_JWT_COMPAT_MAXPEDIDO })}.${b64({ aud: AUD_JWT_COMPAT_MAXPEDIDO, typ: TYP_JWT_COMPAT_MAXPEDIDO })}.assinatura`;
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/me/modulos',
+      headers: { authorization: `Bearer ${jwtCompat}` },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(autenticadorChamado).toBe(false);
     await app.close();
   });
 });

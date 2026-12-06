@@ -2,6 +2,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  AUD_JWT_COMPAT_MAXPEDIDO,
   BACKOFF_CONSUMIDOR_ERP_MINUTOS,
   CADENCIA_DELTA_MIN_MINUTOS,
   CADENCIA_DELTA_PADRAO_MINUTOS,
@@ -27,6 +28,7 @@ import {
   RECURSOS_ALINHADOS_ADR_0027,
   RECURSOS_API_REST_FDV,
   RECURSOS_EXCLUSIVOS_FDV,
+  TYP_JWT_COMPAT_MAXPEDIDO,
   analisarIdentificadorRest,
   assinarWebhookErp,
   avaliarTransicaoModoIntegracao,
@@ -34,6 +36,7 @@ import {
   codificarCursorDelta,
   decodificarCursorDelta,
   ehRecursoExclusivoFdv,
+  ehTokenJwtCompat,
   escopoRestPermitido,
   expandirEscopoLegadoConector,
   filtrarEscoposRestFdvPorLicencas,
@@ -50,9 +53,9 @@ const UUID_EXEMPLO = '0193c9a4-7b2e-7000-8000-1a2b3c4d5e6f';
 const INSTANTE_EXEMPLO = '2026-12-04T09:55:12.340Z';
 const TIMESTAMP_BASE_S = 1_796_378_225;
 
-describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-24, RN-INT-33)', () => {
-  it('RN-INT-24: expõe os 3 modos fechados e padrão hub_proprio', () => {
-    expect(MODOS_INTEGRACAO_EMPRESA).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest']);
+describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-24, RN-INT-33, RN-INT-35)', () => {
+  it('RN-INT-24/35: expõe os 4 modos fechados e padrão hub_proprio', () => {
+    expect(MODOS_INTEGRACAO_EMPRESA).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest', 'compatibilidade_maxpedido']);
     expect(MODO_INTEGRACAO_PADRAO).toBe('hub_proprio');
   });
 
@@ -86,7 +89,22 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
     }
   });
 
-  it('RN-INT-24: libera leituras, hub_proprio e os 3 recursos exclusivos do FDV em qualquer modo', () => {
+  it('RN-INT-35: em compatibilidade_maxpedido bloqueia TODA escrita no Hub (incluindo 3 exclusivos) com 409 MODO_COMPAT_MAXPEDIDO_ATIVO e libera leituras', () => {
+    for (const recurso of [...RECURSOS_ALINHADOS_ADR_0027, ...RECURSOS_EXCLUSIVOS_FDV, 'transportadora', 'tabela_escalonada', 'rota']) {
+      const r = bloqueioHubPorModo({ modo: 'compatibilidade_maxpedido', recursoOuEntidade: recurso });
+      expect(r.bloqueado).toBe(true);
+      if (r.bloqueado) {
+        expect(r.status).toBe(409);
+        expect(r.codigo).toBe('MODO_COMPAT_MAXPEDIDO_ATIVO');
+        expect(r.detalhes).toEqual({ modo_atual: 'compatibilidade_maxpedido', entidade: recurso });
+      }
+    }
+    expect(bloqueioHubPorModo({ modo: 'compatibilidade_maxpedido', recursoOuEntidade: 'clientes', operacao: 'leitura' })).toEqual({
+      bloqueado: false,
+    });
+  });
+
+  it('RN-INT-24: libera leituras, hub_proprio e os 3 recursos exclusivos do FDV nos modos consumidor/virada', () => {
     expect(bloqueioHubPorModo({ modo: 'hub_proprio', recursoOuEntidade: 'clientes' })).toEqual({ bloqueado: false });
     expect(bloqueioHubPorModo({ modo: 'consumidor_erp_rest', recursoOuEntidade: 'clientes', operacao: 'leitura' })).toEqual({ bloqueado: false });
     expect(bloqueioHubPorModo({ modo: 'em_virada_validacao', recursoOuEntidade: 'pedidos', operacao: 'leitura' })).toEqual({ bloqueado: false });
@@ -97,9 +115,13 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
     }
   });
 
-  it('RN-INT-33: valida a máquina de estados e pré-condições de virada e rollback controlado', () => {
+  it('RN-INT-33/35: valida a máquina de estados e pré-condições de virada, Modo 3 e rollback controlado', () => {
     expect(transicaoModoIntegracaoPermitida('hub_proprio', 'em_virada_validacao')).toBe(true);
     expect(transicaoModoIntegracaoPermitida('hub_proprio', 'consumidor_erp_rest')).toBe(false);
+    expect(transicaoModoIntegracaoPermitida('hub_proprio', 'compatibilidade_maxpedido')).toBe(true);
+    expect(transicaoModoIntegracaoPermitida('compatibilidade_maxpedido', 'hub_proprio')).toBe(true);
+    expect(transicaoModoIntegracaoPermitida('compatibilidade_maxpedido', 'consumidor_erp_rest')).toBe(false);
+    expect(transicaoModoIntegracaoPermitida('consumidor_erp_rest', 'compatibilidade_maxpedido')).toBe(false);
     expect(transicaoModoIntegracaoPermitida('em_virada_validacao', 'consumidor_erp_rest')).toBe(true);
     expect(transicaoModoIntegracaoPermitida('em_virada_validacao', 'hub_proprio')).toBe(true);
     expect(transicaoModoIntegracaoPermitida('consumidor_erp_rest', 'hub_proprio')).toBe(true);
@@ -109,6 +131,16 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
     expect(avaliarTransicaoModoIntegracao({ de: 'hub_proprio', para: 'consumidor_erp_rest' })).toMatchObject({
       ok: false,
       motivo: 'transicao_nao_permitida',
+    });
+    expect(avaliarTransicaoModoIntegracao({ de: 'hub_proprio', para: 'compatibilidade_maxpedido' })).toEqual({
+      ok: true,
+      de: 'hub_proprio',
+      para: 'compatibilidade_maxpedido',
+    });
+    expect(avaliarTransicaoModoIntegracao({ de: 'compatibilidade_maxpedido', para: 'hub_proprio' })).toEqual({
+      ok: true,
+      de: 'compatibilidade_maxpedido',
+      para: 'hub_proprio',
     });
     expect(avaliarTransicaoModoIntegracao({ de: 'hub_proprio', para: 'em_virada_validacao' })).toEqual({
       ok: true,
@@ -126,7 +158,22 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
     expect(
       avaliarTransicaoModoIntegracao({ de: 'em_virada_validacao', para: 'consumidor_erp_rest', reconciliacaoOk: true, pedidoTesteValidado: true }),
     ).toEqual({ ok: true, de: 'em_virada_validacao', para: 'consumidor_erp_rest' });
+  });
 
+  it('RN-INT-36: ehTokenJwtCompat identifica tokens do Modo 3 (typ=compat_jwt ou aud=macuxi-compat-maxpedido) e ignora tokens comuns', () => {
+    const b64 = (obj: Record<string, unknown>) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const tokCompat = `Bearer ${b64({ alg: 'HS256', typ: TYP_JWT_COMPAT_MAXPEDIDO })}.${b64({ aud: AUD_JWT_COMPAT_MAXPEDIDO, typ: TYP_JWT_COMPAT_MAXPEDIDO })}.sig`;
+    const tokAud = `Bearer ${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ aud: [AUD_JWT_COMPAT_MAXPEDIDO] })}.sig`;
+    const tokComum = `Bearer ${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: UUID_EXEMPLO, aud: 'macuxi-bko' })}.sig`;
+
+    expect(ehTokenJwtCompat(tokCompat)).toBe(true);
+    expect(ehTokenJwtCompat(tokAud)).toBe(true);
+    expect(ehTokenJwtCompat(tokComum)).toBe(false);
+    expect(ehTokenJwtCompat(undefined)).toBe(false);
+    expect(ehTokenJwtCompat('Basic abc')).toBe(false);
+  });
+
+  it('RN-INT-33: rollback exige pausar worker ERP antes de liberar Hub', () => {
     // Rollback exige pausar worker ERP antes de liberar Hub
     expect(avaliarTransicaoModoIntegracao({ de: 'consumidor_erp_rest', para: 'hub_proprio', workerErpPausado: false })).toMatchObject({
       ok: false,
