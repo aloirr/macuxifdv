@@ -149,9 +149,9 @@ export const CATALOGO_PROVEDORES_IA: readonly CatalogoProvedorIa[] = Object.free
     nome: 'Gemini',
     empresa: 'Google',
     placeholderChave: 'AIzaSy...',
-    modelosOficiais: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.1-pro'],
-    modeloPadraoSugerido: 'gemini-2.5-flash-lite',
-    modeloComplexoSugerido: 'gemini-2.5-flash',
+    modelosOficiais: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-2.5-flash-lite'],
+    modeloPadraoSugerido: 'gemini-3.5-flash-lite',
+    modeloComplexoSugerido: 'gemini-3.8-flash',
   },
 ]);
 
@@ -171,6 +171,9 @@ export const TABELA_PRECOS_IA_USD: Readonly<Record<string, TarifaModeloIa>> = Ob
   'gpt-4o-mini': { entradaPorMilhaoUsd: 0.15, cacheLeituraPorMilhaoUsd: 0.075, saidaPorMilhaoUsd: 0.6 },
   'gpt-4.1-mini': { entradaPorMilhaoUsd: 0.4, cacheLeituraPorMilhaoUsd: 0.1, saidaPorMilhaoUsd: 1.6 },
   'gpt-5-mini': { entradaPorMilhaoUsd: 0.25, cacheLeituraPorMilhaoUsd: 0.025, saidaPorMilhaoUsd: 2.0 },
+  'gemini-3.5-flash-lite': { entradaPorMilhaoUsd: 0.3, cacheLeituraPorMilhaoUsd: 0.075, saidaPorMilhaoUsd: 2.5 },
+  'gemini-3.8-flash': { entradaPorMilhaoUsd: 0.75, cacheLeituraPorMilhaoUsd: 0.1875, saidaPorMilhaoUsd: 3.75 },
+  'gemini-4-argon': { entradaPorMilhaoUsd: 4.0, cacheLeituraPorMilhaoUsd: 0.4, saidaPorMilhaoUsd: 20.0 },
   'gemini-2.5-flash-lite': { entradaPorMilhaoUsd: 0.1, cacheLeituraPorMilhaoUsd: 0.025, saidaPorMilhaoUsd: 0.4 },
   'gemini-2.5-flash': { entradaPorMilhaoUsd: 0.3, cacheLeituraPorMilhaoUsd: 0.075, saidaPorMilhaoUsd: 2.5 },
   'gemini-3.1-pro': { entradaPorMilhaoUsd: 2.0, cacheLeituraPorMilhaoUsd: 0.2, saidaPorMilhaoUsd: 12.0 },

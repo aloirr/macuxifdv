@@ -194,37 +194,175 @@ describe('Assistente IA — 3 Adaptadores Oficiais e Anti-SSRF (RN-IA-01/03/07)'
     expect(buf.every((b) => b === 0)).toBe(true);
   });
 
-  it('Gemini: envia x-goog-api-key, interpreta functionCall e zera buffer de áudio em memória (RN-IA-07)', async () => {
+  it('Gemini 3.5/3.8: preserva thoughtSignature + id em multi-turno, agrupa functionResponse paralelo, omite temperature, filtra thought e diagnostica 404', async () => {
+    const corposEnviados: Record<string, unknown>[] = [];
+    const urlsEnviadas: string[] = [];
+    let chamada = 0;
+
     const http: ClienteHttpSaida = {
-      async requisitar() {
+      async requisitar(p) {
+        urlsEnviadas.push(p.url);
+        corposEnviados.push(JSON.parse(String(p.corpo ?? '{}')) as Record<string, unknown>);
+        chamada += 1;
+
+        if (chamada === 1) {
+          // Turno 1: Gemini 3.5 retorna pensamento interno (thought: true) + 2 functionCalls paralelos com id real e thoughtSignature
+          return {
+            status: 200,
+            cabecalhos: {},
+            corpo: Buffer.from(
+              JSON.stringify({
+                candidates: [
+                  {
+                    content: {
+                      parts: [
+                        { text: 'raciocínio interno secreto que não deve aparecer', thought: true },
+                        { text: 'Consultando cliente e catálogo.' },
+                        {
+                          functionCall: { id: 'call_cli_1', name: 'buscar_clientes_carteira', args: { termo: 'Oficina' } },
+                          thoughtSignature: 'sig-turno-1-a',
+                        },
+                        {
+                          functionCall: { id: 'call_prod_2', name: 'buscar_produtos_catalogo', args: { cliente_id: CLIENTE_ID, consulta: 'hilux' } },
+                          thoughtSignature: 'sig-turno-1-b',
+                        },
+                      ],
+                    },
+                  },
+                ],
+                usageMetadata: { promptTokenCount: 300, cachedContentTokenCount: 80, candidatesTokenCount: 95 },
+              }),
+            ),
+          };
+        }
+
+        if (chamada === 2) {
+          // Turno 2 com gemini-3.8-flash: recebe model com id+thoughtSignature e user com 2 functionResponse agrupados
+          return {
+            status: 200,
+            cabecalhos: {},
+            corpo: Buffer.from(
+              JSON.stringify({
+                candidates: [
+                  {
+                    content: {
+                      parts: [
+                        { text: 'pensamento final oculto', thought: true },
+                        {
+                          functionCall: {
+                            id: 'call_rasc_3',
+                            name: 'montar_rascunho_orcamento',
+                            args: { cliente_id: CLIENTE_ID, itens: [{ product_id: PROD_1, unidade: 'CX', quantidade: 2 }] },
+                          },
+                          thoughtSignature: 'sig-turno-2',
+                        },
+                      ],
+                    },
+                  },
+                ],
+                usageMetadata: { promptTokenCount: 450, cachedContentTokenCount: 120, candidatesTokenCount: 110 },
+              }),
+            ),
+          };
+        }
+
+        // Chamada 3: testarConexao com 404 do Google (modelo indisponível para a chave)
         return {
-          status: 200,
+          status: 404,
           cabecalhos: {},
           corpo: Buffer.from(
             JSON.stringify({
-              candidates: [
-                {
-                  content: {
-                    parts: [{ functionCall: { name: 'sugerir_cross_sell_e_mix', args: { cliente_id: CLIENTE_ID, modo: 'mix_valor_alvo' } } }],
-                  },
-                },
-              ],
-              usageMetadata: { promptTokenCount: 250, cachedContentTokenCount: 50, candidatesTokenCount: 60 },
+              error: {
+                code: 404,
+                message: 'models/gemini-2.5-flash is no longer available to new users',
+                status: 'NOT_FOUND',
+              },
             }),
           ),
         };
       },
     };
+
     const gemini = criarAdaptadorGemini(http);
-    const turno = await gemini.executarTurno({
-      modelo: 'gemini-2.5-flash-lite',
+
+    // Turno 1: gemini-3.5-flash-lite
+    const turno1 = await gemini.executarTurno({
+      modelo: 'gemini-3.5-flash-lite',
       chaveApi: 'AIzaSyTestKey123',
       sistema: 'Sistema',
-      mensagens: [{ papel: 'usuario', texto: 'Mix' }],
+      mensagens: [{ papel: 'usuario', texto: 'Quero 2 caixas de filtro Hilux para Oficina' }],
+      ferramentas: [{ nome: 'buscar_clientes_carteira', descricao: 'Clientes', parametrosSchema: { type: 'object' } }],
+    });
+
+    expect(urlsEnviadas[0]).toContain('/models/gemini-3.5-flash-lite:generateContent');
+    expect(turno1.texto).toBe('Consultando cliente e catálogo.');
+    expect(turno1.texto).not.toContain('raciocínio interno');
+    expect(turno1.chamadas).toEqual([
+      {
+        id: 'call_cli_1',
+        nome: 'buscar_clientes_carteira',
+        argumentos: { termo: 'Oficina' },
+        assinaturaPensamento: 'sig-turno-1-a',
+      },
+      {
+        id: 'call_prod_2',
+        nome: 'buscar_produtos_catalogo',
+        argumentos: { cliente_id: CLIENTE_ID, consulta: 'hilux' },
+        assinaturaPensamento: 'sig-turno-1-b',
+      },
+    ]);
+    const genCfg1 = corposEnviados[0]!.generationConfig as Record<string, unknown>;
+    expect(genCfg1.maxOutputTokens).toBe(4096);
+    expect(genCfg1.temperature).toBeUndefined();
+    expect(genCfg1.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
+
+    // Turno 2: gemini-3.8-flash reenviando model (id + thoughtSignature) e 2 functionResponses agrupados no mesmo turno user
+    const turno2 = await gemini.executarTurno({
+      modelo: 'gemini-3.8-flash',
+      chaveApi: 'AIzaSyTestKey123',
+      sistema: 'Sistema',
+      mensagens: [
+        { papel: 'usuario', texto: 'Quero 2 caixas de filtro Hilux para Oficina' },
+        { papel: 'assistente', texto: turno1.texto, chamadas: turno1.chamadas },
+        { papel: 'ferramenta', chamada_id: 'call_cli_1', ferramenta_nome: 'buscar_clientes_carteira', resultado_json: '{"clientes":[]}' },
+        { papel: 'ferramenta', chamada_id: 'call_prod_2', ferramenta_nome: 'buscar_produtos_catalogo', resultado_json: '{"produtos":[]}' },
+      ],
       ferramentas: [],
     });
-    expect(turno.chamadas[0]!.nome).toBe('sugerir_cross_sell_e_mix');
-    expect(turno.uso).toEqual({ tokens_entrada: 250, tokens_cache_leitura: 50, tokens_saida: 60 });
+
+    expect(urlsEnviadas[1]).toContain('/models/gemini-3.8-flash:generateContent');
+    expect(turno2.texto).toBe('');
+    expect(turno2.chamadas[0]!.id).toBe('call_rasc_3');
+    expect(turno2.chamadas[0]!.assinaturaPensamento).toBe('sig-turno-2');
+
+    const contents2 = corposEnviados[1]!.contents as Array<{ role: string; parts: Record<string, unknown>[] }>;
+    // 3 turnos exatos: user → model (com 2 functionCalls + thoughtSignature) → UM ÚNICO user (com 2 functionResponses paralelos)
+    expect(contents2).toHaveLength(3);
+    expect(contents2[1]!.role).toBe('model');
+    expect(contents2[1]!.parts).toEqual([
+      { text: 'Consultando cliente e catálogo.' },
+      {
+        functionCall: { id: 'call_cli_1', name: 'buscar_clientes_carteira', args: { termo: 'Oficina' } },
+        thoughtSignature: 'sig-turno-1-a',
+      },
+      {
+        functionCall: { id: 'call_prod_2', name: 'buscar_produtos_catalogo', args: { cliente_id: CLIENTE_ID, consulta: 'hilux' } },
+        thoughtSignature: 'sig-turno-1-b',
+      },
+    ]);
+    expect(contents2[2]!.role).toBe('user');
+    expect(contents2[2]!.parts).toEqual([
+      { functionResponse: { id: 'call_cli_1', name: 'buscar_clientes_carteira', response: { clientes: [] } } },
+      { functionResponse: { id: 'call_prod_2', name: 'buscar_produtos_catalogo', response: { produtos: [] } } },
+    ]);
+
+    // Teste de conexão: maxOutputTokens=64 + extração de diagnóstico real em HTTP 404
+    const teste404 = await gemini.testarConexao({ modelo: 'gemini-2.5-flash', chaveApi: 'AIzaSyTestKey123' });
+    const genCfgTeste = corposEnviados[2]!.generationConfig as Record<string, unknown>;
+    expect(genCfgTeste.maxOutputTokens).toBe(64);
+    expect(teste404.ok).toBe(false);
+    expect(teste404.erro_codigo).toBe('MODELO_NAO_ENCONTRADO');
+    expect(teste404.mensagem).toContain('no longer available to new users');
   });
 });
 
@@ -628,7 +766,7 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
       verificarSenhaIa: async (_hash, senha) => senha === 'SenhaMaster123!',
     });
 
-    return { app, telemetriasGravadas, chamadasAdaptador };
+    return { app, adaptadores, telemetriasGravadas, chamadasAdaptador };
   }
 
   it('RN-IA-06 / Regra 7 INEGOCIÁVEL: Promotor recebe 403 PROIBIDO_PROMOTOR antes de tocar no provedor IA', async () => {
@@ -704,6 +842,36 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     expect(serialized).not.toContain('joao@oficina.com.br');
     expect(telemetriasGravadas[0]!.termos_tecnicos).toContain('filtro');
     expect(telemetriasGravadas[0]!.termos_tecnicos).toContain('hilux');
+  });
+
+  it('nunca retorna HTTP 502 quando o provedor falha: 422 IA_MODELO_INDISPONIVEL em 404/400 e 503 IA_ERRO_PROVEDOR em 5xx/rede', async () => {
+    const { ErroProvedorIa } = await import('../src/ia/provedores');
+    const erro404 = montarAmbienteTeste();
+    vi.spyOn(erro404.adaptadores.claude, 'executarTurno').mockRejectedValueOnce(
+      new ErroProvedorIa('gemini', 404, 'MODELO_NAO_ENCONTRADO', 'no longer available to new users'),
+    );
+    const r404 = await erro404.app.inject({
+      method: 'POST',
+      url: '/v1/vendedor/orcamentos/gerar-ia',
+      headers: { authorization: 'Bearer tok' },
+      payload: { solicitacao: 'Filtro óleo hilux', canal: 'texto', origem_app: 'campo' },
+    });
+    expect(r404.statusCode).toBe(422);
+    expect(r404.json().codigo).toBe('IA_MODELO_INDISPONIVEL');
+    expect(r404.json().mensagem).toContain('modelo de IA');
+
+    const erro500 = montarAmbienteTeste();
+    vi.spyOn(erro500.adaptadores.claude, 'executarTurno').mockRejectedValueOnce(
+      new ErroProvedorIa('gemini', 503, 'PROVEDOR_INDISPONIVEL'),
+    );
+    const r500 = await erro500.app.inject({
+      method: 'POST',
+      url: '/v1/vendedor/orcamentos/gerar-ia',
+      headers: { authorization: 'Bearer tok' },
+      payload: { solicitacao: 'Filtro óleo hilux', canal: 'texto', origem_app: 'campo' },
+    });
+    expect(r500.statusCode).toBe(503);
+    expect(r500.json().codigo).toBe('IA_ERRO_PROVEDOR');
   });
 
   it('Portal Superadmin /v1/plataforma/ia/*: salva chave sem retornar texto plano, testa, revoga com senha e gera resumo executivo sem nome de empresa', async () => {

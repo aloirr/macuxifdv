@@ -27,6 +27,20 @@ export interface ChamadaFerramentaIa {
   readonly id: string;
   readonly nome: string;
   readonly argumentos: Record<string, unknown>;
+  /** Metadado opaco retornado pelo Gemini 3.x/4 (`thoughtSignature`) que precisa ser reenviado no turno `model`. */
+  readonly assinaturaPensamento?: string;
+}
+
+export class ErroProvedorIa extends Error {
+  constructor(
+    public readonly provedor: ProvedorIa,
+    public readonly statusHttp: number,
+    public readonly codigoProvedor: string,
+    public readonly detalheProvedor?: string,
+  ) {
+    super(`${provedor.toUpperCase()}_HTTP_${statusHttp}`);
+    this.name = 'ErroProvedorIa';
+  }
 }
 
 export interface MensagemCicloIa {
@@ -110,6 +124,27 @@ function traduzirStatusErroProvedor(status: number): { codigo: string; mensagem:
   if (status === 429) return { codigo: 'LIMITE_PROVEDOR', mensagem: 'Limite de requisições atingido no provedor.' };
   if (status >= 500) return { codigo: 'PROVEDOR_INDISPONIVEL', mensagem: 'Provedor temporariamente indisponível.' };
   return { codigo: `HTTP_${status}`, mensagem: `Erro HTTP ${status} retornado pelo provedor.` };
+}
+
+function ehModeloGemini3Ou4(modelo: string): boolean {
+  const limpo = modelo.trim().replace(/^models\//i, '');
+  return /^gemini-(?:3|4)(?:\.|-|$)/i.test(limpo);
+}
+
+function ehIdSinteticoGemini(id: string | undefined): boolean {
+  return !id || /^gem_\d+$/.test(id);
+}
+
+function extrairDetalheErroGoogle(corpoUtf8: string, chaveApi?: string): string | null {
+  const dados = parseJsonSeguro(corpoUtf8);
+  const errObj = dados.error && typeof dados.error === 'object' ? (dados.error as Record<string, unknown>) : null;
+  const bruto = typeof errObj?.message === 'string' ? errObj.message : '';
+  if (!bruto.trim()) return null;
+  let limpo = bruto.replace(/\s+/g, ' ').trim();
+  if (chaveApi && chaveApi.length >= 6) {
+    limpo = limpo.split(chaveApi).join('[redigido]');
+  }
+  return limpo.slice(0, 160);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -198,7 +233,8 @@ export function criarAdaptadorClaude(http?: ClienteHttpSaida): AdaptadorProvedor
         }),
       });
       if (res.status < 200 || res.status >= 300) {
-        throw new Error(`CLAUDE_HTTP_${res.status}`);
+        const err = traduzirStatusErroProvedor(res.status);
+        throw new ErroProvedorIa('claude', res.status, err.codigo);
       }
       const dados = parseJsonSeguro(res.corpo.toString('utf8'));
       const content = Array.isArray(dados.content) ? (dados.content as Record<string, unknown>[]) : [];
@@ -329,7 +365,8 @@ export function criarAdaptadorChatGpt(http?: ClienteHttpSaida): AdaptadorProvedo
         corpo: JSON.stringify(body),
       });
       if (res.status < 200 || res.status >= 300) {
-        throw new Error(`CHATGPT_HTTP_${res.status}`);
+        const err = traduzirStatusErroProvedor(res.status);
+        throw new ErroProvedorIa('chatgpt', res.status, err.codigo);
       }
       const dados = parseJsonSeguro(res.corpo.toString('utf8'));
       const choices = Array.isArray(dados.choices) ? (dados.choices as Record<string, unknown>[]) : [];
@@ -431,7 +468,7 @@ export function criarAdaptadorGemini(http?: ClienteHttpSaida): AdaptadorProvedor
           },
           corpo: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
-            generationConfig: { maxOutputTokens: 8 },
+            generationConfig: { maxOutputTokens: 64 },
           }),
         });
         const latencia_ms = Math.max(1, Date.now() - inicio);
@@ -439,7 +476,9 @@ export function criarAdaptadorGemini(http?: ClienteHttpSaida): AdaptadorProvedor
           return { ok: true, modelo_testado: modelo, latencia_ms, mensagem: `Conexão validada (${latencia_ms} ms).` };
         }
         const err = traduzirStatusErroProvedor(res.status);
-        return { ok: false, modelo_testado: modelo, latencia_ms, erro_codigo: err.codigo, mensagem: err.mensagem };
+        const detalhe = res.status === 404 || res.status === 400 ? extrairDetalheErroGoogle(res.corpo.toString('utf8'), chaveApi) : null;
+        const mensagem = detalhe ? `${err.mensagem} (${detalhe})` : err.mensagem;
+        return { ok: false, modelo_testado: modelo, latencia_ms, erro_codigo: err.codigo, mensagem };
       } catch (e) {
         const latencia_ms = Math.max(1, Date.now() - inicio);
         const cod = e instanceof ErroHttpSaida ? e.codigo : 'REDE';
@@ -448,33 +487,55 @@ export function criarAdaptadorGemini(http?: ClienteHttpSaida): AdaptadorProvedor
     },
 
     async executarTurno({ modelo, chaveApi, sistema, mensagens, ferramentas }) {
-      const contents = mensagens.map((m) => {
-        if (m.papel === 'usuario') return { role: 'user', parts: [{ text: m.texto ?? '' }] };
-        if (m.papel === 'assistente') {
+      const contents: Array<{ role: 'user' | 'model'; parts: Record<string, unknown>[] }> = [];
+      let ultimoFoiFerramenta = false;
+
+      for (const m of mensagens) {
+        if (m.papel === 'usuario') {
+          contents.push({ role: 'user', parts: [{ text: m.texto ?? '' }] });
+          ultimoFoiFerramenta = false;
+        } else if (m.papel === 'assistente') {
           const parts: Record<string, unknown>[] = [];
           if (m.texto) parts.push({ text: m.texto });
           for (const ch of m.chamadas ?? []) {
-            parts.push({ functionCall: { name: ch.nome, args: ch.argumentos } });
-          }
-          return { role: 'model', parts };
-        }
-        return {
-          role: 'user',
-          parts: [
-            {
-              functionResponse: {
-                name: m.ferramenta_nome ?? 'ferramenta',
-                response: parseJsonSeguro(m.resultado_json ?? '{}'),
+            const idReal = !ehIdSinteticoGemini(ch.id) ? ch.id : undefined;
+            parts.push({
+              functionCall: {
+                ...(idReal ? { id: idReal } : {}),
+                name: ch.nome,
+                args: ch.argumentos,
               },
+              ...(ch.assinaturaPensamento ? { thoughtSignature: ch.assinaturaPensamento } : {}),
+            });
+          }
+          contents.push({ role: 'model', parts });
+          ultimoFoiFerramenta = false;
+        } else {
+          const idReal = !ehIdSinteticoGemini(m.chamada_id) ? m.chamada_id : undefined;
+          const parteResposta: Record<string, unknown> = {
+            functionResponse: {
+              ...(idReal ? { id: idReal } : {}),
+              name: m.ferramenta_nome ?? 'ferramenta',
+              response: parseJsonSeguro(m.resultado_json ?? '{}'),
             },
-          ],
-        };
-      });
+          };
+          if (ultimoFoiFerramenta && contents.length > 0) {
+            contents[contents.length - 1]!.parts.push(parteResposta);
+          } else {
+            contents.push({ role: 'user', parts: [parteResposta] });
+            ultimoFoiFerramenta = true;
+          }
+        }
+      }
+
+      const generationConfig: Record<string, unknown> = ehModeloGemini3Ou4(modelo)
+        ? { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: 'LOW' } }
+        : { temperature: 0.1, maxOutputTokens: 4096 };
 
       const body: Record<string, unknown> = {
         systemInstruction: { parts: [{ text: sistema }] },
         contents,
-        generationConfig: { temperature: 0.1, maxOutputTokens: 1536 },
+        generationConfig,
       };
       if (ferramentas.length > 0) {
         body.tools = [
@@ -499,7 +560,9 @@ export function criarAdaptadorGemini(http?: ClienteHttpSaida): AdaptadorProvedor
         corpo: JSON.stringify(body),
       });
       if (res.status < 200 || res.status >= 300) {
-        throw new Error(`GEMINI_HTTP_${res.status}`);
+        const err = traduzirStatusErroProvedor(res.status);
+        const detalhe = extrairDetalheErroGoogle(res.corpo.toString('utf8'), chaveApi) ?? undefined;
+        throw new ErroProvedorIa('gemini', res.status, err.codigo, detalhe);
       }
       const dados = parseJsonSeguro(res.corpo.toString('utf8'));
       const candidates = Array.isArray(dados.candidates) ? (dados.candidates as Record<string, unknown>[]) : [];
@@ -508,14 +571,20 @@ export function criarAdaptadorGemini(http?: ClienteHttpSaida): AdaptadorProvedor
       const textos: string[] = [];
       const chamadas: ChamadaFerramentaIa[] = [];
       for (const p of parts) {
-        if (typeof p.text === 'string') textos.push(p.text);
+        if (typeof p.text === 'string' && p.thought !== true) textos.push(p.text);
         if (p.functionCall && typeof p.functionCall === 'object') {
           const fc = p.functionCall as Record<string, unknown>;
           if (typeof fc.name === 'string') {
+            const idReal = typeof fc.id === 'string' && fc.id.trim().length > 0 ? fc.id.trim() : `gem_${chamadas.length + 1}`;
+            const assinaturaPensamento =
+              typeof p.thoughtSignature === 'string' && p.thoughtSignature.trim().length > 0
+                ? p.thoughtSignature.trim()
+                : undefined;
             chamadas.push({
-              id: `gem_${chamadas.length + 1}`,
+              id: idReal,
               nome: fc.name,
               argumentos: fc.args && typeof fc.args === 'object' ? (fc.args as Record<string, unknown>) : {},
+              ...(assinaturaPensamento ? { assinaturaPensamento } : {}),
             });
           }
         }
@@ -565,12 +634,17 @@ export function criarAdaptadorGemini(http?: ClienteHttpSaida): AdaptadorProvedor
             ],
           }),
         });
-        if (res.status < 200 || res.status >= 300) throw new Error(`GEMINI_AUDIO_HTTP_${res.status}`);
+        if (res.status < 200 || res.status >= 300) {
+          const err = traduzirStatusErroProvedor(res.status);
+          const detalhe = extrairDetalheErroGoogle(res.corpo.toString('utf8'), chaveApi) ?? undefined;
+          throw new ErroProvedorIa('gemini', res.status, err.codigo, detalhe);
+        }
         const dados = parseJsonSeguro(res.corpo.toString('utf8'));
         const candidates = Array.isArray(dados.candidates) ? (dados.candidates as Record<string, unknown>[]) : [];
         const content = (candidates[0]?.content ?? {}) as Record<string, unknown>;
         const parts = Array.isArray(content.parts) ? (content.parts as Record<string, unknown>[]) : [];
         return parts
+          .filter((p) => p.thought !== true)
           .map((p) => (typeof p.text === 'string' ? p.text : ''))
           .join(' ')
           .trim();
