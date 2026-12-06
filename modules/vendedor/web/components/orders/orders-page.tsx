@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { formatBRL } from '@macuxi/comum';
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type AcaoDoMenu, type NoticeTone, PageHeader, RodapeCadastro, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
+import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type NoticeTone, PageHeader, RodapeFixo, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
 import { ORDER_STATUS_LABEL, ORDER_STATUSES, type Order } from '../../../contracts';
 import { podeExibirBotaoOrcamentoIa } from '../../../domain/assistente-ia';
 import { ordersToCsv } from '../../lib/csv';
@@ -74,10 +74,10 @@ export function OrdersPage() {
   const quantidade = totalDoFiltro ? totalDoFiltro.quantidade : pedidos.length;
   const titulo = lista.data ? rotuloComContagem('Pedidos', quantidade, !totalDoFiltro && !!lista.hasNextPage) : 'Pedidos';
 
-  const acoesDaPagina: AcaoDoMenu[] = [
-    { id: 'csv', rotulo: 'Exportar CSV', aoEscolher: exportarCsv, desligada: pedidos.length === 0, testId: 'pedidos.exportar-csv' },
-    { id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => atualizar(), desligada: lista.isFetching, testId: 'pedidos.atualizar' },
-  ];
+  const atualizarLista = () => {
+    void lista.refetch();
+    atualizar();
+  };
 
   const vazio = (
     <EstadoVazio testId="pedidos.vazio" titulo={temFiltro(filtros) ? 'Nenhum pedido com esses filtros.' : 'Nenhum pedido ainda.'} />
@@ -155,19 +155,19 @@ export function OrdersPage() {
         </>
       )}
 
-      <RodapeCadastro
-        novo={
-          mostrarBotaoIa
-            ? {
-                rotulo: 'Gerar orçamento com IA',
-                aoClicar: () => setIaAberta(true),
-                testId: 'pedidos.gerar-ia',
-              }
-            : undefined
-        }
-        acoes={acoesDaPagina}
-        testId="pedidos.rodape"
-      />
+      <RodapeFixo testId="pedidos.rodape" rotulo="Ações de pedidos">
+        {mostrarBotaoIa && (
+          <Button variant="primary" onClick={() => setIaAberta(true)} data-testid="pedidos.gerar-ia">
+            Gerar orçamento com IA
+          </Button>
+        )}
+        <Button variant="secondary" onClick={exportarCsv} disabled={pedidos.length === 0} data-testid="pedidos.exportar-csv">
+          Exportar CSV
+        </Button>
+        <Button variant="secondary" onClick={atualizarLista} disabled={lista.isFetching} data-testid="pedidos.atualizar">
+          {lista.isFetching ? 'Atualizando…' : 'Atualizar'}
+        </Button>
+      </RodapeFixo>
 
       {mostrarBotaoIa && (
         <ModalOrcamentoIa
