@@ -133,6 +133,13 @@ describe('tela', () => {
     expect(t).toContain('30/11 14:05 Nova versão Macuxi ERP 0.3.37 no ar Cabeçalho com data e trilha. Todas · 3 empresas Ações');
     expect(t).toContain('Aviso Manutenção programada Todas · 3 empresas');
     expect(html).toContain(`data-testid="comunicados.acoes-${comunicado(37).id}"`);
+    const rodape = html.slice(html.indexOf('data-testid="rodape-fixo"'));
+    const fora = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodape).toContain('data-testid="comunicados.publicar"');
+    expect(rodape).toContain('data-testid="comunicados.atualizar"');
+    expect(rodape.indexOf('comunicados.publicar')).toBeLessThan(rodape.indexOf('comunicados.atualizar'));
+    expect([...rodape.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...fora.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
   });
 
   it('abaixo de 640 px, um cartão por comunicado (título, tipo, hora · destino, Ações); o link não aparece na lista', () => {
@@ -150,6 +157,7 @@ describe('tela', () => {
     sessaoSim.tipo = 'admin_cliente';
     const html = renderizar([comunicado(1)]);
     expect(html).not.toContain('comunicados.publicar');
+    expect(html).not.toContain('comunicados.atualizar');
     expect(html).toContain('data-testid="comunicados.sem-acesso"');
   });
 });

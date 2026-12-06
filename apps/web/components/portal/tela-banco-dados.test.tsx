@@ -152,18 +152,23 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(html).toContain('Sem grant em tabelas');
     expect(html).toContain('68 tabelas · 0 violações');
     expect(html).toContain('Atualizar');
+    const rodapeMon = html.slice(html.indexOf('data-testid="rodape-fixo"'));
+    const foraMon = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodapeMon).toContain('data-testid="banco.btn.atualizar"');
+    expect([...rodapeMon.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...foraMon.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
     // Selo só na exceção: zero badge verde no estado saudável
     expect(html).not.toContain('bg-success-soft');
   });
 
-  it('renderiza Aba Configurar e trocar servidor com formulário 12 colunas, 4 etapas da cópia, Conferência Origem × Destino e 5 botões no rodapé', () => {
+  it('renderiza Aba Configurar e trocar servidor com formulário 12 colunas, 4 etapas da cópia, Conferência Origem × Destino e botões + Atualizar no rodapé', () => {
     const qc = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
           abaInicial="trocar"
           progressoInicial={PROGRESSO_CONCLUIDO}
-          consulta={{ data: STATUS_OK, isPending: false, isError: false, error: null, refetch: async () => undefined }}
+          consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
         />
       </QueryClientProvider>,
     );
@@ -179,8 +184,27 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(html).toContain('Copiar banco atual → novo banco');
     expect(html).toContain('Ativar novo banco');
     expect(html).toContain('Reverter para banco anterior');
+    const rodapeTrocar = html.slice(html.indexOf('data-testid="rodape-fixo"'));
+    const foraTrocar = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodapeTrocar).toContain('data-testid="banco.btn.atualizar"');
+    expect(rodapeTrocar.indexOf('banco.btn.ativar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.atualizar'));
+    expect(rodapeTrocar.indexOf('banco.btn.atualizar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.reverter'));
+    expect([...rodapeTrocar.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...foraTrocar.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
     // Ativar inicia desabilitado até testar/copiar para o hash atual
     expect(html).toMatch(/data-testid="banco\.btn\.ativar"[^>]*disabled/);
+
+    // Enquanto refetch() executa, exibe Atualizando… e desabilita o botão
+    const htmlBuscando = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          abaInicial="monitoramento"
+          consulta={{ data: STATUS_OK, isPending: false, isFetching: true, isError: false, error: null, refetch: async () => undefined }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(htmlBuscando).toMatch(/data-testid="banco\.btn\.atualizar"[^>]*disabled=""|disabled=""[^>]*data-testid="banco\.btn\.atualizar"/);
+    expect(htmlBuscando).toContain('>Atualizando…</button>');
   });
 
   it('renderiza bloqueio 403 exclusivo do Master e modal com Senha + 2FA + checkbox de sobrescrita', () => {

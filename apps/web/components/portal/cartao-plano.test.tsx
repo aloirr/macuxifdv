@@ -197,6 +197,11 @@ describe('Empresa › Licenças (Tela Nova) e Dados cadastrais do portal (T-0214
     expect(html).toContain('>Trocar plano<');
     expect(html).toContain('data-testid="empresa-licencas.adicionar-modulo"');
     expect(html).toContain('>+ Adicionar módulo<');
+    const rodapeLic = html.slice(html.indexOf('data-testid="empresa-licencas.rodape"'));
+    const foraLic = html.slice(0, html.indexOf('data-testid="empresa-licencas.rodape"'));
+    expect(rodapeLic).toContain('data-testid="empresa-licencas.atualizar"');
+    expect([...rodapeLic.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...foraLic.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
   });
 
   it('Licenças com plano excedido e adicionais (+15%): exibe bloco LICENCA_EXCEDIDA, selo danger e totais exatos', () => {

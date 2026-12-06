@@ -112,4 +112,30 @@ describe('aba Dados', () => {
     }
     expect(resumo.ultima_carga_por_entidade.map((c) => c.entidade)).toContain('vendedor');
   });
+
+  it('botão Atualizar exclusivo no RodapeFixo na aba avulsa, e omitido dentro do modal Endpoints (semPainel=true)', async () => {
+    const html = await montar();
+    const idx = html.indexOf('data-testid="rodape-fixo"');
+    expect(idx).toBeGreaterThan(-1);
+    const rodape = html.slice(idx);
+    const fora = html.slice(0, idx);
+    expect(rodape).toContain('data-testid="dados.atualizar"');
+    expect([...rodape.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...fora.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } },
+    });
+    qc.setQueryData(
+      ['integracao', escopoDoPortal(T), 'monitor', 'detalhes'],
+      MonitorDetalhes.parse(await resposta('/integracao/monitor/detalhes')),
+    );
+    const modalHtml = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <AbaDados empresa={empresa} semPainel />
+      </QueryClientProvider>,
+    );
+    expect(modalHtml).not.toContain('data-testid="rodape-fixo"');
+    expect(modalHtml).not.toContain('data-testid="dados.atualizar"');
+  });
 });

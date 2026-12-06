@@ -28,6 +28,7 @@ import {
 } from '@/lib/portal-frases-carga';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 
 const CHAVE = ['portal', 'frases-carga'] as const;
@@ -41,14 +42,7 @@ export function TelaFrasesCarga() {
       {pode === null ? (
         <LoadingBlock label={T.carregando} />
       ) : pode ? (
-        <>
-          <ListaFrases dialogo={dialogo} setDialogo={setDialogo} />
-          <RodapeFixo>
-            <Button variant="primary" data-testid="frases.incluir" onClick={() => setDialogo({ frase: null })}>
-              {T.incluir}
-            </Button>
-          </RodapeFixo>
-        </>
+        <ListaFrases dialogo={dialogo} setDialogo={setDialogo} />
       ) : (
         <SemAcessoTimeMacuxi testId="frases.sem-acesso" />
       )}
@@ -88,94 +82,106 @@ function ListaFrases({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div aria-live="polite">
-        {aviso && (
-          <div data-testid="frases.aviso">
-            <Notice tone="danger" onClose={() => setAviso(null)}>
-              {aviso}
-            </Notice>
-          </div>
+    <>
+      <div className="flex flex-col gap-3">
+        <div aria-live="polite">
+          {aviso && (
+            <div data-testid="frases.aviso">
+              <Notice tone="danger" onClose={() => setAviso(null)}>
+                {aviso}
+              </Notice>
+            </div>
+          )}
+        </div>
+        {q.isPending ? (
+          <LoadingBlock label={T.carregando} />
+        ) : q.isError ? (
+          <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
+        ) : lista.length === 0 ? (
+          <Panel>
+            <div data-testid="frases.vazio" className="py-4 text-[15px] font-semibold">
+              {T.vazio}
+            </div>
+          </Panel>
+        ) : (
+          <Panel>
+            <TableScroll minWidth={720}>
+              <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px]">
+                <thead>
+                  <tr>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Nº</th>
+                    <th className={th}>Frase</th>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Situação</th>
+                    <th className={cx(th, 'w-[1%] whitespace-nowrap text-right')}>
+                      <span className="sr-only">Ações</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lista.map((f) => {
+                    const s = situacaoDaFrase(f.ativa);
+                    return (
+                      <tr key={f.id} data-testid={`frases.linha-${f.numero}`}>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{f.numero}</td>
+                        <td className={td}>{f.texto}</td>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
+                          <Badge tone={s.tom}>{s.rotulo}</Badge>
+                        </td>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap text-right')}>
+                          <MenuAcoes
+                            variante="acoes"
+                            rotulo={`Ações da frase ${f.numero}`}
+                            testId={`frases.acoes-${f.numero}`}
+                            acoes={[
+                              {
+                                id: 'editar',
+                                rotulo: T.editar,
+                                testId: `frases.editar-${f.numero}`,
+                                aoEscolher: () => setDialogo({ frase: f }),
+                              },
+                              {
+                                id: 'situacao',
+                                rotulo: acaoDaSituacao(f.ativa),
+                                testId: `frases.situacao-${f.numero}`,
+                                desligada: mudando === f.id,
+                                aoEscolher: () => void alternar(f),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          </Panel>
+        )}
+        {dialogo && (
+          <DialogoFrase
+            frase={dialogo.frase}
+            lista={q.data ?? []}
+            fechar={() => setDialogo(null)}
+            salvou={(nova) => {
+              qc.setQueryData<FraseCarga[]>(CHAVE, (atual) =>
+                atual ? (atual.some((x) => x.id === nova.id) ? atual.map((x) => (x.id === nova.id ? nova : x)) : [...atual, nova]) : [nova],
+              );
+              setDialogo(null);
+            }}
+          />
         )}
       </div>
-      {q.isPending ? (
-        <LoadingBlock label={T.carregando} />
-      ) : q.isError ? (
-        <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
-      ) : lista.length === 0 ? (
-        <Panel>
-          <div data-testid="frases.vazio" className="py-4 text-[15px] font-semibold">
-            {T.vazio}
-          </div>
-        </Panel>
-      ) : (
-        <Panel>
-          <TableScroll minWidth={720}>
-            <table data-testid="frases.lista" className="w-full table-auto border-collapse text-[13px]">
-              <thead>
-                <tr>
-                  <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Nº</th>
-                  <th className={th}>Frase</th>
-                  <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Situação</th>
-                  <th className={cx(th, 'w-[1%] whitespace-nowrap text-right')}>
-                    <span className="sr-only">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((f) => {
-                  const s = situacaoDaFrase(f.ativa);
-                  return (
-                    <tr key={f.id} data-testid={`frases.linha-${f.numero}`}>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{f.numero}</td>
-                      <td className={td}>{f.texto}</td>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
-                        <Badge tone={s.tom}>{s.rotulo}</Badge>
-                      </td>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap text-right')}>
-                        <MenuAcoes
-                          variante="acoes"
-                          rotulo={`Ações da frase ${f.numero}`}
-                          testId={`frases.acoes-${f.numero}`}
-                          acoes={[
-                            {
-                              id: 'editar',
-                              rotulo: T.editar,
-                              testId: `frases.editar-${f.numero}`,
-                              aoEscolher: () => setDialogo({ frase: f }),
-                            },
-                            {
-                              id: 'situacao',
-                              rotulo: acaoDaSituacao(f.ativa),
-                              testId: `frases.situacao-${f.numero}`,
-                              desligada: mudando === f.id,
-                              aoEscolher: () => void alternar(f),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
-        </Panel>
-      )}
-      {dialogo && (
-        <DialogoFrase
-          frase={dialogo.frase}
-          lista={q.data ?? []}
-          fechar={() => setDialogo(null)}
-          salvou={(nova) => {
-            qc.setQueryData<FraseCarga[]>(CHAVE, (atual) =>
-              atual ? (atual.some((x) => x.id === nova.id) ? atual.map((x) => (x.id === nova.id ? nova : x)) : [...atual, nova]) : [nova],
-            );
-            setDialogo(null);
-          }}
+      <RodapeFixo>
+        <Button variant="primary" data-testid="frases.incluir" onClick={() => setDialogo({ frase: null })}>
+          {T.incluir}
+        </Button>
+        <BotaoAtualizar
+          testId="frases.atualizar"
+          atualizando={q.isFetching}
+          aoAtualizar={() => q.refetch()}
         />
-      )}
-    </div>
+      </RodapeFixo>
+    </>
   );
 }
 

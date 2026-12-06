@@ -70,6 +70,7 @@ import {
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 
 import { chaveDaFicha, DialogoEscolherPlano, DialogoTrocarPlano, useFicha } from './cartao-plano';
+import { BotaoAtualizar } from './botao-atualizar';
 import { CHAVE_EMPRESAS } from './tela-empresas';
 
 export interface EmpresaParaLicencas {
@@ -977,6 +978,15 @@ export function TelaLicencasPortal({
               + Adicionar módulo
             </Button>
           )}
+          <BotaoAtualizar
+            testId="empresa-licencas.atualizar"
+            atualizando={fichaQ.isFetching}
+            disabled={salvando}
+            aoAtualizar={async () => {
+              await fichaQ.refetch();
+              aoAtualizarEmpresa?.();
+            }}
+          />
           {ficha && (
             <span
               data-testid="empresa-licencas.pendentes"
@@ -1011,6 +1021,11 @@ export function TelaLicencasPortal({
           >
             <IconDownload size={16} /> Baixar os apps
           </a>
+          <BotaoAtualizar
+            testId="empresa-licencas.atualizar"
+            atualizando={fichaQ.isFetching}
+            aoAtualizar={() => fichaQ.refetch()}
+          />
         </RodapeFixo>
       )}
 

@@ -9,7 +9,7 @@
  * - Abas com sublinhado Azul Noite (`Abas` do `@macuxi/ui/web`, zero laranja);
  * - Selo só na exceção: ZERO badge verde (`conectado`, `Ativo`, `Conferido` em texto limpo Grafite);
  * - Tabela Modelo 1 única (`TableScroll`, `th`, `thNum`, `td`, `tdNum`) com rolagem horizontal em 390 px;
- * - Botões sempre embaixo e juntos (`RodapeFixo`): `Atualizar` na aba Monitoramento; os 5 botões juntos na aba Configurar e trocar servidor;
+ * - Botões sempre embaixo e juntos (`RodapeFixo`): `Atualizar` na aba Monitoramento; os botões de migração + `Atualizar` + `Reverter` juntos na aba Configurar e trocar servidor;
  * - Zero cor literal (apenas tokens semânticos); preservação do botão `Baixar app oficial` via `MolduraPlataforma`.
  */
 import { useState } from 'react';
@@ -71,6 +71,7 @@ import {
 } from '@/lib/portal-banco-dados';
 
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_BANCO_STATUS = ['portal', 'banco', 'status'] as const;
@@ -451,15 +452,11 @@ export function ConteudoBancoDados({
 
       {aba === 'monitoramento' ? (
         <RodapeFixo>
-          <Button
-            variant="primary"
-            data-testid="banco.btn.atualizar"
-            disabled={consulta.isFetching}
-            onClick={() => void consulta.refetch()}
-            className="max-sm:w-full"
-          >
-            {consulta.isFetching ? 'Atualizando…' : T.btnAtualizar}
-          </Button>
+          <BotaoAtualizar
+            testId="banco.btn.atualizar"
+            atualizando={Boolean(consulta.isFetching)}
+            aoAtualizar={() => consulta.refetch()}
+          />
         </RodapeFixo>
       ) : (
         <RodapeFixo>
@@ -499,6 +496,16 @@ export function ConteudoBancoDados({
           >
             {T.btnAtivar}
           </Button>
+          <BotaoAtualizar
+            testId="banco.btn.atualizar"
+            atualizando={Boolean(consulta.isFetching || qOperacao.isFetching)}
+            aoAtualizar={async () => {
+              await Promise.all([
+                consulta.refetch(),
+                ...(operacaoCopiaId ? [qOperacao.refetch()] : []),
+              ]);
+            }}
+          />
           <button
             type="button"
             data-testid="banco.btn.reverter"

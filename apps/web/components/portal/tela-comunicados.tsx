@@ -56,6 +56,7 @@ import {
 } from '@/lib/portal-comunicados';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 import { useEmpresas } from './tela-empresas';
 
@@ -71,14 +72,7 @@ export function TelaComunicados() {
       {pode === null ? (
         <LoadingBlock label={T.carregando} />
       ) : pode ? (
-        <>
-          <ListaComunicados dialogo={dialogo} setDialogo={setDialogo} />
-          <RodapeFixo>
-            <Button variant="primary" data-testid="comunicados.publicar" onClick={() => setDialogo({ tipo: 'publicar' })}>
-              {T.publicar}
-            </Button>
-          </RodapeFixo>
-        </>
+        <ListaComunicados dialogo={dialogo} setDialogo={setDialogo} />
       ) : (
         <SemAcessoTimeMacuxi testId="comunicados.sem-acesso" />
       )}
@@ -107,78 +101,92 @@ function ListaComunicados({ dialogo, setDialogo }: { dialogo: Dialogo | null; se
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      {q.isPending ? (
-        <LoadingBlock label={T.carregando} />
-      ) : q.isError ? (
-        <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
-      ) : lista.length === 0 ? (
-        <Panel>
-          <div data-testid="comunicados.vazio" className="py-4 text-[15px] font-semibold">
-            {T.vazio}
-          </div>
-        </Panel>
-      ) : (
-        <Panel>
-          {/* < 640 px: um cartão por comunicado (título inteiro, tipo, hora e destino, ações); a partir de 640 px, a tabela */}
-          <ul data-testid="comunicados.cartoes" className="m-0 list-none p-0 sm:hidden">
-            {lista.map((c) => (
-              <li key={c.id} data-testid={`comunicados.cartao-${c.id}`} className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
-                <span className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 break-words text-[15px] font-semibold">{c.titulo}</span>
-                  <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
-                </span>
-                {c.texto !== '' && <span className="break-words text-[13px] text-ink-2">{c.texto}</span>}
-                <span className="flex flex-wrap items-center justify-between gap-x-3">
-                  <span className="text-[13px] text-ink-2 tabular-nums">
-                    {formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)} · {destinoDoComunicado(c, nomes)}
+    <>
+      <div className="flex flex-col gap-3">
+        {q.isPending ? (
+          <LoadingBlock label={T.carregando} />
+        ) : q.isError ? (
+          <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />
+        ) : lista.length === 0 ? (
+          <Panel>
+            <div data-testid="comunicados.vazio" className="py-4 text-[15px] font-semibold">
+              {T.vazio}
+            </div>
+          </Panel>
+        ) : (
+          <Panel>
+            {/* < 640 px: um cartão por comunicado (título inteiro, tipo, hora e destino, ações); a partir de 640 px, a tabela */}
+            <ul data-testid="comunicados.cartoes" className="m-0 list-none p-0 sm:hidden">
+              {lista.map((c) => (
+                <li key={c.id} data-testid={`comunicados.cartao-${c.id}`} className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 break-words text-[15px] font-semibold">{c.titulo}</span>
+                    <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
                   </span>
-                  <AcoesDoComunicado c={c} setDialogo={setDialogo} />
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="hidden sm:block">
-            <TableScroll minWidth={820}>
-              <table data-testid="comunicados.lista" className="w-full table-auto border-collapse text-[13px]">
-                <thead>
-                  <tr>
-                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Publicado</th>
-                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>{T.tipo}</th>
-                    <th className={th}>Comunicado</th>
-                    <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Destino</th>
-                    <th className={cx(th, 'w-[1%] whitespace-nowrap text-right')}>
-                      <span className="sr-only">Ações</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lista.map((c) => (
-                    <tr key={c.id} data-testid={`comunicados.linha-${c.id}`}>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)}</td>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
-                        <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
-                      </td>
-                      <td className={td}>
-                        <span className="block font-semibold">{c.titulo}</span>
-                        {c.texto !== '' && <span className="block text-[13px] text-ink-2">{c.texto}</span>}
-                      </td>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap')}>{destinoDoComunicado(c, nomes)}</td>
-                      <td className={cx(td, 'w-[1%] whitespace-nowrap text-right')}>
-                        <AcoesDoComunicado c={c} setDialogo={setDialogo} />
-                      </td>
+                  {c.texto !== '' && <span className="break-words text-[13px] text-ink-2">{c.texto}</span>}
+                  <span className="flex flex-wrap items-center justify-between gap-x-3">
+                    <span className="text-[13px] text-ink-2 tabular-nums">
+                      {formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)} · {destinoDoComunicado(c, nomes)}
+                    </span>
+                    <AcoesDoComunicado c={c} setDialogo={setDialogo} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden sm:block">
+              <TableScroll minWidth={820}>
+                <table data-testid="comunicados.lista" className="w-full table-auto border-collapse text-[13px]">
+                  <thead>
+                    <tr>
+                      <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Publicado</th>
+                      <th className={cx(th, 'w-[1%] whitespace-nowrap')}>{T.tipo}</th>
+                      <th className={th}>Comunicado</th>
+                      <th className={cx(th, 'w-[1%] whitespace-nowrap')}>Destino</th>
+                      <th className={cx(th, 'w-[1%] whitespace-nowrap text-right')}>
+                        <span className="sr-only">Ações</span>
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
-          </div>
-        </Panel>
-      )}
-      {dialogo?.tipo === 'publicar' && <DialogoComunicado empresas={ativas} fechar={() => setDialogo(null)} salvou={salvou} />}
-      {dialogo?.tipo === 'editar' && <DialogoComunicado original={dialogo.c} empresas={ativas} fechar={() => setDialogo(null)} salvou={salvou} />}
-      {dialogo?.tipo === 'retirar' && <DialogoRetirar c={dialogo.c} fechar={() => setDialogo(null)} retirou={retirou} />}
-    </div>
+                  </thead>
+                  <tbody>
+                    {lista.map((c) => (
+                      <tr key={c.id} data-testid={`comunicados.linha-${c.id}`}>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap tabular-nums text-ink-2')}>{formatDataHoraCurta(c.publicado_em, DEFAULT_TZ)}</td>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap')}>
+                          <Badge tone="neutral">{ROTULO_DO_TIPO[c.tipo]}</Badge>
+                        </td>
+                        <td className={td}>
+                          <span className="block font-semibold">{c.titulo}</span>
+                          {c.texto !== '' && <span className="block text-[13px] text-ink-2">{c.texto}</span>}
+                        </td>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap')}>{destinoDoComunicado(c, nomes)}</td>
+                        <td className={cx(td, 'w-[1%] whitespace-nowrap text-right')}>
+                          <AcoesDoComunicado c={c} setDialogo={setDialogo} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+            </div>
+          </Panel>
+        )}
+        {dialogo?.tipo === 'publicar' && <DialogoComunicado empresas={ativas} fechar={() => setDialogo(null)} salvou={salvou} />}
+        {dialogo?.tipo === 'editar' && <DialogoComunicado original={dialogo.c} empresas={ativas} fechar={() => setDialogo(null)} salvou={salvou} />}
+        {dialogo?.tipo === 'retirar' && <DialogoRetirar c={dialogo.c} fechar={() => setDialogo(null)} retirou={retirou} />}
+      </div>
+      <RodapeFixo>
+        <Button variant="primary" data-testid="comunicados.publicar" onClick={() => setDialogo({ tipo: 'publicar' })}>
+          {T.publicar}
+        </Button>
+        <BotaoAtualizar
+          testId="comunicados.atualizar"
+          atualizando={q.isFetching || empresas.isFetching}
+          aoAtualizar={async () => {
+            await Promise.all([q.refetch(), empresas.refetch()]);
+          }}
+        />
+      </RodapeFixo>
+    </>
   );
 }
 

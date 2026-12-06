@@ -13,10 +13,10 @@
  * testIDs: integracao.*.
  */
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConectorCriado, ConectorResumo, ENTIDADES, ORDEM_CARGA_ENTIDADES, type Entidade, type TipoConector } from '@macuxi/integracao/contracts';
 import { AreaIntegracaoEmpresa, chaveDoCacheIntegracao, NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila, useMonitorDetalhes } from '@macuxi/integracao/web';
-import { Badge, Button, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, formatDateTime, LoadingBlock, Notice, Panel, RodapeFixo, TabelaDados, useToast, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
 
 import {
   baixarDocumentoPublico,
@@ -33,6 +33,7 @@ import { GUIA_PDF_HUB, OPENAPI_HUB, ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 
 import { useSessaoPortal } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { PainelCredencial, podeCopiarChave } from './painel-credencial';
 import { Campo } from '@/components/campo-acesso';
 
@@ -593,9 +594,14 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
   const sessao = useSessaoPortal();
   const timeMacuxi = ehTimeMacuxi(sessao);
   const todos = q.data ?? [];
+  const chaveMonitor = chaveDoCacheIntegracao(clienteDoPortal(tenant, timeMacuxi).escopo);
+  const buscandoMonitor = useIsFetching({ queryKey: chaveMonitor });
   const aoMudar = () => {
     void qc.invalidateQueries({ queryKey: chave });
-    void qc.invalidateQueries({ queryKey: chaveDoCacheIntegracao(clienteDoPortal(tenant, timeMacuxi).escopo) });
+    void qc.invalidateQueries({ queryKey: chaveMonitor });
+  };
+  const aoAtualizar = async () => {
+    await Promise.all([q.refetch(), qc.refetchQueries({ queryKey: chaveMonitor })]);
   };
 
   const confirmarAcao = async () => {
@@ -626,75 +632,84 @@ export function AbaIntegracao({ tenant, fuso }: { tenant: string; fuso?: string 
   };
 
   return (
-    <AreaIntegracaoEmpresa
-      conectores={
-        <TabelaConectores
-          tenant={tenant}
-          fuso={fuso}
-          timeMacuxi={timeMacuxi}
-          q={q}
-          itens={todos.filter((c) => c.tipo !== 'nuvem')}
-          {...acoes}
-        />
-      }
-      gerarCredencialConector={
-        <GerarCredencial
-          tenant={tenant}
-          tipo="conector"
-          todos={todos}
-          carregando={q.isPending}
-          principal
-          escolheBases={false}
-          inicial={{ identificador: 'erp', nome: 'Conector do ERP' }}
-          testId="integracao."
-          aoCriar={aoMudar}
-        />
-      }
-      guiaConector={<CartaoGuiaConector tenant={tenant} fuso={fuso} />}
-      credenciais={<TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />}
-      gerarCredencialApi={
-        <GerarCredencial
-          tenant={tenant}
-          tipo="nuvem"
-          todos={todos}
-          carregando={q.isPending}
-          principal={false}
-          escolheBases
-          inicial={{ identificador: '', nome: '', exemplo: { identificador: 'ex.: erp-api', nome: 'ex.: ERP do cliente' } }}
-          testId="integracao.api-"
-          aoCriar={aoMudar}
-        />
-      }
-      guia={<CartaoGuia />}
-      dialogos={
-        <>
-          <PainelCredencial
-            alvo={todos.find((c) => c.id === aberto) ?? null}
+    <>
+      <AreaIntegracaoEmpresa
+        conectores={
+          <TabelaConectores
             tenant={tenant}
-            podeCopiar={podeCopiarChave(sessao)}
-            agindo={agindo}
-            aoAgir={(c, acao) => setAlvo({ conector: c, acao })}
-            aoFechar={() => setAberto(null)}
+            fuso={fuso}
+            timeMacuxi={timeMacuxi}
+            q={q}
+            itens={todos.filter((c) => c.tipo !== 'nuvem')}
+            {...acoes}
           />
-          <DialogoConector alvo={alvo?.conector ?? null} acao={alvo?.acao ?? 'chave'} enviando={agindo} aoFechar={() => setAlvo(null)} aoConfirmar={() => void confirmarAcao()} />
-          <DialogoBases
-            alvo={bases?.conector ?? null}
-            modo={bases?.modo}
+        }
+        gerarCredencialConector={
+          <GerarCredencial
+            tenant={tenant}
+            tipo="conector"
             todos={todos}
-            tenant={tenant}
-            aoFechar={() => {
-              // o "Reativar" pode ter reativado sem trazer a chave: a lista volta do servidor
-              setBases(null);
-              aoMudar();
-            }}
-            aoGravar={(nova) => {
-              if (bases && nova) setNovaChave({ id: bases.conector.id, chave: nova });
-              setBases(null);
-              aoMudar();
-            }}
+            carregando={q.isPending}
+            principal
+            escolheBases={false}
+            inicial={{ identificador: 'erp', nome: 'Conector do ERP' }}
+            testId="integracao."
+            aoCriar={aoMudar}
           />
-        </>
-      }
-    />
+        }
+        guiaConector={<CartaoGuiaConector tenant={tenant} fuso={fuso} />}
+        credenciais={<TabelaCredenciais q={q} itens={todos.filter((c) => c.tipo === 'nuvem')} {...acoes} />}
+        gerarCredencialApi={
+          <GerarCredencial
+            tenant={tenant}
+            tipo="nuvem"
+            todos={todos}
+            carregando={q.isPending}
+            principal={false}
+            escolheBases
+            inicial={{ identificador: '', nome: '', exemplo: { identificador: 'ex.: erp-api', nome: 'ex.: ERP do cliente' } }}
+            testId="integracao.api-"
+            aoCriar={aoMudar}
+          />
+        }
+        guia={<CartaoGuia />}
+        dialogos={
+          <>
+            <PainelCredencial
+              alvo={todos.find((c) => c.id === aberto) ?? null}
+              tenant={tenant}
+              podeCopiar={podeCopiarChave(sessao)}
+              agindo={agindo}
+              aoAgir={(c, acao) => setAlvo({ conector: c, acao })}
+              aoFechar={() => setAberto(null)}
+            />
+            <DialogoConector alvo={alvo?.conector ?? null} acao={alvo?.acao ?? 'chave'} enviando={agindo} aoFechar={() => setAlvo(null)} aoConfirmar={() => void confirmarAcao()} />
+            <DialogoBases
+              alvo={bases?.conector ?? null}
+              modo={bases?.modo}
+              todos={todos}
+              tenant={tenant}
+              aoFechar={() => {
+                // o "Reativar" pode ter reativado sem trazer a chave: a lista volta do servidor
+                setBases(null);
+                aoMudar();
+              }}
+              aoGravar={(nova) => {
+                if (bases && nova) setNovaChave({ id: bases.conector.id, chave: nova });
+                setBases(null);
+                aoMudar();
+              }}
+            />
+          </>
+        }
+      />
+      <RodapeFixo>
+        <BotaoAtualizar
+          testId="integracao.atualizar"
+          atualizando={q.isFetching || buscandoMonitor > 0}
+          aoAtualizar={aoAtualizar}
+        />
+      </RodapeFixo>
+    </>
   );
 }

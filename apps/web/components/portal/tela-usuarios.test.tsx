@@ -89,6 +89,34 @@ describe('T-0161: TelaUsuarios e modais (/config/usuarios, MENOS É MAIS + Botõ
     expect(html).toContain('usuarios-plataforma.rodape');
     expect(html).toContain('usuarios-plataforma.novo');
     expect(html).toContain('+ Novo usuário');
+    const rodape = html.slice(html.indexOf('data-testid="usuarios-plataforma.rodape"'));
+    const fora = html.slice(0, html.indexOf('data-testid="usuarios-plataforma.rodape"'));
+    expect(rodape).toContain('data-testid="usuarios-plataforma.atualizar"');
+    expect(rodape.indexOf('usuarios-plataforma.novo')).toBeLessThan(rodape.indexOf('usuarios-plataforma.atualizar'));
+    expect([...rodape.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
+    expect([...fora.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
+  });
+
+  it('exibe Atualizando… desabilitado no RodapeFixo enquanto refetch() executa e mantém Atualizar mesmo em perfil somente leitura', () => {
+    const qc = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoUsuarios
+          consulta={{
+            data: { ...DADOS, ator_perfil: 'consulta_equipe' },
+            isPending: false,
+            isFetching: true,
+            isError: false,
+            error: null,
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    const rodape = html.slice(html.indexOf('data-testid="usuarios-plataforma.rodape"'));
+    expect(rodape).not.toContain('usuarios-plataforma.novo');
+    expect(rodape).toMatch(/data-testid="usuarios-plataforma\.atualizar"[^>]*disabled=""|disabled=""[^>]*data-testid="usuarios-plataforma\.atualizar"/);
+    expect(rodape).toContain('>Atualizando…</button>');
   });
 
   it('renderiza ModalUsuarioPlataforma (novo e editar) com botões juntos no rodapé à esquerda (Salvar antes de Cancelar)', () => {

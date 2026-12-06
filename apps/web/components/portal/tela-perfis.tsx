@@ -34,6 +34,7 @@ import {
   Notice,
   PageHeader,
   Panel,
+  RodapeFixo,
   TableScroll,
   td,
   th,
@@ -52,6 +53,7 @@ import {
 } from '@/lib/portal-perfis';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
+import { BotaoAtualizar } from './botao-atualizar';
 import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_PERFIS = ['portal', 'perfis'] as const;
@@ -93,6 +95,7 @@ export function ConteudoPerfis({
   consulta: {
     data: ListaPerfisPlataforma | undefined;
     isPending: boolean;
+    isFetching?: boolean;
     isError: boolean;
     error: unknown;
     refetch: () => Promise<unknown>;
@@ -125,129 +128,138 @@ export function ConteudoPerfis({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div aria-live="polite">
-        {sucesso && (
-          <div data-testid="perfis.sucesso">
-            <Notice tone="success" onClose={() => setSucesso(null)}>
-              {sucesso}
-            </Notice>
+    <>
+      <div className="flex flex-col gap-3">
+        <div aria-live="polite">
+          {sucesso && (
+            <div data-testid="perfis.sucesso">
+              <Notice tone="success" onClose={() => setSucesso(null)}>
+                {sucesso}
+              </Notice>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop (>= 640 px): moldura única rente ao cabeçalho (PNG 01) */}
+        <div className={cx(CLASSE_MOLDURA_TABELA, 'hidden overflow-hidden sm:block')}>
+          <TableScroll minWidth={640}>
+            <table data-testid="perfis.tabela" className="w-full border-collapse text-[15px]">
+              <caption className="sr-only">{T.titulo}</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className={th}>Perfil</th>
+                  <th scope="col" className={th}>Resumo</th>
+                  <th scope="col" className={cx(th, '!text-right')}>Usuários</th>
+                  <th scope="col" className={cx(th, '!text-right')}><span className="sr-only">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-testid="perfis.linha.superadmin">
+                  <td className={cx(td, 'font-semibold text-ink')}>{ROTULO_PERFIL_PLATAFORMA.superadmin}</td>
+                  <td className={td}>{RESUMO_PERFIL_PLATAFORMA.superadmin}</td>
+                  <td className={cx(td, 'text-right tabular-nums')}>{dados.contagens.superadmin}</td>
+                  <td className={cx(td, 'text-right whitespace-nowrap text-ink-2')}>{T.somenteLeitura}</td>
+                </tr>
+                {dados.perfis.map((item) => {
+                  const rotulo = ROTULO_PERFIL_PLATAFORMA[item.perfil];
+                  return (
+                    <tr key={item.perfil} data-testid={`perfis.linha.${item.perfil}`}>
+                      <td className={cx(td, 'font-semibold text-ink')}>{rotulo}</td>
+                      <td className={td}>{RESUMO_PERFIL_PLATAFORMA[item.perfil]}</td>
+                      <td className={cx(td, 'text-right tabular-nums')}>{dados.contagens[item.perfil]}</td>
+                      <td className={cx(td, 'text-right')}>
+                        <div className="inline-flex justify-end">
+                          <MenuAcoes
+                            variante="acoes"
+                            nome={rotulo}
+                            rotulo={`Ações de ${rotulo}`}
+                            testId={`perfis.acoes.${item.perfil}`}
+                            acoes={[
+                              {
+                                id: 'editar',
+                                rotulo: 'Editar',
+                                testId: `perfis.editar.${item.perfil}`,
+                                aoEscolher: () => aoAbrirEditar(item),
+                              },
+                            ]}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        </div>
+
+        {/* Mobile (< 640 px): único cartão arredondado com divisórias entre os 3 perfis (PNG 03) */}
+        <div
+          data-testid="perfis.cartoes"
+          className={cx(CLASSE_MOLDURA_TABELA, 'divide-y divide-line overflow-hidden sm:hidden')}
+        >
+          <div className="flex flex-col gap-1 p-4">
+            <strong className="text-[15px] font-semibold text-ink">{ROTULO_PERFIL_PLATAFORMA.superadmin}</strong>
+            <span className="text-[15px] text-ink-2">{RESUMO_PERFIL_PLATAFORMA.superadmin}</span>
+            <span className="text-[13px] text-ink-2">{rotuloUsuariosPerfil(dados.contagens.superadmin)}</span>
+            <span className="pt-2 text-[15px] text-ink-2">{T.somenteLeitura}</span>
           </div>
+          {dados.perfis.map((item) => {
+            const rotulo = ROTULO_PERFIL_PLATAFORMA[item.perfil];
+            return (
+              <div key={item.perfil} className="flex flex-col gap-1 p-4">
+                <strong className="text-[15px] font-semibold text-ink">{rotulo}</strong>
+                <span className="text-[15px] text-ink-2">{RESUMO_PERFIL_PLATAFORMA[item.perfil]}</span>
+                <span className="text-[13px] text-ink-2">{rotuloUsuariosPerfil(dados.contagens[item.perfil])}</span>
+                <div className="pt-2">
+                  <MenuAcoes
+                    variante="acoes"
+                    nome={rotulo}
+                    rotulo={`Ações de ${rotulo}`}
+                    testId={`perfis.acoes-mobile.${item.perfil}`}
+                    acoes={[
+                      {
+                        id: 'editar',
+                        rotulo: 'Editar',
+                        aoEscolher: () => aoAbrirEditar(item),
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {editando && (
+          <ModalEditarPerfil
+            item={editando}
+            onClose={() => setEditando(null)}
+            onSalvo={(novaMatriz) => {
+              qc.setQueryData<ListaPerfisPlataforma>(CHAVE_PERFIS, (atual) =>
+                atual
+                  ? {
+                      ...atual,
+                      perfis: atual.perfis.map((p) =>
+                        p.perfil === editando.perfil ? { ...p, permissoes: novaMatriz } : p,
+                      ),
+                    }
+                  : atual,
+              );
+              setEditando(null);
+              setSucesso(T.salvo);
+            }}
+          />
         )}
       </div>
-
-      {/* Desktop (>= 640 px): moldura única rente ao cabeçalho (PNG 01) */}
-      <div className={cx(CLASSE_MOLDURA_TABELA, 'hidden overflow-hidden sm:block')}>
-        <TableScroll minWidth={640}>
-          <table data-testid="perfis.tabela" className="w-full border-collapse text-[15px]">
-            <caption className="sr-only">{T.titulo}</caption>
-            <thead>
-              <tr>
-                <th scope="col" className={th}>Perfil</th>
-                <th scope="col" className={th}>Resumo</th>
-                <th scope="col" className={cx(th, '!text-right')}>Usuários</th>
-                <th scope="col" className={cx(th, '!text-right')}><span className="sr-only">Ações</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr data-testid="perfis.linha.superadmin">
-                <td className={cx(td, 'font-semibold text-ink')}>{ROTULO_PERFIL_PLATAFORMA.superadmin}</td>
-                <td className={td}>{RESUMO_PERFIL_PLATAFORMA.superadmin}</td>
-                <td className={cx(td, 'text-right tabular-nums')}>{dados.contagens.superadmin}</td>
-                <td className={cx(td, 'text-right whitespace-nowrap text-ink-2')}>{T.somenteLeitura}</td>
-              </tr>
-              {dados.perfis.map((item) => {
-                const rotulo = ROTULO_PERFIL_PLATAFORMA[item.perfil];
-                return (
-                  <tr key={item.perfil} data-testid={`perfis.linha.${item.perfil}`}>
-                    <td className={cx(td, 'font-semibold text-ink')}>{rotulo}</td>
-                    <td className={td}>{RESUMO_PERFIL_PLATAFORMA[item.perfil]}</td>
-                    <td className={cx(td, 'text-right tabular-nums')}>{dados.contagens[item.perfil]}</td>
-                    <td className={cx(td, 'text-right')}>
-                      <div className="inline-flex justify-end">
-                        <MenuAcoes
-                          variante="acoes"
-                          nome={rotulo}
-                          rotulo={`Ações de ${rotulo}`}
-                          testId={`perfis.acoes.${item.perfil}`}
-                          acoes={[
-                            {
-                              id: 'editar',
-                              rotulo: 'Editar',
-                              testId: `perfis.editar.${item.perfil}`,
-                              aoEscolher: () => aoAbrirEditar(item),
-                            },
-                          ]}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </TableScroll>
-      </div>
-
-      {/* Mobile (< 640 px): único cartão arredondado com divisórias entre os 3 perfis (PNG 03) */}
-      <div
-        data-testid="perfis.cartoes"
-        className={cx(CLASSE_MOLDURA_TABELA, 'divide-y divide-line overflow-hidden sm:hidden')}
-      >
-        <div className="flex flex-col gap-1 p-4">
-          <strong className="text-[15px] font-semibold text-ink">{ROTULO_PERFIL_PLATAFORMA.superadmin}</strong>
-          <span className="text-[15px] text-ink-2">{RESUMO_PERFIL_PLATAFORMA.superadmin}</span>
-          <span className="text-[13px] text-ink-2">{rotuloUsuariosPerfil(dados.contagens.superadmin)}</span>
-          <span className="pt-2 text-[15px] text-ink-2">{T.somenteLeitura}</span>
-        </div>
-        {dados.perfis.map((item) => {
-          const rotulo = ROTULO_PERFIL_PLATAFORMA[item.perfil];
-          return (
-            <div key={item.perfil} className="flex flex-col gap-1 p-4">
-              <strong className="text-[15px] font-semibold text-ink">{rotulo}</strong>
-              <span className="text-[15px] text-ink-2">{RESUMO_PERFIL_PLATAFORMA[item.perfil]}</span>
-              <span className="text-[13px] text-ink-2">{rotuloUsuariosPerfil(dados.contagens[item.perfil])}</span>
-              <div className="pt-2">
-                <MenuAcoes
-                  variante="acoes"
-                  nome={rotulo}
-                  rotulo={`Ações de ${rotulo}`}
-                  testId={`perfis.acoes-mobile.${item.perfil}`}
-                  acoes={[
-                    {
-                      id: 'editar',
-                      rotulo: 'Editar',
-                      aoEscolher: () => aoAbrirEditar(item),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {editando && (
-        <ModalEditarPerfil
-          item={editando}
-          onClose={() => setEditando(null)}
-          onSalvo={(novaMatriz) => {
-            qc.setQueryData<ListaPerfisPlataforma>(CHAVE_PERFIS, (atual) =>
-              atual
-                ? {
-                    ...atual,
-                    perfis: atual.perfis.map((p) =>
-                      p.perfil === editando.perfil ? { ...p, permissoes: novaMatriz } : p,
-                    ),
-                  }
-                : atual,
-            );
-            setEditando(null);
-            setSucesso(T.salvo);
-          }}
+      <RodapeFixo>
+        <BotaoAtualizar
+          testId="perfis.atualizar"
+          atualizando={Boolean(consulta.isFetching)}
+          aoAtualizar={() => consulta.refetch()}
         />
-      )}
-    </div>
+      </RodapeFixo>
+    </>
   );
 }
 
