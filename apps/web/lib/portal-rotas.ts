@@ -134,6 +134,8 @@ export const ROTAS_PORTAL = {
   conectorDownload: '/integracao/conector/download',
   /** T-0235: PDF do Guia do Conector servido pelo proxy do portal com o link real temporário de download + passo a passo. */
   guiaConectorPdf: '/portal/integracao/guia-conector.pdf',
+  /** ADR 0092 (Modo 3): pacote pronto das 12 views Oracle WinThor (`views-winthor.sql`). */
+  compatViewsWinthorSql: '/integracao/compat/views-winthor.sql',
 } as const;
 
 /**

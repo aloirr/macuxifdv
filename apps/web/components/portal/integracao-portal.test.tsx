@@ -151,4 +151,63 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
       'Ainda não disponível neste servidor.',
     );
   });
+
+  it('ADR 0092: renderiza as 3 abas de modo (API REST, Conector local, Compatibilidade maxPedido) e encaminha chamadas compat com tenant', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const escopo = escopoDoPortal(TENANT);
+    qc.setQueryData(['integracao', escopo, 'conectores'], []);
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ToastProvider>
+          <IntegracaoDoPortal empresa={EMPRESA} timeMacuxi />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain('data-testid="integracao.abas-modo"');
+    expect(html).toContain('API REST');
+    expect(html).toContain('Conector local');
+    expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
+    expect(html).not.toContain('Macuxi ERP');
+
+    const chamar = vi.fn(async (caminho: string) => {
+      if (caminho === '/integracao/compat/status') {
+        return {
+          ativo: true,
+          modo_empresa: 'compatibilidade_maxpedido',
+          url_unica: 'https://api.macuxifdv.com.br/compat/maxpedido',
+          login: 'mx_compat_am2290',
+          ultimo_login_em: null,
+          ultima_carga_em: null,
+          endpoints_ativos: 0,
+          endpoints_passivos: 0,
+          pedidos_retornados_hoje: 0,
+          endpoints: [],
+        };
+      }
+      if (caminho === '/integracao/compat/ativar' || caminho === '/integracao/compat/rotacionar-senha') {
+        return {
+          url_unica: 'https://api.macuxifdv.com.br/compat/maxpedido',
+          login: 'mx_compat_am2290',
+          senha: 'segredo-exibicao-unica-ok',
+          versao_senha: caminho.endsWith('rotacionar-senha') ? 2 : 1,
+        };
+      }
+      if (caminho === '/integracao/compat/desativar') {
+        return { ok: true, modo_empresa: 'hub_proprio', revogadas: 1 };
+      }
+      throw new ErroPortal(404, 'NAO_ENCONTRADO', 'Não encontrado');
+    });
+
+    const servico = servicoIntegracaoDoPortal(TENANT, chamar as unknown as Parameters<typeof servicoIntegracaoDoPortal>[1]);
+    const st = await servico.lerCompatStatus();
+    expect(st.ativo).toBe(true);
+    const cred = await servico.ativarCompat();
+    expect(cred.versao_senha).toBe(1);
+    const rot = await servico.rotacionarSenhaCompat();
+    expect(rot.versao_senha).toBe(2);
+    const des = await servico.desativarCompat();
+    expect(des.modo_empresa).toBe('hub_proprio');
+  });
 });

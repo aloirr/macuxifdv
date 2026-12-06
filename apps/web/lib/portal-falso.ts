@@ -1029,6 +1029,69 @@ async function responderRota(metodo: string, caminhoComQuery: string, corpo: unk
       webhook_url: `/integracao/v1/webhooks/macuxi-erp/${(empresa?.codigo ?? 'empresa').toLowerCase()}`,
     });
   }
+  if (rota === 'GET /integracao/compat/status') {
+    const empresa = e.empresas.find((x) => x.id === tenant);
+    const slug = (empresa?.codigo ?? 'empresa').toLowerCase();
+    return json(200, {
+      ativo: true,
+      modo_empresa: 'compatibilidade_maxpedido',
+      url_unica: 'https://api.macuxifdv.com.br/compat/maxpedido',
+      login: `mx_compat_${slug}`,
+      ultimo_login_em: agoraIso(-15),
+      ultima_carga_em: agoraIso(-3),
+      endpoints_ativos: 14,
+      endpoints_passivos: 22,
+      pedidos_retornados_hoje: 7,
+      endpoints: [
+        {
+          endpoint: 'Produtos',
+          modo_tratamento: 'ativo',
+          direcao: 'entrada',
+          ultima_chamada_em: agoraIso(-3),
+          total_chamadas: 12,
+          total_registros: 4200,
+          ultimo_lote_registros: 350,
+          ultimo_status_http: 200,
+        },
+        {
+          endpoint: 'MarcacoesPonto',
+          modo_tratamento: 'passivo',
+          direcao: 'entrada',
+          ultima_chamada_em: agoraIso(-8),
+          total_chamadas: 5,
+          total_registros: 30,
+          ultimo_lote_registros: 6,
+          ultimo_status_http: 200,
+        },
+      ],
+    });
+  }
+  if (rota === 'POST /integracao/compat/ativar' || rota === 'POST /integracao/compat/rotacionar-senha') {
+    const empresa = e.empresas.find((x) => x.id === tenant);
+    const slug = (empresa?.codigo ?? 'empresa').toLowerCase();
+    return json(200, {
+      url_unica: 'https://api.macuxifdv.com.br/compat/maxpedido',
+      login: `mx_compat_${slug}`,
+      senha: `mx_falso_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
+      versao_senha: rota.endsWith('rotacionar-senha') ? 2 : 1,
+    });
+  }
+  if (rota === 'POST /integracao/compat/desativar') {
+    return json(200, {
+      ok: true,
+      modo_empresa: 'hub_proprio',
+      revogadas: 1,
+    });
+  }
+  if (rota === 'GET /integracao/compat/views-winthor.sql') {
+    return new Response('-- Macuxi FDV · Views Oracle WinThor (modo simulado)\nSELECT 1 FROM DUAL;\n', {
+      status: 200,
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'content-disposition': 'attachment; filename="views-winthor.sql"',
+      },
+    });
+  }
   if (rota === `GET ${ROTAS_PORTAL.conectores}`) {
     // `?tipo=` (desenho config-credencial-api): `conector` à esquerda e `nuvem` (credencial de API) à direita da aba Integração
     const tipo = new URLSearchParams(caminhoComQuery.split('?')[1] ?? '').get('tipo');

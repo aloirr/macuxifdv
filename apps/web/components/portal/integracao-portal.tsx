@@ -15,6 +15,7 @@ import { Button, useToast } from '@macuxi/ui/web';
 import {
   baixarDocumentoPublico,
   baixarGuiaConectorPdf,
+  baixarViewsWinthorSql,
 } from '@/lib/portal-api';
 import {
   copiarChaveNoPortal,
@@ -90,6 +91,16 @@ export function IntegracaoDoPortal({
     }
   };
 
+  const baixarViewsWinthor = async () => {
+    try {
+      await baixarViewsWinthorSql(empresa.id);
+    } catch (e) {
+      const r = erroDoGuia(e);
+      if ('indisponivel' in r) toast('warning', 'Arquivo views-winthor.sql ainda não disponível neste servidor.');
+      else toast(r.tom, r.mensagem);
+    }
+  };
+
   return (
     <ControlesIntegracaoEmpresa
       escopo={escopo}
@@ -103,6 +114,7 @@ export function IntegracaoDoPortal({
       mensagemDoErro={mensagemErroIntegracaoPortal}
       acaoGuiaConector={<BotaoGuiaConectorPortal tenant={empresa.id} fuso={empresa.fuso} />}
       aoBaixarGuiaApi={() => void baixarPublico(GUIA_PDF_HUB.viaProxy, 'macuxi-guia-api-v1.pdf')}
+      aoBaixarViewsWinthor={() => void baixarViewsWinthor()}
       conteudoEntidades={timeMacuxi ? <AbaDados empresa={empresa} semPainel /> : undefined}
     />
   );
