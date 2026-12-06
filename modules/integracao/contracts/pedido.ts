@@ -4,7 +4,12 @@
  * Conector → Hub: `POST /integracao/v1/pedidos/{pedido_uuid}/retorno`.
  */
 import { z } from 'zod';
-import { FatorDecimalSchema, QuantidadeDecimalSchema, QuantidadePositivaSchema } from '@macuxi/platform-sdk';
+import {
+  FatorDecimalSchema,
+  QuantidadeDecimalSchema,
+  QuantidadePositivaSchema,
+  STATUS_RETORNO_ESTORNO_FATURAMENTO,
+} from '@macuxi/platform-sdk';
 import { CentavosNaoNegativos, DataHoraUtc, ExternalId, PercentualAjuste, Texto, TextoOpcional, Uuid, VERSAO_CONTRATO } from './base';
 
 export const ESTADOS_PEDIDO_ERP = ['pendente', 'enviado', 'integrado', 'rejeitado_erp', 'faturado_parcial', 'faturado_total', 'cancelado'] as const;
@@ -210,7 +215,13 @@ export type NotaRetorno = z.infer<typeof NotaRetorno>;
  * dado pessoal). Conector antigo não o envia e segue válido; o pedido continua como estava e o monitor do BKO alerta.
  */
 export const STATUS_CANCELAMENTO_RECUSADO = 'cancelamento_recusado' as const;
-export const StatusRetornoRecebido = z.enum([...StatusRetornoErp.options, STATUS_CANCELAMENTO_RECUSADO]);
+/** Benchmark Mercos (0134, aditivo na v1): estorno reversível de uma NF específica cancelada no ERP. */
+export { STATUS_RETORNO_ESTORNO_FATURAMENTO } from '@macuxi/platform-sdk';
+export const StatusRetornoRecebido = z.enum([
+  ...StatusRetornoErp.options,
+  STATUS_CANCELAMENTO_RECUSADO,
+  STATUS_RETORNO_ESTORNO_FATURAMENTO,
+]);
 export type StatusRetornoRecebido = z.infer<typeof StatusRetornoRecebido>;
 
 /**
@@ -253,6 +264,22 @@ export const ItemCortadoRetornoPedido = z.object({
 });
 export type ItemCortadoRetornoPedido = z.infer<typeof ItemCortadoRetornoPedido>;
 
+const ItemEstornoNotaHub = z.object({
+  sequencia: z.number().int().positive(),
+  produto_external_id: ExternalId,
+  quantidade: QuantidadePositivaSchema,
+  valor_cents: CentavosNaoNegativos,
+});
+
+export const EstornoNotaHub = z.object({
+  numero_nf: Texto(40),
+  serie_nf: TextoOpcional(20),
+  cancelada_em: DataHoraUtc.optional(),
+  motivo: TextoOpcional(300),
+  itens: z.array(ItemEstornoNotaHub).min(1).optional(),
+});
+export type EstornoNotaHub = z.infer<typeof EstornoNotaHub>;
+
 const RetornoErpBase = z.object({
   versao_contrato: z.literal(VERSAO_CONTRATO),
   pedido_uuid: Uuid,
@@ -260,6 +287,8 @@ const RetornoErpBase = z.object({
   numero_erp: TextoOpcional(40),
   motivo: TextoOpcional(300),
   nota: NotaRetorno.nullish(),
+  /** Benchmark Mercos (0134, aditivo no v1): identificação da NF a estornar quando `status = faturamento_estornado`. */
+  estorno_nota: EstornoNotaHub.nullish(),
   /** Itens faturados nesta nota; só em `faturado_parcial`/`faturado_total`. Campo novo opcional: continua `v1` (RN-INT-09). */
   itens_faturados: z.array(ItemFaturado).min(1, 'itens_faturados não pode ser uma lista vazia').nullish(),
   /** T-0242 (aditivo no v1): estágio operacional do pedido no ERP; ausente = não altera. */
@@ -279,16 +308,21 @@ export const RetornoErp = RetornoErpBase.superRefine((r, ctx) => {
   if (r.status === 'rejeitado_erp' && !r.motivo) falta('motivo', 'informe o motivo da rejeição');
   if (r.status === STATUS_CANCELAMENTO_RECUSADO && !r.motivo) falta('motivo', 'informe o motivo da recusa do cancelamento (texto do ERP)');
   if ((r.status === 'faturado_parcial' || r.status === 'faturado_total') && !r.nota) falta('nota', 'informe a nota fiscal do faturamento');
+  if (r.status === STATUS_RETORNO_ESTORNO_FATURAMENTO && !r.estorno_nota && !r.nota?.numero) {
+    falta('estorno_nota', 'informe estorno_nota (numero_nf) ou nota para estornar o faturamento');
+  }
   if (r.itens_faturados && r.status !== 'faturado_parcial' && r.status !== 'faturado_total') {
     falta('itens_faturados', 'itens_faturados só vale em retorno faturado_parcial ou faturado_total');
   }
 });
 export type RetornoErp = z.infer<typeof RetornoErp>;
 
-/** Retorno que muda o estado do pedido (todos menos `cancelamento_recusado`): é o que `aplicarRetornoPedido` e o evento `retorno_erp@1` conhecem. */
+/** Retorno que muda o estado do pedido (todos menos `cancelamento_recusado` e `faturamento_estornado`): é o que `aplicarRetornoPedido` e o evento `retorno_erp@1` conhecem. */
 export type RetornoDeStatus = Omit<RetornoErp, 'status'> & { status: StatusRetornoErp };
 export type RetornoCancelamentoRecusado = Omit<RetornoErp, 'status'> & { status: typeof STATUS_CANCELAMENTO_RECUSADO };
+export type RetornoEstornoFaturamento = Omit<RetornoErp, 'status'> & { status: typeof STATUS_RETORNO_ESTORNO_FATURAMENTO };
 export const ehCancelamentoRecusado = (r: RetornoErp): r is RetornoCancelamentoRecusado => r.status === STATUS_CANCELAMENTO_RECUSADO;
+export const ehEstornoFaturamento = (r: RetornoErp): r is RetornoEstornoFaturamento => r.status === STATUS_RETORNO_ESTORNO_FATURAMENTO;
 
 /**
  * P-4 (T-0031): item de `itens_faturados` que não bate com o pedido enviado (sequência inexistente, produto divergente, acima

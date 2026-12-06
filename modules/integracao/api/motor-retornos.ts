@@ -11,17 +11,22 @@
 import type { ClienteBanco, TransacaoTenant } from '@macuxi/platform-sdk';
 import {
   ehCancelamentoRecusado,
+  ehEstornoFaturamento,
   type ErroCampoRetornoCliente,
   type ItemFaturadoDescartado,
   type RetornoCancelamentoRecusado,
   type RetornoCliente,
   type RetornoErp,
+  type RetornoEstornoFaturamento,
 } from '../contracts';
 import {
   aplicarCancelamentoRecusado,
+  aplicarEstornoFaturamentoHub,
   aplicarRetornoCliente,
   aplicarRetornoPedido,
   type ClienteNaFila,
+  type ItemNotaRegistradaHub,
+  type NotaRegistradaHub,
   type PedidoNaFila,
   type PedidoParaCancelar,
 } from '../domain';
@@ -29,6 +34,7 @@ import { iso } from './bko-comum';
 import {
   EVENTO_CLIENTE_RETORNO_ERP,
   EVENTO_PEDIDO_CANCELAMENTO_RECUSADO,
+  EVENTO_PEDIDO_FATURAMENTO_ESTORNADO,
   EVENTO_PEDIDO_RETORNO_ERP,
 } from './eventos';
 
@@ -201,9 +207,85 @@ async function executarCancelamentoRecusadoTx(
   };
 }
 
+interface LinhaNotaFaturamentoHub {
+  id: string;
+  numero_nf: string;
+  serie_nf: string;
+  itens_json: ItemNotaRegistradaHub[];
+  cancelada_em: Date | string | null;
+}
+
+async function executarEstornoFaturamentoTx(
+  db: ClienteBanco,
+  tx: TransacaoTenant,
+  entrada: { tenantId: string; conectorId: string; retorno: RetornoEstornoFaturamento },
+): Promise<ResultadoMotorRetornoPedido> {
+  const { tenantId, conectorId, retorno } = entrada;
+  const { rows: filaRows } = await db.query<LinhaFila>(
+    `select pedido_uuid, estado, payload, enviado_em, tentativas, numero_erp, motivo, notas_aplicadas, itens_faturados_acumulados, retencao_codigo,
+            posicao_operacional, criticas, itens_cortados, deleted_at
+       from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
+    [tenantId, retorno.pedido_uuid],
+  );
+  const { rows: notasRows } = await db.query<LinhaNotaFaturamentoHub>(
+    `select id, numero_nf, serie_nf, itens_json, cancelada_em
+       from integracao.pedido_faturamento_nota
+      where tenant_id = $1 and pedido_uuid = $2 and deleted_at is null
+      order by faturada_em, id`,
+    [tenantId, retorno.pedido_uuid],
+  );
+  const notasRegistradas: NotaRegistradaHub[] = notasRows.map((n) => ({
+    id: n.id,
+    numero_nf: n.numero_nf,
+    serie_nf: n.serie_nf ?? '',
+    itens_json: n.itens_json ?? [],
+    cancelada_em: iso(n.cancelada_em),
+  }));
+
+  const r = aplicarEstornoFaturamentoHub(filaRows[0] ? naFila(filaRows[0]) : null, notasRegistradas, retorno);
+  if (!r.ok) {
+    return { ok: false, codigo: r.codigo, mensagem: r.mensagem, erros: r.erros };
+  }
+
+  if (!r.repetido) {
+    await db.query(
+      `update integracao.pedido_faturamento_nota
+          set cancelada_em = $3::timestamptz, cancelamento_motivo = $4
+        where tenant_id = $1 and id = $2`,
+      [tenantId, r.notaCanceladaId, r.canceladaEm, r.motivo],
+    );
+    await db.query(
+      `update integracao.pedido_fila_erp
+          set estado = $3, notas_aplicadas = $4::jsonb, itens_faturados_acumulados = $5::jsonb,
+              posicao_operacional = $6, ultimo_retorno_em = $7, conector_id = $8
+        where tenant_id = $1 and pedido_uuid = $2`,
+      [
+        tenantId,
+        retorno.pedido_uuid,
+        r.atualizacao.estado,
+        JSON.stringify(r.atualizacao.notas_aplicadas),
+        JSON.stringify(r.atualizacao.itens_faturados_acumulados),
+        r.atualizacao.posicao_operacional,
+        r.atualizacao.ultimo_retorno_em,
+        conectorId,
+      ],
+    );
+  }
+  if (r.publicar) {
+    await tx.publicar(EVENTO_PEDIDO_FATURAMENTO_ESTORNADO, r.evento, retorno.pedido_uuid);
+  }
+  return {
+    ok: true,
+    repetido: r.repetido,
+    estadoAtual: r.atualizacao.estado,
+    itensDescartados: [],
+    cancelamentoRecusado: false,
+  };
+}
+
 /**
- * Aplica um `RetornoErp` (inclusive `cancelamento_recusado`) dentro da transação ativa do tenant,
- * gravando `pedido_fila_erp`, trilha `pedido_retorno`, erros de itens descartados e publicando o evento de domínio.
+ * Aplica um `RetornoErp` (inclusive `cancelamento_recusado` e `faturamento_estornado`) dentro da transação ativa do tenant,
+ * gravando `pedido_fila_erp`, `pedido_faturamento_nota`, trilha `pedido_retorno`, erros de itens descartados e publicando o evento de domínio.
  */
 export async function executarRetornoPedidoTx(
   db: ClienteBanco,
@@ -212,6 +294,13 @@ export async function executarRetornoPedidoTx(
 ): Promise<ResultadoMotorRetornoPedido> {
   if (ehCancelamentoRecusado(entrada.retorno)) {
     return executarCancelamentoRecusadoTx(db, tx, {
+      tenantId: entrada.tenantId,
+      conectorId: entrada.conectorId,
+      retorno: entrada.retorno,
+    });
+  }
+  if (ehEstornoFaturamento(entrada.retorno)) {
+    return executarEstornoFaturamentoTx(db, tx, {
       tenantId: entrada.tenantId,
       conectorId: entrada.conectorId,
       retorno: entrada.retorno,
@@ -272,6 +361,25 @@ export async function executarRetornoPedidoTx(
         a.itens_cortados != null ? JSON.stringify(a.itens_cortados) : null,
       ],
     );
+
+    if ((retorno.status === 'faturado_parcial' || retorno.status === 'faturado_total') && notaNumero) {
+      await db.query(
+        `insert into integracao.pedido_faturamento_nota
+           (tenant_id, pedido_uuid, numero_nf, serie_nf, emitida_em, total_cents, itens_json, faturada_em)
+         values ($1, $2, $3, $4, $5::timestamptz, $6::bigint, $7::jsonb, $8::timestamptz)
+         on conflict do nothing`,
+        [
+          tenantId,
+          retorno.pedido_uuid,
+          notaNumero,
+          notaSerie ?? '',
+          nota?.emitida_em ?? null,
+          nota?.total_cents ?? null,
+          JSON.stringify(r.evento.itens_faturados ?? []),
+          retorno.ocorrido_em,
+        ],
+      );
+    }
 
     const { rows: trilha } = await db.query<{ id: string }>(
       `insert into integracao.pedido_retorno

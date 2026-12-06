@@ -31,6 +31,8 @@ export const manifest = defineModule({
     'integracao.cliente.retorno_erp@1',
     // T-0114: o ERP recusou o cancelamento devolvido pelo Hub (consumidor previsto: vendedor)
     'integracao.pedido.cancelamento_recusado@1',
+    // Benchmark Mercos (0134): estorno reversível de NF específica com recálculo do acumulado e status
+    'integracao.pedido.faturamento_estornado@1',
     'integracao.lote.concluido@1',
     'integracao.reconciliacao.divergente@1',
     // interno (T-0025): o POST /lotes publica, o próprio módulo consome e aplica o lote em segundo plano (outbox como fila)
@@ -42,7 +44,8 @@ export const manifest = defineModule({
   // T-0173 (RN-INT-16): core.usuarios_com_acao@1 lista quem pode autorizar o reprocessamento (quem tem lote.reprocessar pela permissão efetiva, sem e-mail); core.credencial_conferir@1 confere a senha
   usaConsultas: ['core.cadastro_cliente@1', 'core.medidas@1', 'core.filiais@1', 'core.usuarios_com_acao@1', 'core.credencial_conferir@1', 'core.clientes_pre_cadastro_sem_erp@1'],
   // T-0173: vendedor.formas_pagamento@1 traz os códigos de condição de pagamento do Macuxi para o De-para (Vendedor desligado = lista indisponível)
-  usaConsultasOpcionais: ['vendedor.formas_pagamento@1'],
+  // Benchmark Mercos (0134): catalogo.fotos_hash_produto@1 consulta hashes SHA-256 das fotos vivas sem cruzar schema
+  usaConsultasOpcionais: ['vendedor.formas_pagamento@1', 'catalogo.fotos_hash_produto@1'],
   // T-0114: o Vendedor pergunta se o ERP aceita o cancelamento de pedido já enviado (saída { aceita })
   ofereceConsultas: ['integracao.cancelamento_erp@1'],
   // vendedor.pedido.aprovado@1 traz o pedido pronto para a fila do ERP; status_alterado@1 retira da fila (cancelado/devolvido antes da 1ª entrega)
