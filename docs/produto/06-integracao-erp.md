@@ -86,3 +86,12 @@ Para eliminar estruturalmente qualquer corrida ou dupla gravação entre o empur
 - Os 3 recursos exclusivos do FDV (`transportadoras`, `tabelas-escalonadas`, `rotas`) permanecem editáveis normalmente pelo BKO (ou credencial segregada).
 - A virada segue o protocolo seguro da RN-INT-33 (pausa no legado do ERP → validação e reconciliação por `external_id` com divergência 0 → ciclo completo de pedido e retorno → promoção auditada), com rollback controlado em menos de 3 minutos (pausa o worker consumidor antes de reabrir o Hub).
 
+## Modo 3 — Compatibilidade Plug-and-Play maxPedido (ADR 0092)
+> Aprovado pelo Alexandre (ADR 0092, Frente F; RF-INT-13 a RF-INT-16; RN-INT-34 a RN-INT-41). Desenho arquitetural completo em `docs/decisoes/0092-modo-3-compatibilidade-maxpedido.md`.
+
+Voltado a distribuidoras e atacadistas (ex.: TOTVS WinThor) que já possuem o integrador da especificação maxPedido (v2026.10.08) rodando no servidor local e desejam migrar para o Macuxi FDV trocando apenas a URL base, o login e a senha:
+- **Isolamento total (RN-INT-34):** toda a adaptação de protocolo mora em `modules/integracao/compat/maxpedido/` e traduz os payloads diretamente para o pipeline canônico da ADR 0089 (centavos exatos `BigInt` `HALF_UP`, UTC, validação Zod), sem nenhum vocabulário legado fora dessa pasta.
+- **Autenticação, compressão e trava (RN-INT-35..37):** rotas sob `/compat/maxpedido/*` (suporte dual com e sem `/api/v1`), login Argon2id + pepper com JWT HS256 isolado via HKDF (recusado com `401` no BKO/Portal/App), GZIP/Brotli streaming com teto anti-zip-bomb de **10 MiB** pós-descompressão (`413`) e **2 MiB** comprimido, e trava anti-duplicidade total `409 MODO_COMPAT_MAXPEDIDO_ATIVO` no Hub.
+- **Escudo 111+ endpoints, polling passivo e views Oracle (RN-INT-39..41):** escudo `200 OK` para endpoints passivos com telemetria sem PII no Monitor de Compatibilidade (`Empresa › Integração › Compatibilidade maxPedido (Plug-and-Play)`), polling passivo de pedidos e pré-cadastros com retorno operacional T-0242 e pacote pronto `db/conector/views-winthor.sql` (12 views Oracle somente leitura) disponível para download autenticado no Portal.
+
+
