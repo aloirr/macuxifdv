@@ -9,6 +9,7 @@ import { Badge, Button, Dialog, ErrorBlock, FilterBar, LoadingBlock, MenuAcoes, 
 import { DispositivoItemSchema, type DispositivoItem } from '../../../contracts';
 import { csvDeAparelhos, quandoEmPortugues } from '../../lib/aparelhos';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 const FUSO_PADRAO = 'America/Manaus';
 
@@ -192,6 +193,7 @@ function AparelhosConteudo() {
       </Dialog>
     </div>
     <RodapeFixo testId="aparelhos.rodape" rotulo="Ações de aparelhos">
+      <BotaoAtualizar atualizando={lista.isFetching} aoAtualizar={() => lista.refetch()} ariaLabel="Atualizar os aparelhos" testId="aparelhos.atualizar" />
       <Button onClick={() => downloadBlob(new Blob([csvDeAparelhos(itens, FUSO_PADRAO)], { type: 'text/csv;charset=utf-8' }), 'aparelhos.csv')} disabled={itens.length === 0} data-testid="aparelhos.exportar-csv">
         Exportar CSV
       </Button>

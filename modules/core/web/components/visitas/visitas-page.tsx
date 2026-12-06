@@ -11,6 +11,7 @@ import { EtapasDialog } from './etapas-dialog';
 import { useHojeDoTenant, useMe, useSellersDeCampo } from '../../lib/queries';
 import { csvDeVisitas, permanenciaMin, quando, rotuloResultado, sinais } from '../../lib/visitas';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 const somar = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -204,9 +205,7 @@ function VisitasConteudo() {
       {foto?.foto_fachada_id && <FotoFachada id={foto.foto_fachada_id} cliente={foto.cliente_nome} onClose={() => setFoto(null)} />}
     </div>
     <RodapeFixo testId="visitas.rodape" rotulo="Ações de visitas">
-      <Button onClick={() => void lista.refetch()} disabled={lista.isFetching} aria-label="Atualizar as visitas" data-testid="visitas.atualizar">
-        Atualizar
-      </Button>
+      <BotaoAtualizar atualizando={lista.isFetching} aoAtualizar={() => lista.refetch()} ariaLabel="Atualizar as visitas" testId="visitas.atualizar" />
       <Button onClick={() => downloadBlob(new Blob([csvDeVisitas(itens, fuso)], { type: 'text/csv;charset=utf-8' }), `visitas_${de}_${ate}.csv`)} disabled={itens.length === 0} data-testid="visitas.exportar-csv">
         Exportar CSV
       </Button>

@@ -20,7 +20,7 @@ import {
   PageHeader,
   PainelAba,
   Panel,
-  RodapeCadastro,
+  RodapeFixo,
   SelectField,
   SYNC_AUTO_PADRAO_MIN,
   td,
@@ -54,6 +54,7 @@ import {
   tomDaCor,
 } from '../../lib/farol';
 import { useHojeDoTenant, useSellersDeCampo } from '../../lib/queries';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 const CAMPO =
   'h-[38px] rounded-[10px] border border-field bg-surface px-2.5 text-[15px] font-medium text-ink';
@@ -154,7 +155,7 @@ function Cor({ cor }: { cor: CorFarol | null }) {
  * Na página Clientes (v1.0.30), é a aba Farol: `abas` (a barra) vem da página quando há a aba "Pré-cadastros recusados".
  * testIDs: `farol.tela` · `farol.filtro-*` · `farol.resumo` · `farol.vendedor.<id>` · `farol.cliente.<id>` · `farol.exportar-csv` · `farol.atualizar` · `farol.ir-parametros` (itens do "Ações ▾" do rodapé na página Clientes) · `farol.mais`.
  */
-export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (acoes: AcaoDoMenu[]) => ReactNode }) {
+export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (acoes: AcaoDoMenu[], atualizar?: ReactNode) => ReactNode }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -208,12 +209,19 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
   const nomeDe = (id: string) => nomes.get(id) ?? '—';
   const temFiltro = Boolean(filtros.cor || filtros.busca || filtros.vendedor || filtros.equipe);
   const busca = buscaDigitada ?? filtros.busca;
-  // Parâmetros do farol, Atualizar e Exportar CSV: no menu "Ações ▾" do rodapé (T-0213) ou, sem `rodape`, nos botões do cabeçalho.
+  // Atualizar fica como botão padrão no RodapeFixo; Parâmetros do farol e Exportar CSV vão ao menu "Ações ▾" do rodapé.
+  const botaoAtualizar = (
+    <BotaoAtualizar
+      atualizando={lista.isFetching}
+      aoAtualizar={() => lista.refetch()}
+      ariaLabel="Atualizar o farol"
+      testId="farol.atualizar"
+    />
+  );
   const acoes: AcaoDoMenu[] = [
     ...(podeParametros
       ? [{ id: 'parametros', rotulo: 'Parâmetros do farol', aoEscolher: () => document.getElementById('farol-parametros')?.scrollIntoView({ behavior: 'smooth' }), testId: 'farol.ir-parametros' }]
       : []),
-    { id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => void lista.refetch(), desligada: lista.isFetching, testId: 'farol.atualizar' },
     {
       id: 'csv',
       rotulo: rotuloDoExportar(clientes.length, Boolean(lista.hasNextPage)),
@@ -469,7 +477,14 @@ export function FarolConteudo({ abas, rodape }: { abas?: ReactNode; rodape?: (ac
       )}
       </PainelDoFarol>
     </div>
-    {rodape ? rodape(acoes) : <RodapeCadastro acoes={acoes} testId="farol.rodape" />}
+    {rodape ? (
+      rodape(acoes, botaoAtualizar)
+    ) : (
+      <RodapeFixo testId="farol.rodape" rotulo="Ações do farol">
+        {botaoAtualizar}
+        <MenuAcoes acoes={acoes} variante="rodape" rotulo="Ações" testId="farol.rodape.acoes" />
+      </RodapeFixo>
+    )}
     </>
   );
 }

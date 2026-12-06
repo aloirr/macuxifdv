@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Button, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel } from '@macuxi/ui/web';
+import { Button, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo } from '@macuxi/ui/web';
 import { CoordenadasSugeridasSchema } from '../../../contracts';
 import { MENSAGEM_SEM_ENDERECO_CADASTRO } from '../../../domain';
 import { linkDoMapa, quando } from '../../lib/visitas';
+import { BotaoAtualizar } from '../botao-atualizar';
 import { GerarCoordenada } from './gerar-coordenada';
 
 const FUSO_PADRAO = 'America/Manaus';
@@ -36,6 +37,7 @@ export function CoordenadasPage() {
 
   const itens = lista.data ?? [];
   return (
+    <>
     <div className="flex w-full flex-col gap-5" data-testid="coordenadas.tela">
       <PageHeader title="Coordenadas sugeridas" />
       {aviso && (
@@ -83,5 +85,9 @@ export function CoordenadasPage() {
         </Panel>
       ))}
     </div>
+    <RodapeFixo testId="coordenadas.rodape" rotulo="Ações de coordenadas">
+      <BotaoAtualizar atualizando={lista.isFetching} aoAtualizar={() => lista.refetch()} ariaLabel="Atualizar as coordenadas sugeridas" testId="coordenadas.atualizar" />
+    </RodapeFixo>
+    </>
   );
 }

@@ -4,12 +4,13 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, ErrorBlock, formatDataHoraCurta, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, SelectField } from '@macuxi/ui/web';
+import { Badge, Button, ErrorBlock, formatDataHoraCurta, LoadingBlock, MenuAcoes, Notice, PageHeader, Panel, RodapeFixo, SelectField } from '@macuxi/ui/web';
 import { EnviarNotificacaoRespostaSchema, HierarquiaEquipeSchema, NotificacaoSyncSchema, RecadoDoDiaDesmarcadoSchema, RecadoDoDiaMarcadoSchema, RecadosEnviadosRespostaSchema, type NotificacaoSync } from '../../../contracts';
 import { useMe } from '../../lib/queries';
 import { ACAO_RECADO_DO_DIA, agruparPorEnvio, mensagemDoRecadoDoDia, podeMarcarRecadoDoDia } from '../../lib/recado-do-dia';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
 import { compararPtBr } from '@macuxi/comum/ordem';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 /**
  * Tela "Recados" do BKO (RF-CORE-09): envia um recado a pessoas do seu escopo (ação `notificacao.enviar`; a API
@@ -83,8 +84,11 @@ export function RecadosPage() {
       return novo;
     });
   const destinatarios = useMemo(() => (equipe.data ?? []).slice().sort((a, b) => compararPtBr(a.nome, b.nome)), [equipe.data]);
+  const atualizandoRecados = caixa.isFetching || (pode && (enviados.isFetching || equipe.isFetching));
+  const atualizarRecados = () => Promise.all([caixa.refetch(), ...(pode ? [enviados.refetch(), equipe.refetch()] : [])]);
 
   return (
+    <>
     <div className="flex w-full flex-col gap-5" data-testid="recados.tela">
       <PageHeader title="Recados" />
       {aviso && (
@@ -232,5 +236,9 @@ export function RecadosPage() {
         </ul>
       </Panel>
     </div>
+    <RodapeFixo testId="recados.rodape" rotulo="Ações de recados">
+      <BotaoAtualizar atualizando={atualizandoRecados} aoAtualizar={atualizarRecados} ariaLabel="Atualizar os recados" testId="recados.atualizar" />
+    </RodapeFixo>
+    </>
   );
 }
