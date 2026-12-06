@@ -24,26 +24,34 @@ import {
   CargaEmailSchema,
   cnpjComDigitosValidos,
   CODIGOS_CNPJ,
+  CriarUsuarioPlataformaEntradaSchema,
   EditarPerfilPlataformaEntradaSchema,
   EditarPerfilPlataformaRespostaSchema,
+  EditarUsuarioPlataformaEntradaSchema,
   EmpresaAtualRespostaSchema,
   empresaAtivaParaSelecao,
   EscolherEmpresaPortalSchema,
   escolherEmpresaInicial,
   ListaPerfisPlataformaSchema,
+  ListaUsuariosPlataformaSchema,
   ordenarEmpresasPtBr,
   PERFIS_PLATAFORMA_EDITAVEIS,
   PerfilPlataformaSessaoSchema,
+  RedefinirSenhaUsuarioPlataformaEntradaSchema,
+  RedefinirSenhaUsuarioPlataformaRespostaSchema,
   ROTA_PORTAL_EMPRESA_ATUAL,
   ROTA_PORTAL_PERFIS,
   ROTA_PORTAL_SESSAO,
+  ROTA_PORTAL_USUARIOS,
   SessaoAtivaPortalSchema,
+  SituacaoUsuarioPlataformaEntradaSchema,
   situacaoCriaEmpresa,
   ListaAdminsDaEmpresaSchema,
   perfilUsaApp,
   RedefinirSenhaAdminRespostaSchema,
   RedefinirSenhaAdminSchema,
   UsuarioDoPortalSchema,
+  UsuarioPlataformaSchema,
   VALIDADE_SENHA_PROVISORIA_HORAS,
   type CargaEmail,
   type CriarEmpresa,
@@ -58,7 +66,9 @@ import {
   type AcessoBanco,
   type AcessoPortalAutenticado,
   type AcoesDaEmpresa,
+  type CriarUsuarioPlataformaEntrada,
   type EditarPerfilPlataformaEntrada,
+  type EditarUsuarioPlataformaEntrada,
   type Manifesto,
   type ModuloId,
   type PerfilPlataformaEditavel,
@@ -186,6 +196,35 @@ export interface FontePlataforma {
     quem: AcessoPortalAutenticado,
     perfil: PerfilPlataformaEditavel,
     permissoes: EditarPerfilPlataformaEntrada['permissoes'],
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0161 (0137): lista operadores da plataforma (`sa_usuarios_listar`). */
+  listarUsuariosPlataforma?(quem: AcessoPortalAutenticado, banco: AcessoBanco): Promise<unknown>;
+  /** T-0161 (0137): cria operador da plataforma (`sa_usuario_criar`). */
+  criarUsuarioPlataforma?(
+    quem: AcessoPortalAutenticado,
+    dados: Pick<CriarUsuarioPlataformaEntrada, 'nome' | 'email' | 'perfil'> & { senhaHash: string },
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0161 (0137): edita operador da plataforma (`sa_usuario_editar`). */
+  editarUsuarioPlataforma?(
+    quem: AcessoPortalAutenticado,
+    alvoId: string,
+    dados: EditarUsuarioPlataformaEntrada,
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0161 (0137): ativa ou inativa operador da plataforma (`sa_usuario_situacao`). */
+  alterarSituacaoUsuarioPlataforma?(
+    quem: AcessoPortalAutenticado,
+    alvoId: string,
+    ativo: boolean,
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0161 (0137): redefine a senha de um operador da plataforma (`sa_usuario_redefinir_senha`). */
+  redefinirSenhaUsuarioPlataforma?(
+    quem: AcessoPortalAutenticado,
+    alvoId: string,
+    senhaHash: string,
     banco: AcessoBanco,
   ): Promise<unknown>;
 }
@@ -320,6 +359,100 @@ export const fontePlataformaNoBanco: FontePlataforma = {
         if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o Master edita os perfis da plataforma.');
         if (c === '23514') throw new ErroHttp(422, 'PAR_TRAVADO', 'Esta permissão é fixa e não pode ser alterada.');
         if (c === '22023') throw new ErroHttp(400, 'VALIDACAO', 'Dados de perfil ou permissão inválidos.');
+        throw e;
+      }
+    }),
+  listarUsuariosPlataforma: (quem, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) => (await db.query<{ r: unknown }>('select plataforma.sa_usuarios_listar($1) as r', [quem.sessao_id])).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Você não tem permissão para ver os usuários da plataforma.');
+        throw e;
+      }
+    }),
+  criarUsuarioPlataforma: (quem, dados, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (
+              await db.query<{ r: unknown }>('select plataforma.sa_usuario_criar($1, $2, $3, $4, $5) as r', [
+                quem.sessao_id,
+                dados.nome,
+                dados.email,
+                dados.perfil,
+                dados.senhaHash,
+              ])
+            ).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Você não tem permissão para criar este usuário.');
+        if (c === '23505') throw new ErroHttp(409, 'EMAIL_EM_USO', 'Já existe um usuário da plataforma com este e-mail.');
+        if (c === '22023') throw new ErroHttp(400, 'VALIDACAO', 'Dados inválidos para criar usuário da plataforma.');
+        throw e;
+      }
+    }),
+  editarUsuarioPlataforma: (quem, alvoId, dados, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (
+              await db.query<{ r: unknown }>('select plataforma.sa_usuario_editar($1, $2, $3, $4, $5) as r', [
+                quem.sessao_id,
+                alvoId,
+                dados.nome ?? null,
+                dados.email ?? null,
+                dados.perfil ?? null,
+              ])
+            ).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Você não tem permissão para editar este usuário.');
+        if (c === 'P0002') throw new ErroHttp(404, 'NAO_ENCONTRADO', 'Usuário da plataforma não encontrado.');
+        if (c === '23505') throw new ErroHttp(409, 'EMAIL_EM_USO', 'Já existe um usuário da plataforma com este e-mail.');
+        if (c === '22023') throw new ErroHttp(400, 'VALIDACAO', 'Dados inválidos para editar usuário da plataforma.');
+        throw e;
+      }
+    }),
+  alterarSituacaoUsuarioPlataforma: (quem, alvoId, ativo, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (await db.query<{ r: unknown }>('select plataforma.sa_usuario_situacao($1, $2, $3) as r', [quem.sessao_id, alvoId, ativo])).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Você não tem permissão para alterar a situação deste usuário.');
+        if (c === 'P0002') throw new ErroHttp(404, 'NAO_ENCONTRADO', 'Usuário da plataforma não encontrado.');
+        if (c === '22023') throw new ErroHttp(400, 'VALIDACAO', 'Dados inválidos.');
+        throw e;
+      }
+    }),
+  redefinirSenhaUsuarioPlataforma: (quem, alvoId, senhaHash, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (await db.query<{ r: unknown }>('select plataforma.sa_usuario_redefinir_senha($1, $2, $3) as r', [quem.sessao_id, alvoId, senhaHash])).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '42883') throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Você não tem permissão para redefinir a senha deste usuário.');
+        if (c === 'P0002') throw new ErroHttp(404, 'NAO_ENCONTRADO', 'Usuário da plataforma não encontrado.');
+        if (c === '22023') throw new ErroHttp(400, 'VALIDACAO', 'Dados inválidos.');
         throw e;
       }
     }),
@@ -625,6 +758,98 @@ export function registrarRotasPlataforma(app: FastifyInstance, dep: DepsRotasPla
     const bruto = await dep.fonte.editarPerfil(quem, perfil as PerfilPlataformaEditavel, corpo.permissoes, dep.acesso);
     const parsed = EditarPerfilPlataformaRespostaSchema.safeParse(bruto);
     if (!parsed.success) throw new Error('sa_perfis_editar devolveu formato diferente do combinado (P1 / 0122)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.header('cache-control', 'private, no-store').send(parsed.data);
+  });
+
+  // T-0161 (0137): gestão dos operadores da plataforma (/config/usuarios).
+  const ParamsUsuarioId = z.object({ id: z.string().uuid() });
+  const hashDaSenha = dep.senha?.hash ?? ((s: string) => Promise.resolve(hashSenha(s)));
+
+  app.get(ROTA_PORTAL_USUARIOS, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o time da Macuxi acessa os usuários da plataforma.');
+    }
+    if (!dep.fonte.listarUsuariosPlataforma) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+    }
+    const bruto = await dep.fonte.listarUsuariosPlataforma(quem, dep.acesso);
+    const parsed = ListaUsuariosPlataformaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_usuarios_listar devolveu formato diferente do combinado (T-0161 / 0137)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.header('cache-control', 'private, no-store').send(parsed.data);
+  });
+
+  app.post(ROTA_PORTAL_USUARIOS, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o time da Macuxi cria usuários da plataforma.');
+    }
+    const corpo = dep.validar(CriarUsuarioPlataformaEntradaSchema, req.body, 'corpo') as CriarUsuarioPlataformaEntrada;
+    if (!dep.fonte.criarUsuarioPlataforma) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+    }
+    const senhaHash = await hashDaSenha(corpo.senha);
+    const bruto = await dep.fonte.criarUsuarioPlataforma(
+      quem,
+      { nome: corpo.nome, email: corpo.email, perfil: corpo.perfil, senhaHash },
+      dep.acesso,
+    );
+    const parsed = UsuarioPlataformaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_usuario_criar devolveu formato diferente do combinado (T-0161 / 0137)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.code(201).header('cache-control', 'private, no-store').send(parsed.data);
+  });
+
+  app.patch<{ Params: { id: string } }>(`${ROTA_PORTAL_USUARIOS}/:id`, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o time da Macuxi edita usuários da plataforma.');
+    }
+    const { id } = dep.validar(ParamsUsuarioId, req.params, 'caminho') as z.output<typeof ParamsUsuarioId>;
+    const corpo = dep.validar(EditarUsuarioPlataformaEntradaSchema, req.body, 'corpo') as EditarUsuarioPlataformaEntrada;
+    if (!dep.fonte.editarUsuarioPlataforma) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+    }
+    const bruto = await dep.fonte.editarUsuarioPlataforma(quem, id, corpo, dep.acesso);
+    const parsed = UsuarioPlataformaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_usuario_editar devolveu formato diferente do combinado (T-0161 / 0137)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.header('cache-control', 'private, no-store').send(parsed.data);
+  });
+
+  app.post<{ Params: { id: string } }>(`${ROTA_PORTAL_USUARIOS}/:id/situacao`, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o time da Macuxi altera a situação de usuários da plataforma.');
+    }
+    const { id } = dep.validar(ParamsUsuarioId, req.params, 'caminho') as z.output<typeof ParamsUsuarioId>;
+    const { ativo } = dep.validar(SituacaoUsuarioPlataformaEntradaSchema, req.body, 'corpo') as z.output<typeof SituacaoUsuarioPlataformaEntradaSchema>;
+    if (!dep.fonte.alterarSituacaoUsuarioPlataforma) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+    }
+    const bruto = await dep.fonte.alterarSituacaoUsuarioPlataforma(quem, id, ativo, dep.acesso);
+    const parsed = UsuarioPlataformaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_usuario_situacao devolveu formato diferente do combinado (T-0161 / 0137)');
+    marcarPortal(req, { quem, tenantId: null });
+    return reply.header('cache-control', 'private, no-store').send(parsed.data);
+  });
+
+  app.post<{ Params: { id: string } }>(`${ROTA_PORTAL_USUARIOS}/:id/redefinir-senha`, async (req, reply) => {
+    const quem = await exigir(req);
+    if (quem.tipo !== 'super_admin') {
+      throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Só o time da Macuxi redefine a senha de usuários da plataforma.');
+    }
+    const { id } = dep.validar(ParamsUsuarioId, req.params, 'caminho') as z.output<typeof ParamsUsuarioId>;
+    const { senha } = dep.validar(RedefinirSenhaUsuarioPlataformaEntradaSchema, req.body, 'corpo') as z.output<typeof RedefinirSenhaUsuarioPlataformaEntradaSchema>;
+    if (!dep.fonte.redefinirSenhaUsuarioPlataforma) {
+      throw new ErroHttp(503, 'PORTAL_INDISPONIVEL', 'Usuários da plataforma indisponíveis neste servidor.');
+    }
+    const senhaHash = await hashDaSenha(senha);
+    const bruto = await dep.fonte.redefinirSenhaUsuarioPlataforma(quem, id, senhaHash, dep.acesso);
+    const parsed = RedefinirSenhaUsuarioPlataformaRespostaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_usuario_redefinir_senha devolveu formato diferente do combinado (T-0161 / 0137)');
     marcarPortal(req, { quem, tenantId: null });
     return reply.header('cache-control', 'private, no-store').send(parsed.data);
   });
