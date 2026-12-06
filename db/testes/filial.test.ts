@@ -107,7 +107,9 @@ describe('0056 filial (estático)', () => {
         // 0059 (T-0159): dados fiscais (filial-dados-fiscais.test.ts)
         'cnpj', 'logradouro', 'numero', 'complemento', 'bairro', 'cep', 'telefone',
         // 0062 (T-0095): versão do ERP e desligamento pelo BKO
-        'erp_alterado_em', 'desligado_no_bko_em'].sort(),
+        'erp_alterado_em', 'desligado_no_bko_em',
+        // 0131 (T-0247): regras comerciais por filial e gatilho de Frete CIF grátis
+        'minimo_cif_cents', 'minimo_faturamento_cents', 'modalidade_frete_padrao'].sort(),
     );
     expect(col(nuvemCore.cliente, 'filial_id')).toEqual(['uuid', true]);
     expect(col(nuvemCatalogo.deposito, 'filial_id')).toEqual(['uuid', true]);
