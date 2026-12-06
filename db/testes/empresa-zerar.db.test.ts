@@ -94,8 +94,8 @@ const RETRATO_675 = `
 9 integracao.cursor_entidade fisico 3 | 10 integracao.reconciliacao fisico 1 | 11 integracao.coleta_execucao fisico 1
 12 gestor.projecao_fato fisico 2 | 13 integracao.cliente_fila_erp fisico 6 | 14 integracao.pedido_retorno_erro fisico 1
 15 integracao.pedido_retorno fisico 1 | 16 integracao.pedido_fila_erp fisico 1
-17 integracao.compat_cliente_mapa fisico 1 | 18 integracao.compat_pedido_mapa fisico 1
-19 integracao.compat_staging fisico 1 | 20 integracao.compat_endpoint_metrica fisico 1 | 100 catalogo.busca_log soft 1
+17 integracao.compat_cliente_mapa fisico 1 | 18 integracao.compat_pedido_mapa fisico 1 | 19 integracao.pedido_faturamento_nota fisico 1
+20 integracao.compat_staging fisico 1 | 21 integracao.compat_endpoint_metrica fisico 1 | 100 catalogo.busca_log soft 1
 100 catalogo.catalogo_no soft 2 | 100 catalogo.deposito soft 2 | 100 catalogo.estoque_saldo soft 7
 100 catalogo.produto_atributo soft 1 | 100 catalogo.produto_busca soft 1 | 100 catalogo.produto_conteudo soft 1
 100 catalogo.produto_midia soft 1 | 100 catalogo.produto_no soft 1 | 100 catalogo.produto_referencia soft 2
