@@ -38,6 +38,8 @@ export interface OpcoesModulosApi extends Omit<DepsReautenticarAdmin, 'segredoPl
   envSegredos?: OpcoesConexaoErp['envSegredos'];
   /** Porta HTTP injetável para testes da conexão com o Macuxi ERP (padrão: anti-SSRF em `@macuxi/integracao/api`). */
   portaHttpErp?: PortaHttpErp;
+  /** Invalidação imediata de cache de credencial do Modo 3 ao ativar/rotacionar/desativar via BKO (ADR 0092). */
+  aoInvalidarCompatTenant?: (tenantId: string) => void;
 }
 
 /**
@@ -47,13 +49,16 @@ export interface OpcoesModulosApi extends Omit<DepsReautenticarAdmin, 'segredoPl
  * (`MACUXI_HUB_CHAVE_CIFRA`) e as chaves do cofre são lidos a cada chamada; ausentes, a API sobe normalmente e só as rotas
  * dependentes respondem 503.
  */
-function moduloIntegracao(dep: DepsReautenticarAdmin & Pick<OpcoesModulosApi, 'envSegredos' | 'portaHttpErp'>): ModuloApi {
+function moduloIntegracao(
+  dep: DepsReautenticarAdmin & Pick<OpcoesModulosApi, 'envSegredos' | 'portaHttpErp' | 'aoInvalidarCompatTenant'>,
+): ModuloApi {
   return registroApi(integracao, {
     moduloApi: criarModuloApiIntegracao({
       pepper: () => process.env.MACUXI_HUB_CHAVE_PEPPER,
       cifra: () => process.env.MACUXI_HUB_CHAVE_CIFRA,
       envSegredos: dep.envSegredos ?? (() => process.env),
       ...(dep.portaHttpErp ? { portaHttpErp: dep.portaHttpErp } : {}),
+      ...(dep.aoInvalidarCompatTenant ? { aoInvalidarCompatTenant: dep.aoInvalidarCompatTenant } : {}),
       lerCodigoTenant: async (db, tenantId) => {
         const { rows } = await db.query<{ codigo: string }>(
           'select codigo from plataforma.tenant where id = $1 and deleted_at is null limit 1',

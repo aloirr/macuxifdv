@@ -109,7 +109,7 @@ import {
   type UsuarioDaRequisicao,
 } from '@macuxi/platform-sdk';
 import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
-import type { OpcoesConexaoErp, PortaHttpErp, ReceptorWebhookErp } from '@macuxi/integracao/api';
+import type { OpcoesConexaoErp, PortaHttpErp, ReceptorWebhookErp, ServicoCompatMaxPedido } from '@macuxi/integracao/api';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { ZodError, type ZodTypeAny } from 'zod';
 import { esperaDoPoolEsgotada, RETRY_AFTER_BANCO_OCUPADO_S, type BancoApp, type BancoPortal } from './banco';
@@ -119,6 +119,7 @@ import { criarLimitador, recusarPorLimite } from './limitador';
 import { prepararSessaoWeb, SESSAO_WEB_PADRAO, type OpcoesSessaoWeb } from './sessao-web';
 import { registrarExpiracoesDaSessao } from './sessao-expiracao';
 import { registrarConector, ehRotaConector } from './conector';
+import { ehRotaCompatMaxPedido, registrarCompatMaxPedido } from './compat-maxpedido';
 import { ehRotaWebhookErp, registrarWebhookErp } from './webhook-erp';
 import { licencasDoBanco, licencasDoTenantNoBanco, motorDoTenant, type FonteLicencas, type FonteLicencasTenant, type LicencasUsuario } from './licencas';
 import { criarModulosApi } from './modulos';
@@ -311,6 +312,8 @@ export interface OpcoesApp {
   portaHttpErp?: PortaHttpErp;
   /** T-0227: receptor de webhooks do Macuxi ERP injetável em testes (padrão: `criarReceptorWebhookErp`). */
   receptorWebhookErp?: ReceptorWebhookErp;
+  /** ADR 0092: serviço do Modo 3 Compatibilidade maxPedido injetável em testes (padrão: `criarServicoCompatMaxPedido`). */
+  servicoCompatMaxPedido?: ServicoCompatMaxPedido;
   /** ADR 0091: cliente Unix socket do controlador local macuxi-fdv-dbctl (padrão: `MACUXI_DBCTL_SOCKET`). */
   clienteDbctl?: ClienteDbctl | null;
   /** ADR 0091: dependências extras/injetáveis das rotas `/v1/plataforma/banco/*` (telemetria, TOTP, reautenticação). */
@@ -370,12 +373,14 @@ function validar<S extends ZodTypeAny>(schema: S | undefined, valor: unknown, on
 export function createApp(op: OpcoesApp = {}): FastifyInstance {
   // T-0227: fonte das chaves `MACUXI_CHAVE_SEGREDOS_V*` usada pelo módulo Integração e pelo receptor de webhooks
   const envSegredos = op.envSegredos ?? (op.chavesConexaoErp === null ? () => ({}) : () => process.env);
+  let invalidarCompatTenant: ((tenantId: string) => void) | null = null;
   // T-0212 (ADR 0080): a reautenticação do super-admin na cópia da chave de API usa o banco do portal desta API
   const modulos =
     op.modulos ??
     criarModulosApi({
       portal: op.bancoPortal ?? null,
       envSegredos,
+      aoInvalidarCompatTenant: (tenantId) => invalidarCompatTenant?.(tenantId),
       ...(op.portaHttpErp ? { portaHttpErp: op.portaHttpErp } : {}),
       ...(op.fonteAcoesEmpresa ? { fonte: op.fonteAcoesEmpresa } : {}),
       ...(op.relogio ? { relogio: op.relogio } : {}),
@@ -500,7 +505,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   // antes de qualquer schema Zod (rotas de módulo, públicas e de sync): corpo com coleções gigantes é recusado.
   // As rotas de Conector (ADR 0013) e o receptor de webhooks do Macuxi ERP (ADR 0089) têm teto e tratamento próprios.
   app.addHook('preValidation', async (req) => {
-    if (!ehRotaConector(req) && !ehRotaWebhookErp(req) && excedeElementos(req.body)) {
+    if (!ehRotaConector(req) && !ehRotaWebhookErp(req) && !ehRotaCompatMaxPedido(req) && excedeElementos(req.body)) {
       throw new ErroHttp(413, 'CORPO_GRANDE_DEMAIS', 'Envio grande demais. Divida em partes menores.');
     }
   });
@@ -995,6 +1000,16 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       ...(op.receptorWebhookErp ? { receptor: op.receptorWebhookErp } : {}),
       opcoesReceptor: op.chavesConexaoErp ? { chaves: op.chavesConexaoErp } : { envSegredos },
     });
+
+    // ADR 0092 (Modo 3 — Compatibilidade Plug-and-Play maxPedido): plugin encapsulado /compat/maxpedido/*
+    const ctrlCompat = registrarCompatMaxPedido(app, {
+      manifestos,
+      acesso,
+      relogio,
+      ...(op.servicoCompatMaxPedido ? { servico: op.servicoCompatMaxPedido } : {}),
+      opcoesServico: op.chavesConexaoErp ? { chaves: op.chavesConexaoErp } : { envSegredos },
+    });
+    invalidarCompatTenant = ctrlCompat.invalidarCacheTenant;
   }
 
   return app;
