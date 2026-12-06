@@ -15,6 +15,8 @@ export interface LinhaPedido {
   /** quem digitou; `null` = o próprio vendedor (RN-VEN-10, T-0187 P4 A) */
   autor_id?: string | null;
   vendedor_nome: string | null;
+  /** T-0224 Item 9: código do vendedor resolvido via core.cadastro_resumo@1 (`external_id`). */
+  vendedor_codigo?: string | null;
   cliente_id: string;
   cliente_nome: string | null;
   cliente_resumo: ClienteDoPedido | null;
@@ -188,6 +190,7 @@ export function paraOrder(l: LinhaPedido, parametros: Readonly<Record<string, un
     idempotency_key: l.id,
     seller_id: l.vendedor_id,
     seller_name: l.vendedor_nome ?? '',
+    ...(l.vendedor_codigo ? { seller_code: l.vendedor_codigo } : {}),
     customer_id: l.cliente_id,
     customer_name: l.cliente_nome ?? '',
     branch_id: l.filial_id ?? null,
@@ -232,7 +235,12 @@ export function paraOrder(l: LinhaPedido, parametros: Readonly<Record<string, un
         }
       : {}),
     // RN-VEN-45: o % gravado só vai com prazo e só quando a coluna tem valor (ausente = servidor anterior ou sem retrato)
-    ...(l.prazo_pagamento_id && l.prazo_percentual_ajuste != null ? { prazo_percentual_ajuste: num(l.prazo_percentual_ajuste) } : {}),
+    ...(l.prazo_pagamento_id && l.prazo_percentual_ajuste != null
+      ? {
+          prazo_percentual_ajuste: num(l.prazo_percentual_ajuste),
+          financial_cents: Math.round((tabela * num(l.prazo_percentual_ajuste)) / 100),
+        }
+      : {}),
     ...(l.ajuste_em ? { order_adjust_mode: l.ajuste_em, order_discount_value_cents: num(l.desconto_valor_cents ?? 0), order_surcharge_value_cents: num(l.acrescimo_valor_cents ?? 0) } : {}),
     ...(l.posicao_operacional != null ? { posicao_operacional: l.posicao_operacional } : {}),
     ...(l.criticas_erp != null ? { criticas_erp: l.criticas_erp } : {}),
