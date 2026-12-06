@@ -140,6 +140,8 @@ interface Retrato {
   renovando: boolean;
 }
 const RETRATOS = new Map<string, Retrato>();
+/** T-0119: cache curto de sinônimos por tenant (evita 1 query SQL em toda busca; invalidado em salvarSinonimo/removerSinonimo). */
+const SINONIMOS_CACHE = new Map<string, { em: number; itens: readonly Sinonimo[] }>();
 /**
  * Geração do retrato por tenant: cada descarte a incrementa. Uma carga anota a geração ao começar e só guarda o resultado se ela não
  * mudou — senão uma carga que já estava em andamento quando chegou o descarte gravaria de volta o dado velho (ou sobrescreveria uma
@@ -153,9 +155,11 @@ export function esquecerRetratoCatalogo(tenantId?: string): void {
   if (tenantId === undefined) {
     geracaoGlobal++;
     RETRATOS.clear();
+    SINONIMOS_CACHE.clear();
   } else {
     GERACAO.set(tenantId, (GERACAO.get(tenantId) ?? 0) + 1);
     RETRATOS.delete(tenantId);
+    SINONIMOS_CACHE.delete(tenantId);
   }
 }
 
@@ -492,10 +496,15 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       return { criado: r.rows[0]?.criado ?? false };
     },
     async sinonimos() {
+      const guardado = SINONIMOS_CACHE.get(tenant);
+      if (guardado && Date.now() - guardado.em < TTL_RETRATO_MS) return [...guardado.itens];
       const r = await db.query<{ id: string; termo: string; sinonimos: string[]; ativo: boolean; external_id: string | null }>(
         `select id, termo, sinonimos, ativo, external_id from catalogo.sinonimo where deleted_at is null order by lower(termo), id`,
       );
-      return r.rows.map((x): Sinonimo => ({ id: x.id, term: x.termo, synonyms: x.sinonimos, active: x.ativo, external_id: x.external_id }));
+      const itens = r.rows.map((x): Sinonimo => ({ id: x.id, term: x.termo, synonyms: x.sinonimos, active: x.ativo, external_id: x.external_id }));
+      if (SINONIMOS_CACHE.size >= MAX_TENANTS_RETRATO && !SINONIMOS_CACHE.has(tenant)) SINONIMOS_CACHE.delete(SINONIMOS_CACHE.keys().next().value!);
+      SINONIMOS_CACHE.set(tenant, { em: Date.now(), itens });
+      return [...itens];
     },
     async precos(clienteId, produtoIds, filialId) {
       if (produtoIds.length === 0) return { tabelaClienteId: null, itens: [] };
@@ -559,20 +568,49 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       const saida = new Map<string, StockByBranch[]>();
       if (produtoIds.length === 0) return saida;
       const filiais = (await filiaisDaCarteiraNoCore(tx.consultar)).filiais;
-      const r = await db.query<{ produto_id: string; filial_id: string; quantidade: number; atualizado_em: string | null }>(
-        `select s.produto_id, d.filial_id, s.quantidade::float8 as quantidade,
-                to_char(s.atualizado_erp_em at time zone 'UTC', ${UTC}) as atualizado_em
+      const r = await db.query<{ produto_id: string; filial_id: string; deposito_id: string; quantidade: number; atualizado_em: Date | string | null }>(
+        `select s.produto_id, d.filial_id, d.id as deposito_id, s.quantidade::float8 as quantidade,
+                s.atualizado_erp_em as atualizado_em
            from catalogo.estoque_saldo s
            join catalogo.deposito d on d.tenant_id = s.tenant_id and d.id = s.deposito_id and d.ativo and d.deleted_at is null
-          where s.produto_id = any($1::uuid[]) and s.deleted_at is null
-          order by d.filial_id, d.id`,
+          where s.produto_id = any($1::uuid[]) and s.deleted_at is null`,
+        [[...produtoIds]],
+      );
+      const chaves = new Map<StockByBranch, string>();
+      for (const x of r.rows) {
+        let lista = saida.get(x.produto_id);
+        if (!lista) {
+          lista = [];
+          saida.set(x.produto_id, lista);
+        }
+        const atualizado = x.atualizado_em instanceof Date ? x.atualizado_em.toISOString() : (x.atualizado_em ?? null);
+        // RN-CORE-39: o saldo é da FILIAL do depósito (o domain soma os depósitos da mesma filial)
+        const item: StockByBranch = { branch_id: x.filial_id, branch_name: nomeDaFilial(filiais, x.filial_id), quantity: Math.round(x.quantidade), updated_at: atualizado };
+        chaves.set(item, `${x.filial_id}\0${x.deposito_id}`);
+        lista.push(item);
+      }
+      for (const lista of saida.values()) {
+        if (lista.length > 1) lista.sort((a, b) => (chaves.get(a)! < chaves.get(b)! ? -1 : chaves.get(a)! > chaves.get(b)! ? 1 : 0));
+      }
+      return saida;
+    },
+    async saldosPositivos(produtoIds) {
+      const saida = new Map<string, StockByBranch[]>();
+      if (produtoIds.length === 0) return saida;
+      const r = await db.query<{ produto_id: string; filial_id: string }>(
+        `select s.produto_id, d.filial_id
+           from catalogo.estoque_saldo s
+           join catalogo.deposito d on d.tenant_id = s.tenant_id and d.id = s.deposito_id and d.ativo and d.deleted_at is null
+          where s.produto_id = any($1::uuid[]) and s.deleted_at is null and s.quantidade > 0`,
         [[...produtoIds]],
       );
       for (const x of r.rows) {
-        const lista = saida.get(x.produto_id) ?? [];
-        // RN-CORE-39: o saldo é da FILIAL do depósito (o domain soma os depósitos da mesma filial)
-        lista.push({ branch_id: x.filial_id, branch_name: nomeDaFilial(filiais, x.filial_id), quantity: Math.round(x.quantidade), updated_at: x.atualizado_em });
-        saida.set(x.produto_id, lista);
+        let lista = saida.get(x.produto_id);
+        if (!lista) {
+          lista = [];
+          saida.set(x.produto_id, lista);
+        }
+        lista.push({ branch_id: x.filial_id, branch_name: '', quantity: 1, updated_at: null });
       }
       return saida;
     },
@@ -627,6 +665,7 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       return r.rows.map((x) => ({ term: x.termo, count: x.n, last_searched_at: x.ultimo }));
     },
     async salvarSinonimo(id, s) {
+      SINONIMOS_CACHE.delete(tenant);
       // sinonimo_termo_uk (tenant, lower(termo)) vale também para inativo: a rota checa antes, a corrida cai aqui
       const r = await db
         .query<{ criado: boolean }>(
@@ -646,6 +685,7 @@ export function criarRepositorioPostgres(opcoes: { marcas?: ResolvedorMarcas } =
       return { criado: r.rows[0]?.criado ?? false };
     },
     async removerSinonimo(id) {
+      SINONIMOS_CACHE.delete(tenant);
       const r = await db.query(`update catalogo.sinonimo set deleted_at = now() where id = $1::uuid and deleted_at is null`, [id]);
       return (r.rowCount ?? 0) > 0;
     },

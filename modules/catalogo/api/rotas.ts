@@ -198,8 +198,8 @@ async function contextoVitrine(ctx: ContextoBase, repo: RepositorioCatalogo, p: 
   const base = { perfil: ctx.usuario.perfil, parametros: p, agora: ctx.agora().toISOString(), clienteId };
   const ids = produtos.filter((x) => x.ativo).map((x) => x.id);
   const { filiais, filiaisFolha, filialCadastro, nomesFilial } = await filiaisDoEstoqueDoUsuario(repo, clienteId, filial);
-  const saldos = await repo.saldos(ids);
-  // T-0119: o corte dos candidatos só precisa do estoque; RN-CAT-05 (revista): promotor sem `promotor_ve_preco_estoque` recebe o
+  const saldos = soEstoque && repo.saldosPositivos ? await repo.saldosPositivos(ids) : await repo.saldos(ids);
+  // T-0119: o corte dos candidatos só precisa do estoque positivo; RN-CAT-05 (revista): promotor sem `promotor_ve_preco_estoque` recebe o
   // estoque, nunca o preço (nada de preço é lido do banco)
   if (soEstoque || !podeVerPrecoEstoque(ctx.usuario.perfil, p)) return { ...base, tabelaClienteId: null, itensPreco: [], promocoes: [], saldos, filiais, filiaisFolha, filialCadastro, nomesFilial };
   const precos = await repo.precos(clienteId, ids, filial?.filialId ?? null);
@@ -280,21 +280,14 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
       // RN-CAT-03: modo básico e texto de código não usam IA (nem leem a cota)
       const semIa = q.mode === 'basica' || textoPareceCodigo(q.q);
       const dia = diaDoTenant(ctx.agora(), ctx.fuso());
-      // 1) leitura curta: produtos, sinônimos e uso de IA do dia
-      const leitura = await comRepo(ctx, async (repo) => ({ produtos: await (repo.produtosEmCache?.() ?? repo.produtos()), sinonimos: await repo.sinonimos(), uso: semIa ? null : await repo.usoIa(dia) }));
-      const vocab = vocabularioEmCache(leitura.produtos);
-      // 2) interpretação (provedor fora da transação)
-      const interp = await interpretar(ctx, dep, q, semIa, vocab, p, leitura.uso, dia);
-      // 3) preço/estoque do usuário, ranking e registro da busca (RF-CAT-07)
-      return comRepo(ctx, async (repo) => {
+      const finalizarBusca = async (repo: RepositorioCatalogo, produtos: readonly ProdutoCatalogo[], sinonimos: readonly SinonimoDoTenant[], interp: Interpretacao): Promise<RespostaBusca> => {
         const filial = await filialDaBusca(repo, clienteId, q.filial);
-        const sinonimos: readonly SinonimoDoTenant[] = leitura.sinonimos;
         const chips = { line: q.line, brand: q.brand, only_in_stock: q.only_in_stock };
         // T-0119 (D-T0107b): com catálogo grande o índice separa os candidatos; preço e estoque são lidos só deles
-        let candidatos = candidatosDaBusca({ produtos: leitura.produtos, contexto: { perfil: ctx.usuario.perfil, parametros: p, agora: ctx.agora().toISOString() }, filtros: interp.filtros, chips, sinonimos });
-        // teto de candidatos antes do ranking completo (só o estoque é lido para todos; o preço, só para os que ficam)
+        let candidatos = candidatosDaBusca({ produtos, contexto: { perfil: ctx.usuario.perfil, parametros: p, agora: ctx.agora().toISOString() }, filtros: interp.filtros, chips, sinonimos });
+        // teto de candidatos antes do ranking completo (só o estoque positivo é lido para todos; o preço e saldo completo, só para os que ficam)
         if (candidatos && candidatos.produtos.length > TETO_CANDIDATOS) candidatos = cortarCandidatos(candidatos, await contextoVitrine(ctx, repo, p, clienteId, candidatos.produtos, true, filial));
-        const produtosDaBusca = candidatos?.produtos ?? leitura.produtos;
+        const produtosDaBusca = candidatos?.produtos ?? produtos;
         const contexto = await contextoVitrine(ctx, repo, p, clienteId, produtosDaBusca, false, filial);
         const pagina = buscarProdutos({ produtos: produtosDaBusca, contexto, filtros: interp.filtros, chips, sinonimos, limit: q.limit, offset: q.offset, ...(candidatos ? { maxVendas: candidatos.maxVendas, veiculos: candidatos.veiculos } : {}) });
         const termo = termoDeBusca(q.q);
@@ -308,7 +301,30 @@ export function criarRotasCatalogo(dep: DependenciasRotas): RotaModulo[] {
         }
         ctx.log.info({ evento: 'catalogo.busca', resultados: pagina.total, interpretado_por: interp.interpreted_by, degradada: interp.degraded, com_cliente: clienteId !== null }, 'Busca do catálogo.');
         return { ...pagina, filters: { ...interp.filtros, measures: [...interp.filtros.measures] }, interpreted_by: interp.interpreted_by, degraded: interp.degraded, notice: interp.notice, from_cache: false, remaining_ai_queries: interp.remaining_ai_queries };
-      });
+      };
+      // T-0119: sem provedor de IA ativo, evita abrir uma 2ª transação e economiza 1 round-trip de pool/BEGIN/COMMIT
+      const temProvedorIa = !semIa && (dep.portaIa?.(timeoutIaDoTenant(ctx.parametros())) ?? null) !== null;
+      if (!temProvedorIa) {
+        return comRepo(ctx, async (repo) => {
+          const [produtos, sinonimos] = [await (repo.produtosEmCache?.() ?? repo.produtos()), await repo.sinonimos()];
+          const vocab = vocabularioEmCache(produtos);
+          const interp: Interpretacao = {
+            filtros: interpretarConsulta(q.q, vocab),
+            interpreted_by: q.mode === 'basica' ? 'nenhum' : 'regras',
+            degraded: false,
+            notice: null,
+            remaining_ai_queries: null,
+          };
+          return finalizarBusca(repo, produtos, sinonimos, interp);
+        });
+      }
+      // 1) leitura curta: produtos, sinônimos e uso de IA do dia
+      const leitura = await comRepo(ctx, async (repo) => ({ produtos: await (repo.produtosEmCache?.() ?? repo.produtos()), sinonimos: await repo.sinonimos(), uso: semIa ? null : await repo.usoIa(dia) }));
+      const vocab = vocabularioEmCache(leitura.produtos);
+      // 2) interpretação (provedor fora da transação)
+      const interp = await interpretar(ctx, dep, q, semIa, vocab, p, leitura.uso, dia);
+      // 3) preço/estoque do usuário, ranking e registro da busca (RF-CAT-07)
+      return comRepo(ctx, (repo) => finalizarBusca(repo, leitura.produtos, leitura.sinonimos, interp));
     },
   };
 
