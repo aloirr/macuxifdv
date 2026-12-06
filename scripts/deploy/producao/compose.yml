@@ -97,13 +97,13 @@ services:
       # ADR 0052: Inativar/Reativar, Backup e Excluir empresa no portal ligados na v1.0.27 (migração 0072; ordem do dono do
       # produto, 22/11/2026). Só a api lê o flag; o Backup responde 503 sem MACUXI_BACKUP_EMPRESA_CHAVE (segredos.env)
       MACUXI_EMPRESA_ACOES: '1'
-      # ADR 0091: socket Unix exclusivo do controlador local macuxi-dbctl (sem docker.sock e sem root)
-      MACUXI_DBCTL_SOCKET: /run/macuxi-dbctl/fdv.sock
+      # ADR 0091: socket Unix exclusivo do controlador local macuxi-fdv-dbctl (sem docker.sock e sem root)
+      MACUXI_DBCTL_SOCKET: /run/macuxi-fdv-dbctl/fdv.sock
     ports:
       - '127.0.0.1:8100:8100'
     volumes:
       - ./certs:/certs:ro
-      - /run/macuxi-dbctl:/run/macuxi-dbctl
+      - /run/macuxi-fdv-dbctl:/run/macuxi-fdv-dbctl
     networks: [macuxi]
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8100/v1/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

@@ -182,6 +182,11 @@ acrescentar MACUXI_HUB_CHAVE_CIFRA "1:$(openssl rand -base64 32)"
 # do backlog). O super-admin nasce pelo workflow "producao — super-admin".
 acrescentar MACUXI_JWT_SEGREDO_PLATAFORMA "$(openssl rand -hex 48)"
 acrescentar MACUXI_CHAVE_TOTP "$(openssl rand -base64 32)"
+# T-0227/ADR 0089/ADR 0090: chave-mestra do cofre de segredos (Assistente IA e integração ERP Modo 2; 32 bytes base64).
+# Nunca regenerar: trocar sem manter a versão anterior impede decifrar credenciais já gravadas no banco.
+acrescentar MACUXI_CHAVE_SEGREDOS_V1 "$(openssl rand -base64 32)"
+# ADR 0052: chave AES-256-GCM (32 bytes base64) do backup de empresa sob demanda no portal. Nunca regenerar.
+acrescentar MACUXI_BACKUP_EMPRESA_CHAVE "$(openssl rand -base64 32)"
 chown "$USUARIO:$USUARIO" "$ENV"
 chmod 600 "$ENV"
 # T-0091 (condição da ADR 0029): senha do papel macuxi_portal (o único com EXECUTE nas plataforma.sa_*) num arquivo
@@ -288,61 +293,216 @@ WantedBy=timers.target" && mudou=1
 [ "$mudou" = 1 ] && { systemctl daemon-reload || echo "::warning::systemctl daemon-reload falhou"; log "alerta: unidades gravadas"; }
 ligar_timer macuxi-alerta.timer "$mudou"
 
-# ---------- 9. controlador local macuxi-dbctl (ADR 0091 / RN-BD-02/03) ----------
-install -d -m 750 -o "$USUARIO" -g "$USUARIO" /etc/macuxi /etc/macuxi/fdv /var/log/macuxi-dbctl /opt/macuxi-dbctl
-CHAVE_DBCTL=/etc/macuxi/dbctl-master.key
+# ---------- 9. controlador local macuxi-fdv-dbctl (ADR 0091 / RN-BD-02/03) ----------
+# 9.1 Node.js 22 LTS no host (exigido pelo servidor.mjs; falha fechada se não ficar disponível)
+NODE_MAJOR=0
+if command -v node >/dev/null 2>&1; then
+  NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+  [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || NODE_MAJOR=0
+fi
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  log "dbctl: instalando Node.js 22 LTS (repositório oficial NodeSource)"
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+    | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+  chmod a+r /etc/apt/keyrings/nodesource.gpg
+  echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
+    > /etc/apt/sources.list.d/nodesource.list
+  apt-get update -q
+  apt-get install -y -q nodejs
+fi
+NODE_BIN="$(command -v node || true)"
+if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
+  echo "[preparar-vm] ERRO: binário node ausente após instalação do Node.js 22 LTS" >&2
+  exit 1
+fi
+NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if ! [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "[preparar-vm] ERRO: versão do Node.js insuficiente ($("$NODE_BIN" -v 2>/dev/null || echo '?'); mínimo 20)" >&2
+  exit 1
+fi
+log "dbctl: node $("$NODE_BIN" -v) em $NODE_BIN"
+
+# 9.2 Cliente PostgreSQL no host (psql, pg_dump, pg_restore usados por dbctl-servidor.mjs)
+if ! command -v psql >/dev/null 2>&1 || ! command -v pg_dump >/dev/null 2>&1 || ! command -v pg_restore >/dev/null 2>&1; then
+  log "dbctl: instalando postgresql-client-16 (psql, pg_dump, pg_restore)"
+  apt-get update -q
+  if apt-cache show postgresql-client-16 >/dev/null 2>&1; then
+    apt-get install -y -q postgresql-client-16
+  else
+    apt-get install -y -q postgresql-client
+  fi
+fi
+for bin_pg in psql pg_dump pg_restore; do
+  if ! command -v "$bin_pg" >/dev/null 2>&1; then
+    echo "[preparar-vm] ERRO: binário PostgreSQL ausente no host após instalação: $bin_pg" >&2
+    exit 1
+  fi
+done
+log "dbctl: $(psql --version)"
+
+# 9.3 Grupo GID 1000 para acesso seguro do contêiner api (usuário node UID/GID 1000) ao socket Unix (0660)
+SOCK_GRP="$(getent group 1000 | cut -d: -f1 || true)"
+if [ -z "$SOCK_GRP" ]; then
+  groupadd -g 1000 macuxi-fdv-sock
+  SOCK_GRP=macuxi-fdv-sock
+  log "dbctl: grupo $SOCK_GRP criado com GID 1000"
+fi
+if ! id -nG "$USUARIO" | tr ' ' '\n' | grep -qx "$SOCK_GRP"; then
+  usermod -aG "$SOCK_GRP" "$USUARIO"
+  log "dbctl: $USUARIO entrou no grupo $SOCK_GRP (GID 1000)"
+fi
+
+# 9.4 Desabilitar e remover unidade legada (evita colisão FDV ↔ ERP na mesma VM)
+legado_removido=0
+if [ -f /etc/systemd/system/macuxi-dbctl.service ]; then
+  systemctl disable --now macuxi-dbctl.service >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/macuxi-dbctl.service
+  legado_removido=1
+  log "dbctl: unidade legada macuxi-dbctl.service desabilitada e removida"
+fi
+
+# 9.5 Diretórios isolados e chave mestra própria do FDV (migração segura preservando 0600)
+install -d -m 750 -o "$USUARIO" -g "$USUARIO" /etc/macuxi /etc/macuxi/fdv /var/log/macuxi-fdv-dbctl
+install -d -m 755 -o root -g root /opt/macuxi-fdv-dbctl
+CHAVE_DBCTL=/etc/macuxi/fdv/dbctl-master.key
+CHAVE_DBCTL_LEGADA=/etc/macuxi/dbctl-master.key
 if [ ! -s "$CHAVE_DBCTL" ]; then
   umask 077
-  openssl rand 32 > "$CHAVE_DBCTL"
-  chown "$USUARIO:$USUARIO" "$CHAVE_DBCTL"
-  chmod 600 "$CHAVE_DBCTL"
-  log "dbctl: chave mestra gerada em $CHAVE_DBCTL (0600)"
+  if [ -s "$CHAVE_DBCTL_LEGADA" ]; then
+    cp -p "$CHAVE_DBCTL_LEGADA" "$CHAVE_DBCTL"
+    chown "$USUARIO:$USUARIO" "$CHAVE_DBCTL"
+    chmod 600 "$CHAVE_DBCTL"
+    log "dbctl: chave mestra migrada de $CHAVE_DBCTL_LEGADA para $CHAVE_DBCTL (0600)"
+  else
+    openssl rand 32 > "$CHAVE_DBCTL"
+    chown "$USUARIO:$USUARIO" "$CHAVE_DBCTL"
+    chmod 600 "$CHAVE_DBCTL"
+    log "dbctl: chave mestra gerada em $CHAVE_DBCTL (0600)"
+  fi
 fi
+
+dbctl_mudou=0
 if [ -f "$ORIGEM/dbctl-servidor.mjs" ]; then
-  install -m 755 -o root -g root "$ORIGEM/dbctl-servidor.mjs" /opt/macuxi-dbctl/servidor.mjs
+  if ! cmp -s "$ORIGEM/dbctl-servidor.mjs" /opt/macuxi-fdv-dbctl/servidor.mjs 2>/dev/null; then
+    install -m 755 -o root -g root "$ORIGEM/dbctl-servidor.mjs" /opt/macuxi-fdv-dbctl/servidor.mjs
+    dbctl_mudou=1
+    log "dbctl: /opt/macuxi-fdv-dbctl/servidor.mjs atualizado"
+  fi
 fi
 if [ -f "$ORIGEM/dbctl-materializar.sh" ]; then
-  install -m 755 -o root -g root "$ORIGEM/dbctl-materializar.sh" /opt/macuxi-dbctl/materializar.sh
+  install -m 755 -o root -g root "$ORIGEM/dbctl-materializar.sh" /opt/macuxi-fdv-dbctl/materializar.sh
 fi
+if [ ! -f /opt/macuxi-fdv-dbctl/servidor.mjs ]; then
+  echo "[preparar-vm] ERRO: /opt/macuxi-fdv-dbctl/servidor.mjs ausente" >&2
+  exit 1
+fi
+
 mudou=0
-gravar_unidade /etc/systemd/system/macuxi-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh (ADR 0091). Não edite à mão.
+gravar_unidade /etc/systemd/system/macuxi-fdv-dbctl.service "# Gerado por scripts/deploy/producao/preparar-vm.sh (ADR 0091). Não edite à mão.
 [Unit]
-Description=Macuxi FDV: controlador local seguro de banco de dados (macuxi-dbctl, sem TCP)
+Description=Macuxi FDV: controlador local seguro de banco de dados (macuxi-fdv-dbctl, sem TCP)
 After=network-online.target docker.service
 Requires=docker.service
-ConditionPathExists=/opt/macuxi-dbctl/servidor.mjs
+ConditionPathExists=/opt/macuxi-fdv-dbctl/servidor.mjs
 
 [Service]
 Type=simple
 User=$USUARIO
-Group=$USUARIO
+Group=$SOCK_GRP
 SupplementaryGroups=docker
-RuntimeDirectory=macuxi-dbctl
+RuntimeDirectory=macuxi-fdv-dbctl
 RuntimeDirectoryMode=0750
-Environment=MACUXI_DBCTL_SOCKET=/run/macuxi-dbctl/fdv.sock
+Environment=MACUXI_DBCTL_SOCKET=/run/macuxi-fdv-dbctl/fdv.sock
 Environment=MACUXI_DBCTL_CONFIG_DIR=/etc/macuxi/fdv
-Environment=MACUXI_DBCTL_MASTER_KEY=/etc/macuxi/dbctl-master.key
+Environment=MACUXI_DBCTL_MASTER_KEY=/etc/macuxi/fdv/dbctl-master.key
 Environment=MACUXI_DIR=$PASTA
-Environment=MACUXI_DBCTL_AUDIT_LOG=/var/log/macuxi-dbctl/auditoria.jsonl
+Environment=MACUXI_DBCTL_AUDIT_LOG=/var/log/macuxi-fdv-dbctl/auditoria.jsonl
 Environment=MACUXI_DBCTL_LOCK=/var/lock/macuxi-producao-vm.lock
-ExecStart=/usr/bin/node /opt/macuxi-dbctl/servidor.mjs
+Environment=MACUXI_DBCTL_TMP_DIR=/run/macuxi-fdv-dbctl/tmp
+ExecStart=$NODE_BIN /opt/macuxi-fdv-dbctl/servidor.mjs
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/etc/macuxi $PASTA /var/lock/macuxi-producao-vm.lock /var/log/macuxi-dbctl /run/macuxi-dbctl
+ReadWritePaths=/etc/macuxi/fdv $PASTA /run/lock /var/log/macuxi-fdv-dbctl /run/macuxi-fdv-dbctl
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target" && mudou=1
-if [ "$mudou" = 1 ]; then
-  systemctl daemon-reload || echo "::warning::systemctl daemon-reload falhou (dbctl)"
-  log "dbctl: unidade macuxi-dbctl.service gravada"
-fi
-if [ -x /usr/bin/node ] && [ -f /opt/macuxi-dbctl/servidor.mjs ]; then
-  systemctl enable --now macuxi-dbctl.service >/dev/null 2>&1 || echo "::warning::não consegui ligar macuxi-dbctl.service"
+
+if [ "$mudou" = 1 ] || [ "$legado_removido" = 1 ]; then
+  systemctl daemon-reload
+  [ "$mudou" = 1 ] && log "dbctl: unidade macuxi-fdv-dbctl.service gravada"
 fi
 
-log "pronto: docker $(docker --version | awk '{print $3}' | tr -d ,), compose $(docker compose version --short), fuso $(timedatectl show -p Timezone --value)"
+falhar_dbctl() {
+  echo "[preparar-vm] ERRO: $1" >&2
+  systemctl status macuxi-fdv-dbctl.service --no-pager >&2 || true
+  journalctl -u macuxi-fdv-dbctl.service -n 40 --no-pager >&2 || true
+  exit 1
+}
+
+if ! systemctl is-enabled --quiet macuxi-fdv-dbctl.service || ! systemctl is-active --quiet macuxi-fdv-dbctl.service; then
+  systemctl enable --now macuxi-fdv-dbctl.service || falhar_dbctl "falha ao ativar macuxi-fdv-dbctl.service"
+elif [ "$mudou" = 1 ] || [ "$dbctl_mudou" = 1 ]; then
+  systemctl restart macuxi-fdv-dbctl.service || falhar_dbctl "falha ao reiniciar macuxi-fdv-dbctl.service"
+fi
+
+# 9.6 Aguardar até 10 s o socket aparecer e validar chamada JSON status real (nunca falhar em silêncio)
+DBCTL_SOCK=/run/macuxi-fdv-dbctl/fdv.sock
+for _ in $(seq 1 20); do
+  [ -S "$DBCTL_SOCK" ] && break
+  sleep 0.5
+done
+[ -S "$DBCTL_SOCK" ] || falhar_dbctl "socket $DBCTL_SOCK não apareceu em 10 s"
+systemctl is-active --quiet macuxi-fdv-dbctl.service || falhar_dbctl "macuxi-fdv-dbctl.service não está ativo"
+
+if ! "$NODE_BIN" -e '
+  const net = require("node:net");
+  const sockPath = "/run/macuxi-fdv-dbctl/fdv.sock";
+  const sock = net.createConnection({ path: sockPath });
+  let buf = "";
+  let concluido = false;
+  const timer = setTimeout(() => { console.error("timeout no socket " + sockPath); process.exit(1); }, 5000);
+  sock.setEncoding("utf8");
+  sock.on("connect", () => sock.write(JSON.stringify({ verbo: "status" }) + "\n"));
+  sock.on("data", (chunk) => {
+    buf += chunk;
+    const nl = buf.indexOf("\n");
+    if (nl === -1) return;
+    concluido = true;
+    clearTimeout(timer);
+    sock.end();
+    try {
+      const r = JSON.parse(buf.slice(0, nl).trim());
+      if (!r || r.ok !== true) {
+        console.error("dbctl status retornou ok!=true");
+        process.exit(1);
+      }
+      process.exit(0);
+    } catch {
+      console.error("dbctl retornou JSON inválido");
+      process.exit(1);
+    }
+  });
+  sock.on("error", (err) => {
+    clearTimeout(timer);
+    console.error("erro conectando ao socket " + sockPath + ": " + (err.code || err.message));
+    process.exit(1);
+  });
+  sock.on("end", () => {
+    if (!concluido) {
+      clearTimeout(timer);
+      console.error("socket encerrado sem resposta");
+      process.exit(1);
+    }
+  });
+'; then
+  falhar_dbctl "sonda JSON status em $DBCTL_SOCK falhou"
+fi
+log "dbctl: macuxi-fdv-dbctl.service ativo e respondendo status em $DBCTL_SOCK (grupo $SOCK_GRP GID 1000)"
+
+log "pronto: docker $(docker --version | awk '{print $3}' | tr -d ,), compose $(docker compose version --short), node $("$NODE_BIN" -v), fuso $(timedatectl show -p Timezone --value)"

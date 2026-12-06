@@ -1,6 +1,6 @@
 /**
  * Rotas `/v1/plataforma/banco/*` do Superadmin (ADR 0091, paridade 1:1 com a ADR 0028 do Macuxi ERP):
- *   GET  /v1/plataforma/banco/status          — monitoramento real (SQL + controlador macuxi-dbctl)
+ *   GET  /v1/plataforma/banco/status          — monitoramento real (SQL + controlador macuxi-fdv-dbctl)
  *   POST /v1/plataforma/banco/testar          — valida SSRF/rota, TLS, PG 16, vector >= 0.8, privilégios e espaço (rate limit 10/min)
  *   POST /v1/plataforma/banco/preparar        — prepara destino (modo superadmin ou completo)
  *   POST /v1/plataforma/banco/copiar          — cópia assíncrona em 4 etapas (senha + 2FA se ativo + confirmar_sobrescrita)
@@ -85,7 +85,7 @@ export interface DepsBancoDadosPortal {
   relogio?: () => Date;
 }
 
-/** Traduz código de erro retornado pelo `macuxi-dbctl` para status HTTP sem vazar segredos. */
+/** Traduz código de erro retornado pelo `macuxi-fdv-dbctl` para status HTTP sem vazar segredos. */
 function erroDoDbctl(resp: RespostaDbctl, segredos: readonly (string | undefined | null)[] = []): ErroHttp {
   const codigo = typeof resp.codigo === 'string' ? resp.codigo : C.controladorIndisponivel;
   const msg = redigirSegredosBanco(
@@ -201,7 +201,7 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
 
   function exigirControlador(): ClienteDbctl {
     if (!dep.clienteDbctl) {
-      throw new ErroHttp(503, C.controladorIndisponivel, 'Controlador local macuxi-dbctl não configurado neste servidor.');
+      throw new ErroHttp(503, C.controladorIndisponivel, 'Controlador local macuxi-fdv-dbctl não configurado neste servidor.');
     }
     return dep.clienteDbctl;
   }

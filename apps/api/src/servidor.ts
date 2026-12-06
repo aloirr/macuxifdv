@@ -115,8 +115,8 @@ const app = createApp({
   backupEmpresaDisponivel: backupEmpresaDisponivel(process.env),
   // T-0227 (ADR 0089): chaves do cofre `MACUXI_CHAVE_SEGREDOS_V*` para `/v1/integracao/conexao-erp*` e webhooks do Macuxi ERP
   ...(chavesConexaoErp ? { chavesConexaoErp } : {}),
-  // ADR 0091: controlador local seguro macuxi-dbctl (Unix socket, sem docker.sock) e metadados do banco atual
-  clienteDbctl: criarClienteDbctlSocket(process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-dbctl/fdv.sock'),
+  // ADR 0091: controlador local seguro macuxi-fdv-dbctl (Unix socket, sem docker.sock) e metadados do banco atual
+  clienteDbctl: criarClienteDbctlSocket(process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-fdv-dbctl/fdv.sock'),
   bancoDadosPortal: {
     hostPadrao: cfg.host,
     portaPadrao: cfg.porta,

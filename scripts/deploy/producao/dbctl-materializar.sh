@@ -15,4 +15,5 @@ if [ ! -s "$COFRE" ]; then
 fi
 
 ORIGEM="$(cd "$(dirname "$0")" && pwd)"
-exec node "$ORIGEM/servidor.mjs" --materializar
+NODE_BIN="$(command -v node || echo /usr/bin/node)"
+exec "$NODE_BIN" "$ORIGEM/servidor.mjs" --materializar

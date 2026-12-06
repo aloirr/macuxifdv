@@ -311,7 +311,7 @@ export interface OpcoesApp {
   portaHttpErp?: PortaHttpErp;
   /** T-0227: receptor de webhooks do Macuxi ERP injetável em testes (padrão: `criarReceptorWebhookErp`). */
   receptorWebhookErp?: ReceptorWebhookErp;
-  /** ADR 0091: cliente Unix socket do controlador local macuxi-dbctl (padrão: `MACUXI_DBCTL_SOCKET`). */
+  /** ADR 0091: cliente Unix socket do controlador local macuxi-fdv-dbctl (padrão: `MACUXI_DBCTL_SOCKET`). */
   clienteDbctl?: ClienteDbctl | null;
   /** ADR 0091: dependências extras/injetáveis das rotas `/v1/plataforma/banco/*` (telemetria, TOTP, reautenticação). */
   bancoDadosPortal?: Partial<
@@ -851,7 +851,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     registrarRotasZerarEmpresa(app, { acesso: acessoPortal, ...(op.fonteZerarEmpresa ? { fonte: op.fonteZerarEmpresa } : {}), ...(op.fonteAcoesEmpresa ? { reautenticacao: op.fonteAcoesEmpresa } : {}), autenticar: autenticarDoPortal, validar, segredoPlataforma: () => process.env.MACUXI_JWT_SEGREDO_PLATAFORMA, relogio }); // ADR 0068
   }
 
-  // ADR 0091: /config › Banco de Dados (só Master / superadmin; comunicação via Unix socket macuxi-dbctl)
+  // ADR 0091: /config › Banco de Dados (só Master / superadmin; comunicação via Unix socket macuxi-fdv-dbctl)
   const clienteDbctl =
     op.clienteDbctl !== undefined
       ? op.clienteDbctl
