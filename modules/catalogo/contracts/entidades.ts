@@ -2,7 +2,7 @@
 import { definirEntidadeSync } from '@macuxi/platform-sdk';
 import { CatalogoNoSyncSchema, ClienteTabelaPrecoSyncSchema, ProdutoNoSyncSchema, ProdutoRelacaoSyncSchema, TabelaEscalonadaSyncSchema, TabelaPrecoItemSyncSchema, TabelaPrecoSyncSchema } from './sync';
 import { entidadeMarcaConcorrente } from './marcas';
-import { DepositoSyncSchema, EstoqueSaldoSyncSchema, ProdutoAtributoSyncSchema, ProdutoConteudoSyncSchema, ProdutoReferenciaSyncSchema, SinonimoSyncSchema } from './sync-conteudo';
+import { DepositoSyncSchema, EstoqueSaldoSyncSchema, ProdutoAtributoSyncSchema, ProdutoConteudoSyncSchema, ProdutoReferenciaSyncSchema, ProdutoSimilarSyncSchema, SinonimoSyncSchema } from './sync-conteudo';
 
 export const entidadeTabelaPreco = definirEntidadeSync({ nome: 'tabela_preco', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: TabelaPrecoSyncSchema });
 export const entidadeTabelaPrecoItem = definirEntidadeSync({ nome: 'tabela_preco_item', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: TabelaPrecoItemSyncSchema });
@@ -18,6 +18,8 @@ export const entidadeEstoqueSaldo = definirEntidadeSync({ nome: 'estoque_saldo',
 export const entidadeProdutoConteudo = definirEntidadeSync({ nome: 'produto_conteudo', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: ProdutoConteudoSyncSchema });
 // T-0085 / RN-CAT-09: referência cruzada (marca do concorrente + código), até 3 por produto
 export const entidadeProdutoReferencia = definirEntidadeSync({ nome: 'produto_referencia', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: ProdutoReferenciaSyncSchema });
+// T-0245 (0131): produtos similares para substituição imediata em ruptura (offline-first)
+export const entidadeProdutoSimilar = definirEntidadeSync({ nome: 'produto_similar', modulo: 'catalogo', direcao: 'pull', conflito: 'servidor_vence', schema: ProdutoSimilarSyncSchema });
 export const ENTIDADES_CONTEUDO = [entidadeProdutoAtributo, entidadeSinonimo, entidadeDeposito, entidadeEstoqueSaldo, entidadeProdutoConteudo, entidadeProdutoReferencia, entidadeMarcaConcorrente] as const;
 
 // T-0061 / RF-CAT-04: árvore do catálogo (níveis e nomes do ERP) para navegar offline

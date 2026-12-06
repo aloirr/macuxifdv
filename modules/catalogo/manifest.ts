@@ -52,6 +52,8 @@ export const manifest = defineModule({
     'produto_no',
     // relação entre produtos: complementar, superior, substituto (RF-CAT-03; T-0071)
     'produto_relacao',
+    // substitutos diretos em ruptura (T-0245, migração 0131)
+    'produto_similar',
   ],
   publica: ['catalogo.produto.visualizado@1', 'catalogo.busca.realizada@1', 'catalogo.referencia.marca_desconhecida@1', 'catalogo.marca_concorrente.alterada@1',
     // T-0174 (RN-CAT-14, ADR 0058): fotos em lote por ZIP; o do lote enfileirado também é consumido (dispara o trabalho processar_foto_lote)
@@ -64,7 +66,7 @@ export const manifest = defineModule({
   // ADR 0012: o Vendedor lê o preço da tabela do cliente por consulta, nunca pela tabela (T-0029)
   // T-0148: foto_produto (ícone de câmera e foto ao tocar, cache no aparelho)
   // T-0084: textos (aplicação e referências) e busca do seletor do Novo pedido, com o mesmo ranking da vitrine
-  ofereceConsultas: ['catalogo.precos_cliente@1', 'catalogo.sugestoes_pedido@1', 'catalogo.textos_produto@1', 'catalogo.busca_produtos@1', 'catalogo.marcas@1', 'catalogo.foto_produto@1', 'catalogo.estoque_filial@1', 'catalogo.veiculos@1'],
+  ofereceConsultas: ['catalogo.precos_cliente@1', 'catalogo.sugestoes_pedido@1', 'catalogo.textos_produto@1', 'catalogo.busca_produtos@1', 'catalogo.marcas@1', 'catalogo.foto_produto@1', 'catalogo.estoque_filial@1', 'catalogo.veiculos@1', 'catalogo.similares_produto@1'],
   // T-0052 (ADR 0012): cadastro base do produto (sku, nome, unidade, ativo) para a busca na API, sem ler `core.produto`
   // T-0149 (RN-CORE-39): filial do cliente, filial padrão e filiais da carteira (preço e estoque por filial, pull do aparelho, consumidores do ERP)
   // T-0174 (RN-CAT-14): core.produtos_por_sku@1 casa o nome da foto com o código (sku ou EAN) do produto, sem ler `core.produto`

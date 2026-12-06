@@ -128,13 +128,47 @@ export function planejarEscalonadaDoErp(e: EventoErpBase<RegistroEscalonadaErp>)
 export type PlanoEstoqueErp =
   | { tipo: 'ignorar' }
   | { tipo: 'inativar'; external_id: string }
-  | { tipo: 'upsert'; linha: { external_id: string; deposito_external_id: string; deposito_nome: string; produto_external_id: string; saldo: number; filial_external_id: string | null | undefined } };
+  | {
+      tipo: 'upsert';
+      linha: {
+        external_id: string;
+        deposito_external_id: string;
+        deposito_nome: string;
+        produto_external_id: string;
+        saldo: number;
+        filial_external_id: string | null | undefined;
+        previsao_chegada_em?: string | null;
+        oc_numero?: string | null;
+        oc_quantidade_escala4?: number | null;
+      };
+    };
 
 export function planejarEstoqueDoErp(e: EventoErpBase<RegistroEstoqueErp>): PlanoEstoqueErp {
   if (e.acao === 'inativado') return { tipo: 'inativar', external_id: e.external_id };
   const r = e.registro;
   if (!r) return { tipo: 'ignorar' };
   if (r.ativo === false) return { tipo: 'inativar', external_id: e.external_id };
+  const extras = r as RegistroEstoqueErp & {
+    previsao_chegada_em?: string | null;
+    oc_numero?: string | null;
+    oc_quantidade_escala4?: number | null;
+  };
+  const previsao =
+    extras.previsao_chegada_em === undefined
+      ? undefined
+      : extras.previsao_chegada_em && /^\d{4}-\d{2}-\d{2}$/.test(extras.previsao_chegada_em.trim())
+        ? extras.previsao_chegada_em.trim()
+        : null;
+  const ocNumero =
+    extras.oc_numero === undefined
+      ? undefined
+      : extras.oc_numero?.trim().slice(0, 60) || null;
+  const ocQtd =
+    extras.oc_quantidade_escala4 === undefined
+      ? undefined
+      : typeof extras.oc_quantidade_escala4 === 'number' && Number.isInteger(extras.oc_quantidade_escala4) && extras.oc_quantidade_escala4 >= 0
+        ? extras.oc_quantidade_escala4
+        : null;
   return {
     tipo: 'upsert',
     linha: {
@@ -145,6 +179,9 @@ export function planejarEstoqueDoErp(e: EventoErpBase<RegistroEstoqueErp>): Plan
       saldo: r.saldo,
       // undefined = o evento não falou de filial (depósito conhecido não muda); null = padrão (RN-CORE-39)
       filial_external_id: r.filial_external_id === undefined ? undefined : r.filial_external_id?.trim() || null,
+      ...(previsao !== undefined ? { previsao_chegada_em: previsao } : {}),
+      ...(ocNumero !== undefined ? { oc_numero: ocNumero } : {}),
+      ...(ocQtd !== undefined ? { oc_quantidade_escala4: ocQtd } : {}),
     },
   };
 }

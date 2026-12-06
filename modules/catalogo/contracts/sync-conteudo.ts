@@ -27,9 +27,29 @@ export type SinonimoSync = z.infer<typeof SinonimoSyncSchema>;
 export const DepositoSyncSchema = z.object({ ...Base, codigo: z.string(), nome: z.string(), ativo: z.boolean(), filial_id: z.string().uuid().optional() });
 export type DepositoSync = z.infer<typeof DepositoSyncSchema>;
 
-/** Saldo do ERP por produto e depósito (RN-CAT-07: `atualizado_em` = hora do saldo no ERP; reservas são do Vendedor). */
-export const EstoqueSaldoSyncSchema = z.object({ ...Base, produto_id: z.string().uuid(), deposito_id: z.string().uuid(), quantidade: z.number(), atualizado_em: z.string().nullable() });
+/** Saldo do ERP por produto e depósito (RN-CAT-07: `atualizado_em` = hora do saldo no ERP; reservas são do Vendedor; T-0245: previsão de chegada e OC). */
+export const EstoqueSaldoSyncSchema = z.object({
+  ...Base,
+  produto_id: z.string().uuid(),
+  deposito_id: z.string().uuid(),
+  quantidade: z.number(),
+  atualizado_em: z.string().nullable(),
+  previsao_chegada_em: z.string().nullable().optional(),
+  oc_numero: z.string().max(60).nullable().optional(),
+  oc_quantidade_escala4: z.number().int().nonnegative().nullable().optional(),
+});
 export type EstoqueSaldoSync = z.infer<typeof EstoqueSaldoSyncSchema>;
+
+/** T-0245 (0131): substitutos diretos do produto sem estoque, sincronizados para uso offline-first na montagem do pedido. */
+export const ProdutoSimilarSyncSchema = z.object({
+  ...Base,
+  produto_id: z.string().uuid(),
+  similar_produto_id: z.string().uuid(),
+  ordem: z.number().int().min(0),
+  motivo: z.string().max(120).nullable(),
+  ativo: z.boolean(),
+});
+export type ProdutoSimilarSync = z.infer<typeof ProdutoSimilarSyncSchema>;
 
 /** Maior lado da miniatura do produto no pull, em pixels (T-0097). */
 export const LADO_MAX_MINIATURA_PX = 320;
