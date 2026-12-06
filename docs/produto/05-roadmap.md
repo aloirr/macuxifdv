@@ -2,26 +2,27 @@
 
 O **gerente-projetos** abre as tarefas no quadro, distribui aos agentes e fecha cada sprint com `/entrega`. As "2 semanas por sprint" foram substituídas pelas datas-alvo abaixo.
 
-## Plano até o fim (revisto em 30/11/2026)
-> Revisão RM1 (Alexandre, 30/11/2026, ~15h10: "RM1 sim"). Todas as previsões abaixo são **[estimativa do gerente, 30/11]** e mudam só por motivo novo, escrito aqui com a data.
+## Estado atual e plano até o piloto (atualizado em 06/12/2026, horário de Manaus)
+> Consolidação da Diretriz Executiva do Alexandre (06/12/2026).
 
-**Em produção:** v1.0.43 (28/11).
+**Em produção / consolidado no `main`:** **v1.0.62+** (todas as entregas de v1.0.44 a v1.0.62 já estão no ar, incluindo login só com e-mail `T-0209`, rodapé legal `T-0204`, sessão com expiração `T-0211`, copiar chave `T-0212`, CNPJ `T-0203`, fotos do cliente `T-0200`, Vendas do mês `T-0210`, ST/IPI `T-0208`, padrão de cadastro BKO `T-0213`, menu/hierarquia `T-0214`, Visualizar log `T-0215`, sininho `T-0217`/`T-0222`, Apps Macuxi `T-0218`/`T-0219`, Termos e Privacidade `T-0220`, ordem alfabética `T-0223`, casca `/config` em paridade com o ERP `T-0230`–`T-0234`, `T-0240`–`T-0248`, evolução comercial Mercos e otimização pré-piloto).
 
-| Versão ou marco | Conteúdo | Previsão | Dependência |
+| Versão ou marco | Conteúdo | Status | Dependência |
 |---|---|---|---|
-| v1.0.44 | Login só com e-mail (T-0209); rodapé legal (T-0204); sessão que expira (T-0211); copiar chave (T-0212); CNPJ (T-0203); fotos do cliente (T-0200); Vendas do mês (T-0210); ST/IPI (T-0208) | 30/11, 16h30 a 17h **[estimativa do gerente, 30/11]** | CI verde e "aprovo deploy v1.0.44" |
-| v1.0.45 | T-0213 padrão de cadastro do BKO; Receita completando endereço pelo CEP; T-0205 galeria de fotos do produto | 02 a 03/12 **[estimativa do gerente, 30/11]** | v1.0.44; "aprovo deploy v1.0.45" |
-| v1.0.46 | T-0214 menu e hierarquia, igual ao ERP | 04 a 05/12 **[estimativa do gerente, 30/11]** | v1.0.45; ERP v0.3.38 (mesmo menu e hierarquia); "aprovo deploy v1.0.46" |
-| Antes do piloto real | T-0107 carga de 20 mil SKUs; T-0118 pool de conexões; T-0119 busca do catálogo (meta 300 ms) | sem data | ERP com catálogo e ST/IPI em produção |
+| v1.0.44 – v1.0.62 | Fluxo de entrada sem empresa, BKO e Superadmin em paridade com o ERP (`T-0200`–`T-0234`), expansão de contratos comerciais/fiscais (`T-0240`–`T-0248`), Assistente IA (ADR 0090), Banco de Dados no Superadmin (ADR 0091), Perfis da plataforma (P1) e Benchmark Mercos aditivo (`0134`/`0135`) | ✅ Concluído no `main` | — |
+| Pré-piloto e paridade (`v1.0.62+`, 06/12/2026) | `T-0119` (`D-T0107b`, busca com 20 mil SKUs otimizada para p95 = 168 ms < 300 ms, índice parcial `0136`); `T-0224` Item 9 (Pedidos do BKO em 18 colunas, paridade `RN-PED-10`); `T-0161` (`/config/usuarios` no Superadmin, migração `0137` + API + Web) | ✅ Concluído no `main` (aguarda janela de release) | "aprovo deploy" do Alexandre |
+| Governança — "Enxuto e confortável" (`R-20261202-041017`) | Paridade dos agentes `designer-ux`, `design-de-marca` e `corretor-redundancias` com o Macuxi ERP | ✅ Concluído no `main` (PR #1193, `b8839fb7`) | — |
+| Piloto real com o ERP | Virada controlada empresa a empresa com o Macuxi ERP em produção | Pronto para agendamento | "aprovo deploy" do Alexandre e virada operacional |
 
 **Fim do projeto:** piloto real com o ERP.
 
 **Pré-requisitos do piloto real:**
+- ✅ `T-0107` (carga de 20 mil SKUs) e `T-0118` (`D-T0107a`, pool de conexões) concluídas e removidas da lista de bloqueadores;
+- ✅ `T-0119` (`D-T0107b`, busca do catálogo com 20 mil SKUs) concluída com **p95 = 168 ms** (`< 300 ms`);
 - catálogo e ST/IPI do ERP em produção (o FDV só consome);
-- "aprovo deploy" do Alexandre para cada versão;
-- T-0107, T-0118 e T-0119 concluídas.
+- "aprovo deploy" do Alexandre para cada versão publicada.
 
-**Fora do plano (backlog):** [docs/backlog.md](../backlog.md), sem data até o Alexandre escrever "backlog".
+**Fora do plano (backlog):** [docs/backlog.md](../backlog.md), sem data até o Alexandre pedir.
 
 ## Evolução comercial — Benchmark Mercos (aditivo no contrato canônico) — **Concluído no `main` (06/12/2026 06h41 Manaus)**
 > Registrado em 06/12/2026 00h38 (Manaus), a pedido do Alexandre, e concluído no `main` em 06/12/2026 06h41 (Manaus) de forma **100% aditiva e retrocompatível** nos PRs **#1181** (`d761cff5`), **#1182** (`616800fa`), **#1183** (`942eceee`), **#1184** (`6dc5f2cb`), **#1186** (`485f6a41`) e **#1187** (`27c7cdfc`).
