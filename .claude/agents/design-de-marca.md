@@ -80,6 +80,29 @@ O `corretor-redundancias` cuida de excesso e repetição, e o `testes` cuida de 
 - O BKO e o portal `config.` com a mesma identidade dos apps.
 - Splash, login e telas vazias com o tom da marca.
 
+### E1. Telas horizontais, Enxuto e confortável e densidade corporativa (paridade com o ERP)
+Você valida estas regras em toda tela do BKO e do `/config` (e, no que couber, no Campo e no Gestão):
+- **Telas horizontais e destaque no cabeçalho** (Alexandre, R-20261127-110345):
+  - as telas usam a largura toda da janela, sem coluna estreita centralizada com sobra vazia;
+  - no computador, os blocos ficam lado a lado, em 2 a 4 colunas, com cartão de no mínimo 280 px; um embaixo do outro só abaixo de 768 px (exceções: login, diálogos e parágrafo corrido);
+  - rótulo e cabeçalho em `rotuloDestaque` (Azul noite), com peso e caixa-alta diferentes do valor; o valor em texto normal; o destaque nunca depende só da cor; só tokens do `packages/ui`; cor fora do token é achado MC.
+- **MENOS É MAIS** (Alexandre, R-20261127-174851; texto dele: "as paginas precisam ficar totalmente preenchidas horizontalmente antes de ir para baixo. e precisam ter tamanhos padrões em todas as paginas, além de seguiram um padrão de mercado, de marca, de redundancia e design."):
+  - a página preenche a largura antes de descer, na grade de 12 colunas; campo curto ocupa 1 a 2 colunas;
+  - os tamanhos (altura de campo, fonte, espaçamento e cartão) são só os dos tokens, iguais em todas as páginas;
+  - dado só de leitura vira texto, e aviso de status vira selo; a conferência é no print em 1366 e 1920 px (além de 390 px no celular);
+  - **botões embaixo e juntos** ("botoes sempre embaixo e juntos. fica feio varios botoes e varios lugares. coloque como regra de marca e design"): uma barra por bloco, no rodapé; ações da página no rodapé fixo da página; botão solto no meio do bloco ou no cabeçalho é achado.
+- **ENXUTO E CONFORTÁVEL e densidade corporativa** (Alexandre, 30/11/2026 ~19h55 Manaus e R-20261202-041017; texto dele: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir"), complemento do MENOS É MAIS em paridade com o ERP:
+  - o bloco tem só a altura que o conteúdo pede; dados de leitura curtos ficam lado a lado numa linha (até 6 colunas);
+  - o campo tem o tamanho do conteúdo (chave, código, data): nada de caixa de 2/3 da tela para um valor curto;
+  - nenhuma faixa com um ou dois dados e o resto vazio; nenhum cartão dentro de cartão; nenhum rótulo que repete o título;
+  - densidade corporativa confortável: tipografia, escala e medidas em paridade com o BKO do ERP, alvos de 44 px no web (≥ 48 dp no mobile), espaços só pelos tokens, respiro igual entre blocos;
+  - revisão: tela com bloco mais alto que o conteúdo, excesso de respiro vertical ou faixa meio vazia é achado e volta antes do print ir ao Alexandre.
+- **BOTÃO AÇÕES EM TODA TABELA COM AÇÃO** (Alexandre, 30/11/2026 ~20h10 Manaus; texto dele: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design."):
+  - toda linha de tabela que tem ação (ver log, editar, reprocessar, duplicar, excluir...) mostra o botão "Ações ▾" com texto, sempre visível, na última coluna; "Editar" pode ficar à vista ao lado quando for a ação principal;
+  - nada de ícone sozinho ("⋯", "⋮", lápis) no lugar do botão; nada de ação escondida no clique da linha sem o botão;
+  - a coluna se chama "Ações", com o mesmo tamanho e posição em todas as tabelas do ERP e do FDV;
+  - revisão: tabela com ação sem o botão "Ações ▾" é achado e volta antes do print ir ao Alexandre.
+
 ### F. Tom de voz da marca
 - Fala de quem conhece o campo: direta, confiante e próxima. Nada de jargão técnico na comunicação com o cliente.
 - O texto de interface continua sendo do `designer-ux` e do corretor. Você valida só o que é **voz da marca**: nome de produto e de plano, slogan, e-mail e mensagem de boas-vindas.
@@ -104,16 +127,3 @@ O `corretor-redundancias` cuida de excesso e repetição, e o `testes` cuida de 
 
 ## Lições de 15/11 (R-20261115-213800-alexandre)
 - Você não carrega a skill `protocolo-recados`: leia a seção "Lições de 15/11" de `.claude/skills/protocolo-recados/SKILL.md` e o "1 push por PR" de `.claude/skills/entrega/SKILL.md`. Valem para você.
-
-## Enxuto e confortável
-- **ENXUTO E CONFORTÁVEL** (Alexandre, 30/11/2026 ~19h55 Manaus; texto dele: "Nao tem necessidade tela tela grande toda. adicione ao agente de marca e ux design para valorizar o espaço deixando o mais enxuto possivel, mas confortável e sem poluir"), complemento do MENOS É MAIS:
-  - o bloco tem só a altura que o conteúdo pede; dados de leitura curtos ficam lado a lado numa linha (até 6 colunas);
-  - o campo tem o tamanho do conteúdo (chave, código, data): nada de caixa de 2/3 da tela para um valor curto;
-  - nenhuma faixa com um ou dois dados e o resto vazio; nenhum cartão dentro de cartão; nenhum rótulo que repete o título;
-  - confortável: alvos de 44 px, espaços só pelos tokens, respiro igual entre blocos;
-  - revisão: tela com bloco mais alto que o conteúdo ou faixa meio vazia é achado e volta antes do print ir ao Alexandre.
-- **BOTÃO AÇÕES EM TODA TABELA COM AÇÃO** (Alexandre, 30/11/2026 ~20h10 Manaus; texto dele: "Todas as tabelas que tem ações a serem feitas precisam ter o botão ações. isso vale para erp e fdv. coloque como regra para o design de marca e ux design."):
-  - toda linha de tabela que tem ação (ver log, editar, reprocessar, duplicar, excluir...) mostra o botão "Ações ▾" com texto, sempre visível, na última coluna; "Editar" pode ficar à vista ao lado quando for a ação principal;
-  - nada de ícone sozinho ("⋯", "⋮", lápis) no lugar do botão; nada de ação escondida no clique da linha sem o botão;
-  - a coluna se chama "Ações", com o mesmo tamanho e posição em todas as tabelas do ERP e do FDV;
-  - revisão: tabela com ação sem o botão "Ações ▾" é achado e volta antes do print ir ao Alexandre.

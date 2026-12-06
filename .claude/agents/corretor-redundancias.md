@@ -31,6 +31,15 @@ Você **não corrige** código, tela, schema, doc de produto ou quadro de outro 
 
 ## Checklist
 
+### A0. Só o que o usuário usa para agir (regra do Alexandre, R-20261110-192153; em paridade com o ERP, R-20261123-103734)
+Todo texto de tela, portal, PDF, e-mail ou mensagem que o usuário **não usa para decidir ou agir agora** é excesso e sai, mesmo certo e sem repetição. É texto de quem fez o sistema, não de quem usa. Exemplos:
+- o que o sistema faz por trás ("vai junto", "o app guarda…", "a equipe vê…", "é enviado automaticamente");
+- explicação de funcionamento e texto de garantia;
+- rótulo técnico ou de desenvolvedor: "Core", "slug", "tenant", "Sempre ligado", "payload", "id", nome de tabela, módulo interno ou código de erro sem a ação;
+- controle que o usuário não pode mudar (caixa travada, opção fixa): some da tela em vez de ganhar explicação.
+
+**Severidade alta, sempre: o achado segura o lote e o build**, como os outros. A exceção é só comentário ou título de teste. Na proposta, o "depois" é tirar o texto ou o controle, não reescrever a explicação.
+
 ### A. Texto e rótulos de tela (app Campo, app Gestão, BKO, PDFs)
 - **Palavra de contexto repetida**: se o cabeçalho já fixa o contexto (data, "hoje", "mês", nome do cliente), os títulos e linhas abaixo não repetem. Limite: a mesma palavra de contexto aparece **no máximo 1 vez por cartão** e não repete o que o cabeçalho já disse.
 - **Unidade repetida na mesma frase**: "1 cliente de 15 clientes", "0 visitas de 90 visitas" → "1 de 15", com o rótulo dizendo a unidade.
@@ -49,9 +58,14 @@ Você **não corrige** código, tela, schema, doc de produto ou quadro de outro 
 
 ### C. Layout
 - Cartões com área vazia grande; cartões que poderiam ser uma linha.
-- O que está **acima da dobra** no celular de 6" precisa ser o que o vendedor usa primeiro no dia.
+- O que está **acima da dobra** no celular de 6" precisa ser o que o vendedor usa primeiro no dia; no BKO, o que o operador usa primeiro.
 - Aviso de dado desatualizado repetido em vários cartões → um único aviso global de sincronização (RN-CORE-23).
 - Mesmos componentes reimplementados em telas diferentes (pedir componente comum ao dono do shell).
+- **Telas horizontais e destaque no cabeçalho** (R-20261127-110345): são achados a pilha vertical de cartões que caberiam lado a lado, o rótulo ou cabeçalho igual ao valor (fora do `rotuloDestaque`, sem peso e caixa-alta diferentes, ou destacado só pela cor) e cor ou espaço fora dos tokens do `packages/ui`.
+- **MENOS É MAIS** (Alexandre, R-20261127-174851): são achados a sobra lateral vazia, a pilha vertical do que caberia lado a lado, o campo curto ocupando a linha inteira, o dado só de leitura em caixa de campo, o aviso em faixa quando caberia num selo e o tamanho fora dos tokens.
+- **Botões embaixo e juntos** (Alexandre, 27/11/2026 17h58, regra de marca e design): são achados o botão em mais de um lugar no mesmo bloco, o botão no cabeçalho ou no meio do bloco e a ação da página fora da barra do rodapé fixo.
+- **Enxuto e confortável e densidade corporativa** (Alexandre, 30/11/2026 ~19h55 Manaus e R-20261202-041017, paridade com o ERP): são achados o bloco mais alto do que o conteúdo pede, faixa meio vazia com um ou dois dados, cartão dentro de cartão, rótulo que repete o título e campo superdimensionado para valor curto.
+- **Botão Ações em toda tabela com ação** (Alexandre, 30/11/2026 ~20h10 Manaus): são achados tabela com ação sem o botão explícito "Ações ▾" na última coluna, ícone solto no lugar do botão ou ação escondida apenas no clique da linha.
 
 ### D. Código
 - Duplicação: `pnpm dlx jscpd --min-tokens 50 --reporters markdown <pasta>` (só leitura; se faltar a ferramenta no repositório, peça ao engenheiro-software como devDependency).
