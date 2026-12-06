@@ -4,7 +4,7 @@
  * O promotor não recebe preço (RN-CAT-05). Mesmo contrato e mesmo resultado na API e no aparelho.
  */
 import { z } from 'zod';
-import { definirConsulta } from '@macuxi/platform-sdk';
+import { ConsultaFotosHashRespostaSchema, definirConsulta } from '@macuxi/platform-sdk';
 import { Cents, Id } from '@macuxi/core/contracts';
 import { EquivaleA, Referencia, TrechoBusca } from './busca';
 import { VeiculoEscolhido } from './veiculo';
@@ -272,4 +272,22 @@ export const CONSULTA_SIMILARES_PRODUTO = definirConsulta({
   nome: 'catalogo.similares_produto@1',
   entrada: SimilaresProdutoEntradaSchema,
   saida: SimilaresProdutoSaidaSchema,
+});
+
+/**
+ * `catalogo.fotos_hash_produto@1` (Benchmark Mercos, 0134): consulta os hashes SHA-256 das fotos vivas de um produto
+ * para o integrador (Hub / Conector) evitar reenvio redundante de imagens ao S3.
+ */
+export const FotosHashProdutoEntradaSchema = z
+  .object({
+    produto_id: Id,
+    produto_external_id: z.string().trim().min(1).max(200).nullable().optional(),
+  })
+  .strict();
+export type FotosHashProdutoEntrada = z.infer<typeof FotosHashProdutoEntradaSchema>;
+
+export const CONSULTA_FOTOS_HASH_PRODUTO = definirConsulta({
+  nome: 'catalogo.fotos_hash_produto@1',
+  entrada: FotosHashProdutoEntradaSchema,
+  saida: ConsultaFotosHashRespostaSchema,
 });

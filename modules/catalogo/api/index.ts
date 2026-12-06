@@ -12,6 +12,7 @@ import { consultaMarcas } from './consulta-marcas';
 import { consultaEstoqueFilial } from './estoque-filial';
 import { consultaBuscaProdutos, consultaFotoProduto, consultaTextosProduto, consultaVeiculos } from './consultas-texto';
 import { consumidoresDoErp } from './consumidores-erp';
+import { consultaFotosHashProduto } from './galeria';
 import { criarPortaInterpretacaoHttp } from './ia';
 import { criarRepositorioPostgres, esquecerRetratoCatalogo } from './repositorio-postgres';
 import { criarRotasCatalogo, type DependenciasRotas } from './rotas';
@@ -37,7 +38,7 @@ export function criarModuloApiCatalogo(dep: DependenciasRotas): ModuloApi {
     rotas: [...criarRotasCatalogo(dep), rotaSimilaresProduto],
     sync: provedoresSyncCatalogo,
     consumidores: consumidoresDoErp,
-    consultas: [consultaPrecosCliente, consultaSugestoesPedido, consultaTextosProduto, consultaBuscaProdutos, consultaFotoProduto, consultaMarcas, consultaEstoqueFilial, consultaVeiculos, consultaSimilaresProduto],
+    consultas: [consultaPrecosCliente, consultaSugestoesPedido, consultaTextosProduto, consultaBuscaProdutos, consultaFotoProduto, consultaMarcas, consultaEstoqueFilial, consultaVeiculos, consultaSimilaresProduto, consultaFotosHashProduto],
     trabalhos: [trabalhoProcessarFotoLote],
   });
 }
