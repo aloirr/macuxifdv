@@ -123,11 +123,11 @@ describe('Empresa › Licenças (Tela Nova) e Dados cadastrais do portal (T-0214
     return html.slice(inicio, html.indexOf('</tr>', inicio));
   };
 
-  it('Licenças com plano: PageHeader (h1 + selo plano + contexto), Tabela Modelo 1, selo só na exceção, steppers, MenuAcoes e RodapeFixo (Salvar · Trocar plano · + Adicionar módulo)', () => {
+  it('Licenças com plano: PageHeader (h1 + pílula plano/valor + contexto), Tabela Modelo 1 com 8 colunas, steppers em TODAS as 6 linhas, 4 KPIs horizontais, selo só na exceção e RodapeFixo (Salvar alterações · Trocar plano · + Adicionar módulo)', () => {
     const html = renderizar(<EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />);
     expect(html).toContain('<h1');
     expect(html).toContain('>Licenças<');
-    expect(html).toContain('Plano PME');
+    expect(html).toContain('Plano PME · R$ 1.197,00/mês');
     expect(html).toContain('Teste até 27/11/2026');
     expect(html).toContain('Distribuidora Uma Ltda');
     expect(html).toContain('EX0104');
@@ -137,51 +137,81 @@ describe('Empresa › Licenças (Tela Nova) e Dados cadastrais do portal (T-0214
     expect(html).not.toContain('empresa-plano.cartao');
     expect(html).not.toContain('empresa-pagina.apps');
     expect(html).not.toContain('data-testid="empresa-cadastro"');
+    expect(html).not.toContain('Macuxi ERP');
 
-    // Colunas oficiais
-    for (const col of ['Módulo', 'Usuários', 'Contratadas', 'Situação']) {
+    // 8 colunas oficiais da simulação aprovada
+    for (const col of ['Módulo / Licença', 'Em uso', 'Contratadas', 'Adicionais', 'Unit. adicional', 'Subtotal', 'Situação', 'Ações']) {
       expect(html).toContain(`>${col}<`);
     }
 
-    // Selo só na exceção: Regular em texto limpo; No limite (warning) e Inativa (neutral) com selo
+    // Stepper − / + em TODAS as 6 linhas (inclusive Vendedor, Gestor e BKO!)
+    for (const item of ['vendedor', 'gestor', 'bko', 'promotor', 'pesquisa', 'treinamento']) {
+      expect(html).toContain(`data-testid="empresa-licencas.menos-${item}"`);
+      expect(html).toContain(`data-testid="empresa-licencas.mais-${item}"`);
+      expect(html).toContain(`data-testid="empresa-licencas.contratadas-${item}"`);
+    }
+
+    // Selo só na exceção: Regular em texto limpo (ZERO badge verde); No limite (warning) e Inativa (neutral) com selo
     const linVendedor = linhaTabela(html, 'vendedor');
-    expect(linVendedor).toContain('14 usuários');
+    expect(linVendedor).toContain('No plano: 20 un · R$ 47,50/un');
+    expect(linVendedor).toContain('R$ 54,63');
+    expect(linVendedor).toContain('Incluso no plano');
+    expect(linVendedor).toContain('>14<');
     expect(linVendedor).toContain('>20<');
     expect(linVendedor).toContain('<span class="text-ink-2">Regular</span>');
     expect(linVendedor).not.toContain('bg-success-soft');
     expect(linVendedor).toContain('empresa-licencas.acoes.vendedor');
 
     const linGestor = linhaTabela(html, 'gestor');
-    expect(linGestor).toContain('2 usuários');
+    expect(linGestor).toContain('No plano: 2 un · R$ 66,50/un');
+    expect(linGestor).toContain('R$ 76,48');
     expect(linGestor).toContain('No limite');
     expect(linGestor).toContain('bg-warning-soft');
 
     const linPromotor = linhaTabela(html, 'promotor');
     expect(linPromotor).toContain('Promotor Avulso');
-    expect(linPromotor).toContain('3 usuários');
-    expect(linPromotor).toContain('empresa-licencas.menos-promotor');
-    expect(linPromotor).toContain('empresa-licencas.mais-promotor');
+    expect(linPromotor).toContain('Módulo avulso · por licença');
+    expect(linPromotor).toContain('R$ 80,00');
+    expect(linPromotor).toContain('R$ 240,00');
     expect(linPromotor).toContain('No limite');
 
     const linTreinamento = linhaTabela(html, 'treinamento');
-    expect(linTreinamento).toContain('0 usuários');
     expect(linTreinamento).toContain('Inativa');
     expect(linTreinamento).toContain('bg-neutral-soft');
 
-    // Rodapé único com Salvar (desabilitado sem alterações), Trocar plano e + Adicionar módulo (Treinamento inativo)
-    expect(naOrdem(html, 'empresa-pagina.licencas', 'empresa-licencas.tabela', 'empresa-licencas.rodape')).toBe(true);
+    // Bloco de 4 KPIs horizontais (Plano atual, Licenças adicionais +15%, Módulos avulsos, Total mensal)
+    expect(html).toContain('data-testid="empresa-licencas.kpis"');
+    expect(html).toContain('data-testid="empresa-licencas.kpi-plano"');
+    expect(html).toContain('data-testid="empresa-licencas.kpi-adicionais"');
+    expect(html).toContain('data-testid="empresa-licencas.kpi-avulsos"');
+    expect(html).toContain('data-testid="empresa-licencas.kpi-total"');
+    expect(html).toContain('R$ 1.197,00/mês');
+    expect(html).toContain('R$ 340,00/mês');
+    expect(html).toContain('R$ 1.537,00/mês');
+
+    // Rodapé único com Salvar alterações (desabilitado sem alterações), Trocar plano e + Adicionar módulo (Treinamento inativo)
+    expect(naOrdem(html, 'empresa-pagina.licencas', 'empresa-licencas.tabela', 'empresa-licencas.kpis', 'empresa-licencas.rodape')).toBe(true);
     expect(html).toMatch(/data-testid="empresa-licencas\.salvar"[^>]*disabled/);
+    expect(html).toContain('>Salvar alterações<');
     expect(html).toContain('data-testid="empresa-plano.trocar"');
     expect(html).toContain('>Trocar plano<');
     expect(html).toContain('data-testid="empresa-licencas.adicionar-modulo"');
     expect(html).toContain('>+ Adicionar módulo<');
   });
 
-  it('Licenças com plano excedido: exibe selo danger "Excedida" somente na linha excedida', () => {
+  it('Licenças com plano excedido e adicionais (+15%): exibe bloco LICENCA_EXCEDIDA, selo danger e totais exatos', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
     qc.setQueryData(
       chaveDaFicha(TENANT),
-      fichaExemplo({ tenant_id: TENANT, emUso: { vendedor: 25, gestor: 1, bko: 1, promotor: 2, pesquisa: 4 } }),
+      fichaExemplo({
+        tenant_id: TENANT,
+        adicionais: [
+          { adicional: 'promotor', quantidade: 2 },
+          { adicional: 'pesquisa', quantidade: 3 },
+        ],
+        licencasAdicionais: { vendedor: 2, gestor: 1 },
+        emUso: { vendedor: 21, gestor: 3, bko: 2, promotor: 1, pesquisa: 4, treinamento: 0 },
+      }),
     );
     qc.setQueryData(CHAVE_PLANOS, PLANOS_EXEMPLO);
     const html = renderToStaticMarkup(
@@ -189,10 +219,18 @@ describe('Empresa › Licenças (Tela Nova) e Dados cadastrais do portal (T-0214
         <EmpresaLicencas tenant={TENANT} modulos={MODULOS} empresa={EMPRESA_EXEMPLO} />
       </QueryClientProvider>,
     );
-    const linVendedor = linhaTabela(html, 'vendedor');
-    expect(linVendedor).toContain('Excedida');
-    expect(linVendedor).toContain('bg-danger-soft');
-    expect(linhaTabela(html, 'gestor')).toContain('<span class="text-ink-2">Regular</span>');
+    expect(html).toContain('data-testid="empresa-licencas.excecoes"');
+    expect(html).toContain('LICENCA_EXCEDIDA');
+    expect(html).toContain('Ajuste necessário antes de salvar (1)');
+    expect(html).toContain('Inative 1 usuário em Ações ▾ → Gerenciar usuários.');
+    expect(linhaTabela(html, 'pesquisa')).toContain('Excedida');
+    expect(linhaTabela(html, 'pesquisa')).toContain('bg-danger-soft');
+    expect(linhaTabela(html, 'vendedor')).toContain('+2');
+    expect(linhaTabela(html, 'vendedor')).toContain('R$ 109,26');
+    expect(linhaTabela(html, 'vendedor')).toContain('<span class="text-ink-2">Regular</span>');
+    expect(html).toContain('R$ 185,74/mês');
+    expect(html).toContain('R$ 190,00/mês');
+    expect(html).toContain('R$ 1.572,74/mês');
   });
 
   it('Dados cadastrais (T-0236): formulário editável direto em 12 colunas com Logo ao lado de Contato e Administradores abaixo; sem Plano nem Apps', () => {
