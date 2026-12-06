@@ -347,6 +347,8 @@ export const ROTAS_CATALOGO = {
   fotoPrincipal: 'produtos/:id/foto-principal',
   /** T-0205, RN-CAT-23: galeria do produto (GET lista, POST adiciona). */
   fotosProduto: 'produtos/:id/fotos',
+  /** Benchmark Mercos (RN-CAT-25, 0134): consulta de hashes SHA-256 das fotos vivas para evitar reenvio S3. */
+  fotosHashProduto: 'produtos/:id/fotos-hash',
   /** `PUT` da ordem; o caminho fixo é registrado antes do `:midia_id` (DELETE). */
   ordemFotosProduto: 'produtos/:id/fotos/ordem',
   fotoProduto: 'produtos/:id/fotos/:midia_id',

@@ -10,9 +10,10 @@
  * Toda escrita pega a trava por produto (a mesma do lote por ZIP) e passa pelo ponto único `miniatura.ts`. As regras (teto,
  * ordem, renumeração) são do `domain/galeria.ts`; aqui entram I/O, auditoria e erros. Os bytes vão por `PUT /v1/arquivos/:id`.
  */
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, type ClienteBanco, type ContextoRota, type RotaModulo } from '@macuxi/platform-sdk';
+import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, implementarConsulta, type ClienteBanco, type ConsultaFotosHashResposta, type ContextoRota, type RotaModulo } from '@macuxi/platform-sdk';
 import {
   AdicionarFotoProduto,
+  CONSULTA_FOTOS_HASH_PRODUTO,
   ERROS_GALERIA,
   FOTOS_PRODUTO_MAX,
   OrdenarFotosProduto,
@@ -193,5 +194,77 @@ export function criarRotasGaleria(dep: Pick<DependenciasRotas, 'repositorio' | '
     },
   };
 
-  return [listar, adicionar, ordenar, remover];
+  const listarHashes: RotaModulo = {
+    metodo: 'GET',
+    caminho: ROTAS_CATALOGO.fotosHashProduto,
+    acao: 'produto.consultar',
+    carteira: 'nao_se_aplica',
+    params: ParamsProduto,
+    async executar(ctx: Ctx<unknown, unknown, ParamsProduto>): Promise<ConsultaFotosHashResposta> {
+      return ctx.comTenant(async (db, tx) => {
+        const produto = await produtoOu404(dep.repositorio(ctx, db, tx), ctx.params.id);
+        return consultarHashesFotosProduto(db, ctx.usuario.tenant_id, produto.id);
+      });
+    },
+  };
+
+  return [listar, listarHashes, adicionar, ordenar, remover];
 }
+
+interface LinhaFotoHash {
+  id: string;
+  arquivo_id: string | null;
+  ordem: number;
+  principal: boolean;
+  hash_conteudo: string | null;
+  updated_at: Date | string;
+}
+
+const SQL_FOTOS_HASH_VIVAS = `select id, arquivo_id, ordem::int as ordem, principal, hash_conteudo, updated_at
+  from catalogo.produto_midia
+  where tenant_id = $1::uuid and produto_id = $2::uuid and tipo = 'foto' and deleted_at is null
+  order by ordem, id`;
+
+/**
+ * RN-CAT-25 (Benchmark Mercos, 0134): consulta os hashes SHA-256 das fotos vivas de um produto
+ * utilizando o índice `produto_midia_fotos_hash_ix`, evitando reenvio desnecessário ao S3.
+ */
+export async function consultarHashesFotosProduto(
+  db: ClienteBanco,
+  tenantId: string,
+  produtoId: string,
+  produtoExternalId?: string | null,
+): Promise<ConsultaFotosHashResposta> {
+  const { rows } = await db.query<LinhaFotoHash>(SQL_FOTOS_HASH_VIVAS, [tenantId, produtoId]);
+  const hashesVistos = new Set<string>();
+  const hashes: string[] = [];
+
+  const fotos = rows.map((r) => {
+    const sha256 = r.hash_conteudo ? r.hash_conteudo.trim().toLowerCase() : null;
+    if (sha256 && !hashesVistos.has(sha256)) {
+      hashesVistos.add(sha256);
+      hashes.push(sha256);
+    }
+    return {
+      midia_id: r.id,
+      arquivo_id: r.arquivo_id,
+      ordem: r.ordem,
+      principal: r.principal,
+      sha256,
+      atualizado_em: new Date(r.updated_at).toISOString(),
+    };
+  });
+
+  return {
+    produto_id: produtoId,
+    ...(produtoExternalId !== undefined ? { produto_external_id: produtoExternalId } : {}),
+    total_fotos: fotos.length,
+    hashes,
+    fotos,
+  };
+}
+
+/** Consulta inter-módulo `catalogo.fotos_hash_produto@1` (usada pelo Hub de Integração sem cruzar schema). */
+export const consultaFotosHashProduto = implementarConsulta(CONSULTA_FOTOS_HASH_PRODUTO, async (entrada, ctx) => {
+  return consultarHashesFotosProduto(ctx.db, ctx.usuario.tenant_id, entrada.produto_id, entrada.produto_external_id);
+});
