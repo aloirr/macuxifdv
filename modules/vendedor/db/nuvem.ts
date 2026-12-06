@@ -203,6 +203,9 @@ export const pedido = vendedor.table('pedido', {
   posicao_operacional: text('posicao_operacional', { enum: ['pendente', 'bloqueado_credito', 'bloqueado_comercial', 'liberado', 'em_separacao', 'faturado_parcial', 'faturado', 'cancelado'] }),
   criticas_erp: jsonb('criticas_erp').$type<Array<{ codigo: string; severidade: 'info' | 'aviso' | 'erro'; mensagem: string; sequencia_item?: number; registrado_em: string }>>(),
   itens_cortados_erp: jsonb('itens_cortados_erp').$type<Array<{ sequencia: number; produto_external_id: string; quantidade_pedida: number; quantidade_atendida: number; quantidade_cortada: number; motivo: string }>>(),
+  // --- 0131 (T-0246): desconto SUFRAMA (ZFM) e origem da simulação fiscal (100% aditivo) ---
+  v_desconto_suframa_cents: bigint('v_desconto_suframa_cents', { mode: 'number' }),
+  impostos_origem: text('impostos_origem', { enum: ['local', 'erp_simulacao', 'erp_retorno'] }),
 });
 
 /**
@@ -297,6 +300,8 @@ export const pedidoItem = vendedor.table('pedido_item', {
   v_icms_st_cents: bigint('v_icms_st_cents', { mode: 'number' }),
   /** IPI do item vindo do ERP, >= 0 (CHECK). */
   v_ipi_cents: bigint('v_ipi_cents', { mode: 'number' }),
+  /** 0131 (T-0246): desconto SUFRAMA (ZFM) do item, >= 0 (CHECK). */
+  v_desconto_suframa_cents: bigint('v_desconto_suframa_cents', { mode: 'number' }),
 });
 
 /**

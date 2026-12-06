@@ -339,6 +339,10 @@ export const filial = core.table('filial', {
   erp_alterado_em: timestamp('erp_alterado_em', { withTimezone: true, precision: 3 }),
   /** 0062 (T-0095): gravada pela API do BKO ao desativar, limpa ao reativar; preenchida, a carga do ERP não reativa (gatilho <tabela>_desligado_no_bko). Fora do pull. */
   desligado_no_bko_em: timestamp('desligado_no_bko_em', { withTimezone: true, precision: 3 }),
+  /** 0131 (T-0247): regras comerciais por filial e gatilho de Frete CIF grátis (100% aditivas, nullable). */
+  minimo_cif_cents: bigint('minimo_cif_cents', { mode: 'number' }),
+  minimo_faturamento_cents: bigint('minimo_faturamento_cents', { mode: 'number' }),
+  modalidade_frete_padrao: text('modalidade_frete_padrao', { enum: ['cif', 'fob'] }),
 });
 
 /** Origem da foto do PDV (0057, T-0147): câmera do app ou galeria (a galeria vale só para as fotos do PDV). */
@@ -626,6 +630,26 @@ export const notaErp = core.table('nota_erp', {
    */
   supervisor_id: uuid('supervisor_id'),
   gerente_id: uuid('gerente_id'),
+});
+
+/**
+ * 0131 (T-0244): itens das NF-es recebidas do ERP, vinculados a `core.nota_erp` (FK composta) e `core.cliente` (FK composta).
+ * Fora do pull do app (consultados online em Cliente 360 › Notas fiscais e itens); Regra 5 + RLS ativo e forçado.
+ */
+export const notaFiscalItem = core.table('nota_fiscal_item', {
+  ...comuns(),
+  nota_id: uuid('nota_id').notNull(),
+  cliente_id: uuid('cliente_id').notNull(),
+  sequencia: integer('sequencia').notNull(),
+  produto_id: uuid('produto_id'),
+  produto_codigo: text('produto_codigo').notNull(),
+  produto_nome: text('produto_nome').notNull(),
+  unidade: text('unidade'),
+  fator: numeric('fator', { precision: 9, scale: 4, mode: 'number' }),
+  quantidade: numeric('quantidade', { precision: 14, scale: 4, mode: 'number' }).notNull(),
+  preco_unitario_cents: bigint('preco_unitario_cents', { mode: 'number' }).notNull(),
+  total_cents: bigint('total_cents', { mode: 'number' }).notNull(),
+  erp_alterado_em: timestamp('erp_alterado_em', { withTimezone: true, precision: 3 }),
 });
 
 export const TIPOS_MOTIVO = ['nao_venda', 'cliente_fechado', 'fora_do_raio'] as const;

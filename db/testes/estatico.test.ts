@@ -58,6 +58,9 @@ const TABELAS_INTEGRACAO = [
   'integracao.cliente_fila_erp',
   // 0123 (T-0227, ADR 0089): integracao-api-rest-e-consumidor-erp.db.test.ts
   'integracao.empresa_modo', 'integracao.idempotencia_api', 'integracao.conexao_erp_rest', 'integracao.erp_cursor', 'integracao.webhook_recebido',
+  // 0130 (Frente F, ADR 0092): integracao-compat-maxpedido-0130.db.test.ts
+  'integracao.compat_credencial', 'integracao.compat_endpoint_metrica', 'integracao.compat_sequencia',
+  'integracao.compat_pedido_mapa', 'integracao.compat_cliente_mapa', 'integracao.compat_staging',
 ] as const;
 /** Tabelas do schema promotor (0015, T-0056): 9 cadastros de trade (pull) e 11 coletas (push). */
 const TABELAS_PROMOTOR = [
@@ -167,6 +170,8 @@ const TABELAS_0128 = [
   'plataforma.ia_telemetria_execucao',
   'plataforma.ia_resumo_executivo',
 ] as const;
+/** Tabelas novas da 0131 (Fase 2: itens de NF-e e produtos similares; fase2-nota-itens-similares-cif-impostos-0131.db.test.ts). */
+const TABELAS_0131 = ['core.nota_fiscal_item', 'catalogo.produto_similar'] as const;
 /** Funções SECURITY DEFINER dos gatilhos de espelho da 0107 (ADR 0073, janela de transição). */
 const ESPELHO_0105 = ['plataforma.perfil_permissao_espelho', 'plataforma.perfil_espelho', 'plataforma.parametro_espelho', 'plataforma.tenant_semear_concessoes'];
 const migracoes = lerMigracoes();
@@ -295,6 +300,8 @@ describe('migrações (estático)', () => {
     expect(nomes[126]).toBe('0127_ibge_enderecos_caixa_master_preco_unidade'); // Frente B: IBGE completo (uf/municipio/bairro), codigo_uf/codigo_municipio + 3 endereços únicos, Caixa Master em core.produto e unidade NOT NULL em tabela_preco_item
     expect(nomes[127]).toBe('0128_plataforma_assistente_ia'); // Frente C (ADR 0090): cofre cifrado de provedores IA, travas globais, cotas por empresa/usuário, telemetria LGPD e funções sa_ia_* / ia_*
     expect(nomes[128]).toBe('0129_fase1_credito_ncc_e_retorno_operacional'); // Fase 1 (T-0240 + T-0242): credito_devolucao_cents (NCC) em core.cliente_financeiro e posicao_operacional/criticas/itens_cortados em pedido_fila_erp, pedido_retorno e vendedor.pedido (fase1-credito-retorno-0129.db.test.ts)
+    expect(nomes[129]).toBe('0130_integracao_compat_maxpedido'); // Frente F (ADR 0092): Modo 3 Compatibilidade maxPedido (integracao-compat-maxpedido-0130.db.test.ts)
+    expect(nomes[130]).toBe('0131_fase2_nota_itens_similares_cif_impostos'); // Fase 2 (T-0244..T-0247): core.nota_fiscal_item, catalogo.produto_similar, previsão de chegada no estoque, SUFRAMA no pedido/item e regras CIF por filial (fase2-nota-itens-similares-cif-impostos-0131.db.test.ts)
     expect(nomes[61]).toBe('0062_core_catalogo_erp_ordem'); // T-0095 (RN-INT-02/04): erp_alterado_em em mais 9 tabelas do Core e do Catálogo, desligado_no_bko_em em filial e tabela_preco, gatilhos <tabela>_versao_erp e <tabela>_desligado_no_bko e 5 índices da maior versão (erp-ordem.test.ts)
     expect(nomes[60]).toBe('0061_vendedor_reserva_filial'); // T-0149 (RN-VEN-20): vendedor.pedido_item.filial_id derivada do pedido por gatilho e índice da reserva por (tenant, produto, filial) (reserva-filial.test.ts)
     expect(nomes[59]).toBe('0060_vendedor_pedido_item_marca'); // T-0159: vendedor.pedido_item.marca, retrato nulo 1..100 da marca do produto (pedido-item-marca.test.ts)
@@ -369,6 +376,7 @@ describe('migrações (estático)', () => {
         ...TABELAS_0117,
         ...TABELAS_0127,
         ...TABELAS_0128,
+        ...TABELAS_0131,
         'plataforma.super_admin_perfil_permissao',
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,
@@ -971,7 +979,7 @@ describe('T-0032: 0010 schema integracao e 0011 retenção da outbox (estático,
     // 0124 (T-0227 Fase 2A, ADR 0089): autenticar_chave recriada (drop + create com escopos e nome) e autenticar_webhook_erp, só ao macuxi_app (integracao-funcoes-rest-0124.db.test.ts)
     // 0128 (Frente C, ADR 0090): as 10 sa_ia_* do portal (só macuxi_portal) e ia_contexto_execucao / ia_status_usuario (só macuxi_app) (assistente-ia-0128.db.test.ts)
     expect(novas.map((x) => x[1]).sort()).toEqual(
-      ['plataforma.resumo_outbox', 'plataforma.tenants_ativos', ...FUNCOES_SA_0035.map(nome), ...FUNCOES_SA.map(nome).filter((f) => !reescritas039.includes(f)), ...recriadas040, ...FUNCOES_SA_0042.map(nome), 'plataforma.sa_admins_da_empresa', 'plataforma.tenant_por_codigo', ...FUNCOES_SA_0058.map(nome), 'plataforma.expurgar_diagnosticos', 'core.promotor_conferir', ...FUNCOES_SA_0070.map(nome), ...FUNCOES_SA_0072.map(nome), ...FUNCOES_WORKER_0072.map(nome), nome(DADOS_LEGAIS_PUBLICOS), ...FUNCOES_SA_0073.map(nome), 'core.filial_cadastro_conferir', 'plataforma.sa_sessao_valida', 'plataforma.trabalho_reservar', 'plataforma.trabalho_devolver', 'plataforma.trabalho_renovar', 'core.usuario_codigo_fdv', ...FUNCOES_SA_CARGA.map(nome), 'plataforma.frases_carga_ativas', ...FUNCOES_SA_LOGO.map(nome), ...FUNCOES_SA_PLANOS.map(nome), 'core.expurgar_rastreamento', ...FUNCOES_SA_OCULTAR_MARCA.map(nome), 'core.cliente_codigo_fdv', ...FUNCOES_SA_ZERAR.map(nome), ...FUNCOES_WORKER_ZERAR.map(nome), 'plataforma.limpar_cadastros', ...FUNCOES_SA_0102.map(nome), ...FUNCOES_SA_0103.map(nome), ...ESPELHO_0105, 'plataforma.perfil_concessao_conferir', 'plataforma.arquivos_descartados', 'plataforma.marcar_bytes_removidos', 'plataforma.tenant_por_email', 'plataforma.email_em_outra_empresa', 'plataforma.sa_sessao_valida', ...FUNCOES_SA_0113.map(nome), 'core.hierarquia_projetar', 'core.usuario_hierarquia_legado', 'core.equipe_hierarquia_legado', 'plataforma.dados_da_empresa_atual', 'plataforma.gravar_dados_da_empresa_atual', ...FUNCOES_SA_COMUNICADO.map(nome), ...FUNCOES_SA_0121.map(nome), ...FUNCOES_SA_0122.map(nome), 'integracao.autenticar_chave', 'integracao.autenticar_webhook_erp', ...FUNCOES_SA_0128.map(nome), 'plataforma.ia_contexto_execucao', 'plataforma.ia_status_usuario'].sort(),
+      ['plataforma.resumo_outbox', 'plataforma.tenants_ativos', ...FUNCOES_SA_0035.map(nome), ...FUNCOES_SA.map(nome).filter((f) => !reescritas039.includes(f)), ...recriadas040, ...FUNCOES_SA_0042.map(nome), 'plataforma.sa_admins_da_empresa', 'plataforma.tenant_por_codigo', ...FUNCOES_SA_0058.map(nome), 'plataforma.expurgar_diagnosticos', 'core.promotor_conferir', ...FUNCOES_SA_0070.map(nome), ...FUNCOES_SA_0072.map(nome), ...FUNCOES_WORKER_0072.map(nome), nome(DADOS_LEGAIS_PUBLICOS), ...FUNCOES_SA_0073.map(nome), 'core.filial_cadastro_conferir', 'plataforma.sa_sessao_valida', 'plataforma.trabalho_reservar', 'plataforma.trabalho_devolver', 'plataforma.trabalho_renovar', 'core.usuario_codigo_fdv', ...FUNCOES_SA_CARGA.map(nome), 'plataforma.frases_carga_ativas', ...FUNCOES_SA_LOGO.map(nome), ...FUNCOES_SA_PLANOS.map(nome), 'core.expurgar_rastreamento', ...FUNCOES_SA_OCULTAR_MARCA.map(nome), 'core.cliente_codigo_fdv', ...FUNCOES_SA_ZERAR.map(nome), ...FUNCOES_WORKER_ZERAR.map(nome), 'plataforma.limpar_cadastros', ...FUNCOES_SA_0102.map(nome), ...FUNCOES_SA_0103.map(nome), ...ESPELHO_0105, 'plataforma.perfil_concessao_conferir', 'plataforma.arquivos_descartados', 'plataforma.marcar_bytes_removidos', 'plataforma.tenant_por_email', 'plataforma.email_em_outra_empresa', 'plataforma.sa_sessao_valida', ...FUNCOES_SA_0113.map(nome), 'core.hierarquia_projetar', 'core.usuario_hierarquia_legado', 'core.equipe_hierarquia_legado', 'plataforma.dados_da_empresa_atual', 'plataforma.gravar_dados_da_empresa_atual', ...FUNCOES_SA_COMUNICADO.map(nome), ...FUNCOES_SA_0121.map(nome), ...FUNCOES_SA_0122.map(nome), 'integracao.autenticar_chave', 'integracao.autenticar_webhook_erp', ...FUNCOES_SA_0128.map(nome), 'plataforma.ia_contexto_execucao', 'plataforma.ia_status_usuario', 'integracao.autenticar_compat_login'].sort(),
     );
     for (const x of novas) expect(x[2], `${x[1]}: pg_temp por último`).toMatch(/, pg_temp$/);
     expect(depois.flatMap((m) => [...m.up.matchAll(/create function ([a-z_]+\.[a-z_]+)\([^)]*\)[^;]*?security definer/g)]).length).toBe(novas.length);

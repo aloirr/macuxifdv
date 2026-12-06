@@ -213,6 +213,10 @@ export const estoqueSaldo = catalogo.table('estoque_saldo', {
   atualizado_erp_em: timestamp('atualizado_erp_em', { withTimezone: true }),
   /** 0062 (T-0095): último `alterado_em` do ERP aplicado (timestamptz(3)); nulo = nunca veio do ERP. Mais antigo não grava (gatilho <tabela>_versao_erp). Fora do pull. */
   erp_alterado_em: timestamp('erp_alterado_em', { withTimezone: true, precision: 3 }),
+  /** 0131 (T-0245): previsão de chegada de reposição (OC), 100% aditiva e opcional. */
+  previsao_chegada_em: date('previsao_chegada_em'),
+  oc_numero: text('oc_numero'),
+  oc_quantidade_escala4: bigint('oc_quantidade_escala4', { mode: 'number' }),
 });
 
 export const ORIGENS_BUSCA_LOG = ['llm', 'regras', 'cache', 'offline'] as const;
@@ -244,6 +248,20 @@ export const produtoRelacao = catalogo.table('produto_relacao', {
   tipo: text('tipo', { enum: TIPOS_RELACAO_PRODUTO_BANCO }).notNull(),
   ordem: integer('ordem').notNull().default(0),
   ativo: boolean('ativo').notNull().default(true),
+});
+
+/**
+ * 0131 (T-0245): produtos similares (substitutos diretos em caso de ruptura). produto_id e similar_produto_id SEM FK
+ * (core.produto é outro schema) e distintos (CHECK). Pull escopo tenant (`produto_similar_sync_ix`).
+ */
+export const produtoSimilar = catalogo.table('produto_similar', {
+  ...comuns(),
+  produto_id: uuid('produto_id').notNull(),
+  similar_produto_id: uuid('similar_produto_id').notNull(),
+  ordem: integer('ordem').notNull().default(0),
+  motivo: text('motivo'),
+  ativo: boolean('ativo').notNull().default(true),
+  erp_alterado_em: timestamp('erp_alterado_em', { withTimezone: true, precision: 3 }),
 });
 
 // --- 0045 (T-0113, ADR 0034): marcas concorrentes, lista única do tenant ---
