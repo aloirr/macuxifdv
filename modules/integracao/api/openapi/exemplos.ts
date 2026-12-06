@@ -689,6 +689,10 @@ export const EXEMPLOS_ERRO_ROTA: Record<string, Record<number, readonly Exemplo[
     ],
     426: [ex('versao_conector_nao_suportada', 'Conector abaixo da versão mínima', ERRO_426)],
   },
+  simular_impostos: {
+    400: [ex('requisicao_invalida', 'Corpo fora do contrato', ERRO_400_REQUISICAO)],
+    426: [ex('versao_conector_nao_suportada', 'Conector abaixo da versão mínima', ERRO_426)],
+  },
   clientes_pendentes: {
     403: [ex('acesso_negado', 'Conector que não recebe pedidos aprovados também não recebe clientes novos', erro('acesso_negado', 'Este Conector não recebe clientes novos (na v1 só o Conector que recebe os pedidos aprovados também recebe os clientes). Ajuste em Integração ERP > Conectores.'))],
     426: [ex('versao_conector_nao_suportada', 'Conector abaixo da versão mínima', ERRO_426)],
@@ -707,3 +711,47 @@ export const EXEMPLOS_ERRO_ROTA: Record<string, Record<number, readonly Exemplo[
     400: [ex('requisicao_invalida', 'Corpo fora do contrato', erro('requisicao_invalida', 'Dados inválidos em corpo.', { detalhes: { problemas: [{ caminho: 'corpo.versao_conector', mensagem: 'versão deve seguir o formato MAIOR.MENOR.PATCH (ex.: 1.1.0)' }] } }))],
   },
 };
+
+export const EXEMPLOS_SIMULAR_IMPOSTOS: readonly Exemplo[] = [
+  ex('simulacao_zfm', 'Simulação com ICMS-ST, IPI e Desconto SUFRAMA (ZFM)', {
+    cliente_external_id: 'CLI-1042',
+    filial_external_id: 'FIL-01',
+    uf_destino: 'AM',
+    suframa_habilitado: true,
+    itens: [
+      {
+        sequencia: 1,
+        produto_external_id: 'PAST-4410',
+        quantidade: 10,
+        preco_unitario_cents: 11850,
+        desconto_cents: 0,
+        ncm: '87083019',
+        aliquota_icms_st_bps: 800,
+        aliquota_ipi_bps: 300,
+        desconto_suframa_bps: 700,
+      },
+    ],
+  }),
+];
+
+export const EXEMPLOS_SIMULAR_IMPOSTOS_RESPOSTA: readonly Exemplo[] = [
+  ex('simulacao_zfm_ok', 'Totais por fora calculados em centavos inteiros', {
+    origem: 'local',
+    subtotal_cents: 118500,
+    v_icms_st_cents: 9480,
+    v_ipi_cents: 3555,
+    v_desconto_suframa_cents: 8295,
+    total_com_impostos_cents: 123240,
+    itens: [
+      {
+        sequencia: 1,
+        produto_external_id: 'PAST-4410',
+        subtotal_cents: 118500,
+        v_icms_st_cents: 9480,
+        v_ipi_cents: 3555,
+        v_desconto_suframa_cents: 8295,
+        total_com_impostos_cents: 123240,
+      },
+    ],
+  }),
+];

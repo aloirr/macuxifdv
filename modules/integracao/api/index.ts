@@ -8,7 +8,7 @@
 import { definirApiConector, definirModuloApi, type ContextoConector, type ModuloApi, type RotaConector } from '@macuxi/platform-sdk';
 import type { z } from 'zod';
 import manifest from '../manifest';
-import { CabecalhosConector, ParamsCliente, ParamsLote, ParamsPedido, QueryClientesPendentes, QueryConsultaLote, QueryPedidosPendentes, ReconciliacaoEnvio, ROTAS_HUB, RetornoCliente, RetornoErp, SinalConector } from '../contracts';
+import { CabecalhosConector, ParamsCliente, ParamsLote, ParamsPedido, QueryClientesPendentes, QueryConsultaLote, QueryPedidosPendentes, ReconciliacaoEnvio, ROTAS_HUB, RetornoCliente, RetornoErp, SimularImpostosEntrada, SinalConector } from '../contracts';
 import { consumidorLoteRecebido } from './aplicar-lote';
 import { consumidorMarcaDesconhecida } from './consumidor-marca-desconhecida';
 import { rotaApagarMapeamento, rotaGravarMapeamento, rotaListarMapeamentos, rotaReprocessarRetidos } from './bko-mapeamento';
@@ -30,7 +30,7 @@ import { rotaGuiaPdf } from './guia-pdf-rota';
 import { rotaGravarPolitica, rotaLerPolitica } from './bko-politica';
 import { consultarCursor, consultarLote, enviarLote, enviarReconciliacao } from './rotas-lotes';
 import { clientesPendentes, retornoCliente } from './rotas-clientes';
-import { pedidosPendentes, retornoPedido, sinalDeVida } from './rotas-pedidos';
+import { pedidosPendentes, retornoPedido, simularImpostosPedido, sinalDeVida } from './rotas-pedidos';
 import type { PortaHttpErp } from './cliente-http-erp';
 
 export { gerarOpenApiHub, openApiHub, type DocumentoOpenApi } from './openapi/gerar';
@@ -114,6 +114,7 @@ export function criarModuloApiIntegracao(o: {
     rota({ ...doContrato('enviar_reconciliacao'), corpo: ReconciliacaoEnvio, executar: enviarReconciliacao }),
     rota({ ...doContrato('pedidos_pendentes'), query: QueryPedidosPendentes, executar: pedidosPendentes }),
     rota({ ...doContrato('retorno_pedido'), params: ParamsPedido, corpo: RetornoErp, executar: retornoPedido }),
+    rota({ ...doContrato('simular_impostos'), corpo: SimularImpostosEntrada, executar: simularImpostosPedido }),
     rota({ ...doContrato('clientes_pendentes'), query: QueryClientesPendentes, executar: clientesPendentes }),
     rota({ ...doContrato('retorno_cliente'), params: ParamsCliente, corpo: RetornoCliente, executar: retornoCliente }),
     rota({ ...doContrato('sinal'), corpo: SinalConector, executar: (ctx: ContextoConector<ConectorHub, SinalConector>) => sinalDeVida(ctx, auth.politicaDaRequisicao(ctx as ContextoConector<ConectorHub>)) }),

@@ -33,7 +33,7 @@ describe('Guia da API em PDF (docs/guia-api-hub.pdf)', () => {
 
   it('tem uma seção por operação do OpenAPI, com método, caminho, exemplo JSON e tabela de campos', () => {
     const operacoes = Object.entries(doc.paths).flatMap(([caminho, ops]) => Object.entries(ops).map(([metodo, op]) => ({ caminho, metodo, id: (op as { operationId: string }).operationId })));
-    expect(operacoes).toHaveLength(9);
+    expect(operacoes).toHaveLength(10);
     for (const o of operacoes) {
       const s = secoes.find((x) => x.id === `rota-${o.id}`);
       expect(s, o.id).toBeDefined();
