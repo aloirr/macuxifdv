@@ -147,6 +147,60 @@ export function alternarEscopoMatrizFdv(
   return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => conjunto.has(e));
 }
 
+/** Lista todos os escopos válidos de uma linha da matriz do FDV. */
+export function escoposDoRecursoMatrizFdv(recurso: RecursoApiRestFdv): EscopoApiRestFdv[] {
+  const resultado: EscopoApiRestFdv[] = [];
+  for (const acao of ACOES_MATRIZ_FDV) {
+    const escopo = montarEscopoRestFdv(recurso, acao);
+    if (escopo) resultado.push(escopo);
+  }
+  return resultado;
+}
+
+/** Todos os escopos válidos dos 16 recursos visíveis na matriz do FDV. */
+export const TODOS_ESCOPOS_MATRIZ_FDV: readonly EscopoApiRestFdv[] = Object.freeze(
+  [
+    ...RECURSOS_MATRIZ_CADASTROS_FDV,
+    ...RECURSOS_MATRIZ_OPERACIONAIS_FDV,
+    ...RECURSOS_MATRIZ_EXCLUSIVOS_FDV,
+  ].flatMap((item) => escoposDoRecursoMatrizFdv(item.recurso)),
+);
+
+/** Marca ou desmarca todos os escopos permitidos de um recurso (linha inteira da matriz do FDV). */
+export function alternarLinhaMatrizFdv(
+  escoposAtuais: readonly EscopoApiRestFdv[],
+  recurso: RecursoApiRestFdv,
+  marcado: boolean,
+): EscopoApiRestFdv[] {
+  const conjunto = new Set<EscopoApiRestFdv>(escoposAtuais);
+  for (const escopo of escoposDoRecursoMatrizFdv(recurso)) {
+    if (marcado) conjunto.add(escopo);
+    else conjunto.delete(escopo);
+  }
+  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => conjunto.has(e));
+}
+
+/** Marca ou desmarca todos os escopos válidos dos 16 recursos da matriz do FDV. */
+export function alternarTodosEscoposMatrizFdv(marcado: boolean): EscopoApiRestFdv[] {
+  return marcado ? [...TODOS_ESCOPOS_MATRIZ_FDV] : [];
+}
+
+/** Calcula o estado tri-state (todos / parcial) para checkboxes de linha ou da matriz inteira no FDV. */
+export function estadoSelecaoEscoposFdv(
+  selecionados: ReadonlySet<EscopoApiRestFdv>,
+  alvo: readonly EscopoApiRestFdv[],
+): { readonly todos: boolean; readonly parcial: boolean } {
+  if (alvo.length === 0) return { todos: false, parcial: false };
+  let marcados = 0;
+  for (const escopo of alvo) {
+    if (selecionados.has(escopo)) marcados += 1;
+  }
+  return {
+    todos: marcados === alvo.length,
+    parcial: marcados > 0 && marcados < alvo.length,
+  };
+}
+
 /** Expande os escopos reais da credencial do Conector (convertendo o legado `integracao.v1` nos escopos granulares equivalentes). */
 export function escoposEfetivosDaCredencial(
   conector: Pick<ConectorResumo, 'entidades' | 'recebe_pedidos' | 'chave'>,
