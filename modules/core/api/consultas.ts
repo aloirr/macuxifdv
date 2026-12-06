@@ -155,6 +155,7 @@ export const consultaFinanceiroCliente = implementarConsulta(CONSULTA_FINANCEIRO
   const fin = (
     await ctx.db.query(
       `select limite_cents::float8 as limite_cents, saldo_aberto_cents::float8 as saldo_aberto_cents, credito_disponivel_cents::float8 as credito_disponivel_cents,
+              credito_devolucao_cents::float8 as credito_devolucao_cents,
               bloqueado, motivo_bloqueio, to_char(atualizado_erp_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as atualizado_erp_em
          from core.cliente_financeiro where deleted_at is null and cliente_id = $1`,
       [entrada.cliente_id],

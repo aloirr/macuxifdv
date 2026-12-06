@@ -25,6 +25,8 @@ export const ResumoFinanceiroSchema = z.object({
   limite_cents: z.number().int(),
   saldo_aberto_cents: z.number().int(),
   credito_disponivel_cents: z.number().int(),
+  /** T-0240 (aditivo): crédito de devolução / NCC separado do limite (>= 0). */
+  credito_devolucao_cents: z.number().int().nonnegative().optional().default(0),
   bloqueado: z.boolean(),
   motivo_bloqueio: z.string().nullable(),
   vencidos_qtd: z.number().int(),

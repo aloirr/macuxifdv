@@ -194,6 +194,8 @@ export const FinanceiroClienteSaidaSchema = z.object({
       saldo_aberto_cents: z.number().int(),
       /** Do ERP; nulo = o ERP não mandou (o Vendedor calcula limite − saldo, RN-VEN-12). */
       credito_disponivel_erp_cents: z.number().int().nullable(),
+      /** T-0240 (aditivo): crédito de devolução / NCC separado do limite (>= 0). Ausente = emissor antigo (0). */
+      credito_devolucao_cents: z.number().int().nonnegative().optional().default(0),
       bloqueado: z.boolean(),
       motivo_bloqueio: z.string().nullable(),
       vencidos_qtd: z.number().int().nonnegative(),

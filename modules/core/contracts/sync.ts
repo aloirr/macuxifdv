@@ -245,6 +245,8 @@ export const ClienteFinanceiroSyncSchema = z
     saldo_aberto_cents: Centavos,
     /** Do ERP; nulo = o domínio calcula limite − saldo. */
     credito_disponivel_cents: Centavos.nullable().optional(),
+    /** T-0240 (aditivo): crédito de devolução / NCC separado do limite (>= 0). */
+    credito_devolucao_cents: z.number().int().nonnegative().optional(),
     bloqueado: z.boolean(),
     motivo_bloqueio: z.string().nullable().optional(),
     atualizado_erp_em: z.string().nullable().optional(),

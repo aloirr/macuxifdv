@@ -9,6 +9,8 @@ export interface FinanceiroClienteResultado {
   saldo_aberto_cents: number;
   /** Do ERP; nulo = o ERP não mandou (o Vendedor calcula limite − saldo, RN-VEN-12). */
   credito_disponivel_erp_cents: number | null;
+  /** T-0240: crédito de devolução / NCC separado do limite (centavos inteiros >= 0). */
+  credito_devolucao_cents: number;
   bloqueado: boolean;
   motivo_bloqueio: string | null;
   vencidos_qtd: number;
@@ -17,7 +19,7 @@ export interface FinanceiroClienteResultado {
   atualizado_erp_em: string | null;
 }
 
-/** RN-VEN-12/13: limite, saldo e vencidos do cliente. `hoje` é a data civil no fuso do tenant. Sem linha financeira = `null`. */
+/** RN-VEN-12/13: limite, saldo, NCC e vencidos do cliente. `hoje` é a data civil no fuso do tenant. Sem linha financeira = `null`. */
 export function financeiroDoCliente(
   f: (FinanceiroLike & { atualizado_erp_em?: string | null }) | null | undefined,
   titulos: readonly TituloLike[],
@@ -29,6 +31,7 @@ export function financeiroDoCliente(
     limite_cents: r.limite_cents,
     saldo_aberto_cents: r.saldo_aberto_cents,
     credito_disponivel_erp_cents: f.credito_disponivel_cents ?? null,
+    credito_devolucao_cents: r.credito_devolucao_cents,
     bloqueado: r.bloqueado,
     motivo_bloqueio: r.motivo_bloqueio,
     vencidos_qtd: r.vencidos_qtd,
