@@ -270,6 +270,47 @@ describe('Assistente IA — Domínio Determinístico Caixa Master e Alertas (RN-
     // Estoque insuficiente + acima do limite de crédito (50.000 cents)
     expect(rascunho.alertas.map((a) => a.tipo)).toEqual(['estoque', 'credito']);
   });
+
+  it('RN-CAT-20 / Frente B: aplica preço próprio da Caixa Master quando cadastrado na tabela e suporta unidade até 10 caracteres', () => {
+    const cliente: ClienteCarteiraIa = {
+      id: CLIENTE_ID,
+      codigo: 'CLI-02',
+      nome: 'Auto Peças Manaus',
+      filial_id: FILIAL_ID,
+      tabela_preco_id: null,
+      tabela_preco_nome: 'Atacado',
+      bloqueado: false,
+      cadastro_incompleto: false,
+      limite_disponivel_cents: 500_000,
+      inadimplente: false,
+    };
+    const p1: ProdutoCatalogoIa = {
+      product_id: PROD_1,
+      sku: 'OLE-5W30',
+      nome: 'Óleo Sintético 5W30',
+      aplicacao: 'Linha leve',
+      unidade_base: 'UN',
+      caixa_master_unidade: 'CAIXAMAST',
+      caixa_master_fator: 12,
+      preco_unitario_cents: 2500, // UN = R$ 25,00 (fallback seria R$ 300,00)
+      preco_caixa_master_cents: 27_600, // Preço próprio da Caixa Master = R$ 276,00
+      estoque_disponivel_base: 100,
+    };
+    const rascunho = montarRascunhoDeterministico({
+      telemetriaId: randomUUID(),
+      cliente,
+      produtosPorId: new Map([[PROD_1, p1]]),
+      itensSolicitados: [{ product_id: PROD_1, unidade: 'caixamast', quantidade: 2 }],
+      pagamento: { forma_pagamento_id: null, forma_pagamento_nome: null, prazo_pagamento_id: null, prazo_pagamento_nome: null },
+      cotaUsuario: { usado_mes: 1, limite_mes: 300 },
+    });
+    expect(rascunho.itens[0]!.unidade).toBe('CAIXAMAST');
+    expect(rascunho.itens[0]!.preco_unitario_cents).toBe(2500);
+    expect(rascunho.itens[0]!.preco_embalagem_cents).toBe(27_600);
+    expect(rascunho.itens[0]!.subtotal_cents).toBe(55_200);
+    expect(rascunho.total_cents).toBe(55_200);
+    expect(rascunho.alertas).toEqual([]);
+  });
 });
 
 describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Promotor + LGPD)', () => {

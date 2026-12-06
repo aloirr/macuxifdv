@@ -69,10 +69,11 @@ const SQL_TENANT_CONSUMIDOR_ELEGIVEL = `
    limit 1
 `;
 
-type RecursoDeltaErp = Exclude<RecursoAlinhadoErp, 'pedidos' | 'pre-cadastros'>;
-const ehRecursoDelta = (r: RecursoAlinhadoErp): r is RecursoDeltaErp => r !== 'pedidos' && r !== 'pre-cadastros';
+type RecursoDeltaErp = Exclude<RecursoAlinhadoErp, 'pedidos' | 'pre-cadastros' | 'enderecos'>;
+const ehRecursoDelta = (r: RecursoAlinhadoErp): r is RecursoDeltaErp =>
+  r !== 'pedidos' && r !== 'pre-cadastros' && r !== 'enderecos';
 
-/** Os 12 recursos delta na ordem canônica da ADR 0027 / ADR 0089 (`ORDEM_DELTA_RECURSOS_ERP`). */
+/** Recursos delta ativos na ordem canônica da ADR 0027 / ADR 0089 (sem `enderecos`, embutidos em `clientes` na Frente B). */
 export const RECURSOS_DELTA_CONSUMIDOR_ERP: readonly RecursoDeltaErp[] = Object.freeze(
   ORDEM_DELTA_RECURSOS_ERP.filter(ehRecursoDelta),
 );

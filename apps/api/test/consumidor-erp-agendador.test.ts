@@ -159,8 +159,10 @@ describe('T-0227 Fase 3B: agendador do Consumidor REST do Macuxi ERP', () => {
       log,
     });
 
+    const deltaEsperado = ORDEM_DELTA_RECURSOS_ERP.filter((r) => r !== 'enderecos');
     expect(agendador.ativo()).toBe(true);
-    expect(RECURSOS_DELTA_CONSUMIDOR_ERP).toEqual(ORDEM_DELTA_RECURSOS_ERP);
+    expect(RECURSOS_DELTA_CONSUMIDOR_ERP).toEqual(deltaEsperado);
+    expect(RECURSOS_DELTA_CONSUMIDOR_ERP).not.toContain('enderecos');
 
     const resumo = await agendador.ciclo();
     expect(resumo).toEqual({
@@ -179,7 +181,7 @@ describe('T-0227 Fase 3B: agendador do Consumidor REST do Macuxi ERP', () => {
 
     const esperadoPorTenant = (t: string) => [
       `${t}:webhooks`,
-      ...ORDEM_DELTA_RECURSOS_ERP.map((r) => `${t}:delta:${r}`),
+      ...deltaEsperado.map((r) => `${t}:delta:${r}`),
       `${t}:pedidos`,
       `${t}:cancelamentos`,
       `${t}:pre-cadastros`,

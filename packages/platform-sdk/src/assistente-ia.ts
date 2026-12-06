@@ -469,7 +469,7 @@ export const ItemRascunhoIaSchema = z.object({
   sku: z.string(),
   nome: z.string(),
   aplicacao: z.string().nullable(),
-  unidade: z.string().regex(/^[A-Z0-9]{1,6}$/),
+  unidade: z.string().regex(/^[A-Z0-9]{1,10}$/),
   embalagem_rotulo: z.string(),
   fator_embalagem: z.number().int().min(1),
   quantidade: z.number().positive(),

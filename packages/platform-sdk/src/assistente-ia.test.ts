@@ -6,6 +6,7 @@ import {
   GerarOrcamentoIaEntradaSchema,
   HKDF_IA_PROVEDOR_CHAVE_API,
   HOSTS_OFICIAIS_IA,
+  ItemRascunhoIaSchema,
   PERIODOS_MONITORAMENTO_IA,
   SalvarProvedorIaEntradaSchema,
   calcularCustoEstimadoMicroUsd,
@@ -92,6 +93,25 @@ describe('Assistente IA — Contratos, LGPD, Custos e Catálogo Oficial (ADR 009
         modelo_complexo: 'claude-sonnet-5-5',
         chave_api: 'sk-ant-api03-1234567890',
         definir_como_ativo: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      ItemRascunhoIaSchema.safeParse({
+        product_id: '11111111-1111-4111-8111-111111111111',
+        sku: 'FLT-100',
+        nome: 'Filtro de Óleo',
+        aplicacao: null,
+        unidade: 'CAIXAMASTER'.slice(0, 10),
+        embalagem_rotulo: 'CAIXAMASTE c/ 12 (Caixa Master)',
+        fator_embalagem: 12,
+        quantidade: 1,
+        quantidade_base: 12,
+        preco_unitario_cents: 2500,
+        preco_embalagem_cents: 28000,
+        subtotal_cents: 28000,
+        estoque_disponivel_base: 50,
+        estoque_suficiente: true,
+        justificativa_curta: 'Caixa Master com preço próprio',
       }).success,
     ).toBe(true);
   });
