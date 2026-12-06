@@ -72,6 +72,15 @@ const CadastroCatalogoErp = z
     etiquetas: z.array(z.string()).nullish(),
     /** Doc 06: marca pelo `external_id` ou pelo nome da marca cadastrada em Marcas concorrentes (RN-CAT-09). */
     referencias: z.array(z.object({ marca_external_id: z.string().nullish(), marca_nome: z.string().nullish(), codigo: z.string() }).passthrough()).nullish(),
+    /** T-0245 (0131): substitutos diretos do produto em caso de ruptura (`catalogo.produto_similar`). */
+    similares: z
+      .array(
+        z.union([
+          z.string().min(1),
+          z.object({ similar_external_id: z.string().min(1), ordem: z.number().int().min(0).optional(), motivo: z.string().max(120).nullish() }).passthrough(),
+        ]),
+      )
+      .nullish(),
   })
   .passthrough();
 
@@ -154,6 +163,9 @@ interface SaldoCopiado {
   quantidade: number;
   atualizado_erp_em: string | null;
   external_id: string | null;
+  previsao_chegada_em: string | null;
+  oc_numero: string | null;
+  oc_quantidade_escala4: number | null;
 }
 
 /**
@@ -165,14 +177,24 @@ async function moverDepositoDeFilial(db: ClienteBanco, depositoExternalId: strin
   const atual = (await db.query<{ id: string; filial_id: string }>('select id, filial_id from catalogo.deposito where external_id = $1 and deleted_at is null', [depositoExternalId])).rows[0];
   if (!atual || atual.filial_id === filialNova) return [];
   const saldos = (
-    await db.query<{ produto_id: string; quantidade: string; atualizado_erp_em: string | null; external_id: string | null }>(
-      'select produto_id, quantidade::text as quantidade, atualizado_erp_em::text as atualizado_erp_em, external_id from catalogo.estoque_saldo where deposito_id = $1 and deleted_at is null',
+    await db.query<{ produto_id: string; quantidade: string; atualizado_erp_em: string | null; external_id: string | null; previsao_chegada_em: string | null; oc_numero: string | null; oc_quantidade_escala4: string | null }>(
+      `select produto_id, quantidade::text as quantidade, atualizado_erp_em::text as atualizado_erp_em, external_id,
+              to_char(previsao_chegada_em, 'YYYY-MM-DD') as previsao_chegada_em, oc_numero, oc_quantidade_escala4::text as oc_quantidade_escala4
+         from catalogo.estoque_saldo where deposito_id = $1 and deleted_at is null`,
       [atual.id],
     )
   ).rows;
   await db.query('update catalogo.estoque_saldo set deleted_at = now() where deposito_id = $1 and deleted_at is null', [atual.id]);
   await db.query('update catalogo.deposito set deleted_at = now() where id = $1', [atual.id]);
-  return saldos.map((x) => ({ produto_id: x.produto_id, quantidade: Number(x.quantidade), atualizado_erp_em: x.atualizado_erp_em, external_id: x.external_id }));
+  return saldos.map((x) => ({
+    produto_id: x.produto_id,
+    quantidade: Number(x.quantidade),
+    atualizado_erp_em: x.atualizado_erp_em,
+    external_id: x.external_id,
+    previsao_chegada_em: x.previsao_chegada_em,
+    oc_numero: x.oc_numero,
+    oc_quantidade_escala4: x.oc_quantidade_escala4 !== null ? Number(x.oc_quantidade_escala4) : null,
+  }));
 }
 
 export function criarConsumidorEstoqueDoErp(resolver: ResolverProdutos = resolverProdutosPelaConsulta, resolverFilial: ResolverFilial = resolverFilialPelaConsulta): ConsumidorEvento {
@@ -199,8 +221,9 @@ export function criarConsumidorEstoqueDoErp(resolver: ResolverProdutos = resolve
       );
       for (const c of copiados) {
         await ctx.db.query(
-          `insert into catalogo.estoque_saldo (tenant_id, deposito_id, produto_id, quantidade, atualizado_erp_em, external_id) values (plataforma.tenant_atual(), $1, $2, $3, $4::timestamptz, $5)`,
-          [dep.rows[0]!.id, c.produto_id, c.quantidade, c.atualizado_erp_em, c.external_id],
+          `insert into catalogo.estoque_saldo (tenant_id, deposito_id, produto_id, quantidade, atualizado_erp_em, external_id, previsao_chegada_em, oc_numero, oc_quantidade_escala4)
+           values (plataforma.tenant_atual(), $1, $2, $3, $4::timestamptz, $5, $6::date, $7, $8::bigint)`,
+          [dep.rows[0]!.id, c.produto_id, c.quantidade, c.atualizado_erp_em, c.external_id, c.previsao_chegada_em, c.oc_numero, c.oc_quantidade_escala4],
         );
       }
       // RN-INT-02/RN-INT-04: o par vivo (depósito, produto) é único (estoque_saldo_uk). Mais novo vence (atualizado_erp_em x ocorrido_em): evento mais velho que o saldo do par ou que a própria linha não muda nada;
@@ -221,14 +244,20 @@ export function criarConsumidorEstoqueDoErp(resolver: ResolverProdutos = resolve
         if (vivos.some((v) => v.external_id === l.external_id)) await ctx.db.query('update catalogo.estoque_saldo set deleted_at = now() where id = $1', [doPar.id]);
         else await ctx.db.query('update catalogo.estoque_saldo set external_id = $2 where id = $1', [doPar.id, l.external_id]);
       }
+      const temPrev = l.previsao_chegada_em !== undefined;
+      const temOcNum = l.oc_numero !== undefined;
+      const temOcQtd = l.oc_quantidade_escala4 !== undefined;
       // o where do on conflict repete a guarda para a corrida entre entregas
       await ctx.db.query(
-        `insert into catalogo.estoque_saldo (tenant_id, deposito_id, produto_id, quantidade, atualizado_erp_em, external_id)
-         values (plataforma.tenant_atual(), $1, $2, $3, $4::timestamptz, $5)
+        `insert into catalogo.estoque_saldo (tenant_id, deposito_id, produto_id, quantidade, atualizado_erp_em, external_id, previsao_chegada_em, oc_numero, oc_quantidade_escala4)
+         values (plataforma.tenant_atual(), $1, $2, $3, $4::timestamptz, $5, $6::date, $7, $8::bigint)
          on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null
-         do update set deposito_id = excluded.deposito_id, produto_id = excluded.produto_id, quantidade = excluded.quantidade, atualizado_erp_em = excluded.atualizado_erp_em
+         do update set deposito_id = excluded.deposito_id, produto_id = excluded.produto_id, quantidade = excluded.quantidade, atualizado_erp_em = excluded.atualizado_erp_em,
+                       previsao_chegada_em = case when $9::boolean then excluded.previsao_chegada_em else catalogo.estoque_saldo.previsao_chegada_em end,
+                       oc_numero = case when $10::boolean then excluded.oc_numero else catalogo.estoque_saldo.oc_numero end,
+                       oc_quantidade_escala4 = case when $11::boolean then excluded.oc_quantidade_escala4 else catalogo.estoque_saldo.oc_quantidade_escala4 end
          where catalogo.estoque_saldo.atualizado_erp_em is null or catalogo.estoque_saldo.atualizado_erp_em <= excluded.atualizado_erp_em`,
-        [dep.rows[0]!.id, produto, l.saldo, p.ocorrido_em, l.external_id],
+        [dep.rows[0]!.id, produto, l.saldo, p.ocorrido_em, l.external_id, l.previsao_chegada_em ?? null, l.oc_numero ?? null, l.oc_quantidade_escala4 ?? null, temPrev, temOcNum, temOcQtd],
       );
     },
   });
@@ -302,7 +331,8 @@ async function aplicarCadastroCatalogoDoErp(p: { external_id: string; acao: 'cri
   if (!lido?.success) return;
   const plano = planejarCadastroCatalogoDoErp({ external_id: p.external_id, acao: p.acao, registro: lido.data }, { aplicacaoMax: parametrosDoTenant(ctx.parametros()).aplicacao_max_cadastro });
   const referenciasDoErp = p.acao === 'inativado' ? undefined : lido.data.referencias;
-  if (plano.aplicacao === undefined && plano.etiquetas === undefined && plano.ofereceJunto === undefined && referenciasDoErp === undefined) return;
+  const similaresDoErp = p.acao === 'inativado' ? undefined : lido.data.similares;
+  if (plano.aplicacao === undefined && plano.etiquetas === undefined && plano.ofereceJunto === undefined && referenciasDoErp === undefined && similaresDoErp === undefined) return;
   const produto = await produtoId(ctx, resolver, p.external_id);
   if (referenciasDoErp !== undefined) await aplicarReferenciasDoErp(ctx, produto, p.external_id, referenciasDoErp ?? [], { lote_id: p.lote_id, sku: typeof (p.registro as { sku?: unknown } | undefined)?.sku === 'string' ? ((p.registro as { sku: string }).sku).slice(0, 60) : null });
   if (plano.aplicacao !== undefined || plano.etiquetas !== undefined) {
@@ -328,6 +358,39 @@ async function aplicarCadastroCatalogoDoErp(p: { external_id: string; acao: 'cri
          values (plataforma.tenant_atual(), $1::uuid, $2::uuid, 'complementar', $3::int, true)
          on conflict (tenant_id, produto_id, relacionado_id, tipo) where deleted_at is null do update set ordem = excluded.ordem, ativo = true`,
         [produto, outro, ordem++],
+      );
+    }
+  }
+  if (similaresDoErp !== undefined) {
+    const listaBruta = (similaresDoErp ?? []).map((item, idx) =>
+      typeof item === 'string'
+        ? { ext: item.trim(), ordem: idx + 1, motivo: null as string | null }
+        : { ext: item.similar_external_id.trim(), ordem: item.ordem ?? idx + 1, motivo: item.motivo?.trim().slice(0, 120) || null },
+    ).filter((x) => x.ext.length > 0 && x.ext !== p.external_id);
+    const extUnicos = [...new Set(listaBruta.map((x) => x.ext))];
+    const mapa = extUnicos.length > 0 ? await resolver(ctx, extUnicos) : new Map<string, string>();
+    const faltam = extUnicos.filter((x) => !mapa.has(x));
+    if (faltam.length > 0) throw new ReferenciaAusenteErp('produto', faltam.length);
+    const vistos = new Set<string>();
+    const normalizados: Array<{ similarId: string; ordem: number; motivo: string | null }> = [];
+    for (const x of listaBruta) {
+      const similarId = mapa.get(x.ext)!;
+      if (similarId === produto || vistos.has(similarId)) continue;
+      vistos.add(similarId);
+      normalizados.push({ similarId, ordem: x.ordem, motivo: x.motivo });
+    }
+    const idsManter = normalizados.map((x) => x.similarId);
+    await ctx.db.query(
+      `update catalogo.produto_similar set deleted_at = now() where produto_id = $1::uuid and deleted_at is null and similar_produto_id <> all($2::uuid[])`,
+      [produto, idsManter],
+    );
+    for (const sim of normalizados) {
+      await ctx.db.query(
+        `insert into catalogo.produto_similar (tenant_id, produto_id, similar_produto_id, ordem, motivo, ativo)
+         values (plataforma.tenant_atual(), $1::uuid, $2::uuid, $3::int, $4, true)
+         on conflict (tenant_id, produto_id, similar_produto_id) where deleted_at is null
+         do update set ordem = excluded.ordem, motivo = excluded.motivo, ativo = true`,
+        [produto, sim.similarId, sim.ordem, sim.motivo],
       );
     }
   }

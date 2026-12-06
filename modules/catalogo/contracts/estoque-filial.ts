@@ -12,6 +12,15 @@ export interface SaldoDeposito {
   deposito_id: string;
   produto_id: string;
   quantidade: number;
+  previsao_chegada_em?: string | null;
+  oc_numero?: string | null;
+  oc_quantidade_escala4?: number | null;
+}
+
+export interface PrevisaoProdutoFilial {
+  previsao_chegada_em: string | null;
+  oc_numero: string | null;
+  oc_quantidade_escala4: number | null;
 }
 
 /**
@@ -40,4 +49,27 @@ export function saldoPorProdutoDaFilial(
     soma.set(s.produto_id, (soma.get(s.produto_id) ?? 0) + parcela);
   }
   return [...new Set(produtoIds)].filter((id) => soma.has(id)).map((id) => ({ produto_id: id, quantidade_base: Math.max(0, soma.get(id)!) }));
+}
+
+/**
+ * T-0245: escolhe a previsão de chegada mais próxima dentre os depósitos válidos da filial (por produto).
+ */
+export function previsaoPorProdutoDaFilial(
+  depositosValidos: ReadonlySet<string>,
+  saldos: readonly SaldoDeposito[],
+): Map<string, PrevisaoProdutoFilial> {
+  const mapa = new Map<string, PrevisaoProdutoFilial>();
+  for (const s of saldos) {
+    if (!depositosValidos.has(s.deposito_id)) continue;
+    if (!s.previsao_chegada_em && !s.oc_numero && (s.oc_quantidade_escala4 === null || s.oc_quantidade_escala4 === undefined)) continue;
+    const atual = mapa.get(s.produto_id);
+    if (!atual || (s.previsao_chegada_em && (!atual.previsao_chegada_em || s.previsao_chegada_em < atual.previsao_chegada_em))) {
+      mapa.set(s.produto_id, {
+        previsao_chegada_em: s.previsao_chegada_em ?? null,
+        oc_numero: s.oc_numero ?? null,
+        oc_quantidade_escala4: s.oc_quantidade_escala4 ?? null,
+      });
+    }
+  }
+  return mapa;
 }

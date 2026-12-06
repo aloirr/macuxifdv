@@ -212,7 +212,15 @@ export const EstoqueFilialEntradaSchema = z.object({ produto_ids: z.array(Id).mi
 export type EstoqueFilialEntrada = z.infer<typeof EstoqueFilialEntradaSchema>;
 
 export const EstoqueFilialSaidaSchema = z.object({
-  itens: z.array(z.object({ produto_id: Id, quantidade_base: z.number().nonnegative() })),
+  itens: z.array(
+    z.object({
+      produto_id: Id,
+      quantidade_base: z.number().nonnegative(),
+      previsao_chegada_em: z.string().nullable().optional(),
+      oc_numero: z.string().nullable().optional(),
+      oc_quantidade_escala4: z.number().int().nonnegative().nullable().optional(),
+    }),
+  ),
 });
 export type EstoqueFilialSaida = z.infer<typeof EstoqueFilialSaidaSchema>;
 
@@ -220,4 +228,48 @@ export const CONSULTA_ESTOQUE_FILIAL = definirConsulta({
   nome: 'catalogo.estoque_filial@1',
   entrada: EstoqueFilialEntradaSchema,
   saida: EstoqueFilialSaidaSchema,
+});
+
+/**
+ * `catalogo.similares_produto@1` (T-0245): substitutos diretos em estoque na filial + previsão de chegada do produto consultado.
+ * Exposto tanto como consulta inter-módulo quanto pela rota `GET /v1/catalogo/produtos/:id/similares`.
+ */
+export const SimilaresProdutoEntradaSchema = z
+  .object({
+    produto_id: Id,
+    filial_id: Id.nullable().optional(),
+    cliente_id: Id.nullable().optional(),
+  })
+  .strict();
+export type SimilaresProdutoEntrada = z.infer<typeof SimilaresProdutoEntradaSchema>;
+
+export const SimilarProdutoItemSchema = z.object({
+  produto_id: Id,
+  sku: z.string(),
+  nome: z.string(),
+  marca: z.string().nullable(),
+  unidade: z.string(),
+  caixa_master_unidade: z.string().nullable().optional(),
+  caixa_master_quantidade: z.number().positive().nullable().optional(),
+  quantidade_base: z.number().nonnegative(),
+  preco_cents: Cents.nullable(),
+  ordem: z.number().int().min(0),
+  motivo: z.string().nullable(),
+});
+export type SimilarProdutoItem = z.infer<typeof SimilarProdutoItemSchema>;
+
+export const SimilaresProdutoSaidaSchema = z.object({
+  produto_id: Id,
+  quantidade_base: z.number().nonnegative().nullable(),
+  previsao_chegada_em: z.string().nullable(),
+  oc_numero: z.string().nullable(),
+  oc_quantidade_escala4: z.number().int().nonnegative().nullable(),
+  similares: z.array(SimilarProdutoItemSchema),
+});
+export type SimilaresProdutoSaida = z.infer<typeof SimilaresProdutoSaidaSchema>;
+
+export const CONSULTA_SIMILARES_PRODUTO = definirConsulta({
+  nome: 'catalogo.similares_produto@1',
+  entrada: SimilaresProdutoEntradaSchema,
+  saida: SimilaresProdutoSaidaSchema,
 });

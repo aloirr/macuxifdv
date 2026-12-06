@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { ContextoBase, LinhaSync, PedidoPull, ProvedorSync } from '@macuxi/platform-sdk';
-import { entidadeCatalogoNo, entidadeClienteTabelaPreco, entidadeDeposito, entidadeEstoqueSaldo, entidadeMarcaConcorrente, entidadeProdutoAtributo, entidadeProdutoConteudo, entidadeProdutoNo, entidadeProdutoReferencia, entidadeProdutoRelacao, entidadeSinonimo, entidadeTabelaEscalonada, entidadeTabelaPreco, entidadeTabelaPrecoItem } from '../contracts';
+import { entidadeCatalogoNo, entidadeClienteTabelaPreco, entidadeDeposito, entidadeEstoqueSaldo, entidadeMarcaConcorrente, entidadeProdutoAtributo, entidadeProdutoConteudo, entidadeProdutoNo, entidadeProdutoReferencia, entidadeProdutoRelacao, entidadeProdutoSimilar, entidadeSinonimo, entidadeTabelaEscalonada, entidadeTabelaPreco, entidadeTabelaPrecoItem } from '../contracts';
 import { SQL_FOTOS_DO_CONTEUDO, SQL_MINIATURA_DO_CONTEUDO } from './miniatura';
 import { variacaoEscopoPrecoEstoque, verPrecoDoPerfil } from '../domain/visibilidade';
 import { filiaisDaCarteiraNoCore, filiaisDeVendaDoProprioUsuario } from './filiais-core';
@@ -38,11 +38,13 @@ const TABELAS = {
   produto_no: { tabela: 'catalogo.produto_no', colunas: 'produto_id, no_id', colunaCliente: false },
   // relação entre produtos (RF-CAT-03; T-0071 §5, migração 0020): sem preço nem estoque, só ligação entre ids
   produto_relacao: { tabela: 'catalogo.produto_relacao', colunas: 'produto_id, relacionado_id, tipo, ordem::int as ordem, ativo', colunaCliente: false },
-  // estoque (RF-CAT-03, RN-CAT-05/07; T-0071-P4): depósito e saldo por produto, escopo tenant, na unidade base. Só para quem vê estoque.
+  // T-0245 (0131): substitutos diretos em ruptura, escopo tenant
+  produto_similar: { tabela: 'catalogo.produto_similar', colunas: 'produto_id, similar_produto_id, ordem::int as ordem, motivo, ativo', colunaCliente: false },
+  // estoque (RF-CAT-03, RN-CAT-05/07; T-0071-P4; T-0245 previsão de chegada): depósito e saldo por produto, escopo tenant, na unidade base.
   deposito: { tabela: 'catalogo.deposito', colunas: 'codigo, nome, ativo, filial_id', colunaCliente: false, filtroFilial: 'filial_id = any($5::uuid[])' },
   estoque_saldo: {
     tabela: 'catalogo.estoque_saldo',
-    colunas: `deposito_id, produto_id, quantidade::float8 as quantidade, to_char(atualizado_erp_em at time zone 'UTC', ${UTC}) as atualizado_em`,
+    colunas: `deposito_id, produto_id, quantidade::float8 as quantidade, to_char(atualizado_erp_em at time zone 'UTC', ${UTC}) as atualizado_em, to_char(previsao_chegada_em, 'YYYY-MM-DD') as previsao_chegada_em, oc_numero, oc_quantidade_escala4::float8 as oc_quantidade_escala4`,
     colunaCliente: false,
     // mesmo schema: o saldo acompanha os depósitos das filiais da carteira
     filtroFilial: 'deposito_id in (select d.id from catalogo.deposito d where d.filial_id = any($5::uuid[]))',
@@ -75,7 +77,7 @@ const TABELAS = {
   marca_concorrente: { tabela: 'catalogo.marca_concorrente', colunas: 'nome, ativo', colunaCliente: false },
 } as const;
 
-const ARVORE: ReadonlySet<string> = new Set(['catalogo_no', 'produto_no', 'produto_relacao', 'sinonimo', 'produto_atributo', 'produto_conteudo', 'produto_referencia', 'marca_concorrente']);
+const ARVORE: ReadonlySet<string> = new Set(['catalogo_no', 'produto_no', 'produto_relacao', 'produto_similar', 'sinonimo', 'produto_atributo', 'produto_conteudo', 'produto_referencia', 'marca_concorrente']);
 
 type TabelaPull = { tabela: string; colunas: string; colunaCliente: boolean; filtroFilial?: string };
 
@@ -152,6 +154,7 @@ export const provedoresSyncCatalogo: readonly ProvedorSync[] = [
   { entidade: entidadeCatalogoNo, escopo: 'tenant', puxar: (ctx, p) => puxar('catalogo_no', ctx, p) },
   { entidade: entidadeProdutoNo, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_no', ctx, p) },
   { entidade: entidadeProdutoRelacao, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_relacao', ctx, p) },
+  { entidade: entidadeProdutoSimilar, escopo: 'tenant', puxar: (ctx, p) => puxar('produto_similar', ctx, p) },
   { entidade: entidadeDeposito, escopo: 'tenant', puxar: (ctx, p) => puxar('deposito', ctx, p), variacaoEscopo: variacaoDoEstoque },
   { entidade: entidadeEstoqueSaldo, escopo: 'tenant', puxar: (ctx, p) => puxar('estoque_saldo', ctx, p), variacaoEscopo: variacaoDoEstoque },
   { entidade: entidadeSinonimo, escopo: 'tenant', puxar: (ctx, p) => puxar('sinonimo', ctx, p) },
