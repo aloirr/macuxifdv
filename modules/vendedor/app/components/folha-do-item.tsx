@@ -16,6 +16,7 @@ import { textoDoAlertaNoItem, textoDoMaximo } from '../../domain/alertas-pedido'
 import { linhasDosTotais, ROTULO_VALOR_FINAL } from '../../domain/apresentacao-totais';
 import type { AjusteGeral } from '../../domain/desconto-geral';
 import { descontoMaximoDoItemPct, rotuloMedida } from '../../domain/preco-pedido';
+import { formatarPrevisaoChegada, ordenarSimilaresEmEstoque, type DadosPrevisaoChegada, type SimilarCandidato } from '../../domain/similares-previsao';
 import { nomeComMarca } from '../lib/detalhe-pedido';
 import { propsDoPassoDaQuantidade, quantidadeAoTrocarMedida, quantidadeConfirmavel } from '../lib/quantidade-digitada';
 import { alertasDoItem, chavesDoProduto, estadoInicialDoItem, estoqueNaEmbalagem, numeroDoEstoque, riscoDeRuptura, ROTULOS_DO_POPUP, TEXTO_RISCO_DE_RUPTURA, type EstadoDoItem } from '../lib/item-popup';
@@ -36,6 +37,11 @@ export interface PropsFolhaDoItem {
   geral?: AjusteGeral | null;
   /** RN-VEN-43: % do prazo do pedido em bp (o máximo do item parte da tabela ajustada); ausente = 0 */
   percentualAjusteBp?: number;
+  /** T-0245: previsão de chegada no estoque quando produto sem saldo */
+  previsaoChegada?: DadosPrevisaoChegada | null;
+  /** T-0245: produtos similares em estoque para troca direta */
+  similares?: readonly SimilarCandidato[];
+  onTrocarSimilar?: (similarProdutoId: string) => void;
   onConfirmar: (estado: Pick<EstadoDoItem, 'idx' | 'qtd' | 'ajuste'>) => void;
   onRemover: () => void;
   onFechar: () => void;
@@ -50,7 +56,7 @@ function quantidadeBaseDoItem(qtd: number, fator: number): number {
   }
 }
 
-export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral = null, percentualAjusteBp = 0, onConfirmar, onRemover, onFechar }: PropsFolhaDoItem) {
+export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral = null, percentualAjusteBp = 0, previsaoChegada = null, similares = [], onTrocarSimilar, onConfirmar, onRemover, onFechar }: PropsFolhaDoItem) {
   const ambiente = useAmbiente();
   const inicial = estadoInicialDoItem(p.id, medidas, lines, ajustes, geral);
   const [idx, setIdx] = useState(inicial.idx);
@@ -70,6 +76,9 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
   const linhasTot = linha ? linhasDosTotais({ subtotal_cents: tabelaTotal, total_cents: linha.total_cents }, { fixas: true }) : [];
   const estoque = estoqueNaEmbalagem(p.stock_total, medida.fator);
   const risco = riscoDeRuptura(estoque);
+  const semEstoque = p.stock_total !== null && p.stock_total <= 0;
+  const previsaoFormatada = semEstoque ? formatarPrevisaoChegada(previsaoChegada) : null;
+  const similaresEmEstoque = semEstoque ? ordenarSimilaresEmEstoque(similares) : [];
   return (
     <Folha visivel onFechar={onFechar} rotuloFechar="Fechar" titulo={nomeComMarca(p.description, p.brand)} fechar={{ rotulo: 'Fechar', testID: 'popup-item-fechar' }} evitarTeclado testID="popup-item">
       <View style={{ gap: 12 }}>
@@ -77,6 +86,45 @@ export function FolhaDoItem({ produto: p, medidas, lines, ajustes, previa, geral
           {p.erp_code}
         </Text>
         <AreaAlertas alertas={alertas.filter((a) => a.tipo !== 'maximo')} texto={textoDoAlertaNoItem} testID="popup-item-alertas" />
+        {semEstoque ? (
+          <View style={s.caixaSemEstoque} testID="popup-item-previsao">
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <View style={s.seloSemEstoque}>
+                <Text style={s.seloSemEstoqueTexto}>Sem estoque</Text>
+              </View>
+              {previsaoFormatada ? <Text style={s.previsaoTitulo}>{previsaoFormatada.titulo}</Text> : null}
+            </View>
+            {previsaoFormatada?.subtitulo ? <Text style={s.previsaoSub}>{previsaoFormatada.subtitulo}</Text> : null}
+          </View>
+        ) : null}
+        {similaresEmEstoque.length > 0 ? (
+          <View style={s.caixaSimilares} testID="popup-item-similares">
+            <Text style={s.rotulo}>PRODUTOS SIMILARES EM ESTOQUE</Text>
+            {similaresEmEstoque.map((sim) => (
+              <View key={sim.produto_id} style={s.linhaSimilar}>
+                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                  <Text style={s.similarTitulo} numberOfLines={1}>
+                    {`${sim.sku} · ${sim.nome}`}
+                  </Text>
+                  <Text style={s.similarSub}>
+                    {`Saldo: ${sim.quantidade_base} ${sim.unidade}${sim.preco_cents !== null ? ` · ${formatBRL(sim.preco_cents)}` : ''}`}
+                  </Text>
+                </View>
+                {onTrocarSimilar ? (
+                  <Pressable
+                    testID={`popup-item-trocar-${sim.produto_id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Trocar por ${sim.nome}`}
+                    onPress={() => onTrocarSimilar(sim.produto_id)}
+                    style={s.linkTrocar}
+                  >
+                    <Text style={s.linkTrocarTexto}>Trocar por similar</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
         <View style={s.linhaDupla}>
           <View style={{ gap: 6 }}>
             <Text style={s.rotulo}>EMBALAGEM</Text>
@@ -161,6 +209,17 @@ const s = StyleSheet.create({
   remover: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   removerTexto: { ...fonte.semibold, fontSize: 16, color: colors.danger },
   sub: { ...fonte.mono, fontSize: 12, color: colors.ink2 },
+  caixaSemEstoque: { backgroundColor: colors.warningBg, borderColor: colors.warning, borderWidth: 1, borderRadius: 10, padding: 10, gap: 4 },
+  seloSemEstoque: { backgroundColor: colors.surface, borderColor: colors.warning, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  seloSemEstoqueTexto: { ...fonte.semibold, fontSize: 11, color: colors.warning },
+  previsaoTitulo: { ...fonte.semibold, fontSize: 12, color: colors.warningInk },
+  previsaoSub: { ...fonte.body, fontSize: 12, color: colors.warningInk },
+  caixaSimilares: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 12, padding: 10, gap: 8 },
+  linhaSimilar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: colors.lineSoft, paddingTop: 6 },
+  similarTitulo: { ...fonte.semibold, fontSize: 13, color: colors.ink },
+  similarSub: { ...fonte.body, fontSize: 12, color: colors.ink2 },
+  linkTrocar: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 6 },
+  linkTrocarTexto: { ...fonte.semibold, fontSize: 12, color: colors.accentInk },
   colunaEstoque: { alignItems: 'flex-end', gap: 6 },
   caixaEstoque: { width: 84, height: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   caixaEstoqueRisco: { backgroundColor: colors.accentSoft, borderColor: colors.accentInk },

@@ -104,6 +104,10 @@ export const OrderItem = z.object({
   application: z.string().max(1000).nullable().optional(),
   /** T-0159: retrato da marca do produto (coluna Marca do PDF); ausente = pedido anterior */
   brand: z.string().max(100).nullable().optional(),
+  /** T-0246 (aditivo): impostos por fora da linha (ICMS-ST, IPI e Desconto SUFRAMA em centavos inteiros). */
+  v_icms_st_cents: z.number().int().nonnegative().nullable().optional(),
+  v_ipi_cents: z.number().int().nonnegative().nullable().optional(),
+  v_desconto_suframa_cents: z.number().int().nonnegative().nullable().optional(),
 });
 export type OrderItem = z.infer<typeof OrderItem>;
 
@@ -136,7 +140,16 @@ export const Order = z.object({
   branch_id: Id.nullable(),
   branch_name: z.string().nullable(),
   /** T-0159 (T-0149): dados fiscais da filial de faturamento no retrato do pedido (CNPJ, endereço, telefone); ausente = pedido anterior */
-  filial: FilialDadosFiscaisSchema.extend({ nome: z.string().nullish(), cidade: z.string().nullish(), uf: z.string().nullish() }).nullable().optional(),
+  filial: FilialDadosFiscaisSchema.extend({
+    nome: z.string().nullish(),
+    cidade: z.string().nullish(),
+    uf: z.string().nullish(),
+    minimo_cif_cents: z.number().int().nonnegative().nullish(),
+    minimo_faturamento_cents: z.number().int().nonnegative().nullish(),
+    modalidade_frete_padrao: z.enum(['cif', 'fob']).nullish(),
+  })
+    .nullable()
+    .optional(),
   price_table_id: Id.nullable(),
   discount_pct: Pct,
   subtotal_cents: Cents,
@@ -242,8 +255,56 @@ export const Order = z.object({
     )
     .nullable()
     .optional(),
+  // --- T-0246 (aditivo): impostos por fora (ICMS-ST, IPI, SUFRAMA) e origem do cálculo ---
+  v_icms_st_cents: z.number().int().nonnegative().nullable().optional(),
+  v_ipi_cents: z.number().int().nonnegative().nullable().optional(),
+  v_desconto_suframa_cents: z.number().int().nonnegative().nullable().optional(),
+  impostos_origem: z.enum(['local', 'erp_simulacao', 'erp_retorno']).nullable().optional(),
 });
 export type Order = z.infer<typeof Order>;
+
+/** T-0246: `POST /v1/vendedor/pedidos/simular-impostos` (revalidação server-side; Promotor recebe 403). */
+export const SimularImpostosVendedorItemEntradaSchema = z.object({
+  sequencia: z.number().int().positive().optional(),
+  produto_id: Id.optional(),
+  produto_codigo: z.string().max(60).optional(),
+  quantidade: QuantidadeDecimalSchema.optional(),
+  subtotal_cents: z.number().int().nonnegative(),
+  aliquota_st_bps: z.number().int().min(0).max(10_000).optional(),
+  aliquota_ipi_bps: z.number().int().min(0).max(10_000).optional(),
+  desconto_suframa_bps: z.number().int().min(0).max(10_000).optional(),
+});
+export const SimularImpostosVendedorEntradaSchema = z
+  .object({
+    cliente_id: Id.optional(),
+    filial_id: Id.optional(),
+    itens: z.array(SimularImpostosVendedorItemEntradaSchema).min(1).max(500),
+  })
+  .strict();
+export type SimularImpostosVendedorEntrada = z.infer<typeof SimularImpostosVendedorEntradaSchema>;
+
+export const SimularImpostosVendedorSaidaSchema = z.object({
+  origem: z.enum(['local', 'erp_simulacao', 'erp_retorno']),
+  subtotal_mercadorias_cents: z.number().int().nonnegative(),
+  v_icms_st_cents: z.number().int().nonnegative(),
+  v_ipi_cents: z.number().int().nonnegative(),
+  v_desconto_suframa_cents: z.number().int().nonnegative(),
+  total_impostos_por_fora_cents: z.number().int(),
+  total_com_impostos_cents: z.number().int().nonnegative(),
+  itens: z.array(
+    z.object({
+      sequencia: z.number().int().positive(),
+      produto_id: Id.nullable(),
+      produto_codigo: z.string().nullable(),
+      subtotal_cents: z.number().int().nonnegative(),
+      v_icms_st_cents: z.number().int().nonnegative(),
+      v_ipi_cents: z.number().int().nonnegative(),
+      v_desconto_suframa_cents: z.number().int().nonnegative(),
+      total_com_impostos_cents: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type SimularImpostosVendedorSaida = z.infer<typeof SimularImpostosVendedorSaidaSchema>;
 
 // ---------- aprovação (T-0029, ADR 0011) ----------
 export const NivelAprovacao = z.enum(NIVEIS_APROVACAO);

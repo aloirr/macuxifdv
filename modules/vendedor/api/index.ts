@@ -9,7 +9,7 @@
  */
 import { definirModuloApi, type ModuloApi } from '@macuxi/platform-sdk';
 import manifest from '../manifest';
-import { rotaAlcadas, rotaAprovarPedido, rotaCancelarPedido, rotaListarPedidos, rotaRecusarPedido, rotaRejeitarPedido, rotaVerPedido } from './pedidos';
+import { rotaAlcadas, rotaAprovarPedido, rotaCancelarPedido, rotaListarPedidos, rotaRecusarPedido, rotaRejeitarPedido, rotaSimularImpostosPedido, rotaVerPedido } from './pedidos';
 import { rotaGravarAprovadores } from './aprovadores';
 import { consultaPedidosDaMeta } from './consulta-pedidos-da-meta';
 import { consultaFotografiaDoPedido } from './consulta-fotografia-do-pedido';
@@ -31,14 +31,14 @@ export { rotasTransportadoras } from './transportadoras';
 export { rotaGravarParametrosPedidos, rotaLerParametrosPedidos, rotasParametrosPedidos } from './parametros-pedidos';
 export { consultaFormasPagamento, rotasFormasPagamento } from './formas-pagamento';
 export { rotaGravarAprovadores };
-export { rotaAlcadas, rotaAprovarPedido, rotaCancelarPedido, rotaListarPedidos, rotaRecusarPedido, rotaRejeitarPedido, rotaVerPedido };
+export { rotaAlcadas, rotaAprovarPedido, rotaCancelarPedido, rotaListarPedidos, rotaRecusarPedido, rotaRejeitarPedido, rotaSimularImpostosPedido, rotaVerPedido };
 
 // T-0071 §1.4 a: a 0013 está no banco; produção usa o repositório SQL da pré-venda (testes trocam por `usarPreVenda`)
 usarPreVenda(preVendaSql);
 
 export const apiVendedor: ModuloApi = definirModuloApi({
   manifesto: manifest,
-  rotas: [rotaListarPedidos, rotaVerPedido, rotaAlcadas, rotaGravarAprovadores, rotaAprovarPedido, rotaRejeitarPedido, rotaRecusarPedido, rotaCancelarPedido, rotaEditarOrcamento, rotaCancelarOrcamento, ...rotasTransportadoras, ...rotasFormasPagamento, ...rotasParametrosPedidos],
+  rotas: [rotaListarPedidos, rotaVerPedido, rotaSimularImpostosPedido, rotaAlcadas, rotaGravarAprovadores, rotaAprovarPedido, rotaRejeitarPedido, rotaRecusarPedido, rotaCancelarPedido, rotaEditarOrcamento, rotaCancelarOrcamento, ...rotasTransportadoras, ...rotasFormasPagamento, ...rotasParametrosPedidos],
   sync: provedoresSyncVendedor,
   consumidores: consumidoresVendedor,
   consultas: [consultaPedidosDaMeta, consultaFotografiaDoPedido, consultaFormasPagamento, consultaPrecoPrazoPadrao],

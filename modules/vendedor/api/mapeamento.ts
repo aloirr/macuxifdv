@@ -71,6 +71,11 @@ export interface LinhaPedido {
   posicao_operacional?: Order['posicao_operacional'];
   criticas_erp?: Order['criticas_erp'];
   itens_cortados_erp?: Order['itens_cortados_erp'];
+  // T-0246 (0112 + 0131): impostos por fora (ICMS-ST, IPI, SUFRAMA) e origem
+  v_icms_st_cents?: number | null;
+  v_ipi_cents?: number | null;
+  v_desconto_suframa_cents?: number | null;
+  impostos_origem?: Order['impostos_origem'];
 }
 
 /** T-0054: nota de faturamento e de devolução do pedido (detalhe). */
@@ -113,6 +118,10 @@ export interface LinhaItem {
   aplicacao?: string | null;
   /** T-0159 (0060): retrato da marca do produto */
   marca?: string | null;
+  /** T-0246 (0112 + 0131): impostos por fora por item */
+  v_icms_st_cents?: number | null;
+  v_ipi_cents?: number | null;
+  v_desconto_suframa_cents?: number | null;
 }
 
 export interface LinhaEvento {
@@ -228,6 +237,10 @@ export function paraOrder(l: LinhaPedido, parametros: Readonly<Record<string, un
     ...(l.posicao_operacional != null ? { posicao_operacional: l.posicao_operacional } : {}),
     ...(l.criticas_erp != null ? { criticas_erp: l.criticas_erp } : {}),
     ...(l.itens_cortados_erp != null ? { itens_cortados_erp: l.itens_cortados_erp } : {}),
+    ...(l.v_icms_st_cents != null ? { v_icms_st_cents: num(l.v_icms_st_cents) } : {}),
+    ...(l.v_ipi_cents != null ? { v_ipi_cents: num(l.v_ipi_cents) } : {}),
+    ...(l.v_desconto_suframa_cents != null ? { v_desconto_suframa_cents: num(l.v_desconto_suframa_cents) } : {}),
+    ...(l.impostos_origem != null ? { impostos_origem: l.impostos_origem } : {}),
   };
 }
 
@@ -285,6 +298,9 @@ export function paraItem(i: LinhaItem): OrderItem {
     ...(i.ajuste_em ? { adjust_mode: i.ajuste_em, unit_discount_cents: num(i.desconto_unitario_cents ?? 0), unit_surcharge_cents: num(i.acrescimo_unitario_cents ?? 0) } : {}),
     ...(i.aplicacao ? { application: i.aplicacao } : {}),
     ...(i.marca ? { brand: i.marca } : {}),
+    ...(i.v_icms_st_cents != null ? { v_icms_st_cents: num(i.v_icms_st_cents) } : {}),
+    ...(i.v_ipi_cents != null ? { v_ipi_cents: num(i.v_ipi_cents) } : {}),
+    ...(i.v_desconto_suframa_cents != null ? { v_desconto_suframa_cents: num(i.v_desconto_suframa_cents) } : {}),
   };
 }
 

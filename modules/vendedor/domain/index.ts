@@ -41,3 +41,7 @@ export * from './credito-pedido';
 export * from './tabela-vencida';
 export * from './fotografia-pedido';
 export * from './assistente-ia';
+export * from './impostos';
+export * from './cif-filial';
+export * from './similares-previsao';
+export * from './operacional-ui';
