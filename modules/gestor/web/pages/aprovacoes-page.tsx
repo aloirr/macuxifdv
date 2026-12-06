@@ -67,8 +67,8 @@ export function AprovacoesPage() {
         ) : null}
       </div>
       <RodapeFixo testId="gestor.aprovacoes.rodape" rotulo="Ações de aprovações">
-        <Button onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="gestor.aprovacoes.atualizar">
-          Atualizar
+        <Button variant="secondary" onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="gestor.aprovacoes.atualizar">
+          {q.isFetching ? 'Atualizando…' : 'Atualizar'}
         </Button>
       </RodapeFixo>
     </>

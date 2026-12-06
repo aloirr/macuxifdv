@@ -10,7 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { formatBRL0 } from '@macuxi/comum';
 import { ROTULO_INDICADOR_META } from '@macuxi/core/contracts';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, EstadoVazio, FilterBar, KpiCard, KpiGrid, LoadingBlock, PageHeader, Panel, RodapeCadastro, rotuloComContagem, SeloSituacao, TabelaDados, TextField, type BadgeTone } from '@macuxi/ui/web';
+import { Button, ErrorBlock, EstadoVazio, FilterBar, KpiCard, KpiGrid, LoadingBlock, PageHeader, Panel, RodapeFixo, rotuloComContagem, SeloSituacao, TabelaDados, TextField, type BadgeTone } from '@macuxi/ui/web';
 import type { StatusDia } from '../../contracts';
 import { STATUS_DIA_ROTULO } from '../../app/lib/apresentacao';
 import { csvDaEquipe } from '../lib/csv';
@@ -95,13 +95,24 @@ function Conteudo() {
           </>
         ) : null}
       </div>
-      <RodapeCadastro
-        testId="gestor.painel.rodape"
-        acoes={[
-          { id: 'csv', rotulo: 'Exportar CSV', desligada: !v, aoEscolher: () => v && downloadBlob(new Blob([csvDaEquipe(v)], { type: 'text/csv;charset=utf-8' }), `equipe-${v.data}.csv`) },
-          { id: 'atualizar', rotulo: 'Atualizar', desligada: q.isFetching, aoEscolher: () => void q.refetch() },
-        ]}
-      />
+      <RodapeFixo testId="gestor.painel.rodape" rotulo="Ações do painel da equipe">
+        <Button
+          variant="secondary"
+          disabled={!v}
+          onClick={() => v && downloadBlob(new Blob([csvDaEquipe(v)], { type: 'text/csv;charset=utf-8' }), `equipe-${v.data}.csv`)}
+          data-testid="gestor.painel.exportar-csv"
+        >
+          Exportar CSV
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={q.isFetching}
+          onClick={() => void q.refetch()}
+          data-testid="gestor.painel.atualizar"
+        >
+          {q.isFetching ? 'Atualizando…' : 'Atualizar'}
+        </Button>
+      </RodapeFixo>
     </>
   );
 }
