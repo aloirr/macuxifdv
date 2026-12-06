@@ -9338,7 +9338,8 @@
       }
     ],
     "webhooks_macuxi_erp": {
-      "caminho_receptor": "/integracao/v1/webhooks/macuxi-erp/{codigo_empresa}",
+      "caminho_receptor": "/integracao/v1/webhooks/erp/{codigo_empresa}",
+      "caminho_receptor_legado": "/integracao/v1/webhooks/macuxi-erp/{codigo_empresa}",
       "algoritmo": "HMAC-SHA256",
       "janela_anti_replay_s": 300,
       "rotacao_dupla_h": 24,

@@ -13,12 +13,20 @@
  */
 import { HKDF_ERP_REST_WEBHOOK_SEGREDO, type ClienteBanco, type LogRota } from '@macuxi/platform-sdk';
 import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
-import { CAMINHO_BASE_WEBHOOK_ERP, WebhookErpEnvelope, type WebhookErpAceitoResposta } from '../contracts';
+import {
+  CAMINHO_BASE_WEBHOOK_ERP,
+  CAMINHO_BASE_WEBHOOK_ERP_LEGADO,
+  WebhookErpEnvelope,
+  type WebhookErpAceitoResposta,
+} from '../contracts';
 import { extrairCabecalhosWebhookErp, validarRequisicaoWebhookErp } from '../domain';
 import { carregarChavesConexaoErp, decifrarSegredoConexaoErp } from './cifra-conexao-erp';
 
-/** Caminho Fastify canônico do receptor de webhooks do Macuxi ERP. */
+/** Caminho Fastify canônico agnóstico do receptor de webhooks de API do ERP. */
 export const CAMINHO_WEBHOOK_ERP = `${CAMINHO_BASE_WEBHOOK_ERP}/:tenant_codigo` as const;
+
+/** Alias retrocompatível mantido ativo para integrações já configuradas. */
+export const CAMINHO_WEBHOOK_ERP_LEGADO = `${CAMINHO_BASE_WEBHOOK_ERP_LEGADO}/:tenant_codigo` as const;
 
 /** Acesso mínimo de banco compatível com `AcessoBanco` (`semTenant` + `comTenant`). */
 export interface BancoReceptorWebhookErp {
@@ -104,7 +112,7 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
       // 3) Decifra segredo atual (e anterior, se houver) usando HKDF `erp_rest.webhook_segredo@v1` + AAD
       const chaves = opcoes.chaves ?? carregarChavesConexaoErp(opcoes.envSegredos ? opcoes.envSegredos() : process.env);
       if (!chaves) {
-        entrada.log?.error({ motivo: 'cofre_sem_chave' }, 'Cofre indisponível ao validar webhook do Macuxi ERP');
+        entrada.log?.error({ motivo: 'cofre_sem_chave' }, 'Cofre indisponível ao validar webhook da API do ERP');
         return {
           status: 503,
           corpo: { codigo: 'SERVICO_INDISPONIVEL', mensagem: 'Serviço temporariamente indisponível.' },
@@ -161,7 +169,7 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
       if (!validacao.ok) {
         entrada.log?.warn(
           { tenant_id: auth.tenant_id, codigo: validacao.codigo, evento: cab.cabecalhos.eventoNome },
-          'Webhook do Macuxi ERP recusado na validação HMAC',
+          'Webhook da API do ERP recusado na validação HMAC',
         );
         return {
           status: 401,
@@ -224,7 +232,7 @@ export function criarReceptorWebhookErp(opcoes: OpcoesReceptorWebhookErp = {}): 
           duplicado: !inserido,
           usou_segredo_anterior: validacao.usouSegredoAnterior,
         },
-        'Webhook do Macuxi ERP recebido',
+        'Webhook da API do ERP recebido',
       );
 
       return {

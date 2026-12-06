@@ -162,7 +162,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     // 1) GET antes de configurar
     const vazio = (await rota('GET', 'conexao-erp').executar(ctxBko(A.tenantId))) as ConexaoErpRestResposta;
     expect(vazio.conexao).toBeNull();
-    expect(vazio.webhook_url).toBe(`/integracao/v1/webhooks/macuxi-erp/${A.codigo}`);
+    expect(vazio.webhook_url).toBe(`/integracao/v1/webhooks/erp/${A.codigo}`);
 
     // 2) PUT cria conexão com cifra HKDF + AAD (gera whsec_ automaticamente quando webhook_ativo=true)
     const chaveSecreta = 'mxe_chave_erp_producao_9876543210';

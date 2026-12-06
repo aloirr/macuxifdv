@@ -147,7 +147,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: Receptor e Processador de Webhooks M
         }),
       }),
     )) as ConexaoErpRestSalvarResposta;
-    expect(salva.conexao.webhook_url).toBe(`/integracao/v1/webhooks/macuxi-erp/${A.codigo}`);
+    expect(salva.conexao.webhook_url).toBe(`/integracao/v1/webhooks/erp/${A.codigo}`);
 
     const corpoTeste = JSON.stringify({
       id: `${P}-wh-1`,

@@ -103,7 +103,7 @@ describe('PainelCompatMaxPedido & ControlesIntegracaoEmpresa — fidelidade à s
     expect(html).not.toContain('badge-verde');
   });
 
-  it('renderiza as 3 abas de modo de integração em ControlesIntegracaoEmpresa (API REST, Conector local e Compatibilidade maxPedido)', () => {
+  it('renderiza as 4 abas padrão de integração em ControlesIntegracaoEmpresa (API do FDV, API do ERP, Conector local e Compatibilidade maxPedido)', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     qc.setQueryData(['integracao', 'escopo-2', 'conectores'], []);
     qc.setQueryData(['integracao', 'escopo-2', 'compat-status'], statusAtivo);
@@ -124,10 +124,11 @@ describe('PainelCompatMaxPedido & ControlesIntegracaoEmpresa — fidelidade à s
       </QueryClientProvider>,
     );
 
-    expect(html).toContain('API REST');
+    expect(html).toContain('API do FDV');
+    expect(html).toContain('API do ERP');
     expect(html).toContain('Conector local');
     expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
     expect(html).toContain('Monitor de Compatibilidade');
-    expect(html).not.toContain('Macuxi ERP');
+    expect(html).not.toMatch(/Macuxi ERP/i);
   });
 });

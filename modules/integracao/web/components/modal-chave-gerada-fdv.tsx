@@ -53,9 +53,9 @@ export function ModalChaveGeradaFdv({
   const aviso = ehWebhook
     ? dados.rotacaoExpiraEm
       ? rotacaoFormatada && rotacaoFormatada !== '—'
-        ? `Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla até ${rotacaoFormatada}).`
-        : 'Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla).'
-      : 'Copie este segredo agora e cadastre-o no webhook do Macuxi ERP. Ele não será exibido novamente.'
+        ? `Copie este segredo agora e cadastre-o no webhook da API do ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla até ${rotacaoFormatada}).`
+        : 'Copie este segredo agora e cadastre-o no webhook da API do ERP. Ele não será exibido novamente; o segredo anterior segue válido por 24 h (janela dupla).'
+      : 'Copie este segredo agora e cadastre-o no webhook da API do ERP. Ele não será exibido novamente.'
     : 'Copie esta chave agora. Ela só é exibida uma única vez; cópias posteriores (RN-INT-23) exigem confirmação da sua senha e ficam em auditoria.';
 
   const copiar = async () => {
