@@ -37,8 +37,10 @@ export interface ProdutoCatalogoIa {
   readonly unidade_base: string;
   readonly caixa_master_unidade: string | null;
   readonly caixa_master_fator: number | null;
-  /** Preço unitário oficial da tabela (sempre por unidade base, centavos inteiros — RN-VEN-15). */
+  /** Preço unitário oficial da tabela (unidade base, centavos inteiros — RN-VEN-15). */
   readonly preco_unitario_cents: number;
+  /** Preço próprio opcional da Caixa Master na tabela de preço (RN-CAT-20 / Frente B); ausente usa UN × fator. */
+  readonly preco_caixa_master_cents?: number | null;
   readonly estoque_disponivel_base: number | null;
   /** Nunca inclui custo, margem, markup ou lucro (RN-CORE-18). */
 }
@@ -234,19 +236,24 @@ export function montarRascunhoDeterministico(entrada: {
     const prod = entrada.produtosPorId.get(sol.product_id);
     if (!prod) continue;
     const qtd = Math.max(0.01, Number(sol.quantidade));
-    const unidadePedida = sol.unidade.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || prod.unidade_base;
+    const unidadePedida = sol.unidade.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || prod.unidade_base;
+    const caixaMasterNormalizada = prod.caixa_master_unidade?.trim().toUpperCase() || null;
     const usaCaixaMaster =
-      Boolean(prod.caixa_master_unidade) &&
+      Boolean(caixaMasterNormalizada) &&
       Boolean(prod.caixa_master_fator && prod.caixa_master_fator > 1) &&
-      unidadePedida === prod.caixa_master_unidade;
+      unidadePedida === caixaMasterNormalizada;
 
-    const unidadeFinal = usaCaixaMaster ? prod.caixa_master_unidade! : prod.unidade_base;
+    const unidadeFinal = usaCaixaMaster ? caixaMasterNormalizada! : prod.unidade_base;
     const fator = usaCaixaMaster ? Math.max(1, Math.round(prod.caixa_master_fator!)) : 1;
     const embalagemRotulo = usaCaixaMaster ? `${unidadeFinal} c/ ${fator} (Caixa Master)` : unidadeFinal;
 
-    // RN-VEN-15: preço sempre por unidade base; Caixa Master = preco_unitario_cents × fator
+    // RN-CAT-20 / RN-VEN-15: Caixa Master usa preço próprio da tabela quando cadastrado; senão fallback UN × fator.
     const precoUnitarioCents = Math.max(0, Math.round(prod.preco_unitario_cents));
-    const precoEmbalagemCents = Math.round(precoUnitarioCents * fator);
+    const temPrecoProprioCaixaMaster =
+      usaCaixaMaster && prod.preco_caixa_master_cents != null && prod.preco_caixa_master_cents > 0;
+    const precoEmbalagemCents = temPrecoProprioCaixaMaster
+      ? Math.round(prod.preco_caixa_master_cents!)
+      : Math.round(precoUnitarioCents * fator);
     const quantidadeBase = Number((qtd * fator).toFixed(4));
     const subtotalCents = Math.round(precoEmbalagemCents * qtd);
 
@@ -435,6 +442,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
       caixa_master_unidade: string | null;
       caixa_master_fator: string | null;
       preco_unitario_cents: string;
+      preco_caixa_master_cents: string | null;
       estoque_disponivel_base: string | null;
     }>(
       `select p.id as product_id,
@@ -445,6 +453,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               p.caixa_master_unidade,
               p.caixa_master_quantidade::text as caixa_master_fator,
               tpi.preco_cents::text as preco_unitario_cents,
+              tpi_cm.preco_cents::text as preco_caixa_master_cents,
               est.saldo::text as estoque_disponivel_base
          from core.produto p
          join lateral (
@@ -454,9 +463,23 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               and i.deleted_at is null
               and ($1::uuid is null or i.tabela_preco_id = $1)
               and (i.filial_id is null or i.filial_id = $2)
-            order by (i.filial_id = $2) desc, i.updated_at desc
+            order by (upper(btrim(i.unidade)) = coalesce(upper(nullif(btrim(p.unidade), '')), 'UN')) desc,
+                     (i.filial_id = $2) desc,
+                     i.updated_at desc
             limit 1
          ) tpi on true
+         left join lateral (
+           select i.preco_cents
+             from catalogo.tabela_preco_item i
+            where p.caixa_master_unidade is not null
+              and i.produto_id = p.id
+              and i.deleted_at is null
+              and upper(btrim(i.unidade)) = upper(btrim(p.caixa_master_unidade))
+              and ($1::uuid is null or i.tabela_preco_id = $1)
+              and (i.filial_id is null or i.filial_id = $2)
+            order by (i.filial_id = $2) desc, i.updated_at desc
+            limit 1
+         ) tpi_cm on true
          left join lateral (
            select sum(es.quantidade_disponivel) as saldo
              from catalogo.estoque_saldo es
@@ -480,6 +503,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
       caixa_master_unidade: row.caixa_master_unidade,
       caixa_master_fator: row.caixa_master_fator !== null ? Number(row.caixa_master_fator) : null,
       preco_unitario_cents: Number(row.preco_unitario_cents),
+      preco_caixa_master_cents: row.preco_caixa_master_cents !== null ? Number(row.preco_caixa_master_cents) : null,
       estoque_disponivel_base: row.estoque_disponivel_base !== null ? Number(row.estoque_disponivel_base) : null,
     }));
   },
@@ -496,6 +520,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
       caixa_master_unidade: string | null;
       caixa_master_fator: string | null;
       preco_unitario_cents: string;
+      preco_caixa_master_cents: string | null;
       estoque_disponivel_base: string | null;
     }>(
       `select p.id as product_id,
@@ -506,6 +531,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               p.caixa_master_unidade,
               p.caixa_master_quantidade::text as caixa_master_fator,
               tpi.preco_cents::text as preco_unitario_cents,
+              tpi_cm.preco_cents::text as preco_caixa_master_cents,
               est.saldo::text as estoque_disponivel_base
          from core.produto p
          join lateral (
@@ -515,9 +541,23 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               and i.deleted_at is null
               and ($1::uuid is null or i.tabela_preco_id = $1)
               and (i.filial_id is null or i.filial_id = $2)
-            order by (i.filial_id = $2) desc, i.updated_at desc
+            order by (upper(btrim(i.unidade)) = coalesce(upper(nullif(btrim(p.unidade), '')), 'UN')) desc,
+                     (i.filial_id = $2) desc,
+                     i.updated_at desc
             limit 1
          ) tpi on true
+         left join lateral (
+           select i.preco_cents
+             from catalogo.tabela_preco_item i
+            where p.caixa_master_unidade is not null
+              and i.produto_id = p.id
+              and i.deleted_at is null
+              and upper(btrim(i.unidade)) = upper(btrim(p.caixa_master_unidade))
+              and ($1::uuid is null or i.tabela_preco_id = $1)
+              and (i.filial_id is null or i.filial_id = $2)
+            order by (i.filial_id = $2) desc, i.updated_at desc
+            limit 1
+         ) tpi_cm on true
          left join lateral (
            select sum(es.quantidade_disponivel) as saldo
              from catalogo.estoque_saldo es
@@ -540,6 +580,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
       caixa_master_unidade: row.caixa_master_unidade,
       caixa_master_fator: row.caixa_master_fator !== null ? Number(row.caixa_master_fator) : null,
       preco_unitario_cents: Number(row.preco_unitario_cents),
+      preco_caixa_master_cents: row.preco_caixa_master_cents !== null ? Number(row.preco_caixa_master_cents) : null,
       estoque_disponivel_base: row.estoque_disponivel_base !== null ? Number(row.estoque_disponivel_base) : null,
     }));
   },
@@ -555,6 +596,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
       caixa_master_unidade: string | null;
       caixa_master_fator: string | null;
       preco_unitario_cents: string;
+      preco_caixa_master_cents: string | null;
       estoque_disponivel_base: string | null;
     }>(
       `select p.id as product_id,
@@ -565,6 +607,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               p.caixa_master_unidade,
               p.caixa_master_quantidade::text as caixa_master_fator,
               tpi.preco_cents::text as preco_unitario_cents,
+              tpi_cm.preco_cents::text as preco_caixa_master_cents,
               est.saldo::text as estoque_disponivel_base
          from core.produto p
          join lateral (
@@ -574,9 +617,23 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
               and i.deleted_at is null
               and ($1::uuid is null or i.tabela_preco_id = $1)
               and (i.filial_id is null or i.filial_id = $2)
-            order by (i.filial_id = $2) desc, i.updated_at desc
+            order by (upper(btrim(i.unidade)) = coalesce(upper(nullif(btrim(p.unidade), '')), 'UN')) desc,
+                     (i.filial_id = $2) desc,
+                     i.updated_at desc
             limit 1
          ) tpi on true
+         left join lateral (
+           select i.preco_cents
+             from catalogo.tabela_preco_item i
+            where p.caixa_master_unidade is not null
+              and i.produto_id = p.id
+              and i.deleted_at is null
+              and upper(btrim(i.unidade)) = upper(btrim(p.caixa_master_unidade))
+              and ($1::uuid is null or i.tabela_preco_id = $1)
+              and (i.filial_id is null or i.filial_id = $2)
+            order by (i.filial_id = $2) desc, i.updated_at desc
+            limit 1
+         ) tpi_cm on true
          left join lateral (
            select sum(es.quantidade_disponivel) as saldo
              from catalogo.estoque_saldo es
@@ -595,6 +652,7 @@ export const fonteDadosFerramentasIaNoBanco: FonteDadosFerramentasIa = {
       caixa_master_unidade: row.caixa_master_unidade,
       caixa_master_fator: row.caixa_master_fator !== null ? Number(row.caixa_master_fator) : null,
       preco_unitario_cents: Number(row.preco_unitario_cents),
+      preco_caixa_master_cents: row.preco_caixa_master_cents !== null ? Number(row.preco_caixa_master_cents) : null,
       estoque_disponivel_base: row.estoque_disponivel_base !== null ? Number(row.estoque_disponivel_base) : null,
     }));
   },
