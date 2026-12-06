@@ -150,7 +150,11 @@ export class ApiClient {
     if (!res.ok) {
       // Fase M: { code, message, details }; API v1 da plataforma: { codigo, mensagem, detalhes } (ErroApiSchema)
       const err = (data && typeof data === 'object' ? data : {}) as { code?: string; message?: string; details?: Record<string, unknown>; codigo?: string; mensagem?: string; detalhes?: Record<string, unknown> };
-      throw new HttpError(res.status, err.code ?? err.codigo ?? `http_${res.status}`, err.message ?? err.mensagem ?? `Erro ${res.status} do servidor.`, err.details ?? err.detalhes);
+      const mensagemPadrao =
+        res.status === 502 || res.status === 503 || res.status === 504
+          ? 'Serviço temporariamente indisponível no momento. Tente novamente em instantes.'
+          : `Erro ${res.status} do servidor.`;
+      throw new HttpError(res.status, err.code ?? err.codigo ?? `http_${res.status}`, err.message ?? err.mensagem ?? mensagemPadrao, err.details ?? err.detalhes);
     }
     return { status: res.status, data: data as T };
   }
