@@ -15,7 +15,15 @@ import {
   type AcaoDoMenu,
   type ResultadoDaCopia,
 } from '@macuxi/ui/web';
-import { ENTIDADES, type ConectorResumo, type Entidade } from '../../contracts';
+import {
+  ENTIDADES,
+  type ConectorResumo,
+  type ConexaoErpRestEntrada,
+  type ConexaoErpRestTesteResultado,
+  type EmpresaModoAlterarEntrada,
+  type EmpresaModoResumo,
+  type Entidade,
+} from '../../contracts';
 import {
   CAMINHO_GUIA_CONECTOR_PDF_FDV,
   contarIntegracoesFdvTexto,
@@ -34,9 +42,11 @@ import type { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { chaveDoCacheIntegracao } from '../lib/queries';
 import { ModalChaveApiFdv, type ModoModalChaveApiFdv } from './modal-chave-api-fdv';
 import { ModalChaveGeradaFdv, type DadosChaveUnicaFdv } from './modal-chave-gerada-fdv';
+import { ModalConexaoErpFdv } from './modal-conexao-erp-fdv';
 import { PainelCompatMaxPedido } from './painel-compat-maxpedido';
+import { PainelConexaoErpFdv } from './painel-conexao-erp-fdv';
 
-export type AbaModoIntegracaoEmpresa = 'api' | 'conector' | 'compat_maxpedido';
+export type AbaModoIntegracaoEmpresa = 'api' | 'api_erp' | 'conector' | 'compat_maxpedido';
 
 export interface ControlesIntegracaoEmpresaProps {
   operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>;
@@ -48,7 +58,7 @@ export interface ControlesIntegracaoEmpresaProps {
   podeCopiar: boolean;
   aoCopiar: (id: string, senha: string) => Promise<ResultadoDaCopia>;
   mensagemDoErro: (erro: unknown) => string;
-  /** Nome da empresa exibido abaixo do título (paridade 1:1 com o Macuxi ERP). */
+  /** Nome da empresa exibido abaixo do título. */
   empresaNome?: string | null;
   /** Código da empresa exibido ao lado do nome (`Nome · CÓDIGO`). */
   empresaCodigo?: string | null;
@@ -56,7 +66,7 @@ export interface ControlesIntegracaoEmpresaProps {
   baixarConector?: ReactNode;
   /** Seção preservada do Monitor de sincronização (opcional; entidades ficam dentro do modal Endpoints via `conteudoEntidades`). */
   secaoMonitor?: ReactNode;
-  /** Entidades e cargas exibidas dentro do modal Endpoints de cada integração (paridade 1:1 com o Macuxi ERP). */
+  /** Entidades e cargas exibidas dentro do modal Endpoints de cada integração. */
   conteudoEntidades?: ReactNode | ((conector: ConectorResumo) => ReactNode);
   /** Ação customizada para baixar o Guia do Conector (PDF com o link temporário real do instalador); fallback = link público. */
   acaoGuiaConector?: ReactNode;
@@ -66,9 +76,22 @@ export interface ControlesIntegracaoEmpresaProps {
   aoBaixarViewsWinthor?: () => void;
   /** Aba inicial selecionada (padrão: `'api'`). */
   abaInicial?: AbaModoIntegracaoEmpresa;
-  /** @deprecated Removido da interface (Simulação Enxuta v4 — cliente usa apenas o Guia da API em PDF dentro do modal Endpoints). */
+  /** @deprecated Removido da interface (cliente usa apenas o Guia da API em PDF dentro do modal Endpoints). */
   aoBaixarOpenApi?: () => void;
 }
+
+const MODO_PADRAO_FALLBACK: EmpresaModoResumo = {
+  modo: 'hub_proprio',
+  origem: 'padrao',
+  alterado_em: null,
+  alterado_por_usuario_id: null,
+  motivo: null,
+  virada_iniciada_em: null,
+  virada_concluida_em: null,
+  ultima_reconciliacao_em: null,
+  reconciliacao_ok: false,
+  transicoes_permitidas: ['em_virada_validacao'],
+};
 
 function entidadesLivres(conectores: readonly ConectorResumo[], ignorarId?: string): Entidade[] {
   const ocupadas = new Set(conectores.filter((c) => c.ativo && c.id !== ignorarId).flatMap((c) => c.entidades));
@@ -76,10 +99,12 @@ function entidadesLivres(conectores: readonly ConectorResumo[], ignorarId?: stri
 }
 
 /**
- * Tela `Empresa › Integração` enxuta e agnóstica (Simulação Enxuta v4 + ADR 0092 Modo 3):
- * - Abas com sublinhado Azul Noite `#1E3350`: `API REST` · `Conector local` · `Compatibilidade maxPedido (Plug-and-Play)`;
- * - Tabela Padrão Modelo 1 (Corporativo Denso) no desktop e cartões limpos no mobile (`390 px`);
- * - Zero badge verde decorativo, zero presets, zero texto de bastidores, barra única no rodapé.
+ * Tela `Empresa › Integração` padrão e 100% agnóstica:
+ * - 4 abas padrão com sublinhado Azul Noite `#1E3350`:
+ *   `API do FDV` · `API do ERP` · `Conector local` · `Compatibilidade maxPedido (Plug-and-Play)`;
+ * - Tabela Padrão Modelo 1 (Corporativo Denso) em `API do FDV`;
+ * - Conexão agnóstica em `API do ERP` (URL HTTPS + chave/token de qualquer ERP via REST, sem botão `+ Nova integração` no rodapé);
+ * - Zero badge verde decorativo, zero presets, zero vínculo com ERP específico.
  */
 export function ControlesIntegracaoEmpresa(props: ControlesIntegracaoEmpresaProps) {
   return <ConteudoIntegracaoEmpresa key={props.escopo} {...props} />;
@@ -107,11 +132,8 @@ function ConteudoIntegracaoEmpresa({
   const toast = useToast();
 
   const chaveConectores = chaveConsulta ?? (['integracao', escopo, 'conectores'] as const);
-
-  const qConectores = useQuery({
-    queryKey: chaveConectores,
-    queryFn: ({ signal }) => operacoes.listar(signal),
-  });
+  const chaveModo = ['integracao', escopo, 'modo'] as const;
+  const chaveConexaoErp = ['integracao', escopo, 'conexao-erp'] as const;
 
   const [abaAtiva, setAbaAtiva] = useState<AbaModoIntegracaoEmpresa>(abaInicial);
   const [busca, setBusca] = useState('');
@@ -122,7 +144,26 @@ function ConteudoIntegracaoEmpresa({
   const [rotacionarAlvo, setRotacionarAlvo] = useState<ConectorResumo | null>(null);
   const [revogarAlvo, setRevogarAlvo] = useState<ConectorResumo | null>(null);
   const [modalConectorAberto, setModalConectorAberto] = useState(false);
+  const [modalConexaoErpAberto, setModalConexaoErpAberto] = useState(false);
+  const [resultadoTesteErp, setResultadoTesteErp] = useState<ConexaoErpRestTesteResultado | null>(null);
   const [agindo, setAgindo] = useState(false);
+
+  const qConectores = useQuery({
+    queryKey: chaveConectores,
+    queryFn: ({ signal }) => operacoes.listar(signal),
+  });
+
+  const qModo = useQuery({
+    queryKey: chaveModo,
+    queryFn: ({ signal }) => operacoes.lerModo(signal),
+    enabled: abaAtiva === 'api_erp',
+  });
+
+  const qConexaoErp = useQuery({
+    queryKey: chaveConexaoErp,
+    queryFn: ({ signal }) => operacoes.lerConexaoErp(signal),
+    enabled: abaAtiva === 'api_erp',
+  });
 
   const copiarAlvoRef = useRef<ConectorResumo | null>(null);
   const copiaSegredo = useCopiarSegredo({
@@ -138,6 +179,8 @@ function ConteudoIntegracaoEmpresa({
 
   const invalidarTudo = () => {
     void qc.invalidateQueries({ queryKey: chaveConectores });
+    void qc.invalidateQueries({ queryKey: chaveModo });
+    void qc.invalidateQueries({ queryKey: chaveConexaoErp });
     void qc.invalidateQueries({ queryKey: chaveDoCacheIntegracao(monitor.escopo) });
   };
 
@@ -218,7 +261,114 @@ function ConteudoIntegracaoEmpresa({
     }
   };
 
-  /** Paridade 1:1 com o Macuxi ERP: botão secundário `Endpoints` à vista + `<MenuAcoes>` (`Ações ▾`) sem `Editar` redundante. */
+  const salvarConexaoErp = async (
+    entrada: ConexaoErpRestEntrada,
+    opcoes: { testarAposSalvar: boolean },
+  ) => {
+    setErroInline(null);
+    const salvo = await operacoes.salvarConexaoErp(entrada);
+    setModalConexaoErpAberto(false);
+    invalidarTudo();
+
+    if (salvo.webhook_segredo_gerado) {
+      setChaveUnica({
+        tipo: 'webhook_segredo',
+        software: 'API do ERP',
+        codigo: salvo.conexao.conector_id,
+        chave: salvo.webhook_segredo_gerado,
+        urlWebhook: salvo.conexao.webhook_url ?? qConexaoErp.data?.webhook_url ?? null,
+      });
+    } else {
+      toast('success', 'Conexão com API do ERP salva.');
+    }
+
+    if (opcoes.testarAposSalvar) {
+      setAgindo(true);
+      try {
+        const diag = await operacoes.testarConexaoErp();
+        setResultadoTesteErp(diag);
+        invalidarTudo();
+      } catch (erro) {
+        setErroInline(mensagemDoErro(erro));
+      } finally {
+        setAgindo(false);
+      }
+    }
+  };
+
+  const testarConexaoErp = async () => {
+    if (agindo) return;
+    setAgindo(true);
+    setErroInline(null);
+    try {
+      const diag = await operacoes.testarConexaoErp();
+      setResultadoTesteErp(diag);
+      invalidarTudo();
+    } catch (erro) {
+      setErroInline(mensagemDoErro(erro));
+    } finally {
+      setAgindo(false);
+    }
+  };
+
+  const rotacionarWebhookErp = async () => {
+    if (agindo) return;
+    setAgindo(true);
+    setErroInline(null);
+    try {
+      const rot = await operacoes.rotacionarWebhookErp();
+      invalidarTudo();
+      if (rot.webhook_segredo_gerado) {
+        setChaveUnica({
+          tipo: 'webhook_segredo',
+          software: 'API do ERP',
+          codigo: rot.conexao.conector_id,
+          chave: rot.webhook_segredo_gerado,
+          urlWebhook: rot.conexao.webhook_url ?? qConexaoErp.data?.webhook_url ?? null,
+          rotacaoExpiraEm: rot.rotacao_expira_em ?? rot.conexao.webhook_rotacao_expira_em ?? null,
+        });
+      } else {
+        toast('success', 'Segredo de webhook rotacionado.');
+      }
+    } catch (erro) {
+      setErroInline(mensagemDoErro(erro));
+    } finally {
+      setAgindo(false);
+    }
+  };
+
+  const desativarConexaoErp = async () => {
+    if (agindo) return;
+    setAgindo(true);
+    setErroInline(null);
+    try {
+      await operacoes.desativarConexaoErp();
+      setResultadoTesteErp(null);
+      toast('success', 'Conexão com API do ERP desativada.');
+      invalidarTudo();
+    } catch (erro) {
+      setErroInline(mensagemDoErro(erro));
+    } finally {
+      setAgindo(false);
+    }
+  };
+
+  const alterarModoEmpresa = async (entrada: EmpresaModoAlterarEntrada) => {
+    if (agindo) return;
+    setAgindo(true);
+    setErroInline(null);
+    try {
+      await operacoes.alterarModo(entrada);
+      toast('success', 'Modo de integração atualizado.');
+      invalidarTudo();
+    } catch (erro) {
+      setErroInline(mensagemDoErro(erro));
+    } finally {
+      setAgindo(false);
+    }
+  };
+
+  /** Botão secundário `Endpoints` à vista + `<MenuAcoes>` (`Ações ▾`) sem `Editar` redundante. */
   const acoesDaLinha = (c: ConectorResumo): AcaoDoMenu[] => {
     if (!c.ativo) {
       return [
@@ -287,7 +437,17 @@ function ConteudoIntegracaoEmpresa({
           data-testid="integracao.aba-api"
           onClick={() => setAbaAtiva('api')}
         >
-          API REST
+          API do FDV
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={abaAtiva === 'api_erp' && !modalConectorAberto}
+          className="mx-aba-modo-btn"
+          data-testid="integracao.aba-api-erp"
+          onClick={() => setAbaAtiva('api_erp')}
+        >
+          API do ERP
         </button>
         <button
           type="button"
@@ -319,6 +479,35 @@ function ConteudoIntegracaoEmpresa({
           mensagemDoErro={mensagemDoErro}
           aoBaixarViewsWinthor={aoBaixarViewsWinthor}
         />
+      ) : abaAtiva === 'api_erp' ? (
+        <div className="flex min-w-0 flex-col gap-4" data-testid="integracao.aba-conteudo-api-erp">
+          {erroInline && (
+            <Notice tone="danger" onClose={() => setErroInline(null)}>
+              {erroInline}
+            </Notice>
+          )}
+          {qModo.isPending || qConexaoErp.isPending ? (
+            <LoadingBlock label="Carregando conexão com API do ERP…" />
+          ) : qModo.isError ? (
+            <ErrorBlock message={mensagemDoErro(qModo.error)} onRetry={() => void qModo.refetch()} />
+          ) : qConexaoErp.isError ? (
+            <ErrorBlock message={mensagemDoErro(qConexaoErp.error)} onRetry={() => void qConexaoErp.refetch()} />
+          ) : (
+            <PainelConexaoErpFdv
+              modoInfo={qModo.data ?? MODO_PADRAO_FALLBACK}
+              conexao={qConexaoErp.data?.conexao ?? null}
+              webhookUrlCaminho={qConexaoErp.data?.webhook_url ?? null}
+              fuso={fuso}
+              resultadoTeste={resultadoTesteErp}
+              agindo={agindo}
+              aoAbrirConfigurar={() => setModalConexaoErpAberto(true)}
+              aoTestar={testarConexaoErp}
+              aoRotacionarWebhook={rotacionarWebhookErp}
+              aoDesativar={desativarConexaoErp}
+              aoAlterarModo={alterarModoEmpresa}
+            />
+          )}
+        </div>
       ) : (
         <>
           <section className="flex min-w-0 flex-col gap-4" aria-label="Integrações configuradas" data-testid="integracao.painel-modo-api">
@@ -368,7 +557,7 @@ function ConteudoIntegracaoEmpresa({
               </div>
             ) : (
               <div data-testid="integracao.lista-chaves" className="min-w-0">
-                {/* Tabela Padrão Modelo 1 — Corporativo Denso em todas as larguras (desktop e mobile, igual ao Macuxi ERP) */}
+                {/* Tabela Padrão Modelo 1 — Corporativo Denso em todas as larguras */}
                 <div className="cartao-tabela-fdv">
                   <div className="tabela-rolavel-fdv">
                     <table className="tabela-integracoes-fdv" data-testid="integracao.tabela">
@@ -435,7 +624,7 @@ function ConteudoIntegracaoEmpresa({
           {/* Seção preservada: Monitor de sincronização (R5) */}
           {secaoMonitor}
 
-          {/* Barra única no rodapé da área útil (sticky no desktop, estática <= 640 px) */}
+          {/* Barra única no rodapé da área útil (somente na aba API do FDV) */}
           <footer
             className="rodape-pagina-fdv"
             data-barra-fixa=""
@@ -461,6 +650,18 @@ function ConteudoIntegracaoEmpresa({
             </button>
           </footer>
         </>
+      )}
+
+      {/* Modal Configurar / Editar conexão com API do ERP */}
+      {modalConexaoErpAberto && (
+        <ModalConexaoErpFdv
+          key={qConexaoErp.data?.conexao?.id ?? 'nova-conexao-erp'}
+          conexaoInicial={qConexaoErp.data?.conexao ?? null}
+          webhookUrlCaminho={qConexaoErp.data?.webhook_url ?? null}
+          mensagemDoErro={mensagemDoErro}
+          aoSalvar={salvarConexaoErp}
+          aoFechar={() => setModalConexaoErpAberto(false)}
+        />
       )}
 
       {/* Modal Nova integração / Editar / Endpoints */}

@@ -156,10 +156,13 @@ export const ConexaoErpRestEntrada = z.object({
 });
 export type ConexaoErpRestEntrada = z.infer<typeof ConexaoErpRestEntrada>;
 
-/** Prefixo da rota canônica do receptor de webhooks do Macuxi ERP no FDV (ADR 0089 §3.3, RN-INT-30). */
-export const CAMINHO_BASE_WEBHOOK_ERP = '/integracao/v1/webhooks/macuxi-erp' as const;
+/** Prefixo da rota canônica agnóstica do receptor de webhooks de API do ERP no FDV (ADR 0089 §3.3, RN-INT-30). */
+export const CAMINHO_BASE_WEBHOOK_ERP = '/integracao/v1/webhooks/erp' as const;
 
-/** Monta o caminho canônico do receptor de webhooks do Macuxi ERP para a empresa (`/integracao/v1/webhooks/macuxi-erp/:tenant_codigo`). */
+/** Prefixo legado mantido como alias retrocompatível para integrações já configuradas. */
+export const CAMINHO_BASE_WEBHOOK_ERP_LEGADO = '/integracao/v1/webhooks/macuxi-erp' as const;
+
+/** Monta o caminho canônico do receptor de webhooks de API do ERP para a empresa (`/integracao/v1/webhooks/erp/:tenant_codigo`). */
 export function montarCaminhoWebhookErp(tenantCodigo: string): string {
   const limpo = tenantCodigo.trim();
   if (!limpo) {
@@ -185,7 +188,7 @@ export const ConexaoErpRestResumo = z
     tem_webhook_segredo: z.boolean(),
     webhook_rotacao_ativa: z.boolean(),
     webhook_rotacao_expira_em: DataHoraUtc.nullable(),
-    /** URL canônica do receptor de webhooks do tenant (`/integracao/v1/webhooks/macuxi-erp/:tenant_codigo`). */
+    /** URL canônica do receptor de webhooks do tenant (`/integracao/v1/webhooks/erp/:tenant_codigo`). */
     webhook_url: z.string().min(1).max(300).nullable().optional(),
     cadencia_delta_min: z.number().int().min(CADENCIA_DELTA_MIN_MINUTOS).max(1440),
     webhook_ativo: z.boolean(),
@@ -201,7 +204,7 @@ export const ConexaoErpRestResumo = z
   .strict();
 export type ConexaoErpRestResumo = z.infer<typeof ConexaoErpRestResumo>;
 
-/** Envelope de consulta da conexão Macuxi ERP (`conexao: null` quando ainda não configurada). */
+/** Envelope de consulta da conexão com API do ERP (`conexao: null` quando ainda não configurada). */
 export const ConexaoErpRestResposta = z
   .object({
     conexao: ConexaoErpRestResumo.nullable(),

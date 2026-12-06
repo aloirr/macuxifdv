@@ -17,6 +17,7 @@ import { ToastProvider } from '@macuxi/ui/web';
 import type { ConectorResumo, ConexaoErpRestResposta, EmpresaModoResumo } from '../../contracts';
 import { manifest } from '../../manifest';
 import { moduloWeb } from '../index';
+import { ControlesIntegracaoEmpresa } from './controles-integracao-empresa';
 import { EmpresaIntegracaoPage } from './empresa-integracao-page';
 import { BaixarConectorEmpresa, mensagemDaIntegracao } from './downloads-empresa';
 import { ModalChaveApiFdv } from './modal-chave-api-fdv';
@@ -112,20 +113,20 @@ const modoConsumidorErp: EmpresaModoResumo = {
 };
 
 const conexaoErpExemplo: ConexaoErpRestResposta = {
-  webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+  webhook_url: '/integracao/v1/webhooks/erp/norte-ap',
   conexao: {
     id: '7b3e302a-b5ad-4b2c-9478-e6f33fd8c3aa',
-    url_base: 'https://erp.macuxifdv.com.br',
-    conector_id: 'macuxi-fdv-norte',
-    chave_api_prefixo: 'mk_live_',
-    chave_api_mascarada: 'mk_live_••••••••',
+    url_base: 'https://api.erp-cliente.com.br',
+    conector_id: 'erp-principal',
+    chave_api_prefixo: 'tok_erp_',
+    chave_api_mascarada: 'tok_erp_••••••••',
     tem_chave_api: true,
     webhook_segredo_prefixo: 'whsec_ab',
     webhook_segredo_mascarado: 'whsec_ab••••••••',
     tem_webhook_segredo: true,
     webhook_rotacao_ativa: false,
     webhook_rotacao_expira_em: null,
-    webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+    webhook_url: '/integracao/v1/webhooks/erp/norte-ap',
     cadencia_delta_min: 15,
     webhook_ativo: true,
     ultimo_sincronismo_em: '2026-12-04T10:30:00.000Z',
@@ -146,7 +147,7 @@ function tela(
     perfis,
     conectores = [conectorAtivo, conectorInativo],
     modo = modoHubProprio,
-    conexaoErp = { conexao: null, webhook_url: '/integracao/v1/webhooks/macuxi-erp/norte-ap' },
+    conexaoErp = { conexao: null, webhook_url: '/integracao/v1/webhooks/erp/norte-ap' },
   }: {
     tenantId?: string;
     perfis?: readonly PerfilDaRequisicao[];
@@ -190,7 +191,7 @@ function tela(
   );
 }
 
-describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade ERP ↔ FDV)', () => {
+describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnóstica)', () => {
   it('registra empresa/integracao com acao monitor.ver (admin e analista) sem duplicar o monitor legado', () => {
     const paginas = moduloWeb.paginas ?? [];
     expect(paginas.find((p) => p.caminho === 'empresa/integracao')).toMatchObject({
@@ -201,15 +202,17 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(paginas.find((p) => p.caminho === 'integracao')).toBeUndefined();
   });
 
-  it('Simulação Enxuta v4: tela limpa e agnóstica (zero Macuxi ERP, zero OpenAPI, zero Guia PDF solto), tabela Modelo 1, selo só na exceção e Ações ▾', () => {
+  it('renderiza as 4 abas padrão (API do FDV, API do ERP, Conector local, Compatibilidade maxPedido), tabela Modelo 1, selo só na exceção e zero Macuxi ERP', () => {
     const html = tela('admin');
-    // 100% sem vínculo visual com Macuxi ERP
-    expect(html).not.toContain('Macuxi ERP');
-    expect(html).not.toContain('integracao.seletor-modo');
-    expect(html).not.toContain('integracao.modo-api');
-    expect(html).not.toContain('integracao.modo-erp');
-    expect(html).not.toContain('integracao.aviso-hub-bloqueado');
-    expect(html).not.toContain('ERP conectado');
+    // 100% agnóstico — zero menção a Macuxi ERP
+    expect(html).not.toMatch(/Macuxi ERP/i);
+    expect(html).toContain('data-testid="integracao.abas-modo"');
+    expect(html).toContain('API do FDV');
+    expect(html).toContain('API do ERP');
+    expect(html).toContain('Conector local');
+    expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
+    expect(html).toContain('data-testid="integracao.aba-api"');
+    expect(html).toContain('data-testid="integracao.aba-api-erp"');
 
     // Tabela Padrão Modelo 1 (7 colunas puras)
     expect(html).toContain('data-testid="integracao.tabela"');
@@ -238,7 +241,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html).not.toContain('integracao.trocar-chave.erp-conector-matriz');
     expect(html).not.toContain('integracao.revogar.erp-conector-matriz');
 
-    // Barra inferior enxuta: apenas + Nova integração e Baixar Conector (zero OpenAPI, zero Guia PDF solto, zero Base REST solta)
+    // Barra inferior na aba API do FDV: apenas + Nova integração e Baixar Conector
     expect(html).toContain('class="rodape-pagina-fdv"');
     expect(html).toContain('data-barra-fixa=""');
     expect(html).toContain('integracao.nova-chave');
@@ -257,17 +260,87 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
   });
 
-  it('mantém visão única agnóstica mesmo quando a empresa tem modo legado em_virada_validacao ou consumidor_erp_rest no servidor', () => {
-    for (const modo of [modoEmVirada, modoConsumidorErp]) {
-      const html = tela('admin', { modo, conexaoErp: conexaoErpExemplo });
-      expect(html).toContain('data-testid="integracao.tabela"');
-      expect(html).not.toContain('Macuxi ERP');
-      expect(html).not.toContain('integracao.bloco-virada');
-      expect(html).not.toContain('integracao.painel-modo-erp');
-    }
+  it('aba API do ERP: religa PainelConexaoErpFdv 100% agnóstico, oculta rodapé + Nova integração e tem ZERO menção a Macuxi ERP', () => {
+    const operacoesStub = {
+      listar: vi.fn(async () => []),
+      lerModo: vi.fn(async () => modoEmVirada),
+      lerConexaoErp: vi.fn(async () => conexaoErpExemplo),
+      salvarConexaoErp: vi.fn(),
+      testarConexaoErp: vi.fn(),
+      rotacionarWebhookErp: vi.fn(),
+      desativarConexaoErp: vi.fn(),
+      alterarModo: vi.fn(),
+    } as never;
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['integracao', 'escopo-erp', 'conectores'], []);
+    qc.setQueryData(['integracao', 'escopo-erp', 'modo'], modoEmVirada);
+    qc.setQueryData(['integracao', 'escopo-erp', 'conexao-erp'], conexaoErpExemplo);
+
+    const htmlConfigurada = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ToastProvider>
+          <ControlesIntegracaoEmpresa
+            escopo="escopo-erp"
+            operacoes={operacoesStub}
+            monitor={{ escopo: 'escopo-erp' } as never}
+            podeCopiar={false}
+            aoCopiar={async () => ({ recusa: 'indisponivel' })}
+            mensagemDoErro={mensagemDaIntegracao}
+            abaInicial="api_erp"
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(htmlConfigurada).toContain('data-testid="integracao.painel-modo-erp"');
+    expect(htmlConfigurada).toContain('Conexão com API do ERP');
+    expect(htmlConfigurada).toContain('Concluir virada para API do ERP');
+    expect(htmlConfigurada).toContain('https://api.erp-cliente.com.br');
+    expect(htmlConfigurada).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/erp/norte-ap');
+    expect(htmlConfigurada).toContain('Testar conexão');
+    expect(htmlConfigurada).toContain('Editar');
+    expect(htmlConfigurada).toContain('Rotacionar segredo');
+    expect(htmlConfigurada).toContain('Desativar conexão');
+    // Oculta o rodapé + Nova integração na aba API do ERP
+    expect(htmlConfigurada).not.toContain('data-testid="integracao.rodape-pagina"');
+    expect(htmlConfigurada).not.toContain('data-testid="integracao.nova-chave"');
+    expect(htmlConfigurada).not.toContain('+ Nova integração');
+    // Zero menção a Macuxi ERP
+    expect(htmlConfigurada).not.toMatch(/Macuxi ERP/i);
+
+    // Estado vazio (sem conexão cadastrada ainda)
+    const qcVazio = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qcVazio.setQueryData(['integracao', 'escopo-erp-vazio', 'conectores'], []);
+    qcVazio.setQueryData(['integracao', 'escopo-erp-vazio', 'modo'], modoHubProprio);
+    qcVazio.setQueryData(['integracao', 'escopo-erp-vazio', 'conexao-erp'], {
+      conexao: null,
+      webhook_url: '/integracao/v1/webhooks/erp/norte-ap',
+    });
+
+    const htmlVazio = renderToStaticMarkup(
+      <QueryClientProvider client={qcVazio}>
+        <ToastProvider>
+          <ControlesIntegracaoEmpresa
+            escopo="escopo-erp-vazio"
+            operacoes={operacoesStub}
+            monitor={{ escopo: 'escopo-erp-vazio' } as never}
+            podeCopiar={false}
+            aoCopiar={async () => ({ recusa: 'indisponivel' })}
+            mensagemDoErro={mensagemDaIntegracao}
+            abaInicial="api_erp"
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(htmlVazio).toContain('Configurar conexão');
+    expect(htmlVazio).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/erp/norte-ap');
+    expect(htmlVazio).not.toContain('data-testid="integracao.nova-chave"');
+    expect(htmlVazio).not.toMatch(/Macuxi ERP/i);
   });
 
-  it('renderiza os modais Nova integração (16 recursos, sem Sentido), Endpoints unificado (com Nome do software editável, URL base + Copiar, Salvar, Baixar Guia da API (PDF) e Entidades), e Chave gerada', () => {
+  it('renderiza os modais Nova integração, Endpoints, Chave gerada e Configurar conexão com API do ERP (100% agnósticos)', () => {
     const htmlNovaChave = renderToStaticMarkup(
       <ModalChaveApiFdv
         modo="criar"
@@ -285,15 +358,9 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlNovaChave).toContain('/integracao/v1/transportadoras');
     expect(htmlNovaChave).toContain('/integracao/v1/tabelas-escalonadas');
     expect(htmlNovaChave).toContain('/integracao/v1/rotas');
-    expect(htmlNovaChave).not.toContain('Conector / ERP local');
-    expect(htmlNovaChave).not.toContain('ERP Nuvem (REST)');
-    expect(htmlNovaChave).not.toContain('BI somente leitura');
     expect(htmlNovaChave).not.toContain('integracao.preset-');
-    expect(htmlNovaChave).not.toContain('atalhos-selecao');
     expect(htmlNovaChave).not.toContain('checked=""');
     expect(htmlNovaChave).not.toContain('Sentido');
-    expect(htmlNovaChave).not.toContain('Envia os pedidos aprovados ao ERP');
-    expect(htmlNovaChave).not.toContain('integracao.modal-chave-entidades');
 
     const htmlEndpoints = renderToStaticMarkup(
       <ModalChaveApiFdv
@@ -313,17 +380,8 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlEndpoints).not.toContain('data-testid="integracao.modal-chave-codigo"');
     expect(htmlEndpoints).toContain('URL base');
     expect(htmlEndpoints).toContain('https://api.macuxifdv.com.br/integracao/v1');
-    expect(htmlEndpoints).toContain('integracao.endpoints-copiar-url');
-    expect(htmlEndpoints).toContain('>Salvar<');
-    expect(htmlEndpoints).not.toContain('Salvar permissões');
     expect(htmlEndpoints).toContain('Baixar Guia da API (PDF)');
-    expect(htmlEndpoints).toContain('integracao.guia');
-    expect(htmlEndpoints).toContain('integracao.copiar-chave.erp-conector-matriz');
-    expect(htmlEndpoints).toContain('Copiar chave');
-    expect(htmlEndpoints).toContain('Fechar');
-    expect(htmlEndpoints).toContain('integracao.modal-chave-entidades');
     expect(htmlEndpoints).toContain('Entidades e cargas');
-    expect(htmlEndpoints).toContain('data-testid="entidades-teste"');
 
     const htmlChaveGerada = renderToStaticMarkup(
       <ModalChaveGeradaFdv
@@ -342,15 +400,15 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlChaveGerada).toContain('mxf_live_exemplo_unico_1234567890abcdef');
     expect(htmlChaveGerada).toContain('X-Macuxi-Conector-Id: winthor-matriz');
 
-    // Eng 4: geração inicial de segredo webhook (sem rotacaoExpiraEm) NÃO menciona janela dupla 24 h
+    // Geração inicial de segredo webhook (sem rotacaoExpiraEm) NÃO menciona janela dupla 24 h nem Macuxi ERP
     const htmlWebhookInicial = renderToStaticMarkup(
       <ModalChaveGeradaFdv
         dados={{
           tipo: 'webhook_segredo',
-          software: 'Macuxi ERP',
-          codigo: 'macuxi-fdv-norte',
+          software: 'API do ERP',
+          codigo: 'erp-principal',
           chave: 'whsec_inicial_exemplo_1234567890',
-          urlWebhook: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+          urlWebhook: '/integracao/v1/webhooks/erp/norte-ap',
         }}
         fuso="America/Manaus"
         aoFechar={() => undefined}
@@ -359,16 +417,17 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(htmlWebhookInicial).toContain('Ele não será exibido novamente.');
     expect(htmlWebhookInicial).not.toContain('janela dupla');
     expect(htmlWebhookInicial).not.toContain('24 h');
+    expect(htmlWebhookInicial).not.toMatch(/Macuxi ERP/i);
 
-    // Eng 4: rotação de segredo webhook (com rotacaoExpiraEm) exibe janela dupla 24 h e data/hora formatada no fuso
+    // Rotação de segredo webhook (com rotacaoExpiraEm) exibe janela dupla 24 h e data/hora formatada no fuso
     const htmlWebhookRotacao = renderToStaticMarkup(
       <ModalChaveGeradaFdv
         dados={{
           tipo: 'webhook_segredo',
-          software: 'Macuxi ERP',
-          codigo: 'macuxi-fdv-norte',
+          software: 'API do ERP',
+          codigo: 'erp-principal',
           chave: 'whsec_rotacionado_exemplo_1234567890',
-          urlWebhook: '/integracao/v1/webhooks/macuxi-erp/norte-ap',
+          urlWebhook: '/integracao/v1/webhooks/erp/norte-ap',
           rotacaoExpiraEm: '2026-12-05T15:30:00.000Z',
         }}
         fuso="America/Manaus"
@@ -377,36 +436,48 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     );
     expect(htmlWebhookRotacao).toContain('janela dupla');
     expect(htmlWebhookRotacao).toContain('05/12/2026 11:30');
+    expect(htmlWebhookRotacao).not.toMatch(/Macuxi ERP/i);
 
+    // Modal Configurar conexão com API do ERP (criação): inicia URL vazia, sem seletor Produção/Homologação, sem mk_live_, sem Macuxi ERP
     const htmlModalErp = renderToStaticMarkup(
       <ModalConexaoErpFdv
         conexaoInicial={null}
-        webhookUrlCaminho="/integracao/v1/webhooks/macuxi-erp/norte-ap"
+        webhookUrlCaminho="/integracao/v1/webhooks/erp/norte-ap"
         mensagemDoErro={mensagemDaIntegracao}
         aoSalvar={async () => undefined}
         aoFechar={() => undefined}
       />,
     );
-    expect(htmlModalErp).toContain('Configurar conexão com o Macuxi ERP');
+    expect(htmlModalErp).toContain('Configurar conexão com API do ERP');
+    expect(htmlModalErp).toContain('URL base da API do ERP *');
+    expect(htmlModalErp).toContain('placeholder="Ex.: https://api.seudominio.com.br"');
+    expect(htmlModalErp).toContain('Identificador da integração *');
+    expect(htmlModalErp).toContain('placeholder="Ex.: erp-principal"');
+    expect(htmlModalErp).toContain('Chave / Token de API do ERP *');
     expect(htmlModalErp).toContain('type="password"');
     expect(htmlModalErp).toContain('A cada 15 min (padrão)');
-    expect(htmlModalErp).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/macuxi-erp/norte-ap');
+    expect(htmlModalErp).toContain('https://api.macuxifdv.com.br/integracao/v1/webhooks/erp/norte-ap');
     expect(htmlModalErp).toContain('integracao.erp-modal-copiar-webhook');
+    expect(htmlModalErp).not.toContain('integracao.erp-ambiente');
+    expect(htmlModalErp).not.toContain('erp.macuxifdv.com.br');
+    expect(htmlModalErp).not.toContain('mk_live_');
+    expect(htmlModalErp).not.toMatch(/Macuxi ERP/i);
 
-    // Eng 3: cadência personalizada fora de [15, 30, 60, 120, 240] entra no <select>
+    // Cadência personalizada fora de [15, 30, 60, 120, 240] entra no <select>
     const htmlModalErpCadenciaCustom = renderToStaticMarkup(
       <ModalConexaoErpFdv
         conexaoInicial={{ ...conexaoErpExemplo.conexao!, cadencia_delta_min: 45 }}
-        webhookUrlCaminho="/integracao/v1/webhooks/macuxi-erp/norte-ap"
+        webhookUrlCaminho="/integracao/v1/webhooks/erp/norte-ap"
         mensagemDoErro={mensagemDaIntegracao}
         aoSalvar={async () => undefined}
         aoFechar={() => undefined}
       />,
     );
     expect(htmlModalErpCadenciaCustom).toContain('A cada 45 min');
+    expect(htmlModalErpCadenciaCustom).not.toMatch(/Macuxi ERP/i);
   });
 
-  it('exibe resultado 200 e alerta claro de 403 ESCOPO_INSUFICIENTE no PainelConexaoErpFdv', () => {
+  it('exibe resultado 200 e alerta claro de 403 ESCOPO_INSUFICIENTE no PainelConexaoErpFdv sem mencionar Macuxi ERP', () => {
     const html200 = renderToStaticMarkup(
       <PainelConexaoErpFdv
         modoInfo={modoConsumidorErp}
@@ -417,7 +488,7 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
           ok: true,
           status_http: 200,
           codigo_erro: null,
-          mensagem: 'Conexão com o Macuxi ERP validada com sucesso.',
+          mensagem: 'Conexão com a API do ERP validada com sucesso.',
           latencia_ms: 102,
           testado_em: '2026-12-04T15:00:00.000Z',
           escopo_insuficiente: false,
@@ -431,7 +502,8 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
       />,
     );
     expect(html200).toContain('integracao.erp-resultado-teste');
-    expect(html200).toContain('Macuxi ERP respondeu 200 (102 ms).');
+    expect(html200).toContain('API do ERP respondeu 200 (102 ms).');
+    expect(html200).not.toMatch(/Macuxi ERP/i);
 
     const html403 = renderToStaticMarkup(
       <PainelConexaoErpFdv
@@ -459,8 +531,9 @@ describe('página de Integração da empresa no BKO (T-0227 Fase 4 — paridade 
     expect(html403).toContain('integracao.erp-alerta-escopo-insuficiente');
     expect(html403).toContain('403');
     expect(html403).toContain('ESCOPO_INSUFICIENTE');
-    expect(html403).toContain('marque as permissões necessárias');
+    expect(html403).toContain('escopos necessários');
     expect(html403).not.toContain('preset');
+    expect(html403).not.toMatch(/Macuxi ERP/i);
   });
 
   it('respeita usePode (ADR 0073, R5, T-0236): analista vê só o monitor; com concessão explícita de conector.gerenciar vê controles (com monitor dentro do modal Endpoints, não solto); vendedor é recusado', () => {

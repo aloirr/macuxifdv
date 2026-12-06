@@ -79,6 +79,7 @@ describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (17 
     expect(docRest.components.parameters.ConectorId).toMatchObject({ name: 'X-Macuxi-Conector-Id', in: 'header', required: true });
     expect(docRest.components.parameters.IdempotencyKey).toMatchObject({ name: 'Idempotency-Key', in: 'header', required: true });
     expect(docRest.components.headers.IdempotencyReplayed).toBeDefined();
+    expect(docRest.paths['/webhooks/erp/{codigo_empresa}']?.post).toBeDefined();
     expect(docRest.paths['/webhooks/macuxi-erp/{codigo_empresa}']?.post).toBeDefined();
 
     const ext = resumoExtensaoRestFdv();

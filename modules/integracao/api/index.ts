@@ -81,6 +81,7 @@ export {
 } from './cliente-http-erp';
 export {
   CAMINHO_WEBHOOK_ERP,
+  CAMINHO_WEBHOOK_ERP_LEGADO,
   criarReceptorWebhookErp,
   type BancoReceptorWebhookErp,
   type EntradaReceptorWebhookErp,

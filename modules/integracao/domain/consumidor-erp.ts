@@ -189,7 +189,7 @@ export function classificarErroHttpErp(entrada: {
       acao: 'pausar_conexao',
       codigo: codigoErp ?? 'NAO_AUTENTICADO',
       escopoInsuficiente: false,
-      mensagem: 'Chave de API ou identificador do conector recusados pelo Macuxi ERP (HTTP 401). Verifique a credencial.',
+      mensagem: 'Chave / Token de API ou identificador da integração recusados pela API do ERP (HTTP 401). Verifique a credencial.',
     };
   }
   if (entrada.status === 403) {
@@ -199,36 +199,36 @@ export function classificarErroHttpErp(entrada: {
       codigo: codigoErp ?? 'ACESSO_NEGADO',
       escopoInsuficiente,
       mensagem: escopoInsuficiente
-        ? 'A chave de API no Macuxi ERP não possui o escopo necessário para esta operação (HTTP 403 ESCOPO_INSUFICIENTE).'
-        : 'Acesso negado pelo Macuxi ERP (HTTP 403). Confira a licença da empresa e os escopos da chave de API.',
+        ? 'A chave de API do ERP não possui o escopo necessário para esta operação (HTTP 403 ESCOPO_INSUFICIENTE).'
+        : 'Acesso negado pela API do ERP (HTTP 403). Confira as permissões e os escopos da chave de API.',
     };
   }
   if (entrada.status === 409 || entrada.status === 422 || entrada.status === 400) {
     return {
       acao: 'rejeitar_sem_retry',
       codigo: codigoErp ?? `HTTP_${entrada.status}`,
-      mensagem: `O Macuxi ERP recusou o registro por regra ou conflito (HTTP ${entrada.status}).`,
+      mensagem: `A API do ERP recusou o registro por regra ou conflito (HTTP ${entrada.status}).`,
     };
   }
   if (entrada.status === 429) {
     return {
       acao: 'retentar_com_backoff',
       codigo: codigoErp ?? 'LIMITE_TAXA_ERP',
-      mensagem: 'O Macuxi ERP limitou temporariamente a taxa de requisições (HTTP 429). Tentativa reagendada com backoff.',
+      mensagem: 'A API do ERP limitou temporariamente a taxa de requisições (HTTP 429). Tentativa reagendada com backoff.',
     };
   }
   if (entrada.status !== null && entrada.status >= 500) {
     return {
       acao: 'retentar_com_backoff',
       codigo: codigoErp ?? `HTTP_${entrada.status}`,
-      mensagem: `Macuxi ERP temporariamente indisponível (HTTP ${entrada.status}). Tentativa reagendada com backoff.`,
+      mensagem: `API do ERP temporariamente indisponível (HTTP ${entrada.status}). Tentativa reagendada com backoff.`,
     };
   }
   const codigoRede = entrada.codigoRede?.trim().toUpperCase() || 'ERRO_REDE_ERP';
   return {
     acao: 'retentar_com_backoff',
     codigo: codigoRede,
-    mensagem: `Falha de comunicação com o Macuxi ERP (${codigoRede}). Tentativa reagendada com backoff.`,
+    mensagem: `Falha de comunicação com a API do ERP (${codigoRede}). Tentativa reagendada com backoff.`,
   };
 }
 

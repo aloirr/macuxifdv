@@ -3,7 +3,7 @@
  */
 import { assinarWebhookErp } from '@macuxi/platform-sdk';
 import { describe, expect, it } from 'vitest';
-import { montarCaminhoWebhookErp } from '../contracts';
+import { CAMINHO_BASE_WEBHOOK_ERP, CAMINHO_BASE_WEBHOOK_ERP_LEGADO, montarCaminhoWebhookErp } from '../contracts';
 import {
   calcularExpiracaoRotacaoWebhook,
   extrairCabecalhosWebhookErp,
@@ -27,9 +27,11 @@ const CORPO = JSON.stringify({
 });
 
 describe('RN-INT-30: URL canônica, rotação 24 h e extração de cabeçalhos de webhook', () => {
-  it('RN-INT-30: monta caminho canônico /integracao/v1/webhooks/macuxi-erp/:tenant_codigo', () => {
-    expect(montarCaminhoWebhookErp('EXEMPLO-AP')).toBe('/integracao/v1/webhooks/macuxi-erp/EXEMPLO-AP');
-    expect(montarCaminhoWebhookErp('EMP 01')).toBe('/integracao/v1/webhooks/macuxi-erp/EMP%2001');
+  it('RN-INT-30: monta caminho canônico agnóstico /integracao/v1/webhooks/erp/:tenant_codigo e preserva alias legado', () => {
+    expect(CAMINHO_BASE_WEBHOOK_ERP).toBe('/integracao/v1/webhooks/erp');
+    expect(CAMINHO_BASE_WEBHOOK_ERP_LEGADO).toBe('/integracao/v1/webhooks/macuxi-erp');
+    expect(montarCaminhoWebhookErp('EXEMPLO-AP')).toBe('/integracao/v1/webhooks/erp/EXEMPLO-AP');
+    expect(montarCaminhoWebhookErp('EMP 01')).toBe('/integracao/v1/webhooks/erp/EMP%2001');
     expect(() => montarCaminhoWebhookErp('   ')).toThrow();
   });
 

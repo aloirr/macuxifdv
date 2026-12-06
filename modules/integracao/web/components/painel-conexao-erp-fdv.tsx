@@ -48,11 +48,11 @@ function CampoUrlWebhookFdv({
 }
 
 /**
- * Painel do Modo 2 — "Conectar ao Macuxi ERP (usa chave gerada no ERP)" (T-0227 Fase 4):
+ * Painel da aba "API do ERP" (modo consumidor REST — 100% agnóstico para qualquer ERP via API REST):
  * - Faixa discreta de proteção anti-duplicidade (`HTTP 409`) e fluxo guiado de virada (`hub_proprio → em_virada_validacao → consumidor_erp_rest`);
- * - Ficha em grade 12 colunas (URL, Código identificador, Chave mascarada, Webhook HMAC + rotação 24h, Cadência delta, Último sincronismo/teste e URL Webhook do FDV copiável);
+ * - Ficha em grade 12 colunas (URL base da API do ERP, Identificador da integração, Chave / Token mascarada, Webhook HMAC + rotação 24 h, Cadência delta, Último sincronismo/teste e URL Webhook do FDV copiável);
  * - Diagnóstico explícito de `POST /v1/integracao/conexao-erp/testar`, com alerta claro para `403 ESCOPO_INSUFICIENTE`;
- * - Barra única de botões no rodapé: `Testar conexão`, `Editar`, `Rotacionar segredo`, e `Desativar conexão` à direita (destrutivo com confirmação).
+ * - Barra única de botões no rodapé do bloco: `Configurar conexão` / `Testar conexão`, `Editar`, `Rotacionar segredo` e `Desativar conexão` à direita.
  */
 export function PainelConexaoErpFdv({
   modoInfo,
@@ -108,11 +108,11 @@ export function PainelConexaoErpFdv({
   };
 
   return (
-    <section className="flex flex-col gap-4" aria-label="Conexão com o Macuxi ERP" data-testid="integracao.painel-modo-erp">
+    <section className="flex flex-col gap-4" aria-label="Conexão com API do ERP" data-testid="integracao.painel-modo-erp">
       {consumidorAtivo && (
         <div className="faixa-protecao-fdv" role="status" data-testid="integracao.faixa-trava-409">
           <span>
-            Proteção ativa (HTTP 409): recebimento pelo Hub bloqueado enquanto conectado ao Macuxi ERP — evita
+            Proteção ativa (HTTP 409): recebimento pela API do FDV bloqueado enquanto conectado à API do ERP — evita
             duplicidade de cadastros e pedidos.
           </span>
           <button
@@ -122,7 +122,7 @@ export function PainelConexaoErpFdv({
             data-testid="integracao.erp-reverter-hub"
             onClick={() => setConfirmarReverterModo(true)}
           >
-            Reverter para API REST do FDV
+            Reverter para API do FDV
           </button>
         </div>
       )}
@@ -130,13 +130,13 @@ export function PainelConexaoErpFdv({
       {emVirada && (
         <article className="cartao-integracao-rest" data-testid="integracao.bloco-virada">
           <div className="cartao-integracao-cabeca">
-            <h2 className="cartao-integracao-titulo">Virada segura para o Macuxi ERP (em validação)</h2>
+            <h2 className="cartao-integracao-titulo">Virada segura para API do ERP (em validação)</h2>
             <span className="selo-rest selo-aviso">Em virada</span>
           </div>
 
           <div className="faixa-protecao-fdv" role="status" data-testid="integracao.faixa-virada-409">
             <span>
-              Trava anti-duplicidade ativa (HTTP 409 EM_VIRADA_VALIDACAO): envios de escrita pelo Hub legado estão
+              Trava anti-duplicidade ativa (HTTP 409 EM_VIRADA_VALIDACAO): envios de escrita pela API do FDV estão
               bloqueados até a conclusão ou cancelamento da virada.
             </span>
           </div>
@@ -157,7 +157,7 @@ export function PainelConexaoErpFdv({
                   })
                 }
               />
-              <span>Reconciliação de paridade concluída sem divergências entre o ERP e o FDV (RN-INT-33).</span>
+              <span>Reconciliação de paridade concluída sem divergências entre a API do ERP e o FDV (RN-INT-33).</span>
             </label>
             <label className="checklist-virada-item">
               <input
@@ -174,7 +174,7 @@ export function PainelConexaoErpFdv({
                   })
                 }
               />
-              <span>Ciclo completo de pedido teste enviado ao Macuxi ERP e retorno validado (RN-INT-33).</span>
+              <span>Ciclo completo de pedido teste enviado à API do ERP e retorno validado (RN-INT-33).</span>
             </label>
           </div>
 
@@ -189,11 +189,11 @@ export function PainelConexaoErpFdv({
                   modo: 'consumidor_erp_rest',
                   reconciliacao_ok: reconciliacaoConfirmada,
                   pedido_teste_validado: pedidoTesteConfirmado,
-                  motivo: 'Virada validada pelo administrador no BKO',
+                  motivo: 'Virada validada pelo administrador',
                 })
               }
             >
-              Concluir virada para Macuxi ERP
+              Concluir virada para API do ERP
             </button>
             <button
               type="button"
@@ -203,7 +203,7 @@ export function PainelConexaoErpFdv({
               onClick={() =>
                 void aoAlterarModo({
                   modo: 'hub_proprio',
-                  motivo: 'Virada cancelada pelo administrador no BKO',
+                  motivo: 'Virada cancelada pelo administrador',
                 })
               }
             >
@@ -216,23 +216,23 @@ export function PainelConexaoErpFdv({
       {hubProprioAtivo && (
         <div className="faixa-protecao-fdv" role="status" data-testid="integracao.faixa-preparacao-virada">
           <span>
-            Modo atual da empresa: API REST do Macuxi FDV. Configure e teste a conexão com o Macuxi ERP abaixo antes de
-            iniciar a virada segura (que ativa a trava anti-duplicidade HTTP 409).
+            Modo atual da empresa: API do FDV. Configure e teste a conexão com a API do ERP abaixo antes de iniciar a
+            virada segura (que ativa a trava anti-duplicidade HTTP 409).
           </span>
         </div>
       )}
 
       <article className="cartao-integracao-rest" data-testid="integracao.cartao-conexao-erp">
         <div className="cartao-integracao-cabeca">
-          <h2 className="cartao-integracao-titulo">Conexão com o Macuxi ERP</h2>
+          <h2 className="cartao-integracao-titulo">Conexão com API do ERP</h2>
           {conexao?.pausado_em && <span className="selo-rest selo-aviso">Pausada</span>}
         </div>
 
         {!conexao ? (
           <>
             <p className="m-0 text-[13px] text-ink-2">
-              Nenhuma conexão com o Macuxi ERP está configurada ainda. Informe a URL base HTTPS, o código identificador e
-              a Chave de API gerada em Plataforma › Integração no Macuxi ERP.
+              Nenhuma conexão com API do ERP configurada ainda. Informe a URL base HTTPS, o identificador da integração
+              e a Chave / Token de API gerados no seu ERP.
             </p>
             {webhookUrlCompleta && (
               <dl className="ficha-erp-fdv">
@@ -251,7 +251,7 @@ export function PainelConexaoErpFdv({
                 disabled={agindo}
                 onClick={aoAbrirConfigurar}
               >
-                Configurar conexão com o Macuxi ERP
+                Configurar conexão
               </button>
             </div>
           </>
@@ -259,19 +259,19 @@ export function PainelConexaoErpFdv({
           <>
             <dl className="ficha-erp-fdv">
               <div className="erp-c4 campo-largo-mob">
-                <dt>URL do Macuxi ERP</dt>
+                <dt>URL base da API do ERP</dt>
                 <dd className="mono-rest" data-testid="integracao.erp-valor-url">
                   {conexao.url_base}
                 </dd>
               </div>
               <div className="erp-c3 campo-largo-mob">
-                <dt>Código identificador</dt>
+                <dt>Identificador da integração</dt>
                 <dd className="mono-rest" data-testid="integracao.erp-valor-codigo">
                   {conexao.conector_id}
                 </dd>
               </div>
               <div className="erp-c3">
-                <dt>Chave de API do ERP</dt>
+                <dt>Chave / Token de API do ERP</dt>
                 <dd className="mono-rest" data-testid="integracao.erp-valor-chave">
                   {conexao.chave_api_mascarada}
                 </dd>
@@ -383,7 +383,7 @@ export function PainelConexaoErpFdv({
                   onClick={() =>
                     void aoAlterarModo({
                       modo: 'em_virada_validacao',
-                      motivo: 'Início de virada controlada pelo administrador no BKO',
+                      motivo: 'Início de virada controlada pelo administrador',
                     })
                   }
                 >
@@ -432,14 +432,14 @@ export function PainelConexaoErpFdv({
         <div className="mx-rest-modal">
           <p className="m-0 text-[13px] text-ink-2">
             Um novo segredo HMAC-SHA256 será gerado e exibido uma única vez. O segredo anterior continua aceito por 24
-            horas para permitir a atualização no Macuxi ERP sem queda.
+            horas para permitir a atualização na API do ERP sem queda.
           </p>
         </div>
       </Dialog>
 
       <Dialog
         open={confirmarDesativar}
-        title="Desativar conexão com o Macuxi ERP?"
+        title="Desativar conexão com API do ERP?"
         largura="padrao"
         onClose={() => setConfirmarDesativar(false)}
         footer={
@@ -464,15 +464,15 @@ export function PainelConexaoErpFdv({
       >
         <div className="mx-rest-modal">
           <Notice tone="warning">
-            As credenciais cifradas desta conexão serão apagadas imediatamente do cofre do servidor e o sincronismo com o
-            Macuxi ERP será interrompido.
+            As credenciais cifradas desta conexão serão apagadas imediatamente do cofre do servidor e o sincronismo com
+            a API do ERP será interrompido.
           </Notice>
         </div>
       </Dialog>
 
       <Dialog
         open={confirmarReverterModo}
-        title="Reverter para API REST do Macuxi FDV?"
+        title="Reverter para API do FDV?"
         largura="padrao"
         onClose={() => setConfirmarReverterModo(false)}
         footer={
@@ -490,7 +490,7 @@ export function PainelConexaoErpFdv({
                 void aoAlterarModo({
                   modo: 'hub_proprio',
                   worker_erp_pausado: true,
-                  motivo: 'Reversão controlada para API REST do FDV pelo administrador',
+                  motivo: 'Reversão controlada para API do FDV pelo administrador',
                 });
               }}
             >
@@ -501,7 +501,7 @@ export function PainelConexaoErpFdv({
       >
         <div className="mx-rest-modal">
           <p className="m-0 text-[13px] text-ink-2">
-            O consumidor do Macuxi ERP será pausado na mesma transação antes de liberar novamente o recebimento pelo Hub
+            O consumidor da API do ERP será pausado na mesma transação antes de liberar novamente o recebimento pela API
             do FDV (RN-INT-33).
           </p>
         </div>

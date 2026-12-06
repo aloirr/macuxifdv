@@ -452,7 +452,8 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
       total_escopos: p.escopos.length,
     })),
     webhooks_macuxi_erp: {
-      caminho_receptor: `${PREFIXO_API_REST_CANONICO}/webhooks/macuxi-erp/{codigo_empresa}`,
+      caminho_receptor: `${PREFIXO_API_REST_CANONICO}/webhooks/erp/{codigo_empresa}`,
+      caminho_receptor_legado: `${PREFIXO_API_REST_CANONICO}/webhooks/macuxi-erp/{codigo_empresa}`,
       algoritmo: 'HMAC-SHA256',
       janela_anti_replay_s: JANELA_ANTI_REPLAY_WEBHOOK_S,
       rotacao_dupla_h: JANELA_ROTACAO_SEGREDO_WEBHOOK_H,
@@ -470,7 +471,7 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
 
 /**
  * Gera a especificação OpenAPI 3.1.0 completa da API REST do Macuxi FDV (17 recursos, escopos granulares,
- * `Idempotency-Key` 24 h, trava 409, segurança Bearer + `X-Macuxi-Conector-Id` e receptor de webhooks do Macuxi ERP).
+ * `Idempotency-Key` 24 h, trava 409, segurança Bearer + `X-Macuxi-Conector-Id` e receptor de webhooks da API do ERP).
  */
 export function gerarOpenApiRestFdv(): DocumentoOpenApi {
   const conversor = new ConversorZod();
@@ -486,7 +487,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
     montarOperacoesRecurso(conversor, METADADOS_RECURSOS_REST_FDV[r], paths);
   }
 
-  // Operações transversais (lotes, cursores, sinal e receptor de webhooks HMAC do Macuxi ERP)
+  // Operações transversais (lotes, cursores, sinal e receptor de webhooks HMAC de API do ERP)
   paths['/lotes/{id}'] = {
     get: {
       operationId: 'rest_consultar_lote',
@@ -519,46 +520,58 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
     },
   };
 
+  const operacaoWebhookErp = {
+    summary: 'Receptor de Webhooks assinados (HMAC-SHA256) emitidos pela API do ERP (RN-INT-30).',
+    description:
+      `Valida janela anti-replay ±${JANELA_ANTI_REPLAY_WEBHOOK_S}s, assinatura HMAC-SHA256 em tempo constante (com janela dupla de rotação de ${JANELA_ROTACAO_SEGREDO_WEBHOOK_H} h) e deduplica por X-Macuxi-Webhook-Id.`,
+    tags: ['Operação e Webhooks'],
+    security: [{ webhookHmacErp: [] }],
+    parameters: [
+      { name: 'codigo_empresa', in: 'path', required: true, description: 'Código da empresa no Macuxi FDV.', schema: { type: 'string', minLength: 1, maxLength: 64 } },
+      refParam('WebhookId'),
+      refParam('WebhookEvent'),
+      refParam('WebhookTimestamp'),
+    ],
+    requestBody: {
+      required: true,
+      content: jsonMedia({
+        type: 'object',
+        additionalProperties: true,
+        description: 'Payload JSON do evento emitido pela API do ERP (assinado sobre o corpo bruto UTF-8).',
+      }),
+    },
+    responses: {
+      '200': {
+        description: 'Webhook recebido e enfileirado (ou duplicata já processada).',
+        headers: CABECALHOS_PADRAO_RESP,
+        content: jsonMedia({
+          type: 'object',
+          required: ['recebido', 'duplicado'],
+          properties: {
+            recebido: { type: 'boolean', const: true },
+            duplicado: { type: 'boolean' },
+          },
+        }),
+      },
+      '401': refResp('NaoAutenticado'),
+      '429': refResp('LimiteDeTaxa'),
+      '500': refResp('ErroInterno'),
+    },
+    'x-macuxi-obrigatorio-mvp': true,
+  };
+
+  paths['/webhooks/erp/{codigo_empresa}'] = {
+    post: {
+      operationId: 'rest_receber_webhook_erp',
+      ...operacaoWebhookErp,
+    },
+  };
+
   paths['/webhooks/macuxi-erp/{codigo_empresa}'] = {
     post: {
       operationId: 'rest_receber_webhook_macuxi_erp',
-      summary: 'Receptor de Webhooks assinados (HMAC-SHA256) emitidos pelo Macuxi ERP (RN-INT-30).',
-      description:
-        `Valida janela anti-replay ±${JANELA_ANTI_REPLAY_WEBHOOK_S}s, assinatura HMAC-SHA256 em tempo constante (com janela dupla de rotação de ${JANELA_ROTACAO_SEGREDO_WEBHOOK_H} h) e deduplica por X-Macuxi-Webhook-Id.`,
-      tags: ['Operação e Webhooks'],
-      security: [{ webhookHmacErp: [] }],
-      parameters: [
-        { name: 'codigo_empresa', in: 'path', required: true, description: 'Código da empresa no Macuxi FDV.', schema: { type: 'string', minLength: 1, maxLength: 64 } },
-        refParam('WebhookId'),
-        refParam('WebhookEvent'),
-        refParam('WebhookTimestamp'),
-      ],
-      requestBody: {
-        required: true,
-        content: jsonMedia({
-          type: 'object',
-          additionalProperties: true,
-          description: 'Payload JSON do evento emitido pelo Macuxi ERP (assinado sobre o corpo bruto UTF-8).',
-        }),
-      },
-      responses: {
-        '200': {
-          description: 'Webhook recebido e enfileirado (ou duplicata já processada).',
-          headers: CABECALHOS_PADRAO_RESP,
-          content: jsonMedia({
-            type: 'object',
-            required: ['recebido', 'duplicado'],
-            properties: {
-              recebido: { type: 'boolean', const: true },
-              duplicado: { type: 'boolean' },
-            },
-          }),
-        },
-        '401': refResp('NaoAutenticado'),
-        '429': refResp('LimiteDeTaxa'),
-        '500': refResp('ErroInterno'),
-      },
-      'x-macuxi-obrigatorio-mvp': false,
+      deprecated: true,
+      ...operacaoWebhookErp,
     },
   };
 

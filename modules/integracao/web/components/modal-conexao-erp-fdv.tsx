@@ -5,8 +5,6 @@ import { CADENCIA_DELTA_MIN_MINUTOS } from '@macuxi/platform-sdk';
 import { Dialog, Notice } from '@macuxi/ui/web';
 import type { ConexaoErpRestEntrada, ConexaoErpRestResumo } from '../../contracts';
 import {
-  URL_ERP_HOMOLOGACAO,
-  URL_ERP_PRODUCAO,
   copiarTextoParaAreaTransferencia,
   montarUrlCompletaWebhookFdv,
   opcoesCadenciaDeltaFdv,
@@ -14,11 +12,11 @@ import {
 } from '../lib/api-rest-fdv';
 
 /**
- * Modal "Configurar conexão com o Macuxi ERP" (960 px, `largura="janela-grande"`):
- * - URL base HTTPS do Macuxi ERP (com atalho Produção / Homologação), Código identificador (`conector_id`);
- * - Chave de API gerada no Macuxi ERP (campo senha — nunca exibida em texto plano após salvar);
+ * Modal "Configurar conexão com API do ERP" (960 px, `largura="janela-grande"`), 100% agnóstico:
+ * - URL base HTTPS da API do ERP (inicia vazia na criação, sem preenchimento fixo), Identificador da integração;
+ * - Chave / Token de API do ERP (campo senha, 16 a 512 caracteres — nunca exibida em texto plano após salvar);
  * - Cadência delta (piso 15 min — RN-INT-32), toggle Webhook HMAC + segredo HMAC opcional;
- * - URL de Webhook do FDV copiável (`/integracao/v1/webhooks/macuxi-erp/<tenant_codigo>`);
+ * - URL de Webhook do FDV copiável (`/integracao/v1/webhooks/erp/<tenant_codigo>`);
  * - Barra única de botões no rodapé (`Salvar e testar`, `Salvar`, `Cancelar`).
  */
 export function ModalConexaoErpFdv({
@@ -37,12 +35,9 @@ export function ModalConexaoErpFdv({
   const edicao = Boolean(conexaoInicial);
   const idForm = useId();
 
-  const urlInicial = conexaoInicial?.url_base ?? URL_ERP_PRODUCAO;
-  const ambienteInicial = urlInicial.includes('homolog') ? 'homologacao' : 'producao';
   const opcoesCadencia = opcoesCadenciaDeltaFdv(conexaoInicial?.cadencia_delta_min);
 
-  const [ambiente, setAmbiente] = useState<'producao' | 'homologacao'>(ambienteInicial);
-  const [urlBase, setUrlBase] = useState(urlInicial);
+  const [urlBase, setUrlBase] = useState(conexaoInicial?.url_base ?? '');
   const [conectorId, setConectorId] = useState(conexaoInicial?.conector_id ?? '');
   const [chaveApi, setChaveApi] = useState('');
   const [webhookAtivo, setWebhookAtivo] = useState(conexaoInicial?.webhook_ativo ?? true);
@@ -56,11 +51,6 @@ export function ModalConexaoErpFdv({
   const [statusCopiaUrl, setStatusCopiaUrl] = useState('');
 
   const webhookUrlCompleta = montarUrlCompletaWebhookFdv(conexaoInicial?.webhook_url ?? webhookUrlCaminho);
-
-  const alterarAmbiente = (novo: 'producao' | 'homologacao') => {
-    setAmbiente(novo);
-    setUrlBase(novo === 'homologacao' ? URL_ERP_HOMOLOGACAO : URL_ERP_PRODUCAO);
-  };
 
   const copiarUrlWebhook = async () => {
     if (!webhookUrlCompleta) return;
@@ -100,7 +90,7 @@ export function ModalConexaoErpFdv({
   return (
     <Dialog
       open
-      title={edicao ? 'Editar conexão com o Macuxi ERP' : 'Configurar conexão com o Macuxi ERP'}
+      title={edicao ? 'Editar conexão com API do ERP' : 'Configurar conexão com API do ERP'}
       largura="janela-grande"
       onClose={() => !enviando && aoFechar()}
       footer={
@@ -145,22 +135,8 @@ export function ModalConexaoErpFdv({
             void submeter(false);
           }}
         >
-          <label className="campo-rest col-rest-3">
-            <span className="rotulo-rest">Ambiente</span>
-            <select
-              name="ambiente"
-              data-testid="integracao.erp-ambiente"
-              value={ambiente}
-              disabled={enviando}
-              onChange={(ev) => alterarAmbiente(ev.target.value as 'producao' | 'homologacao')}
-            >
-              <option value="producao">Produção</option>
-              <option value="homologacao">Homologação</option>
-            </select>
-          </label>
-
-          <label className="campo-rest col-rest-5">
-            <span className="rotulo-rest">URL base do Macuxi ERP *</span>
+          <label className="campo-rest col-rest-8">
+            <span className="rotulo-rest">URL base da API do ERP *</span>
             <input
               name="url_base"
               type="url"
@@ -168,7 +144,7 @@ export function ModalConexaoErpFdv({
               data-testid="integracao.erp-url-base"
               value={urlBase}
               disabled={enviando}
-              placeholder={URL_ERP_PRODUCAO}
+              placeholder="Ex.: https://api.seudominio.com.br"
               autoComplete="off"
               spellCheck={false}
               aria-invalid={campos.url_base ? true : undefined}
@@ -182,7 +158,7 @@ export function ModalConexaoErpFdv({
           </label>
 
           <label className="campo-rest col-rest-4">
-            <span className="rotulo-rest">Código identificador *</span>
+            <span className="rotulo-rest">Identificador da integração *</span>
             <input
               name="conector_id"
               type="text"
@@ -190,7 +166,7 @@ export function ModalConexaoErpFdv({
               data-testid="integracao.erp-conector-id"
               value={conectorId}
               disabled={enviando}
-              placeholder="Ex.: macuxi-fdv-prod"
+              placeholder="Ex.: erp-principal"
               maxLength={100}
               autoComplete="off"
               spellCheck={false}
@@ -206,7 +182,7 @@ export function ModalConexaoErpFdv({
 
           <label className="campo-rest col-rest-6">
             <span className="rotulo-rest">
-              Chave de API gerada no Macuxi ERP {edicao ? '(deixe em branco para manter)' : '*'}
+              Chave / Token de API do ERP {edicao ? '(deixe em branco para manter)' : '*'}
             </span>
             <input
               name="chave_api"
@@ -218,7 +194,7 @@ export function ModalConexaoErpFdv({
               placeholder={
                 edicao && conexaoInicial
                   ? `Atual: ${conexaoInicial.chave_api_mascarada}`
-                  : 'Cole a chave mk_live_... gerada no Macuxi ERP'
+                  : 'Cole a chave ou token de API (16 a 512 caracteres)'
               }
               autoComplete="new-password"
               aria-invalid={campos.chave_api ? true : undefined}
@@ -243,7 +219,7 @@ export function ModalConexaoErpFdv({
               placeholder={
                 conexaoInicial?.webhook_segredo_mascarado
                   ? `Atual: ${conexaoInicial.webhook_segredo_mascarado}`
-                  : 'Deixe em branco para gerar automaticamente (whsec_...)'
+                  : 'Deixe em branco para gerar automaticamente'
               }
               autoComplete="new-password"
               aria-invalid={campos.webhook_segredo ? true : undefined}
@@ -290,7 +266,7 @@ export function ModalConexaoErpFdv({
                 disabled={enviando}
                 onChange={(ev) => setWebhookAtivo(ev.target.checked)}
               />
-              <span>Receber notificações em tempo real do Macuxi ERP via Webhook HMAC</span>
+              <span>Receber notificações em tempo real da API do ERP via Webhook HMAC</span>
             </label>
           </div>
 
@@ -328,11 +304,11 @@ export function ModalConexaoErpFdv({
         <div className="secao-divisoria-rest">
           <dl className="resumo-fluxo-erp">
             <div>
-              <dt>Recebe do Macuxi ERP</dt>
-              <dd>10 cadastros, títulos e notas fiscais (cursor delta + webhook HMAC-SHA256)</dd>
+              <dt>Recebe da API do ERP</dt>
+              <dd>Cadastros, títulos e notas fiscais (cursor delta + webhook HMAC-SHA256)</dd>
             </div>
             <div>
-              <dt>Envia ao Macuxi ERP</dt>
+              <dt>Envia à API do ERP</dt>
               <dd>
                 Pedidos e pré-cadastros de clientes (REST idempotente com{' '}
                 <span className="mono-rest">Idempotency-Key</span>)
@@ -343,8 +319,8 @@ export function ModalConexaoErpFdv({
 
         <div className="faixa-protecao-fdv" role="status">
           <span>
-            A Chave de API e o segredo HMAC são cifrados no cofre do servidor (RN-INT-28) e nunca são exibidos em texto
-            plano após salvar.
+            A Chave / Token de API e o segredo HMAC são cifrados no cofre do servidor (RN-INT-28) e nunca são exibidos
+            em texto plano após salvar.
           </span>
         </div>
 

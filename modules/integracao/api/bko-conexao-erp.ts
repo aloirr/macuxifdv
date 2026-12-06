@@ -147,7 +147,7 @@ function resumirConexao(linha: LinhaConexaoErp, webhookUrl: string | null, agora
 function exigirChavesCofre(opcoes: OpcoesConexaoErp, ctx: Pick<ContextoRota<unknown>, 'log'>): ChavesSegredos {
   const chaves = opcoes.chaves ?? carregarChavesConexaoErp(opcoes.envSegredos ? opcoes.envSegredos() : process.env);
   if (!chaves) {
-    ctx.log.error({ motivo: 'cofre_sem_chave' }, 'MACUXI_CHAVE_SEGREDOS_V<n> ausente ou inválida para conexão Macuxi ERP');
+    ctx.log.error({ motivo: 'cofre_sem_chave' }, 'MACUXI_CHAVE_SEGREDOS_V<n> ausente ou inválida para conexão com API do ERP');
     throw new ErroHttpModulo(
       503,
       'COFRE_INDISPONIVEL',
@@ -161,7 +161,7 @@ function prefixoDe(segredo: string): string {
   return segredo.trim().slice(0, TAMANHO_PREFIXO_SEGREDO);
 }
 
-/** Cria as 5 rotas BKO de gestão da conexão com o Macuxi ERP (`/v1/integracao/conexao-erp*`). */
+/** Cria as 5 rotas BKO de gestão da conexão com API do ERP (`/v1/integracao/conexao-erp*`). */
 export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[] {
   let portaPadrao: PortaHttpErp | null = null;
   const obterPorta = (): PortaHttpErp => opcoes.portaHttp ?? (portaPadrao ??= criarPortaHttpErpPadrao());
@@ -215,7 +215,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
         if (!atual && !entrada.chave_api) {
           throw new ErroRegraNegocio(
             'RN-INT-28',
-            'Informe a Chave de API gerada no Macuxi ERP para criar a conexão.',
+            'Informe a Chave / Token de API do ERP para criar a conexão.',
           );
         }
 
@@ -392,7 +392,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
       if (!conexao || !conexao.chave_api_cifrada || !conexao.chave_api_iv || !conexao.chave_api_tag || !conexao.chave_versao) {
         throw new ErroNaoEncontrado(
           'CONEXAO_ERP_NAO_CONFIGURADA',
-          'Nenhuma conexão ativa com o Macuxi ERP está configurada para esta empresa.',
+          'Nenhuma conexão ativa com a API do ERP está configurada para esta empresa.',
         );
       }
 
@@ -433,7 +433,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
           ok: true,
           status_http: resposta.status,
           codigo_erro: null,
-          mensagem: 'Conexão com o Macuxi ERP validada com sucesso.',
+          mensagem: 'Conexão com a API do ERP validada com sucesso.',
           latencia_ms: latenciaMs,
           testado_em: testadoEm,
           escopo_insuficiente: false,
@@ -503,7 +503,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
         if (!atual) {
           throw new ErroNaoEncontrado(
             'CONEXAO_ERP_NAO_CONFIGURADA',
-            'Configure a conexão com o Macuxi ERP antes de rotacionar o segredo de webhook.',
+            'Configure a conexão com a API do ERP antes de rotacionar o segredo de webhook.',
           );
         }
         const webhookUrl = await lerWebhookUrlDoTenant(opcoes, db, tenantId);
@@ -639,7 +639,7 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
         if (!desativada) {
           throw new ErroNaoEncontrado(
             'CONEXAO_ERP_NAO_CONFIGURADA',
-            'Nenhuma conexão ativa com o Macuxi ERP para desativar.',
+            'Nenhuma conexão ativa com a API do ERP para desativar.',
           );
         }
 

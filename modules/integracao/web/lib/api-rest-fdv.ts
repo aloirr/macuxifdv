@@ -467,7 +467,7 @@ export function montarPayloadEdicaoChaveFdv(
   };
 }
 
-/** Valida configuração da conexão ao Macuxi ERP (`PUT /v1/integracao/conexao-erp`). */
+/** Valida configuração da conexão com API do ERP (`PUT /v1/integracao/conexao-erp`). */
 export function validarConexaoErpRest(entrada: {
   url_base: string;
   conector_id: string;
@@ -493,17 +493,17 @@ export function validarConexaoErpRest(entrada: {
   const cadencia = Number(entrada.cadencia_delta_min);
 
   if (!UrlBaseErpRestSchema.safeParse(urlBase).success) {
-    campos.url_base = 'Informe uma URL HTTPS válida (ex.: https://erp.macuxifdv.com.br).';
+    campos.url_base = 'Informe uma URL HTTPS válida (ex.: https://api.seudominio.com.br).';
   }
   if (!conectorId) {
-    campos.conector_id = 'Informe o código identificador.';
+    campos.conector_id = 'Informe o identificador da integração.';
   } else if (!ConectorIdentificador.safeParse(conectorId).success) {
     campos.conector_id = 'Use letras, números, ponto, hífen ou sublinhado (até 100 caracteres).';
   }
-  if (!entrada.edicao && chaveApi.length < 16) {
-    campos.chave_api = 'Informe a Chave de API gerada no Macuxi ERP (mínimo 16 caracteres).';
-  } else if (entrada.edicao && chaveApi.length > 0 && chaveApi.length < 16) {
-    campos.chave_api = 'A nova Chave de API deve ter ao menos 16 caracteres (ou deixe em branco para manter a atual).';
+  if (!entrada.edicao && (chaveApi.length < 16 || chaveApi.length > 512)) {
+    campos.chave_api = 'Informe a Chave / Token de API do ERP (16 a 512 caracteres).';
+  } else if (entrada.edicao && chaveApi.length > 0 && (chaveApi.length < 16 || chaveApi.length > 512)) {
+    campos.chave_api = 'A nova Chave / Token de API do ERP deve ter entre 16 e 512 caracteres (ou deixe em branco para manter a atual).';
   }
   if (webhookSegredo.length > 0 && webhookSegredo.length < 16) {
     campos.webhook_segredo = 'O segredo HMAC do webhook deve ter ao menos 16 caracteres (ou deixe em branco para manter/gerar).';
@@ -560,22 +560,22 @@ export function formatarResultadoTesteErp(resultado: ConexaoErpRestTesteResultad
   if (resultado.ok) {
     return {
       tom: 'sucesso',
-      titulo: `Macuxi ERP respondeu ${resultado.status_http ?? 200} (${resultado.latencia_ms} ms).`,
+      titulo: `API do ERP respondeu ${resultado.status_http ?? 200} (${resultado.latencia_ms} ms).`,
       detalhe: resultado.mensagem,
     };
   }
   if (resultado.escopo_insuficiente || resultado.codigo_erro === 'ESCOPO_INSUFICIENTE') {
     return {
       tom: 'escopo_insuficiente',
-      titulo: `Permissão insuficiente no Macuxi ERP (HTTP ${resultado.status_http ?? 403} · ESCOPO_INSUFICIENTE).`,
+      titulo: `Permissão insuficiente na API do ERP (HTTP ${resultado.status_http ?? 403} · ESCOPO_INSUFICIENTE).`,
       detalhe:
-        'A chave informada autenticou no Macuxi ERP, mas faltam escopos obrigatórios para a sincronização. Abra Plataforma › Integração no Macuxi ERP, clique em Endpoints na chave do FDV e marque as permissões necessárias.',
+        'A chave informada autenticou na API do ERP, mas faltam escopos obrigatórios para a sincronização. Revise as permissões da credencial na configuração da API do seu ERP e marque os escopos necessários.',
     };
   }
   const sufixoHttp = resultado.status_http ? ` (HTTP ${resultado.status_http}, ${resultado.latencia_ms} ms)` : ` (${resultado.latencia_ms} ms)`;
   return {
     tom: 'erro',
-    titulo: `Não foi possível validar a conexão com o Macuxi ERP${sufixoHttp}.`,
+    titulo: `Não foi possível validar a conexão com a API do ERP${sufixoHttp}.`,
     detalhe: resultado.mensagem,
   };
 }

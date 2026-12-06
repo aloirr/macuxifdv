@@ -170,7 +170,7 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(edicaoSemNome.ok).toBe(false);
   });
 
-  it('valida conexão com o Macuxi ERP (HTTPS, chave >= 16 chars, cadência >= 15 min) e permite manter chave na edição', () => {
+  it('valida conexão com API do ERP (HTTPS, chave 16 a 512 chars, cadência >= 15 min) e permite manter chave na edição', () => {
     const invalida = validarConexaoErpRest({
       url_base: 'http://inseguro.local',
       conector_id: '',
@@ -183,15 +183,17 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(invalida.ok).toBe(false);
     if (!invalida.ok) {
       expect(invalida.campos.url_base).toContain('HTTPS');
-      expect(invalida.campos.conector_id).toContain('código identificador');
-      expect(invalida.campos.chave_api).toContain('16 caracteres');
+      expect(invalida.campos.url_base).not.toMatch(/macuxi erp/i);
+      expect(invalida.campos.conector_id).toContain('identificador da integração');
+      expect(invalida.campos.chave_api).toContain('16 a 512 caracteres');
+      expect(invalida.campos.chave_api).not.toMatch(/macuxi erp/i);
       expect(invalida.campos.webhook_segredo).toContain('16 caracteres');
       expect(invalida.campos.cadencia_delta_min).toContain('15');
     }
 
     const edicaoSemChave = validarConexaoErpRest({
-      url_base: 'https://erp.macuxifdv.com.br/',
-      conector_id: 'macuxi-fdv-norte',
+      url_base: 'https://api.seudominio.com.br/',
+      conector_id: 'erp-principal',
       chave_api: '',
       webhook_segredo: '',
       cadencia_delta_min: 15,
@@ -201,8 +203,8 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(edicaoSemChave).toEqual({
       ok: true,
       dados: {
-        url_base: 'https://erp.macuxifdv.com.br',
-        conector_id: 'macuxi-fdv-norte',
+        url_base: 'https://api.seudominio.com.br',
+        conector_id: 'erp-principal',
         cadencia_delta_min: 15,
         webhook_ativo: true,
         ativo: true,
@@ -219,24 +221,25 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(opcoesCadenciaDeltaFdv(2000)).toEqual([15, 30, 60, 120, 240]);
   });
 
-  it('formata diagnóstico de teste do Macuxi ERP para 200 e alerta acionável para 403 ESCOPO_INSUFICIENTE', () => {
+  it('formata diagnóstico de teste da API do ERP para 200 e alerta acionável para 403 ESCOPO_INSUFICIENTE sem citar Macuxi ERP', () => {
     const sucesso = formatarResultadoTesteErp({
       ok: true,
       status_http: 200,
       codigo_erro: null,
-      mensagem: 'Conexão com o Macuxi ERP validada com sucesso.',
+      mensagem: 'Conexão com a API do ERP validada com sucesso.',
       latencia_ms: 94,
       testado_em: '2026-12-04T15:00:00.000Z',
       escopo_insuficiente: false,
     });
     expect(sucesso.tom).toBe('sucesso');
-    expect(sucesso.titulo).toContain('200 (94 ms)');
+    expect(sucesso.titulo).toBe('API do ERP respondeu 200 (94 ms).');
+    expect(sucesso.titulo).not.toMatch(/macuxi erp/i);
 
     const escopoInsuficiente = formatarResultadoTesteErp({
       ok: false,
       status_http: 403,
       codigo_erro: 'ESCOPO_INSUFICIENTE',
-      mensagem: 'Chave sem escopo necessário no Macuxi ERP.',
+      mensagem: 'Chave sem escopo necessário na API do ERP.',
       latencia_ms: 118,
       testado_em: '2026-12-04T15:00:00.000Z',
       escopo_insuficiente: true,
@@ -244,8 +247,9 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
     expect(escopoInsuficiente.tom).toBe('escopo_insuficiente');
     expect(escopoInsuficiente.titulo).toContain('403');
     expect(escopoInsuficiente.titulo).toContain('ESCOPO_INSUFICIENTE');
-    expect(escopoInsuficiente.detalhe).toContain('Endpoints');
-    expect(escopoInsuficiente.detalhe).toContain('marque as permissões necessárias');
+    expect(escopoInsuficiente.titulo).not.toMatch(/macuxi erp/i);
+    expect(escopoInsuficiente.detalhe).toContain('escopos necessários');
+    expect(escopoInsuficiente.detalhe).not.toMatch(/macuxi erp/i);
     expect(escopoInsuficiente.detalhe).not.toContain('preset');
   });
 
