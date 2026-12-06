@@ -262,3 +262,35 @@ describe('cliente padrão (node:https e DNS do sistema): recusa antes de conecta
     expect((await erroDe(cliente.requisitar({ url }))).codigo).toBe(codigo);
   });
 });
+
+describe('T-0241: compressão gzip/br e trava anti-zip-bomb na resposta HTTP de saída', () => {
+  it('envia Accept-Encoding: gzip, br por padrão e descomprime respostas gzip e br', async () => {
+    const { brotliCompressSync, gzipSync } = await import('node:zlib');
+    const jsonOriginal = JSON.stringify({ itens: [{ id: '1', nome: 'Produto A' }] });
+    const f = falso({ 'erp.exemplo.com.br': [PUBLICO.address] }, [
+      () => ({ status: 200, cabecalhos: { 'content-type': 'application/json', 'content-encoding': 'gzip' }, corpo: gzipSync(Buffer.from(jsonOriginal)) }),
+      () => ({ status: 200, cabecalhos: { 'content-type': 'application/json', 'content-encoding': 'br' }, corpo: brotliCompressSync(Buffer.from(jsonOriginal)) }),
+    ]);
+
+    const r1 = await f.cliente.requisitar({ url: 'https://erp.exemplo.com.br/v1/produtos', chaveLimite: 'c1' });
+    expect(f.pedidos[0]!.cabecalhos['accept-encoding']).toBe('gzip, br');
+    expect(r1.corpo.toString('utf8')).toBe(jsonOriginal);
+
+    const r2 = await f.cliente.requisitar({ url: 'https://erp.exemplo.com.br/v1/clientes', chaveLimite: 'c1' });
+    expect(r2.corpo.toString('utf8')).toBe(jsonOriginal);
+  });
+
+  it('barra zip-bomb na resposta comprimida acima do limiteBytesResposta (RESPOSTA_GRANDE_DEMAIS)', async () => {
+    const { gzipSync } = await import('node:zlib');
+    const bomba = gzipSync(Buffer.alloc(200_000, 0x41));
+    expect(bomba.length).toBeLessThan(2_000);
+    const cliente = criarClienteHttpSaida({
+      limiteBytesResposta: 64 * 1024,
+      resolver: async () => [PUBLICO],
+      transporte: async () => ({ status: 200, cabecalhos: { 'content-encoding': 'gzip' }, corpo: bomba }),
+    });
+    const e = await erroDe(cliente.requisitar({ url: 'https://erp.exemplo.com.br/v1/lotes' }));
+    expect(e.codigo).toBe('RESPOSTA_GRANDE_DEMAIS');
+  });
+});
+

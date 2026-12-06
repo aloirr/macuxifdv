@@ -19,6 +19,8 @@
 import { lookup as lookupDns } from 'node:dns/promises';
 import { request as requestHttps } from 'node:https';
 import { isIP } from 'node:net';
+import { Readable } from 'node:stream';
+import { createBrotliDecompress, createGunzip } from 'node:zlib';
 import { LIMITES_COLETA_ERP } from './coleta-erp';
 
 // ---------- endereços bloqueados ----------
@@ -269,6 +271,52 @@ export function validarUrlSaida(texto: string): URL {
   return url;
 }
 
+/**
+ * T-0241: descomprime resposta HTTP (`gzip` ou `br`) em streaming com teto estrito pós-descompressão (`limiteBytes`),
+ * barrando zip-bombs com `ErroHttpSaida('RESPOSTA_GRANDE_DEMAIS', host)` sem acumular além do limite em memória.
+ */
+export async function descomprimirCorpoSeguro(
+  corpo: Buffer,
+  contentEncoding: string | string[] | undefined,
+  limiteBytes: number,
+  host: string | null,
+): Promise<Buffer> {
+  const bruto = (Array.isArray(contentEncoding) ? contentEncoding[0] : contentEncoding)?.trim().toLowerCase() ?? '';
+  if (!bruto || bruto === 'identity') return corpo;
+  if (bruto !== 'gzip' && bruto !== 'x-gzip' && bruto !== 'br') return corpo;
+
+  const decomp = bruto === 'br' ? createBrotliDecompress() : createGunzip();
+  const origem = Readable.from([corpo]);
+  return new Promise<Buffer>((resolve, reject) => {
+    const partes: Buffer[] = [];
+    let total = 0;
+    let finalizado = false;
+    const encerrar = (err: Error) => {
+      if (finalizado) return;
+      finalizado = true;
+      origem.destroy();
+      decomp.destroy();
+      reject(err);
+    };
+    decomp.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > limiteBytes) {
+        encerrar(new ErroHttpSaida('RESPOSTA_GRANDE_DEMAIS', host));
+        return;
+      }
+      partes.push(chunk);
+    });
+    decomp.on('end', () => {
+      if (finalizado) return;
+      finalizado = true;
+      resolve(Buffer.concat(partes));
+    });
+    decomp.on('error', () => encerrar(new ErroHttpSaida('REDE', host)));
+    origem.on('error', () => encerrar(new ErroHttpSaida('REDE', host)));
+    origem.pipe(decomp);
+  });
+}
+
 export function criarClienteHttpSaida(opcoes: OpcoesClienteHttpSaida = {}): ClienteHttpSaida {
   const timeoutMs = opcoes.timeoutMs ?? LIMITES_COLETA_ERP.timeoutChamadaMs;
   const limite = opcoes.limitePorMinuto ?? LIMITES_COLETA_ERP.chamadasPorMinutoPorConector;
@@ -331,12 +379,22 @@ export function criarClienteHttpSaida(opcoes: OpcoesClienteHttpSaida = {}): Clie
           contar(chave, url.host);
           let resposta: RespostaHttpSaida;
           try {
-            resposta = await transporte({ url, metodo, cabecalhos: { ...(p.cabecalhos ?? {}) }, ...(corpo !== undefined ? { corpo } : {}), endereco, sinal: controle.signal, limiteBytes });
+            const cabecalhos = { ...(p.cabecalhos ?? {}) };
+            const temAcceptEncoding = Object.keys(cabecalhos).some((k) => k.toLowerCase() === 'accept-encoding');
+            if (!temAcceptEncoding) cabecalhos['accept-encoding'] = 'gzip, br';
+            resposta = await transporte({ url, metodo, cabecalhos, ...(corpo !== undefined ? { corpo } : {}), endereco, sinal: controle.signal, limiteBytes });
           } catch (e) {
             if (e instanceof ErroHttpSaida) throw e;
             throw new ErroHttpSaida(controle.signal.aborted ? 'TEMPO_ESGOTADO' : 'REDE', url.host);
           }
-          if (!REDIRECIONAMENTOS.has(resposta.status)) return resposta;
+          if (!REDIRECIONAMENTOS.has(resposta.status)) {
+            const encodingResp = resposta.cabecalhos['content-encoding'];
+            if (encodingResp) {
+              const descomprimido = await descomprimirCorpoSeguro(resposta.corpo, encodingResp, limiteBytes, url.host);
+              return { ...resposta, corpo: descomprimido };
+            }
+            return resposta;
+          }
           const local = resposta.cabecalhos.location;
           const destino = Array.isArray(local) ? local[0] : local;
           if (!destino) return resposta;

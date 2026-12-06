@@ -153,8 +153,8 @@ export function definirApiConector<K extends ConectorDaChave>(api: ApiConector<K
   return api as unknown as ApiConector;
 }
 
-/** Status que uma rota de Conector pode devolver por erro próprio (ADR 0013 §5). */
-export const STATUS_ERRO_CONECTOR = [400, 401, 403, 404, 409, 413, 422, 426, 429, 503] as const;
+/** Status que uma rota de Conector pode devolver por erro próprio (ADR 0013 §5; 415 = Content-Encoding não suportado, T-0241). */
+export const STATUS_ERRO_CONECTOR = [400, 401, 403, 404, 409, 413, 415, 422, 426, 429, 503] as const;
 export type StatusErroConector = (typeof STATUS_ERRO_CONECTOR)[number];
 
 /** Corpo do erro do Hub: `ErroApiSchema` (`codigo`, `mensagem`, `detalhes?`) mais campos extras (ex.: `erros[]` de `RecusaLote`). */

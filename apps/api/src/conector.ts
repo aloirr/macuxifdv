@@ -26,9 +26,19 @@ import {
   type RecusaConector,
   type RotaConector,
 } from '@macuxi/platform-sdk';
+import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeAny } from 'zod';
 import { portaVersaoApp, type FonteVersoesApp } from './app-versao';
+import {
+  comprimirResposta,
+  descomprimirStreamComTeto,
+  ErroDescompressaoCorpo,
+  lerEncodingEntrada,
+  LIMIAR_COMPRESSAO_RESPOSTA_BYTES,
+  negociarEncodingResposta,
+  TETO_DESCOMPRESSAO_BYTES,
+} from './compressao';
 import { excedeElementos, MAX_PROBLEMAS_RESPOSTA } from './corpo';
 import { ErroHttp } from './erros';
 import type { FonteLicencasTenant } from './licencas';
@@ -109,7 +119,7 @@ export function registrarConector(app: FastifyInstance, modulo: ModuloApi, dep: 
 
   void app.register(
     async (inst) => {
-      // só JSON; guarda os bytes recebidos para `ctx.bytesCorpo` (o `bodyLimit` da rota já barrou o excesso com 413)
+      // só JSON; guarda os bytes recebidos para `ctx.bytesCorpo` (o `bodyLimit` da rota e a trava anti-zip-bomb já barraram excesso com 413)
       const jsonPadrao = inst.getDefaultJsonParser('error', 'remove');
       inst.removeAllContentTypeParsers();
       inst.addContentTypeParser('application/json', { parseAs: 'string' }, (req, corpo, done) => {
@@ -123,10 +133,53 @@ export function registrarConector(app: FastifyInstance, modulo: ModuloApi, dep: 
           throw new ErroConector(429, { codigo: 'limite_de_taxa', mensagem: 'Muitas falhas de autenticação deste endereço. Aguarde e confira a chave do Conector.' }, { 'retry-after': String(espera) });
       });
 
+      // T-0241: descompressão segura na entrada (Content-Encoding: gzip, br) com teto estrito de 8 MiB APÓS descomprimir (anti-zip-bomb -> 413)
+      inst.addHook('preParsing', async (req, _reply, payload) => {
+        const encoding = lerEncodingEntrada(req.headers['content-encoding']);
+        if (encoding === 'identity') return payload;
+        if (encoding === 'nao_suportado') {
+          throw new ErroConector(415, { codigo: 'encoding_nao_suportado', mensagem: 'Content-Encoding não suportado. Use gzip, br ou identity.' });
+        }
+        const limiteRota = req.routeOptions.bodyLimit ?? LIMITE_CORPO_CONECTOR_PADRAO;
+        const teto = Math.min(limiteRota, TETO_DESCOMPRESSAO_BYTES);
+        try {
+          const descomprimido = await descomprimirStreamComTeto(payload as Readable, encoding, teto);
+          delete req.headers['content-length'];
+          bytes.set(req, descomprimido.length);
+          return Readable.from([descomprimido]);
+        } catch (e) {
+          if (e instanceof ErroDescompressaoCorpo) {
+            throw new ErroConector(e.statusCode, { codigo: e.codigo, mensagem: e.message });
+          }
+          throw e;
+        }
+      });
+
       inst.addHook('preValidation', async (req) => {
         const max = (req.routeOptions.config as Partial<ConfigRotaConector>).maxElementosCorpo ?? MAX_ELEMENTOS_CONECTOR_PADRAO;
         if (excedeElementos(req.body, max))
           throw new ErroConector(413, { codigo: 'corpo_grande', mensagem: 'O corpo da requisição tem itens demais. Divida em partes menores.' });
+      });
+
+      // T-0241: compressão na resposta (Accept-Encoding: br, gzip) nas rotas /integracao/v1/*
+      inst.addHook('onSend', async (req, reply, payload) => {
+        if (reply.statusCode === 204 || reply.statusCode === 304) return payload;
+        if (reply.getHeader('content-encoding')) return payload;
+        if (typeof payload !== 'string' && !Buffer.isBuffer(payload)) return payload;
+
+        const enc = negociarEncodingResposta(req.headers['accept-encoding']);
+        const varyAtual = reply.getHeader('vary');
+        if (!varyAtual) reply.header('vary', 'Accept-Encoding');
+        else if (!String(varyAtual).toLowerCase().includes('accept-encoding')) reply.header('vary', `${String(varyAtual)}, Accept-Encoding`);
+
+        if (!enc) return payload;
+        const tamanho = typeof payload === 'string' ? Buffer.byteLength(payload, 'utf8') : payload.length;
+        if (tamanho < LIMIAR_COMPRESSAO_RESPOSTA_BYTES) return payload;
+
+        const comprimido = await comprimirResposta(payload, enc);
+        reply.removeHeader('content-length');
+        reply.header('content-encoding', enc);
+        return comprimido;
       });
 
       inst.setErrorHandler((erro, req, reply) => {
