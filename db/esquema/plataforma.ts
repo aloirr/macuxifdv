@@ -564,6 +564,7 @@ export const assinatura = plataforma.table('assinatura', {
   plano_id: uuid('plano_id').notNull(),
   ciclo: text('ciclo', { enum: ['mensal', 'anual'] }).notNull().default('mensal'),
   adicionais: jsonb('adicionais').$type<{ adicional: 'promotor' | 'pesquisa' | 'treinamento'; quantidade: number }[]>().notNull().default([]),
+  licencas_adicionais: jsonb('licencas_adicionais').$type<Partial<Record<'vendedor' | 'gestor' | 'bko', number>>>().notNull().default({}),
   teste_ate: date('teste_ate', { mode: 'string' }),
   paga: boolean('paga').notNull().default(false),
   /** UUID do portal que gravou (chave de idempotência da criação). */
@@ -585,6 +586,8 @@ export const assinaturaHistorico = plataforma.table('assinatura_historico', {
   ciclo: text('ciclo', { enum: ['mensal', 'anual'] }).notNull(),
   adicionais_anteriores: jsonb('adicionais_anteriores').$type<{ adicional: 'promotor' | 'pesquisa' | 'treinamento'; quantidade: number }[]>().notNull().default([]),
   adicionais: jsonb('adicionais').$type<{ adicional: 'promotor' | 'pesquisa' | 'treinamento'; quantidade: number }[]>().notNull().default([]),
+  licencas_adicionais_anteriores: jsonb('licencas_adicionais_anteriores').$type<Partial<Record<'vendedor' | 'gestor' | 'bko', number>>>().notNull().default({}),
+  licencas_adicionais: jsonb('licencas_adicionais').$type<Partial<Record<'vendedor' | 'gestor' | 'bko', number>>>().notNull().default({}),
   /** Módulos que a troca ligou (inseridos ou religados) no tenant_modulo. */
   modulos_ligados: text('modulos_ligados').array().notNull().default(sql`'{}'::text[]`),
   /** Super-admin que trocou (sem FK; a auditoria_plataforma guarda a sessão). */
