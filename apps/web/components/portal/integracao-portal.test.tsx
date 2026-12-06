@@ -75,7 +75,7 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     });
     qc.setQueryData(['integracao', escopo, 'conexao-erp'], {
       conexao: null,
-      webhook_url: '/integracao/v1/webhooks/macuxi-erp/am2290',
+      webhook_url: '/integracao/v1/webhooks/erp/am2290',
     });
 
     const html = renderToStaticMarkup(
@@ -107,7 +107,7 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     expect(html).toContain('+ Nova integração');
     expect(html).toContain('data-testid="integracao.abrir-baixar-conector"');
     expect(html).toContain('Baixar Conector');
-    expect(html).not.toContain('Macuxi ERP');
+    expect(html).not.toMatch(/Macuxi ERP/i);
     expect(html).not.toContain('Documentação (OpenAPI 3.1)');
     expect(html).not.toContain('data-testid="integracao.openapi"');
     expect(html).not.toContain('Baixar o guia (PDF)');
@@ -119,9 +119,65 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     expect(html).not.toContain('Envia os pedidos aprovados ao ERP');
   });
 
-  it('adaptador servicoIntegracaoDoPortal envia tenant em todas as chamadas e mapeia erros de cópia de chave', async () => {
+  it('adaptador servicoIntegracaoDoPortal envia tenant em todas as chamadas (incluindo API do ERP) e mapeia erros de cópia de chave', async () => {
     const chamar = vi.fn(async (caminho: string, op?: { metodo?: string; corpo?: unknown; tenant?: string }) => {
       if (caminho === '/integracao/conectores') return { itens: [CONECTOR_ATIVO] };
+      if (caminho === '/integracao/modo') {
+        return {
+          modo: 'hub_proprio',
+          origem: 'padrao',
+          alterado_em: null,
+          alterado_por_usuario_id: null,
+          motivo: null,
+          virada_iniciada_em: null,
+          virada_concluida_em: null,
+          ultima_reconciliacao_em: null,
+          reconciliacao_ok: false,
+          transicoes_permitidas: ['em_virada_validacao'],
+        };
+      }
+      if (caminho === '/integracao/conexao-erp' && op?.metodo === 'GET') {
+        return { conexao: null, webhook_url: '/integracao/v1/webhooks/erp/am2290' };
+      }
+      if (caminho === '/integracao/conexao-erp' && op?.metodo === 'PUT') {
+        return {
+          conexao: {
+            id: '7b3e302a-b5ad-4b2c-9478-e6f33fd8c3aa',
+            url_base: 'https://api.seudominio.com.br',
+            conector_id: 'erp-principal',
+            chave_api_prefixo: 'tok_erp_',
+            chave_api_mascarada: 'tok_erp_••••••••',
+            tem_chave_api: true,
+            webhook_segredo_prefixo: 'whsec_ab',
+            webhook_segredo_mascarado: 'whsec_ab••••••••',
+            tem_webhook_segredo: true,
+            webhook_rotacao_ativa: false,
+            webhook_rotacao_expira_em: null,
+            webhook_url: '/integracao/v1/webhooks/erp/am2290',
+            cadencia_delta_min: 15,
+            webhook_ativo: true,
+            ultimo_sincronismo_em: null,
+            ultimo_status: null,
+            ultimo_teste_em: null,
+            ultimo_teste_ok: null,
+            pausado_em: null,
+            motivo_pausa: null,
+            ativo: true,
+            atualizado_em: '2026-12-06T20:00:00.000Z',
+          },
+        };
+      }
+      if (caminho === '/integracao/conexao-erp/testar') {
+        return {
+          ok: true,
+          status_http: 200,
+          codigo_erro: null,
+          mensagem: 'Conexão com a API do ERP validada com sucesso.',
+          latencia_ms: 85,
+          testado_em: '2026-12-06T20:00:01.000Z',
+          escopo_insuficiente: false,
+        };
+      }
       if (caminho.endsWith('/chave/copia')) {
         const senha = (op?.corpo as { senha?: string })?.senha;
         if (senha === 'errada') throw new ErroPortal(422, 'SENHA_INVALIDA', 'Senha incorreta.');
@@ -141,6 +197,32 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
       tenant: TENANT,
     });
 
+    const conexaoAtual = await servico.lerConexaoErp();
+    expect(conexaoAtual.webhook_url).toBe('/integracao/v1/webhooks/erp/am2290');
+    expect(chamar).toHaveBeenCalledWith('/integracao/conexao-erp', {
+      metodo: 'GET',
+      corpo: undefined,
+      tenant: TENANT,
+    });
+
+    const salva = await servico.salvarConexaoErp({
+      url_base: 'https://api.seudominio.com.br',
+      conector_id: 'erp-principal',
+      chave_api: 'tok_erp_chave_qualquer_1234567890',
+      cadencia_delta_min: 15,
+      webhook_ativo: true,
+      ativo: true,
+    });
+    expect(salva.conexao.url_base).toBe('https://api.seudominio.com.br');
+
+    const teste = await servico.testarConexaoErp();
+    expect(teste.ok).toBe(true);
+    expect(chamar).toHaveBeenCalledWith('/integracao/conexao-erp/testar', {
+      metodo: 'POST',
+      corpo: {},
+      tenant: TENANT,
+    });
+
     expect(await copiarChaveNoPortal(servico, CONECTOR_ATIVO.id, 'certa')).toEqual({
       chave: 'mxf_live_segredo_valido_1234567890abcdef',
     });
@@ -152,7 +234,7 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     );
   });
 
-  it('ADR 0092: renderiza as 3 abas de modo (API REST, Conector local, Compatibilidade maxPedido) e encaminha chamadas compat com tenant', async () => {
+  it('renderiza as 4 abas padrão (API do FDV, API do ERP, Conector local, Compatibilidade maxPedido) sem Macuxi ERP e encaminha chamadas compat com tenant', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     const escopo = escopoDoPortal(TENANT);
     qc.setQueryData(['integracao', escopo, 'conectores'], []);
@@ -166,10 +248,11 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
     );
 
     expect(html).toContain('data-testid="integracao.abas-modo"');
-    expect(html).toContain('API REST');
+    expect(html).toContain('API do FDV');
+    expect(html).toContain('API do ERP');
     expect(html).toContain('Conector local');
     expect(html).toContain('Compatibilidade maxPedido (Plug-and-Play)');
-    expect(html).not.toContain('Macuxi ERP');
+    expect(html).not.toMatch(/Macuxi ERP/i);
 
     const chamar = vi.fn(async (caminho: string) => {
       if (caminho === '/integracao/compat/status') {

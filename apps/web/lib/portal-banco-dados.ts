@@ -27,7 +27,7 @@ import {
 } from '@macuxi/platform-sdk';
 
 import { noPortal } from './portal';
-import { chamarPortal } from './portal-api';
+import { chamarPortal, TIMEOUTS_BANCO_PORTAL_MS } from './portal-api';
 import { ROTAS_PORTAL } from './portal-rotas';
 
 /** Caminhos oficiais da tela no portal `/config` (ADR 0091). */
@@ -235,6 +235,7 @@ export function testarConexaoBanco(destino: DestinoBanco): Promise<TestarBancoRe
     metodo: 'POST',
     corpo: { destino, modo_preparo: 'completo' },
     schema: TestarBancoRespostaSchema,
+    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.testar,
   });
 }
 
@@ -250,6 +251,7 @@ export function prepararNovoBanco(entrada: {
     metodo: 'POST',
     corpo: entrada,
     schema: PrepararBancoRespostaSchema,
+    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.preparar,
   });
 }
 
@@ -264,6 +266,7 @@ export function iniciarCopiaBanco(entrada: {
     metodo: 'POST',
     corpo: entrada,
     schema: CopiarBancoRespostaSchema,
+    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.copiar,
   });
 }
 
@@ -284,6 +287,7 @@ export function ativarNovoBanco(entrada: {
     metodo: 'POST',
     corpo: entrada,
     schema: AtivarBancoRespostaSchema,
+    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.ativar,
   });
 }
 
@@ -296,5 +300,6 @@ export function reverterParaBancoAnterior(entrada: {
     metodo: 'POST',
     corpo: entrada,
     schema: ReverterBancoRespostaSchema,
+    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.reverter,
   });
 }

@@ -198,11 +198,11 @@ function Shell({
         />
 
         {!aberta && (
-          <div className="hidden w-(--menu-lateral-largura) shrink-0 bg-ink pt-16 md:block">
+          <div className="relative z-30 hidden w-(--menu-lateral-largura) shrink-0 bg-ink pt-16 md:block">
             <nav
               aria-label="Menu do portal"
               data-testid="portal.menu"
-              className="sticky top-16 flex max-h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))] flex-col gap-3 overflow-y-auto px-3 pt-3.5 pb-3 text-white"
+              className="sticky top-16 z-30 flex max-h-[calc(100vh-4rem-var(--faixa-rodape-altura,0px))] flex-col gap-3 overflow-y-auto px-3 pt-3.5 pb-3 text-white"
             >
               {exibeSeletor && <SeletorEmpresa />}
               <MenuLateral ativo={ativo} menu={menu} />

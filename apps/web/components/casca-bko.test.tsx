@@ -38,5 +38,7 @@ it('desenha os grupos, a trilha, o destino e as ações recebidos da fonte', () 
     if (!equipe) expect(html).toContain('data-testid="menu-bko.empresa"');
     expect(html.indexOf('data-testid="trilha-bko"')).toBeGreaterThan(html.indexOf('<main'));
     expect(html.indexOf('data-testid="rodape-legal"')).toBeGreaterThan(html.indexOf('</main>'));
+    expect(html).toMatch(/class="relative z-30 hidden[^"]*bg-ink/);
+    expect(html).toMatch(/data-testid="menu-bko" class="sticky top-16 z-30/);
   }
 });
