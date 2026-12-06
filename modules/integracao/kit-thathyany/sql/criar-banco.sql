@@ -114,6 +114,9 @@ CREATE TABLE dbo.tha_produto (
     categoria NVARCHAR(80) NULL,
     embalagem_medida NVARCHAR(10) NULL,
     embalagem_quantidade INT NULL,
+    caixa_master_unidade NVARCHAR(10) NULL,
+    caixa_master_quantidade DECIMAL(18, 6) NULL,
+    caixa_master_ean NVARCHAR(200) NULL,
     catalogo_no_external_id NVARCHAR(200) NULL,
     custo_cents DECIMAL(19, 0) NULL,
     preco_venda_cents DECIMAL(19, 0) NULL,
@@ -134,6 +137,12 @@ CREATE TABLE dbo.tha_produto (
     CONSTRAINT pk_tha_produto PRIMARY KEY (external_id));
 GO
 IF COL_LENGTH('dbo.tha_produto', 'marca_codigo') IS NULL ALTER TABLE dbo.tha_produto ADD marca_codigo NVARCHAR(30) NULL;
+GO
+IF COL_LENGTH('dbo.tha_produto', 'caixa_master_unidade') IS NULL ALTER TABLE dbo.tha_produto ADD caixa_master_unidade NVARCHAR(10) NULL;
+GO
+IF COL_LENGTH('dbo.tha_produto', 'caixa_master_quantidade') IS NULL ALTER TABLE dbo.tha_produto ADD caixa_master_quantidade DECIMAL(18, 6) NULL;
+GO
+IF COL_LENGTH('dbo.tha_produto', 'caixa_master_ean') IS NULL ALTER TABLE dbo.tha_produto ADD caixa_master_ean NVARCHAR(200) NULL;
 GO
 IF COL_LENGTH('dbo.tha_produto', 'referencia_1') IS NULL ALTER TABLE dbo.tha_produto ADD referencia_1 NVARCHAR(30) NULL;
 GO
@@ -183,7 +192,7 @@ CREATE TABLE dbo.tha_preco (
     alterado_em DATETIME2(3) NOT NULL,
     ativo TINYINT NOT NULL CONSTRAINT df_tha_preco_ativo DEFAULT 1,
     vigencia_fim DATE NULL,
-    unidade NVARCHAR(6) NULL,
+    unidade NVARCHAR(10) NULL,
     filial_external_id NVARCHAR(200) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_preco PRIMARY KEY (external_id));
@@ -241,7 +250,36 @@ CREATE TABLE dbo.tha_cliente (
     endereco_bairro NVARCHAR(80) NULL,
     endereco_cidade NVARCHAR(80) NULL,
     endereco_uf NVARCHAR(2) NULL,
+    endereco_codigo_uf NVARCHAR(200) NULL,
+    endereco_codigo_municipio NVARCHAR(200) NULL,
     endereco_cep NVARCHAR(9) NULL,
+    endereco_principal_logradouro NVARCHAR(160) NULL,
+    endereco_principal_numero NVARCHAR(20) NULL,
+    endereco_principal_complemento NVARCHAR(80) NULL,
+    endereco_principal_bairro NVARCHAR(80) NULL,
+    endereco_principal_cidade NVARCHAR(80) NULL,
+    endereco_principal_uf NVARCHAR(2) NULL,
+    endereco_principal_codigo_uf NVARCHAR(200) NULL,
+    endereco_principal_codigo_municipio NVARCHAR(200) NULL,
+    endereco_principal_cep NVARCHAR(9) NULL,
+    endereco_cobranca_logradouro NVARCHAR(160) NULL,
+    endereco_cobranca_numero NVARCHAR(20) NULL,
+    endereco_cobranca_complemento NVARCHAR(80) NULL,
+    endereco_cobranca_bairro NVARCHAR(80) NULL,
+    endereco_cobranca_cidade NVARCHAR(80) NULL,
+    endereco_cobranca_uf NVARCHAR(2) NULL,
+    endereco_cobranca_codigo_uf NVARCHAR(200) NULL,
+    endereco_cobranca_codigo_municipio NVARCHAR(200) NULL,
+    endereco_cobranca_cep NVARCHAR(9) NULL,
+    endereco_entrega_logradouro NVARCHAR(160) NULL,
+    endereco_entrega_numero NVARCHAR(20) NULL,
+    endereco_entrega_complemento NVARCHAR(80) NULL,
+    endereco_entrega_bairro NVARCHAR(80) NULL,
+    endereco_entrega_cidade NVARCHAR(80) NULL,
+    endereco_entrega_uf NVARCHAR(2) NULL,
+    endereco_entrega_codigo_uf NVARCHAR(200) NULL,
+    endereco_entrega_codigo_municipio NVARCHAR(200) NULL,
+    endereco_entrega_cep NVARCHAR(9) NULL,
     latitude DECIMAL(18, 6) NULL,
     longitude DECIMAL(18, 6) NULL,
     telefone NVARCHAR(30) NULL,
@@ -259,6 +297,64 @@ CREATE TABLE dbo.tha_cliente (
     contatos NVARCHAR(MAX) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_cliente PRIMARY KEY (external_id));
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_codigo_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_codigo_uf NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_codigo_municipio') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_codigo_municipio NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_logradouro') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_logradouro NVARCHAR(160) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_numero') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_numero NVARCHAR(20) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_complemento') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_complemento NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_bairro') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_bairro NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_cidade') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_cidade NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_uf NVARCHAR(2) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_codigo_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_codigo_uf NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_codigo_municipio') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_codigo_municipio NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_principal_cep') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_principal_cep NVARCHAR(9) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_logradouro') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_logradouro NVARCHAR(160) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_numero') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_numero NVARCHAR(20) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_complemento') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_complemento NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_bairro') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_bairro NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_cidade') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_cidade NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_uf NVARCHAR(2) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_codigo_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_codigo_uf NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_codigo_municipio') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_codigo_municipio NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_cobranca_cep') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_cobranca_cep NVARCHAR(9) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_logradouro') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_logradouro NVARCHAR(160) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_numero') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_numero NVARCHAR(20) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_complemento') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_complemento NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_bairro') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_bairro NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_cidade') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_cidade NVARCHAR(80) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_uf NVARCHAR(2) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_codigo_uf') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_codigo_uf NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_codigo_municipio') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_codigo_municipio NVARCHAR(200) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_cep') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_cep NVARCHAR(9) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_tha_cliente_alterado' AND object_id = OBJECT_ID('dbo.tha_cliente'))
 CREATE INDEX ix_tha_cliente_alterado ON dbo.tha_cliente (alterado_em, external_id);
@@ -398,7 +494,7 @@ SELECT external_id, forma_external_id, codigo, descricao, parcelas_dias, prazo_m
 FROM dbo.tha_prazo_pagamento;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_produto AS
-SELECT external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, CASE WHEN referencia_1 IS NULL AND referencia_2 IS NULL AND referencia_3 IS NULL THEN NULL ELSE (SELECT r.marca_external_id, r.marca_nome, r.codigo FROM (VALUES (marca_referencia_codigo_1, marca_referencia_1, referencia_1), (marca_referencia_codigo_2, marca_referencia_2, referencia_2), (marca_referencia_codigo_3, marca_referencia_3, referencia_3)) AS r(marca_external_id, marca_nome, codigo) WHERE r.codigo IS NOT NULL FOR JSON PATH) END AS referencias, oferece_junto, etiquetas
+SELECT external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, CASE WHEN referencia_1 IS NULL AND referencia_2 IS NULL AND referencia_3 IS NULL THEN NULL ELSE (SELECT r.marca_external_id, r.marca_nome, r.codigo FROM (VALUES (marca_referencia_codigo_1, marca_referencia_1, referencia_1), (marca_referencia_codigo_2, marca_referencia_2, referencia_2), (marca_referencia_codigo_3, marca_referencia_3, referencia_3)) AS r(marca_external_id, marca_nome, codigo) WHERE r.codigo IS NOT NULL FOR JSON PATH) END AS referencias, oferece_junto, etiquetas
 FROM dbo.tha_produto;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_produto_unidade AS
@@ -418,7 +514,7 @@ SELECT external_id, alterado_em, ativo, deposito_external_id, deposito_nome, pro
 FROM dbo.tha_estoque;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente AS
-SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
+SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
 FROM dbo.tha_cliente;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente_endereco AS

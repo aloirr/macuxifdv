@@ -200,7 +200,7 @@
     "produto": {
       "ativa": true,
       "periodicidadeSegundos": 120,
-      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, referencias, oferece_junto, etiquetas FROM dbo.vw_macuxi_produto WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
+      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, referencias, oferece_junto, etiquetas FROM dbo.vw_macuxi_produto WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
       "campos": {
         "external_id": "external_id",
         "alterado_em": "alterado_em",
@@ -220,6 +220,12 @@
           "coluna": "embalagem_quantidade",
           "transformar": "inteiro"
         },
+        "caixa_master_unidade": "caixa_master_unidade",
+        "caixa_master_quantidade": {
+          "coluna": "caixa_master_quantidade",
+          "transformar": "numero"
+        },
+        "caixa_master_ean": "caixa_master_ean",
         "catalogo_no_external_id": "catalogo_no_external_id",
         "custo_cents": {
           "coluna": "custo_cents",
@@ -281,7 +287,7 @@
     "cliente": {
       "ativa": true,
       "periodicidadeSegundos": 120,
-      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id FROM dbo.vw_macuxi_cliente WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
+      "consulta": "SELECT TOP (:limite) external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id FROM dbo.vw_macuxi_cliente WHERE alterado_em > :cursor_alterado_em OR (alterado_em = :cursor_alterado_em AND external_id COLLATE Latin1_General_BIN2 > :cursor_external_id) ORDER BY alterado_em, external_id COLLATE Latin1_General_BIN2",
       "campos": {
         "external_id": "external_id",
         "alterado_em": "alterado_em",
@@ -299,7 +305,36 @@
         "endereco.bairro": "endereco_bairro",
         "endereco.cidade": "endereco_cidade",
         "endereco.uf": "endereco_uf",
+        "endereco.codigo_uf": "endereco_codigo_uf",
+        "endereco.codigo_municipio": "endereco_codigo_municipio",
         "endereco.cep": "endereco_cep",
+        "endereco_principal.logradouro": "endereco_principal_logradouro",
+        "endereco_principal.numero": "endereco_principal_numero",
+        "endereco_principal.complemento": "endereco_principal_complemento",
+        "endereco_principal.bairro": "endereco_principal_bairro",
+        "endereco_principal.cidade": "endereco_principal_cidade",
+        "endereco_principal.uf": "endereco_principal_uf",
+        "endereco_principal.codigo_uf": "endereco_principal_codigo_uf",
+        "endereco_principal.codigo_municipio": "endereco_principal_codigo_municipio",
+        "endereco_principal.cep": "endereco_principal_cep",
+        "endereco_cobranca.logradouro": "endereco_cobranca_logradouro",
+        "endereco_cobranca.numero": "endereco_cobranca_numero",
+        "endereco_cobranca.complemento": "endereco_cobranca_complemento",
+        "endereco_cobranca.bairro": "endereco_cobranca_bairro",
+        "endereco_cobranca.cidade": "endereco_cobranca_cidade",
+        "endereco_cobranca.uf": "endereco_cobranca_uf",
+        "endereco_cobranca.codigo_uf": "endereco_cobranca_codigo_uf",
+        "endereco_cobranca.codigo_municipio": "endereco_cobranca_codigo_municipio",
+        "endereco_cobranca.cep": "endereco_cobranca_cep",
+        "endereco_entrega.logradouro": "endereco_entrega_logradouro",
+        "endereco_entrega.numero": "endereco_entrega_numero",
+        "endereco_entrega.complemento": "endereco_entrega_complemento",
+        "endereco_entrega.bairro": "endereco_entrega_bairro",
+        "endereco_entrega.cidade": "endereco_entrega_cidade",
+        "endereco_entrega.uf": "endereco_entrega_uf",
+        "endereco_entrega.codigo_uf": "endereco_entrega_codigo_uf",
+        "endereco_entrega.codigo_municipio": "endereco_entrega_codigo_municipio",
+        "endereco_entrega.cep": "endereco_entrega_cep",
         "latitude": {
           "coluna": "latitude",
           "transformar": "numero"

@@ -824,6 +824,54 @@
           }
         },
         {
+          "campo": "caixa_master_unidade",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 10,
+          "formato": null,
+          "exemplo": "CX",
+          "observacao": "Informe junto com caixa_master_quantidade (diferente da unidade base; as duas preenchidas ou as duas vazias).",
+          "coluna": "caixa_master_unidade",
+          "tipo_sql": "NVARCHAR(10) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "caixa_master_quantidade",
+          "obrigatorio": false,
+          "tipo": "número",
+          "tamanho_max": null,
+          "formato": "número de 0 a 9999",
+          "exemplo": "12",
+          "observacao": "Informe junto com caixa_master_unidade (maior que zero; as duas preenchidas ou as duas vazias).",
+          "coluna": "caixa_master_quantidade",
+          "tipo_sql": "DECIMAL(18, 6) NULL",
+          "regra": {
+            "inteiro": false,
+            "min": 0,
+            "max": 9999,
+            "min_exclusivo": true
+          }
+        },
+        {
+          "campo": "caixa_master_ean",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "8, 12, 13 ou 14 dígitos",
+          "exemplo": "17891234567892",
+          "observacao": null,
+          "coluna": "caixa_master_ean",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              8,
+              12,
+              13,
+              14
+            ]
+          }
+        },
+        {
           "campo": "catalogo_no_external_id",
           "obrigatorio": false,
           "tipo": "texto",
@@ -1020,6 +1068,14 @@
             "embalagem_quantidade"
           ],
           "motivo": "embalagem_medida e embalagem_quantidade devem ser informadas juntas"
+        },
+        {
+          "regra": "juntos",
+          "campos": [
+            "caixa_master_unidade",
+            "caixa_master_quantidade"
+          ],
+          "motivo": "caixa_master_unidade e caixa_master_quantidade devem ser informadas juntas"
         },
         {
           "regra": "requer",
@@ -1329,12 +1385,12 @@
           "campo": "unidade",
           "obrigatorio": false,
           "tipo": "texto",
-          "tamanho_max": 6,
+          "tamanho_max": 10,
           "formato": null,
           "exemplo": "UN",
           "observacao": null,
           "coluna": "unidade",
-          "tipo_sql": "NVARCHAR(6) NULL",
+          "tipo_sql": "NVARCHAR(10) NULL",
           "regra": {}
         },
         {
@@ -1817,6 +1873,38 @@
           }
         },
         {
+          "campo": "endereco.codigo_uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "2 dígitos",
+          "exemplo": "14",
+          "observacao": null,
+          "coluna": "endereco_codigo_uf",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              2
+            ]
+          }
+        },
+        {
+          "campo": "endereco.codigo_municipio",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "7 dígitos",
+          "exemplo": "1400100",
+          "observacao": null,
+          "coluna": "endereco_codigo_municipio",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              7
+            ]
+          }
+        },
+        {
           "campo": "endereco.cep",
           "obrigatorio": false,
           "tipo": "texto",
@@ -1825,6 +1913,360 @@
           "exemplo": "69301-000",
           "observacao": null,
           "coluna": "endereco_cep",
+          "tipo_sql": "NVARCHAR(9) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_principal.logradouro",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 160,
+          "formato": null,
+          "exemplo": "Rua das Palmeiras",
+          "observacao": null,
+          "coluna": "endereco_principal_logradouro",
+          "tipo_sql": "NVARCHAR(160) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_principal.numero",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 20,
+          "formato": null,
+          "exemplo": "100",
+          "observacao": null,
+          "coluna": "endereco_principal_numero",
+          "tipo_sql": "NVARCHAR(20) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_principal.complemento",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Sala 2",
+          "observacao": null,
+          "coluna": "endereco_principal_complemento",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_principal.bairro",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Centro",
+          "observacao": null,
+          "coluna": "endereco_principal_bairro",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_principal.cidade",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Boa Vista",
+          "observacao": null,
+          "coluna": "endereco_principal_cidade",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_principal.uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 2,
+          "formato": "exatamente 2 caracteres",
+          "exemplo": "RR",
+          "observacao": null,
+          "coluna": "endereco_principal_uf",
+          "tipo_sql": "NVARCHAR(2) NULL",
+          "regra": {
+            "uf": true
+          }
+        },
+        {
+          "campo": "endereco_principal.codigo_uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "2 dígitos",
+          "exemplo": "14",
+          "observacao": null,
+          "coluna": "endereco_principal_codigo_uf",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              2
+            ]
+          }
+        },
+        {
+          "campo": "endereco_principal.codigo_municipio",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "7 dígitos",
+          "exemplo": "1400100",
+          "observacao": null,
+          "coluna": "endereco_principal_codigo_municipio",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              7
+            ]
+          }
+        },
+        {
+          "campo": "endereco_principal.cep",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 9,
+          "formato": null,
+          "exemplo": "69301-000",
+          "observacao": null,
+          "coluna": "endereco_principal_cep",
+          "tipo_sql": "NVARCHAR(9) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_cobranca.logradouro",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 160,
+          "formato": null,
+          "exemplo": "Rua das Palmeiras",
+          "observacao": null,
+          "coluna": "endereco_cobranca_logradouro",
+          "tipo_sql": "NVARCHAR(160) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_cobranca.numero",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 20,
+          "formato": null,
+          "exemplo": "100",
+          "observacao": null,
+          "coluna": "endereco_cobranca_numero",
+          "tipo_sql": "NVARCHAR(20) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_cobranca.complemento",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Sala 2",
+          "observacao": null,
+          "coluna": "endereco_cobranca_complemento",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_cobranca.bairro",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Centro",
+          "observacao": null,
+          "coluna": "endereco_cobranca_bairro",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_cobranca.cidade",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Boa Vista",
+          "observacao": null,
+          "coluna": "endereco_cobranca_cidade",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_cobranca.uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 2,
+          "formato": "exatamente 2 caracteres",
+          "exemplo": "RR",
+          "observacao": null,
+          "coluna": "endereco_cobranca_uf",
+          "tipo_sql": "NVARCHAR(2) NULL",
+          "regra": {
+            "uf": true
+          }
+        },
+        {
+          "campo": "endereco_cobranca.codigo_uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "2 dígitos",
+          "exemplo": "14",
+          "observacao": null,
+          "coluna": "endereco_cobranca_codigo_uf",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              2
+            ]
+          }
+        },
+        {
+          "campo": "endereco_cobranca.codigo_municipio",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "7 dígitos",
+          "exemplo": "1400100",
+          "observacao": null,
+          "coluna": "endereco_cobranca_codigo_municipio",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              7
+            ]
+          }
+        },
+        {
+          "campo": "endereco_cobranca.cep",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 9,
+          "formato": null,
+          "exemplo": "69301-000",
+          "observacao": null,
+          "coluna": "endereco_cobranca_cep",
+          "tipo_sql": "NVARCHAR(9) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_entrega.logradouro",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 160,
+          "formato": null,
+          "exemplo": "Rua das Palmeiras",
+          "observacao": null,
+          "coluna": "endereco_entrega_logradouro",
+          "tipo_sql": "NVARCHAR(160) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_entrega.numero",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 20,
+          "formato": null,
+          "exemplo": "100",
+          "observacao": null,
+          "coluna": "endereco_entrega_numero",
+          "tipo_sql": "NVARCHAR(20) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_entrega.complemento",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Sala 2",
+          "observacao": null,
+          "coluna": "endereco_entrega_complemento",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_entrega.bairro",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Centro",
+          "observacao": null,
+          "coluna": "endereco_entrega_bairro",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_entrega.cidade",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 80,
+          "formato": null,
+          "exemplo": "Boa Vista",
+          "observacao": null,
+          "coluna": "endereco_entrega_cidade",
+          "tipo_sql": "NVARCHAR(80) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "endereco_entrega.uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 2,
+          "formato": "exatamente 2 caracteres",
+          "exemplo": "RR",
+          "observacao": null,
+          "coluna": "endereco_entrega_uf",
+          "tipo_sql": "NVARCHAR(2) NULL",
+          "regra": {
+            "uf": true
+          }
+        },
+        {
+          "campo": "endereco_entrega.codigo_uf",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "2 dígitos",
+          "exemplo": "14",
+          "observacao": null,
+          "coluna": "endereco_entrega_codigo_uf",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              2
+            ]
+          }
+        },
+        {
+          "campo": "endereco_entrega.codigo_municipio",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": null,
+          "formato": "7 dígitos",
+          "exemplo": "1400100",
+          "observacao": null,
+          "coluna": "endereco_entrega_codigo_municipio",
+          "tipo_sql": "NVARCHAR(200) NULL",
+          "regra": {
+            "digitos": [
+              7
+            ]
+          }
+        },
+        {
+          "campo": "endereco_entrega.cep",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 9,
+          "formato": null,
+          "exemplo": "69301-000",
+          "observacao": null,
+          "coluna": "endereco_entrega_cep",
           "tipo_sql": "NVARCHAR(9) NULL",
           "regra": {}
         },
