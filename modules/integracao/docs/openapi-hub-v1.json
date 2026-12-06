@@ -4,7 +4,7 @@
     "title": "Macuxi FDV — Hub de Integração (API do Conector)",
     "version": "v1",
     "summary": "API do Hub de Integração com o ERP: lotes, cursores, reconciliação, pedidos e sinal de vida.",
-    "description": "Contrato `v1` do Hub `/integracao/v1`, usado pelo Conector Macuxi e por integradores que enviam os dados do ERP direto à API. Autenticação por chave de API gerada no portal de configuração (aba Integração, lado \"Integração via API\"); a empresa vem da chave, nunca do corpo. Dinheiro em centavos inteiros; datas-hora em UTC com `Z`; datas civis `AAAA-MM-DD`. Campo novo opcional é compatível com `v1`. Guia em PDF para o TI do cliente (ordem de carga, idempotência, limites, erros e devolução de pedidos): `GET /integracao/v1/guia.pdf`."
+    "description": "Contrato `v1` do Hub `/integracao/v1`, usado pelo Conector Macuxi e por integradores que enviam os dados do ERP direto à API. Autenticação por chave de API gerada no portal de configuração (aba Integração, lado \"Integração via API\"); a empresa vem da chave, nunca do corpo. Dinheiro em centavos inteiros; datas-hora em UTC com `Z`; datas civis `AAAA-MM-DD`. Campo novo opcional é compatível com `v1`. Suporta compressão HTTP (`Content-Encoding: gzip|br` com teto de 8 MiB pós-descompressão; `Accept-Encoding: br, gzip`). Guia em PDF para o TI do cliente (Integração Mínima Dia 1, ordem de carga, idempotência, limites, erros e devolução de pedidos): `GET /integracao/v1/guia.pdf`."
   },
   "servers": [
     {
@@ -29,7 +29,7 @@
     },
     {
       "name": "Pedidos",
-      "description": "Devolução de pedidos aprovados ao ERP e retorno do ERP (número, rejeição, faturamento, cancelamento)."
+      "description": "Devolução de pedidos aprovados ao ERP e retorno do ERP (número, rejeição, faturamento, cancelamento, estágios operacionais, críticas e cortes)."
     },
     {
       "name": "Conector",
@@ -970,7 +970,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/lotes/{id}": {
@@ -1246,7 +1247,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/cursores/{entidade}": {
@@ -1387,7 +1389,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/reconciliacoes": {
@@ -1613,7 +1616,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": false
       }
     },
     "/pedidos/pendentes": {
@@ -1779,7 +1783,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/pedidos/{pedido_uuid}/retorno": {
@@ -2101,7 +2106,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": true
       }
     },
     "/clientes/pendentes": {
@@ -2238,7 +2244,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": false
       }
     },
     "/clientes/{cliente_uuid}/retorno": {
@@ -2513,7 +2520,8 @@
           "503": {
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
-        }
+        },
+        "x-macuxi-obrigatorio-mvp": false
       }
     },
     "/sinal": {
@@ -2651,6 +2659,7 @@
             "$ref": "#/components/responses/ServicoIndisponivel"
           }
         },
+        "x-macuxi-obrigatorio-mvp": true,
         "x-macuxi-liberada-abaixo-da-versao-minima": true
       }
     }
@@ -3076,7 +3085,8 @@
           "codigo",
           "nome",
           "nivel"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "ClienteEnderecoPayload": {
         "type": "object",
@@ -3215,7 +3225,8 @@
           "logradouro",
           "cidade",
           "uf"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "ClienteParaErp": {
         "type": "object",
@@ -3614,6 +3625,27 @@
               }
             ]
           },
+          "credito_disponivel_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credito_devolucao_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inscricao_estadual": {
             "anyOf": [
               {
@@ -3724,7 +3756,8 @@
           "external_id",
           "alterado_em",
           "razao_social"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "ClientesPendentes": {
         "type": "object",
@@ -3856,6 +3889,39 @@
         },
         "required": [
           "nome"
+        ]
+      },
+      "CriticaRetornoPedido": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "severidade": {
+            "$ref": "#/components/schemas/SeveridadeCriticaPedido"
+          },
+          "mensagem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "sequencia_item": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "registrado_em": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "codigo",
+          "severidade",
+          "mensagem",
+          "registrado_em"
         ]
       },
       "Cursor": {
@@ -4296,7 +4362,8 @@
           "deposito_external_id",
           "produto_external_id",
           "saldo"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "FilialPayload": {
         "type": "object",
@@ -4430,7 +4497,8 @@
           "alterado_em",
           "codigo",
           "nome"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "FilialPedidoErp": {
         "type": "object",
@@ -4513,7 +4581,8 @@
           "alterado_em",
           "codigo",
           "nome"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "FreteErp": {
         "oneOf": [
@@ -4593,6 +4662,47 @@
         },
         "required": [
           "situacao"
+        ]
+      },
+      "ItemCortadoRetornoPedido": {
+        "type": "object",
+        "properties": {
+          "sequencia": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "produto_external_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "quantidade_pedida": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999.9999
+          },
+          "quantidade_atendida": {
+            "type": "number",
+            "minimum": 0
+          },
+          "quantidade_cortada": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999.9999
+          },
+          "motivo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "sequencia",
+          "produto_external_id",
+          "quantidade_pedida",
+          "quantidade_atendida",
+          "quantidade_cortada",
+          "motivo"
         ]
       },
       "ItemFaturado": {
@@ -5461,7 +5571,8 @@
           "numero",
           "emitida_em",
           "total_cents"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "NotaRetorno": {
         "type": "object",
@@ -5872,6 +5983,19 @@
           "versao_recomendada"
         ]
       },
+      "PosicaoOperacionalPedido": {
+        "type": "string",
+        "enum": [
+          "pendente",
+          "bloqueado_credito",
+          "bloqueado_comercial",
+          "liberado",
+          "em_separacao",
+          "faturado_parcial",
+          "faturado",
+          "cancelado"
+        ]
+      },
       "PrazoPagamentoPayload": {
         "type": "object",
         "properties": {
@@ -5955,7 +6079,8 @@
           "forma_external_id",
           "codigo",
           "parcelas_dias"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "PrazoPagamentoPayloadV2": {
         "type": "object",
@@ -6115,7 +6240,8 @@
           "vigencia_inicio",
           "produto_external_id",
           "preco_cents"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "ProdutoPayload": {
         "description": "`embalagem_medida` e `embalagem_quantidade` devem ser informadas juntas.",
@@ -6359,7 +6485,8 @@
           "sku",
           "nome",
           "unidade"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       },
       "ProdutoUnidadePayload": {
         "type": "object",
@@ -6414,7 +6541,8 @@
           "produto_external_id",
           "unidade",
           "fator"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "ReconciliacaoEnvio": {
         "type": "object",
@@ -7019,6 +7147,44 @@
             ],
             "description": "Itens faturados NESTA nota (o que foi faturado antes não se repete). `sequencia` é a de `PedidoParaErp.itens`."
           },
+          "posicao_operacional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PosicaoOperacionalPedido"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criticas": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CriticaRetornoPedido"
+                },
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itens_cortados": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ItemCortadoRetornoPedido"
+                },
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ocorrido_em": {
             "type": "string",
             "format": "date-time",
@@ -7085,7 +7251,8 @@
           "alterado_em",
           "nome",
           "vendedor_external_id"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "SessaoCarga": {
         "type": "object",
@@ -7106,6 +7273,14 @@
           "id",
           "parte",
           "ultimo"
+        ]
+      },
+      "SeveridadeCriticaPedido": {
+        "type": "string",
+        "enum": [
+          "info",
+          "aviso",
+          "erro"
         ]
       },
       "SinalConector": {
@@ -7350,7 +7525,8 @@
           "quantidade_minima",
           "preco_unidade_cents",
           "vigencia_inicio"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "TipoNota": {
         "type": "string",
@@ -7478,7 +7654,8 @@
           "valor_cents",
           "saldo_cents",
           "situacao"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "TransportadoraPayload": {
         "type": "object",
@@ -7540,7 +7717,8 @@
           "external_id",
           "alterado_em",
           "nome"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": false
       },
       "TransportadoraPedido": {
         "oneOf": [
@@ -7720,7 +7898,8 @@
           "external_id",
           "alterado_em",
           "nome"
-        ]
+        ],
+        "x-macuxi-obrigatorio-mvp": true
       }
     }
   },
@@ -7786,6 +7965,7 @@
         "caminho_alias_v1": "/v1/filiais",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7800,6 +7980,7 @@
         "caminho_alias_v1": "/v1/vendedores",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7814,6 +7995,7 @@
         "caminho_alias_v1": "/v1/catalogo-nos",
         "origem": "alinhado_adr_0027",
         "modulo": "catalogo",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7828,6 +8010,7 @@
         "caminho_alias_v1": "/v1/formas-pagamento",
         "origem": "alinhado_adr_0027",
         "modulo": "vendedor",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7842,6 +8025,7 @@
         "caminho_alias_v1": "/v1/prazos-pagamento",
         "origem": "alinhado_adr_0027",
         "modulo": "vendedor",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7856,6 +8040,7 @@
         "caminho_alias_v1": "/v1/produtos",
         "origem": "alinhado_adr_0027",
         "modulo": "catalogo",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7870,6 +8055,7 @@
         "caminho_alias_v1": "/v1/precos",
         "origem": "alinhado_adr_0027",
         "modulo": "catalogo",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7884,6 +8070,7 @@
         "caminho_alias_v1": "/v1/estoque",
         "origem": "alinhado_adr_0027",
         "modulo": "catalogo",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7898,6 +8085,7 @@
         "caminho_alias_v1": "/v1/clientes",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7912,6 +8100,7 @@
         "caminho_alias_v1": "/v1/enderecos",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7926,6 +8115,7 @@
         "caminho_alias_v1": "/v1/pedidos",
         "origem": "alinhado_adr_0027",
         "modulo": "vendedor",
+        "obrigatorio_mvp": true,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7938,6 +8128,7 @@
         "caminho_alias_v1": "/v1/pre-cadastros",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7950,6 +8141,7 @@
         "caminho_alias_v1": "/v1/titulos",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7964,6 +8156,7 @@
         "caminho_alias_v1": "/v1/notas-fiscais",
         "origem": "alinhado_adr_0027",
         "modulo": "core",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7978,6 +8171,7 @@
         "caminho_alias_v1": "/v1/transportadoras",
         "origem": "exclusivo_fdv",
         "modulo": "vendedor",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -7992,6 +8186,7 @@
         "caminho_alias_v1": "/v1/tabelas-escalonadas",
         "origem": "exclusivo_fdv",
         "modulo": "vendedor",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -8006,6 +8201,7 @@
         "caminho_alias_v1": "/v1/rotas",
         "origem": "exclusivo_fdv",
         "modulo": "core",
+        "obrigatorio_mvp": false,
         "acoes_permitidas": [
           "ler",
           "escrever",
@@ -8122,6 +8318,127 @@
         "X-Macuxi-Webhook-Timestamp",
         "X-Macuxi-Webhook-Signature"
       ]
+    }
+  },
+  "x-macuxi-integracao-minima-dia-1": {
+    "titulo": "Integração Mínima (Dia 1) — MVP vs Recursos Avançados",
+    "resumo": "Para entrar em produção no Dia 1 basta integrar os 9 recursos/entidades marcados com `x-macuxi-obrigatorio-mvp: true` (cadastros base, preço, estoque, clientes e fila/retorno de pedidos). Recursos avançados podem ser ativados gradualmente sem alterar o contrato v1.",
+    "compressao_http": {
+      "entrada_suportada": [
+        "gzip",
+        "br"
+      ],
+      "saida_suportada": [
+        "br",
+        "gzip"
+      ],
+      "teto_pos_descompressao_bytes": 8388608,
+      "observacao": "Envie lotes com Content-Encoding: gzip e negocie resposta com Accept-Encoding: gzip, br. Corpos acima de 8 MiB após descompressão retornam HTTP 413."
+    },
+    "recursos_dia_1": [
+      "filiais",
+      "vendedores",
+      "formas-pagamento",
+      "prazos-pagamento",
+      "produtos",
+      "precos",
+      "estoque",
+      "clientes",
+      "pedidos"
+    ],
+    "recursos_avancados": [
+      "catalogo",
+      "enderecos",
+      "pre-cadastros",
+      "titulos",
+      "notas-fiscais",
+      "transportadoras",
+      "tabelas-escalonadas",
+      "rotas"
+    ],
+    "entidades_hub_dia_1": [
+      "filial",
+      "vendedor",
+      "forma_pagamento",
+      "prazo_pagamento",
+      "produto",
+      "preco",
+      "estoque",
+      "cliente"
+    ],
+    "rotas_hub_dia_1": [
+      "enviar_lote",
+      "consultar_lote",
+      "consultar_cursor",
+      "pedidos_pendentes",
+      "retorno_pedido",
+      "sinal"
+    ],
+    "campos_minimos_vs_avancados": {
+      "cliente": {
+        "dia_1": [
+          "external_id",
+          "alterado_em",
+          "razao_social",
+          "documento",
+          "vendedor_external_id",
+          "limite_credito_cents",
+          "bloqueado"
+        ],
+        "avancados": [
+          "credito_disponivel_cents",
+          "credito_devolucao_cents",
+          "endereco_principal",
+          "endereco_cobranca",
+          "endereco_entrega",
+          "contatos",
+          "tabela_preco_external_id",
+          "prazo_medio_max_dias",
+          "formas_pagamento",
+          "canal"
+        ]
+      },
+      "produto": {
+        "dia_1": [
+          "external_id",
+          "alterado_em",
+          "sku",
+          "nome",
+          "unidade"
+        ],
+        "avancados": [
+          "ean",
+          "marca",
+          "marca_codigo",
+          "categoria",
+          "embalagem_medida",
+          "embalagem_quantidade",
+          "caixa_master_unidade",
+          "caixa_master_quantidade",
+          "desconto_maximo_pct",
+          "aplicacao",
+          "referencias",
+          "oferece_junto",
+          "etiquetas"
+        ]
+      },
+      "retorno_pedido": {
+        "dia_1": [
+          "versao_contrato",
+          "pedido_uuid",
+          "status",
+          "numero_erp",
+          "motivo",
+          "nota",
+          "ocorrido_em"
+        ],
+        "avancados": [
+          "itens_faturados",
+          "posicao_operacional",
+          "criticas",
+          "itens_cortados"
+        ]
+      }
     }
   }
 }

@@ -213,6 +213,46 @@ export const STATUS_CANCELAMENTO_RECUSADO = 'cancelamento_recusado' as const;
 export const StatusRetornoRecebido = z.enum([...StatusRetornoErp.options, STATUS_CANCELAMENTO_RECUSADO]);
 export type StatusRetornoRecebido = z.infer<typeof StatusRetornoRecebido>;
 
+/**
+ * T-0242 (aditivo e retrocompatível na v1): estágio operacional detalhado do pedido no ERP, críticas estruturadas
+ * (info/aviso/erro) e cortes de itens. Payloads antigos que enviam apenas `status` seguem 100% válidos.
+ */
+export const POSICOES_OPERACIONAIS_PEDIDO = [
+  'pendente',
+  'bloqueado_credito',
+  'bloqueado_comercial',
+  'liberado',
+  'em_separacao',
+  'faturado_parcial',
+  'faturado',
+  'cancelado',
+] as const;
+export const PosicaoOperacionalPedido = z.enum(POSICOES_OPERACIONAIS_PEDIDO);
+export type PosicaoOperacionalPedido = z.infer<typeof PosicaoOperacionalPedido>;
+
+export const SEVERIDADES_CRITICA_PEDIDO = ['info', 'aviso', 'erro'] as const;
+export const SeveridadeCriticaPedido = z.enum(SEVERIDADES_CRITICA_PEDIDO);
+export type SeveridadeCriticaPedido = z.infer<typeof SeveridadeCriticaPedido>;
+
+export const CriticaRetornoPedido = z.object({
+  codigo: Texto(60),
+  severidade: SeveridadeCriticaPedido,
+  mensagem: Texto(300),
+  sequencia_item: z.number().int().positive().optional(),
+  registrado_em: DataHoraUtc,
+});
+export type CriticaRetornoPedido = z.infer<typeof CriticaRetornoPedido>;
+
+export const ItemCortadoRetornoPedido = z.object({
+  sequencia: z.number().int().positive(),
+  produto_external_id: ExternalId,
+  quantidade_pedida: QuantidadePositivaSchema,
+  quantidade_atendida: z.number().finite('quantidade_atendida deve ser um número finito').nonnegative('quantidade_atendida não pode ser negativa'),
+  quantidade_cortada: QuantidadePositivaSchema,
+  motivo: Texto(300),
+});
+export type ItemCortadoRetornoPedido = z.infer<typeof ItemCortadoRetornoPedido>;
+
 const RetornoErpBase = z.object({
   versao_contrato: z.literal(VERSAO_CONTRATO),
   pedido_uuid: Uuid,
@@ -222,6 +262,12 @@ const RetornoErpBase = z.object({
   nota: NotaRetorno.nullish(),
   /** Itens faturados nesta nota; só em `faturado_parcial`/`faturado_total`. Campo novo opcional: continua `v1` (RN-INT-09). */
   itens_faturados: z.array(ItemFaturado).min(1, 'itens_faturados não pode ser uma lista vazia').nullish(),
+  /** T-0242 (aditivo no v1): estágio operacional do pedido no ERP; ausente = não altera. */
+  posicao_operacional: PosicaoOperacionalPedido.nullish(),
+  /** T-0242 (aditivo no v1): críticas estruturadas do ERP (até 100 itens); ausente = não altera. */
+  criticas: z.array(CriticaRetornoPedido).max(100, 'criticas aceita até 100 itens').nullish(),
+  /** T-0242 (aditivo no v1): itens cortados total ou parcialmente no ERP (até 500 itens); ausente = não altera. */
+  itens_cortados: z.array(ItemCortadoRetornoPedido).max(500, 'itens_cortados aceita até 500 itens').nullish(),
   ocorrido_em: DataHoraUtc,
 });
 

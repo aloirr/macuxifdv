@@ -116,6 +116,10 @@ export const ClientePayload = RegistroBase.extend({
   telefone: TextoOpcional(30),
   email: TextoOpcional(160),
   limite_credito_cents: CentavosNaoNegativos.nullish(),
+  /** T-0240 (RN-VEN-12, aditivo no v1): crédito disponível já calculado pelo ERP (pode ser negativo); ausente = não altera, null = FDV calcula limite − saldo. */
+  credito_disponivel_cents: Centavos.nullish(),
+  /** T-0240 (RN-VEN-12, aditivo no v1): crédito de devolução / NCC separado do limite (>= 0); ausente = não altera, null = limpa (0). */
+  credito_devolucao_cents: CentavosNaoNegativos.nullish(),
   /** RN-CORE-16: o ERP informa a inscrição estadual; o Core avalia a exigência conforme o perfil fiscal (RN-INT-14). */
   inscricao_estadual: TextoOpcional(20),
   /** Conectores sem classificação omitem o campo; quando presente, o valor é 1, 2 ou 9 em texto. */

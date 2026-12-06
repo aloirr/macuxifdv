@@ -8,13 +8,16 @@
  */
 import {
   CODIGOS_ITEM_DESCARTADO,
+  type CriticaRetornoPedido,
   type EstadoPedidoErp,
+  type ItemCortadoRetornoPedido,
   type ItemFaturado,
   type Mapeamento as MapeamentoContrato,
   PedidoAprovadoParaFila as PedidoAprovadoParaFilaSchema,
   type PedidoAprovadoParaFila,
   type PedidoParaErp,
   type PedidoRetornoErpEvento,
+  type PosicaoOperacionalPedido,
   type RetornoErp,
   VERSAO_CONTRATO,
 } from '../contracts';
@@ -54,6 +57,10 @@ export interface PedidoNaFila {
   notas_aplicadas: NotaChave[];
   /** Por `sequencia` do pedido enviado: o que já foi faturado nos retornos aceitos. */
   itens_faturados_acumulados: Record<number, ItemFaturadoAcumulado>;
+  /** T-0242: estágio operacional, críticas estruturadas e itens cortados registrados até o momento. */
+  posicao_operacional?: PosicaoOperacionalPedido | null;
+  criticas?: CriticaRetornoPedido[] | null;
+  itens_cortados?: ItemCortadoRetornoPedido[] | null;
   /** Retirado da fila antes de ser entregue (cancelado/devolvido à aprovação no Macuxi) = `deleted_at` da linha. */
   removido_em: string | null;
 }
@@ -317,6 +324,10 @@ export interface AtualizacaoRetorno {
   itens_faturados_acumulados: Record<number, ItemFaturadoAcumulado>;
   /** Instante (do ERP) do último retorno aplicado. */
   ultimo_retorno_em: string;
+  /** T-0242: estágio operacional, críticas estruturadas e cortes (mantém valor anterior se omitido no retorno). */
+  posicao_operacional?: PosicaoOperacionalPedido | null;
+  criticas?: CriticaRetornoPedido[] | null;
+  itens_cortados?: ItemCortadoRetornoPedido[] | null;
 }
 
 export type ResultadoRetorno =
@@ -432,13 +443,40 @@ export function aplicarRetornoPedido(item: PedidoNaFila | null, retorno: Retorno
       notas = [...notas, { numero: nota.numero.trim(), serie: nota.serie?.trim() || null }];
     }
   }
+  const posAtual = item.posicao_operacional ?? null;
+  const critAtual = item.criticas ?? null;
+  const cortesAtual = item.itens_cortados ?? null;
+  const posNova = retorno.posicao_operacional !== undefined ? retorno.posicao_operacional : posAtual;
+  const critNovas = retorno.criticas !== undefined ? retorno.criticas : critAtual;
+  const cortesNovos = retorno.itens_cortados !== undefined ? retorno.itens_cortados : cortesAtual;
+  const mudouOperacional =
+    posNova !== posAtual ||
+    hashRegistro({ v: critNovas }, { ignorar: [] }) !== hashRegistro({ v: critAtual }, { ignorar: [] }) ||
+    hashRegistro({ v: cortesNovos }, { ignorar: [] }) !== hashRegistro({ v: cortesAtual }, { ignorar: [] });
+  const repetido = tr.repetida && !mudouOperacional;
+  const temOperacional =
+    retorno.posicao_operacional !== undefined ||
+    retorno.criticas !== undefined ||
+    retorno.itens_cortados !== undefined ||
+    posNova !== null ||
+    critNovas !== null ||
+    cortesNovos !== null;
+
   const numeroErp = retorno.numero_erp?.trim() || item.numero_erp;
   const motivo = retorno.motivo?.trim() || item.motivo;
   return {
     ok: true,
-    repetido: tr.repetida,
-    publicar: !tr.repetida,
-    atualizacao: { estado: tr.estado, numero_erp: numeroErp, motivo, notas_aplicadas: notas, itens_faturados_acumulados: acumulado, ultimo_retorno_em: retorno.ocorrido_em },
+    repetido,
+    publicar: !repetido,
+    atualizacao: {
+      estado: tr.estado,
+      numero_erp: numeroErp,
+      motivo,
+      notas_aplicadas: notas,
+      itens_faturados_acumulados: acumulado,
+      ultimo_retorno_em: retorno.ocorrido_em,
+      ...(temOperacional ? { posicao_operacional: posNova, criticas: critNovas, itens_cortados: cortesNovos } : {}),
+    },
     evento: {
       pedido_uuid: item.pedido_uuid,
       status: retorno.status,
@@ -447,6 +485,9 @@ export function aplicarRetornoPedido(item: PedidoNaFila | null, retorno: Retorno
       nota: retorno.nota ?? null,
       // repetido: o evento não é publicado; ecoa o que veio. Aplicado: só os itens válidos (P-4); nenhum válido ⇒ null.
       itens_faturados: tr.repetida ? (retorno.itens_faturados ?? null) : validos && validos.length > 0 ? validos : null,
+      ...(retorno.posicao_operacional !== undefined ? { posicao_operacional: retorno.posicao_operacional } : {}),
+      ...(retorno.criticas !== undefined ? { criticas: retorno.criticas } : {}),
+      ...(retorno.itens_cortados !== undefined ? { itens_cortados: retorno.itens_cortados } : {}),
       ocorrido_em: retorno.ocorrido_em,
     },
     itens_descartados: descartados,

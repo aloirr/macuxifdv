@@ -6,6 +6,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import {
   API_PREFIX_INTEGRACAO,
   ENTIDADES,
@@ -130,9 +131,14 @@ export class HubFalso {
   }
 
   private async lerCorpo(req: IncomingMessage): Promise<string> {
-    let t = '';
-    for await (const c of req) t += c;
-    return t;
+    const partes: Buffer[] = [];
+    for await (const c of req) partes.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+    const bruto = Buffer.concat(partes);
+    if (bruto.length === 0) return '';
+    const enc = String(req.headers['content-encoding'] ?? '').trim().toLowerCase();
+    if (enc === 'gzip' || enc === 'x-gzip') return gunzipSync(bruto).toString('utf8');
+    if (enc === 'br') return brotliDecompressSync(bruto).toString('utf8');
+    return bruto.toString('utf8');
   }
 
   private async tratar(req: IncomingMessage, res: ServerResponse): Promise<void> {

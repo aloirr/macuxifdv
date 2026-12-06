@@ -44,6 +44,9 @@ export interface LinhaFila {
   itens_faturados_acumulados: PedidoNaFila['itens_faturados_acumulados'];
   retencao_codigo: PedidoNaFila['retencao_codigo'];
   retencao_mensagem?: string | null;
+  posicao_operacional?: PedidoNaFila['posicao_operacional'];
+  criticas?: PedidoNaFila['criticas'];
+  itens_cortados?: PedidoNaFila['itens_cortados'];
   deleted_at: Date | null;
 }
 
@@ -59,6 +62,9 @@ export const naFila = (l: LinhaFila): PedidoNaFila => ({
   motivo: l.motivo,
   notas_aplicadas: l.notas_aplicadas ?? [],
   itens_faturados_acumulados: l.itens_faturados_acumulados ?? {},
+  ...(l.posicao_operacional !== undefined ? { posicao_operacional: l.posicao_operacional } : {}),
+  ...(l.criticas !== undefined ? { criticas: l.criticas } : {}),
+  ...(l.itens_cortados !== undefined ? { itens_cortados: l.itens_cortados } : {}),
   removido_em: iso(l.deleted_at),
 });
 
@@ -214,7 +220,8 @@ export async function executarRetornoPedidoTx(
 
   const { tenantId, conectorId, retorno } = entrada;
   const { rows } = await db.query<LinhaFila>(
-    `select pedido_uuid, estado, payload, enviado_em, tentativas, numero_erp, motivo, notas_aplicadas, itens_faturados_acumulados, retencao_codigo, deleted_at
+    `select pedido_uuid, estado, payload, enviado_em, tentativas, numero_erp, motivo, notas_aplicadas, itens_faturados_acumulados, retencao_codigo,
+            posicao_operacional, criticas, itens_cortados, deleted_at
        from integracao.pedido_fila_erp where tenant_id = $1 and pedido_uuid = $2 for update`,
     [tenantId, retorno.pedido_uuid],
   );
@@ -230,6 +237,7 @@ export async function executarRetornoPedidoTx(
   let retornoId: string | null = null;
   if (!r.repetido) {
     const a = r.atualizacao;
+    const atualizaOp = a.posicao_operacional !== undefined || a.criticas !== undefined || a.itens_cortados !== undefined;
     await db.query(
       `update integracao.pedido_fila_erp set
          cancelamento_estado = case when $3 = 'cancelado' and cancelamento_estado is not null then 'confirmado' else cancelamento_estado end,
@@ -238,7 +246,10 @@ export async function executarRetornoPedidoTx(
          nota_numero = case when $10::boolean then $11 else nota_numero end,
          nota_serie = case when $10::boolean then $12 else nota_serie end,
          nota_emitida_em = case when $10::boolean then $13::timestamptz else nota_emitida_em end,
-         nota_total_cents = case when $10::boolean then $14::bigint else nota_total_cents end
+         nota_total_cents = case when $10::boolean then $14::bigint else nota_total_cents end,
+         posicao_operacional = case when $15::boolean then $16 else posicao_operacional end,
+         criticas = case when $15::boolean then $17::jsonb else criticas end,
+         itens_cortados = case when $15::boolean then $18::jsonb else itens_cortados end
        where tenant_id = $1 and pedido_uuid = $2`,
       [
         tenantId,
@@ -255,13 +266,18 @@ export async function executarRetornoPedidoTx(
         notaSerie,
         nota?.emitida_em ?? null,
         nota?.total_cents ?? null,
+        atualizaOp,
+        a.posicao_operacional ?? null,
+        a.criticas != null ? JSON.stringify(a.criticas) : null,
+        a.itens_cortados != null ? JSON.stringify(a.itens_cortados) : null,
       ],
     );
 
     const { rows: trilha } = await db.query<{ id: string }>(
       `insert into integracao.pedido_retorno
-         (tenant_id, pedido_uuid, status, numero_erp, motivo, nota_numero, nota_serie, nota_emitida_em, nota_total_cents, itens_faturados, ocorrido_em, conector_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)
+         (tenant_id, pedido_uuid, status, numero_erp, motivo, nota_numero, nota_serie, nota_emitida_em, nota_total_cents, itens_faturados,
+          posicao_operacional, criticas, itens_cortados, ocorrido_em, conector_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13::jsonb, $14, $15)
        on conflict do nothing
        returning id`,
       [
@@ -275,6 +291,9 @@ export async function executarRetornoPedidoTx(
         nota?.emitida_em ?? null,
         nota?.total_cents ?? null,
         r.evento.itens_faturados ? JSON.stringify(r.evento.itens_faturados) : null,
+        retorno.posicao_operacional ?? null,
+        retorno.criticas != null ? JSON.stringify(retorno.criticas) : null,
+        retorno.itens_cortados != null ? JSON.stringify(retorno.itens_cortados) : null,
         retorno.ocorrido_em,
         conectorId,
       ],

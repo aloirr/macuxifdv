@@ -79,6 +79,8 @@ const ENDERECO: Record<string, Exemplo> = {
   bairro: ['Centro', 'São Pedro'],
   cidade: ['Boa Vista', 'Boa Vista'],
   uf: ['RR', 'RR'],
+  codigo_uf: ['14', '14'],
+  codigo_municipio: ['1400100', '1400100'],
   cep: ['69301-000', '69306-000'],
 };
 
@@ -99,6 +101,8 @@ const EXEMPLOS: Record<string, Exemplo> = {
   'cliente.nome_fantasia': ['Mercadinho Boa Vista', 'Pão Quente'],
   'cliente.documento': ['11222333000181', '44555666000172'],
   'cliente.limite_credito_cents': ['500000', '250000'],
+  'cliente.credito_disponivel_cents': ['450000', '200000'],
+  'cliente.credito_devolucao_cents': ['5000', '0'],
   'cliente.observacao': ['', 'Entregar após as 14h'],
   'cliente.bloqueado': ['não', 'não'],
   'produto.external_id': ['PRO-001', 'PRO-002'],
@@ -110,6 +114,9 @@ const EXEMPLOS: Record<string, Exemplo> = {
   'produto.unidade': ['UN', 'UN'],
   'produto.embalagem_medida': ['CX', ''],
   'produto.embalagem_quantidade': ['12', ''],
+  'produto.caixa_master_unidade': ['CX', ''],
+  'produto.caixa_master_quantidade': ['12', ''],
+  'produto.caixa_master_ean': ['7891234567895', ''],
   'produto.catalogo_no_external_id': ['CAT-001', 'CAT-002'],
   'produto.custo_cents': ['850', '120'],
   'produto.preco_venda_cents': ['1290', '250'],

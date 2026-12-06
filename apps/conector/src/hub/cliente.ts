@@ -18,6 +18,7 @@ import {
   type ReconciliacaoEnvio,
   type SinalConector,
 } from '@macuxi/integracao/contracts';
+import { gzipSync } from 'node:zlib';
 import { z } from 'zod';
 import { comRetry, type OpcoesRetry } from '../util/retry';
 import { VERSAO_CONECTOR } from '../versao';
@@ -125,18 +126,27 @@ export class ClienteHub {
       async () => {
         let res: Response;
         try {
+          const bodyEnvio =
+            corpo === undefined
+              ? undefined
+              : corpo instanceof Uint8Array
+                ? corpo
+                : typeof corpo === 'string'
+                  ? corpo
+                  : JSON.stringify(corpo);
           res = await this.http(this.base + caminho, {
             method: metodo,
             headers: {
               Authorization: `Bearer ${await this.o.token()}`,
               Accept: 'application/json',
+              'Accept-Encoding': 'gzip, br',
               'User-Agent': `macuxi-conector/${this.o.versao ?? VERSAO_CONECTOR}`,
               [CABECALHO_CONECTOR_VERSAO]: this.o.versao ?? VERSAO_CONECTOR,
               ...(this.o.conectorId ? { [CABECALHO_CONECTOR_ID]: this.o.conectorId } : {}),
               ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
               ...cabecalhos,
             },
-            body: corpo !== undefined ? (typeof corpo === 'string' ? corpo : JSON.stringify(corpo)) : undefined,
+            body: bodyEnvio as RequestInit['body'],
             signal: AbortSignal.timeout(this.o.timeoutMs ?? 30_000),
           });
         } catch (e) {
@@ -190,9 +200,13 @@ export class ClienteHub {
     return r.data;
   }
 
-  /** `POST /lotes` — 202 aceito; 400/413/422 recusa o envelope inteiro (RN-INT-01), sem lote criado. */
+  /** `POST /lotes` — envia corpo compactado com `Content-Encoding: gzip` (T-0241); 202 aceito; 400/413/422 recusa o envelope inteiro (RN-INT-01). */
   async enviarLote(corpo: string, chaveIdempotencia: string): Promise<RespostaEnvioLote> {
-    const { status, json } = await this.chamar('enviar_lote', 'POST', '/lotes', corpo, { 'Idempotency-Key': chaveIdempotencia });
+    const comprimido = gzipSync(Buffer.from(corpo, 'utf8'));
+    const { status, json } = await this.chamar('enviar_lote', 'POST', '/lotes', comprimido, {
+      'Idempotency-Key': chaveIdempotencia,
+      'Content-Encoding': 'gzip',
+    });
     if (status === 200 || status === 201 || status === 202) return { tipo: 'aceito', aceito: this.interpretar(LoteAceito, json, 'enviar_lote') };
     const recusa = RecusaEnvelope.safeParse(json);
     return { tipo: 'recusado', status, recusa: recusa.success ? recusa.data : null };
