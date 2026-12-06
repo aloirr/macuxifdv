@@ -59,6 +59,7 @@ export const consumidorProdutoDoErp: ConsumidorEvento = definirConsumidor({
       caixa_master_unidade?: string | null;
       caixa_master_quantidade?: number | null;
       caixa_master_ean?: string | null;
+      desconto_maximo_pct?: number | null;
     };
     const cmUnidadeRaw = brutoReg.caixa_master_unidade?.trim().toUpperCase() || null;
     const cmQtdRaw = typeof brutoReg.caixa_master_quantidade === 'number' && Number.isFinite(brutoReg.caixa_master_quantidade) && brutoReg.caixa_master_quantidade > 0 ? brutoReg.caixa_master_quantidade : null;
@@ -67,13 +68,23 @@ export const consumidorProdutoDoErp: ConsumidorEvento = definirConsumidor({
     const cmUnidade = cmValida ? cmUnidadeRaw : embalagemMedida;
     const cmQtd = cmValida ? cmQtdRaw : embalagemQuantidade;
     const cmEan = cmValida && cmEanRaw && /^[0-9]{8,14}$/.test(cmEanRaw) ? cmEanRaw : null;
+    const informarDesconto = brutoReg.desconto_maximo_pct !== undefined;
+    const descontoMax =
+      typeof brutoReg.desconto_maximo_pct === 'number' &&
+      Number.isFinite(brutoReg.desconto_maximo_pct) &&
+      brutoReg.desconto_maximo_pct >= 0 &&
+      brutoReg.desconto_maximo_pct <= 100
+        ? Math.round(brutoReg.desconto_maximo_pct * 100) / 100
+        : null;
 
     const gravado = await comMedidaAusente(() => ctx.db.query<{ id: string; embalagem_medida: string | null; embalagem_quantidade: number | null }>(
-      `insert into core.produto (tenant_id, external_id, sku, ean, nome, marca, categoria, unidade, ativo, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, erp_alterado_em)
-       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::timestamptz)
+      `insert into core.produto (tenant_id, external_id, sku, ean, nome, marca, categoria, unidade, ativo, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, desconto_maximo_pct, erp_alterado_em)
+       values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $15, $14::timestamptz)
        on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null
        do update set sku = excluded.sku, ean = excluded.ean, nome = excluded.nome, marca = excluded.marca,
                      categoria = excluded.categoria, unidade = excluded.unidade, ativo = excluded.ativo, erp_alterado_em = excluded.erp_alterado_em,
+                     -- T-0240: desconto_maximo_pct do ERP vence quando informado; ausente preserva o cadastrado no BKO (nunca toca custo_cents, RN-CORE-18)
+                     desconto_maximo_pct = case when $16::boolean then excluded.desconto_maximo_pct else core.produto.desconto_maximo_pct end,
                      -- embalagem: o ERP que informa vence; evento sem embalagem NÃO apaga a que o BKO cadastrou (par medida + quantidade)
                      -- (se a nova unidade passa a ser igual à embalagem guardada, esta é limpa para não ferir a regra "embalagem diferente da unidade")
                      embalagem_medida = case when excluded.embalagem_medida is not null then excluded.embalagem_medida
@@ -92,7 +103,7 @@ export const consumidorProdutoDoErp: ConsumidorEvento = definirConsumidor({
                                              when core.produto.caixa_master_unidade = excluded.unidade then null
                                              else core.produto.caixa_master_ean end
        returning id, embalagem_medida, embalagem_quantidade`,
-      [l.external_id, l.sku, l.ean, l.nome, l.marca, l.categoria, unidade, l.ativo, embalagemMedida, embalagemQuantidade, cmUnidade, cmQtd, cmEan, l.alterado_em],
+      [l.external_id, l.sku, l.ean, l.nome, l.marca, l.categoria, unidade, l.ativo, embalagemMedida, embalagemQuantidade, cmUnidade, cmQtd, cmEan, l.alterado_em, descontoMax, informarDesconto],
     ));
 
     // RN-VEN-15: o ERP prevalece sobre a embalagem do produto quando a mesma sigla existe como unidade de venda viva.

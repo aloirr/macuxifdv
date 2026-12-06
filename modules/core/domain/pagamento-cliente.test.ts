@@ -12,8 +12,11 @@ describe('financeiroDoCliente (RN-VEN-12/13)', () => {
     const r = financeiroDoCliente(fin, [], '2026-11-06')!;
     expect(r).toMatchObject({ limite_cents: 1_000_000, saldo_aberto_cents: 300_000, credito_disponivel_erp_cents: null, vencidos_qtd: 0, vencidos_cents: 0, maior_atraso_dias: 0 });
   });
-  it('RN-VEN-12: crédito do ERP, quando vem, é repassado', () => {
-    expect(financeiroDoCliente({ ...fin, credito_disponivel_cents: 650_000 }, [], '2026-11-06')!.credito_disponivel_erp_cents).toBe(650_000);
+  it('RN-VEN-12: crédito do ERP, quando vem, é repassado (inclusive negativo) e NCC sai separado sem alterar limite', () => {
+    const r1 = financeiroDoCliente({ ...fin, credito_disponivel_cents: 650_000, credito_devolucao_cents: 45_000 }, [], '2026-11-06')!;
+    expect(r1).toMatchObject({ limite_cents: 1_000_000, credito_disponivel_erp_cents: 650_000, credito_devolucao_cents: 45_000 });
+    const rNeg = financeiroDoCliente({ ...fin, credito_disponivel_cents: -120_000, credito_devolucao_cents: -500 }, [], '2026-11-06')!;
+    expect(rNeg).toMatchObject({ limite_cents: 1_000_000, credito_disponivel_erp_cents: -120_000, credito_devolucao_cents: 0 });
   });
   it('RN-VEN-13: conta vencidos, soma o saldo e dá o maior atraso; vence hoje ainda não é vencido', () => {
     const r = financeiroDoCliente(fin, [aberto('2026-10-27', 10_000), aberto('2026-11-01', 5_000), aberto('2026-11-06', 7_000), { ...aberto('2026-09-01', 9_000), situacao: 'liquidado' }], '2026-11-06')!;

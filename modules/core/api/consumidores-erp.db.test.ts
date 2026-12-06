@@ -203,6 +203,46 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: consumidores do ERP', () =
         expect((await t.q<{ ativo: boolean }>("select ativo from core.cliente where external_id = 'C-T66'"))[0]?.ativo).toBe(false);
       });
     });
+
+    it('T-0240 / RN-VEN-12: persiste credito_disponivel_cents (inclusive negativo) e credito_devolucao_cents (NCC separado) e preserva quando omitidos', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregar('integracao.vendedor.atualizado@1', vendedor());
+        await t.entregar(
+          'integracao.cliente.atualizado@1',
+          cliente('C-NCC', {
+            limite_credito_cents: 1_000_000,
+            credito_disponivel_cents: 650_000,
+            credito_devolucao_cents: 80_000,
+            observacao: 'Entrega manhã',
+            latitude: -3.119027,
+            longitude: -60.021731,
+          }),
+        );
+        const lerFin = () =>
+          t.q<{ limite_cents: string; credito_disponivel_cents: string | null; credito_devolucao_cents: string }>(
+            "select f.limite_cents, f.credito_disponivel_cents, f.credito_devolucao_cents from core.cliente_financeiro f join core.cliente c on c.id = f.cliente_id where c.external_id = 'C-NCC'",
+          );
+        expect(await lerFin()).toEqual([{ limite_cents: '1000000', credito_disponivel_cents: '650000', credito_devolucao_cents: '80000' }]);
+
+        // Evento legado sem os novos campos preserva o que já foi gravado
+        await t.entregar('integracao.cliente.atualizado@1', cliente('C-NCC', { limite_credito_cents: 1_200_000 }));
+        expect(await lerFin()).toEqual([{ limite_cents: '1200000', credito_disponivel_cents: '650000', credito_devolucao_cents: '80000' }]);
+
+        // Crédito disponível negativo (limite estourado) e NCC zerado explicitamente
+        await t.entregar(
+          'integracao.cliente.atualizado@1',
+          cliente('C-NCC', { limite_credito_cents: 1_200_000, credito_disponivel_cents: -50_000, credito_devolucao_cents: 0 }),
+        );
+        expect(await lerFin()).toEqual([{ limite_cents: '1200000', credito_disponivel_cents: '-50000', credito_devolucao_cents: '0' }]);
+
+        // null limpa credito_disponivel_cents para voltar ao cálculo limite - saldo
+        await t.entregar(
+          'integracao.cliente.atualizado@1',
+          cliente('C-NCC', { limite_credito_cents: 1_200_000, credito_disponivel_cents: null }),
+        );
+        expect(await lerFin()).toEqual([{ limite_cents: '1200000', credito_disponivel_cents: null, credito_devolucao_cents: '0' }]);
+      });
+    });
   });
 
   describe('cliente com dois códigos: pré-cadastro e carga do ERP (v1.0.30, ADR 0069 item 10)', () => {
@@ -384,6 +424,23 @@ describe.skipIf(semBanco())('Core T-0066 × Postgres: consumidores do ERP', () =
         await t.q("insert into core.produto (tenant_id, sku, nome) values (plataforma.tenant_atual(), 'SKU-MANUAL', 'Manual')");
         await t.entregar('integracao.produto.atualizado@1', ev('produto', 'P-MANUAL', { sku: 'SKU-MANUAL', nome: 'Manual ERP', unidade: 'UN' }));
         expect((await t.q<{ nome: string }>("select nome from core.produto where sku = 'SKU-MANUAL'"))).toEqual([{ nome: 'Manual ERP' }]);
+      });
+    });
+
+    it('T-0240: desconto_maximo_pct do ERP é persistido, preservado quando omitido e limpo com null sem tocar custo_cents', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregar('integracao.produto.atualizado@1', produto({ desconto_maximo_pct: 12.5 }));
+        await t.q("update core.produto set custo_cents = 999 where external_id = 'P-T66'");
+        const ler = () => t.q<{ desconto_maximo_pct: string | null; custo_cents: string }>("select desconto_maximo_pct::text, custo_cents::text from core.produto where external_id = 'P-T66'");
+        expect(await ler()).toEqual([{ desconto_maximo_pct: '12.50', custo_cents: '999' }]);
+
+        // Evento sem desconto_maximo_pct preserva o gravado
+        await t.entregar('integracao.produto.atualizado@1', produto({ nome: 'Arroz 5kg Novo' }));
+        expect(await ler()).toEqual([{ desconto_maximo_pct: '12.50', custo_cents: '999' }]);
+
+        // Evento com desconto_maximo_pct: null limpa para cair no padrão do tenant
+        await t.entregar('integracao.produto.atualizado@1', produto({ desconto_maximo_pct: null }));
+        expect(await ler()).toEqual([{ desconto_maximo_pct: null, custo_cents: '999' }]);
       });
     });
   });

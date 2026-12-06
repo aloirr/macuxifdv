@@ -139,7 +139,7 @@ async function cliente360(ctx: ContextoBase, id: string): Promise<Cliente360> {
         usuarios === 'tenant' ? [id] : [id, [...usuarios]],
       )
     ).rows;
-    const fin = financeiro as unknown as { limite_cents: number; saldo_aberto_cents: number; credito_disponivel_cents: number | null; bloqueado: boolean; motivo_bloqueio: string | null } | null;
+    const fin = financeiro as unknown as { limite_cents: number; saldo_aberto_cents: number; credito_disponivel_cents: number | null; credito_devolucao_cents?: number | null; bloqueado: boolean; motivo_bloqueio: string | null } | null;
     const tit = titulos as unknown as Array<{ vencimento: string; saldo_cents: number; situacao: 'aberto' | 'liquidado' | 'cancelado' }>;
     const his = historico as unknown as Array<{ ano_mes: string; valor_cents: number; pedidos: number; ultima_compra_em: string | null }>;
     return Cliente360Schema.parse({

@@ -65,18 +65,54 @@ export async function aplicarContatosDoErp(db: ClienteBanco, clienteId: string, 
 }
 
 /**
- * Financeiro: limite e bloqueio vêm do cliente; o saldo em aberto é a soma dos títulos abertos (já existentes);
- * `credito_disponivel_cents` fica nulo (o domínio calcula limite - saldo). Desbloqueio limpa o motivo.
+ * Financeiro: limite, bloqueio, crédito disponível informado pelo ERP (opcional; negativo = estourado) e crédito de
+ * devolução / NCC separado (`credito_devolucao_cents >= 0`) vêm do cliente; o saldo em aberto é a soma dos títulos
+ * abertos. Quando `creditoDisponivelCents` ou `creditoDevolucaoCents` vêm `undefined` (emissor antigo), preserva o valor
+ * já gravado no conflito. Desbloqueio limpa o motivo.
  */
-export async function aplicarFinanceiroDoErp(db: ClienteBanco, clienteId: string, clienteExternalId: string, limiteCents: number | null | undefined, bloqueado: boolean | undefined, alteradoEm: string): Promise<void> {
+export async function aplicarFinanceiroDoErp(
+  db: ClienteBanco,
+  clienteId: string,
+  clienteExternalId: string,
+  limiteCents: number | null | undefined,
+  bloqueado: boolean | undefined,
+  alteradoEm: string,
+  creditoDisponivelCents?: number | null,
+  creditoDevolucaoCents?: number | null,
+): Promise<void> {
+  const informarDisp = creditoDisponivelCents !== undefined;
+  const dispValor =
+    typeof creditoDisponivelCents === 'number' && Number.isFinite(creditoDisponivelCents)
+      ? Math.trunc(creditoDisponivelCents)
+      : null;
+  const informarDev = creditoDevolucaoCents !== undefined;
+  const devValor =
+    typeof creditoDevolucaoCents === 'number' && Number.isFinite(creditoDevolucaoCents)
+      ? Math.max(0, Math.trunc(creditoDevolucaoCents))
+      : 0;
   await db.query(
-    `insert into core.cliente_financeiro (tenant_id, cliente_id, external_id, limite_cents, bloqueado, atualizado_erp_em, saldo_aberto_cents)
-     values (plataforma.tenant_atual(), $1, $2, $3, $4, $5::timestamptz,
+    `insert into core.cliente_financeiro
+       (tenant_id, cliente_id, external_id, limite_cents, credito_disponivel_cents, credito_devolucao_cents, bloqueado, atualizado_erp_em, saldo_aberto_cents)
+     values (plataforma.tenant_atual(), $1, $2, $3, $6, $8, $4, $5::timestamptz,
              (select coalesce(sum(saldo_cents), 0) from core.titulo where cliente_id = $1 and situacao = 'aberto' and deleted_at is null))
      on conflict (tenant_id, cliente_id) where deleted_at is null
-     do update set limite_cents = excluded.limite_cents, bloqueado = excluded.bloqueado, atualizado_erp_em = excluded.atualizado_erp_em,
+     do update set limite_cents = excluded.limite_cents,
+                   credito_disponivel_cents = case when $7::boolean then excluded.credito_disponivel_cents else core.cliente_financeiro.credito_disponivel_cents end,
+                   credito_devolucao_cents = case when $9::boolean then excluded.credito_devolucao_cents else core.cliente_financeiro.credito_devolucao_cents end,
+                   bloqueado = excluded.bloqueado,
+                   atualizado_erp_em = excluded.atualizado_erp_em,
                    external_id = coalesce(core.cliente_financeiro.external_id, excluded.external_id),
                    motivo_bloqueio = case when excluded.bloqueado then core.cliente_financeiro.motivo_bloqueio else null end`,
-    [clienteId, clienteExternalId, Math.max(0, limiteCents ?? 0), bloqueado === true, alteradoEm],
+    [
+      clienteId,
+      clienteExternalId,
+      Math.max(0, limiteCents ?? 0),
+      bloqueado === true,
+      alteradoEm,
+      dispValor,
+      informarDisp,
+      devValor,
+      informarDev,
+    ],
   );
 }

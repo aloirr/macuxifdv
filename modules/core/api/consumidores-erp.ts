@@ -115,7 +115,16 @@ export const consumidorClienteDoErp: ConsumidorEvento = definirConsumidor({
       await aplicarPagamentoDoErp(ctx.db, id, bruto as Parameters<typeof pagamentoDoClienteDoErp>[0]);
       await aplicarCanalDoErp(ctx.db, id, bruto as { canal?: string | null });
       await aplicarFilialDoErp(ctx.db, id, bruto as { filial_external_id?: string | null });
-      await aplicarFinanceiroDoErp(ctx.db, id, l.external_id, bruto.limite_credito_cents, bruto.bloqueado, bruto.alterado_em);
+      await aplicarFinanceiroDoErp(
+        ctx.db,
+        id,
+        l.external_id,
+        bruto.limite_credito_cents,
+        bruto.bloqueado,
+        bruto.alterado_em,
+        bruto.credito_disponivel_cents,
+        bruto.credito_devolucao_cents,
+      );
       const brutoEnd = bruto as {
         endereco_principal?: Parameters<typeof gravarTresEnderecosDoCliente>[2]['endereco_principal'];
         endereco_cobranca?: Parameters<typeof gravarTresEnderecosDoCliente>[2]['endereco_cobranca'];

@@ -24,6 +24,8 @@ export interface FinanceiroLike {
   limite_cents: number;
   saldo_aberto_cents: number;
   credito_disponivel_cents?: number | null;
+  /** T-0240: crédito de devolução / NCC separado do limite (centavos inteiros >= 0). */
+  credito_devolucao_cents?: number | null;
   bloqueado: boolean;
   motivo_bloqueio?: string | null;
 }
@@ -32,6 +34,7 @@ export interface ResumoFinanceiroCalculado {
   limite_cents: number;
   saldo_aberto_cents: number;
   credito_disponivel_cents: number;
+  credito_devolucao_cents: number;
   bloqueado: boolean;
   motivo_bloqueio: string | null;
   vencidos_qtd: number;
@@ -41,7 +44,7 @@ export interface ResumoFinanceiroCalculado {
   maior_atraso_dias: number;
 }
 
-/** Crédito disponível = o do ERP quando vier; senão limite − saldo (negativo = limite estourado). */
+/** Crédito disponível = o do ERP quando vier; senão limite − saldo (negativo = limite estourado). NCC (`credito_devolucao_cents`) sai separado. */
 export function resumoFinanceiro(f: FinanceiroLike | null | undefined, titulos: TituloLike[], hoje: string): ResumoFinanceiroCalculado | null {
   if (!f) return null;
   let vencidos_qtd = 0;
@@ -60,10 +63,12 @@ export function resumoFinanceiro(f: FinanceiroLike | null | undefined, titulos: 
       a_vencer_cents += t.saldo_cents;
     }
   }
+  const ncc = typeof f.credito_devolucao_cents === 'number' && Number.isFinite(f.credito_devolucao_cents) ? Math.max(0, Math.trunc(f.credito_devolucao_cents)) : 0;
   return {
     limite_cents: f.limite_cents,
     saldo_aberto_cents: f.saldo_aberto_cents,
     credito_disponivel_cents: f.credito_disponivel_cents ?? f.limite_cents - f.saldo_aberto_cents,
+    credito_devolucao_cents: ncc,
     bloqueado: f.bloqueado,
     motivo_bloqueio: f.motivo_bloqueio ?? null,
     vencidos_qtd,
