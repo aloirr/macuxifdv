@@ -27,9 +27,15 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { alturaMaximaDaFolha, ALVO_TOQUE, coberturaDoTeclado, rolagemAteCampo } from './componentes';
+import {
+  alturaMaximaDaFolha,
+  ALVO_TOQUE,
+  coberturaDoTecladoNoAndroid,
+  respiroInferiorDaFolha,
+  rolagemAteCampo,
+} from './componentes';
 import { Icon, type IconName } from './icon';
 import { deslocamentoDaFolha, duracaoMovimento } from './movimento';
 import { curvaPadrao, Pressionavel, useReduzirMovimento } from './movimento-rn';
@@ -58,7 +64,8 @@ function useEntradaSaida(visivel: boolean, duracao: number) {
 
 /**
  * Teclado sobre a camada da folha: quanto ele cobre (0 fechado) e a rolagem do campo com foco. Só escuta o teclado quando
- * `ligado`; mede a camada (View em tela cheia) em coordenadas da janela, como o `endCoordinates.screenY` do teclado.
+ * `ligado`; mede a camada (View em tela cheia) em coordenadas da janela, como o `endCoordinates.screenY` do teclado, com
+ * fallback seguro em `endCoordinates.height` no Android edge-to-edge.
  */
 function useTecladoNaFolha(ligado: boolean) {
   const camada = useRef<View | null>(null);
@@ -95,8 +102,21 @@ function useTecladoNaFolha(ligado: boolean) {
     let prazo: ReturnType<typeof setTimeout> | null = null;
     const subMostrar = Keyboard.addListener(mostrar, (e) => {
       const topo = e.endCoordinates.screenY;
-      camada.current?.measureInWindow((_x, cy, _w, ch) => {
-        setCobertura(coberturaDoTeclado(cy + ch, topo));
+      const alturaTeclado = e.endCoordinates.height;
+      const ehAndroid = Platform.OS === 'android';
+      if (!camada.current) {
+        if (ehAndroid && alturaTeclado > 0) setCobertura(Math.round(alturaTeclado));
+        return;
+      }
+      camada.current.measureInWindow((_x, cy, _w, ch) => {
+        setCobertura(
+          coberturaDoTecladoNoAndroid({
+            baseDaCamada: cy + ch,
+            topoDoTeclado: topo,
+            alturaTeclado,
+            ehAndroid,
+          }),
+        );
         if (prazo) clearTimeout(prazo);
         // espera a folha subir e encolher antes de medir o campo
         prazo = setTimeout(levarCampo, 120);
@@ -118,21 +138,7 @@ export interface AcaoTexto {
   testID?: string;
 }
 
-export function Folha({
-  visivel,
-  onFechar,
-  onVoltar,
-  rotuloFechar,
-  titulo,
-  fechar,
-  rotuloAcessivel,
-  rodape,
-  rodapeFixo,
-  rolavel,
-  evitarTeclado,
-  children,
-  testID = 'folha',
-}: {
+export interface PropsFolha {
   visivel: boolean;
   onFechar: () => void;
   /** Voltar do Android; sem ela, fecha (`onFechar`). A folha de níveis volta um nível (`FolhaCascata`). */
@@ -161,20 +167,43 @@ export function Folha({
   evitarTeclado?: boolean;
   children?: ReactNode;
   testID?: string;
+}
+
+function FolhaConteudo({
+  onFechar,
+  rotuloFechar,
+  titulo,
+  fechar,
+  rotuloAcessivel,
+  rodape,
+  rodapeFixo,
+  rolavel,
+  evitarTeclado,
+  children,
+  testID = 'folha',
+  montado,
+  progresso,
+  reduzir,
+}: Omit<PropsFolha, 'visivel' | 'onVoltar'> & {
+  montado: boolean;
+  progresso: Animated.Value;
+  reduzir: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const reduzir = useReduzirMovimento();
-  const { montado, progresso } = useEntradaSaida(visivel, duracaoMovimento('folha', reduzir));
   const [altura, setAltura] = useState(600);
   const [alturaCamada, setAlturaCamada] = useState(0);
   const comRolagem = Boolean(rolavel || evitarTeclado);
   const teclado = useTecladoNaFolha(Boolean(evitarTeclado) && montado);
   const desloc = deslocamentoDaFolha(altura + teclado.cobertura, reduzir);
   const maxima = comRolagem && alturaCamada > 0 ? alturaMaximaDaFolha({ alturaCamada, topoSeguro: insets.top, teclado: teclado.cobertura }) : undefined;
-  // com o teclado aberto, ele já cobre a área segura de baixo: o respiro volta ao mínimo
-  const respiroBaixo = teclado.cobertura > 0 ? 12 : 22 + insets.bottom;
+  // com o teclado aberto, ele já cobre a barra de navegação; fechado, aplica piso de 48 dp no Android para barra de 3 botões
+  const respiroBaixo = respiroInferiorDaFolha({
+    insetBaixo: insets.bottom,
+    tecladoCobertura: teclado.cobertura,
+    ehAndroid: Platform.OS === 'android',
+  });
   return (
-    <Modal visible={montado} transparent animationType="none" onRequestClose={onVoltar ?? onFechar} statusBarTranslucent>
+    <>
       <Animated.View style={[s.fundo, { opacity: progresso }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onFechar} accessibilityRole="button" accessibilityLabel={rotuloFechar} testID={`${testID}-fundo`} />
       </Animated.View>
@@ -230,6 +259,48 @@ export function Folha({
           </Pressionavel>
         ) : null}
       </Animated.View>
+    </>
+  );
+}
+
+export function Folha({
+  visivel,
+  onFechar,
+  onVoltar,
+  rotuloFechar,
+  titulo,
+  fechar,
+  rotuloAcessivel,
+  rodape,
+  rodapeFixo,
+  rolavel,
+  evitarTeclado,
+  children,
+  testID = 'folha',
+}: PropsFolha) {
+  const reduzir = useReduzirMovimento();
+  const { montado, progresso } = useEntradaSaida(visivel, duracaoMovimento('folha', reduzir));
+  return (
+    <Modal visible={montado} transparent animationType="none" onRequestClose={onVoltar ?? onFechar} statusBarTranslucent navigationBarTranslucent>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <FolhaConteudo
+          onFechar={onFechar}
+          rotuloFechar={rotuloFechar}
+          titulo={titulo}
+          fechar={fechar}
+          rotuloAcessivel={rotuloAcessivel}
+          rodape={rodape}
+          rodapeFixo={rodapeFixo}
+          rolavel={rolavel}
+          evitarTeclado={evitarTeclado}
+          testID={testID}
+          montado={montado}
+          progresso={progresso}
+          reduzir={reduzir}
+        >
+          {children}
+        </FolhaConteudo>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -319,41 +390,43 @@ export function Dialogo({
   const reduzir = useReduzirMovimento();
   const { montado, progresso } = useEntradaSaida(visivel, duracaoMovimento('dialogo', reduzir));
   return (
-    <Modal visible={montado} transparent animationType="none" onRequestClose={fechar} statusBarTranslucent>
-      <Animated.View style={[s.dialogoFundo, { opacity: progresso }]}>
-        <View style={s.dialogo} testID={testID} accessibilityViewIsModal accessibilityRole="alert">
-          <Text style={s.dialogoTitulo} accessibilityRole="header">
-            {titulo}
-          </Text>
-          {mensagem ? <Text style={s.dialogoMsg}>{mensagem}</Text> : null}
-          {children ? <View style={s.dialogoConteudo}>{children}</View> : null}
-          {cancelar || confirmar ? (
-            <View style={s.dialogoBotoes}>
-              {cancelar ? (
-                <Pressionavel testID={cancelar.testID ?? `${testID}-cancelar`} accessibilityRole="button" onPress={cancelar.onPress} style={[s.dialogoBotao, s.dialogoBotaoFora]}>
-                  <Text style={[s.dialogoBotaoTexto, { color: colors.ink }]} numberOfLines={1}>
-                    {cancelar.rotulo}
-                  </Text>
-                </Pressionavel>
-              ) : null}
-              {confirmar ? (
-                <Pressionavel
-                  testID={confirmar.testID ?? `${testID}-confirmar`}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: Boolean(confirmar.ocupado), busy: Boolean(confirmar.ocupado) }}
-                  disabled={confirmar.ocupado}
-                  onPress={confirmar.onPress}
-                  vibrar
-                  style={[s.dialogoBotao, { backgroundColor: perigo ? colors.danger : colors.accent }, confirmar.ocupado && s.desligado]}>
-                  <Text style={[s.dialogoBotaoTexto, { color: perigo ? colors.surface : colors.onAccent }]} numberOfLines={1}>
-                    {confirmar.rotulo}
-                  </Text>
-                </Pressionavel>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      </Animated.View>
+    <Modal visible={montado} transparent animationType="none" onRequestClose={fechar} statusBarTranslucent navigationBarTranslucent>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <Animated.View style={[s.dialogoFundo, { opacity: progresso }]}>
+          <View style={s.dialogo} testID={testID} accessibilityViewIsModal accessibilityRole="alert">
+            <Text style={s.dialogoTitulo} accessibilityRole="header">
+              {titulo}
+            </Text>
+            {mensagem ? <Text style={s.dialogoMsg}>{mensagem}</Text> : null}
+            {children ? <View style={s.dialogoConteudo}>{children}</View> : null}
+            {cancelar || confirmar ? (
+              <View style={s.dialogoBotoes}>
+                {cancelar ? (
+                  <Pressionavel testID={cancelar.testID ?? `${testID}-cancelar`} accessibilityRole="button" onPress={cancelar.onPress} style={[s.dialogoBotao, s.dialogoBotaoFora]}>
+                    <Text style={[s.dialogoBotaoTexto, { color: colors.ink }]} numberOfLines={1}>
+                      {cancelar.rotulo}
+                    </Text>
+                  </Pressionavel>
+                ) : null}
+                {confirmar ? (
+                  <Pressionavel
+                    testID={confirmar.testID ?? `${testID}-confirmar`}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: Boolean(confirmar.ocupado), busy: Boolean(confirmar.ocupado) }}
+                    disabled={confirmar.ocupado}
+                    onPress={confirmar.onPress}
+                    vibrar
+                    style={[s.dialogoBotao, { backgroundColor: perigo ? colors.danger : colors.accent }, confirmar.ocupado && s.desligado]}>
+                    <Text style={[s.dialogoBotaoTexto, { color: perigo ? colors.surface : colors.onAccent }]} numberOfLines={1}>
+                      {confirmar.rotulo}
+                    </Text>
+                  </Pressionavel>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </Animated.View>
+      </SafeAreaProvider>
     </Modal>
   );
 }
