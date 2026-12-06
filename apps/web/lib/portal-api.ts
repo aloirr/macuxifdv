@@ -401,6 +401,15 @@ export async function baixarGuiaConectorPdf(tenant: string, fuso?: string): Prom
   downloadBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), 'macuxi-guia-conector-v1.pdf'));
 }
 
+/** ADR 0092 (Modo 3): baixa o script pronto `views-winthor.sql` (12 views Oracle somente leitura) com `x-macuxi-tenant`. */
+export async function baixarViewsWinthorSql(tenant: string): Promise<void> {
+  const res = await enviar(ROTAS_PORTAL.compatViewsWinthorSql, {
+    metodo: 'GET',
+    tenant,
+  });
+  downloadBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), 'views-winthor.sql'));
+}
+
 /** O que a tela mostra, ao lado do controle, quando a rota ainda não existe neste servidor (RD-0288: um texto só). */
 export const TEXTO_INDISPONIVEL = 'Ainda não disponível neste servidor.';
 
