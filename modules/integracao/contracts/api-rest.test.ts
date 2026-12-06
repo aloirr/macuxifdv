@@ -40,14 +40,14 @@ describe('T-0227 Fase 2B: unificação de contratos com @macuxi/platform-sdk (ze
     expect(ENTIDADES).toBe(ENTIDADES_LEGADAS_HUB_FDV);
     expect(API_PREFIX_INTEGRACAO).toBe(PREFIXO_API_REST_CANONICO);
     expect(EXTERNAL_ID_MAX).toBe(EXTERNAL_ID_REST_MAX);
-    expect(MODOS_INTEGRACAO_EMPRESA).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest']);
+    expect(MODOS_INTEGRACAO_EMPRESA).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest', 'compatibilidade_maxpedido']);
     expect(METODOS_IDEMPOTENCIA_API).toEqual(['POST', 'PUT', 'PATCH', 'DELETE']);
     expect(REGEX_CHAVE_IDEMPOTENCIA.source).toBe('^[A-Za-z0-9._:-]{16,128}$');
   });
 });
 
-describe('RN-INT-24 / RN-INT-33: schemas do modo de integração e trava 409', () => {
-  it('RN-INT-24: RecusaBloqueioHubModo aceita EM_VIRADA_VALIDACAO e MODO_CONSUMIDOR_ERP_ATIVO', () => {
+describe('RN-INT-24 / RN-INT-33 / RN-INT-35: schemas do modo de integração e trava 409', () => {
+  it('RN-INT-24/35: RecusaBloqueioHubModo aceita EM_VIRADA_VALIDACAO, MODO_CONSUMIDOR_ERP_ATIVO e MODO_COMPAT_MAXPEDIDO_ATIVO', () => {
     expect(
       RecusaBloqueioHubModo.safeParse({
         codigo: 'MODO_CONSUMIDOR_ERP_ATIVO',
@@ -61,6 +61,13 @@ describe('RN-INT-24 / RN-INT-33: schemas do modo de integração e trava 409', (
         codigo: 'EM_VIRADA_VALIDACAO',
         mensagem: 'Em virada.',
         detalhes: { modo_atual: 'em_virada_validacao', entidade: 'produto' },
+      }).success,
+    ).toBe(true);
+    expect(
+      RecusaBloqueioHubModo.safeParse({
+        codigo: 'MODO_COMPAT_MAXPEDIDO_ATIVO',
+        mensagem: 'Modo compatibilidade ativo.',
+        detalhes: { modo_atual: 'compatibilidade_maxpedido', entidade: 'rota' },
       }).success,
     ).toBe(true);
     expect(

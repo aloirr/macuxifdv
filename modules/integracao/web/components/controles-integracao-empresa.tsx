@@ -34,6 +34,9 @@ import type { servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 import { chaveDoCacheIntegracao } from '../lib/queries';
 import { ModalChaveApiFdv, type ModoModalChaveApiFdv } from './modal-chave-api-fdv';
 import { ModalChaveGeradaFdv, type DadosChaveUnicaFdv } from './modal-chave-gerada-fdv';
+import { PainelCompatMaxPedido } from './painel-compat-maxpedido';
+
+export type AbaModoIntegracaoEmpresa = 'api' | 'conector' | 'compat_maxpedido';
 
 export interface ControlesIntegracaoEmpresaProps {
   operacoes: ReturnType<typeof servicoIntegracaoDaEmpresa>;
@@ -59,6 +62,10 @@ export interface ControlesIntegracaoEmpresaProps {
   acaoGuiaConector?: ReactNode;
   /** Handler opcional para download do Guia da API (PDF) dentro do modal Endpoints. */
   aoBaixarGuiaApi?: () => void;
+  /** Handler opcional para download do pacote pronto `views-winthor.sql` (ADR 0092). */
+  aoBaixarViewsWinthor?: () => void;
+  /** Aba inicial selecionada (padrão: `'api'`). */
+  abaInicial?: AbaModoIntegracaoEmpresa;
   /** @deprecated Removido da interface (Simulação Enxuta v4 — cliente usa apenas o Guia da API em PDF dentro do modal Endpoints). */
   aoBaixarOpenApi?: () => void;
 }
@@ -69,15 +76,10 @@ function entidadesLivres(conectores: readonly ConectorResumo[], ignorarId?: stri
 }
 
 /**
- * Tela `Empresa › Integração` enxuta e agnóstica (Simulação Enxuta v4 — paridade 100% com o Macuxi ERP):
- * - Visão única pronta para conectar qualquer ERP ou sistema externo (API REST ou Conector local), sem vínculo visual
- *   a nenhum ERP específico;
- * - Tabela Padrão Modelo 1 (Corporativo Denso) no desktop e cartões limpos no mobile (`390 px`):
- *   `SISTEMA | TIPO | CÓDIGO | CHAVE | ÚLTIMO CONTATO | SITUAÇÃO | AÇÕES`;
- * - Selo apenas na exceção (linha ativa aparece limpa em texto `Ativa`; selo vermelho para `Inativa` / `Sem chave` / `Com erro`);
- * - Coluna Ações (`botao-acoes.md`): `Endpoints` (botão secundário principal à vista) + `Ações ▾` (`MenuAcoes` com `Trocar chave` e `Revogar` em vermelho, sem `Editar` redundante);
- * - Rodapé da página (`sticky` no desktop, estático `<= 640 px`): apenas `+ Nova integração` e `Baixar Conector`;
- * - Os 2 Guias em PDF moram exclusivamente dentro dos modais `Endpoints` e `Conector local`.
+ * Tela `Empresa › Integração` enxuta e agnóstica (Simulação Enxuta v4 + ADR 0092 Modo 3):
+ * - Abas com sublinhado Azul Noite `#1E3350`: `API REST` · `Conector local` · `Compatibilidade maxPedido (Plug-and-Play)`;
+ * - Tabela Padrão Modelo 1 (Corporativo Denso) no desktop e cartões limpos no mobile (`390 px`);
+ * - Zero badge verde decorativo, zero presets, zero texto de bastidores, barra única no rodapé.
  */
 export function ControlesIntegracaoEmpresa(props: ControlesIntegracaoEmpresaProps) {
   return <ConteudoIntegracaoEmpresa key={props.escopo} {...props} />;
@@ -98,6 +100,8 @@ function ConteudoIntegracaoEmpresa({
   conteudoEntidades,
   acaoGuiaConector,
   aoBaixarGuiaApi,
+  aoBaixarViewsWinthor,
+  abaInicial = 'api',
 }: ControlesIntegracaoEmpresaProps) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -109,6 +113,7 @@ function ConteudoIntegracaoEmpresa({
     queryFn: ({ signal }) => operacoes.listar(signal),
   });
 
+  const [abaAtiva, setAbaAtiva] = useState<AbaModoIntegracaoEmpresa>(abaInicial);
   const [busca, setBusca] = useState('');
   const [situacaoFiltro, setSituacaoFiltro] = useState<FiltroSituacaoFdv>('todos');
   const [erroInline, setErroInline] = useState<string | null>(null);
@@ -256,157 +261,207 @@ function ConteudoIntegracaoEmpresa({
 
   return (
     <div className="integracao-fdv-rest" data-testid="integracao.aba">
-      <section className="flex min-w-0 flex-col gap-4" aria-label="Integrações configuradas" data-testid="integracao.painel-modo-api">
-        {empresaNome && (
-          <p className="contexto-empresa-rest" data-testid="integracao.contexto-empresa">
-            {empresaNome}
-            {empresaCodigo ? (
-              <>
-                {' · '}
-                <span className="mono-rest">{empresaCodigo}</span>
-              </>
-            ) : null}
-          </p>
-        )}
+      {empresaNome && (
+        <p className="contexto-empresa-rest" data-testid="integracao.contexto-empresa">
+          {empresaNome}
+          {empresaCodigo ? (
+            <>
+              {' · '}
+              <span className="mono-rest">{empresaCodigo}</span>
+            </>
+          ) : null}
+        </p>
+      )}
 
-        {erroInline && (
-          <Notice tone="danger" onClose={() => setErroInline(null)}>
-            {erroInline}
-          </Notice>
-        )}
-
-        <div className="barra-filtros-rest" role="search">
-          <input
-            type="search"
-            className="campo-inline-rest"
-            data-testid="integracao.busca"
-            value={busca}
-            placeholder="Buscar por nome do software ou código..."
-            aria-label="Buscar integração"
-            onChange={(ev) => setBusca(ev.target.value)}
-          />
-          <select
-            className="campo-inline-rest"
-            data-testid="integracao.filtro-situacao"
-            value={situacaoFiltro}
-            aria-label="Filtrar por situação"
-            onChange={(ev) => setSituacaoFiltro(ev.target.value as FiltroSituacaoFdv)}
-          >
-            <option value="todos">Todas as situações</option>
-            <option value="ativa">Somente ativas</option>
-            <option value="inativa">Somente inativas</option>
-          </select>
-          <span className="contador-lista-rest" data-testid="integracao.contador">
-            {contarIntegracoesFdvTexto(visiveis)}
-          </span>
-        </div>
-
-        {qConectores.isPending ? (
-          <LoadingBlock label="Buscando integrações…" />
-        ) : qConectores.isError ? (
-          <ErrorBlock message={mensagemDoErro(qConectores.error)} onRetry={() => void qConectores.refetch()} />
-        ) : visiveis.length === 0 ? (
-          <div className="vazio-integracoes-rest" data-testid="integracao.vazio">
-            <p>
-              {todos.length === 0
-                ? 'Nenhuma integração configurada ainda. Clique em "+ Nova integração" no rodapé para começar.'
-                : 'Nenhuma integração encontrada com este filtro.'}
-            </p>
-          </div>
-        ) : (
-          <div data-testid="integracao.lista-chaves" className="min-w-0">
-            {/* Tabela Padrão Modelo 1 — Corporativo Denso em todas as larguras (desktop e mobile, igual ao Macuxi ERP) */}
-            <div className="cartao-tabela-fdv">
-              <div className="tabela-rolavel-fdv">
-                <table className="tabela-integracoes-fdv" data-testid="integracao.tabela">
-                  <caption className="sr-only">Integrações configuradas</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Sistema</th>
-                      <th scope="col">Tipo</th>
-                      <th scope="col">Código</th>
-                      <th scope="col">Chave</th>
-                      <th scope="col">Último contato</th>
-                      <th scope="col">Situação</th>
-                      <th scope="col">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visiveis.map((c) => {
-                      const nomeSoftware = nomeSoftwareDaCredencial(c);
-                      return (
-                        <tr
-                          key={c.id}
-                          data-testid={`integracao.linha.${c.conector_id}`}
-                          data-codigo={c.conector_id}
-                        >
-                          <td>
-                            <span className="sistema-nome-rest">{nomeSoftware}</span>
-                          </td>
-                          <td className="sem-quebra">{tipoIntegracaoFdv(c)}</td>
-                          <td className="mono-rest sem-quebra">{c.conector_id}</td>
-                          <td className="mono-rest sem-quebra">{mascararChaveFdv(c.chave?.prefixo)}</td>
-                          <td className="num-rest sem-quebra">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</td>
-                          <td className="sem-quebra">{renderSituacao(c)}</td>
-                          <td>
-                            <div className="acoes-linha-rest">
-                              <button
-                                type="button"
-                                className="mx-botao-secundario botao-linha-rest"
-                                data-testid={`integracao.endpoints.${c.conector_id}`}
-                                disabled={agindo}
-                                onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
-                              >
-                                Endpoints
-                              </button>
-                              <MenuAcoes
-                                variante="linha"
-                                rotulo={`Ações de ${nomeSoftware}`}
-                                nome={nomeSoftware}
-                                testId={`integracao.acoes.${c.conector_id}`}
-                                acoes={acoesDaLinha(c)}
-                              />
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Seção preservada: Monitor de sincronização (R5) */}
-      {secaoMonitor}
-
-      {/* Barra única no rodapé da área útil (sticky no desktop, estática <= 640 px) */}
-      <footer
-        className="rodape-pagina-fdv"
-        data-barra-fixa=""
-        role="region"
-        aria-label="Ações da página"
-        data-testid="integracao.rodape-pagina"
+      <nav
+        className="mx-abas-modo-integracao"
+        role="tablist"
+        aria-label="Modo de integração da empresa"
+        data-testid="integracao.abas-modo"
       >
         <button
           type="button"
-          className="mx-botao"
-          data-testid="integracao.nova-chave"
-          onClick={() => setModalChave({ modo: 'criar', alvo: null })}
+          role="tab"
+          aria-selected={abaAtiva === 'api' && !modalConectorAberto}
+          className="mx-aba-modo-btn"
+          data-testid="integracao.aba-api"
+          onClick={() => setAbaAtiva('api')}
         >
-          + Nova integração
+          API REST
         </button>
         <button
           type="button"
-          className="mx-botao-secundario"
-          data-testid="integracao.abrir-baixar-conector"
+          role="tab"
+          aria-selected={modalConectorAberto}
+          className="mx-aba-modo-btn"
+          data-testid="integracao.aba-conector"
           onClick={() => setModalConectorAberto(true)}
         >
-          Baixar Conector
+          Conector local
         </button>
-      </footer>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={abaAtiva === 'compat_maxpedido' && !modalConectorAberto}
+          className="mx-aba-modo-btn"
+          data-testid="integracao.aba-compat-maxpedido"
+          onClick={() => setAbaAtiva('compat_maxpedido')}
+        >
+          Compatibilidade maxPedido (Plug-and-Play)
+        </button>
+      </nav>
+
+      {abaAtiva === 'compat_maxpedido' ? (
+        <PainelCompatMaxPedido
+          escopo={escopo}
+          operacoes={operacoes}
+          fuso={fuso}
+          mensagemDoErro={mensagemDoErro}
+          aoBaixarViewsWinthor={aoBaixarViewsWinthor}
+        />
+      ) : (
+        <>
+          <section className="flex min-w-0 flex-col gap-4" aria-label="Integrações configuradas" data-testid="integracao.painel-modo-api">
+            {erroInline && (
+              <Notice tone="danger" onClose={() => setErroInline(null)}>
+                {erroInline}
+              </Notice>
+            )}
+
+            <div className="barra-filtros-rest" role="search">
+              <input
+                type="search"
+                className="campo-inline-rest"
+                data-testid="integracao.busca"
+                value={busca}
+                placeholder="Buscar por nome do software ou código..."
+                aria-label="Buscar integração"
+                onChange={(ev) => setBusca(ev.target.value)}
+              />
+              <select
+                className="campo-inline-rest"
+                data-testid="integracao.filtro-situacao"
+                value={situacaoFiltro}
+                aria-label="Filtrar por situação"
+                onChange={(ev) => setSituacaoFiltro(ev.target.value as FiltroSituacaoFdv)}
+              >
+                <option value="todos">Todas as situações</option>
+                <option value="ativa">Somente ativas</option>
+                <option value="inativa">Somente inativas</option>
+              </select>
+              <span className="contador-lista-rest" data-testid="integracao.contador">
+                {contarIntegracoesFdvTexto(visiveis)}
+              </span>
+            </div>
+
+            {qConectores.isPending ? (
+              <LoadingBlock label="Buscando integrações…" />
+            ) : qConectores.isError ? (
+              <ErrorBlock message={mensagemDoErro(qConectores.error)} onRetry={() => void qConectores.refetch()} />
+            ) : visiveis.length === 0 ? (
+              <div className="vazio-integracoes-rest" data-testid="integracao.vazio">
+                <p>
+                  {todos.length === 0
+                    ? 'Nenhuma integração configurada ainda. Clique em "+ Nova integração" no rodapé para começar.'
+                    : 'Nenhuma integração encontrada com este filtro.'}
+                </p>
+              </div>
+            ) : (
+              <div data-testid="integracao.lista-chaves" className="min-w-0">
+                {/* Tabela Padrão Modelo 1 — Corporativo Denso em todas as larguras (desktop e mobile, igual ao Macuxi ERP) */}
+                <div className="cartao-tabela-fdv">
+                  <div className="tabela-rolavel-fdv">
+                    <table className="tabela-integracoes-fdv" data-testid="integracao.tabela">
+                      <caption className="sr-only">Integrações configuradas</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Sistema</th>
+                          <th scope="col">Tipo</th>
+                          <th scope="col">Código</th>
+                          <th scope="col">Chave</th>
+                          <th scope="col">Último contato</th>
+                          <th scope="col">Situação</th>
+                          <th scope="col">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visiveis.map((c) => {
+                          const nomeSoftware = nomeSoftwareDaCredencial(c);
+                          return (
+                            <tr
+                              key={c.id}
+                              data-testid={`integracao.linha.${c.conector_id}`}
+                              data-codigo={c.conector_id}
+                            >
+                              <td>
+                                <span className="sistema-nome-rest">{nomeSoftware}</span>
+                              </td>
+                              <td className="sem-quebra">{tipoIntegracaoFdv(c)}</td>
+                              <td className="mono-rest sem-quebra">{c.conector_id}</td>
+                              <td className="mono-rest sem-quebra">{mascararChaveFdv(c.chave?.prefixo)}</td>
+                              <td className="num-rest sem-quebra">{formatarInstanteFdv(c.ultimo_sinal_em, fuso)}</td>
+                              <td className="sem-quebra">{renderSituacao(c)}</td>
+                              <td>
+                                <div className="acoes-linha-rest">
+                                  <button
+                                    type="button"
+                                    className="mx-botao-secundario botao-linha-rest"
+                                    data-testid={`integracao.endpoints.${c.conector_id}`}
+                                    disabled={agindo}
+                                    onClick={() => setModalChave({ modo: 'endpoints', alvo: c })}
+                                  >
+                                    Endpoints
+                                  </button>
+                                  <MenuAcoes
+                                    variante="linha"
+                                    rotulo={`Ações de ${nomeSoftware}`}
+                                    nome={nomeSoftware}
+                                    testId={`integracao.acoes.${c.conector_id}`}
+                                    acoes={acoesDaLinha(c)}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Seção preservada: Monitor de sincronização (R5) */}
+          {secaoMonitor}
+
+          {/* Barra única no rodapé da área útil (sticky no desktop, estática <= 640 px) */}
+          <footer
+            className="rodape-pagina-fdv"
+            data-barra-fixa=""
+            role="region"
+            aria-label="Ações da página"
+            data-testid="integracao.rodape-pagina"
+          >
+            <button
+              type="button"
+              className="mx-botao"
+              data-testid="integracao.nova-chave"
+              onClick={() => setModalChave({ modo: 'criar', alvo: null })}
+            >
+              + Nova integração
+            </button>
+            <button
+              type="button"
+              className="mx-botao-secundario"
+              data-testid="integracao.abrir-baixar-conector"
+              onClick={() => setModalConectorAberto(true)}
+            >
+              Baixar Conector
+            </button>
+          </footer>
+        </>
+      )}
 
       {/* Modal Nova integração / Editar / Endpoints */}
       {modalChave && (

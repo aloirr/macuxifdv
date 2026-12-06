@@ -24,6 +24,18 @@ import { rotaDownloadConector } from './conector-download';
 import { rotaMonitor, rotaMonitorDetalhes } from './bko-monitor';
 import { rotaAlterarModo, rotaLerModo } from './bko-modo';
 import { criarRotasConexaoErp, type OpcoesConexaoErp } from './bko-conexao-erp';
+import {
+  CAMINHO_BASE_COMPAT_MAXPEDIDO,
+  criarRotasBkoCompat,
+  criarServicoCompatMaxPedido,
+  MAX_REGISTROS_LOTE_COMPAT,
+  type BancoServicoCompat,
+  type ContextoAutenticadoCompat,
+  type LogCompat,
+  type OpcoesServicoCompat,
+  type RespostaHttpCompat,
+  type ServicoCompatMaxPedido,
+} from '../compat/maxpedido';
 import { documentoOpenApiPublico } from './openapi/publico';
 import { rotaGuiaConectorPdf } from './guia-conector-pdf-rota';
 import { rotaGuiaPdf } from './guia-pdf-rota';
@@ -40,6 +52,17 @@ export { exigirEscopoRest } from './autenticacao';
 export { exigirHubPermitidoPorModo, lerModoEmpresa } from './empresa-modo';
 export { executarComIdempotenciaApi, hashCorpoIdempotenciaApi, type EntradaExecucaoIdempotenciaApi, type ResultadoExecucaoIdempotenciaApi } from './idempotencia-api';
 export { criarRotasConexaoErp, type OpcoesConexaoErp } from './bko-conexao-erp';
+export {
+  CAMINHO_BASE_COMPAT_MAXPEDIDO,
+  criarServicoCompatMaxPedido,
+  MAX_REGISTROS_LOTE_COMPAT,
+  type BancoServicoCompat,
+  type ContextoAutenticadoCompat,
+  type LogCompat,
+  type OpcoesServicoCompat,
+  type RespostaHttpCompat,
+  type ServicoCompatMaxPedido,
+};
 export {
   carregarChavesConexaoErp,
   cifrarSegredoConexaoErp,
@@ -102,6 +125,7 @@ export function criarModuloApiIntegracao(o: {
   lerCodigoTenant?: OpcoesConexaoErp['lerCodigoTenant'];
   reautenticar?: ReautenticarAdmin;
   verificarSenha?: VerificadorSenha;
+  aoInvalidarCompatTenant?: (tenantId: string) => void;
 }): ModuloApi {
   const auth = criarAutenticacaoHub(o);
   const rotasConector: RotaConector<ConectorHub>[] = [
@@ -132,6 +156,7 @@ export function criarModuloApiIntegracao(o: {
       rotaLerModo,
       rotaAlterarModo,
       ...criarRotasConexaoErp({ envSegredos: o.envSegredos, portaHttp: o.portaHttpErp, lerCodigoTenant: o.lerCodigoTenant }),
+      ...criarRotasBkoCompat({ envSegredos: o.envSegredos, aoInvalidarTenant: o.aoInvalidarCompatTenant }),
       rotaLerPolitica,
       rotaGravarPolitica,
       rotaDecidirInativacao,

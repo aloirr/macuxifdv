@@ -57,15 +57,19 @@ export {
 export const METODOS_IDEMPOTENCIA_API = ['POST', 'PUT', 'PATCH', 'DELETE'] as const;
 export type MetodoIdempotenciaApi = (typeof METODOS_IDEMPOTENCIA_API)[number];
 
-export const CODIGOS_BLOQUEIO_HUB_MODO = ['MODO_CONSUMIDOR_ERP_ATIVO', 'EM_VIRADA_VALIDACAO'] as const;
+export const CODIGOS_BLOQUEIO_HUB_MODO = [
+  'MODO_CONSUMIDOR_ERP_ATIVO',
+  'EM_VIRADA_VALIDACAO',
+  'MODO_COMPAT_MAXPEDIDO_ATIVO',
+] as const;
 export const CodigoBloqueioHubModoSchema = z.enum(CODIGOS_BLOQUEIO_HUB_MODO);
 
-/** Corpo do HTTP 409 Conflict emitido quando o Hub externo tenta escrever em empresa fora de `hub_proprio` (RN-INT-24). */
+/** Corpo do HTTP 409 Conflict emitido quando o Hub externo tenta escrever em empresa fora de `hub_proprio` (RN-INT-24, RN-INT-35). */
 export const RecusaBloqueioHubModo = z.object({
   codigo: CodigoBloqueioHubModoSchema,
   mensagem: z.string().min(1),
   detalhes: z.object({
-    modo_atual: z.enum(['em_virada_validacao', 'consumidor_erp_rest']),
+    modo_atual: z.enum(['em_virada_validacao', 'consumidor_erp_rest', 'compatibilidade_maxpedido']),
     entidade: z.string().min(1),
   }),
   erros: z
@@ -372,4 +376,51 @@ export const RespostaListaDeltaErp = z.object({
   servidor_em: z.string().datetime({ offset: true }),
 });
 export type RespostaListaDeltaErp = z.infer<typeof RespostaListaDeltaErp>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 4. Gestão BKO/Portal do Modo 3 — Compatibilidade Plug-and-Play (ADR 0092, RN-INT-35, RN-INT-36, RN-INT-39)
+//    Sem nenhum nome legado de protocolo nos contratos públicos do módulo (Regra 1).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const CompatEndpointMetricaResumo = z.object({
+  endpoint: z.string().min(1).max(80),
+  modo_tratamento: z.enum(['ativo', 'passivo']),
+  direcao: z.enum(['entrada', 'saida_retorno']),
+  ultima_chamada_em: DataHoraUtc,
+  total_chamadas: z.number().int().nonnegative(),
+  total_registros: z.number().int().nonnegative(),
+  ultimo_lote_registros: z.number().int().nonnegative(),
+  ultimo_status_http: z.number().int().min(100).max(599),
+});
+export type CompatEndpointMetricaResumo = z.infer<typeof CompatEndpointMetricaResumo>;
+
+export const CompatModoStatusResposta = z.object({
+  ativo: z.boolean(),
+  modo_empresa: ModoIntegracaoEmpresa,
+  url_unica: z.string().min(1).max(500),
+  login: z.string().nullable(),
+  ultimo_login_em: DataHoraUtc.nullable(),
+  ultima_carga_em: DataHoraUtc.nullable(),
+  endpoints_ativos: z.number().int().nonnegative(),
+  endpoints_passivos: z.number().int().nonnegative(),
+  pedidos_retornados_hoje: z.number().int().nonnegative(),
+  endpoints: z.array(CompatEndpointMetricaResumo),
+});
+export type CompatModoStatusResposta = z.infer<typeof CompatModoStatusResposta>;
+
+export const CompatCredencialGeradaResposta = z.object({
+  url_unica: z.string().min(1).max(500),
+  login: z.string().min(4).max(64),
+  senha: z.string().min(12).max(128),
+  versao_senha: z.number().int().positive(),
+});
+export type CompatCredencialGeradaResposta = z.infer<typeof CompatCredencialGeradaResposta>;
+
+export const CompatModoDesativadoResposta = z.object({
+  ok: z.literal(true),
+  modo_empresa: z.literal('hub_proprio'),
+  revogadas: z.number().int().nonnegative(),
+});
+export type CompatModoDesativadoResposta = z.infer<typeof CompatModoDesativadoResposta>;
+
 

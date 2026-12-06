@@ -8571,7 +8571,8 @@
       "bloqueio_escrita_hub_status": 409,
       "bloqueio_escrita_hub_codigos": [
         "MODO_CONSUMIDOR_ERP_ATIVO",
-        "EM_VIRADA_VALIDACAO"
+        "EM_VIRADA_VALIDACAO",
+        "MODO_COMPAT_MAXPEDIDO_ATIVO"
       ]
     },
     "recursos": [
