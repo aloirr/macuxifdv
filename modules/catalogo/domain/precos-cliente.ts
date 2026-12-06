@@ -73,12 +73,24 @@ export function precosDoCliente(e: EntradaPrecosCliente): PrecosClienteSaida {
       const unidadeBase = e.unidadesBase?.get(produto_id);
       const itensProduto = itensDaTabela.filter((i) => i.product_id === produto_id);
       const itensBase = itensProduto.filter((i) => ehLinhaUnidadeBase(i, unidadeBase));
-      const p = precoVisivel(produto_id, itensBase, [], { agora: quando, tabela_cliente_id: e.tabelaId });
+      let p = precoVisivel(produto_id, itensBase, [], { agora: quando, tabela_cliente_id: e.tabelaId });
+      let usouFallbackUn = false;
+      if ((!p.sellable || p.price_cents === null) && unidadeBase && unidadeNormalizada(unidadeBase) !== 'UN') {
+        const itensUn = itensProduto.filter((i) => unidadeNormalizada(i.unit) === 'UN');
+        if (itensUn.length > 0) {
+          const pUn = precoVisivel(produto_id, itensUn, [], { agora: quando, tabela_cliente_id: e.tabelaId });
+          if (pUn.sellable && pUn.price_cents !== null) {
+            p = pUn;
+            usouFallbackUn = true;
+          }
+        }
+      }
       if (p.sellable && p.price_cents !== null) {
         // RN-VEN-23: só item vendável leva faixas, e só as vigentes (tabela do cliente vence a geral)
         const faixas = faixasDoProduto(e.faixas ?? [], { produtoId: produto_id, tabelaId, hoje, filialId: e.filial?.filialId ?? null });
         // RN-CAT-20 / RN-VEN-15: preços próprios vigentes de embalagens (ex.: Caixa Master CX/FD) acompanham em `embalagens`
-        const unidadesExtras = [...new Set(itensProduto.filter((i) => !ehLinhaUnidadeBase(i, unidadeBase)).map((i) => unidadeNormalizada(i.unit)).filter(Boolean))].sort();
+        const ehBaseResolvida = (i: ItemTabelaPreco) => ehLinhaUnidadeBase(i, unidadeBase) || (usouFallbackUn && unidadeNormalizada(i.unit) === 'UN');
+        const unidadesExtras = [...new Set(itensProduto.filter((i) => !ehBaseResolvida(i)).map((i) => unidadeNormalizada(i.unit)).filter(Boolean))].sort();
         const embalagens: { unidade: string; preco_cents: number }[] = [];
         for (const u of unidadesExtras) {
           const pu = precoVisivel(

@@ -3,6 +3,7 @@
  * consulta (RLS do tenant): relações, tabela do cliente, itens e saldo. A decisão (ordem, exclusões, limite, RN-CAT-05/06/07)
  * é do domain, igual ao aparelho.
  */
+import { CONSULTA_CADASTRO_RESUMO } from '@macuxi/core/contracts';
 import { implementarConsulta } from '@macuxi/platform-sdk';
 import { CONSULTA_SUGESTOES_PEDIDO, type ItemTabelaPreco } from '../contracts';
 import { consultarDoContexto, filialDaTabela, filialDoClienteNoCore } from './filiais-core';
@@ -58,7 +59,20 @@ export const consultaSugestoesPedido = implementarConsulta(CONSULTA_SUGESTOES_PE
     valid_to: x.vigencia_fim,
     unit: x.unidade,
   }));
-  const precos = precosDoCliente({ produtoIds: candidatos, tabelaId, itens, em: entrada.em, agora: ctx.agora().toISOString(), verPreco });
+  const unidadesBase = new Map<string, string>();
+  try {
+    const resumo = await consultarDoContexto(ctx)(CONSULTA_CADASTRO_RESUMO, {
+      cliente_ids: [],
+      usuario_ids: [],
+      produto_ids: candidatos,
+    });
+    for (const prod of resumo.produtos) {
+      if (prod.unidade) unidadesBase.set(prod.id, prod.unidade);
+    }
+  } catch {
+    // fallback para 'UN' / unidade nula no domínio
+  }
+  const precos = precosDoCliente({ produtoIds: candidatos, tabelaId, itens, em: entrada.em, agora: ctx.agora().toISOString(), verPreco, ...(unidadesBase.size > 0 ? { unidadesBase } : {}) });
 
   const s = await ctx.db.query(
     `select s.produto_id, sum(s.quantidade)::float8 as saldo

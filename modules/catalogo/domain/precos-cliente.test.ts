@@ -110,6 +110,22 @@ describe('catalogo.precos_cliente@1: preço por unidade base e Caixa Master (RN-
     expect(PrecosClienteSaidaSchema.parse(r)).toEqual(r);
   });
 
+  it('RN-CAT-20: fallback para linha padrão UN quando o produto tem unidade base PC sem linha PC na tabela', () => {
+    const itens = [item(P1, 5000, { unit: 'UN' }), item(P1, 45000, { unit: 'CX' })];
+    const r = precosDoCliente({ ...base, itens, produtoIds: [P1], unidadesBase: new Map([[P1, 'PC']]) });
+    expect(r.itens[0]).toEqual({
+      produto_id: P1,
+      preco_cents: 5000,
+      motivo_sem_preco: null,
+      embalagens: [{ unidade: 'CX', preco_cents: 45000 }],
+    });
+  });
+
+  it('RN-VEN-15: produto com unidade base PC e só linha CX (sem PC nem UN) segue sem preço', () => {
+    const r = precosDoCliente({ ...base, itens: [item(P1, 45000, { unit: 'CX' })], produtoIds: [P1], unidadesBase: new Map([[P1, 'PC']]) });
+    expect(r.itens[0]).toEqual({ produto_id: P1, preco_cents: null, motivo_sem_preco: MENSAGEM_SEM_PRECO_CLIENTE });
+  });
+
   it('compatibilidade: o consumidor antigo (schema sem embalagens e sem faixas) ainda lê a saída nova', () => {
     const antigo = z.object({ tabela_preco_id: z.string().nullable(), itens: z.array(z.object({ produto_id: z.string(), preco_cents: z.number().nullable(), motivo_sem_preco: z.string().nullable() })) });
     const r = precosDoCliente({ ...base, itens: [item(P1, 1890, { unit: 'UN' }), item(P1, 21546, { unit: 'CX' })], produtoIds: [P1] });
