@@ -79,6 +79,8 @@ const ENDERECO: Record<string, Exemplo> = {
   bairro: ['Centro', 'São Pedro'],
   cidade: ['Boa Vista', 'Boa Vista'],
   uf: ['RR', 'RR'],
+  codigo_uf: ['14', '14'],
+  codigo_municipio: ['1400100', '1400100'],
   cep: ['69301-000', '69306-000'],
 };
 
@@ -110,6 +112,9 @@ const EXEMPLOS: Record<string, Exemplo> = {
   'produto.unidade': ['UN', 'UN'],
   'produto.embalagem_medida': ['CX', ''],
   'produto.embalagem_quantidade': ['12', ''],
+  'produto.caixa_master_unidade': ['CX', ''],
+  'produto.caixa_master_quantidade': ['12', ''],
+  'produto.caixa_master_ean': ['17891234567892', ''],
   'produto.catalogo_no_external_id': ['CAT-001', 'CAT-002'],
   'produto.custo_cents': ['850', '120'],
   'produto.preco_venda_cents': ['1290', '250'],
@@ -212,6 +217,8 @@ EXEMPLOS['external_id'] = ['REG-001', 'REG-002'];
 const OBSERVACOES: Record<string, string> = {
   'produto.embalagem_medida': 'Informe junto com embalagem_quantidade (as duas preenchidas ou as duas vazias).',
   'produto.embalagem_quantidade': 'Informe junto com embalagem_medida (as duas preenchidas ou as duas vazias).',
+  'produto.caixa_master_unidade': 'Informe junto com caixa_master_quantidade (diferente da unidade base; as duas preenchidas ou as duas vazias).',
+  'produto.caixa_master_quantidade': 'Informe junto com caixa_master_unidade (maior que zero; as duas preenchidas ou as duas vazias).',
   'preco.vigencia_fim': 'Não pode ser anterior a vigencia_inicio. Vazio = sem data de fim.',
   alterado_em: 'Pode ficar de fora ou vazia: vale o instante do envio.',
   'cliente.formas_pagamento': 'Códigos das formas de pagamento permitidas (as do modelo forma_pagamento), separados por /. Vazio = não altera.',
@@ -249,6 +256,8 @@ const FONTE_DATA_CIVIL = '^\\d{4}-\\d{2}-\\d{2}$';
 const REGEX_CONHECIDAS: Record<string, string> = {
   '^\\d{8}$|^\\d{12,14}$': '8, 12, 13 ou 14 dígitos',
   '^\\d{14}$': '14 dígitos',
+  '^\\d{2}$': '2 dígitos',
+  '^\\d{7}$': '7 dígitos',
   '^[A-Z]{1,4}$': '1 a 4 letras maiúsculas',
 };
 
