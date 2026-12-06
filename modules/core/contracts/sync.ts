@@ -11,7 +11,7 @@ import { IndicadorIeDest } from './cadastro';
 import { PerfilSchema } from './auth';
 import { EtapasPendentesSchema } from './etapas-pendencia';
 import { ModuloIdSchema } from './modulos';
-import { FilialDadosFiscaisSchema } from './filial';
+import { FilialDadosFiscaisSchema, FilialRegrasFreteSchema } from './filial';
 import { EMBALAGEM_QUANTIDADE_MAX, EMBALAGEM_QUANTIDADE_MIN } from './medida';
 import { CodigoFdvClienteSchema, ErrosCampoCadastroSchema, RevisaoCadastroSchema, StatusCadastroSchema } from './cliente-pre-cadastro';
 import { MinutoDoDiaSchema } from './jornada';
@@ -163,6 +163,8 @@ export const FilialSyncSchema = z
     ativo: z.boolean(),
     /** T-0159 (aditivo, opcional): CNPJ e endereço da filial (PDF do pedido). Ausente = emissor antigo. */
     ...FilialDadosFiscaisSchema.shape,
+    /** T-0247 (aditivo, opcional): regras de Frete CIF grátis e mínimo de faturamento da filial. Ausente = emissor antigo. */
+    ...FilialRegrasFreteSchema.shape,
   })
   .strict();
 export type FilialSync = z.infer<typeof FilialSyncSchema>;

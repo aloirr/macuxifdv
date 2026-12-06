@@ -97,10 +97,11 @@ export function limiteEDisponivelDoResumo(f: FinanceiroDoResumo | null | undefin
 const MS_DIA = 86_400_000;
 const somarDias = (data: string, dias: number): string => new Date(Date.parse(`${data}T00:00:00Z`) + dias * MS_DIA).toISOString().slice(0, 10);
 
-export type PeriodoNf = '30d' | '90d' | '12m';
+export type PeriodoNf = '30d' | '90d' | '180d' | '12m' | 'todas';
 
-/** P8: início do período do filtro, contado de `hoje` (12 meses = mesmo dia do ano anterior). */
+/** P8 / T-0244: início do período do filtro, contado de `hoje` (`180d` = 180 dias, `12m` = mesmo dia do ano anterior, `todas` = desde 2000-01-01). */
 export function inicioDoPeriodoNf(p: PeriodoNf, hoje: string): string {
+  if (p === 'todas') return '2000-01-01';
   if (p === '12m') {
     const ano = Number(hoje.slice(0, 4)) - 1;
     const mmdd = hoje.slice(5);
@@ -108,11 +109,24 @@ export function inicioDoPeriodoNf(p: PeriodoNf, hoje: string): string {
     const ok = mmdd !== '02-29' || (ano % 4 === 0 && (ano % 100 !== 0 || ano % 400 === 0));
     return ok ? `${ano}-${mmdd}` : `${ano}-02-28`;
   }
+  if (p === '180d') return somarDias(hoje, -180);
   return somarDias(hoje, -(p === '30d' ? 30 : JANELA_APARELHO_DIAS));
 }
 
 /** P17: o início pedido cai além da janela do aparelho = só online. */
 export const periodoPrecisaDoServidor = (de: string, hoje: string): boolean => de < somarDias(hoje, -JANELA_APARELHO_DIAS);
+
+export interface ItemNfResumo {
+  produto_codigo: string;
+  produto_nome: string;
+  produto_id?: string | null;
+  produto_external_id?: string | null;
+  unidade?: string | null;
+  fator?: number | null;
+  quantidade?: number;
+  preco_unitario_cents?: number;
+  total_cents?: number;
+}
 
 export interface LinhaHistoricoNf {
   data: string;
@@ -120,6 +134,8 @@ export interface LinhaHistoricoNf {
   valor_cents: number;
   forma_pagamento: string | null;
   status: StatusNf;
+  /** T-0244 (aditivo): itens da NF quando carregados para busca ou repetição. */
+  itens?: readonly ItemNfResumo[];
 }
 
 export interface FiltroHistoricoNf {
@@ -130,11 +146,21 @@ export interface FiltroHistoricoNf {
   forma_pagamento?: readonly string[];
   /** P14: parte do número da NF. */
   numero_nf?: string;
+  /** T-0244: busca livre por número da NF, código ou nome do produto. */
+  busca?: string;
 }
 
-/** P14: filtra as linhas e as devolve da mais recente para a mais antiga. */
+const casaBuscaNota = (l: LinhaHistoricoNf, termo: string): boolean => {
+  const q = termo.toLowerCase();
+  if (l.numero_nf.toLowerCase().includes(q)) return true;
+  if (!l.itens?.length) return false;
+  return l.itens.some((i) => i.produto_codigo.toLowerCase().includes(q) || i.produto_nome.toLowerCase().includes(q));
+};
+
+/** P14 / T-0244: filtra as linhas e as devolve da mais recente para a mais antiga. */
 export function filtrarNotas<T extends LinhaHistoricoNf>(linhas: readonly T[], f: FiltroHistoricoNf): T[] {
-  const busca = f.numero_nf?.trim();
+  const buscaNum = f.numero_nf?.trim();
+  const buscaLivre = f.busca?.trim();
   return linhas
     .filter(
       (l) =>
@@ -142,7 +168,56 @@ export function filtrarNotas<T extends LinhaHistoricoNf>(linhas: readonly T[], f
         (!f.ate || l.data <= f.ate) &&
         (!f.status?.length || f.status.includes(l.status)) &&
         (!f.forma_pagamento?.length || (l.forma_pagamento !== null && f.forma_pagamento.includes(l.forma_pagamento))) &&
-        (!busca || l.numero_nf.includes(busca)),
+        (!buscaNum || l.numero_nf.includes(buscaNum)) &&
+        (!buscaLivre || casaBuscaNota(l, buscaLivre)),
     )
     .sort((a, b) => (a.data === b.data ? b.numero_nf.localeCompare(a.numero_nf) : b.data.localeCompare(a.data)));
+}
+
+export interface ItemRepeticaoPedido {
+  produto_id: string | null;
+  produto_codigo: string;
+  produto_nome: string;
+  unidade: string;
+  fator: number;
+  quantidade: number;
+  preco_unitario_cents: number;
+}
+
+/**
+ * T-0244 / RN-CORE-40: consolida itens selecionados de uma ou mais NF-es para repetir em um novo pedido.
+ * Mescla o mesmo produto + unidade somando quantidades e preserva o último preço pago em centavos inteiros.
+ */
+export function prepararItensRepeticaoNf(itens: readonly ItemNfResumo[]): ItemRepeticaoPedido[] {
+  const mapa = new Map<string, ItemRepeticaoPedido>();
+  for (const it of itens) {
+    const qtd = Number(it.quantidade ?? 0);
+    if (!Number.isFinite(qtd) || qtd <= 0) continue;
+    const unidade = (it.unidade ?? 'UN').trim().toUpperCase() || 'UN';
+    const fator = typeof it.fator === 'number' && Number.isFinite(it.fator) && it.fator > 0 ? it.fator : 1;
+    const codigo = it.produto_codigo.trim();
+    const chave = `${it.produto_id ?? codigo.toUpperCase()}::${unidade}`;
+    const precoUnit =
+      typeof it.preco_unitario_cents === 'number' && Number.isInteger(it.preco_unitario_cents) && it.preco_unitario_cents >= 0
+        ? it.preco_unitario_cents
+        : typeof it.total_cents === 'number' && it.total_cents >= 0
+          ? Math.round(it.total_cents / qtd)
+          : 0;
+    const atual = mapa.get(chave);
+    if (atual) {
+      atual.quantidade = Number((atual.quantidade + qtd).toFixed(4));
+      if (precoUnit > 0) atual.preco_unitario_cents = precoUnit;
+    } else {
+      mapa.set(chave, {
+        produto_id: it.produto_id ?? null,
+        produto_codigo: codigo,
+        produto_nome: it.produto_nome.trim(),
+        unidade,
+        fator,
+        quantidade: Number(qtd.toFixed(4)),
+        preco_unitario_cents: precoUnit,
+      });
+    }
+  }
+  return [...mapa.values()];
 }

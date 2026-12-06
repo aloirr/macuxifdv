@@ -60,6 +60,8 @@ export interface NotaBruta {
   data: string;
   total_cents: number;
   forma_pagamento: string | null;
+  quantidade_itens?: number;
+  pedido_uuid?: string | null;
 }
 export interface DevolucaoBruta {
   cliente_id: string;
@@ -78,11 +80,16 @@ export interface ParcelaBruta extends TituloLike {
   liquidado_em: string | null;
 }
 export interface ItemNfBruto {
+  id?: string;
+  sequencia?: number;
+  produto_id?: string | null;
+  produto_external_id?: string | null;
   produto_codigo: string;
   produto_nome: string;
   unidade: string | null;
   fator: number | null;
   quantidade: number;
+  preco_unitario_cents?: number;
   total_cents: number;
 }
 export interface DadosNotas {
@@ -99,6 +106,7 @@ export interface RepositorioNotas {
   devolucoes(clienteId: string): Promise<DevolucaoBruta[]>;
   parcelas(clienteId: string): Promise<ParcelaBruta[]>;
   itens(notaId: string): Promise<ItemNfBruto[]>;
+  itensPorNotas?(notaIds: readonly string[]): Promise<Record<string, ItemNfBruto[]>>;
   pdf(notaId: string): Promise<string | null>;
 }
 
@@ -108,26 +116,67 @@ const notaNaoEncontrada = () => new ErroNaoEncontrado(ERROS_CLIENTE360_V2.notaNa
 
 const parcelasDaNota = (n: NotaBruta, todas: readonly ParcelaBruta[]) => todas.filter((p) => p.nota_numero === n.numero && (p.nota_serie ?? '') === (n.serie ?? ''));
 
-function linhaDaNota(n: NotaBruta, parcelas: readonly ParcelaBruta[], devolucoes: readonly DevolucaoBruta[], hoje: string): LinhaHistoricoNf & { id: string; devolvido_cents: number } {
+function linhaDaNota(
+  n: NotaBruta,
+  parcelas: readonly ParcelaBruta[],
+  devolucoes: readonly DevolucaoBruta[],
+  hoje: string,
+  itensNota?: ItemNfBruto[],
+): LinhaHistoricoNf & { id: string; serie: string | null; devolvido_cents: number; quantidade_itens: number; pedido_uuid: string | null; itens?: ItemNfBruto[] } {
   const devolvido = devolvidoDaNota(n.numero, n.serie, devolucoes.map((d) => ({ nf_original: d.nf_original, nf_original_serie: d.nf_original_serie, total_cents: d.total_cents, cancelada: d.cancelada })));
-  return { id: n.id, data: n.data, numero_nf: n.numero, valor_cents: n.total_cents, forma_pagamento: n.forma_pagamento, status: statusDaNf({ valor_cents: n.total_cents, devolvido_cents: devolvido }, parcelasDaNota(n, parcelas), hoje), devolvido_cents: devolvido };
+  return {
+    id: n.id,
+    data: n.data,
+    numero_nf: n.numero,
+    serie: n.serie,
+    valor_cents: n.total_cents,
+    forma_pagamento: n.forma_pagamento,
+    status: statusDaNf({ valor_cents: n.total_cents, devolvido_cents: devolvido }, parcelasDaNota(n, parcelas), hoje),
+    devolvido_cents: devolvido,
+    quantidade_itens: itensNota ? itensNota.length : (n.quantidade_itens ?? 0),
+    pedido_uuid: n.pedido_uuid ?? null,
+    ...(itensNota !== undefined ? { itens: itensNota } : {}),
+  };
 }
 
-async function linhasEntre(repo: RepositorioNotas, clienteId: string, de: string, ate: string, hoje: string) {
+async function linhasEntre(repo: RepositorioNotas, clienteId: string, de: string, ate: string, hoje: string, carregarItens: boolean) {
   const [notas, devolucoes, parcelas] = await Promise.all([repo.notas(clienteId, de, ate), repo.devolucoes(clienteId), repo.parcelas(clienteId)]);
-  return notas.map((n) => linhaDaNota(n, parcelas, devolucoes, hoje));
+  let mapaItens: Record<string, ItemNfBruto[]> | null = null;
+  if (carregarItens && notas.length > 0) {
+    if (repo.itensPorNotas) {
+      mapaItens = await repo.itensPorNotas(notas.map((n) => n.id));
+    } else {
+      const pares = await Promise.all(notas.map(async (n) => [n.id, await repo.itens(n.id)] as const));
+      mapaItens = Object.fromEntries(pares);
+    }
+  }
+  return notas.map((n) => linhaDaNota(n, parcelas, devolucoes, hoje, mapaItens ? (mapaItens[n.id] ?? []) : undefined));
 }
 
-/** `GET clientes/:id/notas` (online, P17): o padrão é 90 dias; até 12 meses. */
+/** `GET clientes/:id/notas` (online, P17 / T-0244): padrão 90 dias; aceita `periodo=90d|180d|todas`, `busca` e `incluir_itens=true`. */
 export async function listarNotas(repo: RepositorioNotas, e: { clienteId: string; query: HistoricoNfQuery; hoje: string; podeVerHistorico: boolean }): Promise<HistoricoNfResposta> {
   if (!e.podeVerHistorico) throw semAcessoAoHistorico();
-  const de = e.query.de ?? inicioDoPeriodoNf('90d', e.hoje);
+  const periodo = e.query.periodo;
+  const de = e.query.de ?? inicioDoPeriodoNf(periodo ?? '90d', e.hoje);
   const ate = e.query.ate ?? e.hoje;
   if (de > ate) throw periodoInvalido('A data inicial é maior que a final. Corrija o período e tente de novo.');
-  if (de < inicioDoPeriodoNf('12m', e.hoje)) throw periodoInvalido('O Histórico consulta até 12 meses. Escolha um período mais curto.');
-  const todas = await linhasEntre(repo, e.clienteId, de, ate, e.hoje);
-  const filtradas = filtrarNotas(todas, { status: e.query.status, forma_pagamento: e.query.forma_pagamento, numero_nf: e.query.numero_nf });
-  const itens = filtradas.slice(0, e.query.limite);
+  if (periodo !== 'todas' && de < inicioDoPeriodoNf('12m', e.hoje)) throw periodoInvalido('O Histórico consulta até 12 meses. Escolha um período mais curto.');
+  const carregarItens = Boolean(e.query.incluir_itens || e.query.busca?.trim());
+  const todas = await linhasEntre(repo, e.clienteId, de, ate, e.hoje, carregarItens);
+  const filtradas = filtrarNotas(todas, { status: e.query.status, forma_pagamento: e.query.forma_pagamento, numero_nf: e.query.numero_nf, busca: e.query.busca });
+  const itens = filtradas.slice(0, e.query.limite).map((l) =>
+    e.query.incluir_itens
+      ? l
+      : {
+          id: l.id,
+          data: l.data,
+          numero_nf: l.numero_nf,
+          valor_cents: l.valor_cents,
+          forma_pagamento: l.forma_pagamento,
+          status: l.status,
+          devolvido_cents: l.devolvido_cents,
+        },
+  );
   return HistoricoNfRespostaSchema.parse({
     de,
     ate,
@@ -273,7 +322,8 @@ const UTC_DIA = 'YYYY-MM-DD';
 export function repositorioNotasSql(db: ClienteBanco, fuso: string): RepositorioNotas {
   // O fuso vai sempre como parâmetro ($1 de cada consulta), nunca interpolado no SQL.
   const dia = `to_char(n.emitida_em at time zone $1::text, '${UTC_DIA}')`;
-  const colunas = `n.id, n.cliente_id, n.numero, n.serie, ${dia} as data, n.total_cents::float8 as total_cents, n.forma_pagamento`;
+  const colunas = `n.id, n.cliente_id, n.numero, n.serie, ${dia} as data, n.total_cents::float8 as total_cents, n.forma_pagamento, n.quantidade_itens::int as quantidade_itens, n.pedido_uuid`;
+  const colItem = `i.id, i.nota_id, i.sequencia::int as sequencia, i.produto_id, i.produto_codigo, i.produto_nome, i.unidade, i.fator::float8 as fator, i.quantidade::float8 as quantidade, i.preco_unitario_cents::float8 as preco_unitario_cents, i.total_cents::float8 as total_cents`;
   return {
     notas: async (c, de, ate) =>
       (await db.query<NotaBruta>(`select ${colunas} from core.nota_erp n where n.cliente_id = $2 and n.deleted_at is null and not n.cancelada and n.tipo = 'faturamento' and ${dia} between $3 and $4 order by n.emitida_em desc, n.id`, [fuso, c, de, ate])).rows,
@@ -288,8 +338,28 @@ export function repositorioNotasSql(db: ClienteBanco, fuso: string): Repositorio
           [c, fuso],
         )
       ).rows,
-    // O ERP ainda não manda as linhas da NF nem o PDF: sem tabela, a API devolve vazio (o desenho já prevê).
-    itens: async () => [],
+    // T-0244 (0131): linhas da NF-e ingeridas do ERP em `core.nota_fiscal_item`.
+    itens: async (notaId) =>
+      (
+        await db.query<ItemNfBruto & { nota_id: string }>(
+          `select ${colItem} from core.nota_fiscal_item i where i.nota_id = $1::uuid and i.deleted_at is null order by i.sequencia, i.id`,
+          [notaId],
+        )
+      ).rows.map(({ nota_id: _n, ...it }) => it),
+    itensPorNotas: async (notaIds) => {
+      if (notaIds.length === 0) return {};
+      const linhas = (
+        await db.query<ItemNfBruto & { nota_id: string }>(
+          `select ${colItem} from core.nota_fiscal_item i where i.nota_id = any($1::uuid[]) and i.deleted_at is null order by i.nota_id, i.sequencia, i.id`,
+          [[...notaIds]],
+        )
+      ).rows;
+      const mapa: Record<string, ItemNfBruto[]> = {};
+      for (const { nota_id, ...it } of linhas) {
+        (mapa[nota_id] ??= []).push(it);
+      }
+      return mapa;
+    },
     pdf: async () => null,
   };
 }

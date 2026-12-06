@@ -74,10 +74,12 @@ export const consumidorNotaDoErp: ConsumidorEvento = definirConsumidor({
   async executar(p, ctx: ContextoConsumo) {
     const r = p.registro;
     const fuso = ctx.fuso();
-    const anterior = (await ctx.db.query<{ cliente_id: string; ano_mes: string }>('select cliente_id, ano_mes from core.nota_erp where external_id = $1 and deleted_at is null', [p.external_id])).rows[0];
+    const anterior = (await ctx.db.query<{ id: string; cliente_id: string; ano_mes: string }>('select id, cliente_id, ano_mes from core.nota_erp where external_id = $1 and deleted_at is null', [p.external_id])).rows[0];
     if (p.acao === 'inativado' || !r || r.ativo === false) {
       if (!anterior) return;
-      await ctx.db.query('update core.nota_erp set deleted_at = $2 where external_id = $1 and deleted_at is null', [p.external_id, ctx.agora()]);
+      const agora = ctx.agora();
+      await ctx.db.query('update core.nota_fiscal_item set deleted_at = $2 where nota_id = $1 and deleted_at is null', [anterior.id, agora]);
+      await ctx.db.query('update core.nota_erp set deleted_at = $2 where external_id = $1 and deleted_at is null', [p.external_id, agora]);
       await recalcularHistoricoCompra(ctx.db, anterior.cliente_id, anterior.ano_mes, fuso);
       return;
     }
@@ -88,12 +90,27 @@ export const consumidorNotaDoErp: ConsumidorEvento = definirConsumidor({
     const vendedorExt = r.vendedor_external_id?.trim() || null;
     const usuarioId = vendedorExt ? await usuarioPorExternalId(ctx.db, vendedorExt) : null;
     // T-0186 (0090, aditivo): forma de pagamento (DESCRIÇÃO em texto livre, até 120 caracteres, como o ERP manda; sem relação com o cadastro de formas) e NF original (só devolução; série só com o número). Ausente = não altera.
-    const novos = r as typeof r & { forma_pagamento?: string | null; nf_origem_numero?: string | null; nf_origem_serie?: string | null };
+    // T-0244 (0131, aditivo): linhas da NF-e (`itens[]`) ingeridas em `core.nota_fiscal_item` para Cliente 360 › Notas fiscais e itens.
+    type ItemNotaErp = {
+      sequencia: number;
+      produto_external_id?: string | null;
+      produto_codigo: string;
+      produto_nome: string;
+      unidade?: string | null;
+      fator?: number | null;
+      quantidade: number;
+      preco_unitario_cents: number;
+      total_cents: number;
+      external_id?: string | null;
+    };
+    const novos = r as typeof r & { forma_pagamento?: string | null; nf_origem_numero?: string | null; nf_origem_serie?: string | null; itens?: ItemNotaErp[] | null };
     const forma = novos.forma_pagamento?.trim().slice(0, 120) || null;
     const origemNumero = r.tipo === 'devolucao' ? novos.nf_origem_numero?.trim() || null : null;
     const origemSerie = origemNumero ? novos.nf_origem_serie?.trim() || null : null;
+    const itensNota: ItemNotaErp[] | null = Array.isArray(novos.itens) ? novos.itens : null;
+    const qtdItens = r.quantidade_itens ?? (itensNota ? itensNota.length : 0);
     const foto = await fotografiaDaNota(ctx, r.pedido_uuid, usuarioId);
-    await ctx.db.query(
+    const gravada = await ctx.db.query<{ id: string }>(
       `insert into core.nota_erp (tenant_id, external_id, cliente_id, tipo, numero, serie, emitida_em, ano_mes, total_cents, quantidade_itens, pedido_uuid, cancelada, vendedor_external_id, usuario_id, forma_pagamento, nf_origem_numero, nf_origem_serie, supervisor_id, gerente_id)
        values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        on conflict (tenant_id, external_id) where deleted_at is null
@@ -104,9 +121,41 @@ export const consumidorNotaDoErp: ConsumidorEvento = definirConsumidor({
                      supervisor_id = coalesce(core.nota_erp.supervisor_id, excluded.supervisor_id), gerente_id = coalesce(core.nota_erp.gerente_id, excluded.gerente_id),
                      forma_pagamento = coalesce(excluded.forma_pagamento, core.nota_erp.forma_pagamento),
                      nf_origem_numero = case when excluded.tipo = 'devolucao' then coalesce(excluded.nf_origem_numero, core.nota_erp.nf_origem_numero) end,
-                     nf_origem_serie = case when excluded.tipo <> 'devolucao' then null when excluded.nf_origem_numero is null then core.nota_erp.nf_origem_serie else excluded.nf_origem_serie end`,
-      [r.external_id, clienteId, r.tipo, r.numero.trim(), r.serie?.trim() || null, r.emitida_em, anoMes, r.total_cents, r.quantidade_itens ?? 0, r.pedido_uuid ?? null, r.cancelada ?? false, vendedorExt, usuarioId, forma, origemNumero, origemSerie, foto.supervisor_id, foto.gerente_id],
+                     nf_origem_serie = case when excluded.tipo <> 'devolucao' then null when excluded.nf_origem_numero is null then core.nota_erp.nf_origem_serie else excluded.nf_origem_serie end
+       returning id`,
+      [r.external_id, clienteId, r.tipo, r.numero.trim(), r.serie?.trim() || null, r.emitida_em, anoMes, r.total_cents, qtdItens, r.pedido_uuid ?? null, r.cancelada ?? false, vendedorExt, usuarioId, forma, origemNumero, origemSerie, foto.supervisor_id, foto.gerente_id],
     );
+    const notaId = gravada.rows[0]?.id;
+    if (notaId && itensNota !== null) {
+      const extIds = [...new Set(itensNota.map((i: ItemNotaErp) => i.produto_external_id?.trim()).filter((x: string | undefined): x is string => Boolean(x)))];
+      const mapaProdutos = new Map<string, string>();
+      if (extIds.length > 0) {
+        const prods = await ctx.db.query<{ id: string; external_id: string }>('select id, external_id from core.produto where external_id = any($1::text[]) and deleted_at is null', [extIds]);
+        for (const pr of prods.rows) mapaProdutos.set(pr.external_id, pr.id);
+      }
+      const sequencias: number[] = [];
+      for (const it of itensNota) {
+        sequencias.push(it.sequencia);
+        const prodExt = it.produto_external_id?.trim() || null;
+        const prodId = prodExt ? (mapaProdutos.get(prodExt) ?? null) : null;
+        const itemExt = it.external_id?.trim() || `${r.external_id}#${it.sequencia}`;
+        await ctx.db.query(
+          `insert into core.nota_fiscal_item (tenant_id, nota_id, cliente_id, sequencia, produto_id, produto_codigo, produto_nome, unidade, fator, quantidade, preco_unitario_cents, total_cents, external_id)
+           values (plataforma.tenant_atual(), $1::uuid, $2::uuid, $3::int, $4::uuid, $5, $6, $7, $8, $9, $10::bigint, $11::bigint, $12)
+           on conflict (tenant_id, nota_id, sequencia) where deleted_at is null
+           do update set cliente_id = excluded.cliente_id, produto_id = excluded.produto_id,
+                         produto_codigo = excluded.produto_codigo, produto_nome = excluded.produto_nome, unidade = excluded.unidade,
+                         fator = excluded.fator, quantidade = excluded.quantidade, preco_unitario_cents = excluded.preco_unitario_cents,
+                         total_cents = excluded.total_cents, external_id = excluded.external_id`,
+          [notaId, clienteId, it.sequencia, prodId, it.produto_codigo.trim(), it.produto_nome.trim(), it.unidade?.trim() || null, it.fator ?? null, it.quantidade, it.preco_unitario_cents, it.total_cents, itemExt],
+        );
+      }
+      if (sequencias.length === 0) {
+        await ctx.db.query('update core.nota_fiscal_item set deleted_at = $2 where nota_id = $1::uuid and deleted_at is null', [notaId, ctx.agora()]);
+      } else {
+        await ctx.db.query('update core.nota_fiscal_item set deleted_at = $3 where nota_id = $1::uuid and deleted_at is null and not (sequencia = any($2::int[]))', [notaId, sequencias, ctx.agora()]);
+      }
+    }
     await recalcularHistoricoCompra(ctx.db, clienteId, anoMes, fuso);
     if (anterior && (anterior.cliente_id !== clienteId || anterior.ano_mes !== anoMes)) await recalcularHistoricoCompra(ctx.db, anterior.cliente_id, anterior.ano_mes, fuso);
   },

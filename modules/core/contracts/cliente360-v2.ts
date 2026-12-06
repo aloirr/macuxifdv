@@ -40,28 +40,52 @@ export const STATUS_NF = ['em_atraso', 'em_aberto', 'pago', 'devolvido', 'devolv
 export const StatusNfSchema = z.enum(STATUS_NF);
 export type StatusNf = z.infer<typeof StatusNfSchema>;
 
-/** Linha da tabela do Histórico: **Data · Nº NF (e a forma de pagamento) · Valor · Status**. */
+export const ItemNfSchema = z.object({
+  id: Id.optional(),
+  sequencia: z.number().int().positive().optional(),
+  produto_id: Id.nullable().optional(),
+  produto_external_id: z.string().nullable().optional(),
+  produto_codigo: z.string(),
+  produto_nome: z.string(),
+  unidade: z.string().nullable(),
+  fator: z.number().nullable(),
+  quantidade: z.number(),
+  preco_unitario_cents: Centavos.optional(),
+  total_cents: Centavos,
+});
+export type ItemNf = z.infer<typeof ItemNfSchema>;
+
+/** Linha da tabela do Histórico: **Data · Nº NF (e a forma de pagamento) · Valor · Status** (+ itens e metadados aditivos T-0244). */
 export const LinhaHistoricoNfSchema = z.object({
   id: Id,
   data: Data,
   numero_nf: z.string(),
+  serie: z.string().nullable().optional(),
   valor_cents: Centavos,
   /** DESCRIÇÃO em texto como o ERP manda (E1; até 120 caracteres), nunca o código; nulo = a nota veio sem a forma. */
   forma_pagamento: z.string().max(120).nullable(),
   status: StatusNfSchema,
   /** P4: valor devolvido, na 2ª linha do Valor; ausente ou 0 = sem devolução. */
   devolvido_cents: Centavos.optional(),
+  /** T-0244 (aditivo): contagem de itens e vínculo com o pedido de origem. */
+  quantidade_itens: z.number().int().nonnegative().optional(),
+  pedido_uuid: Id.nullable().optional(),
+  /** T-0244 (aditivo): linhas da NF quando `incluir_itens=true`. */
+  itens: z.array(ItemNfSchema).optional(),
 });
 export type LinhaHistoricoNfContrato = z.infer<typeof LinhaHistoricoNfSchema>;
 
-/** `GET clientes/:id/notas`: filtros do Histórico na URL (listas separadas por vírgula). Sem `de`, vale o padrão de 90 dias. */
+/** `GET clientes/:id/notas`: filtros do Histórico na URL (listas separadas por vírgula). Sem `de`/`periodo`, vale o padrão de 90 dias. */
 export const HistoricoNfQuerySchema = z
   .object({
     de: Data.optional(),
     ate: Data.optional(),
+    periodo: z.enum(['30d', '90d', '180d', '12m', 'todas']).optional(),
     status: z.string().optional().transform((v) => (v ? v.split(',').filter(Boolean) : [])).pipe(z.array(StatusNfSchema)),
     forma_pagamento: z.string().optional().transform((v) => (v ? v.split(',').filter(Boolean) : [])),
     numero_nf: z.string().max(20).optional(),
+    busca: z.string().max(120).optional(),
+    incluir_itens: z.coerce.boolean().optional(),
     limite: z.coerce.number().int().min(1).max(500).default(200),
   })
   .strict();
@@ -87,14 +111,6 @@ export const ParcelaNfSchema = z.object({
   liquidado_em: z.string().nullable(),
   /** Parcela aberta com saldo e vencida: mesmo destaque da linha da nota. Sem a data de atraso. */
   em_atraso: z.boolean(),
-});
-export const ItemNfSchema = z.object({
-  produto_codigo: z.string(),
-  produto_nome: z.string(),
-  unidade: z.string().nullable(),
-  fator: z.number().nullable(),
-  quantidade: z.number(),
-  total_cents: Centavos,
 });
 
 /** `GET clientes/:id/notas/:nota_id` (P17): consulta online ao tocar. Sem pull e sem cópia no aparelho. */

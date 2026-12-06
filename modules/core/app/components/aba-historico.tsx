@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { STATUS_NF, type LinhaHistoricoNfContrato, type StatusNf } from '../../contracts';
-import { filtrarNotas, rotuloDaUnidade, rotuloStatusNf, statusDaParcela, tomStatusNf } from '../../domain';
+import { filtrarNotas, prepararItensRepeticaoNf, rotuloDaUnidade, rotuloStatusNf, statusDaParcela, tomStatusNf, type ItemRepeticaoPedido } from '../../domain';
 import { abrirArquivoRegistrado, podeAbrirFormato } from '../lib/abrir-arquivo';
 import {
   agruparNotasPorMes,
@@ -37,7 +37,23 @@ import {
 import type { DetalheDaNota, NotasDoCliente } from '../lib/usar-ficha-online';
 import { ErroOnline } from './erro-online';
 
-export function AbaHistorico({ notas, filtro, onFiltro, detalhe, hoje }: { notas: NotasDoCliente; filtro: FiltroDaFicha; onFiltro: (f: FiltroDaFicha) => void; detalhe: DetalheDaNota; hoje: string }) {
+const PERIODOS_RAPIDOS = ['90d', '180d', 'todas'] as const;
+
+export function AbaHistorico({
+  notas,
+  filtro,
+  onFiltro,
+  detalhe,
+  hoje,
+  onRepetirItens,
+}: {
+  notas: NotasDoCliente;
+  filtro: FiltroDaFicha;
+  onFiltro: (f: FiltroDaFicha) => void;
+  detalhe: DetalheDaNota;
+  hoje: string;
+  onRepetirItens?: (itens: ItemRepeticaoPedido[]) => void;
+}) {
   const [filtrando, setFiltrando] = useState(false);
   const chips = chipsDoFiltro(filtro);
   const grupos = agruparNotasPorMes(notas.linhas);
@@ -70,6 +86,19 @@ export function AbaHistorico({ notas, filtro, onFiltro, detalhe, hoje }: { notas
         <BotaoFiltro contagem={contarFiltros(filtro)} onPress={() => setFiltrando(true)} rotulo="Filtrar" testID="historico-filtro" />
       </View>
 
+      {/* T-0244: filtro rápido obrigatório 90 dias | 180 dias | Todas */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} testID="historico-periodos-rapidos">
+        {PERIODOS_RAPIDOS.map((p) => (
+          <Chip
+            key={p}
+            label={rotuloPeriodo(p)}
+            active={filtro.periodo === p}
+            onPress={() => onFiltro({ ...filtro, periodo: p, de: undefined, ate: undefined })}
+            testID={`historico-periodo-${p}`}
+          />
+        ))}
+      </View>
+
       {chips.length > 0 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {chips.map((c) => (
@@ -100,12 +129,12 @@ export function AbaHistorico({ notas, filtro, onFiltro, detalhe, hoje }: { notas
       ) : null}
 
       <FolhaFiltrar visivel={filtrando} onFechar={() => setFiltrando(false)} filtro={filtro} onAplicar={(f) => onFiltro(f)} base={notas.linhas} formas={notas.formas} hoje={hoje} />
-      <FolhaDaNota detalhe={detalhe} />
+      <FolhaDaNota detalhe={detalhe} onRepetirItens={onRepetirItens} />
     </View>
   );
 }
 
-const ORDEM_PERIODO = ['30d', '90d', '12m'] as const;
+const ORDEM_PERIODO = ['30d', '90d', '180d', '12m', 'todas'] as const;
 
 /** Folha "Filtrar": Nº da NF no topo (P14), Período, Status e Forma de pagamento, com a contagem ao vivo no botão. */
 function FolhaFiltrar({ visivel, onFechar, filtro, onAplicar, base, formas, hoje }: { visivel: boolean; onFechar: () => void; filtro: FiltroDaFicha; onAplicar: (f: FiltroDaFicha) => void; base: readonly LinhaHistoricoNfContrato[]; formas: readonly string[]; hoje: string }) {
@@ -200,39 +229,64 @@ function FolhaFiltrar({ visivel, onFechar, filtro, onAplicar, base, formas, hoje
   );
 }
 
-/** Autorização, busca online e detalhe da NF (P17). Fechar descarta tudo. */
-function FolhaDaNota({ detalhe }: { detalhe: DetalheDaNota }) {
+/** Autorização, busca online e detalhe da NF (P17 / T-0244). Fechar descarta tudo. */
+function FolhaDaNota({ detalhe, onRepetirItens }: { detalhe: DetalheDaNota; onRepetirItens?: (itens: ItemRepeticaoPedido[]) => void }) {
   const [itens, setItens] = useState(false);
+  const [selecionados, setSelecionados] = useState<Record<string, boolean>>({});
   const { linha, estado, falha, nota } = detalhe;
   const visualizador = abrirArquivoRegistrado();
   const fechar = () => {
     setItens(false);
+    setSelecionados({});
     detalhe.fechar();
   };
   const numero = linha?.numero_nf ?? '';
 
   if (itens && nota) {
+    const marcados = nota.itens.filter((i, n) => Boolean(selecionados[`${i.produto_codigo}-${n}`]));
+    const consolidados = prepararItensRepeticaoNf(marcados);
+    const alternar = (chave: string) => setSelecionados((prev) => ({ ...prev, [chave]: !prev[chave] }));
     return (
       <Folha visivel onFechar={() => setItens(false)} rotuloFechar="Voltar para a NF" titulo={`Itens da NF ${nota.numero_nf}`} fechar={{ rotulo: 'Voltar para a NF' }} rolavel testID="folha-itens-nf">
-        <Text style={[t.sub, { marginBottom: 8 }]}>{resumoDosItens(nota.itens)}</Text>
-        <TabelaDados
-          colunas={[
-            { id: 'produto', titulo: 'Produto' },
-            { id: 'emb', titulo: 'Emb.', largura: 52, alinhar: 'dir' },
-            { id: 'qtd', titulo: 'Qtd', largura: 40, alinhar: 'dir' },
-            { id: 'total', titulo: 'Total (R$)', largura: 72, alinhar: 'dir' },
-          ]}
-          linhas={nota.itens.map<LinhaTabela>((i, n) => ({
-            tipo: 'linha',
-            key: `${i.produto_codigo}-${n}`,
-            celulas: [
-              <CelulaTexto key="p" principal={i.produto_nome} segunda={i.produto_codigo} segundaCodigo />,
-              <CelulaTexto key="e" principal={i.unidade ? rotuloDaUnidade(i.unidade, i.fator ?? 1) : '—'} dir />,
-              <CelulaTexto key="q" principal={formatarQuantidade(i.quantidade, i.unidade ?? null, { semSigla: true })} dir />,
-              <CelulaTexto key="t" principal={valorSemMoeda(i.total_cents)} dir />,
-            ],
-          }))}
-        />
+        <View style={{ gap: 10 }}>
+          <Text style={t.sub}>{resumoDosItens(nota.itens)}</Text>
+          <TabelaDados
+            colunas={[
+              { id: 'produto', titulo: 'Produto' },
+              { id: 'emb', titulo: 'Emb.', largura: 52, alinhar: 'dir' },
+              { id: 'qtd', titulo: 'Qtd', largura: 40, alinhar: 'dir' },
+              { id: 'total', titulo: 'Total (R$)', largura: 72, alinhar: 'dir' },
+            ]}
+            linhas={nota.itens.map<LinhaTabela>((i, n) => {
+              const k = `${i.produto_codigo}-${n}`;
+              const ativo = Boolean(selecionados[k]);
+              return {
+                tipo: 'linha',
+                key: k,
+                testID: `item-nf-${i.produto_codigo}`,
+                onPress: onRepetirItens ? () => alternar(k) : undefined,
+                celulas: [
+                  <CelulaTexto key="p" principal={`${onRepetirItens ? (ativo ? '☑ ' : '☐ ') : ''}${i.produto_nome}`} segunda={i.produto_codigo} segundaCodigo />,
+                  <CelulaTexto key="e" principal={i.unidade ? rotuloDaUnidade(i.unidade, i.fator ?? 1) : '—'} dir />,
+                  <CelulaTexto key="q" principal={formatarQuantidade(i.quantidade, i.unidade ?? null, { semSigla: true })} dir />,
+                  <CelulaTexto key="t" principal={valorSemMoeda(i.total_cents)} dir />,
+                ],
+              };
+            })}
+          />
+          {onRepetirItens ? (
+            <Botao
+              rotulo={`Repetir itens no pedido (${consolidados.length})`}
+              nivel="principal"
+              desligado={consolidados.length === 0}
+              onPress={() => {
+                onRepetirItens(consolidados);
+                fechar();
+              }}
+              testID="nota-repetir-itens"
+            />
+          ) : null}
+        </View>
       </Folha>
     );
   }
