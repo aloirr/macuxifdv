@@ -23,15 +23,15 @@ O **gerente-projetos** abre as tarefas no quadro, distribui aos agentes e fecha 
 
 **Fora do plano (backlog):** [docs/backlog.md](../backlog.md), sem data até o Alexandre escrever "backlog".
 
-## Evolução comercial — Benchmark Mercos (aditivo no contrato canônico)
-> Registrado em 06/12/2026 00h38 (Manaus), a pedido do Alexandre. Evoluções **sempre aditivas e retrocompatíveis** no contrato canônico do Macuxi FDV (app, BKO e API/Hub).
+## Evolução comercial — Benchmark Mercos (aditivo no contrato canônico) — **Concluído no `main` (06/12/2026 06h41 Manaus)**
+> Registrado em 06/12/2026 00h38 (Manaus), a pedido do Alexandre, e concluído no `main` em 06/12/2026 06h41 (Manaus) de forma **100% aditiva e retrocompatível** nos PRs **#1181** (`d761cff5`), **#1182** (`616800fa`), **#1183** (`942eceee`), **#1184** (`6dc5f2cb`), **#1186** (`485f6a41`) e **#1187** (`27c7cdfc`).
 
-1. **`valor_minimo_cents` em Prazos/Condições de Pagamento (`prazo_pagamento`):** permitir definir pedido mínimo (sem ST/IPI) para liberar prazos mais longos no app e na API.
-2. **Sincronização de Fotos por Hash:** endpoint para consultar os hashes das fotos atuais de cada produto antes de enviar novas imagens para o S3, evitando reenvio desnecessário em cargas.
-3. **Restrição/Liberação de Categorias por Cliente:** opção de limitar quais categorias/nós do catálogo um cliente pode comprar (padrão = todas liberadas).
-4. **Estorno reversível de Faturamento no retorno do pedido:** ao cancelar no ERP uma NF vinculada ao pedido, estornar as quantidades faturadas daquela nota e recalcular automaticamente o status do pedido pela quantidade acumulada restante.
-5. **Estudo/ADR de Multi-representadas e Divisões:** avaliar suporte a `representada` / `divisao` para escritórios de representação comercial e grupos multi-marca.
-6. **Estudo/ADR de MCP Server Macuxi:** expor servidor MCP seguro (respeitando RLS, carteira, perfil e licença) sobre nossas rotas oficiais para uso com Claude/ChatGPT corporativo.
+1. ✅ **`valor_minimo_cents` em Prazos/Condições de Pagamento (`prazo_pagamento`):** migração `0134` (#1181), contrato SDK (#1182), regra pura `RN-VEN-48` no Vendedor (#1184) e carga aditiva no Hub `/integracao/v1` (#1186).
+2. ✅ **Sincronização de Fotos por Hash:** índice `produto_midia_fotos_hash_ix` na `0134` (#1181), contrato SDK (#1182), rota `GET /v1/catalogo/produtos/:id/fotos-hash` + consulta `catalogo.fotos_hash_produto@1` (`RN-CAT-25`, #1183) e 11ª rota do Hub `GET /integracao/v1/produtos/{produto_id}/fotos-hash` + `fotos[].sha256` (#1186).
+3. ✅ **Restrição/Liberação de Categorias por Cliente:** `core.cliente.restringir_categorias` + `catalogo.cliente_categoria_liberada` na `0134` (#1181), contrato SDK (#1182), filtro puro com descendentes `RN-CAT-24` no Catálogo (#1183) e carga aditiva de cliente no Hub (#1186).
+4. ✅ **Estorno reversível de Faturamento no retorno do pedido:** colunas de cancelamento em `vendedor.pedido_faturamento` + `integracao.pedido_faturamento_nota` na `0134` (#1181) e `zerar_dados` na `0135` (#1187), contrato SDK (#1182), domínio puro `RN-VEN-49` no Vendedor (#1184) e retorno `faturamento_estornado` (`RN-INT-38`, evento `integracao.pedido.faturamento_estornado@1`) no Hub (#1186).
+5. ✅ **Estudo/ADR de Multi-representadas e Divisões:** [ADR 0094](../decisoes/0094-multi-representadas-e-divisoes.md) (#1182).
+6. ✅ **Estudo/ADR de MCP Server Macuxi:** [ADR 0095](../decisoes/0095-mcp-server-macuxi.md) (#1182).
 
 ## Histórico: cronogramas anteriores (até 28/11/2026)
 
