@@ -82,10 +82,10 @@ function semPreco(produtoId: string, aviso: string): PrecoVisivel {
   return { product_id: produtoId, price_cents: null, base_cents: null, on_promotion: false, promotion_id: null, promotion_ends_at: null, price_table_id: null, source: null, sellable: false, reason: 'sem_preco', notice: aviso };
 }
 
-function precoDoCartao(p: ProdutoCatalogo, ctx: ContextoVitrine): PrecoVisivel {
+function precoDoCartao(p: ProdutoCatalogo, ctx: ContextoVitrine, itensDoProduto?: readonly ItemTabelaPreco[], promDoProduto?: readonly Promocao[]): PrecoVisivel {
   // RN-CAT-06: cliente em contexto SEM tabela = nada vendável para ele; nunca a tabela padrão
   if (ctx.clienteId !== null && ctx.tabelaClienteId === null) return semPreco(p.id, MENSAGEM_SEM_PRECO_CLIENTE);
-  const v = precoVisivel(p.id, ctx.itensPreco, ctx.promocoes, { agora: ctx.agora, tabela_cliente_id: ctx.clienteId === null ? null : ctx.tabelaClienteId });
+  const v = precoVisivel(p.id, itensDoProduto ?? ctx.itensPreco, promDoProduto ?? ctx.promocoes, { agora: ctx.agora, tabela_cliente_id: ctx.clienteId === null ? null : ctx.tabelaClienteId });
   if (ctx.clienteId === null && !v.sellable) return { ...v, notice: MENSAGEM_SEM_PRECO_CATALOGO };
   return v;
 }
@@ -94,7 +94,7 @@ function precoDoCartao(p: ProdutoCatalogo, ctx: ContextoVitrine): PrecoVisivel {
  * Cartão do produto para o perfil (RF-CAT-03): preço da tabela do cliente (RN-CAT-06), estoque das filiais do usuário
  * em faixas com a hora da atualização (RN-CAT-07) e, para quem não vê, sem preço e sem estoque (RN-CAT-05).
  */
-export function itemDaVitrine(p: ProdutoCatalogo, ctx: ContextoVitrine): ItemVitrine {
+export function itemDaVitrine(p: ProdutoCatalogo, ctx: ContextoVitrine, itensDoProduto?: readonly ItemTabelaPreco[], promDoProduto?: readonly Promocao[]): ItemVitrine {
   const base = { id: p.id, erp_code: p.sku, description: p.nome, brand: p.marca, line: p.categoria, unit: p.unidade, ean: p.ean, thumbnail_url: p.thumbnail_url, is_campaign: p.campanha };
   // RN-CAT-05 / RN-CORE-39: sem filial de venda (sem_filial ou sem usuário) o estoque fica VAZIO (nulo), nunca "0"
   const semFilialDeVenda = ctx.filiaisFolha !== undefined && ctx.filiaisFolha !== null && ctx.filiaisFolha.length === 0;
@@ -102,7 +102,7 @@ export function itemDaVitrine(p: ProdutoCatalogo, ctx: ContextoVitrine): ItemVit
   if (!podeVerPrecoEstoque(ctx.perfil, ctx.parametros)) return { ...base, price: null, availability, price_stock_visible: false };
   const item: ItemVitrine = {
     ...base,
-    price: precoDoCartao(p, ctx),
+    price: precoDoCartao(p, ctx, itensDoProduto, promDoProduto),
     availability,
     price_stock_visible: true,
   };
@@ -159,9 +159,12 @@ export function estoqueDeBusca(item: ItemVitrine | null): number {
  * O produto tem estoque para o ranking (`estoque > 0` do `docDeBusca`) sem montar o cartão nem ordenar filiais: soma as filiais
  * do usuário (RN-CAT-07) e só diz se passa de zero. O corte de candidatos usa só isto.
  */
-export function temEstoqueParaBusca(p: ProdutoCatalogo, ctx: ContextoVitrine): boolean {
-  const filiais = ctx.filiais === null ? null : new Set(ctx.filiais);
-  for (const s of ctx.saldos.get(p.id) ?? []) {
+export function temEstoqueParaBusca(p: ProdutoCatalogo, ctx: ContextoVitrine, filiaisSet?: ReadonlySet<string> | null): boolean {
+  const filiais = filiaisSet !== undefined ? filiaisSet : ctx.filiais === null ? null : new Set(ctx.filiais);
+  const lista = ctx.saldos.get(p.id);
+  if (!lista || lista.length === 0) return false;
+  for (let i = 0; i < lista.length; i++) {
+    const s = lista[i]!;
     if (filiais && !filiais.has(s.branch_id)) continue;
     if (Number.isFinite(s.quantity) && Math.trunc(s.quantity) > 0) return true;
   }
@@ -225,6 +228,9 @@ export interface PaginaProdutos {
   next_offset: number | null;
 }
 
+const VAZIO_PRECO: readonly ItemTabelaPreco[] = [];
+const VAZIO_PROMO: readonly Promocao[] = [];
+
 /**
  * Busca paginada (RF-CAT-01/02): só produtos ativos (RN-CAT-01), chips + frase, filtros limpos para o perfil
  * (RN-CAT-05), ranking híbrido com sinônimos (RN-CAT-08) e a nota de cada item.
@@ -232,10 +238,33 @@ export interface PaginaProdutos {
 export function buscarProdutos(e: EntradaBuscaProdutos): PaginaProdutos {
   const ctx = e.contexto;
   const ativos = e.produtos.filter((p) => entraNaVitrine(p, e.chips));
+  // T-0119: indexa preços e promoções por product_id em O(N) para evitar scan O(N²) em `precoVisivel`
+  const precosPorProduto = new Map<string, ItemTabelaPreco[]>();
+  for (let i = 0; i < ctx.itensPreco.length; i++) {
+    const it = ctx.itensPreco[i]!;
+    let l = precosPorProduto.get(it.product_id);
+    if (!l) {
+      l = [];
+      precosPorProduto.set(it.product_id, l);
+    }
+    l.push(it);
+  }
+  const promocoesPorProduto = ctx.promocoes.length > 0 ? new Map<string, Promocao[]>() : null;
+  if (promocoesPorProduto) {
+    for (let i = 0; i < ctx.promocoes.length; i++) {
+      const pr = ctx.promocoes[i]!;
+      let l = promocoesPorProduto.get(pr.product_id);
+      if (!l) {
+        l = [];
+        promocoesPorProduto.set(pr.product_id, l);
+      }
+      l.push(pr);
+    }
+  }
   const itens = new Map<string, ItemVitrine>();
   const docs: DocBusca[] = [];
   for (const p of ativos) {
-    const item = itemDaVitrine(p, ctx);
+    const item = itemDaVitrine(p, ctx, precosPorProduto.get(p.id) ?? VAZIO_PRECO, promocoesPorProduto?.get(p.id) ?? VAZIO_PROMO);
     if (e.chips?.only_sellable && !(item.price?.sellable ?? false)) continue;
     itens.set(p.id, item);
     docs.push(docDeBusca(p, item));

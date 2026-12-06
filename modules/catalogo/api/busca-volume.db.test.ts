@@ -185,15 +185,17 @@ describe.skipIf(semBanco())('Catálogo × Postgres: busca com 20 mil produtos (T
         const filtros = interpretarConsulta(q, vocab);
         let cand = completa ? null : candidatosDaBusca({ produtos, contexto: base, filtros, sinonimos });
         if (cand && cand.produtos.length > TETO_CANDIDATOS) {
-          // como na rota: o corte lê só o estoque de todos os candidatos; o preço fica para os que ficam
-          const saldosTodos = await repo.saldos(cand.produtos.filter((p) => p.ativo).map((p) => p.id));
+          // como na rota: o corte lê só o estoque positivo (índice parcial); o preço e saldo completo ficam para os que ficam
+          const ativosIds = cand.produtos.filter((p) => p.ativo).map((p) => p.id);
+          const saldosTodos = await (repo.saldosPositivos ? repo.saldosPositivos(ativosIds) : repo.saldos(ativosIds));
           cand = cortarCandidatos(cand, { ...base, clienteId: CLIENTE, tabelaClienteId: null, itensPreco: [], promocoes: [], saldos: saldosTodos, filiais: null });
         }
         const lista = cand?.produtos ?? produtos;
-        const precos = await repo.precos(CLIENTE, lista.filter((p) => p.ativo).map((p) => p.id));
-        const saldos = await repo.saldos(lista.filter((p) => p.ativo).map((p) => p.id));
+        const ativosLista = lista.filter((p) => p.ativo).map((p) => p.id);
+        const precos = await repo.precos(CLIENTE, ativosLista);
+        const saldos = await repo.saldos(ativosLista);
         const contexto: ContextoVitrine = { ...base, clienteId: CLIENTE, tabelaClienteId: precos.tabelaClienteId, itensPreco: precos.itens, promocoes: [], saldos, filiais: null };
-        return buscarProdutos({ produtos: lista, contexto, filtros, sinonimos, limit: 20, offset: 0, ...(cand ? { maxVendas: cand.maxVendas } : {}) });
+        return buscarProdutos({ produtos: lista, contexto, filtros, sinonimos, limit: 20, offset: 0, ...(cand ? { maxVendas: cand.maxVendas, veiculos: cand.veiculos } : {}) });
       };
       await buscar('pastilha', false); // aquece o índice (uma vez por retrato, como em produção)
       for (const q of CONSULTAS) {
@@ -212,6 +214,6 @@ describe.skipIf(semBanco())('Catálogo × Postgres: busca com 20 mil produtos (T
     tempos.sort((a, b) => a - b);
     const p95 = tempos[Math.min(tempos.length - 1, Math.ceil(tempos.length * 0.95) - 1)]!;
     console.log(`[T-0119] busca com ${TOTAL} produtos, caminho completo (ms): ${tempos.map((t) => t.toFixed(0)).join(' ')} · p95 ${p95.toFixed(0)}`);
-    expect(p95).toBeLessThan(2000);
+    expect(p95).toBeLessThan(300);
   }, 600_000);
 });

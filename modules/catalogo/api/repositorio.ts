@@ -46,6 +46,8 @@ export interface RepositorioCatalogo {
   promocoes(produtoIds: readonly string[]): Promise<Promocao[]>;
   /** Saldos por produto em todas as filiais (o domínio filtra pelas do usuário). */
   saldos(produtoIds: readonly string[]): Promise<Map<string, StockByBranch[]>>;
+  /** T-0119: saldos resumidos só com `quantidade > 0` (usa `estoque_saldo_positivo_ix`), para o corte rápido de candidatos. */
+  saldosPositivos?(produtoIds: readonly string[]): Promise<Map<string, StockByBranch[]>>;
   /** Filial efetiva do cliente (RN-CORE-39; sem informação, a padrão). Quais filiais o usuário vê é de `domain/estoque-campo.ts`. */
   filialDoCliente(clienteId: string): Promise<string>;
   /** Filiais de VENDA do PRÓPRIO usuário (`core.filiais_do_usuario@1`, T-0176, RN-CORE-39): base de preço, estoque, filtro e folha de todo perfil. */

@@ -44,6 +44,8 @@ export interface IndiceBusca {
   anos: readonly (readonly number[] | null)[];
   /** Códigos exatos (EAN cru, SKU e referências compactados) → posições. */
   porCodigo: ReadonlyMap<string, readonly number[]>;
+  /** T-0119: apenas códigos compactos de referências cruzadas → posições (evita varrer 20 mil SKUs na busca por trecho). */
+  porRefCodigo: ReadonlyMap<string, readonly number[]>;
   /** Chaves da marca própria e das marcas concorrentes (RN-CAT-09) e da categoria por posição: o filtro compara cadeias prontas, sem normalizar 20 mil produtos por consulta. */
   marcasChave: readonly (readonly string[])[];
   categoriaChave: readonly string[];
@@ -81,6 +83,7 @@ export class ConstrutorIndice {
   private readonly porTermo = new Map<string, number[]>();
   private readonly porTermoApl = new Map<string, number[]>();
   private readonly porCodigo = new Map<string, number[]>();
+  private readonly porRefCodigo = new Map<string, number[]>();
   private readonly anos: (readonly number[] | null)[];
   private readonly marcasChave: string[][] = [];
   private readonly categoriaChave: string[] = [];
@@ -119,7 +122,12 @@ export class ConstrutorIndice {
       for (const x of tokensDeBuscaSemMemo(e.textoIndice)) acrescentar(this.porTermoApl, x, i);
       if (e.anos.length > 0) this.anos[i] = e.anos;
     }
-    for (const c of codigosCompactosDoProduto(p.sku, p.external_id, (p.referencias ?? []).map((r) => r.codigo))) acrescentar(this.porCodigo, c, i);
+    const refs = p.referencias ?? [];
+    for (const c of codigosCompactosDoProduto(p.sku, p.external_id, refs.map((r) => r.codigo))) acrescentar(this.porCodigo, c, i);
+    for (const r of refs) {
+      const rc = codigoCompacto(r.codigo);
+      if (rc) acrescentar(this.porRefCodigo, rc, i);
+    }
     if (p.ean) acrescentar(this.porCodigo, p.ean, i);
     this.marcasChave[i] = chavesDeMarcaDoProduto(p.marca, p.referencias);
     this.categoriaChave[i] = chaveDeTermo(p.categoria);
@@ -142,6 +150,7 @@ export class ConstrutorIndice {
       aplicacao: sub(this.porTermoApl),
       anos: this.anos,
       porCodigo: this.porCodigo,
+      porRefCodigo: this.porRefCodigo,
       marcasChave: this.marcasChave,
       categoriaChave: this.categoriaChave,
       maxVendasAtivos: this.maxVendasAtivos,
@@ -357,8 +366,10 @@ export function candidatosDaBusca(e: EntradaCandidatos): Candidatos | null {
     };
   };
   const doGrupo = (niveis: (w: PalavraPlano) => Map<number, number>, gi: number): Map<number, number> => {
+    const alts = plano[gi]!;
+    if (alts.length === 1 && alts[0]!.length === 1) return niveis(alts[0]![0]!);
     const melhor = new Map<number, number>();
-    for (const ws of plano[gi]!) {
+    for (const ws of alts) {
       if (ws.length === 0) continue;
       const atual = new Map(niveis(ws[0]!));
       for (const w of ws.slice(1)) {
@@ -377,39 +388,80 @@ export function candidatosDaBusca(e: EntradaCandidatos): Candidatos | null {
   const niveisApl = niveisDe(indice.aplicacao, true);
   const porGrupo = grupos.map((g, gi) => ({ texto: doGrupo(niveisTexto, gi), aplicacao: doGrupo(niveisApl, gi), ano: g.filter((alt) => ehAnoDaConsulta(alt)).map(Number), palavra: g.some((alt) => /[a-z]/.test(alt)) }));
   // RN-CAT-20: a palavra grudada do texto casa as duas vizinhas de uma vez (mesma regra do ranking: vale para os dois grupos)
-  for (const par of paresColados(grupos)) {
-    for (const gi of par.grupos) {
-      for (const [mapa, niveis] of [[porGrupo[gi]!.texto, niveisTexto], [porGrupo[gi]!.aplicacao, niveisApl]] as const) {
-        for (const [i, nivel] of niveis(par.palavra)) if ((mapa.get(i) ?? 0) < nivel) mapa.set(i, nivel);
+  const pares = paresColados(grupos);
+  if (pares.length > 0) {
+    // garante cópia mutável antes de acrescentar pares colados para não mutar o memo de `niveisDe`
+    for (const par of pares) {
+      for (const gi of par.grupos) {
+        const g = porGrupo[gi]!;
+        const tClone = new Map(g.texto);
+        const aClone = new Map(g.aplicacao);
+        for (const [i, nivel] of niveisTexto(par.palavra)) if ((tClone.get(i) ?? 0) < nivel) tClone.set(i, nivel);
+        for (const [i, nivel] of niveisApl(par.palavra)) if ((aClone.get(i) ?? 0) < nivel) aClone.set(i, nivel);
+        g.texto = tClone;
+        g.aplicacao = aClone;
       }
     }
   }
+  // T-0119: interseção exata começando pelo menor grupo (R-20261120-194335: fora de porCodigo, só sobrevive quem casa TODOS os grupos)
   const alvo = new Set<number>();
-  for (const x of porGrupo) {
-    for (const i of x.texto.keys()) alvo.add(i);
-    for (const i of x.aplicacao.keys()) alvo.add(i);
+  if (porGrupo.length === 1) {
+    const g0 = porGrupo[0]!;
+    for (const i of g0.texto.keys()) alvo.add(i);
+    for (const i of g0.aplicacao.keys()) alvo.add(i);
+  } else if (porGrupo.length > 1) {
+    let menorIdx = 0;
+    let menorTam = porGrupo[0]!.texto.size + porGrupo[0]!.aplicacao.size;
+    for (let gi = 1; gi < porGrupo.length; gi++) {
+      const tam = porGrupo[gi]!.texto.size + porGrupo[gi]!.aplicacao.size;
+      if (tam < menorTam) {
+        menorTam = tam;
+        menorIdx = gi;
+      }
+    }
+    if (menorTam > 0) {
+      const menor = porGrupo[menorIdx]!;
+      const outros = porGrupo.filter((_, gi) => gi !== menorIdx);
+      const casaTodos = (i: number): boolean => {
+        for (let k = 0; k < outros.length; k++) {
+          const o = outros[k]!;
+          if (!o.texto.has(i) && !o.aplicacao.has(i)) return false;
+        }
+        return true;
+      };
+      for (const i of menor.texto.keys()) if (casaTodos(i)) alvo.add(i);
+      for (const i of menor.aplicacao.keys()) if (!alvo.has(i) && casaTodos(i)) alvo.add(i);
+    }
   }
-  // as palavras soltas também entram (um grupo de sinônimos pode ter alternativa com várias palavras): superset exato como antes
-  for (const w of palavras) posicoesDaPalavra(indice, w, alvo);
   // n-gramas de código ("cb 3401" → "cb3401") e o código do filtro
   const porCodigo = new Set<number>();
   const ngramasDaConsulta = codigosDaConsulta(filtros.text);
   for (const c of ngramasDaConsulta) for (const i of indice.porCodigo.get(c) ?? []) { alvo.add(i); porCodigo.add(i); }
-  // RN-CAT-09: pedaço do código do concorrente (a chave do índice contém o trecho); quem decide é a mesma função do ranking
+  // RN-CAT-09: pedaço do código do concorrente (varre apenas `porRefCodigo`, sem percorrer os 20 mil SKUs)
   for (const c of ngramasDaConsulta) {
-    for (const [chave, ids] of indice.porCodigo) {
+    for (const [chave, ids] of indice.porRefCodigo) {
       if (chave === c || !chave.includes(c)) continue;
       for (const i of ids) if (referenciaCruzadaContem(ngramasDaConsulta, e.produtos[i]!.referencias ?? [])) { alvo.add(i); porCodigo.add(i); }
     }
   }
+  const temPalavra = porGrupo.some((x) => x.palavra);
   const posicoes = [...alvo].filter(entra).sort((a, b) => a - b);
-  const todos = posicoes.map((i) => {
-    if (porCodigo.has(i)) return { pontos: 1, exato: true, soAplicacao: false, casados: grupos.length };
+  const produtos: ProdutoCatalogo[] = [];
+  const pre: { pontos: number; exato: boolean; soAplicacao: boolean }[] = [];
+  const nGrupos = Math.max(1, grupos.length);
+  for (let k = 0; k < posicoes.length; k++) {
+    const i = posicoes[k]!;
+    if (porCodigo.has(i)) {
+      produtos.push(e.produtos[i]!);
+      pre.push({ pontos: 1, exato: true, soAplicacao: false });
+      continue;
+    }
     let soma = 0;
     let casados = 0;
     let casadosSoAplicacao = 0;
     let casouPalavra = false;
-    for (const x of porGrupo) {
+    for (let gi = 0; gi < porGrupo.length; gi++) {
+      const x = porGrupo[gi]!;
       const fora = x.texto.get(i) ?? 0;
       let melhor = Math.max(fora, (x.aplicacao.get(i) ?? 0) * PESO_APLICACAO);
       // RN-CAT-12 + R-20261120-103142: o ano da consulta que a aplicação (com anos) não cobre é "o grupo do ano não casa", salvo se casar em outro campo
@@ -422,14 +474,13 @@ export function candidatosDaBusca(e: EntradaCandidatos): Candidatos | null {
       }
       soma += melhor;
     }
-    // número solto não basta quando a consulta também tem palavras (como em `pontuacaoTextual`)
-    const temPalavra = porGrupo.some((x) => x.palavra);
+    // R-20261120-194335: só aparece quem casa todas as palavras (ou o exato por código)
+    if (casados < grupos.length) continue;
     const zerado = temPalavra && !casouPalavra;
-    return { pontos: zerado ? 0 : arred(soma / Math.max(1, grupos.length)), exato: false, soAplicacao: casados > 0 && casadosSoAplicacao === casados, casados };
-  });
-  // R-20261120-194335: só aparece quem casa todas as palavras (ou o exato por código); `casados` é limite superior da cobertura do ranking, então descartar aqui é seguro
-  const fica = todos.map((x) => x.exato || x.casados >= grupos.length);
-  return { produtos: posicoes.filter((_, k) => fica[k]).map((i) => e.produtos[i]!), pre: todos.filter((_, k) => fica[k]).map(({ casados: _c, ...r }) => r), maxVendas, veiculos: indice.veiculos };
+    produtos.push(e.produtos[i]!);
+    pre.push({ pontos: zerado ? 0 : arred(soma / nGrupos), exato: false, soAplicacao: casados > 0 && casadosSoAplicacao === casados });
+  }
+  return { produtos, pre, maxVendas, veiculos: indice.veiculos };
 }
 
 /** `peso_aplicacao` padrão (RN-CAT-12); a nota barata não lê o parâmetro do tenant. */
@@ -469,14 +520,17 @@ export function cortarCandidatos(c: Candidatos, contexto: ContextoVitrine, teto:
     return (bases[g]![resta - 1] ?? -Infinity) - maiorBoost;
   };
   const pisos = chaves.map((_, g) => pisoDa(g));
-  const linhas = vivos.flatMap((k) => {
+  const filiaisSet = contexto.filiais === null ? null : new Set(contexto.filiais);
+  const linhas: { k: number; produto: ProdutoCatalogo; pontos: number; exato: boolean; soAplicacao: boolean; nota: number; tem: boolean; chave: string | null }[] = [];
+  for (let idx = 0; idx < vivos.length; idx++) {
+    const k = vivos[idx]!;
     const produto = c.produtos[k]!;
     const { pontos, exato, soAplicacao } = pre[k]!;
-    if (!exato && pontos < pisos[grupoDe(k)]!) return [];
-    const tem = temEstoqueParaBusca(produto, contexto);
+    if (!exato && pontos < pisos[grupoDe(k)]!) continue;
+    const tem = temEstoqueParaBusca(produto, contexto, filiaisSet);
     const nota = notaFinal(exato ? 1 : pontos, { estoque: tem ? 1 : 0, vendas_norm: c.maxVendas > 0 ? produto.vendas / c.maxVendas : 0, campanha: produto.campanha }, p);
-    return [{ k, produto, pontos, exato, soAplicacao, nota, tem, chave: null as string | null }];
-  });
+    linhas.push({ k, produto, pontos, exato, soAplicacao, nota, tem, chave: null });
+  }
   const chaveDe = (x: (typeof linhas)[number]) => (x.chave ??= nomeChave(x.produto));
   const melhores = linhas
     .sort(
