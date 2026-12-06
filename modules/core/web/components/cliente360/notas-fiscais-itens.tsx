@@ -210,27 +210,38 @@ export function NotasFiscaisItens({ clienteId }: { clienteId: string }) {
                             {itensNota.length === 0 ? (
                               <p className="text-[12px] text-ink-2">O ERP ainda não enviou os itens detalhados desta nota.</p>
                             ) : (
-                              <table className="w-full border-collapse rounded-md border border-line bg-surface text-[12px]">
-                                <thead>
-                                  <tr>
-                                    {podeCriarPedido ? <th scope="col" className={`${th} w-9`}>Sel.</th> : null}
-                                    <th scope="col" className={th}>Código</th>
-                                    <th scope="col" className={th}>Produto</th>
-                                    <th scope="col" className={th}>UN</th>
-                                    <th scope="col" className={thNum}>Qtd</th>
-                                    <th scope="col" className={thNum}>Preço pago</th>
-                                    <th scope="col" className={thNum}>Subtotal</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
+                              <div
+                                role="table"
+                                aria-label={`Itens da NF-e ${n.numero_nf}`}
+                                className="w-full overflow-hidden rounded-md border border-line bg-surface text-[12px]"
+                              >
+                                <div role="rowgroup">
+                                  <div
+                                    role="row"
+                                    className={`grid items-center ${podeCriarPedido ? 'grid-cols-[3rem_minmax(96px,0.9fr)_minmax(180px,2.4fr)_3.5rem_5rem_7rem_7rem]' : 'grid-cols-[minmax(96px,0.9fr)_minmax(180px,2.4fr)_3.5rem_5rem_7rem_7rem]'}`}
+                                  >
+                                    {podeCriarPedido ? <div role="columnheader" className={th}>Sel.</div> : null}
+                                    <div role="columnheader" className={th}>Código</div>
+                                    <div role="columnheader" className={th}>Produto</div>
+                                    <div role="columnheader" className={th}>UN</div>
+                                    <div role="columnheader" className={thNum}>Qtd</div>
+                                    <div role="columnheader" className={thNum}>Preço pago</div>
+                                    <div role="columnheader" className={thNum}>Subtotal</div>
+                                  </div>
+                                </div>
+                                <div role="rowgroup">
                                   {itensNota.map((it, i) => {
                                     const k = chaveItem(n.id, it, i);
                                     const marcado = Boolean(selecionados[k]);
                                     const unitCents = it.preco_unitario_cents ?? (it.quantidade > 0 ? Math.round(it.total_cents / it.quantidade) : 0);
                                     return (
-                                      <tr key={k}>
+                                      <div
+                                        key={k}
+                                        role="row"
+                                        className={`grid items-center border-b border-line last:border-b-0 ${podeCriarPedido ? 'grid-cols-[3rem_minmax(96px,0.9fr)_minmax(180px,2.4fr)_3.5rem_5rem_7rem_7rem]' : 'grid-cols-[minmax(96px,0.9fr)_minmax(180px,2.4fr)_3.5rem_5rem_7rem_7rem]'}`}
+                                      >
                                         {podeCriarPedido ? (
-                                          <td className={td}>
+                                          <div role="cell" className="px-3.5 py-2">
                                             <input
                                               type="checkbox"
                                               checked={marcado}
@@ -239,19 +250,19 @@ export function NotasFiscaisItens({ clienteId }: { clienteId: string }) {
                                               data-testid={`cliente360.nota.item.chk.${it.produto_codigo}`}
                                               className="h-4 w-4 accent-[#1E3350]"
                                             />
-                                          </td>
+                                          </div>
                                         ) : null}
-                                        <td className={`${td} font-mono font-semibold`}>{it.produto_codigo}</td>
-                                        <td className={td}>{it.produto_nome}</td>
-                                        <td className={td}>{it.unidade || 'UN'}</td>
-                                        <td className={tdNum}>{formatarQuantidade(it.quantidade, it.unidade ?? null, { semSigla: true })}</td>
-                                        <td className={tdNum}>{formatBRL(unitCents)}</td>
-                                        <td className={`${tdNum} font-semibold`}>{formatBRL(it.total_cents)}</td>
-                                      </tr>
+                                        <div role="cell" className="px-3.5 py-2 font-mono text-[12px] font-semibold">{it.produto_codigo}</div>
+                                        <div role="cell" className="px-3.5 py-2 text-[12px]">{it.produto_nome}</div>
+                                        <div role="cell" className="px-3.5 py-2 text-[12px]">{it.unidade || 'UN'}</div>
+                                        <div role="cell" className="px-3.5 py-2 text-right text-[12px] tabular-nums">{formatarQuantidade(it.quantidade, it.unidade ?? null, { semSigla: true })}</div>
+                                        <div role="cell" className="px-3.5 py-2 text-right text-[12px] tabular-nums">{formatBRL(unitCents)}</div>
+                                        <div role="cell" className="px-3.5 py-2 text-right text-[12px] font-semibold tabular-nums">{formatBRL(it.total_cents)}</div>
+                                      </div>
                                     );
                                   })}
-                                </tbody>
-                              </table>
+                                </div>
+                              </div>
                             )}
                           </td>
                         </tr>
