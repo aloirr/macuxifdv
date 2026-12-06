@@ -46,7 +46,7 @@ const permissoesVistas = (): MotorPermissoes | undefined => permissoesDaConsulta
 
 /** Catálogo de teste: oferece e implementa a consulta (lê os parâmetros do PRÓPRIO módulo e o usuário da requisição). */
 const catalogoApi = definirModuloApi({
-  manifesto: defineModule({ ...catalogo, ofereceConsultas: ['catalogo.precos_cliente@1', 'catalogo.outra@1'] }),
+  manifesto: defineModule({ ...catalogo, ofereceConsultas: [...new Set([...(catalogo.ofereceConsultas ?? []), 'catalogo.precos_cliente@1', 'catalogo.outra@1'])] }),
   consultas: [
     implementarConsulta(PRECOS, async (e, ctx) => {
       dbDaConsulta = ctx.db;
@@ -152,7 +152,7 @@ describe('E1 — tx.consultar no createApp (ADR 0012)', () => {
 
   it('montagem: consulta usada que o dono instalado não oferece = a API não sobe', () => {
     // o manifesto real do Catálogo passou a oferecer a consulta (T-0029): aqui ele é tirado de propósito
-    const semOferta = definirModuloApi({ manifesto: defineModule({ ...catalogo, ofereceConsultas: [] }) });
+    const semOferta = definirModuloApi({ manifesto: defineModule({ ...catalogo, ofereceConsultas: (catalogo.ofereceConsultas ?? []).filter((c) => c !== 'catalogo.precos_cliente@1') }) });
     expect(() => createApp({ ...opcoesDeTeste(), modulos: modulosDeTeste({ catalogo: semOferta, vendedor: vendedorApi }) })).toThrow(
       'vendedor usa a consulta catalogo.precos_cliente@1, que catalogo não oferece',
     );
@@ -241,7 +241,7 @@ describe("ADR 0025 — tx.consultar com { licenca: 'tenant' }", () => {
   type Visto = { id: string; perfil: string; tenant: string; modulos: readonly string[] };
   const vistos: Visto[] = [];
   const catalogoQueVe = definirModuloApi({
-    manifesto: defineModule({ ...catalogo, ofereceConsultas: ['catalogo.precos_cliente@1'] }),
+    manifesto: defineModule({ ...catalogo, ofereceConsultas: [...new Set([...(catalogo.ofereceConsultas ?? []), 'catalogo.precos_cliente@1'])] }),
     consultas: [
       implementarConsulta(PRECOS, async (e, ctx) => {
         dbDaConsulta = ctx.db;
