@@ -84,6 +84,9 @@ const DEFINER_REVISADAS: Record<string, string> = {
     'Assistente IA (0128, ADR 0090): exige plataforma.tenant_atual() (42501 sem contexto); devolve provedor ativo cifrado, travas globais e cotas/uso do tenant e do usuário no mês (Manaus); search_path fixo; só macuxi_app',
   'plataforma.ia_status_usuario(p_usuario_id uuid)':
     'Assistente IA (0128, ADR 0090): exige plataforma.tenant_atual() (42501 sem contexto); status leve para a UI (sem cifra: disponivel, habilitado_empresa, provedor_configurado, usado_mes, limite_mes); search_path fixo; só macuxi_app',
+  // Frente F (0130, ADR 0092, RN-INT-35): autenticação POST /compat/maxpedido/Login antes de conhecer o tenant
+  'integracao.autenticar_compat_login(p_login text)':
+    'Modo 3 Compatibilidade maxPedido (0130, ADR 0092, RN-INT-35): leitura sem tenant pelo login gerado pelo servidor (case-insensitive, btrim); exige tenant ativo, empresa_modo = compatibilidade_maxpedido e credencial ativa não revogada; devolve no máximo 1 linha para verificação Argon2id; search_path fixo; só macuxi_app',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do
@@ -394,6 +397,11 @@ const INDICES_UNICOS_GLOBAIS: Record<string, string> = {
   // oráculo (mesma resposta e mesmo tempo). Parcial: fora o apagado e o provisório @sem-email.invalid (RN-CORE-58).
   'core.usuario_email_global_uk':
     'e-mail normalizado único entre as empresas (ADR 0078, decisão do dono); a colisão só aparece ao admin no cadastro (409 auditado), nunca no login',
+  // Frente F (0130, ADR 0092, RN-INT-35): login do integrador maxPedido é gerado exclusivamente pelo servidor (prefixo mx_compat_<codigo>)
+  // para identificar o tenant em POST /compat/maxpedido/Login antes do contexto de tenant; nenhum tenant escolhe o valor e o login
+  // falho responde em tempo constante (dummy Argon2id) sem oráculo.
+  'integracao.compat_credencial_login_uk':
+    'login gerado pelo servidor para POST /compat/maxpedido/Login antes do contexto de tenant (ADR 0092, RN-INT-35); nenhum tenant escolhe o valor e a autenticação usa tempo constante sem oráculo',
 };
 
 type Definer = { assinatura: string; config: string[] | null; publico: boolean };
