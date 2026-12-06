@@ -169,7 +169,8 @@ describe.skipIf(semBanco())('T-0071 — ciclo do orçamento pelo caminho do app:
       `select i.id, i.preco_cents::int as preco_cents
          from catalogo.cliente_tabela_preco c
          join catalogo.tabela_preco_item i on i.tabela_preco_id = c.tabela_preco_id and i.tenant_id = c.tenant_id
-        where c.cliente_id = $1 and c.deleted_at is null and i.produto_id = $2 and i.unidade is null and i.deleted_at is null
+         join core.produto p on p.id = i.produto_id and p.tenant_id = i.tenant_id and p.deleted_at is null
+        where c.cliente_id = $1 and c.deleted_at is null and i.produto_id = $2 and upper(i.unidade) = upper(p.unidade) and i.deleted_at is null
           and (i.vigencia_inicio is null or i.vigencia_inicio <= now()) and (i.vigencia_fim is null or i.vigencia_fim > now())
             -- RN-CAT-06 / RN-CORE-39 (T-0149): só a linha da filial do cliente; a tabela sem item nessa filial cai na filial padrão
             and i.filial_id = coalesce(
@@ -185,7 +186,7 @@ describe.skipIf(semBanco())('T-0071 — ciclo do orçamento pelo caminho do app:
     const r = await q<{ id: string }>(
       `select p.id
          from catalogo.cliente_tabela_preco c
-         join catalogo.tabela_preco_item i on i.tabela_preco_id = c.tabela_preco_id and i.tenant_id = c.tenant_id and i.unidade is null and i.deleted_at is null
+         join catalogo.tabela_preco_item i on i.tabela_preco_id = c.tabela_preco_id and i.tenant_id = c.tenant_id and i.deleted_at is null
               and (i.vigencia_inicio is null or i.vigencia_inicio <= now()) and (i.vigencia_fim is null or i.vigencia_fim > now())
             -- RN-CAT-06 / RN-CORE-39 (T-0149): só a linha da filial do cliente; a tabela sem item nessa filial cai na filial padrão
             and i.filial_id = coalesce(
@@ -194,7 +195,7 @@ describe.skipIf(semBanco())('T-0071 — ciclo do orçamento pelo caminho do app:
                   and exists (select 1 from catalogo.tabela_preco_item x
                                where x.tenant_id = c.tenant_id and x.tabela_preco_id = c.tabela_preco_id and x.filial_id = cl.filial_id and x.deleted_at is null)),
               (select f.id from core.filial f where f.tenant_id = c.tenant_id and f.padrao and f.deleted_at is null))
-         join core.produto p on p.id = i.produto_id and p.ativo and p.deleted_at is null
+         join core.produto p on p.id = i.produto_id and p.tenant_id = i.tenant_id and p.ativo and p.deleted_at is null and upper(i.unidade) = upper(p.unidade)
         where c.cliente_id = $1 and c.deleted_at is null
         order by p.sku limit 1`,
       [cliente],
