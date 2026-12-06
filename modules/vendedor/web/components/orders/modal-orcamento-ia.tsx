@@ -220,23 +220,10 @@ export function ModalOrcamentoIa({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="ia-orcamento-solicitacao" className="text-[12px] font-semibold text-ink-2">
-                Descreva o orçamento
-              </label>
-              <div className="flex items-start gap-2">
-                <textarea
-                  id="ia-orcamento-solicitacao"
-                  data-testid="ia-orcamento.campo"
-                  rows={4}
-                  maxLength={1500}
-                  value={solicitacao}
-                  onChange={(e) => {
-                    setSolicitacao(e.target.value);
-                    setCanal('texto');
-                  }}
-                  placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
-                  className="w-full rounded-md border border-line bg-surface p-2.5 text-[13px] text-ink outline-none focus:border-accent"
-                />
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="ia-orcamento-solicitacao" className="text-[12px] font-semibold text-ink-2">
+                  Descreva o orçamento
+                </label>
                 <Button
                   type="button"
                   size="sm"
@@ -247,6 +234,19 @@ export function ModalOrcamentoIa({
                   {gravando ? 'Ouvindo…' : 'Voz'}
                 </Button>
               </div>
+              <textarea
+                id="ia-orcamento-solicitacao"
+                data-testid="ia-orcamento.campo"
+                rows={4}
+                maxLength={1500}
+                value={solicitacao}
+                onChange={(e) => {
+                  setSolicitacao(e.target.value);
+                  setCanal('texto');
+                }}
+                placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
+                className="w-full rounded-md border border-line bg-surface p-2.5 text-[13px] text-ink outline-none focus:border-accent"
+              />
             </div>
           </>
         ) : (
