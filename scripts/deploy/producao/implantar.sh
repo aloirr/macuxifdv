@@ -269,6 +269,6 @@ log "link fixo dos apps: campo=$(destino_app CAMPO), gestao=$(destino_app GESTAO
 
 log "alerta: $(systemctl is-active macuxi-alerta.timer 2>/dev/null || echo '?') ($( /opt/macuxi/alerta-saude.sh --mostrar 2>/dev/null | head -n 1 || echo 'estado ?'))"
 
-docker image prune -f >/dev/null
+docker image prune -a -f --filter "until=48h" >/dev/null 2>&1 || true
 dc ps --format 'table {{.Service}}\t{{.Status}}'
 log "publicado: $VERSAO"

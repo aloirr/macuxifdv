@@ -45,6 +45,24 @@ DOCKER_POOL="${MACUXI_DOCKER_POOL:-192.168.200.0/21}"
 export DEBIAN_FRONTEND=noninteractive
 log() { echo "[preparar-vm] $*"; }
 
+# ---------- 0. espaço livre em disco (evita ENOSPC com imagens Docker/apt/journal antigos) ----------
+livre_mib="$(df -Pm / | awk 'NR==2 {print $4}')"
+if [ "${livre_mib:-0}" -lt 3072 ]; then
+  log "espaço livre em / baixo (${livre_mib:-0} MiB < 3072 MiB): limpando cache apt, journal >100M e imagens Docker ociosas"
+  apt-get clean -qq 2>/dev/null || true
+  journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+  if command -v docker >/dev/null 2>&1; then
+    docker builder prune -af >/dev/null 2>&1 || true
+    docker image prune -a -f --filter "until=48h" >/dev/null 2>&1 || true
+    livre_mib="$(df -Pm / | awk 'NR==2 {print $4}')"
+    if [ "${livre_mib:-0}" -lt 1536 ]; then
+      docker image prune -a -f --filter "until=1h" >/dev/null 2>&1 || true
+      livre_mib="$(df -Pm / | awk 'NR==2 {print $4}')"
+    fi
+  fi
+  log "espaço livre em / após limpeza: ${livre_mib:-0} MiB"
+fi
+
 # ---------- 1. fuso ----------
 if [ "$(timedatectl show -p Timezone --value 2>/dev/null)" != "UTC" ]; then
   timedatectl set-timezone UTC
