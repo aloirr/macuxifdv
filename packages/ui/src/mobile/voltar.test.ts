@@ -80,8 +80,8 @@ describe('folha alta e teclado (T-0072): partes puras', () => {
     expect(src).toContain('const comRolagem = Boolean(rolavel || evitarTeclado);');
     expect(src).toContain('useTecladoNaFolha(Boolean(evitarTeclado) && montado)');
     expect(src).toContain("maxima !== undefined ? { maxHeight: maxima } : null");
-    // sem teclado, o respiro de baixo é o de antes (22 + área segura)
-    expect(src).toContain('teclado.cobertura > 0 ? 12 : 22 + insets.bottom');
+    // sem teclado, o respiro de baixo usa a função pura com área segura (e piso de 48 dp no Android)
+    expect(src).toContain('const respiroBaixo = respiroInferiorDaFolha({');
     // toque num botão da folha com o teclado aberto vale no primeiro toque
     expect(src).toContain('keyboardShouldPersistTaps="handled"');
     // o ouvinte de teclado é removido ao fechar
