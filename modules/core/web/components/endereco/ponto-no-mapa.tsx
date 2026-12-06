@@ -68,7 +68,12 @@ export default function PontoNoMapa({ valor, onChange, centro, disabled }: Ponto
   const inicio: [number, number] = valor ? [valor.lat, valor.lng] : centro;
   return (
     <MapContainer center={inicio} zoom={valor ? 16 : 12} scrollWheelZoom={!disabled} className="fv-map relative z-0 h-full w-full" attributionControl={false}>
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap" maxZoom={19} />
+      <TileLayer
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution="© OpenStreetMap"
+        maxZoom={19}
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
       <AttributionControl prefix={false} position="bottomright" />
       <Medida />
       <Seguir valor={valor} />

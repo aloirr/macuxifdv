@@ -134,7 +134,12 @@ export default function RouteMap({ bases, routes, sellerNames, dense, focusKey, 
 
   return (
     <MapContainer center={center} zoom={11} scrollWheelZoom className="fv-map h-full w-full" preferCanvas attributionControl={false}>
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap" maxZoom={19} />
+      <TileLayer
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution="© OpenStreetMap"
+        maxZoom={19}
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
       <AttributionControl prefix={false} position="bottomright" />
       <ResizeWatcher />
       <FitBounds points={points} signature={signature} />
