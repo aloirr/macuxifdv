@@ -180,6 +180,53 @@
           "coluna": "telefone",
           "tipo_sql": "NVARCHAR(30) NULL",
           "regra": {}
+        },
+        {
+          "campo": "minimo_cif_cents",
+          "obrigatorio": false,
+          "tipo": "centavos",
+          "tamanho_max": null,
+          "formato": "centavos inteiros, sem separador (R$ 15,00 = 1500); 0 ou mais",
+          "exemplo": "0",
+          "observacao": null,
+          "coluna": "minimo_cif_cents",
+          "tipo_sql": "DECIMAL(19, 0) NULL",
+          "regra": {
+            "inteiro": true,
+            "min": 0
+          }
+        },
+        {
+          "campo": "minimo_faturamento_cents",
+          "obrigatorio": false,
+          "tipo": "centavos",
+          "tamanho_max": null,
+          "formato": "centavos inteiros, sem separador (R$ 15,00 = 1500); 0 ou mais",
+          "exemplo": "0",
+          "observacao": null,
+          "coluna": "minimo_faturamento_cents",
+          "tipo_sql": "DECIMAL(19, 0) NULL",
+          "regra": {
+            "inteiro": true,
+            "min": 0
+          }
+        },
+        {
+          "campo": "modalidade_frete_padrao",
+          "obrigatorio": false,
+          "tipo": "enum",
+          "tamanho_max": null,
+          "formato": "uma destas opções: cif, fob",
+          "exemplo": "cif",
+          "observacao": null,
+          "coluna": "modalidade_frete_padrao",
+          "tipo_sql": "NVARCHAR(40) NULL",
+          "regra": {
+            "opcoes": [
+              "cif",
+              "fob"
+            ]
+          }
         }
       ],
       "regras_entidade": [],
@@ -1128,7 +1175,8 @@
       ],
       "colunas_so_conector": [
         "oferece_junto",
-        "etiquetas"
+        "etiquetas",
+        "similares"
       ]
     },
     {
@@ -1697,6 +1745,45 @@
           "tipo_sql": "NVARCHAR(200) NULL",
           "regra": {},
           "referencia": "filial"
+        },
+        {
+          "campo": "previsao_chegada_em",
+          "obrigatorio": false,
+          "tipo": "data",
+          "tamanho_max": null,
+          "formato": "AAAA-MM-DD",
+          "exemplo": "2026-11-01",
+          "observacao": null,
+          "coluna": "previsao_chegada_em",
+          "tipo_sql": "DATE NULL",
+          "regra": {}
+        },
+        {
+          "campo": "oc_numero",
+          "obrigatorio": false,
+          "tipo": "texto",
+          "tamanho_max": 60,
+          "formato": null,
+          "exemplo": "Exemplo 1",
+          "observacao": null,
+          "coluna": "oc_numero",
+          "tipo_sql": "NVARCHAR(60) NULL",
+          "regra": {}
+        },
+        {
+          "campo": "oc_quantidade_escala4",
+          "obrigatorio": false,
+          "tipo": "número",
+          "tamanho_max": null,
+          "formato": "inteiro maior ou igual a 0",
+          "exemplo": "0",
+          "observacao": null,
+          "coluna": "oc_quantidade_escala4",
+          "tipo_sql": "INT NULL",
+          "regra": {
+            "inteiro": true,
+            "min": 0
+          }
         }
       ],
       "regras_entidade": [],
@@ -3345,7 +3432,9 @@
         }
       ],
       "regras_entidade": [],
-      "colunas_so_conector": []
+      "colunas_so_conector": [
+        "itens"
+      ]
     }
   ]
 }

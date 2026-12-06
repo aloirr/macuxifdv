@@ -27,8 +27,17 @@ CREATE TABLE dbo.tha_filial (
     bairro NVARCHAR(80) NOT NULL,
     cep NVARCHAR(9) NOT NULL,
     telefone NVARCHAR(30) NULL,
+    minimo_cif_cents DECIMAL(19, 0) NULL,
+    minimo_faturamento_cents DECIMAL(19, 0) NULL,
+    modalidade_frete_padrao NVARCHAR(40) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_filial PRIMARY KEY (external_id));
+GO
+IF COL_LENGTH('dbo.tha_filial', 'minimo_cif_cents') IS NULL ALTER TABLE dbo.tha_filial ADD minimo_cif_cents DECIMAL(19, 0) NULL;
+GO
+IF COL_LENGTH('dbo.tha_filial', 'minimo_faturamento_cents') IS NULL ALTER TABLE dbo.tha_filial ADD minimo_faturamento_cents DECIMAL(19, 0) NULL;
+GO
+IF COL_LENGTH('dbo.tha_filial', 'modalidade_frete_padrao') IS NULL ALTER TABLE dbo.tha_filial ADD modalidade_frete_padrao NVARCHAR(40) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_tha_filial_alterado' AND object_id = OBJECT_ID('dbo.tha_filial'))
 CREATE INDEX ix_tha_filial_alterado ON dbo.tha_filial (alterado_em, external_id);
@@ -133,6 +142,7 @@ CREATE TABLE dbo.tha_produto (
     marca_referencia_3 NVARCHAR(120) NULL,
     oferece_junto NVARCHAR(MAX) NULL,
     etiquetas NVARCHAR(MAX) NULL,
+    similares NVARCHAR(MAX) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_produto PRIMARY KEY (external_id));
 GO
@@ -229,8 +239,17 @@ CREATE TABLE dbo.tha_estoque (
     ativo TINYINT NOT NULL CONSTRAINT df_tha_estoque_ativo DEFAULT 1,
     deposito_nome NVARCHAR(120) NULL,
     filial_external_id NVARCHAR(200) NULL,
+    previsao_chegada_em DATE NULL,
+    oc_numero NVARCHAR(60) NULL,
+    oc_quantidade_escala4 INT NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_estoque PRIMARY KEY (external_id));
+GO
+IF COL_LENGTH('dbo.tha_estoque', 'previsao_chegada_em') IS NULL ALTER TABLE dbo.tha_estoque ADD previsao_chegada_em DATE NULL;
+GO
+IF COL_LENGTH('dbo.tha_estoque', 'oc_numero') IS NULL ALTER TABLE dbo.tha_estoque ADD oc_numero NVARCHAR(60) NULL;
+GO
+IF COL_LENGTH('dbo.tha_estoque', 'oc_quantidade_escala4') IS NULL ALTER TABLE dbo.tha_estoque ADD oc_quantidade_escala4 INT NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_tha_estoque_alterado' AND object_id = OBJECT_ID('dbo.tha_estoque'))
 CREATE INDEX ix_tha_estoque_alterado ON dbo.tha_estoque (alterado_em, external_id);
@@ -358,6 +377,10 @@ IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_codigo_municipio') IS NULL AL
 GO
 IF COL_LENGTH('dbo.tha_cliente', 'endereco_entrega_cep') IS NULL ALTER TABLE dbo.tha_cliente ADD endereco_entrega_cep NVARCHAR(9) NULL;
 GO
+IF COL_LENGTH('dbo.tha_cliente', 'credito_disponivel_cents') IS NULL ALTER TABLE dbo.tha_cliente ADD credito_disponivel_cents DECIMAL(19, 0) NULL;
+GO
+IF COL_LENGTH('dbo.tha_cliente', 'credito_devolucao_cents') IS NULL ALTER TABLE dbo.tha_cliente ADD credito_devolucao_cents DECIMAL(19, 0) NULL;
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_tha_cliente_alterado' AND object_id = OBJECT_ID('dbo.tha_cliente'))
 CREATE INDEX ix_tha_cliente_alterado ON dbo.tha_cliente (alterado_em, external_id);
 GO
@@ -462,6 +485,7 @@ CREATE TABLE dbo.tha_nota (
     forma_pagamento NVARCHAR(120) NULL,
     nf_origem_numero NVARCHAR(40) NULL,
     nf_origem_serie NVARCHAR(10) NULL,
+    itens NVARCHAR(MAX) NULL,
     linha_hash CHAR(64) NULL,
     CONSTRAINT pk_tha_nota PRIMARY KEY (external_id));
 GO
@@ -476,7 +500,7 @@ CREATE INDEX ix_tha_nota_alterado ON dbo.tha_nota (alterado_em, external_id);
 GO
 -- ----- views que o Conector lê (uma por entidade, na ordem de carga) -----
 CREATE OR ALTER VIEW dbo.vw_macuxi_filial AS
-SELECT external_id, alterado_em, ativo, codigo, nome, cidade, uf, cnpj, logradouro, numero, complemento, bairro, cep, telefone
+SELECT external_id, alterado_em, ativo, codigo, nome, cidade, uf, cnpj, logradouro, numero, complemento, bairro, cep, telefone, minimo_cif_cents, minimo_faturamento_cents, modalidade_frete_padrao
 FROM dbo.tha_filial;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_vendedor AS
@@ -496,7 +520,7 @@ SELECT external_id, forma_external_id, codigo, descricao, parcelas_dias, prazo_m
 FROM dbo.tha_prazo_pagamento;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_produto AS
-SELECT external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, CASE WHEN referencia_1 IS NULL AND referencia_2 IS NULL AND referencia_3 IS NULL THEN NULL ELSE (SELECT r.marca_external_id, r.marca_nome, r.codigo FROM (VALUES (marca_referencia_codigo_1, marca_referencia_1, referencia_1), (marca_referencia_codigo_2, marca_referencia_2, referencia_2), (marca_referencia_codigo_3, marca_referencia_3, referencia_3)) AS r(marca_external_id, marca_nome, codigo) WHERE r.codigo IS NOT NULL FOR JSON PATH) END AS referencias, oferece_junto, etiquetas
+SELECT external_id, alterado_em, ativo, sku, ean, nome, marca, marca_codigo, categoria, unidade, embalagem_medida, embalagem_quantidade, caixa_master_unidade, caixa_master_quantidade, caixa_master_ean, catalogo_no_external_id, custo_cents, preco_venda_cents, desconto_maximo_pct, aplicacao, CASE WHEN referencia_1 IS NULL AND referencia_2 IS NULL AND referencia_3 IS NULL THEN NULL ELSE (SELECT r.marca_external_id, r.marca_nome, r.codigo FROM (VALUES (marca_referencia_codigo_1, marca_referencia_1, referencia_1), (marca_referencia_codigo_2, marca_referencia_2, referencia_2), (marca_referencia_codigo_3, marca_referencia_3, referencia_3)) AS r(marca_external_id, marca_nome, codigo) WHERE r.codigo IS NOT NULL FOR JSON PATH) END AS referencias, oferece_junto, etiquetas, similares
 FROM dbo.tha_produto;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_produto_unidade AS
@@ -512,11 +536,11 @@ SELECT external_id, alterado_em, ativo, produto_external_id, medida, quantidade_
 FROM dbo.tha_tabela_escalonada;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_estoque AS
-SELECT external_id, alterado_em, ativo, deposito_external_id, deposito_nome, produto_external_id, saldo, filial_external_id
+SELECT external_id, alterado_em, ativo, deposito_external_id, deposito_nome, produto_external_id, saldo, filial_external_id, CONVERT(CHAR(10), previsao_chegada_em, 23) AS previsao_chegada_em, oc_numero, oc_quantidade_escala4
 FROM dbo.tha_estoque;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente AS
-SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
+SELECT external_id, alterado_em, ativo, razao_social, nome_fantasia, documento, vendedor_external_id, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf, endereco_codigo_uf, endereco_codigo_municipio, endereco_cep, endereco_principal_logradouro, endereco_principal_numero, endereco_principal_complemento, endereco_principal_bairro, endereco_principal_cidade, endereco_principal_uf, endereco_principal_codigo_uf, endereco_principal_codigo_municipio, endereco_principal_cep, endereco_cobranca_logradouro, endereco_cobranca_numero, endereco_cobranca_complemento, endereco_cobranca_bairro, endereco_cobranca_cidade, endereco_cobranca_uf, endereco_cobranca_codigo_uf, endereco_cobranca_codigo_municipio, endereco_cobranca_cep, endereco_entrega_logradouro, endereco_entrega_numero, endereco_entrega_complemento, endereco_entrega_bairro, endereco_entrega_cidade, endereco_entrega_uf, endereco_entrega_codigo_uf, endereco_entrega_codigo_municipio, endereco_entrega_cep, latitude, longitude, telefone, email, limite_credito_cents, credito_disponivel_cents, credito_devolucao_cents, inscricao_estadual, ind_ie_dest, observacao, bloqueado, contatos, prazo_medio_max_dias, formas_pagamento, tabela_preco_external_id, canal, filial_external_id
 FROM dbo.tha_cliente;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_cliente_endereco AS
@@ -536,7 +560,7 @@ SELECT external_id, alterado_em, ativo, cliente_external_id, numero, parcela, CO
 FROM dbo.tha_titulo;
 GO
 CREATE OR ALTER VIEW dbo.vw_macuxi_nota AS
-SELECT external_id, alterado_em, ativo, cliente_external_id, vendedor_external_id, tipo, numero, serie, emitida_em, total_cents, quantidade_itens, pedido_uuid, cancelada, forma_pagamento, nf_origem_numero, nf_origem_serie
+SELECT external_id, alterado_em, ativo, cliente_external_id, vendedor_external_id, tipo, numero, serie, emitida_em, total_cents, quantidade_itens, pedido_uuid, cancelada, forma_pagamento, nf_origem_numero, nf_origem_serie, itens
 FROM dbo.tha_nota;
 GO
 -- ----- entrada de pedidos (Macuxi -> ERP): db/conector/entrada-pedido-modelo.sql -----
