@@ -7,7 +7,7 @@
  * só aparece para supervisor, gerente, analista e admin (shell). RN-PRO-01: nada de pedido.
  */
 import { api, downloadBlob, errorMessage, useSession } from '@macuxi/platform-sdk/web';
-import { Button, DEFAULT_TZ, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, KpiCard, KpiGrid, LoadingBlock, PageHeader, Panel, RodapeCadastro, rotuloComContagem, SeloSituacao, TabelaDados, TextField, type AcaoDoMenu, type ColunaDaTabela } from '@macuxi/ui/web';
+import { Button, DEFAULT_TZ, ErrorBlock, EstadoVazio, FilterBar, formatDateTime, KpiCard, KpiGrid, LoadingBlock, PageHeader, Panel, RodapeFixo, rotuloComContagem, SeloSituacao, TabelaDados, TextField, type ColunaDaTabela } from '@macuxi/ui/web';
 import { useCallback, useEffect, useState } from 'react';
 import { RelatorioRupturaApi, RelatorioShareApi, type RelatorioRupturaApi as RelatorioRuptura, type RelatorioShareApi as RelatorioShare } from '../../contracts';
 import { ROTULO_COLUNA_RUPTURA } from '../../domain/ruptura';
@@ -63,18 +63,13 @@ export function TradePage() {
   const comFiltro = !!(filtros.de || filtros.ate || filtros.cliente_id);
   const linhasShare = share.situacao === 'ok' ? share.dados.linhas : [];
   const linhasRuptura = ruptura.situacao === 'ok' ? ruptura.dados.linhas : [];
+  const atualizando = share.situacao === 'carregando' || ruptura.situacao === 'carregando';
+  const atualizar = () => {
+    recarregarShare();
+    recarregarRuptura();
+  };
   const loja = (nome: string | null) => nome ?? 'Loja sem cadastro';
   const dataHora = (iso: string) => formatDateTime(iso, fuso);
-
-  const maisAcoes: AcaoDoMenu[] = [
-    ...(share.situacao === 'ok' && linhasShare.length > 0
-      ? [{ id: 'csv-share', rotulo: 'Exportar CSV do share', testId: 'trade.share.csv', aoEscolher: () => downloadBlob(new Blob([shareCsv(share.dados)], { type: 'text/csv;charset=utf-8' }), 'share-x-meta.csv') }]
-      : []),
-    ...(ruptura.situacao === 'ok' && linhasRuptura.length > 0
-      ? [{ id: 'csv-ruptura', rotulo: 'Exportar CSV da ruptura', testId: 'trade.ruptura.csv', aoEscolher: () => downloadBlob(new Blob([rupturaCsv(ruptura.dados)], { type: 'text/csv;charset=utf-8' }), 'ruptura-por-loja.csv') }]
-      : []),
-    { id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => { recarregarShare(); recarregarRuptura(); } },
-  ];
 
   const colunasShare: ColunaDaTabela<LinhaShare>[] = [
     { id: 'loja', titulo: 'Loja', celula: (l) => loja(l.cliente_nome), texto: (l) => loja(l.cliente_nome), largura: '260px' },
@@ -149,7 +144,29 @@ export function TradePage() {
           )}
         </Panel>
       </div>
-      <RodapeCadastro acoes={maisAcoes} testId="trade.rodape" />
+      <RodapeFixo testId="trade.rodape" rotulo="Ações de trade marketing">
+        {share.situacao === 'ok' && linhasShare.length > 0 && (
+          <Button
+            variant="secondary"
+            data-testid="trade.share.csv"
+            onClick={() => downloadBlob(new Blob([shareCsv(share.dados)], { type: 'text/csv;charset=utf-8' }), 'share-x-meta.csv')}
+          >
+            Exportar CSV do share
+          </Button>
+        )}
+        {ruptura.situacao === 'ok' && linhasRuptura.length > 0 && (
+          <Button
+            variant="secondary"
+            data-testid="trade.ruptura.csv"
+            onClick={() => downloadBlob(new Blob([rupturaCsv(ruptura.dados)], { type: 'text/csv;charset=utf-8' }), 'ruptura-por-loja.csv')}
+          >
+            Exportar CSV da ruptura
+          </Button>
+        )}
+        <Button variant="secondary" disabled={atualizando} onClick={atualizar} data-testid="trade.atualizar">
+          {atualizando ? 'Atualizando…' : 'Atualizar'}
+        </Button>
+      </RodapeFixo>
     </>
   );
 }
