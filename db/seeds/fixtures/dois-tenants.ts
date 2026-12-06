@@ -269,6 +269,16 @@ const G = {
   ia_empresa_config: 0xa1,
   ia_usuario_cota: 0xa2,
   ia_telemetria_execucao: 0xa3,
+  // 0130 (ADR 0092): Modo 3 Compatibilidade maxPedido
+  compat_credencial: 0xa4,
+  compat_endpoint_metrica: 0xa5,
+  compat_sequencia: 0xa6,
+  compat_pedido_mapa: 0xa7,
+  compat_cliente_mapa: 0xa8,
+  compat_staging: 0xa9,
+  // 0131 (Fase 2, T-0244 + T-0245): itens de NF-e e produtos similares
+  nota_fiscal_item: 0xaa,
+  produto_similar: 0xab,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -755,6 +765,13 @@ const ORDEM_T0032 = [
   'integracao.conexao_erp_rest',
   'integracao.erp_cursor',
   'integracao.webhook_recebido',
+  // 0130 (ADR 0092): Modo 3 Compatibilidade maxPedido
+  'integracao.compat_credencial',
+  'integracao.compat_endpoint_metrica',
+  'integracao.compat_sequencia',
+  'integracao.compat_pedido_mapa',
+  'integracao.compat_cliente_mapa',
+  'integracao.compat_staging',
 ] as const;
 type TabelaT0032 = (typeof ORDEM_T0032)[number];
 
@@ -836,10 +853,12 @@ export const ORDEM_TABELAS = [
   'vendedor.pedido_evento',
   ...ORDEM_T0032,
   ...ORDEM_T0013,
-  // 0019 (T-0066): notas do ERP (FK do cliente)
+  // 0019 (T-0066): notas do ERP (FK do cliente) e 0131 (T-0244): itens da NF-e (FK -> core.nota_erp, core.cliente)
   'core.nota_erp',
-  // 0020 (T-0071): relacionados do produto (sem FK para core.produto)
+  'core.nota_fiscal_item',
+  // 0020 (T-0071): relacionados do produto e 0131 (T-0245): produtos similares (sem FK para core.produto)
   'catalogo.produto_relacao',
+  'catalogo.produto_similar',
   // 0045 (T-0113): marcas concorrentes (antes da referência: FK produto_referencia_marca_fk)
   'catalogo.marca_concorrente',
   // 0033 (T-0085): referências cruzadas (sem FK para core.produto; desde a 0045, FK para catalogo.marca_concorrente)
@@ -1487,7 +1506,29 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
     ...dadosT0032(hojeA),
     ...dadosT0013(hojeA, hojeB),
     'core.nota_erp': dadosNotaErp(hojeA, hojeB),
+    'core.nota_fiscal_item': [
+      {
+        id: a('nota_fiscal_item', 1), tenant_id: tA, nota_id: a('nota_erp', 1), cliente_id: A.clientes.c1, sequencia: 1,
+        produto_id: A.produtos.p1, produto_codigo: 'SKU-A1', produto_nome: 'Produto A1', unidade: 'UN', fator: 1,
+        quantidade: 2, preco_unitario_cents: 142_500, total_cents: 285_000, erp_alterado_em: null, deleted_at: null, external_id: 'NFI-A-5001-1',
+      },
+      {
+        id: b('nota_fiscal_item', 1), tenant_id: tB, nota_id: b('nota_erp', 1), cliente_id: B.clientes.c1, sequencia: 1,
+        produto_id: b('produto', 1), produto_codigo: 'SKU-B1', produto_nome: 'Produto B1', unidade: 'UN', fator: 1,
+        quantidade: 1, preco_unitario_cents: 150_000, total_cents: 150_000, erp_alterado_em: null, deleted_at: null, external_id: 'NFI-B-900-1',
+      },
+    ],
     'catalogo.produto_relacao': dadosProdutoRelacao(),
+    'catalogo.produto_similar': [
+      {
+        id: a('produto_similar', 1), tenant_id: tA, produto_id: A.produtos.p1, similar_produto_id: A.produtos.p2,
+        ordem: 1, motivo: 'Substituto direto', ativo: true, erp_alterado_em: null, deleted_at: null, external_id: 'SIM-A-1',
+      },
+      {
+        id: b('produto_similar', 1), tenant_id: tB, produto_id: b('produto', 1), similar_produto_id: b('produto', 2),
+        ordem: 1, motivo: 'Substituto direto', ativo: true, erp_alterado_em: null, deleted_at: null, external_id: 'SIM-B-1',
+      },
+    ],
     'catalogo.marca_concorrente': dadosMarcaConcorrente(),
     'vendedor.pedido_devolucao': dadosPedidoDevolucao(hojeA, hojeB),
     'vendedor.pedido_aprovacao': dadosPedidoAprovacao(hojeB),
@@ -2156,6 +2197,31 @@ function dadosT0032(hojeA: string): Pick<DadosFixture, TabelaT0032> {
     'integracao.webhook_recebido': [
       { id: a('webhook_recebido', 1), tenant_id: tA, conexao_id: a('conexao_erp_rest', 1), webhook_id: 'wh_alfa_0001', evento_nome: 'cadastros.produto.alterado@v1', timestamp_s: 1761825600, status: 'concluido', payload: null, tentativas: 1, recebido_em: T('12:00:00'), processado_em: T('12:00:01'), erro: null, ...comuns },
       { id: b('webhook_recebido', 1), tenant_id: tB, conexao_id: b('conexao_erp_rest', 1), webhook_id: 'wh_beta_0001', evento_nome: 'cadastros.cliente.alterado@v1', timestamp_s: 1761825660, status: 'recebido', payload: { id: 'cli-b-1' }, tentativas: 0, recebido_em: T('12:01:00'), processado_em: null, erro: null, ...comuns },
+    ],
+    // 0130 (ADR 0092): Modo 3 Compatibilidade maxPedido
+    'integracao.compat_credencial': [
+      { id: a('compat_credencial', 1), tenant_id: tA, login: 'compat.alfa', senha_hash: '$argon2id$v=19$m=1,t=1,p=1$c2Fs$aGFzaA', versao_senha: 1, versao_pepper: 1, ativo: true, ultimo_login_em: null, revogada_em: null, ...comuns },
+      { id: b('compat_credencial', 1), tenant_id: tB, login: 'compat.beta', senha_hash: '$argon2id$v=19$m=1,t=1,p=1$c2Fs$aGFzaA', versao_senha: 1, versao_pepper: 1, ativo: true, ultimo_login_em: null, revogada_em: null, ...comuns },
+    ],
+    'integracao.compat_endpoint_metrica': [
+      { id: a('compat_endpoint_metrica', 1), tenant_id: tA, endpoint: 'Produtos', modo_tratamento: 'ativo', direcao: 'entrada', ultima_chamada_em: T('12:00:00'), total_chamadas: 1, total_registros: 10, ultimo_lote_registros: 10, ultimo_status_http: 200, ...comuns },
+      { id: b('compat_endpoint_metrica', 1), tenant_id: tB, endpoint: 'Produtos', modo_tratamento: 'ativo', direcao: 'entrada', ultima_chamada_em: T('12:00:00'), total_chamadas: 1, total_registros: 5, ultimo_lote_registros: 5, ultimo_status_http: 200, ...comuns },
+    ],
+    'integracao.compat_sequencia': [
+      { id: a('compat_sequencia', 1), tenant_id: tA, tipo: 'pedido', ultimo_numero: 100001, ...comuns },
+      { id: b('compat_sequencia', 1), tenant_id: tB, tipo: 'pedido', ultimo_numero: 100001, ...comuns },
+    ],
+    'integracao.compat_pedido_mapa': [
+      { id: a('compat_pedido_mapa', 1), tenant_id: tA, id_pedido: 100001, pedido_uuid: A.pedidos.p1, ...comuns },
+      { id: b('compat_pedido_mapa', 1), tenant_id: tB, id_pedido: 100001, pedido_uuid: B.pedidos.p1, ...comuns },
+    ],
+    'integracao.compat_cliente_mapa': [
+      { id: a('compat_cliente_mapa', 1), tenant_id: tA, id_cliente: 100001, pre_cadastro_uuid: A.clientes.c3, ...comuns },
+      { id: b('compat_cliente_mapa', 1), tenant_id: tB, id_cliente: 100001, pre_cadastro_uuid: B.clientes.c1, ...comuns },
+    ],
+    'integracao.compat_staging': [
+      { id: a('compat_staging', 1), tenant_id: tA, tipo_origem: 'marca', chave_origem: 'M-A1', chave_pai: null, dados: { nome: 'Marca Alfa' }, hash_dados: 'a'.repeat(64), ativo: true, ...comuns },
+      { id: b('compat_staging', 1), tenant_id: tB, tipo_origem: 'marca', chave_origem: 'M-B1', chave_pai: null, dados: { nome: 'Marca Beta' }, hash_dados: 'b'.repeat(64), ativo: true, ...comuns },
     ],
   };
 }
