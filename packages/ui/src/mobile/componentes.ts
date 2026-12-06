@@ -155,6 +155,29 @@ export function alturaMaximaDaFolha({ alturaCamada, topoSeguro = 0, teclado = 0 
   return Math.max(0, Math.round(alturaCamada - topo - FOLGA_TOPO_FOLHA - t));
 }
 
+/** Altura mínima segura da barra de navegação de 3 botões do Android (`||| O <`) quando o Modal não reporta inset inferior. */
+export const INSET_NAV_ANDROID_MINIMO = 48;
+
+/**
+ * Respiro inferior da `Folha`:
+ * - com o teclado aberto, o próprio teclado já cobre a barra de navegação → volta ao mínimo (`12`);
+ * - com o teclado fechado, soma `22` ao `insetBaixo` real e aplica piso de `48 dp` no Android para nunca ficar atrás
+ *   da barra de 3 botões (`||| O <`) caso o `<Modal>` não reporte o inset da navigation bar.
+ */
+export function respiroInferiorDaFolha({
+  insetBaixo,
+  tecladoCobertura,
+  ehAndroid,
+}: {
+  insetBaixo: number;
+  tecladoCobertura: number;
+  ehAndroid: boolean;
+}): number {
+  if (Number.isFinite(tecladoCobertura) && tecladoCobertura > 0) return 12;
+  const inset = Number.isFinite(insetBaixo) ? Math.max(0, Math.round(insetBaixo)) : 0;
+  return 22 + Math.max(inset, ehAndroid ? INSET_NAV_ANDROID_MINIMO : 0);
+}
+
 /**
  * Quanto o teclado cobre da camada da folha, medido em coordenadas da janela: base da camada (y + altura) menos o topo
  * do teclado (`endCoordinates.screenY`). Teclado fechado ou abaixo da camada → 0.
@@ -162,6 +185,29 @@ export function alturaMaximaDaFolha({ alturaCamada, topoSeguro = 0, teclado = 0 
 export function coberturaDoTeclado(baseDaCamada: number, topoDoTeclado: number | null | undefined): number {
   if (topoDoTeclado === null || topoDoTeclado === undefined || !Number.isFinite(topoDoTeclado) || !Number.isFinite(baseDaCamada)) return 0;
   return Math.max(0, Math.round(baseDaCamada - topoDoTeclado));
+}
+
+/**
+ * Cobertura do teclado compatível com Android edge-to-edge + `<Modal navigationBarTranslucent>`:
+ * usa `baseDaCamada - topoDoTeclado` e, se no Android a janela do Modal já retornar `0` apesar de `alturaTeclado > 0`,
+ * usa `alturaTeclado` (`e.endCoordinates.height`) para garantir que a folha sempre suba acima do Gboard.
+ */
+export function coberturaDoTecladoNoAndroid({
+  baseDaCamada,
+  topoDoTeclado,
+  alturaTeclado,
+  ehAndroid,
+}: {
+  baseDaCamada: number;
+  topoDoTeclado: number | null | undefined;
+  alturaTeclado: number | null | undefined;
+  ehAndroid: boolean;
+}): number {
+  const porScreenY = coberturaDoTeclado(baseDaCamada, topoDoTeclado);
+  const alt = alturaTeclado !== null && alturaTeclado !== undefined && Number.isFinite(alturaTeclado) ? Math.max(0, Math.round(alturaTeclado)) : 0;
+  if (!ehAndroid) return porScreenY;
+  if (porScreenY > 0) return porScreenY;
+  return alt;
 }
 
 /**

@@ -114,7 +114,7 @@ const MAX_LARGURA: Record<LarguraDoDialog, string> = {
 export function classesDoDialog(largura: LarguraDoDialog = 'padrao'): string {
   if (largura === 'janela-media' || largura === 'janela-grande')
     return `flex h-dvh w-full flex-col overflow-hidden rounded-none bg-surface shadow-none outline-none ${MAX_LARGURA[largura]} sm:h-auto sm:max-h-[calc(100dvh-4rem)] sm:rounded-2xl sm:shadow-xl`;
-  return `flex max-h-full w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl outline-none ${MAX_LARGURA[largura]} sm:rounded-2xl`;
+  return `flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl outline-none ${MAX_LARGURA[largura]} sm:rounded-2xl`;
 }
 
 /**

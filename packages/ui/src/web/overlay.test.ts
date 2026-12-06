@@ -50,10 +50,10 @@ describe('Dialog: largura', () => {
   it('a caixa focada pelo script não mostra contorno (o foco visível fica nos campos)', () => {
     expect(classesDoDialog().split(/\s+/)).toContain('outline-none');
   });
-  it('abaixo de 640 px segue folha na largura toda, em todas as larguras', () => {
+  it('abaixo de 640 px segue folha na largura toda com max-h-[90dvh], em todas as larguras', () => {
     for (const l of ['padrao', 'media', 'media-larga', 'larga', 'extra-larga'] as const)
       expect(classesDoDialog(l).split(/\s+/)).toEqual(
-        expect.arrayContaining(['w-full', 'rounded-t-2xl', 'max-h-full']),
+        expect.arrayContaining(['w-full', 'rounded-t-2xl', 'max-h-[90dvh]']),
       );
   });
 });

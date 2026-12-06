@@ -249,3 +249,31 @@ describe('Badge com linhas?: 1 | 2 (MC-1790, T-0186)', () => {
     expect(src).toMatch(/badge: \{[^}]*minHeight: 24/);
   });
 });
+
+describe('Folha Android: barra de 3 botões e teclado edge-to-edge (navigationBarTranslucent + SafeAreaProvider)', () => {
+  it('respiroInferiorDaFolha garante piso de 48 dp no Android sem teclado e reduz para 12 dp com teclado aberto', async () => {
+    const { INSET_NAV_ANDROID_MINIMO, respiroInferiorDaFolha, coberturaDoTecladoNoAndroid } = await import('./componentes');
+    expect(INSET_NAV_ANDROID_MINIMO).toBe(48);
+    // Android com Modal reportando inset=0: aplica piso 48 + 22 = 70 dp para não ficar atrás da barra ||| O <
+    expect(respiroInferiorDaFolha({ insetBaixo: 0, tecladoCobertura: 0, ehAndroid: true })).toBe(70);
+    // Android com inset real maior (ex.: 56 dp): respeita o maior
+    expect(respiroInferiorDaFolha({ insetBaixo: 56, tecladoCobertura: 0, ehAndroid: true })).toBe(78);
+    // iOS sem barra de 3 botões
+    expect(respiroInferiorDaFolha({ insetBaixo: 34, tecladoCobertura: 0, ehAndroid: false })).toBe(56);
+    // Com teclado aberto: volta ao mínimo (12 dp)
+    expect(respiroInferiorDaFolha({ insetBaixo: 48, tecladoCobertura: 310, ehAndroid: true })).toBe(12);
+
+    // Cobertura do teclado no Android edge-to-edge: usa screenY quando > 0 e cai para height quando screenY retorna 0
+    expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 900, topoDoTeclado: 580, alturaTeclado: 320, ehAndroid: true })).toBe(320);
+    expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 580, topoDoTeclado: 580, alturaTeclado: 310, ehAndroid: true })).toBe(310);
+    expect(coberturaDoTecladoNoAndroid({ baseDaCamada: 900, topoDoTeclado: 900, alturaTeclado: 0, ehAndroid: true })).toBe(0);
+  });
+
+  it('Folha e Dialogo usam navigationBarTranslucent, SafeAreaProvider com initialWindowMetrics e helpers Android', () => {
+    const f = ler('./folha.tsx');
+    expect(f).toContain('statusBarTranslucent navigationBarTranslucent');
+    expect(f).toContain('<SafeAreaProvider initialMetrics={initialWindowMetrics}>');
+    expect(f).toContain('respiroInferiorDaFolha(');
+    expect(f).toContain('coberturaDoTecladoNoAndroid(');
+  });
+});
