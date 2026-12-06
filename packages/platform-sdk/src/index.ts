@@ -68,3 +68,4 @@ export * from './porte';
 export * from './banco-dados';
 export * from './assistente-ia';
 export * from './mercos-contratos';
+export * from './usuarios-plataforma';
