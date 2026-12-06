@@ -132,7 +132,9 @@ export function descomprimirStreamComTeto(
       temporizador = setTimeout(() => {
         falhar(new ErroDescompressaoCorpo(408, 'tempo_esgotado', 'Tempo limite de descompressão excedido.'));
       }, opcoes.timeoutMs);
-      temporizador.unref?.();
+      if (typeof temporizador === 'object' && temporizador !== null && 'unref' in temporizador) {
+        (temporizador as { unref(): void }).unref();
+      }
     }
 
     decomp.on('data', (chunk: Buffer) => {
