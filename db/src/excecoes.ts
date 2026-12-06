@@ -229,6 +229,8 @@ export const TABELAS_FORA_DO_SYNC = [
   'integracao.compat_staging',
   /** 0131 (T-0244): itens de nota fiscal do ERP, consultados online em Cliente 360 › Notas fiscais e itens; fora do sync. */
   'core.nota_fiscal_item',
+  /** 0134 (Benchmark Mercos): notas fiscais faturadas por pedido no Hub (estorno reversível); só servidor. */
+  'integracao.pedido_faturamento_nota',
 ] as const;
 
 /**

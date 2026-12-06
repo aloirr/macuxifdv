@@ -371,6 +371,8 @@ export const prazoPagamento = vendedor.table('prazo_pagamento', {
    * tabela de cada produto. Somente leitura no BKO; prazo criado no BKO = 0 (numeric chega como string no `pg`).
    */
   percentual_ajuste: numeric('percentual_ajuste', { precision: 5, scale: 2 }).notNull().default('0'),
+  /** 0134 (Benchmark Mercos): valor mínimo do pedido em centavos (base sem ST/IPI) para liberar o prazo; 0 = sem mínimo. */
+  valor_minimo_cents: bigint('valor_minimo_cents', { mode: 'number' }).notNull().default(0),
 });
 
 /** Contador do número legível (uma linha por tenant; use a função vendedor.proximo_numero_pedido()). Fora do sync. */
@@ -403,7 +405,8 @@ export interface ItemFaturamentoPedido {
 /**
  * Faturamento do pedido (0013, RN-INT-08): uma linha por retorno faturado aceito (integracao.pedido.retorno_erp@1).
  * Idempotente por (tenant_id, evento_id). itens = o faturado NESTE retorno (some em pedido_item.quantidade_faturada e em
- * pedido.total_faturado_cents na mesma transação). A aplicação só lê e insere. Pull com o escopo do pedido.
+ * pedido.total_faturado_cents na mesma transação). Desde a 0134 suporta estorno reversível por NF (cancelada_em).
+ * Pull com o escopo do pedido.
  */
 export const pedidoFaturamento = vendedor.table('pedido_faturamento', {
   ...comuns(),
@@ -419,6 +422,12 @@ export const pedidoFaturamento = vendedor.table('pedido_faturamento', {
   nota_chave_acesso: text('nota_chave_acesso'),
   itens: jsonb('itens').$type<ItemFaturamentoPedido[]>().notNull().default([]),
   faturado_em: timestamp('faturado_em', { withTimezone: true }).notNull(),
+  /** 0134 (Benchmark Mercos): data/hora do estorno/cancelamento da NF no ERP (nulo = NF ativa). */
+  cancelada_em: timestamp('cancelada_em', { withTimezone: true }),
+  /** 0134 (Benchmark Mercos): evento de integração que estornou esta NF (nulo = NF ativa). */
+  cancelamento_evento_id: uuid('cancelamento_evento_id'),
+  /** 0134 (Benchmark Mercos): motivo do cancelamento/estorno da NF (1..300 chars; nulo = NF ativa ou sem motivo). */
+  cancelamento_motivo: text('cancelamento_motivo'),
 });
 
 /**

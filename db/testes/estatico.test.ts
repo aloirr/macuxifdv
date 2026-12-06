@@ -61,6 +61,8 @@ const TABELAS_INTEGRACAO = [
   // 0130 (Frente F, ADR 0092): integracao-compat-maxpedido-0130.db.test.ts
   'integracao.compat_credencial', 'integracao.compat_endpoint_metrica', 'integracao.compat_sequencia',
   'integracao.compat_pedido_mapa', 'integracao.compat_cliente_mapa', 'integracao.compat_staging',
+  // 0134 (Benchmark Mercos): benchmark-mercos-0134.db.test.ts
+  'integracao.pedido_faturamento_nota',
 ] as const;
 /** Tabelas do schema promotor (0015, T-0056): 9 cadastros de trade (pull) e 11 coletas (push). */
 const TABELAS_PROMOTOR = [
@@ -172,6 +174,8 @@ const TABELAS_0128 = [
 ] as const;
 /** Tabelas novas da 0131 (Fase 2: itens de NF-e e produtos similares; fase2-nota-itens-similares-cif-impostos-0131.db.test.ts). */
 const TABELAS_0131 = ['core.nota_fiscal_item', 'catalogo.produto_similar'] as const;
+/** Tabela nova da 0134 (Benchmark Mercos: categorias liberadas por cliente; benchmark-mercos-0134.db.test.ts). */
+const TABELAS_0134 = ['catalogo.cliente_categoria_liberada'] as const;
 /** Funções SECURITY DEFINER dos gatilhos de espelho da 0107 (ADR 0073, janela de transição). */
 const ESPELHO_0105 = ['plataforma.perfil_permissao_espelho', 'plataforma.perfil_espelho', 'plataforma.parametro_espelho', 'plataforma.tenant_semear_concessoes'];
 const migracoes = lerMigracoes();
@@ -303,6 +307,7 @@ describe('migrações (estático)', () => {
     expect(nomes[129]).toBe('0130_integracao_compat_maxpedido'); // Frente F (ADR 0092): Modo 3 Compatibilidade maxPedido (integracao-compat-maxpedido-0130.db.test.ts)
     expect(nomes[130]).toBe('0131_fase2_nota_itens_similares_cif_impostos'); // Fase 2 (T-0244..T-0247): core.nota_fiscal_item, catalogo.produto_similar, previsão de chegada no estoque, SUFRAMA no pedido/item e regras CIF por filial (fase2-nota-itens-similares-cif-impostos-0131.db.test.ts)
     expect(nomes[132]).toBe('0133_plataforma_assinatura_licencas_adicionais'); // Frente H: licencas_adicionais (+15% sem mudar o plano) em assinatura/assinatura_historico, sobrecargas contratadas_do_plano/situacao_das_licencas e funções BKO planos_ativos_bko / atualizar_assinatura_bko (licencas-adicionais-0133.db.test.ts)
+    expect(nomes[133]).toBe('0134_benchmark_mercos_prazo_fotos_categorias_estorno'); // Benchmark Mercos: valor_minimo_cents em prazo_pagamento, índice fotos por hash, restringir_categorias + catalogo.cliente_categoria_liberada, estorno reversível de NF em pedido_faturamento e integracao.pedido_faturamento_nota (benchmark-mercos-0134.db.test.ts)
     expect(nomes[61]).toBe('0062_core_catalogo_erp_ordem'); // T-0095 (RN-INT-02/04): erp_alterado_em em mais 9 tabelas do Core e do Catálogo, desligado_no_bko_em em filial e tabela_preco, gatilhos <tabela>_versao_erp e <tabela>_desligado_no_bko e 5 índices da maior versão (erp-ordem.test.ts)
     expect(nomes[60]).toBe('0061_vendedor_reserva_filial'); // T-0149 (RN-VEN-20): vendedor.pedido_item.filial_id derivada do pedido por gatilho e índice da reserva por (tenant, produto, filial) (reserva-filial.test.ts)
     expect(nomes[59]).toBe('0060_vendedor_pedido_item_marca'); // T-0159: vendedor.pedido_item.marca, retrato nulo 1..100 da marca do produto (pedido-item-marca.test.ts)
@@ -378,6 +383,7 @@ describe('migrações (estático)', () => {
         ...TABELAS_0127,
         ...TABELAS_0128,
         ...TABELAS_0131,
+        ...TABELAS_0134,
         'plataforma.super_admin_perfil_permissao',
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,

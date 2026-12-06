@@ -279,6 +279,9 @@ const G = {
   // 0131 (Fase 2, T-0244 + T-0245): itens de NF-e e produtos similares
   nota_fiscal_item: 0xaa,
   produto_similar: 0xab,
+  // 0134 (Benchmark Mercos): categorias liberadas por cliente e notas de faturamento no Hub
+  cliente_categoria_liberada: 0xac,
+  pedido_faturamento_nota: 0xad,
 } as const;
 
 const a = (grupo: keyof typeof G, seq: number) => idFixo('aaaaaaaa', G[grupo], seq);
@@ -772,6 +775,8 @@ const ORDEM_T0032 = [
   'integracao.compat_pedido_mapa',
   'integracao.compat_cliente_mapa',
   'integracao.compat_staging',
+  // 0134 (Benchmark Mercos): notas fiscais faturadas por pedido no Hub
+  'integracao.pedido_faturamento_nota',
 ] as const;
 type TabelaT0032 = (typeof ORDEM_T0032)[number];
 
@@ -859,6 +864,8 @@ export const ORDEM_TABELAS = [
   // 0020 (T-0071): relacionados do produto e 0131 (T-0245): produtos similares (sem FK para core.produto)
   'catalogo.produto_relacao',
   'catalogo.produto_similar',
+  // 0134 (Benchmark Mercos): categorias liberadas por cliente (FK composta -> catalogo.catalogo_no)
+  'catalogo.cliente_categoria_liberada',
   // 0045 (T-0113): marcas concorrentes (antes da referência: FK produto_referencia_marca_fk)
   'catalogo.marca_concorrente',
   // 0033 (T-0085): referências cruzadas (sem FK para core.produto; desde a 0045, FK para catalogo.marca_concorrente)
@@ -1528,6 +1535,10 @@ export function dadosDoisTenants(senhaHash: string, opcoes: OpcoesDadosFixture =
         id: b('produto_similar', 1), tenant_id: tB, produto_id: b('produto', 1), similar_produto_id: b('produto', 2),
         ordem: 1, motivo: 'Substituto direto', ativo: true, erp_alterado_em: null, deleted_at: null, external_id: 'SIM-B-1',
       },
+    ],
+    'catalogo.cliente_categoria_liberada': [
+      { id: a('cliente_categoria_liberada', 1), tenant_id: tA, cliente_id: A.clientes.c1, categoria_id: a('catalogo_no', 1), deleted_at: null, external_id: 'CCL-A-1' },
+      { id: b('cliente_categoria_liberada', 1), tenant_id: tB, cliente_id: B.clientes.c1, categoria_id: b('catalogo_no', 1), deleted_at: null, external_id: 'CCL-B-1' },
     ],
     'catalogo.marca_concorrente': dadosMarcaConcorrente(),
     'vendedor.pedido_devolucao': dadosPedidoDevolucao(hojeA, hojeB),
@@ -2223,6 +2234,18 @@ function dadosT0032(hojeA: string): Pick<DadosFixture, TabelaT0032> {
       { id: a('compat_staging', 1), tenant_id: tA, tipo_origem: 'marca', chave_origem: 'M-A1', chave_pai: null, dados: { nome: 'Marca Alfa' }, hash_dados: 'a'.repeat(64), ativo: true, ...comuns },
       { id: b('compat_staging', 1), tenant_id: tB, tipo_origem: 'marca', chave_origem: 'M-B1', chave_pai: null, dados: { nome: 'Marca Beta' }, hash_dados: 'b'.repeat(64), ativo: true, ...comuns },
     ],
+    'integracao.pedido_faturamento_nota': [
+      {
+        id: a('pedido_faturamento_nota', 1), tenant_id: tA, pedido_uuid: A.pedidos.p1, numero_nf: 'NF-A-1001', serie_nf: '1',
+        emitida_em: `${hojeA}T10:00:00Z`, total_cents: 100_000, itens_json: [{ sequencia: 1, produto_external_id: 'SKU-A1', quantidade: 1, valor_cents: 100_000 }],
+        faturada_em: `${hojeA}T10:05:00Z`, cancelada_em: null, cancelamento_motivo: null, ...comuns,
+      },
+      {
+        id: b('pedido_faturamento_nota', 1), tenant_id: tB, pedido_uuid: B.pedidos.p1, numero_nf: 'NF-B-2001', serie_nf: '1',
+        emitida_em: `${hojeA}T10:00:00Z`, total_cents: 50_000, itens_json: [{ sequencia: 1, produto_external_id: 'SKU-B1', quantidade: 1, valor_cents: 50_000 }],
+        faturada_em: `${hojeA}T10:05:00Z`, cancelada_em: null, cancelamento_motivo: null, ...comuns,
+      },
+    ],
   };
 }
 
@@ -2510,6 +2533,8 @@ export async function carregarDoisTenants(admin: ClientBase, opcoes: { senha?: s
           tabela === 'integracao.compat_staging' ||
           tabela === 'core.nota_fiscal_item' ||
           tabela === 'catalogo.produto_similar' ||
+          tabela === 'catalogo.cliente_categoria_liberada' ||
+          tabela === 'integracao.pedido_faturamento_nota' ||
           tabela === 'plataforma.ia_empresa_config' ||
           tabela === 'plataforma.ia_usuario_cota' ||
           tabela === 'plataforma.ia_telemetria_execucao') &&
