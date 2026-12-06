@@ -221,11 +221,12 @@ describe('RN-INT-12 (proposta): parâmetros de rota e query', () => {
 });
 
 describe('RN-INT-09: tabela de rotas do Hub', () => {
-  it('as 10 rotas do Conector, com status de sucesso e erros declarados; só o sinal é liberado abaixo da mínima', () => {
+  it('as 11 rotas do Conector, com status de sucesso e erros declarados; só o sinal é liberado abaixo da mínima', () => {
     expect(ROTAS_HUB.map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       'POST /lotes',
       'GET /lotes/{id}',
       'GET /cursores/{entidade}',
+      'GET /produtos/{produto_id}/fotos-hash',
       'POST /reconciliacoes',
       'GET /pedidos/pendentes',
       'POST /pedidos/{pedido_uuid}/retorno',

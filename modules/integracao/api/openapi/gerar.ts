@@ -39,6 +39,7 @@ import {
   EXEMPLOS_CURSOR,
   EXEMPLOS_ERRO_COMUM,
   EXEMPLOS_ERRO_ROTA,
+  EXEMPLOS_FOTOS_HASH_RESPOSTA,
   EXEMPLOS_LOTE,
   EXEMPLOS_LOTE_ACEITO,
   EXEMPLOS_LOTE_RESULTADO,
@@ -92,6 +93,7 @@ const EXEMPLOS_SUCESSO: Record<string, readonly Exemplo[]> = {
   enviar_lote: EXEMPLOS_LOTE_ACEITO,
   consultar_lote: EXEMPLOS_LOTE_RESULTADO,
   consultar_cursor: EXEMPLOS_CURSOR,
+  consultar_fotos_hash: EXEMPLOS_FOTOS_HASH_RESPOSTA,
   enviar_reconciliacao: EXEMPLOS_RECONCILIACAO_RESPOSTA,
   pedidos_pendentes: EXEMPLOS_PEDIDOS_PENDENTES,
   retorno_pedido: EXEMPLOS_RETORNO_ACEITO,
@@ -120,6 +122,7 @@ const TAG_DA_ROTA: Record<string, string> = {
   enviar_lote: 'Lotes',
   consultar_lote: 'Lotes',
   consultar_cursor: 'Lotes',
+  consultar_fotos_hash: 'Lotes',
   enviar_reconciliacao: 'Lotes',
   pedidos_pendentes: 'Pedidos',
   retorno_pedido: 'Pedidos',
@@ -138,10 +141,13 @@ const DESCRICAO_ROTA: Record<string, string> = {
     'cliente, produto, rota, titulo, nota, cliente_endereco, produto_unidade, preco, estoque (ver o guia).',
   consultar_lote: 'Resultado do lote: status, contagens, erros por linha (as `falha_processamento` primeiro), avisos, cursor e, no último lote de uma carga completa, a situação da inativação.',
   consultar_cursor: 'De onde o Conector continua o delta. `cursor: null` significa que o Hub nunca recebeu a entidade deste Conector: faça a carga inicial completa.',
+  consultar_fotos_hash:
+    'Retorna os hashes SHA-256 das fotos ativas do produto (`catalogo.produto_midia`) para que o integrador pule uploads redundantes ao S3 (Benchmark Mercos, 100% aditivo na `v1`).',
   enviar_reconciliacao: 'Contagem e soma de controle do dia por entidade. Reenviar o mesmo dia substitui o anterior. `data_referencia` aceita de D-7 a D+1.',
   pedidos_pendentes: 'Pedidos aprovados no Macuxi para gravar no ERP. O Hub marca como `enviado` o que entrega; sem retorno em 10 minutos o pedido volta a `pendente` e sai de novo com `tentativa + 1`. Grave no ERP de forma idempotente pelo `pedido_uuid`. Só o Conector que recebe pedidos usa esta rota (os demais recebem 403).',
   retorno_pedido:
     'Retorno do ERP para um pedido entregue. `numero_erp` é obrigatório em `integrado` e `faturado_*`; `motivo`, em `rejeitado_erp`; `nota`, em `faturado_*`; `itens_faturados` só vale em `faturado_*`. ' +
+    'Suporta ainda `faturamento_estornado` (com `estorno_nota`) para estorno reversível de NF cancelada no ERP com recálculo automático do acumulado e status. ' +
     'Idempotente: o mesmo retorno de novo devolve `repetido: true`. Item faturado que não bate com o pedido enviado é descartado e listado em `itens_descartados` (o retorno vale). O Macuxi nunca escreve cancelamento no ERP; `cancelado` só vem do ERP.',
   simular_impostos:
     'Simulação fiscal por fora (`ICMS-ST`, `IPI` e `Desconto SUFRAMA ZFM`) em centavos inteiros e basis points (`bps`), sem gravar pedido nem alterar estoque. 100% aditiva na `v1`.',
@@ -154,6 +160,7 @@ const DESCRICAO_SUCESSO: Record<string, string> = {
   enviar_lote: 'Lote aceito para processamento (ou repetição de um lote já aceito com a mesma Idempotency-Key).',
   consultar_lote: 'Resultado do lote (use `status` para saber se terminou).',
   consultar_cursor: 'Cursor da entidade para este Conector.',
+  consultar_fotos_hash: 'Lista de hashes SHA-256 das fotos ativas do produto.',
   enviar_reconciliacao: 'Reconciliação recebida (`situacao: pendente` = ainda há lote da entidade em aberto; a comparação definitiva sai quando ele terminar).',
   pedidos_pendentes: 'Pedidos para gravar no ERP (a lista vazia é normal).',
   retorno_pedido: 'Retorno aplicado (ou repetido).',
@@ -199,6 +206,7 @@ const DESCRICAO_PARAMETRO: Record<string, string> = {
   entidade: 'Entidade do contrato.',
   cliente_uuid: 'UUID do cliente (`cliente_uuid` de `GET /clientes/pendentes`).',
   pedido_uuid: 'UUID do pedido (`pedido_uuid` de `GET /pedidos/pendentes`).',
+  produto_id: 'UUID do produto cadastrado no Macuxi FDV.',
   limite_erros: 'Quantos erros por linha devolver (as `falha_processamento` vêm primeiro). Padrão 1.000, máximo 5.500.',
   limite: 'Quantos pedidos (ou clientes) devolver por consulta. Padrão 50, máximo 100.',
 };
@@ -210,6 +218,7 @@ const EXEMPLO_PARAMETRO: Record<string, unknown> = {
   id: LOTE_ID_EXEMPLO,
   entidade: 'produto',
   pedido_uuid: PEDIDO_UUID_EXEMPLO,
+  produto_id: '11111111-1111-4111-8111-111111111111',
 };
 
 /** Nome do cabeçalho -> chave em `components.parameters`. */

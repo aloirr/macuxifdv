@@ -8,7 +8,7 @@
 import { definirApiConector, definirModuloApi, type ContextoConector, type ModuloApi, type RotaConector } from '@macuxi/platform-sdk';
 import type { z } from 'zod';
 import manifest from '../manifest';
-import { CabecalhosConector, ParamsCliente, ParamsLote, ParamsPedido, QueryClientesPendentes, QueryConsultaLote, QueryPedidosPendentes, ReconciliacaoEnvio, ROTAS_HUB, RetornoCliente, RetornoErp, SimularImpostosEntrada, SinalConector } from '../contracts';
+import { CabecalhosConector, ParamsCliente, ParamsLote, ParamsPedido, ParamsProdutoHub, QueryClientesPendentes, QueryConsultaLote, QueryPedidosPendentes, ReconciliacaoEnvio, ROTAS_HUB, RetornoCliente, RetornoErp, SimularImpostosEntrada, SinalConector } from '../contracts';
 import { consumidorLoteRecebido } from './aplicar-lote';
 import { consumidorMarcaDesconhecida } from './consumidor-marca-desconhecida';
 import { rotaApagarMapeamento, rotaGravarMapeamento, rotaListarMapeamentos, rotaReprocessarRetidos } from './bko-mapeamento';
@@ -42,6 +42,7 @@ import { rotaGuiaPdf } from './guia-pdf-rota';
 import { rotaGravarPolitica, rotaLerPolitica } from './bko-politica';
 import { consultarCursor, consultarLote, enviarLote, enviarReconciliacao } from './rotas-lotes';
 import { clientesPendentes, retornoCliente } from './rotas-clientes';
+import { consultarFotosHashHub } from './rotas-fotos-hash';
 import { pedidosPendentes, retornoPedido, simularImpostosPedido, sinalDeVida } from './rotas-pedidos';
 import type { PortaHttpErp } from './cliente-http-erp';
 
@@ -135,6 +136,7 @@ export function criarModuloApiIntegracao(o: {
     rota({ ...doContrato('consultar_lote'), params: ParamsLote, query: QueryConsultaLote, executar: consultarLote }),
     // entidade desconhecida é 404 `entidade_desconhecida` (ROTAS_HUB), não 400: o módulo valida o parâmetro
     rota({ ...doContrato('consultar_cursor'), executar: consultarCursor }),
+    rota({ ...doContrato('consultar_fotos_hash'), params: ParamsProdutoHub, executar: consultarFotosHashHub }),
     rota({ ...doContrato('enviar_reconciliacao'), corpo: ReconciliacaoEnvio, executar: enviarReconciliacao }),
     rota({ ...doContrato('pedidos_pendentes'), query: QueryPedidosPendentes, executar: pedidosPendentes }),
     rota({ ...doContrato('retorno_pedido'), params: ParamsPedido, corpo: RetornoErp, executar: retornoPedido }),

@@ -189,6 +189,31 @@ export interface RotaHub {
   liberadaAbaixoDaMinima?: boolean;
 }
 
+/** Parâmetro de caminho de `GET /produtos/{produto_id}/fotos-hash`. */
+export const ParamsProdutoHub = z.object({ produto_id: Uuid });
+export type ParamsProdutoHub = z.infer<typeof ParamsProdutoHub>;
+
+const Sha256HexHub = z.string().regex(/^[0-9a-f]{64}$/, 'sha256 deve ter exatamente 64 dígitos hexadecimais');
+
+/** Resposta de `GET /produtos/{produto_id}/fotos-hash` (compatível com ConversorZod/OpenAPI 3.1). */
+export const ConsultaFotosHashRespostaHub = z.object({
+  produto_id: Uuid,
+  produto_external_id: z.string().trim().min(1).max(200).nullish(),
+  total_fotos: z.number().int().min(0),
+  hashes: z.array(Sha256HexHub),
+  fotos: z.array(
+    z.object({
+      midia_id: Uuid,
+      arquivo_id: Uuid.nullable(),
+      ordem: z.number().int().min(1),
+      principal: z.boolean(),
+      sha256: Sha256HexHub.nullable(),
+      atualizado_em: z.string().datetime({ offset: true }).optional(),
+    }),
+  ),
+});
+export type ConsultaFotosHashRespostaHub = z.infer<typeof ConsultaFotosHashRespostaHub>;
+
 /** As rotas do Conector. Mudou aqui = mudou o contrato (RN-INT-09); `docs/modulos/integracao/hub-api.md` lista as mesmas. */
 export const ROTAS_HUB: readonly RotaHub[] = [
   {
@@ -223,6 +248,16 @@ export const ROTAS_HUB: readonly RotaHub[] = [
     erros: [404, 426],
   },
   {
+    id: 'consultar_fotos_hash',
+    metodo: 'GET',
+    caminho: '/produtos/{produto_id}/fotos-hash',
+    resumo: 'Lista os hashes SHA-256 das fotos ativas do produto para evitar reenvio desnecessário ao S3 (Benchmark Mercos).',
+    cabecalhos: CabecalhosConector,
+    params: ParamsProdutoHub,
+    sucesso: { status: 200, schema: ConsultaFotosHashRespostaHub },
+    erros: [400, 426],
+  },
+  {
     id: 'enviar_reconciliacao',
     metodo: 'POST',
     caminho: '/reconciliacoes',
@@ -246,7 +281,7 @@ export const ROTAS_HUB: readonly RotaHub[] = [
     id: 'retorno_pedido',
     metodo: 'POST',
     caminho: '/pedidos/{pedido_uuid}/retorno',
-    resumo: 'Retorno do ERP: número, rejeição, faturamento (com itens) ou cancelamento. Idempotente (RN-INT-08).',
+    resumo: 'Retorno do ERP: número, rejeição, faturamento (com itens), estorno de NF ou cancelamento. Idempotente (RN-INT-08).',
     cabecalhos: CabecalhosConector,
     params: ParamsPedido,
     corpo: RetornoErp,

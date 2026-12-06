@@ -181,11 +181,16 @@ Todas exigem os cabeçalhos da seção 2, autenticação (seção 3), taxa (seç
 - **Sucesso**: `200` `RetornoAceito { pedido_uuid, status, repetido }`. **Idempotente**: o mesmo estado (e, no parcial, a mesma nota número+série) devolve `repetido: true` sem publicar nem regravar.
 - **Erros** (`422`, `RecusaRetorno`): `pedido_desconhecido`, `pedido_nao_entregue` (nunca saiu em `pendentes`), `transicao_invalida` (mensagem em português com o que é possível), `numero_erp_divergente` (o mesmo pedido não tem dois números).
 - **Item faturado inválido não é erro do retorno** (P-4, T-0031): o Hub responde **200** `RetornoAceito` com o status aplicado e `itens_descartados[]` (`indice`, `sequencia`, `produto_external_id`, `quantidade`, `codigo` = `sequencia_inexistente` | `produto_divergente` | `quantidade_acima_do_saldo` | `sequencia_repetida`, `codigos[]`, `campo` `itens_faturados[i].…`, `motivo`). Campo novo opcional: o Conector 1.2.0 ignora (compatível, RN-INT-09). Seção 11.3.
+- **Estorno reversível de NF (Benchmark Mercos, 0134, aditivo na `v1`)**: `status: faturamento_estornado` com `estorno_nota { numero_nf, serie_nf?, cancelada_em?, motivo? }` estorna exatamente as quantidades da NF cancelada no ERP (registrada em `integracao.pedido_faturamento_nota`) sem afetar outras NFs ativas, recalcula `itens_faturados_acumulados` e o status do pedido automaticamente (`faturado_total` / `faturado_parcial` / `integrado`) e publica `integracao.pedido.faturamento_estornado@1`. Idempotente para NF já cancelada.
 - Detalhes na seção 11. Cada retorno aceito e **não repetido** publica `integracao.pedido.retorno_erp@1` na mesma transação.
 
 ### 6.6a `POST /integracao/v1/pedidos/simular-impostos` — simulação fiscal por fora (T-0246)
 - **Corpo**: `SimularImpostosEntrada` (`cliente_external_id`, `filial_external_id?`, `uf_destino?`, `suframa_habilitado?`, `itens[]` com `aliquota_icms_st_bps`, `aliquota_ipi_bps` e `desconto_suframa_bps`).
 - **Sucesso**: `200` `SimularImpostosResposta` (`origem`, `subtotal_cents`, `v_icms_st_cents`, `v_ipi_cents`, `v_desconto_suframa_cents`, `total_com_impostos_cents`, `itens[]`). Cálculo determinístico 100% em centavos inteiros e `bps` (sem gravar pedido nem reservar estoque). Aditivo na `v1`.
+
+### 6.6a2 `GET /integracao/v1/produtos/{produto_id}/fotos-hash` — hashes SHA-256 das fotos do produto (Benchmark Mercos)
+- **Parâmetros**: `produto_id` (UUID do produto).
+- **Sucesso**: `200` `ConsultaFotosHashResposta` (`produto_id`, `total_fotos`, `hashes[]`, `fotos[]`). Permite ao Conector/ERP comparar o SHA-256 local antes de reenviar imagens ao S3. Aditivo na `v1`.
 
 ### 6.6b `GET /integracao/v1/clientes/pendentes` e `POST /integracao/v1/clientes/{cliente_uuid}/retorno` — cliente novo para o ERP (RN-INT-22)
 - **RN-INT-22**: o Hub oferece ao ERP, em `/integracao/v1`, os pré-cadastros recebidos ainda sem código, em ordem de chegada (`recebido_em`), e recebe de volta o `external_id` ou a recusa com o motivo, como o retorno de pedidos da RN-INT-08.

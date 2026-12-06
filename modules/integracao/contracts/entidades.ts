@@ -151,6 +151,12 @@ export const ClientePayload = RegistroBase.extend({
    * Ausente = não altera; `null` = filial padrão da empresa. A filial pode ainda não existir (a ordem de carga põe `filial` antes).
    */
   filial_external_id: ExternalId.nullish(),
+  /**
+   * Benchmark Mercos (0134, aditivos e opcionais no v1): quando `restringir_categorias = true`, o cliente só vê as categorias
+   * (e suas descendentes) cujos `external_id`s constam em `categorias_liberadas`. Ausente = não altera; `false` = todas liberadas.
+   */
+  restringir_categorias: z.boolean().nullish(),
+  categorias_liberadas: z.array(ExternalId).max(500, 'categorias_liberadas aceita até 500 itens').nullish(),
 });
 export type ClientePayload = z.infer<typeof ClientePayload>;
 
@@ -241,6 +247,23 @@ const ProdutoBase = RegistroBase.extend({
   etiquetas: z.array(z.string()).max(10, 'etiquetas aceita até 10 itens').nullish(),
   /** T-0245 (aditivo no v1): produtos similares para troca direta quando sem estoque. Ausente = não altera; `null`/`[]` = limpa. */
   similares: z.array(SimilarProdutoPayload).max(50, 'similares aceita até 50 itens').nullish(),
+  /** Benchmark Mercos (0134, aditivo no v1): fotos com hash SHA-256 opcional para deduplicação antes de reenvio ao S3. */
+  fotos: z
+    .array(
+      z.object({
+        ordem: z.number().int().min(1).max(50).optional(),
+        principal: z.boolean().optional(),
+        sha256: z
+          .preprocess(
+            (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v),
+            z.string().regex(/^[0-9a-f]{64}$/, 'sha256 deve ter exatamente 64 dígitos hexadecimais'),
+          )
+          .nullish(),
+        url: z.string().url().max(2000).nullish(),
+      }),
+    )
+    .max(20, 'fotos aceita até 20 itens')
+    .nullish(),
 });
 export const ProdutoPayload = ProdutoBase.superRefine((r, ctx) => {
   const tem = (v: unknown) => v !== undefined && v !== null && v !== '';
@@ -485,6 +508,8 @@ const PrazoPagamentoCampos = RegistroBase.extend({
   prazo_medio_dias: z.number().int().min(0).max(365).nullish(),
   /** RN-INT-15: "% Acres.Fin." do ERP; ausente = 0. O Vendedor ajusta a tabela de cada produto por ele (RN-VEN-43). */
   percentual_ajuste: PercentualAjuste.nullish(),
+  /** Benchmark Mercos (0134, aditivo em v1 e v2): valor mínimo do pedido em centavos (base sem ST/IPI); ausente/null = 0. */
+  valor_minimo_cents: CentavosNaoNegativos.nullish(),
   ordem: z.number().int().default(0),
 });
 /** Parcelas em ordem crescente (30/60/90), comum às duas versões. */

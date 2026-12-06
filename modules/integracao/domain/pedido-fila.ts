@@ -411,6 +411,8 @@ export function aplicarRetornoPedido(item: PedidoNaFila | null, retorno: Retorno
   }
   // T-0114: `cancelamento_recusado` não é estado do pedido (a rota usa `aplicarCancelamentoRecusado`); nunca chega aqui pela rota
   if (retorno.status === 'cancelamento_recusado') return falha('transicao_invalida', 'cancelamento_recusado não muda o estado do pedido; use o fluxo da recusa de cancelamento.', 'status');
+  // Benchmark Mercos (0134): `faturamento_estornado` usa `aplicarEstornoFaturamentoHub` em motor-retornos.ts
+  if (retorno.status === 'faturamento_estornado') return falha('transicao_invalida', 'faturamento_estornado usa o fluxo de estorno reversível de faturamento.', 'status');
   let de: EstadoPedidoErp = item.estado;
   if (de === 'pendente') {
     if (item.tentativas === 0) return falha('pedido_nao_entregue', 'Este pedido ainda não foi entregue ao Conector (GET /pedidos/pendentes). Busque os pedidos pendentes antes de enviar o retorno.');

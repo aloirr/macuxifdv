@@ -693,6 +693,10 @@ export const EXEMPLOS_ERRO_ROTA: Record<string, Record<number, readonly Exemplo[
     400: [ex('requisicao_invalida', 'Corpo fora do contrato', ERRO_400_REQUISICAO)],
     426: [ex('versao_conector_nao_suportada', 'Conector abaixo da versão mínima', ERRO_426)],
   },
+  consultar_fotos_hash: {
+    400: [ex('requisicao_invalida', 'produto_id inválido', ERRO_400_REQUISICAO)],
+    426: [ex('versao_conector_nao_suportada', 'Conector abaixo da versão mínima', ERRO_426)],
+  },
   clientes_pendentes: {
     403: [ex('acesso_negado', 'Conector que não recebe pedidos aprovados também não recebe clientes novos', erro('acesso_negado', 'Este Conector não recebe clientes novos (na v1 só o Conector que recebe os pedidos aprovados também recebe os clientes). Ajuste em Integração ERP > Conectores.'))],
     426: [ex('versao_conector_nao_suportada', 'Conector abaixo da versão mínima', ERRO_426)],
@@ -711,6 +715,24 @@ export const EXEMPLOS_ERRO_ROTA: Record<string, Record<number, readonly Exemplo[
     400: [ex('requisicao_invalida', 'Corpo fora do contrato', erro('requisicao_invalida', 'Dados inválidos em corpo.', { detalhes: { problemas: [{ caminho: 'corpo.versao_conector', mensagem: 'versão deve seguir o formato MAIOR.MENOR.PATCH (ex.: 1.1.0)' }] } }))],
   },
 };
+
+export const EXEMPLOS_FOTOS_HASH_RESPOSTA: readonly Exemplo[] = [
+  ex('fotos_hash_ok', 'Hashes SHA-256 das fotos ativas do produto', {
+    produto_id: '11111111-1111-4111-8111-111111111111',
+    total_fotos: 1,
+    hashes: ['a'.repeat(64)],
+    fotos: [
+      {
+        midia_id: '22222222-2222-4222-8222-222222222222',
+        arquivo_id: '33333333-3333-4333-8333-333333333333',
+        ordem: 1,
+        principal: true,
+        sha256: 'a'.repeat(64),
+        atualizado_em: '2026-12-06T09:00:00Z',
+      },
+    ],
+  }),
+];
 
 export const EXEMPLOS_SIMULAR_IMPOSTOS: readonly Exemplo[] = [
   ex('simulacao_zfm', 'Simulação com ICMS-ST, IPI e Desconto SUFRAMA (ZFM)', {

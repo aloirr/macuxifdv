@@ -147,6 +147,25 @@ export const EVENTO_CLIENTE_RETORNO_ERP = definirEvento('integracao.cliente.reto
 export const EVENTO_PEDIDO_CANCELAMENTO_RECUSADO = definirEvento('integracao.pedido.cancelamento_recusado@1', PedidoCancelamentoRecusadoEvento);
 export const EVENTO_RECONCILIACAO_DIVERGENTE = definirEvento('integracao.reconciliacao.divergente@1', ReconciliacaoDivergenteEvento);
 
+/**
+ * `integracao.pedido.faturamento_estornado@1` (Benchmark Mercos, 0134): publicado quando o ERP cancela/estorna uma NF
+ * específica do pedido, recalculando o acumulado restante e o status automático do pedido no Hub.
+ */
+export const PedidoFaturamentoEstornadoEvento = z.object({
+  pedido_uuid: Uuid,
+  numero_nf: z.string().min(1).max(60),
+  serie_nf: z.string().max(20),
+  motivo: z.string().max(300).nullable(),
+  cancelada_em: DataHoraUtc,
+  estado_recalculado: EstadoPedidoErp,
+  posicao_operacional: PosicaoOperacionalPedido,
+  notas_ativas_restantes: z.number().int().nonnegative(),
+  itens_faturados_acumulados: z.record(z.object({ quantidade: z.number().nonnegative(), valor_cents: z.number().int().nonnegative() })),
+  ocorrido_em: DataHoraUtc,
+});
+export type PedidoFaturamentoEstornadoEvento = z.infer<typeof PedidoFaturamentoEstornadoEvento>;
+export const EVENTO_PEDIDO_FATURAMENTO_ESTORNADO = definirEvento('integracao.pedido.faturamento_estornado@1', PedidoFaturamentoEstornadoEvento);
+
 export const EVENTO_ERP_VENDEDOR_ATUALIZADO = definirEvento('integracao.vendedor.atualizado@1', EVENTOS_ATUALIZADO.vendedor);
 export const EVENTO_ERP_CLIENTE_ATUALIZADO = definirEvento('integracao.cliente.atualizado@1', EVENTOS_ATUALIZADO.cliente);
 export const EVENTO_ERP_PRODUTO_ATUALIZADO = definirEvento('integracao.produto.atualizado@1', EVENTOS_ATUALIZADO.produto);

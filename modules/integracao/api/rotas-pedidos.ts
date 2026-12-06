@@ -9,6 +9,7 @@ import { ErroConector, type ContextoConector } from '@macuxi/platform-sdk';
 import {
   CABECALHO_CONECTOR_VERSAO,
   ehCancelamentoRecusado,
+  ehEstornoFaturamento,
   ParamsPedido,
   QueryPedidosPendentes,
   RetornoErp,
@@ -111,7 +112,7 @@ export async function retornoPedido(ctx: Ctx<RetornoErp, unknown, ReturnType<typ
   if (!ctx.conector.recebe_pedidos) throw acessoNegadoSemPedidos();
   exigirEscopoRest(ctx, 'pedidos', 'escrever');
 
-  if (!ehCancelamentoRecusado(retorno)) {
+  if (!ehCancelamentoRecusado(retorno) && !ehEstornoFaturamento(retorno)) {
     // ADR 0076 D6: quantidade faturada com casas decimais só com a trava aberta; mais de 4 casas é sempre inválido (422)
     await exigirFracaoLiberada(ctx, (liberada) => avaliarFracaoRetorno(retorno.itens_faturados, liberada));
   }

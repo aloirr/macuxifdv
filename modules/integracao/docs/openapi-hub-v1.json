@@ -1393,6 +1393,158 @@
         "x-macuxi-obrigatorio-mvp": true
       }
     },
+    "/produtos/{produto_id}/fotos-hash": {
+      "get": {
+        "operationId": "consultar_fotos_hash",
+        "summary": "Lista os hashes SHA-256 das fotos ativas do produto para evitar reenvio desnecessário ao S3 (Benchmark Mercos).",
+        "description": "Retorna os hashes SHA-256 das fotos ativas do produto (`catalogo.produto_midia`) para que o integrador pule uploads redundantes ao S3 (Benchmark Mercos, 100% aditivo na `v1`).",
+        "tags": [
+          "Lotes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConectorId"
+          },
+          {
+            "$ref": "#/components/parameters/ConectorVersao"
+          },
+          {
+            "name": "produto_id",
+            "in": "path",
+            "required": true,
+            "description": "UUID do produto cadastrado no Macuxi FDV.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de hashes SHA-256 das fotos ativas do produto.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaFotosHashRespostaHub"
+                },
+                "examples": {
+                  "fotos_hash_ok": {
+                    "summary": "Hashes SHA-256 das fotos ativas do produto",
+                    "value": {
+                      "produto_id": "11111111-1111-4111-8111-111111111111",
+                      "total_fotos": 1,
+                      "hashes": [
+                        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      ],
+                      "fotos": [
+                        {
+                          "midia_id": "22222222-2222-4222-8222-222222222222",
+                          "arquivo_id": "33333333-3333-4333-8333-333333333333",
+                          "ordem": 1,
+                          "principal": true,
+                          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "atualizado_em": "2026-12-06T09:00:00Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição fora do contrato. Recusa definitiva: corrija e envie de novo (repetir igual dá o mesmo erro).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroHub"
+                },
+                "examples": {
+                  "requisicao_invalida": {
+                    "summary": "produto_id inválido",
+                    "value": {
+                      "codigo": "requisicao_invalida",
+                      "mensagem": "Dados inválidos em corpo.",
+                      "detalhes": {
+                        "problemas": [
+                          {
+                            "caminho": "corpo.data_referencia",
+                            "mensagem": "data deve estar no formato AAAA-MM-DD"
+                          }
+                        ]
+                      },
+                      "requisicao_id": "req-7f3a9c2e41d8"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NaoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/AcessoNegado"
+          },
+          "426": {
+            "description": "Conector abaixo da versão mínima exigida. Atualize o Conector; `detalhes.versao_minima` traz a mínima. Só `POST /sinal` continua liberado.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaLote"
+                },
+                "examples": {
+                  "versao_conector_nao_suportada": {
+                    "summary": "Conector abaixo da versão mínima",
+                    "value": {
+                      "codigo": "versao_conector_nao_suportada",
+                      "mensagem": "A versão do Conector está abaixo da mínima exigida (1.2.1). Atualize o Conector.",
+                      "erros": [
+                        {
+                          "codigo": "versao_conector_nao_suportada",
+                          "campo": null,
+                          "mensagem": "A versão do Conector está abaixo da mínima exigida (1.2.1). Atualize o Conector."
+                        }
+                      ],
+                      "detalhes": {
+                        "versao_minima": "1.2.1"
+                      },
+                      "requisicao_id": "req-7f3a9c2e41d8"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/LimiteDeTaxa"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErroInterno"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServicoIndisponivel"
+          }
+        },
+        "x-macuxi-obrigatorio-mvp": false
+      }
+    },
     "/reconciliacoes": {
       "post": {
         "operationId": "enviar_reconciliacao",
@@ -1790,8 +1942,8 @@
     "/pedidos/{pedido_uuid}/retorno": {
       "post": {
         "operationId": "retorno_pedido",
-        "summary": "Retorno do ERP: número, rejeição, faturamento (com itens) ou cancelamento. Idempotente (RN-INT-08).",
-        "description": "Retorno do ERP para um pedido entregue. `numero_erp` é obrigatório em `integrado` e `faturado_*`; `motivo`, em `rejeitado_erp`; `nota`, em `faturado_*`; `itens_faturados` só vale em `faturado_*`. Idempotente: o mesmo retorno de novo devolve `repetido: true`. Item faturado que não bate com o pedido enviado é descartado e listado em `itens_descartados` (o retorno vale). O Macuxi nunca escreve cancelamento no ERP; `cancelado` só vem do ERP.",
+        "summary": "Retorno do ERP: número, rejeição, faturamento (com itens), estorno de NF ou cancelamento. Idempotente (RN-INT-08).",
+        "description": "Retorno do ERP para um pedido entregue. `numero_erp` é obrigatório em `integrado` e `faturado_*`; `motivo`, em `rejeitado_erp`; `nota`, em `faturado_*`; `itens_faturados` só vale em `faturado_*`. Suporta ainda `faturamento_estornado` (com `estorno_nota`) para estorno reversível de NF cancelada no ERP com recálculo automático do acumulado e status. Idempotente: o mesmo retorno de novo devolve `repetido: true`. Item faturado que não bate com o pedido enviado é descartado e listado em `itens_descartados` (o retorno vale). O Macuxi nunca escreve cancelamento no ERP; `cancelado` só vem do ERP.",
         "tags": [
           "Pedidos"
         ],
@@ -3927,6 +4079,32 @@
                 "type": "null"
               }
             ]
+          },
+          "restringir_categorias": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "categorias_liberadas": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3977,6 +4155,96 @@
           "itens_faturados_invalidos",
           "quantidade_fracionaria_bloqueada",
           "quantidade_fracionaria_invalida"
+        ]
+      },
+      "ConsultaFotosHashRespostaHub": {
+        "type": "object",
+        "properties": {
+          "produto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "produto_external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_fotos": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hashes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "fotos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "midia_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "arquivo_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ordem": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "principal": {
+                  "type": "boolean"
+                },
+                "sha256": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "atualizado_em": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "midia_id",
+                "arquivo_id",
+                "ordem",
+                "principal",
+                "sha256"
+              ]
+            }
+          }
+        },
+        "required": [
+          "produto_id",
+          "total_fotos",
+          "hashes",
+          "fotos"
         ]
       },
       "ContagensLote": {
@@ -4574,6 +4842,79 @@
           "saldo"
         ],
         "x-macuxi-obrigatorio-mvp": true
+      },
+      "EstornoNotaHub": {
+        "type": "object",
+        "properties": {
+          "numero_nf": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "serie_nf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelada_em": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sequencia": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "produto_external_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "quantidade": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 999999999.9999
+                },
+                "valor_cents": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "sequencia",
+                "produto_external_id",
+                "quantidade",
+                "valor_cents"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "numero_nf"
+        ]
       },
       "FilialPayload": {
         "type": "object",
@@ -6414,6 +6755,17 @@
               }
             ]
           },
+          "valor_minimo_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ordem": {
             "type": "integer",
             "default": 0
@@ -6481,6 +6833,17 @@
                 "type": "number",
                 "minimum": -99.99,
                 "maximum": 99.99
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_minimo_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
               },
               {
                 "type": "null"
@@ -6866,6 +7229,53 @@
                   ]
                 },
                 "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fotos": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ordem": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50
+                    },
+                    "principal": {
+                      "type": "boolean"
+                    },
+                    "sha256": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "url": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri",
+                          "maxLength": 2000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 20
               },
               {
                 "type": "null"
@@ -7526,6 +7936,16 @@
               }
             ]
           },
+          "estorno_nota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstornoNotaHub"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "itens_faturados": {
             "anyOf": [
               {
@@ -8049,7 +8469,8 @@
           "faturado_parcial",
           "faturado_total",
           "cancelado",
-          "cancelamento_recusado"
+          "cancelamento_recusado",
+          "faturamento_estornado"
         ]
       },
       "TabelaEscalonadaPayload": {
