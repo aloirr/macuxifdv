@@ -4,23 +4,43 @@
  * - Exportar PDF: para o cliente (sem desconto) ou para o escritório (tabela, desconto, alçada, histórico).
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { BotaoFolha, Icon, LinhaOpcaoFolha, colors, fonte, radius, type as t } from '@macuxi/ui/mobile';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BotaoFolha, Folha, Icon, LinhaOpcaoFolha, colors, fonte, radius, type as t } from '@macuxi/ui/mobile';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { OrderPdfView } from '../lib/order-pdf';
 import { textoCancelarDocumento } from '../lib/textos-pedido';
 
-/** Folha inferior (cópia local: o kit do Core não é importável pelo Vendedor). */
-export function BottomSheet({ visible, onClose, label, testID, children }: { visible: boolean; onClose: () => void; label: string; testID: string; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+/** Folha inferior sobre o componente oficial `Folha` do kit `@macuxi/ui/mobile` (teclado + barra Android 3 botões). */
+export function BottomSheet({
+  visible,
+  onClose,
+  label,
+  testID,
+  evitarTeclado = true,
+  rodapeFixo,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  label: string;
+  testID: string;
+  evitarTeclado?: boolean;
+  rodapeFixo?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fechar" />
-      <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]} testID={testID} accessibilityViewIsModal accessibilityLabel={label}>
-        {children}
-      </View>
-    </Modal>
+    <Folha
+      visivel={visible}
+      onFechar={onClose}
+      rotuloFechar="Fechar"
+      rotuloAcessivel={label}
+      testID={testID}
+      evitarTeclado={evitarTeclado}
+      rolavel
+      rodapeFixo={rodapeFixo}
+    >
+      {children}
+    </Folha>
   );
 }
 
@@ -52,7 +72,19 @@ export function DeleteOrderSheet({
   }, [visible]);
   const x = textoCancelarDocumento({ ehOrcamento, naFila: queued, titulo: title, solicitaAoErp });
   return (
-    <BottomSheet visible={visible} onClose={onClose} label={x.rotuloAcessivel} testID="delete-sheet">
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      label={x.rotuloAcessivel}
+      testID="delete-sheet"
+      evitarTeclado={!queued}
+      rodapeFixo={
+        <View style={styles.rodapeBotoes}>
+          <BotaoFolha tom="perigo" testID="delete-confirm" rotulo={busy ? x.ocupado : x.confirmar} desligado={busy} onPress={() => onConfirm(reason)} />
+          <BotaoFolha tom="contorno" testID="delete-cancel" rotulo="Voltar" onPress={onClose} />
+        </View>
+      }
+    >
       <View style={[styles.tile, { backgroundColor: colors.dangerBg }]}>
         <Icon name="trash" size={22} color={colors.danger} />
       </View>
@@ -78,8 +110,6 @@ export function DeleteOrderSheet({
           {error}
         </Text>
       ) : null}
-      <BotaoFolha tom="perigo" testID="delete-confirm" rotulo={busy ? x.ocupado : x.confirmar} desligado={busy} onPress={() => onConfirm(reason)} />
-      <BotaoFolha tom="contorno" testID="delete-cancel" rotulo="Voltar" onPress={onClose} />
     </BottomSheet>
   );
 }
@@ -106,7 +136,19 @@ export function DecisionSheet({
   }, [visible]);
   const ok = motivo.trim().length >= 3;
   return (
-    <BottomSheet visible={visible} onClose={onClose} label="Rejeitar pedido" testID="reject-sheet">
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      label="Rejeitar pedido"
+      testID="reject-sheet"
+      evitarTeclado
+      rodapeFixo={
+        <View style={styles.rodapeBotoes}>
+          <BotaoFolha tom="perigo" testID="reject-confirm" rotulo={busy ? 'Rejeitando…' : 'Rejeitar pedido'} desligado={busy || !ok} onPress={() => onConfirm(motivo)} />
+          <BotaoFolha tom="contorno" testID="reject-cancel" rotulo="Voltar" onPress={onClose} />
+        </View>
+      }
+    >
       <View style={[styles.tile, { backgroundColor: colors.dangerBg }]}>
         <Icon name="close" size={22} color={colors.danger} />
       </View>
@@ -131,15 +173,24 @@ export function DecisionSheet({
           {error}
         </Text>
       ) : null}
-      <BotaoFolha tom="perigo" testID="reject-confirm" rotulo={busy ? 'Rejeitando…' : 'Rejeitar pedido'} desligado={busy || !ok} onPress={() => onConfirm(motivo)} />
-      <BotaoFolha tom="contorno" testID="reject-cancel" rotulo="Voltar" onPress={onClose} />
     </BottomSheet>
   );
 }
 
 export function PdfSheet({ visible, busy, error, onClose, onPick }: { visible: boolean; busy: OrderPdfView | null; error: string | null; onClose: () => void; onPick: (view: OrderPdfView) => void }) {
   return (
-    <BottomSheet visible={visible} onClose={onClose} label="Exportar PDF" testID="pdf-sheet">
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      label="Exportar PDF"
+      testID="pdf-sheet"
+      evitarTeclado={false}
+      rodapeFixo={
+        <Pressable testID="pdf-close" accessibilityRole="button" onPress={onClose} style={styles.textBtn}>
+          <Text style={styles.textBtnLabel}>Fechar</Text>
+        </Pressable>
+      }
+    >
       <View style={{ gap: 2 }}>
         <Text style={styles.overline}>EXPORTAR PDF</Text>
         <Text style={styles.title}>Para quem é o PDF?</Text>
@@ -159,21 +210,17 @@ export function PdfSheet({ visible, busy, error, onClose, onPick }: { visible: b
         onPress={() => onPick('bko')}
       />
       {error ? <Text style={[t.small, { color: colors.danger }]}>{error}</Text> : null}
-      <Pressable testID="pdf-close" accessibilityRole="button" onPress={onClose} style={styles.textBtn}>
-        <Text style={styles.textBtnLabel}>Fechar</Text>
-      </Pressable>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(22,32,42,0.45)' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 18, paddingTop: 20, gap: 12, maxWidth: 560, alignSelf: 'center', width: '100%' },
   tile: { width: 44, height: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   title: t.h1Small,
   overline: t.rotulo,
   para: { ...fonte.body, fontSize: 14, lineHeight: 20, color: colors.ink2 },
   input: { height: 46, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radius.md, paddingHorizontal: 12, ...fonte.body, fontSize: 16, color: colors.ink, backgroundColor: colors.surface },
-  textBtn: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  rodapeBotoes: { gap: 8 },
+  textBtn: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   textBtnLabel: { ...fonte.semibold, fontSize: 14, color: colors.ink2 },
 });

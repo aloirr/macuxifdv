@@ -565,6 +565,7 @@ export default function OrdersScreen() {
           onGerar={async (entrada) => {
             const bruto = await ambiente.http.requisitar<unknown>('POST', '/vendedor/orcamentos/gerar-ia', {
               body: { ...entrada, origem_app: 'campo' },
+              timeoutMs: 35_000,
             });
             const parsed = RascunhoOrcamentoIaRespostaSchema.parse(bruto);
             setStatusIa((atual) =>

@@ -13,8 +13,8 @@
 import { useEffect, useState } from 'react';
 import { formatBRL } from '@macuxi/comum';
 import type { AtalhoRapidoIa, RascunhoOrcamentoIaResposta } from '@macuxi/platform-sdk';
-import { Botao, colors, radius, type as t } from '@macuxi/ui/mobile';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Botao, Folha, colors, radius, type as t } from '@macuxi/ui/mobile';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   ATALHOS_RAPIDOS_ORCAMENTO_IA,
@@ -22,7 +22,6 @@ import {
   rotuloCotaMesIa,
 } from '../../domain/assistente-ia';
 import { errorMessage } from '../lib/erros';
-import { BottomSheet } from './order-sheets';
 
 export interface PropsModalOrcamentoIaMobile {
   visivel: boolean;
@@ -55,14 +54,31 @@ export function ModalOrcamentoIaMobile({
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<RascunhoOrcamentoIaResposta | null>(null);
   const [cotaAtual, setCotaAtual] = useState({ usado: usadoMes, limite: limiteMes });
+  const [tecladoAberto, setTecladoAberto] = useState(false);
 
   useEffect(() => {
     setCotaAtual({ usado: usadoMes, limite: limiteMes });
   }, [usadoMes, limiteMes]);
 
+  useEffect(() => {
+    if (!visivel) {
+      setTecladoAberto(false);
+      return;
+    }
+    const evMostrar = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const evEsconder = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(evMostrar, () => setTecladoAberto(true));
+    const s2 = Keyboard.addListener(evEsconder, () => setTecladoAberto(false));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, [visivel]);
+
   const avisoOffline = avisoOfflineAssistenteIa(offline);
 
   const limparEFechar = () => {
+    Keyboard.dismiss();
     setSolicitacao('');
     setAtalho(undefined);
     setCanal('texto');
@@ -81,6 +97,7 @@ export function ModalOrcamentoIaMobile({
       setErro('Descreva os itens, o veículo ou o valor alvo para montar o orçamento.');
       return;
     }
+    Keyboard.dismiss();
     setGerando(true);
     setErro(null);
     try {
@@ -111,15 +128,121 @@ export function ModalOrcamentoIaMobile({
     }
   };
 
+  // Botões sempre embaixo e juntos em barra única no rodapé fixo (alvos >= 48 dp, sem ✕ duplicado no topo)
+  const rodapeBotoes = (
+    <View style={styles.rodapeBotoes} testID="ia-orcamento-mobile-rodape">
+      {rascunho ? (
+        <>
+          <Botao
+            testID="ia-orcamento-mobile-abrir-revisao"
+            nivel="principal"
+            alto
+            rotulo={salvando ? 'Abrindo…' : 'Abrir para revisão'}
+            ocupado={salvando}
+            desligado={salvando}
+            onPress={() => void abrirRevisao()}
+          />
+          <View style={styles.linhaSecundarios}>
+            <View style={{ flex: 1 }}>
+              <Botao
+                testID="ia-orcamento-mobile-refazer"
+                alto
+                rotulo="Ajustar"
+                desligado={salvando}
+                onPress={() => setRascunho(null)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Botao
+                testID="ia-orcamento-mobile-fechar"
+                nivel="perigo"
+                alto
+                rotulo="Descartar"
+                desligado={salvando}
+                onPress={limparEFechar}
+              />
+            </View>
+          </View>
+        </>
+      ) : (
+        <View style={styles.linhaSecundarios}>
+          <View style={{ flex: 1 }}>
+            <Botao
+              testID="ia-orcamento-mobile-gerar"
+              nivel="principal"
+              alto
+              rotulo={gerando ? 'Montando…' : 'Gerar orçamento'}
+              ocupado={gerando}
+              desligado={offline || gerando || solicitacao.trim().length < 3}
+              onPress={() => void gerar()}
+            />
+          </View>
+          <Botao
+            testID="ia-orcamento-mobile-cancelar"
+            rotulo="Fechar"
+            alto
+            desligado={gerando}
+            onPress={limparEFechar}
+          />
+        </View>
+      )}
+    </View>
+  );
+
+  const renderAtalhos = () => {
+    const botoes = ATALHOS_RAPIDOS_ORCAMENTO_IA.map((a) => {
+      const ativo = atalho === a.codigo;
+      return (
+        <Pressable
+          key={a.codigo}
+          testID={`ia-orcamento-mobile-atalho-${a.codigo}`}
+          accessibilityRole="button"
+          onPress={() => {
+            setAtalho(a.codigo);
+            setSolicitacao(a.modeloPrompt);
+            setCanal('texto');
+          }}
+          style={[styles.atalho, tecladoAberto && styles.atalhoCompacto, ativo && styles.atalhoAtivo]}
+        >
+          <Text style={[styles.atalhoTexto, ativo && styles.atalhoTextoAtivo]} numberOfLines={tecladoAberto ? 1 : 2}>
+            {a.rotulo}
+          </Text>
+        </Pressable>
+      );
+    });
+
+    if (tecladoAberto) {
+      return (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.atalhosHorizontal}
+          testID="ia-orcamento-mobile-atalhos"
+        >
+          {botoes}
+        </ScrollView>
+      );
+    }
+
+    return (
+      <View style={styles.atalhos} testID="ia-orcamento-mobile-atalhos">
+        {botoes}
+      </View>
+    );
+  };
+
   return (
-    <BottomSheet
-      visible={visivel}
-      onClose={limparEFechar}
-      label="Gerar orçamento com IA"
+    <Folha
+      visivel={visivel}
+      onFechar={limparEFechar}
+      rotuloFechar="Fechar assistente de orçamento com IA"
+      titulo="Gerar orçamento com IA"
+      evitarTeclado
+      rodapeFixo={rodapeBotoes}
       testID="ia-orcamento-mobile-sheet"
     >
-      <View style={styles.topo}>
-        <Text style={t.h1Small}>Gerar orçamento com IA</Text>
+      <View style={styles.linhaCota}>
         <Text style={t.small} testID="ia-orcamento-mobile-cota">
           {rotuloCotaMesIa(cotaAtual.usado, cotaAtual.limite, true)}
         </Text>
@@ -138,176 +261,105 @@ export function ModalOrcamentoIaMobile({
         </View>
       ) : null}
 
-      <ScrollView style={styles.corpo} contentContainerStyle={styles.corpoConteudo} keyboardShouldPersistTaps="handled">
-        {!rascunho ? (
-          <>
-            <View style={styles.atalhos} testID="ia-orcamento-mobile-atalhos">
-              {ATALHOS_RAPIDOS_ORCAMENTO_IA.map((a) => {
-                const ativo = atalho === a.codigo;
-                return (
-                  <Pressable
-                    key={a.codigo}
-                    testID={`ia-orcamento-mobile-atalho-${a.codigo}`}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setAtalho(a.codigo);
-                      setSolicitacao(a.modeloPrompt);
-                      setCanal('texto');
-                    }}
-                    style={[styles.atalho, ativo && styles.atalhoAtivo]}
-                  >
-                    <Text style={[styles.atalhoTexto, ativo && styles.atalhoTextoAtivo]}>{a.rotulo}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+      {!rascunho ? (
+        <View style={styles.corpoConteudo}>
+          {renderAtalhos()}
 
-            <View style={styles.blocoCampo}>
-              <View style={styles.linhaLabel}>
-                <Text style={t.label}>Descreva o orçamento</Text>
-                <Pressable
-                  testID="ia-orcamento-mobile-voz"
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setCanal('voz');
-                    setErro('Use o microfone do teclado do aparelho para ditar o pedido no campo abaixo.');
-                  }}
-                >
-                  <Text style={styles.linkVoz}>{canal === 'voz' ? 'Ditado ativo' : 'Ditar por voz'}</Text>
-                </Pressable>
-              </View>
-              <TextInput
-                testID="ia-orcamento-mobile-campo"
-                multiline
-                numberOfLines={4}
-                maxLength={1500}
-                value={solicitacao}
-                onChangeText={(txt) => setSolicitacao(txt)}
-                placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux"
-                placeholderTextColor={colors.ink3}
-                style={styles.input}
-                textAlignVertical="top"
-                accessibilityLabel="Descrição do orçamento para a IA"
-              />
+          <View style={styles.blocoCampo}>
+            <View style={styles.linhaLabel}>
+              <Text style={t.label}>Descreva o orçamento</Text>
+              <Pressable
+                testID="ia-orcamento-mobile-voz"
+                accessibilityRole="button"
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                onPress={() => {
+                  setCanal('voz');
+                  setErro('Use o microfone do teclado do aparelho para ditar o pedido no campo abaixo.');
+                }}
+              >
+                <Text style={styles.linkVoz}>{canal === 'voz' ? 'Ditado ativo' : 'Ditar por voz'}</Text>
+              </Pressable>
             </View>
-          </>
-        ) : (
-          <View style={styles.previa} testID="ia-orcamento-mobile-previa">
-            <View style={styles.cabecalhoCliente}>
-              <Text style={t.bodyStrong}>{rascunho.cliente.nome}</Text>
-              <Text style={t.small}>
-                {rascunho.cliente.tabela_preco_nome} · {rascunho.frete_tipo}
-                {rascunho.forma_pagamento_nome ? ` · ${rascunho.forma_pagamento_nome}` : ''}
+            <TextInput
+              testID="ia-orcamento-mobile-campo"
+              multiline
+              numberOfLines={tecladoAberto ? 3 : 4}
+              maxLength={1500}
+              value={solicitacao}
+              onChangeText={(txt) => setSolicitacao(txt)}
+              placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux"
+              placeholderTextColor={colors.ink3}
+              style={[styles.input, tecladoAberto && styles.inputCompacto]}
+              textAlignVertical="top"
+              accessibilityLabel="Descrição do orçamento para a IA"
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.previa} testID="ia-orcamento-mobile-previa">
+          <View style={styles.cabecalhoCliente}>
+            <Text style={t.bodyStrong}>{rascunho.cliente.nome}</Text>
+            <Text style={t.small}>
+              {rascunho.cliente.tabela_preco_nome} · {rascunho.frete_tipo}
+              {rascunho.forma_pagamento_nome ? ` · ${rascunho.forma_pagamento_nome}` : ''}
+            </Text>
+          </View>
+
+          {/* RN-VEN-42: alertas exclusivamente na barra Alertas:, nunca repetidos na linha */}
+          {rascunho.alertas.length > 0 ? (
+            <View style={styles.caixaAviso} testID="ia-orcamento-mobile-alertas">
+              <Text style={styles.textoAviso}>
+                <Text style={{ fontWeight: '700' }}>Alertas: </Text>
+                {rascunho.alertas.map((a) => a.mensagem).join(' · ')}
               </Text>
             </View>
+          ) : null}
 
-            {/* RN-VEN-42: alertas exclusivamente na barra Alertas:, nunca repetidos na linha */}
-            {rascunho.alertas.length > 0 ? (
-              <View style={styles.caixaAviso} testID="ia-orcamento-mobile-alertas">
-                <Text style={styles.textoAviso}>
-                  <Text style={{ fontWeight: '700' }}>Alertas: </Text>
-                  {rascunho.alertas.map((a) => a.mensagem).join(' · ')}
-                </Text>
-              </View>
-            ) : null}
-
-            <View style={styles.listaItens}>
-              {rascunho.itens.map((it) => (
-                <View key={`${it.product_id}-${it.unidade}`} style={styles.linhaItem} testID={`ia-orcamento-mobile-item-${it.sku}`}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={t.bodyStrong} numberOfLines={1}>
-                      {it.nome}
-                    </Text>
-                    <Text style={t.small}>
-                      {it.sku} · {it.quantidade} × {it.embalagem_rotulo} · {formatBRL(it.preco_embalagem_cents)}
-                    </Text>
-                  </View>
-                  <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]}>
-                    {formatBRL(it.subtotal_cents)}
+          <View style={styles.listaItens}>
+            {rascunho.itens.map((it) => (
+              <View key={`${it.product_id}-${it.unidade}`} style={styles.linhaItem} testID={`ia-orcamento-mobile-item-${it.sku}`}>
+                <View style={{ flex: 1 }}>
+                  <Text style={t.bodyStrong} numberOfLines={1}>
+                    {it.nome}
+                  </Text>
+                  <Text style={t.small}>
+                    {it.sku} · {it.quantidade} × {it.embalagem_rotulo} · {formatBRL(it.preco_embalagem_cents)}
                   </Text>
                 </View>
-              ))}
-              <View style={styles.linhaTotal}>
-                <Text style={t.bodyStrong}>Total</Text>
-                <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]} testID="ia-orcamento-mobile-total">
-                  {formatBRL(rascunho.total_cents)}
+                <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]}>
+                  {formatBRL(it.subtotal_cents)}
                 </Text>
               </View>
+            ))}
+            <View style={styles.linhaTotal}>
+              <Text style={t.bodyStrong}>Total</Text>
+              <Text style={[t.bodyStrong, { fontVariant: ['tabular-nums'] }]} testID="ia-orcamento-mobile-total">
+                {formatBRL(rascunho.total_cents)}
+              </Text>
             </View>
           </View>
-        )}
-      </ScrollView>
-
-      {/* Botões sempre embaixo e juntos em barra única no rodapé */}
-      <View style={styles.rodapeBotoes} testID="ia-orcamento-mobile-rodape">
-        {rascunho ? (
-          <>
-            <Botao
-              testID="ia-orcamento-mobile-abrir-revisao"
-              nivel="principal"
-              rotulo={salvando ? 'Abrindo…' : 'Abrir rascunho para revisão'}
-              ocupado={salvando}
-              desligado={salvando}
-              onPress={() => void abrirRevisao()}
-            />
-            <View style={styles.linhaSecundarios}>
-              <View style={{ flex: 1 }}>
-                <Botao
-                  testID="ia-orcamento-mobile-refazer"
-                  rotulo="Refazer"
-                  desligado={salvando}
-                  onPress={() => setRascunho(null)}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Botao
-                  testID="ia-orcamento-mobile-fechar"
-                  nivel="perigo"
-                  rotulo="Descartar"
-                  desligado={salvando}
-                  onPress={limparEFechar}
-                />
-              </View>
-            </View>
-          </>
-        ) : (
-          <View style={styles.linhaSecundarios}>
-            <View style={{ flex: 1 }}>
-              <Botao
-                testID="ia-orcamento-mobile-gerar"
-                nivel="principal"
-                rotulo={gerando ? 'Montando…' : 'Gerar orçamento'}
-                ocupado={gerando}
-                desligado={offline || gerando || solicitacao.trim().length < 3}
-                onPress={() => void gerar()}
-              />
-            </View>
-            <Botao
-              testID="ia-orcamento-mobile-cancelar"
-              rotulo="Fechar"
-              alto
-              desligado={gerando}
-              onPress={limparEFechar}
-            />
-          </View>
-        )}
-      </View>
-    </BottomSheet>
+        </View>
+      )}
+    </Folha>
   );
 }
 
 const styles = StyleSheet.create({
-  topo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
-  corpo: { maxHeight: 340 },
-  corpoConteudo: { gap: 12 },
+  linhaCota: { flexDirection: 'row', justifyContent: 'flex-end' },
+  corpoConteudo: { gap: 10 },
   atalhos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  atalhosHorizontal: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
   atalho: {
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
+  },
+  atalhoCompacto: {
+    paddingVertical: 5,
+    paddingHorizontal: 9,
   },
   atalhoAtivo: {
     borderColor: colors.accent,
@@ -327,6 +379,9 @@ const styles = StyleSheet.create({
     padding: 10,
     fontSize: 14,
     color: colors.ink,
+  },
+  inputCompacto: {
+    minHeight: 68,
   },
   caixaAviso: {
     backgroundColor: colors.warningBg,
@@ -374,6 +429,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: colors.ground,
   },
-  rodapeBotoes: { gap: 8, paddingTop: 4 },
+  rodapeBotoes: { gap: 8 },
   linhaSecundarios: { flexDirection: 'row', gap: 8, alignItems: 'center' },
 });
