@@ -292,8 +292,9 @@ describe('T-0148 — aba Itens com popup: 30 itens, recálculo só ao confirmar'
     // o cálculo do pedido inteiro depende só do rascunho (useMemo), que o popup não toca até confirmar
     expect(tela).toMatch(/const calculoAtual = useMemo\(\s*\(\) =>\s*politica\s*\? calcularPedido\(\{ \.\.\.baseDoCalculo\(draft\), lines: draft\.lines/);
     const popup = tela.slice(tela.indexOf('<FolhaDoItem'), tela.indexOf('/>', tela.indexOf('onFechar={() => setPopupId(null)}')));
-    // onConfirmar, onRemover e o Desfazer do "Item removido" (R-20261112-155448), que devolve a cópia de antes da remoção
-    expect(popup.match(/setLinhas\(/g)).toHaveLength(3);
+    // onTrocarSimilar (T-0245), onConfirmar, onRemover e o Desfazer do "Item removido" (R-20261112-155448), que devolve a cópia de antes da remoção
+    expect(popup.match(/setLinhas\(/g)).toHaveLength(4);
+    expect(popup).toContain('onTrocarSimilar={(similarId) => {');
     expect(popup).toMatch(/onRemover=\{\(\) => \{\s*const antes = \{ lines: draft\.lines, ajustes: draft\.ajustes \?\? \{\} \};/);
     expect(popup).toContain('onPress: () => setLinhas(antes.lines, antes.ajustes)');
   });
