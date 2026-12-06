@@ -39,7 +39,7 @@ ORIGEM="$(cd "$(dirname "$0")" && pwd)"
 PASTA=/opt/macuxi
 log() { echo "[implantar] $(date -u +%H:%M:%S) $*"; }
 
-# ADR 0091 / RN-BD-10: trava global da VM compartilhada com o ERP e com o macuxi-dbctl
+# ADR 0091 / RN-BD-10: trava global da VM compartilhada com o ERP e com o macuxi-fdv-dbctl
 LOCK_VM="${MACUXI_VM_LOCK:-/var/lock/macuxi-producao-vm.lock}"
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$LOCK_VM"
@@ -50,9 +50,9 @@ if command -v flock >/dev/null 2>&1; then
 fi
 
 # ADR 0091 / RN-BD-12: se o banco for gerenciado pelo Superadmin, garante materialização antes de subir
-if [ -s /etc/macuxi/fdv/banco-gerenciado.env.enc ] && [ -x /opt/macuxi-dbctl/materializar.sh ]; then
+if [ -s /etc/macuxi/fdv/banco-gerenciado.env.enc ] && [ -x /opt/macuxi-fdv-dbctl/materializar.sh ]; then
   log "banco gerenciado pelo Superadmin detectado (/etc/macuxi/fdv/banco-gerenciado.env.enc): materializando env"
-  /opt/macuxi-dbctl/materializar.sh fdv
+  /opt/macuxi-fdv-dbctl/materializar.sh fdv
 fi
 
 for f in .env portal.env banco.env admin.env tunel.env; do
@@ -153,10 +153,61 @@ conferir() { # 0 = api com banco ok e a versão esperada (e o BKO, se ligado)
   fi
 }
 
+# ADR 0091: conferência real de dentro do contêiner api (usuário node UID/GID 1000) contra o socket macuxi-fdv-dbctl
+conferir_dbctl() {
+  local sock="${MACUXI_DBCTL_SOCKET:-/run/macuxi-fdv-dbctl/fdv.sock}"
+  if dc exec -T api node -e '
+    const net = require("node:net");
+    const sockPath = process.env.MACUXI_DBCTL_SOCKET || "/run/macuxi-fdv-dbctl/fdv.sock";
+    const sock = net.createConnection({ path: sockPath });
+    let buf = "";
+    let concluido = false;
+    const timer = setTimeout(() => { console.error("timeout no socket " + sockPath); process.exit(1); }, 8000);
+    sock.setEncoding("utf8");
+    sock.on("connect", () => sock.write(JSON.stringify({ verbo: "status" }) + "\n"));
+    sock.on("data", (chunk) => {
+      buf += chunk;
+      const nl = buf.indexOf("\n");
+      if (nl === -1) return;
+      concluido = true;
+      clearTimeout(timer);
+      sock.end();
+      try {
+        const r = JSON.parse(buf.slice(0, nl).trim());
+        if (r && r.ok === true) {
+          process.exit(0);
+        }
+        console.error("resposta inesperada do macuxi-fdv-dbctl: ok!=true");
+        process.exit(1);
+      } catch {
+        console.error("resposta JSON inválida do macuxi-fdv-dbctl");
+        process.exit(1);
+      }
+    });
+    sock.on("error", (err) => {
+      clearTimeout(timer);
+      console.error("erro socket " + sockPath + ": " + (err.code || err.message));
+      process.exit(1);
+    });
+    sock.on("end", () => {
+      if (!concluido) {
+        clearTimeout(timer);
+        console.error("socket encerrado sem resposta");
+        process.exit(1);
+      }
+    });
+  '; then
+    log "dbctl: controlador_disponivel: true ($sock acessível de dentro do contêiner api)"
+    return 0
+  fi
+  echo "[implantar] controlador_disponivel: false — macuxi-fdv-dbctl inacessível de dentro do contêiner api ($sock)" >&2
+  return 1
+}
+
 log "subindo os serviços"
 subiu=0
 dc up -d --remove-orphans --wait --wait-timeout 240 && subiu=1
-if [ "$subiu" = 1 ] && conferir "$VERSAO"; then
+if [ "$subiu" = 1 ] && conferir "$VERSAO" && conferir_dbctl; then
   :
 else
   echo "[implantar] a versão $VERSAO não passou na conferência" >&2

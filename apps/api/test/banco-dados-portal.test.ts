@@ -1,7 +1,7 @@
 /**
- * Testes de integração e segurança das rotas `/v1/plataforma/banco/*` e do controlador local `macuxi-dbctl` (ADR 0091).
+ * Testes de integração e segurança das rotas `/v1/plataforma/banco/*` e do controlador local `macuxi-fdv-dbctl` (ADR 0091).
  *
- * Sobe o servidor Unix socket REAL do `macuxi-dbctl` em diretório temporário, validando:
+ * Sobe o servidor Unix socket REAL do `macuxi-fdv-dbctl` em diretório temporário, validando:
  * - RN-BD-01: bloqueio de não-autenticado (401), admin_cliente (403), administrador (403) e consulta_equipe (403); só Master passa;
  * - RF-BD-02/03/04: `GET /status` com monitoramento (vector, RLS, timer de backup, maiores tabelas, papéis, Cache-Control: no-store);
  * - RN-BD-05/06/07: `POST /testar` com bloqueio SSRF, TLS obrigatório, PG 16, vector >= 0.8 e privilégios CREATEDB/CREATEROLE;
@@ -589,5 +589,48 @@ describe('Trava pré-ativação, cofre AES-256-GCM, rollback automático ≤ 30 
     expect(rRev.statusCode).toBe(409);
     expect(rRev.json().codigo).toBe(CODIGOS_BANCO_DADOS.bancoAnteriorIndisponivel);
     expect(JSON.stringify(rRev.json())).not.toContain(SENHA_ADMIN_DESTINO);
+  });
+});
+
+describe('Hotfix isolamento macuxi-fdv-dbctl, permissão 0660 do socket e trava flock', () => {
+  it('usa caminhos padrão exclusivos do FDV (zero colisão com ERP) e cria socket com modo 0660', async () => {
+    const ctlPadrao = criarControladorDbctl() as {
+      caminhos: Record<string, string>;
+    };
+    expect(ctlPadrao.caminhos.caminhoChave).toBe('/etc/macuxi/fdv/dbctl-master.key');
+    expect(ctlPadrao.caminhos.caminhoAuditoria).toBe('/var/log/macuxi-fdv-dbctl/auditoria.jsonl');
+    expect(ctlPadrao.caminhos.dirTmpBase).toBe('/run/macuxi-fdv-dbctl/tmp');
+    expect(ctlPadrao.caminhos.caminhoCofre).toBe('/etc/macuxi/fdv/banco-gerenciado.env.enc');
+
+    const { dirBase } = await montarCenario();
+    const sockPath = path.join(dirBase, 'fdv.sock');
+    expect(statSync(sockPath).mode & 0o777).toBe(0o660);
+
+    const cliente = criarClienteDbctlSocket(sockPath);
+    const resp = await cliente.chamar({ verbo: 'status' });
+    expect(resp.ok).toBe(true);
+  });
+
+  it('permite ativar quando o arquivo de trava já existe sem flock ativo (resíduo de implantar.sh)', async () => {
+    const { app, dirBase } = await montarCenario();
+    // Simula arquivo /var/lock/macuxi-producao-vm.lock deixado por implantar.sh já encerrado
+    writeFileSync(path.join(dirBase, 'macuxi-producao-vm.lock'), '', { mode: 0o600 });
+
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    expect(rTest.statusCode).toBe(200);
+    const { operacao_id } = rTest.json();
+
+    const rAtivar = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rAtivar.statusCode).toBe(200);
+    expect(rAtivar.json().host).toBe(DESTINO.host);
+  });
+
+  it('retorna mensagem clara mencionando macuxi-fdv-dbctl quando o socket não existe', async () => {
+    const clienteAusente = criarClienteDbctlSocket('/tmp/macuxi-fdv-dbctl-inexistente-teste.sock');
+    await expect(clienteAusente.chamar({ verbo: 'status' })).rejects.toThrow(/macuxi-fdv-dbctl/);
   });
 });

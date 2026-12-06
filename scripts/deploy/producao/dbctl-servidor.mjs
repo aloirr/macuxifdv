@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * Controlador local seguro `macuxi-dbctl` do Macuxi FDV (ADR 0091, paridade 1:1 com ADR 0028 do ERP).
+ * Controlador local seguro `macuxi-fdv-dbctl` do Macuxi FDV (ADR 0091, paridade 1:1 com ADR 0028 do ERP).
  *
- * - Ouve EXCLUSIVAMENTE em Unix socket (`/run/macuxi-dbctl/fdv.sock`, modo 0660) — zero porta TCP.
- * - Roda sem `root` (usuário de deploy do grupo `docker`) com sandboxing systemd (`macuxi-dbctl.service`).
+ * - Ouve EXCLUSIVAMENTE em Unix socket (`/run/macuxi-fdv-dbctl/fdv.sock`, modo 0660, grupo GID 1000) — zero porta TCP.
+ * - Roda sem `root` (usuário de deploy, grupo GID 1000, grupo suplementar `docker`) com sandboxing systemd (`macuxi-fdv-dbctl.service`).
  * - Opera EXCLUSIVAMENTE em `/etc/macuxi/fdv/` e `/opt/macuxi/` (isolamento total FDV ↔ ERP).
  * - Protocolo JSON fechado de 7 verbos: `status`, `testar`, `preparar`, `copiar`, `operacao`, `ativar`, `reverter`.
- * - Zero shell livre: todos os comandos rodam por `execFile` com caminhos fixos e segredos via `env`/`stdin`.
+ * - Zero shell livre: todos os comandos rodam por `execFile`/`spawn` com caminhos fixos e segredos via `env`/`stdin`.
  * - Armazenamento cifrado em AES-256-GCM (`0600`, AAD=`macuxi-dbctl:fdv:v1`), trava `/var/lock/macuxi-producao-vm.lock`,
  *   cópia assíncrona em 4 etapas com falha segura e rollback automático ≤ 30 s.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
-import { execFile as execFileCb } from 'node:child_process';
+import { execFile as execFileCb, spawn } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
@@ -98,7 +98,7 @@ export function carregarChaveMestra(caminhoChave) {
   if (/^[0-9a-fA-F]{64}$/.test(texto)) return Buffer.from(texto, 'hex');
   const b64 = Buffer.from(texto, 'base64');
   if (b64.length === 32) return b64;
-  throw new Error('Chave mestra do macuxi-dbctl inválida (esperado 32 bytes).');
+  throw new Error('Chave mestra do macuxi-fdv-dbctl inválida (esperado 32 bytes).');
 }
 
 /** Cifra objeto JSON de credenciais do banco em AES-256-GCM com AAD fixo do FDV. */
@@ -253,16 +253,16 @@ async function executarComandoPadrao(comando, args, op = {}) {
 }
 
 /**
- * Instancia a máquina de estados e os 7 verbos do `macuxi-dbctl`.
+ * Instancia a máquina de estados e os 7 verbos do `macuxi-fdv-dbctl`.
  * Todas as dependências de IO de host são configuráveis para testes isolados sem Docker.
  */
 export function criarControladorDbctl(op = {}) {
   const dirConfig = op.dirConfig ?? process.env.MACUXI_DBCTL_CONFIG_DIR ?? '/etc/macuxi/fdv';
-  const caminhoChave = op.caminhoChave ?? process.env.MACUXI_DBCTL_MASTER_KEY ?? '/etc/macuxi/dbctl-master.key';
+  const caminhoChave = op.caminhoChave ?? process.env.MACUXI_DBCTL_MASTER_KEY ?? '/etc/macuxi/fdv/dbctl-master.key';
   const dirApp = op.dirApp ?? process.env.MACUXI_DIR ?? '/opt/macuxi';
-  const caminhoAuditoria = op.caminhoAuditoria ?? process.env.MACUXI_DBCTL_AUDIT_LOG ?? '/var/log/macuxi-dbctl/auditoria.jsonl';
+  const caminhoAuditoria = op.caminhoAuditoria ?? process.env.MACUXI_DBCTL_AUDIT_LOG ?? '/var/log/macuxi-fdv-dbctl/auditoria.jsonl';
   const caminhoLock = op.caminhoLock ?? process.env.MACUXI_DBCTL_LOCK ?? '/var/lock/macuxi-producao-vm.lock';
-  const dirTmpBase = op.dirTmpBase ?? process.env.MACUXI_DBCTL_TMP_DIR ?? '/run/macuxi-dbctl/tmp';
+  const dirTmpBase = op.dirTmpBase ?? process.env.MACUXI_DBCTL_TMP_DIR ?? '/run/macuxi-fdv-dbctl/tmp';
   const conferirRota = op.conferirRota ?? process.env.MACUXI_CONFERIR_ROTA !== '0';
   const timeoutSaudeMs = op.timeoutSaudeMs ?? 30_000;
   const intervaloSaudeMs = op.intervaloSaudeMs ?? 2_000;
@@ -297,34 +297,102 @@ export function criarControladorDbctl(op = {}) {
     }
   }
 
+  /** Adquire trava de kernel `flock -n` compatível com `implantar.sh` (sem shell livre). */
+  function adquirirFlock() {
+    return new Promise((resolve, reject) => {
+      const filho = spawn(
+        'flock',
+        ['-n', caminhoLock, process.execPath, '-e', 'process.stdout.write("OK\\n"); process.stdin.resume();'],
+        { stdio: ['pipe', 'pipe', 'pipe'] },
+      );
+      let buf = '';
+      let pronto = false;
+      filho.stdout.setEncoding('utf8');
+      filho.stdout.on('data', (chunk) => {
+        buf += chunk;
+        if (!pronto && buf.includes('OK')) {
+          pronto = true;
+          resolve({
+            liberar: () =>
+              new Promise((res) => {
+                let terminou = false;
+                const fim = () => {
+                  if (terminou) return;
+                  terminou = true;
+                  res();
+                };
+                filho.once('exit', fim);
+                try {
+                  filho.stdin.end();
+                } catch {}
+                const t = setTimeout(() => {
+                  try {
+                    if (!terminou) filho.kill('SIGTERM');
+                  } catch {}
+                  fim();
+                }, 1500);
+                if (typeof t.unref === 'function') t.unref();
+              }),
+          });
+        }
+      });
+      filho.once('error', (err) => {
+        if (!pronto) reject(err);
+      });
+      filho.once('exit', (code) => {
+        if (!pronto) {
+          const erro = new Error(`flock saiu com código ${code ?? 'desconhecido'}`);
+          erro.code = 'FLOCK_OCUPADO';
+          reject(erro);
+        }
+      });
+    });
+  }
+
   /** Trava exclusiva `/var/lock/macuxi-producao-vm.lock` (RN-BD-10). */
   async function comTravaVm(fn) {
     if (travaInternaAtiva) {
       throw new ErroControlador('OPERACAO_EM_ANDAMENTO', 'Já existe uma operação de banco ou deploy em andamento na VM.');
     }
     mkdirSync(path.dirname(caminhoLock), { recursive: true });
-    let fdLock = null;
+    let liberarTrava = null;
     try {
-      fdLock = openSync(caminhoLock, 'wx', 0o600);
-      writeFileSync(fdLock, `${process.pid}\n`);
+      const handle = await adquirirFlock();
+      liberarTrava = handle.liberar;
     } catch (e) {
-      if (e && e.code === 'EEXIST') {
-        // verifica se lock de arquivo veio de outro processo ativo ou deploy em curso
+      if (e && e.code === 'FLOCK_OCUPADO') {
         throw new ErroControlador('OPERACAO_EM_ANDAMENTO', 'Existe um deploy ou outra operação de banco em andamento na VM. Aguarde concluir e tente novamente.');
       }
-      throw e;
+      if (e && e.code === 'ENOENT') {
+        // Fallback em SO sem binário flock
+        let fdLock = null;
+        try {
+          fdLock = openSync(caminhoLock, 'wx', 0o600);
+          writeFileSync(fdLock, `${process.pid}\n`);
+        } catch (errWx) {
+          if (errWx && errWx.code === 'EEXIST') {
+            throw new ErroControlador('OPERACAO_EM_ANDAMENTO', 'Existe um deploy ou outra operação de banco em andamento na VM. Aguarde concluir e tente novamente.');
+          }
+          throw errWx;
+        }
+        liberarTrava = async () => {
+          try {
+            if (fdLock !== null) closeSync(fdLock);
+          } catch {}
+          try {
+            unlinkSync(caminhoLock);
+          } catch {}
+        };
+      } else {
+        throw e;
+      }
     }
     travaInternaAtiva = true;
     try {
       return await fn();
     } finally {
       travaInternaAtiva = false;
-      try {
-        if (fdLock !== null) closeSync(fdLock);
-      } catch {}
-      try {
-        unlinkSync(caminhoLock);
-      } catch {}
+      if (liberarTrava) await liberarTrava();
     }
   }
 
@@ -1082,6 +1150,14 @@ export function criarControladorDbctl(op = {}) {
             detalhe: `${conf.tabelas_conferidas.length} tabelas conferidas, 0 divergências, 0 violações RLS`,
           });
 
+          if (workerPausado) {
+            await retomarWorkerCompose();
+            workerPausado = false;
+            progresso.worker_retomado = true;
+          }
+
+          return conf;
+        }).then((conf) => {
           reg.testarOk = true;
           reg.copiaOk = true;
           reg.expiraEmMs = relogio().getTime() + TTL_OPERACAO_MS;
@@ -1104,6 +1180,15 @@ export function criarControladorDbctl(op = {}) {
           });
         });
       } catch (e) {
+        if (workerPausado) {
+          try {
+            await retomarWorkerCompose();
+          } catch {
+            // tenta retomar o worker mesmo em falha
+          }
+          workerPausado = false;
+          progresso.worker_retomado = true;
+        }
         const idx = Math.max(0, Math.min(3, (progresso.etapa_atual || 1) - 1));
         const codigo = e instanceof ErroControlador ? e.codigo : 'ERRO_COPIA';
         const msg = redigirSegredos(e instanceof Error ? e.message : String(e), segredosParaRedigir);
@@ -1134,6 +1219,7 @@ export function criarControladorDbctl(op = {}) {
           } catch {
             // tenta retomar o worker mesmo em falha
           }
+          workerPausado = false;
           progresso.worker_retomado = true;
           progresso.atualizada_em_utc = agoraIso();
         }
@@ -1349,7 +1435,7 @@ export function criarControladorDbctl(op = {}) {
 
   async function processarMensagem(req) {
     if (!req || typeof req !== 'object' || typeof req.verbo !== 'string' || !VERBOS_PERMITIDOS.has(req.verbo)) {
-      return { ok: false, codigo: 'VERBO_INVALIDO', mensagem: 'Verbo não suportado pelo macuxi-dbctl.' };
+      return { ok: false, codigo: 'VERBO_INVALIDO', mensagem: 'Verbo não suportado pelo macuxi-fdv-dbctl.' };
     }
     const segredos = [req.destino?.admin_senha, req.destino?.ca_pem];
     try {
@@ -1401,13 +1487,13 @@ export function criarControladorDbctl(op = {}) {
     processarMensagem,
     materializarDoCofre,
     operacoes,
-    caminhos: { caminhoCofre, caminhoMeta, caminhoCaConfig, dirAnterior, caminhoAuditoria, caminhoLock },
+    caminhos: { caminhoChave, caminhoCofre, caminhoMeta, caminhoCaConfig, dirAnterior, caminhoAuditoria, caminhoLock, dirTmpBase },
   };
 }
 
-/** Sobe o servidor Unix socket do `macuxi-dbctl` (sem TCP, modo 0660). */
+/** Sobe o servidor Unix socket do `macuxi-fdv-dbctl` (sem TCP, modo 0660). */
 export async function iniciarServidorDbctl(op = {}) {
-  const socketPath = op.socketPath ?? process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-dbctl/fdv.sock';
+  const socketPath = op.socketPath ?? process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-fdv-dbctl/fdv.sock';
   const controlador = op.controlador ?? criarControladorDbctl(op);
   mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o750 });
   if (existsSync(socketPath)) {
@@ -1476,11 +1562,11 @@ if (ehMain) {
   if (process.argv.includes('--materializar')) {
     const ctl = criarControladorDbctl();
     const ok = ctl.materializarDoCofre();
-    console.log(ok ? '[macuxi-dbctl] banco-gerenciado materializado em /opt/macuxi' : '[macuxi-dbctl] nenhum cofre cifrado ativo');
+    console.log(ok ? '[macuxi-fdv-dbctl] banco-gerenciado materializado em /opt/macuxi' : '[macuxi-fdv-dbctl] nenhum cofre cifrado ativo');
     process.exit(0);
   }
   const srv = await iniciarServidorDbctl();
-  console.log(`[macuxi-dbctl] ouvindo em ${srv.socketPath} (FDV, sem TCP)`);
+  console.log(`[macuxi-fdv-dbctl] ouvindo em ${srv.socketPath} (FDV, sem TCP)`);
   const encerrar = async () => {
     await srv.fechar();
     process.exit(0);

@@ -1,7 +1,7 @@
 /**
- * Cliente Unix socket para o controlador local `macuxi-dbctl` (ADR 0091 / RN-BD-02/03/04).
+ * Cliente Unix socket para o controlador local `macuxi-fdv-dbctl` (ADR 0091 / RN-BD-02/03/04).
  *
- * - Conecta EXCLUSIVAMENTE por Unix socket (`/run/macuxi-dbctl/fdv.sock`), sem TCP e sem `docker.sock`.
+ * - Conecta EXCLUSIVAMENTE por Unix socket (`/run/macuxi-fdv-dbctl/fdv.sock`), sem TCP e sem `docker.sock`.
  * - Envia uma linha JSON fechada por requisição (`\n`) e lê uma linha JSON de resposta.
  * - Redige qualquer segredo em mensagens de erro (RN-BD-13 / Regra 8).
  */
@@ -36,7 +36,7 @@ export interface ClienteDbctl {
 const TIMEOUT_PADRAO_MS = 45_000;
 const MAX_RESPOSTA_BYTES = 512 * 1024;
 
-/** Cria cliente Unix socket real para `/run/macuxi-dbctl/fdv.sock`. */
+/** Cria cliente Unix socket real para `/run/macuxi-fdv-dbctl/fdv.sock`. */
 export function criarClienteDbctlSocket(socketPath: string): ClienteDbctl {
   return {
     chamar(req, op = {}) {
@@ -95,8 +95,8 @@ export function criarClienteDbctlSocket(socketPath: string): ClienteDbctl {
         sock.on('error', (err: NodeJS.ErrnoException) => {
           clearTimeout(timer);
           const detalhe = err.code === 'ENOENT' || err.code === 'ECONNREFUSED'
-            ? 'O controlador local macuxi-dbctl não está em execução nesta VM.'
-            : `Falha de comunicação com o controlador macuxi-dbctl (${err.code ?? 'erro'}).`;
+            ? 'O controlador local macuxi-fdv-dbctl não está em execução nesta VM.'
+            : `Falha de comunicação com o controlador macuxi-fdv-dbctl (${err.code ?? 'erro'}).`;
           finalizarErro(503, CODIGOS_BANCO_DADOS.controladorIndisponivel, detalhe);
         });
 
