@@ -1,10 +1,11 @@
 'use client';
 
-import { Suspense, useMemo } from 'react';
+import { Suspense, useMemo, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
-import { Abas, LoadingBlock, PageHeader, PainelAba, RodapeCadastro, type AcaoDoMenu } from '@macuxi/ui/web';
+import { Abas, Button, LoadingBlock, MenuAcoes, PageHeader, PainelAba, RodapeFixo, type AcaoDoMenu } from '@macuxi/ui/web';
+import { BotaoAtualizar } from '../botao-atualizar';
 import { ClientesDaCarteira } from './clientes-da-carteira';
 import { FarolConteudo } from '../farol/farol-page';
 import { CHAVE_RECUSADOS, criarApiRecusados } from '../pre-cadastro/api';
@@ -30,6 +31,7 @@ function ClientesConteudo() {
   const podeRecusados = usePode('cliente.pre_cadastro_recusados');
   const api = useMemo(() => criarApiRecusados(), []);
   const qc = useQueryClient();
+  const atualizandoRecusados = useIsFetching({ queryKey: CHAVE_RECUSADOS }) > 0;
   const fuso = useMe().data.tenant.timezone;
   const podeNovo = usePode('cliente.pre_cadastrar');
   const podeCorrigir = usePode('cliente.pre_cadastro_corrigir');
@@ -71,9 +73,29 @@ function ClientesConteudo() {
 
   // a correção lê o pré-cadastro (`cliente.pre_cadastro_recusados`) e reenvia (`cliente.pre_cadastro_corrigir`); a API revalida
   const janela = janelaDaUrl(params, { podeNovo, podeEditar: podeCorrigir && podeRecusados });
-  const acoesDosRecusados: AcaoDoMenu[] = [{ id: 'atualizar', rotulo: 'Atualizar', aoEscolher: () => void qc.invalidateQueries({ queryKey: CHAVE_RECUSADOS }), testId: 'clientes.atualizar' }];
-  // aba Farol: as ações (Parâmetros do farol, Atualizar, Exportar CSV) vêm do próprio Farol, que guarda a lista e a consulta
-  const rodapeCom = (acoesDaPagina: AcaoDoMenu[]) => <RodapeCadastro acoes={acoesDaPagina} novo={podeNovo ? { aoClicar: () => mudar({ novo: '1', editar: null }), testId: 'clientes.novo' } : undefined} testId="clientes.rodape" />;
+  const botaoAtualizarRecusados = (
+    <BotaoAtualizar
+      atualizando={atualizandoRecusados}
+      aoAtualizar={() => qc.refetchQueries({ queryKey: CHAVE_RECUSADOS })}
+      ariaLabel="Atualizar os pré-cadastros recusados"
+      testId="clientes.atualizar"
+    />
+  );
+  // aba Farol: o botão Atualizar e as demais ações (Parâmetros do farol, Exportar CSV) vêm do próprio Farol, que guarda a lista e a consulta
+  const rodapeCom = (acoesDaPagina: AcaoDoMenu[], atualizar?: ReactNode) => {
+    if (!podeNovo && !atualizar && acoesDaPagina.length === 0) return null;
+    return (
+      <RodapeFixo testId="clientes.rodape" rotulo="Ações de clientes">
+        {podeNovo && (
+          <Button variant="primary" onClick={() => mudar({ novo: '1', editar: null })} data-testid="clientes.novo" className="max-md:h-11">
+            + Novo
+          </Button>
+        )}
+        {atualizar}
+        <MenuAcoes acoes={acoesDaPagina} variante="rodape" rotulo="Ações" testId="clientes.rodape.acoes" />
+      </RodapeFixo>
+    );
+  };
   const janelaAberta = janela && <JanelaPreCadastro key={janela.tipo === 'editar' ? janela.id : 'novo'} modo={janela} api={api} fuso={fuso} aoFechar={() => mudar(LIMPAR_JANELA)} />;
 
   if (aba === 'lista') {
@@ -104,7 +126,7 @@ function ClientesConteudo() {
           <PreCadastrosRecusados filtros={filtrosRecusadosDaUrl(params)} mudar={mudar} aoEditar={(id) => mudar({ editar: id, novo: null })} api={api} />
         </PainelAba>
       </div>
-      {rodapeCom(acoesDosRecusados)}
+      {rodapeCom([], botaoAtualizarRecusados)}
       {janelaAberta}
     </>
   );

@@ -6,8 +6,9 @@ import { useQuery } from '@tanstack/react-query';
 import { formatBRL0 } from '@macuxi/comum';
 import { useVisaoShell } from '@macuxi/platform-sdk/react';
 import { ApiRequestError, api, errorMessage } from '@macuxi/platform-sdk/web';
-import { ErrorBlock, LoadingBlock, Panel, Progresso } from '@macuxi/ui/web';
+import { ErrorBlock, LoadingBlock, Panel, Progresso, RodapeFixo } from '@macuxi/ui/web';
 import { InicioBkoSchema } from '../../../contracts';
+import { BotaoAtualizar } from '../botao-atualizar';
 import { LinhaAppsInicio } from '../apps-macuxi/linha-apps-inicio';
 import { aprovacaoMaisAntiga, aprovacoesSolicitadasHoje, cargasAtrasadas, lotesFalhosParaOInicio, montarAlertasInicio, pedidosDeHoje, type AlertaInicio } from '../../../domain';
 import {
@@ -125,7 +126,23 @@ export function InicioBkoPage() {
   const pedidos = h.pedidos === null ? null : pedidosDeHoje(h.pedidos, ap ? aprovacoesSolicitadasHoje(ap.itens, agora, d.fuso) : 0);
   const comPagina = (c: string) => visao.pagina(caminhoBase(c)) !== null;
   const top = ranking.data ? top3(ranking.data) : [];
+  const atualizandoInicio =
+    inicio.isFetching ||
+    (comIntegracao && monitor.isFetching) ||
+    (comAprovacoes && aprovacoes.isFetching) ||
+    (comAlertas && alertas.isFetching) ||
+    (comRanking && ranking.isFetching);
+  const atualizarInicio = () =>
+    Promise.all([
+      inicio.refetch(),
+      ...(comIntegracao ? [monitor.refetch()] : []),
+      ...(comAprovacoes ? [aprovacoes.refetch()] : []),
+      ...(comAlertas ? [alertas.refetch()] : []),
+      ...(comRanking ? [ranking.refetch()] : []),
+    ]);
+
   return (
+    <>
     <div className="flex flex-col gap-4" data-testid="inicio-bko">
       <header className="flex flex-col gap-0.5">
         <h1 className="m-0 text-[24px] font-bold text-ink" data-testid="inicio-bko.saudacao">
@@ -221,5 +238,9 @@ export function InicioBkoPage() {
         </Panel>
       )}
     </div>
+    <RodapeFixo testId="inicio-bko.rodape" rotulo="Ações do Início">
+      <BotaoAtualizar atualizando={atualizandoInicio} aoAtualizar={atualizarInicio} ariaLabel="Atualizar o Início" testId="inicio-bko.atualizar" />
+    </RodapeFixo>
+    </>
   );
 }

@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
-import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, td, th, TableScroll } from '@macuxi/ui/web';
+import { Badge, Button, Dialog, ErrorBlock, LoadingBlock, MenuAcoes, Notice, RodapeFixo, td, th, TableScroll } from '@macuxi/ui/web';
 import { FotoTipoCriarSchema, FotoTipoEditarSchema, FotoTiposListaSchema } from '../../../contracts';
 import { novoId } from '../../lib/visitas';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 interface Rascunho {
   id: string;
@@ -59,6 +60,7 @@ export function FotosPdvPage() {
 
   const itens = lista.data ?? [];
   return (
+    <>
     <div className="flex w-full flex-col gap-4" data-testid="fotos-pdv.tela">
       {aviso && (
         <Notice tone="info" onClose={() => setAviso(null)}>
@@ -126,11 +128,6 @@ export function FotosPdvPage() {
           </table>
         </TableScroll>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" disabled={!pode} onClick={() => setRascunho(vazio())} data-testid="fotos-pdv.novo">
-          Novo tipo
-        </Button>
-      </div>
       {rascunho && (
         <Dialog
           open
@@ -168,5 +165,12 @@ export function FotosPdvPage() {
         </Dialog>
       )}
     </div>
+    <RodapeFixo testId="fotos-pdv.rodape" rotulo="Ações de tipos de foto">
+      <Button variant="primary" disabled={!pode} onClick={() => setRascunho(vazio())} data-testid="fotos-pdv.novo">
+        Novo tipo
+      </Button>
+      <BotaoAtualizar atualizando={lista.isFetching} aoAtualizar={() => lista.refetch()} ariaLabel="Atualizar os tipos de foto" testId="fotos-pdv.atualizar" />
+    </RodapeFixo>
+    </>
   );
 }

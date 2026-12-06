@@ -12,14 +12,27 @@ function fontes(dir: string): string[] {
   });
 }
 
-describe('R-20261120-062537: "Atualizando…" e "Sem resposta" não aparecem em nenhuma tela', () => {
-  it('nenhuma tela do app nem do BKO do core traz os textos nem as props do selo', () => {
-    const arquivos = [...fontes(join(raiz, 'app')), ...fontes(join(raiz, 'web'))];
-    expect(arquivos.length).toBeGreaterThan(0);
-    for (const arq of arquivos) {
+describe('R-20261120-062537: selos de atualização sem "Atualizando…" nem "Sem resposta"', () => {
+  it('nenhuma tela do app traz "Atualizando…", "Sem resposta" nem as props do selo', () => {
+    const arquivosApp = fontes(join(raiz, 'app'));
+    expect(arquivosApp.length).toBeGreaterThan(0);
+    for (const arq of arquivosApp) {
       const texto = readFileSync(arq, 'utf8');
       expect(texto, arq).not.toMatch(/Atualizando…|atualizando…|Sem resposta/);
       expect(texto, arq).not.toMatch(/\batualizando=|\bsemResposta=/);
+    }
+  });
+
+  it('nenhuma tela do BKO do core traz "Sem resposta" nem props de selo; "Atualizando…" só aparece no botão padrão Atualizar', () => {
+    const arquivosWeb = fontes(join(raiz, 'web'));
+    expect(arquivosWeb.length).toBeGreaterThan(0);
+    for (const arq of arquivosWeb) {
+      const texto = readFileSync(arq, 'utf8');
+      expect(texto, arq).not.toMatch(/Sem resposta|\bsemResposta=/);
+      // Apenas o componente padrão BotaoAtualizar e o rótulo de ação do botão Atualizar em routes-page podem usar "Atualizando…"
+      if (!arq.endsWith('botao-atualizar.tsx') && !arq.endsWith('routes-page.tsx')) {
+        expect(texto, arq).not.toMatch(/Atualizando…|atualizando…/);
+      }
     }
   });
 });

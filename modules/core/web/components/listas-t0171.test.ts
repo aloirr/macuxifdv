@@ -23,13 +23,14 @@ describe('T-0171: listas do BKO com uma informação por linha', () => {
     expect(pagina).not.toContain('clique para ver e configurar');
   });
 
-  it('T-0213 (RF-CORE-02): Farol sem botões no cabeçalho; Parâmetros do farol, Atualizar e Exportar CSV vão ao "Ações ▾" do rodapé da página Clientes', () => {
+  it('T-0213 (RF-CORE-02): Farol sem botões no cabeçalho; Atualizar como botão padrão no RodapeFixo e Parâmetros/Exportar CSV no rodapé da página Clientes', () => {
     const farol = ler('farol/farol-page.tsx');
     expect(farol).toContain("testId: 'farol.ir-parametros'");
-    expect(farol).toContain("testId: 'farol.atualizar'");
+    expect(farol).toContain('testId="farol.atualizar"');
     expect(farol).toContain("testId: 'farol.exportar-csv'");
     expect(farol).not.toContain('actions=');
-    expect(farol).toContain('rodape ? rodape(acoes) : <RodapeCadastro acoes={acoes}');
+    expect(farol).toContain('rodape ? (');
+    expect(farol).toContain('rodape(acoes, botaoAtualizar)');
     const clientes = ler('clientes/clientes-page.tsx');
     expect(clientes).toContain('<FarolConteudo abas={abas} rodape={rodapeCom} />');
   });

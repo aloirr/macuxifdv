@@ -23,6 +23,7 @@ import { NovaTarefa } from './nova-tarefa';
 import { TarefaDetalhe } from './tarefa-detalhe';
 import { FILTROS_SITUACAO, pctNoPrazo, ROTULO_TIPO, rotuloDestino } from './tarefas';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 type Visao = 'tarefas' | 'consultores';
 
@@ -94,13 +95,14 @@ export function TarefasPage({ cliente }: { cliente?: ApiTarefas }) {
         />
       )}
     </div>
-    {podeCriar && (
-      <RodapeFixo testId="tarefas.rodape" rotulo="Ações de tarefas">
+    <RodapeFixo testId="tarefas.rodape" rotulo="Ações de tarefas">
+      {podeCriar && (
         <Button variant="primary" onClick={() => setNova(true)} data-testid="tarefas.nova">
           Nova tarefa
         </Button>
-      </RodapeFixo>
-    )}
+      )}
+      <BotaoAtualizar atualizando={atual.isFetching} aoAtualizar={() => atual.refetch()} ariaLabel="Atualizar as tarefas" testId="tarefas.atualizar" />
+    </RodapeFixo>
     </>
   );
 }

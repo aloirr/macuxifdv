@@ -11,6 +11,7 @@ import { BASE_APURACAO_ROTULO, INDICADORES_META, ROTULO_INDICADOR_META } from '.
 import { avisoDaCopia, avisoDoLote, mesAnterior, CABECALHO_METAS, celulasDaLinha, corpoDaMeta, csvDeMetas, filtrarPorIndicador, ROTULO_TIPO, textoDeEdicao, totalEditavel, UNIDADE_DO_CAMPO } from '../../lib/metas';
 import { useHojeDoTenant } from '../../lib/queries';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 type Indicador = LinhaMetaBko['indicador'];
 type Modal = { tipo: 'linha'; linha: LinhaMetaBko } | { tipo: 'equipe' } | null;
@@ -280,9 +281,7 @@ function MetasConteudo() {
       >
         Exportar CSV
       </Button>
-      <Button onClick={() => void painel.refetch()} data-testid="metas.atualizar">
-        Atualizar
-      </Button>
+      <BotaoAtualizar atualizando={painel.isFetching} aoAtualizar={() => painel.refetch()} ariaLabel="Atualizar as metas" testId="metas.atualizar" />
     </RodapeFixo>
     </>
   );

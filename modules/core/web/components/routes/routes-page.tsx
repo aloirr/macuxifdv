@@ -588,7 +588,7 @@ export function RoutesPage() {
           </div>}
       </div>
 
-      {!previa && <RodapeCadastro testId="rotas.rodape" acoes={[{ id: 'atualizar', rotulo: 'Atualizar', desligada: q.isFetching, aoEscolher: () => void q.refetch(), testId: 'rotas.atualizar' }]}
+      {!previa && <RodapeCadastro testId="rotas.rodape" acoes={[{ id: 'atualizar', rotulo: q.isFetching ? 'Atualizando…' : 'Atualizar', desligada: q.isFetching, aoEscolher: () => void q.refetch(), testId: 'rotas.atualizar' }]}
         novo={canEdit ? { testId: 'rotas.criar', aoClicar: () => { guardarFoco(); setCriarInicial({ sellerId, mode, anchor }); } } : undefined} />}
       {copiarDia && canEdit && <CopyDayDialog sellerId={copiarDia.sellerId} sellerName={sellerFull[copiarDia.sellerId] ?? ''} date={copiarDia.date} today={today}
         stops={draftFromRoute(copiarDia.route)} onClose={() => setCopiarDia(null)} />}

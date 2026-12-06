@@ -10,6 +10,7 @@ import { BASE_APURACAO_ROTULO, IndicadoresListaSchema, ROTULO_INDICADOR_META } f
 import { CABECALHO, celulasDoUsuario, centavosDoTexto, csvDeIndicadores } from '../../lib/indicadores';
 import { useHojeDoTenant, useSellersDeCampo } from '../../lib/queries';
 import { CLASSE_CAMPO_BKO } from '../../lib/classes';
+import { BotaoAtualizar } from '../botao-atualizar';
 
 
 function IndicadoresConteudo() {
@@ -138,9 +139,7 @@ function IndicadoresConteudo() {
       )}
     </div>
     <RodapeFixo testId="indicadores.rodape" rotulo="Ações de indicadores">
-      <Button onClick={() => void lista.refetch()} disabled={lista.isFetching} aria-label="Atualizar os indicadores" data-testid="indicadores.atualizar">
-        Atualizar
-      </Button>
+      <BotaoAtualizar atualizando={lista.isFetching} aoAtualizar={() => lista.refetch()} ariaLabel="Atualizar os indicadores" testId="indicadores.atualizar" />
       <Button onClick={() => d && downloadBlob(new Blob([csvDeIndicadores(d)], { type: 'text/csv;charset=utf-8' }), `indicadores_${periodo}.csv`)} disabled={!d || d.itens.length === 0} data-testid="indicadores.exportar-csv">
         Exportar CSV
       </Button>
