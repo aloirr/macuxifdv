@@ -11,7 +11,7 @@
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dialog, ErrorBlock, LoadingBlock, Notice, useToast } from '@macuxi/ui/web';
+import { Button, Dialog, ErrorBlock, LoadingBlock, Notice, RodapeFixo, useToast } from '@macuxi/ui/web';
 import type { CompatCredencialGeradaResposta, CompatEndpointMetricaResumo } from '../../contracts';
 import { CAMINHO_VIEWS_WINTHOR_SQL, type servicoIntegracaoDaEmpresa } from '../lib/empresa-integracao';
 
@@ -312,42 +312,42 @@ export function PainelCompatMaxPedido({
       </section>
 
       {/* Barra única de ações no rodapé */}
-      <footer
-        className="rodape-pagina-fdv"
-        data-barra-fixa=""
-        role="region"
-        aria-label="Ações da integração"
-        data-testid="integracao.compat.rodape"
-      >
-        <button
-          type="button"
-          className="mx-botao"
+      <RodapeFixo testId="integracao.compat.rodape" rotulo="Ações da integração">
+        <Button
+          variant="primary"
           data-testid="integracao.compat.gerar-senha"
           disabled={agindo}
           onClick={() => void acionarGerarOuTrocar()}
         >
           {status.ativo ? 'Gerar / trocar senha' : 'Ativar e gerar senha'}
-        </button>
-        <button
-          type="button"
-          className="mx-botao-secundario"
+        </Button>
+        <Button
+          variant="secondary"
           data-testid="integracao.compat.baixar-views"
           onClick={baixarViews}
         >
           Baixar Views WinThor (SQL)
-        </button>
+        </Button>
+        <Button
+          variant="secondary"
+          data-testid="integracao.compat.atualizar"
+          disabled={qStatus.isFetching}
+          onClick={() => void qStatus.refetch()}
+        >
+          {qStatus.isFetching ? 'Atualizando…' : 'Atualizar'}
+        </Button>
         {status.ativo && (
-          <button
-            type="button"
-            className="mx-botao-destrutivo botao-direita"
+          <Button
+            variant="danger"
+            className="ml-auto max-sm:ml-0"
             data-testid="integracao.compat.desativar"
             disabled={agindo}
             onClick={() => setConfirmarDesativar(true)}
           >
             Desativar modo
-          </button>
+          </Button>
         )}
-      </footer>
+      </RodapeFixo>
 
       {/* Modal Credenciais geradas (exibição única) */}
       <Dialog

@@ -148,16 +148,18 @@ function tela(
     conectores = [conectorAtivo, conectorInativo],
     modo = modoHubProprio,
     conexaoErp = { conexao: null, webhook_url: '/integracao/v1/webhooks/erp/norte-ap' },
+    staleTime = 60_000,
   }: {
     tenantId?: string;
     perfis?: readonly PerfilDaRequisicao[];
     conectores?: readonly ConectorResumo[];
     modo?: EmpresaModoResumo;
     conexaoErp?: ConexaoErpRestResposta;
+    staleTime?: number;
   } = {},
 ) {
   vi.mocked(useSession).mockReturnValue({ status: 'authenticated', token, user: { id, tenant_id: tenantId, perfil } });
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   const escopo = escopoDaEmpresa({ id }, token);
   if (escopo) {
     qc.setQueryData(['integracao', escopo, 'conectores'], conectores);
@@ -241,13 +243,15 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(html).not.toContain('integracao.trocar-chave.erp-conector-matriz');
     expect(html).not.toContain('integracao.revogar.erp-conector-matriz');
 
-    // Barra inferior na aba API do FDV: apenas + Nova integração e Baixar Conector
-    expect(html).toContain('class="rodape-pagina-fdv"');
-    expect(html).toContain('data-barra-fixa=""');
+    // Barra inferior na aba API do FDV (RodapeFixo): + Nova integração, Baixar Conector e Atualizar
+    expect(html).toContain('data-testid="integracao.rodape-pagina"');
     expect(html).toContain('integracao.nova-chave');
     expect(html).toContain('+ Nova integração');
     expect(html).toContain('integracao.abrir-baixar-conector');
     expect(html).toContain('Baixar Conector');
+    expect(html).toContain('data-testid="empresa-integracao.atualizar"');
+    expect(html).toContain('>Atualizar<');
+    expect(html.match(/Atualizar/g)).toHaveLength(1);
     expect(html).not.toContain('Documentação (OpenAPI 3.1)');
     expect(html).not.toContain('integracao.openapi');
     expect(html).not.toContain('Baixar o guia (PDF)');
@@ -258,6 +262,12 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(html).not.toContain('pagina-integracao-monitor-conteudo');
     expect(html).not.toContain('Monitor de sincronização');
     expect(html).not.toMatch(/Último sinal|Zerar dados|Escolher empresa/);
+
+    // Durante fetch ativo, o botão Atualizar no RodapeFixo fica desabilitado com rótulo Atualizando…
+    const htmlBuscando = tela('admin', { staleTime: 0 });
+    expect(htmlBuscando).toContain('data-testid="empresa-integracao.atualizar"');
+    expect(htmlBuscando).toContain('disabled=""');
+    expect(htmlBuscando).toContain('>Atualizando…<');
   });
 
   it('aba API do ERP: religa PainelConexaoErpFdv 100% agnóstico, oculta rodapé + Nova integração e tem ZERO menção a Macuxi ERP', () => {
@@ -540,6 +550,14 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     const analista = tela('analista');
     expect(analista).toContain('empresa-integracao.monitor');
     expect(analista).toContain('Monitor de sincronização');
+    expect(analista).toContain('data-testid="empresa-integracao.rodape"');
+    expect(analista).toContain('data-testid="empresa-integracao.atualizar"');
+    expect(analista).toContain('>Atualizar<');
+    expect(analista.match(/Atualizar/g)).toHaveLength(1);
+    expect(analista).not.toContain('secao-monitor-origem-fdv');
+    const idxRodapeAnalista = analista.indexOf('data-testid="empresa-integracao.rodape"');
+    const antesRodapeAnalista = analista.slice(0, analista.lastIndexOf('<footer', idxRodapeAnalista));
+    expect(antesRodapeAnalista).not.toContain('Atualizar');
     expect(analista).not.toContain('integracao.aba');
     expect(analista).not.toContain('requer acesso à integração');
 

@@ -5,11 +5,13 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EscopoApiRestFdv } from '@macuxi/platform-sdk';
 import {
+  Button,
   Dialog,
   ErrorBlock,
   LoadingBlock,
   MenuAcoes,
   Notice,
+  RodapeFixo,
   useCopiarSegredo,
   useToast,
   type AcaoDoMenu,
@@ -507,6 +509,18 @@ function ConteudoIntegracaoEmpresa({
               aoAlterarModo={alterarModoEmpresa}
             />
           )}
+          <RodapeFixo testId="empresa-integracao.rodape" rotulo="Ações da integração">
+            <Button
+              variant="secondary"
+              data-testid="empresa-integracao.atualizar"
+              disabled={qModo.isFetching || qConexaoErp.isFetching}
+              onClick={() => {
+                void Promise.all([qModo.refetch(), qConexaoErp.refetch()]);
+              }}
+            >
+              {qModo.isFetching || qConexaoErp.isFetching ? 'Atualizando…' : 'Atualizar'}
+            </Button>
+          </RodapeFixo>
         </div>
       ) : (
         <>
@@ -625,30 +639,33 @@ function ConteudoIntegracaoEmpresa({
           {secaoMonitor}
 
           {/* Barra única no rodapé da área útil (somente na aba API do FDV) */}
-          <footer
-            className="rodape-pagina-fdv"
-            data-barra-fixa=""
-            role="region"
-            aria-label="Ações da página"
-            data-testid="integracao.rodape-pagina"
-          >
-            <button
-              type="button"
-              className="mx-botao"
+          <RodapeFixo testId="integracao.rodape-pagina" rotulo="Ações da página">
+            <Button
+              variant="primary"
               data-testid="integracao.nova-chave"
               onClick={() => setModalChave({ modo: 'criar', alvo: null })}
             >
               + Nova integração
-            </button>
-            <button
-              type="button"
-              className="mx-botao-secundario"
+            </Button>
+            <Button
+              variant="secondary"
               data-testid="integracao.abrir-baixar-conector"
               onClick={() => setModalConectorAberto(true)}
             >
               Baixar Conector
-            </button>
-          </footer>
+            </Button>
+            <Button
+              variant="secondary"
+              data-testid="empresa-integracao.atualizar"
+              disabled={qConectores.isFetching}
+              onClick={() => {
+                void qConectores.refetch();
+                void qc.refetchQueries({ queryKey: chaveDoCacheIntegracao(monitor.escopo), type: 'active' });
+              }}
+            >
+              {qConectores.isFetching ? 'Atualizando…' : 'Atualizar'}
+            </Button>
+          </RodapeFixo>
         </>
       )}
 
