@@ -113,7 +113,7 @@ describe.skipIf(semBanco())('T-0061 — roteiro de 5 passos do novo pedido em 3 
     try {
       precoProd2Id = (
         await q<{ id: string }>(
-          "insert into catalogo.tabela_preco_item (tenant_id, tabela_preco_id, produto_id, preco_cents, vigencia_inicio, vigencia_fim, external_id) values ($1, $2, $3, 50000, now() - interval '1 minute', null, 'T0061-TESTES') returning id",
+          "insert into catalogo.tabela_preco_item (tenant_id, tabela_preco_id, produto_id, unidade, preco_cents, vigencia_inicio, vigencia_fim, external_id) values ($1, $2, $3, 'PC', 50000, now() - interval '1 minute', null, 'T0061-TESTES') returning id",
           [A.tenantId, A.tabelasPreco.padrao, prod2],
         )
       )[0]!.id;

@@ -79,6 +79,11 @@ const DEFINER_REVISADAS: Record<string, string> = {
   // T-0227 (0124, ADR 0089 §3.3, RN-INT-30): receptor de webhooks do Macuxi ERP; leitura sem tenant por tenant_codigo
   'integracao.autenticar_webhook_erp(p_tenant_codigo text)':
     'Receptor de webhooks do Macuxi ERP (0124, ADR 0089 §3.3, RN-INT-30): leitura sem tenant por tenant_codigo (case-insensitive, btrim); exige tenant ativo, modo em_virada_validacao ou consumidor_erp_rest e conexao_erp_rest ativa com webhook_ativo e segredo cifrado; no máximo 1 linha, só campos de validação HMAC/AAD (nunca chave_api_*)',
+  // v1.0.59 (0128, ADR 0090, RF-IA-01..08): contexto de execução (com cifra do provedor ativo) e status leve do Assistente IA no tenant atual
+  'plataforma.ia_contexto_execucao(p_usuario_id uuid)':
+    'Assistente IA (0128, ADR 0090): exige plataforma.tenant_atual() (42501 sem contexto); devolve provedor ativo cifrado, travas globais e cotas/uso do tenant e do usuário no mês (Manaus); search_path fixo; só macuxi_app',
+  'plataforma.ia_status_usuario(p_usuario_id uuid)':
+    'Assistente IA (0128, ADR 0090): exige plataforma.tenant_atual() (42501 sem contexto); status leve para a UI (sem cifra: disponivel, habilitado_empresa, provedor_configurado, usado_mes, limite_mes); search_path fixo; só macuxi_app',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do
@@ -183,12 +188,36 @@ const SA_PORTAL_0122: Record<string, string> = {
     `${SA}; só Master (42501); valida perfil, assuntos e verbos (22023), aplica travas D3 (23514 PAR_TRAVADO) e audita na auditoria_plataforma`,
 };
 
+/** v1.0.59, 0128_plataforma_assistente_ia (ADR 0090, RF-IA-01..08): gestão de provedores cifrados, travas globais, cotas e monitoramento 100% LGPD do Assistente IA, só super-admin. */
+const SA_PORTAL_0128: Record<string, string> = {
+  'plataforma.sa_ia_painel_config(p_sid uuid)':
+    `${SA}; só super-admin (28000/42501); provedores sem cifras + travas globais + gasto do mês atual (Manaus); search_path fixo`,
+  'plataforma.sa_ia_salvar_provedor(p_sid uuid, p_dados jsonb)':
+    `${SA}; só super-admin (28000/42501); grava modelos, cifra AES-GCM opcional e ativação exclusiva (exige chave); audita sem cifra`,
+  'plataforma.sa_ia_obter_provedor_cifra(p_sid uuid, p_provedor text)':
+    `${SA}; só super-admin (28000/42501); devolve cifra do provedor ativo/pedido para teste de conexão ou resumo executivo no servidor`,
+  'plataforma.sa_ia_registrar_teste(p_sid uuid, p_provedor text, p_ok boolean, p_latencia_ms integer, p_erro_codigo text)':
+    `${SA}; só super-admin (28000/42501); registra resultado e latência do teste de conexão do provedor; P0002 se não achar; audita`,
+  'plataforma.sa_ia_revogar_chave(p_sid uuid, p_provedor text)':
+    `${SA}; só super-admin (28000/42501); desativa e marca chave_revogada_em (gatilho zera cifra/IV/tag/prefixo); P0002; audita`,
+  'plataforma.sa_ia_salvar_travas(p_sid uuid, p_dados jsonb)':
+    `${SA}; só super-admin (28000/42501); atualiza singleton de teto mensal global, câmbio, alerta e cota padrão; audita`,
+  'plataforma.sa_ia_atualizar_empresa(p_sid uuid, p_tenant_id uuid, p_dados jsonb)':
+    `${SA}; só super-admin (28000/42501); habilita/pausa e ajusta cotas da empresa ativa (P0002 se inexistente); audita`,
+  'plataforma.sa_ia_atualizar_usuario_cota(p_sid uuid, p_tenant_id uuid, p_usuario_id uuid, p_cota_mensal integer, p_bloqueado boolean)':
+    `${SA}; só super-admin (28000/42501); grava exceção de cota mensal e bloqueio por usuário no tenant; audita`,
+  'plataforma.sa_ia_monitoramento(p_sid uuid, p_periodo text, p_tenant_id uuid)':
+    `${SA}; só super-admin (28000/42501); KPIs, consumo por empresa/usuário e pesquisas agregadas 100% LGPD por período (Manaus)`,
+  'plataforma.sa_ia_salvar_resumo_executivo(p_sid uuid, p_dados jsonb)':
+    `${SA}; só super-admin (28000/42501); salva resumo executivo gerado apenas sobre agregados anônimos do período; audita`,
+};
+
 /**
- * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 59 plataforma.sa_* — as 12 da 0039
+ * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 69 plataforma.sa_* — as 12 da 0039
  * (T-0093, ADR 0031: portal só com e-mail e senha; contrato R-20261107-150432-banco-dados), as 2 da 0042 (T-0094: o super-admin
  * redefine a senha do admin do cliente; R-20261108-001804-banco-dados), as 2 da 0058 (T-0158), a 1 da 0070 (ADR 0047), as 8 da 0072
  * (ADR 0052), as 2 da 0073 (rodapé legal), as 3 da 0081 (T-0181, SA_PORTAL_CARGA) e as 4 da 0083 (T-0182, SA_PORTAL_LOGO), as 3 da 0086
- * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados), as 4 da 0102 (ADR 0075, SA_PORTAL_0102), as 3 da 0103 (v1.0.35, SA_PORTAL_0103), a 1 da 0113 (T-0211, SA_PORTAL_0113), as 4 da 0117 (T-0217, SA_PORTAL_0117), as 2 da 0121 (v1.0.49, SA_PORTAL_0121) e as 3 da 0122 (v1.0.49, SA_PORTAL_0122) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
+ * (ADR 0047), a 1 da 0091 (item 15 do Campo v1.0.16, SA_PORTAL_OCULTAR_MARCA), as 4 da 0100 (ADR 0068, Zerar dados), as 4 da 0102 (ADR 0075, SA_PORTAL_0102), as 3 da 0103 (v1.0.35, SA_PORTAL_0103), a 1 da 0113 (T-0211, SA_PORTAL_0113), as 4 da 0117 (T-0217, SA_PORTAL_0117), as 2 da 0121 (v1.0.49, SA_PORTAL_0121), as 3 da 0122 (v1.0.49, SA_PORTAL_0122) e as 10 da 0128 (v1.0.59, ADR 0090, SA_PORTAL_0128) — e NADA mais. As 14 do convite, do TOTP e do desafio (0035) saíram na 0039. Igualdade exata: se o macuxi_app ou o macuxi_worker voltar a executar alguma,
  * o caso do papel deles reprova; se sair ou entrar uma sa_* sem revisão, este reprova.
  */
 const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
@@ -252,6 +281,7 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
   ...SA_PORTAL_0117,
   ...SA_PORTAL_0121,
   ...SA_PORTAL_0122,
+  ...SA_PORTAL_0128,
   // ADR 0047 (0086_plataforma_planos_troca_licencas; planos e licenças, telas 2 a 6 do portal; R-20261115-123000, item 1).
   // A licencas_do_tenant() é SECURITY INVOKER (só o macuxi_app, sob RLS): não entra aqui; se virar DEFINER, o caso do papel
   // da aplicação reprova.

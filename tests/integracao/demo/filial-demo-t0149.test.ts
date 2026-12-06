@@ -167,7 +167,7 @@ describe.skipIf(semBanco())('T-0149 — demo: um cliente de cada filial vê o pr
     expect(pm.size, 'o cliente de Manaus tem preço').toBeGreaterThan(0);
     // oráculo da Manaus: o item da tabela na filial padrão, gravado no banco
     const itensMao = new Map(
-      (await linhas<{ produto_id: string; preco_cents: string }>("select produto_id::text, preco_cents::text from catalogo.tabela_preco_item where tabela_preco_id = $1 and filial_id = $2 and deleted_at is null and unidade is null", [cli.tabela, MAO])).map((x) => [x.produto_id, Number(x.preco_cents)]),
+      (await linhas<{ produto_id: string; preco_cents: string }>("select i.produto_id::text, i.preco_cents::text from catalogo.tabela_preco_item i join core.produto p on p.id = i.produto_id and p.tenant_id = i.tenant_id and p.deleted_at is null where i.tabela_preco_id = $1 and i.filial_id = $2 and i.deleted_at is null and upper(i.unidade) = upper(p.unidade)", [cli.tabela, MAO])).map((x) => [x.produto_id, Number(x.preco_cents)]),
     );
     let comparados = 0;
     for (const [produto, manaus] of pm) {
