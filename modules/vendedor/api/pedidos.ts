@@ -233,8 +233,28 @@ export const rotaListarPedidos: RotaModulo = {
       const docs = await preVenda().lerDocumentos(db, pagina.map((l) => l.id), fuso);
       const aprovacoes = await lerAprovacoes(db, pagina.filter((l) => l.status === 'pending_approval' || l.status === 'approved' || l.status === 'rejected' || l.status === 'cancelled').map((l) => l.id));
       const nomes = await nomesDosDecisores(tx, [...aprovacoes.values()].flat());
+      const vendedorIds = [...new Set(pagina.map((l) => l.vendedor_id).filter(Boolean))];
+      const codigosVendedor = new Map<string, string>();
+      if (vendedorIds.length > 0 && typeof tx.consultar === 'function') {
+        try {
+          const cad = await tx.consultar(CONSULTA_CADASTRO_RESUMO, { cliente_ids: [], produto_ids: [], usuario_ids: vendedorIds });
+          for (const u of cad?.usuarios ?? []) {
+            if (u.external_id && u.external_id.trim()) codigosVendedor.set(u.id, u.external_id.trim());
+          }
+        } catch (err) {
+          if (!ehConsultaIndisponivel(err)) throw err;
+        }
+      }
       return {
-        itens: pagina.map((l) => ({ ...paraOrder(l, ctx.parametros(), ctx.usuario.perfil, comNomesDosDecisores(aprovacoes.get(l.id) ?? [], nomes)), ...camposPreVenda(docs.get(l.id), l.status) })),
+        itens: pagina.map((l) => ({
+          ...paraOrder(
+            codigosVendedor.has(l.vendedor_id) ? { ...l, vendedor_codigo: codigosVendedor.get(l.vendedor_id)! } : l,
+            ctx.parametros(),
+            ctx.usuario.perfil,
+            comNomesDosDecisores(aprovacoes.get(l.id) ?? [], nomes),
+          ),
+          ...camposPreVenda(docs.get(l.id), l.status),
+        })),
         proximo_cursor: rows.length > limite && ultimo ? codificarCursor(ultimo.created_at, ultimo.id) : null,
         ...(total_filtro ? { total_filtro } : {}),
       };

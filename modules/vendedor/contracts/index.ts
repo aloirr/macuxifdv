@@ -134,6 +134,8 @@ export const Order = z.object({
   idempotency_key: z.string(),
   seller_id: Id,
   seller_name: z.string(),
+  /** T-0224 Item 9 (paridade RN-PED-10): código do vendedor no ERP (`core.usuario.external_id`); ausente = emissor anterior ou sem código. */
+  seller_code: z.string().nullable().optional(),
   customer_id: Id,
   customer_name: z.string(),
   /** legado da Fase M; null no pedido da plataforma nova (T-0029 §3.3) */
@@ -225,6 +227,8 @@ export const Order = z.object({
   prazo_medio_dias: z.number().int().min(0).max(365).nullable().optional(),
   /** RN-VEN-45 (T-0188, aditivo): o % do prazo gravado no documento; ausente = servidor anterior ou sem prazo (vale o vigente). */
   prazo_percentual_ajuste: PercentualAjuste.nullable().optional(),
+  /** T-0224 Item 9 (paridade RN-PED-10): ajuste financeiro do prazo em centavos (+ acréscimo, - desconto financeiro). */
+  financial_cents: z.number().int().optional(),
   // --- T-0242 (aditivo): estágio operacional, críticas estruturadas e cortes devolvidos pelo ERP ---
   posicao_operacional: z
     .enum(['pendente', 'bloqueado_credito', 'bloqueado_comercial', 'liberado', 'em_separacao', 'faturado_parcial', 'faturado', 'cancelado'])
