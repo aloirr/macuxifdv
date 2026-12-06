@@ -1901,9 +1901,9 @@ function dadosT0029(hojeA: string, hojeB: string): Pick<DadosFixture, TabelaT002
       { id: B.tabelasPreco.padrao, tenant_id: tB, codigo: 'PADRAO', nome: 'Padrão Beta', ativo: true, ...comuns },
     ],
     'catalogo.tabela_preco_item': [
-      { id: a('tabela_preco_item', 1), tenant_id: tA, tabela_preco_id: A.tabelasPreco.padrao, produto_id: a('produto', 1), preco_cents: 100_000, vigencia_inicio: inicioA, vigencia_fim: null, ...comuns },
-      { id: a('tabela_preco_item', 2), tenant_id: tA, tabela_preco_id: A.tabelasPreco.padrao, produto_id: a('produto', 2), preco_cents: 50_000, vigencia_inicio: inicioA, vigencia_fim: instante(hojeA, '04:00'), ...comuns },
-      { id: b('tabela_preco_item', 1), tenant_id: tB, tabela_preco_id: B.tabelasPreco.padrao, produto_id: b('produto', 1), preco_cents: 4_500, vigencia_inicio: null, vigencia_fim: null, ...comuns },
+      { id: a('tabela_preco_item', 1), tenant_id: tA, tabela_preco_id: A.tabelasPreco.padrao, produto_id: a('produto', 1), unidade: 'PC', preco_cents: 100_000, vigencia_inicio: inicioA, vigencia_fim: null, ...comuns },
+      { id: a('tabela_preco_item', 2), tenant_id: tA, tabela_preco_id: A.tabelasPreco.padrao, produto_id: a('produto', 2), unidade: 'PC', preco_cents: 50_000, vigencia_inicio: inicioA, vigencia_fim: instante(hojeA, '04:00'), ...comuns },
+      { id: b('tabela_preco_item', 1), tenant_id: tB, tabela_preco_id: B.tabelasPreco.padrao, produto_id: b('produto', 1), unidade: 'UN', preco_cents: 4_500, vigencia_inicio: null, vigencia_fim: null, ...comuns },
     ],
     'catalogo.cliente_tabela_preco': [
       { id: a('cliente_tabela_preco', 1), tenant_id: tA, cliente_id: A.clientes.c1, tabela_preco_id: A.tabelasPreco.padrao, ...comuns },
