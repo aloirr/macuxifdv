@@ -294,6 +294,23 @@ jobs:
         env:
           USUARIO: ${{ secrets.PROD_USER }}
         run: |
+          ssh -l "$USUARIO" prod 'sudo sh -s' <<'EOF'
+          set -e
+          docker image prune -a -f --filter "until=48h" >/dev/null 2>&1 || true
+          docker builder prune -a -f >/dev/null 2>&1 || true
+          apt-get clean >/dev/null 2>&1 || true
+          journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+          livre=$(df -Pm / | awk 'NR==2 {print $4}')
+          if [ "${livre:-0}" -lt 512 ]; then
+            docker image prune -a -f --filter "until=1h" >/dev/null 2>&1 || true
+            journalctl --vacuum-size=50M >/dev/null 2>&1 || true
+            livre=$(df -Pm / | awk 'NR==2 {print $4}')
+          fi
+          if [ "${livre:-0}" -lt 256 ]; then
+            docker image prune -a -f >/dev/null 2>&1 || true
+          fi
+          df -h /
+          EOF
           ssh -l "$USUARIO" prod 'rm -rf ~/macuxi-deploy && mkdir -p ~/macuxi-deploy'
           scp -q -o User="$USUARIO" scripts/deploy/producao/* scripts/deploy/demo/alerta-saude.sh scripts/deploy/demo/ghcr-tentar.sh prod:macuxi-deploy/
           ssh -l "$USUARIO" prod 'sudo bash ~/macuxi-deploy/preparar-vm.sh "$USER"'
