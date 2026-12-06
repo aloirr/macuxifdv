@@ -31,6 +31,7 @@ import {
 } from '@/lib/portal-plataforma';
 import { ehTimeMacuxi } from '@/lib/portal-sessao';
 import { erroDaTrocaNoPortal, podeTrocarSenhaNoPortal, trocarSenhaNoPortal } from '@/lib/portal-senha';
+import { podeVerUsuariosPlataforma } from '@/lib/portal-usuarios';
 
 import { AvisoModoFalso, GuardaPortal, useSessaoPortal } from './base';
 import { SeletorEmpresa } from './seletor-empresa';
@@ -167,7 +168,13 @@ function Shell({
     staleTime: 60_000,
   });
   const ehMaster = ehMasterNaSessao(sessaoAtiva.data);
-  const { ativo, trilha, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(sessao, caminho, ehMaster);
+  const podeVerUsuarios = podeVerUsuariosPlataforma(sessaoAtiva.data);
+  const { ativo, trilha, menu, inicio, exibeSeletor } = navegacaoDaSessaoPortal(
+    sessao,
+    caminho,
+    ehMaster,
+    podeVerUsuarios,
+  );
 
   return (
     <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
