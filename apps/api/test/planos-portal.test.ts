@@ -254,4 +254,31 @@ describe('Portal › Planos e licenças (ADR 0047)', () => {
     const ninguem = await app.inject({ method: 'POST', url: `/v1/plataforma/empresas/0a000000-0000-4000-8000-0000000000ff/assinatura`, headers: sa, payload: corpo });
     expect([ninguem.statusCode, ninguem.json().codigo]).toEqual([404, 'TENANT_NAO_ENCONTRADO']);
   });
+
+  it('PUT assinatura com licencas_adicionais: mantém o mesmo plano e aceita uso acima da franquia coberto pelos extras (RN-PLA-05/06)', async () => {
+    const { app, trocas } = montar({ emUso: { vendedor: 7, gestor: 2 } });
+    // PME tem franquia 5 vendedores e 1 gestor; +2 vendedores e +1 gestor cobre o uso 7 e 2 sem mudar o plano
+    const corpo = {
+      plano: 'pme',
+      ciclo: 'mensal',
+      adicionais: [{ adicional: 'promotor', quantidade: 1 }],
+      licencas_adicionais: { vendedor: 2, gestor: 1, bko: 0 },
+      pedido_id: PEDIDO,
+    };
+    const r = await app.inject({ method: 'PUT', url: `/v1/plataforma/empresas/${EMPRESA}/assinatura`, headers: sa, payload: corpo });
+    expect(r.statusCode).toBe(200);
+    expect(trocas).toEqual([
+      {
+        tenant: EMPRESA,
+        e: {
+          plano: 'pme',
+          ciclo: 'mensal',
+          adicionais: [{ adicional: 'promotor', quantidade: 1 }],
+          licencas_adicionais: { vendedor: 2, gestor: 1 },
+          pedido_id: PEDIDO,
+          modulos: ['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'integracao'],
+        },
+      },
+    ]);
+  });
 });
