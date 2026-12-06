@@ -689,6 +689,21 @@
           }
         },
         {
+          "campo": "valor_minimo_cents",
+          "obrigatorio": false,
+          "tipo": "centavos",
+          "tamanho_max": null,
+          "formato": "centavos inteiros, sem separador (R$ 15,00 = 1500); 0 ou mais",
+          "exemplo": "0",
+          "observacao": null,
+          "coluna": "valor_minimo_cents",
+          "tipo_sql": "DECIMAL(19, 0) NULL",
+          "regra": {
+            "inteiro": true,
+            "min": 0
+          }
+        },
+        {
           "campo": "ordem",
           "obrigatorio": false,
           "tipo": "número",
@@ -1176,7 +1191,8 @@
       "colunas_so_conector": [
         "oferece_junto",
         "etiquetas",
-        "similares"
+        "similares",
+        "fotos"
       ]
     },
     {
@@ -2583,11 +2599,24 @@
           "tipo_sql": "NVARCHAR(200) NULL",
           "regra": {},
           "referencia": "filial"
+        },
+        {
+          "campo": "restringir_categorias",
+          "obrigatorio": false,
+          "tipo": "sim/não",
+          "tamanho_max": null,
+          "formato": "sim ou não",
+          "exemplo": "sim",
+          "observacao": null,
+          "coluna": "restringir_categorias",
+          "tipo_sql": "TINYINT NULL",
+          "regra": {}
         }
       ],
       "regras_entidade": [],
       "colunas_so_conector": [
-        "contatos"
+        "contatos",
+        "categorias_liberadas"
       ]
     },
     {

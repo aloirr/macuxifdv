@@ -114,7 +114,7 @@ SELECT CAST(p.codigo AS VARCHAR(200)) AS external_id, p.alterado_em, CASE WHEN p
        CAST(ROUND(p.custo * 100, 0) AS DECIMAL(19, 0)) AS custo_cents,
        CAST(ROUND(p.preco_venda * 100, 0) AS DECIMAL(19, 0)) AS preco_venda_cents,
        p.desconto_maximo_pct, p.aplicacao, '[]' AS referencias, '[]' AS oferece_junto, CAST(NULL AS VARCHAR(1)) AS etiquetas,
-       '[]' AS similares
+       '[]' AS similares, CAST(NULL AS VARCHAR(1)) AS fotos
 FROM dbo.piloto_produto p;
 GO
 
@@ -142,7 +142,8 @@ SELECT CAST(c.codigo AS VARCHAR(200)) AS external_id, c.alterado_em, CASE WHEN c
        CAST(NULL AS VARCHAR(1)) AS contatos, COALESCE(c.prazo_medio_max_dias, 365) AS prazo_medio_max_dias,
        COALESCE((SELECT '[' + STRING_AGG('"' + STRING_ESCAPE(x.codigo, 'json') + '"', ',') WITHIN GROUP (ORDER BY x.codigo) + ']'
                    FROM (SELECT DISTINCT UPPER(LTRIM(RTRIM(s.value))) AS codigo FROM STRING_SPLIT(c.formas_pagamento, ',') s
-                          WHERE LTRIM(RTRIM(s.value)) <> '') x), '[]') AS formas_pagamento
+                          WHERE LTRIM(RTRIM(s.value)) <> '') x), '[]') AS formas_pagamento,
+       CAST(NULL AS TINYINT) AS restringir_categorias, CAST(NULL AS VARCHAR(1)) AS categorias_liberadas
 FROM dbo.piloto_cliente c;
 GO
 

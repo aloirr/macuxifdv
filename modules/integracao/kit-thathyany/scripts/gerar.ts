@@ -29,7 +29,7 @@ export const tabelaDe = (entidade: string): string => `tha_${entidade}`;
 export const colunaDe = (campo: string): string => campo.replace(/\./g, '_');
 
 /** Colunas que só o Conector manda (JSON): não existem no CSV, ficam nulas (= o Macuxi não altera). */
-const COLUNAS_SO_CONECTOR = ['contatos', 'oferece_junto', 'etiquetas', 'similares', 'paradas', 'itens'];
+const COLUNAS_SO_CONECTOR = ['contatos', 'oferece_junto', 'etiquetas', 'similares', 'fotos', 'categorias_liberadas', 'paradas', 'itens'];
 
 /**
  * Colunas que o kit acrescenta ao CSV e a `tha_<entidade>` e que NÃO são campos do Hub: a view monta o campo do Hub a partir delas.
@@ -66,7 +66,9 @@ const COLUNAS_ACRESCENTADAS: Record<string, string[]> = {
     'endereco_entrega.logradouro', 'endereco_entrega.numero', 'endereco_entrega.complemento',
     'endereco_entrega.bairro', 'endereco_entrega.cidade', 'endereco_entrega.uf',
     'endereco_entrega.codigo_uf', 'endereco_entrega.codigo_municipio', 'endereco_entrega.cep',
+    'restringir_categorias',
   ],
+  prazo_pagamento: ['valor_minimo_cents'],
   estoque: ['previsao_chegada_em', 'oc_numero', 'oc_quantidade_escala4'],
   vendedor: ['filial_external_id'],
   titulo: ['nf_numero', 'nf_serie', 'forma_pagamento'],

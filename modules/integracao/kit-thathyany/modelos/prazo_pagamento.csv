@@ -1,2 +1,2 @@
-﻿external_id;forma_external_id;codigo;descricao;parcelas_dias;prazo_medio_dias;alterado_em;ativo;percentual_ajuste;ordem
-PRZ-001;FPG-001;30-60-90;30/60/90 dias;30/60/90;60;2026-11-01T12:00:00Z;sim;-1.71;1
+﻿external_id;forma_external_id;codigo;descricao;parcelas_dias;prazo_medio_dias;alterado_em;ativo;percentual_ajuste;valor_minimo_cents;ordem
+PRZ-001;FPG-001;30-60-90;30/60/90 dias;30/60/90;60;2026-11-01T12:00:00Z;sim;-1.71;0;1
