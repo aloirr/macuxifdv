@@ -89,19 +89,54 @@ export const rastreadorDoPortal = criarRastreadorDeUso();
 
 type Metodo = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
-async function transportar(metodo: Metodo, caminho: string, corpo: unknown, cabecalhos: Record<string, string>): Promise<Response> {
+/** Timeouts amplos (>= 180 s) para operações longas de Banco de Dados em `/config/banco-dados` (ADR 0091). */
+export const TIMEOUTS_BANCO_PORTAL_MS = {
+  testar: 45_000,
+  preparar: 180_000,
+  copiar: 45_000,
+  ativar: 180_000,
+  reverter: 180_000,
+} as const;
+
+/** Resolve o timeout aplicável à rota do portal (garante >= 180 s em preparar, ativar e reverter). */
+export function timeoutDaRotaPortal(caminho: string, explicito?: number): number | undefined {
+  if (typeof explicito === 'number' && Number.isFinite(explicito) && explicito > 0) return explicito;
+  const base = caminho.split('?')[0] ?? caminho;
+  if (base === ROTAS_PORTAL.bancoPreparar) return TIMEOUTS_BANCO_PORTAL_MS.preparar;
+  if (base === ROTAS_PORTAL.bancoAtivar) return TIMEOUTS_BANCO_PORTAL_MS.ativar;
+  if (base === ROTAS_PORTAL.bancoReverter) return TIMEOUTS_BANCO_PORTAL_MS.reverter;
+  if (base === ROTAS_PORTAL.bancoTestar) return TIMEOUTS_BANCO_PORTAL_MS.testar;
+  if (base === ROTAS_PORTAL.bancoCopiar) return TIMEOUTS_BANCO_PORTAL_MS.copiar;
+  return undefined;
+}
+
+async function transportar(
+  metodo: Metodo,
+  caminho: string,
+  corpo: unknown,
+  cabecalhos: Record<string, string>,
+  timeoutMs?: number,
+): Promise<Response> {
   if (MODO_PORTAL_FALSO) {
     const { responderFalso } = await import('./portal-falso');
     return responderFalso(metodo, caminho, corpo, cabecalhos);
   }
-  return fetch(`${PROXY_BASE}${caminho}`, {
-    method: metodo,
-    headers: cabecalhos,
-    // bytes crus (a logo, T-0182) vão como estão; o resto, em JSON
-    body: corpo === undefined ? undefined : corpo instanceof Blob ? corpo : JSON.stringify(corpo),
-    cache: 'no-store',
-    credentials: 'omit',
-  });
+  const limite = timeoutDaRotaPortal(caminho, timeoutMs);
+  const controller = limite ? new AbortController() : null;
+  const timer = controller && limite ? setTimeout(() => controller.abort(), limite) : null;
+  try {
+    return await fetch(`${PROXY_BASE}${caminho}`, {
+      method: metodo,
+      headers: cabecalhos,
+      // bytes crus (a logo, T-0182) vão como estão; o resto, em JSON
+      body: corpo === undefined ? undefined : corpo instanceof Blob ? corpo : JSON.stringify(corpo),
+      cache: 'no-store',
+      credentials: 'omit',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function comQuery(caminho: string, query?: Record<string, string | number | boolean | undefined | null>): string {
@@ -231,9 +266,18 @@ export interface OpcoesChamada<T> {
   schema?: { safeParse(x: unknown): { success: true; data: T } | { success: false } };
   /** ADR 0079 D2: `false` nas consultas automáticas (não contam como uso); ausente = a regra do `rastreadorDoPortal`. */
   uso?: boolean;
+  /** Timeout explícito em ms para operações longas (ex.: preparar/ativar/reverter banco >= 180 s). */
+  timeoutMs?: number;
 }
 
-type OpcoesEnvio = { metodo: Metodo; corpo?: unknown; tenant?: string; query?: OpcoesChamada<unknown>['query']; uso?: boolean };
+type OpcoesEnvio = {
+  metodo: Metodo;
+  corpo?: unknown;
+  tenant?: string;
+  query?: OpcoesChamada<unknown>['query'];
+  uso?: boolean;
+  timeoutMs?: number;
+};
 
 async function enviar(caminho: string, o: OpcoesEnvio): Promise<Response> {
   const publica = ROTAS_PUBLICAS_PORTAL.includes(caminho);
@@ -247,7 +291,7 @@ async function enviar(caminho: string, o: OpcoesEnvio): Promise<Response> {
   if (o.tenant) cabecalhos[CABECALHO_TENANT_PLATAFORMA] = o.tenant;
   let res: Response;
   try {
-    res = await transportar(o.metodo, comQuery(caminho, o.query), o.corpo, cabecalhos);
+    res = await transportar(o.metodo, comQuery(caminho, o.query), o.corpo, cabecalhos, o.timeoutMs);
   } catch {
     throw new ErroPortal(0, 'sem_conexao', MENSAGEM_SEM_CONEXAO);
   }
@@ -296,7 +340,14 @@ function desviarPeloErro(e: ErroPortal, soSessao: boolean, tenant: string | unde
 
 /** Chamada JSON do portal. 204 = `undefined`. Corpo `Blob` (a logo, T-0182) vai em bytes crus, com o tipo do arquivo. */
 export async function chamarPortal<T = unknown>(caminho: string, o: OpcoesChamada<T> = {}): Promise<T> {
-  const res = await enviar(caminho, { metodo: o.metodo ?? 'GET', corpo: o.corpo, tenant: o.tenant, query: o.query, uso: o.uso });
+  const res = await enviar(caminho, {
+    metodo: o.metodo ?? 'GET',
+    corpo: o.corpo,
+    tenant: o.tenant,
+    query: o.query,
+    uso: o.uso,
+    timeoutMs: o.timeoutMs,
+  });
   if (res.status === 204) return undefined as T;
   return lerResposta(res, o.schema);
 }

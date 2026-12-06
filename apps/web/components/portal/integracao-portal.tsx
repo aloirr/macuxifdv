@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * Tela `Empresa › Integração` do Superadmin (Simulação Enxuta v4 — paridade 100% com o Macuxi ERP):
- * - Usa `ControlesIntegracaoEmpresa` limpa e agnóstica (Tabela Modelo 1 no desktop, cartões limpos no mobile,
- *   `Endpoints` + `Ações ▾`, rodapé apenas com `+ Nova integração` e `Baixar Conector`, sem OpenAPI 3.1 e sem vínculo Macuxi ERP).
+ * Tela `Empresa › Integração` do Superadmin:
+ * - Usa `ControlesIntegracaoEmpresa` padrão e 100% agnóstica com 4 abas (`API do FDV`, `API do ERP`,
+ *   `Conector local`, `Compatibilidade maxPedido (Plug-and-Play)`), encaminhando `x-macuxi-tenant` via `servicoIntegracaoDoPortal`;
  * - Os 2 Guias em PDF moram exclusivamente dentro dos modais (`Endpoints` → `Baixar Guia da API (PDF)`;
  *   `Conector local` → `Baixar Guia do Conector (PDF)` com o link temporário real do instalador).
  * - As entidades (`AbaDados`) vão dentro do modal `Endpoints` (`conteudoEntidades`), nunca soltas na página.

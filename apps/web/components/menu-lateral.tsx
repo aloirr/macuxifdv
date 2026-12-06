@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { cx, IconChevronRight, IconLock } from '@macuxi/ui/web';
 import { ALTURA_ITEM, cabeTudoAberto, densidadeDoMenu, grupoDaTela, GRUPO_QUE_ROLA, TEXTO_SEM_LICENCA,
   type DensidadeMenu, type GrupoMenuBko, type ItemMenuBko } from '@/lib/menu-bko';
@@ -73,8 +74,8 @@ const TITULO_GRUPO = cx(TITULO_TEXTO, 'text-nav-grupo');
 /**
  * Entrada de módulo de vitrine que a empresa não contratou (ADR 0060, spec §3): cinza no grafite com cadeado no lugar da
  * seta; não abre nem navega; `aria-disabled`, foco de teclado e o balão "Contrate o módulo para usar" no passar do
- * ponteiro, no foco, no clique e no Enter/Espaço (some ao sair, no Esc ou ao perder o foco). O balão é `fixed` à direita do
- * menu, na altura da entrada (a mesma conta do painel da sanfona), com a seta para a esquerda: não ocupa lugar na lista.
+ * ponteiro, no foco, no clique e no Enter/Espaço (some ao sair, no Esc ou ao perder o foco). O balão é portado em
+ * `document.body` (`fixed z-50`) à direita do menu, na altura da entrada: nunca fica atrás de elementos do `<main>`.
  */
 export function EntradaBloqueada({ grupo, densidade = 'normal', gaveta = false }: { grupo: GrupoMenuBko; densidade?: DensidadeMenu; gaveta?: boolean }) {
   const [dica, setDica] = useState<{ top: number; left: number } | null>(null);
@@ -92,6 +93,20 @@ export function EntradaBloqueada({ grupo, densidade = 'normal', gaveta = false }
     document.addEventListener('keydown', tecla);
     return () => document.removeEventListener('keydown', tecla);
   }, [dica]);
+
+  const balaoDica = (
+    <div
+      id={idDica}
+      role="tooltip"
+      hidden={!dica}
+      data-testid={`${grupo.testId}-dica`}
+      style={dica ? { top: dica.top, left: dica.left } : undefined}
+      className="pointer-events-none fixed z-50 ml-2 rounded-lg bg-surface px-3 py-[7px] text-[13px] leading-[18px] font-semibold whitespace-nowrap text-ink shadow-[0_6px_16px_rgba(22,32,42,0.22)] before:absolute before:top-[11px] before:-left-[5px] before:size-2.5 before:rotate-45 before:bg-surface before:content-['']"
+    >
+      {TEXTO_SEM_LICENCA}
+    </div>
+  );
+
   return (
     <>
       <div
@@ -116,16 +131,7 @@ export function EntradaBloqueada({ grupo, densidade = 'normal', gaveta = false }
         {grupo.titulo}
         <IconLock size={14} strokeWidth={2.2} className="shrink-0" aria-hidden />
       </div>
-      <div
-        id={idDica}
-        role="tooltip"
-        hidden={!dica}
-        data-testid={`${grupo.testId}-dica`}
-        style={dica ? { top: dica.top, left: dica.left } : undefined}
-        className="pointer-events-none fixed z-50 ml-2 rounded-lg bg-surface px-3 py-[7px] text-[13px] leading-[18px] font-semibold whitespace-nowrap text-ink shadow-[0_6px_16px_rgba(22,32,42,0.22)] before:absolute before:top-[11px] before:-left-[5px] before:size-2.5 before:rotate-45 before:bg-surface before:content-['']"
-      >
-        {TEXTO_SEM_LICENCA}
-      </div>
+      {typeof document !== 'undefined' ? createPortal(balaoDica, document.body) : balaoDica}
     </>
   );
 }
@@ -246,7 +252,8 @@ export function MenuLateral({ grupos, ativo, gaveta = false }: { grupos: GrupoMe
               fechar.current = setTimeout(() => setPainel(null), 150);
             }}
             onBlur={(e: FocusEvent<HTMLDivElement>) => {
-              if (comPainel && !e.currentTarget.contains(e.relatedTarget as Node | null)) setPainel(null);
+              const alvo = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+              if (comPainel && (!alvo || !alvo.closest(`[data-menu-grupo="${g.id}"]`))) setPainel(null);
             }}
           >
             {tudoAberto ? (
@@ -280,18 +287,33 @@ export function MenuLateral({ grupos, ativo, gaveta = false }: { grupos: GrupoMe
                 ))}
               </div>
             )}
-            {comPainel && (
-              <div
-                aria-label={g.titulo}
-                role="group"
-                style={{ top: painel.top, left: painel.left }}
-                className="fixed z-50 flex w-[250px] flex-col rounded-[10px] border border-nav-active bg-ink px-1.5 py-2 shadow-[0_8px_24px_rgba(22,32,42,0.35)]"
-              >
-                {g.itens.map((item) => (
-                  <NavLink key={item.href} item={item} active={item.href === ativo} recuo={false} onNavegar={fecharPainel} />
-                ))}
-              </div>
-            )}
+            {comPainel &&
+              (() => {
+                const painelFlutuante = (
+                  <div
+                    aria-label={g.titulo}
+                    role="group"
+                    data-menu-grupo={g.id}
+                    data-testid={`menu-bko-painel-${g.id}`}
+                    style={{ top: painel.top, left: painel.left }}
+                    onMouseEnter={cancelarFechar}
+                    onMouseLeave={() => {
+                      cancelarFechar();
+                      fechar.current = setTimeout(() => setPainel(null), 150);
+                    }}
+                    onBlur={(e: FocusEvent<HTMLDivElement>) => {
+                      const alvo = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+                      if (!alvo || !alvo.closest(`[data-menu-grupo="${g.id}"]`)) setPainel(null);
+                    }}
+                    className="fixed z-50 flex w-[250px] flex-col rounded-[10px] border border-nav-active bg-ink px-1.5 py-2 shadow-[0_8px_24px_rgba(22,32,42,0.35)]"
+                  >
+                    {g.itens.map((item) => (
+                      <NavLink key={item.href} item={item} active={item.href === ativo} recuo={false} onNavegar={fecharPainel} />
+                    ))}
+                  </div>
+                );
+                return typeof document !== 'undefined' ? createPortal(painelFlutuante, document.body) : painelFlutuante;
+              })()}
           </div>
         );
       })}

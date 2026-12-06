@@ -1057,7 +1057,7 @@ async function responderRota(metodo: string, caminhoComQuery: string, corpo: unk
     const empresa = e.empresas.find((x) => x.id === tenant);
     return json(200, {
       conexao: null,
-      webhook_url: `/integracao/v1/webhooks/macuxi-erp/${(empresa?.codigo ?? 'empresa').toLowerCase()}`,
+      webhook_url: `/integracao/v1/webhooks/erp/${(empresa?.codigo ?? 'empresa').toLowerCase()}`,
     });
   }
   if (rota === 'GET /integracao/compat/status') {

@@ -93,4 +93,14 @@ describe('menu lateral do BKO: seção de Parâmetros sem licença (spec menu-pa
     expect(html).toContain('<span class="sr-only">, sem licença</span>');
     expect(classes(html, /<a [^>]*class="([^"]*)"/g)[0]).toContain('gap-1.5');
   });
+
+  it('porta o painel flutuante e a dica de módulo bloqueado via createPortal(..., document.body) com z-50', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const codigo = readFileSync(resolve(__dirname, 'menu-lateral.tsx'), 'utf8');
+    expect(codigo).toContain("import { createPortal } from 'react-dom';");
+    expect(codigo).toContain('createPortal(balaoDica, document.body)');
+    expect(codigo).toContain('createPortal(painelFlutuante, document.body)');
+    expect(codigo).toContain('fixed z-50');
+  });
 });
