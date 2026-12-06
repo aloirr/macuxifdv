@@ -14,6 +14,7 @@
 import { localIsoDate } from '@macuxi/comum/fuso';
 import {
   AtribuirPlanoSchema,
+  compactarLicencasAdicionais,
   conferirEscolhaDePlano,
   conferirTrocaDePlano,
   CriarEmpresaComPlanoRespostaSchema,
@@ -23,6 +24,7 @@ import {
   fusoDoTenantOuPadrao,
   ListaEmpresasDoBancoSchema,
   ITENS_CONTADOS,
+  licencasAdicionaisDaFicha,
   ListaPlanosSchema,
   modulosDaAssinatura,
   ROTA_PORTAL_EMPRESA_COM_PLANO,
@@ -37,6 +39,7 @@ import {
   type Ciclo,
   type CriarEmpresaComPlano,
   type FichaAssinatura,
+  type LicencasAdicionais,
   type Plano,
   type ProblemaDePlano,
   type TrocarPlano,
@@ -62,6 +65,7 @@ export interface EntradaTrocaDePlano {
   plano: string;
   ciclo: Ciclo;
   adicionais: AdicionalContratado[];
+  licencas_adicionais?: LicencasAdicionais;
   pedido_id: string;
   modulos: string[];
 }
@@ -167,10 +171,11 @@ export function registrarRotasPlanosPortal(app: FastifyInstance, dep: DepsPlanos
     if (!r.success) throw new Error('sa_assinatura_da_empresa devolveu formato diferente do combinado (ADR 0047; FichaAssinaturaSchema)');
     const f = r.data;
     const ordem = (i: string) => (ITENS_CONTADOS as readonly string[]).indexOf(i);
+    const licencasOrdenadas = [...f.licencas].sort((a, b) => ordem(a.item) - ordem(b.item));
     const montada = FichaAssinaturaSchema.safeParse({
       ...f,
-      licencas: [...f.licencas].sort((a, b) => ordem(a.item) - ordem(b.item)),
-      valor: valorDaAssinatura(f.plano, f.adicionais, f.ciclo),
+      licencas: licencasOrdenadas,
+      valor: valorDaAssinatura(f.plano, f.adicionais, f.ciclo, licencasAdicionaisDaFicha(f.plano, licencasOrdenadas)),
     });
     if (!montada.success) throw new Error('sa_assinatura_da_empresa devolveu licenças diferentes dos 6 itens contados (ADR 0047)');
     return montada.data;
@@ -295,14 +300,23 @@ export function registrarRotasPlanosPortal(app: FastifyInstance, dep: DepsPlanos
     const t = dep.validar(TrocarPlanoSchema, req.body, 'corpo') as TrocarPlano;
     const atual = await ficha(quem, tenant_id);
     const novo = await planoPeloCodigo(quem, t.plano);
+    const licencasAdicionais = compactarLicencasAdicionais(t.licencas_adicionais);
     // RN-PLA-05: a API revalida aqui; a sa_trocar_plano confere de novo na transação (corrida com o cadastro de usuários)
-    const problemas = conferirTrocaDePlano(novo, t.adicionais, usoPorItem(atual.licencas).emUso);
+    const problemas = conferirTrocaDePlano(novo, t.adicionais, usoPorItem(atual.licencas).emUso, licencasAdicionais);
     if (problemas.length > 0) recusar(problemas);
+    const temExtras = Object.keys(licencasAdicionais).length > 0;
     try {
       await fonte.trocar(
         quem.sessao_id,
         tenant_id,
-        { plano: novo.codigo, ciclo: t.ciclo, adicionais: t.adicionais, pedido_id: t.pedido_id, modulos: modulosDaAssinatura(novo, t.adicionais) },
+        {
+          plano: novo.codigo,
+          ciclo: t.ciclo,
+          adicionais: t.adicionais,
+          ...(temExtras ? { licencas_adicionais: licencasAdicionais } : {}),
+          pedido_id: t.pedido_id,
+          modulos: modulosDaAssinatura(novo, t.adicionais),
+        },
         dep.acesso,
       );
     } catch (e) {

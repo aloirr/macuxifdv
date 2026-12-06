@@ -14,12 +14,17 @@ import {
   FichaAssinaturaSchema,
   fimDoTeste,
   ITENS_CONTADOS,
+  licencasAdicionaisDaFicha,
   licencasContratadas,
   modulosDaAssinatura,
   PlanoSchema,
+  PRECO_BASE_LICENCA_CENTAVOS,
+  resumoFinanceiroAssinatura,
   rotaPortalAssinatura,
   tipoDeLicencaDoUsuario,
   TrocarPlanoSchema,
+  unitarioAdicionalCentavos,
+  unitarioNoPlanoCentavos,
   usoPorItem,
   valorDaAssinatura,
   type ItemContado,
@@ -263,5 +268,108 @@ describe('contratos (Zod)', () => {
     expect(u.contratadas).toEqual({ vendedor: null, gestor: 2, bko: null, promotor: null, pesquisa: null, treinamento: null });
     expect(u.emUso).toEqual({ ...zero(), gestor: 1 });
     expect(rotaPortalAssinatura('abc')).toBe('/v1/plataforma/empresas/abc/assinatura');
+  });
+});
+
+describe('RN-PLA-06 tabela oficial de preços em centavos inteiros (BigInt HALF_UP) e licenças adicionais (+15%)', () => {
+  const planoOficial = (codigo: string, nome: string, preco: number, vendedor: number, gestor: number, bko: number): Plano =>
+    plano({
+      codigo,
+      nome,
+      preco_mensal_centavos: preco,
+      licencas: { vendedor, gestor, bko, promotor: 0 },
+      adicionais: [
+        { adicional: 'promotor', preco_unitario_centavos: 8000, incluidos: 0 },
+        { adicional: 'pesquisa', preco_unitario_centavos: 1000, incluidos: 0 },
+        { adicional: 'treinamento', preco_unitario_centavos: 1000, incluidos: 0 },
+      ],
+    });
+
+  const LIGHT = planoOficial('light', 'Light', 61000, 10, 1, 1);
+  const PME = planoOficial('pme', 'PME', 119700, 20, 2, 3);
+  const ENTERPRISE = planoOficial('enterprise', 'Enterprise', 171900, 30, 3, 5);
+  const CORPORATE = planoOficial('corporate', 'Corporate', 259250, 50, 5, 5);
+
+  it('RN-PLA-06: preços cheios oficiais (Light 0%) e descontos por plano (PME -5%, Enterprise -10%, Corporate -15%)', () => {
+    expect(PRECO_BASE_LICENCA_CENTAVOS).toEqual({ vendedor: 5000, gestor: 7000, bko: 4000 });
+
+    // Light (0%)
+    expect(unitarioNoPlanoCentavos(LIGHT, 'vendedor')).toBe(5000);
+    expect(unitarioNoPlanoCentavos(LIGHT, 'gestor')).toBe(7000);
+    expect(unitarioNoPlanoCentavos(LIGHT, 'bko')).toBe(4000);
+
+    // PME (-5%)
+    expect(unitarioNoPlanoCentavos(PME, 'vendedor')).toBe(4750);
+    expect(unitarioNoPlanoCentavos(PME, 'gestor')).toBe(6650);
+    expect(unitarioNoPlanoCentavos(PME, 'bko')).toBe(3800);
+
+    // Enterprise (-10%)
+    expect(unitarioNoPlanoCentavos(ENTERPRISE, 'vendedor')).toBe(4500);
+    expect(unitarioNoPlanoCentavos(ENTERPRISE, 'gestor')).toBe(6300);
+    expect(unitarioNoPlanoCentavos(ENTERPRISE, 'bko')).toBe(3600);
+
+    // Corporate (-15%)
+    expect(unitarioNoPlanoCentavos(CORPORATE, 'vendedor')).toBe(4250);
+    expect(unitarioNoPlanoCentavos(CORPORATE, 'gestor')).toBe(5950);
+    expect(unitarioNoPlanoCentavos(CORPORATE, 'bko')).toBe(3400);
+  });
+
+  it('RN-PLA-06: unitário adicional (+15%, HALF_UP em BigInt, zero float) para todos os planos', () => {
+    // PME: 4750 -> 5463 (R$ 54,63), 6650 -> 7648 (R$ 76,48), 3800 -> 4370 (R$ 43,70)
+    expect(unitarioAdicionalCentavos(4750)).toBe(5463);
+    expect(unitarioAdicionalCentavos(6650)).toBe(7648);
+    expect(unitarioAdicionalCentavos(3800)).toBe(4370);
+    // Light: 5000 -> 5750, 7000 -> 8050, 4000 -> 4600
+    expect(unitarioAdicionalCentavos(5000)).toBe(5750);
+    expect(unitarioAdicionalCentavos(7000)).toBe(8050);
+    expect(unitarioAdicionalCentavos(4000)).toBe(4600);
+    // Enterprise: 4500 -> 5175, 6300 -> 7245, 3600 -> 4140
+    expect(unitarioAdicionalCentavos(4500)).toBe(5175);
+    expect(unitarioAdicionalCentavos(6300)).toBe(7245);
+    expect(unitarioAdicionalCentavos(3600)).toBe(4140);
+    // Corporate: 4250 -> 4888 (4887,5 HALF_UP), 5950 -> 6843 (6842,5 HALF_UP), 3400 -> 3910
+    expect(unitarioAdicionalCentavos(4250)).toBe(4888);
+    expect(unitarioAdicionalCentavos(5950)).toBe(6843);
+    expect(unitarioAdicionalCentavos(3400)).toBe(3910);
+  });
+
+  it('RN-PLA-01/05/06: resumo financeiro completo do cenário PME (+2 Vendedor, +1 Gestor, 2 Promotor Avulso, 3 Pesquisa) sem mudar o plano', () => {
+    const extras = { vendedor: 2, gestor: 1 };
+    const avulsos = [
+      { adicional: 'promotor' as const, quantidade: 2 },
+      { adicional: 'pesquisa' as const, quantidade: 3 },
+    ];
+    const resumo = resumoFinanceiroAssinatura(PME, avulsos, 'mensal', extras);
+    expect(resumo.planoMensalCentavos).toBe(119700); // R$ 1.197,00
+    expect(resumo.adicionaisPacoteQtd).toBe(3); // +2 Vendedores + 1 Gestor
+    expect(resumo.adicionaisPacoteMensalCentavos).toBe(2 * 5463 + 1 * 7648); // 10926 + 7648 = 18574 (R$ 185,74)
+    expect(resumo.modulosAvulsosMensalCentavos).toBe(2 * 8000 + 3 * 1000); // 16000 + 3000 = 19000 (R$ 190,00)
+    expect(resumo.totalMensalCentavos).toBe(119700 + 18574 + 19000); // 157274 (R$ 1.572,74)
+    expect(valorDaAssinatura(PME, avulsos, 'mensal', extras)).toEqual({
+      mensal_centavos: 157274,
+      por_ciclo_centavos: 157274,
+      ciclo: 'mensal',
+    });
+    expect(valorDaAssinatura(PME, avulsos, 'anual', extras)).toEqual({
+      mensal_centavos: 157274,
+      por_ciclo_centavos: 1572740,
+      ciclo: 'anual',
+    });
+
+    // licencasContratadas e licencasAdicionaisDaFicha fecham o ciclo
+    const c = licencasContratadas(PME, avulsos, extras);
+    expect(c).toEqual({ vendedor: 22, gestor: 3, bko: 3, promotor: 2, pesquisa: 3, treinamento: 0 });
+    expect(
+      licencasAdicionaisDaFicha(
+        PME,
+        ITENS_CONTADOS.map((item) => ({ item, contratadas: c[item] })),
+      ),
+    ).toEqual({ vendedor: 2, gestor: 1 });
+
+    // RN-PLA-05: 21 vendedores em uso cabe no PME com +2 adicionais (22), mas falha com +0 (20)
+    expect(conferirTrocaDePlano(PME, avulsos, { ...zero(), vendedor: 21, gestor: 3 }, extras)).toEqual([]);
+    expect(conferirTrocaDePlano(PME, avulsos, { ...zero(), vendedor: 21 }, {})).toEqual([
+      { codigo: 'PLANO_ABAIXO_DO_USO', item: 'vendedor', mensagem: 'Vendedores: 21 em uso. Inative 1 antes de trocar.' },
+    ]);
   });
 });

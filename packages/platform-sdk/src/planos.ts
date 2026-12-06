@@ -102,6 +102,32 @@ export const PlanoSchema = z.object({
 export type Plano = z.output<typeof PlanoSchema>;
 export const ListaPlanosSchema = z.object({ itens: z.array(PlanoSchema) });
 
+/** Os 3 tipos de licença incluídos na franquia do plano (Vendedor, Gestor, BKO). */
+export const TIPOS_LICENCA_PACOTE = ['vendedor', 'gestor', 'bko'] as const;
+export type TipoLicencaPacote = (typeof TIPOS_LICENCA_PACOTE)[number];
+
+/** Preços cheios oficiais (Light, 0% desconto), em centavos inteiros: Vendedor R$ 50,00, Gestor R$ 70,00, BKO R$ 40,00. */
+export const PRECO_BASE_LICENCA_CENTAVOS: Readonly<Record<TipoLicencaPacote, number>> = Object.freeze({
+  vendedor: 5000,
+  gestor: 7000,
+  bko: 4000,
+});
+
+/** Acréscimo oficial (+15%, HALF_UP) aplicado sobre o unitário no plano para licenças adicionais do pacote. */
+export const ACRESCIMO_LICENCA_ADICIONAL_PCT = 15;
+
+const QuantidadeExtra = z.number().int().min(0).max(100_000);
+
+/** Licenças adicionais contratadas acima da franquia do plano (sem trocar o plano). */
+export const LicencasAdicionaisSchema = z
+  .object({
+    vendedor: QuantidadeExtra.optional(),
+    gestor: QuantidadeExtra.optional(),
+    bko: QuantidadeExtra.optional(),
+  })
+  .strict();
+export type LicencasAdicionais = z.output<typeof LicencasAdicionaisSchema>;
+
 // ---------- assinatura da empresa ----------
 /** Adicional contratado: quantidade de licenças (Promotor) ou de usuários liberados (Pesquisa, Treinamento). */
 export const AdicionalContratadoSchema = z.object({ adicional: z.enum(ADICIONAIS), quantidade: z.number().int().min(1).max(100_000) });
@@ -112,12 +138,13 @@ const ListaAdicionais = z
   .max(ADICIONAIS.length)
   .refine((l) => new Set(l.map((a) => a.adicional)).size === l.length, 'Adicional repetido.');
 
-/** O que o portal escolhe: plano (pelo código), ciclo e adicionais. */
+/** O que o portal escolhe: plano (pelo código), ciclo, adicionais avulsos e licenças adicionais do pacote. */
 export const EscolhaDePlanoSchema = z
   .object({
     plano: CodigoPlano,
     ciclo: z.enum(CICLOS).default('mensal'),
     adicionais: ListaAdicionais.default([]),
+    licencas_adicionais: LicencasAdicionaisSchema.optional(),
   })
   .strict();
 export type EscolhaDePlano = z.output<typeof EscolhaDePlanoSchema>;
@@ -226,12 +253,86 @@ export function contarLicencasEmUso(usuarios: readonly UsuarioParaLicenca[]): Re
   return uso;
 }
 
+function dividirHalfUpBigInt(numerador: bigint, denominador: bigint): number {
+  if (denominador <= 0n) return 0;
+  return Number((numerador * 2n + denominador) / (denominador * 2n));
+}
+
 /**
- * RN-PLA-01: licenças contratadas por item = as do plano + as do adicional. Promotor: plano + adicional `promotor`. Pesquisa e
- * Treinamento: incluídos no plano + adicional; plano sem o adicional no catálogo e sem o módulo = 0; com o módulo = sem limite.
+ * RN-PLA-06: valor unitário da licença incluída no plano, em centavos inteiros (BigInt, HALF_UP, zero float).
+ * Pondera o preço cheio oficial (Vendedor 5000, Gestor 7000, BKO 4000) pelo desconto efetivo do plano:
+ * Light (0%): 5000 / 7000 / 4000; PME (-5%): 4750 / 6650 / 3800; Enterprise (-10%): 4500 / 6300 / 3600;
+ * Corporate (-15%): 4250 / 5950 / 3400.
  */
-export function licencasContratadas(plano: Plano, adicionais: readonly AdicionalContratado[]): Record<ItemContado, number | null> {
+export function unitarioNoPlanoCentavos(
+  plano: Pick<Plano, 'preco_mensal_centavos' | 'licencas'>,
+  tipo: TipoLicencaPacote,
+): number {
+  const base = PRECO_BASE_LICENCA_CENTAVOS[tipo];
+  let somaCheia = 0n;
+  for (const t of TIPOS_LICENCA_PACOTE) {
+    const qtd = plano.licencas[t];
+    if (qtd !== null && qtd > 0) somaCheia += BigInt(qtd) * BigInt(PRECO_BASE_LICENCA_CENTAVOS[t]);
+  }
+  if (somaCheia === 0n) return base;
+  return dividirHalfUpBigInt(BigInt(base) * BigInt(plano.preco_mensal_centavos), somaCheia);
+}
+
+/**
+ * RN-PLA-06: valor unitário de uma licença adicional do pacote (+15% sobre o unitário no plano, HALF_UP em centavos
+ * inteiros via BigInt, zero float). Ex. no PME: Vendedor 4750 → 5463 (R$ 54,63), Gestor 6650 → 7648 (R$ 76,48),
+ * BKO 3800 → 4370 (R$ 43,70).
+ */
+export function unitarioAdicionalCentavos(unitPlanoCentavos: number): number {
+  if (unitPlanoCentavos <= 0) return 0;
+  return dividirHalfUpBigInt(BigInt(unitPlanoCentavos) * BigInt(100 + ACRESCIMO_LICENCA_ADICIONAL_PCT), 100n);
+}
+
+/** Normaliza `licencas_adicionais` em mapa denso `{ vendedor, gestor, bko }`. */
+export function normalizarLicencasAdicionais(extras?: LicencasAdicionais): Record<TipoLicencaPacote, number> {
+  return {
+    vendedor: extras?.vendedor ?? 0,
+    gestor: extras?.gestor ?? 0,
+    bko: extras?.bko ?? 0,
+  };
+}
+
+/** Remove chaves zeradas de `licencas_adicionais` para envio enxuto no contrato. */
+export function compactarLicencasAdicionais(extras?: LicencasAdicionais): LicencasAdicionais {
+  const out: LicencasAdicionais = {};
+  if ((extras?.vendedor ?? 0) > 0) out.vendedor = extras!.vendedor;
+  if ((extras?.gestor ?? 0) > 0) out.gestor = extras!.gestor;
+  if ((extras?.bko ?? 0) > 0) out.bko = extras!.bko;
+  return out;
+}
+
+/** Deriva as licenças adicionais do pacote (`contratadas - franquiaPlano`) a partir da ficha da assinatura. */
+export function licencasAdicionaisDaFicha(
+  plano: Pick<Plano, 'licencas'>,
+  licencas: readonly Pick<UsoDeLicenca, 'item' | 'contratadas'>[],
+): LicencasAdicionais {
+  const out: LicencasAdicionais = {};
+  for (const tipo of TIPOS_LICENCA_PACOTE) {
+    const franquia = plano.licencas[tipo];
+    const linha = licencas.find((l) => l.item === tipo);
+    if (franquia !== null && linha && linha.contratadas !== null && linha.contratadas > franquia) {
+      out[tipo] = linha.contratadas - franquia;
+    }
+  }
+  return out;
+}
+
+/**
+ * RN-PLA-01: licenças contratadas por item = as do plano + adicionais do pacote (`vendedor`, `gestor`, `bko`) + adicionais
+ * avulsos (`promotor`, `pesquisa`, `treinamento`).
+ */
+export function licencasContratadas(
+  plano: Plano,
+  adicionais: readonly AdicionalContratado[],
+  licencasAdicionais?: LicencasAdicionais,
+): Record<ItemContado, number | null> {
   const qtd = (a: Adicional): number => adicionais.find((x) => x.adicional === a)?.quantidade ?? 0;
+  const extras = normalizarLicencasAdicionais(licencasAdicionais);
   const soma = (base: number | null, extra: number): number | null => (base === null ? null : base + extra);
   const incluidos = (a: AdicionalPorUsuario): number | null => {
     const doPlano = plano.adicionais.find((x) => x.adicional === a);
@@ -239,9 +340,9 @@ export function licencasContratadas(plano: Plano, adicionais: readonly Adicional
     return plano.modulos.includes(a) ? null : 0;
   };
   return {
-    vendedor: plano.licencas.vendedor,
-    gestor: plano.licencas.gestor,
-    bko: plano.licencas.bko,
+    vendedor: soma(plano.licencas.vendedor, extras.vendedor),
+    gestor: soma(plano.licencas.gestor, extras.gestor),
+    bko: soma(plano.licencas.bko, extras.bko),
     promotor: soma(plano.licencas.promotor, qtd('promotor')),
     pesquisa: soma(incluidos('pesquisa'), qtd('pesquisa')),
     treinamento: soma(incluidos('treinamento'), qtd('treinamento')),
@@ -286,18 +387,18 @@ export function conferirEscolhaDePlano(plano: Plano, adicionais: readonly Adicio
 }
 
 /**
- * RN-PLA-05: troca de plano (para cima ou para baixo) só se o novo cobre o que está em uso, item a item. Abaixo do uso, a
- * troca é recusada: primeiro inativa os usuários ou tira o módulo deles. A troca nunca desativa usuário sozinha.
- * Mensagem: `<Rótulo>: <em uso> em uso. Inative <excesso> antes de trocar.` (ex.: "Vendedores: 14 em uso. Inative 4 antes de
- * trocar."; mesmo formato para Pesquisa e Treinamento).
+ * RN-PLA-05: troca de plano ou ajuste de licenças só se o novo cobre o que está em uso, item a item. Abaixo do uso, a
+ * alteração é recusada: primeiro inativa os usuários ou tira o módulo deles. Nunca desativa usuário sozinha.
+ * Mensagem: `<Rótulo>: <em uso> em uso. Inative <excesso> antes de trocar.`
  */
 export function conferirTrocaDePlano(
   novo: Plano,
   adicionais: readonly AdicionalContratado[],
   emUso: Readonly<Record<ItemContado, number>>,
+  licencasAdicionais?: LicencasAdicionais,
 ): ProblemaDePlano[] {
   const problemas = conferirEscolhaDePlano(novo, adicionais);
-  const contratadas = licencasContratadas(novo, adicionais);
+  const contratadas = licencasContratadas(novo, adicionais, licencasAdicionais);
   for (const item of ITENS_CONTADOS) {
     const limite = contratadas[item];
     if (limite !== null && emUso[item] > limite)
@@ -360,15 +461,124 @@ export function conferirNovoUsuario(
   return { pode: true };
 }
 
-/** RN-PLA-06: valor mensal (plano + adicionais contratados) e por ciclo (anual = (12 − meses grátis) vezes o mensal). */
-export function valorDaAssinatura(plano: Plano, adicionais: readonly AdicionalContratado[], ciclo: Ciclo): ValorAssinatura {
-  let mensal = plano.preco_mensal_centavos;
-  for (const a of adicionais) {
-    const doPlano = plano.adicionais.find((x) => x.adicional === a.adicional);
-    if (doPlano) mensal += a.quantidade * doPlano.preco_unitario_centavos;
+/** Linha detalhada do cálculo financeiro de licenças e módulos (centavos inteiros). */
+export interface LinhaFinanceiraLicenca {
+  item: ItemContado;
+  tipo: 'plano' | 'avulso';
+  franquiaPlano: number | null;
+  contratadas: number | null;
+  adicionais: number;
+  unitPlanoCentavos: number | null;
+  unitAdicionalCentavos: number;
+  subtotalMensalCentavos: number;
+}
+
+/** Resumo financeiro mensal e por ciclo em centavos inteiros (RN-PLA-06). */
+export interface ResumoFinanceiroAssinatura {
+  planoMensalCentavos: number;
+  adicionaisPacoteMensalCentavos: number;
+  adicionaisPacoteQtd: number;
+  modulosAvulsosMensalCentavos: number;
+  totalMensalCentavos: number;
+  totalPorCicloCentavos: number;
+  ciclo: Ciclo;
+  linhas: LinhaFinanceiraLicenca[];
+}
+
+/**
+ * RN-PLA-06: cálculo completo da assinatura em centavos inteiros (plano + licenças adicionais do pacote a +15% HALF_UP +
+ * módulos avulsos). Fonte única para API, Superadmin e BKO.
+ */
+export function resumoFinanceiroAssinatura(
+  plano: Plano,
+  adicionais: readonly AdicionalContratado[],
+  ciclo: Ciclo,
+  licencasAdicionais?: LicencasAdicionais,
+): ResumoFinanceiroAssinatura {
+  const contratadas = licencasContratadas(plano, adicionais, licencasAdicionais);
+  const extras = normalizarLicencasAdicionais(licencasAdicionais);
+  let adicionaisPacoteMensalCentavos = 0;
+  let adicionaisPacoteQtd = 0;
+  let modulosAvulsosMensalCentavos = 0;
+  const linhas: LinhaFinanceiraLicenca[] = [];
+
+  for (const item of ITENS_CONTADOS) {
+    if ((TIPOS_LICENCA_PACOTE as readonly string[]).includes(item)) {
+      const tipoPacote = item as TipoLicencaPacote;
+      const franquiaPlano = plano.licencas[tipoPacote];
+      const unitPlano = unitarioNoPlanoCentavos(plano, tipoPacote);
+      const unitAdic = unitarioAdicionalCentavos(unitPlano);
+      const qtdAdic = franquiaPlano === null ? 0 : extras[tipoPacote];
+      const subtotal = qtdAdic * unitAdic;
+      adicionaisPacoteMensalCentavos += subtotal;
+      adicionaisPacoteQtd += qtdAdic;
+      linhas.push({
+        item,
+        tipo: 'plano',
+        franquiaPlano,
+        contratadas: contratadas[item],
+        adicionais: qtdAdic,
+        unitPlanoCentavos: unitPlano,
+        unitAdicionalCentavos: unitAdic,
+        subtotalMensalCentavos: subtotal,
+      });
+    } else {
+      const adicionalId = item as Adicional;
+      const doPlano = plano.adicionais.find((x) => x.adicional === adicionalId);
+      const qtdExtra = adicionais.find((x) => x.adicional === adicionalId)?.quantidade ?? 0;
+      const unitAdic = doPlano?.preco_unitario_centavos ?? 0;
+      const subtotal = qtdExtra * unitAdic;
+      const franquiaPlano =
+        adicionalId === 'promotor'
+          ? plano.licencas.promotor
+          : doPlano
+            ? doPlano.incluidos
+            : plano.modulos.includes(adicionalId)
+              ? null
+              : 0;
+      modulosAvulsosMensalCentavos += subtotal;
+      linhas.push({
+        item,
+        tipo: 'avulso',
+        franquiaPlano,
+        contratadas: contratadas[item],
+        adicionais: qtdExtra,
+        unitPlanoCentavos: null,
+        unitAdicionalCentavos: unitAdic,
+        subtotalMensalCentavos: subtotal,
+      });
+    }
   }
-  const porCiclo = ciclo === 'anual' ? mensal * (12 - plano.meses_gratis_anual) : mensal;
-  return { mensal_centavos: mensal, por_ciclo_centavos: porCiclo, ciclo };
+
+  const planoMensalCentavos = plano.preco_mensal_centavos;
+  const totalMensalCentavos = planoMensalCentavos + adicionaisPacoteMensalCentavos + modulosAvulsosMensalCentavos;
+  const totalPorCicloCentavos = ciclo === 'anual' ? totalMensalCentavos * (12 - plano.meses_gratis_anual) : totalMensalCentavos;
+
+  return {
+    planoMensalCentavos,
+    adicionaisPacoteMensalCentavos,
+    adicionaisPacoteQtd,
+    modulosAvulsosMensalCentavos,
+    totalMensalCentavos,
+    totalPorCicloCentavos,
+    ciclo,
+    linhas,
+  };
+}
+
+/** RN-PLA-06: valor mensal (plano + licenças adicionais +15% + módulos avulsos) e por ciclo (anual = (12 − meses grátis) × mensal). */
+export function valorDaAssinatura(
+  plano: Plano,
+  adicionais: readonly AdicionalContratado[],
+  ciclo: Ciclo,
+  licencasAdicionais?: LicencasAdicionais,
+): ValorAssinatura {
+  const resumo = resumoFinanceiroAssinatura(plano, adicionais, ciclo, licencasAdicionais);
+  return {
+    mensal_centavos: resumo.totalMensalCentavos,
+    por_ciclo_centavos: resumo.totalPorCicloCentavos,
+    ciclo,
+  };
 }
 
 /** RN-PLA-06: último dia do teste a partir de `hoje` (AAAA-MM-DD no fuso do tenant) = hoje + dias − 1; 0 dias = sem teste. */
