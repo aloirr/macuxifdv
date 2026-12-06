@@ -1,0 +1,229 @@
+/**
+ * Fase 2 Core (T-0244 + T-0247) × Postgres real (RLS):
+ * - T-0244: ingestão de `nota_itens` em `core.nota_fiscal_item`, consulta online `listarNotas` (`periodo=90d|180d|todas`, `busca`, `incluir_itens`), `detalheDaNota`, bloqueio Promotor (403) e consolidação `prepararItensRepeticaoNf`.
+ * - T-0247: persistência e leitura de `minimo_cif_cents`, `minimo_faturamento_cents` e `modalidade_frete_padrao` no consumidor de filial do ERP e em `filiaisDoTenant`.
+ */
+import { definirTenant, DOIS_TENANTS } from '@macuxi/db/teste';
+import { banco, semBanco } from '@macuxi/db/teste/estado';
+import type { ContextoConsumo } from '@macuxi/platform-sdk';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { HistoricoNfQuerySchema } from '../contracts';
+import { inicioDoPeriodoNf, prepararItensRepeticaoNf } from '../domain';
+import { detalheDaNota, listarNotas, repositorioNotasSql } from './cliente360-v2';
+import { consumidorFilialDoErp } from './consumidores-erp-filial';
+import { consumidorNotaDoErp } from './consumidores-erp-nota';
+import { filiaisDoTenant } from './filiais';
+
+const A = DOIS_TENANTS.A.tenantId;
+const AGORA = new Date('2026-12-05T18:00:00Z');
+let poolDoTeste: pg.Pool | undefined;
+
+describe('T-0244: domínio de períodos (90d/180d/todas) e repetição de itens da NF', () => {
+  it('RN-CORE-40: inicioDoPeriodoNf calcula 90d, 180d e todas corretamente', () => {
+    expect(inicioDoPeriodoNf('90d', '2026-12-05')).toBe('2026-09-06');
+    expect(inicioDoPeriodoNf('180d', '2026-12-05')).toBe('2026-06-08');
+    expect(inicioDoPeriodoNf('todas', '2026-12-05')).toBe('2000-01-01');
+  });
+
+  it('RN-CORE-40: prepararItensRepeticaoNf consolida produto+unidade em centavos inteiros', () => {
+    const out = prepararItensRepeticaoNf([
+      { produto_id: '11111111-1111-4111-8111-111111111111', produto_codigo: 'PAST-4410', produto_nome: 'Pastilha Freio', unidade: 'jg', fator: 1, quantidade: 4, preco_unitario_cents: 11850, total_cents: 47400 },
+      { produto_id: '11111111-1111-4111-8111-111111111111', produto_codigo: 'PAST-4410', produto_nome: 'Pastilha Freio', unidade: 'JG', fator: 1, quantidade: 6, preco_unitario_cents: 11900, total_cents: 71400 },
+      { produto_id: null, produto_codigo: 'FIL-0192', produto_nome: 'Filtro Óleo', unidade: 'UN', fator: 1, quantidade: 10, total_cents: 24000 },
+    ]);
+    expect(out).toEqual([
+      { produto_id: '11111111-1111-4111-8111-111111111111', produto_codigo: 'PAST-4410', produto_nome: 'Pastilha Freio', unidade: 'JG', fator: 1, quantidade: 10, preco_unitario_cents: 11900 },
+      { produto_id: null, produto_codigo: 'FIL-0192', produto_nome: 'Filtro Óleo', unidade: 'UN', fator: 1, quantidade: 10, preco_unitario_cents: 2400 },
+    ]);
+  });
+});
+
+describe.skipIf(semBanco())('Core Fase 2 (T-0244 + T-0247) × Postgres real', () => {
+  beforeAll(() => {
+    poolDoTeste = new pg.Pool({ connectionString: banco().urlApp, max: 3 });
+  });
+  afterAll(async () => {
+    await poolDoTeste?.end();
+  });
+
+  async function emTransacao(fn: (db: pg.PoolClient, ctx: ContextoConsumo) => Promise<void>) {
+    const c = await poolDoTeste!.connect();
+    try {
+      await c.query('begin');
+      await definirTenant(c, A);
+      const ctx = {
+        db: c,
+        tenantId: A,
+        fuso: () => 'America/Manaus',
+        agora: () => AGORA,
+        log: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+        consultar: vi.fn(),
+        publicar: vi.fn(),
+      } as unknown as ContextoConsumo;
+      await fn(c, ctx);
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
+  }
+
+  it('T-0244: consumidor de nota grava core.nota_fiscal_item e cliente360-v2 filtra 90d/180d/todas e busca por produto', async () => {
+    await emTransacao(async (db, ctx) => {
+      const cli = (
+        await db.query<{ id: string }>(
+          `insert into core.cliente (tenant_id, external_id, razao_social, ativo) values (plataforma.tenant_atual(), 'CLI-F2-01', 'Auto Center Rio Negro', true) returning id`,
+        )
+      ).rows[0]!;
+      const prod = (
+        await db.query<{ id: string }>(
+          `insert into core.produto (tenant_id, external_id, sku, nome, unidade, ativo) values (plataforma.tenant_atual(), 'PROD-F2-01', 'PAST-4410', 'Pastilha Freio Diant. Cerâmica', 'UN', true) returning id`,
+        )
+      ).rows[0]!;
+
+      // Nota recente (3 dias atrás) com 2 itens
+      await consumidorNotaDoErp.executar(
+        {
+          external_id: 'NF-F2-001',
+          acao: 'criado',
+          registro: {
+            external_id: 'NF-F2-001',
+            cliente_external_id: 'CLI-F2-01',
+            tipo: 'faturamento',
+            numero: '004812',
+            serie: '1',
+            emitida_em: '2026-12-02T14:00:00Z',
+            total_cents: 190200,
+            forma_pagamento: 'Boleto 28/56',
+            itens: [
+              { sequencia: 1, produto_external_id: 'PROD-F2-01', produto_codigo: 'PAST-4410', produto_nome: 'Pastilha Freio Diant. Cerâmica', unidade: 'JG', fator: 1, quantidade: 12, preco_unitario_cents: 11850, total_cents: 142200 },
+              { sequencia: 2, produto_codigo: 'FIL-0192', produto_nome: 'Filtro Óleo Blindado', unidade: 'UN', fator: 1, quantidade: 20, preco_unitario_cents: 2400, total_cents: 48000 },
+            ],
+          },
+        } as never,
+        ctx,
+      );
+
+      // Nota antiga (400 dias atrás) para validar filtro "todas" vs "90d"/"180d"
+      await consumidorNotaDoErp.executar(
+        {
+          external_id: 'NF-F2-OLD',
+          acao: 'criado',
+          registro: {
+            external_id: 'NF-F2-OLD',
+            cliente_external_id: 'CLI-F2-01',
+            tipo: 'faturamento',
+            numero: '003100',
+            serie: '1',
+            emitida_em: '2025-10-01T14:00:00Z',
+            total_cents: 50000,
+            itens: [
+              { sequencia: 1, produto_codigo: 'CORR-2104', produto_nome: 'Correia Dentada 1.6', unidade: 'UN', fator: 1, quantidade: 5, preco_unitario_cents: 10000, total_cents: 50000 },
+            ],
+          },
+        } as never,
+        ctx,
+      );
+
+      const repo = repositorioNotasSql(db, 'America/Manaus');
+
+      const r90 = await listarNotas(repo, {
+        clienteId: cli.id,
+        query: HistoricoNfQuerySchema.parse({ periodo: '90d', incluir_itens: true }),
+        hoje: '2026-12-05',
+        podeVerHistorico: true,
+      });
+      expect(r90.itens).toHaveLength(1);
+      expect(r90.itens[0]!.numero_nf).toBe('004812');
+      expect(r90.itens[0]!.itens).toHaveLength(2);
+      expect(r90.itens[0]!.itens![0]!.produto_id).toBe(prod.id);
+      expect(r90.itens[0]!.itens![0]!.preco_unitario_cents).toBe(11850);
+
+      const rTodas = await listarNotas(repo, {
+        clienteId: cli.id,
+        query: HistoricoNfQuerySchema.parse({ periodo: 'todas', incluir_itens: true }),
+        hoje: '2026-12-05',
+        podeVerHistorico: true,
+      });
+      expect(rTodas.itens.map((n) => n.numero_nf)).toEqual(['004812', '003100']);
+
+      const rBusca = await listarNotas(repo, {
+        clienteId: cli.id,
+        query: HistoricoNfQuerySchema.parse({ periodo: 'todas', busca: 'Correia', incluir_itens: true }),
+        hoje: '2026-12-05',
+        podeVerHistorico: true,
+      });
+      expect(rBusca.itens.map((n) => n.numero_nf)).toEqual(['003100']);
+
+      const det = await detalheDaNota(repo, {
+        clienteId: cli.id,
+        notaId: r90.itens[0]!.id,
+        hoje: '2026-12-05',
+        podeVerHistorico: true,
+      });
+      expect(det.itens).toHaveLength(2);
+      expect(det.itens[1]!.produto_codigo).toBe('FIL-0192');
+
+      // Regra 7: Promotor sem acesso ao histórico recebe 403
+      await expect(
+        listarNotas(repo, { clienteId: cli.id, query: HistoricoNfQuerySchema.parse({}), hoje: '2026-12-05', podeVerHistorico: false }),
+      ).rejects.toMatchObject({ status: 403 });
+
+      // Inativação da nota faz soft-delete também dos itens
+      await consumidorNotaDoErp.executar({ external_id: 'NF-F2-001', acao: 'inativado' } as never, ctx);
+      const itensVivos = (await db.query<{ c: number }>('select count(*)::int as c from core.nota_fiscal_item where nota_id = $1 and deleted_at is null', [r90.itens[0]!.id])).rows[0]!.c;
+      expect(itensVivos).toBe(0);
+    });
+  });
+
+  it('T-0247: consumidor de filial persiste minimo_cif_cents, minimo_faturamento_cents e modalidade_frete_padrao e preserva quando ausentes', async () => {
+    await emTransacao(async (db, ctx) => {
+      await consumidorFilialDoErp.executar(
+        {
+          external_id: 'FIL-F2-01',
+          acao: 'criado',
+          registro: {
+            external_id: 'FIL-F2-01',
+            codigo: 'F201',
+            nome: 'Filial Manaus CIF',
+            cidade: 'Manaus',
+            uf: 'AM',
+            minimo_cif_cents: 250000,
+            minimo_faturamento_cents: 50000,
+            modalidade_frete_padrao: 'cif',
+          },
+        } as never,
+        ctx,
+      );
+
+      let lista = await filiaisDoTenant(db);
+      let f = lista.find((x) => x.external_id === 'FIL-F2-01');
+      expect(f?.minimo_cif_cents).toBe(250000);
+      expect(f?.minimo_faturamento_cents).toBe(50000);
+      expect(f?.modalidade_frete_padrao).toBe('cif');
+
+      // Atualização sem campos de frete preserva os valores gravados
+      await consumidorFilialDoErp.executar(
+        {
+          external_id: 'FIL-F2-01',
+          acao: 'atualizado',
+          registro: {
+            external_id: 'FIL-F2-01',
+            codigo: 'F201',
+            nome: 'Filial Manaus CIF Atualizada',
+            cidade: 'Manaus',
+            uf: 'AM',
+          },
+        } as never,
+        ctx,
+      );
+
+      lista = await filiaisDoTenant(db);
+      f = lista.find((x) => x.external_id === 'FIL-F2-01');
+      expect(f?.nome).toBe('Filial Manaus CIF Atualizada');
+      expect(f?.minimo_cif_cents).toBe(250000);
+      expect(f?.minimo_faturamento_cents).toBe(50000);
+      expect(f?.modalidade_frete_padrao).toBe('cif');
+    });
+  });
+});

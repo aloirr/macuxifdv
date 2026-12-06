@@ -142,7 +142,7 @@ export const TABELAS_SYNC = {
     colunas: 'cliente_id, foto_tipo_id, arquivo_id, origem, tirada_em',
     colunaCliente: 'cliente_id',
   },
-  filial: { tabela: 'core.filial', colunas: 'codigo, nome, cidade, uf, padrao, ativo, cnpj, logradouro, numero, complemento, bairro, cep, telefone', colunaCliente: null },
+  filial: { tabela: 'core.filial', colunas: 'codigo, nome, cidade, uf, padrao, ativo, cnpj, logradouro, numero, complemento, bairro, cep, telefone, minimo_cif_cents::float8 as minimo_cif_cents, minimo_faturamento_cents::float8 as minimo_faturamento_cents, modalidade_frete_padrao', colunaCliente: null },
   medida: { tabela: 'core.medida', colunas: 'sigla, descricao, ativo', colunaCliente: null },
   produto_unidade: { tabela: 'core.produto_unidade', colunas: 'produto_id, unidade, fator, ean, padrao, ativo', colunaCliente: null },
   cliente_endereco: {

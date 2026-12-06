@@ -39,8 +39,18 @@ export function falhaDaConsulta(e: unknown): FalhaOnline {
   return FALHA_SEM_INTERNET;
 }
 
-export async function buscarNotas(http: ClienteHttp, clienteId: string, q: { de: string; ate: string; limite?: number }): Promise<HistoricoNfResposta> {
-  const bruto = await http.get<unknown>(rota(ROTAS_CLIENTE360_V2.notas, { id: clienteId }), { de: q.de, ate: q.ate, limite: q.limite ?? 200 });
+export async function buscarNotas(
+  http: ClienteHttp,
+  clienteId: string,
+  q: { de?: string; ate?: string; periodo?: '30d' | '90d' | '180d' | '12m' | 'todas'; busca?: string; incluir_itens?: boolean; limite?: number },
+): Promise<HistoricoNfResposta> {
+  const query: Record<string, string | number | undefined> = { limite: q.limite ?? 200 };
+  if (q.de !== undefined) query.de = q.de;
+  if (q.ate !== undefined) query.ate = q.ate;
+  if (q.periodo !== undefined) query.periodo = q.periodo;
+  if (q.busca !== undefined) query.busca = q.busca;
+  if (q.incluir_itens !== undefined) query.incluir_itens = q.incluir_itens ? 'true' : 'false';
+  const bruto = await http.get<unknown>(rota(ROTAS_CLIENTE360_V2.notas, { id: clienteId }), query);
   return HistoricoNfRespostaSchema.parse(bruto);
 }
 

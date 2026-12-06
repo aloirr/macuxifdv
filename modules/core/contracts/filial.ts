@@ -46,6 +46,16 @@ export const LIMITES_FILIAL = { cnpj: 18, logradouro: 160, numero: 20, complemen
 /** RD-0122 / RN-CORE-39: o que o cadastro da filial exige (CNPJ válido, endereço, cidade e UF). */
 export const CAMPOS_OBRIGATORIOS_FILIAL = ['cnpj', 'logradouro', 'numero', 'bairro', 'cep', 'cidade', 'uf'] as const;
 
+/** T-0247 (aditivo, opcional): regras comerciais da filial (mínimo para Frete CIF grátis, mínimo de faturamento e modalidade padrão). */
+export const ModalidadeFreteFilialSchema = z.enum(['cif', 'fob']);
+export type ModalidadeFreteFilial = z.infer<typeof ModalidadeFreteFilialSchema>;
+export const FilialRegrasFreteSchema = z.object({
+  minimo_cif_cents: z.number().int().nonnegative().nullish(),
+  minimo_faturamento_cents: z.number().int().nonnegative().nullish(),
+  modalidade_frete_padrao: ModalidadeFreteFilialSchema.nullish(),
+});
+export type FilialRegrasFrete = z.infer<typeof FilialRegrasFreteSchema>;
+
 export const FilialSchema = z.object({
   id: Id,
   codigo: z.string(),
@@ -56,6 +66,7 @@ export const FilialSchema = z.object({
   ativo: z.boolean(),
   external_id: z.string().nullable(),
   ...FilialDadosFiscaisSchema.shape,
+  ...FilialRegrasFreteSchema.shape,
 });
 export type Filial = z.infer<typeof FilialSchema>;
 
@@ -86,6 +97,7 @@ export const FilialCriarSchema = z.object({
   uf: UfSchema,
   // T-0159 / RN-CORE-39: CNPJ e endereço obrigatórios (o domínio recusa com a mensagem do que falta).
   ...CamposFiscaisEntrada,
+  ...FilialRegrasFreteSchema.shape,
 });
 export type FilialCriar = z.infer<typeof FilialCriarSchema>;
 
@@ -97,6 +109,7 @@ export const FilialEditarSchema = z
     cidade: z.string().max(200).optional(),
     uf: UfSchema.optional(),
     ...CamposFiscaisEntrada,
+    ...FilialRegrasFreteSchema.shape,
     ativo: z.boolean().optional(),
     padrao: z.literal(true).optional(),
   })

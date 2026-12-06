@@ -118,7 +118,7 @@ export interface FiltroDaFicha {
 /** P8: o padrão é 90 dias, todos os status; o padrão não conta no botão. */
 export const FILTRO_PADRAO: FiltroDaFicha = { periodo: '90d', status: [], formas: [], numero: '' };
 
-const ROTULO_PERIODO: Record<PeriodoNf, string> = { '30d': '30 dias', '90d': '90 dias', '12m': '12 meses' };
+const ROTULO_PERIODO: Record<PeriodoNf, string> = { '30d': '30 dias', '90d': '90 dias', '180d': '180 dias', '12m': '12 meses', todas: 'Todas' };
 export const rotuloPeriodo = (p: PeriodoNf): string => ROTULO_PERIODO[p];
 
 /** Início e fim do filtro; o fim é hoje salvo em "Escolher datas". */
@@ -197,7 +197,7 @@ const SO_STATUS: Record<StatusNf, [string, string]> = {
   devolvido: ['devolvida', 'devolvidas'],
   devolvido_parcial: ['com devolução parcial', 'com devolução parcial'],
 };
-const PERIODO_NA_CONTAGEM = (f: FiltroDaFicha): string => (f.periodo === 'datas' ? 'no período' : `últimos ${rotuloPeriodo(f.periodo)}`);
+const PERIODO_NA_CONTAGEM = (f: FiltroDaFicha): string => (f.periodo === 'datas' ? 'no período' : f.periodo === 'todas' ? 'todas as notas' : `últimos ${rotuloPeriodo(f.periodo)}`);
 
 /** A contagem à esquerda do botão: "8 notas · últimos 90 dias" ou, com um status só, "1 nota em atraso · últimos 90 dias". */
 export function textoContagemNotas(n: number, f: FiltroDaFicha): string {

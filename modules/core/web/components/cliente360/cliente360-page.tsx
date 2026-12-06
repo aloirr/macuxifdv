@@ -12,6 +12,7 @@ import { dataLocal, listarEnderecosDoCliente, linksDeContato, mesNaJanela12, obs
 import { CodigosDoCliente } from '../codigos-cliente';
 import { FotosCliente } from './fotos-cliente';
 import { FilialCliente } from './filial-cliente';
+import { NotasFiscaisItens } from './notas-fiscais-itens';
 import { PagamentoCliente } from './pagamento-cliente';
 import { useMe } from '../../lib/queries';
 import { quando, rotuloResultado, sinais } from '../../lib/visitas';
@@ -118,6 +119,7 @@ function Cliente360Conteudo() {
           <KpiGrid>
             <KpiCard label="Limite" value={formatBRL(fin.limite_cents)} />
             <KpiCard label="Crédito disponível" value={formatBRL(fin.credito_disponivel_cents)} />
+            <KpiCard label="Crédito devolução (NCC)" value={formatBRL(fin.credito_devolucao_cents ?? 0)} />
             <KpiCard label="Vencidos" value={String(fin.vencidos_qtd)} sub={fin.vencidos_qtd > 0 ? `${formatBRL(fin.vencidos_cents)} · maior atraso ${fin.maior_atraso_dias} dias` : undefined} valueClass={fin.vencidos_qtd > 0 ? 'text-danger' : undefined} />
           </KpiGrid>
         ) : (
@@ -218,6 +220,8 @@ function Cliente360Conteudo() {
           </table>
         </TableScroll>
       </Panel>
+
+      <NotasFiscaisItens clienteId={cliente.id} />
 
       <Panel title="Histórico de compras (12 meses)">
         <TableScroll minWidth={520}>

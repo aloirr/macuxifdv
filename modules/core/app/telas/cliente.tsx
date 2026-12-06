@@ -54,6 +54,7 @@ export function TelaCliente() {
   const avisosExt = useExtensoes<AvisoCliente<ComponentType<{ contexto: ContextoCliente }>>>('cliente.avisos');
   const podeForaDeRota = usePode(ACAO_CHECKIN_FORA_DE_ROTA);
   const podeRegistrarGestao = usePode(ACAO_VISITA_REGISTRAR_GESTAO);
+  const podeCriarPedido = usePode('pedido.criar');
   const { estado, rota, tz, atendimentoAberto: openVisit, motor, armazem } = core;
   const { dados: locais, hoje } = useClientesLocais();
   const gestao = perfilDeGestao(locais.perfil);
@@ -277,7 +278,23 @@ export function TelaCliente() {
         ) : !ficha ? (
           <Text style={t.sub}>Dados do cliente ainda não chegaram ao aparelho. Sincronize para atualizar.</Text>
         ) : abaAtiva === 'historico' ? (
-          <AbaHistorico notas={notas} filtro={filtroNotas} onFiltro={setFiltroNotas} detalhe={detalheNota} hoje={hoje} />
+          <AbaHistorico
+            notas={notas}
+            filtro={filtroNotas}
+            onFiltro={setFiltroNotas}
+            detalhe={detalheNota}
+            hoje={hoje}
+            onRepetirItens={
+              locais.verPedidos && podeCriarPedido
+                ? (itensRepetir) => {
+                    const qs = new URLSearchParams({ customerId: id, repetirItens: JSON.stringify(itensRepetir) });
+                    if (openHere && openVisit) qs.set('visitId', openVisit.id);
+                    if (stop?.id) qs.set('stopId', stop.id);
+                    router.push(`/m/novo-pedido?${qs.toString()}` as never);
+                  }
+                : undefined
+            }
+          />
         ) : (
           <AbaDocumentacao documentos={documentos} abertura={aberturaDoc} fotos={ficha.fotos_pdv} verFotoPdv={verFotoPdv} adicionarFotoPdv={adicionarFotoPdv} tz={tz} aviso={avisoFoto} />
         )}

@@ -25,13 +25,14 @@ export interface NotasDoCliente {
 /** Lê a lista de notas do período do filtro; o status, a forma e o Nº da NF filtram na tela (`filtrarNotas`). */
 export function useNotasDoCliente(clienteId: string, filtro: FiltroDaFicha, hoje: string, ligado: boolean): NotasDoCliente {
   const { motor } = useMotorSync();
-  // até 90 dias: uma consulta só (a janela do aparelho) e o filtro roda na tela; além disso, o período pedido vai ao servidor (P17)
+  const ehTodas = filtro.periodo === 'todas';
+  // até 90 dias: uma consulta só (a janela do aparelho) e o filtro roda na tela; além disso (180d, 12m, todas), o período pedido vai ao servidor (P17 / T-0244)
   const { de, ate } = filtroPrecisaDoServidor(filtro, hoje) ? intervaloDoFiltro(filtro, hoje) : { de: inicioDoPeriodoNf('90d', hoje), ate: hoje };
   const [resposta, setResposta] = useState<HistoricoNfResposta | null>(null);
   const [estado, setEstado] = useState<EstadoDaConsulta>('ocioso');
   const [falha, setFalha] = useState<FalhaOnline | null>(null);
   const [tentativa, setTentativa] = useState(0);
-  const chave = `${clienteId}|${de}|${ate}|${tentativa}`;
+  const chave = `${clienteId}|${ehTodas ? 'todas' : de}|${ate}|${tentativa}`;
   const ultima = useRef('');
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export function useNotasDoCliente(clienteId: string, filtro: FiltroDaFicha, hoje
     let ativo = true;
     setEstado('carregando');
     setFalha(null);
-    buscarNotas(http, clienteId, { de, ate })
+    buscarNotas(http, clienteId, ehTodas ? { periodo: 'todas', ate } : { de, ate })
       .then((r) => {
         if (!ativo) return;
         setResposta(r);
@@ -61,7 +62,7 @@ export function useNotasDoCliente(clienteId: string, filtro: FiltroDaFicha, hoje
       ativo = false;
       ultima.current = '';
     };
-  }, [ligado, chave, motor, clienteId, de, ate]);
+  }, [ligado, chave, motor, clienteId, de, ate, ehTodas]);
 
   const linhas = useMemo(() => (resposta ? filtrarNotas(resposta.itens, filtroDeNotas(filtro, hoje)) : []), [resposta, filtro, hoje]);
   const recarregar = useCallback(() => setTentativa((n) => n + 1), []);

@@ -28,7 +28,7 @@ import { auditar } from './auditoria';
 import { filiaisDoUsuario } from './filiais-usuario';
 import { carteiraNoBanco } from './carteira';
 
-const COLUNAS = 'f.id, f.codigo, f.nome, f.cidade, f.uf, f.padrao, f.ativo, f.external_id, f.cnpj, f.logradouro, f.numero, f.complemento, f.bairro, f.cep, f.telefone';
+const COLUNAS = 'f.id, f.codigo, f.nome, f.cidade, f.uf, f.padrao, f.ativo, f.external_id, f.cnpj, f.logradouro, f.numero, f.complemento, f.bairro, f.cep, f.telefone, f.minimo_cif_cents::float8 as minimo_cif_cents, f.minimo_faturamento_cents::float8 as minimo_faturamento_cents, f.modalidade_frete_padrao';
 
 /** Filiais vivas do tenant (ativas e inativas), a padrão primeiro. RLS do tenant de quem chama. */
 export async function filiaisDoTenant(db: ClienteBanco): Promise<Filial[]> {
@@ -127,10 +127,16 @@ export const rotasDeFiliais: RotaModulo[] = [
         const todas = await filiaisDoTenant(db);
         const v = validarFilial(c, todas);
         if (!v.ok) recusar(v);
+        const minCif = c.minimo_cif_cents ?? null;
+        const minFat = c.minimo_faturamento_cents ?? null;
+        const modFrete = c.modalidade_frete_padrao ?? null;
         await comErroDeFilial(() =>
-          db.query('insert into core.filial (id, tenant_id, codigo, nome, cidade, uf, cnpj, logradouro, numero, complemento, bairro, cep, telefone, padrao, ativo) values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, true) on conflict (id) do nothing', [c.id, v.filial.codigo, v.filial.nome, v.filial.cidade, v.filial.uf, v.filial.cnpj, v.filial.logradouro, v.filial.numero, v.filial.complemento, v.filial.bairro, v.filial.cep, v.filial.telefone]),
+          db.query(
+            'insert into core.filial (id, tenant_id, codigo, nome, cidade, uf, cnpj, logradouro, numero, complemento, bairro, cep, telefone, minimo_cif_cents, minimo_faturamento_cents, modalidade_frete_padrao, padrao, ativo) values ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, false, true) on conflict (id) do nothing',
+            [c.id, v.filial.codigo, v.filial.nome, v.filial.cidade, v.filial.uf, v.filial.cnpj, v.filial.logradouro, v.filial.numero, v.filial.complemento, v.filial.bairro, v.filial.cep, v.filial.telefone, minCif, minFat, modFrete],
+          ),
         );
-        await auditar(db, ctx, { acao: 'filial.criar', entidade: 'filial', entidadeId: c.id, antes: null, depois: v.filial });
+        await auditar(db, ctx, { acao: 'filial.criar', entidade: 'filial', entidadeId: c.id, antes: null, depois: { ...v.filial, minimo_cif_cents: minCif, minimo_faturamento_cents: minFat, modalidade_frete_padrao: modFrete } });
         return item((await lerFilial(db, c.id))!);
       }),
   },
@@ -149,24 +155,34 @@ export const rotasDeFiliais: RotaModulo[] = [
         if (!antes) throw naoEncontrada();
         const ativo = c.ativo ?? antes.ativo;
         const todas = await filiaisDoTenant(db);
-        // RN-CORE-39 (T-0159): mexer em dado do cadastro exige CNPJ e endereço completos; só situação/padrão de filial antiga passa sem eles.
+        // RN-CORE-39 (T-0159): mexer em dado do cadastro exige CNPJ e endereço completos; só situação/padrão/regras de frete de filial antiga passam sem eles.
         const mexeuNoCadastro = ['codigo', 'nome', 'cidade', 'uf', ...CAMPOS_FISCAIS_FILIAL].some((k) => k in c);
         const fiscais = Object.fromEntries(CAMPOS_FISCAIS_FILIAL.map((k) => [k, k in c ? c[k as keyof typeof c] : antes[k]]));
         const v = validarFilial({ id, codigo: c.codigo ?? antes.codigo, nome: c.nome ?? antes.nome, cidade: c.cidade ?? antes.cidade, uf: c.uf ?? antes.uf, ativo, ...fiscais }, todas, { clientesAtivos: antes.clientes_ativos, exigirCadastro: mexeuNoCadastro });
         if (!v.ok) recusar(v);
         if (c.padrao && !ativo) recusar({ codigo: ERROS_FILIAL.invalida, mensagem: 'A filial padrão precisa estar ativa.' });
         const f = v.filial;
-        const mudouDado = f.codigo !== antes.codigo || f.nome !== antes.nome || f.cidade !== antes.cidade || f.uf !== antes.uf || ativo !== antes.ativo || CAMPOS_FISCAIS_FILIAL.some((k) => (k in c ? f[k] !== (antes[k] ?? null) : false));
+        const minCif = 'minimo_cif_cents' in c ? (c.minimo_cif_cents ?? null) : (antes.minimo_cif_cents ?? null);
+        const minFat = 'minimo_faturamento_cents' in c ? (c.minimo_faturamento_cents ?? null) : (antes.minimo_faturamento_cents ?? null);
+        const modFrete = 'modalidade_frete_padrao' in c ? (c.modalidade_frete_padrao ?? null) : (antes.modalidade_frete_padrao ?? null);
+        const mudouRegraFrete =
+          minCif !== (antes.minimo_cif_cents ?? null) ||
+          minFat !== (antes.minimo_faturamento_cents ?? null) ||
+          modFrete !== (antes.modalidade_frete_padrao ?? null);
+        const mudouDado = f.codigo !== antes.codigo || f.nome !== antes.nome || f.cidade !== antes.cidade || f.uf !== antes.uf || ativo !== antes.ativo || mudouRegraFrete || CAMPOS_FISCAIS_FILIAL.some((k) => (k in c ? f[k] !== (antes[k] ?? null) : false));
         const viraPadrao = c.padrao === true && !antes.padrao;
         // Sem mudança nenhuma (repetição do mesmo pedido): devolve como está, sem escrita nem auditoria.
         if (!mudouDado && !viraPadrao) return item(antes);
         await comErroDeFilial(async () => {
           // Uma e só uma padrão viva (índice único parcial): desmarca a anterior antes de marcar a nova.
           if (viraPadrao) await db.query('update core.filial set padrao = false where padrao and deleted_at is null and id <> $1', [id]);
-          await db.query('update core.filial set codigo = $2, nome = $3, cidade = $4, uf = $5, ativo = $6, padrao = padrao or $7, cnpj = $8, logradouro = $9, numero = $10, complemento = $11, bairro = $12, cep = $13, telefone = $14 where id = $1', [id, f.codigo, f.nome, f.cidade, f.uf, ativo, viraPadrao, f.cnpj, f.logradouro, f.numero, f.complemento, f.bairro, f.cep, f.telefone]);
+          await db.query(
+            'update core.filial set codigo = $2, nome = $3, cidade = $4, uf = $5, ativo = $6, padrao = padrao or $7, cnpj = $8, logradouro = $9, numero = $10, complemento = $11, bairro = $12, cep = $13, telefone = $14, minimo_cif_cents = $15, minimo_faturamento_cents = $16, modalidade_frete_padrao = $17 where id = $1',
+            [id, f.codigo, f.nome, f.cidade, f.uf, ativo, viraPadrao, f.cnpj, f.logradouro, f.numero, f.complemento, f.bairro, f.cep, f.telefone, minCif, minFat, modFrete],
+          );
         });
         const acao = viraPadrao ? 'filial.definir_padrao' : ativo !== antes.ativo ? (ativo ? 'filial.reativar' : 'filial.inativar') : 'filial.editar';
-        await auditar(db, ctx, { acao, entidade: 'filial', entidadeId: id, antes: { codigo: antes.codigo, nome: antes.nome, cidade: antes.cidade, uf: antes.uf, ativo: antes.ativo, padrao: antes.padrao }, depois: { ...f, padrao: antes.padrao || viraPadrao } });
+        await auditar(db, ctx, { acao, entidade: 'filial', entidadeId: id, antes: { codigo: antes.codigo, nome: antes.nome, cidade: antes.cidade, uf: antes.uf, ativo: antes.ativo, padrao: antes.padrao, minimo_cif_cents: antes.minimo_cif_cents ?? null, minimo_faturamento_cents: antes.minimo_faturamento_cents ?? null, modalidade_frete_padrao: antes.modalidade_frete_padrao ?? null }, depois: { ...f, padrao: antes.padrao || viraPadrao, minimo_cif_cents: minCif, minimo_faturamento_cents: minFat, modalidade_frete_padrao: modFrete } });
         return item((await lerFilial(db, id))!);
       }),
   },
