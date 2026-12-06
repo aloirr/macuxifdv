@@ -260,7 +260,7 @@ describe.skipIf(semBanco())(
         [prodKg],
       );
       await api.admin.query(
-        'update catalogo.tabela_preco_item set preco_cents = 1999 where produto_id = $1',
+        "update catalogo.tabela_preco_item set preco_cents = 1999, unidade = 'KG' where produto_id = $1",
         [prodKg],
       );
       await api.admin.query(
