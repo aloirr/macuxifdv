@@ -386,3 +386,15 @@ export const fotoLoteItem = catalogo.table('foto_lote_item', {
   sha256: text('sha256'),
   processado_em: timestamp('processado_em', { withTimezone: true }),
 });
+
+/**
+ * Categorias liberadas por cliente (0134, Benchmark Mercos): quando `core.cliente.restringir_categorias = true`,
+ * o cliente só enxerga as categorias aqui listadas (e suas descendentes em `catalogo.catalogo_no`).
+ * `cliente_id` sem FK cruzada para `core.cliente` (fronteira de schema, igual a `cliente_tabela_preco`).
+ * Pull offline-first via `cliente_categoria_liberada_sync_ix`.
+ */
+export const clienteCategoriaLiberada = catalogo.table('cliente_categoria_liberada', {
+  ...comuns(),
+  cliente_id: uuid('cliente_id').notNull(),
+  categoria_id: uuid('categoria_id').notNull(),
+});

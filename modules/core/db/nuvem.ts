@@ -274,6 +274,8 @@ export const cliente = core.table('cliente', {
    * v1.0.28 copia o do recusado para o id novo, no insert).
    */
   codigo_fdv: text('codigo_fdv'),
+  /** 0134 (Benchmark Mercos): quando true, cliente só vê categorias listadas em catalogo.cliente_categoria_liberada; false = todas liberadas. */
+  restringir_categorias: boolean('restringir_categorias').notNull().default(false),
 });
 
 /** Contador do Código FDV do cliente (0098, ADR 0069 item 10): uma linha por tenant, o maior número emitido; só o gatilho grava. Fora do sync. */

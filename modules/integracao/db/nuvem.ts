@@ -811,3 +811,28 @@ export interface CompatLoginAutenticacao {
   versao_pepper: number;
 }
 
+/** Item faturado vinculado a uma NF específica em `integracao.pedido_faturamento_nota.itens_json` (0134). */
+export interface ItemFaturamentoNotaHub {
+  sequencia: number;
+  produto_external_id: string;
+  quantidade: number;
+  valor_cents: number;
+}
+
+/**
+ * 0134 (Benchmark Mercos): notas fiscais faturadas por pedido no Hub de Integração, com `itens_json` por NF
+ * para suportar estorno reversível quando uma NF específica é cancelada no ERP (recalculando o acumulado restante).
+ * Fora do sync; RLS ativo e forçado.
+ */
+export const pedidoFaturamentoNota = integracao.table('pedido_faturamento_nota', {
+  ...comuns(),
+  pedido_uuid: uuid('pedido_uuid').notNull(),
+  numero_nf: text('numero_nf').notNull(),
+  serie_nf: text('serie_nf').notNull().default(''),
+  emitida_em: quando('emitida_em'),
+  total_cents: bigint('total_cents', { mode: 'number' }),
+  itens_json: jsonb('itens_json').$type<ItemFaturamentoNotaHub[]>().notNull().default([]),
+  faturada_em: quando('faturada_em').notNull(),
+  cancelada_em: quando('cancelada_em'),
+  cancelamento_motivo: text('cancelamento_motivo'),
+});
