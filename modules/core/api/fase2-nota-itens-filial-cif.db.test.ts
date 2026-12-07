@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HistoricoNfQuerySchema } from '../contracts';
 import { inicioDoPeriodoNf, prepararItensRepeticaoNf } from '../domain';
 import { detalheDaNota, listarNotas, repositorioNotasSql } from './cliente360-v2';
-import { consumidorFilialDoErp } from './consumidores-erp-filial';
+import { completarCnpj } from '@macuxi/comum/documento';
+import { consumidorFilialDoErp, ErroConflitoFilialErp } from './consumidores-erp-filial';
 import { consumidorNotaDoErp } from './consumidores-erp-nota';
 import { filiaisDoTenant } from './filiais';
 
@@ -226,4 +227,78 @@ describe.skipIf(semBanco())('Core Fase 2 (T-0244 + T-0247) × Postgres real', ()
       expect(f?.modalidade_frete_padrao).toBe('cif');
     });
   });
+
+  it('CICLO-02/03 / RN-CORE-39: reconcilia filial sem external_id e recusa formalmente conflito de código ou CNPJ com ErroConflitoFilialErp', async () => {
+    await emTransacao(async (db, ctx) => {
+      const cnpjA = completarCnpj('123456780002');
+      // 1. Filial F202 já existe com external_id FIL-ANTIGA
+      await consumidorFilialDoErp.executar(
+        {
+          external_id: 'FIL-ANTIGA',
+          acao: 'criado',
+          registro: { external_id: 'FIL-ANTIGA', codigo: 'F202', nome: 'Filial 02 Original', cidade: 'Boa Vista', uf: 'RR', cnpj: cnpjA },
+        } as never,
+        ctx,
+      );
+
+      // 2. Chega outro external_id (FIL-NOVA) com o mesmo código F202 -> NUNCA descarta em silêncio: lança ErroConflitoFilialErp
+      const errCodigo = await consumidorFilialDoErp
+        .executar(
+          {
+            external_id: 'FIL-NOVA',
+            acao: 'criado',
+            registro: { external_id: 'FIL-NOVA', codigo: 'F202', nome: 'Filial 02 Conflito', cidade: 'Manaus', uf: 'AM' },
+          } as never,
+          ctx,
+        )
+        .catch((e: unknown) => e);
+      expect(errCodigo).toBeInstanceOf(ErroConflitoFilialErp);
+      expect(errCodigo).toMatchObject({
+        name: 'ErroConflitoFilialErp',
+        codigo: 'conflito_filial_erp',
+        motivo: 'codigo_ja_em_uso',
+        externalId: 'FIL-NOVA',
+        codigoFilial: 'F202',
+        conflitoExternalId: 'FIL-ANTIGA',
+      });
+      // Original preservada intacta
+      let lista = await filiaisDoTenant(db);
+      expect(lista.find((x) => x.codigo === 'F202')).toMatchObject({ external_id: 'FIL-ANTIGA', nome: 'Filial 02 Original' });
+
+      // 3. Conflito de CNPJ sob código diferente também lança ErroConflitoFilialErp sem expor o CNPJ
+      const errCnpj = await consumidorFilialDoErp
+        .executar(
+          {
+            external_id: 'FIL-CNPJ-DUP',
+            acao: 'criado',
+            registro: { external_id: 'FIL-CNPJ-DUP', codigo: 'F299', nome: 'Filial CNPJ Duplicado', cnpj: cnpjA },
+          } as never,
+          ctx,
+        )
+        .catch((e: unknown) => e);
+      expect(errCnpj).toBeInstanceOf(ErroConflitoFilialErp);
+      expect(errCnpj).toMatchObject({ motivo: 'cnpj_ja_em_uso', conflitoExternalId: 'FIL-ANTIGA' });
+      expect((errCnpj as Error).message).not.toContain(cnpjA);
+
+      // 4. Filial manual/legada (external_id nulo) com código F203 é reconciliada deterministicamente preservando UUID
+      const manual = (
+        await db.query<{ id: string }>(
+          `insert into core.filial (tenant_id, codigo, nome, cidade, uf, padrao, ativo, external_id)
+           values (plataforma.tenant_atual(), 'F203', 'Filial Manual', 'Manaus', 'AM', false, true, null)
+           returning id`,
+        )
+      ).rows[0]!;
+      await consumidorFilialDoErp.executar(
+        {
+          external_id: 'FIL-F203',
+          acao: 'atualizado',
+          registro: { external_id: 'FIL-F203', codigo: 'F203', nome: 'Filial 03 ERP', cidade: 'Manaus', uf: 'AM' },
+        } as never,
+        ctx,
+      );
+      lista = await filiaisDoTenant(db);
+      expect(lista.find((x) => x.codigo === 'F203')).toMatchObject({ id: manual.id, external_id: 'FIL-F203', nome: 'Filial 03 ERP' });
+    });
+  });
 });
+

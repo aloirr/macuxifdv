@@ -166,3 +166,100 @@ export function filialDoClienteDoErp(registro: { filial_external_id?: string | n
   const chave = registro.filial_external_id?.trim();
   return { filial_external_id: chave ? chave : null };
 }
+
+export interface FilialExistenteErp {
+  id: string;
+  codigo: string;
+  external_id: string | null;
+}
+
+export type MotivoConflitoFilialErp = 'codigo_ja_em_uso' | 'cnpj_ja_em_uso';
+
+export type DecisaoReconciliacaoFilialErp =
+  | { acao: 'inserir' }
+  | { acao: 'atualizar'; id: string }
+  | { acao: 'reconciliar'; id: string; por: 'codigo_sem_external_id' | 'cnpj_sem_external_id' }
+  | {
+      acao: 'conflito';
+      motivo: MotivoConflitoFilialErp;
+      conflito_id: string;
+      conflito_codigo: string;
+      conflito_external_id: string | null;
+    };
+
+const externalIdAusente = (v: string | null | undefined): boolean => v === null || v === undefined || v.trim() === '';
+
+/**
+ * CICLO-02/03 / RN-CORE-39: decide como aplicar uma filial ativa vinda do ERP sem nunca descartá-la em silêncio.
+ * - Mesmo `external_id` (`propria`): atualiza, exceto se o novo código ou CNPJ colidir com outra filial viva.
+ * - Sem `propria` e filial viva encontrada por `codigo` (ou por `cnpj` quando o código está livre) com `external_id` nulo/vazio
+ *   (ex.: filial padrão semeada, cadastro manual no BKO ou pós-limpeza de integração): reconcilia deterministicamente adotando o
+ *   `external_id` do ERP, desde que não colida no CNPJ com uma terceira filial viva.
+ * - Código ou CNPJ já pertencente a outra filial viva sob outro `external_id`: retorna `conflito` explícito para recusa formal.
+ */
+export function decidirReconciliacaoFilialErp(existentes: {
+  propria?: FilialExistenteErp | null;
+  doCodigo?: FilialExistenteErp | null;
+  doCnpj?: FilialExistenteErp | null;
+}): DecisaoReconciliacaoFilialErp {
+  const { propria, doCodigo, doCnpj } = existentes;
+  if (propria) {
+    if (doCodigo && doCodigo.id !== propria.id) {
+      return {
+        acao: 'conflito',
+        motivo: 'codigo_ja_em_uso',
+        conflito_id: doCodigo.id,
+        conflito_codigo: doCodigo.codigo,
+        conflito_external_id: doCodigo.external_id,
+      };
+    }
+    if (doCnpj && doCnpj.id !== propria.id) {
+      return {
+        acao: 'conflito',
+        motivo: 'cnpj_ja_em_uso',
+        conflito_id: doCnpj.id,
+        conflito_codigo: doCnpj.codigo,
+        conflito_external_id: doCnpj.external_id,
+      };
+    }
+    return { acao: 'atualizar', id: propria.id };
+  }
+
+  if (doCodigo) {
+    if (!externalIdAusente(doCodigo.external_id)) {
+      return {
+        acao: 'conflito',
+        motivo: 'codigo_ja_em_uso',
+        conflito_id: doCodigo.id,
+        conflito_codigo: doCodigo.codigo,
+        conflito_external_id: doCodigo.external_id,
+      };
+    }
+    if (doCnpj && doCnpj.id !== doCodigo.id) {
+      return {
+        acao: 'conflito',
+        motivo: 'cnpj_ja_em_uso',
+        conflito_id: doCnpj.id,
+        conflito_codigo: doCnpj.codigo,
+        conflito_external_id: doCnpj.external_id,
+      };
+    }
+    return { acao: 'reconciliar', id: doCodigo.id, por: 'codigo_sem_external_id' };
+  }
+
+  if (doCnpj) {
+    if (!externalIdAusente(doCnpj.external_id)) {
+      return {
+        acao: 'conflito',
+        motivo: 'cnpj_ja_em_uso',
+        conflito_id: doCnpj.id,
+        conflito_codigo: doCnpj.codigo,
+        conflito_external_id: doCnpj.external_id,
+      };
+    }
+    return { acao: 'reconciliar', id: doCnpj.id, por: 'cnpj_sem_external_id' };
+  }
+
+  return { acao: 'inserir' };
+}
+
