@@ -9,12 +9,17 @@ import {
 } from '../contracts';
 import { manifest } from '../manifest';
 import { A, AmbienteBanco, B } from './apoio-teste-t0170';
+import { rotasDeInicioBko } from './inicio-bko';
 import { rotasDeLicencas } from './licencas';
+import { rotasDeNotificacoesBko } from './notificacoes-bko';
 import { rotasDeUsuarioAcesso } from './usuario-acesso';
+
+const SUPER_ADMIN_FASE_2B = '0f2b0000-0000-4000-8000-000000000099';
+const SESSAO_SUPER_ADMIN_2B = '0f2b0000-0000-4000-8000-000000000098';
 
 describe.skipIf(semBanco())('T-0226: Empresa no BKO, acesso.portal e tenant da sessão', () => {
   const amb = new AmbienteBanco();
-  const rotas = [...rotasDeUsuarioAcesso, ...rotasDeLicencas];
+  const rotas = [...rotasDeUsuarioAcesso, ...rotasDeLicencas, ...rotasDeNotificacoesBko, ...rotasDeInicioBko];
   const permissoes = criarPermissoes([manifest]);
   const ler = (empresa: typeof A | typeof B, caminho: string) => {
     const r = amb.rota(rotas, 'GET', caminho);
@@ -87,5 +92,61 @@ describe.skipIf(semBanco())('T-0226: Empresa no BKO, acesso.portal e tenant da s
     const b = LicencasDaEmpresaSchema.parse(await ler(B, 'empresa/licencas'));
     expect(a.modulos).toContain('promotor');
     expect(b.modulos).not.toContain('promotor');
+  });
+
+  it('Fase FDV-2B × Postgres: super_admin (id fora de core.usuario) opera empresa/dados, empresa/cadastro, empresa/licencas, inicio-bko e notificacoes/bko com auditoria usuario_id null', async () => {
+    const reqId = `req-sa-db-2b-${Date.now()}`;
+    const baseCtx = amb.ctx(amb.usuario(SUPER_ADMIN_FASE_2B, 'admin', A.tenantId));
+    const ctxSa = {
+      ...baseCtx,
+      requestId: reqId,
+      usuario: { ...baseCtx.usuario, modulos: ['core' as const] },
+      superAdmin: { id: SUPER_ADMIN_FASE_2B, sessao_id: SESSAO_SUPER_ADMIN_2B },
+      carteira: async () => 'tenant' as const,
+      usuariosVisiveis: async () => 'tenant' as const,
+    };
+
+    const dados = EmpresaDadosSchema.parse(
+      await amb.rota(rotas, 'GET', 'empresa/dados').executar({ ...ctxSa, params: {}, query: {}, corpo: {} } as never),
+    );
+    expect(dados.tenant_id).toBe(A.tenantId);
+
+    const licencas = LicencasDaEmpresaSchema.parse(
+      await amb.rota(rotas, 'GET', 'empresa/licencas').executar({ ...ctxSa, params: {}, query: {}, corpo: {} } as never),
+    );
+    expect(licencas.modulos).toContain('core');
+
+    const sino = await amb
+      .rota(rotas, 'GET', 'notificacoes/bko')
+      .executar({ ...ctxSa, params: {}, query: { limite: 20 }, corpo: {} } as never);
+    expect(sino).toEqual({ itens: [], nao_lidas: 0, proximo_cursor: null });
+
+    const inicio = (await amb
+      .rota(rotas, 'GET', 'inicio-bko')
+      .executar({ ...ctxSa, params: {}, query: {}, corpo: {} } as never)) as { saudacao: string };
+    expect(inicio.saudacao).toMatch(/^Bom dia\.|Boa tarde\.|Boa noite\.$/);
+
+    const corpoOriginal = EmpresaCadastroGravarSchema.parse(
+      Object.fromEntries(EmpresaCadastroGravarSchema.keyof().options.map((c) => [c, dados[c]])),
+    );
+    const rotaCadastro = amb.rota(rotas, 'PUT', 'empresa/cadastro');
+    try {
+      await rotaCadastro.executar({
+        ...ctxSa,
+        params: {},
+        query: {},
+        corpo: { ...corpoOriginal, complemento: 'SuperAdmin DB Test' },
+      } as never);
+      const aud = await ctxSa.comTenant((db) =>
+        db.query<{ usuario_id: string | null; acao: string }>(
+          "select usuario_id, acao from plataforma.auditoria where request_id = $1 and acao = 'empresa.cadastro_editar'",
+          [reqId],
+        ),
+      );
+      expect(aud.rows).toHaveLength(1);
+      expect(aud.rows[0]!.usuario_id).toBeNull();
+    } finally {
+      await rotaCadastro.executar({ ...ctxSa, params: {}, query: {}, corpo: corpoOriginal } as never);
+    }
   });
 });

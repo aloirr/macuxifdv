@@ -30,10 +30,26 @@ const rota = (metodo: string, caminho: string) => rotasDeNotificacoesBko.find((r
 const rodar = (r: ReturnType<typeof rota>, ctx: ContextoRota, extra: Record<string, unknown> = {}) => r.executar({ ...ctx, query: {}, params: {}, corpo: {}, ...extra } as never);
 
 describe('rotas do sino do BKO (RN-CORE-93 a RN-CORE-96)', () => {
-  it('as três rotas são do BKO, com a ação notificacao.ler, sem carteira e sem cache', () => {
+  it('as três rotas são do BKO, com a ação notificacao.ler, sem carteira, sem cache e aceitam super_admin', () => {
     expect(rotasDeNotificacoesBko).toHaveLength(3);
-    for (const r of rotasDeNotificacoesBko) expect(r).toMatchObject({ superficie: 'bko', acao: 'notificacao.ler', carteira: 'nao_se_aplica', semCache: true });
-    expect(rotasDeNotificacoesBko.some((r) => r.superAdmin)).toBe(false);
+    for (const r of rotasDeNotificacoesBko) expect(r).toMatchObject({ superficie: 'bko', acao: 'notificacao.ler', carteira: 'nao_se_aplica', semCache: true, superAdmin: 'aceita' });
+  });
+
+  it('super_admin: retorna lista vazia / nao_lidas 0 e não tenta INSERT em core.comunicado_leitura', async () => {
+    const { ctx, sqls } = ctxDe([item(1, '2026-11-25T10:00:00.000000Z')], { n: '5' });
+    const ctxSa = { ...ctx, superAdmin: { id: '0e217000-0000-4000-8000-0000000000ff', sessao_id: '0e217000-0000-4000-8000-0000000000fe' } } as unknown as ContextoRota;
+
+    expect(await rodar(rota('GET', 'notificacoes/bko'), ctxSa, { query: { limite: 20 } })).toEqual({
+      itens: [],
+      nao_lidas: 0,
+      proximo_cursor: null,
+    });
+    expect(await rodar(rota('POST', 'notificacoes/bko/lidas'), ctxSa)).toEqual({ marcadas: 0, nao_lidas: 0 });
+    expect(await rodar(rota('POST', 'notificacoes/bko/:id/lida'), ctxSa, { params: { id: id(1) } })).toEqual({
+      id: id(1),
+      lida: true,
+    });
+    expect(sqls).toEqual([]);
   });
 
   it('RN-CORE-93: a página usa o limite + 1, entrega o limite e devolve o cursor <publicado_em>~<id> e as não lidas de todas as páginas', async () => {

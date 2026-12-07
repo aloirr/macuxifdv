@@ -47,6 +47,7 @@ import {
   type ModulosAlterados,
 } from '../contracts';
 import { podeDesativarModulo } from '../domain';
+import { auditar } from './auditoria';
 
 const modulosDe = (rows: readonly { modulo: string }[]): ModuloId[] => rows.map((r) => r.modulo).filter(ehModulo);
 
@@ -186,11 +187,13 @@ async function auditarEPublicar(
   tx: Parameters<Parameters<ContextoBase['comTenant']>[0]>[1],
   g: Gravacao,
 ): Promise<void> {
-  await db.query(
-    `insert into plataforma.auditoria (tenant_id, usuario_id, modulo, acao, entidade, entidade_id, antes, depois, request_id)
-     values (plataforma.tenant_atual(), $1, 'core', 'licenca.alterar', 'licenca', $2, $3::jsonb, $4::jsonb, $5)`,
-    [ctx.usuario.id, g.entidadeId, JSON.stringify({ ativo: g.antes }), JSON.stringify(g.evento), ctx.requestId],
-  );
+  await auditar(db, ctx, {
+    acao: 'licenca.alterar',
+    entidade: 'licenca',
+    entidadeId: g.entidadeId,
+    antes: { ativo: g.antes },
+    depois: g.evento,
+  });
   if (g.antes !== g.depois) await tx.publicar(EVENTO_MODULOS_ALTERADOS, g.evento, g.entidadeId);
 }
 
@@ -269,9 +272,27 @@ export const rotasDeLicencas: readonly RotaModulo[] = [
         pedido_id: corpo.pedido_id,
         modulos: modulosDaAssinatura(novo, corpo.adicionais),
       };
+      // plataforma.atualizar_assinatura_bko (0133) exige um core.usuario ativo do tenant; para super_admin
+      // resolvemos um usuário ativo da empresa (priorizando admin) e gravamos auditoria adicional com usuario_id = null.
+      let atorAssinaturaId: string = ctx.usuario.id;
+      if (ctx.superAdmin) {
+        const ref = await db.query<{ id: string }>(
+          `select id from core.usuario
+            where ativo and deleted_at is null
+            order by (perfil = 'admin') desc, created_at asc, id asc
+            limit 1`,
+        );
+        if (!ref.rows[0]) {
+          throw new ErroRegraNegocio(
+            'EMPRESA_SEM_USUARIO_ATIVO',
+            'A empresa não tem usuário ativo para registrar a atualização da assinatura.',
+          );
+        }
+        atorAssinaturaId = ref.rows[0].id;
+      }
       try {
         await db.query('select plataforma.atualizar_assinatura_bko($1, $2::jsonb, $3) as r', [
-          ctx.usuario.id,
+          atorAssinaturaId,
           JSON.stringify(payload),
           ctx.requestId,
         ]);
@@ -283,6 +304,21 @@ export const rotasDeLicencas: readonly RotaModulo[] = [
           throw new ErroRegraNegocio(codigo, 'O plano não cobre o uso atual da empresa. Confira as licenças em uso.');
         }
         throw e;
+      }
+      if (ctx.superAdmin) {
+        await auditar(db, ctx, {
+          acao: 'assinatura.atualizar',
+          entidade: 'assinatura',
+          entidadeId: null,
+          antes: { plano: atual.plano.codigo, ciclo: atual.ciclo, adicionais: atual.adicionais },
+          depois: {
+            plano: novo.codigo,
+            ciclo: corpo.ciclo,
+            adicionais: corpo.adicionais,
+            licencas_adicionais: licencasAdicionais,
+            via: 'super_admin',
+          },
+        });
       }
       const atualizada = await lerFichaAssinaturaTenant(db);
       if (!atualizada) throw new ErroNaoEncontrado('SEM_ASSINATURA', 'Esta empresa ainda não tem plano.');

@@ -15,8 +15,12 @@ import { VisitasPage } from './components/visitas/visitas-page';
 import { FotosPdvPage } from './components/fotos-pdv/fotos-pdv-page';
 import { FiliaisPage } from './components/filiais/filiais-page';
 import { AparelhosPage } from './components/aparelhos/aparelhos-page';
-import { EmpresaLicencasPage } from './components/empresa/empresa-licencas';
-import { EmpresaDadosPage } from './components/empresa/empresa-dados';
+import {
+  EmpresaLicencasPage,
+  type EmpresaLicencasPageProps,
+  type PayloadSalvarAssinaturaEmpresa,
+} from './components/empresa/empresa-licencas';
+import { EmpresaDadosPage, type EmpresaDadosPageProps } from './components/empresa/empresa-dados';
 import { UsuariosPage } from './components/usuarios/usuarios-page';
 import { PerfisPage } from './components/perfis/perfis-page';
 import { MetasPage } from './components/metas/metas-page';
@@ -46,6 +50,15 @@ export { CAMINHO_APPS } from './lib/apps-macuxi';
 
 /** T-0189 (RN-CORE-64): o Início do BKO; o shell o monta em `/`. */
 export { InicioBkoPage };
+
+/** Telas canônicas de Empresa (compostas pela casca unificada com slots opcionais de plataforma quando super_admin). */
+export {
+  EmpresaDadosPage,
+  EmpresaLicencasPage,
+  type EmpresaDadosPageProps,
+  type EmpresaLicencasPageProps,
+  type PayloadSalvarAssinaturaEmpresa,
+};
 
 /** A página de rotas lê filtros da URL (`useSearchParams`), que no Next exige Suspense. */
 const RotasPagina: ComponentType = () => createElement(Suspense, null, createElement(RoutesPage));

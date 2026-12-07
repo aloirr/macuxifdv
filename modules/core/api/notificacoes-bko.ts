@@ -26,7 +26,7 @@ const IdParam = z.object({ id: z.string().uuid() });
 const CorpoVazio = z.object({}).strict();
 
 const UTC = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
-const COMUM = { superficie: 'bko', acao: 'notificacao.ler', carteira: 'nao_se_aplica', semCache: true } as const;
+const COMUM = { superficie: 'bko', acao: 'notificacao.ler', carteira: 'nao_se_aplica', semCache: true, superAdmin: 'aceita' } as const;
 
 const naoEncontrada = () => new ErroNaoEncontrado('NOTIFICACAO_NAO_ENCONTRADA', 'Notificação não encontrada. Atualize a lista e tente de novo.');
 
@@ -54,6 +54,9 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
     ...COMUM,
     query: NotificacoesBkoQuerySchema,
     executar: async (ctx: ContextoRota): Promise<PaginaNotificacoes> => {
+      if (ctx.superAdmin) {
+        return PaginaNotificacoesSchema.parse({ itens: [], nao_lidas: 0, proximo_cursor: null });
+      }
       const q = ctx.query as NotificacoesBkoQuery;
       const limite = q.limite;
       const cursor = q.cursor ? decodificarCursorNotificacoes(q.cursor) : null;
@@ -85,8 +88,11 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
     ...COMUM,
     status: 200,
     corpo: CorpoVazio,
-    executar: async (ctx: ContextoRota) =>
-      comTabela(() =>
+    executar: async (ctx: ContextoRota) => {
+      if (ctx.superAdmin) {
+        return NotificacoesBkoTodasLidasSchema.parse({ marcadas: 0, nao_lidas: 0 });
+      }
+      return comTabela(() =>
         ctx.comTenant(async (db) => {
           const r = await db.query(
             `insert into core.comunicado_leitura (tenant_id, usuario_id, comunicado_id)
@@ -97,7 +103,8 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
           );
           return NotificacoesBkoTodasLidasSchema.parse({ marcadas: r.rowCount ?? 0, nao_lidas: 0 });
         }),
-      ),
+      );
+    },
   },
   {
     // RN-CORE-94: idempotente; ler de novo mantém a primeira hora (`on conflict do nothing`)
@@ -108,6 +115,9 @@ export const rotasDeNotificacoesBko: readonly RotaModulo[] = [
     params: IdParam,
     executar: async (ctx: ContextoRota) => {
       const { id } = ctx.params as z.infer<typeof IdParam>;
+      if (ctx.superAdmin) {
+        return NotificacaoBkoLidaSchema.parse({ id, lida: true });
+      }
       return comTabela(() =>
         ctx.comTenant(async (db) => {
           const vivo = await db.query<{ tenant_id: string }>('select tenant_id from core.comunicado where id = $1 and deleted_at is null', [id]);
