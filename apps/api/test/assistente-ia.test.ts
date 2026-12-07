@@ -935,4 +935,340 @@ describe('Assistente IA — Rotas API (Portal Superadmin + Vendedor + Regra 7 Pr
     expect(chamadaResumo.resumoPrompt).not.toContain('Distribuidora Confidencial SA');
     expect(chamadaResumo.resumoPrompt).toContain('"orcamentos_gerados":42');
   });
+
+  it('POST /v1/vendedor/orcamentos/sugerir-itens-ia: bloqueia Promotor com 403 PROIBIDO_PROMOTOR antes de tocar na IA', async () => {
+    const { app, chamadasAdaptador } = montarAmbienteTeste({ cargo: 'promotor' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/vendedor/orcamentos/sugerir-itens-ia',
+      headers: { authorization: 'Bearer tok' },
+      payload: {
+        cliente_id: CLIENTE_ID,
+        forma_pagamento_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+        itens_atuais: [],
+        origem_app: 'campo',
+      },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().codigo).toBe('PROIBIDO_PROMOTOR');
+    expect(chamadasAdaptador).not.toHaveBeenCalled();
+  });
+
+  it('test_RN_VEN_22_sugestao_ia_sempre_acima_do_pedido_minimo: sugerir-itens-ia chama IA FORA de transação PG, nunca duplica SKU do carrinho, supera piso mínimo (+25%) e grava telemetria mix_valor_alvo', async () => {
+    const FORMA_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+    const PRAZO_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+    const PROD_3 = '66666666-6666-4666-8666-666666666663';
+    const cifradaClaude = cifrarChaveProvedorIa(CHAVES_TESTE, {
+      provedor: 'claude',
+      configId: CONFIG_CLAUDE_ID,
+      chaveApi: 'sk-ant-api03-chave-secreta-teste',
+    });
+
+    let emTransacaoPg = false;
+    let iaChamadaDentroDeTx: boolean | null = null;
+    let promptEnviadoAoProvedor = '';
+    const telemetriasGravadas: TelemetriaAnonimaIa[] = [];
+
+    const dbMock: ClienteBanco = { query: async () => ({ rows: [], rowCount: 0 }) };
+    const bancoComRastreador: AcessoBanco & {
+      verificar(): Promise<void>;
+      fechar(): Promise<void>;
+      horizonteSync(): Promise<Date>;
+      instanteSync(): Promise<Date>;
+    } = {
+      comTenant: async (_t, fn) => {
+        emTransacaoPg = true;
+        try {
+          return await fn(dbMock);
+        } finally {
+          emTransacaoPg = false;
+        }
+      },
+      semTenant: async (fn) => fn(dbMock),
+      verificar: async () => {},
+      fechar: async () => {},
+      horizonteSync: async () => new Date('2026-09-01T00:00:00Z'),
+      instanteSync: async () => new Date('2026-12-05T22:00:00Z'),
+    };
+
+    const adaptadorSugestao: AdaptadorProvedorIa = {
+      provedor: 'claude',
+      async testarConexao({ modelo }) {
+        return { ok: true, modelo_testado: modelo, latencia_ms: 10, mensagem: 'ok' };
+      },
+      async executarTurno(entrada) {
+        iaChamadaDentroDeTx = emTransacaoPg;
+        promptEnviadoAoProvedor = entrada.mensagens.map((m) => m.texto ?? '').join('\n');
+        return {
+          texto: '',
+          chamadas: [
+            {
+              id: 's1',
+              nome: 'selecionar_itens_sugestao',
+              argumentos: {
+                itens: [
+                  // Tenta duplicar PROD_1 (já no carrinho) e propõe PROD_2 abaixo do piso mínimo
+                  { product_id: PROD_1, unidade: 'UN', quantidade: 1, justificativa_curta: 'Duplicado' },
+                  { product_id: PROD_2, unidade: 'UN', quantidade: 1, justificativa_curta: 'Complemento inicial' },
+                ],
+              },
+            },
+          ],
+          uso: { tokens_entrada: 400, tokens_cache_leitura: 100, tokens_saida: 70 },
+        };
+      },
+      async gerarResumoExecutivo() {
+        return { resumoMarkdown: '', uso: { tokens_entrada: 0, tokens_cache_leitura: 0, tokens_saida: 0 } };
+      },
+    };
+
+    const fonteToolsSugestao: FonteDadosFerramentasIa = {
+      async buscarClientesCarteira() {
+        return [];
+      },
+      async buscarClientePorIdCarteira() {
+        return {
+          id: CLIENTE_ID,
+          codigo: 'CLI-10',
+          nome: 'Oficina Sigilosa Ltda',
+          filial_id: FILIAL_ID,
+          tabela_preco_id: null,
+          tabela_preco_nome: 'Atacado',
+          bloqueado: false,
+          cadastro_incompleto: false,
+          limite_disponivel_cents: 500_000,
+          inadimplente: false,
+          bairro: 'Centro',
+          cidade: 'Manaus',
+          uf: 'AM',
+          porte: 'MEDIO',
+          canal: 'OFICINA',
+          segmento: 'AUTOPECAS',
+          formas_pagamento: ['BOL'],
+          prazo_medio_max_dias: 60,
+        };
+      },
+      async lerHistoricoComprasCliente() {
+        return { cliente_id: CLIENTE_ID, total_pedidos: 0, ticket_medio_cents: 0, top_produtos: [] };
+      },
+      async buscarProdutosCatalogo() {
+        return [];
+      },
+      async sugerirCrossSellEMix() {
+        return [];
+      },
+      async buscarProdutosPorIds(_db, _cli, ids) {
+        return ids.includes(PROD_1)
+          ? [
+              {
+                product_id: PROD_1,
+                sku: 'FLT-100',
+                nome: 'Filtro Óleo Hilux',
+                aplicacao: 'Hilux',
+                unidade_base: 'UN',
+                caixa_master_unidade: 'CX',
+                caixa_master_fator: 12,
+                preco_unitario_cents: 10_000,
+                estoque_disponivel_base: 50,
+              },
+            ]
+          : [];
+      },
+      async buscarPagamentoPadrao() {
+        return { forma_pagamento_id: FORMA_ID, forma_pagamento_nome: 'Boleto', prazo_pagamento_id: PRAZO_ID, prazo_pagamento_nome: '30/60 dias' };
+      },
+      async resolverPagamentoParaCliente() {
+        return {
+          forma_pagamento_id: FORMA_ID,
+          forma_pagamento_codigo: 'BOL',
+          forma_pagamento_nome: 'Boleto',
+          prazo_pagamento_id: PRAZO_ID,
+          prazo_pagamento_codigo: 'B3060',
+          prazo_pagamento_nome: '30/60 dias',
+          prazo_valor_minimo_cents: 100_000,
+          prazo_percentual_ajuste: 0,
+          prazo_medio_dias: 45,
+        };
+      },
+      async sugerirMixPerfilRegiao() {
+        return {
+          fonte_mix: 'perfil_bairro_cidade',
+          escopo_geografico_usado: 'bairro_cidade',
+          clientes_no_perfil: 4,
+          ticket_medio_historico_cliente_cents: 0,
+          ticket_medio_perfil_regiao_cents: 110_000,
+          candidatos_historico_cliente: [],
+          candidatos_perfil_regiao: [
+            {
+              product_id: PROD_2,
+              sku: 'PST-200',
+              nome: 'Pastilha Freio',
+              aplicacao: 'Corolla',
+              unidade_base: 'UN',
+              caixa_master_unidade: null,
+              caixa_master_fator: null,
+              preco_unitario_cents: 30_000,
+              estoque_disponivel_base: 20,
+              origem_candidato: 'perfil_regiao',
+              frequencia_pedidos: 9,
+              quantidade_media_sugerida: 1,
+              clientes_distintos_anonimos: 4,
+              motivo_anonimo: 'Alto giro em clientes do mesmo perfil no bairro e cidade',
+            },
+            {
+              product_id: PROD_3,
+              sku: 'VEL-300',
+              nome: 'Jogo Vela Ignição',
+              aplicacao: 'Universal',
+              unidade_base: 'UN',
+              caixa_master_unidade: 'CX',
+              caixa_master_fator: 6,
+              preco_unitario_cents: 15_000,
+              preco_caixa_master_cents: 85_000,
+              estoque_disponivel_base: 30,
+              origem_candidato: 'perfil_regiao',
+              frequencia_pedidos: 7,
+              quantidade_media_sugerida: 1,
+              clientes_distintos_anonimos: 3,
+              motivo_anonimo: 'Alto giro em clientes do mesmo perfil no bairro e cidade',
+            },
+          ],
+          candidatos_catalogo_filial: [],
+        };
+      },
+    };
+
+    const app = createApp({
+      modulos: [],
+      banco: bancoComRastreador,
+      bancoPortal: criarBancoMock(),
+      licencas: async () => ({
+        ativosNoTenant: ['core', 'catalogo', 'vendedor'],
+        doPerfil: ['core', 'catalogo', 'vendedor'],
+        removidosDoUsuario: [],
+        parametros: { vendedor: { pedido_minimo_cents: 80_000, credito_excedido_acao: 'aprovacao' } },
+      }),
+      autenticar: async () => ({ id: USER_VENDEDOR, tenant_id: TENANT_ID, perfil: 'vendedor', cargo: 'vendedor' }),
+      carteira: async () => new Set([CLIENTE_ID]),
+      chavesIa: CHAVES_TESTE,
+      adaptadoresIa: {
+        claude: adaptadorSugestao,
+        chatgpt: { ...adaptadorSugestao, provedor: 'chatgpt' },
+        gemini: { ...adaptadorSugestao, provedor: 'gemini' },
+      },
+      fonteExecucaoIa: {
+        async obterContexto() {
+          return {
+            provedor_ativo: {
+              id: CONFIG_CLAUDE_ID,
+              provedor: 'claude',
+              modelo_padrao: 'claude-haiku-5-5',
+              modelo_complexo: 'claude-sonnet-5-5',
+              modelo_customizado_id: null,
+              chave_api_cifrada_b64: cifradaClaude.cifrado.toString('base64'),
+              chave_api_iv_b64: cifradaClaude.iv.toString('base64'),
+              chave_api_tag_b64: cifradaClaude.tag.toString('base64'),
+              chave_versao: cifradaClaude.versao,
+            },
+            travas: {
+              teto_mensal_usd_cents: 50_000,
+              cambio_usd_brl_milesimos: 5800,
+              alerta_percentual: 80,
+              pausar_automaticamente_100: true,
+              cota_mensal_usuario_padrao: 300,
+              gasto_global_mes_micro_usd: 100_000,
+            },
+            empresa: { habilitado: true, pausada: false, cota_mensal_empresa: 1000, cota_mensal_usuario_padrao: 300, uso_empresa_mes: 1 },
+            usuario: { cota_mensal: 300, bloqueado: false, uso_usuario_mes: 4 },
+          };
+        },
+        async obterStatus() {
+          return { disponivel: true, habilitado_empresa: true, provedor_configurado: true, usado_mes: 4, limite_mes: 300 };
+        },
+        async registrarTelemetria(_db, t) {
+          telemetriasGravadas.push(t);
+        },
+        async marcarConversao() {
+          return true;
+        },
+      },
+      fonteFerramentasIa: fonteToolsSugestao,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/vendedor/orcamentos/sugerir-itens-ia',
+      headers: { authorization: 'Bearer tok' },
+      payload: {
+        cliente_id: CLIENTE_ID,
+        forma_pagamento_id: FORMA_ID,
+        prazo_pagamento_id: PRAZO_ID,
+        itens_atuais: [{ product_id: PROD_1, unidade: 'UN', quantidade: 2 }], // R$ 200 no carrinho
+        origem_app: 'bko',
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    // Chamada HTTP ao provedor ocorreu FORA de transação PG
+    expect(iaChamadaDentroDeTx).toBe(false);
+    // ZERO PII no prompt enviado ao provedor
+    expect(promptEnviadoAoProvedor).not.toContain('Oficina Sigilosa Ltda');
+
+    const body = res.json();
+    expect(body.itens.map((i: { product_id: string }) => i.product_id)).not.toContain(PROD_1);
+    expect(body.resumo.subtotal_carrinho_atual_cents).toBe(20_000);
+    expect(body.resumo.piso_minimo_cents).toBe(100_000);
+    expect(body.resumo.piso_estrito_acima_minimo_cents).toBe(125_000);
+    expect(body.resumo.total_projetado_cents).toBeGreaterThan(body.resumo.piso_minimo_cents);
+    expect(body.resumo.total_projetado_cents).toBeGreaterThanOrEqual(body.resumo.piso_estrito_acima_minimo_cents);
+    expect(body.resumo.fonte_mix).toBe('perfil_bairro_cidade');
+
+    // Telemetria compatível com CHECKs da migration 0128
+    expect(telemetriasGravadas).toHaveLength(1);
+    expect(telemetriasGravadas[0]!.atalho_utilizado).toBe('mix_valor_alvo');
+    expect(telemetriasGravadas[0]!.intencao_principal).toBe('mix_valor_alvo');
+    expect(telemetriasGravadas[0]!.resultado).toBe('rascunho_gerado');
+  });
+
+  it('POST /v1/vendedor/orcamentos/gerar-ia: aplica cliente_id, forma_pagamento_id e prazo_pagamento_id validados e bloqueia cliente fora da carteira', async () => {
+    const FORMA_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+    const PRAZO_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+    const CLIENTE_FORA = '99999999-9999-4999-8999-999999999991';
+    const { app, chamadasAdaptador } = montarAmbienteTeste();
+
+    const fora = await app.inject({
+      method: 'POST',
+      url: '/v1/vendedor/orcamentos/gerar-ia',
+      headers: { authorization: 'Bearer tok' },
+      payload: {
+        solicitacao: 'Filtro óleo hilux 1 caixa',
+        canal: 'texto',
+        origem_app: 'campo',
+        cliente_id: CLIENTE_FORA,
+        forma_pagamento_id: FORMA_ID,
+        prazo_pagamento_id: PRAZO_ID,
+      },
+    });
+    expect(fora.statusCode).toBe(403);
+    expect(fora.json().codigo).toBe('CLIENTE_FORA_DA_CARTEIRA');
+    expect(chamadasAdaptador).not.toHaveBeenCalled();
+
+    const ok = await app.inject({
+      method: 'POST',
+      url: '/v1/vendedor/orcamentos/gerar-ia',
+      headers: { authorization: 'Bearer tok' },
+      payload: {
+        solicitacao: 'Filtro óleo hilux 1 caixa',
+        canal: 'texto',
+        origem_app: 'campo',
+        cliente_id: CLIENTE_ID,
+        forma_pagamento_id: FORMA_ID,
+        prazo_pagamento_id: PRAZO_ID,
+      },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().cliente.id).toBe(CLIENTE_ID);
+    expect(ok.json().forma_pagamento_id).toBe(FORMA_ID);
+    expect(ok.json().prazo_pagamento_id).toBe(PRAZO_ID);
+  });
 });

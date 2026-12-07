@@ -3,12 +3,17 @@ import {
   ATALHOS_RAPIDOS_IA,
   CATALOGO_PROVEDORES_IA,
   DEFINICOES_ATALHOS_IA,
+  FONTES_MIX_SUGESTAO_IA,
   GerarOrcamentoIaEntradaSchema,
   HKDF_IA_PROVEDOR_CHAVE_API,
   HOSTS_OFICIAIS_IA,
+  ItemAtualPedidoIaSchema,
   ItemRascunhoIaSchema,
   PERIODOS_MONITORAMENTO_IA,
+  ROTA_VENDEDOR_IA_SUGERIR_ITENS,
   SalvarProvedorIaEntradaSchema,
+  SugerirItensIaEntradaSchema,
+  SugerirItensIaRespostaSchema,
   calcularCustoEstimadoMicroUsd,
   classificarIntencaoIa,
   mascararPrefixoChaveIa,
@@ -83,8 +88,19 @@ describe('Assistente IA — Contratos, LGPD, Custos e Catálogo Oficial (ADR 009
         solicitacao: 'Filtro de óleo Hilux 2 caixas',
         canal: 'texto',
         origem_app: 'bko',
+        cliente_id: '11111111-1111-4111-8111-111111111111',
+        forma_pagamento_id: '22222222-2222-4222-8222-222222222222',
+        prazo_pagamento_id: '33333333-3333-4333-8333-333333333333',
       }).success,
     ).toBe(true);
+    expect(
+      GerarOrcamentoIaEntradaSchema.safeParse({
+        solicitacao: 'Filtro de óleo Hilux 2 caixas',
+        canal: 'texto',
+        origem_app: 'bko',
+        forma_pagamento_id: 'nao-e-uuid',
+      }).success,
+    ).toBe(false);
     expect(
       GerarOrcamentoIaEntradaSchema.safeParse({
         canal: 'voz',
@@ -119,5 +135,96 @@ describe('Assistente IA — Contratos, LGPD, Custos e Catálogo Oficial (ADR 009
         justificativa_curta: 'Caixa Master com preço próprio',
       }).success,
     ).toBe(true);
+  });
+
+  it('RN-IA-13: valida rota e schemas estritos de sugestão inteligente de itens', () => {
+    expect(ROTA_VENDEDOR_IA_SUGERIR_ITENS).toBe('/v1/vendedor/orcamentos/sugerir-itens-ia');
+    expect(FONTES_MIX_SUGESTAO_IA).toEqual([
+      'historico_cliente',
+      'perfil_bairro_cidade',
+      'perfil_cidade',
+      'perfil_uf_filial',
+      'catalogo_filial',
+    ]);
+
+    expect(
+      ItemAtualPedidoIaSchema.safeParse({
+        product_id: '11111111-1111-4111-8111-111111111111',
+        unidade: 'UN',
+        quantidade: 2,
+      }).success,
+    ).toBe(true);
+    expect(
+      ItemAtualPedidoIaSchema.safeParse({
+        product_id: '11111111-1111-4111-8111-111111111111',
+        unidade: 'UN',
+        quantidade: 0,
+      }).success,
+    ).toBe(false);
+
+    const entradaOk = SugerirItensIaEntradaSchema.safeParse({
+      cliente_id: '11111111-1111-4111-8111-111111111111',
+      forma_pagamento_id: '22222222-2222-4222-8222-222222222222',
+      prazo_pagamento_id: '33333333-3333-4333-8333-333333333333',
+      itens_atuais: [
+        {
+          product_id: '44444444-4444-4444-8444-444444444444',
+          unidade: 'CX',
+          quantidade: 1,
+        },
+      ],
+      origem_app: 'campo',
+    });
+    expect(entradaOk.success).toBe(true);
+
+    // Sem itens_atuais assume lista vazia
+    const entradaSemItens = SugerirItensIaEntradaSchema.parse({
+      cliente_id: '11111111-1111-4111-8111-111111111111',
+      forma_pagamento_id: '22222222-2222-4222-8222-222222222222',
+      origem_app: 'bko',
+    });
+    expect(entradaSemItens.itens_atuais).toEqual([]);
+
+    // Rejeita campo extra (strict)
+    expect(
+      SugerirItensIaEntradaSchema.safeParse({
+        cliente_id: '11111111-1111-4111-8111-111111111111',
+        forma_pagamento_id: '22222222-2222-4222-8222-222222222222',
+        itens_atuais: [],
+        origem_app: 'bko',
+        campo_indevido: true,
+      }).success,
+    ).toBe(false);
+
+    const respostaOk = SugerirItensIaRespostaSchema.safeParse({
+      telemetria_id: '55555555-5555-4555-8555-555555555555',
+      itens: [
+        {
+          product_id: '66666666-6666-4666-8666-666666666666',
+          sku: 'FLT-100',
+          nome: 'Filtro de Óleo',
+          unidade: 'CX',
+          quantidade: 1,
+          preco_unitario_cents: 28_000,
+          subtotal_cents: 28_000,
+          caixa_master_unidade: 'CX',
+          caixa_master_quantidade: 12,
+          estoque_disponivel_base: 48,
+          justificativa_curta: 'Alto giro no perfil da região',
+        },
+      ],
+      resumo: {
+        subtotal_carrinho_atual_cents: 50_000,
+        subtotal_sugerido_cents: 28_000,
+        total_projetado_cents: 78_000,
+        piso_minimo_cents: 60_000,
+        piso_estrito_acima_minimo_cents: 75_000,
+        alvo_comercial_cents: 75_000,
+        fonte_mix: 'perfil_bairro_cidade',
+      },
+      alertas: [],
+      cota_usuario: { usado_mes: 6, limite_mes: 300 },
+    });
+    expect(respostaOk.success).toBe(true);
   });
 });

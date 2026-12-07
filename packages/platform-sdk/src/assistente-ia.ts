@@ -12,8 +12,13 @@ import { z } from 'zod';
 
 export const ROTA_PORTAL_IA = '/v1/plataforma/ia' as const;
 export const ROTA_VENDEDOR_IA_GERAR = '/v1/vendedor/orcamentos/gerar-ia' as const;
+export const ROTA_VENDEDOR_IA_SUGERIR_ITENS = '/v1/vendedor/orcamentos/sugerir-itens-ia' as const;
 export const ROTA_VENDEDOR_IA_STATUS = '/v1/vendedor/orcamentos/ia/status' as const;
 export const ROTA_VENDEDOR_IA_CONVERSAO = '/v1/vendedor/orcamentos/ia/conversao' as const;
+
+export const ORIGENS_APP_IA = ['bko', 'campo', 'gestao'] as const;
+export const OrigemAppIaSchema = z.enum(ORIGENS_APP_IA);
+export type OrigemAppIa = z.infer<typeof OrigemAppIaSchema>;
 
 export const PROVEDORES_IA = ['claude', 'chatgpt', 'gemini'] as const;
 export const ProvedorIaSchema = z.enum(PROVEDORES_IA);
@@ -457,15 +462,83 @@ export const GerarOrcamentoIaEntradaSchema = z.object({
   audio_base64: z.string().min(16).max(4_000_000).optional(),
   audio_mime_type: z.enum(['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/wav']).optional(),
   canal: CanalIaSchema.default('texto'),
-  origem_app: z.enum(['bko', 'campo', 'gestao']),
+  origem_app: OrigemAppIaSchema,
   atalho_rapido: AtalhoRapidoIaSchema.optional(),
   cliente_id: z.string().uuid().optional(),
+  forma_pagamento_id: z.string().uuid().optional(),
+  prazo_pagamento_id: z.string().uuid().optional(),
   filial_id: z.string().uuid().optional(),
   em_nome_de_usuario_id: z.string().uuid().optional(),
 }).strict().refine((d) => Boolean(d.solicitacao || d.audio_base64), {
   message: 'Informe a solicitação em texto ou grave um áudio.',
 });
 export type GerarOrcamentoIaEntrada = z.infer<typeof GerarOrcamentoIaEntradaSchema>;
+
+export const ItemAtualPedidoIaSchema = z.object({
+  product_id: z.string().uuid(),
+  unidade: z.string().trim().min(1).max(16),
+  quantidade: z.number().positive(),
+}).strict();
+export type ItemAtualPedidoIa = z.infer<typeof ItemAtualPedidoIaSchema>;
+
+export const SugerirItensIaEntradaSchema = z.object({
+  cliente_id: z.string().uuid(),
+  forma_pagamento_id: z.string().uuid(),
+  prazo_pagamento_id: z.string().uuid().optional(),
+  itens_atuais: z.array(ItemAtualPedidoIaSchema).max(200).default([]),
+  filial_id: z.string().uuid().optional(),
+  em_nome_de_usuario_id: z.string().uuid().optional(),
+  origem_app: OrigemAppIaSchema,
+}).strict();
+export type SugerirItensIaEntrada = z.infer<typeof SugerirItensIaEntradaSchema>;
+
+export const FONTES_MIX_SUGESTAO_IA = [
+  'historico_cliente',
+  'perfil_bairro_cidade',
+  'perfil_cidade',
+  'perfil_uf_filial',
+  'catalogo_filial',
+] as const;
+export const FonteMixSugestaoIaSchema = z.enum(FONTES_MIX_SUGESTAO_IA);
+export type FonteMixSugestaoIa = z.infer<typeof FonteMixSugestaoIaSchema>;
+
+export const ItemSugeridoIaSchema = z.object({
+  product_id: z.string().uuid(),
+  sku: z.string(),
+  nome: z.string(),
+  unidade: z.string().regex(/^[A-Z0-9]{1,10}$/),
+  quantidade: z.number().positive(),
+  preco_unitario_cents: z.number().int().nonnegative(),
+  subtotal_cents: z.number().int().nonnegative(),
+  caixa_master_unidade: z.string().nullable(),
+  caixa_master_quantidade: z.number().int().min(1).nullable(),
+  estoque_disponivel_base: z.number().nullable(),
+  justificativa_curta: z.string().max(160),
+});
+export type ItemSugeridoIa = z.infer<typeof ItemSugeridoIaSchema>;
+
+export const ResumoSugestaoItensIaSchema = z.object({
+  subtotal_carrinho_atual_cents: z.number().int().nonnegative(),
+  subtotal_sugerido_cents: z.number().int().nonnegative(),
+  total_projetado_cents: z.number().int().nonnegative(),
+  piso_minimo_cents: z.number().int().nonnegative(),
+  piso_estrito_acima_minimo_cents: z.number().int().nonnegative(),
+  alvo_comercial_cents: z.number().int().nonnegative(),
+  fonte_mix: FonteMixSugestaoIaSchema,
+});
+export type ResumoSugestaoItensIa = z.infer<typeof ResumoSugestaoItensIaSchema>;
+
+export const SugerirItensIaRespostaSchema = z.object({
+  telemetria_id: z.string().uuid(),
+  itens: z.array(ItemSugeridoIaSchema),
+  resumo: ResumoSugestaoItensIaSchema,
+  alertas: z.array(z.string().max(240)),
+  cota_usuario: z.object({
+    usado_mes: z.number().int().nonnegative(),
+    limite_mes: z.number().int().positive(),
+  }),
+});
+export type SugerirItensIaResposta = z.infer<typeof SugerirItensIaRespostaSchema>;
 
 export const ItemRascunhoIaSchema = z.object({
   product_id: z.string().uuid(),
