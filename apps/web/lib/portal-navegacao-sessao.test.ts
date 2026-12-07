@@ -17,7 +17,7 @@ describe('fonte de navegação do portal atual', () => {
     const fonte = navegacaoDaSessaoPortal(equipe, '/config/diagnosticos/exemplo');
     expect(fonte.menu.map((g) => g.id)).toEqual(['empresa', 'plataforma']);
     expect(fonte.menu.flatMap((g) => g.itens.map((i) => i.href))).toEqual([...rotasEmpresa, ...rotasPlataforma]);
-    expect(fonte).toMatchObject({ inicio: '/config/empresas', ativo: '/config/diagnosticos', exibeSeletor: true });
+    expect(fonte).toMatchObject({ inicio: '/config/inicio', ativo: '/config/diagnosticos', exibeSeletor: true });
     expect(Object.keys(fonte).sort()).toEqual(['ativo', 'exibeSeletor', 'inicio', 'menu', 'trilha']);
   });
 

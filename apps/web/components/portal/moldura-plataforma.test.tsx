@@ -38,4 +38,15 @@ describe('T-0234: paridade da casca /config do superadmin com CascaBko e Macuxi 
     expect(layout).toContain('Plataforma — Macuxi FDV');
     expect(layout).not.toContain("default: 'Portal de implantação'");
   });
+
+  it('MolduraPlataforma exibe item Início (/config/inicio) no topo do menu e TelaInicioPortal exibe logo oficial positiva + "Seja bem vindo!"', () => {
+    const moldura = ler('components/portal/moldura-plataforma.tsx');
+    expect(moldura).toContain('<ItemDoMenu item={ITEM_MENU_INICIO}');
+    const inicio = ler('components/portal/tela-inicio-portal.tsx');
+    expect(inicio).toContain('SRC_LOGO_POSITIVO_HORIZONTAL');
+    expect(inicio).toContain('alt="Macuxi Força de Vendas"');
+    expect(inicio).toContain('Seja bem vindo!');
+    const rota = ler('app/config/inicio/page.tsx');
+    expect(rota).toContain('<TelaInicioPortal />');
+  });
 });
