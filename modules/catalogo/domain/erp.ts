@@ -2,6 +2,8 @@
  * Preço e estoque vindos do ERP (`integracao.preco|estoque.atualizado@1`; T-0066, RN-INT-02). Planos puros: o consumidor
  * da API só executa o plano. Inativação do ERP nunca apaga: o item sai da vitrine (soft delete) e volta se o ERP reativar.
  */
+import { semAcento } from './texto';
+
 export interface EventoErpBase<R> {
   external_id: string;
   acao: 'criado' | 'atualizado' | 'inativado';
@@ -215,20 +217,116 @@ export function planejarNoDoErp(e: EventoErpBase<RegistroNoErp>): PlanoNoErp {
 
 export interface RegistroProdutoNoErp {
   catalogo_no_external_id?: string | null | undefined;
+  /** Caminho hierárquico embutido no produto (até 8 níveis, cada nome 1..120 chars; RF-CAT-04). */
+  arvore_catalogo?: readonly string[] | null | undefined;
+}
+
+export interface SegmentoArvoreCatalogo {
+  nivel: number;
+  nome: string;
+  codigo: string;
+  external_id: string;
+}
+
+const ARVORE_CATALOGO_MAX_NIVEIS = 8;
+const ARVORE_CATALOGO_NOME_MAX = 120;
+const ARVORE_CATALOGO_CODIGO_MAX = 60;
+const ARVORE_CATALOGO_EXTERNAL_ID_MAX = 200;
+
+/** Hash FNV-1a 32-bit em 8 dígitos hexadecimais maiúsculos; puro e determinístico (sem I/O). */
+function hashCurtoDeterministico(texto: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) {
+    h ^= texto.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
+}
+
+function codigoDoSegmentoArvore(nome: string): string {
+  const slug = semAcento(nome)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!slug) return `NO-${hashCurtoDeterministico(nome)}`;
+  if (slug.length <= ARVORE_CATALOGO_CODIGO_MAX) return slug;
+  const sufixo = hashCurtoDeterministico(nome);
+  const limitePrefixo = ARVORE_CATALOGO_CODIGO_MAX - 1 - sufixo.length;
+  const prefixo = slug.slice(0, limitePrefixo).replace(/-+$/g, '') || 'NO';
+  return `${prefixo}-${sufixo}`;
+}
+
+function externalIdDoCaminhoArvore(codigosAcumulados: readonly string[]): string {
+  const bruto = `ARV:${codigosAcumulados.join('/')}`;
+  if (bruto.length <= ARVORE_CATALOGO_EXTERNAL_ID_MAX) return bruto;
+  const sufixo = hashCurtoDeterministico(bruto);
+  const limitePrefixo = ARVORE_CATALOGO_EXTERNAL_ID_MAX - 1 - sufixo.length;
+  const prefixo = bruto.slice(0, limitePrefixo).replace(/[/-]+$/g, '');
+  return `${prefixo}-${sufixo}`;
+}
+
+/**
+ * RF-CAT-04: planeja os segmentos de `arvore_catalogo` embutida no produto (trim, descarta vazios, valida até 8 níveis e
+ * nomes de 1..120 chars). Retorna `[]` se vazia após limpeza e `null` se violar limites. `codigo` e `external_id` são 100%
+ * determinísticos para idempotência entre sincronizações repetidas.
+ */
+export function planejarSegmentosArvoreCatalogo(arvore: readonly string[]): SegmentoArvoreCatalogo[] | null {
+  const nomes = arvore.map((s) => s.trim()).filter((s) => s.length > 0);
+  if (nomes.length === 0) return [];
+  if (nomes.length > ARVORE_CATALOGO_MAX_NIVEIS) return null;
+  if (nomes.some((n) => n.length > ARVORE_CATALOGO_NOME_MAX)) return null;
+  const segmentos: SegmentoArvoreCatalogo[] = [];
+  const codigos: string[] = [];
+  for (let i = 0; i < nomes.length; i++) {
+    const nome = nomes[i]!;
+    const codigo = codigoDoSegmentoArvore(nome);
+    codigos.push(codigo);
+    segmentos.push({
+      nivel: i + 1,
+      nome,
+      codigo,
+      external_id: externalIdDoCaminhoArvore(codigos),
+    });
+  }
+  return segmentos;
 }
 
 export type PlanoProdutoNoErp =
   | { tipo: 'ignorar' }
   | { tipo: 'desvincular'; produto_external_id: string }
-  | { tipo: 'vincular'; produto_external_id: string; no_external_id: string; external_id: string };
+  | { tipo: 'vincular'; produto_external_id: string; no_external_id: string; external_id: string }
+  | {
+      tipo: 'vincular_arvore';
+      produto_external_id: string;
+      external_id: string;
+      segmentos: readonly SegmentoArvoreCatalogo[];
+      categoria_sugerida: string;
+    };
 
-/** RF-CAT-04: o Catálogo lê do produto do ERP só o nó da árvore (o cadastro do produto é do Core). Um nó por produto. */
+/**
+ * RF-CAT-04: o Catálogo lê do produto do ERP o caminho `arvore_catalogo` (prioridade 1) ou o legado `catalogo_no_external_id`
+ * (prioridade 2, Conector on-premise e Modo 3). Um nó folha vivo por produto.
+ */
 export function planejarProdutoNoDoErp(e: EventoErpBase<RegistroProdutoNoErp>): PlanoProdutoNoErp {
   if (e.acao === 'inativado') return { tipo: 'desvincular', produto_external_id: e.external_id };
   const r = e.registro;
   if (!r) return { tipo: 'ignorar' };
+  if (r.ativo === false) return { tipo: 'desvincular', produto_external_id: e.external_id };
+  if (r.arvore_catalogo !== undefined) {
+    if (r.arvore_catalogo === null) return { tipo: 'desvincular', produto_external_id: e.external_id };
+    const segmentos = planejarSegmentosArvoreCatalogo(r.arvore_catalogo);
+    if (segmentos === null) return { tipo: 'ignorar' };
+    if (segmentos.length === 0) return { tipo: 'desvincular', produto_external_id: e.external_id };
+    return {
+      tipo: 'vincular_arvore',
+      produto_external_id: e.external_id,
+      external_id: e.external_id,
+      segmentos,
+      categoria_sugerida: segmentos[0]!.nome,
+    };
+  }
   const no = r.catalogo_no_external_id?.trim();
-  if (!no || r.ativo === false) return { tipo: 'desvincular', produto_external_id: e.external_id };
+  if (!no) return { tipo: 'desvincular', produto_external_id: e.external_id };
   return { tipo: 'vincular', produto_external_id: e.external_id, no_external_id: no, external_id: e.external_id };
 }
 

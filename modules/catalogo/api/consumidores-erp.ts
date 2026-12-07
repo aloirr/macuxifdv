@@ -12,8 +12,8 @@ import { CONSULTA_CADASTRO_RESUMO, CONSULTA_FILIAIS } from '@macuxi/core/contrac
 import { definirConsumidor, eventoTolerante, type ClienteBanco, type ConsumidorEvento, type ContextoConsumo } from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { EVENTO_REFERENCIA_MARCA_DESCONHECIDA } from '../contracts';
-import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, EstoquePayload, EVENTO_ERP_CATALOGO_NO_ATUALIZADO, EVENTO_ERP_ESTOQUE_ATUALIZADO, EVENTO_ERP_PRECO_ATUALIZADO, EVENTO_ERP_PRODUTO_ATUALIZADO, EVENTO_ERP_TABELA_ESCALONADA_ATUALIZADO, PrecoPayload, ProdutoPayload, TabelaEscalonadaPayload } from '../../integracao/contracts';
-import { codigoCompacto, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro } from '../domain';
+import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, EstoquePayload, EVENTO_ERP_CATALOGO_NO_ATUALIZADO, EVENTO_ERP_ESTOQUE_ATUALIZADO, EVENTO_ERP_PRECO_ATUALIZADO, EVENTO_ERP_PRODUTO_ATUALIZADO, EVENTO_ERP_TABELA_ESCALONADA_ATUALIZADO, PrecoPayload, TabelaEscalonadaPayload } from '../../integracao/contracts';
+import { codigoCompacto, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
 
 export class ReferenciaAusenteErp extends Error {
   constructor(
@@ -396,20 +396,174 @@ async function aplicarCadastroCatalogoDoErp(p: { external_id: string; acao: 'cri
   }
 }
 
-/** RF-CAT-04: produto -> nó. Um vínculo vivo por produto (o external_id do vínculo é o do produto); troca de nó atualiza a linha. */
+/**
+ * Campos do produto do ERP usados para o vínculo na árvore do catálogo (RF-CAT-04): leitura tolerante de `arvore_catalogo`
+ * (prioridade 1) e do legado `catalogo_no_external_id` (prioridade 2, Conector on-premise e Modo 3).
+ */
+const ProdutoNoErp = z
+  .object({
+    ativo: z.boolean().optional(),
+    catalogo_no_external_id: z.string().nullish(),
+    arvore_catalogo: z.array(z.string()).nullish(),
+  })
+  .passthrough();
+
+/**
+ * RF-CAT-04 / RN-CAT-18: upsert determinístico e idempotente de um nível de `arvore_catalogo` pelo índice
+ * `catalogo_no_pai_codigo_uk` (0092). Reativa nó soft-deleted no mesmo `(pai_id, codigo)` preservando o UUID, adota
+ * `external_id` quando o nó era manual e preserva `external_id` legado quando já existia.
+ */
+async function garantirNoSegmento(db: ClienteBanco, paiId: string | null, seg: SegmentoArvoreCatalogo): Promise<string> {
+  const vivo = (
+    await db.query<{ id: string; external_id: string | null }>(
+      `select id, external_id
+         from catalogo.catalogo_no
+        where pai_id is not distinct from $1::uuid
+          and codigo = $2
+          and deleted_at is null`,
+      [paiId, seg.codigo],
+    )
+  ).rows[0];
+  if (vivo) {
+    const adotarExt =
+      vivo.external_id === null
+      && (await db.query<{ id: string }>('select id from catalogo.catalogo_no where external_id = $1 and deleted_at is null', [seg.external_id])).rows.length === 0;
+    await db.query(
+      `update catalogo.catalogo_no
+          set nome = $2,
+              ativo = true,
+              external_id = case when $3::boolean then $4 else external_id end
+        where id = $1::uuid`,
+      [vivo.id, seg.nome, adotarExt, seg.external_id],
+    );
+    return vivo.id;
+  }
+
+  const morto = (
+    await db.query<{ id: string; external_id: string | null }>(
+      `select id, external_id
+         from catalogo.catalogo_no
+        where pai_id is not distinct from $1::uuid
+          and codigo = $2
+          and deleted_at is not null
+        order by updated_at desc
+        limit 1`,
+      [paiId, seg.codigo],
+    )
+  ).rows[0];
+  if (morto) {
+    let extFinal: string | null = morto.external_id ?? seg.external_id;
+    if (extFinal !== null) {
+      const emUso = (await db.query<{ id: string }>('select id from catalogo.catalogo_no where external_id = $1 and deleted_at is null', [extFinal])).rows.length > 0;
+      if (emUso) {
+        const segEmUso =
+          extFinal === seg.external_id
+            ? true
+            : (await db.query<{ id: string }>('select id from catalogo.catalogo_no where external_id = $1 and deleted_at is null', [seg.external_id])).rows.length > 0;
+        extFinal = segEmUso ? null : seg.external_id;
+      }
+    }
+    const reativado = await db.query<{ id: string }>(
+      `update catalogo.catalogo_no
+          set deleted_at = null,
+              ativo = true,
+              nivel = $2::smallint,
+              nome = $3,
+              external_id = $4
+        where id = $1::uuid
+        returning id`,
+      [morto.id, seg.nivel, seg.nome, extFinal],
+    );
+    return reativado.rows[0]!.id;
+  }
+
+  const extEmUso = (await db.query<{ id: string }>('select id from catalogo.catalogo_no where external_id = $1 and deleted_at is null', [seg.external_id])).rows.length > 0;
+  const inserido = await db.query<{ id: string }>(
+    `insert into catalogo.catalogo_no (tenant_id, pai_id, nivel, codigo, nome, ordem, ativo, external_id)
+     values (plataforma.tenant_atual(), $1::uuid, $2::smallint, $3, $4, 0, true, $5)
+     on conflict (tenant_id, coalesce(pai_id, '00000000-0000-0000-0000-000000000000'::uuid), codigo) where deleted_at is null
+     do update set
+       nome = excluded.nome,
+       ativo = true,
+       external_id = coalesce(catalogo.catalogo_no.external_id, excluded.external_id)
+     returning id`,
+    [paiId, seg.nivel, seg.codigo, seg.nome, extEmUso ? null : seg.external_id],
+  );
+  return inserido.rows[0]!.id;
+}
+
+async function garantirArvore(db: ClienteBanco, segmentos: readonly SegmentoArvoreCatalogo[]): Promise<string> {
+  let paiId: string | null = null;
+  for (const seg of segmentos) paiId = await garantirNoSegmento(db, paiId, seg);
+  return paiId!;
+}
+
+/**
+ * RF-CAT-04: limpeza automática de nós órfãos criados por `arvore_catalogo` (`external_id like 'ARV:%'`), subindo da folha
+ * antiga até a raiz. Faz soft delete (`deleted_at = now(), ativo = false`) apenas se o nó não tiver nenhum `produto_no`
+ * vivo nem filho vivo, parando no primeiro ancestral em uso ou nó legado/manual.
+ */
+async function limparNosOrfaos(db: ClienteBanco, noInicialId: string): Promise<void> {
+  let atualId: string | null = noInicialId;
+  const visitados = new Set<string>();
+  while (atualId && !visitados.has(atualId)) {
+    visitados.add(atualId);
+    const removida: { pai_id: string | null } | undefined = (
+      await db.query<{ pai_id: string | null }>(
+        `update catalogo.catalogo_no n
+            set deleted_at = now(), ativo = false
+          where n.id = $1::uuid
+            and n.deleted_at is null
+            and n.external_id like 'ARV:%'
+            and not exists (
+              select 1 from catalogo.produto_no pn
+               where pn.no_id = n.id and pn.deleted_at is null
+            )
+            and not exists (
+              select 1 from catalogo.catalogo_no f
+               where f.pai_id = n.id and f.deleted_at is null
+            )
+         returning n.pai_id`,
+        [atualId],
+      )
+    ).rows[0];
+    if (!removida) break;
+    atualId = removida.pai_id;
+  }
+}
+
+/**
+ * RF-CAT-04: produto -> nó da árvore. Prioridade 1: `arvore_catalogo` (cria/reativa hierarquia por pai+código e vincula na
+ * folha); prioridade 2: `catalogo_no_external_id` (retrocompatibilidade Conector on-premise e Modo 3). Um vínculo vivo por
+ * produto; ao trocar de nó ou desvincular, limpa nós órfãos subindo da folha antiga até a raiz.
+ */
 export function criarConsumidorProdutoNoDoErp(resolver: ResolverProdutos = resolverProdutosPelaConsulta): ConsumidorEvento {
   return definirConsumidor({
     evento: EventoIntegracaoProdutoAtualizado,
     async executar(p, ctx: ContextoConsumo) {
       await aplicarCadastroCatalogoDoErp(p, ctx, resolver);
-      const plano = planejarProdutoNoDoErp(comRegistro(p, ProdutoPayload));
+      const plano = planejarProdutoNoDoErp(comRegistro(p, ProdutoNoErp));
       if (plano.tipo === 'ignorar') return;
       if (plano.tipo === 'desvincular') {
-        await ctx.db.query('update catalogo.produto_no set deleted_at = now() where external_id = $1 and deleted_at is null', [plano.produto_external_id]);
+        const removidos = (
+          await ctx.db.query<{ no_id: string }>(
+            'update catalogo.produto_no set deleted_at = now() where external_id = $1 and deleted_at is null returning no_id',
+            [plano.produto_external_id],
+          )
+        ).rows;
+        for (const row of removidos) await limparNosOrfaos(ctx.db, row.no_id);
         return;
       }
-      const no = await noId(ctx.db, plano.no_external_id);
+      const noAnterior = (
+        await ctx.db.query<{ no_id: string }>(
+          'select no_id from catalogo.produto_no where external_id = $1 and deleted_at is null',
+          [plano.external_id],
+        )
+      ).rows[0]?.no_id ?? null;
       const produto = await produtoId(ctx, resolver, plano.produto_external_id);
+      const no = plano.tipo === 'vincular_arvore'
+        ? await garantirArvore(ctx.db, plano.segmentos)
+        : await noId(ctx.db, plano.no_external_id);
       await ctx.db.query(
         `insert into catalogo.produto_no (tenant_id, produto_id, no_id, external_id)
          values (plataforma.tenant_atual(), $1, $2, $3)
@@ -417,6 +571,7 @@ export function criarConsumidorProdutoNoDoErp(resolver: ResolverProdutos = resol
          do update set produto_id = excluded.produto_id, no_id = excluded.no_id`,
         [produto, no, plano.external_id],
       );
+      if (noAnterior && noAnterior !== no) await limparNosOrfaos(ctx.db, noAnterior);
     },
   });
 }

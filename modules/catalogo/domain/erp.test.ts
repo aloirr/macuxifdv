@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decidirColisaoEscalonada, planejarCadastroCatalogoDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, precoDoErpEhDaBase } from './erp';
+import { decidirColisaoEscalonada, planejarCadastroCatalogoDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarSegmentosArvoreCatalogo, planejarVinculoTabelaDoErp, precoDoErpEhDaBase } from './erp';
 
 const preco = (extra: Record<string, unknown> = {}) => ({
   external_id: 'PR-1',
@@ -73,8 +73,80 @@ describe('RF-CAT-04: árvore do catálogo vinda do ERP (integracao.catalogo_no.a
   });
 });
 
-describe('RF-CAT-04: vínculo produto → nó (campo catalogo_no_external_id de integracao.produto.atualizado@1)', () => {
-  it('RF-CAT-04: produto com nó vira vínculo; o external_id do vínculo é determinístico (reentrega não duplica)', () => {
+describe('RF-CAT-04: vínculo produto → nó (arvore_catalogo embutida e catalogo_no_external_id legado)', () => {
+  it('RF-CAT-04: planejarSegmentosArvoreCatalogo faz trim, descarta vazios e gera código e external_id determinísticos', () => {
+    const segs = planejarSegmentosArvoreCatalogo(['  Filtros ', '', '  Óleo & Lubrificantes  ', '   ', 'Linha Leve']);
+    expect(segs).toEqual([
+      { nivel: 1, nome: 'Filtros', codigo: 'FILTROS', external_id: 'ARV:FILTROS' },
+      { nivel: 2, nome: 'Óleo & Lubrificantes', codigo: 'OLEO-LUBRIFICANTES', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES' },
+      { nivel: 3, nome: 'Linha Leve', codigo: 'LINHA-LEVE', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE' },
+    ]);
+    // 100% determinístico entre chamadas
+    expect(planejarSegmentosArvoreCatalogo(['Filtros', 'Óleo & Lubrificantes', 'Linha Leve'])).toEqual(segs);
+  });
+
+  it('RF-CAT-04: segmento > 60 chars ou só símbolos recebe sufixo hash determinístico mantendo [A-Z0-9-] <= 60 chars e external_id <= 200 chars', () => {
+    const longoA = `${'A'.repeat(55)} Alfa Detalhe Final`;
+    const longoB = `${'A'.repeat(55)} Beta Detalhe Final`;
+    const segA = planejarSegmentosArvoreCatalogo([longoA])!;
+    const segB = planejarSegmentosArvoreCatalogo([longoB])!;
+    expect(segA[0]!.codigo.length).toBeLessThanOrEqual(60);
+    expect(segA[0]!.codigo).toMatch(/^[A-Z0-9-]+$/);
+    expect(segA[0]!.codigo).not.toBe(segB[0]!.codigo);
+
+    const simbolosA = planejarSegmentosArvoreCatalogo(['***'])!;
+    const simbolosB = planejarSegmentosArvoreCatalogo(['+++'])!;
+    expect(simbolosA[0]!.codigo).toMatch(/^NO-[0-9A-F]{8}$/);
+    expect(simbolosA[0]!.codigo).not.toBe(simbolosB[0]!.codigo);
+
+    const caminho8 = Array.from({ length: 8 }, (_, i) => `Nivel ${i + 1} ${'X'.repeat(45)}`);
+    const segs8 = planejarSegmentosArvoreCatalogo(caminho8)!;
+    expect(segs8).toHaveLength(8);
+    for (const s of segs8) {
+      expect(s.codigo.length).toBeLessThanOrEqual(60);
+      expect(s.external_id.length).toBeLessThanOrEqual(200);
+      expect(s.external_id.startsWith('ARV:')).toBe(true);
+    }
+    expect(planejarSegmentosArvoreCatalogo(caminho8)).toEqual(segs8);
+  });
+
+  it('RF-CAT-04: planejarSegmentosArvoreCatalogo retorna [] para vazia/só espaços e null quando viola 8 níveis ou 120 chars', () => {
+    expect(planejarSegmentosArvoreCatalogo([])).toEqual([]);
+    expect(planejarSegmentosArvoreCatalogo([' ', ''])).toEqual([]);
+    expect(planejarSegmentosArvoreCatalogo(['1', '2', '3', '4', '5', '6', '7', '8', '9'])).toBeNull();
+    expect(planejarSegmentosArvoreCatalogo(['A'.repeat(121)])).toBeNull();
+    expect(planejarSegmentosArvoreCatalogo(['A'.repeat(120)])).toHaveLength(1);
+  });
+
+  it('RF-CAT-04: prioridade 1 — arvore_catalogo válida e produto ativo vira vincular_arvore com categoria_sugerida (prevalece sobre legado)', () => {
+    const p = planejarProdutoNoDoErp({
+      external_id: 'P-1',
+      acao: 'atualizado',
+      registro: { arvore_catalogo: ['Filtros', 'Óleo', 'Leve'], catalogo_no_external_id: 'N-LEGADO' },
+    });
+    expect(p).toEqual({
+      tipo: 'vincular_arvore',
+      produto_external_id: 'P-1',
+      external_id: 'P-1',
+      categoria_sugerida: 'Filtros',
+      segmentos: [
+        { nivel: 1, nome: 'Filtros', codigo: 'FILTROS', external_id: 'ARV:FILTROS' },
+        { nivel: 2, nome: 'Óleo', codigo: 'OLEO', external_id: 'ARV:FILTROS/OLEO' },
+        { nivel: 3, nome: 'Leve', codigo: 'LEVE', external_id: 'ARV:FILTROS/OLEO/LEVE' },
+      ],
+    });
+  });
+
+  it('RF-CAT-04: arvore_catalogo null, [], só espaços ou produto inativo/inativado desvincula; árvore fora do limite é ignorada', () => {
+    expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'atualizado', registro: { arvore_catalogo: null, catalogo_no_external_id: 'N-2' } })).toEqual({ tipo: 'desvincular', produto_external_id: 'P-1' });
+    expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'atualizado', registro: { arvore_catalogo: [], catalogo_no_external_id: 'N-2' } })).toEqual({ tipo: 'desvincular', produto_external_id: 'P-1' });
+    expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'atualizado', registro: { arvore_catalogo: ['   '] } })).toEqual({ tipo: 'desvincular', produto_external_id: 'P-1' });
+    expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'atualizado', registro: { arvore_catalogo: ['Filtros'], ativo: false } })).toEqual({ tipo: 'desvincular', produto_external_id: 'P-1' });
+    expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'inativado', registro: { arvore_catalogo: ['Filtros'] } })).toEqual({ tipo: 'desvincular', produto_external_id: 'P-1' });
+    expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'atualizado', registro: { arvore_catalogo: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] } })).toEqual({ tipo: 'ignorar' });
+  });
+
+  it('RF-CAT-04: prioridade 2 (legado) — sem arvore_catalogo, catalogo_no_external_id mantém exatamente o vínculo atual', () => {
     expect(planejarProdutoNoDoErp({ external_id: 'P-1', acao: 'atualizado', registro: { catalogo_no_external_id: 'N-2' } })).toEqual({ tipo: 'vincular', produto_external_id: 'P-1', no_external_id: 'N-2', external_id: 'P-1' });
   });
   it('RF-CAT-04: produto sem nó, ou inativado, solta o vínculo', () => {
