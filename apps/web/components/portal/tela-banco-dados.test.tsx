@@ -15,7 +15,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProgressoOperacaoBanco, StatusBancoResposta, TestarBancoResposta } from '@macuxi/platform-sdk';
-import { ErroPortal } from '@/lib/portal-api';
+import { ErroPortal, MENSAGEM_PADRAO, MENSAGEM_PORTAL_SEM_SEGREDOS, MENSAGEM_SEM_CONEXAO } from '@/lib/portal-api';
+import {
+  ehQuedaReinicioApi,
+  executarAcaoViradaBanco,
+  iniciarPollingViradaBanco,
+  INTERVALO_POLLING_VIRADA_MS,
+  MENSAGEM_TIMEOUT_VIRADA,
+  TIMEOUT_POLLING_VIRADA_MS,
+  type ResultadoViradaBanco,
+  type ViradaBancoEmAndamento,
+} from '@/lib/banco-virada';
 
 const sessaoSim = vi.hoisted(() => ({ timeMacuxi: true as boolean | null }));
 
@@ -484,4 +494,554 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(fonte).toContain('timer-permitido: cronômetro visual de 1 s somente enquanto cópia está em_andamento');
   });
 });
+
+function botaoDesabilitado(html: string, testId: string): boolean {
+  const esc = testId.replaceAll('.', '\\.');
+  const match = html.match(new RegExp(`<button[^>]*data-testid="${esc}"[^>]*>`, 'i'));
+  expect(match, `botão ${testId} não encontrado`).not.toBeNull();
+  return /\bdisabled(?:=""|\s|>)/.test(match![0]);
+}
+
+describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API)', () => {
+  it('ehQuedaReinicioApi distingue quedas esperadas de reinício (502/503/504/0/rede) de erros de negócio ou segredos', () => {
+    expect(ehQuedaReinicioApi(new ErroPortal(0, 'sem_conexao', MENSAGEM_SEM_CONEXAO))).toBe(true);
+    expect(ehQuedaReinicioApi(new ErroPortal(502, 'http_502', MENSAGEM_PADRAO))).toBe(true);
+    expect(ehQuedaReinicioApi(new ErroPortal(503, 'http_503', MENSAGEM_PADRAO))).toBe(true);
+    expect(ehQuedaReinicioApi(new ErroPortal(504, 'http_504', MENSAGEM_PADRAO))).toBe(true);
+    expect(ehQuedaReinicioApi(new TypeError('Failed to fetch'))).toBe(true);
+    expect(ehQuedaReinicioApi(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))).toBe(true);
+
+    // PORTAL_SEM_SEGREDOS nunca é queda de reinício
+    expect(ehQuedaReinicioApi(new ErroPortal(503, 'PORTAL_SEM_SEGREDOS', 'Sem segredos'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(503, 'http_503', MENSAGEM_PORTAL_SEM_SEGREDOS))).toBe(false);
+
+    // Erros de negócio / autenticação / validação / rollback não são queda de reinício
+    expect(ehQuedaReinicioApi(new ErroPortal(400, 'VALIDACAO', 'Dados inválidos'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'Senha incorreta'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(403, 'PERFIL_SEM_ACESSO', 'Só Master'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(404, 'NAO_ENCONTRADO', 'Não encontrado'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(409, 'OPERACAO_EM_ANDAMENTO', 'Conflito'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(422, 'UNPROCESSABLE', 'Inválido'))).toBe(false);
+    expect(ehQuedaReinicioApi(new ErroPortal(500, 'ROLLBACK_EXECUTADO', 'Rollback executado'))).toBe(false);
+  });
+
+  it('nunca substitui tela já montada por <ErrorBlock> ("Algo deu errado") quando refetch falha com 502; mantém 403 e erro inicial sem data', () => {
+    const qc = new QueryClient();
+
+    // Com data montada + erro 502: preserva a tela e NÃO exibe "Algo deu errado"
+    const htmlComData = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          consulta={{
+            data: STATUS_OK,
+            isPending: false,
+            isError: true,
+            error: new ErroPortal(502, 'http_502', MENSAGEM_PADRAO),
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(htmlComData).toContain('10.42.0.18:5432');
+    expect(htmlComData).not.toContain('Algo deu errado');
+
+    // Sem data + erro 502: mostra ErrorBlock normalmente
+    const htmlSemData = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          consulta={{
+            data: undefined,
+            isPending: false,
+            isError: true,
+            error: new ErroPortal(502, 'http_502', MENSAGEM_PADRAO),
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(htmlSemData).toContain('Algo deu errado');
+
+    // Erro 403 continua bloqueando acesso mesmo se houver data anterior
+    const html403ComData = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          consulta={{
+            data: STATUS_OK,
+            isPending: false,
+            isError: true,
+            error: new ErroPortal(403, 'PERFIL_SEM_ACESSO', 'Só Master'),
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(html403ComData).toContain('banco.so-master');
+  });
+
+  it('Caso 1: ativarNovoBanco falha com 502 → fecha modal, exibe spinner vivo (nunca "Algo deu errado"), tolera 502 e operacao_vm_em_andamento: true, e confirma sucesso ao receber novo host', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+      const qc = new QueryClient();
+      qc.setQueryData(CHAVE_BANCO_STATUS, STATUS_OK);
+
+      const alvo = { host: '10.42.0.45', porta: 5432, banco: 'macuxi_fdv' };
+      const ativarMock = vi.fn().mockRejectedValue(new ErroPortal(502, 'http_502', MENSAGEM_PADRAO));
+
+      const exec = await executarAcaoViradaBanco({
+        tipo: 'ativar',
+        alvo,
+        executar: ativarMock,
+      });
+      expect(exec.status).toBe('aguardando_reinicio');
+      if (exec.status !== 'aguardando_reinicio') throw new Error('esperava aguardando_reinicio');
+
+      // Enquanto reinicia a API: spinner vivo + texto exato + sem "Algo deu errado" + botões bloqueados
+      const htmlAguardando = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="trocar"
+            testeInicial={TESTE_MULTIBANCO}
+            viradaInicial={exec.virada}
+            consulta={{
+              data: STATUS_OK,
+              isPending: false,
+              isError: true,
+              error: new ErroPortal(502, 'http_502', MENSAGEM_PADRAO),
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlAguardando).toContain('data-testid="banco.virada.andamento"');
+      expect(htmlAguardando).toContain('data-testid="banco.virada.spinner"');
+      expect(htmlAguardando).toContain('animate-spin');
+      expect(htmlAguardando).toContain('Ativando 10.42.0.45:5432/macuxi_fdv e reiniciando a API… aguardando confirmação.');
+      expect(htmlAguardando).not.toContain('Algo deu errado');
+      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.preparar')).toBe(true);
+      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.copiar')).toBe(true);
+      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.ativar')).toBe(true);
+      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.reverter')).toBe(true);
+
+      const statusEmAndamento: StatusBancoResposta = {
+        ...STATUS_OK,
+        operacao_vm_em_andamento: true,
+      };
+      const statusNovoBanco: StatusBancoResposta = {
+        ...STATUS_OK,
+        operacao_vm_em_andamento: false,
+        servidor: {
+          ...STATUS_OK.servidor,
+          host: '10.42.0.45',
+          porta: 5432,
+          banco: 'macuxi_fdv',
+          tls_modo: 'verify-full',
+        },
+        ultima_virada: {
+          tipo: 'ativar',
+          resultado: 'ok',
+          host: '10.42.0.45',
+          porta: 5432,
+          banco: 'macuxi_fdv',
+          motivo: null,
+          concluida_em_utc: '2026-12-07T18:00:08.000Z',
+        },
+      };
+
+      const lerStatusMock = vi
+        .fn<() => Promise<StatusBancoResposta>>()
+        .mockRejectedValueOnce(new ErroPortal(502, 'http_502', MENSAGEM_PADRAO))
+        .mockResolvedValueOnce(statusEmAndamento)
+        .mockResolvedValueOnce(statusNovoBanco);
+
+      let resultadoFinal: ResultadoViradaBanco | null = null;
+      const parar = iniciarPollingViradaBanco({
+        virada: exec.virada,
+        consultarStatus: lerStatusMock,
+        aoAtualizarStatus: (st) => qc.setQueryData(CHAVE_BANCO_STATUS, st),
+        aoConcluirVirada: (res) => {
+          resultadoFinal = res;
+        },
+        aoConcluirVm: vi.fn(),
+        aoExpirar: vi.fn(),
+        aoErroFatal: vi.fn(),
+      });
+
+      // 1º tick (2 s): 502 tolerado
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      expect(lerStatusMock).toHaveBeenCalledTimes(1);
+      expect(resultadoFinal).toBeNull();
+
+      // 2º tick (4 s): operacao_vm_em_andamento: true -> segue aguardando e atualiza cache
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      expect(lerStatusMock).toHaveBeenCalledTimes(2);
+      expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.operacao_vm_em_andamento).toBe(true);
+      expect(resultadoFinal).toBeNull();
+
+      // 3º tick (6 s): novo host + operacao_vm_em_andamento: false -> conclui com sucesso
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      expect(lerStatusMock).toHaveBeenCalledTimes(3);
+      expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.servidor.host).toBe('10.42.0.45');
+      expect(resultadoFinal).toEqual({
+        ok: true,
+        mensagem: 'Banco ativado: 10.42.0.45:5432/macuxi_fdv (TLS verify-full).',
+      });
+
+      // Nenhum tick extra após conclusão
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS * 2);
+      expect(lerStatusMock).toHaveBeenCalledTimes(3);
+      parar();
+
+      // Renderização na aba monitoramento após conclusão exibe o avisoOk e o novo servidor
+      const htmlConcluido = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="monitoramento"
+            avisoOkInicial={(resultadoFinal as unknown as ResultadoViradaBanco).mensagem}
+            consulta={{
+              data: statusNovoBanco,
+              isPending: false,
+              isError: false,
+              error: null,
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlConcluido).toContain('Banco ativado: 10.42.0.45:5432/macuxi_fdv (TLS verify-full).');
+      expect(htmlConcluido).toContain('10.42.0.45:5432');
+      expect(htmlConcluido).not.toContain('data-testid="banco.virada.andamento"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Caso 2: ativarNovoBanco falha com 502 → status volta com host anterior e ultima_virada rollback_executado → exibe o motivo real do rollback', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T18:10:00.000Z'));
+      const qc = new QueryClient();
+      const alvo = { host: '10.42.0.45', porta: 5432, banco: 'macuxi_fdv' };
+
+      const exec = await executarAcaoViradaBanco({
+        tipo: 'ativar',
+        alvo,
+        executar: async () => {
+          throw new ErroPortal(502, 'http_502', MENSAGEM_PADRAO);
+        },
+      });
+      expect(exec.status).toBe('aguardando_reinicio');
+      if (exec.status !== 'aguardando_reinicio') throw new Error('esperava aguardando_reinicio');
+
+      const statusRollback: StatusBancoResposta = {
+        ...STATUS_OK,
+        operacao_vm_em_andamento: false,
+        ultima_virada: {
+          tipo: 'ativar',
+          resultado: 'rollback_executado',
+          host: '10.42.0.45',
+          porta: 5432,
+          banco: 'macuxi_fdv',
+          motivo: 'Falha no /v1/saude',
+          concluida_em_utc: '2026-12-07T18:10:05.000Z',
+        },
+      };
+
+      const lerStatusMock = vi.fn<() => Promise<StatusBancoResposta>>().mockResolvedValueOnce(statusRollback);
+      let resultadoFinal: ResultadoViradaBanco | null = null;
+      const parar = iniciarPollingViradaBanco({
+        virada: exec.virada,
+        consultarStatus: lerStatusMock,
+        aoAtualizarStatus: (st) => qc.setQueryData(CHAVE_BANCO_STATUS, st),
+        aoConcluirVirada: (res) => {
+          resultadoFinal = res;
+        },
+        aoConcluirVm: vi.fn(),
+        aoExpirar: vi.fn(),
+        aoErroFatal: vi.fn(),
+      });
+
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      parar();
+
+      expect(resultadoFinal).toEqual({
+        ok: false,
+        mensagem: 'Falha no /v1/saude',
+      });
+
+      const htmlRollback = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="trocar"
+            erroAcaoInicial={(resultadoFinal as unknown as ResultadoViradaBanco).mensagem}
+            consulta={{
+              data: statusRollback,
+              isPending: false,
+              isError: false,
+              error: null,
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlRollback).toContain('Falha no /v1/saude');
+      expect(htmlRollback).not.toContain('Algo deu errado');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Caso 3: ativarNovoBanco falha com 401 CREDENCIAIS_INVALIDAS → NÃO entra em polling e relança o erro para manter o modal aberto', async () => {
+    const erro401 = new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'Senha incorreta');
+    await expect(
+      executarAcaoViradaBanco({
+        tipo: 'ativar',
+        alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxi_fdv' },
+        executar: async () => {
+          throw erro401;
+        },
+      }),
+    ).rejects.toBe(erro401);
+
+    // 409 de negócio também é relançado ao modal sem entrar em polling
+    const erro409 = new ErroPortal(409, 'OPERACAO_EM_ANDAMENTO', 'Já existe uma operação em andamento.');
+    await expect(
+      executarAcaoViradaBanco({
+        tipo: 'ativar',
+        alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxi_fdv' },
+        executar: async () => {
+          throw erro409;
+        },
+      }),
+    ).rejects.toBe(erro409);
+  });
+
+  it('Caso 4: reverterParaBancoAnterior falha com 502 → polling confirma reversão para banco_anterior', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T18:20:00.000Z'));
+      const qc = new QueryClient();
+      const alvoAnterior = {
+        host: STATUS_OK.banco_anterior!.host,
+        porta: STATUS_OK.banco_anterior!.porta,
+        banco: STATUS_OK.banco_anterior!.banco,
+      };
+
+      const exec = await executarAcaoViradaBanco({
+        tipo: 'reverter',
+        alvo: alvoAnterior,
+        executar: async () => {
+          throw new ErroPortal(502, 'http_502', MENSAGEM_PADRAO);
+        },
+      });
+      expect(exec.status).toBe('aguardando_reinicio');
+      if (exec.status !== 'aguardando_reinicio') throw new Error('esperava aguardando_reinicio');
+
+      const htmlRevertendo = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="trocar"
+            viradaInicial={exec.virada}
+            consulta={{
+              data: STATUS_OK,
+              isPending: false,
+              isError: false,
+              error: null,
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlRevertendo).toContain('data-testid="banco.virada.spinner"');
+      expect(htmlRevertendo).toContain('Revertendo para 10.42.0.10:5432/macuxi e reiniciando a API… aguardando confirmação.');
+      expect(botaoDesabilitado(htmlRevertendo, 'banco.btn.reverter')).toBe(true);
+
+      const statusRevertido: StatusBancoResposta = {
+        ...STATUS_OK,
+        operacao_vm_em_andamento: false,
+        servidor: {
+          ...STATUS_OK.servidor,
+          host: '10.42.0.10',
+          porta: 5432,
+          banco: 'macuxi',
+        },
+        ultima_virada: {
+          tipo: 'reverter',
+          resultado: 'ok',
+          host: '10.42.0.10',
+          porta: 5432,
+          banco: 'macuxi',
+          motivo: null,
+          concluida_em_utc: '2026-12-07T18:20:06.000Z',
+        },
+      };
+
+      const lerStatusMock = vi
+        .fn<() => Promise<StatusBancoResposta>>()
+        .mockRejectedValueOnce(new ErroPortal(502, 'http_502', MENSAGEM_PADRAO))
+        .mockResolvedValueOnce(statusRevertido);
+
+      let resultadoFinal: ResultadoViradaBanco | null = null;
+      const parar = iniciarPollingViradaBanco({
+        virada: exec.virada,
+        consultarStatus: lerStatusMock,
+        aoAtualizarStatus: (st) => qc.setQueryData(CHAVE_BANCO_STATUS, st),
+        aoConcluirVirada: (res) => {
+          resultadoFinal = res;
+        },
+        aoConcluirVm: vi.fn(),
+        aoExpirar: vi.fn(),
+        aoErroFatal: vi.fn(),
+      });
+
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      expect(resultadoFinal).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      parar();
+
+      expect(resultadoFinal).toEqual({
+        ok: true,
+        mensagem: 'Banco revertido para 10.42.0.10:5432/macuxi.',
+      });
+      expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.servidor.host).toBe('10.42.0.10');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Caso 5: carregamento inicial com operacao_vm_em_andamento: true mostra aviso em andamento, desabilita Reverter e libera ao concluir via polling', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T18:30:00.000Z'));
+      const qc = new QueryClient();
+      const statusVmOcupada: StatusBancoResposta = {
+        ...STATUS_OK,
+        operacao_vm_em_andamento: true,
+      };
+      const statusVmLivre: StatusBancoResposta = {
+        ...STATUS_OK,
+        operacao_vm_em_andamento: false,
+      };
+
+      const htmlOcupadoMonitoramento = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="monitoramento"
+            consulta={{
+              data: statusVmOcupada,
+              isPending: false,
+              isError: false,
+              error: null,
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlOcupadoMonitoramento).toContain('data-testid="banco.virada.andamento"');
+      expect(htmlOcupadoMonitoramento).toContain('data-testid="banco.virada.spinner"');
+      expect(htmlOcupadoMonitoramento).toContain('Operação de banco em andamento na VM… aguardando conclusão.');
+
+      const htmlOcupadoTrocar = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="trocar"
+            testeInicial={TESTE_MULTIBANCO}
+            consulta={{
+              data: statusVmOcupada,
+              isPending: false,
+              isError: false,
+              error: null,
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlOcupadoTrocar).toContain('Operação de banco em andamento na VM… aguardando conclusão.');
+      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.preparar')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.copiar')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.ativar')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.reverter')).toBe(true);
+
+      const lerStatusMock = vi
+        .fn<() => Promise<StatusBancoResposta>>()
+        .mockResolvedValueOnce(statusVmOcupada)
+        .mockResolvedValueOnce(statusVmLivre);
+      const aoConcluirVm = vi.fn();
+
+      const parar = iniciarPollingViradaBanco({
+        virada: null,
+        consultarStatus: lerStatusMock,
+        aoAtualizarStatus: (st) => qc.setQueryData(CHAVE_BANCO_STATUS, st),
+        aoConcluirVirada: vi.fn(),
+        aoConcluirVm,
+        aoExpirar: vi.fn(),
+        aoErroFatal: vi.fn(),
+      });
+
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      expect(aoConcluirVm).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
+      parar();
+      expect(aoConcluirVm).toHaveBeenCalledTimes(1);
+      expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.operacao_vm_em_andamento).toBe(false);
+
+      // Após liberar na VM, o aviso some e Reverter volta a ficar habilitado
+      const htmlLiberado = renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ConteudoBancoDados
+            abaInicial="trocar"
+            consulta={{
+              data: statusVmLivre,
+              isPending: false,
+              isError: false,
+              error: null,
+              refetch: async () => undefined,
+            }}
+          />
+        </QueryClientProvider>,
+      );
+      expect(htmlLiberado).not.toContain('data-testid="banco.virada.andamento"');
+      expect(botaoDesabilitado(htmlLiberado, 'banco.btn.reverter')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('encerra polling após 90 s sem conclusão e orienta recarregar o status', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T18:40:00.000Z'));
+      const virada: ViradaBancoEmAndamento = {
+        tipo: 'ativar',
+        alvo: { host: '10.42.0.45', porta: 5432, banco: 'macuxi_fdv' },
+        iniciadaEmMs: Date.now(),
+      };
+      const aoExpirar = vi.fn();
+      const lerStatusMock = vi
+        .fn<() => Promise<StatusBancoResposta>>()
+        .mockRejectedValue(new ErroPortal(502, 'http_502', MENSAGEM_PADRAO));
+
+      const parar = iniciarPollingViradaBanco({
+        virada,
+        consultarStatus: lerStatusMock,
+        aoAtualizarStatus: vi.fn(),
+        aoConcluirVirada: vi.fn(),
+        aoConcluirVm: vi.fn(),
+        aoExpirar,
+        aoErroFatal: vi.fn(),
+      });
+
+      await vi.advanceTimersByTimeAsync(TIMEOUT_POLLING_VIRADA_MS + INTERVALO_POLLING_VIRADA_MS);
+      parar();
+
+      expect(aoExpirar).toHaveBeenCalledTimes(1);
+      expect(aoExpirar).toHaveBeenCalledWith(MENSAGEM_TIMEOUT_VIRADA);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 
