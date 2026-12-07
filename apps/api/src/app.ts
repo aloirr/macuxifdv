@@ -557,15 +557,23 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   };
 
   /**
-   * ADR 0029 §5: só nas rotas com `superAdmin`, o token do portal vale.
-   * - super-admin: tenant do cabeçalho `x-macuxi-tenant` (ativo); vira um `admin` sintético do tenant, com os módulos licenciados
-   *   AO TENANT; carteira e equipe = `'tenant'`; `ctx.superAdmin` presente.
-   * - admin do cliente (T-0093 §4): só `'aceita'`; o cabeçalho tem de ser a empresa escolhida na sessão; vira o usuário `admin`
-   *   REAL dela (licença do perfil, ação/perfil e carteira como no BKO); `ctx.superAdmin` ausente.
+   * ADR 0029 §5 e Unificação de Casca:
+   * - super-admin: aceito quando `modo` é `'aceita'`|`'exige'` ou `aceitarSuperAdminPorPadrao` (com `modo` ausente).
+   *   Usa o tenant do cabeçalho `x-macuxi-tenant` validado em `fontePlataforma.tenantAtivo`; vira `admin` sintético do tenant,
+   *   com os módulos licenciados AO TENANT; carteira e equipe = `'tenant'`; `ctx.superAdmin` presente.
+   * - admin do cliente (T-0093 §4): ESTRITAMENTE restrito a `modo === 'aceita'` (nunca alargado por padrão); o cabeçalho tem
+   *   de ser a empresa escolhida na sessão; vira o usuário `admin` REAL dela (licença do perfil, ação/perfil e carteira como no
+   *   BKO); `ctx.superAdmin` ausente.
+   * - `modo === 'nega'`: recusa qualquer token do portal (401 + auditoria).
    */
   type DoPortal = { quem: AcessoPortalAutenticado; usuario: UsuarioAutenticado; superAdmin: { id: string; sessao_id: string } | null };
-  const portalDaRequisicao = async (req: FastifyRequest, modo: ModoSuperAdmin | undefined): Promise<DoPortal | null> => {
-    if (!modo) return null;
+  const portalDaRequisicao = async (
+    req: FastifyRequest,
+    modo: ModoSuperAdmin | undefined,
+    aceitarPorPadrao: boolean | undefined,
+  ): Promise<DoPortal | null> => {
+    const usaPadrao = aceitarPorPadrao === true && modo === undefined;
+    if (modo === 'nega' || (!modo && !usaPadrao)) return null;
     const quem = await autenticarNoPortal(req);
     if (!quem) {
       if (modo === 'exige') {
@@ -580,6 +588,8 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       const empresa = quem.empresa;
       marcarPortal(req, { quem, tenantId: empresa?.tenant_id ?? null });
       if (modo === 'exige') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu perfil não tem acesso a esta ação.');
+      // Regra crítica de segurança: admin_cliente nunca é alargado por padrão; só entra com superAdmin: 'aceita' explícito
+      if (modo !== 'aceita') throw new ErroHttp(401, 'NAO_AUTENTICADO', 'Faça login para continuar.');
       if (!empresa) throw new ErroHttp(409, 'EMPRESA_NAO_ESCOLHIDA', 'Escolha a empresa para continuar.');
       if (!bruto || !UUID.test(bruto)) throw new ErroHttp(400, 'TENANT_OBRIGATORIO', 'Escolha a empresa (cabeçalho x-macuxi-tenant).');
       if (bruto.toLowerCase() !== empresa.tenant_id.toLowerCase()) throw new ErroHttp(403, 'EMPRESA_NAO_PERMITIDA', 'Você não tem acesso a esta empresa. Escolha outra.');
@@ -599,13 +609,15 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
 
   const preparar: Plataforma['preparar'] = async (req, modulo, opcoes = {}) => {
     const modoSuperAdmin = opcoes.superAdmin;
-    const doPortal = await portalDaRequisicao(req, modoSuperAdmin);
+    const aceitaPortal =
+      modoSuperAdmin === 'aceita' || modoSuperAdmin === 'exige' || (opcoes.aceitarSuperAdminPorPadrao === true && modoSuperAdmin === undefined);
+    const doPortal = await portalDaRequisicao(req, modoSuperAdmin, opcoes.aceitarSuperAdminPorPadrao);
     // super-admin: autorização pela opção da rota, licença do tenant, carteira 'tenant'; admin do cliente: como um usuário do BKO
     const doSA = doPortal?.superAdmin ? { sa: doPortal.superAdmin, tenantId: doPortal.usuario.tenant_id } : null;
     const token: UsuarioAutenticado | null = doPortal ? doPortal.usuario : await autenticarDoTenant(req);
     if (!token) {
-      // ADR 0029 §6: token do portal válido numa rota SEM a opção também é requisição do portal (recusada) e vai à auditoria
-      if (!modoSuperAdmin) {
+      // ADR 0029 §6: token do portal válido numa rota bloqueada também é requisição do portal (recusada) e vai à auditoria
+      if (!aceitaPortal) {
         const quem = await autenticarNoPortal(req);
         if (quem) marcarPortal(req, { quem, tenantId: quem.tipo === 'admin_cliente' ? (quem.empresa?.tenant_id ?? null) : null });
       }
@@ -805,7 +817,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   });
 
   app.get(ROTA_ME_MODULOS, async (req) => {
-    const { ctx, licencas } = await preparar(req, 'core');
+    const { ctx, licencas } = await preparar(req, 'core', { superAdmin: 'aceita' });
     return respostaMeusModulos(manifestos, ctx.usuario.modulos, licencas.parametros, relogio());
   });
 
@@ -1035,10 +1047,33 @@ function soPromotor(u: UsuarioDaRequisicao): boolean {
   return u.perfis && u.perfis.length > 0 ? u.perfis.every((p) => p.base === 'promotor') : u.perfil === 'promotor';
 }
 
+/** Prefixos relativos de rotas pessoais/mobile que nunca aceitam `super_admin` por padrão. */
+const PREFIXOS_EXCLUIDOS_SUPER_ADMIN_PADRAO: readonly string[] = [
+  'eu',
+  'visitas/push',
+  'trajeto/push',
+  'foto-pdv/push',
+  'dispositivos/atual/push',
+  'notificacoes/bko',
+  'notificacoes-bko',
+];
+
+/**
+ * Permite que o `super_admin` (com `x-macuxi-tenant` validado) opere rotas de módulo BKO/leitura por padrão,
+ * mantendo `admin_cliente` restrito exclusivamente às rotas com `superAdmin: 'aceita'` explícito.
+ * Rotas pessoais/mobile e rotas com `superAdmin: 'nega'` continuam recusando o token do portal.
+ */
+export function aceitarSuperAdminPorPadrao(rota: Pick<RotaModulo, 'caminho' | 'superAdmin'>): boolean {
+  if (rota.superAdmin !== undefined) return false;
+  const caminho = rota.caminho.replace(/^\/+/, '').toLowerCase();
+  return !PREFIXOS_EXCLUIDOS_SUPER_ADMIN_PADRAO.some((p) => caminho === p || caminho.startsWith(`${p}/`));
+}
+
 function montarRota(app: FastifyInstance, p: Plataforma, permissoes: ReturnType<typeof criarPermissoes>, manifesto: Manifesto, rota: RotaModulo): void {
   const modulo = manifesto.id;
   const url = `/v1/${modulo}${rota.caminho ? `/${rota.caminho}` : ''}`;
   const limite = rota.limiteCorpoBytes;
+  const aceitaSAPadrao = aceitarSuperAdminPorPadrao(rota);
   // v1.0.16: `semCache`/`cabecalhos` entram no 1º gancho da rota, antes do parser e do handler: valem no sucesso e em todo
   // erro da rota (401, 403, 400 do JSON, 413, 422, 500), porque o tratador de erro não limpa os cabeçalhos já postos
   const fixos = Object.entries(cabecalhosDaRota(rota));
@@ -1059,7 +1094,11 @@ function montarRota(app: FastifyInstance, p: Plataforma, permissoes: ReturnType<
     ...(limite !== undefined ? { bodyLimit: limite, config: { limiteCorpoProprio: true } satisfies ConfigRotaModulo } : {}),
     ...(ganchos.length > 0 ? { onRequest: ganchos } : {}),
     handler: async (req: FastifyRequest, reply: FastifyReply) => {
-      const { ctx, motor } = await p.preparar(req, modulo, { superAdmin: rota.superAdmin, semFilial: rota.liberadaSemFilial ? 'aceita' : undefined });
+      const { ctx, motor } = await p.preparar(req, modulo, {
+        superAdmin: rota.superAdmin,
+        aceitarSuperAdminPorPadrao: aceitaSAPadrao,
+        semFilial: rota.liberadaSemFilial ? 'aceita' : undefined,
+      });
       const u = ctx.usuario;
       // 1) licença do módulo da rota (403 MODULO_INATIVO); para o super-admin, a licença do tenant
       const lic = verificarAcesso(u, { modulo, perfis: [u.perfil] });

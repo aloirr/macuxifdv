@@ -41,8 +41,13 @@ describe('RotaModulo.superAdmin e prefixo plataforma (ADR 0029 §5)', () => {
   const core = defineModule({ id: 'core', versao: '1.0.0', perfis: ['admin'] });
   const ok = async () => ({});
   const rota = (r: Partial<RotaModulo>): RotaModulo => ({ metodo: 'GET', caminho: 'x', carteira: 'nao_se_aplica', executar: ok, ...r });
-  it('aceita aceita/exige e recusa outro valor', () => {
-    expect(definirModuloApi({ manifesto: core, rotas: [rota({ superAdmin: 'aceita' }), rota({ caminho: 'y', superAdmin: 'exige' })] }).rotas).toHaveLength(2);
+  it('aceita aceita/exige/nega e recusa outro valor', () => {
+    expect(
+      definirModuloApi({
+        manifesto: core,
+        rotas: [rota({ superAdmin: 'aceita' }), rota({ caminho: 'y', superAdmin: 'exige' }), rota({ caminho: 'z', superAdmin: 'nega' })],
+      }).rotas,
+    ).toHaveLength(3);
     expect(() => definirModuloApi({ manifesto: core, rotas: [rota({ superAdmin: 'sempre' as never })] })).toThrow(/superAdmin/);
   });
   it('rota pública do Core só em plataforma/auth/*; o resto de plataforma/* é da API', () => {

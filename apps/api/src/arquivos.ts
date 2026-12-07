@@ -520,7 +520,7 @@ export function registrarArquivos(
      */
     async function lerAutorizado(req: FastifyRequest) {
       const id = idDaRota(req);
-      const { ctx } = await p.preparar(req, null);
+      const { ctx } = await p.preparar(req, null, { superAdmin: 'aceita' });
       const u = ctx.usuario;
       const naoEncontrado = () => new ErroHttp(404, CODIGOS_ARQUIVO.naoEncontrado, 'Foto não encontrada.');
       const linha = await ctx.comTenant(async (db) =>

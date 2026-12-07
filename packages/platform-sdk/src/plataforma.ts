@@ -28,15 +28,16 @@ export const SESSAO_PLATAFORMA = Object.freeze({ tokenMin: 120, maximaHoras: 8, 
 export const PREFIXO_ROTAS_PLATAFORMA = 'plataforma';
 
 /**
- * Como a rota de módulo trata o super-admin:
- * - ausente: o token de plataforma não vale (401);
- * - `'aceita'`: vale o usuário do tenant (como sempre) e o super-admin;
- * - `'exige'`: só o super-admin (usuário do tenant = 403 PERFIL_SEM_ACESSO).
+ * Como a rota de módulo trata o token do portal:
+ * - ausente: aceita `super_admin` por padrão nas rotas de módulo BKO/leitura (exceto rotas pessoais/mobile), mantendo `admin_cliente` recusado (401);
+ * - `'aceita'`: vale o usuário do tenant, o `super_admin` e o `admin_cliente` (na empresa escolhida);
+ * - `'exige'`: só o `super_admin` (usuário do tenant ou `admin_cliente` = 403 PERFIL_SEM_ACESSO);
+ * - `'nega'`: recusa o token do portal (`super_admin` e `admin_cliente` = 401).
  * Quem marca a rota garante que ela não grava `ctx.usuario.id` em coluna com FK para `core.usuario` (o super-admin não é
  * usuário do tenant); `tx.auditar` pode.
  */
-export type ModoSuperAdmin = 'aceita' | 'exige';
-export const MODOS_SUPER_ADMIN = ['aceita', 'exige'] as const satisfies readonly ModoSuperAdmin[];
+export type ModoSuperAdmin = 'aceita' | 'exige' | 'nega';
+export const MODOS_SUPER_ADMIN = ['aceita', 'exige', 'nega'] as const satisfies readonly ModoSuperAdmin[];
 
 /** Super-admin da requisição (`ctx.superAdmin`; token do portal com sessão viva). Sem nome nem e-mail: não vai a log. */
 export interface SuperAdminAutenticado {
