@@ -316,4 +316,59 @@ describe('Contratos Zod dos 7 verbos de Banco de Dados', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('aceita erro_worker (BD-04), situações incompleto/historico_ilegivel (BD-05) e conferência estendida (BD-01/BD-02)', () => {
+    const progressoFalhaDupla = ProgressoOperacaoBancoSchema.parse({
+      operacao_id: OP_ID,
+      tipo: 'copiar',
+      status: 'falhou',
+      etapa_atual: 3,
+      progresso_pct: 68,
+      etapas: [
+        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:00Z', concluida_em_utc: '2026-12-07T10:00:01Z', detalhe: null },
+        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar worker', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:01Z', concluida_em_utc: '2026-12-07T10:00:02Z', detalhe: null },
+        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Preparar e copiar', status: 'falhou', iniciada_em_utc: '2026-12-07T10:00:02Z', concluida_em_utc: '2026-12-07T10:00:10Z', detalhe: 'pg_restore interrompido' },
+        { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência', status: 'pendente', iniciada_em_utc: null, concluida_em_utc: null, detalhe: null },
+      ],
+      conferencia_pos_copia: {
+        tabelas_conferidas: [{ tabela: 'core.produto', origem: 10, destino: 10, igual: true }],
+        divergencias: 0,
+        divergencias_por_tenant: 0,
+        tabelas_ausentes: [],
+        checksums_ok: true,
+        grants_verificados: true,
+        rls_isolamento_ok: true,
+        ultima_migracao_origem: '0139_remover_catalogo',
+        ultima_migracao_destino: '0139_remover_catalogo',
+        migracoes_iguais: true,
+        papeis_ok: true,
+        rls_violacoes: 0,
+        vector_versao: '0.8.0',
+      },
+      pronto_para_ativar: false,
+      worker_retomado: false,
+      erro_codigo: 'ERRO_POSTGRESQL',
+      erro_mensagem: 'pg_restore interrompido',
+      erro_worker: 'O serviço worker não retornou ao estado running após a tentativa de retomada.',
+      iniciada_em_utc: '2026-12-07T10:00:00Z',
+      atualizada_em_utc: '2026-12-07T10:00:10Z',
+      concluida_em_utc: '2026-12-07T10:00:10Z',
+    });
+    expect(progressoFalhaDupla.worker_retomado).toBe(false);
+    expect(progressoFalhaDupla.erro_worker).toContain('running');
+
+    const insp = InspecionarBancoRespostaSchema.parse({
+      ok: true,
+      banco_selecionado: 'macuxi_incompleto',
+      bancos_destino: [
+        { nome: 'macuxi_incompleto', tamanho_bytes: 8_388_608, tabelas_qtd: 1, ultima_migracao: '0139', rls_violacoes: 0, situacao: 'incompleto' },
+        { nome: 'macuxi_ilegivel', tamanho_bytes: 8_388_608, tabelas_qtd: 1, ultima_migracao: null, rls_violacoes: null, situacao: 'historico_ilegivel' },
+      ],
+      bancos_origem: ['macuxi'],
+      tabelas: [],
+      atualizado_em_utc: '2026-12-07T10:00:00Z',
+    });
+    expect(insp.bancos_destino.map((b) => b.situacao)).toEqual(['incompleto', 'historico_ilegivel']);
+  });
 });
+

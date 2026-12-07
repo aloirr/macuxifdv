@@ -411,6 +411,14 @@ fi
 if [ -f "$ORIGEM/dbctl-materializar.sh" ]; then
   install -m 755 -o root -g root "$ORIGEM/dbctl-materializar.sh" /opt/macuxi-fdv-dbctl/materializar.sh
 fi
+SQL_GRANTS_ORIGEM="$ORIGEM/../../../db/sql/reaplicar-grants-pos-restore.sql"
+if [ -f "$SQL_GRANTS_ORIGEM" ]; then
+  if ! cmp -s "$SQL_GRANTS_ORIGEM" /opt/macuxi-fdv-dbctl/reaplicar-grants-pos-restore.sql 2>/dev/null; then
+    install -m 644 -o root -g root "$SQL_GRANTS_ORIGEM" /opt/macuxi-fdv-dbctl/reaplicar-grants-pos-restore.sql
+    dbctl_mudou=1
+    log "dbctl: /opt/macuxi-fdv-dbctl/reaplicar-grants-pos-restore.sql atualizado (BD-02)"
+  fi
+fi
 if [ ! -f /opt/macuxi-fdv-dbctl/servidor.mjs ]; then
   echo "[preparar-vm] ERRO: /opt/macuxi-fdv-dbctl/servidor.mjs ausente" >&2
   exit 1

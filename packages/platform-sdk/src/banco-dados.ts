@@ -368,7 +368,14 @@ export const DiagnosticoTesteBancoSchema = z.object({
   vector_versao: z.string().nullable(),
 });
 
-export const SituacaoBancoServidorSchema = z.enum(['preparado', 'outro_sistema', 'vazio', 'com_dados']);
+export const SituacaoBancoServidorSchema = z.enum([
+  'preparado',
+  'outro_sistema',
+  'vazio',
+  'com_dados',
+  'incompleto',
+  'historico_ilegivel',
+]);
 export type SituacaoBancoServidor = z.infer<typeof SituacaoBancoServidorSchema>;
 
 export const ResumoBancoServidorSchema = z.object({
@@ -487,6 +494,11 @@ export const ConferenciaTabelaCopiaSchema = z.object({
 export const ConferenciaPosCopiaSchema = z.object({
   tabelas_conferidas: z.array(ConferenciaTabelaCopiaSchema),
   divergencias: z.number().int().nonnegative(),
+  divergencias_por_tenant: z.number().int().nonnegative().optional(),
+  tabelas_ausentes: z.array(z.string()).optional(),
+  checksums_ok: z.boolean().optional(),
+  grants_verificados: z.boolean().optional(),
+  rls_isolamento_ok: z.boolean().optional(),
   ultima_migracao_origem: z.string().nullable(),
   ultima_migracao_destino: z.string().nullable(),
   migracoes_iguais: z.boolean(),
@@ -507,6 +519,7 @@ export const ProgressoOperacaoBancoSchema = z.object({
   worker_retomado: z.boolean(),
   erro_codigo: z.string().nullable(),
   erro_mensagem: z.string().nullable(),
+  erro_worker: z.string().nullable().optional(),
   iniciada_em_utc: z.string(),
   atualizada_em_utc: z.string(),
   concluida_em_utc: z.string().nullable(),
