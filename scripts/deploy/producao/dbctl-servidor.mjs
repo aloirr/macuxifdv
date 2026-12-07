@@ -32,9 +32,6 @@ import {
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFileCb);
 
 export const AAD_FDV = 'macuxi-dbctl:fdv:v1';
 const MAGIC_CIFRA = Buffer.from('MDB1');
@@ -56,6 +53,39 @@ export const TABELAS_CONFERENCIA_FDV = [
   'core.produto',
   'vendedor.pedido',
 ];
+
+export const TABELAS_CONFERENCIA_TENANT_FDV = [
+  'core.usuario',
+  'core.cliente',
+  'core.produto',
+  'vendedor.pedido',
+];
+
+const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Gera identificador PostgreSQL válido (<= 63 chars) para banco temporário de staging ou backup de cutover (BD-03). */
+export function montarNomeBancoTemporario(bancoBase, sufixo = 'stg') {
+  const baseLimpa = String(bancoBase ?? 'macuxi')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/^[^a-z_]/, 'b_');
+  const tag = randomBytes(4).toString('hex');
+  const prefixo = baseLimpa.slice(0, Math.max(1, 63 - sufixo.length - tag.length - 2));
+  return `${prefixo}_${sufixo}_${tag}`;
+}
+
+/** Localiza a rotina SQL oficial de reaplicação de GRANTs pós-restore (PR #1258 / BD-02). */
+export function resolverSqlGrantsPadrao() {
+  const candidatos = [
+    process.env.MACUXI_DBCTL_SQL_GRANTS,
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../db/sql/reaplicar-grants-pos-restore.sql'),
+    '/opt/macuxi-fdv-dbctl/reaplicar-grants-pos-restore.sql',
+  ];
+  for (const c of candidatos) {
+    if (typeof c === 'string' && c.trim() && existsSync(c.trim())) return c.trim();
+  }
+  return null;
+}
 
 /**
  * Filtra o TOC de `pg_restore --list` removendo objetos gerenciados pelo servidor DBaaS
@@ -368,13 +398,13 @@ function lerEnvSimples(caminho) {
   return out;
 }
 
-function versaoVectorSuficiente(v) {
+function versaoVectorSuficiente(v, minMinor = 8) {
   if (!v) return false;
   const m = /^(\d+)\.(\d+)/.exec(String(v).trim());
   if (!m) return false;
   const maj = Number(m[1]);
   const min = Number(m[2]);
-  return maj > 0 || min >= 8;
+  return maj > 0 || min >= minMinor;
 }
 
 /** Cria o template inicial das 4 etapas reais do verbo `copiar`. */
@@ -397,14 +427,30 @@ class ErroControlador extends Error {
 
 /** Executor padrão de comandos do host (sem shell livre: sempre `execFile`). */
 async function executarComandoPadrao(comando, args, op = {}) {
-  const { stdout, stderr } = await execFileAsync(comando, args, {
-    cwd: op.cwd,
-    env: op.env ? { ...process.env, ...op.env } : process.env,
-    input: op.input,
-    timeout: op.timeoutMs ?? 60_000,
-    maxBuffer: 16 * 1024 * 1024,
+  return new Promise((resolve, reject) => {
+    const filho = execFileCb(
+      comando,
+      args,
+      {
+        cwd: op.cwd,
+        env: op.env ? { ...process.env, ...op.env } : process.env,
+        timeout: op.timeoutMs ?? 60_000,
+        maxBuffer: 16 * 1024 * 1024,
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          err.stdout = stdout;
+          err.stderr = stderr;
+          reject(err);
+          return;
+        }
+        resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
+      },
+    );
+    if (op.input !== undefined && filho.stdin) {
+      filho.stdin.end(op.input);
+    }
   });
-  return { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') };
 }
 
 /**
@@ -418,6 +464,8 @@ export function criarControladorDbctl(op = {}) {
   const caminhoAuditoria = op.caminhoAuditoria ?? process.env.MACUXI_DBCTL_AUDIT_LOG ?? '/var/log/macuxi-fdv-dbctl/auditoria.jsonl';
   const caminhoLock = op.caminhoLock ?? process.env.MACUXI_DBCTL_LOCK ?? '/var/lock/macuxi-producao-vm.lock';
   const dirTmpBase = op.dirTmpBase ?? process.env.MACUXI_DBCTL_TMP_DIR ?? '/run/macuxi-fdv-dbctl/tmp';
+  const caminhoSqlGrants = op.caminhoSqlGrants !== undefined ? op.caminhoSqlGrants : resolverSqlGrantsPadrao();
+  const minVectorMinor = typeof op.minVectorMinor === 'number' && Number.isInteger(op.minVectorMinor) ? op.minVectorMinor : 8;
   const conferirRota = op.conferirRota ?? process.env.MACUXI_CONFERIR_ROTA !== '0';
   const timeoutSaudeMs = op.timeoutSaudeMs ?? 30_000;
   const intervaloSaudeMs = op.intervaloSaudeMs ?? 2_000;
@@ -735,8 +783,8 @@ export function criarControladorDbctl(op = {}) {
     if (!diag.createdb || !diag.createrole) {
       throw new ErroControlador('PRIVILEGIOS_INSUFICIENTES', 'O usuário admin informado precisa possuir privilégios CREATEDB e CREATEROLE.');
     }
-    if (!versaoVectorSuficiente(diag.vector_versao)) {
-      throw new ErroControlador('VECTOR_INDISPONIVEL', `Extensão pgvector >= 0.8 indisponível no destino (encontrado: ${diag.vector_versao ?? 'ausente'}).`);
+    if (!versaoVectorSuficiente(diag.vector_versao, minVectorMinor)) {
+      throw new ErroControlador('VECTOR_INDISPONIVEL', `Extensão pgvector >= 0.${minVectorMinor} indisponível no destino (encontrado: ${diag.vector_versao ?? 'ausente'}).`);
     }
     if (
       exigirEspaco &&
@@ -856,15 +904,58 @@ export function criarControladorDbctl(op = {}) {
     });
   }
 
+  async function confirmarWorkerRodandoCompose() {
+    if (op.confirmarWorkerRodando) {
+      return Boolean(await op.confirmarWorkerRodando());
+    }
+    if (op.retomarWorker) {
+      return true;
+    }
+    const res = await executar(
+      'docker',
+      ['compose', '--env-file', '.env', '--env-file', 'imagens.env', 'ps', '--status', 'running', '--services', 'worker'],
+      { cwd: dirApp, timeoutMs: 15_000 },
+    );
+    const servicos = String(res.stdout ?? '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    return servicos.includes('worker');
+  }
+
   async function retomarWorkerCompose() {
     if (op.retomarWorker) {
       await op.retomarWorker();
-      return;
+    } else {
+      await executar('docker', ['compose', '--env-file', '.env', '--env-file', 'imagens.env', 'start', 'worker'], {
+        cwd: dirApp,
+        timeoutMs: 30_000,
+      });
     }
-    await executar('docker', ['compose', '--env-file', '.env', '--env-file', 'imagens.env', 'start', 'worker'], {
-      cwd: dirApp,
-      timeoutMs: 30_000,
-    });
+    const rodando = await confirmarWorkerRodandoCompose();
+    if (!rodando) {
+      throw new ErroControlador(
+        'WORKER_NAO_RETOMADO',
+        'O serviço worker não retornou ao estado running após a tentativa de retomada.',
+      );
+    }
+  }
+
+  async function tentarRetomarWorkerSeguro(progresso, segredosParaRedigir = []) {
+    try {
+      await retomarWorkerCompose();
+      progresso.worker_retomado = true;
+      progresso.erro_worker = null;
+      return { ok: true, erro: null };
+    } catch (errWorker) {
+      const msgWorker = redigirSegredos(
+        errWorker instanceof Error ? errWorker.message : String(errWorker),
+        segredosParaRedigir,
+      );
+      progresso.worker_retomado = false;
+      progresso.erro_worker = msgWorker;
+      return { ok: false, erro: msgWorker };
+    }
   }
 
   async function aguardarSaude(limiteMs = timeoutSaudeMs) {
@@ -971,15 +1062,46 @@ export function criarControladorDbctl(op = {}) {
   }
 
   /**
-   * Garante de forma idempotente no destino:
-   * 1) banco `destino.banco` criado (com fallback de banco de manutenção `-d postgres` → `-d <banco>` → `-d template1`);
+   * Lê as credenciais obrigatórias dos papéis de aplicação da VM (`.env` e `portal.env`).
+   * Nunca engole falta de senha: falha fechada com `CONFIG_VM_INCOMPLETA` (BD-02).
+   */
+  function lerCredenciaisPapeisVm() {
+    const envVm = lerEnvSimples(path.join(dirApp, '.env'));
+    const portalVm = lerEnvSimples(path.join(dirApp, 'portal.env'));
+    const faltando = [];
+    if (!envVm.MACUXI_PG_APP_SENHA) faltando.push('MACUXI_PG_APP_SENHA (.env)');
+    if (!envVm.MACUXI_PG_WORKER_SENHA) faltando.push('MACUXI_PG_WORKER_SENHA (.env)');
+    if (!portalVm.MACUXI_PG_PORTAL_SENHA) faltando.push('MACUXI_PG_PORTAL_SENHA (portal.env)');
+    if (faltando.length > 0) {
+      throw new ErroControlador(
+        'CONFIG_VM_INCOMPLETA',
+        `Credenciais de papéis da VM ausentes para configurar e validar o banco destino: ${faltando.join(', ')}.`,
+      );
+    }
+    return {
+      appSenha: envVm.MACUXI_PG_APP_SENHA,
+      workerSenha: envVm.MACUXI_PG_WORKER_SENHA,
+      portalSenha: portalVm.MACUXI_PG_PORTAL_SENHA,
+      segredos: [envVm.MACUXI_PG_APP_SENHA, envVm.MACUXI_PG_WORKER_SENHA, portalVm.MACUXI_PG_PORTAL_SENHA],
+    };
+  }
+
+  /**
+   * Garante de forma idempotente no banco alvo do destino:
+   * 1) banco criado se faltar (com fallback `-d postgres` → `-d <banco>` → `-d template1`);
    * 2) extensão `vector` instalada;
    * 3) papel `macuxi_manutencao` concedido ao `destino.admin_usuario` com `WITH INHERIT TRUE`.
    */
-  async function garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido = null) {
+  async function garantirBancoEExtensao(
+    destino,
+    envDestino,
+    contextoDestino,
+    bancoManutencaoConhecido = null,
+    bancoAlvo = destino.banco,
+  ) {
     const { res: existe, bancoManutencao } = await executarPsqlComFallbackManutencao(
       destino,
-      `select 1 from pg_database where datname = '${destino.banco}'`,
+      `select 1 from pg_database where datname = '${bancoAlvo}'`,
       { env: envDestino, timeoutMs: 15_000 },
       {
         flags: ['-X', '-v', 'ON_ERROR_STOP=1', '-At'],
@@ -989,10 +1111,10 @@ export function criarControladorDbctl(op = {}) {
     );
     let bancoCriado = false;
     if (!existe.stdout.trim()) {
-      const bancoCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
+      const bancoCriacao = bancoManutencao === bancoAlvo ? 'template1' : bancoManutencao;
       await executarPg(
         'psql',
-        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoCriacao, '-c', `create database "${destino.banco}"`],
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoCriacao, '-c', `create database "${bancoAlvo}"`],
         { env: envDestino, timeoutMs: 30_000 },
         contextoDestino,
       );
@@ -1000,7 +1122,7 @@ export function criarControladorDbctl(op = {}) {
     }
     await executarPg(
       'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', 'create extension if not exists vector'],
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoAlvo, '-c', 'create extension if not exists vector'],
       { env: envDestino, timeoutMs: 30_000 },
       contextoDestino,
     );
@@ -1010,11 +1132,27 @@ export function criarControladorDbctl(op = {}) {
     ].join(' ');
     await executarPg(
       'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', sqlManutencao],
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoAlvo, '-c', sqlManutencao],
       { env: envDestino, timeoutMs: 15_000 },
       contextoDestino,
     );
     return { bancoCriado, bancoManutencao };
+  }
+
+  /** Garante extensões auxiliares tolerantes no banco alvo do destino. */
+  async function garantirExtensoesAuxiliares(bancoAlvo, envDestino, contextoDestino) {
+    for (const ext of ['pgcrypto', 'pg_trgm', 'unaccent']) {
+      try {
+        await executarPg(
+          'psql',
+          ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoAlvo, '-c', `create extension if not exists ${ext}`],
+          { env: envDestino, timeoutMs: 15_000 },
+          contextoDestino,
+        );
+      } catch {
+        // Tolerante: extensão opcional já pode existir ou não ser necessária no destino
+      }
+    }
   }
 
   /** Garante na origem, de forma tolerante/idempotente, que o admin origem herda `macuxi_manutencao` antes de ler/dump com RLS. */
@@ -1040,22 +1178,24 @@ export function criarControladorDbctl(op = {}) {
     }
   }
 
-  /** Aplica migrações e papéis SCRAM no banco destino usando o serviço `banco` do compose da VM. */
-  async function aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas = false } = {}) {
-    const envVm = lerEnvSimples(path.join(dirApp, '.env'));
-    const portalVm = lerEnvSimples(path.join(dirApp, 'portal.env'));
-    const faltando = [];
-    if (!envVm.MACUXI_PG_APP_SENHA) faltando.push('MACUXI_PG_APP_SENHA (.env)');
-    if (!envVm.MACUXI_PG_WORKER_SENHA) faltando.push('MACUXI_PG_WORKER_SENHA (.env)');
-    if (!portalVm.MACUXI_PG_PORTAL_SENHA) faltando.push('MACUXI_PG_PORTAL_SENHA (portal.env)');
-    if (faltando.length > 0) {
-      if (exigirSenhas) {
-        throw new ErroControlador(
-          'CONFIG_VM_INCOMPLETA',
-          `Credenciais de papéis da VM ausentes para aplicar migrações no novo banco: ${faltando.join(', ')}.`,
-        );
-      }
-      return false;
+  /**
+   * Executa a rotina oficial e idempotente de reaplicação de GRANTs pós-restore (PR #1258 / BD-02):
+   * - Preferencialmente via `psql -X -v ON_ERROR_STOP=1 -f db/sql/reaplicar-grants-pos-restore.sql`;
+   * - Fallback na VM via `docker compose ... banco reaplicar-grants` quando o `.sql` não estiver no host.
+   */
+  async function reaplicarGrantsPosRestoreDestino(destino, envDestino, contextoDestino, bancoAlvo = destino.banco) {
+    if (op.reaplicarGrantsDestino) {
+      await op.reaplicarGrantsDestino(destino, bancoAlvo);
+      return;
+    }
+    if (caminhoSqlGrants && existsSync(caminhoSqlGrants)) {
+      await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoAlvo, '-f', caminhoSqlGrants],
+        { env: envDestino, timeoutMs: 120_000 },
+        contextoDestino,
+      );
+      return;
     }
     try {
       await executar(
@@ -1065,22 +1205,58 @@ export function criarControladorDbctl(op = {}) {
           'run', '--rm', '--no-deps', '-T',
           '-e', `MACUXI_PG_HOST=${destino.host}`,
           '-e', `MACUXI_PG_PORTA=${destino.porta}`,
-          '-e', `MACUXI_PG_BANCO=${destino.banco}`,
+          '-e', `MACUXI_PG_BANCO=${bancoAlvo}`,
           '-e', `MACUXI_PG_ADMIN_USUARIO=${destino.admin_usuario}`,
           '-e', 'MACUXI_PG_ADMIN_SENHA',
-          'banco', 'migrar', 'up',
+          'banco', 'reaplicar-grants',
         ],
-        { cwd: dirApp, env: { MACUXI_PG_ADMIN_SENHA: destino.admin_senha }, timeoutMs: 180_000 },
+        { cwd: dirApp, env: { MACUXI_PG_ADMIN_SENHA: destino.admin_senha }, timeoutMs: 120_000 },
       );
-      return true;
     } catch (err) {
       if (err instanceof ErroControlador) throw err;
       if (err?.code === 'ENOENT') {
-        throw new ErroControlador('DOCKER_AUSENTE', 'Docker Compose não encontrado na VM para aplicar as migrações no banco destino.');
+        throw new ErroControlador('DOCKER_AUSENTE', 'Docker Compose e arquivo SQL de GRANTs ausentes para reaplicar privilégios pós-restore.');
       }
       const diag = diagnosticarErroPg(err, { ...contextoDestino, binario: 'docker' });
       throw new ErroControlador(diag.codigo, diag.mensagem);
     }
+  }
+
+  /**
+   * Aplica migrações/papéis SCRAM e SEMPRE executa a rotina oficial de GRANTs pós-restore no destino (BD-02).
+   * Exige credenciais válidas dos 3 papéis obrigatórios (sem `exigirSenhas: false`).
+   */
+  async function aplicarMigracoesDestino(destino, envDestino, contextoDestino, { bancoAlvo = destino.banco } = {}) {
+    lerCredenciaisPapeisVm();
+    if (op.aplicarMigracoesDestino) {
+      await op.aplicarMigracoesDestino(destino, bancoAlvo);
+    } else {
+      try {
+        await executar(
+          'docker',
+          [
+            'compose', '--env-file', '.env', '--env-file', 'imagens.env', '--profile', 'ferramentas',
+            'run', '--rm', '--no-deps', '-T',
+            '-e', `MACUXI_PG_HOST=${destino.host}`,
+            '-e', `MACUXI_PG_PORTA=${destino.porta}`,
+            '-e', `MACUXI_PG_BANCO=${bancoAlvo}`,
+            '-e', `MACUXI_PG_ADMIN_USUARIO=${destino.admin_usuario}`,
+            '-e', 'MACUXI_PG_ADMIN_SENHA',
+            'banco', 'migrar', 'up',
+          ],
+          { cwd: dirApp, env: { MACUXI_PG_ADMIN_SENHA: destino.admin_senha }, timeoutMs: 180_000 },
+        );
+      } catch (err) {
+        if (err instanceof ErroControlador) throw err;
+        if (err?.code === 'ENOENT') {
+          throw new ErroControlador('DOCKER_AUSENTE', 'Docker Compose não encontrado na VM para aplicar as migrações no banco destino.');
+        }
+        const diag = diagnosticarErroPg(err, { ...contextoDestino, binario: 'docker' });
+        throw new ErroControlador(diag.codigo, diag.mensagem);
+      }
+    }
+    await reaplicarGrantsPosRestoreDestino(destino, envDestino, contextoDestino, bancoAlvo);
+    return true;
   }
 
   /**
@@ -1158,17 +1334,110 @@ export function criarControladorDbctl(op = {}) {
     return { copiados: sanitizados.length };
   }
 
-  /** Prepara um banco zerado no destino: cria banco, instala vector, aplica migrações/papéis e copia superadmins ativos. */
+  /** Resolve um banco de manutenção distinto de `bancoExcluido` para operações DDL de staging/rename (BD-03). */
+  async function resolverBancoManutencaoExterno(bancoExcluido, bancoPreferido, envDestino, contextoDestino) {
+    const candidatos = [];
+    for (const nome of [bancoPreferido, 'postgres', 'template1']) {
+      if (typeof nome === 'string' && nome.trim() && nome.trim() !== bancoExcluido && !candidatos.includes(nome.trim())) {
+        candidatos.push(nome.trim());
+      }
+    }
+    for (const bancoAtual of candidatos) {
+      try {
+        await executar('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAtual, '-c', 'select 1'], {
+          env: envDestino,
+          timeoutMs: 10_000,
+        });
+        return bancoAtual;
+      } catch (err) {
+        if (erroBancoNaoExiste(err, bancoAtual)) continue;
+        const diag = diagnosticarErroPg(err, { ...contextoDestino, binario: 'psql' });
+        throw new ErroControlador(diag.codigo, diag.mensagem);
+      }
+    }
+    return null;
+  }
+
+  /** Encerra conexões ativas e remove banco temporário de staging/backup (tolerante a erro). */
+  async function limparBancoTemporario(nomeBancoTmp, bancoManutencao, envDestino) {
+    if (!nomeBancoTmp || !bancoManutencao || nomeBancoTmp === bancoManutencao) return;
+    try {
+      await executar(
+        'psql',
+        [
+          '-X', '-At', '-d', bancoManutencao,
+          '-c', `select pg_terminate_backend(pid) from pg_stat_activity where datname = '${nomeBancoTmp}' and pid <> pg_backend_pid()`,
+        ],
+        { env: envDestino, timeoutMs: 15_000 },
+      );
+    } catch {
+      // tolerante na limpeza
+    }
+    try {
+      await executar(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoManutencao, '-c', `drop database if exists "${nomeBancoTmp}"`],
+        { env: envDestino, timeoutMs: 30_000 },
+      );
+    } catch {
+      // tolerante na limpeza
+    }
+  }
+
+  /**
+   * Promove atomicamente `<nomeStaging>` para `<bancoDestino>` usando backup temporário + rollback em caso de erro (BD-03).
+   */
+  async function promoverStagingParaDestino(bancoDestino, nomeStaging, bancoManutencao, envDestino, contextoDestino) {
+    const nomeBackup = montarNomeBancoTemporario(bancoDestino, 'old');
+    await executarPg(
+      'psql',
+      [
+        '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoManutencao,
+        '-c', `select pg_terminate_backend(pid) from pg_stat_activity where datname in ('${bancoDestino}', '${nomeStaging}') and pid <> pg_backend_pid()`,
+      ],
+      { env: envDestino, timeoutMs: 15_000 },
+      contextoDestino,
+    );
+    await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoManutencao, '-c', `alter database "${bancoDestino}" rename to "${nomeBackup}"`],
+      { env: envDestino, timeoutMs: 30_000 },
+      contextoDestino,
+    );
+    try {
+      await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoManutencao, '-c', `alter database "${nomeStaging}" rename to "${bancoDestino}"`],
+        { env: envDestino, timeoutMs: 30_000 },
+        contextoDestino,
+      );
+    } catch (errPromover) {
+      // Reverte imediatamente o nome original para manter o destino intacto
+      await executar(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoManutencao, '-c', `alter database "${nomeBackup}" rename to "${bancoDestino}"`],
+        { env: envDestino, timeoutMs: 30_000 },
+      ).catch(() => {});
+      throw errPromover;
+    }
+    await limparBancoTemporario(nomeBackup, bancoManutencao, envDestino);
+  }
+
+  /** Prepara um banco zerado no destino: cria banco, instala vector, aplica migrações/papéis + GRANTs oficiais e copia superadmins ativos. */
   async function executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido = null) {
     if (op.executarPreparoLimpo) return op.executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido);
     const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
     const { bancoCriado } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
-    await aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas: true });
+    await aplicarMigracoesDestino(destino, envDestino, contextoDestino, { bancoAlvo: destino.banco });
     const { copiados } = await copiarSuperAdminsParaDestino(destino, dirTmp, envDestino, contextoDestino);
     return { bancoCriado, superadminsCopiados: copiados };
   }
 
-  /** Executa dump/restore completo + preparo de extensões e papéis SCRAM (Etapa 3 do `copiar`). */
+  /**
+   * Executa dump/restore completo com proteção `--single-transaction` (BD-03) e reaplicação oficial de GRANTs (BD-02).
+   * Quando o banco destino já existe e o admin possui `CREATEDB`, restaura e valida em banco staging temporário
+   * antes de promover atomicamente para `destino.banco`, garantindo que interrupções jamais mutilem o destino.
+   */
   async function executarCopiaDados(destino, dirTmp, opcoes = null, aoProgressoArg = null) {
     const opts =
       typeof opcoes === 'string'
@@ -1176,6 +1445,7 @@ export function criarControladorDbctl(op = {}) {
         : (opcoes ?? {});
     const bancoManutencaoConhecido = opts.bancoManutencao ?? null;
     const bancoOrigemOverride = opts.bancoOrigem ?? null;
+    const podeCriarBanco = opts.createdb !== false;
     const aoProgresso =
       typeof opts.aoProgresso === 'function'
         ? opts.aoProgresso
@@ -1187,142 +1457,599 @@ export function criarControladorDbctl(op = {}) {
     };
 
     if (op.executarCopiaDados) return op.executarCopiaDados(destino, dirTmp, opcoes);
+    // Falha rápido se credenciais obrigatórias dos papéis estiverem ausentes (BD-02)
+    lerCredenciaisPapeisVm();
+
     const arquivoDump = path.join(dirTmp, 'macuxi-origem.dump');
     const arquivoLista = path.join(dirTmp, 'restore.list');
     const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
 
-    // Passo 1/4: Criar banco destino se faltar, ativar vector >= 0.8 (obrigatória) e conceder macuxi_manutencao ao admin destino
+    // Verifica se o banco destino já existe e decide entre staging atômico ou criação direta (BD-03)
     notificarProgresso(45, 'Passo 1/4 · Preparando extensões e papéis no destino…');
-    const { bancoCriado } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
+    const { res: existeRes, bancoManutencao } = await executarPsqlComFallbackManutencao(
+      destino,
+      `select 1 from pg_database where datname = '${destino.banco}'`,
+      { env: envDestino, timeoutMs: 15_000 },
+      {
+        flags: ['-X', '-v', 'ON_ERROR_STOP=1', '-At'],
+        bancoPreferido: bancoManutencaoConhecido,
+        contexto: contextoDestino,
+      },
+    );
+    const destinoJaExiste = Boolean(existeRes.stdout.trim());
 
-    // Garantir extensões auxiliares usadas por schemas/migrações sem abortar caso alguma não seja necessária ou indisponível
-    for (const ext of ['pgcrypto', 'pg_trgm', 'unaccent']) {
-      try {
-        await executarPg(
-          'psql',
-          ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', `create extension if not exists ${ext}`],
-          { env: envDestino, timeoutMs: 15_000 },
-          contextoDestino,
-        );
-      } catch {
-        // Tolerante: extensão opcional já pode existir ou não ser necessária no destino
+    let bancoManutencaoExterno = null;
+    let usarStaging = false;
+    let nomeStaging = null;
+    if (destinoJaExiste && podeCriarBanco) {
+      bancoManutencaoExterno = await resolverBancoManutencaoExterno(
+        destino.banco,
+        bancoManutencao,
+        envDestino,
+        contextoDestino,
+      );
+      if (bancoManutencaoExterno) {
+        usarStaging = true;
+        nomeStaging = montarNomeBancoTemporario(destino.banco, 'stg');
       }
     }
 
-    // Passo 2/4: pg_dump --no-owner --no-privileges --enable-row-security da origem
-    //    (--enable-row-security é obrigatório em PG 16 DBaaS com admin NOSUPERUSER/NOBYPASSRLS + FORCE RLS + política manutencao)
-    notificarProgresso(55, 'Passo 2/4 · Gerando backup da origem (pg_dump)…');
-    const { envOrigem, contextoOrigem } = montarConexaoOrigem(bancoOrigemOverride);
-    await garantirManutencaoOrigem(envOrigem, contextoOrigem);
-    await executarPg(
-      'pg_dump',
-      ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', '--file', arquivoDump],
-      { env: envOrigem, timeoutMs: 600_000 },
-      contextoOrigem,
-    );
+    const bancoAlvo = usarStaging ? nomeStaging : destino.banco;
+    let bancoCriado = false;
+    let stagingPromovido = false;
 
-    // Passo 3/4: filtra TOC (sem EXTENSION/EVENT TRIGGER/SCHEMA public) -> pg_restore --use-list
-    notificarProgresso(68, 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…');
-    const listaRes = await executarPg(
-      'pg_restore',
-      ['--list', arquivoDump],
-      { env: envDestino, timeoutMs: 60_000 },
-      contextoDestino,
-    );
-    const tocFiltrado = filtrarTocRestore(listaRes.stdout);
-    writeFileSync(arquivoLista, tocFiltrado, { mode: 0o600 });
-    await executarPg(
-      'pg_restore',
-      ['--use-list', arquivoLista, '--no-comments', '--clean', '--if-exists', '--no-owner', '--no-privileges', '--exit-on-error', '-d', destino.banco, arquivoDump],
-      { env: envDestino, timeoutMs: 600_000 },
-      contextoDestino,
-    );
+    try {
+      const resBanco = await garantirBancoEExtensao(
+        destino,
+        envDestino,
+        contextoDestino,
+        usarStaging ? bancoManutencaoExterno : bancoManutencao,
+        bancoAlvo,
+      );
+      bancoCriado = !destinoJaExiste && resBanco.bancoCriado;
+      await garantirExtensoesAuxiliares(bancoAlvo, envDestino, contextoDestino);
 
-    // Passo 4/4: Reaplicar papéis SCRAM e grants no destino usando a imagem da VM
-    notificarProgresso(76, 'Passo 4/4 · Reaplicando papéis SCRAM e migrações…');
-    await aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas: false });
-    return { bancoCriado };
+      // Passo 2/4: pg_dump --no-owner --no-privileges --enable-row-security da origem
+      notificarProgresso(55, 'Passo 2/4 · Gerando backup da origem (pg_dump)…');
+      const { envOrigem, contextoOrigem } = montarConexaoOrigem(bancoOrigemOverride);
+      await garantirManutencaoOrigem(envOrigem, contextoOrigem);
+      await executarPg(
+        'pg_dump',
+        ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', '--file', arquivoDump],
+        { env: envOrigem, timeoutMs: 600_000 },
+        contextoOrigem,
+      );
+
+      // Passo 3/4: filtra TOC (sem EXTENSION/EVENT TRIGGER/SCHEMA public) -> pg_restore --single-transaction --use-list
+      notificarProgresso(
+        68,
+        usarStaging
+          ? 'Passo 3/4 · Restaurando tabelas em base staging atômica (pg_restore --single-transaction)…'
+          : 'Passo 3/4 · Restaurando tabelas no destino (pg_restore --single-transaction)…',
+      );
+      const listaRes = await executarPg(
+        'pg_restore',
+        ['--list', arquivoDump],
+        { env: envDestino, timeoutMs: 60_000 },
+        contextoDestino,
+      );
+      const tocFiltrado = filtrarTocRestore(listaRes.stdout);
+      writeFileSync(arquivoLista, tocFiltrado, { mode: 0o600 });
+      const argsRestore = [
+        '--use-list',
+        arquivoLista,
+        '--no-comments',
+        ...(destinoJaExiste && !usarStaging ? ['--clean', '--if-exists'] : []),
+        '--no-owner',
+        '--no-privileges',
+        '--exit-on-error',
+        '--single-transaction',
+        '-d',
+        bancoAlvo,
+        arquivoDump,
+      ];
+      await executarPg('pg_restore', argsRestore, { env: envDestino, timeoutMs: 600_000 }, contextoDestino);
+
+      // Passo 4/4: Reaplicar papéis SCRAM, migrações e rotina oficial de GRANTs pós-restore (BD-02)
+      notificarProgresso(76, 'Passo 4/4 · Reaplicando papéis SCRAM, migrações e GRANTs pós-restore…');
+      await aplicarMigracoesDestino(destino, envDestino, contextoDestino, { bancoAlvo });
+
+      if (usarStaging && nomeStaging && bancoManutencaoExterno) {
+        notificarProgresso(78, 'Validando base staging antes da troca atômica do destino…');
+        const confStaging = await executarConferenciaPosCopia(destino, dirTmp, {
+          bancoOrigem: bancoOrigemOverride,
+          bancoAlvo: nomeStaging,
+          conferirContagensOrigem: true,
+        });
+        validarConferenciaPosCopia(confStaging, true);
+        await promoverStagingParaDestino(destino.banco, nomeStaging, bancoManutencaoExterno, envDestino, contextoDestino);
+        stagingPromovido = true;
+      }
+
+      return { bancoCriado, usouStaging: usarStaging };
+    } finally {
+      if (usarStaging && nomeStaging && !stagingPromovido && bancoManutencaoExterno) {
+        await limparBancoTemporario(nomeStaging, bancoManutencaoExterno, envDestino);
+      }
+    }
   }
 
-  /** Conta linhas de uma tabela em 2 passos seguros (evita erro de parse `relation does not exist` quando ausente). */
-  async function contarTabelaSegura(tab, argsBase, env, contexto) {
+  /**
+   * Confere existência obrigatória de uma tabela (BD-01: NUNCA converte `to_regclass(...) IS NULL` em `0`)
+   * e retorna `{ existe, contagem }`.
+   */
+  async function contarTabelaObrigatoria(tab, argsBase, env, contexto) {
     const regRes = await executarPg(
       'psql',
-      [...argsBase, '-c', `select to_regclass('${tab}')`],
+      [...argsBase, '-c', `select coalesce(to_regclass('${tab}')::text, '')`],
       { env, timeoutMs: 15_000 },
       contexto,
     );
     const reg = regRes.stdout.trim();
-    if (!reg || reg === '0' || reg === 'f' || reg === 'false') return 0;
+    if (!reg || reg.toLowerCase() === 'null' || reg === '0' || reg === 'f' || reg === 'false') {
+      return { existe: false, contagem: 0 };
+    }
     const cntRes = await executarPg(
       'psql',
       [...argsBase, '-c', `select count(*) from ${tab}`],
       { env, timeoutMs: 15_000 },
       contexto,
     );
-    return Number(cntRes.stdout.trim() || '0');
+    const contagem = Number.parseInt(cntRes.stdout.trim(), 10);
+    if (!Number.isFinite(contagem) || contagem < 0) {
+      throw new ErroControlador('CONFERENCIA_FALHOU', `Contagem inválida ao conferir tabela obrigatória ${tab}.`);
+    }
+    return { existe: true, contagem };
   }
 
-  /** Etapa 4 do `copiar` e conferência pós-preparo: contagens (no modo completo), última migração, papéis e RLS = 0. */
+  /** Reconcilia `COUNT(*)` agrupado por `tenant_id` em tabela multi-tenant crítica (BD-01). */
+  async function contarPorTenant(tab, argsBase, env, contexto) {
+    const res = await executarPg(
+      'psql',
+      [
+        ...argsBase,
+        '-F', '|',
+        '-c', `select tenant_id::text, count(*)::bigint from ${tab} group by tenant_id order by tenant_id`,
+      ],
+      { env, timeoutMs: 20_000 },
+      contexto,
+    );
+    const mapa = new Map();
+    for (const linha of res.stdout.split(/\r?\n/)) {
+      const t = linha.trim();
+      if (!t || !t.includes('|')) continue;
+      const [tid, qtdStr] = t.split('|');
+      const qtd = Number.parseInt(qtdStr, 10);
+      if (tid && Number.isFinite(qtd)) mapa.set(tid, qtd);
+    }
+    return mapa;
+  }
+
+  function mapasTenantIguais(a, b) {
+    if (a.size !== b.size) return false;
+    for (const [k, v] of a.entries()) {
+      if (b.get(k) !== v) return false;
+    }
+    return true;
+  }
+
+  /** Calcula checksum determinístico em O(1) memória para uma tabela crítica (BD-05). */
+  async function checksumTabelaDeterministico(tab, argsBase, env, contexto) {
+    const res = await executarPg(
+      'psql',
+      [
+        ...argsBase,
+        '-c',
+        `select count(*)::text || '|' || coalesce(bit_xor(hashtextextended(to_jsonb(t)::text, 0)), 0)::text from ${tab} t`,
+      ],
+      { env, timeoutMs: 30_000 },
+      contexto,
+    );
+    return res.stdout.trim();
+  }
+
+  /**
+   * Executa verificações reais AUTENTICADAS com cada papel (`macuxi_app`, `macuxi_worker`, `macuxi_portal`)
+   * e prova isolamento RLS efetivo entre 2 empresas + 0 linhas sem `app.tenant_id` (BD-02).
+   */
+  async function verificarPapeisAutenticadosERls(destino, envDestino, contextoDestino, bancoAlvo = destino.banco) {
+    if (op.verificarPapeisAutenticados) {
+      return op.verificarPapeisAutenticados(destino, bancoAlvo);
+    }
+    const creds = lerCredenciaisPapeisVm();
+    const ctxComPapeis = {
+      ...contextoDestino,
+      segredos: [...(contextoDestino.segredos ?? []), ...creds.segredos],
+    };
+    const envParaPapel = (papel, senha) => ({
+      PGHOST: destino.host,
+      PGPORT: String(destino.porta),
+      PGUSER: papel,
+      PGPASSWORD: senha,
+      PGSSLMODE: envDestino.PGSSLMODE,
+      PGCONNECT_TIMEOUT: '15',
+      ...(envDestino.PGSSLROOTCERT ? { PGSSLROOTCERT: envDestino.PGSSLROOTCERT } : {}),
+    });
+
+    // Descobre até 2 tenants reais existentes (preferindo os que possuem registros em core.produto)
+    const tenantsRes = await executarPg(
+      'psql',
+      [
+        '-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo,
+        '-c',
+        'select id::text from (select t.id, exists(select 1 from core.produto p where p.tenant_id = t.id) as tem_prod from plataforma.tenant t where t.deleted_at is null) q order by tem_prod desc, id asc limit 2',
+      ],
+      { env: envDestino, timeoutMs: 15_000 },
+      contextoDestino,
+    );
+    const tenants = tenantsRes.stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((id) => RE_UUID.test(id));
+
+    const envApp = envParaPapel('macuxi_app', creds.appSenha);
+    const envWorker = envParaPapel('macuxi_worker', creds.workerSenha);
+    const envPortal = envParaPapel('macuxi_portal', creds.portalSenha);
+
+    // (a) + (c.1) macuxi_app SEM app.tenant_id deve retornar 0 linhas em core.produto (sem 42501!)
+    const semTenantRes = await executarPg(
+      'psql',
+      ['-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo, '-c', 'begin; select count(*) from core.produto; commit;'],
+      { env: envApp, timeoutMs: 15_000 },
+      ctxComPapeis,
+    );
+    const linhasSemTenant = Number.parseInt(semTenantRes.stdout.trim(), 10);
+    if (!Number.isFinite(linhasSemTenant) || linhasSemTenant !== 0) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        `Isolamento RLS violado: macuxi_app sem app.tenant_id enxergou ${semTenantRes.stdout.trim() || 'valor inválido'} linha(s) em core.produto.`,
+      );
+    }
+
+    // (a) + (c.2) macuxi_app COM app.tenant_id: isolamento efetivo entre 2 empresas (A não vê B; B não vê A)
+    const consultarAppPorTenant = async (tenantId) => {
+      const sql = [
+        'begin;',
+        `do $$ begin perform set_config('app.tenant_id', '${tenantId}', true); end $$;`,
+        `select count(*), count(*) filter (where tenant_id::text <> '${tenantId}') from core.produto;`,
+        'commit;',
+      ].join(' ');
+      const res = await executarPg(
+        'psql',
+        ['-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', bancoAlvo, '-c', sql],
+        { env: envApp, timeoutMs: 15_000 },
+        ctxComPapeis,
+      );
+      const linha = res.stdout
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .pop() ?? '';
+      const [totalStr, outrosStr] = linha.split('|');
+      const total = Number.parseInt(totalStr, 10);
+      const outros = Number.parseInt(outrosStr, 10);
+      if (!Number.isFinite(total) || !Number.isFinite(outros)) {
+        throw new ErroControlador('CONFERENCIA_FALHOU', 'Resposta inválida ao validar consulta autenticada de macuxi_app em core.produto.');
+      }
+      if (outros !== 0) {
+        throw new ErroControlador(
+          'CONFERENCIA_FALHOU',
+          `Isolamento RLS violado: macuxi_app com tenant ${tenantId} enxergou ${outros} produto(s) de outra empresa.`,
+        );
+      }
+      return total;
+    };
+
+    if (tenants.length >= 2) {
+      const [tenantA, tenantB] = tenants;
+      const adminCountsRes = await executarPg(
+        'psql',
+        [
+          '-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', bancoAlvo,
+          '-c',
+          `select count(*) filter (where tenant_id = '${tenantA}'::uuid), count(*) filter (where tenant_id = '${tenantB}'::uuid) from core.produto`,
+        ],
+        { env: envDestino, timeoutMs: 15_000 },
+        contextoDestino,
+      );
+      const [espAStr, espBStr] = adminCountsRes.stdout.trim().split('|');
+      const espA = Number.parseInt(espAStr, 10);
+      const espB = Number.parseInt(espBStr, 10);
+      const vistoA = await consultarAppPorTenant(tenantA);
+      const vistoB = await consultarAppPorTenant(tenantB);
+      if ((Number.isFinite(espA) && vistoA !== espA) || (Number.isFinite(espB) && vistoB !== espB)) {
+        throw new ErroControlador(
+          'CONFERENCIA_FALHOU',
+          `Contagem de core.produto como macuxi_app divergiu do esperado por empresa (A=${vistoA}/${espA}, B=${vistoB}/${espB}).`,
+        );
+      }
+    } else if (tenants.length === 1) {
+      const tenantA = tenants[0];
+      const tenantSintetico =
+        tenantA.toLowerCase() === '00000000-0000-4000-8000-000000000099'
+          ? '00000000-0000-4000-8000-000000000098'
+          : '00000000-0000-4000-8000-000000000099';
+      await consultarAppPorTenant(tenantA);
+      const vistoOutro = await consultarAppPorTenant(tenantSintetico);
+      if (vistoOutro !== 0) {
+        throw new ErroControlador(
+          'CONFERENCIA_FALHOU',
+          `Isolamento RLS violado: tenant sintético enxergou ${vistoOutro} produto(s) de outra empresa.`,
+        );
+      }
+    } else {
+      await consultarAppPorTenant('00000000-0000-4000-8000-000000000001');
+    }
+
+    // (b.1) Verificação autenticada como macuxi_worker (consulta representativa de plataforma.evento e tenants_ativos)
+    const workerRes = await executarPg(
+      'psql',
+      [
+        '-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', bancoAlvo,
+        '-c', 'select (select count(*) from plataforma.evento), (select count(*) from plataforma.tenants_ativos())',
+      ],
+      { env: envWorker, timeoutMs: 15_000 },
+      ctxComPapeis,
+    );
+    const workerPartes = workerRes.stdout.trim().split('|');
+    if (workerPartes.length < 2 || !Number.isFinite(Number.parseInt(workerPartes[0], 10))) {
+      throw new ErroControlador('CONFERENCIA_FALHOU', 'Consulta autenticada como macuxi_worker falhou na conferência pós-cópia.');
+    }
+
+    // (b.2) Verificação autenticada como macuxi_portal (consulta representativa via função SECURITY DEFINER sa_*)
+    const portalRes = await executarPg(
+      'psql',
+      [
+        '-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo,
+        '-c', "select count(*) from plataforma.sa_contas_para_login('verificacao-dbctl@macuxi.invalid')",
+      ],
+      { env: envPortal, timeoutMs: 15_000 },
+      ctxComPapeis,
+    );
+    if (!Number.isFinite(Number.parseInt(portalRes.stdout.trim(), 10))) {
+      throw new ErroControlador('CONFERENCIA_FALHOU', 'Consulta autenticada como macuxi_portal falhou na conferência pós-cópia.');
+    }
+
+    // Menor privilégio: garante que bloqueios críticos permaneceram revogados pós-restore
+    const privRes = await executarPg(
+      'psql',
+      [
+        '-q', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', bancoAlvo,
+        '-c',
+        "select has_table_privilege('macuxi_app', 'public.macuxi_migracao', 'SELECT'), has_table_privilege('macuxi_app', 'plataforma.super_admin', 'SELECT'), has_table_privilege('macuxi_worker', 'core.produto', 'SELECT'), has_table_privilege('macuxi_portal', 'core.produto', 'SELECT')",
+      ],
+      { env: envDestino, timeoutMs: 15_000 },
+      contextoDestino,
+    );
+    if (privRes.stdout.trim() !== 'f|f|f|f') {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        `Privilégios excessivos detectados pós-restore nos papéis de aplicação (${privRes.stdout.trim()}).`,
+      );
+    }
+
+    return { grantsVerificados: true, rlsIsolamentoOk: true };
+  }
+
+  /** Valida todos os critérios obrigatórios da conferência pós-cópia/pós-preparo (BD-01/BD-02/BD-05). */
+  function validarConferenciaPosCopia(conf, modoCompleto = true) {
+    if (Array.isArray(conf.tabelas_ausentes) && conf.tabelas_ausentes.length > 0) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        `Tabela(s) obrigatória(s) ausente(s) na conferência: ${conf.tabelas_ausentes.join(', ')}.`,
+      );
+    }
+    if (modoCompleto && conf.divergencias > 0) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        `Conferência pós-cópia encontrou ${conf.divergencias} tabela(s) com contagem ou checksum divergente.`,
+      );
+    }
+    if (modoCompleto && (conf.divergencias_por_tenant ?? 0) > 0) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        `Conferência pós-cópia encontrou ${conf.divergencias_por_tenant} tabela(s) multi-tenant com divergência por empresa (tenant_id).`,
+      );
+    }
+    if (modoCompleto && conf.checksums_ok === false) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        'Conferência pós-cópia detectou divergência de checksum determinístico nas tabelas críticas.',
+      );
+    }
+    if (!conf.migracoes_iguais) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        'A última migração aplicada no destino está ausente ou diverge da origem.',
+      );
+    }
+    if (!conf.papeis_ok) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        'Papéis de aplicação (macuxi_app/worker/portal) fora do padrão no destino.',
+      );
+    }
+    if (conf.rls_violacoes > 0) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        `Conferência RLS encontrou ${conf.rls_violacoes} violação(ões) ou divergência de políticas/FORCE RLS no destino.`,
+      );
+    }
+    if (conf.grants_verificados === false || conf.rls_isolamento_ok === false) {
+      throw new ErroControlador(
+        'CONFERENCIA_FALHOU',
+        'Falha na verificação autenticada dos papéis (macuxi_app/worker/portal) ou no teste efetivo de isolamento RLS.',
+      );
+    }
+  }
+
+  /**
+   * Etapa 4 do `copiar` e conferência pós-preparo (BD-01, BD-02, BD-05):
+   * - existência obrigatória das 6 tabelas (sem mascarar ausente como 0);
+   * - contagens totais + reconciliação por `tenant_id` nas 4 tabelas multi-tenant críticas;
+   * - checksum determinístico das tabelas críticas;
+   * - última migração não-nula e idêntica (proíbe `null === null`);
+   * - papéis + políticas/`FORCE RLS` + verificação autenticada de `macuxi_app`, `macuxi_worker` e `macuxi_portal` com isolamento RLS.
+   */
   async function executarConferenciaPosCopia(destino, dirTmp, opConf = {}) {
     if (op.executarConferenciaPosCopia) return op.executarConferenciaPosCopia(destino, opConf);
     const conferirContagensOrigem = opConf.conferirContagensOrigem !== false;
     const bancoOrigemOverride = opConf.bancoOrigem ?? null;
+    const bancoAlvo = opConf.bancoAlvo ?? destino.banco;
     const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
 
     const tabelasConferidas = [];
-    let divergencias = 0;
+    const tabelasAusentes = [];
+    let divergenciasPorTenant = 0;
+    let checksumsOk = true;
     let migOrigem = null;
     const sqlMig = "select coalesce((select nome from public.macuxi_migracao order by aplicada_em desc, nome desc limit 1), '')";
+    const sqlRlsResumo =
+      "select count(*) filter (where not c.relrowsecurity or not c.relforcerowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid)), count(*) filter (where c.relrowsecurity and c.relforcerowsecurity), coalesce((select count(*) from pg_policy p join pg_class pc on pc.oid = p.polrelid join pg_namespace pn on pn.oid = pc.relnamespace where pn.nspname not in ('pg_catalog','information_schema','public') and pn.nspname not like 'pg\\_%'), 0) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg\\_%'";
+
+    let envOrigem = null;
+    let contextoOrigem = null;
 
     if (conferirContagensOrigem) {
-      const { envOrigem, contextoOrigem } = montarConexaoOrigem(bancoOrigemOverride);
-      for (const tab of TABELAS_CONFERENCIA_FDV) {
-        const [origem, dest] = await Promise.all([
-          contarTabelaSegura(tab, ['-X', '-At'], envOrigem, contextoOrigem),
-          contarTabelaSegura(tab, ['-X', '-At', '-d', destino.banco], envDestino, contextoDestino),
-        ]);
-        tabelasConferidas.push({ tabela: tab, origem, destino: dest, igual: origem === dest });
-      }
-      divergencias = tabelasConferidas.filter((t) => !t.igual).length;
+      const orig = montarConexaoOrigem(bancoOrigemOverride);
+      envOrigem = orig.envOrigem;
+      contextoOrigem = orig.contextoOrigem;
+      await garantirManutencaoOrigem(envOrigem, contextoOrigem);
 
-      const mo = await executarPg('psql', ['-X', '-At', '-c', sqlMig], { env: envOrigem, timeoutMs: 10_000 }, contextoOrigem).catch(() => ({ stdout: '' }));
+      for (const tab of TABELAS_CONFERENCIA_FDV) {
+        const [origInfo, destInfo] = await Promise.all([
+          contarTabelaObrigatoria(tab, ['-X', '-v', 'ON_ERROR_STOP=1', '-At'], envOrigem, contextoOrigem),
+          contarTabelaObrigatoria(tab, ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo], envDestino, contextoDestino),
+        ]);
+        if (!origInfo.existe) tabelasAusentes.push(`origem:${tab}`);
+        if (!destInfo.existe) tabelasAusentes.push(`destino:${tab}`);
+
+        let tabelaIgual = origInfo.existe && destInfo.existe && origInfo.contagem === destInfo.contagem;
+        if (origInfo.existe && destInfo.existe) {
+          if (TABELAS_CONFERENCIA_TENANT_FDV.includes(tab)) {
+            const [porTenantOrigem, porTenantDest] = await Promise.all([
+              contarPorTenant(tab, ['-X', '-v', 'ON_ERROR_STOP=1', '-At'], envOrigem, contextoOrigem),
+              contarPorTenant(tab, ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo], envDestino, contextoDestino),
+            ]);
+            if (!mapasTenantIguais(porTenantOrigem, porTenantDest)) {
+              divergenciasPorTenant += 1;
+              tabelaIgual = false;
+            }
+          }
+          const [hashOrigem, hashDest] = await Promise.all([
+            checksumTabelaDeterministico(tab, ['-X', '-v', 'ON_ERROR_STOP=1', '-At'], envOrigem, contextoOrigem),
+            checksumTabelaDeterministico(tab, ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo], envDestino, contextoDestino),
+          ]);
+          if (!hashOrigem || !hashDest || hashOrigem !== hashDest) {
+            checksumsOk = false;
+            tabelaIgual = false;
+          }
+        }
+        tabelasConferidas.push({
+          tabela: tab,
+          origem: origInfo.contagem,
+          destino: destInfo.contagem,
+          igual: tabelaIgual,
+        });
+      }
+
+      const mo = await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-c', sqlMig],
+        { env: envOrigem, timeoutMs: 10_000 },
+        contextoOrigem,
+      );
       migOrigem = mo.stdout.trim() || null;
+    } else {
+      // Mesmo no modo `preparar superadmin`, exige existência obrigatória das 6 tabelas no destino (BD-01)
+      for (const tab of TABELAS_CONFERENCIA_FDV) {
+        const destInfo = await contarTabelaObrigatoria(
+          tab,
+          ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo],
+          envDestino,
+          contextoDestino,
+        );
+        if (!destInfo.existe) tabelasAusentes.push(`destino:${tab}`);
+      }
     }
 
-    const md = await executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlMig], { env: envDestino, timeoutMs: 10_000 }, contextoDestino).catch(() => ({ stdout: '' }));
+    const divergencias = tabelasConferidas.filter((t) => !t.igual).length;
+
+    const md = await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo, '-c', sqlMig],
+      { env: envDestino, timeoutMs: 10_000 },
+      contextoDestino,
+    );
     const migDestino = md.stdout.trim() || null;
+    // BD-05: proibido `migOrigem === null && migDestino === null` dar `migracoes_iguais: true`
+    const migracoesIguais = conferirContagensOrigem
+      ? Boolean(migOrigem && migDestino && migOrigem === migDestino)
+      : Boolean(migDestino);
 
     const papeisRes = await executarPg(
       'psql',
-      ['-X', '-At', '-F', '|', '-d', destino.banco, '-c', "select rolname, rolcanlogin, rolsuper, rolbypassrls, pg_has_role(rolname, 'macuxi_manutencao', 'MEMBER') from pg_roles where rolname in ('macuxi_app','macuxi_portal','macuxi_worker') order by 1"],
+      [
+        '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', bancoAlvo,
+        '-c', "select rolname, rolcanlogin, rolsuper, rolbypassrls, pg_has_role(rolname, 'macuxi_manutencao', 'MEMBER') from pg_roles where rolname in ('macuxi_app','macuxi_portal','macuxi_worker') order by 1",
+      ],
       { env: envDestino, timeoutMs: 10_000 },
       contextoDestino,
     );
     const papeisOk = papeisRes.stdout.trim() === 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f';
 
-    const rlsRes = await executarPg(
+    const rlsDestRes = await executarPg(
       'psql',
-      ['-X', '-At', '-d', destino.banco, '-c', "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg\\_%' and (not c.relrowsecurity or not c.relforcerowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid))"],
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', bancoAlvo, '-c', sqlRlsResumo],
       { env: envDestino, timeoutMs: 10_000 },
       contextoDestino,
     );
-    const rlsViolacoes = Number(rlsRes.stdout.trim() || '0');
+    const rlsDestPartes = rlsDestRes.stdout.trim().split('|');
+    let rlsViolacoes = Number.parseInt(rlsDestPartes[0] || '0', 10) || 0;
+    const forceRlsDest = Number.parseInt(rlsDestPartes[1] || '0', 10) || 0;
+    const politicasDest = Number.parseInt(rlsDestPartes[2] || '0', 10) || 0;
+
+    if (conferirContagensOrigem && envOrigem && contextoOrigem) {
+      const rlsOrigRes = await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-c', sqlRlsResumo],
+        { env: envOrigem, timeoutMs: 10_000 },
+        contextoOrigem,
+      );
+      const rlsOrigPartes = rlsOrigRes.stdout.trim().split('|');
+      const forceRlsOrig = Number.parseInt(rlsOrigPartes[1] || '0', 10) || 0;
+      const politicasOrig = Number.parseInt(rlsOrigPartes[2] || '0', 10) || 0;
+      if (forceRlsDest < forceRlsOrig) rlsViolacoes += forceRlsOrig - forceRlsDest;
+      if (politicasDest < politicasOrig) rlsViolacoes += politicasOrig - politicasDest;
+    }
 
     const vecRes = await executarPg(
       'psql',
-      ['-X', '-At', '-d', destino.banco, '-c', "select coalesce((select extversion from pg_extension where extname = 'vector'), '')"],
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo, '-c', "select coalesce((select extversion from pg_extension where extname = 'vector'), '')"],
       { env: envDestino, timeoutMs: 10_000 },
       contextoDestino,
     );
     const vectorVersao = vecRes.stdout.trim() || null;
 
+    let grantsVerificados = false;
+    let rlsIsolamentoOk = false;
+    if (tabelasAusentes.length === 0 && papeisOk && rlsViolacoes === 0) {
+      const verif = await verificarPapeisAutenticadosERls(destino, envDestino, contextoDestino, bancoAlvo);
+      grantsVerificados = Boolean(verif.grantsVerificados);
+      rlsIsolamentoOk = Boolean(verif.rlsIsolamentoOk);
+    }
+
     return {
       tabelas_conferidas: tabelasConferidas,
       divergencias,
+      divergencias_por_tenant: divergenciasPorTenant,
+      tabelas_ausentes: tabelasAusentes,
+      checksums_ok: checksumsOk,
+      grants_verificados: grantsVerificados,
+      rls_isolamento_ok: rlsIsolamentoOk,
       ultima_migracao_origem: migOrigem,
       ultima_migracao_destino: migDestino,
-      migracoes_iguais: conferirContagensOrigem ? migOrigem === migDestino : true,
+      migracoes_iguais: migracoesIguais,
       papeis_ok: papeisOk,
       rls_violacoes: rlsViolacoes,
       vector_versao: vectorVersao,
@@ -1358,15 +2085,22 @@ export function criarControladorDbctl(op = {}) {
     }
   }
 
-  /** Coleta resumo seguro de um banco individual do servidor destino (tolerante a falta de permissão CONNECT). */
+  /**
+   * Coleta resumo seguro de um banco individual do servidor destino (BD-05):
+   * - substitui `pg_class.reltuples` por `SELECT EXISTS (SELECT 1 FROM plataforma.tenant LIMIT 1)`;
+   * - diferencia explicitamente `'vazio'`, `'incompleto'`, `'preparado'`, `'com_dados'`, `'outro_sistema'` e `'historico_ilegivel'`;
+   * - nunca engole erro ao ler `public.macuxi_migracao` (erro => `'historico_ilegivel'`).
+   */
   async function inspecionarBancoUnico(envDestino, contextoDestino, nomeBanco, tamanhoBytes) {
+    const condObrigatorias = TABELAS_CONFERENCIA_FDV.map((t) => `to_regclass('${t}') is not null`).join(' and ');
     const sqlResumo = [
       'select',
       "  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg\\_%'),",
       "  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg\\_%'),",
       "  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg\\_%' and (not c.relrowsecurity or not c.relforcerowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid))),",
       "  (to_regclass('public.macuxi_migracao') is not null),",
-      "  case when to_regclass('plataforma.tenant') is not null then coalesce((select greatest(coalesce(reltuples, 0), 0)::bigint from pg_class where oid = 'plataforma.tenant'::regclass), 0) else 0 end",
+      "  (to_regclass('plataforma.tenant') is not null),",
+      `  (${condObrigatorias})`,
     ].join(' ');
     try {
       const res = await executarPg(
@@ -1376,7 +2110,7 @@ export function criarControladorDbctl(op = {}) {
         contextoDestino,
       );
       const partes = res.stdout.trim().split('|');
-      if (partes.length < 5) {
+      if (partes.length < 6) {
         return {
           nome: nomeBanco,
           tamanho_bytes: tamanhoBytes,
@@ -1387,28 +2121,80 @@ export function criarControladorDbctl(op = {}) {
         };
       }
       const tabelasTotal = Math.max(0, Number.parseInt(partes[0], 10) || 0);
+      const tabelasDominio = Math.max(0, Number.parseInt(partes[1], 10) || 0);
       const rlsViolacoes = Math.max(0, Number.parseInt(partes[2], 10) || 0);
       const temMigracao = partes[3] === 't';
-      const tenantsEst = Math.max(0, Number.parseInt(partes[4], 10) || 0);
+      const temTabelaTenant = partes[4] === 't';
+      const tabelasObrigatoriasOk = partes[5] === 't';
 
-      let ultimaMigracao = null;
-      if (temMigracao) {
-        const migRes = await executarPg(
-          'psql',
-          ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', nomeBanco, '-c', "select coalesce((select nome from public.macuxi_migracao order by aplicada_em desc, nome desc limit 1), '')"],
-          { env: envDestino, timeoutMs: 8_000 },
-          contextoDestino,
-        ).catch(() => ({ stdout: '' }));
-        ultimaMigracao = migRes.stdout.trim() || null;
+      if (tabelasTotal === 0) {
+        return {
+          nome: nomeBanco,
+          tamanho_bytes: tamanhoBytes,
+          tabelas_qtd: 0,
+          ultima_migracao: null,
+          rls_violacoes: null,
+          situacao: 'vazio',
+        };
       }
 
-      let situacao = 'vazio';
-      if (tabelasTotal === 0) {
-        situacao = 'vazio';
-      } else if (temMigracao) {
-        situacao = tenantsEst > 0 ? 'com_dados' : 'preparado';
-      } else {
-        situacao = 'outro_sistema';
+      if (!temMigracao) {
+        return {
+          nome: nomeBanco,
+          tamanho_bytes: tamanhoBytes,
+          tabelas_qtd: tabelasTotal,
+          ultima_migracao: null,
+          rls_violacoes: null,
+          situacao: 'outro_sistema',
+        };
+      }
+
+      // BD-05: nunca engolir erro ao ler `public.macuxi_migracao`
+      let ultimaMigracao = null;
+      try {
+        const migRes = await executarPg(
+          'psql',
+          [
+            '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', nomeBanco,
+            '-c', "select coalesce((select nome from public.macuxi_migracao order by aplicada_em desc, nome desc limit 1), '')",
+          ],
+          { env: envDestino, timeoutMs: 8_000 },
+          contextoDestino,
+        );
+        ultimaMigracao = migRes.stdout.trim() || null;
+      } catch {
+        return {
+          nome: nomeBanco,
+          tamanho_bytes: tamanhoBytes,
+          tabelas_qtd: tabelasTotal,
+          ultima_migracao: null,
+          rls_violacoes: null,
+          situacao: 'historico_ilegivel',
+        };
+      }
+
+      // BD-05: apenas `macuxi_migracao` sem schemas/tabelas obrigatórias (ou histórico vazio) => `'incompleto'`, nunca `'preparado'`
+      if (!tabelasObrigatoriasOk || tabelasDominio === 0 || !ultimaMigracao) {
+        return {
+          nome: nomeBanco,
+          tamanho_bytes: tamanhoBytes,
+          tabelas_qtd: tabelasTotal,
+          ultima_migracao: ultimaMigracao,
+          rls_violacoes: rlsViolacoes,
+          situacao: 'incompleto',
+        };
+      }
+
+      // BD-05: `SELECT EXISTS (SELECT 1 FROM plataforma.tenant LIMIT 1)` no lugar de `pg_class.reltuples`
+      let temDadosTenant = false;
+      if (temTabelaTenant) {
+        const tenantRes = await executarPg(
+          'psql',
+          ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', nomeBanco, '-c', 'select exists (select 1 from plataforma.tenant limit 1)'],
+          { env: envDestino, timeoutMs: 8_000 },
+          contextoDestino,
+        );
+        temDadosTenant = tenantRes.stdout.trim() === 't';
       }
 
       return {
@@ -1416,8 +2202,8 @@ export function criarControladorDbctl(op = {}) {
         tamanho_bytes: tamanhoBytes,
         tabelas_qtd: tabelasTotal,
         ultima_migracao: ultimaMigracao,
-        rls_violacoes: temMigracao ? rlsViolacoes : null,
-        situacao,
+        rls_violacoes: rlsViolacoes,
+        situacao: temDadosTenant ? 'com_dados' : 'preparado',
       };
     } catch {
       return {
@@ -1712,6 +2498,7 @@ export function criarControladorDbctl(op = {}) {
             const resCopia = await executarCopiaDados(destino, dirTmp, {
               bancoManutencao: reg.diagnostico?.banco_manutencao ?? null,
               bancoOrigem: null,
+              createdb: reg.diagnostico?.createdb !== false,
             });
             if (resCopia?.bancoCriado) bancoCriado = true;
           } else {
@@ -1721,12 +2508,7 @@ export function criarControladorDbctl(op = {}) {
           const conf = await executarConferenciaPosCopia(destino, dirTmp, {
             conferirContagensOrigem: modoPreparo === 'completo',
           });
-          if (!conf.papeis_ok) {
-            throw new ErroControlador('CONFERENCIA_FALHOU', 'Papéis de aplicação (macuxi_app/worker/portal) fora do padrão no destino.');
-          }
-          if (conf.rls_violacoes > 0) {
-            throw new ErroControlador('CONFERENCIA_FALHOU', `Conferência RLS encontrou ${conf.rls_violacoes} violação(ões) no destino.`);
-          }
+          validarConferenciaPosCopia(conf, modoPreparo === 'completo');
           resumo = {
             banco_criado: bancoCriado,
             ultima_migracao: conf.ultima_migracao_destino,
@@ -1809,6 +2591,7 @@ export function criarControladorDbctl(op = {}) {
       worker_retomado: true,
       erro_codigo: null,
       erro_mensagem: null,
+      erro_worker: null,
       iniciada_em_utc: iniciadaEm,
       atualizada_em_utc: iniciadaEm,
       concluida_em_utc: null,
@@ -1859,10 +2642,11 @@ export function criarControladorDbctl(op = {}) {
           await pausarWorkerCompose();
           workerPausado = true;
           progresso.worker_retomado = false;
+          progresso.erro_worker = null;
           atualizarEtapa(1, { status: 'concluida', concluida_em_utc: agoraIso(), detalhe: 'Worker pausado com segurança' });
           progresso.progresso_pct = 40;
 
-          // Etapa 3: preparar vector + papéis SCRAM e copiar 100% via pg_dump --no-owner --no-privileges / pg_restore
+          // Etapa 3: preparar vector + papéis SCRAM e copiar 100% via pg_dump/pg_restore --single-transaction + GRANTs oficiais
           progresso.etapa_atual = 3;
           atualizarEtapa(2, {
             status: 'em_andamento',
@@ -1872,6 +2656,7 @@ export function criarControladorDbctl(op = {}) {
           await executarCopiaDados(destino, dirTmp, {
             bancoManutencao: diag.banco_manutencao ?? null,
             bancoOrigem,
+            createdb: diag.createdb !== false,
             aoProgresso: (pct, detalhe) => {
               progresso.progresso_pct = pct;
               atualizarEtapa(2, { detalhe });
@@ -1880,23 +2665,12 @@ export function criarControladorDbctl(op = {}) {
           atualizarEtapa(2, { status: 'concluida', concluida_em_utc: agoraIso(), detalhe: 'Dump e restauração concluídos sem erros' });
           progresso.progresso_pct = 80;
 
-          // Etapa 4: conferência pós-cópia (contagem origem × destino, última migração, papéis e RLS = 0)
+          // Etapa 4: conferência pós-cópia (6 tabelas, contagens por tenant, checksum, migração, papéis autenticados e RLS = 0)
           progresso.etapa_atual = 4;
-          atualizarEtapa(3, { status: 'em_andamento', iniciada_em_utc: agoraIso(), detalhe: 'Conferindo contagens origem × destino, migração, papéis e RLS' });
+          atualizarEtapa(3, { status: 'em_andamento', iniciada_em_utc: agoraIso(), detalhe: 'Conferindo contagens, checksum, migração, papéis autenticados e RLS' });
           const conf = await executarConferenciaPosCopia(destino, dirTmp, { bancoOrigem });
           progresso.conferencia_pos_copia = conf;
-          if (conf.divergencias > 0) {
-            throw new ErroControlador('CONFERENCIA_FALHOU', `Conferência pós-cópia encontrou ${conf.divergencias} tabela(s) com contagem divergente.`);
-          }
-          if (!conf.migracoes_iguais) {
-            throw new ErroControlador('CONFERENCIA_FALHOU', 'A última migração aplicada no destino diverge da origem.');
-          }
-          if (!conf.papeis_ok) {
-            throw new ErroControlador('CONFERENCIA_FALHOU', 'Papéis de aplicação (macuxi_app/worker/portal) fora do padrão no destino.');
-          }
-          if (conf.rls_violacoes > 0) {
-            throw new ErroControlador('CONFERENCIA_FALHOU', `Conferência RLS encontrou ${conf.rls_violacoes} violação(ões) no destino.`);
-          }
+          validarConferenciaPosCopia(conf, true);
           atualizarEtapa(3, {
             status: 'concluida',
             concluida_em_utc: agoraIso(),
@@ -1904,9 +2678,14 @@ export function criarControladorDbctl(op = {}) {
           });
 
           if (workerPausado) {
-            await retomarWorkerCompose();
             workerPausado = false;
-            progresso.worker_retomado = true;
+            const resWorker = await tentarRetomarWorkerSeguro(progresso, segredosParaRedigir);
+            if (!resWorker.ok) {
+              throw new ErroControlador(
+                'WORKER_NAO_RETOMADO',
+                resWorker.erro ?? 'Falha ao retomar o worker de escrita após a cópia.',
+              );
+            }
           }
 
           return conf;
@@ -1930,21 +2709,18 @@ export function criarControladorDbctl(op = {}) {
             banco: destino.banco,
             operacao_id: reg.operacaoId,
             rls_violacoes: conf.rls_violacoes,
+            worker_retomado: progresso.worker_retomado,
           });
         });
       } catch (e) {
-        if (workerPausado) {
-          try {
-            await retomarWorkerCompose();
-          } catch {
-            // tenta retomar o worker mesmo em falha
-          }
-          workerPausado = false;
-          progresso.worker_retomado = true;
-        }
         const idx = Math.max(0, Math.min(3, (progresso.etapa_atual || 1) - 1));
         const codigo = e instanceof ErroControlador ? e.codigo : 'ERRO_COPIA';
         const msg = redigirSegredos(e instanceof Error ? e.message : String(e), segredosParaRedigir);
+        if (workerPausado) {
+          workerPausado = false;
+          // BD-04: nunca marcar worker_retomado = true quando retomarWorkerCompose() falha; registra erro_worker sem sobrescrever erro_mensagem
+          await tentarRetomarWorkerSeguro(progresso, segredosParaRedigir);
+        }
         atualizarEtapa(idx, { status: 'falhou', concluida_em_utc: agoraIso(), detalhe: msg });
         progresso.status = 'falhou';
         progresso.pronto_para_ativar = false;
@@ -1964,16 +2740,13 @@ export function criarControladorDbctl(op = {}) {
           porta: destino.porta,
           banco: destino.banco,
           operacao_id: reg.operacaoId,
+          worker_retomado: progresso.worker_retomado,
+          erro_worker: progresso.erro_worker,
         });
       } finally {
         if (workerPausado) {
-          try {
-            await retomarWorkerCompose();
-          } catch {
-            // tenta retomar o worker mesmo em falha
-          }
           workerPausado = false;
-          progresso.worker_retomado = true;
+          await tentarRetomarWorkerSeguro(progresso, segredosParaRedigir);
           progresso.atualizada_em_utc = agoraIso();
         }
         if (dirTmp) rmSync(dirTmp, { recursive: true, force: true });

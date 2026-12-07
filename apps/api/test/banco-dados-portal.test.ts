@@ -662,16 +662,31 @@ describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de
     const dirConfig = path.join(dirBase, 'etc-fdv');
     const caminhoLock = path.join(dirBase, 'vm.lock');
     const caminhoAuditoria = path.join(dirBase, 'auditoria.jsonl');
+    const fsSync = await import('node:fs');
+    fsSync.mkdirSync(dirApp, { recursive: true });
+    writeFileSync(path.join(dirApp, '.env'), 'MACUXI_PG_APP_SENHA=App#Teste2026\nMACUXI_PG_WORKER_SENHA=Worker#Teste2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'portal.env'), 'MACUXI_PG_PORTAL_SENHA=Portal#Teste2026\n', { mode: 0o600 });
 
     const executarFalso = async (comando: string, args: string[]) => {
       if (comando === 'psql') {
+        if (args.includes('-f')) return { stdout: '', stderr: '' };
         const sql = args[args.indexOf('-c') + 1] ?? '';
         if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|f\n', stderr: '' };
         if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
-        if (sql.includes('pg_database where datname')) return { stdout: '1\n', stderr: '' };
+        if (sql.includes('pg_database where datname')) return { stdout: '\n', stderr: '' };
+        if (sql.includes('to_regclass(')) return { stdout: 'ok\n', stderr: '' };
+        if (sql.includes('bit_xor(hashtextextended')) return { stdout: '0|0\n', stderr: '' };
+        if (sql.includes('group by tenant_id')) return { stdout: '', stderr: '' };
+        if (sql.includes('from public.macuxi_migracao')) return { stdout: '0139_remover_catalogo\n', stderr: '' };
         if (sql.includes('pg_roles where rolname in')) {
           return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
         }
+        if (sql.includes('from pg_policy p join pg_class')) return { stdout: '0|74|120\n', stderr: '' };
+        if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
+        if (sql.includes('plataforma.tenant t where t.deleted_at')) return { stdout: '', stderr: '' };
+        if (sql.includes('set_config(\'app.tenant_id\'')) return { stdout: '0|0\n', stderr: '' };
+        if (sql.includes('plataforma.tenants_ativos()')) return { stdout: '0|0\n', stderr: '' };
+        if (sql.includes('has_table_privilege')) return { stdout: 'f|f|f|f\n', stderr: '' };
         return { stdout: '0\n', stderr: '' };
       }
       if (comando === 'pg_dump' || comando === 'pg_restore') return { stdout: '', stderr: '' };
@@ -862,13 +877,18 @@ describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de
   it('faz fallback -d postgres -> -d <destino.banco> -> -d template1 na sonda e reaproveita template1 no CREATE DATABASE', async () => {
     const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-fallback-'));
     limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+    const dirApp = path.join(dirBase, 'app');
+    const fsSync = await import('node:fs');
+    fsSync.mkdirSync(dirApp, { recursive: true });
+    writeFileSync(path.join(dirApp, '.env'), 'MACUXI_PG_APP_SENHA=App#Teste2026\nMACUXI_PG_WORKER_SENHA=Worker#Teste2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'portal.env'), 'MACUXI_PG_PORTAL_SENHA=Portal#Teste2026\n', { mode: 0o600 });
 
     const chamadasPsql: { banco: string; sql: string }[] = [];
     let bancoDestinoCriado = false;
 
     const ctl = criarControladorDbctl({
       dirConfig: path.join(dirBase, 'etc'),
-      dirApp: path.join(dirBase, 'app'),
+      dirApp,
       dirTmpBase: path.join(dirBase, 'tmp'),
       caminhoLock: path.join(dirBase, 'vm.lock'),
       caminhoAuditoria: path.join(dirBase, 'auditoria.jsonl'),
@@ -876,6 +896,7 @@ describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de
       validarCaPem: async () => undefined,
       executar: async (comando: string, args: string[]) => {
         if (comando === 'psql') {
+          if (args.includes('-f')) return { stdout: '', stderr: '' };
           const idxD = args.indexOf('-d');
           const banco = idxD >= 0 ? args[idxD + 1] ?? '' : '';
           const sql = args[args.indexOf('-c') + 1] ?? '';
@@ -902,9 +923,19 @@ describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de
             bancoDestinoCriado = true;
             return { stdout: 'CREATE DATABASE\n', stderr: '' };
           }
+          if (sql.includes('to_regclass(')) return { stdout: 'ok\n', stderr: '' };
+          if (sql.includes('bit_xor(hashtextextended')) return { stdout: '0|0\n', stderr: '' };
+          if (sql.includes('group by tenant_id')) return { stdout: '', stderr: '' };
+          if (sql.includes('from public.macuxi_migracao')) return { stdout: '0139_remover_catalogo\n', stderr: '' };
           if (sql.includes('pg_roles where rolname in')) {
             return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
           }
+          if (sql.includes('from pg_policy p join pg_class')) return { stdout: '0|74|120\n', stderr: '' };
+          if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
+          if (sql.includes('plataforma.tenant t where t.deleted_at')) return { stdout: '', stderr: '' };
+          if (sql.includes("set_config('app.tenant_id'")) return { stdout: '0|0\n', stderr: '' };
+          if (sql.includes('plataforma.tenants_ativos()')) return { stdout: '0|0\n', stderr: '' };
+          if (sql.includes('has_table_privilege')) return { stdout: 'f|f|f|f\n', stderr: '' };
           return { stdout: '0\n', stderr: '' };
         }
         if (comando === 'pg_dump' || comando === 'pg_restore') return { stdout: '', stderr: '' };
