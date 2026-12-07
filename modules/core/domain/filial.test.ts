@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { completarCnpj } from '@macuxi/comum/documento';
-import { dadosFiscaisDoErp, decidirApagarFilial, faltasNoCadastroDaFilial, filialDoClienteDoErp, filialEfetiva, podeEditarFilialDoCliente, rotuloDaFilial, validarFilial, type FilialLike } from './filial';
+import { dadosFiscaisDoErp, decidirApagarFilial, decidirReconciliacaoFilialErp, faltasNoCadastroDaFilial, filialDoClienteDoErp, filialEfetiva, podeEditarFilialDoCliente, rotuloDaFilial, validarFilial, type FilialLike } from './filial';
 
 const CNPJ = completarCnpj('123456780001');
 const ENDERECO = { cnpj: CNPJ, logradouro: 'Av. Djalma Batista', numero: '1000', bairro: 'Chapada', cep: '69050-010' };
@@ -128,3 +128,62 @@ describe('RN-CORE-39: filial completa (faltasNoCadastroDaFilial)', () => {
     expect(faltasNoCadastroDaFilial({ cidade: null, uf: null })).toHaveLength(7);
   });
 });
+
+describe('CICLO-02/03 / RN-CORE-39: reconciliação e conflito de filial vinda do ERP', () => {
+  const f1 = { id: 'f-1', codigo: '0001', external_id: null };
+  const f2 = { id: 'f-2', codigo: '0002', external_id: 'ERP-0002' };
+  const f3 = { id: 'f-3', codigo: '0003', external_id: 'ERP-0003' };
+
+  it('RN-CORE-39: sem correspondência insere; mesma própria sem conflito atualiza', () => {
+    expect(decidirReconciliacaoFilialErp({})).toEqual({ acao: 'inserir' });
+    expect(decidirReconciliacaoFilialErp({ propria: f2, doCodigo: f2, doCnpj: f2 })).toEqual({ acao: 'atualizar', id: 'f-2' });
+  });
+
+  it('CICLO-02/03 / RN-CORE-39: reconcilia deterministicamente filial sem external_id por código ou CNPJ', () => {
+    expect(decidirReconciliacaoFilialErp({ doCodigo: f1 })).toEqual({ acao: 'reconciliar', id: 'f-1', por: 'codigo_sem_external_id' });
+    expect(decidirReconciliacaoFilialErp({ doCodigo: { ...f1, external_id: '   ' } })).toEqual({ acao: 'reconciliar', id: 'f-1', por: 'codigo_sem_external_id' });
+    expect(decidirReconciliacaoFilialErp({ doCnpj: f1 })).toEqual({ acao: 'reconciliar', id: 'f-1', por: 'cnpj_sem_external_id' });
+  });
+
+  it('CICLO-02/03 / RN-CORE-39: código já pertencente a outro external_id ou troca para código ocupado retorna conflito explícito', () => {
+    expect(decidirReconciliacaoFilialErp({ doCodigo: f2 })).toEqual({
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: 'f-2',
+      conflito_codigo: '0002',
+      conflito_external_id: 'ERP-0002',
+    });
+    expect(decidirReconciliacaoFilialErp({ propria: f3, doCodigo: f1 })).toEqual({
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: 'f-1',
+      conflito_codigo: '0001',
+      conflito_external_id: null,
+    });
+  });
+
+  it('CICLO-02/03 / RN-CORE-39: conflito de CNPJ com outra filial viva retorna conflito explícito', () => {
+    expect(decidirReconciliacaoFilialErp({ doCnpj: f2 })).toEqual({
+      acao: 'conflito',
+      motivo: 'cnpj_ja_em_uso',
+      conflito_id: 'f-2',
+      conflito_codigo: '0002',
+      conflito_external_id: 'ERP-0002',
+    });
+    expect(decidirReconciliacaoFilialErp({ doCodigo: f1, doCnpj: f2 })).toEqual({
+      acao: 'conflito',
+      motivo: 'cnpj_ja_em_uso',
+      conflito_id: 'f-2',
+      conflito_codigo: '0002',
+      conflito_external_id: 'ERP-0002',
+    });
+    expect(decidirReconciliacaoFilialErp({ propria: f3, doCnpj: f2 })).toEqual({
+      acao: 'conflito',
+      motivo: 'cnpj_ja_em_uso',
+      conflito_id: 'f-2',
+      conflito_codigo: '0002',
+      conflito_external_id: 'ERP-0002',
+    });
+  });
+});
+
