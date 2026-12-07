@@ -990,3 +990,159 @@ describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de
   });
 });
 
+describe('Multibanco: POST /v1/plataforma/banco/inspecionar, bancos em /testar e banco_origem em /copiar', () => {
+  it('bloqueia não-Master em /inspecionar (403) e permite Master consultar sem senha do Master com Cache-Control: no-store', async () => {
+    const sNaoMaster = await montarCenario({ ator: MASTER, perfil: 'administrador' });
+    const r403 = await sNaoMaster.app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.inspecionar,
+      payload: { destino: DESTINO },
+    });
+    expect(r403.statusCode).toBe(403);
+
+    const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-insp-api-'));
+    limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+    const socketPath = path.join(dirBase, 'fdv.sock');
+    const dirApp = path.join(dirBase, 'app');
+    const fsSync = await import('node:fs');
+    fsSync.mkdirSync(dirApp, { recursive: true });
+    writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
+
+    let bancoOrigemRecebido: string | null = null;
+    const ctl = criarControladorDbctl({
+      dirConfig: path.join(dirBase, 'etc'),
+      dirApp,
+      dirTmpBase: path.join(dirBase, 'tmp'),
+      caminhoLock: path.join(dirBase, 'vm.lock'),
+      caminhoAuditoria: path.join(dirBase, 'auditoria.jsonl'),
+      conferirRota: false,
+      validarCaPem: async () => undefined,
+      sondarDestino: async () => ({
+        versao_pg: '16.6',
+        tls: true,
+        tls_verificado: true,
+        latencia_ms: 4,
+        createdb: true,
+        createrole: true,
+        banco_existe: true,
+        banco_tem_dados: false,
+        tabelas_existentes: 0,
+        espaco_livre_bytes: 50 * 1024 * 1024 * 1024,
+        tamanho_atual_bytes: 1024 * 1024,
+        vector_versao: '0.8.0',
+      }),
+      inspecionarDestino: async (dest: { banco: string }) => ({
+        banco_selecionado: dest.banco,
+        bancos_destino: [
+          { nome: dest.banco, tamanho_bytes: 16_777_216, tabelas_qtd: 68, ultima_migracao: '0139_remover_catalogo', rls_violacoes: 0, situacao: 'preparado' },
+          { nome: 'outro_db', tamanho_bytes: 8_388_608, tabelas_qtd: 0, ultima_migracao: null, rls_violacoes: null, situacao: 'vazio' },
+        ],
+        bancos_origem: ['macuxi', 'macuxi_homolog'],
+        tabelas: [{ schema: 'catalogo', tabela: 'produto', tamanho_bytes: 4_096_000, linhas_estimadas: 2500 }],
+        atualizado_em_utc: '2026-12-07T10:30:00.000Z',
+      }),
+      pausarWorker: async () => undefined,
+      retomarWorker: async () => undefined,
+      executarCopiaDados: async (_d: unknown, _t: unknown, op: { bancoOrigem?: string | null }) => {
+        bancoOrigemRecebido = op?.bancoOrigem ?? null;
+      },
+      executarConferenciaPosCopia: async () => ({
+        tabelas_conferidas: [{ tabela: 'plataforma.tenant', origem: 1, destino: 1, igual: true }],
+        divergencias: 0,
+        ultima_migracao_origem: '0139_remover_catalogo',
+        ultima_migracao_destino: '0139_remover_catalogo',
+        migracoes_iguais: true,
+        papeis_ok: true,
+        rls_violacoes: 0,
+        vector_versao: '0.8.0',
+      }),
+    });
+    const srv = await iniciarServidorDbctl({ socketPath, controlador: ctl });
+    limpezas.push(() => srv.fechar());
+
+    const fontePlataforma: FontePlataforma = {
+      tenantAtivo: async () => true,
+      listarEmpresas: async () => ({ itens: [] }),
+      provisionar: async () => ({}),
+      auditar: async () => undefined,
+      adminsDaEmpresa: async () => [],
+      redefinirSenhaAdmin: async () => ({}),
+      perfilDaSessao: async () => ({
+        perfil: 'superadmin',
+        matriz: {
+          empresas: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_plataforma: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_clientes: { ver: true, criar: true, editar: true, inativar: true },
+          integracao: { ver: true, criar: true, editar: true, inativar: true },
+          auditoria: { ver: true, criar: true, editar: true, inativar: true },
+          notificacoes: { ver: true, criar: true, editar: true, inativar: true },
+        },
+      }),
+    };
+    const fonteReautenticar: FonteReautenticar = {
+      reautenticar: async () => ({ super_admin_id: MASTER.id, email: 'master@macuxi.com.br', senha_hash: HASH_MASTER }),
+      tentativaEstado: async () => ({ falhas: 0, bloqueado_ate: null }),
+      tentativaFalha: async () => ({ falhas: 1, bloqueado_ate: null }),
+      tentativaSucesso: async () => undefined,
+    };
+
+    const app = createApp({
+      ...opcoesDeTeste(),
+      banco: bancoFalso().banco,
+      bancoPortal: bancoPortalFalso().banco,
+      autenticarPortal: async () => MASTER,
+      plataforma: fontePlataforma,
+      clienteDbctl: criarClienteDbctlSocket(socketPath),
+      bancoDadosPortal: {
+        fonteReautenticar,
+        conferirSenha: (s, h) => s === SENHA_MASTER && h === HASH_MASTER,
+        segredoPlataforma: () => SEGREDO_PORTAL,
+        coletarTelemetria: async () => TELEMETRIA_OK,
+      },
+    });
+    limpezas.push(() => app.close());
+
+    // 1. POST /testar já devolve bancos_destino e bancos_origem
+    const rTestar = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    expect(rTestar.statusCode).toBe(200);
+    expect(rTestar.json().bancos_destino).toHaveLength(2);
+    expect(rTestar.json().bancos_origem).toEqual(['macuxi', 'macuxi_homolog']);
+
+    // 2. POST /inspecionar funciona sem senha do Master e devolve tabelas internas + Cache-Control: no-store
+    const rInsp = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.inspecionar, payload: { destino: DESTINO } });
+    expect(rInsp.statusCode).toBe(200);
+    expect(rInsp.headers['cache-control']).toContain('no-store');
+    expect(rInsp.json().banco_selecionado).toBe(DESTINO.banco);
+    expect(rInsp.json().bancos_destino).toHaveLength(2);
+    expect(rInsp.json().tabelas).toEqual([{ schema: 'catalogo', tabela: 'produto', tamanho_bytes: 4_096_000, linhas_estimadas: 2500 }]);
+
+    // 3. POST /copiar repassa banco_origem opcional ao dbctl
+    const rCopiar = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: {
+        operacao_id: rTestar.json().operacao_id,
+        destino: DESTINO,
+        banco_origem: 'macuxi_homolog',
+        senha_superadmin: SENHA_MASTER,
+      },
+    });
+    expect(rCopiar.statusCode).toBe(202);
+    const final = await esperarConclusaoOperacao(app, rCopiar.json().operacao_id);
+    expect(final.status).toBe('concluida');
+    expect(bancoOrigemRecebido).toBe('macuxi_homolog');
+
+    // 4. POST /copiar recusa banco_origem inválido (400)
+    const rInvalido = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.copiar,
+      payload: {
+        destino: DESTINO,
+        banco_origem: 'Invalido;DROP',
+        senha_superadmin: SENHA_MASTER,
+      },
+    });
+    expect(rInvalido.statusCode).toBe(400);
+  });
+});
+
