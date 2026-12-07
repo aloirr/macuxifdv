@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decidirColisaoEscalonada, planejarCadastroCatalogoDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarSegmentosArvoreCatalogo, planejarVinculoTabelaDoErp, precoDoErpEhDaBase } from './erp';
+import { codigoDesambiguadoNo, codigoDoSegmentoArvore, decidirColisaoEscalonada, planejarCadastroCatalogoDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarSegmentosArvoreCatalogo, planejarVinculoTabelaDoErp, precoDoErpEhDaBase } from './erp';
 
 const preco = (extra: Record<string, unknown> = {}) => ({
   external_id: 'PR-1',
@@ -78,11 +78,63 @@ describe('RF-CAT-04: vínculo produto → nó (arvore_catalogo embutida e catalo
     const segs = planejarSegmentosArvoreCatalogo(['  Filtros ', '', '  Óleo & Lubrificantes  ', '   ', 'Linha Leve']);
     expect(segs).toEqual([
       { nivel: 1, nome: 'Filtros', codigo: 'FILTROS', external_id: 'ARV:FILTROS' },
-      { nivel: 2, nome: 'Óleo & Lubrificantes', codigo: 'OLEO-LUBRIFICANTES', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES' },
-      { nivel: 3, nome: 'Linha Leve', codigo: 'LINHA-LEVE', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE' },
+      { nivel: 2, nome: 'Óleo & Lubrificantes', codigo: 'OLEO-LUBRIFICANTES-E4B62E85', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES-E4B62E85' },
+      { nivel: 3, nome: 'Linha Leve', codigo: 'LINHA-LEVE', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES-E4B62E85/LINHA-LEVE' },
     ]);
     // 100% determinístico entre chamadas
     expect(planejarSegmentosArvoreCatalogo(['Filtros', 'Óleo & Lubrificantes', 'Linha Leve'])).toEqual(segs);
+  });
+
+  it('FDV-01 / RF-CAT-04: Suporte, Suporte+ e Suporte- geram códigos e ARV:* distintos e 100% idênticos ao algoritmo do ERP', () => {
+    // Algoritmo de referência do Macuxi ERP (FNV-1a 32-bit em 8 hex maiúsculos sobre semAcento)
+    const refErp = (nome: string): string => {
+      const semAcento = nome.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+      let h = 0x811c9dc5;
+      for (let i = 0; i < semAcento.length; i += 1) {
+        h ^= semAcento.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      const hash8 = (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
+      const temSimbolo = /[^A-Z0-9 ]/.test(semAcento);
+      const slug = semAcento.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      if (!temSimbolo && slug.length > 0 && slug.length <= 60) return slug;
+      if (!slug) return `NO-${hash8}`;
+      const prefixo = slug.slice(0, 60 - 9).replace(/-+$/, '');
+      return prefixo ? `${prefixo}-${hash8}` : `NO-${hash8}`;
+    };
+
+    const codBase = codigoDoSegmentoArvore('Suporte');
+    const codMais = codigoDoSegmentoArvore('Suporte+');
+    const codMenos = codigoDoSegmentoArvore('Suporte-');
+
+    expect(codBase).toBe('SUPORTE');
+    expect(codMais).toBe('SUPORTE-F6FDD5E6');
+    expect(codMenos).toBe('SUPORTE-F8FDD90C');
+    expect(new Set([codBase, codMais, codMenos]).size).toBe(3);
+
+    for (const amostra of ['Suporte', 'Suporte+', 'Suporte-', '  suporte+  ', 'Óleo & Lubrificantes', 'A/B', 'A+B', 'A-B', '***', '+++', 'Linha  Leve', 'A'.repeat(65)]) {
+      expect(codigoDoSegmentoArvore(amostra)).toBe(refErp(amostra));
+    }
+
+    const arvBase = planejarSegmentosArvoreCatalogo(['Motores', 'Suporte'])!;
+    const arvMais = planejarSegmentosArvoreCatalogo(['Motores', 'Suporte+'])!;
+    const arvMenos = planejarSegmentosArvoreCatalogo(['Motores', 'Suporte-'])!;
+    expect(arvBase[1]).toEqual({ nivel: 2, nome: 'Suporte', codigo: 'SUPORTE', external_id: 'ARV:MOTORES/SUPORTE' });
+    expect(arvMais[1]).toEqual({ nivel: 2, nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:MOTORES/SUPORTE-F6FDD5E6' });
+    expect(arvMenos[1]).toEqual({ nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:MOTORES/SUPORTE-F8FDD90C' });
+    expect(new Set([arvBase[1]!.external_id, arvMais[1]!.external_id, arvMenos[1]!.external_id]).size).toBe(3);
+  });
+
+  it('FDV-01 / RN-CAT-18: codigoDesambiguadoNo gera códigos determinísticos <= 60 chars e distintos por external_id', () => {
+    const a = codigoDesambiguadoNo('SUPORTE', 'N-SUP-MAIS');
+    const b = codigoDesambiguadoNo('SUPORTE', 'N-SUP-MENOS');
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^SUPORTE-[0-9A-F]{8}$/);
+    expect(b).toMatch(/^SUPORTE-[0-9A-F]{8}$/);
+    expect(codigoDesambiguadoNo('SUPORTE', 'N-SUP-MAIS')).toBe(a);
+    const longo = codigoDesambiguadoNo('X'.repeat(60), 'N-EXT-1');
+    expect(longo.length).toBeLessThanOrEqual(60);
+    expect(longo).toMatch(/^X{51}-[0-9A-F]{8}$/);
   });
 
   it('RF-CAT-04: segmento > 60 chars ou só símbolos recebe sufixo hash determinístico mantendo [A-Z0-9-] <= 60 chars e external_id <= 200 chars', () => {
