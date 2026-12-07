@@ -5,7 +5,13 @@
  */
 import { ErroHttpModulo, implementarConsulta, type RotaModulo } from '@macuxi/platform-sdk';
 import { z } from 'zod';
-import { CONSULTA_FORMAS_PAGAMENTO, type FormaPagamento, type PrazoPagamento } from '../contracts';
+import {
+  CONSULTA_FORMAS_PAGAMENTO,
+  type FormaPagamento,
+  type FormaPagamentoConsulta,
+  type FormasPagamentoSaida,
+  type PrazoPagamento,
+} from '../contracts';
 import { COLUNA_PERCENTUAL_AJUSTE } from './pagamento';
 
 const UTC = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
@@ -63,10 +69,18 @@ export const rotaSalvarPrazo: RotaModulo = recusarEscrita('prazos-pagamento/:id'
 
 export const rotasFormasPagamento: RotaModulo[] = [rotaListarFormasEPrazos, rotaListarFormasEPrazosParaPedido, rotaSalvarForma, rotaSalvarPrazo];
 
-/** Consulta `vendedor.formas_pagamento@1` (ADR 0019): só código, nome e situação das formas, para a ficha do cliente do Core. */
-export const consultaFormasPagamento = implementarConsulta(CONSULTA_FORMAS_PAGAMENTO, async (_entrada, ctx) => {
-  const r = await ctx.db.query<{ codigo: string; nome: string; ativo: boolean }>(
-    'select codigo, nome, ativo from vendedor.forma_pagamento where deleted_at is null order by ordem, codigo limit 200',
-  );
-  return { formas: r.rows };
-});
+/**
+ * Consulta `vendedor.formas_pagamento@1` (ADR 0019, FDV-02): formas vivas do tenant (`deleted_at is null`),
+ * com `id`, `external_id`, `codigo`, `nome` e `ativo`, para a ficha do cliente do Core, o De-para e a
+ * conferência de unicidade de código no Hub. Multi-tenant por filtro explícito de `tenant_id` e RLS.
+ */
+export const consultaFormasPagamento = implementarConsulta(
+  CONSULTA_FORMAS_PAGAMENTO,
+  async (_entrada, ctx): Promise<FormasPagamentoSaida> => {
+    const r = await ctx.db.query<FormaPagamentoConsulta>(
+      'select id, external_id, codigo, nome, ativo from vendedor.forma_pagamento where tenant_id = $1 and deleted_at is null order by ordem, codigo, id',
+      [ctx.usuario.tenant_id],
+    );
+    return { formas: r.rows };
+  },
+);

@@ -132,7 +132,7 @@ async function resolverLinha(
   ).rows[0];
   const porCodigo = (
     await db.query<ExistentePagamento>(
-      `select id, external_id from vendedor.${tabela} where codigo = $1 and deleted_at is null`,
+      `select id, external_id from vendedor.${tabela} where upper(btrim(codigo)) = $1 and deleted_at is null order by (codigo = $1) desc, created_at asc, id asc limit 1`,
       [codigo],
     )
   ).rows[0];
@@ -146,7 +146,7 @@ async function resolverLinha(
     return { acao: 'atualizar', id: porExterno.id };
   }
   if (porCodigo) {
-    // sem external_id igual: a linha viva com o mesmo código e external_id nulo (a AVISTA semeada) é adotada; a apagada não volta
+    // sem external_id igual: a linha viva com o mesmo código normalizado e external_id nulo (cadastro manual/seed) é adotada; a apagada não volta
     if (externalIdAusente(porCodigo.external_id)) return { acao: 'adotar', id: porCodigo.id };
     return { acao: 'conflito', conflitoExternalId: porCodigo.external_id!.trim() };
   }
