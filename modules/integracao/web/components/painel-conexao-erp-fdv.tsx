@@ -47,10 +47,35 @@ function CampoUrlWebhookFdv({
   );
 }
 
+function formatarUltimoStatusSincronismo(ultimoStatus: string | null): string {
+  if (!ultimoStatus) return '';
+  if (ultimoStatus === 'transporte_ok_com_rejeicoes') return ' · Transporte ok (com rejeições)';
+  return ` · ${ultimoStatus}`;
+}
+
+function formatarTransporteHttpFdv(conexao: ConexaoErpRestResumo): string {
+  const t = conexao.transporte_http;
+  if (!t || t.status === 'nunca_sincronizado') return 'Nunca sincronizado';
+  if (t.status === 'ok') return 'Ok (0 falhas HTTP)';
+  const sufixoErro = t.ultimo_erro_codigo ? ` · ${t.ultimo_erro_codigo}` : '';
+  return `${t.recursos_com_falha} recurso(s) com falha HTTP${sufixoErro}`;
+}
+
+function formatarAplicacaoDadosFdv(conexao: ConexaoErpRestResumo): string {
+  const a = conexao.aplicacao_dados;
+  if (!a || a.status === 'sem_lotes') return 'Sem lotes aplicados';
+  if (a.status === 'ok') return 'Sem rejeições';
+  if (a.status === 'falhou') {
+    return `${a.lotes_com_erro} lote(s) com falha · ${a.linhas_rejeitadas} linha(s) rejeitada(s)`;
+  }
+  return `${a.lotes_com_erro} lote(s) · ${a.linhas_rejeitadas} linha(s) rejeitada(s)`;
+}
+
 /**
  * Painel da aba "API do ERP" (modo consumidor REST — 100% agnóstico para qualquer ERP via API REST):
  * - Faixa discreta de proteção anti-duplicidade (`HTTP 409`) e fluxo guiado de virada (`hub_proprio → em_virada_validacao → consumidor_erp_rest`);
- * - Ficha em grade 12 colunas (URL base da API do ERP, Identificador da integração, Chave / Token mascarada, Webhook HMAC + rotação 24 h, Cadência delta, Último sincronismo/teste e URL Webhook do FDV copiável);
+ * - Ficha em grade 12 colunas (URL base da API do ERP, Identificador da integração, Chave / Token mascarada, Webhook HMAC + rotação 24 h, Cadência delta, Último sincronismo/teste, Transporte HTTP, Aplicação dos dados e URL Webhook do FDV copiável);
+ * - Lista compacta de registros afetados quando há linhas rejeitadas na aplicação;
  * - Diagnóstico explícito de `POST /v1/integracao/conexao-erp/testar`, com alerta claro para `403 ESCOPO_INSUFICIENTE`;
  * - Barra única de botões no rodapé do bloco: `Configurar conexão` / `Testar conexão`, `Editar`, `Rotacionar segredo` e `Desativar conexão` à direita.
  */
@@ -295,7 +320,7 @@ export function PainelConexaoErpFdv({
                 <dt>Último sincronismo</dt>
                 <dd className="num-rest">
                   {formatarInstanteFdv(conexao.ultimo_sincronismo_em, fuso)}
-                  {conexao.ultimo_status ? ` · ${conexao.ultimo_status}` : ''}
+                  {formatarUltimoStatusSincronismo(conexao.ultimo_status)}
                 </dd>
               </div>
               <div className="erp-c4 campo-largo-mob">
@@ -304,6 +329,19 @@ export function PainelConexaoErpFdv({
                   {conexao.ultimo_teste_em
                     ? `${formatarInstanteFdv(conexao.ultimo_teste_em, fuso)} · ${conexao.ultimo_teste_ok ? 'Validado' : 'Com falha'}`
                     : 'Nunca testada'}
+                </dd>
+              </div>
+
+              <div className="erp-c6 campo-largo-mob">
+                <dt>Transporte HTTP</dt>
+                <dd className="num-rest" data-testid="integracao.erp-transporte-http">
+                  {formatarTransporteHttpFdv(conexao)}
+                </dd>
+              </div>
+              <div className="erp-c6 campo-largo-mob">
+                <dt>Aplicação dos dados</dt>
+                <dd className="num-rest" data-testid="integracao.erp-aplicacao-dados">
+                  {formatarAplicacaoDadosFdv(conexao)}
                 </dd>
               </div>
 
@@ -324,6 +362,40 @@ export function PainelConexaoErpFdv({
                 />
               )}
             </dl>
+
+            {conexao.aplicacao_dados &&
+              conexao.aplicacao_dados.linhas_rejeitadas > 0 &&
+              conexao.aplicacao_dados.registros_afetados.length > 0 && (
+                <div className="bloco-rejeicoes-erp-fdv" data-testid="integracao.erp-registros-afetados">
+                  <h3 className="bloco-rejeicoes-erp-titulo">
+                    Registros afetados na aplicação ({conexao.aplicacao_dados.registros_afetados.length})
+                  </h3>
+                  <div className="cartao-tabela-fdv">
+                    <div className="tabela-rolavel-fdv">
+                      <table className="tabela-integracoes-fdv tabela-rejeicoes-erp-fdv">
+                        <thead>
+                          <tr>
+                            <th scope="col">Entidade</th>
+                            <th scope="col">Identificador</th>
+                            <th scope="col">Campo</th>
+                            <th scope="col">Mensagem</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {conexao.aplicacao_dados.registros_afetados.map((item, idx) => (
+                            <tr key={`${item.entidade}-${item.external_id ?? 'sem-id'}-${item.campo ?? 'geral'}-${idx}`}>
+                              <td className="mono-rest sem-quebra">{item.entidade}</td>
+                              <td className="mono-rest sem-quebra">{item.external_id ?? '—'}</td>
+                              <td className="mono-rest sem-quebra">{item.campo ?? '—'}</td>
+                              <td>{item.mensagem}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
 
             {diagnostico && (
               <div

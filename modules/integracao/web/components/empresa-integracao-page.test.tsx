@@ -918,5 +918,141 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
       ),
     ).rejects.toMatchObject({ status: 429 });
   });
+
+  it('CICLO-02/03: PainelConexaoErpFdv separa Transporte HTTP vs Aplicação dos dados e exibe registros afetados sem botões fora do rodapé', () => {
+    const htmlComRejeicoes = renderToStaticMarkup(
+      <PainelConexaoErpFdv
+        modoInfo={modoConsumidorErp}
+        conexao={{
+          ...conexaoErpExemplo.conexao!,
+          ultimo_status: 'transporte_ok_com_rejeicoes',
+          transporte_http: {
+            status: 'ok',
+            recursos_com_falha: 0,
+            tentativas_falha_total: 0,
+            ultimo_erro_codigo: null,
+          },
+          aplicacao_dados: {
+            status: 'com_rejeicoes',
+            lotes_com_erro: 3,
+            linhas_rejeitadas: 3,
+            registros_afetados: [
+              {
+                entidade: 'filial',
+                external_id: 'FIL-CONFLITO',
+                campo: 'codigo',
+                codigo: 'regra_invalida',
+                mensagem: "Filial 'FIL-CONFLITO' recusada: o código '0002' já pertence a outra filial.",
+                ocorrido_em: '2026-12-07T15:00:00.000Z',
+              },
+              {
+                entidade: 'vendedor',
+                external_id: 'VEN-01',
+                campo: 'filial_external_id',
+                codigo: 'referencia_ausente',
+                mensagem: 'Filial FIL-CONFLITO não encontrada.',
+                ocorrido_em: '2026-12-07T15:00:01.000Z',
+              },
+              {
+                entidade: 'cliente',
+                external_id: 'CLI-01',
+                campo: 'filial_external_id',
+                codigo: 'referencia_ausente',
+                mensagem: 'Filial FIL-CONFLITO não encontrada.',
+                ocorrido_em: '2026-12-07T15:00:02.000Z',
+              },
+            ],
+          },
+        }}
+        webhookUrlCaminho="/integracao/v1/webhooks/erp/norte-ap"
+        fuso="America/Manaus"
+        resultadoTeste={null}
+        agindo={false}
+        aoAbrirConfigurar={() => undefined}
+        aoTestar={async () => undefined}
+        aoRotacionarWebhook={async () => undefined}
+        aoDesativar={async () => undefined}
+        aoAlterarModo={async () => undefined}
+      />,
+    );
+
+    expect(htmlComRejeicoes).toContain('Transporte HTTP');
+    expect(htmlComRejeicoes).toContain('data-testid="integracao.erp-transporte-http">Ok (0 falhas HTTP)<');
+    expect(htmlComRejeicoes).toContain('Aplicação dos dados');
+    expect(htmlComRejeicoes).toContain('data-testid="integracao.erp-aplicacao-dados">3 lote(s) · 3 linha(s) rejeitada(s)<');
+    expect(htmlComRejeicoes).toContain('Transporte ok (com rejeições)');
+    expect(htmlComRejeicoes).toContain('data-testid="integracao.erp-registros-afetados"');
+    expect(htmlComRejeicoes).toContain('FIL-CONFLITO');
+    expect(htmlComRejeicoes).toContain('VEN-01');
+    expect(htmlComRejeicoes).toContain('CLI-01');
+    expect(htmlComRejeicoes).toContain('filial_external_id');
+    expect(htmlComRejeicoes).not.toMatch(/Macuxi ERP/i);
+
+    const htmlLimpo = renderToStaticMarkup(
+      <PainelConexaoErpFdv
+        modoInfo={modoConsumidorErp}
+        conexao={{
+          ...conexaoErpExemplo.conexao!,
+          ultimo_status: 'ok',
+          transporte_http: {
+            status: 'ok',
+            recursos_com_falha: 0,
+            tentativas_falha_total: 0,
+            ultimo_erro_codigo: null,
+          },
+          aplicacao_dados: {
+            status: 'ok',
+            lotes_com_erro: 0,
+            linhas_rejeitadas: 0,
+            registros_afetados: [],
+          },
+        }}
+        webhookUrlCaminho="/integracao/v1/webhooks/erp/norte-ap"
+        fuso="America/Manaus"
+        resultadoTeste={null}
+        agindo={false}
+        aoAbrirConfigurar={() => undefined}
+        aoTestar={async () => undefined}
+        aoRotacionarWebhook={async () => undefined}
+        aoDesativar={async () => undefined}
+        aoAlterarModo={async () => undefined}
+      />,
+    );
+    expect(htmlLimpo).toContain('Ok (0 falhas HTTP)');
+    expect(htmlLimpo).toContain('Sem rejeições');
+    expect(htmlLimpo).not.toContain('data-testid="integracao.erp-registros-afetados"');
+
+    const htmlFalhaHttp = renderToStaticMarkup(
+      <PainelConexaoErpFdv
+        modoInfo={modoConsumidorErp}
+        conexao={{
+          ...conexaoErpExemplo.conexao!,
+          transporte_http: {
+            status: 'com_falha',
+            recursos_com_falha: 2,
+            tentativas_falha_total: 5,
+            ultimo_erro_codigo: 'SERVICO_INDISPONIVEL',
+          },
+          aplicacao_dados: {
+            status: 'sem_lotes',
+            lotes_com_erro: 0,
+            linhas_rejeitadas: 0,
+            registros_afetados: [],
+          },
+        }}
+        webhookUrlCaminho="/integracao/v1/webhooks/erp/norte-ap"
+        fuso="America/Manaus"
+        resultadoTeste={null}
+        agindo={false}
+        aoAbrirConfigurar={() => undefined}
+        aoTestar={async () => undefined}
+        aoRotacionarWebhook={async () => undefined}
+        aoDesativar={async () => undefined}
+        aoAlterarModo={async () => undefined}
+      />,
+    );
+    expect(htmlFalhaHttp).toContain('2 recurso(s) com falha HTTP · SERVICO_INDISPONIVEL');
+    expect(htmlFalhaHttp).toContain('Sem lotes aplicados');
+  });
 });
 

@@ -28,14 +28,17 @@ import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
 import {
   ConexaoErpRestEntrada,
   ConexaoErpRestRotacionarWebhookEntrada,
+  IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP,
   montarCaminhoWebhookErp,
   montarResumoConexaoErpRest,
+  type ConexaoErpRestAplicacaoDados,
   type ConexaoErpRestDesativadaResposta,
   type ConexaoErpRestResposta,
   type ConexaoErpRestResumo,
   type ConexaoErpRestRotacaoWebhookResposta,
   type ConexaoErpRestSalvarResposta,
   type ConexaoErpRestTesteResultado,
+  type ConexaoErpRestTransporteHttp,
 } from '../contracts';
 import { calcularExpiracaoRotacaoWebhook, classificarErroHttpErp, normalizarUrlBaseErp } from '../domain';
 import { iso } from './bko-comum';
@@ -46,6 +49,8 @@ import {
   gerarSegredoWebhookErp,
 } from './cifra-conexao-erp';
 import { chamarApiErp, criarPortaHttpErpPadrao, type PortaHttpErp } from './cliente-http-erp';
+
+const LIMITE_REGISTROS_AFETADOS_MONITOR_REST = 25;
 
 export interface OpcoesConexaoErp {
   /** Fonte de variáveis de ambiente para `MACUXI_CHAVE_SEGREDOS_V<n>` (padrão: `process.env`). */
@@ -119,7 +124,163 @@ async function lerWebhookUrlDoTenant(
   return codigo ? montarCaminhoWebhookErp(codigo) : null;
 }
 
-function resumirConexao(linha: LinhaConexaoErp, webhookUrl: string | null, agoraIso: string): ConexaoErpRestResumo {
+async function lerTransporteHttp(
+  db: ClienteBanco,
+  tenantId: string,
+  linha: LinhaConexaoErp,
+): Promise<ConexaoErpRestTransporteHttp> {
+  const { rows } = await db.query<{
+    recursos_com_falha: number;
+    tentativas_falha_total: number;
+    recursos_com_sucesso: number;
+    ultimo_erro_codigo: string | null;
+  }>(
+    `select
+       count(*) filter (where tentativas_falha > 0 or ultimo_erro_codigo is not null)::int as recursos_com_falha,
+       coalesce(sum(tentativas_falha), 0)::int as tentativas_falha_total,
+       count(*) filter (where ultimo_sucesso_em is not null)::int as recursos_com_sucesso,
+       (
+         select ec2.ultimo_erro_codigo
+           from integracao.erp_cursor ec2
+          where ec2.tenant_id = $1
+            and ec2.deleted_at is null
+            and (ec2.conexao_id = $2 or ec2.conexao_id is null)
+            and ec2.ultimo_erro_codigo is not null
+          order by ec2.updated_at desc, ec2.recurso asc
+          limit 1
+       ) as ultimo_erro_codigo
+     from integracao.erp_cursor
+     where tenant_id = $1
+       and deleted_at is null
+       and (conexao_id = $2 or conexao_id is null)`,
+    [tenantId, linha.id],
+  );
+  const r = rows[0];
+  const recursosComFalha = Number(r?.recursos_com_falha ?? 0);
+  const tentativasFalhaTotal = Number(r?.tentativas_falha_total ?? 0);
+  const recursosComSucesso = Number(r?.recursos_com_sucesso ?? 0);
+  const ultimoErroCodigo = r?.ultimo_erro_codigo ?? null;
+
+  let status: ConexaoErpRestTransporteHttp['status'];
+  if (recursosComFalha > 0 || tentativasFalhaTotal > 0) {
+    status = 'com_falha';
+  } else if (recursosComSucesso > 0 || linha.ultimo_sincronismo_em !== null) {
+    status = 'ok';
+  } else {
+    status = 'nunca_sincronizado';
+  }
+
+  return {
+    status,
+    recursos_com_falha: recursosComFalha,
+    tentativas_falha_total: tentativasFalhaTotal,
+    ultimo_erro_codigo: ultimoErroCodigo,
+  };
+}
+
+async function lerAplicacaoDados(
+  db: ClienteBanco,
+  tenantId: string,
+  agoraIso: string,
+): Promise<ConexaoErpRestAplicacaoDados> {
+  const { rows: totais } = await db.query<{
+    total_lotes: number;
+    lotes_com_erro: number;
+    lotes_falhou: number;
+    linhas_rejeitadas: number;
+  }>(
+    `select
+       count(*)::int as total_lotes,
+       count(*) filter (where l.status in ('concluido_com_erros', 'falhou') or l.com_erro > 0)::int as lotes_com_erro,
+       count(*) filter (where l.status = 'falhou')::int as lotes_falhou,
+       coalesce(sum(greatest(l.com_erro, 0)), 0)::int as linhas_rejeitadas
+     from integracao.lote l
+     join integracao.conector c
+       on c.tenant_id = l.tenant_id
+      and c.id = l.conector_id
+     where l.tenant_id = $1
+       and c.identificador = $2
+       and l.deleted_at is null
+       and c.deleted_at is null`,
+    [tenantId, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP],
+  );
+  const { rows: afetados } = await db.query<{
+    entidade: string;
+    external_id: string | null;
+    campo: string | null;
+    codigo: string;
+    mensagem: string;
+    ocorrido_em: Date | string | null;
+  }>(
+    `select
+       l.entidade,
+       e.external_id,
+       e.campo,
+       e.codigo,
+       e.mensagem,
+       coalesce(e.created_at, l.concluido_em, l.recebido_em) as ocorrido_em
+     from integracao.lote_linha_erro e
+     join integracao.lote l
+       on l.tenant_id = e.tenant_id
+      and l.id = e.lote_id
+     join integracao.conector c
+       on c.tenant_id = l.tenant_id
+      and c.id = l.conector_id
+     where l.tenant_id = $1
+       and c.identificador = $2
+       and e.deleted_at is null
+       and l.deleted_at is null
+       and c.deleted_at is null
+     order by coalesce(e.created_at, l.concluido_em, l.recebido_em) desc, e.indice asc
+     limit $3`,
+    [tenantId, IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP, LIMITE_REGISTROS_AFETADOS_MONITOR_REST],
+  );
+
+  const t = totais[0];
+  const totalLotes = Number(t?.total_lotes ?? 0);
+  const lotesComErro = Number(t?.lotes_com_erro ?? 0);
+  const lotesFalhou = Number(t?.lotes_falhou ?? 0);
+  const linhasRejeitadas = Number(t?.linhas_rejeitadas ?? 0);
+
+  const registrosAfetados = afetados.map((a) => ({
+    entidade: a.entidade,
+    external_id: a.external_id,
+    campo: a.campo,
+    codigo: a.codigo,
+    mensagem: a.mensagem,
+    ocorrido_em: iso(a.ocorrido_em) ?? agoraIso,
+  }));
+
+  let status: ConexaoErpRestAplicacaoDados['status'];
+  if (totalLotes === 0) {
+    status = 'sem_lotes';
+  } else if (lotesComErro === 0 && linhasRejeitadas === 0) {
+    status = 'ok';
+  } else if (registrosAfetados.length > 0 || (linhasRejeitadas > 0 && lotesFalhou === 0)) {
+    status = 'com_rejeicoes';
+  } else if (lotesFalhou > 0) {
+    status = 'falhou';
+  } else {
+    status = 'com_rejeicoes';
+  }
+
+  return {
+    status,
+    lotes_com_erro: lotesComErro,
+    linhas_rejeitadas: linhasRejeitadas,
+    registros_afetados: registrosAfetados,
+  };
+}
+
+function resumirConexao(
+  linha: LinhaConexaoErp,
+  webhookUrl: string | null,
+  agoraIso: string,
+  telemetria?: {
+    transporteHttp?: ConexaoErpRestTransporteHttp;
+    aplicacaoDados?: ConexaoErpRestAplicacaoDados;
+  },
+): ConexaoErpRestResumo {
   return montarResumoConexaoErpRest({
     id: linha.id,
     url_base: linha.url_base,
@@ -140,6 +301,8 @@ function resumirConexao(linha: LinhaConexaoErp, webhookUrl: string | null, agora
     motivo_pausa: linha.motivo_pausa,
     ativo: linha.ativo === true,
     atualizado_em: iso(linha.updated_at)!,
+    ...(telemetria?.transporteHttp ? { transporte_http: telemetria.transporteHttp } : {}),
+    ...(telemetria?.aplicacaoDados ? { aplicacao_dados: telemetria.aplicacaoDados } : {}),
     agora: agoraIso,
   });
 }
@@ -177,9 +340,15 @@ export function criarRotasConexaoErp(opcoes: OpcoesConexaoErp = {}): RotaModulo[
       const tenantId = ctx.usuario.tenant_id;
       const agoraIso = ctx.agora().toISOString();
       return ctx.comTenant(async (db) => {
-        const [linha, webhookUrl] = await Promise.all([lerConexaoAtiva(db, tenantId), lerWebhookUrlDoTenant(opcoes, db, tenantId)]);
+        const linha = await lerConexaoAtiva(db, tenantId);
+        const webhookUrl = await lerWebhookUrlDoTenant(opcoes, db, tenantId);
+        if (!linha) {
+          return { conexao: null, webhook_url: webhookUrl };
+        }
+        const transporteHttp = await lerTransporteHttp(db, tenantId, linha);
+        const aplicacaoDados = await lerAplicacaoDados(db, tenantId, agoraIso);
         return {
-          conexao: linha ? resumirConexao(linha, webhookUrl, agoraIso) : null,
+          conexao: resumirConexao(linha, webhookUrl, agoraIso, { transporteHttp, aplicacaoDados }),
           webhook_url: webhookUrl,
         };
       });

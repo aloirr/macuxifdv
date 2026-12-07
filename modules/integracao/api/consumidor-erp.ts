@@ -27,6 +27,7 @@ import {
 import type { ChavesSegredos } from '@macuxi/platform-sdk/cofre-segredos';
 import {
   ehCancelamentoRecusado,
+  IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP,
   LIMITE_REGISTROS_LOTE,
   ORDEM_CARGA_ENTIDADES,
   RespostaListaDeltaErp,
@@ -67,8 +68,7 @@ import { executarRetornoClienteTx, executarRetornoPedidoTx } from './motor-retor
 import { gravarLote } from './rotas-lotes';
 import { avaliarFracaoComPorta } from './trava-fracao';
 
-/** Identificador do conector técnico interno em `integracao.conector` (ativo=false, recebe_pedidos=false: zero conflito com topologia). */
-export const IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP = 'macuxi-erp-rest' as const;
+export { IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP };
 
 /** Fonte única (RD-5): todas as entidades de carga do Hub exceto os 3 recursos exclusivos do FDV. */
 const ENTIDADES_CONECTOR_CONSUMIDOR_ERP: readonly Entidade[] = Object.freeze(
@@ -756,12 +756,27 @@ export function criarConsumidorErp(opcoes: OpcoesConsumidorErp = {}): Consumidor
         [ctx.tenantId, conexao.id, recurso, cursorAtualPaginacao, watermarkFinal, ultimoSucessoNovo],
       );
 
+      let ultimoStatus = 'ok';
+      if (lotes.length > 0) {
+        const { rows: errLotes } = await db.query<{ com_rejeicao: string }>(
+          `select count(*)::text as com_rejeicao
+             from integracao.lote
+            where tenant_id = $1
+              and id = any($2::uuid[])
+              and (status in ('concluido_com_erros', 'falhou') or com_erro > 0)`,
+          [ctx.tenantId, lotes],
+        );
+        if (Number(errLotes[0]?.com_rejeicao ?? 0) > 0) {
+          ultimoStatus = 'transporte_ok_com_rejeicoes';
+        }
+      }
+
       await db.query(
         `update integracao.conexao_erp_rest
             set ultimo_sincronismo_em = $3::timestamptz,
-                ultimo_status = 'ok'
+                ultimo_status = $4
           where tenant_id = $1 and id = $2`,
-        [ctx.tenantId, conexao.id, agoraIso],
+        [ctx.tenantId, conexao.id, agoraIso, ultimoStatus],
       );
 
       return lotes;

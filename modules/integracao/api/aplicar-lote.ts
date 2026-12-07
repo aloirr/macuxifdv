@@ -19,8 +19,10 @@ import {
   type ClienteBanco,
   type ContextoConsumo,
 } from '@macuxi/platform-sdk';
+import { CONSULTA_FORMAS_PAGAMENTO } from '../../vendedor/contracts';
 import {
   CAMPO_SOMA_CONTROLE,
+  IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP,
   type AvisoLinha,
   type Cursor,
   type Entidade,
@@ -155,6 +157,9 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
               ultimo_erro = 'Conteúdo do lote indisponível no staging. Reenvie o lote pelo Conector.' where tenant_id = $1 and id = $2`,
       [tenantId, lote.id],
     );
+    if (payload.conector_id === IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP) {
+      await sinalizarRejeicaoConexaoErpRest(db, tenantId);
+    }
     await ctx.publicar(
       EVENTO_LOTE_CONCLUIDO,
       {
@@ -193,15 +198,23 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   }
   for (const [entidade, ids] of alvos) {
     const achados = new Set<string>();
+    const sqlRef =
+      entidade === 'forma_pagamento'
+        ? 'select external_id from integracao.registro_atual where tenant_id = $1 and entidade = $2 and external_id = any($3::text[]) and ativo and deleted_at is null'
+        : 'select external_id from integracao.registro_atual where tenant_id = $1 and entidade = $2 and external_id = any($3::text[]) and deleted_at is null';
     for (const bloco of blocos([...ids])) {
-      const { rows } = await db.query<{ external_id: string }>(
-        'select external_id from integracao.registro_atual where tenant_id = $1 and entidade = $2 and external_id = any($3::text[]) and deleted_at is null',
-        [tenantId, entidade, bloco],
-      );
+      const { rows } = await db.query<{ external_id: string }>(sqlRef, [tenantId, entidade, bloco]);
       for (const r of rows) achados.add(r.external_id);
     }
     // RN-CORE-39 + RN-INT-04: filial existe se está no Hub (registro_atual) OU no Core (core.filiais@1); a recusa do core fica como revalidação
     if (entidade === 'filial') for (const id of await filiaisDoCore(ctx, [...ids])) achados.add(id);
+    // FDV-02 + RN-INT-04: forma_pagamento ativa existe no Hub (registro_atual) OU no cadastro operacional (vendedor.formas_pagamento@1)
+    if (entidade === 'forma_pagamento') {
+      for (const f of await formasPagamentoDoVendedor(ctx)) {
+        const ext = f.external_id?.trim();
+        if (f.ativo && ext && ids.has(ext)) achados.add(ext);
+      }
+    }
     existentesRef[entidade] = achados;
   }
   const ref = verificarReferencias(lote.entidade, v.validas, existentesRef);
@@ -225,9 +238,9 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
       { lote_id: lote.id, entidade: lote.entidade, external_id: e.external_id, codigo: e.codigo },
       'vendedor recusado: e-mail em outra empresa',
     );
-  // CICLO-02/03 (RN-CORE-39): filial com código ou CNPJ já ocupado por outra filial viva (outro external_id) é recusada formalmente no Monitor de Integração
+  // CICLO-02/03 (RN-CORE-39): filial com mesmo código + mesmo CNPJ normalizado válido reconcilia; conflito real é recusado no Monitor
   const existentesFilial =
-    lote.entidade === 'filial' && mail.aceitas.length > 0 ? await todasFiliaisDoCore(ctx) : [];
+    lote.entidade === 'filial' && mail.aceitas.length > 0 ? await filiaisExistentesParaConflito(db, tenantId, ctx) : [];
   const fil = recusarFiliaisEmConflito(lote.entidade, mail.aceitas, existentesFilial);
   for (const e of fil.erros)
     ctx.log.warn(
@@ -240,10 +253,10 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
       },
       'filial recusada: conflito de código ou CNPJ com outra filial',
     );
-  // FDV-02 (RN-VEN-24 / RN-INT-04): forma de pagamento com código normalizado já ocupado por outro external_id é recusada formalmente no Monitor de Integração
+  // FDV-02 (RN-VEN-24 / RN-INT-04): forma de pagamento com código normalizado já ocupado por outro external_id (no Vendedor ou no Hub) é recusada no Monitor sem publicar na outbox
   const existentesForma =
     lote.entidade === 'forma_pagamento' && fil.aceitas.length > 0
-      ? await formasPagamentoDoHub(db, tenantId)
+      ? await formasPagamentoExistentes(db, tenantId, ctx)
       : [];
   const forma = recusarFormasPagamentoEmConflito(lote.entidade, fil.aceitas, existentesForma);
   for (const e of forma.erros)
@@ -294,6 +307,37 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   );
 
   // ---- gravação: upsert monotônico (a guarda repete a regra no banco) e visto_em/sessao_id de todo registro aceito
+  if (lote.entidade === 'filial' && fil.reconciliadas.length > 0) {
+    const indicesAceitos = new Set(aceitasValidas.map((l) => l.indice));
+    const anteriores = [
+      ...new Set(
+        fil.reconciliadas
+          .filter((r) => indicesAceitos.has(r.indice) && r.external_id_anterior !== r.external_id_novo)
+          .map((r) => r.external_id_anterior),
+      ),
+    ];
+    for (const bloco of blocos(anteriores)) {
+      await db.query(
+        `update integracao.registro_atual
+            set ativo = false, deleted_at = now()
+          where tenant_id = $1 and entidade = 'filial' and external_id = any($2::text[]) and deleted_at is null`,
+        [tenantId, bloco],
+      );
+    }
+    for (const r of fil.reconciliadas) {
+      if (!indicesAceitos.has(r.indice)) continue;
+      ctx.log.info(
+        {
+          lote_id: lote.id,
+          entidade: 'filial',
+          codigo: r.codigo,
+          external_id_anterior: r.external_id_anterior,
+          external_id_novo: r.external_id_novo,
+        },
+        'filial reconciliada no Hub por código e CNPJ normalizado',
+      );
+    }
+  }
   for (const bloco of blocos(mudaram)) {
     await db.query(
       `insert into integracao.registro_atual
@@ -457,6 +501,12 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
       avisos.length > 0 ? JSON.stringify(avisos) : null,
     ],
   );
+  if (
+    payload.conector_id === IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP &&
+    (resultado.status === 'concluido_com_erros' || resultado.status === 'falhou' || c.com_erro > 0)
+  ) {
+    await sinalizarRejeicaoConexaoErpRest(db, tenantId);
+  }
 
   // ---- sessão de carga completa (RN-INT-06)
   if (lote.sessao_id) {
@@ -562,7 +612,8 @@ async function filiaisDoCore(ctx: ContextoConsumo, ids: readonly string[]): Prom
 async function todasFiliaisDoCore(ctx: ContextoConsumo): Promise<FilialExistenteMonitor[]> {
   try {
     const r = await ctx.consultar(CONSULTA_FILIAIS, {});
-    return r.filiais.map((f) => ({
+    const lista = Array.isArray(r?.filiais) ? r.filiais : [];
+    return lista.map((f) => ({
       id: f.id,
       codigo: f.codigo,
       external_id: f.external_id ?? null,
@@ -578,6 +629,57 @@ async function todasFiliaisDoCore(ctx: ContextoConsumo): Promise<FilialExistente
   }
 }
 
+/** CICLO-02/03 / RN-CORE-39: une filiais vivas do Core (`core.filiais@1`) com filiais ativas do Hub (`integracao.registro_atual`) para reconciliação determinística e bloqueio de conflito. */
+async function filiaisExistentesParaConflito(
+  db: ClienteBanco,
+  tenantId: string,
+  ctx: ContextoConsumo,
+): Promise<FilialExistenteMonitor[]> {
+  const doCore = await todasFiliaisDoCore(ctx);
+  const { rows: doHub } = await db.query<{ external_id: string; codigo: string | null; cnpj: string | null }>(
+    `select external_id, payload->>'codigo' as codigo, payload->>'cnpj' as cnpj
+       from integracao.registro_atual
+      where tenant_id = $1 and entidade = 'filial' and ativo and deleted_at is null
+      order by aplicado_em asc, external_id asc`,
+    [tenantId],
+  );
+  const resultado: FilialExistenteMonitor[] = [...doCore];
+  const extsCore = new Set(
+    doCore.map((f) => f.external_id?.trim()).filter((v): v is string => Boolean(v)),
+  );
+  const codigosCore = new Set(doCore.map((f) => f.codigo.trim()).filter(Boolean));
+  for (const h of doHub) {
+    const ext = h.external_id.trim();
+    const cod = (h.codigo ?? '').trim();
+    if (!ext || !cod) continue;
+    if (extsCore.has(ext) || codigosCore.has(cod)) continue;
+    resultado.push({
+      id: `hub:${ext}`,
+      codigo: cod,
+      external_id: ext,
+      cnpj: h.cnpj ?? null,
+    });
+  }
+  return resultado;
+}
+
+/** FDV-02 / RN-VEN-24: formas de pagamento vivas do cadastro operacional (`vendedor.formas_pagamento@1`); consulta indisponível = lista vazia (vale só o Hub). */
+async function formasPagamentoDoVendedor(
+  ctx: ContextoConsumo,
+): Promise<Array<{ id: string; external_id: string | null; codigo: string; ativo: boolean }>> {
+  try {
+    const r = await ctx.consultar(CONSULTA_FORMAS_PAGAMENTO, {});
+    return Array.isArray(r?.formas) ? r.formas : [];
+  } catch (e) {
+    if (!ehConsultaIndisponivel(e))
+      ctx.log.warn(
+        { consulta: 'vendedor.formas_pagamento@1' },
+        'não foi possível conferir as formas de pagamento no Vendedor; vale só o Hub',
+      );
+    return [];
+  }
+}
+
 /** FDV-02 / RN-VEN-24: formas de pagamento vivas do tenant no Hub (`integracao.registro_atual`) para validar unicidade de código normalizado antes de gravar e evitar efeito cascata nos prazos filhos. */
 async function formasPagamentoDoHub(
   db: ClienteBanco,
@@ -588,6 +690,46 @@ async function formasPagamentoDoHub(
     [tenantId],
   );
   return rows;
+}
+
+/**
+ * FDV-02 / RN-VEN-24: une cadastro operacional (`vendedor.formas_pagamento@1`) e Hub (`integracao.registro_atual`).
+ * Formas no cadastro operacional com `external_id IS NULL` (manual/seed) NÃO bloqueiam o código no Hub, permitindo
+ * que o `modulo-vendedor` adote idempotentemente o `external_id`; formas já vinculadas a outro `external_id` vivo
+ * bloqueiam imediatamente antes da outbox.
+ */
+async function formasPagamentoExistentes(
+  db: ClienteBanco,
+  tenantId: string,
+  ctx: ContextoConsumo,
+): Promise<FormaPagamentoExistenteHub[]> {
+  const doVendedor = await formasPagamentoDoVendedor(ctx);
+  const doHub = await formasPagamentoDoHub(db, tenantId);
+  const resultado: FormaPagamentoExistenteHub[] = [];
+  const extsVistos = new Set<string>();
+  for (const f of doVendedor) {
+    const ext = f.external_id?.trim();
+    if (!ext) continue;
+    extsVistos.add(ext);
+    resultado.push({ external_id: ext, codigo: f.codigo });
+  }
+  for (const h of doHub) {
+    const ext = h.external_id.trim();
+    if (!ext || extsVistos.has(ext)) continue;
+    extsVistos.add(ext);
+    resultado.push({ external_id: ext, codigo: h.codigo });
+  }
+  return resultado;
+}
+
+/** CICLO-02/03: sinaliza em `integracao.conexao_erp_rest` que o transporte HTTP concluiu mas a aplicação teve rejeições/falha. */
+async function sinalizarRejeicaoConexaoErpRest(db: ClienteBanco, tenantId: string): Promise<void> {
+  await db.query(
+    `update integracao.conexao_erp_rest
+        set ultimo_status = 'transporte_ok_com_rejeicoes'
+      where tenant_id = $1 and ativo and deleted_at is null`,
+    [tenantId],
+  );
 }
 
 async function avisarCadastroIncompleto(

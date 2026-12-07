@@ -526,4 +526,188 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(nf.itensLidos).toBe(2);
     expect(nf.lotesCriados).toHaveLength(1);
   });
+
+  it('CICLO-02/03 (Item 2A): transporte HTTP 200 com 3 linhas rejeitadas (filial, vendedor, cliente) separa Transporte HTTP vs Aplicação dos dados em GET /v1/integracao/conexao-erp', async () => {
+    await limpar();
+
+    const rotas = criarRotasConexaoErp({ chaves: CHAVES });
+    const rotaGet = rotas.find((r) => r.metodo === 'GET' && r.caminho === 'conexao-erp')!;
+    await rotas.find((r) => r.metodo === 'PUT' && r.caminho === 'conexao-erp')!.executar(
+      ctxBko(A.tenantId, {
+        corpo: ConexaoErpRestEntrada.parse({
+          url_base: 'https://erp.macuxifdv.com.br',
+          conector_id: `${P}-erp-monitor`,
+          chave_api: 'mxe_chave_erp_monitor_0123456789ab',
+          cadencia_delta_min: 15,
+          webhook_ativo: false,
+        }),
+      }),
+    );
+
+    await rotaAlterarModo.executar(
+      ctxBko(A.tenantId, { corpo: EmpresaModoAlterarEntrada.parse({ modo: 'em_virada_validacao', motivo: 'Iniciar virada' }) }),
+    );
+    await rotaAlterarModo.executar(
+      ctxBko(A.tenantId, {
+        corpo: EmpresaModoAlterarEntrada.parse({
+          modo: 'consumidor_erp_rest',
+          motivo: 'Ativar consumidor REST',
+          reconciliacao_ok: true,
+          pedido_teste_validado: true,
+        }),
+      }),
+    );
+
+    const portaHttpRejeicoes: PortaHttpErp = async (req) => {
+      if (req.metodo === 'GET' && req.url.includes('/v1/filiais')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'f-conflito',
+                external_id: `${P}-FIL-CONFLITO`,
+                codigo: '0002',
+                nome: 'Filial 02 Conflito',
+                cnpj: '11222333000181',
+                logradouro: 'Av. Brasil',
+                numero: '100',
+                bairro: 'Centro',
+                cep: '69000-000',
+                cidade: 'Manaus',
+                uf: 'AM',
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.metodo === 'GET' && req.url.includes('/v1/vendedores')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'v-rejeitado',
+                external_id: `${P}-VEN-REJ`,
+                nome: 'Vendedor Sem Filial Válida',
+                email: `ven.${P}@exemplo.com.br`,
+                filial_external_id: `${P}-FIL-CONFLITO`,
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      if (req.metodo === 'GET' && req.url.includes('/v1/clientes')) {
+        return {
+          status: 200,
+          cabecalhos: {},
+          corpoTexto: JSON.stringify({
+            itens: [
+              {
+                id: 'c-rejeitado',
+                external_id: `${P}-CLI-REJ`,
+                razao_social: 'Cliente Sem Filial Válida Ltda',
+                documento: '34028316000103',
+                vendedor_external_id: `${P}-VEN-REJ`,
+                filial_external_id: `${P}-FIL-CONFLITO`,
+                ativo: true,
+                updated_at: AGORA.toISOString(),
+              },
+            ],
+            proximo_cursor: null,
+            tem_mais: false,
+            servidor_em: AGORA.toISOString(),
+          }),
+        };
+      }
+      return { status: 404, cabecalhos: {}, corpoTexto: '{}' };
+    };
+
+    const consumidor = criarConsumidorErp({ chaves: CHAVES, portaHttp: portaHttpRejeicoes, jitter: () => 0.5 });
+    const ctxMon = {
+      tenantId: A.tenantId,
+      agora: () => AGORA,
+      aplicarImediatamente: true,
+      consultar: (async (def: { nome: string }) => {
+        if (def.nome === 'core.filiais@1') {
+          return {
+            filiais: [{ id: randomUUID(), codigo: '0002', external_id: `${P}-FIL-EXISTENTE`, cnpj: '34028316000103' }],
+            por_external_id: [],
+          };
+        }
+        return { resultados: [], medidas: [], formas: [] };
+      }) as never,
+      comTenant: <T,>(fn: (db: never, tx: never) => Promise<T>) =>
+        comTenant(pool, A.tenantId, (db) =>
+          fn(
+            db as never,
+            {
+              publicar: async () => undefined,
+              consultar: vi.fn(),
+              auditar: vi.fn(),
+            } as never,
+          ),
+        ),
+    };
+
+    // Todos os 3 recursos retornam HTTP 200, mas cada um gera 1 linha rejeitada na aplicação
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'filiais', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'vendedores', { forcar: true })).status).toBe('sincronizado');
+    expect((await consumidor.sincronizarRecursoDelta(ctxMon, 'clientes', { forcar: true })).status).toBe('sincronizado');
+
+    const resGet = (await rotaGet.executar(ctxBko(A.tenantId))) as ConexaoErpRestResposta;
+    expect(resGet.conexao).not.toBeNull();
+    expect(resGet.conexao!.ultimo_status).toBe('transporte_ok_com_rejeicoes');
+    expect(resGet.conexao!.transporte_http).toEqual({
+      status: 'ok',
+      recursos_com_falha: 0,
+      tentativas_falha_total: 0,
+      ultimo_erro_codigo: null,
+    });
+    expect(resGet.conexao!.aplicacao_dados).toBeDefined();
+    expect(resGet.conexao!.aplicacao_dados!.status).toBe('com_rejeicoes');
+    expect(resGet.conexao!.aplicacao_dados!.lotes_com_erro).toBeGreaterThanOrEqual(1);
+    expect(resGet.conexao!.aplicacao_dados!.lotes_com_erro).toBe(3);
+    expect(resGet.conexao!.aplicacao_dados!.linhas_rejeitadas).toBe(3);
+
+    const afetados = resGet.conexao!.aplicacao_dados!.registros_afetados;
+    expect(afetados).toHaveLength(3);
+    expect(afetados).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          entidade: 'filial',
+          external_id: `${P}-FIL-CONFLITO`,
+          campo: 'codigo',
+          codigo: 'regra_invalida',
+        }),
+        expect.objectContaining({
+          entidade: 'vendedor',
+          external_id: `${P}-VEN-REJ`,
+          campo: 'filial_external_id',
+          codigo: 'referencia_ausente',
+        }),
+        expect.objectContaining({
+          entidade: 'cliente',
+          external_id: `${P}-CLI-REJ`,
+          codigo: 'referencia_ausente',
+        }),
+      ]),
+    );
+    for (const item of afetados) {
+      expect(item.mensagem.length).toBeGreaterThan(0);
+      expect(item.ocorrido_em).toBeTruthy();
+    }
+  });
 });

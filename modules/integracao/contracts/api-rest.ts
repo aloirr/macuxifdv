@@ -171,6 +171,44 @@ export function montarCaminhoWebhookErp(tenantCodigo: string): string {
   return `${CAMINHO_BASE_WEBHOOK_ERP}/${encodeURIComponent(limpo)}`;
 }
 
+/** Identificador do conector técnico interno em `integracao.conector` usado pelo consumidor REST do ERP. */
+export const IDENTIFICADOR_CONECTOR_CONSUMIDOR_ERP = 'macuxi-erp-rest' as const;
+
+/** Diagnóstico de transporte HTTP dos cursores REST (`integracao.erp_cursor`, CICLO-02/03). */
+export const ConexaoErpRestTransporteHttp = z
+  .object({
+    status: z.enum(['ok', 'com_falha', 'nunca_sincronizado']),
+    recursos_com_falha: z.number().int().nonnegative(),
+    tentativas_falha_total: z.number().int().nonnegative(),
+    ultimo_erro_codigo: z.string().max(100).nullable(),
+  })
+  .strict();
+export type ConexaoErpRestTransporteHttp = z.infer<typeof ConexaoErpRestTransporteHttp>;
+
+/** Registro rejeitado na aplicação dos lotes do consumidor REST (`integracao.lote_linha_erro`, CICLO-02/03). */
+export const ConexaoErpRestRegistroAfetado = z
+  .object({
+    entidade: z.string().min(1).max(60),
+    external_id: z.string().max(255).nullable(),
+    campo: z.string().max(100).nullable(),
+    codigo: z.string().min(1).max(80),
+    mensagem: z.string().min(1).max(1000),
+    ocorrido_em: DataHoraUtc,
+  })
+  .strict();
+export type ConexaoErpRestRegistroAfetado = z.infer<typeof ConexaoErpRestRegistroAfetado>;
+
+/** Diagnóstico de aplicação dos dados nos lotes do conector REST (`integracao.lote` + `integracao.lote_linha_erro`). */
+export const ConexaoErpRestAplicacaoDados = z
+  .object({
+    status: z.enum(['ok', 'com_rejeicoes', 'falhou', 'sem_lotes']),
+    lotes_com_erro: z.number().int().nonnegative(),
+    linhas_rejeitadas: z.number().int().nonnegative(),
+    registros_afetados: z.array(ConexaoErpRestRegistroAfetado),
+  })
+  .strict();
+export type ConexaoErpRestAplicacaoDados = z.infer<typeof ConexaoErpRestAplicacaoDados>;
+
 /**
  * Saída pública de `integracao.conexao_erp_rest` (`.strict()` — RN-INT-28):
  * expõe APENAS prefixos mascarados (`mascararPrefixoSegredo`), nunca a chave de API, o segredo HMAC ou bytes cifrados.
@@ -200,6 +238,10 @@ export const ConexaoErpRestResumo = z
     motivo_pausa: z.string().max(300).nullable(),
     ativo: z.boolean(),
     atualizado_em: DataHoraUtc,
+    /** Diagnóstico separado do transporte HTTP REST (aditivo/opcional para retrocompatibilidade). */
+    transporte_http: ConexaoErpRestTransporteHttp.optional(),
+    /** Diagnóstico separado da aplicação dos dados nos lotes do Hub (aditivo/opcional para retrocompatibilidade). */
+    aplicacao_dados: ConexaoErpRestAplicacaoDados.optional(),
   })
   .strict();
 export type ConexaoErpRestResumo = z.infer<typeof ConexaoErpRestResumo>;
@@ -283,6 +325,8 @@ export function montarResumoConexaoErpRest(entrada: {
   motivo_pausa: string | null;
   ativo: boolean;
   atualizado_em: string;
+  transporte_http?: ConexaoErpRestTransporteHttp;
+  aplicacao_dados?: ConexaoErpRestAplicacaoDados;
   agora?: string;
 }): ConexaoErpRestResumo {
   const agoraMs = entrada.agora ? Date.parse(entrada.agora) : Date.now();
@@ -313,6 +357,8 @@ export function montarResumoConexaoErpRest(entrada: {
     motivo_pausa: entrada.motivo_pausa,
     ativo: entrada.ativo,
     atualizado_em: entrada.atualizado_em,
+    ...(entrada.transporte_http !== undefined ? { transporte_http: entrada.transporte_http } : {}),
+    ...(entrada.aplicacao_dados !== undefined ? { aplicacao_dados: entrada.aplicacao_dados } : {}),
   });
 }
 

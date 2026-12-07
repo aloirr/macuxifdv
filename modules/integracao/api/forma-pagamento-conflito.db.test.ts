@@ -12,6 +12,7 @@ import { banco, semBanco } from '@macuxi/db/teste/estado';
 import type { ContextoConsumo, DefinicaoEvento } from '@macuxi/platform-sdk';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FormasPagamentoSaidaSchema, type FormaPagamentoConsulta } from '../../vendedor/contracts';
 import { VERSAO_CONTRATO } from '../contracts';
 import { aplicarLote } from './aplicar-lote';
 
@@ -28,6 +29,7 @@ describe.skipIf(semBanco())(
     let pool: pg.Pool;
     let admin: pg.Client;
     let eventos: Array<{ nome: string; payload: Record<string, unknown> }> = [];
+    const formasVendedor = new Map<string, FormaPagamentoConsulta[]>();
 
     const rodar = <T>(tenantId: string, fn: (ctx: ContextoConsumo) => Promise<T>): Promise<T> =>
       comTenant(pool, tenantId, (db) =>
@@ -43,12 +45,17 @@ describe.skipIf(semBanco())(
             return {} as never;
           }) as never,
           log: { info() {}, warn() {}, error() {} },
-          consultar: (async () => ({
-            resultados: [],
-            filiais: [],
-            por_external_id: [],
-            medidas: [],
-          })) as unknown as ContextoConsumo['consultar'],
+          consultar: (async (def: { nome: string }) => {
+            if (def.nome === 'vendedor.formas_pagamento@1') {
+              return FormasPagamentoSaidaSchema.parse({ formas: formasVendedor.get(tenantId) ?? [] });
+            }
+            return {
+              resultados: [],
+              filiais: [],
+              por_external_id: [],
+              medidas: [],
+            };
+          }) as unknown as ContextoConsumo['consultar'],
           parametros: () => ({}),
           fuso: () => 'America/Manaus',
         } as unknown as ContextoConsumo),
@@ -142,6 +149,7 @@ describe.skipIf(semBanco())(
         [t, `${P}-%`],
       );
       eventos = [];
+      formasVendedor.clear();
     };
 
     beforeAll(async () => {
@@ -304,6 +312,126 @@ describe.skipIf(semBanco())(
         com_erro: 0,
       });
       expect(await formasNoHub(B.tenantId)).toEqual([`${P}-FP-B`]);
+    });
+
+    it('FDV-02 (Item 3): código já ocupado por outro external_id em CONSULTA_FORMAS_PAGAMENTO (mesmo ausente de registro_atual) recusa imediatamente com zero eventos na outbox para forma e prazo dependente, enquanto external_id IS NULL passa limpo para adoção', async () => {
+      await limpar();
+      const codBoleto = `BOLOP${P.slice(-5)}`;
+      const codManual = `MANOP${P.slice(-5)}`;
+
+      // Cadastro operacional (vendedor.formas_pagamento@1) já possui:
+      // 1) codBoleto pertencendo a FP-BOL (NÃO presente em integracao.registro_atual!)
+      // 2) codManual com external_id = null (cadastro manual/seed elegível à adoção idempotente)
+      formasVendedor.set(A.tenantId, [
+        {
+          id: randomUUID(),
+          external_id: 'FP-BOL',
+          codigo: codBoleto,
+          nome: 'Boleto Bancário',
+          ativo: true,
+        },
+        {
+          id: randomUUID(),
+          external_id: null,
+          codigo: codManual,
+          nome: 'Carteira Manual',
+          ativo: true,
+        },
+      ]);
+
+      // 1) Forma conflitante com FP-BOL é recusada imediatamente sem entrar em registro_atual e SEM publicar na outbox
+      const loteConflito = await novoLote(A.tenantId, A.integracao.conector, 'forma_pagamento', [
+        {
+          external_id: `${P}-FP-BOL-DUP`,
+          codigo: ` ${codBoleto.toLowerCase()} `,
+          nome: 'Boleto Duplicado ERP',
+          ordem: 1,
+          alterado_em: em(-60_000),
+        },
+      ]);
+      await aplicar(A, loteConflito, 'forma_pagamento');
+      expect(await resumoLote(A.tenantId, loteConflito)).toEqual({
+        status: 'falhou',
+        novas: 0,
+        atualizadas: 0,
+        com_erro: 1,
+      });
+      expect(await formasNoHub(A.tenantId)).toEqual([]);
+      expect(nomes('integracao.forma_pagamento.atualizado@1')).toEqual([]);
+      expect(await errosDoLote(A.tenantId, loteConflito)).toEqual([
+        {
+          codigo: 'regra_invalida',
+          campo: 'codigo',
+          reprocessavel: true,
+          external_id: `${P}-FP-BOL-DUP`,
+          mensagem: expect.stringContaining('FP-BOL'),
+        },
+      ]);
+
+      // 2) Prazo dependente da forma recusada é barrado no Monitor (referencia_ausente) com ZERO eventos na outbox,
+      //    enquanto prazo apontando para a forma ativa já existente em CONSULTA_FORMAS_PAGAMENTO (FP-BOL) é aceito!
+      eventos = [];
+      const lotePrazos = await novoLote(A.tenantId, A.integracao.conector, 'prazo_pagamento', [
+        {
+          external_id: `${P}-PZ-ORFAO`,
+          forma_external_id: `${P}-FP-BOL-DUP`,
+          codigo: `PZORF${P.slice(-4)}`,
+          parcelas_dias: [30],
+          prazo_medio_dias: 30,
+          alterado_em: em(-50_000),
+        },
+        {
+          external_id: `${P}-PZ-OK`,
+          forma_external_id: 'FP-BOL',
+          codigo: `PZOK${P.slice(-4)}`,
+          parcelas_dias: [30, 60],
+          prazo_medio_dias: 45,
+          alterado_em: em(-49_000),
+        },
+      ]);
+      await aplicar(A, lotePrazos, 'prazo_pagamento');
+      expect(await resumoLote(A.tenantId, lotePrazos)).toEqual({
+        status: 'concluido_com_erros',
+        novas: 1,
+        atualizadas: 0,
+        com_erro: 1,
+      });
+      expect(await errosDoLote(A.tenantId, lotePrazos)).toEqual([
+        expect.objectContaining({
+          codigo: 'referencia_ausente',
+          campo: 'forma_external_id',
+          reprocessavel: true,
+          external_id: `${P}-PZ-ORFAO`,
+        }),
+      ]);
+      // Zero evento publicado na outbox para o prazo órfão; apenas o prazo válido de FP-BOL segue
+      expect(nomes('integracao.prazo_pagamento.atualizado@1').map((e) => e.payload.external_id)).toEqual([
+        `${P}-PZ-OK`,
+      ]);
+
+      // 3) Forma cujo código existe em CONSULTA_FORMAS_PAGAMENTO com external_id IS NULL passa limpo para adoção no modulo-vendedor
+      eventos = [];
+      const loteAdocao = await novoLote(A.tenantId, A.integracao.conector, 'forma_pagamento', [
+        {
+          external_id: `${P}-FP-MANUAL-ERP`,
+          codigo: codManual.toLowerCase(),
+          nome: 'Carteira Adotada',
+          ordem: 2,
+          alterado_em: em(-40_000),
+        },
+      ]);
+      await aplicar(A, loteAdocao, 'forma_pagamento');
+      expect(await resumoLote(A.tenantId, loteAdocao)).toEqual({
+        status: 'concluido',
+        novas: 1,
+        atualizadas: 0,
+        com_erro: 0,
+      });
+      expect(await errosDoLote(A.tenantId, loteAdocao)).toEqual([]);
+      expect(await formasNoHub(A.tenantId)).toEqual([`${P}-FP-MANUAL-ERP`]);
+      expect(nomes('integracao.forma_pagamento.atualizado@1').map((e) => e.payload.external_id)).toEqual([
+        `${P}-FP-MANUAL-ERP`,
+      ]);
     });
   },
 );
