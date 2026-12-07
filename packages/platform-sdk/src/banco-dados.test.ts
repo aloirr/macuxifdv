@@ -469,6 +469,73 @@ describe('Contratos Zod dos 7 verbos de Banco de Dados', () => {
     expect(comViradaNull.operacao_vm_em_andamento).toBe(false);
     expect(comViradaNull.ultima_virada).toBeNull();
   });
+
+  it('aceita admin_usuario opcional em status.servidor (retrocompatível), rejeita vazio e descarta segredos', () => {
+    const statusBase = {
+      conectado: true,
+      latencia_ms: 2,
+      origem: 'secrets_github' as const,
+      controlador_disponivel: true,
+      servidor: {
+        host: '172.18.3.212',
+        porta: 5432,
+        banco: 'macuxi',
+        versao_pg: '16.6',
+        tls_ativo: true,
+        tls_modo: 'require' as const,
+        tls_versao: 'TLSv1.3',
+        vector_versao: '0.8.0',
+      },
+      vector_versao: '0.8.0',
+      recursos: {
+        uso_bytes: 1_073_741_824,
+        volume_gib: 100,
+        uso_pct: 1,
+        conexoes_ativas: 1,
+        conexoes_totais: 5,
+        conexoes_max: 100,
+      },
+      migracoes: { ultima_migracao: '0139_remover_catalogo', total_aplicadas: 139 },
+      rls_violacoes: 0,
+      tabelas_protegidas_rls: 74,
+      ultimo_backup_timer: {
+        timer_ativo: false,
+        ultimo_em_utc: null,
+        proximo_em_utc: null,
+        situacao: 'inativo' as const,
+        detalhe: null,
+      },
+      maiores_tabelas: [],
+      papeis: [],
+      pode_reverter: false,
+      banco_anterior: null,
+      totp_ativo_conta: false,
+      atualizado_em_utc: '2026-12-07T20:00:00.000Z',
+    };
+
+    const semAdmin = StatusBancoRespostaSchema.parse(statusBase);
+    expect(semAdmin.servidor.admin_usuario).toBeUndefined();
+
+    const comAdmin = StatusBancoRespostaSchema.parse({
+      ...statusBase,
+      servidor: {
+        ...statusBase.servidor,
+        admin_usuario: 'pgadmin',
+        admin_senha: 'SegredoNaoDevePassar!',
+        ca_pem: CA_PEM_VALIDO,
+      },
+    });
+    expect(comAdmin.servidor.admin_usuario).toBe('pgadmin');
+    expect(comAdmin.servidor).not.toHaveProperty('admin_senha');
+    expect(comAdmin.servidor).not.toHaveProperty('ca_pem');
+
+    const comAdminVazio = StatusBancoRespostaSchema.safeParse({
+      ...statusBase,
+      servidor: { ...statusBase.servidor, admin_usuario: '' },
+    });
+    expect(comAdminVazio.success).toBe(false);
+  });
 });
+
 
 

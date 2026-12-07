@@ -298,6 +298,11 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
       };
     };
 
+    const adminUsuarioDbctl =
+      ctlOk && typeof dbctlResp?.admin_usuario === 'string' && dbctlResp.admin_usuario.trim().length > 0
+        ? dbctlResp.admin_usuario.trim()
+        : undefined;
+
     const resposta = StatusBancoRespostaSchema.parse({
       conectado: sql.conectado,
       latencia_ms: sql.latencia_ms,
@@ -307,6 +312,7 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
         host: ctlOk && typeof dbctlResp?.host === 'string' ? dbctlResp.host : dep.hostPadrao ?? 'localhost',
         porta: ctlOk && typeof dbctlResp?.porta === 'number' ? dbctlResp.porta : dep.portaPadrao ?? 5432,
         banco: sql.banco ?? (ctlOk && typeof dbctlResp?.banco === 'string' ? dbctlResp.banco : dep.bancoPadrao ?? 'macuxi'),
+        ...(adminUsuarioDbctl ? { admin_usuario: adminUsuarioDbctl } : {}),
         versao_pg: sql.versao_pg,
         tls_ativo: sql.tls_ativo,
         tls_modo: tlsModo,
