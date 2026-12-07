@@ -272,4 +272,97 @@ describe('T-0226: páginas de empresa do BKO', () => {
     // Independência de marca
     expect(html).not.toContain('Macuxi ERP');
   });
+
+  it('Fase FDV-2B (super_admin): EmpresaDadosPage renderiza slots de plataforma (topo, marca editável e extras) sem depender de permissão BKO', () => {
+    const qcSa = novoQueryClient();
+    qcSa.setQueryData(['core', 'empresa-dados', 'tenant-sa-1'], {
+      cnpj: '11222333000181',
+      razao_social: 'Empresa Unificada SA',
+      nome_fantasia: 'Unificada',
+      codigo: 'AM777',
+      fuso: 'America/Manaus',
+    });
+
+    const html = renderizar(
+      <EmpresaDadosPage
+        ehSuperAdmin
+        chaveEmpresa="tenant-sa-1"
+        slotPlataformaTopo={<div data-testid="slot-aviso-criada">Empresa criada com sucesso.</div>}
+        slotPlataformaMarca={<div data-testid="slot-cartao-marca">Editor de logo da plataforma</div>}
+        slotPlataformaExtras={<div data-testid="slot-cartao-admins">Administradores da empresa</div>}
+      />,
+      [],
+      qcSa,
+    );
+
+    expect(html).toContain('Dados cadastrais');
+    expect(html).toContain('value="Empresa Unificada SA"');
+    expect(html).toContain('data-testid="empresa-dados.plataforma-topo"');
+    expect(html).toContain('data-testid="slot-aviso-criada"');
+    expect(html).toContain('data-testid="empresa-dados.plataforma-marca"');
+    expect(html).toContain('data-testid="slot-cartao-marca"');
+    expect(html).toContain('lg:col-span-5');
+    expect(html).toContain('lg:col-span-4');
+    expect(html).toContain('lg:col-span-3');
+    expect(html).not.toContain('Logo da empresa');
+    expect(html).toContain('data-testid="empresa-dados.plataforma-extras"');
+    expect(html).toContain('data-testid="slot-cartao-admins"');
+    // Extras ficam fora do <form> e antes do <RodapeFixo>
+    expect(html.indexOf('</form>')).toBeLessThan(html.indexOf('data-testid="empresa-dados.plataforma-extras"'));
+    expect(html.indexOf('data-testid="empresa-dados.plataforma-extras"')).toBeLessThan(
+      html.indexOf('data-testid="empresa-dados.rodape"'),
+    );
+  });
+
+  it('Fase FDV-2B (super_admin): EmpresaLicencasPage suporta empresa legada sem assinatura, slotPlanoLegado, Escolher plano e edição de módulos sem plano', () => {
+    const qcLegado = novoQueryClient();
+    qcLegado.setQueryData(['core', 'empresa-licencas', 'tenant-legado'], {
+      plano: null,
+      em_uso: 3,
+      contratadas: null,
+      modulos: ['core', 'vendedor'],
+      assinatura: null,
+    });
+    qcLegado.setQueryData(['core', 'licencas', 'tenant-legado'], {
+      modulos: ['core', 'vendedor', 'promotor'],
+      dependencias: {},
+      tenant: { core: true, vendedor: true, promotor: false },
+      perfis: { vendedor: ['vendedor'] },
+      usuarios: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          nome: 'Vendedor Legado',
+          email: 'legado@exemplo.com',
+          perfil: 'vendedor',
+          perfil_codigo: 'vendedor',
+          removidos: [],
+        },
+      ],
+    });
+
+    const html = renderizar(
+      <EmpresaLicencasPage
+        ehSuperAdmin
+        chaveEmpresa="tenant-legado"
+        slotPlanoLegado={<div data-testid="slot-legado-aviso">Empresa legada sem plano vinculado.</div>}
+        aoEscolherPlano={() => {}}
+      />,
+      [],
+      qcLegado,
+    );
+
+    expect(html).toContain('data-testid="empresa-licencas.sem-assinatura"');
+    expect(html).toContain('data-testid="empresa-licencas.slot-plano-legado"');
+    expect(html).toContain('data-testid="slot-legado-aviso"');
+    expect(html).toContain('data-testid="empresa-licencas.linha-vendedor"');
+    expect(html).toContain('data-testid="empresa-licencas.linha-promotor"');
+    expect(html).toContain('data-testid="empresa-licencas.acoes.promotor"');
+    expect(html).toContain('data-testid="empresa-licencas.rodape"');
+    expect(html).toContain('data-testid="empresa-licencas.salvar"');
+    expect(html).toContain('data-testid="empresa-licencas.escolher-plano"');
+    expect(html).toContain('Escolher plano');
+    expect(html).toContain('data-testid="empresa-licencas.adicionar-modulo"');
+    expect(html).toContain('+ Adicionar módulo');
+    expect(html).toContain('Sem alterações pendentes');
+  });
 });

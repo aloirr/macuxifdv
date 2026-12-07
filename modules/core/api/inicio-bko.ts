@@ -133,11 +133,14 @@ export const rotasDeInicioBko: RotaModulo[] = [
     executar: async (ctx): Promise<InicioBko> => {
       const [usuariosVisiveis, clientesVisiveis] = await Promise.all([ctx.usuariosVisiveis(), ctx.carteira()]);
       return ctx.comTenant(async (db, tx) => {
-        const nome = (await db.query<{ nome: string }>('select nome from core.usuario where id = $1', [ctx.usuario.id])).rows[0]?.nome ?? '';
+        const nomeSessao = (ctx.usuario as { nome?: string }).nome?.trim() ?? '';
+        const nome = ctx.superAdmin
+          ? nomeSessao
+          : ((await db.query<{ nome: string }>('select nome from core.usuario where id = $1', [ctx.usuario.id])).rows[0]?.nome ?? '');
         return calcularInicioBko(db, tx, {
           usuarioId: ctx.usuario.id,
           nome,
-          podeVerUsuarios: pode(ctx.usuario.perfis, 'usuario.ver'),
+          podeVerUsuarios: Boolean(ctx.superAdmin) || pode(ctx.usuario.perfis, 'usuario.ver'),
           modulos: ctx.usuario.modulos,
           usuariosVisiveis,
           clientesVisiveis,

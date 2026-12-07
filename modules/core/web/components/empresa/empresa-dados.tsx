@@ -14,7 +14,7 @@
  * - `DADOS DA RECEITA` em leitura pura `<dl>/<dt>/<dd>`: Situação, Data da situação, Abertura, Natureza jurídica, Última consulta.
  * - `RodapeFixo` na ordem do ERP: `Salvar` · `Atualizar pela Receita` · `Descartar` + status (empilhados `w-full` no mobile).
  */
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatarDocumento } from '@macuxi/comum/documento';
 import { formatarCep, UFS_BRASIL } from '@macuxi/comum/endereco';
@@ -124,12 +124,18 @@ function FormularioEmpresaDados({
   logoErro,
   aoTentarLogo,
   aoSalvarSucesso,
+  slotPlataformaTopo,
+  slotPlataformaMarca,
+  slotPlataformaExtras,
 }: {
   dados: EmpresaDados;
   logoUrl: string | null;
   logoErro: string | null;
   aoTentarLogo: () => void;
   aoSalvarSucesso: () => void;
+  slotPlataformaTopo?: ReactNode;
+  slotPlataformaMarca?: ReactNode;
+  slotPlataformaExtras?: ReactNode;
 }) {
   const idForm = useId();
   const toast = useToast();
@@ -293,7 +299,7 @@ function FormularioEmpresaDados({
     setAviso(null);
   };
 
-  const temLogo = Boolean(logoErro || logoUrl);
+  const temLogo = Boolean(slotPlataformaMarca || logoErro || logoUrl);
   const cnpjFormatado = dados.cnpj ? formatarDocumento(dados.cnpj) : '—';
   const ultimaConsultaTexto =
     formatarUltimaConsultaReceita(form.receita_consultada_em, dados.fuso) || 'Ainda não consultada na Receita';
@@ -306,6 +312,12 @@ function FormularioEmpresaDados({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-5">
       <PageHeader title="Dados cadastrais" />
+
+      {slotPlataformaTopo && (
+        <div data-testid="empresa-dados.plataforma-topo" className="flex min-w-0 flex-col gap-3">
+          {slotPlataformaTopo}
+        </div>
+      )}
 
       {aviso && (
         <div data-testid="empresa-dados.aviso" aria-live="polite">
@@ -648,22 +660,28 @@ function FormularioEmpresaDados({
           </section>
 
           {temLogo && (
-            <section aria-labelledby={`${idForm}-logo`} className="flex min-w-0 flex-col gap-2 lg:col-span-3">
-              <h2 id={`${idForm}-logo`} className={CLASSE_TITULO_SECAO}>
-                Logo da empresa
-              </h2>
-              <div className={cx(CLASSE_CARTAO_SECAO, 'flex flex-1 items-center')}>
-                {logoErro ? (
-                  <ErrorBlock message={logoErro} onRetry={aoTentarLogo} />
-                ) : logoUrl ? (
-                  <img
-                    src={logoUrl}
-                    alt={rotuloDaLogo(dados.razao_social)}
-                    className="max-h-20 max-w-full object-contain"
-                  />
-                ) : null}
+            slotPlataformaMarca ? (
+              <div data-testid="empresa-dados.plataforma-marca" className="flex min-w-0 flex-col lg:col-span-3">
+                {slotPlataformaMarca}
               </div>
-            </section>
+            ) : (
+              <section aria-labelledby={`${idForm}-logo`} className="flex min-w-0 flex-col gap-2 lg:col-span-3">
+                <h2 id={`${idForm}-logo`} className={CLASSE_TITULO_SECAO}>
+                  Logo da empresa
+                </h2>
+                <div className={cx(CLASSE_CARTAO_SECAO, 'flex flex-1 items-center')}>
+                  {logoErro ? (
+                    <ErrorBlock message={logoErro} onRetry={aoTentarLogo} />
+                  ) : logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt={rotuloDaLogo(dados.razao_social)}
+                      className="max-h-20 max-w-full object-contain"
+                    />
+                  ) : null}
+                </div>
+              </section>
+            )
           )}
         </div>
 
@@ -706,6 +724,12 @@ function FormularioEmpresaDados({
         </section>
       </form>
 
+      {slotPlataformaExtras && (
+        <div data-testid="empresa-dados.plataforma-extras" className="flex min-w-0 flex-col gap-5">
+          {slotPlataformaExtras}
+        </div>
+      )}
+
       <RodapeFixo testId="empresa-dados.rodape">
         <Button
           type="submit"
@@ -743,7 +767,30 @@ function FormularioEmpresaDados({
   );
 }
 
-function DadosDaSessao({ usuario }: { usuario: string }) {
+export interface EmpresaDadosPageProps {
+  /** Verdadeiro quando composta pela casca unificada para `super_admin` (dispensa `useSession` do BKO comum). */
+  ehSuperAdmin?: boolean;
+  /** Identificador da empresa/sessão ativa (renova a `queryKey` e o estado ao trocar de empresa no seletor). */
+  chaveEmpresa?: string;
+  /** Bloco opcional exibido logo abaixo do cabeçalho da página (ex.: `AvisoEmpresaCriada`). */
+  slotPlataformaTopo?: ReactNode;
+  /** Bloco opcional que substitui o cartão de logo somente leitura pelo editor de marca/logo da plataforma (ex.: `CartaoMarca`). */
+  slotPlataformaMarca?: ReactNode;
+  /** Blocos extras exclusivos da plataforma exibidos abaixo de Dados da Receita e acima do rodapé (ex.: `CartaoAdmins`, `CartaoMarca`). */
+  slotPlataformaExtras?: ReactNode;
+}
+
+function DadosDaSessao({
+  usuario,
+  slotPlataformaTopo,
+  slotPlataformaMarca,
+  slotPlataformaExtras,
+}: {
+  usuario: string;
+  slotPlataformaTopo?: ReactNode;
+  slotPlataformaMarca?: ReactNode;
+  slotPlataformaExtras?: ReactNode;
+}) {
   const qc = useQueryClient();
   const ambiente = useAmbiente();
   const q = useQuery({
@@ -753,6 +800,7 @@ function DadosDaSessao({ usuario }: { usuario: string }) {
   const logo = useQuery({
     queryKey: ['core', 'empresa-logo', usuario],
     queryFn: async () => (await ambiente.logoDaEmpresa?.()) ?? null,
+    enabled: !slotPlataformaMarca,
   });
   if (q.isError) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <LoadingBlock label="Carregando a empresa…" />;
@@ -764,12 +812,31 @@ function DadosDaSessao({ usuario }: { usuario: string }) {
       logoErro={logo.isError ? errorMessage(logo.error) : null}
       aoTentarLogo={() => void logo.refetch()}
       aoSalvarSucesso={() => void qc.invalidateQueries({ queryKey: ['core', 'empresa-dados', usuario] })}
+      slotPlataformaTopo={slotPlataformaTopo}
+      slotPlataformaMarca={slotPlataformaMarca}
+      slotPlataformaExtras={slotPlataformaExtras}
     />
   );
 }
 
-export function EmpresaDadosPage() {
+export function EmpresaDadosPage({
+  ehSuperAdmin = false,
+  chaveEmpresa,
+  slotPlataformaTopo,
+  slotPlataformaMarca,
+  slotPlataformaExtras,
+}: EmpresaDadosPageProps = {}) {
   const { user } = useSession<{ id: string }>();
   const pode = usePode('acesso.portal');
-  return user && pode ? <DadosDaSessao key={user.id} usuario={user.id} /> : null;
+  const chave = chaveEmpresa ?? user?.id ?? (ehSuperAdmin ? 'super-admin' : null);
+  const autorizado = ehSuperAdmin || Boolean(user && pode);
+  return autorizado && chave ? (
+    <DadosDaSessao
+      key={chave}
+      usuario={chave}
+      slotPlataformaTopo={slotPlataformaTopo}
+      slotPlataformaMarca={slotPlataformaMarca}
+      slotPlataformaExtras={slotPlataformaExtras}
+    />
+  ) : null;
 }

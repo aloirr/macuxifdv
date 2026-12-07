@@ -13,7 +13,7 @@
  * - Aumentar licenças acima da franquia NUNCA troca o plano; o plano só muda pelo botão explícito `Trocar plano`.
  * - Empresas legadas sem assinatura continuam funcionando em modo compatível.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatBRL } from '@macuxi/comum/money';
 import {
@@ -61,6 +61,32 @@ import {
 import { LicencasDaEmpresaSchema, LicencasEstadoSchema, type LicencasEstado } from '../../../contracts';
 import { efetivosDoUsuario, linhasListaveisDoNivel } from '../../lib/licencas';
 import { rotuloDoModulo } from '../../lib/perfis';
+
+export interface PayloadSalvarAssinaturaEmpresa {
+  plano: string;
+  ciclo: Ciclo;
+  adicionais: AdicionalContratado[];
+  licencas_adicionais: LicencasAdicionais;
+  pedido_id: string;
+}
+
+export interface EmpresaLicencasPageProps {
+  moduloModalInicial?: ModuloId | null;
+  /** Verdadeiro quando composta pela casca unificada para `super_admin` (habilita gestão, edição de módulos sem plano e dispensa `useSession` do BKO comum). */
+  ehSuperAdmin?: boolean;
+  /** Identificador da empresa/sessão ativa (renova a `queryKey` e o estado ao trocar de empresa no seletor). */
+  chaveEmpresa?: string;
+  /** Bloco opcional exibido na empresa legada sem assinatura (ex.: fluxo/diálogo de escolha de plano da plataforma). */
+  slotPlanoLegado?: ReactNode;
+  /** Ação opcional para o botão "Escolher plano" na empresa legada sem assinatura (fluxo exclusivo de super_admin). */
+  aoEscolherPlano?: () => void;
+  /** Substitui o `PUT /core/empresa/licencas/assinatura` (ex.: permite à casca do portal chamar `PUT /v1/plataforma/empresas/:tenant/assinatura`). */
+  aoSalvarAssinatura?: (payload: PayloadSalvarAssinaturaEmpresa) => Promise<FichaAssinatura>;
+  /** Substitui a gravação de módulos no modo legado sem assinatura (padrão: `PUT /core/licencas/tenant/:modulo`). */
+  aoSalvarModulosSemPlano?: (alteracoes: ReadonlyArray<{ modulo: ModuloId; ativo: boolean }>) => Promise<void>;
+  /** Chamado após salvar assinatura, trocar plano ou alterar módulos sem plano (ex.: para invalidar cache da lista de empresas). */
+  aoAtualizarEmpresa?: () => void;
+}
 
 interface Alteracao {
   usuario: string;
@@ -272,7 +298,7 @@ function ModalAdicionarModuloBko({
   itens,
   onFechar,
 }: {
-  itens: ReadonlyArray<{ id: Adicional; nome: string; precoCentavos: number; aoAdicionar: () => void }>;
+  itens: ReadonlyArray<{ id: string; nome: string; precoCentavos?: number; aoAdicionar: () => void }>;
   onFechar: () => void;
 }) {
   return (
@@ -291,14 +317,16 @@ function ModalAdicionarModuloBko({
     >
       <div data-testid="empresa-licencas.modal-adicionar" className="flex flex-col gap-3">
         {itens.length === 0 ? (
-          <p className="m-0 text-[14px] text-ink-2">Todos os módulos avulsos já estão ativos para esta empresa.</p>
+          <p className="m-0 text-[14px] text-ink-2">Todos os módulos já estão ativos para esta empresa.</p>
         ) : (
           <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
             {itens.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="flex flex-col">
                   <span className="text-[14px] font-semibold text-ink">{item.nome}</span>
-                  <span className="text-[12px] text-ink-2 tabular-nums">{`${formatBRL(item.precoCentavos)}/mês`}</span>
+                  {item.precoCentavos !== undefined && (
+                    <span className="text-[12px] text-ink-2 tabular-nums">{`${formatBRL(item.precoCentavos)}/mês`}</span>
+                  )}
                 </div>
                 <Button
                   type="button"
@@ -322,11 +350,13 @@ function ModalAdicionarModuloBko({
 function ModalTrocarPlanoBko({
   ficha,
   usuario,
+  aoSalvarAssinatura,
   onSucesso,
   onFechar,
 }: {
   ficha: FichaAssinatura;
   usuario: string;
+  aoSalvarAssinatura?: (payload: PayloadSalvarAssinaturaEmpresa) => Promise<FichaAssinatura>;
   onSucesso: (nova: FichaAssinatura) => void;
   onFechar: () => void;
 }) {
@@ -356,18 +386,21 @@ function ModalTrocarPlanoBko({
     setErroApi(null);
     try {
       const avulsosCompativeis = ficha.adicionais.filter((a) => selecionado.adicionais.some((x) => x.adicional === a.adicional));
-      const nova = FichaAssinaturaSchema.parse(
-        await api('/core/empresa/licencas/assinatura', {
-          method: 'PUT',
-          body: {
-            plano: selecionado.codigo,
-            ciclo,
-            adicionais: avulsosCompativeis,
-            licencas_adicionais: {},
-            pedido_id: crypto.randomUUID(),
-          },
-        }),
-      );
+      const payload: PayloadSalvarAssinaturaEmpresa = {
+        plano: selecionado.codigo,
+        ciclo,
+        adicionais: avulsosCompativeis,
+        licencas_adicionais: {},
+        pedido_id: crypto.randomUUID(),
+      };
+      const nova = aoSalvarAssinatura
+        ? await aoSalvarAssinatura(payload)
+        : FichaAssinaturaSchema.parse(
+            await api('/core/empresa/licencas/assinatura', {
+              method: 'PUT',
+              body: payload,
+            }),
+          );
       onSucesso(nova);
     } catch (err) {
       setErroApi(errorMessage(err));
@@ -481,6 +514,8 @@ function LicencasComAssinatura({
   onFecharModalUsuarios,
   onAlternarUsuario,
   onSalvarUsuarios,
+  aoSalvarAssinatura,
+  aoAtualizarEmpresa,
 }: {
   ficha: FichaAssinatura;
   usuario: string;
@@ -495,6 +530,8 @@ function LicencasComAssinatura({
   onFecharModalUsuarios: () => void;
   onAlternarUsuario: (usuarioId: string, ativo: boolean, original: boolean) => void;
   onSalvarUsuarios: () => void;
+  aoSalvarAssinatura?: (payload: PayloadSalvarAssinaturaEmpresa) => Promise<FichaAssinatura>;
+  aoAtualizarEmpresa?: () => void;
 }) {
   const qc = useQueryClient();
   const [rascunhoContratadas, setRascunhoContratadas] = useState<Partial<Record<ItemContado, number>>>({});
@@ -628,20 +665,26 @@ function LicencasComAssinatura({
     setErroSalvar(null);
     setSucesso(null);
     try {
-      await api('/core/empresa/licencas/assinatura', {
-        method: 'PUT',
-        body: {
-          plano: ficha.plano.codigo,
-          ciclo: ficha.ciclo,
-          adicionais: adicionaisAvulsosAtuais,
-          licencas_adicionais: licencasAdicionaisAtuais,
-          pedido_id: crypto.randomUUID(),
-        },
-      });
+      const payload: PayloadSalvarAssinaturaEmpresa = {
+        plano: ficha.plano.codigo,
+        ciclo: ficha.ciclo,
+        adicionais: adicionaisAvulsosAtuais,
+        licencas_adicionais: licencasAdicionaisAtuais,
+        pedido_id: crypto.randomUUID(),
+      };
+      if (aoSalvarAssinatura) {
+        await aoSalvarAssinatura(payload);
+      } else {
+        await api('/core/empresa/licencas/assinatura', {
+          method: 'PUT',
+          body: payload,
+        });
+      }
       setRascunhoContratadas({});
       setSucesso('Alterações salvas.');
       await qc.invalidateQueries({ queryKey: ['core', 'empresa-licencas', usuario] });
       await qc.invalidateQueries({ queryKey: ['core', 'licencas', usuario] });
+      aoAtualizarEmpresa?.();
     } catch (err) {
       setErroSalvar(errorMessage(err));
     } finally {
@@ -1037,6 +1080,7 @@ function LicencasComAssinatura({
         <ModalTrocarPlanoBko
           ficha={ficha}
           usuario={usuario}
+          aoSalvarAssinatura={aoSalvarAssinatura}
           onFechar={() => setModalTrocarAberto(false)}
           onSucesso={(nova) => {
             setModalTrocarAberto(false);
@@ -1045,6 +1089,7 @@ function LicencasComAssinatura({
             setSucesso(`Plano atualizado: ${nova.plano.nome}.`);
             void qc.invalidateQueries({ queryKey: ['core', 'empresa-licencas', usuario] });
             void qc.invalidateQueries({ queryKey: ['core', 'licencas', usuario] });
+            aoAtualizarEmpresa?.();
           }}
         />
       )}
@@ -1059,14 +1104,32 @@ function LicencasComAssinatura({
 function LicencasDaSessao({
   usuario,
   moduloModalInicial = null,
+  ehSuperAdmin = false,
+  slotPlanoLegado,
+  aoEscolherPlano,
+  aoSalvarAssinatura,
+  aoSalvarModulosSemPlano,
+  aoAtualizarEmpresa,
 }: {
   usuario: string;
   moduloModalInicial?: ModuloId | null;
+  ehSuperAdmin?: boolean;
+  slotPlanoLegado?: ReactNode;
+  aoEscolherPlano?: () => void;
+  aoSalvarAssinatura?: (payload: PayloadSalvarAssinaturaEmpresa) => Promise<FichaAssinatura>;
+  aoSalvarModulosSemPlano?: (alteracoes: ReadonlyArray<{ modulo: ModuloId; ativo: boolean }>) => Promise<void>;
+  aoAtualizarEmpresa?: () => void;
 }) {
   const qc = useQueryClient();
-  const gerir = usePode('modulo.gerir_licencas');
+  const podeGerir = usePode('modulo.gerir_licencas');
+  const gerir = ehSuperAdmin || podeGerir;
   const [pendentes, setPendentes] = useState<Alteracao[]>([]);
   const [moduloModal, setModuloModal] = useState<ModuloId | null>(moduloModalInicial);
+  const [rascunhoModulosTenant, setRascunhoModulosTenant] = useState<Partial<Record<ModuloId, boolean>>>({});
+  const [salvandoModulos, setSalvandoModulos] = useState(false);
+  const [erroModulos, setErroModulos] = useState<string | null>(null);
+  const [sucessoModulos, setSucessoModulos] = useState<string | null>(null);
+  const [modalAdicionarLegadoAberto, setModalAdicionarLegadoAberto] = useState(false);
 
   const plano = useQuery({
     queryKey: ['core', 'empresa-licencas', usuario],
@@ -1149,6 +1212,9 @@ function LicencasDaSessao({
   const cancelarPendentes = () => {
     gravar.reset();
     setPendentes([]);
+    setRascunhoModulosTenant({});
+    setErroModulos(null);
+    setSucessoModulos(null);
   };
 
   if (p.assinatura) {
@@ -1170,6 +1236,8 @@ function LicencasDaSessao({
           const lista = moduloModal ? pendentes.filter((a) => a.modulo === moduloModal) : [];
           if (lista.length > 0) gravar.mutate([...lista]);
         }}
+        aoSalvarAssinatura={aoSalvarAssinatura}
+        aoAtualizarEmpresa={aoAtualizarEmpresa}
       />
     );
   }
@@ -1180,8 +1248,74 @@ function LicencasDaSessao({
     : p.modulos;
   const pendentesDoModal = moduloModal ? pendentes.filter((a) => a.modulo === moduloModal) : [];
 
+  const ativoSalvoNoTenant = (m: ModuloId): boolean =>
+    estado ? Boolean(estado.tenant[m]) : p.modulos.includes(m);
+
+  const marcarModuloTenant = (m: ModuloId, novoAtivo: boolean) => {
+    if (m === 'core') return;
+    const salvo = ativoSalvoNoTenant(m);
+    setErroModulos(null);
+    setSucessoModulos(null);
+    setRascunhoModulosTenant((atual) => {
+      const proximo = { ...atual };
+      if (novoAtivo === salvo) delete proximo[m];
+      else proximo[m] = novoAtivo;
+      return proximo;
+    });
+  };
+
+  const alteracoesModulosTenant = Object.entries(rascunhoModulosTenant).map(([modulo, ativo]) => ({
+    modulo: modulo as ModuloId,
+    ativo: Boolean(ativo),
+  }));
+  const totalPendenciasLegado = alteracoesModulosTenant.length + pendentes.length;
+  const disponiveisLegado = ehSuperAdmin
+    ? modulosDaTabela
+        .filter((m) => m !== 'core' && !(rascunhoModulosTenant[m] ?? ativoSalvoNoTenant(m)))
+        .map((m) => ({
+          id: m,
+          nome: rotuloDoModulo(m),
+          aoAdicionar: () => marcarModuloTenant(m, true),
+        }))
+    : [];
+
+  const salvarAlteracoesLegado = async () => {
+    if (salvandoModulos || gravar.isPending || totalPendenciasLegado === 0) return;
+    setSalvandoModulos(true);
+    setErroModulos(null);
+    setSucessoModulos(null);
+    try {
+      if (alteracoesModulosTenant.length > 0) {
+        if (aoSalvarModulosSemPlano) {
+          await aoSalvarModulosSemPlano(alteracoesModulosTenant);
+        } else {
+          for (const item of alteracoesModulosTenant) {
+            await api(`/core/licencas/tenant/${item.modulo}`, {
+              method: 'PUT',
+              body: { ativo: item.ativo },
+            });
+          }
+        }
+        setRascunhoModulosTenant({});
+      }
+      if (pendentes.length > 0) {
+        await gravar.mutateAsync([...pendentes]);
+      }
+      await qc.invalidateQueries({ queryKey: ['core', 'licencas', usuario] });
+      await qc.invalidateQueries({ queryKey: ['core', 'empresa-licencas', usuario] });
+      aoAtualizarEmpresa?.();
+      setSucessoModulos('Alterações salvas.');
+    } catch (err) {
+      setErroModulos(errorMessage(err));
+    } finally {
+      setSalvandoModulos(false);
+    }
+  };
+
+  const bloqueadoLegado = salvandoModulos || gravar.isPending;
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4">
+    <div data-testid="empresa-licencas.sem-assinatura" className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHeader
         title="Licenças"
         badge={p.plano ? <Badge tone="neutral">{`Plano ${p.plano}`}</Badge> : undefined}
@@ -1191,6 +1325,28 @@ function LicencasDaSessao({
             : undefined
         }
       />
+
+      {slotPlanoLegado && (
+        <div data-testid="empresa-licencas.slot-plano-legado" className="flex min-w-0 flex-col gap-3">
+          {slotPlanoLegado}
+        </div>
+      )}
+
+      {sucessoModulos && (
+        <div data-testid="empresa-licencas.sucesso" aria-live="polite">
+          <Notice tone="success" onClose={() => setSucessoModulos(null)}>
+            {sucessoModulos}
+          </Notice>
+        </div>
+      )}
+
+      {erroModulos && (
+        <div data-testid="empresa-licencas.erro" role="alert">
+          <Notice tone="danger" onClose={() => setErroModulos(null)}>
+            {erroModulos}
+          </Notice>
+        </div>
+      )}
 
       {!moduloModal && gravar.isError && <Notice tone="danger">{errorMessage(gravar.error)}</Notice>}
       {gerir && usuariosQ.isError && (
@@ -1210,18 +1366,64 @@ function LicencasDaSessao({
             </thead>
             <tbody>
               {modulosDaTabela.map((m) => {
-                const ativoNoTenant = estado ? Boolean(estado.tenant[m]) : p.modulos.includes(m);
+                const ativoNoTenant = ativoSalvoNoTenant(m);
+                const alteradoNoTenant = rascunhoModulosTenant[m] !== undefined;
+                const ativoEfetivo = rascunhoModulosTenant[m] ?? ativoNoTenant;
                 const qtd = estado ? (contagemPorModulo.get(m) ?? 0) : null;
+
+                const acoes: AcaoDoMenu[] = [];
+                if (estado && ativoNoTenant) {
+                  acoes.push({
+                    id: 'usuarios',
+                    rotulo: 'Ver usuários',
+                    desligada: bloqueadoLegado,
+                    aoEscolher: () => abrirModal(m),
+                    testId: `empresa-licencas.usuarios.${m}`,
+                  });
+                }
+                if (ehSuperAdmin && m !== 'core') {
+                  if (!ativoEfetivo) {
+                    acoes.push({
+                      id: 'ativar',
+                      rotulo: 'Ativar módulo',
+                      desligada: bloqueadoLegado,
+                      aoEscolher: () => marcarModuloTenant(m, true),
+                      testId: `empresa-licencas.ativar.${m}`,
+                    });
+                  } else {
+                    acoes.push({
+                      id: 'desativar',
+                      rotulo: alteradoNoTenant ? 'Cancelar ativação' : 'Desativar módulo',
+                      perigo: true,
+                      desligada: bloqueadoLegado,
+                      aoEscolher: () => marcarModuloTenant(m, false),
+                      testId: `empresa-licencas.desativar.${m}`,
+                    });
+                  }
+                }
+                if (ehSuperAdmin && aoEscolherPlano) {
+                  acoes.push({
+                    id: 'escolher-plano',
+                    rotulo: 'Escolher plano',
+                    desligada: bloqueadoLegado,
+                    aoEscolher: aoEscolherPlano,
+                    testId: `empresa-licencas.escolher-plano.${m}`,
+                  });
+                }
+
                 return (
-                  <tr key={m}>
-                    <th scope="row" className={`${td} text-left font-semibold`}>{rotuloDoModulo(m)}</th>
+                  <tr key={m} data-testid={`empresa-licencas.linha-${m}`} className={cx(alteradoNoTenant && 'bg-accent-soft/35')}>
+                    <th scope="row" className={`${td} text-left font-semibold`}>
+                      <span>{rotuloDoModulo(m)}</span>
+                      {alteradoNoTenant && <span className="font-normal text-ink-2"> · Não salvo</span>}
+                    </th>
                     {gerir && (
                       <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>
                         {qtd === null ? '—' : textoUsuarios(qtd)}
                       </td>
                     )}
-                    <td className={`${td} w-[1%] whitespace-nowrap`}>
-                      {ativoNoTenant ? (
+                    <td className={`${td} w-[1%] whitespace-nowrap`} data-testid={`empresa-licencas.situacao-${m}`}>
+                      {ativoEfetivo ? (
                         <span className="text-ink-2">Regular</span>
                       ) : (
                         <Badge tone="neutral">Inativa</Badge>
@@ -1229,19 +1431,12 @@ function LicencasDaSessao({
                     </td>
                     {gerir && (
                       <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
-                        {estado && ativoNoTenant && (
+                        {acoes.length > 0 && (
                           <MenuAcoes
                             variante="acoes"
                             rotulo={`Ações de ${rotuloDoModulo(m)}`}
                             testId={`empresa-licencas.acoes.${m}`}
-                            acoes={[
-                              {
-                                id: 'usuarios',
-                                rotulo: 'Ver usuários',
-                                aoEscolher: () => abrirModal(m),
-                                testId: `empresa-licencas.usuarios.${m}`,
-                              },
-                            ]}
+                            acoes={acoes}
                           />
                         )}
                       </td>
@@ -1268,31 +1463,110 @@ function LicencasDaSessao({
         />
       )}
 
-      {pendentes.length > 0 && (
-        <RodapeFixo
-          testId="empresa-licencas.rodape"
-          inicio={
-            <span className="text-warning">
-              {pendentes.length === 1 ? '1 alteração não salva' : `${pendentes.length} alterações não salvas`}
-            </span>
-          }
-        >
-          <Button variant="primary" onClick={() => gravar.mutate([...pendentes])} disabled={gravar.isPending}>
-            {gravar.isPending ? 'Salvando…' : 'Salvar'}
+      {ehSuperAdmin && modalAdicionarLegadoAberto && (
+        <ModalAdicionarModuloBko
+          itens={disponiveisLegado}
+          onFechar={() => setModalAdicionarLegadoAberto(false)}
+        />
+      )}
+
+      {ehSuperAdmin ? (
+        <RodapeFixo testId="empresa-licencas.rodape">
+          <Button
+            variant="primary"
+            data-testid="empresa-licencas.salvar"
+            disabled={totalPendenciasLegado === 0 || bloqueadoLegado}
+            onClick={() => void salvarAlteracoesLegado()}
+          >
+            {bloqueadoLegado ? 'Salvando…' : 'Salvar alterações'}
           </Button>
-          <Button onClick={cancelarPendentes} disabled={gravar.isPending}>
-            Cancelar
+          {aoEscolherPlano && (
+            <Button
+              variant="secondary"
+              data-testid="empresa-licencas.escolher-plano"
+              disabled={bloqueadoLegado}
+              onClick={aoEscolherPlano}
+            >
+              Escolher plano
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            data-testid="empresa-licencas.adicionar-modulo"
+            disabled={bloqueadoLegado || disponiveisLegado.length === 0}
+            onClick={() => setModalAdicionarLegadoAberto(true)}
+          >
+            + Adicionar módulo
           </Button>
+          <span
+            data-testid="empresa-licencas.pendentes"
+            aria-live="polite"
+            className="text-[12.5px] font-semibold text-ink-2 tabular-nums"
+          >
+            {totalPendenciasLegado > 0
+              ? `${totalPendenciasLegado} ${totalPendenciasLegado === 1 ? 'alteração pendente' : 'alterações pendentes'}`
+              : 'Sem alterações pendentes'}
+          </span>
+          {totalPendenciasLegado > 0 && (
+            <Button
+              variant="danger"
+              data-testid="empresa-licencas.descartar"
+              disabled={bloqueadoLegado}
+              onClick={cancelarPendentes}
+              className="sm:ml-auto"
+            >
+              Descartar
+            </Button>
+          )}
         </RodapeFixo>
+      ) : (
+        pendentes.length > 0 && (
+          <RodapeFixo
+            testId="empresa-licencas.rodape"
+            inicio={
+              <span className="text-warning">
+                {pendentes.length === 1 ? '1 alteração não salva' : `${pendentes.length} alterações não salvas`}
+              </span>
+            }
+          >
+            <Button variant="primary" onClick={() => gravar.mutate([...pendentes])} disabled={gravar.isPending}>
+              {gravar.isPending ? 'Salvando…' : 'Salvar'}
+            </Button>
+            <Button onClick={cancelarPendentes} disabled={gravar.isPending}>
+              Cancelar
+            </Button>
+          </RodapeFixo>
+        )
       )}
     </div>
   );
 }
 
-export function EmpresaLicencasPage({ moduloModalInicial = null }: { moduloModalInicial?: ModuloId | null } = {}) {
+export function EmpresaLicencasPage({
+  moduloModalInicial = null,
+  ehSuperAdmin = false,
+  chaveEmpresa,
+  slotPlanoLegado,
+  aoEscolherPlano,
+  aoSalvarAssinatura,
+  aoSalvarModulosSemPlano,
+  aoAtualizarEmpresa,
+}: EmpresaLicencasPageProps = {}) {
   const { user } = useSession<{ id: string }>();
   const pode = usePode('acesso.portal');
-  return user && pode ? (
-    <LicencasDaSessao key={user.id} usuario={user.id} moduloModalInicial={moduloModalInicial} />
+  const chave = chaveEmpresa ?? user?.id ?? (ehSuperAdmin ? 'super-admin' : null);
+  const autorizado = ehSuperAdmin || Boolean(user && pode);
+  return autorizado && chave ? (
+    <LicencasDaSessao
+      key={chave}
+      usuario={chave}
+      moduloModalInicial={moduloModalInicial}
+      ehSuperAdmin={ehSuperAdmin}
+      slotPlanoLegado={slotPlanoLegado}
+      aoEscolherPlano={aoEscolherPlano}
+      aoSalvarAssinatura={aoSalvarAssinatura}
+      aoSalvarModulosSemPlano={aoSalvarModulosSemPlano}
+      aoAtualizarEmpresa={aoAtualizarEmpresa}
+    />
   ) : null;
 }

@@ -58,6 +58,7 @@ export async function exigirPodeLigarAcesso(
 /** Contexto mínimo para auditar e conferir a data de hoje no fuso do tenant. */
 interface ContextoAcesso {
   usuario: { id: string | null };
+  superAdmin?: { id: string } | null;
   requestId: string;
   agora: () => Date;
   fuso: () => string;

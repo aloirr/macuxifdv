@@ -12,6 +12,8 @@ describe('InicioBkoPage (Tela de Início padrão do Macuxi FDV)', () => {
     expect(html).toContain('alt="Macuxi Força de Vendas"');
     expect(html).toContain(SRC_LOGO_MACUXI_FDV_POSITIVO);
     expect(html).toContain('Seja bem vindo!');
+    expect(html).toContain('text-accent-ink');
+    expect(html).not.toMatch(/\btext-accent(?=["'\s])/);
     expect(html).not.toContain('Precisa de você');
     expect(html).not.toContain('Equipe no mês');
     expect(html).not.toContain('inicio-bko.atualizar');
