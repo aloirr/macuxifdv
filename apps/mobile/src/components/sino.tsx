@@ -17,10 +17,16 @@ import { useVisaoShell } from '@macuxi/platform-sdk/react';
 import { colors, radius, shadow, SinoNotificacoes } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { destinoDaTarefa, destinoVerTodos } from '@/lib/sino';
+import {
+  alturaMaximaDoBalao,
+  DESLOCAMENTO_TOPO_SINO,
+  destinoDaTarefa,
+  destinoVerTodos,
+  respiroInferiorDoSino,
+} from '@/lib/sino';
 import { bloqueioDoShell } from '@/state/bloqueio-do-shell';
 
 interface PropsBalaoCore {
@@ -41,10 +47,48 @@ export function ProvedorContagemSino({ children }: { children: ReactNode }) {
   return <ContagemCtx.Provider value={total}>{children}</ContagemCtx.Provider>;
 }
 
+/** Conteúdo interno do Modal do sino: lê os insets reais dentro do `SafeAreaProvider` do próprio Modal. */
+function ConteudoModalSino({
+  testID,
+  onFechar,
+  onVerTodos,
+  abrirTarefa,
+}: {
+  testID: string;
+  onFechar: () => void;
+  onVerTodos: () => void;
+  abrirTarefa: (tarefaId: string) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const respiroInferior = respiroInferiorDoSino(insets.bottom, Platform.OS === 'android');
+  const topo = Math.max(0, Math.round(insets.top)) + DESLOCAMENTO_TOPO_SINO;
+  const maxHeight = alturaMaximaDoBalao(height, insets.top, respiroInferior);
+
+  return (
+    <Pressable
+      testID={`${testID}-fundo`}
+      accessibilityLabel="Fechar recados e tarefas"
+      style={[s.fundo, { paddingTop: topo, paddingBottom: respiroInferior }]}
+      onPress={onFechar}
+    >
+      <Pressable testID={`${testID}-balao`} style={[s.balao, maxHeight !== undefined ? { maxHeight } : null]} onPress={() => undefined}>
+        <ScrollView
+          testID={`${testID}-rolagem`}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          style={[s.rolagem, maxHeight !== undefined ? { maxHeight } : null]}
+        >
+          {BalaoDoCore ? <BalaoDoCore onVerTodos={onVerTodos} abrirTarefa={abrirTarefa} onFechar={onFechar} /> : null}
+        </ScrollView>
+      </Pressable>
+    </Pressable>
+  );
+}
+
 export function Sino({ testID = 'sino', sobreFaixa = false }: { testID?: string; sobreFaixa?: boolean }) {
   const total = useContext(ContagemCtx);
   const visao = useVisaoShell();
-  const insets = useSafeAreaInsets();
   const [aberto, setAberto] = useState(false);
 
   const ir = (href: string) => bloqueioDoShell.tentarSair(() => router.navigate(href as never));
@@ -54,12 +98,22 @@ export function Sino({ testID = 'sino', sobreFaixa = false }: { testID?: string;
     <>
       <SinoNotificacoes testID={testID} total={total} sobreFaixa={sobreFaixa} onPress={() => (BalaoDoCore ? setAberto(true) : verTodos())} />
       {BalaoDoCore ? (
-        <Modal visible={aberto} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAberto(false)}>
-          <Pressable testID={`${testID}-fundo`} accessibilityLabel="Fechar recados e tarefas" style={s.fundo} onPress={() => setAberto(false)}>
-            <Pressable style={[s.balao, { marginTop: insets.top + 72 }]} onPress={() => undefined}>
-              <BalaoDoCore onVerTodos={verTodos} abrirTarefa={(id) => ir(destinoDaTarefa(id))} onFechar={() => setAberto(false)} />
-            </Pressable>
-          </Pressable>
+        <Modal
+          visible={aberto}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          navigationBarTranslucent
+          onRequestClose={() => setAberto(false)}
+        >
+          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+            <ConteudoModalSino
+              testID={testID}
+              onFechar={() => setAberto(false)}
+              onVerTodos={verTodos}
+              abrirTarefa={(id) => ir(destinoDaTarefa(id))}
+            />
+          </SafeAreaProvider>
         </Modal>
       ) : null}
     </>
@@ -68,5 +122,6 @@ export function Sino({ testID = 'sino', sobreFaixa = false }: { testID?: string;
 
 const s = StyleSheet.create({
   fundo: { flex: 1, backgroundColor: colors.scrim, paddingHorizontal: 16 },
-  balao: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden', ...shadow.aviso },
+  balao: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden', flexShrink: 1, ...shadow.aviso },
+  rolagem: { flexGrow: 0, flexShrink: 1 },
 });
