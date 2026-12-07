@@ -1,13 +1,13 @@
 /**
- * Testes da tela `/config › Banco de Dados` (ADR 0091; simulações 05, 06 e 02 aprovadas em 05/12/2026):
- * - Aba Monitoramento: 4 KPIs (`MENOS É MAIS`), `vector 0.8.0`, `macuxi-backup.timer`, Tabela Modelo 1 de Maiores tabelas
- *   e Tabela Modelo 1 de Papéis com RLS, botão `Atualizar` no `RodapeFixo`, ZERO badge verde;
- * - Aba Configurar e trocar servidor: sem aviso interno de bastidores, formulário 12 colunas zero presets, painel 4 etapas da cópia +
- *   mini-tabela Conferência pós-cópia (Origem × Destino), os 5 botões juntos no `RodapeFixo` (`Ativar` desabilitado antes
- *   de validar e `Reverter` habilitado quando `pode_reverter = true`);
- * - Modal de confirmação forte: Senha do Master + campo 2FA quando `totp_ativo_conta = true` + checkbox de sobrescrita;
- * - Conformidade visual estática: zero cor literal (`#...` / `rgb(`), zero `tone="success"` em `Badge`, preservação de
- *   `MolduraPlataforma` (que mantém `Baixar app oficial` no rodapé legal azul).
+ * Testes da tela única `/config › Banco de Dados` + Popup Único `Alterar servidor PostgreSQL`
+ * (ADR 0091; paridade 1:1 com Macuxi ERP; simulação visual aprovada em 07/12/2026 16h35):
+ * - Tela principal sem barra de abas: 4 cartões horizontais (`Conexão` com Pool app/worker, `Servidor atual` com host monoespaçado e PG curto sem sufixo SO,
+ *   `Espaço e conexões` e `Migrações e backup` sem `.sql` com truncamento + `title`), 2 Tabelas Modelo 1 e rodapé fixo (`Alterar servidor`, `Atualizar` à esquerda e `Reverter` à direita);
+ * - Popup único `Alterar servidor PostgreSQL` (`max-w-[780px]`, cabeçalho Azul Noite + `✕`, sem 2º popup e SEM listar bancos/tabelas do destino):
+ *   Bloco 1 (`SERVIDOR ATUAL` somente leitura 1:1 com pílula verde), Bloco 2 (`NOVO SERVIDOR POSTGRESQL` 12 colunas com `Modo da cópia`, `Senha atual do Superadmin` e sobrescrita inline),
+ *   Bloco 3 (`Andamento da cópia` 4 etapas + `BD-04` falha dupla do worker) e rodapé único (`Testar conexão`, `Copiar banco`/`Criar banco limpo`, `Ativar banco` e `Cancelar`);
+ * - Polling resiliente ao reinício da API (`banco-virada.ts`) em `Ativar banco` e `Reverter`;
+ * - Conformidade visual estática: zero cor literal (`#...` / `rgb(`), zero `<button>` fora do `<Button>` canônico, zero `<Abas>`.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,10 +20,7 @@ import {
   executarCopiaOuBancoLimpo,
   FORMULARIO_SERVIDOR_INICIAL,
   hashCamposDestino,
-  ORIGEM_BANCO_LIMPO,
   podeAtivarServidor,
-  resolverDestinoInicialModal,
-  ROTULO_ORIGEM_BANCO_LIMPO,
 } from '@/lib/portal-banco-dados';
 import {
   ehQuedaReinicioApi,
@@ -47,9 +44,13 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-const { CHAVE_BANCO_STATUS, ConteudoBancoDados, ModalConfirmacaoBanco, PainelCopiaBanco, TelaBancoDados } = await import(
-  '@/components/portal/tela-banco-dados'
-);
+const {
+  CHAVE_BANCO_STATUS,
+  ConteudoBancoDados,
+  ModalConfirmacaoReverter,
+  PainelCopiaBanco,
+  TelaBancoDados,
+} = await import('@/components/portal/tela-banco-dados');
 
 const STATUS_OK: StatusBancoResposta = {
   conectado: true,
@@ -60,7 +61,7 @@ const STATUS_OK: StatusBancoResposta = {
     host: '10.42.0.18',
     porta: 5432,
     banco: 'macuxi',
-    versao_pg: '16.4',
+    versao_pg: '16.14 (Ubuntu 16.14-1.pgdg22.04+1)',
     tls_ativo: true,
     tls_modo: 'verify-full',
     tls_versao: 'TLSv1.3',
@@ -75,7 +76,7 @@ const STATUS_OK: StatusBancoResposta = {
     conexoes_totais: 22,
     conexoes_max: 100,
   },
-  migracoes: { ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade', total_aplicadas: 127 },
+  migracoes: { ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade.sql', total_aplicadas: 127 },
   rls_violacoes: 0,
   tabelas_protegidas_rls: 68,
   ultimo_backup_timer: {
@@ -107,7 +108,7 @@ const STATUS_OK: StatusBancoResposta = {
   atualizado_em_utc: '2026-12-05T22:02:00.000Z',
 };
 
-const TESTE_MULTIBANCO: TestarBancoResposta = {
+const TESTE_VALIDADO: TestarBancoResposta = {
   ok: true,
   operacao_id: '22222222-2222-4222-8222-222222222222',
   expira_em_utc: '2026-12-05T22:32:00.000Z',
@@ -115,11 +116,11 @@ const TESTE_MULTIBANCO: TestarBancoResposta = {
     host: '10.42.0.45',
     porta: 5432,
     banco: 'macuxi_fdv',
-    volume_gib: 40,
+    volume_gib: 20,
     tls_modo: 'verify-full',
   },
   diagnostico: {
-    versao_pg: '16.4',
+    versao_pg: '16.14 (Ubuntu 16.14-1.pgdg22.04+1)',
     tls: true,
     tls_verificado: true,
     latencia_ms: 4,
@@ -127,23 +128,23 @@ const TESTE_MULTIBANCO: TestarBancoResposta = {
     createrole: true,
     rota_dev: 'eth1',
     banco_existe: true,
-    banco_tem_dados: true,
-    tabelas_existentes: 68,
+    banco_tem_dados: false,
+    tabelas_existentes: 0,
     espaco_livre_bytes: 30 * 1024 * 1024 * 1024,
-    tamanho_atual_bytes: 512 * 1024 * 1024,
+    tamanho_atual_bytes: 8 * 1024 * 1024,
     vector_versao: '0.8.0',
   },
   bancos_destino: [
     {
-      nome: 'macuxi_fdv',
+      nome: 'macuxierp',
       tamanho_bytes: 512 * 1024 * 1024,
-      tabelas_qtd: 68,
-      ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade',
+      tabelas_qtd: 90,
+      ultima_migracao: '0042_erp',
       rls_violacoes: 0,
-      situacao: 'preparado',
+      situacao: 'outro_sistema',
     },
     {
-      nome: 'macuxi_novo',
+      nome: 'postgres',
       tamanho_bytes: 8 * 1024 * 1024,
       tabelas_qtd: 0,
       ultima_migracao: null,
@@ -151,22 +152,22 @@ const TESTE_MULTIBANCO: TestarBancoResposta = {
       situacao: 'vazio',
     },
   ],
-  bancos_origem: ['macuxi', 'macuxi_staging'],
+  bancos_origem: ['macuxi'],
   tabelas: [
     { schema: 'catalogo', tabela: 'produto', tamanho_bytes: 120 * 1024 * 1024, linhas_estimadas: 45_000 },
   ],
 };
 
 const PROGRESSO_CONCLUIDO: ProgressoOperacaoBanco = {
-  operacao_id: '11111111-1111-4111-8111-111111111111',
+  operacao_id: '22222222-2222-4222-8222-222222222222',
   tipo: 'copiar',
   status: 'concluida',
   etapa_atual: 4,
   progresso_pct: 100,
   etapas: [
-    { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:00Z', concluida_em_utc: '2026-12-05T22:00:10Z', detalhe: 'TLS · PG 16.4 · 40 GiB livres' },
-    { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar workers', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:10Z', concluida_em_utc: '2026-12-05T22:00:12Z', detalhe: 'Escrita pausada com segurança' },
-    { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Papéis, vector e cópia', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:12Z', concluida_em_utc: '2026-12-05T22:02:05Z', detalhe: 'vector 0.8.0 · 100% copiado' },
+    { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:00Z', concluida_em_utc: '2026-12-05T22:00:10Z', detalhe: 'TLS · PG 16.14 · 20 GiB livres' },
+    { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar escrita', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:10Z', concluida_em_utc: '2026-12-05T22:00:12Z', detalhe: 'Escrita pausada com segurança' },
+    { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Papéis e cópia', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:12Z', concluida_em_utc: '2026-12-05T22:02:05Z', detalhe: 'vector 0.8.0 · 100% copiado' },
     { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência pós-cópia', status: 'concluida', iniciada_em_utc: '2026-12-05T22:02:05Z', concluida_em_utc: '2026-12-05T22:02:18Z', detalhe: 'Origem × Destino idênticos · RLS ok' },
   ],
   conferencia_pos_copia: {
@@ -175,8 +176,8 @@ const PROGRESSO_CONCLUIDO: ProgressoOperacaoBanco = {
       { tabela: 'catalogo.produto', origem: 45_000, destino: 45_000, igual: true },
     ],
     divergencias: 0,
-    ultima_migracao_origem: '0127_ibge_enderecos_caixa_master_preco_unidade',
-    ultima_migracao_destino: '0127_ibge_enderecos_caixa_master_preco_unidade',
+    ultima_migracao_origem: '0127_ibge_enderecos_caixa_master_preco_unidade.sql',
+    ultima_migracao_destino: '0127_ibge_enderecos_caixa_master_preco_unidade.sql',
     migracoes_iguais: true,
     papeis_ok: true,
     rls_violacoes: 0,
@@ -191,12 +192,19 @@ const PROGRESSO_CONCLUIDO: ProgressoOperacaoBanco = {
   concluida_em_utc: '2026-12-05T22:02:18Z',
 };
 
-describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
+function botaoDesabilitado(html: string, testId: string): boolean {
+  const esc = testId.replaceAll('.', '\\.');
+  const match = html.match(new RegExp(`<button[^>]*data-testid="${esc}"[^>]*>`, 'i'));
+  expect(match, `botão ${testId} não encontrado`).not.toBeNull();
+  return /\bdisabled(?:=""|\s|>)/.test(match![0]);
+}
+
+describe('Frente D: Tela Única Banco de Dados (/config › Banco de Dados)', () => {
   beforeEach(() => {
     sessaoSim.timeMacuxi = true;
   });
 
-  it('renderiza Aba Monitoramento com 4 KPIs, vector 0.8.0, macuxi-backup.timer, 2 Tabelas Modelo 1, botão Atualizar e ZERO badge verde', () => {
+  it('elimina barra de abas e renderiza monitoramento direto com 4 KPIs (PG 16.14 limpo, migração sem .sql, Pool app/worker), 2 tabelas e rodapé único fixo', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
     qc.setQueryData(CHAVE_BANCO_STATUS, STATUS_OK);
     const html = renderToStaticMarkup(
@@ -204,94 +212,74 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
         <TelaBancoDados />
       </QueryClientProvider>,
     );
+
+    // Sem barra de abas
+    expect(html).not.toContain('data-testid="banco.abas"');
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain('Configurar e trocar servidor');
+
+    // Cabeçalho
     expect(html).toContain('Banco de Dados');
     expect(html).toContain('Atualizado em 05/12/2026 às 18:02 (Manaus)');
+
+    // KPI 1: Conexão + Pool app/worker
     expect(html).toContain('Conectado · 3 ms');
+    expect(html).toContain('Pool app (10) · worker (2)');
+
+    // KPI 2: Servidor atual monoespaçado + PG 16.14 limpo (sem sufixo Ubuntu/pgdg)
     expect(html).toContain('10.42.0.18:5432');
-    expect(html).toContain('vector 0.8.0');
+    expect(html).toContain('macuxi · PG 16.14 · TLS ativo');
+    expect(html).not.toContain('Ubuntu');
+    expect(html).not.toContain('pgdg');
+
+    // KPI 3: Espaço e conexões
+    expect(html).toContain('8,9 GB / 20 GiB (45%)');
+    expect(html).toContain('22 / 100 conexões');
+
+    // KPI 4: Migrações e backup sem `.sql`, monoespaçado proporcional com truncate e title completo
+    expect(html).toContain('data-testid="banco.kpi.migracao"');
+    expect(html).toContain('title="0127_ibge_enderecos_caixa_master_preco_unidade"');
+    expect(html).toContain('>0127_ibge_enderecos_caixa_master_preco_unidade<');
+    expect(html).not.toContain('0127_ibge_enderecos_caixa_master_preco_unidade.sql');
+    expect(html).toContain('font-mono');
+    expect(html).toContain('truncate');
+    expect(html).toContain('whitespace-nowrap');
     expect(html).toContain('macuxi-backup.timer · 05/12 às 02:15');
+
+    // Tabelas de monitoramento preservadas
     expect(html).toContain('Maiores tabelas / schemas');
     expect(html).toContain('pedido_item');
     expect(html).toContain('Papéis do PostgreSQL');
     expect(html).toContain('macuxi_portal');
     expect(html).toContain('Sem grant em tabelas');
     expect(html).toContain('68 tabelas · 0 violações');
-    expect(html).toContain('Atualizar');
-    const rodapeMon = html.slice(html.indexOf('data-testid="rodape-fixo"'));
-    const foraMon = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
-    expect(rodapeMon).toContain('data-testid="banco.btn.atualizar"');
-    expect([...rodapeMon.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
-    expect([...foraMon.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
-    // Selo só na exceção: zero badge verde no estado saudável
-    expect(html).not.toContain('bg-success-soft');
-  });
 
-  it('renderiza Aba Configurar e trocar servidor com formulário 12 colunas compacto, Tabelas 1 e 2 multibanco, 4 etapas e rodapé curto', () => {
-    const qc = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={qc}>
-        <ConteudoBancoDados
-          abaInicial="trocar"
-          testeInicial={TESTE_MULTIBANCO}
-          progressoInicial={PROGRESSO_CONCLUIDO}
-          consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
-        />
-      </QueryClientProvider>,
-    );
-    expect(html).not.toContain('prevalece sobre os Secrets');
-    expect(html).toContain('Novo servidor PostgreSQL');
-    expect(html).toContain('Host / IP privado');
-    expect(html).toContain('Usuário admin do PostgreSQL');
-    expect(html).toContain('Senha admin do PostgreSQL');
-    expect(html).toContain('Certificado CA PEM');
-    // CampoSenha compacto (34 px) e textarea CA PEM compacto (34 px)
-    expect(html).toContain('h-[34px] min-h-[34px] resize-y');
-    // Tabela 1 clicável e Tabela 2 de tabelas internas
-    expect(html).toContain('Bancos em 10.42.0.45:5432');
-    expect(html).toContain('Clique em um banco para consultar');
-    expect(html).toContain('data-testid="banco.tabela.bancos"');
-    expect(html).toContain('data-testid="banco.radio.macuxi_fdv"');
-    expect(html).toContain('Preparado');
-    expect(html).toContain('Vazio');
-    expect(html).toContain('Tabelas em macuxi_fdv');
-    expect(html).toContain('data-testid="banco.tabela.tabelas-destino"');
-    // Painel de cópia + conferência
-    expect(html).toContain('Concluída em 2m 18s · pronto para ativar');
-    expect(html).toContain('Conferência pós-cópia (Origem × Destino)');
-    expect(html).toContain('catalogo.produto');
-    // Zero badge verde
+    // Tela principal saudável: ZERO badge verde
     expect(html).not.toContain('bg-success-soft');
-    // Rodapé único sem Preparar banco: Testar conexão · Copiar banco · Ativar banco · Atualizar à esquerda e Reverter à direita
-    const rodapeTrocar = html.slice(html.indexOf('data-testid="rodape-fixo"'));
-    const foraTrocar = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
-    expect(rodapeTrocar).not.toContain('Preparar banco');
-    expect(rodapeTrocar).not.toContain('banco.btn.preparar');
-    expect(rodapeTrocar).toContain('>Testar conexão</button>');
-    expect(rodapeTrocar).toContain('>Copiar banco</button>');
-    expect(rodapeTrocar).toContain('>Ativar banco</button>');
-    expect(rodapeTrocar).toContain('data-testid="banco.btn.atualizar"');
-    expect(rodapeTrocar).toContain('>Reverter</button>');
-    expect(rodapeTrocar.indexOf('banco.btn.testar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.copiar'));
-    expect(rodapeTrocar.indexOf('banco.btn.copiar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.ativar'));
-    expect(rodapeTrocar.indexOf('banco.btn.ativar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.atualizar'));
-    expect(rodapeTrocar.indexOf('banco.btn.atualizar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.reverter'));
-    // Todos os botões da barra usam o <Button> canônico com mesma altura padrão (h-[34px] max-sm:min-h-[44px])
-    const botoesRodape = [...rodapeTrocar.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
-    expect(botoesRodape).toHaveLength(5);
-    for (const tagBotao of botoesRodape) {
-      expect(tagBotao).toContain('h-[34px]');
-      expect(tagBotao).toContain('max-sm:min-h-[44px]');
+
+    // Rodapé único fixo: Alterar servidor + Atualizar à esquerda e Reverter à direita
+    const rodape = html.slice(html.indexOf('data-testid="rodape-fixo"'));
+    const foraRodape = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodape).toContain('data-testid="banco.btn.alterar"');
+    expect(rodape).toContain('>Alterar servidor</button>');
+    expect(rodape).toContain('data-testid="banco.btn.atualizar"');
+    expect(rodape).toContain('data-testid="banco.btn.reverter"');
+    expect(rodape).toContain('>Reverter</button>');
+    expect(rodape.indexOf('banco.btn.alterar')).toBeLessThan(rodape.indexOf('banco.btn.atualizar'));
+    expect(rodape.indexOf('banco.btn.atualizar')).toBeLessThan(rodape.indexOf('banco.btn.reverter'));
+    expect([...rodape.matchAll(/<button\b[^>]*>/g)]).toHaveLength(3);
+    expect([...foraRodape.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
+
+    // Todos os botões do rodapé usam <Button> canônico (altura 34px / 44px mobile)
+    for (const m of rodape.matchAll(/<button\b[^>]*>/g)) {
+      expect(m[0]).toContain('h-[34px]');
+      expect(m[0]).toContain('max-sm:min-h-[44px]');
     }
-    expect([...rodapeTrocar.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
-    expect([...foraTrocar.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(0);
-    // Ativar inicia desabilitado até testar/copiar para o hash atual
-    expect(html).toMatch(/data-testid="banco\.btn\.ativar"[^>]*disabled/);
 
-    // Quando pode_reverter === false, o botão Reverter não aparece na barra do rodapé
+    // Sem pode_reverter, Reverter não aparece na barra do rodapé
     const htmlSemReverter = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
-          abaInicial="trocar"
           consulta={{
             data: { ...STATUS_OK, pode_reverter: false, banco_anterior: null },
             isPending: false,
@@ -305,135 +293,174 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     );
     const rodapeSemReverter = htmlSemReverter.slice(htmlSemReverter.indexOf('data-testid="rodape-fixo"'));
     expect(rodapeSemReverter).not.toContain('banco.btn.reverter');
-    expect(rodapeSemReverter).not.toContain('>Reverter</button>');
-    expect([...rodapeSemReverter.matchAll(/<button\b[^>]*>/g)]).toHaveLength(4);
+    expect([...rodapeSemReverter.matchAll(/<button\b[^>]*>/g)]).toHaveLength(2);
 
     // Enquanto refetch() executa, exibe Atualizando… e desabilita o botão
     const htmlBuscando = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
-          abaInicial="monitoramento"
-          consulta={{ data: STATUS_OK, isPending: false, isFetching: true, isError: false, error: null, refetch: async () => undefined }}
-        />
-      </QueryClientProvider>,
-    );
-    expect(htmlBuscando).toMatch(/data-testid="banco\.btn\.atualizar"[^>]*disabled=""|disabled=""[^>]*data-testid="banco\.btn\.atualizar"/);
-    expect(htmlBuscando).toContain('>Atualizando…</button>');
-  });
-
-  it('renderiza bloqueio 403 exclusivo do Master e modal unificado Copiar banco (modo padrão × modo __limpo__) sem redundância', () => {
-    const qc = new QueryClient();
-    const html403 = renderToStaticMarkup(
-      <QueryClientProvider client={qc}>
-        <ConteudoBancoDados
           consulta={{
-            data: undefined,
+            data: STATUS_OK,
             isPending: false,
-            isError: true,
-            error: new ErroPortal(403, 'PERFIL_SEM_ACESSO', 'Só Master'),
+            isFetching: true,
+            isError: false,
+            error: null,
             refetch: async () => undefined,
           }}
         />
       </QueryClientProvider>,
     );
-    expect(html403).toContain('banco.so-master');
-
-    // Modo padrão (Origem !== '__limpo__'): título Confirmar cópia, botão Confirmar cópia, 1ª opção (atual · cópia completa), última opção __limpo__
-    const htmlCopiar = renderToStaticMarkup(
-      <ModalConfirmacaoBanco
-        acao="copiar"
-        dados={STATUS_OK}
-        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_fdv' }}
-        bancosDestino={TESTE_MULTIBANCO.bancos_destino}
-        opcoesOrigem={TESTE_MULTIBANCO.bancos_origem}
-        exigirTotp
-        onPedirTotp={() => undefined}
-        onClose={() => undefined}
-        onConfirmar={async () => undefined}
-      />,
-    );
-    expect(htmlCopiar).toContain('>Confirmar cópia<');
-    expect(htmlCopiar).toMatch(/data-testid="banco\.modal\.confirmar"[^>]*>Confirmar cópia<\/button>/);
-    expect(htmlCopiar).not.toContain('Confirmar e copiar');
-    expect(htmlCopiar).not.toContain('Confirmar cópia / migração');
-    expect(htmlCopiar).not.toContain('10.42.0.18:5432');
-    expect(htmlCopiar).not.toContain('10.42.0.45:5432');
-    expect(htmlCopiar).toContain('Origem · 10.42.0.18');
-    expect(htmlCopiar).toContain('Destino · 10.42.0.45');
-    expect(htmlCopiar).toContain('data-testid="banco.modal.banco-origem"');
-    expect(htmlCopiar).toContain('data-testid="banco.modal.banco-destino"');
-    // Ordem exata das opções de Origem: 1ª = atual (cópia completa), demais bancos, última = __limpo__
-    const selectOrigem = htmlCopiar.match(/<select[^>]*data-testid="banco\.modal\.banco-origem"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? '';
-    const opcoesOrigem = [...selectOrigem.matchAll(/<option[^>]*value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map((m) => ({
-      value: m[1],
-      label: m[2],
-    }));
-    expect(opcoesOrigem).toEqual([
-      { value: 'macuxi', label: 'macuxi (atual · cópia completa)' },
-      { value: 'macuxi_staging', label: 'macuxi_staging' },
-      { value: ORIGEM_BANCO_LIMPO, label: ROTULO_ORIGEM_BANCO_LIMPO },
-    ]);
-    expect(selectOrigem).toMatch(/<option value="macuxi" selected="">/);
-    // Regra estrita "uma informação, um lugar": cada IP aparece 1 única vez
-    expect([...htmlCopiar.matchAll(/10\.42\.0\.18/g)]).toHaveLength(1);
-    expect([...htmlCopiar.matchAll(/10\.42\.0\.45/g)]).toHaveLength(1);
-    // Caixa amarela de sobrescrita enxuta, sem repetir IP nem nome do banco
-    expect(htmlCopiar).toContain('O destino já possui dados e será sobrescrito.');
-    expect(htmlCopiar).toContain('Confirmo sobrescrever o destino.');
-    expect(htmlCopiar).toContain('banco.modal.checkbox-sobrescrita');
-    expect(htmlCopiar).toContain('Senha de login do Master (Macuxi FDV)');
-    expect(htmlCopiar).toContain('Não é a senha do PostgreSQL.');
-    expect(htmlCopiar).toContain('Código 2FA (6 dígitos)');
-
-    // Modo banco limpo (Origem === '__limpo__'): título Criar banco limpo, botão Confirmar banco limpo, zero campo extra
-    const htmlLimpoVazio = renderToStaticMarkup(
-      <ModalConfirmacaoBanco
-        acao="copiar"
-        dados={STATUS_OK}
-        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_novo' }}
-        bancosDestino={TESTE_MULTIBANCO.bancos_destino}
-        opcoesOrigem={TESTE_MULTIBANCO.bancos_origem}
-        origemInicial={ORIGEM_BANCO_LIMPO}
-        exigirTotp={false}
-        onPedirTotp={() => undefined}
-        onClose={() => undefined}
-        onConfirmar={async () => undefined}
-      />,
-    );
-    expect(htmlLimpoVazio).toContain('>Criar banco limpo<');
-    expect(htmlLimpoVazio).toMatch(/data-testid="banco\.modal\.confirmar"[^>]*>Confirmar banco limpo<\/button>/);
-    expect(htmlLimpoVazio).toMatch(/<option value="__limpo__" selected="">Banco limpo \(só estrutura e Superadmin\)<\/option>/);
-    expect(htmlLimpoVazio).not.toContain('banco.modal.checkbox-sobrescrita');
-    expect([...htmlLimpoVazio.matchAll(/10\.42\.0\.18/g)]).toHaveLength(1);
-    expect([...htmlLimpoVazio.matchAll(/10\.42\.0\.45/g)]).toHaveLength(1);
-
-    // Modo banco limpo em destino que já tem dados exibe confirmação de sobrescrita
-    const htmlLimpoComDados = renderToStaticMarkup(
-      <ModalConfirmacaoBanco
-        acao="copiar"
-        dados={STATUS_OK}
-        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_fdv' }}
-        bancosDestino={TESTE_MULTIBANCO.bancos_destino}
-        opcoesOrigem={TESTE_MULTIBANCO.bancos_origem}
-        origemInicial={ORIGEM_BANCO_LIMPO}
-        exigirTotp={false}
-        onPedirTotp={() => undefined}
-        onClose={() => undefined}
-        onConfirmar={async () => undefined}
-      />,
-    );
-    expect(htmlLimpoComDados).toContain('>Criar banco limpo<');
-    expect(htmlLimpoComDados).toContain('O destino já possui dados e será sobrescrito.');
-    expect(htmlLimpoComDados).toContain('Confirmo sobrescrever o destino.');
-    expect(htmlLimpoComDados).toContain('banco.modal.checkbox-sobrescrita');
+    expect(botaoDesabilitado(htmlBuscando, 'banco.btn.atualizar')).toBe(true);
+    expect(htmlBuscando).toContain('>Atualizando…</button>');
   });
 
-  it('modal unificado executa preparar (modo_preparo: superadmin) em __limpo__ liberando Ativar banco, e executa copiar no modo padrão', async () => {
+  it('renderiza Popup Único Alterar servidor PostgreSQL (max-w-780, cabeçalho Azul Noite + X, Bloco 1 somente leitura, Bloco 2 editável 12 col, ZERO listagem de bancos/tabelas)', () => {
+    const qc = new QueryClient();
+    const statusComAdmin = {
+      ...STATUS_OK,
+      servidor: { ...STATUS_OK.servidor, admin_usuario: 'macuxiadmin' },
+    } as StatusBancoResposta;
+
+    // Estado inicial antes do teste de conexão
+    const htmlInicial = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          popupAlterarInicial
+          consulta={{
+            data: statusComAdmin,
+            isPending: false,
+            isFetching: false,
+            isError: false,
+            error: null,
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(htmlInicial).toContain('data-testid="banco.popup.alterar"');
+    expect(htmlInicial).toContain('max-w-[780px]');
+    expect(htmlInicial).toContain('bg-faixa');
+    expect(htmlInicial).toContain('Alterar servidor PostgreSQL');
+    expect(htmlInicial).toContain('data-testid="banco.popup.fechar"');
+
+    // Bloco 1: Servidor atual (somente leitura)
+    expect(htmlInicial).toContain('SERVIDOR ATUAL');
+    expect(htmlInicial).toContain('Conectado · PG 16.14 · TLS ativo · 8,9 GB usados');
+    expect(htmlInicial).toContain('data-testid="banco.atual.host"');
+    expect(htmlInicial).toContain('value="10.42.0.18"');
+    expect(htmlInicial).toContain('data-testid="banco.atual.admin-usuario"');
+    expect(htmlInicial).toContain('value="macuxiadmin"');
+    expect(htmlInicial).toContain('data-testid="banco.atual.admin-senha"');
+    expect(htmlInicial).toContain('value="••••••••••••"');
+    expect(htmlInicial).toContain('Certificado CA configurado (verify-full)');
+    expect(htmlInicial).not.toContain('Ubuntu');
+
+    // Bloco 2: Novo servidor PostgreSQL (grade 12 col 4+2+4+2, 3+4+5, 6+6)
+    expect(htmlInicial).toContain('NOVO SERVIDOR POSTGRESQL');
+    expect(htmlInicial).toContain('Preencha os dados e clique em Testar conexão');
+    expect(htmlInicial).toContain('sm:col-span-4');
+    expect(htmlInicial).toContain('sm:col-span-2');
+    expect(htmlInicial).toContain('sm:col-span-3');
+    expect(htmlInicial).toContain('sm:col-span-5');
+    expect(htmlInicial).toContain('sm:col-span-6');
+    expect(htmlInicial).toContain('data-testid="banco.campo.modo-copia"');
+    expect(htmlInicial).toContain('Copiar banco completo (dados, estrutura e papéis)');
+    expect(htmlInicial).toContain('Criar banco limpo (apenas estrutura e Superadmin)');
+    expect(htmlInicial).toContain('Senha atual do Superadmin');
+    expect(htmlInicial).toContain('data-testid="banco.campo.superadmin-senha"');
+    expect(htmlInicial).toContain('h-[34px] min-h-[34px] resize-y');
+
+    // Rodapé único do popup: Testar conexão · Copiar banco · Ativar banco (desabilitado) à esquerda e Cancelar à direita
+    const rodapePopup = htmlInicial.slice(htmlInicial.indexOf('data-testid="banco.popup.rodape"'));
+    expect(rodapePopup).toContain('>Testar conexão</button>');
+    expect(rodapePopup).toContain('>Copiar banco</button>');
+    expect(rodapePopup).toContain('>Ativar banco</button>');
+    expect(rodapePopup).toContain('>Cancelar</button>');
+    expect(rodapePopup.indexOf('banco.btn.testar')).toBeLessThan(rodapePopup.indexOf('banco.btn.copiar'));
+    expect(rodapePopup.indexOf('banco.btn.copiar')).toBeLessThan(rodapePopup.indexOf('banco.btn.ativar'));
+    expect(rodapePopup.indexOf('banco.btn.ativar')).toBeLessThan(rodapePopup.indexOf('banco.btn.cancelar'));
+    expect(botaoDesabilitado(htmlInicial, 'banco.btn.ativar')).toBe(true);
+
+    // Estado após Testar conexão + progresso concluído: pílula verde PG 16.14, Ativar habilitado, Bloco 3 visível e ZERO listagem de bancos/tabelas
+    const htmlValidado = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          popupAlterarInicial
+          testeInicial={TESTE_VALIDADO}
+          progressoInicial={PROGRESSO_CONCLUIDO}
+          consulta={{
+            data: STATUS_OK,
+            isPending: false,
+            isFetching: false,
+            isError: false,
+            error: null,
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(htmlValidado).toContain('Conexão validada · PG 16.14 · TLS ativo · 4 ms');
+    expect(htmlValidado).toContain('Configurado na VM');
+    expect(botaoDesabilitado(htmlValidado, 'banco.btn.ativar')).toBe(false);
+    // Bloco 3 dentro do popup
+    expect(htmlValidado).toContain('Andamento da cópia');
+    expect(htmlValidado).toContain('Concluída em 2m 18s · pronto para ativar');
+    expect(htmlValidado).toContain('Conferência pós-cópia (Origem × Destino)');
+    expect(htmlValidado).not.toContain('0127_ibge_enderecos_caixa_master_preco_unidade.sql');
+    // ZERO listagem de bancos/tabelas do destino (mesmo que o payload traga bancos_destino/tabelas!)
+    expect(htmlValidado).not.toContain('Bancos em 10.42.0.45');
+    expect(htmlValidado).not.toContain('Tabelas em macuxi_fdv');
+    expect(htmlValidado).not.toContain('banco.tabela.bancos');
+    expect(htmlValidado).not.toContain('banco.tabela.tabelas-destino');
+    expect(htmlValidado).not.toContain('macuxierp');
+    expect(htmlValidado).not.toContain('banco.modal.banco-destino');
+  });
+
+  it('muda o rótulo para Criar banco limpo no modo limpo e exibe sobrescrita inline quando destino já tem dados', () => {
+    const qc = new QueryClient();
+    const testeComDados: TestarBancoResposta = {
+      ...TESTE_VALIDADO,
+      diagnostico: {
+        ...TESTE_VALIDADO.diagnostico,
+        banco_tem_dados: true,
+        tabelas_existentes: 68,
+      },
+    };
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          popupAlterarInicial
+          modoCopiaInicial="limpo"
+          testeInicial={testeComDados}
+          consulta={{
+            data: { ...STATUS_OK, servidor: { ...STATUS_OK.servidor, tls_modo: 'require' } },
+            isPending: false,
+            isFetching: false,
+            isError: false,
+            error: null,
+            refetch: async () => undefined,
+          }}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain('TLS ativo (padrão do servidor)');
+    expect(html).toContain('>Criar banco limpo</button>');
+    expect(html).toContain('data-testid="banco.popup.sobrescrita"');
+    expect(html).toContain('O destino já possui dados e será sobrescrito.');
+    expect(html).toContain('Confirmo sobrescrever o destino.');
+    expect(html).toContain('data-testid="banco.popup.checkbox-sobrescrita"');
+    // Sem marcar a checkbox de sobrescrita, o botão fica desabilitado
+    expect(botaoDesabilitado(html, 'banco.btn.copiar')).toBe(true);
+  });
+
+  it('executarCopiaOuBancoLimpo executa preparar (modo_preparo: superadmin) no modo limpo liberando Ativar banco, e copiar no modo completo', async () => {
     const destino = {
       host: '10.42.0.45',
       porta: 5432,
       banco: 'macuxi_novo',
-      volume_gib: 40,
+      volume_gib: 20,
       admin_usuario: 'macuxi_admin',
       admin_senha: 'SenhaForte#2026',
     };
@@ -449,19 +476,23 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     const hashDestino = hashCamposDestino(form);
 
     const testarMock = vi.fn().mockResolvedValue({
-      ...TESTE_MULTIBANCO,
+      ...TESTE_VALIDADO,
       operacao_id: '55555555-5555-4555-8555-555555555555',
-      destino: { ...TESTE_MULTIBANCO.destino, banco: 'macuxi_novo' },
+      destino: { ...TESTE_VALIDADO.destino, banco: 'macuxi_novo' },
     });
     const prepararMock = vi.fn().mockResolvedValue({
       ok: true,
       operacao_id: '55555555-5555-4555-8555-555555555555',
+      preparo_ok: true,
       resumo: {
-        banco: 'macuxi_novo',
-        ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade',
+        banco_criado: true,
+        ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade.sql',
+        papeis_ok: true,
         rls_violacoes: 0,
         vector_versao: '0.8.0',
-        papeis_criados: ['macuxi_app', 'macuxi_worker', 'macuxi_portal', 'macuxi_manutencao'],
+        modo_preparo: 'superadmin',
+        tabelas_copiadas: 0,
+        duracao_ms: 3200,
       },
     });
     const copiarMock = vi.fn().mockResolvedValue({
@@ -470,9 +501,10 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
       operacao: PROGRESSO_CONCLUIDO,
     });
 
-    // 1) Origem === '__limpo__' → chama preparar com modo_preparo: 'superadmin' e libera Ativar banco
+    // 1) Modo 'limpo' → chama preparar com modo_preparo: 'superadmin' e libera Ativar banco
     const resLimpo = await executarCopiaOuBancoLimpo({
-      bancoOrigem: ORIGEM_BANCO_LIMPO,
+      modo: 'limpo',
+      bancoOrigem: 'macuxi',
       destino,
       hashDestino,
       operacaoIdAtual: null,
@@ -507,12 +539,13 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
       }),
     ).toBe(true);
 
-    // 2) Origem !== '__limpo__' (padrão) → chama copiar com banco_origem, nunca preparar
+    // 2) Modo 'completo' → chama copiar com banco_origem, nunca preparar
     testarMock.mockClear();
     prepararMock.mockClear();
     copiarMock.mockClear();
 
     const resCopia = await executarCopiaOuBancoLimpo({
+      modo: 'completo',
       bancoOrigem: 'macuxi',
       destino,
       hashDestino,
@@ -539,84 +572,41 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(prepararMock).not.toHaveBeenCalled();
   });
 
-  it('pré-seleção segura de Destino prioriza form.banco.trim() || banco_atual e NUNCA pré-seleciona banco outro_sistema (ex.: macuxierp)', () => {
-    const bancosComErp: NonNullable<TestarBancoResposta['bancos_destino']> = [
-      {
-        nome: 'macuxierp',
-        tamanho_bytes: 256 * 1024 * 1024,
-        tabelas_qtd: 90,
-        ultima_migracao: '0042_erp',
-        rls_violacoes: 0,
-        situacao: 'outro_sistema',
-      },
-      ...TESTE_MULTIBANCO.bancos_destino!,
-    ];
-
-    // Regra pura: prioriza form.banco e ignora banco outro_sistema
-    expect(
-      resolverDestinoInicialModal({
-        formBanco: '  macuxi_fdv  ',
-        bancoAtual: 'macuxi',
-        bancosDestino: bancosComErp,
-      }),
-    ).toBe('macuxi_fdv');
-
-    expect(
-      resolverDestinoInicialModal({
-        formBanco: '   ',
-        bancoAtual: 'macuxi',
-        bancosDestino: bancosComErp,
-      }),
-    ).toBe('macuxi');
-
-    // Mesmo se formBanco coincidir com um banco marcado como outro_sistema (ex.: macuxierp), cai para bancoAtual
-    expect(
-      resolverDestinoInicialModal({
-        formBanco: 'macuxierp',
-        bancoAtual: 'macuxi',
-        bancosDestino: bancosComErp,
-      }),
-    ).toBe('macuxi');
-
-    // No componente ConteudoBancoDados: mesmo clicando/inspecionando macuxierp (outro_sistema), o modal pré-seleciona form.banco (macuxi_fdv)
+  it('renderiza bloqueio 403 exclusivo do Master e diálogo enxuto de confirmação de Reverter', () => {
     const qc = new QueryClient();
-    const htmlComInspecaoErp = renderToStaticMarkup(
+    const html403 = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
-          abaInicial="trocar"
-          testeInicial={{ ...TESTE_MULTIBANCO, bancos_destino: bancosComErp }}
-          formularioInicial={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_fdv' }}
-          bancoInspecionadoInicial="macuxierp"
-          modalInicial="copiar"
-          consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
+          consulta={{
+            data: undefined,
+            isPending: false,
+            isError: true,
+            error: new ErroPortal(403, 'PERFIL_SEM_ACESSO', 'Só Master'),
+            refetch: async () => undefined,
+          }}
         />
       </QueryClientProvider>,
     );
-    const selectDestinoComForm =
-      htmlComInspecaoErp.match(/<select[^>]*data-testid="banco\.modal\.banco-destino"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? '';
-    expect(selectDestinoComForm).toMatch(/<option value="macuxi_fdv" selected="">macuxi_fdv<\/option>/);
-    expect(selectDestinoComForm).not.toMatch(/<option value="macuxierp" selected="">/);
+    expect(html403).toContain('banco.so-master');
 
-    // Quando form.banco está vazio e inspeção está em macuxierp (outro_sistema), pré-seleciona banco_atual (macuxi), NUNCA macuxierp
-    const htmlFormVazio = renderToStaticMarkup(
-      <QueryClientProvider client={qc}>
-        <ConteudoBancoDados
-          abaInicial="trocar"
-          testeInicial={{ ...TESTE_MULTIBANCO, bancos_destino: bancosComErp }}
-          formularioInicial={{ host: '10.42.0.45', porta: '5432', banco: '' }}
-          bancoInspecionadoInicial="macuxierp"
-          modalInicial="copiar"
-          consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
-        />
-      </QueryClientProvider>,
+    const htmlReverter = renderToStaticMarkup(
+      <ModalConfirmacaoReverter
+        dados={STATUS_OK}
+        exigirTotp
+        onPedirTotp={() => undefined}
+        onClose={() => undefined}
+        onConfirmar={async () => undefined}
+      />,
     );
-    const selectDestinoFormVazio =
-      htmlFormVazio.match(/<select[^>]*data-testid="banco\.modal\.banco-destino"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? '';
-    expect(selectDestinoFormVazio).toMatch(/<option value="macuxi" selected="">macuxi<\/option>/);
-    expect(selectDestinoFormVazio).not.toMatch(/<option value="macuxierp" selected="">/);
+    expect(htmlReverter).toContain('Confirmar reversão');
+    expect(htmlReverter).toContain('10.42.0.10:5432/macuxi');
+    expect(htmlReverter).toContain('Senha atual do Superadmin');
+    expect(htmlReverter).toContain('Código 2FA (6 dígitos)');
+    expect(htmlReverter).toContain('data-testid="banco.modal.confirmar"');
+    expect(htmlReverter).toContain('data-testid="banco.modal.cancelar"');
   });
 
-  it('PainelCopiaBanco exibe spinner no topo, cronômetro mm:ss, barra de progresso animada e spinner na etapa ativa com detalhe vivo', () => {
+  it('PainelCopiaBanco exibe spinner no topo, cronômetro mm:ss, barra animada e spinner na etapa ativa com detalhe vivo', () => {
     const progressoVivo: ProgressoOperacaoBanco = {
       operacao_id: '33333333-3333-4333-8333-333333333333',
       tipo: 'copiar',
@@ -624,9 +614,9 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
       etapa_atual: 3,
       progresso_pct: 55,
       etapas: [
-        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:00Z', concluida_em_utc: '2026-12-05T22:00:05Z', detalhe: 'PG 16.4, vector 0.8.0, TLS ativo' },
-        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar worker', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:05Z', concluida_em_utc: '2026-12-05T22:00:08Z', detalhe: 'Worker pausado com segurança' },
-        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Preparar extensão, papéis SCRAM e copiar banco', status: 'em_andamento', iniciada_em_utc: '2026-12-05T22:00:08Z', concluida_em_utc: null, detalhe: 'Passo 2/4 · Gerando backup da origem (pg_dump)…' },
+        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:00Z', concluida_em_utc: '2026-12-05T22:00:05Z', detalhe: 'PG 16.14, vector 0.8.0, TLS ativo' },
+        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar escrita', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:05Z', concluida_em_utc: '2026-12-05T22:00:08Z', detalhe: 'Worker pausado com segurança' },
+        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Papéis e cópia', status: 'em_andamento', iniciada_em_utc: '2026-12-05T22:00:08Z', concluida_em_utc: null, detalhe: 'Passo 2/4 · Gerando backup da origem (pg_dump)…' },
         { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência pós-cópia', status: 'pendente', iniciada_em_utc: null, concluida_em_utc: null, detalhe: null },
       ],
       conferencia_pos_copia: null,
@@ -640,6 +630,7 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     };
 
     const htmlVivo = renderToStaticMarkup(<PainelCopiaBanco progresso={progressoVivo} />);
+    expect(htmlVivo).toContain('Andamento da cópia');
     expect(htmlVivo).toContain('data-testid="banco.copia.spinner"');
     expect(htmlVivo).toContain('animate-spin');
     expect(htmlVivo).toContain('Em andamento · 55% · 00:42');
@@ -651,7 +642,7 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(htmlVivo).toContain('font-medium text-accent-ink');
   });
 
-  it('BD-04: PainelCopiaBanco exibe ambas as falhas (erro_mensagem e erro_worker) quando falha dupla ocorre, sem badge verde', () => {
+  it('BD-04: PainelCopiaBanco exibe ambas as falhas (erro_mensagem e erro_worker) quando falha dupla ocorre', () => {
     const progressoFalhaDupla: ProgressoOperacaoBanco = {
       operacao_id: '44444444-4444-4444-8444-444444444444',
       tipo: 'copiar',
@@ -659,9 +650,9 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
       etapa_atual: 3,
       progresso_pct: 68,
       etapas: [
-        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:00Z', concluida_em_utc: '2026-12-07T10:00:02Z', detalhe: 'PG 16.4, vector 0.8.0, TLS ativo' },
-        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar worker', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:02Z', concluida_em_utc: '2026-12-07T10:00:04Z', detalhe: 'Worker pausado' },
-        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Preparar e copiar', status: 'falhou', iniciada_em_utc: '2026-12-07T10:00:04Z', concluida_em_utc: '2026-12-07T10:00:15Z', detalhe: 'pg_restore interrompido no staging' },
+        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:00Z', concluida_em_utc: '2026-12-07T10:00:02Z', detalhe: 'PG 16.14, vector 0.8.0, TLS ativo' },
+        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar escrita', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:02Z', concluida_em_utc: '2026-12-07T10:00:04Z', detalhe: 'Worker pausado' },
+        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Papéis e cópia', status: 'falhou', iniciada_em_utc: '2026-12-07T10:00:04Z', concluida_em_utc: '2026-12-07T10:00:15Z', detalhe: 'pg_restore interrompido no staging' },
         { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência pós-cópia', status: 'pendente', iniciada_em_utc: null, concluida_em_utc: null, detalhe: null },
       ],
       conferencia_pos_copia: null,
@@ -684,67 +675,20 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(htmlDupla).not.toContain('bg-success');
   });
 
-  it('BD-05: tabela de bancos exibe incompleto e historico_ilegivel com Badge tone="danger" mantendo zero badge verde', () => {
-    const testeComExcecoes: TestarBancoResposta = {
-      ...TESTE_MULTIBANCO,
-      bancos_destino: [
-        ...TESTE_MULTIBANCO.bancos_destino!,
-        {
-          nome: 'macuxi_incompleto',
-          tamanho_bytes: 8 * 1024 * 1024,
-          tabelas_qtd: 1,
-          ultima_migracao: '0139_parcial',
-          rls_violacoes: 0,
-          situacao: 'incompleto',
-        },
-        {
-          nome: 'macuxi_ilegivel',
-          tamanho_bytes: 8 * 1024 * 1024,
-          tabelas_qtd: 1,
-          ultima_migracao: null,
-          rls_violacoes: null,
-          situacao: 'historico_ilegivel',
-        },
-      ],
-    };
-
-    const qc = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={qc}>
-        <ConteudoBancoDados
-          abaInicial="trocar"
-          testeInicial={testeComExcecoes}
-          consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
-        />
-      </QueryClientProvider>,
-    );
-    expect(html).toContain('data-testid="banco.linha.macuxi_incompleto"');
-    expect(html).toContain('data-testid="banco.linha.macuxi_ilegivel"');
-    expect(html).toContain('Incompleto');
-    expect(html).toContain('Histórico ilegível');
-    // Selo de exceção (danger) aplicado nas situações anômalas e zero badge verde
-    expect(html).toContain('bg-danger-soft');
-    expect(html).not.toContain('bg-success');
-  });
-
-  it('cumpre regras de design-de-marca: zero cor literal, zero Badge verde, zero <button> fora do <Button> canônico e delega casca ao AppShell', () => {
+  it('cumpre regras de design-de-marca: zero cor literal, zero <button> fora do <Button> canônico, zero <Abas> e zero listagem de bancos/tabelas do destino', () => {
     const fonte = readFileSync(join(__dirname, 'tela-banco-dados.tsx'), 'utf8');
     expect(fonte).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
     expect(fonte).not.toMatch(/\brgba?\(/i);
-    expect(fonte).not.toContain('tone="success"');
     expect(fonte).not.toContain('MolduraPlataforma');
     expect(fonte).not.toMatch(/<button\b/);
-    expect(fonte).toContain('<RodapeFixo>');
+    expect(fonte).not.toMatch(/<Abas\b/);
+    expect(fonte).not.toContain('inspecionarServidorBanco');
+    expect(fonte).not.toContain('banco.tabela.bancos');
+    expect(fonte).not.toContain('banco.tabela.tabelas-destino');
+    expect(fonte).toContain('<RodapeFixo');
     expect(fonte).toContain('timer-permitido: cronômetro visual de 1 s somente enquanto cópia está em_andamento');
   });
 });
-
-function botaoDesabilitado(html: string, testId: string): boolean {
-  const esc = testId.replaceAll('.', '\\.');
-  const match = html.match(new RegExp(`<button[^>]*data-testid="${esc}"[^>]*>`, 'i'));
-  expect(match, `botão ${testId} não encontrado`).not.toBeNull();
-  return /\bdisabled(?:=""|\s|>)/.test(match![0]);
-}
 
 describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API)', () => {
   it('ehQuedaReinicioApi distingue quedas esperadas de reinício (502/503/504/0/rede) de erros de negócio ou segredos', () => {
@@ -755,11 +699,8 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     expect(ehQuedaReinicioApi(new TypeError('Failed to fetch'))).toBe(true);
     expect(ehQuedaReinicioApi(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))).toBe(true);
 
-    // PORTAL_SEM_SEGREDOS nunca é queda de reinício
     expect(ehQuedaReinicioApi(new ErroPortal(503, 'PORTAL_SEM_SEGREDOS', 'Sem segredos'))).toBe(false);
     expect(ehQuedaReinicioApi(new ErroPortal(503, 'http_503', MENSAGEM_PORTAL_SEM_SEGREDOS))).toBe(false);
-
-    // Erros de negócio / autenticação / validação / rollback não são queda de reinício
     expect(ehQuedaReinicioApi(new ErroPortal(400, 'VALIDACAO', 'Dados inválidos'))).toBe(false);
     expect(ehQuedaReinicioApi(new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'Senha incorreta'))).toBe(false);
     expect(ehQuedaReinicioApi(new ErroPortal(403, 'PERFIL_SEM_ACESSO', 'Só Master'))).toBe(false);
@@ -772,7 +713,6 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
   it('nunca substitui tela já montada por <ErrorBlock> ("Algo deu errado") quando refetch falha com 502; mantém 403 e erro inicial sem data', () => {
     const qc = new QueryClient();
 
-    // Com data montada + erro 502: preserva a tela e NÃO exibe "Algo deu errado"
     const htmlComData = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
@@ -789,7 +729,6 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     expect(htmlComData).toContain('10.42.0.18:5432');
     expect(htmlComData).not.toContain('Algo deu errado');
 
-    // Sem data + erro 502: mostra ErrorBlock normalmente
     const htmlSemData = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
@@ -805,7 +744,6 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     );
     expect(htmlSemData).toContain('Algo deu errado');
 
-    // Erro 403 continua bloqueando acesso mesmo se houver data anterior
     const html403ComData = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
@@ -822,7 +760,7 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     expect(html403ComData).toContain('banco.so-master');
   });
 
-  it('Caso 1: ativarNovoBanco falha com 502 → fecha modal, exibe spinner vivo (nunca "Algo deu errado"), tolera 502 e operacao_vm_em_andamento: true, e confirma sucesso ao receber novo host', async () => {
+  it('Caso 1: ativarNovoBanco falha com 502 → fecha popup, exibe spinner vivo (nunca "Algo deu errado"), tolera 502 e operacao_vm_em_andamento: true, e confirma sucesso ao receber novo host', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
@@ -840,12 +778,9 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
       expect(exec.status).toBe('aguardando_reinicio');
       if (exec.status !== 'aguardando_reinicio') throw new Error('esperava aguardando_reinicio');
 
-      // Enquanto reinicia a API: spinner vivo + texto exato + sem "Algo deu errado" + botões bloqueados
       const htmlAguardando = renderToStaticMarkup(
         <QueryClientProvider client={qc}>
           <ConteudoBancoDados
-            abaInicial="trocar"
-            testeInicial={TESTE_MULTIBANCO}
             viradaInicial={exec.virada}
             consulta={{
               data: STATUS_OK,
@@ -862,10 +797,7 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
       expect(htmlAguardando).toContain('animate-spin');
       expect(htmlAguardando).toContain('Ativando 10.42.0.45:5432/macuxi_fdv e reiniciando a API… aguardando confirmação.');
       expect(htmlAguardando).not.toContain('Algo deu errado');
-      expect(htmlAguardando).not.toContain('banco.btn.preparar');
-      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.testar')).toBe(true);
-      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.copiar')).toBe(true);
-      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.ativar')).toBe(true);
+      expect(botaoDesabilitado(htmlAguardando, 'banco.btn.alterar')).toBe(true);
       expect(botaoDesabilitado(htmlAguardando, 'banco.btn.reverter')).toBe(true);
 
       const statusEmAndamento: StatusBancoResposta = {
@@ -912,18 +844,15 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
         aoErroFatal: vi.fn(),
       });
 
-      // 1º tick (2 s): 502 tolerado
       await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
       expect(lerStatusMock).toHaveBeenCalledTimes(1);
       expect(resultadoFinal).toBeNull();
 
-      // 2º tick (4 s): operacao_vm_em_andamento: true -> segue aguardando e atualiza cache
       await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
       expect(lerStatusMock).toHaveBeenCalledTimes(2);
       expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.operacao_vm_em_andamento).toBe(true);
       expect(resultadoFinal).toBeNull();
 
-      // 3º tick (6 s): novo host + operacao_vm_em_andamento: false -> conclui com sucesso
       await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS);
       expect(lerStatusMock).toHaveBeenCalledTimes(3);
       expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.servidor.host).toBe('10.42.0.45');
@@ -932,16 +861,13 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
         mensagem: 'Banco ativado: 10.42.0.45:5432/macuxi_fdv (TLS verify-full).',
       });
 
-      // Nenhum tick extra após conclusão
       await vi.advanceTimersByTimeAsync(INTERVALO_POLLING_VIRADA_MS * 2);
       expect(lerStatusMock).toHaveBeenCalledTimes(3);
       parar();
 
-      // Renderização na aba monitoramento após conclusão exibe o avisoOk e o novo servidor
       const htmlConcluido = renderToStaticMarkup(
         <QueryClientProvider client={qc}>
           <ConteudoBancoDados
-            abaInicial="monitoramento"
             avisoOkInicial={(resultadoFinal as unknown as ResultadoViradaBanco).mensagem}
             consulta={{
               data: statusNovoBanco,
@@ -961,7 +887,7 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     }
   });
 
-  it('Caso 2: ativarNovoBanco falha com 502 → status volta com host anterior e ultima_virada rollback_executado → exibe o motivo real do rollback', async () => {
+  it('Caso 2: ativarNovoBanco falha com 502 → status volta com host anterior e ultima_virada rollback_executado → exibe motivo real do rollback', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-07T18:10:00.000Z'));
@@ -1017,7 +943,6 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
       const htmlRollback = renderToStaticMarkup(
         <QueryClientProvider client={qc}>
           <ConteudoBancoDados
-            abaInicial="trocar"
             erroAcaoInicial={(resultadoFinal as unknown as ResultadoViradaBanco).mensagem}
             consulta={{
               data: statusRollback,
@@ -1036,7 +961,7 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     }
   });
 
-  it('Caso 3: ativarNovoBanco falha com 401 CREDENCIAIS_INVALIDAS → NÃO entra em polling e relança o erro para manter o modal aberto', async () => {
+  it('Caso 3: ativarNovoBanco falha com 401/409 de negócio → NÃO entra em polling e relança o erro', async () => {
     const erro401 = new ErroPortal(401, 'CREDENCIAIS_INVALIDAS', 'Senha incorreta');
     await expect(
       executarAcaoViradaBanco({
@@ -1048,7 +973,6 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
       }),
     ).rejects.toBe(erro401);
 
-    // 409 de negócio também é relançado ao modal sem entrar em polling
     const erro409 = new ErroPortal(409, 'OPERACAO_EM_ANDAMENTO', 'Já existe uma operação em andamento.');
     await expect(
       executarAcaoViradaBanco({
@@ -1085,7 +1009,6 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
       const htmlRevertendo = renderToStaticMarkup(
         <QueryClientProvider client={qc}>
           <ConteudoBancoDados
-            abaInicial="trocar"
             viradaInicial={exec.virada}
             consulta={{
               data: STATUS_OK,
@@ -1155,7 +1078,7 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     }
   });
 
-  it('Caso 5: carregamento inicial com operacao_vm_em_andamento: true mostra aviso em andamento, desabilita Reverter e libera ao concluir via polling', async () => {
+  it('Caso 5: carregamento inicial com operacao_vm_em_andamento: true mostra aviso em andamento, bloqueia ações e libera ao concluir via polling', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-07T18:30:00.000Z'));
@@ -1169,10 +1092,11 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
         operacao_vm_em_andamento: false,
       };
 
-      const htmlOcupadoMonitoramento = renderToStaticMarkup(
+      const htmlOcupado = renderToStaticMarkup(
         <QueryClientProvider client={qc}>
           <ConteudoBancoDados
-            abaInicial="monitoramento"
+            popupAlterarInicial
+            testeInicial={TESTE_VALIDADO}
             consulta={{
               data: statusVmOcupada,
               isPending: false,
@@ -1183,31 +1107,14 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
           />
         </QueryClientProvider>,
       );
-      expect(htmlOcupadoMonitoramento).toContain('data-testid="banco.virada.andamento"');
-      expect(htmlOcupadoMonitoramento).toContain('data-testid="banco.virada.spinner"');
-      expect(htmlOcupadoMonitoramento).toContain('Operação de banco em andamento na VM… aguardando conclusão.');
-
-      const htmlOcupadoTrocar = renderToStaticMarkup(
-        <QueryClientProvider client={qc}>
-          <ConteudoBancoDados
-            abaInicial="trocar"
-            testeInicial={TESTE_MULTIBANCO}
-            consulta={{
-              data: statusVmOcupada,
-              isPending: false,
-              isError: false,
-              error: null,
-              refetch: async () => undefined,
-            }}
-          />
-        </QueryClientProvider>,
-      );
-      expect(htmlOcupadoTrocar).toContain('Operação de banco em andamento na VM… aguardando conclusão.');
-      expect(htmlOcupadoTrocar).not.toContain('banco.btn.preparar');
-      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.testar')).toBe(true);
-      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.copiar')).toBe(true);
-      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.ativar')).toBe(true);
-      expect(botaoDesabilitado(htmlOcupadoTrocar, 'banco.btn.reverter')).toBe(true);
+      expect(htmlOcupado).toContain('data-testid="banco.virada.andamento"');
+      expect(htmlOcupado).toContain('data-testid="banco.virada.spinner"');
+      expect(htmlOcupado).toContain('Operação de banco em andamento na VM… aguardando conclusão.');
+      expect(botaoDesabilitado(htmlOcupado, 'banco.btn.alterar')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupado, 'banco.btn.reverter')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupado, 'banco.btn.testar')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupado, 'banco.btn.copiar')).toBe(true);
+      expect(botaoDesabilitado(htmlOcupado, 'banco.btn.ativar')).toBe(true);
 
       const lerStatusMock = vi
         .fn<() => Promise<StatusBancoResposta>>()
@@ -1233,11 +1140,9 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
       expect(aoConcluirVm).toHaveBeenCalledTimes(1);
       expect(qc.getQueryData<StatusBancoResposta>(CHAVE_BANCO_STATUS)?.operacao_vm_em_andamento).toBe(false);
 
-      // Após liberar na VM, o aviso some e Reverter volta a ficar habilitado
       const htmlLiberado = renderToStaticMarkup(
         <QueryClientProvider client={qc}>
           <ConteudoBancoDados
-            abaInicial="trocar"
             consulta={{
               data: statusVmLivre,
               isPending: false,
@@ -1249,6 +1154,7 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
         </QueryClientProvider>,
       );
       expect(htmlLiberado).not.toContain('data-testid="banco.virada.andamento"');
+      expect(botaoDesabilitado(htmlLiberado, 'banco.btn.alterar')).toBe(false);
       expect(botaoDesabilitado(htmlLiberado, 'banco.btn.reverter')).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -1289,5 +1195,3 @@ describe('Virada resiliente de banco (Ativar e Reverter durante reinício da API
     }
   });
 });
-
-
