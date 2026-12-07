@@ -26,7 +26,7 @@ export function TelaInicioPortal() {
           height={112}
           className="block h-auto w-[min(50%,520px)] min-w-[220px] max-w-[74vw] max-sm:w-[min(74%,300px)] max-sm:min-w-0"
         />
-        <p className="m-0 text-[clamp(22px,2.4vw,30px)] font-semibold tracking-[-0.01em] text-accent">
+        <p className="m-0 text-[clamp(22px,2.4vw,30px)] font-semibold tracking-[-0.01em] text-accent-ink">
           Seja bem vindo!
         </p>
       </section>
