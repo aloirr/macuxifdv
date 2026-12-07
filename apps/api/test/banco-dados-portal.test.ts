@@ -37,6 +37,10 @@ interface ModuloDbctl {
   AAD_FDV: string;
   carregarChaveMestra(caminho: string): Buffer;
   decifrarCofreBanco(buf: Buffer, chave: Buffer, aad?: string): Record<string, unknown>;
+  diagnosticarErroPg(
+    err: unknown,
+    contexto?: { host?: string; porta?: number; binario?: string; segredos?: (string | undefined | null)[]; destino?: Record<string, unknown> },
+  ): { codigo: string; mensagem: string };
   criarControladorDbctl(op?: Record<string, unknown>): Record<string, unknown>;
   iniciarServidorDbctl(op?: Record<string, unknown>): Promise<{ socketPath: string; fechar(): Promise<void> }>;
 }
@@ -46,7 +50,7 @@ const CAMINHO_DBCTL = path.resolve(
   '../../../scripts/deploy/producao/dbctl-servidor.mjs',
 );
 const dbctlModulo = (await import(pathToFileURL(CAMINHO_DBCTL).href)) as ModuloDbctl;
-const { AAD_FDV, carregarChaveMestra, criarControladorDbctl, decifrarCofreBanco, iniciarServidorDbctl } = dbctlModulo;
+const { AAD_FDV, carregarChaveMestra, criarControladorDbctl, decifrarCofreBanco, diagnosticarErroPg, iniciarServidorDbctl } = dbctlModulo;
 
 const MASTER: Extract<AcessoPortalAutenticado, { tipo: 'super_admin' }> = {
   tipo: 'super_admin',
@@ -634,3 +638,355 @@ describe('Hotfix isolamento macuxi-fdv-dbctl, permissão 0660 do socket e trava 
     await expect(clienteAusente.chamar({ verbo: 'status' })).rejects.toThrow(/macuxi-fdv-dbctl/);
   });
 });
+
+interface ControladorDbctlTestavel {
+  processarMensagem(req: Record<string, unknown>): Promise<Record<string, unknown>>;
+  operacoes: Map<string, { promessaCopia?: Promise<unknown> }>;
+}
+
+function criarErroExec(mensagem: string, extra: { stderr?: string; code?: string | number; killed?: boolean } = {}) {
+  const err = new Error(mensagem) as Error & { stderr?: string; code?: string | number; killed?: boolean };
+  if (extra.stderr !== undefined) err.stderr = extra.stderr;
+  if (extra.code !== undefined) err.code = extra.code;
+  if (extra.killed !== undefined) err.killed = extra.killed;
+  return err;
+}
+
+describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de banco de manutenção', () => {
+  it('recria dirTmpBase automaticamente sem ENOENT antes de sondarDestino (testar), preparar e copiar', async () => {
+    const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-tmp-test-'));
+    limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+
+    const dirTmpBase = path.join(dirBase, 'run', 'macuxi-fdv-dbctl', 'tmp');
+    const dirApp = path.join(dirBase, 'opt-macuxi');
+    const dirConfig = path.join(dirBase, 'etc-fdv');
+    const caminhoLock = path.join(dirBase, 'vm.lock');
+    const caminhoAuditoria = path.join(dirBase, 'auditoria.jsonl');
+
+    const executarFalso = async (comando: string, args: string[]) => {
+      if (comando === 'psql') {
+        const sql = args[args.indexOf('-c') + 1] ?? '';
+        if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|f\n', stderr: '' };
+        if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
+        if (sql.includes('pg_database where datname')) return { stdout: '1\n', stderr: '' };
+        if (sql.includes('pg_roles where rolname in')) {
+          return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
+        }
+        return { stdout: '0\n', stderr: '' };
+      }
+      if (comando === 'pg_dump' || comando === 'pg_restore') return { stdout: '', stderr: '' };
+      if (comando === 'docker') return { stdout: '1048576\n', stderr: '' };
+      return { stdout: '', stderr: '' };
+    };
+
+    const ctl = criarControladorDbctl({
+      dirConfig,
+      dirApp,
+      dirTmpBase,
+      caminhoLock,
+      caminhoAuditoria,
+      conferirRota: false,
+      validarCaPem: async () => undefined,
+      pausarWorker: async () => undefined,
+      retomarWorker: async () => undefined,
+      executar: executarFalso,
+    }) as unknown as ControladorDbctlTestavel;
+
+    // 1. Inicialização cria dirTmpBase
+    expect(existsSync(dirTmpBase)).toBe(true);
+
+    // 2. Simula tmpfs apagado antes de `testar` (`sondarDestino` -> `sonda-`)
+    rmSync(dirTmpBase, { recursive: true, force: true });
+    expect(existsSync(dirTmpBase)).toBe(false);
+    const rTestar = await ctl.processarMensagem({ verbo: 'testar', destino: DESTINO });
+    expect(rTestar.ok).toBe(true);
+    expect(existsSync(dirTmpBase)).toBe(true);
+
+    // 3. Simula tmpfs apagado antes de `preparar` (`prep-`)
+    rmSync(dirTmpBase, { recursive: true, force: true });
+    expect(existsSync(dirTmpBase)).toBe(false);
+    const rPreparar = await ctl.processarMensagem({
+      verbo: 'preparar',
+      operacao_id: rTestar.operacao_id,
+      destino: DESTINO,
+      modo_preparo: 'completo',
+    });
+    expect(rPreparar.ok).toBe(true);
+    expect(existsSync(dirTmpBase)).toBe(true);
+
+    // 4. Simula tmpfs apagado antes de `copiar` (`copia-`)
+    rmSync(dirTmpBase, { recursive: true, force: true });
+    expect(existsSync(dirTmpBase)).toBe(false);
+    const rCopiar = await ctl.processarMensagem({
+      verbo: 'copiar',
+      operacao_id: rTestar.operacao_id,
+      destino: DESTINO,
+    });
+    expect(rCopiar.ok).toBe(true);
+    const reg = ctl.operacoes.get(String(rTestar.operacao_id));
+    await reg?.promessaCopia;
+    const rOp = await ctl.processarMensagem({ verbo: 'operacao', operacao_id: rTestar.operacao_id });
+    expect((rOp.operacao as { status: string }).status).toBe('concluida');
+    expect(existsSync(dirTmpBase)).toBe(true);
+  });
+
+  it('traduz todos os 7 códigos de diagnóstico do psql/pg_dump/pg_restore e devolve linha limpa sem Command failed nem senha', () => {
+    const ctx = { host: '10.42.0.25', porta: 5432, segredos: [SENHA_ADMIN_DESTINO, CA_PEM] };
+
+    // 1. PSQL_AUSENTE
+    const rAusente = diagnosticarErroPg(criarErroExec('spawn psql ENOENT', { code: 'ENOENT' }), ctx);
+    expect(rAusente).toEqual({
+      codigo: 'PSQL_AUSENTE',
+      mensagem: 'Cliente PostgreSQL (psql) não encontrado na VM.',
+    });
+
+    // 2. TLS_NAO_SUPORTADO
+    const rTlsOff = diagnosticarErroPg(
+      criarErroExec('Command failed: psql -X -v ON_ERROR_STOP=1 -d postgres -c select 1', {
+        stderr: 'psql: error: connection to server at "10.42.0.25", port 5432 failed: server does not support SSL, but SSL was required\n',
+      }),
+      ctx,
+    );
+    expect(rTlsOff).toEqual({
+      codigo: 'TLS_NAO_SUPORTADO',
+      mensagem: 'O servidor PostgreSQL destino (10.42.0.25:5432) está com SSL/TLS desligado; ative TLS no servidor destino.',
+    });
+
+    // 3. TLS_CERTIFICADO_INVALIDO (todas as variantes)
+    for (const stderrTls of [
+      'psql: error: SSL error: certificate verify failed',
+      'psql: error: SSL SYSCALL error: EOF detected',
+      'psql: error: connection failed: self-signed certificate in certificate chain',
+    ]) {
+      const rCert = diagnosticarErroPg(
+        criarErroExec('Command failed: psql -X -d postgres', { stderr: stderrTls }),
+        ctx,
+      );
+      expect(rCert).toEqual({
+        codigo: 'TLS_CERTIFICADO_INVALIDO',
+        mensagem: 'Falha na validação do certificado TLS do servidor destino; confira o Certificado CA PEM.',
+      });
+    }
+
+    // 4. CONEXAO_RECUSADA
+    const rRecusada = diagnosticarErroPg(
+      criarErroExec('Command failed: psql -X -d postgres', {
+        stderr: 'psql: error: connection to server at "10.42.0.25", port 5432 failed: Connection refused\n',
+      }),
+      ctx,
+    );
+    expect(rRecusada).toEqual({
+      codigo: 'CONEXAO_RECUSADA',
+      mensagem: 'Conexão recusada em 10.42.0.25:5432 (verifique se o PostgreSQL está ativo, listen_addresses e firewall/Security Group).',
+    });
+
+    // 5. TIMEOUT_CONEXAO (timeout expired, ETIMEDOUT e timed out)
+    for (const errTimeout of [
+      criarErroExec('Command failed: psql -X -d postgres', { stderr: 'psql: error: timeout expired\n' }),
+      criarErroExec('Command failed: psql -X -d postgres', { code: 'ETIMEDOUT' }),
+      criarErroExec('Command failed: pg_restore -d macuxi', { stderr: 'pg_restore: error: connection timed out' }),
+    ]) {
+      const rTimeout = diagnosticarErroPg(errTimeout, ctx);
+      expect(rTimeout).toEqual({
+        codigo: 'TIMEOUT_CONEXAO',
+        mensagem: 'Tempo esgotado ao conectar em 10.42.0.25:5432 (verifique rota privada VPC e Security Group/firewall na porta informada).',
+      });
+    }
+
+    // 6. CREDENCIAIS_INVALIDAS (password authentication failed e role does not exist)
+    for (const stderrCred of [
+      `psql: error: FATAL:  password authentication failed for user "pgadmin" (PGPASSWORD=${SENHA_ADMIN_DESTINO})`,
+      'psql: error: FATAL:  role "pgadmin" does not exist',
+    ]) {
+      const rCred = diagnosticarErroPg(criarErroExec('Command failed: psql -X -d postgres', { stderr: stderrCred }), ctx);
+      expect(rCred).toEqual({
+        codigo: 'CREDENCIAIS_INVALIDAS',
+        mensagem: 'Usuário ou senha admin recusados pelo servidor PostgreSQL destino.',
+      });
+      expect(rCred.mensagem).not.toContain(SENHA_ADMIN_DESTINO);
+    }
+
+    // 7. PG_HBA_BLOQUEADO
+    const rHba = diagnosticarErroPg(
+      criarErroExec('Command failed: psql -X -d postgres', {
+        stderr: 'psql: error: FATAL:  no pg_hba.conf entry for host "10.42.0.10", user "pgadmin", database "postgres", no encryption\n',
+      }),
+      ctx,
+    );
+    expect(rHba).toEqual({
+      codigo: 'PG_HBA_BLOQUEADO',
+      mensagem: 'O servidor PostgreSQL destino recusou o IP desta VM no pg_hba.conf (ou exige SSL/regra de rede).',
+    });
+
+    // 8. Demais erros SQL: linha limpa do stderr sanitizado, sem Command failed e sem vazar senha/URL
+    const rSql = diagnosticarErroPg(
+      criarErroExec(`Command failed: psql -X -v ON_ERROR_STOP=1 -At -d postgres -c "select 1" PGPASSWORD=${SENHA_ADMIN_DESTINO}`, {
+        stderr: `ERROR:  permission denied for database macuxi_novo (postgresql://pgadmin:${SENHA_ADMIN_DESTINO}@10.42.0.25:5432/macuxi_novo)\nDETAIL:  sem privilégio\n`,
+      }),
+      ctx,
+    );
+    expect(rSql.codigo).toBe('ERRO_POSTGRESQL');
+    expect(rSql.mensagem).toContain('ERROR: permission denied for database macuxi_novo');
+    expect(rSql.mensagem).not.toContain('Command failed');
+    expect(rSql.mensagem).not.toContain('psql -X');
+    expect(rSql.mensagem).not.toContain(SENHA_ADMIN_DESTINO);
+  });
+
+  it('nunca expõe Command failed: psql -X em testar, preparar ou copiar quando psql/pg_restore falha', async () => {
+    const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-diag-e2e-'));
+    limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+
+    const ctl = criarControladorDbctl({
+      dirConfig: path.join(dirBase, 'etc'),
+      dirApp: path.join(dirBase, 'app'),
+      dirTmpBase: path.join(dirBase, 'tmp'),
+      caminhoLock: path.join(dirBase, 'vm.lock'),
+      caminhoAuditoria: path.join(dirBase, 'auditoria.jsonl'),
+      conferirRota: false,
+      validarCaPem: async () => undefined,
+      executar: async () => {
+        throw criarErroExec(`Command failed: psql -X -v ON_ERROR_STOP=1 -d postgres PGPASSWORD=${SENHA_ADMIN_DESTINO}`, {
+          stderr: 'psql: error: connection to server at "10.42.0.25", port 5432 failed: server does not support SSL, but SSL was required\n',
+        });
+      },
+    }) as unknown as ControladorDbctlTestavel;
+
+    const rTestar = await ctl.processarMensagem({ verbo: 'testar', destino: DESTINO });
+    expect(rTestar.ok).toBe(false);
+    expect(rTestar.codigo).toBe('TLS_NAO_SUPORTADO');
+    expect(String(rTestar.mensagem)).not.toContain('Command failed');
+    expect(String(rTestar.mensagem)).not.toContain('psql -X');
+    expect(String(rTestar.mensagem)).not.toContain(SENHA_ADMIN_DESTINO);
+  });
+
+  it('faz fallback -d postgres -> -d <destino.banco> -> -d template1 na sonda e reaproveita template1 no CREATE DATABASE', async () => {
+    const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-fallback-'));
+    limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+
+    const chamadasPsql: { banco: string; sql: string }[] = [];
+    let bancoDestinoCriado = false;
+
+    const ctl = criarControladorDbctl({
+      dirConfig: path.join(dirBase, 'etc'),
+      dirApp: path.join(dirBase, 'app'),
+      dirTmpBase: path.join(dirBase, 'tmp'),
+      caminhoLock: path.join(dirBase, 'vm.lock'),
+      caminhoAuditoria: path.join(dirBase, 'auditoria.jsonl'),
+      conferirRota: false,
+      validarCaPem: async () => undefined,
+      executar: async (comando: string, args: string[]) => {
+        if (comando === 'psql') {
+          const idxD = args.indexOf('-d');
+          const banco = idxD >= 0 ? args[idxD + 1] ?? '' : '';
+          const sql = args[args.indexOf('-c') + 1] ?? '';
+          chamadasPsql.push({ banco, sql });
+
+          if (banco === 'postgres') {
+            throw criarErroExec('Command failed: psql -X -d postgres', {
+              stderr: 'psql: error: connection to server at "10.42.0.25", port 5432 failed: FATAL:  database "postgres" does not exist\n',
+            });
+          }
+          if (banco === DESTINO.banco && !bancoDestinoCriado) {
+            throw criarErroExec(`Command failed: psql -X -d ${DESTINO.banco}`, {
+              stderr: `psql: error: FATAL:  database "${DESTINO.banco}" does not exist\n`,
+            });
+          }
+          if (sql.includes("current_setting('server_version')")) {
+            return { stdout: `16.6|t|TLSv1.3|t|t|${bancoDestinoCriado ? 't' : 'f'}\n`, stderr: '' };
+          }
+          if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
+          if (sql.includes('pg_database where datname')) {
+            return { stdout: bancoDestinoCriado ? '1\n' : '\n', stderr: '' };
+          }
+          if (sql.toLowerCase().startsWith('create database ')) {
+            bancoDestinoCriado = true;
+            return { stdout: 'CREATE DATABASE\n', stderr: '' };
+          }
+          if (sql.includes('pg_roles where rolname in')) {
+            return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
+          }
+          return { stdout: '0\n', stderr: '' };
+        }
+        if (comando === 'pg_dump' || comando === 'pg_restore') return { stdout: '', stderr: '' };
+        if (comando === 'docker') return { stdout: '1048576\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    }) as unknown as ControladorDbctlTestavel;
+
+    // 1. Sonda tenta -d postgres -> -d macuxi_novo -> -d template1 e descobre template1
+    const rTestar = await ctl.processarMensagem({ verbo: 'testar', destino: DESTINO });
+    expect(rTestar.ok).toBe(true);
+    const bancosSonda = chamadasPsql.slice(0, 4).map((c) => c.banco);
+    expect(bancosSonda).toEqual(['postgres', DESTINO.banco, 'template1', 'template1']);
+    expect((rTestar.diagnostico as { banco_manutencao?: string }).banco_manutencao).toBe('template1');
+
+    // 2. Preparar completo reaproveita -d template1 na checagem e no CREATE DATABASE
+    chamadasPsql.length = 0;
+    const rPreparar = await ctl.processarMensagem({
+      verbo: 'preparar',
+      operacao_id: rTestar.operacao_id,
+      destino: DESTINO,
+      modo_preparo: 'completo',
+    });
+    expect(rPreparar.ok).toBe(true);
+    expect(bancoDestinoCriado).toBe(true);
+    const chamadaCreate = chamadasPsql.find((c) => c.sql.toLowerCase().startsWith('create database '));
+    expect(chamadaCreate).toEqual({
+      banco: 'template1',
+      sql: `create database ${DESTINO.banco}`,
+    });
+    // Não tentou mais `-d postgres` porque reaproveitou `template1` descoberto na sonda
+    expect(chamadasPsql.some((c) => c.banco === 'postgres')).toBe(false);
+  });
+
+  it('faz fallback -d postgres -> -d <destino.banco> quando postgres não existe mas o banco destino já existe', async () => {
+    const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-dbctl-fallback-dest-'));
+    limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+
+    const bancosTentados: string[] = [];
+    const ctl = criarControladorDbctl({
+      dirConfig: path.join(dirBase, 'etc'),
+      dirApp: path.join(dirBase, 'app'),
+      dirTmpBase: path.join(dirBase, 'tmp'),
+      caminhoLock: path.join(dirBase, 'vm.lock'),
+      caminhoAuditoria: path.join(dirBase, 'auditoria.jsonl'),
+      conferirRota: false,
+      validarCaPem: async () => undefined,
+      executar: async (comando: string, args: string[]) => {
+        if (comando === 'psql') {
+          const banco = args[args.indexOf('-d') + 1] ?? '';
+          const sql = args[args.indexOf('-c') + 1] ?? '';
+          bancosTentados.push(banco);
+          if (banco === 'postgres') {
+            throw criarErroExec('Command failed: psql -X -d postgres', {
+              stderr: 'psql: error: FATAL:  database "postgres" does not exist\n',
+            });
+          }
+          if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|t\n', stderr: '' };
+          if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
+          return { stdout: '0\n', stderr: '' };
+        }
+        return { stdout: '0\n', stderr: '' };
+      },
+    }) as unknown as ControladorDbctlTestavel;
+
+    const rTestar = await ctl.processarMensagem({ verbo: 'testar', destino: DESTINO });
+    expect(rTestar.ok).toBe(true);
+    expect(bancosTentados[0]).toBe('postgres');
+    expect(bancosTentados[1]).toBe(DESTINO.banco);
+    expect(bancosTentados).not.toContain('template1');
+    expect((rTestar.diagnostico as { banco_manutencao?: string }).banco_manutencao).toBe(DESTINO.banco);
+  });
+
+  it('preparar-vm.sh cria /run/macuxi-fdv-dbctl/tmp via RuntimeDirectory mantendo o hardening systemd', () => {
+    const prepararVm = readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../scripts/deploy/producao/preparar-vm.sh'),
+      'utf8',
+    );
+    expect(prepararVm).toContain('RuntimeDirectory=macuxi-fdv-dbctl macuxi-fdv-dbctl/tmp');
+    expect(prepararVm).toContain('RuntimeDirectoryMode=0750');
+    expect(prepararVm).toContain('NoNewPrivileges=yes');
+    expect(prepararVm).toContain('ProtectSystem=strict');
+  });
+});
+

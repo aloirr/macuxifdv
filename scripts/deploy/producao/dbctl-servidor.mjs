@@ -61,12 +61,126 @@ export const TABELAS_CONFERENCIA_FDV = [
 export function redigirSegredos(texto, segredos = []) {
   let out = String(texto ?? '')
     .replace(/postgres(?:ql)?:\/\/[^\s'"`]+/gi, 'postgresql://[REDIGIDO]')
-    .replace(/\b(PGPASSWORD|MACUXI_PG_[A-Z0-9_]*SENHA|admin_senha|senha_superadmin|password|passwd)\s*=\s*[^\s;,&'"]+/gi, '$1=[REDIGIDO]')
+    .replace(/\b(PGPASSWORD|MACUXI_PG_[A-Z0-9_]*SENHA|admin_senha|senha_superadmin|password|passwd)\s*=\s*['"]?[^\s;,&'"]+['"]?/gi, '$1=[REDIGIDO]')
     .replace(/-----\s*BEGIN\s+[A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)\s*-----[\s\S]*?-----\s*END\s+[A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)\s*-----/gi, '[PEM_REDIGIDO]');
   for (const s of segredos) {
     if (typeof s === 'string' && s.length >= 4) out = out.split(s).join('[REDIGIDO]');
   }
   return out;
+}
+
+function extrairStderrErro(err) {
+  if (!err || err.stderr === undefined || err.stderr === null) return '';
+  return Buffer.isBuffer(err.stderr) ? err.stderr.toString('utf8') : String(err.stderr);
+}
+
+/** Detecta erro específico do PostgreSQL indicando banco inexistente (`database "<nome>" does not exist`). */
+function erroBancoNaoExiste(err, nomeBanco) {
+  const texto = [extrairStderrErro(err), err instanceof Error ? err.message : typeof err === 'string' ? err : '']
+    .filter(Boolean)
+    .join('\n');
+  if (!texto) return false;
+  if (nomeBanco) {
+    const escapado = nomeBanco.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`database\\s+["']?${escapado}["']?\\s+does not exist`, 'i').test(texto);
+  }
+  return /database\s+["']?[^"'\s]+["']?\s+does not exist/i.test(texto);
+}
+
+/**
+ * Traduz erros de execução de `psql`, `pg_dump` e `pg_restore` em `{ codigo, mensagem }` claros e acionáveis em português,
+ * sanitizando segredos via `redigirSegredos` e removendo qualquer prefixo técnico `Command failed: psql -X ...`.
+ */
+export function diagnosticarErroPg(err, contexto = {}) {
+  const host = String(contexto.host ?? contexto.destino?.host ?? 'destino').trim() || 'destino';
+  const portaNum = Number(contexto.porta ?? contexto.destino?.porta ?? 5432);
+  const porta = Number.isFinite(portaNum) && portaNum > 0 ? portaNum : 5432;
+  const segredos = [
+    ...(Array.isArray(contexto.segredos) ? contexto.segredos : []),
+    contexto.destino?.admin_senha,
+    contexto.destino?.ca_pem,
+  ].filter((s) => typeof s === 'string' && s.length > 0);
+
+  const stderrBruto = extrairStderrErro(err);
+  const msgBruta = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err ?? '');
+  const textoAnalise = redigirSegredos([stderrBruto, msgBruta].filter(Boolean).join('\n'), segredos);
+
+  if (
+    err?.code === 'ENOENT' ||
+    /\bspawn\s+(?:psql|pg_dump|pg_restore)\s+ENOENT\b/i.test(textoAnalise) ||
+    /\b(?:psql|pg_dump|pg_restore):\s*(?:not found|No such file or directory)\b/i.test(textoAnalise)
+  ) {
+    return {
+      codigo: 'PSQL_AUSENTE',
+      mensagem: 'Cliente PostgreSQL (psql) não encontrado na VM.',
+    };
+  }
+
+  if (/server does not support SSL/i.test(textoAnalise)) {
+    return {
+      codigo: 'TLS_NAO_SUPORTADO',
+      mensagem: `O servidor PostgreSQL destino (${host}:${porta}) está com SSL/TLS desligado; ative TLS no servidor destino.`,
+    };
+  }
+
+  if (/no pg_hba\.conf entry/i.test(textoAnalise)) {
+    return {
+      codigo: 'PG_HBA_BLOQUEADO',
+      mensagem: 'O servidor PostgreSQL destino recusou o IP desta VM no pg_hba.conf (ou exige SSL/regra de rede).',
+    };
+  }
+
+  if (
+    /certificate verify failed|SSL error|SSL SYSCALL error|self[- ]signed certificate|unable to get local issuer certificate|unable to verify the first certificate|does not match host name/i.test(
+      textoAnalise,
+    )
+  ) {
+    return {
+      codigo: 'TLS_CERTIFICADO_INVALIDO',
+      mensagem: 'Falha na validação do certificado TLS do servidor destino; confira o Certificado CA PEM.',
+    };
+  }
+
+  if (/connection refused|ECONNREFUSED/i.test(textoAnalise)) {
+    return {
+      codigo: 'CONEXAO_RECUSADA',
+      mensagem: `Conexão recusada em ${host}:${porta} (verifique se o PostgreSQL está ativo, listen_addresses e firewall/Security Group).`,
+    };
+  }
+
+  if (
+    err?.code === 'ETIMEDOUT' ||
+    (err?.killed === true && !stderrBruto.trim()) ||
+    /timeout expired|ETIMEDOUT|timed out/i.test(textoAnalise)
+  ) {
+    return {
+      codigo: 'TIMEOUT_CONEXAO',
+      mensagem: `Tempo esgotado ao conectar em ${host}:${porta} (verifique rota privada VPC e Security Group/firewall na porta informada).`,
+    };
+  }
+
+  if (/password authentication failed|role\s+["']?[^"'\s]+["']?\s+does not exist|no password supplied|fe_sendauth/i.test(textoAnalise)) {
+    return {
+      codigo: 'CREDENCIAIS_INVALIDAS',
+      mensagem: 'Usuário ou senha admin recusados pelo servidor PostgreSQL destino.',
+    };
+  }
+
+  const fonte = redigirSegredos(stderrBruto.trim() ? stderrBruto : msgBruta, segredos);
+  const linhasLimpas = fonte
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*Command failed:\s*.*$/i, '').trim())
+    .filter(Boolean);
+
+  const linhaPrincipal =
+    linhasLimpas.find((l) => /^(?:ERROR|FATAL|psql:\s*error|pg_dump:\s*error|pg_restore:\s*error):/i.test(l)) ??
+    linhasLimpas[0] ??
+    'Falha ao executar comando no servidor PostgreSQL destino.';
+
+  return {
+    codigo: 'ERRO_POSTGRESQL',
+    mensagem: linhaPrincipal.replace(/\s+/g, ' ').slice(0, 400),
+  };
 }
 
 /** Grava arquivo de forma atômica (`tmp` + `chmod` + `fsync` + `rename`). */
@@ -283,6 +397,59 @@ export function criarControladorDbctl(op = {}) {
 
   const agoraIso = () => relogio().toISOString();
 
+  function garantirDirTmpBase() {
+    mkdirSync(dirTmpBase, { recursive: true, mode: 0o700 });
+  }
+
+  try {
+    garantirDirTmpBase();
+  } catch {
+    // Em ambientes de teste sem permissão em /run, será garantido novamente antes de cada mkdtempSync.
+  }
+
+  async function executarPg(comando, args, opExec, contexto = {}) {
+    try {
+      return await executar(comando, args, opExec);
+    } catch (err) {
+      if (err instanceof ErroControlador) throw err;
+      const diag = diagnosticarErroPg(err, { ...contexto, binario: comando });
+      throw new ErroControlador(diag.codigo, diag.mensagem);
+    }
+  }
+
+  async function executarPsqlComFallbackManutencao(
+    destino,
+    sql,
+    opExec,
+    { flags = ['-X', '-v', 'ON_ERROR_STOP=1', '-At'], bancoPreferido = null, contexto = {} } = {},
+  ) {
+    const candidatos = [];
+    for (const nome of [bancoPreferido, 'postgres', destino.banco, 'template1']) {
+      if (typeof nome === 'string' && nome.trim() && !candidatos.includes(nome.trim())) {
+        candidatos.push(nome.trim());
+      }
+    }
+    let ultimoErro = null;
+    for (let i = 0; i < candidatos.length; i += 1) {
+      const bancoAtual = candidatos[i];
+      try {
+        const res = await executar('psql', [...flags, '-d', bancoAtual, '-c', sql], opExec);
+        return { res, bancoManutencao: bancoAtual };
+      } catch (err) {
+        ultimoErro = err;
+        const temProximo = i + 1 < candidatos.length;
+        if (temProximo && erroBancoNaoExiste(err, bancoAtual)) {
+          continue;
+        }
+        if (err instanceof ErroControlador) throw err;
+        const diag = diagnosticarErroPg(err, { ...contexto, binario: 'psql' });
+        throw new ErroControlador(diag.codigo, diag.mensagem);
+      }
+    }
+    const diag = diagnosticarErroPg(ultimoErro, { ...contexto, binario: 'psql' });
+    throw new ErroControlador(diag.codigo, diag.mensagem);
+  }
+
   function auditar(evento) {
     try {
       mkdirSync(path.dirname(caminhoAuditoria), { recursive: true });
@@ -429,7 +596,13 @@ export function criarControladorDbctl(op = {}) {
     if (op.sondarDestino) return op.sondarDestino(destino);
     const inicio = Date.now();
     const sslMode = destino.ca_pem?.trim() ? 'verify-full' : 'require';
+    garantirDirTmpBase();
     const dirTmp = mkdtempSync(path.join(dirTmpBase, 'sonda-'), { mode: 0o700 });
+    const contextoDestino = {
+      host: destino.host,
+      porta: destino.porta,
+      segredos: [destino.admin_senha, destino.ca_pem],
+    };
     try {
       const caPath = path.join(dirTmp, 'ca.pem');
       if (destino.ca_pem?.trim()) writeFileSync(caPath, destino.ca_pem.trim() + '\n', { mode: 0o600 });
@@ -447,7 +620,15 @@ export function criarControladorDbctl(op = {}) {
         `exists(select 1 from pg_database where datname = '${destino.banco}')`,
         'from pg_stat_ssl s, pg_roles r where s.pid = pg_backend_pid() and r.rolname = current_user',
       ].join(' ');
-      const infoRes = await executar('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-d', 'postgres', '-c', sqlInfo], { env, timeoutMs: 15_000 });
+      const { res: infoRes, bancoManutencao } = await executarPsqlComFallbackManutencao(
+        destino,
+        sqlInfo,
+        { env, timeoutMs: 15_000 },
+        {
+          flags: ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|'],
+          contexto: contextoDestino,
+        },
+      );
       const [versaoPg, sslStr, , createdbStr, createroleStr, bancoExisteStr] = infoRes.stdout.trim().split('|');
       const latenciaMs = Math.max(1, Date.now() - inicio);
       const tls = sslStr === 't';
@@ -457,18 +638,20 @@ export function criarControladorDbctl(op = {}) {
 
       let vectorVersao = null;
       let tabelasExistentes = 0;
-      const vecRes = await executar(
+      const vecRes = await executarPg(
         'psql',
-        ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoExiste ? destino.banco : 'postgres', '-c', "select coalesce((select extversion from pg_extension where extname = 'vector'), (select default_version from pg_available_extensions where name = 'vector'), '')"],
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoExiste ? destino.banco : bancoManutencao, '-c', "select coalesce((select extversion from pg_extension where extname = 'vector'), (select default_version from pg_available_extensions where name = 'vector'), '')"],
         { env, timeoutMs: 10_000 },
+        contextoDestino,
       );
       vectorVersao = vecRes.stdout.trim() || null;
 
       if (bancoExiste) {
-        const tabRes = await executar(
+        const tabRes = await executarPg(
           'psql',
           ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', destino.banco, '-c', "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg\\_%'"],
           { env, timeoutMs: 10_000 },
+          contextoDestino,
         );
         tabelasExistentes = Number(tabRes.stdout.trim() || '0');
       }
@@ -494,6 +677,7 @@ export function criarControladorDbctl(op = {}) {
         espaco_livre_bytes: espacoLivreBytes,
         tamanho_atual_bytes: tamanhoAtualBytes,
         vector_versao: vectorVersao,
+        banco_manutencao: bancoManutencao,
       };
     } finally {
       rmSync(dirTmp, { recursive: true, force: true });
@@ -696,8 +880,8 @@ export function criarControladorDbctl(op = {}) {
   }
 
   /** Executa dump/restore completo + preparo de vector e papéis SCRAM (Etapa 3 do `copiar`). */
-  async function executarCopiaDados(destino, dirTmp) {
-    if (op.executarCopiaDados) return op.executarCopiaDados(destino, dirTmp);
+  async function executarCopiaDados(destino, dirTmp, bancoManutencaoConhecido = null) {
+    if (op.executarCopiaDados) return op.executarCopiaDados(destino, dirTmp, bancoManutencaoConhecido);
     const arquivoDump = path.join(dirTmp, 'macuxi-origem.dump');
     const caPath = path.join(dirTmp, 'destino-ca.pem');
     const sslMode = destino.ca_pem?.trim() ? 'verify-full' : 'require';
@@ -712,23 +896,38 @@ export function criarControladorDbctl(op = {}) {
       PGCONNECT_TIMEOUT: '15',
       ...(destino.ca_pem?.trim() ? { PGSSLROOTCERT: caPath } : {}),
     };
+    const contextoDestino = {
+      host: destino.host,
+      porta: destino.porta,
+      segredos: [destino.admin_senha, destino.ca_pem],
+    };
 
     // 1. Criar banco destino se faltar e ativar vector >= 0.8
-    const existe = await executar(
-      'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', 'postgres', '-c', `select 1 from pg_database where datname = '${destino.banco}'`],
+    const { res: existe, bancoManutencao } = await executarPsqlComFallbackManutencao(
+      destino,
+      `select 1 from pg_database where datname = '${destino.banco}'`,
       { env: envDestino, timeoutMs: 15_000 },
+      {
+        flags: ['-X', '-v', 'ON_ERROR_STOP=1', '-At'],
+        bancoPreferido: bancoManutencaoConhecido,
+        contexto: contextoDestino,
+      },
     );
     if (!existe.stdout.trim()) {
-      await executar('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', `create database ${destino.banco}`], {
-        env: envDestino,
-        timeoutMs: 30_000,
-      });
+      const bancoCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
+      await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoCriacao, '-c', `create database ${destino.banco}`],
+        { env: envDestino, timeoutMs: 30_000 },
+        contextoDestino,
+      );
     }
-    await executar('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', 'create extension if not exists vector'], {
-      env: envDestino,
-      timeoutMs: 30_000,
-    });
+    await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', 'create extension if not exists vector'],
+      { env: envDestino, timeoutMs: 30_000 },
+      contextoDestino,
+    );
 
     // 2. Garantir papéis SCRAM locais da VM no destino via banco-dbaas (sem tocar na produção)
     const envVm = lerEnvSimples(path.join(dirApp, '.env'));
@@ -737,10 +936,12 @@ export function criarControladorDbctl(op = {}) {
       "do $$ begin if not exists (select 1 from pg_roles where rolname = 'macuxi_manutencao') then create role macuxi_manutencao nologin; end if; end $$;",
       `grant macuxi_manutencao to ${destino.admin_usuario} with inherit true;`,
     ].join(' ');
-    await executar('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', sqlPapeis], {
-      env: envDestino,
-      timeoutMs: 15_000,
-    });
+    await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', sqlPapeis],
+      { env: envDestino, timeoutMs: 15_000 },
+      contextoDestino,
+    );
 
     // 3. pg_dump --no-owner --no-privileges da origem -> arquivo temporário 0700 -> pg_restore no destino
     const bancoOrigem = lerEnvSimples(path.join(dirApp, 'banco.env'));
@@ -755,14 +956,22 @@ export function criarControladorDbctl(op = {}) {
       PGSSLMODE: imagensOrigem.MACUXI_PG_SSL_LIBPQ ?? 'require',
       ...(existsSync(path.join(dirApp, 'certs', 'dbaas-ca.pem')) ? { PGSSLROOTCERT: path.join(dirApp, 'certs', 'dbaas-ca.pem') } : {}),
     };
-    await executar('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--file', arquivoDump], {
-      env: envOrigem,
-      timeoutMs: 600_000,
-    });
-    await executar(
+    const contextoOrigem = {
+      host: envOrigem.PGHOST || 'origem',
+      porta: Number(envOrigem.PGPORT || 5432),
+      segredos: [envOrigem.PGPASSWORD],
+    };
+    await executarPg(
+      'pg_dump',
+      ['--format=custom', '--no-owner', '--no-privileges', '--file', arquivoDump],
+      { env: envOrigem, timeoutMs: 600_000 },
+      contextoOrigem,
+    );
+    await executarPg(
       'pg_restore',
       ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--exit-on-error', '-d', destino.banco, arquivoDump],
       { env: envDestino, timeoutMs: 600_000 },
+      contextoDestino,
     );
 
     // 4. Reaplicar papéis SCRAM e grants no destino usando a imagem da VM
@@ -800,6 +1009,11 @@ export function criarControladorDbctl(op = {}) {
       PGCONNECT_TIMEOUT: '15',
       ...(destino.ca_pem?.trim() ? { PGSSLROOTCERT: caPath } : {}),
     };
+    const contextoDestino = {
+      host: destino.host,
+      porta: destino.porta,
+      segredos: [destino.admin_senha, destino.ca_pem],
+    };
     const bancoOrigem = lerEnvSimples(path.join(dirApp, 'banco.env'));
     const adminOrigem = lerEnvSimples(path.join(dirApp, 'admin.env'));
     const imagensOrigem = lerEnvSimples(path.join(dirApp, 'imagens.env'));
@@ -812,13 +1026,18 @@ export function criarControladorDbctl(op = {}) {
       PGSSLMODE: imagensOrigem.MACUXI_PG_SSL_LIBPQ ?? 'require',
       ...(existsSync(path.join(dirApp, 'certs', 'dbaas-ca.pem')) ? { PGSSLROOTCERT: path.join(dirApp, 'certs', 'dbaas-ca.pem') } : {}),
     };
+    const contextoOrigem = {
+      host: envOrigem.PGHOST || 'origem',
+      porta: Number(envOrigem.PGPORT || 5432),
+      segredos: [envOrigem.PGPASSWORD],
+    };
 
     const tabelasConferidas = [];
     for (const tab of TABELAS_CONFERENCIA_FDV) {
       const sqlCount = `select case when to_regclass('${tab}') is null then 0 else (select count(*) from ${tab}) end`;
       const [co, cd] = await Promise.all([
-        executar('psql', ['-X', '-At', '-c', sqlCount], { env: envOrigem, timeoutMs: 15_000 }),
-        executar('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlCount], { env: envDestino, timeoutMs: 15_000 }),
+        executarPg('psql', ['-X', '-At', '-c', sqlCount], { env: envOrigem, timeoutMs: 15_000 }, contextoOrigem),
+        executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlCount], { env: envDestino, timeoutMs: 15_000 }, contextoDestino),
       ]);
       const origem = Number(co.stdout.trim() || '0');
       const dest = Number(cd.stdout.trim() || '0');
@@ -828,30 +1047,33 @@ export function criarControladorDbctl(op = {}) {
 
     const sqlMig = "select coalesce((select nome from public.macuxi_migracao order by aplicada_em desc, nome desc limit 1), '')";
     const [mo, md] = await Promise.all([
-      executar('psql', ['-X', '-At', '-c', sqlMig], { env: envOrigem, timeoutMs: 10_000 }).catch(() => ({ stdout: '' })),
-      executar('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlMig], { env: envDestino, timeoutMs: 10_000 }).catch(() => ({ stdout: '' })),
+      executarPg('psql', ['-X', '-At', '-c', sqlMig], { env: envOrigem, timeoutMs: 10_000 }, contextoOrigem).catch(() => ({ stdout: '' })),
+      executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlMig], { env: envDestino, timeoutMs: 10_000 }, contextoDestino).catch(() => ({ stdout: '' })),
     ]);
     const migOrigem = mo.stdout.trim() || null;
     const migDestino = md.stdout.trim() || null;
 
-    const papeisRes = await executar(
+    const papeisRes = await executarPg(
       'psql',
       ['-X', '-At', '-F', '|', '-d', destino.banco, '-c', "select rolname, rolcanlogin, rolsuper, rolbypassrls, pg_has_role(rolname, 'macuxi_manutencao', 'MEMBER') from pg_roles where rolname in ('macuxi_app','macuxi_portal','macuxi_worker') order by 1"],
       { env: envDestino, timeoutMs: 10_000 },
+      contextoDestino,
     );
     const papeisOk = papeisRes.stdout.trim() === 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f';
 
-    const rlsRes = await executar(
+    const rlsRes = await executarPg(
       'psql',
       ['-X', '-At', '-d', destino.banco, '-c', "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg\\_%' and (not c.relrowsecurity or not c.relforcerowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid))"],
       { env: envDestino, timeoutMs: 10_000 },
+      contextoDestino,
     );
     const rlsViolacoes = Number(rlsRes.stdout.trim() || '0');
 
-    const vecRes = await executar(
+    const vecRes = await executarPg(
       'psql',
       ['-X', '-At', '-d', destino.banco, '-c', "select coalesce((select extversion from pg_extension where extname = 'vector'), '')"],
       { env: envDestino, timeoutMs: 10_000 },
+      contextoDestino,
     );
     const vectorVersao = vecRes.stdout.trim() || null;
 
@@ -980,14 +1202,14 @@ export function criarControladorDbctl(op = {}) {
     const modoPreparo = req.modo_preparo === 'completo' ? 'completo' : 'superadmin';
     let resumo;
     await comTravaVm(async () => {
-      mkdirSync(dirTmpBase, { recursive: true, mode: 0o700 });
+      garantirDirTmpBase();
       const dirTmp = mkdtempSync(path.join(dirTmpBase, 'prep-'), { mode: 0o700 });
       try {
         if (op.executarPreparo) {
           resumo = await op.executarPreparo(destino, modoPreparo, dirTmp);
         } else {
           if (modoPreparo === 'completo') {
-            await executarCopiaDados(destino, dirTmp);
+            await executarCopiaDados(destino, dirTmp, reg.diagnostico?.banco_manutencao ?? null);
           }
           const conf = await executarConferenciaPosCopia(destino, dirTmp);
           resumo = {
@@ -1085,9 +1307,10 @@ export function criarControladorDbctl(op = {}) {
     // Dispara execução assíncrona das 4 etapas reais sem bloquear o retorno HTTP 202
     const executarAssincrono = async () => {
       let workerPausado = false;
-      mkdirSync(dirTmpBase, { recursive: true, mode: 0o700 });
-      const dirTmp = mkdtempSync(path.join(dirTmpBase, 'copia-'), { mode: 0o700 });
+      let dirTmp = null;
       try {
+        garantirDirTmpBase();
+        dirTmp = mkdtempSync(path.join(dirTmpBase, 'copia-'), { mode: 0o700 });
         await comTravaVm(async () => {
           // Etapa 1: validar TLS, PG 16, vector >= 0.8, privilégios e espaço livre >= tamanho atual
           progresso.etapa_atual = 1;
@@ -1123,7 +1346,7 @@ export function criarControladorDbctl(op = {}) {
           // Etapa 3: preparar vector + papéis SCRAM e copiar 100% via pg_dump --no-owner --no-privileges / pg_restore
           progresso.etapa_atual = 3;
           atualizarEtapa(2, { status: 'em_andamento', iniciada_em_utc: agoraIso(), detalhe: 'Preparando vector/papéis SCRAM e copiando dados via pg_dump/pg_restore' });
-          await executarCopiaDados(destino, dirTmp);
+          await executarCopiaDados(destino, dirTmp, diag.banco_manutencao ?? null);
           atualizarEtapa(2, { status: 'concluida', concluida_em_utc: agoraIso(), detalhe: 'Dump e restauração concluídos sem erros' });
           progresso.progresso_pct = 80;
 
@@ -1223,7 +1446,7 @@ export function criarControladorDbctl(op = {}) {
           progresso.worker_retomado = true;
           progresso.atualizada_em_utc = agoraIso();
         }
-        rmSync(dirTmp, { recursive: true, force: true });
+        if (dirTmp) rmSync(dirTmp, { recursive: true, force: true });
       }
     };
 
@@ -1497,6 +1720,14 @@ export async function iniciarServidorDbctl(op = {}) {
   const timeoutLeituraMs = op.timeoutLeituraMs ?? 15_000;
   const controlador = op.controlador ?? criarControladorDbctl(op);
   mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o750 });
+  const dirTmpServidor = op.dirTmpBase ?? controlador?.caminhos?.dirTmpBase;
+  if (typeof dirTmpServidor === 'string' && dirTmpServidor.trim()) {
+    try {
+      mkdirSync(dirTmpServidor, { recursive: true, mode: 0o700 });
+    } catch {
+      // garantido novamente antes de cada mkdtempSync
+    }
+  }
   if (existsSync(socketPath)) {
     const st = statSync(socketPath);
     if (st.isSocket()) unlinkSync(socketPath);
