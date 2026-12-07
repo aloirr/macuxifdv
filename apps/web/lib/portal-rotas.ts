@@ -75,6 +75,7 @@ export const ROTAS_PORTAL = {
   /** ADR 0091 (Frente D): Banco de Dados no Superadmin (exclusivo Master). */
   bancoStatus: semV1(ROTAS_BANCO_DADOS.status),
   bancoTestar: semV1(ROTAS_BANCO_DADOS.testar),
+  bancoInspecionar: semV1(ROTAS_BANCO_DADOS.inspecionar),
   bancoPreparar: semV1(ROTAS_BANCO_DADOS.preparar),
   bancoCopiar: semV1(ROTAS_BANCO_DADOS.copiar),
   bancoOperacao: (id: string) => `${semV1(ROTAS_BANCO_DADOS.operacao).replace('/:id', '')}/${encodeURIComponent(id)}`,

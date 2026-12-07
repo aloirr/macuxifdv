@@ -12,6 +12,7 @@ describe('portal-api — timeouts amplos para operações longas de Banco de Dad
     expect(timeoutDaRotaPortal(ROTAS_PORTAL.bancoAtivar)).toBeGreaterThanOrEqual(180_000);
     expect(timeoutDaRotaPortal(ROTAS_PORTAL.bancoReverter)).toBeGreaterThanOrEqual(180_000);
     expect(timeoutDaRotaPortal(ROTAS_PORTAL.bancoTestar)).toBe(TIMEOUTS_BANCO_PORTAL_MS.testar);
+    expect(timeoutDaRotaPortal(ROTAS_PORTAL.bancoInspecionar)).toBe(TIMEOUTS_BANCO_PORTAL_MS.inspecionar);
     expect(timeoutDaRotaPortal(ROTAS_PORTAL.bancoCopiar)).toBe(TIMEOUTS_BANCO_PORTAL_MS.copiar);
     expect(timeoutDaRotaPortal('/plataforma/empresas')).toBeUndefined();
     expect(timeoutDaRotaPortal('/plataforma/empresas', 25_000)).toBe(25_000);
