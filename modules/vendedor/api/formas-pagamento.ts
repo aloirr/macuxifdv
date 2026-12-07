@@ -10,10 +10,10 @@ import { COLUNA_PERCENTUAL_AJUSTE } from './pagamento';
 
 const UTC = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
 const COLUNAS_FORMA = `id, codigo, nome, ativo, ordem, external_id, to_char(updated_at at time zone 'UTC', ${UTC}) as updated_at`;
-const COLUNAS_PRAZO = `id, forma_pagamento_id, codigo, descricao, parcelas_dias, prazo_medio_dias, ${COLUNA_PERCENTUAL_AJUSTE}, ativo, ordem, external_id, to_char(updated_at at time zone 'UTC', ${UTC}) as updated_at`;
+const COLUNAS_PRAZO = `id, forma_pagamento_id, codigo, descricao, parcelas_dias, prazo_medio_dias, ${COLUNA_PERCENTUAL_AJUSTE}, coalesce(valor_minimo_cents, 0)::float8 as valor_minimo_cents, ativo, ordem, external_id, to_char(updated_at at time zone 'UTC', ${UTC}) as updated_at`;
 const ParamsId = z.object({ id: z.string().uuid() });
 
-/** GET /v1/vendedor/formas-pagamento — formas e prazos do tenant (ativos e inativos), por ordem. */
+/** GET /v1/vendedor/formas-pagamento — formas e prazos do tenant (ativos e inativos), por ordem (Parâmetros do BKO). */
 export const rotaListarFormasEPrazos: RotaModulo = {
   metodo: 'GET',
   caminho: 'formas-pagamento',
@@ -23,6 +23,22 @@ export const rotaListarFormasEPrazos: RotaModulo = {
     ctx.comTenant(async (db) => ({
       formas: (await db.query<FormaPagamento>(`select ${COLUNAS_FORMA} from vendedor.forma_pagamento where deleted_at is null order by ordem, codigo`)).rows,
       prazos: (await db.query<PrazoPagamento>(`select ${COLUNAS_PRAZO} from vendedor.prazo_pagamento where deleted_at is null order by ordem, codigo`)).rows,
+    })),
+};
+
+/**
+ * GET /v1/vendedor/pedidos/formas-pagamento — somente leitura das formas e prazos ativos para criação de pedido
+ * e orçamento com IA no BKO Web (`acao: 'pedido.criar'`; promotor continua bloqueado pela Regra 7 / RN-PRO-01).
+ */
+export const rotaListarFormasEPrazosParaPedido: RotaModulo = {
+  metodo: 'GET',
+  caminho: 'pedidos/formas-pagamento',
+  acao: 'pedido.criar',
+  carteira: 'nao_se_aplica',
+  executar: (ctx) =>
+    ctx.comTenant(async (db) => ({
+      formas: (await db.query<FormaPagamento>(`select ${COLUNAS_FORMA} from vendedor.forma_pagamento where deleted_at is null and ativo = true order by ordem, codigo`)).rows,
+      prazos: (await db.query<PrazoPagamento>(`select ${COLUNAS_PRAZO} from vendedor.prazo_pagamento where deleted_at is null and ativo = true order by ordem, codigo`)).rows,
     })),
 };
 
@@ -45,7 +61,7 @@ export const rotaSalvarForma: RotaModulo = recusarEscrita('formas-pagamento/:id'
 /** PUT /v1/vendedor/prazos-pagamento/:id — recusada (ADR 0072). */
 export const rotaSalvarPrazo: RotaModulo = recusarEscrita('prazos-pagamento/:id');
 
-export const rotasFormasPagamento: RotaModulo[] = [rotaListarFormasEPrazos, rotaSalvarForma, rotaSalvarPrazo];
+export const rotasFormasPagamento: RotaModulo[] = [rotaListarFormasEPrazos, rotaListarFormasEPrazosParaPedido, rotaSalvarForma, rotaSalvarPrazo];
 
 /** Consulta `vendedor.formas_pagamento@1` (ADR 0019): só código, nome e situação das formas, para a ficha do cliente do Core. */
 export const consultaFormasPagamento = implementarConsulta(CONSULTA_FORMAS_PAGAMENTO, async (_entrada, ctx) => {

@@ -6,6 +6,7 @@ import { lerDetalheDoPedido } from './detalhe-pedido';
  * Fase M. A sessão vem de `useSession` (perfil e fuso do login do Core).
  */
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { Cliente360Schema, ClienteListaRespostaSchema } from '@macuxi/core/contracts';
 import {
   AuditoriaRespostaSchema,
   type GerarOrcamentoIaEntrada,
@@ -13,6 +14,8 @@ import {
   RascunhoOrcamentoIaRespostaSchema,
   ROTA_AUDITORIA,
   StatusIaUsuarioRespostaSchema,
+  type SugerirItensIaEntrada,
+  SugerirItensIaRespostaSchema,
 } from '@macuxi/platform-sdk';
 import { api, useSession } from '@macuxi/platform-sdk/web';
 import { DEFAULT_TZ } from '@macuxi/ui/web';
@@ -165,6 +168,47 @@ export async function gerarOrcamentoIa(entrada: GerarOrcamentoIaEntrada) {
       method: 'POST',
       body: entrada,
     }),
+  );
+}
+
+/** Sugere itens complementares para a aba Itens do pedido (POST /v1/vendedor/orcamentos/sugerir-itens-ia). */
+export async function sugerirItensIa(entrada: SugerirItensIaEntrada) {
+  return SugerirItensIaRespostaSchema.parse(
+    await api<unknown>('/vendedor/orcamentos/sugerir-itens-ia', {
+      method: 'POST',
+      body: entrada,
+    }),
+  );
+}
+
+/** Lista clientes autorizados da carteira do usuário para Novo pedido / Gerar orçamento com IA no BKO Web. */
+export async function buscarClientesParaPedido(q: string, signal?: AbortSignal) {
+  const termo = q.trim();
+  const res = ClienteListaRespostaSchema.parse(
+    await api<unknown>('/core/clientes', {
+      query: { ...(termo ? { q: termo } : {}), limite: 30 },
+      signal,
+    }),
+  );
+  return res.itens.filter((c) => c.ativo);
+}
+
+/** Consulta limites de pagamento do cliente (RN-VEN-24/25) via GET /v1/core/clientes/:id. */
+export async function buscarLimitesClientePedido(clienteId: string, signal?: AbortSignal) {
+  const res = Cliente360Schema.parse(
+    await api<unknown>(`/core/clientes/${encodeURIComponent(clienteId)}`, { signal }),
+  );
+  return {
+    formas_pagamento: res.cliente.formas_pagamento ?? null,
+    prazo_medio_max_dias: res.cliente.prazo_medio_max_dias ?? null,
+    filial_id: res.cliente.filial_id ?? null,
+  };
+}
+
+/** Formas de pagamento e prazos ativos (com valor_minimo_cents, RN-VEN-48) para perfis com pedido.criar. */
+export async function buscarFormasEPrazosPedido(signal?: AbortSignal) {
+  return FormasEPrazosResposta.parse(
+    await api<unknown>('/vendedor/pedidos/formas-pagamento', { signal }),
   );
 }
 

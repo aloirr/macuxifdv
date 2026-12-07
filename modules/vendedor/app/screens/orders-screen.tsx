@@ -61,7 +61,9 @@ import { PERGUNTA_DA_ALCADA } from '../../domain/botoes-resumo';
 import { errorMessage } from '../lib/erros';
 import type { AcaoDaLista } from '../../domain/acoes-da-lista';
 import { RascunhoOrcamentoIaRespostaSchema, StatusIaUsuarioRespostaSchema, type StatusIaUsuarioResposta } from '@macuxi/platform-sdk';
-import { podeExibirBotaoOrcamentoIa } from '../../domain/assistente-ia';
+import { podeExibirBotaoOrcamentoIa, podeExibirNovoPedido } from '../../domain/assistente-ia';
+import { FolhaNovoPedidoInicial } from '../components/folha-novo-pedido-inicial';
+import { BotaoIaEstrelas } from '../components/icone-ia-estrelas';
 import { ModalOrcamentoIaMobile } from '../components/modal-orcamento-ia';
 import { useVendedor } from '../state/use-vendedor';
 
@@ -81,14 +83,20 @@ export default function OrdersScreen() {
   const podeCancelar = usePode('pedido.cancelar');
   const pode = useMemo(() => ({ criar: podeCriar, editar: podeEditar, cancelar: podeCancelar }), [podeCriar, podeEditar, podeCancelar]);
   const [statusIa, setStatusIa] = useState<StatusIaUsuarioResposta | null>(null);
+  const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
   const [iaAberta, setIaAberta] = useState(false);
+  // Regra 7 inegociável: promotor nunca vê "Novo pedido" nem "Gerar orçamento com IA"
+  const mostrarNovoPedido = podeExibirNovoPedido({
+    perfil: app.perfil,
+    podeCriar,
+  });
   const mostrarBotaoIa = podeExibirBotaoOrcamentoIa({
     perfil: app.perfil,
     disponivel: Boolean(statusIa?.disponivel),
-    podeCriar: podeCriar && !gestao,
+    podeCriar,
   });
   useEffect(() => {
-    if (!app.v1 || !podeCriar || gestao || offline || !ambiente.online()) return;
+    if (!app.v1 || !mostrarNovoPedido || offline || !ambiente.online()) return;
     let cancelado = false;
     void ambiente.http
       .requisitar<unknown>('GET', '/vendedor/orcamentos/ia/status')
@@ -96,12 +104,12 @@ export default function OrdersScreen() {
         if (!cancelado) setStatusIa(StatusIaUsuarioRespostaSchema.parse(res));
       })
       .catch(() => {
-        // Sem IA habilitada ou sem sinal: o botão permanece oculto sem afetar o fluxo offline
+        // Sem IA habilitada ou sem sinal: o botão IA permanece oculto sem afetar o fluxo offline
       });
     return () => {
       cancelado = true;
     };
-  }, [app.v1, podeCriar, gestao, offline, ambiente]);
+  }, [app.v1, mostrarNovoPedido, offline, ambiente]);
   const [acoesDe, setAcoesDe] = useState<PedidoDaLista | null>(null);
   // a folha fica montada para a animação de saída: segura o último item enquanto fecha
   const ultimoDaFolha = useRef<PedidoDaLista | null>(null);
@@ -545,15 +553,46 @@ export default function OrdersScreen() {
       {excluirDe ? (
         <DeleteOrderSheet visible title={tituloDaFolhaDeAcoes(excluirDe)} queued={excluirDe.local || excluirDe.status === 'draft'} ehOrcamento={excluirDe.tipo === 'orcamento'} busy={excluindo} error={erroExcluir} onClose={() => setExcluirDe(null)} onConfirm={(r) => void confirmarExclusao(r)} />
       ) : null}
-      {mostrarBotaoIa ? (
-        <View style={styles.barraRodapeIa} testID="orders-rodape-ia">
-          <Botao
-            testID="orders-gerar-ia"
-            nivel="principal"
-            rotulo="Gerar orçamento com IA"
-            onPress={() => setIaAberta(true)}
-          />
+      {mostrarNovoPedido || mostrarBotaoIa ? (
+        <View style={styles.barraRodape} testID="orders-rodape">
+          {mostrarNovoPedido ? (
+            <Botao
+              testID="orders-novo-pedido"
+              nivel="principal"
+              rotulo="Novo pedido"
+              onPress={() => setNovoPedidoAberto(true)}
+            />
+          ) : null}
+          {mostrarBotaoIa ? (
+            <BotaoIaEstrelas
+              testID="orders-gerar-ia"
+              nivel="secundario"
+              alto
+              rotulo="Gerar orçamento com IA"
+              onPress={() => setIaAberta(true)}
+            />
+          ) : null}
         </View>
+      ) : null}
+      {mostrarNovoPedido ? (
+        <FolhaNovoPedidoInicial
+          visivel={novoPedidoAberto}
+          clientes={dados.clientes}
+          formas={app.formas}
+          prazos={app.prazos}
+          limitesDe={app.limitesDe}
+          emNome={gestao}
+          onFechar={() => setNovoPedidoAberto(false)}
+          onConfirmar={async (escolha) => {
+            await app.prepararNovoPedidoInicial({
+              customerId: escolha.cliente.id,
+              formaPagamentoId: escolha.formaPagamentoId,
+              prazoPagamentoId: escolha.prazoPagamentoId,
+              prazoPercentualAjuste: escolha.prazoPercentualAjuste,
+              paymentTerms: escolha.paymentTerms,
+            });
+          }}
+        />
       ) : null}
       {mostrarBotaoIa ? (
         <ModalOrcamentoIaMobile
@@ -561,10 +600,14 @@ export default function OrdersScreen() {
           offline={semSinal}
           usadoMes={statusIa?.usado_mes ?? 0}
           limiteMes={statusIa?.limite_mes ?? 300}
+          clientes={dados.clientes}
+          formas={app.formas}
+          prazos={app.prazos}
+          limitesDe={app.limitesDe}
           onFechar={() => setIaAberta(false)}
           onGerar={async (entrada) => {
             const bruto = await ambiente.http.requisitar<unknown>('POST', '/vendedor/orcamentos/gerar-ia', {
-              body: { ...entrada, origem_app: 'campo' },
+              body: { ...entrada, origem_app: gestao ? 'gestao' : 'campo' },
               timeoutMs: 35_000,
             });
             const parsed = RascunhoOrcamentoIaRespostaSchema.parse(bruto);
@@ -703,11 +746,12 @@ const styles = StyleSheet.create({
   acoes: { alignItems: 'flex-end', paddingHorizontal: 14, paddingBottom: 10 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   cancelledTotal: { color: colors.ink3, textDecorationLine: 'line-through' },
-  barraRodapeIa: {
+  barraRodape: {
     borderTopWidth: 1,
     borderTopColor: colors.line,
     backgroundColor: colors.surface,
     paddingHorizontal: 16,
     paddingVertical: 10,
+    gap: 8,
   },
 });

@@ -24,6 +24,11 @@ import {
   COLUNAS_PREVIA_ORCAMENTO_IA,
   rotuloCotaMesIa,
 } from '../../../domain/assistente-ia';
+import { IconeIaEstrelas } from './icone-ia-estrelas';
+import {
+  SeletorClientePagamentoWeb,
+  type EstadoPagamentoWeb,
+} from './seletor-cliente-pagamento-web';
 
 export interface PropsModalOrcamentoIa {
   aberto: boolean;
@@ -31,6 +36,9 @@ export interface PropsModalOrcamentoIa {
   limiteMes: number;
   onFechar: () => void;
   onGerar: (entrada: {
+    cliente_id: string;
+    forma_pagamento_id: string;
+    prazo_pagamento_id: string;
     solicitacao: string;
     canal: 'texto' | 'voz';
     atalho_rapido?: AtalhoRapidoIa;
@@ -48,6 +56,12 @@ interface ReconhecimentoVozBrowser {
   stop(): void;
 }
 
+const PAGAMENTO_INICIAL_VAZIO: EstadoPagamentoWeb = {
+  cliente: null,
+  forma: null,
+  prazo: null,
+};
+
 export function ModalOrcamentoIa({
   aberto,
   usadoMes,
@@ -56,6 +70,7 @@ export function ModalOrcamentoIa({
   onGerar,
   onAbrirRevisao,
 }: PropsModalOrcamentoIa) {
+  const [pagamento, setPagamento] = useState<EstadoPagamentoWeb>(PAGAMENTO_INICIAL_VAZIO);
   const [solicitacao, setSolicitacao] = useState('');
   const [atalho, setAtalho] = useState<AtalhoRapidoIa | undefined>(undefined);
   const [canal, setCanal] = useState<'texto' | 'voz'>('texto');
@@ -65,11 +80,14 @@ export function ModalOrcamentoIa({
   const [rascunho, setRascunho] = useState<RascunhoOrcamentoIaResposta | null>(null);
   const [cotaAtual, setCotaAtual] = useState({ usado: usadoMes, limite: limiteMes });
 
+  const selecaoCompleta = Boolean(pagamento.cliente && pagamento.forma && pagamento.prazo);
+
   useEffect(() => {
     setCotaAtual({ usado: usadoMes, limite: limiteMes });
   }, [usadoMes, limiteMes]);
 
   const limparEFechar = () => {
+    setPagamento(PAGAMENTO_INICIAL_VAZIO);
     setSolicitacao('');
     setAtalho(undefined);
     setCanal('texto');
@@ -110,6 +128,14 @@ export function ModalOrcamentoIa({
   };
 
   const gerar = async () => {
+    if (!pagamento.cliente) {
+      setErro('Selecione um cliente antes de gerar o orçamento.');
+      return;
+    }
+    if (!pagamento.forma || !pagamento.prazo) {
+      setErro('Escolha a forma de pagamento e o prazo permitidos para este cliente.');
+      return;
+    }
     const texto = solicitacao.trim();
     if (texto.length < 3) {
       setErro('Descreva os itens, o veículo ou o valor alvo para montar o orçamento.');
@@ -119,6 +145,9 @@ export function ModalOrcamentoIa({
     setErro(null);
     try {
       const res = await onGerar({
+        cliente_id: pagamento.cliente.id,
+        forma_pagamento_id: pagamento.forma.id,
+        prazo_pagamento_id: pagamento.prazo.id,
         solicitacao: texto,
         canal,
         ...(atalho ? { atalho_rapido: atalho } : {}),
@@ -160,11 +189,14 @@ export function ModalOrcamentoIa({
     <div className="flex w-full flex-wrap items-center justify-between gap-2" data-testid="ia-orcamento.rodape">
       <Button
         variant="primary"
-        disabled={gerando || solicitacao.trim().length < 3}
+        disabled={gerando || !selecaoCompleta || solicitacao.trim().length < 3}
         data-testid="ia-orcamento.gerar"
         onClick={() => void gerar()}
       >
-        {gerando ? 'Montando orçamento…' : 'Gerar orçamento'}
+        <span className="inline-flex items-center gap-1.5">
+          <IconeIaEstrelas size={15} />
+          <span>{gerando ? 'Montando orçamento…' : 'Gerar orçamento'}</span>
+        </span>
       </Button>
       <Button data-testid="ia-orcamento.fechar" onClick={limparEFechar}>
         Fechar
@@ -193,6 +225,16 @@ export function ModalOrcamentoIa({
 
         {!rascunho ? (
           <>
+            <SeletorClientePagamentoWeb
+              aberto={aberto}
+              prefixoTestId="ia-orcamento"
+              estado={pagamento}
+              onMudar={(proximo) => {
+                setPagamento(proximo);
+                setErro(null);
+              }}
+            />
+
             <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos rápidos" data-testid="ia-orcamento.atalhos">
               {ATALHOS_RAPIDOS_ORCAMENTO_IA.map((a) => {
                 const ativo = atalho === a.codigo;
@@ -244,7 +286,7 @@ export function ModalOrcamentoIa({
                   setSolicitacao(e.target.value);
                   setCanal('texto');
                 }}
-                placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
+                placeholder="Ex.: 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
                 className="w-full rounded-md border border-line bg-surface p-2.5 text-[13px] text-ink outline-none focus:border-accent"
               />
             </div>

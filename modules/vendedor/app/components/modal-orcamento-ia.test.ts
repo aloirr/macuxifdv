@@ -44,4 +44,58 @@ describe('ModalOrcamentoIaMobile + order-sheets sobre Folha (@macuxi/ui/mobile)'
     const src = ler('../screens/orders-screen.tsx');
     expect(src).toMatch(/\/vendedor\/orcamentos\/gerar-ia[\s\S]{0,160}timeoutMs:\s*35_000/);
   });
+
+  it('Ícone vetorial oficial de IA (estrelas brilhando) usa react-native-svg sem emoji e está em todos os botões de IA mobile', () => {
+    const icone = ler('./icone-ia-estrelas.tsx');
+    expect(icone).toContain("from 'react-native-svg'");
+    expect(icone).toContain('export function IconeIaEstrelas');
+    expect(icone).toContain('export function BotaoIaEstrelas');
+    expect(icone).not.toMatch(/[✨⭐🌟🤖]/u);
+
+    const modal = ler('./modal-orcamento-ia.tsx');
+    expect(modal).toContain('<BotaoIaEstrelas');
+    expect(modal).toContain('testID="ia-orcamento-mobile-gerar"');
+
+    const orders = ler('../screens/orders-screen.tsx');
+    expect(orders).toContain('<BotaoIaEstrelas');
+    expect(orders).toContain('testID="orders-gerar-ia"');
+
+    const newOrder = ler('../screens/new-order-screen.tsx');
+    expect(newOrder).toContain('<BotaoIaEstrelas');
+    expect(newOrder).toContain('testID="itens-gerar-sugestao-ia"');
+  });
+
+  it('orders-screen.tsx exibe barra inferior única orders-rodape com Novo pedido ACIMA de Gerar orçamento com IA e bloqueia promotor', () => {
+    const orders = ler('../screens/orders-screen.tsx');
+    expect(orders).toContain('podeExibirNovoPedido');
+    expect(orders).toContain('podeExibirBotaoOrcamentoIa');
+    expect(orders).toContain('testID="orders-rodape"');
+    const idxNovo = orders.indexOf('testID="orders-novo-pedido"');
+    const idxIa = orders.indexOf('testID="orders-gerar-ia"');
+    expect(idxNovo).toBeGreaterThan(-1);
+    expect(idxIa).toBeGreaterThan(idxNovo);
+    expect(orders).toContain('<FolhaNovoPedidoInicial');
+    expect(orders).toContain('app.prepararNovoPedidoInicial');
+  });
+
+  it('ModalOrcamentoIaMobile exibe Cliente + Forma + Prazo ANTES do campo de linguagem natural e envia cliente_id/forma/prazo', () => {
+    const modal = ler('./modal-orcamento-ia.tsx');
+    const idxSeletor = modal.indexOf('<SeletorClientePagamento');
+    const idxCampo = modal.indexOf('testID="ia-orcamento-mobile-campo"');
+    expect(idxSeletor).toBeGreaterThan(-1);
+    expect(idxCampo).toBeGreaterThan(idxSeletor);
+    expect(modal).toContain('cliente_id: clienteId');
+    expect(modal).toContain('forma_pagamento_id: formaPagamentoId');
+    expect(modal).toContain('prazo_pagamento_id: prazoPagamentoId');
+  });
+
+  it('use-vendedor.ts grava aba: itens e prazo_percentual_ajuste em prepararNovoPedidoInicial e salvarRascunhoIa', () => {
+    const hook = ler('../state/use-vendedor.ts');
+    const blocoNovo = hook.slice(hook.indexOf('const prepararNovoPedidoInicial'), hook.indexOf('const salvarRascunhoIa'));
+    expect(blocoNovo).toContain("aba: 'itens'");
+    expect(blocoNovo).toContain('prazo_percentual_ajuste:');
+    const blocoIa = hook.slice(hook.indexOf('const salvarRascunhoIa'), hook.indexOf('const salvarEdicao'));
+    expect(blocoIa).toContain("aba: 'itens'");
+    expect(blocoIa).toContain('prazo_percentual_ajuste:');
+  });
 });

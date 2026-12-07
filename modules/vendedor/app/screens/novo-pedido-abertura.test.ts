@@ -23,6 +23,13 @@ describe('Novo pedido: abertura pela ficha do cliente', () => {
     const primeiroReturn = editor.indexOf('if (!app.carregado) return');
     const fimDoEditor = editor.indexOf('\nfunction ', 1);
     const depois = editor.slice(primeiroReturn, fimDoEditor > 0 ? fimDoEditor : undefined);
-    expect(depois).not.toMatch(/\buse(State|Ref|Effect|Memo|Callback|FocusEffect|LayoutEffect)\(/);
+    expect(depois).not.toMatch(/\buse(State|Ref|Effect|Memo|Callback|FocusEffect|LayoutEffect|Pode)\(/);
+  });
+  it('aba Itens oferece Gerar sugestão com IA (estrelas brilhando, timeout 35s, mescla sem duplicar SKU e alertas na AreaAlertas)', () => {
+    expect(editor).toContain('testID="itens-gerar-sugestao-ia"');
+    expect(editor).toContain("rotulo={sugerindoIa ? 'Gerando sugestão…' : 'Gerar sugestão com IA'}");
+    expect(editor).toMatch(/\/vendedor\/orcamentos\/sugerir-itens-ia[\s\S]{0,600}timeoutMs:\s*35_000/);
+    expect(editor).toContain('mesclarItensSugeridosNoRascunho(draft.lines, res.itens)');
+    expect(editor).toContain('testID="area-alertas-ia"');
   });
 });
