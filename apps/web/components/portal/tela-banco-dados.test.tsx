@@ -398,6 +398,82 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(htmlVivo).toContain('font-medium text-accent-ink');
   });
 
+  it('BD-04: PainelCopiaBanco exibe ambas as falhas (erro_mensagem e erro_worker) quando falha dupla ocorre, sem badge verde', () => {
+    const progressoFalhaDupla: ProgressoOperacaoBanco = {
+      operacao_id: '44444444-4444-4444-8444-444444444444',
+      tipo: 'copiar',
+      status: 'falhou',
+      etapa_atual: 3,
+      progresso_pct: 68,
+      etapas: [
+        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:00Z', concluida_em_utc: '2026-12-07T10:00:02Z', detalhe: 'PG 16.4, vector 0.8.0, TLS ativo' },
+        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar worker', status: 'concluida', iniciada_em_utc: '2026-12-07T10:00:02Z', concluida_em_utc: '2026-12-07T10:00:04Z', detalhe: 'Worker pausado' },
+        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Preparar e copiar', status: 'falhou', iniciada_em_utc: '2026-12-07T10:00:04Z', concluida_em_utc: '2026-12-07T10:00:15Z', detalhe: 'pg_restore interrompido no staging' },
+        { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência pós-cópia', status: 'pendente', iniciada_em_utc: null, concluida_em_utc: null, detalhe: null },
+      ],
+      conferencia_pos_copia: null,
+      pronto_para_ativar: false,
+      worker_retomado: false,
+      erro_codigo: 'ERRO_POSTGRESQL',
+      erro_mensagem: 'pg_restore interrompido no staging',
+      erro_worker: 'O serviço worker não retornou ao estado running após a tentativa de retomada.',
+      iniciada_em_utc: '2026-12-07T10:00:00Z',
+      atualizada_em_utc: '2026-12-07T10:00:15Z',
+      concluida_em_utc: '2026-12-07T10:00:15Z',
+    };
+
+    const htmlDupla = renderToStaticMarkup(<PainelCopiaBanco progresso={progressoFalhaDupla} />);
+    expect(htmlDupla).toContain('Falhou · worker não retomado');
+    expect(htmlDupla).toContain('data-testid="banco.copia.erro"');
+    expect(htmlDupla).toContain('pg_restore interrompido no staging');
+    expect(htmlDupla).toContain('data-testid="banco.copia.erro-worker"');
+    expect(htmlDupla).toContain('Worker não retomado: O serviço worker não retornou ao estado running após a tentativa de retomada.');
+    expect(htmlDupla).not.toContain('bg-success');
+  });
+
+  it('BD-05: tabela de bancos exibe incompleto e historico_ilegivel com Badge tone="danger" mantendo zero badge verde', () => {
+    const testeComExcecoes: TestarBancoResposta = {
+      ...TESTE_MULTIBANCO,
+      bancos_destino: [
+        ...TESTE_MULTIBANCO.bancos_destino!,
+        {
+          nome: 'macuxi_incompleto',
+          tamanho_bytes: 8 * 1024 * 1024,
+          tabelas_qtd: 1,
+          ultima_migracao: '0139_parcial',
+          rls_violacoes: 0,
+          situacao: 'incompleto',
+        },
+        {
+          nome: 'macuxi_ilegivel',
+          tamanho_bytes: 8 * 1024 * 1024,
+          tabelas_qtd: 1,
+          ultima_migracao: null,
+          rls_violacoes: null,
+          situacao: 'historico_ilegivel',
+        },
+      ],
+    };
+
+    const qc = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <ConteudoBancoDados
+          abaInicial="trocar"
+          testeInicial={testeComExcecoes}
+          consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('data-testid="banco.linha.macuxi_incompleto"');
+    expect(html).toContain('data-testid="banco.linha.macuxi_ilegivel"');
+    expect(html).toContain('Incompleto');
+    expect(html).toContain('Histórico ilegível');
+    // Selo de exceção (danger) aplicado nas situações anômalas e zero badge verde
+    expect(html).toContain('bg-danger-soft');
+    expect(html).not.toContain('bg-success');
+  });
+
   it('cumpre regras de design-de-marca: zero cor literal, zero Badge verde e delega casca ao AppShell (sem MolduraPlataforma duplicada)', () => {
     const fonte = readFileSync(join(__dirname, 'tela-banco-dados.tsx'), 'utf8');
     expect(fonte).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
@@ -408,3 +484,4 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(fonte).toContain('timer-permitido: cronômetro visual de 1 s somente enquanto cópia está em_andamento');
   });
 });
+

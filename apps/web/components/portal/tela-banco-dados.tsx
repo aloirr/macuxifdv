@@ -72,6 +72,7 @@ import {
   prepararNovoBanco,
   reverterParaBancoAnterior,
   rotuloSituacaoBanco,
+  situacaoBancoExcecao,
   testarConexaoBanco,
   TEXTOS_BANCO_DADOS as T,
   vectorConforme,
@@ -638,7 +639,11 @@ export function ConteudoBancoDados({
                               )}
                             </td>
                             <td className={td}>
-                              <span className="font-medium text-ink">{rotuloSituacaoBanco(b.situacao)}</span>
+                              {situacaoBancoExcecao(b.situacao) ? (
+                                <Badge tone="danger">{rotuloSituacaoBanco(b.situacao)}</Badge>
+                              ) : (
+                                <span className="font-medium text-ink">{rotuloSituacaoBanco(b.situacao)}</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -974,10 +979,16 @@ export function PainelCopiaBanco({ progresso }: { progresso: ProgressoOperacaoBa
     progresso.status === 'concluida'
       ? `Concluída${duracao ? ` em ${duracao}` : ''} · pronto para ativar`
       : progresso.status === 'falhou'
-        ? 'Falhou · banco atual preservado'
+        ? progresso.worker_retomado
+          ? 'Falhou · banco atual preservado'
+          : 'Falhou · worker não retomado'
         : `Em andamento · ${pct}% · ${cronometro}`;
 
   const conf = progresso.conferencia_pos_copia;
+  const erroWorkerDistinto =
+    Boolean(progresso.erro_worker) && progresso.erro_worker !== progresso.erro_mensagem;
+  const alertaWorkerSemMensagem =
+    progresso.status === 'falhou' && !progresso.worker_retomado && !progresso.erro_worker;
 
   return (
     <Panel
@@ -998,7 +1009,23 @@ export function PainelCopiaBanco({ progresso }: { progresso: ProgressoOperacaoBa
         </div>
       }
     >
-      {progresso.erro_mensagem && <Notice tone="danger">{progresso.erro_mensagem}</Notice>}
+      {progresso.erro_mensagem && (
+        <Notice tone="danger">
+          <span data-testid="banco.copia.erro">{progresso.erro_mensagem}</span>
+        </Notice>
+      )}
+      {erroWorkerDistinto && (
+        <Notice tone="danger">
+          <span data-testid="banco.copia.erro-worker">Worker não retomado: {progresso.erro_worker}</span>
+        </Notice>
+      )}
+      {alertaWorkerSemMensagem && (
+        <Notice tone="danger">
+          <span data-testid="banco.copia.erro-worker">
+            O serviço worker permanece pausado e precisa ser retomado manualmente na VM.
+          </span>
+        </Notice>
+      )}
 
       <div
         role="progressbar"

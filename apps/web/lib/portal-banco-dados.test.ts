@@ -24,6 +24,7 @@ import {
   montarOpcoesBancos,
   podeAtivarServidor,
   rotuloSituacaoBanco,
+  situacaoBancoExcecao,
   vectorConforme,
 } from './portal-banco-dados';
 import {
@@ -148,13 +149,26 @@ describe('RN-BD-08 e RN-BD-09: formulário e trava pré-ativação', () => {
     expect(rotuloSituacaoBanco('preparado')).toBe('Preparado');
     expect(rotuloSituacaoBanco('outro_sistema')).toBe('Outro sistema');
     expect(rotuloSituacaoBanco('com_dados')).toBe('Com dados');
+    expect(rotuloSituacaoBanco('incompleto')).toBe('Incompleto');
+    expect(rotuloSituacaoBanco('historico_ilegivel')).toBe('Histórico ilegível');
     expect(rotuloSituacaoBanco('vazio')).toBe('Vazio');
+
+    expect(situacaoBancoExcecao('incompleto')).toBe(true);
+    expect(situacaoBancoExcecao('historico_ilegivel')).toBe(true);
+    expect(situacaoBancoExcecao('preparado')).toBe(false);
+    expect(situacaoBancoExcecao('com_dados')).toBe(false);
+    expect(situacaoBancoExcecao('outro_sistema')).toBe(false);
+    expect(situacaoBancoExcecao('vazio')).toBe(false);
 
     const bancos = [
       { nome: 'macuxi_fdv', tamanho_bytes: 1000, tabelas_qtd: 68, ultima_migracao: '0127', rls_violacoes: 0, situacao: 'preparado' as const },
       { nome: 'macuxi_vazio', tamanho_bytes: 100, tabelas_qtd: 0, ultima_migracao: null, rls_violacoes: null, situacao: 'vazio' as const },
+      { nome: 'macuxi_incompleto', tamanho_bytes: 200, tabelas_qtd: 1, ultima_migracao: '0139', rls_violacoes: 0, situacao: 'incompleto' as const },
+      { nome: 'macuxi_ilegivel', tamanho_bytes: 200, tabelas_qtd: 1, ultima_migracao: null, rls_violacoes: null, situacao: 'historico_ilegivel' as const },
     ];
     expect(bancoTemDadosOuTabelas(bancos, 'macuxi_fdv', false)).toBe(true);
+    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_incompleto', false)).toBe(true);
+    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_ilegivel', false)).toBe(true);
     expect(bancoTemDadosOuTabelas(bancos, 'macuxi_vazio', true)).toBe(false);
     expect(bancoTemDadosOuTabelas(bancos, 'macuxi_novo', true)).toBe(true);
     expect(bancoTemDadosOuTabelas(bancos, 'macuxi_novo', false)).toBe(false);
