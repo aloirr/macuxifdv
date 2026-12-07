@@ -16,6 +16,8 @@ const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
 const PROD = '0ca00000-0000-4000-8000-0000000000f1';
 const PROD2 = '0ca00000-0000-4000-8000-0000000000f2';
+const PROD_AUDSUP1 = '0ca00000-0000-4000-8000-0000000000f3';
+const PROD_AUDSUP2 = '0ca00000-0000-4000-8000-0000000000f4';
 const AGORA = new Date('2026-11-04T15:00:00Z');
 
 describe('T-0066: manifesto e moduloApi ligam os consumidores do ERP no Catálogo', () => {
@@ -39,6 +41,8 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
   const PRODUTOS_TESTE = new Map<string, string>([
     ['P-1', PROD],
     ['P-2', PROD2],
+    ['AUDSUP1', PROD_AUDSUP1],
+    ['AUDSUP2', PROD_AUDSUP2],
   ]);
   const resolver: ResolverProdutos = async (_ctx, ids) =>
     new Map(ids.flatMap((i) => (PRODUTOS_TESTE.has(i) ? [[i, PRODUTOS_TESTE.get(i)!] as const] : [])));
@@ -559,6 +563,169 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
         // Outro produto legado ainda consegue vincular-se normalmente a N-LEG-2
         await t.entregar(produtoNo, env('produto', 'P-2', 'atualizado', { sku: 'SKU-2', nome: 'Produto 2', unidade: 'UN', catalogo_no_external_id: 'N-LEG-2' }));
         expect((await vinculoVivo(t, PROD2)).map((v) => v.external_id)).toEqual(['N-LEG-2']);
+      });
+    });
+
+    describe('ERP-01 / FDV-01: regressão permanente PostgreSQL 16 (ordem inversa, carga delta e reenvio isolado)', () => {
+      const EXT_RAIZ = 'ARV:MOTORES';
+      const EXT_SUP_MAIS = 'ARV:MOTORES/SUPORTE-F6FDD5E6';
+      const EXT_SUP_MENOS = 'ARV:MOTORES/SUPORTE-F8FDD90C';
+      const evAudSup = (
+        prodExt: 'AUDSUP1' | 'AUDSUP2',
+        arvore: readonly string[],
+        acao: 'criado' | 'atualizado' = 'criado',
+        extra: Record<string, unknown> = {},
+      ) => env('produto', prodExt, acao, { sku: prodExt, nome: `Produto ${prodExt}`, unidade: 'UN', arvore_catalogo: arvore, ...extra });
+
+      const retratoArvore = async (t: Teste) => {
+        const nos = await nosArvore(t);
+        const [v1, v2] = await Promise.all([vinculoVivo(t, PROD_AUDSUP1), vinculoVivo(t, PROD_AUDSUP2)]);
+        return {
+          nos: nos.map(({ nivel, codigo, nome, external_id, ativo, morto }) => ({ nivel, codigo, nome, external_id, ativo, morto })),
+          vinculoAudSup1: v1.map((v) => v.external_id),
+          vinculoAudSup2: v2.map((v) => v.external_id),
+        };
+      };
+
+      it('FDV-01 / ERP-01 (ordem inversa): importar Suporte- antes de Suporte+ produz exatamente os mesmos nós e external_ids da ordem direta, sem colisão nem sobrescrita', async () => {
+        let retratoDireto!: Awaited<ReturnType<typeof retratoArvore>>;
+        await emTransacao(A.tenantId, async (t) => {
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+          retratoDireto = await retratoArvore(t);
+        });
+
+        await emTransacao(A.tenantId, async (t) => {
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+          const retratoInverso = await retratoArvore(t);
+
+          expect(retratoInverso).toEqual(retratoDireto);
+          expect(retratoInverso.nos).toEqual([
+            { nivel: 1, codigo: 'MOTORES', nome: 'Motores', external_id: EXT_RAIZ, ativo: true, morto: false },
+            { nivel: 2, codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+', external_id: EXT_SUP_MAIS, ativo: true, morto: false },
+            { nivel: 2, codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-', external_id: EXT_SUP_MENOS, ativo: true, morto: false },
+          ]);
+          expect(retratoInverso.vinculoAudSup1).toEqual([EXT_SUP_MAIS]);
+          expect(retratoInverso.vinculoAudSup2).toEqual([EXT_SUP_MENOS]);
+
+          const nos = await nosArvore(t);
+          const raiz = nos.find((n) => n.external_id === EXT_RAIZ)!;
+          const mais = nos.find((n) => n.external_id === EXT_SUP_MAIS)!;
+          const menos = nos.find((n) => n.external_id === EXT_SUP_MENOS)!;
+          expect(mais.id).not.toBe(menos.id);
+          expect(mais.pai_id).toBe(raiz.id);
+          expect(menos.pai_id).toBe(raiz.id);
+        });
+
+        // Fluxo legado catalogo_no em ordem inversa (N-SUP-MENOS antes de N-SUP-MAIS): ambos coexistem sem sobrescrita
+        await emTransacao(A.tenantId, async (t) => {
+          await t.entregar(noCons, evNo('N-PAI-INV', null, 1, { codigo: 'MOTORES', nome: 'Motores' }));
+          await t.entregar(noCons, evNo('N-SUP-MENOS', 'N-PAI-INV', 2, { codigo: 'SUPORTE', nome: 'Suporte-' }));
+          await t.entregar(noCons, evNo('N-SUP-MAIS', 'N-PAI-INV', 2, { codigo: 'SUPORTE', nome: 'Suporte+' }));
+
+          const legados = await t.q<{ id: string; external_id: string; codigo: string; nome: string }>(
+            "select id, external_id, codigo, nome from catalogo.catalogo_no where external_id in ('N-SUP-MAIS', 'N-SUP-MENOS') and deleted_at is null order by external_id",
+          );
+          expect(legados).toHaveLength(2);
+          const mais = legados.find((n) => n.external_id === 'N-SUP-MAIS')!;
+          const menos = legados.find((n) => n.external_id === 'N-SUP-MENOS')!;
+          expect(menos).toMatchObject({ external_id: 'N-SUP-MENOS', codigo: 'SUPORTE', nome: 'Suporte-' });
+          expect(mais.nome).toBe('Suporte+');
+          expect(mais.codigo).toMatch(/^SUPORTE-[0-9A-F]{8}$/);
+          expect(mais.id).not.toBe(menos.id);
+        });
+      });
+
+      it('FDV-01 / ERP-01 (carga delta): atualizar Suporte+ ou Suporte- em carga incremental preserva UUID e external_id sem afetar nem duplicar o nó irmão', async () => {
+        await emTransacao(A.tenantId, async (t) => {
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+
+          const iniciais = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+          const idRaiz = iniciais.get(EXT_RAIZ)!.id;
+          const idMais = iniciais.get(EXT_SUP_MAIS)!.id;
+          const idMenos = iniciais.get(EXT_SUP_MENOS)!.id;
+
+          // Carga delta 1: atualiza apenas AUDSUP1 (Suporte+ com espaços e conteúdo de catálogo)
+          await t.entregarBruto(
+            produtoNo,
+            evAudSup('AUDSUP1', ['Motores', '  Suporte+  '], 'atualizado', { aplicacao: 'Motor 2.0 Delta+', etiquetas: ['Delta+'] }),
+          );
+          const aposDeltaMais = await nosArvore(t);
+          expect(aposDeltaMais).toHaveLength(3);
+          const mapaDeltaMais = new Map(aposDeltaMais.map((n) => [n.external_id, n]));
+          expect(mapaDeltaMais.get(EXT_RAIZ)).toMatchObject({ id: idRaiz, morto: false, ativo: true });
+          expect(mapaDeltaMais.get(EXT_SUP_MAIS)).toMatchObject({ id: idMais, codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+', morto: false, ativo: true });
+          expect(mapaDeltaMais.get(EXT_SUP_MENOS)).toMatchObject({ id: idMenos, codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-', morto: false, ativo: true });
+          expect(await vinculoVivo(t, PROD_AUDSUP1)).toEqual([{ no_id: idMais, external_id: EXT_SUP_MAIS }]);
+          expect(await vinculoVivo(t, PROD_AUDSUP2)).toEqual([{ no_id: idMenos, external_id: EXT_SUP_MENOS }]);
+          const conteudo1 = await t.q<{ aplicacoes: string | null; etiquetas: string[] }>(
+            'select aplicacoes, etiquetas from catalogo.produto_conteudo where produto_id = $1 and deleted_at is null',
+            [PROD_AUDSUP1],
+          );
+          expect(conteudo1).toEqual([{ aplicacoes: 'Motor 2.0 Delta+', etiquetas: ['Delta+'] }]);
+
+          // Carga delta 2: atualiza apenas AUDSUP2 (Suporte-) e valida preservação simétrica do irmão Suporte+
+          await t.entregarBruto(
+            produtoNo,
+            evAudSup('AUDSUP2', ['  Motores ', 'Suporte- '], 'atualizado', { aplicacao: 'Motor 1.6 Delta-' }),
+          );
+          const aposDeltaMenos = await nosArvore(t);
+          expect(aposDeltaMenos).toHaveLength(3);
+          const mapaDeltaMenos = new Map(aposDeltaMenos.map((n) => [n.external_id, n]));
+          expect(mapaDeltaMenos.get(EXT_SUP_MAIS)).toMatchObject({ id: idMais, codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+', morto: false, ativo: true });
+          expect(mapaDeltaMenos.get(EXT_SUP_MENOS)).toMatchObject({ id: idMenos, codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-', morto: false, ativo: true });
+
+          // Carga delta 3: AUDSUP2 sai para Suporte e volta para Suporte- em carga seguinte -> reativa preservando UUID e external_id sem afetar Suporte+
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte'], 'atualizado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'atualizado'));
+          const mapaRetorno = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+          expect(mapaRetorno.get(EXT_SUP_MAIS)).toMatchObject({ id: idMais, nome: 'Suporte+', morto: false, ativo: true });
+          expect(mapaRetorno.get(EXT_SUP_MENOS)).toMatchObject({ id: idMenos, nome: 'Suporte-', morto: false, ativo: true });
+          expect(mapaRetorno.get('ARV:MOTORES/SUPORTE')).toMatchObject({ morto: true, ativo: false });
+          expect(await vinculoVivo(t, PROD_AUDSUP1)).toEqual([{ no_id: idMais, external_id: EXT_SUP_MAIS }]);
+          expect(await vinculoVivo(t, PROD_AUDSUP2)).toEqual([{ no_id: idMenos, external_id: EXT_SUP_MENOS }]);
+        });
+      });
+
+      it('FDV-01 / ERP-01 (reenvio isolado): reenviar apenas AUDSUP2 (Suporte-) ou apenas AUDSUP1 (Suporte+) mantém idempotência e integridade de ambos os nós', async () => {
+        await emTransacao(A.tenantId, async (t) => {
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+
+          const nosIniciais = await nosArvore(t);
+          expect(nosIniciais).toHaveLength(3);
+          const idMais = nosIniciais.find((n) => n.external_id === EXT_SUP_MAIS)!.id;
+          const idMenos = nosIniciais.find((n) => n.external_id === EXT_SUP_MENOS)!.id;
+
+          const conferirIntegridade = async () => {
+            const atuais = await nosArvore(t);
+            expect(atuais).toEqual(nosIniciais);
+            const vinculos = await t.q<{ produto_id: string; no_id: string; external_id: string }>(
+              `select v.produto_id, v.no_id, n.external_id
+                 from catalogo.produto_no v
+                 join catalogo.catalogo_no n on n.id = v.no_id
+                where v.produto_id in ($1, $2) and v.deleted_at is null
+                order by v.produto_id`,
+              [PROD_AUDSUP1, PROD_AUDSUP2],
+            );
+            expect(vinculos).toEqual([
+              { produto_id: PROD_AUDSUP1, no_id: idMais, external_id: EXT_SUP_MAIS },
+              { produto_id: PROD_AUDSUP2, no_id: idMenos, external_id: EXT_SUP_MENOS },
+            ]);
+          };
+
+          // Reenvio isolado apenas de AUDSUP2 (Suporte-) como atualizado e como criado
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'atualizado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+          await conferirIntegridade();
+
+          // Reenvio isolado apenas de AUDSUP1 (Suporte+) como atualizado e como criado
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP1', ['Motores', 'Suporte+'], 'atualizado'));
+          await t.entregarBruto(produtoNo, evAudSup('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+          await conferirIntegridade();
+        });
       });
     });
   });

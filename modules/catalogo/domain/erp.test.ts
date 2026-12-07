@@ -137,6 +137,96 @@ describe('RF-CAT-04: vínculo produto → nó (arvore_catalogo embutida e catalo
     expect(longo).toMatch(/^X{51}-[0-9A-F]{8}$/);
   });
 
+  describe('ERP-01 / FDV-01: regressão permanente Suporte+ vs Suporte- (ordem inversa, carga delta e reenvio isolado)', () => {
+    const eventoProdutoArvore = (external_id: string, arvore: readonly string[], acao: 'criado' | 'atualizado' = 'criado') => ({
+      external_id,
+      acao,
+      registro: { arvore_catalogo: arvore },
+    });
+
+    it('FDV-01 / ERP-01 (ordem inversa): Suporte- antes de Suporte+ produz códigos e ARV:* idênticos à ordem direta, sem colisão nem sobrescrita', () => {
+      const ordemDireta = new Map([
+        ['AUDSUP1', planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', 'Suporte+']))],
+        ['AUDSUP2', planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['Motores', 'Suporte-']))],
+      ]);
+      const ordemInversa = new Map([
+        ['AUDSUP2', planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['Motores', 'Suporte-']))],
+        ['AUDSUP1', planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', 'Suporte+']))],
+      ]);
+
+      expect(ordemInversa.get('AUDSUP1')).toEqual(ordemDireta.get('AUDSUP1'));
+      expect(ordemInversa.get('AUDSUP2')).toEqual(ordemDireta.get('AUDSUP2'));
+
+      const planoMais = ordemInversa.get('AUDSUP1');
+      const planoMenos = ordemInversa.get('AUDSUP2');
+      expect(planoMais).toMatchObject({
+        tipo: 'vincular_arvore',
+        produto_external_id: 'AUDSUP1',
+        segmentos: [
+          { nivel: 1, nome: 'Motores', codigo: 'MOTORES', external_id: 'ARV:MOTORES' },
+          { nivel: 2, nome: 'Suporte+', codigo: 'SUPORTE-F6FDD5E6', external_id: 'ARV:MOTORES/SUPORTE-F6FDD5E6' },
+        ],
+      });
+      expect(planoMenos).toMatchObject({
+        tipo: 'vincular_arvore',
+        produto_external_id: 'AUDSUP2',
+        segmentos: [
+          { nivel: 1, nome: 'Motores', codigo: 'MOTORES', external_id: 'ARV:MOTORES' },
+          { nivel: 2, nome: 'Suporte-', codigo: 'SUPORTE-F8FDD90C', external_id: 'ARV:MOTORES/SUPORTE-F8FDD90C' },
+        ],
+      });
+
+      // Fluxo legado: ordem inversa de desambiguação por external_id mantém códigos determinísticos e distintos
+      const legadoInverso = [codigoDesambiguadoNo('SUPORTE', 'N-SUP-MENOS'), codigoDesambiguadoNo('SUPORTE', 'N-SUP-MAIS')];
+      const legadoDireto = [codigoDesambiguadoNo('SUPORTE', 'N-SUP-MAIS'), codigoDesambiguadoNo('SUPORTE', 'N-SUP-MENOS')];
+      expect(legadoInverso[0]).toBe(legadoDireto[1]);
+      expect(legadoInverso[1]).toBe(legadoDireto[0]);
+      expect(legadoInverso[0]).not.toBe(legadoInverso[1]);
+    });
+
+    it('FDV-01 / ERP-01 (carga delta): atualizar Suporte+ ou Suporte- em carga incremental preserva external_id sem afetar nem duplicar o irmão', () => {
+      const inicialMais = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+      const inicialMenos = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+
+      const deltaMais = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', '  Suporte+  '], 'atualizado'));
+      const deltaMenos = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['  Motores ', 'Suporte- '], 'atualizado'));
+
+      expect(deltaMais).toEqual(inicialMais);
+      expect(deltaMenos).toEqual(inicialMenos);
+      expect(deltaMais.tipo === 'vincular_arvore' && deltaMais.segmentos[1]?.external_id).toBe('ARV:MOTORES/SUPORTE-F6FDD5E6');
+      expect(deltaMenos.tipo === 'vincular_arvore' && deltaMenos.segmentos[1]?.external_id).toBe('ARV:MOTORES/SUPORTE-F8FDD90C');
+
+      // Fluxo legado: atualização delta de um nó preserva external_id e código desambiguado sem colidir com o irmão
+      const noDelta = planejarNoDoErp({
+        external_id: 'N-SUP-MENOS',
+        acao: 'atualizado',
+        registro: { codigo: 'SUPORTE', nome: 'Suporte- Delta', pai_external_id: 'N-PAI', nivel: 2, ordem: 2 },
+      });
+      expect(noDelta).toEqual({
+        tipo: 'upsert',
+        linha: { external_id: 'N-SUP-MENOS', codigo: 'SUPORTE', nome: 'Suporte- Delta', pai_external_id: 'N-PAI', nivel: 2, ordem: 2 },
+      });
+      expect(codigoDesambiguadoNo('SUPORTE', 'N-SUP-MENOS')).not.toBe(codigoDesambiguadoNo('SUPORTE', 'N-SUP-MAIS'));
+    });
+
+    it('FDV-01 / ERP-01 (reenvio isolado): reenviar isoladamente apenas AUDSUP2 (Suporte-) ou apenas AUDSUP1 (Suporte+) é idempotente e íntegro', () => {
+      const refMais = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+      const refMenos = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+
+      const reenvioAudSup2Atualizado = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['Motores', 'Suporte-'], 'atualizado'));
+      const reenvioAudSup2Criado = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP2', ['Motores', 'Suporte-'], 'criado'));
+      expect(reenvioAudSup2Atualizado).toEqual(refMenos);
+      expect(reenvioAudSup2Criado).toEqual(refMenos);
+
+      const reenvioAudSup1Atualizado = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', 'Suporte+'], 'atualizado'));
+      const reenvioAudSup1Criado = planejarProdutoNoDoErp(eventoProdutoArvore('AUDSUP1', ['Motores', 'Suporte+'], 'criado'));
+      expect(reenvioAudSup1Atualizado).toEqual(refMais);
+      expect(reenvioAudSup1Criado).toEqual(refMais);
+
+      expect(refMais.tipo === 'vincular_arvore' && refMenos.tipo === 'vincular_arvore' && refMais.segmentos[1]!.external_id !== refMenos.segmentos[1]!.external_id).toBe(true);
+    });
+  });
+
   it('RF-CAT-04: segmento > 60 chars ou só símbolos recebe sufixo hash determinístico mantendo [A-Z0-9-] <= 60 chars e external_id <= 200 chars', () => {
     const longoA = `${'A'.repeat(55)} Alfa Detalhe Final`;
     const longoB = `${'A'.repeat(55)} Beta Detalhe Final`;
