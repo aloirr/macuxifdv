@@ -4,6 +4,7 @@
  * no `registro_atual` do Hub OU no Core (`core.filiais@1`, simulado por tenant). Pula sem Postgres; com MACUXI_PG_EXIGIR=1 falha.
  */
 import { createHash, randomUUID } from 'node:crypto';
+import { completarCnpj } from '@macuxi/comum/documento';
 import { comTenant, DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
 import type { ContextoConsumo, DefinicaoEvento } from '@macuxi/platform-sdk';
@@ -31,6 +32,7 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
   let logs: unknown[] = [];
   /** filiais do Core simuladas: tenant -> external_ids que o `core.filiais@1` devolve */
   const coreFiliais = new Map<string, Set<string>>();
+  const coreFiliaisDetalhes = new Map<string, Array<{ id: string; codigo: string; external_id: string | null; cnpj?: string | null }>>();
 
   const rodar = <T>(tenantId: string, fn: (ctx: ContextoConsumo) => Promise<T>): Promise<T> =>
     comTenant(pool, tenantId, (db) =>
@@ -50,7 +52,10 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
         consultar: (async (def: { nome: string }, entrada: { external_ids?: string[] }) => {
           if (def.nome !== 'core.filiais@1') return { resultados: [] };
           const doTenant = coreFiliais.get(tenantId) ?? new Set<string>();
-          return { por_external_id: (entrada.external_ids ?? []).filter((x) => doTenant.has(x)).map((x) => ({ external_id: x })) };
+          return {
+            filiais: coreFiliaisDetalhes.get(tenantId) ?? [],
+            por_external_id: (entrada.external_ids ?? []).filter((x) => doTenant.has(x)).map((x) => ({ external_id: x })),
+          };
         }) as unknown as ContextoConsumo['consultar'],
         parametros: () => ({}),
         fuso: () => 'America/Manaus',
@@ -58,21 +63,21 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
     );
   const nomes = (nome: string) => eventos.filter((e) => e.nome === nome);
 
-  const novoLote = (tenantId: string, conectorId: string, registros: unknown[]): Promise<string> =>
+  const novoLote = (tenantId: string, conectorId: string, registros: unknown[], entidade: 'vendedor' | 'filial' = 'vendedor'): Promise<string> =>
     comTenant(pool, tenantId, async (db) => {
       const chave = randomUUID().replace(/-/g, '');
       const { rows } = await db.query<{ id: string }>(
         `insert into integracao.lote (tenant_id, conector_id, entidade, modo, versao_contrato, chave_idempotencia, hash_conteudo, recebidas, invalidas_omitidas)
-         values (plataforma.tenant_atual(), $1, 'vendedor', 'delta', $2, $3, $4, $5, 0) returning id`,
-        [conectorId, VERSAO_CONTRATO, chave, sha(chave), registros.length],
+         values (plataforma.tenant_atual(), $1, $2, 'delta', $3, $4, $5, $6, 0) returning id`,
+        [conectorId, entidade, VERSAO_CONTRATO, chave, sha(chave), registros.length],
       );
       const id = rows[0]!.id;
       await db.query('insert into integracao.lote_staging (tenant_id, lote_id, corpo) values (plataforma.tenant_atual(), $1, $2::jsonb)', [id, JSON.stringify({ registros, linhas_invalidas: [], linhas_invalidas_omitidas: 0 })]);
       return id;
     });
-  const aplicar = (t: typeof A | typeof B, loteId: string) =>
+  const aplicar = (t: typeof A | typeof B, loteId: string, entidade: 'vendedor' | 'filial' = 'vendedor') =>
     rodar(t.tenantId, (ctx) =>
-      aplicarLote({ lote_id: loteId, conector_id: t.integracao.identificador, entidade: 'vendedor', modo: 'delta', recebidas: 1, recebido_em: AGORA.toISOString() }, ctx),
+      aplicarLote({ lote_id: loteId, conector_id: t.integracao.identificador, entidade, modo: 'delta', recebidas: 1, recebido_em: AGORA.toISOString() }, ctx),
     );
   const vend = (n: string, extra: Record<string, unknown> = {}) => ({ external_id: `${P}-V${n}`, nome: `Fulano de Tal ${n}`, email: `fulano${n}@exemplo.com.br`, alterado_em: em(-60_000), ...extra });
 
@@ -183,4 +188,37 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
     expect(await registros(B.tenantId)).toEqual([`${P}-V7`]);
     expect(await registros(A.tenantId)).toEqual([]);
   });
+
+  it('CICLO-02/03 / RN-CORE-39: lote de filial com código 0002 já ocupado por outro external_id grava erro regra_invalida no Monitor e deixa a reconciliável passar', async () => {
+    await reiniciar();
+    coreFiliaisDetalhes.clear();
+    coreFiliaisDetalhes.set(A.tenantId, [
+      { id: randomUUID(), codigo: '0001', external_id: null, cnpj: null },
+      { id: randomUUID(), codigo: '0002', external_id: `${P}-FIL-ANTIGA`, cnpj: null },
+    ]);
+    const baseFilial = { logradouro: 'Av. Brasil', numero: '100', bairro: 'Centro', cep: '69000-000', cidade: 'Manaus', uf: 'AM', alterado_em: em(-60_000) };
+    const id = await novoLote(
+      A.tenantId,
+      A.integracao.conector,
+      [
+        { ...baseFilial, external_id: `${P}-FIL-NOVA`, codigo: '0002', nome: 'Filial 02 Conflito', cnpj: completarCnpj('123456780002') },
+        { ...baseFilial, external_id: `${P}-FIL-0001`, codigo: '0001', nome: 'Matriz Reconciliada', cnpj: completarCnpj('123456780001') },
+      ],
+      'filial',
+    );
+    await aplicar(A, id, 'filial');
+    expect(await lote(A.tenantId, id)).toMatchObject({ status: 'concluido_com_erros', novas: 1, com_erro: 1 });
+    const e = await erros(A.tenantId, id);
+    expect(e).toEqual([
+      {
+        codigo: 'regra_invalida',
+        campo: 'codigo',
+        reprocessavel: true,
+        external_id: `${P}-FIL-NOVA`,
+        mensagem: expect.stringContaining(`${P}-FIL-ANTIGA`),
+      },
+    ]);
+    expect(nomes('integracao.filial.atualizado@1').map((x) => x.payload.external_id)).toEqual([`${P}-FIL-0001`]);
+  });
 });
+
