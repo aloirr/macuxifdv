@@ -1422,6 +1422,93 @@ describe('Virada resiliente: repasse de operacao_vm_em_andamento e ultima_virada
     expect(corpo.operacao_vm_em_andamento).toBe(true);
     expect(corpo.ultima_virada).toBeNull();
   });
+
+  it('repassa admin_usuario opcional de admin.env em status.servidor sem expor senha nem CA PEM', async () => {
+    const { app, dirApp } = await montarCenario();
+    writeFileSync(
+      path.join(dirApp, 'admin.env'),
+      `MACUXI_PG_ADMIN_USUARIO=macuxi_admin\nMACUXI_PG_ADMIN_SENHA=${SENHA_ADMIN_DESTINO}\n`,
+      { mode: 0o600 },
+    );
+    writeFileSync(path.join(dirApp, 'certs', 'dbaas-ca.pem'), `${CA_PEM}\n`, { mode: 0o644 });
+
+    const resCom = await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status });
+    expect(resCom.statusCode).toBe(200);
+    const corpoCom = StatusBancoRespostaSchema.parse(resCom.json());
+    expect(corpoCom.servidor.admin_usuario).toBe('macuxi_admin');
+    expect(corpoCom.servidor.tls_modo).toBe('verify-full');
+
+    const textoCom = resCom.body;
+    expect(textoCom).not.toContain(SENHA_ADMIN_DESTINO);
+    expect(textoCom).not.toContain('admin_senha');
+    expect(textoCom).not.toContain('ca_pem');
+    expect(textoCom).not.toContain('BEGIN CERTIFICATE');
+    expect(textoCom).not.toContain('MIIBIjAN');
+
+    // Quando admin.env não existe, status.servidor.admin_usuario é omitido sem erro
+    rmSync(path.join(dirApp, 'admin.env'), { force: true });
+    const resSem = await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status });
+    expect(resSem.statusCode).toBe(200);
+    const corpoSem = StatusBancoRespostaSchema.parse(resSem.json());
+    expect(corpoSem.servidor.admin_usuario).toBeUndefined();
+  });
+
+  it('descarta campos sensíveis mesmo se dbctl retornar chaves extras junto com admin_usuario', async () => {
+    const fontePlataforma: FontePlataforma = {
+      tenantAtivo: async () => true,
+      listarEmpresas: async () => ({ itens: [] }),
+      provisionar: async () => ({}),
+      auditar: async () => undefined,
+      adminsDaEmpresa: async () => [],
+      redefinirSenhaAdmin: async () => ({}),
+      perfilDaSessao: async () => ({
+        perfil: 'superadmin',
+        matriz: {
+          empresas: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_plataforma: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_clientes: { ver: true, criar: true, editar: true, inativar: true },
+          integracao: { ver: true, criar: true, editar: true, inativar: true },
+          auditoria: { ver: true, criar: true, editar: true, inativar: true },
+          notificacoes: { ver: true, criar: true, editar: true, inativar: true },
+        },
+      }),
+    };
+    const app = createApp({
+      ...opcoesDeTeste(),
+      banco: bancoFalso().banco,
+      bancoPortal: bancoPortalFalso().banco,
+      autenticarPortal: async () => MASTER,
+      plataforma: fontePlataforma,
+      clienteDbctl: {
+        chamar: async () => ({
+          ok: true,
+          origem: 'superadmin',
+          host: '10.42.0.25',
+          porta: 5432,
+          banco: 'macuxi_novo',
+          admin_usuario: '  pgadmin  ',
+          admin_senha: SENHA_ADMIN_DESTINO,
+          ca_pem: CA_PEM,
+          tls_modo: 'verify-full',
+        }),
+      },
+      bancoDadosPortal: {
+        segredoPlataforma: () => SEGREDO_PORTAL,
+        coletarTelemetria: async () => TELEMETRIA_OK,
+      },
+    });
+    limpezas.push(() => app.close());
+
+    const res = await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status });
+    expect(res.statusCode).toBe(200);
+    const corpo = StatusBancoRespostaSchema.parse(res.json());
+    expect(corpo.servidor.admin_usuario).toBe('pgadmin');
+    expect(res.body).not.toContain(SENHA_ADMIN_DESTINO);
+    expect(res.body).not.toContain('admin_senha');
+    expect(res.body).not.toContain('ca_pem');
+    expect(res.body).not.toContain('BEGIN CERTIFICATE');
+  });
 });
+
 
 

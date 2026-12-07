@@ -2417,6 +2417,15 @@ export function criarControladorDbctl(op = {}) {
     const temCofre = existsSync(caminhoCofre);
     const meta = temCofre && existsSync(caminhoMeta) ? JSON.parse(readFileSync(caminhoMeta, 'utf8')) : null;
     const bancoEnv = lerEnvSimples(path.join(dirApp, 'banco.env'));
+    let adminEnv = {};
+    try {
+      adminEnv = lerEnvSimples(path.join(dirApp, 'admin.env'));
+    } catch {
+      adminEnv = {};
+    }
+    const adminUsuarioBruto =
+      typeof adminEnv.MACUXI_PG_ADMIN_USUARIO === 'string' ? adminEnv.MACUXI_PG_ADMIN_USUARIO.trim() : '';
+    const adminUsuario = RE_ID_PG.test(adminUsuarioBruto) ? adminUsuarioBruto : undefined;
     const imagensEnv = lerEnvSimples(path.join(dirApp, 'imagens.env'));
     const temCa = existsSync(path.join(dirApp, 'certs', 'dbaas-ca.pem'));
     const tlsModo = temCa ? 'verify-full' : imagensEnv.MACUXI_PG_SSL_LIBPQ === 'verify-full' ? 'verify-full' : 'require';
@@ -2430,6 +2439,7 @@ export function criarControladorDbctl(op = {}) {
       host: meta?.host ?? bancoEnv.MACUXI_PG_HOST ?? '127.0.0.1',
       porta: Number(meta?.porta ?? bancoEnv.MACUXI_PG_PORTA ?? 5432),
       banco: meta?.banco ?? bancoEnv.MACUXI_PG_BANCO ?? 'macuxi',
+      ...(adminUsuario ? { admin_usuario: adminUsuario } : {}),
       tls_modo: meta?.tls_modo ?? tlsModo,
       volume_gib: typeof meta?.volume_gib === 'number' ? meta.volume_gib : null,
       ultimo_backup_timer: backup,

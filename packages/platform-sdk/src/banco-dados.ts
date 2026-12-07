@@ -316,6 +316,7 @@ export const StatusBancoRespostaSchema = z.object({
     host: z.string(),
     porta: z.number().int(),
     banco: z.string(),
+    admin_usuario: z.string().min(1).optional(),
     versao_pg: z.string().nullable(),
     tls_ativo: z.boolean(),
     tls_modo: TlsModoBancoSchema,

@@ -699,3 +699,73 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
     );
   });
 });
+
+describe('macuxi-fdv-dbctl — status expõe admin_usuario opcional não-sensível (RN-BD-13)', () => {
+  const SENHA_SECRETA = 'SenhaAdmin#MuitoSecreta2026!';
+  const CA_PEM_TESTE = '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END CERTIFICATE-----\n';
+
+  it('retorna admin_usuario quando MACUXI_PG_ADMIN_USUARIO válido está em admin.env, sem expor senha nem CA PEM', async () => {
+    const base = mkdtempSync(path.join(raiz, 'status-admin-ok-'));
+    const dirApp = path.join(base, 'app');
+    mkdirSync(path.join(dirApp, 'certs'), { recursive: true });
+    writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=10.42.0.10\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
+    writeFileSync(
+      path.join(dirApp, 'admin.env'),
+      `MACUXI_PG_ADMIN_USUARIO=macuxi_admin\nMACUXI_PG_ADMIN_SENHA=${SENHA_SECRETA}\n`,
+      { mode: 0o600 },
+    );
+    writeFileSync(path.join(dirApp, 'certs', 'dbaas-ca.pem'), CA_PEM_TESTE, { mode: 0o644 });
+
+    const ctl = criarControladorDbctl({
+      dirConfig: path.join(base, 'etc'),
+      dirApp,
+      dirTmpBase: path.join(base, 'tmp'),
+      caminhoLock: path.join(base, 'vm.lock'),
+      caminhoAuditoria: path.join(base, 'auditoria.jsonl'),
+      lerBackupTimer: async () => ({ timer_ativo: false, ultimo_em_utc: null, proximo_em_utc: null, situacao: 'inativo', detalhe: null }),
+    });
+
+    const res = await ctl.processarMensagem({ verbo: 'status' });
+    assert.equal(res.ok, true);
+    assert.equal(res.admin_usuario, 'macuxi_admin');
+    assert.equal(res.tls_modo, 'verify-full');
+
+    const serializado = JSON.stringify(res);
+    assert.ok(!serializado.includes(SENHA_SECRETA), 'status jamais pode expor MACUXI_PG_ADMIN_SENHA');
+    assert.ok(!serializado.includes('admin_senha'), 'status jamais pode conter campo admin_senha');
+    assert.ok(!serializado.includes('BEGIN CERTIFICATE'), 'status jamais pode expor conteúdo de CA PEM');
+    assert.ok(!serializado.includes('MIIBIjAN'), 'status jamais pode expor corpo de CA PEM');
+  });
+
+  it('omite admin_usuario quando admin.env não existe ou MACUXI_PG_ADMIN_USUARIO é inválido', async () => {
+    const baseSem = mkdtempSync(path.join(raiz, 'status-admin-ausente-'));
+    const dirAppSem = path.join(baseSem, 'app');
+    mkdirSync(dirAppSem, { recursive: true });
+    writeFileSync(path.join(dirAppSem, 'banco.env'), 'MACUXI_PG_HOST=10.42.0.10\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
+
+    const ctlSem = criarControladorDbctl({
+      dirConfig: path.join(baseSem, 'etc'),
+      dirApp: dirAppSem,
+      dirTmpBase: path.join(baseSem, 'tmp'),
+      caminhoLock: path.join(baseSem, 'vm.lock'),
+      caminhoAuditoria: path.join(baseSem, 'auditoria.jsonl'),
+      lerBackupTimer: async () => ({ timer_ativo: false, ultimo_em_utc: null, proximo_em_utc: null, situacao: 'inativo', detalhe: null }),
+    });
+
+    const resSem = await ctlSem.processarMensagem({ verbo: 'status' });
+    assert.equal(resSem.ok, true);
+    assert.equal('admin_usuario' in resSem, false);
+
+    // Valor inválido (ex.: URL com senha ou identificador fora do padrão PG) deve ser ignorado
+    writeFileSync(
+      path.join(dirAppSem, 'admin.env'),
+      `MACUXI_PG_ADMIN_USUARIO=postgresql://pgadmin:${SENHA_SECRETA}@10.42.0.10:5432/macuxi\nMACUXI_PG_ADMIN_SENHA=${SENHA_SECRETA}\n`,
+      { mode: 0o600 },
+    );
+    const resInv = await ctlSem.processarMensagem({ verbo: 'status' });
+    assert.equal(resInv.ok, true);
+    assert.equal('admin_usuario' in resInv, false);
+    assert.ok(!JSON.stringify(resInv).includes(SENHA_SECRETA));
+  });
+});
+
