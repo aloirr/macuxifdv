@@ -3,7 +3,7 @@
  * (ADR 0089 §§3.1–3.3; RN-INT-27, RN-INT-28, RN-INT-29, RN-INT-31, RN-INT-32).
  */
 import { describe, expect, it } from 'vitest';
-import type { ClienteParaErp, PedidoParaErp } from '../contracts';
+import { EVENTO_ERP_PRODUTO_ATUALIZADO, ProdutoPayload, type ClienteParaErp, type PedidoParaErp } from '../contracts';
 import {
   avaliarElegibilidadeDeltaErp,
   cadenciaEfetivaRecursoErp,
@@ -75,6 +75,96 @@ describe('RN-INT-29: tradutor canônico ERP REST (ADR 0027) -> pipeline único d
         fator: 12,
       },
     });
+  });
+
+  it('RN-INT-29: preserva arvore_catalogo em produtos, aplica fallback em categoria, ignora recurso catalogo e preserva no evento de produto sem strip', () => {
+    const arvore = ['Elétrica', 'Baterias', 'Linha Leve'];
+    const comArvore = traduzirRegistroErpRestParaHub(
+      'produtos',
+      {
+        id: 'erp-prod-arvore',
+        external_id: 'SKU-BAT-1',
+        sku: 'SKU-BAT-1',
+        nome: 'Bateria 60Ah',
+        unidade: 'UN',
+        arvore_catalogo: arvore,
+        updated_at: '2026-12-04T14:55:00.000Z',
+        ativo: true,
+      },
+      AGORA_ISO,
+    );
+    expect(comArvore).toHaveLength(1);
+    expect(comArvore[0]!.registro).toMatchObject({
+      external_id: 'SKU-BAT-1',
+      arvore_catalogo: arvore,
+      categoria: 'Elétrica',
+    });
+
+    // Quando categoria vem explícita, mantém categoria e preserva arvore_catalogo
+    const comCategoriaExplicita = traduzirRegistroErpRestParaHub(
+      'produtos',
+      {
+        external_id: 'SKU-BAT-2',
+        sku: 'SKU-BAT-2',
+        nome: 'Bateria 70Ah',
+        unidade: 'UN',
+        categoria: 'Automotivo',
+        arvore_catalogo: arvore,
+        updated_at: '2026-12-04T14:55:00.000Z',
+      },
+      AGORA_ISO,
+    );
+    expect(comCategoriaExplicita[0]!.registro).toMatchObject({
+      categoria: 'Automotivo',
+      arvore_catalogo: arvore,
+    });
+
+    // arvore_catalogo: null limpa (preserva null); undefined não é emitido
+    const limpando = traduzirRegistroErpRestParaHub(
+      'produtos',
+      {
+        external_id: 'SKU-BAT-3',
+        sku: 'SKU-BAT-3',
+        nome: 'Bateria Sem Árvore',
+        unidade: 'UN',
+        arvore_catalogo: null,
+        updated_at: '2026-12-04T14:55:00.000Z',
+      },
+      AGORA_ISO,
+    );
+    expect(limpando[0]!.registro.arvore_catalogo).toBeNull();
+
+    // Recurso separado catalogo não gera mais catalogo_no no consumidor REST
+    expect(
+      traduzirRegistroErpRestParaHub(
+        'catalogo' as Parameters<typeof traduzirRegistroErpRestParaHub>[0],
+        { external_id: 'NO-1', codigo: 'ELE', nome: 'Elétrica', nivel: 1, updated_at: AGORA_ISO },
+        AGORA_ISO,
+      ),
+    ).toEqual([]);
+
+    // Contrato ProdutoPayload e EVENTO_ERP_PRODUTO_ATUALIZADO aceitam e preservam arvore_catalogo sem strip
+    const produtoValidado = ProdutoPayload.parse(comArvore[0]!.registro);
+    expect(produtoValidado.arvore_catalogo).toEqual(arvore);
+
+    const eventoValidado = EVENTO_ERP_PRODUTO_ATUALIZADO.schema.parse({
+      lote_id: PEDIDO_UUID,
+      entidade: 'produto',
+      external_id: 'SKU-BAT-1',
+      acao: 'atualizado',
+      hash: 'sha256-teste-arvore',
+      registro: comArvore[0]!.registro,
+      ocorrido_em: AGORA_ISO,
+    });
+    expect(eventoValidado.registro?.arvore_catalogo).toEqual(arvore);
+
+    // Limite de 8 níveis em arvore_catalogo
+    expect(
+      ProdutoPayload.safeParse({
+        ...comArvore[0]!.registro,
+        arvore_catalogo: ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9'],
+      }).success,
+    ).toBe(false);
   });
 
   it('RN-INT-29: propaga exclusão lógica (deleted_at !== null -> ativo: false)', () => {

@@ -207,7 +207,6 @@ interface DefinicaoEventoWebhook {
 const CATALOGO_EVENTOS: Readonly<Record<EventoWebhookErpConhecido, DefinicaoEventoWebhook>> = Object.freeze({
   'cadastros.filial.alterada@v1': { tipo: 'recurso', recurso: 'filiais', thin: false },
   'cadastros.vendedor.alterado@v1': { tipo: 'recurso', recurso: 'vendedores', thin: false },
-  'cadastros.catalogo_no.alterado@v1': { tipo: 'recurso', recurso: 'catalogo', thin: false },
   'cadastros.condicao_pagamento.alterada@v1': { tipo: 'condicoes' },
   'cadastros.produto.alterado@v1': { tipo: 'recurso', recurso: 'produtos', thin: false },
   'cadastros.preco.alterado@v1': { tipo: 'recurso', recurso: 'precos', thin: false },

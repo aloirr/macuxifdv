@@ -482,7 +482,7 @@ function secoesTexto(ctx: Contexto): SecaoGuia[] {
       ['Escopo', 'Entidades e fluxos', 'Campos principais'],
       [
         ['<strong>Dia 1 (MVP)</strong>', md('`filial`, `vendedor`, `forma_pagamento`, `prazo_pagamento`, `produto`, `preco`, `estoque`, `cliente` + `GET /pedidos/pendentes` e `POST /pedidos/{uuid}/retorno`'), md('`external_id`, `alterado_em`, `razao_social`, `sku`, `nome`, `unidade`, `preco_cents`, `saldo`, `status` e `numero_erp`')],
-        ['<strong>Avançado (opcional)</strong>', md('`catalogo_no`, `produto_unidade`, `tabela_escalonada`, `cliente_endereco`, `transportadora`, `rota`, `titulo`, `nota`, pré-cadastros e `POST /reconciliacoes`'), md('`credito_disponivel_cents`, `credito_devolucao_cents` (NCC), `etiquetas`, `referencias`, `oferece_junto`, `posicao_operacional`, `criticas` e `itens_cortados`')],
+        ['<strong>Avançado (opcional)</strong>', md('`catalogo_no`, `produto_unidade`, `tabela_escalonada`, `cliente_endereco`, `transportadora`, `rota`, `titulo`, `nota`, pré-cadastros e `POST /reconciliacoes`'), md('`arvore_catalogo`, `credito_disponivel_cents`, `credito_devolucao_cents` (NCC), `etiquetas`, `referencias`, `oferece_junto`, `posicao_operacional`, `criticas` e `itens_cortados`')],
       ],
       'compacta',
     ),

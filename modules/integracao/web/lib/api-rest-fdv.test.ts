@@ -25,9 +25,10 @@ import {
 } from './api-rest-fdv';
 
 describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
-  it('expõe exatamente os 16 recursos oficiais do FDV (9 Cadastros + 4 Operacionais + 3 Exclusivos FDV)', () => {
-    expect(RECURSOS_MATRIZ_CADASTROS_FDV).toHaveLength(9);
+  it('expõe exatamente os 15 recursos oficiais do FDV (8 Cadastros + 4 Operacionais + 3 Exclusivos FDV)', () => {
+    expect(RECURSOS_MATRIZ_CADASTROS_FDV).toHaveLength(8);
     expect(RECURSOS_MATRIZ_CADASTROS_FDV.some((r) => (r.recurso as string) === 'enderecos')).toBe(false);
+    expect(RECURSOS_MATRIZ_CADASTROS_FDV.some((r) => (r.recurso as string) === 'catalogo')).toBe(false);
     expect(RECURSOS_MATRIZ_OPERACIONAIS_FDV).toHaveLength(4);
     expect(RECURSOS_MATRIZ_EXCLUSIVOS_FDV).toHaveLength(3);
     expect(RECURSOS_MATRIZ_EXCLUSIVOS_FDV.map((r) => r.recurso)).toEqual([
@@ -337,7 +338,24 @@ describe('api-rest-fdv (lógica pura da Fase 4 — T-0227)', () => {
 
     const todos = alternarTodosEscoposMatrizFdv(true);
     expect(todos).toEqual([...TODOS_ESCOPOS_MATRIZ_FDV]);
+    expect(todos.some((e) => e.startsWith('catalogo:'))).toBe(false);
     expect(alternarTodosEscoposMatrizFdv(false)).toEqual([]);
+
+    expect(
+      escoposEfetivosDaCredencial({
+        entidades: ['catalogo_no', 'produto'],
+        recebe_pedidos: false,
+        chave: {
+          prefixo: 'mxf_1234',
+          escopos: ['integracao.v1'],
+          criada_em: '2026-12-01T10:00:00.000Z',
+          anterior_prefixo: null,
+          anterior_valida_ate: null,
+          expira_em: null,
+        },
+      }).some((e) => e.startsWith('catalogo:')),
+    ).toBe(false);
+    expect(resumirEscoposFdv(['catalogo:ler', 'produtos:ler'])).toBe('1 recurso · Ler');
 
     expect(estadoSelecaoEscoposFdv(new Set(todos), TODOS_ESCOPOS_MATRIZ_FDV)).toEqual({
       todos: true,

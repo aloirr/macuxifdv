@@ -232,6 +232,8 @@ const ProdutoBase = RegistroBase.extend({
     .nullish(),
   /** Nó da árvore do catálogo; referência FRACA: nó ausente vira aviso e o produto entra sem nó. */
   catalogo_no_external_id: ExternalId.nullish(),
+  /** Caminho hierárquico da árvore do catálogo embutido no produto (até 8 níveis; [] ou null limpa, undefined não altera). */
+  arvore_catalogo: z.array(Texto(120)).max(8, 'arvore_catalogo aceita até 8 níveis').nullish(),
   /** RN-CORE-18 / RN-VEN-11: custo, preço de venda e desconto máximo próprio (o Core aplica). */
   custo_cents: CentavosNaoNegativos.nullish(),
   preco_venda_cents: CentavosNaoNegativos.nullish(),

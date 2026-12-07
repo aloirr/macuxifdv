@@ -484,12 +484,12 @@
                   },
                   {
                     "key": "Idempotency-Key",
-                    "value": "3f34f221dbd0e17a6ab33b978798dd324ad1d7b42c81da1cd7bebb779bab292e"
+                    "value": "6d073fb2ab55cb5424914d2da7e326646a99e4ad49a9e079ff3caff1edd971ff"
                   }
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"versao_contrato\": \"v1\",\n  \"entidade\": \"produto\",\n  \"modo\": \"delta\",\n  \"cursor\": {\n    \"alterado_em\": \"2026-11-05T13:45:10Z\",\n    \"external_id\": \"P000045\"\n  },\n  \"enviado_em\": \"2026-11-05T13:46:00Z\",\n  \"conector_id\": \"erp-matriz\",\n  \"versao_conector\": \"1.2.1\",\n  \"registros\": [\n    {\n      \"external_id\": \"P000045\",\n      \"alterado_em\": \"2026-11-05T13:45:10Z\",\n      \"ativo\": true,\n      \"sku\": \"REF-0045\",\n      \"ean\": \"7891234567895\",\n      \"nome\": \"Refrigerante Cola 2 L\",\n      \"marca\": \"Marca Exemplo\",\n      \"categoria\": \"Bebidas\",\n      \"unidade\": \"UN\",\n      \"embalagem_medida\": \"CX\",\n      \"embalagem_quantidade\": 6,\n      \"catalogo_no_external_id\": \"N010\",\n      \"custo_cents\": 450,\n      \"preco_venda_cents\": 790,\n      \"desconto_maximo_pct\": 5\n    }\n  ]\n}",
+                  "raw": "{\n  \"versao_contrato\": \"v1\",\n  \"entidade\": \"produto\",\n  \"modo\": \"delta\",\n  \"cursor\": {\n    \"alterado_em\": \"2026-11-05T13:45:10Z\",\n    \"external_id\": \"P000045\"\n  },\n  \"enviado_em\": \"2026-11-05T13:46:00Z\",\n  \"conector_id\": \"erp-matriz\",\n  \"versao_conector\": \"1.2.1\",\n  \"registros\": [\n    {\n      \"external_id\": \"P000045\",\n      \"alterado_em\": \"2026-11-05T13:45:10Z\",\n      \"ativo\": true,\n      \"sku\": \"REF-0045\",\n      \"ean\": \"7891234567895\",\n      \"nome\": \"Refrigerante Cola 2 L\",\n      \"marca\": \"Marca Exemplo\",\n      \"categoria\": \"Bebidas\",\n      \"unidade\": \"UN\",\n      \"embalagem_medida\": \"CX\",\n      \"embalagem_quantidade\": 6,\n      \"catalogo_no_external_id\": \"N010\",\n      \"arvore_catalogo\": [\n        \"Bebidas\",\n        \"Refrigerantes\"\n      ],\n      \"custo_cents\": 450,\n      \"preco_venda_cents\": 790,\n      \"desconto_maximo_pct\": 5\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"

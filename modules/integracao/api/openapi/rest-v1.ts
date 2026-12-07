@@ -3,7 +3,7 @@
  *
  * Gerada 100% programaticamente a partir de `METADADOS_RECURSOS_REST_FDV`, `ESCOPOS_API_REST_FDV_VALIDOS`,
  * `PRESETS_ESCOPOS_REST_FDV`, `MODOS_INTEGRACAO_EMPRESA` e dos contratos Zod em `@macuxi/platform-sdk` e `contracts/`.
- * - `gerarOpenApiRestFdv()` / `documentoOpenApiRestFdv()`: documento OpenAPI 3.1.0 completo dos 17 recursos + webhooks ERP;
+ * - `gerarOpenApiRestFdv()` / `documentoOpenApiRestFdv()`: documento OpenAPI 3.1.0 completo dos recursos REST + webhooks ERP;
  * - `resumoExtensaoRestFdv()`: extensão `x-macuxi-api-rest-v1` incorporada no `GET /integracao/v1/openapi.json` sem quebrar
  *   as 9 rotas clássicas do Conector.
  *
@@ -112,6 +112,11 @@ function respostasComuns(inclui409Modo: boolean, inclui409Idempotencia: boolean,
   return resp;
 }
 
+/** Recursos REST expostos no OpenAPI 3.1 (árvore do catálogo embutida em `produtos.arvore_catalogo`; sem recurso separado `catalogo`). */
+const RECURSOS_REST_EXPOSTOS = RECURSOS_API_REST_FDV.filter((r) => (r as string) !== 'catalogo');
+const ORDEM_DELTA_EXPOSTA = ORDEM_DELTA_RECURSOS_ERP.filter((r) => (r as string) !== 'catalogo');
+const ESCOPOS_REST_EXPOSTOS = ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => !e.startsWith('catalogo:'));
+
 /** Recursos REST obrigatórios para operar no Dia 1 (MVP — T-0243). Os demais são recursos avançados/opcionais. */
 export const RECURSOS_MVP_DIA_1 = new Set<string>([
   'filiais',
@@ -164,8 +169,8 @@ export function resumoIntegracaoMinimaDia1(): Record<string, unknown> {
       teto_pos_descompressao_bytes: 8 * 1024 * 1024,
       observacao: 'Envie lotes com Content-Encoding: gzip e negocie resposta com Accept-Encoding: gzip, br. Corpos acima de 8 MiB após descompressão retornam HTTP 413.',
     },
-    recursos_dia_1: RECURSOS_API_REST_FDV.filter((r) => RECURSOS_MVP_DIA_1.has(r)),
-    recursos_avancados: RECURSOS_API_REST_FDV.filter((r) => !RECURSOS_MVP_DIA_1.has(r)),
+    recursos_dia_1: RECURSOS_REST_EXPOSTOS.filter((r) => RECURSOS_MVP_DIA_1.has(r)),
+    recursos_avancados: RECURSOS_REST_EXPOSTOS.filter((r) => !RECURSOS_MVP_DIA_1.has(r)),
     entidades_hub_dia_1: [...ENTIDADES_MVP_DIA_1],
     rotas_hub_dia_1: [...ROTAS_HUB_MVP_DIA_1],
     campos_minimos_vs_avancados: {
@@ -175,7 +180,7 @@ export function resumoIntegracaoMinimaDia1(): Record<string, unknown> {
       },
       produto: {
         dia_1: ['external_id', 'alterado_em', 'sku', 'nome', 'unidade'],
-        avancados: ['ean', 'marca', 'marca_codigo', 'categoria', 'embalagem_medida', 'embalagem_quantidade', 'caixa_master_unidade', 'caixa_master_quantidade', 'desconto_maximo_pct', 'aplicacao', 'referencias', 'oferece_junto', 'etiquetas'],
+        avancados: ['ean', 'marca', 'marca_codigo', 'categoria', 'arvore_catalogo', 'embalagem_medida', 'embalagem_quantidade', 'caixa_master_unidade', 'caixa_master_quantidade', 'desconto_maximo_pct', 'aplicacao', 'referencias', 'oferece_junto', 'etiquetas'],
       },
       retorno_pedido: {
         dia_1: ['versao_contrato', 'pedido_uuid', 'status', 'numero_erp', 'motivo', 'nota', 'ocorrido_em'],
@@ -423,7 +428,7 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
       limite_min: LIMITE_LISTA_DELTA_MIN,
       limite_padrao: LIMITE_LISTA_DELTA_PADRAO,
       limite_max: LIMITE_LISTA_DELTA_MAX,
-      ordem_delta_erp: [...ORDEM_DELTA_RECURSOS_ERP],
+      ordem_delta_erp: [...ORDEM_DELTA_EXPOSTA],
     },
     modos_integracao: {
       estados: [...MODOS_INTEGRACAO_EMPRESA],
@@ -431,7 +436,7 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
       bloqueio_escrita_hub_status: 409,
       bloqueio_escrita_hub_codigos: [...CODIGOS_BLOQUEIO_HUB_MODO],
     },
-    recursos: RECURSOS_API_REST_FDV.map((r) => {
+    recursos: RECURSOS_REST_EXPOSTOS.map((r) => {
       const m = METADADOS_RECURSOS_REST_FDV[r];
       return {
         recurso: m.recurso,
@@ -444,12 +449,12 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
         ...(m.entidadeLegada ? { entidade_legada: m.entidadeLegada } : {}),
       };
     }),
-    escopos_validos: [...ESCOPOS_API_REST_FDV_VALIDOS],
+    escopos_validos: [...ESCOPOS_REST_EXPOSTOS],
     presets_escopos: Object.values(PRESETS_ESCOPOS_REST_FDV).map((p) => ({
       id: p.id,
       rotulo: p.rotulo,
       descricao: p.descricao,
-      total_escopos: p.escopos.length,
+      total_escopos: p.escopos.filter((e) => !e.startsWith('catalogo:')).length,
     })),
     webhooks_macuxi_erp: {
       caminho_receptor: `${PREFIXO_API_REST_CANONICO}/webhooks/erp/{codigo_empresa}`,
@@ -470,7 +475,7 @@ export function resumoExtensaoRestFdv(): Record<string, unknown> {
 }
 
 /**
- * Gera a especificação OpenAPI 3.1.0 completa da API REST do Macuxi FDV (17 recursos, escopos granulares,
+ * Gera a especificação OpenAPI 3.1.0 completa da API REST do Macuxi FDV (escopos granulares,
  * `Idempotency-Key` 24 h, trava 409, segurança Bearer + `X-Macuxi-Conector-Id` e receptor de webhooks da API do ERP).
  */
 export function gerarOpenApiRestFdv(): DocumentoOpenApi {
@@ -483,7 +488,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
   conversor.ref(clienteErp.ClienteParaErp, 'saida');
 
   const paths: Record<string, Record<string, unknown>> = {};
-  for (const r of RECURSOS_API_REST_FDV) {
+  for (const r of RECURSOS_REST_EXPOSTOS) {
     montarOperacoesRecurso(conversor, METADADOS_RECURSOS_REST_FDV[r], paths);
   }
 
@@ -689,7 +694,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
     info: {
       title: 'Macuxi FDV — API REST de Integração (ADR 0089)',
       version: VERSAO_CONTRATO,
-      summary: 'Especificação oficial OpenAPI 3.1 da API REST do Macuxi FDV (17 recursos, escopos granulares, Idempotency-Key 24 h e Webhooks do Macuxi ERP).',
+      summary: `Especificação oficial OpenAPI 3.1 da API REST do Macuxi FDV (${RECURSOS_REST_EXPOSTOS.length} recursos, escopos granulares, Idempotency-Key 24 h e Webhooks do Macuxi ERP).`,
       description:
         'API REST unificada do Macuxi FDV alinhada à ADR 0027 do Macuxi ERP (ADR 0089). ' +
         'Autenticação de máquina via Authorization: Bearer <chave> + X-Macuxi-Conector-Id com matriz de escopos <recurso>:<acao> e compatibilidade 100% com chaves legadas integracao.v1. ' +
@@ -698,12 +703,12 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
     servers: [
       {
         url: `https://{servidor}${PREFIXO_API_REST_CANONICO}`,
-        description: 'Prefixo canônico completo da API REST do Macuxi FDV (todos os 17 recursos).',
+        description: `Prefixo canônico completo da API REST do Macuxi FDV (todos os ${RECURSOS_REST_EXPOSTOS.length} recursos).`,
         variables: { servidor: { default: 'api.macuxifdv.com.br', description: 'Servidor da API do Macuxi FDV.' } },
       },
       {
         url: `https://{servidor}${PREFIXO_API_REST_ALIAS}`,
-        description: 'Alias REST curto sem colisão (catalogo atende em /v1/catalogo-nos).',
+        description: 'Alias REST curto sem colisão.',
         variables: { servidor: { default: 'api.macuxifdv.com.br', description: 'Servidor da API do Macuxi FDV.' } },
       },
     ],
@@ -722,7 +727,7 @@ export function gerarOpenApiRestFdv(): DocumentoOpenApi {
           scheme: 'bearer',
           bearerFormat: 'Chave de API do Macuxi FDV (mxc_...)',
           description:
-            `Envie Authorization: Bearer <chave> e ${CABECALHO_CONECTOR_ID}. Suporta escopos granulares <recurso>:<acao> (${ESCOPOS_API_REST_FDV_VALIDOS.length} escopos) e chaves legadas ${ESCOPO_LEGADO_CONECTOR}.`,
+            `Envie Authorization: Bearer <chave> e ${CABECALHO_CONECTOR_ID}. Suporta escopos granulares <recurso>:<acao> (${ESCOPOS_REST_EXPOSTOS.length} escopos) e chaves legadas ${ESCOPO_LEGADO_CONECTOR}.`,
         },
         webhookHmacErp: {
           type: 'apiKey',

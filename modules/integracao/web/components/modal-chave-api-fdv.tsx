@@ -27,7 +27,7 @@ export type ModoModalChaveApiFdv = 'criar' | 'endpoints';
  * Modal "Nova integração" (`criar`) e "Endpoints" (`endpoints`, 960 px, `largura="janela-grande"`):
  * - Zero campo "Sentido", zero checkbox de envio de pedidos (envio automático) e zero redundância `Editar` × `Endpoints`;
  * - No modo `endpoints` (único modal de gestão da integração existente): faixa superior com Código, Chave e `URL base` + `Copiar`,
- *   campo editável `Nome do software`, matriz dos 17 recursos (Tabela Modelo 1, zero presets), seção "Entidades e cargas"
+ *   campo editável `Nome do software`, matriz dos 15 recursos (Tabela Modelo 1, zero presets), seção "Entidades e cargas"
  *   (`conteudoEntidades`) e rodapé único com `Salvar`, `Baixar Guia da API (PDF)`, `Copiar chave` (quando permitido) e `Fechar`.
  */
 export function ModalChaveApiFdv({
