@@ -171,6 +171,7 @@ export interface FilialExistenteErp {
   id: string;
   codigo: string;
   external_id: string | null;
+  cnpj?: string | null;
 }
 
 export type MotivoConflitoFilialErp = 'codigo_ja_em_uso' | 'cnpj_ja_em_uso';
@@ -178,7 +179,7 @@ export type MotivoConflitoFilialErp = 'codigo_ja_em_uso' | 'cnpj_ja_em_uso';
 export type DecisaoReconciliacaoFilialErp =
   | { acao: 'inserir' }
   | { acao: 'atualizar'; id: string }
-  | { acao: 'reconciliar'; id: string; por: 'codigo_sem_external_id' | 'cnpj_sem_external_id' }
+  | { acao: 'reconciliar'; id: string; por: 'codigo_sem_external_id' | 'cnpj_sem_external_id' | 'codigo_e_cnpj' }
   | {
       acao: 'conflito';
       motivo: MotivoConflitoFilialErp;
@@ -189,20 +190,30 @@ export type DecisaoReconciliacaoFilialErp =
 
 const externalIdAusente = (v: string | null | undefined): boolean => v === null || v === undefined || v.trim() === '';
 
+const cnpjNormalizadoValido = (v: string | null | undefined): string | null => {
+  const digitos = somenteDigitos(v);
+  return digitos.length === 14 && cnpjValido(digitos) ? digitos : null;
+};
+
 /**
  * CICLO-02/03 / RN-CORE-39: decide como aplicar uma filial ativa vinda do ERP sem nunca descartá-la em silêncio.
  * - Mesmo `external_id` (`propria`): atualiza, exceto se o novo código ou CNPJ colidir com outra filial viva.
  * - Sem `propria` e filial viva encontrada por `codigo` (ou por `cnpj` quando o código está livre) com `external_id` nulo/vazio
  *   (ex.: filial padrão semeada, cadastro manual no BKO ou pós-limpeza de integração): reconcilia deterministicamente adotando o
  *   `external_id` do ERP, desde que não colida no CNPJ com uma terceira filial viva.
- * - Código ou CNPJ já pertencente a outra filial viva sob outro `external_id`: retorna `conflito` explícito para recusa formal.
+ * - Sem `propria` e filial viva encontrada por `codigo` já com outro `external_id` legado (ex.: `FIL-BV`): se coincidir pelo
+ *   mesmo `codigo` E pelo mesmo `cnpj` normalizado válido (14 dígitos) — sem colisão de CNPJ com outra filial viva — reconcilia
+ *   deterministicamente adotando o novo `external_id` (`por: 'codigo_e_cnpj'`).
+ * - Código ou CNPJ já pertencente a outra filial viva sob outro `external_id` sem coincidência de código + CNPJ válido:
+ *   retorna `conflito` explícito para recusa formal.
  */
 export function decidirReconciliacaoFilialErp(existentes: {
   propria?: FilialExistenteErp | null;
   doCodigo?: FilialExistenteErp | null;
   doCnpj?: FilialExistenteErp | null;
+  cnpj?: string | null;
 }): DecisaoReconciliacaoFilialErp {
-  const { propria, doCodigo, doCnpj } = existentes;
+  const { propria, doCodigo, doCnpj, cnpj } = existentes;
   if (propria) {
     if (doCodigo && doCodigo.id !== propria.id) {
       return {
@@ -226,25 +237,39 @@ export function decidirReconciliacaoFilialErp(existentes: {
   }
 
   if (doCodigo) {
-    if (!externalIdAusente(doCodigo.external_id)) {
-      return {
-        acao: 'conflito',
-        motivo: 'codigo_ja_em_uso',
-        conflito_id: doCodigo.id,
-        conflito_codigo: doCodigo.codigo,
-        conflito_external_id: doCodigo.external_id,
-      };
+    if (externalIdAusente(doCodigo.external_id)) {
+      if (doCnpj && doCnpj.id !== doCodigo.id) {
+        return {
+          acao: 'conflito',
+          motivo: 'cnpj_ja_em_uso',
+          conflito_id: doCnpj.id,
+          conflito_codigo: doCnpj.codigo,
+          conflito_external_id: doCnpj.external_id,
+        };
+      }
+      return { acao: 'reconciliar', id: doCodigo.id, por: 'codigo_sem_external_id' };
     }
-    if (doCnpj && doCnpj.id !== doCodigo.id) {
-      return {
-        acao: 'conflito',
-        motivo: 'cnpj_ja_em_uso',
-        conflito_id: doCnpj.id,
-        conflito_codigo: doCnpj.codigo,
-        conflito_external_id: doCnpj.external_id,
-      };
+    const cnpjEvento = cnpjNormalizadoValido(cnpj);
+    const cnpjExistente = cnpjNormalizadoValido(doCodigo.cnpj);
+    if (cnpjEvento !== null && cnpjExistente === cnpjEvento) {
+      if (doCnpj && doCnpj.id !== doCodigo.id) {
+        return {
+          acao: 'conflito',
+          motivo: 'cnpj_ja_em_uso',
+          conflito_id: doCnpj.id,
+          conflito_codigo: doCnpj.codigo,
+          conflito_external_id: doCnpj.external_id,
+        };
+      }
+      return { acao: 'reconciliar', id: doCodigo.id, por: 'codigo_e_cnpj' };
     }
-    return { acao: 'reconciliar', id: doCodigo.id, por: 'codigo_sem_external_id' };
+    return {
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: doCodigo.id,
+      conflito_codigo: doCodigo.codigo,
+      conflito_external_id: doCodigo.external_id,
+    };
   }
 
   if (doCnpj) {

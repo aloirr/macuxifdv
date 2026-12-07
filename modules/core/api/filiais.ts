@@ -59,7 +59,13 @@ export const consultaFiliais = implementarConsulta(CONSULTA_FILIAIS, async (entr
       da_carteira = [...new Set([padrao.id, ...doEscopo.map((c) => efetiva(c.filial_id))])];
     }
   }
-  return { padrao_id: padrao.id, filiais, clientes, por_external_id, da_carteira };
+  return {
+    padrao_id: padrao.id,
+    filiais: filiais.map((f) => ({ ...f, cnpj: f.cnpj ?? null })),
+    clientes,
+    por_external_id,
+    da_carteira,
+  };
 });
 
 /** `core.filiais_do_usuario@1` (T-0176): filial de cadastro e filiais de venda do usuário (RLS do tenant de quem chama; usuário apagado ou de outro tenant = vazio). */

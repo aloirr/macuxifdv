@@ -64,9 +64,9 @@ describe('RN-CORE-39 (T-0159): core.filiais@1 e cadastro com CNPJ e endereço', 
 
 describe('RN-CORE-39 (T-0159 / CICLO-02/03): consumidor integracao.filial.atualizado@1 grava CNPJ, reconcilia e recusa conflito formalmente', () => {
   const contexto = (opts: {
-    propria?: { id: string; codigo: string; external_id: string | null } | null;
-    doCodigo?: { id: string; codigo: string; external_id: string | null } | null;
-    doCnpj?: { id: string; codigo: string; external_id: string | null } | null;
+    propria?: { id: string; codigo: string; external_id: string | null; cnpj?: string | null } | null;
+    doCodigo?: { id: string; codigo: string; external_id: string | null; cnpj?: string | null } | null;
+    doCnpj?: { id: string; codigo: string; external_id: string | null; cnpj?: string | null } | null;
   }) => {
     const chamadas: Chamada[] = [];
     const avisos: unknown[] = [];
@@ -126,6 +126,14 @@ describe('RN-CORE-39 (T-0159 / CICLO-02/03): consumidor integracao.filial.atuali
     await consumidorFilialDoErp.executar(evento({ codigo: '0002', nome: 'Filial 02' }, 'ERP-0002'), ctx);
     const up = chamadas.find((c) => /update core\.filial set external_id/.test(c.sql))!;
     expect(up.params.slice(0, 4)).toEqual([MANAUS, 'ERP-0002', '0002', 'Filial 02']);
+  });
+  it('CICLO-02/03 / RN-CORE-39: filial legada com outro external_id é reconciliada por mesmo código + mesmo CNPJ válido (mesmo formatado)', async () => {
+    const legada = { id: ID, codigo: '0002', external_id: 'FIL-BV', cnpj: '11222333000181' };
+    const { ctx, chamadas } = contexto({ doCodigo: legada, doCnpj: legada });
+    await consumidorFilialDoErp.executar(evento({ codigo: '0002', nome: 'Filial Boa Vista', cnpj: '11.222.333/0001-81' }, 'ERP-FIL-0002'), ctx);
+    const up = chamadas.find((c) => /update core\.filial set external_id/.test(c.sql))!;
+    expect(up.params.slice(0, 4)).toEqual([ID, 'ERP-FIL-0002', '0002', 'Filial Boa Vista']);
+    expect(up.params[6]).toBe('11222333000181');
   });
 });
 

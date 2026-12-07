@@ -137,9 +137,14 @@ export const FiliaisEntradaSchema = z
   })
   .strict();
 export type FiliaisEntrada = z.infer<typeof FiliaisEntradaSchema>;
+export const FilialConsultaSaidaSchema = FilialSchema.extend({
+  cnpj: z.string().nullable().default(null),
+});
+export type FilialConsultaSaida = z.infer<typeof FilialConsultaSaidaSchema>;
+
 export const FiliaisSaidaSchema = z.object({
   padrao_id: Id,
-  filiais: z.array(FilialSchema),
+  filiais: z.array(FilialConsultaSaidaSchema),
   clientes: z.array(z.object({ cliente_id: Id, filial_id: Id })),
   por_external_id: z.array(z.object({ external_id: z.string(), filial_id: Id })),
   da_carteira: z.array(Id).nullable(),

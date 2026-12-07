@@ -1,9 +1,10 @@
 /**
  * `integracao.filial.atualizado@1` -> `core.filial` (T-0149; RN-CORE-39; RN-INT-02/04; CICLO-02/03). Upsert idempotente por `external_id`.
- * Sem `external_id` conhecido, a filial sem `external_id` (ex.: padrão `0001`, cadastro manual no BKO ou pós-limpeza) é
- * reconciliada deterministicamente por CÓDIGO ou CNPJ (mantendo `padrao`). O ERP nunca define nem inativa a padrão: quem
- * muda a padrão é o admin no BKO. Inativação do ERP = `ativo = false` (nunca apaga); o cliente de filial inativa cai na padrão (`filialEfetiva`).
- * Código ou CNPJ que já pertence a outra filial viva (ex.: outro `external_id` do ERP) NUNCA é descartado em silêncio:
+ * Sem `external_id` conhecido:
+ * - filial sem `external_id` (ex.: padrão `0001`, cadastro manual no BKO ou pós-limpeza) é reconciliada deterministicamente por CÓDIGO ou CNPJ (mantendo `padrao`);
+ * - filial existente já com outro `external_id` legado (ex.: `FIL-BV`) que coincida pelo mesmo CÓDIGO e pelo mesmo CNPJ normalizado válido (14 dígitos) é reconciliada deterministicamente adotando o novo `external_id` (mantendo o `id` UUID).
+ * O ERP nunca define nem inativa a padrão: quem muda a padrão é o admin no BKO. Inativação do ERP = `ativo = false` (nunca apaga); o cliente de filial inativa cai na padrão (`filialEfetiva`).
+ * Código ou CNPJ que já pertence a outra filial viva sob outro `external_id` sem coincidência de código + CNPJ válido NUNCA é descartado em silêncio:
  * lança `ErroConflitoFilialErp` para recusa formal e visibilidade na outbox/Monitor de Integração.
  * Cidade/UF ausentes não apagam o que o BKO preencheu.
  * T-0159: CNPJ, endereço e telefone vindos do ERP (campos opcionais do registro) são gravados quando válidos (`dadosFiscaisDoErp`); ausentes ou em
@@ -62,16 +63,19 @@ export const consumidorFilialDoErp: ConsumidorEvento = definirConsumidor({
     const minFat = typeof regras.minimo_faturamento_cents === 'number' && Number.isInteger(regras.minimo_faturamento_cents) && regras.minimo_faturamento_cents >= 0 ? regras.minimo_faturamento_cents : null;
     const modFrete = regras.modalidade_frete_padrao === 'cif' || regras.modalidade_frete_padrao === 'fob' ? regras.modalidade_frete_padrao : null;
     const valores = [d.cnpj ?? null, d.logradouro ?? null, d.numero ?? null, d.complemento ?? null, d.bairro ?? null, d.cep ?? null, d.telefone ?? null];
-    const propria = (await ctx.db.query<FilialExistenteErp>('select id, codigo, external_id from core.filial where external_id = $1 and deleted_at is null', [p.external_id])).rows[0];
-    const doCodigo = (await ctx.db.query<FilialExistenteErp>('select id, codigo, external_id from core.filial where codigo = $1 and deleted_at is null', [codigo])).rows[0];
+    const propria = (await ctx.db.query<FilialExistenteErp>('select id, codigo, external_id, cnpj from core.filial where external_id = $1 and deleted_at is null', [p.external_id])).rows[0];
+    const doCodigo = (await ctx.db.query<FilialExistenteErp>('select id, codigo, external_id, cnpj from core.filial where codigo = $1 and deleted_at is null', [codigo])).rows[0];
     const doCnpj = d.cnpj
-      ? (await ctx.db.query<FilialExistenteErp>('select id, codigo, external_id from core.filial where cnpj = $1 and deleted_at is null', [d.cnpj])).rows[0]
+      ? (await ctx.db.query<FilialExistenteErp>('select id, codigo, external_id, cnpj from core.filial where cnpj = $1 and deleted_at is null', [d.cnpj])).rows[0]
       : undefined;
-    const decisao = decidirReconciliacaoFilialErp({ propria, doCodigo, doCnpj });
+    const decisao = decidirReconciliacaoFilialErp({ propria, doCodigo, doCnpj, cnpj: d.cnpj ?? null });
     if (decisao.acao === 'conflito') {
       throw new ErroConflitoFilialErp(decisao.motivo, p.external_id, codigo, decisao.conflito_external_id, decisao.conflito_codigo);
     }
     if (decisao.acao === 'atualizar' || decisao.acao === 'reconciliar') {
+      if (decisao.acao === 'reconciliar') {
+        ctx.log.info?.({ filial_id: decisao.id, codigo, external_id: p.external_id, por: decisao.por }, 'filial do ERP reconciliada');
+      }
       // a padrão/legada adotada só ganha a chave do ERP; cidade/UF/dados fiscais do ERP completam o que está nulo, sem apagar o do BKO
       await ctx.db.query(
         `update core.filial set external_id = $2, codigo = $3, nome = $4, cidade = coalesce($5, cidade), uf = coalesce($6, uf), ativo = true,
