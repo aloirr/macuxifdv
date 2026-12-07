@@ -484,8 +484,43 @@ table.tabela-integracoes-fdv {
   grid-column: span 4;
 }
 
+.ficha-erp-fdv .erp-c6 {
+  grid-column: span 6;
+}
+
 .ficha-erp-fdv .erp-c12 {
   grid-column: 1 / -1;
+}
+
+.bloco-rejeicoes-erp-fdv {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mx-cor-borda-tabela);
+  min-width: 0;
+}
+
+.bloco-rejeicoes-erp-titulo {
+  margin: 0;
+  font-size: var(--mx-tamanho-rotulo-dado);
+  font-weight: var(--mx-peso-rotulo-dado);
+  color: var(--mx-cor-erro-texto);
+  text-transform: uppercase;
+  letter-spacing: var(--mx-letras-caixa-alta);
+}
+
+table.tabela-rejeicoes-erp-fdv thead th:last-child,
+table.tabela-rejeicoes-erp-fdv tbody td:last-child {
+  width: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+table.tabela-rejeicoes-erp-fdv tbody td {
+  height: auto;
+  padding: 8px 12px;
+  vertical-align: top;
 }
 
 .valor-com-copia-fdv {
@@ -1203,7 +1238,8 @@ table.tabela-permissoes {
   }
   .ficha-erp-fdv .erp-c2,
   .ficha-erp-fdv .erp-c3,
-  .ficha-erp-fdv .erp-c4 {
+  .ficha-erp-fdv .erp-c4,
+  .ficha-erp-fdv .erp-c6 {
     grid-column: span 6;
   }
 }
@@ -1237,7 +1273,8 @@ table.tabela-permissoes {
   }
   .ficha-erp-fdv .erp-c2,
   .ficha-erp-fdv .erp-c3,
-  .ficha-erp-fdv .erp-c4 {
+  .ficha-erp-fdv .erp-c4,
+  .ficha-erp-fdv .erp-c6 {
     grid-column: span 1;
   }
   .ficha-erp-fdv > div.campo-largo-mob {

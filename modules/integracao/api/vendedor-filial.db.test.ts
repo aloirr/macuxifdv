@@ -63,7 +63,12 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
     );
   const nomes = (nome: string) => eventos.filter((e) => e.nome === nome);
 
-  const novoLote = (tenantId: string, conectorId: string, registros: unknown[], entidade: 'vendedor' | 'filial' = 'vendedor'): Promise<string> =>
+  const novoLote = (
+    tenantId: string,
+    conectorId: string,
+    registros: unknown[],
+    entidade: 'vendedor' | 'filial' | 'cliente' = 'vendedor',
+  ): Promise<string> =>
     comTenant(pool, tenantId, async (db) => {
       const chave = randomUUID().replace(/-/g, '');
       const { rows } = await db.query<{ id: string }>(
@@ -75,18 +80,32 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
       await db.query('insert into integracao.lote_staging (tenant_id, lote_id, corpo) values (plataforma.tenant_atual(), $1, $2::jsonb)', [id, JSON.stringify({ registros, linhas_invalidas: [], linhas_invalidas_omitidas: 0 })]);
       return id;
     });
-  const aplicar = (t: typeof A | typeof B, loteId: string, entidade: 'vendedor' | 'filial' = 'vendedor') =>
+  const aplicar = (
+    t: typeof A | typeof B,
+    loteId: string,
+    entidade: 'vendedor' | 'filial' | 'cliente' = 'vendedor',
+  ) =>
     rodar(t.tenantId, (ctx) =>
       aplicarLote({ lote_id: loteId, conector_id: t.integracao.identificador, entidade, modo: 'delta', recebidas: 1, recebido_em: AGORA.toISOString() }, ctx),
     );
   const vend = (n: string, extra: Record<string, unknown> = {}) => ({ external_id: `${P}-V${n}`, nome: `Fulano de Tal ${n}`, email: `fulano${n}@exemplo.com.br`, alterado_em: em(-60_000), ...extra });
 
   /** A filial no Hub: registro_atual da entidade `filial` (como a carga de filial deixa). */
-  const filialNoHub = (t: typeof A | typeof B, externalId: string) =>
+  const filialNoHub = (
+    t: typeof A | typeof B,
+    externalId: string,
+    extra: { codigo?: string; nome?: string; cnpj?: string | null } = {},
+  ) =>
     admin.query(
       `insert into integracao.registro_atual (tenant_id, entidade, conector_id, hash, payload, alterado_em, ativo, external_id, visto_em, aplicado_em)
        values ($1, 'filial', $2, $3, $4::jsonb, now(), true, $5, now(), now())`,
-      [t.tenantId, t.integracao.conector, sha(externalId), JSON.stringify({ external_id: externalId, codigo: 'F1', nome: 'Matriz' }), externalId],
+      [
+        t.tenantId,
+        t.integracao.conector,
+        sha(externalId),
+        JSON.stringify({ external_id: externalId, codigo: extra.codigo ?? 'F1', nome: extra.nome ?? 'Matriz', ...(extra.cnpj !== undefined ? { cnpj: extra.cnpj } : {}) }),
+        externalId,
+      ],
     );
 
   const lote = (tenantId: string, id: string) =>
@@ -106,14 +125,15 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
     eventos = [];
     logs = [];
     coreFiliais.clear();
+    coreFiliaisDetalhes.clear();
   };
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: banco().urlApp, max: 4 });
     admin = new pg.Client({ connectionString: banco().urlAdmin });
     await admin.connect();
-    // a fixture pode trazer lote de vendedor em aberto que seguraria os lotes deste arquivo (mesma entidade, mesmo Conector)
-    await admin.query("update integracao.lote set status = 'concluido' where tenant_id = any($1) and entidade in ('vendedor', 'filial') and status = 'recebido' and id not in (select lote_id from integracao.lote_staging where corpo::text like $2)", [[A.tenantId, B.tenantId], `%${P}%`]);
+    // a fixture pode trazer lote em aberto que seguraria os lotes deste arquivo (mesma entidade, mesmo Conector)
+    await admin.query("update integracao.lote set status = 'concluido' where tenant_id = any($1) and entidade in ('vendedor', 'filial', 'cliente') and status = 'recebido' and id not in (select lote_id from integracao.lote_staging where corpo::text like $2)", [[A.tenantId, B.tenantId], `%${P}%`]);
   });
   afterAll(async () => {
     if (admin) await limpar();
@@ -219,6 +239,97 @@ describe.skipIf(semBanco())('Integração T-0206: filial opcional do vendedor ×
       },
     ]);
     expect(nomes('integracao.filial.atualizado@1').map((x) => x.payload.external_id)).toEqual([`${P}-FIL-0001`]);
+  });
+
+  it('CICLO-02/03 (Item 2B): filial FIL-BV (codigo 0002, mesmo CNPJ) reconcilia com novo external_id no Hub e libera vendedor e cliente na 1ª carteira sem ajuste manual; CNPJ distinto recusa formalmente', async () => {
+    await reiniciar();
+    const cnpjBv = completarCnpj('223334440002');
+    const cnpjBvFormatado = `${cnpjBv.slice(0, 2)}.${cnpjBv.slice(2, 5)}.${cnpjBv.slice(5, 8)}/${cnpjBv.slice(8, 12)}-${cnpjBv.slice(12)}`;
+    const cnpjDistinto = completarCnpj('998887770001');
+    const extAntigo = `${P}-FIL-BV`;
+    const extNovo = `${P}-ERP-0002`;
+    const extConflito = `${P}-ERP-CONFLITO`;
+
+    // Filial legada existente em CONSULTA_FILIAIS (com CNPJ) e em integracao.registro_atual sob extAntigo
+    coreFiliaisDetalhes.set(A.tenantId, [
+      { id: randomUUID(), codigo: '0002', external_id: extAntigo, cnpj: cnpjBv },
+    ]);
+    await filialNoHub(A, extAntigo, { codigo: '0002', nome: 'Filial Boa Vista Legada', cnpj: cnpjBv });
+
+    const baseFilial = { logradouro: 'Av. Ville Roy', numero: '200', bairro: 'Centro', cep: '69301-000', cidade: 'Boa Vista', uf: 'RR', alterado_em: em(-60_000) };
+
+    // 1) Com CNPJ distinto, mantém recusa formal no Monitor
+    const loteConflito = await novoLote(
+      A.tenantId,
+      A.integracao.conector,
+      [{ ...baseFilial, external_id: extConflito, codigo: '0002', nome: 'Filial Outro CNPJ', cnpj: cnpjDistinto }],
+      'filial',
+    );
+    await aplicar(A, loteConflito, 'filial');
+    expect(await lote(A.tenantId, loteConflito)).toMatchObject({ status: 'falhou', novas: 0, com_erro: 1 });
+    expect(await erros(A.tenantId, loteConflito)).toEqual([
+      expect.objectContaining({
+        codigo: 'regra_invalida',
+        campo: 'codigo',
+        reprocessavel: true,
+        external_id: extConflito,
+        mensagem: expect.stringContaining(extAntigo),
+      }),
+    ]);
+    expect(nomes('integracao.filial.atualizado@1')).toEqual([]);
+
+    // 2) Com mesmo codigo ('0002') e mesmo CNPJ normalizado válido (14 dígitos), reconcilia sem erro
+    eventos = [];
+    const loteReconc = await novoLote(
+      A.tenantId,
+      A.integracao.conector,
+      [{ ...baseFilial, external_id: extNovo, codigo: '0002', nome: 'Filial Boa Vista ERP', cnpj: cnpjBvFormatado }],
+      'filial',
+    );
+    await aplicar(A, loteReconc, 'filial');
+    expect(await lote(A.tenantId, loteReconc)).toMatchObject({ status: 'concluido', novas: 1, com_erro: 0 });
+    expect(await erros(A.tenantId, loteReconc)).toEqual([]);
+    expect(nomes('integracao.filial.atualizado@1').map((x) => x.payload.external_id)).toEqual([extNovo]);
+
+    // Referência antiga (FIL-BV) foi substituída em integracao.registro_atual pela nova (ERP-0002)
+    const { rows: filiaisHub } = await admin.query<{ external_id: string; ativo: boolean; deleted_at: Date | null }>(
+      `select external_id, ativo, deleted_at from integracao.registro_atual
+        where tenant_id = $1 and entidade = 'filial' and external_id = any($2::text[]) order by external_id`,
+      [A.tenantId, [extAntigo, extNovo]],
+    );
+    const linhaAntiga = filiaisHub.find((r) => r.external_id === extAntigo);
+    const linhaNova = filiaisHub.find((r) => r.external_id === extNovo);
+    expect(linhaAntiga?.ativo).toBe(false);
+    expect(linhaAntiga?.deleted_at).not.toBeNull();
+    expect(linhaNova?.ativo).toBe(true);
+    expect(linhaNova?.deleted_at).toBeNull();
+
+    // 3) Vendedor e Cliente subsequentes referenciando o novo external_id sincronizam na 1ª carteira sem ajuste manual
+    eventos = [];
+    const loteVend = await novoLote(A.tenantId, A.integracao.conector, [vend('BV1', { filial_external_id: extNovo })], 'vendedor');
+    await aplicar(A, loteVend, 'vendedor');
+    expect(await lote(A.tenantId, loteVend)).toMatchObject({ status: 'concluido', novas: 1, com_erro: 0 });
+    expect(await erros(A.tenantId, loteVend)).toEqual([]);
+
+    const loteCli = await novoLote(
+      A.tenantId,
+      A.integracao.conector,
+      [
+        {
+          external_id: `${P}-CLI-BV1`,
+          razao_social: 'Mercado Boa Vista Ltda',
+          documento: completarCnpj('556667770001'),
+          vendedor_external_id: `${P}-VBV1`,
+          filial_external_id: extNovo,
+          alterado_em: em(-30_000),
+        },
+      ],
+      'cliente',
+    );
+    await aplicar(A, loteCli, 'cliente');
+    expect(await lote(A.tenantId, loteCli)).toMatchObject({ status: 'concluido', novas: 1, com_erro: 0 });
+    expect(await erros(A.tenantId, loteCli)).toEqual([]);
+    expect(nomes('integracao.cliente.atualizado@1').map((x) => x.payload.external_id)).toEqual([`${P}-CLI-BV1`]);
   });
 });
 

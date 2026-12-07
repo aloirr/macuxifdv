@@ -197,5 +197,63 @@ describe('RN-INT-28 / RN-INT-32: conexão com o Macuxi ERP e mascaramento de seg
     expect(ConexaoErpRestResumo.safeParse({ ...resumo, chave_api: 'segredo-em-claro' }).success).toBe(false);
     expect(ConexaoErpRestResumo.safeParse({ ...resumo, chave_api_cifrada: Buffer.from('x') }).success).toBe(false);
     expect(ConexaoErpRestResumo.safeParse({ ...resumo, webhook_segredo: 'segredo-hmac' }).success).toBe(false);
+    expect(resumo.transporte_http).toBeUndefined();
+    expect(resumo.aplicacao_dados).toBeUndefined();
+
+    // CICLO-02/03: campos aditivos opcionais de transporte HTTP e aplicação dos dados
+    const resumoComTelemetria = montarResumoConexaoErpRest({
+      id: UUID,
+      url_base: 'https://erp.macuxifdv.com.br',
+      conector_id: 'macuxi-erp-01',
+      chave_api_prefixo: 'mxe_abcd1234',
+      tem_chave_api: true,
+      webhook_segredo_prefixo: null,
+      tem_webhook_segredo: false,
+      webhook_rotacao_expira_em: null,
+      cadencia_delta_min: 15,
+      webhook_ativo: false,
+      ultimo_sincronismo_em: AGORA,
+      ultimo_status: 'transporte_ok_com_rejeicoes',
+      ultimo_teste_em: AGORA,
+      ultimo_teste_ok: true,
+      pausado_em: null,
+      motivo_pausa: null,
+      ativo: true,
+      atualizado_em: AGORA,
+      transporte_http: {
+        status: 'ok',
+        recursos_com_falha: 0,
+        tentativas_falha_total: 0,
+        ultimo_erro_codigo: null,
+      },
+      aplicacao_dados: {
+        status: 'com_rejeicoes',
+        lotes_com_erro: 3,
+        linhas_rejeitadas: 3,
+        registros_afetados: [
+          {
+            entidade: 'filial',
+            external_id: 'FIL-02',
+            campo: 'codigo',
+            codigo: 'regra_invalida',
+            mensagem: 'Conflito de código 0002',
+            ocorrido_em: AGORA,
+          },
+        ],
+      },
+      agora: AGORA,
+    });
+    expect(resumoComTelemetria.transporte_http).toEqual({
+      status: 'ok',
+      recursos_com_falha: 0,
+      tentativas_falha_total: 0,
+      ultimo_erro_codigo: null,
+    });
+    expect(resumoComTelemetria.aplicacao_dados).toMatchObject({
+      status: 'com_rejeicoes',
+      lotes_com_erro: 3,
+      linhas_rejeitadas: 3,
+    });
+    expect(resumoComTelemetria.aplicacao_dados?.registros_afetados).toHaveLength(1);
   });
 });
