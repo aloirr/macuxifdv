@@ -2,7 +2,6 @@
  * Preço e estoque vindos do ERP (`integracao.preco|estoque.atualizado@1`; T-0066, RN-INT-02). Planos puros: o consumidor
  * da API só executa o plano. Inativação do ERP nunca apaga: o item sai da vitrine (soft delete) e volta se o ERP reativar.
  */
-import { semAcento } from './texto';
 
 export interface EventoErpBase<R> {
   external_id: string;
@@ -233,33 +232,52 @@ const ARVORE_CATALOGO_NOME_MAX = 120;
 const ARVORE_CATALOGO_CODIGO_MAX = 60;
 const ARVORE_CATALOGO_EXTERNAL_ID_MAX = 200;
 
-/** Hash FNV-1a 32-bit em 8 dígitos hexadecimais maiúsculos; puro e determinístico (sem I/O). */
-function hashCurtoDeterministico(texto: string): string {
+/** Hash FNV-1a 32-bit em 8 dígitos hexadecimais maiúsculos; puro, determinístico e 100% idêntico ao Macuxi ERP (FDV-01). */
+function fnv1a32Hex8(texto: string): string {
   let h = 0x811c9dc5;
-  for (let i = 0; i < texto.length; i++) {
+  for (let i = 0; i < texto.length; i += 1) {
     h ^= texto.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
 }
 
-function codigoDoSegmentoArvore(nome: string): string {
-  const slug = semAcento(nome)
+/**
+ * FDV-01 / RF-CAT-04: código determinístico de segmento de `arvore_catalogo`, 100% idêntico ao algoritmo do Macuxi ERP.
+ * Nomes com qualquer símbolo fora de `[A-Z0-9 ]` (ex.: `Suporte+` vs `Suporte-`) ou acima de 60 caracteres recebem sufixo
+ * hash FNV-1a 32-bit de 8 hex dígitos para impedir colisão entre irmãos.
+ */
+export function codigoDoSegmentoArvore(nome: string): string {
+  const semAcento = nome
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (!slug) return `NO-${hashCurtoDeterministico(nome)}`;
-  if (slug.length <= ARVORE_CATALOGO_CODIGO_MAX) return slug;
-  const sufixo = hashCurtoDeterministico(nome);
-  const limitePrefixo = ARVORE_CATALOGO_CODIGO_MAX - 1 - sufixo.length;
-  const prefixo = slug.slice(0, limitePrefixo).replace(/-+$/g, '') || 'NO';
-  return `${prefixo}-${sufixo}`;
+    .replace(/\s+/g, ' ');
+  const hash8 = fnv1a32Hex8(semAcento);
+  const temSimbolo = /[^A-Z0-9 ]/.test(semAcento);
+  const slug = semAcento.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!temSimbolo && slug.length > 0 && slug.length <= ARVORE_CATALOGO_CODIGO_MAX) return slug;
+  if (!slug) return `NO-${hash8}`;
+  const prefixo = slug.slice(0, ARVORE_CATALOGO_CODIGO_MAX - 9).replace(/-+$/, '');
+  return prefixo ? `${prefixo}-${hash8}` : `NO-${hash8}`;
+}
+
+/**
+ * FDV-01 / RN-CAT-18: desambigua o código de um nó do fluxo legado `catalogo_no` quando outro `external_id` vivo já
+ * ocupa o mesmo `(pai_id, codigo)`, preservando o nó existente sem sobrescrevê-lo.
+ */
+export function codigoDesambiguadoNo(codigo: string, externalId: string): string {
+  const hash8 = fnv1a32Hex8(externalId.trim());
+  const base = codigo.trim();
+  const prefixo = base.slice(0, ARVORE_CATALOGO_CODIGO_MAX - 9).replace(/-+$/, '');
+  return prefixo ? `${prefixo}-${hash8}` : `NO-${hash8}`;
 }
 
 function externalIdDoCaminhoArvore(codigosAcumulados: readonly string[]): string {
   const bruto = `ARV:${codigosAcumulados.join('/')}`;
   if (bruto.length <= ARVORE_CATALOGO_EXTERNAL_ID_MAX) return bruto;
-  const sufixo = hashCurtoDeterministico(bruto);
+  const sufixo = fnv1a32Hex8(bruto);
   const limitePrefixo = ARVORE_CATALOGO_EXTERNAL_ID_MAX - 1 - sufixo.length;
   const prefixo = bruto.slice(0, limitePrefixo).replace(/[/-]+$/g, '');
   return `${prefixo}-${sufixo}`;

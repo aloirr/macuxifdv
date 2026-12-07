@@ -13,7 +13,7 @@ import { definirConsumidor, eventoTolerante, type ClienteBanco, type ConsumidorE
 import { z } from 'zod';
 import { EVENTO_REFERENCIA_MARCA_DESCONHECIDA } from '../contracts';
 import { CatalogoNoPayload, ClientePayload, EVENTO_ERP_CLIENTE_ATUALIZADO, EstoquePayload, EVENTO_ERP_CATALOGO_NO_ATUALIZADO, EVENTO_ERP_ESTOQUE_ATUALIZADO, EVENTO_ERP_PRECO_ATUALIZADO, EVENTO_ERP_PRODUTO_ATUALIZADO, EVENTO_ERP_TABELA_ESCALONADA_ATUALIZADO, PrecoPayload, TabelaEscalonadaPayload } from '../../integracao/contracts';
-import { codigoCompacto, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
+import { codigoCompacto, codigoDesambiguadoNo, decidirColisaoEscalonada, parametrosDoTenant, planejarCadastroCatalogoDoErp, marcasDesconhecidasDaLinha, resolverReferenciasDoErp, planejarEscalonadaDoErp, planejarEstoqueDoErp, planejarNoDoErp, planejarPrecoDoErp, planejarProdutoNoDoErp, planejarVinculoTabelaDoErp, type EventoErpBase, type MarcaDoCadastro, type SegmentoArvoreCatalogo } from '../domain';
 
 export class ReferenciaAusenteErp extends Error {
   constructor(
@@ -269,7 +269,7 @@ async function noId(db: ClienteBanco, externalId: string): Promise<string> {
   return r.id;
 }
 
-/** RF-CAT-04 / RN-CAT-18: nó da árvore. O pai tem de existir (senão repete na outbox, RN-INT-04); o código é único entre os irmãos (mesmo pai ou raízes), então o nó sem external_id é adotado pelo par pai + código. */
+/** RF-CAT-04 / RN-CAT-18 / FDV-01: nó da árvore. O pai tem de existir (senão repete na outbox, RN-INT-04); nó manual (sem external_id) é adotado pelo par pai + código quando este external_id ainda não existe; se outro external_id vivo já ocupa o mesmo par pai + código, o código é desambiguado deterministicamente sem sobrescrever o nó existente. */
 export function criarConsumidorCatalogoNoDoErp(): ConsumidorEvento {
   return definirConsumidor({
     evento: EventoIntegracaoCatalogoNoAtualizado,
@@ -282,14 +282,29 @@ export function criarConsumidorCatalogoNoDoErp(): ConsumidorEvento {
       }
       const l = plano.linha;
       const pai = l.pai_external_id === null ? null : await noId(ctx.db, l.pai_external_id);
-      const mesmoCodigo = (await ctx.db.query<{ id: string }>('select id from catalogo.catalogo_no where pai_id is not distinct from $1::uuid and codigo = $2 and external_id is null and deleted_at is null', [pai, l.codigo])).rows[0];
-      if (mesmoCodigo) await ctx.db.query('update catalogo.catalogo_no set external_id = $2 where id = $1', [mesmoCodigo.id, l.external_id]);
+      const proprio = (
+        await ctx.db.query<{ id: string }>('select id from catalogo.catalogo_no where external_id = $1 and deleted_at is null', [l.external_id])
+      ).rows[0];
+      const mesmoCodigo = (
+        await ctx.db.query<{ id: string; external_id: string | null }>(
+          'select id, external_id from catalogo.catalogo_no where pai_id is not distinct from $1::uuid and codigo = $2 and deleted_at is null',
+          [pai, l.codigo],
+        )
+      ).rows[0];
+      let codigoEfetivo = l.codigo;
+      if (mesmoCodigo && mesmoCodigo.id !== proprio?.id) {
+        if (mesmoCodigo.external_id === null && !proprio) {
+          await ctx.db.query('update catalogo.catalogo_no set external_id = $2 where id = $1', [mesmoCodigo.id, l.external_id]);
+        } else {
+          codigoEfetivo = codigoDesambiguadoNo(l.codigo, l.external_id);
+        }
+      }
       await ctx.db.query(
         `insert into catalogo.catalogo_no (tenant_id, pai_id, nivel, codigo, nome, ordem, ativo, external_id)
          values (plataforma.tenant_atual(), $1, $2, $3, $4, $5, true, $6)
          on conflict (tenant_id, external_id) where external_id is not null and deleted_at is null
          do update set pai_id = excluded.pai_id, nivel = excluded.nivel, codigo = excluded.codigo, nome = excluded.nome, ordem = excluded.ordem, ativo = true`,
-        [pai, l.nivel, l.codigo, l.nome, l.ordem, l.external_id],
+        [pai, l.nivel, codigoEfetivo, l.nome, l.ordem, l.external_id],
       );
     },
   });
@@ -425,6 +440,9 @@ async function garantirNoSegmento(db: ClienteBanco, paiId: string | null, seg: S
     )
   ).rows[0];
   if (vivo) {
+    if (vivo.external_id !== null && vivo.external_id !== seg.external_id) {
+      return vivo.id;
+    }
     const adotarExt =
       vivo.external_id === null
       && (await db.query<{ id: string }>('select id from catalogo.catalogo_no where external_id = $1 and deleted_at is null', [seg.external_id])).rows.length === 0;
@@ -483,7 +501,7 @@ async function garantirNoSegmento(db: ClienteBanco, paiId: string | null, seg: S
      values (plataforma.tenant_atual(), $1::uuid, $2::smallint, $3, $4, 0, true, $5)
      on conflict (tenant_id, coalesce(pai_id, '00000000-0000-0000-0000-000000000000'::uuid), codigo) where deleted_at is null
      do update set
-       nome = excluded.nome,
+       nome = case when catalogo.catalogo_no.external_id is null or catalogo.catalogo_no.external_id = excluded.external_id then excluded.nome else catalogo.catalogo_no.nome end,
        ativo = true,
        external_id = coalesce(catalogo.catalogo_no.external_id, excluded.external_id)
      returning id`,

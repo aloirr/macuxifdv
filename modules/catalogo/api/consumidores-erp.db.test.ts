@@ -383,15 +383,101 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
         expect(primeira).toHaveLength(3);
         const [n1, n2, n3] = primeira;
         expect(n1).toMatchObject({ pai_id: null, nivel: 1, codigo: 'FILTROS', nome: 'Filtros', external_id: 'ARV:FILTROS', ativo: true, morto: false });
-        expect(n2).toMatchObject({ pai_id: n1!.id, nivel: 2, codigo: 'OLEO-LUBRIFICANTES', nome: 'Óleo & Lubrificantes', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES', ativo: true, morto: false });
-        expect(n3).toMatchObject({ pai_id: n2!.id, nivel: 3, codigo: 'LINHA-LEVE', nome: 'Linha Leve', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE', ativo: true, morto: false });
-        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: n3!.id, external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE' }]);
+        expect(n2).toMatchObject({ pai_id: n1!.id, nivel: 2, codigo: 'OLEO-LUBRIFICANTES-E4B62E85', nome: 'Óleo & Lubrificantes', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES-E4B62E85', ativo: true, morto: false });
+        expect(n3).toMatchObject({ pai_id: n2!.id, nivel: 3, codigo: 'LINHA-LEVE', nome: 'Linha Leve', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES-E4B62E85/LINHA-LEVE', ativo: true, morto: false });
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: n3!.id, external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES-E4B62E85/LINHA-LEVE' }]);
 
         // Reentrega idempotente (com espaços sobrando): mesmos 3 UUIDs e nenhum vínculo duplicado
         await t.entregarBruto(produtoNo, evArvore('P-1', ['  Filtros ', ' Óleo & Lubrificantes  ', 'Linha Leve']));
         const segunda = await nosArvore(t);
         expect(segunda.map((x) => [x.id, x.external_id, x.morto])).toEqual(primeira.map((x) => [x.id, x.external_id, false]));
-        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: n3!.id, external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE' }]);
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: n3!.id, external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES-E4B62E85/LINHA-LEVE' }]);
+      });
+    });
+
+    it('FDV-01 / RF-CAT-04: Suporte, Suporte+ e Suporte- coexistem em ambas as ordens, primeira carga, delta e reenvio isolado', async () => {
+      // Ordem 1: Suporte+ -> Suporte- (primeira carga, reenvio isolado e delta)
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Motores', 'Suporte+']));
+        await t.entregarBruto(produtoNo, evArvore('P-2', ['Motores', 'Suporte-']));
+
+        const aposCarga = await nosArvore(t);
+        expect(aposCarga.filter((n) => !n.morto)).toHaveLength(3);
+        const porExt = new Map(aposCarga.map((n) => [n.external_id, n]));
+        const noMais = porExt.get('ARV:MOTORES/SUPORTE-F6FDD5E6')!;
+        const noMenos = porExt.get('ARV:MOTORES/SUPORTE-F8FDD90C')!;
+        expect(noMais).toMatchObject({ codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+', morto: false });
+        expect(noMenos).toMatchObject({ codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-', morto: false });
+        expect(noMais.id).not.toBe(noMenos.id);
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: noMais.id, external_id: 'ARV:MOTORES/SUPORTE-F6FDD5E6' }]);
+        expect(await vinculoVivo(t, PROD2)).toEqual([{ no_id: noMenos.id, external_id: 'ARV:MOTORES/SUPORTE-F8FDD90C' }]);
+
+        // Reenvio isolado de P-1 (Suporte+): preserva UUIDs e mantém Suporte- intacto
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Motores', 'Suporte+']));
+        const aposReenvio = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+        expect(aposReenvio.get('ARV:MOTORES/SUPORTE-F6FDD5E6')).toMatchObject({ id: noMais.id, nome: 'Suporte+', morto: false });
+        expect(aposReenvio.get('ARV:MOTORES/SUPORTE-F8FDD90C')).toMatchObject({ id: noMenos.id, nome: 'Suporte-', morto: false });
+
+        // Delta: P-2 muda para Suporte (sem símbolo) -> limpa órfão Suporte-, preserva Suporte+ e cria Suporte distinto
+        await t.entregarBruto(produtoNo, evArvore('P-2', ['Motores', 'Suporte']));
+        const aposDelta = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+        expect(aposDelta.get('ARV:MOTORES/SUPORTE-F6FDD5E6')).toMatchObject({ id: noMais.id, nome: 'Suporte+', morto: false });
+        expect(aposDelta.get('ARV:MOTORES/SUPORTE-F8FDD90C')).toMatchObject({ id: noMenos.id, morto: true, ativo: false });
+        expect(aposDelta.get('ARV:MOTORES/SUPORTE')).toMatchObject({ codigo: 'SUPORTE', nome: 'Suporte', morto: false });
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: noMais.id, external_id: 'ARV:MOTORES/SUPORTE-F6FDD5E6' }]);
+        expect(await vinculoVivo(t, PROD2)).toEqual([{ no_id: aposDelta.get('ARV:MOTORES/SUPORTE')!.id, external_id: 'ARV:MOTORES/SUPORTE' }]);
+      });
+
+      // Ordem 2: Suporte- -> Suporte+ (ordem inversa produz exatamente os mesmos códigos e ARV:*)
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Motores', 'Suporte-']));
+        await t.entregarBruto(produtoNo, evArvore('P-2', ['Motores', 'Suporte+']));
+
+        const porExt = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+        expect(porExt.get('ARV:MOTORES/SUPORTE-F8FDD90C')).toMatchObject({ codigo: 'SUPORTE-F8FDD90C', nome: 'Suporte-', morto: false });
+        expect(porExt.get('ARV:MOTORES/SUPORTE-F6FDD5E6')).toMatchObject({ codigo: 'SUPORTE-F6FDD5E6', nome: 'Suporte+', morto: false });
+        expect((await vinculoVivo(t, PROD)).map((v) => v.external_id)).toEqual(['ARV:MOTORES/SUPORTE-F8FDD90C']);
+        expect((await vinculoVivo(t, PROD2)).map((v) => v.external_id)).toEqual(['ARV:MOTORES/SUPORTE-F6FDD5E6']);
+      });
+    });
+
+    it('FDV-01 / RN-CAT-18: fluxo legado catalogo_no impede sobrescrita entre external_id distintos com mesmo código irmão e preserva ambos', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregar(noCons, evNo('N-PAI', null, 1, { codigo: 'MOTORES', nome: 'Motores' }));
+        await t.entregar(noCons, evNo('N-SUP-MAIS', 'N-PAI', 2, { codigo: 'SUPORTE', nome: 'Suporte+' }));
+        await t.entregar(noCons, evNo('N-SUP-MENOS', 'N-PAI', 2, { codigo: 'SUPORTE', nome: 'Suporte-' }));
+
+        const nos = await t.q<{ id: string; external_id: string; codigo: string; nome: string }>(
+          "select id, external_id, codigo, nome from catalogo.catalogo_no where external_id in ('N-SUP-MAIS', 'N-SUP-MENOS') and deleted_at is null order by external_id",
+        );
+        expect(nos).toHaveLength(2);
+        const mais = nos.find((n) => n.external_id === 'N-SUP-MAIS')!;
+        const menos = nos.find((n) => n.external_id === 'N-SUP-MENOS')!;
+        expect(mais).toMatchObject({ external_id: 'N-SUP-MAIS', codigo: 'SUPORTE', nome: 'Suporte+' });
+        expect(menos.nome).toBe('Suporte-');
+        expect(menos.codigo).toMatch(/^SUPORTE-[0-9A-F]{8}$/);
+        expect(mais.id).not.toBe(menos.id);
+
+        // Delta / reenvio isolado de N-SUP-MENOS atualiza só N-SUP-MENOS sem sobrescrever N-SUP-MAIS
+        await t.entregar(noCons, evNo('N-SUP-MENOS', 'N-PAI', 2, { codigo: 'SUPORTE', nome: 'Suporte- Revisado' }, 'atualizado'));
+        const aposDelta = await t.q<{ id: string; external_id: string; codigo: string; nome: string }>(
+          "select id, external_id, codigo, nome from catalogo.catalogo_no where external_id in ('N-SUP-MAIS', 'N-SUP-MENOS') and deleted_at is null order by external_id",
+        );
+        expect(aposDelta.find((n) => n.external_id === 'N-SUP-MAIS')).toEqual(mais);
+        expect(aposDelta.find((n) => n.external_id === 'N-SUP-MENOS')).toMatchObject({ id: menos.id, codigo: menos.codigo, nome: 'Suporte- Revisado' });
+
+        // Produtos vinculados a cada external_id ficam nos nós distintos correspondentes
+        await t.entregar(produtoNo, env('produto', 'P-1', 'atualizado', { sku: 'SKU-1', nome: 'Produto 1', unidade: 'UN', catalogo_no_external_id: 'N-SUP-MAIS' }));
+        await t.entregar(produtoNo, env('produto', 'P-2', 'atualizado', { sku: 'SKU-2', nome: 'Produto 2', unidade: 'UN', catalogo_no_external_id: 'N-SUP-MENOS' }));
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: mais.id, external_id: 'N-SUP-MAIS' }]);
+        expect(await vinculoVivo(t, PROD2)).toEqual([{ no_id: menos.id, external_id: 'N-SUP-MENOS' }]);
+
+        // arvore_catalogo encontrando nó legado de outro external_id no mesmo (pai, código) não sobrescreve nome nem external_id do nó legado
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Motores', 'Suporte']));
+        const legadoPreservado = (
+          await t.q<{ id: string; external_id: string; nome: string }>("select id, external_id, nome from catalogo.catalogo_no where id = $1", [mais.id])
+        )[0]!;
+        expect(legadoPreservado).toEqual({ id: mais.id, external_id: 'N-SUP-MAIS', nome: 'Suporte+' });
       });
     });
 
