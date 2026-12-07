@@ -7,6 +7,7 @@ describe('web/index: API pública enxuta (RD-0964)', () => {
       'AreaIntegracaoEmpresa',
       'BaixarConectorEmpresa',
       'ControlesIntegracaoEmpresa',
+      'EmpresaIntegracaoPage',
       'LogDaEntidade',
       'NOME_ARQUIVO_GUIA_CONECTOR',
       'NOME_DA_BASE',
