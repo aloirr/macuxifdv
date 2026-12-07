@@ -18,6 +18,7 @@ import { sha256Hex } from './sha256';
 export const ROTAS_BANCO_DADOS = {
   status: '/v1/plataforma/banco/status',
   testar: '/v1/plataforma/banco/testar',
+  inspecionar: '/v1/plataforma/banco/inspecionar',
   preparar: '/v1/plataforma/banco/preparar',
   copiar: '/v1/plataforma/banco/copiar',
   operacao: '/v1/plataforma/banco/operacoes/:id',
@@ -367,6 +368,19 @@ export const DiagnosticoTesteBancoSchema = z.object({
   vector_versao: z.string().nullable(),
 });
 
+export const SituacaoBancoServidorSchema = z.enum(['preparado', 'outro_sistema', 'vazio', 'com_dados']);
+export type SituacaoBancoServidor = z.infer<typeof SituacaoBancoServidorSchema>;
+
+export const ResumoBancoServidorSchema = z.object({
+  nome: z.string(),
+  tamanho_bytes: z.number().int().nonnegative(),
+  tabelas_qtd: z.number().int().nonnegative(),
+  ultima_migracao: z.string().nullable(),
+  rls_violacoes: z.number().int().nonnegative().nullable(),
+  situacao: SituacaoBancoServidorSchema,
+});
+export type ResumoBancoServidor = z.infer<typeof ResumoBancoServidorSchema>;
+
 export const TestarBancoRespostaSchema = z.object({
   ok: z.literal(true),
   operacao_id: z.string().uuid(),
@@ -379,9 +393,33 @@ export const TestarBancoRespostaSchema = z.object({
     tls_modo: z.enum(['verify-full', 'require']),
   }),
   diagnostico: DiagnosticoTesteBancoSchema,
+  bancos_destino: z.array(ResumoBancoServidorSchema).optional(),
+  bancos_origem: z.array(z.string()).optional(),
+  tabelas: z.array(MaiorTabelaBancoSchema).optional(),
 });
 
 export type TestarBancoResposta = z.infer<typeof TestarBancoRespostaSchema>;
+
+// ---------- Inspecionar (`POST /v1/plataforma/banco/inspecionar`) ----------
+
+export const InspecionarBancoEntradaSchema = z
+  .object({
+    destino: DestinoBancoSchema,
+  })
+  .strict();
+
+export type InspecionarBancoEntrada = z.infer<typeof InspecionarBancoEntradaSchema>;
+
+export const InspecionarBancoRespostaSchema = z.object({
+  ok: z.literal(true),
+  banco_selecionado: z.string(),
+  bancos_destino: z.array(ResumoBancoServidorSchema),
+  bancos_origem: z.array(z.string()),
+  tabelas: z.array(MaiorTabelaBancoSchema),
+  atualizado_em_utc: z.string(),
+});
+
+export type InspecionarBancoResposta = z.infer<typeof InspecionarBancoRespostaSchema>;
 
 // ---------- Preparar (`POST /v1/plataforma/banco/preparar`) ----------
 
@@ -482,6 +520,11 @@ export const CopiarBancoEntradaSchema = z
   .object({
     operacao_id: z.string().uuid('Execute o teste de conexão antes de copiar o banco.').optional(),
     destino: DestinoBancoSchema,
+    banco_origem: z
+      .string()
+      .trim()
+      .regex(RE_IDENTIFICADOR_PG, 'Nome do banco de origem inválido: use letras minúsculas, números e sublinhado (iniciando por letra ou _).')
+      .optional(),
     confirmar_sobrescrita: z.boolean().optional().default(false),
     senha_superadmin: z.string().min(1, 'Informe a senha atual da sua conta Master.').max(256),
     codigo_totp: z.string().trim().regex(RE_TOTP, 'O código 2FA deve ter exatamente 6 dígitos numéricos.').optional().nullable(),

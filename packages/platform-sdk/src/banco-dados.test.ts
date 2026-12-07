@@ -7,13 +7,17 @@ import {
   calcularHashParametrosDestino,
   CopiarBancoEntradaSchema,
   DestinoBancoSchema,
+  InspecionarBancoEntradaSchema,
+  InspecionarBancoRespostaSchema,
   PrepararBancoEntradaSchema,
   ProgressoOperacaoBancoSchema,
   redigirSegredosBanco,
   resumirDestinoSeguro,
   ReverterBancoEntradaSchema,
+  ROTAS_BANCO_DADOS,
   StatusBancoRespostaSchema,
   TestarBancoEntradaSchema,
+  TestarBancoRespostaSchema,
   validarCaPem,
   validarHostBancoDestino,
 } from './banco-dados';
@@ -244,5 +248,72 @@ describe('Contratos Zod dos 7 verbos de Banco de Dados', () => {
       concluida_em_utc: '2026-12-05T22:00:28Z',
     });
     expect(progresso.pronto_para_ativar).toBe(true);
+  });
+
+  it('valida inspecionar, campos multibanco opcionais em TestarBancoResposta e banco_origem em CopiarBancoEntrada', () => {
+    expect(ROTAS_BANCO_DADOS.inspecionar).toBe('/v1/plataforma/banco/inspecionar');
+    expect(InspecionarBancoEntradaSchema.parse({ destino: DESTINO_VALIDO }).destino.banco).toBe('macuxi');
+    expect(
+      InspecionarBancoRespostaSchema.parse({
+        ok: true,
+        banco_selecionado: 'macuxi',
+        bancos_destino: [
+          {
+            nome: 'macuxi',
+            tamanho_bytes: 1024000,
+            tabelas_qtd: 68,
+            ultima_migracao: '0139_remover_catalogo',
+            rls_violacoes: 0,
+            situacao: 'preparado',
+          },
+        ],
+        bancos_origem: ['macuxi', 'macuxi_homolog'],
+        tabelas: [{ schema: 'catalogo', tabela: 'produto', tamanho_bytes: 512000, linhas_estimadas: 4000 }],
+        atualizado_em_utc: '2026-12-07T10:00:00.000Z',
+      }).bancos_destino,
+    ).toHaveLength(1);
+
+    const testarOk = TestarBancoRespostaSchema.parse({
+      ok: true,
+      operacao_id: OP_ID,
+      expira_em_utc: '2026-12-07T10:30:00.000Z',
+      destino: { host: '10.42.0.15', porta: 5432, banco: 'macuxi', volume_gib: 100, tls_modo: 'require' },
+      diagnostico: {
+        versao_pg: '16.6',
+        tls: true,
+        tls_verificado: false,
+        latencia_ms: 4,
+        createdb: true,
+        createrole: true,
+        rota_dev: 'eth0',
+        banco_existe: true,
+        banco_tem_dados: false,
+        tabelas_existentes: 0,
+        espaco_livre_bytes: 50_000_000_000,
+        tamanho_atual_bytes: 1_000_000,
+        vector_versao: '0.8.0',
+      },
+      bancos_destino: [
+        { nome: 'macuxi', tamanho_bytes: 8_388_608, tabelas_qtd: 0, ultima_migracao: null, rls_violacoes: 0, situacao: 'vazio' },
+      ],
+      bancos_origem: ['macuxi'],
+    });
+    expect(testarOk.bancos_destino?.[0]?.situacao).toBe('vazio');
+    expect(testarOk.bancos_origem).toEqual(['macuxi']);
+
+    expect(
+      CopiarBancoEntradaSchema.parse({
+        destino: DESTINO_VALIDO,
+        banco_origem: 'macuxi_homolog',
+        senha_superadmin: 'Master#2026',
+      }).banco_origem,
+    ).toBe('macuxi_homolog');
+    expect(
+      CopiarBancoEntradaSchema.safeParse({
+        destino: DESTINO_VALIDO,
+        banco_origem: 'Invalido;DROP',
+        senha_superadmin: 'Master#2026',
+      }).success,
+    ).toBe(false);
   });
 });

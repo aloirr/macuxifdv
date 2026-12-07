@@ -11,11 +11,12 @@ import { CODIGOS_BANCO_DADOS, redigirSegredosBanco } from '@macuxi/platform-sdk'
 import { ErroHttp } from './erros';
 
 export interface RequisicaoDbctl {
-  verbo: 'status' | 'testar' | 'preparar' | 'copiar' | 'operacao' | 'ativar' | 'reverter';
+  verbo: 'status' | 'testar' | 'inspecionar' | 'preparar' | 'copiar' | 'operacao' | 'ativar' | 'reverter';
   request_id?: string;
   ator_id?: string;
   operacao_id?: string;
   destino?: Record<string, unknown>;
+  banco_origem?: string;
   modo_preparo?: 'superadmin' | 'completo';
   confirmar_sobrescrita?: boolean;
   motivo?: string;

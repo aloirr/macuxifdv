@@ -21,6 +21,8 @@ import {
   CODIGOS_BANCO_DADOS,
   CopiarBancoEntradaSchema,
   CopiarBancoRespostaSchema,
+  InspecionarBancoEntradaSchema,
+  InspecionarBancoRespostaSchema,
   PrepararBancoEntradaSchema,
   PrepararBancoRespostaSchema,
   ProgressoOperacaoBancoSchema,
@@ -372,8 +374,41 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
         tls_modo: resumo.tls_modo,
       },
       diagnostico: resp.diagnostico,
+      ...(Array.isArray(resp.bancos_destino) ? { bancos_destino: resp.bancos_destino } : {}),
+      ...(Array.isArray(resp.bancos_origem) ? { bancos_origem: resp.bancos_origem } : {}),
+      ...(Array.isArray(resp.tabelas) ? { tabelas: resp.tabelas } : {}),
     });
     await auditarBanco(req, quem, 'sa.banco.testar', 200);
+    return semCache(reply).send(saida);
+  });
+
+  // ---------- POST /v1/plataforma/banco/inspecionar ----------
+  app.post(ROTAS_BANCO_DADOS.inspecionar, async (req, reply) => {
+    const quem = await exigirMaster(req);
+    const entrada = dep.validar(InspecionarBancoEntradaSchema, req.body, 'corpo') as z.output<typeof InspecionarBancoEntradaSchema>;
+    const ctl = exigirControlador();
+    const resp = await ctl.chamar(
+      {
+        verbo: 'inspecionar',
+        request_id: String(req.id),
+        ator_id: quem.id,
+        destino: entrada.destino,
+      },
+      { timeoutMs: 30_000 },
+    );
+    if (!resp.ok) {
+      await auditarBanco(req, quem, 'sa.banco.inspecionar.erro', 422);
+      throw erroDoDbctl(resp, [entrada.destino.admin_senha, entrada.destino.ca_pem]);
+    }
+    const saida = InspecionarBancoRespostaSchema.parse({
+      ok: true,
+      banco_selecionado: resp.banco_selecionado,
+      bancos_destino: resp.bancos_destino ?? [],
+      bancos_origem: resp.bancos_origem ?? [],
+      tabelas: resp.tabelas ?? [],
+      atualizado_em_utc: resp.atualizado_em_utc,
+    });
+    await auditarBanco(req, quem, 'sa.banco.inspecionar', 200);
     return semCache(reply).send(saida);
   });
 
@@ -427,6 +462,7 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
         ator_id: quem.id,
         ...(entrada.operacao_id ? { operacao_id: entrada.operacao_id } : {}),
         destino: entrada.destino,
+        ...(entrada.banco_origem ? { banco_origem: entrada.banco_origem } : {}),
         confirmar_sobrescrita: entrada.confirmar_sobrescrita,
       },
       { timeoutMs: 20_000 },
