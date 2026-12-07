@@ -9327,13 +9327,13 @@
       {
         "id": "erp_nuvem_rest",
         "rotulo": "ERP Nuvem (REST)",
-        "descricao": "Todos os escopos válidos (leitura, escrita, lote onde permitido e webhook) nos 17 recursos do FDV.",
+        "descricao": "Todos os escopos válidos (leitura, escrita, lote onde permitido e webhook) nos 16 recursos do FDV.",
         "total_escopos": 62
       },
       {
         "id": "bi_somente_leitura",
         "rotulo": "BI somente leitura",
-        "descricao": "Somente leitura em todos os 17 recursos licenciados do FDV.",
+        "descricao": "Somente leitura em todos os 16 recursos licenciados do FDV.",
         "total_escopos": 16
       }
     ],
