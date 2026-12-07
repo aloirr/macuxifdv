@@ -7,10 +7,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  bancoTemDadosOuTabelas,
   CAMINHO_BANCO_DADOS,
   CAMINHO_BANCO_DADOS_ALIAS,
+  chaveServidorDestino,
   descricaoPrivilegiosPapel,
   descricaoRlsPapel,
+  erroExigeSobrescritaBanco,
   formatarBytesBanco,
   formatarDataCurtaManausBanco,
   formatarDataManausBanco,
@@ -18,7 +21,9 @@ import {
   FORMULARIO_SERVIDOR_INICIAL,
   hashCamposDestino,
   montarDestinoDoFormulario,
+  montarOpcoesBancos,
   podeAtivarServidor,
+  rotuloSituacaoBanco,
   vectorConforme,
 } from './portal-banco-dados';
 import {
@@ -137,5 +142,34 @@ describe('RN-BD-08 e RN-BD-09: formulário e trava pré-ativação', () => {
     expect(
       podeAtivarServidor({ hashAtual: hash, hashValidado: hash, operacaoId: '11111111-1111-4111-8111-111111111111', copiaEmAndamento: false, copiaFalhou: true }),
     ).toBe(false);
+  });
+
+  it('trata situação de bancos, sobrescrita automática, chave de servidor e opções únicas nos seletores', () => {
+    expect(rotuloSituacaoBanco('preparado')).toBe('Preparado');
+    expect(rotuloSituacaoBanco('outro_sistema')).toBe('Outro sistema');
+    expect(rotuloSituacaoBanco('com_dados')).toBe('Com dados');
+    expect(rotuloSituacaoBanco('vazio')).toBe('Vazio');
+
+    const bancos = [
+      { nome: 'macuxi_fdv', tamanho_bytes: 1000, tabelas_qtd: 68, ultima_migracao: '0127', rls_violacoes: 0, situacao: 'preparado' as const },
+      { nome: 'macuxi_vazio', tamanho_bytes: 100, tabelas_qtd: 0, ultima_migracao: null, rls_violacoes: null, situacao: 'vazio' as const },
+    ];
+    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_fdv', false)).toBe(true);
+    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_vazio', true)).toBe(false);
+    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_novo', true)).toBe(true);
+    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_novo', false)).toBe(false);
+
+    expect(erroExigeSobrescritaBanco('SOBRESCRITA_NAO_CONFIRMADA', null)).toBe(true);
+    expect(erroExigeSobrescritaBanco(null, 'Destino já possui tabelas. Confirme sobrescrita.')).toBe(true);
+    expect(erroExigeSobrescritaBanco('ERRO_CONEXAO', 'Falha de rede')).toBe(false);
+
+    const k1 = chaveServidorDestino({ host: '10.42.0.45', porta: '5432', admin_usuario: 'macuxi_admin', ca_pem: '' });
+    const k2 = chaveServidorDestino({ host: ' 10.42.0.45 ', porta: '5432', admin_usuario: 'macuxi_admin', ca_pem: '' });
+    expect(k1).toBe(k2);
+
+    expect(montarOpcoesBancos(['macuxi_fdv', 'macuxi_novo', 'macuxi_fdv'], 'macuxi_fdv')).toEqual([
+      'macuxi_fdv',
+      'macuxi_novo',
+    ]);
   });
 });

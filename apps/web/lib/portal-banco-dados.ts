@@ -8,8 +8,10 @@
 import {
   AtivarBancoRespostaSchema,
   calcularHashParametrosDestino,
+  CODIGOS_BANCO_DADOS,
   CopiarBancoRespostaSchema,
   DestinoBancoSchema,
+  InspecionarBancoRespostaSchema,
   PrepararBancoRespostaSchema,
   ProgressoOperacaoBancoSchema,
   ReverterBancoRespostaSchema,
@@ -18,10 +20,13 @@ import {
   type AtivarBancoResposta,
   type CopiarBancoResposta,
   type DestinoBanco,
+  type InspecionarBancoResposta,
   type PapelBancoStatus,
   type PrepararBancoResposta,
   type ProgressoOperacaoBanco,
+  type ResumoBancoServidor,
   type ReverterBancoResposta,
+  type SituacaoBancoServidor,
   type StatusBancoResposta,
   type TestarBancoResposta,
 } from '@macuxi/platform-sdk';
@@ -46,14 +51,14 @@ export const TEXTOS_BANCO_DADOS = {
   subtituloFormulario: 'Novo servidor PostgreSQL',
   tituloMaioresTabelas: 'Maiores tabelas / schemas',
   tituloPapeis: 'Papéis do PostgreSQL',
-  tituloCopia: 'Copiar banco atual → novo banco',
+  tituloCopia: 'Copiar banco',
   tituloConferencia: 'Conferência pós-cópia (Origem × Destino)',
   btnAtualizar: 'Atualizar',
   btnTestar: 'Testar conexão',
-  btnPreparar: 'Preparar novo banco',
-  btnCopiar: 'Copiar banco atual → novo banco',
-  btnAtivar: 'Ativar novo banco',
-  btnReverter: 'Reverter para banco anterior',
+  btnPreparar: 'Preparar banco',
+  btnCopiar: 'Copiar banco',
+  btnAtivar: 'Ativar banco',
+  btnReverter: 'Reverter',
 } as const;
 
 export interface FormularioServidorBanco {
@@ -223,6 +228,58 @@ export function formatarDuracaoOperacao(inicioIso: string, fimIso: string | null
   return min > 0 ? `${min}m ${resto}s` : `${seg}s`;
 }
 
+/** Rótulo limpo em pt-BR para a situação de cada banco no servidor destino (sem badge verde). */
+export function rotuloSituacaoBanco(situacao: SituacaoBancoServidor): string {
+  switch (situacao) {
+    case 'preparado':
+      return 'Preparado';
+    case 'outro_sistema':
+      return 'Outro sistema';
+    case 'com_dados':
+      return 'Com dados';
+    case 'vazio':
+    default:
+      return 'Vazio';
+  }
+}
+
+/** Chave estável do servidor destino (host + porta + admin_usuario + ca_pem), independente do banco selecionado. */
+export function chaveServidorDestino(form: Pick<FormularioServidorBanco, 'host' | 'porta' | 'admin_usuario' | 'ca_pem'>): string {
+  const porta = Number.parseInt(form.porta, 10);
+  return `${form.host.trim().toLowerCase()}|${Number.isFinite(porta) ? porta : 5432}|${form.admin_usuario.trim()}|${form.ca_pem.trim()}`;
+}
+
+/** Indica se um erro retornado pelo dbctl/API exige confirmação explícita de sobrescrita. */
+export function erroExigeSobrescritaBanco(codigo?: string | null, mensagem?: string | null): boolean {
+  if (codigo === CODIGOS_BANCO_DADOS.sobrescritaNaoConfirmada) return true;
+  if (!mensagem) return false;
+  return /sobrescrita|sobrescrever|j[áa]\s+(?:possui|cont[ée]m)\s+tabelas/i.test(mensagem);
+}
+
+/** Verifica se o banco alvo no servidor destino já contém tabelas/dados (exigindo confirmação de sobrescrita). */
+export function bancoTemDadosOuTabelas(
+  bancosDestino: readonly ResumoBancoServidor[],
+  bancoNome: string,
+  fallbackDiagnostico = false,
+): boolean {
+  const alvo = bancoNome.trim();
+  const encontrado = bancosDestino.find((b) => b.nome === alvo);
+  if (encontrado) return encontrado.situacao !== 'vazio' || encontrado.tabelas_qtd > 0;
+  return fallbackDiagnostico;
+}
+
+/** Monta lista ordenada e sem duplicatas de bancos para seletores de origem/destino nos modais. */
+export function montarOpcoesBancos(lista: readonly string[], atual: string): string[] {
+  const conjunto = new Set<string>();
+  const limpo = atual.trim();
+  if (limpo) conjunto.add(limpo);
+  for (const item of lista) {
+    const t = item.trim();
+    if (t) conjunto.add(t);
+  }
+  return Array.from(conjunto);
+}
+
 // ---------- Chamadas HTTP tipadas ----------
 
 export function lerStatusBanco(uso = true): Promise<StatusBancoResposta> {
@@ -235,6 +292,15 @@ export function testarConexaoBanco(destino: DestinoBanco): Promise<TestarBancoRe
     corpo: { destino, modo_preparo: 'completo' },
     schema: TestarBancoRespostaSchema,
     timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.testar,
+  });
+}
+
+export function inspecionarServidorBanco(destino: DestinoBanco): Promise<InspecionarBancoResposta> {
+  return chamarPortal(ROTAS_PORTAL.bancoInspecionar, {
+    metodo: 'POST',
+    corpo: { destino },
+    schema: InspecionarBancoRespostaSchema,
+    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.inspecionar,
   });
 }
 
@@ -257,6 +323,7 @@ export function prepararNovoBanco(entrada: {
 export function iniciarCopiaBanco(entrada: {
   operacao_id?: string;
   destino: DestinoBanco;
+  banco_origem?: string;
   confirmar_sobrescrita?: boolean;
   senha_superadmin: string;
   codigo_totp?: string | null;

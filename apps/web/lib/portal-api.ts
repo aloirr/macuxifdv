@@ -92,6 +92,7 @@ type Metodo = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 /** Timeouts amplos (>= 180 s) para operações longas de Banco de Dados em `/config/banco-dados` (ADR 0091). */
 export const TIMEOUTS_BANCO_PORTAL_MS = {
   testar: 45_000,
+  inspecionar: 45_000,
   preparar: 180_000,
   copiar: 45_000,
   ativar: 180_000,
@@ -106,6 +107,7 @@ export function timeoutDaRotaPortal(caminho: string, explicito?: number): number
   if (base === ROTAS_PORTAL.bancoAtivar) return TIMEOUTS_BANCO_PORTAL_MS.ativar;
   if (base === ROTAS_PORTAL.bancoReverter) return TIMEOUTS_BANCO_PORTAL_MS.reverter;
   if (base === ROTAS_PORTAL.bancoTestar) return TIMEOUTS_BANCO_PORTAL_MS.testar;
+  if (base === ROTAS_PORTAL.bancoInspecionar) return TIMEOUTS_BANCO_PORTAL_MS.inspecionar;
   if (base === ROTAS_PORTAL.bancoCopiar) return TIMEOUTS_BANCO_PORTAL_MS.copiar;
   return undefined;
 }

@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProgressoOperacaoBanco, StatusBancoResposta } from '@macuxi/platform-sdk';
+import type { ProgressoOperacaoBanco, StatusBancoResposta, TestarBancoResposta } from '@macuxi/platform-sdk';
 import { ErroPortal } from '@/lib/portal-api';
 
 const sessaoSim = vi.hoisted(() => ({ timeMacuxi: true as boolean | null }));
@@ -88,6 +88,56 @@ const STATUS_OK: StatusBancoResposta = {
   atualizado_em_utc: '2026-12-05T22:02:00.000Z',
 };
 
+const TESTE_MULTIBANCO: TestarBancoResposta = {
+  ok: true,
+  operacao_id: '22222222-2222-4222-8222-222222222222',
+  expira_em_utc: '2026-12-05T22:32:00.000Z',
+  destino: {
+    host: '10.42.0.45',
+    porta: 5432,
+    banco: 'macuxi_fdv',
+    volume_gib: 40,
+    tls_modo: 'verify-full',
+  },
+  diagnostico: {
+    versao_pg: '16.4',
+    tls: true,
+    tls_verificado: true,
+    latencia_ms: 4,
+    createdb: true,
+    createrole: true,
+    rota_dev: 'eth1',
+    banco_existe: true,
+    banco_tem_dados: true,
+    tabelas_existentes: 68,
+    espaco_livre_bytes: 30 * 1024 * 1024 * 1024,
+    tamanho_atual_bytes: 512 * 1024 * 1024,
+    vector_versao: '0.8.0',
+  },
+  bancos_destino: [
+    {
+      nome: 'macuxi_fdv',
+      tamanho_bytes: 512 * 1024 * 1024,
+      tabelas_qtd: 68,
+      ultima_migracao: '0127_ibge_enderecos_caixa_master_preco_unidade',
+      rls_violacoes: 0,
+      situacao: 'preparado',
+    },
+    {
+      nome: 'macuxi_novo',
+      tamanho_bytes: 8 * 1024 * 1024,
+      tabelas_qtd: 0,
+      ultima_migracao: null,
+      rls_violacoes: null,
+      situacao: 'vazio',
+    },
+  ],
+  bancos_origem: ['macuxi', 'macuxi_staging'],
+  tabelas: [
+    { schema: 'catalogo', tabela: 'produto', tamanho_bytes: 120 * 1024 * 1024, linhas_estimadas: 45_000 },
+  ],
+};
+
 const PROGRESSO_CONCLUIDO: ProgressoOperacaoBanco = {
   operacao_id: '11111111-1111-4111-8111-111111111111',
   tipo: 'copiar',
@@ -157,12 +207,13 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(html).not.toContain('bg-success-soft');
   });
 
-  it('renderiza Aba Configurar e trocar servidor com formulário 12 colunas, 4 etapas da cópia, Conferência Origem × Destino e botões + Atualizar no rodapé', () => {
+  it('renderiza Aba Configurar e trocar servidor com formulário 12 colunas compacto, Tabelas 1 e 2 multibanco, 4 etapas e rodapé curto', () => {
     const qc = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
         <ConteudoBancoDados
           abaInicial="trocar"
+          testeInicial={TESTE_MULTIBANCO}
           progressoInicial={PROGRESSO_CONCLUIDO}
           consulta={{ data: STATUS_OK, isPending: false, isFetching: false, isError: false, error: null, refetch: async () => undefined }}
         />
@@ -171,18 +222,35 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(html).not.toContain('prevalece sobre os Secrets');
     expect(html).toContain('Novo servidor PostgreSQL');
     expect(html).toContain('Host / IP privado');
+    expect(html).toContain('Usuário admin do PostgreSQL');
+    expect(html).toContain('Senha admin do PostgreSQL');
     expect(html).toContain('Certificado CA PEM');
+    // CampoSenha compacto (34 px) e textarea CA PEM compacto (34 px)
+    expect(html).toContain('h-[34px] min-h-[34px] resize-y');
+    // Tabela 1 clicável e Tabela 2 de tabelas internas
+    expect(html).toContain('Bancos em 10.42.0.45:5432');
+    expect(html).toContain('Clique em um banco para consultar');
+    expect(html).toContain('data-testid="banco.tabela.bancos"');
+    expect(html).toContain('data-testid="banco.radio.macuxi_fdv"');
+    expect(html).toContain('Preparado');
+    expect(html).toContain('Vazio');
+    expect(html).toContain('Tabelas em macuxi_fdv');
+    expect(html).toContain('data-testid="banco.tabela.tabelas-destino"');
+    // Painel de cópia + conferência
     expect(html).toContain('Concluída em 2m 18s · pronto para ativar');
     expect(html).toContain('Conferência pós-cópia (Origem × Destino)');
     expect(html).toContain('catalogo.produto');
-    expect(html).toContain('Testar conexão');
-    expect(html).toContain('Preparar novo banco');
-    expect(html).toContain('Copiar banco atual → novo banco');
-    expect(html).toContain('Ativar novo banco');
-    expect(html).toContain('Reverter para banco anterior');
+    // Zero badge verde
+    expect(html).not.toContain('bg-success-soft');
+    // Rodapé único com rótulos curtos
     const rodapeTrocar = html.slice(html.indexOf('data-testid="rodape-fixo"'));
     const foraTrocar = html.slice(0, html.indexOf('data-testid="rodape-fixo"'));
+    expect(rodapeTrocar).toContain('>Testar conexão</button>');
+    expect(rodapeTrocar).toContain('>Preparar banco</button>');
+    expect(rodapeTrocar).toContain('>Copiar banco</button>');
+    expect(rodapeTrocar).toContain('>Ativar banco</button>');
     expect(rodapeTrocar).toContain('data-testid="banco.btn.atualizar"');
+    expect(rodapeTrocar).toContain('>Reverter</button>');
     expect(rodapeTrocar.indexOf('banco.btn.ativar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.atualizar'));
     expect(rodapeTrocar.indexOf('banco.btn.atualizar')).toBeLessThan(rodapeTrocar.indexOf('banco.btn.reverter'));
     expect([...rodapeTrocar.matchAll(/>(?:Atualizar|Atualizando…)<\/button>/g)]).toHaveLength(1);
@@ -203,7 +271,7 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(htmlBuscando).toContain('>Atualizando…</button>');
   });
 
-  it('renderiza bloqueio 403 exclusivo do Master e modal com Senha + 2FA + checkbox de sobrescrita', () => {
+  it('renderiza bloqueio 403 exclusivo do Master e modais Confirmar preparo e Confirmar cópia / migração com seletores, senha clara e sobrescrita automática', () => {
     const qc = new QueryClient();
     const html403 = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
@@ -220,21 +288,48 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     );
     expect(html403).toContain('banco.so-master');
 
-    const htmlModal = renderToStaticMarkup(
+    const htmlPreparar = renderToStaticMarkup(
+      <ModalConfirmacaoBanco
+        acao="preparar"
+        dados={STATUS_OK}
+        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_novo' }}
+        bancosDestino={TESTE_MULTIBANCO.bancos_destino}
+        exigirTotp={false}
+        onPedirTotp={() => undefined}
+        onClose={() => undefined}
+        onConfirmar={async () => undefined}
+      />,
+    );
+    expect(htmlPreparar).toContain('Confirmar preparo');
+    expect(htmlPreparar).toContain('Banco a preparar');
+    expect(htmlPreparar).toContain('data-testid="banco.modal.banco-preparar"');
+    expect(htmlPreparar).toContain('Senha de login do Master (Macuxi FDV)');
+    expect(htmlPreparar).toContain('Não é a senha do PostgreSQL.');
+    expect(htmlPreparar).not.toContain('banco.modal.checkbox-sobrescrita');
+
+    const htmlCopiar = renderToStaticMarkup(
       <ModalConfirmacaoBanco
         acao="copiar"
         dados={STATUS_OK}
-        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi' }}
-        exigirSobrescrita
+        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_fdv' }}
+        bancosDestino={TESTE_MULTIBANCO.bancos_destino}
+        opcoesOrigem={TESTE_MULTIBANCO.bancos_origem}
         exigirTotp
         onPedirTotp={() => undefined}
         onClose={() => undefined}
         onConfirmar={async () => undefined}
       />,
     );
-    expect(htmlModal).toContain('Senha atual do Master');
-    expect(htmlModal).toContain('Código 2FA (6 dígitos)');
-    expect(htmlModal).toContain('banco.modal.checkbox-sobrescrita');
+    expect(htmlCopiar).toContain('Confirmar cópia / migração');
+    expect(htmlCopiar).toContain('Banco de origem');
+    expect(htmlCopiar).toContain('Banco de destino');
+    expect(htmlCopiar).toContain('data-testid="banco.modal.banco-origem"');
+    expect(htmlCopiar).toContain('data-testid="banco.modal.banco-destino"');
+    expect(htmlCopiar).toContain('Senha de login do Master (Macuxi FDV)');
+    expect(htmlCopiar).toContain('Não é a senha do PostgreSQL.');
+    expect(htmlCopiar).toContain('Código 2FA (6 dígitos)');
+    // Destino macuxi_fdv tem situacao 'preparado' (68 tabelas) -> sobrescrita ativada automaticamente
+    expect(htmlCopiar).toContain('banco.modal.checkbox-sobrescrita');
   });
 
   it('cumpre regras de design-de-marca: zero cor literal, zero Badge verde e delega casca ao AppShell (sem MolduraPlataforma duplicada)', () => {
