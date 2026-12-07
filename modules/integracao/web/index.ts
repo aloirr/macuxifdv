@@ -39,6 +39,7 @@ export { chaveDoCacheIntegracao, useMonitorDetalhes } from './lib/queries';
 
 export { AreaIntegracaoEmpresa } from './components/area-integracao-empresa';
 export { ControlesIntegracaoEmpresa, type AbaModoIntegracaoEmpresa, type ControlesIntegracaoEmpresaProps } from './components/controles-integracao-empresa';
+export { EmpresaIntegracaoPage, type EmpresaIntegracaoPageProps } from './components/empresa-integracao-page';
 export { BaixarConectorEmpresa, mensagemDaIntegracao } from './components/downloads-empresa';
 export { PainelCredencialEmpresa, testIdDaChave, textoDasBases } from './components/painel-credencial-empresa';
 export { NOME_DA_BASE, SAUDE_DO_CONECTOR, textoFila } from './lib/apresentacao-conectores';

@@ -76,6 +76,8 @@ export interface ControlesIntegracaoEmpresaProps {
   aoBaixarGuiaApi?: () => void;
   /** Handler opcional para download do pacote pronto `views-winthor.sql` (ADR 0092). */
   aoBaixarViewsWinthor?: () => void;
+  /** Ações exclusivas de plataforma (ex.: Zerar dados) posicionadas no rodapé único da página (somente super_admin). */
+  slotAcoesPlataforma?: ReactNode;
   /** Aba inicial selecionada (padrão: `'api'`). */
   abaInicial?: AbaModoIntegracaoEmpresa;
   /** @deprecated Removido da interface (cliente usa apenas o Guia da API em PDF dentro do modal Endpoints). */
@@ -128,6 +130,7 @@ function ConteudoIntegracaoEmpresa({
   acaoGuiaConector,
   aoBaixarGuiaApi,
   aoBaixarViewsWinthor,
+  slotAcoesPlataforma,
   abaInicial = 'api',
 }: ControlesIntegracaoEmpresaProps) {
   const qc = useQueryClient();
@@ -520,6 +523,7 @@ function ConteudoIntegracaoEmpresa({
             >
               {qModo.isFetching || qConexaoErp.isFetching ? 'Atualizando…' : 'Atualizar'}
             </Button>
+            {slotAcoesPlataforma}
           </RodapeFixo>
         </div>
       ) : (
@@ -665,6 +669,7 @@ function ConteudoIntegracaoEmpresa({
             >
               {qConectores.isFetching ? 'Atualizando…' : 'Atualizar'}
             </Button>
+            {slotAcoesPlataforma}
           </RodapeFixo>
         </>
       )}

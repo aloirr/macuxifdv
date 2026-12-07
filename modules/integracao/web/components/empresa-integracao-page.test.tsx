@@ -14,11 +14,19 @@ import {
 import { ShellProvider } from '@macuxi/platform-sdk/react';
 import { ApiRequestError, useSession } from '@macuxi/platform-sdk/web';
 import { ToastProvider } from '@macuxi/ui/web';
-import type { ConectorResumo, ConexaoErpRestResposta, EmpresaModoResumo } from '../../contracts';
+import { CODIGO_CONECTOR_SEM_PACOTE, type ConectorResumo, type ConexaoErpRestResposta, type EmpresaModoResumo } from '../../contracts';
 import { manifest } from '../../manifest';
 import { moduloWeb } from '../index';
 import { ControlesIntegracaoEmpresa } from './controles-integracao-empresa';
-import { EmpresaIntegracaoPage } from './empresa-integracao-page';
+import {
+  baixarGuiaConectorEmpresa,
+  BotaoGuiaConectorEmpresa,
+  EmpresaIntegracaoPage,
+  resolverAcoesPlataformaIntegracao,
+  resolverConteudoEntidadesIntegracao,
+  resolverEscopoIntegracaoEmpresa,
+  type EmpresaIntegracaoPageProps,
+} from './empresa-integracao-page';
 import { BaixarConectorEmpresa, mensagemDaIntegracao } from './downloads-empresa';
 import { ModalChaveApiFdv } from './modal-chave-api-fdv';
 import { ModalChaveGeradaFdv } from './modal-chave-gerada-fdv';
@@ -597,4 +605,318 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     const baixar = renderToStaticMarkup(<ToastProvider><BaixarConectorEmpresa baixar={async () => { throw new Error('x'); }} /></ToastProvider>);
     expect(baixar).toContain('integracao.baixar-conector-gerar');
   });
+
+  it('modo super_admin (Fase FDV-2C): opera sem sessão JWT do BKO, identifica empresa via props ou serviço da empresa e recusa sem tenant', () => {
+    const renderizarSuperAdmin = (
+      props: EmpresaIntegracaoPageProps,
+      {
+        perfilShell = 'vendedor',
+        empresaDadosCache,
+      }: {
+        perfilShell?: Perfil;
+        empresaDadosCache?: { razao_social: string; codigo: string; fuso: string };
+      } = {},
+    ) => {
+      vi.mocked(useSession).mockReturnValue({ status: 'anonymous', token: null, user: null });
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+      const escopoEsperado = props.escopo ?? (props.tenantId ? `portal:${props.tenantId}` : null);
+      if (escopoEsperado) {
+        qc.setQueryData(['integracao', escopoEsperado, 'conectores'], [conectorAtivo]);
+        qc.setQueryData(['integracao', escopoEsperado, 'modo'], modoHubProprio);
+        qc.setQueryData(['integracao', escopoEsperado, 'conexao-erp'], {
+          conexao: null,
+          webhook_url: '/integracao/v1/webhooks/erp/am2290',
+        });
+        if (empresaDadosCache) {
+          qc.setQueryData(['integracao', escopoEsperado, 'empresa-dados'], empresaDadosCache);
+        }
+      }
+      const resolvidos = [resolverPerfil(perfilDeFabrica(perfilShell), matriz)];
+      const visao: VisaoShell<unknown> = {
+        app: 'web',
+        perfil: perfilShell,
+        modulosAtivos: ['integracao'],
+        navegacao: [],
+        pagina: () => null,
+        pode: (acao: string) => pode(resolvidos, acao),
+        extensoes: () => [],
+      };
+      return renderToStaticMarkup(
+        <QueryClientProvider client={qc}>
+          <ShellProvider visao={visao}>
+            <ToastProvider>
+              <EmpresaIntegracaoPage {...props} />
+            </ToastProvider>
+          </ShellProvider>
+        </QueryClientProvider>,
+      );
+    };
+
+    // 1. Com empresaNome e empresaCodigo via props (useSession anônimo e perfil do shell sem conector.gerenciar)
+    const htmlComProps = renderizarSuperAdmin({
+      superAdmin: true,
+      tenantId: tenant,
+      empresaNome: 'Mercantil Rio Branco Ltda',
+      empresaCodigo: 'AM2290',
+      fuso: 'America/Manaus',
+    });
+    expect(htmlComProps).not.toContain('requer acesso à integração');
+    expect(htmlComProps).toContain('data-testid="integracao.aba"');
+    expect(htmlComProps).toContain('data-testid="integracao.tabela"');
+    expect(htmlComProps).toContain('ERP Conector Matriz');
+    expect(htmlComProps).toContain('data-testid="integracao.contexto-empresa"');
+    expect(htmlComProps).toContain('Mercantil Rio Branco Ltda');
+    expect(htmlComProps).toContain('AM2290');
+
+    // 2. Sem empresaNome/empresaCodigo nas props: lê do serviço da empresa (`GET /v1/core/empresa/dados`)
+    const htmlDoServico = renderizarSuperAdmin(
+      { superAdmin: true, tenantId: tenant },
+      { empresaDadosCache: { razao_social: 'Distribuidora Norte Ltda', codigo: 'RR1040', fuso: 'America/Boa_Vista' } },
+    );
+    expect(htmlDoServico).toContain('data-testid="integracao.contexto-empresa"');
+    expect(htmlDoServico).toContain('Distribuidora Norte Ltda');
+    expect(htmlDoServico).toContain('RR1040');
+
+    // 3. Sem tenantId, sem escopo e sem sessão BKO: recusa com segurança
+    const htmlSemTenant = renderizarSuperAdmin({ superAdmin: true });
+    expect(htmlSemTenant).toContain('requer acesso à integração');
+    expect(htmlSemTenant).not.toContain('data-testid="integracao.aba"');
+
+    // 4. Resolução de escopo isola BKO de plataforma e aceita escopo explícito
+    expect(
+      resolverEscopoIntegracaoEmpresa({
+        ehSuperAdmin: true,
+        tenantId: tenant,
+        statusSessao: 'anonymous',
+        usuario: null,
+        token: null,
+      }),
+    ).toBe(`portal:${tenant}`);
+    expect(
+      resolverEscopoIntegracaoEmpresa({
+        ehSuperAdmin: true,
+        escopoProp: 'portal:custom',
+        tenantId: tenant,
+        statusSessao: 'anonymous',
+        usuario: null,
+        token: null,
+      }),
+    ).toBe('portal:custom');
+    expect(
+      resolverEscopoIntegracaoEmpresa({
+        ehSuperAdmin: false,
+        tenantId: tenant,
+        statusSessao: 'anonymous',
+        usuario: null,
+        token: null,
+      }),
+    ).toBeNull();
+  });
+
+  it('slots opcionais de plataforma (slotAcoesPlataforma e slotAbaDadosPlataforma): renderizam apenas para super_admin e ficam ausentes para usuário comum do BKO', () => {
+    const botaoZerarPlataforma = (
+      <button type="button" data-testid="plataforma.zerar-dados">
+        Zerar dados
+      </button>
+    );
+    const abaDadosPlataforma = (
+      <div data-testid="plataforma.aba-dados">
+        <span>Dados por entidade</span>
+        <button type="button">Zerar dados</button>
+      </div>
+    );
+
+    // 1. Modo super_admin: slotAcoesPlataforma entra no rodapé fixo; slotAbaDadosPlataforma NÃO vaza solto na página
+    vi.mocked(useSession).mockReturnValue({ status: 'anonymous', token: null, user: null });
+    const qcSuper = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const escopoSuper = `portal:${tenant}`;
+    qcSuper.setQueryData(['integracao', escopoSuper, 'conectores'], [conectorAtivo]);
+    qcSuper.setQueryData(['integracao', escopoSuper, 'modo'], modoHubProprio);
+    qcSuper.setQueryData(['integracao', escopoSuper, 'conexao-erp'], {
+      conexao: null,
+      webhook_url: '/integracao/v1/webhooks/erp/am2290',
+    });
+
+    const visaoAdmin: VisaoShell<unknown> = {
+      app: 'web',
+      perfil: 'admin',
+      modulosAtivos: ['integracao'],
+      navegacao: [],
+      pagina: () => null,
+      pode: (acao: string) => pode([resolverPerfil(perfilDeFabrica('admin'), matriz)], acao),
+      extensoes: () => [],
+    };
+
+    const htmlSuper = renderToStaticMarkup(
+      <QueryClientProvider client={qcSuper}>
+        <ShellProvider visao={visaoAdmin}>
+          <ToastProvider>
+            <EmpresaIntegracaoPage
+              superAdmin
+              tenantId={tenant}
+              empresaNome="Mercantil Rio Branco Ltda"
+              empresaCodigo="AM2290"
+              slotAcoesPlataforma={botaoZerarPlataforma}
+              slotAbaDadosPlataforma={abaDadosPlataforma}
+            />
+          </ToastProvider>
+        </ShellProvider>
+      </QueryClientProvider>,
+    );
+
+    const idxRodapeSuper = htmlSuper.indexOf('data-testid="integracao.rodape-pagina"');
+    expect(idxRodapeSuper).toBeGreaterThan(-1);
+    expect(htmlSuper.slice(idxRodapeSuper)).toContain('data-testid="plataforma.zerar-dados"');
+    expect(htmlSuper.slice(0, idxRodapeSuper)).not.toContain('data-testid="plataforma.zerar-dados"');
+    // Entidades de plataforma nunca ficam soltas na página principal (vão dentro do modal Endpoints)
+    expect(htmlSuper).not.toContain('data-testid="plataforma.aba-dados"');
+
+    // Na aba API do ERP também preserva slotAcoesPlataforma no rodapé fixo do super_admin
+    const htmlSuperErp = renderToStaticMarkup(
+      <QueryClientProvider client={qcSuper}>
+        <ShellProvider visao={visaoAdmin}>
+          <ToastProvider>
+            <EmpresaIntegracaoPage
+              superAdmin
+              tenantId={tenant}
+              empresaNome="Mercantil Rio Branco Ltda"
+              empresaCodigo="AM2290"
+              abaInicial="api_erp"
+              slotAcoesPlataforma={botaoZerarPlataforma}
+            />
+          </ToastProvider>
+        </ShellProvider>
+      </QueryClientProvider>,
+    );
+    expect(htmlSuperErp).toContain('data-testid="empresa-integracao.rodape"');
+    expect(htmlSuperErp).toContain('data-testid="plataforma.zerar-dados"');
+
+    // Dentro do modal Endpoints do super_admin, resolverConteudoEntidadesIntegracao injeta slotAbaDadosPlataforma
+    const monitorFallback = <div data-testid="monitor-bko">Monitor BKO</div>;
+    const conteudoSuper = resolverConteudoEntidadesIntegracao({
+      ehSuperAdmin: true,
+      slotAbaDadosPlataforma: abaDadosPlataforma,
+      secaoMonitor: monitorFallback,
+    });
+    const htmlModalEndpointsSuper = renderToStaticMarkup(
+      <ModalChaveApiFdv
+        modo="endpoints"
+        conectorInicial={conectorAtivo}
+        entidadesLivres={['filial', 'produto', 'cliente']}
+        conteudoEntidades={conteudoSuper}
+        mensagemDoErro={mensagemDaIntegracao}
+        aoFechar={() => undefined}
+      />,
+    );
+    expect(htmlModalEndpointsSuper).toContain('data-testid="integracao.modal-chave-entidades"');
+    expect(htmlModalEndpointsSuper).toContain('data-testid="plataforma.aba-dados"');
+    expect(htmlModalEndpointsSuper).toContain('Zerar dados');
+    expect(htmlModalEndpointsSuper).not.toContain('data-testid="monitor-bko"');
+
+    // 2. Usuário comum do BKO (admin e analista): mesmo se os slots forem passados, nunca renderizam
+    vi.mocked(useSession).mockReturnValue({ status: 'authenticated', token, user: { id, tenant_id: tenant, perfil: 'admin' } });
+    const qcBko = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const escopoBko = escopoDaEmpresa({ id }, token)!;
+    qcBko.setQueryData(['integracao', escopoBko, 'conectores'], [conectorAtivo]);
+    qcBko.setQueryData(['integracao', escopoBko, 'modo'], modoHubProprio);
+    qcBko.setQueryData(['integracao', escopoBko, 'conexao-erp'], {
+      conexao: null,
+      webhook_url: '/integracao/v1/webhooks/erp/norte-ap',
+    });
+
+    const htmlBkoComum = renderToStaticMarkup(
+      <QueryClientProvider client={qcBko}>
+        <ShellProvider visao={visaoAdmin}>
+          <ToastProvider>
+            <EmpresaIntegracaoPage
+              slotAcoesPlataforma={botaoZerarPlataforma}
+              slotAbaDadosPlataforma={abaDadosPlataforma}
+            />
+          </ToastProvider>
+        </ShellProvider>
+      </QueryClientProvider>,
+    );
+    expect(htmlBkoComum).toContain('data-testid="integracao.rodape-pagina"');
+    expect(htmlBkoComum).not.toContain('data-testid="plataforma.zerar-dados"');
+    expect(htmlBkoComum).not.toContain('Zerar dados');
+    expect(htmlBkoComum).not.toContain('data-testid="plataforma.aba-dados"');
+
+    expect(
+      resolverAcoesPlataformaIntegracao({ ehSuperAdmin: false, slotAcoesPlataforma: botaoZerarPlataforma }),
+    ).toBeUndefined();
+    expect(
+      resolverConteudoEntidadesIntegracao({
+        ehSuperAdmin: false,
+        slotAbaDadosPlataforma: abaDadosPlataforma,
+        secaoMonitor: monitorFallback,
+      }),
+    ).toBe(monitorFallback);
+  });
+
+  it('botão Guia do Conector (PDF) funciona tanto no BKO quanto para super_admin (com link presign, sem pacote 404/503 e propagando 429)', async () => {
+    const htmlBotao = renderToStaticMarkup(
+      <ToastProvider>
+        <BotaoGuiaConectorEmpresa
+          operacoes={{ baixarConector: vi.fn() }}
+          fuso="America/Manaus"
+          mensagemDoErro={mensagemDaIntegracao}
+        />
+      </ToastProvider>,
+    );
+    expect(htmlBotao).toContain('data-testid="integracao.guia-conector"');
+    expect(htmlBotao).toContain('Baixar Guia do Conector (PDF)');
+
+    // Com link temporário real retornado pela API (BKO ou super_admin)
+    const baixados: Array<{ nome: string; bytes: Uint8Array }> = [];
+    const aoBaixar = (blob: Blob, nome: string) => {
+      void blob.arrayBuffer().then((buf) => baixados.push({ nome, bytes: new Uint8Array(buf) }));
+    };
+    const rComLink = await baixarGuiaConectorEmpresa(
+      {
+        baixarConector: async () => ({
+          url: 'https://downloads.macuxifdv.com.br/conector/macuxi-conector-1.4.0.zip?sig=ok',
+          expira_em: '2026-12-07T15:00:00.000Z',
+          arquivo: 'macuxi-conector-1.4.0.zip',
+          tamanho_bytes: 12_345_678,
+          sha256: 'a'.repeat(64),
+        }),
+      },
+      'America/Manaus',
+      aoBaixar,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rComLink).toEqual({ comLink: true });
+    expect(baixados[0]?.nome).toBe('macuxi-guia-conector-v1.pdf');
+    expect(new TextDecoder().decode(baixados[0]?.bytes.slice(0, 8))).toBe('%PDF-1.4');
+
+    // Sem pacote publicado (404 CONECTOR_SEM_PACOTE ou 503): ainda entrega o PDF do guia sem erro
+    let nomeSemPacote = '';
+    const rSemPacote = await baixarGuiaConectorEmpresa(
+      {
+        baixarConector: async () => {
+          throw new ApiRequestError(404, CODIGO_CONECTOR_SEM_PACOTE, 'Pacote indisponível.');
+        },
+      },
+      'America/Manaus',
+      (_blob, nome) => {
+        nomeSemPacote = nome;
+      },
+    );
+    expect(rSemPacote).toEqual({ comLink: false });
+    expect(nomeSemPacote).toBe('macuxi-guia-conector-v1.pdf');
+
+    // Limite de requisições (429): propaga o erro para a tela avisar o operador
+    await expect(
+      baixarGuiaConectorEmpresa(
+        {
+          baixarConector: async () => {
+            throw new ApiRequestError(429, 'LIMITE', 'Muitas tentativas.');
+          },
+        },
+        'America/Manaus',
+        () => undefined,
+      ),
+    ).rejects.toMatchObject({ status: 429 });
+  });
 });
+
