@@ -43,7 +43,6 @@ export const TEXTOS_BANCO_DADOS = {
   semAcesso: 'Apenas o perfil Master da plataforma pode acessar o gerenciamento de banco de dados.',
   abaMonitoramento: 'Monitoramento',
   abaTrocar: 'Configurar e trocar servidor',
-  avisoPrevalencia: 'A configuração salva na VM prevalece sobre os Secrets do GitHub em deploys futuros.',
   subtituloFormulario: 'Novo servidor PostgreSQL',
   tituloMaioresTabelas: 'Maiores tabelas / schemas',
   tituloPapeis: 'Papéis do PostgreSQL',
