@@ -295,6 +295,18 @@ export const BancoAnteriorResumoSchema = z.object({
   guardado_em_utc: z.string(),
 });
 
+export const UltimaViradaBancoSchema = z.object({
+  tipo: z.enum(['ativar', 'reverter']),
+  resultado: z.enum(['ok', 'rollback_executado', 'falhou']),
+  host: z.string(),
+  porta: z.number().int(),
+  banco: z.string(),
+  motivo: z.string().nullable(),
+  concluida_em_utc: z.string(),
+});
+
+export type UltimaViradaBanco = z.infer<typeof UltimaViradaBancoSchema>;
+
 export const StatusBancoRespostaSchema = z.object({
   conectado: z.boolean(),
   latencia_ms: z.number().int().nonnegative().nullable(),
@@ -331,6 +343,8 @@ export const StatusBancoRespostaSchema = z.object({
   pode_reverter: z.boolean(),
   banco_anterior: BancoAnteriorResumoSchema.nullable(),
   totp_ativo_conta: z.boolean(),
+  operacao_vm_em_andamento: z.boolean().optional(),
+  ultima_virada: UltimaViradaBancoSchema.nullable().optional(),
   atualizado_em_utc: z.string(),
 });
 
