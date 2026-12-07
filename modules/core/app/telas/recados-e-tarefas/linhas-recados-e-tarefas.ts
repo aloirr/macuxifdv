@@ -6,7 +6,7 @@
  * RD-0211: a linha do recado não tem o chip "Não lida" nem "Leitura não enviada". Cada linha tem UMA tag (à direita) e a linha
  * de baixo tem um único fato; a tag não se repete embaixo.
  */
-import { WEEKDAYS } from '@macuxi/comum/fuso';
+import { formatHHMM, WEEKDAYS } from '@macuxi/comum/fuso';
 import { somarDiasCivis } from '@macuxi/comum/relogio';
 
 import type { NotificacaoSync } from '../../../contracts';
@@ -15,8 +15,22 @@ import { dataLocal } from '../../../domain';
 import { tarefaAFazer, type ItemRecadosETarefas, type NotificacaoDaLista } from '../../../domain/tarefas/recados-e-tarefas';
 
 /** A notificação da lista: a do pull com a leitura da fila aplicada (`NotificacaoLocal` serve). */
-export type NotificacaoDaTela = NotificacaoDaLista & Pick<NotificacaoSync, 'tipo' | 'titulo' | 'corpo'> & { link?: string | null };
+export type NotificacaoDaTela = NotificacaoDaLista &
+  Pick<NotificacaoSync, 'tipo' | 'titulo' | 'corpo'> & {
+    link?: string | null;
+    autor_nome?: string | null;
+    autor_perfil?: NotificacaoSync['autor_perfil'];
+  };
 export type ItemDaTela = ItemRecadosETarefas<NotificacaoDaTela>;
+
+/** Linha de apoio da folha de leitura de um recado: remetente (quando houver) + data e hora no fuso da empresa. */
+export function metadadosDoRecado(recado: { autor_nome?: string | null; updated_at: string }, c: { hoje: string; fuso: string }): string {
+  const quando = quandoCurto(recado.updated_at, c.hoje, c.fuso);
+  const hora = formatHHMM(recado.updated_at, c.fuso);
+  const dataHora = hora ? `${quando}, ${hora}` : quando;
+  const autor = recado.autor_nome?.trim();
+  return autor ? `${autor} · ${dataHora}` : dataHora;
+}
 
 // ---------- filtro ----------
 

@@ -10,8 +10,9 @@ import { useVisaoShell } from '@macuxi/platform-sdk/react';
 import { colors, EstadoVazio, fonte, Pressionavel, radius, Screen, Segmentado, space } from '@macuxi/ui/mobile';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
+import { FolhaLeituraRecado, type RecadoParaLeitura } from './folha-recado';
 import { filtrarItens, linhaDoItem, OPCOES_FILTRO, type FiltroRecados, type ItemDaTela, type LinhaDaLista } from './linhas-recados-e-tarefas';
 import { CaixaDeMarcar, IconeRecado, Tag } from './pecas';
 import { useRecadosETarefas } from './usar-recados-e-tarefas';
@@ -26,6 +27,7 @@ export function TelaRecadosETarefas({ abrirTarefa, filtroInicial = 'todos' }: { 
   const r = useRecadosETarefas();
   const visao = useVisaoShell();
   const [filtro, setFiltro] = useState<FiltroRecados>(filtroInicial);
+  const [recadoAberto, setRecadoAberto] = useState<RecadoParaLeitura | null>(null);
   const visiveis = useMemo(() => filtrarItens(r.itens, filtro), [r.itens, filtro]);
 
   const abrir = (item: ItemDaTela) => {
@@ -33,6 +35,7 @@ export function TelaRecadosETarefas({ abrirTarefa, filtroInicial = 'todos' }: { 
     if (item.tipo === 'tarefa') return abrirTarefa(item.id);
     const destino = destinoDaNotificacao(item.notificacao, (c) => visao.pagina(c) !== null);
     if (destino) router.navigate(destino as never);
+    else setRecadoAberto({ ...item.notificacao, destino });
   };
   const tocarNaCaixa = (item: ItemDaTela) => {
     if (item.tipo !== 'tarefa') return;
@@ -42,20 +45,33 @@ export function TelaRecadosETarefas({ abrirTarefa, filtroInicial = 'todos' }: { 
   };
 
   return (
-    <Screen testID="recados.tela" cabecalho={{ titulo: 'Recados e tarefas', voltar: { label: 'Voltar', fallback: '/', testID: 'recados-voltar' } }}>
+    <>
+      <Screen
+        testID="recados.tela"
+        contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}
+        cabecalho={{ titulo: 'Recados e tarefas', voltar: { label: 'Voltar', fallback: '/', testID: 'recados-voltar' } }}
+      >
+        <Segmentado testID="recados-filtro" opcoes={OPCOES_FILTRO} valor={filtro} onChange={setFiltro} rotuloAcessivel="Mostrar" />
 
-      <Segmentado testID="recados-filtro" opcoes={OPCOES_FILTRO} valor={filtro} onChange={setFiltro} rotuloAcessivel="Mostrar" />
-
-      {r.carregado && visiveis.length === 0 ? (
-        <EstadoVazio testID="recados-vazio" icone="inbox" titulo={VAZIO[filtro]} />
-      ) : visiveis.length > 0 ? (
-        <View style={s.lista} testID="recados-lista">
-          {visiveis.map((item, i) => (
-            <Linha key={item.id} linha={linhaDoItem(item, r.contexto)} primeira={i === 0} onPress={() => abrir(item)} onCaixa={() => tocarNaCaixa(item)} />
-          ))}
-        </View>
-      ) : null}
-    </Screen>
+        {r.carregado && visiveis.length === 0 ? (
+          <EstadoVazio testID="recados-vazio" icone="inbox" titulo={VAZIO[filtro]} />
+        ) : visiveis.length > 0 ? (
+          <View style={s.lista} testID="recados-lista">
+            {visiveis.map((item, i) => (
+              <Linha key={item.id} linha={linhaDoItem(item, r.contexto)} primeira={i === 0} onPress={() => abrir(item)} onCaixa={() => tocarNaCaixa(item)} />
+            ))}
+          </View>
+        ) : null}
+      </Screen>
+      <FolhaLeituraRecado
+        recado={recadoAberto}
+        hoje={r.contexto.hoje}
+        fuso={r.contexto.fuso}
+        onFechar={() => setRecadoAberto(null)}
+        onAbrirDestino={(destino) => router.navigate(destino as never)}
+        testID="recados-folha"
+      />
+    </>
   );
 }
 

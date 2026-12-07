@@ -8,7 +8,7 @@
  */
 import { Botao, Cartao, colors, EstadoVazio, fonte, Icon, Pressionavel, radius, Screen, space, type as t } from '@macuxi/ui/mobile';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { TAREFA_FOTOS_MAX, TAREFA_OBSERVACAO_MAX } from '../../../contracts/tarefa';
 import { capturarFotoFachada } from '../../lib/foto-fachada';
@@ -39,7 +39,11 @@ export function TelaTarefa({ tarefaId, responderPesquisa, tirarFoto = capturarFo
 
   if (!item || !d) {
     return (
-      <Screen testID="tarefa.tela" cabecalho={{ titulo: 'Tarefa', voltar: { label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' } }}>
+      <Screen
+        testID="tarefa.tela"
+        contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}
+        cabecalho={{ titulo: 'Tarefa', voltar: { label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' } }}
+      >
         {r.carregado ? <EstadoVazio testID="tarefa-nao-encontrada" icone="inbox" titulo="Tarefa não encontrada" /> : null}
       </Screen>
     );
@@ -62,7 +66,11 @@ export function TelaTarefa({ tarefaId, responderPesquisa, tirarFoto = capturarFo
   const corApoio = d.tomDoApoio === 'atrasada' ? colors.danger : d.tomDoApoio === 'apagado' ? colors.ink3 : colors.ink2;
 
   return (
-    <Screen testID="tarefa.tela" cabecalho={{ titulo: d.titulo, voltar: { label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' } }}>
+    <Screen
+      testID="tarefa.tela"
+      contentStyle={{ paddingBottom: Platform.OS === 'android' ? 72 : 32 }}
+      cabecalho={{ titulo: d.titulo, voltar: { label: 'Recados e tarefas', fallback: rotaDaLista, testID: 'tarefa-voltar' } }}
+    >
       <Text style={[t.body, { color: corApoio }]} testID="tarefa-apoio">
         {d.apoio}
       </Text>
