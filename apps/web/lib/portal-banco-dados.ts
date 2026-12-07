@@ -42,6 +42,10 @@ export const CAMINHO_BANCO_DADOS_ALIAS = noPortal('/banco-dados');
 /** Intervalo de acompanhamento da cópia assíncrona em andamento (3 s, só enquanto `status === 'em_andamento'`). */
 export const INTERVALO_OPERACAO_BANCO_MS = 3_000;
 
+/** Valor sentinela e rótulo da opção de banco limpo no seletor Origem do modal unificado `Copiar banco`. */
+export const ORIGEM_BANCO_LIMPO = '__limpo__' as const;
+export const ROTULO_ORIGEM_BANCO_LIMPO = 'Banco limpo (só estrutura e Superadmin)';
+
 export const TEXTOS_BANCO_DADOS = {
   titulo: 'Banco de Dados',
   carregando: 'Carregando monitoramento do banco de dados…',
@@ -55,7 +59,6 @@ export const TEXTOS_BANCO_DADOS = {
   tituloConferencia: 'Conferência pós-cópia (Origem × Destino)',
   btnAtualizar: 'Atualizar',
   btnTestar: 'Testar conexão',
-  btnPreparar: 'Preparar banco',
   btnCopiar: 'Copiar banco',
   btnAtivar: 'Ativar banco',
   btnReverter: 'Reverter',
@@ -289,6 +292,30 @@ export function montarOpcoesBancos(lista: readonly string[], atual: string): str
   return Array.from(conjunto);
 }
 
+/**
+ * Resolve o banco de Destino pré-selecionado no modal unificado `Copiar banco`:
+ * - Prioriza sempre o banco digitado no formulário (`formBanco.trim() || bancoAtual`);
+ * - Nunca pré-seleciona automaticamente um banco cuja situação na inspeção seja `'outro_sistema'`
+ *   (evitando escolher por acidente bancos de outro sistema, como `macuxierp`, no mesmo PostgreSQL).
+ */
+export function resolverDestinoInicialModal(entrada: {
+  formBanco: string;
+  bancoAtual: string;
+  bancosDestino?: readonly ResumoBancoServidor[];
+}): string {
+  const ehOutroSistema = (nome: string) =>
+    Boolean(entrada.bancosDestino?.some((b) => b.nome === nome && b.situacao === 'outro_sistema'));
+
+  const doFormulario = entrada.formBanco.trim();
+  if (doFormulario && !ehOutroSistema(doFormulario)) return doFormulario;
+
+  const doAtual = entrada.bancoAtual.trim();
+  if (doAtual && !ehOutroSistema(doAtual)) return doAtual;
+
+  const primeiroSeguro = entrada.bancosDestino?.find((b) => b.situacao !== 'outro_sistema')?.nome.trim();
+  return primeiroSeguro || doFormulario || doAtual;
+}
+
 // ---------- Chamadas HTTP tipadas ----------
 
 export function lerStatusBanco(uso = true): Promise<StatusBancoResposta> {
@@ -378,3 +405,82 @@ export function reverterParaBancoAnterior(entrada: {
     timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.reverter,
   });
 }
+
+/**
+ * Executa a operação confirmada no modal unificado `Copiar banco`:
+ * - Quando `bancoOrigem === ORIGEM_BANCO_LIMPO` (`'__limpo__'`), executa internamente `preparar`
+ *   com `modo_preparo: 'superadmin'` (testando o destino antes se o hash divergir) para liberar `Ativar banco`;
+ * - Nos demais casos, executa `iniciarCopiaBanco` (`copiar`) a partir do banco de origem escolhido.
+ */
+export async function executarCopiaOuBancoLimpo(entrada: {
+  bancoOrigem: string;
+  destino: DestinoBanco;
+  hashDestino: string;
+  operacaoIdAtual: string | null;
+  hashValidadoAtual: string | null;
+  confirmarSobrescrita: boolean;
+  senhaSuperadmin: string;
+  codigoTotp: string | null;
+  testar?: typeof testarConexaoBanco;
+  preparar?: typeof prepararNovoBanco;
+  copiar?: typeof iniciarCopiaBanco;
+}): Promise<
+  | {
+      modo: 'limpo';
+      operacaoId: string;
+      hashValidado: string;
+      testeAtualizado: TestarBancoResposta | null;
+      resp: PrepararBancoResposta;
+    }
+  | {
+      modo: 'copia';
+      operacaoId: string;
+      hashValidado: string;
+      resp: CopiarBancoResposta;
+    }
+> {
+  const testar = entrada.testar ?? testarConexaoBanco;
+  const preparar = entrada.preparar ?? prepararNovoBanco;
+  const copiar = entrada.copiar ?? iniciarCopiaBanco;
+
+  if (entrada.bancoOrigem === ORIGEM_BANCO_LIMPO) {
+    let opIdPreparo = entrada.operacaoIdAtual;
+    let testeAtualizado: TestarBancoResposta | null = null;
+    if (!opIdPreparo || entrada.hashValidadoAtual !== entrada.hashDestino) {
+      testeAtualizado = await testar(entrada.destino);
+      opIdPreparo = testeAtualizado.operacao_id;
+    }
+    const resp = await preparar({
+      operacao_id: opIdPreparo,
+      destino: entrada.destino,
+      modo_preparo: 'superadmin',
+      confirmar_sobrescrita: entrada.confirmarSobrescrita,
+      senha_superadmin: entrada.senhaSuperadmin,
+      ...(entrada.codigoTotp ? { codigo_totp: entrada.codigoTotp } : {}),
+    });
+    return {
+      modo: 'limpo',
+      operacaoId: opIdPreparo,
+      hashValidado: entrada.hashDestino,
+      testeAtualizado,
+      resp,
+    };
+  }
+
+  const usarOpAtual = Boolean(entrada.operacaoIdAtual && entrada.hashValidadoAtual === entrada.hashDestino);
+  const resp = await copiar({
+    ...(usarOpAtual && entrada.operacaoIdAtual ? { operacao_id: entrada.operacaoIdAtual } : {}),
+    destino: entrada.destino,
+    ...(entrada.bancoOrigem ? { banco_origem: entrada.bancoOrigem } : {}),
+    confirmar_sobrescrita: entrada.confirmarSobrescrita,
+    senha_superadmin: entrada.senhaSuperadmin,
+    ...(entrada.codigoTotp ? { codigo_totp: entrada.codigoTotp } : {}),
+  });
+  return {
+    modo: 'copia',
+    operacaoId: resp.operacao_id,
+    hashValidado: entrada.hashDestino,
+    resp,
+  };
+}
+

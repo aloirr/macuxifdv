@@ -62,6 +62,7 @@ import {
   descricaoPrivilegiosPapel,
   descricaoRlsPapel,
   erroExigeSobrescritaBanco,
+  executarCopiaOuBancoLimpo,
   formatarBytesBanco,
   formatarDataCurtaManausBanco,
   formatarDataManausBanco,
@@ -69,16 +70,17 @@ import {
   formatarInteiroPtBr,
   FORMULARIO_SERVIDOR_INICIAL,
   hashCamposDestino,
-  iniciarCopiaBanco,
   inspecionarServidorBanco,
   INTERVALO_OPERACAO_BANCO_MS,
   lerProgressoOperacaoBanco,
   lerStatusBanco,
   montarDestinoDoFormulario,
   montarOpcoesBancos,
+  ORIGEM_BANCO_LIMPO,
   podeAtivarServidor,
-  prepararNovoBanco,
+  resolverDestinoInicialModal,
   reverterParaBancoAnterior,
+  ROTULO_ORIGEM_BANCO_LIMPO,
   rotuloSituacaoBanco,
   situacaoBancoExcecao,
   testarConexaoBanco,
@@ -96,15 +98,12 @@ export const CHAVE_BANCO_STATUS = ['portal', 'banco', 'status'] as const;
 export const chaveOperacaoBanco = (id: string) => ['portal', 'banco', 'operacao', id] as const;
 
 type AbaBanco = 'monitoramento' | 'trocar';
-type AcaoModalBanco = 'preparar' | 'copiar' | 'ativar' | 'reverter';
+type AcaoModalBanco = 'copiar' | 'ativar' | 'reverter';
 
 const ABAS_BANCO = [
   { id: 'monitoramento' as const, rotulo: T.abaMonitoramento, testid: 'banco.aba.monitoramento' },
   { id: 'trocar' as const, rotulo: T.abaTrocar, testid: 'banco.aba.trocar' },
 ] as const;
-
-const CLASSE_BOTAO_REVERTER =
-  'inline-flex h-[34px] max-sm:min-h-[44px] max-sm:w-full sm:ml-auto items-center justify-center rounded-md border border-danger bg-danger-soft px-3.5 text-[13px] font-semibold text-danger transition-colors hover:bg-danger hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:border-line disabled:bg-neutral-soft disabled:text-texto-apoio';
 
 export function TelaBancoDados() {
   const pode = useTimeMacuxi();
@@ -126,6 +125,8 @@ export function ConteudoBancoDados({
   progressoInicial = null,
   testeInicial = null,
   formularioInicial,
+  bancoInspecionadoInicial,
+  modalInicial = null,
   viradaInicial = null,
   avisoOkInicial = null,
   erroAcaoInicial = null,
@@ -142,6 +143,8 @@ export function ConteudoBancoDados({
   progressoInicial?: ProgressoOperacaoBanco | null;
   testeInicial?: TestarBancoResposta | null;
   formularioInicial?: Partial<FormularioServidorBanco>;
+  bancoInspecionadoInicial?: string | null;
+  modalInicial?: AcaoModalBanco | null;
   viradaInicial?: ViradaBancoEmAndamento | null;
   avisoOkInicial?: string | null;
   erroAcaoInicial?: string | null;
@@ -170,7 +173,9 @@ export function ConteudoBancoDados({
   const [bancosDestino, setBancosDestino] = useState<ResumoBancoServidor[]>(testeInicial?.bancos_destino ?? []);
   const [bancosOrigem, setBancosOrigem] = useState<string[]>(testeInicial?.bancos_origem ?? []);
   const [tabelasDestino, setTabelasDestino] = useState<MaiorTabelaBanco[]>(testeInicial?.tabelas ?? []);
-  const [bancoInspecionado, setBancoInspecionado] = useState<string | null>(testeInicial?.destino.banco ?? null);
+  const [bancoInspecionado, setBancoInspecionado] = useState<string | null>(
+    bancoInspecionadoInicial !== undefined ? bancoInspecionadoInicial : (testeInicial?.destino.banco ?? null),
+  );
   const [inspecionando, setInspecionando] = useState(false);
 
   const [hashValidado, setHashValidado] = useState<string | null>(null);
@@ -183,7 +188,7 @@ export function ConteudoBancoDados({
   const [erroAcao, setErroAcao] = useState<string | null>(erroAcaoInicial);
   const [viradaEmAndamento, setViradaEmAndamento] = useState<ViradaBancoEmAndamento | null>(viradaInicial);
 
-  const [modalAcao, setModalAcao] = useState<AcaoModalBanco | null>(null);
+  const [modalAcao, setModalAcao] = useState<AcaoModalBanco | null>(modalInicial);
   const [exigirTotpExtra, setExigirTotpExtra] = useState(false);
 
   const qOperacao = useQuery({
@@ -268,8 +273,6 @@ export function ConteudoBancoDados({
   const hashAtual = hashCamposDestino(form);
   const chaveServidorAtual = chaveServidorDestino(form);
   const mesmoServidorValidado = Boolean(testeResultado && chaveServidorValidado && chaveServidorAtual === chaveServidorValidado);
-  const mesmoDestinoValidado = Boolean(operacaoId && hashValidado && hashAtual === hashValidado);
-  const podePreparar = (mesmoDestinoValidado || mesmoServidorValidado) && !copiaEmAndamento && !bloqueioVirada;
   const podeAtivar =
     podeAtivarServidor({
       hashAtual,
@@ -335,11 +338,8 @@ export function ConteudoBancoDados({
 
   const aoSelecionarBanco = async (nomeBanco: string) => {
     setErroAcao(null);
-    const proximoForm: FormularioServidorBanco = { ...form, banco: nomeBanco };
-    setForm(proximoForm);
     setBancoInspecionado(nomeBanco);
-    setForcarSobrescrita(bancoTemDadosOuTabelas(bancosDestino, nomeBanco, false));
-    const montado = montarDestinoDoFormulario(proximoForm);
+    const montado = montarDestinoDoFormulario({ ...form, banco: nomeBanco });
     if (montado.ok) {
       await reinspecionar(montado);
     }
@@ -409,80 +409,63 @@ export function ConteudoBancoDados({
       setForm(formAlvo);
     }
 
-    if (modalAcao === 'preparar') {
-      let opIdPreparo = operacaoId;
-      if (!opIdPreparo || hashValidado !== montado.hash) {
-        const testeAlvo = await testarConexaoBanco(montado.destino);
-        opIdPreparo = testeAlvo.operacao_id;
-        setTesteResultado(testeAlvo);
-        setOperacaoId(testeAlvo.operacao_id);
-        setHashValidado(montado.hash);
-        setChaveServidorValidado(chaveServidorDestino(formAlvo));
-      }
-
-      try {
-        const resp = await prepararNovoBanco({
-          operacao_id: opIdPreparo,
-          destino: montado.destino,
-          modo_preparo: 'superadmin',
-          confirmar_sobrescrita: confirmacao.confirmar_sobrescrita,
-          senha_superadmin: confirmacao.senha_superadmin,
-          ...(confirmacao.codigo_totp ? { codigo_totp: confirmacao.codigo_totp } : {}),
-        });
-        setHashValidado(montado.hash);
-        setBancoInspecionado(montado.destino.banco);
-        setForcarSobrescrita(true);
-        setTesteResultado((prev) =>
-          prev
-            ? {
-                ...prev,
-                destino: { ...prev.destino, banco: montado.destino.banco },
-                diagnostico: {
-                  ...prev.diagnostico,
-                  banco_existe: true,
-                  banco_tem_dados: true,
-                  tabelas_existentes: Math.max(prev.diagnostico.tabelas_existentes, 1),
-                },
-              }
-            : prev,
-        );
-        setModalAcao(null);
-        setAvisoOk(
-          `Banco ${montado.destino.banco} preparado (migração ${resp.resumo.ultima_migracao ?? 'ok'} · RLS ${resp.resumo.rls_violacoes} violações).`,
-        );
-        void inspecionarServidorBanco(montado.destino)
-          .then((insp) => {
-            setBancosDestino(insp.bancos_destino);
-            setBancosOrigem(insp.bancos_origem);
-            setTabelasDestino(insp.tabelas);
-            setBancoInspecionado(insp.banco_selecionado);
-          })
-          .catch(() => undefined);
-        return;
-      } catch (e) {
-        if (e instanceof ErroPortal && erroExigeSobrescritaBanco(e.codigo, e.message)) {
-          setForcarSobrescrita(true);
-        }
-        throw e;
-      }
-    }
-
     if (modalAcao === 'copiar') {
       try {
-        const usarOpAtual = Boolean(operacaoId && hashValidado === montado.hash);
-        const resp = await iniciarCopiaBanco({
-          ...(usarOpAtual && operacaoId ? { operacao_id: operacaoId } : {}),
+        const res = await executarCopiaOuBancoLimpo({
+          bancoOrigem: confirmacao.banco_origem ?? dados.servidor.banco,
           destino: montado.destino,
-          ...(confirmacao.banco_origem ? { banco_origem: confirmacao.banco_origem } : {}),
-          confirmar_sobrescrita: confirmacao.confirmar_sobrescrita,
-          senha_superadmin: confirmacao.senha_superadmin,
-          ...(confirmacao.codigo_totp ? { codigo_totp: confirmacao.codigo_totp } : {}),
+          hashDestino: montado.hash,
+          operacaoIdAtual: operacaoId,
+          hashValidadoAtual: hashValidado,
+          confirmarSobrescrita: confirmacao.confirmar_sobrescrita,
+          senhaSuperadmin: confirmacao.senha_superadmin,
+          codigoTotp: confirmacao.codigo_totp,
         });
-        setOperacaoId(resp.operacao_id);
-        setOperacaoCopiaId(resp.operacao_id);
-        setHashValidado(montado.hash);
+
+        if (res.modo === 'limpo') {
+          if (res.testeAtualizado) {
+            setTesteResultado(res.testeAtualizado);
+            setChaveServidorValidado(chaveServidorDestino(formAlvo));
+          }
+          setOperacaoId(res.operacaoId);
+          setOperacaoCopiaId(null);
+          setHashValidado(res.hashValidado);
+          setBancoInspecionado(montado.destino.banco);
+          setForcarSobrescrita(true);
+          setTesteResultado((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  destino: { ...prev.destino, banco: montado.destino.banco },
+                  diagnostico: {
+                    ...prev.diagnostico,
+                    banco_existe: true,
+                    banco_tem_dados: true,
+                    tabelas_existentes: Math.max(prev.diagnostico.tabelas_existentes, 1),
+                  },
+                }
+              : prev,
+          );
+          setModalAcao(null);
+          setAvisoOk(
+            `Banco limpo ${montado.destino.banco} criado (migração ${res.resp.resumo.ultima_migracao ?? 'ok'} · RLS ${res.resp.resumo.rls_violacoes} violações). Pronto para ativar.`,
+          );
+          void inspecionarServidorBanco(montado.destino)
+            .then((insp) => {
+              setBancosDestino(insp.bancos_destino);
+              setBancosOrigem(insp.bancos_origem);
+              setTabelasDestino(insp.tabelas);
+              setBancoInspecionado(insp.banco_selecionado);
+            })
+            .catch(() => undefined);
+          return;
+        }
+
+        setOperacaoId(res.operacaoId);
+        setOperacaoCopiaId(res.operacaoId);
+        setHashValidado(res.hashValidado);
         setBancoInspecionado(montado.destino.banco);
-        qc.setQueryData(chaveOperacaoBanco(resp.operacao_id), resp.operacao);
+        qc.setQueryData(chaveOperacaoBanco(res.operacaoId), res.resp.operacao);
         setModalAcao(null);
         setAvisoOk('Cópia iniciada.');
         return;
@@ -528,9 +511,14 @@ export function ConteudoBancoDados({
     }
   };
 
+  const destinoInicialModal = resolverDestinoInicialModal({
+    formBanco: form.banco,
+    bancoAtual: dados.servidor.banco,
+    bancosDestino,
+  });
   const opcoesBancosDestino = montarOpcoesBancos(
     bancosDestino.map((b) => b.nome),
-    form.banco,
+    destinoInicialModal,
   );
   const opcoesBancosOrigem = montarOpcoesBancos(bancosOrigem, dados.servidor.banco);
 
@@ -821,24 +809,29 @@ export function ConteudoBancoDados({
           />
         </RodapeFixo>
       ) : (
-        <RodapeFixo>
+        <RodapeFixo
+          inicio={
+            dados.pode_reverter ? (
+              <Button
+                variant="danger"
+                data-testid="banco.btn.reverter"
+                disabled={copiaEmAndamento || bloqueioVirada}
+                onClick={() => abrirModal('reverter')}
+                className="max-sm:w-full"
+              >
+                {T.btnReverter}
+              </Button>
+            ) : undefined
+          }
+        >
           <Button
             variant="secondary"
             data-testid="banco.btn.testar"
-            disabled={testando || copiaEmAndamento}
+            disabled={testando || copiaEmAndamento || bloqueioVirada}
             onClick={() => void aoTestar()}
             className="max-sm:w-full"
           >
             {testando ? 'Testando…' : T.btnTestar}
-          </Button>
-          <Button
-            variant="secondary"
-            data-testid="banco.btn.preparar"
-            disabled={!podePreparar}
-            onClick={() => abrirModal('preparar')}
-            className="max-sm:w-full"
-          >
-            {T.btnPreparar}
           </Button>
           <Button
             variant="secondary"
@@ -873,15 +866,6 @@ export function ConteudoBancoDados({
               await Promise.all(tarefas);
             }}
           />
-          <button
-            type="button"
-            data-testid="banco.btn.reverter"
-            disabled={!dados.pode_reverter || copiaEmAndamento || bloqueioVirada}
-            onClick={() => abrirModal('reverter')}
-            className={CLASSE_BOTAO_REVERTER}
-          >
-            {T.btnReverter}
-          </button>
         </RodapeFixo>
       )}
 
@@ -892,7 +876,7 @@ export function ConteudoBancoDados({
           destinoResumo={{
             host: form.host.trim() || '—',
             porta: form.porta.trim() || '5432',
-            banco: form.banco.trim() || 'macuxi',
+            banco: modalAcao === 'copiar' ? destinoInicialModal : form.banco.trim() || dados.servidor.banco,
           }}
           bancosDestino={bancosDestino}
           opcoesDestino={opcoesBancosDestino}
@@ -1269,6 +1253,7 @@ export function ModalConfirmacaoBanco({
   bancosDestino = [],
   opcoesDestino,
   opcoesOrigem,
+  origemInicial,
   destinoPadraoTemDados = false,
   forcarSobrescrita = false,
   exigirSobrescrita,
@@ -1283,6 +1268,8 @@ export function ModalConfirmacaoBanco({
   bancosDestino?: ResumoBancoServidor[];
   opcoesDestino?: string[];
   opcoesOrigem?: string[];
+  /** Permite inicializar a origem em testes determinísticos SSR (ex.: `'__limpo__'`). */
+  origemInicial?: string;
   destinoPadraoTemDados?: boolean;
   forcarSobrescrita?: boolean;
   /** Compatibilidade para testes diretos do modal. */
@@ -1298,14 +1285,19 @@ export function ModalConfirmacaoBanco({
     banco_destino?: string;
   }) => Promise<void>;
 }) {
+  const destinoInicial = resolverDestinoInicialModal({
+    formBanco: destinoResumo.banco,
+    bancoAtual: dados.servidor.banco,
+    bancosDestino,
+  });
   const listaDestino = montarOpcoesBancos(
     opcoesDestino ?? bancosDestino.map((b) => b.nome),
-    destinoResumo.banco,
+    destinoInicial,
   );
   const listaOrigem = montarOpcoesBancos(opcoesOrigem ?? [], dados.servidor.banco);
 
-  const [bancoOrigem, setBancoOrigem] = useState(dados.servidor.banco);
-  const [bancoDestino, setBancoDestino] = useState(destinoResumo.banco);
+  const [bancoOrigem, setBancoOrigem] = useState(origemInicial ?? dados.servidor.banco);
+  const [bancoDestino, setBancoDestino] = useState(destinoInicial);
   const [senha, setSenha] = useState('');
   const [verSenha, setVerSenha] = useState(false);
   const [totp, setTotp] = useState('');
@@ -1314,41 +1306,37 @@ export function ModalConfirmacaoBanco({
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  const modoBancoLimpo = acao === 'copiar' && bancoOrigem === ORIGEM_BANCO_LIMPO;
+
   const exigirSobrescritaAtual =
-    (acao === 'copiar' || acao === 'preparar') &&
+    acao === 'copiar' &&
     (Boolean(exigirSobrescrita) ||
       forcarSobrescrita ||
       sobrescritaLocal ||
       bancoTemDadosOuTabelas(
         bancosDestino,
         bancoDestino,
-        bancoDestino === destinoResumo.banco && destinoPadraoTemDados,
+        bancoDestino === destinoInicial && destinoPadraoTemDados,
       ));
 
-  const titulos: Record<AcaoModalBanco, { titulo: string; botao: string; resumo?: string }> = {
-    preparar: {
-      titulo: 'Confirmar preparo',
-      botao: 'Confirmar e preparar',
-    },
-    copiar: {
-      titulo: 'Confirmar cópia',
-      botao: 'Confirmar e copiar',
-    },
-    ativar: {
-      titulo: 'Confirmar ativação',
-      botao: 'Confirmar e ativar',
-      resumo: `${dados.servidor.host}:${dados.servidor.porta}/${dados.servidor.banco} → ${destinoResumo.host}:${destinoResumo.porta}/${destinoResumo.banco}`,
-    },
-    reverter: {
-      titulo: 'Confirmar reversão',
-      botao: 'Confirmar reversão',
-      resumo: dados.banco_anterior
-        ? `${dados.banco_anterior.host}:${dados.banco_anterior.porta}/${dados.banco_anterior.banco}`
-        : 'Instância anterior',
-    },
-  };
-
-  const info = titulos[acao];
+  const info: { titulo: string; botao: string; resumo?: string } =
+    acao === 'copiar'
+      ? modoBancoLimpo
+        ? { titulo: 'Criar banco limpo', botao: 'Confirmar banco limpo' }
+        : { titulo: 'Confirmar cópia', botao: 'Confirmar cópia' }
+      : acao === 'ativar'
+        ? {
+            titulo: 'Confirmar ativação',
+            botao: 'Confirmar e ativar',
+            resumo: `${dados.servidor.host}:${dados.servidor.porta}/${dados.servidor.banco} → ${destinoResumo.host}:${destinoResumo.porta}/${destinoResumo.banco}`,
+          }
+        : {
+            titulo: 'Confirmar reversão',
+            botao: 'Confirmar reversão',
+            resumo: dados.banco_anterior
+              ? `${dados.banco_anterior.host}:${dados.banco_anterior.porta}/${dados.banco_anterior.banco}`
+              : 'Instância anterior',
+          };
 
   const confirmar = async () => {
     setErro(null);
@@ -1371,7 +1359,6 @@ export function ModalConfirmacaoBanco({
         codigo_totp: totp.trim() || null,
         confirmar_sobrescrita: sobrescrever,
         ...(acao === 'copiar' ? { banco_origem: bancoOrigem, banco_destino: bancoDestino } : {}),
-        ...(acao === 'preparar' ? { banco_destino: bancoDestino } : {}),
       });
     } catch (e) {
       if (e instanceof ErroPortal && (e.codigo === CODIGOS_BANCO_DADOS.totpObrigatorio || e.codigo === CODIGOS_BANCO_DADOS.totpInvalido)) {
@@ -1412,26 +1399,6 @@ export function ModalConfirmacaoBanco({
       <div className="flex flex-col gap-3">
         {erro && <Notice tone="danger">{erro}</Notice>}
 
-        {acao === 'preparar' && (
-          <CampoFormulario rotulo={`Banco a preparar · ${destinoResumo.host}`}>
-            <select
-              data-testid="banco.modal.banco-preparar"
-              value={bancoDestino}
-              onChange={(e) => {
-                setBancoDestino(e.target.value);
-                setSobrescrever(false);
-              }}
-              className={CLASSE_CAMPO}
-            >
-              {listaDestino.map((nome) => (
-                <option key={nome} value={nome}>
-                  {nome}
-                </option>
-              ))}
-            </select>
-          </CampoFormulario>
-        )}
-
         {acao === 'copiar' && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <CampoFormulario rotulo={`Origem · ${dados.servidor.host}`}>
@@ -1443,9 +1410,10 @@ export function ModalConfirmacaoBanco({
               >
                 {listaOrigem.map((nome) => (
                   <option key={nome} value={nome}>
-                    {nome === dados.servidor.banco ? `${nome} (atual)` : nome}
+                    {nome === dados.servidor.banco ? `${nome} (atual · cópia completa)` : nome}
                   </option>
                 ))}
+                <option value={ORIGEM_BANCO_LIMPO}>{ROTULO_ORIGEM_BANCO_LIMPO}</option>
               </select>
             </CampoFormulario>
 
@@ -1472,9 +1440,7 @@ export function ModalConfirmacaoBanco({
         {exigirSobrescritaAtual && (
           <div className="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-3" data-testid="banco.modal.sobrescrita">
             <span className="text-[13px] font-semibold text-warning">
-              {acao === 'preparar'
-                ? 'O banco selecionado já possui dados e será sobrescrito.'
-                : 'O destino já possui dados e será sobrescrito.'}
+              O destino já possui dados e será sobrescrito.
             </span>
             <label className="flex cursor-pointer items-start gap-2 text-[13px] text-ink">
               <input
@@ -1484,7 +1450,7 @@ export function ModalConfirmacaoBanco({
                 onChange={(e) => setSobrescrever(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-accent"
               />
-              <span>{acao === 'preparar' ? 'Confirmo sobrescrever o banco.' : 'Confirmo sobrescrever o destino.'}</span>
+              <span>Confirmo sobrescrever o destino.</span>
             </label>
           </div>
         )}

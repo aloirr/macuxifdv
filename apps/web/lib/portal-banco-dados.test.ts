@@ -23,6 +23,7 @@ import {
   montarDestinoDoFormulario,
   montarOpcoesBancos,
   podeAtivarServidor,
+  resolverDestinoInicialModal,
   rotuloSituacaoBanco,
   situacaoBancoExcecao,
   vectorConforme,
@@ -185,5 +186,13 @@ describe('RN-BD-08 e RN-BD-09: formulário e trava pré-ativação', () => {
       'macuxi_fdv',
       'macuxi_novo',
     ]);
+
+    const bancosComErp = [
+      { nome: 'macuxierp', tamanho_bytes: 500, tabelas_qtd: 90, ultima_migracao: '0042', rls_violacoes: 0, situacao: 'outro_sistema' as const },
+      ...bancos,
+    ];
+    expect(resolverDestinoInicialModal({ formBanco: 'macuxi_fdv', bancoAtual: 'macuxi', bancosDestino: bancosComErp })).toBe('macuxi_fdv');
+    expect(resolverDestinoInicialModal({ formBanco: '  ', bancoAtual: 'macuxi', bancosDestino: bancosComErp })).toBe('macuxi');
+    expect(resolverDestinoInicialModal({ formBanco: 'macuxierp', bancoAtual: 'macuxi', bancosDestino: bancosComErp })).toBe('macuxi');
   });
 });
