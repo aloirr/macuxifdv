@@ -48,4 +48,6 @@ export * from './consumidor-erp';
 export * from './guia-conector-pdf';
 export * from './simular-impostos';
 export * from './estorno-faturamento-hub';
+export * from './filial-conflito';
+
 

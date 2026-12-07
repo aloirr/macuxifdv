@@ -31,7 +31,9 @@ import {
   avisosReferenciaFraca,
   contarDuplicadasNoLote,
   emailsDeVendedorParaConferir,
+  recusarFiliaisEmConflito,
   recusarVendedoresComEmailEmOutraEmpresa,
+  type FilialExistenteMonitor,
   siglasParaConferir,
   verificarMedidas,
   dadosParaConsultaCadastro,
@@ -167,7 +169,11 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   const mail = recusarVendedoresComEmailEmOutraEmpresa(lote.entidade, med.aceitas, emOutraEmpresa);
   // o log leva só o external_id, nunca o e-mail
   for (const e of mail.erros) ctx.log.warn({ lote_id: lote.id, entidade: lote.entidade, external_id: e.external_id, codigo: e.codigo }, 'vendedor recusado: e-mail em outra empresa');
-  const aceitasValidas = mail.aceitas;
+  // CICLO-02/03 (RN-CORE-39): filial com código ou CNPJ já ocupado por outra filial viva (outro external_id) é recusada formalmente no Monitor de Integração
+  const existentesFilial = lote.entidade === 'filial' && mail.aceitas.length > 0 ? await todasFiliaisDoCore(ctx) : [];
+  const fil = recusarFiliaisEmConflito(lote.entidade, mail.aceitas, existentesFilial);
+  for (const e of fil.erros) ctx.log.warn({ lote_id: lote.id, entidade: lote.entidade, external_id: e.external_id, campo: e.campo, codigo: e.codigo }, 'filial recusada: conflito de código ou CNPJ com outra filial');
+  const aceitasValidas = fil.aceitas;
   // referência fraca (produto -> nó do catálogo): aviso, a linha entra normalmente
   const fracas = new Set<string>();
   for (const l of aceitasValidas) for (const r of referenciasFracasDoRegistro(lote.entidade, l.registro)) fracas.add(r.external_id);
@@ -265,7 +271,7 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   // ---- erros por linha: um por (origem, índice) — a unique do banco; o primeiro campo com problema basta
   const errosHub: LinhaErro[] = [];
   const vistos = new Set<number>();
-  for (const e of [...v.erros, ...ref.erros, ...med.erros, ...mail.erros]) {
+  for (const e of [...v.erros, ...ref.erros, ...med.erros, ...mail.erros, ...fil.erros]) {
     if (vistos.has(e.indice)) continue;
     vistos.add(e.indice);
     errosHub.push({ ...e, origem: 'hub' });
@@ -401,6 +407,17 @@ async function filiaisDoCore(ctx: ContextoConsumo, ids: readonly string[]): Prom
     return new Set();
   }
   return achadas;
+}
+
+/** CICLO-02/03 / RN-CORE-39: filiais vivas do tenant no Core (`core.filiais@1`) para detectar conflito de código/CNPJ antes do consumo; consulta indisponível = lista vazia (o Core revalida). */
+async function todasFiliaisDoCore(ctx: ContextoConsumo): Promise<FilialExistenteMonitor[]> {
+  try {
+    const r = await ctx.consultar(CONSULTA_FILIAIS, {});
+    return r.filiais.map((f) => ({ id: f.id, codigo: f.codigo, external_id: f.external_id ?? null, cnpj: f.cnpj ?? null }));
+  } catch (e) {
+    if (!ehConsultaIndisponivel(e)) ctx.log.warn({ consulta: 'core.filiais@1' }, 'não foi possível conferir conflitos de filial no Core; o consumidor do Core revalidará');
+    return [];
+  }
 }
 
 async function avisarCadastroIncompleto(ctx: ContextoConsumo, aceitas: readonly LinhaValida[]): Promise<AvisoLinha[]> {
