@@ -13,8 +13,22 @@
  * tenant não chegam ao consumidor, valem os padrões.
  */
 import { CONSULTA_CADASTRO_CLIENTE, CONSULTA_FILIAIS, CONSULTA_MEDIDAS } from '@macuxi/core/contracts';
-import { definirConsumidor, ehConsultaIndisponivel, type ClienteBanco, type ContextoConsumo } from '@macuxi/platform-sdk';
-import { CAMPO_SOMA_CONTROLE, type AvisoLinha, type Cursor, type Entidade, type EstadoLote, type LinhaErro, type LinhaInvalidaConector, type LoteRecebidoEvento } from '../contracts';
+import {
+  definirConsumidor,
+  ehConsultaIndisponivel,
+  type ClienteBanco,
+  type ContextoConsumo,
+} from '@macuxi/platform-sdk';
+import {
+  CAMPO_SOMA_CONTROLE,
+  type AvisoLinha,
+  type Cursor,
+  type Entidade,
+  type EstadoLote,
+  type LinhaErro,
+  type LinhaInvalidaConector,
+  type LoteRecebidoEvento,
+} from '../contracts';
 import {
   avancarCursor,
   calcularInativacao,
@@ -32,8 +46,10 @@ import {
   contarDuplicadasNoLote,
   emailsDeVendedorParaConferir,
   recusarFiliaisEmConflito,
+  recusarFormasPagamentoEmConflito,
   recusarVendedoresComEmailEmOutraEmpresa,
   type FilialExistenteMonitor,
+  type FormaPagamentoExistenteHub,
   siglasParaConferir,
   verificarMedidas,
   dadosParaConsultaCadastro,
@@ -57,7 +73,8 @@ import { lerParametrosHub } from './parametros';
 
 const BLOCO = 500;
 const iso = (v: Date | string): string => (v instanceof Date ? v.toISOString() : new Date(v).toISOString());
-const blocos = <T>(xs: readonly T[], n = BLOCO): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
+const blocos = <T>(xs: readonly T[], n = BLOCO): T[][] =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
 interface LinhaLote {
   id: string;
@@ -101,13 +118,22 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   const tenantId = ctx.envelope.tenant_id;
 
   // ---- ordem de dependência (RN-INT-04)
-  const { rows: fila } = await db.query<{ lote_id: string; conector_id: string; entidade: Entidade; status: EstadoLote; recebido_em: Date; parte: number | null }>(
+  const { rows: fila } = await db.query<{
+    lote_id: string;
+    conector_id: string;
+    entidade: Entidade;
+    status: EstadoLote;
+    recebido_em: Date;
+    parte: number | null;
+  }>(
     `select id as lote_id, conector_id, entidade, status, recebido_em, sessao_parte as parte
        from integracao.lote where tenant_id = $1 and status in ('recebido', 'processando') and deleted_at is null`,
     [tenantId],
   );
   const naFila: LoteNaFila[] = fila.map((l) => ({ ...l, recebido_em: iso(l.recebido_em) }));
-  const ordem = ordenarFilaAplicacao(naFila, agora, { esperaMaxDependenciaMin: PARAMETROS_PADRAO.esperaMaxDependenciaMin });
+  const ordem = ordenarFilaAplicacao(naFila, agora, {
+    esperaMaxDependenciaMin: PARAMETROS_PADRAO.esperaMaxDependenciaMin,
+  });
   if (!ordem.prontos.some((p) => p.lote_id === lote.id)) {
     const espera = ordem.aguardando.find((a) => a.lote.lote_id === lote.id);
     // a outbox repete com espera crescente (5 s, 10 s…); depois de esperaMaxDependenciaMin a dependência não segura mais
@@ -118,7 +144,10 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
     );
   }
 
-  const { rows: st } = await db.query<{ corpo: CorpoStaging | null }>('select corpo from integracao.lote_staging where tenant_id = $1 and lote_id = $2', [tenantId, lote.id]);
+  const { rows: st } = await db.query<{ corpo: CorpoStaging | null }>(
+    'select corpo from integracao.lote_staging where tenant_id = $1 and lote_id = $2',
+    [tenantId, lote.id],
+  );
   const corpo = st[0]?.corpo ?? null;
   if (!corpo) {
     await db.query(
@@ -126,13 +155,28 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
               ultimo_erro = 'Conteúdo do lote indisponível no staging. Reenvie o lote pelo Conector.' where tenant_id = $1 and id = $2`,
       [tenantId, lote.id],
     );
-    await ctx.publicar(EVENTO_LOTE_CONCLUIDO, { lote_id: lote.id, entidade: lote.entidade, modo: lote.modo, status: 'falhou', recebidas: lote.recebidas, com_erro: lote.recebidas, concluido_em: agora }, lote.id);
+    await ctx.publicar(
+      EVENTO_LOTE_CONCLUIDO,
+      {
+        lote_id: lote.id,
+        entidade: lote.entidade,
+        modo: lote.modo,
+        status: 'falhou',
+        recebidas: lote.recebidas,
+        com_erro: lote.recebidas,
+        concluido_em: agora,
+      },
+      lote.id,
+    );
     return;
   }
 
   // ---- linhas inválidas do Conector (RN-INT-03) e validação das do Hub (RN-INT-02)
   const trat = tratarLinhasInvalidasConector(
-    { linhas_invalidas: corpo.linhas_invalidas ?? [], linhas_invalidas_omitidas: corpo.linhas_invalidas_omitidas ?? 0 },
+    {
+      linhas_invalidas: corpo.linhas_invalidas ?? [],
+      linhas_invalidas_omitidas: corpo.linhas_invalidas_omitidas ?? 0,
+    },
     { limite: PARAMETROS_PADRAO.limiteLinhasInvalidas },
   );
   const registros = corpo.registros ?? [];
@@ -163,20 +207,61 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   const ref = verificarReferencias(lote.entidade, v.validas, existentesRef);
   // medida (RN-CORE-19): sigla não cadastrada/inativa = referencia_ausente; sem como conferir (consulta indisponível), não recusa
   const situacaoMedidas = await situacaoDasMedidas(ctx, siglasParaConferir(lote.entidade, ref.aceitas));
-  const med = verificarMedidas(lote.entidade, ref.aceitas as LinhaValida[], situacaoMedidas && situacaoMedidas.ativas, situacaoMedidas?.inativas);
+  const med = verificarMedidas(
+    lote.entidade,
+    ref.aceitas as LinhaValida[],
+    situacaoMedidas && situacaoMedidas.ativas,
+    situacaoMedidas?.inativas,
+  );
   // RN-CORE-32 (ADR 0078, D5): vendedor com e-mail vivo em outra empresa é recusado; o resto do lote segue
-  const emOutraEmpresa = await emailsEmOutraEmpresa(db, emailsDeVendedorParaConferir(lote.entidade, med.aceitas));
+  const emOutraEmpresa = await emailsEmOutraEmpresa(
+    db,
+    emailsDeVendedorParaConferir(lote.entidade, med.aceitas),
+  );
   const mail = recusarVendedoresComEmailEmOutraEmpresa(lote.entidade, med.aceitas, emOutraEmpresa);
   // o log leva só o external_id, nunca o e-mail
-  for (const e of mail.erros) ctx.log.warn({ lote_id: lote.id, entidade: lote.entidade, external_id: e.external_id, codigo: e.codigo }, 'vendedor recusado: e-mail em outra empresa');
+  for (const e of mail.erros)
+    ctx.log.warn(
+      { lote_id: lote.id, entidade: lote.entidade, external_id: e.external_id, codigo: e.codigo },
+      'vendedor recusado: e-mail em outra empresa',
+    );
   // CICLO-02/03 (RN-CORE-39): filial com código ou CNPJ já ocupado por outra filial viva (outro external_id) é recusada formalmente no Monitor de Integração
-  const existentesFilial = lote.entidade === 'filial' && mail.aceitas.length > 0 ? await todasFiliaisDoCore(ctx) : [];
+  const existentesFilial =
+    lote.entidade === 'filial' && mail.aceitas.length > 0 ? await todasFiliaisDoCore(ctx) : [];
   const fil = recusarFiliaisEmConflito(lote.entidade, mail.aceitas, existentesFilial);
-  for (const e of fil.erros) ctx.log.warn({ lote_id: lote.id, entidade: lote.entidade, external_id: e.external_id, campo: e.campo, codigo: e.codigo }, 'filial recusada: conflito de código ou CNPJ com outra filial');
-  const aceitasValidas = fil.aceitas;
+  for (const e of fil.erros)
+    ctx.log.warn(
+      {
+        lote_id: lote.id,
+        entidade: lote.entidade,
+        external_id: e.external_id,
+        campo: e.campo,
+        codigo: e.codigo,
+      },
+      'filial recusada: conflito de código ou CNPJ com outra filial',
+    );
+  // FDV-02 (RN-VEN-24 / RN-INT-04): forma de pagamento com código normalizado já ocupado por outro external_id é recusada formalmente no Monitor de Integração
+  const existentesForma =
+    lote.entidade === 'forma_pagamento' && fil.aceitas.length > 0
+      ? await formasPagamentoDoHub(db, tenantId)
+      : [];
+  const forma = recusarFormasPagamentoEmConflito(lote.entidade, fil.aceitas, existentesForma);
+  for (const e of forma.erros)
+    ctx.log.warn(
+      {
+        lote_id: lote.id,
+        entidade: lote.entidade,
+        external_id: e.external_id,
+        campo: e.campo,
+        codigo: e.codigo,
+      },
+      'forma de pagamento recusada: código já ocupado por outro external_id',
+    );
+  const aceitasValidas = forma.aceitas;
   // referência fraca (produto -> nó do catálogo): aviso, a linha entra normalmente
   const fracas = new Set<string>();
-  for (const l of aceitasValidas) for (const r of referenciasFracasDoRegistro(lote.entidade, l.registro)) fracas.add(r.external_id);
+  for (const l of aceitasValidas)
+    for (const r of referenciasFracasDoRegistro(lote.entidade, l.registro)) fracas.add(r.external_id);
   const achadasFracas = new Set<string>();
   for (const bloco of blocos([...fracas])) {
     const { rows } = await db.query<{ external_id: string }>(
@@ -199,7 +284,14 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   const cls = classificarMudancas(aceitasValidas, existentes);
   const mudaram = [...cls.novas, ...cls.atualizadas];
   // RN-INT-14: cliente sem campo obrigatório é aplicado normalmente e ganha o aviso `cadastro_incompleto` (decisão do Core)
-  const avisos: AvisoLinha[] = anotarLinhaDoArquivo([...v.avisos, ...avisosFracos, ...(lote.entidade === 'cliente' ? await avisarCadastroIncompleto(ctx, aceitasValidas) : [])], corpo.linhas_arquivo);
+  const avisos: AvisoLinha[] = anotarLinhaDoArquivo(
+    [
+      ...v.avisos,
+      ...avisosFracos,
+      ...(lote.entidade === 'cliente' ? await avisarCadastroIncompleto(ctx, aceitasValidas) : []),
+    ],
+    corpo.linhas_arquivo,
+  );
 
   // ---- gravação: upsert monotônico (a guarda repete a regra no banco) e visto_em/sessao_id de todo registro aceito
   for (const bloco of blocos(mudaram)) {
@@ -260,7 +352,14 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
           external_id: l.external_id,
           acao: ativo ? (criada ? 'criado' : 'atualizado') : 'inativado',
           hash: l.hash,
-          ...(ativo ? { registro: lote.entidade === 'cliente' ? traduzirCanalDoCliente(l.registro as object, deParaCanal) : l.registro } : {}),
+          ...(ativo
+            ? {
+                registro:
+                  lote.entidade === 'cliente'
+                    ? traduzirCanalDoCliente(l.registro as object, deParaCanal)
+                    : l.registro,
+              }
+            : {}),
           ocorrido_em: agora,
         },
         null,
@@ -271,7 +370,7 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
   // ---- erros por linha: um por (origem, índice) — a unique do banco; o primeiro campo com problema basta
   const errosHub: LinhaErro[] = [];
   const vistos = new Set<number>();
-  for (const e of [...v.erros, ...ref.erros, ...med.erros, ...mail.erros, ...fil.erros]) {
+  for (const e of [...v.erros, ...ref.erros, ...med.erros, ...mail.erros, ...fil.erros, ...forma.erros]) {
     if (vistos.has(e.indice)) continue;
     vistos.add(e.indice);
     errosHub.push({ ...e, origem: 'hub' });
@@ -294,7 +393,11 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
         bloco.map((e) => e.mensagem.slice(0, 1000)),
         bloco.map((e) => e.reprocessavel),
         // o conteúdo da linha só é guardado para reprocessar (referência ausente / falha); nunca para erro de validação
-        bloco.map((e) => (e.origem !== 'conector' && e.reprocessavel ? JSON.stringify(registroPorIndice.get(e.indice) ?? null) : null)),
+        bloco.map((e) =>
+          e.origem !== 'conector' && e.reprocessavel
+            ? JSON.stringify(registroPorIndice.get(e.indice) ?? null)
+            : null,
+        ),
         bloco.map((e) => e.external_id),
       ],
     );
@@ -311,11 +414,17 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
     obsoletas: cls.obsoletas.length,
     invalidas_conector: trat.totalComErro,
   });
-  const { rows: cur } = await db.query<{ cursor_alterado_em: Date | null; cursor_external_id: string | null }>(
+  const { rows: cur } = await db.query<{
+    cursor_alterado_em: Date | null;
+    cursor_external_id: string | null;
+  }>(
     'select cursor_alterado_em, cursor_external_id from integracao.cursor_entidade where tenant_id = $1 and conector_id = $2 and entidade = $3 and deleted_at is null',
     [tenantId, lote.conector_id, lote.entidade],
   );
-  const atual: Cursor | null = cur[0]?.cursor_alterado_em && cur[0].cursor_external_id ? { alterado_em: iso(cur[0].cursor_alterado_em), external_id: cur[0].cursor_external_id } : null;
+  const atual: Cursor | null =
+    cur[0]?.cursor_alterado_em && cur[0].cursor_external_id
+      ? { alterado_em: iso(cur[0].cursor_alterado_em), external_id: cur[0].cursor_external_id }
+      : null;
   const av = avancarCursor(atual, cursorDoLote(aceitasValidas), resultado.status);
   if (av.avancou && av.cursor) {
     await db.query(
@@ -351,22 +460,51 @@ export async function aplicarLote(payload: LoteRecebidoEvento, ctx: ContextoCons
 
   // ---- sessão de carga completa (RN-INT-06)
   if (lote.sessao_id) {
-    await fecharSessaoSeCompleta(db, ctx, { tenantId, agora, lote, aceitas: aceitasValidas, errosHub, trat, omitidasDoConector: Math.max(0, corpo.linhas_invalidas_omitidas ?? 0) });
+    await fecharSessaoSeCompleta(db, ctx, {
+      tenantId,
+      agora,
+      lote,
+      aceitas: aceitasValidas,
+      errosHub,
+      trat,
+      omitidasDoConector: Math.max(0, corpo.linhas_invalidas_omitidas ?? 0),
+    });
   }
 
   await ctx.publicar(
     EVENTO_LOTE_CONCLUIDO,
-    { lote_id: lote.id, entidade: lote.entidade, modo: lote.modo, status: resultado.status, recebidas: c.recebidas, com_erro: c.com_erro, concluido_em: agora },
+    {
+      lote_id: lote.id,
+      entidade: lote.entidade,
+      modo: lote.modo,
+      status: resultado.status,
+      recebidas: c.recebidas,
+      com_erro: c.com_erro,
+      concluido_em: agora,
+    },
     lote.id,
   );
-  ctx.log.info({ lote_id: lote.id, entidade: lote.entidade, status: resultado.status, novas: c.novas, atualizadas: c.atualizadas, com_erro: c.com_erro }, 'lote aplicado');
+  ctx.log.info(
+    {
+      lote_id: lote.id,
+      entidade: lote.entidade,
+      status: resultado.status,
+      novas: c.novas,
+      atualizadas: c.atualizadas,
+      com_erro: c.com_erro,
+    },
+    'lote aplicado',
+  );
 }
 
 /** RN-CORE-32: dos e-mails normalizados, os vivos em outra empresa (`plataforma.email_em_outra_empresa`, migração 0111; só o booleano). */
 async function emailsEmOutraEmpresa(db: ClienteBanco, emails: readonly string[]): Promise<Set<string>> {
   const achados = new Set<string>();
   for (const bloco of blocos(emails)) {
-    const { rows } = await db.query<{ email: string }>('select e as email from unnest($1::text[]) as e where plataforma.email_em_outra_empresa(e)', [bloco]);
+    const { rows } = await db.query<{ email: string }>(
+      'select e as email from unnest($1::text[]) as e where plataforma.email_em_outra_empresa(e)',
+      [bloco],
+    );
     for (const r of rows) achados.add(r.email);
   }
   return achados;
@@ -378,7 +516,10 @@ async function emailsEmOutraEmpresa(db: ClienteBanco, emails: readonly string[])
  * ninguém é recusado por isso.
  * A consulta está em `manifest.usaConsultas`.
  */
-async function situacaoDasMedidas(ctx: ContextoConsumo, siglas: readonly string[]): Promise<{ ativas: Set<string>; inativas: Set<string> } | null> {
+async function situacaoDasMedidas(
+  ctx: ContextoConsumo,
+  siglas: readonly string[],
+): Promise<{ ativas: Set<string>; inativas: Set<string> } | null> {
   if (siglas.length === 0) return { ativas: new Set(), inativas: new Set() };
   const ativas = new Set<string>();
   const inativas = new Set<string>();
@@ -388,7 +529,11 @@ async function situacaoDasMedidas(ctx: ContextoConsumo, siglas: readonly string[
       for (const m of r.medidas) (m.ativo ? ativas : inativas).add(m.sigla.toUpperCase());
     }
   } catch (e) {
-    if (!ehConsultaIndisponivel(e)) ctx.log.warn({ consulta: 'core.medidas@1' }, 'não foi possível conferir as medidas; o lote segue sem a conferência');
+    if (!ehConsultaIndisponivel(e))
+      ctx.log.warn(
+        { consulta: 'core.medidas@1' },
+        'não foi possível conferir as medidas; o lote segue sem a conferência',
+      );
     return null;
   }
   return { ativas, inativas };
@@ -403,7 +548,11 @@ async function filiaisDoCore(ctx: ContextoConsumo, ids: readonly string[]): Prom
       for (const f of r.por_external_id) achadas.add(f.external_id);
     }
   } catch (e) {
-    if (!ehConsultaIndisponivel(e)) ctx.log.warn({ consulta: 'core.filiais@1' }, 'não foi possível conferir as filiais; vale só o que o Hub já recebeu');
+    if (!ehConsultaIndisponivel(e))
+      ctx.log.warn(
+        { consulta: 'core.filiais@1' },
+        'não foi possível conferir as filiais; vale só o que o Hub já recebeu',
+      );
     return new Set();
   }
   return achadas;
@@ -413,24 +562,59 @@ async function filiaisDoCore(ctx: ContextoConsumo, ids: readonly string[]): Prom
 async function todasFiliaisDoCore(ctx: ContextoConsumo): Promise<FilialExistenteMonitor[]> {
   try {
     const r = await ctx.consultar(CONSULTA_FILIAIS, {});
-    return r.filiais.map((f) => ({ id: f.id, codigo: f.codigo, external_id: f.external_id ?? null, cnpj: f.cnpj ?? null }));
+    return r.filiais.map((f) => ({
+      id: f.id,
+      codigo: f.codigo,
+      external_id: f.external_id ?? null,
+      cnpj: f.cnpj ?? null,
+    }));
   } catch (e) {
-    if (!ehConsultaIndisponivel(e)) ctx.log.warn({ consulta: 'core.filiais@1' }, 'não foi possível conferir conflitos de filial no Core; o consumidor do Core revalidará');
+    if (!ehConsultaIndisponivel(e))
+      ctx.log.warn(
+        { consulta: 'core.filiais@1' },
+        'não foi possível conferir conflitos de filial no Core; o consumidor do Core revalidará',
+      );
     return [];
   }
 }
 
-async function avisarCadastroIncompleto(ctx: ContextoConsumo, aceitas: readonly LinhaValida[]): Promise<AvisoLinha[]> {
+/** FDV-02 / RN-VEN-24: formas de pagamento vivas do tenant no Hub (`integracao.registro_atual`) para validar unicidade de código normalizado antes de gravar e evitar efeito cascata nos prazos filhos. */
+async function formasPagamentoDoHub(
+  db: ClienteBanco,
+  tenantId: string,
+): Promise<FormaPagamentoExistenteHub[]> {
+  const { rows } = await db.query<{ external_id: string; codigo: string | null }>(
+    "select external_id, payload->>'codigo' as codigo from integracao.registro_atual where tenant_id = $1 and entidade = 'forma_pagamento' and deleted_at is null order by aplicado_em asc, external_id asc",
+    [tenantId],
+  );
+  return rows;
+}
+
+async function avisarCadastroIncompleto(
+  ctx: ContextoConsumo,
+  aceitas: readonly LinhaValida[],
+): Promise<AvisoLinha[]> {
   if (aceitas.length === 0) return [];
   const avisos: AvisoLinha[] = [];
   for (const bloco of blocos(aceitas, 500)) {
     // o Core fora do ar para o tenant (ConsultaIndisponivel) não derruba o lote: sem consulta, sem aviso
-    const r = await ctx.consultar(CONSULTA_CADASTRO_CLIENTE, { clientes: bloco.map((l) => dadosParaConsultaCadastro(l.registro as Parameters<typeof dadosParaConsultaCadastro>[0])) }).catch((e: unknown) => {
-      if (ehConsultaIndisponivel(e)) return null;
-      throw e;
-    });
+    const r = await ctx
+      .consultar(CONSULTA_CADASTRO_CLIENTE, {
+        clientes: bloco.map((l) =>
+          dadosParaConsultaCadastro(l.registro as Parameters<typeof dadosParaConsultaCadastro>[0]),
+        ),
+      })
+      .catch((e: unknown) => {
+        if (ehConsultaIndisponivel(e)) return null;
+        throw e;
+      });
     if (r === null) return avisos;
-    avisos.push(...avisosCadastroIncompleto(bloco.map((l) => ({ indice: l.indice, external_id: l.external_id })), r.resultados));
+    avisos.push(
+      ...avisosCadastroIncompleto(
+        bloco.map((l) => ({ indice: l.indice, external_id: l.external_id })),
+        r.resultados,
+      ),
+    );
   }
   return avisos;
 }
@@ -462,7 +646,13 @@ async function fecharSessaoSeCompleta(
       [tenantId, sessaoId, bloco],
     );
   }
-  const { rows: s } = await db.query<{ iniciada_em: Date; ultima_parte: number | null; situacao: string; linhas_sem_identificacao: number; invalidas_omitidas: number }>(
+  const { rows: s } = await db.query<{
+    iniciada_em: Date;
+    ultima_parte: number | null;
+    situacao: string;
+    linhas_sem_identificacao: number;
+    invalidas_omitidas: number;
+  }>(
     `update integracao.sessao_carga set linhas_sem_identificacao = linhas_sem_identificacao + $3, invalidas_omitidas = invalidas_omitidas + $4
       where tenant_id = $1 and id = $2
       returning iniciada_em, ultima_parte, situacao, linhas_sem_identificacao, invalidas_omitidas`,
@@ -471,17 +661,30 @@ async function fecharSessaoSeCompleta(
   const sessao = s[0];
   if (!sessao || sessao.situacao !== 'aberta') return;
 
-  const { rows: partes } = await db.query<{ sessao_parte: number; sessao_ultimo: boolean | null; status: EstadoLote }>(
+  const { rows: partes } = await db.query<{
+    sessao_parte: number;
+    sessao_ultimo: boolean | null;
+    status: EstadoLote;
+  }>(
     'select sessao_parte, sessao_ultimo, status from integracao.lote where tenant_id = $1 and sessao_id = $2 and deleted_at is null',
     [tenantId, sessaoId],
   );
   let estado: SessaoCargaEstado = novaSessao(sessaoId, lote.entidade, iso(sessao.iniciada_em));
-  for (const x of partes) estado = registrarParte(estado, { parte: x.sessao_parte, ultimo: x.sessao_ultimo === true, status: x.status });
+  for (const x of partes)
+    estado = registrarParte(estado, {
+      parte: x.sessao_parte,
+      ultimo: x.sessao_ultimo === true,
+      status: x.status,
+    });
   // o parâmetro do tenant, com o padrão só como reserva
   const parametros = lerParametrosHub(typeof ctx.parametros === 'function' ? ctx.parametros() : {}, ctx.log);
   const situacao = situacaoSessao(estado, p.agora, { ttlMin: parametros.ttlSessaoMin });
   if (situacao === 'aberta') return;
-  const fechar = (nova: 'completa' | 'expirada') => db.query('update integracao.sessao_carga set situacao = $3, fechada_em = now() where tenant_id = $1 and id = $2', [tenantId, sessaoId, nova]);
+  const fechar = (nova: 'completa' | 'expirada') =>
+    db.query(
+      'update integracao.sessao_carga set situacao = $3, fechada_em = now() where tenant_id = $1 and id = $2',
+      [tenantId, sessaoId, nova],
+    );
   if (situacao === 'expirada') {
     await fechar('expirada');
     return;
@@ -492,13 +695,22 @@ async function fecharSessaoSeCompleta(
     'select external_id, visto_em from integracao.registro_atual where tenant_id = $1 and entidade = $2 and conector_id = $3 and ativo and deleted_at is null',
     [tenantId, lote.entidade, lote.conector_id],
   );
-  const { rows: vistos } = await db.query<{ external_id: string }>('select external_id from integracao.registro_atual where tenant_id = $1 and sessao_id = $2 and deleted_at is null', [tenantId, sessaoId]);
-  const { rows: invalidos } = await db.query<{ external_id: string }>('select external_id from integracao.sessao_carga_recebido where tenant_id = $1 and sessao_id = $2', [tenantId, sessaoId]);
+  const { rows: vistos } = await db.query<{ external_id: string }>(
+    'select external_id from integracao.registro_atual where tenant_id = $1 and sessao_id = $2 and deleted_at is null',
+    [tenantId, sessaoId],
+  );
+  const { rows: invalidos } = await db.query<{ external_id: string }>(
+    'select external_id from integracao.sessao_carga_recebido where tenant_id = $1 and sessao_id = $2',
+    [tenantId, sessaoId],
+  );
   const r = calcularInativacao({
     sessao: estado,
     agora: p.agora,
     ativosNoMacuxi: ativos.map((a) => a.external_id),
-    ativosElegiveis: filtrarAtivosElegiveis(ativos.map((a) => ({ external_id: a.external_id, visto_em: iso(a.visto_em) })), estado.iniciadaEm),
+    ativosElegiveis: filtrarAtivosElegiveis(
+      ativos.map((a) => ({ external_id: a.external_id, visto_em: iso(a.visto_em) })),
+      estado.iniciadaEm,
+    ),
     recebidosNaSessao: vistos.map((x) => x.external_id),
     invalidosNaSessao: invalidos.map((x) => x.external_id),
     linhasSemExternalId: sessao.linhas_sem_identificacao,
@@ -508,10 +720,23 @@ async function fecharSessaoSeCompleta(
   });
   await fechar('completa');
   if (r.permitido) {
-    const inativadas = await inativarElegiveis(db, ctx, { tenantId, sessaoId, entidade: lote.entidade, conectorId: lote.conector_id, loteId: lote.id, agora: p.agora });
+    const inativadas = await inativarElegiveis(db, ctx, {
+      tenantId,
+      sessaoId,
+      entidade: lote.entidade,
+      conectorId: lote.conector_id,
+      loteId: lote.id,
+      agora: p.agora,
+    });
     if (inativadas > 0) {
-      await db.query('update integracao.sessao_carga set inativadas = inativadas + $3 where tenant_id = $1 and id = $2', [tenantId, sessaoId, inativadas]);
-      await db.query('update integracao.lote set inativadas = inativadas + $3 where tenant_id = $1 and id = $2', [tenantId, lote.id, inativadas]);
+      await db.query(
+        'update integracao.sessao_carga set inativadas = inativadas + $3 where tenant_id = $1 and id = $2',
+        [tenantId, sessaoId, inativadas],
+      );
+      await db.query(
+        'update integracao.lote set inativadas = inativadas + $3 where tenant_id = $1 and id = $2',
+        [tenantId, lote.id, inativadas],
+      );
     }
   } else if (r.motivo === 'excede_limite_inativacao') {
     const pend = criarPendencia(r, {
@@ -529,10 +754,25 @@ async function fecharSessaoSeCompleta(
       `insert into integracao.pendencia_inativacao (tenant_id, sessao_id, entidade, conector_id, lote_id, candidatos, total_ativos, percentual, limite_pct, amostra, expira_em)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::timestamptz)
        on conflict (tenant_id, sessao_id) do nothing`,
-      [tenantId, sessaoId, lote.entidade, lote.conector_id, lote.id, pend.candidatos, pend.total_ativos, pend.percentual, pend.limite_pct, JSON.stringify(pend.amostra), pend.expira_em],
+      [
+        tenantId,
+        sessaoId,
+        lote.entidade,
+        lote.conector_id,
+        lote.id,
+        pend.candidatos,
+        pend.total_ativos,
+        pend.percentual,
+        pend.limite_pct,
+        JSON.stringify(pend.amostra),
+        pend.expira_em,
+      ],
     );
   }
 }
 
 /** O despachante só entrega eventos de `consome` do manifesto; o lote é publicado pelo próprio `POST /lotes`. */
-export const consumidorLoteRecebido = definirConsumidor({ evento: EVENTO_LOTE_RECEBIDO, executar: aplicarLote });
+export const consumidorLoteRecebido = definirConsumidor({
+  evento: EVENTO_LOTE_RECEBIDO,
+  executar: aplicarLote,
+});
