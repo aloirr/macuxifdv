@@ -91,7 +91,7 @@ export const rotasDeMeuPerfil: RotaModulo[] = [
 
         const filiaisRows = (
           await db.query<LinhaFilialVinculada>(
-            `select distinct f.id, f.codigo, f.nome, f.cnpj, f.cidade, f.uf, f.padrao
+            `select f.id, f.codigo, f.nome, f.cnpj, f.cidade, f.uf
                from core.filial f
               where f.deleted_at is null
                 and (
@@ -101,7 +101,7 @@ export const rotasDeMeuPerfil: RotaModulo[] = [
                      where uf.usuario_id = $1 and uf.filial_id = f.id and uf.deleted_at is null
                   )
                 )
-              order by (f.id = $2) desc, f.padrao desc, f.codigo, f.id`,
+              order by coalesce(f.id = $2, false) desc, f.padrao desc, f.codigo, f.id`,
             [ctx.usuario.id, u.filial_cadastro_id],
           )
         ).rows;

@@ -185,5 +185,69 @@ describe('CICLO-02/03 / RN-CORE-39: reconciliação e conflito de filial vinda d
       conflito_external_id: 'ERP-0002',
     });
   });
+
+  it('CICLO-02/03 / RN-CORE-39: reconcilia deterministicamente outro external_id legado quando codigo e CNPJ normalizado válido (14 dígitos) coincidem', () => {
+    const bvLegada = { id: 'f-bv', codigo: '0002', external_id: 'FIL-BV', cnpj: '11222333000181' };
+    expect(
+      decidirReconciliacaoFilialErp({
+        doCodigo: bvLegada,
+        doCnpj: bvLegada,
+        cnpj: '11.222.333/0001-81',
+      }),
+    ).toEqual({ acao: 'reconciliar', id: 'f-bv', por: 'codigo_e_cnpj' });
+    // Mesmo que doCodigo tenha CNPJ formatado no banco legado, normaliza ambos para 14 dígitos
+    expect(
+      decidirReconciliacaoFilialErp({
+        doCodigo: { ...bvLegada, cnpj: '11.222.333/0001-81' },
+        cnpj: '11222333000181',
+      }),
+    ).toEqual({ acao: 'reconciliar', id: 'f-bv', por: 'codigo_e_cnpj' });
+  });
+
+  it('CICLO-02/03 / RN-CORE-39: mantém conflito formal quando outro external_id tem mesmo código mas CNPJ diferente, ausente ou inválido', () => {
+    const outroCnpj = completarCnpj('998887770001');
+    const bvLegada = { id: 'f-bv', codigo: '0002', external_id: 'FIL-BV', cnpj: '11222333000181' };
+    expect(decidirReconciliacaoFilialErp({ doCodigo: bvLegada, cnpj: outroCnpj })).toEqual({
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: 'f-bv',
+      conflito_codigo: '0002',
+      conflito_external_id: 'FIL-BV',
+    });
+    expect(decidirReconciliacaoFilialErp({ doCodigo: { ...bvLegada, cnpj: null }, cnpj: '11222333000181' })).toMatchObject({
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: 'f-bv',
+    });
+    expect(decidirReconciliacaoFilialErp({ doCodigo: bvLegada, cnpj: null })).toMatchObject({
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: 'f-bv',
+    });
+    expect(
+      decidirReconciliacaoFilialErp({
+        doCodigo: { ...bvLegada, cnpj: '11111111111111' },
+        cnpj: '11111111111111',
+      }),
+    ).toMatchObject({
+      acao: 'conflito',
+      motivo: 'codigo_ja_em_uso',
+      conflito_id: 'f-bv',
+    });
+    // Se o CNPJ também existir numa terceira filial viva, recusa por conflito de CNPJ
+    expect(
+      decidirReconciliacaoFilialErp({
+        doCodigo: bvLegada,
+        doCnpj: f3,
+        cnpj: '11222333000181',
+      }),
+    ).toEqual({
+      acao: 'conflito',
+      motivo: 'cnpj_ja_em_uso',
+      conflito_id: 'f-3',
+      conflito_codigo: '0003',
+      conflito_external_id: 'ERP-0003',
+    });
+  });
 });
 

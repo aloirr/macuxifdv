@@ -42,6 +42,32 @@ describe('core.filiais@1 (RN-CORE-39)', () => {
     const db: ClienteBanco = { query: async () => ({ rows: [], rowCount: 0 }) as never };
     await expect(consultaFiliais.executar(FiliaisEntradaSchema.parse({}), { db } as unknown as ContextoConsulta)).rejects.toThrow(/filial padrão/);
   });
+  it('CICLO-02/03 / RN-CORE-39: consulta core.filiais@1 retorna cnpj: string | null em todas as filiais', async () => {
+    const db: ClienteBanco = {
+      query: async (sql: string) => {
+        if (/from core\.filial f/.test(sql)) {
+          return {
+            rows: [
+              f(MANAUS, '0001', { padrao: true, cnpj: null }),
+              f(BV, '0002', { external_id: 'FIL-BV', cnpj: '11222333000181' }),
+            ],
+            rowCount: 2,
+          } as never;
+        }
+        return { rows: [], rowCount: 0 } as never;
+      },
+    };
+    const r = FiliaisSaidaSchema.parse(
+      await consultaFiliais.executar(
+        FiliaisEntradaSchema.parse({}),
+        { db, usuario: { id: 'u', tenant_id: 't', perfil: 'analista' }, agora: () => new Date('2026-11-10T12:00:00Z'), fuso: () => 'America/Manaus' } as unknown as ContextoConsulta,
+      ),
+    );
+    expect(r.filiais.map((x) => ({ codigo: x.codigo, cnpj: x.cnpj }))).toEqual([
+      { codigo: '0001', cnpj: null },
+      { codigo: '0002', cnpj: '11222333000181' },
+    ]);
+  });
 });
 
 describe('core.filiais_do_usuario@1 (T-0176, RN-CORE-39)', () => {

@@ -5,16 +5,16 @@
  */
 import { definirTenant, DOIS_TENANTS } from '@macuxi/db/teste';
 import { banco, semBanco } from '@macuxi/db/teste/estado';
-import type { ContextoConsumo } from '@macuxi/platform-sdk';
+import type { ContextoConsulta, ContextoConsumo } from '@macuxi/platform-sdk';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { HistoricoNfQuerySchema } from '../contracts';
+import { FiliaisEntradaSchema, FiliaisSaidaSchema, HistoricoNfQuerySchema } from '../contracts';
 import { inicioDoPeriodoNf, prepararItensRepeticaoNf } from '../domain';
 import { detalheDaNota, listarNotas, repositorioNotasSql } from './cliente360-v2';
 import { completarCnpj } from '@macuxi/comum/documento';
 import { consumidorFilialDoErp, ErroConflitoFilialErp } from './consumidores-erp-filial';
 import { consumidorNotaDoErp } from './consumidores-erp-nota';
-import { filiaisDoTenant } from './filiais';
+import { consultaFiliais, filiaisDoTenant } from './filiais';
 
 const A = DOIS_TENANTS.A.tenantId;
 const AGORA = new Date('2026-12-05T18:00:00Z');
@@ -298,6 +298,107 @@ describe.skipIf(semBanco())('Core Fase 2 (T-0244 + T-0247) × Postgres real', ()
       );
       lista = await filiaisDoTenant(db);
       expect(lista.find((x) => x.codigo === 'F203')).toMatchObject({ id: manual.id, external_id: 'FIL-F203', nome: 'Filial 03 ERP' });
+    });
+  });
+
+  it('CICLO-02/03 / RN-CORE-39: reconcilia FIL-BV (codigo 0002 + CNPJ 11222333000181) adotando ERP-FIL-0002 preservando UUID e recusa mesmo código com CNPJ distinto', async () => {
+    await emTransacao(async (db, ctx) => {
+      const cnpjBv = '11222333000181';
+      const cnpjBvFormatado = '11.222.333/0001-81';
+      const cnpjOutro = completarCnpj('998887770001');
+
+      // 1. Prepara a filial legada FIL-BV (codigo '0002') da fixture com CNPJ válido 11222333000181
+      const antes = (
+        await db.query<{ id: string; external_id: string | null }>(
+          "update core.filial set external_id = 'FIL-BV', cnpj = $1 where codigo = '0002' and deleted_at is null returning id, external_id",
+          [cnpjBv],
+        )
+      ).rows[0]!;
+      expect(antes.external_id).toBe('FIL-BV');
+
+      // 2. CONSULTA_FILIAIS devolve cnpj: string | null para uso do modulo-integracao via contrato
+      const consultaAntes = FiliaisSaidaSchema.parse(
+        await consultaFiliais.executar(FiliaisEntradaSchema.parse({}), {
+          db,
+          usuario: { id: DOIS_TENANTS.A.usuarios.admin, tenant_id: A, perfil: 'admin' },
+          agora: () => AGORA,
+          fuso: () => 'America/Manaus',
+        } as unknown as ContextoConsulta),
+      );
+      expect(consultaAntes.filiais.find((f) => f.id === antes.id)).toMatchObject({
+        id: antes.id,
+        codigo: '0002',
+        external_id: 'FIL-BV',
+        cnpj: cnpjBv,
+      });
+      expect(consultaAntes.filiais.every((f) => f.cnpj === null || typeof f.cnpj === 'string')).toBe(true);
+
+      // 3. Evento do ERP com novo external_id 'ERP-FIL-0002', mesmo codigo '0002' e mesmo CNPJ formatado -> adota external_id mantendo o mesmo UUID
+      await consumidorFilialDoErp.executar(
+        {
+          external_id: 'ERP-FIL-0002',
+          acao: 'atualizado',
+          registro: {
+            external_id: 'ERP-FIL-0002',
+            codigo: '0002',
+            nome: 'Filial Boa Vista Reconciliada',
+            cidade: 'Boa Vista',
+            uf: 'RR',
+            cnpj: cnpjBvFormatado,
+          },
+        } as never,
+        ctx,
+      );
+
+      const aposReconciliar = (
+        await db.query<{ id: string; codigo: string; external_id: string | null; nome: string; cnpj: string | null }>(
+          "select id, codigo, external_id, nome, cnpj from core.filial where codigo = '0002' and deleted_at is null",
+        )
+      ).rows;
+      expect(aposReconciliar).toEqual([
+        {
+          id: antes.id,
+          codigo: '0002',
+          external_id: 'ERP-FIL-0002',
+          nome: 'Filial Boa Vista Reconciliada',
+          cnpj: cnpjBv,
+        },
+      ]);
+
+      // 4. Outra filial com mesmo codigo '0002', outro external_id e CNPJ diferente -> continua recusando formalmente por conflito
+      const erroConflito = await consumidorFilialDoErp
+        .executar(
+          {
+            external_id: 'ERP-FIL-CONFLITO',
+            acao: 'criado',
+            registro: {
+              external_id: 'ERP-FIL-CONFLITO',
+              codigo: '0002',
+              nome: 'Filial Outro CNPJ',
+              cidade: 'Manaus',
+              uf: 'AM',
+              cnpj: cnpjOutro,
+            },
+          } as never,
+          ctx,
+        )
+        .catch((e: unknown) => e);
+      expect(erroConflito).toBeInstanceOf(ErroConflitoFilialErp);
+      expect(erroConflito).toMatchObject({
+        name: 'ErroConflitoFilialErp',
+        codigo: 'conflito_filial_erp',
+        motivo: 'codigo_ja_em_uso',
+        externalId: 'ERP-FIL-CONFLITO',
+        codigoFilial: '0002',
+        conflitoExternalId: 'ERP-FIL-0002',
+      });
+      // A filial reconciliada permanece intacta
+      const depoisConflito = (
+        await db.query<{ id: string; external_id: string | null; cnpj: string | null }>(
+          "select id, external_id, cnpj from core.filial where codigo = '0002' and deleted_at is null",
+        )
+      ).rows;
+      expect(depoisConflito).toEqual([{ id: antes.id, external_id: 'ERP-FIL-0002', cnpj: cnpjBv }]);
     });
   });
 });
