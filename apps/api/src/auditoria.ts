@@ -50,7 +50,7 @@ async function nomesDosAutores(p: Plataforma, db: ClienteBanco, ctx: ContextoBas
 
 export function registrarAuditoria(app: FastifyInstance, p: Plataforma): void {
   app.get(ROTA_AUDITORIA, async (req) => {
-    const { ctx } = await p.preparar(req, 'core');
+    const { ctx } = await p.preparar(req, 'core', { superAdmin: 'aceita' });
     const u = ctx.usuario;
     const perfil = verificarAcesso(u, { modulo: 'core', perfis: PERFIS_AUDITORIA });
     if (!perfil.ok) throw new ErroHttp(perfil.status, perfil.codigo, perfil.mensagem);

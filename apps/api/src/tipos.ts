@@ -21,8 +21,15 @@ export interface RequisicaoPreparada {
 
 /** Opções do `preparar`. */
 export interface OpcoesPreparar {
-  /** Só rota de módulo que declarou (ADR 0029): aceita também o token de plataforma, com o tenant do cabeçalho `x-macuxi-tenant`. */
+  /**
+   * Como a rota trata o token do portal (ADR 0029):
+   * - `'aceita'`: aceita `super_admin` e `admin_cliente`;
+   * - `'exige'`: só `super_admin`;
+   * - `'nega'` ou ausente: recusa o token do portal (salvo `super_admin` quando `aceitarSuperAdminPorPadrao` for `true`).
+   */
   superAdmin?: ModoSuperAdmin | undefined;
+  /** Permite apenas `super_admin` por padrão em rotas de módulo BKO/leitura, mantendo `admin_cliente` restrito a `superAdmin: 'aceita'`. */
+  aceitarSuperAdminPorPadrao?: boolean | undefined;
   /** T-0176 (ADR 0056): a entrada atende o usuário sem filial (restrito). Ausente = 403 `USUARIO_SEM_FILIAL` para ele. */
   semFilial?: 'aceita' | undefined;
 }

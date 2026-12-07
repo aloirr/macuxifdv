@@ -198,7 +198,20 @@ function montar(
       auditoria.push(l);
     },
   };
-  const vendedor = definirModuloApi({ ...vendedorApi, rotas: [...(vendedorApi.rotas ?? []), rota('sa/normal'), rota('sa/aceita', 'aceita'), rota('sa/exige', 'exige'), rotaDados, rotaCriarPedido] });
+  const vendedor = definirModuloApi({
+    ...vendedorApi,
+    rotas: [
+      ...(vendedorApi.rotas ?? []),
+      rota('sa/normal'),
+      rota('sa/aceita', 'aceita'),
+      rota('sa/exige', 'exige'),
+      rota('sa/nega', 'nega'),
+      rota('eu/perfil'),
+      rota('notificacoes-bko'),
+      rotaDados,
+      rotaCriarPedido,
+    ],
+  });
   const app = createApp(
     opcoesDeTeste(LIC_COM_ADMIN, {
       modulos: modulosDeTeste({ vendedor }),
@@ -226,11 +239,16 @@ function montar(
   return { app, auditoria, provisionados, usos, bancoApp: app_, portal, redefinicoes, consultasCnpj };
 }
 
-describe('rota de módulo com superAdmin (ADR 0029 §5)', () => {
-  it('sem a opção, o token de plataforma não vale (401) e o usuário do tenant segue normal', async () => {
+describe('rota de módulo com superAdmin (ADR 0029 §5 e Fase FDV-2A)', () => {
+  it('sem a opção: super_admin é aceito por padrão em rota comum (admin_cliente segue 401); superAdmin "nega" e rotas pessoais/mobile recusam (401)', async () => {
     const { app } = montar();
-    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/normal', headers: comSA() })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/normal', headers: comSA() })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/normal', headers: comCli() })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/nega', headers: comSA() })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/eu/perfil', headers: comSA() })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/notificacoes-bko', headers: comSA() })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/normal', headers: cab('vendedor') })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/nega', headers: cab('vendedor') })).statusCode).toBe(200);
   });
 
   it("'aceita': super-admin vira admin sintético do tenant, com carteira 'tenant' e os módulos do tenant", async () => {
@@ -290,12 +308,12 @@ describe('rota de módulo com superAdmin (ADR 0029 §5)', () => {
     expect(auditoria[1]).toMatchObject({ tenant_id: null, status: 404 });
   });
 
-  it('token de plataforma numa rota sem a opção: 401 e linha na auditoria (ADR 0029 §6); sem token nenhum, nada', async () => {
+  it('token de plataforma numa rota bloqueada (nega / pessoal): 401 e linha na auditoria (ADR 0029 §6); sem token nenhum, nada', async () => {
     const { app, auditoria } = montar();
-    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/normal', headers: comSA() })).statusCode).toBe(401);
-    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/normal' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/nega', headers: comSA() })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/vendedor/sa/nega' })).statusCode).toBe(401);
     expect(auditoria).toHaveLength(1);
-    expect(auditoria[0]).toMatchObject({ super_admin_id: SA.id, tenant_id: null, rota: '/v1/vendedor/sa/normal', status: 401 });
+    expect(auditoria[0]).toMatchObject({ super_admin_id: SA.id, tenant_id: null, rota: '/v1/vendedor/sa/nega', status: 401 });
   });
 });
 

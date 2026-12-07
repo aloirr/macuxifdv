@@ -318,7 +318,7 @@ export function registrarRotasMarcaEmpresa(app: FastifyInstance, dep: DepsMarcaE
 
   // bytes para o aparelho e o BKO: só a logo ATUAL do tenant do token (sha256 velho = 404; o aparelho nunca guarda logo velha)
   app.get(`${ROTA_ME_EMPRESA_LOGO}/:sha256`, async (req, reply) => {
-    const { ctx } = await dep.plataforma.preparar(req, 'core');
+    const { ctx } = await dep.plataforma.preparar(req, 'core', { superAdmin: 'aceita' });
     const { sha256 } = dep.validar(ParamsLogoAparelho, req.params, 'params') as z.output<typeof ParamsLogoAparelho>;
     const logo = await ctx.comTenant((db) => fonte.logoDoTenant(db));
     if (!logo || logo.sha256 !== sha256) throw semLogo();

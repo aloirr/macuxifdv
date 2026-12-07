@@ -430,9 +430,10 @@ export interface RotaModulo<
    */
   nomeArquivo?: string | ((e: EntradaRota) => string);
   /**
-   * ADR 0029 (T-0087): o super-admin de plataforma também pode chamar a rota (`'aceita'`) ou só ele (`'exige'`), com o tenant no
-   * cabeçalho `x-macuxi-tenant`. Licença do módulo NO TENANT, Zod e RLS continuam valendo; ação/perfil e carteira não (esta
-   * opção é a autorização). Ausente = o token de plataforma não vale aqui (401). Ver `ModoSuperAdmin`.
+   * ADR 0029 (T-0087): controla o acesso com token do portal (`'aceita'` | `'exige'` | `'nega'`), com o tenant no cabeçalho
+   * `x-macuxi-tenant`. Licença do módulo NO TENANT, Zod e RLS continuam valendo; para `super_admin`, ação/perfil e carteira não.
+   * Ausente: rotas de módulo aceitam `super_admin` por padrão (exceto rotas pessoais/mobile), mas recusam `admin_cliente` (401).
+   * `'nega'`: recusa `super_admin` e `admin_cliente` (401).
    * T-0093 (ADR 0031): com `'aceita'`, o token do portal do ADMIN DO CLIENTE também vale, só na empresa escolhida na sessão
    * (`x-macuxi-tenant` igual a ela; senão 403). Ele entra como o usuário `admin` real do tenant: ação/perfil, licença do perfil
    * e carteira valem como no BKO, e `ctx.superAdmin` fica ausente. `'exige'` continua só do super-admin.

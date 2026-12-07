@@ -1,5 +1,6 @@
 import type { MetodoHttp } from '../ambiente';
 import { CABECALHO_CSRF, VALOR_CSRF } from '../cookie-sessao';
+import { CABECALHO_TENANT_PLATAFORMA } from '../plataforma';
 import { PROXY_BASE } from '../proxy-base';
 import { CABECALHO_USO, ehFimDeSessao, expiracoesNoRelogioLocal, lerExpiracoesDaResposta, VALOR_USO } from '../sessao-inatividade';
 import { clearSession, getToken, guardarExpiracoesDaSessao, registrarRenovador, updateTokens, type FimDaSessao, type ResultadoRenovacao } from './session';
@@ -298,17 +299,55 @@ export function buildUrl(path: string, query?: Query, base: string = API_URL): s
   return `${base}${path}${s ? `?${s}` : ''}`;
 }
 
-/** fetch com token e tratamento de erro; devolve o Response cru (útil para CSV). */
-export async function apiFetch(path: string, opts: RequestOptions = {}, repetida = false): Promise<Response> {
+/** Contexto da sessão do portal (`super_admin`) injetado pelo shell quando não há sessão BKO comum. */
+export interface ContextoPlataformaWeb {
+  token: string;
+  tenantId: string;
+  renovar: () => Promise<string | null>;
+  aoExpirar?: () => void;
+}
+
+export type ProvedorContextoPlataforma = () => ContextoPlataformaWeb | null;
+
+let provedorContextoPlataforma: ProvedorContextoPlataforma | null = null;
+
+/**
+ * Registra (ou limpa com `null`) o provedor de contexto de plataforma (`super_admin`) usado pelo `apiFetch`.
+ * Quando não houver token BKO comum e o provedor retornar `token` + `tenantId`, o `apiFetch` envia
+ * `Authorization: Bearer <token>` e `x-macuxi-tenant: <tenantId>` e, em 401, tenta `renovar()` uma vez
+ * (chamando `aoExpirar?.()` em caso de falha, sem acionar o refresh do BKO comum).
+ */
+export function registrarContextoPlataforma(provedor: ProvedorContextoPlataforma | null): void {
+  provedorContextoPlataforma = provedor;
+}
+
+function contextoPlataformaAtivo(): ContextoPlataformaWeb | null {
+  const ctx = provedorContextoPlataforma?.() ?? null;
+  if (!ctx || !ctx.token || !ctx.tenantId) return null;
+  return ctx;
+}
+
+async function executarApiFetch(
+  path: string,
+  opts: RequestOptions,
+  repetida: boolean,
+  ctxPlataformaOverride?: ContextoPlataformaWeb,
+): Promise<Response> {
   const headers: Record<string, string> = {};
   const token = opts.semToken ? null : getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const ctxPlataforma = token || opts.semToken ? null : (ctxPlataformaOverride ?? contextoPlataformaAtivo());
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  } else if (ctxPlataforma) {
+    headers.Authorization = `Bearer ${ctxPlataforma.token}`;
+    headers[CABECALHO_TENANT_PLATAFORMA] = ctxPlataforma.tenantId;
+  }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.sessaoWeb && MODO_API === 'v1') Object.assign(headers, CABECALHOS_SESSAO_WEB);
   const method = opts.method ?? 'GET';
   // ADR 0079 D2: só chamada com sessão na API real conta como uso (o refresh e o logout vão por `chamarSessaoWeb`, sem o
   // cabeçalho; na demo, cabeçalho próprio pediria pré-voo de CORS ao mock-api)
-  const uso = token !== null && MODO_API === 'v1' && rastreadorDeUso.contaComoUso(method, opts.uso);
+  const uso = (token !== null || ctxPlataforma !== null) && MODO_API === 'v1' && rastreadorDeUso.contaComoUso(method, opts.uso);
   if (uso) headers[CABECALHO_USO] = VALOR_USO;
   let res: Response;
   try {
@@ -338,7 +377,7 @@ export async function apiFetch(path: string, opts: RequestOptions = {}, repetida
       if (!repetida && !path.startsWith('/auth/')) {
         const r = await renovarSessaoWeb();
         // a repetição leva o mesmo uso (o 1º envio foi recusado antes de o servidor marcar)
-        if (r.tipo === 'renovada') return apiFetch(path, { ...opts, uso }, true);
+        if (r.tipo === 'renovada') return executarApiFetch(path, { ...opts, uso }, true);
         if (r.tipo === 'sem_conexao' && MODO_API === 'v1') throw new ApiRequestError(0, 'network', r.mensagem);
         if (r.tipo === 'recusada' && r.fim) {
           clearSession(r.fim);
@@ -346,10 +385,34 @@ export async function apiFetch(path: string, opts: RequestOptions = {}, repetida
         }
       }
       clearSession();
+    } else if (res.status === 401 && ctxPlataforma) {
+      // Sessão do portal (super_admin): renova exclusivamente via provedor, sem acionar refresh/clear do BKO comum
+      const fim = fimDoCorpo(corpo);
+      if (fim) {
+        ctxPlataforma.aoExpirar?.();
+        throw new ApiRequestError(401, fim.codigo, fim.mensagem);
+      }
+      if (!repetida && !path.startsWith('/auth/') && !path.startsWith('/plataforma/auth/')) {
+        let novoToken: string | null = null;
+        try {
+          novoToken = await ctxPlataforma.renovar();
+        } catch {
+          novoToken = null;
+        }
+        if (typeof novoToken === 'string' && novoToken.length > 0) {
+          return executarApiFetch(path, { ...opts, uso }, true, { ...ctxPlataforma, token: novoToken });
+        }
+      }
+      ctxPlataforma.aoExpirar?.();
     }
     throw new ApiRequestError(res.status, e.code, e.message, e.details);
   }
   return res;
+}
+
+/** fetch com token e tratamento de erro; devolve o Response cru (útil para CSV). */
+export async function apiFetch(path: string, opts: RequestOptions = {}, repetida = false): Promise<Response> {
+  return executarApiFetch(path, opts, repetida);
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
