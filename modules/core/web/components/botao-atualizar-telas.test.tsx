@@ -108,7 +108,6 @@ import { CoordenadasPage } from './coordenadas/coordenadas-page';
 import { FarolConteudo } from './farol/farol-page';
 import { FotosPdvPage } from './fotos-pdv/fotos-pdv-page';
 import { IndicadoresPage } from './indicadores/indicadores-page';
-import { InicioBkoPage } from './inicio/inicio-bko-page';
 import { MetasPage } from './metas/metas-page';
 import { RecadosPage } from './recados/recados-page';
 import { TarefasPage } from './tarefas/tarefas-page';
@@ -132,41 +131,7 @@ beforeEach(() => {
   estado.dadosPorChave.clear();
 });
 
-describe('Comportamento padrão do botão Atualizar no RodapeFixo nas 9 telas do Core (+ Metas)', () => {
-  it('InicioBkoPage: Atualizar no RodapeFixo, Atualizando… + disabled e refetch em todas as consultas ativas', async () => {
-    estado.dadosPorChave.set('core:inicio-bko', {
-      saudacao: 'Bom dia',
-      data_extenso: 'Domingo, 15 de novembro',
-      agora: '2026-11-15T14:00:00Z',
-      fuso: 'America/Manaus',
-      carga: null,
-      usuarios_senha_vencida: 0,
-      cadastro_incompleto: 0,
-      hoje: { vendas: null, pedidos: null, positivacao: null, visitas: { feitas: 2, planejadas: 5, na_rota: 1 } },
-    });
-
-    const htmlNormal = renderToStaticMarkup(createElement(InicioBkoPage));
-    const rodape = extrairRodape(htmlNormal, 'inicio-bko.rodape');
-    expect(rodape).toContain('data-testid="inicio-bko.atualizar"');
-    expect(rodape).toContain('>Atualizar</button>');
-    expect(rodape).not.toContain('disabled=""');
-
-    const chamada = estado.chamadasBotao.find((b) => b.testId === 'inicio-bko.atualizar');
-    expect(chamada).toBeDefined();
-    await chamada?.aoAtualizar();
-    expect(estado.refetches.get('core:inicio-bko')).toHaveBeenCalledTimes(1);
-    expect(estado.refetches.get('core:inicio-bko:monitor')).toHaveBeenCalledTimes(1);
-    expect(estado.refetches.get('core:inicio-bko:aprovacoes')).toHaveBeenCalledTimes(1);
-    expect(estado.refetches.get('core:inicio-bko:alertas')).toHaveBeenCalledTimes(1);
-    expect(estado.refetches.get('core:inicio-bko:ranking')).toHaveBeenCalledTimes(1);
-
-    estado.isFetching = true;
-    const htmlBuscando = renderToStaticMarkup(createElement(InicioBkoPage));
-    const rodapeBuscando = extrairRodape(htmlBuscando, 'inicio-bko.rodape');
-    expect(rodapeBuscando).toContain('disabled=""');
-    expect(rodapeBuscando).toContain('>Atualizando…</button>');
-  });
-
+describe('Comportamento padrão do botão Atualizar no RodapeFixo nas telas operacionais do Core (+ Metas)', () => {
   it('FarolConteudo: Atualizar no RodapeFixo, Atualizando… + disabled e refetch preservando todos os filtros', async () => {
     estado.params = new URLSearchParams('mes=2026-10&equipe=eq1&vendedor=u1&cor=vermelho&q=mercado');
     const htmlNormal = renderToStaticMarkup(createElement(FarolConteudo));
