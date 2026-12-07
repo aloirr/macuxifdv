@@ -2,30 +2,33 @@
  * Testes unitários puros de `/config › Banco de Dados` (ADR 0091):
  * - Menu `PLATAFORMA › Banco de Dados` exclusivo Master, em ordem alfabética (antes de `Comunicados`);
  * - Item ativo e trilha `Plataforma › Banco de Dados` (`/config/banco` e `/config/banco-dados`);
- * - Formatadores pt-BR / Manaus;
- * - Trava pré-ativação `podeAtivarServidor` (só habilita após testar ou copiar bem-sucedido para os mesmos parâmetros).
+ * - Formatadores pt-BR / Manaus, versão curta do PG (sem sufixo de pacote SO), identificador de migração sem `.sql`,
+ *   pools de conexão, extração type-safe de `admin_usuario`, certificado atual e progresso de banco limpo;
+ * - Trava pré-ativação `podeAtivarServidor` (só habilita após testar/copiar/criar banco limpo para os mesmos parâmetros).
  */
 import { describe, expect, it } from 'vitest';
+import type { StatusBancoResposta } from '@macuxi/platform-sdk';
 import {
-  bancoTemDadosOuTabelas,
   CAMINHO_BANCO_DADOS,
   CAMINHO_BANCO_DADOS_ALIAS,
-  chaveServidorDestino,
+  descricaoCertificadoAtual,
   descricaoPrivilegiosPapel,
   descricaoRlsPapel,
   erroExigeSobrescritaBanco,
+  extrairAdminUsuarioAtual,
+  extrairPoolsConexao,
   formatarBytesBanco,
   formatarDataCurtaManausBanco,
   formatarDataManausBanco,
   formatarDuracaoOperacao,
+  formatarIdentificadorMigracao,
+  formatarVersaoPgCurta,
   FORMULARIO_SERVIDOR_INICIAL,
   hashCamposDestino,
   montarDestinoDoFormulario,
-  montarOpcoesBancos,
+  montarProgressoBancoLimpoConcluido,
+  OPCOES_MODO_COPIA,
   podeAtivarServidor,
-  resolverDestinoInicialModal,
-  rotuloSituacaoBanco,
-  situacaoBancoExcecao,
   vectorConforme,
 } from './portal-banco-dados';
 import {
@@ -71,7 +74,7 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
   });
 });
 
-describe('ADR 0091: formatadores pt-BR/Manaus e conformidade', () => {
+describe('ADR 0091: formatadores pt-BR/Manaus, PG curto, migração sem .sql e conformidade', () => {
   it('formata bytes, datas em Manaus (UTC-4) e durações', () => {
     expect(formatarBytesBanco(0)).toBe('0 B');
     expect(formatarBytesBanco(720 * 1024 * 1024)).toBe('720,0 MB');
@@ -79,6 +82,94 @@ describe('ADR 0091: formatadores pt-BR/Manaus e conformidade', () => {
     expect(formatarDataManausBanco('2026-12-05T22:02:00.000Z')).toBe('05/12/2026 às 18:02');
     expect(formatarDataCurtaManausBanco('2026-12-05T06:15:00.000Z')).toBe('05/12 às 02:15');
     expect(formatarDuracaoOperacao('2026-12-05T22:00:00Z', '2026-12-05T22:02:18Z')).toBe('2m 18s');
+  });
+
+  it('corta sufixos de pacote SO da string versao_pg e remove extensão .sql da última migração', () => {
+    expect(formatarVersaoPgCurta('16.14 (Ubuntu 16.14-1.pgdg22.04+1)')).toBe('16.14');
+    expect(formatarVersaoPgCurta('PostgreSQL 16.4 (Debian 16.4-1.pgdg120+1) on x86_64')).toBe('16.4');
+    expect(formatarVersaoPgCurta('16.6 (Ubuntu)')).toBe('16.6');
+    expect(formatarVersaoPgCurta('16.4')).toBe('16.4');
+    expect(formatarVersaoPgCurta(null)).toBe('—');
+    expect(formatarVersaoPgCurta('   ')).toBe('—');
+
+    expect(formatarIdentificadorMigracao('0127_ibge_enderecos.sql')).toBe('0127_ibge_enderecos');
+    expect(formatarIdentificadorMigracao('0127_ibge_enderecos.SQL')).toBe('0127_ibge_enderecos');
+    expect(formatarIdentificadorMigracao('0127_ibge_enderecos')).toBe('0127_ibge_enderecos');
+    expect(formatarIdentificadorMigracao(null)).toBe('—');
+    expect(formatarIdentificadorMigracao('   ')).toBe('—');
+  });
+
+  it('extrai pools de conexão, admin_usuario opcional de forma type-safe e descrição de certificado', () => {
+    const statusBase = {
+      servidor: {
+        host: '10.42.0.18',
+        porta: 5432,
+        banco: 'macuxi',
+        versao_pg: '16.14 (Ubuntu 16.14-1.pgdg22.04+1)',
+        tls_ativo: true,
+        tls_modo: 'verify-full' as const,
+        tls_versao: 'TLSv1.3',
+        vector_versao: '0.8.0',
+      },
+      recursos: {
+        uso_bytes: 100,
+        volume_gib: 20,
+        uso_pct: 5,
+        conexoes_ativas: 2,
+        conexoes_totais: 10,
+        conexoes_max: 100,
+      },
+    } as StatusBancoResposta;
+
+    expect(extrairPoolsConexao(statusBase)).toEqual({ poolApp: 10, poolWorker: 2 });
+    expect(
+      extrairPoolsConexao({
+        ...statusBase,
+        pool_app: 16,
+        pool_worker: 4,
+      } as StatusBancoResposta),
+    ).toEqual({ poolApp: 16, poolWorker: 4 });
+
+    expect(extrairAdminUsuarioAtual(statusBase.servidor)).toBe('Configurado na VM');
+    expect(
+      extrairAdminUsuarioAtual({
+        ...statusBase.servidor,
+        admin_usuario: '  macuxiadmin  ',
+      } as StatusBancoResposta['servidor']),
+    ).toBe('macuxiadmin');
+
+    expect(descricaoCertificadoAtual('verify-full', true)).toBe('Certificado CA configurado (verify-full)');
+    expect(descricaoCertificadoAtual('require', true)).toBe('TLS ativo (padrão do servidor)');
+    expect(descricaoCertificadoAtual('no-verify', true)).toBe('TLS ativo (padrão do servidor)');
+    expect(descricaoCertificadoAtual('require', false)).toBe('TLS inativo');
+  });
+
+  it('monta progresso concluído em 4 etapas para Criar banco limpo sem extensão .sql', () => {
+    const prog = montarProgressoBancoLimpoConcluido(
+      '11111111-1111-4111-8111-111111111111',
+      {
+        ok: true,
+        operacao_id: '11111111-1111-4111-8111-111111111111',
+        preparo_ok: true,
+        resumo: {
+          banco_criado: true,
+          ultima_migracao: '0127_ibge_enderecos.sql',
+          papeis_ok: true,
+          rls_violacoes: 0,
+          vector_versao: '0.8.0',
+          modo_preparo: 'superadmin',
+          tabelas_copiadas: 0,
+          duracao_ms: 4200,
+        },
+      },
+      '2026-12-07T18:00:00.000Z',
+      '2026-12-07T18:00:04.000Z',
+    );
+    expect(prog.status).toBe('concluida');
+    expect(prog.progresso_pct).toBe(100);
+    expect(prog.pronto_para_ativar).toBe(true);
+    expect(prog.etapas).toHaveLength(4);
+    expect(prog.etapas[3]?.detalhe).toBe('Migração 0127_ibge_enderecos · RLS ok');
   });
 
   it('valida versão pgvector >= 0.8 e monta descrições de papéis/RLS do FDV', () => {
@@ -105,7 +196,23 @@ describe('ADR 0091: formatadores pt-BR/Manaus e conformidade', () => {
   });
 });
 
-describe('RN-BD-08 e RN-BD-09: formulário e trava pré-ativação', () => {
+describe('RN-BD-08 e RN-BD-09: formulário, modo da cópia e trava pré-ativação', () => {
+  it('define valores padrão limpos (porta 5432, banco macuxi, volume 20 GiB) e opções oficiais de modo da cópia', () => {
+    expect(FORMULARIO_SERVIDOR_INICIAL).toEqual({
+      host: '',
+      porta: '5432',
+      banco: 'macuxi',
+      volume_gib: '20',
+      admin_usuario: '',
+      admin_senha: '',
+      ca_pem: '',
+    });
+    expect(OPCOES_MODO_COPIA).toEqual([
+      { valor: 'completo', rotulo: 'Copiar banco completo (dados, estrutura e papéis)' },
+      { valor: 'limpo', rotulo: 'Criar banco limpo (apenas estrutura e Superadmin)' },
+    ]);
+  });
+
   it('valida formulário de destino sem presets e rejeita localhost/SSRF', () => {
     const ok = montarDestinoDoFormulario({
       ...FORMULARIO_SERVIDOR_INICIAL,
@@ -146,53 +253,9 @@ describe('RN-BD-08 e RN-BD-09: formulário e trava pré-ativação', () => {
     ).toBe(false);
   });
 
-  it('trata situação de bancos, sobrescrita automática, chave de servidor e opções únicas nos seletores', () => {
-    expect(rotuloSituacaoBanco('preparado')).toBe('Preparado');
-    expect(rotuloSituacaoBanco('outro_sistema')).toBe('Outro sistema');
-    expect(rotuloSituacaoBanco('com_dados')).toBe('Com dados');
-    expect(rotuloSituacaoBanco('incompleto')).toBe('Incompleto');
-    expect(rotuloSituacaoBanco('historico_ilegivel')).toBe('Histórico ilegível');
-    expect(rotuloSituacaoBanco('vazio')).toBe('Vazio');
-
-    expect(situacaoBancoExcecao('incompleto')).toBe(true);
-    expect(situacaoBancoExcecao('historico_ilegivel')).toBe(true);
-    expect(situacaoBancoExcecao('preparado')).toBe(false);
-    expect(situacaoBancoExcecao('com_dados')).toBe(false);
-    expect(situacaoBancoExcecao('outro_sistema')).toBe(false);
-    expect(situacaoBancoExcecao('vazio')).toBe(false);
-
-    const bancos = [
-      { nome: 'macuxi_fdv', tamanho_bytes: 1000, tabelas_qtd: 68, ultima_migracao: '0127', rls_violacoes: 0, situacao: 'preparado' as const },
-      { nome: 'macuxi_vazio', tamanho_bytes: 100, tabelas_qtd: 0, ultima_migracao: null, rls_violacoes: null, situacao: 'vazio' as const },
-      { nome: 'macuxi_incompleto', tamanho_bytes: 200, tabelas_qtd: 1, ultima_migracao: '0139', rls_violacoes: 0, situacao: 'incompleto' as const },
-      { nome: 'macuxi_ilegivel', tamanho_bytes: 200, tabelas_qtd: 1, ultima_migracao: null, rls_violacoes: null, situacao: 'historico_ilegivel' as const },
-    ];
-    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_fdv', false)).toBe(true);
-    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_incompleto', false)).toBe(true);
-    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_ilegivel', false)).toBe(true);
-    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_vazio', true)).toBe(false);
-    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_novo', true)).toBe(true);
-    expect(bancoTemDadosOuTabelas(bancos, 'macuxi_novo', false)).toBe(false);
-
+  it('detecta erro de sobrescrita pelo código oficial ou mensagem do dbctl', () => {
     expect(erroExigeSobrescritaBanco('SOBRESCRITA_NAO_CONFIRMADA', null)).toBe(true);
     expect(erroExigeSobrescritaBanco(null, 'Destino já possui tabelas. Confirme sobrescrita.')).toBe(true);
     expect(erroExigeSobrescritaBanco('ERRO_CONEXAO', 'Falha de rede')).toBe(false);
-
-    const k1 = chaveServidorDestino({ host: '10.42.0.45', porta: '5432', admin_usuario: 'macuxi_admin', ca_pem: '' });
-    const k2 = chaveServidorDestino({ host: ' 10.42.0.45 ', porta: '5432', admin_usuario: 'macuxi_admin', ca_pem: '' });
-    expect(k1).toBe(k2);
-
-    expect(montarOpcoesBancos(['macuxi_fdv', 'macuxi_novo', 'macuxi_fdv'], 'macuxi_fdv')).toEqual([
-      'macuxi_fdv',
-      'macuxi_novo',
-    ]);
-
-    const bancosComErp = [
-      { nome: 'macuxierp', tamanho_bytes: 500, tabelas_qtd: 90, ultima_migracao: '0042', rls_violacoes: 0, situacao: 'outro_sistema' as const },
-      ...bancos,
-    ];
-    expect(resolverDestinoInicialModal({ formBanco: 'macuxi_fdv', bancoAtual: 'macuxi', bancosDestino: bancosComErp })).toBe('macuxi_fdv');
-    expect(resolverDestinoInicialModal({ formBanco: '  ', bancoAtual: 'macuxi', bancosDestino: bancosComErp })).toBe('macuxi');
-    expect(resolverDestinoInicialModal({ formBanco: 'macuxierp', bancoAtual: 'macuxi', bancosDestino: bancosComErp })).toBe('macuxi');
   });
 });

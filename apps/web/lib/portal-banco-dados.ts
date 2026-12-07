@@ -1,9 +1,10 @@
 /**
  * Regras puras, formatadores pt-BR/Manaus e cliente HTTP da tela `/config › Banco de Dados` (ADR 0091).
  *
- * - Zero cores literais; zero presets de servidor; zero segredos em estado persistido.
- * - `podeAtivarDestino`: ativa o botão "Ativar novo banco" SOMENTE quando `Testar conexão` ou
- *   `Copiar banco atual → novo banco` concluiu com sucesso para os MESMOS parâmetros atuais do formulário.
+ * - Zero cores literais; zero presets de servidor; zero segredos em estado persistido;
+ * - Zero listagem de bancos ou tabelas de outros sistemas no servidor destino;
+ * - `podeAtivarServidor`: ativa o botão "Ativar banco" SOMENTE quando `Testar conexão`,
+ *   `Copiar banco` ou `Criar banco limpo` concluiu com sucesso para os MESMOS parâmetros atuais do formulário.
  */
 import {
   AtivarBancoRespostaSchema,
@@ -11,7 +12,6 @@ import {
   CODIGOS_BANCO_DADOS,
   CopiarBancoRespostaSchema,
   DestinoBancoSchema,
-  InspecionarBancoRespostaSchema,
   PrepararBancoRespostaSchema,
   ProgressoOperacaoBancoSchema,
   ReverterBancoRespostaSchema,
@@ -20,13 +20,10 @@ import {
   type AtivarBancoResposta,
   type CopiarBancoResposta,
   type DestinoBanco,
-  type InspecionarBancoResposta,
   type PapelBancoStatus,
   type PrepararBancoResposta,
   type ProgressoOperacaoBanco,
-  type ResumoBancoServidor,
   type ReverterBancoResposta,
-  type SituacaoBancoServidor,
   type StatusBancoResposta,
   type TestarBancoResposta,
 } from '@macuxi/platform-sdk';
@@ -42,26 +39,34 @@ export const CAMINHO_BANCO_DADOS_ALIAS = noPortal('/banco-dados');
 /** Intervalo de acompanhamento da cópia assíncrona em andamento (3 s, só enquanto `status === 'em_andamento'`). */
 export const INTERVALO_OPERACAO_BANCO_MS = 3_000;
 
-/** Valor sentinela e rótulo da opção de banco limpo no seletor Origem do modal unificado `Copiar banco`. */
-export const ORIGEM_BANCO_LIMPO = '__limpo__' as const;
-export const ROTULO_ORIGEM_BANCO_LIMPO = 'Banco limpo (só estrutura e Superadmin)';
+/** Modo selecionado no popup único `Alterar servidor PostgreSQL`. */
+export type ModoCopiaBanco = 'completo' | 'limpo';
+
+export const OPCOES_MODO_COPIA: ReadonlyArray<{ valor: ModoCopiaBanco; rotulo: string }> = [
+  { valor: 'completo', rotulo: 'Copiar banco completo (dados, estrutura e papéis)' },
+  { valor: 'limpo', rotulo: 'Criar banco limpo (apenas estrutura e Superadmin)' },
+];
 
 export const TEXTOS_BANCO_DADOS = {
   titulo: 'Banco de Dados',
   carregando: 'Carregando monitoramento do banco de dados…',
   semAcesso: 'Apenas o perfil Master da plataforma pode acessar o gerenciamento de banco de dados.',
-  abaMonitoramento: 'Monitoramento',
-  abaTrocar: 'Configurar e trocar servidor',
-  subtituloFormulario: 'Novo servidor PostgreSQL',
+  tituloPopupAlterar: 'Alterar servidor PostgreSQL',
+  tituloServidorAtual: 'Servidor atual',
+  tituloNovoServidor: 'Novo servidor PostgreSQL',
+  tituloAndamentoCopia: 'Andamento da cópia',
   tituloMaioresTabelas: 'Maiores tabelas / schemas',
   tituloPapeis: 'Papéis do PostgreSQL',
-  tituloCopia: 'Copiar banco',
   tituloConferencia: 'Conferência pós-cópia (Origem × Destino)',
+  statusNovoServidorInicial: 'Preencha os dados e clique em Testar conexão',
+  btnAlterar: 'Alterar servidor',
   btnAtualizar: 'Atualizar',
   btnTestar: 'Testar conexão',
   btnCopiar: 'Copiar banco',
+  btnCriarLimpo: 'Criar banco limpo',
   btnAtivar: 'Ativar banco',
   btnReverter: 'Reverter',
+  btnCancelar: 'Cancelar',
 } as const;
 
 export interface FormularioServidorBanco {
@@ -78,7 +83,7 @@ export const FORMULARIO_SERVIDOR_INICIAL: FormularioServidorBanco = {
   host: '',
   porta: '5432',
   banco: 'macuxi',
-  volume_gib: '40',
+  volume_gib: '20',
   admin_usuario: '',
   admin_senha: '',
   ca_pem: '',
@@ -103,6 +108,58 @@ export function formatarBytesBanco(bytes: number): string {
 /** Formata inteiros em pt-BR (`3.120.840`). */
 export function formatarInteiroPtBr(n: number): string {
   return FORMATO_INTEIRO.format(Math.max(0, Math.round(n)));
+}
+
+/**
+ * Remove sufixos poluídos de pacote SO da string `versao_pg`
+ * (ex.: `"16.14 (Ubuntu 16.14-1.pgdg22.04+1)"` → `"16.14"`, `"PostgreSQL 16.4 on ..."` → `"16.4"`).
+ */
+export function formatarVersaoPgCurta(versaoPg: string | null | undefined): string {
+  if (!versaoPg) return '—';
+  const limpa = versaoPg.trim();
+  if (!limpa) return '—';
+  const match = /\b(\d+\.\d+(?:\.\d+)?)\b/.exec(limpa);
+  if (match?.[1]) return match[1];
+  return limpa.split(/[\s(]/)[0] || '—';
+}
+
+/** Remove extensão `.sql` do identificador da última migração para exibição limpa. */
+export function formatarIdentificadorMigracao(migracao: string | null | undefined): string {
+  if (!migracao) return '—';
+  const limpa = migracao.trim().replace(/\.sql$/i, '');
+  return limpa || '—';
+}
+
+/** Extrai tamanhos de pool (app/worker) de forma type-safe com fallback oficial do Macuxi FDV (API 10 · worker 2). */
+export function extrairPoolsConexao(dados: StatusBancoResposta): { poolApp: number; poolWorker: number } {
+  const bruto = dados as StatusBancoResposta & {
+    pool_app?: unknown;
+    pool_worker?: unknown;
+    recursos?: StatusBancoResposta['recursos'] & { pool_app?: unknown; pool_worker?: unknown };
+  };
+  const appBruto = bruto.pool_app ?? bruto.recursos?.pool_app;
+  const workerBruto = bruto.pool_worker ?? bruto.recursos?.pool_worker;
+  const poolApp = typeof appBruto === 'number' && Number.isFinite(appBruto) && appBruto > 0 ? Math.round(appBruto) : 10;
+  const poolWorker = typeof workerBruto === 'number' && Number.isFinite(workerBruto) && workerBruto > 0 ? Math.round(workerBruto) : 2;
+  return { poolApp, poolWorker };
+}
+
+/** Extrai `admin_usuario` opcional de `status.servidor` de forma type-safe, sem vazar credenciais. */
+export function extrairAdminUsuarioAtual(servidor: StatusBancoResposta['servidor']): string {
+  const bruto = servidor as StatusBancoResposta['servidor'] & { admin_usuario?: unknown };
+  if (typeof bruto.admin_usuario === 'string' && bruto.admin_usuario.trim().length > 0) {
+    return bruto.admin_usuario.trim();
+  }
+  return 'Configurado na VM';
+}
+
+/** Descreve o estado de TLS/CA do servidor atual no campo somente leitura do Bloco 1. */
+export function descricaoCertificadoAtual(
+  tlsModo: StatusBancoResposta['servidor']['tls_modo'],
+  tlsAtivo = true,
+): string {
+  if (!tlsAtivo) return 'TLS inativo';
+  return tlsModo === 'verify-full' ? 'Certificado CA configurado (verify-full)' : 'TLS ativo (padrão do servidor)';
 }
 
 /** Formata carimbo ISO UTC no fuso oficial de Manaus (`dd/MM/yyyy às HH:mm`). */
@@ -168,15 +225,15 @@ export function hashCamposDestino(form: FormularioServidorBanco): string {
     host: form.host.trim(),
     porta: Number.isFinite(porta) ? porta : 5432,
     banco: form.banco.trim(),
-    volume_gib: Number.isFinite(volume) ? volume : 40,
+    volume_gib: Number.isFinite(volume) ? volume : 20,
     admin_usuario: form.admin_usuario.trim(),
     ca_pem: form.ca_pem.trim() || null,
   });
 }
 
 /**
- * Trava de interface (RN-BD-09): "Ativar novo banco" só habilita após `Testar conexão` ou
- * `Copiar banco atual → novo banco` concluído com sucesso para o MESMO hash de parâmetros.
+ * Trava de interface (RN-BD-09): "Ativar banco" só habilita após `Testar conexão`, `Copiar banco`
+ * ou `Criar banco limpo` concluído com sucesso para o MESMO hash de parâmetros.
  */
 export function podeAtivarServidor(estado: {
   hashAtual: string;
@@ -231,36 +288,6 @@ export function formatarDuracaoOperacao(inicioIso: string, fimIso: string | null
   return min > 0 ? `${min}m ${resto}s` : `${seg}s`;
 }
 
-/** Rótulo limpo em pt-BR para a situação de cada banco no servidor destino (sem badge verde). */
-export function rotuloSituacaoBanco(situacao: SituacaoBancoServidor): string {
-  switch (situacao) {
-    case 'preparado':
-      return 'Preparado';
-    case 'outro_sistema':
-      return 'Outro sistema';
-    case 'com_dados':
-      return 'Com dados';
-    case 'incompleto':
-      return 'Incompleto';
-    case 'historico_ilegivel':
-      return 'Histórico ilegível';
-    case 'vazio':
-    default:
-      return 'Vazio';
-  }
-}
-
-/** Indica situações anômalas que exigem selo de exceção (`Badge tone="danger"`) na tabela de bancos (BD-05). */
-export function situacaoBancoExcecao(situacao: SituacaoBancoServidor): boolean {
-  return situacao === 'incompleto' || situacao === 'historico_ilegivel';
-}
-
-/** Chave estável do servidor destino (host + porta + admin_usuario + ca_pem), independente do banco selecionado. */
-export function chaveServidorDestino(form: Pick<FormularioServidorBanco, 'host' | 'porta' | 'admin_usuario' | 'ca_pem'>): string {
-  const porta = Number.parseInt(form.porta, 10);
-  return `${form.host.trim().toLowerCase()}|${Number.isFinite(porta) ? porta : 5432}|${form.admin_usuario.trim()}|${form.ca_pem.trim()}`;
-}
-
 /** Indica se um erro retornado pelo dbctl/API exige confirmação explícita de sobrescrita. */
 export function erroExigeSobrescritaBanco(codigo?: string | null, mensagem?: string | null): boolean {
   if (codigo === CODIGOS_BANCO_DADOS.sobrescritaNaoConfirmada) return true;
@@ -268,52 +295,71 @@ export function erroExigeSobrescritaBanco(codigo?: string | null, mensagem?: str
   return /sobrescrita|sobrescrever|j[áa]\s+(?:possui|cont[ée]m)\s+tabelas/i.test(mensagem);
 }
 
-/** Verifica se o banco alvo no servidor destino já contém tabelas/dados (exigindo confirmação de sobrescrita). */
-export function bancoTemDadosOuTabelas(
-  bancosDestino: readonly ResumoBancoServidor[],
-  bancoNome: string,
-  fallbackDiagnostico = false,
-): boolean {
-  const alvo = bancoNome.trim();
-  const encontrado = bancosDestino.find((b) => b.nome === alvo);
-  if (encontrado) return encontrado.situacao !== 'vazio' || encontrado.tabelas_qtd > 0;
-  return fallbackDiagnostico;
-}
-
-/** Monta lista ordenada e sem duplicatas de bancos para seletores de origem/destino nos modais. */
-export function montarOpcoesBancos(lista: readonly string[], atual: string): string[] {
-  const conjunto = new Set<string>();
-  const limpo = atual.trim();
-  if (limpo) conjunto.add(limpo);
-  for (const item of lista) {
-    const t = item.trim();
-    if (t) conjunto.add(t);
-  }
-  return Array.from(conjunto);
-}
-
 /**
- * Resolve o banco de Destino pré-selecionado no modal unificado `Copiar banco`:
- * - Prioriza sempre o banco digitado no formulário (`formBanco.trim() || bancoAtual`);
- * - Nunca pré-seleciona automaticamente um banco cuja situação na inspeção seja `'outro_sistema'`
- *   (evitando escolher por acidente bancos de outro sistema, como `macuxierp`, no mesmo PostgreSQL).
+ * Monta o estado visual das 4 etapas do Bloco 3 (`Andamento da cópia`) ao concluir `Criar banco limpo`
+ * (`POST /v1/plataforma/banco/preparar` com `modo_preparo: 'superadmin'`).
  */
-export function resolverDestinoInicialModal(entrada: {
-  formBanco: string;
-  bancoAtual: string;
-  bancosDestino?: readonly ResumoBancoServidor[];
-}): string {
-  const ehOutroSistema = (nome: string) =>
-    Boolean(entrada.bancosDestino?.some((b) => b.nome === nome && b.situacao === 'outro_sistema'));
-
-  const doFormulario = entrada.formBanco.trim();
-  if (doFormulario && !ehOutroSistema(doFormulario)) return doFormulario;
-
-  const doAtual = entrada.bancoAtual.trim();
-  if (doAtual && !ehOutroSistema(doAtual)) return doAtual;
-
-  const primeiroSeguro = entrada.bancosDestino?.find((b) => b.situacao !== 'outro_sistema')?.nome.trim();
-  return primeiroSeguro || doFormulario || doAtual;
+export function montarProgressoBancoLimpoConcluido(
+  operacaoId: string,
+  resp: PrepararBancoResposta,
+  iniciadoEmIso: string,
+  concluidoEmIso: string,
+): ProgressoOperacaoBanco {
+  const migracao = formatarIdentificadorMigracao(resp.resumo.ultima_migracao);
+  const detalheConferencia = `Migração ${migracao} · RLS ${resp.resumo.rls_violacoes === 0 ? 'ok' : `${resp.resumo.rls_violacoes} violações`}`;
+  return {
+    operacao_id: operacaoId,
+    tipo: 'preparar',
+    status: 'concluida',
+    etapa_atual: 4,
+    progresso_pct: 100,
+    etapas: [
+      {
+        numero: 1,
+        codigo: 'validar_destino',
+        titulo: 'Validar destino',
+        status: 'concluida',
+        iniciada_em_utc: iniciadoEmIso,
+        concluida_em_utc: concluidoEmIso,
+        detalhe: 'Destino validado com TLS',
+      },
+      {
+        numero: 2,
+        codigo: 'pausar_worker',
+        titulo: 'Pausar escrita',
+        status: 'concluida',
+        iniciada_em_utc: iniciadoEmIso,
+        concluida_em_utc: concluidoEmIso,
+        detalhe: 'Banco limpo sem pausa da origem',
+      },
+      {
+        numero: 3,
+        codigo: 'preparar_e_copiar',
+        titulo: 'Papéis e cópia',
+        status: 'concluida',
+        iniciada_em_utc: iniciadoEmIso,
+        concluida_em_utc: concluidoEmIso,
+        detalhe: `Estrutura e Superadmin · vector ${resp.resumo.vector_versao ?? 'ok'}`,
+      },
+      {
+        numero: 4,
+        codigo: 'conferencia_pos_copia',
+        titulo: 'Conferência pós-cópia',
+        status: 'concluida',
+        iniciada_em_utc: iniciadoEmIso,
+        concluida_em_utc: concluidoEmIso,
+        detalhe: detalheConferencia,
+      },
+    ],
+    conferencia_pos_copia: null,
+    pronto_para_ativar: true,
+    worker_retomado: true,
+    erro_codigo: null,
+    erro_mensagem: null,
+    iniciada_em_utc: iniciadoEmIso,
+    atualizada_em_utc: concluidoEmIso,
+    concluida_em_utc: concluidoEmIso,
+  };
 }
 
 // ---------- Chamadas HTTP tipadas ----------
@@ -328,15 +374,6 @@ export function testarConexaoBanco(destino: DestinoBanco): Promise<TestarBancoRe
     corpo: { destino, modo_preparo: 'completo' },
     schema: TestarBancoRespostaSchema,
     timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.testar,
-  });
-}
-
-export function inspecionarServidorBanco(destino: DestinoBanco): Promise<InspecionarBancoResposta> {
-  return chamarPortal(ROTAS_PORTAL.bancoInspecionar, {
-    metodo: 'POST',
-    corpo: { destino },
-    schema: InspecionarBancoRespostaSchema,
-    timeoutMs: TIMEOUTS_BANCO_PORTAL_MS.inspecionar,
   });
 }
 
@@ -407,12 +444,14 @@ export function reverterParaBancoAnterior(entrada: {
 }
 
 /**
- * Executa a operação confirmada no modal unificado `Copiar banco`:
- * - Quando `bancoOrigem === ORIGEM_BANCO_LIMPO` (`'__limpo__'`), executa internamente `preparar`
- *   com `modo_preparo: 'superadmin'` (testando o destino antes se o hash divergir) para liberar `Ativar banco`;
- * - Nos demais casos, executa `iniciarCopiaBanco` (`copiar`) a partir do banco de origem escolhido.
+ * Executa a ação de cópia/preparo a partir do popup único `Alterar servidor PostgreSQL`:
+ * - Modo `'limpo'`: chama `preparar` com `modo_preparo: 'superadmin'` (testando o destino antes se o hash divergir)
+ *   para liberar `Ativar banco` exclusivamente sobre `destino.banco`;
+ * - Modo `'completo'`: chama `iniciarCopiaBanco` (`copiar`) a partir do banco atual (`bancoOrigem`)
+ *   exclusivamente para `destino.banco`.
  */
 export async function executarCopiaOuBancoLimpo(entrada: {
+  modo: ModoCopiaBanco;
   bancoOrigem: string;
   destino: DestinoBanco;
   hashDestino: string;
@@ -443,7 +482,7 @@ export async function executarCopiaOuBancoLimpo(entrada: {
   const preparar = entrada.preparar ?? prepararNovoBanco;
   const copiar = entrada.copiar ?? iniciarCopiaBanco;
 
-  if (entrada.bancoOrigem === ORIGEM_BANCO_LIMPO) {
+  if (entrada.modo === 'limpo') {
     let opIdPreparo = entrada.operacaoIdAtual;
     let testeAtualizado: TestarBancoResposta | null = null;
     if (!opIdPreparo || entrada.hashValidadoAtual !== entrada.hashDestino) {
@@ -483,4 +522,3 @@ export async function executarCopiaOuBancoLimpo(entrada: {
     resp,
   };
 }
-
