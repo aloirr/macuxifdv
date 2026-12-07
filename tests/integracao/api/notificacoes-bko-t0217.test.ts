@@ -25,6 +25,7 @@
 import crypto from 'node:crypto';
 import { estadoBanco, semBanco } from '@macuxi/db/teste/estado';
 import {
+  CABECALHO_TENANT_PLATAFORMA,
   CAMINHO_NOTIFICACOES_BKO,
   ComunicadoPortalSchema,
   ItemNotificacaoSchema,
@@ -323,9 +324,18 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0217 sino do BKO: comunicados do 
       for (const quem of ['admin', 'gerente', 'analista', 'assistente']) expect((await pagina(quem)).itens.length, quem).toBeGreaterThan(0);
     });
 
-    it('sem token e com o token do portal (super-admin): 401', async () => {
+    it('sem token = 401; super-admin sem empresa = 400 TENANT_OBRIGATORIO e com x-macuxi-tenant = 200 (casca unificada)', async () => {
       expect((await api.chamar(null, { method: 'GET', url: URL_BKO })).statusCode).toBe(401);
-      expect((await api.chamar(tokenSA, { method: 'GET', url: URL_BKO })).statusCode).toBe(401);
+      const semTenant = await api.chamar(tokenSA, { method: 'GET', url: URL_BKO });
+      expect(semTenant.statusCode, semTenant.body).toBe(400);
+      expect(erroDe(semTenant).codigo).toBe('TENANT_OBRIGATORIO');
+      const comTenant = await api.app.inject({
+        method: 'GET',
+        url: URL_BKO,
+        headers: { ...comToken(tokenSA), [CABECALHO_TENANT_PLATAFORMA]: A.tenantId },
+      });
+      expect(comTenant.statusCode, comTenant.body).toBe(200);
+      expect(PaginaNotificacoesSchema.parse(comTenant.json())).toEqual({ itens: [], nao_lidas: 0, proximo_cursor: null });
     });
 
     it('RN-CORE-01: o Core não desliga em nenhum nível, então o sino nunca responde MODULO_INATIVO', async () => {

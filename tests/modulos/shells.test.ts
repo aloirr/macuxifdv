@@ -15,6 +15,7 @@ import { createApp } from '../../apps/api/src/app';
 import { MODULOS_API } from '../../apps/api/src/modulos';
 import configExpo from '../../apps/mobile/app.config';
 import { MANIFESTOS_INSTALADOS as INSTALADOS_MOBILE, modulosDaVariante } from '../../apps/mobile/src/lib/instalados';
+import { itensGrupoPlataforma, montarGruposMenu } from '../../apps/web/lib/menu-bko';
 import { MODULOS_WEB, SHELL_WEB } from '../../apps/web/lib/modulos';
 
 const RAIZ = join(__dirname, '..', '..');
@@ -142,3 +143,91 @@ describe('C4.2 — extensão de exemplo aparece só com o módulo ativo (RN-CORE
     expect(gestao.montar({ perfil: 'gerente', modulosAtivos: efetivos(['core'], 'gerente') }).extensoes('inicio.cards')).toHaveLength(0);
   });
 });
+
+describe('FDV-2E — casca única AppShell/CascaBko, fim da MolduraPlataforma e grupo Plataforma condicional', () => {
+  it('MolduraPlataforma e as telas/cascas duplicadas do portal não existem mais; /config delega ao AppShell único', () => {
+    const removidos = [
+      'apps/web/components/portal/moldura-plataforma.tsx',
+      'apps/web/components/portal/tela-licencas-portal.tsx',
+      'apps/web/components/portal/integracao-portal.tsx',
+      'apps/web/components/portal/aba-empresa.tsx',
+      'apps/web/components/portal/tela-empresa-plataforma.tsx',
+      'apps/web/components/portal/tela-inicio-portal.tsx',
+      'apps/web/components/portal/cliente-no-bko.tsx',
+      'apps/web/components/portal/inicio.tsx',
+    ];
+    for (const arq of removidos) {
+      expect(existsSync(join(RAIZ, arq)), `${arq} deveria ter sido aposentado`).toBe(false);
+    }
+
+    const layoutConfig = ler('apps/web/app/config/layout.tsx');
+    expect(layoutConfig).toContain('<AppShell modoPlataforma>');
+    expect(layoutConfig).not.toContain('MolduraPlataforma');
+
+    const appShell = ler('apps/web/components/app-shell.tsx');
+    expect(appShell).toContain('<CascaBko fonte={fonte}>');
+    expect(appShell).toContain('grupoPlataforma: ehSuperAdmin ? itensGrupoPlataforma(');
+    expect(appShell).not.toContain('MolduraPlataforma');
+
+    expect(ler('apps/web/app/config/page.tsx')).toContain('redirect(INICIO_DO_BKO)');
+    expect(ler('apps/web/app/config/inicio/page.tsx')).toContain('redirect(INICIO_DO_BKO)');
+    for (const aba of ['dados', 'integracao', 'licencas'] as const) {
+      const pag = ler(`apps/web/app/config/empresa/${aba}/page.tsx`);
+      expect(pag, `/config/empresa/${aba}`).toContain('RedirecionarEmpresaLegado');
+      expect(pag, `/config/empresa/${aba}`).toContain(`destino="/empresa/${aba}"`);
+    }
+  });
+
+  it('menu-bko.ts exibe o grupo Plataforma somente para super_admin, respeita permissões master/usuários e não duplica rotas de Empresa', () => {
+    const visaoAdmin = SHELL_WEB.montar({ perfil: 'admin', modulosAtivos: OITO });
+    const existe = (caminho: string) => visaoAdmin.pagina(caminho) !== null;
+
+    const menuBkoComum = montarGruposMenu({
+      navegacao: [
+        ...visaoAdmin.navegacao,
+        { grupoMenu: 'plataforma', rotuloGrupo: 'Plataforma', caminho: 'so-plataforma', rotulo: 'Só plataforma', testID: 'nav-core-so-plataforma', bloqueado: false },
+      ],
+      plataforma: true,
+      existe,
+    });
+    expect(menuBkoComum.some((g) => g.id === 'plataforma')).toBe(false);
+    const hrefsEmpresaBko = menuBkoComum.find((g) => g.id === 'empresa')?.itens.map((i) => i.href) ?? [];
+    expect(hrefsEmpresaBko).toEqual(expect.arrayContaining(['/empresa/dados', '/empresa/integracao', '/empresa/licencas']));
+    expect(hrefsEmpresaBko.some((h) => h.startsWith('/config/'))).toBe(false);
+
+    const itensMaster = itensGrupoPlataforma({ ehMaster: true });
+    const menuSuperAdmin = montarGruposMenu({
+      navegacao: visaoAdmin.navegacao,
+      plataforma: true,
+      grupoPlataforma: itensMaster,
+      existe,
+    });
+    const grupoPlataforma = menuSuperAdmin.find((g) => g.id === 'plataforma');
+    expect(grupoPlataforma?.titulo).toBe('Plataforma');
+    const hrefsPlataforma = grupoPlataforma?.itens.map((i) => i.href) ?? [];
+    expect(hrefsPlataforma).toEqual(
+      expect.arrayContaining([
+        '/config/ia',
+        '/config/banco-dados',
+        '/config/comunicados',
+        '/config/diagnosticos',
+        '/config/empresas',
+        '/config/frases-carga',
+        '/config/perfis',
+        '/config/usuarios',
+      ]),
+    );
+    expect(hrefsPlataforma.some((h) => h.startsWith('/config/empresa/') || h === '/config/inicio')).toBe(false);
+
+    const itensOperador = itensGrupoPlataforma({ ehMaster: false, podeVerUsuarios: false }).map((i) => i.href);
+    expect(itensOperador).not.toContain('/config/banco-dados');
+    expect(itensOperador).not.toContain('/config/perfis');
+    expect(itensOperador).not.toContain('/config/usuarios');
+
+    const itensComUsuarios = itensGrupoPlataforma({ ehMaster: false, podeVerUsuarios: true }).map((i) => i.href);
+    expect(itensComUsuarios).toContain('/config/usuarios');
+    expect(itensComUsuarios).not.toContain('/config/banco-dados');
+    expect(itensComUsuarios).not.toContain('/config/perfis');
+  });
+});
+

@@ -165,16 +165,18 @@ describe.skipIf(semBanco())('T-0218 — GET /v1/core/apps/novidades (createApp r
       }
     });
 
-    it('token de plataforma (super-admin, com ou sem a empresa; admin do cliente pela sessão do portal) = 401', async () => {
-      for (const [nome, token, h] of [
-        ['sa', tk.sa, {}],
-        ['sa+A', tk.sa, { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId }],
-        ['portalB+B', tk.portalB, { [CABECALHO_TENANT_PLATAFORMA]: B.tenantId }],
-      ] as const) {
-        const r = await ler(token, h);
-        expect(r.statusCode, `${nome}: ${r.body}`).toBe(401);
-        expect(r.body).not.toContain('vigente_em');
-      }
+    it('token de plataforma: super-admin sem empresa = 400 TENANT_OBRIGATORIO, com x-macuxi-tenant = 200 (casca unificada); admin_cliente pela sessão do portal = 401', async () => {
+      const saSemTenant = await ler(tk.sa, {});
+      expect(saSemTenant.statusCode, saSemTenant.body).toBe(400);
+      expect(erroDe(saSemTenant).codigo).toBe('TENANT_OBRIGATORIO');
+      expect(saSemTenant.body).not.toContain('vigente_em');
+
+      const saComTenant = await ler(tk.sa, { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId });
+      expect(saComTenant.statusCode, saComTenant.body).toBe(200);
+
+      const portalCli = await ler(tk.portalB, { [CABECALHO_TENANT_PLATAFORMA]: B.tenantId });
+      expect(portalCli.statusCode, portalCli.body).toBe(401);
+      expect(portalCli.body).not.toContain('vigente_em');
     });
 
     it('varredura do registro de rotas: só o GET novidades em /v1/core/apps (o POST download saiu, T-0219); a única pública de apps é o link fixo', async () => {
