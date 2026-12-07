@@ -363,8 +363,9 @@ describe('página de Integração da empresa no BKO (4 abas padrão e 100% agnó
     expect(htmlNovaChave).toContain('Nova integração');
     expect(htmlNovaChave).toContain('Nome do software *');
     expect(htmlNovaChave).toContain('Código identificador *');
-    expect(htmlNovaChave).toContain('Recursos e permissões (16 recursos)');
+    expect(htmlNovaChave).toContain('Recursos e permissões (15 recursos)');
     expect(htmlNovaChave).not.toContain('/integracao/v1/enderecos');
+    expect(htmlNovaChave).not.toContain('/integracao/v1/catalogo');
     expect(htmlNovaChave).toContain('/integracao/v1/transportadoras');
     expect(htmlNovaChave).toContain('/integracao/v1/tabelas-escalonadas');
     expect(htmlNovaChave).toContain('/integracao/v1/rotas');

@@ -908,7 +908,7 @@ table.tabela-integracoes-fdv {
   cursor: pointer;
 }
 
-/* Matriz de 17 recursos REST × 4 ações (9 + 8 equilibrada no desktop) */
+/* Matriz de 15 recursos REST × 4 ações (8 + 7 equilibrada no desktop) */
 .matriz-cab {
   display: flex;
   align-items: center;

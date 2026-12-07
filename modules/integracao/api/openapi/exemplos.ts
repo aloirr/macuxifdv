@@ -87,6 +87,7 @@ export const EXEMPLO_REGISTRO: RegistroEntrada = {
     embalagem_medida: 'CX',
     embalagem_quantidade: 6,
     catalogo_no_external_id: 'N010',
+    arvore_catalogo: ['Bebidas', 'Refrigerantes'],
     custo_cents: 450,
     preco_venda_cents: 790,
     desconto_maximo_pct: 5,

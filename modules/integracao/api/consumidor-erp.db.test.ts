@@ -288,6 +288,7 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
                   sku: `${P}-SKU-1`,
                   nome: 'Amortecedor Dianteiro',
                   unidade: 'UN',
+                  arvore_catalogo: ['Suspensão', 'Amortecedores'],
                   custo_cents: 8500,
                   preco_venda_cents: 19900,
                   ativo: true,
@@ -423,6 +424,8 @@ describe.skipIf(semBanco())('T-0227 Fase 3: BKO conexao-erp* e Consumidor REST d
     expect(prods).toHaveLength(2);
     expect(prods[0]!.ativo).toBe(true);
     expect('custo_cents' in prods[0]!.payload).toBe(false);
+    expect(prods[0]!.payload.arvore_catalogo).toEqual(['Suspensão', 'Amortecedores']);
+    expect(prods[0]!.payload.categoria).toBe('Suspensão');
     expect(prods[1]!.ativo).toBe(false);
 
     // 2) Segunda chamada dentro da cadência (< 60 min para `produtos`) é respeitada como `ignorado_cadencia`

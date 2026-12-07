@@ -522,6 +522,7 @@ export const DESCRICAO_CAMPO: Record<string, string> = {
   'ProdutoPayload.caixa_master_quantidade': 'Quantidade de unidades base na Caixa Master.',
   'ProdutoPayload.caixa_master_ean': 'Código de barras EAN da Caixa Master (8, 12, 13 ou 14 dígitos).',
   catalogo_no_external_id: '`external_id` do nó do catálogo. Nó ausente gera aviso e o produto entra sem o vínculo.',
+  arvore_catalogo: 'Caminho hierárquico da árvore do catálogo embutido no produto (até 8 níveis, ex.: `["Elétrica", "Baterias"]`). `[]` ou `null` limpa; ausente não altera.',
   custo_cents: 'Custo, em centavos.',
   preco_venda_cents: 'Preço de venda, em centavos.',
   desconto_maximo_pct: 'Desconto máximo permitido, em %.',

@@ -329,7 +329,6 @@ export type EstadoWebhookRecebidoErp = z.infer<typeof EstadoWebhookRecebidoErp>;
 export const EVENTOS_WEBHOOK_ERP_CONHECIDOS = [
   'cadastros.filial.alterada@v1',
   'cadastros.vendedor.alterado@v1',
-  'cadastros.catalogo_no.alterado@v1',
   'cadastros.condicao_pagamento.alterada@v1',
   'cadastros.produto.alterado@v1',
   'cadastros.preco.alterado@v1',

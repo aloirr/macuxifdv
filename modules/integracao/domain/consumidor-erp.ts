@@ -370,21 +370,6 @@ export function traduzirRegistroErpRestParaHub(
         },
       ];
 
-    case 'catalogo':
-      return [
-        {
-          entidade: 'catalogo_no',
-          registro: removerIndefinidos({
-            ...base,
-            codigo: item.codigo,
-            nome: item.nome,
-            pai_external_id: item.pai_external_id ?? item.pai_id,
-            nivel: numOuNull(item.nivel) ?? 1,
-            ordem: numOuNull(item.ordem) ?? 0,
-          }),
-        },
-      ];
-
     case 'formas-pagamento':
       return [
         {
@@ -419,6 +404,15 @@ export function traduzirRegistroErpRestParaHub(
 
     case 'produtos': {
       // RN-CORE-18 / ADR 0089 §3.2: custo_cents do ERP NUNCA é propagado ao produto do FDV
+      const arvoreCatalogo = Array.isArray(item.arvore_catalogo)
+        ? item.arvore_catalogo
+        : item.arvore_catalogo === null
+          ? null
+          : undefined;
+      const categoriaFallback =
+        Array.isArray(item.arvore_catalogo) && typeof item.arvore_catalogo[0] === 'string'
+          ? item.arvore_catalogo[0]
+          : undefined;
       const produtoRegistro = removerIndefinidos({
         ...base,
         sku: item.sku ?? item.codigo,
@@ -426,7 +420,7 @@ export function traduzirRegistroErpRestParaHub(
         nome: item.nome ?? item.descricao,
         marca: item.marca ?? item.marca_nome,
         marca_codigo: item.marca_codigo,
-        categoria: item.categoria,
+        categoria: item.categoria ?? categoriaFallback,
         unidade: item.unidade ?? item.unidade_base,
         embalagem_medida: item.embalagem_medida,
         embalagem_quantidade: item.embalagem_quantidade,
@@ -434,6 +428,7 @@ export function traduzirRegistroErpRestParaHub(
         caixa_master_quantidade: numOuNull(item.caixa_master_quantidade),
         caixa_master_ean: item.caixa_master_ean,
         catalogo_no_external_id: item.catalogo_no_external_id ?? item.catalogo_no_id,
+        arvore_catalogo: arvoreCatalogo,
         preco_venda_cents: item.preco_venda_cents,
         desconto_maximo_pct: item.desconto_maximo_pct,
         aplicacao: item.aplicacao,

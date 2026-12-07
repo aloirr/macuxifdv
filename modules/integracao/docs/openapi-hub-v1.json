@@ -175,6 +175,10 @@
                         "embalagem_medida": "CX",
                         "embalagem_quantidade": 6,
                         "catalogo_no_external_id": "N010",
+                        "arvore_catalogo": [
+                          "Bebidas",
+                          "Refrigerantes"
+                        ],
                         "custo_cents": 450,
                         "preco_venda_cents": 790,
                         "desconto_maximo_pct": 5
@@ -7098,6 +7102,22 @@
               }
             ]
           },
+          "arvore_catalogo": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "custo_cents": {
             "anyOf": [
               {
@@ -8969,7 +8989,6 @@
       "ordem_delta_erp": [
         "filiais",
         "vendedores",
-        "catalogo",
         "formas-pagamento",
         "prazos-pagamento",
         "produtos",
@@ -9026,21 +9045,6 @@
           "webhook"
         ],
         "entidade_legada": "vendedor"
-      },
-      {
-        "recurso": "catalogo",
-        "caminho_canonico": "/integracao/v1/catalogo",
-        "caminho_alias_v1": "/v1/catalogo-nos",
-        "origem": "alinhado_adr_0027",
-        "modulo": "catalogo",
-        "obrigatorio_mvp": false,
-        "acoes_permitidas": [
-          "ler",
-          "escrever",
-          "lote",
-          "webhook"
-        ],
-        "entidade_legada": "catalogo_no"
       },
       {
         "recurso": "formas-pagamento",
@@ -9258,10 +9262,6 @@
       "vendedores:escrever",
       "vendedores:lote",
       "vendedores:webhook",
-      "catalogo:ler",
-      "catalogo:escrever",
-      "catalogo:lote",
-      "catalogo:webhook",
       "formas-pagamento:ler",
       "formas-pagamento:escrever",
       "formas-pagamento:lote",
@@ -9322,19 +9322,19 @@
         "id": "conector_erp_local",
         "rotulo": "Conector / ERP local",
         "descricao": "Leitura, escrita e lotes nos cadastros, exclusivos FDV, títulos e notas; leitura e retorno de pedidos e pré-cadastros.",
-        "total_escopos": 49
+        "total_escopos": 46
       },
       {
         "id": "erp_nuvem_rest",
         "rotulo": "ERP Nuvem (REST)",
         "descricao": "Todos os escopos válidos (leitura, escrita, lote onde permitido e webhook) nos 17 recursos do FDV.",
-        "total_escopos": 66
+        "total_escopos": 62
       },
       {
         "id": "bi_somente_leitura",
         "rotulo": "BI somente leitura",
         "descricao": "Somente leitura em todos os 17 recursos licenciados do FDV.",
-        "total_escopos": 17
+        "total_escopos": 16
       }
     ],
     "webhooks_macuxi_erp": {
@@ -9386,7 +9386,6 @@
       "pedidos"
     ],
     "recursos_avancados": [
-      "catalogo",
       "enderecos",
       "pre-cadastros",
       "titulos",
@@ -9450,6 +9449,7 @@
           "marca",
           "marca_codigo",
           "categoria",
+          "arvore_catalogo",
           "embalagem_medida",
           "embalagem_quantidade",
           "caixa_master_unidade",

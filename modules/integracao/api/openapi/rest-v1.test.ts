@@ -23,7 +23,11 @@ const jsonRest = documentoOpenApiRestFdv();
 
 type Json = Record<string, unknown>;
 
-describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (17 recursos + webhooks)', () => {
+const RECURSOS_EXPOSTOS = RECURSOS_API_REST_FDV.filter((r) => (r as string) !== 'catalogo');
+const ALINHADOS_EXPOSTOS = RECURSOS_ALINHADOS_ADR_0027.filter((r) => (r as string) !== 'catalogo');
+const ESCOPOS_EXPOSTOS = ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => !e.startsWith('catalogo:'));
+
+describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (sem recurso catalogo separado + webhooks)', () => {
   it('RN-INT-25: o documento REST completo é válido pelo schema oficial OpenAPI 3.1.x e determinístico', () => {
     const oficial = JSON.parse(readFileSync(ARQUIVO_SCHEMA_OFICIAL, 'utf8')) as Json;
     const adaptado = JSON.parse(JSON.stringify(oficial).replaceAll('{"$dynamicRef":"#meta"}', '{"$ref":"#/$defs/schema"}')) as Json;
@@ -36,9 +40,14 @@ describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (17 
     expect(jsonRest).toBe(`${JSON.stringify(docRest, null, 2)}\n`);
   });
 
-  it('RN-INT-25: cobre os 17 recursos de METADADOS_RECURSOS_REST_FDV, alias /v1/catalogo-nos, Idempotency-Key e 409 anti-duplicidade', () => {
-    expect(RECURSOS_API_REST_FDV).toHaveLength(17);
-    for (const r of RECURSOS_API_REST_FDV) {
+  it('RN-INT-25: cobre os recursos REST sem catalogo nem /v1/catalogo-nos, documenta arvore_catalogo em produto, Idempotency-Key e 409 anti-duplicidade', () => {
+    expect(RECURSOS_EXPOSTOS.length).toBeGreaterThanOrEqual(15);
+    expect(docRest.paths['/catalogo']).toBeUndefined();
+    expect(docRest.paths['/catalogo/{id}']).toBeUndefined();
+    expect(docRest.paths['/catalogo/lotes']).toBeUndefined();
+    expect(jsonRest).not.toContain('/v1/catalogo-nos');
+
+    for (const r of RECURSOS_EXPOSTOS) {
       const meta = METADADOS_RECURSOS_REST_FDV[r];
       expect(docRest.paths[`/${r}`]?.get, `GET /${r}`).toBeDefined();
       expect((docRest.paths[`/${r}`]?.get as Json)['x-macuxi-alias-v1']).toBe(meta.caminhoAliasV1);
@@ -61,11 +70,12 @@ describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (17 
       }
     }
 
-    // Colisão resolvida: catalogo usa alias /v1/catalogo-nos
-    expect((docRest.paths['/catalogo']?.get as Json)['x-macuxi-alias-v1']).toBe('/v1/catalogo-nos');
+    // ProdutoPayload documenta arvore_catalogo no OpenAPI REST v1
+    const produtoSchema = docRest.components.schemas.ProdutoPayload as { properties?: Record<string, unknown> };
+    expect(produtoSchema.properties?.arvore_catalogo).toBeDefined();
 
     // Escritas em recursos alinhados ao ERP documentam 409 anti-duplicidade (RN-INT-24)
-    for (const r of RECURSOS_ALINHADOS_ADR_0027) {
+    for (const r of ALINHADOS_EXPOSTOS) {
       const opEscrita = (r === 'pedidos' || r === 'pre-cadastros'
         ? docRest.paths[`/${r}/{id}/retorno`]?.post
         : docRest.paths[`/${r}`]?.post) as { responses: Record<string, Json> };
@@ -73,7 +83,7 @@ describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (17 
     }
   });
 
-  it('RN-INT-26 / RN-INT-30: documenta Bearer + X-Macuxi-Conector-Id, 66 escopos + integracao.v1, Idempotency-Key e receptor de webhook HMAC ERP', () => {
+  it('RN-INT-26 / RN-INT-30: documenta Bearer + X-Macuxi-Conector-Id, escopos sem catalogo + integracao.v1, Idempotency-Key e receptor de webhook HMAC ERP', () => {
     expect(docRest.components.securitySchemes.chaveApiFdv).toMatchObject({ type: 'http', scheme: 'bearer' });
     expect(docRest.components.securitySchemes.webhookHmacErp).toMatchObject({ type: 'apiKey', in: 'header', name: 'X-Macuxi-Webhook-Signature' });
     expect(docRest.components.parameters.ConectorId).toMatchObject({ name: 'X-Macuxi-Conector-Id', in: 'header', required: true });
@@ -83,8 +93,10 @@ describe('RN-INT-25 / RN-INT-26 / RN-INT-30: OpenAPI 3.1 da API REST do FDV (17 
     expect(docRest.paths['/webhooks/macuxi-erp/{codigo_empresa}']?.post).toBeDefined();
 
     const ext = resumoExtensaoRestFdv();
-    expect((ext.recursos as unknown[]).length).toBe(17);
-    expect(ext.escopos_validos).toEqual([...ESCOPOS_API_REST_FDV_VALIDOS]);
+    expect((ext.recursos as unknown[]).length).toBe(RECURSOS_EXPOSTOS.length);
+    expect((ext.recursos as { recurso: string }[]).some((r) => r.recurso === 'catalogo')).toBe(false);
+    expect(ext.escopos_validos).toEqual([...ESCOPOS_EXPOSTOS]);
+    expect((ext.escopos_validos as string[]).some((e) => e.startsWith('catalogo:'))).toBe(false);
     expect((ext.autenticacao as Json).escopo_legado_compativel).toBe(ESCOPO_LEGADO_CONECTOR);
   });
 

@@ -215,6 +215,10 @@ describe('RN-INT-30: mapeamento de eventos da ADR 0027 §7.1 e máquina de estad
     });
 
     expect(resolverAcaoWebhookErp('plataforma.webhook.teste@v1')).toEqual({ tipo: 'teste' });
+    expect(resolverAcaoWebhookErp('cadastros.catalogo_no.alterado@v1')).toEqual({
+      tipo: 'ignorar_desconhecido',
+      eventoNormalizado: 'cadastros.catalogo_no.alterado@v1',
+    });
     expect(resolverAcaoWebhookErp('desconhecido.evento@v1')).toEqual({
       tipo: 'ignorar_desconhecido',
       eventoNormalizado: 'desconhecido.evento@v1',

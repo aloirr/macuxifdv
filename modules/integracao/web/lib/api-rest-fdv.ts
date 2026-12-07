@@ -2,7 +2,7 @@
  * Lógica pura da tela `Empresa › Integração` (T-0227 Fase 4 — API REST do Macuxi FDV e Conexão ao Macuxi ERP, ADR 0089).
  *
  * 100% browser-safe (sem `node:*`), em paridade 1:1 com `apps/web/src/lib/config/api-rest.ts` do Macuxi ERP:
- * - Matriz canônica dos 17 recursos REST do FDV (10 Cadastros + 4 Operacionais + 3 Exclusivos FDV), sem sugestões ou presets prontos;
+ * - Matriz canônica dos 15 recursos REST do FDV (8 Cadastros + 4 Operacionais + 3 Exclusivos FDV), sem sugestões ou presets prontos;
  * - Validações de formulário para chaves REST (Nome do software obrigatório, zero campo "Sentido") e Conexão Macuxi ERP;
  * - Diagnóstico seguro de `POST /v1/integracao/conexao-erp/testar`, com tratamento explícito de `403 ESCOPO_INSUFICIENTE`;
  * - Máquina de estados de exibição para `hub_proprio`, `em_virada_validacao` e `consumidor_erp_rest`.
@@ -61,7 +61,6 @@ export const ROTULO_ACAO_ESCOPO_FDV: Readonly<Record<AcaoEscopoRestFdv, string>>
 const ROTULO_RECURSO_FDV: Readonly<Partial<Record<RecursoApiRestFdv, string>>> = Object.freeze({
   filiais: 'Filiais',
   vendedores: 'Vendedores',
-  catalogo: 'Catálogo',
   'formas-pagamento': 'Formas de pagamento',
   'prazos-pagamento': 'Prazos de pagamento',
   produtos: 'Produtos',
@@ -76,6 +75,9 @@ const ROTULO_RECURSO_FDV: Readonly<Partial<Record<RecursoApiRestFdv, string>>> =
   'tabelas-escalonadas': 'Tabelas escalonadas',
   rotas: 'Rotas',
 });
+
+const ehRecursoRestVisivel = (recurso: string): boolean => recurso !== 'enderecos' && recurso !== 'catalogo';
+const ehEscopoRestVisivel = (escopo: string): boolean => !escopo.startsWith('catalogo:');
 
 type GrupoRecursoFdv = 'cadastros' | 'operacionais' | 'exclusivos_fdv';
 
@@ -100,7 +102,7 @@ const RECURSOS_OPERACIONAIS_FDV: readonly RecursoApiRestFdv[] = Object.freeze([
 const CONJUNTO_OPERACIONAIS_FDV = new Set<string>(RECURSOS_OPERACIONAIS_FDV);
 
 const RECURSOS_CADASTROS_FDV: readonly RecursoApiRestFdv[] = Object.freeze(
-  RECURSOS_ALINHADOS_ADR_0027.filter((r) => !CONJUNTO_OPERACIONAIS_FDV.has(r) && (r as string) !== 'enderecos'),
+  RECURSOS_ALINHADOS_ADR_0027.filter((r) => !CONJUNTO_OPERACIONAIS_FDV.has(r) && ehRecursoRestVisivel(r)),
 );
 
 function montarItemMatrizFdv(recurso: RecursoApiRestFdv, grupo: GrupoRecursoFdv): ItemMatrizRecursoFdv {
@@ -117,7 +119,7 @@ function montarItemMatrizFdv(recurso: RecursoApiRestFdv, grupo: GrupoRecursoFdv)
   });
 }
 
-/** 9 recursos de Cadastros alinhados à ADR 0027 (endereços embutidos em clientes e Caixa Master em produtos — Frente B). */
+/** 8 recursos de Cadastros alinhados à ADR 0027 (endereços embutidos em clientes e árvore do catálogo/Caixa Master em produtos). */
 export const RECURSOS_MATRIZ_CADASTROS_FDV: readonly ItemMatrizRecursoFdv[] = Object.freeze(
   RECURSOS_CADASTROS_FDV.map((r) => montarItemMatrizFdv(r, 'cadastros')),
 );
@@ -139,16 +141,18 @@ export function alternarEscopoMatrizFdv(
   acao: AcaoEscopoRestFdv,
   marcado: boolean,
 ): EscopoApiRestFdv[] {
+  if (!ehRecursoRestVisivel(recurso)) return escoposAtuais.filter(ehEscopoRestVisivel);
   const alvo = montarEscopoRestFdv(recurso, acao);
-  if (!alvo) return [...escoposAtuais];
+  if (!alvo) return escoposAtuais.filter(ehEscopoRestVisivel);
   const conjunto = new Set<EscopoApiRestFdv>(escoposAtuais);
   if (marcado) conjunto.add(alvo);
   else conjunto.delete(alvo);
-  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => conjunto.has(e));
+  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => ehEscopoRestVisivel(e) && conjunto.has(e));
 }
 
 /** Lista todos os escopos válidos de uma linha da matriz do FDV. */
 export function escoposDoRecursoMatrizFdv(recurso: RecursoApiRestFdv): EscopoApiRestFdv[] {
+  if (!ehRecursoRestVisivel(recurso)) return [];
   const resultado: EscopoApiRestFdv[] = [];
   for (const acao of ACOES_MATRIZ_FDV) {
     const escopo = montarEscopoRestFdv(recurso, acao);
@@ -157,7 +161,7 @@ export function escoposDoRecursoMatrizFdv(recurso: RecursoApiRestFdv): EscopoApi
   return resultado;
 }
 
-/** Todos os escopos válidos dos 16 recursos visíveis na matriz do FDV. */
+/** Todos os escopos válidos dos 15 recursos visíveis na matriz do FDV. */
 export const TODOS_ESCOPOS_MATRIZ_FDV: readonly EscopoApiRestFdv[] = Object.freeze(
   [
     ...RECURSOS_MATRIZ_CADASTROS_FDV,
@@ -177,10 +181,10 @@ export function alternarLinhaMatrizFdv(
     if (marcado) conjunto.add(escopo);
     else conjunto.delete(escopo);
   }
-  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => conjunto.has(e));
+  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => ehEscopoRestVisivel(e) && conjunto.has(e));
 }
 
-/** Marca ou desmarca todos os escopos válidos dos 16 recursos da matriz do FDV. */
+/** Marca ou desmarca todos os escopos válidos dos 15 recursos da matriz do FDV. */
 export function alternarTodosEscoposMatrizFdv(marcado: boolean): EscopoApiRestFdv[] {
   return marcado ? [...TODOS_ESCOPOS_MATRIZ_FDV] : [];
 }
@@ -210,10 +214,10 @@ export function escoposEfetivosDaCredencial(
     return expandirEscopoLegadoConector({
       entidades: conector.entidades,
       recebePedidos: conector.recebe_pedidos,
-    });
+    }).filter(ehEscopoRestVisivel);
   }
   const conjunto = new Set<string>(brutos);
-  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => conjunto.has(e));
+  return ESCOPOS_API_REST_FDV_VALIDOS.filter((e) => ehEscopoRestVisivel(e) && conjunto.has(e));
 }
 
 /** Extrai entidades legadas do Hub e `recebe_pedidos` a partir dos escopos granulares selecionados na matriz. */
@@ -225,6 +229,7 @@ export function mapearEscoposParaTopologiaHub(
   let recebePedidos = false;
 
   for (const escopo of escopos) {
+    if (!ehEscopoRestVisivel(escopo)) continue;
     const sep = escopo.indexOf(':');
     if (sep <= 0) continue;
     const recurso = escopo.slice(0, sep) as RecursoApiRestFdv;
@@ -326,19 +331,20 @@ export function tipoIntegracaoFdv(
   return 'API REST';
 }
 
-/** Resumo enxuto de escopos no cartão e no modal de chave gerada: ex. `"17 recursos · Ler, Escrever, Lote"`. */
+/** Resumo enxuto de escopos no cartão e no modal de chave gerada: ex. `"15 recursos · Ler, Escrever, Lote"`. */
 export function resumirEscoposFdv(
   escopos: readonly string[],
   contextoLegado?: Pick<ConectorResumo, 'entidades' | 'recebe_pedidos'>,
 ): string {
-  const efetivos =
+  const efetivos = (
     escopos.length === 0 || escopos.includes(ESCOPO_LEGADO_CONECTOR)
       ? expandirEscopoLegadoConector(
           contextoLegado
             ? { entidades: contextoLegado.entidades, recebePedidos: contextoLegado.recebe_pedidos }
             : undefined,
         )
-      : escopos;
+      : escopos
+  ).filter(ehEscopoRestVisivel);
 
   const recursos = new Set<string>();
   const acoes = new Set<AcaoEscopoRestFdv>();

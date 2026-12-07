@@ -132,12 +132,12 @@ function TabelaMatrizColunaFdv({
 }
 
 /**
- * Matriz canônica dos 16 recursos REST do Macuxi FDV × 4 permissões (Ler, Escrever, Lote, Webhook).
+ * Matriz canônica dos 15 recursos REST do Macuxi FDV × 4 permissões (Ler, Escrever, Lote, Webhook).
  * Paridade 1:1 com a simulação `FDV-REST aprovado` e com `MatrizEscoposRest` do Macuxi ERP:
- * 9 Cadastros à esquerda + 7 recursos à direita (4 Operacionais + 3 Exclusivos FDV).
+ * 8 Cadastros à esquerda + 7 recursos à direita (4 Operacionais + 3 Exclusivos FDV).
  */
 export function MatrizEscoposFdv({
-  titulo = 'Recursos e permissões (16 recursos)',
+  titulo = 'Recursos e permissões (15 recursos)',
   prefixo,
   escopos,
   aoAlterar,
@@ -155,7 +155,7 @@ export function MatrizEscoposFdv({
   const estadoTodos = estadoSelecaoEscoposFdv(selecionados, TODOS_ESCOPOS_MATRIZ_FDV);
 
   const secoesEsquerda: SecaoMatrizFdv[] = [
-    { titulo: 'Cadastros (9 recursos)', itens: RECURSOS_MATRIZ_CADASTROS_FDV },
+    { titulo: 'Cadastros (8 recursos)', itens: RECURSOS_MATRIZ_CADASTROS_FDV },
   ];
 
   const secoesDireita: SecaoMatrizFdv[] = [
