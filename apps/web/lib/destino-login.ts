@@ -1,4 +1,4 @@
-import { INICIO_DO_BKO, noPortal } from './portal';
+import { INICIO_DO_BKO } from './portal';
 
 /** Valida também antes de transportar o next de um favorito para o endereço canônico. */
 export function caminhoInternoDoLogin(next: string | null): string | null {
@@ -17,8 +17,13 @@ export function safeNext(next: string | null, destino: 'bko' | 'plataforma' = 'b
   const interno = caminhoInternoDoLogin(next);
   const caminho = interno?.split(/[?#]/, 1)[0] ?? '';
   if (destino === 'plataforma') {
-    const pagina = /^\/config\/(?:empresa|empresas|diagnosticos|comunicados|frases-carga)(?:\/|$)/.test(caminho);
-    return interno && pagina ? interno : noPortal('/empresas');
+    if (!interno) return INICIO_DO_BKO;
+    if (/^\/config(?:\/|$)/i.test(caminho)) {
+      const pagina = /^\/config\/(?:empresa|empresas|usuarios|perfis|banco|banco-dados|ia|diagnosticos|comunicados|frases-carga)(?:\/|$)/.test(caminho);
+      return pagina ? interno : INICIO_DO_BKO;
+    }
+    if (/^\/plataforma(?:\/|$)/i.test(caminho)) return INICIO_DO_BKO;
+    return interno;
   }
   return interno && !/^\/(?:config|plataforma)(?:\/|$)/i.test(caminho) ? interno : INICIO_DO_BKO;
 }

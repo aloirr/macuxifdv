@@ -22,11 +22,10 @@ import { usoDaConsulta } from '@/lib/vigia-sessao';
 import { TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
-import { CAMINHO_EMPRESA_DADOS, comEmpresa, filtrarEmpresas } from '@/lib/portal-plataforma';
+import { BKO_EMPRESA_DADOS, comEmpresa, filtrarEmpresas } from '@/lib/portal-plataforma';
 import { CAMINHO_NOVA_EMPRESA, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
 import { LinkBotao, useSessaoPortal } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 import { CelulaBackup, MenuDaEmpresa, useAcoesDasEmpresas } from './empresas-acoes';
 import { NovaEmpresa } from './passo-empresa';
 
@@ -35,11 +34,12 @@ export const CHAVE_EMPRESAS = ['portal', 'empresas'] as const;
 /** Backup ou exclusão rodando no worker: a lista se atualiza em ACOMPANHAR_ACAO_MS até terminar (ADR 0052). */
 const rodando = (e: EmpresaResumo) => e.status === 'encerrado' || e.acoes?.ultimo_backup?.situacao === 'em_andamento' || e.acoes?.exclusao?.situacao === 'em_andamento';
 
-export function useEmpresas() {
+export function useEmpresas(habilitado = true) {
   return useQuery({
     queryKey: CHAVE_EMPRESAS,
     // a repetição automática (ações rodando) não conta como uso (ADR 0079 D2)
     queryFn: (ctx) => chamarPortal(ROTAS_PORTAL.empresas, { schema: ListaEmpresasSchema, uso: usoDaConsulta(ctx) }).then((r) => r.itens),
+    enabled: habilitado,
     // timer-permitido: ver ACOMPANHAR_ACAO_MS
     refetchInterval: (q) => (q.state.data?.some(rodando) ? ACOMPANHAR_ACAO_MS : false),
   });
@@ -80,11 +80,7 @@ function AbrindoAEmpresa() {
 
 export function TelaEmpresas() {
   const pode = useSoTimeMacuxi();
-  return (
-    <MolduraPlataforma>
-      {pode ? <ListaEmpresas /> : <AbrindoAEmpresa />}
-    </MolduraPlataforma>
-  );
+  return pode ? <ListaEmpresas /> : <AbrindoAEmpresa />;
 }
 
 export function ListaEmpresas() {
@@ -145,7 +141,7 @@ export function ListaEmpresas() {
                   {visiveis.map((e) => (
                     <tr key={e.id} data-testid={`empresas.linha-${e.codigo}`} className="hover:bg-ground">
                       <td className={td}>
-                        <Link href={comEmpresa(CAMINHO_EMPRESA_DADOS, e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
+                        <Link href={comEmpresa(BKO_EMPRESA_DADOS, e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
                           {e.razao_social}
                         </Link>
                       </td>
@@ -190,12 +186,12 @@ export function ListaEmpresas() {
 export function TelaNovaEmpresa() {
   const qc = useQueryClient();
   const pode = useSoTimeMacuxi();
+  if (!pode) return <AbrindoAEmpresa />;
   return (
-    <MolduraPlataforma
-      titulo={pode ? <PageHeader title={TEXTOS_NOVA_EMPRESA.titulo} /> : undefined}
-    >
+    <>
+      <PageHeader title={TEXTOS_NOVA_EMPRESA.titulo} />
       {/* A lista em cache ainda não tem a empresa nova: invalida antes de ir à página dela (sem o aviso "não encontrada"). */}
-      {pode ? <NovaEmpresa aoGravar={() => void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS })} /> : <AbrindoAEmpresa />}
-    </MolduraPlataforma>
+      <NovaEmpresa aoGravar={() => void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS })} />
+    </>
   );
 }

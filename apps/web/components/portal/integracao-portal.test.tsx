@@ -10,8 +10,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConectorResumo } from '@macuxi/integracao/contracts';
+import type { VisaoShell } from '@macuxi/platform-sdk';
+import { ShellProvider } from '@macuxi/platform-sdk/react';
 import { ToastProvider } from '@macuxi/ui/web';
 
+import { SHELL_WEB } from '@/lib/modulos';
 import { ErroPortal } from '@/lib/portal-api';
 import {
   copiarChaveNoPortal,
@@ -19,7 +22,6 @@ import {
   servicoIntegracaoDoPortal,
 } from '@/lib/portal-integracao-servico';
 import { escopoDoPortal } from '@/lib/portal-monitor';
-import { IntegracaoDoPortal } from './integracao-portal';
 
 const TENANT = '0b6f1a52-5c1e-4c4e-9a43-000000000001';
 const EMPRESA = {
@@ -28,6 +30,34 @@ const EMPRESA = {
   razao_social: 'Mercantil Rio Branco Ltda',
   fuso: 'America/Manaus',
 };
+const VISAO_SUPER_ADMIN = SHELL_WEB.montar({
+  perfil: 'admin',
+  modulosAtivos: ['core', 'integracao'],
+  menuParametros: true,
+}) as VisaoShell<unknown>;
+
+vi.mock('@/lib/session', () => ({
+  useSessao: () => ({ status: 'anonymous', token: null, user: null }),
+}));
+vi.mock('@/components/portal/base', () => ({
+  useSessaoPortal: () => ({
+    tipo: 'super_admin' as const,
+    token: 't'.repeat(40),
+    expira_em: '2099-01-01T00:00:00.000Z',
+    sessao_expira_em: '2099-01-01T08:00:00.000Z',
+    empresa: null,
+    empresas: [],
+  }),
+}));
+vi.mock('@/components/portal/seletor-empresa', () => ({
+  useEmpresaDoPortal: () => ({
+    empresas: { isPending: false, isError: false, data: [EMPRESA], refetch: vi.fn() },
+    empresa: EMPRESA,
+    timeMacuxi: true,
+  }),
+}));
+
+const { EmpresaIntegracaoUnificada } = await import('../empresa-unificada');
 
 const CONECTOR_ATIVO: ConectorResumo = {
   id: '2f295d62-9756-4849-8383-10283344a001',
@@ -56,8 +86,8 @@ const CONECTOR_ATIVO: ConectorResumo = {
   criado_em: '2026-12-01T10:00:00.000Z',
 };
 
-describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () => {
-  it('renderiza ControlesIntegracaoEmpresa com cartões, busca, filtro e rodapé — e ZERO AbaDados solta embaixo na página', () => {
+describe('EmpresaIntegracaoUnificada (Superadmin na tela canônica do BKO)', () => {
+  it('renderiza EmpresaIntegracaoPage com ControlesIntegracaoEmpresa, busca, filtro e rodapé — e ZERO AbaDados solta embaixo na página', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     const escopo = escopoDoPortal(TENANT);
     qc.setQueryData(['integracao', escopo, 'conectores'], [CONECTOR_ATIVO]);
@@ -80,9 +110,11 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
 
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
-        <ToastProvider>
-          <IntegracaoDoPortal empresa={EMPRESA} timeMacuxi />
-        </ToastProvider>
+        <ShellProvider visao={VISAO_SUPER_ADMIN}>
+          <ToastProvider>
+            <EmpresaIntegracaoUnificada />
+          </ToastProvider>
+        </ShellProvider>
       </QueryClientProvider>,
     );
 
@@ -251,9 +283,11 @@ describe('IntegracaoDoPortal (T-0236 — Superadmin paridade 1:1 com ERP)', () =
 
     const html = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
-        <ToastProvider>
-          <IntegracaoDoPortal empresa={EMPRESA} timeMacuxi />
-        </ToastProvider>
+        <ShellProvider visao={VISAO_SUPER_ADMIN}>
+          <ToastProvider>
+            <EmpresaIntegracaoUnificada />
+          </ToastProvider>
+        </ShellProvider>
       </QueryClientProvider>,
     );
 

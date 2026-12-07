@@ -20,6 +20,14 @@
  */
 import { GRUPOS_SO_DA_PLATAFORMA, compararGrupoMenuAlfabetico, compararRotuloMenu, ROTULO_GRUPO_MENU, type ItemNavegacao, type SecaoParametrosVisivel } from '@macuxi/platform-sdk';
 import { ehRotaParametros, secaoDaPagina } from './parametros';
+import { CAMINHO_ASSISTENTE_IA } from './portal-assistente-ia';
+import { CAMINHO_BANCO_DADOS, CAMINHO_BANCO_DADOS_ALIAS } from './portal-banco-dados';
+import { CAMINHO_COMUNICADOS } from './portal-comunicados';
+import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
+import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
+import { CAMINHO_PERFIS } from './portal-perfis';
+import { CAMINHO_EMPRESAS } from './portal-sessao';
+import { CAMINHO_USUARIOS } from './portal-usuarios';
 
 export interface ItemMenuBko {
   href: string;
@@ -53,6 +61,35 @@ export interface EntradaMais {
 /** Páginas da própria plataforma (RN-AUD-01: trilha de auditoria, para todo perfil que entra no BKO), no grupo Acesso (T-0214). */
 export const ITENS_PLATAFORMA: readonly ItemMenuBko[] = [{ href: '/auditoria', label: 'Auditoria', testId: 'nav-plataforma-auditoria' }];
 
+/**
+ * Itens exclusivos do grupo `Plataforma` na casca unificada (somente para `super_admin` do time Macuxi; NUNCA exibido para usuário comum do BKO).
+ * Sem links duplicados para `/config/empresa/*`: o grupo `Empresa` aponta sempre para `/empresa/dados`, `/empresa/integracao` e `/empresa/licencas`.
+ */
+export function itensGrupoPlataforma(
+  opcoes: {
+    ehMaster?: boolean;
+    podeVerUsuarios?: boolean;
+  } = {},
+): ItemMenuBko[] {
+  const itens: ItemMenuBko[] = [
+    { href: CAMINHO_ASSISTENTE_IA, label: 'Assistente IA', testId: 'portal.menu.assistente-ia' },
+    { href: CAMINHO_COMUNICADOS, label: 'Comunicados', testId: 'portal.menu.comunicados' },
+    { href: CAMINHO_DIAGNOSTICOS, label: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
+    { href: CAMINHO_EMPRESAS, label: 'Empresas', testId: 'portal.menu.empresas' },
+    { href: CAMINHO_FRASES_CARGA, label: 'Frases da carga', testId: 'portal.menu.frases-carga' },
+  ];
+  if (opcoes.ehMaster) {
+    itens.push(
+      { href: CAMINHO_BANCO_DADOS_ALIAS, label: 'Banco de Dados', testId: 'portal.menu.banco-dados' },
+      { href: CAMINHO_PERFIS, label: 'Perfis', testId: 'portal.menu.perfis' },
+      { href: CAMINHO_USUARIOS, label: 'Usuários', testId: 'portal.menu.usuarios' },
+    );
+  } else if (opcoes.podeVerUsuarios) {
+    itens.push({ href: CAMINHO_USUARIOS, label: 'Usuários', testId: 'portal.menu.usuarios' });
+  }
+  return itens.sort((a, b) => compararRotuloMenu(a.label, b.label));
+}
+
 /** Grupo que saiu do menu (T-0214) → grupo que recebe o que ainda cair nele. */
 const GRUPO_QUE_SAIU: Readonly<Record<string, 'empresa'>> = { sistema: 'empresa' };
 
@@ -84,6 +121,8 @@ export function montarGruposMenu(entrada: {
   navegacao: readonly EntradaNavegacao[];
   mais?: readonly EntradaMais[];
   plataforma: boolean;
+  /** Itens exclusivos do grupo `Plataforma` (somente para `super_admin`; omitido para usuário comum do BKO). */
+  grupoPlataforma?: readonly ItemMenuBko[];
   /** Seções da página Parâmetros (`secoesParametros`): uma opção do grupo Parâmetros por seção. */
   parametros?: readonly SecaoMenuParametros[];
   /** A tela existe no shell (`existeNoShell`): o endereço antigo cuja tela nova existe sai do menu (`telaNovaDoEndereco`). */
@@ -108,6 +147,7 @@ export function montarGruposMenu(entrada: {
   for (const s of entrada.parametros ?? [])
     incluir('parametros', ROTULO_GRUPO_MENU.parametros, { href: `/${s.caminho}`, label: s.rotulo, testId: `nav-parametros-${s.secao}`, ...(s.bloqueado ? { cadeado: true as const } : {}) });
   if (entrada.plataforma) for (const i of ITENS_PLATAFORMA) incluir('acesso', ROTULO_GRUPO_MENU.acesso, i);
+  for (const i of entrada.grupoPlataforma ?? []) incluir('plataforma', ROTULO_GRUPO_MENU.plataforma, i);
   return [...grupos.values()]
     .map((g): GrupoMenuBko => {
       const bloqueado = g.itens.every((i) => i.bloqueado);
@@ -127,9 +167,14 @@ export function hrefsNavegaveis(grupos: readonly GrupoMenuBko[]): string[] {
 
 /** Item da tela atual: a rota mais longa que casa com o endereço (`/catalogo/marcas` não acende `/catalogo`). */
 export function hrefAtivo(pathname: string, hrefs: readonly string[]): string | null {
+  const normalizado =
+    (pathname === CAMINHO_BANCO_DADOS || pathname.startsWith(`${CAMINHO_BANCO_DADOS}/`)) &&
+    hrefs.includes(CAMINHO_BANCO_DADOS_ALIAS)
+      ? `${CAMINHO_BANCO_DADOS_ALIAS}${pathname.slice(CAMINHO_BANCO_DADOS.length)}`
+      : pathname;
   let melhor: string | null = null;
   for (const h of hrefs) {
-    const casa = pathname === h || pathname.startsWith(`${h}/`);
+    const casa = normalizado === h || normalizado.startsWith(`${h}/`);
     if (casa && (melhor === null || h.length > melhor.length)) melhor = h;
   }
   return melhor;

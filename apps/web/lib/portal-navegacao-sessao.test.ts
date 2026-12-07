@@ -9,15 +9,15 @@ const equipe: SessaoPortal = {
 };
 const empresa = { id: '00000000-0000-4000-a000-000000000001', codigo: 'teste', nome: 'Empresa de teste' };
 const cliente: SessaoPortal = { ...equipe, tipo: 'admin_cliente', empresas: [empresa], empresa };
-const rotasEmpresa = ['/config/empresa/dados', '/config/empresa/integracao', '/config/empresa/licencas'];
+const rotasEmpresa = ['/empresa/dados', '/empresa/integracao', '/empresa/licencas'];
 const rotasPlataforma = ['/config/ia', '/config/comunicados', '/config/diagnosticos', '/config/empresas', '/config/frases-carga'];
 
 describe('fonte de navegação do portal atual', () => {
-  it('preserva os oito destinos, o seletor e a marca da equipe sem empresa selecionada', () => {
+  it('preserva os oito destinos canônicos, o seletor e o início único /bko', () => {
     const fonte = navegacaoDaSessaoPortal(equipe, '/config/diagnosticos/exemplo');
     expect(fonte.menu.map((g) => g.id)).toEqual(['empresa', 'plataforma']);
     expect(fonte.menu.flatMap((g) => g.itens.map((i) => i.href))).toEqual([...rotasEmpresa, ...rotasPlataforma]);
-    expect(fonte).toMatchObject({ inicio: '/config/inicio', ativo: '/config/diagnosticos', exibeSeletor: true });
+    expect(fonte).toMatchObject({ inicio: '/bko', ativo: '/config/diagnosticos', exibeSeletor: true });
     expect(Object.keys(fonte).sort()).toEqual(['ativo', 'exibeSeletor', 'inicio', 'menu', 'trilha']);
   });
 
@@ -27,7 +27,7 @@ describe('fonte de navegação do portal atual', () => {
       const fonte = navegacaoDaSessaoPortal(sessao, '/config/empresa/dados');
       expect(fonte.menu.flatMap((g) => g.itens.map((i) => i.href))).toEqual(rotasEmpresa);
       expect(fonte.exibeSeletor).toBe(false);
-      expect(fonte.ativo).toBe('/config/empresa/dados');
+      expect(fonte.ativo).toBe('/empresa/dados');
     },
   );
 

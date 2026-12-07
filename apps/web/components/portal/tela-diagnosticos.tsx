@@ -56,7 +56,6 @@ import {
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 import { useEmpresas } from './tela-empresas';
 
 function OrigemBadge({ origem }: { origem: keyof typeof ROTULO_ORIGEM }) {
@@ -68,10 +67,13 @@ function OrigemBadge({ origem }: { origem: keyof typeof ROTULO_ORIGEM }) {
 
 export function TelaDiagnosticos() {
   const pode = useTimeMacuxi();
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="diagnosticos.sem-acesso" />;
   return (
-    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
-      {pode === null ? <LoadingBlock label={T.carregando} /> : pode ? <ListaDiagnosticos /> : <SemAcessoTimeMacuxi testId="diagnosticos.sem-acesso" />}
-    </MolduraPlataforma>
+    <>
+      <PageHeader title={T.titulo} />
+      <ListaDiagnosticos />
+    </>
   );
 }
 
@@ -327,11 +329,9 @@ function Filtros({ filtros, versoes, agora, ir }: { filtros: FiltrosDaTela; vers
 
 export function TelaDiagnostico({ id }: { id: string }) {
   const pode = useTimeMacuxi();
-  return (
-    <MolduraPlataforma>
-      {pode === null ? <LoadingBlock label="Abrindo o diagnóstico…" /> : pode ? <DetalheDiagnostico id={id} /> : <SemAcessoTimeMacuxi testId="diagnosticos.sem-acesso" />}
-    </MolduraPlataforma>
-  );
+  if (pode === null) return <LoadingBlock label="Abrindo o diagnóstico…" />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="diagnosticos.sem-acesso" />;
+  return <DetalheDiagnostico id={id} />;
 }
 
 function DetalheDiagnostico({ id }: { id: string }) {

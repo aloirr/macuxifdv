@@ -85,6 +85,7 @@ export function GavetaMenuMovel({
   aoFechar,
   empresa,
   codigoEmpresa,
+  seletorEmpresa,
   inicio,
   logoCliente,
   children,
@@ -93,6 +94,7 @@ export function GavetaMenuMovel({
   idGaveta: string;
   aoFechar: () => void;
   codigoEmpresa?: string | null;
+  seletorEmpresa?: ReactNode;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -131,11 +133,13 @@ export function GavetaMenuMovel({
           ),
         }}
       >
-        {empresa && (
+        {seletorEmpresa ? (
+          <div className="px-3 pt-3">{seletorEmpresa}</div>
+        ) : empresa ? (
           <div className="px-3 pt-3">
             <SeletorEmpresaLateral empresa={empresa} codigo={codigoEmpresa} />
           </div>
-        )}
+        ) : null}
         {children}
       </Drawer>
     </div>

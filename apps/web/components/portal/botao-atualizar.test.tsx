@@ -51,15 +51,6 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
-    <main>
-      {titulo}
-      {children}
-    </main>
-  ),
-}));
-
 const { TelaDiagnostico, TelaDiagnosticos } = await import('./tela-diagnosticos');
 const { CHAVE_EMPRESAS, TelaEmpresas } = await import('./tela-empresas');
 const { ConteudoPerfis } = await import('./tela-perfis');

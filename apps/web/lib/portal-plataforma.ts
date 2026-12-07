@@ -108,16 +108,16 @@ export function enderecoDoBko(
 }
 
 /**
- * Ficha antiga `/config/empresas/<id>` (time Macuxi): a rota nova equivalente, já com a empresa no endereço. `#integracao` e
- * `#dados` → Integração; `#empresa`, sem `#` e o resto → Dados cadastrais.
+ * Ficha antiga `/config/empresas/<id>` (time Macuxi): a rota canônica equivalente no BKO unificado, já com a empresa no endereço.
+ * `#integracao` e `#dados` → `/empresa/integracao`; `#empresa`, sem `#` e o resto → `/empresa/dados`.
  */
 export function destinoDaFichaAntiga(id: string, hash = ''): string {
   const aba = hash.replace(/^#/, '');
-  const base = aba === 'integracao' || aba === 'dados' ? CAMINHO_EMPRESA_INTEGRACAO : CAMINHO_EMPRESA_DADOS;
+  const base = aba === 'integracao' || aba === 'dados' ? BKO_EMPRESA_INTEGRACAO : BKO_EMPRESA_DADOS;
   return comEmpresa(base, id);
 }
 
-/** Caminho do portal com a empresa no endereço (`?empresa=<id>`). */
+/** Caminho com a empresa no endereço (`?empresa=<id>`). */
 export const comEmpresa = (caminho: string, id: string): string =>
   `${caminho}?empresa=${encodeURIComponent(id)}`;
 
@@ -134,7 +134,7 @@ export interface GrupoMenuPlataforma {
   itens: readonly ItemMenuPlataforma[];
 }
 
-/** Item Início do portal (acima dos grupos Empresa e Plataforma, em paridade com BKO e Macuxi ERP). */
+/** Item Início unificado (`/bko`, em paridade com BKO e Macuxi ERP). */
 export const ITEM_MENU_INICIO: ItemMenuPlataforma = {
   href: CAMINHO_INICIO,
   rotulo: 'Início',
@@ -148,15 +148,15 @@ export const ITEM_MENU_ASSISTENTE_IA: ItemMenuPlataforma = {
   testId: 'portal.menu.assistente-ia',
 };
 
-/** Menu do portal em ordem alfabética (T-0234, paridade 1:1 com o Macuxi ERP): dois grupos; Empresa vale para a empresa do seletor. */
+/** Menu do portal em ordem alfabética (T-0234 + unificação de casca): Empresa aponta sempre para `/empresa/*` e Plataforma para `/config/*`. */
 export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
   {
     id: 'empresa',
     titulo: 'Empresa',
     itens: [
-      { href: CAMINHO_EMPRESA_DADOS, rotulo: 'Dados cadastrais', testId: 'portal.menu.empresa-dados' },
-      { href: CAMINHO_EMPRESA_INTEGRACAO, rotulo: 'Integração', testId: 'portal.menu.empresa-integracao' },
-      { href: CAMINHO_EMPRESA_LICENCAS, rotulo: 'Licenças', testId: 'portal.menu.empresa-licencas' },
+      { href: BKO_EMPRESA_DADOS, rotulo: 'Dados cadastrais', testId: 'portal.menu.empresa-dados' },
+      { href: BKO_EMPRESA_INTEGRACAO, rotulo: 'Integração', testId: 'portal.menu.empresa-integracao' },
+      { href: BKO_EMPRESA_LICENCAS, rotulo: 'Licenças', testId: 'portal.menu.empresa-licencas' },
     ],
   },
   {
@@ -174,7 +174,7 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
 
 /** Item Banco de Dados da plataforma (ADR 0091): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
 export const ITEM_MENU_BANCO_DADOS: ItemMenuPlataforma = {
-  href: CAMINHO_BANCO_DADOS,
+  href: CAMINHO_BANCO_DADOS_ALIAS,
   rotulo: 'Banco de Dados',
   testId: 'portal.menu.banco-dados',
 };
@@ -217,18 +217,22 @@ export const menuDaSessao = (
   );
 };
 
-/** Item ativo pelo caminho (`/config/x` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
+/** Item ativo pelo caminho (`/bko`, `/empresa/*`, `/config/*` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
 export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   const bruto = caminho || '/';
+  if (bruto === CAMINHO_INICIO || bruto === noPortal('/inicio') || bruto === '/inicio') return CAMINHO_INICIO;
+  const sem = semPrefixo(bruto);
+  for (const rotaEmpresa of [BKO_EMPRESA_DADOS, BKO_EMPRESA_INTEGRACAO, BKO_EMPRESA_LICENCAS]) {
+    if (sem === rotaEmpresa || sem.startsWith(`${rotaEmpresa}/`)) return rotaEmpresa;
+  }
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
-  if (c === CAMINHO_INICIO || c.startsWith(`${CAMINHO_INICIO}/`)) return CAMINHO_INICIO;
   if (
     c === CAMINHO_BANCO_DADOS ||
     c.startsWith(`${CAMINHO_BANCO_DADOS}/`) ||
     c === CAMINHO_BANCO_DADOS_ALIAS ||
     c.startsWith(`${CAMINHO_BANCO_DADOS_ALIAS}/`)
   ) {
-    return CAMINHO_BANCO_DADOS;
+    return CAMINHO_BANCO_DADOS_ALIAS;
   }
   if (c === CAMINHO_PERFIS || c.startsWith(`${CAMINHO_PERFIS}/`)) return CAMINHO_PERFIS;
   if (c === CAMINHO_USUARIOS || c.startsWith(`${CAMINHO_USUARIOS}/`)) return CAMINHO_USUARIOS;
@@ -247,7 +251,7 @@ export function trilhaDaPlataforma(
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
   if (ativo === CAMINHO_INICIO) return [{ rotulo: 'Início' }];
-  if (ativo === CAMINHO_BANCO_DADOS) {
+  if (ativo === CAMINHO_BANCO_DADOS || ativo === CAMINHO_BANCO_DADOS_ALIAS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_BANCO_DADOS.rotulo }];
   }
   if (ativo === CAMINHO_PERFIS) {
@@ -292,7 +296,9 @@ export function navegacaoDaSessaoPortal(
 
 /** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */
 export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id'] {
-  if (ativo === CAMINHO_PERFIS || ativo === CAMINHO_USUARIOS) return 'plataforma';
+  if (ativo === CAMINHO_PERFIS || ativo === CAMINHO_USUARIOS || ativo === CAMINHO_BANCO_DADOS || ativo === CAMINHO_BANCO_DADOS_ALIAS) {
+    return 'plataforma';
+  }
   return MENU_PLATAFORMA.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? 'plataforma';
 }
 

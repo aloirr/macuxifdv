@@ -31,14 +31,6 @@ vi.mock('@/components/portal/base', async (original) => {
     useTimeMacuxi: () => sessaoSim.tipo === 'super_admin',
   };
 });
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
-    <div>
-      {titulo}
-      {children}
-    </div>
-  ),
-}));
 const { TelaFrasesCarga } = await import('@/components/portal/tela-frases-carga');
 
 const frase = (numero: number, ativa = true, texto = `Frase ${numero}.`): FraseCarga => ({

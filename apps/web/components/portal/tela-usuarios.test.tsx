@@ -17,15 +17,6 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
-    <div>
-      {titulo}
-      {children}
-    </div>
-  ),
-}));
-
 const {
   CHAVE_USUARIOS_PLATAFORMA,
   ConteudoUsuarios,

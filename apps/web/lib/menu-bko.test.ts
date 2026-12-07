@@ -18,6 +18,7 @@ import {
   grupoDaTela,
   hrefAtivo,
   hrefsNavegaveis,
+  itensGrupoPlataforma,
   montarGruposMenu,
   piorSanfona,
   telaNovaDoEndereco,
@@ -485,5 +486,65 @@ describe('endereços antigos (ADR 0060; T-0214 §3)', () => {
     expect(existe('parametros/acesso#core-perfis')).toBe(true);
     expect(existe('parametros/acesso#core-usuarios-e-modulos')).toBe(false);
     expect(existe('parametros/pesquisa')).toBe(false);
+  });
+});
+
+describe('FDV-2D: grupo Plataforma na casca unificada (super_admin × BKO comum)', () => {
+  it('super_admin Master vê todos os grupos licenciados + Plataforma (8 itens em ordem alfabética), sem links duplicados /config/empresa/*', () => {
+    const grupos = montarGruposMenu({
+      navegacao: ADMIN,
+      plataforma: true,
+      grupoPlataforma: itensGrupoPlataforma({ ehMaster: true, podeVerUsuarios: true }),
+      parametros: SECOES,
+      existe: EXISTE,
+    });
+    expect(grupos.map((g) => g.titulo)).toEqual([
+      'Acesso',
+      'Análise',
+      'Cadastros',
+      'Comunicação',
+      'Empresa',
+      'Operação',
+      'Parâmetros',
+      'Pesquisa',
+      'Plataforma',
+      'Produtos',
+      'Trade',
+      'Treinamento',
+    ]);
+    expect(de(grupos, 'plataforma')?.itens.map((i) => [i.label, i.href])).toEqual([
+      ['Assistente IA', '/config/ia'],
+      ['Banco de Dados', '/config/banco-dados'],
+      ['Comunicados', '/config/comunicados'],
+      ['Diagnósticos', '/config/diagnosticos'],
+      ['Empresas', '/config/empresas'],
+      ['Frases da carga', '/config/frases-carga'],
+      ['Perfis', '/config/perfis'],
+      ['Usuários', '/config/usuarios'],
+    ]);
+    expect(de(grupos, 'empresa')?.itens.map((i) => i.href)).toEqual([
+      '/empresa/dados',
+      '/empresa/integracao',
+      '/empresa/licencas',
+    ]);
+    const todosHrefs = grupos.flatMap((g) => g.itens.map((i) => i.href));
+    expect(todosHrefs.some((h) => h.startsWith('/config/empresa/'))).toBe(false);
+    expect(hrefAtivo('/config/banco', hrefsNavegaveis(grupos))).toBe('/config/banco-dados');
+    expect(hrefAtivo('/config/banco-dados', hrefsNavegaveis(grupos))).toBe('/config/banco-dados');
+  });
+
+  it('super_admin não-Master omite Perfis e Banco de Dados; usuário comum do BKO nunca vê o grupo Plataforma', () => {
+    const naoMaster = itensGrupoPlataforma({ ehMaster: false, podeVerUsuarios: true });
+    expect(naoMaster.map((i) => i.label)).toEqual([
+      'Assistente IA',
+      'Comunicados',
+      'Diagnósticos',
+      'Empresas',
+      'Frases da carga',
+      'Usuários',
+    ]);
+
+    const bkoComum = montarGruposMenu({ navegacao: ADMIN, plataforma: true, parametros: SECOES, existe: EXISTE });
+    expect(de(bkoComum, 'plataforma')).toBeUndefined();
   });
 });

@@ -28,10 +28,6 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children }: { children: React.ReactNode }) => <div data-testid="moldura">{children}</div>,
-}));
-
 const {
   CHAVE_IA_CONFIG,
   ConteudoAssistenteIa,
@@ -323,8 +319,8 @@ describe('Frente C: TelaAssistenteIa (/config › Assistente IA)', () => {
     expect(fonte).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
     expect(fonte).not.toMatch(/\brgba?\(/i);
     expect(fonte).not.toContain('tone="success"');
-    // Estrutura obrigatória
-    expect(fonte).toContain('<MolduraPlataforma>');
+    // Estrutura obrigatória (casca unificada via app/config/layout.tsx -> AppShell modoPlataforma -> CascaBko)
+    expect(fonte).not.toContain('MolduraPlataforma');
     expect(fonte).toContain('<RodapeFixo>');
     expect(fonte).toContain('<Abas');
     // Proibições explícitas da ata de enxugamento

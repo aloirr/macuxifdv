@@ -7,9 +7,8 @@
  * com a busca "Buscar empresa ou código" e uma linha de 44 px por empresa; a atual com fundo `bg-line-2`. Escolher troca a empresa:
  * nas telas de Empresa a tela atual recarrega na outra empresa; nas de Plataforma, abre Dados cadastrais. testIDs: seletor-empresa.*.
  */
-import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CampoBusca, cx, IconChevronDown } from '@macuxi/ui/web';
 
 import type { EmpresaResumo } from '@/lib/portal-empresa-acoes';
@@ -17,18 +16,15 @@ import { codigoDaLicenca } from '@/lib/portal-formato';
 import {
   assinarEmpresaAtual,
   buscaSemEmpresa,
-  CAMINHO_EMPRESA_DADOS,
-  ehTelaDaEmpresa,
   empresaDaTela,
   empresaDoEndereco,
   filtrarEmpresas,
   guardarEmpresaAtual,
-  itemAtivoDaPlataforma,
   lerEmpresaAtual,
 } from '@/lib/portal-plataforma';
 
 import { atualizarEmpresaAtualPortal, sessaoAtivaPortal } from '@/lib/portal-api';
-import { ehTimeMacuxi } from '@/lib/portal-sessao';
+import { ehTimeMacuxi, lerSessaoPortal } from '@/lib/portal-sessao';
 
 import { useSessaoPortal } from './base';
 import { useEmpresas } from './tela-empresas';
@@ -45,26 +41,30 @@ function lerEscolha(): string | null {
  * (`GET /v1/plataforma/sessao`, PR2 #1026), senão a primeira da lista. O `?empresa=` é guardado e sai do endereço (daí em
  * diante, o seletor manda). O admin do cliente, sem seletor: sempre a empresa da sessão (`empresaDaTela`).
  */
-export function useEmpresaDoPortal() {
-  const empresas = useEmpresas();
+export function useEmpresaDoPortal(habilitado = true) {
+  const empresas = useEmpresas(habilitado);
   const sessao = useSessaoPortal();
   const escolhida = useSyncExternalStore(assinarEmpresaAtual, lerEscolha, () => null);
   useEffect(() => {
+    if (!habilitado) return;
     const doEndereco = empresaDoEndereco(window.location.search);
     if (!doEndereco) return;
     guardarEmpresaAtual(doEndereco);
+    if (ehTimeMacuxi(lerSessaoPortal())) {
+      void atualizarEmpresaAtualPortal(doEndereco).catch(() => undefined);
+    }
     const l = window.location;
     window.history.replaceState(
       window.history.state,
       '',
       `${l.pathname}${buscaSemEmpresa(l.search)}${l.hash}`,
     );
-  }, []);
+  }, [habilitado]);
   const timeMacuxi = ehTimeMacuxi(sessao);
   const sessaoServidor = useQuery({
     queryKey: ['portal', 'sessao-ativa', sessao?.tipo ?? '', sessao?.usuario?.nome ?? ''],
     queryFn: sessaoAtivaPortal,
-    enabled: timeMacuxi && escolhida === null,
+    enabled: habilitado && timeMacuxi && escolhida === null,
     retry: false,
     staleTime: 60_000,
   });
@@ -77,8 +77,7 @@ export function useEmpresaDoPortal() {
 
 export function SeletorEmpresa({ estreito = false }: { estreito?: boolean }) {
   const { empresas, empresa, timeMacuxi } = useEmpresaDoPortal();
-  const router = useRouter();
-  const ativo = itemAtivoDaPlataforma(usePathname());
+  const qc = useQueryClient();
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState('');
   const caixa = useRef<HTMLDivElement>(null);
@@ -107,7 +106,7 @@ export function SeletorEmpresa({ estreito = false }: { estreito?: boolean }) {
     if (timeMacuxi) {
       void atualizarEmpresaAtualPortal(id).catch(() => undefined);
     }
-    if (!ehTelaDaEmpresa(ativo)) router.push(CAMINHO_EMPRESA_DADOS);
+    void qc.invalidateQueries();
   };
 
   const lista = empresas.data ? filtrarEmpresas(empresas.data, busca) : [];
