@@ -1,6 +1,7 @@
 /**
- * Formas de pagamento e prazos (T-0089; RN-VEN-24): consulta `vendedor.formas_pagamento@1` (só na API, para a ficha do cliente
- * do BKO do Core, ADR 0019) e a leitura do BKO de Parâmetros → Formas de pagamento e prazos (só consulta: os dados vêm do ERP, ADR 0072).
+ * Formas de pagamento e prazos (T-0089, FDV-02; RN-VEN-24): consulta `vendedor.formas_pagamento@1` (só na API, para a ficha
+ * do cliente do BKO do Core, De-para e conferência de unicidade no Hub, ADR 0019/0012) e a leitura do BKO de Parâmetros →
+ * Formas de pagamento e prazos (só consulta: os dados vêm do ERP, ADR 0072).
  */
 import { z } from 'zod';
 import { definirConsulta } from '@macuxi/platform-sdk';
@@ -8,10 +9,22 @@ import { Id, IsoDateTime } from '@macuxi/core/contracts';
 import { PercentualAjuste } from '@macuxi/integracao/contracts';
 
 export const FormasPagamentoEntradaSchema = z.object({}).strict();
+export type FormasPagamentoEntrada = z.infer<typeof FormasPagamentoEntradaSchema>;
+
+export const FormaPagamentoConsultaSchema = z.object({
+  id: z.string().uuid(),
+  external_id: z.string().nullable(),
+  codigo: z.string(),
+  nome: z.string(),
+  ativo: z.boolean(),
+});
+export type FormaPagamentoConsulta = z.infer<typeof FormaPagamentoConsultaSchema>;
+
 export const FormasPagamentoSaidaSchema = z.object({
-  formas: z.array(z.object({ codigo: z.string(), nome: z.string(), ativo: z.boolean() })).max(200),
+  formas: z.array(FormaPagamentoConsultaSchema),
 });
 export type FormasPagamentoSaida = z.infer<typeof FormasPagamentoSaidaSchema>;
+
 export const CONSULTA_FORMAS_PAGAMENTO = definirConsulta({
   nome: 'vendedor.formas_pagamento@1',
   entrada: FormasPagamentoEntradaSchema,

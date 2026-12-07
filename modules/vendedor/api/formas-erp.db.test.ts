@@ -37,11 +37,11 @@ describe.skipIf(semBanco())(
     const limpar = async () => {
       await comTenant(pool, A.tenantId, async (db) => {
         await db.query(
-          'delete from vendedor.prazo_pagamento where external_id = any($1::text[]) or codigo = $2',
+          'delete from vendedor.prazo_pagamento where external_id = any($1::text[]) or upper(btrim(codigo)) = $2',
           [[EXT_P1, EXT_P2], COD_PRAZO],
         );
         await db.query(
-          'delete from vendedor.forma_pagamento where external_id = any($1::text[]) or codigo = $2',
+          'delete from vendedor.forma_pagamento where external_id = any($1::text[]) or upper(btrim(codigo)) = $2',
           [[EXT_F1, EXT_F2], COD_FORMA],
         );
       });
@@ -108,6 +108,69 @@ describe.skipIf(semBanco())(
           [COD_FORMA],
         );
         expect(rows).toEqual([{ external_id: EXT_F1, nome: 'Forma Atualizada' }]);
+      });
+    });
+
+    it('FDV-02 / RN-VEN-24: adota idempotentemente forma viva com external_id IS NULL pelo código normalizado (BOLETO / boleto) e mantém recusa contra outro external_id vivo', async () => {
+      await comTenant(pool, A.tenantId, async (db) => {
+        const manualId = (
+          await db.query<{ id: string }>(
+            `insert into vendedor.forma_pagamento (tenant_id, external_id, codigo, nome, ativo, ordem)
+             values (plataforma.tenant_atual(), null, $1, 'Boleto Manual', false, 5) returning id`,
+            [COD_FORMA.toLowerCase()],
+          )
+        ).rows[0]!.id;
+
+        // Primeira entrega do ERP com código em maiúsculas adota o registro existente (sem duplicar)
+        const adotada = await aplicarFormaDoErp(db, {
+          external_id: EXT_F1,
+          codigo: ` ${COD_FORMA} `,
+          nome: 'Boleto ERP',
+          ativo: true,
+          ordem: 2,
+        });
+        expect(adotada).toEqual({ id: manualId, acao: 'adotada' });
+
+        // Reenvio com código em minúsculas e mesmo external_id é idempotente (atualiza o mesmo id)
+        const repetida = await aplicarFormaDoErp(db, {
+          external_id: EXT_F1,
+          codigo: COD_FORMA.toLowerCase(),
+          nome: 'Boleto ERP Atualizado',
+          ativo: true,
+          ordem: 3,
+        });
+        expect(repetida).toEqual({ id: manualId, acao: 'atualizada' });
+
+        // Outro external_id tentando o mesmo código normalizado continua sendo recusado sem sobrescrever
+        const err = await aplicarFormaDoErp(db, {
+          external_id: EXT_F2,
+          codigo: COD_FORMA,
+          nome: 'Boleto Conflitante',
+        }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ErroConflitoFormaPagamentoErp);
+        expect((err as ErroConflitoFormaPagamentoErp).conflitoExternalId).toBe(EXT_F1);
+
+        const { rows } = await db.query<{
+          id: string;
+          external_id: string | null;
+          codigo: string;
+          nome: string;
+          ativo: boolean;
+          ordem: number;
+        }>(
+          'select id, external_id, codigo, nome, ativo, ordem from vendedor.forma_pagamento where upper(btrim(codigo)) = $1 and deleted_at is null',
+          [COD_FORMA],
+        );
+        expect(rows).toEqual([
+          {
+            id: manualId,
+            external_id: EXT_F1,
+            codigo: COD_FORMA,
+            nome: 'Boleto ERP Atualizado',
+            ativo: true,
+            ordem: 3,
+          },
+        ]);
       });
     });
 

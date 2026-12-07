@@ -34,14 +34,24 @@ function banco(tabelas: { forma_pagamento: Linha[]; prazo_pagamento: Linha[] }) 
             .map((l) => ({ id: l.id, external_id: l.external_id })),
         };
       }
-      if (/^select id, external_id from .* where codigo = \$1/.test(norm)) {
+      if (/^select id, external_id from .* where upper\(btrim\(codigo\)\) = \$1/.test(norm)) {
+        const alvo = String(params[0] ?? '');
+        const candidatas = linhas
+          .filter((l) => l.codigo.trim().toUpperCase() === alvo && !l.deleted_at)
+          .sort((a, b) => Number(b.codigo === alvo) - Number(a.codigo === alvo));
         return {
-          rows: linhas
-            .filter((l) => l.codigo === params[0] && !l.deleted_at)
-            .map((l) => ({ id: l.id, external_id: l.external_id })),
+          rows: candidatas.slice(0, 1).map((l) => ({ id: l.id, external_id: l.external_id })),
         };
       }
       gravado.push({ sql: norm.split(' ')[0]!, params });
+      if (/^update/i.test(norm)) {
+        const alvo = linhas.find((l) => l.id === params[0]);
+        if (alvo) {
+          alvo.external_id = String(params[1]);
+          alvo.codigo = String(t === 'forma_pagamento' ? params[2] : params[3]);
+        }
+        return { rows: [] };
+      }
       if (/^insert/i.test(norm)) {
         const id = `novo-${++seq}`;
         linhas.push({
@@ -59,6 +69,42 @@ function banco(tabelas: { forma_pagamento: Linha[]; prazo_pagamento: Linha[] }) 
 }
 
 describe('P7 (T-0089): o consumidor adota pelo código a AVISTA semeada', () => {
+  it('FDV-02 / RN-VEN-24: adota idempotentemente forma manual/seed (BOLETO ou boleto) com external_id IS NULL e mantém recusa quando já pertence a FP-BOL', async () => {
+    const t = {
+      forma_pagamento: [{ id: 'f-manual-bol', codigo: 'boleto', external_id: null, deleted_at: null }],
+      prazo_pagamento: [],
+    };
+    const { db, gravado } = banco(t);
+    const adotada = await aplicarFormaDoErp(db, {
+      external_id: 'FP-BOL',
+      codigo: ' BOLETO ',
+      nome: 'Boleto bancário',
+      ativo: true,
+      ordem: 4,
+    });
+    expect(adotada).toEqual({ id: 'f-manual-bol', acao: 'adotada' });
+    expect(gravado.map((g) => g.sql)).toEqual(['update']);
+    expect(gravado[0]!.params).toEqual(['f-manual-bol', 'FP-BOL', 'BOLETO', 'Boleto bancário', true, 4]);
+
+    // Repetição com mesmo external_id (idempotente) apenas atualiza o mesmo registro
+    const repetida = await aplicarFormaDoErp(db, {
+      external_id: 'FP-BOL',
+      codigo: 'boleto',
+      nome: 'Boleto atualizado',
+      ativo: false,
+    });
+    expect(repetida).toEqual({ id: 'f-manual-bol', acao: 'atualizada' });
+
+    // Outro external_id tentando o mesmo código normalizado é recusado sem sobrescrever
+    const err = await aplicarFormaDoErp(db, {
+      external_id: 'FP-BOL-OUTRO',
+      codigo: 'BOLETO',
+      nome: 'Outro boleto',
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ErroConflitoFormaPagamentoErp);
+    expect((err as ErroConflitoFormaPagamentoErp).conflitoExternalId).toBe('FP-BOL');
+    expect(t.forma_pagamento[0]!.external_id).toBe('FP-BOL');
+  });
   it('RN-VEN-24: a forma AVISTA do ERP adota a linha viva semeada (1 linha viva, com external_id), sem inserir outra', async () => {
     const t = {
       forma_pagamento: [{ id: 'f-semeada', codigo: 'AVISTA', external_id: null, deleted_at: null }],
