@@ -25,6 +25,7 @@ import { ENTRADA_DO_PORTAL } from '@/lib/portal';
 import { sairDoPortal, sessaoAtivaPortal } from '@/lib/portal-api';
 import { ehMasterNaSessao } from '@/lib/portal-perfis';
 import {
+  ITEM_MENU_INICIO,
   navegacaoDaSessaoPortal,
   type GrupoMenuPlataforma,
   type ItemMenuPlataforma,
@@ -43,10 +44,12 @@ function ItemDoMenu({
   item,
   ativo,
   gaveta = false,
+  recuo = true,
 }: {
   item: ItemMenuPlataforma;
   ativo: boolean;
   gaveta?: boolean;
+  recuo?: boolean;
 }) {
   return (
     <Link
@@ -57,8 +60,8 @@ function ItemDoMenu({
         'relative flex shrink-0 items-center rounded-lg no-underline transition-colors',
         FOCO,
         gaveta
-          ? 'min-h-11 py-2 pr-3 pl-5 text-[15px] leading-5'
-          : 'min-h-8 py-1.5 pr-2.5 pl-5 text-[15px] leading-5',
+          ? `min-h-11 py-2 pr-3 ${recuo ? 'pl-5' : 'pl-2.5'} text-[15px] leading-5`
+          : `min-h-8 py-1.5 pr-2.5 ${recuo ? 'pl-5' : 'pl-2.5'} text-[15px] leading-5`,
         ativo
           ? 'bg-nav-active font-semibold text-white'
           : 'text-nav-text hover:bg-nav-active hover:text-white',
@@ -82,6 +85,7 @@ function MenuLateral({
 }) {
   return (
     <div className="flex flex-col gap-1">
+      <ItemDoMenu item={ITEM_MENU_INICIO} ativo={ITEM_MENU_INICIO.href === ativo} gaveta={gaveta} recuo={false} />
       {menu.map((g) => (
         <div key={g.id} className="flex flex-col" role="group" aria-labelledby={`portal-grupo-${g.id}${gaveta ? '-gaveta' : ''}`}>
           <span

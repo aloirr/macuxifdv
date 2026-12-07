@@ -17,7 +17,7 @@ import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
 import { CAMINHO_USUARIOS } from './portal-usuarios';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
-import { CAMINHO_EMPRESAS, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
+import { CAMINHO_EMPRESAS, CAMINHO_INICIO, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
 
 // ---------------------------------------------------------------------------------------------------------------- rotas
 
@@ -134,6 +134,13 @@ export interface GrupoMenuPlataforma {
   itens: readonly ItemMenuPlataforma[];
 }
 
+/** Item Início do portal (acima dos grupos Empresa e Plataforma, em paridade com BKO e Macuxi ERP). */
+export const ITEM_MENU_INICIO: ItemMenuPlataforma = {
+  href: CAMINHO_INICIO,
+  rotulo: 'Início',
+  testId: 'portal.menu.inicio',
+};
+
 /** Item Assistente IA da plataforma (ADR 0090): primeiro item alfabético do grupo Plataforma. */
 export const ITEM_MENU_ASSISTENTE_IA: ItemMenuPlataforma = {
   href: CAMINHO_ASSISTENTE_IA,
@@ -214,6 +221,7 @@ export const menuDaSessao = (
 export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  if (c === CAMINHO_INICIO || c.startsWith(`${CAMINHO_INICIO}/`)) return CAMINHO_INICIO;
   if (
     c === CAMINHO_BANCO_DADOS ||
     c.startsWith(`${CAMINHO_BANCO_DADOS}/`) ||
@@ -238,6 +246,7 @@ export function trilhaDaPlataforma(
 ): readonly { rotulo: string; href?: string }[] {
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
+  if (ativo === CAMINHO_INICIO) return [{ rotulo: 'Início' }];
   if (ativo === CAMINHO_BANCO_DADOS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_BANCO_DADOS.rotulo }];
   }
@@ -276,7 +285,7 @@ export function navegacaoDaSessaoPortal(
     menu: menuDaSessao(time, ehMaster, podeVerUsuarios),
     ativo,
     trilha: trilhaDaPlataforma(ativo, caminho),
-    inicio: sessao ? destinoDaSessao(sessao) : CAMINHO_EMPRESAS,
+    inicio: sessao ? destinoDaSessao(sessao) : CAMINHO_INICIO,
     exibeSeletor: time,
   };
 }

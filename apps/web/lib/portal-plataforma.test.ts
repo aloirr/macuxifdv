@@ -184,6 +184,8 @@ describe('menu do portal (T-0234: ordem alfabética + trilha em paridade com ERP
     ]);
   });
   it('item ativo, grupo e trilha pelo caminho; Empresas não confunde com Empresa', () => {
+    expect(itemAtivoDaPlataforma('/config/inicio')).toBe('/config/inicio');
+    expect(itemAtivoDaPlataforma('/inicio')).toBe('/config/inicio');
     expect(itemAtivoDaPlataforma('/config/empresa/licencas')).toBe('/config/empresa/licencas');
     expect(itemAtivoDaPlataforma('/empresa/integracao')).toBe('/config/empresa/integracao');
     expect(itemAtivoDaPlataforma('/config/empresas')).toBe('/config/empresas');
@@ -194,6 +196,7 @@ describe('menu do portal (T-0234: ordem alfabética + trilha em paridade com ERP
     expect(grupoDaPlataforma(null)).toBe('plataforma');
     expect(ehTelaDaEmpresa('/config/empresa/dados')).toBe(true);
     expect(ehTelaDaEmpresa('/config/empresas')).toBe(false);
+    expect(trilhaDaPlataforma('/config/inicio', '/config/inicio')).toEqual([{ rotulo: 'Início' }]);
     expect(trilhaDaPlataforma('/config/empresas', '/config/empresas')).toEqual([
       { rotulo: 'Plataforma', href: '/config/empresas' },
       { rotulo: 'Empresas' },
