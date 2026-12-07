@@ -48,6 +48,14 @@ import {
 
 import { ErroPortal, mensagemDoErro } from '@/lib/portal-api';
 import {
+  ehQuedaReinicioApi,
+  estadoRenderConsultaBanco,
+  executarAcaoViradaBanco,
+  iniciarPollingViradaBanco,
+  mensagemViradaEmAndamento,
+  type ViradaBancoEmAndamento,
+} from '@/lib/banco-virada';
+import {
   ativarNovoBanco,
   bancoTemDadosOuTabelas,
   chaveServidorDestino,
@@ -81,6 +89,8 @@ import {
 
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
+
+export { ehQuedaReinicioApi };
 
 export const CHAVE_BANCO_STATUS = ['portal', 'banco', 'status'] as const;
 export const chaveOperacaoBanco = (id: string) => ['portal', 'banco', 'operacao', id] as const;
@@ -116,6 +126,9 @@ export function ConteudoBancoDados({
   progressoInicial = null,
   testeInicial = null,
   formularioInicial,
+  viradaInicial = null,
+  avisoOkInicial = null,
+  erroAcaoInicial = null,
 }: {
   consulta: {
     data: StatusBancoResposta | undefined;
@@ -129,6 +142,9 @@ export function ConteudoBancoDados({
   progressoInicial?: ProgressoOperacaoBanco | null;
   testeInicial?: TestarBancoResposta | null;
   formularioInicial?: Partial<FormularioServidorBanco>;
+  viradaInicial?: ViradaBancoEmAndamento | null;
+  avisoOkInicial?: string | null;
+  erroAcaoInicial?: string | null;
 }) {
   const qc = useQueryClient();
   const formBase: FormularioServidorBanco = {
@@ -163,8 +179,9 @@ export function ConteudoBancoDados({
   const [forcarSobrescrita, setForcarSobrescrita] = useState(false);
 
   const [testando, setTestando] = useState(false);
-  const [avisoOk, setAvisoOk] = useState<string | null>(null);
-  const [erroAcao, setErroAcao] = useState<string | null>(null);
+  const [avisoOk, setAvisoOk] = useState<string | null>(avisoOkInicial);
+  const [erroAcao, setErroAcao] = useState<string | null>(erroAcaoInicial);
+  const [viradaEmAndamento, setViradaEmAndamento] = useState<ViradaBancoEmAndamento | null>(viradaInicial);
 
   const [modalAcao, setModalAcao] = useState<AcaoModalBanco | null>(null);
   const [exigirTotpExtra, setExigirTotpExtra] = useState(false);
@@ -179,17 +196,58 @@ export function ConteudoBancoDados({
     refetchInterval: (q) => (q.state.data?.status === 'em_andamento' ? INTERVALO_OPERACAO_BANCO_MS : false),
   });
 
-  if (consulta.isPending) return <LoadingBlock label={T.carregando} />;
-  if (consulta.isError) {
-    if (consulta.error instanceof ErroPortal && consulta.error.status === 403) {
-      return (
-        <Panel>
-          <div data-testid="banco.so-master" className="py-4 text-[15px] font-semibold text-ink">
-            {T.semAcesso}
-          </div>
-        </Panel>
-      );
-    }
+  const operacaoVmEmAndamento = Boolean(consulta.data?.operacao_vm_em_andamento);
+  const vmEmAndamentoSemVirada = !viradaEmAndamento && operacaoVmEmAndamento;
+
+  useEffect(() => {
+    if (!viradaEmAndamento && !vmEmAndamentoSemVirada) return;
+    return iniciarPollingViradaBanco({
+      virada: viradaEmAndamento,
+      consultarStatus: () => lerStatusBanco(true),
+      aoAtualizarStatus: (st) => {
+        qc.setQueryData(CHAVE_BANCO_STATUS, st);
+      },
+      aoConcluirVirada: (resultado) => {
+        setViradaEmAndamento(null);
+        if (resultado.ok) {
+          setOperacaoId(null);
+          setHashValidado(null);
+          setAba('monitoramento');
+          setErroAcao(null);
+          setAvisoOk(resultado.mensagem);
+        } else {
+          setAvisoOk(null);
+          setErroAcao(resultado.mensagem);
+        }
+      },
+      aoConcluirVm: () => {
+        // Cache já atualizado com operacao_vm_em_andamento: false.
+      },
+      aoExpirar: (mensagem) => {
+        setViradaEmAndamento(null);
+        setAvisoOk(null);
+        setErroAcao(mensagem);
+      },
+      aoErroFatal: (erro) => {
+        setViradaEmAndamento(null);
+        setAvisoOk(null);
+        setErroAcao(mensagemDoErro(erro));
+      },
+    });
+  }, [viradaEmAndamento, vmEmAndamentoSemVirada, qc]);
+
+  if (consulta.isPending && !consulta.data) return <LoadingBlock label={T.carregando} />;
+  const estadoConsulta = estadoRenderConsultaBanco(consulta);
+  if (estadoConsulta === 'sem_acesso') {
+    return (
+      <Panel>
+        <div data-testid="banco.so-master" className="py-4 text-[15px] font-semibold text-ink">
+          {T.semAcesso}
+        </div>
+      </Panel>
+    );
+  }
+  if (estadoConsulta === 'erro') {
     return <ErrorBlock message={mensagemDoErro(consulta.error)} onRetry={() => void consulta.refetch()} />;
   }
 
@@ -204,18 +262,22 @@ export function ConteudoBancoDados({
   );
   const sobrescritaForcada = forcarSobrescrita || copiaPediuSobrescrita;
 
+  const bloqueioVirada = Boolean(viradaEmAndamento) || Boolean(dados.operacao_vm_em_andamento);
+  const textoViradaEmAndamento = mensagemViradaEmAndamento(viradaEmAndamento, Boolean(dados.operacao_vm_em_andamento));
+
   const hashAtual = hashCamposDestino(form);
   const chaveServidorAtual = chaveServidorDestino(form);
   const mesmoServidorValidado = Boolean(testeResultado && chaveServidorValidado && chaveServidorAtual === chaveServidorValidado);
   const mesmoDestinoValidado = Boolean(operacaoId && hashValidado && hashAtual === hashValidado);
-  const podePreparar = (mesmoDestinoValidado || mesmoServidorValidado) && !copiaEmAndamento;
-  const podeAtivar = podeAtivarServidor({
-    hashAtual,
-    hashValidado,
-    operacaoId,
-    copiaEmAndamento,
-    copiaFalhou,
-  });
+  const podePreparar = (mesmoDestinoValidado || mesmoServidorValidado) && !copiaEmAndamento && !bloqueioVirada;
+  const podeAtivar =
+    podeAtivarServidor({
+      hashAtual,
+      hashValidado,
+      operacaoId,
+      copiaEmAndamento,
+      copiaFalhou,
+    }) && !bloqueioVirada;
 
   const atualizarCampo = (campo: keyof FormularioServidorBanco, valor: string) => {
     setForm((prev) => ({ ...prev, [campo]: valor }));
@@ -284,6 +346,7 @@ export function ConteudoBancoDados({
   };
 
   const abrirModal = (acao: AcaoModalBanco) => {
+    if (bloqueioVirada) return;
     setErroAcao(null);
     setAvisoOk(null);
     if (acao !== 'reverter') {
@@ -308,12 +371,31 @@ export function ConteudoBancoDados({
   }) => {
     if (!modalAcao) return;
     if (modalAcao === 'reverter') {
-      const resp = await reverterParaBancoAnterior({
-        senha_superadmin: confirmacao.senha_superadmin,
-        ...(confirmacao.codigo_totp ? { codigo_totp: confirmacao.codigo_totp } : {}),
+      const alvoReversao = dados.banco_anterior
+        ? {
+            host: dados.banco_anterior.host,
+            porta: dados.banco_anterior.porta,
+            banco: dados.banco_anterior.banco,
+          }
+        : null;
+      const resultado = await executarAcaoViradaBanco({
+        tipo: 'reverter',
+        alvo: alvoReversao,
+        executar: () =>
+          reverterParaBancoAnterior({
+            senha_superadmin: confirmacao.senha_superadmin,
+            ...(confirmacao.codigo_totp ? { codigo_totp: confirmacao.codigo_totp } : {}),
+          }),
       });
+      if (resultado.status === 'aguardando_reinicio') {
+        setModalAcao(null);
+        setErroAcao(null);
+        setAvisoOk(null);
+        setViradaEmAndamento(resultado.virada);
+        return;
+      }
       setModalAcao(null);
-      setAvisoOk(`Banco revertido para ${resp.host}:${resp.porta}/${resp.banco}.`);
+      setAvisoOk(`Banco revertido para ${resultado.resp.host}:${resultado.resp.porta}/${resultado.resp.banco}.`);
       await qc.invalidateQueries({ queryKey: CHAVE_BANCO_STATUS });
       return;
     }
@@ -414,16 +496,34 @@ export function ConteudoBancoDados({
 
     if (modalAcao === 'ativar') {
       if (!operacaoId) throw new ErroPortal(409, CODIGOS_BANCO_DADOS.preValidacaoObrigatoria, 'Execute o teste ou a cópia antes de ativar.');
-      const resp = await ativarNovoBanco({
-        operacao_id: operacaoId,
-        destino: montado.destino,
-        senha_superadmin: confirmacao.senha_superadmin,
-        ...(confirmacao.codigo_totp ? { codigo_totp: confirmacao.codigo_totp } : {}),
+      const resultado = await executarAcaoViradaBanco({
+        tipo: 'ativar',
+        alvo: {
+          host: montado.destino.host,
+          porta: montado.destino.porta,
+          banco: montado.destino.banco,
+        },
+        executar: () =>
+          ativarNovoBanco({
+            operacao_id: operacaoId,
+            destino: montado.destino,
+            senha_superadmin: confirmacao.senha_superadmin,
+            ...(confirmacao.codigo_totp ? { codigo_totp: confirmacao.codigo_totp } : {}),
+          }),
       });
+      if (resultado.status === 'aguardando_reinicio') {
+        setModalAcao(null);
+        // Nunca mantém a senha admin em memória após a virada
+        setForm((prev) => ({ ...prev, admin_senha: '' }));
+        setErroAcao(null);
+        setAvisoOk(null);
+        setViradaEmAndamento(resultado.virada);
+        return;
+      }
       setModalAcao(null);
       // Nunca mantém a senha admin em memória após a virada
       setForm((prev) => ({ ...prev, admin_senha: '' }));
-      setAvisoOk(`Banco ativado: ${resp.host}:${resp.porta}/${resp.banco} (TLS ${resp.tls_modo}).`);
+      setAvisoOk(`Banco ativado: ${resultado.resp.host}:${resultado.resp.porta}/${resultado.resp.banco} (TLS ${resultado.resp.tls_modo}).`);
       await qc.invalidateQueries({ queryKey: CHAVE_BANCO_STATUS });
     }
   };
@@ -457,15 +557,30 @@ export function ConteudoBancoDados({
         testid="banco.abas"
       />
 
+      {textoViradaEmAndamento && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="banco.virada.andamento"
+          className="flex items-center gap-2.5 rounded-lg bg-accent-soft px-3 py-2.5 text-[13px] font-medium text-accent-ink"
+        >
+          <span
+            aria-hidden="true"
+            data-testid="banco.virada.spinner"
+            className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-accent"
+          />
+          <span>{textoViradaEmAndamento}</span>
+        </div>
+      )}
+      {avisoOk && <Notice tone="destaque">{avisoOk}</Notice>}
+      {erroAcao && <Notice tone="danger">{erroAcao}</Notice>}
+
       <PainelAba idBase="banco-dados" id="monitoramento" ativo={aba === 'monitoramento'}>
         <SecaoMonitoramento dados={dados} />
       </PainelAba>
 
       <PainelAba idBase="banco-dados" id="trocar" ativo={aba === 'trocar'}>
         <div className="flex flex-col gap-4">
-          {avisoOk && <Notice tone="destaque">{avisoOk}</Notice>}
-          {erroAcao && <Notice tone="danger">{erroAcao}</Notice>}
-
           <Panel title={T.subtituloFormulario}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12" data-testid="banco.formulario">
               {/* Linha 1: 4 + 2 + 4 + 2 = 12 */}
@@ -728,7 +843,7 @@ export function ConteudoBancoDados({
           <Button
             variant="secondary"
             data-testid="banco.btn.copiar"
-            disabled={copiaEmAndamento}
+            disabled={copiaEmAndamento || bloqueioVirada}
             onClick={() => abrirModal('copiar')}
             className="max-sm:w-full"
           >
@@ -761,7 +876,7 @@ export function ConteudoBancoDados({
           <button
             type="button"
             data-testid="banco.btn.reverter"
-            disabled={!dados.pode_reverter || copiaEmAndamento}
+            disabled={!dados.pode_reverter || copiaEmAndamento || bloqueioVirada}
             onClick={() => abrirModal('reverter')}
             className={CLASSE_BOTAO_REVERTER}
           >
