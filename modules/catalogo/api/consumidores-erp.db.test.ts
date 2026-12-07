@@ -15,6 +15,7 @@ import { moduloApi } from './index';
 const A = DOIS_TENANTS.A;
 const B = DOIS_TENANTS.B;
 const PROD = '0ca00000-0000-4000-8000-0000000000f1';
+const PROD2 = '0ca00000-0000-4000-8000-0000000000f2';
 const AGORA = new Date('2026-11-04T15:00:00Z');
 
 describe('T-0066: manifesto e moduloApi ligam os consumidores do ERP no Catálogo', () => {
@@ -35,7 +36,12 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
     await pool.end();
   });
 
-  const resolver: ResolverProdutos = async (_ctx, ids) => new Map(ids.filter((i) => i === 'P-1').map((i) => [i, PROD]));
+  const PRODUTOS_TESTE = new Map<string, string>([
+    ['P-1', PROD],
+    ['P-2', PROD2],
+  ]);
+  const resolver: ResolverProdutos = async (_ctx, ids) =>
+    new Map(ids.flatMap((i) => (PRODUTOS_TESTE.has(i) ? [[i, PRODUTOS_TESTE.get(i)!] as const] : [])));
 
   async function emTransacao(tenant: string, fn: (t: Teste) => Promise<void>, concorrentes: { id: string; nome: string; ativo: boolean; external_id: string | null }[] = []): Promise<void> {
     const c = await pool.connect();
@@ -46,8 +52,8 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
       for (const m of concorrentes) {
         await c.query(`insert into catalogo.marca_concorrente (id, tenant_id, nome, ativo, external_id) values ($1, plataforma.tenant_atual(), $2, $3, $4)`, [m.id, m.nome, m.ativo, m.external_id]);
       }
-      const entregar = async (cons: ConsumidorEvento, payload: unknown) => {
-        const ctx = {
+      const criarCtx = () =>
+        ({
           db: c,
           agora: () => AGORA,
           fuso: () => 'America/Manaus',
@@ -56,11 +62,15 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
           publicar: vi.fn(async () => ({})),
           consultar: vi.fn(),
           log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-        } as unknown as ContextoConsumo;
-        await cons.executar(cons.evento.schema.parse(payload), ctx);
+        }) as unknown as ContextoConsumo;
+      const entregar = async (cons: ConsumidorEvento, payload: unknown) => {
+        await cons.executar(cons.evento.schema.parse(payload), criarCtx());
+      };
+      const entregarBruto = async (cons: ConsumidorEvento, payload: unknown) => {
+        await cons.executar(payload as never, criarCtx());
       };
       const q = async <R = Record<string, unknown>>(sql: string, v: unknown[] = []) => (await c.query(sql, v)).rows as R[];
-      await fn({ entregar, q });
+      await fn({ entregar, entregarBruto, q });
     } finally {
       await c.query('rollback').catch(() => undefined);
       c.release();
@@ -68,6 +78,7 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
   }
   interface Teste {
     entregar(cons: ConsumidorEvento, payload: unknown): Promise<void>;
+    entregarBruto(cons: ConsumidorEvento, payload: unknown): Promise<void>;
     q<R = Record<string, unknown>>(sql: string, v?: unknown[]): Promise<R[]>;
   }
 
@@ -341,6 +352,128 @@ describe.skipIf(semBanco())('Catálogo T-0066 × Postgres: consumidores de preç
       expect(v.map((x) => x.no)).toEqual(['N-T61-2']);
       await t.entregar(produtoNo, evProdutoNo(null));
       expect((await t.q('select 1 from catalogo.produto_no where produto_id = $1 and deleted_at is null', [PROD])).length).toBe(0);
+    });
+  });
+
+  describe('RF-CAT-04: arvore_catalogo embutida no produto (upsert hierárquico, limpeza de órfãos e compatibilidade legado)', () => {
+    const evArvore = (prodExt: string, arvore: readonly string[] | null, extra: Record<string, unknown> = {}) =>
+      env('produto', prodExt, 'atualizado', { sku: `SKU-${prodExt}`, nome: `Produto ${prodExt}`, unidade: 'UN', arvore_catalogo: arvore, ...extra });
+    const nosArvore = (t: Teste) =>
+      t.q<{ id: string; pai_id: string | null; nivel: number; codigo: string; nome: string; external_id: string; ativo: boolean; morto: boolean }>(
+        `select id, pai_id, nivel, codigo, nome, external_id, ativo, deleted_at is not null as morto
+           from catalogo.catalogo_no
+          where external_id like 'ARV:%'
+          order by nivel, external_id`,
+      );
+    const vinculoVivo = (t: Teste, prodId: string) =>
+      t.q<{ no_id: string; external_id: string }>(
+        `select v.no_id, n.external_id
+           from catalogo.produto_no v
+           join catalogo.catalogo_no n on n.id = v.no_id
+          where v.produto_id = $1 and v.deleted_at is null`,
+        [prodId],
+      );
+
+    it('RF-CAT-04: upsert hierárquico determinístico de 3 níveis com idempotência na reentrega', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        const caminho = ['Filtros', 'Óleo & Lubrificantes', 'Linha Leve'];
+        await t.entregarBruto(produtoNo, evArvore('P-1', caminho));
+
+        const primeira = await nosArvore(t);
+        expect(primeira).toHaveLength(3);
+        const [n1, n2, n3] = primeira;
+        expect(n1).toMatchObject({ pai_id: null, nivel: 1, codigo: 'FILTROS', nome: 'Filtros', external_id: 'ARV:FILTROS', ativo: true, morto: false });
+        expect(n2).toMatchObject({ pai_id: n1!.id, nivel: 2, codigo: 'OLEO-LUBRIFICANTES', nome: 'Óleo & Lubrificantes', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES', ativo: true, morto: false });
+        expect(n3).toMatchObject({ pai_id: n2!.id, nivel: 3, codigo: 'LINHA-LEVE', nome: 'Linha Leve', external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE', ativo: true, morto: false });
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: n3!.id, external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE' }]);
+
+        // Reentrega idempotente (com espaços sobrando): mesmos 3 UUIDs e nenhum vínculo duplicado
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['  Filtros ', ' Óleo & Lubrificantes  ', 'Linha Leve']));
+        const segunda = await nosArvore(t);
+        expect(segunda.map((x) => [x.id, x.external_id, x.morto])).toEqual(primeira.map((x) => [x.id, x.external_id, false]));
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: n3!.id, external_id: 'ARV:FILTROS/OLEO-LUBRIFICANTES/LINHA-LEVE' }]);
+      });
+    });
+
+    it('RF-CAT-04: troca de pasta limpa nós órfãos até o ancestral compartilhado, preserva nós usados por outro produto e reativa UUID se voltar', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Filtros', 'Óleo', 'Leve']));
+        const iniciais = await nosArvore(t);
+        const idFiltros = iniciais.find((n) => n.external_id === 'ARV:FILTROS')!.id;
+        const idOleo = iniciais.find((n) => n.external_id === 'ARV:FILTROS/OLEO')!.id;
+        const idLeve = iniciais.find((n) => n.external_id === 'ARV:FILTROS/OLEO/LEVE')!.id;
+
+        // P-1 muda para ['Filtros', 'Ar', 'Pesada']: Leve e Óleo viram órfãos (soft delete), Filtros segue vivo com o mesmo UUID
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Filtros', 'Ar', 'Pesada']));
+        const aposTroca = await nosArvore(t);
+        const porExt = new Map(aposTroca.map((n) => [n.external_id, n]));
+        expect(porExt.get('ARV:FILTROS')).toMatchObject({ id: idFiltros, ativo: true, morto: false });
+        expect(porExt.get('ARV:FILTROS/OLEO')).toMatchObject({ id: idOleo, ativo: false, morto: true });
+        expect(porExt.get('ARV:FILTROS/OLEO/LEVE')).toMatchObject({ id: idLeve, ativo: false, morto: true });
+        expect(porExt.get('ARV:FILTROS/AR')).toMatchObject({ pai_id: idFiltros, nivel: 2, ativo: true, morto: false });
+        expect(porExt.get('ARV:FILTROS/AR/PESADA')).toMatchObject({ nivel: 3, ativo: true, morto: false });
+        expect(await vinculoVivo(t, PROD)).toEqual([{ no_id: porExt.get('ARV:FILTROS/AR/PESADA')!.id, external_id: 'ARV:FILTROS/AR/PESADA' }]);
+
+        // P-2 volta a usar ['Filtros', 'Óleo', 'Leve']: reativa os nós preservando os UUIDs originais
+        await t.entregarBruto(produtoNo, evArvore('P-2', ['Filtros', 'Óleo', 'Leve']));
+        const aposReativar = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+        expect(aposReativar.get('ARV:FILTROS/OLEO')).toMatchObject({ id: idOleo, ativo: true, morto: false });
+        expect(aposReativar.get('ARV:FILTROS/OLEO/LEVE')).toMatchObject({ id: idLeve, ativo: true, morto: false });
+
+        // P-1 vai para outra raiz ['Freios', 'Pastilhas']: Ar e Pesada viram órfãos, mas Filtros segue vivo por causa do P-2
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Freios', 'Pastilhas']));
+        const final = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+        expect(final.get('ARV:FILTROS')).toMatchObject({ id: idFiltros, ativo: true, morto: false });
+        expect(final.get('ARV:FILTROS/AR')).toMatchObject({ ativo: false, morto: true });
+        expect(final.get('ARV:FILTROS/AR/PESADA')).toMatchObject({ ativo: false, morto: true });
+        expect(final.get('ARV:FILTROS/OLEO/LEVE')).toMatchObject({ ativo: true, morto: false });
+        expect(final.get('ARV:FREIOS/PASTILHAS')).toMatchObject({ nivel: 2, ativo: true, morto: false });
+      });
+    });
+
+    it('RF-CAT-04: arvore_catalogo null e [] desvinculam o produto e limpam nós órfãos até a raiz', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        // Caso 1: arvore_catalogo: null limpa toda a cadeia até a raiz
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Suspensão', 'Amortecedores', 'Dianteiro']));
+        expect((await nosArvore(t)).filter((n) => !n.morto)).toHaveLength(3);
+        await t.entregarBruto(produtoNo, evArvore('P-1', null));
+        expect(await vinculoVivo(t, PROD)).toEqual([]);
+        const aposNull = await nosArvore(t);
+        expect(aposNull).toHaveLength(3);
+        expect(aposNull.every((n) => n.morto && !n.ativo)).toBe(true);
+
+        // Caso 2: arvore_catalogo: [] desvincula e limpa apenas os órfãos, preservando raiz usada por P-2
+        await t.entregarBruto(produtoNo, evArvore('P-1', ['Motor', 'Correias', 'Dentada']));
+        await t.entregarBruto(produtoNo, evArvore('P-2', ['Motor', 'Velas']));
+        await t.entregarBruto(produtoNo, evArvore('P-1', []));
+        expect(await vinculoVivo(t, PROD)).toEqual([]);
+        const aposVazio = new Map((await nosArvore(t)).map((n) => [n.external_id, n]));
+        expect(aposVazio.get('ARV:MOTOR/CORREIAS/DENTADA')).toMatchObject({ morto: true, ativo: false });
+        expect(aposVazio.get('ARV:MOTOR/CORREIAS')).toMatchObject({ morto: true, ativo: false });
+        expect(aposVazio.get('ARV:MOTOR')).toMatchObject({ morto: false, ativo: true });
+        expect(aposVazio.get('ARV:MOTOR/VELAS')).toMatchObject({ morto: false, ativo: true });
+      });
+    });
+
+    it('RF-CAT-04: compatibilidade preservada quando arvore_catalogo é undefined e vem catalogo_no_external_id (Conector legado / Modo 3)', async () => {
+      await emTransacao(A.tenantId, async (t) => {
+        await t.entregar(noCons, evNo('N-LEG-1', null, 1));
+        await t.entregar(noCons, evNo('N-LEG-2', 'N-LEG-1', 2));
+        await t.entregar(produtoNo, evProdutoNo('N-LEG-2'));
+        expect((await vinculoVivo(t, PROD)).map((v) => v.external_id)).toEqual(['N-LEG-2']);
+
+        // Desvincular no fluxo legado não apaga os nós gerenciados por integracao.catalogo_no.atualizado@1
+        await t.entregar(produtoNo, evProdutoNo(null));
+        expect(await vinculoVivo(t, PROD)).toEqual([]);
+        const legadosVivos = await t.q<{ external_id: string }>(
+          "select external_id from catalogo.catalogo_no where external_id in ('N-LEG-1', 'N-LEG-2') and deleted_at is null order by external_id",
+        );
+        expect(legadosVivos.map((x) => x.external_id)).toEqual(['N-LEG-1', 'N-LEG-2']);
+
+        // Outro produto legado ainda consegue vincular-se normalmente a N-LEG-2
+        await t.entregar(produtoNo, env('produto', 'P-2', 'atualizado', { sku: 'SKU-2', nome: 'Produto 2', unidade: 'UN', catalogo_no_external_id: 'N-LEG-2' }));
+        expect((await vinculoVivo(t, PROD2)).map((v) => v.external_id)).toEqual(['N-LEG-2']);
+      });
     });
   });
 
