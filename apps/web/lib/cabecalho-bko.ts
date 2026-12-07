@@ -75,5 +75,8 @@ export function trilhaDoMenu(grupos: readonly GrupoMenuBko[], ativo: string | nu
   if (grupo.titulo.localeCompare(item.label, 'pt-BR', { sensitivity: 'base' }) === 0) return [{ rotulo: item.label }];
   const primeira = grupo.itens[0];
   const nivelDoGrupo: NivelDaTrilha = primeira && primeira.href !== item.href ? { rotulo: grupo.titulo, href: primeira.href } : { rotulo: grupo.titulo };
+  if (item.href === '/config/empresas' && pathname.startsWith('/config/empresas/nova')) {
+    return [nivelDoGrupo, { rotulo: item.label, href: item.href }, { rotulo: 'Nova empresa' }];
+  }
   return [nivelDoGrupo, { rotulo: item.label }];
 }

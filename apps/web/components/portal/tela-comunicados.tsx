@@ -57,7 +57,6 @@ import {
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 import { useEmpresas } from './tela-empresas';
 
 const CHAVE = ['portal', 'comunicados'] as const;
@@ -67,16 +66,13 @@ type Dialogo = { tipo: 'publicar' } | { tipo: 'editar'; c: ComunicadoPortal } | 
 export function TelaComunicados() {
   const pode = useTimeMacuxi();
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="comunicados.sem-acesso" />;
   return (
-    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
-      {pode === null ? (
-        <LoadingBlock label={T.carregando} />
-      ) : pode ? (
-        <ListaComunicados dialogo={dialogo} setDialogo={setDialogo} />
-      ) : (
-        <SemAcessoTimeMacuxi testId="comunicados.sem-acesso" />
-      )}
-    </MolduraPlataforma>
+    <>
+      <PageHeader title={T.titulo} />
+      <ListaComunicados dialogo={dialogo} setDialogo={setDialogo} />
+    </>
   );
 }
 

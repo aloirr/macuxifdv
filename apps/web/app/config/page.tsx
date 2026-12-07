@@ -1,6 +1,8 @@
-import { PortalInicio } from '@/components/portal/inicio';
+import { redirect } from 'next/navigation';
 
-/** Raiz do portal de implantação (T-0087): leva para a entrada ou para as empresas. */
-export default function PortalPage() {
-  return <PortalInicio />;
+import { INICIO_DO_BKO } from '@/lib/portal';
+
+/** Raiz `/config` redireciona para a entrada única `/bko`. */
+export default function PortalPage(): never {
+  redirect(INICIO_DO_BKO);
 }

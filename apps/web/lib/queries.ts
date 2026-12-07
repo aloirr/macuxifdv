@@ -5,6 +5,7 @@
  * (faróis de pedidos e clientes, metas, planos, alçadas, rotas…) vão para `modules/<m>/web` na B2
  * (desenho T-0001 §5 e §14).
  */
+import { useSyncExternalStore } from 'react';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { MeusModulosRespostaSchema, type Me } from '@macuxi/core/contracts';
 import {
@@ -24,7 +25,9 @@ import {
 import { api, apiFetch, ApiRequestError, MODO_API } from '@macuxi/platform-sdk/web';
 import { intervaloSyncAutoMs, PARAMETRO_SYNC_AUTO, SYNC_AUTO_PADRAO_MIN } from '@macuxi/ui/web';
 import { MANIFESTOS_WEB } from './modulos';
+import { assinarEmpresaAtual, lerEmpresaAtual } from './portal-plataforma';
 import { semV1 } from './portal-rotas';
+import { assinarSessaoPortal, ehTimeMacuxi, estadoDaSessao as estadoDaSessaoPortal, lerSessaoPortal, versaoDaSessaoPortal } from './portal-sessao';
 import { useSessao } from './session';
 import { usoDaConsulta } from './vigia-sessao';
 
@@ -43,11 +46,23 @@ export interface ListResponse<T> {
 export const qk = {
   me: ['me'] as const,
   modulos: ['me', 'modulos'] as const,
-  auditoria: (entidade: string) => ['plataforma', 'auditoria', entidade] as const,
+  auditoria: (entidade: string, tenantId?: string | null) =>
+    tenantId ? (['plataforma', 'auditoria', entidade, tenantId] as const) : (['plataforma', 'auditoria', entidade] as const),
 };
 
 function useAuthed() {
   return useSessao().status === 'authenticated';
+}
+
+function useSuperAdminEmpresaAtiva(): { ativo: boolean; tenantId: string | null } {
+  const bkoAuthed = useAuthed();
+  const versao = useSyncExternalStore(assinarSessaoPortal, versaoDaSessaoPortal, () => -1);
+  const empresaAtual = useSyncExternalStore(assinarEmpresaAtual, lerEmpresaAtual, () => null);
+  if (bkoAuthed || versao < 0) return { ativo: false, tenantId: null };
+  const s = lerSessaoPortal();
+  const estado = s ? estadoDaSessaoPortal(s, Date.now()) : 'ausente';
+  const ativo = ehTimeMacuxi(s) && (estado === 'valida' || estado === 'renovar');
+  return { ativo, tenantId: ativo ? (empresaAtual ?? s?.empresa?.id ?? null) : null };
 }
 
 /** `GET /v1/me` do mock-api (demonstração). Na API real o usuário e a empresa vêm do login (`useSessao`). */
@@ -76,13 +91,20 @@ export interface ModulosDoUsuario {
   parametros: ParametrosModulos;
 }
 
+export interface OpcoesModulosQuery {
+  /** UUID da empresa ativa (obrigatório para `super_admin` recarregar os módulos ao trocar de empresa no seletor). */
+  tenantId?: string | null;
+  /** Sobrescreve o `enabled` padrão (sessão BKO autenticada). */
+  habilitado?: boolean;
+}
+
 /**
  * Uma consulta só a `GET /v1/me/modulos` (cache do React Query, chave `qk.modulos`): os efetivos, o `sync_auto_min` e a
  * logo da empresa saem dela. O ambiente das páginas (`lib/ambiente.ts`, PDF) lê a logo pela mesma chave (`fetchQuery`).
  */
-export function consultaMeusModulos(perfil: Perfil | null) {
+export function consultaMeusModulos(perfil: Perfil | null, tenantId?: string | null) {
   return queryOptions({
-    queryKey: [...qk.modulos, perfil],
+    queryKey: tenantId ? [...qk.modulos, perfil, tenantId] : [...qk.modulos, perfil],
     staleTime: 60_000,
     queryFn: async (): Promise<ModulosDoUsuario> => {
       try {
@@ -114,8 +136,10 @@ export function consultaMeusModulos(perfil: Perfil | null) {
   });
 }
 
-function useMeusModulos<T>(perfil: Perfil | null, select: (d: ModulosDoUsuario) => T) {
-  return useQuery({ ...consultaMeusModulos(perfil), enabled: useAuthed() && !!perfil, select });
+function useMeusModulos<T>(perfil: Perfil | null, select: (d: ModulosDoUsuario) => T, opcoes?: OpcoesModulosQuery) {
+  const authed = useAuthed();
+  const habilitado = opcoes?.habilitado ?? authed;
+  return useQuery({ ...consultaMeusModulos(perfil, opcoes?.tenantId), enabled: habilitado && !!perfil, select });
 }
 
 const soIds = (d: ModulosDoUsuario) => d.ids;
@@ -130,24 +154,24 @@ const soIntervalo = (d: ModulosDoUsuario) => intervaloSyncAutoMs(d.syncAutoMin);
  * O mock-api da Fase M não tem a rota (404): enquanto isso o shell calcula com `modulosEfetivos`
  * supondo todos os módulos instalados ativos no tenant e o padrão do perfil (`manifest.perfis`).
  */
-export function useModulosEfetivos(perfil: Perfil | null) {
-  return useMeusModulos(perfil, soIds);
+export function useModulosEfetivos(perfil: Perfil | null, opcoes?: OpcoesModulosQuery) {
+  return useMeusModulos(perfil, soIds, opcoes);
 }
 
 /**
  * ADR 0060: módulos contratados pela empresa (`modulos_contratados` de `GET /v1/me/modulos`, mesma consulta dos efetivos);
  * `undefined` enquanto carrega ou quando a API não manda o campo (nada aparece desativado). Só exibição (RN-CORE-01).
  */
-export function useModulosContratados(perfil: Perfil | null): ModuloId[] | undefined {
-  return useMeusModulos(perfil, soContratados).data;
+export function useModulosContratados(perfil: Perfil | null, opcoes?: OpcoesModulosQuery): ModuloId[] | undefined {
+  return useMeusModulos(perfil, soContratados, opcoes).data;
 }
 
 /**
  * D-PAR-04: parâmetros do tenant por módulo (`modulos[].parametros` de `GET /v1/me/modulos`, mesma consulta dos efetivos,
  * sem segunda chamada: RD-0700); `undefined` enquanto carrega.
  */
-export function useParametrosDosModulos(perfil: Perfil | null): ModulosDoUsuario['parametros'] | undefined {
-  return useMeusModulos(perfil, soParametros).data;
+export function useParametrosDosModulos(perfil: Perfil | null, opcoes?: OpcoesModulosQuery): ModulosDoUsuario['parametros'] | undefined {
+  return useMeusModulos(perfil, soParametros, opcoes).data;
 }
 
 /**
@@ -166,9 +190,11 @@ export function consultaLogoDaEmpresa(sha: string) {
  * Item 15 (v1.0.17): com `empresa_ocultar_marca_macuxi` ligada e a logo da empresa, os bytes da logo (`GET /v1/me/empresa/logo/:sha256`,
  * cache pelo sha256) para o shell mostrar só a logo do cliente. `null` = mostra a do Macuxi (também enquanto carrega ou sem rede).
  */
-export function useLogoQueSubstituiAMarca(perfil: Perfil | null): Blob | null {
-  const logo = useMeusModulos(perfil, logoDoShell).data ?? null;
-  const bytes = useQuery({ ...consultaLogoDaEmpresa(logo?.sha256 ?? ''), enabled: logo !== null });
+export function useLogoQueSubstituiAMarca(perfil: Perfil | null, opcoes?: OpcoesModulosQuery): Blob | null {
+  const authed = useAuthed();
+  const habilitado = opcoes?.habilitado ?? authed;
+  const logo = useMeusModulos(perfil, logoDoShell, opcoes).data ?? null;
+  const bytes = useQuery({ ...consultaLogoDaEmpresa(logo?.sha256 ?? ''), enabled: habilitado && logo !== null });
   return logo ? (bytes.data ?? null) : null;
 }
 
@@ -177,8 +203,10 @@ export function useLogoQueSubstituiAMarca(perfil: Perfil | null): Blob | null {
  * em `/v1/me/modulos` (padrão 30 min, mínimo 15). Enquanto a consulta carrega, vale o padrão (`LIVE_REFETCH_MS`).
  */
 export function useIntervaloSyncAutoMs(): number {
-  const perfil = useSessao().user?.perfil ?? null;
-  return useMeusModulos(perfil, soIntervalo).data ?? LIVE_REFETCH_MS;
+  const bkoPerfil = useSessao().user?.perfil ?? null;
+  const sa = useSuperAdminEmpresaAtiva();
+  const perfil: Perfil | null = bkoPerfil ?? (sa.ativo ? 'admin' : null);
+  return useMeusModulos(perfil, soIntervalo, sa.ativo ? { tenantId: sa.tenantId, habilitado: Boolean(sa.tenantId) } : undefined).data ?? LIVE_REFETCH_MS;
 }
 
 /**
@@ -186,10 +214,12 @@ export function useIntervaloSyncAutoMs(): number {
  * módulos e pelo escopo do perfil; aqui só a página mais recente (até 300 linhas).
  */
 export function useAuditoria(entidade: string) {
-  const enabled = useAuthed();
+  const bkoAuthed = useAuthed();
+  const sa = useSuperAdminEmpresaAtiva();
+  const enabled = bkoAuthed || Boolean(sa.ativo && sa.tenantId);
   const intervalo = useIntervaloSyncAutoMs();
   return useQuery({
-    queryKey: qk.auditoria(entidade),
+    queryKey: qk.auditoria(entidade, sa.tenantId),
     // a repetição automática (sync_auto_min) não conta como uso (ADR 0079 D2)
     queryFn: async (ctx) =>
       AuditoriaRespostaSchema.parse(await api<unknown>(ROTA_AUDITORIA.replace(/^\/v1/, ''), { query: { entidade, limite: 300 }, uso: usoDaConsulta(ctx) })).itens,

@@ -58,7 +58,6 @@ import {
 
 import { SemAcessoTimeMacuxi, useSessaoPortal, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_USUARIOS_PLATAFORMA = ['portal', 'usuarios-plataforma'] as const;
 
@@ -79,16 +78,13 @@ export function TelaUsuarios() {
     retry: false,
   });
 
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="usuarios-plataforma.sem-acesso" />;
   return (
-    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
-      {pode === null ? (
-        <LoadingBlock label={T.carregando} />
-      ) : pode ? (
-        <ConteudoUsuarios consulta={q} sessaoAtiva={sessaoAtiva.data} />
-      ) : (
-        <SemAcessoTimeMacuxi testId="usuarios-plataforma.sem-acesso" />
-      )}
-    </MolduraPlataforma>
+    <>
+      <PageHeader title={T.titulo} />
+      <ConteudoUsuarios consulta={q} sessaoAtiva={sessaoAtiva.data} />
+    </>
   );
 }
 

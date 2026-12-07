@@ -54,10 +54,10 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
   });
 
   it('reconhece /config/banco e /config/banco-dados como ativos e gera a trilha Plataforma › Banco de Dados', () => {
-    expect(itemAtivoDaPlataforma(CAMINHO_BANCO_DADOS)).toBe(CAMINHO_BANCO_DADOS);
-    expect(itemAtivoDaPlataforma(CAMINHO_BANCO_DADOS_ALIAS)).toBe(CAMINHO_BANCO_DADOS);
-    expect(itemAtivoDaPlataforma('/banco')).toBe(CAMINHO_BANCO_DADOS);
-    expect(trilhaDaPlataforma(CAMINHO_BANCO_DADOS, CAMINHO_BANCO_DADOS)).toEqual([
+    expect(itemAtivoDaPlataforma(CAMINHO_BANCO_DADOS)).toBe(CAMINHO_BANCO_DADOS_ALIAS);
+    expect(itemAtivoDaPlataforma(CAMINHO_BANCO_DADOS_ALIAS)).toBe(CAMINHO_BANCO_DADOS_ALIAS);
+    expect(itemAtivoDaPlataforma('/banco')).toBe(CAMINHO_BANCO_DADOS_ALIAS);
+    expect(trilhaDaPlataforma(CAMINHO_BANCO_DADOS_ALIAS, CAMINHO_BANCO_DADOS_ALIAS)).toEqual([
       { rotulo: 'Plataforma', href: '/config/empresas' },
       { rotulo: 'Banco de Dados' },
     ]);

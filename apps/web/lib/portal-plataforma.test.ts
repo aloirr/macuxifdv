@@ -161,42 +161,43 @@ describe('admin do cliente só vai ao BKO quando a página existe no registro (�
 });
 
 describe('ficha antiga do time Macuxi', () => {
-  it('/config/empresas/<id> → a tela nova com a empresa no endereço', () => {
-    expect(destinoDaFichaAntiga(UMA, '#empresa')).toBe(`/config/empresa/dados?empresa=${UMA}`);
-    expect(destinoDaFichaAntiga(UMA, '')).toBe(`/config/empresa/dados?empresa=${UMA}`);
-    expect(destinoDaFichaAntiga(UMA, '#integracao')).toBe(`/config/empresa/integracao?empresa=${UMA}`);
-    expect(destinoDaFichaAntiga(UMA, '#dados')).toBe(`/config/empresa/integracao?empresa=${UMA}`);
-    expect(destinoDaFichaAntiga(UMA, '#bases')).toBe(`/config/empresa/dados?empresa=${UMA}`);
-    expect(comEmpresa('/config/empresa/licencas', 'a b')).toBe('/config/empresa/licencas?empresa=a%20b');
+  it('/config/empresas/<id> → a tela canônica /empresa/* com a empresa no endereço', () => {
+    expect(destinoDaFichaAntiga(UMA, '#empresa')).toBe(`/empresa/dados?empresa=${UMA}`);
+    expect(destinoDaFichaAntiga(UMA, '')).toBe(`/empresa/dados?empresa=${UMA}`);
+    expect(destinoDaFichaAntiga(UMA, '#integracao')).toBe(`/empresa/integracao?empresa=${UMA}`);
+    expect(destinoDaFichaAntiga(UMA, '#dados')).toBe(`/empresa/integracao?empresa=${UMA}`);
+    expect(destinoDaFichaAntiga(UMA, '#bases')).toBe(`/empresa/dados?empresa=${UMA}`);
+    expect(comEmpresa('/empresa/licencas', 'a b')).toBe('/empresa/licencas?empresa=a%20b');
   });
 });
 
-describe('menu do portal (T-0234: ordem alfabética + trilha em paridade com ERP)', () => {
-  it('Empresa (Dados cadastrais · Integração · Licenças) e Plataforma (Assistente IA · Comunicados · Diagnósticos · Empresas · Frases da carga)', () => {
+describe('menu do portal (T-0234 + FDV-2D: ordem alfabética e zero links duplicados /config/empresa/*)', () => {
+  it('Empresa (Dados cadastrais · Integração · Licenças → /empresa/*) e Plataforma (Assistente IA · Comunicados · Diagnósticos · Empresas · Frases da carga)', () => {
     expect(MENU_PLATAFORMA.map((g) => [g.titulo, g.itens.map((i) => i.rotulo)])).toEqual([
       ['Empresa', ['Dados cadastrais', 'Integração', 'Licenças']],
       ['Plataforma', ['Assistente IA', 'Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']],
     ]);
     expect(MENU_PLATAFORMA[0]?.itens.map((i) => i.href)).toEqual([
-      '/config/empresa/dados',
-      '/config/empresa/integracao',
-      '/config/empresa/licencas',
+      '/empresa/dados',
+      '/empresa/integracao',
+      '/empresa/licencas',
     ]);
   });
   it('item ativo, grupo e trilha pelo caminho; Empresas não confunde com Empresa', () => {
-    expect(itemAtivoDaPlataforma('/config/inicio')).toBe('/config/inicio');
-    expect(itemAtivoDaPlataforma('/inicio')).toBe('/config/inicio');
-    expect(itemAtivoDaPlataforma('/config/empresa/licencas')).toBe('/config/empresa/licencas');
-    expect(itemAtivoDaPlataforma('/empresa/integracao')).toBe('/config/empresa/integracao');
+    expect(itemAtivoDaPlataforma('/bko')).toBe('/bko');
+    expect(itemAtivoDaPlataforma('/config/inicio')).toBe('/bko');
+    expect(itemAtivoDaPlataforma('/inicio')).toBe('/bko');
+    expect(itemAtivoDaPlataforma('/config/empresa/licencas')).toBe('/empresa/licencas');
+    expect(itemAtivoDaPlataforma('/empresa/integracao')).toBe('/empresa/integracao');
     expect(itemAtivoDaPlataforma('/config/empresas')).toBe('/config/empresas');
     expect(itemAtivoDaPlataforma('/config/empresas/nova')).toBe('/config/empresas');
     expect(itemAtivoDaPlataforma('/config/entrar')).toBeNull();
-    expect(grupoDaPlataforma('/config/empresa/dados')).toBe('empresa');
+    expect(grupoDaPlataforma('/empresa/dados')).toBe('empresa');
     expect(grupoDaPlataforma('/config/diagnosticos')).toBe('plataforma');
     expect(grupoDaPlataforma(null)).toBe('plataforma');
-    expect(ehTelaDaEmpresa('/config/empresa/dados')).toBe(true);
+    expect(ehTelaDaEmpresa('/empresa/dados')).toBe(true);
     expect(ehTelaDaEmpresa('/config/empresas')).toBe(false);
-    expect(trilhaDaPlataforma('/config/inicio', '/config/inicio')).toEqual([{ rotulo: 'Início' }]);
+    expect(trilhaDaPlataforma('/bko', '/bko')).toEqual([{ rotulo: 'Início' }]);
     expect(trilhaDaPlataforma('/config/empresas', '/config/empresas')).toEqual([
       { rotulo: 'Plataforma', href: '/config/empresas' },
       { rotulo: 'Empresas' },

@@ -25,7 +25,7 @@ import {
 } from '@macuxi/platform-sdk';
 import type { FimDaSessao } from '@macuxi/platform-sdk/web';
 
-import { noPortal } from './portal';
+import { INICIO_DO_BKO, noPortal } from './portal';
 
 /** O apps/web não depende do zod direto: o tipo sai do schema do SDK. */
 export type SessaoPortal = ReturnType<typeof SessaoPortalSchema.parse>;
@@ -307,7 +307,7 @@ export function retirarSaidaPedida(): boolean {
  * - admin do cliente com 2+ e sem escolha: "Escolha a empresa".
  */
 export const CAMINHO_ESCOLHER_EMPRESA = noPortal('/escolher-empresa');
-export const CAMINHO_INICIO = noPortal('/inicio');
+export const CAMINHO_INICIO = INICIO_DO_BKO;
 export const CAMINHO_EMPRESAS = noPortal('/empresas');
 export const CAMINHO_NOVA_EMPRESA = `${CAMINHO_EMPRESAS}/nova`;
 
@@ -315,19 +315,19 @@ export const caminhoDaEmpresa = (id: string): string => `${CAMINHO_EMPRESAS}/${e
 
 /** Página inicial de quem tem a sessão `s` (marca do cabeçalho, raiz do portal, entrada com sessão viva). */
 export function destinoDaSessao(s: SessaoPortal): string {
-  if (s.tipo === 'super_admin') return CAMINHO_INICIO;
+  if (s.tipo === 'super_admin') return INICIO_DO_BKO;
   return s.empresa ? caminhoDaEmpresa(s.empresa.id) : CAMINHO_ESCOLHER_EMPRESA;
 }
 
 /**
  * Para onde ir depois do login ou da escolha, com a página de origem guardada pela guarda (`caminhoDeRetornoSeguro`):
- * - time da Macuxi: a página de origem, se houver; senão a tela de Início (`/config/inicio`);
+ * - time da Macuxi: a página de origem, se houver; senão a tela de Início unificada (`/bko`);
  * - admin do cliente: a página de origem só se for da empresa da sessão (`/empresas/<id>` ou `/empresas/<id>#aba`); outra empresa
  *   nunca abre sem escolher de novo (critério 3 da T-0093). Sem empresa escolhida: "Escolha a empresa".
  */
 export function destinoDepoisDoLogin(s: SessaoPortal, retorno: string | null): string {
   const seguro = caminhoDeRetornoSeguro(retorno);
-  if (s.tipo === 'super_admin') return seguro ?? CAMINHO_INICIO;
+  if (s.tipo === 'super_admin') return seguro ?? INICIO_DO_BKO;
   if (!s.empresa) return CAMINHO_ESCOLHER_EMPRESA;
   const daEmpresa = caminhoDaEmpresa(s.empresa.id);
   return seguro && (seguro === daEmpresa || seguro.startsWith(`${daEmpresa}#`)) ? seguro : daEmpresa;

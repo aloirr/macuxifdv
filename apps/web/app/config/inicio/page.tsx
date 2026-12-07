@@ -1,9 +1,8 @@
-import type { Metadata } from 'next';
-import { TelaInicioPortal } from '@/components/portal/tela-inicio-portal';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'Início' };
+import { INICIO_DO_BKO } from '@/lib/portal';
 
-/** Tela de Início padrão do Portal Plataforma (Superadmin). */
-export default function InicioPortalPage() {
-  return <TelaInicioPortal />;
+/** `/config/inicio` redireciona para a Tela de Início única em `/bko`. */
+export default function InicioPortalPage(): never {
+  redirect(INICIO_DO_BKO);
 }

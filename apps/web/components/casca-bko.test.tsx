@@ -42,3 +42,27 @@ it('desenha os grupos, a trilha, o destino e as ações recebidos da fonte', () 
     expect(html).toMatch(/data-testid="menu-bko" class="sticky top-16 z-30/);
   }
 });
+
+it('aceita seletorEmpresa e selo opcionais para o modo super_admin sem duplicar o seletor estático', () => {
+  const fonte: FonteDaCasca = {
+    empresa: 'Distribuidora Uma Ltda',
+    codigoEmpresa: 'AM4821',
+    inicio: '/bko',
+    ativo: '/bko',
+    grupos: [],
+    trilha: [{ rotulo: 'Início' }],
+    menuUsuario: <button>Time Macuxi</button>,
+  };
+  const html = renderToStaticMarkup(
+    <CascaBko
+      fonte={fonte}
+      seletorEmpresa={<button data-testid="seletor-custom">Trocar empresa</button>}
+      selo={<span data-testid="selo-custom">Plataforma</span>}
+    >
+      <p>Conteúdo</p>
+    </CascaBko>,
+  );
+  expect(html).toContain('data-testid="seletor-custom"');
+  expect(html).toContain('data-testid="selo-custom"');
+  expect(html).not.toContain('data-testid="menu-bko.empresa"');
+});

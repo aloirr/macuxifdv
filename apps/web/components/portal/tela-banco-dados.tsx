@@ -10,7 +10,7 @@
  * - Selo só na exceção: ZERO badge verde (`conectado`, `Ativo`, `Conferido` em texto limpo Grafite);
  * - Tabela Modelo 1 única (`TableScroll`, `th`, `thNum`, `td`, `tdNum`) com rolagem horizontal em 390 px;
  * - Botões sempre embaixo e juntos (`RodapeFixo`): `Atualizar` na aba Monitoramento; os botões de migração + `Atualizar` + `Reverter` juntos na aba Configurar e trocar servidor;
- * - Zero cor literal (apenas tokens semânticos); preservação do botão `Baixar app oficial` via `MolduraPlataforma`.
+ * - Zero cor literal (apenas tokens semânticos); preservação do botão `Baixar app oficial` via `AppShell` (`CascaBko`).
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -72,7 +72,6 @@ import {
 
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_BANCO_STATUS = ['portal', 'banco', 'status'] as const;
 export const chaveOperacaoBanco = (id: string) => ['portal', 'banco', 'operacao', id] as const;
@@ -97,17 +96,9 @@ export function TelaBancoDados() {
     retry: false,
   });
 
-  return (
-    <MolduraPlataforma>
-      {pode === null ? (
-        <LoadingBlock label={T.carregando} />
-      ) : pode ? (
-        <ConteudoBancoDados consulta={q} />
-      ) : (
-        <SemAcessoTimeMacuxi testId="banco.sem-acesso" />
-      )}
-    </MolduraPlataforma>
-  );
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="banco.sem-acesso" />;
+  return <ConteudoBancoDados consulta={q} />;
 }
 
 export function ConteudoBancoDados({

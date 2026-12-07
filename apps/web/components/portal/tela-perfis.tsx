@@ -54,7 +54,6 @@ import {
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_PERFIS = ['portal', 'perfis'] as const;
 
@@ -74,18 +73,13 @@ export function TelaPerfis() {
     retry: false,
   });
 
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="perfis.sem-acesso" />;
   return (
-    <MolduraPlataforma
-      titulo={pode ? <PageHeader title={T.titulo} /> : undefined}
-    >
-      {pode === null ? (
-        <LoadingBlock label={T.carregando} />
-      ) : pode ? (
-        <ConteudoPerfis consulta={q} />
-      ) : (
-        <SemAcessoTimeMacuxi testId="perfis.sem-acesso" />
-      )}
-    </MolduraPlataforma>
+    <>
+      <PageHeader title={T.titulo} />
+      <ConteudoPerfis consulta={q} />
+    </>
   );
 }
 

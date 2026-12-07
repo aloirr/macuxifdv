@@ -11,7 +11,7 @@
  * - Tabela Modelo 1 única com coluna `Situação` unificada (sem coluna vazia `EXCEÇÃO`; selo só na exceção; zero badge verde);
  * - 4 períodos autorizados (`Hoje`, `7 dias`, `Mês atual`, `Mês anterior`);
  * - Botões sempre embaixo e juntos (`RodapeFixo`): aba Provedores com ações + `Atualizar` + `Revogar chave`; aba Consumo com `Gerar resumo executivo do período` + `Atualizar`;
- * - Preservação do botão `Baixar app oficial` no rodapé legal via `MolduraPlataforma`.
+ * - Preservação do botão `Baixar app oficial` no rodapé legal via `AppShell` (`CascaBko`).
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,7 +83,6 @@ import {
 
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 
 export const CHAVE_IA_CONFIG = ['portal', 'ia', 'config'] as const;
 export const chaveIaMonitoramento = (periodo: PeriodoMonitoramentoIa, tenantId: string | null) =>
@@ -121,23 +120,17 @@ export function TelaAssistenteIa() {
     retry: false,
   });
 
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="ia.sem-acesso" />;
   return (
-    <MolduraPlataforma>
-      {pode === null ? (
-        <LoadingBlock label={T.carregando} />
-      ) : pode ? (
-        <ConteudoAssistenteIa
-          consultaConfig={qConfig}
-          consultaMon={qMon}
-          periodo={periodo}
-          onMudarPeriodo={setPeriodo}
-          tenantFiltro={tenantFiltro}
-          onMudarTenantFiltro={setTenantFiltro}
-        />
-      ) : (
-        <SemAcessoTimeMacuxi testId="ia.sem-acesso" />
-      )}
-    </MolduraPlataforma>
+    <ConteudoAssistenteIa
+      consultaConfig={qConfig}
+      consultaMon={qMon}
+      periodo={periodo}
+      onMudarPeriodo={setPeriodo}
+      tenantFiltro={tenantFiltro}
+      onMudarTenantFiltro={setTenantFiltro}
+    />
   );
 }
 

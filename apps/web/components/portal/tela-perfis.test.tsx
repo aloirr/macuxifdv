@@ -15,15 +15,6 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
-    <div>
-      {titulo}
-      {children}
-    </div>
-  ),
-}));
-
 const { CHAVE_PERFIS, ConteudoPerfis, ModalEditarPerfil, TelaPerfis } = await import('@/components/portal/tela-perfis');
 
 const MATRIZ_ADMIN = {

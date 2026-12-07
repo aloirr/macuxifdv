@@ -29,7 +29,6 @@ import {
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { SemAcessoTimeMacuxi, useTimeMacuxi } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
-import { MolduraPlataforma } from './moldura-plataforma';
 
 const CHAVE = ['portal', 'frases-carga'] as const;
 
@@ -37,16 +36,13 @@ export function TelaFrasesCarga() {
   const pode = useTimeMacuxi();
   // o diálogo: `null` fechado; `{ frase: null }` incluir; `{ frase }` editar
   const [dialogo, setDialogo] = useState<{ frase: FraseCarga | null } | null>(null);
+  if (pode === null) return <LoadingBlock label={T.carregando} />;
+  if (!pode) return <SemAcessoTimeMacuxi testId="frases.sem-acesso" />;
   return (
-    <MolduraPlataforma titulo={pode ? <PageHeader title={T.titulo} /> : undefined}>
-      {pode === null ? (
-        <LoadingBlock label={T.carregando} />
-      ) : pode ? (
-        <ListaFrases dialogo={dialogo} setDialogo={setDialogo} />
-      ) : (
-        <SemAcessoTimeMacuxi testId="frases.sem-acesso" />
-      )}
-    </MolduraPlataforma>
+    <>
+      <PageHeader title={T.titulo} />
+      <ListaFrases dialogo={dialogo} setDialogo={setDialogo} />
+    </>
   );
 }
 

@@ -73,11 +73,11 @@ const C = { id: '0b6f1a52-5c1e-4c4e-9a43-00000000000c', codigo: 'casa-do-campo',
 const tresEmB: SessaoPortal = { ...prazos, tipo: 'admin_cliente', empresa: B, empresas: [A, B, C] };
 
 describe('para onde vai depois de entrar', () => {
-  it('time da Macuxi: Início /config/inicio (ou a página de onde a guarda mandou)', () => {
-    expect(destinoDaSessao(timeMacuxi)).toBe('/config/inicio');
-    expect(destinoDepoisDoLogin(timeMacuxi, null)).toBe('/config/inicio');
+  it('time da Macuxi: Início único /bko (ou a página de onde a guarda mandou)', () => {
+    expect(destinoDaSessao(timeMacuxi)).toBe('/bko');
+    expect(destinoDepoisDoLogin(timeMacuxi, null)).toBe('/bko');
     expect(destinoDepoisDoLogin(timeMacuxi, `/empresas/${B.id}#integracao`)).toBe(`/config/empresas/${B.id}#integracao`);
-    expect(destinoDepoisDoLogin(timeMacuxi, '//mal.com')).toBe('/config/inicio');
+    expect(destinoDepoisDoLogin(timeMacuxi, '//mal.com')).toBe('/bko');
   });
   it('admin do cliente com 1 empresa entra direto nela', () => {
     expect(destinoDaSessao(umaEmpresa)).toBe(`/config/empresas/${A.id}`);
@@ -263,7 +263,7 @@ describe('fluxo no modo falso (mesmos schemas da API)', () => {
   it('time da Macuxi: sessão sem empresa; vê todas', async () => {
     const s = await sessaoDe(await login('time@macuxi.com.br'));
     expect(s.tipo).toBe('super_admin');
-    expect(destinoDaSessao(s)).toBe('/config/inicio');
+    expect(destinoDaSessao(s)).toBe('/bko');
     const lista = (await (await responderFalso('GET', ROTAS_PORTAL.empresas, undefined, com(s))).json()) as { itens: Record<string, unknown>[] };
     expect(lista.itens.length).toBeGreaterThanOrEqual(3);
     // Coluna Plano (§11.5): a tela usa só `plano` e `em_teste`; o modo falso não traz `teste_ate` (RD-0959).

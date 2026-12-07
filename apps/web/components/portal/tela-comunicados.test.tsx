@@ -35,14 +35,6 @@ vi.mock('@/components/portal/base', async (original) => {
     useTimeMacuxi: () => sessaoSim.tipo === 'super_admin',
   };
 });
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children, titulo }: { children: React.ReactNode; titulo?: React.ReactNode }) => (
-    <div>
-      {titulo}
-      {children}
-    </div>
-  ),
-}));
 const { TelaComunicados } = await import('@/components/portal/tela-comunicados');
 
 const UMA = '0b6f1a52-5c1e-4c4e-9a43-000000000001';

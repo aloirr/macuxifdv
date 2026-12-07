@@ -28,10 +28,6 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-vi.mock('@/components/portal/moldura-plataforma', () => ({
-  MolduraPlataforma: ({ children }: { children: React.ReactNode }) => <div data-testid="moldura">{children}</div>,
-}));
-
 const { CHAVE_BANCO_STATUS, ConteudoBancoDados, ModalConfirmacaoBanco, TelaBancoDados } = await import(
   '@/components/portal/tela-banco-dados'
 );
@@ -241,12 +237,12 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(htmlModal).toContain('banco.modal.checkbox-sobrescrita');
   });
 
-  it('cumpre regras de design-de-marca: zero cor literal, zero Badge verde e usa MolduraPlataforma (que preserva Baixar app oficial)', () => {
+  it('cumpre regras de design-de-marca: zero cor literal, zero Badge verde e delega casca ao AppShell (sem MolduraPlataforma duplicada)', () => {
     const fonte = readFileSync(join(__dirname, 'tela-banco-dados.tsx'), 'utf8');
     expect(fonte).not.toMatch(/#[0-9A-Fa-f]{3,8}\b/);
     expect(fonte).not.toMatch(/\brgba?\(/i);
     expect(fonte).not.toContain('tone="success"');
-    expect(fonte).toContain('<MolduraPlataforma>');
+    expect(fonte).not.toContain('MolduraPlataforma');
     expect(fonte).toContain('<RodapeFixo>');
   });
 });

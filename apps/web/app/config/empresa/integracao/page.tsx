@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { TelaEmpresaIntegracao } from '@/components/portal/tela-empresa-plataforma';
+import { RedirecionarEmpresaLegado } from '@/components/portal/redirecionar-empresa-bko';
 
 export const metadata: Metadata = { title: 'Integração' };
 
-/** Portal Plataforma › Empresa › Integração, da empresa do seletor (T-0214; spec docs/design/T-0214/README.md §1 e §4). */
-export default function EmpresaIntegracaoPage() {
-  return <TelaEmpresaIntegracao />;
+/** Rota legada `/config/empresa/integracao` → aplica `?empresa=<id>` no seletor e redireciona para `/empresa/integracao`. */
+export default function EmpresaIntegracaoLegadoPage() {
+  return <RedirecionarEmpresaLegado destino="/empresa/integracao" />;
 }
