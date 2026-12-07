@@ -15,7 +15,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -28,9 +28,19 @@ import { comCliente, comoPapel, emTransacao, erroDe } from './util';
 const SQL_CONFERIR_RLS = readFileSync(new URL('../scripts/conferir-rls.sql', import.meta.url), 'utf8');
 const SQL_GRANTS = lerSqlReaplicarGrantsPosRestore();
 
+function binPg(nome: 'pg_dump' | 'pg_restore' | 'psql'): string {
+  const pg16 = `/usr/lib/postgresql/16/bin/${nome}`;
+  return existsSync(pg16) ? pg16 : nome;
+}
+
+const PG_DUMP = binPg('pg_dump');
+const PG_RESTORE = binPg('pg_restore');
+const PSQL = binPg('psql');
+
 const temBinariosPg =
-  spawnSync('pg_dump', ['--version'], { encoding: 'utf8' }).status === 0 &&
-  spawnSync('pg_restore', ['--version'], { encoding: 'utf8' }).status === 0;
+  spawnSync(PG_DUMP, ['--version'], { encoding: 'utf8' }).status === 0 &&
+  spawnSync(PG_RESTORE, ['--version'], { encoding: 'utf8' }).status === 0 &&
+  spawnSync(PSQL, ['--version'], { encoding: 'utf8' }).status === 0;
 
 function extrairArraySql(sql: string, nomeVar: string): string[] {
   const re = new RegExp(`${nomeVar}\\s+CONSTANT\\s+text\\[\\]\\s*:=\\s*ARRAY\\[([\\s\\S]*?)\\];`, 'm');
@@ -58,6 +68,11 @@ function filtrarToc(toc: string): string {
       .join('\n')
       .trimEnd() + '\n'
   );
+}
+
+/** Remove parâmetros de sessão exclusivos de PG 17+ (ex.: transaction_timeout) ao restaurar em PG 16. */
+function sanitizarSqlRestoreParaPg16(sql: string): string {
+  return sql.replace(/^\s*SET\s+transaction_timeout\s*=\s*[^;]+;\s*$/gim, '-- SET transaction_timeout removido para PG 16');
 }
 
 describe('BD-02 rotina oficial de GRANTs pós-restore (estático)', () => {
@@ -94,50 +109,60 @@ describe.skipIf(semBanco() || !temBinariosPg)('BD-02 reaplicar GRANTs pós-resto
       const dirTmp = mkdtempSync(join(tmpdir(), 'macuxi-bd02-'));
       const arqDump = join(dirTmp, 'origem.dump');
       const arqLista = join(dirTmp, 'restore.list');
+      const arqSql = join(dirTmp, 'restore.sql');
 
       try {
+        // 0. Ler extensões realmente instaladas na origem (respeita modo admin sem superusuário)
+        const extensoesOrigem = await comCliente(b.urlAdmin, async (adminOrig) => {
+          const r = await adminOrig.query<{ extname: string }>(
+            "select extname from pg_extension where extname <> 'plpgsql' order by extname",
+          );
+          return r.rows.map((x) => x.extname);
+        });
+
         // 1. Dump real da base migrada (com fixture dois-tenants) usando --no-owner --no-privileges --enable-row-security
         const dumpRes = spawnSync(
-          'pg_dump',
+          PG_DUMP,
           ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', '--file', arqDump, b.nome],
           { env: envPg, encoding: 'utf8', timeout: 120_000 },
         );
         expect(dumpRes.status, `pg_dump falhou: ${dumpRes.stderr}`).toBe(0);
 
-        const listRes = spawnSync('pg_restore', ['--list', arqDump], { env: envPg, encoding: 'utf8', timeout: 30_000 });
+        const listRes = spawnSync(PG_RESTORE, ['--list', arqDump], { env: envPg, encoding: 'utf8', timeout: 30_000 });
         expect(listRes.status, `pg_restore --list falhou: ${listRes.stderr}`).toBe(0);
         writeFileSync(arqLista, filtrarToc(listRes.stdout), 'utf8');
 
-        // 2. Criar banco novo e restaurar com --no-owner --no-privileges --single-transaction
+        // 2. Criar banco novo, espelhar extensões da origem e restaurar em transação única sem privilégios
         await comCliente(urlManutencao, async (adminPg) => {
           await adminPg.query(`create database ${nomeDestino}`);
         });
         await comCliente(urlAdminDestino, async (adminDest) => {
-          for (const ext of ['pgcrypto', 'pg_trgm', 'unaccent']) {
-            await adminDest.query(`create extension if not exists ${ext}`);
-          }
-          if (process.env.MACUXI_PG_SEM_VECTOR !== '1') {
-            await adminDest.query('create extension if not exists vector');
+          const jaExistem = new Set(
+            (await adminDest.query<{ extname: string }>('select extname from pg_extension')).rows.map((r) => r.extname),
+          );
+          const superusuario =
+            (await adminDest.query<{ s: string }>("select current_setting('is_superuser') as s")).rows[0]?.s === 'on';
+          for (const ext of extensoesOrigem) {
+            if (jaExistem.has(ext)) continue;
+            if (ext === 'vector' && !superusuario) continue;
+            await adminDest.query(`create extension if not exists "${ext.replaceAll('"', '""')}"`);
           }
         });
 
-        const restoreRes = spawnSync(
-          'pg_restore',
-          [
-            '--use-list',
-            arqLista,
-            '--no-comments',
-            '--no-owner',
-            '--no-privileges',
-            '--exit-on-error',
-            '--single-transaction',
-            '-d',
-            nomeDestino,
-            arqDump,
-          ],
-          { env: envPg, encoding: 'utf8', timeout: 120_000 },
+        const sqlRes = spawnSync(
+          PG_RESTORE,
+          ['--use-list', arqLista, '--no-comments', '--no-owner', '--no-privileges', '-f', '-', arqDump],
+          { env: envPg, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 120_000 },
         );
-        expect(restoreRes.status, `pg_restore falhou: ${restoreRes.stderr}`).toBe(0);
+        expect(sqlRes.status, `pg_restore -f - falhou: ${sqlRes.stderr}`).toBe(0);
+        writeFileSync(arqSql, sanitizarSqlRestoreParaPg16(sqlRes.stdout), 'utf8');
+
+        const restoreRes = spawnSync(
+          PSQL,
+          ['-X', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-d', nomeDestino, '-f', arqSql],
+          { env: envPg, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 },
+        );
+        expect(restoreRes.status, `psql restore falhou: ${restoreRes.stderr}`).toBe(0);
 
         // 3. Provar o problema ANTES da rotina: macuxi_migracao já preenchida, mas macuxi_app recebe 42501 e conferir-rls falha
         await comCliente(urlAdminDestino, async (adminDest) => {
