@@ -933,7 +933,7 @@ describe('Hotfix dbctl FDV: dirTmpBase, diagnóstico claro do psql e fallback de
     const chamadaCreate = chamadasPsql.find((c) => c.sql.toLowerCase().startsWith('create database '));
     expect(chamadaCreate).toEqual({
       banco: 'template1',
-      sql: `create database ${DESTINO.banco}`,
+      sql: `create database "${DESTINO.banco}"`,
     });
     // Não tentou mais `-d postgres` porque reaproveitou `template1` descoberto na sonda
     expect(chamadasPsql.some((c) => c.banco === 'postgres')).toBe(false);

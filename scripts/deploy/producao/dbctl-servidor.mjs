@@ -879,14 +879,13 @@ export function criarControladorDbctl(op = {}) {
     }
   }
 
-  /** Executa dump/restore completo + preparo de vector e papéis SCRAM (Etapa 3 do `copiar`). */
-  async function executarCopiaDados(destino, dirTmp, bancoManutencaoConhecido = null) {
-    if (op.executarCopiaDados) return op.executarCopiaDados(destino, dirTmp, bancoManutencaoConhecido);
-    const arquivoDump = path.join(dirTmp, 'macuxi-origem.dump');
+  /** Monta env e contexto de erro sanitizado para conexões ao destino. */
+  function montarConexaoDestino(destino, dirTmp) {
     const caPath = path.join(dirTmp, 'destino-ca.pem');
     const sslMode = destino.ca_pem?.trim() ? 'verify-full' : 'require';
-    if (destino.ca_pem?.trim()) writeFileSync(caPath, `${destino.ca_pem.trim()}\n`, { mode: 0o600 });
-
+    if (destino.ca_pem?.trim() && !existsSync(caPath)) {
+      writeFileSync(caPath, `${destino.ca_pem.trim()}\n`, { mode: 0o600 });
+    }
     const envDestino = {
       PGHOST: destino.host,
       PGPORT: String(destino.porta),
@@ -901,49 +900,11 @@ export function criarControladorDbctl(op = {}) {
       porta: destino.porta,
       segredos: [destino.admin_senha, destino.ca_pem],
     };
+    return { envDestino, contextoDestino };
+  }
 
-    // 1. Criar banco destino se faltar e ativar vector >= 0.8
-    const { res: existe, bancoManutencao } = await executarPsqlComFallbackManutencao(
-      destino,
-      `select 1 from pg_database where datname = '${destino.banco}'`,
-      { env: envDestino, timeoutMs: 15_000 },
-      {
-        flags: ['-X', '-v', 'ON_ERROR_STOP=1', '-At'],
-        bancoPreferido: bancoManutencaoConhecido,
-        contexto: contextoDestino,
-      },
-    );
-    if (!existe.stdout.trim()) {
-      const bancoCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
-      await executarPg(
-        'psql',
-        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoCriacao, '-c', `create database ${destino.banco}`],
-        { env: envDestino, timeoutMs: 30_000 },
-        contextoDestino,
-      );
-    }
-    await executarPg(
-      'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', 'create extension if not exists vector'],
-      { env: envDestino, timeoutMs: 30_000 },
-      contextoDestino,
-    );
-
-    // 2. Garantir papéis SCRAM locais da VM no destino via banco-dbaas (sem tocar na produção)
-    const envVm = lerEnvSimples(path.join(dirApp, '.env'));
-    const portalVm = lerEnvSimples(path.join(dirApp, 'portal.env'));
-    const sqlPapeis = [
-      "do $$ begin if not exists (select 1 from pg_roles where rolname = 'macuxi_manutencao') then create role macuxi_manutencao nologin; end if; end $$;",
-      `grant macuxi_manutencao to ${destino.admin_usuario} with inherit true;`,
-    ].join(' ');
-    await executarPg(
-      'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', sqlPapeis],
-      { env: envDestino, timeoutMs: 15_000 },
-      contextoDestino,
-    );
-
-    // 3. pg_dump --no-owner --no-privileges da origem -> arquivo temporário 0700 -> pg_restore no destino
+  /** Monta env e contexto de erro sanitizado para conexões ao banco de origem atual da VM. */
+  function montarConexaoOrigem() {
     const bancoOrigem = lerEnvSimples(path.join(dirApp, 'banco.env'));
     const adminOrigem = lerEnvSimples(path.join(dirApp, 'admin.env'));
     const imagensOrigem = lerEnvSimples(path.join(dirApp, 'imagens.env'));
@@ -961,21 +922,97 @@ export function criarControladorDbctl(op = {}) {
       porta: Number(envOrigem.PGPORT || 5432),
       segredos: [envOrigem.PGPASSWORD],
     };
-    await executarPg(
-      'pg_dump',
-      ['--format=custom', '--no-owner', '--no-privileges', '--file', arquivoDump],
-      { env: envOrigem, timeoutMs: 600_000 },
-      contextoOrigem,
+    return { envOrigem, contextoOrigem };
+  }
+
+  /**
+   * Garante de forma idempotente no destino:
+   * 1) banco `destino.banco` criado (com fallback de banco de manutenção `-d postgres` → `-d <banco>` → `-d template1`);
+   * 2) extensão `vector` instalada;
+   * 3) papel `macuxi_manutencao` concedido ao `destino.admin_usuario` com `WITH INHERIT TRUE`.
+   */
+  async function garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido = null) {
+    const { res: existe, bancoManutencao } = await executarPsqlComFallbackManutencao(
+      destino,
+      `select 1 from pg_database where datname = '${destino.banco}'`,
+      { env: envDestino, timeoutMs: 15_000 },
+      {
+        flags: ['-X', '-v', 'ON_ERROR_STOP=1', '-At'],
+        bancoPreferido: bancoManutencaoConhecido,
+        contexto: contextoDestino,
+      },
     );
+    let bancoCriado = false;
+    if (!existe.stdout.trim()) {
+      const bancoCriacao = bancoManutencao === destino.banco ? 'template1' : bancoManutencao;
+      await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoCriacao, '-c', `create database "${destino.banco}"`],
+        { env: envDestino, timeoutMs: 30_000 },
+        contextoDestino,
+      );
+      bancoCriado = true;
+    }
     await executarPg(
-      'pg_restore',
-      ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--exit-on-error', '-d', destino.banco, arquivoDump],
-      { env: envDestino, timeoutMs: 600_000 },
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', 'create extension if not exists vector'],
+      { env: envDestino, timeoutMs: 30_000 },
       contextoDestino,
     );
+    const sqlManutencao = [
+      "do $$ begin if not exists (select 1 from pg_roles where rolname = 'macuxi_manutencao') then create role macuxi_manutencao nologin; end if; end $$;",
+      `grant macuxi_manutencao to "${destino.admin_usuario}" with inherit true;`,
+    ].join(' ');
+    await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-c', sqlManutencao],
+      { env: envDestino, timeoutMs: 15_000 },
+      contextoDestino,
+    );
+    return { bancoCriado, bancoManutencao };
+  }
 
-    // 4. Reaplicar papéis SCRAM e grants no destino usando a imagem da VM
-    if (envVm.MACUXI_PG_APP_SENHA && envVm.MACUXI_PG_WORKER_SENHA && portalVm.MACUXI_PG_PORTAL_SENHA) {
+  /** Garante na origem, de forma tolerante/idempotente, que o admin origem herda `macuxi_manutencao` antes de ler/dump com RLS. */
+  async function garantirManutencaoOrigem(envOrigem, contextoOrigem) {
+    if (!envOrigem.PGHOST || !envOrigem.PGUSER) return;
+    const sqlOrigem = [
+      'do $$ begin',
+      "  if exists (select 1 from pg_roles where rolname = 'macuxi_manutencao')",
+      "     and not pg_has_role(current_user, 'macuxi_manutencao', 'USAGE') then",
+      "    execute format('grant macuxi_manutencao to %I with inherit true', current_user);",
+      '  end if;',
+      'end $$;',
+    ].join(' ');
+    try {
+      await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-c', sqlOrigem],
+        { env: envOrigem, timeoutMs: 15_000 },
+        contextoOrigem,
+      );
+    } catch {
+      // Tolerante: na origem a migração 0031 já concedeu `macuxi_manutencao`; não aborta se não houver ADMIN OPTION.
+    }
+  }
+
+  /** Aplica migrações e papéis SCRAM no banco destino usando o serviço `banco` do compose da VM. */
+  async function aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas = false } = {}) {
+    const envVm = lerEnvSimples(path.join(dirApp, '.env'));
+    const portalVm = lerEnvSimples(path.join(dirApp, 'portal.env'));
+    const faltando = [];
+    if (!envVm.MACUXI_PG_APP_SENHA) faltando.push('MACUXI_PG_APP_SENHA (.env)');
+    if (!envVm.MACUXI_PG_WORKER_SENHA) faltando.push('MACUXI_PG_WORKER_SENHA (.env)');
+    if (!portalVm.MACUXI_PG_PORTAL_SENHA) faltando.push('MACUXI_PG_PORTAL_SENHA (portal.env)');
+    if (faltando.length > 0) {
+      if (exigirSenhas) {
+        throw new ErroControlador(
+          'CONFIG_VM_INCOMPLETA',
+          `Credenciais de papéis da VM ausentes para aplicar migrações no novo banco: ${faltando.join(', ')}.`,
+        );
+      }
+      return false;
+    }
+    try {
       await executar(
         'docker',
         [
@@ -988,69 +1025,165 @@ export function criarControladorDbctl(op = {}) {
           '-e', 'MACUXI_PG_ADMIN_SENHA',
           'banco', 'migrar', 'up',
         ],
-        { cwd: dirApp, env: { MACUXI_PG_ADMIN_SENHA: destino.admin_senha }, timeoutMs: 120_000 },
+        { cwd: dirApp, env: { MACUXI_PG_ADMIN_SENHA: destino.admin_senha }, timeoutMs: 180_000 },
       );
+      return true;
+    } catch (err) {
+      if (err instanceof ErroControlador) throw err;
+      if (err?.code === 'ENOENT') {
+        throw new ErroControlador('DOCKER_AUSENTE', 'Docker Compose não encontrado na VM para aplicar as migrações no banco destino.');
+      }
+      const diag = diagnosticarErroPg(err, { ...contextoDestino, binario: 'docker' });
+      throw new ErroControlador(diag.codigo, diag.mensagem);
     }
   }
 
-  /** Etapa 4 do `copiar`: confere contagens origem × destino, última migração, papéis e RLS = 0. */
-  async function executarConferenciaPosCopia(destino, dirTmp) {
-    if (op.executarConferenciaPosCopia) return op.executarConferenciaPosCopia(destino);
-    const caPath = path.join(dirTmp, 'destino-ca.pem');
-    const sslMode = destino.ca_pem?.trim() ? 'verify-full' : 'require';
-    if (destino.ca_pem?.trim() && !existsSync(caPath)) writeFileSync(caPath, `${destino.ca_pem.trim()}\n`, { mode: 0o600 });
+  /**
+   * Copia registros ativos de `plataforma.super_admin` da origem para o destino zerado,
+   * sempre zerando `ultima_empresa_id` (FK -> `plataforma.tenant(id)`, vazia no banco limpo)
+   * e preservando credenciais/TOTP/perfil com `ON CONFLICT (id) DO NOTHING`.
+   */
+  async function copiarSuperAdminsParaDestino(destino, dirTmp, envDestino, contextoDestino) {
+    const { envOrigem, contextoOrigem } = montarConexaoOrigem();
+    await garantirManutencaoOrigem(envOrigem, contextoOrigem);
 
-    const envDestino = {
-      PGHOST: destino.host,
-      PGPORT: String(destino.porta),
-      PGUSER: destino.admin_usuario,
-      PGPASSWORD: destino.admin_senha,
-      PGSSLMODE: sslMode,
-      PGCONNECT_TIMEOUT: '15',
-      ...(destino.ca_pem?.trim() ? { PGSSLROOTCERT: caPath } : {}),
-    };
-    const contextoDestino = {
-      host: destino.host,
-      porta: destino.porta,
-      segredos: [destino.admin_senha, destino.ca_pem],
-    };
-    const bancoOrigem = lerEnvSimples(path.join(dirApp, 'banco.env'));
-    const adminOrigem = lerEnvSimples(path.join(dirApp, 'admin.env'));
-    const imagensOrigem = lerEnvSimples(path.join(dirApp, 'imagens.env'));
-    const envOrigem = {
-      PGHOST: bancoOrigem.MACUXI_PG_HOST ?? '',
-      PGPORT: bancoOrigem.MACUXI_PG_PORTA ?? '5432',
-      PGDATABASE: bancoOrigem.MACUXI_PG_BANCO ?? 'macuxi',
-      PGUSER: adminOrigem.MACUXI_PG_ADMIN_USUARIO ?? '',
-      PGPASSWORD: adminOrigem.MACUXI_PG_ADMIN_SENHA ?? '',
-      PGSSLMODE: imagensOrigem.MACUXI_PG_SSL_LIBPQ ?? 'require',
-      ...(existsSync(path.join(dirApp, 'certs', 'dbaas-ca.pem')) ? { PGSSLROOTCERT: path.join(dirApp, 'certs', 'dbaas-ca.pem') } : {}),
-    };
-    const contextoOrigem = {
-      host: envOrigem.PGHOST || 'origem',
-      porta: Number(envOrigem.PGPORT || 5432),
-      segredos: [envOrigem.PGPASSWORD],
-    };
+    const sqlExportarSa = [
+      "select coalesce(jsonb_agg(to_jsonb(s) || jsonb_build_object('ultima_empresa_id', null)), '[]'::jsonb)::text",
+      'from plataforma.super_admin s',
+      'where s.ativo = true and s.deleted_at is null',
+    ].join(' ');
+    const resOrigem = await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-c', sqlExportarSa],
+      { env: envOrigem, timeoutMs: 15_000 },
+      contextoOrigem,
+    );
+
+    const bruto = resOrigem.stdout.trim();
+    let registros = [];
+    if (bruto) {
+      try {
+        const parsed = JSON.parse(bruto);
+        if (Array.isArray(parsed)) registros = parsed;
+      } catch {
+        throw new ErroControlador(
+          'ERRO_POSTGRESQL',
+          'Não foi possível ler os registros de super-admin do banco de origem para copiar ao novo banco.',
+        );
+      }
+    }
+    if (registros.length === 0) return { copiados: 0 };
+
+    const sanitizados = registros.map((item) => ({
+      ...item,
+      ultima_empresa_id: null,
+    }));
+    const tag = `$sa_${randomBytes(8).toString('hex')}$`;
+    const jsonPayload = JSON.stringify(sanitizados);
+    const sqlInserirSa = [
+      'insert into plataforma.super_admin (',
+      '  id, email, nome, senha_hash,',
+      '  totp_segredo_cifrado, totp_pendente_cifrado, totp_confirmado_em, totp_ultimo_passo,',
+      '  recuperacao_hashes, falhas, bloqueado_ate, ativo,',
+      '  ultima_empresa_id, perfil_plataforma,',
+      '  created_at, updated_at, deleted_at, external_id',
+      ')',
+      'select',
+      '  r.id, r.email, r.nome, r.senha_hash,',
+      '  r.totp_segredo_cifrado, r.totp_pendente_cifrado, r.totp_confirmado_em, r.totp_ultimo_passo,',
+      "  coalesce(r.recuperacao_hashes, '{}'::text[]), coalesce(r.falhas, 0), r.bloqueado_ate, coalesce(r.ativo, true),",
+      "  null::uuid, coalesce(r.perfil_plataforma, 'superadmin'),",
+      '  coalesce(r.created_at, now()), coalesce(r.updated_at, now()), r.deleted_at, r.external_id',
+      `from jsonb_populate_recordset(null::plataforma.super_admin, ${tag}${jsonPayload}${tag}::jsonb) as r`,
+      'on conflict (id) do nothing;',
+      '',
+    ].join('\n');
+
+    const arquivoSql = path.join(dirTmp, 'superadmins.sql');
+    writeFileSync(arquivoSql, sqlInserirSa, { mode: 0o600 });
+    const segredosSa = sanitizados
+      .flatMap((r) => [r.senha_hash, r.totp_segredo_cifrado, r.totp_pendente_cifrado])
+      .filter((v) => typeof v === 'string' && v.length > 0);
+    await executarPg(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', destino.banco, '-f', arquivoSql],
+      { env: envDestino, timeoutMs: 30_000 },
+      { ...contextoDestino, segredos: [...contextoDestino.segredos, ...segredosSa] },
+    );
+    return { copiados: sanitizados.length };
+  }
+
+  /** Prepara um banco zerado no destino: cria banco, instala vector, aplica migrações/papéis e copia superadmins ativos. */
+  async function executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido = null) {
+    if (op.executarPreparoLimpo) return op.executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido);
+    const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
+    const { bancoCriado } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
+    await aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas: true });
+    const { copiados } = await copiarSuperAdminsParaDestino(destino, dirTmp, envDestino, contextoDestino);
+    return { bancoCriado, superadminsCopiados: copiados };
+  }
+
+  /** Executa dump/restore completo + preparo de vector e papéis SCRAM (Etapa 3 do `copiar`). */
+  async function executarCopiaDados(destino, dirTmp, bancoManutencaoConhecido = null) {
+    if (op.executarCopiaDados) return op.executarCopiaDados(destino, dirTmp, bancoManutencaoConhecido);
+    const arquivoDump = path.join(dirTmp, 'macuxi-origem.dump');
+    const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
+
+    // 1 e 2. Criar banco destino se faltar, ativar vector >= 0.8 e conceder macuxi_manutencao ao admin destino
+    const { bancoCriado } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
+
+    // 3. pg_dump --no-owner --no-privileges --enable-row-security da origem -> arquivo temporário 0700 -> pg_restore no destino
+    //    (--enable-row-security é obrigatório em PG 16 DBaaS com admin NOSUPERUSER/NOBYPASSRLS + FORCE RLS + política manutencao)
+    const { envOrigem, contextoOrigem } = montarConexaoOrigem();
+    await garantirManutencaoOrigem(envOrigem, contextoOrigem);
+    await executarPg(
+      'pg_dump',
+      ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', '--file', arquivoDump],
+      { env: envOrigem, timeoutMs: 600_000 },
+      contextoOrigem,
+    );
+    await executarPg(
+      'pg_restore',
+      ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--exit-on-error', '-d', destino.banco, arquivoDump],
+      { env: envDestino, timeoutMs: 600_000 },
+      contextoDestino,
+    );
+
+    // 4. Reaplicar papéis SCRAM e grants no destino usando a imagem da VM
+    await aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas: false });
+    return { bancoCriado };
+  }
+
+  /** Etapa 4 do `copiar` e conferência pós-preparo: contagens (no modo completo), última migração, papéis e RLS = 0. */
+  async function executarConferenciaPosCopia(destino, dirTmp, opConf = {}) {
+    if (op.executarConferenciaPosCopia) return op.executarConferenciaPosCopia(destino, opConf);
+    const conferirContagensOrigem = opConf.conferirContagensOrigem !== false;
+    const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
 
     const tabelasConferidas = [];
-    for (const tab of TABELAS_CONFERENCIA_FDV) {
-      const sqlCount = `select case when to_regclass('${tab}') is null then 0 else (select count(*) from ${tab}) end`;
-      const [co, cd] = await Promise.all([
-        executarPg('psql', ['-X', '-At', '-c', sqlCount], { env: envOrigem, timeoutMs: 15_000 }, contextoOrigem),
-        executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlCount], { env: envDestino, timeoutMs: 15_000 }, contextoDestino),
-      ]);
-      const origem = Number(co.stdout.trim() || '0');
-      const dest = Number(cd.stdout.trim() || '0');
-      tabelasConferidas.push({ tabela: tab, origem, destino: dest, igual: origem === dest });
-    }
-    const divergencias = tabelasConferidas.filter((t) => !t.igual).length;
-
+    let divergencias = 0;
+    let migOrigem = null;
     const sqlMig = "select coalesce((select nome from public.macuxi_migracao order by aplicada_em desc, nome desc limit 1), '')";
-    const [mo, md] = await Promise.all([
-      executarPg('psql', ['-X', '-At', '-c', sqlMig], { env: envOrigem, timeoutMs: 10_000 }, contextoOrigem).catch(() => ({ stdout: '' })),
-      executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlMig], { env: envDestino, timeoutMs: 10_000 }, contextoDestino).catch(() => ({ stdout: '' })),
-    ]);
-    const migOrigem = mo.stdout.trim() || null;
+
+    if (conferirContagensOrigem) {
+      const { envOrigem, contextoOrigem } = montarConexaoOrigem();
+      for (const tab of TABELAS_CONFERENCIA_FDV) {
+        const sqlCount = `select case when to_regclass('${tab}') is null then 0 else (select count(*) from ${tab}) end`;
+        const [co, cd] = await Promise.all([
+          executarPg('psql', ['-X', '-At', '-c', sqlCount], { env: envOrigem, timeoutMs: 15_000 }, contextoOrigem),
+          executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlCount], { env: envDestino, timeoutMs: 15_000 }, contextoDestino),
+        ]);
+        const origem = Number(co.stdout.trim() || '0');
+        const dest = Number(cd.stdout.trim() || '0');
+        tabelasConferidas.push({ tabela: tab, origem, destino: dest, igual: origem === dest });
+      }
+      divergencias = tabelasConferidas.filter((t) => !t.igual).length;
+
+      const mo = await executarPg('psql', ['-X', '-At', '-c', sqlMig], { env: envOrigem, timeoutMs: 10_000 }, contextoOrigem).catch(() => ({ stdout: '' }));
+      migOrigem = mo.stdout.trim() || null;
+    }
+
+    const md = await executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlMig], { env: envDestino, timeoutMs: 10_000 }, contextoDestino).catch(() => ({ stdout: '' }));
     const migDestino = md.stdout.trim() || null;
 
     const papeisRes = await executarPg(
@@ -1082,7 +1215,7 @@ export function criarControladorDbctl(op = {}) {
       divergencias,
       ultima_migracao_origem: migOrigem,
       ultima_migracao_destino: migDestino,
-      migracoes_iguais: migOrigem === migDestino,
+      migracoes_iguais: conferirContagensOrigem ? migOrigem === migDestino : true,
       papeis_ok: papeisOk,
       rls_violacoes: rlsViolacoes,
       vector_versao: vectorVersao,
@@ -1208,12 +1341,25 @@ export function criarControladorDbctl(op = {}) {
         if (op.executarPreparo) {
           resumo = await op.executarPreparo(destino, modoPreparo, dirTmp);
         } else {
+          let bancoCriado = !reg.diagnostico.banco_existe;
           if (modoPreparo === 'completo') {
-            await executarCopiaDados(destino, dirTmp, reg.diagnostico?.banco_manutencao ?? null);
+            const resCopia = await executarCopiaDados(destino, dirTmp, reg.diagnostico?.banco_manutencao ?? null);
+            if (resCopia?.bancoCriado) bancoCriado = true;
+          } else {
+            const resLimpo = await executarPreparoLimpo(destino, dirTmp, reg.diagnostico?.banco_manutencao ?? null);
+            if (resLimpo?.bancoCriado) bancoCriado = true;
           }
-          const conf = await executarConferenciaPosCopia(destino, dirTmp);
+          const conf = await executarConferenciaPosCopia(destino, dirTmp, {
+            conferirContagensOrigem: modoPreparo === 'completo',
+          });
+          if (!conf.papeis_ok) {
+            throw new ErroControlador('CONFERENCIA_FALHOU', 'Papéis de aplicação (macuxi_app/worker/portal) fora do padrão no destino.');
+          }
+          if (conf.rls_violacoes > 0) {
+            throw new ErroControlador('CONFERENCIA_FALHOU', `Conferência RLS encontrou ${conf.rls_violacoes} violação(ões) no destino.`);
+          }
           resumo = {
-            banco_criado: !reg.diagnostico.banco_existe,
+            banco_criado: bancoCriado,
             ultima_migracao: conf.ultima_migracao_destino,
             papeis_ok: conf.papeis_ok,
             rls_violacoes: conf.rls_violacoes,
