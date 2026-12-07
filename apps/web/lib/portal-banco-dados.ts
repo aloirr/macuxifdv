@@ -237,10 +237,19 @@ export function rotuloSituacaoBanco(situacao: SituacaoBancoServidor): string {
       return 'Outro sistema';
     case 'com_dados':
       return 'Com dados';
+    case 'incompleto':
+      return 'Incompleto';
+    case 'historico_ilegivel':
+      return 'Histórico ilegível';
     case 'vazio':
     default:
       return 'Vazio';
   }
+}
+
+/** Indica situações anômalas que exigem selo de exceção (`Badge tone="danger"`) na tabela de bancos (BD-05). */
+export function situacaoBancoExcecao(situacao: SituacaoBancoServidor): boolean {
+  return situacao === 'incompleto' || situacao === 'historico_ilegivel';
 }
 
 /** Chave estável do servidor destino (host + porta + admin_usuario + ca_pem), independente do banco selecionado. */
