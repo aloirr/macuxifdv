@@ -2,23 +2,30 @@
 
 /**
  * Modal "Apps Macuxi (Android)" (simulação aprovada 03_fdv_modal_apps_1366.png): aberto pelo botão "Baixar app oficial"
- * do rodapé azul dentro do BKO autenticado. Consulta `GET /core/apps/novidades` somente quando aberto, sem importar
- * nada de `modules/core/web` (fronteira limpa do `apps/web`).
+ * do rodapé azul em qualquer página (`/config`, `/login`, `/termos`, `/privacidade` e BKO), sem exigir login de tenant.
+ * Consulta as rotas públicas `GET /v1/app/versao?variante=<campo|gestao>&contrato=3` (pelo proxy same-origin `/api-proxy`
+ * na API real, sem `Authorization`) e combina com os links fixos públicos `<urlApiPublica>/v1/apps/baixar/<variante>`.
  */
 import { useEffect, useState } from 'react';
-import { NOME_APP_VARIANTE, urlDePacoteValida, VARIANTES_APP, type VarianteApp } from '@macuxi/platform-sdk';
-import { api, errorMessage } from '@macuxi/platform-sdk/web';
+import {
+  AppVersaoPublicadaV3Schema,
+  CONTRATO_APP_VERSAO_V3,
+  linkFixoDoApp,
+  NOME_APP_VARIANTE,
+  URL_API_PUBLICA_PADRAO,
+  urlDePacoteValida,
+  VARIANTES_APP,
+  type VarianteApp,
+} from '@macuxi/platform-sdk';
+import { baseDaChamada, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, classesDoBotao, cx, Dialog, ErrorBlock, LoadingBlock } from '@macuxi/ui/web';
 
 export interface AppNovidadeItem {
   variante: VarianteApp;
   versao?: string | null;
+  publicada_em?: string | null;
   link?: string | null;
   motivo?: string | null;
-}
-
-interface NovidadesAppsModalResposta {
-  apps: readonly AppNovidadeItem[];
 }
 
 const DETALHE_APP: Readonly<Record<VarianteApp, { subtitulo: string; icone: string }>> = {
@@ -43,6 +50,85 @@ export function motivoLegivel(motivo: string | null | undefined): string {
     default:
       return 'Link de download indisponível no momento.';
   }
+}
+
+/**
+ * Base pública HTTPS da API para montar os links fixos `<base>/v1/apps/baixar/<variante>`.
+ * No container de produção, `NEXT_PUBLIC_API_URL` é interno (`http://api:8100/v1`), então cai em
+ * `URL_API_PUBLICA_PADRAO` (`https://api.macuxifdv.com.br`). Se já for `https://<host>(/v1)?`, preserva o host.
+ */
+export function resolverUrlApiPublica(apiUrlEnv: string | undefined = process.env.NEXT_PUBLIC_API_URL): string {
+  const limpa = apiUrlEnv?.trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+  if (limpa && /^https:\/\/[^\s/?#@]+$/.test(limpa)) return limpa;
+  return URL_API_PUBLICA_PADRAO;
+}
+
+/** Formata data ISO UTC em `dd/MM/yyyy` no fuso de Manaus; ausente ou inválida = `null`. */
+export function formatarDataPublicacaoApp(isoUtc: string | null | undefined): string | null {
+  if (!isoUtc) return null;
+  const d = new Date(isoUtc);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Manaus',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(d);
+}
+
+/**
+ * Consulta as duas variantes nas rotas 100% públicas `GET /v1/app/versao?variante=<v>&contrato=3` (via proxy same-origin
+ * `/api-proxy/app/versao?...` na API real, sem header `Authorization` e sem sessão de tenant) e combina com os links fixos
+ * públicos `<urlApiPublica>/v1/apps/baixar/<variante>`. Trata 404 por variante graciosamente sem derrubar a outra.
+ */
+export async function carregarAppsPublicos(
+  fetchImpl: typeof fetch = fetch,
+  urlApiPublica: string = resolverUrlApiPublica(),
+  baseConsulta: string = baseDaChamada('GET'),
+): Promise<readonly AppNovidadeItem[]> {
+  let falhasTecnicas = 0;
+  let ultimoErro = '';
+
+  const itens = await Promise.all(
+    VARIANTES_APP.map(async (variante): Promise<AppNovidadeItem> => {
+      const url = `${baseConsulta}/app/versao?variante=${variante}&contrato=${CONTRATO_APP_VERSAO_V3}`;
+      try {
+        const res = await fetchImpl(url, { cache: 'no-store' });
+        if (res.status === 404) {
+          return { variante, versao: null, publicada_em: null, link: null, motivo: 'APP_SEM_PACOTE' };
+        }
+        if (!res.ok) {
+          falhasTecnicas += 1;
+          ultimoErro = `Não foi possível consultar o ${NOME_APP_VARIANTE[variante]} (HTTP ${res.status}).`;
+          return { variante, versao: null, publicada_em: null, link: null, motivo: null };
+        }
+        const bruto: unknown = await res.json();
+        const parsed = AppVersaoPublicadaV3Schema.safeParse(bruto);
+        if (!parsed.success) {
+          falhasTecnicas += 1;
+          ultimoErro = 'Resposta inesperada ao consultar os apps Android.';
+          return { variante, versao: null, publicada_em: null, link: null, motivo: null };
+        }
+        const dados = parsed.data;
+        return {
+          variante,
+          versao: dados.versao,
+          publicada_em: dados.publicada_em,
+          link: dados.apk_url ?? linkFixoDoApp(urlApiPublica, variante),
+          motivo: null,
+        };
+      } catch (e) {
+        falhasTecnicas += 1;
+        ultimoErro = errorMessage(e);
+        return { variante, versao: null, publicada_em: null, link: null, motivo: null };
+      }
+    }),
+  );
+
+  if (falhasTecnicas === VARIANTES_APP.length) {
+    throw new Error(ultimoErro || 'Não foi possível carregar os links dos apps.');
+  }
+  return itens;
 }
 
 function maiorVersao(apps: readonly AppNovidadeItem[]): string | null {
@@ -73,6 +159,9 @@ export function ConteudoModalAppsAndroid({
           const detalhe = DETALHE_APP[variante];
           const item = porVariante.get(variante);
           const linkSeguro = item?.link && urlDePacoteValida(item.link, producao) ? item.link : null;
+          const versaoLimpa = item?.versao?.trim().replace(/^v/i, '') || null;
+          const dataPublicacao = formatarDataPublicacaoApp(item?.publicada_em);
+          const metaVersao = versaoLimpa ? `v${versaoLimpa}${dataPublicacao ? ` · ${dataPublicacao}` : ''}` : null;
           return (
             <section
               key={variante}
@@ -84,6 +173,14 @@ export function ConteudoModalAppsAndroid({
                 <div className="flex min-w-0 flex-col">
                   <h3 className="m-0 text-[15px] font-bold text-ink">{nome}</h3>
                   <span className="text-[12.5px] text-ink-2">{detalhe.subtitulo}</span>
+                  {metaVersao && (
+                    <span
+                      data-testid={`modal-apps-android.${variante}.versao`}
+                      className="text-[12px] text-ink-2 tabular-nums"
+                    >
+                      {metaVersao}
+                    </span>
+                  )}
                 </div>
               </div>
               {linkSeguro ? (
@@ -142,10 +239,10 @@ export function ModalAppsAndroid({ aberto, onFechar }: { aberto: boolean; onFech
     let ativo = true;
     setEstado('carregando');
     setErro('');
-    api<NovidadesAppsModalResposta>('/core/apps/novidades')
-      .then((res) => {
+    carregarAppsPublicos()
+      .then((itens) => {
         if (!ativo) return;
-        setApps(Array.isArray(res?.apps) ? res.apps : []);
+        setApps(itens);
         setEstado('pronto');
       })
       .catch((e) => {

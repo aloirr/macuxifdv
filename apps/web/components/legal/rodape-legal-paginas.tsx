@@ -9,10 +9,10 @@ import { consultarVersaoViva, versaoInicialDoRodape } from '@/lib/versao-rodape'
 import { ModalAppsAndroid } from './modal-apps-android';
 
 export function RodapeLegalDasPaginas({
-  comBaixarApp = false,
+  comBaixarApp = true,
   className,
 }: {
-  /** Só ativo dentro do BKO autenticado (abre o modal "Apps Macuxi (Android)" sem desvio de login). */
+  /** Ativo por padrão em `/config`, `/login`, `/termos`, `/privacidade` e BKO (o modal usa rotas públicas, sem sessão). */
   comBaixarApp?: boolean;
   className?: string;
 } = {}) {

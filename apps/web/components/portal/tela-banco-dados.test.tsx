@@ -2,7 +2,7 @@
  * Testes da tela `/config › Banco de Dados` (ADR 0091; simulações 05, 06 e 02 aprovadas em 05/12/2026):
  * - Aba Monitoramento: 4 KPIs (`MENOS É MAIS`), `vector 0.8.0`, `macuxi-backup.timer`, Tabela Modelo 1 de Maiores tabelas
  *   e Tabela Modelo 1 de Papéis com RLS, botão `Atualizar` no `RodapeFixo`, ZERO badge verde;
- * - Aba Configurar e trocar servidor: aviso de prevalência, formulário 12 colunas zero presets, painel 4 etapas da cópia +
+ * - Aba Configurar e trocar servidor: sem aviso interno de bastidores, formulário 12 colunas zero presets, painel 4 etapas da cópia +
  *   mini-tabela Conferência pós-cópia (Origem × Destino), os 5 botões juntos no `RodapeFixo` (`Ativar` desabilitado antes
  *   de validar e `Reverter` habilitado quando `pode_reverter = true`);
  * - Modal de confirmação forte: Senha do Master + campo 2FA quando `totp_ativo_conta = true` + checkbox de sobrescrita;
@@ -172,7 +172,7 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
         />
       </QueryClientProvider>,
     );
-    expect(html).toContain('A configuração salva na VM prevalece sobre os Secrets do GitHub em deploys futuros.');
+    expect(html).not.toContain('prevalece sobre os Secrets');
     expect(html).toContain('Novo servidor PostgreSQL');
     expect(html).toContain('Host / IP privado');
     expect(html).toContain('Certificado CA PEM');

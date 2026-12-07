@@ -324,8 +324,6 @@ export function ConteudoBancoDados({
 
       <PainelAba idBase="banco-dados" id="trocar" ativo={aba === 'trocar'}>
         <div className="flex flex-col gap-4">
-          <Notice tone="warning">{T.avisoPrevalencia}</Notice>
-
           {avisoOk && <Notice tone="destaque">{avisoOk}</Notice>}
           {erroAcao && <Notice tone="danger">{erroAcao}</Notice>}
 
