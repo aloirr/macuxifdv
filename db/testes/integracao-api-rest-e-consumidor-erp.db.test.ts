@@ -10,10 +10,12 @@
  *   e macuxi_leitura sem SELECT em chave/hash_corpo/resposta_json;
  * - integracao.conexao_erp_rest: URL https, cadencia_delta_min >= 15 (RN-INT-32), único ativo por tenant, gatilho zerando todas
  *   as cifras ao marcar ativo = false ou deleted_at (RN-INT-28), e SEM acesso do macuxi_leitura (TABELAS_SEM_LEITURA);
- * - integracao.erp_cursor: 14 recursos ADR 0027, único vivo por (tenant, recurso) e FK composta opcional para conexao_erp_rest;
+ * - integracao.erp_cursor: 14 recursos ADR 0027 na 0123 (atualizado para 13 sem 'catalogo' na 0139), único vivo por (tenant, recurso) e FK composta opcional para conexao_erp_rest;
  * - integracao.webhook_recebido: idempotência UNIQUE (tenant_id, webhook_id), status fechado e macuxi_leitura sem payload;
  * - integracao.registro_atual: índice delta registro_atual_delta_ix (tenant_id, entidade, updated_at, id);
- * - up sobre 0122, down volta exatamente ao catálogo da 0122 (idempotente) e up de novo gera catálogo idêntico.
+ * - up sobre 0122, down volta exatamente ao catálogo da 0122 (idempotente) e up de novo gera catálogo idêntico;
+ * - 0139: limpa escopos `catalogo:*` em integracao.credencial (fallback `produtos:ler`, preservando `integracao.v1`),
+ *   remove cursores `'catalogo'` e recusa `'catalogo'` em integracao.erp_cursor, sem tocar em catalogo.catalogo_no / produto_no.
  */
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import pg from 'pg';
@@ -31,10 +33,24 @@ const B = DOIS_TENANTS.B;
 const migracoes = lerMigracoes();
 const mig = migracoes.find((m) => m.nome === 'integracao_api_rest_e_consumidor_erp')!;
 const anterior = migracoes[migracoes.indexOf(mig) - 1]!;
+const mig139 = migracoes.find((m) => m.nome === 'integracao_remover_catalogo_rest')!;
+const anterior139 = migracoes[migracoes.indexOf(mig139) - 1]!;
 const semComentarios = (sql: string) => sql.replace(/--.*$/gm, '');
 const up = semComentarios(mig.up);
 const umaLinha = up.replace(/\s+/g, ' ');
 const down = semComentarios(mig.down);
+const up139 = semComentarios(mig139.up).replace(/\s+/g, ' ');
+const down139 = semComentarios(mig139.down).replace(/\s+/g, ' ');
+
+const RECURSOS_ERP_CURSOR_0123 = [
+  'filiais', 'vendedores', 'catalogo', 'formas-pagamento', 'prazos-pagamento', 'produtos', 'precos',
+  'estoque', 'clientes', 'enderecos', 'pedidos', 'pre-cadastros', 'titulos', 'notas-fiscais',
+] as const;
+
+const RECURSOS_ERP_CURSOR_0139 = [
+  'filiais', 'vendedores', 'formas-pagamento', 'prazos-pagamento', 'produtos', 'precos',
+  'estoque', 'clientes', 'enderecos', 'pedidos', 'pre-cadastros', 'titulos', 'notas-fiscais',
+] as const;
 
 const TABELAS_NOVAS = [
   'integracao.empresa_modo',
@@ -45,8 +61,9 @@ const TABELAS_NOVAS = [
 ] as const;
 
 const lista = (trecho: string) => [...trecho.matchAll(/'([A-Za-z0-9_-]+)'/g)].map((x) => x[1]!);
-const valoresDoCheck = (nome: string, coluna: string) =>
-  lista(new RegExp(`constraint ${nome} check \\((?:${coluna} is null or )?${coluna} in \\(([^)]*)\\)\\)`).exec(umaLinha)?.[1] ?? '');
+const valoresDoCheckEm = (sqlUmaLinha: string, nome: string, coluna: string) =>
+  lista(new RegExp(`constraint ${nome} check \\((?:${coluna} is null or )?${coluna} in \\(([^)]*)\\)\\)`).exec(sqlUmaLinha)?.[1] ?? '');
+const valoresDoCheck = (nome: string, coluna: string) => valoresDoCheckEm(umaLinha, nome, coluna);
 
 const IV = Buffer.alloc(12, 0x11);
 const TAG = Buffer.alloc(16, 0x22);
@@ -83,12 +100,23 @@ describe('0123 API REST do FDV e consumidor Macuxi ERP (estático)', () => {
     expect(colsCred.find((c) => c.name === 'nome')?.notNull).toBe(false);
     expect(valoresDoCheck('empresa_modo_valido', 'modo')).toEqual(['hub_proprio', 'em_virada_validacao', 'consumidor_erp_rest']);
     expect(valoresDoCheck('idempotencia_api_metodo_valido', 'metodo')).toEqual([...nuvemIntegracao.METODOS_IDEMPOTENCIA_API]);
-    expect(valoresDoCheck('erp_cursor_recurso_valido', 'recurso')).toEqual([...nuvemIntegracao.RECURSOS_ERP_REST]);
+    expect(valoresDoCheck('erp_cursor_recurso_valido', 'recurso')).toEqual([...RECURSOS_ERP_CURSOR_0123]);
     expect(valoresDoCheck('webhook_recebido_status_valido', 'status')).toEqual([...nuvemIntegracao.ESTADOS_WEBHOOK_RECEBIDO]);
     expect(nuvemIntegracao.empresaModo.modo.enumValues).toEqual([...nuvemIntegracao.MODOS_INTEGRACAO_EMPRESA]);
     expect(nuvemIntegracao.idempotenciaApi.metodo.enumValues).toEqual([...nuvemIntegracao.METODOS_IDEMPOTENCIA_API]);
     expect(nuvemIntegracao.erpCursor.recurso.enumValues).toEqual([...nuvemIntegracao.RECURSOS_ERP_REST]);
     expect(nuvemIntegracao.webhookRecebido.status.enumValues).toEqual([...nuvemIntegracao.ESTADOS_WEBHOOK_RECEBIDO]);
+  });
+});
+
+describe('0139 remover recurso REST catalogo (estático)', () => {
+  it('número 0139 logo após 0138, atualiza erp_cursor_recurso_valido sem catalogo e preserva tabelas de catálogo', () => {
+    expect(mig139.versao).toBe('0139');
+    expect(anterior139.versao).toBe('0138');
+    expect(valoresDoCheckEm(up139, 'erp_cursor_recurso_valido', 'recurso')).toEqual([...RECURSOS_ERP_CURSOR_0139]);
+    expect(valoresDoCheckEm(up139, 'erp_cursor_recurso_valido', 'recurso')).not.toContain('catalogo');
+    expect(valoresDoCheckEm(down139, 'erp_cursor_recurso_valido', 'recurso')).toEqual([...RECURSOS_ERP_CURSOR_0123]);
+    expect(up139).not.toMatch(/drop\s+table[^;]*catalogo\.(catalogo_no|produto_no)/i);
   });
 });
 
@@ -354,6 +382,145 @@ describe.skipIf(semBanco())('0123 API REST do FDV e consumidor Macuxi ERP (banco
       const subiuDeNovo = await migrarUp(c, { ate: mig.versao });
       expect(subiuDeNovo.aplicadas).toEqual([`${mig.versao}_${mig.nome}`]);
       expect(await retratoDoCatalogo(c)).toEqual(com0123);
+    });
+  });
+
+  it('0139: recusa recurso catalogo em integracao.erp_cursor e mantém catalogo.catalogo_no / produto_no intactas', async () => {
+    await emTransacao(admin, null, async () => {
+      const eCatalogo = await erroNoSavepoint(
+        admin,
+        `insert into integracao.erp_cursor (tenant_id, recurso) values ($1, 'catalogo')`,
+        [A.tenantId],
+      );
+      expect(eCatalogo?.code).toBe('23514');
+
+      // recurso válido segue aceito
+      await app(`insert into integracao.erp_cursor (tenant_id, recurso) values ($1, 'filiais')`, [A.tenantId]);
+      const lido = await app<{ recurso: string }>(
+        `select recurso from integracao.erp_cursor where tenant_id = $1 and recurso = 'filiais'`,
+        [A.tenantId],
+      );
+      expect(lido.rows[0]?.recurso).toBe('filiais');
+    });
+
+    const tabelasCatalogo = await admin.query<{ tabela: string }>(
+      `select table_schema || '.' || table_name as tabela
+         from information_schema.tables
+        where table_schema = 'catalogo' and table_name in ('catalogo_no', 'produto_no')
+        order by 1`,
+    );
+    expect(tabelasCatalogo.rows.map((r) => r.tabela)).toEqual(['catalogo.catalogo_no', 'catalogo.produto_no']);
+  });
+
+  it('0139: limpa catalogo:* em credencial (preserva integracao.v1 e fallback produtos:ler), remove cursor catalogo, é idempotente e reversível', async () => {
+    const b = await criarBancoDeTeste({ migrar: false });
+    bancos.push(b);
+    await comAdmin(b.nome, async (c) => {
+      await migrarUp(c, { ate: anterior139.versao });
+      const catalogoAntes = await retratoDoCatalogo(c);
+
+      const tenantId = (
+        await c.query<{ id: string }>(
+          `insert into plataforma.tenant (codigo, nome) values ('t-0139-cat', 'Tenant Teste 0139') returning id`,
+        )
+      ).rows[0]!.id;
+
+      const criarConector = async (identificador: string) =>
+        (
+          await c.query<{ id: string }>(
+            `insert into integracao.conector (tenant_id, identificador, nome, tipo, recebe_pedidos)
+             values ($1, $2, $3, 'conector', false) returning id`,
+            [tenantId, identificador, `Conector ${identificador}`],
+          )
+        ).rows[0]!.id;
+
+      const cLegado = await criarConector('legado-0139');
+      const cLegadoMisto = await criarConector('legado-misto-0139');
+      const cGranularMisto = await criarConector('granular-misto-0139');
+      const cSoCatalogo = await criarConector('so-catalogo-0139');
+
+      const inserirCred = async (conectorId: string, prefixo: string, hexChar: string, escopos: string[]) =>
+        (
+          await c.query<{ id: string }>(
+            `insert into integracao.credencial (tenant_id, conector_id, prefixo, hash_chave, escopos)
+             values ($1, $2, $3, $4, $5) returning id`,
+            [tenantId, conectorId, prefixo, hexChar.repeat(64), escopos],
+          )
+        ).rows[0]!.id;
+
+      const idLegado = await inserirCred(cLegado, 'leg139', 'a', ['integracao.v1']);
+      const idLegadoMisto = await inserirCred(cLegadoMisto, 'lmx139', 'b', ['integracao.v1', 'catalogo:ler']);
+      const idGranularMisto = await inserirCred(cGranularMisto, 'gmx139', 'c', [
+        'produtos:ler',
+        'catalogo:ler',
+        'catalogo:escrever',
+        'pedidos:ler',
+      ]);
+      const idSoCatalogo = await inserirCred(cSoCatalogo, 'cat139', 'd', ['catalogo:ler', 'catalogo:escrever']);
+
+      // na 0138, recurso 'catalogo' ainda é aceito em erp_cursor
+      await c.query(
+        `insert into integracao.erp_cursor (tenant_id, recurso, cursor_opaco)
+         values ($1, 'catalogo', 'cur_cat_0138'), ($1, 'produtos', 'cur_prod_0138')`,
+        [tenantId],
+      );
+
+      // aplica 0139
+      const subiu = await migrarUp(c, { ate: mig139.versao });
+      expect(subiu.aplicadas).toEqual([`${mig139.versao}_${mig139.nome}`]);
+      const catalogoCom0139 = await retratoDoCatalogo(c);
+      expect(catalogoCom0139).not.toEqual(catalogoAntes);
+
+      const lerEscopos = async (id: string) =>
+        (await c.query<{ escopos: string[] }>('select escopos from integracao.credencial where id = $1', [id])).rows[0]!.escopos;
+
+      expect(await lerEscopos(idLegado)).toEqual(['integracao.v1']);
+      expect(await lerEscopos(idLegadoMisto)).toEqual(['integracao.v1']);
+      expect(await lerEscopos(idGranularMisto)).toEqual(['produtos:ler', 'pedidos:ler']);
+      expect(await lerEscopos(idSoCatalogo)).toEqual(['produtos:ler']);
+
+      // cursor 'catalogo' foi removido; cursor 'produtos' permaneceu intacto
+      const cursores = await c.query<{ recurso: string; cursor_opaco: string }>(
+        'select recurso, cursor_opaco from integracao.erp_cursor where tenant_id = $1 order by recurso',
+        [tenantId],
+      );
+      expect(cursores.rows).toEqual([{ recurso: 'produtos', cursor_opaco: 'cur_prod_0138' }]);
+
+      // após 0139, inserir 'catalogo' em erp_cursor falha com 23514
+      const eCat = await erroDe(
+        c.query(`insert into integracao.erp_cursor (tenant_id, recurso) values ($1, 'catalogo')`, [tenantId]),
+      );
+      expect(eCat?.code).toBe('23514');
+
+      // reexecução idempotente da 0139 up
+      await c.query(mig139.up);
+      expect(await retratoDoCatalogo(c)).toEqual(catalogoCom0139);
+      expect(await lerEscopos(idLegado)).toEqual(['integracao.v1']);
+      expect(await lerEscopos(idLegadoMisto)).toEqual(['integracao.v1']);
+      expect(await lerEscopos(idGranularMisto)).toEqual(['produtos:ler', 'pedidos:ler']);
+      expect(await lerEscopos(idSoCatalogo)).toEqual(['produtos:ler']);
+      expect(
+        (await c.query<{ recurso: string }>('select recurso from integracao.erp_cursor where tenant_id = $1', [tenantId])).rows,
+      ).toEqual([{ recurso: 'produtos' }]);
+
+      // down da 0139 restaura exatamente o catálogo da 0138 e volta a aceitar 'catalogo'
+      const desceu = await migrarDown(c, { passos: 1 });
+      expect(desceu.aplicadas).toEqual([`${mig139.versao}_${mig139.nome}`]);
+      expect(await retratoDoCatalogo(c)).toEqual(catalogoAntes);
+
+      // idempotência do down
+      await c.query(mig139.down);
+      expect(await retratoDoCatalogo(c)).toEqual(catalogoAntes);
+
+      await c.query(`insert into integracao.erp_cursor (tenant_id, recurso) values ($1, 'catalogo')`, [tenantId]);
+
+      // subir de novo remove o cursor 'catalogo' recém-inserido e produz catálogo idêntico
+      const subiuDeNovo = await migrarUp(c, { ate: mig139.versao });
+      expect(subiuDeNovo.aplicadas).toEqual([`${mig139.versao}_${mig139.nome}`]);
+      expect(await retratoDoCatalogo(c)).toEqual(catalogoCom0139);
+      expect(
+        (await c.query<{ recurso: string }>('select recurso from integracao.erp_cursor where tenant_id = $1', [tenantId])).rows,
+      ).toEqual([{ recurso: 'produtos' }]);
     });
   });
 });
