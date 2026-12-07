@@ -101,16 +101,19 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
     admin_senha: 'SenhaForte#Teste2026',
   };
 
-  it('filtra TOC no pg_restore (--list -> restore.list 0600 -> --use-list --no-comments), garante extensões e respeita banco_origem', async () => {
+  it('filtra TOC no pg_restore (--list -> restore.list 0600 -> --use-list --no-comments --single-transaction em staging), garante extensões e respeita banco_origem', async () => {
     const base = mkdtempSync(path.join(raiz, 'copia-toc-'));
     const dirApp = path.join(base, 'app');
     mkdirSync(dirApp, { recursive: true });
     writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
     writeFileSync(path.join(dirApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=pgadmin\nMACUXI_PG_ADMIN_SENHA=SenhaOrigem2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, '.env'), 'MACUXI_PG_APP_SENHA=App#2026\nMACUXI_PG_WORKER_SENHA=Wrk#2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'portal.env'), 'MACUXI_PG_PORTAL_SENHA=Prt#2026\n', { mode: 0o600 });
 
     const chamadas = [];
     let listaCapturada = null;
     let modoLista = null;
+    const TENANT_A = '0a000000-0000-4000-8000-000000000001';
 
     const ctl = criarControladorDbctl({
       dirConfig: path.join(base, 'etc'),
@@ -125,17 +128,46 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
       executar: async (comando, args, op = {}) => {
         chamadas.push({ comando, args, pgDatabase: op?.env?.PGDATABASE ?? null });
         if (comando === 'psql') {
-          const sql = args[args.indexOf('-c') + 1] ?? '';
+          const idxC = args.indexOf('-c');
+          const sql = idxC >= 0 ? args[idxC + 1] : '';
+          const idxF = args.indexOf('-f');
+          const arquivoSql = idxF >= 0 ? args[idxF + 1] : '';
+          if (arquivoSql && arquivoSql.endsWith('reaplicar-grants-pos-restore.sql')) {
+            return { stdout: 'GRANT\n', stderr: '' };
+          }
           if (sql.includes('create extension if not exists unaccent')) {
             throw new Error('extension unaccent unavailable');
           }
-          if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|f\n', stderr: '' };
+          if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|t\n', stderr: '' };
           if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
-          if (sql.includes('pg_database where datname')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('pg_database where datname')) {
+            return { stdout: sql.includes(`'${DESTINO.banco}'`) ? '1\n' : '\n', stderr: '' };
+          }
+          if (sql.trim().toLowerCase() === 'select 1') return { stdout: '1\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('create database ')) return { stdout: 'CREATE DATABASE\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('alter database ')) return { stdout: 'ALTER DATABASE\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('drop database ')) return { stdout: 'DROP DATABASE\n', stderr: '' };
           if (sql.includes('pg_roles where rolname in')) {
             return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
           }
-          if (sql.includes('public.macuxi_migracao')) return { stdout: '0139_remover_catalogo\n', stderr: '' };
+          if (sql.includes('public.macuxi_migracao') && !sql.includes('has_table_privilege')) {
+            return { stdout: '0139_remover_catalogo\n', stderr: '' };
+          }
+          if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
+          const mReg = /to_regclass\('([^']+)'\)/i.exec(sql);
+          if (mReg) return { stdout: `${mReg[1]}\n`, stderr: '' };
+          if (/^select\s+count\(\*\)\s+from\s+[a-z0-9_.]+$/i.test(sql.trim())) return { stdout: '10\n', stderr: '' };
+          if (sql.includes('group by tenant_id')) return { stdout: `${TENANT_A}|10\n`, stderr: '' };
+          if (sql.includes('hashtextextended')) return { stdout: '10|987654\n', stderr: '' };
+          if (sql.includes('not c.relrowsecurity')) return { stdout: '0|12|24\n', stderr: '' };
+          if (sql.includes('from plataforma.tenant t where t.deleted_at is null')) return { stdout: `${TENANT_A}\n`, stderr: '' };
+          if (sql.includes('begin; select count(*) from core.produto; commit;')) return { stdout: '0\n', stderr: '' };
+          if (sql.includes("count(*) filter (where tenant_id::text <> '")) {
+            return { stdout: sql.includes(TENANT_A) ? '10|0\n' : '0|0\n', stderr: '' };
+          }
+          if (sql.includes('plataforma.tenants_ativos()')) return { stdout: '0|1\n', stderr: '' };
+          if (sql.includes('plataforma.sa_contas_para_login')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('has_table_privilege')) return { stdout: 'f|f|f|f\n', stderr: '' };
           return { stdout: '0\n', stderr: '' };
         }
         if (comando === 'pg_dump') return { stdout: '', stderr: '' };
@@ -190,15 +222,20 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
     assert.ok(dumpCall.args.includes('--enable-row-security'));
     assert.equal(dumpCall.pgDatabase, 'macuxi_homolog');
 
-    // pg_restore usou --use-list + --no-comments e filtrou pgaudit/EVENT TRIGGER/SCHEMA public
+    // pg_restore usou --use-list + --no-comments + --single-transaction em base staging atômica (BD-03) e filtrou pgaudit/EVENT TRIGGER/SCHEMA public
     const restoreCall = chamadas.find((c) => c.comando === 'pg_restore' && c.args.includes('--use-list'));
     assert.ok(restoreCall, 'pg_restore com --use-list deve ser executado');
     assert.ok(restoreCall.args.includes('--no-comments'));
-    assert.ok(restoreCall.args.includes('--clean'));
-    assert.ok(restoreCall.args.includes('--if-exists'));
     assert.ok(restoreCall.args.includes('--no-owner'));
     assert.ok(restoreCall.args.includes('--no-privileges'));
     assert.ok(restoreCall.args.includes('--exit-on-error'));
+    assert.ok(restoreCall.args.includes('--single-transaction'));
+    const bancoRestore = restoreCall.args[restoreCall.args.indexOf('-d') + 1];
+    assert.match(bancoRestore, /^macuxi_destino_stg_[0-9a-f]{8}$/);
+    assert.ok(
+      sqlsExt.some((s) => s === `alter database "${bancoRestore}" rename to "${DESTINO.banco}"`),
+      'base staging validada deve ser promovida atomicamente para o banco destino',
+    );
     assert.equal(modoLista, 0o600);
     assert.ok(listaCapturada && !listaCapturada.includes('pgaudit'));
     assert.ok(listaCapturada && !listaCapturada.includes('EVENT TRIGGER'));
@@ -212,12 +249,15 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
     assert.ok(confOrigemCalls.length >= 1, 'conferência pós-cópia deve usar banco_origem');
   });
 
-  it('verbo inspecionar lista todos os bancos não-template, classifica situações, retorna tabelas internas e bancos_origem', async () => {
+  it('verbo inspecionar lista todos os bancos não-template, classifica situações sem reltuples (BD-05), retorna tabelas internas e bancos_origem', async () => {
     const base = mkdtempSync(path.join(raiz, 'inspecionar-'));
     const dirApp = path.join(base, 'app');
     mkdirSync(dirApp, { recursive: true });
     writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
     writeFileSync(path.join(dirApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=pgadmin\nMACUXI_PG_ADMIN_SENHA=SenhaOrigem2026\n', { mode: 0o600 });
+
+    const sqlsClassificacao = [];
+    let consultouExistsTenant = false;
 
     const ctl = criarControladorDbctl({
       dirConfig: path.join(base, 'etc'),
@@ -238,6 +278,7 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
             stdout: [
               'macuxi_destino|52428800',
               'macuxi_prep|12582912',
+              'macuxi_incompleto|9437184',
               'outro_app|8388608',
               'vazio_db|7340032',
             ].join('\n'),
@@ -249,10 +290,17 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
           return { stdout: 'macuxi\nmacuxi_homolog\n', stderr: '' };
         }
         if (sql.includes("to_regclass('public.macuxi_migracao')")) {
-          if (db === 'macuxi_destino') return { stdout: '70|68|0|t|4\n', stderr: '' };
-          if (db === 'macuxi_prep') return { stdout: '70|68|0|t|0\n', stderr: '' };
-          if (db === 'outro_app') return { stdout: '12|0|0|f|0\n', stderr: '' };
-          if (db === 'vazio_db') return { stdout: '0|0|0|f|0\n', stderr: '' };
+          sqlsClassificacao.push(sql);
+          if (db === 'macuxi_destino') return { stdout: '70|68|0|t|t|t\n', stderr: '' };
+          if (db === 'macuxi_prep') return { stdout: '70|68|0|t|t|t\n', stderr: '' };
+          if (db === 'macuxi_incompleto') return { stdout: '2|1|0|t|f|f\n', stderr: '' };
+          if (db === 'outro_app') return { stdout: '12|0|0|f|f|f\n', stderr: '' };
+          if (db === 'vazio_db') return { stdout: '0|0|0|f|f|f\n', stderr: '' };
+        }
+        if (sql.includes('select exists (select 1 from plataforma.tenant limit 1)')) {
+          consultouExistsTenant = true;
+          if (db === 'macuxi_destino') return { stdout: 't\n', stderr: '' };
+          return { stdout: 'f\n', stderr: '' };
         }
         if (sql.includes('public.macuxi_migracao')) {
           return { stdout: '0139_remover_catalogo\n', stderr: '' };
@@ -261,7 +309,7 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
           assert.equal(db, 'macuxi_destino');
           return {
             stdout: [
-              'catalogo|produto|20971520|45000',
+              'core|produto|20971520|45000',
               'vendedor|pedido|10485760|12000',
             ].join('\n'),
             stderr: '',
@@ -275,17 +323,24 @@ describe('macuxi-fdv-dbctl — cópia com TOC filtrado, extensões, banco_origem
     assert.equal(res.ok, true);
     assert.equal(res.banco_selecionado, 'macuxi_destino');
     assert.deepEqual(res.bancos_origem, ['macuxi', 'macuxi_homolog']);
+    assert.ok(sqlsClassificacao.length >= 5, 'deve classificar todos os bancos listados');
+    assert.ok(
+      sqlsClassificacao.every((s) => !s.includes('reltuples')),
+      'classificação de situação no inspecionar nunca deve depender de pg_class.reltuples (BD-05)',
+    );
+    assert.equal(consultouExistsTenant, true, 'detecção com_dados/preparado deve usar SELECT EXISTS em plataforma.tenant');
     assert.deepEqual(
       res.bancos_destino.map((b) => [b.nome, b.situacao, b.tabelas_qtd, b.ultima_migracao, b.rls_violacoes]),
       [
         ['macuxi_destino', 'com_dados', 70, '0139_remover_catalogo', 0],
         ['macuxi_prep', 'preparado', 70, '0139_remover_catalogo', 0],
+        ['macuxi_incompleto', 'incompleto', 2, '0139_remover_catalogo', 0],
         ['outro_app', 'outro_sistema', 12, null, null],
         ['vazio_db', 'vazio', 0, null, null],
       ],
     );
     assert.deepEqual(res.tabelas, [
-      { schema: 'catalogo', tabela: 'produto', tamanho_bytes: 20971520, linhas_estimadas: 45000 },
+      { schema: 'core', tabela: 'produto', tamanho_bytes: 20971520, linhas_estimadas: 45000 },
       { schema: 'vendedor', tabela: 'pedido', tamanho_bytes: 10485760, linhas_estimadas: 12000 },
     ]);
   });
@@ -313,14 +368,19 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
     assert.ok(!TABELAS_CONFERENCIA_FDV.includes('catalogo.produto'));
   });
 
-  it('Etapa 4 faz consulta em 2 passos (to_regclass antes de count(*)): tabela inexistente retorna 0 sem erro de parse', async () => {
+  it('Etapa 4 faz consulta em 2 passos (to_regclass antes de count(*)): tabela obrigatória ausente reprova conferência (BD-01) sem erro de parse', async () => {
     const base = mkdtempSync(path.join(raiz, 'etapa4-segura-'));
     const dirApp = path.join(base, 'app');
     mkdirSync(dirApp, { recursive: true });
     writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
     writeFileSync(path.join(dirApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=pgadmin\nMACUXI_PG_ADMIN_SENHA=SenhaOrigem2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, '.env'), 'MACUXI_PG_APP_SENHA=App#2026\nMACUXI_PG_WORKER_SENHA=Wrk#2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'portal.env'), 'MACUXI_PG_PORTAL_SENHA=Prt#2026\n', { mode: 0o600 });
 
     const sqlsExecutados = [];
+    let bancoCriado = false;
+    const TENANT_A = '0a000000-0000-4000-8000-000000000001';
+
     const ctl = criarControladorDbctl({
       dirConfig: path.join(base, 'etc'),
       dirApp,
@@ -333,19 +393,35 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
       retomarWorker: async () => undefined,
       executar: async (comando, args) => {
         if (comando === 'psql') {
-          const sql = args[args.indexOf('-c') + 1] ?? '';
-          sqlsExecutados.push(sql);
-          if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|t\n', stderr: '' };
+          const idxC = args.indexOf('-c');
+          const sql = idxC >= 0 ? args[idxC + 1] : '';
+          const idxF = args.indexOf('-f');
+          const arquivoSql = idxF >= 0 ? args[idxF + 1] : '';
+          if (sql) sqlsExecutados.push(sql);
+          if (arquivoSql && arquivoSql.endsWith('reaplicar-grants-pos-restore.sql')) {
+            return { stdout: 'GRANT\n', stderr: '' };
+          }
+          if (sql.includes("current_setting('server_version')")) {
+            return { stdout: `16.6|t|TLSv1.3|t|t|${bancoCriado ? 't' : 'f'}\n`, stderr: '' };
+          }
           if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
-          if (sql.includes('pg_database where datname')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('pg_database where datname')) {
+            return { stdout: bancoCriado ? '1\n' : '\n', stderr: '' };
+          }
+          if (sql.toLowerCase().startsWith('create database ')) {
+            bancoCriado = true;
+            return { stdout: 'CREATE DATABASE\n', stderr: '' };
+          }
           if (sql.includes('pg_roles where rolname in')) {
             return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
           }
-          if (sql.includes('public.macuxi_migracao')) return { stdout: '0139_remover_catalogo\n', stderr: '' };
+          if (sql.includes('public.macuxi_migracao') && !sql.includes('has_table_privilege')) {
+            return { stdout: '0139_remover_catalogo\n', stderr: '' };
+          }
           if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
 
           // Simula que vendedor.pedido não existe: to_regclass retorna vazio e count(*) quebraria no parser PG
-          const mReg = /select\s+to_regclass\('([^']+)'\)/i.exec(sql);
+          const mReg = /to_regclass\('([^']+)'\)/i.exec(sql);
           if (mReg) {
             const tab = mReg[1];
             return { stdout: tab === 'vendedor.pedido' ? '\n' : `${tab}\n`, stderr: '' };
@@ -361,6 +437,15 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
             if (tab === 'core.produto') return { stdout: '45000\n', stderr: '' };
             return { stdout: '12\n', stderr: '' };
           }
+          if (sql.includes('group by tenant_id')) {
+            if (sql.includes('core.produto')) return { stdout: `${TENANT_A}|45000\n`, stderr: '' };
+            return { stdout: `${TENANT_A}|12\n`, stderr: '' };
+          }
+          if (sql.includes('hashtextextended')) {
+            if (sql.includes('core.produto')) return { stdout: '45000|111111\n', stderr: '' };
+            return { stdout: '12|222222\n', stderr: '' };
+          }
+          if (sql.includes('not c.relrowsecurity')) return { stdout: '0|12|24\n', stderr: '' };
           return { stdout: '0\n', stderr: '' };
         }
         if (comando === 'pg_dump') return { stdout: '', stderr: '' };
@@ -377,15 +462,21 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
     await ctl.operacoes.get(String(rCopiar.operacao_id))?.promessaCopia;
 
     const rOp = await ctl.processarMensagem({ verbo: 'operacao', operacao_id: rCopiar.operacao_id });
-    assert.equal(rOp.operacao.status, 'concluida');
+    assert.equal(rOp.operacao.status, 'falhou');
+    assert.equal(rOp.operacao.erro_codigo, 'CONFERENCIA_FALHOU');
+    assert.equal(rOp.operacao.pronto_para_ativar, false);
+    assert.equal(rOp.operacao.worker_retomado, true);
+
     const conf = rOp.operacao.conferencia_pos_copia;
-    assert.equal(conf.divergencias, 0);
+    assert.ok(conf, 'conferencia_pos_copia deve ser registrada antes de reprovar na Etapa 4');
+    assert.equal(conf.divergencias, 1);
+    assert.deepEqual(conf.tabelas_ausentes, ['origem:vendedor.pedido', 'destino:vendedor.pedido']);
 
     const itemProduto = conf.tabelas_conferidas.find((t) => t.tabela === 'core.produto');
     assert.deepEqual(itemProduto, { tabela: 'core.produto', origem: 45000, destino: 45000, igual: true });
 
     const itemAusente = conf.tabelas_conferidas.find((t) => t.tabela === 'vendedor.pedido');
-    assert.deepEqual(itemAusente, { tabela: 'vendedor.pedido', origem: 0, destino: 0, igual: true });
+    assert.deepEqual(itemAusente, { tabela: 'vendedor.pedido', origem: 0, destino: 0, igual: false });
 
     // Garante que NENHUM SQL misturou to_regclass com `from ...` na mesma query e que count(*) não rodou para tabela ausente
     assert.ok(!sqlsExecutados.some((s) => s.includes('to_regclass') && s.includes('count(*)')));
@@ -442,7 +533,7 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
     assert.ok(!diag4.mensagem.includes('Container'));
   });
 
-  it('Etapa 3 atualiza progresso_pct e etapas[2].detalhe em tempo real nos 4 sub-passos (45%, 55%, 68%, 76%)', async () => {
+  it('Etapa 3 atualiza progresso_pct e etapas[2].detalhe em tempo real nos sub-passos (45%, 55%, 68%, 76%, 78% staging BD-03)', async () => {
     const base = mkdtempSync(path.join(raiz, 'etapa3-subpassos-'));
     const dirApp = path.join(base, 'app');
     mkdirSync(dirApp, { recursive: true });
@@ -453,6 +544,7 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
 
     const snapshotsEtapa3 = [];
     let operacaoIdAtual = null;
+    const TENANT_A = '0a000000-0000-4000-8000-000000000001';
     const registrarSnapshot = (ctlRef) => {
       if (!operacaoIdAtual) return;
       const p = ctlRef.operacoes.get(operacaoIdAtual)?.progresso;
@@ -477,15 +569,43 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
       executar: async (comando, args) => {
         registrarSnapshot(ctl);
         if (comando === 'psql') {
-          const sql = args[args.indexOf('-c') + 1] ?? '';
+          const idxC = args.indexOf('-c');
+          const sql = idxC >= 0 ? args[idxC + 1] : '';
+          const idxF = args.indexOf('-f');
+          const arquivoSql = idxF >= 0 ? args[idxF + 1] : '';
+          if (arquivoSql && arquivoSql.endsWith('reaplicar-grants-pos-restore.sql')) {
+            return { stdout: 'GRANT\n', stderr: '' };
+          }
           if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|t\n', stderr: '' };
           if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
-          if (sql.includes('pg_database where datname')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('pg_database where datname')) {
+            return { stdout: sql.includes(`'${DESTINO.banco}'`) ? '1\n' : '\n', stderr: '' };
+          }
+          if (sql.trim().toLowerCase() === 'select 1') return { stdout: '1\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('create database ')) return { stdout: 'CREATE DATABASE\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('alter database ')) return { stdout: 'ALTER DATABASE\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('drop database ')) return { stdout: 'DROP DATABASE\n', stderr: '' };
           if (sql.includes('pg_roles where rolname in')) {
             return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
           }
-          if (sql.includes('public.macuxi_migracao')) return { stdout: '0139_remover_catalogo\n', stderr: '' };
+          if (sql.includes('public.macuxi_migracao') && !sql.includes('has_table_privilege')) {
+            return { stdout: '0139_remover_catalogo\n', stderr: '' };
+          }
           if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
+          const mReg = /to_regclass\('([^']+)'\)/i.exec(sql);
+          if (mReg) return { stdout: `${mReg[1]}\n`, stderr: '' };
+          if (/^select\s+count\(\*\)\s+from\s+[a-z0-9_.]+$/i.test(sql.trim())) return { stdout: '10\n', stderr: '' };
+          if (sql.includes('group by tenant_id')) return { stdout: `${TENANT_A}|10\n`, stderr: '' };
+          if (sql.includes('hashtextextended')) return { stdout: '10|555555\n', stderr: '' };
+          if (sql.includes('not c.relrowsecurity')) return { stdout: '0|12|24\n', stderr: '' };
+          if (sql.includes('from plataforma.tenant t where t.deleted_at is null')) return { stdout: `${TENANT_A}\n`, stderr: '' };
+          if (sql.includes('begin; select count(*) from core.produto; commit;')) return { stdout: '0\n', stderr: '' };
+          if (sql.includes("count(*) filter (where tenant_id::text <> '")) {
+            return { stdout: sql.includes(TENANT_A) ? '10|0\n' : '0|0\n', stderr: '' };
+          }
+          if (sql.includes('plataforma.tenants_ativos()')) return { stdout: '0|1\n', stderr: '' };
+          if (sql.includes('plataforma.sa_contas_para_login')) return { stdout: '1\n', stderr: '' };
+          if (sql.includes('has_table_privilege')) return { stdout: 'f|f|f|f\n', stderr: '' };
           return { stdout: '0\n', stderr: '' };
         }
         if (comando === 'pg_dump') return { stdout: '', stderr: '' };
@@ -503,11 +623,79 @@ describe('macuxi-fdv-dbctl — Etapa 4 segura (core.produto), ruído Docker Comp
     operacaoIdAtual = String(rCopiar.operacao_id);
     await ctl.operacoes.get(operacaoIdAtual)?.promessaCopia;
 
+    const rOp = await ctl.processarMensagem({ verbo: 'operacao', operacao_id: operacaoIdAtual });
+    assert.equal(rOp.operacao.status, 'concluida');
+    assert.equal(rOp.operacao.worker_retomado, true);
+
     assert.deepEqual(snapshotsEtapa3, [
       { pct: 45, detalhe: 'Passo 1/4 · Preparando extensões e papéis no destino…' },
       { pct: 55, detalhe: 'Passo 2/4 · Gerando backup da origem (pg_dump)…' },
-      { pct: 68, detalhe: 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…' },
-      { pct: 76, detalhe: 'Passo 4/4 · Reaplicando papéis SCRAM e migrações…' },
+      { pct: 68, detalhe: 'Passo 3/4 · Restaurando tabelas em base staging atômica (pg_restore --single-transaction)…' },
+      { pct: 76, detalhe: 'Passo 4/4 · Reaplicando papéis SCRAM, migrações e GRANTs pós-restore…' },
+      { pct: 78, detalhe: 'Validando base staging antes da troca atômica do destino…' },
     ]);
+  });
+
+  it('BD-04: confirma worker realmente running via docker compose ps e registra erro_worker em falha dupla sem sobrescrever erro_mensagem', async () => {
+    const base = mkdtempSync(path.join(raiz, 'bd04-worker-'));
+    const dirApp = path.join(base, 'app');
+    mkdirSync(dirApp, { recursive: true });
+    writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=pgadmin\nMACUXI_PG_ADMIN_SENHA=SenhaOrigem2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, '.env'), 'MACUXI_PG_APP_SENHA=App#2026\nMACUXI_PG_WORKER_SENHA=Wrk#2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'portal.env'), 'MACUXI_PG_PORTAL_SENHA=Prt#2026\n', { mode: 0o600 });
+
+    const chamadasDocker = [];
+    const ctl = criarControladorDbctl({
+      dirConfig: path.join(base, 'etc'),
+      dirApp,
+      dirTmpBase: path.join(base, 'tmp'),
+      caminhoLock: path.join(base, 'vm.lock'),
+      caminhoAuditoria: path.join(base, 'auditoria.jsonl'),
+      conferirRota: false,
+      validarCaPem: async () => undefined,
+      executar: async (comando, args) => {
+        if (comando === 'docker') {
+          chamadasDocker.push(args);
+          if (args.includes('stop') && args.includes('worker')) return { stdout: '', stderr: '' };
+          if (args.includes('start') && args.includes('worker')) return { stdout: '', stderr: '' };
+          if (args.includes('ps') && args.includes('running') && args.includes('worker')) {
+            // Simula worker que não retornou ao estado running após docker compose start
+            return { stdout: '\n', stderr: '' };
+          }
+          return { stdout: '1048576\n', stderr: '' };
+        }
+        if (comando === 'psql') {
+          const idxC = args.indexOf('-c');
+          const sql = idxC >= 0 ? args[idxC + 1] : '';
+          if (sql.includes("current_setting('server_version')")) return { stdout: '16.6|t|TLSv1.3|t|t|f\n', stderr: '' };
+          if (sql.includes('pg_available_extensions')) return { stdout: '0.8.0\n', stderr: '' };
+          if (sql.includes('pg_database where datname')) return { stdout: '\n', stderr: '' };
+          if (sql.toLowerCase().startsWith('create database ')) return { stdout: 'CREATE DATABASE\n', stderr: '' };
+          return { stdout: '0\n', stderr: '' };
+        }
+        if (comando === 'pg_dump') {
+          const err = new Error('Command failed: pg_dump');
+          err.stderr = 'pg_dump: error: falha simulada de origem\n';
+          throw err;
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const rCopiar = await ctl.processarMensagem({ verbo: 'copiar', destino: DESTINO });
+    assert.equal(rCopiar.ok, true);
+    await ctl.operacoes.get(String(rCopiar.operacao_id))?.promessaCopia;
+
+    const rOp = await ctl.processarMensagem({ verbo: 'operacao', operacao_id: rCopiar.operacao_id });
+    assert.equal(rOp.operacao.status, 'falhou');
+    assert.equal(rOp.operacao.pronto_para_ativar, false);
+    assert.equal(rOp.operacao.worker_retomado, false, 'worker_retomado deve ser false quando ps --status running não retorna worker');
+    assert.match(rOp.operacao.erro_mensagem, /falha simulada de origem/);
+    assert.match(rOp.operacao.erro_worker ?? '', /running/i);
+    assert.ok(
+      chamadasDocker.some((a) => a.includes('ps') && a.includes('--status') && a.includes('running') && a.includes('worker')),
+      'deve verificar estado real do worker com docker compose ps --status running --services worker',
+    );
   });
 });
