@@ -1177,3 +1177,251 @@ describe('Multibanco: POST /v1/plataforma/banco/inspecionar, bancos em /testar e
   });
 });
 
+describe('Virada resiliente: repasse de operacao_vm_em_andamento e ultima_virada no GET /status', () => {
+  it('repassa operacao_vm_em_andamento durante ativação e ultima_virada após ativação, reversão e rollback', async () => {
+    const dirBase = mkdtempSync(path.join(tmpdir(), 'fdv-virada-status-test-'));
+    limpezas.push(() => rmSync(dirBase, { recursive: true, force: true }));
+
+    const dirConfig = path.join(dirBase, 'etc-fdv');
+    const dirApp = path.join(dirBase, 'opt-macuxi');
+    const dirTmpBase = path.join(dirBase, 'tmp');
+    const caminhoChave = path.join(dirBase, 'dbctl-master.key');
+    const caminhoAuditoria = path.join(dirBase, 'auditoria.jsonl');
+    const caminhoLock = path.join(dirBase, 'vm.lock');
+    const socketPath = path.join(dirBase, 'fdv.sock');
+    const fsSync = await import('node:fs');
+    fsSync.mkdirSync(path.join(dirApp, 'certs'), { recursive: true });
+    writeFileSync(path.join(dirApp, 'banco.env'), 'MACUXI_PG_HOST=172.18.3.212\nMACUXI_PG_PORTA=5432\nMACUXI_PG_BANCO=macuxi\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'admin.env'), 'MACUXI_PG_ADMIN_USUARIO=pgadmin\nMACUXI_PG_ADMIN_SENHA=SenhaOriginal2026\n', { mode: 0o600 });
+    writeFileSync(path.join(dirApp, 'imagens.env'), 'MACUXI_VERSAO=v1.0.50\nMACUXI_PG_SSL_LIBPQ=require\nMACUXI_PG_SSL_NODE=no-verify\n', { mode: 0o600 });
+
+    const controleRecriacao: { entrou: (() => void) | null; liberar: (() => void) | null } = {
+      entrou: null,
+      liberar: null,
+    };
+    let bloquearProximaRecriacao = false;
+    let falharProximaSaude = false;
+    let recriacoes = 0;
+
+    const ctl = criarControladorDbctl({
+      dirConfig,
+      caminhoChave,
+      dirApp,
+      dirTmpBase,
+      caminhoLock,
+      caminhoAuditoria,
+      conferirRota: false,
+      timeoutSaudeMs: 120,
+      intervaloSaudeMs: 20,
+      validarCaPem: async () => undefined,
+      lerBackupTimer: async () => ({
+        timer_ativo: true,
+        ultimo_em_utc: '2026-12-07T06:00:00.000Z',
+        proximo_em_utc: '2026-12-08T06:00:00.000Z',
+        situacao: 'ok',
+        detalhe: 'ativo',
+      }),
+      sondarDestino: async () => ({
+        versao_pg: '16.6',
+        tls: true,
+        tls_verificado: true,
+        latencia_ms: 4,
+        createdb: true,
+        createrole: true,
+        banco_existe: true,
+        banco_tem_dados: false,
+        tabelas_existentes: 0,
+        espaco_livre_bytes: 50 * 1024 * 1024 * 1024,
+        tamanho_atual_bytes: 1024 * 1024,
+        vector_versao: '0.8.0',
+      }),
+      recriarServicos: async () => {
+        recriacoes += 1;
+        if (bloquearProximaRecriacao) {
+          bloquearProximaRecriacao = false;
+          controleRecriacao.entrou?.();
+          await new Promise<void>((resolve) => {
+            controleRecriacao.liberar = resolve;
+          });
+        }
+      },
+      sondarSaude: async () => {
+        if (falharProximaSaude && recriacoes === 3) {
+          return { ok: false, versao: null };
+        }
+        return { ok: true, versao: 'v1.0.50' };
+      },
+    });
+    const srv = await iniciarServidorDbctl({ socketPath, controlador: ctl });
+    limpezas.push(() => srv.fechar());
+
+    const fontePlataforma: FontePlataforma = {
+      tenantAtivo: async () => true,
+      listarEmpresas: async () => ({ itens: [] }),
+      provisionar: async () => ({}),
+      auditar: async () => undefined,
+      adminsDaEmpresa: async () => [],
+      redefinirSenhaAdmin: async () => ({}),
+      perfilDaSessao: async () => ({
+        perfil: 'superadmin',
+        matriz: {
+          empresas: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_plataforma: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_clientes: { ver: true, criar: true, editar: true, inativar: true },
+          integracao: { ver: true, criar: true, editar: true, inativar: true },
+          auditoria: { ver: true, criar: true, editar: true, inativar: true },
+          notificacoes: { ver: true, criar: true, editar: true, inativar: true },
+        },
+      }),
+    };
+    const fonteReautenticar: FonteReautenticar = {
+      reautenticar: async () => ({ super_admin_id: MASTER.id, email: 'master@macuxi.com.br', senha_hash: HASH_MASTER }),
+      tentativaEstado: async () => ({ falhas: 0, bloqueado_ate: null }),
+      tentativaFalha: async () => ({ falhas: 1, bloqueado_ate: null }),
+      tentativaSucesso: async () => undefined,
+    };
+
+    const app = createApp({
+      ...opcoesDeTeste(),
+      banco: bancoFalso().banco,
+      bancoPortal: bancoPortalFalso().banco,
+      autenticarPortal: async () => MASTER,
+      plataforma: fontePlataforma,
+      clienteDbctl: criarClienteDbctlSocket(socketPath),
+      bancoDadosPortal: {
+        fonteReautenticar,
+        conferirSenha: (s, h) => s === SENHA_MASTER && h === HASH_MASTER,
+        segredoPlataforma: () => SEGREDO_PORTAL,
+        coletarTelemetria: async () => TELEMETRIA_OK,
+      },
+    });
+    limpezas.push(() => app.close());
+
+    // 1. Estado inicial
+    const st0 = StatusBancoRespostaSchema.parse((await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).json());
+    expect(st0.operacao_vm_em_andamento).toBe(false);
+    expect(st0.ultima_virada).toBeNull();
+
+    // 2. Durante ativação em andamento -> operacao_vm_em_andamento: true
+    const rTest = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const { operacao_id } = rTest.json();
+    bloquearProximaRecriacao = true;
+    const pEntrou = new Promise<void>((resolve) => {
+      controleRecriacao.entrou = resolve;
+    });
+    const pAtivar = app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    await pEntrou;
+
+    const stEmAndamento = StatusBancoRespostaSchema.parse((await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).json());
+    expect(stEmAndamento.operacao_vm_em_andamento).toBe(true);
+
+    controleRecriacao.liberar?.();
+    const rAtivar = await pAtivar;
+    expect(rAtivar.statusCode).toBe(200);
+
+    const stAtivado = StatusBancoRespostaSchema.parse((await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).json());
+    expect(stAtivado.operacao_vm_em_andamento).toBe(false);
+    expect(stAtivado.ultima_virada).toMatchObject({
+      tipo: 'ativar',
+      resultado: 'ok',
+      host: DESTINO.host,
+      porta: DESTINO.porta,
+      banco: DESTINO.banco,
+      motivo: null,
+    });
+
+    // 3. Após reversão -> ultima_virada tipo: 'reverter', resultado: 'ok'
+    const rRev = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.reverter,
+      payload: { senha_superadmin: SENHA_MASTER },
+    });
+    expect(rRev.statusCode).toBe(200);
+
+    const stRevertido = StatusBancoRespostaSchema.parse((await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).json());
+    expect(stRevertido.operacao_vm_em_andamento).toBe(false);
+    expect(stRevertido.ultima_virada).toMatchObject({
+      tipo: 'reverter',
+      resultado: 'ok',
+      host: '172.18.3.212',
+      porta: 5432,
+      banco: 'macuxi',
+      motivo: null,
+    });
+
+    // 4. Após rollback na ativação -> ultima_virada tipo: 'ativar', resultado: 'rollback_executado'
+    falharProximaSaude = true;
+    const rTest2 = await app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    const rAtivarRollback = await app.inject({
+      method: 'POST',
+      url: ROTAS_BANCO_DADOS.ativar,
+      payload: { operacao_id: rTest2.json().operacao_id, destino: DESTINO, senha_superadmin: SENHA_MASTER },
+    });
+    expect(rAtivarRollback.statusCode).toBe(503);
+
+    const stRollback = StatusBancoRespostaSchema.parse((await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status })).json());
+    expect(stRollback.operacao_vm_em_andamento).toBe(false);
+    expect(stRollback.ultima_virada?.tipo).toBe('ativar');
+    expect(stRollback.ultima_virada?.resultado).toBe('rollback_executado');
+    expect(stRollback.ultima_virada?.motivo).toBeTruthy();
+    expect(stRollback.ultima_virada?.motivo).not.toContain(SENHA_ADMIN_DESTINO);
+  });
+
+  it('normaliza para null quando dbctl devolve ultima_virada malformada sem quebrar GET /status', async () => {
+    const fontePlataforma: FontePlataforma = {
+      tenantAtivo: async () => true,
+      listarEmpresas: async () => ({ itens: [] }),
+      provisionar: async () => ({}),
+      auditar: async () => undefined,
+      adminsDaEmpresa: async () => [],
+      redefinirSenhaAdmin: async () => ({}),
+      perfilDaSessao: async () => ({
+        perfil: 'superadmin',
+        matriz: {
+          empresas: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_plataforma: { ver: true, criar: true, editar: true, inativar: true },
+          usuarios_clientes: { ver: true, criar: true, editar: true, inativar: true },
+          integracao: { ver: true, criar: true, editar: true, inativar: true },
+          auditoria: { ver: true, criar: true, editar: true, inativar: true },
+          notificacoes: { ver: true, criar: true, editar: true, inativar: true },
+        },
+      }),
+    };
+    const app = createApp({
+      ...opcoesDeTeste(),
+      banco: bancoFalso().banco,
+      bancoPortal: bancoPortalFalso().banco,
+      autenticarPortal: async () => MASTER,
+      plataforma: fontePlataforma,
+      clienteDbctl: {
+        chamar: async () => ({
+          ok: true,
+          origem: 'superadmin',
+          host: '10.42.0.25',
+          porta: 5432,
+          banco: 'macuxi_novo',
+          tls_modo: 'require',
+          operacao_vm_em_andamento: true,
+          ultima_virada: { tipo: 'desconhecido', resultado: 123 },
+        }),
+      },
+      bancoDadosPortal: {
+        segredoPlataforma: () => SEGREDO_PORTAL,
+        coletarTelemetria: async () => TELEMETRIA_OK,
+      },
+    });
+    limpezas.push(() => app.close());
+
+    const res = await app.inject({ method: 'GET', url: ROTAS_BANCO_DADOS.status });
+    expect(res.statusCode).toBe(200);
+    const corpo = StatusBancoRespostaSchema.parse(res.json());
+    expect(corpo.operacao_vm_em_andamento).toBe(true);
+    expect(corpo.ultima_virada).toBeNull();
+  });
+});
+
+

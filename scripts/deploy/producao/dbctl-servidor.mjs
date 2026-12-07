@@ -480,11 +480,93 @@ export function criarControladorDbctl(op = {}) {
   const caminhoCofre = path.join(dirConfig, 'banco-gerenciado.env.enc');
   const caminhoMeta = path.join(dirConfig, 'banco-gerenciado.meta.json');
   const caminhoCaConfig = path.join(dirConfig, 'dbaas-ca.pem');
+  const caminhoUltimaVirada = path.join(dirConfig, 'ultima-virada.json');
   const dirAnterior = path.join(dirConfig, 'banco-anterior');
   const operacoes = new Map();
   let travaInternaAtiva = false;
+  let operacaoVmEmAndamento = false;
+  let ultimaViradaMemoria = null;
 
   const agoraIso = () => relogio().toISOString();
+
+  function normalizarUltimaVirada(bruto) {
+    if (!bruto || typeof bruto !== 'object') return null;
+    const tipo = bruto.tipo === 'ativar' || bruto.tipo === 'reverter' ? bruto.tipo : null;
+    const resultado =
+      bruto.resultado === 'ok' || bruto.resultado === 'rollback_executado' || bruto.resultado === 'falhou'
+        ? bruto.resultado
+        : null;
+    const host = typeof bruto.host === 'string' && bruto.host.trim() ? bruto.host.trim() : null;
+    const porta = Number(bruto.porta);
+    const banco = typeof bruto.banco === 'string' && bruto.banco.trim() ? bruto.banco.trim() : null;
+    const concluidaEmUtc =
+      typeof bruto.concluida_em_utc === 'string' && bruto.concluida_em_utc.trim() ? bruto.concluida_em_utc.trim() : null;
+    if (!tipo || !resultado || !host || !Number.isInteger(porta) || porta <= 0 || !banco || !concluidaEmUtc) {
+      return null;
+    }
+    const motivo = typeof bruto.motivo === 'string' && bruto.motivo.trim() ? redigirSegredos(bruto.motivo.trim()) : null;
+    return {
+      tipo,
+      resultado,
+      host,
+      porta,
+      banco,
+      motivo,
+      concluida_em_utc: concluidaEmUtc,
+    };
+  }
+
+  function registrarUltimaVirada(registro, segredos = []) {
+    const motivoLimpo =
+      typeof registro.motivo === 'string' && registro.motivo.trim()
+        ? redigirSegredos(registro.motivo.trim(), segredos)
+        : null;
+    const normalizado = normalizarUltimaVirada({
+      ...registro,
+      motivo: motivoLimpo,
+    });
+    if (!normalizado) return null;
+    ultimaViradaMemoria = normalizado;
+    try {
+      mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
+      gravarAtomico(caminhoUltimaVirada, JSON.stringify(normalizado, null, 2), 0o640);
+    } catch {
+      // mantém em memória mesmo se o diretório de config não for gravável
+    }
+    return normalizado;
+  }
+
+  function lerUltimaVirada() {
+    if (ultimaViradaMemoria) {
+      return { ...ultimaViradaMemoria };
+    }
+    if (!existsSync(caminhoUltimaVirada)) return null;
+    try {
+      const bruto = JSON.parse(readFileSync(caminhoUltimaVirada, 'utf8'));
+      const normalizado = normalizarUltimaVirada(bruto);
+      if (normalizado) ultimaViradaMemoria = normalizado;
+      return normalizado ? { ...normalizado } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function verificarLockExternoEmAndamento() {
+    if (!existsSync(caminhoLock)) return false;
+    try {
+      const st = statSync(caminhoLock, { bigint: true });
+      const ino = st.ino.toString();
+      const locks = readFileSync('/proc/locks', 'utf8');
+      const re = new RegExp(`\\bFLOCK\\s+\\S+\\s+WRITE\\s+\\d+\\s+[0-9a-f]+:[0-9a-f]+:${ino}\\b`);
+      return re.test(locks);
+    } catch {
+      return false;
+    }
+  }
+
+  function operacaoVmEmAndamentoAtiva() {
+    return Boolean(travaInternaAtiva || operacaoVmEmAndamento || verificarLockExternoEmAndamento());
+  }
 
   function garantirDirTmpBase() {
     mkdirSync(dirTmpBase, { recursive: true, mode: 0o700 });
@@ -644,11 +726,16 @@ export function criarControladorDbctl(op = {}) {
       }
     }
     travaInternaAtiva = true;
+    operacaoVmEmAndamento = true;
     try {
       return await fn();
     } finally {
-      travaInternaAtiva = false;
-      if (liberarTrava) await liberarTrava();
+      try {
+        if (liberarTrava) await liberarTrava();
+      } finally {
+        operacaoVmEmAndamento = false;
+        travaInternaAtiva = false;
+      }
     }
   }
 
@@ -2356,6 +2443,8 @@ export function criarControladorDbctl(op = {}) {
             guardado_em_utc: bancoAnterior.guardado_em_utc,
           }
         : null,
+      operacao_vm_em_andamento: operacaoVmEmAndamentoAtiva(),
+      ultima_virada: lerUltimaVirada(),
       atualizado_em_utc: agoraIso(),
     };
   }
@@ -2848,6 +2937,7 @@ export function criarControladorDbctl(op = {}) {
 
       if (motivoFalha) {
         // Rollback automático garantido ≤ 30 s (RN-BD-11)
+        const motivoLimpo = redigirSegredos(motivoFalha, segredosParaRedigir);
         restaurarSnapshotAnterior();
         try {
           await recriarServicosCompose();
@@ -2855,6 +2945,18 @@ export function criarControladorDbctl(op = {}) {
         } catch {
           // registra rollback mesmo se recriação reportar aviso
         }
+        registrarUltimaVirada(
+          {
+            tipo: 'ativar',
+            resultado: 'rollback_executado',
+            host: payloadCofre.host,
+            porta: payloadCofre.porta,
+            banco: payloadCofre.banco,
+            motivo: motivoLimpo,
+            concluida_em_utc: agoraIso(),
+          },
+          segredosParaRedigir,
+        );
         auditar({
           acao: 'rollback',
           ator_id: req.ator_id ?? null,
@@ -2863,14 +2965,28 @@ export function criarControladorDbctl(op = {}) {
           host: payloadCofre.host,
           porta: payloadCofre.porta,
           banco: payloadCofre.banco,
-          motivo: redigirSegredos(motivoFalha, segredosParaRedigir),
+          motivo: motivoLimpo,
         });
         throw new ErroControlador(
           'ROLLBACK_EXECUTADO',
-          `A ativação falhou (${redigirSegredos(motivoFalha, segredosParaRedigir)}) e o rollback automático restaurou o banco anterior.`,
+          `A ativação falhou (${motivoLimpo}) e o rollback automático restaurou o banco anterior.`,
           { rollback_executado: true },
         );
       }
+
+      const ativadoEm = agoraIso();
+      registrarUltimaVirada(
+        {
+          tipo: 'ativar',
+          resultado: 'ok',
+          host: payloadCofre.host,
+          porta: payloadCofre.porta,
+          banco: payloadCofre.banco,
+          motivo: null,
+          concluida_em_utc: ativadoEm,
+        },
+        segredosParaRedigir,
+      );
 
       auditar({
         acao: 'ativar',
@@ -2885,7 +3001,7 @@ export function criarControladorDbctl(op = {}) {
 
       return {
         ok: true,
-        ativado_em_utc: agoraIso(),
+        ativado_em_utc: ativadoEm,
         rollback_executado: false,
         versao_saude: versaoSaude,
         host: payloadCofre.host,
@@ -2917,6 +3033,8 @@ export function criarControladorDbctl(op = {}) {
       ca_pem: caAnt,
     };
 
+    const segredosReverter = [destinoAnt.admin_senha, destinoAnt.ca_pem];
+
     // Verifica acessibilidade do banco anterior antes de virar
     try {
       const diag = await sondarDestino(destinoAnt);
@@ -2926,17 +3044,61 @@ export function criarControladorDbctl(op = {}) {
     } catch (e) {
       throw new ErroControlador(
         'BANCO_ANTERIOR_INDISPONIVEL',
-        `O banco anterior (${metaAnt.host}:${metaAnt.porta}/${metaAnt.banco}) não está mais acessível: ${redigirSegredos(e instanceof Error ? e.message : String(e), [destinoAnt.admin_senha])}`,
+        `O banco anterior (${metaAnt.host}:${metaAnt.porta}/${metaAnt.banco}) não está mais acessível: ${redigirSegredos(e instanceof Error ? e.message : String(e), segredosReverter)}`,
       );
     }
 
     return comTravaVm(async () => {
       const restaurado = restaurarSnapshotAnterior();
-      await recriarServicosCompose();
-      const saude = await aguardarSaude(timeoutSaudeMs);
-      if (!saude.ok) {
-        throw new ErroControlador('BANCO_ANTERIOR_INDISPONIVEL', `Falha ao validar /v1/saude após reverter: ${saude.motivo ?? 'timeout'}`);
+      let saude;
+      try {
+        await recriarServicosCompose();
+        saude = await aguardarSaude(timeoutSaudeMs);
+      } catch (e) {
+        const motivoLimpo = redigirSegredos(e instanceof Error ? e.message : String(e), segredosReverter);
+        registrarUltimaVirada(
+          {
+            tipo: 'reverter',
+            resultado: 'falhou',
+            host: restaurado.host,
+            porta: Number(restaurado.porta),
+            banco: restaurado.banco,
+            motivo: motivoLimpo,
+            concluida_em_utc: agoraIso(),
+          },
+          segredosReverter,
+        );
+        throw e;
       }
+      if (!saude.ok) {
+        const motivoLimpo = redigirSegredos(saude.motivo ?? 'timeout', segredosReverter);
+        registrarUltimaVirada(
+          {
+            tipo: 'reverter',
+            resultado: 'falhou',
+            host: restaurado.host,
+            porta: Number(restaurado.porta),
+            banco: restaurado.banco,
+            motivo: motivoLimpo,
+            concluida_em_utc: agoraIso(),
+          },
+          segredosReverter,
+        );
+        throw new ErroControlador('BANCO_ANTERIOR_INDISPONIVEL', `Falha ao validar /v1/saude após reverter: ${motivoLimpo}`);
+      }
+      const revertidoEm = agoraIso();
+      registrarUltimaVirada(
+        {
+          tipo: 'reverter',
+          resultado: 'ok',
+          host: restaurado.host,
+          porta: Number(restaurado.porta),
+          banco: restaurado.banco,
+          motivo: null,
+          concluida_em_utc: revertidoEm,
+        },
+        segredosReverter,
+      );
       auditar({
         acao: 'reverter',
         ator_id: req.ator_id ?? null,
@@ -2949,7 +3111,7 @@ export function criarControladorDbctl(op = {}) {
       });
       return {
         ok: true,
-        revertido_em_utc: agoraIso(),
+        revertido_em_utc: revertidoEm,
         host: restaurado.host,
         porta: restaurado.porta,
         banco: restaurado.banco,
@@ -3015,7 +3177,17 @@ export function criarControladorDbctl(op = {}) {
     processarMensagem,
     materializarDoCofre,
     operacoes,
-    caminhos: { caminhoChave, caminhoCofre, caminhoMeta, caminhoCaConfig, dirAnterior, caminhoAuditoria, caminhoLock, dirTmpBase },
+    caminhos: {
+      caminhoChave,
+      caminhoCofre,
+      caminhoMeta,
+      caminhoCaConfig,
+      caminhoUltimaVirada,
+      dirAnterior,
+      caminhoAuditoria,
+      caminhoLock,
+      dirTmpBase,
+    },
   };
 }
 

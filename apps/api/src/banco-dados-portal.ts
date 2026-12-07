@@ -34,8 +34,10 @@ import {
   StatusBancoRespostaSchema,
   TestarBancoEntradaSchema,
   TestarBancoRespostaSchema,
+  UltimaViradaBancoSchema,
   type AcessoBanco,
   type AcessoPortalAutenticado,
+  type UltimaViradaBanco,
 } from '@macuxi/platform-sdk';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -286,6 +288,16 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
       ? (dbctlResp.ultimo_backup_timer as Record<string, unknown>)
       : null;
 
+    const normalizarUltimaViradaDbctl = (bruto: unknown): UltimaViradaBanco | null => {
+      if (!bruto || typeof bruto !== 'object') return null;
+      const parsed = UltimaViradaBancoSchema.safeParse(bruto);
+      if (!parsed.success) return null;
+      return {
+        ...parsed.data,
+        motivo: parsed.data.motivo ? redigirSegredosBanco(parsed.data.motivo) : null,
+      };
+    };
+
     const resposta = StatusBancoRespostaSchema.parse({
       conectado: sql.conectado,
       latencia_ms: sql.latencia_ms,
@@ -334,6 +346,8 @@ export function registrarRotasBancoDados(app: FastifyInstance, dep: DepsBancoDad
       pode_reverter: Boolean(ctlOk && dbctlResp?.pode_reverter),
       banco_anterior: ctlOk && dbctlResp?.banco_anterior ? dbctlResp.banco_anterior : null,
       totp_ativo_conta: totpEstado.ativo,
+      operacao_vm_em_andamento: Boolean(ctlOk && dbctlResp?.operacao_vm_em_andamento),
+      ultima_virada: ctlOk ? normalizarUltimaViradaDbctl(dbctlResp?.ultima_virada) : null,
       atualizado_em_utc: relogio().toISOString(),
     });
 

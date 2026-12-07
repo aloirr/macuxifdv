@@ -18,6 +18,7 @@ import {
   StatusBancoRespostaSchema,
   TestarBancoEntradaSchema,
   TestarBancoRespostaSchema,
+  UltimaViradaBancoSchema,
   validarCaPem,
   validarHostBancoDestino,
 } from './banco-dados';
@@ -370,5 +371,104 @@ describe('Contratos Zod dos 7 verbos de Banco de Dados', () => {
     });
     expect(insp.bancos_destino.map((b) => b.situacao)).toEqual(['incompleto', 'historico_ilegivel']);
   });
+
+  it('valida UltimaViradaBancoSchema e campos opcionais operacao_vm_em_andamento/ultima_virada em StatusBancoRespostaSchema', () => {
+    const viradaOk = UltimaViradaBancoSchema.parse({
+      tipo: 'ativar',
+      resultado: 'ok',
+      host: '10.42.0.15',
+      porta: 5432,
+      banco: 'macuxi_novo',
+      motivo: null,
+      concluida_em_utc: '2026-12-07T18:00:00.000Z',
+    });
+    expect(viradaOk.resultado).toBe('ok');
+
+    const viradaRollback = UltimaViradaBancoSchema.parse({
+      tipo: 'ativar',
+      resultado: 'rollback_executado',
+      host: '10.42.0.15',
+      porta: 5432,
+      banco: 'macuxi_novo',
+      motivo: 'Verificação de /v1/saude falhou em 30 segundos.',
+      concluida_em_utc: '2026-12-07T18:01:00.000Z',
+    });
+    expect(viradaRollback.resultado).toBe('rollback_executado');
+
+    expect(
+      UltimaViradaBancoSchema.safeParse({
+        tipo: 'copiar',
+        resultado: 'ok',
+        host: '10.42.0.15',
+        porta: 5432,
+        banco: 'macuxi',
+        motivo: null,
+        concluida_em_utc: '2026-12-07T18:00:00.000Z',
+      }).success,
+    ).toBe(false);
+
+    const statusBase = {
+      conectado: true,
+      latencia_ms: 3,
+      origem: 'superadmin' as const,
+      controlador_disponivel: true,
+      servidor: {
+        host: '10.42.0.15',
+        porta: 5432,
+        banco: 'macuxi_novo',
+        versao_pg: '16.6',
+        tls_ativo: true,
+        tls_modo: 'verify-full' as const,
+        tls_versao: 'TLSv1.3',
+        vector_versao: '0.8.0',
+      },
+      vector_versao: '0.8.0',
+      recursos: {
+        uso_bytes: 1_073_741_824,
+        volume_gib: 100,
+        uso_pct: 1,
+        conexoes_ativas: 2,
+        conexoes_totais: 8,
+        conexoes_max: 100,
+      },
+      migracoes: { ultima_migracao: '0139_remover_catalogo', total_aplicadas: 139 },
+      rls_violacoes: 0,
+      tabelas_protegidas_rls: 74,
+      ultimo_backup_timer: {
+        timer_ativo: true,
+        ultimo_em_utc: '2026-12-07T06:15:00.000Z',
+        proximo_em_utc: '2026-12-08T06:15:00.000Z',
+        situacao: 'ok' as const,
+        detalhe: 'ok',
+      },
+      maiores_tabelas: [],
+      papeis: [],
+      pode_reverter: true,
+      banco_anterior: null,
+      totp_ativo_conta: false,
+      atualizado_em_utc: '2026-12-07T18:05:00.000Z',
+    };
+
+    const semCampos = StatusBancoRespostaSchema.parse(statusBase);
+    expect(semCampos.operacao_vm_em_andamento).toBeUndefined();
+    expect(semCampos.ultima_virada).toBeUndefined();
+
+    const comCampos = StatusBancoRespostaSchema.parse({
+      ...statusBase,
+      operacao_vm_em_andamento: true,
+      ultima_virada: viradaOk,
+    });
+    expect(comCampos.operacao_vm_em_andamento).toBe(true);
+    expect(comCampos.ultima_virada).toEqual(viradaOk);
+
+    const comViradaNull = StatusBancoRespostaSchema.parse({
+      ...statusBase,
+      operacao_vm_em_andamento: false,
+      ultima_virada: null,
+    });
+    expect(comViradaNull.operacao_vm_em_andamento).toBe(false);
+    expect(comViradaNull.ultima_virada).toBeNull();
+  });
 });
+
 
