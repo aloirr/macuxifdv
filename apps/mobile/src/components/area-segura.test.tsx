@@ -167,3 +167,30 @@ it('o rodapé reserva os 48 px do aparelho uma vez para a pilha e sobreposiçõe
   expect(html).toContain('data-bottom="0"');
   expect(html).toContain('data-faixa="24"');
 });
+
+describe('reservarAreaInferior', () => {
+  it('aplica piso de 48 dp no Android quando o edge-to-edge reporta insets.bottom === 0 e mantém inset real quando positivo', async () => {
+    const { PISO_INFERIOR_ANDROID, reservarAreaInferior } = await import('@/lib/area-segura');
+    expect(reservarAreaInferior({ ...APARELHO, bottom: 0 }, true)).toEqual({
+      faixaInferior: PISO_INFERIOR_ANDROID,
+      insetsDasTelas: { top: 24, bottom: 0, left: 0, right: 0 },
+    });
+    expect(reservarAreaInferior({ ...APARELHO, bottom: 24 }, true).faixaInferior).toBe(24);
+    expect(reservarAreaInferior({ ...APARELHO, bottom: 48 }, true).faixaInferior).toBe(48);
+    expect(reservarAreaInferior({ ...APARELHO, bottom: 0 }, false).faixaInferior).toBe(0);
+    expect(reservarAreaInferior({ ...APARELHO, bottom: 34 }, false).faixaInferior).toBe(34);
+  });
+
+  it('AreaSeguraInferior aplica o piso de 48 dp no Android mesmo se o contexto do aparelho chegar com bottom 0', async () => {
+    const { SafeAreaInsetsContext } = await import('react-native-safe-area-context');
+    const html = renderToStaticMarkup(
+      createElement(
+        SafeAreaInsetsContext.Provider,
+        { value: { top: 24, bottom: 0, left: 0, right: 0 } },
+        createElement(AreaSeguraInferior, { children: createElement(TelaDeModulo) }),
+      ),
+    );
+    expect(html).toContain('data-bottom-reservado="48"');
+    expect(html).toContain('data-bottom="0"');
+  });
+});

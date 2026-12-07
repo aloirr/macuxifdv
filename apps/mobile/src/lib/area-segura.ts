@@ -23,6 +23,19 @@ export function dividirAreaSegura(insets: Insets, barraDeStatus?: number | null)
   return { faixaSuperior, insetsDasTelas: { ...insets, top: 0 } };
 }
 
+/** Piso seguro da barra de navegação de 3 botões do Android (`||| O <`) quando o edge-to-edge reporta `insets.bottom === 0`. */
+export const PISO_INFERIOR_ANDROID = 48;
+
+/**
+ * Reserva inferior do shell: usa o `insets.bottom` real quando positivo; no Android, se o edge-to-edge reportar `0`,
+ * aplica o piso de 48 dp para proteger telas empilhadas (como `/m/recados-e-tarefas` e `/m/notificacoes`) contra a barra de 3 botões.
+ */
+export function reservarAreaInferior(insets: Insets, ehAndroid: boolean): { faixaInferior: number; insetsDasTelas: Insets } {
+  const bruto = Number.isFinite(insets.bottom) ? Math.max(0, Math.round(insets.bottom)) : 0;
+  const faixaInferior = ehAndroid && bruto === 0 ? PISO_INFERIOR_ANDROID : bruto;
+  return { faixaInferior, insetsDasTelas: { ...insets, bottom: 0 } };
+}
+
 /**
  * Rotas que NÃO têm a faixa Azul noite do cabeçalho: nelas a faixa da barra de status volta ao Pérola (fundo do app).
  * Pedido do dono do produto (chat de 14/11/2026, 5h50: "Cadê o cabeçalho azul de cliente, de pedidos, igual o

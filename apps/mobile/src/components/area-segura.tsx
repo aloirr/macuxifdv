@@ -25,7 +25,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Platform, StatusBar, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { dividirAreaSegura, rotaComFaixa } from '@/lib/area-segura';
+import { dividirAreaSegura, reservarAreaInferior, rotaComFaixa } from '@/lib/area-segura';
 
 const FaixaSuperiorContext = createContext(0);
 export const CorDaFaixaContext = createContext<(cor: string | null) => void>(() => undefined);
@@ -74,11 +74,15 @@ export function AreaSeguraSuperior({ children, rota }: { children: ReactNode; ro
 
 /** O shell reserva a navegação do Android uma vez, inclusive nas telas sobrepostas. */
 export function AreaSeguraInferior({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const interiores = useMemo(() => ({ ...insets, bottom: 0 }), [insets]);
+  const { top, right, bottom, left } = useSafeAreaInsets();
+  const ehAndroid = Platform.OS === 'android';
+  const { faixaInferior, insetsDasTelas } = useMemo(
+    () => reservarAreaInferior({ top, right, bottom, left }, ehAndroid),
+    [top, right, bottom, left, ehAndroid],
+  );
   return (
-    <View testID="area-segura-inferior" style={{ flex: 1, paddingBottom: insets.bottom, backgroundColor: colors.ground }}>
-      <SafeAreaInsetsContext.Provider value={interiores}>
+    <View testID="area-segura-inferior" style={{ flex: 1, paddingBottom: faixaInferior, backgroundColor: colors.ground }}>
+      <SafeAreaInsetsContext.Provider value={insetsDasTelas}>
         <View style={{ flex: 1 }}>{children}</View>
       </SafeAreaInsetsContext.Provider>
     </View>
