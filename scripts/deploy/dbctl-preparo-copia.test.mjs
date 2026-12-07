@@ -66,6 +66,9 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
 
     const chamadas = [];
     let bancoCriadoNoMock = false;
+    let grantsPosRestoreAplicados = false;
+    const TENANT_A = '0a000000-0000-4000-8000-000000000001';
+    const TENANT_B = '0a000000-0000-4000-8000-000000000002';
 
     const ctl = criarControladorDbctl({
       dirConfig: path.join(dirBase, 'etc'),
@@ -84,6 +87,8 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
           const banco = idxD >= 0 ? args[idxD + 1] : '';
           const idxC = args.indexOf('-c');
           const sql = idxC >= 0 ? args[idxC + 1] : '';
+          const idxF = args.indexOf('-f');
+          const arquivoSql = idxF >= 0 ? args[idxF + 1] : '';
 
           if (banco === 'postgres') {
             throw criarErroExec('Command failed: psql -X -d postgres', {
@@ -94,6 +99,10 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
             throw criarErroExec(`Command failed: psql -X -d ${DESTINO.banco}`, {
               stderr: `psql: error: FATAL:  database "${DESTINO.banco}" does not exist\n`,
             });
+          }
+          if (arquivoSql && arquivoSql.endsWith('reaplicar-grants-pos-restore.sql')) {
+            grantsPosRestoreAplicados = true;
+            return { stdout: 'GRANT\n', stderr: '' };
           }
           if (sql.includes("current_setting('server_version')")) {
             return { stdout: `16.6|t|TLSv1.3|t|t|${bancoCriadoNoMock ? 't' : 'f'}\n`, stderr: '' };
@@ -109,10 +118,45 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
           if (sql.includes('pg_roles where rolname in')) {
             return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
           }
-          if (sql.includes('public.macuxi_migracao')) {
+          if (sql.includes('public.macuxi_migracao') && !sql.includes('has_table_privilege')) {
             return { stdout: '0137_plataforma_usuarios\n', stderr: '' };
           }
           if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
+          const mReg = /to_regclass\('([^']+)'\)/i.exec(sql);
+          if (mReg) return { stdout: `${mReg[1]}\n`, stderr: '' };
+          if (/^select\s+count\(\*\)\s+from\s+[a-z0-9_.]+$/i.test(sql.trim())) {
+            return { stdout: '10\n', stderr: '' };
+          }
+          if (sql.includes('group by tenant_id')) {
+            return { stdout: `${TENANT_A}|5\n${TENANT_B}|5\n`, stderr: '' };
+          }
+          if (sql.includes('hashtextextended')) {
+            return { stdout: '10|123456789\n', stderr: '' };
+          }
+          if (sql.includes('not c.relrowsecurity')) {
+            return { stdout: '0|12|24\n', stderr: '' };
+          }
+          if (sql.includes('from plataforma.tenant t where t.deleted_at is null')) {
+            return { stdout: `${TENANT_A}\n${TENANT_B}\n`, stderr: '' };
+          }
+          if (sql.includes('begin; select count(*) from core.produto; commit;')) {
+            return { stdout: '0\n', stderr: '' };
+          }
+          if (sql.includes("count(*) filter (where tenant_id = '")) {
+            return { stdout: '5|5\n', stderr: '' };
+          }
+          if (sql.includes("count(*) filter (where tenant_id::text <> '")) {
+            return { stdout: '5|0\n', stderr: '' };
+          }
+          if (sql.includes('plataforma.tenants_ativos()')) {
+            return { stdout: '0|2\n', stderr: '' };
+          }
+          if (sql.includes('plataforma.sa_contas_para_login')) {
+            return { stdout: '1\n', stderr: '' };
+          }
+          if (sql.includes('has_table_privilege')) {
+            return { stdout: 'f|f|f|f\n', stderr: '' };
+          }
           return { stdout: '0\n', stderr: '' };
         }
         if (comando === 'pg_dump' || comando === 'pg_restore') return { stdout: '', stderr: '' };
@@ -137,6 +181,11 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
     assert.equal(rOp.ok, true);
     assert.equal(rOp.operacao.status, 'concluida');
     assert.equal(rOp.operacao.pronto_para_ativar, true);
+    assert.equal(rOp.operacao.conferencia_pos_copia.grants_verificados, true);
+    assert.equal(rOp.operacao.conferencia_pos_copia.rls_isolamento_ok, true);
+    assert.equal(rOp.operacao.conferencia_pos_copia.checksums_ok, true);
+    assert.equal(rOp.operacao.conferencia_pos_copia.divergencias_por_tenant, 0);
+    assert.deepEqual(rOp.operacao.conferencia_pos_copia.tabelas_ausentes, []);
 
     // 1. pg_dump foi chamado com --enable-row-security (evita falha FORCE RLS em PG 16 DBaaS NOSUPERUSER/NOBYPASSRLS)
     const chamadaDump = chamadas.find((c) => c.comando === 'pg_dump');
@@ -165,10 +214,12 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
         (c.args[c.args.indexOf('-c') + 1] ?? '').includes(`grant macuxi_manutencao to "${DESTINO.admin_usuario}" with inherit true`),
     );
     assert.ok(chamadaGrant, 'grant macuxi_manutencao com WITH INHERIT TRUE deve ser executado no destino');
+    assert.equal(grantsPosRestoreAplicados, true, 'rotina oficial de GRANTs pós-restore deve ser executada');
 
-    // 4. pg_restore chamado no destino
-    const chamadaRestore = chamadas.find((c) => c.comando === 'pg_restore');
-    assert.ok(chamadaRestore, 'pg_restore deve ser invocado');
+    // 4. pg_restore chamado no destino com --use-list e --single-transaction
+    const chamadaRestore = chamadas.find((c) => c.comando === 'pg_restore' && c.args.includes('--use-list'));
+    assert.ok(chamadaRestore, 'pg_restore com --use-list deve ser invocado');
+    assert.ok(chamadaRestore.args.includes('--single-transaction'), 'pg_restore deve incluir --single-transaction');
     assert.equal(chamadaRestore.args[chamadaRestore.args.indexOf('-d') + 1], DESTINO.banco);
   });
 
@@ -251,6 +302,7 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
 
     const chamadas = [];
     let sqlSuperAdminAplicado = null;
+    let grantsPosRestoreAplicados = false;
     let bancoCriadoNoMock = false;
     let migracoesAplicadas = false;
 
@@ -293,15 +345,19 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
             bancoCriadoNoMock = true;
             return { stdout: 'CREATE DATABASE\n', stderr: '' };
           }
-          if (sql.includes('from plataforma.super_admin')) {
+          if (sql.includes('jsonb_agg') && sql.includes('from plataforma.super_admin')) {
             return { stdout: `${JSON.stringify(superAdminsOrigem)}\n`, stderr: '' };
           }
           if (arquivoSql) {
             assert.equal(banco, DESTINO.banco);
+            if (arquivoSql.endsWith('reaplicar-grants-pos-restore.sql')) {
+              grantsPosRestoreAplicados = true;
+              return { stdout: 'GRANT\n', stderr: '' };
+            }
             sqlSuperAdminAplicado = readFileSync(arquivoSql, 'utf8');
             return { stdout: 'INSERT 0 1\n', stderr: '' };
           }
-          if (sql.includes('public.macuxi_migracao')) {
+          if (sql.includes('public.macuxi_migracao') && !sql.includes('has_table_privilege')) {
             return { stdout: migracoesAplicadas ? '0137_plataforma_usuarios\n' : '\n', stderr: '' };
           }
           if (sql.includes('pg_roles where rolname in')) {
@@ -309,6 +365,32 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
             return { stdout: 'macuxi_app|t|f|f|f\nmacuxi_portal|t|f|f|f\nmacuxi_worker|t|f|f|f\n', stderr: '' };
           }
           if (sql.includes("extname = 'vector'")) return { stdout: '0.8.0\n', stderr: '' };
+          const mReg = /to_regclass\('([^']+)'\)/i.exec(sql);
+          if (mReg) return { stdout: migracoesAplicadas ? `${mReg[1]}\n` : '\n', stderr: '' };
+          if (/^select\s+count\(\*\)\s+from\s+[a-z0-9_.]+$/i.test(sql.trim())) {
+            return { stdout: '0\n', stderr: '' };
+          }
+          if (sql.includes('not c.relrowsecurity')) {
+            return { stdout: '0|12|24\n', stderr: '' };
+          }
+          if (sql.includes('from plataforma.tenant t where t.deleted_at is null')) {
+            return { stdout: '\n', stderr: '' };
+          }
+          if (sql.includes('begin; select count(*) from core.produto; commit;')) {
+            return { stdout: '0\n', stderr: '' };
+          }
+          if (sql.includes("count(*) filter (where tenant_id::text <> '")) {
+            return { stdout: '0|0\n', stderr: '' };
+          }
+          if (sql.includes('plataforma.tenants_ativos()')) {
+            return { stdout: '0|0\n', stderr: '' };
+          }
+          if (sql.includes('plataforma.sa_contas_para_login')) {
+            return { stdout: '1\n', stderr: '' };
+          }
+          if (sql.includes('has_table_privilege')) {
+            return { stdout: 'f|f|f|f\n', stderr: '' };
+          }
           return { stdout: '0\n', stderr: '' };
         }
         if (comando === 'docker') {
@@ -344,6 +426,7 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
     assert.equal(rPreparar.resumo.rls_violacoes, 0);
     assert.equal(rPreparar.resumo.vector_versao, '0.8.0');
     assert.equal(rPreparar.resumo.tabelas_copiadas, 0);
+    assert.equal(grantsPosRestoreAplicados, true, 'rotina oficial de GRANTs pós-restore deve ser executada no preparo');
 
     // 1. Não executou pg_dump nem pg_restore no modo superadmin
     assert.equal(chamadas.some((c) => c.comando === 'pg_dump' || c.comando === 'pg_restore'), false);
@@ -384,9 +467,23 @@ describe('macuxi-fdv-dbctl — pg_dump com --enable-row-security e preparo limpo
     // Senha hash nunca vazou para argv de nenhum processo
     assert.equal(chamadas.some((c) => c.args.join(' ').includes('saltSuperSecreto')), false);
 
-    // 5. No modo superadmin, não comparou contagens de tabelas de negócio contra a origem
+    // 5. No modo superadmin, confere existência das 6 tabelas obrigatórias no destino (BD-01), mas não compara contagens contra a origem
     assert.equal(
-      chamadas.some((c) => c.comando === 'psql' && (c.args[c.args.indexOf('-c') + 1] ?? '').includes('vendedor.pedido')),
+      chamadas.some(
+        (c) =>
+          c.comando === 'psql' &&
+          c.env.PGHOST === '172.18.3.212' &&
+          (c.args[c.args.indexOf('-c') + 1] ?? '').includes('vendedor.pedido'),
+      ),
+      false,
+    );
+    assert.equal(
+      chamadas.some(
+        (c) =>
+          c.comando === 'psql' &&
+          ((c.args[c.args.indexOf('-c') + 1] ?? '').includes('group by tenant_id') ||
+            (c.args[c.args.indexOf('-c') + 1] ?? '').includes('hashtextextended')),
+      ),
       false,
     );
   });

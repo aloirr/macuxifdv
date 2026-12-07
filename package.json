@@ -13,6 +13,7 @@
     "lint:tests": "eslint tests --ignore-pattern \"tests/fixtures/**\"",
     "typecheck:tests": "tsc -p tests/tsconfig.json",
     "test:tests": "vitest run --config tests/vitest.config.ts",
+    "test:deploy": "node --test scripts/deploy/*.test.mjs",
     "test:e2e": "playwright test -c playwright.config.ts",
     "fronteiras": "node scripts/fronteiras.mjs",
     "timers": "node scripts/ci/timers-sync.mjs",
