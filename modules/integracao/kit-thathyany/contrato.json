@@ -1189,6 +1189,7 @@
         }
       ],
       "colunas_so_conector": [
+        "arvore_catalogo",
         "oferece_junto",
         "etiquetas",
         "similares",

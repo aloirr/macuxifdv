@@ -111,6 +111,7 @@ SELECT CAST(p.codigo AS VARCHAR(200)) AS external_id, p.alterado_em, CASE WHEN p
        p.embalagem_quantidade,
        CAST(NULL AS VARCHAR(10)) AS caixa_master_unidade, CAST(NULL AS DECIMAL(18, 6)) AS caixa_master_quantidade, CAST(NULL AS VARCHAR(14)) AS caixa_master_ean,
        CAST(NULL AS VARCHAR(200)) AS catalogo_no_external_id,
+       CAST(NULL AS VARCHAR(1)) AS arvore_catalogo,
        CAST(ROUND(p.custo * 100, 0) AS DECIMAL(19, 0)) AS custo_cents,
        CAST(ROUND(p.preco_venda * 100, 0) AS DECIMAL(19, 0)) AS preco_venda_cents,
        p.desconto_maximo_pct, p.aplicacao, '[]' AS referencias, '[]' AS oferece_junto, CAST(NULL AS VARCHAR(1)) AS etiquetas,
