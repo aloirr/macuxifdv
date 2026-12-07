@@ -12,8 +12,8 @@
  * (`destinoVerTodos`) e a tarefa (`destinoDaTarefa`), em apps/mobile/src/lib/sino.ts.
  * Convenção (a de kit-piloto-t0162.test.ts): `it` = vale hoje; `it.fails` = desvio aberto D-T0140-n (fica vermelho quando
  * corrigido e vira `it` no mesmo commit).
- * - D-T0140-1 (modulo-core, balao-recados-e-tarefas.tsx): no balão, recado com link para tela que o perfil não tem (ex.: /m/rota
- *   no Gestão, /m/core-rota) fecha o balão e não abre nada; a regra manda para a central ("Recados e tarefas").
+ * - D-T0140-1 (modulo-core, balao-recados-e-tarefas.tsx): corrigido no #1230 com `else onVerTodos();` no `abrir` do balão,
+ *   levando recado sem destino interno na visão (ex.: /m/rota no Gestão, /m/core-rota) para a central ("Recados e tarefas").
  *
  * (A) A causa era hook depois de `return` antecipado no `OrderEditor` (o 1º render saía em "Cliente não encontrado", o 2º chamava
  * mais hooks e o React lançava; sem tela de erro no build, o Android fechava o app). As telas importam react-native e não
@@ -233,7 +233,7 @@ describe('T-0140 B — link do recado: só abre tela que o perfil tem; senão, a
         expect(destino.startsWith('/m/')).toBe(true);
         expect(telaExiste(caminhoDoLink(destino)!)).toBe(true);
       } else {
-        // sem destino, quem chama fica na central (ou deveria ir para ela: D-T0140-1)
+        // sem destino, quem chama fica na central (ou vai para ela via `onVerTodos()` no balão: D-T0140-1, #1230)
         expect(link == null || caminhoDoLink(link) === null || !telaExiste(caminhoDoLink(link)!)).toBe(true);
       }
     });
@@ -300,12 +300,12 @@ describe('T-0140 B — link do recado: só abre tela que o perfil tem; senão, a
     expect(ler('apps/mobile/src/components/sino.tsx')).toContain('destinoVerTodos((c) => visao.pagina(c) !== null)');
   });
 
-  it.fails('B4b. D-T0140-1 (dono: modulo-core, balao-recados-e-tarefas.tsx): no balão, recado sem tela na visão vai para a central', () => {
-    // Hoje o `abrir` do balão faz `if (destino) router.navigate(destino)` e mais nada: o balão fecha (`onFechar`) e o usuário
-    // fica onde estava, sem ver o recado. Na tela "Recados e tarefas" e na central antiga o mesmo `null` deixa o usuário na
-    // central, que é a regra. Passos no aparelho: Gestão, recado com link /m/rota, tocar no sino e no recado: nada abre.
-    // Pronto quando o `abrir` do balão cair na central (ex.: `else onVerTodos()`) quando `linkInternoNavegavel` devolve null.
-    expect(corpoDoAbrir(BALAO)).toMatch(/onVerTodos\(\)|recados-e-tarefas|notificacoes/);
+  it('B4b. D-T0140-1 (#1230): no balão, recado sem destino interno na visão chama `onVerTodos()` para abrir a central', () => {
+    // Resolvido no PR #1230 (modulo-core, balao-recados-e-tarefas.tsx): quando `destinoDaNotificacao` devolve null
+    // (ex.: recado com /m/rota no Gestão ou /m/core-rota), o `abrir` do balão cai em `else onVerTodos()` e abre a central.
+    const corpo = corpoDoAbrir(BALAO);
+    expect(corpo).toMatch(/if \(destino\) router\.navigate\(destino as never\);/);
+    expect(corpo).toMatch(/else onVerTodos\(\);/);
   });
 
   it('B4c. nas duas centrais, o recado sem tela na visão não navega (o usuário continua na central)', () => {
