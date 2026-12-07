@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { formatBRL } from '@macuxi/comum';
+import type { CustomerSummary } from '@macuxi/core/contracts';
 import type { AtalhoRapidoIa, RascunhoOrcamentoIaResposta } from '@macuxi/platform-sdk';
 import { Botao, Folha, colors, radius, type as t } from '@macuxi/ui/mobile';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -21,15 +22,26 @@ import {
   avisoOfflineAssistenteIa,
   rotuloCotaMesIa,
 } from '../../domain/assistente-ia';
+import type { FormaDePagamento, PrazoDePagamento } from '../../domain/pagamento';
 import { errorMessage } from '../lib/erros';
+import type { LimitesDoCliente } from '../lib/pagamento-pedido';
+import { BotaoIaEstrelas } from './icone-ia-estrelas';
+import { SeletorClientePagamento } from './seletor-cliente-pagamento';
 
 export interface PropsModalOrcamentoIaMobile {
   visivel: boolean;
   offline: boolean;
   usadoMes: number;
   limiteMes: number;
+  clientes: CustomerSummary[];
+  formas: readonly FormaDePagamento[];
+  prazos: readonly PrazoDePagamento[];
+  limitesDe: (clienteId: string) => LimitesDoCliente;
   onFechar: () => void;
   onGerar: (entrada: {
+    cliente_id: string;
+    forma_pagamento_id?: string;
+    prazo_pagamento_id?: string;
     solicitacao: string;
     canal: 'texto' | 'voz';
     atalho_rapido?: AtalhoRapidoIa;
@@ -42,10 +54,17 @@ export function ModalOrcamentoIaMobile({
   offline,
   usadoMes,
   limiteMes,
+  clientes,
+  formas,
+  prazos,
+  limitesDe,
   onFechar,
   onGerar,
   onAbrirRevisao,
 }: PropsModalOrcamentoIaMobile) {
+  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [formaPagamentoId, setFormaPagamentoId] = useState<string | null>(null);
+  const [prazoPagamentoId, setPrazoPagamentoId] = useState<string | null>(null);
   const [solicitacao, setSolicitacao] = useState('');
   const [atalho, setAtalho] = useState<AtalhoRapidoIa | undefined>(undefined);
   const [canal, setCanal] = useState<'texto' | 'voz'>('texto');
@@ -55,6 +74,11 @@ export function ModalOrcamentoIaMobile({
   const [rascunho, setRascunho] = useState<RascunhoOrcamentoIaResposta | null>(null);
   const [cotaAtual, setCotaAtual] = useState({ usado: usadoMes, limite: limiteMes });
   const [tecladoAberto, setTecladoAberto] = useState(false);
+
+  const exigePagamento = formas.length > 0;
+  const selecaoInicialCompleta = Boolean(
+    clienteId && (!exigePagamento || (formaPagamentoId && prazoPagamentoId)),
+  );
 
   useEffect(() => {
     setCotaAtual({ usado: usadoMes, limite: limiteMes });
@@ -79,6 +103,9 @@ export function ModalOrcamentoIaMobile({
 
   const limparEFechar = () => {
     Keyboard.dismiss();
+    setClienteId(null);
+    setFormaPagamentoId(null);
+    setPrazoPagamentoId(null);
     setSolicitacao('');
     setAtalho(undefined);
     setCanal('texto');
@@ -92,6 +119,14 @@ export function ModalOrcamentoIaMobile({
       setErro(avisoOffline);
       return;
     }
+    if (!clienteId) {
+      setErro('Selecione um cliente da carteira antes de gerar o orçamento.');
+      return;
+    }
+    if (exigePagamento && (!formaPagamentoId || !prazoPagamentoId)) {
+      setErro('Escolha a forma de pagamento e o prazo permitidos para este cliente.');
+      return;
+    }
     const texto = solicitacao.trim();
     if (texto.length < 3) {
       setErro('Descreva os itens, o veículo ou o valor alvo para montar o orçamento.');
@@ -102,6 +137,9 @@ export function ModalOrcamentoIaMobile({
     setErro(null);
     try {
       const res = await onGerar({
+        cliente_id: clienteId,
+        ...(formaPagamentoId ? { forma_pagamento_id: formaPagamentoId } : {}),
+        ...(prazoPagamentoId ? { prazo_pagamento_id: prazoPagamentoId } : {}),
         solicitacao: texto,
         canal,
         ...(atalho ? { atalho_rapido: atalho } : {}),
@@ -167,13 +205,13 @@ export function ModalOrcamentoIaMobile({
       ) : (
         <View style={styles.linhaSecundarios}>
           <View style={{ flex: 1 }}>
-            <Botao
+            <BotaoIaEstrelas
               testID="ia-orcamento-mobile-gerar"
               nivel="principal"
               alto
               rotulo={gerando ? 'Montando…' : 'Gerar orçamento'}
               ocupado={gerando}
-              desligado={offline || gerando || solicitacao.trim().length < 3}
+              desligado={offline || gerando || !selecaoInicialCompleta || solicitacao.trim().length < 3}
               onPress={() => void gerar()}
             />
           </View>
@@ -263,6 +301,33 @@ export function ModalOrcamentoIaMobile({
 
       {!rascunho ? (
         <View style={styles.corpoConteudo}>
+          <SeletorClientePagamento
+            clientes={clientes}
+            formas={formas}
+            prazos={prazos}
+            limitesDe={limitesDe}
+            clienteId={clienteId}
+            formaPagamentoId={formaPagamentoId}
+            prazoPagamentoId={prazoPagamentoId}
+            onMudarCliente={(c, padrao) => {
+              setClienteId(c?.id ?? null);
+              setFormaPagamentoId(padrao.formaId);
+              setPrazoPagamentoId(padrao.prazoId);
+              setErro(null);
+            }}
+            onMudarForma={(fId, pId) => {
+              setFormaPagamentoId(fId);
+              setPrazoPagamentoId(pId);
+              setErro(null);
+            }}
+            onMudarPrazo={(pId) => {
+              setPrazoPagamentoId(pId);
+              setErro(null);
+            }}
+            prefixoTestID="ia-orcamento-mobile"
+            compacto={tecladoAberto}
+          />
+
           {renderAtalhos()}
 
           <View style={styles.blocoCampo}>
@@ -287,7 +352,7 @@ export function ModalOrcamentoIaMobile({
               maxLength={1500}
               value={solicitacao}
               onChangeText={(txt) => setSolicitacao(txt)}
-              placeholder="Ex.: Cliente Oficina Central, 2 caixas de filtro de óleo Hilux"
+              placeholder="Ex.: 2 caixas de filtro de óleo Hilux e 4 jogos de pastilha Corolla"
               placeholderTextColor={colors.ink3}
               style={[styles.input, tecladoAberto && styles.inputCompacto]}
               textAlignVertical="top"

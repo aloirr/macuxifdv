@@ -660,31 +660,76 @@ export function useVendedor() {
   );
 
   /**
-   * ADR 0090 (`RN-IA-11`, `RN-VEN-38/39`): persiste no SQLite do aparelho o rascunho gerado pela IA,
-   * permitindo revisar, ajustar e finalizar mesmo se o aparelho perder sinal depois da geração.
+   * Fluxo unificado "Novo pedido" (aba Pedidos): grava cliente + forma + prazo no rascunho
+   * já posicionado na aba `itens` (`aba: 'itens'`), preservando eventuais itens em digitação do cliente.
+   */
+  const prepararNovoPedidoInicial = useCallback(
+    async (entrada: {
+      customerId: string;
+      formaPagamentoId: string | null;
+      prazoPagamentoId: string | null;
+      prazoPercentualAjuste?: number;
+      paymentTerms: string;
+    }): Promise<{ customerId: string; chave: string }> => {
+      if (!repo) throw new Error(MSG_APP_CARREGANDO);
+      const chave = draftKeyFor(entrada.customerId);
+      const atual = dadosRef.current.rascunhos[chave] ?? rascunhoVazio(entrada.customerId);
+      const novo: Rascunho = {
+        ...atual,
+        customer_id: entrada.customerId,
+        forma_pagamento_id: entrada.formaPagamentoId,
+        prazo_pagamento_id: entrada.prazoPagamentoId,
+        prazo_percentual_ajuste: entrada.prazoPercentualAjuste ?? 0,
+        payment_terms: entrada.paymentTerms,
+        condicao_pagamento_id: null,
+        aba: 'itens',
+        updated_at: new Date().toISOString(),
+      };
+      const proximo = { ...dadosRef.current, rascunhos: { ...dadosRef.current.rascunhos, [chave]: novo } };
+      dadosRef.current = proximo;
+      setDadosRepo(proximo);
+      versaoRascunhos.current += 1;
+      await repo.guardarRascunho(chave, novo);
+      return { customerId: entrada.customerId, chave };
+    },
+    [repo],
+  );
+
+  /**
+   * ADR 0090 (`RN-IA-11`, `RN-VEN-38/39`): persiste no SQLite do aparelho o rascunho gerado pela IA
+   * já posicionado na aba `itens` com `prazo_percentual_ajuste`, permitindo revisar, ajustar e finalizar
+   * mesmo se o aparelho perder sinal depois da geração.
    */
   const salvarRascunhoIa = useCallback(
     async (rascunhoIa: import('@macuxi/platform-sdk').RascunhoOrcamentoIaResposta): Promise<{ customerId: string; chave: string }> => {
       if (!repo) throw new Error(MSG_APP_CARREGANDO);
       const { converterRascunhoIaParaLinhasLocais } = await import('../../domain/assistente-ia');
       const chave = `ia:${ambiente.novoId()}`;
+      const prazoEncontrado = rascunhoIa.prazo_pagamento_id
+        ? prazos.find((p) => p.id === rascunhoIa.prazo_pagamento_id)
+        : undefined;
+      const paymentTerms = [rascunhoIa.forma_pagamento_nome, rascunhoIa.prazo_pagamento_nome]
+        .filter((s): s is string => Boolean(s && s.trim()))
+        .join(' · ');
       await repo.guardarRascunho(chave, {
         customer_id: rascunhoIa.cliente.id,
         lines: converterRascunhoIaParaLinhasLocais(rascunhoIa),
         discount_pct: 0,
-        payment_terms: rascunhoIa.prazo_pagamento_nome ?? '',
+        payment_terms: paymentTerms,
         forma_pagamento_id: rascunhoIa.forma_pagamento_id,
         prazo_pagamento_id: rascunhoIa.prazo_pagamento_id,
+        prazo_percentual_ajuste: prazoEncontrado?.percentual_ajuste ?? 0,
         frete: { modalidade: rascunhoIa.frete_tipo },
         visit_id: null,
         route_stop_id: null,
         updated_at: new Date().toISOString(),
+        aba: 'itens',
         tipo: 'orcamento',
       });
       await recarregar();
       return { customerId: rascunhoIa.cliente.id, chave };
     },
-    [repo, ambiente, recarregar],
+    [repo, ambiente, recarregar, prazos],
   );
 
   /** Salva a edição. P-2: só o pedido que ainda está na fila do aparelho (funciona sem sinal); o servidor não edita pedido aceito. */
@@ -1155,6 +1200,7 @@ export function useVendedor() {
     abrirFotoProduto,
     referenciasDeProdutos,
     preVendaLigada,
+    prepararNovoPedidoInicial,
     prepararRascunhoDoPedido,
     salvarRascunhoIa,
     salvarEdicao,

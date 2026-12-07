@@ -6,6 +6,7 @@ import { ToastProvider } from '@macuxi/ui/web';
 (globalThis as { React?: typeof React }).React = React;
 
 const mocks = vi.hoisted(() => ({
+  perfil: 'vendedor',
   atualizarPedidos: vi.fn(),
   lista: {
     data: { pages: [{ itens: [], total_filtro: { quantidade: 0 } }] },
@@ -32,8 +33,9 @@ vi.mock('@macuxi/platform-sdk/web', () => ({
 vi.mock('../../lib/queries', () => ({
   gerarOrcamentoIa: vi.fn(),
   marcarConversaoIa: vi.fn(),
+  sugerirItensIa: vi.fn(),
   usePedidos: () => mocks.lista,
-  useSessaoDoBko: () => ({ perfil: 'vendedor', fuso: 'America/Manaus' }),
+  useSessaoDoBko: () => ({ perfil: mocks.perfil, fuso: 'America/Manaus' }),
   useStatusIa: () => mocks.statusIa,
 }));
 
@@ -47,6 +49,7 @@ vi.mock('./decisao', () => ({
   AvisoDeDecisao: () => null,
   useAtualizarPedidos: () => mocks.atualizarPedidos,
 }));
+vi.mock('./modal-novo-pedido', () => ({ ModalNovoPedidoWeb: () => null }));
 vi.mock('./modal-orcamento-ia', () => ({ ModalOrcamentoIa: () => null }));
 vi.mock('./order-drawer', () => ({ OrderDrawer: () => null }));
 vi.mock('./painel-repetir-fase2', () => ({ PainelRepetirFase2: () => null }));
@@ -83,11 +86,16 @@ function encontrarBotao(node: ReactNode, testId: string): ReactElement<{ onClick
 }
 
 describe('modulo-vendedor: OrdersPage com botão padrão Atualizar no RodapeFixo', () => {
-  it('renderiza Atualizar diretamente no RodapeFixo (ao lado das demais ações) e sem duplicação fora do rodapé', () => {
+  it('renderiza Novo pedido, Gerar orçamento com IA (estrelas brilhando), Atualizar e Exportar CSV juntos no RodapeFixo', () => {
+    mocks.perfil = 'vendedor';
     mocks.lista.isFetching = false;
     const html = renderToStaticMarkup(createElement(ToastProvider, null, createElement(OrdersPage)));
     const { antes, rodape, depois } = extrairRodape(html, 'pedidos.rodape');
+    expect(rodape).toContain('data-testid="pedidos.novo-pedido"');
+    expect(rodape).toContain('>Novo pedido<');
     expect(rodape).toContain('data-testid="pedidos.gerar-ia"');
+    expect(rodape).toContain('data-icone="ia-estrelas"');
+    expect(rodape).toContain('Gerar orçamento com IA');
     expect(rodape).toContain('data-testid="pedidos.exportar-csv"');
     expect(rodape).toContain('data-testid="pedidos.atualizar"');
     expect(rodape).toContain('>Atualizar<');
@@ -96,7 +104,20 @@ describe('modulo-vendedor: OrdersPage com botão padrão Atualizar no RodapeFixo
     expect(depois).not.toContain('Atualizar');
   });
 
+  it('RN-PRO-01 / Regra 7: oculta Novo pedido e Gerar orçamento com IA para perfil promotor', () => {
+    mocks.perfil = 'promotor';
+    mocks.lista.isFetching = false;
+    const html = renderToStaticMarkup(createElement(ToastProvider, null, createElement(OrdersPage)));
+    const { rodape } = extrairRodape(html, 'pedidos.rodape');
+    expect(rodape).not.toContain('data-testid="pedidos.novo-pedido"');
+    expect(rodape).not.toContain('data-testid="pedidos.gerar-ia"');
+    expect(rodape).toContain('data-testid="pedidos.atualizar"');
+    expect(rodape).toContain('data-testid="pedidos.exportar-csv"');
+    mocks.perfil = 'vendedor';
+  });
+
   it('exibe Atualizando… desabilitado durante fetch e dispara refetch + invalidação ao clicar', () => {
+    mocks.perfil = 'vendedor';
     mocks.lista.isFetching = true;
     const htmlBuscando = renderToStaticMarkup(createElement(ToastProvider, null, createElement(OrdersPage)));
     const { rodape } = extrairRodape(htmlBuscando, 'pedidos.rodape');

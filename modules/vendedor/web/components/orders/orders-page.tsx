@@ -6,14 +6,16 @@ import { localIsoDate } from '@macuxi/comum/fuso';
 import { downloadBlob, errorMessage } from '@macuxi/platform-sdk/web';
 import { Button, CampoBusca, CLASSE_CAMPO_BASE, ErrorBlock, EstadoVazio, FilterBar, LoadingBlock, type NoticeTone, PageHeader, RodapeFixo, rotuloComContagem, SelectField, useToast } from '@macuxi/ui/web';
 import { ORDER_STATUS_LABEL, ORDER_STATUSES, type Order } from '../../../contracts';
-import { podeExibirBotaoOrcamentoIa } from '../../../domain/assistente-ia';
+import { podeExibirBotaoOrcamentoIa, podeExibirNovoPedido } from '../../../domain/assistente-ia';
 import { ordersToCsv } from '../../lib/csv';
 import { type FiltrosPedidos, temFiltro } from '../../lib/filtros-url';
-import { gerarOrcamentoIa, marcarConversaoIa, usePedidos, useSessaoDoBko, useStatusIa } from '../../lib/queries';
+import { gerarOrcamentoIa, marcarConversaoIa, sugerirItensIa, usePedidos, useSessaoDoBko, useStatusIa } from '../../lib/queries';
 import { useFiltrosNaUrl } from '../../lib/use-filtros';
 import { CardsPedidosErp } from './cards-pedidos-erp';
 import { DecisoesAlcada } from './decisoes-alcada';
 import { AvisoDeDecisao, useAtualizarPedidos } from './decisao';
+import { IconeIaEstrelas } from './icone-ia-estrelas';
+import { ModalNovoPedidoWeb } from './modal-novo-pedido';
 import { ModalOrcamentoIa } from './modal-orcamento-ia';
 import { OrderDrawer } from './order-drawer';
 import { PainelRepetirFase2 } from './painel-repetir-fase2';
@@ -36,16 +38,23 @@ export function OrdersPage() {
   const toast = useToast();
   const [filtros, mudar] = useFiltrosNaUrl();
   const [aberto, setAberto] = useState<Order | null>(null);
+  const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
   const [iaAberta, setIaAberta] = useState(false);
   const lista = usePedidos(filtros);
   const statusIa = useStatusIa();
   const [aviso, setAviso] = useState<{ tom: NoticeTone; texto: string } | null>(null);
   const atualizar = useAtualizarPedidos();
   const tz = sessao.fuso;
+  const perfilNorm = sessao.perfil.trim().toLowerCase();
+  const podeCriar = Boolean(perfilNorm) && perfilNorm !== 'promotor' && perfilNorm !== 'admin';
+  const mostrarNovoPedido = podeExibirNovoPedido({
+    perfil: sessao.perfil,
+    podeCriar,
+  });
   const mostrarBotaoIa = podeExibirBotaoOrcamentoIa({
     perfil: sessao.perfil,
     disponivel: Boolean(statusIa.data?.disponivel),
-    podeCriar: sessao.perfil.trim().toLowerCase() !== 'promotor',
+    podeCriar,
   });
 
   const pedidos = useMemo(() => lista.data?.pages.flatMap((p) => p.itens) ?? [], [lista.data]);
@@ -156,18 +165,35 @@ export function OrdersPage() {
       )}
 
       <RodapeFixo testId="pedidos.rodape" rotulo="Ações de pedidos">
-        {mostrarBotaoIa && (
-          <Button variant="primary" onClick={() => setIaAberta(true)} data-testid="pedidos.gerar-ia">
-            Gerar orçamento com IA
+        {mostrarNovoPedido && (
+          <Button variant="primary" onClick={() => setNovoPedidoAberto(true)} data-testid="pedidos.novo-pedido">
+            Novo pedido
           </Button>
         )}
-        <Button variant="secondary" onClick={exportarCsv} disabled={pedidos.length === 0} data-testid="pedidos.exportar-csv">
-          Exportar CSV
-        </Button>
+        {mostrarBotaoIa && (
+          <Button variant="secondary" onClick={() => setIaAberta(true)} data-testid="pedidos.gerar-ia">
+            <span className="inline-flex items-center gap-1.5">
+              <IconeIaEstrelas size={15} />
+              <span>Gerar orçamento com IA</span>
+            </span>
+          </Button>
+        )}
         <Button variant="secondary" onClick={atualizarLista} disabled={lista.isFetching} data-testid="pedidos.atualizar">
           {lista.isFetching ? 'Atualizando…' : 'Atualizar'}
         </Button>
+        <Button variant="secondary" onClick={exportarCsv} disabled={pedidos.length === 0} data-testid="pedidos.exportar-csv">
+          Exportar CSV
+        </Button>
       </RodapeFixo>
+
+      {mostrarNovoPedido && (
+        <ModalNovoPedidoWeb
+          aberto={novoPedidoAberto}
+          iaDisponivel={mostrarBotaoIa}
+          onFechar={() => setNovoPedidoAberto(false)}
+          onSugerirItens={(entrada) => sugerirItensIa(entrada)}
+        />
+      )}
 
       {mostrarBotaoIa && (
         <ModalOrcamentoIa

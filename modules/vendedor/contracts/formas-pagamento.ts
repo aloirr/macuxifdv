@@ -41,6 +41,8 @@ export const PrazoPagamento = z.object({
   prazo_medio_dias: z.number().int().min(0).max(365),
   /** RN-VEN-46: "Desc./Acrésc. (%)" do ERP, somente leitura no BKO. Ausente = 0. */
   percentual_ajuste: PercentualAjuste.optional(),
+  /** RN-VEN-48 (Benchmark Mercos, 0134): valor mínimo do pedido em centavos (base sem ST/IPI); ausente/0 = sem mínimo. */
+  valor_minimo_cents: z.number().min(0).optional(),
   ativo: z.boolean(),
   ordem: z.number().int(),
   external_id: z.string().nullable(),

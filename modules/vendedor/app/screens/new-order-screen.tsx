@@ -64,6 +64,16 @@ import { aplicarItensRepetidosNoRascunho, trocarProdutoPorSimilarNoRascunho, typ
 import { FolhaSaidaDoPedido } from '../components/saida-do-pedido';
 import { FolhaDeOpcoes } from '../components/folha-de-opcoes';
 import { useBloquearSaida } from '../lib/bloquear-saida';
+import { StatusIaUsuarioRespostaSchema, SugerirItensIaRespostaSchema, type StatusIaUsuarioResposta } from '@macuxi/platform-sdk';
+import type { AlertaDoPedido } from '../../domain/alertas-pedido';
+import {
+  avisoOfflineAssistenteIa,
+  linhasLocaisParaItensAtuaisIa,
+  mesclarItensSugeridosNoRascunho,
+  podeExibirBotaoOrcamentoIa,
+  textoAvisoSugestaoIa,
+} from '../../domain/assistente-ia';
+import { BotaoIaEstrelas } from '../components/icone-ia-estrelas';
 import { deixarAvisoPendente } from '../lib/aviso-pendente';
 import { deixarArmazenamentoDoPedido } from '../lib/pedido-em-curso';
 import { aplicarValorPendente } from '../lib/valor-pendente';
@@ -609,6 +619,32 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
     }
   }, [repetirItens, editId, catalog, customerId]);
 
+  // Assistente IA na aba Itens (RN-IA-06/10/11): todos os hooks ficam antes dos returns antecipados
+  const podeCriarPedido = usePode('pedido.criar');
+  const [statusIa, setStatusIa] = useState<StatusIaUsuarioResposta | null>(null);
+  const [sugerindoIa, setSugerindoIa] = useState(false);
+  const [alertasIa, setAlertasIa] = useState<AlertaDoPedido[]>([]);
+  const mostrarSugestaoIa = podeExibirBotaoOrcamentoIa({
+    perfil: app.perfil,
+    disponivel: Boolean(statusIa?.disponivel),
+    podeCriar: podeCriarPedido,
+  });
+  useEffect(() => {
+    if (!v1 || !podeCriarPedido || app.perfil.trim().toLowerCase() === 'promotor' || offline || !ambiente.online()) return;
+    let vivo = true;
+    void ambiente.http
+      .requisitar<unknown>('GET', '/vendedor/orcamentos/ia/status')
+      .then((res) => {
+        if (vivo) setStatusIa(StatusIaUsuarioRespostaSchema.parse(res));
+      })
+      .catch(() => {
+        // Sem IA habilitada ou sem sinal: botão permanece oculto sem impactar o fluxo offline
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [v1, podeCriarPedido, app.perfil, offline, ambiente]);
+
   // o `useVendedor` daqui é outra instância (começa vazia): até ler o aparelho, carregando — não "Cliente não encontrado"
   if (!app.carregado) return <Loading />;
 
@@ -930,6 +966,65 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
     return candidatos;
   })();
 
+  const avisoOfflineIa = avisoOfflineAssistenteIa(offline);
+  const gerarSugestaoIa = async () => {
+    if (sugerindoIa) return;
+    if (offline || !ambiente.online()) {
+      avisoRodape.mostrar({ texto: avisoOfflineAssistenteIa(true) ?? '' });
+      return;
+    }
+    if (!draft.forma_pagamento_id) {
+      avisoRodape.mostrar({ texto: 'Escolha a forma de pagamento na aba Venda antes de gerar a sugestão.' });
+      return;
+    }
+    setSugerindoIa(true);
+    setError(null);
+    try {
+      const itensAtuais = linhasLocaisParaItensAtuaisIa(draft.lines, (id) => byId.get(id)?.unit);
+      const bruto = await ambiente.http.requisitar<unknown>('POST', '/vendedor/orcamentos/sugerir-itens-ia', {
+        body: {
+          cliente_id: customerId,
+          forma_pagamento_id: draft.forma_pagamento_id,
+          ...(draft.prazo_pagamento_id ? { prazo_pagamento_id: draft.prazo_pagamento_id } : {}),
+          itens_atuais: itensAtuais,
+          ...(filialAtiva?.id ? { filial_id: filialAtiva.id } : {}),
+          ...(vendedorEmNomeId ? { em_nome_de_usuario_id: vendedorEmNomeId } : {}),
+          origem_app: visao.app === 'gestao' ? 'gestao' : 'campo',
+        },
+        timeoutMs: 35_000,
+      });
+      const res = SugerirItensIaRespostaSchema.parse(bruto);
+      const mescla = mesclarItensSugeridosNoRascunho(draft.lines, res.itens);
+      if (mescla.adicionados > 0) {
+        setLinhas(mescla.linhas, comGeral(mescla.linhas, draft.ajustes ?? {}));
+      }
+      setAlertasIa(
+        res.alertas.map((texto, idx) => ({
+          id: `ia-sugestao-${idx}`,
+          tipo: 'copia',
+          texto,
+          so_orcamento: false,
+          impede_enviar: false,
+          leitura: texto,
+        })),
+      );
+      setStatusIa((atual) =>
+        atual
+          ? {
+              ...atual,
+              usado_mes: res.cota_usuario.usado_mes,
+              limite_mes: res.cota_usuario.limite_mes,
+            }
+          : atual,
+      );
+      avisoRodape.mostrar({ texto: textoAvisoSugestaoIa(mescla.adicionados) });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSugerindoIa(false);
+    }
+  };
+
   return (
     <View style={styles.root}>
       <CabecalhoTela
@@ -951,6 +1046,7 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
           irParaAba(v && 'aba' in v ? idDaAba(v.aba) : 'itens');
           if (v && 'item' in v) setPopupId(v.item);
         }} /> : null}
+        {!sent && aba === 'itens' && alertasIa.length > 0 ? <AreaAlertas alertas={alertasIa} testID="area-alertas-ia" /> : null}
 
         {sent?.kind === 'queued' ? (
           <Banner testID="banner-saved">
@@ -1081,10 +1177,33 @@ function OrderEditor({ customerId, editId, rascunhoId, visitId, stopId, vendedor
         ) : null}
 
         {!sent && !noResumo ? (
-          <Botao testID="avancar" nivel="principal" rotulo="Avançar" onPress={() => {
-            setTentou((t) => new Set([...t, aba as AbaDoPedido]));
-            irParaAba(proximaAbaDoPedido(aba));
-          }} />
+          aba === 'itens' && mostrarSugestaoIa ? (
+            <View style={{ gap: 8 }} testID="itens-acoes-rodape">
+              {avisoOfflineIa ? (
+                <Text style={t.small} testID="itens-sugestao-ia-offline">
+                  {avisoOfflineIa}
+                </Text>
+              ) : null}
+              <BotaoIaEstrelas
+                testID="itens-gerar-sugestao-ia"
+                nivel="secundario"
+                alto
+                rotulo={sugerindoIa ? 'Gerando sugestão…' : 'Gerar sugestão com IA'}
+                ocupado={sugerindoIa}
+                desligado={offline || sugerindoIa}
+                onPress={() => void gerarSugestaoIa()}
+              />
+              <Botao testID="avancar" nivel="principal" rotulo="Avançar" onPress={() => {
+                setTentou((t) => new Set([...t, aba as AbaDoPedido]));
+                irParaAba(proximaAbaDoPedido(aba));
+              }} />
+            </View>
+          ) : (
+            <Botao testID="avancar" nivel="principal" rotulo="Avançar" onPress={() => {
+              setTentou((t) => new Set([...t, aba as AbaDoPedido]));
+              irParaAba(proximaAbaDoPedido(aba));
+            }} />
+          )
         ) : null}
         {popupId && popupProduto && !sent ? (
           <FolhaDoItem
