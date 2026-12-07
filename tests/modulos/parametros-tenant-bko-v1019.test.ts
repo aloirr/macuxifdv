@@ -133,9 +133,9 @@ describe('Parâmetros do tenant no BKO: /v1/me/modulos → ambiente do shell →
 
   it('o app-shell passa os parâmetros de qk.modulos ao criarAmbienteWeb e o ambiente ao ShellProvider', () => {
     const shell = readFileSync(join(RAIZ, 'apps/web/components/app-shell.tsx'), 'utf8');
-    expect(shell).toMatch(/const parametros = useParametrosDosModulos\(perfil\);/);
+    expect(shell).toMatch(/const parametros = useParametrosDosModulos\(perfil,\s*opcoesModulos\);/);
     expect(shell).toMatch(/criarAmbienteWeb\([\s\S]*?,\s*parametros,\s*\)/);
-    expect(shell).toMatch(/<ShellProvider visao=\{[^}]*\} ambiente=\{ambiente\}>/);
+    expect(shell).toMatch(/<ShellProvider[\s\S]*?visao=\{[^}]*\}[\s\S]*?ambiente=\{ambiente\}[\s\S]*?>/);
   });
 });
 

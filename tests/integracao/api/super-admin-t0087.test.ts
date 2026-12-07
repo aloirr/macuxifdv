@@ -20,6 +20,7 @@
  * Roda só com banco (CI, `stack-isolado.yml`); sem banco, o describe é pulado.
  */
 import crypto from 'node:crypto';
+import { MeusModulosRespostaSchema } from '@macuxi/core/contracts';
 import { hashSenha } from '@macuxi/db';
 import { semBanco } from '@macuxi/db/teste/estado';
 import { CABECALHO_TENANT_PLATAFORMA, CriarEmpresaRespostaSchema, ListaEmpresasSchema, SessaoPortalSchema } from '@macuxi/platform-sdk';
@@ -47,6 +48,7 @@ describe.skipIf(semBanco())('T-0087/T-0093 portal do super-admin só com e-mail 
   /** Tudo o que nunca pode aparecer no log nem na auditoria (cresce ao longo dos casos). */
   const segredos: string[] = [SA.email, SA.nome, SA.senha, SENHA_NOVA_SA, SA2.email, SA2.senha, ADMIN_INICIAL.email, ADMIN_INICIAL.senha, SENHA_ERRADA, NINGUEM];
   let token1 = '';
+  let tokenAdminCliente = '';
   let saId = '';
   let sid1 = '';
   let novoTenant = '';
@@ -202,12 +204,11 @@ describe.skipIf(semBanco())('T-0087/T-0093 portal do super-admin só com e-mail 
     });
 
     it.each([
-      ['GET', '/v1/me/modulos'],
-      ['GET', '/v1/core/usuarios'],
-      ['GET', '/v1/core/clientes'],
       ['GET', '/v1/sync/novidades'],
-      ['GET', '/v1/vendedor/pedidos'],
-    ] as const)('SA-07 token do portal recusado em rota de tenant sem `superAdmin`: %s %s = 401', async (metodo, url) => {
+      ['GET', '/v1/core/eu/perfil'],
+      ['PUT', '/v1/core/dispositivos/atual/push'],
+      ['PUT', '/v1/arquivos/00000000-0000-4000-8000-000000000001'],
+    ] as const)('SA-07 token de super_admin recusado em rota pessoal/mobile/upload/sync: %s %s = 401', async (metodo, url) => {
       const r = await api.app.inject({ method: metodo, url, headers: { ...comToken(token1), [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } });
       expect(r.statusCode, r.body).toBe(401);
     });
@@ -259,8 +260,10 @@ describe.skipIf(semBanco())('T-0087/T-0093 portal do super-admin só com e-mail 
       expect((await entrarNoPortal(api, ADMIN_INICIAL.email, ADMIN_INICIAL.senha)).statusCode).toBe(401);
       const entra = await entrarNoPortal(api, ADMIN_INICIAL.email, SENHA_CRIADA_ADMIN);
       expect(entra.statusCode, entra.body).toBe(200);
-      expect(SessaoPortalSchema.parse(entra.json())).toMatchObject({ tipo: 'admin_cliente', empresa: { id: novoTenant, codigo: EMPRESA.codigo } });
-      segredos.push(SessaoPortalSchema.parse(entra.json()).token);
+      const sessaoCli = SessaoPortalSchema.parse(entra.json());
+      expect(sessaoCli).toMatchObject({ tipo: 'admin_cliente', empresa: { id: novoTenant, codigo: EMPRESA.codigo } });
+      tokenAdminCliente = sessaoCli.token;
+      segredos.push(tokenAdminCliente);
       expect((await entrarNoPortal(api, ADMIN_INICIAL.email, 'Trocaria#Senha-2026')).statusCode).toBe(401);
     });
 
@@ -276,6 +279,124 @@ describe.skipIf(semBanco())('T-0087/T-0093 portal do super-admin só com e-mail 
       expect(erroDe(r403).codigo).toBe('MODULO_INATIVO');
       const ok = await comoSA(token1, { method: 'GET', url: rota, headers: { [CABECALHO_TENANT_PLATAFORMA]: novoTenant } }, { status: 200, rota, tenant: novoTenant });
       expect(ok.json()).toEqual({ itens: [] });
+    });
+
+    it('SA-08c (FDV-2E) casca unificada no Postgres real: GET /v1/me/modulos com super_admin + x-macuxi-tenant retorna exatamente os módulos licenciados da empresa e isola rigorosamente 2 empresas', async () => {
+      const rotaModulos = '/v1/me/modulos';
+      const semTenant = await comoSA(token1, { method: 'GET', url: rotaModulos }, { status: 400, rota: rotaModulos });
+      expect(erroDe(semTenant).codigo).toBe('TENANT_OBRIGATORIO');
+
+      const inexistente = crypto.randomUUID();
+      const r404 = await comoSA(token1, { method: 'GET', url: rotaModulos, headers: { [CABECALHO_TENANT_PLATAFORMA]: inexistente } }, { status: 404, rota: rotaModulos });
+      expect(erroDe(r404).codigo).toBe('TENANT_NAO_ENCONTRADO');
+
+      const instalados = new Set(['core', 'catalogo', 'vendedor', 'promotor', 'gestor', 'pesquisa', 'treinamento', 'integracao']);
+      const ativosNoBanco = async (tenantId: string): Promise<string[]> => {
+        const res = await api.admin.query<{ modulo: string }>(
+          'select modulo from plataforma.tenant_modulo where tenant_id = $1 and ativo = true order by modulo',
+          [tenantId],
+        );
+        return res.rows.map((row) => row.modulo).filter((m) => instalados.has(m));
+      };
+
+      const modsA = MeusModulosRespostaSchema.parse(
+        (await comoSA(token1, { method: 'GET', url: rotaModulos, headers: { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } }, { status: 200, rota: rotaModulos, tenant: A.tenantId })).json(),
+      );
+      const modsNovo = MeusModulosRespostaSchema.parse(
+        (await comoSA(token1, { method: 'GET', url: rotaModulos, headers: { [CABECALHO_TENANT_PLATAFORMA]: novoTenant } }, { status: 200, rota: rotaModulos, tenant: novoTenant })).json(),
+      );
+      const idsModsA = modsA.modulos.map((m) => m.id).sort();
+      const idsModsNovo = modsNovo.modulos.map((m) => m.id).sort();
+      expect(idsModsA).toEqual(await ativosNoBanco(A.tenantId));
+      expect(idsModsA).toContain('vendedor');
+      expect(idsModsA).not.toContain('integracao');
+      expect(modsA.modulos.find((m) => m.id === 'core')?.parametros?.empresa_nome).toBe('Distribuidora Alfa');
+      expect(idsModsNovo).toEqual(['core', 'integracao']);
+      expect(idsModsNovo).toEqual(await ativosNoBanco(novoTenant));
+      expect(modsNovo.modulos.find((m) => m.id === 'core')?.parametros?.empresa_nome).toBe(EMPRESA.razao_social);
+
+      // Isolamento rigoroso entre 2 empresas (A × B × novoTenant) ao trocar x-macuxi-tenant sob RLS
+      const semTenantCli = await comoSA(token1, { method: 'GET', url: '/v1/core/clientes' }, { status: 400, rota: '/v1/core/clientes' });
+      expect(erroDe(semTenantCli).codigo).toBe('TENANT_OBRIGATORIO');
+
+      const clientesA = (
+        await comoSA(token1, { method: 'GET', url: '/v1/core/clientes', headers: { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } }, { status: 200, rota: '/v1/core/clientes', tenant: A.tenantId })
+      ).json() as { itens: { id: string }[] };
+      const clientesB = (
+        await comoSA(token1, { method: 'GET', url: '/v1/core/clientes', headers: { [CABECALHO_TENANT_PLATAFORMA]: B.tenantId } }, { status: 200, rota: '/v1/core/clientes', tenant: B.tenantId })
+      ).json() as { itens: { id: string }[] };
+      const clientesNovo = (
+        await comoSA(token1, { method: 'GET', url: '/v1/core/clientes', headers: { [CABECALHO_TENANT_PLATAFORMA]: novoTenant } }, { status: 200, rota: '/v1/core/clientes', tenant: novoTenant })
+      ).json() as { itens: { id: string }[] };
+
+      const idsClientesA = clientesA.itens.map((c) => c.id);
+      const idsClientesB = clientesB.itens.map((c) => c.id);
+      expect(idsClientesA.length).toBeGreaterThan(0);
+      expect(idsClientesB.length).toBeGreaterThan(0);
+      expect(idsClientesA.filter((id) => idsClientesB.includes(id))).toEqual([]);
+      expect(clientesNovo.itens).toEqual([]);
+
+      const usuariosNoBanco = async (tenantId: string): Promise<string[]> =>
+        (await api.admin.query<{ id: string }>('select id from core.usuario where tenant_id = $1 and deleted_at is null order by id', [tenantId])).rows.map((x) => x.id);
+      const usuariosA = (
+        await comoSA(token1, { method: 'GET', url: '/v1/core/usuarios', headers: { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } }, { status: 200, rota: '/v1/core/usuarios', tenant: A.tenantId })
+      ).json() as { itens: { id: string }[] };
+      const usuariosB = (
+        await comoSA(token1, { method: 'GET', url: '/v1/core/usuarios', headers: { [CABECALHO_TENANT_PLATAFORMA]: B.tenantId } }, { status: 200, rota: '/v1/core/usuarios', tenant: B.tenantId })
+      ).json() as { itens: { id: string }[] };
+      expect(usuariosA.itens.map((u) => u.id).sort()).toEqual(await usuariosNoBanco(A.tenantId));
+      expect(usuariosB.itens.map((u) => u.id).sort()).toEqual(await usuariosNoBanco(B.tenantId));
+
+      // Pedidos: A (vendedor ativo) = 200 só com pedidos de A; B = 200 sem pedidos de A; novoTenant (sem vendedor) = 403 MODULO_INATIVO
+      const pedidosA = (
+        await comoSA(token1, { method: 'GET', url: '/v1/vendedor/pedidos', headers: { [CABECALHO_TENANT_PLATAFORMA]: A.tenantId } }, { status: 200, rota: '/v1/vendedor/pedidos', tenant: A.tenantId })
+      ).json() as { itens: { id: string }[] };
+      const pedidosB = (
+        await comoSA(token1, { method: 'GET', url: '/v1/vendedor/pedidos', headers: { [CABECALHO_TENANT_PLATAFORMA]: B.tenantId } }, { status: 200, rota: '/v1/vendedor/pedidos', tenant: B.tenantId })
+      ).json() as { itens: { id: string }[] };
+      expect(pedidosA.itens.length).toBeGreaterThan(0);
+      expect(pedidosB.itens.filter((p) => pedidosA.itens.some((a) => a.id === p.id))).toEqual([]);
+      const pedidosNovo = await comoSA(
+        token1,
+        { method: 'GET', url: '/v1/vendedor/pedidos', headers: { [CABECALHO_TENANT_PLATAFORMA]: novoTenant } },
+        { status: 403, rota: '/v1/vendedor/pedidos', tenant: novoTenant },
+      );
+      expect(erroDe(pedidosNovo).codigo).toBe('MODULO_INATIVO');
+    });
+
+    it('SA-08d (FDV-2E) admin_cliente pelo token do portal segue restrito às rotas com superAdmin: aceita (401 nas demais; 403 ao tentar trocar de empresa)', async () => {
+      expect(tokenAdminCliente).not.toBe('');
+      // /v1/me/modulos declara superAdmin: 'aceita': vale para a empresa da sessão, nunca para outra empresa
+      const meus = await api.app.inject({
+        method: 'GET',
+        url: '/v1/me/modulos',
+        headers: { ...comToken(tokenAdminCliente), [CABECALHO_TENANT_PLATAFORMA]: novoTenant },
+      });
+      expect(meus.statusCode, meus.body).toBe(200);
+      expect(MeusModulosRespostaSchema.parse(meus.json()).modulos.map((m) => m.id).sort()).toEqual(['core', 'integracao']);
+
+      const outraEmpresa = await api.app.inject({
+        method: 'GET',
+        url: '/v1/me/modulos',
+        headers: { ...comToken(tokenAdminCliente), [CABECALHO_TENANT_PLATAFORMA]: A.tenantId },
+      });
+      expect(outraEmpresa.statusCode, outraEmpresa.body).toBe(403);
+      expect(erroDe(outraEmpresa).codigo).toBe('EMPRESA_NAO_PERMITIDA');
+
+      // Rotas de módulo sem superAdmin: 'aceita' continuam recusando admin_cliente com 401
+      for (const [metodo, url] of [
+        ['GET', '/v1/core/usuarios'],
+        ['GET', '/v1/core/clientes'],
+        ['GET', '/v1/vendedor/pedidos'],
+        ['GET', '/v1/sync/novidades'],
+      ] as const) {
+        const r = await api.app.inject({
+          method: metodo,
+          url,
+          headers: { ...comToken(tokenAdminCliente), [CABECALHO_TENANT_PLATAFORMA]: novoTenant },
+        });
+        expect(r.statusCode, `${metodo} ${url}: ${r.body}`).toBe(401);
+      }
     });
   });
 
