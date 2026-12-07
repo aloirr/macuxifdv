@@ -53,7 +53,7 @@ export const TABELAS_CONFERENCIA_FDV = [
   'plataforma.super_admin',
   'core.usuario',
   'core.cliente',
-  'catalogo.produto',
+  'core.produto',
   'vendedor.pedido',
 ];
 
@@ -92,6 +92,25 @@ function extrairStderrErro(err) {
   return Buffer.isBuffer(err.stderr) ? err.stderr.toString('utf8') : String(err.stderr);
 }
 
+function extrairStdoutErro(err) {
+  if (!err || err.stdout === undefined || err.stdout === null) return '';
+  return Buffer.isBuffer(err.stdout) ? err.stdout.toString('utf8') : String(err.stdout);
+}
+
+const RE_ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g');
+const RE_RUIDO_DOCKER_COMPOSE =
+  /^(?:(?:Container|Network|Volume)\s+\S+\s+(?:Creating|Created|Starting|Started|Stopping|Stopped|Removing|Removed|Waiting|Running)\b|[✔⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏])/i;
+const RE_ERRO_REAL_INICIO = /^(?:ERROR:|FATAL:|Error:|FALHA\b|psql:|pg_dump:|pg_restore:)/;
+const RE_ERRO_REAL_QUALQUER = /(?:ERROR:|FATAL:|Error:|\bFALHA\b|psql:|pg_dump:|pg_restore:)/;
+
+function limparLinhasErro(texto) {
+  return String(texto ?? '')
+    .replace(RE_ANSI, '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*Command failed:\s*.*$/i, '').trim())
+    .filter((l) => l && !RE_RUIDO_DOCKER_COMPOSE.test(l));
+}
+
 /** Detecta erro específico do PostgreSQL indicando banco inexistente (`database "<nome>" does not exist`). */
 function erroBancoNaoExiste(err, nomeBanco) {
   const texto = [extrairStderrErro(err), err instanceof Error ? err.message : typeof err === 'string' ? err : '']
@@ -106,8 +125,8 @@ function erroBancoNaoExiste(err, nomeBanco) {
 }
 
 /**
- * Traduz erros de execução de `psql`, `pg_dump` e `pg_restore` em `{ codigo, mensagem }` claros e acionáveis em português,
- * sanitizando segredos via `redigirSegredos` e removendo qualquer prefixo técnico `Command failed: psql -X ...`.
+ * Traduz erros de execução de `psql`, `pg_dump`, `pg_restore` e `docker compose` em `{ codigo, mensagem }` claros e acionáveis em português,
+ * sanitizando segredos via `redigirSegredos`, filtrando ruído de progresso do Docker Compose e removendo prefixos técnicos `Command failed: ...`.
  */
 export function diagnosticarErroPg(err, contexto = {}) {
   const host = String(contexto.host ?? contexto.destino?.host ?? 'destino').trim() || 'destino';
@@ -120,8 +139,9 @@ export function diagnosticarErroPg(err, contexto = {}) {
   ].filter((s) => typeof s === 'string' && s.length > 0);
 
   const stderrBruto = extrairStderrErro(err);
+  const stdoutBruto = extrairStdoutErro(err);
   const msgBruta = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err ?? '');
-  const textoAnalise = redigirSegredos([stderrBruto, msgBruta].filter(Boolean).join('\n'), segredos);
+  const textoAnalise = redigirSegredos([stderrBruto, stdoutBruto, msgBruta].filter(Boolean).join('\n'), segredos);
 
   if (
     err?.code === 'ENOENT' ||
@@ -168,7 +188,7 @@ export function diagnosticarErroPg(err, contexto = {}) {
 
   if (
     err?.code === 'ETIMEDOUT' ||
-    (err?.killed === true && !stderrBruto.trim()) ||
+    (err?.killed === true && !stderrBruto.trim() && !stdoutBruto.trim()) ||
     /timeout expired|ETIMEDOUT|timed out/i.test(textoAnalise)
   ) {
     return {
@@ -184,15 +204,18 @@ export function diagnosticarErroPg(err, contexto = {}) {
     };
   }
 
-  const fonte = redigirSegredos(stderrBruto.trim() ? stderrBruto : msgBruta, segredos);
-  const linhasLimpas = fonte
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*Command failed:\s*.*$/i, '').trim())
-    .filter(Boolean);
+  const linhasStderr = limparLinhasErro(redigirSegredos(stderrBruto, segredos));
+  const linhasStdout = limparLinhasErro(redigirSegredos(stdoutBruto, segredos));
+  const linhasMsg = limparLinhasErro(redigirSegredos(msgBruta, segredos));
+  const candidatas =
+    linhasStderr.length > 0 || linhasStdout.length > 0
+      ? [...linhasStderr, ...linhasStdout]
+      : linhasMsg;
 
   const linhaPrincipal =
-    linhasLimpas.find((l) => /^(?:ERROR|FATAL|psql:\s*error|pg_dump:\s*error|pg_restore:\s*error):/i.test(l)) ??
-    linhasLimpas[0] ??
+    candidatas.find((l) => RE_ERRO_REAL_INICIO.test(l)) ??
+    candidatas.find((l) => RE_ERRO_REAL_QUALQUER.test(l)) ??
+    candidatas[candidatas.length - 1] ??
     'Falha ao executar comando no servidor PostgreSQL destino.';
 
   return {
@@ -1146,20 +1169,30 @@ export function criarControladorDbctl(op = {}) {
   }
 
   /** Executa dump/restore completo + preparo de extensões e papéis SCRAM (Etapa 3 do `copiar`). */
-  async function executarCopiaDados(destino, dirTmp, opcoes = null) {
+  async function executarCopiaDados(destino, dirTmp, opcoes = null, aoProgressoArg = null) {
     const opts =
       typeof opcoes === 'string'
-        ? { bancoManutencao: opcoes, bancoOrigem: null }
+        ? { bancoManutencao: opcoes, bancoOrigem: null, aoProgresso: aoProgressoArg }
         : (opcoes ?? {});
     const bancoManutencaoConhecido = opts.bancoManutencao ?? null;
     const bancoOrigemOverride = opts.bancoOrigem ?? null;
+    const aoProgresso =
+      typeof opts.aoProgresso === 'function'
+        ? opts.aoProgresso
+        : typeof aoProgressoArg === 'function'
+          ? aoProgressoArg
+          : null;
+    const notificarProgresso = (pct, detalhe) => {
+      if (aoProgresso) aoProgresso(pct, detalhe);
+    };
 
     if (op.executarCopiaDados) return op.executarCopiaDados(destino, dirTmp, opcoes);
     const arquivoDump = path.join(dirTmp, 'macuxi-origem.dump');
     const arquivoLista = path.join(dirTmp, 'restore.list');
     const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
 
-    // 1 e 2. Criar banco destino se faltar, ativar vector >= 0.8 (obrigatória) e conceder macuxi_manutencao ao admin destino
+    // Passo 1/4: Criar banco destino se faltar, ativar vector >= 0.8 (obrigatória) e conceder macuxi_manutencao ao admin destino
+    notificarProgresso(45, 'Passo 1/4 · Preparando extensões e papéis no destino…');
     const { bancoCriado } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
 
     // Garantir extensões auxiliares usadas por schemas/migrações sem abortar caso alguma não seja necessária ou indisponível
@@ -1176,8 +1209,9 @@ export function criarControladorDbctl(op = {}) {
       }
     }
 
-    // 3. pg_dump --no-owner --no-privileges --enable-row-security da origem -> filtra TOC (sem EXTENSION/EVENT TRIGGER/SCHEMA public) -> pg_restore --use-list
+    // Passo 2/4: pg_dump --no-owner --no-privileges --enable-row-security da origem
     //    (--enable-row-security é obrigatório em PG 16 DBaaS com admin NOSUPERUSER/NOBYPASSRLS + FORCE RLS + política manutencao)
+    notificarProgresso(55, 'Passo 2/4 · Gerando backup da origem (pg_dump)…');
     const { envOrigem, contextoOrigem } = montarConexaoOrigem(bancoOrigemOverride);
     await garantirManutencaoOrigem(envOrigem, contextoOrigem);
     await executarPg(
@@ -1186,6 +1220,9 @@ export function criarControladorDbctl(op = {}) {
       { env: envOrigem, timeoutMs: 600_000 },
       contextoOrigem,
     );
+
+    // Passo 3/4: filtra TOC (sem EXTENSION/EVENT TRIGGER/SCHEMA public) -> pg_restore --use-list
+    notificarProgresso(68, 'Passo 3/4 · Restaurando tabelas no destino (pg_restore)…');
     const listaRes = await executarPg(
       'pg_restore',
       ['--list', arquivoDump],
@@ -1201,9 +1238,29 @@ export function criarControladorDbctl(op = {}) {
       contextoDestino,
     );
 
-    // 4. Reaplicar papéis SCRAM e grants no destino usando a imagem da VM
+    // Passo 4/4: Reaplicar papéis SCRAM e grants no destino usando a imagem da VM
+    notificarProgresso(76, 'Passo 4/4 · Reaplicando papéis SCRAM e migrações…');
     await aplicarMigracoesDestino(destino, contextoDestino, { exigirSenhas: false });
     return { bancoCriado };
+  }
+
+  /** Conta linhas de uma tabela em 2 passos seguros (evita erro de parse `relation does not exist` quando ausente). */
+  async function contarTabelaSegura(tab, argsBase, env, contexto) {
+    const regRes = await executarPg(
+      'psql',
+      [...argsBase, '-c', `select to_regclass('${tab}')`],
+      { env, timeoutMs: 15_000 },
+      contexto,
+    );
+    const reg = regRes.stdout.trim();
+    if (!reg || reg === '0' || reg === 'f' || reg === 'false') return 0;
+    const cntRes = await executarPg(
+      'psql',
+      [...argsBase, '-c', `select count(*) from ${tab}`],
+      { env, timeoutMs: 15_000 },
+      contexto,
+    );
+    return Number(cntRes.stdout.trim() || '0');
   }
 
   /** Etapa 4 do `copiar` e conferência pós-preparo: contagens (no modo completo), última migração, papéis e RLS = 0. */
@@ -1221,13 +1278,10 @@ export function criarControladorDbctl(op = {}) {
     if (conferirContagensOrigem) {
       const { envOrigem, contextoOrigem } = montarConexaoOrigem(bancoOrigemOverride);
       for (const tab of TABELAS_CONFERENCIA_FDV) {
-        const sqlCount = `select case when to_regclass('${tab}') is null then 0 else (select count(*) from ${tab}) end`;
-        const [co, cd] = await Promise.all([
-          executarPg('psql', ['-X', '-At', '-c', sqlCount], { env: envOrigem, timeoutMs: 15_000 }, contextoOrigem),
-          executarPg('psql', ['-X', '-At', '-d', destino.banco, '-c', sqlCount], { env: envDestino, timeoutMs: 15_000 }, contextoDestino),
+        const [origem, dest] = await Promise.all([
+          contarTabelaSegura(tab, ['-X', '-At'], envOrigem, contextoOrigem),
+          contarTabelaSegura(tab, ['-X', '-At', '-d', destino.banco], envDestino, contextoDestino),
         ]);
-        const origem = Number(co.stdout.trim() || '0');
-        const dest = Number(cd.stdout.trim() || '0');
         tabelasConferidas.push({ tabela: tab, origem, destino: dest, igual: origem === dest });
       }
       divergencias = tabelasConferidas.filter((t) => !t.igual).length;
@@ -1810,10 +1864,18 @@ export function criarControladorDbctl(op = {}) {
 
           // Etapa 3: preparar vector + papéis SCRAM e copiar 100% via pg_dump --no-owner --no-privileges / pg_restore
           progresso.etapa_atual = 3;
-          atualizarEtapa(2, { status: 'em_andamento', iniciada_em_utc: agoraIso(), detalhe: 'Preparando vector/papéis SCRAM e copiando dados via pg_dump/pg_restore' });
+          atualizarEtapa(2, {
+            status: 'em_andamento',
+            iniciada_em_utc: agoraIso(),
+            detalhe: 'Passo 1/4 · Preparando extensões e papéis no destino…',
+          });
           await executarCopiaDados(destino, dirTmp, {
             bancoManutencao: diag.banco_manutencao ?? null,
             bancoOrigem,
+            aoProgresso: (pct, detalhe) => {
+              progresso.progresso_pct = pct;
+              atualizarEtapa(2, { detalhe });
+            },
           });
           atualizarEtapa(2, { status: 'concluida', concluida_em_utc: agoraIso(), detalhe: 'Dump e restauração concluídos sem erros' });
           progresso.progresso_pct = 80;
