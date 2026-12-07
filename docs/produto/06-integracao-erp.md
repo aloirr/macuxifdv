@@ -94,4 +94,18 @@ Voltado a distribuidoras e atacadistas (ex.: TOTVS WinThor) que já possuem o in
 - **Autenticação, compressão e trava (RN-INT-35..37):** rotas sob `/compat/maxpedido/*` (suporte dual com e sem `/api/v1`), login Argon2id + pepper com JWT HS256 isolado via HKDF (recusado com `401` no BKO/Portal/App), GZIP/Brotli streaming com teto anti-zip-bomb de **10 MiB** pós-descompressão (`413`) e **2 MiB** comprimido, e trava anti-duplicidade total `409 MODO_COMPAT_MAXPEDIDO_ATIVO` no Hub.
 - **Escudo 111+ endpoints, polling passivo e views Oracle (RN-INT-39..41):** escudo `200 OK` para endpoints passivos com telemetria sem PII no Monitor de Compatibilidade (`Empresa › Integração › Compatibilidade maxPedido (Plug-and-Play)`), polling passivo de pedidos e pré-cadastros com retorno operacional T-0242 e pacote pronto `db/conector/views-winthor.sql` (12 views Oracle somente leitura) disponível para download autenticado no Portal.
 
+---
+
+## Procedimento Operacional — Reimportação/Reenvio Idempotente de Clientes Antigos (`cliente → tabela de preços`)
+
+Aplicável sempre que clientes já sincronizados anteriormente no Macuxi FDV precisarem preencher ou atualizar o vínculo `tabela_preco_external_id` (ex.: `THA-CLI-000001` → `THA-TAB-AM1`):
+
+1. **Garantir tabelas de preços ativas no ERP/Hub:** certifique-se de que as tabelas de preços (ex.: `THA-TAB-AM1`) já estejam ativas no ERP ou no Hub (`/integracao/v1` / `/v1/tabelas-preco`). No FDV, `planejarVinculoTabelaDoErp` resolve o vínculo por `tabela_preco_external_id` sem alterar `id` interno nem duplicar clientes.
+2. **Reenviar clientes preservando o mesmo `external_id`:**
+   - **Modo Consumidor REST (`consumidor_erp_rest`):** após reimportar os clientes no Macuxi ERP (com o mesmo `external_id` e `tabela_preco_external_id` preenchido), o próximo ciclo delta (`GET /v1/clientes?alterado_desde=...`) ou webhook sincroniza somente os registros alterados e aplica o vínculo via `integracao.cliente.atualizado@1`.
+   - **Modo Hub Próprio (`hub_proprio`):** reenvie o lote de `clientes` em modo `delta` (ou reenvio isolado pelo ERP/Conector) com o mesmo `external_id` e `tabela_preco_external_id`. Registros com payload inalterado são contabilizados como `inalteradas`; registros com vínculo novo atualizam a carteira de forma 100% idempotente.
+3. **Conferência pós-execução (aceite operacional):**
+   - Validar no Monitor de Integração que não há rejeições de aplicação nem duplicação em `vendedor.cliente` (**0 duplicatas** por `external_id`);
+   - Confirmar no **App Campo offline** (após sincronização) a aplicação dos preços da tabela vinculada (validado no ciclo piloto com **4.466** clientes atualizados sem duplicação e `THA-CLI-000001` → `THA-TAB-AM1`, `AUDSUP1` R$ 102,49 / saldo `78` e `AUDSUP2` R$ 386,12 / saldo `33`).
+
 
