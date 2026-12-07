@@ -72,4 +72,29 @@ describe('CampoSenha (web; R-20261115-071000, docs/design/campo-senha/spec.md)',
     expect(a.find((n) => n.props.id === 'senha-erro')?.props.children).toBe('Senha incorreta.');
     expect(campo(arvore()).props['aria-describedby']).toBeUndefined();
   });
+
+  it('compacto={false} (padrão): preserva CLASSE_CAMPO_ACESSO (h-11), pr-12, olho 44 px e ícone 18', () => {
+    const a = arvore({ compacto: false });
+    expect(String(campo(a).props.className)).toContain('h-11');
+    expect(String(campo(a).props.className)).toContain('pr-12');
+    const b = olho(a)!;
+    expect(String(b.props.className)).toContain('h-11 w-11');
+    const icone = nos(b.props.children).find((n) => n.type === IconEye)!;
+    expect(icone.props.size).toBe(18);
+  });
+
+  it('compacto={true}: usa CLASSE_CAMPO (h-[34px]), pr-9, olho 34 px, ícone 16 e preserva aria-label', () => {
+    const oculto = arvore({ compacto: true, visivel: false });
+    expect(String(campo(oculto).props.className)).toContain('h-[34px]');
+    expect(String(campo(oculto).props.className)).toContain('pr-9');
+    const bOculto = olho(oculto)!;
+    expect(String(bOculto.props.className)).toContain('h-[34px] w-[34px]');
+    expect(bOculto.props['aria-label']).toBe('Mostrar senha');
+    expect(nos(bOculto.props.children).find((n) => n.type === IconEye)?.props.size).toBe(16);
+
+    const visivel = arvore({ compacto: true, visivel: true });
+    const bVisivel = olho(visivel)!;
+    expect(bVisivel.props['aria-label']).toBe('Ocultar senha');
+    expect(nos(bVisivel.props.children).find((n) => n.type === IconEyeOff)?.props.size).toBe(16);
+  });
 });

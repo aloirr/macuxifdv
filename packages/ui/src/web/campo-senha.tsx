@@ -13,11 +13,15 @@ import type { InputHTMLAttributes } from 'react';
 
 import { rotuloDoOlhoDaSenha, type FinalidadeSenha } from '../comum/senha';
 import { IconEye, IconEyeOff } from './icons';
-import { CLASSE_CAMPO_ACESSO, cx } from './ui';
+import { CLASSE_CAMPO, CLASSE_CAMPO_ACESSO, cx } from './ui';
 
 /** Botão do olho: 44 × 44 px, colado à direita do campo. */
 export const OLHO_SENHA_CSS =
   'absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent';
+
+/** Botão do olho na variante compacta: 34 × 34 px no desktop (44 px no celular), alinhado à altura do `CLASSE_CAMPO`. */
+export const OLHO_SENHA_COMPACTO_CSS =
+  'absolute right-0 top-0 flex h-[34px] w-[34px] max-sm:h-[44px] max-sm:w-[44px] items-center justify-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent';
 
 export type CampoSenhaProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id' | 'autoComplete' | 'spellCheck' | 'autoCapitalize' | 'autoCorrect'> & {
   /** Id do campo (o `<label>` aponta para ele; o erro usa `<id>-erro`). */
@@ -29,6 +33,8 @@ export type CampoSenhaProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'
   onAlternar?: () => void;
   /** `login` (padrão): `current-password`; `criacao`: `new-password`. */
   finalidade?: FinalidadeSenha;
+  /** Quando `true`, usa `CLASSE_CAMPO` (34 px no desktop) e olho compacto para alinhar em formulários BKO/Portal. */
+  compacto?: boolean;
   erro?: string | null;
   /** Id de outro texto que descreve o campo (lista das regras). */
   descrito?: string;
@@ -36,12 +42,25 @@ export type CampoSenhaProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'
   className?: string;
 };
 
-export function CampoSenha({ id, rotulo, visivel, onAlternar, finalidade = 'login', erro, descrito, testId, className, ...rest }: CampoSenhaProps) {
+export function CampoSenha({
+  id,
+  rotulo,
+  visivel,
+  onAlternar,
+  finalidade = 'login',
+  compacto = false,
+  erro,
+  descrito,
+  testId,
+  className,
+  ...rest
+}: CampoSenhaProps) {
   const idErro = `${id}-erro`;
   const ligados = [descrito, erro ? idErro : null].filter(Boolean).join(' ') || undefined;
+  const tamanhoIcone = compacto ? 16 : 18;
   return (
-    <div className={cx('flex flex-col gap-1', className)}>
-      <label htmlFor={id} className="text-[13px] font-semibold text-ink">
+    <div className={cx('flex min-w-0 flex-col gap-1', className)}>
+      <label htmlFor={id} className={compacto ? 'text-[12px] font-semibold text-accent-ink' : 'text-[13px] font-semibold text-ink'}>
         {rotulo}
       </label>
       <div className="relative">
@@ -56,7 +75,7 @@ export function CampoSenha({ id, rotulo, visivel, onAlternar, finalidade = 'logi
           autoCorrect="off"
           aria-invalid={erro ? true : undefined}
           aria-describedby={ligados}
-          className={cx(CLASSE_CAMPO_ACESSO, onAlternar && 'pr-12')}
+          className={cx(compacto ? CLASSE_CAMPO : CLASSE_CAMPO_ACESSO, onAlternar && (compacto ? 'pr-9' : 'pr-12'))}
         />
         {onAlternar && (
           <button
@@ -64,9 +83,9 @@ export function CampoSenha({ id, rotulo, visivel, onAlternar, finalidade = 'logi
             data-testid={testId ? `${testId}.olho` : undefined}
             aria-label={rotuloDoOlhoDaSenha(visivel)}
             onClick={onAlternar}
-            className={OLHO_SENHA_CSS}
+            className={compacto ? OLHO_SENHA_COMPACTO_CSS : OLHO_SENHA_CSS}
           >
-            {visivel ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+            {visivel ? <IconEyeOff size={tamanhoIcone} /> : <IconEye size={tamanhoIcone} />}
           </button>
         )}
       </div>
