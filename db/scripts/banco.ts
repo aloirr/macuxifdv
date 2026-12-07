@@ -10,6 +10,7 @@
  *   status                        conexão, bancos de teste esquecidos e migrações aplicadas
  *   papeis                        cria/corrige os papéis macuxi_app, macuxi_worker, macuxi_portal e macuxi_leitura (LOGIN, sem
  *                                 SUPERUSER/BYPASSRLS; macuxi_leitura com os ajustes de sessão só leitura, 0078)
+ *   reaplicar-grants              reaplica todos os GRANTs/REVOKEs de schemas, tabelas, sequências e funções pós-restore (BD-02)
  *   migrar up [--ate NNNN]        aplica migrações pendentes (antes, os papéis: criarBanco, db/src/banco-teste.ts)
  *   migrar down [--passos N|--tudo]  desfaz migrações (padrão: a última)
  *   seed fase-m                   carrega o seed de demonstração da Fase M
@@ -30,6 +31,7 @@ import { apagarBanco, comAdmin, criarBanco, criarBancoDeTeste, listarBancosDeTes
 import { apagarModelosAntigos, listarModelos } from '../src/banco-modelo';
 import { listarAplicadas, migrarDown, migrarUp } from '../src/migrador';
 import { garantirLeitura, garantirPapelApp, garantirPapelPortal, garantirPapelWorker } from '../src/papeis';
+import { reaplicarGrantsPosRestore } from '../src/grants-pos-restore';
 import { carregarDoisTenants } from '../seeds/fixtures/dois-tenants';
 import { carregarFaseM } from '../seeds/fase-m/fase-m';
 import { carregarDemo, type ResultadoDemo } from '../seeds/demo/demo';
@@ -152,6 +154,11 @@ export async function executar(argv: string[]): Promise<void> {
         console.log(AVISO_LEITURA_SEM_SENHA);
       }
       return;
+    case 'reaplicar-grants':
+      await exigir();
+      await comAdmin(banco, (c) => reaplicarGrantsPosRestore(c), cfg);
+      console.log(`[banco] GRANTs pós-restore reaplicados com sucesso em ${banco}.`);
+      return;
     case 'migrar': {
       await exigir();
       // criarBanco garante macuxi_app, macuxi_worker (com senha), macuxi_portal (0038) e macuxi_leitura (0078, com os ajustes de
@@ -224,7 +231,7 @@ export async function executar(argv: string[]): Promise<void> {
       return;
     }
     default:
-      console.log('Comandos: subir | subir-testes | derrubar [--limpar] | recriar | status | papeis | migrar up|down | seed fase-m | seed demo [--recriar] | fixture dois-tenants | criar-teste | apagar-teste');
+      console.log('Comandos: subir | subir-testes | derrubar [--limpar] | recriar | status | papeis | reaplicar-grants | migrar up|down | seed fase-m | seed demo [--recriar] | fixture dois-tenants | criar-teste | apagar-teste');
       if (comando) process.exitCode = 1;
   }
 }

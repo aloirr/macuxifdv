@@ -8,3 +8,4 @@ export { migrarUp, migrarDown, lerMigracoes, listarAplicadas } from './migrador'
 export { garantirPapelApp, garantirPapelWorker, garantirPapelPortal, diagnosticarPapelApp } from './papeis';
 export { hashSenha, verificarSenha } from './senha';
 export { idPerfilFabrica, idUsuarioPerfil } from './ids';
+export { CAMINHO_SQL_REAPLICAR_GRANTS, lerSqlReaplicarGrantsPosRestore, reaplicarGrantsPosRestore } from './grants-pos-restore';

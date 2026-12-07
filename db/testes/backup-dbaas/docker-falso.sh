@@ -31,7 +31,7 @@ servico="$1"
 shift
 
 contagem_base() {
-  printf 'force_rls|3\nlinhas|catalogo.produto|33\nlinhas|core.usuario|%s\nlinhas|public.macuxi_migracao|35\npoliticas|6\nprivilegios|macuxi_app|12\n' "$1"
+  printf 'force_rls|3\nlinhas|core.produto|33\nlinhas|core.usuario|%s\nlinhas|public.macuxi_migracao|35\npoliticas|6\nprivilegios|macuxi_app|12\n' "$1"
 }
 
 case "$servico" in
@@ -65,7 +65,7 @@ case "$servico" in
               fi
               exit 0 ;;
             *conferir-rls*)
-              [ "${FALSO_RLS_PROBLEMA:-0}" = 1 ] && echo "catalogo.produto|sem política manutencao"
+              [ "${FALSO_RLS_PROBLEMA:-0}" = 1 ] && echo "core.produto|sem política manutencao"
               exit 0 ;;
           esac
           echo "falso: psql com stdin desconhecido" >&2
@@ -88,7 +88,7 @@ case "$servico" in
         if [ "${1:-}" = -l ]; then
           # do stdin (backup-dbaas.sh) ou do arquivo montado em /trabalho (ensaio): o conteúdo do dump falso não importa
           [ $# -ge 2 ] || cat > /dev/null
-          printf ';\n; Archive created at falso\n;\n3; 3079 16385 EXTENSION - vector\n4; 0 0 COMMENT - EXTENSION vector\n5; 1255 16390 FUNCTION public pgaudit_ddl_command_end() postgres\n6; 3466 16391 EVENT TRIGGER - pgaudit_ddl_command_end postgres\n210; 1259 16400 TABLE core usuario admin\n4100; 0 16400 TABLE DATA core usuario admin\n4101; 0 16401 TABLE DATA catalogo produto admin\n'
+          printf ';\n; Archive created at falso\n;\n3; 3079 16385 EXTENSION - vector\n4; 0 0 COMMENT - EXTENSION vector\n5; 1255 16390 FUNCTION public pgaudit_ddl_command_end() postgres\n6; 3466 16391 EVENT TRIGGER - pgaudit_ddl_command_end postgres\n210; 1259 16400 TABLE core usuario admin\n4100; 0 16400 TABLE DATA core usuario admin\n4101; 0 16401 TABLE DATA core produto admin\n'
           exit 0
         fi
         db="" lista=""
