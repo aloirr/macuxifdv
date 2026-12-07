@@ -35,6 +35,7 @@ export function BalaoRecadosETarefas({
     if (item.tipo === 'tarefa') return abrirTarefa(item.id);
     const destino = destinoDaNotificacao(item.notificacao, (c) => visao.pagina(c) !== null);
     if (destino) router.navigate(destino as never);
+    else onVerTodos();
   };
 
   return (
