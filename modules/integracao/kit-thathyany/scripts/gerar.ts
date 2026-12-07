@@ -29,7 +29,7 @@ export const tabelaDe = (entidade: string): string => `tha_${entidade}`;
 export const colunaDe = (campo: string): string => campo.replace(/\./g, '_');
 
 /** Colunas que só o Conector manda (JSON): não existem no CSV, ficam nulas (= o Macuxi não altera). */
-const COLUNAS_SO_CONECTOR = ['contatos', 'oferece_junto', 'etiquetas', 'similares', 'fotos', 'categorias_liberadas', 'paradas', 'itens'];
+const COLUNAS_SO_CONECTOR = ['contatos', 'arvore_catalogo', 'oferece_junto', 'etiquetas', 'similares', 'fotos', 'categorias_liberadas', 'paradas', 'itens'];
 
 /**
  * Colunas que o kit acrescenta ao CSV e a `tha_<entidade>` e que NÃO são campos do Hub: a view monta o campo do Hub a partir delas.
