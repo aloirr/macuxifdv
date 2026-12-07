@@ -12,7 +12,7 @@
  * - Botões sempre embaixo e juntos (`RodapeFixo`): `Atualizar` na aba Monitoramento; os botões de migração + `Atualizar` + `Reverter` juntos na aba Configurar e trocar servidor;
  * - Zero cor literal (apenas tokens semânticos); preservação do botão `Baixar app oficial` via `AppShell` (`CascaBko`).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CODIGOS_BANCO_DADOS,
@@ -941,15 +941,41 @@ function SecaoMonitoramento({ dados }: { dados: StatusBancoResposta }) {
   );
 }
 
+function formatarCronometroMmSs(iniciadaEmUtc: string, agoraMs: number): string {
+  const inicio = Date.parse(iniciadaEmUtc);
+  const totalSeg = Number.isNaN(inicio) ? 0 : Math.max(0, Math.floor((agoraMs - inicio) / 1000));
+  const min = Math.floor(totalSeg / 60);
+  const seg = totalSeg % 60;
+  return `${String(min).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
+}
+
 /** Painel de progresso em 4 etapas + mini-tabela Conferência pós-cópia (Origem × Destino). */
 export function PainelCopiaBanco({ progresso }: { progresso: ProgressoOperacaoBanco }) {
+  const emAndamento = progresso.status === 'em_andamento';
+  const pct = Math.max(0, Math.min(100, Math.round(progresso.progresso_pct)));
+  const [agoraMs, setAgoraMs] = useState<number>(() => {
+    const ref = Date.parse(progresso.atualizada_em_utc || progresso.iniciada_em_utc);
+    return Number.isNaN(ref) ? Date.now() : ref;
+  });
+
+  useEffect(() => {
+    if (!emAndamento) return;
+    setAgoraMs(Date.now());
+    // timer-permitido: cronômetro visual de 1 s somente enquanto cópia está em_andamento
+    const id = setInterval(() => {
+      setAgoraMs(Date.now());
+    }, 1000);
+    return () => clearInterval(id);
+  }, [emAndamento, progresso.iniciada_em_utc]);
+
   const duracao = formatarDuracaoOperacao(progresso.iniciada_em_utc, progresso.concluida_em_utc);
+  const cronometro = formatarCronometroMmSs(progresso.iniciada_em_utc, agoraMs);
   const resumoStatus =
     progresso.status === 'concluida'
       ? `Concluída${duracao ? ` em ${duracao}` : ''} · pronto para ativar`
       : progresso.status === 'falhou'
         ? 'Falhou · banco atual preservado'
-        : `Em andamento (${progresso.progresso_pct}%)`;
+        : `Em andamento · ${pct}% · ${cronometro}`;
 
   const conf = progresso.conferencia_pos_copia;
 
@@ -958,12 +984,36 @@ export function PainelCopiaBanco({ progresso }: { progresso: ProgressoOperacaoBa
       title={T.tituloCopia}
       aside={
         <div className="flex items-center gap-2 text-[12px] text-ink-2">
-          <span data-testid="banco.copia.resumo">{resumoStatus}</span>
+          {emAndamento && (
+            <span
+              aria-hidden="true"
+              data-testid="banco.copia.spinner"
+              className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-accent"
+            />
+          )}
+          <span data-testid="banco.copia.resumo" className="tabular-nums">
+            {resumoStatus}
+          </span>
           {progresso.status === 'falhou' && <Badge tone="danger">Erro</Badge>}
         </div>
       }
     >
       {progresso.erro_mensagem && <Notice tone="danger">{progresso.erro_mensagem}</Notice>}
+
+      <div
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Progresso da cópia do banco"
+        data-testid="banco.copia.barra"
+        className="h-1 w-full overflow-hidden rounded-full bg-neutral-soft"
+      >
+        <div
+          className={cx('h-full rounded-full bg-accent transition-all duration-300', emAndamento && 'animate-pulse')}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="banco.copia.etapas">
         {progresso.etapas.map((etapa) => (
@@ -979,21 +1029,36 @@ export function PainelCopiaBanco({ progresso }: { progresso: ProgressoOperacaoBa
                   : 'border-line bg-ground',
             )}
           >
-            <span
-              className={cx(
-                'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold',
-                etapa.status === 'falhou'
-                  ? 'bg-danger text-white'
-                  : etapa.status === 'pendente'
-                    ? 'bg-neutral-soft text-ink-2'
-                    : 'bg-accent text-white',
-              )}
-            >
-              {etapa.numero}
-            </span>
+            {etapa.status === 'em_andamento' ? (
+              <span
+                aria-hidden="true"
+                data-testid={`banco.copia.etapa.${etapa.numero}.spinner`}
+                className="mt-0.5 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-line border-t-accent"
+              />
+            ) : (
+              <span
+                className={cx(
+                  'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold',
+                  etapa.status === 'falhou'
+                    ? 'bg-danger text-white'
+                    : etapa.status === 'pendente'
+                      ? 'bg-neutral-soft text-ink-2'
+                      : 'bg-accent text-white',
+                )}
+              >
+                {etapa.numero}
+              </span>
+            )}
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="text-[13px] font-semibold text-ink">{etapa.titulo}</span>
-              <span className="text-[12px] text-ink-2">{etapa.detalhe ?? (etapa.status === 'pendente' ? 'Aguardando' : etapa.status)}</span>
+              <span
+                className={cx(
+                  'text-[12px]',
+                  etapa.status === 'em_andamento' ? 'font-medium text-accent-ink' : 'text-ink-2',
+                )}
+              >
+                {etapa.detalhe ?? (etapa.status === 'pendente' ? 'Aguardando' : etapa.status)}
+              </span>
             </div>
           </div>
         ))}
@@ -1118,16 +1183,14 @@ export function ModalConfirmacaoBanco({
         bancoDestino === destinoResumo.banco && destinoPadraoTemDados,
       ));
 
-  const titulos: Record<AcaoModalBanco, { titulo: string; botao: string; resumo: string }> = {
+  const titulos: Record<AcaoModalBanco, { titulo: string; botao: string; resumo?: string }> = {
     preparar: {
       titulo: 'Confirmar preparo',
       botao: 'Confirmar e preparar',
-      resumo: `${destinoResumo.host}:${destinoResumo.porta}/${bancoDestino}`,
     },
     copiar: {
-      titulo: 'Confirmar cópia / migração',
+      titulo: 'Confirmar cópia',
       botao: 'Confirmar e copiar',
-      resumo: `${dados.servidor.host}:${dados.servidor.porta}/${bancoOrigem} → ${destinoResumo.host}:${destinoResumo.porta}/${bancoDestino}`,
     },
     ativar: {
       titulo: 'Confirmar ativação',
@@ -1208,7 +1271,7 @@ export function ModalConfirmacaoBanco({
         {erro && <Notice tone="danger">{erro}</Notice>}
 
         {acao === 'preparar' && (
-          <CampoFormulario rotulo="Banco a preparar">
+          <CampoFormulario rotulo={`Banco a preparar · ${destinoResumo.host}`}>
             <select
               data-testid="banco.modal.banco-preparar"
               value={bancoDestino}
@@ -1229,7 +1292,7 @@ export function ModalConfirmacaoBanco({
 
         {acao === 'copiar' && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <CampoFormulario rotulo="Banco de origem">
+            <CampoFormulario rotulo={`Origem · ${dados.servidor.host}`}>
               <select
                 data-testid="banco.modal.banco-origem"
                 value={bancoOrigem}
@@ -1238,13 +1301,13 @@ export function ModalConfirmacaoBanco({
               >
                 {listaOrigem.map((nome) => (
                   <option key={nome} value={nome}>
-                    {nome}
+                    {nome === dados.servidor.banco ? `${nome} (atual)` : nome}
                   </option>
                 ))}
               </select>
             </CampoFormulario>
 
-            <CampoFormulario rotulo="Banco de destino">
+            <CampoFormulario rotulo={`Destino · ${destinoResumo.host}`}>
               <select
                 data-testid="banco.modal.banco-destino"
                 value={bancoDestino}
@@ -1267,7 +1330,9 @@ export function ModalConfirmacaoBanco({
         {exigirSobrescritaAtual && (
           <div className="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-3" data-testid="banco.modal.sobrescrita">
             <span className="text-[13px] font-semibold text-warning">
-              O banco {bancoDestino} já possui dados e será sobrescrito.
+              {acao === 'preparar'
+                ? 'O banco selecionado já possui dados e será sobrescrito.'
+                : 'O destino já possui dados e será sobrescrito.'}
             </span>
             <label className="flex cursor-pointer items-start gap-2 text-[13px] text-ink">
               <input
@@ -1277,7 +1342,7 @@ export function ModalConfirmacaoBanco({
                 onChange={(e) => setSobrescrever(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-accent"
               />
-              <span>Confirmo a sobrescrita do banco {bancoDestino}.</span>
+              <span>{acao === 'preparar' ? 'Confirmo sobrescrever o banco.' : 'Confirmo sobrescrever o destino.'}</span>
             </label>
           </div>
         )}

@@ -28,7 +28,7 @@ vi.mock('@/components/portal/base', async (original) => {
   };
 });
 
-const { CHAVE_BANCO_STATUS, ConteudoBancoDados, ModalConfirmacaoBanco, TelaBancoDados } = await import(
+const { CHAVE_BANCO_STATUS, ConteudoBancoDados, ModalConfirmacaoBanco, PainelCopiaBanco, TelaBancoDados } = await import(
   '@/components/portal/tela-banco-dados'
 );
 
@@ -271,7 +271,7 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(htmlBuscando).toContain('>Atualizando…</button>');
   });
 
-  it('renderiza bloqueio 403 exclusivo do Master e modais Confirmar preparo e Confirmar cópia / migração com seletores, senha clara e sobrescrita automática', () => {
+  it('renderiza bloqueio 403 exclusivo do Master e modais Confirmar preparo e Confirmar cópia sem redundância (cada IP 1 única vez)', () => {
     const qc = new QueryClient();
     const html403 = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
@@ -301,11 +301,29 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
       />,
     );
     expect(htmlPreparar).toContain('Confirmar preparo');
-    expect(htmlPreparar).toContain('Banco a preparar');
+    expect(htmlPreparar).toContain('Banco a preparar · 10.42.0.45');
     expect(htmlPreparar).toContain('data-testid="banco.modal.banco-preparar"');
     expect(htmlPreparar).toContain('Senha de login do Master (Macuxi FDV)');
     expect(htmlPreparar).toContain('Não é a senha do PostgreSQL.');
+    expect(htmlPreparar).not.toContain('10.42.0.45:5432');
+    expect([...htmlPreparar.matchAll(/10\.42\.0\.45/g)]).toHaveLength(1);
     expect(htmlPreparar).not.toContain('banco.modal.checkbox-sobrescrita');
+
+    const htmlPrepararComDados = renderToStaticMarkup(
+      <ModalConfirmacaoBanco
+        acao="preparar"
+        dados={STATUS_OK}
+        destinoResumo={{ host: '10.42.0.45', porta: '5432', banco: 'macuxi_fdv' }}
+        bancosDestino={TESTE_MULTIBANCO.bancos_destino}
+        exigirTotp={false}
+        onPedirTotp={() => undefined}
+        onClose={() => undefined}
+        onConfirmar={async () => undefined}
+      />,
+    );
+    expect(htmlPrepararComDados).toContain('O banco selecionado já possui dados e será sobrescrito.');
+    expect(htmlPrepararComDados).toContain('Confirmo sobrescrever o banco.');
+    expect([...htmlPrepararComDados.matchAll(/10\.42\.0\.45/g)]).toHaveLength(1);
 
     const htmlCopiar = renderToStaticMarkup(
       <ModalConfirmacaoBanco
@@ -320,16 +338,64 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
         onConfirmar={async () => undefined}
       />,
     );
-    expect(htmlCopiar).toContain('Confirmar cópia / migração');
-    expect(htmlCopiar).toContain('Banco de origem');
-    expect(htmlCopiar).toContain('Banco de destino');
+    expect(htmlCopiar).toContain('>Confirmar cópia<');
+    expect(htmlCopiar).not.toContain('Confirmar cópia / migração');
+    expect(htmlCopiar).not.toContain('10.42.0.18:5432');
+    expect(htmlCopiar).not.toContain('10.42.0.45:5432');
+    expect(htmlCopiar).toContain('Origem · 10.42.0.18');
+    expect(htmlCopiar).toContain('Destino · 10.42.0.45');
     expect(htmlCopiar).toContain('data-testid="banco.modal.banco-origem"');
     expect(htmlCopiar).toContain('data-testid="banco.modal.banco-destino"');
+    // (atual) aparece somente no banco ativo da origem
+    expect(htmlCopiar).toContain('>macuxi (atual)<');
+    expect(htmlCopiar).toContain('>macuxi_staging<');
+    expect(htmlCopiar).not.toContain('macuxi_staging (atual)');
+    expect(htmlCopiar).not.toContain('macuxi_fdv (atual)');
+    // Regra estrita "uma informação, um lugar": cada IP aparece 1 única vez
+    expect([...htmlCopiar.matchAll(/10\.42\.0\.18/g)]).toHaveLength(1);
+    expect([...htmlCopiar.matchAll(/10\.42\.0\.45/g)]).toHaveLength(1);
+    // Caixa amarela de sobrescrita enxuta, sem repetir IP nem nome do banco
+    expect(htmlCopiar).toContain('O destino já possui dados e será sobrescrito.');
+    expect(htmlCopiar).toContain('Confirmo sobrescrever o destino.');
+    expect(htmlCopiar).toContain('banco.modal.checkbox-sobrescrita');
     expect(htmlCopiar).toContain('Senha de login do Master (Macuxi FDV)');
     expect(htmlCopiar).toContain('Não é a senha do PostgreSQL.');
     expect(htmlCopiar).toContain('Código 2FA (6 dígitos)');
-    // Destino macuxi_fdv tem situacao 'preparado' (68 tabelas) -> sobrescrita ativada automaticamente
-    expect(htmlCopiar).toContain('banco.modal.checkbox-sobrescrita');
+  });
+
+  it('PainelCopiaBanco exibe spinner no topo, cronômetro mm:ss, barra de progresso animada e spinner na etapa ativa com detalhe vivo', () => {
+    const progressoVivo: ProgressoOperacaoBanco = {
+      operacao_id: '33333333-3333-4333-8333-333333333333',
+      tipo: 'copiar',
+      status: 'em_andamento',
+      etapa_atual: 3,
+      progresso_pct: 55,
+      etapas: [
+        { numero: 1, codigo: 'validar_destino', titulo: 'Validar destino', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:00Z', concluida_em_utc: '2026-12-05T22:00:05Z', detalhe: 'PG 16.4, vector 0.8.0, TLS ativo' },
+        { numero: 2, codigo: 'pausar_worker', titulo: 'Pausar worker', status: 'concluida', iniciada_em_utc: '2026-12-05T22:00:05Z', concluida_em_utc: '2026-12-05T22:00:08Z', detalhe: 'Worker pausado com segurança' },
+        { numero: 3, codigo: 'preparar_e_copiar', titulo: 'Preparar extensão, papéis SCRAM e copiar banco', status: 'em_andamento', iniciada_em_utc: '2026-12-05T22:00:08Z', concluida_em_utc: null, detalhe: 'Passo 2/4 · Gerando backup da origem (pg_dump)…' },
+        { numero: 4, codigo: 'conferencia_pos_copia', titulo: 'Conferência pós-cópia', status: 'pendente', iniciada_em_utc: null, concluida_em_utc: null, detalhe: null },
+      ],
+      conferencia_pos_copia: null,
+      pronto_para_ativar: false,
+      worker_retomado: false,
+      erro_codigo: null,
+      erro_mensagem: null,
+      iniciada_em_utc: '2026-12-05T22:00:00Z',
+      atualizada_em_utc: '2026-12-05T22:00:42Z',
+      concluida_em_utc: null,
+    };
+
+    const htmlVivo = renderToStaticMarkup(<PainelCopiaBanco progresso={progressoVivo} />);
+    expect(htmlVivo).toContain('data-testid="banco.copia.spinner"');
+    expect(htmlVivo).toContain('animate-spin');
+    expect(htmlVivo).toContain('Em andamento · 55% · 00:42');
+    expect(htmlVivo).toContain('data-testid="banco.copia.barra"');
+    expect(htmlVivo).toContain('animate-pulse');
+    expect(htmlVivo).toContain('width:55%');
+    expect(htmlVivo).toContain('data-testid="banco.copia.etapa.3.spinner"');
+    expect(htmlVivo).toContain('Passo 2/4 · Gerando backup da origem (pg_dump)…');
+    expect(htmlVivo).toContain('font-medium text-accent-ink');
   });
 
   it('cumpre regras de design-de-marca: zero cor literal, zero Badge verde e delega casca ao AppShell (sem MolduraPlataforma duplicada)', () => {
@@ -339,5 +405,6 @@ describe('Frente D: TelaBancoDados (/config › Banco de Dados)', () => {
     expect(fonte).not.toContain('tone="success"');
     expect(fonte).not.toContain('MolduraPlataforma');
     expect(fonte).toContain('<RodapeFixo>');
+    expect(fonte).toContain('timer-permitido: cronômetro visual de 1 s somente enquanto cópia está em_andamento');
   });
 });
