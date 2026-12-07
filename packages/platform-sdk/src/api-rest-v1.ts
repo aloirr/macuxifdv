@@ -16,7 +16,7 @@ import { hmacSha256Bytes, hmacSha256Hex, timingSafeEqualBytes, utf8Bytes } from 
 /** Prefixo canônico completo da API REST própria do FDV (sem restrição de nome). */
 export const PREFIXO_API_REST_CANONICO = '/integracao/v1' as const;
 
-/** Prefixo do alias REST curto do FDV (`catalogo` usa `/v1/catalogo-nos` para evitar colisão com o BKO/App). */
+/** Prefixo do alias REST curto do FDV (`/v1/<recurso>`, mapeamento 1:1 para os 16 recursos; ADR 0096). */
 export const PREFIXO_API_REST_ALIAS = '/v1' as const;
 
 /** Contexto HKDF-SHA256 para cifrar a Chave de API gerada no Macuxi ERP (RN-INT-28). */
@@ -99,14 +99,13 @@ export function mascararPrefixoSegredo(segredo: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 2. Catálogo canônico dos 17 recursos REST do FDV (14 alinhados ADR 0027 + 3 exclusivos FDV — RN-INT-25)
+// 2. Catálogo canônico dos 16 recursos REST do FDV (13 alinhados ADR 0027/0035 + 3 exclusivos FDV — RN-INT-25, ADR 0096)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Os 14 recursos alinhados 1:1 com a ADR 0027 do Macuxi ERP. */
+/** Os 13 recursos alinhados com a ADR 0027 / ADR 0035 do Macuxi ERP (`arvore_catalogo` embutida em `produtos`). */
 export const RECURSOS_ALINHADOS_ADR_0027 = [
   'filiais',
   'vendedores',
-  'catalogo',
   'formas-pagamento',
   'prazos-pagamento',
   'produtos',
@@ -129,7 +128,7 @@ export const RECURSOS_EXCLUSIVOS_FDV = [
 ] as const;
 export type RecursoExclusivoFdv = (typeof RECURSOS_EXCLUSIVOS_FDV)[number];
 
-/** Os 17 recursos oficiais da API REST do Macuxi FDV (ADR 0089 §2.2). */
+/** Os 16 recursos oficiais da API REST do Macuxi FDV (ADR 0089 §2.2, atualizado pela ADR 0096). */
 export const RECURSOS_API_REST_FDV = [
   ...RECURSOS_ALINHADOS_ADR_0027,
   ...RECURSOS_EXCLUSIVOS_FDV,
@@ -137,11 +136,10 @@ export const RECURSOS_API_REST_FDV = [
 export const RecursoApiRestFdv = z.enum(RECURSOS_API_REST_FDV);
 export type RecursoApiRestFdv = z.infer<typeof RecursoApiRestFdv>;
 
-/** Ordem de dependência para sincronização delta ERP → FDV (RN-INT-04 / RN-INT-32). */
+/** Ordem de dependência para sincronização delta ERP → FDV (RN-INT-04 / RN-INT-32, ADR 0096). */
 export const ORDEM_DELTA_RECURSOS_ERP: readonly RecursoAlinhadoErp[] = Object.freeze([
   'filiais',
   'vendedores',
-  'catalogo',
   'formas-pagamento',
   'prazos-pagamento',
   'produtos',
@@ -181,7 +179,7 @@ export type EntidadeLegadaHubFdv = (typeof ENTIDADES_LEGADAS_HUB_FDV)[number];
 
 export interface MetadadosRecursoRestFdv {
   readonly recurso: RecursoApiRestFdv;
-  /** Segmento usado sob `/v1/<segmento>` (`catalogo-nos` para `catalogo`, evitando colisão com `/v1/catalogo/*`). */
+  /** Segmento usado sob `/v1/<segmento>` (mapeamento 1:1 com `recurso` após a ADR 0096). */
   readonly segmentoAliasV1: string;
   readonly caminhoCanonico: string;
   readonly caminhoAliasV1: string;
@@ -215,11 +213,10 @@ function defRecurso(
   });
 }
 
-/** Metadados congelados dos 17 recursos REST do FDV (ADR 0089 §2.2). */
+/** Metadados congelados dos 16 recursos REST do FDV (ADR 0089 §2.2, ADR 0096). */
 export const METADADOS_RECURSOS_REST_FDV: Readonly<Record<RecursoApiRestFdv, MetadadosRecursoRestFdv>> = Object.freeze({
   filiais: defRecurso('filiais', 'alinhado_adr_0027', 'core', ACOES_COM_LOTE, 'filial'),
   vendedores: defRecurso('vendedores', 'alinhado_adr_0027', 'core', ACOES_COM_LOTE, 'vendedor'),
-  catalogo: defRecurso('catalogo', 'alinhado_adr_0027', 'catalogo', ACOES_COM_LOTE, 'catalogo_no', 'catalogo-nos'),
   'formas-pagamento': defRecurso('formas-pagamento', 'alinhado_adr_0027', 'vendedor', ACOES_COM_LOTE, 'forma_pagamento'),
   'prazos-pagamento': defRecurso('prazos-pagamento', 'alinhado_adr_0027', 'vendedor', ACOES_COM_LOTE, 'prazo_pagamento'),
   produtos: defRecurso('produtos', 'alinhado_adr_0027', 'catalogo', ACOES_COM_LOTE, 'produto'),
@@ -236,18 +233,18 @@ export const METADADOS_RECURSOS_REST_FDV: Readonly<Record<RecursoApiRestFdv, Met
   rotas: defRecurso('rotas', 'exclusivo_fdv', 'core', ACOES_COM_LOTE, 'rota'),
 });
 
-/** Mapa `segmento alias /v1/ -> recurso canônico` (ex.: `'catalogo-nos' -> 'catalogo'`). */
+/** Mapa `segmento alias /v1/ -> recurso canônico` (mapeamento 1:1 para os 16 recursos REST do FDV). */
 export const MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO: Readonly<Record<string, RecursoApiRestFdv>> = Object.freeze(
   Object.fromEntries(
     RECURSOS_API_REST_FDV.map((r) => [METADADOS_RECURSOS_REST_FDV[r].segmentoAliasV1, r]),
   ) as Record<string, RecursoApiRestFdv>,
 );
 
-/** Mapa 1:1 das 16 entidades legadas do Hub para o recurso REST canônico do FDV. */
+/** Mapa das 16 entidades legadas do Hub para o recurso REST canônico do FDV (`catalogo_no` e `produto_unidade` convergem em `produtos`, ADR 0096). */
 export const MAPA_ENTIDADE_LEGADA_PARA_RECURSO_FDV: Readonly<Record<EntidadeLegadaHubFdv, RecursoApiRestFdv>> = Object.freeze({
   filial: 'filiais',
   vendedor: 'vendedores',
-  catalogo_no: 'catalogo',
+  catalogo_no: 'produtos',
   forma_pagamento: 'formas-pagamento',
   prazo_pagamento: 'prazos-pagamento',
   produto: 'produtos',
@@ -265,7 +262,7 @@ export const MAPA_ENTIDADE_LEGADA_PARA_RECURSO_FDV: Readonly<Record<EntidadeLega
 
 const CONJUNTO_EXCLUSIVOS_FDV = new Set<string>(RECURSOS_EXCLUSIVOS_FDV);
 
-/** Resolve nome canônico REST, segmento de alias (`/v1/catalogo-nos`) ou entidade legada (`cliente_endereco`, `produto_unidade`). */
+/** Resolve nome canônico REST, segmento de alias `/v1/<recurso>` ou entidade legada (`catalogo_no`, `cliente_endereco`, `produto_unidade`). */
 export function resolverRecursoRestFdv(nome: string): RecursoApiRestFdv | null {
   if ((RECURSOS_API_REST_FDV as readonly string[]).includes(nome)) {
     return nome as RecursoApiRestFdv;
@@ -400,7 +397,7 @@ export type ResultadoBloqueioHubPorModo =
  * - Em `hub_proprio`, escritas são permitidas;
  * - Em `compatibilidade_maxpedido` → bloqueia TODAS as escritas no Hub (inclusive transportadoras, tabelas-escalonadas
  *   e rotas, pois o Modo 3 ingere esses dados) com HTTP `409 MODO_COMPAT_MAXPEDIDO_ATIVO`;
- * - Em `consumidor_erp_rest` e `em_virada_validacao`, os 3 recursos exclusivos do FDV permanecem permitidos e os 14
+ * - Em `consumidor_erp_rest` e `em_virada_validacao`, os 3 recursos exclusivos do FDV permanecem permitidos e os 13
  *   alinhados ao ERP são bloqueados com HTTP `409`.
  */
 export function bloqueioHubPorModo(entrada: {
@@ -507,7 +504,7 @@ export const ESCOPO_LEGADO_CONECTOR = 'integracao.v1' as const;
 
 export type EscopoApiRestFdv = `${RecursoApiRestFdv}:${AcaoEscopoRestFdv}`;
 
-/** Lista fechada de todos os escopos granulares válidos da matriz do FDV (66 escopos). */
+/** Lista fechada de todos os escopos granulares válidos da matriz do FDV (62 escopos). */
 export const ESCOPOS_API_REST_FDV_VALIDOS: readonly EscopoApiRestFdv[] = Object.freeze(
   RECURSOS_API_REST_FDV.flatMap((recurso) =>
     METADADOS_RECURSOS_REST_FDV[recurso].acoesPermitidas.map((acao) => `${recurso}:${acao}` as EscopoApiRestFdv),
@@ -532,7 +529,7 @@ export function montarEscopoRestFdv(recurso: RecursoApiRestFdv, acao: AcaoEscopo
 }
 
 export interface ContextoLegadoConector {
-  /** Entidades ou recursos habilitados no cadastro do Conector legado. Se omitido, assume todas as 15 entidades de carga. */
+  /** Entidades ou recursos habilitados no cadastro do Conector legado. Se omitido, assume todos os 14 recursos de carga. */
   readonly entidades?: readonly string[];
   /** Se o Conector tem `recebe_pedidos = true` (libera `pedidos:ler,escrever` e `pre-cadastros:ler,escrever`). */
   readonly recebePedidos?: boolean;
@@ -544,7 +541,7 @@ const RECURSOS_CARGA_FDV: readonly RecursoApiRestFdv[] = Object.freeze(
 
 /**
  * Expande uma credencial legada `integracao.v1` nos escopos granulares equivalentes (`RN-INT-26`):
- * - `ler`, `escrever`, `lote` para cada entidade cadastrada no Conector (ou todos os 15 recursos de carga quando omitido);
+ * - `ler`, `escrever`, `lote` para cada entidade cadastrada no Conector (ou todos os 14 recursos de carga quando omitido);
  * - `pedidos:ler,escrever` e `pre-cadastros:ler,escrever` quando `recebePedidos` for `true` (padrão `true` se omitido).
  * Webhooks não pertencem ao escopo legado `integracao.v1`.
  */
@@ -612,7 +609,7 @@ export interface PresetEscoposRestFdv {
   readonly escopos: readonly EscopoApiRestFdv[];
 }
 
-/** Presets oficiais da tela `/config › Integração` no modo `API REST do Macuxi FDV` (ADR 0089 §2.3). */
+/** Presets oficiais da tela `/config › Integração` no modo `API REST do Macuxi FDV` (ADR 0089 §2.3, ADR 0096). */
 export const PRESETS_ESCOPOS_REST_FDV: Readonly<Record<PresetEscoposRestFdvId, PresetEscoposRestFdv>> = Object.freeze({
   conector_erp_local: Object.freeze({
     id: 'conector_erp_local',
@@ -623,13 +620,13 @@ export const PRESETS_ESCOPOS_REST_FDV: Readonly<Record<PresetEscoposRestFdvId, P
   erp_nuvem_rest: Object.freeze({
     id: 'erp_nuvem_rest',
     rotulo: 'ERP Nuvem (REST)',
-    descricao: 'Todos os escopos válidos (leitura, escrita, lote onde permitido e webhook) nos 17 recursos do FDV.',
+    descricao: 'Todos os escopos válidos (leitura, escrita, lote onde permitido e webhook) nos 16 recursos do FDV.',
     escopos: ESCOPOS_API_REST_FDV_VALIDOS,
   }),
   bi_somente_leitura: Object.freeze({
     id: 'bi_somente_leitura',
     rotulo: 'BI somente leitura',
-    descricao: 'Somente leitura em todos os 17 recursos licenciados do FDV.',
+    descricao: 'Somente leitura em todos os 16 recursos licenciados do FDV.',
     escopos: Object.freeze<EscopoApiRestFdv[]>(RECURSOS_API_REST_FDV.map((r) => `${r}:ler` as EscopoApiRestFdv)),
   }),
 });

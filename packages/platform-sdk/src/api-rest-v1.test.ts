@@ -59,7 +59,7 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
     expect(MODO_INTEGRACAO_PADRAO).toBe('hub_proprio');
   });
 
-  it('RN-INT-24: em consumidor_erp_rest bloqueia escrita nas 14 entidades alinhadas ao ERP com 409 MODO_CONSUMIDOR_ERP_ATIVO', () => {
+  it('RN-INT-24: em consumidor_erp_rest bloqueia escrita nas 13 entidades alinhadas ao ERP com 409 MODO_CONSUMIDOR_ERP_ATIVO', () => {
     for (const recurso of RECURSOS_ALINHADOS_ADR_0027) {
       const r = bloqueioHubPorModo({ modo: 'consumidor_erp_rest', recursoOuEntidade: recurso });
       expect(r.bloqueado).toBe(true);
@@ -70,16 +70,18 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
       }
     }
 
-    // Também bloqueia usando nomes de entidades legadas do Hub
-    const legado = bloqueioHubPorModo({ modo: 'consumidor_erp_rest', recursoOuEntidade: 'cliente_endereco', operacao: 'escrita' });
-    expect(legado.bloqueado).toBe(true);
-    if (legado.bloqueado) {
-      expect(legado.status).toBe(409);
-      expect(legado.codigo).toBe('MODO_CONSUMIDOR_ERP_ATIVO');
+    // Também bloqueia usando nomes de entidades legadas do Hub (incluindo catalogo_no -> produtos, ADR 0096)
+    for (const entidadeLegada of ['cliente_endereco', 'catalogo_no']) {
+      const legado = bloqueioHubPorModo({ modo: 'consumidor_erp_rest', recursoOuEntidade: entidadeLegada, operacao: 'escrita' });
+      expect(legado.bloqueado).toBe(true);
+      if (legado.bloqueado) {
+        expect(legado.status).toBe(409);
+        expect(legado.codigo).toBe('MODO_CONSUMIDOR_ERP_ATIVO');
+      }
     }
   });
 
-  it('RN-INT-24: em em_virada_validacao bloqueia escrita nas 14 entidades alinhadas ao ERP com 409 EM_VIRADA_VALIDACAO', () => {
+  it('RN-INT-24: em em_virada_validacao bloqueia escrita nas 13 entidades alinhadas ao ERP com 409 EM_VIRADA_VALIDACAO', () => {
     const r = bloqueioHubPorModo({ modo: 'em_virada_validacao', recursoOuEntidade: 'clientes' });
     expect(r.bloqueado).toBe(true);
     if (r.bloqueado) {
@@ -187,34 +189,33 @@ describe('API REST v1 do Macuxi FDV — Modos e Trava Anti-duplicidade (RN-INT-2
   });
 });
 
-describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor Delta (RN-INT-25)', () => {
-  it('RN-INT-25: catálogo tem exatamente 17 recursos (14 alinhados ADR 0027 + 3 exclusivos FDV) e alias /v1/catalogo-nos sem colisão', () => {
-    expect(RECURSOS_ALINHADOS_ADR_0027).toHaveLength(14);
+describe('API REST v1 do Macuxi FDV — Catálogo de 16 recursos, :id e Cursor Delta (RN-INT-25, ADR 0096)', () => {
+  it('RN-INT-25: catálogo tem exatamente 16 recursos (13 alinhados ADR 0027/0035 + 3 exclusivos FDV), sem catalogo nem /v1/catalogo-nos', () => {
+    expect(RECURSOS_ALINHADOS_ADR_0027).toHaveLength(13);
+    expect(RECURSOS_ALINHADOS_ADR_0027).not.toContain('catalogo');
     expect(RECURSOS_EXCLUSIVOS_FDV).toEqual(['transportadoras', 'tabelas-escalonadas', 'rotas']);
-    expect(RECURSOS_API_REST_FDV).toHaveLength(17);
+    expect(RECURSOS_API_REST_FDV).toHaveLength(16);
+    expect(RECURSOS_API_REST_FDV).not.toContain('catalogo');
 
     expect(PREFIXO_API_REST_CANONICO).toBe('/integracao/v1');
     expect(PREFIXO_API_REST_ALIAS).toBe('/v1');
 
-    // Colisão de /v1/catalogo resolvida com /v1/catalogo-nos
-    expect(METADADOS_RECURSOS_REST_FDV.catalogo.caminhoCanonico).toBe('/integracao/v1/catalogo');
-    expect(METADADOS_RECURSOS_REST_FDV.catalogo.caminhoAliasV1).toBe('/v1/catalogo-nos');
-    expect(MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO['catalogo-nos']).toBe('catalogo');
+    // Recurso separado `catalogo` e alias `/v1/catalogo-nos` foram removidos na ADR 0096
+    expect(MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO['catalogo-nos']).toBeUndefined();
     expect(MAPA_SEGMENTO_ALIAS_V1_PARA_RECURSO['catalogo']).toBeUndefined();
 
-    // Todos os demais 16 recursos mapeiam 1:1 para /v1/<recurso>
+    // Todos os 16 recursos mapeiam 1:1 para /v1/<recurso>
     for (const r of RECURSOS_API_REST_FDV) {
       expect(METADADOS_RECURSOS_REST_FDV[r].caminhoCanonico).toBe(`/integracao/v1/${r}`);
-      if (r !== 'catalogo') {
-        expect(METADADOS_RECURSOS_REST_FDV[r].caminhoAliasV1).toBe(`/v1/${r}`);
-      }
+      expect(METADADOS_RECURSOS_REST_FDV[r].caminhoAliasV1).toBe(`/v1/${r}`);
       const origemEsperada = (RECURSOS_EXCLUSIVOS_FDV as readonly string[]).includes(r) ? 'exclusivo_fdv' : 'alinhado_adr_0027';
       expect(METADADOS_RECURSOS_REST_FDV[r].origem).toBe(origemEsperada);
     }
 
-    // Resolução por nome canônico, alias e entidade legada
-    expect(resolverRecursoRestFdv('catalogo-nos')).toBe('catalogo');
-    expect(resolverRecursoRestFdv('catalogo_no')).toBe('catalogo');
+    // Resolução por nome canônico, alias e entidade legada (`catalogo_no` -> `produtos`, ADR 0096)
+    expect(resolverRecursoRestFdv('catalogo-nos')).toBeNull();
+    expect(resolverRecursoRestFdv('catalogo')).toBeNull();
+    expect(resolverRecursoRestFdv('catalogo_no')).toBe('produtos');
     expect(resolverRecursoRestFdv('cliente_endereco')).toBe('enderecos');
     expect(resolverRecursoRestFdv('produto_unidade')).toBe('produtos');
     expect(resolverRecursoRestFdv('tabela_escalonada')).toBe('tabelas-escalonadas');
@@ -224,6 +225,7 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
     expect(ehRecursoExclusivoFdv('tabela_escalonada')).toBe(true);
     expect(ehRecursoExclusivoFdv('rota')).toBe(true);
     expect(ehRecursoExclusivoFdv('clientes')).toBe(false);
+    expect(ehRecursoExclusivoFdv('catalogo_no')).toBe(false);
   });
 
   it('RN-INT-25: analisarIdentificadorRest distingue UUID de ext:<external_id> sem fallback silencioso e previne double-decoding', () => {
@@ -312,9 +314,10 @@ describe('API REST v1 do Macuxi FDV — Catálogo de 17 recursos, :id e Cursor D
 });
 
 describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integracao.v1 e Presets (RN-INT-26)', () => {
-  it('RN-INT-26: matriz de escopos e schemas Zod bloqueiam ações não permitidas (pedidos:lote, pre-cadastros:lote) e autorizam escopo explícito', () => {
-    // 15 recursos * 4 ações + 2 filas * 3 ações = 66 escopos válidos
-    expect(ESCOPOS_API_REST_FDV_VALIDOS).toHaveLength(66);
+  it('RN-INT-26: matriz de escopos e schemas Zod bloqueiam ações não permitidas (pedidos:lote, pre-cadastros:lote, catalogo:*) e autorizam escopo explícito', () => {
+    // 14 recursos * 4 ações + 2 filas * 3 ações = 62 escopos válidos (ADR 0096)
+    expect(ESCOPOS_API_REST_FDV_VALIDOS).toHaveLength(62);
+    expect(ESCOPOS_API_REST_FDV_VALIDOS.some((e) => e.startsWith('catalogo:'))).toBe(false);
     expect(montarEscopoRestFdv('pedidos', 'lote')).toBeNull();
     expect(montarEscopoRestFdv('pre-cadastros', 'lote')).toBeNull();
     expect(montarEscopoRestFdv('produtos', 'lote')).toBe('produtos:lote');
@@ -329,18 +332,20 @@ describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integra
     expect(EscopoApiRestFdvSchema.safeParse('pedidos:escrever').success).toBe(true);
     expect(EscopoApiRestFdvSchema.safeParse('pedidos:lote').success).toBe(false);
     expect(EscopoApiRestFdvSchema.safeParse('pre-cadastros:lote').success).toBe(false);
+    expect(EscopoApiRestFdvSchema.safeParse('catalogo:ler').success).toBe(false);
     expect(EscopoApiRestFdvSchema.safeParse(ESCOPO_LEGADO_CONECTOR).success).toBe(false);
     expect(EscopoApiRestFdvSchema.safeParse('recurso-invalido:ler').success).toBe(false);
 
     expect(EscopoCredencialFdvSchema.safeParse(ESCOPO_LEGADO_CONECTOR).success).toBe(true);
     expect(EscopoCredencialFdvSchema.safeParse('clientes:webhook').success).toBe(true);
     expect(EscopoCredencialFdvSchema.safeParse('pedidos:lote').success).toBe(false);
+    expect(EscopoCredencialFdvSchema.safeParse('catalogo:lote').success).toBe(false);
     expect(EscopoCredencialFdvSchema.safeParse('integracao.v2').success).toBe(false);
   });
 
-  it('RN-INT-26: chave legada integracao.v1 preserva 100% de compatibilidade com Conectores on-premise (incluindo lista vazia e duplicados)', () => {
+  it('RN-INT-26: chave legada integracao.v1 preserva 100% de compatibilidade com Conectores on-premise (incluindo catalogo_no, lista vazia e duplicados)', () => {
     const legada = [ESCOPO_LEGADO_CONECTOR];
-    // Sem contexto restritivo: cobre todos os 15 recursos de carga + pedidos/pre-cadastros (ler/escrever), sem webhook
+    // Sem contexto restritivo: cobre todos os 14 recursos de carga + pedidos/pre-cadastros (ler/escrever), sem webhook
     expect(escopoRestPermitido(legada, 'clientes', 'ler')).toBe(true);
     expect(escopoRestPermitido(legada, 'clientes', 'escrever')).toBe(true);
     expect(escopoRestPermitido(legada, 'clientes', 'lote')).toBe(true);
@@ -376,10 +381,10 @@ describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integra
       'pre-cadastros:escrever',
     ]);
 
-    // Entidades duplicadas, aliases mapeando para o mesmo recurso e itens sem lote/inexistentes
+    // Entidades duplicadas, aliases mapeando para o mesmo recurso (`catalogo_no` e `produto_unidade` -> `produtos`) e itens sem lote/inexistentes
     expect(
       expandirEscopoLegadoConector({
-        entidades: ['produto', 'produto_unidade', 'produtos', 'produto', 'pedidos', 'inexistente'],
+        entidades: ['produto', 'produto_unidade', 'catalogo_no', 'produtos', 'produto', 'pedidos', 'inexistente'],
         recebePedidos: false,
       }),
     ).toEqual(['produtos:ler', 'produtos:escrever', 'produtos:lote']);
@@ -393,10 +398,12 @@ describe('API REST v1 do Macuxi FDV — Escopos <recurso>:<acao>, Legado integra
     expect(PRESETS_ESCOPOS_REST_FDV.conector_erp_local.escopos).not.toContain('clientes:webhook');
 
     expect(PRESETS_ESCOPOS_REST_FDV.erp_nuvem_rest.rotulo).toBe('ERP Nuvem (REST)');
+    expect(PRESETS_ESCOPOS_REST_FDV.erp_nuvem_rest.descricao).toContain('16 recursos');
     expect(PRESETS_ESCOPOS_REST_FDV.erp_nuvem_rest.escopos).toEqual(ESCOPOS_API_REST_FDV_VALIDOS);
 
     expect(PRESETS_ESCOPOS_REST_FDV.bi_somente_leitura.rotulo).toBe('BI somente leitura');
-    expect(PRESETS_ESCOPOS_REST_FDV.bi_somente_leitura.escopos).toHaveLength(17);
+    expect(PRESETS_ESCOPOS_REST_FDV.bi_somente_leitura.descricao).toContain('16 recursos');
+    expect(PRESETS_ESCOPOS_REST_FDV.bi_somente_leitura.escopos).toHaveLength(16);
     expect(PRESETS_ESCOPOS_REST_FDV.bi_somente_leitura.escopos.every((e) => e.endsWith(':ler'))).toBe(true);
 
     // Filtro por licença: empresa só com core + integracao exclui recursos de catalogo e vendedor
@@ -664,7 +671,8 @@ describe('API REST v1 do Macuxi FDV — Cadência Delta e Ordem de Dependência 
       demais: 60,
     });
     expect(BACKOFF_CONSUMIDOR_ERP_MINUTOS).toEqual([1, 2, 4, 8, 16]);
-    expect(ORDEM_DELTA_RECURSOS_ERP).toHaveLength(12);
+    expect(ORDEM_DELTA_RECURSOS_ERP).toHaveLength(11);
+    expect(ORDEM_DELTA_RECURSOS_ERP).not.toContain('catalogo');
     expect(ORDEM_DELTA_RECURSOS_ERP.indexOf('filiais')).toBeLessThan(ORDEM_DELTA_RECURSOS_ERP.indexOf('vendedores'));
     expect(ORDEM_DELTA_RECURSOS_ERP.indexOf('produtos')).toBeLessThan(ORDEM_DELTA_RECURSOS_ERP.indexOf('precos'));
     expect(ORDEM_DELTA_RECURSOS_ERP.indexOf('produtos')).toBeLessThan(ORDEM_DELTA_RECURSOS_ERP.indexOf('estoque'));
