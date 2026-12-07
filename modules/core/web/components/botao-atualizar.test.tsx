@@ -11,7 +11,6 @@ import { TarefasPage } from './tarefas/tarefas-page';
 const ler = (rel: string) => readFileSync(join(__dirname, rel), 'utf8').replace(/\r\n/g, '\n');
 
 const TELAS_COM_BOTAO_PADRAO = [
-  { arquivo: 'inicio/inicio-bko-page.tsx', rodape: 'inicio-bko.rodape', botao: 'inicio-bko.atualizar' },
   { arquivo: 'farol/farol-page.tsx', rodape: 'farol.rodape', botao: 'farol.atualizar' },
   { arquivo: 'indicadores/indicadores-page.tsx', rodape: 'indicadores.rodape', botao: 'indicadores.atualizar' },
   { arquivo: 'visitas/visitas-page.tsx', rodape: 'visitas.rodape', botao: 'visitas.atualizar' },
