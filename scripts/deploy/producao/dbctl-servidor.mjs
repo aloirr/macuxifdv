@@ -841,7 +841,7 @@ export function criarControladorDbctl(op = {}) {
   const minVectorMinor = typeof op.minVectorMinor === 'number' && Number.isInteger(op.minVectorMinor) ? op.minVectorMinor : 8;
   const exigirVector = op.exigirVector !== undefined ? Boolean(op.exigirVector) : process.env.MACUXI_EXIGIR_VECTOR === '1';
   const conferirRota = op.conferirRota ?? process.env.MACUXI_CONFERIR_ROTA !== '0';
-  const timeoutSaudeMs = op.timeoutSaudeMs ?? 30_000;
+  const timeoutSaudeMs = op.timeoutSaudeMs ?? Number(process.env.MACUXI_DBCTL_TIMEOUT_SAUDE_MS || 90_000);
   const intervaloSaudeMs = op.intervaloSaudeMs ?? 2_000;
   const relogio = op.relogio ?? (() => new Date());
   const executar = op.executar ?? executarComandoPadrao;

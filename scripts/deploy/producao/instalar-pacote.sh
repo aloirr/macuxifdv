@@ -230,6 +230,7 @@ Group=${SOCK_GRP}
 SupplementaryGroups=docker
 RuntimeDirectory=macuxi-fdv-dbctl macuxi-fdv-dbctl/tmp
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 Environment=MACUXI_DBCTL_SOCKET=${DIR_RUN_DBCTL}/fdv.sock
 Environment=MACUXI_DBCTL_CONFIG_DIR=${DIR_CONFIG}
 Environment=MACUXI_DBCTL_MASTER_KEY=${CHAVE_MESTRA}
