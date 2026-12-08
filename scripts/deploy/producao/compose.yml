@@ -24,7 +24,6 @@ x-imagem-api: &imagem-api
 x-ambiente-api: &ambiente-api
   NODE_ENV: production
   TZ: UTC
-  MACUXI_PG_BANCO: ${MACUXI_PG_BANCO:-macuxi}
   PGSSLMODE: ${MACUXI_PG_SSL_NODE:-no-verify}
   NODE_EXTRA_CA_CERTS: /certs/dbaas-ca.pem
   MACUXI_API_LOG: info
