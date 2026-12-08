@@ -1,8 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClienteSync } from '../../contracts';
-import { observacaoComCadastro, situacaoDoPreCadastro } from '../../domain';
+import { ENDERECO_IBGE_VAZIO, observacaoComCadastro, situacaoDoPreCadastro } from '../../domain';
 import { ROTULO_PRE_CADASTRO_NAO_ENVIADO, seloDoPreCadastro } from '@macuxi/ui/mobile/puro';
-import { clienteComDocumento, correcaoDoCliente, ENTIDADE_PRE_CADASTRO, entidadePreCadastro, montarPreCadastro, obrigatoriosDasLinhas, salvarPreCadastro, sobreporPreCadastros } from './pre-cadastro-local';
+import {
+  chaveRascunhoPreCadastro,
+  clienteComDocumento,
+  correcaoDoCliente,
+  ENTIDADE_PRE_CADASTRO,
+  entidadePreCadastro,
+  gravarRascunhoPreCadastro,
+  lerRascunhoPreCadastro,
+  limparRascunhoPreCadastro,
+  montarPreCadastro,
+  obrigatoriosDasLinhas,
+  salvarPreCadastro,
+  sobreporPreCadastros,
+  type ArmazenamentoRascunhoPreCadastro,
+  type RascunhoPreCadastro,
+} from './pre-cadastro-local';
 
 const ID = '3f1c2a52-3c1e-4f0a-9d49-7c4a5c0e1a11';
 const valores = { documento: '11.222.333/0001-81', razao_social: 'Mercado Boa Vista', telefone: '(92) 99999-0000' };
@@ -179,5 +194,53 @@ describe('pré-cadastro no aparelho (RN-CORE-78, RN-CORE-79)', () => {
     expect(clienteComDocumento([c], '11.222.333/0001-81')?.id).toBe(ID);
     expect(clienteComDocumento([c], '11.222.333/0001-81', ID)).toBeNull();
     expect(clienteComDocumento([c], '123')).toBeNull();
+  });
+
+  it('APP-UI-01: persiste rascunho SQLite offline (novo e correção com IBGE), preserva o mesmo UUID sem duplicar ao reconectar e limpa ao salvar/descartar', async () => {
+    const dados = new Map<string, unknown>();
+    const armazem: ArmazenamentoRascunhoPreCadastro = {
+      ler: async <T,>(chave: string) => (dados.has(chave) ? (structuredClone(dados.get(chave)) as T) : null),
+      gravar: async (chave: string, valor: unknown) => {
+        dados.set(chave, structuredClone(valor));
+      },
+      remover: async (chave: string) => {
+        dados.delete(chave);
+      },
+    };
+    const rascunhoNovo: RascunhoPreCadastro = {
+      id: ID,
+      cliente_id: null,
+      valores: { ...valores, uf: 'AM', cidade: 'Manaus' },
+      codigo_uf: '13',
+      codigo_municipio: '1302603',
+      complemento_principal: 'Sala 2',
+      cobranca_mesmo: false,
+      cobranca: { ...ENDERECO_IBGE_VAZIO, uf: 'AM', municipio: 'Manaus', logradouro: 'Av. Djalma Batista' },
+      entrega_mesmo: true,
+      entrega: { ...ENDERECO_IBGE_VAZIO },
+      revisao_base: null,
+      atualizado_em: '2026-12-08T00:00:00Z',
+    };
+
+    await gravarRascunhoPreCadastro(armazem, rascunhoNovo);
+    expect(dados.has(chaveRascunhoPreCadastro())).toBe(true);
+    const lido = await lerRascunhoPreCadastro(armazem);
+    expect(lido).toEqual(rascunhoNovo);
+
+    // Salva offline usando o mesmo UUID do rascunho e limpa o rascunho; reenvio após reconectar não duplica
+    const m = motorFalso();
+    await salvarPreCadastro(m as never, { id: lido!.id, valores: lido!.valores, obrigatorios: ['razao_social', 'documento'], online: false });
+    await limparRascunhoPreCadastro(armazem);
+    expect(await lerRascunhoPreCadastro(armazem)).toBeNull();
+    await salvarPreCadastro(m as never, { id: ID, valores: lido!.valores, obrigatorios: ['razao_social', 'documento'], online: true });
+    expect([...m.fila.keys()]).toEqual([ID]);
+
+    // Correção de cliente recusado: rascunho da mesma revisão restaura; se servidor avançou revisão, ignora rascunho antigo
+    const rascunhoCorrecao: RascunhoPreCadastro = { ...rascunhoNovo, cliente_id: ID, revisao_base: 2 };
+    await gravarRascunhoPreCadastro(armazem, rascunhoCorrecao, ID);
+    expect(await lerRascunhoPreCadastro(armazem, ID, 2)).toEqual(rascunhoCorrecao);
+    expect(await lerRascunhoPreCadastro(armazem, ID, 3)).toBeNull();
+    await limparRascunhoPreCadastro(armazem, ID);
+    expect(await lerRascunhoPreCadastro(armazem, ID, 2)).toBeNull();
   });
 });

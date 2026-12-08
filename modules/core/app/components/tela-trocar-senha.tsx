@@ -1,22 +1,25 @@
 /**
- * "Trocar senha" no Perfil (T-0178; RF-CORE-01; RN-CORE-32 e RN-CORE-34; docs/design/trocar-senha/spec.md). Componente de
- * apresentação, igual nos apps Campo e Gestão. Só online; a senha só vive na memória da tela e some ao sair.
+ * "Trocar senha" no Perfil (T-0178 / APP-UI-04; RF-CORE-01; RN-CORE-32 e RN-CORE-34; docs/design/trocar-senha/spec.md).
+ * Exporta `FolhaTrocarSenha` (superfície `Folha` com `evitarTeclado` e `rodapeFixo` F12 sobre o Perfil) e mantém
+ * `TelaTrocarSenha` 100% compatível para a rota `/trocar-senha`. Só online; a senha só vive na memória enquanto aberto e some ao sair.
  * `trocar` chama a API (o shell liga a `trocarMinhaSenha` e salva a sessão nova); em caso de erro LANÇA o erro HTTP do cliente
  * do app, com `codigo` (`CREDENCIAIS_INVALIDAS`, `RN-CORE-32`, `RN-CORE-34`, `MUITAS_TENTATIVAS`, `USUARIO_BLOQUEADO`...),
  * `detalhes` e `status`; sem rede, o `ErroSemConexao` do SDK. Sucesso: `aoConcluir` (o shell volta ao Perfil e mostra "Senha trocada.").
- * testIDs: trocar-senha.tela, .atual, .esqueci, .nova, .repita, .regras, .salvar, .aviso (e `<campo>.olho`).
+ * testIDs: trocar-senha.tela / trocar-senha.folha, .atual, .esqueci, .nova, .repita, .regras, .salvar, .cancelar, .fechar, .aviso, .sucesso (e `<campo>.olho`).
  */
 import {
   Banner,
+  Botao,
   Button,
   CampoSenha,
   CAMPO_REPITA_A_SENHA,
   CAMPO_SENHA_NOVA,
+  Folha,
   RegrasDaSenha,
   Screen,
 } from '@macuxi/ui/mobile';
-import { useRef, useState } from 'react';
-import { Pressable, Text, type TextInput } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, Text, View, type TextInput } from 'react-native';
 
 import {
   mensagemDaSenha,
@@ -41,7 +44,17 @@ export interface PropsTelaTrocarSenha {
   aoEsqueci: () => void;
 }
 
-export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: PropsTelaTrocarSenha) {
+export interface PropsFolhaTrocarSenha extends PropsTelaTrocarSenha {
+  visivel: boolean;
+  onFechar: () => void;
+}
+
+function useFormularioTrocarSenha({
+  online,
+  trocar,
+  aoConcluir,
+  ativo,
+}: Pick<PropsTelaTrocarSenha, 'online' | 'trocar' | 'aoConcluir'> & { ativo: boolean }) {
   const [atual, setAtual] = useState('');
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -51,10 +64,28 @@ export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: Props
   const [tentou, setTentou] = useState(false);
   const [atualComErro, setAtualComErro] = useState(false);
   const [aviso, setAviso] = useState<ErroDaTrocaVoluntaria | null>(null);
+  const [sucesso, setSucesso] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const atual$ = useRef<TextInput>(null);
   const nova$ = useRef<TextInput>(null);
   const repita$ = useRef<TextInput>(null);
+
+  const limpar = useCallback(() => {
+    setAtual('');
+    setNova('');
+    setRepetida('');
+    setOlhoAtual(false);
+    setOlhoNova(false);
+    setOlhoRepita(false);
+    setTentou(false);
+    setAtualComErro(false);
+    setAviso(null);
+    setSucesso(false);
+  }, []);
+
+  useEffect(() => {
+    if (!ativo) limpar();
+  }, [ativo, limpar]);
 
   const faltas = faltasNaSenha(nova);
   const repeticao = repeticaoDaSenha(nova, repetida);
@@ -70,17 +101,19 @@ export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: Props
     )?.current?.focus();
   const editar = (f: (v: string) => void) => (v: string) => {
     setAviso(null);
+    setSucesso(false);
     f(v);
   };
 
   // o aviso de "sem internet" vale já ao abrir; o de uma tentativa o substitui
   const avisoNoTopo: ErroDaTrocaVoluntaria | null =
-    aviso ?? (online ? null : { texto: TEXTOS_TROCAR_SENHA.semInternet, tom: 'warning', acao: 'ficar' });
+    aviso ?? (online || sucesso ? null : { texto: TEXTOS_TROCAR_SENHA.semInternet, tom: 'warning', acao: 'ficar' });
 
   const salvar = async () => {
     if (salvando) return;
     setTentou(true);
     setAviso(null);
+    setSucesso(false);
     const p = precheckDaTrocaVoluntaria(atual, nova, repetida);
     setAtualComErro(p.atualVazia);
     if (!p.ok) {
@@ -93,6 +126,9 @@ export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: Props
       setAtual('');
       setNova('');
       setRepetida('');
+      setTentou(false);
+      setAtualComErro(false);
+      setSucesso(true);
       aoConcluir();
     } catch (x) {
       const e = erroDaTrocaVoluntaria(x, nova);
@@ -112,39 +148,79 @@ export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: Props
     }
   };
 
+  return {
+    atual,
+    setAtual,
+    nova,
+    setNova,
+    repetida,
+    setRepetida,
+    olhoAtual,
+    setOlhoAtual,
+    olhoNova,
+    setOlhoNova,
+    olhoRepita,
+    setOlhoRepita,
+    atualComErro,
+    setAtualComErro,
+    avisoNoTopo,
+    sucesso,
+    salvando,
+    faltas,
+    repeticao,
+    destacar,
+    atual$,
+    nova$,
+    repita$,
+    editar,
+    salvar,
+    limpar,
+  };
+}
+
+function CamposTrocarSenha({
+  form,
+  aoEsqueci,
+  autoFocusAtual,
+}: {
+  form: ReturnType<typeof useFormularioTrocarSenha>;
+  aoEsqueci: () => void;
+  autoFocusAtual?: boolean;
+}) {
   return (
-    <Screen
-      gap={16}
-      cabecalho={{ titulo: TEXTOS_TROCAR_SENHA.titulo, voltar: { label: TEXTOS_TROCAR_SENHA.voltarAoPerfil, fallback: '/profile' } }}
-      testID="trocar-senha.tela"
-    >
-      {avisoNoTopo?.texto ? (
+    <>
+      {form.sucesso ? (
+        <Banner tone="success" icon="check" testID="trocar-senha.sucesso" anunciar>
+          {TEXTOS_TROCAR_SENHA.trocada}
+        </Banner>
+      ) : null}
+      {form.avisoNoTopo?.texto ? (
         <Banner
-          tone={avisoNoTopo.tom}
-          icon={avisoNoTopo.tom === 'warning' ? 'wifiOff' : 'alert'}
+          tone={form.avisoNoTopo.tom}
+          icon={form.avisoNoTopo.tom === 'warning' ? 'wifiOff' : 'alert'}
           testID="trocar-senha.aviso"
           anunciar
         >
-          {avisoNoTopo.texto}
+          {form.avisoNoTopo.texto}
         </Banner>
       ) : null}
 
       <CampoSenha
         rotulo={TEXTOS_TROCAR_SENHA.senhaAtual}
-        valor={atual}
-        aoMudar={editar((v) => {
-          setAtual(v);
-          setAtualComErro(false);
+        valor={form.atual}
+        aoMudar={form.editar((v) => {
+          form.setAtual(v);
+          form.setAtualComErro(false);
         })}
-        visivel={olhoAtual}
-        aoAlternar={() => setOlhoAtual((x) => !x)}
+        visivel={form.olhoAtual}
+        aoAlternar={() => form.setOlhoAtual((x) => !x)}
         finalidade="login"
-        erro={atualComErro}
+        erro={form.atualComErro}
         testID="trocar-senha.atual"
-        inputRef={atual$}
-        autoFocus
+        inputRef={form.atual$}
+        autoFocus={autoFocusAtual}
         returnKeyType="next"
-        onSubmitEditing={() => nova$.current?.focus()}
+        onSubmitEditing={() => form.nova$.current?.focus()}
       />
       <Pressable
         testID="trocar-senha.esqueci"
@@ -158,47 +234,112 @@ export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: Props
 
       <CampoSenha
         rotulo={CAMPO_SENHA_NOVA}
-        valor={nova}
-        aoMudar={editar(setNova)}
-        visivel={olhoNova}
-        aoAlternar={() => setOlhoNova((x) => !x)}
+        valor={form.nova}
+        aoMudar={form.editar(form.setNova)}
+        visivel={form.olhoNova}
+        aoAlternar={() => form.setOlhoNova((x) => !x)}
         finalidade="criacao"
-        erro={destacar && faltas.length > 0}
+        erro={form.destacar && form.faltas.length > 0}
         testID="trocar-senha.nova"
-        inputRef={nova$}
+        inputRef={form.nova$}
         returnKeyType="next"
-        onSubmitEditing={() => repita$.current?.focus()}
+        onSubmitEditing={() => form.repita$.current?.focus()}
       />
       <CampoSenha
         rotulo={CAMPO_REPITA_A_SENHA}
-        valor={repetida}
-        aoMudar={editar(setRepetida)}
-        visivel={olhoRepita}
-        aoAlternar={() => setOlhoRepita((x) => !x)}
+        valor={form.repetida}
+        aoMudar={form.editar(form.setRepetida)}
+        visivel={form.olhoRepita}
+        aoAlternar={() => form.setOlhoRepita((x) => !x)}
         finalidade="criacao"
-        erro={destacar && repeticao !== 'igual'}
+        erro={form.destacar && form.repeticao !== 'igual'}
         testID="trocar-senha.repita"
-        inputRef={repita$}
+        inputRef={form.repita$}
         returnKeyType="done"
-        onSubmitEditing={() => void salvar()}
+        onSubmitEditing={() => void form.salvar()}
       />
 
       <RegrasDaSenha
-        faltas={faltas}
+        faltas={form.faltas}
         minimo={SENHA_MIN_CARACTERES}
-        resumo={mensagemDaSenha(faltas, nova) ?? undefined}
-        repeticao={repeticao}
-        destacar={destacar}
+        resumo={mensagemDaSenha(form.faltas, form.nova) ?? undefined}
+        repeticao={form.repeticao}
+        destacar={form.destacar}
         testID="trocar-senha.regras"
       />
+    </>
+  );
+}
+
+/**
+ * Superfície modal `Folha` reutilizável para troca de senha (APP-UI-04): sobe com o teclado (`evitarTeclado`),
+ * botões juntos no rodapé fixo (ordem F12: Salvar à esquerda, Cancelar à direita) e `aoEsqueci` que fecha a folha antes de navegar.
+ */
+export function FolhaTrocarSenha({ visivel, onFechar, online, trocar, aoConcluir, aoEsqueci }: PropsFolhaTrocarSenha) {
+  const form = useFormularioTrocarSenha({ online, trocar, aoConcluir, ativo: visivel });
+  const fechar = () => {
+    if (form.salvando) return;
+    form.limpar();
+    onFechar();
+  };
+  const lidarEsqueci = () => {
+    if (form.salvando) return;
+    form.limpar();
+    onFechar();
+    aoEsqueci();
+  };
+  return (
+    <Folha
+      visivel={visivel}
+      onFechar={fechar}
+      onVoltar={fechar}
+      titulo={TEXTOS_TROCAR_SENHA.titulo}
+      fechar={{ rotulo: 'Fechar', testID: 'trocar-senha.fechar' }}
+      rotuloFechar="Fechar troca de senha"
+      evitarTeclado
+      testID="trocar-senha.folha"
+      rodapeFixo={
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Botao
+              testID="trocar-senha.salvar"
+              rotulo={form.salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar}
+              nivel="principal"
+              alto
+              ocupado={form.salvando}
+              onPress={() => void form.salvar()}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Botao testID="trocar-senha.cancelar" rotulo="Cancelar" alto desligado={form.salvando} onPress={fechar} />
+          </View>
+        </View>
+      }
+    >
+      <View style={{ gap: 14, paddingBottom: 8 }}>
+        <CamposTrocarSenha form={form} aoEsqueci={lidarEsqueci} />
+      </View>
+    </Folha>
+  );
+}
+
+export function TelaTrocarSenha({ online, trocar, aoConcluir, aoEsqueci }: PropsTelaTrocarSenha) {
+  const form = useFormularioTrocarSenha({ online, trocar, aoConcluir, ativo: true });
+  return (
+    <Screen
+      gap={16}
+      cabecalho={{ titulo: TEXTOS_TROCAR_SENHA.titulo, voltar: { label: TEXTOS_TROCAR_SENHA.voltarAoPerfil, fallback: '/profile' } }}
+      testID="trocar-senha.tela"
+    >
+      <CamposTrocarSenha form={form} aoEsqueci={aoEsqueci} autoFocusAtual />
 
       <Button
         testID="trocar-senha.salvar"
-        label={salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar}
+        label={form.salvando ? TEXTOS_TROCAR_SENHA.salvando : TEXTOS_TROCAR_SENHA.salvar}
         variant="accent"
         height={52}
-        loading={salvando}
-        onPress={() => void salvar()}
+        loading={form.salvando}
+        onPress={() => void form.salvar()}
       />
     </Screen>
   );

@@ -29,9 +29,10 @@ import { fusoDe } from '../lib/estado';
 import { listarClientesLocais, type ItemClienteLocal } from '../lib/cliente360-local';
 import { useClientesLocais, type ClientesLocais } from '../lib/usar-clientes-locais';
 import { CUSTOMER_FILTERS, filterCustomers, type CustomerFilter } from '../lib/carteira';
-import { abrirCliente, abrirNovoCliente } from '../lib/navegacao';
+import { abrirCliente } from '../lib/navegacao';
 import { consumirAvisoClienteSalvo } from '../lib/pre-cadastro-local';
 import { useCore } from '../lib/usar-core';
+import { FolhaNovoCliente } from './novo-cliente';
 
 /** Situação da folha; `garante` é a situação da linha que o filtro já assegura (RD-0500: a tag dela sai da linha). */
 interface Situacao<F extends string> {
@@ -45,9 +46,11 @@ const SITUACOES_FASE_M: ReadonlyArray<Situacao<CustomerFilter>> = CUSTOMER_FILTE
 export interface PropsTelaClientes {
   /** Abre o formulário "Novo cliente" (pré-cadastro). O botão aparece só quando a prop vem e o usuário pode pré-cadastrar (RN-CORE-78); a checagem é uma, em `TelaClientes`. */
   aoNovoCliente?: () => void;
+  /** Incrementado quando a `FolhaNovoCliente` salva sobre a lista (exibe "Cliente salvo" sem desmontar a carteira). */
+  avisoSalvoSeq?: number;
 }
 
-export function TelaClientes({ aoNovoCliente: abrirFormulario }: PropsTelaClientes = {}) {
+export function TelaClientes({ aoNovoCliente: abrirFormulario, avisoSalvoSeq = 0 }: PropsTelaClientes = {}) {
   const core = useCore();
   const { motor } = useMotorSync();
   const perfil = motor?.ambiente.usuario()?.perfil;
@@ -66,7 +69,7 @@ export function TelaClientes({ aoNovoCliente: abrirFormulario }: PropsTelaClient
   const list = useMemo(() => filterCustomers(customers, query, filters), [customers, query, filters]);
 
   // com o pull de `cliente` no aparelho, a lista vem das linhas locais (offline, T-0017); senão, a carga antiga da Fase M
-  if (locais.pronto) return <ListaLocal dados={locais} hoje={hoje} aoNovoCliente={aoNovoCliente} />;
+  if (locais.pronto) return <ListaLocal dados={locais} hoje={hoje} aoNovoCliente={aoNovoCliente} avisoSalvoSeq={avisoSalvoSeq} />;
 
   return (
     <Carteira
@@ -81,12 +84,29 @@ export function TelaClientes({ aoNovoCliente: abrirFormulario }: PropsTelaClient
       setQuery={setQuery}
       linha={(item, first, last, garantidas) => <CustomerRow c={item} first={first} last={last} garantidas={garantidas} />}
       aoNovoCliente={aoNovoCliente}
+      avisoSalvoSeq={avisoSalvoSeq}
     />
   );
 }
 
-/** A página do shell: a lista com o botão "Novo cliente" (a tela em si só mostra o botão quando recebe `aoNovoCliente`). */
-export const TelaClientesDoShell = () => <TelaClientes aoNovoCliente={() => abrirNovoCliente()} />;
+/** A página do shell: abre `FolhaNovoCliente` diretamente sobre a carteira preservando busca, filtros e posição (APP-UI-01). */
+export function TelaClientesDoShell() {
+  const [novoAberto, setNovoAberto] = useState(false);
+  const [avisoSalvoSeq, setAvisoSalvoSeq] = useState(0);
+  return (
+    <>
+      <TelaClientes aoNovoCliente={() => setNovoAberto(true)} avisoSalvoSeq={avisoSalvoSeq} />
+      <FolhaNovoCliente
+        visivel={novoAberto}
+        onFechar={() => setNovoAberto(false)}
+        onSalvo={() => {
+          setNovoAberto(false);
+          setAvisoSalvoSeq((n) => n + 1);
+        }}
+      />
+    </>
+  );
+}
 
 type FiltroLocal = 'vencidos' | 'sem_compra' | 'bloqueados';
 const FILTROS_LOCAIS: ReadonlyArray<Situacao<FiltroLocal>> = [
@@ -96,7 +116,7 @@ const FILTROS_LOCAIS: ReadonlyArray<Situacao<FiltroLocal>> = [
 ];
 
 /** Lista de Clientes do aparelho (Cliente 360 offline, T-0017). */
-function ListaLocal({ dados, hoje, aoNovoCliente }: { dados: ClientesLocais; hoje: string; aoNovoCliente?: () => void }) {
+function ListaLocal({ dados, hoje, aoNovoCliente, avisoSalvoSeq }: { dados: ClientesLocais; hoje: string; aoNovoCliente?: () => void; avisoSalvoSeq?: number }) {
   const core = useCore();
   const [query, setQuery] = useState('');
   const [filtros, setFiltros] = useState<FiltroLocal[]>([]);
@@ -130,6 +150,7 @@ function ListaLocal({ dados, hoje, aoNovoCliente }: { dados: ClientesLocais; hoj
       setQuery={setQuery}
       linha={(item, first, last, garantidas) => <LinhaLocal c={item} hoje={hoje} first={first} last={last} garantidas={garantidas} />}
       aoNovoCliente={aoNovoCliente}
+      avisoSalvoSeq={avisoSalvoSeq}
     />
   );
 }
@@ -148,6 +169,7 @@ function Carteira<F extends string, T>({
   linha,
   testID,
   aoNovoCliente,
+  avisoSalvoSeq = 0,
 }: {
   total: number;
   itens: readonly T[];
@@ -162,13 +184,17 @@ function Carteira<F extends string, T>({
   linha: (item: T, first: boolean, last: boolean, garantidas: readonly SituacaoDoCliente[]) => ReactElement;
   testID?: string;
   aoNovoCliente?: () => void;
+  avisoSalvoSeq?: number;
 }) {
   const core = useCore();
   const aviso = useAvisoRodape();
   useEffect(() => {
     if (consumirAvisoClienteSalvo()) aviso.mostrar({ texto: 'Cliente salvo', tom: 'sucesso' });
-    // só ao abrir a lista: o formulário marca o aviso antes de fechar
+    // só ao abrir a lista (fallback de rota /m/novo-cliente)
   }, []);
+  useEffect(() => {
+    if (avisoSalvoSeq > 0) aviso.mostrar({ texto: 'Cliente salvo', tom: 'sucesso' });
+  }, [avisoSalvoSeq]);
   const [folhaAberta, setFolhaAberta] = useState(false);
   const [rascunho, setRascunho] = useState<F[]>([]);
   const garantidas = situacoes.flatMap((s) => (s.garante && filtros.includes(s.id) ? [s.garante] : []));
