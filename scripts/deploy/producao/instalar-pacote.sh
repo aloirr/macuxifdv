@@ -85,16 +85,34 @@ for img_tar in "$PASTA_RAIZ"/imagens/*.tar; do
 done
 
 # 2. Cria diretórios seguros (0750) preservando cofres e setup-concluido.json
+USUARIO_DBCTL="${MACUXI_DBCTL_USER:-${SUDO_USER:-root}}"
+SOCK_GRP="root"
+if [ "$(id -u)" -eq 0 ]; then
+  SOCK_GRP="$(getent group 1000 | cut -d: -f1 || true)"
+  if [ -z "$SOCK_GRP" ]; then
+    groupadd -g 1000 macuxi-fdv-sock
+    SOCK_GRP=macuxi-fdv-sock
+  fi
+  if [ "$USUARIO_DBCTL" != "root" ] && id "$USUARIO_DBCTL" >/dev/null 2>&1; then
+    usermod -aG "$SOCK_GRP" "$USUARIO_DBCTL" 2>/dev/null || true
+    usermod -aG docker "$USUARIO_DBCTL" 2>/dev/null || true
+  fi
+fi
+
 install -d -m 750 "$DIR_CONFIG" "$DIR_APP" "$DIR_APP/certs" "$DIR_LOG_DBCTL" "$DIR_RUN_DBCTL"
 install -d -m 770 "$DIR_APP/dados/arquivos"
-chown 1000:1000 "$DIR_APP/dados/arquivos" 2>/dev/null || true
 install -d -m 755 "$DIR_DBCTL"
+if [ "$(id -u)" -eq 0 ]; then
+  chown "$USUARIO_DBCTL:$SOCK_GRP" "$DIR_CONFIG" "$DIR_APP" "$DIR_APP/certs" "$DIR_LOG_DBCTL" "$DIR_RUN_DBCTL" 2>/dev/null || true
+  chown 1000:1000 "$DIR_APP/dados/arquivos" 2>/dev/null || true
+fi
 
 # 3. Gera chave mestra do dbctl (0600) SOMENTE se não existir
 CHAVE_MESTRA="$DIR_CONFIG/dbctl-master.key"
 if [ ! -s "$CHAVE_MESTRA" ]; then
   openssl rand -hex 32 > "$CHAVE_MESTRA"
   chmod 600 "$CHAVE_MESTRA"
+  [ "$(id -u)" -eq 0 ] && chown "$USUARIO_DBCTL:$SOCK_GRP" "$CHAVE_MESTRA" 2>/dev/null || true
   echo "[instalar] chave mestra gerada em $CHAVE_MESTRA (0600)"
 fi
 
@@ -113,6 +131,7 @@ MACUXI_CHAVE_SEGREDOS_V1=$(openssl rand -base64 32)
 MACUXI_BACKUP_EMPRESA_CHAVE=$(openssl rand -base64 32)
 EOF
   chmod 600 "$DIR_APP/.env"
+  [ "$(id -u)" -eq 0 ] && chown "$USUARIO_DBCTL:$SOCK_GRP" "$DIR_APP/.env" 2>/dev/null || true
   echo "[instalar] segredos locais gerados em $DIR_APP/.env (0600)"
 fi
 
@@ -120,23 +139,65 @@ if [ ! -s "$DIR_APP/portal.env" ]; then
   umask 077
   echo "MACUXI_PG_PORTAL_SENHA=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | head -c 32)" > "$DIR_APP/portal.env"
   chmod 600 "$DIR_APP/portal.env"
+  [ "$(id -u)" -eq 0 ] && chown "$USUARIO_DBCTL:$SOCK_GRP" "$DIR_APP/portal.env" 2>/dev/null || true
   echo "[instalar] credencial local gerada em $DIR_APP/portal.env (0600)"
 fi
 
-# 5. Instala controlador local, CLI macuxi-setup e compose.yml
+# 5. Instala controlador local, CLI macuxi-setup (wrapper unificado ERP+FDV) e compose.yml
 install -m 755 "$PASTA_RAIZ/deploy/dbctl-servidor.mjs" "$DIR_DBCTL/servidor.mjs"
 install -m 755 "$PASTA_RAIZ/deploy/dbctl-materializar.sh" "$DIR_DBCTL/materializar.sh"
+install -m 755 "$PASTA_RAIZ/deploy/macuxi-setup.sh" "$DIR_DBCTL/macuxi-setup.sh"
 if [ -f "$PASTA_RAIZ/db/sql/reaplicar-grants-pos-restore.sql" ]; then
   install -m 644 "$PASTA_RAIZ/db/sql/reaplicar-grants-pos-restore.sql" "$DIR_DBCTL/reaplicar-grants-pos-restore.sql"
 fi
-install -m 755 "$PASTA_RAIZ/deploy/macuxi-setup.sh" /usr/local/bin/macuxi-setup 2>/dev/null || install -m 755 "$PASTA_RAIZ/deploy/macuxi-setup.sh" "$DIR_DBCTL/macuxi-setup.sh"
+if [ "$(id -u)" -eq 0 ]; then
+  cat > /usr/local/bin/macuxi-setup <<'WRAP'
+#!/usr/bin/env bash
+set -euo pipefail
+PROD=""
+PREV=""
+for a in "$@"; do
+  if [ "$PREV" = "--produto" ]; then PROD="$a"; break; fi
+  PREV="$a"
+done
+if [ "$PROD" = "erp" ] && [ -x /opt/macuxi-erp-dbctl/macuxi-setup.sh ]; then
+  exec /opt/macuxi-erp-dbctl/macuxi-setup.sh "$@"
+fi
+if [ "$PROD" = "fdv" ] && [ -x /opt/macuxi-fdv-dbctl/macuxi-setup.sh ]; then
+  exec /opt/macuxi-fdv-dbctl/macuxi-setup.sh "$@"
+fi
+if [ -x /opt/macuxi-fdv-dbctl/macuxi-setup.sh ]; then
+  exec /opt/macuxi-fdv-dbctl/macuxi-setup.sh "$@"
+fi
+if [ -x /opt/macuxi-erp-dbctl/macuxi-setup.sh ]; then
+  exec /opt/macuxi-erp-dbctl/macuxi-setup.sh "$@"
+fi
+echo "[macuxi-setup] nenhum produto instalado." >&2
+exit 1
+WRAP
+  chmod 755 /usr/local/bin/macuxi-setup
+fi
 install -m 644 "$PASTA_RAIZ/deploy/compose.yml" "$DIR_APP/compose.yml"
 
 # 6. Materializa cofres existentes (preserva banco e SMTP já configurados em atualizações)
 MACUXI_DIR="$DIR_APP" MACUXI_DBCTL_CONFIG_DIR="$DIR_CONFIG" MACUXI_DBCTL_MASTER_KEY="$CHAVE_MESTRA" \
   node "$DIR_DBCTL/servidor.mjs" --materializar || true
+if [ "$(id -u)" -eq 0 ]; then
+  chown "$USUARIO_DBCTL:$SOCK_GRP" "$DIR_APP/banco.env" "$DIR_APP/admin.env" "$DIR_APP/email.env" 2>/dev/null || true
+fi
 
-# 7. Atualiza imagens.env
+# 7. Atualiza imagens.env preservando portas host ja configuradas nesta VM (coabitacao com ERP)
+if [ -f "$DIR_APP/imagens.env" ]; then
+  if [ -z "${MACUXI_API_PORTA_HOST:-}" ]; then
+    MACUXI_API_PORTA_HOST="$(grep -E '^MACUXI_API_PORTA_HOST=' "$DIR_APP/imagens.env" | head -n1 | cut -d= -f2- || true)"
+  fi
+  if [ -z "${MACUXI_BKO_PORTA_HOST:-}" ]; then
+    MACUXI_BKO_PORTA_HOST="$(grep -E '^MACUXI_BKO_PORTA_HOST=' "$DIR_APP/imagens.env" | head -n1 | cut -d= -f2- || true)"
+  fi
+  if [ -z "${MACUXI_HTTP_BIND:-}" ]; then
+    MACUXI_HTTP_BIND="$(grep -E '^MACUXI_HTTP_BIND=' "$DIR_APP/imagens.env" | head -n1 | cut -d= -f2- || true)"
+  fi
+fi
 PERFIS="bko"
 if [ -s "$DIR_APP/tunel.env" ]; then
   PERFIS="bko,tunel"
@@ -155,12 +216,60 @@ MACUXI_VERSAO=${VERSAO}
 COMPOSE_PROFILES=${PERFIS}
 MACUXI_PG_SSL_NODE=${SSL_NODE}
 MACUXI_PG_SSL_LIBPQ=${SSL_LIBPQ}
+MACUXI_HTTP_BIND=${MACUXI_HTTP_BIND:-127.0.0.1}
+MACUXI_API_PORTA_HOST=${MACUXI_API_PORTA_HOST:-8100}
+MACUXI_BKO_PORTA_HOST=${MACUXI_BKO_PORTA_HOST:-3100}
 EOF
 chmod 600 "$DIR_APP/imagens.env"
+[ "$(id -u)" -eq 0 ] && chown "$USUARIO_DBCTL:$SOCK_GRP" "$DIR_APP/imagens.env" 2>/dev/null || true
 
-# 8. Reinicia serviço systemd do dbctl se instalado
-if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files macuxi-fdv-dbctl.service >/dev/null 2>&1; then
-  systemctl restart macuxi-fdv-dbctl.service || true
+# 8. Instala/ativa serviço systemd macuxi-fdv-dbctl (GID 1000 para o contêiner api)
+if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  NODE_BIN="$(command -v node)"
+  TRAVA_VM="/var/lock/macuxi-producao-vm.lock"
+  touch "$TRAVA_VM"
+  chown "$USUARIO_DBCTL:$SOCK_GRP" "$TRAVA_VM" 2>/dev/null || true
+  chmod 660 "$TRAVA_VM" 2>/dev/null || true
+  cat > /etc/systemd/system/macuxi-fdv-dbctl.service <<UNIT
+# Gerado por scripts/deploy/producao/instalar-pacote.sh do Macuxi FDV.
+[Unit]
+Description=Macuxi FDV: controlador local de banco e SMTP (Unix socket sem TCP)
+After=docker.service network.target
+ConditionPathExists=${DIR_DBCTL}/servidor.mjs
+
+[Service]
+Type=simple
+User=${USUARIO_DBCTL}
+Group=${SOCK_GRP}
+SupplementaryGroups=docker
+RuntimeDirectory=macuxi-fdv-dbctl macuxi-fdv-dbctl/tmp
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+Environment=MACUXI_DBCTL_SOCKET=${DIR_RUN_DBCTL}/fdv.sock
+Environment=MACUXI_DBCTL_CONFIG_DIR=${DIR_CONFIG}
+Environment=MACUXI_DBCTL_MASTER_KEY=${CHAVE_MESTRA}
+Environment=MACUXI_DIR=${DIR_APP}
+Environment=MACUXI_DBCTL_AUDIT=${DIR_LOG_DBCTL}/auditoria.jsonl
+Environment=MACUXI_DBCTL_LOCK=${TRAVA_VM}
+Environment=MACUXI_DBCTL_TMP=${DIR_RUN_DBCTL}/tmp
+Environment=MACUXI_DBCTL_GRANTS_SQL=${DIR_DBCTL}/reaplicar-grants-pos-restore.sql
+Environment=MACUXI_API_PORTA_HOST=${MACUXI_API_PORTA_HOST:-8100}
+ExecStart=${NODE_BIN} ${DIR_DBCTL}/servidor.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now macuxi-fdv-dbctl.service
+  systemctl restart macuxi-fdv-dbctl.service
+  for _ in $(seq 1 20); do
+    [ -S "${DIR_RUN_DBCTL}/fdv.sock" ] && break
+    sleep 0.5
+  done
 fi
 
 # 9. Sobe contêineres offline
@@ -173,11 +282,12 @@ fi
 if [ ! -f "$DIR_CONFIG/setup-concluido.json" ]; then
   JSON_COD="$(MACUXI_DIR="$DIR_APP" MACUXI_DBCTL_CONFIG_DIR="$DIR_CONFIG" MACUXI_DBCTL_MASTER_KEY="$CHAVE_MESTRA" \
     node "$DIR_DBCTL/servidor.mjs" --setup-gerar-codigo)"
+  [ "$(id -u)" -eq 0 ] && chown "$USUARIO_DBCTL:$SOCK_GRP" "$DIR_CONFIG/setup-token.json" 2>/dev/null || true
   CODIGO="$(node -e "const r=JSON.parse(process.argv[1]); if(!r.ok) process.exit(1); console.log(r.codigo)" "$JSON_COD")"
   EXPIRA="$(node -e "const r=JSON.parse(process.argv[1]); console.log(r.expira_em)" "$JSON_COD")"
   echo "========================================================================"
   echo " Macuxi FDV ${VERSAO} instalado em modo PRIMEIRA CONFIGURAÇÃO"
-  echo " URL de configuração: ${URL_BASE}/setup"
+  echo " URL de configuração: ${URL_BASE%/}/primeira-configuracao"
   echo " Código temporário único: ${CODIGO}"
   echo " Validade (UTC): ${EXPIRA}"
   echo " Para gerar um novo código depois: macuxi-setup codigo --produto fdv"

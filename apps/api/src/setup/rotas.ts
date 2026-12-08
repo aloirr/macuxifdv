@@ -531,8 +531,32 @@ export function registrarRotasSetup(app: FastifyInstance, dep: DepsRotasSetup): 
       throw new ErroHttp(409, CS.bancoPendente, 'Configure e ative o banco de dados antes de concluir a primeira configuração.');
     }
 
-    const criarSa = dep.criarPrimeiroSuperAdmin ?? ((e) => criarPrimeiroSuperAdminNoBanco(e, { env: dep.env }));
-    const saRes = await criarSa({ nome: corpo.nome, email: corpo.email, senha: corpo.senha });
+    let saRes: { super_admin_id: string | null; resultado: string };
+    if (dep.criarPrimeiroSuperAdmin) {
+      saRes = await dep.criarPrimeiroSuperAdmin({ nome: corpo.nome, email: corpo.email, senha: corpo.senha });
+    } else {
+      const senhaHash = await hashSenha(corpo.senha);
+      const rSa = await dbctl.chamar(
+        {
+          verbo: 'setup_criar_superadmin',
+          nome: corpo.nome.trim(),
+          email: corpo.email.trim().toLowerCase(),
+          senha_hash: senhaHash,
+          request_id: String(req.id),
+        },
+        { timeoutMs: 30_000 },
+      );
+      if (rSa.ok) {
+        saRes = {
+          resultado: typeof rSa.resultado === 'string' ? rSa.resultado : 'criado',
+          super_admin_id: typeof rSa.super_admin_id === 'string' ? rSa.super_admin_id : null,
+        };
+      } else if (rSa.codigo === 'VERBO_INVALIDO') {
+        saRes = await criarPrimeiroSuperAdminNoBanco({ nome: corpo.nome, email: corpo.email, senha: corpo.senha }, { env: dep.env });
+      } else {
+        throw erroDoDbctlSetup(rSa, [corpo.senha, senhaHash]);
+      }
+    }
 
     const concl = await dbctl.chamar(
       {

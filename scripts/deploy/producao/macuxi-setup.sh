@@ -49,6 +49,10 @@ case "$ACAO" in
       echo "$SAIDA" >&2
       exit 1
     }
+    DIR_CFG="${MACUXI_DBCTL_CONFIG_DIR:-/etc/macuxi/fdv}"
+    if [ "$(id -u)" -eq 0 ] && [ -f "$DIR_CFG/dbctl-master.key" ] && [ -f "$DIR_CFG/setup-token.json" ]; then
+      chown --reference="$DIR_CFG/dbctl-master.key" "$DIR_CFG/setup-token.json" 2>/dev/null || true
+    fi
     "$NODE_BIN" -e '
       const r = JSON.parse(process.argv[1]);
       if (!r.ok) { console.error(`[macuxi-setup] ${r.codigo || "ERRO"}: ${r.mensagem || "falha"}`); process.exit(1); }

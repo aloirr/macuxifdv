@@ -39,6 +39,21 @@ export function setupJaConcluido(env: NodeJS.ProcessEnv = process.env, op: Opcoe
  * - `setup-concluido.json` ausente + (`MACUXI_MODO_SETUP=1` ou `MACUXI_PG_APP_SENHA` ausente ou produção sem `MACUXI_PG_HOST`) -> `'primeira_configuracao'`
  * - Caso contrário -> `'operacao'`
  */
+export function caminhoSetupTokenDoAmbiente(env: NodeJS.ProcessEnv = process.env): string {
+  const dirConfig = env.MACUXI_DBCTL_CONFIG_DIR?.trim();
+  if (dirConfig) return `${dirConfig.replace(/\/+$/, '')}/setup-token.json`;
+  return '/etc/macuxi/fdv/setup-token.json';
+}
+
+export function setupTokenExiste(env: NodeJS.ProcessEnv = process.env, op: OpcoesDetectarModo = {}): boolean {
+  if (op.setupConcluido === true) return false;
+  if (op.caminhoSetupConcluido) {
+    const dir = op.caminhoSetupConcluido.replace(/\/[^/]+$/, '');
+    return existsSync(`${dir}/setup-token.json`);
+  }
+  return existsSync(caminhoSetupTokenDoAmbiente(env));
+}
+
 export function detectarModoServidor(env: NodeJS.ProcessEnv = process.env, op: OpcoesDetectarModo = {}): ModoServidor {
   const concluido = setupJaConcluido(env, op);
   const temSenhaApp = Boolean(env.MACUXI_PG_APP_SENHA?.trim());
@@ -50,7 +65,7 @@ export function detectarModoServidor(env: NodeJS.ProcessEnv = process.env, op: O
     if (env.MACUXI_MODO_SETUP === '1' && !temSenhaApp) return 'manutencao_banco';
     return bancoConfigurado ? 'operacao' : 'manutencao_banco';
   }
-  if (env.MACUXI_MODO_SETUP === '1') {
+  if (env.MACUXI_MODO_SETUP === '1' || setupTokenExiste(env, op)) {
     return 'primeira_configuracao';
   }
   if (producao && (!temSenhaApp || !temHostBanco)) {
