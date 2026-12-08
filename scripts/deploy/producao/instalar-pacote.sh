@@ -85,7 +85,9 @@ for img_tar in "$PASTA_RAIZ"/imagens/*.tar; do
 done
 
 # 2. Cria diretórios seguros (0750) preservando cofres e setup-concluido.json
-install -d -m 750 "$DIR_CONFIG" "$DIR_APP" "$DIR_APP/certs" "$DIR_APP/dados/arquivos" "$DIR_LOG_DBCTL" "$DIR_RUN_DBCTL"
+install -d -m 750 "$DIR_CONFIG" "$DIR_APP" "$DIR_APP/certs" "$DIR_LOG_DBCTL" "$DIR_RUN_DBCTL"
+install -d -m 770 "$DIR_APP/dados/arquivos"
+chown 1000:1000 "$DIR_APP/dados/arquivos" 2>/dev/null || true
 install -d -m 755 "$DIR_DBCTL"
 
 # 3. Gera chave mestra do dbctl (0600) SOMENTE se não existir

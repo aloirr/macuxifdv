@@ -32,7 +32,10 @@ services:
 
   api:
     environment:
+      MACUXI_ARQUIVOS_DRIVER: s3
       MACUXI_S3_ENDPOINT: http://s3-falso:9000
+      MACUXI_S3_REGIAO: br-se1
+      MACUXI_S3_BUCKET: macuxi-prod
     extra_hosts: *sem-magalu
     depends_on:
       s3-falso:
@@ -40,12 +43,18 @@ services:
 
   worker:
     environment:
+      MACUXI_ARQUIVOS_DRIVER: s3
       MACUXI_S3_ENDPOINT: http://s3-falso:9000
+      MACUXI_S3_REGIAO: br-se1
+      MACUXI_S3_BUCKET: macuxi-prod
     extra_hosts: *sem-magalu
 
   backup:
     environment:
+      MACUXI_ARQUIVOS_DRIVER: s3
       MACUXI_S3_ENDPOINT: http://s3-falso:9000
+      MACUXI_S3_REGIAO: br-se1
+      MACUXI_S3_BUCKET: macuxi-prod
     extra_hosts: *sem-magalu
 
   cloudflared:
