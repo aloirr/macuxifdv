@@ -845,8 +845,9 @@ export function criarControladorDbctl(op = {}) {
   const intervaloSaudeMs = op.intervaloSaudeMs ?? 2_000;
   const relogio = op.relogio ?? (() => new Date());
   const executar = op.executar ?? executarComandoPadrao;
+  const portaApiHost = String(op.portaApiHost ?? process.env.MACUXI_API_PORTA_HOST ?? '8100').trim() || '8100';
   const sondarSaude = op.sondarSaude ?? (async () => {
-    const res = await executar('curl', ['-fsS', '-m', '5', 'http://127.0.0.1:8100/v1/saude'], { timeoutMs: 7_000 });
+    const res = await executar('curl', ['-fsS', '-m', '5', `http://127.0.0.1:${portaApiHost}/v1/saude`], { timeoutMs: 7_000 });
     const json = JSON.parse(res.stdout);
     const modoOk = json?.modo === 'primeira_configuracao' && json?.ok === true;
     const bancoOk = json?.banco === 'ok' || json?.dependencias?.banco === 'ok';
@@ -1138,14 +1139,43 @@ export function criarControladorDbctl(op = {}) {
   async function validarRotaVpc(host) {
     if (!conferirRota) return null;
     if (op.validarRota) return op.validarRota(host);
-    const r = await executar('ip', ['-o', 'route', 'get', host], { timeoutMs: 5_000 });
-    const m = /\bdev\s+([^\s]+)/.exec(r.stdout);
-    const dev = m?.[1] ?? null;
-    if (!dev) throw new ErroControlador('HOST_BLOQUEADO', 'A VM não possui rota de rede até o servidor PostgreSQL informado.');
-    if (/^(docker|br-|veth|lo)/.test(dev)) {
-      throw new ErroControlador('HOST_BLOQUEADO', `A rota até o banco passa pela interface proibida ${dev} (Docker/loopback).`);
+    const alvoBruto = String(host ?? '').trim();
+    let ips = [];
+    if (net.isIP(alvoBruto) !== 0) {
+      ips = [alvoBruto];
+    } else {
+      try {
+        const resolvidos = await dns.lookup(alvoBruto, { all: true });
+        ips = resolvidos.map((r) => r.address).filter(Boolean);
+      } catch {
+        throw new ErroControlador('HOST_BLOQUEADO', 'Não foi possível resolver o endereço DNS do servidor PostgreSQL informado.');
+      }
+      if (ips.length === 0) {
+        throw new ErroControlador('HOST_BLOQUEADO', 'O nome do servidor PostgreSQL não retornou nenhum endereço IP.');
+      }
     }
-    return dev;
+    let devPrincipal = null;
+    for (const ip of ips) {
+      if (
+        ip === '::1' ||
+        ip === '::' ||
+        ip.startsWith('fe80:') ||
+        /^127\./.test(ip) ||
+        /^0\./.test(ip) ||
+        /^169\.254\./.test(ip)
+      ) {
+        throw new ErroControlador('HOST_BLOQUEADO', 'O endereço resolvido do servidor PostgreSQL aponta para loopback ou metadata.');
+      }
+      const r = await executar('ip', ['-o', 'route', 'get', ip], { timeoutMs: 5_000 });
+      const m = /\bdev\s+([^\s]+)/.exec(r.stdout);
+      const dev = m?.[1] ?? null;
+      if (!dev) throw new ErroControlador('HOST_BLOQUEADO', 'A VM não possui rota de rede até o servidor PostgreSQL informado.');
+      if (/^(docker|br-|veth|lo)/.test(dev)) {
+        throw new ErroControlador('HOST_BLOQUEADO', `A rota até o banco passa pela interface proibida ${dev} (Docker/loopback).`);
+      }
+      devPrincipal ??= dev;
+    }
+    return devPrincipal;
   }
 
   /** Sonda técnica do destino (TLS, PG 16, privilégios, pgvector >= 0.8, dados existentes e espaço livre). */

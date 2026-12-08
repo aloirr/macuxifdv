@@ -238,6 +238,7 @@ Environment=MACUXI_DBCTL_AUDIT=${DIR_LOG_DBCTL}/auditoria.jsonl
 Environment=MACUXI_DBCTL_LOCK=${TRAVA_VM}
 Environment=MACUXI_DBCTL_TMP=${DIR_RUN_DBCTL}/tmp
 Environment=MACUXI_DBCTL_GRANTS_SQL=${DIR_DBCTL}/reaplicar-grants-pos-restore.sql
+Environment=MACUXI_API_PORTA_HOST=${MACUXI_API_PORTA_HOST:-8100}
 ExecStart=${NODE_BIN} ${DIR_DBCTL}/servidor.mjs
 Restart=on-failure
 RestartSec=3
