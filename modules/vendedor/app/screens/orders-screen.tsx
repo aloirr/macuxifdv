@@ -51,7 +51,7 @@ import { TEXTOS_RASCUNHOS } from '../lib/rascunhos-lista';
 import type { PedidoDaLista } from '../lib/pedidos';
 import { rascunhosDaTela, rascunhosSalvosComoPedidos } from '../lib/rascunhos-salvos';
 import { PedidosPage, type Order } from '../../contracts';
-import { irParaNovoPedido, irParaPedido, irParaRascunhos } from '../rotas';
+import { irParaPedido, irParaRascunhos } from '../rotas';
 import { AvisoRapido, useAviso } from '../components/aviso';
 import { DeleteOrderSheet } from '../components/order-sheets';
 import { FolhaDeOpcoes } from '../components/folha-de-opcoes';
@@ -66,6 +66,7 @@ import { FolhaNovoPedidoInicial } from '../components/folha-novo-pedido-inicial'
 import { BotaoIaEstrelas } from '../components/icone-ia-estrelas';
 import { ModalOrcamentoIaMobile } from '../components/modal-orcamento-ia';
 import { useVendedor } from '../state/use-vendedor';
+import { FolhaEditorPedido, type ParamsEditorPedido } from './new-order-screen';
 
 type Situacao = SituacaoDaLista | 'decide' | 'a_faturar' | 'card_orc' | 'card_env';
 
@@ -84,6 +85,7 @@ export default function OrdersScreen() {
   const pode = useMemo(() => ({ criar: podeCriar, editar: podeEditar, cancelar: podeCancelar }), [podeCriar, podeEditar, podeCancelar]);
   const [statusIa, setStatusIa] = useState<StatusIaUsuarioResposta | null>(null);
   const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
+  const [editorModal, setEditorModal] = useState<ParamsEditorPedido | null>(null);
   const [iaAberta, setIaAberta] = useState(false);
   // Regra 7 inegociável: promotor nunca vê "Novo pedido" nem "Gerar orçamento com IA"
   const mostrarNovoPedido = podeExibirNovoPedido({
@@ -134,15 +136,15 @@ export default function OrdersScreen() {
         setErroExcluir(null);
         setExcluirDe(o);
       } else if (acao === 'editar' && o.status === 'draft') {
-        // pedido salvo: o cliente pode ter vários, cada um com a própria chave (o id da linha); Editar reabre aquele no Resumo
-        irParaNovoPedido({ customerId: o.customer_id, rascunhoId: o.id });
+        // APP-UI-02: abre o editor modal 4 abas sobre a lista preservando busca, filtros e rolagem
+        setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, origem: 'pedidos' });
       } else if (acao === 'duplicar' && o.status === 'draft') {
-        // RN-VEN-48: Duplicar do salvo cria outro rascunho (chave nova) e abre no Novo pedido; ao salvar, vira mais um salvo
+        // RN-VEN-48: Duplicar do salvo cria outro rascunho (chave nova) e abre no editor modal; ao salvar, vira mais um salvo
         const r = await app.duplicarPedidoSalvo(o.id);
-        irParaNovoPedido({ customerId: r.customerId, rascunhoId: r.chave });
+        setEditorModal({ customerId: r.customerId, rascunhoId: r.chave, origem: 'pedidos' });
       } else if (acao === 'editar' || acao === 'duplicar') {
         const r = await app.prepararRascunhoDoPedido(o.id, acao === 'editar' ? 'edit' : 'duplicate');
-        irParaNovoPedido(acao === 'editar' ? { customerId: r.customerId, editId: o.id } : { customerId: r.customerId, rascunhoId: r.chave });
+        setEditorModal(acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'pedidos' });
       } else if (acao === 'converter') {
         const r = await app.converterOrcamento(o.id);
         if (r.kind === 'sent') irParaPedido(r.order.id);
@@ -592,6 +594,9 @@ export default function OrdersScreen() {
               paymentTerms: escolha.paymentTerms,
             });
           }}
+          onAbrirEditor={({ customerId, emNome }) => {
+            setEditorModal({ customerId, emNomeLivre: Boolean(emNome), origem: 'pedidos' });
+          }}
         />
       ) : null}
       {mostrarBotaoIa ? (
@@ -630,7 +635,23 @@ export default function OrdersScreen() {
                 body: { telemetria_id: rascunho.telemetria_id, tipo: 'orcamento' },
               })
               .catch(() => undefined);
-            irParaNovoPedido({ customerId: salvo.customerId, rascunhoId: salvo.chave });
+            setEditorModal({ customerId: salvo.customerId, rascunhoId: salvo.chave, origem: 'pedidos' });
+          }}
+        />
+      ) : null}
+      {editorModal ? (
+        <FolhaEditorPedido
+          visivel
+          {...editorModal}
+          onFechar={() => {
+            setEditorModal(null);
+            void refreshOrders();
+          }}
+          onConcluir={({ aviso, transformar, pedidoId }) => {
+            setEditorModal(null);
+            void refreshOrders();
+            if (aviso) avisos.mostrar(aviso);
+            if (transformar && pedidoId) irParaPedido(pedidoId);
           }}
         />
       ) : null}

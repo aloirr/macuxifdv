@@ -802,7 +802,7 @@ export function useVendedor() {
   const orcamentosParaAdicionar = useMemo((): OrcamentoParaEscolha[] => {
     if (!vendedor) return [];
     return orcamentosEmAberto(
-      pedidos.map((p) => ({ id: p.id, tipo: p.tipo, status: p.status, convertido_pedido_id: p.convertido_pedido_id ?? null, vendedor_id: p.seller_id, numero: p.number, cliente_nome: p.customer_name, criado_em: p.received_at })),
+      pedidos.map((p) => ({ id: p.id, tipo: p.tipo, status: p.status, convertido_pedido_id: p.convertido_pedido_id ?? null, vendedor_id: p.seller_id, numero: p.number, cliente_id: p.customer_id, cliente_nome: p.customer_name, criado_em: p.received_at })),
       vendedor.id,
     );
   }, [pedidos, vendedor]);

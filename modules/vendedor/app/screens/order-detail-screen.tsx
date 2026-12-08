@@ -71,8 +71,9 @@ import { acoesNaTela, situacaoNaTela, validadeCivilDoDocumento } from '../lib/pr
 import { estadoDoDetalheAusente, folhaDoTransformar, ROTULO_TENTAR_DE_NOVO } from '../lib/textos-pedido';
 import { dataDaValidade, dataDoPrecoDoOrcamento, precoDoOrcamentoVale, validadeOrcamentoDias } from '../../domain/orcamento';
 import { folhaPrecosDeHoje, TEXTOS_PRECOS_DE_HOJE, type DadosDosPrecosDeHoje } from '../lib/precos-de-hoje';
-import { hrefPedidos, irParaNovoPedido, irParaPedido, irParaPedidos } from '../rotas';
+import { hrefPedidos, irParaPedido, irParaPedidos } from '../rotas';
 import { useVendedor } from '../state/use-vendedor';
+import { FolhaEditorPedido, type ParamsEditorPedido } from './new-order-screen';
 
 interface Line {
   key: string;
@@ -110,6 +111,7 @@ export default function OrderDetailScreen() {
   const somenteLeitura = pedidoSomenteLeitura({ criar: podeCriar, editar: podeEditar, cancelar: podeCancelar });
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState<'duplicate' | 'edit' | 'convert' | null>(null);
+  const [editorModal, setEditorModal] = useState<ParamsEditorPedido | null>(null);
   // RN-VEN-10 (T-0151): a alçada só aparece na pergunta ao enviar; dentro da alçada, o Transformar segue direto
   const [perguntaAlcada, setPerguntaAlcada] = useState(false);
   // T-0150 🟡 7: o erro de uma ação vira aviso no rodapé, não texto vermelho solto
@@ -335,7 +337,7 @@ export default function OrderDetailScreen() {
     setActionError(null);
     try {
       const r = await app.prepararRascunhoDoPedido(id ?? '', mode);
-      irParaNovoPedido(mode === 'edit' ? { customerId: r.customerId, editId: id } : { customerId: r.customerId, rascunhoId: r.chave });
+      setEditorModal(mode === 'edit' ? { customerId: r.customerId, editId: id ?? null, origem: 'detalhe' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'detalhe' });
     } catch (e) {
       setActionError(errorMessage(e));
     } finally {
@@ -880,6 +882,22 @@ export default function OrderDetailScreen() {
         </View>
       ) : rodapeFixo ? (
         <RodapeAcoes principal={principalDoRodape} acoes={iconesDaTela} testID="rodape-acoes" />
+      ) : null}
+      {editorModal ? (
+        <FolhaEditorPedido
+          visivel
+          {...editorModal}
+          onFechar={() => {
+            setEditorModal(null);
+            if (!isQueued && id) void loadOrder(id).catch(() => undefined);
+          }}
+          onConcluir={({ aviso, transformar: abrirConversao }) => {
+            setEditorModal(null);
+            if (aviso) sheets.mostrar(aviso);
+            if (!isQueued && id) void loadOrder(id).catch(() => undefined);
+            if (abrirConversao) void transformar();
+          }}
+        />
       ) : null}
       <AvisoRapido aviso={sheets.aviso} acima={rodapeFixo || decide ? 120 : 0} />
     </View>

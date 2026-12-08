@@ -3,9 +3,10 @@ import { definirModuloShell } from '@macuxi/platform-sdk';
 import { ENTIDADES_VENDEDOR } from '../contracts/entidades';
 import { manifest } from '../manifest';
 import type { AcaoPedidoEmNome } from '../contracts/extensoes';
-import type { AcaoProduto } from '@macuxi/catalogo/contracts';
+import type { AcaoProduto, PropsFolhaAcaoProduto } from '@macuxi/catalogo/contracts';
 import type { AcaoCliente, CardInicio } from '@macuxi/core/contracts';
 import { CardsPedidosInicio } from './components/cards-inicio';
+import { FolhaAdicionarAoOrcamento } from './components/folha-adicionar-ao-orcamento';
 import { consultaPrecoPrazoPadraoAparelho } from './consulta-preco-prazo-padrao';
 import { etapasVendedor } from './etapas';
 import { adicionarAoPedidoEmCurso } from './lib/pedido-em-curso';
@@ -43,6 +44,7 @@ export const moduloApp = definirModuloShell<ComponentType>({
   pendenciasParaAtualizar: pendenciasRascunhosParaAtualizar,
   extensoes: [
     // Ficha do cliente (slot do Core, B2). RN-PRO-01: `acao: 'pedido.criar'` esconde o item do promotor.
+    // APP-UI-02: `origem: 'cliente'` preserva o retorno exato à ficha do cliente sem perder abas nem estado.
     {
       slot: 'cliente.acoes',
       id: 'novo-pedido',
@@ -53,7 +55,7 @@ export const moduloApp = definirModuloShell<ComponentType>({
         testID: 'pedido-novo',
         icone: 'plus',
         destaque: true,
-        abrir: (ctx) => irParaNovoPedido({ customerId: ctx.clienteId, visitId: ctx.visitaId ?? undefined, stopId: ctx.paradaId ?? undefined }),
+        abrir: (ctx) => irParaNovoPedido({ customerId: ctx.clienteId, visitId: ctx.visitaId ?? undefined, stopId: ctx.paradaId ?? undefined, origem: 'cliente' }),
       } satisfies AcaoCliente,
     },
     // T-0187 (RF-GES-05, RN-VEN-35): o supervisor e o gerente abrem o novo pedido pela ficha do cliente no Gestão; o vendedor sai do
@@ -68,11 +70,12 @@ export const moduloApp = definirModuloShell<ComponentType>({
         testID: 'pedido-novo-em-nome',
         icone: 'plus',
         destaque: true,
-        abrir: (ctx) => irParaNovoPedido({ customerId: ctx.clienteId, visitId: ctx.visitaId ?? undefined, stopId: ctx.paradaId ?? undefined, emNome: true }),
+        abrir: (ctx) => irParaNovoPedido({ customerId: ctx.clienteId, visitId: ctx.visitaId ?? undefined, stopId: ctx.paradaId ?? undefined, emNome: true, origem: 'cliente' }),
       } satisfies AcaoCliente,
     },
-    // R-20261114-151000: o Catálogo é só consulta e não cria nem edita pedido. A ação do Vendedor é "Adicionar ao orçamento":
-    // abre a folha com os orçamentos em aberto do vendedor. O promotor não vê (acao pedido.criar, regra 7).
+    // R-20261114-151000 / APP-UI-03: o Catálogo é só consulta e não cria nem edita pedido. A ação do Vendedor é "Adicionar ao orçamento":
+    // abre `FolhaAdicionarAoOrcamento` diretamente sobre a grade ou ficha do Catálogo (mantendo `abrir` como fallback obrigatório).
+    // O promotor não vê (acao pedido.criar, regra 7).
     {
       slot: 'produto.acoes',
       id: 'adicionar-ao-orcamento',
@@ -83,8 +86,9 @@ export const moduloApp = definirModuloShell<ComponentType>({
         testID: 'produto-adicionar-orcamento',
         icone: 'plus',
         onde: 'consulta',
+        Folha: FolhaAdicionarAoOrcamento,
         abrir: (ctx) => irParaAdicionarAoOrcamento(ctx.produtoId, ctx.nomeProduto),
-      } satisfies AcaoProduto,
+      } satisfies AcaoProduto<ComponentType<PropsFolhaAcaoProduto>>,
     },
     // R-20261124-110151 (RN-VEN-49): dentro do Catálogo aberto a partir do Novo pedido, o "+" grava o produto direto no rascunho do
     // aparelho (1 unidade, preço normal). Promotor nunca vê (acao pedido.criar).

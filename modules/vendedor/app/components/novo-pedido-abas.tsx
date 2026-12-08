@@ -413,6 +413,7 @@ export function AbaResumo({
   onCancelar,
   salvando,
   somenteLeitura,
+  ocultarBotoes = false,
   cifFilial,
   resumoImpostos,
 }: {
@@ -447,6 +448,8 @@ export function AbaResumo({
   onCancelar: () => void;
   salvando: boolean;
   somenteLeitura: boolean;
+  /** APP-UI-02: quando true, os botões ficam no rodapé fixo F12 do editor fora da rolagem. */
+  ocultarBotoes?: boolean;
   /** T-0247: gatilho de Frete CIF grátis da filial (texto limpo, zero badge verde) */
   cifFilial?: ResultadoGatilhoCifFilial | null;
   /** T-0246: simulação fiscal offline-first (impostos por fora: ST, IPI, SUFRAMA) */
@@ -534,7 +537,7 @@ export function AbaResumo({
           />
         </View>
       ) : null}
-      {somenteLeitura ? null : (
+      {somenteLeitura || ocultarBotoes ? null : (
         <BotoesDoResumoView botoesNovo={botoesNovo} botoesEdicao={botoesEdicao} salvando={salvando} onSalvar={onSalvar} onSalvarAlteracoes={onSalvarAlteracoes} onSalvarOrcamento={onSalvarOrcamento} onTransformar={onTransformar} onCancelar={onCancelar} />
       )}
     </View>
@@ -542,7 +545,7 @@ export function AbaResumo({
 }
 
 /** Os botões do Resumo (spec §2.2): um principal de largura total (Salvar; na edição, o salvar da edição), o Transformar só na edição de orçamento e o Cancelar em texto. */
-function BotoesDoResumoView({
+export function BotoesDoResumoView({
   botoesNovo,
   botoesEdicao,
   salvando,
