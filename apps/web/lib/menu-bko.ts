@@ -27,6 +27,7 @@ import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
 import { CAMINHO_EMPRESAS } from './portal-sessao';
+import { CAMINHO_SMTP } from './portal-smtp';
 import { CAMINHO_USUARIOS } from './portal-usuarios';
 
 export interface ItemMenuBko {
@@ -81,6 +82,7 @@ export function itensGrupoPlataforma(
   if (opcoes.ehMaster) {
     itens.push(
       { href: CAMINHO_BANCO_DADOS_ALIAS, label: 'Banco de Dados', testId: 'portal.menu.banco-dados' },
+      { href: CAMINHO_SMTP, label: 'E-mail (SMTP)', testId: 'portal.menu.smtp' },
       { href: CAMINHO_PERFIS, label: 'Perfis', testId: 'portal.menu.perfis' },
       { href: CAMINHO_USUARIOS, label: 'Usuários', testId: 'portal.menu.usuarios' },
     );

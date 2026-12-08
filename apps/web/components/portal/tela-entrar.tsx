@@ -20,8 +20,10 @@ import { ApiRequestError } from '@macuxi/platform-sdk/web';
 import { Button, CampoSenha, Notice } from '@macuxi/ui/web';
 
 import { pedirEsqueci } from '@/lib/ciclo-senha';
-import { chamarPortal, ErroPortal, MENSAGEM_PORTAL_SEM_SEGREDOS, MENSAGEM_SEM_CONEXAO, MENSAGEM_SESSAO_TERMINOU, mensagemDoErro } from '@/lib/portal-api';
+import { ROTA_PRIMEIRA_CONFIGURACAO } from '@/lib/portal';
+import { chamarPortal, ErroPortal, MENSAGEM_PORTAL_SEM_SEGREDOS, MENSAGEM_SEM_CONEXAO, MENSAGEM_SESSAO_TERMINOU, mensagemDoErro, MODO_PORTAL_FALSO } from '@/lib/portal-api';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
+import { lerModoServidorCliente } from '@/lib/setup-primeira-configuracao';
 import {
   apagarRetornoPortal,
   CAMINHO_ESCOLHER_EMPRESA,
@@ -126,6 +128,25 @@ export function TelaEntrar() {
     if (a) setAviso({ texto: a, tom: 'destaque' });
     // lê sem apagar: um F5 aqui mantém a página de origem e o aviso; apaga só depois do login (R-20261107-093612 🟢 4)
     else if (r?.sessaoTerminou) setAviso({ texto: MENSAGEM_SESSAO_TERMINOU, tom: 'destaque' });
+  }, [router]);
+
+  useEffect(() => {
+    if (MODO_PORTAL_FALSO || process.env.NODE_ENV === 'test') return;
+    let ativo = true;
+    void lerModoServidorCliente().then((modo) => {
+      if (!ativo) return;
+      if (modo === 'primeira_configuracao') {
+        router.replace(ROTA_PRIMEIRA_CONFIGURACAO);
+      } else if (modo === 'manutencao_banco') {
+        setAviso({
+          texto: 'Banco de dados temporariamente indisponível. O serviço encontra-se em manutenção.',
+          tom: 'warning',
+        });
+      }
+    });
+    return () => {
+      ativo = false;
+    };
   }, [router]);
 
   const entrar = async (ev: FormEvent) => {

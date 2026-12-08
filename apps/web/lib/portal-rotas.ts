@@ -21,6 +21,8 @@ import {
   ROTA_PORTAL_TROCAR_SENHA,
   ROTA_PORTAL_USUARIOS,
   ROTAS_BANCO_DADOS,
+  ROTAS_SETUP,
+  ROTAS_SMTP_PLATAFORMA,
   type PerfilPlataformaEditavel,
 } from '@macuxi/platform-sdk';
 
@@ -81,6 +83,12 @@ export const ROTAS_PORTAL = {
   bancoOperacao: (id: string) => `${semV1(ROTAS_BANCO_DADOS.operacao).replace('/:id', '')}/${encodeURIComponent(id)}`,
   bancoAtivar: semV1(ROTAS_BANCO_DADOS.ativar),
   bancoReverter: semV1(ROTAS_BANCO_DADOS.reverter),
+  /** Painel E-mail transacional (SMTP) no Superadmin (exclusivo Master). */
+  smtpStatus: semV1(ROTAS_SMTP_PLATAFORMA.status),
+  smtpTestarConexao: semV1(ROTAS_SMTP_PLATAFORMA.testarConexao),
+  smtpEnviarTeste: semV1(ROTAS_SMTP_PLATAFORMA.enviarTeste),
+  smtpSalvar: semV1(ROTAS_SMTP_PLATAFORMA.salvar),
+  smtpPendente: semV1(ROTAS_SMTP_PLATAFORMA.pendente),
   /** T-0209: "Esqueci a senha" do Entrar, a mesma rota pública do BKO (só o e-mail; resposta sempre igual). */
   esqueciSenha: CAMINHO_ESQUECI_SENHA,
   /**
@@ -170,3 +178,20 @@ export const GUIA_CONECTOR_PDF_HUB = Object.freeze({
 
 /** Rotas públicas (sem token): a entrada com e-mail e senha (T-0093: sem primeiro acesso, convite nem 2º passo) e o Esqueci (T-0209). */
 export const ROTAS_PUBLICAS_PORTAL: readonly string[] = [ROTAS_PORTAL.login, ROTAS_PORTAL.esqueciSenha];
+
+/** Rotas de Primeira Configuração (`/v1/setup/*`), relativas ao `/v1` para chamadas via `/api-proxy`. */
+export const ROTAS_SETUP_PROXY = {
+  saude: '/saude',
+  estado: semV1(ROTAS_SETUP.estado),
+  autorizar: semV1(ROTAS_SETUP.autorizar),
+  bancoTestar: semV1(ROTAS_SETUP.bancoTestar),
+  bancoPreparar: semV1(ROTAS_SETUP.bancoPreparar),
+  bancoAtivar: semV1(ROTAS_SETUP.bancoAtivar),
+  bancoOperacao: (id: string) => `${semV1(ROTAS_SETUP.bancoOperacao).replace('/:id', '')}/${encodeURIComponent(id)}`,
+  smtp: semV1(ROTAS_SETUP.smtp),
+  smtpTestarConexao: semV1(ROTAS_SETUP.smtpTestarConexao),
+  smtpEnviarTeste: semV1(ROTAS_SETUP.smtpEnviarTeste),
+  smtpSalvar: semV1(ROTAS_SETUP.smtpSalvar),
+  smtpPendente: semV1(ROTAS_SETUP.smtpPendente),
+  concluir: semV1(ROTAS_SETUP.concluir),
+} as const;

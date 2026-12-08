@@ -173,7 +173,7 @@ const PROGRESSO_CONCLUIDO: ProgressoOperacaoBanco = {
   conferencia_pos_copia: {
     tabelas_conferidas: [
       { tabela: 'plataforma.tenant', origem: 4, destino: 4, igual: true },
-      { tabela: 'catalogo.produto', origem: 45_000, destino: 45_000, igual: true },
+      { tabela: 'core.produto', origem: 45_000, destino: 45_000, igual: true },
     ],
     divergencias: 0,
     ultima_migracao_origem: '0127_ibge_enderecos_caixa_master_preco_unidade.sql',

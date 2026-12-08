@@ -55,6 +55,7 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
       'Banco de Dados',
       'Comunicados',
       'Diagnósticos',
+      'E-mail (SMTP)',
       'Empresas',
       'Frases da carga',
       'Perfis',
