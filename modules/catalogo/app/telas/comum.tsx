@@ -3,10 +3,10 @@
  * outros módulos (ex.: Vendedor) chegam só pela extensão; o shell já esconde do promotor o que é de pedido (RN-PRO-01, regra 7).
  */
 import { useExtensoes } from '@macuxi/platform-sdk/react';
-import { ALTURA, BotaoIcone, Button, Cartao, ChipEstado, colors, fonte, Icon, type IconName, type as t } from '@macuxi/ui/mobile';
-import { useEffect, useRef, useState } from 'react';
+import { ALTURA, AvisoRodape, BotaoIcone, Button, Cartao, ChipEstado, colors, fonte, Icon, useAvisoRodape, type IconName, type as t } from '@macuxi/ui/mobile';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { AccessibilityInfo, Clipboard, Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
-import { acoesDaTela, executarAcaoProduto, type AcaoProduto, type ContextoProduto, type ItemVitrine, type MiniaturaProduto as Miniatura } from '../../contracts';
+import { acoesDaTela, executarAcaoProduto, propsDaFolhaAcaoProduto, resolverAcaoProduto, type AcaoProduto, type ContextoProduto, type ItemVitrine, type MiniaturaProduto as Miniatura, type PropsFolhaAcaoProduto } from '../../contracts';
 import { rotuloPreco } from '../lib/apresentacao';
 import { AVISO_CODIGO_COPIADO, copiarCodigo, rotuloAcessivelCopiar } from '../lib/copiar-codigo';
 import { estoqueCarregandoVisivel, LEITURA_ESTOQUE_CARREGANDO, TEXTO_ESTOQUE_CARREGANDO } from '../lib/carga-do-cartao';
@@ -14,21 +14,98 @@ import { linhaDaMarca, precoDoCartao, rotuloAcessivelDoCartao, tagDeEstoque } fr
 import { BotaoEstoquePorFilial } from './estoque-filial';
 import { MiniaturaProduto } from './miniatura';
 
+export type ComponenteFolhaAcaoProduto = ComponentType<PropsFolhaAcaoProduto>;
+export type AcaoProdutoApp = AcaoProduto<ComponenteFolhaAcaoProduto>;
+
+export interface FolhaAcaoAtiva {
+  Folha: ComponenteFolhaAcaoProduto;
+  ctx: ContextoProduto;
+}
+
 /** Itens do slot `produto.acoes` visíveis ao usuário (módulo efetivo, perfil e ação). */
-export function useAcoesProduto(dentroDoPedido = false): { id: string; payload: AcaoProduto }[] {
-  const todas = useExtensoes<AcaoProduto>('produto.acoes').map((e) => ({ id: e.id, payload: e.payload }));
+export function useAcoesProduto(dentroDoPedido = false): { id: string; payload: AcaoProdutoApp }[] {
+  const todas = useExtensoes<AcaoProdutoApp>('produto.acoes').map((e) => ({ id: e.id, payload: e.payload }));
   return acoesDaTela(todas, dentroDoPedido);
 }
 
-/** Aviso único das telas: toast no Android, leitor de tela fora dele. */
+/** Aviso único das telas quando fora do controle de AvisoRodape (ex.: copiar código): toast no Android, leitor fora dele. */
 function avisarDaAcao(texto: string): void {
   if (Platform.OS === 'android') ToastAndroid.show(texto, ToastAndroid.SHORT);
   else AccessibilityInfo.announceForAccessibility(texto);
 }
 
-/** Toque na ação do slot, na lista e na ficha: é o único caminho, com o aviso das telas. */
-function tocarAcao(acao: AcaoProduto, ctx: ContextoProduto): Promise<void> {
+/** Toque na ação do slot quando chamado sem controlador de folha da tela (fallback defensivo). */
+function tocarAcao(acao: AcaoProdutoApp, ctx: ContextoProduto): Promise<void> {
   return executarAcaoProduto(acao, ctx, avisarDaAcao);
+}
+
+/**
+ * Controla a folha modal de uma ação `produto.acoes` e o `AvisoRodape` da tela atual do Catálogo (APP-UI-03).
+ * - Se a ação declara `Folha`, abre a folha diretamente sobre a grade ou ficha (sem desmontar nem perder filtros/rolagem).
+ * - Se não declara `Folha`, executa o fallback `abrir(ctx)` e exibe o retorno textual no `AvisoRodape`.
+ * - Callbacks estáveis (`useCallback` só sobre `mostrar`), preservando a memoização de `CartaoDaLista`.
+ */
+export function useFolhaAcaoProduto() {
+  const [ativa, setAtiva] = useState<FolhaAcaoAtiva | null>(null);
+  const { mostrar, props: avisoProps } = useAvisoRodape();
+
+  const notificar = useCallback(
+    (mensagem: string) => {
+      const texto = mensagem.trim();
+      if (!texto) return;
+      mostrar({ texto, tom: 'sucesso' });
+      AccessibilityInfo.announceForAccessibility(texto);
+    },
+    [mostrar],
+  );
+
+  const aoAcionar = useCallback(
+    (acao: AcaoProdutoApp, ctx: ContextoProduto) => {
+      const destino = resolverAcaoProduto(acao, ctx);
+      if (destino.tipo === 'folha') {
+        setAtiva({ Folha: destino.Folha, ctx: destino.ctx });
+        return;
+      }
+      void executarAcaoProduto(destino.acao, destino.ctx, notificar);
+    },
+    [notificar],
+  );
+
+  const aoFechar = useCallback(() => setAtiva(null), []);
+  const aoConcluir = useCallback(
+    (mensagem: string) => {
+      setAtiva(null);
+      notificar(mensagem);
+    },
+    [notificar],
+  );
+
+  return { ativa, avisoProps, aoAcionar, aoFechar, aoConcluir };
+}
+
+/** Renderiza a folha modal ativa de `produto.acoes` e o `AvisoRodape` fora da área rolável da tela (APP-UI-03). */
+export function CamadaFolhaAcaoProduto({
+  ativa,
+  aoFechar,
+  aoConcluir,
+  avisoProps,
+  respiroInferior = 0,
+  testIDAviso = 'catalogo-aviso-rodape',
+}: {
+  ativa: FolhaAcaoAtiva | null;
+  aoFechar: () => void;
+  aoConcluir: (mensagem: string) => void;
+  avisoProps: ReturnType<typeof useAvisoRodape>['props'];
+  respiroInferior?: number;
+  testIDAviso?: string;
+}) {
+  const Folha = ativa?.Folha ?? null;
+  return (
+    <>
+      {Folha && ativa ? <Folha {...propsDaFolhaAcaoProduto(ativa.ctx, aoFechar, aoConcluir)} /> : null}
+      <AvisoRodape {...avisoProps} respiroInferior={respiroInferior} testID={testIDAviso} />
+    </>
+  );
 }
 
 export function contextoDoProduto(item: ItemVitrine, clienteId: string | null, pedidoEmCurso: string | null = null): ContextoProduto {
@@ -66,7 +143,17 @@ export function BotaoCopiarCodigo({ codigo }: { codigo: string }) {
 }
 
 /** Botões da extensão na ficha: o `destaque` vira o principal (laranja, 52). */
-export function BotoesAcao({ item, clienteId, pedidoEmCurso = null }: { item: ItemVitrine; clienteId: string | null; pedidoEmCurso?: string | null }) {
+export function BotoesAcao({
+  item,
+  clienteId,
+  pedidoEmCurso = null,
+  onAcionar,
+}: {
+  item: ItemVitrine;
+  clienteId: string | null;
+  pedidoEmCurso?: string | null;
+  onAcionar?: (acao: AcaoProdutoApp, ctx: ContextoProduto) => void;
+}) {
   const acoes = useAcoesProduto(Boolean(pedidoEmCurso));
   if (acoes.length === 0) return null;
   const ctx = contextoDoProduto(item, clienteId, pedidoEmCurso);
@@ -80,7 +167,7 @@ export function BotoesAcao({ item, clienteId, pedidoEmCurso = null }: { item: It
           icon={a.payload.icone as IconName | undefined}
           variant={a.payload.destaque ? 'accent' : 'outline'}
           height={a.payload.destaque ? ALTURA.principal : ALTURA.toque}
-          onPress={() => void tocarAcao(a.payload, ctx)}
+          onPress={() => (onAcionar ? onAcionar(a.payload, ctx) : void tocarAcao(a.payload, ctx))}
         />
       ))}
     </View>
@@ -91,7 +178,19 @@ export function BotoesAcao({ item, clienteId, pedidoEmCurso = null }: { item: It
  * Botões da extensão no cartão da grade (docs/design/catalogo-grade.md §2): só o ícone, 44 dp com borda, à direita do preço; o
  * rótulo vai para o TalkBack com o nome do produto. Com texto, o botão não cabe na coluna de 360 dp (print de 14/11).
  */
-function BotoesAcaoDoCartao({ item, clienteId, pedidoEmCurso, acoes }: { item: ItemVitrine; clienteId: string | null; pedidoEmCurso: string | null; acoes: { id: string; payload: AcaoProduto }[] }) {
+function BotoesAcaoDoCartao({
+  item,
+  clienteId,
+  pedidoEmCurso,
+  acoes,
+  onAcionar,
+}: {
+  item: ItemVitrine;
+  clienteId: string | null;
+  pedidoEmCurso: string | null;
+  acoes: { id: string; payload: AcaoProdutoApp }[];
+  onAcionar?: (acao: AcaoProdutoApp, ctx: ContextoProduto) => void;
+}) {
   const ctx = contextoDoProduto(item, clienteId, pedidoEmCurso);
   return (
     <View style={g.acoes}>
@@ -103,7 +202,7 @@ function BotoesAcaoDoCartao({ item, clienteId, pedidoEmCurso, acoes }: { item: I
           rotuloAcessivel={`${a.payload.rotulo}: ${item.description}`}
           tamanho={44}
           cor={colors.ink}
-          onPress={() => void tocarAcao(a.payload, ctx)}
+          onPress={() => (onAcionar ? onAcionar(a.payload, ctx) : void tocarAcao(a.payload, ctx))}
         />
       ))}
     </View>
@@ -116,7 +215,25 @@ function BotoesAcaoDoCartao({ item, clienteId, pedidoEmCurso, acoes }: { item: I
  * mais de uma filial). O cartão inteiro abre a ficha; o copiar e o botão de estoque não abrem. O botão da extensão `produto.acoes`
  * (de outro módulo, só dentro do fluxo dele) fica ao lado do preço.
  */
-export function CartaoGrade({ item, clienteId, pedidoEmCurso = null, miniatura = null, estoqueCarregando = false, onPress, onEstoquePorFilial }: { item: ItemVitrine; clienteId: string | null; pedidoEmCurso?: string | null; miniatura?: Miniatura | null; estoqueCarregando?: boolean; onPress: () => void; onEstoquePorFilial: () => void }) {
+export function CartaoGrade({
+  item,
+  clienteId,
+  pedidoEmCurso = null,
+  miniatura = null,
+  estoqueCarregando = false,
+  onPress,
+  onEstoquePorFilial,
+  onAcionar,
+}: {
+  item: ItemVitrine;
+  clienteId: string | null;
+  pedidoEmCurso?: string | null;
+  miniatura?: Miniatura | null;
+  estoqueCarregando?: boolean;
+  onPress: () => void;
+  onEstoquePorFilial: () => void;
+  onAcionar?: (acao: AcaoProdutoApp, ctx: ContextoProduto) => void;
+}) {
   const preco = rotuloPreco(item);
   const tag = tagDeEstoque(item);
   const linhaMarca = linhaDaMarca(item);
@@ -147,7 +264,7 @@ export function CartaoGrade({ item, clienteId, pedidoEmCurso = null, miniatura =
             {precoTexto}
           </Text>
           {preco.riscado ? <Text style={g.riscado}>{preco.riscado}</Text> : null}
-          {acoes.length > 0 ? <BotoesAcaoDoCartao item={item} clienteId={clienteId} pedidoEmCurso={pedidoEmCurso} acoes={acoes} /> : null}
+          {acoes.length > 0 ? <BotoesAcaoDoCartao item={item} clienteId={clienteId} pedidoEmCurso={pedidoEmCurso} acoes={acoes} onAcionar={onAcionar} /> : null}
         </View>
       ) : null}
       {mostraEstoqueCarregando ? (

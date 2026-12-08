@@ -34,7 +34,7 @@ import { sugestaoDaBuscaLocal } from '../texto-consultas';
 import { cascataLocal, lembrarVeiculo, listaComVeiculo } from '../veiculos-consulta';
 import { definirVeiculoDaTela, TEXTOS_VEICULO_CATALOGO, vazioComVeiculo } from '../lib/veiculo-tela';
 import { irParaProduto } from '../rotas';
-import { CartaoGrade } from './comum';
+import { CamadaFolhaAcaoProduto, CartaoGrade, useFolhaAcaoProduto, type AcaoProdutoApp } from './comum';
 import { ChaveSoComEstoque, FolhaEstoquePorFilial, FolhaFiltroCatalogo, type EscolhaFiltro } from './estoque-filial';
 import { useMiniaturasDosItens } from './miniatura';
 
@@ -93,6 +93,7 @@ export default function TelaCatalogo() {
   const [situacaoPedido, setSituacaoPedido] = useState<{ produtosNoAparelho: number; clienteTemTabela: boolean } | null>(null);
   const [contados, setContados] = useState<Record<GrupoFiltro, ChipFiltro[]> | null>(null);
   const auto = useAtualizacaoAutomatica({ tz: fuso });
+  const folhaAcao = useFolhaAcaoProduto();
   const idsExibidos = useMemo(() => lista.itens.map((i) => i.id), [lista.itens]);
   const miniaturas = useMiniaturasDosItens(motor, idsExibidos, sync.sincronizado_em);
   // ADR 0054: catálogo ainda carregando na primeira carga = busca e preço pela API; os filtros da árvore ficam desligados
@@ -351,144 +352,153 @@ export default function TelaCatalogo() {
   const causaPedido = dentroDoPedido && situacaoPedido ? causaDoVazioNoPedido(situacaoPedido) : 'sem_catalogo';
 
   return (
-    <Screen testID="pagina-catalogo-catalogo" cabecalho={cabecalho}>
-      <View style={s.linhaBusca}>
-        <View style={{ flex: 1 }}>
-          <CampoBusca
-            testID="catalogo-busca"
-            valor={texto}
-            onChange={setTexto}
-            placeholder={temVeiculos ? TEXTOS_VEICULO.placeholderBusca : 'Produto, código ou aplicação'}
-            rotuloAcessivel="Buscar produto"
-            {...(temVeiculos ? { dica: TEXTOS_VEICULO.dicaBusca } : {})}
-            onEnviar={() => setConsulta(texto.trim())}
-            onLimpar={() => {
-              setTexto('');
-              setConsulta('');
-            }}
-            rotuloLimpar="Limpar a busca"
-          />
-        </View>
-        {temVeiculos ? <BotaoFiltro testID="catalogo-veiculo" icone="carro" rotulo={leituraDoBotaoVeiculo(rotulosVeiculo)} ativo={veiculo !== null} onPress={() => setFolhaVeiculo(true)} /> : null}
-        <BotaoFiltro testID="catalogo-filtro" contagem={resumo.contagem} rotulo="Filtrar" onPress={() => setFolhaFiltro(true)} />
-      </View>
-      <ChaveSoComEstoque ligada={escolha.soComEstoque} onMudar={(v) => setEscolha((e) => ({ ...e, soComEstoque: v }))} />
-      {veiculo || resumo.filial || filtro.sistemaId ? (
-        <LinhaEtiquetas testID="catalogo-etiquetas">
-          {rotulosVeiculo ? <EtiquetaFiltro testID="catalogo-etiqueta-veiculo" texto={rotulosVeiculo.curto} onRemover={tirarVeiculo} rotuloRemover={leituraDaEtiquetaVeiculo(rotulosVeiculo)} /> : null}
-          {filtro.sistemaId ? <EtiquetaFiltro testID="catalogo-etiqueta-sistema" texto={nomeDoNo(filtro.sistemaId)} onRemover={() => setFiltro(SEM_FILTRO)} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.sistemaId)}`} /> : null}
-          {filtro.familiaId ? <EtiquetaFiltro testID="catalogo-etiqueta-familia" texto={nomeDoNo(filtro.familiaId)} onRemover={() => setFiltro((f) => escolherFamilia(f, null))} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.familiaId)}`} /> : null}
-          {filtro.linhaId ? <EtiquetaFiltro testID="catalogo-etiqueta-linha" texto={nomeDoNo(filtro.linhaId)} onRemover={() => setFiltro((f) => escolherLinha(f, null))} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.linhaId)}`} /> : null}
-          {filtro.categoriaId ? <EtiquetaFiltro testID="catalogo-etiqueta-categoria" texto={nomeDoNo(filtro.categoriaId)} onRemover={() => setFiltro((f) => escolherCategoria(f, null))} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.categoriaId)}`} /> : null}
-          {resumo.filial ? (
-            <EtiquetaFiltro
-              testID="catalogo-etiqueta-filial"
-              texto={resumo.filial.texto}
-              onRemover={() => setEscolha((e) => ({ ...e, filial: null }))}
-              rotuloRemover={`Remover filtro ${resumo.filial.texto}`}
+    <View style={{ flex: 1 }}>
+      <Screen testID="pagina-catalogo-catalogo" cabecalho={cabecalho}>
+        <View style={s.linhaBusca}>
+          <View style={{ flex: 1 }}>
+            <CampoBusca
+              testID="catalogo-busca"
+              valor={texto}
+              onChange={setTexto}
+              placeholder={temVeiculos ? TEXTOS_VEICULO.placeholderBusca : 'Produto, código ou aplicação'}
+              rotuloAcessivel="Buscar produto"
+              {...(temVeiculos ? { dica: TEXTOS_VEICULO.dicaBusca } : {})}
+              onEnviar={() => setConsulta(texto.trim())}
+              onLimpar={() => {
+                setTexto('');
+                setConsulta('');
+              }}
+              rotuloLimpar="Limpar a busca"
             />
-          ) : null}
-        </LinhaEtiquetas>
-      ) : null}
-
-      {lista.aviso === TEXTO_CATALOGO_CARREGANDO ? <CatalogoCarregando /> : null}
-      {lista.aviso && lista.aviso !== AVISO_BUSCA_OFFLINE && lista.aviso !== TEXTO_CATALOGO_CARREGANDO ? (
-        <Banner testID="catalogo-aviso" anunciar icon={iconeDoAviso(lista.aviso)}>
-          {lista.aviso}
-        </Banner>
-      ) : null}
-
-      {lista.carregando && lista.itens.length === 0 ? <ActivityIndicator color={colors.accent} style={{ paddingVertical: 20 }} /> : null}
-      {erroAoAbrir ? (
-        <EstadoVazio testID="catalogo-erro" icone="alert" titulo="Não foi possível abrir o catálogo agora" acao={{ rotulo: 'Tentar de novo', onPress: () => setTentativa((n) => n + 1), testID: 'catalogo-erro-acao' }} />
-      ) : null}
-      {!erroAoAbrir && !lista.carregando && lista.itens.length === 0 && lista.aviso !== TEXTO_CATALOGO_CARREGANDO ? (
-        veiculo ? (
-          <VazioComVeiculo consulta={consulta} chipMarcado={comFiltro && filtroLigado(filtro)} onTirarVeiculo={tirarVeiculo} onLimparFiltros={() => setFiltro(SEM_FILTRO)} />
-        ) : consulta ? (
-          <VazioDaBusca
-            consulta={consulta}
-            filtroLigado={comFiltro}
-            semInternet={lista.aviso === AVISO_BUSCA_OFFLINE}
-            dentroDoPedido={dentroDoPedido}
-            onLimparFiltros={() => {
-              setFiltro(SEM_FILTRO);
-              setEscolha(SEM_ESCOLHA);
-            }}
-            onLimparBusca={() => {
-              setTexto('');
-              setConsulta('');
-            }}
-            sugestao={sugestao}
-            onSugestao={(termo) => {
-              setTexto(termo);
-              setConsulta(termo);
-            }}
-          />
-        ) : aparelhoVazio && causaPedido !== 'sem_catalogo' ? (
-          <EstadoVazio testID="catalogo-vazio-pedido" icone="search" titulo={TEXTOS_DO_VAZIO_NO_PEDIDO[causaPedido]} />
-        ) : aparelhoVazio ? (
-          <EstadoVazio testID="catalogo-vazio" icone="search" titulo={TEXTOS_DO_VAZIO_NO_PEDIDO.sem_catalogo} acao={{ rotulo: 'Sincronizar', onPress: auto.puxar, testID: 'catalogo-vazio-acao' }} />
-        ) : (
-          <EstadoVazio testID="catalogo-vazio" icone="search" titulo={`Nenhum produto em ${nomeDoFiltro}`} />
-        )
-      ) : null}
-
-      {linhas.map((par) => (
-        <View key={par[0]!.id} style={s.linha}>
-          {par.map((item) => (
-            <CartaoDaLista key={item.id} item={item} clienteId={clienteId} pedidoEmCurso={pedidoEmCurso} miniatura={miniaturas.get(item.id) ?? null} estoqueCarregando={estoqueCarregando} onAbrir={abrirProduto} onEstoquePorFilial={abrirFolhaDeEstoque} />
-          ))}
-          {par.length === 1 ? <View style={{ flex: 1 }} /> : null}
+          </View>
+          {temVeiculos ? <BotaoFiltro testID="catalogo-veiculo" icone="carro" rotulo={leituraDoBotaoVeiculo(rotulosVeiculo)} ativo={veiculo !== null} onPress={() => setFolhaVeiculo(true)} /> : null}
+          <BotaoFiltro testID="catalogo-filtro" contagem={resumo.contagem} rotulo="Filtrar" onPress={() => setFolhaFiltro(true)} />
         </View>
-      ))}
-      {lista.itens.length > 0 ? (
-        <MostrarMais
-          testID="catalogo-mostrar-mais"
-          mostrando={lista.itens.length}
-          total={lista.total}
-          contagem={false}
-          onPress={() => !lista.carregando && setLimite(proximaPaginaDaBusca(lista.itens.length, lista.total))}
+        <ChaveSoComEstoque ligada={escolha.soComEstoque} onMudar={(v) => setEscolha((e) => ({ ...e, soComEstoque: v }))} />
+        {veiculo || resumo.filial || filtro.sistemaId ? (
+          <LinhaEtiquetas testID="catalogo-etiquetas">
+            {rotulosVeiculo ? <EtiquetaFiltro testID="catalogo-etiqueta-veiculo" texto={rotulosVeiculo.curto} onRemover={tirarVeiculo} rotuloRemover={leituraDaEtiquetaVeiculo(rotulosVeiculo)} /> : null}
+            {filtro.sistemaId ? <EtiquetaFiltro testID="catalogo-etiqueta-sistema" texto={nomeDoNo(filtro.sistemaId)} onRemover={() => setFiltro(SEM_FILTRO)} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.sistemaId)}`} /> : null}
+            {filtro.familiaId ? <EtiquetaFiltro testID="catalogo-etiqueta-familia" texto={nomeDoNo(filtro.familiaId)} onRemover={() => setFiltro((f) => escolherFamilia(f, null))} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.familiaId)}`} /> : null}
+            {filtro.linhaId ? <EtiquetaFiltro testID="catalogo-etiqueta-linha" texto={nomeDoNo(filtro.linhaId)} onRemover={() => setFiltro((f) => escolherLinha(f, null))} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.linhaId)}`} /> : null}
+            {filtro.categoriaId ? <EtiquetaFiltro testID="catalogo-etiqueta-categoria" texto={nomeDoNo(filtro.categoriaId)} onRemover={() => setFiltro((f) => escolherCategoria(f, null))} rotuloRemover={`Remover filtro ${nomeDoNo(filtro.categoriaId)}`} /> : null}
+            {resumo.filial ? (
+              <EtiquetaFiltro
+                testID="catalogo-etiqueta-filial"
+                texto={resumo.filial.texto}
+                onRemover={() => setEscolha((e) => ({ ...e, filial: null }))}
+                rotuloRemover={`Remover filtro ${resumo.filial.texto}`}
+              />
+            ) : null}
+          </LinhaEtiquetas>
+        ) : null}
+
+        {lista.aviso === TEXTO_CATALOGO_CARREGANDO ? <CatalogoCarregando /> : null}
+        {lista.aviso && lista.aviso !== AVISO_BUSCA_OFFLINE && lista.aviso !== TEXTO_CATALOGO_CARREGANDO ? (
+          <Banner testID="catalogo-aviso" anunciar icon={iconeDoAviso(lista.aviso)}>
+            {lista.aviso}
+          </Banner>
+        ) : null}
+
+        {lista.carregando && lista.itens.length === 0 ? <ActivityIndicator color={colors.accent} style={{ paddingVertical: 20 }} /> : null}
+        {erroAoAbrir ? (
+          <EstadoVazio testID="catalogo-erro" icone="alert" titulo="Não foi possível abrir o catálogo agora" acao={{ rotulo: 'Tentar de novo', onPress: () => setTentativa((n) => n + 1), testID: 'catalogo-erro-acao' }} />
+        ) : null}
+        {!erroAoAbrir && !lista.carregando && lista.itens.length === 0 && lista.aviso !== TEXTO_CATALOGO_CARREGANDO ? (
+          veiculo ? (
+            <VazioComVeiculo consulta={consulta} chipMarcado={comFiltro && filtroLigado(filtro)} onTirarVeiculo={tirarVeiculo} onLimparFiltros={() => setFiltro(SEM_FILTRO)} />
+          ) : consulta ? (
+            <VazioDaBusca
+              consulta={consulta}
+              filtroLigado={comFiltro}
+              semInternet={lista.aviso === AVISO_BUSCA_OFFLINE}
+              dentroDoPedido={dentroDoPedido}
+              onLimparFiltros={() => {
+                setFiltro(SEM_FILTRO);
+                setEscolha(SEM_ESCOLHA);
+              }}
+              onLimparBusca={() => {
+                setTexto('');
+                setConsulta('');
+              }}
+              sugestao={sugestao}
+              onSugestao={(termo) => {
+                setTexto(termo);
+                setConsulta(termo);
+              }}
+            />
+          ) : aparelhoVazio && causaPedido !== 'sem_catalogo' ? (
+            <EstadoVazio testID="catalogo-vazio-pedido" icone="search" titulo={TEXTOS_DO_VAZIO_NO_PEDIDO[causaPedido]} />
+          ) : aparelhoVazio ? (
+            <EstadoVazio testID="catalogo-vazio" icone="search" titulo={TEXTOS_DO_VAZIO_NO_PEDIDO.sem_catalogo} acao={{ rotulo: 'Sincronizar', onPress: auto.puxar, testID: 'catalogo-vazio-acao' }} />
+          ) : (
+            <EstadoVazio testID="catalogo-vazio" icone="search" titulo={`Nenhum produto em ${nomeDoFiltro}`} />
+          )
+        ) : null}
+
+        {linhas.map((par) => (
+          <View key={par[0]!.id} style={s.linha}>
+            {par.map((item) => (
+              <CartaoDaLista key={item.id} item={item} clienteId={clienteId} pedidoEmCurso={pedidoEmCurso} miniatura={miniaturas.get(item.id) ?? null} estoqueCarregando={estoqueCarregando} onAbrir={abrirProduto} onEstoquePorFilial={abrirFolhaDeEstoque} onAcionar={folhaAcao.aoAcionar} />
+            ))}
+            {par.length === 1 ? <View style={{ flex: 1 }} /> : null}
+          </View>
+        ))}
+        {lista.itens.length > 0 ? (
+          <MostrarMais
+            testID="catalogo-mostrar-mais"
+            mostrando={lista.itens.length}
+            total={lista.total}
+            contagem={false}
+            onPress={() => !lista.carregando && setLimite(proximaPaginaDaBusca(lista.itens.length, lista.total))}
+          />
+        ) : null}
+        <FolhaFiltroCatalogo
+          visivel={folhaFiltro}
+          onFechar={() => setFolhaFiltro(false)}
+          opcoes={opcoesFilial}
+          escolha={escolha}
+          onEscolher={setEscolha}
+          onLimpar={() => {
+            setEscolha((e) => ({ ...SEM_ESCOLHA, soComEstoque: e.soComEstoque }));
+            setFiltro(SEM_FILTRO);
+          }}
+          sistemas={sistemasDaFolha}
+          familias={familiasDaFolha}
+          linhas={linhasDaFolha}
+          categorias={categoriasDaFolha}
+          sistemaId={filtro.sistemaId}
+          familiaId={filtro.familiaId}
+          linhaId={filtro.linhaId}
+          categoriaId={filtro.categoriaId}
+          onSistema={(id) => setFiltro((f) => escolherSistema(f, id))}
+          onFamilia={(id) => setFiltro((f) => escolherFamilia(f, id))}
+          onLinha={(id) => setFiltro((f) => escolherLinha(f, id))}
+          onCategoria={(id) => setFiltro((f) => escolherCategoria(f, id))}
         />
-      ) : null}
-      <FolhaFiltroCatalogo
-        visivel={folhaFiltro}
-        onFechar={() => setFolhaFiltro(false)}
-        opcoes={opcoesFilial}
-        escolha={escolha}
-        onEscolher={setEscolha}
-        onLimpar={() => {
-          setEscolha((e) => ({ ...SEM_ESCOLHA, soComEstoque: e.soComEstoque }));
-          setFiltro(SEM_FILTRO);
-        }}
-        sistemas={sistemasDaFolha}
-        familias={familiasDaFolha}
-        linhas={linhasDaFolha}
-        categorias={categoriasDaFolha}
-        sistemaId={filtro.sistemaId}
-        familiaId={filtro.familiaId}
-        linhaId={filtro.linhaId}
-        categoriaId={filtro.categoriaId}
-        onSistema={(id) => setFiltro((f) => escolherSistema(f, id))}
-        onFamilia={(id) => setFiltro((f) => escolherFamilia(f, id))}
-        onLinha={(id) => setFiltro((f) => escolherLinha(f, id))}
-        onCategoria={(id) => setFiltro((f) => escolherCategoria(f, id))}
+        <FolhaVeiculo
+          visivel={folhaVeiculo}
+          consultar={consultarVeiculos}
+          navegacao={NAVEGACAO_VEICULO}
+          textos={TEXTOS_VEICULO}
+          aplicado={veiculo}
+          onAplicar={({ veiculo: v }) => {
+            lembrarVeiculo(v);
+            setVeiculo(v);
+            setFolhaVeiculo(false);
+          }}
+          onFechar={() => setFolhaVeiculo(false)}
+        />
+        <FolhaEstoquePorFilial visivel={itemDaFolha !== null} onFechar={() => setItemDaFolha(null)} dados={folhaDoItem} />
+      </Screen>
+      <CamadaFolhaAcaoProduto
+        ativa={folhaAcao.ativa}
+        aoFechar={folhaAcao.aoFechar}
+        aoConcluir={folhaAcao.aoConcluir}
+        avisoProps={folhaAcao.avisoProps}
+        testIDAviso="catalogo-aviso-rodape"
       />
-      <FolhaVeiculo
-        visivel={folhaVeiculo}
-        consultar={consultarVeiculos}
-        navegacao={NAVEGACAO_VEICULO}
-        textos={TEXTOS_VEICULO}
-        aplicado={veiculo}
-        onAplicar={({ veiculo: v }) => {
-          lembrarVeiculo(v);
-          setVeiculo(v);
-          setFolhaVeiculo(false);
-        }}
-        onFechar={() => setFolhaVeiculo(false)}
-      />
-      <FolhaEstoquePorFilial visivel={itemDaFolha !== null} onFechar={() => setItemDaFolha(null)} dados={folhaDoItem} />
-    </Screen>
+    </View>
   );
 }
 
@@ -496,11 +506,11 @@ export default function TelaCatalogo() {
  * Cartão da grade com `memo` e sem função nova por item. No "Mostrar mais" a lista inteira é relida e os objetos são novos, então o memo compara
  * o conteúdo: o item (reaproveitado por `reaproveitarItens` quando igual) e a miniatura (objeto novo a cada leitura, igual por valor).
  */
-const CartaoDaLista = memo(function CartaoDaLista({ item, clienteId, pedidoEmCurso, miniatura, estoqueCarregando, onAbrir, onEstoquePorFilial }: { item: ItemVitrine; clienteId: string | null; pedidoEmCurso: string | null; miniatura: ComponentProps<typeof CartaoGrade>['miniatura']; estoqueCarregando: boolean; onAbrir: (id: string) => void; onEstoquePorFilial: (item: ItemVitrine) => void }) {
+const CartaoDaLista = memo(function CartaoDaLista({ item, clienteId, pedidoEmCurso, miniatura, estoqueCarregando, onAbrir, onEstoquePorFilial, onAcionar }: { item: ItemVitrine; clienteId: string | null; pedidoEmCurso: string | null; miniatura: ComponentProps<typeof CartaoGrade>['miniatura']; estoqueCarregando: boolean; onAbrir: (id: string) => void; onEstoquePorFilial: (item: ItemVitrine) => void; onAcionar: (acao: AcaoProdutoApp, ctx: Parameters<NonNullable<ComponentProps<typeof CartaoGrade>['onAcionar']>>[1]) => void }) {
   const abrir = useCallback(() => onAbrir(item.id), [onAbrir, item.id]);
   const estoque = useCallback(() => onEstoquePorFilial(item), [onEstoquePorFilial, item]);
-  return <CartaoGrade item={item} clienteId={clienteId} pedidoEmCurso={pedidoEmCurso} miniatura={miniatura} estoqueCarregando={estoqueCarregando} onPress={abrir} onEstoquePorFilial={estoque} />;
-}, (a, b) => a.item === b.item && a.clienteId === b.clienteId && a.pedidoEmCurso === b.pedidoEmCurso && a.estoqueCarregando === b.estoqueCarregando && a.onAbrir === b.onAbrir && a.onEstoquePorFilial === b.onEstoquePorFilial && mesmoValor(a.miniatura, b.miniatura));
+  return <CartaoGrade item={item} clienteId={clienteId} pedidoEmCurso={pedidoEmCurso} miniatura={miniatura} estoqueCarregando={estoqueCarregando} onPress={abrir} onEstoquePorFilial={estoque} onAcionar={onAcionar} />;
+}, (a, b) => a.item === b.item && a.clienteId === b.clienteId && a.pedidoEmCurso === b.pedidoEmCurso && a.estoqueCarregando === b.estoqueCarregando && a.onAbrir === b.onAbrir && a.onEstoquePorFilial === b.onEstoquePorFilial && a.onAcionar === b.onAcionar && mesmoValor(a.miniatura, b.miniatura));
 
 const SEM_ESCOLHA: EscolhaFiltro = { filial: null, soComEstoque: false };
 /** Filial escolhida (inclusive "Suas filiais") ou "Ocultar" ligados: a busca é local, que sabe filtrar por filial e estoque. */

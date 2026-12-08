@@ -311,3 +311,35 @@ export function sugestoesOfereceJunto(
   const fora = new Set([...escolhidos, proprio].map((c) => c.toLowerCase()));
   return produtos.filter((p) => !fora.has(p.erp_code.toLowerCase()) && (p.erp_code.toLowerCase().includes(t) || p.description.toLowerCase().includes(t))).slice(0, limite);
 }
+
+/**
+ * FDV-UI-07: combina as marcas concorrentes vindas da API com marcas recém-criadas na criação rápida da `JanelaProduto`,
+ * sem duplicar por `id` e mantendo ordenação alfabética pt-BR.
+ */
+export function combinarMarcasConcorrentes(
+  servidor: readonly { id: string; nome: string }[] | undefined,
+  extras: readonly { id: string; nome: string }[],
+): { id: string; nome: string }[] {
+  const porId = new Map<string, { id: string; nome: string }>();
+  for (const m of servidor ?? []) porId.set(m.id, m);
+  for (const m of extras) if (!porId.has(m.id)) porId.set(m.id, m);
+  return [...porId.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+}
+
+/**
+ * FDV-UI-07: seleciona automaticamente a nova marca criada na aba Referências sem perder códigos nem marcas já digitados.
+ * Prioridade: 1ª linha que já tem código sem marca; senão 1ª linha sem marca; senão substitui a 1ª linha (se ainda não selecionada).
+ */
+export function selecionarMarcaEmReferencia(
+  referencias: readonly { marca_id: string; codigo: string }[],
+  marcaId: string,
+): { marca_id: string; codigo: string }[] {
+  if (referencias.length === 0 || referencias.some((r) => r.marca_id === marcaId)) {
+    return referencias.map((r) => ({ ...r }));
+  }
+  const comCodigoSemMarca = referencias.findIndex((r) => r.marca_id === '' && r.codigo.trim() !== '');
+  const semMarca = referencias.findIndex((r) => r.marca_id === '');
+  const alvo = comCodigoSemMarca >= 0 ? comCodigoSemMarca : semMarca >= 0 ? semMarca : 0;
+  return referencias.map((r, i) => (i === alvo ? { ...r, marca_id: marcaId } : { ...r }));
+}
+

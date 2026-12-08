@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, contadorAplicacao, mensagemDoCadastro, mensagemDoConteudo, nomesDoOfereceJunto, textoRemoverFaixa, conteudoDoForm, formCadastroDaFicha, formDaFicha, lerFiltrosBko, mapaIdsPorCodigo, abrirEditores, abrirParaLeitura, fecharEditor, EDITORES_FECHADOS, produtosParaCsv, sinonimoDoForm } from './formularios';
+import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, combinarMarcasConcorrentes, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, selecionarMarcaEmReferencia, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, contadorAplicacao, mensagemDoCadastro, mensagemDoConteudo, nomesDoOfereceJunto, textoRemoverFaixa, conteudoDoForm, formCadastroDaFicha, formDaFicha, lerFiltrosBko, mapaIdsPorCodigo, abrirEditores, abrirParaLeitura, fecharEditor, EDITORES_FECHADOS, produtosParaCsv, sinonimoDoForm } from './formularios';
 
 describe('formulários do BKO de conteúdo (RF-CAT-07)', () => {
   it('conteúdo: ida e volta entre a ficha e o formulário', () => {
@@ -187,3 +187,60 @@ describe('seletor reordenável do Oferece junto (B6 de UX; RN-CAT-10)', () => {
     expect(sugestoesOfereceJunto(ps, ' ', [], 'EU')).toEqual([]);
   });
 });
+
+describe('FDV-UI-07: combinação de marcas e seleção automática na aba Referências', () => {
+  it('combina marcas da API com recém-criadas sem duplicar por id e ordena em pt-BR', () => {
+    const combinadas = combinarMarcasConcorrentes(
+      [
+        { id: 'm2', nome: 'Fras-le' },
+        { id: 'm1', nome: 'Cobreq' },
+      ],
+      [
+        { id: 'm1', nome: 'Cobreq' },
+        { id: 'm3', nome: 'Águia' },
+      ],
+    );
+    expect(combinadas.map((m) => m.id)).toEqual(['m3', 'm1', 'm2']);
+  });
+
+  it('seleciona na 1ª linha que já tem código sem marca; senão na 1ª vazia; preserva códigos e demais marcas', () => {
+    const comCodigo = selecionarMarcaEmReferencia(
+      [
+        { marca_id: 'm1', codigo: 'A-1' },
+        { marca_id: '', codigo: 'B-2' },
+        { marca_id: '', codigo: '' },
+      ],
+      'm-nova',
+    );
+    expect(comCodigo).toEqual([
+      { marca_id: 'm1', codigo: 'A-1' },
+      { marca_id: 'm-nova', codigo: 'B-2' },
+      { marca_id: '', codigo: '' },
+    ]);
+
+    const todasVazias = selecionarMarcaEmReferencia(
+      [
+        { marca_id: '', codigo: '' },
+        { marca_id: '', codigo: '' },
+      ],
+      'm-nova',
+    );
+    expect(todasVazias).toEqual([
+      { marca_id: 'm-nova', codigo: '' },
+      { marca_id: '', codigo: '' },
+    ]);
+
+    const todasCheias = selecionarMarcaEmReferencia(
+      [
+        { marca_id: 'm1', codigo: 'A-1' },
+        { marca_id: 'm2', codigo: 'B-2' },
+      ],
+      'm-nova',
+    );
+    expect(todasCheias).toEqual([
+      { marca_id: 'm-nova', codigo: 'A-1' },
+      { marca_id: 'm2', codigo: 'B-2' },
+    ]);
+  });
+});
+

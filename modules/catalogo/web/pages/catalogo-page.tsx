@@ -20,17 +20,19 @@ import { linhasEstoquePorFilial } from '../lib/estoque-filial';
 import { caminhoDoProduto, escopoDoNivel } from '../exportacao/layout';
 import { chaveDeTermo } from '../../domain/texto';
 import { LIMITES_CADASTRO_CATALOGO } from '../../domain/cadastro-catalogo';
+import { validarNomeMarca } from '../../domain/marcas-cadastro';
 import { parametrosDoTenant } from '../../domain/parametros';
 import { buscaComJanela, chaveDaJanela, JANELA_FECHADA, lerJanelaDaUrl } from '../lib/janela-url';
 import { abasDoProduto, acoesDoProduto, acoesDoSinonimo, formAlterado, janelaProdutoAlterada, retratoDoForm, ROTULO_DO_PRODUTO, type AbaProduto, type AcaoDoProduto } from '../lib/janela-produto';
 import { LimparFiltros, useBuscaComEspera } from '../lib/lista';
 import { useJanelaUrl } from '../lib/use-janela-url';
-import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
+import { acaoTecladoOfereceJunto, adicionarOfereceJunto, anuncioOfereceJunto, combinarMarcasConcorrentes, listaOfereceJunto, moverOfereceJunto, removerOfereceJunto, selecionarMarcaEmReferencia, sugestoesOfereceJunto, buscaDosFiltros, cadastroCatalogoDoForm, conteudoDoForm, contadorAplicacao, formCadastroDaFicha, formDaFicha, formDoSinonimo, lerFiltrosBko, mapaIdsPorCodigo, nomesDoOfereceJunto, produtosParaCsv, sinonimoDoForm, type AbaBko, type FiltrosBko, type FormCadastroCatalogo, type FormConteudo, type FormSinonimo } from '../lib/formularios';
 
 const POR_PAGINA = 100;
 const BASE = '/catalogo';
 const CAMPO_TEXTO = `${CLASSE_CAMPO_BASE} w-full p-2.5 aria-[invalid=true]:border-danger`;
 const ID_ABAS_PRODUTO = 'catalogo-produto';
+const novoId = () => globalThis.crypto.randomUUID();
 
 function useFiltros(): [FiltrosBko, (p: Partial<FiltrosBko>) => void] {
   const [f, setF] = useState<FiltrosBko>(() => lerFiltrosBko(typeof window === 'undefined' ? '' : window.location.search));
@@ -286,7 +288,7 @@ function Produtos({ filtros, mudar, podeConteudo, abas }: { filtros: FiltrosBko;
  * cadastro do catálogo gravam juntos: um Salvar e um Cancelar só. O produto vem da ficha (`GET produtos/:id`), então a janela abre
  * também por `?editar=<id>` direto, sem a lista carregada. Sem `produto.enriquecer`, a janela é só leitura do cadastro (RN-CAT-04).
  */
-function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos: readonly ItemVitrine[]; podeConteudo: boolean; fechar: () => void }) {
+export function JanelaProduto({ id, todos, podeConteudo, fechar }: { id: string; todos: readonly ItemVitrine[]; podeConteudo: boolean; fechar: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const ficha = useQuery({ queryKey: ['catalogo', 'ficha', id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${id}`)) });
@@ -432,6 +434,9 @@ function EditorConteudo({ item, aba, aoAlterar, ref }: { item: ItemVitrine; aba:
  * na API, que audita cada alteração. Os painéis ficam todos montados (só a aba ativa aparece), então nada se perde ao trocar de aba.
  */
 function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, aoAlterar, ref }: { item: ItemVitrine; aba: AbaProduto; produtos: readonly ItemVitrine[]; somenteLeitura?: boolean; aoAlterar: (alterado: boolean) => void; ref: Ref<SecaoEditor> }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const podeGerenciarMarca = usePode('marca.gerenciar');
   const ficha = useQuery({ queryKey: ['catalogo', 'ficha', item.id], queryFn: async () => FichaProduto.parse(await api<unknown>(`${BASE}/produtos/${item.id}`)) });
   const marcas = useQuery({ queryKey: ['catalogo', 'marcas-concorrentes'], queryFn: async () => ListaMarcasConcorrentes.parse(await api<unknown>(`${BASE}/marcas-concorrentes`)).items });
   const [form, setForm] = useState<FormCadastroCatalogo | null>(null);
@@ -439,6 +444,13 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
   const [buscaOferece, setBuscaOferece] = useState('');
   const [erroOferece, setErroOferece] = useState<string | null>(null);
   const [anuncio, setAnuncio] = useState('');
+  // FDV-UI-07: criação rápida de marca concorrente dentro da própria aba Referências, preservando 100% do estado das abas
+  const [criandoMarca, setCriandoMarca] = useState(false);
+  const [novaMarca, setNovaMarca] = useState({ nome: '', external_id: '' });
+  const [tentouMarca, setTentouMarca] = useState(false);
+  const [marcasCriadas, setMarcasCriadas] = useState<{ id: string; nome: string }[]>([]);
+  const salvandoMarcaRef = useRef(false);
+  const listaMarcas = useMemo(() => combinarMarcasConcorrentes(marcas.data, marcasCriadas), [marcas.data, marcasCriadas]);
   useAvisoDeAlteracao(form, aoAlterar);
   const sugestoes = useMemo(() => sugestoesOfereceJunto(produtos, buscaOferece, listaOfereceJunto(form?.ofereceJunto ?? ''), item.erp_code), [produtos, buscaOferece, form?.ofereceJunto, item.erp_code]);
   useEffect(() => {
@@ -446,10 +458,61 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
   }, [ficha.data, form]);
   const idsPorCodigo = useMemo(() => mapaIdsPorCodigo(produtos, ficha.data?.catalogo?.oferece_junto), [produtos, ficha.data]);
   const salvar = useMutation({ mutationFn: (corpo: unknown) => api(`${BASE}/produtos/${item.id}/cadastro-catalogo`, { method: 'PUT', body: corpo }) });
+  const criarMarca = useMutation({
+    mutationFn: async (entrada: { id: string; nome: string; external_id: string | null }) => {
+      await api(`${BASE}/marcas`, {
+        method: 'POST',
+        body: { id: entrada.id, nome: entrada.nome, ...(entrada.external_id ? { external_id: entrada.external_id } : {}) },
+      });
+      return { id: entrada.id, nome: entrada.nome };
+    },
+    onSuccess: (criada) => {
+      setMarcasCriadas((prev) => combinarMarcasConcorrentes(prev, [criada]));
+      qc.setQueryData<{ id: string; nome: string }[]>(['catalogo', 'marcas-concorrentes'], (atual) => combinarMarcasConcorrentes(atual, [criada]));
+      void qc.invalidateQueries({ queryKey: ['catalogo', 'marcas-concorrentes'] });
+      void qc.invalidateQueries({ queryKey: ['catalogo', 'marcas'] });
+      setForm((atual) => (atual ? { ...atual, referencias: selecionarMarcaEmReferencia(atual.referencias, criada.id) } : atual));
+      setCriandoMarca(false);
+      setNovaMarca({ nome: '', external_id: '' });
+      setTentouMarca(false);
+      toast('success', textoDeSalvo('Marca', 'f'));
+    },
+    onSettled: () => {
+      salvandoMarcaRef.current = false;
+    },
+  });
+  const erroNomeMarca = tentouMarca
+    ? (() => {
+        const v = validarNomeMarca(novaMarca.nome);
+        return v.ok ? undefined : v.erro.mensagem;
+      })()
+    : undefined;
+  const abrirCriacaoMarca = () => {
+    criarMarca.reset();
+    setNovaMarca({ nome: '', external_id: '' });
+    setTentouMarca(false);
+    setCriandoMarca(true);
+  };
+  const cancelarCriacaoMarca = () => {
+    if (criarMarca.isPending) return;
+    criarMarca.reset();
+    setNovaMarca({ nome: '', external_id: '' });
+    setTentouMarca(false);
+    setCriandoMarca(false);
+  };
+  const confirmarCriacaoMarca = () => {
+    if (criarMarca.isPending || salvandoMarcaRef.current) return;
+    setTentouMarca(true);
+    const validacao = validarNomeMarca(novaMarca.nome);
+    if (!validacao.ok) return;
+    salvandoMarcaRef.current = true;
+    const external_id = novaMarca.external_id.trim() === '' ? null : novaMarca.external_id.trim();
+    criarMarca.mutate({ id: novoId(), nome: validacao.nome, external_id });
+  };
   const parametros = useParametros('catalogo');
   const limite = parametrosDoTenant(parametros).aplicacao_max_cadastro;
   const contador = contadorAplicacao(form?.aplicacao.length ?? 0, limite);
-  const converter = (f: FormCadastroCatalogo) => cadastroCatalogoDoForm(item.id, f, { idsPorCodigo, aplicacaoMax: limite, semReferencias: !marcas.data || marcas.data.length === 0 });
+  const converter = (f: FormCadastroCatalogo) => cadastroCatalogoDoForm(item.id, f, { idsPorCodigo, aplicacaoMax: limite, semReferencias: listaMarcas.length === 0 });
   useImperativeHandle(ref, () => ({
     validar: () => {
       if (somenteLeitura) return true;
@@ -515,7 +578,7 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
                     .map((r, i) => (
                       <div key={i}>
                         <dt className="text-[12px] font-semibold text-ink-2">
-                          {marcas.data?.find((m) => m.id === r.marca_id)?.nome ?? `Marca ${i + 1}`}
+                          {listaMarcas.find((m) => m.id === r.marca_id)?.nome ?? `Marca ${i + 1}`}
                         </dt>
                         <dd className="m-0 mt-0.5 font-mono text-ink" data-testid={`catalogo.cadastro.codigo.${i}`}>
                           {r.codigo.trim() || '—'}
@@ -529,24 +592,55 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
                   </div>
                 )}
               </dl>
+            ) : criandoMarca ? (
+              <section className="flex flex-col gap-4 rounded-lg border border-line bg-neutral-soft p-4" aria-label="Nova marca concorrente" data-testid="catalogo.marca-rapida">
+                <h3 className="m-0 text-[14px] font-semibold text-ink">Nova marca concorrente</h3>
+                {criarMarca.isError && <Notice tone="danger">{errorMessage(criarMarca.error)}</Notice>}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <CampoFormulario rotulo="Nome" erro={erroNomeMarca}>
+                    <input
+                      className={CLASSE_CAMPO}
+                      value={novaMarca.nome}
+                      maxLength={120}
+                      aria-invalid={erroNomeMarca ? true : undefined}
+                      onChange={(e) => setNovaMarca((m) => ({ ...m, nome: e.target.value }))}
+                      data-testid="catalogo.marca-rapida.nome"
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario rotulo="Código no ERP" opcional>
+                    <input
+                      className={CLASSE_CAMPO}
+                      value={novaMarca.external_id}
+                      maxLength={200}
+                      onChange={(e) => setNovaMarca((m) => ({ ...m, external_id: e.target.value }))}
+                      data-testid="catalogo.marca-rapida.external-id"
+                    />
+                  </CampoFormulario>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3" data-testid="catalogo.marca-rapida.acoes">
+                  <Button variant="primary" size="sm" disabled={criarMarca.isPending} onClick={confirmarCriacaoMarca} data-testid="catalogo.marca-rapida.salvar">
+                    {criarMarca.isPending ? 'Salvando…' : 'Salvar marca'}
+                  </Button>
+                  <Button variant="secondary" size="sm" disabled={criarMarca.isPending} onClick={cancelarCriacaoMarca} data-testid="catalogo.marca-rapida.cancelar">
+                    Cancelar
+                  </Button>
+                </div>
+              </section>
             ) : (
               <fieldset className="flex flex-col gap-3" aria-label="Referência cruzada" data-testid="catalogo.cadastro.referencias">
                 <legend className="text-[13px] font-semibold text-ink">Até {LIMITES_CADASTRO_CATALOGO.referencias} marcas</legend>
                 {marcas.isError && <Notice tone="warning">A lista de marcas concorrentes não carregou. Atualize a página e tente de novo.</Notice>}
-                {marcas.data && marcas.data.length === 0 && (
-                  <span className="text-[13px] text-ink-2">
-                    Nenhuma marca cadastrada.{' '}
-                    <a className="font-semibold text-accent-ink underline" href="/catalogo/marcas" data-testid="catalogo.cadastrar-marca">
-                      Cadastrar marcas concorrentes
-                    </a>
-                  </span>
+                {marcas.data && listaMarcas.length === 0 && (
+                  <p className="m-0 text-[13px] text-ink-2" data-testid="catalogo.sem-marcas">
+                    Nenhuma marca concorrente cadastrada.
+                  </p>
                 )}
                 {form.referencias.map((r, i) => (
                   <div key={i} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <CampoFormulario rotulo={`Marca ${i + 1}`}>
                       <select className={CLASSE_CAMPO} value={r.marca_id} onChange={(e) => setForm({ ...form, referencias: form.referencias.map((x, k) => (k === i ? { ...x, marca_id: e.target.value } : x)) })} data-testid={`catalogo.cadastro.marca.${i}`}>
                         <option value="">Sem marca</option>
-                        {marcas.data?.map((m) => (
+                        {listaMarcas.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.nome}
                           </option>
@@ -558,6 +652,13 @@ function EditorCadastroCatalogo({ item, aba, produtos, somenteLeitura = false, a
                     </CampoFormulario>
                   </div>
                 ))}
+                {podeGerenciarMarca && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1" data-testid="catalogo.referencias.acoes">
+                    <Button variant="secondary" size="sm" onClick={abrirCriacaoMarca} data-testid="catalogo.cadastrar-marca">
+                      {listaMarcas.length === 0 ? 'Cadastrar marcas concorrentes' : 'Nova marca concorrente'}
+                    </Button>
+                  </div>
+                )}
               </fieldset>
             )}
           </PainelAba>

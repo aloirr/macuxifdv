@@ -24,7 +24,7 @@ import { galeriaLocal, type FotoDaFicha } from '../lib/galeria';
 import { hrefCatalogo, irParaProduto } from '../rotas';
 import { indiceVeiculosLocal } from '../veiculos-consulta';
 import { partirTrecho, TEXTOS_VEICULO_CATALOGO, textoDaFichaCompativel, veiculoDaTela } from '../lib/veiculo-tela';
-import { BotoesAcao } from './comum';
+import { BotoesAcao, CamadaFolhaAcaoProduto, useFolhaAcaoProduto } from './comum';
 import { GaleriaDoProduto } from './galeria';
 import { BotaoPorFilialDaFicha, FolhaEstoquePorFilial } from './estoque-filial';
 
@@ -44,6 +44,7 @@ export default function TelaProduto() {
   const [estado, setEstado] = useState<Estado>({ fase: 'carregando' });
   const [aplicacaoAberta, setAplicacaoAberta] = useState(false);
   const [folhaAberta, setFolhaAberta] = useState(false);
+  const folhaAcao = useFolhaAcaoProduto();
   // spec §2.1: a filial de CADASTRO abre a folha "Estoque por filial", com a marca "sua filial"
   const [filialCadastro, setFilialCadastro] = useState<string | null>(null);
   useEffect(() => {
@@ -154,137 +155,146 @@ export default function TelaProduto() {
   const estoque = item.availability ? chipDoEstoque(item.availability, false) : null;
   const folha = item.availability ? dadosDaFolha({ availability: item.availability, cargaEm: sync.sincronizado_em, filialCadastro, agora: relogioReal().agora().toISOString(), fuso }) : null;
   return (
-    <Screen testID="pagina-catalogo-produto" cabecalho={{ titulo: item.description, subtitulo: `${subtituloProduto(item)} · ${item.unit}${item.ean ? ` · EAN ${item.ean}` : ''}`, voltar }}>
-      {fotos.length > 0 ? <GaleriaDoProduto fotos={fotos} /> : null}
+    <View style={{ flex: 1 }}>
+      <Screen testID="pagina-catalogo-produto" cabecalho={{ titulo: item.description, subtitulo: `${subtituloProduto(item)} · ${item.unit}${item.ean ? ` · EAN ${item.ean}` : ''}`, voltar }}>
+        {fotos.length > 0 ? <GaleriaDoProduto fotos={fotos} /> : null}
 
-      {item.is_campaign || compat?.situacao === 'compativel' || (catalogo && catalogo.etiquetas.length > 0) ? (
-        <View style={{ gap: 4 }}>
-          {compat?.situacao === 'compativel' && veic ? <ChipEstado texto={textoDaFichaCompativel(veic.veiculo)} tom="sucesso" icone="check" testID="produto-compativel" /> : null}
-          {item.is_campaign ? <Badge label="Destaque" tone="accent" style={{ alignSelf: 'flex-start' }} /> : null}
-          {catalogo && catalogo.etiquetas.length > 0 ? (
-            <View style={s.etiquetas} testID="produto-etiquetas">
-              {catalogo.etiquetas.map((e) => (
-                <Badge key={e} label={e} tone="neutral" />
-              ))}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {preco || estoque ? (
-        <Card style={s.card} testID="produto-preco-estoque">
-          {preco ? (
-            <View style={{ gap: 2 }}>
-              <Text style={t.label}>{clienteId ? 'Preço para este cliente' : 'Preço'}</Text>
-              <View style={s.linha}>
-                <Text style={preco.vendavel ? s.preco : s.semPreco} testID="produto-preco">
-                  {preco.texto}
-                </Text>
-                {preco.riscado ? <Text style={s.riscado}>{preco.riscado}</Text> : null}
+        {item.is_campaign || compat?.situacao === 'compativel' || (catalogo && catalogo.etiquetas.length > 0) ? (
+          <View style={{ gap: 4 }}>
+            {compat?.situacao === 'compativel' && veic ? <ChipEstado texto={textoDaFichaCompativel(veic.veiculo)} tom="sucesso" icone="check" testID="produto-compativel" /> : null}
+            {item.is_campaign ? <Badge label="Destaque" tone="accent" style={{ alignSelf: 'flex-start' }} /> : null}
+            {catalogo && catalogo.etiquetas.length > 0 ? (
+              <View style={s.etiquetas} testID="produto-etiquetas">
+                {catalogo.etiquetas.map((e) => (
+                  <Badge key={e} label={e} tone="neutral" />
+                ))}
               </View>
-            </View>
-          ) : null}
-          {estoque ? (
-            <View style={[s.linhaEstoque, preco && s.divisoria]}>
-              <ChipEstado texto={estoque.texto} tom={estoque.tom} rotuloAcessivel={estoque.leitura} testID="produto-estoque" />
-              <BotaoPorFilialDaFicha availability={item.availability} onPress={() => setFolhaAberta(true)} />
-            </View>
-          ) : null}
-        </Card>
-      ) : null}
+            ) : null}
+          </View>
+        ) : null}
 
-      <FolhaEstoquePorFilial visivel={folhaAberta} onFechar={() => setFolhaAberta(false)} dados={folha} />
-
-      <BotoesAcao item={item} clienteId={clienteId} pedidoEmCurso={pedido} />
-
-      {content.description || content.selling_points.length > 0 ? (
-        <Card style={s.card}>
-          <SectionHeader title="Sobre o produto" />
-          {content.description ? <Text style={t.body}>{content.description}</Text> : null}
-          {content.selling_points.map((a) => (
-            <Text key={a} style={t.body}>
-              • {a}
-            </Text>
-          ))}
-        </Card>
-      ) : null}
-
-      {aplicacao ? (
-        <Card style={s.card} testID="produto-aplicacao">
-          <SectionHeader title="Aplicação" />
-          <Text style={t.body} numberOfLines={recolher ? LINHAS_APLICACAO_RECOLHIDA : undefined}>
-            {trechoDoVeiculo.length > 0 ? partirTrecho(aplicacao, trechoDoVeiculo).map((x, i) => (x.marcado ? <Text key={i} style={t.bodyStrong}>{x.texto}</Text> : x.texto)) : aplicacao}
-          </Text>
-          {aplicacaoPrecisaRecolher(aplicacao) ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={aplicacaoAberta ? 'Ver menos da aplicação' : 'Ver mais da aplicação'} onPress={() => setAplicacaoAberta((v) => !v)} style={s.verMais}>
-              <Text style={s.verMaisTexto}>{aplicacaoAberta ? 'Ver menos' : 'Ver mais'}</Text>
-            </Pressable>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {catalogo && leveTambem.length > 0 ? (
-        <Card style={s.card} testID="produto-oferece-junto">
-          <SectionHeader title={TEXTOS_VEICULO_CATALOGO.leveTambem} />
-          {leveTambem.map((o, i) => {
-            const e = estadoOfereceJunto({ online: ambiente.online(), fichaNoAparelho: estado.noAparelho });
-            const ultima = i === leveTambem.length - 1;
-            return (
-              <Pressable
-                key={o.produto_id}
-                accessibilityRole="button"
-                accessibilityLabel={`Abrir ${o.description}`}
-                accessibilityState={{ disabled: !e.toca }}
-                disabled={!e.toca}
-                onPress={() => irParaProduto(o.produto_id, clienteId, pedido)}
-                style={({ pressed }) => [s.ofereceJunto, ultima && { borderBottomWidth: 0 }, pressed && { backgroundColor: colors.ground, transform: [{ scale: 0.97 }] }]}
-              >
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={t.bodyStrong}>{o.description}</Text>
-                  <Text style={t.small}>{e.apoio ? `${o.erp_code} · ${e.apoio}` : o.erp_code}</Text>
+        {preco || estoque ? (
+          <Card style={s.card} testID="produto-preco-estoque">
+            {preco ? (
+              <View style={{ gap: 2 }}>
+                <Text style={t.label}>{clienteId ? 'Preço para este cliente' : 'Preço'}</Text>
+                <View style={s.linha}>
+                  <Text style={preco.vendavel ? s.preco : s.semPreco} testID="produto-preco">
+                    {preco.texto}
+                  </Text>
+                  {preco.riscado ? <Text style={s.riscado}>{preco.riscado}</Text> : null}
                 </View>
-                {e.toca ? <Icon name="chevron" size={18} color={colors.ink3} /> : null}
-              </Pressable>
-            );
-          })}
-        </Card>
-      ) : null}
+              </View>
+            ) : null}
+            {estoque ? (
+              <View style={[s.linhaEstoque, preco && s.divisoria]}>
+                <ChipEstado texto={estoque.texto} tom={estoque.tom} rotuloAcessivel={estoque.leitura} testID="produto-estoque" />
+                <BotaoPorFilialDaFicha availability={item.availability} onPress={() => setFolhaAberta(true)} />
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
 
-      {catalogo && catalogo.referencias.length > 0 ? (
-        <Card style={s.card} testID="produto-equivale-a">
-          <SectionHeader title="Equivale a" />
-          {catalogo.referencias.map((r) => (
-            <Text key={`${r.marca_id}:${r.codigo}`} style={t.body}>
-              {r.marca_nome} <Text style={t.bodyStrong}>{r.codigo}</Text>
+        <FolhaEstoquePorFilial visivel={folhaAberta} onFechar={() => setFolhaAberta(false)} dados={folha} />
+
+        <BotoesAcao item={item} clienteId={clienteId} pedidoEmCurso={pedido} onAcionar={folhaAcao.aoAcionar} />
+
+        {content.description || content.selling_points.length > 0 ? (
+          <Card style={s.card}>
+            <SectionHeader title="Sobre o produto" />
+            {content.description ? <Text style={t.body}>{content.description}</Text> : null}
+            {content.selling_points.map((a) => (
+              <Text key={a} style={t.body}>
+                • {a}
+              </Text>
+            ))}
+          </Card>
+        ) : null}
+
+        {aplicacao ? (
+          <Card style={s.card} testID="produto-aplicacao">
+            <SectionHeader title="Aplicação" />
+            <Text style={t.body} numberOfLines={recolher ? LINHAS_APLICACAO_RECOLHIDA : undefined}>
+              {trechoDoVeiculo.length > 0 ? partirTrecho(aplicacao, trechoDoVeiculo).map((x, i) => (x.marcado ? <Text key={i} style={t.bodyStrong}>{x.texto}</Text> : x.texto)) : aplicacao}
             </Text>
-          ))}
-        </Card>
-      ) : null}
+            {aplicacaoPrecisaRecolher(aplicacao) ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={aplicacaoAberta ? 'Ver menos da aplicação' : 'Ver mais da aplicação'} onPress={() => setAplicacaoAberta((v) => !v)} style={s.verMais}>
+                <Text style={s.verMaisTexto}>{aplicacaoAberta ? 'Ver menos' : 'Ver mais'}</Text>
+              </Pressable>
+            ) : null}
+          </Card>
+        ) : null}
 
-      {attributes.length > 0 ? (
-        <Card style={s.card} testID="produto-atributos">
-          <SectionHeader title="Ficha técnica" />
-          {attributes.map((a) => (
-            <View key={`${a.name}:${a.value}`} style={s.atributo}>
-              <Text style={[t.small, { flex: 1 }]}>{a.name}</Text>
-              <Text style={[t.bodyStrong, { flex: 1, textAlign: 'right' }]}>{a.value}</Text>
-            </View>
-          ))}
-        </Card>
-      ) : null}
+        {catalogo && leveTambem.length > 0 ? (
+          <Card style={s.card} testID="produto-oferece-junto">
+            <SectionHeader title={TEXTOS_VEICULO_CATALOGO.leveTambem} />
+            {leveTambem.map((o, i) => {
+              const e = estadoOfereceJunto({ online: ambiente.online(), fichaNoAparelho: estado.noAparelho });
+              const ultima = i === leveTambem.length - 1;
+              return (
+                <Pressable
+                  key={o.produto_id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir ${o.description}`}
+                  accessibilityState={{ disabled: !e.toca }}
+                  disabled={!e.toca}
+                  onPress={() => irParaProduto(o.produto_id, clienteId, pedido)}
+                  style={({ pressed }) => [s.ofereceJunto, ultima && { borderBottomWidth: 0 }, pressed && { backgroundColor: colors.ground, transform: [{ scale: 0.97 }] }]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={t.bodyStrong}>{o.description}</Text>
+                    <Text style={t.small}>{e.apoio ? `${o.erp_code} · ${e.apoio}` : o.erp_code}</Text>
+                  </View>
+                  {e.toca ? <Icon name="chevron" size={18} color={colors.ink3} /> : null}
+                </Pressable>
+              );
+            })}
+          </Card>
+        ) : null}
 
-      {content.faq.length > 0 ? (
-        <Card style={s.card}>
-          <SectionHeader title="Perguntas frequentes" />
-          {content.faq.map((f) => (
-            <View key={f.question} style={{ gap: 2 }}>
-              <Text style={t.bodyStrong}>{f.question}</Text>
-              <Text style={t.body}>{f.answer}</Text>
-            </View>
-          ))}
-        </Card>
-      ) : null}
-    </Screen>
+        {catalogo && catalogo.referencias.length > 0 ? (
+          <Card style={s.card} testID="produto-equivale-a">
+            <SectionHeader title="Equivale a" />
+            {catalogo.referencias.map((r) => (
+              <Text key={`${r.marca_id}:${r.codigo}`} style={t.body}>
+                {r.marca_nome} <Text style={t.bodyStrong}>{r.codigo}</Text>
+              </Text>
+            ))}
+          </Card>
+        ) : null}
+
+        {attributes.length > 0 ? (
+          <Card style={s.card} testID="produto-atributos">
+            <SectionHeader title="Ficha técnica" />
+            {attributes.map((a) => (
+              <View key={`${a.name}:${a.value}`} style={s.atributo}>
+                <Text style={[t.small, { flex: 1 }]}>{a.name}</Text>
+                <Text style={[t.bodyStrong, { flex: 1, textAlign: 'right' }]}>{a.value}</Text>
+              </View>
+            ))}
+          </Card>
+        ) : null}
+
+        {content.faq.length > 0 ? (
+          <Card style={s.card}>
+            <SectionHeader title="Perguntas frequentes" />
+            {content.faq.map((f) => (
+              <View key={f.question} style={{ gap: 2 }}>
+                <Text style={t.bodyStrong}>{f.question}</Text>
+                <Text style={t.body}>{f.answer}</Text>
+              </View>
+            ))}
+          </Card>
+        ) : null}
+      </Screen>
+      <CamadaFolhaAcaoProduto
+        ativa={folhaAcao.ativa}
+        aoFechar={folhaAcao.aoFechar}
+        aoConcluir={folhaAcao.aoConcluir}
+        avisoProps={folhaAcao.avisoProps}
+        testIDAviso="produto-aviso-rodape"
+      />
+    </View>
   );
 }
 
