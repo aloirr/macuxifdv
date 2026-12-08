@@ -62,6 +62,7 @@ const VERBOS_PERMITIDOS = new Set([
   'setup_status',
   'setup_gerar_codigo',
   'setup_consumir_codigo',
+  'setup_criar_superadmin',
   'setup_concluir',
   'email_status',
   'email_testar_conexao',
@@ -841,12 +842,13 @@ export function criarControladorDbctl(op = {}) {
   const minVectorMinor = typeof op.minVectorMinor === 'number' && Number.isInteger(op.minVectorMinor) ? op.minVectorMinor : 8;
   const exigirVector = op.exigirVector !== undefined ? Boolean(op.exigirVector) : process.env.MACUXI_EXIGIR_VECTOR === '1';
   const conferirRota = op.conferirRota ?? process.env.MACUXI_CONFERIR_ROTA !== '0';
-  const timeoutSaudeMs = op.timeoutSaudeMs ?? 30_000;
+  const timeoutSaudeMs = op.timeoutSaudeMs ?? Number(process.env.MACUXI_DBCTL_TIMEOUT_SAUDE_MS || 90_000);
   const intervaloSaudeMs = op.intervaloSaudeMs ?? 2_000;
   const relogio = op.relogio ?? (() => new Date());
   const executar = op.executar ?? executarComandoPadrao;
+  const portaApiHost = String(op.portaApiHost ?? process.env.MACUXI_API_PORTA_HOST ?? '8100').trim() || '8100';
   const sondarSaude = op.sondarSaude ?? (async () => {
-    const res = await executar('curl', ['-fsS', '-m', '5', 'http://127.0.0.1:8100/v1/saude'], { timeoutMs: 7_000 });
+    const res = await executar('curl', ['-fsS', '-m', '5', `http://127.0.0.1:${portaApiHost}/v1/saude`], { timeoutMs: 7_000 });
     const json = JSON.parse(res.stdout);
     const modoOk = json?.modo === 'primeira_configuracao' && json?.ok === true;
     const bancoOk = json?.banco === 'ok' || json?.dependencias?.banco === 'ok';
@@ -1138,14 +1140,43 @@ export function criarControladorDbctl(op = {}) {
   async function validarRotaVpc(host) {
     if (!conferirRota) return null;
     if (op.validarRota) return op.validarRota(host);
-    const r = await executar('ip', ['-o', 'route', 'get', host], { timeoutMs: 5_000 });
-    const m = /\bdev\s+([^\s]+)/.exec(r.stdout);
-    const dev = m?.[1] ?? null;
-    if (!dev) throw new ErroControlador('HOST_BLOQUEADO', 'A VM não possui rota de rede até o servidor PostgreSQL informado.');
-    if (/^(docker|br-|veth|lo)/.test(dev)) {
-      throw new ErroControlador('HOST_BLOQUEADO', `A rota até o banco passa pela interface proibida ${dev} (Docker/loopback).`);
+    const alvoBruto = String(host ?? '').trim();
+    let ips = [];
+    if (net.isIP(alvoBruto) !== 0) {
+      ips = [alvoBruto];
+    } else {
+      try {
+        const resolvidos = await dns.lookup(alvoBruto, { all: true });
+        ips = resolvidos.map((r) => r.address).filter(Boolean);
+      } catch {
+        throw new ErroControlador('HOST_BLOQUEADO', 'Não foi possível resolver o endereço DNS do servidor PostgreSQL informado.');
+      }
+      if (ips.length === 0) {
+        throw new ErroControlador('HOST_BLOQUEADO', 'O nome do servidor PostgreSQL não retornou nenhum endereço IP.');
+      }
     }
-    return dev;
+    let devPrincipal = null;
+    for (const ip of ips) {
+      if (
+        ip === '::1' ||
+        ip === '::' ||
+        ip.startsWith('fe80:') ||
+        /^127\./.test(ip) ||
+        /^0\./.test(ip) ||
+        /^169\.254\./.test(ip)
+      ) {
+        throw new ErroControlador('HOST_BLOQUEADO', 'O endereço resolvido do servidor PostgreSQL aponta para loopback ou metadata.');
+      }
+      const r = await executar('ip', ['-o', 'route', 'get', ip], { timeoutMs: 5_000 });
+      const m = /\bdev\s+([^\s]+)/.exec(r.stdout);
+      const dev = m?.[1] ?? null;
+      if (!dev) throw new ErroControlador('HOST_BLOQUEADO', 'A VM não possui rota de rede até o servidor PostgreSQL informado.');
+      if (/^(docker|br-|veth|lo)/.test(dev)) {
+        throw new ErroControlador('HOST_BLOQUEADO', `A rota até o banco passa pela interface proibida ${dev} (Docker/loopback).`);
+      }
+      devPrincipal ??= dev;
+    }
+    return devPrincipal;
   }
 
   /** Sonda técnica do destino (TLS, PG 16, privilégios, pgvector >= 0.8, dados existentes e espaço livre). */
@@ -4127,6 +4158,52 @@ export function criarControladorDbctl(op = {}) {
     return { ok: true, autorizado: true, consumido_em: consumidoEm };
   }
 
+  async function verboSetupCriarSuperadmin(req) {
+    exigirSetupAberto();
+    const nome = String(req?.nome ?? '').trim();
+    const email = String(req?.email ?? '').trim().toLowerCase();
+    const senhaHash = String(req?.senha_hash ?? '').trim();
+    if (!nome || !email || !senhaHash.startsWith('$argon2id$')) {
+      throw new ErroControlador('VALIDACAO', 'Dados inválidos para criação do primeiro Superadmin.');
+    }
+    if (!existsSync(caminhoCofre)) {
+      throw new ErroControlador('BANCO_PENDENTE', 'Configure e ative o banco de dados antes de criar o primeiro Superadmin.');
+    }
+    const chave = carregarChaveMestra(caminhoChave);
+    const cfg = decifrarCofreBanco(readFileSync(caminhoCofre), chave, AAD_FDV);
+    const payload = JSON.stringify({ acao: 'criar', email, nome, senha_hash: senhaHash });
+    const sqlEsc = `'${payload.replace(/'/g, "''")}'`;
+    const caPath = path.join(dirApp, 'certs', 'dbaas-ca.pem');
+    const temCa = existsSync(caPath);
+    const envPg = {
+      ...process.env,
+      PGHOST: String(cfg.host),
+      PGPORT: String(cfg.porta || 5432),
+      PGDATABASE: String(cfg.banco || 'macuxi'),
+      PGUSER: String(cfg.admin_usuario),
+      PGPASSWORD: String(cfg.admin_senha),
+      PGSSLMODE: temCa ? 'verify-full' : 'require',
+      ...(temCa ? { PGSSLROOTCERT: caPath } : {}),
+    };
+    const res = await executar(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-c', `select plataforma.criar_super_admin(${sqlEsc}::jsonb)::text;`],
+      { env: envPg, timeoutMs: 25_000 },
+    );
+    let parsed = {};
+    try {
+      parsed = JSON.parse(String(res.stdout ?? '').trim() || '{}');
+    } catch {
+      parsed = {};
+    }
+    auditar({ acao: 'setup_criar_superadmin', request_id: req?.request_id ?? null, resultado: 'ok' });
+    return {
+      ok: true,
+      resultado: typeof parsed.resultado === 'string' ? parsed.resultado : 'criado',
+      super_admin_id: typeof parsed.super_admin_id === 'string' ? parsed.super_admin_id : null,
+    };
+  }
+
   async function verboSetupConcluir(req) {
     exigirSetupAberto();
     mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
@@ -4149,9 +4226,11 @@ export function criarControladorDbctl(op = {}) {
       }
     }
     if (req?.recriar_servicos === true) {
-      await comTravaVm(async () => {
-        await recriarServicosCompose();
-      });
+      setTimeout(() => {
+        comTravaVm(async () => {
+          await recriarServicosCompose();
+        }).catch(() => {});
+      }, 600);
     }
     auditar({ acao: 'setup_concluir', request_id: req?.request_id ?? null, resultado: 'ok', concluido_em: concluidoEm });
     return { ok: true, concluido_em: concluidoEm, produto: 'fdv' };
@@ -4161,7 +4240,7 @@ export function criarControladorDbctl(op = {}) {
     if (!req || typeof req !== 'object' || typeof req.verbo !== 'string' || !VERBOS_PERMITIDOS.has(req.verbo)) {
       return { ok: false, codigo: 'VERBO_INVALIDO', mensagem: 'Verbo não suportado pelo macuxi-fdv-dbctl.' };
     }
-    const segredos = [req.destino?.admin_senha, req.destino?.ca_pem, req.smtp?.senha, req.config?.senha, req.senha, req.codigo];
+    const segredos = [req.destino?.admin_senha, req.destino?.ca_pem, req.smtp?.senha, req.config?.senha, req.senha, req.senha_hash, req.codigo];
     try {
       switch (req.verbo) {
         case 'status':
@@ -4186,6 +4265,8 @@ export function criarControladorDbctl(op = {}) {
           return await verboSetupGerarCodigo(req);
         case 'setup_consumir_codigo':
           return await verboSetupConsumirCodigo(req);
+        case 'setup_criar_superadmin':
+          return await verboSetupCriarSuperadmin(req);
         case 'setup_concluir':
           return await verboSetupConcluir(req);
         case 'email_status':

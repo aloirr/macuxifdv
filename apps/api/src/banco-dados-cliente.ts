@@ -23,6 +23,7 @@ export interface RequisicaoDbctl {
     | 'setup_status'
     | 'setup_gerar_codigo'
     | 'setup_consumir_codigo'
+    | 'setup_criar_superadmin'
     | 'setup_concluir'
     | 'email_status'
     | 'email_testar_conexao'
@@ -44,6 +45,9 @@ export interface RequisicaoDbctl {
   codigo?: string;
   ttl_minutos?: number;
   superadmin_email_mascarado?: string;
+  nome?: string;
+  email?: string;
+  senha_hash?: string;
 }
 
 export interface RespostaDbctl {

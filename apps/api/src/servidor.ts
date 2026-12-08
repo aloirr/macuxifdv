@@ -104,6 +104,9 @@ const pool = new pg.Pool({
   // transação esquecida aberta seguraria o horizonte do pull (desenho T-0004 §5): o Postgres derruba em 60 s
   options: '-c idle_in_transaction_session_timeout=60000 -c statement_timeout=30000',
 });
+pool.on('error', (err) => {
+  console.error('[api] erro de conexão ociosa no pool app (aguardando reconexão):', err.message);
+});
 
 // T-0091: sessão do super-admin num papel próprio; transação curta (o portal só chama funções `sa_*`)
 const poolPortal = cfg.portalSenha
@@ -114,6 +117,9 @@ const poolPortal = cfg.portalSenha
       options: '-c idle_in_transaction_session_timeout=10000 -c statement_timeout=10000',
     })
   : null;
+poolPortal?.on('error', (err) => {
+  console.error('[api] erro de conexão ociosa no pool portal (aguardando reconexão):', err.message);
+});
 
 const chavesConexaoErp = carregarChavesConexaoErp(process.env);
 
