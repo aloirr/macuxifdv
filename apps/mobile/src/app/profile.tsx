@@ -8,14 +8,16 @@
  * RN-CORE-23 (T-0065): botão Sincronizar do kit (última sincronização · N na fila, no máximo 1 vez a cada 30 s — R-20261115-125500) e puxar para baixo.
  * ADR 0017: o Diagnóstico mostra também a "Última sincronização em segundo plano" (resultado, duração e mensagem).
  * T-0088: e o armazenamento ativo (SQLite do usuário e tenant com o marcador da passagem, ou AsyncStorage de reserva).
- * T-0178 (spec docs/design/trocar-senha/spec.md §2 e §7): seção "Conta" com a linha "Trocar senha" (só na API real) e, na
- * volta da troca, "Senha trocada." no rodapé.
+ * T-0178 / APP-UI-04 (spec docs/design/trocar-senha/spec.md §2 e §7): seção "Conta" com a linha "Trocar senha" (só na API real)
+ * que abre a `FolhaTrocarSenha` diretamente sobre o Perfil e exibe "Senha trocada." no rodapé ao concluir (mantendo `AvisoAoVoltar` para o fallback da rota `/trocar-senha`).
  * Mc161 A (R-20261119-212852): no Gestão, sem aba "Mais", as páginas que passam das 6 posições da barra entram no menu.
  */
+import { FolhaTrocarSenha } from '@macuxi/core/app';
 import { TEXTOS_TROCAR_SENHA } from '@macuxi/core/contracts';
 import type { SituacaoArquivo } from '@macuxi/platform-sdk';
 import { useMotorSync } from '@macuxi/platform-sdk/react';
 import {
+  AvisoRodape,
   Badge,
   BotaoSincronizar,
   Button,
@@ -32,10 +34,12 @@ import {
   SectionHeader,
   type as t,
   useAtualizacaoAutomatica,
+  useAvisoRodape,
+  vibrarLeve,
 } from '@macuxi/ui/mobile';
 import Constants from 'expo-constants';
 import { Redirect, router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -70,16 +74,26 @@ function SeloDaFila({ situacao }: { situacao: SituacaoArquivo }) {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const { mostrar: mostrarRodape, props: propsAviso } = useAvisoRodape();
+  const mostrarAviso = useCallback(
+    (texto: string) => {
+      vibrarLeve();
+      mostrarRodape({ texto, tom: 'sucesso' });
+    },
+    [mostrarRodape],
+  );
   return (
     <View style={{ flex: 1 }}>
-      <Perfil />
-      {/* T-0178: "Senha trocada." na volta da "Trocar senha" */}
+      <Perfil onAviso={mostrarAviso} />
+      {/* T-0178: "Senha trocada." na volta da rota direta `/trocar-senha` */}
       <AvisoAoVoltar respiroInferior={insets.bottom} />
+      {/* APP-UI-04: "Senha trocada." ao concluir na FolhaTrocarSenha sobre o Perfil */}
+      <AvisoRodape {...propsAviso} respiroInferior={insets.bottom} testID="perfil.aviso-trocar-senha" />
     </View>
   );
 }
 
-function Perfil() {
+function Perfil({ onAviso }: { onAviso: (texto: string) => void }) {
   const app = usePlataforma();
   const { sessao, me, offline, apiUrl, apiOverride, defaultApiUrl, perfil, visao } = app;
   const { motor, estado } = useMotorSync();
@@ -88,6 +102,7 @@ function Perfil() {
   const [confirmExit, setConfirmExit] = useState(false);
   const [diagnosticoAberto, setDiagnosticoAberto] = useState(false);
   const [suporteAberto, setSuporteAberto] = useState(false);
+  const [trocarSenhaAberta, setTrocarSenhaAberta] = useState(false);
   const campo = varianteAtual() === 'campo';
   const mostrarSuporte = !campo || suporteAberto;
   const diagnosticoNuvem = useDiagnosticoNuvem();
@@ -161,56 +176,58 @@ function Perfil() {
       />
     </>
   );
+  const temConta = contaDaSessao(sessao) !== null;
   return (
-    <Screen
-      rodape={campo ? (
-        <View style={styles.rodape}>
-          <BotaoVerificarAtualizacao />
-          {modulos}
-          {sair}
+    <>
+      <Screen
+        rodape={campo ? (
+          <View style={styles.rodape}>
+            <BotaoVerificarAtualizacao />
+            {modulos}
+            {sair}
+          </View>
+        ) : undefined}
+        testID="profile"
+        refreshing={!campo && auto.puxando}
+        onRefresh={auto.puxar}
+        cabecalho={{ titulo: 'Perfil', voltar: { label: 'Início', fallback: '/' } }}
+      >
+        <View style={styles.who}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials(name)}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={t.h1Small}>{name}</Text>
+            <Text style={t.sub} testID="perfil-rotulo">
+              {/* RD-0014: aqui o perfil é apresentado (cabeçalho do Perfil), então vai o nome longo do kit */}
+              {perfil ? rotuloDoPerfil(perfil, { forma: 'longo' }) : 'Perfil desconhecido'}
+              {me?.seller ? ` · ${me.seller.team_name} · alçada ${me.seller.max_discount_pct.toLocaleString('pt-BR')}%` : ''}
+            </Text>
+            <Text style={t.small}>
+              {sessao.user.email}
+              {empresa ? ` · ${empresa}` : ''}
+            </Text>
+          </View>
         </View>
-      ) : undefined}
-      testID="profile"
-      refreshing={!campo && auto.puxando}
-      onRefresh={auto.puxar}
-      cabecalho={{ titulo: 'Perfil', voltar: { label: 'Início', fallback: '/' } }}
-    >
-      <View style={styles.who}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials(name)}</Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={t.h1Small}>{name}</Text>
-          <Text style={t.sub} testID="perfil-rotulo">
-            {/* RD-0014: aqui o perfil é apresentado (cabeçalho do Perfil), então vai o nome longo do kit */}
-            {perfil ? rotuloDoPerfil(perfil, { forma: 'longo' }) : 'Perfil desconhecido'}
-            {me?.seller ? ` · ${me.seller.team_name} · alçada ${me.seller.max_discount_pct.toLocaleString('pt-BR')}%` : ''}
-          </Text>
-          <Text style={t.small}>
-            {sessao.user.email}
-            {empresa ? ` · ${empresa}` : ''}
-          </Text>
-        </View>
-      </View>
 
-      {contaDaSessao(sessao) ? (
-        <View style={{ gap: 8 }}>
-          <SectionHeader title="Conta" />
-          <Card>
-            <Pressionavel
-              testID="perfil.trocar-senha"
-              accessibilityRole="button"
-              escala={false}
-              onPress={() => router.push('/trocar-senha')}
-              style={styles.linhaConta}
-            >
-              <Icon name="lock" size={20} color={colors.accent} />
-              <Text style={[t.bodyStrong, { flex: 1 }]}>{TEXTOS_TROCAR_SENHA.titulo}</Text>
-              <Icon name="chevron" size={16} color={colors.ink2} />
-            </Pressionavel>
-          </Card>
-        </View>
-      ) : null}
+        {temConta ? (
+          <View style={{ gap: 8 }}>
+            <SectionHeader title="Conta" />
+            <Card>
+              <Pressionavel
+                testID="perfil.trocar-senha"
+                accessibilityRole="button"
+                escala={false}
+                onPress={() => setTrocarSenhaAberta(true)}
+                style={styles.linhaConta}
+              >
+                <Icon name="lock" size={20} color={colors.accent} />
+                <Text style={[t.bodyStrong, { flex: 1 }]}>{TEXTOS_TROCAR_SENHA.titulo}</Text>
+                <Icon name="chevron" size={16} color={colors.ink2} />
+              </Pressionavel>
+            </Card>
+          </View>
+        ) : null}
 
       <View style={{ gap: 8 }}>
         <SectionHeader title="Sincronização" />
@@ -444,7 +461,24 @@ function Perfil() {
           <BotaoVerificarAtualizacao />
         </>
       ) : null}
-    </Screen>
+      </Screen>
+      {temConta ? (
+        <FolhaTrocarSenha
+          visivel={trocarSenhaAberta}
+          onFechar={() => setTrocarSenhaAberta(false)}
+          online={!offline}
+          trocar={app.trocarMinhaSenhaNoApp}
+          aoConcluir={() => {
+            setTrocarSenhaAberta(false);
+            onAviso(TEXTOS_TROCAR_SENHA.trocada);
+          }}
+          aoEsqueci={() => {
+            setTrocarSenhaAberta(false);
+            router.push('/esqueci-senha');
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
