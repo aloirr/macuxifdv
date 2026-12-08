@@ -1,6 +1,7 @@
 /**
- * Filtros das páginas da Pesquisa no BKO, na URL (padrão do BKO: compartilhável e sobrevive ao F5).
- * Lista: `?situacao=&q=`. Resultados: `?id=&de=&ate=&versao=&equipes=a,b`. Valor inválido é ignorado (não quebra a tela).
+ * Filtros e janela das páginas da Pesquisa no BKO, na URL (padrão do BKO: compartilhável e sobrevive ao F5).
+ * Lista: `?situacao=&q=&novo=1` ou `?situacao=&q=&editar=<uuid>`. Rota legada: `/pesquisa?id=<uuid>`.
+ * Resultados: `?id=&de=&ate=&versao=&equipes=a,b`. Valor inválido é ignorado (não quebra a tela).
  */
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -10,6 +11,12 @@ export interface FiltrosLista {
   situacao?: (typeof SITUACOES)[number];
   q?: string;
 }
+
+/** Alvo de abertura da janela do construtor a partir da URL da lista (`?novo=1` ou `?editar=<uuid>`). */
+export type AlvoDaUrlPesquisa = { tipo: 'novo' } | { tipo: 'editar'; id: string };
+
+/** Todos os modos de abertura do construtor na janela (`duplicar` nasce só em memória ao clicar no menu da linha). */
+export type AlvoJanelaPesquisa = AlvoDaUrlPesquisa | { tipo: 'duplicar'; id: string };
 
 export interface FiltrosResultado {
   id?: string;
@@ -24,6 +31,32 @@ export function lerFiltrosLista(busca: string): FiltrosLista {
   const s = p.get('situacao');
   const q = p.get('q')?.trim();
   return { ...(s && (SITUACOES as readonly string[]).includes(s) ? { situacao: s as FiltrosLista['situacao'] } : {}), ...(q ? { q: q.slice(0, 100) } : {}) };
+}
+
+/** Lê `?editar=<uuid>` ou `?novo=1` na URL da lista `/pesquisas` (valores inválidos são ignorados). */
+export function lerAlvoJanela(busca: string): AlvoDaUrlPesquisa | null {
+  const p = new URLSearchParams(busca);
+  const editar = p.get('editar');
+  if (editar && UUID.test(editar)) return { tipo: 'editar', id: editar };
+  return p.get('novo') === '1' ? { tipo: 'novo' } : null;
+}
+
+/** Lê `?id=<uuid>`, `?editar=<uuid>` ou `?novo=1` na rota legada `/pesquisa` (favoritos antigos). */
+export function lerAlvoRotaAntiga(busca: string): AlvoDaUrlPesquisa | null {
+  const p = new URLSearchParams(busca);
+  const id = p.get('id') ?? p.get('editar');
+  if (id && UUID.test(id)) return { tipo: 'editar', id };
+  return p.get('novo') === '1' ? { tipo: 'novo' } : null;
+}
+
+/** Monta a query da lista preservando filtros (`situacao`, `q`) e o estado da janela (`novo=1` ou `editar=<id>`). */
+export function buscaComJanela(filtros: FiltrosLista, alvo: AlvoDaUrlPesquisa | null): string {
+  return paraBusca({
+    situacao: filtros.situacao,
+    q: filtros.q,
+    novo: alvo?.tipo === 'novo' ? '1' : undefined,
+    editar: alvo?.tipo === 'editar' ? alvo.id : undefined,
+  });
 }
 
 export function lerFiltrosResultado(busca: string): FiltrosResultado {

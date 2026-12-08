@@ -132,3 +132,59 @@ describe('UX-34: seleção de equipes e clientes do público', async () => {
     expect(rotuloCliente({ razao_social: 'Mercado X LTDA' })).toBe('Mercado X LTDA');
   });
 });
+
+describe('FDV-UI-03: rascunho novo e cópia em memória local (sem POST automático)', async () => {
+  const { CriarQuestionarioRequest } = await import('../../contracts');
+  const { corpoCriarDoForm, formDaCopia, formNovoRascunho, validarFormParaPublicar } = await import('./construtor');
+
+  it('formNovoRascunho nasce com título vazio (zero preset) e data inicial do dia no fuso do tenant', () => {
+    const f = formNovoRascunho('America/Manaus', '2026-12-08T02:30:00Z');
+    expect(f.titulo).toBe('');
+    expect(f.inicio).toBe('2026-12-07');
+    expect(f.fim).toBe('');
+    expect(f.modo).toBe('avulsa');
+    expect(f.frequencia).toBe('a_cada_visita');
+    expect(f.perguntas).toEqual([]);
+    expect(f.regras).toEqual([]);
+  });
+
+  it('formDaCopia preserva perguntas, regras, público, modo e frequência sem tocar no original', () => {
+    const p1 = novaPergunta('sim_nao', novoId);
+    const p2 = novaPergunta('texto', novoId);
+    const r = novaRegra([p1, p2], p2.id, novoId)!;
+    const v = QuestionarioVersao.parse(
+      publicada({
+        titulo: 'Pesquisa de Preço',
+        modo: 'checkout_obrigatoria',
+        frequencia: 'semanal',
+        publico_alvo: { perfis: ['vendedor'], equipes: [], segmentos: ['Varejo'], regioes: ['Norte'], canais: ['Tradicional'], clientes: [] },
+        perguntas: [p1, p2],
+        regras: [r],
+      }),
+    );
+    const copia = formDaCopia({ versoes: [v] }, 'America/Manaus', '2026-12-08T15:00:00Z');
+    expect(copia.titulo).toBe('Cópia de Pesquisa de Preço');
+    expect(copia.modo).toBe('checkout_obrigatoria');
+    expect(copia.frequencia).toBe('semanal');
+    expect(copia.perfis).toEqual(['vendedor']);
+    expect(copia.segmentos).toBe('Varejo');
+    expect(copia.inicio).toBe('2026-12-08');
+    expect(copia.fim).toBe('');
+    expect(copia.perguntas).toHaveLength(2);
+    expect(copia.regras).toHaveLength(1);
+    const criar = corpoCriarDoForm('00000000-0000-4000-8000-000000000999', copia);
+    expect(CriarQuestionarioRequest.safeParse(criar).success).toBe(true);
+    expect(criar.id).toBe('00000000-0000-4000-8000-000000000999');
+  });
+
+  it('validarFormParaPublicar bloqueia título vazio ou sem perguntas antes de criar rascunho no servidor', () => {
+    const vazio = formNovoRascunho('America/Manaus', '2026-12-08T15:00:00Z');
+    expect(validarFormParaPublicar(vazio, 'America/Manaus').erros.map((e) => e.codigo)).toContain('TITULO_OBRIGATORIO');
+
+    const semPerguntas = { ...vazio, titulo: 'Satisfação' };
+    expect(validarFormParaPublicar(semPerguntas, 'America/Manaus').erros.map((e) => e.codigo)).toContain('SEM_PERGUNTAS');
+
+    const valido = { ...semPerguntas, perguntas: [novaPergunta('sim_nao', novoId)] };
+    expect(validarFormParaPublicar(valido, 'America/Manaus').erros).toEqual([]);
+  });
+});

@@ -4,7 +4,22 @@
  */
 import { instanteNoFuso, somarDiasCivis } from '@macuxi/comum/relogio';
 import { zonedParts } from '@macuxi/comum/fuso';
-import { OPERADORES_SEM_VALOR, type Operador, type Pergunta, type PublicoAlvo, type QuestionarioVersao, type RegraCondicional, type SalvarRascunhoRequest, type TipoPergunta, type Vigencia } from '../../contracts';
+import {
+  OPERADORES_SEM_VALOR,
+  type CriarQuestionarioRequest,
+  type Operador,
+  type Pergunta,
+  type PublicoAlvo,
+  type QuestionarioDetalhe,
+  type QuestionarioVersao,
+  type RegraCondicional,
+  type SalvarRascunhoRequest,
+  type TipoPergunta,
+  type ValidacaoConstrutor,
+  type Vigencia,
+} from '../../contracts';
+import { validarVersao } from '../../domain';
+import { copiarQuestionario } from './duplicar';
 
 export const ROTULO_TIPO: Record<TipoPergunta, string> = {
   sim_nao: 'Sim / não',
@@ -254,4 +269,96 @@ export function corpoDoForm(f: FormRascunho, fuso: string): SalvarRascunhoReques
     perguntas: f.perguntas,
     regras: f.regras,
   };
+}
+
+/**
+ * FDV-UI-03: estado inicial em memória local para `+ Novo`, sem disparar `POST` ao abrir e sem título provisório
+ * gravado no servidor. Só persiste quando o usuário clicar explicitamente em "Salvar rascunho" ou "Publicar".
+ */
+export function formNovoRascunho(fuso: string, agora: string = new Date().toISOString()): FormRascunho {
+  return {
+    titulo: '',
+    descricao: '',
+    modo: 'avulsa',
+    frequencia: 'a_cada_visita',
+    perfis: [],
+    equipes: '',
+    segmentos: '',
+    regioes: '',
+    canais: '',
+    clientes: '',
+    inicio: diaNoFuso(agora, fuso),
+    fim: '',
+    perguntas: [],
+    regras: [],
+  };
+}
+
+const UUID_NULO = '00000000-0000-4000-8000-000000000000';
+
+/**
+ * FDV-UI-03: monta a cópia de um questionário em memória local para a janela de duplicação (zero `POST` ao abrir).
+ * Preserva perguntas, regras, público-alvo, modo e frequência; a vigência começa hoje no fuso do tenant.
+ */
+export function formDaCopia(origem: Pick<QuestionarioDetalhe, 'versoes'>, fuso: string, agora: string = new Date().toISOString()): FormRascunho {
+  const { criar, rascunho } = copiarQuestionario(origem, UUID_NULO);
+  const publico = rascunho.publico_alvo ?? PUBLICO_VAZIO;
+  return {
+    titulo: criar.titulo,
+    descricao: criar.descricao ?? '',
+    modo: criar.modo ?? 'avulsa',
+    frequencia: rascunho.frequencia ?? 'a_cada_visita',
+    perfis: [...publico.perfis],
+    equipes: publico.equipes.join('\n'),
+    segmentos: publico.segmentos.join(', '),
+    regioes: publico.regioes.join(', '),
+    canais: publico.canais.join(', '),
+    clientes: publico.clientes.join('\n'),
+    inicio: diaNoFuso(agora, fuso),
+    fim: '',
+    perguntas: structuredClone(rascunho.perguntas ?? []),
+    regras: structuredClone(rascunho.regras ?? []),
+  };
+}
+
+/** Corpo do `POST /pesquisa/questionarios` com a chave de idempotência estável da abertura da janela. */
+export function corpoCriarDoForm(id: string, f: FormRascunho): CriarQuestionarioRequest {
+  const descricao = f.descricao.trim();
+  return {
+    id,
+    titulo: f.titulo.trim(),
+    ...(descricao ? { descricao } : {}),
+    modo: f.modo,
+  };
+}
+
+/**
+ * Validação local com o mesmo `validarVersao` do domain antes de enviar `POST` ao clicar em "Publicar" num rascunho
+ * ainda não gravado — impede criar rascunho órfão no servidor quando o formulário ainda tem erro (ex.: sem perguntas).
+ */
+export function validarFormParaPublicar(f: FormRascunho, fuso: string, agora: string = new Date().toISOString()): ValidacaoConstrutor {
+  const erros: ValidacaoConstrutor['erros'] = [];
+  if (!f.titulo.trim()) erros.push({ codigo: 'TITULO_OBRIGATORIO', mensagem: 'Informe o título.' });
+  if (!f.inicio) erros.push({ codigo: 'INICIO_OBRIGATORIO', mensagem: 'Informe a data de início.' });
+  if (erros.length > 0) return { erros, avisos: [] };
+  const corpo = corpoDoForm(f, fuso);
+  const versao: QuestionarioVersao = {
+    id: UUID_NULO,
+    questionario_id: UUID_NULO,
+    tenant_id: UUID_NULO,
+    numero: 1,
+    status: 'rascunho',
+    titulo: corpo.titulo ?? '',
+    ...(corpo.descricao ? { descricao: corpo.descricao } : {}),
+    modo: corpo.modo ?? 'avulsa',
+    frequencia: corpo.frequencia ?? 'a_cada_visita',
+    publico_alvo: corpo.publico_alvo ?? PUBLICO_VAZIO,
+    vigencia: corpo.vigencia ?? { inicio: agora, fim: null },
+    perguntas: corpo.perguntas ?? [],
+    regras: corpo.regras ?? [],
+    criada_em: agora,
+    publicada_em: null,
+    publicada_por: null,
+  };
+  return validarVersao(versao);
 }
