@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { acoesDaTela, executarAcaoProduto, type AcaoProduto } from './index';
+import { describe, expect, it, vi } from 'vitest';
+import { acoesDaTela, executarAcaoProduto, propsDaFolhaAcaoProduto, resolverAcaoProduto, type AcaoProduto } from './index';
 
 const base = { rotulo: 'x', testID: 't', abrir: () => undefined };
 const acoes: { id: string; payload: AcaoProduto }[] = [
@@ -21,11 +21,12 @@ describe('RF-CAT-04: executarAcaoProduto avisa o texto devolvido pela ação', (
     await executarAcaoProduto({ abrir: async () => 'Volte ao pedido' }, ctx, (t) => av.push(t));
     expect(av).toEqual(['Volte ao pedido']);
   });
-  it('RF-CAT-04: void, vazio ou Promise<void> não avisam', async () => {
+  it('RF-CAT-04: void, vazio, ausente ou Promise<void> não avisam', async () => {
     const av: string[] = [];
     await executarAcaoProduto({ abrir: () => undefined }, ctx, (t) => av.push(t));
     await executarAcaoProduto({ abrir: async () => undefined }, ctx, (t) => av.push(t));
     await executarAcaoProduto({ abrir: () => ' ' }, ctx, (t) => av.push(t));
+    await executarAcaoProduto({}, ctx, (t) => av.push(t));
     expect(av).toEqual([]);
   });
 });
@@ -44,3 +45,31 @@ describe('extensão produto.acoes: onde a ação aparece (RF-CAT-04)', () => {
     expect(acoes).toEqual(copia);
   });
 });
+
+describe('APP-UI-03: folha modal opcional em produto.acoes', () => {
+  it('resolve para folha quando AcaoProduto declara Folha e para abrir quando não declara', () => {
+    const FolhaFake = () => null;
+    const comFolha: AcaoProduto<typeof FolhaFake> = { rotulo: 'Adicionar ao orçamento', testID: 'produto-adicionar-orcamento', Folha: FolhaFake, abrir: vi.fn() };
+    const semFolha: AcaoProduto = { rotulo: 'Adicionar', testID: 'produto-adicionar-pedido', abrir: () => 'Adicionado' };
+
+    expect(resolverAcaoProduto(comFolha, ctx)).toEqual({ tipo: 'folha', Folha: FolhaFake, ctx });
+    expect(resolverAcaoProduto(semFolha, ctx)).toEqual({ tipo: 'abrir', acao: semFolha, ctx });
+  });
+
+  it('monta PropsFolhaAcaoProduto preservando produto, cliente, contexto e callbacks', () => {
+    const aoFechar = vi.fn();
+    const aoConcluir = vi.fn();
+    const ctxComCliente = { ...ctx, produtoId: 'prod-1', nomeProduto: 'Pastilha dianteira', clienteId: 'cli-9' };
+    const props = propsDaFolhaAcaoProduto(ctxComCliente, aoFechar, aoConcluir);
+
+    expect(props).toEqual({
+      produtoId: 'prod-1',
+      produtoNome: 'Pastilha dianteira',
+      clienteId: 'cli-9',
+      contexto: ctxComCliente,
+      aoFechar,
+      aoConcluir,
+    });
+  });
+});
+
