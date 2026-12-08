@@ -7,3 +7,4 @@ export * from './arquivo';
 export * from './cifra';
 export * from './servico';
 export * from './despachante';
+export * from './diagnostico-smtp';

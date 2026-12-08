@@ -224,7 +224,7 @@ async function montarCenario(op: OpcoesCenario = {}) {
     executarConferenciaPosCopia: async () => ({
       tabelas_conferidas: [
         { tabela: 'plataforma.tenant', origem: 4, destino: 4, igual: true },
-        { tabela: 'catalogo.produto', origem: 45000, destino: 45000, igual: true },
+        { tabela: 'core.produto', origem: 45000, destino: 45000, igual: true },
       ],
       divergencias: 0,
       ultima_migracao_origem: '0127_ibge_enderecos_caixa_master_preco_unidade',
@@ -370,9 +370,21 @@ describe('RN-BD-05/06/07: testar conexão (SSRF, TLS, PG 16, vector >= 0.8)', ()
     expect(rTls.json().codigo).toBe(CODIGOS_BANCO_DADOS.tlsObrigatorio);
 
     const vecAntigo = await montarCenario({ diagnosticoOverride: { vector_versao: '0.7.4' } });
-    const rVec = await vecAntigo.app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
-    expect(rVec.statusCode).toBe(422);
-    expect(rVec.json().codigo).toBe(CODIGOS_BANCO_DADOS.vectorIndisponivel);
+    const rVecAviso = await vecAntigo.app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+    expect(rVecAviso.statusCode).toBe(200);
+    expect(rVecAviso.json().diagnostico.vector_aviso).toContain('pgvector');
+
+    const prevExigir = process.env.MACUXI_EXIGIR_VECTOR;
+    process.env.MACUXI_EXIGIR_VECTOR = '1';
+    try {
+      const vecExigido = await montarCenario({ diagnosticoOverride: { vector_versao: '0.7.4' } });
+      const rVec = await vecExigido.app.inject({ method: 'POST', url: ROTAS_BANCO_DADOS.testar, payload: { destino: DESTINO } });
+      expect(rVec.statusCode).toBe(422);
+      expect(rVec.json().codigo).toBe(CODIGOS_BANCO_DADOS.vectorIndisponivel);
+    } finally {
+      if (prevExigir === undefined) delete process.env.MACUXI_EXIGIR_VECTOR;
+      else process.env.MACUXI_EXIGIR_VECTOR = prevExigir;
+    }
   });
 });
 

@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# Instala ou atualiza o Macuxi FDV a partir de um pacote offline (`macuxifdv-<versao>.tar.gz` + `SHA256SUMS`).
+# Zero git, zero pull de registry externo, zero variável de SMTP pré-configurada:
+# - Valida integridade via `sha256sum -c SHA256SUMS` (falha fechada se adulterado).
+# - Carrega imagens locais com `docker load`.
+# - Cria diretórios e chaves locais `0600` preservando cofres cifrados e `setup-concluido.json` em atualizações.
+# - Na primeira instalação, sobe em `primeira_configuracao` e exibe o código temporário único + URL de configuração.
+#
+# Uso:
+#   sudo bash instalar-pacote.sh --pacote /caminho/macuxifdv-v1.0.70.tar.gz [--checksums /caminho/SHA256SUMS] [--url-base http://IP:3100] [--apenas-verificar]
+set -euo pipefail
+
+PACOTE=""
+CHECKSUMS=""
+URL_BASE="${MACUXI_SETUP_URL_BASE:-http://127.0.0.1:3100}"
+APENAS_VERIFICAR=0
+DIR_APP="${MACUXI_DIR:-/opt/macuxi}"
+DIR_CONFIG="${MACUXI_DBCTL_CONFIG_DIR:-/etc/macuxi/fdv}"
+DIR_DBCTL="${MACUXI_DBCTL_DIR:-/opt/macuxi-fdv-dbctl}"
+DIR_LOG_DBCTL="${MACUXI_DBCTL_LOG_DIR:-/var/log/macuxi-fdv-dbctl}"
+DIR_RUN_DBCTL="${MACUXI_DBCTL_RUN_DIR:-/run/macuxi-fdv-dbctl}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --pacote) PACOTE="${2:-}"; shift 2 ;;
+    --checksums) CHECKSUMS="${2:-}"; shift 2 ;;
+    --url-base) URL_BASE="${2:-}"; shift 2 ;;
+    --apenas-verificar) APENAS_VERIFICAR=1; shift ;;
+    -h|--help)
+      echo "Uso: $0 --pacote <macuxifdv-vX.Y.Z.tar.gz> [--checksums <SHA256SUMS>] [--url-base <url>] [--apenas-verificar]"
+      exit 0
+      ;;
+    *)
+      echo "[instalar] argumento desconhecido: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -z "$PACOTE" ] || [ ! -f "$PACOTE" ]; then
+  echo "[instalar] ERRO: informe --pacote apontando para um arquivo .tar.gz existente." >&2
+  exit 2
+fi
+
+DIR_PACOTE="$(cd "$(dirname "$PACOTE")" && pwd)"
+ARQ_PACOTE="$(basename "$PACOTE")"
+CHECKSUMS="${CHECKSUMS:-$DIR_PACOTE/SHA256SUMS}"
+
+if [ ! -f "$CHECKSUMS" ]; then
+  echo "[instalar] ERRO: arquivo de integridade SHA256SUMS ausente ($CHECKSUMS)." >&2
+  exit 1
+fi
+
+echo "[instalar] verificando integridade SHA-256 de $ARQ_PACOTE..."
+(
+  cd "$DIR_PACOTE"
+  grep -E "[[:space:]](\./)?${ARQ_PACOTE}$" "$CHECKSUMS" | sha256sum -c -
+)
+
+if [ "$APENAS_VERIFICAR" = "1" ]; then
+  echo "[instalar] verificação SHA-256 concluída com sucesso."
+  exit 0
+fi
+
+TMP_EXTRAI="$(mktemp -d)"
+trap 'rm -rf "$TMP_EXTRAI"' EXIT
+tar -xzf "$PACOTE" -C "$TMP_EXTRAI"
+
+PASTA_RAIZ="$(find "$TMP_EXTRAI" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+if [ -z "$PASTA_RAIZ" ] || [ ! -f "$PASTA_RAIZ/MANIFEST.json" ] || [ ! -f "$PASTA_RAIZ/deploy/compose.yml" ]; then
+  echo "[instalar] ERRO: estrutura do pacote inválida (MANIFEST.json ou deploy/compose.yml ausente)." >&2
+  exit 1
+fi
+
+VERSAO="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).versao || '')" "$PASTA_RAIZ/MANIFEST.json")"
+IMAGEM_API="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).imagem_api || '')" "$PASTA_RAIZ/MANIFEST.json")"
+IMAGEM_BKO="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).imagem_bko || '')" "$PASTA_RAIZ/MANIFEST.json")"
+
+# 1. Carrega imagens locais sem acessar registry externo
+for img_tar in "$PASTA_RAIZ"/imagens/*.tar; do
+  if [ -f "$img_tar" ]; then
+    echo "[instalar] carregando imagem offline: $(basename "$img_tar")..."
+    docker load -i "$img_tar"
+  fi
+done
+
+# 2. Cria diretórios seguros (0750) preservando cofres e setup-concluido.json
+install -d -m 750 "$DIR_CONFIG" "$DIR_APP" "$DIR_APP/certs" "$DIR_LOG_DBCTL" "$DIR_RUN_DBCTL"
+install -d -m 770 "$DIR_APP/dados/arquivos"
+chown 1000:1000 "$DIR_APP/dados/arquivos" 2>/dev/null || true
+install -d -m 755 "$DIR_DBCTL"
+
+# 3. Gera chave mestra do dbctl (0600) SOMENTE se não existir
+CHAVE_MESTRA="$DIR_CONFIG/dbctl-master.key"
+if [ ! -s "$CHAVE_MESTRA" ]; then
+  openssl rand -hex 32 > "$CHAVE_MESTRA"
+  chmod 600 "$CHAVE_MESTRA"
+  echo "[instalar] chave mestra gerada em $CHAVE_MESTRA (0600)"
+fi
+
+# 4. Gera segredos locais (.env e portal.env, 0600) SOMENTE se não existirem
+if [ ! -s "$DIR_APP/.env" ]; then
+  umask 077
+  cat > "$DIR_APP/.env" <<EOF
+MACUXI_PG_APP_SENHA=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | head -c 32)
+MACUXI_PG_WORKER_SENHA=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | head -c 32)
+MACUXI_JWT_SEGREDO=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 48)
+MACUXI_HUB_CHAVE_PEPPER=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 48)
+MACUXI_HUB_CHAVE_CIFRA=v1:$(openssl rand -base64 32)
+MACUXI_JWT_SEGREDO_PLATAFORMA=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 48)
+MACUXI_CHAVE_TOTP=$(openssl rand -base64 32)
+MACUXI_CHAVE_SEGREDOS_V1=$(openssl rand -base64 32)
+MACUXI_BACKUP_EMPRESA_CHAVE=$(openssl rand -base64 32)
+EOF
+  chmod 600 "$DIR_APP/.env"
+  echo "[instalar] segredos locais gerados em $DIR_APP/.env (0600)"
+fi
+
+if [ ! -s "$DIR_APP/portal.env" ]; then
+  umask 077
+  echo "MACUXI_PG_PORTAL_SENHA=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | head -c 32)" > "$DIR_APP/portal.env"
+  chmod 600 "$DIR_APP/portal.env"
+  echo "[instalar] credencial local gerada em $DIR_APP/portal.env (0600)"
+fi
+
+# 5. Instala controlador local, CLI macuxi-setup e compose.yml
+install -m 755 "$PASTA_RAIZ/deploy/dbctl-servidor.mjs" "$DIR_DBCTL/servidor.mjs"
+install -m 755 "$PASTA_RAIZ/deploy/dbctl-materializar.sh" "$DIR_DBCTL/materializar.sh"
+if [ -f "$PASTA_RAIZ/db/sql/reaplicar-grants-pos-restore.sql" ]; then
+  install -m 644 "$PASTA_RAIZ/db/sql/reaplicar-grants-pos-restore.sql" "$DIR_DBCTL/reaplicar-grants-pos-restore.sql"
+fi
+install -m 755 "$PASTA_RAIZ/deploy/macuxi-setup.sh" /usr/local/bin/macuxi-setup 2>/dev/null || install -m 755 "$PASTA_RAIZ/deploy/macuxi-setup.sh" "$DIR_DBCTL/macuxi-setup.sh"
+install -m 644 "$PASTA_RAIZ/deploy/compose.yml" "$DIR_APP/compose.yml"
+
+# 6. Materializa cofres existentes (preserva banco e SMTP já configurados em atualizações)
+MACUXI_DIR="$DIR_APP" MACUXI_DBCTL_CONFIG_DIR="$DIR_CONFIG" MACUXI_DBCTL_MASTER_KEY="$CHAVE_MESTRA" \
+  node "$DIR_DBCTL/servidor.mjs" --materializar || true
+
+# 7. Atualiza imagens.env
+PERFIS="bko"
+if [ -s "$DIR_APP/tunel.env" ]; then
+  PERFIS="bko,tunel"
+fi
+SSL_LIBPQ="require"
+SSL_NODE="no-verify"
+if [ -s "$DIR_APP/certs/dbaas-ca.pem" ]; then
+  SSL_LIBPQ="verify-full"
+  SSL_NODE="verify-full"
+fi
+umask 077
+cat > "$DIR_APP/imagens.env" <<EOF
+MACUXI_IMAGEM_API=${IMAGEM_API}
+MACUXI_IMAGEM_BKO=${IMAGEM_BKO}
+MACUXI_VERSAO=${VERSAO}
+COMPOSE_PROFILES=${PERFIS}
+MACUXI_PG_SSL_NODE=${SSL_NODE}
+MACUXI_PG_SSL_LIBPQ=${SSL_LIBPQ}
+EOF
+chmod 600 "$DIR_APP/imagens.env"
+
+# 8. Reinicia serviço systemd do dbctl se instalado
+if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files macuxi-fdv-dbctl.service >/dev/null 2>&1; then
+  systemctl restart macuxi-fdv-dbctl.service || true
+fi
+
+# 9. Sobe contêineres offline
+(
+  cd "$DIR_APP"
+  docker compose --env-file .env --env-file imagens.env up -d
+)
+
+# 10. Primeira instalação vs atualização
+if [ ! -f "$DIR_CONFIG/setup-concluido.json" ]; then
+  JSON_COD="$(MACUXI_DIR="$DIR_APP" MACUXI_DBCTL_CONFIG_DIR="$DIR_CONFIG" MACUXI_DBCTL_MASTER_KEY="$CHAVE_MESTRA" \
+    node "$DIR_DBCTL/servidor.mjs" --setup-gerar-codigo)"
+  CODIGO="$(node -e "const r=JSON.parse(process.argv[1]); if(!r.ok) process.exit(1); console.log(r.codigo)" "$JSON_COD")"
+  EXPIRA="$(node -e "const r=JSON.parse(process.argv[1]); console.log(r.expira_em)" "$JSON_COD")"
+  echo "========================================================================"
+  echo " Macuxi FDV ${VERSAO} instalado em modo PRIMEIRA CONFIGURAÇÃO"
+  echo " URL de configuração: ${URL_BASE}/setup"
+  echo " Código temporário único: ${CODIGO}"
+  echo " Validade (UTC): ${EXPIRA}"
+  echo " Para gerar um novo código depois: macuxi-setup codigo --produto fdv"
+  echo "========================================================================"
+else
+  echo "[instalar] atualização do Macuxi FDV ${VERSAO} concluída (cofres cifrados e setup-concluido.json preservados)."
+fi

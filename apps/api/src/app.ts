@@ -145,6 +145,7 @@ import { acoesDasEmpresas, registrarRotasAcoesEmpresa, type FonteAcoesEmpresa } 
 import { registrarRotasZerarEmpresa, type FonteZerarEmpresa } from './empresa-zerar-portal';
 import { criarClienteDbctlSocket, type ClienteDbctl } from './banco-dados-cliente';
 import { registrarRotasBancoDados, type DepsBancoDadosPortal } from './banco-dados-portal';
+import { registrarRotasSetupBloqueado, registrarRotasSmtpPlataforma } from './setup/rotas';
 import { registrarSync } from './sync';
 import { registrarSyncPacotes, syncPacotesDoAmbiente, type OpcoesSyncPacotes } from './sync-pacotes';
 import { MAX_TENTATIVAS_PADRAO, nomesConsumidos } from './despachante';
@@ -778,6 +779,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     ok: true,
     servico: SERVICO_API_MACUXI,
     versao: op.versao ?? (process.env.MACUXI_VERSAO || VERSAO_API),
+    modo: 'operacao',
     modulos: manifestos.map((m) => m.id),
     recursos: { diagnosticos: op.diagnosticosPortal === true && op.diagnosticosApp === true },
   });
@@ -888,6 +890,20 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     relogio,
     ...op.bancoDadosPortal,
   });
+
+  // Painel E-mail SMTP pós-setup (/v1/plataforma/smtp/*) e trava definitiva de /v1/setup/* em operação
+  registrarRotasSmtpPlataforma(app, {
+    autenticar: autenticarDoPortal,
+    acessoPortal,
+    fontePlataforma,
+    validar,
+    clienteDbctl,
+    chaveTotp: op.bancoDadosPortal?.chaveTotp ?? (() => process.env.MACUXI_CHAVE_TOTP),
+    ...(op.bancoDadosPortal?.lerTotpSuperAdmin ? { lerTotpSuperAdmin: op.bancoDadosPortal.lerTotpSuperAdmin } : {}),
+    ...(op.bancoDadosPortal?.registrarPassoTotp ? { registrarPassoTotp: op.bancoDadosPortal.registrarPassoTotp } : {}),
+    relogio,
+  });
+  registrarRotasSetupBloqueado(app);
 
   // T-0158 (ADR 0043): Portal › Diagnósticos, só super-admin, no banco do portal; desligado por padrão
   if (op.diagnosticosPortal) {
