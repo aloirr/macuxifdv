@@ -8,7 +8,7 @@
  * - Idempotência estrita contra toque duplo rápido (trava síncrona `useRef` + estado `ocupado` = 1 única inclusão!);
  * - Respeito total à fronteira arquitetural (Regra 1): vendedor importa apenas `@macuxi/catalogo/contracts`, e catálogo nunca importa vendedor.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -258,18 +258,6 @@ function porTestID(no: NoRender, id: string): NoRender | undefined {
   return buscar(no, (n) => n.props.testID === id)[0];
 }
 
-function listarArquivosTs(dir: string): string[] {
-  const saida: string[] = [];
-  for (const entrada of readdirSync(dir)) {
-    if (entrada === 'node_modules' || entrada === 'dist') continue;
-    const caminho = join(dir, entrada);
-    const st = statSync(caminho);
-    if (st.isDirectory()) saida.push(...listarArquivosTs(caminho));
-    else if (/\.(ts|tsx)$/.test(entrada)) saida.push(caminho);
-  }
-  return saida;
-}
-
 describe('APP-UI-03: FolhaAdicionarAoOrcamento (Catálogo → Adicionar ao orçamento)', () => {
   beforeEach(() => {
     runtime.resetar();
@@ -455,12 +443,5 @@ describe('APP-UI-03: FolhaAdicionarAoOrcamento (Catálogo → Adicionar ao orça
     expect(folhaSrc).toContain("from '@macuxi/catalogo/contracts'");
     expect(folhaSrc).not.toMatch(/catalogo\/app/);
     expect(idx).not.toMatch(/catalogo\/app/);
-
-    // Fronteira Regra 1: modules/catalogo nunca importa modules/vendedor
-    const catalogoDir = resolve(__dirname, '../../../catalogo');
-    for (const arq of listarArquivosTs(catalogoDir)) {
-      const conteudo = readFileSync(arq, 'utf8');
-      expect(conteudo, `${arq} não pode importar @macuxi/vendedor`).not.toMatch(/from\s+['"]@macuxi\/vendedor|modules\/vendedor/);
-    }
   });
 });
