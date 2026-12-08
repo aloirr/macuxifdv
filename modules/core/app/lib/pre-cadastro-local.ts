@@ -5,13 +5,74 @@
  * cliente aparecer na hora, offline.
  */
 import { somenteDigitos } from '@macuxi/comum';
-import { definirEntidadeSync, type MotorSync } from '@macuxi/platform-sdk';
+import { definirEntidadeSync, type ArmazenamentoSync, type MotorSync } from '@macuxi/platform-sdk';
 import { PreCadastroClienteSchema, type CampoCadastroCliente, type ClienteSync, type PreCadastroCliente } from '../../contracts';
-import { camposExigidosDasLinhas, MOTIVO_ENVIO_FALHOU, obrigatoriosDoPreCadastro, validarPreCadastro } from '../../domain';
+import { camposExigidosDasLinhas, MOTIVO_ENVIO_FALHOU, obrigatoriosDoPreCadastro, validarPreCadastro, type EnderecoFormularioIbge } from '../../domain';
 import { dadosDoFormulario, erroDoVendedor, errosDaRecusaPorColuna, valoresDosDados, type ColunaFormulario, type ValoresPreCadastro } from './pre-cadastro-formulario';
 
 /** Entidade de push do pré-cadastro (a API do Core a recebe com este nome). */
 export const ENTIDADE_PRE_CADASTRO = 'cliente_pre_cadastro';
+
+/** Chave do rascunho local de um novo cliente inacabado no armazenamento do módulo `core` (SQLite). */
+export const CHAVE_RASCUNHO_PRE_CADASTRO_NOVO = 'pre_cadastro_rascunho:novo';
+
+/** Chave do rascunho local (novo cliente ou correção de cliente recusado específico). */
+export function chaveRascunhoPreCadastro(clienteId?: string): string {
+  return clienteId ? `pre_cadastro_rascunho:corrigir:${clienteId}` : CHAVE_RASCUNHO_PRE_CADASTRO_NOVO;
+}
+
+export type ArmazenamentoRascunhoPreCadastro = Pick<ArmazenamentoSync, 'ler' | 'gravar' | 'remover'>;
+
+/** Estado inacabado do formulário de pré-cadastro guardado no SQLite offline (`motor.armazenamentoDoModulo('core')`). */
+export interface RascunhoPreCadastro {
+  /** Mesmo UUID gerado no aparelho para garantir idempotência e zero duplicação ao reconectar. */
+  id: string;
+  cliente_id: string | null;
+  valores: ValoresPreCadastro;
+  codigo_uf: string;
+  codigo_municipio: string;
+  complemento_principal: string;
+  cobranca_mesmo: boolean;
+  cobranca: EnderecoFormularioIbge;
+  entrega_mesmo: boolean;
+  entrega: EnderecoFormularioIbge;
+  /** Revisão vista quando iniciou a correção: se o servidor tiver revisão mais nova, o rascunho antigo é descartado. */
+  revisao_base: number | null;
+  atualizado_em: string;
+}
+
+/** Lê o rascunho local do SQLite. Se o servidor já tiver revisão mais nova na correção, ignora o rascunho desatualizado. */
+export async function lerRascunhoPreCadastro(
+  armazem: ArmazenamentoRascunhoPreCadastro,
+  clienteId?: string,
+  revisaoAtual?: number | null,
+): Promise<RascunhoPreCadastro | null> {
+  const bruto = await armazem.ler<RascunhoPreCadastro>(chaveRascunhoPreCadastro(clienteId));
+  if (!bruto || typeof bruto !== 'object' || typeof bruto.id !== 'string' || !bruto.valores || typeof bruto.valores !== 'object') {
+    return null;
+  }
+  if (clienteId && revisaoAtual != null && bruto.revisao_base != null && revisaoAtual > bruto.revisao_base) {
+    return null;
+  }
+  return bruto;
+}
+
+/** Persiste o rascunho inacabado no armazenamento do módulo `core` (SQLite offline). */
+export async function gravarRascunhoPreCadastro(
+  armazem: ArmazenamentoRascunhoPreCadastro,
+  rascunho: RascunhoPreCadastro,
+  clienteId?: string,
+): Promise<void> {
+  await armazem.gravar(chaveRascunhoPreCadastro(clienteId), rascunho);
+}
+
+/** Limpa o rascunho local ao salvar com sucesso ou ao descartar explicitamente. */
+export async function limparRascunhoPreCadastro(
+  armazem: ArmazenamentoRascunhoPreCadastro,
+  clienteId?: string,
+): Promise<void> {
+  await armazem.remover(chaveRascunhoPreCadastro(clienteId));
+}
 
 export const entidadePreCadastro = definirEntidadeSync({
   nome: ENTIDADE_PRE_CADASTRO,

@@ -16,7 +16,7 @@
  * A tela só lê os itens; quem registra decide o conteúdo. Sem o módulo ativo, o item some (RN-CORE-03).
  */
 import { useExtensoes, usePode } from '@macuxi/platform-sdk/react';
-import { ACAO_CORRIGIR_E_REENVIAR, Abas, BackLink, Botao, ROTULO_PRE_CADASTRO_NAO_ENVIADO, ROTULO_RECUSADO_ERP, Badge, Banner, Button, CabecalhoTela, Folha, Strong, useSincronizacao, colors, fonte, formatHHMM, Icon, radius, SectionHeader, type as t, type IconName } from '@macuxi/ui/mobile';
+import { ACAO_CORRIGIR_E_REENVIAR, Abas, AvisoRodape, BackLink, Botao, ROTULO_PRE_CADASTRO_NAO_ENVIADO, ROTULO_RECUSADO_ERP, Badge, Banner, Button, CabecalhoTela, Folha, Strong, useAvisoRodape, useSincronizacao, colors, fonte, formatHHMM, Icon, radius, SectionHeader, type as t, type IconName } from '@macuxi/ui/mobile';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -40,9 +40,10 @@ import { tentarCheckin } from '../lib/acoes-visita';
 import { avisoDeEtapaPendente, visitaComEtapaPendente } from '../lib/etapa-pendente';
 import type { PosicaoGps } from '../lib/visita-payload';
 import { mapsUrl, telUrl, whatsappUrl } from '../lib/route';
-import { abrirNovoCliente, ROTA_CLIENTES } from '../lib/navegacao';
+import { ROTA_CLIENTES } from '../lib/navegacao';
 import { useCore } from '../lib/usar-core';
 import { latestVisitFor } from '../lib/visit';
+import { FolhaNovoCliente } from './novo-cliente';
 
 export function TelaCliente() {
   const params = useLocalSearchParams<{ id?: string; from?: string; checkin?: string }>();
@@ -104,6 +105,8 @@ export function TelaCliente() {
   const documentos = useDocumentosDoCliente(id, aba === 'documentacao');
   const aberturaDoc = useAbrirDocumento(id, abrirArquivo);
   const [pesquisaAberta, setPesquisaAberta] = useState(false);
+  const [corrigirAberto, setCorrigirAberto] = useState(false);
+  const aviso = useAvisoRodape();
 
   // T-0039 (checkout-pendencia.md §1.2): etapa obrigatória da visita ainda não chegou ao Macuxi; vem do pull, lida do aparelho
   const sync = useSincronizacao();
@@ -241,7 +244,7 @@ export function TelaCliente() {
               <Strong>{recusa.situacao === 'nao_enviado' ? ROTULO_PRE_CADASTRO_NAO_ENVIADO : ROTULO_RECUSADO_ERP}</Strong>
               {recusa.motivo ? `\n${recusa.motivo}` : ''}
             </Banner>
-            {podePreCadastrarCliente(locais.perfil) ? <Botao testID="cliente-corrigir-reenviar" rotulo={ACAO_CORRIGIR_E_REENVIAR} onPress={() => abrirNovoCliente(id)} /> : null}
+            {podePreCadastrarCliente(locais.perfil) ? <Botao testID="cliente-corrigir-reenviar" rotulo={ACAO_CORRIGIR_E_REENVIAR} onPress={() => setCorrigirAberto(true)} /> : null}
           </View>
         ) : null}
 
@@ -352,6 +355,17 @@ export function TelaCliente() {
           onJustificar={(texto) => void startCheckin(texto)}
         />
       ) : null}
+      <FolhaNovoCliente
+        visivel={corrigirAberto}
+        clienteId={id}
+        onFechar={() => setCorrigirAberto(false)}
+        onSalvo={() => {
+          setCorrigirAberto(false);
+          aviso.mostrar({ texto: 'Cliente salvo', tom: 'sucesso' });
+        }}
+      />
+
+      <AvisoRodape {...aviso.props} />
     </View>
   );
 }

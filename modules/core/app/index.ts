@@ -86,7 +86,8 @@ export const moduloApp = definirModuloShell<ComponentType>({
 export { TelaLogin, type PropsTelaLogin } from './components/tela-login';
 export { TelaCrieSuaSenha, type PropsTelaCrieSuaSenha } from './components/tela-crie-sua-senha';
 export { TelaEsqueciSenha, type PropsTelaEsqueciSenha } from './components/tela-esqueci-senha';
-export { TelaTrocarSenha, type PropsTelaTrocarSenha } from './components/tela-trocar-senha';
+export { FolhaTrocarSenha, TelaTrocarSenha, type PropsFolhaTrocarSenha, type PropsTelaTrocarSenha } from './components/tela-trocar-senha';
+export { FolhaNovoCliente, type PropsFolhaNovoCliente } from './telas/novo-cliente';
 export { erroDaTrocaVoluntaria, precheckDaTrocaVoluntaria } from '../contracts';
 export { trocarMinhaSenha } from './lib/trocar-senha';
 export { entrarComSenha, mensagemDeErroDeLogin, validarLogin, type CamposLogin } from './lib/login';

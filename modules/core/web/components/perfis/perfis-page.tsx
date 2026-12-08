@@ -12,25 +12,24 @@ import {
   Button,
   contagemNaoSalva,
   Dialog,
-  Drawer,
   ErrorBlock,
   filtrarGruposPorBusca,
   formatDateTimeFull,
+  JanelaCadastro,
+  ListaCadastro,
   LoadingBlock,
-  MenuAcoes,
   Notice,
-  RodapeFixo,
+  PainelAba,
   ROTULO_ALVO_TODOS,
   resumoDosAlvos,
+  rotuloComContagem,
   rotuloDoPerfil,
   SeletorDePerfis,
   SeletorEscopo,
   TabelaPermissoes,
-  td,
-  tdNum,
-  th,
-  thNum,
   useToast,
+  type AcaoDoMenu,
+  type ColunaDaTabela,
   type GrupoDaTabela,
 } from '@macuxi/ui/web';
 import {
@@ -70,21 +69,23 @@ import {
 } from '../../lib/perfis-tabela';
 import { contagemPorPerfil, rotuloDaPermissao } from '../../lib/acesso';
 import { NovoPerfil } from './novo-perfil';
-import { PARAM_EDITAR_PERFIL, perfilEmEdicao } from '../../lib/parametros-url';
-import { BotaoVoltar, CabecalhoDoPerfil, IdentificacaoDoPerfil, SeletorDeOrigem } from './cabecalho-perfil';
+import { novoPerfilAberto, perfilEmEdicao, urlDaJanelaDePerfil } from '../../lib/parametros-url';
+import { IdentificacaoDoPerfil, SeletorDeOrigem } from './cabecalho-perfil';
 import { useMe, useModelosDePerfil, usePerfisV2 } from '../../lib/queries';
 
 const SEM_PERMISSAO = 'O seu perfil não gerencia perfis de acesso. Fale com o admin da sua empresa.';
 const ABERTOS_AO_ENTRAR = ['acesso', 'dados'];
 
+type AbaEdicaoPerfil = 'permissoes' | 'copiar' | 'historico';
+
 const ehSemPermissao = (e: unknown) => e instanceof ApiRequestError && e.status === 403;
 
 // ---------------------------------------------------------------- lista
 
-function ListaDePerfis() {
+function ListaDePerfis({ onAbrirNovo, onAbrirEdicao }: { onAbrirNovo: () => void; onAbrirEdicao: (codigo: string) => void }) {
   const router = useRouter();
-  const pathname = usePathname();
   const qc = useQueryClient();
+  const [busca, setBusca] = useState('');
   const [acao, setAcao] = useState<{ tipo: 'desativar' | 'reativar'; perfil: PerfilResumoV2 } | null>(null);
   const lista = usePerfisV2();
   // a contagem sai da MESMA lista da tela Usuários (sem filtro); sem permissão de ver usuários, vale a da API
@@ -97,7 +98,15 @@ function ListaDePerfis() {
   const contagem = usuariosQ.data ? contagemPorPerfil(usuariosQ.data) : null;
   const usuariosDe = (p: PerfilResumoV2): number => (contagem ? (contagem[p.codigo] ?? 0) : p.usuarios);
 
-  const abrir = (codigo: string) => router.push(`${pathname}?${PARAM_EDITAR_PERFIL}=${encodeURIComponent(codigo)}`);
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return itens;
+    return itens.filter((p) => {
+      const nome = rotuloDoPerfil(p.codigo, { nome: p.nome }).toLowerCase();
+      const cargo = ROTULO_CARGO[p.cargo].toLowerCase();
+      return nome.includes(q) || p.codigo.toLowerCase().includes(q) || cargo.includes(q);
+    });
+  }, [itens, busca]);
 
   const mudarSituacao = useMutation({
     mutationFn: async ({ perfil, ativo }: { perfil: PerfilResumoV2; ativo: boolean }) => {
@@ -113,68 +122,85 @@ function ListaDePerfis() {
     },
   });
 
-  if (lista.isPending) return <LoadingBlock label="Carregando perfis…" />;
-  if (lista.isError) {
-    if (ehSemPermissao(lista.error)) return <Notice tone="info">{SEM_PERMISSAO}</Notice>;
-    return <ErrorBlock message={ehSemConexao(lista.error) ? SEM_CONEXAO : errorMessage(lista.error)} onRetry={() => void lista.refetch()} />;
-  }
+  if (lista.isError && ehSemPermissao(lista.error)) return <Notice tone="info">{SEM_PERMISSAO}</Notice>;
 
-  const botaoNovo = (
-    <Button variant="primary" onClick={() => router.push(`${pathname}?novo=1`)} data-testid="perfis.novo">
-      Novo perfil
-    </Button>
-  );
+  const colunas: ColunaDaTabela<PerfilResumoV2>[] = [
+    {
+      id: 'nome',
+      titulo: 'Perfil',
+      texto: (p) => rotuloDoPerfil(p.codigo, { nome: p.nome }),
+      celula: (p) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="min-h-[44px] text-left text-[15px] font-semibold text-ink hover:underline" onClick={() => onAbrirEdicao(p.codigo)}>
+            {rotuloDoPerfil(p.codigo, { nome: p.nome })}
+          </button>
+          {!p.ativo && <Badge tone="neutral">Inativo</Badge>}
+        </div>
+      ),
+    },
+    {
+      id: 'cargo',
+      titulo: 'Cargo',
+      texto: (p) => ROTULO_CARGO[p.cargo],
+      celula: (p) => ROTULO_CARGO[p.cargo],
+    },
+    {
+      id: 'usuarios',
+      titulo: 'Usuários',
+      numero: true,
+      celula: (p) => {
+        const qtd = usuariosDe(p);
+        if (qtd === 0) return <span className="tabular-nums text-ink-2">0</span>;
+        return (
+          <button type="button" className="min-h-[44px] min-w-[44px] text-right font-semibold tabular-nums text-accent-ink hover:underline" onClick={() => router.push(`/usuarios?perfil=${encodeURIComponent(p.codigo)}`)}>
+            {qtd}
+          </button>
+        );
+      },
+    },
+  ];
+
+  const acoesExtras = (p: PerfilResumoV2): AcaoDoMenu[] => [
+    ...(p.ativo ? [{ id: 'desativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setAcao({ tipo: 'desativar', perfil: p }), testId: `perfis.desativar.${p.codigo}` }] : []),
+    ...(!p.ativo ? [{ id: 'reativar', rotulo: 'Reativar', aoEscolher: () => setAcao({ tipo: 'reativar', perfil: p }), testId: `perfis.reativar.${p.codigo}` }] : []),
+  ];
+
   return (
-    <div className="flex w-full flex-col gap-4" data-testid="perfis.lista">
-      <div className="flex justify-end">{botaoNovo}</div>
-        <table className="w-full border-collapse text-[13px]">
-          <thead>
-            <tr>
-              <th className={th}>Perfil</th>
-              <th className={th}>Cargo</th>
-              <th className={thNum}>Usuários</th>
-              <th className={th}>
-                <span className="sr-only">Ações</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {itens.map((p) => (
-              <tr key={p.codigo} data-testid={`perfis.linha.${p.codigo}`}>
-                <td className={td}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" className="min-h-[44px] text-left text-[15px] font-semibold text-ink hover:underline" onClick={() => abrir(p.codigo)}>
-                      {rotuloDoPerfil(p.codigo, { nome: p.nome })}
-                    </button>
-                    {!p.ativo && <Badge tone="neutral">Inativo</Badge>}
-                  </div>
-                </td>
-                <td className={td}>{ROTULO_CARGO[p.cargo]}</td>
-                <td className={tdNum}>
-                  {usuariosDe(p) === 0 ? (
-                    <span className="tabular-nums text-ink-2">0</span>
-                  ) : (
-                    <button type="button" className="min-h-[44px] min-w-[44px] text-right font-semibold tabular-nums text-accent-ink hover:underline" onClick={() => router.push(`/usuarios?perfil=${encodeURIComponent(p.codigo)}`)}>
-                      {usuariosDe(p)}
-                    </button>
-                  )}
-                </td>
-                <td className={`${td} text-right`}>
-                  <MenuAcoes
-                    variante="acoes"
-                    rotulo={`Ações de ${p.nome}`}
-                    testId={`perfis.menu.${p.codigo}`}
-                    acoes={[
-                      { id: 'editar', rotulo: 'Editar', aoEscolher: () => abrir(p.codigo), testId: `perfis.editar.${p.codigo}` },
-                      ...(p.ativo ? [{ id: 'desativar', rotulo: 'Inativar', perigo: true, aoEscolher: () => setAcao({ tipo: 'desativar', perfil: p }), testId: `perfis.desativar.${p.codigo}` }] : []),
-                      ...(!p.ativo ? [{ id: 'reativar', rotulo: 'Reativar', aoEscolher: () => setAcao({ tipo: 'reativar', perfil: p }), testId: `perfis.reativar.${p.codigo}` }] : []),
-                    ]}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="w-full" data-testid="perfis.lista">
+      <ListaCadastro<PerfilResumoV2>
+        testId="perfis.cadastro"
+        titulo={lista.data ? rotuloComContagem('Perfis de acesso', itens.length) : 'Perfis de acesso'}
+        topo={lista.isError ? <ErrorBlock message={ehSemConexao(lista.error) ? SEM_CONEXAO : errorMessage(lista.error)} onRetry={() => void lista.refetch()} /> : undefined}
+        busca={{ rotulo: 'Buscar perfil ou cargo', valor: busca, aoMudar: setBusca, testId: 'perfis.busca' }}
+        carregando={lista.isPending}
+        tabela={{
+          rotulo: 'Perfis de acesso',
+          colunas,
+          linhas: filtrados,
+          chave: (p) => p.codigo,
+          testId: 'perfis.tabela',
+          linhaTestId: (p) => `perfis.linha.${p.codigo}`,
+          esmaecida: (p) => !p.ativo,
+          acaoPrincipal: (p) => ({ id: 'editar', rotulo: 'Editar', aoEscolher: () => onAbrirEdicao(p.codigo), testId: `perfis.editar.${p.codigo}` }),
+          acoesExtras,
+          resumo: (p) => {
+            const qtd = usuariosDe(p);
+            return (
+              <>
+                <span>{ROTULO_CARGO[p.cargo]}</span>
+                <span>
+                  {qtd} {qtd === 1 ? 'usuário' : 'usuários'}
+                </span>
+              </>
+            );
+          },
+        }}
+        vazio="Nenhum perfil cadastrado"
+        vazioComFiltro="Nenhum perfil com essa busca."
+        filtrado={busca.trim() !== ''}
+        rodape={{ novo: { aoClicar: onAbrirNovo, testId: 'perfis.novo' } }}
+      />
+
       {acao && (
         <Dialog
           open
@@ -183,20 +209,25 @@ function ListaDePerfis() {
           footer={
             acao.tipo === 'desativar' && usuariosDe(acao.perfil) > 0 ? (
               <>
-                <Button variant="primary" onClick={() => router.push(`/usuarios?perfil=${encodeURIComponent(acao.perfil.codigo)}`)}>
+                <Button variant="primary" onClick={() => router.push(`/usuarios?perfil=${encodeURIComponent(acao.perfil.codigo)}`)} data-testid="perfis.ver-usuarios">
                   Ver os usuários
                 </Button>
-                <Button onClick={() => setAcao(null)}>Fechar</Button>
+                <Button onClick={() => setAcao(null)} data-testid="perfis.fechar-inativar">
+                  Fechar
+                </Button>
               </>
             ) : acao.tipo === 'desativar' ? (
               <>
-                <Button onClick={() => setAcao(null)}>Cancelar</Button>
                 <Button
                   variant="danger"
                   disabled={mudarSituacao.isPending}
                   onClick={() => mudarSituacao.mutate({ perfil: acao.perfil, ativo: false })}
+                  data-testid="perfis.confirmar-inativar"
                 >
                   Inativar
+                </Button>
+                <Button onClick={() => setAcao(null)} data-testid="perfis.cancelar-inativar">
+                  Cancelar
                 </Button>
               </>
             ) : (
@@ -205,10 +236,13 @@ function ListaDePerfis() {
                   variant="primary"
                   disabled={mudarSituacao.isPending}
                   onClick={() => mudarSituacao.mutate({ perfil: acao.perfil, ativo: true })}
+                  data-testid="perfis.confirmar-reativar"
                 >
                   Reativar
                 </Button>
-                <Button onClick={() => setAcao(null)}>Cancelar</Button>
+                <Button onClick={() => setAcao(null)} data-testid="perfis.cancelar-reativar">
+                  Cancelar
+                </Button>
               </>
             )
           }
@@ -227,31 +261,27 @@ function ListaDePerfis() {
   );
 }
 
-// ---------------------------------------------------------------- edição
+// ---------------------------------------------------------------- edição em JanelaCadastro
 
-function EdicaoDoPerfil({ codigo }: { codigo: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
+function EdicaoDoPerfil({ codigo, onClose }: { codigo: string; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ['core', 'perfis', codigo], queryFn: async () => PerfilDetalheV2Schema.parse(await api(`/core/perfis/${codigo}`)) });
   const cat = useQuery({ queryKey: ['core', 'permissoes', 'catalogo'], queryFn: async () => CatalogoRespostaSchema.parse(await api('/core/permissoes/catalogo')) });
   const lista = usePerfisV2();
   const d = q.data;
-  const [edicao, setEdicao] = useState<EdicaoTabela | null>(null);
-  const [ident, setIdent] = useState<Identificacao | null>(null);
+  const [aba, setAba] = useState<AbaEdicaoPerfil>('permissoes');
+  const identDe = (x: PerfilDetalheV2): Identificacao => ({ nome: x.perfil.nome, descricao: x.perfil.descricao ?? '', cargo: x.perfil.cargo });
+  const [edicaoRascunho, setEdicao] = useState<EdicaoTabela | null>(() => (d ? edicaoDoDetalhe(d) : null));
+  const [identRascunho, setIdent] = useState<Identificacao | null>(() => (d ? identDe(d) : null));
   const [abertos, setAbertos] = useState<Set<string>>(new Set(ABERTOS_AO_ENTRAR));
   const [busca, setBusca] = useState('');
   const [recusa, setRecusa] = useState<string[] | null>(null);
   const [conflito, setConflito] = useState(false);
   const [erroNome, setErroNome] = useState<string | null>(null);
-  const [sair, setSair] = useState(false);
-  const [copiar, setCopiar] = useState(false);
-  const [historico, setHistorico] = useState(false);
   const [alvosDe, setAlvosDe] = useState<string | null>(null);
   const [sem403, setSem403] = useState(false);
 
-  const identDe = (x: PerfilDetalheV2): Identificacao => ({ nome: x.perfil.nome, descricao: x.perfil.descricao ?? '', cargo: x.perfil.cargo });
   // o rascunho nasce do servidor e é refeito depois de salvar
   useEffect(() => {
     if (d) {
@@ -259,6 +289,9 @@ function EdicaoDoPerfil({ codigo }: { codigo: string }) {
       setIdent(identDe(d));
     }
   }, [d]);
+
+  const edicao = edicaoRascunho ?? (d ? edicaoDoDetalhe(d) : null);
+  const ident = identRascunho ?? (d ? identDe(d) : null);
 
   const autogestao = !!d?.perfil.autogestao;
   const grupos = useMemo(
@@ -292,43 +325,34 @@ function EdicaoDoPerfil({ codigo }: { codigo: string }) {
       setErroNome(null);
       toast('success', 'Perfil salvo.');
       await qc.invalidateQueries({ queryKey: ['core', 'perfis'], exact: true });
+      onClose();
     },
     onError: (e) => {
       if (ehSemPermissao(e)) setSem403(true);
       else if (e instanceof ApiRequestError && e.code === CODIGOS_ERRO_PERFIL_V2.alterado) setConflito(true);
       else if (e instanceof ApiRequestError && e.code === CODIGO_REPETIDO) {
+        setAba('permissoes');
         setErroNome(MENSAGEM_PERFIL_REPETIDO);
-        window.setTimeout(() => document.getElementById('perfil-nome')?.focus(), 0);
       } else if (e instanceof ApiRequestError && e.status === 422) setRecusa(frasesDaRecusa(e.details, e.message));
       else setRecusa([ehSemConexao(e) ? SEM_CONEXAO : 'Não foi possível salvar agora. Tente de novo.']);
     },
   });
 
-  const voltar = () => router.push(pathname);
-  if (sem403 || (q.isError && ehSemPermissao(q.error))) return <Notice tone="info">{SEM_PERMISSAO}</Notice>;
-  if (q.isError || cat.isError) {
-    const nao = q.error instanceof ApiRequestError && q.error.status === 404;
-    return (
-      <div className="flex flex-col gap-3">
-        <BotaoVoltar onClick={voltar} />
-        <ErrorBlock message={ehSemConexao(q.error ?? cat.error) ? SEM_CONEXAO : nao ? 'Este perfil não existe mais.' : 'Não foi possível abrir o perfil. Tente de novo.'} onRetry={nao ? undefined : () => void (q.isError ? q.refetch() : cat.refetch())} />
-      </div>
-    );
-  }
-  if (q.isPending || cat.isPending || !d || !edicao || !ident) return <LoadingBlock label="Carregando o perfil…" />;
+  const pronto = !sem403 && !q.isError && !cat.isError && !q.isPending && !cat.isPending && Boolean(d && edicao && ident);
+  const todasAsLinhas = grupos.flatMap((g) => g.linhas);
+  const semAlvo = edicao ? todasAsLinhas.some((l) => erroDeAlvos(l, edicao)) : false;
+  const nomeVazio = ident ? ident.nome.trim() === '' : true;
+  const erroDoNome = nomeVazio ? MENSAGEM_NOME_OBRIGATORIO : erroNome;
+  const cargoTravado = Boolean(d && d.perfil.usuarios > 0);
+  const modeloDe = (id: string) => todasAsLinhas.find((l) => l.id === id);
 
   const alteraEdicao = (fn: (e: EdicaoTabela) => EdicaoTabela) => {
     setRecusa(null);
     setEdicao((e) => fn(e ?? {}));
   };
-  const todasAsLinhas = grupos.flatMap((g) => g.linhas);
-  const semAlvo = todasAsLinhas.some((l) => erroDeAlvos(l, edicao));
-  const nomeVazio = ident.nome.trim() === '';
-  const erroDoNome = nomeVazio ? MENSAGEM_NOME_OBRIGATORIO : erroNome;
-  const cargoTravado = d.perfil.usuarios > 0;
-  const modeloDe = (id: string) => todasAsLinhas.find((l) => l.id === id);
 
   const direitaDa = (l: LinhaModelo) => {
+    if (!edicao) return undefined;
     if (l.tipo === 'escopo' && l.niveis)
       return (
         <SeletorEscopo
@@ -376,85 +400,149 @@ function EdicaoDoPerfil({ codigo }: { codigo: string }) {
   const visiveis = filtrarGruposPorBusca(grupos.map(doKit), busca);
   const abertosAgora = busca.trim() ? new Set(visiveis.map((g) => g.id)) : abertos;
   const alvoDaTela = alvosDe ? modeloDe(alvosDe) : undefined;
-  const opcoesAlvo = d.alvos_possiveis.map((p) => ({ valor: p.codigo, rotulo: rotuloDoPerfil(p.codigo, { nome: p.nome }) }));
-  const marcadosAlvo = (alvosDe && edicao[alvosDe]?.alvos) || [];
+  const opcoesAlvo = (d?.alvos_possiveis ?? []).map((p) => ({ valor: p.codigo, rotulo: rotuloDoPerfil(p.codigo, { nome: p.nome }) }));
+  const marcadosAlvo = (alvosDe && edicao?.[alvosDe]?.alvos) || [];
+
+  const subtitulo = d ? (
+    <span className="inline-flex items-center gap-2">
+      <span>{d.perfil.nome}</span>
+      {!d.perfil.ativo && <Badge tone="neutral">Inativo</Badge>}
+      {mudancas > 0 && (
+        <span role="status" aria-live="polite" data-testid="perfil.contagem">
+          · {contagemNaoSalva(mudancas)}
+        </span>
+      )}
+    </span>
+  ) : undefined;
+
+  const naoExiste = q.error instanceof ApiRequestError && q.error.status === 404;
 
   return (
-    <div className="flex flex-col gap-4 pb-24">
-      <CabecalhoDoPerfil
-        voltar={<BotaoVoltar onClick={() => (sujo ? setSair(true) : voltar())} />}
-        titulo={d.perfil.nome}
-        selo={d.perfil.ativo ? undefined : <Badge tone="neutral">Inativo</Badge>}
-        acoes={
-          <>
-            <Button size="sm" onClick={() => setCopiar(true)} data-testid="perfil.copiar">
-              Copiar permissões de…
-            </Button>
-            <Button size="sm" onClick={() => setHistorico(true)} data-testid="perfil.historico">
-              Histórico
-            </Button>
-          </>
+    <>
+      <JanelaCadastro<AbaEdicaoPerfil>
+        open
+        titulo="Editar perfil"
+        subtitulo={subtitulo}
+        tamanho="grande"
+        abas={
+          pronto
+            ? {
+                idBase: 'perfil-edicao',
+                rotulo: 'Seções do perfil',
+                valor: aba,
+                onChange: setAba,
+                itens: [
+                  { id: 'permissoes', rotulo: 'Dados e permissões', testid: 'perfil.aba.permissoes' },
+                  { id: 'copiar', rotulo: 'Copiar permissões', testid: 'perfil.aba.copiar' },
+                  { id: 'historico', rotulo: 'Histórico', testid: 'perfil.aba.historico' },
+                ],
+              }
+            : undefined
         }
-      />
-      <IdentificacaoDoPerfil
-        nome={ident.nome}
-        cargo={ident.cargo as never}
-        cargoTravado={cargoTravado}
-        erroNome={erroDoNome}
-        onNome={(v) => {
-          setErroNome(null);
-          setIdent({ ...ident, nome: v });
+        alterado={sujo}
+        salvando={salvar.isPending}
+        salvarDesligado={!pronto || !sujo || semAlvo || nomeVazio || ident?.cargo === ''}
+        somenteLeitura={sem403 || q.isError || cat.isError}
+        aoSalvar={() => {
+          setRecusa(null);
+          salvar.mutate();
         }}
-        onCargo={(v) => setIdent({ ...ident, cargo: v })}
-      />
-      <TabelaPermissoes
-        grupos={visiveis}
-        abertos={abertosAgora}
-        onAlternarAberto={(id) =>
-          setAbertos((a) => {
-            const n = new Set(a);
-            if (n.has(id)) n.delete(id);
-            else n.add(id);
-            return n;
-          })
-        }
-        onAlternarLinha={(id, marcada) => {
-          const l = modeloDe(id);
-          if (l) alteraEdicao((e) => alternarLinha(e, l, marcada));
-        }}
-        onMarcarVarias={(gid, m) => alteraEdicao((e) => aplicarMarcacoes(e, grupos.find((g) => g.id === gid)?.linhas ?? [], m))}
-        aviso={autogestao ? AVISO_AUTOGESTAO : undefined}
-        busca={busca}
-        onBusca={setBusca}
-      />
-      {recusa && (
-        <Notice tone="danger">
-          <span data-testid="perfil.erro">{recusa.join(' ')}</span>
-        </Notice>
-      )}
-      {conflito && (
-        <Notice tone="danger">
-          <span data-testid="perfil.conflito">Outra pessoa alterou este perfil enquanto você editava.</span>{' '}
-          <button type="button" className="min-h-[44px] font-semibold underline" onClick={() => { setConflito(false); void q.refetch(); }}>
-            Recarregar o perfil
-          </button>
-        </Notice>
-      )}
-      <RodapeFixo
-        testId="perfil.rodape"
-        inicio={
-          <span className="text-[13px] font-semibold" role="status" aria-live="polite" data-testid="perfil.contagem">
-            {contagemNaoSalva(mudancas)}
-          </span>
-        }
+        onClose={onClose}
+        testId="perfil.edicao"
       >
-        <Button variant="primary" disabled={!sujo || semAlvo || nomeVazio || ident.cargo === '' || salvar.isPending} onClick={() => { setRecusa(null); salvar.mutate(); }} data-testid="perfil.salvar">
-          {salvar.isPending ? 'Salvando…' : 'Salvar'}
-        </Button>
-      </RodapeFixo>
+        {sem403 || (q.isError && ehSemPermissao(q.error)) ? (
+          <Notice tone="info">{SEM_PERMISSAO}</Notice>
+        ) : q.isError || cat.isError ? (
+          <ErrorBlock
+            message={ehSemConexao(q.error ?? cat.error) ? SEM_CONEXAO : naoExiste ? 'Este perfil não existe mais.' : 'Não foi possível abrir o perfil. Tente de novo.'}
+            onRetry={naoExiste ? undefined : () => void (q.isError ? q.refetch() : cat.refetch())}
+          />
+        ) : !pronto || !d || !edicao || !ident ? (
+          <LoadingBlock label="Carregando o perfil…" />
+        ) : (
+          <>
+            <PainelAba idBase="perfil-edicao" id="permissoes" ativo={aba === 'permissoes'} className="flex flex-col gap-4">
+              <IdentificacaoDoPerfil
+                nome={ident.nome}
+                cargo={ident.cargo as never}
+                cargoTravado={cargoTravado}
+                erroNome={erroDoNome}
+                onNome={(v) => {
+                  setErroNome(null);
+                  setIdent({ ...ident, nome: v });
+                }}
+                onCargo={(v) => setIdent({ ...ident, cargo: v })}
+              />
+              <TabelaPermissoes
+                grupos={visiveis}
+                abertos={abertosAgora}
+                onAlternarAberto={(id) =>
+                  setAbertos((a) => {
+                    const n = new Set(a);
+                    if (n.has(id)) n.delete(id);
+                    else n.add(id);
+                    return n;
+                  })
+                }
+                onAlternarLinha={(id, marcada) => {
+                  const l = modeloDe(id);
+                  if (l) alteraEdicao((e) => alternarLinha(e, l, marcada));
+                }}
+                onMarcarVarias={(gid, m) => alteraEdicao((e) => aplicarMarcacoes(e, grupos.find((g) => g.id === gid)?.linhas ?? [], m))}
+                aviso={autogestao ? AVISO_AUTOGESTAO : undefined}
+                busca={busca}
+                onBusca={setBusca}
+              />
+              {recusa && (
+                <Notice tone="danger">
+                  <span data-testid="perfil.erro">{recusa.join(' ')}</span>
+                </Notice>
+              )}
+              {conflito && (
+                <Notice tone="danger">
+                  <span data-testid="perfil.conflito">Outra pessoa alterou este perfil enquanto você editava.</span>{' '}
+                  <button
+                    type="button"
+                    className="min-h-[44px] font-semibold underline"
+                    onClick={() => {
+                      setConflito(false);
+                      void q.refetch();
+                    }}
+                  >
+                    Recarregar o perfil
+                  </button>
+                </Notice>
+              )}
+            </PainelAba>
+
+            <PainelAba idBase="perfil-edicao" id="copiar" ativo={aba === 'copiar'} className="flex flex-col gap-4">
+              <CopiarPermissoesSecao
+                perfis={(lista.data ?? []).filter((p) => p.codigo !== codigo && p.ativo)}
+                onCopiar={(origem) => {
+                  alteraEdicao((e) => copiarDoPerfil(e, grupos, origem, d.teto_escopo));
+                  setAba('permissoes');
+                }}
+              />
+            </PainelAba>
+
+            <PainelAba idBase="perfil-edicao" id="historico" ativo={aba === 'historico'} className="flex flex-col gap-4">
+              {aba === 'historico' && <HistoricoDoPerfilSecao codigo={codigo} />}
+            </PainelAba>
+          </>
+        )}
+      </JanelaCadastro>
 
       {alvoDaTela && (
-        <Dialog open title={alvoDaTela.rotulo} onClose={() => setAlvosDe(null)} footer={<Button variant="primary" onClick={() => setAlvosDe(null)}>Pronto</Button>}>
+        <Dialog
+          open
+          title={alvoDaTela.rotulo}
+          onClose={() => setAlvosDe(null)}
+          footer={
+            <Button variant="primary" onClick={() => setAlvosDe(null)}>
+              Pronto
+            </Button>
+          }
+        >
           <SeletorDePerfis
             nome={`alvos-${alvoDaTela.id}`}
             legenda="De quais perfis"
@@ -465,41 +553,13 @@ function EdicaoDoPerfil({ codigo }: { codigo: string }) {
           />
         </Dialog>
       )}
-      {sair && (
-        <Dialog
-          open
-          title="Sair sem salvar?"
-          onClose={() => setSair(false)}
-          footer={
-            <>
-              <Button onClick={() => setSair(false)}>Continuar editando</Button>
-              <Button variant="danger" onClick={voltar}>
-                Sair sem salvar
-              </Button>
-            </>
-          }
-        >
-          <p className="m-0 text-[15px]">{mudancas === 1 ? 'A mudança não salva se perde.' : `As ${mudancas} mudanças não salvas se perdem.`}</p>
-        </Dialog>
-      )}
-      {copiar && (
-        <CopiarPermissoes
-          perfis={(lista.data ?? []).filter((p) => p.codigo !== codigo && p.ativo)}
-          onClose={() => setCopiar(false)}
-          onCopiar={(origem) => {
-            alteraEdicao((e) => copiarDoPerfil(e, grupos, origem, d.teto_escopo));
-            setCopiar(false);
-          }}
-        />
-      )}
-      {historico && <HistoricoDoPerfil codigo={codigo} nome={d.perfil.nome} onClose={() => setHistorico(false)} />}
-    </div>
+    </>
   );
 }
 
-// ---------------------------------------------------------------- copiar de outro perfil
+// ---------------------------------------------------------------- copiar de outro perfil (seção na aba)
 
-function CopiarPermissoes({ perfis, onClose, onCopiar }: { perfis: PerfilResumoV2[]; onClose: () => void; onCopiar: (origem: OrigemDaCopia) => void }) {
+function CopiarPermissoesSecao({ perfis, onCopiar }: { perfis: PerfilResumoV2[]; onCopiar: (origem: OrigemDaCopia) => void }) {
   const [origem, setOrigem] = useState('');
   const modelos = useModelosDePerfil();
   const copiar = useMutation({
@@ -508,34 +568,31 @@ function CopiarPermissoes({ perfis, onClose, onCopiar }: { perfis: PerfilResumoV
       const modelo = de && 'modelo' in de ? modelos.data?.find((m) => m.modelo === de.modelo) : undefined;
       return modelo ?? PerfilDetalheV2Schema.parse(await api(`/core/perfis/${de && 'perfil' in de ? de.perfil : ''}`));
     },
-    onSuccess: onCopiar,
+    onSuccess: (dados) => {
+      onCopiar(dados);
+      setOrigem('');
+    },
   });
   return (
-    <Dialog
-      open
-      title="Copiar permissões de…"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="primary" disabled={!origem || copiar.isPending} onClick={() => copiar.mutate()} data-testid="perfil.copiar.confirmar">
-            Copiar
-          </Button>
-          <Button onClick={onClose}>Cancelar</Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <p className="m-0 text-[15px]">As caixas marcadas trocam pelas do perfil escolhido.</p>
+    <div className="flex flex-col gap-4" data-testid="perfil.copiar">
+      <p className="m-0 text-[15px] text-ink">As caixas marcadas trocam pelas do perfil escolhido. Salve ao final para aplicar.</p>
+      <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink">
+        Perfil de origem
         <SeletorDeOrigem valor={origem} onChange={setOrigem} perfis={perfis} modelos={modelos.data ?? []} vazio="Escolha um perfil…" rotulo="Perfil de origem" testId="perfil.copiar.origem" />
-        {copiar.isError && <Notice tone="danger">{ehSemConexao(copiar.error) ? SEM_CONEXAO : errorMessage(copiar.error)}</Notice>}
+      </label>
+      {copiar.isError && <Notice tone="danger">{ehSemConexao(copiar.error) ? SEM_CONEXAO : errorMessage(copiar.error)}</Notice>}
+      <div className="flex items-center gap-2">
+        <Button variant="primary" disabled={!origem || copiar.isPending} onClick={() => copiar.mutate()} data-testid="perfil.copiar.confirmar">
+          {copiar.isPending ? 'Copiando…' : 'Aplicar cópia'}
+        </Button>
       </div>
-    </Dialog>
+    </div>
   );
 }
 
-// ---------------------------------------------------------------- histórico
+// ---------------------------------------------------------------- histórico (seção na aba)
 
-function HistoricoDoPerfil({ codigo, nome, onClose }: { codigo: string; nome: string; onClose: () => void }) {
+function HistoricoDoPerfilSecao({ codigo }: { codigo: string }) {
   const fuso = useMe().data.tenant.timezone;
   const [antes, setAntes] = useState<string | null>(null);
   const [itens, setItens] = useState<PerfilHistoricoItemV2[]>([]);
@@ -546,51 +603,60 @@ function HistoricoDoPerfil({ codigo, nome, onClose }: { codigo: string; nome: st
   useEffect(() => {
     if (q.data) setItens((atual) => (antes ? [...atual, ...q.data.itens.filter((i) => !atual.some((a) => a.id === i.id))] : q.data.itens));
   }, [q.data, antes]);
+
+  if (q.isPending && itens.length === 0) return <LoadingBlock />;
+  if (q.isError) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  if (itens.length === 0) return <p className="text-[13px] text-ink-2" data-testid="perfil.historico.vazio">Nada mudou neste perfil desde que foi criado.</p>;
   return (
-    <Drawer open title={`Histórico de ${nome}`} onClose={onClose}>
-      {q.isPending && itens.length === 0 ? (
-        <LoadingBlock />
-      ) : q.isError ? (
-        <ErrorBlock message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
-      ) : itens.length === 0 ? (
-        <p className="text-[13px] text-ink-2">Nada mudou neste perfil desde que foi criado.</p>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {itens.map((i) => {
-            const frases = i.acao === 'perfil.criar' ? ['Perfil criado.'] : frasesDoHistorico(i, (c) => rotuloDaPermissao(c));
-            return (
-              <div key={i.id} className="flex flex-col gap-1 border-b border-line pb-3">
-                <strong className="text-[13px]">
-                  {formatDateTimeFull(i.em, fuso)} · {i.usuario_nome ?? 'Sistema'}
-                </strong>
-                {frases.map((t) => (
-                  <span key={t} className="text-[13px]">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            );
-          })}
-          {q.data?.proximo && (
-            <Button onClick={() => setAntes(q.data.proximo)} disabled={q.isFetching}>
-              Mostrar mais
-            </Button>
-          )}
+    <div className="flex flex-col gap-4" data-testid="perfil.historico">
+      {itens.map((i) => {
+        const frases = i.acao === 'perfil.criar' ? ['Perfil criado.'] : frasesDoHistorico(i, (c) => rotuloDaPermissao(c));
+        return (
+          <div key={i.id} className="flex flex-col gap-1 border-b border-line pb-3">
+            <strong className="text-[13px]">
+              {formatDateTimeFull(i.em, fuso)} · {i.usuario_nome ?? 'Sistema'}
+            </strong>
+            {frases.map((t) => (
+              <span key={t} className="text-[13px]">
+                {t}
+              </span>
+            ))}
+          </div>
+        );
+      })}
+      {q.data?.proximo && (
+        <div>
+          <Button onClick={() => setAntes(q.data.proximo)} disabled={q.isFetching}>
+            Mostrar mais
+          </Button>
         </div>
       )}
-    </Drawer>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------- página
 
 function PerfisConteudo() {
+  const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
   const podeGerir = usePode('perfil.gerir');
   const codigo = perfilEmEdicao(params);
+  const novo = !codigo && novoPerfilAberto(params);
   if (!podeGerir) return <Notice tone="info">{SEM_PERMISSAO}</Notice>;
-  if (params.get('novo')) return <NovoPerfil />;
-  return codigo ? <EdicaoDoPerfil key={codigo} codigo={codigo} /> : <ListaDePerfis />;
+
+  const abrirNovo = () => router.replace(urlDaJanelaDePerfil(pathname, params, { tipo: 'novo' }), { scroll: false });
+  const abrirEdicao = (alvo: string) => router.replace(urlDaJanelaDePerfil(pathname, params, { tipo: 'editar', codigo: alvo }), { scroll: false });
+  const fechar = () => router.replace(urlDaJanelaDePerfil(pathname, params, { tipo: 'fechar' }), { scroll: false });
+
+  return (
+    <>
+      <ListaDePerfis onAbrirNovo={abrirNovo} onAbrirEdicao={abrirEdicao} />
+      {novo && <NovoPerfil onClose={fechar} onCriado={abrirEdicao} />}
+      {codigo && <EdicaoDoPerfil key={codigo} codigo={codigo} onClose={fechar} />}
+    </>
+  );
 }
 
 export function PerfisPage() {
