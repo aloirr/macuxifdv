@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultadoPergunta } from '../../contracts';
-import { lerFiltrosLista, lerFiltrosResultado, paraBusca, queryDoResultado } from './filtros-url';
+import {
+  buscaComJanela,
+  lerAlvoJanela,
+  lerAlvoRotaAntiga,
+  lerFiltrosLista,
+  lerFiltrosResultado,
+  paraBusca,
+  queryDoResultado,
+} from './filtros-url';
 import { barrasDaPergunta, resumoDaPergunta, textoTaxa } from './graficos';
 
 const U = '00000000-0000-4000-8000-000000000001';
@@ -9,6 +17,18 @@ describe('BKO: filtros da Pesquisa na URL', () => {
   it('lista: situação válida e busca; o resto é ignorado', () => {
     expect(lerFiltrosLista('?situacao=publicada&q=%20gondola%20')).toEqual({ situacao: 'publicada', q: 'gondola' });
     expect(lerFiltrosLista('?situacao=xpto')).toEqual({});
+  });
+
+  it('FDV-UI-03: janela na URL da lista (?novo=1, ?editar=<uuid>) e rota legada (/pesquisa?id=<uuid>) preservando filtros', () => {
+    expect(lerAlvoJanela('?novo=1')).toEqual({ tipo: 'novo' });
+    expect(lerAlvoJanela(`?situacao=rascunho&q=preco&editar=${U}`)).toEqual({ tipo: 'editar', id: U });
+    expect(lerAlvoJanela('?editar=invalido')).toBeNull();
+    expect(lerAlvoRotaAntiga(`?id=${U}`)).toEqual({ tipo: 'editar', id: U });
+    expect(lerAlvoRotaAntiga('?novo=1')).toEqual({ tipo: 'novo' });
+    expect(lerAlvoRotaAntiga('?id=nao-uuid')).toBeNull();
+    expect(buscaComJanela({ situacao: 'rascunho', q: 'gondola' }, { tipo: 'novo' })).toBe('?situacao=rascunho&q=gondola&novo=1');
+    expect(buscaComJanela({ situacao: 'publicada', q: 'gondola' }, { tipo: 'editar', id: U })).toBe(`?situacao=publicada&q=gondola&editar=${U}`);
+    expect(buscaComJanela({ situacao: 'publicada', q: 'gondola' }, null)).toBe('?situacao=publicada&q=gondola');
   });
 
   it('RF-PES-06: resultados — período inválido ou invertido, versão e equipes que não são UUID são ignorados', () => {

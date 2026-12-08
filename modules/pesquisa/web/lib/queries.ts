@@ -74,14 +74,27 @@ export function useCriarQuestionario() {
   });
 }
 
-/** Salvar rascunho, publicar e arquivar: atualizam o detalhe e a lista. */
+/**
+ * Criar (idempotente por `id`), salvar rascunho, publicar e arquivar: atualizam o detalhe e a lista.
+ * `criarESalvar` só roda quando o usuário clica em "Salvar rascunho" ou "Publicar" num questionário novo/duplicado
+ * (FDV-UI-03: zero `POST` automático ao abrir).
+ */
 export function useAcoesDoQuestionario(id: string) {
   const qc = useQueryClient();
   const depois = (d?: QuestionarioDetalhe) => {
-    if (d) qc.setQueryData(qk.detalhe(id), d);
+    const alvo = d?.questionario.id ?? id;
+    if (d) qc.setQueryData(qk.detalhe(alvo), d);
     void qc.invalidateQueries({ queryKey: ['pesquisa'] });
   };
   return {
+    criarESalvar: useMutation({
+      mutationFn: async (entrada: { criar: CriarQuestionarioRequest; rascunho: SalvarRascunhoRequest }): Promise<QuestionarioDetalhe> => {
+        const criado = QuestionarioDetalhe.parse(await api<unknown>(BASE, { method: 'POST', body: entrada.criar }));
+        const alvo = criado.questionario.id;
+        return QuestionarioDetalhe.parse(await api<unknown>(`${BASE}/${alvo}/rascunho`, { method: 'PUT', body: entrada.rascunho }));
+      },
+      onSuccess: depois,
+    }),
     salvar: useMutation({ mutationFn: async (corpo: SalvarRascunhoRequest) => QuestionarioDetalhe.parse(await api<unknown>(`${BASE}/${id}/rascunho`, { method: 'PUT', body: corpo })), onSuccess: depois }),
     publicar: useMutation({ mutationFn: async () => PublicarResponse.parse(await api<unknown>(`${BASE}/${id}/publicar`, { method: 'POST', body: {} })), onSuccess: () => depois() }),
     arquivar: useMutation({ mutationFn: async () => QuestionarioDetalhe.parse(await api<unknown>(`${BASE}/${id}/arquivar`, { method: 'POST', body: {} })), onSuccess: depois }),
