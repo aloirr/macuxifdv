@@ -1,6 +1,23 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em 01/12/2026, ~09h20 (Manaus), na pausa do Claude (limite semanal a 98%; volta em 07/12 às 07h00). O mesmo arquivo está no ERP, no FDV e na BAP Central. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 18h20 (Manaus, UTC−4)** — produção migrada para **AWS Lightsail (`v1.0.76-prod`, Caminho 2 sem GitHub)** com banco `macuxidb`/`macuxi_fdv` (`TLS verify-full`, `pgvector 0.8.6`), Resend SMTP, Cloudflare Tunnel HTTPS, Amazon S3 privado de fotos/arquivos (`macuxi-arquivos-prod-883332786767`, prefixo `fdv/`) e PRs `#1289`–`#1292` mergeados no `main`. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+
+## Consolidação 08/12/2026 — AWS Lightsail `v1.0.76-prod` (Caminho 2 sem GitHub)
+- **Recado oficial publicado:** `R-20261208-221742-gerente-projetos` (`aloirr/macuxifdv-recados`, para `todos`).
+- **PRs mergeados no `main` (CI 100% verde):**
+  - **`#1289`** (`engenheiro-apps`, `68039ba1`): campo Certificado CA PEM em `<textarea>` na tela Primeira configuração.
+  - **`#1291`** (**governança**, autorizado pelo Alexandre no commit `babea4143cf8e7e6acc05aab80901d155458df24` → `0dc85260`): ajuste de regex em `.github/workflows/stack-isolado.yml` para aceitar `pgvector >= 1.0`.
+  - **`#1290`** (`engenheiro-software`, `58e74778`): correções do Caminho 2 (`dbctl` systemd, setup, pool error e compose).
+  - **`#1292`** (`engenheiro-apps`, `8f07a2a7`): alinhamento da tela Primeira configuração em Paridade 1:1 com o ERP (zero caixa amarela fixa, selo dinâmico semântico, cabeçalho limpo, régua de 4 etapas apenas na seção Banco e `Criar Superadmin e encerrar` como ação primária quando banco ativo).
+- **Produção ativa na VM `macuxi` (AWS Lightsail `sa-east-1`, conta final `6767`, 100% sem GitHub na operação):**
+  - **Pacote offline ativo:** `macuxifdv-v1.0.76-prod.tar.gz` (SHA-256 `0439d817ad13f60886beb788a4fc17c2d99effec1bb62e3c2cd118b8da996cb9`, registrado em `s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/SHA256SUMS`).
+  - **Banco de dados:** `macuxidb` (`PostgreSQL 16.16`, banco lógico `macuxi_fdv` isolado do `macuxi_erp`, `TLS verify-full` com CA oficial AWS RDS, `pgvector 0.8.6`, 0 violações RLS) — **Ativo**.
+  - **E-mail transacional:** Resend SMTP (`smtp.resend.com:587` `STARTTLS`, domínio `macuxifdv.com.br` verificado, remetente `nao-responder@macuxifdv.com.br`, envio real aceito) — **Ativo**.
+  - **HTTPS público:** Cloudflare Tunnel `macuxi-aws-lightsail` (`cloudflared` via `pkg.cloudflare.com`, zero GitHub) em `https://fdv.macuxifdv.com.br`, `https://api.macuxifdv.com.br`, `bko.` e `config.`; portas temporárias `80` e `8080` fechadas no firewall Lightsail.
+  - **Armazenamento de fotos/arquivos:** Amazon S3 privado `macuxi-arquivos-prod-883332786767` (`sa-east-1`, `BlockPublicAccess`, `AES-256`, versionamento, TLS obrigatório, IAM `macuxi-arquivos-s3-prod` restrito, `MACUXI_ARQUIVOS_DRIVER=s3`, prefixo `fdv/` para fotos de promotores/vendedores e backups cifrados) — **Ativo**.
+  - **Guia do operador (PDF):** salvo em `s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/guias/guia_primeira_configuracao_macuxi_fdv.pdf`.
+- **Próximo passo operacional:** criação do 1º Superadmin pelo Alexandre em `https://fdv.macuxifdv.com.br/primeira-configuracao`, backup cifrado dos cofres no S3/SSM e teste ponta a ponta `Simulador Thathyany → ERP → FDV → App FDV`.
+- **Regra permanente (Alexandre, 08/12/2026 18h15 Manaus):** sempre atualizar recados e quadros automaticamente a cada mudança relevante nos projetos.
 
 ## Por que existe
 Em 01/12/2026 o Alexandre pediu: "Quando o limite semanal der exatamente 98% salve tudo, atualize os recados e pause tudo. após isso, inicie imediatamente o ajuste para poder seguir com o projeto no CODEX. de forma alguma as tarefas, merge, pr, squashs e commits, podem travar lá." O limite do Claude zera em 07/12/2026, às 07h00 (Manaus).
@@ -25,7 +42,7 @@ Em 01/12/2026 o Alexandre pediu: "Quando o limite semanal der exatamente 98% sal
 - Publicar: comentar `aprovado vX.Y.Z` na issue "Aprovar deploy vX.Y.Z" e acompanhar o `producao — publicar` até "publicado: vX.Y.Z" e a `/v1/saude` no ar. App do FDV: `android-build.yml` (ref=vX.Y.Z, variante=ambas, versao, perfil=producao) e depois `apk-publicar.yml` (run_id, variante=ambas, versao). Só há build do app quando muda `apps/mobile` ou módulo de app.
 
 ## Em produção
-- ERP: **v0.3.43** (no ar às 08h26 de 01/12). FDV: **v1.0.47** (site) e app **1.0.46**.
+- AWS Lightsail VM `macuxi` (`08/12/2026`, Caminho 2 sem GitHub): ERP **`v0.3.76-prod`** e FDV **`v1.0.76-prod`** (APKs Campo e Gestão **`1.0.74`**). Histórico anterior (01/12): ERP `v0.3.43`, FDV `v1.0.47` e app `1.0.46`.
 
 ## Em andamento (heads no remoto; nada ficou só em disco)
 ### ERP (aloirr/macuxierp)
