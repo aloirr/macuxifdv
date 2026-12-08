@@ -1,71 +1,41 @@
-# Produção na Magalu Cloud (T-0086; ADR 0028, ADR 0024 plano B, ADR 0020 como padrão). Roda na VM macuxi-prod-se1 em
-# /opt/macuxi/compose.yml (copiado pelo implantar.sh). SEM Postgres local: o banco é o DBaaS macuxi-prod-db, por IP
-# privado na VPC, sempre com TLS. Arquivos ao lado, todos fora do git, todos modo 600 (nomes em env.modelo):
-#   .env          GERADO NA VM pelo preparar-vm.sh: senhas de macuxi_app/macuxi_worker, JWT e pepper do Hub. Nunca sai da VM.
-#   portal.env    GERADO NA VM pelo preparar-vm.sh (T-0091): MACUXI_PG_PORTAL_SENHA do papel macuxi_portal, o único com EXECUTE
-#                 nas plataforma.sa_* (portal). SÓ a api e o passo de papéis (banco) leem; worker, tenant, super-admin, bko
-#                 e cloudflared nunca recebem. Nunca sai da VM.
-#   banco.env     MACUXI_PG_HOST/MACUXI_PG_PORTA do DBaaS (secrets PROD_PG_HOST/PROD_PG_PORTA), gravado pelo workflow.
-#   admin.env     MACUXI_PG_ADMIN_USUARIO/MACUXI_PG_ADMIN_SENHA (secrets PROD_PG_ADMIN_*), gravado pelo workflow; SÓ os
-#                 serviços de ferramenta (banco, pgcliente, tenant, super-admin) leem. api e worker nunca recebem a senha do admin.
-#   segredos.env  S3 (PROD_S3_KEY_ID/PROD_S3_SECRET → MACUXI_S3_CHAVE_ID/MACUXI_S3_SEGREDO), gravado pelo workflow.
-#   email.env     MACUXI_SMTP_* (secrets PROD_SMTP_*, T-0094/ADR 0032), gravado pelo workflow; SÓ a api e o worker leem.
-#                 Vazio (sem PROD_SMTP_HOST) = e-mail desligado.
-#   push.env      FCM_SERVICE_ACCOUNT_JSON/FCM_PROJECT_ID (secrets PROD_FCM_*, ADR 0053) + MACUXI_PUSH_ATIVO=1, gravado pelo
-#                 workflow; SÓ o worker lê (o despachante envia o push). Vazio (sem os dois secrets) = push desligado.
-#   tunel.env     TUNNEL_TOKEN (PROD_CLOUDFLARE_TUNNEL_TOKEN), gravado pelo workflow; só o cloudflared lê.
-#   alerta.env    MACUXI_ALERTA_WEBHOOK (PROD_ALERTA_WEBHOOK, opcional), lido só pelo alerta-saude.sh no host.
-#   app-destino.env  MACUXI_APP_DESTINO_CAMPO/MACUXI_APP_DESTINO_GESTAO (T-0219, ADR 0086, PS3; sem segredo, modo 644): destino
-#                 do link fixo de cada app, apk (padrão, arquivo ausente) ou a página na Play Store. SÓ a api lê. Gravado só
-#                 pelo workflow app-destino.yml (troca uma linha e recria a api); o implantar.sh nunca o reescreve.
-#   certs/dbaas-ca.pem  CA do DBaaS (PROD_PG_CA_CERT, opcional): com ela o TLS confere o certificado (verify-full).
-#   imagens.env   referências das imagens POR DIGEST, versão (tag v*), perfis e modo do TLS; gravado pelo implantar.sh.
+# Produção independente de nuvem (Lightsail, VPS ou VPC; ADR 0028, ADR 0024, ADR 0091). Roda em
+# /opt/macuxi/compose.yml (copiado por instalar-pacote.sh ou implantar.sh). Sem dependência fixa de Magalu Cloud,
+# GHCR ou túnel Cloudflare: o armazenamento padrão é disco local persistente (`MACUXI_ARQUIVOS_DRIVER=disco`), o S3
+# é 100% parametrizável por variáveis de ambiente e o `cloudflared` fica no profile opcional `tunel`.
 #
-# Rotas do túnel macuxi-prod (painel da Cloudflare, criadas pelo Alexandre; ADR 0071, v1.0.33):
-#   api. → http://api:8100; fdv., bko. e config. → http://bko:3100 (bko. e config. até o corte; ADR 0071, decisões 3 e 4)
-# O mesmo serviço bko atende os três hosts: no config. o portal segue reescrito pelo Host; no fdv. fica em /config.
-# O corte: ADR 0071, seção "O corte".
-# Nenhuma porta abre para a internet: o grupo de segurança só libera a 22 e o túnel é conexão de SAÍDA. As portas em
-# 127.0.0.1 servem só para a conferência local do implantar.sh e do alerta-saude.sh.
-#
-# Comandos (na VM, em /opt/macuxi; dc = docker compose --env-file .env --env-file imagens.env):
-#   dc up -d · dc ps · dc logs --tail 100 api
-#   bash ~/macuxi-deploy/banco-dbaas.sh                     (papéis, banco, extensão vector, migrações e conferências)
-#   dc --profile ferramentas run --rm -T pgcliente psql -d macuxi -c 'select 1'   (psql 16 no DBaaS, como admin)
-#   dc --profile ferramentas run --rm tenant criar ...       (pnpm tenant:criar da T-0083; ver producao-tenant.yml)
-#   dc --profile ferramentas run --rm -T codigo-licenca --codigo <código> [--simular]   (producao-codigo-licenca.yml)
-#   dc --profile ferramentas run --rm super-admin criar --email ... --nome ... --confirmar ...   (T-0093; producao-super-admin.yml)
+# Arquivos ao lado em /opt/macuxi, todos fora do git, modo 600 (nomes em env.modelo):
+#   .env             GERADO NA VM (preparar-vm.sh / instalar-pacote.sh): senhas de macuxi_app/macuxi_worker, JWT e pepper.
+#   portal.env       GERADO NA VM (T-0091): MACUXI_PG_PORTAL_SENHA do papel macuxi_portal (só api e banco leem).
+#   banco.env        MACUXI_PG_HOST/MACUXI_PG_PORTA/MACUXI_PG_BANCO (materializado pelo dbctl a partir do cofre cifrado).
+#   admin.env        MACUXI_PG_ADMIN_USUARIO/MACUXI_PG_ADMIN_SENHA (só ferramentas: banco, pgcliente, tenant, super-admin).
+#   segredos.env     Opcional: credenciais S3 (MACUXI_S3_CHAVE_ID/MACUXI_S3_SEGREDO) e chaves extras quando DRIVER=s3.
+#   email.env        Opcional: MACUXI_SMTP_* (materializado pelo dbctl a partir do cofre SMTP cifrado); só api e worker leem.
+#   push.env         Opcional: FCM_SERVICE_ACCOUNT_JSON/FCM_PROJECT_ID + MACUXI_PUSH_ATIVO=1; só worker lê.
+#   tunel.env        Opcional: TUNNEL_TOKEN; só cloudflared (profile tunel) lê.
+#   app-destino.env  Opcional: MACUXI_APP_DESTINO_CAMPO/MACUXI_APP_DESTINO_GESTAO; só api lê.
+#   certs/dbaas-ca.pem  Opcional: CA do PostgreSQL gerenciado (habilita verify-full).
+#   imagens.env      Referências das imagens (locais via docker load ou registro), versão e perfis.
 name: macuxi-prod
 
 x-imagem-api: &imagem-api
-  image: ${MACUXI_IMAGEM_API:?rode o implantar.sh (grava imagens.env)}
+  image: ${MACUXI_IMAGEM_API:?rode instalar-pacote.sh ou implantar.sh (grava imagens.env)}
   restart: unless-stopped
-
-# api e worker: o .env (papéis da aplicação, JWT, pepper), o banco.env (endereço do DBaaS) e o S3. NUNCA o admin.env.
-# O portal.env (T-0091) entra só na api, abaixo: o worker nunca abre sessão de super-admin.
-x-env-app: &env-app
-  - path: .env
-  - path: banco.env
-  - path: segredos.env
-    required: false
 
 x-ambiente-api: &ambiente-api
   NODE_ENV: production
   TZ: UTC
   MACUXI_PG_BANCO: ${MACUXI_PG_BANCO:-macuxi}
-  # TLS sempre (o DBaaS aceita TLS 1.3): o node-postgres lê o PGSSLMODE quando a URL não traz sslmode.
-  #   verify-full = confere a cadeia (CA em NODE_EXTRA_CA_CERTS) e o nome/IP; no-verify = cifra sem conferir o certificado.
-  # O implantar.sh escolhe: verify-full se houver certs/dbaas-ca.pem, senão no-verify (com aviso). Nunca "disable".
   PGSSLMODE: ${MACUXI_PG_SSL_NODE:-no-verify}
   NODE_EXTRA_CA_CERTS: /certs/dbaas-ca.pem
   MACUXI_API_LOG: info
   MACUXI_VERSAO: ${MACUXI_VERSAO:-}
-  # fotos (ADR 0010 + complemento na 0020): Object Storage da Magalu (br-se1), bucket de produção, prefixo arquivos/
-  MACUXI_ARQUIVOS_DRIVER: s3
-  MACUXI_S3_ENDPOINT: https://br-se1.magaluobjects.com
-  MACUXI_S3_REGIAO: br-se1
-  MACUXI_S3_BUCKET: macuxi-prod
-  MACUXI_S3_PREFIXO: arquivos/
+  MACUXI_SETUP_CONCLUIDO_ARQUIVO: /etc/macuxi/fdv/setup-concluido.json
+  # Armazenamento de arquivos (padrão seguro offline: disco local persistente; S3 somente quando configurado explicitamente)
+  MACUXI_ARQUIVOS_DRIVER: ${MACUXI_ARQUIVOS_DRIVER:-disco}
+  MACUXI_S3_ENDPOINT: ${MACUXI_S3_ENDPOINT:-}
+  MACUXI_S3_REGIAO: ${MACUXI_S3_REGIAO:-}
+  MACUXI_S3_BUCKET: ${MACUXI_S3_BUCKET:-}
+  MACUXI_S3_PREFIXO: ${MACUXI_S3_PREFIXO:-arquivos/}
   MACUXI_ARQUIVOS_DIR: /dados/arquivos
 
 services:
@@ -73,11 +43,14 @@ services:
     <<: *imagem-api
     env_file:
       - path: .env
+        required: false
       - path: banco.env
+        required: false
       - path: segredos.env
         required: false
       # T-0091: senha do macuxi_portal (2º pool da API, só a sessão do super-admin)
       - path: portal.env
+        required: false
       # T-0094: SMTP do e-mail transacional (MACUXI_SMTP_*), só api e worker
       - path: email.env
         required: false
@@ -88,21 +61,19 @@ services:
       <<: *ambiente-api
       MACUXI_API_HOST: 0.0.0.0
       MACUXI_API_PORTA: '8100'
-      # pool: API 10 + portal 2 (T-0091) + worker 2 + 4 = 18 conexões, longe do max_connections=100 do DBaaS (ADR 0024, item 8)
       MACUXI_API_POOL: '10'
       MACUXI_API_POOL_PORTAL: '2'
       MACUXI_TRUST_PROXY: uniquelocal
-      # ADR 0047: planos e licenças do portal ligados na v1.0.24 (ordem do dono do produto, 22/11/2026)
       MACUXI_PLANOS: '1'
-      # ADR 0052: Inativar/Reativar, Backup e Excluir empresa no portal ligados na v1.0.27 (migração 0072; ordem do dono do
-      # produto, 22/11/2026). Só a api lê o flag; o Backup responde 503 sem MACUXI_BACKUP_EMPRESA_CHAVE (segredos.env)
       MACUXI_EMPRESA_ACOES: '1'
       # ADR 0091: socket Unix exclusivo do controlador local macuxi-fdv-dbctl (sem docker.sock e sem root)
       MACUXI_DBCTL_SOCKET: /run/macuxi-fdv-dbctl/fdv.sock
     ports:
-      - '127.0.0.1:8100:8100'
+      - '${MACUXI_HTTP_BIND:-127.0.0.1}:${MACUXI_API_PORTA_HOST:-8100}:8100'
     volumes:
       - ./certs:/certs:ro
+      - ./dados/arquivos:/dados/arquivos
+      - /etc/macuxi/fdv:/etc/macuxi/fdv:ro
       - /run/macuxi-fdv-dbctl:/run/macuxi-fdv-dbctl
     networks: [macuxi]
     healthcheck:
@@ -115,11 +86,11 @@ services:
   worker:
     <<: *imagem-api
     command: ['node', '--import', 'tsx', 'apps/api/src/worker.ts']
-    # o *env-app + o recados.env (T-0158, ADR 0043: MACUXI_RECADOS_TOKEN_SERVIDOR do remetente `diagnostico`) só no
-    # worker, nunca na api nem no bko. Sem o arquivo (ou vazio), o alerta fica `desligado` e o expurgo roda do mesmo jeito.
     env_file:
       - path: .env
+        required: false
       - path: banco.env
+        required: false
       - path: segredos.env
         required: false
       - path: recados.env
@@ -134,12 +105,13 @@ services:
       MACUXI_DESPACHANTE_POOL: '4'
     volumes:
       - ./certs:/certs:ro
+      - ./dados/arquivos:/dados/arquivos
+      - /etc/macuxi/fdv:/etc/macuxi/fdv:ro
     networks: [macuxi]
 
-  # Imagem de PRODUÇÃO do BKO (macuxi-bko-prod): a origem pública (https://fdv.macuxifdv.com.br) fica gravada no next build
-  # (apps/web/Dockerfile), por isso não é a mesma imagem da demo. Montada pelo producao-publicar.yml do commit da tag.
+  # Imagem de PRODUÇÃO do BKO (macuxi-bko-prod): carregada localmente via docker load (pacote offline) ou registro.
   bko:
-    image: ${MACUXI_IMAGEM_BKO:-ghcr.io/aloirr/macuxi-bko-prod:ausente}
+    image: ${MACUXI_IMAGEM_BKO:-macuxi-bko-prod:local}
     profiles: [bko]
     restart: unless-stopped
     environment:
@@ -151,24 +123,24 @@ services:
       api:
         condition: service_healthy
     ports:
-      - '127.0.0.1:3100:3100'
+      - '${MACUXI_HTTP_BIND:-127.0.0.1}:${MACUXI_BKO_PORTA_HOST:-3100}:3100'
     networks: [macuxi]
 
+  # Túnel Cloudflare OPCIONAL: ativado somente quando o profile `tunel` é incluído e `tunel.env` existe.
   cloudflared:
-    # mesma imagem da demo (latest), que já roda o túnel macuxi-demo-nuvem; o pull do deploy a atualiza
-    image: cloudflare/cloudflared:latest
+    image: ${MACUXI_IMAGEM_CLOUDFLARED:-cloudflare/cloudflared:latest}
+    profiles: [tunel]
     restart: unless-stopped
     command: ['tunnel', '--no-autoupdate', 'run']
-    env_file: [tunel.env]
+    env_file:
+      - path: tunel.env
+        required: false
     depends_on:
       api:
         condition: service_healthy
     networks: [macuxi]
 
   # ---------- ferramentas (docker compose --profile ferramentas run --rm ...) ----------
-  # Migrações e papéis (db/scripts/banco.ts) com o admin do DBaaS: ele herda o macuxi_manutencao (0031, plano B, B1) e
-  # cria macuxi_app/macuxi_worker/macuxi_portal sem ALTER de atributo (B0). Recebe .env (senhas dos papéis) + portal.env
-  # (senha do macuxi_portal, T-0091) + banco.env + admin.env.
   banco:
     <<: *imagem-api
     profiles: [ferramentas]
@@ -176,17 +148,19 @@ services:
     entrypoint: ['node', '--import', 'tsx', 'db/scripts/banco.ts']
     env_file:
       - path: .env
+        required: false
       - path: portal.env
+        required: false
       - path: banco.env
+        required: false
       - path: admin.env
+        required: false
     environment:
       <<: *ambiente-api
     volumes:
       - ./certs:/certs:ro
     networks: [macuxi]
 
-  # Onboarding de tenant (pnpm tenant:criar, T-0083) pela conexão de administração. A senha do admin do tenant entra por
-  # MACUXI_TENANT_ADMIN_SENHA (stdin do workflow → -e sem valor no argv) ou digitada com eco desligado.
   tenant:
     <<: *imagem-api
     profiles: [ferramentas]
@@ -194,16 +168,17 @@ services:
     entrypoint: ['node', '--import', 'tsx', 'apps/api/src/cli/tenant.ts']
     env_file:
       - path: .env
+        required: false
       - path: banco.env
+        required: false
       - path: admin.env
+        required: false
     environment:
       <<: *ambiente-api
     volumes:
       - ./certs:/certs:ro
     networks: [macuxi]
 
-  # Código da licença (UF + 4 dígitos) para as empresas com o código de antes (ADR 0048, 0068 §6): pnpm tenant:codigo-licenca
-  # pela conexão de administração (workflow producao-codigo-licenca.yml). Consulta a UF na BrasilAPI/CNPJá (rede com saída).
   codigo-licenca:
     <<: *imagem-api
     profiles: [ferramentas]
@@ -211,18 +186,17 @@ services:
     entrypoint: ['node', '--import', 'tsx', 'apps/api/src/cli/codigo-licenca.ts']
     env_file:
       - path: .env
+        required: false
       - path: banco.env
+        required: false
       - path: admin.env
+        required: false
     environment:
       <<: *ambiente-api
     volumes:
       - ./certs:/certs:ro
     networks: [macuxi]
 
-  # Super-admin do portal config. (T-0093, ADR 0031, P3: não há convite nem autocadastro) pela conexão de administração:
-  # criar | redefinir | desativar --email ... (workflow producao-super-admin.yml). A senha entra por MACUXI_SUPERADMIN_SENHA
-  # (stdin do workflow → -e sem valor no argv) ou digitada com eco desligado. Sem o portal.env: a criar_super_admin não é do
-  # macuxi_portal.
   super-admin:
     <<: *imagem-api
     profiles: [ferramentas]
@@ -230,19 +204,19 @@ services:
     entrypoint: ['node', '--import', 'tsx', 'apps/api/src/cli/super-admin.ts']
     env_file:
       - path: .env
+        required: false
       - path: banco.env
+        required: false
       - path: admin.env
+        required: false
     environment:
       <<: *ambiente-api
     volumes:
       - ./certs:/certs:ro
     networks: [macuxi]
 
-  # psql/pg_dump/pg_restore 16 (o mesmo pgvector/pgvector:pg16 do CI) contra o DBaaS, como o admin. Sem servidor: só cliente.
-  # libpq: PGSSLMODE require (cifra) ou verify-full (com PGSSLROOTCERT). A senha vai pelo ambiente do contêiner
-  # (env_file), nunca no argv. Usado pelo banco-dbaas.sh (extensão vector, conferências) e pelo backup de produção.
   pgcliente:
-    image: pgvector/pgvector:pg16
+    image: ${MACUXI_IMAGEM_PGCLIENTE:-pgvector/pgvector:pg16}
     profiles: [ferramentas]
     restart: 'no'
     entrypoint:
@@ -253,7 +227,9 @@ services:
     command: ['psql', '--version']
     env_file:
       - path: banco.env
+        required: false
       - path: admin.env
+        required: false
     environment:
       TZ: UTC
       PGTZ: UTC
@@ -266,10 +242,9 @@ services:
       - ./certs:/certs:ro
     networks: [macuxi]
 
-  # Envio/listagem/poda/download dos backups no bucket (db/backup/backup.mjs, dono banco-dados): o dump chega pelo stdin.
-  # Sem senha do banco: só o S3. Retenção de 30 dias (leitura da G1, ficha T-0086).
+  # Envio/listagem/poda/download dos backups em bucket S3 compatível (quando MACUXI_S3_* estiver configurado).
   backup:
-    image: ${MACUXI_IMAGEM_API:?rode o implantar.sh (grava imagens.env)}
+    image: ${MACUXI_IMAGEM_API:?rode instalar-pacote.sh ou implantar.sh (grava imagens.env)}
     profiles: [ferramentas]
     restart: 'no'
     entrypoint: ['node', 'db/backup/backup.mjs']
@@ -278,15 +253,12 @@ services:
         required: false
     environment:
       TZ: UTC
-      MACUXI_S3_ENDPOINT: https://br-se1.magaluobjects.com
-      MACUXI_S3_REGIAO: br-se1
-      MACUXI_S3_BUCKET: macuxi-prod
-      MACUXI_BACKUP_PREFIXO: backups/
-      MACUXI_BACKUP_DIAS: '30'
+      MACUXI_S3_ENDPOINT: ${MACUXI_S3_ENDPOINT:-}
+      MACUXI_S3_REGIAO: ${MACUXI_S3_REGIAO:-}
+      MACUXI_S3_BUCKET: ${MACUXI_S3_BUCKET:-}
+      MACUXI_BACKUP_PREFIXO: ${MACUXI_BACKUP_PREFIXO:-backups/}
+      MACUXI_BACKUP_DIAS: ${MACUXI_BACKUP_DIAS:-30}
     networks: [macuxi]
 
 networks:
-  # Uma rede só, com saída: api/worker falam com o DBaaS (IP privado da VPC, via NAT do host) e com o Object Storage;
-  # o cloudflared, com a Cloudflare. A faixa vem do default-address-pools do Docker (preparar-vm.sh, 192.168.200.0/21):
-  # as faixas padrão 172.17-31.x colidem com a VPC (o DBaaS de teste era 172.18.3.212) e quebrariam a rota até o banco.
   macuxi: {}

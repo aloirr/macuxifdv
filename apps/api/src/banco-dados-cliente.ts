@@ -11,15 +11,39 @@ import { CODIGOS_BANCO_DADOS, redigirSegredosBanco } from '@macuxi/platform-sdk'
 import { ErroHttp } from './erros';
 
 export interface RequisicaoDbctl {
-  verbo: 'status' | 'testar' | 'inspecionar' | 'preparar' | 'copiar' | 'operacao' | 'ativar' | 'reverter';
+  verbo:
+    | 'status'
+    | 'testar'
+    | 'inspecionar'
+    | 'preparar'
+    | 'copiar'
+    | 'operacao'
+    | 'ativar'
+    | 'reverter'
+    | 'setup_status'
+    | 'setup_gerar_codigo'
+    | 'setup_consumir_codigo'
+    | 'setup_concluir'
+    | 'email_status'
+    | 'email_testar_conexao'
+    | 'email_enviar_teste'
+    | 'email_salvar'
+    | 'email_pendente';
   request_id?: string;
   ator_id?: string;
   operacao_id?: string;
   destino?: Record<string, unknown>;
   banco_origem?: string;
-  modo_preparo?: 'superadmin' | 'completo';
+  modo_preparo?: 'superadmin' | 'completo' | 'primeira_instalacao';
   confirmar_sobrescrita?: boolean;
   motivo?: string;
+  smtp?: Record<string, unknown>;
+  destinatario?: string;
+  aplicar_servicos?: boolean;
+  recriar_servicos?: boolean;
+  codigo?: string;
+  ttl_minutos?: number;
+  superadmin_email_mascarado?: string;
 }
 
 export interface RespostaDbctl {
@@ -45,6 +69,8 @@ export function criarClienteDbctlSocket(socketPath: string): ClienteDbctl {
       const segredos = [
         typeof req.destino?.admin_senha === 'string' ? req.destino.admin_senha : undefined,
         typeof req.destino?.ca_pem === 'string' ? req.destino.ca_pem : undefined,
+        typeof req.smtp?.senha === 'string' ? req.smtp.senha : undefined,
+        typeof req.codigo === 'string' ? req.codigo : undefined,
       ];
       return new Promise<RespostaDbctl>((resolve, reject) => {
         const sock = net.createConnection({ path: socketPath });

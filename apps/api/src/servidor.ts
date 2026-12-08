@@ -34,7 +34,7 @@ import { lerConfigApp, urlApp, urlPortal } from '@macuxi/db';
 import { carregarChavesConexaoErp } from '@macuxi/integracao/api';
 import pg from 'pg';
 import { criarClienteDbctlSocket } from './banco-dados-cliente';
-import { createApp } from './app';
+import { createApp, VERSAO_API } from './app';
 import { destinosAppDoAmbiente } from './app-versao';
 import { lerArmazenamentoDoAmbiente } from './armazenamento-s3';
 import { geocodificadorDoAmbiente } from '@macuxi/platform-sdk/geocodificador-nominatim';
@@ -43,7 +43,33 @@ import { criarBancoApp, criarBancoPortal, esperaDoPoolMs, POOL_PORTAL_PADRAO } f
 import { conferirSegredoJwt, diagnosticosAppLigados, diagnosticosLigados, lerSessaoWeb, lerTrustProxy, opcoesLogger, planosLigados, empresaAcoesLigadas, backupEmpresaDisponivel } from './config';
 import { criarServicoEmailDaConfig, lerConfigEmail, type ConfigEmail } from './email';
 import { registrarMetricasApi } from './observabilidade';
+import { detectarModoServidor } from './setup/estado';
+import { criarAppSetup } from './setup/rotas';
 
+const modoInicial = detectarModoServidor(process.env);
+if (modoInicial !== 'operacao') {
+  const portaSetup = Number(process.env.MACUXI_API_PORTA ?? 8100);
+  const hostSetup = process.env.MACUXI_API_HOST ?? '127.0.0.1';
+  const appSetup = criarAppSetup({
+    modo: modoInicial,
+    versao: process.env.MACUXI_VERSAO || VERSAO_API,
+    clienteDbctl: criarClienteDbctlSocket(process.env.MACUXI_DBCTL_SOCKET ?? '/run/macuxi-fdv-dbctl/fdv.sock'),
+    trustProxy: lerTrustProxy(process.env),
+    logger: opcoesLogger(process.env.MACUXI_API_LOG ?? 'info'),
+    recriarServicosAoConcluir: true,
+  });
+  appSetup.log.info({ modo: modoInicial }, 'API iniciada fora do modo operacao (sem conexao PostgreSQL)');
+  const encerrarSetup = async () => {
+    await appSetup.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', encerrarSetup);
+  process.on('SIGTERM', encerrarSetup);
+  appSetup.listen({ port: portaSetup, host: hostSetup }).catch((e: unknown) => {
+    appSetup.log.error({ err: e }, 'a API em modo setup não subiu');
+    process.exit(1);
+  });
+} else {
 const cfg = lerConfigApp(); // carrega o .env (raiz e db/) antes de ler as variáveis abaixo; fora do local não exige a senha do admin
 const segredoJwt = conferirSegredoJwt(process.env, cfg.host);
 if (!segredoJwt.ok && segredoJwt.fatal) {
@@ -157,3 +183,4 @@ app.listen({ port: porta, host }).catch(async (e: unknown) => {
   await poolPortal?.end().catch(() => undefined);
   process.exit(1);
 });
+}

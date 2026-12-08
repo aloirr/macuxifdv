@@ -355,7 +355,7 @@ export type PapelBancoStatus = z.infer<typeof PapelBancoStatusSchema>;
 
 // ---------- Testar (`POST /v1/plataforma/banco/testar`) ----------
 
-export const ModoPreparoBancoSchema = z.enum(['superadmin', 'completo']);
+export const ModoPreparoBancoSchema = z.enum(['superadmin', 'completo', 'primeira_instalacao']);
 export type ModoPreparoBanco = z.infer<typeof ModoPreparoBancoSchema>;
 
 export const TestarBancoEntradaSchema = z
@@ -381,6 +381,7 @@ export const DiagnosticoTesteBancoSchema = z.object({
   espaco_livre_bytes: z.number().int().nonnegative().nullable(),
   tamanho_atual_bytes: z.number().int().nonnegative().nullable(),
   vector_versao: z.string().nullable(),
+  vector_aviso: z.string().nullable().optional(),
 });
 
 export const SituacaoBancoServidorSchema = z.enum([
@@ -468,6 +469,7 @@ export const PrepararBancoRespostaSchema = z.object({
     papeis_ok: z.boolean(),
     rls_violacoes: z.number().int().nonnegative(),
     vector_versao: z.string().nullable(),
+    vector_aviso: z.string().nullable().optional(),
     modo_preparo: ModoPreparoBancoSchema,
     tabelas_copiadas: z.number().int().nonnegative().nullable(),
     duracao_ms: z.number().int().nonnegative(),

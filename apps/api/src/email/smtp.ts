@@ -292,10 +292,8 @@ function enderecoEnvelope(email: string, etapa: string): string {
   return email;
 }
 
-/** Entrega uma mensagem MIME já montada. Lança `ErroEmail`. */
-export async function enviarSmtp(op: OpcoesClienteSmtp, envelope: { de: string; para: string }, bruto: string): Promise<void> {
-  const de = enderecoEnvelope(envelope.de, 'mail_from');
-  const para = enderecoEnvelope(envelope.para, 'rcpt_to');
+/** Abre conexão, negocia TLS/STARTTLS e executa AUTH. Quem chama fecha no `finally`. */
+async function conectarEAutenticar(op: OpcoesClienteSmtp): Promise<ConexaoSmtp> {
   const c = await abrir(op);
   try {
     const saudacao = await c.ler('saudacao');
@@ -311,6 +309,33 @@ export async function enviarSmtp(op: OpcoesClienteSmtp, envelope: { de: string; 
       ext = await saudar(c, nome);
     }
     await autenticar(c, op, ext.auth);
+    return c;
+  } catch (e) {
+    c.encerrar();
+    throw e;
+  }
+}
+
+/** Valida conexão TCP, handshake TLS/STARTTLS e autenticação SMTP sem enviar mensagem (QUIT limpo). */
+export async function testarSessaoSmtp(op: OpcoesClienteSmtp): Promise<void> {
+  const c = await conectarEAutenticar(op);
+  try {
+    try {
+      await c.comando('QUIT', 'quit', [221]);
+    } catch {
+      // sessão já autenticada com sucesso
+    }
+  } finally {
+    c.encerrar();
+  }
+}
+
+/** Entrega uma mensagem MIME já montada. Lança `ErroEmail`. */
+export async function enviarSmtp(op: OpcoesClienteSmtp, envelope: { de: string; para: string }, bruto: string): Promise<void> {
+  const de = enderecoEnvelope(envelope.de, 'mail_from');
+  const para = enderecoEnvelope(envelope.para, 'rcpt_to');
+  const c = await conectarEAutenticar(op);
+  try {
     await c.comando(`MAIL FROM:<${de}>`, 'mail_from', [250]);
     await c.comando(`RCPT TO:<${para}>`, 'rcpt_to', [250, 251]);
     await c.comando('DATA', 'data', [354]);

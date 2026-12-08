@@ -9,6 +9,7 @@
  * copiar a resposta de propósito (isso é papel do https e, no futuro, de uma lista de domínios do tenant).
  */
 import { z } from 'zod';
+import { ModoServidorSchema } from './setup-smtp';
 
 /** Valor fixo de `servico` na resposta de saúde da API (e do mock-api da Fase M, que imita a API). */
 export const SERVICO_API_MACUXI = 'macuxi-api' as const;
@@ -22,6 +23,8 @@ export const SaudeRespostaSchema = z
     servico: z.literal(SERVICO_API_MACUXI),
     /** Versão da API (`package.json` de apps/api ou `MACUXI_VERSAO`). */
     versao: z.string().min(1),
+    /** Modo operacional do servidor (`primeira_configuracao` | `operacao` | `manutencao_banco`). */
+    modo: ModoServidorSchema.optional(),
     /** Módulos instalados na API (só informativo). */
     modulos: z.array(z.string()).optional(),
     /**

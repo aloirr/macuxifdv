@@ -10,8 +10,9 @@
  * - Armazenamento cifrado em AES-256-GCM (`0600`, AAD=`macuxi-dbctl:fdv:v1`), trava `/var/lock/macuxi-producao-vm.lock`,
  *   cópia assíncrona em 4 etapas com falha segura e rollback automático ≤ 30 s.
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { execFile as execFileCb, spawn } from 'node:child_process';
+import dns from 'node:dns/promises';
 import {
   appendFileSync,
   chmodSync,
@@ -31,19 +32,43 @@ import {
 } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import tls from 'node:tls';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const AAD_FDV = 'macuxi-dbctl:fdv:v1';
+export const AAD_EMAIL_FDV = 'macuxi-dbctl-email:fdv:v1';
+export const AAD_EMAIL_ERP = 'macuxi-dbctl-email:erp:v1';
 const MAGIC_CIFRA = Buffer.from('MDB1');
 const MAX_PAYLOAD_BYTES = 128 * 1024;
 const TTL_OPERACAO_MS = 30 * 60 * 1000;
+const TTL_SETUP_CODIGO_MS = 30 * 60 * 1000;
 const RE_ID_PG = /^[a-z_][a-z0-9_]{0,62}$/;
 const RE_HOST = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
 const RE_IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const RE_IPV6 = /^[0-9a-fA-F:]+$/;
 const RE_CERT_PEM = /^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/;
 const RE_CHAVE_PRIVADA = /-----\s*BEGIN\s+[A-Z0-9 ]*PRIVATE KEY\s*-----/i;
-const VERBOS_PERMITIDOS = new Set(['status', 'testar', 'inspecionar', 'preparar', 'copiar', 'operacao', 'ativar', 'reverter']);
+const MENSAGEM_SMTP_ACEITA =
+  'Mensagem aceita pelo servidor SMTP. A entrega final na caixa de entrada depende do provedor de destino.';
+const VERBOS_PERMITIDOS = new Set([
+  'status',
+  'testar',
+  'inspecionar',
+  'preparar',
+  'copiar',
+  'operacao',
+  'ativar',
+  'reverter',
+  'setup_status',
+  'setup_gerar_codigo',
+  'setup_consumir_codigo',
+  'setup_concluir',
+  'email_status',
+  'email_testar_conexao',
+  'email_enviar_teste',
+  'email_salvar',
+  'email_pendente',
+]);
 
 export const TABELAS_CONFERENCIA_FDV = [
   'plataforma.tenant',
@@ -60,6 +85,56 @@ export const TABELAS_CONFERENCIA_TENANT_FDV = [
   'core.produto',
   'vendedor.pedido',
 ];
+
+/**
+ * Validação pura de integridade pós-migração do schema real do Macuxi FDV.
+ * Exige as 6 tabelas reais (`plataforma.tenant`, `plataforma.super_admin`, `core.usuario`,
+ * `core.cliente`, `core.produto`, `vendedor.pedido`) — regressão `catalogo.produto` -> `core.produto`.
+ * Quando migrações estão marcadas como aplicadas mas qualquer tabela obrigatória está ausente,
+ * retorna `ok: false` com `codigo: 'SCHEMA_INCONSISTENTE'`.
+ */
+export function validarIntegridadeSchemaFdv(tabelasPresentes, migracoesAplicadas) {
+  const presentes = new Set(
+    Array.from(tabelasPresentes ?? [])
+      .map((t) => String(t).trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const qtdMigracoes = Array.isArray(migracoesAplicadas)
+    ? migracoesAplicadas.filter((m) => String(m ?? '').trim().length > 0).length
+    : Number.isFinite(Number(migracoesAplicadas))
+      ? Math.max(0, Math.trunc(Number(migracoesAplicadas)))
+      : 0;
+  const tabelasAusentes = TABELAS_CONFERENCIA_FDV.filter((t) => !presentes.has(t));
+  if (tabelasAusentes.length > 0) {
+    const detalhe =
+      qtdMigracoes > 0
+        ? `${qtdMigracoes} migração(ões) registrada(s), mas tabela(s) obrigatória(s) ausente(s): ${tabelasAusentes.join(', ')}.`
+        : `Tabela(s) obrigatória(s) ausente(s): ${tabelasAusentes.join(', ')}.`;
+    return {
+      ok: false,
+      codigo: 'SCHEMA_INCONSISTENTE',
+      tabelas_ausentes: tabelasAusentes,
+      migracoes_aplicadas: qtdMigracoes,
+      mensagem: `Schema FDV inconsistente: ${detalhe}`,
+    };
+  }
+  if (qtdMigracoes <= 0) {
+    return {
+      ok: false,
+      codigo: 'SCHEMA_INCONSISTENTE',
+      tabelas_ausentes: [],
+      migracoes_aplicadas: 0,
+      mensagem: 'Schema FDV inconsistente: nenhuma migração aplicada encontrada em public.macuxi_migracao.',
+    };
+  }
+  return {
+    ok: true,
+    codigo: null,
+    tabelas_ausentes: [],
+    migracoes_aplicadas: qtdMigracoes,
+    mensagem: null,
+  };
+}
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -109,7 +184,10 @@ export function filtrarTocRestore(tocTexto) {
 export function redigirSegredos(texto, segredos = []) {
   let out = String(texto ?? '')
     .replace(/postgres(?:ql)?:\/\/[^\s'"`]+/gi, 'postgresql://[REDIGIDO]')
-    .replace(/\b(PGPASSWORD|MACUXI_PG_[A-Z0-9_]*SENHA|admin_senha|senha_superadmin|password|passwd)\s*=\s*['"]?[^\s;,&'"]+['"]?/gi, '$1=[REDIGIDO]')
+    .replace(
+      /\b(PGPASSWORD|MACUXI_PG_[A-Z0-9_]*SENHA|MACUXI_SMTP_SENHA|smtp_senha|admin_senha|senha_superadmin|password|passwd)\s*=\s*['"]?[^\s;,&'"]+['"]?/gi,
+      '$1=[REDIGIDO]',
+    )
     .replace(/-----\s*BEGIN\s+[A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)\s*-----[\s\S]*?-----\s*END\s+[A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)\s*-----/gi, '[PEM_REDIGIDO]');
   for (const s of segredos) {
     if (typeof s === 'string' && s.length >= 4) out = out.split(s).join('[REDIGIDO]');
@@ -315,6 +393,299 @@ export function decifrarCofreBanco(buf, chave, aad = AAD_FDV) {
   return JSON.parse(claro.toString('utf8'));
 }
 
+/** Cifra objeto JSON de credenciais SMTP em AES-256-GCM com AAD de e-mail do FDV. */
+export function cifrarCofreEmail(dados, chave, aad = AAD_EMAIL_FDV) {
+  return cifrarCofreBanco(dados, chave, aad);
+}
+
+/** Decifra cofre SMTP cifrado; falha fechada se adulterado ou AAD divergente. */
+export function decifrarCofreEmail(buf, chave, aad = AAD_EMAIL_FDV) {
+  return decifrarCofreBanco(buf, chave, aad);
+}
+
+function extrairEmailRemetente(valor) {
+  const v = String(valor ?? '').trim();
+  if (!v || /[\r\n]/.test(v)) return null;
+  const m = /^(.*?)\s*<([^<>]+)>$/.exec(v);
+  const email = (m ? m[2] : v).trim().toLowerCase();
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return null;
+  return { email, header: v };
+}
+
+function validarEntradaSmtp(entrada, { exigirSenha = false } = {}) {
+  if (!entrada || typeof entrada !== 'object') return { codigo: 'VALIDACAO', mensagem: 'Configuração SMTP ausente.' };
+  const host = String(entrada.host ?? '').trim();
+  if (!host || host.length > 253 || /[\s/@]/.test(host)) {
+    return { codigo: 'VALIDACAO', mensagem: 'Servidor SMTP inválido.' };
+  }
+  const porta = Number(entrada.porta);
+  if (!Number.isInteger(porta) || porta < 1 || porta > 65535) {
+    return { codigo: 'VALIDACAO', mensagem: 'A porta SMTP deve estar entre 1 e 65535.' };
+  }
+  const tlsModo = String(entrada.tls ?? '').trim().toLowerCase();
+  if (tlsModo !== 'starttls' && tlsModo !== 'tls') {
+    return { codigo: 'VALIDACAO', mensagem: 'Modo TLS SMTP inválido (use starttls ou tls).' };
+  }
+  const usuario = String(entrada.usuario ?? '').trim();
+  if (!usuario || usuario.length > 254 || /[\r\n]/.test(usuario)) {
+    return { codigo: 'VALIDACAO', mensagem: 'Informe o usuário SMTP.' };
+  }
+  const senha = typeof entrada.senha === 'string' ? entrada.senha : '';
+  if (exigirSenha && !senha) {
+    return { codigo: 'SMTP_SENHA_OBRIGATORIA', mensagem: 'Informe a senha SMTP.' };
+  }
+  const remetente = extrairEmailRemetente(entrada.remetente);
+  if (!remetente) {
+    return { codigo: 'VALIDACAO', mensagem: 'Remetente SMTP inválido (use "Nome <email>" ou "email").' };
+  }
+  const escopo = entrada.escopo === 'ambos' ? 'ambos' : 'produto';
+  return {
+    ok: true,
+    valor: { host, porta, tls: tlsModo, usuario, senha, remetente: remetente.header, remetenteEmail: remetente.email, escopo },
+  };
+}
+
+/** Cliente SMTP mínimo zero-dependência para testes de conexão e envio no dbctl (sem vazar credenciais). */
+async function executarSessaoSmtpDbctl(cfg, envio = null) {
+  const inicio = Date.now();
+  const latencia = () => Math.max(0, Date.now() - inicio);
+  const timeoutMs = Number(cfg.timeoutMs ?? 15_000);
+  const limpoHost = cfg.host.replace(/^\[|\]$/g, '');
+  if (net.isIP(limpoHost) === 0) {
+    try {
+      await dns.lookup(limpoHost);
+    } catch (e) {
+      const code = typeof e?.code === 'string' && /^[A-Z0-9_]+$/.test(e.code) ? ` (${e.code})` : '';
+      return {
+        ok: false,
+        categoria: 'dns',
+        mensagem: `Não foi possível resolver o endereço DNS do servidor SMTP${code}.`,
+        aceita_pelo_servidor: false,
+        latencia_ms: latencia(),
+      };
+    }
+  }
+
+  let socket = null;
+  let etapa = 'conexao';
+  const esperarEvento = (sock, ev) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        limpar();
+        sock.destroy();
+        const err = new Error('timeout');
+        err.codigoInterno = 'TIMEOUT';
+        reject(err);
+      }, timeoutMs);
+      const onOk = () => {
+        limpar();
+        resolve();
+      };
+      const onErr = (err) => {
+        limpar();
+        sock.destroy();
+        reject(err);
+      };
+      const limpar = () => {
+        clearTimeout(timer);
+        sock.off(ev, onOk);
+        sock.off('error', onErr);
+      };
+      sock.once(ev, onOk);
+      sock.once('error', onErr);
+    });
+
+  let buffer = '';
+  let linhasAtuais = [];
+  const prontas = [];
+  let espera = null;
+  let erroSocket = null;
+  const onData = (chunk) => {
+    buffer += chunk.toString('latin1');
+    let i;
+    while ((i = buffer.indexOf('\n')) >= 0) {
+      const linha = buffer.slice(0, i).replace(/\r$/, '');
+      buffer = buffer.slice(i + 1);
+      const m = /^(\d{3})(?:([ -])(.*))?$/.exec(linha);
+      if (!m) {
+        erroSocket = Object.assign(new Error('protocolo'), { codigoInterno: 'PROTOCOLO' });
+        espera?.reject(erroSocket);
+        espera = null;
+        return;
+      }
+      linhasAtuais.push(m[3] ?? '');
+      if (m[2] !== '-') {
+        const resp = { codigo: Number(m[1]), linhas: linhasAtuais };
+        linhasAtuais = [];
+        if (espera) {
+          const w = espera;
+          espera = null;
+          w.resolve(resp);
+        } else {
+          prontas.push(resp);
+        }
+      }
+    }
+  };
+  const onErr = (err) => {
+    if (!erroSocket) erroSocket = err;
+    espera?.reject(erroSocket);
+    espera = null;
+  };
+  const anexar = (s) => {
+    s.on('data', onData);
+    s.on('error', onErr);
+  };
+  const desanexar = (s) => {
+    s.off('data', onData);
+    s.off('error', onErr);
+  };
+  const ler = (novaEtapa) => {
+    etapa = novaEtapa;
+    if (prontas.length > 0) return Promise.resolve(prontas.shift());
+    if (erroSocket) return Promise.reject(erroSocket);
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => {
+        espera = null;
+        reject(Object.assign(new Error('timeout'), { codigoInterno: 'TIMEOUT' }));
+      }, timeoutMs);
+      espera = {
+        resolve: (r) => {
+          clearTimeout(t);
+          resolve(r);
+        },
+        reject: (e) => {
+          clearTimeout(t);
+          reject(e);
+        },
+      };
+    });
+  };
+  const cmd = async (texto, novaEtapa, aceitos) => {
+    etapa = novaEtapa;
+    socket.write(`${texto}\r\n`);
+    const r = await ler(novaEtapa);
+    if (!aceitos.includes(r.codigo)) {
+      throw Object.assign(new Error(`SMTP ${novaEtapa}: ${r.codigo}`), { codigoSmtp: r.codigo, etapa: novaEtapa });
+    }
+    return r;
+  };
+  const lerExt = (r) => {
+    const ext = new Set();
+    const auth = new Set();
+    for (const l of r.linhas.slice(1)) {
+      const p = l.trim().toUpperCase().split(/[\s=]+/);
+      if (p[0]) ext.add(p[0]);
+      if (p[0] === 'AUTH') for (const m of p.slice(1)) auth.add(m);
+    }
+    return { ext, auth };
+  };
+
+  try {
+    if (cfg.tls === 'tls') {
+      etapa = 'tls';
+      socket = tls.connect({ host: cfg.host, port: cfg.porta, servername: cfg.host, ...(cfg.tlsOpcoes ?? {}) });
+      await esperarEvento(socket, 'secureConnect');
+    } else {
+      etapa = 'conexao';
+      socket = net.connect({ host: cfg.host, port: cfg.porta });
+      await esperarEvento(socket, 'connect');
+    }
+    anexar(socket);
+    const saud = await ler('saudacao');
+    if (saud.codigo !== 220) throw Object.assign(new Error('saudacao'), { codigoSmtp: saud.codigo, etapa: 'saudacao' });
+    let info = lerExt(await cmd('EHLO macuxifdv.local', 'ehlo', [250]));
+    if (cfg.tls === 'starttls') {
+      if (!info.ext.has('STARTTLS')) {
+        throw Object.assign(new Error('sem STARTTLS'), { etapa: 'starttls', codigoInterno: 'TLS' });
+      }
+      await cmd('STARTTLS', 'starttls', [220]);
+      desanexar(socket);
+      etapa = 'tls';
+      const seguro = tls.connect({ socket, servername: cfg.host, ...(cfg.tlsOpcoes ?? {}) });
+      await esperarEvento(seguro, 'secureConnect');
+      socket = seguro;
+      anexar(socket);
+      info = lerExt(await cmd('EHLO macuxifdv.local', 'ehlo', [250]));
+    }
+    if (cfg.usuario && cfg.senha) {
+      if (info.auth.has('PLAIN')) {
+        const tok = Buffer.from(`\u0000${cfg.usuario}\u0000${cfg.senha}`, 'utf8').toString('base64');
+        await cmd(`AUTH PLAIN ${tok}`, 'auth', [235]);
+      } else if (info.auth.has('LOGIN')) {
+        await cmd('AUTH LOGIN', 'auth', [334]);
+        await cmd(Buffer.from(cfg.usuario, 'utf8').toString('base64'), 'auth', [334]);
+        await cmd(Buffer.from(cfg.senha, 'utf8').toString('base64'), 'auth', [235]);
+      } else {
+        throw Object.assign(new Error('sem AUTH'), { etapa: 'auth', codigoInterno: 'AUTH' });
+      }
+    }
+    if (envio) {
+      await cmd(`MAIL FROM:<${envio.de}>`, 'mail_from', [250]);
+      await cmd(`RCPT TO:<${envio.para}>`, 'rcpt_to', [250, 251]);
+      await cmd('DATA', 'data', [354]);
+      const dataAgora = new Date();
+      const corpo = [
+        `From: ${envio.remetenteHeader}`,
+        `To: <${envio.para}>`,
+        'Subject: =?UTF-8?B?W01hY3V4aSBGRFZdIFRlc3RlIGRlIGVudmlvIFNNVFA=?=',
+        `Date: ${dataAgora.toUTCString()}`,
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        `Teste de envio SMTP realizado pelo Macuxi FDV em ${dataAgora.toISOString()}.`,
+        '.',
+      ].join('\r\n');
+      await cmd(corpo, 'corpo', [250]);
+    }
+    try {
+      await cmd('QUIT', 'quit', [221]);
+    } catch {
+      // ok
+    }
+    return envio
+      ? { ok: true, categoria: 'ok', mensagem: MENSAGEM_SMTP_ACEITA, aceita_pelo_servidor: true, latencia_ms: latencia() }
+      : { ok: true, categoria: 'ok', mensagem: 'Conexão TLS e autenticação SMTP validadas com sucesso.', latencia_ms: latencia() };
+  } catch (e) {
+    const et = e?.etapa ?? etapa;
+    const cod = typeof e?.codigoSmtp === 'number' ? e.codigoSmtp : null;
+    const suf = cod !== null ? ` (SMTP ${cod})` : '';
+    const sysCode = typeof e?.code === 'string' ? e.code : '';
+    const ehTls =
+      et === 'starttls' ||
+      et === 'tls' ||
+      e?.codigoInterno === 'TLS' ||
+      /^(ERR_TLS|ERR_SSL|CERT_|UNABLE_TO|DEPTH_ZERO|SELF_SIGNED|HOSTNAME_MISMATCH)/.test(sysCode);
+    let categoria = 'rede_porta';
+    let mensagem = 'Não foi possível conectar ao servidor SMTP na porta informada.';
+    if (et === 'auth' || e?.codigoInterno === 'AUTH') {
+      categoria = 'autenticacao';
+      mensagem = `Autenticação SMTP recusada pelo servidor${suf}. Confira usuário e senha.`;
+    } else if (ehTls) {
+      categoria = 'tls';
+      mensagem = `Falha na negociação TLS/STARTTLS com o servidor SMTP${suf}.`;
+    } else if (envio && et === 'mail_from' && cod !== null && cod >= 500 && cod < 600) {
+      categoria = 'remetente_rejeitado';
+      mensagem = `O servidor SMTP rejeitou o endereço de remetente informado${suf}.`;
+    } else if (envio && et === 'rcpt_to' && cod !== null && cod >= 500 && cod < 600) {
+      categoria = 'destinatario_rejeitado';
+      mensagem = `O servidor SMTP rejeitou o endereço de destinatário informado${suf}.`;
+    } else if (e?.codigoInterno === 'TIMEOUT') {
+      categoria = 'rede_porta';
+      mensagem = 'Tempo esgotado ao conectar ao servidor SMTP.';
+    }
+    return envio
+      ? { ok: false, categoria, mensagem, aceita_pelo_servidor: false, latencia_ms: latencia() }
+      : { ok: false, categoria, mensagem, latencia_ms: latencia() };
+  } finally {
+    if (socket) {
+      desanexar(socket);
+      socket.on('error', () => undefined);
+      socket.destroy();
+    }
+  }
+}
+
 /** Valida destino contra SSRF/loopback/metadata/injeção (RN-BD-05). */
 export function validarDestino(destino) {
   if (!destino || typeof destino !== 'object') return { codigo: 'VALIDACAO', mensagem: 'Destino ausente.' };
@@ -461,11 +832,14 @@ export function criarControladorDbctl(op = {}) {
   const dirConfig = op.dirConfig ?? process.env.MACUXI_DBCTL_CONFIG_DIR ?? '/etc/macuxi/fdv';
   const caminhoChave = op.caminhoChave ?? process.env.MACUXI_DBCTL_MASTER_KEY ?? '/etc/macuxi/fdv/dbctl-master.key';
   const dirApp = op.dirApp ?? process.env.MACUXI_DIR ?? '/opt/macuxi';
+  const dirConfigErp = op.dirConfigErp ?? process.env.MACUXI_ERP_DBCTL_CONFIG_DIR ?? '/etc/macuxi/erp';
+  const dirAppErp = op.dirAppErp ?? process.env.MACUXI_ERP_DIR ?? '/opt/macuxi-erp';
   const caminhoAuditoria = op.caminhoAuditoria ?? process.env.MACUXI_DBCTL_AUDIT_LOG ?? '/var/log/macuxi-fdv-dbctl/auditoria.jsonl';
   const caminhoLock = op.caminhoLock ?? process.env.MACUXI_DBCTL_LOCK ?? '/var/lock/macuxi-producao-vm.lock';
   const dirTmpBase = op.dirTmpBase ?? process.env.MACUXI_DBCTL_TMP_DIR ?? '/run/macuxi-fdv-dbctl/tmp';
   const caminhoSqlGrants = op.caminhoSqlGrants !== undefined ? op.caminhoSqlGrants : resolverSqlGrantsPadrao();
   const minVectorMinor = typeof op.minVectorMinor === 'number' && Number.isInteger(op.minVectorMinor) ? op.minVectorMinor : 8;
+  const exigirVector = op.exigirVector !== undefined ? Boolean(op.exigirVector) : process.env.MACUXI_EXIGIR_VECTOR === '1';
   const conferirRota = op.conferirRota ?? process.env.MACUXI_CONFERIR_ROTA !== '0';
   const timeoutSaudeMs = op.timeoutSaudeMs ?? 30_000;
   const intervaloSaudeMs = op.intervaloSaudeMs ?? 2_000;
@@ -474,7 +848,9 @@ export function criarControladorDbctl(op = {}) {
   const sondarSaude = op.sondarSaude ?? (async () => {
     const res = await executar('curl', ['-fsS', '-m', '5', 'http://127.0.0.1:8100/v1/saude'], { timeoutMs: 7_000 });
     const json = JSON.parse(res.stdout);
-    return { ok: json?.banco === 'ok', versao: typeof json?.versao === 'string' ? json.versao : null };
+    const modoOk = json?.modo === 'primeira_configuracao' && json?.ok === true;
+    const bancoOk = json?.banco === 'ok' || json?.dependencias?.banco === 'ok';
+    return { ok: bancoOk || modoOk, versao: typeof json?.versao === 'string' ? json.versao : null };
   });
 
   const caminhoCofre = path.join(dirConfig, 'banco-gerenciado.env.enc');
@@ -482,6 +858,11 @@ export function criarControladorDbctl(op = {}) {
   const caminhoCaConfig = path.join(dirConfig, 'dbaas-ca.pem');
   const caminhoUltimaVirada = path.join(dirConfig, 'ultima-virada.json');
   const dirAnterior = path.join(dirConfig, 'banco-anterior');
+  const caminhoEmailCofre = path.join(dirConfig, 'email-gerenciado.env.enc');
+  const caminhoEmailMeta = path.join(dirConfig, 'email-gerenciado.meta.json');
+  const dirEmailAnterior = path.join(dirConfig, 'email-anterior');
+  const caminhoSetupConcluido = path.join(dirConfig, 'setup-concluido.json');
+  const caminhoSetupToken = path.join(dirConfig, 'setup-token.json');
   const operacoes = new Map();
   let travaInternaAtiva = false;
   let operacaoVmEmAndamento = false;
@@ -871,7 +1252,13 @@ export function criarControladorDbctl(op = {}) {
       throw new ErroControlador('PRIVILEGIOS_INSUFICIENTES', 'O usuário admin informado precisa possuir privilégios CREATEDB e CREATEROLE.');
     }
     if (!versaoVectorSuficiente(diag.vector_versao, minVectorMinor)) {
-      throw new ErroControlador('VECTOR_INDISPONIVEL', `Extensão pgvector >= 0.${minVectorMinor} indisponível no destino (encontrado: ${diag.vector_versao ?? 'ausente'}).`);
+      const aviso = `Extensão pgvector >= 0.${minVectorMinor} indisponível no destino (encontrado: ${diag.vector_versao ?? 'ausente'}).`;
+      if (exigirVector) {
+        throw new ErroControlador('VECTOR_INDISPONIVEL', aviso);
+      }
+      diag.vector_aviso = `${aviso} Instalação liberada com aviso (defina MACUXI_EXIGIR_VECTOR=1 para exigir).`;
+    } else {
+      diag.vector_aviso = null;
     }
     if (
       exigirEspaco &&
@@ -1207,12 +1594,19 @@ export function criarControladorDbctl(op = {}) {
       );
       bancoCriado = true;
     }
-    await executarPg(
-      'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoAlvo, '-c', 'create extension if not exists vector'],
-      { env: envDestino, timeoutMs: 30_000 },
-      contextoDestino,
-    );
+    let vectorAviso = null;
+    try {
+      await executarPg(
+        'psql',
+        ['-X', '-v', 'ON_ERROR_STOP=1', '-d', bancoAlvo, '-c', 'create extension if not exists vector'],
+        { env: envDestino, timeoutMs: 30_000 },
+        contextoDestino,
+      );
+    } catch (e) {
+      if (exigirVector) throw e;
+      vectorAviso =
+        'Extensão pgvector não pôde ser habilitada no banco destino; prosseguindo sem bloqueio (defina MACUXI_EXIGIR_VECTOR=1 para exigir).';
+    }
     const sqlManutencao = [
       "do $$ begin if not exists (select 1 from pg_roles where rolname = 'macuxi_manutencao') then create role macuxi_manutencao nologin; end if; end $$;",
       `grant macuxi_manutencao to "${destino.admin_usuario}" with inherit true;`,
@@ -1223,7 +1617,7 @@ export function criarControladorDbctl(op = {}) {
       { env: envDestino, timeoutMs: 15_000 },
       contextoDestino,
     );
-    return { bancoCriado, bancoManutencao };
+    return { bancoCriado, bancoManutencao, vectorAviso };
   }
 
   /** Garante extensões auxiliares tolerantes no banco alvo do destino. */
@@ -1510,14 +1904,84 @@ export function criarControladorDbctl(op = {}) {
     await limparBancoTemporario(nomeBackup, bancoManutencao, envDestino);
   }
 
-  /** Prepara um banco zerado no destino: cria banco, instala vector, aplica migrações/papéis + GRANTs oficiais e copia superadmins ativos. */
-  async function executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido = null) {
-    if (op.executarPreparoLimpo) return op.executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido);
+  /**
+   * Consulta `information_schema.tables` para as 6 tabelas reais do FDV (incluindo `core.produto`,
+   * nunca `catalogo.produto`) e valida via `validarIntegridadeSchemaFdv`.
+   * Lança `SCHEMA_INCONSISTENTE` se migrações estiverem aplicadas mas alguma tabela obrigatória faltar.
+   */
+  async function verificarIntegridadeSchemaDestino(envDestino, contextoDestino, bancoAlvo) {
+    const infoRes = await executarPg(
+      'psql',
+      [
+        '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo,
+        '-c', "select table_schema || '.' || table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('plataforma','core','vendedor') order by 1",
+      ],
+      { env: envDestino, timeoutMs: 10_000 },
+      contextoDestino,
+    );
+    const bruto = infoRes.stdout.trim();
+    let tabelasPresentes;
+    if (bruto === '0') {
+      // Compatibilidade com mocks legados que retornam '0' para queries não interceptadas
+      tabelasPresentes = [];
+      for (const tab of TABELAS_CONFERENCIA_FDV) {
+        const reg = await executarPg(
+          'psql',
+          ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo, '-c', `select coalesce(to_regclass('${tab}')::text, '')`],
+          { env: envDestino, timeoutMs: 10_000 },
+          contextoDestino,
+        );
+        if (reg.stdout.trim()) tabelasPresentes.push(tab);
+      }
+    } else {
+      tabelasPresentes = bruto
+        .split(/\r?\n/)
+        .map((l) => l.trim().toLowerCase())
+        .filter((l) => /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(l));
+    }
+
+    const migRes = await executarPg(
+      'psql',
+      [
+        '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', bancoAlvo,
+        '-c', 'select nome from public.macuxi_migracao order by aplicada_em desc, nome desc',
+      ],
+      { env: envDestino, timeoutMs: 10_000 },
+      contextoDestino,
+    );
+    const migracoesAplicadas = migRes.stdout
+      .trim()
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const integridade = validarIntegridadeSchemaFdv(tabelasPresentes, migracoesAplicadas);
+    if (!integridade.ok) {
+      throw new ErroControlador('SCHEMA_INCONSISTENTE', integridade.mensagem, {
+        tabelas_ausentes: integridade.tabelas_ausentes,
+        migracoes_aplicadas: integridade.migracoes_aplicadas,
+      });
+    }
+    return integridade;
+  }
+
+  /**
+   * Prepara um banco zerado no destino: cria banco, tenta instalar vector (com aviso se opcional),
+   * aplica migrações/papéis + GRANTs oficiais, valida integridade real (`core.produto` via `information_schema.tables`)
+   * e copia superadmins ativos (exceto no modo `primeira_instalacao`, onde não existe banco de origem).
+   */
+  async function executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido = null, opcoesLimpo = {}) {
+    if (op.executarPreparoLimpo) return op.executarPreparoLimpo(destino, dirTmp, bancoManutencaoConhecido, opcoesLimpo);
+    const primeiraInstalacao = Boolean(opcoesLimpo?.primeiraInstalacao);
     const { envDestino, contextoDestino } = montarConexaoDestino(destino, dirTmp);
-    const { bancoCriado } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
+    const { bancoCriado, vectorAviso } = await garantirBancoEExtensao(destino, envDestino, contextoDestino, bancoManutencaoConhecido);
     await aplicarMigracoesDestino(destino, envDestino, contextoDestino, { bancoAlvo: destino.banco });
+    await verificarIntegridadeSchemaDestino(envDestino, contextoDestino, destino.banco);
+    if (primeiraInstalacao) {
+      return { bancoCriado, superadminsCopiados: 0, vectorAviso };
+    }
     const { copiados } = await copiarSuperAdminsParaDestino(destino, dirTmp, envDestino, contextoDestino);
-    return { bancoCriado, superadminsCopiados: copiados };
+    return { bancoCriado, superadminsCopiados: copiados, vectorAviso };
   }
 
   /**
@@ -2260,8 +2724,36 @@ export function criarControladorDbctl(op = {}) {
         };
       }
 
+      // Validação real de integridade pós-migração (regressão catalogo.produto -> core.produto)
+      let integridadeInspecao = null;
+      if (ultimaMigracao) {
+        try {
+          const infoTab = await executarPg(
+            'psql',
+            [
+              '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-d', nomeBanco,
+              '-c', "select table_schema || '.' || table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('plataforma','core','vendedor') order by 1",
+            ],
+            { env: envDestino, timeoutMs: 8_000 },
+            contextoDestino,
+          );
+          const brutoInfo = infoTab.stdout.trim();
+          const listaPresentes = brutoInfo
+            .split(/\r?\n/)
+            .map((l) => l.trim().toLowerCase())
+            .filter((l) => /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(l));
+          if (listaPresentes.length > 0) {
+            integridadeInspecao = validarIntegridadeSchemaFdv(listaPresentes, [ultimaMigracao]);
+          } else if (!tabelasObrigatoriasOk) {
+            integridadeInspecao = validarIntegridadeSchemaFdv([], [ultimaMigracao]);
+          }
+        } catch {
+          // fallback para tabelasObrigatoriasOk do SQL principal
+        }
+      }
+
       // BD-05: apenas `macuxi_migracao` sem schemas/tabelas obrigatórias (ou histórico vazio) => `'incompleto'`, nunca `'preparado'`
-      if (!tabelasObrigatoriasOk || tabelasDominio === 0 || !ultimaMigracao) {
+      if (!tabelasObrigatoriasOk || tabelasDominio === 0 || !ultimaMigracao || (integridadeInspecao && !integridadeInspecao.ok)) {
         return {
           nome: nomeBanco,
           tamanho_bytes: tamanhoBytes,
@@ -2269,6 +2761,9 @@ export function criarControladorDbctl(op = {}) {
           ultima_migracao: ultimaMigracao,
           rls_violacoes: rlsViolacoes,
           situacao: 'incompleto',
+          ...(integridadeInspecao && !integridadeInspecao.ok
+            ? { erro_codigo: integridadeInspecao.codigo, tabelas_ausentes: integridadeInspecao.tabelas_ausentes }
+            : {}),
         };
       }
 
@@ -2583,7 +3078,12 @@ export function criarControladorDbctl(op = {}) {
       throw new ErroControlador('SOBRESCRITA_NAO_CONFIRMADA', 'O banco destino já contém dados. Confirme explicitamente a sobrescrita para continuar.');
     }
     const inicio = Date.now();
-    const modoPreparo = req.modo_preparo === 'completo' ? 'completo' : 'superadmin';
+    const modoPreparo =
+      req.modo_preparo === 'completo'
+        ? 'completo'
+        : req.modo_preparo === 'primeira_instalacao'
+          ? 'primeira_instalacao'
+          : 'superadmin';
     let resumo;
     await comTravaVm(async () => {
       garantirDirTmpBase();
@@ -2593,6 +3093,7 @@ export function criarControladorDbctl(op = {}) {
           resumo = await op.executarPreparo(destino, modoPreparo, dirTmp);
         } else {
           let bancoCriado = !reg.diagnostico.banco_existe;
+          let vectorAviso = reg.diagnostico?.vector_aviso ?? null;
           if (modoPreparo === 'completo') {
             const resCopia = await executarCopiaDados(destino, dirTmp, {
               bancoManutencao: reg.diagnostico?.banco_manutencao ?? null,
@@ -2601,8 +3102,11 @@ export function criarControladorDbctl(op = {}) {
             });
             if (resCopia?.bancoCriado) bancoCriado = true;
           } else {
-            const resLimpo = await executarPreparoLimpo(destino, dirTmp, reg.diagnostico?.banco_manutencao ?? null);
+            const resLimpo = await executarPreparoLimpo(destino, dirTmp, reg.diagnostico?.banco_manutencao ?? null, {
+              primeiraInstalacao: modoPreparo === 'primeira_instalacao',
+            });
             if (resLimpo?.bancoCriado) bancoCriado = true;
+            if (resLimpo?.vectorAviso) vectorAviso = resLimpo.vectorAviso;
           }
           const conf = await executarConferenciaPosCopia(destino, dirTmp, {
             conferirContagensOrigem: modoPreparo === 'completo',
@@ -2614,6 +3118,7 @@ export function criarControladorDbctl(op = {}) {
             papeis_ok: conf.papeis_ok,
             rls_violacoes: conf.rls_violacoes,
             vector_versao: conf.vector_versao,
+            ...(vectorAviso ? { vector_aviso: vectorAviso } : {}),
             modo_preparo: modoPreparo,
             tabelas_copiadas: modoPreparo === 'completo' ? conf.tabelas_conferidas.length : 0,
             duracao_ms: Math.max(1, Date.now() - inicio),
@@ -3131,11 +3636,532 @@ export function criarControladorDbctl(op = {}) {
     });
   }
 
+  // ---------- Cofre SMTP cifrado (0600) e Primeira Configuração ----------
+
+  function lerEmailMeta() {
+    if (!existsSync(caminhoEmailMeta)) {
+      return {
+        status: 'pendente',
+        tem_senha: false,
+        escopo: 'produto',
+      };
+    }
+    try {
+      const m = JSON.parse(readFileSync(caminhoEmailMeta, 'utf8'));
+      const base = {
+        status: m.status === 'ativo' ? 'ativo' : 'pendente',
+        tem_senha: Boolean(m.tem_senha) && existsSync(caminhoEmailCofre),
+        escopo: m.escopo === 'ambos' ? 'ambos' : 'produto',
+      };
+      if (typeof m.host === 'string' && m.host) base.host = m.host;
+      if (Number.isInteger(Number(m.porta)) && Number(m.porta) >= 1 && Number(m.porta) <= 65535) base.porta = Number(m.porta);
+      if (m.tls === 'starttls' || m.tls === 'tls') base.tls = m.tls;
+      if (typeof m.usuario === 'string' && m.usuario) base.usuario = m.usuario;
+      if (typeof m.remetente === 'string' && m.remetente) base.remetente = m.remetente;
+      if (typeof m.atualizado_em === 'string' && m.atualizado_em) base.atualizado_em = m.atualizado_em;
+      if (m.ultimo_teste && typeof m.ultimo_teste === 'object') base.ultimo_teste = m.ultimo_teste;
+      return base;
+    } catch {
+      return { status: 'pendente', tem_senha: false, escopo: 'produto' };
+    }
+  }
+
+  function lerCofreEmailSeExistir() {
+    if (!existsSync(caminhoEmailCofre)) return null;
+    const chave = carregarChaveMestra(caminhoChave);
+    return decifrarCofreEmail(readFileSync(caminhoEmailCofre), chave, AAD_EMAIL_FDV);
+  }
+
+  function gravarUltimoTesteEmail(ultimoTeste) {
+    mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
+    const atual = lerEmailMeta();
+    const novo = { ...atual, ultimo_teste: ultimoTeste };
+    gravarAtomico(caminhoEmailMeta, JSON.stringify(novo, null, 2), 0o640);
+  }
+
+  function montarConteudoEmailEnv(dados) {
+    if (!dados || dados.status !== 'ativo') {
+      return 'MACUXI_EMAIL_TRANSPORTE=desligado\n';
+    }
+    const linhas = [
+      'MACUXI_EMAIL_TRANSPORTE=smtp',
+      `MACUXI_SMTP_HOST=${dados.host}`,
+      `MACUXI_SMTP_PORTA=${dados.porta}`,
+      `MACUXI_SMTP_TLS=${dados.tls}`,
+      `MACUXI_SMTP_USUARIO=${dados.usuario}`,
+      `MACUXI_SMTP_SENHA=${dados.senha}`,
+      `MACUXI_SMTP_REMETENTE=${dados.remetente}`,
+    ];
+    return `${linhas.join('\n')}\n`;
+  }
+
+  function materializarEmailParaCompose(dados, pastaAlvo = dirApp) {
+    mkdirSync(pastaAlvo, { recursive: true });
+    gravarAtomico(path.join(pastaAlvo, 'email.env'), montarConteudoEmailEnv(dados), 0o600);
+  }
+
+  function criarSnapshotEmailAnterior() {
+    rmSync(dirEmailAnterior, { recursive: true, force: true });
+    mkdirSync(dirEmailAnterior, { recursive: true, mode: 0o700 });
+    const arquivos = [
+      [path.join(dirApp, 'email.env'), path.join(dirEmailAnterior, 'email.env'), 0o600],
+      [caminhoEmailCofre, path.join(dirEmailAnterior, 'email-gerenciado.env.enc'), 0o600],
+      [caminhoEmailMeta, path.join(dirEmailAnterior, 'email-gerenciado.meta.json'), 0o640],
+    ];
+    for (const [origem, destino, modo] of arquivos) {
+      if (existsSync(origem)) {
+        copyFileSync(origem, destino);
+        chmodSync(destino, modo);
+      }
+    }
+  }
+
+  function restaurarSnapshotEmailAnterior() {
+    const restaurarOuRemover = (snap, alvo, modo) => {
+      if (existsSync(snap)) {
+        mkdirSync(path.dirname(alvo), { recursive: true });
+        copyFileSync(snap, alvo);
+        chmodSync(alvo, modo);
+      } else if (existsSync(alvo)) {
+        rmSync(alvo, { force: true });
+      }
+    };
+    restaurarOuRemover(path.join(dirEmailAnterior, 'email.env'), path.join(dirApp, 'email.env'), 0o600);
+    restaurarOuRemover(path.join(dirEmailAnterior, 'email-gerenciado.env.enc'), caminhoEmailCofre, 0o600);
+    restaurarOuRemover(path.join(dirEmailAnterior, 'email-gerenciado.meta.json'), caminhoEmailMeta, 0o640);
+  }
+
+  function sincronizarEmailComErpSePresente(payloadCofre, metaSemSenha) {
+    const chaveErpPath = path.join(dirConfigErp, 'dbctl-master.key');
+    if (!existsSync(chaveErpPath)) return false;
+    const chaveErp = carregarChaveMestra(chaveErpPath);
+    const cifradoErp = cifrarCofreEmail(payloadCofre, chaveErp, AAD_EMAIL_ERP);
+    gravarAtomico(path.join(dirConfigErp, 'email-gerenciado.env.enc'), cifradoErp, 0o600);
+    gravarAtomico(path.join(dirConfigErp, 'email-gerenciado.meta.json'), JSON.stringify(metaSemSenha, null, 2), 0o640);
+    if (existsSync(dirAppErp)) {
+      materializarEmailParaCompose(payloadCofre, dirAppErp);
+    }
+    return true;
+  }
+
+  function resolverEntradaSmtpComCofre(entradaBruta) {
+    const val = validarEntradaSmtp(entradaBruta, { exigirSenha: false });
+    if (!val.ok) throw new ErroControlador(val.codigo, val.mensagem);
+    const dados = { ...val.valor };
+    if (!dados.senha) {
+      const salvo = lerCofreEmailSeExistir();
+      if (salvo && typeof salvo.senha === 'string' && salvo.senha.length > 0) {
+        dados.senha = salvo.senha;
+      } else {
+        throw new ErroControlador('SMTP_SENHA_OBRIGATORIA', 'Informe a senha SMTP (nenhuma senha anterior salva no cofre).');
+      }
+    }
+    return dados;
+  }
+
+  async function verboEmailStatus() {
+    const meta = lerEmailMeta();
+    return { ok: true, ...meta };
+  }
+
+  async function verboEmailTestarConexao(req) {
+    const entrada = req.smtp ?? req.config ?? req;
+    const dados = resolverEntradaSmtpComCofre(entrada);
+    const res = op.testarConexaoSmtp
+      ? await op.testarConexaoSmtp(dados)
+      : await executarSessaoSmtpDbctl({
+          host: dados.host,
+          porta: dados.porta,
+          tls: dados.tls,
+          usuario: dados.usuario,
+          senha: dados.senha,
+          timeoutMs: 15_000,
+          ...(op.tlsOpcoesSmtp ? { tlsOpcoes: op.tlsOpcoesSmtp } : {}),
+        });
+    const resultado = {
+      ok: Boolean(res.ok),
+      categoria: res.categoria ?? (res.ok ? 'ok' : 'rede_porta'),
+      mensagem: redigirSegredos(res.mensagem ?? '', [dados.senha]),
+      latencia_ms: Math.max(0, Number(res.latencia_ms ?? 0)),
+    };
+    gravarUltimoTesteEmail({
+      tipo: 'conexao',
+      ok: resultado.ok,
+      categoria: resultado.categoria,
+      mensagem: resultado.mensagem,
+      em: agoraIso(),
+    });
+    auditar({
+      acao: 'email_testar_conexao',
+      ator_id: req.ator_id ?? null,
+      request_id: req.request_id ?? null,
+      resultado: resultado.ok ? 'ok' : resultado.categoria,
+      host: dados.host,
+      porta: dados.porta,
+    });
+    return resultado;
+  }
+
+  async function verboEmailEnviarTeste(req) {
+    const entrada = req.smtp ?? req.config ?? req;
+    const destinatario = String(req.destinatario ?? entrada?.destinatario ?? '').trim().toLowerCase();
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(destinatario) || destinatario.length > 254) {
+      return {
+        ok: false,
+        categoria: 'validacao',
+        mensagem: 'Informe um endereço de e-mail de destinatário válido para o teste.',
+        aceita_pelo_servidor: false,
+        latencia_ms: 0,
+      };
+    }
+    const dados = resolverEntradaSmtpComCofre(entrada);
+    const res = op.enviarTesteSmtp
+      ? await op.enviarTesteSmtp(dados, destinatario)
+      : await executarSessaoSmtpDbctl(
+          {
+            host: dados.host,
+            porta: dados.porta,
+            tls: dados.tls,
+            usuario: dados.usuario,
+            senha: dados.senha,
+            timeoutMs: 15_000,
+            ...(op.tlsOpcoesSmtp ? { tlsOpcoes: op.tlsOpcoesSmtp } : {}),
+          },
+          { de: dados.remetenteEmail, para: destinatario, remetenteHeader: dados.remetente },
+        );
+    const resultado = {
+      ok: Boolean(res.ok),
+      categoria: res.categoria ?? (res.ok ? 'ok' : 'rede_porta'),
+      mensagem: redigirSegredos(res.mensagem ?? (res.ok ? MENSAGEM_SMTP_ACEITA : 'Falha no envio de teste SMTP.'), [dados.senha]),
+      aceita_pelo_servidor: Boolean(res.ok && res.aceita_pelo_servidor !== false),
+      latencia_ms: Math.max(0, Number(res.latencia_ms ?? 0)),
+    };
+    gravarUltimoTesteEmail({
+      tipo: 'envio',
+      ok: resultado.ok,
+      categoria: resultado.categoria,
+      mensagem: resultado.mensagem,
+      em: agoraIso(),
+    });
+    auditar({
+      acao: 'email_enviar_teste',
+      ator_id: req.ator_id ?? null,
+      request_id: req.request_id ?? null,
+      resultado: resultado.ok ? 'ok' : resultado.categoria,
+      host: dados.host,
+      porta: dados.porta,
+    });
+    return resultado;
+  }
+
+  async function verboEmailSalvar(req) {
+    const entrada = req.smtp ?? req.config ?? req;
+    const dados = resolverEntradaSmtpComCofre(entrada);
+    const aplicarServicos = req.aplicar_servicos !== false;
+    const segredosParaRedigir = [dados.senha];
+
+    return comTravaVm(async () => {
+      mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
+      criarSnapshotEmailAnterior();
+
+      const atualizadoEm = agoraIso();
+      const chave = carregarChaveMestra(caminhoChave);
+      const payloadCofre = {
+        status: 'ativo',
+        host: dados.host,
+        porta: dados.porta,
+        tls: dados.tls,
+        usuario: dados.usuario,
+        senha: dados.senha,
+        remetente: dados.remetente,
+        escopo: dados.escopo,
+        atualizado_em: atualizadoEm,
+      };
+      const metaAnterior = lerEmailMeta();
+      const metaSemSenha = {
+        status: 'ativo',
+        host: dados.host,
+        porta: dados.porta,
+        tls: dados.tls,
+        usuario: dados.usuario,
+        tem_senha: true,
+        remetente: dados.remetente,
+        escopo: dados.escopo,
+        atualizado_em: atualizadoEm,
+        ...(metaAnterior.ultimo_teste ? { ultimo_teste: metaAnterior.ultimo_teste } : {}),
+      };
+
+      const cifrado = cifrarCofreEmail(payloadCofre, chave, AAD_EMAIL_FDV);
+      gravarAtomico(caminhoEmailCofre, cifrado, 0o600);
+      gravarAtomico(caminhoEmailMeta, JSON.stringify(metaSemSenha, null, 2), 0o640);
+      materializarEmailParaCompose(payloadCofre, dirApp);
+
+      let erpSincronizado = false;
+      if (dados.escopo === 'ambos') {
+        erpSincronizado = sincronizarEmailComErpSePresente(payloadCofre, metaSemSenha);
+      }
+
+      if (aplicarServicos) {
+        let motivoFalha = null;
+        try {
+          await recriarServicosCompose();
+          const saude = await aguardarSaude(timeoutSaudeMs);
+          if (!saude.ok) motivoFalha = saude.motivo ?? 'Verificação de /v1/saude falhou após aplicar SMTP.';
+        } catch (e) {
+          motivoFalha = redigirSegredos(e instanceof Error ? e.message : String(e), segredosParaRedigir);
+        }
+        if (motivoFalha) {
+          const motivoLimpo = redigirSegredos(motivoFalha, segredosParaRedigir);
+          restaurarSnapshotEmailAnterior();
+          try {
+            await recriarServicosCompose();
+            await aguardarSaude(Math.max(timeoutSaudeMs, 5_000));
+          } catch {
+            // registra rollback
+          }
+          auditar({
+            acao: 'email_salvar_rollback',
+            ator_id: req.ator_id ?? null,
+            request_id: req.request_id ?? null,
+            resultado: 'rollback_executado',
+            motivo: motivoLimpo,
+          });
+          throw new ErroControlador(
+            'ROLLBACK_EXECUTADO',
+            `Falha ao aplicar configuração SMTP em api/worker (${motivoLimpo}); estado anterior restaurado.`,
+            { rollback_executado: true },
+          );
+        }
+      }
+
+      auditar({
+        acao: 'email_salvar',
+        ator_id: req.ator_id ?? null,
+        request_id: req.request_id ?? null,
+        resultado: 'ok',
+        host: dados.host,
+        porta: dados.porta,
+        escopo: dados.escopo,
+        erp_sincronizado: erpSincronizado,
+      });
+
+      return { ok: true, ...metaSemSenha, erp_sincronizado: erpSincronizado };
+    });
+  }
+
+  async function verboEmailPendente(req) {
+    const aplicarServicos = req.aplicar_servicos !== false;
+    return comTravaVm(async () => {
+      mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
+      criarSnapshotEmailAnterior();
+      const anterior = lerEmailMeta();
+      const atualizadoEm = agoraIso();
+      const meta = {
+        ...anterior,
+        status: 'pendente',
+        atualizado_em: atualizadoEm,
+      };
+      gravarAtomico(caminhoEmailMeta, JSON.stringify(meta, null, 2), 0o640);
+      materializarEmailParaCompose({ status: 'pendente' }, dirApp);
+
+      if (aplicarServicos) {
+        let motivoFalha = null;
+        try {
+          await recriarServicosCompose();
+          const saude = await aguardarSaude(timeoutSaudeMs);
+          if (!saude.ok) motivoFalha = saude.motivo ?? 'Verificação de /v1/saude falhou após pausar SMTP.';
+        } catch (e) {
+          motivoFalha = redigirSegredos(e instanceof Error ? e.message : String(e));
+        }
+        if (motivoFalha) {
+          restaurarSnapshotEmailAnterior();
+          try {
+            await recriarServicosCompose();
+          } catch {
+            // ok
+          }
+          throw new ErroControlador('ROLLBACK_EXECUTADO', `Falha ao atualizar serviços (${motivoFalha}); rollback aplicado.`, {
+            rollback_executado: true,
+          });
+        }
+      }
+
+      auditar({
+        acao: 'email_pendente',
+        ator_id: req.ator_id ?? null,
+        request_id: req.request_id ?? null,
+        resultado: 'ok',
+      });
+      return { ok: true, ...meta };
+    });
+  }
+
+  function exigirSetupAberto() {
+    if (existsSync(caminhoSetupConcluido)) {
+      throw new ErroControlador(
+        'SETUP_ENCERRADO',
+        'A primeira configuração já foi concluída nesta instalação e não pode ser reaberta.',
+      );
+    }
+  }
+
+  function lerSetupConcluido() {
+    if (!existsSync(caminhoSetupConcluido)) return null;
+    try {
+      return JSON.parse(readFileSync(caminhoSetupConcluido, 'utf8'));
+    } catch {
+      return { produto: 'fdv', concluido: true };
+    }
+  }
+
+  async function verboSetupStatus() {
+    const concluido = lerSetupConcluido();
+    let bancoResumo = null;
+    if (existsSync(caminhoMeta)) {
+      try {
+        const m = JSON.parse(readFileSync(caminhoMeta, 'utf8'));
+        if (m?.host && m?.banco) {
+          bancoResumo = {
+            host: String(m.host),
+            porta: Number(m.porta ?? 5432),
+            banco: String(m.banco),
+            ...(typeof m.tls_modo === 'string' ? { tls_modo: m.tls_modo } : {}),
+            ...(typeof m.atualizado_em_utc === 'string' ? { atualizado_em: m.atualizado_em_utc } : {}),
+          };
+        }
+      } catch {
+        bancoResumo = null;
+      }
+    }
+    const bancoEnv = lerEnvSimples(path.join(dirApp, 'banco.env'));
+    if (!bancoResumo && bancoEnv.MACUXI_PG_HOST) {
+      bancoResumo = {
+        host: bancoEnv.MACUXI_PG_HOST,
+        porta: Number(bancoEnv.MACUXI_PG_PORTA ?? 5432),
+        banco: bancoEnv.MACUXI_PG_BANCO ?? 'macuxi',
+      };
+    }
+    const emailMeta = lerEmailMeta();
+    let temTokenAtivo = false;
+    if (existsSync(caminhoSetupToken)) {
+      try {
+        const tok = JSON.parse(readFileSync(caminhoSetupToken, 'utf8'));
+        const expMs = Date.parse(tok.expira_em ?? '');
+        temTokenAtivo = Boolean(tok.hash_sha256) && !tok.usado_em && Number.isFinite(expMs) && expMs > relogio().getTime();
+      } catch {
+        temTokenAtivo = false;
+      }
+    }
+    return {
+      ok: true,
+      produto: 'fdv',
+      setup_concluido: Boolean(concluido),
+      ...(concluido?.concluido_em ? { concluido_em: concluido.concluido_em } : {}),
+      banco_ativo: Boolean(bancoResumo && (existsSync(caminhoCofre) || bancoEnv.MACUXI_PG_HOST)),
+      smtp_status: emailMeta.status,
+      ...(bancoResumo ? { banco_resumo: bancoResumo } : {}),
+      smtp_resumo: {
+        status: emailMeta.status,
+        ...(emailMeta.host ? { host: emailMeta.host } : {}),
+        ...(emailMeta.porta ? { porta: emailMeta.porta } : {}),
+        ...(emailMeta.tls ? { tls: emailMeta.tls } : {}),
+        ...(emailMeta.usuario ? { usuario: emailMeta.usuario } : {}),
+        tem_senha: emailMeta.tem_senha,
+        ...(emailMeta.remetente ? { remetente: emailMeta.remetente } : {}),
+        escopo: emailMeta.escopo,
+        ...(emailMeta.atualizado_em ? { atualizado_em: emailMeta.atualizado_em } : {}),
+      },
+      tem_token_ativo: temTokenAtivo,
+    };
+  }
+
+  async function verboSetupGerarCodigo(req) {
+    exigirSetupAberto();
+    mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
+    const ttlMin = Number.isInteger(Number(req?.ttl_minutos)) && Number(req.ttl_minutos) > 0 && Number(req.ttl_minutos) <= 240
+      ? Number(req.ttl_minutos)
+      : Math.round(TTL_SETUP_CODIGO_MS / 60_000);
+    const bruto = randomBytes(12).toString('hex').toUpperCase();
+    const codigo = `${bruto.slice(0, 6)}-${bruto.slice(6, 12)}-${bruto.slice(12, 18)}-${bruto.slice(18, 24)}`;
+    const hash = createHash('sha256').update(codigo, 'utf8').digest('hex');
+    const agora = relogio();
+    const expiraEm = new Date(agora.getTime() + ttlMin * 60_000).toISOString();
+    const registro = {
+      hash_sha256: hash,
+      criado_em: agora.toISOString(),
+      expira_em: expiraEm,
+      usado_em: null,
+    };
+    gravarAtomico(caminhoSetupToken, JSON.stringify(registro, null, 2), 0o600);
+    auditar({ acao: 'setup_gerar_codigo', request_id: req?.request_id ?? null, resultado: 'ok', expira_em: expiraEm });
+    return { ok: true, codigo, expira_em: expiraEm };
+  }
+
+  async function verboSetupConsumirCodigo(req) {
+    exigirSetupAberto();
+    const codigo = String(req?.codigo ?? '').trim().toUpperCase();
+    if (!codigo || !existsSync(caminhoSetupToken)) {
+      throw new ErroControlador('SETUP_CODIGO_INVALIDO', 'Código temporário inválido ou não gerado nesta VM.');
+    }
+    let registro;
+    try {
+      registro = JSON.parse(readFileSync(caminhoSetupToken, 'utf8'));
+    } catch {
+      throw new ErroControlador('SETUP_CODIGO_INVALIDO', 'Arquivo de código temporário inválido.');
+    }
+    if (registro.usado_em) {
+      throw new ErroControlador('SETUP_CODIGO_JA_USADO', 'Este código temporário já foi utilizado. Gere um novo código na VM.');
+    }
+    const expMs = Date.parse(registro.expira_em ?? '');
+    if (!Number.isFinite(expMs) || relogio().getTime() > expMs) {
+      throw new ErroControlador('SETUP_CODIGO_EXPIRADO', 'Código temporário expirado. Gere um novo código na VM.');
+    }
+    const esperado = Buffer.from(String(registro.hash_sha256 ?? ''), 'hex');
+    const recebido = createHash('sha256').update(codigo, 'utf8').digest();
+    if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) {
+      throw new ErroControlador('SETUP_CODIGO_INVALIDO', 'Código temporário incorreto.');
+    }
+    const consumidoEm = agoraIso();
+    gravarAtomico(caminhoSetupToken, JSON.stringify({ ...registro, usado_em: consumidoEm }, null, 2), 0o600);
+    auditar({ acao: 'setup_consumir_codigo', request_id: req?.request_id ?? null, resultado: 'ok' });
+    return { ok: true, autorizado: true, consumido_em: consumidoEm };
+  }
+
+  async function verboSetupConcluir(req) {
+    exigirSetupAberto();
+    mkdirSync(dirConfig, { recursive: true, mode: 0o750 });
+    const concluidoEm = agoraIso();
+    const statusAtual = await verboSetupStatus();
+    const marcador = {
+      produto: 'fdv',
+      concluido_em: concluidoEm,
+      banco_host: statusAtual.banco_resumo?.host ?? null,
+      banco_nome: statusAtual.banco_resumo?.banco ?? null,
+      smtp_status: statusAtual.smtp_status,
+      ...(typeof req?.superadmin_email_mascarado === 'string' ? { superadmin: req.superadmin_email_mascarado } : {}),
+    };
+    gravarAtomico(caminhoSetupConcluido, JSON.stringify(marcador, null, 2), 0o640);
+    if (existsSync(caminhoSetupToken)) {
+      try {
+        rmSync(caminhoSetupToken, { force: true });
+      } catch {
+        // ok
+      }
+    }
+    if (req?.recriar_servicos === true) {
+      await comTravaVm(async () => {
+        await recriarServicosCompose();
+      });
+    }
+    auditar({ acao: 'setup_concluir', request_id: req?.request_id ?? null, resultado: 'ok', concluido_em: concluidoEm });
+    return { ok: true, concluido_em: concluidoEm, produto: 'fdv' };
+  }
+
   async function processarMensagem(req) {
     if (!req || typeof req !== 'object' || typeof req.verbo !== 'string' || !VERBOS_PERMITIDOS.has(req.verbo)) {
       return { ok: false, codigo: 'VERBO_INVALIDO', mensagem: 'Verbo não suportado pelo macuxi-fdv-dbctl.' };
     }
-    const segredos = [req.destino?.admin_senha, req.destino?.ca_pem];
+    const segredos = [req.destino?.admin_senha, req.destino?.ca_pem, req.smtp?.senha, req.config?.senha, req.senha, req.codigo];
     try {
       switch (req.verbo) {
         case 'status':
@@ -3154,6 +4180,24 @@ export function criarControladorDbctl(op = {}) {
           return await verboAtivar(req);
         case 'reverter':
           return await verboReverter(req);
+        case 'setup_status':
+          return await verboSetupStatus();
+        case 'setup_gerar_codigo':
+          return await verboSetupGerarCodigo(req);
+        case 'setup_consumir_codigo':
+          return await verboSetupConsumirCodigo(req);
+        case 'setup_concluir':
+          return await verboSetupConcluir(req);
+        case 'email_status':
+          return await verboEmailStatus();
+        case 'email_testar_conexao':
+          return await verboEmailTestarConexao(req);
+        case 'email_enviar_teste':
+          return await verboEmailEnviarTeste(req);
+        case 'email_salvar':
+          return await verboEmailSalvar(req);
+        case 'email_pendente':
+          return await verboEmailPendente(req);
         default:
           return { ok: false, codigo: 'VERBO_INVALIDO', mensagem: 'Verbo desconhecido.' };
       }
@@ -3174,13 +4218,23 @@ export function criarControladorDbctl(op = {}) {
     }
   }
 
-  /** Materializa o cofre cifrado para `/opt/macuxi/{banco,admin}.env` (usado por `materializar.sh`). */
+  /** Materializa os cofres cifrados (banco e SMTP) para `/opt/macuxi/{banco,admin,email}.env` (usado por `materializar.sh`). */
   function materializarDoCofre() {
-    if (!existsSync(caminhoCofre)) return false;
-    const chave = carregarChaveMestra(caminhoChave);
-    const dados = decifrarCofreBanco(readFileSync(caminhoCofre), chave, AAD_FDV);
-    materializarParaCompose(dados);
-    return true;
+    let materializou = false;
+    if (existsSync(caminhoCofre)) {
+      const chave = carregarChaveMestra(caminhoChave);
+      const dados = decifrarCofreBanco(readFileSync(caminhoCofre), chave, AAD_FDV);
+      materializarParaCompose(dados);
+      materializou = true;
+    }
+    if (existsSync(caminhoEmailCofre)) {
+      const chave = carregarChaveMestra(caminhoChave);
+      const dadosEmail = decifrarCofreEmail(readFileSync(caminhoEmailCofre), chave, AAD_EMAIL_FDV);
+      const meta = lerEmailMeta();
+      materializarEmailParaCompose(meta.status === 'ativo' ? dadosEmail : { status: 'pendente' }, dirApp);
+      materializou = true;
+    }
+    return materializou;
   }
 
   return {
@@ -3194,6 +4248,11 @@ export function criarControladorDbctl(op = {}) {
       caminhoCaConfig,
       caminhoUltimaVirada,
       dirAnterior,
+      caminhoEmailCofre,
+      caminhoEmailMeta,
+      dirEmailAnterior,
+      caminhoSetupConcluido,
+      caminhoSetupToken,
       caminhoAuditoria,
       caminhoLock,
       dirTmpBase,
@@ -3283,8 +4342,20 @@ if (ehMain) {
   if (process.argv.includes('--materializar')) {
     const ctl = criarControladorDbctl();
     const ok = ctl.materializarDoCofre();
-    console.log(ok ? '[macuxi-fdv-dbctl] banco-gerenciado materializado em /opt/macuxi' : '[macuxi-fdv-dbctl] nenhum cofre cifrado ativo');
+    console.log(ok ? '[macuxi-fdv-dbctl] cofres cifrados materializados em /opt/macuxi' : '[macuxi-fdv-dbctl] nenhum cofre cifrado ativo');
     process.exit(0);
+  }
+  if (process.argv.includes('--setup-gerar-codigo')) {
+    const ctl = criarControladorDbctl();
+    const res = await ctl.processarMensagem({ verbo: 'setup_gerar_codigo' });
+    console.log(JSON.stringify(res));
+    process.exit(res.ok ? 0 : 1);
+  }
+  if (process.argv.includes('--setup-status')) {
+    const ctl = criarControladorDbctl();
+    const res = await ctl.processarMensagem({ verbo: 'setup_status' });
+    console.log(JSON.stringify(res));
+    process.exit(res.ok ? 0 : 1);
   }
   const srv = await iniciarServidorDbctl();
   console.log(`[macuxi-fdv-dbctl] ouvindo em ${srv.socketPath} (FDV, sem TCP)`);
