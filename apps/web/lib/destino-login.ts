@@ -9,7 +9,7 @@ export function caminhoInternoDoLogin(next: string | null): string | null {
   // O Next pode decodificar segmentos antes de escolher a rota. O primeiro segmento é um ID de módulo em ASCII.
   if (!/^\/[a-zA-Z0-9_-]+(?:\/|$)/.test(caminho)) return null;
   const url = new URL(next, 'https://fdv.invalid');
-  if (url.pathname !== caminho || /^\/(?:login|api-proxy|_next|convite|\.well-known)(?:\/|$)/i.test(caminho)) return null;
+  if (url.pathname !== caminho || /^\/(?:login|api-proxy|_next|convite|primeira-configuracao|\.well-known)(?:\/|$)/i.test(caminho)) return null;
   return caminho === '/' ? null : next;
 }
 
@@ -19,7 +19,7 @@ export function safeNext(next: string | null, destino: 'bko' | 'plataforma' = 'b
   if (destino === 'plataforma') {
     if (!interno) return INICIO_DO_BKO;
     if (/^\/config(?:\/|$)/i.test(caminho)) {
-      const pagina = /^\/config\/(?:empresa|empresas|usuarios|perfis|banco|banco-dados|ia|diagnosticos|comunicados|frases-carga)(?:\/|$)/.test(caminho);
+      const pagina = /^\/config\/(?:empresa|empresas|usuarios|perfis|banco|banco-dados|smtp|ia|diagnosticos|comunicados|frases-carga)(?:\/|$)/.test(caminho);
       return pagina ? interno : INICIO_DO_BKO;
     }
     if (/^\/plataforma(?:\/|$)/i.test(caminho)) return INICIO_DO_BKO;

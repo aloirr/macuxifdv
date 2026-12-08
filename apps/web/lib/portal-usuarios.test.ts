@@ -105,6 +105,7 @@ describe('T-0161: regras puras de Usuários da plataforma (/config/usuarios)', (
       'Banco de Dados',
       'Comunicados',
       'Diagnósticos',
+      'E-mail (SMTP)',
       'Empresas',
       'Frases da carga',
       'Perfis',

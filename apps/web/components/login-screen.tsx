@@ -49,8 +49,10 @@ import { MarcaNaFaixa } from '@/components/marca-faixa';
 import { CAMINHO_ESQUECI_SENHA, consumirAvisoDoLogin, pedirEsqueci } from '@/lib/ciclo-senha';
 import { esquecerCodigoDaEmpresa, mensagemDoLogin } from '@/lib/login';
 import { safeNext } from '@/lib/destino-login';
-import { MENSAGEM_SESSAO_TERMINOU } from '@/lib/portal-api';
+import { ROTA_PRIMEIRA_CONFIGURACAO } from '@/lib/portal';
+import { MENSAGEM_SESSAO_TERMINOU, MODO_PORTAL_FALSO } from '@/lib/portal-api';
 import { consumirAvisoPortal, consumirFimDoPortal, consumirRetornoPortal, guardarRetornoPortal, lerRetornoPortal } from '@/lib/portal-sessao';
+import { lerModoServidorCliente } from '@/lib/setup-primeira-configuracao';
 import { abrirSessaoDaEntrada, encerrarPortalAuxiliar, encerrarSessao, entradaAposTroca, lembrarEmailDaSessao, pedirEntrada, pedirTrocaDeSenha, retirarEmailDaSessao, salvarSessao, usuarioDaFaseM } from '@/lib/session';
 
 const DICA: Partial<Record<Perfil, string>> = {
@@ -139,6 +141,25 @@ function LoginReal() {
     const a = avisoBko ?? avisoPortal ?? (retorno?.sessaoTerminou ? MENSAGEM_SESSAO_TERMINOU : null);
     if (a) setAviso({ texto: a, tom: 'destaque' });
   }, []);
+
+  useEffect(() => {
+    if (MODO_PORTAL_FALSO || process.env.NODE_ENV === 'test') return;
+    let ativo = true;
+    void lerModoServidorCliente().then((modo) => {
+      if (!ativo) return;
+      if (modo === 'primeira_configuracao') {
+        router.replace(ROTA_PRIMEIRA_CONFIGURACAO);
+      } else if (modo === 'manutencao_banco') {
+        setAviso({
+          texto: 'Banco de dados temporariamente indisponível. O serviço encontra-se em manutenção.',
+          tom: 'warning',
+        });
+      }
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [router]);
 
   const mudar = (campo: keyof CamposLogin) => (e: { target: { value: string } }) => setCampos((c) => ({ ...c, [campo]: e.target.value }));
 

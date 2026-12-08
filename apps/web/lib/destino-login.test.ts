@@ -10,11 +10,12 @@ describe('T-0226 / FDV-2D: retorno compatível com a sessão na casca única', (
     expect(safeNext('/config/empresas/abc#dados', 'plataforma')).toBe('/config/empresas/abc#dados');
     expect(safeNext('/config/usuarios', 'plataforma')).toBe('/config/usuarios');
     expect(safeNext('/config/banco-dados', 'plataforma')).toBe('/config/banco-dados');
+    expect(safeNext('/config/smtp', 'plataforma')).toBe('/config/smtp');
     expect(safeNext('/bko', 'plataforma')).toBe('/bko');
     expect(safeNext('/empresa/dados', 'plataforma')).toBe('/empresa/dados');
     expect(safeNext(null, 'plataforma')).toBe('/bko');
   });
-  it.each(['/login?next=/config', '//exemplo.invalid', '/%63onfig/empresas', '/x/../config/empresas', '/%252fsite', '/api-proxy/auth/logout'])(
+  it.each(['/login?next=/config', '//exemplo.invalid', '/%63onfig/empresas', '/x/../config/empresas', '/%252fsite', '/api-proxy/auth/logout', '/primeira-configuracao'])(
     'recusa %s para os dois destinos (padrão /bko)',
     (next) => {
       expect(safeNext(next, 'bko')).toBe('/bko');

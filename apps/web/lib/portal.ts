@@ -39,9 +39,22 @@ export function ehCaminhoDoPortal(caminho: string): boolean {
   return c === ROTA_DO_PORTAL || c.startsWith(`${ROTA_DO_PORTAL}/`);
 }
 
-/** O nonce também protege a tela que recebe a senha do super-admin. */
+/** Primeira configuração inicial da VM sem banco/SMTP prévios (pública apenas em modo primeira_configuracao). */
+export const ROTA_PRIMEIRA_CONFIGURACAO = '/primeira-configuracao';
+
+/** `/primeira-configuracao` (sem diferença de maiúsculas, com ou sem barra final). */
+export function ehPaginaPrimeiraConfiguracao(caminho: string): boolean {
+  const c = caminho.toLowerCase().replace(/\/$/, '');
+  return c === ROTA_PRIMEIRA_CONFIGURACAO;
+}
+
+/** O nonce também protege a tela que recebe a senha do super-admin e a primeira configuração da VM. */
 export function exigeCspDoPortal(caminho: string): boolean {
-  return caminho.replace(/\/$/, '').toLowerCase() === ENTRADA_DO_PORTAL || ehCaminhoDoPortal(caminho);
+  return (
+    caminho.replace(/\/$/, '').toLowerCase() === ENTRADA_DO_PORTAL ||
+    ehCaminhoDoPortal(caminho) ||
+    ehPaginaPrimeiraConfiguracao(caminho)
+  );
 }
 
 /** Caminho final de um favorito antigo. Em 4a o host muda, mas as telas de gestão continuam em /config. */
@@ -53,7 +66,15 @@ export function caminhoCanonico(host: string | null, caminho: string): string {
     if (ehRaiz(caminho)) return noPortal('/empresas');
     const prefixo = c.split('/')[1];
     const publico = ['api-proxy', '_next', 'favicon.ico', 'marca', '.well-known'].includes(prefixo ?? '');
-    if (!publico && !ehCaminhoDoPortal(caminho) && !ehPaginaLegal(caminho) && !ehPaginaDeConvite(caminho)) return noPortal(caminho);
+    if (
+      !publico &&
+      !ehCaminhoDoPortal(caminho) &&
+      !ehPaginaLegal(caminho) &&
+      !ehPaginaDeConvite(caminho) &&
+      !ehPaginaPrimeiraConfiguracao(caminho)
+    ) {
+      return noPortal(caminho);
+    }
   }
   return ehRaiz(caminho) ? INICIO_DO_BKO : caminho;
 }
@@ -85,7 +106,22 @@ export function politicaDoPortal(nonce: string, dev: boolean): string {
  * BKO cujo 1º segmento seja um destes (`prefixos-reservados.test.ts`). Exceção: as páginas do grupo Parâmetros em
  * `parametros/<secao>`, que são seções da página Parâmetros do shell. `marca`: os ícones dos apps em `public/marca/` (T-0218).
  */
-export const PREFIXOS_RESERVADOS = ['api-proxy', 'bko', 'config', 'login', 'convite', '_next', 'parametros', 'auditoria', 'perfil', '.well-known', 'marca', 'termos', 'privacidade'] as const;
+export const PREFIXOS_RESERVADOS = [
+  'api-proxy',
+  'bko',
+  'config',
+  'login',
+  'convite',
+  'primeira-configuracao',
+  '_next',
+  'parametros',
+  'auditoria',
+  'perfil',
+  '.well-known',
+  'marca',
+  'termos',
+  'privacidade',
+] as const;
 
 /** Caminho público do convite de 1º acesso no BKO (T-0087 fatia E; o `caminho` que a API devolve: `/convite/<token>`). */
 export const PREFIXO_CONVITE = '/convite';

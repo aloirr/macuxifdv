@@ -15,6 +15,7 @@ import { CAMINHO_COMUNICADOS } from './portal-comunicados';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
+import { CAMINHO_SMTP } from './portal-smtp';
 import { CAMINHO_USUARIOS } from './portal-usuarios';
 import { ehCaminhoDoPortal, ENTRADA_DO_PORTAL, noPortal, ROTA_DO_PORTAL, tipoDoHost } from './portal';
 import { CAMINHO_EMPRESAS, CAMINHO_INICIO, destinoDaSessao, ehTimeMacuxi, type SessaoPortal } from './portal-sessao';
@@ -179,6 +180,13 @@ export const ITEM_MENU_BANCO_DADOS: ItemMenuPlataforma = {
   testId: 'portal.menu.banco-dados',
 };
 
+/** Item E-mail (SMTP) da plataforma: visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
+export const ITEM_MENU_SMTP: ItemMenuPlataforma = {
+  href: CAMINHO_SMTP,
+  rotulo: 'E-mail (SMTP)',
+  testId: 'portal.menu.smtp',
+};
+
 /** Item Perfis da plataforma (P1): visível apenas para o Master (`perfil_plataforma === 'superadmin'`). */
 export const ITEM_MENU_PERFIS_PLATAFORMA: ItemMenuPlataforma = {
   href: CAMINHO_PERFIS,
@@ -193,7 +201,7 @@ export const ITEM_MENU_USUARIOS_PLATAFORMA: ItemMenuPlataforma = {
   testId: 'portal.menu.usuarios',
 };
 
-/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + Perfis só quando Master; Usuários quando Master ou autorizado, em ordem alfabética); o admin do cliente vê só Empresa. */
+/** Menu da sessão: o time Macuxi vê os dois grupos (e Banco de Dados + E-mail (SMTP) + Perfis só quando Master; Usuários quando Master ou autorizado, em ordem alfabética); o admin do cliente vê só Empresa. */
 export const menuDaSessao = (
   timeMacuxi: boolean,
   ehMaster = false,
@@ -202,7 +210,7 @@ export const menuDaSessao = (
   if (!timeMacuxi) return MENU_PLATAFORMA.filter((g) => g.id === 'empresa');
   const extras: ItemMenuPlataforma[] = [];
   if (ehMaster) {
-    extras.push(ITEM_MENU_BANCO_DADOS, ITEM_MENU_PERFIS_PLATAFORMA, ITEM_MENU_USUARIOS_PLATAFORMA);
+    extras.push(ITEM_MENU_BANCO_DADOS, ITEM_MENU_SMTP, ITEM_MENU_PERFIS_PLATAFORMA, ITEM_MENU_USUARIOS_PLATAFORMA);
   } else if (podeVerUsuarios) {
     extras.push(ITEM_MENU_USUARIOS_PLATAFORMA);
   }
@@ -234,6 +242,7 @@ export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   ) {
     return CAMINHO_BANCO_DADOS_ALIAS;
   }
+  if (c === CAMINHO_SMTP || c.startsWith(`${CAMINHO_SMTP}/`)) return CAMINHO_SMTP;
   if (c === CAMINHO_PERFIS || c.startsWith(`${CAMINHO_PERFIS}/`)) return CAMINHO_PERFIS;
   if (c === CAMINHO_USUARIOS || c.startsWith(`${CAMINHO_USUARIOS}/`)) return CAMINHO_USUARIOS;
   for (const g of MENU_PLATAFORMA) {
@@ -253,6 +262,9 @@ export function trilhaDaPlataforma(
   if (ativo === CAMINHO_INICIO) return [{ rotulo: 'Início' }];
   if (ativo === CAMINHO_BANCO_DADOS || ativo === CAMINHO_BANCO_DADOS_ALIAS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_BANCO_DADOS.rotulo }];
+  }
+  if (ativo === CAMINHO_SMTP) {
+    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_SMTP.rotulo }];
   }
   if (ativo === CAMINHO_PERFIS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_PERFIS_PLATAFORMA.rotulo }];
@@ -296,7 +308,13 @@ export function navegacaoDaSessaoPortal(
 
 /** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */
 export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id'] {
-  if (ativo === CAMINHO_PERFIS || ativo === CAMINHO_USUARIOS || ativo === CAMINHO_BANCO_DADOS || ativo === CAMINHO_BANCO_DADOS_ALIAS) {
+  if (
+    ativo === CAMINHO_PERFIS ||
+    ativo === CAMINHO_USUARIOS ||
+    ativo === CAMINHO_BANCO_DADOS ||
+    ativo === CAMINHO_BANCO_DADOS_ALIAS ||
+    ativo === CAMINHO_SMTP
+  ) {
     return 'plataforma';
   }
   return MENU_PLATAFORMA.find((g) => g.itens.some((i) => i.href === ativo))?.id ?? 'plataforma';
