@@ -2,6 +2,15 @@
 
 > Dono: gerente-projetos. Status: aberta → em_andamento → em_teste → em_revisao → concluida (ou bloqueada).
 
+> **Marco atual (08/12/2026 18h20 Manaus — AWS Lightsail `v1.0.76-prod`, Caminho 2 sem GitHub):** produção migrada e ativa na VM `macuxi` (AWS Lightsail `sa-east-1`, conta final `6767`), 100% independente do GitHub na operação, com pacote offline `macuxifdv-v1.0.76-prod.tar.gz` salvo no S3 privado (`s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/`), banco `macuxidb`/`macuxi_fdv` isolado do ERP (`PostgreSQL 16.16`, `TLS verify-full`, `pgvector 0.8.6`, 0 violações RLS), Resend SMTP (`smtp.resend.com:587` `STARTTLS`, `nao-responder@macuxifdv.com.br` testado), Cloudflare Tunnel `macuxi-aws-lightsail` em `https://fdv.macuxifdv.com.br`, `https://api.macuxifdv.com.br`, `bko.` e `config.` (portas temporárias `80`/`8080` fechadas), Amazon S3 privado de fotos/arquivos `macuxi-arquivos-prod-883332786767` (`sa-east-1`, `BlockPublicAccess`, `AES-256`, versionado, `MACUXI_ARQUIVOS_DRIVER=s3`, prefixo `fdv/` para fotos de promotores/vendedores e backups cifrados) e guia PDF do operador salvo no S3.
+> - **PRs mergeados hoje no `main` (CI 100% verde):**
+>   - **`#1289`** (`engenheiro-apps`, `68039ba1`): campo Certificado CA PEM em `<textarea>` na tela Primeira configuração.
+>   - **`#1291`** (**governança**, autorizado pelo Alexandre no commit `babea4143cf8e7e6acc05aab80901d155458df24` → `0dc85260`): ajuste de regex em `.github/workflows/stack-isolado.yml` para aceitar `pgvector >= 1.0`.
+>   - **`#1290`** (`engenheiro-software`, `58e74778`): correções do Caminho 2 (`dbctl` systemd, setup, pool error e compose).
+>   - **`#1292`** (`engenheiro-apps`, `8f07a2a7`): alinhamento da tela Primeira configuração em Paridade 1:1 com o ERP (zero caixa amarela fixa, selo dinâmico semântico, cabeçalho limpo, régua de 4 etapas apenas na seção Banco e `Criar Superadmin e encerrar` como ação primária quando o banco está ativo).
+> - **Próximo passo:** criação do 1º Superadmin pelo Alexandre em `https://fdv.macuxifdv.com.br/primeira-configuracao`, backup cifrado dos cofres no S3/SSM e teste ponta a ponta `Simulador Thathyany → ERP → FDV → App FDV`.
+> - **Recado consolidado:** `R-20261208-221742-gerente-projetos`. **Regra permanente do Alexandre (`08/12/2026 18h15 Manaus`):** atualizar recados e quadros automaticamente a cada mudança relevante nos projetos.
+
 > **Diretriz Executiva (06/12/2026, horário de Manaus — BLOCO 2 `aloirr/macuxifdv`) consolidada no `main`:**
 > - **#1193** (`alexandre`, `b8839fb7`, autorizado pelo Alexandre): paridade de `.claude/agents/{designer-ux,design-de-marca,corretor-redundancias}.md` com o Macuxi ERP ("Enxuto e confortável", densidade corporativa, `R-20261202-041017`).
 > - **#1194** (`banco-dados`, `10c75182`): migração `0136` (índices da busca sem superusuário, `T-0119`) e migração `0137` (5 funções `SECURITY DEFINER` de gestão de operadores da plataforma, `T-0161`), 577/577 testes DB verdes.
