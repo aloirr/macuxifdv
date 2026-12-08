@@ -28,6 +28,8 @@ export interface PropsFolhaNovoPedidoInicial {
   emNome?: boolean;
   onFechar: () => void;
   onConfirmar: (escolha: EscolhaClientePagamento) => Promise<void> | void;
+  /** APP-UI-02: quando fornecido (ex.: OrdersScreen), abre o editor modal 4 abas sobre a lista em vez de navegar. */
+  onAbrirEditor?: (params: { customerId: string; emNome?: boolean }) => void;
 }
 
 export function FolhaNovoPedidoInicial({
@@ -39,6 +41,7 @@ export function FolhaNovoPedidoInicial({
   emNome = false,
   onFechar,
   onConfirmar,
+  onAbrirEditor,
 }: PropsFolhaNovoPedidoInicial) {
   const [cliente, setCliente] = useState<CustomerSummary | null>(null);
   const [formaPagamentoId, setFormaPagamentoId] = useState<string | null>(null);
@@ -85,11 +88,13 @@ export function FolhaNovoPedidoInicial({
         paymentTerms,
       });
       const clienteIdConfirmado = cliente.id;
-      limparEFechar();
-      irParaNovoPedido({
+      const paramsEditor = {
         customerId: clienteIdConfirmado,
         ...(emNome ? { emNome: true } : {}),
-      });
+      };
+      limparEFechar();
+      if (onAbrirEditor) onAbrirEditor(paramsEditor);
+      else irParaNovoPedido(paramsEditor);
     } catch (e) {
       setErro(errorMessage(e));
     } finally {

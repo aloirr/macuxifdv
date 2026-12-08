@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orcamentosEmAberto, TEXTO_SEM_ORCAMENTO_EM_ABERTO, type DocumentoParaEscolha } from './orcamento-em-aberto';
+import { orcamentosEmAberto, organizarOrcamentosParaProduto, TEXTO_SEM_ORCAMENTO_EM_ABERTO, type DocumentoParaEscolha } from './orcamento-em-aberto';
 
 const base: DocumentoParaEscolha = { id: 'o1', tipo: 'orcamento', status: 'received', convertido_pedido_id: null, vendedor_id: 'v1', numero: 'ORC-1', cliente_nome: 'Atacadinho', criado_em: '2026-11-10T12:00:00.000Z' };
 
@@ -32,5 +32,35 @@ describe('Adicionar ao orçamento: quais orçamentos estão em aberto (RN-VEN-18
   it('sem nenhum em aberto o texto é só "Nenhum orçamento em aberto."', () => {
     expect(orcamentosEmAberto([], 'v1')).toEqual([]);
     expect(TEXTO_SEM_ORCAMENTO_EM_ABERTO).toBe('Nenhum orçamento em aberto.');
+  });
+  it('APP-UI-03: propaga cliente_id quando presente no documento', () => {
+    const r = orcamentosEmAberto([{ ...base, cliente_id: 'cli-1' }], 'v1');
+    expect(r[0]?.cliente_id).toBe('cli-1');
+  });
+});
+
+describe('APP-UI-03: organizarOrcamentosParaProduto (destaque e pré-seleção por clienteId)', () => {
+  const o1 = { id: 'o1', numero: 'ORC-1', cliente_id: 'cli-A', cliente_nome: 'Cliente A', criado_em: '2026-11-10T12:00:00.000Z' };
+  const o2 = { id: 'o2', numero: 'ORC-2', cliente_id: 'cli-B', cliente_nome: 'Cliente B', criado_em: '2026-11-12T12:00:00.000Z' };
+  const o3 = { id: 'o3', numero: 'ORC-3', cliente_id: 'cli-A', cliente_nome: 'Cliente A', criado_em: '2026-11-11T12:00:00.000Z' };
+
+  it('destaca compatíveis do clienteId primeiro e pré-seleciona quando há apenas 1 compatível', () => {
+    const res = organizarOrcamentosParaProduto([o2, o1], 'cli-A');
+    expect(res.compativeis.map((o) => o.id)).toEqual(['o1']);
+    expect(res.outros.map((o) => o.id)).toEqual(['o2']);
+    expect(res.ordenados.map((o) => o.id)).toEqual(['o1', 'o2']);
+    expect(res.selecaoInicialId).toBe('o1');
+  });
+
+  it('com 2 ou mais compatíveis do mesmo cliente, não chuta seleção inicial', () => {
+    const res = organizarOrcamentosParaProduto([o2, o3, o1], 'cli-A');
+    expect(res.compativeis.map((o) => o.id)).toEqual(['o3', 'o1']);
+    expect(res.selecaoInicialId).toBeNull();
+  });
+
+  it('sem clienteId, retorna todos em outros e pré-seleciona apenas quando há 1 único orçamento', () => {
+    expect(organizarOrcamentosParaProduto([o2, o1], null).selecaoInicialId).toBeNull();
+    expect(organizarOrcamentosParaProduto([o1], null).selecaoInicialId).toBe('o1');
+    expect(organizarOrcamentosParaProduto([], 'cli-A').ordenados).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@
 import { localIsoDate } from '@macuxi/comum/fuso';
 import { colors, EstadoVazio, fonte, Pressionavel, radius, Screen } from '@macuxi/ui/mobile';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { dataDaValidade } from '../../domain/orcamento';
@@ -23,17 +23,28 @@ export default function AdicionarAoOrcamentoScreen() {
   const { aviso, mostrar } = useAviso();
   const [gravando, setGravando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const travaRef = useRef(false);
+  const timerVoltarRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lista = app.orcamentosParaAdicionar;
 
+  useEffect(
+    () => () => {
+      if (timerVoltarRef.current) clearTimeout(timerVoltarRef.current);
+    },
+    [],
+  );
+
   const escolher = async (id: string) => {
-    if (gravando || !produtoId) return;
+    if (travaRef.current || gravando || !produtoId) return;
+    travaRef.current = true;
     setGravando(id);
     setErro(null);
     try {
       mostrar(await app.adicionarProdutoAoOrcamento(id, produtoId));
-      setTimeout(() => (router.canGoBack() ? router.back() : router.replace(hrefPedidos() as never)), 900);
+      timerVoltarRef.current = setTimeout(() => (router.canGoBack() ? router.back() : router.replace(hrefPedidos() as never)), 900);
     } catch (e) {
       setErro(errorMessage(e));
+      travaRef.current = false;
       setGravando(null);
     }
   };
