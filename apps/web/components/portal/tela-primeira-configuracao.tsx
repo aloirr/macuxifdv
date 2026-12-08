@@ -629,15 +629,16 @@ export function ConteudoPrimeiraConfiguracao({
               </div>
 
               <CampoFormulario rotulo="Certificado CA PEM" opcional className="sm:col-span-4">
-                <input
+                <textarea
                   id={`${idBase}-pg-ca`}
                   data-testid="setup.banco.campo.ca"
-                  type="text"
+                  rows={3}
                   autoComplete="off"
+                  spellCheck={false}
                   placeholder="Cole o certificado CA (opcional)"
                   value={formBanco.ca_pem}
                   onChange={(e) => atualizarCampoBanco('ca_pem', e.target.value)}
-                  className={cx(CLASSE_CAMPO, 'font-mono')}
+                  className={cx(CLASSE_CAMPO, 'min-h-[68px] resize-y py-1.5 font-mono text-[12px]')}
                 />
               </CampoFormulario>
 
