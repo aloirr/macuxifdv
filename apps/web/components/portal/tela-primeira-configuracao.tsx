@@ -170,25 +170,24 @@ export function TelaPrimeiraConfiguracao({
   );
 }
 
-/** Moldura de largura total da Primeira Configuração (cabeçalho Azul Noite da marca Macuxi FDV). */
+/** Moldura de largura total da Primeira Configuração (cabeçalho Azul Noite limpo da marca Macuxi FDV). */
 function MolduraSetup({
   children,
   selo,
 }: {
   children: React.ReactNode;
-  selo: string;
+  selo?: string;
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-ground">
       <header className="bg-faixa text-on-accent">
         <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-8">
-          <div className="flex flex-col gap-0.5">
-            <MarcaNaFaixa area="Primeira configuração" naBarra />
-            <span className="text-[12px] text-faixa-texto">{T.marcaSub}</span>
-          </div>
-          <Badge tone="neutral" data-testid="setup.selo-modo">
-            {selo}
-          </Badge>
+          <MarcaNaFaixa area="Primeira configuração" naBarra />
+          {selo ? (
+            <Badge tone="neutral" data-testid="setup.selo-modo">
+              {selo}
+            </Badge>
+          ) : null}
         </div>
       </header>
       <main className="flex w-full flex-1 flex-col gap-4 px-4 py-5 md:px-8">{children}</main>
@@ -218,13 +217,10 @@ export function ConteudoPrimeiraConfiguracao({
   const idBase = useId();
   const [secao, setSecao] = useState<'painel' | 'banco' | 'smtp'>(secaoInicial);
 
-  // Etapa 0: código temporário local da VM
+  // Etapa 0: código temporário local da VM (sem caixa amarela fixa; exibe apenas retorno/erro real)
   const [codigo, setCodigo] = useState('');
   const [autorizando, setAutorizando] = useState(false);
-  const [diagAcesso, setDiagAcesso] = useState<{ tom: 'ok' | 'aviso' | 'erro'; texto: string }>({
-    tom: 'aviso',
-    texto: 'Esta tela abre sem banco de dados e sem servidor SMTP configurados.',
-  });
+  const [diagAcesso, setDiagAcesso] = useState<{ tom: 'ok' | 'aviso' | 'erro'; texto: string } | null>(null);
 
   // Etapa 1: Banco de Dados em 4 passos
   const [formBanco, setFormBanco] = useState<FormularioBancoSetup>(() => ({
@@ -279,7 +275,7 @@ export function ConteudoPrimeiraConfiguracao({
         setCodigo('');
         setDiagAcesso({
           tom: 'ok',
-          texto: 'Código temporário aceito (uso único consumido). Abrindo painel de Primeira configuração…',
+          texto: 'Código aceito. Abrindo painel…',
         });
         await onAutorizado(resp.token);
       } catch (e) {
@@ -290,7 +286,7 @@ export function ConteudoPrimeiraConfiguracao({
     };
 
     return (
-      <MolduraSetup selo={T.seloModo}>
+      <MolduraSetup>
         <form
           data-testid="setup.tela.acesso"
           onSubmit={(e) => void aoValidarCodigo(e)}
@@ -302,15 +298,15 @@ export function ConteudoPrimeiraConfiguracao({
               <h1 className="m-0 text-[20px] font-bold text-ink">{T.tituloAcesso}</h1>
               <p className="m-0 text-[13px] text-ink-2">{T.metaAcesso}</p>
             </div>
-            <Badge tone="warning" data-testid="setup.selo-precondicao">
-              {T.seloPreCondicao}
+            <Badge tone={bancoAtivo && smtpAtivo ? 'success' : 'warning'} data-testid="setup.selo-precondicao">
+              {bancoAtivo ? 'PostgreSQL ativo' : 'PostgreSQL pendente'} · {smtpAtivo ? 'SMTP ativo' : 'SMTP pendente'}
             </Badge>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
             <div data-testid="setup.card.comando" className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 sm:col-span-6">
               <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
-                Comando de geração / recuperação na VM
+                1. Gerar código na VM
               </span>
               <pre
                 data-testid="setup.comando-vm"
@@ -318,13 +314,11 @@ export function ConteudoPrimeiraConfiguracao({
               >
                 {COMANDO_CODIGO_SETUP_FDV}
               </pre>
-              <span className="text-[12px] text-ink-2">
-                Uso único · expira em 30 min · bloqueado após concluir o 1º Superadmin.
-              </span>
+              <span className="text-[12px] text-ink-2">Válido por 30 min (uso único).</span>
             </div>
 
             <div data-testid="setup.card.codigo" className="flex flex-col justify-center gap-2 rounded-lg border border-line bg-surface p-4 sm:col-span-6">
-              <CampoFormulario rotulo="Código temporário da instalação">
+              <CampoFormulario rotulo="2. Código temporário">
                 <input
                   id={`${idBase}-codigo`}
                   data-testid="setup.campo.codigo"
@@ -337,17 +331,17 @@ export function ConteudoPrimeiraConfiguracao({
                   className={cx(CLASSE_CAMPO, 'font-mono')}
                 />
               </CampoFormulario>
-              <span className="text-[12px] text-ink-2">
-                Gerado localmente na VM. Nunca gravado em log ou repositório.
-              </span>
+              <span className="text-[12px] text-ink-2">Cole exatamente como exibido no terminal.</span>
             </div>
           </div>
 
-          <div data-testid="setup.diag.acesso">
-            <Notice tone={diagAcesso.tom === 'erro' ? 'danger' : diagAcesso.tom === 'ok' ? 'destaque' : 'warning'}>
-              {diagAcesso.texto}
-            </Notice>
-          </div>
+          {diagAcesso ? (
+            <div data-testid="setup.diag.acesso">
+              <Notice tone={diagAcesso.tom === 'erro' ? 'danger' : diagAcesso.tom === 'ok' ? 'destaque' : 'warning'}>
+                {diagAcesso.texto}
+              </Notice>
+            </div>
+          ) : null}
 
           <RodapeFixo testId="setup.acesso.rodape" posicao="colado">
             <Button
@@ -379,7 +373,7 @@ export function ConteudoPrimeiraConfiguracao({
     };
 
     return (
-      <MolduraSetup selo={T.seloModo}>
+      <MolduraSetup>
         <div data-testid="setup.secao.smtp" className="w-full">
           <PainelSmtp
             modo="setup"
@@ -528,14 +522,11 @@ export function ConteudoPrimeiraConfiguracao({
 
   if (secao === 'banco') {
     return (
-      <MolduraSetup selo={T.seloModo}>
+      <MolduraSetup>
         <div data-testid="setup.secao.banco" className="flex w-full flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
             <div>
-              <h1 className="m-0 text-[20px] font-bold text-ink">Configurar Banco de Dados (PostgreSQL)</h1>
-              <p className="m-0 text-[13px] text-ink-2">
-                Conecte um PostgreSQL local, Lightsail ou externo em 4 etapas (modo primeira instalação).
-              </p>
+              <h1 className="m-0 text-[20px] font-bold text-ink">Banco de Dados (PostgreSQL)</h1>
             </div>
             <Badge tone={bancoAtivo ? 'success' : 'warning'}>
               {bancoAtivo ? 'Banco ativo' : 'Aguardando ativação'}
@@ -735,83 +726,93 @@ export function ConteudoPrimeiraConfiguracao({
   };
 
   return (
-    <MolduraSetup selo={T.seloModo}>
+    <MolduraSetup>
       <div data-testid="setup.tela.painel" className="flex w-full flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
           <div>
-            <h1 className="m-0 text-[20px] font-bold text-ink">{T.tituloPainel}</h1>
-            <p className="m-0 text-[13px] text-ink-2">{T.metaPainel}</p>
+            <h1 className="m-0 text-[20px] font-bold text-ink">{bancoAtivo ? T.tituloConcluir : T.tituloPainel}</h1>
+            <p className="m-0 text-[13px] text-ink-2">{bancoAtivo ? T.metaConcluir : T.metaPainel}</p>
           </div>
           <Badge tone={bancoAtivo ? 'success' : 'warning'} data-testid="setup.selo.progresso">
             {progresso.rotuloProgresso}
           </Badge>
         </div>
 
-        {/* 3 cartões horizontais lado a lado (100% da largura) */}
+        {/* 3 cartões horizontais lado a lado (100% da largura, sem redundância) */}
         <div data-testid="setup.etapas.cartoes" className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <div data-testid="setup.card.banco" className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-4">
-            <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
-              1. Banco de Dados (PostgreSQL)
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span data-testid="setup.status.banco" className="text-[16px] font-bold text-ink">
-                {bancoAtivo ? 'Ativo' : 'Pendente'}
+          <div
+            data-testid="setup.card.banco"
+            className={cx(
+              'flex flex-col gap-1.5 rounded-lg border p-4',
+              bancoAtivo ? 'border-success bg-success-soft' : 'border-line bg-surface',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
+                1. Banco de Dados
               </span>
-              <Badge tone={bancoAtivo ? 'success' : 'warning'}>{bancoAtivo ? 'Pronto' : 'Obrigatório'}</Badge>
-            </div>
-            <span className="text-[12px] text-ink-2">
-              {bancoAtivo && estado.banco_resumo
-                ? `${estado.banco_resumo.host}:${estado.banco_resumo.porta}/${estado.banco_resumo.banco} · core.produto + vector conferidos.`
-                : 'Nenhum servidor ativo. Aceita banco local, Lightsail ou externo.'}
-            </span>
-          </div>
-
-          <div data-testid="setup.card.smtp" className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-4">
-            <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
-              2. E-mail transacional (SMTP)
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span data-testid="setup.status.smtp" className="text-[16px] font-bold text-ink">
-                {smtpAtivo ? 'Ativo' : 'Pendente'}
-              </span>
-              <Badge tone={smtpAtivo ? 'success' : 'warning'}>{smtpAtivo ? 'Pronto' : 'Opcional agora'}</Badge>
-            </div>
-            <span className="text-[12px] text-ink-2">
-              {smtpAtivo && estado.smtp_resumo?.host && estado.smtp_resumo?.porta
-                ? `${estado.smtp_resumo.host}:${estado.smtp_resumo.porta} · ativo em API + Worker.`
-                : 'Envio desativado. Pode ser configurado agora ou depois pela Plataforma.'}
-            </span>
-          </div>
-
-          <div data-testid="setup.card.superadmin" className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-4">
-            <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
-              3. Primeiro Superadmin
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span data-testid="setup.status.superadmin" className="text-[16px] font-bold text-ink">
-                {estado.etapas.superadmin === 'concluido'
-                  ? 'Concluído'
-                  : bancoAtivo
-                    ? 'Liberado'
-                    : 'Aguardando banco'}
-              </span>
-              <Badge tone={bancoAtivo ? 'success' : 'warning'}>
-                {estado.etapas.superadmin === 'concluido'
-                  ? 'Encerrado'
-                  : bancoAtivo
-                    ? 'Pode criar'
-                    : 'Encerra o assistente'}
+              <Badge tone={bancoAtivo ? 'success' : 'warning'} data-testid="setup.status.banco">
+                {bancoAtivo ? 'Ativo' : 'Obrigatório'}
               </Badge>
             </div>
             <span className="text-[12px] text-ink-2">
-              Ao concluir, esta tela fecha permanentemente e não reabre em queda do banco.
+              {bancoAtivo && estado.banco_resumo
+                ? `${estado.banco_resumo.banco} · TLS ativo (${estado.banco_resumo.host}:${estado.banco_resumo.porta})`
+                : 'PostgreSQL pendente. Conecte e ative o banco.'}
+            </span>
+          </div>
+
+          <div
+            data-testid="setup.card.smtp"
+            className={cx(
+              'flex flex-col gap-1.5 rounded-lg border p-4',
+              smtpAtivo ? 'border-success bg-success-soft' : 'border-line bg-surface',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
+                2. E-mail (SMTP)
+              </span>
+              <Badge tone={smtpAtivo ? 'success' : 'warning'} data-testid="setup.status.smtp">
+                {smtpAtivo ? 'Ativo' : 'Opcional agora'}
+              </Badge>
+            </div>
+            <span className="text-[12px] text-ink-2">
+              {smtpAtivo && estado.smtp_resumo?.host && estado.smtp_resumo?.porta
+                ? `${estado.smtp_resumo.host}:${estado.smtp_resumo.porta} · envio ativo.`
+                : 'Envio desativado. Pode ser configurado agora ou depois.'}
+            </span>
+          </div>
+
+          <div
+            data-testid="setup.card.superadmin"
+            className={cx(
+              'flex flex-col gap-1.5 rounded-lg border p-4',
+              bancoAtivo ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
+                3. 1º Superadmin
+              </span>
+              <Badge
+                tone={estado.etapas.superadmin === 'concluido' ? 'success' : bancoAtivo ? 'warning' : 'neutral'}
+                data-testid="setup.status.superadmin"
+              >
+                {estado.etapas.superadmin === 'concluido'
+                  ? 'Concluído'
+                  : bancoAtivo
+                    ? 'Falta criar'
+                    : 'Aguardando banco'}
+              </Badge>
+            </div>
+            <span className="text-[12px] text-ink-2">
+              {bancoAtivo ? 'Encerra a primeira configuração.' : 'Libera após ativar o banco de dados.'}
             </span>
           </div>
         </div>
 
-        <EtapasBancoResumo etapa1Ok={etapa1Ok} etapa2Ok={etapa2Ok} etapa3Ok={etapa3Ok} etapa4Ok={etapa4Ok} />
-
-        {/* Bloco Primeiro Superadmin em grade de 12 colunas */}
+        {/* Bloco Primeiro Superadmin em grade de 12 colunas (visível acima da dobra) */}
         <Panel>
           <div data-testid="setup.bloco.superadmin" className="flex flex-col gap-3">
             <span className="text-[11px] font-semibold tracking-[0.04em] text-ink-2 uppercase">
@@ -865,46 +866,71 @@ export function ConteudoPrimeiraConfiguracao({
           </div>
         </Panel>
 
-        <div data-testid="setup.diag.painel">
-          {diagPainel ? (
+        {diagPainel ? (
+          <div data-testid="setup.diag.painel">
             <Notice tone={diagPainel.tom === 'erro' ? 'danger' : diagPainel.tom === 'ok' ? 'destaque' : 'warning'}>
               {diagPainel.texto}
             </Notice>
-          ) : (
-            <Notice tone={bancoAtivo ? 'destaque' : 'warning'}>
-              {bancoAtivo
-                ? 'Banco de dados ativo. Preencha o Primeiro Superadmin e clique em Criar Superadmin e encerrar.'
-                : 'Conecte e ative o banco para liberar a criação do primeiro Superadmin.'}
-            </Notice>
-          )}
-        </div>
+          </div>
+        ) : null}
 
-        {/* Barra única no rodapé (Regra F12: botões juntos, principal à esquerda) */}
+        {/* Barra única no rodapé (Regra F12: botões juntos, ação principal à esquerda) */}
         <RodapeFixo testId="setup.painel.rodape" posicao="colado">
-          <Button
-            variant="primary"
-            data-testid="setup.btn.banco"
-            disabled={concluindo || concluidoOk}
-            onClick={() => setSecao('banco')}
-          >
-            {T.btnConfigurarBanco}
-          </Button>
-          <Button
-            variant="secondary"
-            data-testid="setup.btn.smtp"
-            disabled={concluindo || concluidoOk}
-            onClick={() => setSecao('smtp')}
-          >
-            {T.btnConfigurarSmtp}
-          </Button>
-          <Button
-            variant={superadminLiberado ? 'primary' : 'secondary'}
-            data-testid="setup.btn.concluir"
-            disabled={!superadminLiberado || concluindo}
-            onClick={() => void aoConcluirSetup()}
-          >
-            {concluindo ? 'Encerrando…' : T.btnConcluirSetup}
-          </Button>
+          {bancoAtivo ? (
+            <>
+              <Button
+                variant="primary"
+                data-testid="setup.btn.concluir"
+                disabled={!superadminLiberado || concluindo}
+                onClick={() => void aoConcluirSetup()}
+              >
+                {concluindo ? 'Encerrando…' : T.btnConcluirSetup}
+              </Button>
+              <Button
+                variant="secondary"
+                data-testid="setup.btn.banco"
+                disabled={concluindo || concluidoOk}
+                onClick={() => setSecao('banco')}
+              >
+                {T.btnBancoCurto}
+              </Button>
+              <Button
+                variant="secondary"
+                data-testid="setup.btn.smtp"
+                disabled={concluindo || concluidoOk}
+                onClick={() => setSecao('smtp')}
+              >
+                {T.btnSmtpCurto}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                data-testid="setup.btn.banco"
+                disabled={concluindo || concluidoOk}
+                onClick={() => setSecao('banco')}
+              >
+                {T.btnConfigurarBanco}
+              </Button>
+              <Button
+                variant="secondary"
+                data-testid="setup.btn.smtp"
+                disabled={concluindo || concluidoOk}
+                onClick={() => setSecao('smtp')}
+              >
+                {T.btnConfigurarSmtp}
+              </Button>
+              <Button
+                variant="secondary"
+                data-testid="setup.btn.concluir"
+                disabled={!superadminLiberado || concluindo}
+                onClick={() => void aoConcluirSetup()}
+              >
+                {concluindo ? 'Encerrando…' : T.btnConcluirSetup}
+              </Button>
+            </>
+          )}
         </RodapeFixo>
       </div>
     </MolduraSetup>

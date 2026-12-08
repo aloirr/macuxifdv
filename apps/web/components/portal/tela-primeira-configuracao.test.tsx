@@ -94,16 +94,17 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     );
 
     expect(html).toContain('data-testid="setup.tela.acesso"');
-    expect(html).toContain('Autorização temporária de instalação');
+    expect(html).toContain('Autorização da instalação');
     expect(html).toContain(COMANDO_CODIGO_SETUP_FDV);
     expect(html).toContain('sudo macuxi-setup codigo --produto fdv');
-    expect(html).toContain('Código temporário da instalação');
-    expect(html).toContain('Validar código e iniciar configuração');
-    // Não expõe painel de banco/superadmin antes de autorizar
+    expect(html).toContain('2. Código temporário');
+    expect(html).toContain('Validar código e continuar');
+    // Sem caixa amarela fixa e sem expor painel antes de autorizar
+    expect(html).not.toContain('Esta tela abre sem banco de dados');
     expect(html).not.toContain('data-testid="setup.tela.painel"');
   });
 
-  it('exibe painel de 3 etapas horizontais em qualquer ordem e trava Superadmin enquanto banco estiver pendente', () => {
+  it('exibe painel de 3 etapas horizontais enxuto e trava Superadmin enquanto banco estiver pendente', () => {
     const htmlInicial = renderizar(
       <ConteudoPrimeiraConfiguracao estado={ESTADO_AUTENTICADO_INICIAL} {...callbacksNoop} />,
     );
@@ -111,12 +112,13 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     expect(htmlInicial).toContain('data-testid="setup.tela.painel"');
     expect(htmlInicial).toContain('Primeira configuração do servidor');
     expect(htmlInicial).toContain('md:grid-cols-3');
-    expect(htmlInicial).toContain('1. Banco de Dados (PostgreSQL)');
-    expect(htmlInicial).toContain('2. E-mail transacional (SMTP)');
-    expect(htmlInicial).toContain('3. Primeiro Superadmin');
+    expect(htmlInicial).toContain('1. Banco de Dados');
+    expect(htmlInicial).toContain('2. E-mail (SMTP)');
+    expect(htmlInicial).toContain('3. 1º Superadmin');
     expect(htmlInicial).toContain('Aguardando banco');
-    expect(htmlInicial).toContain('3. Validar tabelas (core.produto + vector)');
     expect(htmlInicial).toContain('0 de 3 etapas prontas');
+    // Régua de 4 etapas aparece apenas dentro da seção Banco (MENOS É MAIS)
+    expect(htmlInicial).not.toContain('data-testid="setup.banco.etapas"');
 
     // Ordem F12 dos botões do rodapé único
     const idxBanco = htmlInicial.indexOf('data-testid="setup.btn.banco"');
@@ -138,7 +140,7 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     expect(resumoProgressoSetup(ESTADO_SMTP_ANTES_DO_BANCO).superadminLiberado).toBe(false);
   });
 
-  it('libera criação do 1º Superadmin assim que banco está ativo (mesmo com SMTP pendente)', () => {
+  it('libera criação do 1º Superadmin como ação principal assim que banco está ativo (mesmo com SMTP pendente)', () => {
     const prog = resumoProgressoSetup(ESTADO_BANCO_ATIVO);
     expect(prog.superadminLiberado).toBe(true);
     expect(prog.rotuloProgresso).toContain('1 de 3 etapas prontas (SMTP opcional)');
@@ -146,11 +148,15 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     const html = renderizar(
       <ConteudoPrimeiraConfiguracao estado={ESTADO_BANCO_ATIVO} {...callbacksNoop} />,
     );
-    expect(html).toContain('10.42.0.18:5432/macuxi_fdv');
-    expect(html).toContain('Liberado');
-    expect(html).toContain('Pode criar');
-    expect(html).toContain('data-testid="setup.banco.etapa.4" data-estado="feita"');
+    expect(html).toContain('macuxi_fdv');
+    expect(html).toContain('10.42.0.18:5432');
+    expect(html).toContain('Falta criar');
     expect(html).not.toMatch(/data-testid="setup\.btn\.concluir"[^>]*disabled/);
+    // Com banco ativo, Criar Superadmin e encerrar é o primeiro botão (à esquerda)
+    const idxConcluir = html.indexOf('data-testid="setup.btn.concluir"');
+    const idxBanco = html.indexOf('data-testid="setup.btn.banco"');
+    expect(idxConcluir).toBeGreaterThan(-1);
+    expect(idxBanco).toBeGreaterThan(idxConcluir);
   });
 
   it('valida regras do 1º Superadmin (exige banco ativo e senha >= 12 caracteres) e formulário de banco sem presets', () => {
