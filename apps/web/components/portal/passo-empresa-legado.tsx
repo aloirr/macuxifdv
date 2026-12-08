@@ -14,20 +14,30 @@
  *   no cartão (`secundario`), "Acrescentar módulos" vira secundário: um principal por cartão.
  */
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { CODIGO_EMPRESA_REGEX, CODIGO_EMPRESA_TAMANHO, faltasNaSenha } from '@macuxi/core/contracts';
 import { CriarEmpresaRespostaSchema, CriarEmpresaSchema, MODULOS, type ModuloId } from '@macuxi/platform-sdk';
 import { Button, CLASSE_CAMPO_BASE, cx, nomeDoModulo, Notice, Panel, parseDecimalInput, SelectField } from '@macuxi/ui/web';
 
 import { chamarPortal, mensagemDoErro } from '@/lib/portal-api';
-import { FUSOS_BRASIL, mascararCnpj } from '@/lib/portal-formato';
+import { FUSOS_BRASIL, mascararCnpj, rotuloCurtoDoFuso } from '@/lib/portal-formato';
 import { ehModuloSempre, modulosDoPortal } from '@/lib/portal-modulos';
-import { erroDoAdminNaApi, errosDoAdmin, semChaves, type AdminDoForm } from '@/lib/portal-nova-empresa';
+import {
+  erroDoAdminNaApi,
+  errosDoAdmin,
+  semChaves,
+  TEXTOS_ASSISTENTE_EMPRESA,
+  TEXTOS_NOVA_EMPRESA,
+  type AdminDoForm,
+  type EmpresaCriadaNoPortal,
+  type EtapaNovaEmpresa,
+} from '@/lib/portal-nova-empresa';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { caminhoDaEmpresa } from '@/lib/portal-sessao';
 import { Campo } from '@/components/campo-acesso';
 
 import { AdminInicial } from './admin-inicial';
+import { IndicadorEtapasNovaEmpresa, MolduraPopupNovaEmpresa } from './janela-nova-empresa';
 
 type Resposta = ReturnType<typeof CriarEmpresaRespostaSchema.parse>;
 interface EmpresaExistente {
@@ -150,8 +160,37 @@ export function textoDaConferencia(r: Pick<Resposta, 'resultado' | 'modulos_adic
 
 export type { AdminDoForm };
 
-export function PassoEmpresa({ existente, secundario = false, aoGravar }: { existente?: EmpresaExistente; secundario?: boolean; aoGravar?: (r: Resposta) => void }) {
+function formLegadoAlterado(f: Form): boolean {
+  if (f.codigo.trim() !== '' || f.razao_social.trim() !== '' || f.cnpj.trim() !== '' || f.fuso !== 'America/Manaus') return true;
+  if (f.admin && (f.admin.nome.trim() !== '' || f.admin.email.trim() !== '' || f.admin.senha !== '')) return true;
+  if (ESCOLHIVEIS.some(({ id }) => f.modulos[id]?.marcado || (f.modulos[id]?.licencas.trim() ?? '') !== '')) return true;
+  return false;
+}
+
+export function PassoEmpresa({
+  existente,
+  secundario = false,
+  aoGravar,
+  aoCriar,
+  emPopup = false,
+  open = true,
+  onClose,
+  etapaInicial = 1,
+  confirmandoDescarteInicial = false,
+}: {
+  existente?: EmpresaExistente;
+  secundario?: boolean;
+  aoGravar?: (r: Resposta) => void;
+  aoCriar?: (criada: EmpresaCriadaNoPortal) => void;
+  emPopup?: boolean;
+  open?: boolean;
+  onClose?: () => void;
+  etapaInicial?: EtapaNovaEmpresa;
+  confirmandoDescarteInicial?: boolean;
+}) {
   const router = useRouter();
+  const idForm = useId();
+  const [etapa, setEtapa] = useState<EtapaNovaEmpresa>(etapaInicial);
   const [f, setF] = useState<Form>(() => ({
     codigo: existente?.codigo ?? '',
     razao_social: existente?.razao_social ?? '',
@@ -174,6 +213,7 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
   const [erro, setErro] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Resposta | null>(null);
   const [enviando, setEnviando] = useState<'conferir' | 'gravar' | null>(null);
+  const enviandoRef = useRef(false);
   // tentou conferir ou gravar com a senha fora da RN-CORE-32: a lista pinta as faltas de vermelho
   const [destacarSenha, setDestacarSenha] = useState(false);
   const [erroAdmin, setErroAdmin] = useState<string | null>(null);
@@ -194,8 +234,45 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
     setResultado(null);
   };
 
+  const avancarEtapa = () => {
+    const corpo = corpoDaEmpresa(f, true);
+    const todosErros = errosDaEmpresa(corpo);
+    if (etapa === 1) {
+      const erroCodigo = erroDoCodigoNovo(f.codigo);
+      const e1: Record<string, string> = {};
+      if (erroCodigo) e1.codigo = erroCodigo;
+      for (const k of ['razao_social', 'cnpj', 'fuso'] as const) if (todosErros[k]) e1[k] = todosErros[k];
+      setErros(e1);
+      if (Object.keys(e1).length > 0) return setErro('Confira os campos marcados.');
+      setErro(null);
+      setEtapa(2);
+      return;
+    }
+    if (etapa === 2) {
+      const e2 = Object.fromEntries(Object.entries(todosErros).filter(([k]) => k.startsWith('modulos.') || k.startsWith('parametros.')));
+      setErros(e2);
+      if (Object.keys(e2).length > 0) return setErro('Confira os campos marcados.');
+      setErro(null);
+      setEtapa(3);
+      return;
+    }
+    if (etapa === 3) {
+      const e3 = f.admin ? errosDoAdmin(f.admin) : {};
+      setErros(e3);
+      setDestacarSenha(faltasDaSenha.length > 0);
+      if (Object.keys(e3).length > 0) return setErro('Confira os campos marcados.');
+      setErro(null);
+      setEtapa(4);
+    }
+  };
+
+  const voltarEtapa = (destino?: EtapaNovaEmpresa) => {
+    setErro(null);
+    setEtapa((atual) => (destino && destino < atual ? destino : ((Math.max(1, atual - 1) as EtapaNovaEmpresa))));
+  };
+
   const enviar = async (simular: boolean) => {
-    if (enviando) return;
+    if (enviandoRef.current || enviando) return;
     const corpo = corpoDaEmpresa(f, simular);
     const erroCodigo = existente ? null : erroDoCodigoNovo(f.codigo);
     const e = { ...errosDaEmpresa(corpo), ...(erroCodigo ? { codigo: erroCodigo } : {}), ...(f.admin ? errosDoAdmin(f.admin) : {}) };
@@ -204,6 +281,7 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
     setErroAdmin(null);
     setDestacarSenha(faltasDaSenha.length > 0);
     if (Object.keys(e).length > 0) return setErro('Confira os campos marcados.');
+    enviandoRef.current = true;
     setEnviando(simular ? 'conferir' : 'gravar');
     try {
       const r = await chamarPortal(ROTAS_PORTAL.empresas, { metodo: 'POST', corpo, schema: CriarEmpresaRespostaSchema });
@@ -212,19 +290,25 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
         // a senha master não fica na tela depois de gravar
         setF((x) => (x.admin ? { ...x, admin: { ...x.admin, senha: '' } } : x));
         aoGravar?.(r);
-        if (!existente && r.tenant_id) router.push(caminhoDaEmpresa(r.tenant_id));
+        if (!existente && r.tenant_id) {
+          if (aoCriar) aoCriar({ tenant_id: r.tenant_id, codigo: r.codigo, razao_social: f.razao_social.trim() });
+          else router.push(caminhoDaEmpresa(r.tenant_id));
+        }
       }
     } catch (x) {
       const doAdmin = erroDoAdminNaApi(x, f.admin?.senha ?? '');
       if (doAdmin && 'bloco' in doAdmin) {
         setErroAdmin(doAdmin.bloco);
+        if (emPopup) setEtapa(3);
         setErro('Confira os campos marcados.');
       } else if (doAdmin) {
         setErros((atuais) => ({ ...atuais, 'admin.senha': doAdmin.senha }));
         setDestacarSenha(true);
+        if (emPopup) setEtapa(3);
         setErro('Confira os campos marcados.');
       } else setErro(mensagemDoErro(x));
     } finally {
+      enviandoRef.current = false;
       setEnviando(null);
     }
   };
@@ -296,13 +380,14 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
     );
   }
 
-  return (
-    <form data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
-      <Panel title="Empresa">
-        <div className="grid gap-4 sm:grid-cols-2">
+  const blocoEmpresa = (
+    <Panel title="Empresa">
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 sm:col-span-7">
           <Campo
             rotulo="Razão social"
             testId="empresa.razao-social"
+            maxLength={200}
             value={f.razao_social}
             erro={erros.razao_social}
             onChange={(e) => {
@@ -311,7 +396,11 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
               setResultado(null);
             }}
           />
+        </div>
+        <div className="col-span-12 sm:col-span-5">
           <Campo rotulo="CNPJ" testId="empresa.cnpj" inputMode="numeric" value={f.cnpj} erro={erros.cnpj} onChange={(e) => set('cnpj', mascararCnpj(e.target.value))} placeholder="00.000.000/0000-00" />
+        </div>
+        <div className="col-span-12 sm:col-span-6">
           <Campo
             rotulo="Código da empresa"
             testId="empresa.codigo"
@@ -323,43 +412,163 @@ export function PassoEmpresa({ existente, secundario = false, aoGravar }: { exis
             spellCheck={false}
             onChange={(e) => set('codigo', mascararCodigoEmpresa(e.target.value))}
           />
-          <div className="flex flex-col gap-1">
-            <SelectField label="Fuso" data-testid="empresa.fuso" value={f.fuso} onChange={(e) => set('fuso', e.target.value)}>
-              {FUSOS_BRASIL.map(([v, r]) => (
-                <option key={v} value={v}>
-                  {r}
-                </option>
-              ))}
-            </SelectField>
-          </div>
         </div>
-      </Panel>
+        <div className="col-span-12 flex flex-col gap-1 sm:col-span-6">
+          <SelectField label="Fuso" data-testid="empresa.fuso" value={f.fuso} onChange={(e) => set('fuso', e.target.value)}>
+            {FUSOS_BRASIL.map(([v, r]) => (
+              <option key={v} value={v}>
+                {r}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      </div>
+    </Panel>
+  );
 
-      {f.admin && <AdminInicial admin={f.admin} erros={erros} erroAdmin={erroAdmin} destacarSenha={destacarSenha} aoMudar={setAdmin} />}
-
+  const blocoModulosEParametros = (
+    <>
       <Panel title="Módulos e licenças">{caixas(ESCOLHIVEIS)}</Panel>
-
       <Panel title="Parâmetros iniciais">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Campo rotulo="Alçada do vendedor (%)" testId="empresa.alcada-vendedor" inputMode="decimal" value={f.alcada_vendedor_pct} onChange={(e) => set('alcada_vendedor_pct', e.target.value)} erro={erros['parametros.alcada_vendedor_pct']} ajuda="Desconto que o vendedor dá sem aprovação." />
-          <Campo rotulo="Alçada do supervisor (%)" testId="empresa.alcada-supervisor" inputMode="decimal" value={f.alcada_supervisor_pct} onChange={(e) => set('alcada_supervisor_pct', e.target.value)} erro={erros['parametros.alcada_supervisor_pct']} />
-          <Campo rotulo="Alçada do gerente (%)" testId="empresa.alcada-gerente" inputMode="decimal" value={f.alcada_gerente_pct} onChange={(e) => set('alcada_gerente_pct', e.target.value)} erro={erros['parametros.alcada_gerente_pct']} />
-          <Campo rotulo="Validade do orçamento (dias)" testId="empresa.validade-orcamento" inputMode="numeric" value={f.validade_orcamento_dias} onChange={(e) => set('validade_orcamento_dias', e.target.value.replace(/\D/g, '').slice(0, 2))} erro={erros['parametros.validade_orcamento_dias']} />
-          <label className="flex items-center gap-2.5 self-end pb-2.5 text-[15px] sm:col-span-2">
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 sm:col-span-4">
+            <Campo rotulo="Alçada do vendedor (%)" testId="empresa.alcada-vendedor" inputMode="decimal" value={f.alcada_vendedor_pct} onChange={(e) => set('alcada_vendedor_pct', e.target.value)} erro={erros['parametros.alcada_vendedor_pct']} ajuda="Desconto que o vendedor dá sem aprovação." />
+          </div>
+          <div className="col-span-12 sm:col-span-4">
+            <Campo rotulo="Alçada do supervisor (%)" testId="empresa.alcada-supervisor" inputMode="decimal" value={f.alcada_supervisor_pct} onChange={(e) => set('alcada_supervisor_pct', e.target.value)} erro={erros['parametros.alcada_supervisor_pct']} />
+          </div>
+          <div className="col-span-12 sm:col-span-4">
+            <Campo rotulo="Alçada do gerente (%)" testId="empresa.alcada-gerente" inputMode="decimal" value={f.alcada_gerente_pct} onChange={(e) => set('alcada_gerente_pct', e.target.value)} erro={erros['parametros.alcada_gerente_pct']} />
+          </div>
+          <div className="col-span-12 sm:col-span-4">
+            <Campo rotulo="Validade do orçamento (dias)" testId="empresa.validade-orcamento" inputMode="numeric" value={f.validade_orcamento_dias} onChange={(e) => set('validade_orcamento_dias', e.target.value.replace(/\D/g, '').slice(0, 2))} erro={erros['parametros.validade_orcamento_dias']} />
+          </div>
+          <label className="col-span-12 flex items-center gap-2.5 self-end pb-2.5 text-[15px] sm:col-span-8">
             <input type="checkbox" data-testid="empresa.aplicacao-orcamento" className="h-4 w-4 accent-accent" checked={f.aplicacao_no_orcamento_padrao} onChange={(e) => set('aplicacao_no_orcamento_padrao', e.target.checked)} />
             Mostrar a aplicação do produto no orçamento (padrão)
           </label>
         </div>
       </Panel>
+    </>
+  );
 
+  if (emPopup && onClose) {
+    const modulosSelecionados = ESCOLHIVEIS.filter(({ id }) => f.modulos[id]?.marcado);
+    return (
+      <MolduraPopupNovaEmpresa
+        open={open}
+        titulo={TEXTOS_NOVA_EMPRESA.titulo}
+        subtitulo={TEXTOS_ASSISTENTE_EMPRESA.subtituloEtapa(etapa)}
+        alterado={formLegadoAlterado(f)}
+        onClose={onClose}
+        confirmandoDescarteInicial={confirmandoDescarteInicial}
+        rodape={(pedirFechar) => (
+          <div data-botoes-rodape className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full">
+            {etapa < 4 ? (
+              <Button type="button" variant="primary" data-testid="empresa.continuar" onClick={avancarEtapa} className="min-w-[120px] max-sm:h-11 max-sm:flex-1">
+                {TEXTOS_ASSISTENTE_EMPRESA.continuar}
+              </Button>
+            ) : (
+              <Button type="submit" form={idForm} variant="primary" data-testid="empresa.gravar" disabled={enviando !== null} className="min-w-[132px] max-sm:h-11 max-sm:flex-1">
+                {enviando === 'gravar' ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
+              </Button>
+            )}
+            {etapa > 1 && (
+              <Button type="button" data-testid="empresa.voltar" onClick={() => voltarEtapa()} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
+                {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
+              </Button>
+            )}
+            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
+              {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
+            </Button>
+          </div>
+        )}
+      >
+        <form id={idForm} data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
+          <IndicadorEtapasNovaEmpresa etapaAtual={etapa} aoIrParaEtapa={voltarEtapa} desabilitado={enviando !== null} />
+          {etapa === 1 && blocoEmpresa}
+          {etapa === 2 && blocoModulosEParametros}
+          {etapa === 3 && f.admin && <AdminInicial admin={f.admin} erros={erros} erroAdmin={erroAdmin} destacarSenha={destacarSenha} aoMudar={setAdmin} />}
+          {etapa === 4 && (
+            <div data-testid="empresa.conferencia" className="grid grid-cols-12 gap-4">
+              <div className="col-span-12 md:col-span-6">
+                <Panel title="Empresa e CNPJ">
+                  <dl className="m-0 flex flex-col gap-2 text-[14px]">
+                    <div>
+                      <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Razão social</dt>
+                      <dd className="m-0 font-semibold break-words text-ink">{f.razao_social || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">CNPJ</dt>
+                      <dd className="m-0 tabular-nums text-ink">{f.cnpj || '—'}</dd>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Código</dt>
+                        <dd className="m-0 font-mono text-ink">{f.codigo || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Fuso</dt>
+                        <dd className="m-0 text-ink">{rotuloCurtoDoFuso(f.fuso)}</dd>
+                      </div>
+                    </div>
+                  </dl>
+                </Panel>
+              </div>
+              <div className="col-span-12 md:col-span-6">
+                <Panel title="Módulos e licenças">
+                  <dl className="m-0 flex flex-col gap-2 text-[14px]">
+                    <div>
+                      <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Selecionados</dt>
+                      <dd className="m-0 text-ink">
+                        {modulosSelecionados.length > 0
+                          ? modulosSelecionados.map((m) => `${m.nome}${f.modulos[m.id]?.licencas ? ` (${f.modulos[m.id]?.licencas})` : ''}`).join(' · ')
+                          : 'Core e Integração'}
+                      </dd>
+                    </div>
+                  </dl>
+                </Panel>
+              </div>
+              {f.admin && (
+                <div className="col-span-12">
+                  <Panel title="Administrador inicial">
+                    <dl className="m-0 grid grid-cols-1 gap-3 text-[14px] sm:grid-cols-3">
+                      <div>
+                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Nome</dt>
+                        <dd className="m-0 font-semibold text-ink">{f.admin.nome || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">E-mail</dt>
+                        <dd className="m-0 break-all text-ink">{f.admin.email || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Senha inicial</dt>
+                        <dd className="m-0 text-ink-2">Definida (oculta)</dd>
+                      </div>
+                    </dl>
+                  </Panel>
+                </div>
+              )}
+            </div>
+          )}
+          {avisos}
+        </form>
+      </MolduraPopupNovaEmpresa>
+    );
+  }
+
+  return (
+    <form data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
+      {blocoEmpresa}
+      {f.admin && <AdminInicial admin={f.admin} erros={erros} erroAdmin={erroAdmin} destacarSenha={destacarSenha} aoMudar={setAdmin} />}
+      {blocoModulosEParametros}
       {avisos}
-
       <div className="flex flex-wrap gap-2">
-        <Button data-testid="empresa.conferir" onClick={() => void enviar(true)} disabled={enviando !== null}>
-          {enviando === 'conferir' ? 'Conferindo…' : 'Conferir sem gravar'}
-        </Button>
         <Button data-testid="empresa.gravar" type="submit" variant="primary" disabled={enviando !== null}>
           {enviando === 'gravar' ? 'Gravando…' : 'Criar empresa'}
+        </Button>
+        <Button data-testid="empresa.conferir" onClick={() => void enviar(true)} disabled={enviando !== null}>
+          {enviando === 'conferir' ? 'Conferindo…' : 'Conferir sem gravar'}
         </Button>
       </div>
     </form>

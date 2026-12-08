@@ -3,7 +3,10 @@ import { TelaNovaEmpresa } from '@/components/portal/tela-empresas';
 
 export const metadata: Metadata = { title: 'Nova empresa' };
 
-/** Passo Empresa (T-0087 §2): por baixo, o tenant:criar da T-0083. */
+/**
+ * Link direto / favorito `/config/empresas/nova` (FDV-UI-04): monta `ListaEmpresas` com o assistente
+ * "Nova empresa" em popup amplo (960 px) aberto sobre a lista.
+ */
 export default function NovaEmpresaPage() {
   return <TelaNovaEmpresa />;
 }

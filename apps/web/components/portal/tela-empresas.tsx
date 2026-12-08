@@ -13,21 +13,32 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListaEmpresasSchema } from '@macuxi/platform-sdk';
-import { Badge, CLASSE_CAMPO_BASE, ErrorBlock, LoadingBlock, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
+import { Badge, Button, CLASSE_CAMPO_BASE, cx, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
 
 import { chamarPortal, mensagemDoErro } from '@/lib/portal-api';
 import { ACOMPANHAR_ACAO_MS, rotuloDoStatus, TEXTOS_EMPRESA_ACOES, tomDoStatus, type EmpresaResumo } from '@/lib/portal-empresa-acoes';
 import { codigoDaLicenca, mascararCnpj } from '@/lib/portal-formato';
 import { usoDaConsulta } from '@/lib/vigia-sessao';
-import { TEXTOS_NOVA_EMPRESA } from '@/lib/portal-nova-empresa';
+import {
+  TEXTOS_ASSISTENTE_EMPRESA,
+  TEXTOS_NOVA_EMPRESA,
+  type EmpresaCriadaNoPortal,
+  type EstadoAssistenteNovaEmpresa,
+} from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { BKO_EMPRESA_DADOS, comEmpresa, filtrarEmpresas } from '@/lib/portal-plataforma';
-import { CAMINHO_NOVA_EMPRESA, destinoDaSessao, ehTimeMacuxi } from '@/lib/portal-sessao';
-import { LinkBotao, useSessaoPortal } from './base';
+import {
+  CAMINHO_EMPRESAS,
+  CAMINHO_NOVA_EMPRESA_POPUP,
+  destinoDaSessao,
+  ehTimeMacuxi,
+  urlPedeNovaEmpresa,
+} from '@/lib/portal-sessao';
+import { useSessaoPortal } from './base';
 import { BotaoAtualizar } from './botao-atualizar';
 import { CelulaBackup, MenuDaEmpresa, useAcoesDasEmpresas } from './empresas-acoes';
-import { NovaEmpresa } from './passo-empresa';
+import { JanelaNovaEmpresa } from './passo-empresa';
 
 export const CHAVE_EMPRESAS = ['portal', 'empresas'] as const;
 
@@ -51,6 +62,12 @@ const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 export function celulaDoPlano(e: Pick<EmpresaResumo, 'plano' | 'em_teste'>): { nome: string; teste: boolean } {
   const nome = e.plano?.trim();
   return nome ? { nome, teste: e.em_teste === true } : { nome: '—', teste: false };
+}
+
+/** Confere se a linha corresponde à empresa recém-criada para aplicar o realce pós-criação na lista. */
+export function ehEmpresaRecemCriada(e: Pick<EmpresaResumo, 'id' | 'codigo'>, recemCriada: EmpresaCriadaNoPortal | null): boolean {
+  if (!recemCriada) return false;
+  return e.id === recemCriada.tenant_id || e.codigo.toLowerCase() === recemCriada.codigo.toLowerCase();
 }
 
 function CelulaPlano({ empresa }: { empresa: EmpresaResumo }) {
@@ -83,15 +100,73 @@ export function TelaEmpresas() {
   return pode ? <ListaEmpresas /> : <AbrindoAEmpresa />;
 }
 
-export function ListaEmpresas() {
+function sincronizarUrlLista(url: string) {
+  if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') return;
+  try {
+    window.history.replaceState(null, '', url);
+  } catch {
+    // ambiente sem history mutável (ex.: testes)
+  }
+}
+
+export interface PropsListaEmpresas {
+  /** Abre o assistente "Nova empresa" em popup já na montagem (usado por `/config/empresas/nova`, `?novo=1` e testes). */
+  abrirNovoInicial?: boolean;
+  /** Termo inicial da busca (usado em testes para verificar preservação do filtro ao fundo). */
+  buscaInicial?: string;
+  /** Empresa recém-criada em destaque (usado em testes). */
+  recemCriadaInicial?: EmpresaCriadaNoPortal | null;
+  /** Estado inicial opcional do assistente em popup (usado em testes). */
+  estadoAssistenteInicial?: Partial<EstadoAssistenteNovaEmpresa>;
+  /** Estado inicial do diálogo de descarte do assistente (usado em testes). */
+  confirmandoDescarteInicial?: boolean;
+  /** Estado inicial de envio do assistente (usado em testes). */
+  enviandoInicial?: boolean;
+}
+
+export function ListaEmpresas({
+  abrirNovoInicial = false,
+  buscaInicial = '',
+  recemCriadaInicial = null,
+  estadoAssistenteInicial,
+  confirmandoDescarteInicial = false,
+  enviandoInicial = false,
+}: PropsListaEmpresas = {}) {
+  const qc = useQueryClient();
   const q = useEmpresas();
   const acoes = useAcoesDasEmpresas(CHAVE_EMPRESAS);
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(buscaInicial);
+  const [novoAberto, setNovoAberto] = useState(abrirNovoInicial);
+  const [recemCriada, setRecemCriada] = useState<EmpresaCriadaNoPortal | null>(recemCriadaInicial);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && urlPedeNovaEmpresa(window.location.search)) {
+      setNovoAberto(true);
+    }
+  }, []);
+
   if (q.isPending) return <LoadingBlock label="Buscando as empresas…" />;
   if (q.isError) return <ErrorBlock message={mensagemDoErro(q.error)} onRetry={() => void q.refetch()} />;
 
   const visiveis = filtrarEmpresas(q.data, busca);
   const comAcoes = q.data.some((e) => e.acoes);
+
+  const abrirNovo = () => {
+    setNovoAberto(true);
+    sincronizarUrlLista(CAMINHO_NOVA_EMPRESA_POPUP);
+  };
+
+  const fecharNovo = () => {
+    setNovoAberto(false);
+    sincronizarUrlLista(CAMINHO_EMPRESAS);
+  };
+
+  const aoCriarEmpresa = (criada: EmpresaCriadaNoPortal) => {
+    setNovoAberto(false);
+    sincronizarUrlLista(CAMINHO_EMPRESAS);
+    setRecemCriada(criada);
+    void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS });
+  };
 
   return (
     <>
@@ -114,6 +189,13 @@ export function ListaEmpresas() {
             className={`${CLASSE_CAMPO_BASE} w-full sm:w-80`}
           />
         </div>
+        {recemCriada && (
+          <div data-testid="empresas.criada-aviso">
+            <Notice tone="success" onClose={() => setRecemCriada(null)}>
+              {TEXTOS_ASSISTENTE_EMPRESA.criadaNaLista(recemCriada.razao_social, recemCriada.codigo)}
+            </Notice>
+          </div>
+        )}
         {acoes.topo}
         {visiveis.length === 0 ? (
           <Panel>
@@ -138,30 +220,49 @@ export function ListaEmpresas() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visiveis.map((e) => (
-                    <tr key={e.id} data-testid={`empresas.linha-${e.codigo}`} className="hover:bg-ground">
-                      <td className={td}>
-                        <Link href={comEmpresa(BKO_EMPRESA_DADOS, e.id)} data-testid={`empresas.abrir-${e.codigo}`} className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline">
-                          {e.razao_social}
-                        </Link>
-                      </td>
-                      <td className={`${td} w-[1%] font-mono whitespace-nowrap`}>{codigoDaLicenca(e.codigo)}</td>
-                      <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>{e.cnpj ? mascararCnpj(e.cnpj) : '—'}</td>
-                      <td className={`${td} w-[1%] whitespace-nowrap`}>
-                        <CelulaPlano empresa={e} />
-                      </td>
-                      <td className={`${td} w-[1%] whitespace-nowrap`} data-testid={`empresas.situacao-${e.codigo}`}>
-                        <Badge tone={tomDoStatus(e.status)}>{rotuloDoStatus(e.status)}</Badge>
-                      </td>
-                      <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>{data(e.criada_em)}</td>
-                      {comAcoes && <td className={`${td} w-[1%] whitespace-nowrap`}>{e.acoes ? <CelulaBackup empresa={{ ...e, acoes: e.acoes }} pedindo={acoes.pedindoBackup.has(e.id)} /> : '—'}</td>}
-                      {comAcoes && (
-                        <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
-                          {e.acoes && <MenuDaEmpresa empresa={{ ...e, acoes: e.acoes }} acoes={acoes.menu({ ...e, acoes: e.acoes })} />}
+                  {visiveis.map((e) => {
+                    const destacada = ehEmpresaRecemCriada(e, recemCriada);
+                    return (
+                      <tr
+                        key={e.id}
+                        data-testid={`empresas.linha-${e.codigo}`}
+                        data-destaque={destacada ? 'recem-criada' : undefined}
+                        className={destacada ? 'bg-[var(--mx-cor-nevoa)]' : 'hover:bg-ground'}
+                      >
+                        <td className={cx(td, destacada && 'border-l-4 border-l-accent')}>
+                          <span className="inline-flex flex-wrap items-center gap-2">
+                            <Link
+                              href={comEmpresa(BKO_EMPRESA_DADOS, e.id)}
+                              data-testid={`empresas.abrir-${e.codigo}`}
+                              className="font-semibold text-ink no-underline hover:text-accent-ink hover:underline"
+                            >
+                              {e.razao_social}
+                            </Link>
+                            {destacada && (
+                              <span data-testid={`empresas.nova-selo-${e.codigo}`}>
+                                <Badge tone="success">{TEXTOS_ASSISTENTE_EMPRESA.seloNova}</Badge>
+                              </span>
+                            )}
+                          </span>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className={`${td} w-[1%] font-mono whitespace-nowrap`}>{codigoDaLicenca(e.codigo)}</td>
+                        <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>{e.cnpj ? mascararCnpj(e.cnpj) : '—'}</td>
+                        <td className={`${td} w-[1%] whitespace-nowrap`}>
+                          <CelulaPlano empresa={e} />
+                        </td>
+                        <td className={`${td} w-[1%] whitespace-nowrap`} data-testid={`empresas.situacao-${e.codigo}`}>
+                          <Badge tone={tomDoStatus(e.status)}>{rotuloDoStatus(e.status)}</Badge>
+                        </td>
+                        <td className={`${td} w-[1%] whitespace-nowrap tabular-nums`}>{data(e.criada_em)}</td>
+                        {comAcoes && <td className={`${td} w-[1%] whitespace-nowrap`}>{e.acoes ? <CelulaBackup empresa={{ ...e, acoes: e.acoes }} pedindo={acoes.pedindoBackup.has(e.id)} /> : '—'}</td>}
+                        {comAcoes && (
+                          <td className={`${td} w-[1%] text-right whitespace-nowrap`}>
+                            {e.acoes && <MenuDaEmpresa empresa={{ ...e, acoes: e.acoes }} acoes={acoes.menu({ ...e, acoes: e.acoes })} />}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </TableScroll>
@@ -170,28 +271,34 @@ export function ListaEmpresas() {
         {acoes.fundo}
       </div>
       <RodapeFixo>
-        <LinkBotao href={CAMINHO_NOVA_EMPRESA} testId="empresas.nova" primario>
+        <Button type="button" variant="primary" data-testid="empresas.nova" onClick={abrirNovo}>
           + {TEXTOS_NOVA_EMPRESA.titulo}
-        </LinkBotao>
+        </Button>
         <BotaoAtualizar
           testId="empresas.atualizar"
           atualizando={q.isFetching}
           aoAtualizar={() => q.refetch()}
         />
       </RodapeFixo>
+      {novoAberto && (
+        <JanelaNovaEmpresa
+          open={novoAberto}
+          onClose={fecharNovo}
+          aoCriar={aoCriarEmpresa}
+          estadoInicial={estadoAssistenteInicial}
+          confirmandoDescarteInicial={confirmandoDescarteInicial}
+          enviandoInicial={enviandoInicial}
+        />
+      )}
     </>
   );
 }
 
+/**
+ * Rota direta `/config/empresas/nova`: preserva favoritos e links diretos montando a `ListaEmpresas` com o assistente em
+ * popup amplo já aberto sobre a lista (FDV-UI-04).
+ */
 export function TelaNovaEmpresa() {
-  const qc = useQueryClient();
   const pode = useSoTimeMacuxi();
-  if (!pode) return <AbrindoAEmpresa />;
-  return (
-    <>
-      <PageHeader title={TEXTOS_NOVA_EMPRESA.titulo} />
-      {/* A lista em cache ainda não tem a empresa nova: invalida antes de ir à página dela (sem o aviso "não encontrada"). */}
-      <NovaEmpresa aoGravar={() => void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS })} />
-    </>
-  );
+  return pode ? <ListaEmpresas abrirNovoInicial /> : <AbrindoAEmpresa />;
 }
