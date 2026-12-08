@@ -310,6 +310,14 @@ export const CAMINHO_ESCOLHER_EMPRESA = noPortal('/escolher-empresa');
 export const CAMINHO_INICIO = INICIO_DO_BKO;
 export const CAMINHO_EMPRESAS = noPortal('/empresas');
 export const CAMINHO_NOVA_EMPRESA = `${CAMINHO_EMPRESAS}/nova`;
+/** URL direta que abre o assistente Nova empresa em popup sobre a lista (FDV-UI-04). */
+export const CAMINHO_NOVA_EMPRESA_POPUP = `${CAMINHO_EMPRESAS}?novo=1`;
+
+/** Retorna `true` quando a query string pede a abertura imediata do popup "Nova empresa" (`?novo=1`). */
+export function urlPedeNovaEmpresa(search: string | null | undefined): boolean {
+  if (!search) return false;
+  return new URLSearchParams(search).get('novo') === '1';
+}
 
 export const caminhoDaEmpresa = (id: string): string => `${CAMINHO_EMPRESAS}/${encodeURIComponent(id)}`;
 

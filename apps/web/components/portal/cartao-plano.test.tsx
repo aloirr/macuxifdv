@@ -87,8 +87,8 @@ describe('Nova empresa sem planos', () => {
     expect(html).toMatch(/<input type="checkbox" data-testid="empresa\.modulo-catalogo"(?![^>]*checked)/);
     expect(html).toContain('>Criar empresa<');
   });
-  it('com o catálogo: Plano, Adicionais e Ciclo', () => {
-    const html = renderizar(<NovaEmpresa />);
+  it('com o catálogo: Plano, Adicionais e Ciclo na etapa 2 do assistente', () => {
+    const html = renderizar(<NovaEmpresa estadoInicial={{ etapa: 2 }} />);
     expect(html).toContain('data-testid="empresa.plano-pme"');
     expect(html).not.toContain('data-testid="empresa.modulo-vendedor"');
   });

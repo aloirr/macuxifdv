@@ -11,15 +11,19 @@ import {
   codigoDaUf,
   codigoLivre,
   corpoDaNovaEmpresa,
+  criarTravaDeEnvio,
   erroDoAdminNaApi,
   errosDaNovaEmpresa,
   errosDoAdmin,
+  executarCriacaoEmpresaComPlano,
   guardarEmpresaCriada,
   problemasDoPlano,
   retirarEmpresaCriada,
   semChaves,
   TEXTOS_ADMIN,
+  TEXTOS_ASSISTENTE_EMPRESA,
   TEXTOS_NOVA_EMPRESA,
+  type ChamarPortalFn,
   type FormNovaEmpresa,
 } from './portal-nova-empresa';
 import { planoExemplo } from './portal-planos.fixture';
@@ -138,5 +142,87 @@ describe('corpo da Nova empresa (§4, §11.3)', () => {
     guardarEmpresaCriada('t1', 'am4821');
     expect(retirarEmpresaCriada('t1')).toBe('am4821');
     expect(retirarEmpresaCriada('t1')).toBeNull();
+  });
+});
+
+describe('assistente em popup: trava de duplo clique e reserva de código (FDV-UI-04)', () => {
+  it('bloqueia duplo clique concorrente no envio e libera após finalizar', async () => {
+    const trava = criarTravaDeEnvio();
+    let execucoes = 0;
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+
+    const p1 = trava(async () => {
+      execucoes += 1;
+      await espera;
+      return 'criada';
+    });
+    const p2 = trava(async () => {
+      execucoes += 1;
+      return 'duplicada';
+    });
+
+    liberar();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(execucoes).toBe(1);
+    expect(r1).toBe('criada');
+    expect(r2).toBeUndefined();
+
+    const r3 = await trava(async () => {
+      execucoes += 1;
+      return 'nova-tentativa';
+    });
+    expect(execucoes).toBe(2);
+    expect(r3).toBe('nova-tentativa');
+  });
+
+  it('sorteia código livre pela UF quando o campo código/slug fica vazio e recusa código manual já em uso', async () => {
+    const codigosSimulados: string[] = [];
+    const chamarSorteio: ChamarPortalFn = async (_caminho, opcoes) => {
+      const corpo = opcoes?.corpo as { codigo: string; simular: boolean };
+      if (corpo.simular) {
+        codigosSimulados.push(corpo.codigo);
+        return {
+          tenant_id: null,
+          codigo: corpo.codigo,
+          resultado: codigosSimulados.length === 1 ? 'sem_mudanca' : 'criado',
+          modulos_adicionados: [],
+          parametros_gravados: [],
+          avisos: [],
+        } as never;
+      }
+      return {
+        tenant_id: '0b6f1a52-5c1e-4c4e-9a43-000000000088',
+        codigo: corpo.codigo,
+        resultado: 'criado',
+        modulos_adicionados: ['core'],
+        parametros_gravados: [],
+        avisos: [],
+      } as never;
+    };
+
+    const numeros = [1001, 2002];
+    const criada = await executarCriacaoEmpresaComPlano(form, {
+      chamar: chamarSorteio,
+      sortearNumero: () => numeros.shift() ?? 3003,
+    });
+    expect(codigosSimulados).toEqual(['am1001', 'am2002']);
+    expect(criada.codigo).toBe('am2002');
+
+    const chamarEmUso: ChamarPortalFn = async () =>
+      ({
+        tenant_id: null,
+        codigo: 'am2290',
+        resultado: 'sem_mudanca',
+        modulos_adicionados: [],
+        parametros_gravados: [],
+        avisos: [],
+      }) as never;
+
+    await expect(
+      executarCriacaoEmpresaComPlano({ ...form, codigo: 'am2290' }, { chamar: chamarEmUso, sortearNumero: () => 1 }),
+    ).rejects.toMatchObject({ status: 409, codigo: 'CODIGO_EM_USO', message: TEXTOS_ASSISTENTE_EMPRESA.codigoEmUso });
   });
 });

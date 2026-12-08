@@ -10,10 +10,21 @@
  */
 import { ehUf } from '@macuxi/comum/endereco';
 import { faltasNaSenha, mensagemDaSenha, textoDoErroDaSenha } from '@macuxi/core/contracts';
-import { AdminInicialEmpresaSchema, CriarEmpresaComPlanoSchema, type CriarEmpresaComPlanoResposta } from '@macuxi/platform-sdk';
+import {
+  AdminInicialEmpresaSchema,
+  CriarEmpresaComPlanoRespostaSchema,
+  CriarEmpresaComPlanoSchema,
+  type ConsultaCnpjResposta,
+  type CriarEmpresaComPlanoResposta,
+  type PorteEmpresa,
+  type SituacaoCadastral,
+} from '@macuxi/platform-sdk';
 
-import { ErroPortal } from './portal-api';
-import { adicionaisDaEscolha, errosDaEscolha, mensagensDosProblemas, type EscolhaDaTela } from './portal-planos';
+import { ErroPortal, type OpcoesChamada } from './portal-api';
+import { CAMPOS_VAZIOS, cnpjLiberaCriar, textoDoEstadoCnpj, type CamposDaReceita, type EstadoCnpj } from './portal-cnpj';
+import { codigoDaLicenca } from './portal-formato';
+import { adicionaisDaEscolha, ESCOLHA_VAZIA, errosDaEscolha, mensagensDosProblemas, type EscolhaDaTela } from './portal-planos';
+import { ROTAS_PORTAL } from './portal-rotas';
 
 export const TEXTOS_NOVA_EMPRESA = Object.freeze({
   titulo: 'Nova empresa',
@@ -24,6 +35,34 @@ export const TEXTOS_NOVA_EMPRESA = Object.freeze({
   escolhaUf: 'Escolha a UF.',
   // o código já está no cabeçalho da página da empresa (RD-2614)
   criada: 'Empresa criada.',
+});
+
+/** Etapas oficiais do assistente "Nova empresa" em popup amplo (FDV-UI-04). */
+export const ETAPAS_NOVA_EMPRESA = Object.freeze([
+  { numero: 1, titulo: 'Empresa e CNPJ' },
+  { numero: 2, titulo: 'Plano, módulos e licenças' },
+  { numero: 3, titulo: 'Administrador inicial' },
+  { numero: 4, titulo: 'Conferência' },
+] as const);
+
+export type EtapaNovaEmpresa = (typeof ETAPAS_NOVA_EMPRESA)[number]['numero'];
+
+export const TEXTOS_ASSISTENTE_EMPRESA = Object.freeze({
+  continuar: 'Continuar',
+  voltarEtapa: 'Voltar etapa',
+  cancelar: 'Cancelar',
+  subtituloEtapa: (etapa: EtapaNovaEmpresa) => {
+    const item = ETAPAS_NOVA_EMPRESA[etapa - 1] ?? ETAPAS_NOVA_EMPRESA[0];
+    return `Etapa ${etapa} de ${ETAPAS_NOVA_EMPRESA.length} · ${item.titulo}`;
+  },
+  codigoPlaceholder: 'Automático (UF + 4 dígitos)',
+  codigoInvalido: 'Use de 2 a 40 letras minúsculas, dígitos ou hífen.',
+  codigoEmUso: 'Este código já está em uso. Escolha outro ou deixe em branco.',
+  codigoAutomaticoResumo: 'Automático (gerado pela UF)',
+  cnpjObrigatorio: 'Consulte um CNPJ ativo na Receita para continuar.',
+  cnpjBuscando: 'Aguarde a consulta na Receita.',
+  criadaNaLista: (razaoSocial: string, codigo: string) => `Empresa ${razaoSocial} (${codigoDaLicenca(codigo)}) criada.`,
+  seloNova: 'Nova',
 });
 
 /** Textos do bloco "Administrador da empresa" (§4 item 3; RD-0272), os mesmos no passo antigo (RD-2620). */
@@ -59,6 +98,39 @@ export interface FormNovaEmpresa {
   admin: AdminDoForm;
   /** Chave de idempotência da assinatura (`EscolhaNaCriacaoSchema.pedido_id`), gerada no portal. */
   pedido_id: string;
+  /** Código/slug opcional digitado pelo operador; vazio = sorteado automaticamente pela UF. */
+  codigo?: string;
+}
+
+/** Resultado retornado à `ListaEmpresas` após criar a empresa sem navegar para fora. */
+export interface EmpresaCriadaNoPortal {
+  tenant_id: string;
+  codigo: string;
+  razao_social: string;
+}
+
+/** Mesmo formato aceito pelo `CodigoTenant` do SDK (2 a 40 letras minúsculas, dígitos ou hífen). */
+const CODIGO_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
+
+/** Normaliza a digitação do campo opcional de código/slug (minúsculas, letras, dígitos e hífen, até 40 chars). */
+export function normalizarCodigoSlug(valor: string): string {
+  return valor
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '')
+    .slice(0, 40);
+}
+
+/** Erro do código/slug opcional (vazio = válido, pois será sorteado pela UF). */
+export function erroDoCodigoOpcional(valor: string): string | null {
+  const limpo = valor.trim().toLowerCase();
+  if (!limpo) return null;
+  return CODIGO_SLUG_RE.test(limpo) ? null : TEXTOS_ASSISTENTE_EMPRESA.codigoInvalido;
+}
+
+/** Porte extraído da consulta da Receita, inferindo `MEI` também pelo `regime_tributario`. */
+export function porteDaConsulta(r: Pick<ConsultaCnpjResposta, 'porte' | 'regime_tributario'>): PorteEmpresa | null {
+  if (r.porte) return r.porte;
+  return r.regime_tributario === 'mei' ? 'MEI' : null;
 }
 
 /**
@@ -115,26 +187,216 @@ export function corpoDaNovaEmpresa(f: FormNovaEmpresa, codigo: string, simular: 
 }
 
 /** Mensagens em pt-BR para as falhas do Zod nos campos da empresa. */
-const MENSAGEM_DO_CAMPO: Readonly<Record<string, string>> = {
+const MENSAGEM_DO_CAMPO = Object.freeze({
   razao_social: 'Informe a razão social, de 2 a 200 caracteres.',
   cnpj: 'CNPJ inválido. Confira os 14 dígitos.',
   fuso: 'Escolha o fuso da empresa.',
-};
+});
 
-/** Erros por campo do formulário inteiro (empresa, UF, plano, adicionais e administrador). */
+/** Erros por campo do formulário inteiro (empresa, UF, código opcional, plano, adicionais e administrador). */
 export function errosDaNovaEmpresa(f: FormNovaEmpresa): Record<string, string> {
   const e: Record<string, string> = {};
   if (!ehUf(f.uf)) e.uf = TEXTOS_NOVA_EMPRESA.escolhaUf;
+  const erroCod = erroDoCodigoOpcional(f.codigo ?? '');
+  if (erroCod) e.codigo = erroCod;
   // o código ainda não foi sorteado aqui: um válido só para conferir o resto do corpo
   const p = CriarEmpresaComPlanoSchema.safeParse(corpoDaNovaEmpresa(f, 'am0000', false));
   if (!p.success) {
     for (const i of p.error.issues) {
       const k = String(i.path[0] ?? '');
-      const msg = MENSAGEM_DO_CAMPO[k];
-      if (msg) e[k] ??= msg;
+      if (k === 'razao_social' || k === 'cnpj' || k === 'fuso') e[k] ??= MENSAGEM_DO_CAMPO[k];
     }
   }
   return { ...e, ...errosDaEscolha(f.escolha), ...errosDoAdmin(f.admin) };
+}
+
+/** Validação pura da Etapa 1 (Empresa e CNPJ), aceitando MEI e razão social longa (> 60 caracteres, até 200). */
+export function errosDaEtapa1(dados: {
+  cnpj: string;
+  estadoCnpj: EstadoCnpj;
+  situacao: SituacaoCadastral | null;
+  razao_social: string;
+  uf: string;
+  fuso: string;
+  codigo: string;
+}): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!cnpjLiberaCriar(dados.estadoCnpj)) {
+    if (dados.estadoCnpj === 'buscando') e.cnpj = TEXTOS_ASSISTENTE_EMPRESA.cnpjBuscando;
+    else e.cnpj = textoDoEstadoCnpj(dados.estadoCnpj, dados.situacao) ?? TEXTOS_ASSISTENTE_EMPRESA.cnpjObrigatorio;
+  }
+  const razao = dados.razao_social.trim();
+  if (razao.length < 2 || razao.length > 200) e.razao_social = MENSAGEM_DO_CAMPO.razao_social;
+  if (!ehUf(dados.uf)) e.uf = TEXTOS_NOVA_EMPRESA.escolhaUf;
+  if (dados.fuso.trim().length < 3) e.fuso = MENSAGEM_DO_CAMPO.fuso;
+  const erroCod = erroDoCodigoOpcional(dados.codigo);
+  if (erroCod) e.codigo = erroCod;
+  return e;
+}
+
+/** Validação pura da Etapa 2 (Plano, módulos e licenças). */
+export function errosDaEtapa2(escolha: EscolhaDaTela): Record<string, string> {
+  return errosDaEscolha(escolha);
+}
+
+/** Validação pura da Etapa 3 (Administrador inicial). */
+export function errosDaEtapa3(admin: AdminDoForm): Record<string, string> {
+  return errosDoAdmin(admin);
+}
+
+/** Estado completo do assistente em popup, preservado ao avançar e voltar entre as 4 etapas. */
+export interface EstadoAssistenteNovaEmpresa {
+  etapa: EtapaNovaEmpresa;
+  cnpj: string;
+  estadoCnpj: EstadoCnpj;
+  situacao: SituacaoCadastral | null;
+  campos: CamposDaReceita;
+  codigo: string;
+  cnae: string;
+  porte: PorteEmpresa | null;
+  fuso: string;
+  escolha: EscolhaDaTela;
+  admin: AdminDoForm;
+  pedidoId: string;
+  erros: Record<string, string>;
+  erro: string | null;
+  erroAdmin: string | null;
+  problemasPlano: string[] | null;
+  destacarSenha: boolean;
+}
+
+export function criarEstadoInicialAssistente(pedidoId: string, parcial: Partial<EstadoAssistenteNovaEmpresa> = {}): EstadoAssistenteNovaEmpresa {
+  return {
+    etapa: 1,
+    cnpj: '',
+    estadoCnpj: 'vazio',
+    situacao: null,
+    campos: { ...CAMPOS_VAZIOS },
+    codigo: '',
+    cnae: '',
+    porte: null,
+    fuso: 'America/Manaus',
+    escolha: { ...ESCOLHA_VAZIA, adicionais: {} },
+    admin: { nome: '', email: '', senha: '' },
+    pedidoId,
+    erros: {},
+    erro: null,
+    erroAdmin: null,
+    problemasPlano: null,
+    destacarSenha: false,
+    ...parcial,
+  };
+}
+
+/** Indica se houve qualquer dado digitado ou selecionado no assistente (alimenta a guarda "Descartar as alterações?"). */
+export function assistenteAlterado(s: Pick<EstadoAssistenteNovaEmpresa, 'cnpj' | 'campos' | 'codigo' | 'fuso' | 'escolha' | 'admin'>): boolean {
+  if (s.cnpj.trim() !== '') return true;
+  if (s.codigo.trim() !== '') return true;
+  if (s.fuso !== 'America/Manaus') return true;
+  if (Object.values(s.campos).some((v) => v.trim() !== '')) return true;
+  if (s.escolha.plano !== null || s.escolha.ciclo !== 'mensal' || s.escolha.teste || Object.keys(s.escolha.adicionais).length > 0) return true;
+  if (s.admin.nome.trim() !== '' || s.admin.email.trim() !== '' || s.admin.senha !== '') return true;
+  return false;
+}
+
+/** Avança uma etapa no assistente validando somente os campos da etapa atual e preservando 100% dos valores digitados. */
+export function avancarEtapaAssistente(s: EstadoAssistenteNovaEmpresa): EstadoAssistenteNovaEmpresa {
+  if (s.etapa === 1) {
+    const erros = errosDaEtapa1({
+      cnpj: s.cnpj,
+      estadoCnpj: s.estadoCnpj,
+      situacao: s.situacao,
+      razao_social: s.campos.razao_social,
+      uf: s.campos.uf,
+      fuso: s.fuso,
+      codigo: s.codigo,
+    });
+    if (Object.keys(erros).length > 0) return { ...s, erros, erro: TEXTOS_NOVA_EMPRESA.confira };
+    return { ...s, etapa: 2, erros: {}, erro: null };
+  }
+  if (s.etapa === 2) {
+    const erros = errosDaEtapa2(s.escolha);
+    if (Object.keys(erros).length > 0) return { ...s, erros, erro: TEXTOS_NOVA_EMPRESA.confira };
+    return { ...s, etapa: 3, erros: {}, erro: null, problemasPlano: null };
+  }
+  if (s.etapa === 3) {
+    const erros = errosDaEtapa3(s.admin);
+    const destacarSenha = s.admin.senha !== '' && faltasNaSenha(s.admin.senha).length > 0;
+    if (Object.keys(erros).length > 0) return { ...s, erros, erro: TEXTOS_NOVA_EMPRESA.confira, destacarSenha };
+    return { ...s, etapa: 4, erros: {}, erro: null, erroAdmin: null, destacarSenha: false };
+  }
+  return s;
+}
+
+/** Volta uma etapa (ou vai para etapa anterior) preservando 100% dos valores digitados. */
+export function voltarEtapaAssistente(s: EstadoAssistenteNovaEmpresa, destino?: EtapaNovaEmpresa): EstadoAssistenteNovaEmpresa {
+  const proxima = destino && destino < s.etapa ? destino : ((Math.max(1, s.etapa - 1) as EtapaNovaEmpresa));
+  return { ...s, etapa: proxima, erro: null };
+}
+
+/** Trava síncrona reentrante contra duplo clique no envio (bloqueia chamadas concorrentes antes do re-render). */
+export function criarTravaDeEnvio() {
+  let ocupada = false;
+  return async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    if (ocupada) return undefined;
+    ocupada = true;
+    try {
+      return await fn();
+    } finally {
+      ocupada = false;
+    }
+  };
+}
+
+/** Tipo injetável da chamada ao portal (permite testar criação, sorteio de código e trava de duplo clique sem rede). */
+export type ChamarPortalFn = <T = unknown>(caminho: string, opcoes?: OpcoesChamada<T>) => Promise<T>;
+
+/** Executa a conferência de código livre (`simular: true`) e a criação (`simular: false`) em `POST /v1/plataforma/empresas-com-plano`. */
+export async function executarCriacaoEmpresaComPlano(
+  form: FormNovaEmpresa,
+  deps: { chamar: ChamarPortalFn; sortearNumero: () => number },
+): Promise<EmpresaCriadaNoPortal> {
+  const codigoManual = form.codigo?.trim().toLowerCase() ?? '';
+  let codigoEscolhido: string | null = null;
+
+  if (codigoManual) {
+    const previa = await deps.chamar(ROTAS_PORTAL.empresaComPlano, {
+      metodo: 'POST',
+      corpo: corpoDaNovaEmpresa(form, codigoManual, true),
+      schema: CriarEmpresaComPlanoRespostaSchema,
+    });
+    if (!codigoLivre(previa)) throw new ErroPortal(409, 'CODIGO_EM_USO', TEXTOS_ASSISTENTE_EMPRESA.codigoEmUso);
+    codigoEscolhido = codigoManual;
+  } else {
+    for (let i = 0; i < SORTEIOS_DO_CODIGO; i++) {
+      const candidato = codigoDaUf(form.uf, deps.sortearNumero());
+      const previa = await deps.chamar(ROTAS_PORTAL.empresaComPlano, {
+        metodo: 'POST',
+        corpo: corpoDaNovaEmpresa(form, candidato, true),
+        schema: CriarEmpresaComPlanoRespostaSchema,
+      });
+      if (codigoLivre(previa)) {
+        codigoEscolhido = candidato;
+        break;
+      }
+    }
+  }
+
+  if (!codigoEscolhido) throw new Error('Não foi possível reservar um código livre. Tente de novo.');
+
+  const resposta = await deps.chamar(ROTAS_PORTAL.empresaComPlano, {
+    metodo: 'POST',
+    corpo: corpoDaNovaEmpresa(form, codigoEscolhido, false),
+    schema: CriarEmpresaComPlanoRespostaSchema,
+  });
+
+  if (!resposta.tenant_id) throw new Error('A API não devolveu o identificador da empresa criada.');
+
+  return {
+    tenant_id: resposta.tenant_id,
+    codigo: resposta.codigo,
+    razao_social: form.razao_social.trim(),
+  };
 }
 
 /**
