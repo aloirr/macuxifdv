@@ -56,9 +56,9 @@ export interface AcaoProduto<C = unknown> {
   Folha?: C;
   /**
    * Fallback (ou ação direta sem folha): se devolver um texto (direto ou ao resolver), o Catálogo o avisa; `void` não avisa.
-   * Opcional quando `Folha` está presente.
+   * Mantido obrigatório para retrocompatibilidade com consumidores e testes; quando `Folha` está presente, a folha tem precedência.
    */
-  abrir?: (ctx: ContextoProduto) => void | string | Promise<void | string>;
+  abrir: (ctx: ContextoProduto) => void | string | Promise<void | string>;
 }
 
 export interface SlotsCatalogo<C = unknown> {
@@ -104,7 +104,7 @@ export function propsDaFolhaAcaoProduto(
  * Executa a ação e entrega o texto devolvido (se houver) a `avisar`. Erro da ação
  * não vira aviso aqui (fica com quem registrou a ação); texto vazio não avisa.
  */
-export async function executarAcaoProduto(acao: Pick<AcaoProduto, 'abrir'>, ctx: ContextoProduto, avisar: (texto: string) => void): Promise<void> {
+export async function executarAcaoProduto(acao: Partial<Pick<AcaoProduto, 'abrir'>>, ctx: ContextoProduto, avisar: (texto: string) => void): Promise<void> {
   if (!acao.abrir) return;
   const r = await acao.abrir(ctx);
   if (typeof r === 'string' && r.trim() !== '') avisar(r);
