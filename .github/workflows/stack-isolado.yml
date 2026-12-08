@@ -428,7 +428,7 @@ jobs:
           grep -q 'banco macuxi criado (primeiro deploy)' "$l" || falta "não criou o banco"
           grep -q 'certificado conferido' "$l" || falta "TLS sem verify-full (a CA do job estava em certs/)"
           grep -q 'admin sem SUPERUSER e sem BYPASSRLS' "$l" || falta "o admin do teste não é o do DBaaS"
-          grep -Eq 'extensão vector 0\.[89]' "$l" || falta "sem a extensão vector >= 0.8"
+          grep -Eq 'extensão vector (0\.[89]|[1-9][0-9]*\.[0-9]+)' "$l" || falta "sem a extensão vector >= 0.8"
           grep -q 'papéis: macuxi_app e macuxi_worker com LOGIN' "$l" || falta "papéis"
           grep -q 'admin herda o macuxi_manutencao' "$l" || falta "0031"
           grep -q 'super-admin: plataforma.sa_\* só pelo macuxi_portal, sem grant em tabela' "$l" || falta "T-0091: sa_* fora do macuxi_portal"
