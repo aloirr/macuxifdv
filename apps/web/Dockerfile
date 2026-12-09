@@ -45,8 +45,8 @@ RUN find . ! -type d ! \( -name package.json -o -name pnpm-lock.yaml -o -name pn
 FROM base AS build
 COPY --from=manifestos /app/ ./
 # Só o BKO e o que ele importa (pacotes e módulos do monorepo). --frozen-lockfile: exatamente o lock do commit.
-# O cache da store fica para builds locais repetidos (no CI quem economiza é o cache da camada).
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+# O cache da store fica para builds locais repetidos e BuildKit GHA (`cache-from: type=gha,mode=max`).
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --filter "web..."
 # Agora o código (o .dockerignore deixa os node_modules de fora: os instalados acima ficam intactos).
@@ -59,9 +59,14 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_VERSAO=$NEXT_PUBLIC_VERSAO \
     MACUXI_NEXT_STANDALONE=1 \
     NODE_ENV=production
-RUN pnpm --filter web exec next build
+# Cache de compilação isolado em .next/cache (nunca copiado para o estágio `final`); secret opcional nunca vai para ARG/ENV.
+RUN --mount=type=secret,id=next_actions_key,required=false \
+    --mount=type=cache,id=macuxifdv-next-cache,target=/app/apps/web/.next/cache,sharing=locked \
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/next_actions_key 2>/dev/null || true)" \
+    pnpm --filter web exec next build
 
 FROM node:24-bookworm-slim AS final
+LABEL org.opencontainers.image.source="https://github.com/aloirr/macuxifdv"
 # HOSTNAME explícito: o Docker preenche HOSTNAME com o id do container e o server.js do standalone escuta nele.
 # Sem MACUXI_BKO_ORIGEM aqui: a origem ficou gravada no next build (ver o cabeçalho).
 ENV NODE_ENV=production \
