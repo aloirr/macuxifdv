@@ -16,6 +16,7 @@ export const EmpresaCadastroSchema = z
     cnpj: z.string().nullable(),
     razao_social: z.string(),
     nome_fantasia: z.string().nullable(),
+    slug_subdominio: z.string().nullable().optional(),
     logradouro: z.string().nullable(),
     numero: z.string().nullable(),
     complemento: z.string().nullable(),
