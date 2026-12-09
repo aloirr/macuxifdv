@@ -139,6 +139,7 @@ if [ -f "$DIR_CONFIG/setup-concluido.json" ]; then
   log "executando as 4 provas obrigatórias pós-deploy (versão=$VERSAO, migracao_head=$MIGRACAO_HEAD)"
   if ! node "$VERIFICADOR_BIN" \
     --versao "$VERSAO" \
+    --pasta "$DIR_APP" \
     --api-url "$API_URL" \
     --web-url "$WEB_URL" \
     --container-api "$CONTAINER_API" \
