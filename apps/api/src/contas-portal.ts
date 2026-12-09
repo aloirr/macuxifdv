@@ -43,10 +43,12 @@ export function registrarRotasContasPortal(
   deps: {
     autenticar: AutenticarPortal;
     acessoPortal: AcessoBanco;
+    acessoApp?: AcessoBanco;
     identidadesErp?: PortaIdentidadesErp;
   },
 ): void {
   const erp = deps.identidadesErp ?? portaIdentidadesErpVazia;
+  const acessoApp = deps.acessoApp ?? deps.acessoPortal;
 
   app.patch('/v1/plataforma/empresas/:tenant_id/subdominio', async (req, reply) => {
     const quem = await exigirSuperAdmin(
@@ -231,7 +233,7 @@ export function registrarRotasContasPortal(
             );
           });
         } else if (corpo.fdv_ativo === true && slugSub && senhaHash) {
-          await deps.acessoPortal.semTenant(async (c) => {
+          await acessoApp.semTenant(async (c) => {
             const t = await c.query<{ id: string }>(
               'select id from plataforma.tenant where lower(slug_subdominio) = lower($1) and deleted_at is null limit 1',
               [slugSub],
@@ -287,7 +289,7 @@ export function registrarRotasContasPortal(
     if (!email || !email.includes('@')) {
       throw new ErroHttp(400, 'VALIDACAO', 'Informe um e-mail válido.');
     }
-    await deps.acessoPortal.semTenant(async (c) => {
+    await acessoApp.semTenant(async (c) => {
       await c.query('select plataforma.identidade_sincronizar_local($1, $2, $3, $4)', [email, null, false, null]);
     });
     await erp.sincronizar({ email, ativa: false });

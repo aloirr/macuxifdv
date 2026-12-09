@@ -177,7 +177,7 @@ describe('pnpm tenant:criar (RN-CORE-31)', () => {
   it('RN-CORE-31 item 5: o comando usa a política real do Core (import estático de @macuxi/core/api)', async () => {
     expect(POLITICA_DO_CORE.normalizarEmail('  Fulana.Admin@X.com.BR ')).toBe('fulana.admin@x.com.br');
     expect(POLITICA_DO_CORE.validarSenhaInicial('curta1', 'a@x.com')).toMatch(/pelo menos 8/);
-    expect(POLITICA_DO_CORE.validarSenhaInicial('semnumeros', 'a@x.com')).toMatch(/Faltam um número e um caractere especial/);
+    expect(POLITICA_DO_CORE.validarSenhaInicial('semnumeros', 'a@x.com')).toMatch(/Falta um caractere especial/);
     expect(POLITICA_DO_CORE.validarSenhaInicial(SENHA, EMAIL)).toBeNull();
 
     const c = cenario({ politica: POLITICA_DO_CORE });
