@@ -7,6 +7,8 @@ cd "${RAIZ}" || exit 2
 
 PG_LOCAL="db/scripts/pg-local.sh"
 MODO=afetados
+SELETOR_MODO=shadow
+SELETOR_RESUMO=""
 PG_LOCAL_REF=""
 SAIDA=""
 SEM_TESTS=0
@@ -24,6 +26,7 @@ uso() {
 Uso (raiz do repositório): bash tests/scripts/rodar-antes-do-push.sh [opções]   (detalhes: docs/testes/antes-do-push.md)
   (nenhuma)              afetados contra origin/main (o que vai no PR)
   --tudo                 todos os pacotes, o passo sem superusuário e tests/
+  --modo <shadow|seletivo> modo do seletor de impacto em tests/ (padrão: shadow; seletivo travado por padrão)
   --pacote <nome>        só esses pacotes, mais tests/ (repetível)
   --so-tests             só pnpm test:tests
   --arquivo <caminho>    só esses arquivos de tests/ (repetível)
@@ -36,6 +39,11 @@ USO
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --tudo) MODO=tudo ;;
+    --modo)
+      [[ -n "${2:-}" ]] || erro "--modo exige shadow ou seletivo"
+      SELETOR_MODO="$2"
+      shift
+      ;;
     --pacote)
       [[ -n "${2:-}" ]] || erro "--pacote exige o nome do pacote (ex.: @macuxi/db)"
       MODO=pacotes
@@ -68,6 +76,8 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+SELETOR_MODO="$(node tests/scripts/seletor-impacto.mjs validar-modo --modo "${SELETOR_MODO}")" || exit 2
 
 for a in "${ARQUIVOS[@]}"; do
   [[ -f "${a}" || -f "tests/${a}" ]] || erro "arquivo não encontrado: ${a}"
@@ -202,10 +212,14 @@ etapa() {
   seg=$((fim - ini))
   read -r p f s <<<"$(contar "${log}")"
   if [[ "${codigo}" -eq 0 ]]; then res="verde"; else res="**VERMELHO** (saída ${codigo})"; FALHOU=1; fi
+  ETAPA_ULTIMO_LOG="${log}"
+  ETAPA_ULTIMO_SEG="${seg}"
   LINHAS+=("| ${nome} | \`${cmd}\` | $((seg / 60))min$(printf '%02d' $((seg % 60)))s | ${p} | ${f} | ${s} | ${res} |")
   msg "■ ${nome}: ${res} em ${seg}s (${p} passados, ${f} falhos, ${s} pulados; log ${log})"
 }
 
+ETAPA_ULTIMO_LOG=""
+ETAPA_ULTIMO_SEG=0
 INICIO="$(date +%s)"
 if [[ "${RODAR_PACOTES}" -eq 1 ]]; then
   etapa "pacotes" "pnpm exec turbo run test --continue ${FILTRO}"
@@ -223,7 +237,17 @@ if [[ "${DB_SEM_SUPER}" -eq 1 ]]; then
   fi
 fi
 if [[ "${RODAR_TESTS}" -eq 1 ]]; then
-  etapa "tests/" "pnpm test:tests${ARQUIVOS[*]:+ ${ARQUIVOS[*]}}"
+  if [[ ${#ARQUIVOS[@]} -eq 0 ]]; then
+    SELETOR_JSON="${LOGS}/seletor-impacto.json"
+    node tests/scripts/seletor-impacto.mjs selecionar --base "${BASE_SHA}" >"${SELETOR_JSON}" 2>/dev/null || true
+    # Modo shadow (padrao ativo): executa 100% de tests/ sem reducao prematura.
+    etapa "tests/" "pnpm test:tests"
+    if [[ -s "${SELETOR_JSON}" ]]; then
+      SELETOR_RESUMO="$(node tests/scripts/seletor-impacto.mjs comparar --selecao "${SELETOR_JSON}" --log "${ETAPA_ULTIMO_LOG}" --tempo-total "${ETAPA_ULTIMO_SEG}" 2>/dev/null || true)"
+    fi
+  else
+    etapa "tests/" "pnpm test:tests ${ARQUIVOS[*]}"
+  fi
 fi
 TOTAL=$(($(date +%s) - INICIO))
 
@@ -249,7 +273,8 @@ BLOCO="$(
 - **Base:** \`origin/main\` (merge-base \`${BASE_SHA}\`), ${N_ARQUIVOS} arquivo(s) alterado(s), escopo \`${ESCOPO}\`, modo \`${MODO}\`
 - **Ambiente:** Node $(node -v), PostgreSQL ${PG_VERSAO} local sem Docker (5432 superusuário, 5433 sem superusuário)${MACUXI_PG_SEM_VECTOR:+, sem pgvector}
 - **Comando:** \`bash tests/scripts/rodar-antes-do-push.sh${ORIGINAIS[*]:+$(printf ' %q' "${ORIGINAIS[@]}")}\`
-- **Tempo total:** $((TOTAL / 60))min$(printf '%02d' $((TOTAL % 60)))s
+- **Tempo total:** $((TOTAL / 60))min$(printf '%02d' $((TOTAL % 60)))s${SELETOR_RESUMO:+
+- **Seletor por grafo (modo \`${SELETOR_MODO}\`):** \`${SELETOR_RESUMO}\`}
 
 | Etapa | Comando | Tempo | Passados | Falhos | Pulados | Resultado |
 |---|---|---|---|---|---|---|
