@@ -64,6 +64,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/pos-compactacao.mjs",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreToolUse": [
