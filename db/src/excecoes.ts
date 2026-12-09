@@ -54,6 +54,9 @@ export const TABELAS_SEM_TENANT_ID = {
   'plataforma.ia_provedor_config': 'cofre cifrado dos provedores IA (0128, ADR 0090), fora dos tenants; só por função',
   'plataforma.ia_trava_global': 'travas financeiras globais do Assistente IA (0128, ADR 0090), fora dos tenants; só por função',
   'plataforma.ia_resumo_executivo': 'resumos executivos anônimos do Assistente IA (0128, ADR 0090), fora dos tenants; só por função',
+  /** Biblioteca de Conhecimento e Suporte Técnico (0142, T-0251): catálogo global de manuais e protocolos de suporte; só por função. */
+  'plataforma.biblioteca_manual': 'catálogo global da Biblioteca de Conhecimento (0142, T-0251), fora dos tenants; só por função SECURITY DEFINER (RN-BIB-02)',
+  'plataforma.suporte_chamado': 'registro de protocolos de chamados de Suporte Técnico (0142, T-0251), fora dos tenants; só por função SECURITY DEFINER',
 } as const;
 
 /**
@@ -89,6 +92,9 @@ export const TABELAS_SO_POR_FUNCAO = [
   'plataforma.ia_provedor_config',
   'plataforma.ia_trava_global',
   'plataforma.ia_resumo_executivo',
+  /** 0142 (T-0251): Biblioteca de Conhecimento e Suporte Técnico; acesso exclusivo via funções SECURITY DEFINER. */
+  'plataforma.biblioteca_manual',
+  'plataforma.suporte_chamado',
 ] as const;
 
 /**
