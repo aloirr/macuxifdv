@@ -11,7 +11,7 @@
  *   - `operacao` → redireciona automaticamente para `/login`;
  *   - `manutencao_banco` → exibe apenas aviso limpo de manutenção (nunca reabre setup em queda do banco);
  * - Banco de Dados e E-mail (SMTP) configuráveis em qualquer ordem (reutilizando `<PainelSmtp modo="setup" />`);
- * - 1º Superadmin só libera quando `etapas.banco === 'ativo'` (senha inicial >= 12 caracteres);
+ * - 1º Superadmin só libera quando `etapas.banco === 'ativo'` (regra global: mínimo 8 caracteres, letras e especial);
  * - Zero presets/sugestões não autorizadas, zero cor literal, apenas `<Button>` canônico, zero vazamento de senhas.
  */
 import { useEffect, useId, useState, type FormEvent } from 'react';
@@ -857,7 +857,7 @@ export function ConteudoPrimeiraConfiguracao({
                   disabled={!superadminLiberado}
                   visivel={verSenhaSuperadmin}
                   onAlternar={() => setVerSenhaSuperadmin((v) => !v)}
-                  placeholder="Mínimo 12 caracteres"
+                  placeholder="Mínimo 8 caracteres, letras e especial"
                   value={formSuperadmin.senha}
                   onChange={(e) => setFormSuperadmin((p) => ({ ...p, senha: e.target.value }))}
                 />

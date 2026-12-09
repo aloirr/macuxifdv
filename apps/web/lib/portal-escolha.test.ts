@@ -339,9 +339,9 @@ describe('fluxo no modo falso (mesmos schemas da API)', () => {
     const sem = await responderFalso('POST', ROTAS_PORTAL.empresas, empresa, com(s));
     expect(sem.status).toBe(422);
     expect(((await sem.json()) as { codigo: string }).codigo).toBe('RN-CORE-34');
-    const fraca = await responderFalso('POST', ROTAS_PORTAL.empresas, { ...empresa, admin: { nome: 'Ana', email: 'ana@nova.com.br', senha: 'semnumero' } }, com(s));
+    const fraca = await responderFalso('POST', ROTAS_PORTAL.empresas, { ...empresa, admin: { nome: 'Ana', email: 'ana@nova.com.br', senha: 'semespecial' } }, com(s));
     expect(fraca.status).toBe(422);
-    expect(await fraca.json()).toMatchObject({ codigo: 'RN-CORE-32', detalhes: { faltas: ['numero', 'especial'] } });
+    expect(await fraca.json()).toMatchObject({ codigo: 'RN-CORE-32', detalhes: { faltas: ['especial'] } });
     const ok = await responderFalso('POST', ROTAS_PORTAL.empresas, { ...empresa, admin: { nome: 'Ana', email: 'ana@nova.com.br', senha: SENHA } }, com(s));
     expect(ok.status).toBe(201);
     expect(await ok.json()).toMatchObject({ resultado: 'criado', admin: 'criado' });
