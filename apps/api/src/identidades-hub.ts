@@ -244,18 +244,18 @@ export function registrarRotasIdentidadesHubFdv(
         });
       }
       const res = await deps.banco.semTenant(async (c) => {
-        const t = await c.query<{ id: string }>(
-          'select id from plataforma.tenant where lower(slug_subdominio) = lower($1) and deleted_at is null limit 1',
+        const t = await c.query<{ id: string | null }>(
+          'select plataforma.identidade_tenant_por_subdominio($1) as id',
           [entrada.slug_subdominio],
         );
-        const tenant = t.rows[0];
-        if (!tenant) {
+        const tenantId = t.rows[0]?.id ?? null;
+        if (!tenantId) {
           return { erro: 404 as const, mensagem: 'Empresa não encontrada no Macuxi FDV para este subdomínio.' };
         }
         const r = await c.query<{ d: unknown }>(
           'select plataforma.identidade_liberar_acesso($1::uuid, $2, $3, $4, $5) as d',
           [
-            tenant.id,
+            tenantId,
             entrada.email,
             entrada.nome,
             entrada.perfil ?? 'vendedor',
@@ -284,7 +284,17 @@ export function registrarRotasIdentidadesHubFdv(
       return reply.header('cache-control', 'no-store').send({ ok: true, resultado: res });
     }
 
-    return reply.header('cache-control', 'no-store').send({ contas: [], empresas: [] });
+    if (entrada.acao === 'listar_contas') {
+      const dados = await deps.banco.semTenant(async (c) => {
+        const r = await c.query<{ d: { contas: unknown[]; empresas: unknown[] } }>(
+          'select plataforma.identidade_listar_contas_hub() as d',
+        );
+        return r.rows[0]?.d ?? { contas: [], empresas: [] };
+      });
+      return reply.header('cache-control', 'no-store').send(dados);
+    }
+
+    return reply.status(400).send({ codigo: 'ACAO_NAO_SUPORTADA', mensagem: 'Ação não suportada.' });
   };
 
   for (const prefixo of ['/integracao/v1/identidades', '/v1/identidades']) {
