@@ -324,6 +324,7 @@ export async function subirApi(
     ...(opcoes.empresaAcoesPortal ? { empresaAcoesPortal: true } : {}),
     ...(opcoes.planosPortal ? { planosPortal: true } : {}),
     ...(opcoes.transporteSuporte !== undefined ? { transporteSuporte: opcoes.transporteSuporte } : {}),
+    segredoBiblioteca: () => opcoes.plataforma?.segredo?.() ?? SEGREDO_JWT,
     ...comReceita,
   });
   await app.ready();
