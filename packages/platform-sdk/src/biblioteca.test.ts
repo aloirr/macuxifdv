@@ -10,16 +10,17 @@ import {
 } from './biblioteca';
 
 describe('Biblioteca de Conhecimento e Suporte Técnico (T-0251)', () => {
-  it('RN-BIB-01: permite acesso à Biblioteca para todo usuário ativo do Time (vendedor, promotor, supervisor, gerente, admin, analista, superadmin)', () => {
-    for (const perfil of ['vendedor', 'promotor', 'supervisor', 'gerente', 'assistente', 'analista', 'admin', 'superadmin']) {
+  it('RN-BIB-01: permite acesso à Biblioteca para todo usuário ativo do Time (vendedor, promotor, supervisor, gerente, admin, analista, consulta_equipe, superadmin)', () => {
+    for (const perfil of ['vendedor', 'promotor', 'supervisor', 'gerente', 'assistente', 'analista', 'consulta_equipe', 'admin', 'superadmin']) {
       expect(perfilPodeEntrarNaBiblioteca(perfil)).toBe(true);
     }
     expect(perfilPodeEntrarNaBiblioteca('')).toBe(false);
     expect(perfilPodeEntrarNaBiblioteca('desconhecido')).toBe(false);
   });
 
-  it('RN-BIB-02: libera grupo Técnico apenas para analista, admin, administrador e superadmin', () => {
+  it('RN-BIB-02: libera grupo Técnico apenas para analista, consulta_equipe, admin, administrador e superadmin', () => {
     expect(perfilPodeVerTecnicoNaBiblioteca('analista')).toBe(true);
+    expect(perfilPodeVerTecnicoNaBiblioteca('consulta_equipe')).toBe(true);
     expect(perfilPodeVerTecnicoNaBiblioteca('admin')).toBe(true);
     expect(perfilPodeVerTecnicoNaBiblioteca('administrador')).toBe(true);
     expect(perfilPodeVerTecnicoNaBiblioteca('superadmin')).toBe(true);

@@ -35,12 +35,19 @@ export const PERFIS_TIME_BIBLIOTECA = [
   'financeiro',
   'faturamento',
   'analista',
+  'consulta_equipe',
   'admin',
   'administrador',
   'superadmin',
 ] as const;
 
-export const PERFIS_TECNICOS_BIBLIOTECA = ['analista', 'admin', 'administrador', 'superadmin'] as const;
+export const PERFIS_TECNICOS_BIBLIOTECA = [
+  'analista',
+  'consulta_equipe',
+  'admin',
+  'administrador',
+  'superadmin',
+] as const;
 
 export const CATEGORIAS_SUPORTE_TECNICO = [
   'Dúvida operacional',

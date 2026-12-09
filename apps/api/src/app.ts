@@ -194,6 +194,8 @@ export interface OpcoesApp {
   identidadesErp?: PortaIdentidadesErp;
   /** T-0251: transporte de e-mail para envio interno do Suporte Técnico (`suporte@macuxifdv.com.br`), injetável em testes. */
   transporteSuporte?: import('@macuxi/platform-sdk').TransporteEmail | null;
+  /** T-0251: segredo JWT da Biblioteca de Conhecimento (falha fechado se ausente ou < 32 chars). */
+  segredoBiblioteca?: () => string;
   /**
    * Proxy confiável na frente da API (`MACUXI_TRUST_PROXY`, `lerTrustProxy` em `config.ts`): com ele, `req.ip` vem do
    * `X-Forwarded-For` (ex.: túnel `cloudflared` da demo, T-0026) e os limites por IP contam cada aparelho. Padrão:
@@ -956,10 +958,11 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     banco,
     validarSenha: verificarSenha,
     segredoJwt: () =>
+      op.segredoBiblioteca?.() ||
       process.env.MACUXI_JWT_SEGREDO_BIBLIOTECA ||
       process.env.MACUXI_JWT_SEGREDO_PLATAFORMA ||
       process.env.MACUXI_JWT_SEGREDO ||
-      'segredo-biblioteca-desenvolvimento-32-chars',
+      '',
     autenticarPortal: autenticarDoPortal,
     verificarTokenBko: async (token) => {
       const u = await autenticar({ authorization: `Bearer ${token}` }, acesso);
