@@ -23,6 +23,7 @@ import { ehRotaParametros, secaoDaPagina } from './parametros';
 import { CAMINHO_ASSISTENTE_IA } from './portal-assistente-ia';
 import { CAMINHO_BANCO_DADOS, CAMINHO_BANCO_DADOS_ALIAS } from './portal-banco-dados';
 import { CAMINHO_COMUNICADOS } from './portal-comunicados';
+import { CAMINHO_CONTAS, CAMINHO_CONTAS_ALIAS } from './portal-contas';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
@@ -75,6 +76,7 @@ export function itensGrupoPlataforma(
   const itens: ItemMenuBko[] = [
     { href: CAMINHO_ASSISTENTE_IA, label: 'Assistente IA', testId: 'portal.menu.assistente-ia' },
     { href: CAMINHO_COMUNICADOS, label: 'Comunicados', testId: 'portal.menu.comunicados' },
+    { href: CAMINHO_CONTAS_ALIAS, label: 'Contas', testId: 'portal.menu.contas' },
     { href: CAMINHO_DIAGNOSTICOS, label: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
     { href: CAMINHO_EMPRESAS, label: 'Empresas', testId: 'portal.menu.empresas' },
     { href: CAMINHO_FRASES_CARGA, label: 'Frases da carga', testId: 'portal.menu.frases-carga' },
@@ -169,11 +171,18 @@ export function hrefsNavegaveis(grupos: readonly GrupoMenuBko[]): string[] {
 
 /** Item da tela atual: a rota mais longa que casa com o endereço (`/catalogo/marcas` não acende `/catalogo`). */
 export function hrefAtivo(pathname: string, hrefs: readonly string[]): string | null {
-  const normalizado =
+  let normalizado = pathname;
+  if (
     (pathname === CAMINHO_BANCO_DADOS || pathname.startsWith(`${CAMINHO_BANCO_DADOS}/`)) &&
     hrefs.includes(CAMINHO_BANCO_DADOS_ALIAS)
-      ? `${CAMINHO_BANCO_DADOS_ALIAS}${pathname.slice(CAMINHO_BANCO_DADOS.length)}`
-      : pathname;
+  ) {
+    normalizado = `${CAMINHO_BANCO_DADOS_ALIAS}${pathname.slice(CAMINHO_BANCO_DADOS.length)}`;
+  } else if (
+    (pathname === CAMINHO_CONTAS || pathname.startsWith(`${CAMINHO_CONTAS}/`)) &&
+    hrefs.includes(CAMINHO_CONTAS_ALIAS)
+  ) {
+    normalizado = `${CAMINHO_CONTAS_ALIAS}${pathname.slice(CAMINHO_CONTAS.length)}`;
+  }
   let melhor: string | null = null;
   for (const h of hrefs) {
     const casa = normalizado === h || normalizado.startsWith(`${h}/`);

@@ -98,6 +98,11 @@ export const ROTAS_PORTAL = {
   trocarSenha: semV1(ROTA_PORTAL_TROCAR_SENHA),
   // API da plataforma
   empresas: '/plataforma/empresas',
+  empresaSubdominio: (tenantId: string) => `/plataforma/empresas/${encodeURIComponent(tenantId)}/subdominio`,
+  /** T-0250: Painel Unificado Plataforma › Contas (Paridade 1:1 com Macuxi ERP). */
+  contas: '/plataforma/contas',
+  conta: (email: string) => `/plataforma/contas/${encodeURIComponent(email)}`,
+  contaInativar: (email: string) => `/plataforma/contas/${encodeURIComponent(email)}/inativar`,
   /** T-0094 fatia S: admins da empresa (`ListaAdminsDaEmpresaSchema`); só o time da Macuxi. Tenant no caminho, sem `x-macuxi-tenant`. */
   adminsDaEmpresa: (tenantId: string) => `/plataforma/empresas/${encodeURIComponent(tenantId)}/admins`,
   /** Redefine a senha do admin (`RedefinirSenhaAdminSchema` → `RedefinirSenhaAdminRespostaSchema`); idempotente por `email_id`. */

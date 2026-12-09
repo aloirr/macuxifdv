@@ -104,6 +104,7 @@ describe('T-0161: regras puras de Usuários da plataforma (/config/usuarios)', (
       'Assistente IA',
       'Banco de Dados',
       'Comunicados',
+      'Contas',
       'Diagnósticos',
       'E-mail (SMTP)',
       'Empresas',

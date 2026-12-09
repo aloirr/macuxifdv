@@ -42,6 +42,7 @@ describe('ADR 0090: menu PLATAFORMA › Assistente IA, ordem alfabética e trilh
     expect(naoMaster?.itens.map((i) => i.rotulo)).toEqual([
       'Assistente IA',
       'Comunicados',
+      'Contas',
       'Diagnósticos',
       'Empresas',
       'Frases da carga',
@@ -52,6 +53,7 @@ describe('ADR 0090: menu PLATAFORMA › Assistente IA, ordem alfabética e trilh
       'Assistente IA',
       'Banco de Dados',
       'Comunicados',
+      'Contas',
       'Diagnósticos',
       'E-mail (SMTP)',
       'Empresas',

@@ -44,6 +44,7 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
     expect(naoMaster?.itens.map((i) => i.rotulo)).toEqual([
       'Assistente IA',
       'Comunicados',
+      'Contas',
       'Diagnósticos',
       'Empresas',
       'Frases da carga',
@@ -54,6 +55,7 @@ describe('ADR 0091: menu, item ativo e trilha de Banco de Dados', () => {
       'Assistente IA',
       'Banco de Dados',
       'Comunicados',
+      'Contas',
       'Diagnósticos',
       'E-mail (SMTP)',
       'Empresas',

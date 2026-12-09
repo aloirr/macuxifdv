@@ -516,6 +516,7 @@ describe('FDV-2D: grupo Plataforma na casca unificada (super_admin × BKO comum)
       ['Assistente IA', '/config/ia'],
       ['Banco de Dados', '/config/banco-dados'],
       ['Comunicados', '/config/comunicados'],
+      ['Contas', '/plataforma/contas'],
       ['Diagnósticos', '/config/diagnosticos'],
       ['E-mail (SMTP)', '/config/smtp'],
       ['Empresas', '/config/empresas'],
@@ -532,6 +533,8 @@ describe('FDV-2D: grupo Plataforma na casca unificada (super_admin × BKO comum)
     expect(todosHrefs.some((h) => h.startsWith('/config/empresa/'))).toBe(false);
     expect(hrefAtivo('/config/banco', hrefsNavegaveis(grupos))).toBe('/config/banco-dados');
     expect(hrefAtivo('/config/banco-dados', hrefsNavegaveis(grupos))).toBe('/config/banco-dados');
+    expect(hrefAtivo('/config/contas', hrefsNavegaveis(grupos))).toBe('/plataforma/contas');
+    expect(hrefAtivo('/plataforma/contas', hrefsNavegaveis(grupos))).toBe('/plataforma/contas');
     expect(hrefAtivo('/config/smtp', hrefsNavegaveis(grupos))).toBe('/config/smtp');
   });
 
@@ -540,6 +543,7 @@ describe('FDV-2D: grupo Plataforma na casca unificada (super_admin × BKO comum)
     expect(naoMaster.map((i) => i.label)).toEqual([
       'Assistente IA',
       'Comunicados',
+      'Contas',
       'Diagnósticos',
       'Empresas',
       'Frases da carga',

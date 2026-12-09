@@ -172,10 +172,10 @@ describe('ficha antiga do time Macuxi', () => {
 });
 
 describe('menu do portal (T-0234 + FDV-2D: ordem alfabética e zero links duplicados /config/empresa/*)', () => {
-  it('Empresa (Dados cadastrais · Integração · Licenças → /empresa/*) e Plataforma (Assistente IA · Comunicados · Diagnósticos · Empresas · Frases da carga)', () => {
+  it('Empresa (Dados cadastrais · Integração · Licenças → /empresa/*) e Plataforma (Assistente IA · Comunicados · Contas · Diagnósticos · Empresas · Frases da carga)', () => {
     expect(MENU_PLATAFORMA.map((g) => [g.titulo, g.itens.map((i) => i.rotulo)])).toEqual([
       ['Empresa', ['Dados cadastrais', 'Integração', 'Licenças']],
-      ['Plataforma', ['Assistente IA', 'Comunicados', 'Diagnósticos', 'Empresas', 'Frases da carga']],
+      ['Plataforma', ['Assistente IA', 'Comunicados', 'Contas', 'Diagnósticos', 'Empresas', 'Frases da carga']],
     ]);
     expect(MENU_PLATAFORMA[0]?.itens.map((i) => i.href)).toEqual([
       '/empresa/dados',
