@@ -309,11 +309,21 @@ export const FUNCOES_SA_0137 = [
 ] as const;
 
 /**
- * As sa_* públicas do banco migrado até a ÚLTIMA (74 funções).
+ * As 4 sa_* da 0140 (T-0250, subdomínio por empresa e Painel Unificado de Contas): EXECUTE só ao macuxi_portal.
+ */
+export const FUNCOES_SA_0140 = [
+  'plataforma.sa_conta_fdv_atualizar_acesso(uuid, text, boolean, text, text[])',
+  'plataforma.sa_conta_obter_hash_por_email(uuid, text)',
+  'plataforma.sa_contas_unificadas_listar(uuid)',
+  'plataforma.sa_definir_subdominio_empresa(uuid, uuid, text)',
+] as const;
+
+/**
+ * As sa_* públicas do banco migrado até a ÚLTIMA (78 funções).
  * Use esta lista nas conferências pelo catálogo do banco migrado até o fim; a FUNCOES_SA continua sendo a do banco parado na 0039,
  * 0040 ou 0041.
  */
-export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113, ...FUNCOES_SA_COMUNICADO, ...FUNCOES_SA_0121, ...FUNCOES_SA_0122, ...FUNCOES_SA_0128, ...FUNCOES_SA_0137] as const;
+export const FUNCOES_SA_ATUAIS = [...FUNCOES_SA_ATE_0080, ...FUNCOES_SA_CARGA, ...FUNCOES_SA_LOGO, ...FUNCOES_SA_PLANOS, ...FUNCOES_SA_OCULTAR_MARCA, ...FUNCOES_SA_ZERAR, ...FUNCOES_SA_0102, ...FUNCOES_SA_0103, ...FUNCOES_SA_0113, ...FUNCOES_SA_COMUNICADO, ...FUNCOES_SA_0121, ...FUNCOES_SA_0122, ...FUNCOES_SA_0128, ...FUNCOES_SA_0137, ...FUNCOES_SA_0140] as const;
 
 /** Interna (SECURITY INVOKER, sem EXECUTE para ninguém além do dono), chamada de dentro das sa_*: assinatura da 0039. */
 export const SA_INTERNA = 'plataforma.sa_registrar_auditoria(text, uuid, uuid, uuid, uuid, text, jsonb)';
