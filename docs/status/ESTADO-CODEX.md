@@ -1,17 +1,17 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **08/12/2026 22h05 (Manaus, UTC−4)** — produção atualizada na VM `macuxi` para **`v1.0.77-prod`** (Caminho 2 sem GitHub), regra global única de senha aplicada nos 4 donos (`#1294`, `#1297`, `#1298`, `#1299`), blindagem enxuta das Regras Fixas mergeada (`#1295`, `#1300`) e PR de governança **`#1296`** aberto aguardando autorização nominal do Alexandre. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 22h10 (Manaus, UTC−4)** — produção atualizada na VM `macuxi` para **`v1.0.77-prod`** (Caminho 2 sem GitHub), regra global única de senha aplicada nos 4 donos (`#1294`, `#1297`, `#1298`, `#1299`) e blindagem pós-compactação **100% concluída no `main`** (Frente 1 `#1295`/`#1300` + Governança Frente 2 `#1296` autorizado pelo Alexandre em `4c14ca91`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Consolidação 08/12/2026 22h05 (Manaus) — `v1.0.77-prod` + Regra Global de Senha + Blindagem
+## Consolidação 08/12/2026 22h10 (Manaus) — `v1.0.77-prod` + Regra Global de Senha + Blindagem 100% no `main`
 - **Regra global única de senha (mínimo 8 caracteres, letras e caractere especial, todos os perfis):**
   - **`#1294`** (`engenheiro-software`, `79c5d8e5`): `packages/platform-sdk/src/setup-smtp.ts` + testes API.
   - **`#1297`** (`modulo-core`, `e35adbc3`): `modules/core/contracts/senha-regra.ts` (`RN-CORE-32`) + testes (36/36 verdes).
   - **`#1298`** (`designer-ux`, `733a377d`): `packages/ui/src/comum/senha.ts` + testes web/comum (22/22 verdes).
   - **`#1299`** (`engenheiro-apps`, `b40a71c5`): `apps/web/lib/setup-primeira-configuracao.ts` + tela Primeira configuração (51/51 testes verdes).
   - Recado oficial: `R-20261209-012339-gerente-projetos`.
-- **Blindagem contra compactação (zero duplicação):**
+- **Blindagem contra compactação (100% concluída no `main`, zero duplicação):**
   - Frente 1 mergeada: **`#1295`** + **`#1300`** (`gerente-projetos`, `5683f1d4` — mesclagem cirúrgica em `AGENTS.md` + espelho idêntico `CLAUDE.md`, zero duplicação, remoção de `MACUXI_GUARDA=off`, `MENOS É MAIS`, `Botões embaixo e juntos`, `Popup`, `Paridade 1:1`, `RN-PRO-01`, `RN-CORE-33` e `claude-opus-5-5`).
-  - Frente 2 (**Governança — NÃO mergeado, aguarda frase nominal do Alexandre**): **`PR #1296`** (`alexandre`, head **`1d9b6398a7ebb81e4f0dd32506a8d231dc7d3483`**) — hook `SessionStart` (`matcher: "compact"`) `.claude/hooks/pos-compactacao.mjs` ultra-leve (4 linhas, zero rede, `< 30 ms`, 145/145 testes de guardião verdes).
+  - Frente 2 (**Governança — MERGEADA com autorização nominal do Alexandre**): **`PR #1296`** (`alexandre`, autorizado em `1d9b6398a7ebb81e4f0dd32506a8d231dc7d3483` → squash `4c14ca91`, recado `R-20261209-020922-gerente-projetos`) — hook `SessionStart` (`matcher: "compact"`) `.claude/hooks/pos-compactacao.mjs` ultra-leve (4 linhas, zero rede, `< 30 ms`, 145/145 testes de guardião verdes).
 - **Produção AWS Lightsail (`v1.0.77-prod`):**
   - Pacote offline salvo no S3 privado (`s3://macuxi-pacotes-offline-883332786767/releases/2026-12-08-caminho2/SHA256SUMS-v77`): `macuxifdv-v1.0.77-prod.tar.gz` (`da5a2d4e...`).
   - Validado ao vivo: `https://fdv.macuxifdv.com.br/primeira-configuracao` (`HTTP 200`) e `https://api.macuxifdv.com.br/v1/saude` (`HTTP 200`, `versao: "v1.0.77-prod"`), mantendo banco `macuxidb`/`macuxi_fdv`, Resend SMTP, Cloudflare Tunnel e Amazon S3 (`macuxi-arquivos-prod-883332786767`) intactos.
