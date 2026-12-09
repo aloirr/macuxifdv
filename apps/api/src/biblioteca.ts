@@ -74,6 +74,7 @@ export function emitirTokenBiblioteca(usuario: BibliotecaUsuario, segredo: strin
 }
 
 export function verificarTokenBiblioteca(token: string, segredo: string): BibliotecaUsuario | null {
+  if (!segredo || segredo.trim().length < 32) return null;
   const partes = token.split('.');
   if (partes.length !== 3) return null;
   const [cab, corpo, sig] = partes as [string, string, string];
@@ -108,10 +109,23 @@ function extrairBearer(req: FastifyRequest): string | null {
 }
 
 export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: OpcoesRotasBiblioteca): void {
+  const exigirSegredoJwt = (): string => {
+    const segredo = (deps.segredoJwt() ?? '').trim();
+    if (segredo.length < 32) {
+      throw new ErroHttp(
+        503,
+        'AUTENTICACAO_INDISPONIVEL',
+        'Autenticação da Biblioteca indisponível (segredo JWT não configurado).',
+      );
+    }
+    return segredo;
+  };
+
   const exigirSessaoBiblioteca = (req: FastifyRequest): BibliotecaUsuario => {
+    const segredo = exigirSegredoJwt();
     const token = extrairBearer(req);
     if (!token) throw new ErroHttp(401, 'NAO_AUTENTICADO', 'Faça login na Biblioteca para continuar.');
-    const usuario = verificarTokenBiblioteca(token, deps.segredoJwt());
+    const usuario = verificarTokenBiblioteca(token, segredo);
     if (!usuario) throw new ErroHttp(401, 'SESSAO_INVALIDA', 'Sessão da Biblioteca expirada ou inválida.');
     return usuario;
   };
@@ -119,6 +133,7 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
   // RN-BIB-01: login exclusivo por E-mail + Senha (sem Código da empresa) para todo usuário ativo do Time
   app.post('/v1/biblioteca/auth/login', async (req, reply) => {
     if (!deps.banco) throw new ErroHttp(503, 'BANCO_INDISPONIVEL', 'Banco de dados indisponível.');
+    const segredo = exigirSegredoJwt();
     const corpo = BibliotecaLoginEntrada.parse(req.body);
     const achado = await deps.banco.semTenant(async (c) => {
       const r = await c.query<{
@@ -157,7 +172,7 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
       empresa_nome: achado.empresa_nome ?? '',
       pode_tecnico: Boolean(achado.pode_tecnico) && perfilPodeVerTecnicoNaBiblioteca(achado.perfil),
     };
-    const token = emitirTokenBiblioteca(usuario, deps.segredoJwt());
+    const token = emitirTokenBiblioteca(usuario, segredo);
     return reply
       .header('cache-control', 'no-store')
       .send(BibliotecaSessaoResposta.parse({ token, usuario }));
@@ -260,42 +275,79 @@ export function registrarRotasBibliotecaESuporte(app: FastifyInstance, deps: Opc
 
     const entrada = SuporteChamadoEntrada.parse(req.body);
 
-    // Resolve identidade a partir de qualquer sessão válida (Biblioteca, Portal ou BKO)
-    let usuarioNome = entrada.usuario_nome ?? '';
-    let usuarioEmail = entrada.usuario_email ?? '';
-    let empresaNome = entrada.empresa_nome ?? '';
-    let perfil = entrada.perfil ?? '';
+    type IdentidadeSessaoBanco = {
+      encontrada?: boolean;
+      nome?: string;
+      email?: string;
+      empresa_nome?: string;
+      perfil?: string;
+    };
 
-    const bib = verificarTokenBiblioteca(token, deps.segredoJwt());
+    const resolverNoBanco = async (tipo: 'usuario' | 'super_admin', id: string): Promise<IdentidadeSessaoBanco> => {
+      try {
+        return await deps.banco!.semTenant(async (c) => {
+          const r = await c.query<{ d: IdentidadeSessaoBanco }>(
+            'select plataforma.suporte_identidade_sessao($1, $2::uuid) as d',
+            [tipo, id],
+          );
+          return r.rows[0]?.d ?? { encontrada: false };
+        });
+      } catch {
+        return { encontrada: false };
+      }
+    };
+
+    // Resolve identidade autoritativa a partir da sessão autenticada (Biblioteca, BKO ou Portal)
+    let usuarioNome = '';
+    let usuarioEmail = '';
+    let empresaNome = '';
+    let perfil = '';
+
+    const segredo = (deps.segredoJwt() ?? '').trim();
+    const bib = segredo.length >= 32 ? verificarTokenBiblioteca(token, segredo) : null;
     if (bib) {
       usuarioNome = bib.nome;
       usuarioEmail = bib.email;
       empresaNome = bib.empresa_nome;
       perfil = bib.perfil;
-    } else if (deps.verificarTokenBko) {
-      const bko = await deps.verificarTokenBko(token).catch(() => null);
+    } else {
+      const bko = deps.verificarTokenBko ? await deps.verificarTokenBko(token).catch(() => null) : null;
       if (bko) {
-        usuarioNome = bko.nome || usuarioNome || 'Usuário FDV';
-        usuarioEmail = bko.email || usuarioEmail;
-        empresaNome = bko.empresaNome || empresaNome;
-        perfil = bko.perfil || perfil;
+        const noBanco = await resolverNoBanco('usuario', bko.usuarioId);
+        if (noBanco.encontrada && noBanco.email) {
+          usuarioNome = noBanco.nome || noBanco.email.split('@')[0]!;
+          usuarioEmail = noBanco.email;
+          empresaNome = noBanco.empresa_nome || '';
+          perfil = noBanco.perfil || bko.perfil;
+        } else {
+          usuarioNome = bko.nome || entrada.usuario_nome || 'Usuário FDV';
+          usuarioEmail = bko.email || '';
+          empresaNome = bko.empresaNome || entrada.empresa_nome || '';
+          perfil = bko.perfil || '';
+        }
       } else if (deps.autenticarPortal) {
         const portal = await deps.autenticarPortal(req).catch(() => null);
         if (!portal) throw new ErroHttp(401, 'SESSAO_INVALIDA', 'Sessão inválida ou expirada.');
-        usuarioNome = usuarioNome || 'Operador Plataforma';
-        empresaNome = empresaNome || 'Plataforma Macuxi';
-        perfil = portal.tipo === 'super_admin' ? 'superadmin' : 'admin';
+        if (portal.tipo === 'super_admin') {
+          const noBanco = await resolverNoBanco('super_admin', portal.id);
+          if (noBanco.encontrada && noBanco.email) {
+            usuarioNome = noBanco.nome || noBanco.email.split('@')[0]!;
+            usuarioEmail = noBanco.email;
+            empresaNome = entrada.empresa_nome || noBanco.empresa_nome || 'Plataforma Macuxi';
+            perfil = noBanco.perfil || 'superadmin';
+          }
+        } else if (portal.empresa?.usuario_id) {
+          const noBanco = await resolverNoBanco('usuario', portal.empresa.usuario_id);
+          if (noBanco.encontrada && noBanco.email) {
+            usuarioNome = noBanco.nome || noBanco.email.split('@')[0]!;
+            usuarioEmail = noBanco.email;
+            empresaNome = noBanco.empresa_nome || '';
+            perfil = noBanco.perfil || 'admin';
+          }
+        }
       } else {
         throw new ErroHttp(401, 'SESSAO_INVALIDA', 'Sessão inválida ou expirada.');
       }
-    } else if (deps.autenticarPortal) {
-      const portal = await deps.autenticarPortal(req).catch(() => null);
-      if (!portal) throw new ErroHttp(401, 'SESSAO_INVALIDA', 'Sessão inválida ou expirada.');
-      usuarioNome = usuarioNome || 'Operador Plataforma';
-      empresaNome = empresaNome || 'Plataforma Macuxi';
-      perfil = portal.tipo === 'super_admin' ? 'superadmin' : 'admin';
-    } else {
-      throw new ErroHttp(401, 'SESSAO_INVALIDA', 'Sessão inválida ou expirada.');
     }
 
     if (!usuarioEmail) {
