@@ -222,6 +222,8 @@ DECLARE
     'plataforma.ia_limpar_cifra_ao_revogar()',
     'plataforma.manter_desligado_no_bko()',
     'plataforma.manter_versao_erp()',
+    'plataforma.normalizar_slug_subdominio(text)',
+    'plataforma.preencher_slug_subdominio_tenant()',
     'plataforma.tenant_atual()',
     'plataforma.uuid_de_chave(text)',
     'promotor.derivar_acao_concorrencia()',
@@ -278,6 +280,9 @@ DECLARE
     'plataforma.gravar_dados_da_empresa_atual(jsonb)',
     'plataforma.ia_contexto_execucao(uuid)',
     'plataforma.ia_status_usuario(uuid)',
+    'plataforma.identidade_consultar_por_email(text)',
+    'plataforma.identidade_liberar_acesso(uuid,text,text,text,text)',
+    'plataforma.identidade_sincronizar_local(text,text,boolean,text)',
     'plataforma.leitura_de_perfis(uuid)',
     'plataforma.licencas_adicionais_validas(jsonb)',
     'plataforma.licencas_do_tenant()',
@@ -298,6 +303,7 @@ DECLARE
     'plataforma.tenant_da_sessao()',
     'plataforma.tenant_por_codigo(text)',
     'plataforma.tenant_por_email(text)',
+    'plataforma.tenant_subdominio_da_sessao()',
     'plataforma.tenant_tem_admin_com_gestao(uuid)',
     'plataforma.teto_escopo_do_cargo(text)',
     'plataforma.trava_da_chave_do_cargo(text,text,text)',
@@ -573,6 +579,13 @@ BEGIN
     END IF;
     IF r_fn.assinatura = 'plataforma.licencas_adicionais_validas(jsonb)' THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal, macuxi_leitura', r_fn.assinatura);
+    END IF;
+    IF r_fn.assinatura IN (
+      'plataforma.identidade_consultar_por_email(text)',
+      'plataforma.identidade_liberar_acesso(uuid,text,text,text,text)',
+      'plataforma.identidade_sincronizar_local(text,text,boolean,text)'
+    ) THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal', r_fn.assinatura);
     END IF;
   END LOOP;
 END $$;

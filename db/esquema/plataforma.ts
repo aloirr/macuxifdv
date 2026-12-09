@@ -103,6 +103,8 @@ export const tenant = plataforma.table('tenant', {
   data_abertura: text('data_abertura'),
   natureza_juridica: text('natureza_juridica'),
   receita_consultada_em: timestamp('receita_consultada_em', { withTimezone: true }),
+  /** 0140 (T-0250): subdomínio único da empresa sob macuxifdv.com.br (<usuario>@<slug_subdominio>.macuxifdv.com.br). */
+  slug_subdominio: text('slug_subdominio'),
   ...auditaveis(),
 });
 
