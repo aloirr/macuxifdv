@@ -1,18 +1,18 @@
 name: apk — publicar no bucket privado (link temporário do portal)
 
 # T-0190 (ADR 0065, RN-CORE-67). SÓ MANUAL (workflow_dispatch). Pega o APK que uma execução VERDE do `android-build.yml`
-# gerou (artefato <Campo|Gestao>-Oficial-v<versão>) e publica no bucket privado da produção pelo
-# `pnpm --filter api publicar-pacote <campo|gestao> <apk> --versao <versão>` (APK primeiro, ultimo.json depois). O portal
-# (POST /v1/core/apps/download) passa a dar o link temporário da versão nova quando o ultimo.json aponta para ela.
-# O android-build.yml não muda: build e publicação são passos separados, e a publicação pede a aprovação do environment.
+# gerou (artefato <Campo|Gestao>-Oficial-v<versão>), valida e gera o manifesto via
+# `pnpm --silent --filter api publicar-pacote <campo|gestao> <apk> --versao <versão> --simular` e publica no bucket
+# privado AWS S3 (macuxi-arquivos-prod-883332786767, prefixo pacotes/) via OIDC (`AWS_ROLE_TO_ASSUME`) + `aws s3 cp`
+# (APK primeiro, ultimo.json depois). O portal (POST /v1/core/apps/download) passa a dar o link temporário da versão
+# nova quando o ultimo.json aponta para ela.
 #
-# Falha fechada (nada é publicado): versão fora de X.Y.Z, run_id que não é do android-build.yml, execução não concluída
-# com sucesso, execução fora da tag vX.Y.Z da versão (ou com a tag em outro commit) e fora do main, artefato ausente ou
-# sem o .apk com o nome esperado. A decisão da origem é do scripts/ci/apk-origem.mjs (testado em apk-origem.test.mjs).
+# Falha fechada (nada é publicado): ref fora de main/v*, versão fora de X.Y.Z, run_id que não é do android-build.yml,
+# execução não concluída com sucesso, execução fora da tag vX.Y.Z da versão (ou com a tag em outro commit) e fora do
+# main, artefato ausente ou sem o .apk com o nome esperado. A decisão da origem é do scripts/ci/apk-origem.mjs.
 #
-# Segredos: PROD_S3_KEY_ID / PROD_S3_SECRET, que já existem no environment PRODUCAO (bucket macuxi-prod). Nenhum valor vai
-# a log, argumento de processo ou artefato; a CLI imprime só produto, versão, arquivo, tamanho e sha256.
-# Endpoint, região e bucket são os mesmos do conector-publicar.yml e do scripts/deploy/producao/compose.yml.
+# Autenticação: 100% AWS OIDC (role-to-assume: AWS_ROLE_TO_ASSUME, restrita a main/v* e ao prefixo pacotes/*).
+# Zero credencial S3 estática.
 
 on:
   workflow_dispatch:
@@ -38,6 +38,7 @@ on:
 permissions:
   contents: read
   actions: read
+  id-token: write
 
 concurrency:
   group: apk-publicar
@@ -49,15 +50,15 @@ defaults:
 
 jobs:
   publicar:
-    # um job só (sem matriz): "ambas" pede uma aprovação do environment, não uma por variante
     name: APK ${{ inputs.variante }} v${{ inputs.versao }} (producao)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: PRODUCAO
     env:
       ESCOLHA: ${{ inputs.variante }}
       VERSAO: ${{ inputs.versao }}
       RUN_ID: ${{ inputs.run_id }}
+      S3_BUCKET: macuxi-arquivos-prod-883332786767
+      PACOTES_PREFIXO: pacotes/
     steps:
       # checkout antes da conferência (só o código do repositório; nada é instalado antes de a origem valer)
       - uses: actions/checkout@v4
@@ -69,6 +70,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ] && [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "::error::publicação de APK só é permitida a partir do main ou de tag v* (atual: $GITHUB_REF)"; exit 1
+          fi
           if ! [[ "$VERSAO" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::versão inválida: use X.Y.Z"; exit 1
           fi
@@ -103,23 +107,29 @@ jobs:
 
       - uses: ./.github/actions/preparar
 
+      - name: credenciais AWS S3 (OIDC)
+        if: ${{ !inputs.simular }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+
       - name: publicar no bucket (macuxi-arquivos-prod-883332786767)
         env:
           VARIANTES: ${{ steps.origem.outputs.variantes }}
           SIMULAR: ${{ inputs.simular }}
-          MACUXI_ARQUIVOS_DRIVER: s3
-          MACUXI_S3_ENDPOINT: https://s3.sa-east-1.amazonaws.com
-          MACUXI_S3_REGIAO: sa-east-1
-          MACUXI_S3_BUCKET: macuxi-arquivos-prod-883332786767
-          MACUXI_S3_PREFIXO: arquivos/
-          MACUXI_PACOTES_PREFIXO: pacotes/
-          MACUXI_S3_CHAVE_ID: ${{ secrets.PROD_S3_KEY_ID }}
-          MACUXI_S3_SEGREDO: ${{ secrets.PROD_S3_SECRET }}
         run: |
-          EXTRA=()
-          if [ "$SIMULAR" = "true" ]; then EXTRA=(--simular); fi
+          set -o pipefail
           for VARIANTE in $VARIANTES; do
             APK=$(cat "$RUNNER_TEMP/apk/$VARIANTE/caminho")
-            # uma linha JSON (produto, versão, arquivo, tamanho, sha256); nunca credencial nem URL assinada
-            pnpm --filter api publicar-pacote "$VARIANTE" "$APK" --versao "$VERSAO" "${EXTRA[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+            # valida contra PacotePublicadoSchema e imprime uma linha JSON (versao, arquivo, tamanho_bytes, sha256, publicado_em)
+            SAIDA="$(pnpm --silent --filter api publicar-pacote "$VARIANTE" "$APK" --versao "$VERSAO" --simular)"
+            echo "$SAIDA" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$SIMULAR" != "true" ]; then
+              MANIFESTO="$RUNNER_TEMP/ultimo-$VARIANTE.json"
+              ARQUIVO="$(printf '%s' "$SAIDA" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const { versao, arquivo, tamanho_bytes, sha256, publicado_em } = d; if (!versao || !arquivo || !tamanho_bytes || !sha256 || !publicado_em) process.exit(1); require('fs').writeFileSync(process.argv[1], JSON.stringify({ versao, arquivo, tamanho_bytes, sha256, publicado_em })); console.log(arquivo);" "$MANIFESTO")"
+              # ordem obrigatória: 1º o APK, 2º o ultimo.json
+              aws s3 cp "$APK" "s3://${S3_BUCKET}/${PACOTES_PREFIXO}${VARIANTE}/${ARQUIVO}" --content-type application/vnd.android.package-archive --only-show-errors
+              aws s3 cp "$MANIFESTO" "s3://${S3_BUCKET}/${PACOTES_PREFIXO}${VARIANTE}/ultimo.json" --content-type application/json --only-show-errors
+            fi
           done

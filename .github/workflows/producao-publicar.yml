@@ -295,8 +295,11 @@ jobs:
     environment: PRODUCAO
     permissions:
       contents: read
+      id-token: write
     env:
       VERSAO: ${{ needs.conferir.outputs.versao_app }}
+      S3_BUCKET: macuxi-arquivos-prod-883332786767
+      PACOTES_PREFIXO: pacotes/
     steps:
       - uses: actions/checkout@v4
         with:
@@ -311,16 +314,13 @@ jobs:
 
       - uses: ./.github/actions/preparar
 
+      - name: credenciais AWS S3 (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+
       - name: conferir e publicar APKs
-        env:
-          MACUXI_ARQUIVOS_DRIVER: s3
-          MACUXI_S3_ENDPOINT: https://s3.sa-east-1.amazonaws.com
-          MACUXI_S3_REGIAO: sa-east-1
-          MACUXI_S3_BUCKET: macuxi-arquivos-prod-883332786767
-          MACUXI_S3_PREFIXO: arquivos/
-          MACUXI_PACOTES_PREFIXO: pacotes/
-          MACUXI_S3_CHAVE_ID: ${{ secrets.PROD_S3_KEY_ID }}
-          MACUXI_S3_SEGREDO: ${{ secrets.PROD_S3_SECRET }}
         run: |
           set -o pipefail
           mapfile -t APKS < <(node --input-type=module -e "import { readFileSync } from 'node:fs'; import { planoDoBuild, VARIANTES } from './scripts/ci/android-build.mjs'; const easJson = JSON.parse(readFileSync('apps/mobile/eas.json', 'utf8')); for (const v of VARIANTES) { const { nome } = planoDoBuild({ easJson, variante: v, versao: process.env.VERSAO, perfil: 'producao' }); console.log(v + ' ' + nome); }")
@@ -330,5 +330,10 @@ jobs:
             arq="${item#* }"
             caminho="$(find "$RUNNER_TEMP/apk" -type f -name "${arq}.apk" | head -n1)"
             [ -s "$caminho" ] || { echo "::error::APK ausente ou vazio: ${arq}.apk"; exit 1; }
-            pnpm --filter api publicar-pacote "$var" "$caminho" --versao "$VERSAO" | tee -a "$GITHUB_STEP_SUMMARY"
+            SAIDA="$(pnpm --silent --filter api publicar-pacote "$var" "$caminho" --versao "$VERSAO" --simular)"
+            echo "$SAIDA" | tee -a "$GITHUB_STEP_SUMMARY"
+            MANIFESTO="$RUNNER_TEMP/ultimo-$var.json"
+            ARQUIVO="$(printf '%s' "$SAIDA" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const { versao, arquivo, tamanho_bytes, sha256, publicado_em } = d; if (!versao || !arquivo || !tamanho_bytes || !sha256 || !publicado_em) process.exit(1); require('fs').writeFileSync(process.argv[1], JSON.stringify({ versao, arquivo, tamanho_bytes, sha256, publicado_em })); console.log(arquivo);" "$MANIFESTO")"
+            aws s3 cp "$caminho" "s3://${S3_BUCKET}/${PACOTES_PREFIXO}${var}/${ARQUIVO}" --content-type application/vnd.android.package-archive --only-show-errors
+            aws s3 cp "$MANIFESTO" "s3://${S3_BUCKET}/${PACOTES_PREFIXO}${var}/ultimo.json" --content-type application/json --only-show-errors
           done
