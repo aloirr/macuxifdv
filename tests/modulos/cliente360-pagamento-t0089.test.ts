@@ -48,20 +48,21 @@ function render(p: { acoes: readonly string[]; prazo: number | null; formas: rea
 /** A tag de abertura do elemento com o data-testid (ou de cada checkbox da lista). */
 const tag = (html: string, testid: string): string => html.match(new RegExp(`<[^>]*data-testid="${testid.replace(/\./g, '\\.')}"[^>]*>`))?.[0] ?? '';
 const checkboxes = (html: string): string[] => html.match(/<input type="checkbox"[^>]*>/g) ?? [];
+const temDisabled = (tagHtml: string): boolean => /\sdisabled(?:=|\s|\/?>)/.test(tagHtml);
 
 describe('T-0089 — Cliente 360 do BKO: pagamento permitido ao cliente (RN-VEN-25)', () => {
   it('B1. com cliente.pagamento_editar: prazo 45 editável, uma caixa por forma ativa (PIX e BOLETO marcadas), botão Salvar', () => {
     const html = render({ acoes: ['cliente.pagamento_editar'], prazo: 45, formas: ['PIX', 'BOLETO'], disponiveis: FORMAS });
     const prazo = tag(html, 'cliente360.pagamento.prazo');
     expect(prazo).toContain('value="45"');
-    expect(prazo).not.toContain('disabled');
+    expect(temDisabled(prazo)).toBe(false);
     expect(prazo).toContain('min="0"');
     expect(prazo).toContain('max="365"');
     expect(tag(html, 'cliente360.pagamento.formas')).not.toBe('');
     const caixas = checkboxes(html);
     expect(caixas).toHaveLength(3);
     expect(caixas.map((c) => c.includes('checked'))).toEqual([false, true, true]);
-    expect(caixas.every((c) => !c.includes('disabled'))).toBe(true);
+    expect(caixas.every((c) => !temDisabled(c))).toBe(true);
     for (const f of FORMAS) expect(html).toContain(f.nome);
     expect(html).toContain('nenhuma marcada = todas');
     expect(tag(html, 'cliente360.pagamento.salvar')).not.toBe('');
@@ -70,10 +71,10 @@ describe('T-0089 — Cliente 360 do BKO: pagamento permitido ao cliente (RN-VEN-
 
   it('B2. sem a ação (vendedor, supervisor, gerente, promotor): prazo e caixas desabilitados e sem o botão Salvar', () => {
     const html = render({ acoes: ['cliente.ver'], prazo: 45, formas: ['PIX'], disponiveis: FORMAS });
-    expect(tag(html, 'cliente360.pagamento.prazo')).toContain('disabled');
+    expect(temDisabled(tag(html, 'cliente360.pagamento.prazo'))).toBe(true);
     const caixas = checkboxes(html);
     expect(caixas).toHaveLength(3);
-    expect(caixas.every((c) => c.includes('disabled'))).toBe(true);
+    expect(caixas.every((c) => temDisabled(c))).toBe(true);
     expect(tag(html, 'cliente360.pagamento.salvar')).toBe('');
     expect(html).not.toContain('Salvar pagamento');
   });
@@ -93,7 +94,7 @@ describe('T-0089 — Cliente 360 do BKO: pagamento permitido ao cliente (RN-VEN-
     const leitura = html.slice(html.indexOf('data-testid="cliente360.pagamento.formas-leitura"'));
     expect(leitura).toContain('PIX');
     expect(leitura).toContain('BOLETO');
-    expect(tag(html, 'cliente360.pagamento.prazo')).not.toContain('disabled');
+    expect(temDisabled(tag(html, 'cliente360.pagamento.prazo'))).toBe(false);
     expect(tag(html, 'cliente360.pagamento.salvar')).not.toBe('');
   });
 
