@@ -36,7 +36,8 @@ begin
 end
 $$;
 
--- Backfill de slug_subdominio para empresas vivas existentes (requer herança de macuxi_manutencao pelo migrador)
+-- Backfill de slug_subdominio para empresas vivas existentes preservando updated_at (requer herança de macuxi_manutencao pelo migrador)
+alter table plataforma.tenant disable trigger tenant_updated_at;
 do $$
 declare
   r record;
@@ -82,6 +83,7 @@ begin
   end loop;
 end
 $$;
+alter table plataforma.tenant enable trigger tenant_updated_at;
 
 alter table plataforma.tenant
   drop constraint if exists tenant_slug_subdominio_formato,
