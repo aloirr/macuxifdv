@@ -1,6 +1,11 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **08/12/2026 22h10 (Manaus, UTC−4)** — produção atualizada na VM `macuxi` para **`v1.0.77-prod`** (Caminho 2 sem GitHub), regra global única de senha aplicada nos 4 donos (`#1294`, `#1297`, `#1298`, `#1299`) e blindagem pós-compactação **100% concluída no `main`** (Frente 1 `#1295`/`#1300` + Governança Frente 2 `#1296` autorizado pelo Alexandre em `4c14ca91`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 22h28 (Manaus, UTC−4)** — iniciada a frente **`T-0249` (Esteira Turbo Macuxi, Paridade 1:1 com `T-0237` no ERP)**, preservando 100% da Blindagem Anti-Compactação (`#1295`, `#1300`, `#1296` `4c14ca91`), produção `v1.0.77-prod` na VM `macuxi` e regra global de senha (`#1294`, `#1297`, `#1298`, `#1299`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+
+## Frente ativa 08/12/2026 22h27 (Manaus) — `T-0249` Esteira Turbo Macuxi
+- **Especificação e checklist persistente:** `.coord/tarefas/T-0249.md` · **Recado oficial:** `R-20261209-022744-gerente-projetos`.
+- **PASSO 0 + LOTE A (`gerente-projetos`):** concluídos neste PR (`docs/produto/07-agentes-e-coordenacao.md`, `.coord/tarefas/T-0249.md`, `.coord/quadro.md`, `docs/status/ESTADO-CODEX.md`).
+- **Em fila imediata (1 PR por dono):** Lote B (`testes`), Lote C (`engenheiro-apps`), Lote D (`engenheiro-software`), Lote E (`alexandre` — governança) e Lote F (prova medida na VM descartável `macuxi-ensaio-turbo`, `<= 5 min` pós-aprovação).
 
 ## Consolidação 08/12/2026 22h10 (Manaus) — `v1.0.77-prod` + Regra Global de Senha + Blindagem 100% no `main`
 - **Regra global única de senha (mínimo 8 caracteres, letras e caractere especial, todos os perfis):**

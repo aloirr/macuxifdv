@@ -293,5 +293,16 @@ Lições de 30/11/2026, a pedido do Alexandre: "Anote todas essas particularidad
 Decisão do dono do produto (R-20261122-040155-alexandre, 22/11/2026): antes de abrir arquivos para achar onde algo está, consulte `graphify query "<pergunta>" --graph ../grafo-macuxifdv/graphify-out/graph.json --budget 1500` (também `explain "X"`, `path "A" "B"`, `affected "X"`, com o mesmo `--graph`). Abra só os arquivos que a consulta apontar. O mapa é montado na criação da sessão, fora do repositório, sem IA. Depois de mudar muitos arquivos, refaça com `graphify extract . --code-only --out ../grafo-macuxifdv` (~1 min). Nunca rode `graphify` sem `--out` fora do repositório (gravaria graphify-out/ dentro dele) e nunca use `graphify extract` sem `--code-only` (chamaria IA).
 - O script de instalação do ambiente Default da nuvem instala o `graphifyy[sql]==0.9.115`; vale para as sessões criadas depois de 22/11/2026 ~04h00.
 
+## Esteira Turbo Macuxi — Orquestração, 5 pareceres em paralelo e watch de 20s (`T-0249`, 08/12/2026)
+- **Sessão aquecida (zero cold-start desnecessário):** sempre que possível, o `gerente-projetos` dispara subagentes na mesma sessão aquecida (ou reaproveita o agente em execução via `send_message`), evitando recriar contexto do zero para revisões e correções de um mesmo lote.
+- **Barreira paralela dos 5 pareceres obrigatórios no SHA final:** nenhuma entrega perde qualidade para ganhar velocidade. Todos os pareceres aplicáveis são obrigatórios no **SHA final do PR** e disparados **em paralelo no mesmo turno**:
+  1. `testes` (suíte local, regressões, provas funcionais e valor × regra);
+  2. `corretor-redundancias` (zero achado em aberto em código de produção, tela, texto, PDF, relatório ou regra);
+  3. `designer-ux` (em toda mudança de tela, fluxo, modal, PDF ou e-mail);
+  4. `design-de-marca` (em toda mudança de cor, logo, tipografia, layout, PDF ou e-mail);
+  5. `engenheiro-software` (revisão técnica independente sem 🔴).
+  Se qualquer parecer apontar ajuste e gerar novo commit/SHA, os pareceres afetados são revalidados **no novo SHA final** antes do merge.
+- **Watch ativo de PR a cada 20 s (entregas ativas):** durante entregas ativas, o `gerente-projetos` acompanha o PR em watch ativo a cada **20 s** (`gh pr checks <N> --watch --interval 20`) e executa o squash merge imediato assim que `ci-ok = pass` e todos os pareceres obrigatórios estiverem liberados no SHA final — sem aguardar a ronda periódica de 15–20 min. PRs de governança continuam exigindo autorização nominal prévia do Alexandre com número do PR e SHA de 40 caracteres.
+
 ## Custos
 Gerente, engenheiro, banco e testes usam o modelo mais forte (`opus`); agentes de módulo usam `sonnet`. Para economizar, troque testes para `sonnet` ou rode no máximo 3 agentes de módulo em paralelo.
