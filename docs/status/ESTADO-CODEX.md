@@ -1,11 +1,16 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **08/12/2026 22h28 (Manaus, UTC−4)** — iniciada a frente **`T-0249` (Esteira Turbo Macuxi, Paridade 1:1 com `T-0237` no ERP)**, preservando 100% da Blindagem Anti-Compactação (`#1295`, `#1300`, `#1296` `4c14ca91`), produção `v1.0.77-prod` na VM `macuxi` e regra global de senha (`#1294`, `#1297`, `#1298`, `#1299`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **08/12/2026 23h05 (Manaus, UTC−4)** — **Lotes A, B, C e D da `T-0249` (Esteira Turbo Macuxi, Paridade 1:1 com `T-0237` no ERP) 100% mergeados no `main`** e **Lote E (governança, PR `#1307`) com CI 100% verde** aguardando autorização nominal do Alexandre, preservando 100% da Blindagem Anti-Compactação (`#1295`, `#1300`, `#1296` `4c14ca91`), produção `v1.0.77-prod` na VM `macuxi` e regra global de senha (`#1294`, `#1297`, `#1298`, `#1299`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Frente ativa 08/12/2026 22h27 (Manaus) — `T-0249` Esteira Turbo Macuxi
+## Frente ativa 08/12/2026 23h05 (Manaus) — `T-0249` Esteira Turbo Macuxi
 - **Especificação e checklist persistente:** `.coord/tarefas/T-0249.md` · **Recado oficial:** `R-20261209-022744-gerente-projetos`.
-- **PASSO 0 + LOTE A (`gerente-projetos`):** concluídos neste PR (`docs/produto/07-agentes-e-coordenacao.md`, `.coord/tarefas/T-0249.md`, `.coord/quadro.md`, `docs/status/ESTADO-CODEX.md`).
-- **Em fila imediata (1 PR por dono):** Lote B (`testes`), Lote C (`engenheiro-apps`), Lote D (`engenheiro-software`), Lote E (`alexandre` — governança) e Lote F (prova medida na VM descartável `macuxi-ensaio-turbo`, `<= 5 min` pós-aprovação).
+- **Concluídos e mergeados no `main` (CI 100% verde):**
+  - **PASSO 0 + LOTE A (`gerente-projetos`):** **PR `#1303`** (`3bdec060`) — sessão aquecida, 5 pareceres em paralelo no SHA final e watch de 20 s.
+  - **LOTE C (`engenheiro-apps`):** **PR `#1304`** (`05ab494b`) — cache BuildKit seguro em `apps/web/Dockerfile`.
+  - **LOTE B (`testes`):** **PR `#1305`** (`c0173010`) — seletor por grafo de impacto em modo `shadow` em `tests/scripts/rodar-antes-do-push.sh` (`--modo seletivo` travado/desligado por padrão).
+  - **LOTE D (`engenheiro-software`):** **PR `#1306`** (`ba4dc163`) — pacote imutável S3 `.tar.zst`, `IMAGEM_BKO` obrigatória (falha fechada), `SHA256SUMS` interno/externo, manifesto assinado Ed25519 offline, 4 provas pós-deploy + rollback automático, `6 shards` reais, `Tree-SHA` e `mobile_afetado` desde a última versão mobile publicada.
+- **Aguardando autorização nominal do Alexandre — LOTE E (`alexandre`, governança):** **PR `#1307`** (`alexandre/esteira-turbo-workflows`, commit `d6d98584b84adbbbe162b2fa1c6da1cc5726ee5f`), **CI 100% verde (`ci-ok: pass`)**.
+- **Próximo passo pós-merge do Lote E — LOTE F:** prova medida na VM descartável AWS Lightsail `macuxi-ensaio-turbo` (isolada da VM `macuxi` e do `macuxidb`), comprovando `<= 5 min` pós-aprovação, 4 provas, rollback automático, ciclo `Simulador → ERP → FDV → App` e destruição com custo zero residual.
 
 ## Consolidação 08/12/2026 22h10 (Manaus) — `v1.0.77-prod` + Regra Global de Senha + Blindagem 100% no `main`
 - **Regra global única de senha (mínimo 8 caracteres, letras e caractere especial, todos os perfis):**
