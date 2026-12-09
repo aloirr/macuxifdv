@@ -245,4 +245,7 @@ export const TABELAS_FORA_DO_SYNC = [
  * Vazia desde a T-0070 (vendedor.pedido_item, 0018, ganhou espelho em modules/vendedor/db/nuvem.ts); core.cliente_foto.vigente
  * (0110, T-0200) entrou no espelho no mesmo lote da migração.
  */
-export const COLUNAS_SEM_ESPELHO_DRIZZLE: Readonly<Record<string, readonly string[]>> = {};
+export const COLUNAS_SEM_ESPELHO_DRIZZLE: Readonly<Record<string, readonly string[]>> = {
+  /** 0142 (T-0251): vetor_fts é coluna GENERATED ALWAYS STORED (tsvector) e embedding é adicionada só quando pgvector está instalado. */
+  'plataforma.biblioteca_manual': ['vetor_fts', 'embedding'],
+};

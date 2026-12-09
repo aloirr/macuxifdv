@@ -963,3 +963,36 @@ export const iaResumoExecutivo = plataforma.table('ia_resumo_executivo', {
   gerado_por_sa_id: uuid('gerado_por_sa_id').notNull(),
   ...auditaveis(),
 });
+
+/** 0142 (T-0251): catálogo global da Biblioteca de Conhecimento; só por função SECURITY DEFINER. */
+export const bibliotecaManual = plataforma.table('biblioteca_manual', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull(),
+  grupo: text('grupo', { enum: ['sistemas', 'tecnico'] }).notNull(),
+  categoria: text('categoria', { enum: ['E-mail', 'ERP', 'FDV', 'Técnico'] }).notNull(),
+  titulo: text('titulo').notNull(),
+  resumo: text('resumo').notNull(),
+  conteudo: text('conteudo').notNull(),
+  palavras_chave: text('palavras_chave').notNull().default(''),
+  ordem: integer('ordem').notNull().default(100),
+  ativo: boolean('ativo').notNull().default(true),
+  ...auditaveis(),
+});
+
+/** 0142 (T-0251): protocolos de chamados de Suporte Técnico; só por função SECURITY DEFINER. */
+export const suporteChamado = plataforma.table('suporte_chamado', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  protocolo: text('protocolo').notNull(),
+  usuario_email: text('usuario_email').notNull(),
+  usuario_nome: text('usuario_nome').notNull(),
+  empresa_nome: text('empresa_nome').notNull().default(''),
+  perfil: text('perfil').notNull().default(''),
+  sistema: text('sistema', { enum: ['FDV', 'ERP', 'Biblioteca', 'E-mail'] }).notNull().default('FDV'),
+  categoria: text('categoria').notNull(),
+  urgencia: text('urgencia', { enum: ['baixa', 'normal', 'alta', 'critica'] }).notNull().default('normal'),
+  assunto: text('assunto').notNull(),
+  descricao: text('descricao').notNull(),
+  email_destino: text('email_destino').notNull().default('suporte@macuxifdv.com.br'),
+  status_envio: text('status_envio', { enum: ['enviado', 'enfileirado', 'pendente_smtp'] }).notNull().default('enviado'),
+  ...auditaveis(),
+});
