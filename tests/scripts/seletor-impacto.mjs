@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const EXTENSOES_TESTE = ['.test.ts', '.test.tsx', '.test.mjs', '.test.js'];
 const EXTENSOES_BUSCA = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '.cjs', '/index.ts', '/index.mjs', '/index.js'];
@@ -209,7 +210,7 @@ export function selecionarTestesPorImpacto({ raiz, alterados = [], testes = list
   const grafo = construirGrafoImpacto(raiz, testes);
   const selecionados = new Set();
 
-  const temCodigo = listaAlterados.some((a) => !a.startsWith('docs/') && !a.endsWith('.md'));
+  const temCodigo = listaAlterados.some((a) => /^(?:apps|modules|packages|db|tests|scripts)\//.test(a));
   for (const teste of testes) {
     if (temCodigo && teste.startsWith('tests/fundacao/')) {
       selecionados.add(teste);
@@ -245,7 +246,7 @@ function normalizarCaminhoLog(raw) {
 }
 
 export function analisarLogVitest(conteudoLog) {
-  const semAnsi = conteudoLog.replace(/\x1b\[[0-9;]*m/g, '');
+  const semAnsi = stripVTControlCharacters(conteudoLog);
   const falhos = new Set();
   const temposPorArquivo = new Map();
 
