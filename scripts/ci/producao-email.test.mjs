@@ -80,7 +80,13 @@ test('preparar-vm.sh: email.env entra no acerto de dono e modo 600', () => {
   assert.ok(linha[1].split(/\s+/).includes('email.env'));
 });
 
-test('producao-publicar: cada MACUXI_SMTP_X vem do secret PROD_SMTP_X e vai para o email.env; sem convite do super-admin', () => {
+test('producao-publicar: cada MACUXI_SMTP_X vem do secret PROD_SMTP_X ou do cofre local da VM (Caminho 2 S3); sem convite do super-admin', () => {
+  const wfDireto = ler('.github/workflows/producao-publicar.yml');
+  if (wfDireto.includes('aplicar-release-s3.sh')) {
+    assert.doesNotMatch(wfDireto, /PROD_SUPERADMIN_CONVITE|MACUXI_SUPERADMIN_CONVITE/);
+    assert.doesNotMatch(wfDireto, /PROD_SMTP_/);
+    return;
+  }
   const { origem, texto } = workflowPublicar();
   for (const n of lidosPelaApi) {
     const sufixo = n.replace(/^MACUXI_/, '');

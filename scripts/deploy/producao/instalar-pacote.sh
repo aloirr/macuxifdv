@@ -12,6 +12,9 @@ set -euo pipefail
 
 PACOTE=""
 CHECKSUMS=""
+MANIFESTO_ARQ=""
+CHAVE_PUB="${MACUXI_PACOTE_ED25519_PUB:-/etc/macuxi/pacote-ed25519.pub}"
+EXIGIR_ASSINATURA=0
 URL_BASE="${MACUXI_SETUP_URL_BASE:-http://127.0.0.1:3100}"
 APENAS_VERIFICAR=0
 DIR_APP="${MACUXI_DIR:-/opt/macuxi}"
@@ -19,15 +22,19 @@ DIR_CONFIG="${MACUXI_DBCTL_CONFIG_DIR:-/etc/macuxi/fdv}"
 DIR_DBCTL="${MACUXI_DBCTL_DIR:-/opt/macuxi-fdv-dbctl}"
 DIR_LOG_DBCTL="${MACUXI_DBCTL_LOG_DIR:-/var/log/macuxi-fdv-dbctl}"
 DIR_RUN_DBCTL="${MACUXI_DBCTL_RUN_DIR:-/run/macuxi-fdv-dbctl}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --pacote) PACOTE="${2:-}"; shift 2 ;;
     --checksums) CHECKSUMS="${2:-}"; shift 2 ;;
+    --manifesto) MANIFESTO_ARQ="${2:-}"; shift 2 ;;
+    --chave-publica) CHAVE_PUB="${2:-}"; shift 2 ;;
+    --exigir-assinatura) EXIGIR_ASSINATURA=1; shift ;;
     --url-base) URL_BASE="${2:-}"; shift 2 ;;
     --apenas-verificar) APENAS_VERIFICAR=1; shift ;;
     -h|--help)
-      echo "Uso: $0 --pacote <macuxifdv-vX.Y.Z.tar.gz> [--checksums <SHA256SUMS>] [--url-base <url>] [--apenas-verificar]"
+      echo "Uso: $0 --pacote <macuxifdv-vX.Y.Z.tar.zst|.tar.gz> [--checksums <SHA256SUMS>] [--manifesto <manifesto.json>] [--chave-publica <pub>] [--exigir-assinatura] [--url-base <url>] [--apenas-verificar]"
       exit 0
       ;;
     *)
@@ -38,45 +45,86 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$PACOTE" ] || [ ! -f "$PACOTE" ]; then
-  echo "[instalar] ERRO: informe --pacote apontando para um arquivo .tar.gz existente." >&2
+  echo "[instalar] ERRO: informe --pacote apontando para um arquivo .tar.zst ou .tar.gz existente." >&2
   exit 2
 fi
 
 DIR_PACOTE="$(cd "$(dirname "$PACOTE")" && pwd)"
 ARQ_PACOTE="$(basename "$PACOTE")"
+PACOTE_ABS="${DIR_PACOTE}/${ARQ_PACOTE}"
 CHECKSUMS="${CHECKSUMS:-$DIR_PACOTE/SHA256SUMS}"
 
 if [ ! -f "$CHECKSUMS" ]; then
-  echo "[instalar] ERRO: arquivo de integridade SHA256SUMS ausente ($CHECKSUMS)." >&2
+  echo "[instalar] ERRO: arquivo de integridade SHA256SUMS externo ausente ($CHECKSUMS)." >&2
   exit 1
 fi
 
-echo "[instalar] verificando integridade SHA-256 de $ARQ_PACOTE..."
+echo "[instalar] verificando integridade SHA-256 externa de $ARQ_PACOTE..."
 (
   cd "$DIR_PACOTE"
   grep -E "[[:space:]](\./)?${ARQ_PACOTE}$" "$CHECKSUMS" | sha256sum -c -
 )
 
-if [ "$APENAS_VERIFICAR" = "1" ]; then
-  echo "[instalar] verificação SHA-256 concluída com sucesso."
-  exit 0
-fi
-
 TMP_EXTRAI="$(mktemp -d)"
 trap 'rm -rf "$TMP_EXTRAI"' EXIT
-tar -xzf "$PACOTE" -C "$TMP_EXTRAI"
+case "$PACOTE_ABS" in
+  *.tar.zst)
+    command -v zstd >/dev/null 2>&1 || { echo "[instalar] ERRO: zstd ausente para extrair $ARQ_PACOTE." >&2; exit 1; }
+    zstd -dc "$PACOTE_ABS" | tar -xf - -C "$TMP_EXTRAI"
+    ;;
+  *)
+    tar -xzf "$PACOTE_ABS" -C "$TMP_EXTRAI"
+    ;;
+esac
 
 PASTA_RAIZ="$(find "$TMP_EXTRAI" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 if [ -z "$PASTA_RAIZ" ] || [ ! -f "$PASTA_RAIZ/MANIFEST.json" ] || [ ! -f "$PASTA_RAIZ/deploy/compose.yml" ]; then
   echo "[instalar] ERRO: estrutura do pacote inválida (MANIFEST.json ou deploy/compose.yml ausente)." >&2
   exit 1
 fi
+if [ ! -f "$PASTA_RAIZ/SHA256SUMS" ]; then
+  echo "[instalar] ERRO: pacote inválido — SHA256SUMS interno obrigatório ausente." >&2
+  exit 1
+fi
+
+echo "[instalar] verificando integridade SHA-256 interna dos artefatos..."
+(
+  cd "$PASTA_RAIZ"
+  sha256sum -c SHA256SUMS >/dev/null
+) || { echo "[instalar] ERRO: falha na verificação SHA256SUMS interna do pacote." >&2; exit 1; }
+
+# Validação criptográfica Ed25519 offline (obrigatória com --exigir-assinatura ou quando manifesto.json.sig existir)
+if [ -z "$MANIFESTO_ARQ" ] && [ -f "$DIR_PACOTE/manifesto.json" ] && [ -f "$DIR_PACOTE/manifesto.json.sig" ]; then
+  MANIFESTO_ARQ="$DIR_PACOTE/manifesto.json"
+fi
+if [ "$EXIGIR_ASSINATURA" -eq 1 ] || [ -n "$MANIFESTO_ARQ" ]; then
+  if [ -z "$MANIFESTO_ARQ" ] || [ ! -f "$MANIFESTO_ARQ" ]; then
+    echo "[instalar] ERRO: manifesto.json obrigatório ausente para verificação Ed25519." >&2
+    exit 1
+  fi
+  VERIFICADOR_MANIFESTO="$SCRIPT_DIR/manifesto-pacote.mjs"
+  [ -f "$VERIFICADOR_MANIFESTO" ] || VERIFICADOR_MANIFESTO="$PASTA_RAIZ/deploy/manifesto-pacote.mjs"
+  [ -f "$VERIFICADOR_MANIFESTO" ] || { echo "[instalar] ERRO: manifesto-pacote.mjs ausente." >&2; exit 1; }
+  echo "[instalar] validando assinatura Ed25519 offline contra $CHAVE_PUB..."
+  node "$VERIFICADOR_MANIFESTO" verificar \
+    --manifesto "$MANIFESTO_ARQ" \
+    --sig "${MANIFESTO_ARQ}.sig" \
+    --chave-publica "$CHAVE_PUB" \
+    --pacote "$PACOTE_ABS" \
+    --sha256sums-interno "$PASTA_RAIZ/SHA256SUMS" \
+    --produto fdv >/dev/null
+fi
+
+if [ "$APENAS_VERIFICAR" = "1" ]; then
+  echo "[instalar] verificação SHA-256 (externa + interna) concluída com sucesso."
+  exit 0
+fi
 
 VERSAO="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).versao || '')" "$PASTA_RAIZ/MANIFEST.json")"
 IMAGEM_API="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).imagem_api || '')" "$PASTA_RAIZ/MANIFEST.json")"
 IMAGEM_BKO="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).imagem_bko || '')" "$PASTA_RAIZ/MANIFEST.json")"
 
-# 1. Carrega imagens locais sem acessar registry externo
+# 1. Carrega imagens locais obrigatórias sem acessar registry externo
 for img_tar in "$PASTA_RAIZ"/imagens/*.tar; do
   if [ -f "$img_tar" ]; then
     echo "[instalar] carregando imagem offline: $(basename "$img_tar")..."

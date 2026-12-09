@@ -256,7 +256,53 @@ async function baseDoPush(env) {
   return antes;
 }
 
-/** Run VERDE do CI que testou a mesma árvore (artefato ci-verde-<matriz>-<arvore>; a árvore é conferida no commit do run). */
+/** Caminhos que afetam o app Android do Macuxi FDV. */
+export const CAMINHOS_MOBILE = [
+  /^apps\/mobile\//,
+  /^modules\/[^/]+\/app\//,
+  /^packages\/ui\//,
+  /^packages\/platform-sdk\//,
+  /^eas\.json$/,
+  /^\.github\/workflows\/android-build\.yml$/,
+];
+
+/** True se algum arquivo alterado afeta o APK Android; lista nula/ausente = fallback seguro true. */
+export function mobileAfetado(arquivos) {
+  if (!Array.isArray(arquivos)) return true;
+  return arquivos.some((a) => CAMINHOS_MOBILE.some((re) => re.test(String(a).trim())));
+}
+
+/**
+ * Calcula mobile_afetado no intervalo <base_mobile_sha>..<sha_alvo> desde a última versão mobile
+ * efetivamente publicada (manifesto/tag mobile-v* ou base explícita — NUNCA apenas HEAD~1).
+ * Fallback seguro: se ausente ou erro de git, devolve mobile_afetado=true.
+ */
+export function calcularMobileAfetado({ shaAlvo = 'HEAD', baseMobileSha = '', manifestoMobile = '' } = {}, exec = (...a) => git(...a)) {
+  try {
+    let base = String(baseMobileSha || '').trim();
+    if (!base && manifestoMobile && existsSync(manifestoMobile)) {
+      const m = JSON.parse(readFileSync(manifestoMobile, 'utf8'));
+      base = String(m?.sha || m?.base_mobile_sha || '').trim();
+    }
+    if (!base) {
+      const tagsMobile = exec('tag', '-l', 'mobile-v*', '--sort=-v:refname').split('\n').map((s) => s.trim()).filter(Boolean);
+      if (tagsMobile[0]) {
+        base = exec('rev-parse', `${tagsMobile[0]}^{commit}`).trim();
+      }
+    }
+    if (!base || !/^[0-9a-f]{40}$/.test(base)) {
+      return { mobile_afetado: true, base: '', motivo: 'sem_base_mobile_publicada' };
+    }
+    const alvoSha = exec('rev-parse', `${shaAlvo}^{commit}`).trim();
+    if (base === alvoSha) return { mobile_afetado: false, base, motivo: 'mesmo_commit' };
+    const arquivos = exec('diff', '--name-only', '--no-renames', base, alvoSha).split('\n').filter(Boolean);
+    return { mobile_afetado: mobileAfetado(arquivos), base, arquivos };
+  } catch (e) {
+    return { mobile_afetado: true, base: '', motivo: `fallback_erro:${String(e?.message ?? e).split('\n')[0]}` };
+  }
+}
+
+/** Run VERDE do CI que testou a mesma árvore (artefato ci-verde-<matriz>-<arvore> ou run verde recente no main com tree SHA idêntico byte a byte). */
 async function verificacaoDaArvore(arvore, env) {
   const nomes = [`ci-verde-completa-${arvore}`, `ci-verde-afetados-${arvore}`];
   try {
@@ -273,6 +319,14 @@ async function verificacaoDaArvore(arvore, env) {
           tenta(() => git('fetch', '-q', '--depth=1', 'origin', run.head_sha));
         if (tenta(() => git('rev-parse', `${run.head_sha}^{tree}`)) === arvore) return run.id;
       }
+    }
+    // Fallback por HEAD^{tree} idêntico em run verde recente no main
+    const recentes = await api('actions/workflows/ci.yml/runs?branch=main&status=success&per_page=10', env);
+    for (const run of recentes?.workflow_runs ?? []) {
+      if (!run?.head_sha || run.event === 'pull_request') continue;
+      if (tenta(() => git('cat-file', '-e', `${run.head_sha}^{commit}`)) === null)
+        tenta(() => git('fetch', '-q', '--depth=1', 'origin', run.head_sha));
+      if (tenta(() => git('rev-parse', `${run.head_sha}^{tree}`)) === arvore) return run.id;
     }
   } catch (e) {
     console.warn(`[escopo] verificação anterior indisponível (${e.message}): roda o que mudou`);
@@ -298,6 +352,19 @@ async function arquivosDoEvento(evento, env) {
 }
 
 async function principal(env) {
+  if (process.argv.includes('--mobile-afetado')) {
+    const idxSha = process.argv.indexOf('--sha');
+    const shaAlvo = idxSha >= 0 && process.argv[idxSha + 1] ? process.argv[idxSha + 1] : (env.SHA || 'HEAD');
+    const idxBase = process.argv.indexOf('--base-mobile-sha');
+    const baseMobileSha = idxBase >= 0 && process.argv[idxBase + 1] ? process.argv[idxBase + 1] : (env.BASE_MOBILE_SHA || '');
+    const idxMan = process.argv.indexOf('--manifesto-mobile');
+    const manifestoMobile = idxMan >= 0 && process.argv[idxMan + 1] ? process.argv[idxMan + 1] : (env.MANIFESTO_MOBILE || '');
+    const res = calcularMobileAfetado({ shaAlvo, baseMobileSha, manifestoMobile });
+    const linhas = [`mobile_afetado=${String(res.mobile_afetado)}`, `base_mobile_sha=${res.base}`];
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${linhas.join('\n')}\n`);
+    else console.log(linhas.join('\n'));
+    return;
+  }
   const evento = env.GITHUB_EVENT_NAME;
   const workspace = lerWorkspace(process.cwd());
   const arvore = tenta(() => git('rev-parse', 'HEAD^{tree}')) ?? '';

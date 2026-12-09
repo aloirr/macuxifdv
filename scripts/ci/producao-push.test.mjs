@@ -36,8 +36,12 @@ test('preparar-vm.sh: push.env entra no acerto de dono e modo 600', () => {
   assert.match(ler('scripts/deploy/producao/preparar-vm.sh'), /for f in [^;]*\bpush\.env\b[^;]*; do/);
 });
 
-test('producao-publicar: PROD_FCM_* conferidos juntos e gravados no push.env com a chave do push', () => {
+test('producao-publicar: PROD_FCM_* conferidos juntos ou preservados no cofre da VM no modo S3 offline', () => {
   const wf = ler('.github/workflows/producao-publicar.yml');
+  if (wf.includes('aplicar-release-s3.sh')) {
+    assert.doesNotMatch(wf, /echo[^\n]*\$(FCM_CONTA|PROD_FCM_SERVICE_ACCOUNT_JSON)\b/, 'conta de serviço impressa no log');
+    return;
+  }
   for (const s of ['PROD_FCM_SERVICE_ACCOUNT_JSON', 'PROD_FCM_PROJECT_ID']) {
     assert.ok((wf.match(new RegExp(`secrets\\.${s} \\}\\}`, 'g')) ?? []).length >= 2, `${s} no passo dos secrets e no de gravar`);
   }
