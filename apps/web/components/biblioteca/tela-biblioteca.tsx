@@ -30,16 +30,20 @@ export interface TelaBibliotecaProps {
   pesquisaInicial?: BibliotecaPesquisaResposta | null;
 }
 
+const SELETOR_FOCAVEIS =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
  * Biblioteca de Conhecimento oficial (`https://biblioteca.macuxifdv.com.br`, T-0251).
  * - Topo Azul noite (`48 px` desktop / `52 px` celular): `Biblioteca` à esquerda; identidade por e-mail + `Sair` à direita.
- * - Menu lateral Grafite (`#16202A`) com `/marca/macuxi-logo-negativo-grafite.svg` no topo (MC-0056), sem contadores:
+ * - Menu lateral Grafite (`bg-ink`) com `/marca/macuxi-logo-negativo-grafite.svg` no topo (MC-0056, área livre >= 1M), sem contadores:
  *   - `SISTEMAS`: `Todos`, `E-mail`, `ERP`, `FDV`
- *   - `TÉCNICO` (restrito a `analista`, `admin`, `superadmin`): 6 manuais em ordem alfabética estrita.
- * - Cabeçalho em 12 colunas direto sobre Pérola (`#F8F6F1`), sem moldura dupla (Padrão 124 A):
+ *   - `TÉCNICO` (restrito a `analista`, `consulta_equipe`, `admin`, `superadmin`): 6 manuais em ordem alfabética estrita.
+ * - Cabeçalho em 12 colunas direto sobre Pérola (`bg-ground`), sem moldura dupla (Padrão 124 A):
  *   `Título · N` (`5/12`) + `Pergunte em linguagem natural` e `Pesquisar` (`7/12`).
  * - Grade horizontalmente preenchida esticando a última linha (`MENOS É MAIS`), selo único por cartão visível apenas em `Todos`.
- * - Leitura em popup (`T-0147`/`F13`, `<= 640 px`: tela cheia Azul noite + `← Voltar` `44 px`, rodapé `Copiar link` | `Fechar`, devolução de foco).
+ * - Leitura em popup (`T-0147`/`F13`, `<= 640 px`: folha tela cheia abaixo do topo Azul noite + `← Voltar` `44 px`,
+ *   focus trap + `Escape` inclusive durante carregamento, rodapé `Copiar link` | `Fechar`, devolução de foco).
  */
 export function TelaBiblioteca({
   sessaoInicial,
@@ -64,6 +68,8 @@ export function TelaBiblioteca({
   const [linkCopiado, setLinkCopiado] = useState(false);
 
   const refOrigemFoco = useRef<HTMLElement | null>(null);
+  const refBotaoMenuMovel = useRef<HTMLButtonElement>(null);
+  const refDialogoModal = useRef<HTMLDivElement>(null);
   const refBotaoFecharModal = useRef<HTMLButtonElement>(null);
 
   const rotaEntrar = useCallback(() => {
@@ -141,22 +147,45 @@ export function TelaBiblioteca({
 
   const fecharManual = useCallback(() => {
     setManualAberto(null);
+    setCarregandoManual(false);
     setLinkCopiado(false);
-    queueMicrotask(() => refOrigemFoco.current?.focus());
+    queueMicrotask(() => {
+      const origem = refOrigemFoco.current;
+      if (origem && document.contains(origem)) origem.focus();
+      else refBotaoMenuMovel.current?.focus();
+    });
   }, []);
 
+  const modalAtivo = Boolean(manualAberto || carregandoManual);
+
   useEffect(() => {
-    if (!manualAberto) return;
+    if (!modalAtivo) return;
     refBotaoFecharModal.current?.focus();
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         ev.preventDefault();
         fecharManual();
+        return;
+      }
+      if (ev.key === 'Tab' && refDialogoModal.current) {
+        const focaveis = [...refDialogoModal.current.querySelectorAll<HTMLElement>(SELETOR_FOCAVEIS)].filter(
+          (el) => el.offsetParent !== null,
+        );
+        if (focaveis.length === 0) return;
+        const primeiro = focaveis[0]!;
+        const ultimo = focaveis[focaveis.length - 1]!;
+        if (ev.shiftKey && document.activeElement === primeiro) {
+          ev.preventDefault();
+          ultimo.focus();
+        } else if (!ev.shiftKey && document.activeElement === ultimo) {
+          ev.preventDefault();
+          primeiro.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [manualAberto, fecharManual]);
+  }, [modalAtivo, fecharManual]);
 
   const manuaisVisiveis = useMemo(() => {
     if (filtro === 'Todos') return manuais;
@@ -235,8 +264,8 @@ export function TelaBiblioteca({
   const tituloSecao = filtro === 'Todos' ? 'Todos os manuais' : filtro === 'Técnico' ? 'Documentação técnica' : filtro;
 
   const conteudoMenuLateral = (
-    <div className="flex h-full flex-col bg-[#16202A] text-white">
-      <div className="border-b border-[#2B3743] px-4 py-4">
+    <div className="flex h-full flex-col bg-ink text-on-accent">
+      <div className="border-b border-nav-active px-5 py-5">
         <img
           src="/marca/macuxi-logo-negativo-grafite.svg"
           alt="Macuxi"
@@ -245,7 +274,7 @@ export function TelaBiblioteca({
       </div>
 
       <nav aria-label="Navegação da Biblioteca" className="flex-1 overflow-y-auto px-3 py-4">
-        <p className="px-2.5 text-[11px] font-bold tracking-wider text-[#F59A52] uppercase">
+        <p className="px-2.5 text-[11px] font-bold tracking-wider text-nav-grupo uppercase">
           SISTEMAS
         </p>
         <ul className="mt-1.5 flex flex-col gap-0.5">
@@ -262,8 +291,8 @@ export function TelaBiblioteca({
                   aria-current={ativo ? 'page' : undefined}
                   className={`flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left text-[14px] transition-colors ${
                     ativo
-                      ? 'border-l-2 border-[#F59A52] bg-[#2B3743] font-semibold text-white'
-                      : 'text-[#C9CED5] hover:bg-[#2B3743]/70 hover:text-white'
+                      ? 'border-l-2 border-nav-grupo bg-nav-active font-semibold text-on-accent'
+                      : 'text-nav-text hover:bg-nav-active/70 hover:text-on-accent'
                   }`}
                 >
                   {cat}
@@ -275,7 +304,7 @@ export function TelaBiblioteca({
 
         {usuario?.pode_tecnico && (
           <div className="mt-6" data-testid="biblioteca-menu-tecnico">
-            <p className="px-2.5 text-[11px] font-bold tracking-wider text-[#F59A52] uppercase">
+            <p className="px-2.5 text-[11px] font-bold tracking-wider text-nav-grupo uppercase">
               TÉCNICO
             </p>
             <ul className="mt-1.5 flex flex-col gap-0.5">
@@ -284,11 +313,12 @@ export function TelaBiblioteca({
                   <button
                     type="button"
                     onClick={(ev) => {
+                      const gatilho = menuMovelAberto ? refBotaoMenuMovel.current : ev.currentTarget;
                       setFiltro('Técnico');
                       setMenuMovelAberto(false);
-                      void abrirManual(item.slug, ev.currentTarget);
+                      void abrirManual(item.slug, gatilho);
                     }}
-                    className="flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left text-[13px] text-[#C9CED5] transition-colors hover:bg-[#2B3743] hover:text-white"
+                    className="flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left text-[13px] text-nav-text transition-colors hover:bg-nav-active hover:text-on-accent"
                   >
                     {item.titulo}
                   </button>
@@ -303,23 +333,24 @@ export function TelaBiblioteca({
 
   if (carregando) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F6F1] text-[15px] text-[#4A5562]">
+      <div className="flex min-h-screen items-center justify-center bg-ground text-[15px] text-ink-2">
         Carregando Biblioteca de Conhecimento…
       </div>
     );
   }
 
   return (
-    <div data-testid="tela-biblioteca" className="flex min-h-screen w-full flex-col bg-[#F8F6F1] text-[#16202A]">
+    <div data-testid="tela-biblioteca" className="flex min-h-screen w-full flex-col bg-ground text-ink">
       {/* Topo Azul noite: 48 px desktop / 52 px celular */}
-      <header className="sticky top-0 z-30 flex h-[52px] w-full items-center justify-between gap-3 bg-[#1E3350] px-4 text-white md:h-12 md:px-6">
+      <header className="sticky top-0 z-30 flex h-[52px] w-full items-center justify-between gap-3 bg-accent px-4 text-on-accent md:h-12 md:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
+            ref={refBotaoMenuMovel}
             type="button"
             aria-label="Abrir menu da Biblioteca"
             aria-expanded={menuMovelAberto}
             onClick={() => setMenuMovelAberto((v) => !v)}
-            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-white hover:bg-[#2B3743] md:hidden"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-on-accent hover:bg-nav-active md:hidden"
           >
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <line x1="3" y1="6" x2="21" y2="6" />
@@ -327,14 +358,14 @@ export function TelaBiblioteca({
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
-          <span className="truncate text-[16px] font-semibold tracking-tight text-white">Biblioteca</span>
+          <span className="truncate text-[16px] font-semibold tracking-tight text-on-accent">Biblioteca</span>
         </div>
 
         <div className="flex min-w-0 items-center gap-3">
           {usuario?.email && (
             <span
               data-testid="biblioteca-identidade"
-              className="hidden max-w-[320px] truncate text-[13px] text-[#C9CED5] sm:inline"
+              className="hidden max-w-[320px] truncate text-[13px] text-faixa-texto sm:inline"
               title={usuario.email}
             >
               {usuario.email}
@@ -343,7 +374,7 @@ export function TelaBiblioteca({
           <button
             type="button"
             onClick={sair}
-            className="min-h-9 shrink-0 cursor-pointer rounded-md border border-[#C9CED5]/50 px-3 text-[13px] font-medium text-white hover:bg-[#2B3743] focus-visible:outline-2 focus-visible:outline-[#F59A52]"
+            className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-md border border-faixa-texto/60 px-3.5 text-[13px] font-medium text-on-accent hover:bg-nav-active focus-visible:outline-2 focus-visible:outline-accent-light"
           >
             Sair
           </button>
@@ -370,13 +401,10 @@ export function TelaBiblioteca({
         {/* Área principal sobre Pérola (MENOS É MAIS) */}
         <main className="flex min-w-0 flex-1 flex-col gap-5 px-4 py-5 md:px-7 md:py-6">
           {/* Cabeçalho em 12 colunas direto sobre Pérola sem moldura dupla (Padrão 124 A) */}
-          <section
-            aria-label="Título e pesquisa"
-            className="grid grid-cols-12 items-center gap-3"
-          >
+          <section aria-label="Título e pesquisa" className="grid grid-cols-12 items-center gap-3">
             <div className="col-span-12 flex items-baseline gap-2 lg:col-span-5">
-              <h1 className="text-[20px] font-semibold text-[#16202A]">
-                {tituloSecao} <span className="text-[15px] font-normal text-[#4A5562]">· {manuaisVisiveis.length}</span>
+              <h1 className="text-[20px] font-semibold text-ink">
+                {tituloSecao} <span className="text-[15px] font-normal text-ink-2">· {manuaisVisiveis.length}</span>
               </h1>
             </div>
 
@@ -393,12 +421,12 @@ export function TelaBiblioteca({
                 value={consulta}
                 onChange={(e) => setConsulta(e.target.value)}
                 placeholder="Pergunte em linguagem natural"
-                className="h-11 min-w-0 flex-1 rounded-lg border border-[#7A8593] bg-white px-3.5 text-[15px] text-[#16202A] focus-visible:outline-2 focus-visible:outline-[#1E3350]"
+                className="h-11 min-w-0 flex-1 rounded-lg border border-field bg-surface px-3.5 text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-accent"
               />
               <button
                 type="submit"
                 disabled={pesquisando || consulta.trim().length < 2}
-                className="h-11 shrink-0 cursor-pointer rounded-lg bg-[#1E3350] px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
+                className="h-11 shrink-0 cursor-pointer rounded-lg bg-accent px-5 text-[14px] font-semibold text-on-accent transition-opacity hover:opacity-95 disabled:opacity-50"
               >
                 {pesquisando ? 'Pesquisando…' : 'Pesquisar'}
               </button>
@@ -406,46 +434,50 @@ export function TelaBiblioteca({
           </section>
 
           {erro && (
-            <div role="alert" className="rounded-lg border border-[#A8261B] bg-[#FDE8E6] px-4 py-3 text-[14px] text-[#A8261B]">
+            <div role="alert" className="rounded-lg border border-danger bg-danger-soft px-4 py-3 text-[14px] text-danger">
               {erro}
             </div>
           )}
 
-          {/* Resposta sintetizada com barra única de botões no rodapé */}
+          {/* Resposta sintetizada com barra única de botões no rodapé (links relacionados inline, sem botões soltos) */}
           {resultadoPesquisa && (
             <section
               data-testid="biblioteca-resposta-sintese"
               aria-label="Resposta da pesquisa"
-              className="rounded-xl border border-[#DFE2E6] bg-white p-5"
+              className="rounded-xl border border-line bg-surface p-5"
             >
-              <p className="text-[12px] font-semibold tracking-wide text-[#1E3350] uppercase">
+              <p className="text-[12px] font-semibold tracking-wide text-accent uppercase">
                 Resposta para &ldquo;{resultadoPesquisa.consulta}&rdquo;
               </p>
-              <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-[#16202A]">
+              <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-ink">
                 {resultadoPesquisa.resposta}
               </p>
 
               {resultadoPesquisa.resultados.length > 1 && (
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-2">
+                  <span className="font-medium">Relacionados:</span>
                   {resultadoPesquisa.resultados.slice(1, 4).map((item) => (
-                    <button
+                    <a
                       key={item.slug}
-                      type="button"
-                      onClick={(ev) => void abrirManual(item.slug, ev.currentTarget)}
-                      className="cursor-pointer rounded-md border border-[#DFE2E6] bg-[#F8F6F1] px-2.5 py-1 text-[13px] font-medium text-[#1E3350] hover:bg-[#ECEEF1]"
+                      href={`?manual=${encodeURIComponent(item.slug)}`}
+                      onClick={(ev) => {
+                        ev.preventDefault();
+                        void abrirManual(item.slug, ev.currentTarget);
+                      }}
+                      className="inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-2 hover:opacity-80"
                     >
                       {item.titulo}
-                    </button>
+                    </a>
                   ))}
                 </div>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#DFE2E6] pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                 {resultadoPesquisa.manual_principal ? (
                   <button
                     type="button"
                     onClick={(ev) => void abrirManual(resultadoPesquisa.manual_principal!.slug, ev.currentTarget)}
-                    className="min-h-11 cursor-pointer rounded-lg bg-[#1E3350] px-4 text-[14px] font-semibold text-white hover:opacity-95"
+                    className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 text-[14px] font-semibold text-on-accent hover:opacity-95"
                   >
                     Abrir: {resultadoPesquisa.manual_principal.titulo}
                   </button>
@@ -455,7 +487,7 @@ export function TelaBiblioteca({
                 <button
                   type="button"
                   onClick={limparPesquisa}
-                  className="min-h-11 cursor-pointer rounded-lg border border-[#DFE2E6] bg-white px-4 text-[14px] font-medium text-[#16202A] hover:bg-[#ECEEF1]"
+                  className="min-h-11 cursor-pointer rounded-lg border border-line bg-surface px-4 text-[14px] font-medium text-ink hover:bg-neutral-soft"
                 >
                   Limpar
                 </button>
@@ -468,7 +500,7 @@ export function TelaBiblioteca({
             {manuaisVisiveis.map((manual) => (
               <article
                 key={manual.slug}
-                className="flex min-w-[280px] flex-[1_1_300px] flex-col justify-between rounded-xl border border-[#DFE2E6] bg-white p-4 transition-colors hover:border-[#1E3350]/50"
+                className="flex min-w-[280px] flex-[1_1_300px] flex-col justify-between rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent/50"
               >
                 <div>
                   {filtro === 'Todos' && (
@@ -476,24 +508,24 @@ export function TelaBiblioteca({
                       data-testid="biblioteca-cartao-selo"
                       className={`inline-block rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
                         manual.grupo === 'tecnico'
-                          ? 'bg-[#FFF1D6] text-[#7A4F00]'
-                          : 'bg-[#ECEEF1] text-[#1E3350]'
+                          ? 'bg-warning-soft text-warning'
+                          : 'bg-neutral-soft text-accent'
                       }`}
                     >
                       {manual.grupo === 'tecnico' ? 'Técnico · Restrito' : manual.categoria}
                     </span>
                   )}
-                  <h2 className="mt-2 text-[16px] font-semibold leading-snug text-[#16202A]">
+                  <h2 className="mt-2 text-[16px] font-semibold leading-snug text-ink">
                     {manual.titulo}
                   </h2>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#4A5562]">{manual.resumo}</p>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{manual.resumo}</p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-start border-t border-[#ECEEF1] pt-3">
+                <div className="mt-4 flex items-center justify-start border-t border-line-2 pt-3">
                   <button
                     type="button"
                     onClick={(ev) => void abrirManual(manual.slug, ev.currentTarget)}
-                    className="min-h-10 cursor-pointer rounded-lg bg-[#1E3350] px-3.5 text-[13px] font-semibold text-white hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#1E3350]"
+                    className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 text-[13px] font-semibold text-on-accent hover:opacity-95 focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     Ler manual
                   </button>
@@ -502,7 +534,7 @@ export function TelaBiblioteca({
             ))}
 
             {manuaisVisiveis.length === 0 && (
-              <p className="w-full rounded-xl border border-[#DFE2E6] bg-white p-6 text-[14px] text-[#4A5562]">
+              <p className="w-full rounded-xl border border-line bg-surface p-6 text-[14px] text-ink-2">
                 Nenhum manual disponível nesta categoria.
               </p>
             )}
@@ -510,35 +542,38 @@ export function TelaBiblioteca({
         </main>
       </div>
 
-      {/* Popup de leitura (T-0147 / F13): desktop modal branco; <= 640 px folha tela cheia Azul noite + ← Voltar 44 px */}
-      {(manualAberto || carregandoManual) && (
+      {/* Popup de leitura (T-0147 / F13): desktop (>= 641 px) modal branco; <= 640 px folha tela cheia Azul noite + ← Voltar 44 px */}
+      {modalAtivo && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="bib-modal-titulo"
           data-testid="biblioteca-popup-manual"
-          className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 sm:items-center sm:p-6"
+          className="fixed inset-0 top-[52px] z-50 flex items-stretch justify-center bg-black/50 min-[641px]:top-0 min-[641px]:items-center min-[641px]:p-6"
           onClick={(e) => {
             if (e.target === e.currentTarget) fecharManual();
           }}
         >
-          <div className="flex h-full w-full flex-col overflow-hidden bg-white sm:max-h-[88vh] sm:max-w-[780px] sm:rounded-xl sm:border sm:border-[#DFE2E6] sm:shadow-2xl">
+          <div
+            ref={refDialogoModal}
+            className="flex h-full w-full flex-col overflow-hidden bg-surface min-[641px]:max-h-[88vh] min-[641px]:max-w-[780px] min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-line min-[641px]:shadow-2xl"
+          >
             {/* Cabeçalho: Azul noite com ← Voltar 44 px em <= 640 px; branco limpo no desktop */}
-            <header className="flex min-h-[56px] items-center justify-between gap-3 border-b border-[#DFE2E6] bg-[#1E3350] px-4 py-3 text-white sm:bg-white sm:px-6 sm:text-[#16202A]">
+            <header className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line bg-accent px-4 py-3 text-on-accent min-[641px]:bg-surface min-[641px]:px-6 min-[641px]:text-ink">
               <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
                   onClick={fecharManual}
-                  className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg px-2 text-[14px] font-semibold text-white hover:bg-[#2B3743] sm:hidden"
+                  className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg px-2 text-[14px] font-semibold text-on-accent hover:bg-nav-active min-[641px]:hidden"
                 >
                   ← Voltar
                 </button>
                 <div className="min-w-0">
-                  <h2 id="bib-modal-titulo" className="truncate text-[17px] font-semibold sm:text-[19px]">
+                  <h2 id="bib-modal-titulo" className="truncate text-[17px] font-semibold min-[641px]:text-[19px]">
                     {manualAberto?.titulo ?? 'Carregando manual…'}
                   </h2>
                   {manualAberto && (
-                    <p className="text-[12px] text-[#C9CED5] sm:text-[#4A5562]">
+                    <p className="text-[12px] text-faixa-texto min-[641px]:text-ink-2">
                       {manualAberto.grupo === 'tecnico' ? 'Técnico · Restrito' : manualAberto.categoria}
                     </p>
                   )}
@@ -546,15 +581,15 @@ export function TelaBiblioteca({
               </div>
             </header>
 
-            <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+            <div className="flex-1 overflow-y-auto px-5 py-5 min-[641px]:px-6">
               {carregandoManual ? (
-                <p className="text-[14px] text-[#4A5562]">Carregando conteúdo…</p>
+                <p className="text-[14px] text-ink-2">Carregando conteúdo…</p>
               ) : manualAberto ? (
                 <article className="space-y-4">
-                  <p className="rounded-lg bg-[#F8F6F1] px-4 py-3 text-[14px] font-medium text-[#16202A]">
+                  <p className="rounded-lg bg-ground px-4 py-3 text-[14px] font-medium text-ink">
                     {manualAberto.resumo}
                   </p>
-                  <div className="whitespace-pre-line text-[15px] leading-relaxed text-[#16202A]">
+                  <div className="whitespace-pre-line text-[15px] leading-relaxed text-ink">
                     {manualAberto.conteudo}
                   </div>
                 </article>
@@ -562,12 +597,12 @@ export function TelaBiblioteca({
             </div>
 
             {/* Rodapé único do popup: Copiar link à esquerda, Fechar à direita */}
-            <footer className="flex items-center justify-between gap-3 border-t border-[#DFE2E6] bg-[#F8F6F1] px-5 py-3 sm:px-6">
+            <footer className="flex items-center justify-between gap-3 border-t border-line bg-ground px-5 py-3 min-[641px]:px-6">
               <button
                 type="button"
                 disabled={!manualAberto}
                 onClick={() => manualAberto && void copiarLinkManual(manualAberto.slug)}
-                className="min-h-11 cursor-pointer rounded-lg bg-[#1E3350] px-4 text-[14px] font-semibold text-white hover:opacity-95 disabled:opacity-50"
+                className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 text-[14px] font-semibold text-on-accent hover:opacity-95 disabled:opacity-50"
               >
                 {linkCopiado ? 'Link copiado' : 'Copiar link'}
               </button>
@@ -575,7 +610,7 @@ export function TelaBiblioteca({
                 ref={refBotaoFecharModal}
                 type="button"
                 onClick={fecharManual}
-                className="min-h-11 cursor-pointer rounded-lg border border-[#DFE2E6] bg-white px-4 text-[14px] font-medium text-[#16202A] hover:bg-[#ECEEF1]"
+                className="min-h-11 cursor-pointer rounded-lg border border-line bg-surface px-4 text-[14px] font-medium text-ink hover:bg-neutral-soft"
               >
                 Fechar
               </button>
