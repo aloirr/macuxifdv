@@ -111,7 +111,14 @@ export const ConcluirSetupEntradaSchema = z
   .object({
     nome: z.string().trim().min(2, 'Informe o nome completo (mínimo 2 caracteres).').max(120),
     email: z.string().trim().toLowerCase().email('Informe um e-mail válido.').max(254),
-    senha: z.string().min(12, 'A senha do Superadmin deve ter pelo menos 12 caracteres.').max(256),
+    senha: z
+      .string()
+      .min(8, 'A senha do Superadmin deve ter pelo menos 8 caracteres, com letras e caractere especial.')
+      .max(256)
+      .refine(
+        (s) => /\p{L}/u.test(s) && /[^\p{L}0-9\s]/u.test(s),
+        'A senha do Superadmin deve ter pelo menos 8 caracteres, com letras e caractere especial.',
+      ),
   })
   .strict();
 export type ConcluirSetupEntrada = z.infer<typeof ConcluirSetupEntradaSchema>;

@@ -30,22 +30,24 @@ describe('contratos setup e painel SMTP (@macuxi/platform-sdk)', () => {
     expect(estado.etapas.banco).toBe('ativo');
   });
 
-  it('valida AutorizarSetupEntradaSchema e ConcluirSetupEntradaSchema (senha >= 12)', () => {
+  it('valida AutorizarSetupEntradaSchema e ConcluirSetupEntradaSchema (senha >= 8 com letras e especial)', () => {
     expect(AutorizarSetupEntradaSchema.parse({ codigo: 'ABCD-1234-EFGH' }).codigo).toBe('ABCD-1234-EFGH');
     expect(() => AutorizarSetupEntradaSchema.parse({ codigo: '123' })).toThrow();
 
-    expect(() =>
-      ConcluirSetupEntradaSchema.parse({
-        nome: 'Admin Macuxi',
-        email: 'admin@macuxifdv.com.br',
-        senha: 'curta',
-      }),
-    ).toThrow();
+    for (const invalida of ['curta', 'abcdefgh', '1234567!']) {
+      expect(() =>
+        ConcluirSetupEntradaSchema.parse({
+          nome: 'Admin Macuxi',
+          email: 'admin@macuxifdv.com.br',
+          senha: invalida,
+        }),
+      ).toThrow();
+    }
 
     const ok = ConcluirSetupEntradaSchema.parse({
       nome: 'Admin Macuxi',
       email: 'ADMIN@MACUXIFDV.COM.BR',
-      senha: 'SenhaForteSuperAdmin#2026',
+      senha: 'Macuxi!@',
     });
     expect(ok.email).toBe('admin@macuxifdv.com.br');
   });

@@ -97,7 +97,6 @@ const senhaPortal: SenhaDoPortal = {
     const faltas = [
       ...([...senha].length < 8 ? ['caracteres'] : []),
       ...(/\p{L}/u.test(senha) ? [] : ['letra']),
-      ...(/\p{Nd}/u.test(senha) ? [] : ['numero']),
       ...(/[^\p{L}\p{N}\s]/u.test(senha) ? [] : ['especial']),
     ];
     if (faltas.length > 0) return { mensagem: `Falta: ${faltas.join(', ')}.`, faltas };
