@@ -58,7 +58,9 @@ DECLARE
     'plataforma.super_admin_perfil_permissao',
     'plataforma.ia_provedor_config',
     'plataforma.ia_trava_global',
-    'plataforma.ia_resumo_executivo'
+    'plataforma.ia_resumo_executivo',
+    'plataforma.biblioteca_manual',
+    'plataforma.suporte_chamado'
   ];
 
   -- Mesma lista de `TABELAS_SEM_LEITURA` em db/src/excecoes.ts e db/scripts/conferir-rls.sql
@@ -264,6 +266,10 @@ DECLARE
     'integracao.autenticar_webhook_erp(text)',
     'plataforma.aplicar_travas_do_cargo(jsonb,text)',
     'plataforma.atualizar_assinatura_bko(uuid,jsonb,text)',
+    'plataforma.biblioteca_autenticar_por_email(text)',
+    'plataforma.biblioteca_listar_manuais(boolean,text)',
+    'plataforma.biblioteca_obter_manual(text,boolean)',
+    'plataforma.biblioteca_pesquisar_manuais(text,boolean,integer)',
     'plataforma.cargo_da_base(text)',
     'plataforma.concessoes_derivadas(uuid,text)',
     'plataforma.concessoes_do_perfil(uuid)',
@@ -293,6 +299,7 @@ DECLARE
     'plataforma.perfil_do_usuario(uuid)',
     'plataforma.perfis_derivados(uuid)',
     'plataforma.perfis_do_usuario(uuid)',
+    'plataforma.suporte_registrar_chamado(jsonb)',
     'plataforma.permissoes_efetivas_do_perfil(uuid)',
     'plataforma.permissoes_legado_do_perfil(uuid,boolean)',
     'plataforma.permissoes_normalizadas(jsonb)',
@@ -583,11 +590,16 @@ BEGIN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal, macuxi_leitura', r_fn.assinatura);
     END IF;
     IF r_fn.assinatura IN (
+      'plataforma.biblioteca_autenticar_por_email(text)',
+      'plataforma.biblioteca_listar_manuais(boolean,text)',
+      'plataforma.biblioteca_obter_manual(text,boolean)',
+      'plataforma.biblioteca_pesquisar_manuais(text,boolean,integer)',
       'plataforma.identidade_consultar_por_email(text)',
       'plataforma.identidade_liberar_acesso(uuid,text,text,text,text)',
       'plataforma.identidade_listar_contas_hub()',
       'plataforma.identidade_sincronizar_local(text,text,boolean,text)',
-      'plataforma.identidade_tenant_por_subdominio(text)'
+      'plataforma.identidade_tenant_por_subdominio(text)',
+      'plataforma.suporte_registrar_chamado(jsonb)'
     ) THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal', r_fn.assinatura);
     END IF;

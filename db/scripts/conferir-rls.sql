@@ -70,7 +70,9 @@ sem_tenant_id (nome) as (
          ('core.bairro_ibge'),
          ('plataforma.ia_provedor_config'),
          ('plataforma.ia_trava_global'),
-         ('plataforma.ia_resumo_executivo')
+         ('plataforma.ia_resumo_executivo'),
+         ('plataforma.biblioteca_manual'),
+         ('plataforma.suporte_chamado')
 ),
 so_por_funcao (nome) as (
   values ('plataforma.super_admin'),
@@ -92,7 +94,9 @@ so_por_funcao (nome) as (
          ('plataforma.super_admin_perfil_permissao'),
          ('plataforma.ia_provedor_config'),
          ('plataforma.ia_trava_global'),
-         ('plataforma.ia_resumo_executivo')
+         ('plataforma.ia_resumo_executivo'),
+         ('plataforma.biblioteca_manual'),
+         ('plataforma.suporte_chamado')
 ),
 sem_leitura (nome) as (
   values ('core.ponto_trajeto'),
