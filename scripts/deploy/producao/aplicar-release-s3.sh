@@ -21,8 +21,12 @@ DIR_RELEASE=""
 CHAVE_PUB="${MACUXI_PACOTE_ED25519_PUB:-/etc/macuxi/pacote-ed25519.pub}"
 DIR_APP="${MACUXI_DIR:-/opt/macuxi}"
 DIR_CONFIG="${MACUXI_DBCTL_CONFIG_DIR:-/etc/macuxi/fdv}"
-API_URL="${MACUXI_API_SAUDE_URL:-http://127.0.0.1:8101/v1/saude}"
-WEB_URL="${MACUXI_BKO_SAUDE_URL:-http://127.0.0.1:3101/login}"
+API_URL_EXPLICITA=0
+WEB_URL_EXPLICITA=0
+[ -n "${MACUXI_API_SAUDE_URL:-}" ] && API_URL_EXPLICITA=1
+[ -n "${MACUXI_BKO_SAUDE_URL:-}" ] && WEB_URL_EXPLICITA=1
+API_URL="${MACUXI_API_SAUDE_URL:-http://127.0.0.1:8100/v1/saude}"
+WEB_URL="${MACUXI_BKO_SAUDE_URL:-http://127.0.0.1:3100/login}"
 CONTAINER_API="${MACUXI_CONTAINER_API:-macuxi-api-1}"
 CONTAINER_WORKER="${MACUXI_CONTAINER_WORKER:-macuxi-worker-1}"
 TRAVA_VM="${MACUXI_DEPLOY_LOCK:-/var/lock/macuxi-producao-vm.lock}"
@@ -40,8 +44,8 @@ while [ $# -gt 0 ]; do
     --chave-publica) CHAVE_PUB="${2:-}"; shift 2 ;;
     --pasta) DIR_APP="${2:-}"; shift 2 ;;
     --config-dir) DIR_CONFIG="${2:-}"; shift 2 ;;
-    --api-url) API_URL="${2:-}"; shift 2 ;;
-    --web-url) WEB_URL="${2:-}"; shift 2 ;;
+    --api-url) API_URL="${2:-}"; API_URL_EXPLICITA=1; shift 2 ;;
+    --web-url) WEB_URL="${2:-}"; WEB_URL_EXPLICITA=1; shift 2 ;;
     --trava) TRAVA_VM="${2:-}"; shift 2 ;;
     --tentativas) TENTATIVAS="${2:-}"; shift 2 ;;
     --intervalo-ms) INTERVALO_MS="${2:-}"; shift 2 ;;
@@ -147,7 +151,27 @@ fi
 
 # 3. Se setup já foi concluído, exige as 4 provas pós-deploy; qualquer falha dispara rollback automático
 if [ -f "$DIR_CONFIG/setup-concluido.json" ]; then
-  log "executando as 4 provas obrigatórias pós-deploy (versão=$VERSAO, migracao_head=$MIGRACAO_HEAD)"
+  resolver_porta_fdv() {
+    local servico="$1" interna="$2" var_env="$3" padrao="$4" hp="" porta=""
+    if [ -f "$DIR_APP/compose.yml" ] && command -v docker >/dev/null 2>&1; then
+      hp="$(cd "$DIR_APP" && docker compose --env-file .env --env-file imagens.env port "$servico" "$interna" 2>/dev/null | head -n1 | tr -d '\r' || true)"
+      if [ -n "$hp" ]; then
+        echo "${hp/0.0.0.0:/127.0.0.1:}"
+        return 0
+      fi
+    fi
+    if [ -f "$DIR_APP/imagens.env" ]; then
+      porta="$(grep -E "^${var_env}=" "$DIR_APP/imagens.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+    fi
+    echo "127.0.0.1:${porta:-$padrao}"
+  }
+  if [ "$API_URL_EXPLICITA" -eq 0 ]; then
+    API_URL="http://$(resolver_porta_fdv api 8100 MACUXI_API_PORTA_HOST 8100)/v1/saude"
+  fi
+  if [ "$WEB_URL_EXPLICITA" -eq 0 ]; then
+    WEB_URL="http://$(resolver_porta_fdv bko 3100 MACUXI_BKO_PORTA_HOST 3100)/login"
+  fi
+  log "executando as 4 provas obrigatórias pós-deploy (versão=$VERSAO, migracao_head=$MIGRACAO_HEAD, api=$API_URL, web=$WEB_URL)"
   if ! node "$VERIFICADOR_BIN" \
     --versao "$VERSAO" \
     --pasta "$DIR_APP" \

@@ -326,6 +326,24 @@ UNIT
   done
 fi
 
+# 8-B. Em atualizações já configuradas, aplica migrações pendentes e reaplica GRANTs idempotentes ANTES de subir a nova versão
+if [ -f "$DIR_CONFIG/setup-concluido.json" ] && [ -s "$DIR_APP/banco.env" ] && [ -s "$DIR_APP/admin.env" ]; then
+  echo "[instalar] aplicando migrações pendentes no banco do Macuxi FDV..."
+  (
+    cd "$DIR_APP"
+    for t in 1 2 3; do
+      if docker compose --env-file .env --env-file imagens.env --profile ferramentas run --rm --no-deps -T banco migrar up; then
+        break
+      fi
+      [ "$t" = 3 ] && { echo "[instalar] ERRO: migrações do Macuxi FDV falharam 3 vezes" >&2; exit 1; }
+      echo "[instalar] migração falhou (tentativa $t); tentando novamente em 5 s..."
+      sleep 5
+    done
+    echo "[instalar] reaplicando GRANTs idempotentes pós-migração (BD-02)..."
+    docker compose --env-file .env --env-file imagens.env --profile ferramentas run --rm --no-deps -T banco reaplicar-grants
+  )
+fi
+
 # 9. Sobe contêineres offline
 (
   cd "$DIR_APP"
