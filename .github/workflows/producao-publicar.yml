@@ -313,9 +313,11 @@ jobs:
 
       - name: conferir e publicar APKs
         env:
+          MACUXI_ARQUIVOS_DRIVER: s3
           MACUXI_S3_ENDPOINT: https://s3.sa-east-1.amazonaws.com
           MACUXI_S3_REGIAO: sa-east-1
           MACUXI_S3_BUCKET: macuxi-arquivos-prod-883332786767
+          MACUXI_S3_PREFIXO: arquivos/
           MACUXI_PACOTES_PREFIXO: pacotes/
           MACUXI_S3_CHAVE_ID: ${{ secrets.PROD_S3_KEY_ID }}
           MACUXI_S3_SEGREDO: ${{ secrets.PROD_S3_SECRET }}
@@ -326,7 +328,7 @@ jobs:
           for item in "${APKS[@]}"; do
             var="${item%% *}"
             arq="${item#* }"
-            caminho="$(find "$RUNNER_TEMP/apk" -type f -name "$arq" | head -n1)"
-            [ -s "$caminho" ] || { echo "::error::APK ausente ou vazio: $arq"; exit 1; }
-            pnpm --filter api publicar-pacote -- --variante "$var" --versao "$VERSAO" --arquivo "$caminho"
+            caminho="$(find "$RUNNER_TEMP/apk" -type f -name "${arq}.apk" | head -n1)"
+            [ -s "$caminho" ] || { echo "::error::APK ausente ou vazio: ${arq}.apk"; exit 1; }
+            pnpm --filter api publicar-pacote "$var" "$caminho" --versao "$VERSAO" | tee -a "$GITHUB_STEP_SUMMARY"
           done
