@@ -10,6 +10,7 @@ import {
   type SuporteChamadoResposta,
 } from '@macuxi/platform-sdk';
 import { enviarChamadoSuporte, ErroBibliotecaApi } from '@/lib/biblioteca-api';
+import { SRC_LOGO_NEGATIVO_HORIZONTAL } from '@/lib/logo-marca';
 import { BotaoAjuda } from '@/components/botao-ajuda';
 
 export interface TelaSuporteFdvProps {
@@ -344,9 +345,9 @@ export function TelaSuporteFdv({
   return (
     <div data-testid="tela-suporte-fdv" className="flex min-h-screen w-full flex-col bg-ground text-ink">
       <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-3 bg-faixa px-4 text-on-accent md:px-8">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-5">
           <img
-            src="/marca/macuxi-logo-negativo-grafite.svg"
+            src={SRC_LOGO_NEGATIVO_HORIZONTAL}
             alt="Macuxi"
             className="h-6 w-auto shrink-0 object-contain md:h-7"
           />
