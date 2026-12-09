@@ -86,23 +86,26 @@ describe.skipIf(semBanco())('0140 subdomínio único por empresa e identidade ú
   });
 
   it('(b) identidade_liberar_acesso, identidade_consultar_por_email, identidade_sincronizar_local e sa_contas_unificadas_listar', async () => {
-    await emTransacao(portal, null, async () => {
+    const email = 'carlos.silva@alfa-pecas.macuxifdv.com.br';
+    // Define o subdomínio fora da transação do app e restaura ao final
+    const antes = await comCliente(banco().urlAdmin, async (admin) => {
+      const r = await admin.query<{ slug_subdominio: string | null }>('select slug_subdominio from plataforma.tenant where id = $1', [A.tenantId]);
+      return r.rows[0]?.slug_subdominio ?? null;
+    });
+    try {
       await portal.query(`select plataforma.sa_definir_subdominio_empresa($1, $2, 'alfa-pecas')`, [sid, A.tenantId]);
-      const email = 'carlos.silva@alfa-pecas.macuxifdv.com.br';
 
-      // Subdomínio errado é recusado
-      await portal.query('savepoint sp_sub');
+      // Subdomínio errado é recusado (macuxi_app, conforme 0143)
       const errSub = await erroDe(
-        portal.query(
+        app.query(
           `select plataforma.identidade_liberar_acesso($1, 'carlos@errado.macuxifdv.com.br', 'Carlos Silva', 'vendedor', $2)`,
           [A.tenantId, HASH_A],
         ),
       );
       expect(errSub?.code).toBe('22023');
-      await portal.query('rollback to savepoint sp_sub');
 
       // Libera acesso com mesmo hash Argon2id e trocar_senha = false
-      const lib = await portal.query<{ r: { email: string; trocar_senha: boolean; ativo: boolean; perfil: string } }>(
+      const lib = await app.query<{ r: { email: string; trocar_senha: boolean; ativo: boolean; perfil: string } }>(
         `select plataforma.identidade_liberar_acesso($1, $2, 'Carlos Silva', 'vendedor', $3) as r`,
         [A.tenantId, email, HASH_A],
       );
@@ -114,7 +117,7 @@ describe.skipIf(semBanco())('0140 subdomínio único por empresa e identidade ú
       });
 
       // Consulta de identidade retorna hash Argon2id e módulos
-      const ident = await portal.query<{
+      const ident = await app.query<{
         r: { encontrada: boolean; slug_subdominio: string; senha_hash_argon2id: string; sistemas_ativos: string[] };
       }>(`select plataforma.identidade_consultar_por_email($1) as r`, [email]);
       expect(ident.rows[0]!.r.encontrada).toBe(true);
@@ -122,7 +125,7 @@ describe.skipIf(semBanco())('0140 subdomínio único por empresa e identidade ú
       expect(ident.rows[0]!.r.senha_hash_argon2id).toBe(HASH_A);
       expect(ident.rows[0]!.r.sistemas_ativos).toEqual(['fdv']);
 
-      // Painel unificado lista sem expor senha_hash
+      // Painel unificado lista sem expor senha_hash (macuxi_portal)
       const lista = await portal.query<{ r: { contas: Array<Record<string, unknown>> } }>(
         `select plataforma.sa_contas_unificadas_listar($1) as r`,
         [sid],
@@ -133,28 +136,36 @@ describe.skipIf(semBanco())('0140 subdomínio único por empresa e identidade ú
       expect(conta).not.toHaveProperty('senha_hash');
       expect(conta).not.toHaveProperty('senha_hash_argon2id');
 
-      // Atualização de acesso via painel unificado
+      // Atualização de acesso via painel unificado (macuxi_portal)
       const upd = await portal.query<{ r: { perfil: string; ativo: boolean } }>(
         `select plataforma.sa_conta_fdv_atualizar_acesso($1, $2, true, 'promotor', array['core','catalogo','promotor']) as r`,
         [sid, email],
       );
       expect(upd.rows[0]!.r.perfil).toBe('promotor');
 
-      // Sincronização local atualiza senha e inativa
-      const sync = await portal.query<{ r: { fdv_atualizado: boolean } }>(
+      // Sincronização local atualiza senha e inativa (macuxi_app)
+      const sync = await app.query<{ r: { fdv_atualizado: boolean } }>(
         `select plataforma.identidade_sincronizar_local($1, $2, false, 'Carlos S.') as r`,
         [email, HASH_B],
       );
       expect(sync.rows[0]!.r.fdv_atualizado).toBe(true);
 
-      const apos = await portal.query<{ r: { ativa: boolean; senha_hash_argon2id: string; nome: string } }>(
+      const apos = await app.query<{ r: { ativa: boolean; senha_hash_argon2id: string; nome: string } }>(
         `select plataforma.identidade_consultar_por_email($1) as r`,
         [email],
       );
       expect(apos.rows[0]!.r.ativa).toBe(false);
       expect(apos.rows[0]!.r.senha_hash_argon2id).toBe(HASH_B);
       expect(apos.rows[0]!.r.nome).toBe('Carlos S.');
-    });
+    } finally {
+      await comCliente(banco().urlAdmin, async (admin) => {
+        await admin.query('update core.usuario set filial_cadastro_id = null where lower(email) = lower($1)', [email]);
+        await admin.query('delete from core.usuario_filial where usuario_id in (select id from core.usuario where lower(email) = lower($1))', [email]);
+        await admin.query('delete from plataforma.usuario_modulo where usuario_id in (select id from core.usuario where lower(email) = lower($1))', [email]);
+        await admin.query('delete from core.usuario where lower(email) = lower($1)', [email]);
+        await admin.query('update plataforma.tenant set slug_subdominio = $2 where id = $1', [A.tenantId, antes]);
+      });
+    }
   });
 
   it('(c) up/down limpo da 0140 em banco efêmero', async () => {

@@ -184,16 +184,19 @@ const sqlUp = migracoes.map((m) => m.up).join('\n');
 /** Blocos `create table x.y ( ... );` das migrações up, mais as colunas de `alter table x.y add column` posteriores. */
 function tabelasCriadas(): Map<string, string> {
   const mapa = new Map<string, string>();
-  for (const m of /create table (?:if not exists )?([a-z_]+\.[a-z_]+) \(([\s\S]*?)\n\);/g[Symbol.matchAll](sqlUp)) mapa.set(m[1]!, m[2]!);
-  for (const m of /^alter table ([a-z_]+\.[a-z_]+) add column (?:if not exists )?([a-z_][a-z0-9_]*) ([a-z][^;]*);/gm[Symbol.matchAll](sqlUp)) {
-    mapa.set(m[1]!, `${mapa.get(m[1]!) ?? ''}\n  ${m[2]!} ${m[3]!}`);
+  for (const m of /create table (?:if not exists )?([a-z_]+\.[a-z_]+) \(([\s\S]*?)\n\);/gi[Symbol.matchAll](sqlUp)) mapa.set(m[1]!.toLowerCase(), m[2]!);
+  for (const m of /^alter table ([a-z_]+\.[a-z_]+)\s+add column (?:if not exists )?([a-z_][a-z0-9_]*) ([a-z][^;]*);/gim[Symbol.matchAll](sqlUp)) {
+    const k = m[1]!.toLowerCase();
+    mapa.set(k, `${mapa.get(k) ?? ''}\n  ${m[2]!.toLowerCase()} ${m[3]!}`);
   }
   // 0097: a primeira coluna que sai (drop column) e a primeira renomeada (rename column); nenhuma volta depois com o mesmo nome
-  for (const m of /^alter table ([a-z_]+\.[a-z_]+) drop column (?:if exists )?([a-z_][a-z0-9_]*);/gm[Symbol.matchAll](sqlUp)) {
-    mapa.set(m[1]!, (mapa.get(m[1]!) ?? '').replace(new RegExp(`^ {2}${m[2]!} .*$`, 'm'), ''));
+  for (const m of /^alter table ([a-z_]+\.[a-z_]+)\s+drop column (?:if exists )?([a-z_][a-z0-9_]*);/gim[Symbol.matchAll](sqlUp)) {
+    const k = m[1]!.toLowerCase();
+    mapa.set(k, (mapa.get(k) ?? '').replace(new RegExp(`^ {2}${m[2]!} .*$`, 'mi'), ''));
   }
-  for (const m of /^alter table ([a-z_]+\.[a-z_]+) rename column ([a-z_][a-z0-9_]*) to ([a-z_][a-z0-9_]*);/gm[Symbol.matchAll](sqlUp)) {
-    mapa.set(m[1]!, (mapa.get(m[1]!) ?? '').replace(new RegExp(`^ {2}${m[2]!} `, 'm'), `  ${m[3]!} `));
+  for (const m of /^alter table ([a-z_]+\.[a-z_]+)\s+rename column ([a-z_][a-z0-9_]*) to ([a-z_][a-z0-9_]*);/gim[Symbol.matchAll](sqlUp)) {
+    const k = m[1]!.toLowerCase();
+    mapa.set(k, (mapa.get(k) ?? '').replace(new RegExp(`^ {2}${m[2]!} `, 'mi'), `  ${m[3]!} `));
   }
   return mapa;
 }
@@ -385,6 +388,8 @@ describe('migrações (estático)', () => {
         ...TABELAS_0131,
         ...TABELAS_0134,
         'plataforma.super_admin_perfil_permissao',
+        'plataforma.biblioteca_manual',
+        'plataforma.suporte_chamado',
         ...TABELAS_PROMOTOR,
         ...TABELAS_PESQUISA,
         ...TABELAS_TREINAMENTO,
@@ -392,20 +397,21 @@ describe('migrações (estático)', () => {
     );
   });
 
+  const sqlUpLower = sqlUp.toLowerCase();
   for (const [tabela, corpo] of criadas) {
     it(`S0-023 ${tabela}: campos comuns, RLS ligado e forçado, política, grant e índice de sync`, () => {
-      for (const col of COMUNS) expect(corpo, `${tabela}.${col}`).toMatch(new RegExp(`^\\s+${col}\\s`, 'm'));
-      expect(corpo).toMatch(/^\s+id\s+uuid primary key/m);
+      for (const col of COMUNS) expect(corpo, `${tabela}.${col}`).toMatch(new RegExp(`^\\s+${col}\\s`, 'mi'));
+      expect(corpo).toMatch(/^\s+id\s+uuid primary key/mi);
       if ((TABELAS_SO_POR_FUNCAO as readonly string[]).includes(tabela)) {
         // 0035 (ADR 0029): sem tenant_id, sem política e sem grant para app/worker; só a manutencao e as funções sa_*
         expect(tabela in TABELAS_SEM_TENANT_ID).toBe(true);
-        expect(corpo).not.toMatch(/^\s+tenant_id\s/m);
-        expect(sqlUp).not.toMatch(new RegExp(`create policy [a-z_]+ on ${escapar(tabela)} for [a-z]+ to macuxi_(app|worker)`));
-        expect(sqlUp).not.toMatch(new RegExp(`grant [a-z, ()_]+ on ${escapar(tabela)} to`));
-        expect(sqlUp).toContain(`revoke all on ${tabela} from public, macuxi_app, macuxi_worker;`);
-        expect(sqlUp).toContain(`create policy manutencao on ${tabela} for all to macuxi_manutencao using (true) with check (true);`);
-        expect(sqlUp).toContain(`alter table ${tabela} enable row level security;`);
-        expect(sqlUp).toContain(`alter table ${tabela} force row level security;`);
+        expect(corpo).not.toMatch(/^\s+tenant_id\s/mi);
+        expect(sqlUpLower).not.toMatch(new RegExp(`create policy [a-z_]+ on ${escapar(tabela)} for [a-z]+ to macuxi_(app|worker)`));
+        expect(sqlUpLower).not.toMatch(new RegExp(`grant [a-z, ()_]+ on (?:table )?${escapar(tabela)} to`));
+        expect(sqlUpLower).toMatch(new RegExp(`revoke all on (?:table )?${escapar(tabela)} from public, macuxi_app, macuxi_worker`));
+        expect(sqlUpLower).toContain(`create policy manutencao on ${tabela} for all to macuxi_manutencao using (true) with check (true);`);
+        expect(sqlUpLower).toContain(`alter table ${tabela} enable row level security;`);
+        expect(sqlUpLower).toContain(`alter table ${tabela} force row level security;`);
         return;
       }
       if (!(tabela in TABELAS_SEM_TENANT_ID)) {
