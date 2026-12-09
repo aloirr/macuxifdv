@@ -282,7 +282,9 @@ DECLARE
     'plataforma.ia_status_usuario(uuid)',
     'plataforma.identidade_consultar_por_email(text)',
     'plataforma.identidade_liberar_acesso(uuid,text,text,text,text)',
+    'plataforma.identidade_listar_contas_hub()',
     'plataforma.identidade_sincronizar_local(text,text,boolean,text)',
+    'plataforma.identidade_tenant_por_subdominio(text)',
     'plataforma.leitura_de_perfis(uuid)',
     'plataforma.licencas_adicionais_validas(jsonb)',
     'plataforma.licencas_do_tenant()',
@@ -583,7 +585,9 @@ BEGIN
     IF r_fn.assinatura IN (
       'plataforma.identidade_consultar_por_email(text)',
       'plataforma.identidade_liberar_acesso(uuid,text,text,text,text)',
-      'plataforma.identidade_sincronizar_local(text,text,boolean,text)'
+      'plataforma.identidade_listar_contas_hub()',
+      'plataforma.identidade_sincronizar_local(text,text,boolean,text)',
+      'plataforma.identidade_tenant_por_subdominio(text)'
     ) THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal', r_fn.assinatura);
     END IF;
