@@ -299,6 +299,7 @@ DECLARE
     'plataforma.perfil_do_usuario(uuid)',
     'plataforma.perfis_derivados(uuid)',
     'plataforma.perfis_do_usuario(uuid)',
+    'plataforma.suporte_identidade_sessao(text,uuid)',
     'plataforma.suporte_registrar_chamado(jsonb)',
     'plataforma.permissoes_efetivas_do_perfil(uuid)',
     'plataforma.permissoes_legado_do_perfil(uuid,boolean)',
