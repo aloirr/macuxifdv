@@ -17,20 +17,19 @@ export const MENSAGEM_SENHA_ESPACO_NAS_PONTAS = 'A senha não pode ter espaço n
 /** Regra única do espaço no começo ou no fim da senha (criação, troca e login). */
 export const temEspacoNasPontas = (s: string): boolean => s !== s.trim();
 
-/** Texto aprovado para a ajuda do campo (telas do BKO, do portal e do convite). */
-export const REGRA_DA_SENHA = 'Pelo menos 8 caracteres, com letra, número e caractere especial.';
+/** Texto aprovado para a ajuda do campo (telas do BKO, do portal e do convite; regra global 08/12/2026). */
+export const REGRA_DA_SENHA = 'Pelo menos 8 caracteres, com letras e caractere especial.';
 
 /** Tamanho em pontos de código. */
 const tamanho = (s: string): number => [...s].length;
 
-/** O que falta para a senha servir, na ordem caracteres, letra, número, especial. Lista vazia = serve. */
+/** O que falta para a senha servir, na ordem caracteres, letra, especial. Lista vazia = serve. */
 export function faltasNaSenha(senha: string): FaltaNaSenha[] {
   const n = tamanho(senha);
   const faltas: FaltaNaSenha[] = [];
   if (senha.trim() !== '' && temEspacoNasPontas(senha)) faltas.push('espaco');
   if (n < SENHA_MIN_CARACTERES || n > SENHA_MAX_CARACTERES) faltas.push('caracteres');
   if (!/\p{L}/u.test(senha)) faltas.push('letra');
-  if (!/\p{Nd}/u.test(senha)) faltas.push('numero');
   if (!/[^\p{L}\p{N}\s]/u.test(senha)) faltas.push('especial');
   return faltas;
 }
