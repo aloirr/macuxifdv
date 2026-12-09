@@ -149,7 +149,7 @@ describe('C3 RN-VEN-30: destino depois de salvar', () => {
     return tela.slice(i, tela.indexOf('\n  };', i));
   };
   it('RN-VEN-30: sempre Pedidos, com ou sem check-in, com ou sem cliente (um destino só, sem contexto)', () => {
-    expect(tela).toContain('const irParaPedidosAposSalvar = () => router.replace(hrefPedidos() as never);');
+    expect(corpo('irParaPedidosAposSalvar')).toContain('router.replace(hrefPedidos() as never);');
     expect(tela).not.toMatch(/destinoAposSalvar|destino-apos-salvar/);
     // Salvar > Pedido (Campo e Gestão) e o Salvar > Orçamento terminam na lista de Pedidos
     expect(corpo('gravarPedidoSalvo')).toContain('else irParaPedidosAposSalvar();');
@@ -517,12 +517,12 @@ describe('C8 RN-VEN-39/48 (decisão B): vários pedidos salvos por cliente, Dupl
 
   it('RN-VEN-48 (tela): Duplicar da lista e do detalhe abrem a cópia por `rascunhoId: r.chave`; Editar do servidor por `editId`', () => {
     const lista = ler('modules/vendedor/app/screens/orders-screen.tsx');
-    expect(lista).toMatch(/const r = await app\.duplicarPedidoSalvo\(o\.id\);\s*irParaNovoPedido\(\{ customerId: r\.customerId, rascunhoId: r\.chave \}\)/);
-    expect(lista).toContain("irParaNovoPedido(acao === 'editar' ? { customerId: r.customerId, editId: o.id } : { customerId: r.customerId, rascunhoId: r.chave })");
+    expect(lista).toMatch(/const r = await app\.duplicarPedidoSalvo\(o\.id\);\s*setEditorModal\(\{ customerId: r\.customerId, rascunhoId: r\.chave, origem: 'pedidos' \}\)/);
+    expect(lista).toContain("setEditorModal(acao === 'editar' ? { customerId: r.customerId, editId: o.id, origem: 'pedidos' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'pedidos' })");
     // Editar do salvo abre a própria chave
-    expect(lista).toContain('irParaNovoPedido({ customerId: o.customer_id, rascunhoId: o.id })');
+    expect(lista).toContain("setEditorModal({ customerId: o.customer_id, rascunhoId: o.id, origem: 'pedidos' })");
     const det = ler('modules/vendedor/app/screens/order-detail-screen.tsx');
-    expect(det).toContain("irParaNovoPedido(mode === 'edit' ? { customerId: r.customerId, editId: id } : { customerId: r.customerId, rascunhoId: r.chave })");
+    expect(det).toContain("setEditorModal(mode === 'edit' ? { customerId: r.customerId, editId: id ?? null, origem: 'detalhe' } : { customerId: r.customerId, rascunhoId: r.chave, origem: 'detalhe' })");
     // o estado grava a cópia na chave de chaveDaCopiaDoPedido (UUID novo), nunca em draftKeyFor(cliente)
     const estado = ler('modules/vendedor/app/state/use-vendedor.ts');
     expect(estado).toContain('const chave = chaveDaCopiaDoPedido(modo, orderId, ambiente.novoId());');

@@ -90,7 +90,7 @@ describe('D2. RN-CORE-32 na "Crie sua senha": app × BKO com a resposta real da 
     expect(bko).toEqual({ mensagem: 'A senha não pode ser igual ao e-mail.', acao: 'destacar' });
   });
 
-  it.each(['abc', 'abcdefgh', 'Abcdefg1', 'abcdefg#'])('senha fraca "%s": app e BKO mostram a mesma frase de mensagemDaSenha(faltas)', (nova) => {
+  it.each(['abc', 'abcdefgh', 'Abcdefg1', '1234567#'])('senha fraca "%s": app e BKO mostram a mesma frase de mensagemDaSenha(faltas)', (nova) => {
     expect(noApp(nova).texto).toBe(noBko(nova).mensagem);
     expect(noApp(nova).acao).toBe('destacar');
     expect(noBko(nova).acao).toBe('destacar');
