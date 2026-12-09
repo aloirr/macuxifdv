@@ -114,6 +114,8 @@ const DEFINER_REVISADAS: Record<string, string> = {
     'Biblioteca (0142, T-0251, RN-BIB-02): busca FTS pt-BR filtrando manuais técnicos no SQL antes do ranking e da síntese; search_path fixo; só macuxi_app',
   'plataforma.suporte_registrar_chamado(p jsonb)':
     'Suporte Técnico (0142, T-0251): registra protocolo SUP-... em plataforma.suporte_chamado (tabela global sem tenant_id); search_path fixo; só macuxi_app',
+  'plataforma.suporte_identidade_sessao(p_tipo text, p_id uuid)':
+    'Suporte Técnico (0144, T-0251): resolve identidade autoritativa (nome, e-mail, empresa e perfil) no banco a partir do id da sessão BKO ou Portal; search_path fixo; só macuxi_app',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do

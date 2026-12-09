@@ -27,12 +27,13 @@ import {
 } from '@macuxi/platform-sdk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { A, comToken, subirApi, type ApiDeTeste } from '../apoio/api';
-import { criarSuperAdmin } from '../apoio/portal';
+import { criarSuperAdmin, entrarNoPortal } from '../apoio/portal';
 
 const SEGREDO_PLATAFORMA = 'segredo-de-plataforma-t0251-biblioteca-conhecimento-com-folga';
 const ESTADO = estadoBanco();
 const SEM_PORTAL = ESTADO.disponivel && !ESTADO.urlPortal ? 'sem MACUXI_PG_PORTAL_SENHA neste ambiente' : null;
 const SUPER = { email: 'sa.t0251@macuxifdv.com.br', nome: 'Operador Plataforma T0251', senha: 'Macuxi@2026!' };
+const ANALISTA = { email: 'analista.t0251@macuxifdv.com.br', nome: 'Analista Plataforma T0251', senha: 'Macuxi@2026!' };
 const VENDEDOR = { email: 'vendedor.t0251@empresa-a.macuxifdv.com.br', nome: 'Lucas Vendedor', senha: 'Macuxi@2026!' };
 
 describe.skipIf(semBanco() || !!SEM_PORTAL)(
@@ -54,6 +55,11 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)(
         transporteSuporte: transporteEspiao,
       });
       await criarSuperAdmin(api.admin, SUPER);
+      await criarSuperAdmin(api.admin, ANALISTA);
+      await api.admin.query(
+        `UPDATE plataforma.super_admin SET perfil_plataforma = 'consulta_equipe' WHERE lower(email) = lower($1)`,
+        [ANALISTA.email],
+      );
 
       // Cria vendedor ativo na empresa A com e-mail corporativo no padrão @<slug>.macuxifdv.com.br
       const hashVend = hashSenha(VENDEDOR.senha);
@@ -228,6 +234,65 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)(
       );
       expect(Number(dbRes.rows[0]?.total)).toBe(1);
     });
+
+    it('RN-BIB-01/02: Analista da Plataforma (consulta_equipe) autentica na Biblioteca (200), vê todos os 17 manuais e nenhum contém marca comercial de terceiros', async () => {
+      const login = await api.app.inject({
+        method: 'POST',
+        url: '/v1/biblioteca/auth/login',
+        payload: { email: ANALISTA.email, senha: ANALISTA.senha },
+      });
+      expect(login.statusCode, login.body).toBe(200);
+      const sessao = login.json<{ token: string; usuario: { perfil: string; pode_tecnico: boolean } }>();
+      expect(sessao.usuario.perfil).toBe('consulta_equipe');
+      expect(sessao.usuario.pode_tecnico).toBe(true);
+
+      const lista = await api.app.inject({
+        method: 'GET',
+        url: '/v1/biblioteca/manuais',
+        headers: comToken(sessao.token),
+      });
+      expect(lista.statusCode, lista.body).toBe(200);
+      const manuais = lista.json<{ manuais: Array<{ slug: string }> }>().manuais;
+      expect(manuais).toHaveLength(17);
+
+      for (const m of manuais) {
+        const det = await api.app.inject({
+          method: 'GET',
+          url: `/v1/biblioteca/manuais/${m.slug}`,
+          headers: comToken(sessao.token),
+        });
+        expect(det.statusCode, det.body).toBe(200);
+        const man = det.json<{ manual: { titulo: string; resumo: string; conteudo: string } }>().manual;
+        const texto = `${man.titulo}\n${man.resumo}\n${man.conteudo}`;
+        expect(texto, `Marca comercial em ${m.slug}`).not.toMatch(/Resend|Cloudflare|Lightsail|GitHub|AWS|Ubuntu|Docker|\bS3\b/i);
+        expect(texto, `Código da empresa em ${m.slug}`).not.toMatch(/c[óo]digo da empresa/i);
+      }
+    });
+
+    it('POST /v1/suporte/chamados com token do Portal (/config) sem usuario_email no corpo resolve e-mail autoritativo no banco (201)', async () => {
+      const loginPortal = await entrarNoPortal(api, SUPER.email, SUPER.senha);
+      expect(loginPortal.statusCode, loginPortal.body).toBe(200);
+      const tokenPortal = loginPortal.json<{ token: string }>().token;
+      const antes = enviados.length;
+
+      const chamado = await api.app.inject({
+        method: 'POST',
+        url: '/v1/suporte/chamados',
+        headers: comToken(tokenPortal),
+        payload: {
+          sistema: 'FDV',
+          categoria: 'Dúvida operacional',
+          urgencia: 'normal',
+          assunto: 'Chamado aberto a partir do Portal da Plataforma',
+          descricao: 'Operador autenticado no Portal abre chamado sem precisar enviar e-mail no corpo.',
+        },
+      });
+      expect(chamado.statusCode, chamado.body).toBe(201);
+      const resp = chamado.json<{ protocolo: string; email_destino: string; status_envio: string }>();
+      expect(resp.email_destino).toBe(EMAIL_SUPORTE_TECNICO);
+      expect(enviados.length).toBe(antes + 1);
+      expect(enviados[enviados.length - 1]!.texto).toContain(SUPER.email);
+    });
   },
 );
 
@@ -249,7 +314,9 @@ describe('T-0251 — Regressão estática de marca, UX e Paridade 1:1 no FDV', (
     expect(casca).toContain('<BotaoAjuda />');
     expect(ajuda).toContain('Biblioteca de Conhecimento');
     expect(ajuda).toContain('Acionar suporte técnico');
-    expect(suporte).toContain('Solicitante (preenchido automaticamente)');
+    expect(suporte).toContain('>Solicitante<');
+    expect(suporte).not.toContain('preenchido automaticamente');
+    expect(suporte).not.toContain('max-w-[1280px]');
     expect(suporte).not.toContain('Código da empresa');
 
     for (const [nome, conteudo] of [
