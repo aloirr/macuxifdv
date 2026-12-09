@@ -12,6 +12,7 @@
 import { CAMINHO_ASSISTENTE_IA } from './portal-assistente-ia';
 import { CAMINHO_BANCO_DADOS, CAMINHO_BANCO_DADOS_ALIAS } from './portal-banco-dados';
 import { CAMINHO_COMUNICADOS } from './portal-comunicados';
+import { CAMINHO_CONTAS, CAMINHO_CONTAS_ALIAS } from './portal-contas';
 import { CAMINHO_DIAGNOSTICOS } from './portal-diagnosticos';
 import { CAMINHO_FRASES_CARGA } from './portal-frases-carga';
 import { CAMINHO_PERFIS } from './portal-perfis';
@@ -166,6 +167,7 @@ export const MENU_PLATAFORMA: readonly GrupoMenuPlataforma[] = [
     itens: [
       ITEM_MENU_ASSISTENTE_IA,
       { href: CAMINHO_COMUNICADOS, rotulo: 'Comunicados', testId: 'portal.menu.comunicados' },
+      { href: CAMINHO_CONTAS_ALIAS, rotulo: 'Contas', testId: 'portal.menu.contas' },
       { href: CAMINHO_DIAGNOSTICOS, rotulo: 'Diagnósticos', testId: 'portal.menu.diagnosticos' },
       { href: CAMINHO_EMPRESAS, rotulo: 'Empresas', testId: 'portal.menu.empresas' },
       { href: CAMINHO_FRASES_CARGA, rotulo: 'Frases da carga', testId: 'portal.menu.frases-carga' },
@@ -225,10 +227,18 @@ export const menuDaSessao = (
   );
 };
 
-/** Item ativo pelo caminho (`/bko`, `/empresa/*`, `/config/*` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
+/** Item ativo pelo caminho (`/bko`, `/empresa/*`, `/config/*`, `/plataforma/contas` ou o `/x` do host `config.`); a lista e a Nova empresa ficam em Empresas. */
 export function itemAtivoDaPlataforma(caminho: string | null): string | null {
   const bruto = caminho || '/';
   if (bruto === CAMINHO_INICIO || bruto === noPortal('/inicio') || bruto === '/inicio') return CAMINHO_INICIO;
+  if (
+    bruto === CAMINHO_CONTAS ||
+    bruto.startsWith(`${CAMINHO_CONTAS}/`) ||
+    bruto === CAMINHO_CONTAS_ALIAS ||
+    bruto.startsWith(`${CAMINHO_CONTAS_ALIAS}/`)
+  ) {
+    return CAMINHO_CONTAS_ALIAS;
+  }
   const sem = semPrefixo(bruto);
   for (const rotaEmpresa of [BKO_EMPRESA_DADOS, BKO_EMPRESA_INTEGRACAO, BKO_EMPRESA_LICENCAS]) {
     if (sem === rotaEmpresa || sem.startsWith(`${rotaEmpresa}/`)) return rotaEmpresa;
@@ -260,6 +270,9 @@ export function trilhaDaPlataforma(
   const bruto = caminho || '/';
   const c = ehCaminhoDoPortal(bruto) ? bruto : noPortal(bruto);
   if (ativo === CAMINHO_INICIO) return [{ rotulo: 'Início' }];
+  if (ativo === CAMINHO_CONTAS || ativo === CAMINHO_CONTAS_ALIAS) {
+    return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: 'Contas' }];
+  }
   if (ativo === CAMINHO_BANCO_DADOS || ativo === CAMINHO_BANCO_DADOS_ALIAS) {
     return [{ rotulo: 'Plataforma', href: CAMINHO_EMPRESAS }, { rotulo: ITEM_MENU_BANCO_DADOS.rotulo }];
   }
@@ -309,6 +322,8 @@ export function navegacaoDaSessaoPortal(
 /** Grupo da tela atual (o "Grupo ▾" da tela estreita abre nele). */
 export function grupoDaPlataforma(ativo: string | null): GrupoMenuPlataforma['id'] {
   if (
+    ativo === CAMINHO_CONTAS ||
+    ativo === CAMINHO_CONTAS_ALIAS ||
     ativo === CAMINHO_PERFIS ||
     ativo === CAMINHO_USUARIOS ||
     ativo === CAMINHO_BANCO_DADOS ||

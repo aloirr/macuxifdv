@@ -468,12 +468,13 @@ function NovaEmpresaComPlano({
 
             <div className="col-span-12 sm:col-span-4">
               <Campo
-                rotulo="Código / slug (opcional)"
+                rotulo="Subdomínio da empresa"
                 testId="empresa.codigo"
-                placeholder={TEXTOS_ASSISTENTE_EMPRESA.codigoPlaceholder}
+                placeholder="ex.: minha-empresa"
+                ajuda="Login e e-mail: usuario@subdominio.macuxifdv.com.br"
                 value={s.codigo}
                 erro={s.erros.codigo}
-                maxLength={40}
+                maxLength={32}
                 spellCheck={false}
                 onChange={(e) => setCodigo(e.target.value)}
               />

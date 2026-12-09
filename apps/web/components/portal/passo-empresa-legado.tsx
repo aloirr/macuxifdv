@@ -402,13 +402,12 @@ export function PassoEmpresa({
         </div>
         <div className="col-span-12 sm:col-span-6">
           <Campo
-            rotulo="Código da empresa"
+            rotulo="Subdomínio da empresa"
             testId="empresa.codigo"
             value={f.codigo}
             erro={erros.codigo}
-            ajuda={TEXTOS_CODIGO_EMPRESA.ajuda}
-            maxLength={CODIGO_EMPRESA_TAMANHO}
-            autoCapitalize="characters"
+            ajuda="Usado no login e no e-mail dos usuários: usuario@subdominio.macuxifdv.com.br."
+            maxLength={32}
             spellCheck={false}
             onChange={(e) => set('codigo', mascararCodigoEmpresa(e.target.value))}
           />

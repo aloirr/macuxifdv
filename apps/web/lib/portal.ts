@@ -48,11 +48,18 @@ export function ehPaginaPrimeiraConfiguracao(caminho: string): boolean {
   return c === ROTA_PRIMEIRA_CONFIGURACAO;
 }
 
+/** `/plataforma` e `/plataforma/*` (alias canônico do portal em paridade 1:1 com Macuxi ERP). */
+export function ehCaminhoAliasPlataforma(caminho: string): boolean {
+  const c = caminho.toLowerCase();
+  return c === '/plataforma' || c.startsWith('/plataforma/');
+}
+
 /** O nonce também protege a tela que recebe a senha do super-admin e a primeira configuração da VM. */
 export function exigeCspDoPortal(caminho: string): boolean {
   return (
     caminho.replace(/\/$/, '').toLowerCase() === ENTRADA_DO_PORTAL ||
     ehCaminhoDoPortal(caminho) ||
+    ehCaminhoAliasPlataforma(caminho) ||
     ehPaginaPrimeiraConfiguracao(caminho)
   );
 }
@@ -69,6 +76,7 @@ export function caminhoCanonico(host: string | null, caminho: string): string {
     if (
       !publico &&
       !ehCaminhoDoPortal(caminho) &&
+      !ehCaminhoAliasPlataforma(caminho) &&
       !ehPaginaLegal(caminho) &&
       !ehPaginaDeConvite(caminho) &&
       !ehPaginaPrimeiraConfiguracao(caminho)
@@ -110,6 +118,7 @@ export const PREFIXOS_RESERVADOS = [
   'api-proxy',
   'bko',
   'config',
+  'plataforma',
   'login',
   'convite',
   'primeira-configuracao',
