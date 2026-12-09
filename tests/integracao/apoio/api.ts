@@ -272,6 +272,8 @@ export async function subirApi(
      * seguem cobertas. O login do Core nesses arquivos usa só e-mails únicos. Mesmo recurso de db/testes/sem-email-global.ts.
      */
     semEmailGlobal?: boolean;
+    /** T-0251: transporte espião para envio de e-mail interno do Suporte Técnico (`suporte@macuxifdv.com.br`). */
+    transporteSuporte?: import('@macuxi/platform-sdk').TransporteEmail | null;
   } = {},
 ): Promise<ApiDeTeste> {
   // T-0176 (RN-CORE-39): todo usuário da fixture destravado (filial padrão como cadastro e venda); os testes da T-0176 travam quem precisarem
@@ -321,6 +323,7 @@ export async function subirApi(
     ...(opcoes.geocodificador ? { geocodificador: opcoes.geocodificador } : {}),
     ...(opcoes.empresaAcoesPortal ? { empresaAcoesPortal: true } : {}),
     ...(opcoes.planosPortal ? { planosPortal: true } : {}),
+    ...(opcoes.transporteSuporte !== undefined ? { transporteSuporte: opcoes.transporteSuporte } : {}),
     ...comReceita,
   });
   await app.ready();

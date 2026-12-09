@@ -92,6 +92,28 @@ const DEFINER_REVISADAS: Record<string, string> = {
     'BKO Licenças (0133): exige plataforma.tenant_atual() (42501 sem contexto); devolve catálogo de planos ativos e o plano atual do tenant via plataforma.plano_json; search_path fixo; só macuxi_app',
   'plataforma.atualizar_assinatura_bko(p_usuario uuid, p jsonb, p_request_id text DEFAULT NULL::text)':
     'BKO Licenças (0133, RN-PLA-05): exige plataforma.tenant_atual() (42501 sem contexto); idempotente por pedido_id; revalida licenças adicionais (+15%) e piso de uso no próprio tenant; grava histórico e auditoria; search_path fixo; só macuxi_app',
+  // T-0250 (0140): identidade única ERP <-> FDV via Hub HMAC e resolução de tenant por subdomínio
+  'plataforma.identidade_consultar_por_email(p_email text)':
+    'Hub Identidade (0140, T-0250): consulta conta única por e-mail normalizado para evitar duplicidade ERP <-> FDV; sem vazamento de outros tenants; search_path fixo; só macuxi_app',
+  'plataforma.identidade_liberar_acesso(p_tenant_id uuid, p_email text, p_nome text, p_perfil text, p_senha_hash text)':
+    'Hub Identidade (0140, T-0250): libera acesso local aproveitando senha_hash Argon2id após validação HMAC do Hub; search_path fixo; só macuxi_app',
+  'plataforma.identidade_listar_contas_hub()':
+    'Hub Identidade (0140, T-0250): lista contas consolidadas para o diretório autenticado via HMAC entre ERP e FDV; search_path fixo; só macuxi_app',
+  'plataforma.identidade_sincronizar_local(p_email text, p_senha_hash text, p_ativa boolean, p_nome text)':
+    'Hub Identidade (0140, T-0250): sincroniza troca de senha (hash Argon2id) e inativação vinda do Hub HMAC; search_path fixo; só macuxi_app',
+  'plataforma.identidade_tenant_por_subdominio(p_slug_subdominio text)':
+    'Hub Identidade (0140, T-0250): resolve tenant ativo pelo slug_subdominio normalizado; search_path fixo; só macuxi_app',
+  // T-0251 (0142): Biblioteca de Conhecimento oficial (RN-BIB-01/RN-BIB-02) e Suporte Técnico
+  'plataforma.biblioteca_autenticar_por_email(p_email text)':
+    'Biblioteca (0142, T-0251, RN-BIB-01): busca conta ativa (core.usuario ou plataforma.super_admin) por e-mail único para validação Argon2id; search_path fixo; só macuxi_app',
+  'plataforma.biblioteca_listar_manuais(p_pode_tecnico boolean, p_categoria text DEFAULT NULL::text)':
+    'Biblioteca (0142, T-0251, RN-BIB-02): filtra manuais restritos (grupo=tecnico) no SQL antes de retornar; search_path fixo; só macuxi_app',
+  'plataforma.biblioteca_obter_manual(p_slug text, p_pode_tecnico boolean)':
+    'Biblioteca (0142, T-0251, RN-BIB-02): retorna detalhe do manual aplicando trava de perfil técnico antes da leitura; search_path fixo; só macuxi_app',
+  'plataforma.biblioteca_pesquisar_manuais(p_consulta text, p_pode_tecnico boolean, p_limite integer DEFAULT 8)':
+    'Biblioteca (0142, T-0251, RN-BIB-02): busca FTS pt-BR filtrando manuais técnicos no SQL antes do ranking e da síntese; search_path fixo; só macuxi_app',
+  'plataforma.suporte_registrar_chamado(p jsonb)':
+    'Suporte Técnico (0142, T-0251): registra protocolo SUP-... em plataforma.suporte_chamado (tabela global sem tenant_id); search_path fixo; só macuxi_app',
 };
 
 /** T-0181, 0081_plataforma_frase_carga (desenho docs/desenho/T-0181.md §3): frases da tela de carga, cadastro global do
@@ -234,6 +256,18 @@ const SA_PORTAL_0137: Record<string, string> = {
     `${SA}; só super-admin (28000/42501); redefine senha do operador da plataforma e revoga sessões vivas; audita`,
 };
 
+// 0140 (T-0250): subdomínio por empresa e Painel Unificado de Contas na Plataforma.
+const SA_PORTAL_0140: Record<string, string> = {
+  'plataforma.sa_conta_fdv_atualizar_acesso(p_sid uuid, p_email text, p_ativa boolean, p_perfil text, p_modulos_tenant text[])':
+    `${SA}; só super-admin (28000/42501); atualiza perfil/situação/módulos da conta unificada no FDV; audita`,
+  'plataforma.sa_conta_obter_hash_por_email(p_sid uuid, p_email text)':
+    `${SA}; só super-admin (28000/42501); devolve hash Argon2id da conta para reaproveitamento de senha no fluxo autenticado`,
+  'plataforma.sa_contas_unificadas_listar(p_sid uuid)':
+    `${SA}; só super-admin (28000/42501); lista contas de todas as empresas para o Painel Unificado Plataforma › Contas`,
+  'plataforma.sa_definir_subdominio_empresa(p_sid uuid, p_tenant uuid, p_slug_subdominio text)':
+    `${SA}; só super-admin (28000/42501); define slug_subdominio único validado na empresa; audita`,
+};
+
 /**
  * Funções SECURITY DEFINER que o papel do portal (macuxi_portal, 0038, T-0091) pode chamar: as 74 plataforma.sa_* — as 12 da 0039
  * (T-0093, ADR 0031: portal só com e-mail e senha; contrato R-20261107-150432-banco-dados), as 2 da 0042 (T-0094: o super-admin
@@ -305,6 +339,7 @@ const DEFINER_REVISADAS_PORTAL: Record<string, string> = {
   ...SA_PORTAL_0122,
   ...SA_PORTAL_0128,
   ...SA_PORTAL_0137,
+  ...SA_PORTAL_0140,
   // ADR 0047 (0086_plataforma_planos_troca_licencas; planos e licenças, telas 2 a 6 do portal; R-20261115-123000, item 1).
   // A licencas_do_tenant() é SECURITY INVOKER (só o macuxi_app, sob RLS): não entra aqui; se virar DEFINER, o caso do papel
   // da aplicação reprova.
