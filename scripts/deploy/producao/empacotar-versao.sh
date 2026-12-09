@@ -178,3 +178,4 @@ fs.writeFileSync(process.argv[1], JSON.stringify(obj, null, 2) + "\n");
 echo "[empacotar] pacote offline gerado: $SAIDA_ABS/$ARQUIVO_TAR"
 echo "[empacotar] integridade gravada em: $SAIDA_ABS/SHA256SUMS"
 echo "[empacotar] manifesto base gravado em: $SAIDA_ABS/manifesto-base.json"
+echo "[empacotar] hosts atendidos no túnel offline: fdv.macuxifdv.com.br, api.macuxifdv.com.br, biblioteca.macuxifdv.com.br"

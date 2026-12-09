@@ -152,6 +152,9 @@ import {
   type PortaIdentidadesErp,
 } from './identidades-hub';
 import { registrarRotasContasPortal } from './contas-portal';
+import { registrarRotasBibliotecaESuporte } from './biblioteca';
+import { verificarSenha } from '@macuxi/db';
+import { criarTransporteDaConfig, lerConfigEmail } from './email';
 import { registrarSync } from './sync';
 import { registrarSyncPacotes, syncPacotesDoAmbiente, type OpcoesSyncPacotes } from './sync-pacotes';
 import { MAX_TENTATIVAS_PADRAO, nomesConsumidos } from './despachante';
@@ -189,6 +192,8 @@ export interface OpcoesApp {
   segredoHmacIdentidade?: string | null;
   /** T-0250: cliente HMAC para consultar/sincronizar identidades no Macuxi ERP (injetável em testes). */
   identidadesErp?: PortaIdentidadesErp;
+  /** T-0251: transporte de e-mail para envio interno do Suporte Técnico (`suporte@macuxifdv.com.br`), injetável em testes. */
+  transporteSuporte?: import('@macuxi/platform-sdk').TransporteEmail | null;
   /**
    * Proxy confiável na frente da API (`MACUXI_TRUST_PROXY`, `lerTrustProxy` em `config.ts`): com ele, `req.ip` vem do
    * `X-Forwarded-For` (ex.: túnel `cloudflared` da demo, T-0026) e os limites por IP contam cada aparelho. Padrão:
@@ -933,6 +938,39 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     autenticar: autenticarDoPortal,
     acessoPortal,
     ...(identidadesErp ? { identidadesErp } : {}),
+  });
+
+  // T-0251: Biblioteca de Conhecimento (biblioteca.macuxifdv.com.br, RN-BIB-01/02) e Suporte Técnico (suporte@macuxifdv.com.br)
+  const transporteSuporte =
+    op.transporteSuporte !== undefined
+      ? op.transporteSuporte
+      : (() => {
+          try {
+            const cfg = lerConfigEmail(process.env);
+            return criarTransporteDaConfig(cfg, { log: app.log, agora: relogio });
+          } catch {
+            return null;
+          }
+        })();
+  registrarRotasBibliotecaESuporte(app, {
+    banco,
+    validarSenha: verificarSenha,
+    segredoJwt: () =>
+      process.env.MACUXI_JWT_SEGREDO_BIBLIOTECA ||
+      process.env.MACUXI_JWT_SEGREDO_PLATAFORMA ||
+      process.env.MACUXI_JWT_SEGREDO ||
+      'segredo-biblioteca-desenvolvimento-32-chars',
+    autenticarPortal: autenticarDoPortal,
+    verificarTokenBko: async (token) => {
+      const u = await autenticar({ authorization: `Bearer ${token}` }, acesso);
+      if (!u) return null;
+      return {
+        usuarioId: u.id,
+        tenantId: u.tenant_id,
+        perfil: u.perfil,
+      };
+    },
+    transporteEmail: transporteSuporte,
   });
 
   // T-0158 (ADR 0043): Portal › Diagnósticos, só super-admin, no banco do portal; desligado por padrão
