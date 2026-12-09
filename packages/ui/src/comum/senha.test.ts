@@ -30,30 +30,30 @@ describe('RD-0021: a frase do que falta é a do Core (mensagemDaSenha), passada 
   });
 
   it('repetição e valor desconhecido são ignorados na ordem das faltas', () => {
-    expect(faltasEmOrdem(['numero', 'xyz', 'numero', 'letra'])).toEqual(['letra', 'numero']);
+    expect(faltasEmOrdem(['especial', 'xyz', 'especial', 'letra'])).toEqual(['letra', 'especial']);
   });
 });
 
 describe('RN-CORE-32: itens da lista', () => {
-  it('sempre as quatro regras, na ordem da tela', () => {
+  it('sempre as três regras, na ordem da tela', () => {
     expect(itensDasRegras([], MIN).map((i) => i.regra)).toEqual([...REGRAS_DA_SENHA]);
-    expect(itensDasRegras([], MIN).map((i) => i.rotulo)).toEqual(['8 caracteres ou mais', 'Uma letra', 'Um número', 'Um caractere especial']);
+    expect(itensDasRegras([], MIN).map((i) => i.rotulo)).toEqual(['8 caracteres ou mais', 'Uma letra', 'Um caractere especial']);
   });
 
   it('cumprida = ok; faltando = falta (neutra) enquanto digita', () => {
-    const itens = itensDasRegras(['numero', 'especial'], MIN);
-    expect(itens.map((i) => i.estado)).toEqual(['ok', 'ok', 'falta', 'falta']);
-    expect(itens.map((i) => i.rotuloAcessivel)).toEqual(['8 caracteres ou mais: ok', 'Uma letra: ok', 'Um número: falta', 'Um caractere especial: falta']);
+    const itens = itensDasRegras(['letra', 'especial'], MIN);
+    expect(itens.map((i) => i.estado)).toEqual(['ok', 'falta', 'falta']);
+    expect(itens.map((i) => i.rotuloAcessivel)).toEqual(['8 caracteres ou mais: ok', 'Uma letra: falta', 'Um caractere especial: falta']);
   });
 
   it('destacar (depois de tentar salvar) pinta só as faltas como erro; o texto falado continua "falta"', () => {
-    const itens = itensDasRegras(['numero'], MIN, true);
-    expect(itens.map((i) => i.estado)).toEqual(['ok', 'ok', 'erro', 'ok']);
-    expect(itens[2]?.rotuloAcessivel).toBe('Um número: falta');
+    const itens = itensDasRegras(['especial'], MIN, true);
+    expect(itens.map((i) => i.estado)).toEqual(['ok', 'ok', 'erro']);
+    expect(itens[2]?.rotuloAcessivel).toBe('Um caractere especial: falta');
   });
 
   it('o exemplo de símbolos fica só no caractere especial', () => {
-    expect(itensDasRegras([], MIN).map((i) => i.exemplo)).toEqual([null, null, null, '! @ # $']);
+    expect(itensDasRegras([], MIN).map((i) => i.exemplo)).toEqual([null, null, '! @ # $']);
   });
 });
 

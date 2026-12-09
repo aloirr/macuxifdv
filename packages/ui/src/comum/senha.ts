@@ -10,10 +10,10 @@
  * o kit não escreve o número nem monta a frase.
  */
 
-/** Cada regra da RN-CORE-32, na ordem em que aparece na tela. Mesmos nomes de `faltasNaSenha` do Core. */
+/** Cada regra da RN-CORE-32 (regra global 08/12/2026: 8+ caracteres, letras e caractere especial). */
 export type RegraSenha = 'caracteres' | 'letra' | 'numero' | 'especial';
 
-export const REGRAS_DA_SENHA: readonly RegraSenha[] = ['caracteres', 'letra', 'numero', 'especial'];
+export const REGRAS_DA_SENHA: readonly RegraSenha[] = ['caracteres', 'letra', 'especial'];
 
 export const TITULO_REGRAS_DA_SENHA = 'A senha precisa ter';
 
