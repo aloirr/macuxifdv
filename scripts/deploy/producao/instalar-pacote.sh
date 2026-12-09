@@ -282,7 +282,7 @@ if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/sys
   NODE_BIN="$(command -v node)"
   TRAVA_VM="/var/lock/macuxi-producao-vm.lock"
   touch "$TRAVA_VM"
-  chown "$USUARIO_DBCTL:$SOCK_GRP" "$TRAVA_VM" 2>/dev/null || true
+  chown "root:$SOCK_GRP" "$TRAVA_VM" 2>/dev/null || true
   chmod 660 "$TRAVA_VM" 2>/dev/null || true
   cat > /etc/systemd/system/macuxi-fdv-dbctl.service <<UNIT
 # Gerado por scripts/deploy/producao/instalar-pacote.sh do Macuxi FDV.
