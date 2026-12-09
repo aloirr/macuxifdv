@@ -3,7 +3,7 @@
  * - Acesso por código temporário local da VM (`sudo macuxi-setup codigo --produto fdv`);
  * - Painel de 3 etapas horizontais em qualquer ordem (SMTP antes ou depois do banco);
  * - Preparo do banco em 4 etapas (`core.produto + vector`) sem presets não autorizados;
- * - Liberação do 1º Superadmin SOMENTE após `etapas.banco === 'ativo'` (e validação de senha >= 12 caracteres);
+ * - Liberação do 1º Superadmin SOMENTE após `etapas.banco === 'ativo'` (e validação de senha: mínimo 8 caracteres, letras e especial);
  * - Bloqueio quando `modo !== 'primeira_configuracao'`:
  *   - `operacao` → nunca mostra assistente (redireciona para login);
  *   - `manutencao_banco` → mostra apenas aviso limpo de manutenção sem assistente;
@@ -159,7 +159,7 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     expect(idxBanco).toBeGreaterThan(idxConcluir);
   });
 
-  it('valida regras do 1º Superadmin (exige banco ativo e senha >= 12 caracteres) e formulário de banco sem presets', () => {
+  it('valida regras do 1º Superadmin (exige banco ativo e senha >= 8 caracteres com letras e especial) e formulário de banco sem presets', () => {
     // Formulário de banco inicia vazio (zero presets não autorizados)
     expect(FORMULARIO_BANCO_SETUP_INICIAL.host).toBe('');
     expect(FORMULARIO_BANCO_SETUP_INICIAL.porta).toBe('');
@@ -172,26 +172,28 @@ describe('Tela Primeira configuração — autorização temporária e painel de
     const semBanco = validarSuperadminSetup(ESTADO_AUTENTICADO_INICIAL, {
       nome: 'Administrador Macuxi',
       email: 'admin@empresa.invalid',
-      senha: 'SenhaForte123456!',
+      senha: 'Macuxi!@',
     });
     expect(semBanco.ok).toBe(false);
 
-    // Exige senha >= 12 caracteres
-    const senhaCurta = validarSuperadminSetup(ESTADO_BANCO_ATIVO, {
-      nome: 'Administrador Macuxi',
-      email: 'admin@empresa.invalid',
-      senha: 'curta',
-    });
-    expect(senhaCurta.ok).toBe(false);
-    if (!senhaCurta.ok) {
-      expect(senhaCurta.erro).toContain('12 caracteres');
+    // Exige senha >= 8 caracteres, com letras e caractere especial
+    for (const invalida of ['curta', 'abcdefgh', '1234567!']) {
+      const r = validarSuperadminSetup(ESTADO_BANCO_ATIVO, {
+        nome: 'Administrador Macuxi',
+        email: 'admin@empresa.invalid',
+        senha: invalida,
+      });
+      expect(r.ok).toBe(false);
+      if (!r.ok) {
+        expect(r.erro).toContain('8 caracteres');
+      }
     }
 
-    // Válido quando banco ativo e dados corretos
+    // Válido quando banco ativo e dados corretos (inclusive 8 chars com letras e especial)
     const valido = validarSuperadminSetup(ESTADO_BANCO_ATIVO, {
       nome: 'Administrador Macuxi',
       email: 'admin@empresa.invalid',
-      senha: 'SenhaForte123456!',
+      senha: 'Macuxi!@',
     });
     expect(valido.ok).toBe(true);
   });

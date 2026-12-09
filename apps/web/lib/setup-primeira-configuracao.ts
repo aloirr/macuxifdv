@@ -142,7 +142,7 @@ export function montarDestinoBancoSetup(
   return { ok: true, destino: r.data };
 }
 
-/** Valida o formulário do 1º Superadmin (exige banco ativo e senha >= 12 caracteres). */
+/** Valida o formulário do 1º Superadmin (exige banco ativo e senha >= 8 caracteres, com letras e caractere especial). */
 export function validarSuperadminSetup(
   estado: EstadoSetup,
   form: FormularioSuperadminSetup,
@@ -156,7 +156,7 @@ export function validarSuperadminSetup(
     senha: form.senha,
   });
   if (!r.success) {
-    return { ok: false, erro: r.error.issues[0]?.message ?? 'Preencha nome, e-mail válido e senha com no mínimo 12 caracteres.' };
+    return { ok: false, erro: r.error.issues[0]?.message ?? 'Preencha nome, e-mail válido e senha com no mínimo 8 caracteres, com letras e caractere especial.' };
   }
   return { ok: true, entrada: r.data };
 }
