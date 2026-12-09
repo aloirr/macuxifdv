@@ -42,11 +42,12 @@ describe('T-0251: TelaEntrarBiblioteca (/entrar)', () => {
   it('renderiza faixa Azul noite 100 px com Assinatura C negativa, sem Código da empresa e com rodapé único', () => {
     const html = renderToStaticMarkup(<TelaEntrarBiblioteca />);
     expect(html).toContain('h-[100px]');
-    expect(html).toContain('#1E3350');
+    expect(html).toContain('bg-accent');
     expect(html).toContain('/marca/macuxi-logo-empilhado-negativo.svg');
     expect(html).toContain('E-mail');
     expect(html).toContain('Senha');
     expect(html).toContain('Mostrar');
+    expect(html).toContain('min-h-11');
     expect(html).toContain('Entrar');
     expect(html).toContain('Esqueci a senha');
     expect(html).not.toContain('Código da empresa');
@@ -76,6 +77,7 @@ describe('T-0251: TelaBiblioteca (/biblioteca) — RN-BIB-02, MENOS É MAIS e Po
     expect(html).toContain('Biblioteca');
     expect(html).toContain('joao@thathyany.macuxifdv.com.br');
     expect(html).toContain('/marca/macuxi-logo-negativo-grafite.svg');
+    expect(html).toContain('px-5 py-5');
     expect(html).toContain('SISTEMAS');
     expect(html).toContain('Todos');
     expect(html).toContain('E-mail');
@@ -87,7 +89,7 @@ describe('T-0251: TelaBiblioteca (/biblioteca) — RN-BIB-02, MENOS É MAIS e Po
     expect(html).not.toMatch(/Resend|Cloudflare|Lightsail|GitHub|AWS/i);
   });
 
-  it('admin (pode_tecnico=true) vê grupo TÉCNICO em ordem alfabética e popup com Copiar link | Fechar', () => {
+  it('admin (pode_tecnico=true) vê grupo TÉCNICO em ordem alfabética e popup F13 <= 640 px com Copiar link | Fechar', () => {
     const html = renderToStaticMarkup(
       <TelaBiblioteca
         sessaoInicial={{
@@ -113,6 +115,7 @@ describe('T-0251: TelaBiblioteca (/biblioteca) — RN-BIB-02, MENOS É MAIS e Po
     expect(html).toContain('TÉCNICO');
     expect(html).toContain('Técnico · Restrito');
     expect(html).toContain('data-testid="biblioteca-popup-manual"');
+    expect(html).toContain('min-[641px]:hidden');
     expect(html).toContain('← Voltar');
     expect(html).toContain('Copiar link');
     expect(html).toContain('Fechar');

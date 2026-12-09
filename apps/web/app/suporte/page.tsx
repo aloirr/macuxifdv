@@ -3,12 +3,14 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { rotuloDoPerfil } from '@macuxi/ui/web';
+import { AppShell } from '@/components/app-shell';
 import { TelaSuporteFdv } from '@/components/suporte/tela-suporte';
 import { lerSessaoBiblioteca } from '@/lib/biblioteca-api';
 import { lerSessaoPortal } from '@/lib/portal-sessao';
 import { useSessao } from '@/lib/session';
 
 interface ContextoSuporteResolvido {
+  origem: 'bko' | 'portal' | 'biblioteca';
   usuarioNome: string;
   usuarioEmail: string;
   empresaNome: string;
@@ -27,6 +29,7 @@ export default function SuportePage() {
     if (sessaoBko.token && sessaoBko.user) {
       const u = sessaoBko.user;
       setResolvido({
+        origem: 'bko',
         usuarioNome: u.name || u.email,
         usuarioEmail: u.email,
         empresaNome: u.empresa || 'Empresa ativa',
@@ -42,6 +45,7 @@ export default function SuportePage() {
     if (portal?.token) {
       const empresaAtiva = portal.empresa ?? portal.empresas[0] ?? null;
       setResolvido({
+        origem: 'portal',
         usuarioNome: portal.usuario?.nome || 'Operador Plataforma',
         usuarioEmail: '',
         empresaNome: empresaAtiva?.nome || 'Plataforma Macuxi',
@@ -56,6 +60,7 @@ export default function SuportePage() {
     const bib = lerSessaoBiblioteca();
     if (bib?.token) {
       setResolvido({
+        origem: 'biblioteca',
         usuarioNome: bib.usuario.nome,
         usuarioEmail: bib.usuario.email,
         empresaNome: bib.usuario.empresa_nome,
@@ -73,14 +78,16 @@ export default function SuportePage() {
 
   if (!verificado || !resolvido) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F6F1] text-[15px] text-[#4A5562]">
+      <div className="flex min-h-screen items-center justify-center bg-ground text-[15px] text-ink-2">
         Carregando dados do solicitante…
       </div>
     );
   }
 
-  return (
+  const usarCasca = resolvido.origem === 'bko' || resolvido.origem === 'portal';
+  const tela = (
     <TelaSuporteFdv
+      emCasca={usarCasca}
       usuarioNome={resolvido.usuarioNome}
       usuarioEmail={resolvido.usuarioEmail}
       empresaNome={resolvido.empresaNome}
@@ -90,4 +97,6 @@ export default function SuportePage() {
       hrefVoltar={resolvido.hrefVoltar}
     />
   );
+
+  return usarCasca ? <AppShell>{tela}</AppShell> : tela;
 }

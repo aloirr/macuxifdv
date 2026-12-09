@@ -101,7 +101,7 @@ export function BotaoAjuda({
           }
         }}
         className={cx(
-          'inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-faixa-texto/60 text-white transition-colors',
+          'inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-faixa-texto text-white transition-colors',
           'hover:bg-nav-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-light',
           aberto && 'bg-nav-active',
         )}

@@ -11,9 +11,9 @@ export interface TelaEntrarBibliotecaProps {
 
 /**
  * Tela `/entrar` da Biblioteca de Conhecimento (`https://biblioteca.macuxifdv.com.br/entrar`, T-0251).
- * - Cartão centralizado sobre fundo Pérola (`#F8F6F1`).
- * - Faixa superior de `100 px` em Azul noite (`#1E3350`) exclusivamente com a Assinatura C vetorial oficial negativa.
- * - Grade de 12 colunas SEM campo `Código da empresa` (apenas E-mail 12/12 e Senha 12/12 com Mostrar/Ocultar).
+ * - Cartão centralizado sobre fundo Pérola (`bg-ground`).
+ * - Faixa superior de `100 px` em Azul noite (`bg-accent`) exclusivamente com a Assinatura C vetorial oficial negativa.
+ * - Grade de 12 colunas SEM campo `Código da empresa` (apenas E-mail 12/12 e Senha 12/12 com Mostrar/Ocultar `44 px`).
  * - Erros por campo com foco automático no 1º inválido.
  * - `Esqueci a senha` (72 h, apenas E-mail 12/12) devolvendo foco ao voltar.
  * - Barra única no rodapé (`Entrar` à esquerda, `Esqueci a senha` à direita).
@@ -124,11 +124,11 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
   return (
     <div
       data-testid="biblioteca-entrar"
-      className="flex min-h-screen w-full items-center justify-center bg-[#F8F6F1] px-4 py-8 text-[#16202A]"
+      className="flex min-h-screen w-full items-center justify-center bg-ground px-4 py-8 text-ink"
     >
-      <main className="w-full max-w-[440px] overflow-hidden rounded-xl border border-[#DFE2E6] bg-white shadow-sm">
+      <main className="w-full max-w-[440px] overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
         {/* Faixa superior de 100 px em Azul noite exclusivamente com Assinatura C vetorial oficial negativa */}
-        <header className="flex h-[100px] w-full items-center justify-center bg-[#1E3350] px-6 py-4">
+        <header className="flex h-[100px] w-full items-center justify-center bg-accent px-6 py-4">
           <img
             src="/marca/macuxi-logo-empilhado-negativo.svg"
             alt="Macuxi"
@@ -137,10 +137,10 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
         </header>
 
         <div className="p-6">
-          <h1 className="text-[20px] font-semibold leading-tight text-[#16202A]">
+          <h1 className="text-[20px] font-semibold leading-tight text-ink">
             {modo === 'entrar' ? 'Biblioteca de Conhecimento' : 'Redefinir senha'}
           </h1>
-          <p className="mt-1 text-[13px] text-[#4A5562]">
+          <p className="mt-1 text-[13px] text-ink-2">
             {modo === 'entrar'
               ? 'Entre com seu e-mail corporativo e senha.'
               : 'Informe seu e-mail corporativo para receber o link com validade de 72 horas.'}
@@ -149,7 +149,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
           {erroGeral && (
             <div
               role="alert"
-              className="mt-4 rounded-lg border border-[#A8261B] bg-[#FDE8E6] px-3 py-2.5 text-[13px] text-[#A8261B]"
+              className="mt-4 rounded-lg border border-danger bg-danger-soft px-3 py-2.5 text-[13px] text-danger"
             >
               {erroGeral}
             </div>
@@ -158,7 +158,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
           {avisoSucesso && (
             <div
               role="status"
-              className="mt-4 rounded-lg border border-[#1D6B4F] bg-[#E2F1EA] px-3 py-2.5 text-[13px] text-[#1D6B4F]"
+              className="mt-4 rounded-lg border border-success bg-success-soft px-3 py-2.5 text-[13px] text-success"
             >
               {avisoSucesso}
             </div>
@@ -167,7 +167,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
           {modo === 'entrar' ? (
             <form onSubmit={(ev) => void aoEntrar(ev)} noValidate className="mt-5 grid grid-cols-12 gap-4">
               <div className="col-span-12 flex flex-col gap-1.5">
-                <label htmlFor="bib-email" className="text-[13px] font-semibold text-[#16202A]">
+                <label htmlFor="bib-email" className="text-[13px] font-semibold text-ink">
                   E-mail
                 </label>
                 <input
@@ -186,17 +186,17 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                     setEmail(e.target.value);
                     if (erroEmail) setErroEmail(null);
                   }}
-                  className="h-11 w-full rounded-lg border border-[#7A8593] bg-white px-3 text-[15px] text-[#16202A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E3350]"
+                  className="h-11 w-full rounded-lg border border-field bg-surface px-3 text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 />
                 {erroEmail && (
-                  <span id="bib-erro-email" role="alert" className="text-[12px] text-[#A8261B]">
+                  <span id="bib-erro-email" role="alert" className="text-[12px] text-danger">
                     {erroEmail}
                   </span>
                 )}
               </div>
 
               <div className="col-span-12 flex flex-col gap-1.5">
-                <label htmlFor="bib-senha" className="text-[13px] font-semibold text-[#16202A]">
+                <label htmlFor="bib-senha" className="text-[13px] font-semibold text-ink">
                   Senha
                 </label>
                 <div className="relative flex items-center">
@@ -215,30 +215,30 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                       setSenha(e.target.value);
                       if (erroSenha) setErroSenha(null);
                     }}
-                    className="h-11 w-full rounded-lg border border-[#7A8593] bg-white pr-24 pl-3 text-[15px] text-[#16202A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E3350]"
+                    className="h-11 w-full rounded-lg border border-field bg-surface pr-24 pl-3 text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                   />
                   <button
                     type="button"
                     disabled={ocupado}
                     onClick={() => setMostrarSenha((v) => !v)}
-                    className="absolute right-1.5 min-h-9 cursor-pointer rounded-md px-2.5 text-[13px] font-medium text-[#1E3350] hover:bg-[#ECEEF1] focus-visible:outline-2 focus-visible:outline-[#1E3350]"
+                    className="absolute right-0 inline-flex min-h-11 cursor-pointer items-center rounded-md px-3 text-[13px] font-medium text-accent hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     {mostrarSenha ? 'Ocultar' : 'Mostrar'}
                   </button>
                 </div>
                 {erroSenha && (
-                  <span id="bib-erro-senha" role="alert" className="text-[12px] text-[#A8261B]">
+                  <span id="bib-erro-senha" role="alert" className="text-[12px] text-danger">
                     {erroSenha}
                   </span>
                 )}
               </div>
 
               {/* Barra única no rodapé do cartão: Entrar à esquerda, Esqueci a senha à direita */}
-              <div className="col-span-12 mt-2 flex items-center justify-between gap-3 border-t border-[#DFE2E6] pt-4">
+              <div className="col-span-12 mt-2 flex items-center justify-between gap-3 border-t border-line pt-4">
                 <button
                   type="submit"
                   disabled={ocupado}
-                  className="min-h-11 cursor-pointer rounded-lg bg-[#1E3350] px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3350]"
+                  className="min-h-11 cursor-pointer rounded-lg bg-accent px-5 text-[14px] font-semibold text-on-accent transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   {ocupado ? 'Entrando…' : 'Entrar'}
                 </button>
@@ -247,7 +247,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                   type="button"
                   disabled={ocupado}
                   onClick={abrirEsqueci}
-                  className="min-h-11 cursor-pointer rounded-lg px-3 text-[13px] font-medium text-[#1E3350] underline hover:bg-[#ECEEF1] focus-visible:outline-2 focus-visible:outline-[#1E3350]"
+                  className="min-h-11 cursor-pointer rounded-lg px-3 text-[13px] font-medium text-accent underline hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   Esqueci a senha
                 </button>
@@ -256,7 +256,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
           ) : (
             <form onSubmit={(ev) => void aoPedirRedefinicao(ev)} noValidate className="mt-5 grid grid-cols-12 gap-4">
               <div className="col-span-12 flex flex-col gap-1.5">
-                <label htmlFor="bib-esqueci-email" className="text-[13px] font-semibold text-[#16202A]">
+                <label htmlFor="bib-esqueci-email" className="text-[13px] font-semibold text-ink">
                   E-mail
                 </label>
                 <input
@@ -275,20 +275,20 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                     setEmail(e.target.value);
                     if (erroEmail) setErroEmail(null);
                   }}
-                  className="h-11 w-full rounded-lg border border-[#7A8593] bg-white px-3 text-[15px] text-[#16202A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E3350]"
+                  className="h-11 w-full rounded-lg border border-field bg-surface px-3 text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 />
                 {erroEmail && (
-                  <span id="bib-esqueci-erro-email" role="alert" className="text-[12px] text-[#A8261B]">
+                  <span id="bib-esqueci-erro-email" role="alert" className="text-[12px] text-danger">
                     {erroEmail}
                   </span>
                 )}
               </div>
 
-              <div className="col-span-12 mt-2 flex items-center justify-between gap-3 border-t border-[#DFE2E6] pt-4">
+              <div className="col-span-12 mt-2 flex items-center justify-between gap-3 border-t border-line pt-4">
                 <button
                   type="submit"
                   disabled={ocupado}
-                  className="min-h-11 cursor-pointer rounded-lg bg-[#1E3350] px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3350]"
+                  className="min-h-11 cursor-pointer rounded-lg bg-accent px-5 text-[14px] font-semibold text-on-accent transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   {ocupado ? 'Enviando…' : 'Enviar link'}
                 </button>
@@ -296,7 +296,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                   type="button"
                   disabled={ocupado}
                   onClick={voltarAoLogin}
-                  className="min-h-11 cursor-pointer rounded-lg border border-[#DFE2E6] bg-white px-4 text-[13px] font-medium text-[#16202A] hover:bg-[#ECEEF1] focus-visible:outline-2 focus-visible:outline-[#1E3350]"
+                  className="min-h-11 cursor-pointer rounded-lg border border-line bg-surface px-4 text-[13px] font-medium text-ink hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   Voltar ao login
                 </button>

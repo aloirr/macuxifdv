@@ -69,6 +69,7 @@ export function trilhaDoMenu(grupos: readonly GrupoMenuBko[], ativo: string | nu
   if (!grupo || !item) {
     if (pathname === INICIO_DO_BKO) return [{ rotulo: 'Início' }];
     if (pathname === '/perfil') return [{ rotulo: 'Início', href: INICIO_DO_BKO }, { rotulo: 'Meu perfil' }];
+    if (pathname === '/suporte') return [{ rotulo: 'Início', href: INICIO_DO_BKO }, { rotulo: 'Suporte técnico' }];
     // T-0217: "Ver todas" do sino fica fora do menu
     return pathname === PAGINA_NOTIFICACOES ? [{ rotulo: 'Notificações' }] : [];
   }
