@@ -315,7 +315,7 @@ describe('T-0052 — "Adicionar ao pedido" (produto.acoes) nunca chega ao promot
   });
 
   it('as telas do Catálogo não desenham ação de pedido própria: os botões saem só de useExtensoes("produto.acoes")', () => {
-    expect(ler('modules/catalogo/app/telas/comum.tsx')).toMatch(/useExtensoes<AcaoProduto>\('produto\.acoes'\)/);
+    expect(ler('modules/catalogo/app/telas/comum.tsx')).toMatch(/useExtensoes<AcaoProduto(?:App)?>\('produto\.acoes'\)/);
     for (const tela of ['catalogo.tsx', 'produto.tsx', 'comum.tsx']) {
       // sem comentários: o cabeçalho de comum.tsx cita `acao: 'pedido.criar'` para explicar a regra
       const fonte = ler(`modules/catalogo/app/telas/${tela}`)

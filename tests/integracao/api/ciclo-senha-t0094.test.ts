@@ -346,9 +346,9 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
     });
 
     it('senha inicial fora da RN-CORE-32 = 422 com as faltas; nada gravado, nada na fila', async () => {
-      const r = await api.chamar(tokenAdminA, { method: 'POST', url: '/v1/core/usuarios', payload: { nome: 'Fraca', email: EM('fraca'), perfil: 'vendedor', senha: 'semnumero!' } });
+      const r = await api.chamar(tokenAdminA, { method: 'POST', url: '/v1/core/usuarios', payload: { nome: 'Fraca', email: EM('fraca'), perfil: 'vendedor', senha: 'semespecial1' } });
       expect(r.statusCode, r.body).toBe(422);
-      expect(erroDe(r).detalhes).toMatchObject({ faltas: ['numero'] });
+      expect(erroDe(r).detalhes).toMatchObject({ faltas: ['especial'] });
       expect((await api.admin.query('select 1 from core.usuario where email = $1', [EM('fraca')])).rowCount).toBe(0);
       expect(email.anotados.some((a) => a.para === EM('fraca'))).toBe(false);
     });
@@ -654,12 +654,12 @@ describe.skipIf(semBanco())('T-0094 acesso por perfil e ciclo de senha (critéri
 
     it('com a senha informada pelo admin: 200; a pessoa entra com ela e precisa trocar; senha fraca = 422 com as faltas', async () => {
       const id = A.usuarios.vendedor2;
-      const fraca = await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${id}/senha`, payload: { senha: 'SoLetras!!' } });
+      const fraca = await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${id}/senha`, payload: { senha: 'SemEspecial123' } });
       expect(`${fraca.statusCode}`).toBe('422');
-      expect(erroDe(fraca).detalhes).toMatchObject({ faltas: ['numero'] });
+      expect(erroDe(fraca).detalhes).toMatchObject({ faltas: ['especial'] });
       const r = await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${id}/senha`, payload: { senha: 'Informada#T0094-f6' } });
       expect(r.statusCode, r.body).toBe(200);
-      segredos.push('Informada#T0094-f6', 'SoLetras!!');
+      segredos.push('Informada#T0094-f6', 'SemEspecial123');
       expect((await email.ultimoPara(api.admin, id))?.dados.senha).toBe('Informada#T0094-f6');
       detalhesTrocar(await api.entrar('vendedor2@exemplo.com.br', { senha: 'Informada#T0094-f6' }));
       // volta a senha da fixture pela troca (o resto do arquivo não usa o vendedor-2 com a senha de sempre)

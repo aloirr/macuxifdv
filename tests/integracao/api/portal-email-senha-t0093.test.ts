@@ -185,11 +185,11 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
     });
 
     it.each([
-      ['abc', ['caracteres', 'numero', 'especial'], 'A senha precisa ter pelo menos 8 caracteres. Faltam um número e um caractere especial.'],
+      ['abc', ['caracteres', 'especial'], 'A senha precisa ter pelo menos 8 caracteres. Falta um caractere especial.'],
       ['semespecial1', ['especial'], 'Falta um caractere especial.'],
-      ['SoLetras!!', ['numero'], 'Falta um número.'],
+      ['SoLetrasSemEsp', ['especial'], 'Falta um caractere especial.'],
       ['12345678!', ['letra'], 'Falta uma letra.'],
-      ['        ', ['letra', 'numero', 'especial'], 'Faltam uma letra, um número e um caractere especial.'],
+      ['        ', ['letra', 'especial'], 'Faltam uma letra e um caractere especial.'],
     ] as const)('POST /v1/core/usuarios com senha %j = 422 USUARIO_SENHA_FRACA com faltas e mensagem', async (senha, faltas, mensagem) => {
       const r = await api.chamar(tokenAdminA, { method: 'POST', url: '/v1/core/usuarios', payload: { nome: 'Pessoa Senha Fraca', email: 'fraca.t0093@exemplo.com.br', perfil: 'analista', senha } });
       expect(r.statusCode, r.body).toBe(422);
@@ -203,15 +203,15 @@ describe.skipIf(semBanco() || !!SEM_PORTAL)('T-0093 portal só com e-mail e senh
       const criar = await api.chamar(tokenAdminA, { method: 'POST', url: '/v1/core/usuarios', payload: { nome: 'Pessoa Senha Boa', email: 'boa.t0093@exemplo.com.br', perfil: 'analista', senha: 'Válida#2026', ...(await camposDeFilial(api.admin, A.tenantId)) } });
       expect(criar.statusCode, criar.body).toBe(201);
       const id = (criar.json() as { id: string }).id;
-      const fraca = await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${id}/senha`, payload: { senha: 'SemNumero!' } });
+      const fraca = await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${id}/senha`, payload: { senha: 'SemEspecial1' } });
       expect(fraca.statusCode, fraca.body).toBe(422);
-      expect(erroDe(fraca)).toMatchObject({ codigo: 'USUARIO_SENHA_FRACA', mensagem: 'Falta um número.', detalhes: { faltas: ['numero'] } });
+      expect(erroDe(fraca)).toMatchObject({ codigo: 'USUARIO_SENHA_FRACA', mensagem: 'Falta um caractere especial.', detalhes: { faltas: ['especial'] } });
       const boa = await api.chamar(tokenAdminA, { method: 'PUT', url: `/v1/core/usuarios/${id}/senha`, payload: { senha: 'Nova#Senha-2026' } });
       expect(boa.statusCode, boa.body).toBe(200);
       // T-0094 (RN-CORE-34): a senha redefinida é temporária — o login responde SENHA_A_TROCAR, sem sessão
       const entra = await api.entrar('boa.t0093@exemplo.com.br', { senha: 'Nova#Senha-2026' });
       expect(`${entra.statusCode} ${erroDe(entra).codigo}`).toBe(`403 ${CODIGOS_AUTH.senhaATrocar}`);
-      segredos.push('Válida#2026', 'Nova#Senha-2026', 'SemNumero!', 'boa.t0093@exemplo.com.br');
+      segredos.push('Válida#2026', 'Nova#Senha-2026', 'SemEspecial1', 'boa.t0093@exemplo.com.br');
     });
 
     it('"Crie sua senha" (T-0094, no lugar do aceite do convite) com senha fraca = 422 RN-CORE-32 com as faltas; nada gravado; a boa entra', async () => {

@@ -134,7 +134,7 @@ describe('T-0140 A — Novo pedido sem fechar o app (regra dos hooks, RF-VEN-05)
     });
     it('as extensões usam a mesma função: ficha e check-in (cliente.acoes) e Catálogo (produto.acoes)', () => {
       const idx = ler('modules/vendedor/app/index.ts');
-      expect(idx).toContain('abrir: (ctx) => irParaNovoPedido({ customerId: ctx.clienteId, visitId: ctx.visitaId ?? undefined, stopId: ctx.paradaId ?? undefined })');
+      expect(idx).toContain("abrir: (ctx) => irParaNovoPedido({ customerId: ctx.clienteId, visitId: ctx.visitaId ?? undefined, stopId: ctx.paradaId ?? undefined, origem: 'cliente' })");
       // R-20261114-151000 (Catálogo só para consulta): com o PR do Vendedor, o Catálogo abre a folha do orçamento e não o novo
       // pedido; isso é conferido em tests/modulos/catalogo-so-consulta-r20261114.test.ts. Aqui ficam a ficha e o check-in.
       if (!SO_ORCAMENTO) expect(idx).toMatch(/slot: 'produto\.acoes'[\s\S]*?irParaNovoPedido\(origem \?\? \{ customerId: ctx\.clienteId \?\? undefined \}\)/);
