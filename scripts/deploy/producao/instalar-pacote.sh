@@ -226,6 +226,12 @@ WRAP
   chmod 755 /usr/local/bin/macuxi-setup
 fi
 install -m 644 "$PASTA_RAIZ/deploy/compose.yml" "$DIR_APP/compose.yml"
+install -d -m 755 "$DIR_APP/scripts/deploy/producao"
+for script_s3 in instalar-pacote.sh aplicar-release-s3.sh verificar-pos-deploy.mjs manifesto-pacote.mjs; do
+  if [ -f "$PASTA_RAIZ/deploy/$script_s3" ]; then
+    install -m 755 "$PASTA_RAIZ/deploy/$script_s3" "$DIR_APP/scripts/deploy/producao/$script_s3"
+  fi
+done
 
 # 6. Materializa cofres existentes (preserva banco e SMTP já configurados em atualizações)
 MACUXI_DIR="$DIR_APP" MACUXI_DBCTL_CONFIG_DIR="$DIR_CONFIG" MACUXI_DBCTL_MASTER_KEY="$CHAVE_MESTRA" \
