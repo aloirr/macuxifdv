@@ -1,9 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **09/12/2026 14h55 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.80` + Biblioteca de Conhecimento PUBLICADOS EM PRODUÇÃO na VM `macuxi` via Esteira Turbo (`main@26ed983b`, run `48379072810`):** após merges dos PRs `#1347` (`engenheiro-software`, normalização `root:docker 0660` da trava `/var/lock/macuxi-producao-vm.lock` sob Ubuntu 24.04) e `#1349` (`engenheiro-software`, `banco migrar up` + `banco reaplicar-grants` em atualizações + descoberta de portas reais via `docker compose port`), `v1.0.80` (Issue `#1350`) foi promovida no S3 sem rebuild, assinada com Ed25519 e publicada na VM `macuxi` em **95 s** (**2m49s** total pós-aprovação, meta `<= 5 min`). Saúde ao vivo confirmada: `https://fdv.macuxifdv.com.br/v1/saude` (`versao: "v1.0.80"`, `modo: "operacao"`, `banco: "ok"`, `alertas: []`) e `https://biblioteca.macuxifdv.com.br/` (`HTTP 200`). Builds Android (`Campo v1.0.80` e `Gestão v1.0.80`) disparados em paralelo pela Esteira Turbo sem bloquear o servidor. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **09/12/2026 17h16 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.80` + Biblioteca + APKs `v1.0.80` (100% AWS OIDC) + Simulador `v1.0.18` PUBLICADOS EM PRODUÇÃO (`main@73e173e0`):** após merges dos PRs `#1347` (`engenheiro-software`, trava `flock` Ubuntu 24.04) e `#1349` (`engenheiro-software`, `migrar` + `reaplicar-grants` + `docker compose port`), `v1.0.80` (Issue `#1350`) foi promovida no S3 sem rebuild, assinada com Ed25519 e publicada na VM `macuxi` em **95 s** (**2m49s** pós-aprovação). Em seguida, os PRs de governança **`#1352`** (`ff85bbf8`, AWS S3) e **`#1353`** (`73e173e0`, 100% AWS OIDC sem secrets S3 estáticos) permitiram publicar os dois APKs **`v1.0.80`** (`Campo-Oficial-v1.0.80.apk` e `Gestao-Oficial-v1.0.80.apk`, build `48391691773`) na run **`48402401108`** (`1m21s`, verde). **Simulador `v1.0.18`** publicado (`PR #24`), issue obsoleta `#1279` fechada e item "Ajuda" baixado no backlog. Saúde ao vivo: `https://fdv.macuxifdv.com.br/v1/saude` (`versao: "v1.0.80"`, `modo: "operacao"`, `banco: "ok"`, `alertas: []`) e `https://biblioteca.macuxifdv.com.br/` (`HTTP 200`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Consolidação 09/12/2026 14h55 (Manaus) — `v1.0.80` em produção na VM `macuxi` (Esteira Turbo)
-- **Governança (`alexandre`, autorizado nominalmente):** `#1336` (`c421ce4f`) — `.github/scripts/chave-host.sh` criado para a chave ED25519 da VM `macuxi` (fonte única no script).
+## Consolidação 09/12/2026 17h16 (Manaus) — `v1.0.80` + APKs 100% OIDC + Simulador `v1.0.18`
+- **Governança (`alexandre`, autorizados nominalmente):**
+  - `#1336` (`c421ce4f`) — `.github/scripts/chave-host.sh` criado para a chave ED25519 da VM `macuxi`.
+  - `#1352` (`ff85bbf8`) — migração do destino dos APKs/Conector para o bucket AWS S3 `macuxi-arquivos-prod-883332786767`.
+  - `#1353` (`73e173e0`) — migração de `apk-publicar.yml`, `producao-publicar.yml` (`apk_publicar`) e `conector-publicar.yml` para **100% AWS OIDC** (`AWS_ROLE_TO_ASSUME` + `aws s3 cp`, zero `PROD_S3_KEY_ID`/`PROD_S3_SECRET`).
 - **Correções da suíte e deploy offline (1 PR por dono, CI 100% verde):**
   - `#1337` (`banco-dados`, `88e03a65`) — `0142.down.sql`, espelho Drizzle e testes DB (539/539 PG 16).
   - `#1338` (`engenheiro-software`, `83a17bdd`) — `acessoApp` em `contas-portal.ts` + `cli-tenant.test.ts`.
@@ -14,7 +17,7 @@ Atualizado em **09/12/2026 14h55 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.80` 
   - `#1344` (`testes`, `f086be42`) — regra global de senha e modal `APP-UI-02` (`setEditorModal`).
   - `#1347` (`engenheiro-software`, `d732689f`) — normalização `root:docker 0660` em `/var/lock/macuxi-producao-vm.lock` antes do `flock` (`fs.protected_regular=2` Ubuntu 24.04).
   - `#1349` (`engenheiro-software`, `26ed983b`) — execução de `banco migrar up` + `banco reaplicar-grants` em atualizações no `instalar-pacote.sh` e descoberta dinâmica de portas via `docker compose port` no `aplicar-release-s3.sh`.
-- **Publicação `v1.0.80` (ao vivo):** `producao-liberar` (`48375575058`) + `producao-aprovar` (`48378946675`, Issue `#1350`) + `producao-publicar` (`48379072810`, job `deploy` **100% verde** em **95 s** na VM; **2m49s** pós-aprovação; APKs `Campo`/`Gestão v1.0.80` em paralelo). Inclui `T-0250` (Contas/Subdomínios), `T-0251` (Biblioteca oficial + `(?)` + Suporte) e `T-0249` (Esteira Turbo em produção real).
+- **Publicação `v1.0.80` + APKs (ao vivo):** `producao-liberar` (`48375575058`) + `producao-aprovar` (`48378946675`, Issue `#1350`) + `producao-publicar` (`48379072810`, **95 s** na VM; **2m49s** pós-aprovação) + `android-build` (`48391691773`) + `apk-publicar` OIDC (`48402401108`, `1m21s`, `Campo-Oficial-v1.0.80.apk` e `Gestao-Oficial-v1.0.80.apk` em `s3://macuxi-arquivos-prod-883332786767/pacotes/`). Issue obsoleta `#1279` (`Aprovar deploy v1.0.73`) fechada.
 
 ## Conclusão 09/12/2026 09h14 (Manaus) — `T-0251` Biblioteca de Conhecimento + Botão `(?)` + Suporte Técnico (100% no `main`)
 - **Especificação e checklist completo:** `.coord/tarefas/T-0251.md` · **Paridade 1:1:** `T-0239` em `aloirr/macuxierp`.
@@ -108,9 +111,9 @@ Em 01/12/2026 o Alexandre pediu: "Quando o limite semanal der exatamente 98% sal
 - Publicar: comentar `aprovado vX.Y.Z` na issue "Aprovar deploy vX.Y.Z" e acompanhar o `producao — publicar` até "publicado: vX.Y.Z" e a `/v1/saude` no ar. App do FDV: `android-build.yml` (ref=vX.Y.Z, variante=ambas, versao, perfil=producao) e depois `apk-publicar.yml` (run_id, variante=ambas, versao). Só há build do app quando muda `apps/mobile` ou módulo de app.
 
 ## Em produção
-- AWS Lightsail VM `macuxi` (`08/12/2026`, Caminho 2 sem GitHub): ERP **`v0.3.76-prod`** e FDV **`v1.0.76-prod`** (APKs Campo e Gestão **`1.0.74`**). Histórico anterior (01/12): ERP `v0.3.43`, FDV `v1.0.47` e app `1.0.46`.
+- **AWS Lightsail VM `macuxi` (`09/12/2026`, Caminho 2 sem GitHub + Esteira Turbo):** Macuxi ERP **`v0.3.80`**, Macuxi FDV **`v1.0.80`** + Biblioteca (`https://biblioteca.macuxifdv.com.br`), APKs Campo e Gestão **`v1.0.80`** (publicados no S3 via 100% AWS OIDC, run `48402401108`) e Simulador **`v1.0.18`**. Histórico anterior: `v1.0.76-prod` (`08/12`) e `v1.0.47` (`01/12`).
 
-## Em andamento (heads no remoto; nada ficou só em disco)
+## Histórico anterior (01/12/2026 — preservado para referência)
 ### ERP (aloirr/macuxierp)
 - **v0.3.44 — T-0165, perfis da Plataforma** (Master, Administrador, Analista; troca de e-mail com a senha de quem edita; senha temporária só por e-mail; auditoria com HMAC). Tarefa e plano: `.coord/tarefas/T-0165.md`; estado: `nuvem/T-0165-gerente-projetos-estado`. **Merge em bloco único, nesta ordem, só quando todos estiverem verdes juntos** (sozinho nenhum passa no typecheck), e um PR por dono:
   1. banco-dados `nuvem/T-0165-banco-dados-0110` @ a9e96089 (migração 0110)
