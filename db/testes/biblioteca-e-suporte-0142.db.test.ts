@@ -108,4 +108,42 @@ describe.skipIf(semBanco())('0142 Biblioteca de Conhecimento e Suporte Técnico 
     expect(r.rows[0]!.d.email_destino).toBe('suporte@macuxifdv.com.br');
     expect(r.rows[0]!.d.status_envio).toBe('enviado');
   });
+
+  it('0144: 17 manuais não contêm marcas comerciais de terceiros nem frase de código da empresa', async () => {
+    const rLista = await app.query<{ d: Array<{ slug: string }> }>(
+      'select plataforma.biblioteca_listar_manuais(true, null) as d',
+    );
+    expect(rLista.rows[0]!.d).toHaveLength(17);
+    for (const item of rLista.rows[0]!.d) {
+      const rMan = await app.query<{ d: { status: string; manual?: { titulo: string; resumo: string; conteudo: string } } }>(
+        'select plataforma.biblioteca_obter_manual($1, true) as d',
+        [item.slug],
+      );
+      const m = rMan.rows[0]!.d.manual!;
+      const texto = `${m.titulo}\n${m.resumo}\n${m.conteudo}`;
+      expect(texto, `Marca comercial em ${item.slug}`).not.toMatch(/Resend|Cloudflare|Lightsail|GitHub|AWS|Ubuntu|Docker|\bS3\b/i);
+      expect(texto, `Código da empresa em ${item.slug}`).not.toMatch(/c[óo]digo da empresa/i);
+    }
+  });
+
+  it('0144: suporte_identidade_sessao resolve usuário e super_admin apenas via macuxi_app (bloqueado para macuxi_portal)', async () => {
+    const uAuth = await app.query<{ d: { encontrada: boolean; id?: string } }>(
+      "select plataforma.biblioteca_autenticar_por_email('vendedor@exemplo.com.br') as d",
+    );
+    expect(uAuth.rows[0]!.d.encontrada).toBe(true);
+    const idUser = uAuth.rows[0]!.d.id!;
+
+    const resUser = await app.query<{ d: { encontrada: boolean; email?: string; nome?: string; empresa_nome?: string; perfil?: string } }>(
+      "select plataforma.suporte_identidade_sessao('usuario', $1::uuid) as d",
+      [idUser],
+    );
+    expect(resUser.rows[0]!.d.encontrada).toBe(true);
+    expect(resUser.rows[0]!.d.email).toBe('vendedor@exemplo.com.br');
+    expect(resUser.rows[0]!.d.perfil).toBe('vendedor');
+    expect(resUser.rows[0]!.d.empresa_nome).toBeTruthy();
+
+    await expect(
+      portal.query("select plataforma.suporte_identidade_sessao('usuario', $1::uuid)", [idUser]),
+    ).rejects.toThrow(/permission denied/i);
+  });
 });
