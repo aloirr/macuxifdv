@@ -82,7 +82,14 @@ const jsonDaAuditoria = (c: Array<{ sql: string; valores: readonly unknown[] }>)
 describe('RF-CORE-02: permissões das rotas de usuários (T-0067)', () => {
   const permissoes = criarPermissoes([manifest]);
   it('RF-CORE-02/RN-CORE-35: criar, editar, desativar e redefinir senha são chaves do motor (fábrica = só o admin; 403 para os demais)', () => {
-    const chaves = { 'POST usuarios': 'usuario.criar', 'PUT usuarios/:id': 'usuario.editar', 'PUT usuarios/:id/ativo': 'usuario.desativar', 'PUT usuarios/:id/senha': 'senha.redefinir' };
+    const chaves = {
+      'POST usuarios': 'usuario.criar',
+      'POST usuarios/verificar-identidade': 'usuario.criar',
+      'POST usuarios/liberar-acesso': 'usuario.criar',
+      'PUT usuarios/:id': 'usuario.editar',
+      'PUT usuarios/:id/ativo': 'usuario.desativar',
+      'PUT usuarios/:id/senha': 'senha.redefinir',
+    };
     for (const r of rotasDeUsuarios.filter((x) => x.metodo !== 'GET' && x.metodo !== 'DELETE')) expect(r.acao, `${r.metodo} ${r.caminho}`).toBe(chaves[`${r.metodo} ${r.caminho}` as keyof typeof chaves]);
     for (const chave of Object.values(chaves)) {
       for (const perfil of PERFIS.filter((p) => p !== 'admin')) {
