@@ -10,10 +10,23 @@ export const noPortal = (caminho: string): string => (ehRaiz(caminho) ? ROTA_DO_
 export const ENTRADA_DO_PORTAL = '/login';
 export const INICIO_DO_BKO = '/bko';
 
-export function tipoDoHost(host: string | null | undefined): 'portal' | 'bko' | 'caminho' {
+export function tipoDoHost(host: string | null | undefined): 'portal' | 'bko' | 'biblioteca' | 'caminho' {
   if (host === 'config.macuxifdv.com.br' || host === 'config.localhost') return 'portal';
   if (host === 'bko.macuxifdv.com.br' || host === 'bko.localhost') return 'bko';
+  if (host === 'biblioteca.macuxifdv.com.br' || host === 'biblioteca.localhost') return 'biblioteca';
   return 'caminho';
+}
+
+/** Caminho interno do Next para requisições no host `biblioteca.macuxifdv.com.br` (mantém URL limpa via rewrite). */
+export function caminhoInternoBiblioteca(caminho: string): string {
+  const c = caminho.toLowerCase().replace(/\/$/, '') || '/';
+  if (c === '/') return '/biblioteca';
+  if (c === '/entrar' || c === '/login') return '/biblioteca/entrar';
+  const seg = c.split('/')[1] ?? '';
+  if (['biblioteca', 'suporte', 'api-proxy', '_next', 'favicon.ico', 'marca', '.well-known', 'termos', 'privacidade'].includes(seg)) {
+    return caminho;
+  }
+  return '/biblioteca';
 }
 
 /** Termos de uso e Política de privacidade (T-0220): páginas públicas, sem login nem empresa, lidas de `docs/legal/`. */
@@ -116,6 +129,7 @@ export function politicaDoPortal(nonce: string, dev: boolean): string {
  */
 export const PREFIXOS_RESERVADOS = [
   'api-proxy',
+  'biblioteca',
   'bko',
   'config',
   'plataforma',
@@ -126,6 +140,7 @@ export const PREFIXOS_RESERVADOS = [
   'parametros',
   'auditoria',
   'perfil',
+  'suporte',
   '.well-known',
   'marca',
   'termos',
