@@ -589,20 +589,6 @@ BEGIN
     IF r_fn.assinatura = 'plataforma.licencas_adicionais_validas(jsonb)' THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal, macuxi_leitura', r_fn.assinatura);
     END IF;
-    IF r_fn.assinatura IN (
-      'plataforma.biblioteca_autenticar_por_email(text)',
-      'plataforma.biblioteca_listar_manuais(boolean,text)',
-      'plataforma.biblioteca_obter_manual(text,boolean)',
-      'plataforma.biblioteca_pesquisar_manuais(text,boolean,integer)',
-      'plataforma.identidade_consultar_por_email(text)',
-      'plataforma.identidade_liberar_acesso(uuid,text,text,text,text)',
-      'plataforma.identidade_listar_contas_hub()',
-      'plataforma.identidade_sincronizar_local(text,text,boolean,text)',
-      'plataforma.identidade_tenant_por_subdominio(text)',
-      'plataforma.suporte_registrar_chamado(jsonb)'
-    ) THEN
-      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO macuxi_portal', r_fn.assinatura);
-    END IF;
   END LOOP;
 END $$;
 
