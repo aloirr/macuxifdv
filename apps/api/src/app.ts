@@ -939,6 +939,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
   registrarRotasContasPortal(app, {
     autenticar: autenticarDoPortal,
     acessoPortal,
+    acessoApp: banco ?? undefined,
     ...(identidadesErp ? { identidadesErp } : {}),
   });
 
