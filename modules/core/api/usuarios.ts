@@ -8,29 +8,50 @@
  * transação, sem senha, hash, nome nem e-mail em claro. A senha é hasheada em argon2id (`hashSenha`) e nunca vai a log.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { ErroHttpModulo, ErroNaoEncontrado, ErroRegraNegocio, matrizDeFabrica, pode as podeAcao, type Cargo, type ClienteBanco, type ContextoBase, type Perfil, type RotaModulo } from '@macuxi/platform-sdk';
+import {
+  DOMINIO_BASE_MACUXI,
+  emailPertenceAoSubdominio,
+  ErroHttpModulo,
+  ErroNaoEncontrado,
+  ErroRegraNegocio,
+  matrizDeFabrica,
+  mensagemContaExistenteOutroSistema,
+  pode as podeAcao,
+  type Cargo,
+  type ClienteBanco,
+  type ContextoBase,
+  type Perfil,
+  type RotaModulo,
+} from '@macuxi/platform-sdk';
 import { z } from 'zod';
 import { COLUNA_CODIGO_FDV_PRONTA, sqlCodigoFdv } from './codigo-fdv';
+import { obterPortaIdentidadesRemotasCoreFdv } from './identidades-remotas';
 import {
   AtivarUsuarioRequestSchema,
   CODIGOS_USUARIO,
+  ContextoSubdominioRespostaSchema,
   MENSAGEM_EMAIL_EM_OUTRA_EMPRESA,
   CriarUsuarioRequestSchema,
   CriarUsuarioRespostaSchema,
   CODIGOS_EQUIPE_CSV,
   EditarUsuarioRequestSchema,
   EquipeOpcaoSchema,
+  LiberarAcessoUsuarioRequestSchema,
   RedefinirSenhaRequestSchema,
   UsuarioItemSchema,
   UsuarioListaQuerySchema,
+  VerificarIdentidadeRequestSchema,
+  VerificarIdentidadeRespostaSchema,
   MENSAGEM_DESCONTO_PEDIDO_OBRIGATORIO,
   MENSAGENS_SUPERIOR,
   limiteDescontoCompleto,
+  type ContextoSubdominioResposta,
   type CriarUsuarioResposta,
   type DesbloquearUsuarioResposta,
   type EquipeOpcao,
   type RedefinirSenhaResposta,
   type UsuarioItem,
+  type VerificarIdentidadeResposta,
 } from '../contracts';
 import {
   recusarCodigoFdvNoCorpo,
@@ -371,6 +392,111 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       });
     },
   },
+  // T-0250: Subdomínio da empresa e Identidade Única ERP ↔ FDV (antes de `usuarios/:id`)
+  {
+    metodo: 'GET',
+    caminho: 'usuarios/contexto-subdominio',
+    superficie: 'bko',
+    acao: 'usuario.ver',
+    carteira: 'nao_se_aplica',
+    executar: async (ctx): Promise<ContextoSubdominioResposta> => {
+      return ctx.comTenant(async (db) => {
+        const r = await db.query<{ slug: string | null }>('select plataforma.tenant_subdominio_da_sessao() as slug');
+        const slug = r.rows[0]?.slug ?? null;
+        return ContextoSubdominioRespostaSchema.parse({
+          slug_subdominio: slug,
+          dominio_completo: slug ? `${slug}.${DOMINIO_BASE_MACUXI}` : null,
+        });
+      });
+    },
+  },
+  {
+    metodo: 'POST',
+    caminho: 'usuarios/verificar-identidade',
+    superficie: 'bko',
+    acao: 'usuario.criar',
+    carteira: 'nao_se_aplica',
+    corpo: VerificarIdentidadeRequestSchema,
+    executar: async (ctx): Promise<VerificarIdentidadeResposta> => {
+      const email = normalizarEmail(ctx.corpo.email);
+      const remota = await obterPortaIdentidadesRemotasCoreFdv().consultarPorEmail(email);
+      if (!remota.encontrada) {
+        return VerificarIdentidadeRespostaSchema.parse({ encontrada: false });
+      }
+      const sistema = remota.sistema ?? 'erp';
+      const nome = remota.nome ?? email;
+      return VerificarIdentidadeRespostaSchema.parse({
+        encontrada: true,
+        sistema,
+        nome,
+        ...(remota.cargo ? { cargo: remota.cargo } : {}),
+        ...(remota.sistemas_ativos ? { sistemas_ativos: remota.sistemas_ativos } : {}),
+        mensagem: mensagemContaExistenteOutroSistema(sistema, nome),
+      });
+    },
+  },
+  {
+    metodo: 'POST',
+    caminho: 'usuarios/liberar-acesso',
+    superficie: 'bko',
+    acao: 'usuario.criar',
+    carteira: 'nao_se_aplica',
+    status: 201,
+    corpo: LiberarAcessoUsuarioRequestSchema,
+    executar: async (ctx): Promise<UsuarioItem> => {
+      const c = ctx.corpo;
+      const email = normalizarEmail(c.email);
+      const remota = await obterPortaIdentidadesRemotasCoreFdv().consultarPorEmail(email);
+      if (!remota.encontrada || !remota.senha_hash_argon2id) {
+        throw new ErroNaoEncontrado('IDENTIDADE_NAO_ENCONTRADA', 'Conta não encontrada no Macuxi ERP para liberação de acesso.');
+      }
+      return ctx.comTenant(async (db) => {
+        const slugRes = await db.query<{ slug: string | null }>('select plataforma.tenant_subdominio_da_sessao() as slug');
+        const slugLocal = slugRes.rows[0]?.slug ?? null;
+        if (slugLocal && !emailPertenceAoSubdominio(email, slugLocal)) {
+          throw new ErroRegraNegocio('RN-CORE-61', `O e-mail deve terminar em @${slugLocal}.${DOMINIO_BASE_MACUXI}.`, { campo: 'email' });
+        }
+        if (slugLocal && remota.slug_subdominio && remota.slug_subdominio.toLowerCase() !== slugLocal.toLowerCase()) {
+          throw new ErroRegraNegocio('RN-CORE-61', 'A conta informada pertence a outra empresa.', { campo: 'email' });
+        }
+        const codigosPedidos = c.perfis ?? (c.perfil ? [c.perfil] : ['vendedor']);
+        const escolhidos = await perfisEscolhidos(db, codigosPedidos);
+        const principal = principalDe(escolhidos);
+        const perfilLiberar =
+          c.perfil ??
+          (principal === 'admin'
+            ? 'admin_cliente'
+            : principal === 'gerente'
+              ? 'gestor'
+              : principal === 'analista' || principal === 'assistente'
+                ? 'consulta'
+                : principal);
+        const nomeFinal = c.nome?.trim() || remota.nome || email.split('@')[0] || 'Usuário';
+        const res = await db.query<{ d: { id: string } }>(
+          'select plataforma.identidade_liberar_acesso(plataforma.tenant_atual(), $1, $2, $3, $4) as d',
+          [email, nomeFinal, perfilLiberar, remota.senha_hash_argon2id],
+        );
+        const id = res.rows[0]?.d?.id;
+        if (!id) throw naoEncontrado();
+        if (escolhidos.length > 0) {
+          await gravarPerfisDoUsuario(db, id, escolhidos.map((x) => x.codigo));
+        }
+        if (c.filial_cadastro_id) {
+          exigirQuemEditaFilial(ctx.usuario.perfis);
+          const filiais = await conferirFiliaisDoUsuario(db, { cadastro: c.filial_cadastro_id, venda: c.filial_venda_ids ?? [] });
+          await gravarFiliaisDoUsuario(db, id, filiais.cadastro, filiais.venda);
+        }
+        await auditar(db, ctx, {
+          acao: 'usuario.acesso_liberado',
+          entidade: 'usuario',
+          entidadeId: id,
+          antes: null,
+          depois: { perfil: principal, perfis: escolhidos.map((x) => x.codigo), origem: remota.sistema ?? 'erp' },
+        });
+        return itemPorId(db, id);
+      });
+    },
+  },
   {
     metodo: 'POST',
     caminho: 'usuarios',
@@ -401,12 +527,33 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
       const almocoInicio = c.almoco_inicio_min ?? null;
       const almocoFim = c.almoco_fim_min ?? null;
       recusarAlmocoInvalido(almocoInicio, almocoFim);
+      // T-0250: bloqueia recriação duplicada quando a conta já existe no Macuxi ERP (operador deve usar `Liberar acesso`)
+      if (!ehUsuarioProvisorio(email)) {
+        const remota = await obterPortaIdentidadesRemotasCoreFdv().consultarPorEmail(email);
+        if (remota.encontrada) {
+          const sistema = remota.sistema ?? 'erp';
+          const nomeRemoto = remota.nome ?? email;
+          throw new ErroHttpModulo(
+            409,
+            'CONTA_EXISTENTE_OUTRO_SISTEMA',
+            mensagemContaExistenteOutroSistema(sistema, nomeRemoto),
+            { sistema, nome: nomeRemoto },
+          );
+        }
+      }
       const senhaInicial = c.senha ?? randomBytes(24).toString('base64url');
       const fraca = c.senha === undefined ? null : validarSenhaInicial(senhaInicial, email);
       if (fraca) throw new ErroRegraNegocio(CODIGOS_USUARIO.senhaFraca, fraca, { faltas: faltasNaSenha(senhaInicial) });
       const senhaHash = await hashSenha(senhaInicial);
       try {
         return await ctx.comTenant(async (db, tx) => {
+          if (!ehUsuarioProvisorio(email) && email.endsWith(`.${DOMINIO_BASE_MACUXI}`)) {
+            const slugRes = await db.query<{ slug: string | null }>('select plataforma.tenant_subdominio_da_sessao() as slug');
+            const slugLocal = slugRes.rows[0]?.slug ?? null;
+            if (slugLocal && !emailPertenceAoSubdominio(email, slugLocal)) {
+              throw new ErroRegraNegocio('RN-CORE-61', `O e-mail deve terminar em @${slugLocal}.${DOMINIO_BASE_MACUXI}.`, { campo: 'email' });
+            }
+          }
           await exigirEquipe(db, c.equipe_id);
           await exigirUnicos(db, email, externalId, null);
           const escolhidos = await perfisEscolhidos(db, codigosPedidos);
@@ -589,7 +736,13 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
           antes: { ativo: antes.ativo },
           depois: ativo ? { ativo } : { ativo, sessoes_revogadas: true },
         });
-        return itemPorId(db, antes.id);
+        const atualizado = await itemPorId(db, antes.id);
+        if (!ehUsuarioProvisorio(antes.email)) {
+          await obterPortaIdentidadesRemotasCoreFdv()
+            .sincronizar({ email: antes.email, ativa: ativo })
+            .catch(() => undefined);
+        }
+        return atualizado;
       }),
   },
   {
@@ -682,6 +835,10 @@ export const rotasDeUsuarios: readonly RotaModulo[] = [
         });
         // RN-AUD-01: o fato, nunca a senha nem o hash
         await auditar(db, ctx, { acao: 'usuario.senha_redefinir', entidade: 'usuario', entidadeId: alvo.id, antes: null, depois: { trocar_senha: true, sessoes_revogadas: true, gerada: informada === undefined, email: envio } });
+        // T-0250: propaga o novo hash Argon2id para o Macuxi ERP (e Webmail) via Hub HMAC
+        await obterPortaIdentidadesRemotasCoreFdv()
+          .sincronizar({ email: alvo.email, senha_hash_argon2id: senhaHash })
+          .catch(() => undefined);
         return { ok: true as const, email_acesso: envio };
       }),
   },
