@@ -348,4 +348,5 @@ if [ ! -f "$DIR_CONFIG/setup-concluido.json" ]; then
   echo "========================================================================"
 else
   echo "[instalar] atualização do Macuxi FDV ${VERSAO} concluída (cofres cifrados e setup-concluido.json preservados)."
+  echo "[instalar] Biblioteca de Conhecimento servida via Host header em biblioteca.macuxifdv.com.br (túnel macuxi-aws-lightsail → serviço bko)."
 fi

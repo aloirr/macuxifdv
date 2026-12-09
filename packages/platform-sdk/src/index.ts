@@ -71,4 +71,5 @@ export * from './mercos-contratos';
 export * from './usuarios-plataforma';
 export * from './setup-smtp';
 export * from './identidade-unificada';
+export * from './biblioteca';
 
