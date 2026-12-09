@@ -446,7 +446,7 @@ export function TelaBiblioteca({
               aria-label="Resposta da pesquisa"
               className="rounded-xl border border-line bg-surface p-5"
             >
-              <p className="text-[12px] font-semibold tracking-wide text-accent uppercase">
+              <p className="text-[12px] font-semibold tracking-wide text-accent-ink uppercase">
                 Resposta para &ldquo;{resultadoPesquisa.consulta}&rdquo;
               </p>
               <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-ink">
@@ -464,7 +464,7 @@ export function TelaBiblioteca({
                         ev.preventDefault();
                         void abrirManual(item.slug, ev.currentTarget);
                       }}
-                      className="inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-2 hover:opacity-80"
+                      className="inline-flex min-h-11 items-center font-medium text-accent-ink underline underline-offset-2 hover:opacity-80"
                     >
                       {item.titulo}
                     </a>
@@ -509,7 +509,7 @@ export function TelaBiblioteca({
                       className={`inline-block rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
                         manual.grupo === 'tecnico'
                           ? 'bg-warning-soft text-warning'
-                          : 'bg-neutral-soft text-accent'
+                          : 'bg-neutral-soft text-accent-ink'
                       }`}
                     >
                       {manual.grupo === 'tecnico' ? 'Técnico · Restrito' : manual.categoria}

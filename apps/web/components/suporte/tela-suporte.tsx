@@ -125,7 +125,7 @@ export function TelaSuporteFdv({
         aria-label="Dados cadastrais do solicitante"
         className="w-full rounded-xl border border-line bg-surface p-5"
       >
-        <h2 className="m-0 text-[13px] font-bold tracking-wide text-accent uppercase">Solicitante</h2>
+        <h2 className="m-0 text-[13px] font-bold tracking-wide text-accent-ink uppercase">Solicitante</h2>
         <dl className="mt-3 grid grid-cols-12 gap-4 text-[14px]">
           <div className="col-span-12 sm:col-span-6 lg:col-span-3">
             <dt className="text-[12px] font-semibold text-ink-2">Nome</dt>

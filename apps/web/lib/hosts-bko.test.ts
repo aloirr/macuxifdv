@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import nextConfig, { hostDaOrigem, hostsDoBko, origemDaApi, PROXY_GUIA_CONECTOR_PDF_HUB, PROXY_GUIA_PDF_HUB, PROXY_OPENAPI_HUB } from '../next.config';
 import { GUIA_CONECTOR_PDF_HUB, GUIA_PDF_HUB, OPENAPI_HUB } from './portal-rotas';
 
-const FIXOS = ['fdv.macuxifdv.com.br', 'bko.macuxifdv.com.br', 'config.macuxifdv.com.br'];
+const FIXOS = ['fdv.macuxifdv.com.br', 'bko.macuxifdv.com.br', 'config.macuxifdv.com.br', 'biblioteca.macuxifdv.com.br'];
 
 describe('hosts do BKO atrás do túnel (T-0038, T-0086, ADR 0071)', () => {
   it('produção (fdv. primeiro, e os antigos bko. e config.) sempre permitida; os hosts da demo não entram', () => {

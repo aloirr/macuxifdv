@@ -221,7 +221,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                     type="button"
                     disabled={ocupado}
                     onClick={() => setMostrarSenha((v) => !v)}
-                    className="absolute right-0 inline-flex min-h-11 cursor-pointer items-center rounded-md px-3 text-[13px] font-medium text-accent hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
+                    className="absolute right-0 inline-flex min-h-11 cursor-pointer items-center rounded-md px-3 text-[13px] font-medium text-accent-ink hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     {mostrarSenha ? 'Ocultar' : 'Mostrar'}
                   </button>
@@ -247,7 +247,7 @@ export function TelaEntrarBiblioteca({ destinoAposLogin }: TelaEntrarBibliotecaP
                   type="button"
                   disabled={ocupado}
                   onClick={abrirEsqueci}
-                  className="min-h-11 cursor-pointer rounded-lg px-3 text-[13px] font-medium text-accent underline hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
+                  className="min-h-11 cursor-pointer rounded-lg px-3 text-[13px] font-medium text-accent-ink underline hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   Esqueci a senha
                 </button>
