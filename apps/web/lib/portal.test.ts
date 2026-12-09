@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   caminhoCanonico,
+  caminhoInternoBiblioteca,
   ehCaminhoDoPortal,
   exigeCspDoPortal,
   ehPaginaLegal,
@@ -15,6 +16,7 @@ import {
 
 const CONFIG = ['config.macuxifdv.com.br', 'config.localhost'];
 const BKO = ['bko.macuxifdv.com.br', 'bko.localhost'];
+const BIBLIOTECA = ['biblioteca.macuxifdv.com.br', 'biblioteca.localhost'];
 /** `fdv.` e todo host que não é antigo: portal por caminho. */
 const CAMINHO = ['fdv.macuxifdv.com.br', 'fdv.localhost', 'localhost', '127.0.0.1', 'bko', 'abc.trycloudflare.com', null];
 
@@ -26,10 +28,18 @@ describe('host da requisição', () => {
     expect(hostDaRequisicao('x', 'FDV.macuxifdv.com.br, bko:3100')).toBe('fdv.macuxifdv.com.br');
     expect(hostDaRequisicao(null, null)).toBeNull();
   });
-  it('tipo do host: config. e bko. antigos; o resto (fdv. incluso) é por caminho', () => {
+  it('tipo do host: config., bko., biblioteca. e caminho', () => {
     for (const h of CONFIG) expect(tipoDoHost(h), h).toBe('portal');
     for (const h of BKO) expect(tipoDoHost(h), h).toBe('bko');
+    for (const h of BIBLIOTECA) expect(tipoDoHost(h), h).toBe('biblioteca');
     for (const h of CAMINHO) expect(tipoDoHost(h), String(h)).toBe('caminho');
+  });
+  it('caminhoInternoBiblioteca mapeia raiz, entrar e ativos públicos mantendo URL limpa', () => {
+    expect(caminhoInternoBiblioteca('/')).toBe('/biblioteca');
+    expect(caminhoInternoBiblioteca('/entrar')).toBe('/biblioteca/entrar');
+    expect(caminhoInternoBiblioteca('/login')).toBe('/biblioteca/entrar');
+    expect(caminhoInternoBiblioteca('/suporte')).toBe('/suporte');
+    expect(caminhoInternoBiblioteca('/marca/macuxi-logo-negativo-grafite.svg')).toBe('/marca/macuxi-logo-negativo-grafite.svg');
   });
   it('lista explícita, sem curinga: parecidos e os hosts da demo (ADR 0051) não são hosts antigos', () => {
     for (const h of ['config-demo.macuxifdv.com.br', 'configx.macuxifdv.com.br', 'meuconfig.macuxifdv.com.br', 'bko-demo.macuxifdv.com.br', 'bkox.macuxifdv.com.br', 'config.', 'bko.']) {

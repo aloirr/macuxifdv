@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { cabecalhosParaApi, ehChamadaDaApi } from './lib/cabecalho-app';
 import { caminhoInternoDoLogin } from './lib/destino-login';
-import { caminhoCanonico, ehPaginaDeConvite, ENTRADA_DO_PORTAL, exigeCspDoPortal, hostDaRequisicao, politicaDoPortal, tipoDoHost } from './lib/portal';
+import { caminhoCanonico, caminhoInternoBiblioteca, ehPaginaDeConvite, ENTRADA_DO_PORTAL, exigeCspDoPortal, hostDaRequisicao, politicaDoPortal, tipoDoHost } from './lib/portal';
 
 /** Nonce de 128 bits, novo a cada requisição (Web Crypto: roda no proxy do Next e no vitest). */
 function novoNonce(): string {
@@ -27,6 +27,17 @@ export function proxy(request: NextRequest) {
   const caminho = request.nextUrl.pathname;
   // chamada à API (rewrite `/api-proxy` do next.config): só ganha o `x-macuxi-app` do web (v1.0.35, RN-VEN-25); nada do portal
   if (ehChamadaDaApi(caminho)) return NextResponse.next({ request: { headers: cabecalhosParaApi(request.headers) } });
+  // T-0251: host dedicado biblioteca.macuxifdv.com.br (fonte única em aloirr/macuxifdv, rewrite mantendo URL limpa)
+  if (tipoDoHost(host) === 'biblioteca') {
+    const interno = caminhoInternoBiblioteca(caminho);
+    const resposta =
+      interno !== caminho
+        ? NextResponse.rewrite(new URL(interno + request.nextUrl.search, request.url))
+        : NextResponse.next();
+    resposta.headers.set('x-robots-tag', 'noindex, nofollow');
+    resposta.headers.set('cache-control', 'no-store');
+    return resposta;
+  }
   const destino = caminhoCanonico(host, caminho);
   const antigo = tipoDoHost(host) !== 'caminho';
   if (antigo || destino !== caminho) {

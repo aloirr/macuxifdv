@@ -67,6 +67,7 @@ export function CabecalhoBko({
   fuso,
   menuUsuario,
   sino,
+  ajuda,
 }: {
   empresa: string;
   inicio?: string;
@@ -81,6 +82,8 @@ export function CabecalhoBko({
   trilha?: readonly NivelDaTrilha[];
   menuUsuario: ReactNode;
   sino?: ReactNode;
+  /** Botão `(?)` de Ajuda (Biblioteca de Conhecimento + Suporte Técnico) ao lado do perfil do usuário (T-0251). */
+  ajuda?: ReactNode;
 }) {
   const minuto = useSyncExternalStore(assinarMinuto, minutoAgora, semMinuto);
   const data = minuto === null ? null : dataHoraDoCabecalho(new Date(minuto * 60_000), fuso);
@@ -103,6 +106,7 @@ export function CabecalhoBko({
       <div data-testid="cabecalho-bko.sino" className="shrink-0 empty:hidden">
         {sino}
       </div>
+      {ajuda}
       {menuUsuario}
     </header>
   );

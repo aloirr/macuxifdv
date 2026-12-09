@@ -33,7 +33,7 @@ export const PROXY_GUIA_CONECTOR_PDF_HUB = '/api-proxy/_publico/integracao/v1/gu
  * produção aceita os três qualquer que seja o `MACUXI_BKO_ORIGEM` do build. O que cada host abre: `lib/portal.ts`.
  * Só hosts explícitos, sem curinga (sem os hosts da demo, desligada pelo ADR 0051).
  */
-export const HOSTS_DO_BKO_PADRAO = ['fdv.macuxifdv.com.br', 'bko.macuxifdv.com.br', 'config.macuxifdv.com.br'] as const;
+export const HOSTS_DO_BKO_PADRAO = ['fdv.macuxifdv.com.br', 'bko.macuxifdv.com.br', 'config.macuxifdv.com.br', 'biblioteca.macuxifdv.com.br'] as const;
 
 /** Host (sem esquema, caminho nem porta padrão) de uma origem como `https://fdv.macuxifdv.com.br/`; vazio/inválido = null. */
 export function hostDaOrigem(origem: string | undefined | null): string | null {

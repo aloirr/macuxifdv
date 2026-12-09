@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { NivelDaTrilha } from '@/lib/cabecalho-bko';
 import type { GrupoMenuBko } from '@/lib/menu-bko';
+import { BotaoAjuda } from './botao-ajuda';
 import { CabecalhoBko } from './cabecalho-bko';
 import { RodapeLegalDasPaginas } from './legal/rodape-legal-paginas';
 import { MenuLateral, NavLink } from './menu-lateral';
@@ -52,7 +53,7 @@ export function CascaBko({
     <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-ground [--faixa-rodape-altura:58px] max-sm:[--faixa-rodape-altura:80px] md:[--menu-lateral-largura:240px]">
       {avisoTopo}
       <div className="flex min-w-0 flex-1 flex-col md:flex-row">
-        {/* T-0216 / T-0230: cabeçalho fixo (64 px) com marca, data/hora, sino e menu do usuário; a trilha fica no topo do `<main>` */}
+        {/* T-0216 / T-0230 / T-0251: cabeçalho fixo (64 px) com marca, data/hora, sino, ajuda (?) e menu do usuário */}
         <CabecalhoBko
           empresa={empresa}
           logoCliente={logoCliente}
@@ -60,6 +61,7 @@ export function CascaBko({
           inicio={inicio}
           selo={seloCabecalho}
           sino={sino}
+          ajuda={<BotaoAjuda />}
           menuUsuario={menuUsuario}
           acaoMenu={<BotaoMenuMovel aberto={aberta} idGaveta={idGaveta} aoAbrir={() => setAberta(true)} />}
           marcaEstreita={<MarcaMenuMovel local="cabecalho" empresa={empresa} inicio={inicio} logoCliente={logoCliente} />}
