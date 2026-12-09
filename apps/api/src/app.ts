@@ -146,6 +146,12 @@ import { registrarRotasZerarEmpresa, type FonteZerarEmpresa } from './empresa-ze
 import { criarClienteDbctlSocket, type ClienteDbctl } from './banco-dados-cliente';
 import { registrarRotasBancoDados, type DepsBancoDadosPortal } from './banco-dados-portal';
 import { registrarRotasSetupBloqueado, registrarRotasSmtpPlataforma } from './setup/rotas';
+import {
+  criarClienteIdentidadesErpHttp,
+  registrarRotasIdentidadesHubFdv,
+  type PortaIdentidadesErp,
+} from './identidades-hub';
+import { registrarRotasContasPortal } from './contas-portal';
 import { registrarSync } from './sync';
 import { registrarSyncPacotes, syncPacotesDoAmbiente, type OpcoesSyncPacotes } from './sync-pacotes';
 import { MAX_TENTATIVAS_PADRAO, nomesConsumidos } from './despachante';
@@ -179,6 +185,10 @@ export interface OpcoesApp {
   envioUrlAssinada?: boolean;
   relogio?: () => Date;
   logger?: FastifyServerOptions['logger'];
+  /** T-0250: segredo HMAC-SHA256 do Hub de Identidades (`/integracao/v1/identidades/*`). */
+  segredoHmacIdentidade?: string | null;
+  /** T-0250: cliente HMAC para consultar/sincronizar identidades no Macuxi ERP (injetável em testes). */
+  identidadesErp?: PortaIdentidadesErp;
   /**
    * Proxy confiável na frente da API (`MACUXI_TRUST_PROXY`, `lerTrustProxy` em `config.ts`): com ele, `req.ip` vem do
    * `X-Forwarded-For` (ex.: túnel `cloudflared` da demo, T-0026) e os limites por IP contam cada aparelho. Padrão:
@@ -904,6 +914,26 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
     relogio,
   });
   registrarRotasSetupBloqueado(app);
+
+  // T-0250: Hub de Identidades HMAC ERP ↔ FDV e Painel Unificado `Plataforma › Contas` (Paridade 1:1 com ERP)
+  const segredoHmacIdentidade =
+    op.segredoHmacIdentidade !== undefined
+      ? op.segredoHmacIdentidade
+      : process.env.MACUXI_CHAVE_IDENTIDADE ?? process.env.MACUXIERP_CHAVE_IDENTIDADE ?? null;
+  registrarRotasIdentidadesHubFdv(app, { banco, segredoHmac: segredoHmacIdentidade });
+  const identidadesErp =
+    op.identidadesErp ??
+    (process.env.MACUXI_ERP_URL && segredoHmacIdentidade
+      ? criarClienteIdentidadesErpHttp({
+          baseUrl: process.env.MACUXI_ERP_URL,
+          segredo: segredoHmacIdentidade,
+        })
+      : undefined);
+  registrarRotasContasPortal(app, {
+    autenticar: autenticarDoPortal,
+    acessoPortal,
+    ...(identidadesErp ? { identidadesErp } : {}),
+  });
 
   // T-0158 (ADR 0043): Portal › Diagnósticos, só super-admin, no banco do portal; desligado por padrão
   if (op.diagnosticosPortal) {

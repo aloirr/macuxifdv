@@ -203,6 +203,7 @@ const Cnpj = z
 export const EmpresaResumoSchema = z.object({
   id: Uuid,
   codigo: z.string(),
+  slug_subdominio: z.string().nullable().optional(),
   razao_social: z.string(),
   cnpj: z.string().nullable(),
   fuso: z.string(),

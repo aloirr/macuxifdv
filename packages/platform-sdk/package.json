@@ -16,7 +16,8 @@
     "./geocodificador-nominatim": "./src/geocodificador-nominatim.ts",
     "./sha256": "./src/sha256.ts",
     "./cofre-segredos": "./src/cofre-segredos.ts",
-    "./http-saida": "./src/http-saida.ts"
+    "./http-saida": "./src/http-saida.ts",
+    "./identidade-hmac": "./src/identidade-hmac.ts"
   },
   "scripts": {
     "lint": "eslint src",
