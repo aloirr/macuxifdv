@@ -1,10 +1,16 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **09/12/2026 07h34 (Manaus, UTC−4)** — **Frente ativa `T-0251` (Paridade 1:1 com `T-0239` no ERP):** Biblioteca de Conhecimento (`https://biblioteca.macuxifdv.com.br`), botão `(?)` ao lado do perfil do usuário (`Biblioteca de Conhecimento` / `Acionar suporte técnico`) e página `/suporte` com envio interno para `suporte@macuxifdv.com.br` (`.coord/tarefas/T-0251.md`, recado `R-20261209-113343-gerente-projetos`). **PASSO 0 concluído.** Marco anterior: **`T-0250` 100% concluída no `main`** (`#1314`–`#1322`). Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **09/12/2026 09h14 (Manaus, UTC−4)** — **`T-0251` 100% CONCLUÍDA NO `main` (Paridade 1:1 com `T-0239` no ERP, 5/5 pareceres `LIBERADO` no SHA final `682bd9e5`):** Biblioteca de Conhecimento (`https://biblioteca.macuxifdv.com.br`), botão `(?)` ao lado do perfil do usuário (`Biblioteca de Conhecimento` / `Acionar suporte técnico`) e página `/suporte` dentro do `<AppShell>` com envio interno para `suporte@macuxifdv.com.br` (`.coord/tarefas/T-0251.md`, PRs `#1323`–`#1334`). Produção na VM `macuxi` intacta (`v1.0.77-prod`), pronta para liberação de nova versão via Esteira Turbo + rota `biblioteca.macuxifdv.com.br` no túnel quando autorizado pelo Alexandre. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Frente ativa 09/12/2026 07h34 (Manaus) — `T-0251` Biblioteca de Conhecimento + Botão `(?)` + Suporte Técnico
-- **Especificação e checklist por dono:** `.coord/tarefas/T-0251.md` · **Recado:** `R-20261209-113343-gerente-projetos`.
-- **PASSO 0 (`gerente-projetos`):** concluído. **Próximos lotes:** Lote 1 (`banco-dados`), Lote 2 (`engenheiro-software`), Lote 3 (`engenheiro-apps`), Lote 4 (`testes`).
+## Conclusão 09/12/2026 09h14 (Manaus) — `T-0251` Biblioteca de Conhecimento + Botão `(?)` + Suporte Técnico (100% no `main`)
+- **Especificação e checklist completo:** `.coord/tarefas/T-0251.md` · **Paridade 1:1:** `T-0239` em `aloirr/macuxierp`.
+- **PRs mergeados por dono (CI 100% verde):**
+  - **PASSO 0 (`gerente-projetos`):** `#1323` (`3a031242`) — especificação e recado `R-20261209-113343-gerente-projetos`.
+  - **LOTE 1 (`banco-dados`):** `#1324` (`252ff73a`, migração `0142`), `#1326` (`219f25a7`, `funcoes-sa.ts`), `#1328` (`4d1febdb`, migração `0143` `T-0091`) e `#1330` (`708a30e0`, migração `0144` manuais sem terceiros + `suporte_identidade_sessao`; 22/22 testes DB verdes no Postgres 16 real).
+  - **LOTE 2 (`engenheiro-software`):** `#1325` (`6dfb78a6`, SDK `biblioteca.ts`, API `/v1/biblioteca/*` e `/v1/suporte/chamados`, scripts Caminho 2) e `#1331` (`093ca254`, `consulta_equipe` RN-BIB-01/02, identidade autoritativa via banco e falha fechada JWT `503`).
+  - **LOTE 3 (`engenheiro-apps`):** `#1327` (`3bbeda21`, Host `biblioteca.macuxifdv.com.br`, `/biblioteca/entrar`, `/biblioteca`, `BotaoAjuda`, `/suporte`), `#1332` (`6c6e4bff`, `/suporte` em `<AppShell>`, F13 `<= 640 px` exatos, focus trap, links inline, `px-5 py-5`, 100% tokens) e `#1334` (`682bd9e5`, `SRC_LOGO_NEGATIVO_HORIZONTAL` + `gap-5` no cabeçalho standalone de `/suporte`).
+  - **LOTE 4 (`testes`):** `#1329` (`c33acf9e`) e `#1333` (`121dac80`) — `biblioteca-e-suporte-t0251.test.ts` (6/6) + `conformidade.test.ts` (38/38) = **44/44 verdes no Postgres 16 real** (0 skipped).
+- **5 pareceres `LIBERADO` no SHA final `682bd9e5`:** `testes`, `corretor-redundancias` (0 achados), `designer-ux`, `design-de-marca` e `engenheiro-software` (0 🔴).
 
 ## Conclusão 09/12/2026 07h29 (Manaus) — `T-0250` Painel Unificado de Contas + Subdomínio por Empresa (100% no `main`)
 - **Especificação e checklist completo:** `.coord/tarefas/T-0250.md` · **Paridade 1:1:** `T-0238` em `aloirr/macuxierp`.
