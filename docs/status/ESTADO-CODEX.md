@@ -1,18 +1,20 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **09/12/2026 12h31 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.78` 100% liberado na Esteira Turbo (Issue `#1345`, `main@f086be42`):** após atualização da Trust Policy OIDC pelo Alexandre e merge dos PRs `#1343` (`banco-dados`, `0140` preservando `updated_at`) e `#1344` (`testes`, senha global e modal `APP-UI-02`), `producao-liberar.yml` (run `48348034978` no SHA `f086be42a94f30c6bae71ca48e5772616cfa90a1`) concluiu **100% verde**: suíte completa (`6 shards` pacotes + `3 shards` integração) + pacote offline `.tar.zst` em S3 staging (OIDC AWS OK). Issue `#1345` (`Aprovar deploy v1.0.78`) aberta aguardando comentário `"aprovado v1.0.78"` do Alexandre para promoção S3 sem rebuild e deploy na VM `macuxi` (hoje intacta em `v1.0.77-prod`, `biblioteca.macuxifdv.com.br` conectada ao túnel). Recado `R-20261209-163100-gerente-projetos`. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
+Atualizado em **09/12/2026 14h55 (Manaus, UTC−4)** — **Macuxi FDV `v1.0.80` + Biblioteca de Conhecimento PUBLICADOS EM PRODUÇÃO na VM `macuxi` via Esteira Turbo (`main@26ed983b`, run `48379072810`):** após merges dos PRs `#1347` (`engenheiro-software`, normalização `root:docker 0660` da trava `/var/lock/macuxi-producao-vm.lock` sob Ubuntu 24.04) e `#1349` (`engenheiro-software`, `banco migrar up` + `banco reaplicar-grants` em atualizações + descoberta de portas reais via `docker compose port`), `v1.0.80` (Issue `#1350`) foi promovida no S3 sem rebuild, assinada com Ed25519 e publicada na VM `macuxi` em **95 s** (**2m49s** total pós-aprovação, meta `<= 5 min`). Saúde ao vivo confirmada: `https://fdv.macuxifdv.com.br/v1/saude` (`versao: "v1.0.80"`, `modo: "operacao"`, `banco: "ok"`, `alertas: []`) e `https://biblioteca.macuxifdv.com.br/` (`HTTP 200`). Builds Android (`Campo v1.0.80` e `Gestão v1.0.80`) disparados em paralelo pela Esteira Turbo sem bloquear o servidor. Quem pega o projeto (Codex ou Claude) lê este arquivo, o `AGENTS.md` e as [particularidades do CI, do merge e do deploy](../produto/07-agentes-e-coordenacao.md#particularidades-do-ci-do-merge-e-do-deploy-vale-para-claude-e-codex) antes de abrir branch, PR ou merge.
 
-## Consolidação 09/12/2026 12h31 (Manaus) — `v1.0.78` liberada na Esteira Turbo (Issue `#1345`)
+## Consolidação 09/12/2026 14h55 (Manaus) — `v1.0.80` em produção na VM `macuxi` (Esteira Turbo)
 - **Governança (`alexandre`, autorizado nominalmente):** `#1336` (`c421ce4f`) — `.github/scripts/chave-host.sh` criado para a chave ED25519 da VM `macuxi` (fonte única no script).
-- **Correções da suíte completa (1 PR por dono, CI 100% verde):**
-  - `#1337` (`banco-dados`, `88e03a65`) — `0142.down.sql` drop seguro de extensões (`vector`, `pg_trgm`, `unaccent`), espelho Drizzle (`bibliotecaManual`, `suporteChamado`, `COLUNAS_SEM_ESPELHO_DRIZZLE`) e testes DB `estatico`, `empresa-zerar`, `subdominio-identidade-0140` (539/539 PG 16).
-  - `#1338` (`engenheiro-software`, `83a17bdd`) — `acessoApp` (`macuxi_app`) em `contas-portal.ts`/`app.ts` eliminando HTTP 500 após `0143` + `cli-tenant.test.ts` (17/17 + `identidade-unificada-t0250` 3/3 PG 16).
-  - `#1339` (`engenheiro-apps`, mergeado) — `text-accent-ink` em Biblioteca/Suporte e `biblioteca.macuxifdv.com.br` em `hosts-bko.test.ts` (13/13).
-  - `#1340` (`modulo-core`, `4fc237d1`) — `slug_subdominio` em `EmpresaCadastroSchema`, rotas `verificar-identidade`/`liberar-acesso` e regra global de senha em `usuarios.test.ts` (87/87 PG 16).
-  - `#1341` (`testes`) — `portal-email-senha-t0093`, `ciclo-senha-t0094`, `cliente360-pagamento-t0089`, `t0140-abertura-links` e `promotor-sem-pedido` (167/167 + 1 todo PG 16).
-  - `#1343` (`banco-dados`, `7eaff9f2`) — backfill `0140` envolvendo `disable/enable trigger tenant_updated_at` para preservar `updated_at` preexistente (`geracao-base.test.ts`).
-  - `#1344` (`testes`, `f086be42`) — `defeitos-corretor-r173739.test.ts` (regra global de senha) e `pedidos-acoes-r20261124-acoes.test.ts` (modal `APP-UI-02` `setEditorModal`).
-- **Liberação `v1.0.78`:** `producao-liberar.yml` run `48348034978` **100% verde** (OIDC AWS + `.tar.zst` em S3 staging + suíte completa); Issue `#1345` aberta aguardando `"aprovado v1.0.78"` do Alexandre.
+- **Correções da suíte e deploy offline (1 PR por dono, CI 100% verde):**
+  - `#1337` (`banco-dados`, `88e03a65`) — `0142.down.sql`, espelho Drizzle e testes DB (539/539 PG 16).
+  - `#1338` (`engenheiro-software`, `83a17bdd`) — `acessoApp` em `contas-portal.ts` + `cli-tenant.test.ts`.
+  - `#1339` (`engenheiro-apps`, mergeado) — `text-accent-ink` e `biblioteca.macuxifdv.com.br` em `hosts-bko.test.ts`.
+  - `#1340` (`modulo-core`, `4fc237d1`) — `slug_subdominio` e regra global de senha em `usuarios.test.ts`.
+  - `#1341` (`testes`) — 5 suítes alinhadas (167/167 PG 16).
+  - `#1343` (`banco-dados`, `7eaff9f2`) — backfill `0140` preservando `updated_at` (`geracao-base.test.ts`).
+  - `#1344` (`testes`, `f086be42`) — regra global de senha e modal `APP-UI-02` (`setEditorModal`).
+  - `#1347` (`engenheiro-software`, `d732689f`) — normalização `root:docker 0660` em `/var/lock/macuxi-producao-vm.lock` antes do `flock` (`fs.protected_regular=2` Ubuntu 24.04).
+  - `#1349` (`engenheiro-software`, `26ed983b`) — execução de `banco migrar up` + `banco reaplicar-grants` em atualizações no `instalar-pacote.sh` e descoberta dinâmica de portas via `docker compose port` no `aplicar-release-s3.sh`.
+- **Publicação `v1.0.80` (ao vivo):** `producao-liberar` (`48375575058`) + `producao-aprovar` (`48378946675`, Issue `#1350`) + `producao-publicar` (`48379072810`, job `deploy` **100% verde** em **95 s** na VM; **2m49s** pós-aprovação; APKs `Campo`/`Gestão v1.0.80` em paralelo). Inclui `T-0250` (Contas/Subdomínios), `T-0251` (Biblioteca oficial + `(?)` + Suporte) e `T-0249` (Esteira Turbo em produção real).
 
 ## Conclusão 09/12/2026 09h14 (Manaus) — `T-0251` Biblioteca de Conhecimento + Botão `(?)` + Suporte Técnico (100% no `main`)
 - **Especificação e checklist completo:** `.coord/tarefas/T-0251.md` · **Paridade 1:1:** `T-0239` em `aloirr/macuxierp`.
