@@ -26,10 +26,52 @@ export interface PropsAbaDados {
   /** "Vincular vendedor do ERP" (RN-CORE-58): só chega quando a regra libera o botão. */
   aoVincular: (() => void) | null;
   aoCopiarCodigoFdv: (codigo: string) => void;
+  /** T-0250: domínio do subdomínio da empresa (`<slug>.macuxifdv.com.br`) para afixo fixo no login de novos usuários. */
+  dominioEmpresa?: string | null;
+  /** T-0250: quando a conta já existe no Macuxi ERP, oculta recriação de nome/senha e guia para `Liberar acesso`. */
+  contaExistenteOutroSistema?: boolean;
+  /** T-0250: dispara consulta anti-duplicidade via Hub HMAC ao sair do campo de login. */
+  aoVerificarIdentidade?: (emailCompleto: string) => void;
 }
 
-/** Aba "Dados" da janela de usuário: Nome, E-mail, Perfil, Filial de cadastro, Código ERP e, na edição, o Código FDV (6 campos). */
-export function AbaDados({ form, upd, erroDe, tentou, opcoesDePerfil, editando, podeFilial, filiais, campoNome, bloqueio, desbloqueando, aoDesbloquear, aoVincular, aoCopiarCodigoFdv }: PropsAbaDados) {
+/** Aba "Dados" da janela de usuário: Nome, Login (e-mail), Perfil, Filial de cadastro, Código ERP e, na edição, o Código FDV. */
+export function AbaDados({
+  form,
+  upd,
+  erroDe,
+  tentou,
+  opcoesDePerfil,
+  editando,
+  podeFilial,
+  filiais,
+  campoNome,
+  bloqueio,
+  desbloqueando,
+  aoDesbloquear,
+  aoVincular,
+  aoCopiarCodigoFdv,
+  dominioEmpresa,
+  contaExistenteOutroSistema = false,
+  aoVerificarIdentidade,
+}: PropsAbaDados) {
+  const sufixo = dominioEmpresa ? `@${dominioEmpresa}` : '';
+  const usarAfixo = !editando && Boolean(sufixo);
+  const parteLocal = usarAfixo && form.email.toLowerCase().endsWith(sufixo) ? form.email.slice(0, -sufixo.length) : form.email;
+
+  const aoAlterarIdentificador = (bruto: string) => {
+    const limpo = bruto.trim().toLowerCase();
+    if (!usarAfixo) {
+      upd({ email: bruto });
+      return;
+    }
+    if (!limpo) {
+      upd({ email: '' });
+      return;
+    }
+    const local = limpo.includes('@') ? limpo.split('@')[0] ?? '' : limpo;
+    upd({ email: local ? `${local}${sufixo}` : '' });
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {editando && bloqueio?.bloqueado && (
@@ -41,11 +83,48 @@ export function AbaDados({ form, upd, erroDe, tentou, opcoesDePerfil, editando, 
         </div>
       )}
       <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-        <CampoFormulario rotulo="Nome" erro={erroDe('nome')}>
-          <input ref={campoNome} value={form.nome} onChange={(e) => upd({ nome: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('nome') || undefined} data-testid="usuarios.campo-nome" />
-        </CampoFormulario>
-        <CampoFormulario rotulo="E-mail" erro={erroDe('email')}>
-          <input type="email" value={form.email} placeholder={form.email_tecnico ? PLACEHOLDER_SEM_EMAIL : undefined} onChange={(e) => upd({ email: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('email') || undefined} data-testid="usuarios.campo-email" />
+        {!contaExistenteOutroSistema && (
+          <CampoFormulario rotulo="Nome" erro={erroDe('nome')}>
+            <input ref={campoNome} value={form.nome} onChange={(e) => upd({ nome: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('nome') || undefined} data-testid="usuarios.campo-nome" />
+          </CampoFormulario>
+        )}
+        <CampoFormulario rotulo={usarAfixo ? 'Login (e-mail)' : 'E-mail'} erro={erroDe('email')}>
+          {usarAfixo ? (
+            <div className="flex h-[42px] w-full items-stretch overflow-hidden rounded-xl border border-field bg-surface focus-within:border-accent">
+              <input
+                type="text"
+                value={parteLocal}
+                placeholder="usuario"
+                autoComplete="off"
+                onChange={(e) => aoAlterarIdentificador(e.target.value)}
+                onBlur={() => {
+                  if (form.email && aoVerificarIdentidade) aoVerificarIdentidade(form.email);
+                }}
+                className="min-w-0 flex-1 border-0 bg-transparent px-3 text-[15px] text-ink outline-none"
+                aria-invalid={!!erroDe('email') || undefined}
+                data-testid="usuarios.campo-email"
+              />
+              <span
+                className="flex shrink-0 items-center border-l border-line bg-ground px-2.5 font-mono text-[12px] text-ink-2"
+                data-testid="usuarios.afixo-subdominio"
+              >
+                {sufixo}
+              </span>
+            </div>
+          ) : (
+            <input
+              type="email"
+              value={form.email}
+              placeholder={form.email_tecnico ? PLACEHOLDER_SEM_EMAIL : undefined}
+              onChange={(e) => upd({ email: e.target.value })}
+              onBlur={() => {
+                if (!editando && form.email && aoVerificarIdentidade) aoVerificarIdentidade(form.email);
+              }}
+              className={CLASSE_CAMPO}
+              aria-invalid={!!erroDe('email') || undefined}
+              data-testid="usuarios.campo-email"
+            />
+          )}
         </CampoFormulario>
         <CampoFormulario rotulo="Perfil" erro={tentou && form.perfis.length === 0 ? ERRO_SEM_PERFIL : undefined}>
           <select value={form.perfis[0] ?? ''} onChange={(e) => upd({ perfis: e.target.value ? [e.target.value] : [] })} className={CLASSE_CAMPO} data-testid="usuarios.campo-perfis">
@@ -69,9 +148,11 @@ export function AbaDados({ form, upd, erroDe, tentou, opcoesDePerfil, editando, 
             </select>
           </CampoFormulario>
         )}
-        <CampoFormulario rotulo="Código ERP" erro={erroDe('external_id')}>
-          <input value={form.external_id} maxLength={100} onChange={(e) => upd({ external_id: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('external_id') || undefined} data-testid="usuarios.campo-external-id" />
-        </CampoFormulario>
+        {!contaExistenteOutroSistema && (
+          <CampoFormulario rotulo="Código ERP" erro={erroDe('external_id')}>
+            <input value={form.external_id} maxLength={100} onChange={(e) => upd({ external_id: e.target.value })} className={CLASSE_CAMPO} aria-invalid={!!erroDe('external_id') || undefined} data-testid="usuarios.campo-external-id" />
+          </CampoFormulario>
+        )}
         {editando && (
           <div className="flex min-w-0 flex-col gap-1 text-[13px] font-semibold text-ink">
             <span>Código FDV</span>

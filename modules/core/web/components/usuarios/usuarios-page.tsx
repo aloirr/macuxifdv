@@ -7,7 +7,24 @@ import { ROTULO_PERFIL, type ModuloId } from '@macuxi/platform-sdk';
 import { usePode } from '@macuxi/platform-sdk/react';
 import { api, errorMessage } from '@macuxi/platform-sdk/web';
 import { Badge, Button, CampoSenha, ConfirmarExclusao, Dialog, ErrorBlock, IconeModulo, JanelaCadastro, ListaCadastro, LoadingBlock, Notice, PainelAba, RegrasDaSenha, SelectField, textoDeSalvo, useToast, rotuloDoPerfil, type AcaoDoMenu, type ColunaDaTabela, type IdDoModulo } from '@macuxi/ui/web';
-import { FiliaisListaSchema, CriarUsuarioRespostaSchema, DesbloquearUsuarioRespostaSchema, LicencasEstadoSchema, RedefinirSenhaRespostaSchema, UsuarioListaRespostaSchema, VincularErpRespostaSchema, SENHA_MIN_CARACTERES, mensagemDaSenha, type HorarioAlmoco, type LicencasEstado, type UsuarioItem } from '../../../contracts';
+import {
+  ContextoSubdominioRespostaSchema,
+  FiliaisListaSchema,
+  CriarUsuarioRespostaSchema,
+  DesbloquearUsuarioRespostaSchema,
+  LicencasEstadoSchema,
+  RedefinirSenhaRespostaSchema,
+  UsuarioItemSchema,
+  UsuarioListaRespostaSchema,
+  VerificarIdentidadeRespostaSchema,
+  VincularErpRespostaSchema,
+  SENHA_MIN_CARACTERES,
+  mensagemDaSenha,
+  type HorarioAlmoco,
+  type LicencasEstado,
+  type UsuarioItem,
+  type VerificarIdentidadeResposta,
+} from '../../../contracts';
 import { efetivosPelasDependencias } from '../../../domain/licencas';
 import {
   acaoDeSenha,
@@ -120,6 +137,7 @@ export function UsuariosConteudo() {
   const [desmarcados, setDesmarcados] = useState<ReadonlySet<string>>(new Set());
   const [tentou, setTentou] = useState(false);
   const [erroApi, setErroApi] = useState<string | null>(null);
+  const [identidadeRemota, setIdentidadeRemota] = useState<VerificarIdentidadeResposta | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
   const [senhaVisivel, setSenhaVisivel] = useState(false);
   // e-mail que não saiu: a senha aparece UMA vez, da memória da tela, e some ao fechar o aviso ou sair da página
@@ -149,6 +167,29 @@ export function UsuariosConteudo() {
   const filialFiltro = params.get('filial') ?? '';
   const provisorios = params.get('provisorios') === '1';
   const [busca, setBusca] = useState(q);
+
+  const subdominioQ = useQuery({
+    queryKey: ['core', 'usuarios', 'contexto-subdominio'],
+    queryFn: async () => ContextoSubdominioRespostaSchema.parse(await api('/core/usuarios/contexto-subdominio')),
+    retry: false,
+  });
+  const dominioEmpresa = subdominioQ.data?.dominio_completo ?? null;
+
+  const verificarIdentidade = useCallback(async (emailCompleto: string) => {
+    const emailLimpo = emailCompleto.trim().toLowerCase();
+    if (!emailLimpo || !emailLimpo.includes('@')) {
+      setIdentidadeRemota(null);
+      return;
+    }
+    try {
+      const res = VerificarIdentidadeRespostaSchema.parse(
+        await api('/core/usuarios/verificar-identidade', { method: 'POST', body: { email: emailLimpo } }),
+      );
+      setIdentidadeRemota(res.encontrada ? res : null);
+    } catch {
+      setIdentidadeRemota(null);
+    }
+  }, []);
 
   const lista = useQuery({
     queryKey: ['core', 'usuarios', q, perfil, situacao, provisorios],
@@ -218,6 +259,7 @@ export function UsuariosConteudo() {
   const fechar = () => {
     setModal(null);
     setErroApi(null);
+    setIdentidadeRemota(null);
     setTentou(false);
     setNovaSenha('');
     setSenhaVisivel(false);
@@ -274,6 +316,31 @@ export function UsuariosConteudo() {
     enderecoRef.current = h;
   }, []);
   const aoMexerNoEndereco = useCallback(() => setEnderecoMexeu(true), []);
+
+  const liberarAcesso = useMutation({
+    mutationFn: async ({ corpo }: { corpo: FormularioUsuario }) => {
+      const liberado = UsuarioItemSchema.parse(
+        await api('/core/usuarios/liberar-acesso', {
+          method: 'POST',
+          body: {
+            email: corpo.email.trim().toLowerCase(),
+            perfis: corpo.perfis.length > 0 ? [corpo.perfis[0]!] : ['vendedor'],
+            ...(podeFilial && corpo.filial_cadastro_id
+              ? { filial_cadastro_id: corpo.filial_cadastro_id, filial_venda_ids: corpo.filial_venda_ids }
+              : {}),
+          },
+        }),
+      );
+      await gravarModulos(liberado.id, []);
+      return liberado;
+    },
+    onSuccess: async () => {
+      setForm(FORMULARIO_VAZIO);
+      setIdentidadeRemota(null);
+      await concluir('Acesso liberado no Macuxi FDV.');
+    },
+    onError: (e) => setErroApi(errorMessage(e)),
+  });
 
   const salvar = useMutation({
     mutationFn: async ({ editando, corpo }: { editando: UsuarioItem | null; corpo: FormularioUsuario }) => {
@@ -356,6 +423,7 @@ export function UsuariosConteudo() {
   const abrirForm = (u: UsuarioItem | null) => {
     setSemEmail(null);
     setErroApi(null);
+    setIdentidadeRemota(null);
     setTentou(false);
     const aberto = u ? formularioDoUsuario(u, padraoAlmoco) : formularioNovo(padraoAlmoco);
     const semExcecao = new Set<string>(u ? (licencas?.usuarios.find((x) => x.id === u.id)?.removidos ?? []) : []);
@@ -393,17 +461,36 @@ export function UsuariosConteudo() {
   }, [chaveDoAlvo, dadosProntos]);
 
   const editando = modal?.tipo === 'form' ? modal.usuario : null;
+  const modoLiberar = !editando && identidadeRemota?.encontrada === true;
   const comSenha = (f: FormularioUsuario): FormularioUsuario => (editando ? f : { ...f, senha: f.senha || gerarSenhaNoNavegador() });
   const erros = modal?.tipo === 'form' ? errosDoFormulario(comSenha(form), editando ? 'editar' : 'criar', { cargo, pessoas: pessoasDaLista(ativos) }) : [];
   const erroDe = (campo: string) => (tentou ? erros.find((e) => e.campo === campo)?.mensagem : undefined);
-  const ocupado = salvar.isPending || alternar.isPending || redefinir.isPending || vincular.isPending;
-  const upd = (patch: Partial<FormularioUsuario>) => setForm((f) => ({ ...f, ...patch }));
+  const ocupado = salvar.isPending || liberarAcesso.isPending || alternar.isPending || redefinir.isPending || vincular.isPending;
+  const upd = (patch: Partial<FormularioUsuario>) => {
+    if (patch.email !== undefined && identidadeRemota) setIdentidadeRemota(null);
+    setForm((f) => ({ ...f, ...patch }));
+  };
   const comEndereco = editando ? podeEditar && perfilTemEndereco(editando.perfil) : perfilTemEndereco(cargo ?? '');
   const abas = abasDoUsuario({ endereco: comEndereco, modulos: !!licencas });
   const abaAtiva = abaValida(aba, abas);
   const alterado = modal?.tipo === 'form' && !!inicial && formularioAlterado(inicial, { form, desmarcados, enderecoMexeu });
 
+  const tentarLiberar = () => {
+    setTentou(true);
+    setErroApi(null);
+    const filialErro = erroDaFilialCadastro(form, podeFilial);
+    if (form.perfis.length === 0 || filialErro) {
+      setAba('dados');
+      return;
+    }
+    if (!ocupado) liberarAcesso.mutate({ corpo: form });
+  };
+
   const tentarSalvar = () => {
+    if (modoLiberar) {
+      tentarLiberar();
+      return;
+    }
     setTentou(true);
     setErroApi(null);
     const corpo = comSenha(form);
@@ -635,69 +722,141 @@ export function UsuariosConteudo() {
         rodape={podeCriar ? { novo: { aoClicar: () => irParaJanela({ novo: '1', editar: null }), testId: 'usuarios.novo' } } : undefined}
       />
 
-      <JanelaCadastro
-        open={modal?.tipo === 'form'}
-        titulo={editando ? 'Editar usuário' : 'Novo usuário'}
-        tamanho="grande"
-        testId="usuarios.janela"
-        abas={{ itens: abas, valor: abaAtiva, onChange: setAba, rotulo: 'Partes do cadastro do usuário', idBase: ID_DAS_ABAS }}
-        aoSalvar={tentarSalvar}
-        onClose={fecharJanela}
-        alterado={alterado}
-        salvando={salvar.isPending}
-        salvarDesligado={ocupado}
-      >
-        {erroApi && modal?.tipo === 'form' && (
-          <div className="mb-4">
-            <Notice tone="danger">
-              <span data-testid="usuarios.erro">{erroApi}</span>
-            </Notice>
+      {modal?.tipo === 'form' && modoLiberar ? (
+        <Dialog
+          open
+          title="Liberar acesso no Macuxi FDV"
+          onClose={fecharJanela}
+          footer={
+            <>
+              <Button
+                variant="primary"
+                disabled={ocupado}
+                onClick={tentarLiberar}
+                data-testid="usuarios.liberar-acesso"
+              >
+                {liberarAcesso.isPending ? 'Liberando…' : 'Liberar acesso'}
+              </Button>
+              <Button onClick={fecharJanela} data-testid="usuarios.janela.cancelar">
+                Cancelar
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            {identidadeRemota?.mensagem && (
+              <Notice tone="warning">
+                <span data-testid="usuarios.aviso-conta-outro-sistema">{identidadeRemota.mensagem}</span>
+              </Notice>
+            )}
+            {erroApi && (
+              <Notice tone="danger">
+                <span data-testid="usuarios.erro">{erroApi}</span>
+              </Notice>
+            )}
+            <AbaDados
+              form={form}
+              upd={upd}
+              erroDe={erroDe}
+              tentou={tentou}
+              opcoesDePerfil={opcoesDePerfil}
+              editando={null}
+              podeFilial={podeFilial}
+              filiais={filiais}
+              campoNome={campoNome}
+              bloqueio={null}
+              desbloqueando={false}
+              aoDesbloquear={() => {}}
+              aoVincular={null}
+              aoCopiarCodigoFdv={(codigo) => void copiarCodigoFdv(codigo)}
+              dominioEmpresa={dominioEmpresa}
+              contaExistenteOutroSistema
+              aoVerificarIdentidade={(email) => void verificarIdentidade(email)}
+            />
+            {licencas && (
+              <AbaModulos
+                modulos={modulosDoForm}
+                doPerfil={doPerfil}
+                marcados={efetivosDoForm}
+                aoAlternar={(id, marcado) =>
+                  setDesmarcados((d) => {
+                    const novo = new Set(d);
+                    if (marcado) novo.add(id);
+                    else novo.delete(id);
+                    return novo;
+                  })
+                }
+              />
+            )}
           </div>
-        )}
-        <PainelAba idBase={ID_DAS_ABAS} id="dados" ativo={abaAtiva === 'dados'}>
-          <AbaDados
-            form={form}
-            upd={upd}
-            erroDe={erroDe}
-            tentou={tentou}
-            opcoesDePerfil={opcoesDePerfil}
-            editando={editando}
-            podeFilial={podeFilial}
-            filiais={filiais}
-            campoNome={campoNome}
-            bloqueio={editando && podeDesbloquear ? seloDe(editando) : null}
-            desbloqueando={!!editando && desbloqueando(editando)}
-            aoDesbloquear={() => editando && desbloquear.mutate({ u: editando, naGaveta: true })}
-            aoVincular={editando && podeEditar && podeVincularErp(ativos, editando) && form.external_id.trim() === '' ? () => setVinculo({ real: editando, escolhido: '', etapa: 'escolher', erro: null }) : null}
-            aoCopiarCodigoFdv={(codigo) => void copiarCodigoFdv(codigo)}
-          />
-        </PainelAba>
-        <PainelAba idBase={ID_DAS_ABAS} id="equipe" ativo={abaAtiva === 'equipe'}>
-          <AbaEquipe form={form} upd={upd} erroDe={erroDe} cargo={cargo} regras={regras} gerentes={gerentes} supervisores={supervisores} ativos={ativos} podeFilial={podeFilial} filiais={filiais} padraoAlmoco={padraoAlmoco} />
-        </PainelAba>
-        {comEndereco && (
-          <PainelAba idBase={ID_DAS_ABAS} id="endereco" ativo={abaAtiva === 'endereco'}>
-            <SecaoEndereco key={editando?.id ?? 'novo'} usuarioId={editando?.id ?? null} registrar={registrarEndereco} aoMexer={aoMexerNoEndereco} />
-          </PainelAba>
-        )}
-        {licencas && (
-          <PainelAba idBase={ID_DAS_ABAS} id="modulos" ativo={abaAtiva === 'modulos'}>
-            <AbaModulos
-              modulos={modulosDoForm}
-              doPerfil={doPerfil}
-              marcados={efetivosDoForm}
-              aoAlternar={(id, marcado) =>
-                setDesmarcados((d) => {
-                  const novo = new Set(d);
-                  if (marcado) novo.add(id);
-                  else novo.delete(id);
-                  return novo;
-                })
-              }
+        </Dialog>
+      ) : (
+        <JanelaCadastro
+          open={modal?.tipo === 'form'}
+          titulo={editando ? 'Editar usuário' : 'Novo usuário'}
+          tamanho="grande"
+          testId="usuarios.janela"
+          abas={{ itens: abas, valor: abaAtiva, onChange: setAba, rotulo: 'Partes do cadastro do usuário', idBase: ID_DAS_ABAS }}
+          aoSalvar={tentarSalvar}
+          onClose={fecharJanela}
+          alterado={alterado}
+          salvando={salvar.isPending}
+          salvarDesligado={ocupado}
+        >
+          {erroApi && modal?.tipo === 'form' && (
+            <div className="mb-4">
+              <Notice tone="danger">
+                <span data-testid="usuarios.erro">{erroApi}</span>
+              </Notice>
+            </div>
+          )}
+          <PainelAba idBase={ID_DAS_ABAS} id="dados" ativo={abaAtiva === 'dados'}>
+            <AbaDados
+              form={form}
+              upd={upd}
+              erroDe={erroDe}
+              tentou={tentou}
+              opcoesDePerfil={opcoesDePerfil}
+              editando={editando}
+              podeFilial={podeFilial}
+              filiais={filiais}
+              campoNome={campoNome}
+              bloqueio={editando && podeDesbloquear ? seloDe(editando) : null}
+              desbloqueando={!!editando && desbloqueando(editando)}
+              aoDesbloquear={() => editando && desbloquear.mutate({ u: editando, naGaveta: true })}
+              aoVincular={editando && podeEditar && podeVincularErp(ativos, editando) && form.external_id.trim() === '' ? () => setVinculo({ real: editando, escolhido: '', etapa: 'escolher', erro: null }) : null}
+              aoCopiarCodigoFdv={(codigo) => void copiarCodigoFdv(codigo)}
+              dominioEmpresa={dominioEmpresa}
+              aoVerificarIdentidade={(email) => void verificarIdentidade(email)}
             />
           </PainelAba>
-        )}
-      </JanelaCadastro>
+          <PainelAba idBase={ID_DAS_ABAS} id="equipe" ativo={abaAtiva === 'equipe'}>
+            <AbaEquipe form={form} upd={upd} erroDe={erroDe} cargo={cargo} regras={regras} gerentes={gerentes} supervisores={supervisores} ativos={ativos} podeFilial={podeFilial} filiais={filiais} padraoAlmoco={padraoAlmoco} />
+          </PainelAba>
+          {comEndereco && (
+            <PainelAba idBase={ID_DAS_ABAS} id="endereco" ativo={abaAtiva === 'endereco'}>
+              <SecaoEndereco key={editando?.id ?? 'novo'} usuarioId={editando?.id ?? null} registrar={registrarEndereco} aoMexer={aoMexerNoEndereco} />
+            </PainelAba>
+          )}
+          {licencas && (
+            <PainelAba idBase={ID_DAS_ABAS} id="modulos" ativo={abaAtiva === 'modulos'}>
+              <AbaModulos
+                modulos={modulosDoForm}
+                doPerfil={doPerfil}
+                marcados={efetivosDoForm}
+                aoAlternar={(id, marcado) =>
+                  setDesmarcados((d) => {
+                    const novo = new Set(d);
+                    if (marcado) novo.add(id);
+                    else novo.delete(id);
+                    return novo;
+                  })
+                }
+              />
+            </PainelAba>
+          )}
+        </JanelaCadastro>
+      )}
 
       {vinculoAberto && (
         <Dialog

@@ -259,6 +259,46 @@ export type VincularErpResposta = z.infer<typeof VincularErpRespostaSchema>;
 export const SUFIXO_EMAIL_PROVISORIO = '@sem-email.invalid';
 export const MENSAGEM_EMAIL_EM_OUTRA_EMPRESA = 'Este e-mail já está em uso em outra empresa. Use outro e-mail.';
 
+// T-0250: Subdomínio da empresa e Identidade Única ERP ↔ FDV (Paridade 1:1 com ERP)
+export const ContextoSubdominioRespostaSchema = z
+  .object({
+    slug_subdominio: z.string().nullable(),
+    dominio_completo: z.string().nullable(),
+  })
+  .strict();
+export type ContextoSubdominioResposta = z.infer<typeof ContextoSubdominioRespostaSchema>;
+
+export const VerificarIdentidadeRequestSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(180),
+  })
+  .strict();
+export type VerificarIdentidadeRequest = z.infer<typeof VerificarIdentidadeRequestSchema>;
+
+export const VerificarIdentidadeRespostaSchema = z
+  .object({
+    encontrada: z.boolean(),
+    sistema: z.enum(['erp', 'fdv']).optional(),
+    nome: z.string().optional(),
+    cargo: z.string().optional(),
+    sistemas_ativos: z.array(z.enum(['erp', 'fdv', 'email'])).optional(),
+    mensagem: z.string().optional(),
+  })
+  .strict();
+export type VerificarIdentidadeResposta = z.infer<typeof VerificarIdentidadeRespostaSchema>;
+
+export const LiberarAcessoUsuarioRequestSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(180),
+    perfil: z.enum(['admin_cliente', 'gestor', 'supervisor', 'vendedor', 'promotor', 'consulta', 'integracao']).optional(),
+    perfis: z.array(CodigoPerfil).min(1).max(1).optional(),
+    nome: Texto(120).optional(),
+    filial_cadastro_id: z.string().uuid().optional(),
+    filial_venda_ids: FilialVendaIdsSchema.optional(),
+  })
+  .strict();
+export type LiberarAcessoUsuarioRequest = z.infer<typeof LiberarAcessoUsuarioRequestSchema>;
+
 export const CODIGOS_USUARIO = {
   emailDuplicado: 'USUARIO_EMAIL_DUPLICADO',
   /** 409 — o e-mail já está vivo em OUTRA empresa (ADR 0078, D1/D4; RN-CORE-32). */
