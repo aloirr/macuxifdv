@@ -33,6 +33,13 @@ test('perfil: o env do eas.json de cada variante, com o Node herdado do base e s
     assert.equal(p.env.APP_VARIANT, variante);
     assert.equal(p.env.EXPO_PUBLIC_PERFIL_BUILD, 'producao');
     assert.equal(p.node, EAS.build.base.node);
+
+    const h = perfilDoEas(EAS, variante, 'homologacao');
+    assert.equal(h.nome, `${variante}-homologacao`);
+    assert.equal(h.env.APP_VARIANT, variante);
+    assert.equal(h.env.EXPO_PUBLIC_PERFIL_BUILD, 'homologacao');
+    assert.equal(h.env.EXPO_PUBLIC_API_URL, 'https://api-homolog.macuxifdv.com.br/v1');
+    assert.equal(h.node, EAS.build.base.node);
   }
   assert.throws(() => perfilDoEas(EAS, 'promotor', 'producao'), /variante inválida/);
   assert.throws(() => perfilDoEas(EAS, 'campo', 'preview'), /perfil inválido/);
@@ -54,6 +61,13 @@ test('plano: nome do build igual ao do EAS (nome-build.ts) e env com NOME_BUILD 
   assert.equal(p.env.VERSION_CODE, '1000008');
   assert.equal(p.env.APP_VARIANT, 'gestao');
   assert.equal(planoDoBuild({ easJson: EAS, variante: 'campo', versao: '1.2.3', perfil: 'producao', versionCode: '9' }).nome, 'Campo-Oficial-v1.2.3');
+
+  const h = planoDoBuild({ easJson: EAS, variante: 'campo', versao: '1.0.81', perfil: 'homologacao', versionCode: '' });
+  assert.equal(h.nome, 'Campo-Homolog-v1.0.81');
+  assert.equal(h.env.NOME_BUILD, 'Campo-Homolog-v1.0.81');
+  assert.equal(h.env.EXPO_PUBLIC_API_URL, 'https://api-homolog.macuxifdv.com.br/v1');
+  assert.equal(h.env.EXPO_PUBLIC_PERFIL_BUILD, 'homologacao');
+  assert.equal(planoDoBuild({ easJson: EAS, variante: 'gestao', versao: '1.0.81', perfil: 'homologacao', versionCode: '' }).nome, 'Gestao-Homolog-v1.0.81');
 });
 
 test('workflow: só manual, permissões mínimas, secrets por variante sem eco e keystore apagada sempre', () => {
