@@ -204,7 +204,8 @@ export function registrarRotasPlanosPortal(app: FastifyInstance, dep: DepsPlanos
     if (resposta.tenant_id) marcarPortal(req, { quem, tenantId: resposta.tenant_id });
     const modo = escolha.modo_inicio;
     const comTeste = modo ? modo === 'teste_14_dias' : escolha.com_teste;
-    const paga = modo === 'piloto' ? false : !comTeste;
+    // sa_gravar_assinatura exige paga = true quando teste_ate é null (tanto em 'ativa' quanto em 'piloto' sem expiração de teste)
+    const paga = !comTeste;
     const testeAte = comTeste ? fimDoTeste(localIsoDate(relogio(), empresa.fuso), plano.dias_teste) : null;
     let assinatura: 'criada' | 'existente' | 'simulada' = 'simulada';
     let testeGravado = testeAte;
