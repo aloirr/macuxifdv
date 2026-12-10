@@ -76,14 +76,16 @@ describe('CabecalhoDoDialog com o X', () => {
     expect(botao?.props['data-fechar']).toBe(true);
     expect(lista(String(botao?.props.className))).toEqual(expect.arrayContaining(['h-10', 'w-10', 'border-field', 'max-sm:h-11', 'max-sm:w-11']));
   });
-  it('janela: branco no computador; Azul noite abaixo de 640 px, título branco, linha e borda do X em #C9CED5, anel Sol claro', () => {
+  it('janela: branco no computador; Azul noite abaixo de 640 px, botão ← Voltar de 44 px, título branco e borda em #C9CED5', () => {
     const no = CabecalhoDoDialog({ id: 't', title: 'T', subtitle: 'S', rola: false, variante: 'janela', fechar: { aoFechar: fechar } }) as unknown as No;
     const c = lista(String(no.props.className));
     expect(c).toEqual(expect.arrayContaining(['bg-surface', 'max-sm:bg-faixa', 'max-sm:text-white']));
-    const [titulo, botao] = filhos(no) as No[];
+    const [voltar, titulo, botao] = filhos(no) as No[];
     const sub = filhos(titulo as No)[1] as No;
+    expect(voltar?.props['data-fechar-voltar']).toBe(true);
+    expect(lista(String(voltar?.props.className))).toEqual(expect.arrayContaining(['border-faixa-texto', 'text-white', 'max-sm:inline-flex', 'max-sm:min-h-[44px]', 'focus-visible:outline-accent-light']));
     expect(lista(String(sub.props.className))).toContain('max-sm:text-faixa-texto');
-    expect(lista(String(botao?.props.className))).toEqual(expect.arrayContaining(['max-sm:border-faixa-texto', 'max-sm:text-white', 'max-sm:focus-visible:outline-accent-light']));
+    expect(lista(String(botao?.props.className))).toContain('max-sm:hidden');
   });
   it('gaveta: divisa e fundo branco sempre, X "Fechar painel" (o Drawer usa o mesmo cabeçalho)', () => {
     const no = CabecalhoDoDialog({ id: 't', title: 'T', rola: false, variante: 'gaveta', fechar: { aoFechar: fechar, rotulo: 'Fechar painel' } }) as unknown as No;
