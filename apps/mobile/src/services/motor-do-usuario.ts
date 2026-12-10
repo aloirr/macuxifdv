@@ -21,6 +21,12 @@ import {
   type Perfil,
 } from '@macuxi/platform-sdk';
 
+import {
+  dominioDoEmail,
+  resolverDispositivoPorDominio,
+  rotacionarDispositivoNoMapa,
+  type MapaDispositivosPorDominio,
+} from '@/lib/dispositivo-empresa';
 import { efetivosSemServidor } from '@/lib/efetivos-locais';
 import { comPontosDoTrajeto, type MotorComPontosDoTrajeto } from '@/lib/envio-do-trajeto';
 import type { ModoApi } from '@/lib/modo-api';
@@ -35,8 +41,10 @@ import { gravarErro } from './erros';
 import { readJson, writeJson } from './storage';
 import { modoSync, transporteFaseM, transporteV1 } from './transporte';
 
-/** UUID do aparelho (gerado aqui, uma vez): bloqueio remoto de aparelho (RF-CORE-01). */
+/** UUID do aparelho ativo na sessão (bloqueio remoto de aparelho, RF-CORE-01). */
 export const CHAVE_DISPOSITIVO = 'fv:dispositivo';
+/** Mapa de UUIDs por domínio de empresa (`empresa.macuxifdv.com.br`), evitando 403 entre tenants no mesmo aparelho. */
+export const CHAVE_DISPOSITIVOS_POR_DOMINIO = 'fv:dispositivos:dominios';
 
 export async function dispositivoId(): Promise<string> {
   let id = await readJson<string>(CHAVE_DISPOSITIVO);
@@ -45,6 +53,32 @@ export async function dispositivoId(): Promise<string> {
     await writeJson(CHAVE_DISPOSITIVO, id);
   }
   return id;
+}
+
+/** Define o UUID ativo da sessão atual (usado por refresh, logout e push após login concluído). */
+export async function definirDispositivoAtivo(id: string): Promise<void> {
+  await writeJson(CHAVE_DISPOSITIVO, id);
+}
+
+/** UUID dedicado ao domínio do e-mail da empresa (migra o legado para o 1º domínio e isola os demais). */
+export async function dispositivoIdDaEmpresa(email?: string | null): Promise<string> {
+  const [mapaAtual, legado] = await Promise.all([
+    readJson<MapaDispositivosPorDominio>(CHAVE_DISPOSITIVOS_POR_DOMINIO),
+    readJson<string>(CHAVE_DISPOSITIVO),
+  ]);
+  const r = resolverDispositivoPorDominio(mapaAtual, legado, email, uuid);
+  if (r.alterouMapa) await writeJson(CHAVE_DISPOSITIVOS_POR_DOMINIO, r.mapa);
+  if (!legado && !dominioDoEmail(email)) await writeJson(CHAVE_DISPOSITIVO, r.id);
+  return r.id;
+}
+
+/** Gera um novo UUID para o domínio da empresa (usado apenas no fallback único de `403 DISPOSITIVO_INVALIDO`). */
+export async function rotacionarDispositivoDaEmpresa(email?: string | null): Promise<string> {
+  const mapaAtual = await readJson<MapaDispositivosPorDominio>(CHAVE_DISPOSITIVOS_POR_DOMINIO);
+  const r = rotacionarDispositivoNoMapa(mapaAtual, email, uuid);
+  if (r.alterouMapa) await writeJson(CHAVE_DISPOSITIVOS_POR_DOMINIO, r.mapa);
+  else await writeJson(CHAVE_DISPOSITIVO, r.id);
+  return r.id;
 }
 
 /**

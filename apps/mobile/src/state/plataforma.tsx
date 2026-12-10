@@ -80,6 +80,7 @@ import { AppState, Linking } from 'react-native';
 
 import { criarTratadorAparelhoBloqueado } from '@/lib/aparelho-bloqueado';
 import { apagarChaveLegadaDoCodigo } from '@/lib/codigo-empresa-legado';
+import { ehDispositivoInvalidoDeOutroTenant } from '@/lib/dispositivo-empresa';
 import { criarTratadorSemFilial } from '@/lib/sem-filial';
 import {
   agendarSemPressa,
@@ -153,7 +154,10 @@ import { modoApi, perfilBuildAtual, platformDefaultApiUrl } from '@/services/dev
 import {
   consultarModulosEfetivos,
   criarMotorDoUsuario,
+  definirDispositivoAtivo,
   dispositivoId,
+  dispositivoIdDaEmpresa,
+  rotacionarDispositivoDaEmpresa,
   trocarRefresh,
 } from '@/services/motor-do-usuario';
 import {
@@ -851,6 +855,7 @@ function usePlataformaValor() {
     async (
       r: Awaited<ReturnType<typeof entrarComSenha>>,
       post: (caminho: string, corpo: unknown) => Promise<unknown>,
+      dispositivoIdUsado: string,
     ) => {
       // reserva para a API sem a conferência do `app` (RN-CORE-33): encerra a sessão recém-criada
       const fora = mensagemPerfilForaDoApp(r.usuario.perfil, variante);
@@ -866,6 +871,7 @@ function usePlataformaValor() {
         setSemFilial({ email: r.usuario.email });
         throw new ErroHttp(403, CODIGO_USUARIO_SEM_FILIAL, MENSAGEM_USUARIO_SEM_FILIAL);
       }
+      await definirDispositivoAtivo(dispositivoIdUsado);
       const user: UsuarioSessao = {
         id: r.usuario.id,
         name: r.usuario.nome,
@@ -877,11 +883,43 @@ function usePlataformaValor() {
     [abrirSessao, variante],
   );
 
-  /** Identificação do aparelho no login e na troca (bloqueio remoto, RN-CORE-15). */
-  const aparelhoDoLogin = useCallback(async () => {
+  /** Identificação do aparelho no login e na troca, isolada por domínio da empresa (RF-CORE-01 / RN-CORE-15). */
+  const aparelhoDoLogin = useCallback(async (email?: string, opcoes?: { rotacionar?: boolean }) => {
     const nome = (Device.modelName ?? Device.deviceName ?? '').slice(0, 80);
-    return { id: await dispositivoId(), ...(nome ? { nome } : {}) };
+    const id = opcoes?.rotacionar ? await rotacionarDispositivoDaEmpresa(email) : await dispositivoIdDaEmpresa(email);
+    return { id, ...(nome ? { nome } : {}) };
   }, []);
+
+  /**
+   * Executa login/troca de senha com o `dispositivo_id` do domínio da empresa.
+   * Só em `403 DISPOSITIVO_INVALIDO` (UUID legado pertencente a outro tenant) rotaciona o UUID do domínio e tenta 1×;
+   * `423 DISPOSITIVO_BLOQUEADO` (RN-CORE-15) nunca rotaciona e segue para o bloqueio remoto do aparelho.
+   */
+  const comDispositivoDaEmpresa = useCallback(
+    async <T,>(
+      email: string | undefined,
+      executar: (aparelho: { id: string; nome?: string }) => Promise<T>,
+    ): Promise<{ resposta: T; dispositivoId: string }> => {
+      let aparelho = await aparelhoDoLogin(email);
+      try {
+        return { resposta: await executar(aparelho), dispositivoId: aparelho.id };
+      } catch (e) {
+        if (ehDispositivoInvalidoDeOutroTenant(e)) {
+          aparelho = await aparelhoDoLogin(email, { rotacionar: true });
+          try {
+            return { resposta: await executar(aparelho), dispositivoId: aparelho.id };
+          } catch (e2) {
+            await aparelhoBloqueadoRef.current?.(e2);
+            throw e2;
+          }
+        }
+        // RN-CORE-15: senha certa num aparelho bloqueado — limpa o aparelho; a tela de login mostra o aviso
+        await aparelhoBloqueadoRef.current?.(e);
+        throw e;
+      }
+    },
+    [aparelhoDoLogin],
+  );
 
   /**
    * Login real (RF-CORE-01). Erros saem no contrato do SDK (`ErroHttp`/`ErroSemConexao`) para a `TelaLogin` do Core
@@ -895,17 +933,12 @@ function usePlataformaValor() {
       const { endereco, post } = await postSemSessao();
       // o servidor acabou de responder: é a hora de mandar as saídas que ficaram na fila (logout sem sinal)
       void reenviarSaidasPendentes(endereco).catch(() => undefined);
-      let r: Awaited<ReturnType<typeof entrarComSenha>>;
-      try {
-        r = await entrarComSenha(post, campos, await aparelhoDoLogin(), variante);
-      } catch (e) {
-        // RN-CORE-15: senha certa num aparelho bloqueado — limpa o aparelho; a tela de login mostra o aviso
-        await aparelhoBloqueadoRef.current?.(e);
-        throw e;
-      }
-      await concluirLogin(r, post);
+      const { resposta, dispositivoId: id } = await comDispositivoDaEmpresa(campos.email, (aparelho) =>
+        entrarComSenha(post, campos, aparelho, variante),
+      );
+      await concluirLogin(resposta, post, id);
     },
-    [aparelhoDoLogin, concluirLogin, postSemSessao, variante],
+    [comDispositivoDaEmpresa, concluirLogin, postSemSessao, variante],
   );
 
   /**
@@ -915,16 +948,12 @@ function usePlataformaValor() {
   const trocarSenha = useCallback(
     async (dados: DadosDaTroca) => {
       const { post } = await postSemSessao();
-      let r: Awaited<ReturnType<typeof trocarSenhaPeloApp>>;
-      try {
-        r = await trocarSenhaPeloApp(post, dados, variante, await aparelhoDoLogin());
-      } catch (e) {
-        await aparelhoBloqueadoRef.current?.(e);
-        throw e;
-      }
-      await concluirLogin(r, post);
+      const { resposta, dispositivoId: id } = await comDispositivoDaEmpresa(dados.email, (aparelho) =>
+        trocarSenhaPeloApp(post, dados, variante, aparelho),
+      );
+      await concluirLogin(resposta, post, id);
     },
-    [aparelhoDoLogin, concluirLogin, postSemSessao, variante],
+    [comDispositivoDaEmpresa, concluirLogin, postSemSessao, variante],
   );
 
   /**
@@ -939,7 +968,7 @@ function usePlataformaValor() {
       const { post } = await postSemSessao();
       let r: Awaited<ReturnType<typeof trocarMinhaSenha>>;
       try {
-        r = await trocarMinhaSenha(post, conta, corpo, variante, await aparelhoDoLogin());
+        r = await trocarMinhaSenha(post, conta, corpo, variante, await aparelhoDoLogin(conta.email));
       } catch (e) {
         await aparelhoBloqueadoRef.current?.(e);
         throw e;

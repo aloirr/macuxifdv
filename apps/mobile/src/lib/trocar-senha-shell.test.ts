@@ -54,7 +54,7 @@ describe('ligação nas rotas: a senha só vive na memória da tela', () => {
   const esqueci = fonte('../app/esqueci-senha.tsx');
   const plataforma = fonte('../state/plataforma.tsx');
   it('a troca usa trocarMinhaSenha com o app da variante e salva só os tokens novos', () => {
-    expect(plataforma).toMatch(/trocarMinhaSenha\(post, conta, corpo, variante, await aparelhoDoLogin\(\)\)/);
+    expect(plataforma).toMatch(/trocarMinhaSenha\(post, conta, corpo, variante, await aparelhoDoLogin\(conta\.email\)\)/);
     expect(plataforma).toMatch(/gravarTokens\(\{ access: r\.access_token, refresh: r\.refresh_token \}\)/);
   });
   it('a senha nunca vai a SecureStore, AsyncStorage, URL ou log', () => {
