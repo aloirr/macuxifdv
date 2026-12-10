@@ -88,12 +88,15 @@ describe('servidor fora do ar: "Servidor indisponível — tente mais tarde"', (
 });
 
 describe('perfis do build (apps/mobile/eas.json)', () => {
+  const HOMOLOG = 'https://api-homolog.macuxifdv.com.br/v1';
   const eas = JSON.parse(readFileSync(fileURLToPath(new URL('../../eas.json', import.meta.url)), 'utf8')) as {
     build: Record<string, { env?: Record<string, string>; developmentClient?: boolean }>;
   };
   const esperado: Record<string, [string, string, string]> = {
     'campo-producao': ['campo', PRODUCAO, 'producao'],
     'gestao-producao': ['gestao', PRODUCAO, 'producao'],
+    'campo-homologacao': ['campo', HOMOLOG, 'homologacao'],
+    'gestao-homologacao': ['gestao', HOMOLOG, 'homologacao'],
   };
   it.each(Object.entries(esperado))('%s: variante, endereço da API e perfil do build', (perfil, [variante, url, flag]) => {
     const env = eas.build[perfil]?.env;
@@ -105,5 +108,12 @@ describe('perfis do build (apps/mobile/eas.json)', () => {
     expect(defaultApiUrl({ envUrl: url, platform: 'android' })).toBe(url);
     // nenhum perfil com expo-dev-client: os de desenvolvimento e preview saíram do eas.json
     expect(eas.build[perfil]?.developmentClient).toBeUndefined();
+  });
+
+  it('homologacao: endereço fixo no build, sem edição de servidor e ignora override salvo', () => {
+    expect(lerPerfilBuild({ EXPO_PUBLIC_PERFIL_BUILD: 'homologacao' }, false)).toBe('homologacao');
+    expect(servidorEditavel('homologacao')).toBe(false);
+    expect(enderecoSalvoValido('homologacao', PRODUCAO)).toBeNull();
+    expect(enderecoEmUso('homologacao', PRODUCAO, HOMOLOG)).toBe(HOMOLOG);
   });
 });

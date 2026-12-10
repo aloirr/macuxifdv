@@ -13,7 +13,7 @@
  */
 import { ErroHttp, ErroSemConexao } from '@macuxi/platform-sdk';
 
-export type PerfilBuild = 'desenvolvimento' | 'producao';
+export type PerfilBuild = 'desenvolvimento' | 'homologacao' | 'producao';
 
 export const MENSAGEM_SERVIDOR_INDISPONIVEL = 'Servidor indisponível — tente mais tarde';
 
@@ -22,7 +22,7 @@ export const CODIGO_SERVIDOR_INDISPONIVEL = 'SERVIDOR_INDISPONIVEL';
 
 export function lerPerfilBuild(env: { EXPO_PUBLIC_PERFIL_BUILD?: string | undefined }, bundleDeDesenvolvimento: boolean): PerfilBuild {
   const v = env.EXPO_PUBLIC_PERFIL_BUILD?.trim().toLowerCase();
-  if (v === 'desenvolvimento' || v === 'producao') return v;
+  if (v === 'desenvolvimento' || v === 'homologacao' || v === 'producao') return v;
   return bundleDeDesenvolvimento ? 'desenvolvimento' : 'producao';
 }
 

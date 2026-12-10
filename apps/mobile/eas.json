@@ -10,6 +10,16 @@
       "extends": "base",
       "env": { "APP_VARIANT": "gestao", "EXPO_PUBLIC_API_URL": "https://api.macuxifdv.com.br/v1", "EXPO_PUBLIC_PERFIL_BUILD": "producao" },
       "android": { "buildType": "apk" }
+    },
+    "campo-homologacao": {
+      "extends": "base",
+      "env": { "APP_VARIANT": "campo", "EXPO_PUBLIC_API_URL": "https://api-homolog.macuxifdv.com.br/v1", "EXPO_PUBLIC_PERFIL_BUILD": "homologacao" },
+      "android": { "buildType": "apk" }
+    },
+    "gestao-homologacao": {
+      "extends": "base",
+      "env": { "APP_VARIANT": "gestao", "EXPO_PUBLIC_API_URL": "https://api-homolog.macuxifdv.com.br/v1", "EXPO_PUBLIC_PERFIL_BUILD": "homologacao" },
+      "android": { "buildType": "apk" }
     }
   }
 }

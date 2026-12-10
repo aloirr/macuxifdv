@@ -16,7 +16,11 @@ import type { Variante } from './variante-tipo';
 
 export const ROTULO_VARIANTE: Readonly<Record<Variante, string>> = { campo: 'Campo', gestao: 'Gestao' };
 
-export const ROTULO_CANAL: Readonly<Record<PerfilBuild, string>> = { desenvolvimento: 'Dev', producao: 'Oficial' };
+export const ROTULO_CANAL: Readonly<Record<PerfilBuild, string>> = {
+  desenvolvimento: 'Dev',
+  homologacao: 'Homolog',
+  producao: 'Oficial',
+};
 
 /** Versão do app: X.Y.Z, números sem zero à esquerda (o que o Android mostra como versionName). */
 const VERSAO = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -53,29 +57,32 @@ export function textoDaVersao(variante: Variante, perfil: PerfilBuild, versao: s
   return versaoValida(versao) ? nomeDoBuild(variante, perfil, versao) : `${ROTULO_VARIANTE[variante]}-${ROTULO_CANAL[perfil]}-v?`;
 }
 
-/** Único canal com perfil no `eas.json` (sem os perfis de desenvolvimento e preview). */
-export type PerfilEas = 'producao';
+/** Canais com perfil no `eas.json` (`producao` = Oficial; `homologacao` = Homolog isolado, nunca publicado no S3 oficial). */
+export type PerfilEas = 'producao' | 'homologacao';
 
-/** Perfil do `eas.json` de cada variante: `campo-producao` ou `gestao-producao`. */
+/** Perfil do `eas.json` de cada variante: `campo-producao`, `gestao-producao`, `campo-homologacao` ou `gestao-homologacao`. */
 export function perfilEas(variante: Variante, perfil: PerfilEas): string {
   return `${variante}-${perfil}`;
 }
 
 /** Inverso de `perfilEas` (nome do perfil do eas.json → variante e canal); `null` se não for um perfil nosso. */
 export function lerPerfilEas(nome: string): { variante: Variante; perfil: PerfilEas } | null {
-  const m = /^(campo|gestao)-producao$/.exec(nome.trim());
+  const m = /^(campo|gestao)-(producao|homologacao)$/.exec(nome.trim());
   if (!m) return null;
-  return { variante: m[1] as Variante, perfil: 'producao' };
+  return { variante: m[1] as Variante, perfil: m[2] as PerfilEas };
 }
 
 const CANAIS: Readonly<Record<string, PerfilEas>> = {
   oficial: 'producao',
   producao: 'producao',
   'produção': 'producao',
+  homolog: 'homologacao',
+  homologacao: 'homologacao',
+  'homologação': 'homologacao',
 };
 
 /**
- * Argumentos dos scripts (`campo oficial`, `gestao oficial`; aceita também `producao` e maiúsculas). Erro com o uso
+ * Argumentos dos scripts (`campo oficial`, `gestao oficial`, `campo homologacao`; aceita sinônimos e maiúsculas). Erro com o uso
  * certo se não reconhecer.
  */
 export function lerAlvo(varianteTexto: string | undefined, canalTexto: string | undefined): { variante: Variante; perfil: PerfilEas } {
