@@ -30,9 +30,9 @@ on:
         type: string
         required: true
       perfil:
-        description: 'perfil do eas.json (<variante>-producao = canal Oficial)'
+        description: 'perfil do eas.json (<variante>-producao = Oficial; <variante>-homologacao = Homolog)'
         type: choice
-        options: [producao]
+        options: [producao, homologacao]
         default: producao
       version_code:
         description: 'versionCode do Android (vazio = derivado da versão: 1.0.8 → 1000008)'
