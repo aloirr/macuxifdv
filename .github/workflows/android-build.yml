@@ -156,15 +156,15 @@ jobs:
           echo "NDK preservado: $(ls "$NDK_DIR" 2>/dev/null | tr '\n' ' ')"
           df -h /
 
-      # Metro: os.tmpdir()/metro-cache. Chave por variante (o bundle muda com APP_VARIANT) + lockfile + commit.
+      # Metro: os.tmpdir()/metro-cache. Chave por variante + perfil (o bundle embute APP_VARIANT e EXPO_PUBLIC_API_URL) + lockfile + commit.
       - name: cache do Metro
         uses: actions/cache@v4
         with:
           path: /tmp/metro-cache
-          key: metro-v1-${{ matrix.variante }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          key: metro-v2-${{ matrix.variante }}-${{ env.PERFIL }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            metro-v1-${{ matrix.variante }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            metro-v1-${{ matrix.variante }}-
+            metro-v2-${{ matrix.variante }}-${{ env.PERFIL }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            metro-v2-${{ matrix.variante }}-${{ env.PERFIL }}-
 
       # A versão do input entra no app.config.ts pelo versao.json (só no runner) e o google-services.json pelo caminho
       # da variável GOOGLE_SERVICES_JSON.
@@ -245,6 +245,11 @@ jobs:
           [ -f "$ORIGEM" ] || { echo "::error title=apk::não achei $ORIGEM"; exit 1; }
           APK="$RUNNER_TEMP/$NOME_BUILD.apk"
           mv "$ORIGEM" "$APK"
+          if ! unzip -p "$APK" assets/index.android.bundle | grep -aFq "$EXPO_PUBLIC_API_URL"; then
+            echo "::error title=bundle-api-url::assets/index.android.bundle não contém EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL"
+            exit 1
+          fi
+          echo "APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')"
           FERRAMENTAS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           echo "apksigner do build-tools $(basename "$FERRAMENTAS")"
           if ! CERTS="$("$FERRAMENTAS/apksigner" verify --print-certs "$APK")"; then
