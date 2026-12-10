@@ -1,26 +1,28 @@
 'use client';
 
 /**
- * Assistente "Nova empresa" em popup amplo sobre `ListaEmpresas` (FDV-UI-04; spec docs/design/telas/portal-config-enxuto.md
- * §4 e §11; ADR 0047 e ADR 0048):
- * - 4 etapas com indicador visual no topo do corpo, preservando 100% os valores ao avançar e voltar:
- *   1. Empresa e CNPJ (consulta na Receita `POST /v1/plataforma/cnpj`, razão social até 200 chars — inclusive > 60 chars,
- *      nome fantasia, endereço, município, UF, código/slug opcional, fuso, telefone, e-mail, CNAE e porte com suporte a MEI);
- *   2. Plano, módulos e licenças (`SeletorPlano` ou fallback legado `passo-empresa-legado.tsx` sem catálogo de planos);
- *   3. Administrador inicial (`AdminInicial`, RN-CORE-32 / RN-CORE-34);
- *   4. Conferência (resumo enxuto antes de confirmar `POST /v1/plataforma/empresas-com-plano`, com trava de duplo clique).
- * - Rodapé fixo único (Regra F12): ação principal à esquerda (`Continuar` nas etapas 1–3; `Criar empresa` na etapa 4),
- *   `Voltar etapa` (etapas 2–4) e `Cancelar` ao lado; guarda `alterado` pede `"Descartar as alterações?"`.
- * - Pós-criação sem sair da lista: chama `aoCriar(criada)` para fechar o popup, invalidar `CHAVE_EMPRESAS`, exibir aviso
- *   `role="status"` e destacar a empresa recém-criada na tabela.
- * - A senha inicial só vive no estado da tela (nunca em storage, URL ou log) e é limpa depois de gravar. testIDs: empresa.*.
+ * Assistente "Nova empresa" em popup amplo (960 px) sobre `ListaEmpresas` (T-0252, Paridade 1:1 com Macuxi ERP T-0240):
+ * - 3 etapas (Dados e Endereço · Plano e Licenças · Administrador), sem campo manual de código da empresa.
+ * - Etapa 1: CNPJ + Consultar Receita, Razão social, Nome fantasia, Regime tributário, Porte, CNAE principal, IE + Isento,
+ *   IM, E-mail fiscal / NF-e, Telefone, Subdomínio (`<slug>.macuxifdv.com.br`), CEP + Buscar CEP (`/api-proxy/portal/cep`),
+ *   Logradouro, Número, Complemento, Bairro, Município, UF, Código IBGE e Fuso horário.
+ * - Etapa 2: Catálogo oficial de planos (4 cartões iguais, sem jargão BKO), Ciclo, Modo de início (`Assinatura ativa`,
+ *   `14 dias de teste`, `Piloto interno — sem cobrança` restrito a super-admin) e adicionais.
+ * - Etapa 3: Administrador inicial (`<usuario>@<subdominio>.macuxifdv.com.br`, senha regra global 8+ com letra e especial,
+ *   troca no 1º acesso e ativação de caixa postal em `Plataforma › E-mail`).
+ * - Barra única no rodapé: principal (`Continuar` / `Criar empresa`) à esquerda; `Etapa anterior` e `Cancelar` à direita.
  */
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, type FormEvent, type SelectHTMLAttributes } from 'react';
-import { UFS_BRASIL, ehUf } from '@macuxi/comum/endereco';
-import { faltasNaSenha } from '@macuxi/core/contracts';
-import { ConsultaCnpjRespostaSchema, rotuloPorteEmpresa } from '@macuxi/platform-sdk';
-import { Badge, Button, CLASSE_CAMPO_ACESSO, cx, IconCheck, IconChevronDown, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
+import { useEffect, useId, useRef, useState, type FormEvent, type SelectHTMLAttributes } from 'react';
+import { formatarCep, normalizarCep, UFS_BRASIL, ehUf } from '@macuxi/comum/endereco';
+import { CepEncontradoSchema, cepTemOitoDigitos, faltasNaSenha } from '@macuxi/core/contracts';
+import {
+  ConsultaCnpjRespostaSchema,
+  DOMINIO_BASE_MACUXI,
+  rotuloPorteEmpresa,
+  type RegimeTributario,
+} from '@macuxi/platform-sdk';
+import { Button, CLASSE_CAMPO_ACESSO, cx, IconCheck, IconChevronDown, LoadingBlock, Notice, Panel } from '@macuxi/ui/web';
 
 import { Campo } from '@/components/campo-acesso';
 import { chamarPortal, ehRotaAusente, ErroPortal, mensagemDoErro, TEXTO_INDISPONIVEL } from '@/lib/portal-api';
@@ -36,7 +38,7 @@ import {
   textoDoEstadoCnpj,
   type CamposDaReceita,
 } from '@/lib/portal-cnpj';
-import { codigoDaLicenca, FUSO_DA_UF, FUSOS_BRASIL, mascararCnpj, rotuloCurtoDoFuso } from '@/lib/portal-formato';
+import { FUSO_DA_UF, FUSOS_BRASIL, mascararCnpj, rotuloCurtoDoFuso } from '@/lib/portal-formato';
 import {
   assistenteAlterado,
   avancarEtapaAssistente,
@@ -46,28 +48,23 @@ import {
   errosDaNovaEmpresa,
   executarCriacaoEmpresaComPlano,
   guardarEmpresaCriada,
-  normalizarCodigoSlug,
+  montarFichaDoAssistente,
+  normalizarSubdominio,
+  OPCOES_REGIME_TRIBUTARIO_PORTAL,
   porteDaConsulta,
   problemasDoPlano,
   semChaves,
+  sugerirSubdominio,
+  TEXTOS_ADMIN,
   TEXTOS_ASSISTENTE_EMPRESA,
   TEXTOS_NOVA_EMPRESA,
   voltarEtapaAssistente,
-  type AdminDoForm,
   type EmpresaCriadaNoPortal,
   type EstadoAssistenteNovaEmpresa,
   type EtapaNovaEmpresa,
   type FormNovaEmpresa,
 } from '@/lib/portal-nova-empresa';
-import {
-  adicionaisDaEscolha,
-  licencasDoPlano,
-  nomeDoAdicionalNoPortal,
-  semCatalogoDePlanos,
-  TEXTOS_PLANO,
-  totalDaEscolha,
-  type EscolhaDaTela,
-} from '@/lib/portal-planos';
+import { semCatalogoDePlanos, totalDaEscolha, type EscolhaDaTela } from '@/lib/portal-planos';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { caminhoDaEmpresa } from '@/lib/portal-sessao';
 
@@ -76,14 +73,26 @@ import { IndicadorEtapasNovaEmpresa, MolduraPopupNovaEmpresa } from './janela-no
 import { PassoEmpresa as PassoEmpresaLegado } from './passo-empresa-legado';
 import { SeletorPlano, usePlanos } from './seletor-plano';
 
-/** Lista do portal (UF, Fuso) com a seta do kit (MC-0047) e o erro ligado ao campo. */
-function CampoSelecao({ rotulo, erro, testId, children, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { rotulo: string; erro?: string; testId: string }) {
+function CampoSelecao({
+  rotulo,
+  erro,
+  testId,
+  children,
+  className,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement> & { rotulo: string; erro?: string; testId: string }) {
   const idErro = `${testId}-erro`;
   return (
     <label className={cx('flex flex-col gap-1', className)}>
       <span className="text-[13px] font-semibold text-ink">{rotulo}</span>
       <span className="relative">
-        <select data-testid={testId} aria-invalid={erro ? true : undefined} aria-describedby={erro ? idErro : undefined} className={cx(CLASSE_CAMPO_ACESSO, 'appearance-none pr-9')} {...rest}>
+        <select
+          data-testid={testId}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={erro ? idErro : undefined}
+          className={cx(CLASSE_CAMPO_ACESSO, 'appearance-none pr-9')}
+          {...rest}
+        >
           {children}
         </select>
         <IconChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute top-[13px] right-3 text-ink-2" />
@@ -97,30 +106,23 @@ function CampoSelecao({ rotulo, erro, testId, children, className, ...rest }: Se
   );
 }
 
-/** Sorteio do número da licença (0 a 9999), no navegador. */
 const sortearNumero = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) % 10_000;
 
 export interface PropsJanelaNovaEmpresa {
   open: boolean;
   onClose: () => void;
   aoCriar: (criada: EmpresaCriadaNoPortal) => void;
-  /** Estado inicial opcional (usado em testes determinísticos das 4 etapas). */
+  podeUsarPiloto?: boolean;
   estadoInicial?: Partial<EstadoAssistenteNovaEmpresa>;
-  /** Estado inicial do diálogo de descarte (usado em testes). */
   confirmandoDescarteInicial?: boolean;
-  /** Estado inicial de envio (usado em testes para conferir bloqueio visual do botão). */
   enviandoInicial?: boolean;
 }
 
-/**
- * Assistente "Nova empresa" em popup amplo (960 px) sobre `ListaEmpresas`.
- * Com catálogo de planos, usa o assistente com `SeletorPlano`; sem planos (`MACUXI_PLANOS` desligado ou vazio),
- * cai no fallback legado em 4 etapas (`PassoEmpresaLegado`).
- */
 export function JanelaNovaEmpresa({
   open,
   onClose,
   aoCriar,
+  podeUsarPiloto = false,
   estadoInicial,
   confirmandoDescarteInicial = false,
   enviandoInicial = false,
@@ -133,11 +135,10 @@ export function JanelaNovaEmpresa({
       <MolduraPopupNovaEmpresa
         open={open}
         titulo={TEXTOS_NOVA_EMPRESA.titulo}
-        subtitulo={TEXTOS_ASSISTENTE_EMPRESA.subtituloEtapa(1)}
         alterado={false}
         onClose={onClose}
         rodape={(pedirFechar) => (
-          <div data-botoes-rodape className="flex shrink-0 items-center gap-2 max-sm:w-full">
+          <div data-botoes-rodape className="ml-auto flex shrink-0 items-center gap-2 max-sm:w-full">
             <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} className="max-sm:h-11 max-sm:flex-1">
               {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
             </Button>
@@ -168,6 +169,7 @@ export function JanelaNovaEmpresa({
       open={open}
       onClose={onClose}
       aoCriar={aoCriar}
+      podeUsarPiloto={podeUsarPiloto}
       estadoInicial={estadoInicial}
       confirmandoDescarteInicial={confirmandoDescarteInicial}
       enviandoInicial={enviandoInicial}
@@ -175,17 +177,15 @@ export function JanelaNovaEmpresa({
   );
 }
 
-/**
- * "Nova empresa" (compatibilidade com testes/renderização direta): com catálogo de planos usa o assistente de 4 etapas;
- * sem catálogo (`MACUXI_PLANOS` desligado ou vazio), segue pelo passo legado.
- */
 export function NovaEmpresa({
   aoGravar,
   aoCriar,
+  podeUsarPiloto = false,
   estadoInicial,
 }: {
   aoGravar?: () => void;
   aoCriar?: (criada: EmpresaCriadaNoPortal) => void;
+  podeUsarPiloto?: boolean;
   estadoInicial?: Partial<EstadoAssistenteNovaEmpresa>;
 }) {
   const planos = usePlanos();
@@ -193,12 +193,13 @@ export function NovaEmpresa({
   if (semCatalogoDePlanos({ erro: planos.error, planos: planos.data })) {
     return <PassoEmpresaLegado aoGravar={aoGravar ? () => aoGravar() : undefined} aoCriar={aoCriar} etapaInicial={estadoInicial?.etapa} />;
   }
-  return <NovaEmpresaComPlano aoGravar={aoGravar} aoCriar={aoCriar} estadoInicial={estadoInicial} />;
+  return <NovaEmpresaComPlano aoGravar={aoGravar} aoCriar={aoCriar} podeUsarPiloto={podeUsarPiloto} estadoInicial={estadoInicial} />;
 }
 
 function NovaEmpresaComPlano({
   aoGravar,
   aoCriar,
+  podeUsarPiloto = false,
   emPopup = false,
   open = true,
   onClose,
@@ -208,6 +209,7 @@ function NovaEmpresaComPlano({
 }: {
   aoGravar?: () => void;
   aoCriar?: (criada: EmpresaCriadaNoPortal) => void;
+  podeUsarPiloto?: boolean;
   emPopup?: boolean;
   open?: boolean;
   onClose?: () => void;
@@ -217,17 +219,38 @@ function NovaEmpresaComPlano({
 }) {
   const router = useRouter();
   const idForm = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const planos = usePlanos();
   const [s, setS] = useState<EstadoAssistenteNovaEmpresa>(() =>
     criarEstadoInicialAssistente(estadoInicial?.pedidoId ?? crypto.randomUUID(), estadoInicial),
   );
   const [editados, setEditados] = useState<ReadonlySet<keyof CamposDaReceita>>(new Set());
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [erroCep, setErroCep] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(enviandoInicial);
-  // Trava reentrante síncrona contra duplo clique antes do re-render do React
   const travaEnvioRef = useRef(criarTravaDeEnvio());
-  // a última busca vale; uma resposta atrasada de um CNPJ anterior é ignorada
   const busca = useRef(0);
+  const etapaAnteriorRef = useRef<EtapaNovaEmpresa>(s.etapa);
   const faltasDaSenha = faltasNaSenha(s.admin.senha);
+
+  // Guardião defensivo: se a sessão não for Master, garante que `piloto` nunca permanece selecionado
+  useEffect(() => {
+    if (!podeUsarPiloto && s.escolha.modo_inicio === 'piloto') {
+      setS((atual) => ({ ...atual, escolha: { ...atual.escolha, modo_inicio: 'ativa', teste: false } }));
+    }
+  }, [podeUsarPiloto, s.escolha.modo_inicio]);
+
+  // Ao trocar de etapa, rola o corpo do popup ao topo e foca o primeiro controle habilitado da nova etapa
+  useEffect(() => {
+    if (etapaAnteriorRef.current === s.etapa) return;
+    etapaAnteriorRef.current = s.etapa;
+    const corpo = formRef.current?.closest('[data-corpo]') as HTMLElement | null;
+    if (corpo) corpo.scrollTop = 0;
+    const primeiro = formRef.current?.querySelector<HTMLElement>(
+      'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])',
+    );
+    primeiro?.focus?.({ preventScroll: true });
+  }, [s.etapa]);
 
   const buscar = async (texto: string) => {
     const local = estadoLocalDoCnpj(texto);
@@ -240,19 +263,67 @@ function NovaEmpresaComPlano({
     try {
       const r = await chamarPortal(ROTAS_PORTAL.cnpj, { metodo: 'POST', corpo: { cnpj: texto }, schema: ConsultaCnpjRespostaSchema });
       if (n !== busca.current) return;
-      setS((atual) => ({
-        ...atual,
-        campos: preencherCampos(atual.campos, camposDaConsulta(r), editados),
-        cnae: cnaeDaConsulta(r),
-        porte: porteDaConsulta(r),
-        situacao: r.situacao_cadastral,
-        fuso: r.uf && !editados.has('uf') ? FUSO_DA_UF[r.uf] : atual.fuso,
-        erros: semChaves(atual.erros, 'cnpj', 'razao_social', 'uf'),
-        estadoCnpj: estadoDaConsulta(r),
-      }));
+      setS((atual) => {
+        const novosCampos = preencherCampos(atual.campos, camposDaConsulta(r), editados);
+        const subSugerido =
+          !atual.subdominioEditado && !atual.slug_subdominio
+            ? sugerirSubdominio(novosCampos.nome_fantasia || novosCampos.razao_social)
+            : atual.slug_subdominio;
+        return {
+          ...atual,
+          campos: novosCampos,
+          slug_subdominio: subSugerido,
+          cnae: cnaeDaConsulta(r),
+          cnaeCodigo: r.cnae_principal?.codigo ?? atual.cnaeCodigo,
+          cnaeDescricao: r.cnae_principal?.descricao ?? atual.cnaeDescricao,
+          porte: porteDaConsulta(r),
+          regime_tributario: r.regime_tributario ?? atual.regime_tributario,
+          cep: r.cep ? formatarCep(r.cep) : atual.cep,
+          logradouro: r.endereco.logradouro ?? atual.logradouro,
+          numero: r.endereco.numero ?? atual.numero,
+          complemento: r.endereco.complemento ?? atual.complemento,
+          bairro: r.endereco.bairro ?? atual.bairro,
+          municipio_ibge: r.municipio_ibge ?? atual.municipio_ibge,
+          situacao: r.situacao_cadastral,
+          fuso: r.uf && !editados.has('uf') ? FUSO_DA_UF[r.uf] : atual.fuso,
+          erros: semChaves(atual.erros, 'cnpj', 'razao_social', 'uf', 'slug_subdominio'),
+          estadoCnpj: estadoDaConsulta(r),
+        };
+      });
     } catch (x) {
       if (n !== busca.current) return;
       setS((atual) => ({ ...atual, estadoCnpj: estadoDoErroCnpj(x) ?? 'receita-fora' }));
+    }
+  };
+
+  const buscarCep = async (cepBruto: string) => {
+    if (!cepTemOitoDigitos(cepBruto)) {
+      setErroCep('Informe um CEP com 8 dígitos.');
+      return;
+    }
+    setBuscandoCep(true);
+    setErroCep(null);
+    try {
+      const corpo = await chamarPortal(ROTAS_PORTAL.cep, {
+        query: { cep: normalizarCep(cepBruto) },
+        schema: CepEncontradoSchema,
+      });
+      setS((atual) => ({
+        ...atual,
+        logradouro: corpo.logradouro || atual.logradouro,
+        bairro: corpo.bairro || atual.bairro,
+        campos: {
+          ...atual.campos,
+          municipio: corpo.cidade || atual.campos.municipio,
+          uf: corpo.uf && ehUf(corpo.uf) ? corpo.uf : atual.campos.uf,
+        },
+        fuso: corpo.uf && ehUf(corpo.uf) ? FUSO_DA_UF[corpo.uf] : atual.fuso,
+        erros: semChaves(atual.erros, 'cep', 'uf', 'municipio_ibge'),
+      }));
+    } catch (x) {
+      setErroCep(mensagemDoErro(x));
+    } finally {
+      setBuscandoCep(false);
     }
   };
 
@@ -264,6 +335,8 @@ function NovaEmpresaComPlano({
       estadoCnpj: 'vazio',
       situacao: null,
       cnae: '',
+      cnaeCodigo: '',
+      cnaeDescricao: '',
       porte: null,
       erros: semChaves(atual.erros, 'cnpj'),
     }));
@@ -274,16 +347,21 @@ function NovaEmpresaComPlano({
     setS((atual) => ({
       ...atual,
       campos: { ...atual.campos, [k]: v },
+      slug_subdominio:
+        !atual.subdominioEditado && (k === 'nome_fantasia' || (k === 'razao_social' && !atual.campos.nome_fantasia.trim()))
+          ? sugerirSubdominio(v)
+          : atual.slug_subdominio,
       erros: semChaves(atual.erros, k),
       fuso: k === 'uf' && ehUf(v) ? FUSO_DA_UF[v] : atual.fuso,
     }));
   };
 
-  const setCodigo = (v: string) => {
+  const setSubdominio = (v: string) => {
     setS((atual) => ({
       ...atual,
-      codigo: normalizarCodigoSlug(v),
-      erros: semChaves(atual.erros, 'codigo'),
+      slug_subdominio: normalizarSubdominio(v),
+      subdominioEditado: true,
+      erros: semChaves(atual.erros, 'slug_subdominio'),
     }));
   };
 
@@ -291,12 +369,18 @@ function NovaEmpresaComPlano({
     setS((atual) => ({ ...atual, fuso: v, erros: semChaves(atual.erros, 'fuso') }));
   };
 
-  const setAdmin = (k: keyof AdminDoForm, v: string) => {
+  const setAdmin = (k: 'nome' | 'email' | 'senha', v: string) => {
     setS((atual) => ({
       ...atual,
       admin: { ...atual.admin, [k]: v },
-      // o erro antigo do campo some ao digitar: a lista das regras segue ao vivo
       erros: semChaves(atual.erros, `admin.${k}`),
+    }));
+  };
+
+  const setAdminOpcao = (k: 'deve_trocar_senha' | 'ativar_email_corporativo', v: boolean) => {
+    setS((atual) => ({
+      ...atual,
+      admin: { ...atual.admin, [k]: v },
     }));
   };
 
@@ -319,13 +403,11 @@ function NovaEmpresaComPlano({
 
   const listaPlanos = planos.data ?? [];
   const total = totalDaEscolha(listaPlanos, s.escolha);
-  const planoEscolhido = listaPlanos.find((p) => p.codigo === s.escolha.plano) ?? null;
-  const adicionaisEscolhidos = adicionaisDaEscolha(s.escolha);
   const podeCriar = cnpjLiberaCriar(s.estadoCnpj) && planos.isSuccess && !enviando;
 
   const submeter = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (s.etapa < 4) {
+    if (s.etapa < 3) {
       avancar();
       return;
     }
@@ -338,13 +420,19 @@ function NovaEmpresaComPlano({
       escolha: s.escolha,
       admin: s.admin,
       pedido_id: s.pedidoId,
-      codigo: s.codigo,
+      slug_subdominio: s.slug_subdominio || undefined,
+      ficha: montarFichaDoAssistente(s),
     };
-    const e = errosDaNovaEmpresa(form);
+    const e = errosDaNovaEmpresa(form, { podeUsarPiloto });
     const destacar = s.admin.senha !== '' && faltasDaSenha.length > 0;
     if (Object.keys(e).length > 0) {
+      const chaves = Object.keys(e);
+      const temErroEtapa1 = chaves.some((k) => !k.startsWith('admin.') && k !== 'plano' && !k.startsWith('adicional-'));
+      const temErroEtapa2 = chaves.some((k) => k === 'plano' || k.startsWith('adicional-'));
+      const etapaDestino: EtapaNovaEmpresa = temErroEtapa1 ? 1 : temErroEtapa2 ? 2 : 3;
       setS((atual) => ({
         ...atual,
+        etapa: etapaDestino,
         erros: e,
         erro: TEXTOS_NOVA_EMPRESA.confira,
         erroAdmin: null,
@@ -357,7 +445,7 @@ function NovaEmpresaComPlano({
       setEnviando(true);
       setS((atual) => ({ ...atual, erro: null, erroAdmin: null, problemasPlano: null }));
       try {
-        const criada = await executarCriacaoEmpresaComPlano(form, { chamar: chamarPortal, sortearNumero });
+        const criada = await executarCriacaoEmpresaComPlano(form, { chamar: chamarPortal, sortearNumero, podeUsarPiloto });
         setS((atual) => ({ ...atual, admin: { ...atual.admin, senha: '' } }));
         aoGravar?.();
         if (aoCriar) {
@@ -367,11 +455,24 @@ function NovaEmpresaComPlano({
           router.push(caminhoDaEmpresa(criada.tenant_id));
         }
       } catch (x) {
-        if (x instanceof ErroPortal && x.codigo === 'CODIGO_EM_USO') {
+        const renovarPedidoId = x instanceof ErroPortal && x.status >= 400 && x.status < 500;
+        const proximoPedidoId = renovarPedidoId ? crypto.randomUUID() : s.pedidoId;
+        if (x instanceof ErroPortal && x.codigo === 'SUBDOMINIO_EM_USO') {
           setS((atual) => ({
             ...atual,
             etapa: 1,
-            erros: { ...atual.erros, codigo: TEXTOS_ASSISTENTE_EMPRESA.codigoEmUso },
+            pedidoId: proximoPedidoId,
+            erros: { ...atual.erros, slug_subdominio: TEXTOS_ASSISTENTE_EMPRESA.subdominioEmUso },
+            erro: TEXTOS_NOVA_EMPRESA.confira,
+          }));
+          return;
+        }
+        if (x instanceof ErroPortal && x.codigo === 'EMAIL_EM_OUTRA_EMPRESA') {
+          setS((atual) => ({
+            ...atual,
+            etapa: 3,
+            pedidoId: proximoPedidoId,
+            erros: { ...atual.erros, 'admin.email': TEXTOS_ADMIN.emailEmOutraEmpresa },
             erro: TEXTOS_NOVA_EMPRESA.confira,
           }));
           return;
@@ -403,6 +504,7 @@ function NovaEmpresaComPlano({
           return {
             ...atual,
             etapa,
+            pedidoId: proximoPedidoId,
             estadoCnpj,
             problemasPlano,
             erroAdmin,
@@ -421,17 +523,18 @@ function NovaEmpresaComPlano({
   const cnpjComErro = s.estadoCnpj === 'invalido' || s.estadoCnpj === 'nao-encontrado' || s.estadoCnpj === 'nao-ativa' || Boolean(s.erros.cnpj);
 
   const corpoFormulario = (
-    <form id={idForm} data-testid="empresa.form" onSubmit={(e) => void submeter(e)} noValidate className="flex flex-col gap-4">
+    <form ref={formRef} id={idForm} method="post" data-testid="empresa.form" onSubmit={(e) => void submeter(e)} noValidate className="flex flex-col gap-4">
       <IndicadorEtapasNovaEmpresa etapaAtual={s.etapa} aoIrParaEtapa={voltar} desabilitado={enviando} />
 
       {s.etapa === 1 && (
-        <Panel title="Empresa e CNPJ">
-          <div className="grid grid-cols-12 gap-4">
-            <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
-              <label htmlFor="empresa-cnpj" className="text-[13px] font-semibold text-ink">
-                CNPJ
-              </label>
-              <div className="relative">
+        <div className="grid grid-cols-12 items-start gap-4">
+          {/* Linha 1: CNPJ (5) + Razão social (4) + Nome fantasia (3) */}
+          <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
+            <label htmlFor="empresa-cnpj" className="text-[13px] font-semibold text-ink">
+              CNPJ
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+              <div className="relative min-w-0 flex-1">
                 <input
                   id="empresa-cnpj"
                   data-testid="empresa.cnpj"
@@ -441,118 +544,343 @@ function NovaEmpresaComPlano({
                   value={s.cnpj}
                   readOnly={s.estadoCnpj === 'buscando'}
                   aria-invalid={cnpjComErro ? true : undefined}
-                  aria-describedby="empresa-cnpj-estado"
-                  className={cx(CLASSE_CAMPO_ACESSO, 'pr-28', s.estadoCnpj === 'receita-fora' && 'border-warning')}
+                  aria-describedby={textoCnpj ? 'empresa-cnpj-estado' : undefined}
+                  className={cx(CLASSE_CAMPO_ACESSO, 'pr-8', s.estadoCnpj === 'receita-fora' && 'border-warning')}
                   onChange={(e) => mudarCnpj(e.target.value)}
                   onBlur={(e) => void buscar(e.target.value)}
                 />
-                <span className="absolute top-0 right-3 flex h-11 items-center gap-2 text-[13px]">
+                <span className="pointer-events-none absolute top-0 right-2.5 flex h-11 items-center">
                   {s.estadoCnpj === 'buscando' && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-field border-t-accent" />}
-                  {/* ✓ verde sem texto visível; o texto vai no rótulo de acessibilidade (MC-0049 opção A, R-20261114-172200) */}
                   {s.estadoCnpj === 'encontrado' && <IconCheck size={16} role="img" aria-label={TEXTOS_CNPJ.encontrado} data-testid="empresa.cnpj-encontrado" className="text-success" />}
-                  {s.estadoCnpj === 'receita-fora' && (
-                    <button type="button" data-testid="empresa.cnpj-tentar" className="font-semibold text-accent-ink underline-offset-2 hover:underline" onClick={() => void buscar(s.cnpj)}>
-                      {TEXTOS_CNPJ.tentar}
-                    </button>
-                  )}
                 </span>
               </div>
+              <Button
+                type="button"
+                data-testid="empresa.cnpj-consultar"
+                disabled={s.estadoCnpj === 'buscando' || enviando}
+                onClick={() => void buscar(s.cnpj)}
+                className="min-h-11 shrink-0 rounded-xl whitespace-nowrap"
+              >
+                {s.estadoCnpj === 'buscando' ? 'Consultando…' : 'Consultar Receita'}
+              </Button>
+            </div>
+            {textoCnpj && (
               <span
                 id="empresa-cnpj-estado"
                 aria-live="polite"
-                className={cx('min-h-[18px] text-[12px]', cnpjComErro ? 'font-semibold text-danger' : s.estadoCnpj === 'receita-fora' ? 'font-semibold text-warning' : 'text-ink-2')}
+                className={cx('text-[12px]', cnpjComErro ? 'font-semibold text-danger' : s.estadoCnpj === 'receita-fora' ? 'font-semibold text-warning' : 'text-ink-2')}
               >
                 {textoCnpj}
               </span>
-            </div>
+            )}
+          </div>
 
-            <div className="col-span-12 sm:col-span-4">
-              <Campo
-                rotulo="Subdomínio da empresa"
-                testId="empresa.codigo"
-                placeholder="ex.: minha-empresa"
-                ajuda="Login e e-mail: usuario@subdominio.macuxifdv.com.br"
-                value={s.codigo}
-                erro={s.erros.codigo}
+          <div className="col-span-12 sm:col-span-4">
+            <Campo
+              rotulo="Razão social"
+              testId="empresa.razao-social"
+              maxLength={200}
+              value={s.campos.razao_social}
+              erro={s.erros.razao_social}
+              onChange={(e) => setCampo('razao_social', e.target.value)}
+            />
+          </div>
+
+          <div className="col-span-12 sm:col-span-3">
+            <Campo
+              rotulo="Nome fantasia"
+              testId="empresa.nome-fantasia"
+              maxLength={150}
+              value={s.campos.nome_fantasia}
+              onChange={(e) => setCampo('nome_fantasia', e.target.value)}
+            />
+          </div>
+
+          {/* Linha 2: Regime tributário (3) + Porte (2) + CNAE (2) + IE+Isento (3) + IM (2) */}
+          <div className="col-span-12 sm:col-span-3">
+            <CampoSelecao
+              rotulo="Regime tributário"
+              testId="empresa.regime"
+              value={s.regime_tributario}
+              onChange={(e) => setS((atual) => ({ ...atual, regime_tributario: e.target.value as RegimeTributario | '' }))}
+            >
+              <option value="">Selecionar</option>
+              {OPCOES_REGIME_TRIBUTARIO_PORTAL.map((op) => (
+                <option key={op.valor} value={op.valor}>
+                  {op.rotulo}
+                </option>
+              ))}
+            </CampoSelecao>
+          </div>
+
+          <div className="col-span-6 flex flex-col gap-1 sm:col-span-2">
+            <span className="text-[13px] font-semibold text-ink">Porte</span>
+            <div
+              data-testid="empresa.porte"
+              title={s.porte ? rotuloPorteEmpresa(s.porte) : undefined}
+              className="flex min-h-11 items-center rounded-xl border border-line-2 bg-ground px-3 text-[13px] font-medium text-ink"
+            >
+              <span className="min-w-0 truncate">{s.porte ?? '—'}</span>
+            </div>
+          </div>
+
+          <div className="col-span-6 flex flex-col gap-1 sm:col-span-2">
+            <span className="text-[13px] font-semibold text-ink">CNAE principal</span>
+            <div
+              data-testid="empresa.cnae"
+              title={s.cnae || undefined}
+              className="flex min-h-11 items-center rounded-xl border border-line-2 bg-ground px-3 text-[13px] font-medium text-ink"
+            >
+              <span className="min-w-0 truncate">{s.cnaeCodigo || s.cnae || '—'}</span>
+            </div>
+          </div>
+
+          <div className="col-span-12 flex flex-col gap-1 sm:col-span-3">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="empresa-ie" className="text-[13px] font-semibold whitespace-nowrap text-ink">
+                Inscrição estadual
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-ink max-sm:min-h-11">
+                <input
+                  type="checkbox"
+                  data-testid="empresa.ie-isento"
+                  className="h-4 w-4 accent-accent"
+                  checked={s.ie_isento}
+                  onChange={(e) =>
+                    setS((atual) => ({
+                      ...atual,
+                      ie_isento: e.target.checked,
+                      inscricao_estadual: e.target.checked ? 'ISENTO' : '',
+                      erros: semChaves(atual.erros, 'inscricao_estadual'),
+                    }))
+                  }
+                />
+                <span>Isento</span>
+              </label>
+            </div>
+            <input
+              id="empresa-ie"
+              data-testid="empresa.ie"
+              disabled={s.ie_isento}
+              maxLength={20}
+              aria-invalid={s.erros.inscricao_estadual ? true : undefined}
+              aria-describedby={s.erros.inscricao_estadual ? 'empresa-ie-erro' : undefined}
+              value={s.ie_isento ? 'ISENTO' : s.inscricao_estadual}
+              onChange={(e) =>
+                setS((atual) => ({
+                  ...atual,
+                  inscricao_estadual: e.target.value,
+                  erros: semChaves(atual.erros, 'inscricao_estadual'),
+                }))
+              }
+              className={cx(CLASSE_CAMPO_ACESSO, s.ie_isento && 'bg-ground text-ink-2')}
+            />
+            {s.erros.inscricao_estadual && (
+              <span id="empresa-ie-erro" className="text-[12px] text-danger">
+                {s.erros.inscricao_estadual}
+              </span>
+            )}
+          </div>
+
+          <div className="col-span-12 flex flex-col gap-1 sm:col-span-2">
+            <label htmlFor="empresa-im" className="text-[13px] font-semibold whitespace-nowrap text-ink">
+              Inscrição municipal
+            </label>
+            <input
+              id="empresa-im"
+              data-testid="empresa.im"
+              maxLength={20}
+              value={s.inscricao_municipal}
+              onChange={(e) => setS((atual) => ({ ...atual, inscricao_municipal: e.target.value }))}
+              className={CLASSE_CAMPO_ACESSO}
+            />
+          </div>
+
+          {/* Linha 3: E-mail fiscal (4) + Telefone (3) + Subdomínio (5) */}
+          <div className="col-span-12 sm:col-span-4">
+            <Campo
+              rotulo="E-mail fiscal / NF-e"
+              testId="empresa.email"
+              type="email"
+              maxLength={254}
+              value={s.campos.email}
+              erro={s.erros.email}
+              onChange={(e) => setCampo('email', e.target.value)}
+            />
+          </div>
+
+          <div className="col-span-12 sm:col-span-3">
+            <Campo
+              rotulo="Telefone"
+              testId="empresa.telefone"
+              inputMode="tel"
+              maxLength={30}
+              value={s.campos.telefone}
+              erro={s.erros.telefone}
+              onChange={(e) => setCampo('telefone', e.target.value)}
+            />
+          </div>
+
+          <div className="col-span-12 flex flex-col gap-1 sm:col-span-5">
+            <label htmlFor="empresa-subdominio" className="text-[13px] font-semibold text-ink">
+              Subdomínio da empresa
+            </label>
+            <div
+              className={cx(
+                'flex min-h-11 flex-col overflow-hidden rounded-xl border bg-surface focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent sm:flex-row sm:items-stretch',
+                s.erros.slug_subdominio ? 'border-danger' : 'border-field',
+              )}
+            >
+              <input
+                id="empresa-subdominio"
+                data-testid="empresa.subdominio"
                 maxLength={32}
                 spellCheck={false}
-                onChange={(e) => setCodigo(e.target.value)}
+                placeholder="minha-empresa"
+                aria-invalid={s.erros.slug_subdominio ? true : undefined}
+                aria-describedby={s.erros.slug_subdominio ? 'empresa-subdominio-erro' : undefined}
+                value={s.slug_subdominio}
+                onChange={(e) => setSubdominio(e.target.value)}
+                className="min-h-11 min-w-0 flex-1 bg-transparent px-3 text-[15px] text-ink"
               />
+              <span className="flex items-center border-t border-line bg-ground px-3 py-1.5 text-[13px] font-medium text-ink-2 sm:border-t-0 sm:border-l sm:py-0 sm:whitespace-nowrap">
+                .{DOMINIO_BASE_MACUXI}
+              </span>
             </div>
-
-            <div className="col-span-12 flex flex-col gap-1 sm:col-span-3">
-              <span className="text-[13px] font-semibold text-ink">Porte</span>
-              <div
-                data-testid="empresa.porte"
-                className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl border border-line-2 bg-ground px-3 py-2 text-[13px] font-medium text-ink"
-              >
-                {s.porte === 'MEI' && <Badge tone="neutral">MEI</Badge>}
-                <span className="min-w-0 truncate">{s.porte ? rotuloPorteEmpresa(s.porte) : '—'}</span>
-              </div>
-            </div>
-
-            <div className="col-span-12 sm:col-span-7">
-              <Campo
-                rotulo="Razão social"
-                testId="empresa.razao-social"
-                maxLength={200}
-                value={s.campos.razao_social}
-                erro={s.erros.razao_social}
-                onChange={(e) => setCampo('razao_social', e.target.value)}
-              />
-            </div>
-            <div className="col-span-12 sm:col-span-5">
-              <Campo
-                rotulo="Nome fantasia"
-                testId="empresa.nome-fantasia"
-                maxLength={200}
-                value={s.campos.nome_fantasia}
-                onChange={(e) => setCampo('nome_fantasia', e.target.value)}
-              />
-            </div>
-
-            <div className="col-span-12 sm:col-span-6">
-              <Campo rotulo="Endereço" testId="empresa.endereco" value={s.campos.endereco} onChange={(e) => setCampo('endereco', e.target.value)} />
-            </div>
-            <div className="col-span-12 sm:col-span-4">
-              <Campo rotulo="Município" testId="empresa.municipio" value={s.campos.municipio} onChange={(e) => setCampo('municipio', e.target.value)} />
-            </div>
-            <div className="col-span-12 sm:col-span-2">
-              <CampoSelecao rotulo="UF" testId="empresa.uf" value={s.campos.uf} erro={s.erros.uf} onChange={(e) => setCampo('uf', e.target.value)}>
-                <option value="" disabled />
-                {UFS_BRASIL.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </CampoSelecao>
-            </div>
-
-            <div className="col-span-12 sm:col-span-4">
-              <CampoSelecao rotulo="Fuso" testId="empresa.fuso" value={s.fuso} erro={s.erros.fuso} onChange={(e) => setFuso(e.target.value)}>
-                {FUSOS_BRASIL.map(([v]) => (
-                  <option key={v} value={v}>
-                    {rotuloCurtoDoFuso(v)}
-                  </option>
-                ))}
-              </CampoSelecao>
-            </div>
-            <div className="col-span-12 sm:col-span-4">
-              <Campo rotulo="Telefone" testId="empresa.telefone" inputMode="tel" value={s.campos.telefone} onChange={(e) => setCampo('telefone', e.target.value)} />
-            </div>
-            <div className="col-span-12 sm:col-span-4">
-              <Campo rotulo="E-mail" testId="empresa.email" type="email" value={s.campos.email} onChange={(e) => setCampo('email', e.target.value)} />
-            </div>
-
-            {/* CNAE somente leitura (vem da Receita e não muda no portal) */}
-            <dl className="col-span-12 m-0 rounded-lg border border-line-2 bg-ground px-3 py-2">
-              <dt className="mb-0.5 text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">CNAE principal</dt>
-              <dd data-testid="empresa.cnae" className="m-0 text-[13px] font-medium text-ink">
-                {s.cnae || '—'}
-              </dd>
-            </dl>
+            {s.erros.slug_subdominio && (
+              <span id="empresa-subdominio-erro" className="text-[12px] text-danger">
+                {s.erros.slug_subdominio}
+              </span>
+            )}
           </div>
-        </Panel>
+
+          {/* Linha 4: CEP + Buscar CEP (4) + Logradouro (4) + Número (2) + Complemento (2) */}
+          <div className="col-span-12 flex flex-col gap-1 sm:col-span-4">
+            <label htmlFor="empresa-cep" className="text-[13px] font-semibold text-ink">
+              CEP
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+              <input
+                id="empresa-cep"
+                data-testid="empresa.cep"
+                inputMode="numeric"
+                placeholder="00000-000"
+                maxLength={9}
+                aria-invalid={s.erros.cep || erroCep ? true : undefined}
+                aria-describedby={s.erros.cep || erroCep ? 'empresa-cep-erro' : undefined}
+                value={s.cep}
+                onChange={(e) => {
+                  const dig = e.target.value.replace(/\D/g, '').slice(0, 8);
+                  const masc = dig.length > 5 ? `${dig.slice(0, 5)}-${dig.slice(5)}` : dig;
+                  setS((atual) => ({ ...atual, cep: masc, erros: semChaves(atual.erros, 'cep') }));
+                  setErroCep(null);
+                }}
+                onBlur={(e) => {
+                  if (cepTemOitoDigitos(e.target.value) && !s.logradouro.trim()) void buscarCep(e.target.value);
+                }}
+                className={cx(CLASSE_CAMPO_ACESSO, 'min-w-0 flex-1')}
+              />
+              <Button
+                type="button"
+                data-testid="empresa.cep-buscar"
+                disabled={buscandoCep || enviando}
+                onClick={() => void buscarCep(s.cep)}
+                className="min-h-11 shrink-0 rounded-xl whitespace-nowrap"
+              >
+                {buscandoCep ? 'Buscando…' : 'Buscar CEP'}
+              </Button>
+            </div>
+            {(s.erros.cep || erroCep) && (
+              <span id="empresa-cep-erro" className="text-[12px] text-danger">
+                {s.erros.cep ?? erroCep}
+              </span>
+            )}
+          </div>
+
+          <div className="col-span-12 sm:col-span-4">
+            <Campo
+              rotulo="Logradouro"
+              testId="empresa.endereco"
+              maxLength={200}
+              value={s.logradouro}
+              onChange={(e) => setS((atual) => ({ ...atual, logradouro: e.target.value }))}
+            />
+          </div>
+
+          <div className="col-span-6 sm:col-span-2">
+            <Campo
+              rotulo="Número"
+              testId="empresa.numero"
+              maxLength={20}
+              value={s.numero}
+              onChange={(e) => setS((atual) => ({ ...atual, numero: e.target.value }))}
+            />
+          </div>
+
+          <div className="col-span-6 sm:col-span-2">
+            <Campo
+              rotulo="Complemento"
+              testId="empresa.complemento"
+              maxLength={100}
+              value={s.complemento}
+              onChange={(e) => setS((atual) => ({ ...atual, complemento: e.target.value }))}
+            />
+          </div>
+
+          {/* Linha 5: Bairro (2) + Município (3) + UF (2) + Código IBGE (2) + Fuso horário (3) */}
+          <div className="col-span-12 sm:col-span-2">
+            <Campo
+              rotulo="Bairro"
+              testId="empresa.bairro"
+              maxLength={100}
+              value={s.bairro}
+              onChange={(e) => setS((atual) => ({ ...atual, bairro: e.target.value }))}
+            />
+          </div>
+
+          <div className="col-span-12 sm:col-span-3">
+            <Campo rotulo="Município" testId="empresa.municipio" value={s.campos.municipio} onChange={(e) => setCampo('municipio', e.target.value)} />
+          </div>
+
+          <div className="col-span-4 sm:col-span-2">
+            <CampoSelecao rotulo="UF" testId="empresa.uf" value={s.campos.uf} erro={s.erros.uf} onChange={(e) => setCampo('uf', e.target.value)}>
+              <option value="" disabled />
+              {UFS_BRASIL.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </CampoSelecao>
+          </div>
+
+          <div className="col-span-8 sm:col-span-2">
+            <Campo
+              rotulo="Código IBGE"
+              testId="empresa.ibge"
+              inputMode="numeric"
+              maxLength={7}
+              value={s.municipio_ibge}
+              erro={s.erros.municipio_ibge}
+              onChange={(e) =>
+                setS((atual) => ({
+                  ...atual,
+                  municipio_ibge: e.target.value.replace(/\D/g, '').slice(0, 7),
+                  erros: semChaves(atual.erros, 'municipio_ibge'),
+                }))
+              }
+            />
+          </div>
+
+          <div className="col-span-12 sm:col-span-3">
+            <CampoSelecao rotulo="Fuso horário" testId="empresa.fuso" value={s.fuso} erro={s.erros.fuso} onChange={(e) => setFuso(e.target.value)}>
+              {FUSOS_BRASIL.map(([v]) => (
+                <option key={v} value={v}>
+                  {rotuloCurtoDoFuso(v)}
+                </option>
+              ))}
+            </CampoSelecao>
+          </div>
+        </div>
       )}
 
       {s.etapa === 2 && (
@@ -570,6 +898,7 @@ function NovaEmpresaComPlano({
               planos={listaPlanos}
               escolha={s.escolha}
               aoMudar={mudarEscolha}
+              podeUsarPiloto={podeUsarPiloto}
               erros={{ ...s.erros, plano: s.erros.plano ?? s.problemasPlano?.join(' ') }}
             />
           )}
@@ -577,120 +906,16 @@ function NovaEmpresaComPlano({
       )}
 
       {s.etapa === 3 && (
-        <AdminInicial admin={s.admin} erros={s.erros} erroAdmin={s.erroAdmin} destacarSenha={s.destacarSenha} aoMudar={setAdmin} />
-      )}
-
-      {s.etapa === 4 && (
-        <div data-testid="empresa.conferencia" className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 md:col-span-6">
-            <Panel title="Empresa e CNPJ">
-              <dl className="m-0 flex flex-col gap-2.5 text-[14px]">
-                <div>
-                  <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Razão social</dt>
-                  <dd data-testid="empresa.resumo-razao" className="m-0 font-semibold break-words text-ink">
-                    {s.campos.razao_social || '—'}
-                  </dd>
-                </div>
-                {s.campos.nome_fantasia.trim() !== '' && (
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Nome fantasia</dt>
-                    <dd data-testid="empresa.resumo-fantasia" className="m-0 break-words text-ink">
-                      {s.campos.nome_fantasia}
-                    </dd>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">CNPJ</dt>
-                    <dd data-testid="empresa.resumo-cnpj" className="m-0 tabular-nums text-ink">
-                      {s.cnpj || '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Código / slug</dt>
-                    <dd data-testid="empresa.resumo-codigo" className="m-0 font-mono text-ink">
-                      {s.codigo ? codigoDaLicenca(s.codigo) : TEXTOS_ASSISTENTE_EMPRESA.codigoAutomaticoResumo}
-                    </dd>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">UF e fuso</dt>
-                    <dd data-testid="empresa.resumo-uf" className="m-0 text-ink">
-                      {s.campos.uf || '—'} · {rotuloCurtoDoFuso(s.fuso)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Porte</dt>
-                    <dd data-testid="empresa.resumo-porte" className="m-0 flex flex-wrap items-center gap-1.5 text-ink">
-                      {s.porte === 'MEI' && <Badge tone="neutral">MEI</Badge>}
-                      <span>{s.porte ? rotuloPorteEmpresa(s.porte) : '—'}</span>
-                    </dd>
-                  </div>
-                </div>
-              </dl>
-            </Panel>
-          </div>
-
-          <div className="col-span-12 md:col-span-6">
-            <Panel title="Plano, módulos e licenças">
-              <dl className="m-0 flex flex-col gap-2.5 text-[14px]">
-                <div>
-                  <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Plano</dt>
-                  <dd data-testid="empresa.resumo-plano" className="m-0 font-semibold text-ink">
-                    {planoEscolhido ? `${planoEscolhido.nome} · ${s.escolha.ciclo === 'anual' ? TEXTOS_PLANO.anual : TEXTOS_PLANO.mensal}` : '—'}
-                    {s.escolha.teste && planoEscolhido && planoEscolhido.dias_teste > 0 ? ` · ${planoEscolhido.dias_teste} dias de teste` : ''}
-                  </dd>
-                </div>
-                {planoEscolhido && (
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Licenças incluídas</dt>
-                    <dd className="m-0 text-ink-2">{licencasDoPlano(planoEscolhido)}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Adicionais</dt>
-                  <dd data-testid="empresa.resumo-adicionais" className="m-0 text-ink">
-                    {adicionaisEscolhidos.length > 0
-                      ? adicionaisEscolhidos.map((a) => `${nomeDoAdicionalNoPortal(a.adicional)} (${a.quantidade})`).join(' · ')
-                      : 'Nenhum'}
-                  </dd>
-                </div>
-                {total && (
-                  <div>
-                    <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Valor</dt>
-                    <dd data-testid="empresa.resumo-total" className="m-0 text-[15px] font-bold tabular-nums text-ink">
-                      {total}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </Panel>
-          </div>
-
-          <div className="col-span-12">
-            <Panel title="Administrador inicial">
-              <dl className="m-0 grid grid-cols-1 gap-3 text-[14px] sm:grid-cols-3">
-                <div>
-                  <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Nome</dt>
-                  <dd data-testid="empresa.resumo-admin-nome" className="m-0 font-semibold text-ink">
-                    {s.admin.nome || '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">E-mail</dt>
-                  <dd data-testid="empresa.resumo-admin-email" className="m-0 break-all text-ink">
-                    {s.admin.email || '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Senha inicial</dt>
-                  <dd className="m-0 text-ink-2">Definida (oculta)</dd>
-                </div>
-              </dl>
-            </Panel>
-          </div>
-        </div>
+        <AdminInicial
+          semPainel
+          admin={s.admin}
+          subdominio={s.slug_subdominio}
+          erros={s.erros}
+          erroAdmin={s.erroAdmin}
+          destacarSenha={s.destacarSenha}
+          aoMudar={setAdmin}
+          aoMudarOpcao={setAdminOpcao}
+        />
       )}
 
       {s.erro && (
@@ -702,31 +927,40 @@ function NovaEmpresaComPlano({
   );
 
   const renderBarraBotoes = (pedirFechar?: () => void) => (
-    <>
-      <div data-botoes-rodape className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full">
-        {s.etapa < 4 ? (
+    <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:w-full max-sm:flex-col-reverse max-sm:items-stretch">
+        {s.etapa < 3 ? (
           <Button
+            key="btn-continuar"
             type="button"
             variant="primary"
             data-testid="empresa.continuar"
             onClick={avancar}
             disabled={s.etapa === 1 && s.estadoCnpj === 'buscando'}
-            className="min-w-[120px] max-sm:h-11 max-sm:flex-1"
+            className="min-w-[120px] max-sm:h-11 max-sm:w-full"
           >
             {TEXTOS_ASSISTENTE_EMPRESA.continuar}
           </Button>
         ) : (
           <Button
+            key="btn-gravar"
             type="submit"
             form={idForm}
             variant="primary"
             data-testid="empresa.gravar"
             disabled={!podeCriar}
-            className="min-w-[132px] max-sm:h-11 max-sm:flex-1"
+            className="min-w-[132px] max-sm:h-11 max-sm:w-full"
           >
             {enviando ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
           </Button>
         )}
+        {total && s.etapa >= 2 && (
+          <span data-testid="empresa.total" className="text-[15px] font-semibold tabular-nums text-ink max-sm:w-full max-sm:text-left">
+            {total}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
         {s.etapa > 1 && (
           <Button type="button" data-testid="empresa.voltar" onClick={() => voltar()} disabled={enviando} className="max-sm:h-11 max-sm:flex-1">
             {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
@@ -745,12 +979,7 @@ function NovaEmpresaComPlano({
           </Button>
         )}
       </div>
-      {total && s.etapa >= 2 && (
-        <span data-testid="empresa.total" className="text-[15px] font-semibold tabular-nums text-ink sm:ml-auto">
-          {total}
-        </span>
-      )}
-    </>
+    </div>
   );
 
   if (emPopup && onClose) {
@@ -758,7 +987,6 @@ function NovaEmpresaComPlano({
       <MolduraPopupNovaEmpresa
         open={open}
         titulo={TEXTOS_NOVA_EMPRESA.titulo}
-        subtitulo={TEXTOS_ASSISTENTE_EMPRESA.subtituloEtapa(s.etapa)}
         alterado={assistenteAlterado(s)}
         onClose={onClose}
         confirmandoDescarteInicial={confirmandoDescarteInicial}
@@ -772,7 +1000,7 @@ function NovaEmpresaComPlano({
   return (
     <div className="flex flex-col gap-4">
       {corpoFormulario}
-      <div data-rodape className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+      <div data-rodape className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
         {renderBarraBotoes()}
       </div>
     </div>

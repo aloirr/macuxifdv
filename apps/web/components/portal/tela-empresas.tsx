@@ -15,7 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListaEmpresasSchema } from '@macuxi/platform-sdk';
 import { Badge, Button, CLASSE_CAMPO_BASE, cx, ErrorBlock, LoadingBlock, Notice, PageHeader, Panel, RodapeFixo, TableScroll, td, th } from '@macuxi/ui/web';
 
-import { chamarPortal, mensagemDoErro } from '@/lib/portal-api';
+import { chamarPortal, mensagemDoErro, sessaoAtivaPortal } from '@/lib/portal-api';
 import { ACOMPANHAR_ACAO_MS, rotuloDoStatus, TEXTOS_EMPRESA_ACOES, tomDoStatus, type EmpresaResumo } from '@/lib/portal-empresa-acoes';
 import { codigoDaLicenca, mascararCnpj } from '@/lib/portal-formato';
 import { usoDaConsulta } from '@/lib/vigia-sessao';
@@ -26,6 +26,7 @@ import {
   type EstadoAssistenteNovaEmpresa,
 } from '@/lib/portal-nova-empresa';
 import { TEXTOS_PLANO } from '@/lib/portal-planos';
+import { ehMasterNaSessao } from '@/lib/portal-perfis';
 import { ROTAS_PORTAL } from '@/lib/portal-rotas';
 import { BKO_EMPRESA_DADOS, comEmpresa, filtrarEmpresas } from '@/lib/portal-plataforma';
 import {
@@ -100,10 +101,15 @@ export function TelaEmpresas() {
   return pode ? <ListaEmpresas /> : <AbrindoAEmpresa />;
 }
 
-function sincronizarUrlLista(url: string) {
+function sincronizarUrlLista(abrirPopup: boolean) {
   if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') return;
   try {
-    window.history.replaceState(null, '', url);
+    const params = new URLSearchParams(window.location.search);
+    if (abrirPopup) params.set('novo', '1');
+    else params.delete('novo');
+    const qs = params.toString();
+    const destino = qs ? `${CAMINHO_EMPRESAS}?${qs}` : abrirPopup ? CAMINHO_NOVA_EMPRESA_POPUP : CAMINHO_EMPRESAS;
+    window.history.replaceState(null, '', destino);
   } catch {
     // ambiente sem history mutável (ex.: testes)
   }
@@ -133,6 +139,15 @@ export function ListaEmpresas({
   enviandoInicial = false,
 }: PropsListaEmpresas = {}) {
   const qc = useQueryClient();
+  const sessao = useSessaoPortal();
+  const sessaoAtiva = useQuery({
+    queryKey: ['portal', 'sessao-ativa', sessao?.tipo ?? '', sessao?.usuario?.nome ?? ''],
+    queryFn: sessaoAtivaPortal,
+    enabled: ehTimeMacuxi(sessao),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const podeUsarPiloto = ehMasterNaSessao(sessaoAtiva.data);
   const q = useEmpresas();
   const acoes = useAcoesDasEmpresas(CHAVE_EMPRESAS);
   const [busca, setBusca] = useState(buscaInicial);
@@ -153,17 +168,17 @@ export function ListaEmpresas({
 
   const abrirNovo = () => {
     setNovoAberto(true);
-    sincronizarUrlLista(CAMINHO_NOVA_EMPRESA_POPUP);
+    sincronizarUrlLista(true);
   };
 
   const fecharNovo = () => {
     setNovoAberto(false);
-    sincronizarUrlLista(CAMINHO_EMPRESAS);
+    sincronizarUrlLista(false);
   };
 
   const aoCriarEmpresa = (criada: EmpresaCriadaNoPortal) => {
     setNovoAberto(false);
-    sincronizarUrlLista(CAMINHO_EMPRESAS);
+    sincronizarUrlLista(false);
     setRecemCriada(criada);
     void qc.invalidateQueries({ queryKey: CHAVE_EMPRESAS });
   };
@@ -285,6 +300,7 @@ export function ListaEmpresas({
           open={novoAberto}
           onClose={fecharNovo}
           aoCriar={aoCriarEmpresa}
+          podeUsarPiloto={podeUsarPiloto}
           estadoInicial={estadoAssistenteInicial}
           confirmandoDescarteInicial={confirmandoDescarteInicial}
           enviandoInicial={enviandoInicial}

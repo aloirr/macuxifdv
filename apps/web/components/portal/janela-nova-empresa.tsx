@@ -3,10 +3,11 @@
 /**
  * Moldura ampla do assistente "Nova empresa" (FDV-UI-04):
  * - Mesma estética, largura e comportamento da `JanelaCadastro tamanho="grande"` (960 px no desktop; tela cheia abaixo de
- *   640 px com cabeçalho Azul noite), usando diretamente os primitivos oficiais de `@macuxi/ui/web` (`classesDoDialog`,
- *   `larguraDaJanela('grande')`, `CabecalhoDoDialog`, `ConfirmarPerigo`, `acaoAoFechar`, `focoInicialDaJanela`, `alvoDoTab`).
- * - Rodapé fixo único com botões juntos à esquerda (Regra F12): ação principal (`Continuar` / `Criar empresa`), `Voltar etapa`
- *   e `Cancelar`.
+ *   640 px com cabeçalho Azul noite e `← Voltar` 44 px), usando diretamente os primitivos oficiais de `@macuxi/ui/web`
+ *   (`classesDoDialog`, `larguraDaJanela('grande')`, `CabecalhoDoDialog`, `ConfirmarPerigo`, `acaoAoFechar`,
+ *   `focoInicialDaJanela`, `alvoDoTab`).
+ * - Rodapé fixo único com principal à esquerda (`Continuar` / `Criar empresa`) e secundários à direita (`Etapa anterior` e
+ *   `Cancelar`), conforme Regra F12.
  * - Guarda `alterado`: tentar fechar (`X`, `Esc`, `Cancelar`) com dados digitados abre `"Descartar as alterações?"`.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -71,9 +72,20 @@ export function MolduraPopupNovaEmpresa({
     if (!open) setConfirmando(false);
   }, [open]);
 
+  // Captura foco do gatilho e trava rolagem do fundo enquanto o modal inteiro estiver aberto (preserva retorno mesmo após ConfirmarPerigo)
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      prev?.focus?.();
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open || confirmando) return;
-    const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         pedirFecharRef.current();
@@ -96,7 +108,6 @@ export function MolduraPopupNovaEmpresa({
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
     };
   }, [open, confirmando]);
 
@@ -136,7 +147,7 @@ export function MolduraPopupNovaEmpresa({
         </div>
         <div
           data-rodape
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3.5 max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
           {rodape(pedirFechar)}
         </div>
@@ -158,8 +169,8 @@ export function MolduraPopupNovaEmpresa({
 }
 
 /**
- * Indicador horizontal de etapas no topo do corpo do assistente (grade de 4 colunas preenchendo toda a largura útil —
- * MENOS É MAIS). Etapas já concluídas permitem voltar diretamente preservando os valores.
+ * Indicador horizontal de etapas no topo do corpo do assistente (grade de 3 colunas preenchendo 100% da largura útil —
+ * MENOS É MAIS, paridade 1:1 com Macuxi ERP). Etapas já concluídas permitem voltar diretamente preservando os valores.
  */
 export function IndicadorEtapasNovaEmpresa({
   etapaAtual,
@@ -172,7 +183,7 @@ export function IndicadorEtapasNovaEmpresa({
 }) {
   return (
     <nav aria-label="Etapas do cadastro" data-testid="empresa.etapas" className="mb-4">
-      <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-4">
+      <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3">
         {ETAPAS_NOVA_EMPRESA.map((item) => {
           const atual = item.numero === etapaAtual;
           const concluida = item.numero < etapaAtual;
@@ -194,7 +205,7 @@ export function IndicadorEtapasNovaEmpresa({
             </>
           );
           const classesItem = cx(
-            'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors',
+            'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors max-sm:min-h-11',
             atual && 'border-accent bg-accent-soft/60 font-semibold text-ink',
             concluida && 'border-line bg-surface font-medium text-ink hover:bg-ground',
             !atual && !concluida && 'border-line bg-surface font-medium text-ink-2',

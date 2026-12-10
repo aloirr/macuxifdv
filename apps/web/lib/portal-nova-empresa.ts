@@ -1,12 +1,10 @@
 /**
- * "Nova empresa" do portal `config.` (spec docs/design/telas/portal-config-enxuto.md §4 e §11): corpo do
- * `POST /v1/plataforma/empresas-com-plano` (`CriarEmpresaComPlanoSchema`, ADR 0047), erros por campo em pt-BR e o aviso de sucesso
- * de uma vez só. Puro, para teste.
- * - Código da empresa = código da licença, UF + 4 dígitos (ex.: AM4821; migração 0068). O contrato de hoje ainda pede o `codigo`
- *   (o servidor não sorteia pela UF): o portal sorteia o número e confere antes com `simular: true` que o código é novo
- *   (`resultado: 'criado'`); código já em uso = sorteia outro. Sem o campo "Código" na tela.
- * - Sem `parametros` (R-20261114-122200: a empresa nasce com os padrões) e sem `modulos` (vêm do plano, RN-PLA-01).
- * - Administrador inicial (RN-CORE-34) com a senha na RN-CORE-32; a senha só vive no estado da tela (nunca em storage, URL ou log).
+ * "Nova empresa" do portal `config.` (T-0252, Paridade 1:1 com Macuxi ERP T-0240; ADR 0047 e ADR 0048):
+ * - 3 etapas (Dados e Endereço · Plano e Licenças · Administrador), sem campo manual de código da empresa.
+ * - O código interno legado é gerado automaticamente pela UF e CNPJ no backend/contrato (`gerarCodigoEmpresaAutomatico`),
+ *   enquanto a empresa é identificada pelo CNPJ e pelo Subdomínio (`<slug>.macuxifdv.com.br`).
+ * - Administrador inicial (RN-CORE-34) com login `<usuario>@<subdominio>.macuxifdv.com.br` e senha na regra global (8+ chars,
+ *   letra e caractere especial, RN-CORE-32). A senha só vive no estado da tela (nunca em storage, URL ou log).
  */
 import { ehUf } from '@macuxi/comum/endereco';
 import { faltasNaSenha, mensagemDaSenha, textoDoErroDaSenha } from '@macuxi/core/contracts';
@@ -14,16 +12,32 @@ import {
   AdminInicialEmpresaSchema,
   CriarEmpresaComPlanoRespostaSchema,
   CriarEmpresaComPlanoSchema,
+  DOMINIO_BASE_MACUXI,
+  fusoSugeridoPorUf,
+  gerarCodigoEmpresaAutomatico,
+  normalizarSlugSubdominio,
+  PADRAO_IDENTIFICADOR_USUARIO,
+  PADRAO_SLUG_SUBDOMINIO,
+  subdominioReservado,
   type ConsultaCnpjResposta,
   type CriarEmpresaComPlanoResposta,
+  type FichaInicialNovaEmpresa,
   type PorteEmpresa,
+  type RegimeTributario,
   type SituacaoCadastral,
 } from '@macuxi/platform-sdk';
 
 import { ErroPortal, type OpcoesChamada } from './portal-api';
 import { CAMPOS_VAZIOS, cnpjLiberaCriar, textoDoEstadoCnpj, type CamposDaReceita, type EstadoCnpj } from './portal-cnpj';
 import { codigoDaLicenca } from './portal-formato';
-import { adicionaisDaEscolha, ESCOLHA_VAZIA, errosDaEscolha, mensagensDosProblemas, type EscolhaDaTela } from './portal-planos';
+import {
+  adicionaisDaEscolha,
+  ESCOLHA_VAZIA,
+  errosDaEscolha,
+  mensagensDosProblemas,
+  modoInicioDaEscolha,
+  type EscolhaDaTela,
+} from './portal-planos';
 import { ROTAS_PORTAL } from './portal-rotas';
 
 export const TEXTOS_NOVA_EMPRESA = Object.freeze({
@@ -33,49 +47,104 @@ export const TEXTOS_NOVA_EMPRESA = Object.freeze({
   criando: 'Criando…',
   confira: 'Confira os campos marcados.',
   escolhaUf: 'Escolha a UF.',
-  // o código já está no cabeçalho da página da empresa (RD-2614)
   criada: 'Empresa criada.',
 });
 
-/** Etapas oficiais do assistente "Nova empresa" em popup amplo (FDV-UI-04). */
+/** Etapas oficiais do assistente "Nova empresa" em popup amplo (T-0252, Paridade 1:1 com ERP T-0240). */
 export const ETAPAS_NOVA_EMPRESA = Object.freeze([
-  { numero: 1, titulo: 'Empresa e CNPJ' },
-  { numero: 2, titulo: 'Plano, módulos e licenças' },
-  { numero: 3, titulo: 'Administrador inicial' },
-  { numero: 4, titulo: 'Conferência' },
+  { numero: 1, titulo: 'Dados e Endereço' },
+  { numero: 2, titulo: 'Plano e Licenças' },
+  { numero: 3, titulo: 'Administrador' },
 ] as const);
 
 export type EtapaNovaEmpresa = (typeof ETAPAS_NOVA_EMPRESA)[number]['numero'];
 
 export const TEXTOS_ASSISTENTE_EMPRESA = Object.freeze({
   continuar: 'Continuar',
-  voltarEtapa: 'Voltar etapa',
+  voltarEtapa: 'Etapa anterior',
   cancelar: 'Cancelar',
   subtituloEtapa: (etapa: EtapaNovaEmpresa) => {
     const item = ETAPAS_NOVA_EMPRESA[etapa - 1] ?? ETAPAS_NOVA_EMPRESA[0];
     return `Etapa ${etapa} de ${ETAPAS_NOVA_EMPRESA.length} · ${item.titulo}`;
   },
-  codigoPlaceholder: 'Automático (UF + 4 dígitos)',
+  subdominioInvalido: 'Use de 2 a 32 letras minúsculas, dígitos ou hífen (sem hífen nas pontas).',
+  subdominioReservado: 'Este subdomínio é reservado pela plataforma. Escolha outro.',
+  subdominioEmUso: 'Este subdomínio já está em uso por outra empresa.',
   codigoInvalido: 'Use de 2 a 40 letras minúsculas, dígitos ou hífen.',
-  codigoEmUso: 'Este código já está em uso. Escolha outro ou deixe em branco.',
-  codigoAutomaticoResumo: 'Automático (gerado pela UF)',
+  codigoEmUso: 'Este código já está em uso. Tente novamente.',
   cnpjObrigatorio: 'Consulte um CNPJ ativo na Receita para continuar.',
   cnpjBuscando: 'Aguarde a consulta na Receita.',
   criadaNaLista: (razaoSocial: string, codigo: string) => `Empresa ${razaoSocial} (${codigoDaLicenca(codigo)}) criada.`,
   seloNova: 'Nova',
 });
 
-/** Textos do bloco "Administrador da empresa" (§4 item 3; RD-0272), os mesmos no passo antigo (RD-2620). */
 export const TEXTOS_ADMIN = Object.freeze({
   titulo: 'Administrador da empresa',
   passeASenha: 'Passe esta senha ao administrador.',
   faltaAdmin: 'Informe o administrador da empresa.',
-  nomeVazio: 'Informe o nome.',
-  emailVazio: 'Informe o e-mail.',
+  nomeVazio: 'Informe o nome completo.',
+  emailVazio: 'Informe o usuário ou e-mail.',
   senhaVazia: 'Informe a senha inicial.',
   nomeCurto: 'Informe o nome, de 2 a 120 caracteres.',
-  emailInvalido: 'Informe um e-mail válido, como nome@empresa.com.br.',
+  emailInvalido: 'Informe um usuário/e-mail válido.',
+  emailEmOutraEmpresa: 'Este e-mail já está em uso por outra empresa.',
 });
+
+export const OPCOES_REGIME_TRIBUTARIO_PORTAL: readonly { valor: RegimeTributario; rotulo: string }[] = Object.freeze([
+  { valor: 'simples', rotulo: 'Simples Nacional' },
+  { valor: 'mei', rotulo: 'MEI' },
+  { valor: 'normal', rotulo: 'Regime normal (Lucro Presumido / Real)' },
+]);
+
+const CODIGO_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const EMAIL_BASICO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Normaliza a entrada do subdomínio da empresa (`^[a-z0-9-]{0,32}$`). */
+export function normalizarSubdominio(valor: string): string {
+  return valor
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 32);
+}
+
+/** Sugere subdomínio limpo a partir do nome fantasia ou razão social, usando a regra oficial do SDK. */
+export function sugerirSubdominio(texto: string): string {
+  const limpo = normalizarSlugSubdominio(texto);
+  if (!limpo || subdominioReservado(limpo)) return '';
+  return limpo;
+}
+
+/** Valida subdomínio corporativo opcional (se preenchido, precisa ser válido e não reservado no SDK). */
+export function erroDoSubdominio(valor: string): string | null {
+  const limpo = valor.trim().toLowerCase();
+  if (!limpo) return null;
+  if (limpo.length < 2 || !PADRAO_SLUG_SUBDOMINIO.test(limpo)) return TEXTOS_ASSISTENTE_EMPRESA.subdominioInvalido;
+  if (subdominioReservado(limpo)) return TEXTOS_ASSISTENTE_EMPRESA.subdominioReservado;
+  return null;
+}
+
+/** Normaliza identificador local do usuário (antes do `@`; descarta domínio colado após `@`). */
+export function normalizarUsuarioCorporativo(valor: string): string {
+  const local = valor.split('@')[0] ?? '';
+  return local
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '')
+    .slice(0, 64);
+}
+
+/** Monta e-mail corporativo completo a partir do identificador e subdomínio da empresa. */
+export function montarEmailCorporativoFdv(usuarioOuEmail: string, subdominio: string): string {
+  const limpo = usuarioOuEmail.trim().toLowerCase();
+  if (!limpo) return '';
+  if (limpo.includes('@')) return limpo;
+  const slug = subdominio.trim().toLowerCase();
+  return slug ? `${limpo}@${slug}.${DOMINIO_BASE_MACUXI}` : `${limpo}@${DOMINIO_BASE_MACUXI}`;
+}
 
 /** Cópia de `e` sem as chaves dadas (o erro antigo do campo some ao digitar). */
 export function semChaves(e: Record<string, string>, ...ks: string[]): Record<string, string> {
@@ -84,11 +153,13 @@ export function semChaves(e: Record<string, string>, ...ks: string[]): Record<st
 
 export interface AdminDoForm {
   nome: string;
+  /** Pode ser identificador (`nome.sobrenome`) combinado ao `@subdominio.macuxifdv.com.br` ou e-mail completo. */
   email: string;
   senha: string;
+  deve_trocar_senha?: boolean;
+  ativar_email_corporativo?: boolean;
 }
 
-/** O que a tela manda (os outros campos da Receita, como endereço e CNAE, só aparecem: o contrato da empresa não os tem). */
 export interface FormNovaEmpresa {
   cnpj: string;
   razao_social: string;
@@ -96,72 +167,66 @@ export interface FormNovaEmpresa {
   fuso: string;
   escolha: EscolhaDaTela;
   admin: AdminDoForm;
-  /** Chave de idempotência da assinatura (`EscolhaNaCriacaoSchema.pedido_id`), gerada no portal. */
   pedido_id: string;
-  /** Código/slug opcional digitado pelo operador; vazio = sorteado automaticamente pela UF. */
+  slug_subdominio?: string;
+  ficha?: FichaInicialNovaEmpresa;
+  /** Código interno opcional (mantido apenas para retrocompatibilidade de testes; não é digitado na UI). */
   codigo?: string;
 }
 
-/** Resultado retornado à `ListaEmpresas` após criar a empresa sem navegar para fora. */
 export interface EmpresaCriadaNoPortal {
   tenant_id: string;
   codigo: string;
+  slug_subdominio?: string | null;
   razao_social: string;
 }
 
-/** Mesmo formato aceito pelo `CodigoTenant` do SDK (2 a 40 letras minúsculas, dígitos ou hífen). */
-const CODIGO_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
-
-/** Normaliza a digitação do campo opcional de código/slug (minúsculas, letras, dígitos e hífen, até 40 chars). */
+/** Mantido para compatibilidade com testes existentes. */
 export function normalizarCodigoSlug(valor: string): string {
-  return valor
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '')
-    .slice(0, 40);
+  return normalizarSubdominio(valor);
 }
 
-/** Erro do código/slug opcional (vazio = válido, pois será sorteado pela UF). */
 export function erroDoCodigoOpcional(valor: string): string | null {
   const limpo = valor.trim().toLowerCase();
   if (!limpo) return null;
   return CODIGO_SLUG_RE.test(limpo) ? null : TEXTOS_ASSISTENTE_EMPRESA.codigoInvalido;
 }
 
-/** Porte extraído da consulta da Receita, inferindo `MEI` também pelo `regime_tributario`. */
 export function porteDaConsulta(r: Pick<ConsultaCnpjResposta, 'porte' | 'regime_tributario'>): PorteEmpresa | null {
   if (r.porte) return r.porte;
   return r.regime_tributario === 'mei' ? 'MEI' : null;
 }
 
-/**
- * Código da licença sorteado para a UF: sigla + 4 dígitos (0000 a 9999), em minúsculas no corpo (o `CodigoTenant` do contrato
- * normaliza; a tela e o login mostram em maiúsculas). `n` fora de 0..9999 = erro de quem chama.
- */
 export function codigoDaUf(uf: string, n: number): string {
   if (!ehUf(uf) || !Number.isInteger(n) || n < 0 || n > 9_999) throw new RangeError('codigoDaUf: UF ou número inválido');
   return `${uf.toLowerCase()}${String(n).padStart(4, '0')}`;
 }
 
-/** Tentativas de sorteio antes de desistir (cada uma é um `simular`). */
 export const SORTEIOS_DO_CODIGO = 5;
 
-/** O `simular` confirma que o código é novo só com `resultado: 'criado'` (outro resultado = código de uma empresa que já existe). */
 export const codigoLivre = (r: Pick<CriarEmpresaComPlanoResposta, 'resultado'>): boolean => r.resultado === 'criado';
 
-/**
- * Erros do administrador por campo (`admin.nome`, `admin.email`, `admin.senha`): vazio, formato do contrato e a RN-CORE-32 pela
- * regra do Core; a API revalida. Senha vazia: só "Informe a senha inicial." (RD-0272).
- */
-export function errosDoAdmin(a: AdminDoForm): Record<string, string> {
+export function errosDoAdmin(a: AdminDoForm, slugSubdominio = ''): Record<string, string> {
   const e: Record<string, string> = {};
   if (!a.nome.trim()) e['admin.nome'] = TEXTOS_ADMIN.nomeVazio;
-  if (!a.email.trim()) e['admin.email'] = TEXTOS_ADMIN.emailVazio;
+  const emailBruto = a.email.trim().toLowerCase();
+  const emailResolvido = montarEmailCorporativoFdv(a.email, slugSubdominio);
+  if (!emailBruto) e['admin.email'] = TEXTOS_ADMIN.emailVazio;
+  else if (slugSubdominio.trim() && !emailBruto.includes('@') && !PADRAO_IDENTIFICADOR_USUARIO.test(emailBruto)) {
+    e['admin.email'] = TEXTOS_ADMIN.emailInvalido;
+  }
   if (!a.senha) e['admin.senha'] = TEXTOS_ADMIN.senhaVazia;
   else {
     const m = mensagemDaSenha(faltasNaSenha(a.senha), a.senha);
     if (m) e['admin.senha'] = m;
   }
-  const p = AdminInicialEmpresaSchema.safeParse({ nome: a.nome, email: a.email, senha: a.senha });
+  const p = AdminInicialEmpresaSchema.safeParse({
+    nome: a.nome,
+    email: emailResolvido,
+    senha: a.senha,
+    deve_trocar_senha: a.deve_trocar_senha,
+    ativar_email_corporativo: a.ativar_email_corporativo,
+  });
   if (!p.success) {
     for (const i of p.error.issues) {
       const campo = String(i.path[0] ?? '');
@@ -172,45 +237,80 @@ export function errosDoAdmin(a: AdminDoForm): Record<string, string> {
   return e;
 }
 
-/** Corpo do `POST /v1/plataforma/empresas-com-plano` com o código sorteado; `simular` confere sem gravar. */
-export function corpoDaNovaEmpresa(f: FormNovaEmpresa, codigo: string, simular: boolean): unknown {
+/** Corpo do `POST /v1/plataforma/empresas-com-plano` com ficha cadastral completa e subdomínio (T-0252). */
+export function corpoDaNovaEmpresa(
+  f: FormNovaEmpresa,
+  codigo: string,
+  simular: boolean,
+  opcoes?: { podeUsarPiloto?: boolean },
+): unknown {
+  const slug = f.slug_subdominio?.trim().toLowerCase() || undefined;
+  let modo = modoInicioDaEscolha(f.escolha);
+  if (modo === 'piloto' && opcoes?.podeUsarPiloto === false) modo = 'ativa';
+  const emailAdmin = montarEmailCorporativoFdv(f.admin.email, slug ?? '');
   return {
-    codigo,
+    codigo: codigo || gerarCodigoEmpresaAutomatico(f.uf, f.cnpj),
+    ...(slug ? { slug_subdominio: slug } : {}),
     razao_social: f.razao_social.trim(),
     cnpj: f.cnpj,
     fuso: f.fuso,
-    // sem `trim` na senha (RN-CORE-32); o e-mail o contrato normaliza
-    admin: { nome: f.admin.nome.trim(), email: f.admin.email.trim(), senha: f.admin.senha },
-    assinatura: { plano: f.escolha.plano, ciclo: f.escolha.ciclo, adicionais: adicionaisDaEscolha(f.escolha), com_teste: f.escolha.teste, pedido_id: f.pedido_id },
+    ...(f.ficha ? { ficha: f.ficha } : {}),
+    admin: {
+      nome: f.admin.nome.trim(),
+      email: emailAdmin,
+      senha: f.admin.senha,
+      ...(f.admin.deve_trocar_senha !== undefined ? { deve_trocar_senha: f.admin.deve_trocar_senha } : {}),
+      ...(f.admin.ativar_email_corporativo !== undefined ? { ativar_email_corporativo: f.admin.ativar_email_corporativo } : {}),
+    },
+    assinatura: {
+      plano: f.escolha.plano,
+      ciclo: f.escolha.ciclo,
+      adicionais: adicionaisDaEscolha(f.escolha),
+      com_teste: modo === 'teste_14_dias',
+      modo_inicio: modo,
+      pedido_id: f.pedido_id,
+    },
     simular,
   };
 }
 
-/** Mensagens em pt-BR para as falhas do Zod nos campos da empresa. */
 const MENSAGEM_DO_CAMPO = Object.freeze({
   razao_social: 'Informe a razão social, de 2 a 200 caracteres.',
   cnpj: 'CNPJ inválido. Confira os 14 dígitos.',
   fuso: 'Escolha o fuso da empresa.',
+  cep: 'CEP deve ter 8 dígitos.',
+  municipio_ibge: 'Código IBGE deve ter 7 dígitos.',
+  inscricao_estadual: 'Inscrição estadual inválida (use de 2 a 14 dígitos ou marque Isento).',
+  email: 'Informe um e-mail fiscal válido.',
+  telefone: 'Informe um telefone válido com DDD (10 ou 11 dígitos).',
 });
 
-/** Erros por campo do formulário inteiro (empresa, UF, código opcional, plano, adicionais e administrador). */
-export function errosDaNovaEmpresa(f: FormNovaEmpresa): Record<string, string> {
+export function errosDaNovaEmpresa(f: FormNovaEmpresa, opcoes?: { podeUsarPiloto?: boolean }): Record<string, string> {
   const e: Record<string, string> = {};
   if (!ehUf(f.uf)) e.uf = TEXTOS_NOVA_EMPRESA.escolhaUf;
+  const erroSub = erroDoSubdominio(f.slug_subdominio ?? '');
+  if (erroSub) e.slug_subdominio = erroSub;
   const erroCod = erroDoCodigoOpcional(f.codigo ?? '');
   if (erroCod) e.codigo = erroCod;
-  // o código ainda não foi sorteado aqui: um válido só para conferir o resto do corpo
-  const p = CriarEmpresaComPlanoSchema.safeParse(corpoDaNovaEmpresa(f, 'am0000', false));
+  const p = CriarEmpresaComPlanoSchema.safeParse(corpoDaNovaEmpresa(f, 'am0000', false, opcoes));
   if (!p.success) {
     for (const i of p.error.issues) {
       const k = String(i.path[0] ?? '');
       if (k === 'razao_social' || k === 'cnpj' || k === 'fuso') e[k] ??= MENSAGEM_DO_CAMPO[k];
+      else if (k === 'slug_subdominio') e.slug_subdominio ??= TEXTOS_ASSISTENTE_EMPRESA.subdominioInvalido;
+      else if (k === 'ficha') {
+        const sub = String(i.path[1] ?? '');
+        if (sub === 'cep' || sub === 'municipio_ibge' || sub === 'inscricao_estadual' || sub === 'email' || sub === 'telefone') {
+          e[sub] ??= MENSAGEM_DO_CAMPO[sub];
+        } else if (sub) {
+          e[sub] ??= i.message;
+        }
+      }
     }
   }
-  return { ...e, ...errosDaEscolha(f.escolha), ...errosDoAdmin(f.admin) };
+  return { ...e, ...errosDaEscolha(f.escolha), ...errosDoAdmin(f.admin, f.slug_subdominio ?? '') };
 }
 
-/** Validação pura da Etapa 1 (Empresa e CNPJ), aceitando MEI e razão social longa (> 60 caracteres, até 200). */
 export function errosDaEtapa1(dados: {
   cnpj: string;
   estadoCnpj: EstadoCnpj;
@@ -218,7 +318,14 @@ export function errosDaEtapa1(dados: {
   razao_social: string;
   uf: string;
   fuso: string;
-  codigo: string;
+  slug_subdominio?: string;
+  cep?: string;
+  municipio_ibge?: string;
+  inscricao_estadual?: string;
+  ie_isento?: boolean;
+  email?: string;
+  telefone?: string;
+  codigo?: string;
 }): Record<string, string> {
   const e: Record<string, string> = {};
   if (!cnpjLiberaCriar(dados.estadoCnpj)) {
@@ -229,31 +336,60 @@ export function errosDaEtapa1(dados: {
   if (razao.length < 2 || razao.length > 200) e.razao_social = MENSAGEM_DO_CAMPO.razao_social;
   if (!ehUf(dados.uf)) e.uf = TEXTOS_NOVA_EMPRESA.escolhaUf;
   if (dados.fuso.trim().length < 3) e.fuso = MENSAGEM_DO_CAMPO.fuso;
-  const erroCod = erroDoCodigoOpcional(dados.codigo);
+  const erroSub = erroDoSubdominio(dados.slug_subdominio ?? '');
+  if (erroSub) e.slug_subdominio = erroSub;
+  if (!dados.ie_isento) {
+    const ieBruta = (dados.inscricao_estadual ?? '').trim();
+    if (ieBruta) {
+      const ieDig = ieBruta.replace(/\D/g, '');
+      if (ieDig.length < 2 || ieDig.length > 14) e.inscricao_estadual = MENSAGEM_DO_CAMPO.inscricao_estadual;
+    }
+  }
+  const emailFiscal = (dados.email ?? '').trim();
+  if (emailFiscal && !EMAIL_BASICO_RE.test(emailFiscal)) e.email = MENSAGEM_DO_CAMPO.email;
+  const telDig = (dados.telefone ?? '').replace(/\D/g, '');
+  if (telDig && (telDig.length < 10 || telDig.length > 11)) e.telefone = MENSAGEM_DO_CAMPO.telefone;
+  const cepDig = (dados.cep ?? '').replace(/\D/g, '');
+  if (cepDig && cepDig.length !== 8) e.cep = MENSAGEM_DO_CAMPO.cep;
+  const ibgeDig = (dados.municipio_ibge ?? '').replace(/\D/g, '');
+  if (ibgeDig && ibgeDig.length !== 7) e.municipio_ibge = MENSAGEM_DO_CAMPO.municipio_ibge;
+  const erroCod = erroDoCodigoOpcional(dados.codigo ?? '');
   if (erroCod) e.codigo = erroCod;
   return e;
 }
 
-/** Validação pura da Etapa 2 (Plano, módulos e licenças). */
 export function errosDaEtapa2(escolha: EscolhaDaTela): Record<string, string> {
   return errosDaEscolha(escolha);
 }
 
-/** Validação pura da Etapa 3 (Administrador inicial). */
-export function errosDaEtapa3(admin: AdminDoForm): Record<string, string> {
-  return errosDoAdmin(admin);
+export function errosDaEtapa3(admin: AdminDoForm, slugSubdominio = ''): Record<string, string> {
+  return errosDoAdmin(admin, slugSubdominio);
 }
 
-/** Estado completo do assistente em popup, preservado ao avançar e voltar entre as 4 etapas. */
 export interface EstadoAssistenteNovaEmpresa {
   etapa: EtapaNovaEmpresa;
   cnpj: string;
   estadoCnpj: EstadoCnpj;
   situacao: SituacaoCadastral | null;
   campos: CamposDaReceita;
+  slug_subdominio: string;
+  subdominioEditado: boolean;
+  /** Mantido apenas para compatibilidade interna de testes antigos; não é exibido na UI. */
   codigo: string;
   cnae: string;
+  cnaeCodigo: string;
+  cnaeDescricao: string;
   porte: PorteEmpresa | null;
+  regime_tributario: RegimeTributario | '';
+  inscricao_estadual: string;
+  ie_isento: boolean;
+  inscricao_municipal: string;
+  cep: string;
+  logradouro: string;
+  numero: string;
+  complemento: string;
+  bairro: string;
+  municipio_ibge: string;
   fuso: string;
   escolha: EscolhaDaTela;
   admin: AdminDoForm;
@@ -272,12 +408,26 @@ export function criarEstadoInicialAssistente(pedidoId: string, parcial: Partial<
     estadoCnpj: 'vazio',
     situacao: null,
     campos: { ...CAMPOS_VAZIOS },
+    slug_subdominio: '',
+    subdominioEditado: false,
     codigo: '',
     cnae: '',
+    cnaeCodigo: '',
+    cnaeDescricao: '',
     porte: null,
+    regime_tributario: '',
+    inscricao_estadual: '',
+    ie_isento: false,
+    inscricao_municipal: '',
+    cep: '',
+    logradouro: '',
+    numero: '',
+    complemento: '',
+    bairro: '',
+    municipio_ibge: '',
     fuso: 'America/Manaus',
     escolha: { ...ESCOLHA_VAZIA, adicionais: {} },
-    admin: { nome: '', email: '', senha: '' },
+    admin: { nome: '', email: '', senha: '', deve_trocar_senha: true, ativar_email_corporativo: false },
     pedidoId,
     erros: {},
     erro: null,
@@ -288,18 +438,54 @@ export function criarEstadoInicialAssistente(pedidoId: string, parcial: Partial<
   };
 }
 
-/** Indica se houve qualquer dado digitado ou selecionado no assistente (alimenta a guarda "Descartar as alterações?"). */
-export function assistenteAlterado(s: Pick<EstadoAssistenteNovaEmpresa, 'cnpj' | 'campos' | 'codigo' | 'fuso' | 'escolha' | 'admin'>): boolean {
+/** Constrói a ficha estruturada enviada no payload de `POST /v1/plataforma/empresas-com-plano`. */
+export function montarFichaDoAssistente(s: EstadoAssistenteNovaEmpresa): FichaInicialNovaEmpresa {
+  const ie = s.ie_isento ? 'ISENTO' : s.inscricao_estadual.trim() || null;
+  const cepDig = s.cep.replace(/\D/g, '');
+  const ibgeDig = s.municipio_ibge.replace(/\D/g, '');
+  return {
+    nome_fantasia: s.campos.nome_fantasia.trim() || null,
+    logradouro: s.logradouro.trim() || s.campos.endereco.trim() || null,
+    numero: s.numero.trim() || null,
+    complemento: s.complemento.trim() || null,
+    bairro: s.bairro.trim() || null,
+    municipio: s.campos.municipio.trim() || null,
+    municipio_ibge: ibgeDig.length === 7 ? ibgeDig : null,
+    uf: s.campos.uf.trim().toUpperCase() || null,
+    cep: cepDig.length === 8 ? cepDig : null,
+    telefone: s.campos.telefone.trim() || null,
+    email: s.campos.email.trim() || null,
+    inscricao_estadual: ie,
+    inscricao_municipal: s.inscricao_municipal.trim() || null,
+    porte: s.porte ?? null,
+    regime_tributario: s.regime_tributario || null,
+    cnae_principal: s.cnaeCodigo.trim() || null,
+    cnae_principal_descricao: s.cnaeDescricao.trim() || null,
+    situacao_cadastral: s.situacao ?? null,
+  };
+}
+
+export function assistenteAlterado(
+  s: Pick<EstadoAssistenteNovaEmpresa, 'cnpj' | 'campos' | 'slug_subdominio' | 'codigo' | 'fuso' | 'escolha' | 'admin' | 'cep' | 'logradouro'>,
+): boolean {
   if (s.cnpj.trim() !== '') return true;
+  if (s.slug_subdominio.trim() !== '') return true;
   if (s.codigo.trim() !== '') return true;
+  if (s.cep.trim() !== '' || s.logradouro.trim() !== '') return true;
   if (s.fuso !== 'America/Manaus') return true;
   if (Object.values(s.campos).some((v) => v.trim() !== '')) return true;
-  if (s.escolha.plano !== null || s.escolha.ciclo !== 'mensal' || s.escolha.teste || Object.keys(s.escolha.adicionais).length > 0) return true;
+  if (
+    s.escolha.plano !== null ||
+    s.escolha.ciclo !== 'mensal' ||
+    s.escolha.teste ||
+    (s.escolha.modo_inicio && s.escolha.modo_inicio !== 'ativa') ||
+    Object.keys(s.escolha.adicionais).length > 0
+  )
+    return true;
   if (s.admin.nome.trim() !== '' || s.admin.email.trim() !== '' || s.admin.senha !== '') return true;
   return false;
 }
 
-/** Avança uma etapa no assistente validando somente os campos da etapa atual e preservando 100% dos valores digitados. */
 export function avancarEtapaAssistente(s: EstadoAssistenteNovaEmpresa): EstadoAssistenteNovaEmpresa {
   if (s.etapa === 1) {
     const erros = errosDaEtapa1({
@@ -309,6 +495,13 @@ export function avancarEtapaAssistente(s: EstadoAssistenteNovaEmpresa): EstadoAs
       razao_social: s.campos.razao_social,
       uf: s.campos.uf,
       fuso: s.fuso,
+      slug_subdominio: s.slug_subdominio,
+      cep: s.cep,
+      municipio_ibge: s.municipio_ibge,
+      inscricao_estadual: s.inscricao_estadual,
+      ie_isento: s.ie_isento,
+      email: s.campos.email,
+      telefone: s.campos.telefone,
       codigo: s.codigo,
     });
     if (Object.keys(erros).length > 0) return { ...s, erros, erro: TEXTOS_NOVA_EMPRESA.confira };
@@ -319,22 +512,14 @@ export function avancarEtapaAssistente(s: EstadoAssistenteNovaEmpresa): EstadoAs
     if (Object.keys(erros).length > 0) return { ...s, erros, erro: TEXTOS_NOVA_EMPRESA.confira };
     return { ...s, etapa: 3, erros: {}, erro: null, problemasPlano: null };
   }
-  if (s.etapa === 3) {
-    const erros = errosDaEtapa3(s.admin);
-    const destacarSenha = s.admin.senha !== '' && faltasNaSenha(s.admin.senha).length > 0;
-    if (Object.keys(erros).length > 0) return { ...s, erros, erro: TEXTOS_NOVA_EMPRESA.confira, destacarSenha };
-    return { ...s, etapa: 4, erros: {}, erro: null, erroAdmin: null, destacarSenha: false };
-  }
   return s;
 }
 
-/** Volta uma etapa (ou vai para etapa anterior) preservando 100% dos valores digitados. */
 export function voltarEtapaAssistente(s: EstadoAssistenteNovaEmpresa, destino?: EtapaNovaEmpresa): EstadoAssistenteNovaEmpresa {
-  const proxima = destino && destino < s.etapa ? destino : ((Math.max(1, s.etapa - 1) as EtapaNovaEmpresa));
+  const proxima = destino && destino < s.etapa ? destino : (Math.max(1, s.etapa - 1) as EtapaNovaEmpresa);
   return { ...s, etapa: proxima, erro: null };
 }
 
-/** Trava síncrona reentrante contra duplo clique no envio (bloqueia chamadas concorrentes antes do re-render). */
 export function criarTravaDeEnvio() {
   let ocupada = false;
   return async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
@@ -348,21 +533,21 @@ export function criarTravaDeEnvio() {
   };
 }
 
-/** Tipo injetável da chamada ao portal (permite testar criação, sorteio de código e trava de duplo clique sem rede). */
 export type ChamarPortalFn = <T = unknown>(caminho: string, opcoes?: OpcoesChamada<T>) => Promise<T>;
 
-/** Executa a conferência de código livre (`simular: true`) e a criação (`simular: false`) em `POST /v1/plataforma/empresas-com-plano`. */
+/** Executa a criação atômica em `POST /v1/plataforma/empresas-com-plano` gerando o código interno pela UF automaticamente. */
 export async function executarCriacaoEmpresaComPlano(
   form: FormNovaEmpresa,
-  deps: { chamar: ChamarPortalFn; sortearNumero: () => number },
+  deps: { chamar: ChamarPortalFn; sortearNumero: () => number; podeUsarPiloto?: boolean },
 ): Promise<EmpresaCriadaNoPortal> {
   const codigoManual = form.codigo?.trim().toLowerCase() ?? '';
   let codigoEscolhido: string | null = null;
+  const opcoes = deps.podeUsarPiloto !== undefined ? { podeUsarPiloto: deps.podeUsarPiloto } : undefined;
 
   if (codigoManual) {
     const previa = await deps.chamar(ROTAS_PORTAL.empresaComPlano, {
       metodo: 'POST',
-      corpo: corpoDaNovaEmpresa(form, codigoManual, true),
+      corpo: corpoDaNovaEmpresa(form, codigoManual, true, opcoes),
       schema: CriarEmpresaComPlanoRespostaSchema,
     });
     if (!codigoLivre(previa)) throw new ErroPortal(409, 'CODIGO_EM_USO', TEXTOS_ASSISTENTE_EMPRESA.codigoEmUso);
@@ -372,7 +557,7 @@ export async function executarCriacaoEmpresaComPlano(
       const candidato = codigoDaUf(form.uf, deps.sortearNumero());
       const previa = await deps.chamar(ROTAS_PORTAL.empresaComPlano, {
         metodo: 'POST',
-        corpo: corpoDaNovaEmpresa(form, candidato, true),
+        corpo: corpoDaNovaEmpresa(form, candidato, true, opcoes),
         schema: CriarEmpresaComPlanoRespostaSchema,
       });
       if (codigoLivre(previa)) {
@@ -386,7 +571,7 @@ export async function executarCriacaoEmpresaComPlano(
 
   const resposta = await deps.chamar(ROTAS_PORTAL.empresaComPlano, {
     metodo: 'POST',
-    corpo: corpoDaNovaEmpresa(form, codigoEscolhido, false),
+    corpo: corpoDaNovaEmpresa(form, codigoEscolhido, false, opcoes),
     schema: CriarEmpresaComPlanoRespostaSchema,
   });
 
@@ -395,14 +580,11 @@ export async function executarCriacaoEmpresaComPlano(
   return {
     tenant_id: resposta.tenant_id,
     codigo: resposta.codigo,
+    slug_subdominio: resposta.slug_subdominio ?? form.slug_subdominio ?? null,
     razao_social: form.razao_social.trim(),
   };
 }
 
-/**
- * Erro 422 da API no administrador: `RN-CORE-34` = falta o administrador (aviso no topo do bloco); `RN-CORE-32` = a senha não
- * serve (texto da fonte única do Core, embaixo do campo). Outro erro: `null`.
- */
 export function erroDoAdminNaApi(x: unknown, senha: string): { bloco: string } | { senha: string } | null {
   if (!(x instanceof ErroPortal) || x.status !== 422) return null;
   if (x.codigo === 'RN-CORE-34') return { bloco: TEXTOS_ADMIN.faltaAdmin };
@@ -410,15 +592,11 @@ export function erroDoAdminNaApi(x: unknown, senha: string): { bloco: string } |
   return null;
 }
 
-/** Problemas do plano no 422 (`PLANO_*`, `ADICIONAL_*`; `detalhes.problemas[].mensagem`): uma linha por item, no cartão do plano. */
 export function problemasDoPlano(x: unknown): string[] | null {
   if (!(x instanceof ErroPortal) || x.status !== 422 || !/^(PLANO_|ADICIONAL_)/.test(x.codigo)) return null;
   return mensagensDosProblemas(x.detalhes, x.message);
 }
 
-// ---------------------------------------------------------------------------------------------------------------- aviso, uma vez
-
-/** Empresa recém-criada → código, só na memória da aba: a página da empresa mostra o aviso uma vez e o retira. */
 const criadas = new Map<string, string>();
 export function guardarEmpresaCriada(tenantId: string, codigo: string): void {
   criadas.set(tenantId, codigo);
@@ -428,3 +606,5 @@ export function retirarEmpresaCriada(tenantId: string): string | null {
   criadas.delete(tenantId);
   return c;
 }
+
+export { fusoSugeridoPorUf };

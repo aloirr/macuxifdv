@@ -99,7 +99,7 @@ describe('diálogo "Escolher plano" (empresa sem plano, v1.0.27)', () => {
     const html = renderizar(<DialogoEscolherPlano tenant={TENANT} aoFechar={() => undefined} />);
     expect(html).toContain('data-testid="empresa-plano.escolher-dialogo"');
     for (const c of ['light', 'pme', 'enterprise', 'corporate']) expect(html).toContain(`data-testid="empresa.plano-${c}"`);
-    expect(html).toContain('data-testid="empresa.teste"');
+    expect(html).toContain('data-testid="empresa.modo-inicio"');
     expect(html).not.toContain('>Atual<');
     // sem plano escolhido: nem o "Escolha o plano." de erro, nem o Total
     expect(html).not.toContain('empresa.plano-erro');
@@ -116,7 +116,8 @@ describe('diálogo "Trocar de plano" (§11.4)', () => {
     for (const c of ['light', 'pme', 'enterprise', 'corporate']) expect(html).toContain(`data-testid="empresa.plano-${c}"`);
     expect(html.match(/>Atual</g)).toHaveLength(1);
     expect(html).toContain('30 vendedores');
-    expect(html).toContain('3 gestores · 5 BKO');
+    expect(html).toContain('3 gestores · 5 retaguarda');
+    expect(html).not.toContain('BKO');
     expect(html.match(/>Quantidade</g)).toHaveLength(1);
     expect(html).toContain('aria-label="Quantidade de Promotor Avulso"');
     expect(html).toContain('R$ 80,00 por licença/mês');

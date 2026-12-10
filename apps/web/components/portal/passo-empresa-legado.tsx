@@ -20,7 +20,7 @@ import { CriarEmpresaRespostaSchema, CriarEmpresaSchema, MODULOS, type ModuloId 
 import { Button, CLASSE_CAMPO_BASE, cx, nomeDoModulo, Notice, Panel, parseDecimalInput, SelectField } from '@macuxi/ui/web';
 
 import { chamarPortal, mensagemDoErro } from '@/lib/portal-api';
-import { FUSOS_BRASIL, mascararCnpj, rotuloCurtoDoFuso } from '@/lib/portal-formato';
+import { FUSOS_BRASIL, mascararCnpj } from '@/lib/portal-formato';
 import { ehModuloSempre, modulosDoPortal } from '@/lib/portal-modulos';
 import {
   erroDoAdminNaApi,
@@ -254,15 +254,6 @@ export function PassoEmpresa({
       if (Object.keys(e2).length > 0) return setErro('Confira os campos marcados.');
       setErro(null);
       setEtapa(3);
-      return;
-    }
-    if (etapa === 3) {
-      const e3 = f.admin ? errosDoAdmin(f.admin) : {};
-      setErros(e3);
-      setDestacarSenha(faltasDaSenha.length > 0);
-      if (Object.keys(e3).length > 0) return setErro('Confira os campos marcados.');
-      setErro(null);
-      setEtapa(4);
     }
   };
 
@@ -315,6 +306,10 @@ export function PassoEmpresa({
 
   const submeter = (ev: FormEvent) => {
     ev.preventDefault();
+    if (emPopup && etapa < 3) {
+      avancarEtapa();
+      return;
+    }
     void enviar(false);
   };
 
@@ -366,7 +361,7 @@ export function PassoEmpresa({
     const faltam = ESCOLHIVEIS.filter((m) => !existente.modulos.some((x) => x.modulo === m.id));
     if (faltam.length === 0 && !resultado) return null;
     return (
-      <form data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-3 border-t border-line-2 pt-3">
+      <form method="post" data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-3 border-t border-line-2 pt-3">
         {faltam.length > 0 && caixas(faltam)}
         {avisos}
         {faltam.length > 0 && (
@@ -402,12 +397,12 @@ export function PassoEmpresa({
         </div>
         <div className="col-span-12 sm:col-span-6">
           <Campo
-            rotulo="Subdomínio da empresa"
+            rotulo="Código da empresa"
             testId="empresa.codigo"
             value={f.codigo}
             erro={erros.codigo}
-            ajuda="Usado no login e no e-mail dos usuários: usuario@subdominio.macuxifdv.com.br."
-            maxLength={32}
+            ajuda={TEXTOS_CODIGO_EMPRESA.ajuda}
+            maxLength={CODIGO_EMPRESA_TAMANHO}
             spellCheck={false}
             onChange={(e) => set('codigo', mascararCodigoEmpresa(e.target.value))}
           />
@@ -452,104 +447,44 @@ export function PassoEmpresa({
   );
 
   if (emPopup && onClose) {
-    const modulosSelecionados = ESCOLHIVEIS.filter(({ id }) => f.modulos[id]?.marcado);
     return (
       <MolduraPopupNovaEmpresa
         open={open}
         titulo={TEXTOS_NOVA_EMPRESA.titulo}
-        subtitulo={TEXTOS_ASSISTENTE_EMPRESA.subtituloEtapa(etapa)}
         alterado={formLegadoAlterado(f)}
         onClose={onClose}
         confirmandoDescarteInicial={confirmandoDescarteInicial}
         rodape={(pedirFechar) => (
-          <div data-botoes-rodape className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full">
-            {etapa < 4 ? (
-              <Button type="button" variant="primary" data-testid="empresa.continuar" onClick={avancarEtapa} className="min-w-[120px] max-sm:h-11 max-sm:flex-1">
-                {TEXTOS_ASSISTENTE_EMPRESA.continuar}
+          <div data-botoes-rodape className="flex w-full flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 max-sm:w-full">
+              {etapa < 3 ? (
+                <Button key="btn-continuar" type="button" variant="primary" data-testid="empresa.continuar" onClick={avancarEtapa} className="min-w-[120px] max-sm:h-11 max-sm:flex-1">
+                  {TEXTOS_ASSISTENTE_EMPRESA.continuar}
+                </Button>
+              ) : (
+                <Button key="btn-gravar" type="submit" form={idForm} variant="primary" data-testid="empresa.gravar" disabled={enviando !== null} className="min-w-[132px] max-sm:h-11 max-sm:flex-1">
+                  {enviando === 'gravar' ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+              {etapa > 1 && (
+                <Button type="button" data-testid="empresa.voltar" onClick={() => voltarEtapa()} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
+                  {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
+                </Button>
+              )}
+              <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
+                {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
               </Button>
-            ) : (
-              <Button type="submit" form={idForm} variant="primary" data-testid="empresa.gravar" disabled={enviando !== null} className="min-w-[132px] max-sm:h-11 max-sm:flex-1">
-                {enviando === 'gravar' ? TEXTOS_NOVA_EMPRESA.criando : TEXTOS_NOVA_EMPRESA.criar}
-              </Button>
-            )}
-            {etapa > 1 && (
-              <Button type="button" data-testid="empresa.voltar" onClick={() => voltarEtapa()} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
-                {TEXTOS_ASSISTENTE_EMPRESA.voltarEtapa}
-              </Button>
-            )}
-            <Button type="button" data-salvar="false" data-testid="empresas.nova-janela.cancelar" onClick={pedirFechar} disabled={enviando !== null} className="max-sm:h-11 max-sm:flex-1">
-              {TEXTOS_ASSISTENTE_EMPRESA.cancelar}
-            </Button>
+            </div>
           </div>
         )}
       >
-        <form id={idForm} data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
+        <form id={idForm} method="post" data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
           <IndicadorEtapasNovaEmpresa etapaAtual={etapa} aoIrParaEtapa={voltarEtapa} desabilitado={enviando !== null} />
           {etapa === 1 && blocoEmpresa}
           {etapa === 2 && blocoModulosEParametros}
-          {etapa === 3 && f.admin && <AdminInicial admin={f.admin} erros={erros} erroAdmin={erroAdmin} destacarSenha={destacarSenha} aoMudar={setAdmin} />}
-          {etapa === 4 && (
-            <div data-testid="empresa.conferencia" className="grid grid-cols-12 gap-4">
-              <div className="col-span-12 md:col-span-6">
-                <Panel title="Empresa e CNPJ">
-                  <dl className="m-0 flex flex-col gap-2 text-[14px]">
-                    <div>
-                      <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Razão social</dt>
-                      <dd className="m-0 font-semibold break-words text-ink">{f.razao_social || '—'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">CNPJ</dt>
-                      <dd className="m-0 tabular-nums text-ink">{f.cnpj || '—'}</dd>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Código</dt>
-                        <dd className="m-0 font-mono text-ink">{f.codigo || '—'}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Fuso</dt>
-                        <dd className="m-0 text-ink">{rotuloCurtoDoFuso(f.fuso)}</dd>
-                      </div>
-                    </div>
-                  </dl>
-                </Panel>
-              </div>
-              <div className="col-span-12 md:col-span-6">
-                <Panel title="Módulos e licenças">
-                  <dl className="m-0 flex flex-col gap-2 text-[14px]">
-                    <div>
-                      <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Selecionados</dt>
-                      <dd className="m-0 text-ink">
-                        {modulosSelecionados.length > 0
-                          ? modulosSelecionados.map((m) => `${m.nome}${f.modulos[m.id]?.licencas ? ` (${f.modulos[m.id]?.licencas})` : ''}`).join(' · ')
-                          : 'Core e Integração'}
-                      </dd>
-                    </div>
-                  </dl>
-                </Panel>
-              </div>
-              {f.admin && (
-                <div className="col-span-12">
-                  <Panel title="Administrador inicial">
-                    <dl className="m-0 grid grid-cols-1 gap-3 text-[14px] sm:grid-cols-3">
-                      <div>
-                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Nome</dt>
-                        <dd className="m-0 font-semibold text-ink">{f.admin.nome || '—'}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">E-mail</dt>
-                        <dd className="m-0 break-all text-ink">{f.admin.email || '—'}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[12px] font-semibold tracking-[0.04em] text-ink-2 uppercase">Senha inicial</dt>
-                        <dd className="m-0 text-ink-2">Definida (oculta)</dd>
-                      </div>
-                    </dl>
-                  </Panel>
-                </div>
-              )}
-            </div>
-          )}
+          {etapa === 3 && f.admin && <AdminInicial semPainel admin={f.admin} erros={erros} erroAdmin={erroAdmin} destacarSenha={destacarSenha} aoMudar={setAdmin} />}
           {avisos}
         </form>
       </MolduraPopupNovaEmpresa>
@@ -557,7 +492,7 @@ export function PassoEmpresa({
   }
 
   return (
-    <form data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
+    <form method="post" data-testid="empresa.form" onSubmit={submeter} noValidate className="flex flex-col gap-4">
       {blocoEmpresa}
       {f.admin && <AdminInicial admin={f.admin} erros={erros} erroAdmin={erroAdmin} destacarSenha={destacarSenha} aoMudar={setAdmin} />}
       {blocoModulosEParametros}
