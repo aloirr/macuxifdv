@@ -166,6 +166,7 @@ describe('T-0252: cadastro completo de empresa no portal FDV', () => {
           municipio_ibge: '1302603',
           uf: 'AM',
           cep: '69050-001',
+          telefone: '(92) 3234-5678',
           inscricao_estadual: 'ISENTO',
           porte: 'EPP',
           regime_tributario: 'simples',
@@ -197,9 +198,10 @@ describe('T-0252: cadastro completo de empresa no portal FDV', () => {
     expect(subdominios).toEqual(['norte-pecas']);
     expect(fantasias).toEqual(['Distribuidora Norte']);
     expect(fichas[0]?.cep).toBe('69050001');
+    expect(fichas[0]?.telefone).toBe('9232345678');
     expect(fichas[0]?.cnae_principal).toBe('4530701');
     expect(fichas[0]?.inscricao_estadual).toBe('ISENTO');
-    expect(assinaturas[0]).toMatchObject({ plano: 'profissional', ciclo: 'anual', paga: false, teste_ate: null });
+    expect(assinaturas[0]).toMatchObject({ plano: 'profissional', ciclo: 'anual', paga: true, teste_ate: null });
     await app.close();
   });
 

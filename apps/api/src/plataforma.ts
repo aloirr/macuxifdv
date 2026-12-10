@@ -693,6 +693,17 @@ function digitosExatos(v: string | null | undefined, tamanho: number): string | 
 
 function montarFichaParaBanco(razaoSocial: string, ficha: NonNullable<CriarEmpresa['ficha']>): Record<string, string | null> {
   const ufLimpa = textoLimpo(ficha.uf)?.toUpperCase() ?? null;
+  const telDig = textoLimpo(ficha.telefone)?.replace(/\D/g, '') ?? '';
+  const telefoneLimpo = telDig.length >= 10 && telDig.length <= 11 ? telDig : null;
+  const ieBruta = textoLimpo(ficha.inscricao_estadual);
+  let ieLimpa: string | null = null;
+  if (ieBruta) {
+    if (ieBruta.toUpperCase() === 'ISENTO') ieLimpa = 'ISENTO';
+    else {
+      const ieDig = ieBruta.replace(/\D/g, '');
+      ieLimpa = ieDig.length >= 2 && ieDig.length <= 14 ? ieDig : ieBruta;
+    }
+  }
   const base: Record<string, string | null> = {
     razao_social: razaoSocial.trim(),
     logradouro: textoLimpo(ficha.logradouro),
@@ -702,9 +713,9 @@ function montarFichaParaBanco(razaoSocial: string, ficha: NonNullable<CriarEmpre
     municipio: textoLimpo(ficha.municipio),
     uf: ufLimpa && /^[A-Z]{2}$/.test(ufLimpa) ? ufLimpa : null,
     cep: digitosExatos(ficha.cep, 8),
-    telefone: textoLimpo(ficha.telefone),
+    telefone: telefoneLimpo,
     email: textoLimpo(ficha.email),
-    inscricao_estadual: textoLimpo(ficha.inscricao_estadual),
+    inscricao_estadual: ieLimpa,
   };
   if (ficha.porte !== undefined) base.porte = ficha.porte ?? null;
   if (ficha.regime_tributario !== undefined) base.regime_tributario = ficha.regime_tributario ?? null;
