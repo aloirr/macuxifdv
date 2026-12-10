@@ -39,8 +39,8 @@ describe('nada abre antes da troca e a senha usada fica só na memória da tela'
     expect(plataforma).not.toMatch(/writeJson\([^)]*senha/);
   });
   it('login e troca mandam o app da variante (RN-CORE-33)', () => {
-    expect(plataforma).toMatch(/entrarComSenha\(post, campos, await aparelhoDoLogin\(\), variante\)/);
-    expect(plataforma).toMatch(/trocarSenhaPeloApp\(post, dados, variante, await aparelhoDoLogin\(\)\)/);
+    expect(plataforma).toMatch(/entrarComSenha\(post, campos, aparelho, variante\)/);
+    expect(plataforma).toMatch(/trocarSenhaPeloApp\(post, dados, variante, aparelho\)/);
   });
 });
 
