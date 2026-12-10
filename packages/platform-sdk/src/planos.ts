@@ -12,7 +12,7 @@
  */
 import { z } from 'zod';
 import { MODULOS, MODULOS_SEMPRE, type ModuloId, type Perfil } from './nomes';
-import { CriarEmpresaSchema, Dia } from './plataforma';
+import { CriarEmpresaBaseSchema, Dia, gerarCodigoEmpresaAutomatico } from './plataforma';
 
 // ---------- rotas do portal (`/v1/plataforma/*`) ----------
 /** `GET` catálogo de planos ativos (super-admin e admin do cliente). */
@@ -167,7 +167,12 @@ export type EscolhaNaCriacao = z.output<typeof EscolhaNaCriacaoSchema>;
  * Corpo de `POST /v1/plataforma/empresas-com-plano` (só super-admin): o passo Empresa (`CriarEmpresaSchema`) sem `modulos`, que
  * saem do plano (`modulosDaAssinatura`), mais a `assinatura`. O resto (admin inicial, parâmetros, `simular`) é igual.
  */
-export const CriarEmpresaComPlanoSchema = CriarEmpresaSchema.omit({ modulos: true }).extend({ assinatura: EscolhaNaCriacaoSchema });
+export const CriarEmpresaComPlanoSchema = CriarEmpresaBaseSchema.omit({ modulos: true })
+  .extend({ assinatura: EscolhaNaCriacaoSchema })
+  .transform((dados) => ({
+    ...dados,
+    codigo: dados.codigo ?? gerarCodigoEmpresaAutomatico(dados.ficha?.uf, dados.cnpj),
+  }));
 export type CriarEmpresaComPlano = z.output<typeof CriarEmpresaComPlanoSchema>;
 
 /** `PUT /v1/plataforma/empresas/:tenant_id/assinatura` (só super-admin): troca de plano, ciclo ou adicionais (RN-PLA-05). */

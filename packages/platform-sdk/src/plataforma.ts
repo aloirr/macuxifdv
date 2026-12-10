@@ -333,7 +333,7 @@ export function gerarCodigoEmpresaAutomatico(uf: string | null | undefined, cnpj
   return `${prefixo}${sufixo}`;
 }
 
-export const CriarEmpresaSchema = z.object({
+export const CriarEmpresaBaseSchema = z.object({
   codigo: CodigoTenant.optional(),
   slug_subdominio: SlugSubdominioEmpresa.optional(),
   razao_social: z.string().trim().min(2).max(200),
@@ -353,6 +353,10 @@ export const CriarEmpresaSchema = z.object({
   admin: AdminInicialEmpresaSchema.optional(),
   simular: z.boolean().default(false),
 });
+export const CriarEmpresaSchema = CriarEmpresaBaseSchema.transform((dados) => ({
+  ...dados,
+  codigo: dados.codigo ?? gerarCodigoEmpresaAutomatico(dados.ficha?.uf, dados.cnpj),
+}));
 export type CriarEmpresa = z.output<typeof CriarEmpresaSchema>;
 
 export const CriarEmpresaRespostaSchema = z.object({
