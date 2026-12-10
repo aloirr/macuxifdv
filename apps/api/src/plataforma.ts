@@ -59,6 +59,7 @@ import {
   CriarEmpresaSchema,
   empresaEmTeste,
   fusoDoTenantOuPadrao,
+  gerarCodigoEmpresaAutomatico,
   linhasDosParametrosIniciais,
   ListaEmpresasDoBancoSchema,
   MODULOS_SEMPRE,
@@ -225,6 +226,27 @@ export interface FontePlataforma {
     quem: AcessoPortalAutenticado,
     alvoId: string,
     senhaHash: string,
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0252 (0140): define o subdomínio único da empresa (`sa_definir_subdominio_empresa`). */
+  definirSubdominio?(
+    quem: AcessoPortalAutenticado,
+    tenantId: string,
+    slugSubdominio: string,
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0252 (0126): grava ficha cadastral e endereço da empresa (`sa_gravar_dados_da_empresa`). */
+  gravarFichaEmpresa?(
+    quem: AcessoPortalAutenticado,
+    tenantId: string,
+    dados: Record<string, string | null>,
+    banco: AcessoBanco,
+  ): Promise<unknown>;
+  /** T-0252 (0079): grava nome fantasia da empresa (`sa_gravar_nome_fantasia`). */
+  gravarNomeFantasia?(
+    quem: AcessoPortalAutenticado,
+    tenantId: string,
+    nomeFantasia: string,
     banco: AcessoBanco,
   ): Promise<unknown>;
 }
@@ -456,6 +478,67 @@ export const fontePlataformaNoBanco: FontePlataforma = {
         throw e;
       }
     }),
+  definirSubdominio: (quem, tenantId, slugSubdominio, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (
+              await db.query<{ r: unknown }>('select plataforma.sa_definir_subdominio_empresa($1::uuid, $2::uuid, $3) as r', [
+                quem.sessao_id,
+                tenantId,
+                slugSubdominio,
+              ])
+            ).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '23505') throw new ErroHttp(409, 'SUBDOMINIO_EM_USO', 'Este subdomínio já está em uso por outra empresa.', { campo: 'slug_subdominio' });
+        if (c === '22023') throw new ErroHttp(422, 'SUBDOMINIO_INVALIDO', 'Subdomínio inválido ou reservado.', { campo: 'slug_subdominio' });
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu acesso não permite definir o subdomínio da empresa.');
+        throw e;
+      }
+    }),
+  gravarFichaEmpresa: (quem, tenantId, dados, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (
+              await db.query<{ r: unknown }>('select plataforma.sa_gravar_dados_da_empresa($1, $2, $3::jsonb) as r', [
+                quem.sessao_id,
+                tenantId,
+                JSON.stringify(dados),
+              ])
+            ).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '22023' || c === '23514') throw new ErroHttp(422, 'CADASTRO_EMPRESA_INVALIDO', 'Confira os dados cadastrais da empresa.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu acesso não permite gravar o cadastro da empresa.');
+        throw e;
+      }
+    }),
+  gravarNomeFantasia: (quem, tenantId, nomeFantasia, banco) =>
+    comSessaoViva(async () => {
+      try {
+        return await banco.semTenant(
+          async (db) =>
+            (
+              await db.query<{ r: unknown }>('select plataforma.sa_gravar_nome_fantasia($1, $2, $3) as r', [
+                quem.sessao_id,
+                tenantId,
+                nomeFantasia,
+              ])
+            ).rows[0]?.r ?? null,
+        );
+      } catch (e) {
+        const c = codigoPg(e);
+        if (c === '22023' || c === '23514') throw new ErroHttp(422, 'CADASTRO_EMPRESA_INVALIDO', 'Nome fantasia inválido.');
+        if (c === '42501') throw new ErroHttp(403, 'PERFIL_SEM_ACESSO', 'Seu acesso não permite gravar o nome fantasia.');
+        throw e;
+      }
+    }),
 };
 
 /** `set local` do prazo da `sa_provisionar_tenant` (desenho T-0091 §3 item 5; o valor é constante, não entrada). */
@@ -579,7 +662,7 @@ const ESPERA_RECEITA_FORA_S = 30;
  * Empresa confere o CNPJ na Receita (mesma consulta e cache do `POST /v1/plataforma/cnpj`). Só ATIVA segue; não encontrado,
  * outra situação ou a Receita fora recusam, também no `simular`. Log sem o CNPJ.
  */
-async function exigirCnpjAtivo(req: FastifyRequest, consulta: ConsultaCnpj, cnpj: string, reply: FastifyReply): Promise<void> {
+export async function exigirCnpjAtivo(req: FastifyRequest, consulta: ConsultaCnpj, cnpj: string, reply: FastifyReply): Promise<void> {
   const r = await consulta.consultar(cnpj);
   req.log.info({ cnpj_empresa: { resultado: r.resultado, cache: r.cache, ...(r.resultado === 'ok' ? { situacao: r.dados.situacao_cadastral, fonte: r.dados.fonte } : {}) } }, 'CNPJ da empresa na Receita');
   if (r.resultado === 'ok') {
@@ -598,6 +681,45 @@ async function exigirCnpjAtivo(req: FastifyRequest, consulta: ConsultaCnpj, cnpj
 /** O que `criarEmpresaNoPortal` precisa (o mesmo de `registrarRotasPlataforma`). */
 export type DepsCriarEmpresa = Pick<DepsRotasPlataforma, 'manifestos' | 'acesso' | 'fonte' | 'senha'>;
 
+function textoLimpo(v: string | null | undefined): string | null {
+  const s = (v ?? '').trim();
+  return s ? s : null;
+}
+
+function digitosExatos(v: string | null | undefined, tamanho: number): string | null {
+  const d = (v ?? '').replace(/\D/g, '');
+  return d.length === tamanho ? d : null;
+}
+
+function montarFichaParaBanco(razaoSocial: string, ficha: NonNullable<CriarEmpresa['ficha']>): Record<string, string | null> {
+  const ufLimpa = textoLimpo(ficha.uf)?.toUpperCase() ?? null;
+  const base: Record<string, string | null> = {
+    razao_social: razaoSocial.trim(),
+    logradouro: textoLimpo(ficha.logradouro),
+    numero: textoLimpo(ficha.numero),
+    complemento: textoLimpo(ficha.complemento),
+    bairro: textoLimpo(ficha.bairro),
+    municipio: textoLimpo(ficha.municipio),
+    uf: ufLimpa && /^[A-Z]{2}$/.test(ufLimpa) ? ufLimpa : null,
+    cep: digitosExatos(ficha.cep, 8),
+    telefone: textoLimpo(ficha.telefone),
+    email: textoLimpo(ficha.email),
+    inscricao_estadual: textoLimpo(ficha.inscricao_estadual),
+  };
+  if (ficha.porte !== undefined) base.porte = ficha.porte ?? null;
+  if (ficha.regime_tributario !== undefined) base.regime_tributario = ficha.regime_tributario ?? null;
+  if (ficha.municipio_ibge !== undefined) base.municipio_ibge = digitosExatos(ficha.municipio_ibge, 7);
+  if (ficha.cnae_principal !== undefined) base.cnae_principal = digitosExatos(ficha.cnae_principal, 7);
+  if (ficha.cnae_principal_descricao !== undefined) base.cnae_principal_descricao = textoLimpo(ficha.cnae_principal_descricao);
+  if (ficha.cnae_secundarios !== undefined) base.cnae_secundarios = textoLimpo(ficha.cnae_secundarios);
+  if (ficha.situacao_cadastral !== undefined) base.situacao_cadastral = textoLimpo(ficha.situacao_cadastral);
+  if (ficha.situacao_cadastral_data !== undefined) base.situacao_cadastral_data = textoLimpo(ficha.situacao_cadastral_data);
+  if (ficha.data_abertura !== undefined) base.data_abertura = textoLimpo(ficha.data_abertura);
+  if (ficha.natureza_juridica !== undefined) base.natureza_juridica = textoLimpo(ficha.natureza_juridica);
+  if (ficha.receita_consultada_em !== undefined) base.receita_consultada_em = textoLimpo(ficha.receita_consultada_em);
+  return base;
+}
+
 /**
  * Passo Empresa do portal (RN-CORE-31/32/34; desenho T-0087 §6 e T-0093 §6): o corpo do `POST /v1/plataforma/empresas`, reusado
  * pelo `POST /v1/plataforma/empresas-com-plano` (ADR 0047). Quem chama já conferiu o super-admin e validou `e`; marca a auditoria
@@ -611,9 +733,10 @@ export async function criarEmpresaNoPortal(
   conferirCnpj?: () => Promise<void>,
 ): Promise<{ status: 200 | 201; resposta: z.output<typeof CriarEmpresaRespostaSchema> }> {
   const senha = dep.senha ?? senhaDoCore;
+  const codigoResolvido = e.codigo ?? gerarCodigoEmpresaAutomatico(e.ficha?.uf, e.cnpj);
   const pedidos = new Set<ModuloId>([...MODULOS_SEMPRE, ...e.modulos.map((m) => m.modulo)]);
   const licencas = Object.fromEntries(e.modulos.filter((m) => m.licencas !== null).map((m) => [m.modulo, m.licencas as number]));
-  const plano = planoDeOnboardingSemAdmin({ codigo: e.codigo, nome: e.razao_social, documento: e.cnpj, fuso: e.fuso, modulos: [...pedidos], licencas }, dep.manifestos);
+  const plano = planoDeOnboardingSemAdmin({ codigo: codigoResolvido, nome: e.razao_social, documento: e.cnpj, fuso: e.fuso, modulos: [...pedidos], licencas }, dep.manifestos);
   if (!plano.ok) {
     const [primeiro] = plano.erros;
     throw new ErroHttp(422, 'RN-CORE-31', primeiro?.mensagem ?? 'Empresa inválida.', {
@@ -637,28 +760,58 @@ export async function criarEmpresaNoPortal(
     parametros,
     ...(admin ? { admin } : {}),
   };
-  let bruto: unknown;
-  try {
-    bruto = await dep.fonte.provisionar(quem, entrada, e.simular, dep.acesso);
-  } catch (erro) {
-    if (ehSemAdminNaEmpresaNova(erro)) throw new ErroHttp(422, 'RN-CORE-34', 'Informe o administrador da empresa.', { campo: 'admin' });
-    // 409 da ADR 0078 (D4), com a frase do Core; o erro do banco (o `detail` leva o e-mail) não segue adiante nem vai ao log
-    if (ehEmailEmOutraEmpresa(erro)) throw new ErroHttp(409, CODIGOS_USUARIO.emailEmOutraEmpresa, MENSAGEM_EMAIL_EM_OUTRA_EMPRESA, { campo: 'admin.email' });
-    throw erro;
-  }
-  const r = RespostaProvisionarPlataformaSchema.safeParse(bruto);
-  if (!r.success) throw new Error('sa_provisionar_tenant devolveu formato diferente do combinado (desenho T-0087 §6)');
+
+  const temComplemento = !e.simular && (Boolean(e.slug_subdominio) || Boolean(e.ficha));
+  const executarProvisionamento = async (bancoExec: AcessoBanco): Promise<{ r: z.output<typeof RespostaProvisionarPlataformaSchema>; slugGravado: string | null }> => {
+    let bruto: unknown;
+    try {
+      bruto = await dep.fonte.provisionar(quem, entrada, e.simular, bancoExec);
+    } catch (erro) {
+      if (ehSemAdminNaEmpresaNova(erro)) throw new ErroHttp(422, 'RN-CORE-34', 'Informe o administrador da empresa.', { campo: 'admin' });
+      // 409 da ADR 0078 (D4), com a frase do Core; o erro do banco (o `detail` leva o e-mail) não segue adiante nem vai ao log
+      if (ehEmailEmOutraEmpresa(erro)) throw new ErroHttp(409, CODIGOS_USUARIO.emailEmOutraEmpresa, MENSAGEM_EMAIL_EM_OUTRA_EMPRESA, { campo: 'admin.email' });
+      throw erro;
+    }
+    const parsed = RespostaProvisionarPlataformaSchema.safeParse(bruto);
+    if (!parsed.success) throw new Error('sa_provisionar_tenant devolveu formato diferente do combinado (desenho T-0087 §6)');
+    let slugGravado: string | null = e.slug_subdominio ?? null;
+    if (!e.simular && parsed.data.tenant_id) {
+      if (e.slug_subdominio && dep.fonte.definirSubdominio) {
+        const resSub = await dep.fonte.definirSubdominio(quem, parsed.data.tenant_id, e.slug_subdominio, bancoExec);
+        if (resSub && typeof resSub === 'object' && 'slug_subdominio' in resSub && typeof (resSub as { slug_subdominio?: unknown }).slug_subdominio === 'string') {
+          slugGravado = (resSub as { slug_subdominio: string }).slug_subdominio;
+        }
+      }
+      if (e.ficha && dep.fonte.gravarFichaEmpresa) {
+        await dep.fonte.gravarFichaEmpresa(quem, parsed.data.tenant_id, montarFichaParaBanco(e.razao_social, e.ficha), bancoExec);
+      }
+      const fantasia = textoLimpo(e.ficha?.nome_fantasia);
+      if (fantasia && dep.fonte.gravarNomeFantasia) {
+        await dep.fonte.gravarNomeFantasia(quem, parsed.data.tenant_id, fantasia, bancoExec);
+      }
+    }
+    return { r: parsed.data, slugGravado };
+  };
+
+  const { r, slugGravado } = temComplemento
+    ? await dep.acesso.semTenant(async (db) => {
+        const naTransacao: AcessoBanco = { semTenant: (fn) => fn(db), comTenant: () => Promise.reject(new Error('sem tenant no portal')) };
+        return executarProvisionamento(naTransacao);
+      })
+    : await executarProvisionamento(dep.acesso);
+
   const resposta = CriarEmpresaRespostaSchema.parse({
-    tenant_id: r.data.tenant_id,
+    tenant_id: r.tenant_id,
     codigo: plano.plano.tenant.codigo,
-    resultado: r.data.resultado,
-    modulos_adicionados: r.data.modulos_adicionados.filter((m) => pedidos.has(m as ModuloId)),
-    parametros_gravados: r.data.parametros_gravados,
-    avisos: r.data.avisos,
-    admin: r.data.admin === 'criado' || r.data.admin === 'existente' ? r.data.admin : null,
+    ...(slugGravado ? { slug_subdominio: slugGravado } : {}),
+    resultado: r.resultado,
+    modulos_adicionados: r.modulos_adicionados.filter((m) => pedidos.has(m as ModuloId)),
+    parametros_gravados: r.parametros_gravados,
+    avisos: r.avisos,
+    admin: r.admin === 'criado' || r.admin === 'existente' ? r.admin : null,
     simulado: e.simular,
   });
-  return { status: e.simular || r.data.resultado !== 'criado' ? 200 : 201, resposta };
+  return { status: e.simular || r.resultado !== 'criado' ? 200 : 201, resposta };
 }
 
 /** `GET|POST /v1/plataforma/empresas`. */

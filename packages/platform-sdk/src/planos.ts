@@ -153,7 +153,14 @@ export type EscolhaDePlano = z.output<typeof EscolhaDePlanoSchema>;
  * Escolha na criação da empresa: `com_teste` = começa no teste grátis do plano (padrão), sem cobrança até `teste_ate`.
  * `pedido_id` = chave de idempotência gerada no portal (a `sa_gravar_assinatura` grava uma vez só por tenant).
  */
-export const EscolhaNaCriacaoSchema = EscolhaDePlanoSchema.extend({ com_teste: z.boolean().default(true), pedido_id: Uuid }).strict();
+export const MODOS_INICIO_ASSINATURA = ['ativa', 'teste_14_dias', 'piloto'] as const;
+export type ModoInicioAssinatura = (typeof MODOS_INICIO_ASSINATURA)[number];
+
+export const EscolhaNaCriacaoSchema = EscolhaDePlanoSchema.extend({
+  com_teste: z.boolean().default(true),
+  modo_inicio: z.enum(MODOS_INICIO_ASSINATURA).optional(),
+  pedido_id: Uuid,
+}).strict();
 export type EscolhaNaCriacao = z.output<typeof EscolhaNaCriacaoSchema>;
 
 /**
@@ -213,6 +220,7 @@ export type FichaAssinatura = z.output<typeof FichaAssinaturaSchema>;
 export const CriarEmpresaComPlanoRespostaSchema = z.object({
   tenant_id: Uuid.nullable(),
   codigo: z.string(),
+  slug_subdominio: z.string().nullable().optional(),
   resultado: z.enum(['criado', 'atualizado', 'sem_mudanca']),
   /** A assinatura foi gravada agora, já existia (idempotente pelo código), ou não foi gravada (`simular`). */
   assinatura: z.enum(['criada', 'existente', 'simulada']),

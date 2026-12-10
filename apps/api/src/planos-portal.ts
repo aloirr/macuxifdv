@@ -48,7 +48,8 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ErroHttp } from './erros';
-import { criarEmpresaNoPortal, marcarPortal, type DepsCriarEmpresa } from './plataforma';
+import type { ConsultaCnpj } from './consulta-cnpj';
+import { criarEmpresaNoPortal, exigirCnpjAtivo, marcarPortal, type DepsCriarEmpresa } from './plataforma';
 
 /** Assinatura gravada pela `sa_gravar_assinatura` (idempotente: uma por tenant). */
 export interface EntradaAssinatura {
@@ -94,6 +95,8 @@ export interface DepsPlanosPortal extends DepsCriarEmpresa {
   /** Quem entrou pelo portal; `null` = 401. */
   autenticar(req: FastifyRequest): Promise<AcessoPortalAutenticado | null>;
   validar(schema: z.ZodTypeAny, valor: unknown, onde: string): unknown;
+  /** Consulta à Receita (opcional em testes unitários sem rede; ativa em produção). */
+  consultaCnpj?: ConsultaCnpj;
   /** Relógio (o "hoje" do teste grátis no fuso da empresa). */
   relogio?: () => Date;
 }
@@ -196,9 +199,13 @@ export function registrarRotasPlanosPortal(app: FastifyInstance, dep: DepsPlanos
     if (problemas.length > 0) recusar(problemas);
     // os módulos saem do plano (RN-PLA-01): o mesmo fluxo do passo Empresa, sem teto de licença por módulo (a trava é a RN-PLA-04)
     const modulos = modulosDaAssinatura(plano, escolha.adicionais).map((modulo) => ({ modulo, licencas: null }));
-    const { status, resposta } = await criarEmpresaNoPortal(dep, quem, { ...empresa, modulos });
+    const conferirCnpj = dep.consultaCnpj ? () => exigirCnpjAtivo(req, dep.consultaCnpj!, empresa.cnpj, reply) : undefined;
+    const { status, resposta } = await criarEmpresaNoPortal(dep, quem, { ...empresa, modulos }, conferirCnpj);
     if (resposta.tenant_id) marcarPortal(req, { quem, tenantId: resposta.tenant_id });
-    const testeAte = escolha.com_teste ? fimDoTeste(localIsoDate(relogio(), empresa.fuso), plano.dias_teste) : null;
+    const modo = escolha.modo_inicio;
+    const comTeste = modo ? modo === 'teste_14_dias' : escolha.com_teste;
+    const paga = modo === 'piloto' ? false : !comTeste;
+    const testeAte = comTeste ? fimDoTeste(localIsoDate(relogio(), empresa.fuso), plano.dias_teste) : null;
     let assinatura: 'criada' | 'existente' | 'simulada' = 'simulada';
     let testeGravado = testeAte;
     if (!e.simular) {
@@ -208,7 +215,7 @@ export function registrarRotasPlanosPortal(app: FastifyInstance, dep: DepsPlanos
         bruto = await fonte.gravarAssinatura(
           quem.sessao_id,
           resposta.tenant_id,
-          { plano: plano.codigo, ciclo: escolha.ciclo, adicionais: escolha.adicionais, teste_ate: testeAte, paga: testeAte === null, pedido_id: escolha.pedido_id },
+          { plano: plano.codigo, ciclo: escolha.ciclo, adicionais: escolha.adicionais, teste_ate: testeAte, paga, pedido_id: escolha.pedido_id },
           dep.acesso,
         );
       } catch (erro) {
@@ -223,6 +230,7 @@ export function registrarRotasPlanosPortal(app: FastifyInstance, dep: DepsPlanos
       CriarEmpresaComPlanoRespostaSchema.parse({
         tenant_id: resposta.tenant_id,
         codigo: resposta.codigo,
+        ...(resposta.slug_subdominio ? { slug_subdominio: resposta.slug_subdominio } : {}),
         resultado: resposta.resultado,
         assinatura,
         teste_ate: testeGravado,

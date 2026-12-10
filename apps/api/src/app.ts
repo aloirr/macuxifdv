@@ -1071,6 +1071,7 @@ export function createApp(op: OpcoesApp = {}): FastifyInstance {
       fonte: fontePlataforma,
       ...(op.senhaPortal ? { senha: op.senhaPortal } : {}),
       ...(op.fontePlanos ? { fontePlanos: op.fontePlanos } : {}),
+      ...(op.consultaCnpj ? { consultaCnpj: op.consultaCnpj } : !process.env.VITEST ? { consultaCnpj } : {}),
       autenticar: autenticarDoPortal,
       validar,
       relogio,
