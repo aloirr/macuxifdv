@@ -13,6 +13,7 @@ import { ehEmail } from '@macuxi/comum/email';
 import { cepValido, ehUf, UFS_BRASIL, type Uf } from '@macuxi/comum/endereco';
 import { z } from 'zod';
 import { AcoesDaEmpresaSchema } from './empresa-acoes';
+import { SlugSubdominioEmpresa } from './identidade-unificada';
 import { MODULOS } from './nomes';
 import { MatrizPerfisPlataformaSchema, PERFIS_PLATAFORMA } from './perfis-plataforma';
 import { PorteEmpresaOpcional, PorteEmpresaSchema, RegimeTributarioOpcional, RegimeTributarioSchema } from './porte';
@@ -170,7 +171,13 @@ export type TrocarSenhaPortal = z.output<typeof TrocarSenhaPortalSchema>;
  * RN-CORE-32, conferida pela API com a regra do Core (o SDK não importa módulo). Nunca volta em resposta nem vai a log.
  */
 export const AdminInicialEmpresaSchema = z
-  .object({ email: Email, nome: z.string().trim().min(2).max(120), senha: z.string().min(1).max(200) })
+  .object({
+    email: Email,
+    nome: z.string().trim().min(2).max(120),
+    senha: z.string().min(1).max(200),
+    deve_trocar_senha: z.boolean().optional(),
+    ativar_email_corporativo: z.boolean().optional(),
+  })
   .strict();
 
 // ---------- plataforma (API, `/v1/plataforma/*`) ----------
@@ -269,11 +276,70 @@ export function linhasDosParametrosIniciais(p: ParametrosIniciais): { modulo: 'v
  * sempre (o portal carrega as bases pelo Hub). Sem admin: o admin do cliente vem na Equipe, com convite. `simular` = conferir
  * sem gravar.
  */
-export const CriarEmpresaSchema = z.object({
-  codigo: CodigoTenant,
+export const FichaInicialNovaEmpresaSchema = z
+  .object({
+    nome_fantasia: z.string().trim().max(150).nullable().optional(),
+    logradouro: z.string().trim().max(200).nullable().optional(),
+    numero: z.string().trim().max(20).nullable().optional(),
+    complemento: z.string().trim().max(100).nullable().optional(),
+    bairro: z.string().trim().max(100).nullable().optional(),
+    municipio: z.string().trim().max(100).nullable().optional(),
+    municipio_ibge: z.string().trim().max(10).nullable().optional(),
+    uf: z.string().trim().max(10).nullable().optional(),
+    cep: z.string().trim().max(20).nullable().optional(),
+    telefone: z.string().trim().max(30).nullable().optional(),
+    email: z.string().trim().max(254).nullable().optional(),
+    inscricao_estadual: z.string().trim().max(30).nullable().optional(),
+    inscricao_municipal: z.string().trim().max(20).nullable().optional(),
+    porte: PorteEmpresaOpcional.optional(),
+    regime_tributario: RegimeTributarioOpcional.optional(),
+    cnae_principal: z.string().trim().max(15).nullable().optional(),
+    cnae_principal_descricao: z.string().trim().max(300).nullable().optional(),
+    cnae_secundarios: z.string().trim().max(2000).nullable().optional(),
+    situacao_cadastral: z.string().trim().max(60).nullable().optional(),
+    situacao_cadastral_data: z.string().trim().max(20).nullable().optional(),
+    data_abertura: z.string().trim().max(20).nullable().optional(),
+    natureza_juridica: z.string().trim().max(200).nullable().optional(),
+    receita_consultada_em: z.string().trim().max(40).nullable().optional(),
+  })
+  .strict();
+export type FichaInicialNovaEmpresa = z.output<typeof FichaInicialNovaEmpresaSchema>;
+
+const FUSOS_POR_UF: Record<string, string> = {
+  AC: 'America/Rio_Branco',
+  AM: 'America/Manaus',
+  RO: 'America/Porto_Velho',
+  RR: 'America/Boa_Vista',
+  MT: 'America/Cuiaba',
+  MS: 'America/Campo_Grande',
+};
+
+/** Sugere o fuso IANA padrão brasileiro a partir da UF (paridade 1:1 com Macuxi ERP). */
+export function fusoSugeridoPorUf(uf: string | null | undefined): string {
+  const limpa = (uf ?? '').trim().toUpperCase();
+  return FUSOS_POR_UF[limpa] ?? 'America/Sao_Paulo';
+}
+
+/** Gera código interno determinístico (`<uf><4 dígitos>`) a partir da UF e do CNPJ quando omitido na UI (T-0252). */
+export function gerarCodigoEmpresaAutomatico(uf: string | null | undefined, cnpj: string): string {
+  const digitos = cnpj.replace(/\D/g, '');
+  const prefixo = /^[A-Z]{2}$/i.test((uf ?? '').trim()) ? (uf ?? '').trim().toLowerCase() : 'br';
+  let hash = 2166136261;
+  for (let i = 0; i < digitos.length; i += 1) {
+    hash ^= digitos.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const sufixo = String((hash >>> 0) % 10000).padStart(4, '0');
+  return `${prefixo}${sufixo}`;
+}
+
+export const CriarEmpresaBaseSchema = z.object({
+  codigo: CodigoTenant.optional(),
+  slug_subdominio: SlugSubdominioEmpresa.optional(),
   razao_social: z.string().trim().min(2).max(200),
   cnpj: Cnpj,
   fuso: z.string().trim().min(3).max(64).default('America/Manaus'),
+  ficha: FichaInicialNovaEmpresaSchema.optional(),
   modulos: z
     .array(z.object({ modulo: ModuloId, licencas: z.number().int().min(0).nullable().default(null) }))
     .min(1)
@@ -287,11 +353,16 @@ export const CriarEmpresaSchema = z.object({
   admin: AdminInicialEmpresaSchema.optional(),
   simular: z.boolean().default(false),
 });
+export const CriarEmpresaSchema = CriarEmpresaBaseSchema.transform((dados) => ({
+  ...dados,
+  codigo: dados.codigo ?? gerarCodigoEmpresaAutomatico(dados.ficha?.uf, dados.cnpj),
+}));
 export type CriarEmpresa = z.output<typeof CriarEmpresaSchema>;
 
 export const CriarEmpresaRespostaSchema = z.object({
   tenant_id: Uuid.nullable(),
   codigo: z.string(),
+  slug_subdominio: z.string().nullable().optional(),
   resultado: z.enum(['criado', 'atualizado', 'sem_mudanca']),
   modulos_adicionados: z.array(ModuloId),
   parametros_gravados: z.array(z.string()),
